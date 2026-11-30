@@ -129,7 +129,13 @@ class McpDienst implements AufrufKontext {
     this.fragenSicherungsOrdner,
     this.fragetypNotizGeliefert,
     this.kanal,
+    this.version = 'unbekannt',
   });
+
+  /// Die Version der App, wie sie in `pubspec.yaml` steht. Der Server nennt sie
+  /// im `initialize` als `serverInfo`; die Brücke reicht diese Antwort an den
+  /// Client durch (bruecke.dart), also zeigt jedes KI-Werkzeug dieselbe Version.
+  final String version;
 
   final Einstellungen einstellungen;
 
@@ -474,7 +480,7 @@ class McpDienst implements AufrufKontext {
   /// Ein Werkzeugname, der zweimal vorkommt, bricht ab und nennt den Namen.
   McpServer _erzeugen({bool protokollieren = true, bool mitQuellen = true}) {
     final server = McpServer(
-      const Implementation(name: 'moocp', version: '0.3.0'),
+      Implementation(name: 'moocp', version: version),
       options: const McpServerOptions(protocol: _protokoll),
     );
     // Wer sich verbindet, nennt beim initialize Namen und Version. Das steht

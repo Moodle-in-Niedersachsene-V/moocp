@@ -58,6 +58,7 @@ Future<Map<String, dynamic>> werkzeuglisteFuerBruecke({
   required File Function() einstellungen,
   required Directory Function() plugins,
   String? profilName,
+  String version = 'unbekannt',
 }) async {
   final protokoll = Protokoll();
   final profil = _profilFuer(einstellungen, profilName);
@@ -69,6 +70,7 @@ Future<Map<String, dynamic>> werkzeuglisteFuerBruecke({
     '',
     profil: profil,
     werkzeugquellen: quellen,
+    version: version,
   );
   try {
     final entscheidungen = _gemerkteEntscheidungen(einstellungen());

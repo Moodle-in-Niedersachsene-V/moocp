@@ -198,6 +198,7 @@ Future<void> main(List<String> argumente) async {
     dialoge: PluginDialoge(),
     downloads: downloads,
   );
+  final appVersion = await appVersionFuerMcp();
   final instanzen = [
     for (final pr in profile)
       _instanzFuer(
@@ -208,6 +209,7 @@ Future<void> main(List<String> argumente) async {
         arbeitsordner,
         laufendePlugins,
         mehrere: profile.length > 1,
+        version: appVersion,
       ),
   ];
   Instanz instanzErstellen(Profil pr) => _instanzFuer(
@@ -218,6 +220,7 @@ Future<void> main(List<String> argumente) async {
     arbeitsordner,
     laufendePlugins,
     mehrere: true,
+    version: appVersion,
   );
   // Reste früherer Updates im Temp-Verzeichnis; der Installer, der die App
   // gerade neu gestartet hat, läuft noch und bleibt bis zum nächsten Start.
@@ -270,6 +273,7 @@ Instanz _instanzFuer(
   Arbeitsordner arbeitsordner,
   LaufendePlugins plugins, {
   required bool mehrere,
+  required String version,
 }) {
   final ansicht = protokoll.fuer(pr.name);
   final zugang = register.zugang(pr);
@@ -290,6 +294,7 @@ Instanz _instanzFuer(
       ordner,
       profil: pr,
       werkzeugquellen: _werkzeugquellen(plugins),
+      version: version,
       schucuVorlagen: _schucuVorlagen,
       fragetypNotizGeliefert: _fragetypNotizGeliefert,
     ),
@@ -395,6 +400,7 @@ Future<int> _werkzeugliste(String? profilName) async {
           einstellungen: () => einstellungenDatei,
           plugins: () => Directory(pluginsOrdner),
           profilName: profilName,
+          version: await appVersionFuerMcp(),
         ),
       ),
     );
@@ -437,6 +443,7 @@ Future<void> werkzeuglisteAblegen(
         einstellungen: ort.einstellungen ?? () => einstellungenDatei,
         plugins: ort.plugins ?? () => Directory(pluginsOrdner),
         profilName: profil.mcpName,
+        version: await appVersionFuerMcp(),
       );
       await (ort.kanal ?? standardKanalOrt).listeAblegen(profil.mcpName, jsonEncode(liste));
     } catch (e) {
@@ -456,6 +463,21 @@ Future<void> werkzeuglisteEntfernen(
     await (ort.kanal ?? standardKanalOrt).listeEntfernen(profil.mcpName);
   } catch (e) {
     protokoll.eintrag(Art.fehler, 'Werkzeugliste für die Brücke nicht gelöscht (${e.runtimeType})');
+  }
+}
+
+/// Die Version der App für den MCP-Server (`serverInfo`, mcp_dienst.dart):
+/// wie in `pubspec.yaml`, ohne die Umformung für den Dialog „Über". Lässt sie
+/// sich nicht lesen, bleibt der Server bei „unbekannt" -- sie ist eine
+/// Angabe für den Client, kein Grund, den Start anzuhalten.
+Future<String> appVersionFuerMcp() async {
+  try {
+    // Idempotent; die Werkzeugliste für die Brücke läuft vor der Hauptanwendung.
+    WidgetsFlutterBinding.ensureInitialized();
+    final v = (await PackageInfo.fromPlatform()).version;
+    return v.isEmpty ? 'unbekannt' : v;
+  } catch (_) {
+    return 'unbekannt';
   }
 }
 

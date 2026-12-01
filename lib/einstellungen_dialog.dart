@@ -75,8 +75,8 @@ class NightlyHinweisDialog extends StatelessWidget {
                 'Nightlies können deutlich mehr Fehler enthalten, weil sie deutlich weniger geprüft sind. '
                 'Datenschutz und Freigaben funktionieren wie in der stabilen Version. '
                 'Zurück wechseln Sie in den Einstellungen unter „Update-Kanal“ zu „Stabil“. '
-                'Eine ältere stabile Version können Sie von „Releases“ herunterladen und wie bei der '
-                'Installation einspielen. Einstellungen und gespeicherte Anmeldedaten bleiben erhalten.',
+                'Dort bietet moocp direkt die letzte stabile Version zum Einspielen an, auch bei kleinerer '
+                'Versionsnummer. Einstellungen und gespeicherte Anmeldedaten bleiben erhalten.',
               ),
             ),
             actions: [
@@ -226,17 +226,21 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
         );
       }
     }
+    if (mounted && e.updateKanal == kanal && kanal == UpdateKanal.stabil && istNightly(widget.eigene)) {
+      await _suchen(rueckkehrStabil: true);
+    }
     if (mounted) setState(() => _sucht = false);
   }
 
-  Future<void> _suchen() async {
+  Future<void> _suchen({bool rueckkehrStabil = false}) async {
     setState(() => _sucht = true);
     final beenden = await updateSchritt(
       context,
       einstellungen: widget.einstellungen,
       protokoll: widget.protokoll,
       eigene: widget.eigene,
-      manuell: true,
+      manuell: !rueckkehrStabil,
+      rueckkehrStabil: rueckkehrStabil,
       sitzungLaeuft: widget.sitzungLaeuft,
       paket: widget.updatePaket,
       imBrowserOeffnen: widget.imBrowserOeffnen,

@@ -40,9 +40,10 @@ permissions:
   actions: read
   issues: read
   pull-requests: read
-# Ein Release-Lauf zur Zeit: Tag-Vergabe und Versions-PR dürfen nicht kollidieren.
+# Je Kanal und Ref ein Lauf: Eine wartende stabile Freigabe hält Nightlies
+# nicht auf; Nightlies desselben Tages vergeben trotzdem keine Nummer doppelt.
 concurrency:
-  group: release-${{ github.repository }}
+  group: release-${{ inputs.channel || 'nightly' }}-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   plan:

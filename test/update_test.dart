@@ -49,6 +49,12 @@ void main() {
       expect(versionVergleich('0.9.4', '0.9.4'), 0);
     });
 
+    test('Hotfix ist neuer als stabil, aber älter als die nächste Nightly', () {
+      expect(versionVergleich('0.13.1', '0.13.0'), 1);
+      expect(versionVergleich('0.13.1', '0.14.0.20261124.1'), -1);
+      expect(versionVergleich('0.13.1', '0.14.0-nightly.20261124.1'), -1);
+    });
+
     test('zählt Zahlen, nicht Zeichen', () {
       expect(versionVergleich('0.10.0', '0.9.9'), 1);
       expect(versionVergleich('1.0.0', '0.99.99'), 1);

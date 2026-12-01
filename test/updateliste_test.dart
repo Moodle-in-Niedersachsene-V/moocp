@@ -19,6 +19,7 @@ void main() {
 
     test('die Umleitung eines umgezogenen Repositorys nicht', () {
       expect(sperre('https://api.github.com/repositories/401025/releases/latest'), isNotNull);
+      expect(sperre('https://api.github.com/repositories/401025/releases?page=2'), isNotNull);
     });
 
     test('Release-Liste nur für die hinterlegten Herkünfte', () {

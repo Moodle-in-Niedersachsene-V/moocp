@@ -1,6 +1,6 @@
 name: Problem in einer Nightly
 description: Einen Fehler in einer Testversion von moocp melden
-labels: ["nightly", "bug", "needs-triage"]
+labels: ["nightly", "needs-triage"]
 body:
   - type: markdown
     attributes:

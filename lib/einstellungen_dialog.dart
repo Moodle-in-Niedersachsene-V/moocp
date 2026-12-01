@@ -186,7 +186,7 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
 
   Future<void> _kanalWechseln(UpdateKanal? kanal) async {
     final e = widget.einstellungen;
-    if (kanal == null || kanal == e.updateKanal) return;
+    if (kanal == null) return;
     setState(() => _sucht = true);
     if (kanal == UpdateKanal.nightly && !e.nightlyHinweisGesehen) {
       final ja = await showDialog<bool>(
@@ -200,20 +200,12 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
         return;
       }
     }
-    final vorher = e.updateKanal;
-    final hinweisVorher = e.nightlyHinweisGesehen;
-    final zuletzt = e.updateZuletzt;
-    e.updateKanal = kanal;
-    if (kanal == UpdateKanal.nightly) e.nightlyHinweisGesehen = true;
-    // Der neue Kanal darf heute noch gefragt werden, auch nach einer Suche.
-    e.updateZuletzt = null;
+    var gespeichert = false;
     try {
-      await e.speichern();
+      await e.updateKanalSpeichern(kanal);
+      gespeichert = true;
       widget.protokoll.eintrag(Art.info, 'Update-Kanal: ${kanal.text}');
     } catch (x) {
-      e.updateKanal = vorher;
-      e.nightlyHinweisGesehen = hinweisVorher;
-      e.updateZuletzt = zuletzt;
       widget.protokoll.eintrag(Art.fehler, 'Update-Kanal nicht gespeichert (${x.runtimeType})');
       if (mounted) {
         await showDialog<void>(
@@ -226,7 +218,7 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
         );
       }
     }
-    if (mounted && e.updateKanal == kanal && kanal == UpdateKanal.stabil && istNightly(widget.eigene)) {
+    if (mounted && gespeichert && kanal == UpdateKanal.stabil && istNightly(widget.eigene)) {
       await _suchen(rueckkehrStabil: true);
     }
     if (mounted) setState(() => _sucht = false);
@@ -325,6 +317,14 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
                     ),
                   ),
                 ),
+                if (e.updateKanal == UpdateKanal.stabil && istNightly(widget.eigene))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: OutlinedButton(
+                      onPressed: _sucht ? null : () => _suchen(rueckkehrStabil: true),
+                      child: const Text('Stabile Version erneut suchen'),
+                    ),
+                  ),
               ],
               const Divider(height: 32),
               Text(

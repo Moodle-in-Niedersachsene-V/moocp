@@ -19,6 +19,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import '../einstellungen.dart';
+import '../nur_maus.dart';
 import '../plugin/plugin_update.dart';
 import '../plugin/plugins.dart';
 import '../plugin/schnittstelle.dart';
@@ -40,8 +41,9 @@ const Duration _anzeigeAb = Duration(milliseconds: 800);
 /// Einstellungen: Dann sagt die App auch, wenn es nichts Neues gibt oder
 /// die Abfrage scheitert. Beim Start bleibt beides still im Protokoll --
 /// wer die App öffnet, will arbeiten, nicht von GitHub hören.
-/// [rueckkehrStabil] gilt nur unmittelbar nach der Wahl von Stabil aus einer
-/// Nightly; ohne bestehende Zustimmung fragt dieser Schritt einmal nach.
+/// [rueckkehrStabil] gilt bei der Wahl von Stabil aus einer Nightly und beim
+/// ausdrücklichen Wiederholen dieser Rückkehr; ohne bestehende Zustimmung
+/// fragt dieser Schritt einmal nach.
 Future<bool> updateSchritt(
   BuildContext context, {
   required Einstellungen einstellungen,
@@ -56,14 +58,17 @@ Future<bool> updateSchritt(
   if (rueckkehrStabil && einstellungen.updatePruefen != true) {
     final ja = await showDialog<bool>(
       context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Stabile Version suchen?'),
-        content: const Text('moocp fragt einmal bei GitHub nach der letzten stabilen Version. '
-            'GitHub erfährt Ihre IP-Adresse und den Zeitpunkt. Nichts aus Moodle wird übertragen.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Abbrechen')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Jetzt suchen')),
-        ],
+      barrierDismissible: false,
+      builder: (c) => NurMaus(
+        child: AlertDialog(
+          title: const Text('Stabile Version suchen?'),
+          content: const Text('moocp fragt einmal bei GitHub nach der letzten stabilen Version. '
+              'GitHub erfährt Ihre IP-Adresse und den Zeitpunkt. Nichts aus Moodle wird übertragen.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Abbrechen')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Jetzt suchen')),
+          ],
+        ),
       ),
     );
     if (ja != true || !context.mounted) return false;
@@ -130,13 +135,21 @@ Future<bool> updateSchritt(
   // käme niemand darauf, dass keine Updates mehr ankommen. Dass die Warnung
   // höchstens einmal am Tag kommt, regelt heuteSchonGeprueft oben.
   if (adressenWeg) {
-    await showDialog<void>(context: context, builder: (_) => const UpdateAdressenWegDialog());
+    if (rueckkehrStabil) {
+      await _melden(context, 'Bei GitHub wurde keine stabile Version gefunden. '
+          'Sie können in den Einstellungen „Stabile Version erneut suchen“ wählen.');
+    } else {
+      await showDialog<void>(context: context, builder: (_) => const UpdateAdressenWegDialog());
+    }
     return false;
   }
 
   if (neu == null) {
-    if (manuell) {
-      await _melden(context, fehler ?? 'moocp $eigene ist die neueste Version.');
+    if (manuell || rueckkehrStabil) {
+      await _melden(context, fehler ?? (rueckkehrStabil
+          ? 'Die letzte stabile Version ist für dieses System derzeit nicht verfügbar. '
+              'Sie können in den Einstellungen „Stabile Version erneut suchen“ wählen.'
+          : 'moocp $eigene ist die neueste Version.'));
     }
     return false;
   }
@@ -171,8 +184,9 @@ Future<bool> updateSchritt(
     ),
   );
   // „Jetzt nicht" schreibt die App nicht weiter auf -- ins Protokoll gehört
-  // es trotzdem: Es war ein Angebot da, und es wurde abgelehnt. Bei der
-  // nächsten Prüfung bleibt dieselbe Version erneut verfügbar.
+  // es trotzdem: Es war ein Angebot da, und es wurde abgelehnt. Eine neuere
+  // Version bleibt bei der nächsten Prüfung verfügbar; eine ältere stabile
+  // Version nur nach erneutem ausdrücklichem Suchen in den Einstellungen.
   if (los != true) {
     protokoll.eintrag(Art.info, 'Update: Version ${neu.version} jetzt nicht installiert');
   }

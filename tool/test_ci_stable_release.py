@@ -42,7 +42,9 @@ class StableGitHub(FakeGitHub):
         if '/issues?' in path:
             return json.dumps(self.issues[(page - 1) * 100:page * 100])
         if '/pulls?' in path:
-            return json.dumps(self.pulls[(page - 1) * 100:page * 100])
+            base = parse_qs(urlsplit(path).query).get('base', [None])[0]
+            pulls = [pr for pr in self.pulls if base is None or pr.get('base', {}).get('ref', 'main') == base]
+            return json.dumps(pulls[(page - 1) * 100:page * 100])
         return super().api(path)
 
 
@@ -159,14 +161,18 @@ class StablePlanTest(StableFixture):
 
     def test_lists_every_missing_post_review_on_ancestors_only(self):
         self.github.pulls = [
-            {'number': 11, 'merged_at': '2026-10-01', 'merge_commit_sha': OLD_SHA, 'labels': []},
+            {'number': 11, 'merged_at': '2020-01-01', 'merge_commit_sha': OLD_SHA, 'labels': []},
             {'number': 12, 'merged_at': '2026-10-02', 'merge_commit_sha': MAIN_SHA, 'labels': []},
             {'number': 13, 'merged_at': None, 'merge_commit_sha': OLD_SHA, 'labels': []},
+            {'number': 14, 'merged_at': '2026-10-01', 'merge_commit_sha': OLD_SHA, 'labels': [],
+             'base': {'ref': 'integration/release-channels'}},
         ]
         with self.assertRaisesRegex(ci_release.ReleaseError, 'post-reviewed.*#11') as caught:
             self.plan()
         self.assertNotIn('#12', str(caught.exception))
+        self.assertIn('#14', str(caught.exception))
         self.github.pulls[0]['labels'] = [{'name': 'post-reviewed'}]
+        self.github.pulls[3]['labels'] = [{'name': 'post-reviewed'}]
         self.assertEqual(self.plan()['publish'], 'true')
 
     def test_candidate_off_main_is_rejected(self):

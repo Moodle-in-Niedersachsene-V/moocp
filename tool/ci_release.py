@@ -112,9 +112,9 @@ def is_ancestor(repo, base, head):
 
 
 def missing_post_reviews(repo, sha):
-    """Fehlende Reviews aller nach main gemergten PRs im gewählten Stand."""
+    """Fehlende Reviews aller gemergten PRs im gewählten Stand, unabhängig vom Zielzweig."""
     missing = []
-    for pr in api_pages(f'repos/{repo}/pulls?state=closed&base=main'):
+    for pr in api_pages(f'repos/{repo}/pulls?state=closed'):
         if not pr.get('merged_at') or any(label['name'] == 'post-reviewed' for label in pr.get('labels', [])):
             continue
         merge_sha = pr.get('merge_commit_sha')
@@ -321,8 +321,8 @@ def plan(env, today_value=None, pubspec='pubspec.yaml'):
         missing = missing_post_reviews(repo, sha)
         if missing:
             raise ReleaseError('Fehlendes post-reviewed: ' + ', '.join(missing))
-    elif publish:
-        found = STABLE_TAG.match(tag_ref)
+    elif publish or (official and STABLE_TAG.fullmatch(tag_ref)):
+        found = STABLE_TAG.fullmatch(tag_ref)
         if not found:
             raise ReleaseError(f'Der Tag {tag_ref} hat nicht die Form v<Version> (x.y.z).')
         if found.group(1).split('.')[-1] == '0':
@@ -334,6 +334,13 @@ def plan(env, today_value=None, pubspec='pubspec.yaml'):
         commit = api(f'repos/{repo}/commits/{tag_ref}') or {}
         if commit.get('sha') != sha:
             raise ReleaseError(f'Der Tag {tag_ref} zeigt nicht auf den gebauten Commit {sha}.')
+        latest = api(f'repos/{repo}/releases/latest')
+        latest_tag = latest.get('tag_name') if isinstance(latest, dict) else None
+        latest_version = STABLE_TAG.fullmatch(latest_tag) if isinstance(latest_tag, str) else None
+        if (not latest_version or latest.get('draft') is not False or latest.get('prerelease') is not False):
+            raise ReleaseError('Die aktuelle stabile Version konnte nicht verlässlich ermittelt werden.')
+        if tuple(map(int, base.split('.'))) <= tuple(map(int, latest_version.group(1).split('.'))):
+            raise ReleaseError(f'Der Hotfix {base} muss neuer als die aktuelle stabile Version {latest_tag} sein.')
         result['tag'] = tag_ref
 
     if publish or (channel == 'stable' and nightly_tag):

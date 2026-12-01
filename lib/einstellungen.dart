@@ -50,6 +50,10 @@ class Einstellungen {
       ? {for (final e in wert.entries) if (e.key is String) e.key as String: _rest(e.value, bekannt)}
       : {};
 
+  static Map<String, String> _zeichenfolgen(Object? wert) => wert is Map
+      ? {for (final e in wert.entries) if (e.key is String && e.value is String) e.key as String: e.value as String}
+      : {};
+
   /// [moodleAdresse] ist der Altbestand eines einzelnen Moodle und wird zum
   /// ersten Profil ([profile]). Mit [profile] gewinnt die Liste.
   Einstellungen({
@@ -59,7 +63,7 @@ class Einstellungen {
     this.wahlSkills,
     this.werkzeugeAbgewaehlt = const {},
     this.updatePruefen,
-    this.updateKanal = UpdateKanal.stabil,
+    UpdateKanal updateKanal = UpdateKanal.stabil,
     this.nightlyHinweisGesehen = false,
     Map<String, String>? updateEtags,
     Map<String, String>? updateSeiten,
@@ -71,7 +75,8 @@ class Einstellungen {
     Set<String> fremdeSkillOrdner = const {},
     Set<String> skillFehlerGesehen = const {},
     Set<String> schnittstelleGesehen = const {},
-  })  : updateEtags = Map.of(updateEtags ?? const {}),
+  })  : _updateKanalWert = updateKanal.name,
+        updateEtags = Map.of(updateEtags ?? const {}),
         updateSeiten = Map.of(updateSeiten ?? const {}),
         plugins = Map.of(plugins ?? const {}),
         pluginUpdates = Map.of(pluginUpdates ?? const {}),
@@ -156,8 +161,12 @@ class Einstellungen {
   /// ausdrückliches Ja fragt die App niemanden -- auch GitHub nicht.
   bool? updatePruefen;
 
-  /// App-weit, unabhängig von Instanzprofilen und Plugins (E39).
-  UpdateKanal updateKanal;
+  Object? _updateKanalWert;
+
+  /// App-weit, unabhängig von Instanzprofilen und Plugins (E39). Unbekannte
+  /// Werte wirken als Stabil und bleiben bis zur ausdrücklichen Wahl erhalten.
+  UpdateKanal get updateKanal => UpdateKanal.aus(_updateKanalWert);
+  set updateKanal(UpdateKanal kanal) => _updateKanalWert = kanal.name;
   bool nightlyHinweisGesehen;
 
   /// ETag je Release-Adresse; Kanäle und Herkünfte teilen keinen Cache.
@@ -364,19 +373,9 @@ class Einstellungen {
       wahlSkills: (j['wahlSkills'] as List?)?.whereType<String>().toSet(),
       werkzeugeAbgewaehlt: (j['werkzeugeAbgewaehlt'] as List?)?.whereType<String>().toSet() ?? const {},
       updatePruefen: j['updatePruefen'] as bool?,
-      updateEtags: j['updateEtags'] is Map
-          ? {
-              for (final e in (j['updateEtags'] as Map).entries)
-                if (e.key is String && e.value is String) e.key as String: e.value as String,
-            }
-          : {},
+      updateEtags: _zeichenfolgen(j['updateEtags']),
       updateKanal: UpdateKanal.aus(j['updateKanal']),
-      updateSeiten: j['updateSeiten'] is Map
-          ? {
-              for (final e in (j['updateSeiten'] as Map).entries)
-                if (e.key is String && e.value is String) e.key as String: e.value as String,
-            }
-          : {},
+      updateSeiten: _zeichenfolgen(j['updateSeiten']),
       nightlyHinweisGesehen: j['nightlyHinweisGesehen'] == true,
       updateZuletzt: j['updateZuletzt'] as String?,
       updateErwartet: j['updateErwartet'] as String?,
@@ -396,6 +395,7 @@ class Einstellungen {
         }
       }
     }
+    if (j.containsKey('updateKanal')) ergebnis._updateKanalWert = j['updateKanal'];
     ergebnis._unbekannt = _rest(j, _bekannt);
     ergebnis._unbekanntePlugins = _resteJeEintrag(j['plugins'], _pluginFelder);
     ergebnis._unbekannteUpdates = _resteJeEintrag(j['pluginUpdates'], _updateFelder);
@@ -422,7 +422,7 @@ class Einstellungen {
         if (werkzeugeAbgewaehlt.isNotEmpty) 'werkzeugeAbgewaehlt': (werkzeugeAbgewaehlt.toList()..sort()),
         if (updateEtags.isNotEmpty) 'updateEtags': updateEtags,
         if (updateSeiten.isNotEmpty) 'updateSeiten': updateSeiten,
-        'updateKanal': updateKanal.name,
+        'updateKanal': _updateKanalWert,
         'nightlyHinweisGesehen': nightlyHinweisGesehen,
         if (updatePruefen != null) 'updatePruefen': updatePruefen,
         if (updateZuletzt != null) 'updateZuletzt': updateZuletzt,
@@ -435,6 +435,26 @@ class Einstellungen {
         if (skillFehlerGesehen.isNotEmpty) 'skillFehlerGesehen': (skillFehlerGesehen.toList()..sort()),
         if (schnittstelleGesehen.isNotEmpty) 'schnittstelleGesehen': (schnittstelleGesehen.toList()..sort()),
       };
+
+  /// Speichert die ausdrückliche Kanalwahl samt Hinweis und neuer Suchfrist.
+  /// Bei Schreibfehlern bleibt auch ein unbekannter bisheriger Rohwert erhalten.
+  Future<void> updateKanalSpeichern(UpdateKanal kanal) async {
+    final vorher = _updateKanalWert;
+    final hinweisVorher = nightlyHinweisGesehen;
+    final zuletzt = updateZuletzt;
+    updateKanal = kanal;
+    if (kanal == UpdateKanal.nightly) nightlyHinweisGesehen = true;
+    // Der neue Kanal darf heute noch gefragt werden, auch nach einer Suche.
+    updateZuletzt = null;
+    try {
+      await speichern();
+    } catch (_) {
+      _updateKanalWert = vorher;
+      nightlyHinweisGesehen = hinweisVorher;
+      updateZuletzt = zuletzt;
+      rethrow;
+    }
+  }
 
   Future<void> speichern() => _speichern(_datei);
 

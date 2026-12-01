@@ -40,6 +40,8 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    await waehlen('Stabil');
+    expect(e.gespeichert?['updateKanal'], 'stabil');
     await waehlen('Testversionen (Nightly)');
     expect(find.textContaining('deutlich mehr Fehler'), findsOneWidget);
     await tester.pump(const Duration(seconds: 2));
@@ -65,6 +67,26 @@ void main() {
     expect(find.text('Update-Kanal nicht gespeichert'), findsOneWidget);
     expect(e.updateKanal, UpdateKanal.nightly);
     expect(e.gespeichert?['updateKanal'], 'nightly');
+  });
+
+  test('Unbekannter Kanal übersteht gewöhnliches Speichern, ausdrückliche Wahl ersetzt ihn', () async {
+    final ordner = await Directory.systemTemp.createTemp('moocp_zukuenftiger_kanal_');
+    addTearDown(() => ordner.delete(recursive: true));
+    final datei = File('${ordner.path}/einstellungen.json');
+    for (final wert in ['vorschau', {'name': 'vorschau', 'optionen': [1, null]}, 7, null]) {
+      final e = Einstellungen.aus({'updateKanal': wert, 'zukuenftig': {'bleibt': true}}, Einstellungen());
+      expect(e.updateKanal, UpdateKanal.stabil);
+      e.updateZuletzt = '2026-12-01';
+      await e.speichernNach(datei);
+      final geladen = await Einstellungen.laden(datei: datei);
+      expect(geladen.updateKanal, UpdateKanal.stabil);
+      expect(geladen.zuJson()['updateKanal'], wert);
+      expect(geladen.zuJson()['zukuenftig'], {'bleibt': true});
+      geladen.updateKanal = UpdateKanal.stabil;
+      expect(geladen.zuJson()['updateKanal'], 'stabil');
+      geladen.updateKanal = UpdateKanal.nightly;
+      expect(geladen.zuJson()['updateKanal'], 'nightly');
+    }
   });
 
   test('Kanal und Hinweis überstehen Speichern und Laden, unbekannt bedeutet Stabil', () async {

@@ -508,9 +508,21 @@ class Update {
       releases.addAll(inhalt);
       final link = antwort.headers.value('link') ?? (stand['link'] as String);
       final weiter = RegExp(r'<([^>]+)>;\s*rel="next"').firstMatch(link)?.group(1);
-      if (weiter == null) return releases;
+      if (weiter == null) {
+        if (link.contains('rel="next"')) {
+          throw UpdateFehler('GitHub nennt eine unerwartete nächste Release-Seite.');
+        }
+        return releases;
+      }
       final erwartet = releaseAbfrage(herkunft, nightly: true, seite: ++seite);
-      if (weiter != erwartet.toString()) throw UpdateFehler('GitHub nennt eine unerwartete nächste Release-Seite.');
+      final hinweis = Uri.tryParse(weiter);
+      // GitHub nennt hier auch /repositories/<id>. Das ist nur ein Signal:
+      // Angefragt wird weiterhin unsere eigene, herkunftsgebundene Adresse.
+      final numerisch = hinweis != null && RegExp(r'^/repositories/[0-9]+/releases$').hasMatch(hinweis.path) &&
+          hinweis.replace(path: erwartet.path) == erwartet;
+      if (hinweis != erwartet && !numerisch) {
+        throw UpdateFehler('GitHub nennt eine unerwartete nächste Release-Seite.');
+      }
       adresse = erwartet;
     }
   }

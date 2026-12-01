@@ -51,6 +51,36 @@ class HotfixCliTest(unittest.TestCase):
         self.assertEqual(output['sha'], MAIN_SHA)
         self.assertEqual(output['nightly_tag'], '')
 
+    def test_old_line_or_untrusted_latest_cannot_replace_current_stable(self):
+        self.github.compare[(MAIN_SHA, 'release/0.13')] = {'status': 'identical'}
+        for latest in [
+            {'tag_name': 'v0.14.0', 'draft': False, 'prerelease': False},
+            {'tag_name': 'v0.13.1', 'draft': False, 'prerelease': False},
+            {'tag_name': 'v0.13.0-nightly.20261124.1', 'draft': False, 'prerelease': True},
+            {'tag_name': 'v0.13.0', 'draft': True, 'prerelease': False},
+            {'tag_name': 'v0.13.0'}, None, [], {'tag_name': 13},
+        ]:
+            with self.subTest(latest=latest):
+                self.github.latest = latest
+                status, output, message = self.plan(event='push')
+                self.assertEqual(status, 1, message)
+                self.assertEqual(output, {})
+                self.assertIn('stabil', message)
+                status, message = self.publish()
+                self.assertEqual(status, 1, message)
+                self.assertFalse(any(c[:3] == ('gh', 'release', 'create') for c in self.github.commands))
+
+    def test_hotfix_dry_run_checks_latest_but_never_publishes(self):
+        self.github.compare[(MAIN_SHA, 'release/0.13')] = {'status': 'identical'}
+        args = ['plan', '--event', 'workflow_dispatch', '--ref', 'refs/tags/v0.13.1',
+                '--repo', REPO, '--sha', MAIN_SHA, '--channel', 'stable', '--publish', 'false']
+        self.github.latest['tag_name'] = 'v0.14.0'
+        with contextlib.chdir(self.root), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(ci_release.main(args), 1)
+            self.github.latest['tag_name'] = 'v0.13.0'
+            self.assertEqual(ci_release.main(args), 0)
+        self.assertFalse(any(c[:3] == ('gh', 'release', 'create') for c in self.github.commands))
+
     def test_workflow_tag_push_contract_enables_publication_without_dispatch_inputs(self):
         workflow = (Path(__file__).resolve().parents[1] / '.github/workflows/release.yml').read_text()
         triggers = workflow.split('\non:\n', 1)[1].split('\npermissions:', 1)[0]

@@ -68,8 +68,8 @@ Uri releaseAbfrage(String herkunft, {bool nightly = false, int seite = 1}) {
 ///
 /// [download] trennt die beiden Fälle: die Abfrage der Version (neueste
 /// stabile Version oder Seiten der moocp-Release-Liste) und das Holen der Datei
-/// (das Release einer Herkunft und
-/// die Speicherdienste, auf die GitHub dabei umleitet). [quellen] sind die
+/// (das Paket aus einem Release einer Herkunft und die Speicherdienste,
+/// auf die GitHub dabei umleitet). [quellen] sind die
 /// Herkünfte, deren Adressen gelten; ein Name darin, der keine gültige Herkunft
 /// ist ([herkunftGueltig]), zählt nicht.
 String? updateGesperrt(Uri uri, {required bool download, List<String> quellen = herkuenfte}) {

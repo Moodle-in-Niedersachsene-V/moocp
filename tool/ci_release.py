@@ -112,9 +112,9 @@ def is_ancestor(repo, base, head):
 
 
 def missing_post_reviews(repo, sha):
-    """Fehlende Reviews aller nach main gemergten PRs im gewählten Stand."""
+    """Fehlende Reviews aller gemergten PRs im gewählten Stand, unabhängig vom Zielzweig."""
     missing = []
-    for pr in api_pages(f'repos/{repo}/pulls?state=closed&base=main'):
+    for pr in api_pages(f'repos/{repo}/pulls?state=closed'):
         if not pr.get('merged_at') or any(label['name'] == 'post-reviewed' for label in pr.get('labels', [])):
             continue
         merge_sha = pr.get('merge_commit_sha')

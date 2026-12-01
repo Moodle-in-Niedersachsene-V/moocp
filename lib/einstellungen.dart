@@ -29,7 +29,7 @@ class Einstellungen {
     // unbekanntes Feld, das beim Speichern unverändert zurückkäme.
     'moodleAdresse', 'profile', 'port', 'schluessel', 'schluesselPlatzhalter', 'bestaetigungen',
     'wahlSkills', 'werkzeugeAbgewaehlt', 'updatePruefen', 'updateZuletzt',
-    'updateEtags', 'updateKanal', 'nightlyHinweisGesehen', 'updateErwartet',
+    'updateEtags', 'updateSeiten', 'updateKanal', 'nightlyHinweisGesehen', 'updateErwartet',
     'plugins', 'pluginUpdates', 'pluginSkillOrdner',
     'fremdeSkillOrdner', 'skillFehlerGesehen', 'schnittstelleGesehen',
   };
@@ -62,6 +62,7 @@ class Einstellungen {
     this.updateKanal = UpdateKanal.stabil,
     this.nightlyHinweisGesehen = false,
     Map<String, String>? updateEtags,
+    Map<String, String>? updateSeiten,
     this.updateZuletzt,
     this.updateErwartet,
     Map<String, PluginEntscheidung>? plugins,
@@ -71,6 +72,7 @@ class Einstellungen {
     Set<String> skillFehlerGesehen = const {},
     Set<String> schnittstelleGesehen = const {},
   })  : updateEtags = Map.of(updateEtags ?? const {}),
+        updateSeiten = Map.of(updateSeiten ?? const {}),
         plugins = Map.of(plugins ?? const {}),
         pluginUpdates = Map.of(pluginUpdates ?? const {}),
         pluginSkillOrdner = {...pluginSkillOrdner},
@@ -160,6 +162,9 @@ class Einstellungen {
 
   /// ETag je Release-Adresse; Kanäle und Herkünfte teilen keinen Cache.
   final Map<String, String> updateEtags;
+
+  /// Zum ETag gehöriger Release-Inhalt samt Weiter-Link, je Seite als JSON.
+  final Map<String, String> updateSeiten;
 
   /// Tag der letzten Prüfung (`2026-10-03`), gesetzt auch nach einem
   /// Fehlversuch: Sonst wartete jemand ohne Netz bei jedem Start erneut auf
@@ -366,6 +371,12 @@ class Einstellungen {
             }
           : {},
       updateKanal: UpdateKanal.aus(j['updateKanal']),
+      updateSeiten: j['updateSeiten'] is Map
+          ? {
+              for (final e in (j['updateSeiten'] as Map).entries)
+                if (e.key is String && e.value is String) e.key as String: e.value as String,
+            }
+          : {},
       nightlyHinweisGesehen: j['nightlyHinweisGesehen'] == true,
       updateZuletzt: j['updateZuletzt'] as String?,
       updateErwartet: j['updateErwartet'] as String?,
@@ -410,6 +421,7 @@ class Einstellungen {
         if (wahlSkills != null) 'wahlSkills': (wahlSkills!.toList()..sort()),
         if (werkzeugeAbgewaehlt.isNotEmpty) 'werkzeugeAbgewaehlt': (werkzeugeAbgewaehlt.toList()..sort()),
         if (updateEtags.isNotEmpty) 'updateEtags': updateEtags,
+        if (updateSeiten.isNotEmpty) 'updateSeiten': updateSeiten,
         'updateKanal': updateKanal.name,
         'nightlyHinweisGesehen': nightlyHinweisGesehen,
         if (updatePruefen != null) 'updatePruefen': updatePruefen,

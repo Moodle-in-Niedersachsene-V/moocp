@@ -58,7 +58,7 @@ class _Update extends Update {
   int gefragt = 0;
 
   @override
-  Future<NeueVersion?> pruefen(String eigene) async {
+  Future<NeueVersion?> pruefen(String eigene, {bool rueckkehrStabil = false}) async {
     gefragt++;
     return antwort();
   }

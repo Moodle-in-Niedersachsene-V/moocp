@@ -35,7 +35,7 @@ Ohne Basispfad bleibt jede Adresse, jede Regel der Listen und jeder Schlüssel w
 
 - Adressen auf demselben Host mit anderem Port oder anderem Schema – beim Anfragen, im Browser für Bildschirmfotos, beim Setzen von Links und in der Auswertung von Inhalten (dort gelten sie als fremd);
 - Adressen mit Benutzerkennung, auch als eingegebene Adresse eines Profils;
-- Pfade mit `//`, mit Punktsegmenten, mit Backslash oder mit kodiertem Schrägstrich, Backslash oder Punkt, auch mehrfach kodiert;
+- Pfade, die roh oder in irgendeiner Stufe der Prozentdekodierung `//`, Punktsegmente (`.`, `..`), einen Backslash oder einen Schrägstrich innerhalb eines Segments enthalten;
 - Formulare, deren Ziel nicht zur Instanz gehört: Sie werden nicht abgeschickt;
 - eine eingegebene Adresse mit Punktsegmenten, statt sie aufzulösen.
 

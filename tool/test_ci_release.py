@@ -30,6 +30,7 @@ class FakeGitHub:
     """
 
     def __init__(self):
+        self.latest = {'tag_name': 'v0.13.0', 'draft': False, 'prerelease': False}
         self.releases = []   # {'tag_name', 'prerelease', 'draft'}
         self.tags = {}       # Tagname -> Commit
         self.release_branches = []
@@ -63,6 +64,8 @@ class FakeGitHub:
 
         assert path.startswith('repos/'), path
         path = path.split('/', 3)[3]
+        if path == 'releases/latest':
+            return json.dumps(self.latest)
         if path.startswith('releases?'):
             return json.dumps(self.releases)
         if path.startswith('releases/tags/'):

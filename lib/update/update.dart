@@ -713,7 +713,9 @@ Future<void> updateStandMelden(Einstellungen einstellungen, String eigene, Proto
   } catch (_) {
     // Dann steht es beim nächsten Start noch einmal da; harmlos.
   }
-  if (versionVergleich(eigene, erwartet) >= 0) {
+  // Auch eine Rückkehr kann scheitern: Eine höhere laufende Version ist
+  // kein Nachweis, dass das angeforderte Ziel installiert wurde.
+  if (versionVergleich(eigene, erwartet) == 0) {
     protokoll.eintrag(Art.info, 'Update: auf Version $eigene aktualisiert');
   } else {
     protokoll.eintrag(

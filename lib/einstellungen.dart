@@ -21,6 +21,7 @@ import 'freigabe.dart';
 import 'plugin/entscheidung.dart';
 import 'plattform/datei_rechte.dart';
 import 'profil.dart';
+import 'update/update_kanal.dart';
 
 class Einstellungen {
   static const _bekannt = {
@@ -28,7 +29,8 @@ class Einstellungen {
     // unbekanntes Feld, das beim Speichern unverändert zurückkäme.
     'moodleAdresse', 'profile', 'port', 'schluessel', 'schluesselPlatzhalter', 'bestaetigungen',
     'wahlSkills', 'werkzeugeAbgewaehlt', 'updatePruefen', 'updateZuletzt',
-    'updateErwartet', 'plugins', 'pluginUpdates', 'pluginSkillOrdner',
+    'updateEtags', 'updateSeiten', 'updateKanal', 'nightlyHinweisGesehen', 'updateErwartet',
+    'plugins', 'pluginUpdates', 'pluginSkillOrdner',
     'fremdeSkillOrdner', 'skillFehlerGesehen', 'schnittstelleGesehen',
   };
   static const _pluginFelder = {'version', 'pruefsumme', 'zugestimmt', 'profile', 'werkzeuge'};
@@ -57,6 +59,10 @@ class Einstellungen {
     this.wahlSkills,
     this.werkzeugeAbgewaehlt = const {},
     this.updatePruefen,
+    this.updateKanal = UpdateKanal.stabil,
+    this.nightlyHinweisGesehen = false,
+    Map<String, String>? updateEtags,
+    Map<String, String>? updateSeiten,
     this.updateZuletzt,
     this.updateErwartet,
     Map<String, PluginEntscheidung>? plugins,
@@ -65,7 +71,9 @@ class Einstellungen {
     Set<String> fremdeSkillOrdner = const {},
     Set<String> skillFehlerGesehen = const {},
     Set<String> schnittstelleGesehen = const {},
-  })  : plugins = Map.of(plugins ?? const {}),
+  })  : updateEtags = Map.of(updateEtags ?? const {}),
+        updateSeiten = Map.of(updateSeiten ?? const {}),
+        plugins = Map.of(plugins ?? const {}),
         pluginUpdates = Map.of(pluginUpdates ?? const {}),
         pluginSkillOrdner = {...pluginSkillOrdner},
         schnittstelleGesehen = {...schnittstelleGesehen},
@@ -147,6 +155,16 @@ class Einstellungen {
   /// darf; null, solange nicht gefragt wurde (update.dart). Ohne
   /// ausdrückliches Ja fragt die App niemanden -- auch GitHub nicht.
   bool? updatePruefen;
+
+  /// App-weit, unabhängig von Instanzprofilen und Plugins (E39).
+  UpdateKanal updateKanal;
+  bool nightlyHinweisGesehen;
+
+  /// ETag je Release-Adresse; Kanäle und Herkünfte teilen keinen Cache.
+  final Map<String, String> updateEtags;
+
+  /// Zum ETag gehöriger Release-Inhalt samt Weiter-Link, je Seite als JSON.
+  final Map<String, String> updateSeiten;
 
   /// Tag der letzten Prüfung (`2026-10-03`), gesetzt auch nach einem
   /// Fehlversuch: Sonst wartete jemand ohne Netz bei jedem Start erneut auf
@@ -346,6 +364,20 @@ class Einstellungen {
       wahlSkills: (j['wahlSkills'] as List?)?.whereType<String>().toSet(),
       werkzeugeAbgewaehlt: (j['werkzeugeAbgewaehlt'] as List?)?.whereType<String>().toSet() ?? const {},
       updatePruefen: j['updatePruefen'] as bool?,
+      updateEtags: j['updateEtags'] is Map
+          ? {
+              for (final e in (j['updateEtags'] as Map).entries)
+                if (e.key is String && e.value is String) e.key as String: e.value as String,
+            }
+          : {},
+      updateKanal: UpdateKanal.aus(j['updateKanal']),
+      updateSeiten: j['updateSeiten'] is Map
+          ? {
+              for (final e in (j['updateSeiten'] as Map).entries)
+                if (e.key is String && e.value is String) e.key as String: e.value as String,
+            }
+          : {},
+      nightlyHinweisGesehen: j['nightlyHinweisGesehen'] == true,
       updateZuletzt: j['updateZuletzt'] as String?,
       updateErwartet: j['updateErwartet'] as String?,
       plugins: pluginEntscheidungenAus(j['plugins']),
@@ -388,6 +420,10 @@ class Einstellungen {
         'bestaetigungen': bestaetigungen.text,
         if (wahlSkills != null) 'wahlSkills': (wahlSkills!.toList()..sort()),
         if (werkzeugeAbgewaehlt.isNotEmpty) 'werkzeugeAbgewaehlt': (werkzeugeAbgewaehlt.toList()..sort()),
+        if (updateEtags.isNotEmpty) 'updateEtags': updateEtags,
+        if (updateSeiten.isNotEmpty) 'updateSeiten': updateSeiten,
+        'updateKanal': updateKanal.name,
+        'nightlyHinweisGesehen': nightlyHinweisGesehen,
         if (updatePruefen != null) 'updatePruefen': updatePruefen,
         if (updateZuletzt != null) 'updateZuletzt': updateZuletzt,
         if (updateErwartet != null) 'updateErwartet': updateErwartet,

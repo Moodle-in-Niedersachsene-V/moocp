@@ -21,6 +21,8 @@ void main() {
     await tester.tap(find.text('Info'));
     await tester.pumpAndSettle();
     expect(find.text('Version 1.2.3+4'), findsOneWidget);
+    expect(find.descendant(of: find.byType(AboutDialog),
+      matching: find.byWidgetPredicate((w) => w is SelectableText && w.data == 'Version 1.2.3+4')), findsOneWidget);
     expect(find.textContaining('GNU AGPLv3 oder später'), findsOneWidget);
 
     await tester.tap(find.text('Lizenzen ansehen'));

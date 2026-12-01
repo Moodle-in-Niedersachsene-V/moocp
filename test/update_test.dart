@@ -12,6 +12,7 @@ void main() {
   group('Tag eines Releases', () {
     test('das Schema der Tags (v<Version>)', () {
       expect(versionAusTag('v0.9.4'), '0.9.4');
+      expect(versionAusTag('v0.13.0-nightly.20261124.2'), '0.13.0-nightly.20261124.2');
       expect(versionAusTag('0.9.4'), '0.9.4');
       expect(versionAusTag(' v1.2.3 '), '1.2.3');
       expect(versionAusTag('v1.0'), '1.0');
@@ -24,6 +25,9 @@ void main() {
     test('was nicht passt, wird nicht geraten', () {
       expect(versionAusTag('Release 2'), isNull);
       expect(versionAusTag('v0.9.4-beta'), isNull);
+      expect(versionAusTag('v0.13-nightly.20261124.1'), isNull);
+      expect(versionAusTag('v0.13.0-nightly.20261124'), isNull);
+      expect(versionAusTag('v0.13.0-nightly.20261124.x'), isNull);
       expect(versionAusTag(''), isNull);
     });
   });
@@ -39,6 +43,7 @@ void main() {
       expect(versionVergleich('0.12.0', '0.13.0.20261124.2'), -1);
       expect(versionVergleich('0.13.1', '0.13.0.20261124.2'), 1);
       expect(versionVergleich('0.13.0.20261125.1', '0.13.0.20261124.2'), 1);
+      expect(versionVergleich('0.13.0-nightly.20261124.2', '0.13.0-nightly.20261124.10'), -1);
       expect(versionVergleich('0.13.0-nightly.20261124.2', '0.13.0.20261124.2'), 0);
       expect(versionVergleich('0.9.5', '0.9.4'), 1);
       expect(versionVergleich('0.9.4', '0.9.4'), 0);

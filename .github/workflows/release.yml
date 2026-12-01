@@ -13,8 +13,10 @@
 # Jeder Lauf, der nicht veröffentlichen darf (anderer Zweig, Fork, "publish" aus),
 # baut dieselben Pakete und lädt sie nur als Artefakte hoch: kein Tag, kein Release.
 name: Release
-run-name: Release ${{ inputs.channel || 'nightly' }} (${{ github.event_name }}${{ inputs.publish == false && ', nur Bau' || '' }})
+run-name: Release ${{ github.event_name == 'push' && 'stable' || inputs.channel || 'nightly' }} (${{ github.event_name }}${{ github.event_name == 'workflow_dispatch' && inputs.publish == false && ', nur Bau' || '' }})
 on:
+  push:
+    tags: ['v*']
   workflow_dispatch:
     inputs:
       channel:
@@ -43,7 +45,7 @@ permissions:
 # Je Kanal und Ref ein Lauf: Eine wartende stabile Freigabe hält Nightlies
 # nicht auf; Nightlies desselben Tages vergeben trotzdem keine Nummer doppelt.
 concurrency:
-  group: release-${{ inputs.channel || 'nightly' }}-${{ github.ref }}
+  group: release-${{ github.event_name == 'push' && 'stable' || inputs.channel || 'nightly' }}-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   plan:
@@ -73,7 +75,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           CHANNEL: ${{ inputs.channel }}
-          PUBLISH: ${{ inputs.publish && !inputs.gate_only }}
+          PUBLISH: ${{ github.event_name == 'push' || (inputs.publish && !inputs.gate_only) }}
           NIGHTLY_TAG: ${{ inputs.nightly_tag }}
           GATE_ONLY: ${{ inputs.gate_only }}
         run: python tool/ci_release.py plan --channel "$CHANNEL" --publish "${PUBLISH:-true}" --nightly-tag "$NIGHTLY_TAG" --gate-only "$GATE_ONLY"

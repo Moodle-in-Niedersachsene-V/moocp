@@ -201,18 +201,14 @@ def failed_checks(repo, sha):
             if latest.get(name, {}).get('conclusion') != 'success']
 
 
-def is_on_release_line(repo, sha):
-    """Ob der Commit auf `main` oder einem Zweig `release/x.y` liegt (E39, Hotfix)."""
-    branches = ['main']
-    refs = api(f'repos/{repo}/git/matching-refs/heads/release/') or []
-    branches += [ref['ref'].removeprefix('refs/heads/') for ref in refs]
-    for branch in branches:
-        comparison = api(f'repos/{repo}/compare/{sha}...{branch}?per_page=1') or {}
-        # Basis = der Commit, Kopf = der Zweig: liegt der Commit auf dem Zweig,
-        # ist der Zweig gleich oder voraus.
-        if comparison.get('status') in ('identical', 'ahead'):
-            return True
-    return False
+def is_on_release_line(repo, sha, version):
+    """Ob der Commit auf dem zur Tag-Version passenden Zweig release/x.y liegt."""
+    major, minor, _ = version.split('.')
+    branch = f'release/{major}.{minor}'
+    refs = api(f'repos/{repo}/git/matching-refs/heads/{branch}') or []
+    if not any(ref['ref'] == f'refs/heads/{branch}' for ref in refs):
+        return False
+    return is_ancestor(repo, sha, branch)
 
 
 # --- Plan --------------------------------------------------------------------
@@ -228,13 +224,14 @@ def plan(env, today_value=None, pubspec='pubspec.yaml'):
     repo = env['repo']
     sha = env['sha']
     manual = event == 'workflow_dispatch'
-    channel = env.get('channel') or 'nightly'
+    pushed_tag = event == 'push' and ref.startswith('refs/tags/')
+    channel = 'stable' if pushed_tag else (env.get('channel') or 'nightly')
     if channel not in ('nightly', 'stable'):
         raise ReleaseError(f'Unbekannter Kanal: {channel}')
-    # Veröffentlicht wird nur, was ein Maintainer von Hand startet (E39): Einen
-    # Zeitplan gibt es nicht, und jeder andere Anlass baut höchstens.
+    # Nightlies nur von Hand, Hotfixes auch durch einen bewusst gepushten Tag.
+    # Einen Zeitplan gibt es nicht (E39).
     gate_only = env.get('gate_only', False)
-    wants_publish = manual and env.get('publish', True) and not gate_only
+    wants_publish = (manual or pushed_tag) and env.get('publish', True) and not gate_only
     base = read_pubspec_version(pubspec)
 
     # Wer veröffentlichen darf, steht hier und nirgends sonst: nur das
@@ -332,8 +329,11 @@ def plan(env, today_value=None, pubspec='pubspec.yaml'):
             raise ReleaseError('Eine stabile Nebenversion braucht eine gewählte veröffentlichte Nightly (--nightly-tag).')
         if found.group(1) != base:
             raise ReleaseError(f'Der Tag {tag_ref} passt nicht zur Version {base} in pubspec.yaml auf diesem Stand.')
-        if not is_on_release_line(repo, sha):
-            raise ReleaseError(f'Der Tag {tag_ref} liegt weder auf main noch auf einem Zweig release/x.y.')
+        if not is_on_release_line(repo, sha, base):
+            raise ReleaseError(f"Der Tag {tag_ref} liegt nicht auf release/{'.'.join(base.split('.')[:2])}.")
+        commit = api(f'repos/{repo}/commits/{tag_ref}') or {}
+        if commit.get('sha') != sha:
+            raise ReleaseError(f'Der Tag {tag_ref} zeigt nicht auf den gebauten Commit {sha}.')
         result['tag'] = tag_ref
 
     if publish or (channel == 'stable' and nightly_tag):
@@ -430,8 +430,11 @@ def publish(repo, sha, channel, tag, version, notes_file, assets_dir, nightly_ta
             # niemals still auf einem anderen Commit veröffentlicht werden.
             run('gh', 'api', '--method', 'POST', f'repos/{repo}/git/refs',
                 '-f', f'ref=refs/tags/{tag}', '-f', f'sha={sha}')
-    elif channel == 'stable' and version.split('.')[-1] == '0':
-        raise ReleaseError('Eine stabile Nebenversion braucht eine gewählte Nightly.')
+    elif channel == 'stable':
+        candidate = plan({'event': 'workflow_dispatch', 'ref': f'refs/tags/{tag}',
+                          'repo': repo, 'sha': sha, 'channel': 'stable', 'publish': True})
+        if candidate['publish'] != 'true' or candidate['version'] != version:
+            raise ReleaseError('Hotfix-Version oder Repository weicht vom geprüften Plan ab.')
     if channel == 'nightly':
         if api(f'repos/{repo}/git/ref/tags/{tag}') is not None:
             raise ReleaseError(f'Der Tag {tag} gibt es schon; ein zweiter Lauf hat die Nummer vergeben.')

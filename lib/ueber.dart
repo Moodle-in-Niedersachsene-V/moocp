@@ -59,7 +59,7 @@ Future<void> ueberZeigen(BuildContext context) async {
   showAboutDialog(
     context: context,
     applicationName: appName,
-    applicationVersion: version == null ? null : 'Version $version',
+    children: [if (version != null) SelectableText('Version $version')],
     applicationLegalese: '© 2026 Tobias Steinmann\nGNU AGPLv3 oder später',
   );
 }

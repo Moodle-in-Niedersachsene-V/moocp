@@ -72,7 +72,7 @@ Future<bool> updateSchritt(
   einstellungen.updateZuletzt = tagesdatum(jetzt);
   await _speichern(einstellungen, protokoll);
 
-  final update = Update(protokoll, paket: paket);
+  final update = Update(protokoll, paket: paket, kanal: einstellungen.updateKanal, etags: einstellungen.updateEtags);
   NeueVersion? neu;
   String? fehler;
   var abgebrochen = false;
@@ -102,6 +102,7 @@ Future<bool> updateSchritt(
     protokoll.eintrag(Art.info, 'Update: Prüfung nicht möglich -- ${e.meldung}');
   } finally {
     uhr.cancel();
+    await _speichern(einstellungen, protokoll);
     final offen = anzeige;
     if (offen != null && offen.mounted) Navigator.of(offen).pop();
   }
@@ -152,8 +153,8 @@ Future<bool> updateSchritt(
     ),
   );
   // „Jetzt nicht" schreibt die App nicht weiter auf -- ins Protokoll gehört
-  // es trotzdem: Es war ein Angebot da, und es wurde abgelehnt. Morgen
-  // kommt es wieder.
+  // es trotzdem: Es war ein Angebot da, und es wurde abgelehnt. Eine
+  // unveränderte Antwort von GitHub (304) bringt kein neues Angebot.
   if (los != true) {
     protokoll.eintrag(Art.info, 'Update: Version ${neu.version} jetzt nicht installiert');
   }

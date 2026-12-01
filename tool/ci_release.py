@@ -6,19 +6,22 @@ App braucht es nicht. Die YAML-Datei ruft es nur auf:
 
   plan           Soll gebaut und veröffentlicht werden, mit welcher Version
                  und welchem Tag? Schreibt das Ergebnis nach $GITHUB_OUTPUT.
+  check-source   Prüft die Basisversion im ausgewählten Quellstand.
   set-version    Setzt die Version in pubspec.yaml der Arbeitskopie (die
                  Nightly-Version kommt so in den Bau, ohne Commit).
   notes          Schreibt den Abschnitt der Version aus CHANGELOG.md.
   check-assets   Prüft, dass ein Bau die erwarteten Pakete geliefert hat.
   publish        Legt Tag und Release an und hängt die Pakete an.
+  bump-pr        Öffnet nach stabiler Freigabe den PR für die nächste Nebenversion.
 
 Veröffentlicht wird nur aus dem offiziellen Repository: eine Nightly aus
-`main`, eine stabile Version aus einem Tag `v<Version>`. Jeder andere Lauf
+`main`, eine stabile Nebenversion aus einer gewählten veröffentlichten Nightly.
+Hotfixes verwenden weiter einen Tag `v<Version>` auf der Release-Linie. Jeder andere Lauf
 (Zweig, Fork, `publish: false`) baut nur und lädt die Pakete als Artefakte
 hoch; er legt weder Tag noch Release an.
 """
 import argparse
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
@@ -66,6 +69,60 @@ def api(path):
         if 'HTTP 404' in error.stderr:
             return None
         raise
+
+
+def api_pages(path):
+    """Liest jede Seite einer GitHub-Liste; unvollständige Antworten brechen ab."""
+    page = 1
+    while True:
+        rows = api(f'{path}&per_page=100&page={page}')
+        if not isinstance(rows, list):
+            raise ReleaseError(f'GitHub-Liste konnte nicht gelesen werden: {path}')
+        yield from rows
+        if len(rows) < 100:
+            return
+        page += 1
+
+
+def nightly_bugs(repo, tag):
+    """Offene Nightly-Fehler bis einschließlich Kandidat; Unbekanntes sperrt."""
+    match = NIGHTLY_TAG.fullmatch(tag)
+    candidate = tuple(map(int, (*match.group(1).split('.'), match.group(2), match.group(3))))
+    blockers = []
+    for issue in api_pages(f'repos/{repo}/issues?state=open&labels=nightly,bug'):
+        if 'pull_request' in issue:
+            continue
+        # Sowohl Tag als auch die numerische Anzeige der App sind zulässig.
+        versions = re.findall(r'(?<![\d.])(\d+)\.(\d+)\.(\d+)(?:-nightly\.|\.)(\d{8})\.(\d+)(?![\d.])',
+                              issue.get('body') or '')
+        if not versions or any(tuple(map(int, version)) <= candidate for version in versions):
+            blockers.append(f'#{issue["number"]}')
+    return blockers
+
+
+def is_ancestor(repo, base, head):
+    """Prüft die Erreichbarkeit, statt PR-Datum und Commit-Datum zu verwechseln."""
+    if base == head:
+        return True
+    comparison = api(f'repos/{repo}/compare/{base}...{head}?per_page=1') or {}
+    status = comparison.get('status')
+    if status not in ('identical', 'ahead', 'behind', 'diverged'):
+        raise ReleaseError(f'Abstammung von {base} zu {head} konnte nicht geprüft werden.')
+    return status in ('identical', 'ahead')
+
+
+def missing_post_reviews(repo, sha):
+    """Fehlende Reviews aller nach main gemergten PRs im gewählten Stand."""
+    missing = []
+    for pr in api_pages(f'repos/{repo}/pulls?state=closed&base=main'):
+        if not pr.get('merged_at') or any(label['name'] == 'post-reviewed' for label in pr.get('labels', [])):
+            continue
+        merge_sha = pr.get('merge_commit_sha')
+        if not merge_sha:
+            raise ReleaseError(f'Der Merge-Commit von PR #{pr["number"]} fehlt.')
+        if is_ancestor(repo, merge_sha, sha):
+            missing.append(f'#{pr["number"]}')
+    return missing
 
 
 def today():
@@ -172,32 +229,40 @@ def plan(env, today_value=None, pubspec='pubspec.yaml'):
         raise ReleaseError(f'Unbekannter Kanal: {channel}')
     # Veröffentlicht wird nur, was ein Maintainer von Hand startet (E39): Einen
     # Zeitplan gibt es nicht, und jeder andere Anlass baut höchstens.
-    wants_publish = manual and env.get('publish', True)
+    gate_only = env.get('gate_only', False)
+    wants_publish = manual and env.get('publish', True) and not gate_only
     base = read_pubspec_version(pubspec)
 
     # Wer veröffentlichen darf, steht hier und nirgends sonst: nur das
     # offizielle Repository, eine Nightly nur von `main`, eine stabile Version
-    # nur von einem Tag der Form v<Version>.
+    # aus einer Nightly; Hotfixes behalten den bestehenden Tag-Pfad.
     official = repo == OFFICIAL_REPO
     on_main = ref == 'refs/heads/main'
     tag_ref = ref.removeprefix('refs/tags/') if ref.startswith('refs/tags/') else ''
+    nightly_tag = env.get('nightly_tag', '')
+    if gate_only and (channel != 'stable' or not nightly_tag):
+        raise ReleaseError('Nur die Schranke prüfen braucht stable und --nightly-tag.')
+    if nightly_tag and channel != 'stable':
+        raise ReleaseError('--nightly-tag gehört zum Kanal stable.')
     reason = ''
     if not wants_publish:
         reason = 'kein Veröffentlichen verlangt'
     elif not official:
         reason = 'nicht das offizielle Repository'
+    elif channel == 'stable' and nightly_tag and not on_main:
+        reason = 'stabile Freigabe nur von main'
     elif channel == 'nightly' and not on_main:
         reason = 'Nightly nur von main'
-    elif channel == 'stable' and not tag_ref:
+    elif channel == 'stable' and not tag_ref and not nightly_tag:
         if manual:
-            raise ReleaseError('Eine stabile Version braucht einen Tag: den Lauf mit einem Tag v<Version> statt mit einem Zweig starten.')
+            raise ReleaseError('Eine stabile Version braucht einen Nightly-Tag (--nightly-tag); nur Hotfixes verwenden einen fertigen Tag v<Version>.')
         reason = 'stabile Version nur von einem Tag'
     publish = wants_publish and not reason
 
     result = {
-        'channel': channel, 'build': 'true', 'publish': 'false', 'prerelease': 'false',
+        'channel': channel, 'build': 'false' if gate_only else 'true', 'publish': 'false', 'prerelease': 'false',
         'base_version': base, 'version': base, 'tag': f'v{base}', 'build_number': '',
-        'version_suffix': '', 'reason': reason,
+        'version_suffix': '', 'reason': reason, 'sha': sha, 'nightly_tag': nightly_tag,
     }
 
     if channel == 'nightly':
@@ -206,17 +271,58 @@ def plan(env, today_value=None, pubspec='pubspec.yaml'):
         suffix = f'-nightly.{date}.{number}'
         result.update(version=f'{base}{suffix}', tag=f'v{base}{suffix}', build_number=str(number),
                       version_suffix=suffix, prerelease='true')
+    elif nightly_tag:
+        found = NIGHTLY_TAG.fullmatch(nightly_tag)
+        if not found:
+            raise ReleaseError('Eine stabile Version braucht den Tag einer Nightly.')
+        release = api(f'repos/{repo}/releases/tags/{nightly_tag}')
+        if not release or release.get('draft') or not release.get('prerelease'):
+            raise ReleaseError(f'{nightly_tag} ist keine veröffentlichte Nightly.')
+        commit = api(f'repos/{repo}/commits/{nightly_tag}') or {}
+        sha = commit.get('sha', '')
+        if not re.fullmatch(r'[0-9a-f]{40}', sha):
+            raise ReleaseError(f'Der Commit von {nightly_tag} fehlt.')
+        base = found.group(1)
+        if base.split('.')[-1] != '0':
+            raise ReleaseError('Eine Nightly muss eine kommende Nebenversion tragen (x.y.0).')
+        result.update(sha=sha, base_version=base, version=base, tag=f'v{base}')
+        # Auch der Freigabe-Probelauf prüft die Schranke; der reine Paketbau
+        # ohne Nightly-Auswahl bleibt davon unabhängig.
+        try:
+            published = datetime.fromisoformat(release['published_at'].replace('Z', '+00:00'))
+            now = (datetime.strptime(today_value, '%Y%m%d').replace(tzinfo=timezone.utc)
+                   if today_value else datetime.now(timezone.utc))
+            old_enough = now - published >= timedelta(days=14)
+        except (KeyError, ValueError, TypeError):
+            raise ReleaseError(f'Veröffentlichungsdatum von {nightly_tag} fehlt oder ist ungültig.')
+        if not old_enough:
+            raise ReleaseError(f'{nightly_tag} ist noch keine 14 Tage veröffentlicht.')
+        if not is_ancestor(repo, sha, 'main'):
+            raise ReleaseError(f'{nightly_tag} liegt nicht auf main.')
+        bugs = nightly_bugs(repo, nightly_tag)
+        if bugs:
+            raise ReleaseError('Offene Nightly-Fehler (betroffen oder Version unbekannt): ' + ', '.join(bugs))
+        environment = api(f'repos/{repo}/environments/stable') or {}
+        approvals = [rule for rule in environment.get('protection_rules', [])
+                     if rule.get('type') == 'required_reviewers']
+        if not any(rule.get('prevent_self_review') and rule.get('reviewers') for rule in approvals):
+            raise ReleaseError('Environment stable braucht Pflicht-Reviewer und ausgeschlossene Selbstfreigabe.')
+        missing = missing_post_reviews(repo, sha)
+        if missing:
+            raise ReleaseError('Fehlendes post-reviewed: ' + ', '.join(missing))
     elif publish:
         found = STABLE_TAG.match(tag_ref)
         if not found:
             raise ReleaseError(f'Der Tag {tag_ref} hat nicht die Form v<Version> (x.y.z).')
+        if found.group(1).split('.')[-1] == '0':
+            raise ReleaseError('Eine stabile Nebenversion braucht eine gewählte veröffentlichte Nightly (--nightly-tag).')
         if found.group(1) != base:
             raise ReleaseError(f'Der Tag {tag_ref} passt nicht zur Version {base} in pubspec.yaml auf diesem Stand.')
         if not is_on_release_line(repo, sha):
             raise ReleaseError(f'Der Tag {tag_ref} liegt weder auf main noch auf einem Zweig release/x.y.')
         result['tag'] = tag_ref
 
-    if publish:
+    if publish or (channel == 'stable' and nightly_tag):
         # Veröffentlicht wird nur, was Checks geprüft hat: Der Release-Workflow selbst
         # prüft und testet nicht noch einmal (E39, Datenschutz in jeder Nightly).
         failed = failed_checks(repo, sha)
@@ -225,7 +331,7 @@ def plan(env, today_value=None, pubspec='pubspec.yaml'):
                                'Erst Checks abwarten oder neu starten.')
         if api(f'repos/{repo}/releases/tags/{result["tag"]}') is not None:
             raise ReleaseError(f'Zum Tag {result["tag"]} gibt es schon ein Release.')
-        result['publish'] = 'true'
+        result['publish'] = 'true' if publish else 'false'
     return result
 
 
@@ -283,16 +389,35 @@ def ensure_labels(repo):
     return created
 
 
-def publish(repo, sha, channel, tag, version, notes_file, assets_dir):
+def publish(repo, sha, channel, tag, version, notes_file, assets_dir, nightly_tag=''):
     """Legt Tag und Release an und hängt alle fünf Pakete an.
 
     Eine Nightly legt ihren Tag selbst an, genau auf dem gebauten Commit
     (`--target`), und ist Vorabversion, nie „latest“; eine stabile Version
-    nimmt den vorhandenen Tag (`--verify-tag`) und wird „latest“.
+    legt ihren Tag nach der erneut geprüften Schranke am gebauten Commit an
+    und wird „latest“. Hotfixes nehmen einen vorhandenen Tag.
     """
     problems = check_assets(assets_dir, version)
     if problems:
         raise ReleaseError('Pakete unvollständig: ' + '; '.join(problems))
+    if channel == 'stable' and nightly_tag:
+        candidate = plan({'event': 'workflow_dispatch', 'ref': 'refs/heads/main',
+                          'repo': repo, 'sha': sha, 'channel': 'stable',
+                          'nightly_tag': nightly_tag, 'publish': True})
+        if (candidate['sha'], candidate['tag'], candidate['version']) != (sha, tag, version):
+            raise ReleaseError('Commit, Tag oder Version weichen von der geprüften Nightly ab.')
+        existing = api(f'repos/{repo}/git/ref/tags/{tag}')
+        if existing:
+            commit = api(f'repos/{repo}/commits/{tag}') or {}
+            if commit.get('sha') != sha:
+                raise ReleaseError(f'Der Tag {tag} zeigt auf einen anderen Commit.')
+        else:
+            # Atomare Ref-Erzeugung: Eine gleichzeitig vergebene Nummer darf
+            # niemals still auf einem anderen Commit veröffentlicht werden.
+            run('gh', 'api', '--method', 'POST', f'repos/{repo}/git/refs',
+                '-f', f'ref=refs/tags/{tag}', '-f', f'sha={sha}')
+    elif channel == 'stable' and version.split('.')[-1] == '0':
+        raise ReleaseError('Eine stabile Nebenversion braucht eine gewählte Nightly.')
     if channel == 'nightly':
         if api(f'repos/{repo}/git/ref/tags/{tag}') is not None:
             raise ReleaseError(f'Der Tag {tag} gibt es schon; ein zweiter Lauf hat die Nummer vergeben.')
@@ -303,6 +428,63 @@ def publish(repo, sha, channel, tag, version, notes_file, assets_dir):
     files = [str(Path(assets_dir) / name) for name in expected_files(version)]
     run('gh', 'release', 'create', tag, *files, '--repo', repo, '--title', f'moocp {version}',
         '--notes-file', str(notes_file), *flags)
+
+
+def next_minor(version):
+    """Nach x.y.z kommt auf main x.(y+1).0."""
+    if not STABLE_TAG.fullmatch(f'v{version}'):
+        raise ReleaseError(f'Ungültige stabile Version: {version}')
+    major, minor, _ = map(int, version.split('.'))
+    return f'{major}.{minor + 1}.0'
+
+
+def open_bump_pr(repo, released):
+    """Bereitet main nach der Veröffentlichung per eigenem PR auf die nächste Nightly vor.
+
+    Läuft nur in einem frischen Runner-Checkout mit Schreibberechtigung. Der
+    aktuelle main bleibt die Basis, damit neuere Arbeit nicht verloren geht.
+    """
+    if repo != OFFICIAL_REPO:
+        raise ReleaseError('Versions-PR nur im offiziellen Repository.')
+    upcoming = next_minor(released)
+    branch = f'release/bump-{upcoming}'
+    existing = json.loads(run('gh', 'pr', 'list', '--repo', repo, '--base', 'main',
+                              '--head', branch, '--state', 'open', '--json', 'url'))
+    if existing:
+        return existing[0]['url']
+    body = (f'## Summary\n\nPrepare main for {upcoming} nightlies after stable {released}.\n\n'
+            f'```text\npubspec.yaml → {upcoming}+1\nCHANGELOG.md → empty {upcoming} section\n```\n\n'
+            '## Evidence\n\nPreserves the current main tree; regular PR checks must pass before merge.\n\n'
+            '## Merge Danger\n\n**Door:** two-way\n\n**Blast Radius:** release\n')
+    create_pr = ('gh', 'pr', 'create', '--repo', repo, '--base', 'main', '--head', branch,
+                 '--title', f'Prepare {upcoming} nightlies', '--body', body)
+    # Ein Lauf kann nach dem Push, aber vor der PR-Erzeugung abbrechen.
+    # Wiederholen öffnet dann nur den PR; kein Force-Push, kein zweiter Commit.
+    if run('git', 'ls-remote', '--heads', 'origin', f'refs/heads/{branch}').strip():
+        return run(*create_pr).strip()
+    run('git', 'fetch', 'origin', 'main')
+    run('git', 'switch', '--create', branch, 'origin/main')
+    current = read_pubspec_version()
+    if tuple(map(int, current.split('.'))) >= tuple(map(int, upcoming.split('.'))):
+        return f'main steht bereits auf {current}; kein Versions-PR nötig.'
+    if current != released:
+        raise ReleaseError(f'main trägt {current}, erwartet war {released}; Versions-PR bitte klären.')
+    changelog = Path('CHANGELOG.md')
+    text = changelog.read_bytes().decode('utf-8')
+    first = re.search(r'^## ', text, re.MULTILINE)
+    if not first:
+        raise ReleaseError('CHANGELOG.md enthält keine Versionsabschnitte.')
+    set_pubspec_version(upcoming, 1)
+    if not re.search(rf'^## {re.escape(upcoming)}\s*$', text, re.MULTILINE):
+        newline = '\r\n' if '\r\n' in text else '\n'
+        text = text[:first.start()] + f'## {upcoming}{newline}{newline}' + text[first.start():]
+        changelog.write_bytes(text.encode('utf-8'))
+    run('git', 'config', 'user.name', 'github-actions[bot]')
+    run('git', 'config', 'user.email', '41898282+github-actions[bot]@users.noreply.github.com')
+    run('git', 'add', '--', 'pubspec.yaml', 'CHANGELOG.md')
+    run('git', 'commit', '-m', f'Prepare {upcoming} nightlies')
+    run('git', 'push', 'origin', f'HEAD:{branch}')
+    return run(*create_pr).strip()
 
 
 # --- Kommandozeile -------------------------------------------------------------
@@ -331,7 +513,12 @@ def main(argv=None):
     p.add_argument('--repo', default=os.environ.get('GITHUB_REPOSITORY', ''))
     p.add_argument('--channel', default='')
     p.add_argument('--publish', default='true')
+    p.add_argument('--nightly-tag', default='')
+    p.add_argument('--gate-only', default='false')
     p.add_argument('--date', help='JJJJMMTT; Vorgabe: heute (UTC)')
+
+    p = sub.add_parser('check-source')
+    p.add_argument('--base-version', required=True)
 
     p = sub.add_parser('set-version')
     p.add_argument('--version', required=True)
@@ -347,10 +534,15 @@ def main(argv=None):
     p.add_argument('--dir', default='installer', type=Path)
     p.add_argument('--platform', choices=PLATFORMS)
 
+    p = sub.add_parser('bump-pr')
+    p.add_argument('--repo', default=os.environ.get('GITHUB_REPOSITORY', ''))
+    p.add_argument('--released', required=True)
+
     p = sub.add_parser('publish')
     p.add_argument('--repo', default=os.environ.get('GITHUB_REPOSITORY', ''))
     p.add_argument('--sha', default=os.environ.get('GITHUB_SHA', ''))
     p.add_argument('--channel', required=True, choices=['nightly', 'stable'])
+    p.add_argument('--nightly-tag', default='')
     p.add_argument('--tag', required=True)
     p.add_argument('--version', required=True)
     p.add_argument('--notes-file', required=True, type=Path)
@@ -360,8 +552,13 @@ def main(argv=None):
     try:
         if args.command == 'plan':
             env = {'event': args.event, 'ref': args.ref, 'sha': args.sha, 'repo': args.repo,
-                   'channel': args.channel, 'publish': flag(args.publish)}
+                   'channel': args.channel, 'publish': flag(args.publish),
+                   'nightly_tag': args.nightly_tag, 'gate_only': flag(args.gate_only)}
             write_output(plan(env, args.date))
+        elif args.command == 'check-source':
+            actual = read_pubspec_version()
+            if actual != args.base_version:
+                raise ReleaseError(f'pubspec.yaml im gewählten Commit trägt {actual}, erwartet ist {args.base_version}.')
         elif args.command == 'set-version':
             set_pubspec_version(args.version, args.build)
         elif args.command == 'notes':
@@ -379,8 +576,10 @@ def main(argv=None):
                 raise ReleaseError('Pakete unvollständig: ' + '; '.join(problems))
             for name in expected_files(args.version, args.platform):
                 print(f'{name} ({(args.dir / name).stat().st_size} Bytes)')
+        elif args.command == 'bump-pr':
+            print(open_bump_pr(args.repo, args.released))
         elif args.command == 'publish':
-            publish(args.repo, args.sha, args.channel, args.tag, args.version, args.notes_file, args.dir)
+            publish(args.repo, args.sha, args.channel, args.tag, args.version, args.notes_file, args.dir, args.nightly_tag)
     except (ReleaseError, CommandError) as error:
         print(f'::error::{error}')
         return 1

@@ -71,7 +71,7 @@ class _AdresseWeg implements Exception {}
 /// Abgebrochen durch die Lehrkraft; kein Fehler, keine Meldung nötig.
 class UpdateAbgebrochen implements Exception {}
 
-/// Eine Version, die neuer ist als die laufende.
+/// Eine angebotene Version, bei der Rückkehr auch älter als die laufende.
 class NeueVersion {
   NeueVersion({
     required this.version,
@@ -214,8 +214,8 @@ String? versionAusTag(String tag) =>
 int versionVergleich(String a, String b) {
   final x = _zahlen(a);
   final y = _zahlen(b);
-  final na = _istNightly(a);
-  final nb = _istNightly(b);
+  final na = istNightly(a);
+  final nb = istNightly(b);
   if (na != nb) {
     for (var i = 0; i < 3; i++) {
       final links = i < x.length ? x[i] : 0;
@@ -234,7 +234,8 @@ int versionVergleich(String a, String b) {
 
 final _nightlyForm = RegExp(r'^\d+\.\d+\.\d+(?:-nightly)?\.\d{8}\.\d+$');
 
-bool _istNightly(String version) => _nightlyForm.hasMatch(version.split('+').first.trim());
+/// Erkennt die numerische App-Version ebenso wie den Nightly-Tag (E39).
+bool istNightly(String version) => _nightlyForm.hasMatch(version.split('+').first.trim());
 
 List<int> _zahlen(String version) => version
     .split('+')
@@ -350,8 +351,10 @@ class Update {
 
   /// Fragt bei GitHub nach dem neuesten Release, Herkunft für Herkunft.
   /// Rückgabe: die neue Version, oder null, wenn die laufende schon die
-  /// neueste ist. Wirft [UpdateAdressenWeg], wenn keine Herkunft mehr taugt.
-  Future<NeueVersion?> pruefen(String eigene) async {
+  /// neueste ist. [rueckkehrStabil] bietet nur beim ausdrücklichen Wechsel
+  /// aus einer laufenden Nightly auch eine ältere stabile Version an.
+  /// Wirft [UpdateAdressenWeg], wenn keine Herkunft mehr taugt.
+  Future<NeueVersion?> pruefen(String eigene, {bool rueckkehrStabil = false}) async {
     // Vor der ersten Anfrage: Eine leere Liste würde sonst als „keine Herkunft
     // mehr“ gemeldet, also als Warnung, obwohl nichts gefragt wurde, und ein
     // Name, der keine Herkunft ist, ließe sich nicht zu einer Adresse machen.
@@ -379,6 +382,10 @@ class Update {
             if (kandidat == null) {
               throw UpdateFehler('Der Tag „$tag“ des Releases passt nicht zum Versionsschema.');
             }
+            if (kanal == UpdateKanal.stabil &&
+                (release['prerelease'] == true || istNightly(kandidat))) {
+              continue;
+            }
             if (version == null || versionVergleich(kandidat, version) > 0) {
               j = release;
               version = kandidat.replaceFirst('-nightly.', '.');
@@ -392,7 +399,8 @@ class Update {
         }
       }
       if (j == null || version == null || dateiVersion == null) throw UpdateAdressenWeg();
-      if (versionVergleich(version, eigene) <= 0) {
+      final rueckkehr = rueckkehrStabil && kanal == UpdateKanal.stabil && istNightly(eigene);
+      if (!rueckkehr && versionVergleich(version, eigene) <= 0) {
         gueltig = true;
         protokoll.eintrag(Art.info, '$protokollName: neueste Version ist $version, läuft bereits ($eigene)');
         return null;
@@ -705,7 +713,9 @@ Future<void> updateStandMelden(Einstellungen einstellungen, String eigene, Proto
   } catch (_) {
     // Dann steht es beim nächsten Start noch einmal da; harmlos.
   }
-  if (versionVergleich(eigene, erwartet) >= 0) {
+  // Auch eine Rückkehr kann scheitern: Eine höhere laufende Version ist
+  // kein Nachweis, dass das angeforderte Ziel installiert wurde.
+  if (versionVergleich(eigene, erwartet) == 0) {
     protokoll.eintrag(Art.info, 'Update: auf Version $eigene aktualisiert');
   } else {
     protokoll.eintrag(

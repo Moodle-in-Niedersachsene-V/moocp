@@ -1,6 +1,7 @@
 # Changelog
 
 ## 0.13.0
+- Updates: Beim Wechsel von Nightly zu Stabil die letzte stabile Version direkt einspielen, auch mit kleinerer Versionsnummer.
 - Updates: In den Einstellungen zwischen stabilen Versionen und Testversionen (Nightly) wählen; die vollständige Version lässt sich unter „Über moocp“ kopieren.
 - Hotfixes: Korrekturen der stabilen Version lassen sich vom passenden Release-Zweig ohne Nightly-Wartezeit veröffentlichen.
 - Neu: moocp unterstützt Google Antigravity (Desktop-App, IDE und CLI) auf Windows, macOS und Linux.

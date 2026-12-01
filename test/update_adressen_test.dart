@@ -10,6 +10,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/einstellungen.dart';
+import 'package:moocp/einstellungen_dialog.dart';
 import 'package:moocp/plugin/beschreibung.dart';
 import 'package:moocp/plugin/plugin_update.dart';
 import 'package:moocp/plugin/plugins.dart';
@@ -160,9 +161,53 @@ class _Einstellungen extends Einstellungen {
   Future<void> speichern() async {}
 }
 
+class _Prozess extends Fake implements Process {}
+
 void main() {
   Future<NeueVersion?> pruefen(_GitHub github) => HttpOverrides.runWithHttpOverrides(
       () => Update(Protokoll()).pruefen('0.10.0'), github);
+
+  test('Rückkehr bietet die kleinere stabile Version nur ausdrücklich aus einer Nightly an', () async {
+    final github = _GitHub({_verein: _release('Moodle-in-Niedersachsene-V/moocp', '0.12.0')});
+    final update = Update(Protokoll());
+    await HttpOverrides.runWithHttpOverrides(() async {
+      expect((await update.pruefen('0.13.0.20261124.1', rueckkehrStabil: true))?.version, '0.12.0');
+      expect(await update.pruefen('0.13.0.20261124.1'), isNull);
+      expect(await update.pruefen('0.13.0', rueckkehrStabil: true), isNull);
+    }, github);
+  });
+
+  test('Rückkehr lädt den älteren Windows-Installer und startet ihn über den üblichen Update-Vertrag', () async {
+    final github = _GitHub({_verein: _release('Moodle-in-Niedersachsene-V/moocp', '0.12.0')});
+    final e = _Einstellungen();
+    final protokoll = Protokoll();
+    await HttpOverrides.runWithHttpOverrides(() async {
+      final update = Update(protokoll);
+      final neu = (await update.pruefen('0.13.0.20261124.1', rueckkehrStabil: true))!;
+      github.antworten[neu.datei.toString()] = _Soll(200, text: 'Testinstaller');
+      final datei = await update.herunterladen(neu, (_, _) {});
+      addTearDown(() => wegwerfen(datei));
+      expect(await datei.readAsString(), 'Testinstaller');
+      final aufrufe = <String>[];
+      await updateInstallerStarten(datei, neu.version, e, protokoll,
+        starter: (pfad, argumente, {mode = ProcessStartMode.normal}) async {
+          aufrufe.add(pfad);
+          expect(argumente, ['/UPDATE']);
+          expect(mode, ProcessStartMode.detached);
+          return _Prozess();
+        });
+      expect(aufrufe, [datei.path]);
+      expect(e.updateErwartet, '0.12.0');
+    }, github);
+  });
+
+  test('Stabil lehnt auch bei der Rückkehr ein Nightly-Release ab', () async {
+    final github = _GitHub({_verein: _release('Moodle-in-Niedersachsene-V/moocp', '0.14.0-nightly.20261124.1'),
+      _alt: _release('topse/moocp', '0.12.0')});
+    final neu = await HttpOverrides.runWithHttpOverrides(
+      () => Update(Protokoll()).pruefen('0.13.0.20261124.1', rueckkehrStabil: true), github);
+    expect(neu?.version, '0.12.0');
+  });
 
   test('Nightly wählt die höchste veröffentlichte Version aus der gemischten Liste', () async {
     const h = 'Moodle-in-Niedersachsene-V/moocp';
@@ -377,6 +422,59 @@ void main() {
     test('ein Schulproxy leitet auf seine Anmeldeseite um', () async {
       final github = _GitHub({_verein: _Soll(302, ort: 'http://proxy.schule.example/anmelden')});
       await expectLater(pruefen(github), nurFehler);
+    });
+  });
+
+  group('Rückkehr in den Einstellungen', () {
+    late HttpOverrides? vorher;
+    setUp(() => vorher = HttpOverrides.current);
+    tearDown(() => HttpOverrides.global = vorher);
+    for (final paket in UpdatePaket.values) {
+      testWidgets('${paket.name}: Rückkehr fragt ohne Zustimmung und öffnet nur nach Klick das stabile Paket', (tester) async {
+        final name = paket.dateiname('0.12.0');
+        final github = _GitHub({_verein: _releaseMit('Moodle-in-Niedersachsene-V/moocp', '0.12.0', name)});
+        HttpOverrides.global = github;
+        final e = _Einstellungen()..updatePruefen = false;
+        await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+        final geoeffnet = <Uri>[];
+        final ergebnis = updateSchritt(tester.element(find.byType(Scaffold)),
+          einstellungen: e, protokoll: Protokoll(), eigene: '0.13.0.20261124.1',
+          rueckkehrStabil: true, paket: paket, imBrowserOeffnen: (a) async => geoeffnet.add(a));
+        await tester.pumpAndSettle();
+        expect(github.gefragt, isEmpty);
+        await tester.tap(find.text('Jetzt suchen'));
+        await tester.pumpAndSettle();
+        expect(find.text('Version 0.12.0 ist verfügbar'), findsOneWidget);
+        expect(geoeffnet, isEmpty);
+        await tester.tap(find.text('Update herunterladen'));
+        await tester.pumpAndSettle();
+        expect(geoeffnet.single.path, endsWith('/$name'));
+        expect(await ergebnis, isFalse);
+        expect(e.updatePruefen, isFalse);
+        expect(github.gefragt, [_verein]);
+      });
+    }
+
+    testWidgets('Kanalwechsel bietet sofort Stabil an, normale Suche danach nicht', (tester) async {
+      final github = _GitHub({_verein: _release('Moodle-in-Niedersachsene-V/moocp', '0.12.0')});
+      HttpOverrides.global = github;
+      final e = _Einstellungen()..updateKanal = UpdateKanal.nightly;
+      await tester.pumpWidget(MaterialApp(home: EinstellungenDialog(
+        einstellungen: e, protokoll: Protokoll(), eigene: '0.13.0.20261124.1',
+        updateMoeglich: true, sitzungLaeuft: false,
+      )));
+      await tester.tap(find.byType(DropdownButton<UpdateKanal>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Stabil').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Version 0.12.0 ist verfügbar'), findsOneWidget);
+      expect(github.gefragt, [_verein]);
+      await tester.tap(find.text('Jetzt nicht'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Jetzt nach Updates suchen'));
+      await tester.pumpAndSettle();
+      expect(find.text('Version 0.12.0 ist verfügbar'), findsNothing);
+      expect(find.textContaining('ist die neueste Version.'), findsOneWidget);
     });
   });
 

@@ -40,17 +40,34 @@ const Duration _anzeigeAb = Duration(milliseconds: 800);
 /// Einstellungen: Dann sagt die App auch, wenn es nichts Neues gibt oder
 /// die Abfrage scheitert. Beim Start bleibt beides still im Protokoll --
 /// wer die App öffnet, will arbeiten, nicht von GitHub hören.
+/// [rueckkehrStabil] gilt nur unmittelbar nach der Wahl von Stabil aus einer
+/// Nightly; ohne bestehende Zustimmung fragt dieser Schritt einmal nach.
 Future<bool> updateSchritt(
   BuildContext context, {
   required Einstellungen einstellungen,
   required Protokoll protokoll,
   required String eigene,
   bool manuell = false,
+  bool rueckkehrStabil = false,
   bool sitzungLaeuft = false,
   UpdatePaket? paket,
   Future<void> Function(Uri adresse)? imBrowserOeffnen,
 }) async {
-  if (einstellungen.updatePruefen == null) {
+  if (rueckkehrStabil && einstellungen.updatePruefen != true) {
+    final ja = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Stabile Version suchen?'),
+        content: const Text('moocp fragt einmal bei GitHub nach der letzten stabilen Version. '
+            'GitHub erfährt Ihre IP-Adresse und den Zeitpunkt. Nichts aus Moodle wird übertragen.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Abbrechen')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Jetzt suchen')),
+        ],
+      ),
+    );
+    if (ja != true || !context.mounted) return false;
+  } else if (einstellungen.updatePruefen == null) {
     final ja = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
@@ -66,9 +83,9 @@ Future<bool> updateSchritt(
   }
   // „Jetzt nach Updates suchen" ist für sich eine Zustimmung: Es sucht
   // auch, wenn die tägliche Suche aus ist, aber nur dieses eine Mal.
-  if (!manuell && einstellungen.updatePruefen != true) return false;
+  if (!manuell && !rueckkehrStabil && einstellungen.updatePruefen != true) return false;
   final jetzt = DateTime.now();
-  if (!manuell && heuteSchonGeprueft(einstellungen, jetzt)) return false;
+  if (!manuell && !rueckkehrStabil && heuteSchonGeprueft(einstellungen, jetzt)) return false;
   einstellungen.updateZuletzt = tagesdatum(jetzt);
   await _speichern(einstellungen, protokoll);
 
@@ -91,7 +108,7 @@ Future<bool> updateSchritt(
     );
   });
   try {
-    neu = await update.pruefen(eigene);
+    neu = await update.pruefen(eigene, rueckkehrStabil: rueckkehrStabil);
   } on UpdateAbgebrochen {
     abgebrochen = true;
     protokoll.eintrag(Art.info, 'Update: Prüfung abgebrochen');

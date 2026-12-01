@@ -20,6 +20,7 @@ class StableGitHub(FakeGitHub):
         super().__init__()
         self.add_nightly(TAG, OLD_SHA)
         self.releases[0]['published_at'] = '2026-11-01T00:00:00Z'
+        self.releases[0]['target_commitish'] = OLD_SHA
         self.compare[(OLD_SHA, 'main')] = {'status': 'ahead'}
         self.issues = []
         self.pulls = []
@@ -126,6 +127,19 @@ class StablePlanTest(StableFixture):
         self.assertEqual((result['sha'], result['version'], result['tag'], result['publish']),
                          (OLD_SHA, '0.13.0', 'v0.13.0', 'true'))
 
+    def test_tag_moved_before_planning_cannot_inherit_publication_age(self):
+        self.github.tags[TAG] = MAIN_SHA
+        self.github.compare[(MAIN_SHA, 'main')] = {'status': 'identical'}
+        with self.assertRaisesRegex(ci_release.ReleaseError, 'Commit.*Veröffentlichung'):
+            self.plan()
+
+    def test_absent_or_ambiguous_publication_commit_refuses(self):
+        for target in [None, '', 'main', 'a' * 12, [OLD_SHA], OLD_SHA + ' ']:
+            with self.subTest(target=target):
+                self.github.releases[0]['target_commitish'] = target
+                with self.assertRaisesRegex(ci_release.ReleaseError, 'Veröffentlichungscommit.*fehlt.*eindeutig'):
+                    self.plan()
+
     def test_young_nightly_refuses_before_building(self):
         self.github.releases[0]['published_at'] = '2026-11-01T00:00:01Z'
         with self.assertRaisesRegex(ci_release.ReleaseError, '14 Tage'):
@@ -217,6 +231,35 @@ class StablePublishTest(StableFixture):
 
 
 class BumpTest(unittest.TestCase):
+    def test_retry_validates_fetched_main_before_opening_pr(self):
+        for current in ['0.14.0', '0.15.0', '0.13.1', '0.12.0']:
+            with self.subTest(current=current):
+                commands = []
+
+                def github_git(*args):
+                    commands.append(args)
+                    if args[:3] == ('gh', 'pr', 'list'):
+                        return '[]'
+                    if args[:2] == ('git', 'ls-remote'):
+                        return MAIN_SHA + '\trefs/heads/release/bump-0.14.0\n'
+                    if args[:3] == ('git', 'fetch', 'origin'):
+                        return ''
+                    if args[:2] == ('git', 'show'):
+                        return f'version: {current}+1\n'
+                    if args[:3] == ('gh', 'pr', 'create'):
+                        return 'https://github.com/example/moocp/pull/42'
+                    raise AssertionError(args)
+
+                with patch.object(ci_release, 'run', side_effect=github_git):
+                    if current in ['0.14.0', '0.15.0']:
+                        self.assertIn('kein Versions-PR nötig', ci_release.open_bump_pr(REPO, '0.13.0'))
+                    else:
+                        with self.assertRaisesRegex(ci_release.ReleaseError, 'main trägt.*erwartet war'):
+                            ci_release.open_bump_pr(REPO, '0.13.0')
+                self.assertFalse(any(c[:3] == ('gh', 'pr', 'create') or
+                                     c[:2] in [('git', 'push'), ('git', 'commit'), ('git', 'switch')]
+                                     for c in commands))
+
     def test_next_minor_uses_numeric_components_and_resets_patch(self):
         self.assertEqual(ci_release.next_minor('0.9.4'), '0.10.0')
         self.assertEqual(ci_release.next_minor('2.99.0'), '2.100.0')
@@ -230,13 +273,18 @@ class BumpTest(unittest.TestCase):
                 return '[]'
             if args[:2] == ('git', 'ls-remote'):
                 return MAIN_SHA + '\trefs/heads/release/bump-0.14.0\n'
+            if args[:3] == ('git', 'fetch', 'origin'):
+                return ''
+            if args[:2] == ('git', 'show'):
+                return 'version: 0.13.0+25\n'
             if args[:3] == ('gh', 'pr', 'create'):
                 return 'https://github.com/example/moocp/pull/42'
             raise AssertionError(args)
 
         with patch.object(ci_release, 'run', side_effect=github_git):
             self.assertTrue(ci_release.open_bump_pr(REPO, '0.13.0').endswith('/42'))
-        self.assertFalse(any(c[:2] == ('git', 'push') for c in commands))
+        self.assertFalse(any(c[:2] in [('git', 'push'), ('git', 'commit'), ('git', 'switch')]
+                             for c in commands))
 
     def test_release_opens_next_minor_pr_from_current_main_preserving_new_changes(self):
         commands = []
@@ -247,6 +295,8 @@ class BumpTest(unittest.TestCase):
                 return '[]'
             if args[:3] == ('gh', 'pr', 'create'):
                 return 'https://github.com/example/moocp/pull/42'
+            if args[:2] == ('git', 'show'):
+                return 'name: moocp\nversion: 0.13.0+25\n# main work\n'
             return ''
 
         with tempfile.TemporaryDirectory() as temp, contextlib.chdir(temp), \
@@ -263,7 +313,7 @@ class BumpTest(unittest.TestCase):
         push = next(c for c in commands if c[:2] == ('git', 'push'))
         self.assertIn('HEAD:release/bump-0.14.0', push)
         self.assertNotIn('--force', push)
-        self.assertIn(('git', 'switch', '--create', 'release/bump-0.14.0', 'origin/main'), commands)
+        self.assertIn(('git', 'switch', '--create', 'release/bump-0.14.0', 'FETCH_HEAD'), commands)
 
 
 if __name__ == '__main__':

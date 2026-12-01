@@ -138,7 +138,11 @@ def read_pubspec_version(pubspec='pubspec.yaml'):
     `main` führt immer eine Version ohne Vorabkennung (E39): Die Nightly setzt
     sie erst beim Bau dazu, nie im Quelltext.
     """
-    text = Path(pubspec).read_text(encoding='utf-8')
+    return parse_pubspec_version(Path(pubspec).read_text(encoding='utf-8'))
+
+
+def parse_pubspec_version(text):
+    """Liest dieselbe Versionsform aus einer Arbeitskopie oder einem Git-Blob."""
     found = re.search(r'^version:\s*(\S+)\s*$', text, re.MULTILINE)
     if not found:
         raise ReleaseError('Keine Version in pubspec.yaml gefunden.')
@@ -282,6 +286,16 @@ def plan(env, today_value=None, pubspec='pubspec.yaml'):
         sha = commit.get('sha', '')
         if not re.fullmatch(r'[0-9a-f]{40}', sha):
             raise ReleaseError(f'Der Commit von {nightly_tag} fehlt.')
+        # gh release create --target übergibt den gebauten SHA unverändert als
+        # target_commitish. Nur dieser gespeicherte Voll-SHA bindet das Alter
+        # an den veröffentlichten Stand; Zweignamen/kurze SHAs sind mehrdeutig.
+        # Release-Metadaten bleiben durch Berechtigte änderbar, sind also kein
+        # kryptografischer Nachweis gegen manipulierte Veröffentlichungen.
+        published_sha = release.get('target_commitish')
+        if not isinstance(published_sha, str) or not re.fullmatch(r'[0-9a-f]{40}', published_sha):
+            raise ReleaseError(f'Der Veröffentlichungscommit von {nightly_tag} fehlt oder ist nicht eindeutig (target_commitish braucht den Voll-SHA).')
+        if sha != published_sha:
+            raise ReleaseError(f'Der Commit von {nightly_tag} passt nicht zur Veröffentlichung.')
         base = found.group(1)
         if base.split('.')[-1] != '0':
             raise ReleaseError('Eine Nightly muss eine kommende Nebenversion tragen (x.y.0).')
@@ -448,6 +462,14 @@ def open_bump_pr(repo, released):
         raise ReleaseError('Versions-PR nur im offiziellen Repository.')
     upcoming = next_minor(released)
     branch = f'release/bump-{upcoming}'
+    # FETCH_HEAD ist der gerade geholte main, unabhängig vom Runner-Checkout
+    # und einer eventuell schon vorhandenen lokalen origin/main-Referenz.
+    run('git', 'fetch', 'origin', 'main')
+    current = parse_pubspec_version(run('git', 'show', 'FETCH_HEAD:pubspec.yaml'))
+    if tuple(map(int, current.split('.'))) >= tuple(map(int, upcoming.split('.'))):
+        return f'main steht bereits auf {current}; kein Versions-PR nötig.'
+    if current != released:
+        raise ReleaseError(f'main trägt {current}, erwartet war {released}; Versions-PR bitte klären.')
     existing = json.loads(run('gh', 'pr', 'list', '--repo', repo, '--base', 'main',
                               '--head', branch, '--state', 'open', '--json', 'url'))
     if existing:
@@ -462,13 +484,7 @@ def open_bump_pr(repo, released):
     # Wiederholen öffnet dann nur den PR; kein Force-Push, kein zweiter Commit.
     if run('git', 'ls-remote', '--heads', 'origin', f'refs/heads/{branch}').strip():
         return run(*create_pr).strip()
-    run('git', 'fetch', 'origin', 'main')
-    run('git', 'switch', '--create', branch, 'origin/main')
-    current = read_pubspec_version()
-    if tuple(map(int, current.split('.'))) >= tuple(map(int, upcoming.split('.'))):
-        return f'main steht bereits auf {current}; kein Versions-PR nötig.'
-    if current != released:
-        raise ReleaseError(f'main trägt {current}, erwartet war {released}; Versions-PR bitte klären.')
+    run('git', 'switch', '--create', branch, 'FETCH_HEAD')
     changelog = Path('CHANGELOG.md')
     text = changelog.read_bytes().decode('utf-8')
     first = re.search(r'^## ', text, re.MULTILINE)

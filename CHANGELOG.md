@@ -1,7 +1,7 @@
 # Changelog
 
 ## 0.13.0
-- Neu: Anmeldung über die Moodle-Seite für Konten, die es nur über einen Anbieter gibt (etwa IServ, Bildungscloud oder OpenID Connect).
+- Neu: Anmeldung über die Moodle-Seite in einem eigenen Browser für Konten, die es nur über einen Anbieter gibt (etwa IServ, Bildungscloud oder OpenID Connect); „Abmelden“ beendet die Sitzung auch in Moodle.
 - Linux: Ein Update mit dem Installer scheitert nicht mehr, wenn ein KI-Werkzeug die Verbindung zu moocp noch offen hält.
 - Updates: Eine Sonderversion auf GitHub verhindert nicht mehr, dass Testversionen (Nightly) gefunden werden.
 - Updates: Rückkehr von Nightly zu Stabil auch mit kleinerer Versionsnummer; nach Fehlern oder Abbruch erneut aus den Einstellungen versuchen.

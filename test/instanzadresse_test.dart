@@ -2,6 +2,8 @@
 // (E40, lib/moodle/instanzadresse.dart). Jede eingehende Adresse, die nicht zu
 // dieser Instanz gehört, ist fremd: andere Herkunft, ein Pfad neben dem
 // Basispfad oder ein Pfad, den ein Server anders lesen könnte als die App.
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/moodle/instanzadresse.dart';
 
@@ -9,14 +11,36 @@ Instanzadresse _i(String s) => Instanzadresse.ausEingabe(s)!;
 
 const _h = 'https://moodle.schule.example';
 
+/// Argumente der Aufrufe von `.relativ(` und `.relativImInhalt(` in [quelltext],
+/// mit ausgeglichenen Klammern.
+List<String> _argumente(String quelltext) {
+  final ergebnis = <String>[];
+  for (final m in RegExp(r'\.relativ(?:ImInhalt)?\(').allMatches(quelltext)) {
+    var tiefe = 1;
+    var i = m.end;
+    while (i < quelltext.length && tiefe > 0) {
+      if (quelltext[i] == '(') tiefe++;
+      if (quelltext[i] == ')') tiefe--;
+      i++;
+    }
+    ergebnis.add(quelltext.substring(m.end, i - 1));
+  }
+  return ergebnis;
+}
+
+/// Ob ein Argument geparsten oder aus einer Uri gewonnenen Text hineinreicht:
+/// Uri.parse hat dann schon normalisiert, was abgelehnt gehört.
+final RegExp _geparst = RegExp(r'Uri\.(?:parse|tryParse)\(|Uri\(|\.toString\(\)|\.resolve(?:Uri)?\(|\.replace\(');
+
 void main() {
   final wurzel = _i(_h);
   final schule = _i('$_h/schule');
 
   group('ausEingabe', () {
     test('Wurzel: leerer Basispfad, dieselbe Uri wie ohne Basispfad', () {
-      for (final s in [_h, '$_h/', ' $_h ', '$_h:443', '$_h/?x=1#a', 'HTTPS://MOODLE.schule.example']) {
+      for (final s in [_h, '$_h/', ' $_h ', '$_h:443', '$_h:443/', '$_h/?x=1#a', 'HTTPS://MOODLE.schule.example']) {
         final i = _i(s);
+        expect(i, wurzel, reason: s);
         expect(i.basispfad, '', reason: s);
         expect(i.wurzel, Uri(scheme: 'https', host: 'moodle.schule.example'), reason: s);
         expect(i.wurzel.toString(), _h, reason: s);
@@ -24,13 +48,24 @@ void main() {
       expect(_i('$_h:8443').wurzel.toString(), '$_h:8443');
     });
 
-    test('Basispfad, mit und ohne „/“ am Ende dieselbe Instanz', () {
-      for (final s in ['$_h/schule', '$_h/schule/', '$_h:443/schule', '$_h/schule?x=1#a']) {
+    test('Basispfad, mit und ohne „/“ am Ende, mit und ohne :443 dieselbe Instanz', () {
+      for (final s in ['$_h/schule', '$_h/schule/', '$_h:443/schule', '$_h:443/schule/', '$_h/schule?x=1#a']) {
         expect(_i(s), schule, reason: s);
         expect(_i(s).basispfad, '/schule', reason: s);
+        expect(_i(s).anzeige, '$_h/schule', reason: s);
       }
       expect(_i('$_h/a/b.c/d_e~f-g').basispfad, '/a/b.c/d_e~f-g');
       expect(_i('$_h:8443/schule').wurzel.toString(), '$_h:8443/schule');
+    });
+
+    test('IPv6 und Punycode', () {
+      final v6 = _i('https://[::1]:8443/schule');
+      expect(v6.host, '::1');
+      expect(v6.port, 8443);
+      expect(v6.anzeige, 'https://[::1]:8443/schule');
+      final idn = _i('https://xn--mdl-0na.schule.example/schule');
+      expect(idn.host, 'xn--mdl-0na.schule.example');
+      expect(idn.anzeige, 'https://xn--mdl-0na.schule.example/schule');
     });
 
     test('Testinstanz: http nur mit Erlaubnis', () {
@@ -45,12 +80,17 @@ void main() {
         'ohne Rechner': 'https:///schule',
         'Benutzerkennung': 'https://lehrkraft@moodle.schule.example/schule',
         'Benutzerkennung mit Passwort': 'https://a:b@moodle.schule.example/',
+        'leere Benutzerkennung': 'https://@moodle.schule.example/',
+        'Rechner mit Punkt am Ende': 'https://moodle.schule.example./schule',
+        'Rechner nicht in Punycode': 'https://mödl.schule.example/schule',
         'Punktsegment ..': '$_h/schule/../andere',
         'Punktsegment .': '$_h/schule/./',
         'Punktsegment am Ende': '$_h/schule/..',
         'Ordner mit Punkt vorn': '$_h/.hidden',
+        'breite Punkte U+FF0E': '$_h/schule/．．/andere',
         'kodierter Punkt': '$_h/schule/%2E%2E/andere',
         'doppelt kodierter Punkt': '$_h/schule/%252e%252e/andere',
+        'kodierter Buchstabe': '$_h/sch%75le',
         'kodierter Schrägstrich': '$_h/sch%2Fule',
         'kodierter Schrägstrich am Ende': '$_h/schule%2F',
         'kodierter Backslash': '$_h/sch%5Cule',
@@ -58,7 +98,9 @@ void main() {
         '//': '$_h/a//b',
         '// am Ende': '$_h/schule//',
         'Leerzeichen': '$_h/sch ule',
-        'anderes Zeichen': '$_h/schüle',
+        'Tab': '$_h/sch\tule',
+        'Zeilenumbruch': '$_h/schule\n/x',
+        'Umlaut': '$_h/schüle',
       };
       faelle.forEach((name, s) => expect(Instanzadresse.ausEingabe(s), isNull, reason: name));
     });
@@ -71,33 +113,42 @@ void main() {
         r'https:\/\/moodle.schule.example\/schule\/.',
         r'https:\/\/moodle.schule.example\/%2e%2e',
         r'https:\/\/a@moodle.schule.example\/schule',
+        r'https:\/\/@moodle.schule.example\/schule',
       ]) {
         expect(Instanzadresse.ausEingabe(cfg(w)!), isNull, reason: w);
       }
     });
   });
 
-  group('relativText', () {
-    test('eigene Adressen werden Moodle-Pfade, Query bleibt', () {
+  group('relativ', () {
+    test('eigene Adressen werden Moodle-Pfade, Pfad und Query roh', () {
       final faelle = <(Instanzadresse, String), String>{
         (schule, '$_h/schule/login/index.php?testsession=3'): '/login/index.php?testsession=3',
         (schule, '$_h/schule'): '/',
         (schule, '$_h/schule/'): '/',
+        (schule, '$_h/schule/x#anker'): '/x',
         (schule, 'https://MOODLE.schule.example:443/schule/my/'): '/my/',
+        (schule, '$_h:443/schule/my/'): '/my/',
         (wurzel, '$_h/mod/page/view.php?id=5'): '/mod/page/view.php?id=5',
+        (wurzel, '$_h:443/mod/page/view.php?id=5'): '/mod/page/view.php?id=5',
         (wurzel, _h): '/',
         (wurzel, '$_h/'): '/',
-        (schule, '$_h/schule/pluginfile.php/5/mod_page/content/1/100%25.pdf'):
-            '/pluginfile.php/5/mod_page/content/1/100%25.pdf',
-        (schule, '$_h/schule/pluginfile.php/5/mod_page/content/1/a%20b.pdf'):
-            '/pluginfile.php/5/mod_page/content/1/a%20b.pdf',
+        (schule, '$_h/schule/datei%41%7E.pdf'): '/datei%41%7E.pdf',
+        (schule, '$_h/schule/x?weiter=%2Fmy%2F&n=%41%25'): '/x?weiter=%2Fmy%2F&n=%41%25',
+        (schule, '$_h/schule/x?f[]=1&f[]=2'): '/x?f[]=1&f[]=2',
       };
-      faelle.forEach((f, soll) => expect(f.$1.relativText(f.$2).toString(), soll, reason: f.$2));
+      faelle.forEach((f, soll) => expect(f.$1.relativ(f.$2), soll, reason: f.$2));
+    });
+
+    test('Query und Fragment mit ../ sind zulässig: der Pfad entscheidet', () {
+      expect(schule.relativ('$_h/schule/x?a=../../admin/&b=..%2F#../c'), '/x?a=../../admin/&b=..%2F');
+      expect(wurzel.relativ('$_h/x?return=/../admin'), '/x?return=/../admin');
+      expect(schule.relativ('$_h/schule2/x?a=/schule/'), isNull);
     });
 
     test('Wurzel wie bisher: gleiche Herkunft, jeder normale Pfad', () {
       for (final p in ['/login/index.php', '/course/view.php?id=12', '/schule/x', '/schule2/x', '/admin/']) {
-        expect(wurzel.relativText('$_h$p').toString(), p, reason: p);
+        expect(wurzel.relativ('$_h$p'), p, reason: p);
       }
     });
 
@@ -107,13 +158,14 @@ void main() {
         '$_h/schule2',
         '$_h/schulen',
         '$_h/Schule/login/index.php',
+        '$_h/sch%75le/login/index.php',
         '$_h/login/index.php',
         '$_h/',
         _h,
       ]) {
-        expect(schule.relativText(s), isNull, reason: s);
+        expect(schule.relativ(s), isNull, reason: s);
       }
-      expect(_i('$_h/schule2').relativText('$_h/schule/login/index.php'), isNull);
+      expect(_i('$_h/schule2').relativ('$_h/schule/login/index.php'), isNull);
     });
 
     test('kodiert und mehrfach kodiert: /, \\, ., .. und // abgelehnt', () {
@@ -141,48 +193,63 @@ void main() {
         '/a//b',
         '/a/%2F..%2Fb',
         '/%25252525252e',
+        '/x%zz',
       ];
       for (final p in pfade) {
-        expect(schule.relativText('$_h/schule$p'), isNull, reason: '/schule$p');
-        expect(wurzel.relativText('$_h$p'), isNull, reason: p);
+        expect(schule.relativ('$_h/schule$p'), isNull, reason: '/schule$p');
+        expect(wurzel.relativ('$_h$p'), isNull, reason: p);
       }
-      expect(schule.relativText('$_h/schule%2Flogin/index.php'), isNull);
-      expect(schule.relativText('$_h/schule%252Flogin/index.php'), isNull);
+      expect(schule.relativ('$_h/schule%2Flogin/index.php'), isNull);
+      expect(schule.relativ('$_h/schule%252Flogin/index.php'), isNull);
+    });
+
+    test('Tab, Zeilenumbruch, Leerzeichen und Nicht-ASCII: fremd', () {
+      for (final p in [
+        '/lo\tgin/index.php',
+        '/login/\nindex.php',
+        '/login/index.php?x=\t1',
+        '/x#a\nb',
+        '/a b',
+        '/．．/admin/',
+        '/x/．．',
+        '/dateiä.pdf',
+      ]) {
+        expect(schule.relativ('$_h/schule$p'), isNull, reason: p);
+        expect(wurzel.relativ('$_h$p'), isNull, reason: p);
+      }
+      // Kodiert sind breite Punkte und Umlaute gewöhnliche Zeichen eines Namens.
+      expect(wurzel.relativ('$_h/%EF%BC%8E%EF%BC%8E/x'), '/%EF%BC%8E%EF%BC%8E/x');
+      expect(wurzel.relativ('$_h/datei%C3%A4.pdf'), '/datei%C3%A4.pdf');
     });
 
     test('Benutzerkennung, anderer Rechner, Port oder Schema: fremd', () {
       final faelle = <String, String>{
         'Benutzerkennung': 'https://lehrkraft@moodle.schule.example/schule/login/index.php',
         'Benutzerkennung mit Passwort': 'https://a:b@moodle.schule.example/schule/',
+        'leere Benutzerkennung': 'https://@moodle.schule.example/schule/login/index.php',
         'anderer Rechner': 'https://fremd.example/schule/login/index.php',
+        'Rechner mit Punkt am Ende': 'https://moodle.schule.example./schule/login/index.php',
+        'Rechner mit breitem Punkt': 'https://moodle．schule.example/schule/login/index.php',
         'anderer Port': '$_h:8443/schule/login/index.php',
         'anderes Schema': 'http://moodle.schule.example/schule/login/index.php',
         'ohne Schema': '//moodle.schule.example/schule/login/index.php',
         'nur Pfad': '/schule/login/index.php',
       };
       faelle.forEach((name, s) {
-        expect(schule.relativText(s), isNull, reason: name);
-        expect(wurzel.relativText(s.replaceFirst('/schule/', '/')), isNull, reason: 'Wurzel: $name');
+        expect(schule.relativ(s), isNull, reason: name);
+        expect(wurzel.relativ(s.replaceFirst('/schule/', '/')), isNull, reason: 'Wurzel: $name');
       });
-      expect(_i('$_h:8443').relativText('$_h/login/index.php'), isNull);
-    });
-  });
-
-  group('relativ (Uri der App)', () {
-    test('dieselben Grenzen für eine fertige Uri', () {
-      expect(schule.relativ(Uri.parse('$_h/schule/my/')).toString(), '/my/');
-      expect(schule.relativ(Uri.parse('$_h/schule2/my/')), isNull);
-      expect(schule.relativ(Uri.parse('$_h:8443/schule/my/')), isNull);
-      expect(schule.relativ(Uri.parse('https://a@moodle.schule.example/schule/my/')), isNull);
-      // Ohne Parsen gebaut: kein Normalisieren unterwegs.
-      expect(schule.relativ(Uri(scheme: 'https', host: 'moodle.schule.example', path: '/schule/%252e%252e/admin')),
-          isNull);
+      expect(_i('$_h:8443').relativ('$_h/login/index.php'), isNull);
     });
 
-    test('pfadMitQuery', () {
-      expect(schule.pfadMitQuery(Uri.parse('$_h/schule/course/view.php?id=12')), '/course/view.php?id=12');
-      expect(schule.pfadMitQuery(Uri.parse('$_h/schule/my/')), '/my/');
-      expect(schule.pfadMitQuery(Uri.parse('$_h/schule2/my/')), isNull);
+    test('IPv6 und Punycode', () {
+      final v6 = _i('https://[::1]:8443/schule');
+      expect(v6.relativ('https://[::1]:8443/schule/my/'), '/my/');
+      expect(v6.relativ('https://[::2]:8443/schule/my/'), isNull);
+      expect(v6.relativ('https://[::1]/schule/my/'), isNull);
+      final idn = _i('https://xn--mdl-0na.schule.example');
+      expect(idn.relativ('https://XN--MDL-0NA.schule.example/my/'), '/my/');
+      expect(idn.relativ('https://mödl.schule.example/my/'), isNull);
     });
   });
 
@@ -192,20 +259,27 @@ void main() {
         '$_h/schule/mod/page/view.php?id=5': '/mod/page/view.php?id=5',
         '//moodle.schule.example/schule/mod/page/view.php?id=5': '/mod/page/view.php?id=5',
         '/schule/mod/page/view.php?id=5': '/mod/page/view.php?id=5',
+        '/schule/datei%41.pdf': '/datei%41.pdf',
       };
-      eigen.forEach((s, soll) => expect(schule.relativImInhalt(s).toString(), soll, reason: s));
+      eigen.forEach((s, soll) => expect(schule.relativImInhalt(s), soll, reason: s));
       for (final s in [
         'http://moodle.schule.example/schule/mod/page/view.php?id=5',
         '$_h:8443/schule/mod/page/view.php?id=5',
+        '//@moodle.schule.example/schule/mod/page/view.php?id=5',
         '/mod/page/view.php?id=5',
         '/schule2/mod/page/view.php?id=5',
         'view.php?id=5',
         '//moodle.schule.example/schule/%252e%252e/admin/',
         '/schule/%2e%2e/admin/',
         r'/schule/..\admin/',
+        '/schule/\tmod/page/view.php',
       ]) {
         expect(schule.relativImInhalt(s), isNull, reason: s);
       }
+    });
+
+    test('IPv6: ab der Wurzel mit Herkunft samt Port', () {
+      expect(_i('https://[::1]:8443/schule').relativImInhalt('/schule/my/'), '/my/');
     });
   });
 
@@ -218,33 +292,37 @@ void main() {
       '/mod/page/view.php?id=5&forceview=1',
       '/pluginfile.php/5/mod_page/content/1/a%20b.pdf',
       '/pluginfile.php/5/mod_page/content/1/100%25.pdf',
+      '/datei%41%7E%7e.pdf',
+      '/x?weiter=%2Fmy%2F',
+      '/x?n=%41%7E&p=100%25&q=a%2Bb%3D%26',
+      '/x?a=../b',
+      '/x?',
     ];
 
-    for (final (name, i) in [('Wurzel', wurzel), ('/schule', schule)]) {
+    for (final (name, i) in [('Wurzel', wurzel), ('/schule', schule), ('IPv6', _i('https://[::1]:8443/schule'))]) {
       test('$name: relativ(absolut(p)) == p', () {
         for (final p in pfade) {
-          expect(i.pfadMitQuery(i.absolut(p)), p, reason: p);
-          expect(i.relativText(i.absolut(p).toString()).toString(), p, reason: p);
+          expect(i.relativ(i.absolut(p)), p, reason: p);
         }
       });
 
       test('$name: absolut(relativ(u)) == u', () {
         for (final p in pfade) {
           final u = '${i.anzeige}$p';
-          expect(i.absolut(i.pfadMitQuery(Uri.parse(u))!).toString(), u, reason: u);
-          expect(i.absolut(i.relativText(u).toString()).toString(), u, reason: u);
+          expect(i.absolut(i.relativ(u)!), u, reason: u);
         }
       });
     }
 
-    test('absolut setzt den Basispfad davor', () {
-      expect(schule.absolut('/login/index.php').toString(), '$_h/schule/login/index.php');
-      expect(schule.absolut('course/view.php').toString(), '$_h/schule/course/view.php');
-      expect(wurzel.absolut('/login/index.php').toString(), '$_h/login/index.php');
+    test('absolut setzt den Basispfad davor und ändert sonst nichts', () {
+      expect(schule.absolut('/login/index.php'), '$_h/schule/login/index.php');
+      expect(schule.absolut('course/view.php'), '$_h/schule/course/view.php');
+      expect(schule.absolut('/x%41?y=%7E'), '$_h/schule/x%41?y=%7E');
+      expect(wurzel.absolut('/login/index.php'), '$_h/login/index.php');
     });
 
     test('eine ganze Adresse bleibt; die Prüfung vor dem Senden entscheidet', () {
-      expect(schule.absolut('https://fremd.example/x').host, 'fremd.example');
+      expect(schule.absolut('https://fremd.example/x'), 'https://fremd.example/x');
       expect(schule.relativ(schule.absolut('https://fremd.example/x')), isNull);
       expect(schule.relativ(schule.absolut('//fremd.example/x')), isNull);
       expect(schule.relativ(schule.absolut('/../schule2/login/index.php')), isNull);
@@ -269,20 +347,57 @@ void main() {
   });
 
   group('wwwrootIn', () {
+    const echt = r'<script>M.cfg = {"wwwroot":"https:\/\/moodle.schule.example\/schule","sesskey":"x",'
+        r'"themerev":"1","js":{"a":"}"}};</script>';
+
     test('liest M.cfg, wie Moodle es schreibt, mit maskierten Schrägstrichen', () {
-      expect(
-        wwwrootIn(r'<script>M.cfg = {"wwwroot":"https:\/\/moodle.schule.example\/schule","sesskey":"x"};</script>'),
-        '$_h/schule',
-      );
+      expect(wwwrootIn('<html><head>$echt</head><body><p>Anmelden</p></body></html>'), '$_h/schule');
+    });
+
+    test('gefälschtes früheres oder späteres Vorkommen: mehrdeutig, null', () {
+      const falschCfg = r'<script>M.cfg = {"wwwroot":"https:\/\/moodle.schule.example"};</script>';
+      const falschWert = r'<p>{"wwwroot":"https:\/\/moodle.schule.example"}</p>';
+      for (final html in [
+        '$falschCfg$echt',
+        '$echt$falschCfg',
+        '$falschWert$echt',
+        '$echt$falschWert',
+        // Zweite Angabe im selben Block: JSON nähme stillschweigend die letzte.
+        r'<script>M.cfg = {"wwwroot":"https:\/\/moodle.schule.example\/schule","wwwroot":"https:\/\/moodle.schule.example"};</script>',
+        // Die Angabe außerhalb des Blocks.
+        r'<p>"wwwroot":"https:\/\/moodle.schule.example\/schule"</p><script>M.cfg = {"sesskey":"x"};</script>',
+      ]) {
+        expect(wwwrootIn(html), isNull, reason: html);
+      }
     });
 
     test('fehlendes oder kaputtes M.cfg: null', () {
       expect(wwwrootIn('<html><form><input name="logintoken"></form></html>'), isNull);
-      expect(wwwrootIn(r'"wwwroot":"https:\/\/moodle.schule.example" <script>M.cfg = {"sesskey":"x"};</script>'),
-          isNull);
       expect(wwwrootIn(r'<script>M.cfg = {"wwwroot":"\u12"};</script>'), isNull);
       expect(wwwrootIn('<script>M.cfg = {"wwwroot":""};</script>'), isNull);
       expect(wwwrootIn('<script>M.cfg = {"wwwroot":42};</script>'), isNull);
+      expect(wwwrootIn('<script>M.cfg = {"wwwroot":"https://x"'), isNull);
+    });
+  });
+
+  group('Aufrufer in lib/', () {
+    test('die Suche erkennt geparsten Text', () {
+      const beispiel = 'a.relativ(Uri.parse(x).toString()); b.relativ(antwort.headers[ort]!); '
+          'c.relativImInhalt(u.resolve(h).toString()); d.relativ(Uri(path: p).toString());';
+      final args = _argumente(beispiel);
+      expect(args, hasLength(4));
+      expect(args.where(_geparst.hasMatch), hasLength(3));
+    });
+
+    test('keiner reicht geparsten Text an relativ oder relativImInhalt', () {
+      final befunde = <String>[];
+      for (final datei in Directory('lib').listSync(recursive: true).whereType<File>()) {
+        if (!datei.path.endsWith('.dart')) continue;
+        for (final arg in _argumente(datei.readAsStringSync())) {
+          if (_geparst.hasMatch(arg)) befunde.add('${datei.path}: $arg');
+        }
+      }
+      expect(befunde, isEmpty);
     });
   });
 }

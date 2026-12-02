@@ -5,22 +5,24 @@
 // App bleibt jeder Pfad ein Moodle-Pfad („/login/index.php“), so wie Moodle
 // seine Skripte nennt; Sperrliste, Positivliste, Browserliste und die
 // Zusatzadressen der Plugins behalten so ihre Bedeutung. Nur diese Klasse
-// übersetzt:
+// übersetzt, in beiden Richtungen als Text:
 //
 //  - hinaus: [Instanzadresse.absolut] setzt den Basispfad vor einen
 //    Moodle-Pfad;
-//  - herein: [Instanzadresse.relativText] (für Adressen als Text: Umleitung,
-//    Link, Formularziel, Stylesheet, Anfrage des Browsers für
-//    Bildschirmfotos), [Instanzadresse.relativImInhalt] (Links und Bilder in
-//    Inhalten) und [Instanzadresse.relativ] (für Uri-Objekte, die die App
-//    selbst gebaut hat) bilden auf einen Moodle-Pfad ab oder liefern null.
-//    Null heißt fremd, und fremd heißt gesperrt: Ein Aufrufer liest die
-//    Adresse dann nie anders.
+//  - herein: [Instanzadresse.relativ] (ganze Adressen: Umleitung,
+//    Formularziel, Stylesheet, Anfrage des Browsers für Bildschirmfotos) und
+//    [Instanzadresse.relativImInhalt] (Links und Bilder in Inhalten) bilden
+//    auf einen Moodle-Pfad ab oder liefern null. Null heißt fremd, und fremd
+//    heißt gesperrt: Ein Aufrufer liest die Adresse dann nie anders.
 //
-// Eingehende Adressen kommen als Text herein, weil Darts Uri.parse selbst
-// normalisiert: „%2E%2E“ wird zu „..“ und dann aufgelöst, „\“ wird zu „/“.
-// Die Prüfung auf Normalform (normalform.dart) muss deshalb den rohen Text
-// sehen; was sie ablehnt, wird nie bereinigt weiterverwendet.
+// Herein geht es nur als Text, nie als Uri: Darts Uri.parse normalisiert
+// selbst („%2E%2E“ wird zu „..“ und aufgelöst, „\“ zu „/“, „%41“ zu „A“, eine
+// leere Benutzerkennung „https://@rechner/“ verschwindet). Eine Prüfung auf
+// einer geparsten Uri sähe nicht mehr, was abgelehnt gehört. Deshalb gibt es
+// keine Methode, die eine Uri annimmt; ein Test (test/instanzadresse_test.dart)
+// sucht in lib/ nach Aufrufen, die geparsten Text hineinreichen. Pfad und Query
+// des Ergebnisses sind die rohen Zeichen der Eingabe, nie neu aufgebaut, damit
+// absolut und relativ zueinander invers sind.
 //
 // Ohne Basispfad ist [wurzel] genau die Uri, die die App ohne Basispfad
 // benutzt, bis in die Zeichenkette, aus der dauerhafte Prüfsummen gebildet
@@ -36,24 +38,76 @@ import 'normalform.dart';
 final RegExp _ordner = RegExp(r'^[A-Za-z0-9_~-][A-Za-z0-9._~-]*$');
 
 /// Schema am Anfang einer Adresse (RFC 3986).
-final RegExp _schema = RegExp(r'^[A-Za-z][A-Za-z0-9+.-]*:');
+final RegExp _schema = RegExp(r'^([A-Za-z][A-Za-z0-9+.-]*):');
 
-/// Der rohe Pfad von [text], bevor Uri.parse ihn anfasst: ohne Schema und
-/// Rechner, ohne Query und Fragment. Null, wenn vor Query oder Fragment ein
-/// Backslash oder ein Steuer- oder Leerzeichen steht: Browser und Server lesen
-/// „\“ wie „/“, die Adresse wäre nicht eindeutig.
-String? _rohPfad(String text) {
-  final ende = text.indexOf(RegExp('[?#]'));
-  final vorn = ende < 0 ? text : text.substring(0, ende);
-  if (vorn.contains(r'\') || vorn.contains(RegExp(r'[\x00-\x20\x7f]'))) return null;
-  var rest = vorn;
+/// Zeichen eines Pfads nach RFC 3986 (pchar und „/“), Prozentkodierung nur
+/// vollständig. Alles andere – Leer- und Steuerzeichen, Tab, Zeilenumbruch,
+/// Backslash, Nicht-ASCII wie der breite Punkt U+FF0E – lehnt die Abbildung
+/// ab: Browser und Server lesen solche Zeichen unterschiedlich (ein Browser
+/// streicht Tab und Zeilenumbruch, liest „\“ wie „/“).
+final RegExp _pfadZeichen = RegExp(r"^(?:[A-Za-z0-9\-._~!$&'()*+,;=:@/]|%[0-9A-Fa-f]{2})*$");
+
+/// Zeichen von Query und Fragment: wie im Pfad, dazu „?“ und die eckigen
+/// Klammern, die Moodle für Felder wie `name[]` benutzt.
+final RegExp _queryZeichen = RegExp(r"^(?:[A-Za-z0-9\-._~!$&'()*+,;=:@/?\[\]]|%[0-9A-Fa-f]{2})*$");
+
+/// Zeichen des Rechnerteils: Name, Port, IPv6 in Klammern. Kein „@“ (auch
+/// keine leere Benutzerkennung), kein „%“.
+final RegExp _rechnerZeichen = RegExp(r'^[A-Za-z0-9\-._~:\[\]]*$');
+
+/// Eine Adresse in ihre rohen Teile zerlegt, ohne etwas zu dekodieren oder
+/// aufzulösen.
+typedef _Teile = ({String? schema, String? rechner, String pfad, String? query});
+
+/// Zerlegt [text] roh nach RFC 3986. Null, wenn ein Teil Zeichen enthält, die
+/// dort nicht stehen dürfen (siehe [_pfadZeichen], [_queryZeichen],
+/// [_rechnerZeichen]).
+_Teile? _zerlegen(String text) {
+  var rest = text;
+  final fragment = rest.indexOf('#');
+  if (fragment >= 0) {
+    if (!_queryZeichen.hasMatch(rest.substring(fragment + 1))) return null;
+    rest = rest.substring(0, fragment);
+  }
+  String? query;
+  final frage = rest.indexOf('?');
+  if (frage >= 0) {
+    query = rest.substring(frage + 1);
+    if (!_queryZeichen.hasMatch(query)) return null;
+    rest = rest.substring(0, frage);
+  }
+  String? schema;
   final s = _schema.firstMatch(rest);
-  if (s != null) rest = rest.substring(s.end);
+  if (s != null) {
+    schema = s.group(1)!.toLowerCase();
+    rest = rest.substring(s.end);
+  }
+  String? rechner;
   if (rest.startsWith('//')) {
     final schraeg = rest.indexOf('/', 2);
-    return schraeg < 0 ? '' : rest.substring(schraeg);
+    rechner = schraeg < 0 ? rest.substring(2) : rest.substring(2, schraeg);
+    rest = schraeg < 0 ? '' : rest.substring(schraeg);
+    if (!_rechnerZeichen.hasMatch(rechner)) return null;
   }
-  return rest;
+  if (!_pfadZeichen.hasMatch(rest)) return null;
+  return (schema: schema, rechner: rechner, pfad: rest, query: query);
+}
+
+/// Rechner und Port aus dem rohen Rechnerteil, über Uri.parse (das hier nur
+/// in Kleinbuchstaben wandelt und den üblichen Port einsetzt). Null bei einem
+/// leeren oder unlesbaren Rechner und bei einem Punkt am Ende
+/// („moodle.schule.example.“): Er bezeichnet im DNS denselben Rechner, ist
+/// für Cookies und Vergleiche aber ein anderer.
+({String host, int port})? _rechnerUndPort(String schema, String rechner) {
+  final Uri u;
+  try {
+    u = Uri.parse('$schema://$rechner/');
+  } on FormatException {
+    return null;
+  }
+  if (u.host.isEmpty || u.host.endsWith('.')) return null;
+  if (u.port <= 0 || u.port > 65535) return null;
+  return (host: u.host.toLowerCase(), port: u.port);
 }
 
 class Instanzadresse {
@@ -62,7 +116,8 @@ class Instanzadresse {
   /// `https`; `http` nur für die örtliche Testinstanz.
   final String schema;
 
-  /// In Kleinbuchstaben.
+  /// In Kleinbuchstaben; IPv6 ohne Klammern, ein internationaler Name nur in
+  /// Punycode (`xn--…`).
   final String host;
 
   /// Immer gesetzt; 443 (bei http 80), wenn die Adresse keinen nennt.
@@ -75,40 +130,22 @@ class Instanzadresse {
   /// Liest eine Adresse, wie die Lehrkraft sie eingibt oder Moodle sie in
   /// `M.cfg.wwwroot` nennt. Query und Fragment zählen nicht, ein „/“ am Ende
   /// auch nicht. Null – keine Instanz –, wenn das Schema nicht https ist
-  /// ([http] lässt für die Testinstanz auch http zu), der Rechner fehlt, eine
-  /// Benutzerkennung dasteht oder der Pfad kein schlichter Ordnerpfad ist
-  /// ([_ordner]): leere Segmente, Punktsegmente, Prozentkodierung und „\“
+  /// ([http] lässt für die Testinstanz auch http zu), der Rechner fehlt oder
+  /// mit einem Punkt endet, eine Benutzerkennung dasteht (auch eine leere)
+  /// oder der Pfad kein schlichter Ordnerpfad ist ([_ordner]): leere Segmente,
+  /// Punktsegmente, Prozentkodierung, „\“ und Zeichen außerhalb von ASCII
   /// werden abgelehnt, nie aufgelöst.
   static Instanzadresse? ausEingabe(String eingabe, {bool http = false}) {
-    final text = eingabe.trim();
-    final roh = _rohPfad(text);
-    if (roh == null) return null;
-    final s = _schema.firstMatch(text);
-    if (s == null) return null;
-    final schema = text.substring(0, s.end - 1).toLowerCase();
+    final t = _zerlegen(eingabe.trim());
+    if (t == null || t.schema == null || t.rechner == null) return null;
+    final schema = t.schema!;
     if (schema != 'https' && !(http && schema == 'http')) return null;
-    final nachSchema = text.substring(s.end);
-    if (!nachSchema.startsWith('//')) return null;
-    final rechnerEnde = nachSchema.indexOf(RegExp('[/?#]'), 2);
-    final rechner = rechnerEnde < 0 ? nachSchema.substring(2) : nachSchema.substring(2, rechnerEnde);
-    if (rechner.contains('@')) return null;
-
-    var pfad = roh;
+    final rp = _rechnerUndPort(schema, t.rechner!);
+    if (rp == null) return null;
+    var pfad = t.pfad;
     if (pfad.endsWith('/')) pfad = pfad.substring(0, pfad.length - 1);
-    if (pfad.isNotEmpty) {
-      if (!pfad.startsWith('/')) return null;
-      if (!pfad.substring(1).split('/').every(_ordner.hasMatch)) return null;
-    }
-
-    final Uri u;
-    try {
-      u = Uri.parse(text);
-    } on FormatException {
-      return null;
-    }
-    if (u.host.isEmpty || u.userInfo.isNotEmpty) return null;
-    if (u.port <= 0 || u.port > 65535) return null;
-    return Instanzadresse._(schema, u.host.toLowerCase(), u.port, pfad);
+    if (pfad.isNotEmpty && !pfad.substring(1).split('/').every(_ordner.hasMatch)) return null;
+    return Instanzadresse._(schema, rp.host, rp.port, pfad);
   }
 
   /// Die wwwroot als Uri: Schema, Rechner, Port nur, wenn er nicht der übliche
@@ -123,29 +160,32 @@ class Instanzadresse {
   /// Für Meldungen an die Lehrkraft: die wwwroot als Text.
   String get anzeige => wurzel.toString();
 
-  /// Die Adresse, die für einen Moodle-Pfad (`/login/index.php?x=1`) hinausgeht.
-  /// Ein Pfad ohne „/“ am Anfang zählt ebenfalls ab der wwwroot. Eine ganze
-  /// Adresse (mit Schema) bleibt, wie sie ist; über sie entscheidet die Prüfung
-  /// vor dem Senden ([relativ]) wie über jede andere.
-  Uri absolut(String moodlePfad) {
-    final u = Uri.parse(moodlePfad);
-    if (u.hasScheme) return u;
-    final pfad = moodlePfad.startsWith('/') ? moodlePfad : '/$moodlePfad';
-    return Uri.parse('$anzeige$pfad');
+  /// Schema, Rechner und Port ohne Basispfad, für Adressen ab der Wurzel des
+  /// Rechners in Inhalten.
+  String get _herkunft => Uri(scheme: schema, host: host, port: wurzel.hasPort ? port : null).toString();
+
+  /// Die Adresse als Text, die für einen Moodle-Pfad (`/login/index.php?x=1`)
+  /// hinausgeht: der Basispfad davor, sonst nichts verändert. Ein Pfad ohne
+  /// „/“ am Anfang zählt ebenfalls ab der wwwroot. Eine ganze Adresse (mit
+  /// Schema) bleibt, wie sie ist; über sie entscheidet die Prüfung vor dem
+  /// Senden ([relativ]) wie über jede andere.
+  String absolut(String moodlePfad) {
+    if (_schema.hasMatch(moodlePfad)) return moodlePfad;
+    return moodlePfad.startsWith('/') ? '$anzeige$moodlePfad' : '$anzeige/$moodlePfad';
   }
 
-  /// Der Moodle-Pfad (Pfad und Query, ohne Schema, Rechner und Fragment) einer
-  /// Uri, die die App selbst gebaut hat, oder null, wenn sie fremd ist: anderes
-  /// Schema, anderer Rechner oder Port, Benutzerkennung, ein Pfad neben dem
-  /// Basispfad (`/schule2` liegt nicht unter `/schule`) oder einer, der nicht
-  /// in Normalform ist ([pfadInNormalform]). Eine Adresse, die als Text
-  /// hereinkommt, geht über [relativText]: Uri.parse hat sonst schon
-  /// normalisiert, was abgelehnt gehört.
-  Uri? relativ(Uri eingehend) {
-    if (eingehend.scheme.toLowerCase() != schema) return null;
-    if (eingehend.host.toLowerCase() != host || eingehend.port != port) return null;
-    if (eingehend.userInfo.isNotEmpty) return null;
-    final pfad = eingehend.path;
+  /// Der Moodle-Pfad (Pfad und Query, roh wie in [adresse], ohne Fragment) einer
+  /// ganzen Adresse, oder null, wenn sie fremd ist: anderes Schema, anderer
+  /// Rechner oder Port, eine Benutzerkennung (auch leer), ein Pfad neben dem
+  /// Basispfad (`/schule2` liegt nicht unter `/schule`), einer, der nicht in
+  /// Normalform ist ([pfadInNormalform]), oder Zeichen, die in einer Adresse
+  /// nicht stehen dürfen. Query und Fragment entscheiden nichts.
+  String? relativ(String adresse) {
+    final t = _zerlegen(adresse);
+    if (t == null || t.schema != schema || t.rechner == null) return null;
+    final rp = _rechnerUndPort(schema, t.rechner!);
+    if (rp == null || rp.host != host || rp.port != port) return null;
+    final pfad = t.pfad;
     if (!pfadInNormalform(pfad)) return null;
     final String rest;
     if (basispfad.isEmpty) {
@@ -157,58 +197,21 @@ class Instanzadresse {
     } else {
       return null;
     }
-    return Uri(path: rest, query: eingehend.hasQuery ? eingehend.query : null);
-  }
-
-  /// Wie [relativ] für eine ganze Adresse als Text (Umleitung, Formularziel,
-  /// Anfrage des Browsers): Der rohe Pfad wird geprüft, bevor Uri.parse ihn
-  /// anfasst. Null auch, wenn der Text keine ganze Adresse ist.
-  Uri? relativText(String adresse) {
-    final roh = _rohPfad(adresse);
-    if (roh == null || !pfadInNormalform(roh)) return null;
-    final Uri u;
-    try {
-      u = Uri.parse(adresse);
-    } on FormatException {
-      return null;
-    }
-    if (!u.hasScheme || !u.hasAuthority) return null;
-    return relativ(u);
+    return t.query == null ? rest : '$rest?${t.query}';
   }
 
   /// Für eine Adresse in einer Seite oder einem Text (Link, Bild): wie
-  /// [relativText], aber eine Adresse ohne Schema (`//rechner/…`) bekommt das
+  /// [relativ], aber eine Adresse ohne Schema (`//rechner/…`) bekommt das
   /// Schema der Instanz und eine ab der Wurzel (`/schule/…`) ihre Herkunft.
   /// Alles andere ohne Rechner (`view.php`) zählt nicht als Adresse der
   /// Instanz: null.
-  Uri? relativImInhalt(String adresse) {
-    final roh = _rohPfad(adresse);
-    if (roh == null || !pfadInNormalform(roh)) return null;
-    final Uri u;
-    try {
-      u = Uri.parse(adresse);
-    } on FormatException {
-      return null;
-    }
-    final Uri ganz;
-    if (u.hasScheme) {
-      ganz = u;
-    } else if (u.hasAuthority) {
-      ganz = u.replace(scheme: schema);
-    } else if (roh.startsWith('/')) {
-      ganz = Uri(scheme: schema, host: host, port: port, path: u.path, query: u.hasQuery ? u.query : null);
-    } else {
-      return null;
-    }
-    return relativ(ganz);
-  }
-
-  /// [relativ] als Text mit Query, wie die Lese- und Schreibmethoden ihn
-  /// nehmen; null, wenn fremd.
-  String? pfadMitQuery(Uri eingehend) {
-    final r = relativ(eingehend);
-    if (r == null) return null;
-    return r.hasQuery ? '${r.path}?${r.query}' : r.path;
+  String? relativImInhalt(String adresse) {
+    final t = _zerlegen(adresse);
+    if (t == null) return null;
+    if (t.schema != null) return relativ(adresse);
+    if (t.rechner != null) return relativ('$schema:$adresse');
+    if (t.pfad.startsWith('/')) return relativ('$_herkunft$adresse');
+    return null;
   }
 
   /// Die Kandidaten für die wwwroot zu dieser eingegebenen Adresse: sie selbst,
@@ -247,20 +250,57 @@ class Instanzadresse {
   String toString() => anzeige;
 }
 
+final RegExp _mcfg = RegExp(r'M\.cfg\s*=\s*\{');
+final RegExp _wwwrootSchluessel = RegExp(r'"wwwroot"\s*:');
+
 /// Die wwwroot, die eine Moodle-Seite in `M.cfg` nennt
-/// (`"wwwroot":"https:\/\/…"`), oder null, wenn die Seite kein `M.cfg` hat
-/// oder der Wert nicht lesbar ist. Nur das erste `M.cfg` zählt. Gelesen wird
-/// der Wert danach mit [Instanzadresse.ausEingabe], nach denselben Regeln wie
-/// eine Eingabe.
+/// (`M.cfg = {"wwwroot":"https:\/\/…",…};`), oder null. Mehrdeutig heißt
+/// abgelehnt: Die Seite muss genau einen Block `M.cfg = {…}` haben und genau
+/// eine Angabe `"wwwroot":`, und die muss in diesem Block stehen. Ein früheres
+/// oder späteres zweites Vorkommen – etwa aus einem Inhalt der Seite – kann so
+/// die Bestätigung der wwwroot nicht täuschen. Der Block wird als JSON
+/// gelesen (Moodle schreibt ihn mit json_encode), nicht per Muster
+/// herausgeschnitten. Den Wert liest danach [Instanzadresse.ausEingabe] nach
+/// denselben Regeln wie eine Eingabe.
 String? wwwrootIn(String html) {
-  final cfg = html.indexOf(RegExp(r'M\.cfg\s*=\s*\{'));
-  if (cfg < 0) return null;
-  final m = RegExp(r'"wwwroot"\s*:\s*"((?:[^"\\]|\\.)*)"').firstMatch(html.substring(cfg));
-  if (m == null) return null;
+  final bloecke = _mcfg.allMatches(html).toList();
+  if (bloecke.length != 1) return null;
+  if (_wwwrootSchluessel.allMatches(html).length != 1) return null;
+  final anfang = bloecke.single.end - 1;
+  final ende = _objektEnde(html, anfang);
+  if (ende == null) return null;
+  final Object? cfg;
   try {
-    final wert = jsonDecode('"${m.group(1)}"');
-    return wert is String && wert.isNotEmpty ? wert : null;
+    cfg = jsonDecode(html.substring(anfang, ende));
   } on FormatException {
     return null;
   }
+  if (cfg is! Map) return null;
+  final wert = cfg['wwwroot'];
+  return wert is String && wert.isNotEmpty ? wert : null;
+}
+
+/// Das Ende (exklusiv) des JSON-Objekts, das bei [anfang] mit „{“ beginnt;
+/// Klammern in Zeichenketten zählen nicht. Null, wenn es nicht endet.
+int? _objektEnde(String text, int anfang) {
+  var tiefe = 0;
+  var inText = false;
+  for (var i = anfang; i < text.length; i++) {
+    final c = text[i];
+    if (inText) {
+      if (c == r'\') {
+        i++;
+      } else if (c == '"') {
+        inText = false;
+      }
+    } else if (c == '"') {
+      inText = true;
+    } else if (c == '{') {
+      tiefe++;
+    } else if (c == '}') {
+      tiefe--;
+      if (tiefe == 0) return i + 1;
+    }
+  }
+  return null;
 }

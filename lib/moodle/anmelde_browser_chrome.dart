@@ -57,6 +57,11 @@ class ChromeAnmeldeBrowserStarter implements AnmeldeBrowserStarter {
     }
   }
 
+  // [browserWahl], [zusatzArgumente] und [ohneFenster] sind nur für Tests da
+  // (main.dart gibt sie nie mit; nur [ohneFenster] ist gesichert, es wirft
+  // außerhalb des Testbetriebs). Sie öffnen keinen Weg im Betrieb: Der Browser
+  // bleibt sichtbar und an der Pipe.
+
   /// Der Ordner, in dem das Wegwerf-Profil entsteht (der Arbeitsordner).
   final String arbeitsordner;
   final Protokoll protokoll;
@@ -119,8 +124,12 @@ class ChromeAnmeldeBrowserStarter implements AnmeldeBrowserStarter {
           '--remote-debugging-pipe nicht. Es wurde nichts von Moodle geladen.',
         );
       }
-      final seite = await browserSeiteAnhaengen(p, name, anlaufgrenze);
-      final b = ChromeAnmeldeBrowser._(p, seite, raeumen);
+      final (seite, zielId) = await browserSeiteAnhaengenMitZiel(
+        p,
+        name,
+        anlaufgrenze,
+      );
+      final b = ChromeAnmeldeBrowser._(p, seite, zielId, raeumen);
       await b._vorbereiten(adresse);
       return b;
     }, raeumen);
@@ -128,7 +137,7 @@ class ChromeAnmeldeBrowserStarter implements AnmeldeBrowserStarter {
 }
 
 class ChromeAnmeldeBrowser implements AnmeldeBrowser {
-  ChromeAnmeldeBrowser._(this._pipe, this._seite, this._raeumen);
+  ChromeAnmeldeBrowser._(this._pipe, this._seite, this._zielId, this._raeumen);
 
   final CdpPipe _pipe;
   final CdpSitzung _seite;
@@ -136,7 +145,7 @@ class ChromeAnmeldeBrowser implements AnmeldeBrowser {
   final _navigationen = StreamController<Uri>();
   final _zu = Completer<void>();
   var _beendet = false;
-  String? _zielId;
+  final String _zielId;
 
   /// Nur im Test (testschalter.dart): führt ein Skript in der Seite aus. Der
   /// Integrationstest klickt damit den Anmeldeknopf, den im Betrieb die
@@ -181,15 +190,12 @@ class ChromeAnmeldeBrowser implements AnmeldeBrowser {
       final u = Uri.tryParse('${rahmen['url']}');
       if (u != null && !_navigationen.isClosed) _navigationen.add(u);
     });
-    // Welches Ziel unsere Seite ist: damit das Schließen des Fensters bemerkt
-    // wird, auch wenn der Browser mit weiteren Fenstern weiterläuft.
+    // Das Ziel steht seit dem Anhängen fest: Schließt die Lehrkraft die Seite,
+    // gilt die Anmeldung als abgebrochen, auch wenn der Browser weiterläuft.
+    // Nicht verfolgt werden neue Fenster und Tabs (window.open, target=_blank):
+    // Ihre Navigationen und ihr Schließen sieht die App nicht. Eine Anmeldung,
+    // die dort endet, beendet die Frist von 15 Minuten (sso_anmeldung.dart).
     await _pipe.senden('Target.setDiscoverTargets', {'discover': true});
-    final ziele = await _pipe.senden('Target.getTargets');
-    final eigene = ((ziele['targetInfos'] as List?) ?? const [])
-        .cast<Map>()
-        .where((t) => t['type'] == 'page')
-        .firstOrNull;
-    _zielId = eigene?['targetId'] as String?;
     await _seite.senden('Page.enable');
     await _seite.senden('Page.navigate', {'url': adresse.toString()});
   }
@@ -206,16 +212,10 @@ class ChromeAnmeldeBrowser implements AnmeldeBrowser {
     final r = await _seite.senden('Network.getCookies', {
       'urls': [instanz.replace(path: '/', query: '').toString()],
     });
-    final host = instanz.host.toLowerCase();
-    final ergebnis = <String, String>{};
-    for (final c in ((r['cookies'] as List?) ?? const []).cast<Map>()) {
-      final domain = '${c['domain']}'.toLowerCase();
-      final ohnePunkt = domain.startsWith('.') ? domain.substring(1) : domain;
-      final passt = ohnePunkt == host || host.endsWith('.$ohnePunkt');
-      if (!passt) continue;
-      ergebnis['${c['name']}'] = '${c['value']}';
-    }
-    return ergebnis;
+    return cookiesFuerRechner(
+      ((r['cookies'] as List?) ?? const []).cast<Map>(),
+      instanz.host,
+    );
   }
 
   @override
@@ -228,4 +228,21 @@ class ChromeAnmeldeBrowser implements AnmeldeBrowser {
       if (!_navigationen.isClosed) await _navigationen.close();
     }
   }
+}
+
+/// Aus [cookies] (Antwort von `Network.getCookies`) die, die zum Rechner [host]
+/// gehören: Cookies genau dieses Rechners und die einer Elternzone
+/// (`.schule.example`), die der Browser an ihn sendet; nie die eines anderen
+/// Rechners oder eines Unterrechners. Bei gleichem Namen gilt der letzte.
+Map<String, String> cookiesFuerRechner(Iterable<Map> cookies, String host) {
+  final h = host.toLowerCase();
+  final ergebnis = <String, String>{};
+  for (final c in cookies) {
+    final domain = '${c['domain']}'.toLowerCase();
+    final ohnePunkt = domain.startsWith('.') ? domain.substring(1) : domain;
+    if (ohnePunkt == h || h.endsWith('.$ohnePunkt')) {
+      ergebnis['${c['name']}'] = '${c['value']}';
+    }
+  }
+  return ergebnis;
 }

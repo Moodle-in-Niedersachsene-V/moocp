@@ -117,6 +117,19 @@ void main() {
     expect(anfragen.where((a) => a.startsWith('POST')), isEmpty);
   });
 
+  test('kam nur ein Gast-Cookie zurück, sagt die Meldung es', () async {
+    await expectLater(
+      anmelden(cookie: 'falsch'),
+      throwsA(
+        isA<MoodleFehler>().having(
+          (e) => e.meldung,
+          'meldung',
+          contains('nur als Gast'),
+        ),
+      ),
+    );
+  });
+
   test(
     'ohne sesskey in der Antwort gilt die Sitzung nicht als bestätigt',
     () async {

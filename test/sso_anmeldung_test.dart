@@ -42,6 +42,49 @@ void main() {
       );
     });
 
+    test('Randfälle der Pfade', () {
+      // Nur Pfade unter /login/ und /auth/ gehören zur Anmeldung selbst.
+      expect(
+        fertig('https://moodle.schule.example/login'),
+        isTrue,
+        reason: '/login ohne Schrägstrich liegt nicht unter /login/',
+      );
+      expect(
+        fertig('https://moodle.schule.example/login/index.php?testsession=5'),
+        isFalse,
+      );
+      expect(
+        fertig('https://moodle.schule.example/login/logout.php?sesskey=x'),
+        isFalse,
+      );
+      expect(fertig('https://moodle.schule.example/auth'), isTrue);
+      expect(fertig('https://moodle.schule.example/auth/'), isFalse);
+      expect(
+        fertig('https://moodle.schule.example//auth/oidc/'),
+        isTrue,
+        reason: 'ein leeres Segment ist kein /auth/; die Prüfung mit Moodle entscheidet danach',
+      );
+      expect(
+        fertig('https://moodle.schule.example/admin/oauth2callback.php'),
+        isFalse,
+      );
+      expect(
+        fertig('https://moodle.schule.example/ADMIN/oauth2callback.php'),
+        isTrue,
+      );
+      expect(
+        fertig('https://MOODLE.schule.example/my/'),
+        isTrue,
+        reason: 'Rechnernamen sind nicht groß-/kleinschreibungsabhängig',
+      );
+      expect(
+        fertig(
+          'https://moodle.schule.example/course/view.php?id=12&login=/login/',
+        ),
+        isTrue,
+      );
+    });
+
     test('andere Rechner, Ports und Schemata zählen nie', () {
       expect(fertig('https://idp.schule.example/my/'), isFalse);
       expect(fertig('https://moodle.schule.example:8443/my/'), isFalse);

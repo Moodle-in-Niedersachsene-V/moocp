@@ -14,7 +14,7 @@ Status: gilt; die Strecke mit einem echten Anbieter ist an keiner Instanz durchg
 
 **Der `sesskey` des Knopfs.** Der Knopf von `auth_oauth2` trägt den `sesskey` der Gastsitzung, und der Rücksprung prüft ihn: Die ganze Strecke muss in einem Cookie-Topf laufen, dem des Browsers. Deshalb öffnet die App die Anmeldeseite im Browser und holt keinen Knopf vorab aus ihrer eigenen Sitzung. Beim Anmelden wechselt Moodle die Sitzungskennung; maßgeblich sind die Cookies nach der Rückkehr.
 
-**Nichts wird gespeichert.** Ein Profil mit dieser Art speichert keine Sitzung, kein Cookie, keinen Namen und kein Passwort (E7); nach einem Neustart meldet die Lehrkraft sich neu an. Beim Start wird ein solches Profil nie angemeldet (E13: Einrichten, Anmelden, MCP-Server in dieser Reihenfolge); der Browser öffnet sich nur nach einem Klick. Der Name der Lehrkraft wird dafür weder gelesen noch angezeigt. Läuft die Sitzung ab, meldet die App sich nicht selbst neu an – es gibt kein Passwort –, sondern verwirft sie und nennt den Grund (`SsoSitzungAbgelaufen`).
+**Nichts wird gespeichert.** Ein Profil mit dieser Art speichert keine Sitzung, kein Cookie, keinen Namen und kein Passwort (E7); nach einem Neustart meldet die Lehrkraft sich neu an. Beim Start wird ein solches Profil nie angemeldet (E13: Einrichten, Anmelden, MCP-Server in dieser Reihenfolge); der Browser öffnet sich nur nach einem Klick. Der Name der Lehrkraft wird dafür nicht angezeigt, nicht protokolliert und nicht gespeichert; wie bei jeder Seite liest die Zugangsschicht ihn nur in den Arbeitsspeicher, für die Namenssperre der Plugins (E36). Läuft die Sitzung ab, meldet die App sich nicht selbst neu an – es gibt kein Passwort –, sondern verwirft sie und nennt den Grund (`SsoSitzungAbgelaufen`).
 
 **Abmelden.** Die Abmeldung einer solchen Sitzung beendet sie auch in Moodle (`GET /login/logout.php?sesskey=…`, nur diese Form steht in der Positivliste). Dem Ziel der Umleitung folgt die App nie: Es kann ein Anbieter sein. Kennt sie den `sesskey` nicht, verwirft sie die Sitzung nur lokal.
 
@@ -33,10 +33,11 @@ Status: gilt; die Strecke mit einem echten Anbieter ist an keiner Instanz durchg
 - **Ein dauerhaftes Browserprofil, das die Sitzung beim Anbieter behält:** Es wäre ein unverschlüsselt gespeicherter Zugang.
 - **Der Klick auf den Knopf durch die App:** Die Lehrkraft soll sehen, wo sie sich anmeldet; bei mehreren Anbietern entscheidet nur sie.
 - **Die Anfragen des Browsers anhalten und selbst stellen wie bei den Bildschirmfotos:** Die Rechner des Anbieters sind nicht vorab bekannt, und die Anmeldung wäre dann nicht mehr die des Browsers.
-- **Headless:** In einem Browser ohne Fenster kann niemand klicken. Er ist nur im Integrationstest erlaubt (`MOOCP_BROWSER_PIPE`, Testbetrieb).
+- **Headless:** In einem Browser ohne Fenster kann niemand klicken. Ohne Fenster läuft er nur mit `ohneFenster` im Testbetrieb (der Integrationstest); `MOOCP_BROWSER_PIPE` wählt dort nur das Programm des Browsers.
 - **Die Cookies des Browsers lesen und dann nach dem Anbieter filtern:** Die App fragt nach den Cookies für die Adresse der Instanz und filtert zusätzlich nach dem Rechner.
 
 ## Geprüft
 
 - Der Ablauf ist mit einem echten Chrome gegen nachgebaute Moodle- und Anbieterseiten getestet (`test/sso_browser_integration_test.dart`): `auth_oidc` ohne `sesskey` mit `form_post`, `auth_oauth2` mit dem `sesskey` der Gastsitzung und dem Rücksprung über `/admin/oauth2callback.php`; Anbieter und Instanz liegen auf verschiedenen Rechnernamen, damit die Cookies getrennt sind. Die Seiten sind nach den Templates und dem Quelltext von Moodle rekonstruiert, nicht gegen die echten Plugins gemessen.
+- Die Prüfung nach der Rückkehr nutzt `/login/index.php`: Der Kern zeigt einem angemeldeten Nutzer, der kein Gast ist, dort die Bestätigungsseite mit Status 200 (login/index.php).
 - An einer echten Instanz mit echtem Konto ist die Anmeldung nicht durchgespielt. Gemessen ist nur die Anmeldeseite einer Instanz mit `auth_oidc` und einem Theme auf Basis von boost_union, ohne Zugangsdaten. Offen sind der Kern-Boost mit Anbieter-Knöpfen, das `auth_oauth2` des Kerns (der übliche Weg für IServ), `auth_saml2` und Shibboleth.

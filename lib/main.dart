@@ -1467,6 +1467,13 @@ class _HauptseiteState extends State<Hauptseite> {
     if (_beendet) return;
     _beendet = true;
     try {
+      // Eine laufende SSO-Anmeldung zuerst abbrechen und abwarten: Browser zu,
+      // Profil im Arbeitsordner gelöscht, bevor er geleert wird.
+      final sso = _ssoZu;
+      if (sso != null) {
+        _ssoAbbrechen();
+        await sso.future.timeout(const Duration(seconds: 8), onTimeout: () {});
+      }
       // Zuerst die Plugins: Verbindung zu, Prozess beendet, nach drei
       // Sekunden hart (laufende_plugins.dart).
       await widget.laufendePlugins?.beenden();
@@ -1738,6 +1745,7 @@ class _HauptseiteState extends State<Hauptseite> {
 
   @override
   void dispose() {
+    _ssoAbbrechen();
     final abo = _fensterAbo;
     if (abo != null) _appFenster()?.removeListener(abo);
     widget.protokoll.removeListener(_aktualisieren);
@@ -1872,6 +1880,10 @@ class _HauptseiteState extends State<Hauptseite> {
   /// abbrechen“); der Browser geht zu.
   Completer<void>? _ssoAbbruch;
 
+  /// Erfüllt sich, wenn die laufende SSO-Anmeldung vorbei ist (Browser zu,
+  /// Profil gelöscht); null, solange keine läuft. _beenden wartet darauf.
+  Completer<void>? _ssoZu;
+
   void _ssoAbbrechen() {
     final a = _ssoAbbruch;
     if (a != null && !a.isCompleted) a.complete();
@@ -1888,6 +1900,7 @@ class _HauptseiteState extends State<Hauptseite> {
     final profil = _profil;
     final adresse = _adresse.text.trim();
     final abbruch = _ssoAbbruch = Completer<void>();
+    final zu = _ssoZu = Completer<void>();
     setState(() {
       _beschaeftigt = true;
       _meldung = 'Der Browser ist offen. Dort den Knopf Ihres Anbieters klicken und anmelden.';
@@ -1923,6 +1936,8 @@ class _HauptseiteState extends State<Hauptseite> {
       _meldung = 'Anmeldung fehlgeschlagen (${e.runtimeType}).';
     } finally {
       _ssoAbbruch = null;
+      _ssoZu = null;
+      if (!zu.isCompleted) zu.complete();
       if (mounted) setState(() => _beschaeftigt = false);
     }
     await _mcpStarten();

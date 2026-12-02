@@ -33,6 +33,14 @@ Future<CdpSitzung> browserSeiteAnhaengen(
   CdpPipe pipe,
   String browser,
   Duration grenze,
+) async => (await browserSeiteAnhaengenMitZiel(pipe, browser, grenze)).$1;
+
+/// Wie [browserSeiteAnhaengen], mit der Nummer des Ziels (`targetId`), an das
+/// angehängt wurde.
+Future<(CdpSitzung, String)> browserSeiteAnhaengenMitZiel(
+  CdpPipe pipe,
+  String browser,
+  Duration grenze,
 ) async {
   final bis = DateTime.now().add(grenze);
   while (true) {
@@ -46,7 +54,7 @@ Future<CdpSitzung> browserSeiteAnhaengen(
         'targetId': seite['targetId'],
         'flatten': true,
       });
-      return pipe.sitzung('${a['sessionId']}');
+      return (pipe.sitzung('${a['sessionId']}'), '${seite['targetId']}');
     }
     if (DateTime.now().isAfter(bis)) {
       throw MoodleFehler('$browser zeigt keine Seite.');

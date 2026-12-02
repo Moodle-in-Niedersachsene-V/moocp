@@ -113,8 +113,6 @@ class MoodleAnmeldungAbgelehnt extends MoodleFehler {
   MoodleAnmeldungAbgelehnt(super.meldung);
 }
 
-/// Die Sitzung lief während eines Schreibvorgangs ab. Neu angemeldet ist
-/// bereits; der Vorgang muss von vorn beginnen (frisches Formular).
 /// Die Sitzung einer SSO-Anmeldung (E41) ist abgelaufen. Ein Passwort gibt es
 /// nicht, mit dem die App sich neu anmelden könnte; die Lehrkraft meldet sich im
 /// Browser neu an.
@@ -126,6 +124,8 @@ class SsoSitzungAbgelaufen extends MoodleFehler {
       );
 }
 
+/// Die Sitzung lief während eines Schreibvorgangs ab. Neu angemeldet ist
+/// bereits; der Vorgang muss von vorn beginnen (frisches Formular).
 class SitzungAbgelaufen extends MoodleFehler {
   SitzungAbgelaufen() : super('Sitzung während des Schreibens abgelaufen.');
 }
@@ -2171,28 +2171,20 @@ class MoodleZugang {
         'SSO-Anmeldung abgeschlossen: angemeldet bei ${_basis!.host}',
       );
     } on SsoAbgebrochen catch (e) {
-      _ssoVerwerfen();
+      abmelden(stillschweigend: true);
       protokoll.eintrag(
         Art.anmeldung,
         'SSO-Anmeldung abgebrochen (${e.grund.text})',
       );
       rethrow;
     } catch (e) {
-      _ssoVerwerfen();
+      abmelden(stillschweigend: true);
       protokoll.eintrag(
         Art.anmeldung,
         'SSO-Anmeldung fehlgeschlagen (${e is MoodleFehler ? e.meldung : e.runtimeType})',
       );
       rethrow;
     }
-  }
-
-  /// Wirft zurück, was eine misslungene SSO-Anmeldung angelegt hat; die Adresse
-  /// der Instanz bleibt.
-  void _ssoVerwerfen() {
-    final b = _basis;
-    abmelden(stillschweigend: true);
-    _basis = b;
   }
 
   /// Prüft die übernommene Sitzung mit einer eigenen Anfrage: Die Anmeldeseite
@@ -2209,10 +2201,22 @@ class MoodleZugang {
     } on SchutzPruefung {
       throw MoodleNichtErreichbar(_schutzBeiAnmeldung);
     }
-    if (r.status != 200 ||
-        r.text.contains('name="logintoken"') ||
-        _sesskey == null ||
-        _eigeneId == null) {
+    // Auf dieser Seite: Moodles login/index.php zeigt einem angemeldeten
+    // Nutzer, der kein Gast ist, die Bestätigungsseite „Sie sind bereits
+    // angemeldet“ mit Status 200 und keine Anmeldung (Kern, login/index.php:
+    // `isloggedin() and !isguestuser()`); ein Gast oder niemand bekommt das
+    // Formular. Den Namen der Lehrkraft liest die Zugangsschicht dabei wie von
+    // jeder Seite in den Arbeitsspeicher, nur für die Namenssperre der Plugins
+    // (E36, [_lehrkraft]); er wird nicht angezeigt, protokolliert oder gespeichert.
+    if (r.status == 200 &&
+        (r.text.contains('name="logintoken"') ||
+            RegExp(r'"userId":1\b').hasMatch(r.text))) {
+      throw MoodleFehler(
+        'Moodle zeigt weiter die Anmeldeseite: Der Browser war nur als Gast bei Moodle angemeldet. '
+        'Bitte noch einmal im Browser anmelden und dabei bis auf eine Seite von Moodle warten.',
+      );
+    }
+    if (r.status != 200 || _sesskey == null || _eigeneId == null) {
       throw MoodleFehler(
         'Moodle hat die Anmeldung nicht bestätigt. Bitte noch einmal im Browser anmelden und '
         'dabei bis auf eine Seite von Moodle warten.',

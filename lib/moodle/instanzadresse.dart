@@ -276,6 +276,14 @@ final RegExp _wwwrootSchluessel = RegExp(r'"wwwroot"\s*:');
 ///
 /// Den Wert liest danach [Instanzadresse.ausEingabe] nach denselben Regeln wie
 /// eine Eingabe.
+///
+/// Bedrohungsmodell: Die Erkennung beruht auf Mustern, sie ist kein Leser für
+/// HTML oder JavaScript. Steht neben dem echten Block ein weiteres Vorkommen
+/// (HTML-Kommentar, `<textarea>`, JS-Kommentar oder JS-Zeichenkette), ist die
+/// Seite mehrdeutig, und das Ergebnis ist null. Für eine Seite ganz ohne echten
+/// Block gibt es keine Garantie: Wer sie ausliefert, beherrscht ohnehin die
+/// eingegebene Adresse. Deshalb wird der Wert beim Anschließen zusätzlich mit
+/// der Eingabe abgeglichen (E40).
 String? wwwrootIn(String html) {
   final skripte = _skript.allMatches(html).map((m) => m[1]!).toList();
   final bloecke = [

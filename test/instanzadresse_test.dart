@@ -406,6 +406,47 @@ void main() {
       expect(wwwrootIn('<p>$textCfg</p><script>var a = 1;</script>'), isNull);
     });
 
+    // Die Erkennung ist kein HTML- oder JS-Leser. Jedes weitere Vorkommen
+    // neben dem echten Block macht die Seite mehrdeutig: null.
+    test('Grenzen der Mustererkennung: weiteres Vorkommen neben dem echten Block, null', () {
+      const fremd = r'{"wwwroot":"https:\/\/moodle.schule.example"}';
+      final faelle = <String, String>{
+        'M.cfg in einem JS-Kommentar //': '<script>// M.cfg = $fremd;\nvar a = 1;</script>$echt',
+        'M.cfg in einem JS-Kommentar /* */': '$echt<script>/* M.cfg = $fremd; */</script>',
+        '"wwwroot" nur in einer JS-Zeichenkette': "<script>var s = '$fremd';</script>$echt",
+        '<script> in einem HTML-Kommentar': '<!-- <script>M.cfg = $fremd;</script> -->$echt',
+        '<script> und M.cfg in einer textarea': '$echt<textarea><script>M.cfg = $fremd;</script></textarea>',
+        // Wie im Browser endet das Skript am ersten „</script>“, auch mitten in
+        // einer Zeichenkette; der echte Block dahinter ist kein Skript mehr.
+        '"</script>" in einer JS-Zeichenkette':
+            r'<script>var s = "</script>"; M.cfg = {"wwwroot":"https:\/\/moodle.schule.example\/schule"};</script>',
+      };
+      faelle.forEach((name, html) => expect(wwwrootIn(html), isNull, reason: name));
+    });
+
+    test('„>“ in einem Attributwert des Skript-Tags: der Rest des Tags gilt als Inhalt', () {
+      // Das Muster endet am ersten „>“. Der Rest des Attributs steht dann vor
+      // dem Block im Inhalt und stört nicht; deterministisch, kein Absturz.
+      const html = r'<script data-x="a>b">M.cfg = {"wwwroot":"https:\/\/moodle.schule.example\/schule"};</script>';
+      expect(wwwrootIn(html), '$_h/schule');
+      // Steht im Rest ein weiteres Vorkommen, ist die Seite mehrdeutig.
+      expect(wwwrootIn(r"""<script data-x='>"wwwroot":1'>M.cfg = {"wwwroot":"https:\/\/x.example"};</script>"""),
+          isNull);
+    });
+
+    test('tiefe Verschachtelung im Block: kein Absturz, deterministisch', () {
+      for (final tiefe in [200, 2000]) {
+        final html = '<script>M.cfg = {"wwwroot":"https://x.example","n":'
+            '${'{"a":[' * tiefe}1${']}' * tiefe}};</script>';
+        final eins = wwwrootIn(html);
+        expect(eins, 'https://x.example', reason: '$tiefe');
+        expect(wwwrootIn(html), eins, reason: '$tiefe');
+        // Mit einer Doppelung ganz innen: null.
+        final doppelt = html.replaceFirst('1]}', '1,{"b":1,"b":2}]}');
+        expect(wwwrootIn(doppelt), isNull, reason: '$tiefe');
+      }
+    });
+
     test('fehlendes oder kaputtes M.cfg: null', () {
       expect(wwwrootIn('<html><form><input name="logintoken"></form></html>'), isNull);
       expect(wwwrootIn(r'<script>M.cfg = {"wwwroot":"\u12"};</script>'), isNull);

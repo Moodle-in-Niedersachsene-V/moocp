@@ -379,6 +379,41 @@ void _regeln() {
       allOf(contains('„Testlauf" ist zu knapp'), isNot(contains('Ohne Grund'))),
     );
   });
+
+  test('nur data: und blob: gehen am Abbilden vorbei; jede andere Adresse bildet die Instanz ab oder sperrt', () {
+    (BrowserWeg, String) pruefe(String adresse) =>
+        browserPruefen('GET', adresse, instanz: _instanz, seiten: const {});
+    // Eingebettete Inhalte: Der Browser hat sie schon, es geht nichts hinaus.
+    for (final a in [
+      'data:image/png;base64,iVBORw0KGgo=',
+      'DATA:text/css,body{}',
+      'blob:https://moodle.schule.example/1b2c3d',
+      'blob:null/1b2c3d',
+    ]) {
+      expect(pruefe(a), (BrowserWeg.direkt, 'eingebettet'), reason: a);
+    }
+    // Eine eigene https-Adresse wird abgebildet und dann geprüft.
+    expect(pruefe('$_w/theme/styles.php/boost/1/all'), (BrowserWeg.ueberApp, 'Datei'));
+    // http, https und schemalos: nie direkt, nie an der Abbildung vorbei.
+    for (final a in [
+      '${_w.replaceFirst('https:', 'http:')}/theme/styles.php/boost/1/all',
+      'https://fremd.example/theme/styles.php/boost/1/all',
+      'http://fremd.example/theme/styles.php/boost/1/all',
+      'https://fremd.example/data:image/png;base64,x',
+      '//fremd.example/theme/styles.php/boost/1/all',
+      '//moodle.schule.example${_instanz.basispfad}/theme/styles.php/boost/1/all',
+      '/theme/styles.php/boost/1/all',
+      'theme/styles.php/boost/1/all',
+      ' data:image/png;base64,x',
+      'xdata:image/png;base64,x',
+      'blobs:x',
+      'javascript:alert(1)',
+    ]) {
+      expect(pruefe(a).$1, BrowserWeg.gesperrt, reason: a);
+    }
+    // „data:" in der Query macht aus einer eigenen Adresse keine Ausnahme.
+    expect(pruefe('$_w/pluginfile.php/1/user/icon/boost/f1?x=data:').$2, startsWith('Datenschutz-Sperre'));
+  });
 }
 
 /// Moodle unter /schule (E40): Was der Browser außerhalb der wwwroot anfragt,

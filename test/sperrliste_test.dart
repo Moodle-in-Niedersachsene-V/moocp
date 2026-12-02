@@ -162,6 +162,19 @@ void main() {
     },
   );
 
+  test('Basispfad (E40): jede Regel ist am Anfang des Moodle-Pfads verankert, ein doppelter Basispfad passt auf keine', () {
+    final z = MoodleZugang(Protokoll());
+    for (final e in z.positivliste) {
+      // ^/ und danach ein fester Buchstabe: Kein Ordner davor passt.
+      expect(e.pfad, matches(r'^\^/[a-z]'), reason: e.pfad);
+    }
+    // Was die Werkzeuge an der Wurzel lesen, unter einem zweiten /schule davor.
+    for (final a in werkzeugGet) {
+      expect(z.erlaubt('GET', Uri.parse('https://m.example/schule$a')), isFalse, reason: a);
+      expect(z.erlaubtZumLesen(Uri.parse('https://m.example/schule$a')), isFalse, reason: a);
+    }
+  });
+
   test('Die Fragenübersicht und der Verlauf einer Frage bleiben ungelesen (Namen, A1); das Plugin hat nur seine eine Seite', () {
     final z = MoodleZugang(Protokoll());
     for (final a in [

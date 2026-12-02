@@ -20,7 +20,13 @@ const programmName = 'moocp';
 /// Was der Installer in den Zielordner legt, und nur das -- nie den Ordner als
 /// Ganzes (wie `ProgrammEntfernen` im NSIS-Skript): Der Zielordner ist frei
 /// wählbar, und ein Ordner mit fremden Dateien darf nie ausgeräumt werden.
-const programmDateien = [programmName, 'moocp.png', 'moocp-deinstallieren'];
+///
+/// Die Brücke (E21) muss dabei sein: KI-Werkzeuge lassen sie laufen, auch wenn
+/// die App geschlossen ist, und die Datei eines laufenden Programms lässt sich
+/// unter Linux nicht überschreiben („Text file busy“), wohl aber löschen. Nach
+/// dem Löschen arbeitet der laufende Prozess mit der alten Datei weiter, und
+/// die neue entsteht daneben unter demselben Namen. Kein Prozess wird beendet.
+const programmDateien = [programmName, 'moocp-bruecke', 'moocp.png', 'moocp-deinstallieren'];
 const programmOrdner = ['lib', 'data'];
 
 /// Die Marke, an der ein Ordner als Installation von moocp gilt. Steht die
@@ -142,9 +148,9 @@ String deinstallierenSkript() =>
     '# Einrichtung in den KI-Werkzeugen.\n'
     'exec "\$(dirname "\$(readlink -f "\$0")")/moocp" --deinstallieren "\$@"\n';
 
-/// Ob [exe] gerade als Programm läuft (nicht als dieser Prozess). Über /proc:
-/// Die Brücke gibt es unter Linux nicht, nur die App selbst sperrt nichts --
-/// ein laufendes Programm ließe sich löschen, aber E15 verlangt, nie eine
+/// Ob [exe] gerade als Programm läuft (nicht als dieser Prozess). Über /proc.
+/// Geprüft wird nur die App, nicht die Brücke (siehe [programmDateien]): Ein
+/// laufendes Programm ließe sich zwar löschen, aber E15 verlangt, nie eine
 /// laufende App zu beenden: Die App leert ihren Arbeitsordner nur beim
 /// regulären Schließen.
 bool programmLaeuft(String exe, {String proc = '/proc'}) {

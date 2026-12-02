@@ -121,7 +121,7 @@ class _Zugang extends MoodleZugang {
   final gesendet = <String>[];
 
   @override
-  Future<void> anmelden(String adresse, String benutzer, String passwort) async {
+  Future<void> anmelden(String adresse, String benutzer, String passwort, {String? erwarteteWurzel}) async {
     versuche++;
     gesendet.add('$adresse|$passwort');
     if (unerreichbar) throw MoodleNichtErreichbar('Moodle ist nicht erreichbar.');

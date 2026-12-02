@@ -1952,6 +1952,11 @@ class MoodleZugang {
   /// Ob eine wwwroot mit Basispfad gilt. Nur der Testzugang ([fuerTest])
   /// erlaubt sie; [anmelden] lehnt sie ab, bevor das Passwort hinausgeht.
   bool _basispfadErlaubt = false;
+
+  /// Die wwwroot, an die ein gespeichertes Passwort gebunden ist
+  /// (anmeldedaten.dart, [anmelden]); null bei einem eingetippten. Bestätigt
+  /// Moodle eine andere, geht das Passwort nicht hinaus (E40).
+  Instanzadresse? _erwarteteWurzel;
   String? _benutzer;
   String? _passwort;
   final Map<String, String> _cookies = {};
@@ -1973,7 +1978,7 @@ class MoodleZugang {
   /// ab. Mit [wwwrootErmitteln] bestätigt die Anmeldung die wwwroot wie
   /// [anmelden] über `M.cfg`; ohne gilt [basis] als bestätigt. Mit
   /// [basispfadErlauben] false lehnt die Bestätigung einen Basispfad ab wie
-  /// [anmelden].
+  /// [anmelden]. [erwarteteWurzel] wie bei [anmelden], hier auch mit http.
   ///
   /// Ohne den Bauschalter des Testbetriebs (testschalter.dart) wirft die Methode,
   /// bevor etwas geschieht -- im Release-Bau ohnehin, im Debug-Bau der
@@ -1989,6 +1994,7 @@ class MoodleZugang {
     Duration? langsamAb,
     bool wwwrootErmitteln = false,
     bool basispfadErlauben = true,
+    String? erwarteteWurzel,
   }) async {
     if (!testbetriebAktiv) throw StateError('Testzugang nur im Testbau verfügbar.');
     final instanz = Instanzadresse.ausEingabe('$basis', http: true);
@@ -2003,6 +2009,10 @@ class MoodleZugang {
     z._instanz = instanz;
     z._wurzelBestaetigt = !wwwrootErmitteln;
     z._basispfadErlaubt = basispfadErlauben;
+    z._erwarteteWurzel = erwarteteWurzel == null
+        ? null
+        : Instanzadresse.ausEingabe(erwarteteWurzel, http: true) ??
+            (throw ArgumentError('erwarteteWurzel ist keine wwwroot.'));
     z._benutzer = benutzer;
     z._passwort = passwort;
     await z._anmelden();
@@ -2056,11 +2066,16 @@ class MoodleZugang {
   /// Meldet an [adresse] an. Die Adresse wird roh gelesen
   /// ([Instanzadresse.ausEingabe]); die wwwroot bestätigt Moodle selbst,
   /// bevor das Passwort hinausgeht ([_anmeldeseiteErmitteln]).
+  /// [erwarteteWurzel]: Kommt das Passwort aus dem Speicher, die wwwroot, an
+  /// die es gebunden ist (anmeldedaten.dart, als Text); bestätigt Moodle eine
+  /// andere, bricht die Anmeldung ab, bevor das Passwort gesendet ist. Das ist
+  /// kein Fehlversuch (E7, E40).
   Future<void> anmelden(
     String adresse,
     String benutzer,
-    String passwort,
-  ) async {
+    String passwort, {
+    String? erwarteteWurzel,
+  }) async {
     final b = Instanzadresse.ausEingabe(adresse);
     if (b == null) {
       throw MoodleFehler(
@@ -2075,9 +2090,14 @@ class MoodleZugang {
     if (benutzer.trim().isEmpty || passwort.isEmpty) {
       throw MoodleFehler('Benutzername und Passwort eingeben.');
     }
+    // Eine Bindung, die sich nicht lesen lässt, ist keine: Dann geht das
+    // gespeicherte Passwort an niemanden.
+    final erwartet = erwarteteWurzel == null ? null : Instanzadresse.ausEingabe(erwarteteWurzel);
+    if (erwarteteWurzel != null && erwartet == null) throw MoodleFehler(_wurzelPasstNichtZurBindung);
     _instanz = b;
     _wurzelBestaetigt = false;
     _basispfadErlaubt = false;
+    _erwarteteWurzel = erwartet;
     _benutzer = benutzer.trim();
     _passwort = passwort;
     try {
@@ -2098,6 +2118,7 @@ class MoodleZugang {
     ohneLinkVorherVerborgen.clear();
     _benutzer = null;
     _passwort = null;
+    _erwarteteWurzel = null;
     _angemeldet = false;
     _druckaufbereitung = false;
     _themeStylesheet = null;
@@ -2134,6 +2155,11 @@ class MoodleZugang {
       // Das Passwort ist noch nicht gesendet: kein Fehlversuch (_neuAnmelden).
       throw MoodleNichtErreichbar(_schutzBeiAnmeldung);
     }
+    // Ein gespeichertes Passwort nur an die wwwroot, an die es gebunden ist
+    // (E40): Bestätigt Moodle eine andere (der Ordner fehlt, an der Wurzel
+    // antwortet eine andere Instanz), geht es nicht hinaus. Kein Fehlversuch.
+    final erwartet = _erwarteteWurzel;
+    if (erwartet != null && erwartet != _instanz) throw MoodleFehler(_wurzelPasstNichtZurBindung);
     final doc = html_parser.parse(seite.text);
     final token = doc
         .querySelector('input[name="logintoken"]')
@@ -2289,6 +2315,10 @@ class MoodleZugang {
       'Moodle nennt als eigene Adresse eine andere als die eingegebene (anderer Rechner, Port, '
       'Ordner oder kein https). Aus Sicherheitsgründen wird nicht angemeldet. Die Adresse im Profil '
       'so eingeben, wie Moodle sie im Browser zeigt.';
+
+  static const _wurzelPasstNichtZurBindung =
+      'Moodle meldet eine andere Adresse als die, zu der das gespeicherte Passwort gehört. '
+      'Das Passwort wurde nicht gesendet; bitte in der App von Hand anmelden.';
 
   static const _schutzBeiAnmeldung =
       'Der Schutzdienst vor Moodle lässt die App gerade nicht zur Anmeldung. '

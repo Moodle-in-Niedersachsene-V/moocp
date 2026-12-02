@@ -45,6 +45,7 @@ import 'browserliste.dart';
 import 'sicherung_regeln.dart';
 import 'wiederherstellung_regeln.dart';
 import 'sperrliste.dart';
+import 'sitzungs_waechter.dart';
 import 'sso_anmeldung.dart';
 
 class MoodleFehler implements Exception {
@@ -113,14 +114,22 @@ class MoodleAnmeldungAbgelehnt extends MoodleFehler {
   MoodleAnmeldungAbgelehnt(super.meldung);
 }
 
-/// Die Sitzung einer SSO-Anmeldung (E41) ist abgelaufen. Ein Passwort gibt es
-/// nicht, mit dem die App sich neu anmelden könnte; die Lehrkraft meldet sich im
-/// Browser neu an.
+/// Die Sitzung einer SSO-Anmeldung (E41) ist abgelaufen und die Lehrkraft hat
+/// sich nicht neu angemeldet. Ein Passwort gibt es nicht, mit dem die App sich
+/// neu anmelden könnte; die Lehrkraft meldet sich im Browser neu an.
 class SsoSitzungAbgelaufen extends MoodleFehler {
   SsoSitzungAbgelaufen()
     : super(
         'Die Sitzung ist abgelaufen. In moocp im Browser neu anmelden (Knopf „Im Browser anmelden“), '
         'danach den Auftrag wiederholen.',
+      );
+
+  /// Der Aufruf hat fünf Minuten auf die neue Anmeldung gewartet.
+  SsoSitzungAbgelaufen.nachWarten()
+    : super(
+        'Die Sitzung ist abgelaufen, und in den letzten fünf Minuten hat sich niemand in moocp im Browser '
+        'neu angemeldet. Bitte in moocp im Browser neu anmelden (Knopf „Im Browser anmelden“) und den '
+        'Auftrag danach wiederholen.',
       );
 }
 
@@ -1934,6 +1943,38 @@ class MoodleZugang {
   bool _sso = false;
   bool get ssoSitzung => _sso;
 
+  /// Der Haken „Sitzung aufrechterhalten“ des Profils (E41). Der Wächter liest
+  /// ihn bei jedem Schritt; ohne Haken fragt er die Lehrkraft vor dem Ablauf
+  /// ([ssoWarnung]), mit Haken verlängert er selbst.
+  bool ssoAufrechterhalten = false;
+
+  /// Fragt die Lehrkraft kurz vor dem Ablauf, ob sie weiterarbeitet (wahr =
+  /// „Weiterarbeiten“). Der zweite Wert erfüllt sich, wenn die Frage
+  /// gegenstandslos ist; der Dialog schließt sich dann. Ohne Antwort-Weg
+  /// (null) wird nur gewartet.
+  Future<bool> Function(Duration verbleibend, Future<void> abbruch)? ssoWarnung;
+
+  /// Sagt der Oberfläche, dass die SSO-Sitzung abgelaufen ist (einmal je
+  /// Ablauf, auch bei mehreren wartenden Aufrufen), mit dem Grund. [erledigt]
+  /// erfüllt sich, wenn die Lehrkraft sich neu angemeldet hat, abgemeldet wurde
+  /// oder die Lage sich sonst erledigt hat: Der Dialog schließt sich dann. Die
+  /// Oberfläche öffnet den Browser nie selbst, nur nach dem Klick der Lehrkraft.
+  void Function(String grund, Future<void> erledigt)? ssoAbgelaufenHinweis;
+
+  /// Wie lange ein Werkzeugaufruf auf die neue Anmeldung wartet: fünf Minuten,
+  /// weniger als das Zeitlimit der KI-Werkzeuge (E21).
+  Duration ssoWartefrist = const Duration(minutes: 5);
+
+  /// Die Uhr dieses Zugangs; Tests stellen sie vor.
+  @visibleForTesting
+  TimerFabrik timerFabrik = Timer.new;
+
+  SitzungsWaechter? _waechter;
+
+  /// Gesetzt, solange die SSO-Sitzung abgelaufen ist und die Neuanmeldung der
+  /// Lehrkraft aussteht. Wartende Aufrufe hängen daran ([_ssoNeuAnmelden]).
+  Completer<void>? _ssoErneuerung;
+
   /// Nur gesetzt von [fuerTest]: Die Instanz ist eine lokale Testadresse mit
   /// http. Sonst gilt überall https.
   bool _testInstanz = false;
@@ -2006,7 +2047,7 @@ class MoodleZugang {
   /// gelesen ist.
   List<String> get lehrkraftNamen => List.unmodifiable(_lehrkraft);
 
-  bool get angemeldet => _angemeldet;
+  bool get angemeldet => _angemeldet && _ssoErneuerung == null;
   Uri? get basis => _basis;
 
   /// Ob die Instanz die Druckaufbereitung „Aufgabenblatt-Druck" hat, gesehen
@@ -2157,7 +2198,11 @@ class MoodleZugang {
       Art.anmeldung,
       'SSO-Anmeldung gestartet (${_basis!.host})',
     );
-    abmelden(stillschweigend: true);
+    // Läuft schon ein Aufruf in Wartestellung, weil die Sitzung abgelaufen ist,
+    // bleibt er in Wartestellung: Er wartet auf genau diese Anmeldung, und ein
+    // missglückter Versuch beendet sein Warten nicht.
+    final erneuerung = _ssoErneuerung != null;
+    abmelden(stillschweigend: true, wartendeBehalten: erneuerung);
     try {
       final cookies = await ssoBrowserAnmelden(
         basis: _basis!,
@@ -2170,19 +2215,23 @@ class MoodleZugang {
         ..addAll(cookies);
       _sso = true;
       await _ssoPruefen();
+      final wartend = _ssoErneuerung;
+      _ssoErneuerung = null;
+      if (wartend != null && !wartend.isCompleted) wartend.complete();
+      _waechterStarten();
       protokoll.eintrag(
         Art.anmeldung,
         'SSO-Anmeldung abgeschlossen: angemeldet bei ${_basis!.host}',
       );
     } on SsoAbgebrochen catch (e) {
-      abmelden(stillschweigend: true);
+      abmelden(stillschweigend: true, wartendeBehalten: erneuerung);
       protokoll.eintrag(
         Art.anmeldung,
         'SSO-Anmeldung abgebrochen (${e.grund.text})',
       );
       rethrow;
     } catch (e) {
-      abmelden(stillschweigend: true);
+      abmelden(stillschweigend: true, wartendeBehalten: erneuerung);
       protokoll.eintrag(
         Art.anmeldung,
         'SSO-Anmeldung fehlgeschlagen (${e is MoodleFehler ? e.meldung : e.runtimeType})',
@@ -2252,8 +2301,18 @@ class MoodleZugang {
     abmelden();
   }
 
-  /// Verwirft Sitzung und Zugangsdaten.
-  void abmelden({bool stillschweigend = false}) {
+  /// Verwirft Sitzung und Zugangsdaten. Aufrufe, die auf eine neue SSO-Anmeldung
+  /// warten, scheitern damit; nur [wartendeBehalten] (der Beginn einer neuen
+  /// SSO-Anmeldung, [_ssoDurchfuehren]) lässt sie weiter warten und behält dafür
+  /// auch die Anmeldeart.
+  void abmelden({bool stillschweigend = false, bool wartendeBehalten = false}) {
+    _waechter?.stoppen();
+    _waechter = null;
+    if (!wartendeBehalten) {
+      final wartend = _ssoErneuerung;
+      _ssoErneuerung = null;
+      if (wartend != null && !wartend.isCompleted) wartend.completeError(NichtAngemeldet());
+    }
     _cookies.clear();
     _sesskey = null;
     _eigeneId = null;
@@ -2262,7 +2321,7 @@ class MoodleZugang {
     ohneLinkVorherVerborgen.clear();
     _benutzer = null;
     _passwort = null;
-    _sso = false;
+    _sso = wartendeBehalten && _sso;
     _angemeldet = false;
     _druckaufbereitung = false;
     _themeStylesheet = null;
@@ -2429,15 +2488,11 @@ class MoodleZugang {
 
   /// Genau eine Neuanmeldung, auch wenn mehrere Anfragen gleichzeitig
   /// merken, dass die Sitzung weg ist.
-  Future<void> _neuAnmelden() async {
-    if (_sso) {
-      // Ohne Passwort gibt es keine stille Neuanmeldung: Die Lehrkraft meldet
-      // sich im Browser neu an. Die Sitzung gilt als beendet, damit nichts
-      // mit einer toten Sitzung weiterläuft.
-      protokoll.eintrag(Art.anmeldung, 'SSO-Sitzung abgelaufen');
-      abmelden(stillschweigend: true);
-      throw SsoSitzungAbgelaufen();
-    }
+  Future<void> _neuAnmelden({Future<void>? abbruch}) async {
+    // Die einzige Stelle, an der sich entscheidet, wie eine abgelaufene
+    // Sitzung erneuert wird: mit dem Passwort, still und genau einmal (unten),
+    // oder, ohne Passwort, nur durch die Lehrkraft im Browser (E41).
+    if (_sso) return _ssoNeuAnmelden(abbruch);
     final laufend = _anmeldungLaeuft;
     if (laufend != null) return laufend.future;
     final c = Completer<void>();
@@ -2475,6 +2530,56 @@ class MoodleZugang {
     return c.future;
   }
 
+  /// Die SSO-Sitzung ist weg. Es gibt kein Passwort für eine stille
+  /// Neuanmeldung; die Oberfläche bittet die Lehrkraft, sich im Browser neu
+  /// anzumelden ([ssoAbgelaufenHinweis]), und jeder Aufruf, der die Sitzung
+  /// braucht, wartet höchstens [ssoWartefrist] darauf. Ein Browser öffnet sich
+  /// nie von selbst.
+  Future<void> _ssoNeuAnmelden(Future<void>? abbruch) async {
+    _ssoAbgelaufenMelden('Moodle hat die Sitzung beendet, zum Beispiel weil die Sitzungszeit um ist oder der Rechner geschlafen hat.');
+    final wartend = _ssoErneuerung;
+    if (wartend == null) throw SsoSitzungAbgelaufen();
+    final frist = Completer<void>();
+    final timer = timerFabrik(ssoWartefrist, () {
+      if (!frist.isCompleted) frist.complete();
+    });
+    try {
+      final ende = await Future.any<String>([
+        wartend.future.then((_) => 'neu'),
+        frist.future.then((_) => 'frist'),
+        if (abbruch != null) abbruch.then((_) => 'abbruch'),
+      ]);
+      if (ende == 'frist') {
+        protokoll.eintrag(Art.anmeldung, 'SSO-Sitzung abgelaufen: keine neue Anmeldung binnen fünf Minuten');
+        throw SsoSitzungAbgelaufen.nachWarten();
+      }
+      if (ende == 'abbruch') throw MoodleAbgebrochen();
+    } finally {
+      timer.cancel();
+    }
+  }
+
+  /// Merkt den Ablauf der SSO-Sitzung, einmal je Ablauf, und sagt es der
+  /// Oberfläche. Die Sitzung gilt von da an als nicht angemeldet
+  /// ([angemeldet]), bis die Lehrkraft sich neu angemeldet oder abgemeldet hat.
+  void _ssoAbgelaufenMelden(String grund) {
+    if (!_sso || _ssoErneuerung != null) return;
+    final c = Completer<void>();
+    _ssoErneuerung = c;
+    _waechter?.stoppen();
+    protokoll.eintrag(Art.anmeldung, 'SSO-Sitzung abgelaufen -- neue Anmeldung im Browser nötig');
+    // Der Fehler beim Abmelden kommt bei den Wartenden an, nicht beim Hinweis.
+    final erledigt = c.future.then<void>((_) {}, onError: (_) {});
+    ssoAbgelaufenHinweis?.call(grund, erledigt);
+  }
+
+  /// Startet den Wächter dieser SSO-Sitzung: Moodles Restzeit, Verlängern,
+  /// Warnen (sitzungs_waechter.dart).
+  void _waechterStarten() {
+    _waechter?.stoppen();
+    _waechter = SitzungsWaechter(_SsoQuelle(this), timer: (d, f) => timerFabrik(d, f))..starten();
+  }
+
   void _pruefeAngemeldet() {
     if (_basis == null || (_passwort == null && !_sso)) throw NichtAngemeldet();
   }
@@ -2508,7 +2613,7 @@ class MoodleZugang {
   Future<Antwort> _lesen(Uri uri, Aufrufer aufrufer, {int? hoechstens, Future<void>? abbruch}) async {
     var r = await _mitUmleitungen(uri, aufrufer, hoechstens, abbruch);
     if (_istAnmeldeseite(r.adresse)) {
-      await _neuAnmelden();
+      await _neuAnmelden(abbruch: abbruch);
       r = await _mitUmleitungen(uri, aufrufer, hoechstens, abbruch);
       if (_istAnmeldeseite(r.adresse)) {
         throw MoodleFehler(
@@ -2526,6 +2631,14 @@ class MoodleZugang {
     _pruefeAngemeldet();
     final bekannt = _sesskey;
     if (bekannt != null) return bekannt;
+    if (_sso) {
+      // Ohne bekannten sesskey ist die SSO-Sitzung nicht mehr zu gebrauchen:
+      // Die Anmeldeseite würde zu einem Anbieter weiterleiten.
+      await _neuAnmelden();
+      final neu = _sesskey;
+      if (neu != null) return neu;
+      throw MoodleFehler('Der sesskey der Sitzung ist nicht zu ermitteln.');
+    }
     for (var versuch = 0; versuch < 2; versuch++) {
       final r = await _roh('GET', _adresse('/login/index.php'));
       if (r.text.contains('name="logintoken"')) {
@@ -2548,8 +2661,14 @@ class MoodleZugang {
 
   /// Ruft einen Moodle-AJAX-Dienst auf (lib/ajax/service.php) und gibt das
   /// Ergebnis zurück. Nur Dienste aus [dienste]. Bei abgelaufener Sitzung
-  /// einmal neu anmelden und wiederholen.
-  Future<Object?> dienst(String name, Map<String, Object?> args, {Future<void>? abbruch}) async {
+  /// einmal neu anmelden und wiederholen, außer mit `wiederanmelden: false`
+  /// (der Wächter der SSO-Sitzung will den Ablauf erfahren, nicht warten).
+  Future<Object?> dienst(
+    String name,
+    Map<String, Object?> args, {
+    Future<void>? abbruch,
+    bool wiederanmelden = true,
+  }) async {
     for (var versuch = 0; versuch < 2; versuch++) {
       final key = await sesskey();
       final rumpf = jsonEncode([
@@ -2586,8 +2705,9 @@ class MoodleZugang {
             'requireloginerror',
             'invalidsesskey',
           }.contains(code)) {
+        if (!wiederanmelden) throw SsoSitzungAbgelaufen();
         _sesskey = null;
-        await _neuAnmelden();
+        await _neuAnmelden(abbruch: abbruch);
         continue;
       }
       throw MoodleFehler('$name abgelehnt: ${fehler?['message'] ?? r.text}');
@@ -3177,5 +3297,52 @@ class MoodleZugang {
     if (uri.path == '/login/index.php') return '?…';
     // Der sesskey ist ein Schlüssel der Sitzung: nicht ins Protokoll.
     return '?${uri.query.replaceAll(RegExp(r'sesskey=[^&]*'), 'sesskey=…')}';
+  }
+}
+
+/// Der Wächter einer SSO-Sitzung ([SitzungsWaechter]) fragt Moodles eigene
+/// Sitzungsdienste (E41) über den Zugang.
+class _SsoQuelle implements SitzungsQuelle {
+  _SsoQuelle(this._z);
+
+  final MoodleZugang _z;
+
+  @override
+  bool get aufrechterhalten => _z.ssoAufrechterhalten;
+
+  @override
+  Future<Duration?> verbleibend() async {
+    final Object? a;
+    try {
+      // `core_session_time_remaining` liefert {userid, timeremaining} in
+      // Sekunden; userid 0 oder keine Restzeit heißt: nicht mehr angemeldet.
+      a = await _z.dienst('core_session_time_remaining', {}, wiederanmelden: false);
+    } on SsoSitzungAbgelaufen {
+      _z._ssoAbgelaufenMelden('Moodle hat die Sitzung beendet, zum Beispiel weil der Rechner geschlafen hat.');
+      return null;
+    }
+    final id = a is Map ? a['userid'] : null;
+    final sekunden = a is Map ? a['timeremaining'] : null;
+    if (id is! int || sekunden is! int) {
+      throw MoodleFehler('core_session_time_remaining: unerwartete Antwort.');
+    }
+    if (id <= 0 || sekunden <= 0) {
+      _z._ssoAbgelaufenMelden('Die Sitzungszeit bei Moodle ist abgelaufen.');
+      return null;
+    }
+    return Duration(seconds: sekunden);
+  }
+
+  @override
+  Future<void> beruehren() async {
+    await _z.dienst('core_session_touch', {}, wiederanmelden: false);
+    _z.protokoll.eintrag(Art.anmeldung, 'SSO-Sitzung verlängert');
+  }
+
+  @override
+  Future<bool> warnen(Duration verbleibend, Future<void> abbruch) async {
+    final f = _z.ssoWarnung;
+    if (f == null) return false;
+    return f(verbleibend, abbruch);
   }
 }

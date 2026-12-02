@@ -39,7 +39,8 @@ void main() {
     basis = Uri.parse('http://127.0.0.1:${server.port}');
     server.listen((req) async {
       await req.drain<void>();
-      anfragen.add('${req.method} ${req.uri}');
+      // Die Anfragen des Sitzungswächters (sso_sitzung_test.dart) zählen hier nicht.
+      if (req.uri.path != '/lib/ajax/service.php') anfragen.add('${req.method} ${req.uri}');
       final cookie = req.headers[HttpHeaders.cookieHeader]?.join('; ') ?? '';
       final drin = cookie.contains(gueltig);
       final r = req.response;
@@ -75,7 +76,10 @@ void main() {
     zugang = MoodleZugang.fuerTestOhneAnmeldung(protokoll, basis);
   });
 
-  tearDown(() => server.close(force: true));
+  tearDown(() async {
+    zugang.abmelden(stillschweigend: true);
+    await server.close(force: true);
+  });
 
   String log() => protokoll.eintraege.map((e) => e.text).join('\n');
 
@@ -161,7 +165,8 @@ void main() {
     expect(log(), contains('SSO-Anmeldung fehlgeschlagen'));
   });
 
-  test('abgelaufene SSO-Sitzung: klare Meldung, kein Passwortversuch, danach abgemeldet', () async {
+  test('abgelaufene SSO-Sitzung: klare Meldung, kein Passwortversuch, nicht mehr angemeldet', () async {
+    zugang.ssoWartefrist = const Duration(milliseconds: 50);
     await anmelden();
     gueltig = 'MoodleSessionx=ablauf';
     anfragen.clear();

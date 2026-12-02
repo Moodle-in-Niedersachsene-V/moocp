@@ -1,6 +1,6 @@
 // Der Wächter einer SSO-Sitzung (E41): Er fragt Moodles eigenen Dienst nach der
 // Restzeit der Sitzung und handelt zu festen Zeitpunkten daraus -- nie in
-// einer Dauerschleife. Mit dem Haken „Sitzung aufrechterhalten“ verlängert er
+// einer Dauerschleife. Mit dem Haken „Anmeldung aufrechterhalten“ verlängert er
 // die Sitzung, bevor sie abläuft; ohne den Haken warnt er die Lehrkraft vor dem
 // Ablauf, und nur ihr Klick „Weiterarbeiten“ verlängert. Läuft die Sitzung ab
 // (auch weil der Rechner geschlafen hat), hört er auf: Die Meldung an die
@@ -22,9 +22,13 @@ abstract class SitzungsQuelle {
   /// Verlängert die Sitzung.
   Future<void> beruehren();
 
-  /// Ob der Haken „Sitzung aufrechterhalten“ gesetzt ist; wird bei jedem
+  /// Ob der Haken „Anmeldung aufrechterhalten“ gesetzt ist; wird bei jedem
   /// Schritt neu gelesen, damit ein Umschalten beim nächsten Schritt gilt.
   bool get aufrechterhalten;
+
+  /// Meldet einen Fehler, der den Wächter nicht beendet (Moodle nicht erreichbar):
+  /// ins Protokoll, nur mit dem Typ, nie mit dem Text (E11).
+  void fehlerMelden(Object fehler);
 
   /// Fragt die Lehrkraft vor dem Ablauf (ohne Haken). Wahr: „Weiterarbeiten“.
   /// [abbruch] erfüllt sich, wenn die Frage gegenstandslos ist (Ablauf, Ende
@@ -93,8 +97,9 @@ class SitzungsWaechter {
       final Duration? rest;
       try {
         rest = await quelle.verbleibend();
-      } catch (_) {
+      } catch (e) {
         if (gen != _generation) return;
+        quelle.fehlerMelden(e);
         await _warten(nachFehler);
         continue;
       }
@@ -128,8 +133,9 @@ class SitzungsWaechter {
             await _warten(nachVerlaengern);
           }
         }
-      } catch (_) {
+      } catch (e) {
         if (gen != _generation) return;
+        quelle.fehlerMelden(e);
         await _warten(nachFehler);
       }
     }

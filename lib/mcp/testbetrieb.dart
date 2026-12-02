@@ -147,7 +147,7 @@ class Testbetrieb {
   bool _bindungPasst(Profil profil, Testzugang? zugang) =>
       zugang != null &&
       zugang.passt(profil) &&
-      moodle.angemeldet &&
+      moodle.anmeldungBesteht &&
       Testzugang.adresseSchluessel(moodle.basis.toString()) ==
           Testzugang.adresseSchluessel(zugang.adresse);
 

@@ -35,7 +35,7 @@ void main() {
               erkennungLaeuft: prueft,
               gesperrt: gesperrt,
               angemeldet: angemeldet,
-              sitzungAufrechterhalten: aufrechterhalten,
+              anmeldungAufrechterhalten: aufrechterhalten,
               aufWechsel: wechsel ?? (_) {},
               aufAufrechterhalten: haken ?? (_) {},
               aufBrowserAnmelden: browser,

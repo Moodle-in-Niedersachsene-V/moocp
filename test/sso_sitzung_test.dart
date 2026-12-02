@@ -135,7 +135,7 @@ void main() {
   /// Moodle beendet die Sitzung (Ablauf, Standby des Rechners).
   void sitzungVerloren() => gueltig = 'MoodleSessionx=weg';
 
-  group('Sitzung aufrechterhalten', () {
+  group('Anmeldung aufrechterhalten', () {
     test('mit Haken: Moodles Restzeit fragen und zehn Minuten vor Ablauf verlängern', () async {
       zugang.ssoAufrechterhalten = true;
       await anmelden();
@@ -332,7 +332,7 @@ void main() {
       expect((await lesen).text, contains('Kurs 12'));
     });
 
-    test('Schreiben in den Ablauf: kein Warten, SitzungAbgelaufen, nie wiederholt, Hinweis kommt', () async {
+    test('Schreiben in den Ablauf: kein Warten, SsoSitzungAbgelaufen (nie das wiederholbare SitzungAbgelaufen), Hinweis kommt', () async {
       final hinweise = <String>[];
       zugang.ssoAbgelaufenHinweis = (g, e) {
         hinweise.add(g);
@@ -342,7 +342,7 @@ void main() {
       sitzungVerloren();
       await expectLater(
         zugang.senden('/course/editsection.php', [const MapEntry('id', '5'), const MapEntry('_qf__editsection_form', '1')]),
-        throwsA(isA<SitzungAbgelaufen>()),
+        throwsA(isA<SsoSitzungAbgelaufen>()),
       );
       expect(hinweise, hasLength(1));
       expect(zeit.gestellt, isNot(contains(const Duration(minutes: 5))), reason: 'hier wartet nichts');
@@ -448,6 +448,42 @@ void main() {
       await lesen;
       await zeit.vor(Duration.zero);
       expect(zeit.gestellt.last, const Duration(hours: 7, minutes: 50));
+    });
+
+    test('während des Ablaufs: angemeldet ist falsch, die Anmeldung besteht für Prüfungen von Bindung und Vorgängen', () async {
+      await anmelden();
+      expect(zugang.ssoAbgelaufen, isFalse);
+      sitzungVerloren();
+      final lesen = zugang.lesen('/course/view.php?id=12');
+      unawaited(lesen.then((_) {}, onError: (_) {}));
+      await FakeZeit.bis(() => zeit.gestellt.contains(const Duration(minutes: 5)));
+      expect(zugang.ssoAbgelaufen, isTrue);
+      expect(zugang.angemeldet, isFalse);
+      expect(zugang.anmeldungBesteht, isTrue);
+      zugang.abmelden(stillschweigend: true);
+      expect(zugang.anmeldungBesteht, isFalse);
+      expect(zugang.ssoSitzung, isFalse, reason: 'ein Wechsel der Anmeldeart beendet die SSO-Sitzung');
+    });
+
+    test('Abmelden in Moodle bei abgelaufener Sitzung: keine Anfrage, wartende Aufrufe enden', () async {
+      await anmelden();
+      sitzungVerloren();
+      final lesen = zugang.lesen('/course/view.php?id=12');
+      final fehler = expectLater(lesen, throwsA(isA<NichtAngemeldet>()));
+      await FakeZeit.bis(() => zeit.gestellt.contains(const Duration(minutes: 5)));
+      anfragen.clear();
+      await zugang.abmeldenInMoodle();
+      await fehler;
+      expect(anfragen.where((a) => a.contains('logout')), isEmpty);
+      expect(zugang.anmeldungBesteht, isFalse);
+    });
+
+    test('Abmelden in Moodle bei laufender Sitzung ruft logout.php auf', () async {
+      await anmelden();
+      await zugang.lesen('/course/view.php?id=12');
+      anfragen.clear();
+      await zugang.abmeldenInMoodle();
+      expect(anfragen, ['GET /login/logout.php']);
     });
   });
 }

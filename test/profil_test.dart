@@ -388,38 +388,47 @@ void main() {
     test('Altbestand ohne Feld: Anmeldung mit Passwort, Sitzung nicht aufrechterhalten', () {
       final p = Profil.ausJson({'kennung': 'a1b2c3d4', 'name': 'Schule A', 'adresse': 'https://a.schule.example'})!;
       expect(p.anmeldeart, Anmeldeart.passwort);
-      expect(p.sitzungAufrechterhalten, isFalse);
+      expect(p.anmeldungAufrechterhalten, isFalse);
     });
 
     test('SSO-Profil übersteht Speichern und Laden', () {
-      final p = _a.mitAnmeldeart(Anmeldeart.sso, sitzungAufrechterhalten: true);
+      final p = _a.mitAnmeldeart(Anmeldeart.sso, anmeldungAufrechterhalten: true);
       final j = jsonDecode(jsonEncode(p.toJson())) as Map<String, dynamic>;
       final zurueck = Profil.ausJson(j)!;
       expect(zurueck.anmeldeart, Anmeldeart.sso);
-      expect(zurueck.sitzungAufrechterhalten, isTrue);
+      expect(zurueck.anmeldungAufrechterhalten, isTrue);
       expect(zurueck.unbekannteFelder, isEmpty);
     });
 
     test('ein unbekannter Wert wird zur Anmeldung mit Passwort, nie zum Fehler', () {
       final p = Profil.ausJson({'kennung': 'k', 'name': 'n', 'adresse': 'a', 'anmeldeart': 'hologramm'})!;
       expect(p.anmeldeart, Anmeldeart.passwort);
-      final q = Profil.ausJson({'kennung': 'k', 'name': 'n', 'adresse': 'a', 'anmeldeart': 7, 'sitzungAufrechterhalten': 'ja'})!;
+      final q = Profil.ausJson({'kennung': 'k', 'name': 'n', 'adresse': 'a', 'anmeldeart': 7, 'anmeldungAufrechterhalten': 'ja'})!;
       expect(q.anmeldeart, Anmeldeart.passwort);
-      expect(q.sitzungAufrechterhalten, isFalse);
+      expect(q.anmeldungAufrechterhalten, isFalse);
+    });
+
+    test('ein unbekannter Wert bleibt beim Speichern unverändert stehen (E39)', () {
+      final p = Profil.ausJson({'kennung': 'k', 'name': 'n', 'adresse': 'a', 'anmeldeart': 'hologramm'})!;
+      expect(p.toJson()['anmeldeart'], 'hologramm');
+      expect(p.mitBestaetigungen(Bestaetigungen.alle).toJson()['anmeldeart'], 'hologramm');
+      // Wählt die Lehrkraft selbst eine Art, gilt ihre Wahl.
+      expect(p.mitAnmeldeart(Anmeldeart.sso).toJson()['anmeldeart'], 'sso');
+      expect(p.mitAnmeldeart(Anmeldeart.passwort).toJson().containsKey('anmeldeart'), isFalse);
     });
 
     test('Umbenennen und Freigabestufe behalten die Anmeldeart', () {
-      final p = _a.mitAnmeldeart(Anmeldeart.sso, sitzungAufrechterhalten: true);
+      final p = _a.mitAnmeldeart(Anmeldeart.sso, anmeldungAufrechterhalten: true);
       expect(p.copyWith(name: 'Neu').anmeldeart, Anmeldeart.sso);
-      expect(p.copyWith(name: 'Neu').sitzungAufrechterhalten, isTrue);
+      expect(p.copyWith(name: 'Neu').anmeldungAufrechterhalten, isTrue);
       expect(p.mitBestaetigungen(Bestaetigungen.alle).anmeldeart, Anmeldeart.sso);
     });
 
     test('ganze Einstellungen: Rundlauf mit SSO-Profil', () {
-      final e = Einstellungen(profile: [_a.mitAnmeldeart(Anmeldeart.sso, sitzungAufrechterhalten: true), _b]);
+      final e = Einstellungen(profile: [_a.mitAnmeldeart(Anmeldeart.sso, anmeldungAufrechterhalten: true), _b]);
       final neu = Einstellungen.aus(jsonDecode(jsonEncode(e.zuJson())) as Map<String, dynamic>, _standard());
       expect(neu.profile[0].anmeldeart, Anmeldeart.sso);
-      expect(neu.profile[0].sitzungAufrechterhalten, isTrue);
+      expect(neu.profile[0].anmeldungAufrechterhalten, isTrue);
       expect(neu.profile[1].anmeldeart, Anmeldeart.passwort);
     });
   });

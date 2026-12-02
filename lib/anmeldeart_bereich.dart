@@ -20,7 +20,7 @@ class AnmeldeartBereich extends StatelessWidget {
     required this.erkannt,
     required this.erkennungLaeuft,
     required this.angemeldet,
-    required this.sitzungAufrechterhalten,
+    required this.anmeldungAufrechterhalten,
     required this.aufWechsel,
     required this.aufAufrechterhalten,
     required this.aufBrowserAnmelden,
@@ -38,7 +38,7 @@ class AnmeldeartBereich extends StatelessWidget {
 
   /// Eine Anmeldung läuft: Wechsel der Anmeldeart und Haken sind aus.
   final bool gesperrt;
-  final bool sitzungAufrechterhalten;
+  final bool anmeldungAufrechterhalten;
   final ValueChanged<Anmeldeart> aufWechsel;
   final ValueChanged<bool> aufAufrechterhalten;
 
@@ -156,12 +156,12 @@ class AnmeldeartBereich extends StatelessWidget {
                 child: const Text('Anmeldung abbrechen'),
               ),
             InkWell(
-              onTap: gesperrt ? null : () => aufAufrechterhalten(!sitzungAufrechterhalten),
+              onTap: gesperrt ? null : () => aufAufrechterhalten(!anmeldungAufrechterhalten),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Checkbox(
-                    value: sitzungAufrechterhalten,
+                    value: anmeldungAufrechterhalten,
                     onChanged: gesperrt ? null : (v) => aufAufrechterhalten(v ?? false),
                   ),
                   const Text(

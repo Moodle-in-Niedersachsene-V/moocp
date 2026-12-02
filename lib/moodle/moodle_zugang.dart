@@ -134,8 +134,16 @@ class SsoSitzungAbgelaufen extends MoodleFehler {
       );
 }
 
-/// Die Sitzung lief während eines Schreibvorgangs ab. Neu angemeldet ist
-/// bereits; der Vorgang muss von vorn beginnen (frisches Formular).
+/// Gründe, die die Oberfläche beim Ablauf einer SSO-Sitzung nennt.
+const _ssoAblaufGrund =
+    'Moodle hat die Sitzung beendet, zum Beispiel weil die Sitzungszeit um ist oder der Rechner geschlafen hat.';
+const _ssoAblaufGrundKurz = 'Moodle hat die Sitzung beendet, zum Beispiel weil der Rechner geschlafen hat.';
+
+/// Die Sitzung lief während eines Schreibvorgangs ab, und die App hat mit dem
+/// Passwort neu angemeldet; der Vorgang muss von vorn beginnen (frisches
+/// Formular). Nur bei Passwort-Anmeldung: Eine SSO-Sitzung erneuert nur die
+/// Lehrkraft, dort kommt [SsoSitzungAbgelaufen], und kein Schreibweg wiederholt
+/// (E37, E41).
 class SitzungAbgelaufen extends MoodleFehler {
   SitzungAbgelaufen() : super('Sitzung während des Schreibens abgelaufen.');
 }
@@ -1944,7 +1952,7 @@ class MoodleZugang {
   bool _sso = false;
   bool get ssoSitzung => _sso;
 
-  /// Der Haken „Sitzung aufrechterhalten“ des Profils (E41). Der Wächter liest
+  /// Der Haken „Anmeldung aufrechterhalten“ des Profils (E41). Der Wächter liest
   /// ihn bei jedem Schritt; ohne Haken fragt er die Lehrkraft vor dem Ablauf
   /// ([ssoWarnung]), mit Haken verlängert er selbst.
   bool ssoAufrechterhalten = false;
@@ -1971,7 +1979,8 @@ class MoodleZugang {
   bool _hinweisOffen = false;
 
   /// Wie lange ein Werkzeugaufruf auf die neue Anmeldung wartet: fünf Minuten,
-  /// weniger als das Zeitlimit der KI-Werkzeuge (E21).
+  /// weniger als das Zeitlimit der KI-Werkzeuge (E21). Nur Tests ändern sie.
+  @visibleForTesting
   Duration ssoWartefrist = const Duration(minutes: 5);
 
   /// Die Uhr dieses Zugangs; Tests stellen sie vor.
@@ -2027,12 +2036,12 @@ class MoodleZugang {
 
   /// Wie [fuerTest], aber ohne Anmeldung: für die Erkennung der Anmeldeart
   /// ([anmeldeseiteLesen]) gegen ein Fake-Moodle.
-  static MoodleZugang fuerTestOhneAnmeldung(Protokoll protokoll, Uri basis) {
+  static MoodleZugang fuerTestOhneAnmeldung(Protokoll protokoll, Uri basis, {String? schreibvorgaengeOrdner}) {
     if (!testbetriebAktiv) throw StateError('Testzugang nur im Testbau verfügbar.');
     if (basis.scheme != 'http' || basis.host != '127.0.0.1') {
       throw ArgumentError('Testzugang nur über http://127.0.0.1.');
     }
-    return MoodleZugang(protokoll, schreibvorgaengeOrdner: p.join(Directory.systemTemp.path, 'moocp-test-schreibvorgaenge', 'ohne-anmeldung'))
+    return MoodleZugang(protokoll, schreibvorgaengeOrdner: schreibvorgaengeOrdner ?? p.join(Directory.systemTemp.path, 'moocp-test-schreibvorgaenge', 'ohne-anmeldung'))
       .._testInstanz = true
       .._basis = basis;
   }
@@ -2056,7 +2065,18 @@ class MoodleZugang {
   /// gelesen ist.
   List<String> get lehrkraftNamen => List.unmodifiable(_lehrkraft);
 
+  /// Angemeldet und die Sitzung gilt. Während eine SSO-Sitzung abgelaufen ist
+  /// und die Neuanmeldung der Lehrkraft aussteht, ist es falsch (die
+  /// Oberfläche bietet dann die Anmeldung an).
   bool get angemeldet => _angemeldet && _ssoErneuerung == null;
+
+  /// Die Anmeldung besteht, auch während eine SSO-Sitzung abgelaufen ist und die
+  /// Neuanmeldung aussteht: Prüfungen von Bindung, Plugin und Vorgängen scheitern
+  /// dann nicht sofort, der Aufruf selbst wartet ([_ssoNeuAnmelden]).
+  bool get anmeldungBesteht => _angemeldet;
+
+  /// Die SSO-Sitzung ist abgelaufen, die Neuanmeldung steht aus.
+  bool get ssoAbgelaufen => _ssoErneuerung != null;
   Uri? get basis => _basis;
 
   /// Ob die Instanz die Druckaufbereitung „Aufgabenblatt-Druck" hat, gesehen
@@ -2301,7 +2321,8 @@ class MoodleZugang {
   /// App den sesskey nicht, bleibt es beim Verwerfen hier. Fehler dabei sind
   /// kein Grund, die Sitzung hier zu behalten.
   Future<void> abmeldenInMoodle() async {
-    if (_sso && _angemeldet && _basis != null) {
+    // Bei abgelaufener Sitzung gibt es in Moodle nichts mehr abzumelden.
+    if (_sso && _angemeldet && _ssoErneuerung == null && _basis != null) {
       final key = _sesskey;
       if (key != null) {
         try {
@@ -2553,7 +2574,7 @@ class MoodleZugang {
   /// braucht, wartet höchstens [ssoWartefrist] darauf. Ein Browser öffnet sich
   /// nie von selbst.
   Future<void> _ssoNeuAnmelden(Future<void>? abbruch) async {
-    _ssoAbgelaufenMelden('Moodle hat die Sitzung beendet, zum Beispiel weil die Sitzungszeit um ist oder der Rechner geschlafen hat.');
+    _ssoAbgelaufenMelden(_ssoAblaufGrund);
     final wartend = _ssoErneuerung;
     if (wartend == null) throw SsoSitzungAbgelaufen();
     // Ohne eigenen Abbruch gilt der des Werkzeugaufrufs: Wartet der Client
@@ -2716,6 +2737,14 @@ class MoodleZugang {
         // auf die Anmeldeseite.
         final ziel = _umleitung(r);
         if (ziel != null && _istAnmeldeseite(ziel)) throw SsoSitzungAbgelaufen();
+      } else if (_sso) {
+        // Ein Dienst kann schreiben (ein Aufruf mit Wirkung): Unter SSO wartet
+        // und wiederholt er nie, die Lehrkraft bekommt die Bitte (E41, E37).
+        final ziel = _umleitung(r);
+        if (ziel != null && _istAnmeldeseite(ziel)) {
+          _ssoAbgelaufenMelden(_ssoAblaufGrund);
+          throw SsoSitzungAbgelaufen();
+        }
       }
       Object? j;
       try {
@@ -2743,6 +2772,10 @@ class MoodleZugang {
             'invalidsesskey',
           }.contains(code)) {
         if (!wiederanmelden) throw SsoSitzungAbgelaufen();
+        if (_sso) {
+          _ssoAbgelaufenMelden(_ssoAblaufGrund);
+          throw SsoSitzungAbgelaufen();
+        }
         _sesskey = null;
         await _neuAnmelden(abbruch: abbruch);
         continue;
@@ -2989,8 +3022,8 @@ class MoodleZugang {
       // ihn der Schreibvorgang kennt), die Lehrkraft bekommt die Bitte, und
       // der Vorgang beginnt nach der neuen Anmeldung von vorn.
       if (_sso) {
-        _ssoAbgelaufenMelden('Moodle hat die Sitzung beendet, zum Beispiel weil die Sitzungszeit um ist oder der Rechner geschlafen hat.');
-        throw SitzungAbgelaufen();
+        _ssoAbgelaufenMelden(_ssoAblaufGrund);
+        throw SsoSitzungAbgelaufen();
       }
       await _neuAnmelden();
       throw SitzungAbgelaufen();
@@ -3363,7 +3396,7 @@ class _SsoQuelle implements SitzungsQuelle {
       // Sekunden; userid 0 oder keine Restzeit heißt: nicht mehr angemeldet.
       a = await _z._dienst('core_session_time_remaining', {}, wiederanmelden: false);
     } on SsoSitzungAbgelaufen {
-      _z._ssoAbgelaufenMelden('Moodle hat die Sitzung beendet, zum Beispiel weil der Rechner geschlafen hat.');
+      _z._ssoAbgelaufenMelden(_ssoAblaufGrundKurz);
       return null;
     }
     final id = a is Map ? a['userid'] : null;
@@ -3383,11 +3416,17 @@ class _SsoQuelle implements SitzungsQuelle {
     try {
       await _z._dienst('core_session_touch', {}, wiederanmelden: false);
     } on SsoSitzungAbgelaufen {
-      _z._ssoAbgelaufenMelden('Moodle hat die Sitzung beendet, zum Beispiel weil der Rechner geschlafen hat.');
+      _z._ssoAbgelaufenMelden(_ssoAblaufGrundKurz);
       rethrow;
     }
     _z.protokoll.eintrag(Art.anmeldung, 'SSO-Sitzung verlängert');
   }
+
+  @override
+  void fehlerMelden(Object fehler) => _z.protokoll.eintrag(
+    Art.anmeldung,
+    'SSO-Sitzung: Moodle-Dienst nicht erreicht (${fehler.runtimeType}) -- neuer Versuch',
+  );
 
   @override
   Future<bool> warnen(Duration verbleibend, Future<void> abbruch) async {

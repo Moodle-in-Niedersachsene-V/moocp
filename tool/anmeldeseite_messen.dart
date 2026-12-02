@@ -1,3 +1,6 @@
+// NUR FÜR MAINTAINER, nie in einer Arbeitssitzung einer Lehrkraft: Das Werkzeug
+// fragt Moodle an der App vorbei (kein Protokoll der App, keine Listen; A2, A4).
+//
 // Misst, welche Anmeldearten die Anmeldeseite einer Moodle-Instanz anbietet,
 // mit derselben Erkennung wie die App (lib/moodle/anmeldeseite.dart):
 //

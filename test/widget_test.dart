@@ -158,7 +158,7 @@ void main() {
     expect(dienst(s, s, {'courseid': 43}, key: null), isFalse);
     expect(dienst(s, 'mod_assign_get_submissions', {'courseid': 43}), isFalse);
     expect(dienst('mod_assign_get_submissions', 'mod_assign_get_submissions', {}), isFalse);
-    // Moodles eigene Sitzungsdienste (SSO-Sitzung aufrechterhalten, E41): nur
+    // Moodles eigene Sitzungsdienste (SSO-Anmeldung aufrechterhalten, E41): nur
     // ohne Argumente, so wie Moodles Seiten sie senden.
     for (final d in ['core_session_time_remaining', 'core_session_touch']) {
       expect(dienst(d, d, {}), isTrue);

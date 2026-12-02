@@ -39,9 +39,11 @@ enum Anmeldeart {
   /// Der Wert in den Einstellungen.
   final String text;
 
-  /// Unbekanntes (Datei einer anderen Version, beschädigt) wird zur Anmeldung
-  /// mit Passwort, nie zum Fehler: Eine neuere Version darf einen Wert
-  /// schreiben, den diese nicht kennt (E39).
+  /// Unbekanntes (Datei einer anderen Version, beschädigt) gilt als Anmeldung
+  /// mit Passwort, nie als Fehler: Eine neuere Version darf einen Wert
+  /// schreiben, den diese nicht kennt (E39). Der Wert selbst bleibt als
+  /// unbekanntes Feld des Profils stehen und wird unverändert zurückgeschrieben
+  /// ([Profil.ausJson]).
   static Anmeldeart ausText(Object? t) => values.where((x) => x.text == t).firstOrNull ?? passwort;
 }
 
@@ -54,7 +56,7 @@ class Profil {
     required this.mcpName,
     this.bestaetigungen = Bestaetigungen.vorgabe,
     this.anmeldeart = Anmeldeart.passwort,
-    this.sitzungAufrechterhalten = false,
+    this.anmeldungAufrechterhalten = false,
     this.unbekannteFelder = const {},
   });
 
@@ -90,7 +92,7 @@ class Profil {
   /// „Anmeldung aufrechterhalten (solange die App läuft)“: nur bei
   /// [Anmeldeart.sso] von Bedeutung. Gespeichert wird nur dieser Haken, nie
   /// eine Sitzung oder ein Cookie.
-  final bool sitzungAufrechterhalten;
+  final bool anmeldungAufrechterhalten;
 
   /// Felder anderer Versionen, die dieses Profil nicht auswertet.
   final Map<String, Object?> unbekannteFelder;
@@ -106,7 +108,7 @@ class Profil {
         mcpName: mcpName ?? this.mcpName,
         bestaetigungen: bestaetigungen,
         anmeldeart: anmeldeart,
-        sitzungAufrechterhalten: sitzungAufrechterhalten,
+        anmeldungAufrechterhalten: anmeldungAufrechterhalten,
         unbekannteFelder: unbekannteFelder,
       );
 
@@ -118,13 +120,14 @@ class Profil {
         mcpName: mcpName,
         bestaetigungen: neu,
         anmeldeart: anmeldeart,
-        sitzungAufrechterhalten: sitzungAufrechterhalten,
+        anmeldungAufrechterhalten: anmeldungAufrechterhalten,
         unbekannteFelder: unbekannteFelder,
       );
 
-  /// Wechselt die Anmeldeart. Ohne Angabe bleibt der Haken „Sitzung
+  /// Wechselt die Anmeldeart (die Wahl der Lehrkraft ersetzt einen unbekannten
+  /// Wert aus der Datei). Ohne Angabe bleibt der Haken „Anmeldung
   /// aufrechterhalten“ stehen.
-  Profil mitAnmeldeart(Anmeldeart neu, {bool? sitzungAufrechterhalten}) => Profil(
+  Profil mitAnmeldeart(Anmeldeart neu, {bool? anmeldungAufrechterhalten}) => Profil(
         kennung: kennung,
         name: name,
         adresse: adresse,
@@ -132,8 +135,8 @@ class Profil {
         mcpName: mcpName,
         bestaetigungen: bestaetigungen,
         anmeldeart: neu,
-        sitzungAufrechterhalten: sitzungAufrechterhalten ?? this.sitzungAufrechterhalten,
-        unbekannteFelder: unbekannteFelder,
+        anmeldungAufrechterhalten: anmeldungAufrechterhalten ?? this.anmeldungAufrechterhalten,
+        unbekannteFelder: {...unbekannteFelder}..remove('anmeldeart'),
       );
 
   Map<String, Object?> toJson() => {
@@ -147,7 +150,7 @@ class Profil {
         // Nur schreiben, was von der Vorgabe abweicht: Eine Datei ohne SSO
         // bleibt für ältere Versionen unverändert lesbar (E39).
         if (anmeldeart != Anmeldeart.passwort) 'anmeldeart': anmeldeart.text,
-        if (sitzungAufrechterhalten) 'sitzungAufrechterhalten': true,
+        if (anmeldungAufrechterhalten) 'anmeldungAufrechterhalten': true,
       };
 
   /// Null, wenn die Angabe unbrauchbar ist; die Einstellungen fallen dann auf
@@ -171,10 +174,13 @@ class Profil {
       mcpName: mcpName is String && mcpNameGueltig(mcpName) ? mcpName : mcpNameFuer(name, kennung),
       bestaetigungen: Bestaetigungen.ausText(j['bestaetigungen'] as String?),
       anmeldeart: Anmeldeart.ausText(j['anmeldeart']),
-      sitzungAufrechterhalten: j['sitzungAufrechterhalten'] == true,
+      anmeldungAufrechterhalten: j['anmeldungAufrechterhalten'] == true,
       unbekannteFelder: {
         for (final e in j.entries)
-          if (e.key is String && !const {'kennung', 'name', 'adresse', 'port', 'mcpName', 'bestaetigungen', 'anmeldeart', 'sitzungAufrechterhalten', 'schluessel' /* nur noch Altbestand */}.contains(e.key))
+          if (e.key is String &&
+              (!const {'kennung', 'name', 'adresse', 'port', 'mcpName', 'bestaetigungen', 'anmeldeart', 'anmeldungAufrechterhalten', 'schluessel' /* nur noch Altbestand */}.contains(e.key) ||
+                  // Eine Anmeldeart, die diese Version nicht kennt, bleibt stehen (E39).
+                  (e.key == 'anmeldeart' && !Anmeldeart.values.any((x) => x.text == e.value))))
             e.key as String: e.value,
       },
     );

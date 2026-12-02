@@ -20,6 +20,13 @@ class FakeQuelle implements SitzungsQuelle {
   Completer<bool>? warnAntwort;
   Future<void>? warnAbbruch;
   Object? fehler;
+  Object? beruehrenFehler;
+
+  /// Die Typen der Fehler, die der Wächter gemeldet hat.
+  final gemeldet = <String>[];
+
+  @override
+  void fehlerMelden(Object e) => gemeldet.add('${e.runtimeType}');
 
   /// Ob das Verlängern die Restzeit wirklich auf voll setzt.
   bool beruehrenVerlaengert = true;
@@ -40,6 +47,7 @@ class FakeQuelle implements SitzungsQuelle {
   @override
   Future<void> beruehren() async {
     beruehrt++;
+    if (beruehrenFehler != null) throw beruehrenFehler!;
     if (beruehrenVerlaengert) rest = voll;
   }
 
@@ -194,8 +202,19 @@ void main() {
     waechter.starten();
     await zeit.vor(Duration.zero);
     expect(zeit.gestellt.last, const Duration(minutes: 1));
+    expect(quelle.gemeldet, ['StateError'], reason: 'nur der Typ, nie der Text (E11)');
     quelle.fehler = null;
     await vor(const Duration(minutes: 1));
     expect(zeit.gestellt.last, const Duration(hours: 7, minutes: 49), reason: 'eine Minute der Sitzung ist vergangen');
+  });
+
+  test('ein Fehler beim Verlängern wird mit Typ gemeldet, der Wächter läuft weiter', () async {
+    quelle.aufrechterhalten = true;
+    quelle.beruehrenFehler = StateError('Netz');
+    waechter.starten();
+    await zeit.vor(Duration.zero);
+    await vor(const Duration(hours: 7, minutes: 50));
+    await FakeZeit.bis(() => quelle.gemeldet.isNotEmpty);
+    expect(quelle.gemeldet, ['StateError']);
   });
 }

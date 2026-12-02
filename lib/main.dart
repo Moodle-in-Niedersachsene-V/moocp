@@ -1146,7 +1146,8 @@ class _HauptseiteState extends State<Hauptseite> {
     );
     // Die Protokolle abgeschlossener Schreibvorgänge nennen Dateien dieser Instanz.
     Schreibvorgang.abgeschlosseneLoeschen(instanz.moodle, dieserInstanz: true);
-    instanz.moodle.abmelden();
+    // Eine SSO-Sitzung endet auch in Moodle (E41), nicht nur in dieser App.
+    await instanz.moodle.abmeldenInMoodle();
     try {
       await Anmeldedaten.loeschen(
         kennung: profil.kennung,
@@ -1895,7 +1896,7 @@ class _HauptseiteState extends State<Hauptseite> {
   /// (FreigabeDialoge). Der Browser öffnet sich nie von selbst, nur nach dem
   /// Klick der Lehrkraft.
   void _ssoHaken(Instanz instanz) {
-    instanz.moodle.ssoAufrechterhalten = _profilFuer(instanz).sitzungAufrechterhalten;
+    instanz.moodle.ssoAufrechterhalten = _profilFuer(instanz).anmeldungAufrechterhalten;
     instanz.moodle.ssoWarnung = (rest, abbruch) => _ssoWarnen(instanz, rest, abbruch);
     instanz.moodle.ssoAbgelaufenHinweis = (grund, erledigt) => _ssoAbgelaufen(instanz, grund, erledigt);
   }
@@ -1940,7 +1941,14 @@ class _HauptseiteState extends State<Hauptseite> {
         ),
       ),
     );
-    if (!anmelden || !mounted || instanz.moodle.angemeldet) return;
+    // Zwischen Frage und Klick kann die Lehrkraft die Anmeldeart gewechselt
+    // haben: Dann gibt es keinen Browser anzubieten.
+    if (!anmelden ||
+        !mounted ||
+        instanz.moodle.angemeldet ||
+        _profilFuer(instanz).anmeldeart != Anmeldeart.sso) {
+      return;
+    }
     final index = _instanzen.indexOf(instanz);
     if (index < 0) return;
     if (index != _profilIndex) await _profilWaehlen(index);
@@ -1963,7 +1971,7 @@ class _HauptseiteState extends State<Hauptseite> {
     final moodle = instanz.moodle;
     final profil = _profil;
     final adresse = _adresse.text.trim();
-    moodle.ssoAufrechterhalten = profil.sitzungAufrechterhalten;
+    moodle.ssoAufrechterhalten = profil.anmeldungAufrechterhalten;
     final abbruch = _ssoAbbruch = Completer<void>();
     final zu = _ssoZu = Completer<void>();
     setState(() {
@@ -2067,6 +2075,10 @@ class _HauptseiteState extends State<Hauptseite> {
   Future<void> _anmeldeartWechseln(Anmeldeart art) async {
     if (_moodle.angemeldet || _beschaeftigt || art == _profil.anmeldeart) return;
     final altesProfil = _profil;
+    // Eine abgelaufene SSO-Sitzung, auf deren Neuanmeldung Aufrufe warten,
+    // endet mit dem Wechsel (E41): Sonst wartete sie weiter auf einen
+    // Browser, den es für diese Anmeldeart nicht mehr gibt.
+    if (_moodle.ssoAbgelaufen) _moodle.abmelden(stillschweigend: true);
     _profilSetzen(altesProfil.mitAnmeldeart(art));
     setState(() {
       _meldung = null;
@@ -2077,7 +2089,14 @@ class _HauptseiteState extends State<Hauptseite> {
         _merken = false;
       }
     });
-    await widget.einstellungen.speichern();
+    try {
+      await widget.einstellungen.speichern();
+    } catch (e) {
+      widget.protokoll.eintrag(Art.fehler, 'Anmeldeart nicht gespeichert (${e.runtimeType})');
+      if (mounted) {
+        setState(() => _meldung = 'Die Anmeldeart konnte nicht gespeichert werden.');
+      }
+    }
     // Ein SSO-Profil speichert nichts (E41): Gespeichertes geht denselben Weg
     // wie beim Abwählen von „Anmeldedaten speichern“.
     if (art == Anmeldeart.sso) {
@@ -2091,7 +2110,7 @@ class _HauptseiteState extends State<Hauptseite> {
 
   Future<void> _aufrechterhaltenAendern(bool an) async {
     _moodle.ssoAufrechterhalten = an;
-    _profilSetzen(_profil.mitAnmeldeart(_profil.anmeldeart, sitzungAufrechterhalten: an));
+    _profilSetzen(_profil.mitAnmeldeart(_profil.anmeldeart, anmeldungAufrechterhalten: an));
     setState(() {});
     await widget.einstellungen.speichern();
   }
@@ -2296,7 +2315,7 @@ class _HauptseiteState extends State<Hauptseite> {
                     erkennungLaeuft: _erkennt,
                     gesperrt: _beschaeftigt,
                     angemeldet: angemeldet,
-                    sitzungAufrechterhalten: _profil.sitzungAufrechterhalten,
+                    anmeldungAufrechterhalten: _profil.anmeldungAufrechterhalten,
                     aufWechsel: _anmeldeartWechseln,
                     aufAufrechterhalten: _aufrechterhaltenAendern,
                     aufBrowserAnmelden: _eingerichtet ? _ssoAnmelden : null,
@@ -2356,7 +2375,8 @@ class _HauptseiteState extends State<Hauptseite> {
                       ),
                       ],
                       OutlinedButton(
-                        onPressed: angemeldet ? _abmelden : null,
+                        // Auch bei abgelaufener SSO-Sitzung: Abmelden beendet die wartenden Aufrufe.
+                        onPressed: angemeldet || _moodle.ssoAbgelaufen ? _abmelden : null,
                         child: const Text('Abmelden'),
                       ),
                       // Nur im Testbetrieb: Auf dem Mac ist der Debug-Bau der normale Bau.

@@ -110,10 +110,10 @@ class Anmeldeseite {
   /// Der Pfad entscheidet, nicht die Form der Anfrage: Anbieter und ihre
   /// Parameter (`client_id`, `SAMLRequest`) sind zu verschieden, um sie zu
   /// erraten.
-  static Anmeldeseite ausUmleitung(Uri seite, Uri ziel, {String basispfad = ''}) {
+  static Anmeldeseite ausUmleitung(Uri seite, Uri ziel) {
     final anderesRechner = ziel.host != seite.host;
     final gleicheInstanz = !anderesRechner && ziel.port == seite.port && ziel.scheme == seite.scheme;
-    final plugin = gleicheInstanz ? _pluginImPfad(ziel.path, basispfad) : null;
+    final plugin = gleicheInstanz ? _pluginImPfad(ziel.path) : null;
     final fremd = anderesRechner && ziel.path != seite.path;
     final sso = fremd || plugin != null;
     return Anmeldeseite._(
@@ -126,7 +126,7 @@ class Anmeldeseite {
   }
 
   /// Liest den Text der Anmeldeseite [seite].
-  static Anmeldeseite ausText(Uri seite, String html, {String basispfad = ''}) {
+  static Anmeldeseite ausText(Uri seite, String html) {
     final doc = html_parser.parse(html);
     final optionen = <SsoOption>[];
     final gesehen = <String>{};
@@ -145,7 +145,7 @@ class Anmeldeseite {
       // Behälter des Kerns, der auf einen anderen Rechner führt, ist eine
       // Option der Art „andere“; außerhalb des Behälters ist ein fremder Link
       // keine Anmeldeoption.
-      final plugin = gleicheInstanz ? (_pluginImPfad(ziel.path, basispfad) ?? _casImPfad(ziel, basispfad)) : null;
+      final plugin = gleicheInstanz ? (_pluginImPfad(ziel.path) ?? _casImPfad(ziel)) : null;
       if (plugin == null && !imBehaelter) continue;
       if (!gesehen.add(ziel.toString())) continue;
       final art = SsoArt.ausPlugin(plugin ?? '');
@@ -162,16 +162,12 @@ class Anmeldeseite {
 
   static final _pluginPfad = RegExp(r'^/auth/([a-z0-9_]+)/');
 
-  static String? _pluginImPfad(String pfad, String basispfad) {
-    final ohne = basispfad.isNotEmpty && pfad.startsWith(basispfad) ? pfad.substring(basispfad.length) : pfad;
-    return _pluginPfad.firstMatch(ohne)?.group(1);
-  }
+  static String? _pluginImPfad(String pfad) => _pluginPfad.firstMatch(pfad)?.group(1);
 
   /// Core-CAS verlinkt nicht unter `/auth/cas/`, sondern auf die Anmeldeseite
   /// mit dem Parameter `authCAS=CAS` (auth/cas/auth.php).
-  static String? _casImPfad(Uri ziel, String basispfad) {
-    final ohne = basispfad.isNotEmpty && ziel.path.startsWith(basispfad) ? ziel.path.substring(basispfad.length) : ziel.path;
-    return ohne == '/login/index.php' && ziel.queryParameters['authCAS'] == 'CAS' ? 'cas' : null;
+  static String? _casImPfad(Uri ziel) {
+    return ziel.path == '/login/index.php' && ziel.queryParameters['authCAS'] == 'CAS' ? 'cas' : null;
   }
 
   static bool _imKernBehaelter(Element a) {

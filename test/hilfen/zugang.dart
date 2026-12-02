@@ -14,5 +14,8 @@ class SchaltbarerZugang extends MoodleZugang {
   bool get angemeldet => an;
 
   @override
+  bool get anmeldungBesteht => an;
+
+  @override
   Future<void> anmelden(String adresse, String benutzer, String passwort) async => anmeldeversuche++;
 }

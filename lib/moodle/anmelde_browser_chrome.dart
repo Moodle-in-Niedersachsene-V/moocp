@@ -52,15 +52,18 @@ class ChromeAnmeldeBrowserStarter implements AnmeldeBrowserStarter {
     this.hartBeenden,
   }) : plattform = plattform ?? plattformBrowser,
        starter = starter ?? browserStarter {
-    if (ohneFenster && !testbetriebAktiv) {
-      throw StateError('Ein Anmelde-Browser ohne Fenster gibt es nur im Test.');
+    // [browserWahl], [zusatzArgumente] und [ohneFenster] sind nur für Tests da
+    // (main.dart gibt sie nie mit) und werfen außerhalb des Testbetriebs. Sie
+    // öffnen so keinen Weg im Betrieb: Der Browser bleibt sichtbar und an der
+    // Pipe. Ein Port für die Fernsteuerung (E18) ist nie erlaubt, auch im Test
+    // nicht: Er erreichte jedes Konto des Rechners.
+    if (!testbetriebAktiv && (ohneFenster || browserWahl != null || zusatzArgumente.isNotEmpty)) {
+      throw StateError('Browserwahl, Zusatzschalter und ein Anmelde-Browser ohne Fenster gibt es nur im Test.');
+    }
+    if (zusatzArgumente.any((a) => a.startsWith('--remote-debugging-port') || a.startsWith('--remote-debugging-address'))) {
+      throw StateError('Der Anmelde-Browser wird nie über einen Port gesteuert.');
     }
   }
-
-  // [browserWahl], [zusatzArgumente] und [ohneFenster] sind nur für Tests da
-  // (main.dart gibt sie nie mit; nur [ohneFenster] ist gesichert, es wirft
-  // außerhalb des Testbetriebs). Sie öffnen keinen Weg im Betrieb: Der Browser
-  // bleibt sichtbar und an der Pipe.
 
   /// Der Ordner, in dem das Wegwerf-Profil entsteht (der Arbeitsordner).
   final String arbeitsordner;

@@ -496,7 +496,7 @@ Dazu entfernt die App beim Lesen von Formularen Felder wie Autor, Ersteller, Nam
   - Einträge einer Fortschrittsliste, Seiten und Seitenliste gemeinsamer Wikis, Board, Kanban, die Definition von Bewertungsschemata, alle Kapitel eines Buchs;
   - Dateien im Kurs (nach der Sperrliste) und im eigenen Entwurfsbereich;
   - Sicherungs- und Wiederherstellungsassistent sowie Fortschritt eigener Sicherungs- und Wiederherstellungsvorgänge;
-  - einige Moodle-Dienste: Kursstruktur, eigene Kurse, die eigenen zuletzt besuchten Kurse (nur mit der eigenen Nutzer-ID), Inhalt des gemeinsamen Boards und des Kanban-Boards.
+  - einige Moodle-Dienste: Kursstruktur, eigene Kurse, die eigenen zuletzt besuchten Kurse (nur mit der eigenen Nutzer-ID), Inhalt des gemeinsamen Boards und des Kanban-Boards sowie Moodles eigene Sitzungsdienste (Restzeit abfragen, Sitzung verlängern; ohne Argumente).
 - **Schreiben:**
   - Aktivitäten anlegen und speichern, nur die Typen aus der [Übersicht](#unterstützte-aktivitäten-und-fragetypen), und Abschnitte speichern; Gruppenwahl und Bildergalerie ausschließlich als bestehende Aktivitäten mit Beschreibungstext und gemessenen normalen Optionen, ohne Bild- oder Dateiverwaltung;
   - Kursstruktur: Abschnitt anlegen, verbergen, zeigen, verschieben, löschen, duplizieren; Aktivität verbergen, zeigen, „verfügbar ohne Link“ setzen, verschieben, ein- und ausrücken, löschen, duplizieren – nur diese Aktionen;

@@ -680,6 +680,10 @@ class MoodleZugang {
   /// Moodle-AJAX-Dienste, die aufgerufen werden dürfen, mit einer Prüfung
   /// ihrer Argumente. Keiner liefert Daten anderer Personen.
   Map<String, bool Function(Map a)> get dienste => {
+    // Moodles eigene Sitzungsdienste (E41): Restzeit und Verlängern der
+    // eigenen Sitzung; Moodles Seiten senden sie mit leeren Argumenten.
+    'core_session_time_remaining': (a) => a.isEmpty,
+    'core_session_touch': (a) => a.isEmpty,
     // Kursstruktur: Abschnitte und Aktivitäten mit Name, Typ, Sichtbarkeit.
     'core_courseformat_get_state': (a) => _nur(a, {'courseid'}),
     // Kursstruktur ändern, nur mit den gemessenen Aktionen.

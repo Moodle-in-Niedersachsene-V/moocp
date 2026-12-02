@@ -158,6 +158,13 @@ void main() {
     expect(dienst(s, s, {'courseid': 43}, key: null), isFalse);
     expect(dienst(s, 'mod_assign_get_submissions', {'courseid': 43}), isFalse);
     expect(dienst('mod_assign_get_submissions', 'mod_assign_get_submissions', {}), isFalse);
+    // Moodles eigene Sitzungsdienste (SSO-Sitzung aufrechterhalten, E41): nur
+    // ohne Argumente, so wie Moodles Seiten sie senden.
+    for (final d in ['core_session_time_remaining', 'core_session_touch']) {
+      expect(dienst(d, d, {}), isTrue);
+      expect(dienst(d, d, {'userid': 5}), isFalse);
+      expect(dienst(d, d, {}, key: null), isFalse);
+    }
     const u = 'core_courseformat_update_course';
     expect(dienst(u, u, {'action': 'cm_move', 'courseid': 43, 'ids': [9], 'targetsectionid': 5}), isTrue);
     expect(dienst(u, u, {'action': 'section_add', 'courseid': 43, 'ids': []}), isTrue);

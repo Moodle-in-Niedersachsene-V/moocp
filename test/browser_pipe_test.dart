@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/moodle/bildschirmfoto.dart';
 import 'package:moocp/moodle/cdp_pipe.dart';
+import 'package:moocp/moodle/instanzadresse.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/plattform/browser_start.dart';
 import 'package:moocp/plattform/browser_unix.dart';
@@ -233,26 +234,27 @@ void main() {
     final adresse = Uri.parse(
       'https://moodle.schule.example/mod/page/view.php?id=7',
     );
-    final basis = Uri.parse('https://moodle.schule.example/');
+    final basis = Instanzadresse.ausEingabe('https://moodle.schule.example/')!;
 
     Future<Aufnahme> lauf(
       FakeStarter st, {
       List<String>? geholt,
       Future<void>? abbruch,
       Duration? anlauf,
+      Instanzadresse? instanz,
     }) => aufnehmen(
-      basis: basis,
+      basis: instanz ?? basis,
       holen: (methode, uri, {required seiten, rumpf, dokument = false}) async {
         geholt?.add('$methode $uri');
         return Antwort(
           200,
-          uri,
+          Uri.parse(uri),
           Uint8List.fromList(utf8.encode('<html></html>')),
           'text/html',
         );
       },
       protokoll: Protokoll(),
-      adresse: adresse,
+      pfad: '/mod/page/view.php?id=7',
       inhalt: ('#region-main .generalbox.center', null),
       arbeitsordner: ordner.path,
       starter: st,
@@ -292,6 +294,30 @@ void main() {
       expect(geholt, ['GET $adresse']);
       expect(st.prozess!.log, contains('Fetch.failRequest'));
       expect(a.gesperrt.single, contains('fremder Rechner'));
+      aufgeraeumt(st);
+    });
+
+    test('Moodle unter /schule (E40): die Seite mit Basispfad über die App, außerhalb und Sperrliste nicht', () async {
+      final st = FakeStarter(ordner, weitere: [
+        ('https://moodle.schule.example/mod/page/view.php?id=7', 'Document'),
+        ('https://moodle.schule.example/schule2/theme/styles.php/boost/1/all', 'Stylesheet'),
+        ('https://moodle.schule.example/schule/pluginfile.php/1/user/icon/boost/f1', 'Image'),
+        ('https://moodle.schule.example/schule/grade/report/grader/index.php?id=12', 'XHR'),
+      ]);
+      final geholt = <String>[];
+      final a = await lauf(
+        st,
+        geholt: geholt,
+        instanz: Instanzadresse.ausEingabe('https://moodle.schule.example/schule')!,
+      );
+      expect(a.bilder, hasLength(1));
+      expect(geholt, ['GET https://moodle.schule.example/schule/mod/page/view.php?id=7']);
+      expect(a.gesperrt, containsAll([
+        'GET moodle.schule.example/mod/page/view.php (außerhalb der Moodle-Instanz)',
+        'GET moodle.schule.example/schule2/theme/styles.php/boost/1/all (außerhalb der Moodle-Instanz)',
+        allOf(startsWith('GET /pluginfile.php/1/user/icon/boost/f1 (Datenschutz-Sperre'), isNot(contains('/schule'))),
+        allOf(startsWith('GET /grade/report/grader/index.php?id=… (Datenschutz-Sperre'), isNot(contains('/schule'))),
+      ]));
       aufgeraeumt(st);
     });
 
@@ -369,7 +395,7 @@ void main() {
     setUp(() => ordner = Directory.systemTemp.createTempSync('moocp_frei_'));
     tearDown(() => ordner.deleteSync(recursive: true));
 
-    final basis = Uri.parse('https://moodle.schule.example/');
+    final basis = Instanzadresse.ausEingabe('https://moodle.schule.example/')!;
     final adresse = Uri.parse(
       'https://moodle.schule.example/mod/page/view.php?id=7',
     );
@@ -380,12 +406,12 @@ void main() {
           holen: (m, uri, {required seiten, rumpf, dokument = false}) async =>
               Antwort(
                 200,
-                uri,
+                Uri.parse(uri),
                 Uint8List.fromList(utf8.encode('<html></html>')),
                 'text/html',
               ),
           protokoll: Protokoll(),
-          adresse: adresse,
+          pfad: '/mod/page/view.php?id=7',
           inhalt: ('#region-main .generalbox.center', null),
           arbeitsordner: ordner.path,
           starter: st,
@@ -607,13 +633,13 @@ void main() {
       final st = UnixBrowserStarter(system: _MkdirKaputt());
       await expectLater(
         aufnehmen(
-          basis: Uri.parse('https://moodle.schule.example/'),
+          basis: Instanzadresse.ausEingabe('https://moodle.schule.example/')!,
           holen: (methode, uri, {required seiten, rumpf, dokument = false}) async {
             geholt.add('$methode $uri');
-            return Antwort(200, uri, Uint8List.fromList(utf8.encode('<html></html>')), 'text/html');
+            return Antwort(200, Uri.parse(uri), Uint8List.fromList(utf8.encode('<html></html>')), 'text/html');
           },
           protokoll: Protokoll(),
-          adresse: Uri.parse('https://moodle.schule.example/mod/page/view.php?id=7'),
+          pfad: '/mod/page/view.php?id=7',
           inhalt: ('#region-main .generalbox.center', null),
           arbeitsordner: ordner.path,
           starter: st,
@@ -768,7 +794,12 @@ class FakeStarter implements BrowserStarter {
     this.auswertenFehler = false,
     this.haengtBeimLaden = false,
     this.schliesstNicht = false,
+    this.weitere = const [],
   });
+
+  /// Weitere Anfragen, die die Seite nach dem Dokument stellt: Adresse und
+  /// resourceType.
+  final List<(String, String)> weitere;
 
   final Directory ordner;
   final bool stumm, auswertenFehler, haengtBeimLaden, schliesstNicht;
@@ -853,7 +884,7 @@ class FakeProzess implements BrowserProzess {
             'requestId': 'R1',
             'request': {
               'method': 'GET',
-              'url': 'https://moodle.schule.example/mod/page/view.php?id=7',
+              'url': '${p['url']}',
             },
             'resourceType': 'Document',
           },
@@ -866,6 +897,16 @@ class FakeProzess implements BrowserProzess {
             'resourceType': 'Script',
           },
         });
+        for (final (i, (url, art)) in v.weitere.indexed) {
+          _an({
+            'method': 'Fetch.requestPaused',
+            'params': {
+              'requestId': 'W$i',
+              'request': {'method': 'GET', 'url': url},
+              'resourceType': art,
+            },
+          });
+        }
       case 'Fetch.fulfillRequest':
         ok();
         _an({'method': 'Page.loadEventFired', 'sessionId': 'S1', 'params': {}});

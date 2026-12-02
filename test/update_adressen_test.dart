@@ -9,13 +9,16 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/services.dart';
 import 'package:moocp/einstellungen.dart';
+import 'package:moocp/einstellungen_dialog.dart';
 import 'package:moocp/plugin/beschreibung.dart';
 import 'package:moocp/plugin/plugin_update.dart';
 import 'package:moocp/plugin/plugins.dart';
 import 'package:moocp/plugin/schnittstelle.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:moocp/update/update.dart';
+import 'package:moocp/update/update_kanal.dart';
 import 'package:moocp/update/update_dialoge.dart';
 import 'package:moocp/update/updateliste.dart';
 
@@ -25,11 +28,13 @@ const String _warnung = 'Automatische Updates sind anscheinend nicht mehr mögli
 
 /// Eine vorbereitete Antwort von GitHub, oder [fehler] statt einer Antwort.
 class _Soll {
-  _Soll(this.status, {this.ort, this.text = '', this.fehler});
+  _Soll(this.status, {this.ort, this.text = '', this.fehler, this.etag, this.link});
   final int status;
   final String? ort;
   final String text;
   final Object? fehler;
+  final String? etag;
+  final String? link;
 }
 
 _Soll _release(String herkunft, String version) => _Soll(
@@ -60,14 +65,17 @@ _Soll _releaseMit(String herkunft, String version, String dateiname) => _Soll(
     );
 
 class _Kopf extends Fake implements HttpHeaders {
-  _Kopf(this.ort);
+  _Kopf(this.ort, {this.etag, this.gesetzt, this.link});
   final String? ort;
+  final String? etag;
+  final String? link;
+  final Map<String, Object>? gesetzt;
 
   @override
-  String? value(String name) => name == HttpHeaders.locationHeader ? ort : null;
+  String? value(String name) => name == HttpHeaders.locationHeader ? ort : name == HttpHeaders.etagHeader ? etag : name == 'link' ? link : null;
 
   @override
-  void set(String name, Object value, {bool preserveHeaderCase = false}) {}
+  void set(String name, Object value, {bool preserveHeaderCase = false}) { gesetzt?[name] = value; }
 }
 
 class _Antwort extends Stream<List<int>> implements HttpClientResponse {
@@ -78,7 +86,7 @@ class _Antwort extends Stream<List<int>> implements HttpClientResponse {
   int get statusCode => soll.status;
 
   @override
-  HttpHeaders get headers => _Kopf(soll.ort);
+  HttpHeaders get headers => _Kopf(soll.ort, etag: soll.etag, link: soll.link);
 
   @override
   int get contentLength => -1;
@@ -94,17 +102,21 @@ class _Antwort extends Stream<List<int>> implements HttpClientResponse {
 }
 
 class _Anfrage extends Fake implements HttpClientRequest {
-  _Anfrage(this.soll);
+  _Anfrage(this.soll, this.gesetzt);
+  final Map<String, Object> gesetzt;
   final _Soll soll;
 
   @override
   set followRedirects(bool wert) {}
 
   @override
-  HttpHeaders get headers => _Kopf(null);
+  HttpHeaders get headers => _Kopf(null, gesetzt: gesetzt);
 
   @override
-  Future<HttpClientResponse> close() async => _Antwort(soll);
+  Future<HttpClientResponse> close() async => _Antwort(
+      soll.etag != null && gesetzt[HttpHeaders.ifNoneMatchHeader] == soll.etag
+          ? _Soll(304)
+          : soll);
 }
 
 class _Klient extends Fake implements HttpClient {
@@ -123,7 +135,9 @@ class _Klient extends Fake implements HttpClient {
     final soll = github.antworten[url.toString()];
     if (soll == null) throw StateError('Unerwartete Anfrage: $url');
     if (soll.fehler != null) throw soll.fehler!;
-    return _Anfrage(soll);
+    final kopf = <String, Object>{};
+    github.gesendet.add(kopf);
+    return _Anfrage(soll, kopf);
   }
 
   @override
@@ -134,6 +148,7 @@ class _GitHub extends HttpOverrides {
   _GitHub(this.antworten);
   final Map<String, _Soll> antworten;
   final List<String> gefragt = [];
+  final List<Map<String, Object>> gesendet = [];
 
   @override
   HttpClient createHttpClient(SecurityContext? context) => _Klient(this);
@@ -147,9 +162,271 @@ class _Einstellungen extends Einstellungen {
   Future<void> speichern() async {}
 }
 
+class _Prozess extends Fake implements Process {}
+
 void main() {
   Future<NeueVersion?> pruefen(_GitHub github) => HttpOverrides.runWithHttpOverrides(
       () => Update(Protokoll()).pruefen('0.10.0'), github);
+
+  test('Rückkehr bietet die kleinere stabile Version nur ausdrücklich aus einer Nightly an', () async {
+    final github = _GitHub({_verein: _release('Moodle-in-Niedersachsene-V/moocp', '0.12.0')});
+    final update = Update(Protokoll());
+    await HttpOverrides.runWithHttpOverrides(() async {
+      expect((await update.pruefen('0.13.0.20261124.1', rueckkehrStabil: true))?.version, '0.12.0');
+      expect(await update.pruefen('0.13.0.20261124.1'), isNull);
+      expect(await update.pruefen('0.13.0', rueckkehrStabil: true), isNull);
+    }, github);
+  });
+
+  test('Rückkehr lädt den älteren Windows-Installer und startet ihn über den üblichen Update-Vertrag', () async {
+    final github = _GitHub({_verein: _release('Moodle-in-Niedersachsene-V/moocp', '0.12.0')});
+    final e = _Einstellungen();
+    final protokoll = Protokoll();
+    await HttpOverrides.runWithHttpOverrides(() async {
+      final update = Update(protokoll);
+      final neu = (await update.pruefen('0.13.0.20261124.1', rueckkehrStabil: true))!;
+      github.antworten[neu.datei.toString()] = _Soll(200, text: 'Testinstaller');
+      final datei = await update.herunterladen(neu, (_, _) {});
+      addTearDown(() => wegwerfen(datei));
+      expect(await datei.readAsString(), 'Testinstaller');
+      final aufrufe = <String>[];
+      await updateInstallerStarten(datei, neu.version, e, protokoll,
+        starter: (pfad, argumente, {mode = ProcessStartMode.normal}) async {
+          aufrufe.add(pfad);
+          expect(argumente, ['/UPDATE']);
+          expect(mode, ProcessStartMode.detached);
+          return _Prozess();
+        });
+      expect(aufrufe, [datei.path]);
+      expect(e.updateErwartet, '0.12.0');
+    }, github);
+  });
+
+  test('Stabil lehnt auch bei der Rückkehr ein Nightly-Release ab', () async {
+    final github = _GitHub({_verein: _release('Moodle-in-Niedersachsene-V/moocp', '0.14.0-nightly.20261124.1'),
+      _alt: _release('topse/moocp', '0.12.0')});
+    final neu = await HttpOverrides.runWithHttpOverrides(
+      () => Update(Protokoll()).pruefen('0.13.0.20261124.1', rueckkehrStabil: true), github);
+    expect(neu?.version, '0.12.0');
+  });
+
+  test('Nightly wählt die höchste veröffentlichte Version aus der gemischten Liste', () async {
+    const h = 'Moodle-in-Niedersachsene-V/moocp';
+    final liste = 'https://api.github.com/repos/$h/releases';
+    Map<String, dynamic> release(String tag, String version, {bool draft = false}) => {
+      'tag_name': tag,
+      'draft': draft,
+      'prerelease': tag.contains('-nightly'),
+      'assets': [{
+        'name': 'moocp_setup_$version.exe',
+        'browser_download_url': 'https://github.com/$h/releases/download/$tag/moocp_setup_$version.exe',
+      }],
+    };
+    final github = _GitHub({liste: _Soll(200, text: jsonEncode([
+      release('v0.14.0-nightly.20261124.1', '0.14.0.20261124.1'),
+      release('v0.15.0', '0.15.0', draft: true),
+      release('v0.13.0', '0.13.0'),
+      release('v0.14.0-nightly.20261124.10', '0.14.0.20261124.10'),
+      release('v0.14.0-nightly.20261125.1', '0.14.0.20261125.1'),
+    ]))});
+    final neu = await HttpOverrides.runWithHttpOverrides(
+      () => Update(Protokoll(), kanal: UpdateKanal.nightly).pruefen('0.13.0'), github);
+    expect(neu?.version, '0.14.0.20261125.1');
+    expect(neu?.dateiname, 'moocp_setup_0.14.0.20261125.1.exe');
+    expect(github.gefragt, [liste]);
+    for (final adresse in github.gefragt) {
+      expect(updateGesperrt(Uri.parse(adresse), download: false), isNull);
+    }
+  });
+
+  Map<String, dynamic> sonder(String tag) => {'tag_name': tag, 'prerelease': true, 'assets': []};
+
+  test('Nightly übergeht ein Sonderrelease und bietet die Nightly dahinter an, auch nach 304', () async {
+    const h = 'Moodle-in-Niedersachsene-V/moocp';
+    final liste = releaseAbfrage(h, nightly: true).toString();
+    final nightly = jsonDecode(_release(h, '0.13.0-nightly.20261124.1').text) as Map<String, dynamic>;
+    final seite2 = releaseAbfrage(h, nightly: true, seite: 2).toString();
+    final erste = _GitHub({
+      liste: _Soll(200, etag: '"a"', link: '<$seite2>; rel="next"', text: jsonEncode([sonder('v0.13.0-ki-tagung')])),
+      seite2: _Soll(200, etag: '"b"', text: jsonEncode([nightly])),
+    });
+    final etags = <String, String>{};
+    final seiten = <String, String>{};
+    final protokoll = Protokoll();
+    final neu = await HttpOverrides.runWithHttpOverrides(
+        () => Update(protokoll, kanal: UpdateKanal.nightly, etags: etags, seiten: seiten).pruefen('0.12.0'), erste);
+    expect(neu?.version, '0.13.0.20261124.1');
+    expect(protokoll.eintraege.map((e) => e.text), contains(contains('v0.13.0-ki-tagung')));
+    expect(etags.keys, containsAll([liste, seite2]));
+
+    final zweite = _GitHub({liste: _Soll(304), seite2: _Soll(304)});
+    final wieder = await HttpOverrides.runWithHttpOverrides(
+        () => Update(Protokoll(), kanal: UpdateKanal.nightly, etags: etags, seiten: seiten).pruefen('0.12.0'), zweite);
+    expect(wieder?.version, '0.13.0.20261124.1');
+  });
+
+  test('Nightly: nur Sonderreleases zählen wie eine leere Liste, die alte Adresse wird gefragt', () async {
+    const h = 'Moodle-in-Niedersachsene-V/moocp';
+    final liste = releaseAbfrage(h, nightly: true).toString();
+    final alt = releaseAbfrage('topse/moocp', nightly: true).toString();
+    final github = _GitHub({
+      liste: _Soll(200, text: jsonEncode([sonder('v0.13.0-ki-tagung')])),
+      alt: _Soll(200, text: '[]'),
+    });
+    await expectLater(
+        HttpOverrides.runWithHttpOverrides(
+            () => Update(Protokoll(), kanal: UpdateKanal.nightly).pruefen('0.12.0'), github),
+        throwsA(isA<UpdateAdressenWeg>()));
+    expect(github.gefragt, [liste, alt]);
+  });
+
+  for (final (name, release) in [
+    ('verschriebene Nightly als Vorabversion', {'tag_name': 'v0.13.0-Nightly.2026.1', 'prerelease': true, 'assets': []}),
+    ('unlesbarer Tag eines vollen Releases', {'tag_name': 'v0.13.0-ki-tagung', 'prerelease': false, 'assets': []}),
+  ]) {
+    test('Nightly meldet weiter: $name', () async {
+      final liste = releaseAbfrage('Moodle-in-Niedersachsene-V/moocp', nightly: true).toString();
+      final github = _GitHub({liste: _Soll(200, text: jsonEncode([release]))});
+      await expectLater(
+          HttpOverrides.runWithHttpOverrides(
+              () => Update(Protokoll(), kanal: UpdateKanal.nightly).pruefen('0.12.0'), github),
+          throwsA(isA<UpdateFehler>().having((e) => e.meldung, 'Meldung', contains(release['tag_name'] as String))));
+    });
+  }
+
+  for (final kanal in UpdateKanal.values) {
+    test('${kanal.name}: gespeicherte 304-Antwort wird nach Neustart erneut mit der eigenen Version verglichen', () async {
+      final adresse = releaseAbfrage('Moodle-in-Niedersachsene-V/moocp', nightly: kanal == UpdateKanal.nightly).toString();
+      final ordner = await Directory.systemTemp.createTemp('moocp_update_seiten_');
+      addTearDown(() => ordner.delete(recursive: true));
+      final datei = File('${ordner.path}/einstellungen.json');
+      final e = Einstellungen.aus({'zukuenftig': {'bleibt': true}}, Einstellungen());
+      final protokoll = Protokoll();
+      final github = _GitHub({adresse: _Soll(200, etag: '"stand-1"',
+        text: kanal == UpdateKanal.nightly ? '[${_release('Moodle-in-Niedersachsene-V/moocp', '0.13.0').text}]' : _release('Moodle-in-Niedersachsene-V/moocp', '0.13.0').text)});
+      await HttpOverrides.runWithHttpOverrides(
+        () => Update(protokoll, kanal: kanal, etags: e.updateEtags, seiten: e.updateSeiten).pruefen('0.13.0'), github);
+      await e.speichernNach(datei);
+      final geladen = await Einstellungen.laden(datei: datei);
+      github.antworten[adresse] = _Soll(304);
+      final neu = await HttpOverrides.runWithHttpOverrides(
+        () => Update(protokoll, kanal: kanal, etags: geladen.updateEtags, seiten: geladen.updateSeiten).pruefen('0.13.0'), github);
+      expect(neu, isNull);
+      expect(github.gesendet.last[HttpHeaders.ifNoneMatchHeader], '"stand-1"');
+      expect(protokoll.eintraege.any((e) => e.text.contains('→ 304')), isTrue);
+      final wieder = await HttpOverrides.runWithHttpOverrides(
+        () => Update(protokoll, kanal: kanal, etags: geladen.updateEtags, seiten: geladen.updateSeiten).pruefen('0.12.0'), github);
+      expect(wieder?.version, '0.13.0');
+      await geladen.speichernNach(datei);
+      expect((await Einstellungen.laden(datei: datei)).zuJson()['zukuenftig'], {'bleibt': true});
+    });
+  }
+
+  test('Nightly ohne veröffentlichte Releases unter beiden Herkünften warnt', () async {
+    final github = _GitHub({for (final h in herkuenfte)
+      releaseAbfrage(h, nightly: true).toString(): _Soll(200, text: '[]')});
+    await expectLater(HttpOverrides.runWithHttpOverrides(
+      () => Update(Protokoll(), kanal: UpdateKanal.nightly).pruefen('0.13.0'), github),
+      throwsA(isA<UpdateAdressenWeg>()));
+    expect(github.gefragt, hasLength(2));
+  });
+
+  test('Nightly findet die höchste Version auch auf der nächsten Seite', () async {
+    const h = 'Moodle-in-Niedersachsene-V/moocp';
+    const adresse = 'https://api.github.com/repos/$h/releases';
+    final github = _GitHub({
+      adresse: _Soll(200, link: '<https://api.github.com/repositories/401025/releases?page=2>; rel="next"', text: '[${_release(h, '0.13.0').text}]'),
+      '$adresse?page=2': _Soll(200, text: '[${_release(h, '0.14.0').text}]'),
+    });
+    final neu = await HttpOverrides.runWithHttpOverrides(
+      () => Update(Protokoll(), kanal: UpdateKanal.nightly).pruefen('0.12.0'), github);
+    expect(neu?.version, '0.14.0');
+    expect(github.gefragt, [adresse, '$adresse?page=2']);
+    for (final a in github.gefragt) {
+      expect(updateGesperrt(Uri.parse(a), download: false), isNull);
+    }
+  });
+
+  test('Nightly findet die Paketnamen des Release-Workflows auf allen Plattformen', () async {
+    const h = 'Moodle-in-Niedersachsene-V/moocp';
+    const version = '0.13.0-nightly.20261124.2';
+    final adresse = releaseAbfrage(h, nightly: true).toString();
+    for (final paket in [null, ...UpdatePaket.values]) {
+      final name = paket?.dateiname(version) ?? installerName(version);
+      final github = _GitHub({adresse: _Soll(200, text: '[${_releaseMit(h, version, name).text}]')});
+      final neu = await HttpOverrides.runWithHttpOverrides(
+        () => Update(Protokoll(), kanal: UpdateKanal.nightly, paket: paket).pruefen('0.12.0'), github);
+      expect(neu?.version, '0.13.0.20261124.2');
+      expect(neu?.dateiname, name);
+      expect(neu?.datei.path, endsWith('/$name'));
+    }
+  });
+
+  for (final kanal in UpdateKanal.values) {
+    test('${kanal.name}: ETag ohne brauchbaren Seiteninhalt fordert eine vollständige Antwort an', () async {
+      const h = 'Moodle-in-Niedersachsene-V/moocp';
+      final adresse = releaseAbfrage(h, nightly: kanal == UpdateKanal.nightly).toString();
+      for (final unbrauchbar in [null, 'kein JSON', '{}']) {
+        final inhalt = _release(h, '0.13.0').text;
+        final github = _GitHub({adresse: _Soll(200, etag: '"alt"',
+          text: kanal == UpdateKanal.nightly ? '[$inhalt]' : inhalt)});
+        final neu = await HttpOverrides.runWithHttpOverrides(
+          () => Update(Protokoll(), kanal: kanal, etags: {adresse: '"alt"'},
+            seiten: unbrauchbar == null ? {} : {adresse: unbrauchbar}).pruefen('0.12.0'), github);
+        expect(neu?.version, '0.13.0');
+        expect(github.gesendet.single.containsKey(HttpHeaders.ifNoneMatchHeader), isFalse);
+      }
+    });
+
+    test('${kanal.name}: nicht lesbarer Tag wird gemeldet und nicht als ETag gemerkt', () async {
+      final adresse = releaseAbfrage('Moodle-in-Niedersachsene-V/moocp', nightly: kanal == UpdateKanal.nightly).toString();
+      final release = {'tag_name': 'v0.13.0-nightly.unlesbar', 'assets': []};
+      final github = _GitHub(kanal == UpdateKanal.nightly ? {
+        adresse: _Soll(200, etag: '"gueltig"', link: '<$adresse?page=2>; rel="next"',
+          text: '[${_release('Moodle-in-Niedersachsene-V/moocp', '0.13.0').text}]'),
+        '$adresse?page=2': _Soll(200, etag: '"ungueltig"', text: jsonEncode([release])),
+      } : {adresse: _Soll(200, etag: '"ungueltig"', text: jsonEncode(release))});
+      final etags = <String, String>{};
+      final seiten = <String, String>{};
+      await expectLater(HttpOverrides.runWithHttpOverrides(
+        () => Update(Protokoll(), kanal: kanal, etags: etags, seiten: seiten).pruefen('0.12.0'), github),
+        throwsA(isA<UpdateFehler>().having((e) => e.meldung, 'Meldung', contains('v0.13.0-nightly.unlesbar'))));
+      expect(etags, isEmpty);
+      expect(seiten, isEmpty);
+    });
+
+    test('${kanal.name}: fehlender Installer wird nicht als gültige ETag-Antwort gespeichert', () async {
+      final adresse = releaseAbfrage('Moodle-in-Niedersachsene-V/moocp', nightly: kanal == UpdateKanal.nightly).toString();
+      final inhalt = {'tag_name': 'v0.13.0', 'assets': []};
+      final github = _GitHub({adresse: _Soll(200, etag: '"ohne-installer"',
+        text: jsonEncode(kanal == UpdateKanal.nightly ? [inhalt] : inhalt))});
+      final e = Einstellungen();
+      await expectLater(HttpOverrides.runWithHttpOverrides(
+        () => Update(Protokoll(), kanal: kanal, etags: e.updateEtags, seiten: e.updateSeiten).pruefen('0.12.0'), github),
+        throwsA(isA<UpdateFehler>()));
+      expect(e.updateEtags, isEmpty);
+      expect(e.updateSeiten, isEmpty);
+    });
+  }
+
+  for (final link in [
+    '<https://api.github.com/repos/fremd/moocp/releases?page=2>; rel="next"',
+    '<https://fremd.example/repositories/401025/releases?page=2>; rel="next"',
+    '<https://api.github.com/repositories/401025/releases?page=3>; rel="next"',
+    '<https://api.github.com/repositories/401025/releases?page=2&extra=1>; rel="next"',
+    '<https://api.github.com/repositories/401025/releases?page=2; rel="next"',
+    '<%>; rel="next"',
+  ]) {
+    test('Nightly weist fremde oder unbrauchbare Weiter-Links ab: $link', () async {
+      const h = 'Moodle-in-Niedersachsene-V/moocp';
+      final adresse = releaseAbfrage(h, nightly: true).toString();
+      final github = _GitHub({adresse: _Soll(200, text: '[${_release(h, '0.13.0').text}]', link: link)});
+      await expectLater(HttpOverrides.runWithHttpOverrides(
+        () => Update(Protokoll(), kanal: UpdateKanal.nightly).pruefen('0.12.0'), github),
+        throwsA(isA<UpdateFehler>()));
+      expect(github.gefragt, [adresse]);
+    });
+  }
 
   group('Welche Adresse gilt', () {
     test('hat der Verein ein Release, wird die alte Adresse nicht gefragt', () async {
@@ -213,24 +490,242 @@ void main() {
     });
   });
 
+  group('Rückkehr in den Einstellungen', () {
+    late HttpOverrides? vorher;
+    setUp(() => vorher = HttpOverrides.current);
+    tearDown(() => HttpOverrides.global = vorher);
+    for (final paket in UpdatePaket.values) {
+      testWidgets('${paket.name}: Rückkehr fragt ohne Zustimmung und öffnet nur nach Klick das stabile Paket', (tester) async {
+        final name = paket.dateiname('0.12.0');
+        final github = _GitHub({_verein: _releaseMit('Moodle-in-Niedersachsene-V/moocp', '0.12.0', name)});
+        HttpOverrides.global = github;
+        final e = _Einstellungen()..updatePruefen = false;
+        await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+        final geoeffnet = <Uri>[];
+        final ergebnis = updateSchritt(tester.element(find.byType(Scaffold)),
+          einstellungen: e, protokoll: Protokoll(), eigene: '0.13.0.20261124.1',
+          rueckkehrStabil: true, paket: paket, imBrowserOeffnen: (a) async => geoeffnet.add(a));
+        await tester.pumpAndSettle();
+        expect(github.gefragt, isEmpty);
+        await tester.tap(find.text('Jetzt suchen'));
+        await tester.pumpAndSettle();
+        expect(find.text('Version 0.12.0 ist verfügbar'), findsOneWidget);
+        expect(geoeffnet, isEmpty);
+        await tester.tap(find.text('Update herunterladen'));
+        await tester.pumpAndSettle();
+        expect(geoeffnet.single.path, endsWith('/$name'));
+        expect(await ergebnis, isFalse);
+        expect(e.updatePruefen, isFalse);
+        expect(github.gefragt, [_verein]);
+      });
+    }
+
+    testWidgets('Rückkehr-Zustimmung erfordert Mausklick und bleibt nach Abbrechen erneut erreichbar', (tester) async {
+      final github = _GitHub({_verein: _release('Moodle-in-Niedersachsene-V/moocp', '0.12.0')});
+      HttpOverrides.global = github;
+      final e = _Einstellungen()..updateKanal = UpdateKanal.nightly..updatePruefen = false;
+      await tester.pumpWidget(MaterialApp(home: EinstellungenDialog(
+        einstellungen: e, protokoll: Protokoll(), eigene: '0.13.0.20261124.1',
+        updateMoeglich: true, sitzungLaeuft: false,
+      )));
+      await tester.tap(find.byType(DropdownButton<UpdateKanal>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Stabil').last);
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(2, 2));
+      await tester.pumpAndSettle();
+      expect(find.text('Stabile Version suchen?'), findsOneWidget);
+      Focus.of(tester.element(find.text('Jetzt suchen'))).requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(github.gefragt, isEmpty);
+      expect(find.text('Stabile Version suchen?'), findsOneWidget);
+      await tester.tap(find.text('Abbrechen'));
+      await tester.pumpAndSettle();
+      expect(e.updateKanal, UpdateKanal.stabil);
+      expect(github.gefragt, isEmpty);
+      await tester.tap(find.text('Stabile Version erneut suchen'));
+      await tester.pumpAndSettle();
+      expect(find.text('Stabile Version suchen?'), findsOneWidget);
+      expect(github.gefragt, isEmpty);
+      await tester.tap(find.text('Jetzt suchen'));
+      await tester.pumpAndSettle();
+      expect(find.text('Version 0.12.0 ist verfügbar'), findsOneWidget);
+      await tester.tap(find.text('Jetzt nicht'));
+      await tester.pumpAndSettle();
+      expect(e.updatePruefen, isFalse);
+      expect(github.gefragt, [_verein]);
+    });
+
+    for (final fall in ['Netzfehler', 'Paket fehlt', 'Keine stabile Version']) {
+      testWidgets('$fall: Gescheiterte Rückkehr bleibt sichtbar und lässt sich nach Fehler und Ablehnung erneut starten', (tester) async {
+        final github = _GitHub({
+          _verein: fall == 'Netzfehler' ? _Soll(503) : fall == 'Paket fehlt'
+              ? _release('Moodle-in-Niedersachsene-V/moocp', '0.12.0') : _Soll(404),
+          _alt: _Soll(404),
+        });
+        HttpOverrides.global = github;
+        final e = _Einstellungen()..updateKanal = UpdateKanal.nightly;
+        await tester.pumpWidget(MaterialApp(home: EinstellungenDialog(
+          einstellungen: e, protokoll: Protokoll(), eigene: '0.13.0.20261124.1',
+          updateMoeglich: true, updatePaket: UpdatePaket.dmg, sitzungLaeuft: false,
+        )));
+        await tester.tap(find.byType(DropdownButton<UpdateKanal>));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Stabil').last);
+        await tester.pumpAndSettle();
+        expect(find.text('Nach Updates gesucht'), findsOneWidget);
+        expect(find.textContaining(switch (fall) {
+          'Netzfehler' => '503',
+          'Paket fehlt' => 'für dieses System derzeit nicht verfügbar',
+          _ => 'keine stabile Version',
+        }), findsOneWidget);
+        await tester.tap(find.text('Schließen').last);
+        await tester.pumpAndSettle();
+        github.antworten[_verein] = _releaseMit('Moodle-in-Niedersachsene-V/moocp', '0.12.0', 'moocp_0.12.0_macos.dmg');
+        await tester.tap(find.text('Stabile Version erneut suchen'));
+        await tester.pumpAndSettle();
+        expect(find.text('Version 0.12.0 ist verfügbar'), findsOneWidget);
+        await tester.tap(find.text('Jetzt nicht'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Jetzt nach Updates suchen'));
+        await tester.pumpAndSettle();
+        expect(find.text('Version 0.12.0 ist verfügbar'), findsNothing);
+        await tester.tap(find.text('Schließen').last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Stabile Version erneut suchen'));
+        await tester.pumpAndSettle();
+        expect(find.text('Version 0.12.0 ist verfügbar'), findsOneWidget);
+        await tester.tap(find.text('Jetzt nicht'));
+        await tester.pumpAndSettle();
+        expect(e.updateKanal, UpdateKanal.stabil);
+      });
+    }
+
+    testWidgets('Kanalwechsel bietet sofort Stabil an, normale Suche danach nicht', (tester) async {
+      final github = _GitHub({_verein: _release('Moodle-in-Niedersachsene-V/moocp', '0.12.0')});
+      HttpOverrides.global = github;
+      final e = _Einstellungen()..updateKanal = UpdateKanal.nightly;
+      await tester.pumpWidget(MaterialApp(home: EinstellungenDialog(
+        einstellungen: e, protokoll: Protokoll(), eigene: '0.13.0.20261124.1',
+        updateMoeglich: true, sitzungLaeuft: false,
+      )));
+      await tester.tap(find.byType(DropdownButton<UpdateKanal>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Stabil').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Version 0.12.0 ist verfügbar'), findsOneWidget);
+      expect(github.gefragt, [_verein]);
+      await tester.tap(find.text('Jetzt nicht'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Jetzt nach Updates suchen'));
+      await tester.pumpAndSettle();
+      expect(find.text('Version 0.12.0 ist verfügbar'), findsNothing);
+      expect(find.textContaining('ist die neueste Version.'), findsOneWidget);
+    });
+  });
+
   group('Was die Lehrkraft sieht', () {
     late HttpOverrides? vorher;
     setUp(() => vorher = HttpOverrides.current);
     tearDown(() => HttpOverrides.global = vorher);
 
-    Future<void> lauf(WidgetTester tester, _GitHub github, {bool manuell = false}) async {
+    Future<void> lauf(WidgetTester tester, _GitHub github, {bool manuell = false, UpdateKanal kanal = UpdateKanal.stabil, Einstellungen? einstellungen}) async {
       HttpOverrides.global = github;
       await tester.pumpWidget(const MaterialApp(home: Scaffold()));
       final context = tester.element(find.byType(Scaffold));
       unawaited(updateSchritt(
         context,
-        einstellungen: _Einstellungen(),
+        einstellungen: einstellungen ?? (_Einstellungen()..updateKanal = kanal),
         protokoll: Protokoll(),
         eigene: '0.10.0',
         manuell: manuell,
       ));
       await tester.pumpAndSettle();
     }
+
+    testWidgets('Nightly prüft bei unveränderter erster Seite auch die geänderte zweite Seite', (tester) async {
+      const h = 'Moodle-in-Niedersachsene-V/moocp';
+      final adresse = releaseAbfrage(h, nightly: true).toString();
+      final zweite = '$adresse?page=2';
+      final e = _Einstellungen()..updateKanal = UpdateKanal.nightly;
+      final github = _GitHub({
+        adresse: _Soll(200, etag: '"erste"', link: '<https://api.github.com/repositories/401025/releases?page=2>; rel="next"',
+            text: '[${_release(h, '0.13.0').text}]'),
+        zweite: _Soll(200, etag: '"zweite-alt"', text: '[${_release(h, '0.12.0').text}]'),
+      });
+      await lauf(tester, github, einstellungen: e);
+      expect(find.text('Version 0.13.0 ist verfügbar'), findsOneWidget);
+      await tester.tap(find.text('Jetzt nicht'));
+      await tester.pumpAndSettle();
+      github.antworten[zweite] = _Soll(200, etag: '"zweite-neu"', text: '[${_release(h, '0.14.0').text}]');
+      await lauf(tester, github, manuell: true, einstellungen: e);
+      expect(find.text('Version 0.14.0 ist verfügbar'), findsOneWidget);
+      expect(github.gefragt, [adresse, zweite, adresse, zweite]);
+      expect(github.gesendet[2][HttpHeaders.ifNoneMatchHeader], '"erste"');
+      expect(github.gesendet[3][HttpHeaders.ifNoneMatchHeader], '"zweite-alt"');
+      await tester.tap(find.text('Jetzt nicht'));
+      await tester.pumpAndSettle();
+      github.antworten[adresse] = _Soll(200, etag: '"erste-neu"', link: '<https://api.github.com/repositories/401025/releases?page=2>; rel="next"',
+          text: '[${_release(h, '0.15.0').text}]');
+      await lauf(tester, github, manuell: true, einstellungen: e);
+      expect(find.text('Version 0.15.0 ist verfügbar'), findsOneWidget);
+      expect(github.gefragt, [adresse, zweite, adresse, zweite, adresse, zweite]);
+      expect(github.gesendet.last[HttpHeaders.ifNoneMatchHeader], '"zweite-neu"');
+    });
+
+    for (final kanal in UpdateKanal.values) {
+      for (final downloadFehler in [false, true]) {
+        testWidgets('${kanal.name}: manuelle Wiederholung bietet unverändertes Release nach ${downloadFehler ? 'Downloadfehler' : 'Ablehnung'} erneut an', (tester) async {
+          const h = 'Moodle-in-Niedersachsene-V/moocp';
+          final adresse = releaseAbfrage(h, nightly: kanal == UpdateKanal.nightly).toString();
+          const datei = 'https://github.com/$h/releases/download/v0.13.0/moocp_setup_0.13.0.exe';
+          final e = _Einstellungen()..updateKanal = kanal;
+          final inhalt = _release(h, '0.13.0').text;
+          final github = _GitHub({
+            adresse: _Soll(200, etag: '"unveraendert"', text: kanal == UpdateKanal.nightly ? '[$inhalt]' : inhalt),
+            datei: _Soll(503),
+          });
+          await lauf(tester, github, einstellungen: e);
+          expect(find.text('Version 0.13.0 ist verfügbar'), findsOneWidget);
+          if (downloadFehler) {
+            await tester.tap(find.text('Herunterladen und installieren'));
+            await tester.pumpAndSettle();
+            expect(find.text('Nochmal versuchen'), findsOneWidget);
+            expect(github.gefragt.last, datei);
+          }
+          await tester.tap(find.text('Jetzt nicht'));
+          await tester.pumpAndSettle();
+          await lauf(tester, github, manuell: true, einstellungen: e);
+          expect(find.text('Version 0.13.0 ist verfügbar'), findsOneWidget);
+          expect(find.textContaining('ist die neueste Version.'), findsNothing);
+          expect(github.gesendet.last[HttpHeaders.ifNoneMatchHeader], '"unveraendert"');
+          if (downloadFehler) {
+            await tester.tap(find.text('Herunterladen und installieren'));
+            await tester.pumpAndSettle();
+            expect(find.text('Nochmal versuchen'), findsOneWidget);
+            expect(github.gefragt.where((a) => a == datei), hasLength(2));
+          }
+          await tester.tap(find.text('Jetzt nicht'));
+          await tester.pumpAndSettle();
+        });
+      }
+    }
+
+    testWidgets('Nightly zeigt die Warnung auch bei leeren Listen', (tester) async {
+      await lauf(tester, _GitHub({for (final h in herkuenfte)
+        releaseAbfrage(h, nightly: true).toString(): _Soll(200, text: '[]')}), kanal: UpdateKanal.nightly);
+      expect(find.text(_warnung), findsOneWidget);
+    });
+
+    testWidgets('Nightly bietet die veröffentlichte stabile Version derselben Nummer an', (tester) async {
+      const h = 'Moodle-in-Niedersachsene-V/moocp';
+      await lauf(tester, _GitHub({releaseAbfrage(h, nightly: true).toString():
+        _Soll(200, text: '[${_release(h, '0.13.0-nightly.20261124.1').text},${_release(h, '0.13.0').text}]')}),
+        kanal: UpdateKanal.nightly);
+      expect(find.text('Version 0.13.0 ist verfügbar'), findsOneWidget);
+    });
 
     testWidgets('die Warnung beim Start, wenn keine Adresse mehr taugt', (tester) async {
       await lauf(tester, _GitHub({_verein: _Soll(404), _alt: _Soll(404)}));

@@ -30,6 +30,7 @@ class FakeGitHub:
     """
 
     def __init__(self):
+        self.latest = {'tag_name': 'v0.13.0', 'draft': False, 'prerelease': False}
         self.releases = []   # {'tag_name', 'prerelease', 'draft'}
         self.tags = {}       # Tagname -> Commit
         self.release_branches = []
@@ -63,6 +64,8 @@ class FakeGitHub:
 
         assert path.startswith('repos/'), path
         path = path.split('/', 3)[3]
+        if path == 'releases/latest':
+            return json.dumps(self.latest)
         if path.startswith('releases?'):
             return json.dumps(self.releases)
         if path.startswith('releases/tags/'):
@@ -75,7 +78,8 @@ class FakeGitHub:
             wanted = path.removeprefix('git/matching-refs/tags/')
             return json.dumps([{'ref': f'refs/tags/{t}'} for t in self.tags if t.startswith(wanted)])
         if path.startswith('git/matching-refs/heads/release/'):
-            return json.dumps([{'ref': f'refs/heads/{b}'} for b in self.release_branches])
+            wanted = path.removeprefix('git/matching-refs/heads/')
+            return json.dumps([{'ref': f'refs/heads/{b}'} for b in self.release_branches if b.startswith(wanted)])
         if path.startswith('git/ref/tags/'):
             tag = path.removeprefix('git/ref/tags/')
             if tag in self.tags:
@@ -228,20 +232,24 @@ class PlanTest(unittest.TestCase):
     # --- Stabile Version -----------------------------------------------------
 
     def stable(self, **values):
-        defaults = {'channel': 'stable', 'ref': 'refs/tags/v0.13.0'}
+        self.write_pubspec('0.13.1+1')
+        self.github.tags['v0.13.1'] = MAIN_SHA
+        defaults = {'channel': 'stable', 'ref': 'refs/tags/v0.13.1'}
         defaults.update(values)
         return self.plan(**defaults)
 
-    def test_stable_publishes_a_normal_release_for_a_tag_on_main(self):
-        self.github.compare[(MAIN_SHA, 'main')] = {'status': 'identical', 'ahead_by': 0, 'behind_by': 0}
+    def test_hotfix_publishes_a_normal_release_for_a_tag_on_matching_release_branch(self):
+        self.github.release_branches = ['release/0.13']
+        self.github.compare[(MAIN_SHA, 'release/0.13')] = {'status': 'identical', 'ahead_by': 0, 'behind_by': 0}
         result = self.stable()
         self.assertEqual((result['publish'], result['prerelease'], result['tag'], result['version']),
-                         ('true', 'false', 'v0.13.0', '0.13.0'))
+                         ('true', 'false', 'v0.13.1', '0.13.1'))
         self.assertEqual(result['version_suffix'], '')
 
-    def test_stable_tag_may_lie_behind_main_or_on_a_release_branch(self):
+    def test_stable_tag_must_lie_on_a_matching_release_branch(self):
         self.github.compare[(MAIN_SHA, 'main')] = {'status': 'ahead', 'ahead_by': 4, 'behind_by': 0}
-        self.assertEqual(self.stable()['publish'], 'true')
+        with self.assertRaises(ci_release.ReleaseError):
+            self.stable()
         self.github.compare.clear()
         self.github.release_branches = ['release/0.13']
         self.github.compare[(MAIN_SHA, 'release/0.13')] = {'status': 'identical', 'ahead_by': 0, 'behind_by': 0}
@@ -260,8 +268,9 @@ class PlanTest(unittest.TestCase):
                 self.stable(ref=tag)
 
     def test_stable_refuses_a_tag_that_already_has_a_release(self):
-        self.github.compare[(MAIN_SHA, 'main')] = {'status': 'identical'}
-        self.github.releases.append({'tag_name': 'v0.13.0', 'prerelease': False, 'draft': False})
+        self.github.release_branches = ['release/0.13']
+        self.github.compare[(MAIN_SHA, 'release/0.13')] = {'status': 'identical'}
+        self.github.releases.append({'tag_name': 'v0.13.1', 'prerelease': False, 'draft': False})
         with self.assertRaises(ci_release.ReleaseError):
             self.stable()
 
@@ -269,7 +278,7 @@ class PlanTest(unittest.TestCase):
         with self.assertRaises(ci_release.ReleaseError):
             self.stable(ref='refs/heads/main')
         result = self.stable(ref='refs/heads/feat/probe', publish=False)
-        self.assertEqual((result['build'], result['publish'], result['version']), ('true', 'false', '0.13.0'))
+        self.assertEqual((result['build'], result['publish'], result['version']), ('true', 'false', '0.13.1'))
 
     def test_stable_from_fork_is_a_dry_run(self):
         self.assertEqual(self.stable(repo='someone/moocp')['publish'], 'false')
@@ -361,8 +370,13 @@ class PublishTest(unittest.TestCase):
         self.assertEqual(command[command.index('--repo') + 1], REPO)
 
     def test_stable_uses_the_existing_tag_and_becomes_latest(self):
-        self.fill('0.13.0')
-        ci_release.publish(REPO, MAIN_SHA, 'stable', 'v0.13.0', '0.13.0', self.notes, self.assets)
+        self.github.release_branches = ['release/0.13']
+        self.fill('0.13.1')
+        self.github.tags['v0.13.1'] = MAIN_SHA
+        self.github.compare[(MAIN_SHA, 'release/0.13')] = {'status': 'identical'}
+        (Path(self.dir.name) / 'pubspec.yaml').write_text('version: 0.13.1+1\n')
+        with contextlib.chdir(self.dir.name):
+            ci_release.publish(REPO, MAIN_SHA, 'stable', 'v0.13.1', '0.13.1', self.notes, self.assets)
         command = self.release_command()
         self.assertIn('--verify-tag', command)
         self.assertIn('--latest=true', command)

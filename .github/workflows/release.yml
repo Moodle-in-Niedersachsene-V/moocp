@@ -4,7 +4,7 @@
 #   nightly  Ein Stand von main als Vorabversion v<Version>-nightly.<JJJJMMTT>.<n>,
 #            nur von Hand ("Run workflow"), von jedem Maintainer allein. Einen
 #            Zeitplan gibt es bewusst nicht: Veröffentlicht wird, wenn jemand es will.
-#   stable   Ein vorhandener Tag v<Version> (auf main oder release/x.y), als
+#   stable   Eine veröffentlichte Nightly (oder Hotfix-Tag auf release/x.y), als
 #            normales Release "latest". Läuft im Environment "stable": Der andere
 #            Maintainer bestätigt dort die Veröffentlichung; wer den Lauf startet,
 #            kann sie nicht selbst bestätigen (Einstellung des Environments).
@@ -13,29 +13,46 @@
 # Jeder Lauf, der nicht veröffentlichen darf (anderer Zweig, Fork, "publish" aus),
 # baut dieselben Pakete und lädt sie nur als Artefakte hoch: kein Tag, kein Release.
 name: Release
-run-name: Release ${{ inputs.channel || 'nightly' }} (${{ github.event_name }}${{ inputs.publish == false && ', nur Bau' || '' }})
+run-name: Release ${{ github.event_name == 'push' && 'stable' || inputs.channel || 'nightly' }} (${{ github.event_name }}${{ github.event_name == 'workflow_dispatch' && inputs.publish == false && ', nur Bau' || '' }})
 on:
+  push:
+    tags: ['v*']
   workflow_dispatch:
     inputs:
       channel:
-        description: Kanal (nightly = Stand von main, stable = Tag v<Version>)
+        description: Kanal (nightly = main, stable = gewählte veröffentlichte Nightly)
         type: choice
         options: [nightly, stable]
         default: nightly
+      nightly_tag:
+        description: Für stable den Tag einer veröffentlichten Nightly wählen (leer nur für Paketbau oder Hotfix)
+        type: string
+        default: ''
+      gate_only:
+        description: Nur die stabile Freigabeschranke prüfen, ohne Bau oder Veröffentlichung (Nightly-Tag erforderlich)
+        type: boolean
+        default: false
       publish:
         description: Veröffentlichen (aus = nur bauen und als Artefakte hochladen)
         type: boolean
         default: true
 permissions:
   contents: read
-# Ein Lauf je Ref zur Zeit: Zwei Nightlies am selben Tag vergeben sonst dieselbe Nummer.
+  checks: read
+  actions: read
+  issues: read
+  pull-requests: read
+# Je Kanal und Ref ein Lauf: Eine wartende stabile Freigabe hält Nightlies
+# nicht auf; Nightlies desselben Tages vergeben trotzdem keine Nummer doppelt.
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.event_name == 'push' && 'stable' || inputs.channel || 'nightly' }}-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   plan:
     runs-on: ubuntu-24.04
     outputs:
+      sha: ${{ steps.plan.outputs.sha }}
+      nightly_tag: ${{ steps.plan.outputs.nightly_tag }}
       build: ${{ steps.plan.outputs.build }}
       publish: ${{ steps.plan.outputs.publish }}
       channel: ${{ steps.plan.outputs.channel }}
@@ -58,15 +75,28 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           CHANNEL: ${{ inputs.channel }}
-          PUBLISH: ${{ inputs.publish }}
-        run: python tool/ci_release.py plan --channel "$CHANNEL" --publish "${PUBLISH:-true}"
-      - name: Release notes
-        if: steps.plan.outputs.build == 'true'
+          PUBLISH: ${{ github.event_name == 'push' || (inputs.publish && !inputs.gate_only) }}
+          NIGHTLY_TAG: ${{ inputs.nightly_tag }}
+          GATE_ONLY: ${{ inputs.gate_only }}
+        run: python tool/ci_release.py plan --channel "$CHANNEL" --publish "${PUBLISH:-true}" --nightly-tag "$NIGHTLY_TAG" --gate-only "$GATE_ONLY"
+      - name: Keep release controller from workflow commit
+        run: cp tool/ci_release.py "$RUNNER_TEMP/ci_release.py"
+      - name: Checkout exact planned commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.plan.outputs.sha }}
+          persist-credentials: false
+      - name: Check source version before building
         env:
           BASE_VERSION: ${{ steps.plan.outputs.base_version }}
-          REQUIRE: ${{ steps.plan.outputs.publish == 'true' && '--require' || '' }}
+        run: python "$RUNNER_TEMP/ci_release.py" check-source --base-version "$BASE_VERSION"
+      - name: Release notes
+        if: steps.plan.outputs.build == 'true' || steps.plan.outputs.nightly_tag != ''
+        env:
+          BASE_VERSION: ${{ steps.plan.outputs.base_version }}
+          REQUIRE: ${{ (steps.plan.outputs.publish == 'true' || steps.plan.outputs.nightly_tag != '') && '--require' || '' }}
         # Ohne Abschnitt in CHANGELOG.md scheitert ein veröffentlichender Lauf hier, vor den Bauten.
-        run: python tool/ci_release.py notes --base-version "$BASE_VERSION" --out notes.md $REQUIRE
+        run: python "$RUNNER_TEMP/ci_release.py" notes --base-version "$BASE_VERSION" --out notes.md $REQUIRE
   # Dart übersetzt die Brücke nur für die Architektur des Baurechners (tool/mac_bau.sh, E24).
   # Für die universelle macOS-DMG baut ein Intel-Runner vorab die x86_64-Brücke; der
   # Apple-Silicon-Bau fügt sie über MOOCP_BRUECKE_ANDERE_ARCH mit lipo hinzu.
@@ -81,6 +111,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          persist-credentials: false
+      - name: Keep release controller from workflow commit
+        shell: bash
+        run: cp tool/ci_release.py "$RUNNER_TEMP/ci_release.py"
+      - name: Checkout exact planned commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
       - uses: ./.github/actions/flutter-setup
       - name: macOS x64 bridge
@@ -123,6 +161,14 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Keep release controller from workflow commit
+        shell: bash
+        run: cp tool/ci_release.py "$RUNNER_TEMP/ci_release.py"
+      - name: Checkout exact planned commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
       # Dieselbe Einrichtung wie Checks und Desktop builds (Flutter-Version an einer Stelle);
       # die Paketskripte brauchen unter Linux zusätzlich fakeroot und xvfb.
       - uses: ./.github/actions/flutter-setup
@@ -140,7 +186,7 @@ jobs:
         if: needs.plan.outputs.version_suffix != ''
         env:
           BUILD_NUMBER: ${{ needs.plan.outputs.build_number }}
-        run: python tool/ci_release.py set-version --version "$VERSION" --build "$BUILD_NUMBER"
+        run: python "$RUNNER_TEMP/ci_release.py" set-version --version "$VERSION" --build "$BUILD_NUMBER"
       - name: Linux packages
         if: matrix.platform == 'linux'
         run: |
@@ -191,7 +237,7 @@ jobs:
           Write-Host "moocp-bruecke.exe ping: $out"
           if ($LASTEXITCODE -ne 0 -or -not $out.Contains('"result":{}')) { throw "Unexpected bridge response ($LASTEXITCODE): $out" }
       - name: Check packages
-        run: python tool/ci_release.py check-assets --version "$VERSION" --platform ${{ matrix.platform }}
+        run: python "$RUNNER_TEMP/ci_release.py" check-assets --version "$VERSION" --platform ${{ matrix.platform }}
       - name: Packages
         uses: actions/upload-artifact@v7
         with:
@@ -215,13 +261,21 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Keep release controller from workflow commit
+        shell: bash
+        run: cp tool/ci_release.py "$RUNNER_TEMP/ci_release.py"
+      - name: Checkout exact planned commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
       - uses: ./.github/actions/flutter-setup
       # Die Nightly-Version kommt nur in die Arbeitskopie dieses Runners, in keinen Commit.
       - name: Nightly version
         if: needs.plan.outputs.version_suffix != ''
         env:
           BUILD_NUMBER: ${{ needs.plan.outputs.build_number }}
-        run: python tool/ci_release.py set-version --version "$VERSION" --build "$BUILD_NUMBER"
+        run: python "$RUNNER_TEMP/ci_release.py" set-version --version "$VERSION" --build "$BUILD_NUMBER"
       - name: Download macOS x64 bridge
         uses: actions/download-artifact@v7
         with:
@@ -246,7 +300,7 @@ jobs:
           echo "moocp-bruecke ping: $out"
           [[ "$out" == *'"result":{}'* ]]
       - name: Check packages
-        run: python tool/ci_release.py check-assets --version "$VERSION" --platform macos
+        run: python "$RUNNER_TEMP/ci_release.py" check-assets --version "$VERSION" --platform macos
       - name: Packages
         uses: actions/upload-artifact@v7
         with:
@@ -265,6 +319,14 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Keep release controller from workflow commit
+        shell: bash
+        run: cp tool/ci_release.py "$RUNNER_TEMP/ci_release.py"
+      - name: Checkout exact planned commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
@@ -276,7 +338,7 @@ jobs:
       - name: Check all five packages
         env:
           VERSION: ${{ needs.plan.outputs.version }}
-        run: python tool/ci_release.py check-assets --version "$VERSION" --dir assets
+        run: python "$RUNNER_TEMP/ci_release.py" check-assets --version "$VERSION" --dir assets
   publish-nightly:
     needs: [plan, verify]
     if: needs.plan.outputs.publish == 'true' && needs.plan.outputs.channel == 'nightly'
@@ -287,6 +349,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          persist-credentials: false
+      - name: Keep release controller from workflow commit
+        shell: bash
+        run: cp tool/ci_release.py "$RUNNER_TEMP/ci_release.py"
+      - name: Checkout exact planned commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
       - uses: actions/setup-python@v7
         with:
@@ -299,12 +369,13 @@ jobs:
       - name: Publish pre-release
         env:
           GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ needs.plan.outputs.sha }}
           TAG: ${{ needs.plan.outputs.tag }}
           VERSION: ${{ needs.plan.outputs.version }}
           BASE_VERSION: ${{ needs.plan.outputs.base_version }}
         run: |
-          python tool/ci_release.py notes --base-version "$BASE_VERSION" --out notes.md --require
-          python tool/ci_release.py publish --channel nightly --tag "$TAG" --version "$VERSION" --notes-file notes.md --dir assets
+          python "$RUNNER_TEMP/ci_release.py" notes --base-version "$BASE_VERSION" --out notes.md --require
+          python "$RUNNER_TEMP/ci_release.py" publish --sha "$SOURCE_SHA" --channel nightly --tag "$TAG" --version "$VERSION" --notes-file notes.md --dir assets
   # Wie publish-nightly, aber im Environment "stable": Der andere Maintainer bestätigt hier,
   # dass er die Nightly selbst lange genug benutzt hat (E39). Zwei Jobs statt eines, weil
   # `environment` nicht je nach Kanal ausbleiben kann.
@@ -316,9 +387,20 @@ jobs:
     permissions:
       contents: write
       issues: write
+      pull-requests: read
+      checks: read
+      actions: read
     steps:
       - uses: actions/checkout@v7
         with:
+          persist-credentials: false
+      - name: Keep release controller from workflow commit
+        shell: bash
+        run: cp tool/ci_release.py "$RUNNER_TEMP/ci_release.py"
+      - name: Checkout exact planned commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
       - uses: actions/setup-python@v7
         with:
@@ -331,9 +413,40 @@ jobs:
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
+          NIGHTLY_TAG: ${{ needs.plan.outputs.nightly_tag }}
+          SOURCE_SHA: ${{ needs.plan.outputs.sha }}
           TAG: ${{ needs.plan.outputs.tag }}
           VERSION: ${{ needs.plan.outputs.version }}
           BASE_VERSION: ${{ needs.plan.outputs.base_version }}
         run: |
-          python tool/ci_release.py notes --base-version "$BASE_VERSION" --out notes.md --require
-          python tool/ci_release.py publish --channel stable --tag "$TAG" --version "$VERSION" --notes-file notes.md --dir assets
+          python "$RUNNER_TEMP/ci_release.py" notes --base-version "$BASE_VERSION" --out notes.md --require
+          python "$RUNNER_TEMP/ci_release.py" publish --sha "$SOURCE_SHA" --nightly-tag "$NIGHTLY_TAG" --channel stable --tag "$TAG" --version "$VERSION" --notes-file notes.md --dir assets
+
+  # Separat wiederholbar, falls nach erfolgreichem Release nur der PR scheitert.
+  bump-main:
+    needs: [plan, publish-stable]
+    if: needs.plan.outputs.publish == 'true' && needs.plan.outputs.nightly_tag != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Keep release controller from workflow commit
+        run: cp tool/ci_release.py "$RUNNER_TEMP/ci_release.py"
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          # Ein App-Token ermöglicht Checks am erzeugten PR. Ohne Token muss
+          # der Maintainer den PR selbst schließen und wieder öffnen, damit Checks starten.
+          token: ${{ secrets.RELEASE_PR_TOKEN || github.token }}
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Prepare next minor version on main through a PR
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PR_TOKEN || github.token }}
+          RELEASED: ${{ needs.plan.outputs.base_version }}
+        run: python "$RUNNER_TEMP/ci_release.py" bump-pr --released "$RELEASED"

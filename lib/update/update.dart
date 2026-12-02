@@ -38,6 +38,7 @@ import '../log.dart';
 import '../plattform/kindprozess.dart';
 import '../protokoll.dart';
 import 'updateliste.dart';
+import 'update_kanal.dart';
 
 /// Schalter auf der Kommandozeile: schaltet die Prüfung ab, auch wenn sie
 /// eingeschaltet ist. tool/neustart.sh gibt ihn mit, und über die
@@ -70,7 +71,7 @@ class _AdresseWeg implements Exception {}
 /// Abgebrochen durch die Lehrkraft; kein Fehler, keine Meldung nötig.
 class UpdateAbgebrochen implements Exception {}
 
-/// Eine Version, die neuer ist als die laufende.
+/// Eine angebotene Version, bei der Rückkehr auch älter als die laufende.
 class NeueVersion {
   NeueVersion({
     required this.version,
@@ -81,7 +82,7 @@ class NeueVersion {
     this.beschreibung = '',
   });
 
-  /// „0.9.5", ohne führendes „v".
+  /// „0.9.5" oder „0.13.0.20261124.1", ohne führendes „v".
   final String version;
 
   /// Adresse des Installers im Release.
@@ -194,9 +195,23 @@ UpdatePaket? updatePaket(
 /// Tags, E12); „github-v…" ist geduldet, weil die ersten Versionen so
 /// veröffentlicht wurden. Alles andere ergibt null --
 /// dann meldet die Prüfung, dass sie den Tag nicht lesen kann, statt zu
-/// raten.
+/// raten. Eine Nightly behält den Zusatz für die Paketnamen aus dem Release;
+/// in der Anzeige wird er numerisch geschrieben (E39).
 String? versionAusTag(String tag) =>
-    RegExp(r'^(?:github-)?v?(\d+(?:\.\d+)*)$').firstMatch(tag.trim())?.group(1);
+    RegExp(r'^(?:github-)?v?(\d+\.\d+\.\d+-nightly\.\d{8}\.\d+|\d+(?:\.\d+)*)$')
+        .firstMatch(tag.trim())?.group(1);
+
+/// Ein Release der Liste, das zu keinem Kanal gehört, etwa eine Sonderversion
+/// für eine Veranstaltung: Vorabversion, deren Tag [versionAusTag] nicht liest
+/// und der sich nicht als Nightly ausgibt. Die Nightly-Suche übergeht es, statt
+/// an ihm zu scheitern; seine Version wird nicht erraten.
+///
+/// Weiter gemeldet wird ein unlesbarer Tag, der einen Kanal beansprucht: bei
+/// einem vollen Release (Kanal Stabil) und bei allem, was „nightly“ im Namen
+/// trägt, gleich in welcher Schreibweise. Enthält die Liste nur Sonderreleases,
+/// gilt das wie eine leere Liste (E19: nächste Herkunft).
+bool _sonderrelease(Map<String, dynamic> release, String tag) =>
+    release['prerelease'] == true && !tag.toLowerCase().contains('nightly');
 
 /// Vergleicht zwei Versionen Zahl für Zahl: -1, 0 oder 1. Die Buildnummer
 /// hinter „+" zählt nicht mit, fehlende Stellen gelten als 0 („1.0" ist
@@ -211,8 +226,8 @@ String? versionAusTag(String tag) =>
 int versionVergleich(String a, String b) {
   final x = _zahlen(a);
   final y = _zahlen(b);
-  final na = _istNightly(a);
-  final nb = _istNightly(b);
+  final na = istNightly(a);
+  final nb = istNightly(b);
   if (na != nb) {
     for (var i = 0; i < 3; i++) {
       final links = i < x.length ? x[i] : 0;
@@ -231,7 +246,8 @@ int versionVergleich(String a, String b) {
 
 final _nightlyForm = RegExp(r'^\d+\.\d+\.\d+(?:-nightly)?\.\d{8}\.\d+$');
 
-bool _istNightly(String version) => _nightlyForm.hasMatch(version.split('+').first.trim());
+/// Erkennt die numerische App-Version ebenso wie den Nightly-Tag (E39).
+bool istNightly(String version) => _nightlyForm.hasMatch(version.split('+').first.trim());
 
 List<int> _zahlen(String version) => version
     .split('+')
@@ -302,8 +318,12 @@ class Update {
     this.installerAnfang = moocpInstallerAnfang,
     this.dateiPraefix = moocpDateiPraefix,
     this.protokollName = 'Update',
+    this.kanal = UpdateKanal.stabil,
+    Map<String, String>? etags,
+    Map<String, String>? seiten,
     this.paket,
-  });
+  }) : etags = etags ?? {},
+       seiten = seiten ?? {};
 
   final Protokoll protokoll;
   final Duration grenze;
@@ -312,6 +332,13 @@ class Update {
   final String dateiPraefix;
   final String protokollName;
   final UpdatePaket? paket;
+  final UpdateKanal kanal;
+
+  /// Gespeicherte ETags je Adresse, nach einer gültigen Antwort aktualisiert.
+  final Map<String, String> etags;
+
+  /// Die zu den ETags gehörigen Release-Seiten, einschließlich Weiter-Link.
+  final Map<String, String> seiten;
 
   HttpClient? _klient;
   bool _abgebrochen = false;
@@ -336,8 +363,10 @@ class Update {
 
   /// Fragt bei GitHub nach dem neuesten Release, Herkunft für Herkunft.
   /// Rückgabe: die neue Version, oder null, wenn die laufende schon die
-  /// neueste ist. Wirft [UpdateAdressenWeg], wenn keine Herkunft mehr taugt.
-  Future<NeueVersion?> pruefen(String eigene) async {
+  /// neueste ist. [rueckkehrStabil] bietet nur beim ausdrücklichen Wechsel
+  /// aus einer laufenden Nightly auch eine ältere stabile Version an.
+  /// Wirft [UpdateAdressenWeg], wenn keine Herkunft mehr taugt.
+  Future<NeueVersion?> pruefen(String eigene, {bool rueckkehrStabil = false}) async {
     // Vor der ersten Anfrage: Eine leere Liste würde sonst als „keine Herkunft
     // mehr“ gemeldet, also als Warnung, obwohl nichts gefragt wurde, und ein
     // Name, der keine Herkunft ist, ließe sich nicht zu einer Adresse machen.
@@ -345,34 +374,57 @@ class Update {
       throw UpdateFehler('Die hinterlegten Update-Adressen sind nicht brauchbar.');
     }
     final klient = _neuerKlient();
+    final neueEtags = Map<String, String>.of(etags);
+    final neueSeiten = Map<String, String>.of(seiten);
+    var gueltig = false;
     try {
-      HttpClientResponse? antwort;
+      Map<String, dynamic>? j;
+      String? version;
+      String? dateiVersion;
       for (final herkunft in quellen) {
         try {
-          antwort = await _holen(releaseAbfrage(herkunft), klient, download: false);
+          final abfrageAdresse = releaseAbfrage(herkunft, nightly: kanal == UpdateKanal.nightly);
+          final releases = await _releasesLesen(abfrageAdresse, herkunft, klient, neueEtags, neueSeiten);
+          for (final release in releases) {
+            if (release is! Map<String, dynamic>) throw UpdateFehler('GitHub hat unerwartet geantwortet.');
+            if (release['draft'] == true) continue;
+            final tag = release['tag_name'];
+            if (tag is! String) throw UpdateFehler('Das Release auf GitHub hat keinen Tag.');
+            final kandidat = versionAusTag(tag);
+            if (kandidat == null && kanal == UpdateKanal.nightly && _sonderrelease(release, tag)) {
+              protokoll.eintrag(Art.info, '$protokollName: Sonderrelease „$tag“ übergangen (kein Kanal-Tag)');
+              continue;
+            }
+            if (kandidat == null) {
+              throw UpdateFehler('Der Tag „$tag“ des Releases passt nicht zum Versionsschema.');
+            }
+            if (kanal == UpdateKanal.stabil &&
+                (release['prerelease'] == true || istNightly(kandidat))) {
+              continue;
+            }
+            if (version == null || versionVergleich(kandidat, version) > 0) {
+              j = release;
+              version = kandidat.replaceFirst('-nightly.', '.');
+              dateiVersion = kandidat;
+            }
+          }
+          if (j == null) throw _AdresseWeg();
           break;
         } on _AdresseWeg {
           protokoll.eintrag(Art.info, '$protokollName: kein Release unter $herkunft');
         }
       }
-      if (antwort == null) throw UpdateAdressenWeg();
-      final text = await antwort.transform(utf8.decoder).join().timeout(grenze);
-      final j = jsonDecode(text);
-      if (j is! Map<String, dynamic>) throw UpdateFehler('GitHub hat unerwartet geantwortet.');
-      final tag = j['tag_name'];
-      if (tag is! String) throw UpdateFehler('Das Release auf GitHub hat keinen Tag.');
-      final version = versionAusTag(tag);
-      if (version == null) {
-        throw UpdateFehler('Der Tag „$tag" des Releases passt nicht zum Schema „v0.9.4".');
-      }
-      if (versionVergleich(version, eigene) <= 0) {
+      if (j == null || version == null || dateiVersion == null) throw UpdateAdressenWeg();
+      final rueckkehr = rueckkehrStabil && kanal == UpdateKanal.stabil && istNightly(eigene);
+      if (!rueckkehr && versionVergleich(version, eigene) <= 0) {
+        gueltig = true;
         protokoll.eintrag(Art.info, '$protokollName: neueste Version ist $version, läuft bereits ($eigene)');
         return null;
       }
       final anhaenge = (j['assets'] as List?) ?? const [];
       final gesucht = paket;
       if (gesucht != null) {
-        final name = gesucht.dateiname(version);
+        final name = gesucht.dateiname(dateiVersion);
         final treffer = anhaenge.whereType<Map<String, dynamic>>().where((a) => a['name'] == name);
         if (treffer.isEmpty) {
           protokoll.eintrag(Art.info, '$protokollName: Version $version hat kein Paket $name für dieses System');
@@ -385,17 +437,19 @@ class Update {
           throw UpdateFehler('Die Adresse des Pakets ist nicht erlaubt ($grund).');
         }
         protokoll.eintrag(Art.info, '$protokollName: Version $version verfügbar (läuft: $eigene)');
-        return NeueVersion(
+        final neu = NeueVersion(
           version: version,
           datei: adresse,
           dateiname: name,
           beschreibung: (j['body'] as String?)?.trim() ?? '',
         );
+        gueltig = true;
+        return neu;
       }
-      final anhang = releaseDatei(anhaenge, version, anfang: installerAnfang);
+      final anhang = releaseDatei(anhaenge, dateiVersion, anfang: installerAnfang);
       if (anhang == null) {
         throw UpdateFehler(
-            'Im Release $version liegt kein Installer (${installerName(version, anfang: installerAnfang)}).');
+            'Im Release $version liegt kein Installer (${installerName(dateiVersion, anfang: installerAnfang)}).');
       }
       final adresse = Uri.parse(anhang['browser_download_url'] as String);
       final grund = updateGesperrt(adresse, download: true, quellen: quellen);
@@ -405,7 +459,7 @@ class Update {
       }
       final pruefsumme = anhang['digest'];
       protokoll.eintrag(Art.info, '$protokollName: Version $version verfügbar (läuft: $eigene)');
-      return NeueVersion(
+      final neu = NeueVersion(
         version: version,
         datei: adresse,
         dateiname: anhang['name'] as String,
@@ -413,6 +467,8 @@ class Update {
         pruefsumme: pruefsumme is String ? pruefsumme : null,
         beschreibung: (j['body'] as String?)?.trim() ?? '',
       );
+      gueltig = true;
+      return neu;
     } on UpdateFehler {
       rethrow;
     } on UpdateAbgebrochen {
@@ -420,9 +476,86 @@ class Update {
     } catch (e, st) {
       throw _fehler('Abfrage', e, st);
     } finally {
+      // Erst eine vollständig ausgewertete Antwort darf spätere 304 tragen.
+      if (gueltig) {
+        etags
+          ..clear()
+          ..addAll(neueEtags);
+        seiten
+          ..clear()
+          ..addAll(neueSeiten);
+      }
       klient.close();
       _klient = null;
     }
+  }
+
+  /// Die Reihenfolge bei GitHub ist kein Versionsvergleich. Auch spätere
+  /// Seiten zählen; nur fortlaufende Seiten derselben Herkunft sind erlaubt.
+  Future<List<dynamic>> _releasesLesen(Uri adresse, String herkunft, HttpClient klient,
+      Map<String, String> neueEtags, Map<String, String> neueSeiten) async {
+    final releases = <dynamic>[];
+    var seite = 1;
+    while (true) {
+      final antwort = await _holen(adresse, klient, download: false);
+      final Map<String, dynamic> stand;
+      if (antwort.statusCode == HttpStatus.notModified) {
+        await antwort.drain<void>();
+        final gespeichert = _gespeicherteSeite(adresse);
+        if (gespeichert == null) throw UpdateFehler('GitHub meldet eine unveränderte Seite ohne gespeicherten Inhalt.');
+        stand = gespeichert;
+      } else {
+        stand = {
+          'inhalt': jsonDecode(await antwort.transform(utf8.decoder).join().timeout(grenze)),
+          'link': antwort.headers.value('link') ?? '',
+        };
+        final etag = antwort.headers.value(HttpHeaders.etagHeader);
+        if (etag == null) {
+          neueEtags.remove(adresse.toString());
+          neueSeiten.remove(adresse.toString());
+        } else {
+          neueEtags[adresse.toString()] = etag;
+          neueSeiten[adresse.toString()] = jsonEncode(stand);
+        }
+      }
+      final inhalt = stand['inhalt'];
+      if (kanal == UpdateKanal.stabil) return [inhalt];
+      if (inhalt is! List) throw UpdateFehler('GitHub hat unerwartet geantwortet.');
+      releases.addAll(inhalt);
+      final link = antwort.headers.value('link') ?? (stand['link'] as String);
+      final weiter = RegExp(r'<([^>]+)>;\s*rel="next"').firstMatch(link)?.group(1);
+      if (weiter == null) {
+        if (link.contains('rel="next"')) {
+          throw UpdateFehler('GitHub nennt eine unerwartete nächste Release-Seite.');
+        }
+        return releases;
+      }
+      final erwartet = releaseAbfrage(herkunft, nightly: true, seite: ++seite);
+      final hinweis = Uri.tryParse(weiter);
+      // GitHub nennt hier auch /repositories/<id>. Das ist nur ein Signal:
+      // Angefragt wird weiterhin unsere eigene, herkunftsgebundene Adresse.
+      final numerisch = hinweis != null && RegExp(r'^/repositories/[0-9]+/releases$').hasMatch(hinweis.path) &&
+          hinweis.replace(path: erwartet.path) == erwartet;
+      if (hinweis != erwartet && !numerisch) {
+        throw UpdateFehler('GitHub nennt eine unerwartete nächste Release-Seite.');
+      }
+      adresse = erwartet;
+    }
+  }
+
+  Map<String, dynamic>? _gespeicherteSeite(Uri adresse) {
+    final text = seiten[adresse.toString()];
+    if (text == null) return null;
+    try {
+      final stand = jsonDecode(text);
+      if (stand is Map<String, dynamic> && stand['link'] is String &&
+          (stand['inhalt'] is Map<String, dynamic> || stand['inhalt'] is List)) {
+        return stand;
+      }
+    } on FormatException {
+      // Ohne brauchbaren Inhalt muss GitHub die Seite vollständig liefern.
+    }
+    return null;
   }
 
   /// Holt den Installer ins Temp-Verzeichnis und gibt die Datei zurück.
@@ -500,9 +633,16 @@ class Update {
       }
       final anfrage = await klient.getUrl(uri).timeout(grenze);
       anfrage.followRedirects = false;
-      if (!download) anfrage.headers.set(HttpHeaders.acceptHeader, 'application/vnd.github+json');
+      if (!download) {
+        anfrage.headers.set(HttpHeaders.acceptHeader, 'application/vnd.github+json');
+        final etag = etags[uri.toString()];
+        if (etag != null && _gespeicherteSeite(uri) != null) {
+          anfrage.headers.set(HttpHeaders.ifNoneMatchHeader, etag);
+        }
+      }
       final antwort = await anfrage.close().timeout(grenze);
       protokoll.eintrag(Art.info, '$protokollName: GET ${_kurz(uri)} → ${antwort.statusCode}');
+      if (!download && antwort.statusCode == HttpStatus.notModified) return antwort;
       if (antwort.statusCode >= 300 && antwort.statusCode < 400) {
         final ort = antwort.headers.value(HttpHeaders.locationHeader);
         await antwort.drain<void>();
@@ -601,7 +741,9 @@ Future<void> updateStandMelden(Einstellungen einstellungen, String eigene, Proto
   } catch (_) {
     // Dann steht es beim nächsten Start noch einmal da; harmlos.
   }
-  if (versionVergleich(eigene, erwartet) >= 0) {
+  // Auch eine Rückkehr kann scheitern: Eine höhere laufende Version ist
+  // kein Nachweis, dass das angeforderte Ziel installiert wurde.
+  if (versionVergleich(eigene, erwartet) == 0) {
     protokoll.eintrag(Art.info, 'Update: auf Version $eigene aktualisiert');
   } else {
     protokoll.eintrag(

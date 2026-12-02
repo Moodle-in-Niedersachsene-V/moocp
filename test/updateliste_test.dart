@@ -19,13 +19,23 @@ void main() {
 
     test('die Umleitung eines umgezogenen Repositorys nicht', () {
       expect(sperre('https://api.github.com/repositories/401025/releases/latest'), isNotNull);
+      expect(sperre('https://api.github.com/repositories/401025/releases?page=2'), isNotNull);
+    });
+
+    test('Release-Liste nur für die hinterlegten Herkünfte', () {
+      expect(sperre('https://api.github.com/repos/topse/moocp/releases'), isNull);
+      expect(sperre('https://api.github.com/repos/Moodle-in-Niedersachsene-V/moocp/releases'), isNull);
+      expect(sperre('https://api.github.com/repos/fremd/moocp/releases'), isNotNull);
+      expect(sperre('https://api.github.com/repos/topse/moocp/releases?x=1'), isNotNull);
+      expect(sperre('https://api.github.com/repos/topse/moocp/releases?page=2'), isNull);
+      expect(sperre('https://api.github.com/repos/fremd/moocp/releases?page=2'), isNotNull);
+      expect(sperre('https://api.github.com/repos/topse/moocp/releases?page=0'), isNotNull);
+      expect(sperre('https://api.github.com/repos/topse/moocp/releases?page=2&x=1'), isNotNull);
     });
 
     test('alles andere bei GitHub nicht', () {
-      // Ein anderes Repository, eine Liste aller Releases, die Suche nach
-      // Nutzern: Für die Update-Prüfung braucht es nichts davon.
+      // Andere Repositorys und die Suche nach Nutzern bleiben gesperrt.
       expect(sperre('https://api.github.com/repos/fremd/moocp/releases/latest'), isNotNull);
-      expect(sperre('https://api.github.com/repos/topse/moocp/releases'), isNotNull);
       expect(sperre('https://api.github.com/repos/topse/moocp/releases/latest?x=1'), isNotNull);
       expect(sperre('https://api.github.com/users/topse'), isNotNull);
     });

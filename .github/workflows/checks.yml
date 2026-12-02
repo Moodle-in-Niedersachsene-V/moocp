@@ -9,12 +9,12 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, edited]
   push:
-    branches: [main]
+    branches: [main, 'release/**']
 permissions:
   contents: read
 concurrency:
-  # Pull Requests: der neue Lauf ersetzt den alten. Pushes auf `main`: je Commit eine
-  # eigene Gruppe, damit kein Commit ohne Prüfung bleibt (eine Nightly verlangt sie).
+  # Pull Requests: der neue Lauf ersetzt den alten. Pushes auf `main` und `release/**`: je Commit eine
+  # eigene Gruppe, damit kein Commit ohne Prüfung bleibt (Nightlies und Hotfixes verlangen sie).
   group: checks-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:

@@ -299,9 +299,23 @@ _Englisch_: AI session
 _Nicht zu verwechseln mit_: Moodle-Sitzung.
 
 **Moodle-Sitzung**
-Die Anmeldung bei Moodle, die die App über ein Sitzungscookie hält. Läuft sie ab, meldet sich die App neu an.
+Die Anmeldung bei Moodle, die die App über ein Sitzungscookie hält. Läuft sie ab, meldet sich die App mit Benutzername und Passwort neu an; nach einer SSO-Anmeldung muss sich die Lehrkraft selbst neu anmelden.
 _Englisch_: Moodle session
 _Nicht zu verwechseln mit_: KI-Sitzung.
+
+**Anmeldeart**
+Wie sich ein Instanzprofil bei Moodle anmeldet: mit Benutzername und Passwort in der App oder per SSO-Anmeldung über die Moodle-Seite.
+_Englisch_: sign-in method
+
+**SSO-Anmeldung**
+Die Anmeldung über einen Knopf auf der Anmeldeseite von Moodle, der zu einem anderen Anbieter führt (etwa IServ, Bildungscloud oder ein anderer OpenID-Connect-Anbieter). Die Lehrkraft meldet sich in einem Browser an, den die App startet und danach schließt; den Knopf drückt sie selbst. Ein Passwort kennt die App dabei nicht.
+_Englisch_: SSO sign-in
+_Vermeiden_: OIDC-Login, Webanmeldung
+
+**Anmeldung aufrechterhalten**
+Die Wahl der Lehrkraft, dass die App eine Moodle-Sitzung nach SSO-Anmeldung am Leben hält, solange die App läuft. Gespeichert wird dabei nichts; nach einem Neustart der App meldet sie sich neu an.
+_Englisch_: keep session alive
+_Nicht zu verwechseln mit_: Anmeldedaten speichern (bei Benutzername und Passwort).
 
 ## Versionen und Updates
 

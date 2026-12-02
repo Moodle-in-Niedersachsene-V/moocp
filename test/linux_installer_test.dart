@@ -104,13 +104,16 @@ void main() {
     w = neu();
     // Ein echtes Programm als Brücke: Nur die Datei eines laufenden Programms
     // lässt sich nicht überschreiben („Text file busy“), ein Skript schon.
+    // Die Shell, nicht `sleep`: Wo `sleep` zu einem Sammelprogramm gehört
+    // (uutils), erkennt es sich am eigenen Namen und beendet sich umbenannt.
     final paket = File(p.join(w.quelle.path, 'moocp-bruecke'));
-    File('/bin/sleep').copySync(paket.path);
+    File('/bin/sh').copySync(paket.path);
     Process.runSync('chmod', ['755', paket.path]);
     installieren(quelle: w.quelle.path, ziel: w.ziel, orte: w.orte, version: '1');
     final bruecke = p.join(w.ziel, 'moocp-bruecke');
     Process.runSync('chmod', ['755', bruecke]);
-    final laeuft = await Process.start(bruecke, ['60']);
+    // `read` wartet auf die offene Eingabe, bis der Test den Prozess beendet.
+    final laeuft = await Process.start(bruecke, ['-c', 'read zeile']);
     addTearDown(laeuft.kill);
     File(p.join(w.ziel, 'meine-notiz.txt')).writeAsStringSync('bleibt');
     final neueBytes = [...paket.readAsBytesSync(), 0];

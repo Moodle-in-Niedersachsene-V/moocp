@@ -15,13 +15,23 @@ import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 
+import 'hilfen/basispfad.dart';
+
 /// Ein Moodle, das Anmeldung, ein paar erlaubte Seiten und einen Download kann
 /// und alles Angefragte mitschreibt.
 class _Moodle {
+  _Moodle(this.basispfad);
+
+  /// Der Basispfad, unter dem das Doppel antwortet (E40); außerhalb 404.
+  final String basispfad;
   late final HttpServer server;
   late final Uri basis;
 
-  /// Jede Anfrage, die den Server erreicht hat: `GET /pfad?query`.
+  /// Schema, Rechner und Port, ohne Basispfad.
+  String get herkunft => 'http://127.0.0.1:${server.port}';
+
+  /// Jede Anfrage, die den Server erreicht hat: `GET /pfad?query` als
+  /// Moodle-Pfad, ohne Basispfad; eine außerhalb als `GET außerhalb /…`.
   final angefragt = <String>[];
   var eingeloggt = false;
   var abbrechen = false;
@@ -33,15 +43,17 @@ class _Moodle {
 
   Future<void> starten() async {
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    basis = Uri.parse('http://127.0.0.1:${server.port}');
+    basis = Uri.parse('http://127.0.0.1:${server.port}$basispfad');
     server.listen(_bedienen);
   }
 
   Future<void> _bedienen(HttpRequest req) async {
     await req.drain<void>();
-    angefragt.add('${req.method} ${req.uri}');
+    final adresse = moodleAdresseVon(req, basispfad);
+    angefragt.add(adresse == null ? '${req.method} außerhalb ${req.uri}' : '${req.method} $adresse');
     final r = req.response;
     final q = req.uri.queryParameters;
+    final b = basispfad;
 
     Future<void> html(String text, {int status = 200}) {
       r
@@ -58,12 +70,12 @@ class _Moodle {
       return r.close();
     }
 
-    switch (req.uri.path) {
+    switch (adresse?.split('?').first) {
       case '/login/index.php':
-        if (req.method == 'POST') return r.redirect(Uri.parse('/login/index.php?testsession=1'), status: 303);
+        if (req.method == 'POST') return r.redirect(Uri.parse('$b/login/index.php?testsession=1'), status: 303);
         if (q.containsKey('testsession')) {
           eingeloggt = true;
-          return r.redirect(Uri.parse('/my/'), status: 303);
+          return r.redirect(Uri.parse('$b/my/'), status: 303);
         }
         return html(
           eingeloggt
@@ -90,7 +102,18 @@ class _Moodle {
         }
         return html('<html>Kurs 12 {"sesskey":"abc123"}</html>');
       case '/course/view.php':
-        if (q['id'] == '13') return r.redirect(Uri.parse('/user/profile.php?id=5'), status: 302);
+        if (q['id'] == '13') return r.redirect(Uri.parse('$b/user/profile.php?id=5'), status: 302);
+        // Umleitungen aus der Instanz hinaus und auf gesperrte Ziele, als
+        // ganze Adresse (E40).
+        if (q['id'] == '14') return r.redirect(Uri.parse('$herkunft/course/view.php?id=12'), status: 302);
+        if (q['id'] == '15') return r.redirect(Uri.parse('$herkunft${b}2/course/view.php?id=12'), status: 302);
+        if (q['id'] == '16') return r.redirect(Uri.parse('$herkunft$b/pluginfile.php/1/user/icon/boost/f1'), status: 302);
+        if (q['id'] == '17') return r.redirect(Uri.parse('$herkunft$b/grade/report/grader/index.php?id=12'), status: 302);
+        if (q['id'] == '18') {
+          r.statusCode = 302;
+          r.headers.set('location', '$herkunft$b/%2e%2e/course/view.php?id=12');
+          return r.close();
+        }
         return html('<html>Kurs</html>');
       case '/mod/book/move.php':
         return html('<html>Buch</html>');
@@ -111,6 +134,12 @@ class _Moodle {
 }
 
 void main() {
+  for (final basispfad in basispfade) {
+    group(unterBasispfad(basispfad), () => _tests(basispfad));
+  }
+}
+
+void _tests(String basispfad) {
   late _Moodle moodle;
   late Protokoll protokoll;
   late MoodleZugang zugang;
@@ -120,7 +149,7 @@ void main() {
   List<String> zeilen() => [for (final e in protokoll.eintraege) '${e.art.name}: ${e.text}'];
 
   setUp(() async {
-    moodle = _Moodle();
+    moodle = _Moodle(basispfad);
     await moodle.starten();
     protokoll = Protokoll();
     zugang = await MoodleZugang.fuerTest(protokoll, moodle.basis, benutzer: 'e.mustermann', passwort: 'geheim');
@@ -415,6 +444,80 @@ void main() {
       expect((fehler! as MoodleFehler).meldung, 'Gesperrt: fremder Rechner oder kein https (fremd.example).');
       expect(zeilen(), isEmpty);
       expect(moodle.angefragt, isEmpty);
+    });
+  });
+
+  group('absolute Adressen durch den Zugang (E40)', () {
+    /// Die wwwroot des Doppels als Text, mit Basispfad.
+    String w() => '${moodle.basis}';
+
+    Future<String> gesperrt(Future<Object?> anfrage) async {
+      try {
+        await anfrage;
+      } on AnfrageGesperrt catch (e) {
+        return e.meldung;
+      }
+      fail('Die Anfrage hätte gesperrt sein müssen.');
+    }
+
+    test('eine eigene absolute Adresse: wie der Moodle-Pfad, das Protokoll nennt ihn ohne Basispfad', () async {
+      await zugang.lesen('${w()}/course/view.php?id=12');
+      expect(zeilen(), ['moodle: GET /course/view.php?id=12 → 200']);
+      expect(moodle.angefragt, ['GET /course/view.php?id=12']);
+    });
+
+    test('Sperrliste: Profilbilder und Dateien unter user/ und Bewertungen bleiben gesperrt, auch als Download', () async {
+      for (final a in [
+        '/pluginfile.php/1/user/icon/boost/f1',
+        '/pluginfile.php/1/user/private/datei.pdf',
+        '/grade/report/grader/index.php?id=12',
+        '/grade/report/user/index.php?id=12',
+      ]) {
+        expect(await gesperrt(zugang.lesen('${w()}$a')), contains('Datenschutz'), reason: a);
+      }
+      expect(
+        await gesperrt(zugang.herunterladen('${w()}/pluginfile.php/1/user/private/datei.pdf', File(p.join(ordner.path, 'x')))),
+        contains('Datenschutz'),
+      );
+      expect(zeilen(), everyElement(startsWith('gesperrt: Datenschutz-Sperre: GET /')));
+      if (basispfad.isNotEmpty) expect(zeilen().join('\n'), isNot(contains(basispfad)), reason: 'A4: Moodle-Pfade');
+      expect(moodle.angefragt, isEmpty);
+    });
+
+    test('doppelter Basispfad: /schule/schule/… ist nicht /schule/…, nichts geht hinaus', () async {
+      for (final a in ['${w()}/schule/course/view.php?id=12', '/schule/course/view.php?id=12']) {
+        expect(await gesperrt(zugang.lesen(a)), contains('nicht auf der Positivliste'), reason: a);
+      }
+      expect(moodle.angefragt, isEmpty);
+    });
+
+    test('außerhalb der wwwroot: anderer Ordner, Port, Schema, Benutzerkennung, Pfad nicht in Normalform', () async {
+      final h = moodle.herkunft;
+      final port = moodle.server.port;
+      for (final a in [
+        if (basispfad.isNotEmpty) '$h/course/view.php?id=12',
+        '$h${basispfad}2/course/view.php?id=12',
+        'http://127.0.0.1:${port + 1}$basispfad/course/view.php?id=12',
+        'https://127.0.0.1:$port$basispfad/course/view.php?id=12',
+        'http://e.mustermann@127.0.0.1:$port$basispfad/course/view.php?id=12',
+        '${w()}/%2e%2e/course/view.php?id=12',
+        '${w()}/%252e%252e/course/view.php?id=12',
+        '${w()}/a/../course/view.php?id=12',
+        '${w()}//course/view.php?id=12',
+        '${w()}/course%2Fview.php?id=12',
+      ]) {
+        expect(await gesperrt(zugang.lesen(a)), contains('außerhalb dieser Moodle-Instanz'), reason: a);
+      }
+      expect(zeilen(), isEmpty);
+      expect(moodle.angefragt, isEmpty);
+    });
+
+    test('Umleitungen: ein Ziel außerhalb oder auf der Sperrliste wird nie gefragt', () async {
+      for (final id in [if (basispfad.isNotEmpty) '14', '15', '16', '17', '18']) {
+        moodle.angefragt.clear();
+        await expectLater(zugang.lesen('/course/view.php?id=$id'), throwsA(isA<AnfrageGesperrt>()), reason: id);
+        expect(moodle.angefragt, ['GET /course/view.php?id=$id'], reason: id);
+      }
     });
   });
 }

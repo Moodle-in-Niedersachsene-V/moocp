@@ -171,6 +171,9 @@ Future<void> weitereProfileAnmelden(
     final profil = instanz.dienst.profil;
     if (identical(instanz, sichtbar) || instanz.moodle.angemeldet) continue;
     if (profil.adresse.isEmpty || Testzugang.fuer(profil) != null) continue;
+    // Ein SSO-Profil meldet nie von selbst an: Der Browser öffnet sich nur auf
+    // einen Klick der Lehrkraft (E41).
+    if (profil.anmeldeart == Anmeldeart.sso) continue;
     final protokoll = instanz.dienst.protokoll;
     final Anmeldedaten d;
     try {

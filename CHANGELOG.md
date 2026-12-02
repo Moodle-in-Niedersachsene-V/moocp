@@ -1,6 +1,7 @@
 # Changelog
 
 ## 0.13.0
+- Anmeldung: Pro Moodle-Instanz lässt sich „Über die Moodle-Seite" als Anmeldeart wählen; die App erkennt Anbieter-Knöpfe auf der Anmeldeseite, schlägt sie vor und weist bei einem abgelehnten Passwort darauf hin.
 - Linux: Ein Update mit dem Installer scheitert nicht mehr, wenn ein KI-Werkzeug die Verbindung zu moocp noch offen hält.
 - Updates: Eine Sonderversion auf GitHub verhindert nicht mehr, dass Testversionen (Nightly) gefunden werden.
 - Updates: Rückkehr von Nightly zu Stabil auch mit kleinerer Versionsnummer; nach Fehlern oder Abbruch erneut aus den Einstellungen versuchen.

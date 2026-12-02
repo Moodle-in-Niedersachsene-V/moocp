@@ -15,6 +15,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path/path.dart' as p;
 import 'package:window_manager/window_manager.dart';
 
+import 'anmeldeart_bereich.dart';
 import 'anmeldedaten.dart';
 import 'plattform/linux_schluesselbund.dart' show SchluesselbundFehler;
 import 'anmeldung.dart';
@@ -34,6 +35,7 @@ import 'log.dart';
 import 'mcp/bruecke.dart' show profilAusArgumenten;
 import 'mcp/kanal.dart';
 import 'mcp/mcp_dienst.dart';
+import 'moodle/anmeldeseite.dart';
 import 'moodle/instanzen.dart';
 import 'moodle/lernsituation_pruefung.dart' show schucuVorlagenDateien, schucuVorlagenOrdner;
 import 'moodle/moodle_zugang.dart';
@@ -689,6 +691,13 @@ class _HauptseiteState extends State<Hauptseite> {
   /// Haken „Anmeldedaten speichern" (anmeldedaten.dart).
   bool _merken = false;
 
+  /// Was die Erkennung auf der Anmeldeseite der Adresse im Feld gefunden hat
+  /// (E41); null, solange nichts erkannt ist. Dient nur dem Vorschlag der
+  /// Anmeldeart: Die App öffnet nie einen erkannten Knopf.
+  Anmeldeseite? _erkannt;
+  bool _erkennt = false;
+  final _adressFokus = FocusNode();
+
   /// Die Herkunft, für die das Passwort im Feld aus dem Speicher geladen wurde
   /// (anmeldedaten.dart); null, wenn die Lehrkraft es selbst getippt hat oder
   /// das Feld leer ist. Ändert sich die Herkunft der Adresse im Feld, geht das
@@ -744,6 +753,9 @@ class _HauptseiteState extends State<Hauptseite> {
   @override
   void initState() {
     super.initState();
+    _adressFokus.addListener(() {
+      if (!_adressFokus.hasFocus) _erkennen();
+    });
     _fensterAnmelden();
     widget.protokoll.addListener(_aktualisieren);
     _fokusAbo = widget.fokus?.listen((_) => _fensterZeigen());
@@ -1181,6 +1193,8 @@ class _HauptseiteState extends State<Hauptseite> {
   Future<void> _gespeichertAnmelden() async {
     final instanz = _aktiv;
     final profil = _profil;
+    // Ein SSO-Profil speichert nichts und meldet nie von selbst an (E41).
+    if (profil.anmeldeart == Anmeldeart.sso) return;
     bool zielIstAktiv() =>
         mounted && identical(_aktiv, instanz) && identical(_profil, profil);
     final Anmeldedaten d;
@@ -1554,6 +1568,11 @@ class _HauptseiteState extends State<Hauptseite> {
         identical(_profil, profil);
     if (!await _einrichtungPruefen()) return;
     if (!zielIstAktiv()) return;
+    // Ein SSO-Profil speichert nichts und meldet nie von selbst an (E41).
+    if (profil.anmeldeart == Anmeldeart.sso) {
+      setState(() => _erkannt = null);
+      return;
+    }
     final Anmeldedaten d;
     try {
       final geladen = await gespeicherteAnmeldedatenVerwenden(
@@ -1715,6 +1734,7 @@ class _HauptseiteState extends State<Hauptseite> {
     if (abo != null) _appFenster()?.removeListener(abo);
     widget.protokoll.removeListener(_aktualisieren);
     _fokusAbo?.cancel();
+    _adressFokus.dispose();
     _adresse.dispose();
     _benutzer.dispose();
     _passwort.dispose();
@@ -1864,6 +1884,59 @@ class _HauptseiteState extends State<Hauptseite> {
         'Gespeichertes Passwort nicht verworfen: Speicher nicht erreichbar (${e.runtimeType})',
       );
     }
+  }
+
+  /// Liest die Anmeldeseite der Adresse im Feld, wenn die Lehrkraft das Feld
+  /// verlässt (nicht bei jedem Tastendruck), und merkt sich, was sie anbietet.
+  /// Ein Fehler (nicht erreichbar, keine Seite) heißt nur: kein Vorschlag.
+  Future<void> _erkennen() async {
+    final adresse = _adresse.text.trim();
+    final uri = Uri.tryParse(adresse);
+    if (_moodle.angemeldet || _beschaeftigt || _erkennt || uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+      return;
+    }
+    final instanz = _aktiv;
+    setState(() => _erkennt = true);
+    Anmeldeseite? gefunden;
+    try {
+      gefunden = await instanz.moodle.anmeldeseitePruefen(adresse);
+    } catch (e) {
+      widget.protokoll.eintrag(Art.info, 'Anmeldeseite nicht geprüft (${e.runtimeType})');
+    }
+    if (!mounted) return;
+    setState(() {
+      _erkennt = false;
+      // Hat die Lehrkraft inzwischen Profil oder Adresse gewechselt, gilt der Fund nicht mehr.
+      if (identical(_aktiv, instanz) && _adresse.text.trim() == adresse) _erkannt = gefunden;
+    });
+  }
+
+  /// Wechselt die Anmeldeart des aktiven Profils und speichert sie mit dem
+  /// Profil. Nichts davon betrifft gespeicherte Anmeldedaten: Wer zurückwechselt,
+  /// findet sie wie zuvor.
+  Future<void> _anmeldeartWechseln(Anmeldeart art) async {
+    if (_moodle.angemeldet || art == _profil.anmeldeart) return;
+    _profilSetzen(_profil.mitAnmeldeart(art));
+    setState(() {
+      _meldung = null;
+      if (art == Anmeldeart.sso) _passwort.clear();
+    });
+    await widget.einstellungen.speichern();
+  }
+
+  Future<void> _aufrechterhaltenAendern(bool an) async {
+    _profilSetzen(_profil.mitAnmeldeart(_profil.anmeldeart, sitzungAufrechterhalten: an));
+    setState(() {});
+    await widget.einstellungen.speichern();
+  }
+
+  /// Ersetzt das aktive Profil in den Einstellungen und im Dienst. Beim ersten
+  /// Start gibt es noch kein gespeichertes Profil; dann ist dieses das erste.
+  void _profilSetzen(Profil profil) {
+    widget.einstellungen.profile = widget.einstellungen.profile.isEmpty
+        ? <Profil>[profil]
+        : [for (final x in widget.einstellungen.profile) x.kennung == profil.kennung ? profil : x];
+    _aktiv.dienst.profil = profil;
   }
 
   void _abmelden() {
@@ -2037,7 +2110,9 @@ class _HauptseiteState extends State<Hauptseite> {
                 _karte('Moodle-Anmeldung', [
                   TextField(
                     controller: _adresse,
+                    focusNode: _adressFokus,
                     onChanged: (_) {
+                      _erkannt = null;
                       if (_fremdesPasswortEntfernen()) setState(() {});
                     },
                     enabled: !_beschaeftigt && !_moodle.angemeldet,
@@ -2046,6 +2121,19 @@ class _HauptseiteState extends State<Hauptseite> {
                       hintText: 'https://…',
                     ),
                   ),
+                  const SizedBox(height: 8),
+                  AnmeldeartBereich(
+                    art: _profil.anmeldeart,
+                    erkannt: _erkannt,
+                    erkennungLaeuft: _erkennt,
+                    angemeldet: angemeldet,
+                    sitzungAufrechterhalten: _profil.sitzungAufrechterhalten,
+                    aufWechsel: _anmeldeartWechseln,
+                    aufAufrechterhalten: _aufrechterhaltenAendern,
+                    // Den Browser für die Anmeldung gibt es erst mit #219.
+                    aufBrowserAnmelden: null,
+                  ),
+                  if (_profil.anmeldeart == Anmeldeart.passwort) ...[
                   TextField(
                     controller: _benutzer,
                     decoration: const InputDecoration(
@@ -2066,12 +2154,14 @@ class _HauptseiteState extends State<Hauptseite> {
                       }
                     },
                   ),
+                  ],
                   const SizedBox(height: 12),
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
+                      if (_profil.anmeldeart == Anmeldeart.passwort) ...[
                       InkWell(
                         onTap: _beschaeftigt
                             ? null
@@ -2095,6 +2185,7 @@ class _HauptseiteState extends State<Hauptseite> {
                             : _anmelden,
                         child: Text(_beschaeftigt ? 'Melde an …' : 'Anmelden'),
                       ),
+                      ],
                       OutlinedButton(
                         onPressed: angemeldet ? _abmelden : null,
                         child: const Text('Abmelden'),
@@ -2115,6 +2206,7 @@ class _HauptseiteState extends State<Hauptseite> {
                       child: Text(_meldung!),
                     ),
                   const SizedBox(height: 8),
+                  if (_profil.anmeldeart == Anmeldeart.passwort)
                   Text(
                     'Ohne Haken bleiben Benutzername und Passwort nur im Arbeitsspeicher, solange '
                     'die App läuft -- für die automatische Neuanmeldung, wenn die Sitzung abläuft. '

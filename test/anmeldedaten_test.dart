@@ -249,6 +249,36 @@ void main() {
       expect(gesendet, ['q|$a:443/|geheim-q']);
     });
 
+    test('der Start meldet ein SSO-Profil nie an, auch mit gespeichertem Passwort', () async {
+      Instanz instanz(String kennung, Anmeldeart art) {
+        final protokoll = Protokoll();
+        final freigaben = Freigaben(protokoll);
+        final moodle = MoodleZugang(protokoll);
+        final profil = Profil(kennung: kennung, name: kennung, adresse: a, port: 47811, mcpName: kennung, anmeldeart: art);
+        return Instanz(
+          moodle,
+          freigaben,
+          McpDienst(Einstellungen(), moodle, protokoll, freigaben, 'test-arbeitsordner', profil: profil),
+        );
+      }
+
+      await Anmeldedaten.speichern('e.mustermann', 'geheim-p', adresse: a, kennung: 'p');
+      await Anmeldedaten.speichern('e.mustermann', 'geheim-q', adresse: a, kennung: 'q');
+      final gelesen = <String>[];
+      final gesendet = <String>[];
+      await weitereProfileAnmelden(
+        [instanz('s', Anmeldeart.passwort), instanz('p', Anmeldeart.sso), instanz('q', Anmeldeart.passwort)],
+        sichtbar: instanz('s', Anmeldeart.passwort),
+        laden: (profil) {
+          gelesen.add(profil.kennung);
+          return Anmeldedaten.laden(kennung: profil.kennung, adresse: profil.adresse);
+        },
+        anmelden: (i, adresse, benutzer, passwort) async => gesendet.add(i.dienst.profil.kennung),
+      );
+      expect(gelesen, isNot(contains('p')), reason: 'das Passwort eines SSO-Profils wird nicht einmal gelesen');
+      expect(gesendet, ['q']);
+    });
+
     test('Umbenennen behält die Bindung: sie hängt an der Kennung, nicht am Namen', () async {
       await Anmeldedaten.speichern('e.mustermann', 'geheim', adresse: a, kennung: 'profil-1');
       final umbenannt = Profil(kennung: 'profil-1', name: 'Neuer Name', adresse: a, port: 47811, mcpName: 'x');

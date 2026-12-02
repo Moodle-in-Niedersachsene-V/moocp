@@ -39,11 +39,13 @@ import '../protokoll.dart';
 import '../einstellungen_ort.dart';
 import 'package:path/path.dart' as p;
 import '../testschalter.dart';
+import 'anmelde_browser.dart' show AnmeldeBrowserStarter;
 import 'anmeldeseite.dart';
 import 'browserliste.dart';
 import 'sicherung_regeln.dart';
 import 'wiederherstellung_regeln.dart';
 import 'sperrliste.dart';
+import 'sso_anmeldung.dart';
 
 class MoodleFehler implements Exception {
   MoodleFehler(this.meldung);
@@ -113,6 +115,17 @@ class MoodleAnmeldungAbgelehnt extends MoodleFehler {
 
 /// Die Sitzung lief während eines Schreibvorgangs ab. Neu angemeldet ist
 /// bereits; der Vorgang muss von vorn beginnen (frisches Formular).
+/// Die Sitzung einer SSO-Anmeldung (E41) ist abgelaufen. Ein Passwort gibt es
+/// nicht, mit dem die App sich neu anmelden könnte; die Lehrkraft meldet sich im
+/// Browser neu an.
+class SsoSitzungAbgelaufen extends MoodleFehler {
+  SsoSitzungAbgelaufen()
+    : super(
+        'Die Sitzung ist abgelaufen. In moocp im Browser neu anmelden (Knopf „Im Browser anmelden“), '
+        'danach den Auftrag wiederholen.',
+      );
+}
+
 class SitzungAbgelaufen extends MoodleFehler {
   SitzungAbgelaufen() : super('Sitzung während des Schreibens abgelaufen.');
 }
@@ -810,6 +823,15 @@ class MoodleZugang {
       r'^/login/index\.php$',
       'Anmeldeformular',
       parameter: (q) => q.isEmpty,
+    ),
+    // Abmelden einer SSO-Sitzung (E41): Moodle beendet die Sitzung nur mit
+    // dem sesskey. Das Ziel der Umleitung (bei SSO bisweilen der Anbieter)
+    // folgt die App nie.
+    Erlaubt(
+      'GET',
+      r'^/login/logout\.php$',
+      'Abmelden',
+      parameter: (q) => q.length == 1 && (q['sesskey'] ?? '').isNotEmpty,
     ),
     // ---- Lesen
     Erlaubt(
@@ -1903,6 +1925,11 @@ class MoodleZugang {
   bool _angemeldet = false;
   Completer<void>? _anmeldungLaeuft;
 
+  /// Die Sitzung stammt aus einer SSO-Anmeldung im Browser (E41): kein Passwort,
+  /// keine stille Neuanmeldung, Abmelden auch in Moodle.
+  bool _sso = false;
+  bool get ssoSitzung => _sso;
+
   /// Nur gesetzt von [fuerTest]: Die Instanz ist eine lokale Testadresse mit
   /// http. Sonst gilt überall https.
   bool _testInstanz = false;
@@ -2077,6 +2104,146 @@ class MoodleZugang {
     return seite;
   }
 
+  /// Meldet über den Browser der App an (E41): Der Browser öffnet die
+  /// Anmeldeseite von [adresse], die Lehrkraft meldet sich dort an, die App
+  /// nimmt die Cookies der Instanz und prüft sie mit einer eigenen Anfrage.
+  /// Gelingt das nicht, bleibt nichts zurück; ein zweiter Versuch geschieht
+  /// nie von selbst. Ein Passwort gibt es auf diesem Weg nicht.
+  Future<void> ssoAnmelden(
+    String adresse, {
+    required AnmeldeBrowserStarter starter,
+    Future<void>? abbruch,
+  }) async {
+    final b = Uri.parse(adresse.trim());
+    if (b.scheme != 'https' || b.host.isEmpty) {
+      throw MoodleFehler('Die Moodle-Adresse muss mit https:// beginnen.');
+    }
+    _basis = Uri(
+      scheme: b.scheme,
+      host: b.host,
+      port: b.hasPort ? b.port : null,
+    );
+    await _ssoDurchfuehren(starter, abbruch);
+  }
+
+  /// Wie [ssoAnmelden] gegen die Testinstanz von [fuerTestOhneAnmeldung].
+  @visibleForTesting
+  Future<void> ssoAnmeldenFuerTest({
+    required AnmeldeBrowserStarter starter,
+    Future<void>? abbruch,
+    Duration frist = ssoFristStandard,
+  }) {
+    if (!_testInstanz || _basis == null) {
+      throw StateError('Nur für den Testzugang.');
+    }
+    return _ssoDurchfuehren(starter, abbruch, frist: frist);
+  }
+
+  @visibleForTesting
+  void sesskeyVergessenFuerTest() => _sesskey = null;
+
+  Future<void> _ssoDurchfuehren(
+    AnmeldeBrowserStarter starter,
+    Future<void>? abbruch, {
+    Duration frist = ssoFristStandard,
+  }) async {
+    // Nur Anfang, Ende und Grund; Adressen des Anbieters, Codes und Cookies
+    // sieht die App hier nicht und schreibt sie nie ins Protokoll (A4, E11).
+    protokoll.eintrag(
+      Art.anmeldung,
+      'SSO-Anmeldung gestartet (${_basis!.host})',
+    );
+    abmelden(stillschweigend: true);
+    try {
+      final cookies = await ssoBrowserAnmelden(
+        basis: _basis!,
+        starter: starter,
+        abbruch: abbruch,
+        frist: frist,
+      );
+      _cookies
+        ..clear()
+        ..addAll(cookies);
+      _sso = true;
+      await _ssoPruefen();
+      protokoll.eintrag(
+        Art.anmeldung,
+        'SSO-Anmeldung abgeschlossen: angemeldet bei ${_basis!.host}',
+      );
+    } on SsoAbgebrochen catch (e) {
+      _ssoVerwerfen();
+      protokoll.eintrag(
+        Art.anmeldung,
+        'SSO-Anmeldung abgebrochen (${e.grund.text})',
+      );
+      rethrow;
+    } catch (e) {
+      _ssoVerwerfen();
+      protokoll.eintrag(
+        Art.anmeldung,
+        'SSO-Anmeldung fehlgeschlagen (${e is MoodleFehler ? e.meldung : e.runtimeType})',
+      );
+      rethrow;
+    }
+  }
+
+  /// Wirft zurück, was eine misslungene SSO-Anmeldung angelegt hat; die Adresse
+  /// der Instanz bleibt.
+  void _ssoVerwerfen() {
+    final b = _basis;
+    abmelden(stillschweigend: true);
+    _basis = b;
+  }
+
+  /// Prüft die übernommene Sitzung mit einer eigenen Anfrage: Die Anmeldeseite
+  /// zeigt einem Angemeldeten keine Anmeldung, sondern M.cfg mit sesskey und der
+  /// Nutzer-ID (größer als 1; 0 ist niemand, 1 der Gast). Fehlt eines davon,
+  /// hat Moodle die Sitzung nicht angenommen.
+  Future<void> _ssoPruefen() async {
+    _angemeldet = true;
+    _sesskey = null;
+    _eigeneId = null;
+    final Antwort r;
+    try {
+      r = await _roh('GET', _adresse('/login/index.php'));
+    } on SchutzPruefung {
+      throw MoodleNichtErreichbar(_schutzBeiAnmeldung);
+    }
+    if (r.status != 200 ||
+        r.text.contains('name="logintoken"') ||
+        _sesskey == null ||
+        _eigeneId == null) {
+      throw MoodleFehler(
+        'Moodle hat die Anmeldung nicht bestätigt. Bitte noch einmal im Browser anmelden und '
+        'dabei bis auf eine Seite von Moodle warten.',
+      );
+    }
+    _druckaufbereitung = druckaufbereitungErkannt(r.text);
+    _themeStylesheet = themeStylesheetIn(html_parser.parse(r.text));
+  }
+
+  /// Meldet ab. Eine SSO-Sitzung beendet es auch in Moodle (mit dem sesskey);
+  /// dem Ziel der Umleitung folgt es nie, es kann ein Anbieter sein. Kennt die
+  /// App den sesskey nicht, bleibt es beim Verwerfen hier. Fehler dabei sind
+  /// kein Grund, die Sitzung hier zu behalten.
+  Future<void> abmeldenInMoodle() async {
+    if (_sso && _angemeldet && _basis != null) {
+      final key = _sesskey;
+      if (key != null) {
+        try {
+          await _roh('GET', _adresse('/login/logout.php?sesskey=$key'));
+          protokoll.eintrag(Art.anmeldung, 'In Moodle abgemeldet');
+        } catch (e) {
+          protokoll.eintrag(
+            Art.anmeldung,
+            'Abmelden in Moodle nicht möglich (${e.runtimeType})',
+          );
+        }
+      }
+    }
+    abmelden();
+  }
+
   /// Verwirft Sitzung und Zugangsdaten.
   void abmelden({bool stillschweigend = false}) {
     _cookies.clear();
@@ -2087,6 +2254,7 @@ class MoodleZugang {
     ohneLinkVorherVerborgen.clear();
     _benutzer = null;
     _passwort = null;
+    _sso = false;
     _angemeldet = false;
     _druckaufbereitung = false;
     _themeStylesheet = null;
@@ -2254,6 +2422,14 @@ class MoodleZugang {
   /// Genau eine Neuanmeldung, auch wenn mehrere Anfragen gleichzeitig
   /// merken, dass die Sitzung weg ist.
   Future<void> _neuAnmelden() async {
+    if (_sso) {
+      // Ohne Passwort gibt es keine stille Neuanmeldung: Die Lehrkraft meldet
+      // sich im Browser neu an. Die Sitzung gilt als beendet, damit nichts
+      // mit einer toten Sitzung weiterläuft.
+      protokoll.eintrag(Art.anmeldung, 'SSO-Sitzung abgelaufen');
+      abmelden(stillschweigend: true);
+      throw SsoSitzungAbgelaufen();
+    }
     final laufend = _anmeldungLaeuft;
     if (laufend != null) return laufend.future;
     final c = Completer<void>();
@@ -2292,7 +2468,7 @@ class MoodleZugang {
   }
 
   void _pruefeAngemeldet() {
-    if (_basis == null || _passwort == null) throw NichtAngemeldet();
+    if (_basis == null || (_passwort == null && !_sso)) throw NichtAngemeldet();
   }
 
   // ---------------------------------------------------------------------

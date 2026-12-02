@@ -28,7 +28,12 @@ void main() {
     expect(get('https://m.example/grade/report/grader/index.php?id=43'), isFalse);
     expect(get('https://m.example/mod/assign/view.php?id=5007&action=grading'), isFalse);
     expect(get('https://m.example/my/'), isFalse);
-    expect(get('https://m.example/login/logout.php?sesskey=x'), isFalse);
+    // Abmelden einer SSO-Sitzung (E41): nur mit genau dem sesskey, sonst nichts.
+    expect(get('https://m.example/login/logout.php?sesskey=x'), isTrue);
+    expect(get('https://m.example/login/logout.php'), isFalse);
+    expect(get('https://m.example/login/logout.php?sesskey='), isFalse);
+    expect(get('https://m.example/login/logout.php?sesskey=x&wantsurl=https://fremd.example'), isFalse);
+    expect(post('https://m.example/login/logout.php?sesskey=x'), isFalse);
     expect(post('https://m.example/course/modedit.php?update=15271'), isFalse);
   });
 

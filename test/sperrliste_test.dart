@@ -111,6 +111,7 @@ const mussDurchlassen = [
 const werkzeugGet = [
   '/login/index.php',
   '/login/index.php?testsession=5',
+  '/login/logout.php?sesskey=abc123',
   '/course/modedit.php?update=15271',
   '/mod/learningmap/view.php?id=15731',
   '/course/modedit.php?add=assign&type=&course=43&section=0&return=0&sr=0',

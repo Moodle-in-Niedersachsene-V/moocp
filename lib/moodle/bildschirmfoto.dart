@@ -62,6 +62,7 @@ import 'package:path/path.dart' as p;
 import '../freigabe.dart';
 import '../protokoll.dart';
 import 'auswertung.dart' show kurz;
+import 'browser_sitzung.dart';
 import 'browserliste.dart';
 import 'cdp_pipe.dart';
 import 'formular_schreiben.dart';
@@ -149,7 +150,10 @@ Future<(String, String)> _browser({PlattformBrowser? plattform}) =>
 
 /// Die Auswahl selbst, ohne Betriebssystem: [plattform] liefert Pfade und
 /// Richtlinien, die Tests als Fakes geben.
-Future<(String, String)> browserWaehlen(PlattformBrowser plattform) async {
+Future<(String, String)> browserWaehlen(
+  PlattformBrowser plattform, {
+  String wozu = 'Bildschirmfotos',
+}) async {
   final verboten = <String>[];
   for (final art in plattform.arten) {
     final pfad = await plattform.programm(art);
@@ -163,7 +167,7 @@ Future<(String, String)> browserWaehlen(PlattformBrowser plattform) async {
   if (verboten.isNotEmpty) {
     throw MoodleFehler(
       'Auf diesem Rechner ist die Fernsteuerung von ${verboten.join(' und ')} per Richtlinie abgeschaltet '
-      '(RemoteDebuggingAllowed) -- ohne sie gibt es keine Bildschirmfotos. Das entscheidet die Verwaltung des '
+      '(RemoteDebuggingAllowed) -- ohne sie gibt es keine $wozu. Das entscheidet die Verwaltung des '
       'Rechners; die App umgeht es nicht.',
     );
   }
@@ -172,7 +176,7 @@ Future<(String, String)> browserWaehlen(PlattformBrowser plattform) async {
       ? namen.single
       : '${namen.sublist(0, namen.length - 1).join(', ')} noch ${namen.last}';
   throw MoodleFehler(
-    'Weder $weder ist zu finden -- ohne einen davon gibt es keine Bildschirmfotos.',
+    'Weder $weder ist zu finden -- ohne einen davon gibt es keine $wozu.',
   );
 }
 
@@ -370,7 +374,7 @@ Future<Aufnahme> aufnehmen({
 }) async {
   final (browser, programm) = browserWahl ?? await _browser();
   final st = starter ?? browserStarter;
-  final profil = await _profilAnlegen(st, arbeitsordner);
+  final profil = await browserProfilAnlegen(st, arbeitsordner);
   BrowserProzess? proz;
   CdpPipe? pipe;
   var abgebrochen = false;
@@ -412,7 +416,7 @@ Future<Aufnahme> aufnehmen({
       );
     }
     final netz = pipe;
-    final cdp = await _seiteAnhaengen(pipe, browser, anlaufgrenze);
+    final cdp = await browserSeiteAnhaengen(pipe, browser, anlaufgrenze);
 
     final a = Aufnahme()..browser = browser;
     // Als Seite nur die aufgenommene und ihre Umleitungen (browserliste.dart).
@@ -686,7 +690,7 @@ Future<Aufnahme> aufnehmen({
     if (abgebrochen) throw MoodleAbgebrochen();
     rethrow;
   } finally {
-    await _beenden(
+    await browserBeenden(
       pipe,
       proz,
       profil,
@@ -695,120 +699,6 @@ Future<Aufnahme> aufnehmen({
       hartBeenden ?? plattformBrowser.prozesseBeenden,
     );
   }
-}
-
-/// Legt das Profil an; scheitert das, steht es als Fehler da (ein Profil
-/// ohne private Rechte wird nie benutzt).
-Future<Directory> _profilAnlegen(
-  BrowserStarter st,
-  String arbeitsordner,
-) async {
-  try {
-    return await st.profilAnlegen(arbeitsordner);
-  } on BrowserStartFehler catch (x) {
-    throw MoodleFehler(
-      'Das Profil des Browsers ließ sich nicht anlegen: ${x.meldung}',
-    );
-  }
-}
-
-/// Hängt sich an die Seite des Browsers an (Target.attachToTarget, flatten):
-/// Befehle an die Seite laufen über dieselbe Pipe, mit der Nummer der Sitzung.
-/// Die Seite kommt beim Start mit about:blank, aber nicht im selben Augenblick.
-Future<CdpSitzung> _seiteAnhaengen(
-  CdpPipe pipe,
-  String browser,
-  Duration grenze,
-) async {
-  final bis = DateTime.now().add(grenze);
-  while (true) {
-    final r = await pipe.senden('Target.getTargets');
-    final seite = ((r['targetInfos'] as List?) ?? const [])
-        .cast<Map>()
-        .where((t) => t['type'] == 'page')
-        .firstOrNull;
-    if (seite != null) {
-      final a = await pipe.senden('Target.attachToTarget', {
-        'targetId': seite['targetId'],
-        'flatten': true,
-      });
-      return pipe.sitzung('${a['sessionId']}');
-    }
-    if (DateTime.now().isAfter(bis)) {
-      throw MoodleFehler('$browser zeigt keine Seite.');
-    }
-    await Future<void>.delayed(const Duration(milliseconds: 100));
-  }
-}
-
-/// Beendet hart jeden Prozess des Browsers, der mit [profil] läuft (Aufruf
-/// von [plattformBrowser]), und gibt ihre Zahl zurück. Gefunden werden sie
-/// am Profil im Aufruf, nicht an der Nummer des gestarteten Prozesses: Edge
-/// beendet ihn gleich nach dem Start und läuft in einem neuen weiter (gemessen).
-Future<bool> _profilLoeschen(Directory profil, int versuche) async {
-  for (var i = 0; i < versuche; i++) {
-    try {
-      if (await profil.exists()) await profil.delete(recursive: true);
-      return true;
-    } on FileSystemException {
-      await Future<void>.delayed(const Duration(milliseconds: 500));
-    }
-  }
-  return false;
-}
-
-/// Beendet den Browser samt Hilfsprozessen und löscht das Profil. Regulär
-/// über die Pipe (Browser.close): Das beendet alle Prozesse und gibt das
-/// Profil frei. Ging das nicht -- der Browser antwortet nicht, hängt --,
-/// endet der gestartete Prozess hart ([BrowserProzess.beenden]) und, falls das
-/// Profil dann noch festgehalten wird, jeder Prozess mit diesem Profil im
-/// Aufruf ([hartBeenden], [PlattformBrowser.prozesseBeenden]): Edge startet
-/// sich bisweilen neu und läuft in einem anderen Prozess weiter (gemessen),
-/// die Nummer des gestarteten sagt dann nichts. Was dabei misslingt, steht im
-/// Protokoll; ein Rest im Arbeitsordner verschwindet spätestens beim nächsten
-/// Leeren.
-Future<void> _beenden(
-  CdpPipe? pipe,
-  BrowserProzess? proz,
-  Directory profil,
-  String programm,
-  Protokoll protokoll,
-  Future<int> Function(Directory, String) hartBeenden,
-) async {
-  if (pipe != null && !pipe.geschlossen) {
-    try {
-      await pipe.senden('Browser.close').timeout(const Duration(seconds: 5));
-    } catch (_) {
-      // Dann eben hart, unten.
-    }
-  }
-  try {
-    await pipe?.schliessen().timeout(const Duration(seconds: 5));
-  } catch (_) {
-    // Die Pipe ist ohnehin gleich weg.
-  }
-  if (proz != null) {
-    // Gibt der Browser sich selbst auf, spart das den harten Weg.
-    await proz.beendet.timeout(const Duration(seconds: 3), onTimeout: () => -1);
-    try {
-      await proz.beenden();
-    } catch (_) {
-      // Unten kommt das Profil dran.
-    }
-  }
-  if (await _profilLoeschen(profil, 10)) return;
-  final n = await hartBeenden(profil, programm);
-  if (n != 0) {
-    protokoll.eintrag(
-      Art.info,
-      'Browser hart beendet: ${n < 0 ? 'Zahl unbekannt' : '$n Prozess(e)'}',
-    );
-  }
-  if (await _profilLoeschen(profil, 20)) return;
-  protokoll.eintrag(
-    Art.fehler,
-    'Browserprofil nicht gelöscht: ${profil.path} -- beim nächsten Leeren des Arbeitsordners',
-  );
 }
 
 Future<String> _auswerten(CdpKanal cdp, String js) async {

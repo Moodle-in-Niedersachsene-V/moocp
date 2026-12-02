@@ -12,6 +12,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
+import 'package:moocp/moodle/sperrliste.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 
@@ -40,6 +41,14 @@ class _Moodle {
   var downloadStatus = 200;
   var downloadTyp = 'application/octet-stream';
   var downloadBytes = List<int>.filled(2048, 7);
+
+  /// Der Location-Kopf, roh, mit dem `/start/x/datei.php` einmal umleitet;
+  /// danach und unter jedem anderen Pfad unter `/start/` liefert es eine Datei.
+  String? downloadOrt;
+  var umgeleitet = false;
+
+  /// Der Location-Kopf, roh, mit dem ein POST auf modedit.php antwortet.
+  String? postOrt;
 
   Future<void> starten() async {
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -83,6 +92,11 @@ class _Moodle {
               : '<html><input name="logintoken" value="t"></html>',
         );
       case '/course/modedit.php':
+        if (req.method == 'POST' && postOrt != null) {
+          r.statusCode = 303;
+          r.headers.set('location', postOrt!);
+          return r.close();
+        }
         if (abbrechen) {
           final socket = await r.detachSocket(writeHeaders: false);
           socket.destroy();
@@ -129,8 +143,41 @@ class _Moodle {
           ..add(downloadBytes);
         return r.close();
     }
+    if (adresse != null && adresse.startsWith('/start/')) {
+      if (adresse == '/start/x/datei.php?a=1' && downloadOrt != null && !umgeleitet) {
+        umgeleitet = true;
+        r.statusCode = 302;
+        r.headers.set('location', downloadOrt!);
+        return r.close();
+      }
+      r
+        ..headers.contentType = ContentType.binary
+        ..contentLength = 3
+        ..add([1, 2, 3]);
+      return r.close();
+    }
     return html('<html>nichts</html>', status: 404);
   }
+}
+
+/// Ein Plugin, das nur unter `/start/` lesen darf, wie ein Plugin mit einer
+/// Zusatzadresse; die Sperrliste gilt davor.
+class _Plugin extends Aufrufer {
+  @override
+  String? gesperrtDurch(Uri uri) => sperrregel(uri);
+
+  @override
+  bool erlaubt(String methode, Uri uri, Felder? formular, String? rumpf, Anhang? anhang) =>
+      methode == 'GET' && uri.path.startsWith('/start/');
+
+  @override
+  String sperrzeile(String methode, Uri uri, String regel) => 'Plugin gesperrt: $methode ${uri.path}';
+
+  @override
+  String ablehnzeile(String methode, Uri uri, Felder? formular) => 'Plugin abgelehnt: $methode ${uri.path}';
+
+  @override
+  String anfragezeile(String methode, Uri uri, Anhang? anhang) => 'Plugin: $methode ${uri.path}';
 }
 
 void main() {
@@ -519,5 +566,93 @@ void _tests(String basispfad) {
         expect(moodle.angefragt, ['GET /course/view.php?id=$id'], reason: id);
       }
     });
+
+    test('nach einem POST: eine Umleitung aus der Instanz wird nicht verfolgt, Ausgang offen (MoodleFehler, nicht AnfrageGesperrt)', () async {
+      final h = moodle.herkunft;
+      for (final ort in [
+        'https://fremd.example/course/view.php?id=12',
+        '//fremd.example/course/view.php?id=12',
+        '$h${basispfad}2/course/view.php?id=12',
+        '$h$basispfad/%2e%2e/course/view.php?id=12',
+        if (basispfad.isNotEmpty) '/course/view.php?id=12',
+      ]) {
+        moodle
+          ..postOrt = ort
+          ..angefragt.clear();
+        // Das Formular hat Moodle erreicht; senden selbst wirft nicht.
+        final r = await zugang.senden('/course/modedit.php', const [
+          MapEntry('course', '12'), MapEntry('modulename', 'page'),
+          MapEntry('_qf__mod_page_mod_form', '1'), MapEntry('sesskey', 'abc123'),
+        ]);
+        expect(moodle.angefragt, ['POST /course/modedit.php'], reason: ort);
+        // Wer das Ziel wissen will, bekommt einen gewöhnlichen Fehler: Ein
+        // AnfrageGesperrt hieße „Moodle hat nichts gesehen“, und
+        // formular_schreiben verwürfe den Vorgang (E37).
+        Object? fehler;
+        try {
+          zugang.umleitungsziel(r);
+        } catch (e) {
+          fehler = e;
+        }
+        expect(fehler, isA<MoodleFehler>().having((e) => e, 'Art', isNot(isA<AnfrageGesperrt>())), reason: ort);
+        expect((fehler! as MoodleFehler).meldung, contains('nicht gefolgt'), reason: ort);
+        expect(moodle.angefragt, ['POST /course/modedit.php'], reason: ort);
+      }
+    });
+  });
+
+  group('Download mit Umleitungen (Plugin, umleitungenFolgen)', () {
+    var n = 0;
+    Future<int> laden() => zugang.herunterladenAls(
+      _Plugin(),
+      Uri.parse('/start/x/datei.php?a=1'),
+      File(p.join(ordner.path, 'datei${n++}')),
+      groesseNoetig: false,
+      umleitungenFolgen: true,
+    );
+
+    // Location-Kopf, roh -> der Moodle-Pfad der zweiten Anfrage, null: gesperrt,
+    // ohne zweite Anfrage.
+    final faelle = <String, String? Function(String herkunft)>{
+      '?x': (_) => '/start/x/datei.php?x',
+      '#f': (_) => '/start/x/datei.php?a=1',
+      'datei.pdf': (_) => '/start/x/datei.pdf',
+      '../x': (_) => null,
+      './datei.pdf': (_) => null,
+      'absolut eigen': (_) => '/start/y.pdf',
+      'ab der Wurzel mit Basispfad': (_) => '/start/y.pdf',
+      'absolut fremd': (_) => null,
+      '//fremd/x': (_) => null,
+      if (basispfad.isNotEmpty) 'ab der Wurzel ohne Basispfad': (_) => null,
+      if (basispfad.isNotEmpty) 'doppelter Basispfad': (_) => null,
+    };
+    String ort(String fall, String h) => switch (fall) {
+      'absolut eigen' => '$h$basispfad/start/y.pdf',
+      'ab der Wurzel mit Basispfad' => '$basispfad/start/y.pdf',
+      'absolut fremd' => 'https://fremd.example/x',
+      '//fremd/x' => '//fremd.example/x',
+      'ab der Wurzel ohne Basispfad' => '/start/y.pdf',
+      'doppelter Basispfad' => '$h$basispfad$basispfad/start/y.pdf',
+      _ => fall,
+    };
+
+    for (final fall in faelle.keys) {
+      test('Ziel $fall', () async {
+        final erwartet = faelle[fall]!(moodle.herkunft);
+        moodle.downloadOrt = ort(fall, moodle.herkunft);
+        if (erwartet == null) {
+          await expectLater(laden(), throwsA(isA<AnfrageGesperrt>()));
+          expect(moodle.angefragt, ['GET /start/x/datei.php?a=1']);
+        } else {
+          expect(await laden(), 3);
+          expect(moodle.angefragt, ['GET /start/x/datei.php?a=1', 'GET $erwartet']);
+        }
+        expect(moodle.angefragt.join('\n'), isNot(contains('außerhalb')));
+        // Beim doppelten Basispfad ist /schule/… der Moodle-Pfad selbst.
+        if (basispfad.isNotEmpty && fall != 'doppelter Basispfad') {
+          expect(zeilen().join('\n'), isNot(contains(basispfad)), reason: 'A4: Moodle-Pfade');
+        }
+      });
+    }
   });
 }

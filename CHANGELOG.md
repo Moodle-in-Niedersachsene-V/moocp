@@ -1,6 +1,10 @@
 # Changelog
 
 ## 0.13.0
+- Linux: Ein Update mit dem Installer scheitert nicht mehr, wenn ein KI-Werkzeug die Verbindung zu moocp noch offen hält.
+- Updates: Eine Sonderversion auf GitHub verhindert nicht mehr, dass Testversionen (Nightly) gefunden werden.
+- Updates: Rückkehr von Nightly zu Stabil auch mit kleinerer Versionsnummer; nach Fehlern oder Abbruch erneut aus den Einstellungen versuchen.
+- Updates: In den Einstellungen zwischen stabilen Versionen und Testversionen (Nightly) wählen; die vollständige Version lässt sich unter „Über moocp“ kopieren.
 - Neu: moocp unterstützt Google Antigravity (Desktop-App, IDE und CLI) auf Windows, macOS und Linux.
 - Mehrere Benutzerkonten auf einem Rechner: Die Verbindung zu den KI-Werkzeugen, der Browser für Bildschirmfotos sowie unter Linux der Arbeitsordner und die Downloads von Plugins sind nur für das eigene Konto erreichbar.
 - KI-Werkzeuge: Claude Code, Codex und LM Studio verbinden sich über die Brücke von moocp, ohne Schlüssel in ihrer Konfiguration.

@@ -30,6 +30,7 @@ import 'plugin/plugins.dart';
 import 'profil.dart';
 import 'protokoll.dart';
 import 'update/update.dart';
+import 'update/update_kanal.dart';
 import 'update/update_dialoge.dart';
 
 enum EinstellungenErgebnis {
@@ -56,6 +57,49 @@ enum EinstellungenErgebnis {
   /// Offene Sperren nach unklaren Schreibvorgängen ansehen und aufheben: Der
   /// Aufrufer öffnet den Dialog (sperren_dialog.dart, E37).
   sperren,
+}
+
+/// Einmaliger Hinweis vor dem Wechsel zu weniger geprüften Versionen (E39).
+class NightlyHinweisDialog extends StatelessWidget {
+  const NightlyHinweisDialog({super.key});
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+        canPop: false,
+        child: NurMaus(
+          child: AlertDialog(
+            title: const Text('Testversionen (Nightly) verwenden?'),
+            content: const SizedBox(
+              width: 520,
+              child: Text(
+                'Nightlies können deutlich mehr Fehler enthalten, weil sie deutlich weniger geprüft sind. '
+                'Datenschutz und Freigaben funktionieren wie in der stabilen Version. '
+                'Zurück wechseln Sie in den Einstellungen unter „Update-Kanal“ zu „Stabil“. '
+                'Dort bietet moocp direkt die letzte stabile Version zum Einspielen an, auch bei kleinerer '
+                'Versionsnummer. Einstellungen und gespeicherte Anmeldedaten bleiben erhalten.',
+              ),
+            ),
+            actions: [
+              Sperrzeit(
+                builder: (bereit) => Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextButton(
+                      onPressed: bereit ? () => Navigator.pop(context, false) : null,
+                      child: const Text('Abbrechen'),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      onPressed: bereit ? () => Navigator.pop(context, true) : null,
+                      child: const Text('Nightly verwenden'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
 }
 
 class EinstellungenDialog extends StatefulWidget {
@@ -140,14 +184,55 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
     );
   }
 
-  Future<void> _suchen() async {
+  Future<void> _kanalWechseln(UpdateKanal? kanal) async {
+    final e = widget.einstellungen;
+    if (kanal == null) return;
+    setState(() => _sucht = true);
+    if (kanal == UpdateKanal.nightly && !e.nightlyHinweisGesehen) {
+      final ja = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => const NightlyHinweisDialog(),
+      );
+      if (!mounted) return;
+      if (ja != true) {
+        setState(() => _sucht = false);
+        return;
+      }
+    }
+    var gespeichert = false;
+    try {
+      await e.updateKanalSpeichern(kanal);
+      gespeichert = true;
+      widget.protokoll.eintrag(Art.info, 'Update-Kanal: ${kanal.text}');
+    } catch (x) {
+      widget.protokoll.eintrag(Art.fehler, 'Update-Kanal nicht gespeichert (${x.runtimeType})');
+      if (mounted) {
+        await showDialog<void>(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: const Text('Update-Kanal nicht gespeichert'),
+            content: const Text('Die bisherige Wahl bleibt bestehen. Bitte versuchen Sie es erneut.'),
+            actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Schließen'))],
+          ),
+        );
+      }
+    }
+    if (mounted && gespeichert && kanal == UpdateKanal.stabil && istNightly(widget.eigene)) {
+      await _suchen(rueckkehrStabil: true);
+    }
+    if (mounted) setState(() => _sucht = false);
+  }
+
+  Future<void> _suchen({bool rueckkehrStabil = false}) async {
     setState(() => _sucht = true);
     final beenden = await updateSchritt(
       context,
       einstellungen: widget.einstellungen,
       protokoll: widget.protokoll,
       eigene: widget.eigene,
-      manuell: true,
+      manuell: !rueckkehrStabil,
+      rueckkehrStabil: rueckkehrStabil,
       sitzungLaeuft: widget.sitzungLaeuft,
       paket: widget.updatePaket,
       imBrowserOeffnen: widget.imBrowserOeffnen,
@@ -189,6 +274,16 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
                   ),
                 )
               else ...[
+                const Text('Update-Kanal'),
+                DropdownButton<UpdateKanal>(
+                  value: e.updateKanal,
+                  isExpanded: true,
+                  items: [
+                    for (final kanal in UpdateKanal.values)
+                      DropdownMenuItem(value: kanal, child: Text(kanal.text)),
+                  ],
+                  onChanged: _sucht ? null : _kanalWechseln,
+                ),
                 CheckboxListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
@@ -222,6 +317,14 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
                     ),
                   ),
                 ),
+                if (e.updateKanal == UpdateKanal.stabil && istNightly(widget.eigene))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: OutlinedButton(
+                      onPressed: _sucht ? null : () => _suchen(rueckkehrStabil: true),
+                      child: const Text('Stabile Version erneut suchen'),
+                    ),
+                  ),
               ],
               const Divider(height: 32),
               Text(

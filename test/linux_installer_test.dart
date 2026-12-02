@@ -38,6 +38,10 @@ class _Welt {
   void weg() => wurzel.deleteSync(recursive: true);
 }
 
+Future<bool> _beendet(Process prozess) => prozess.exitCode
+    .then((_) => true)
+    .timeout(const Duration(milliseconds: 200), onTimeout: () => false);
+
 void main() {
   var hat = false;
   _Welt neu({int code = 0}) {
@@ -94,6 +98,33 @@ void main() {
     expect(File(p.join(w.ziel, 'lib', 'alt.so')).existsSync(), isFalse);
     expect(File(p.join(w.ziel, '.moocp-installiert')).readAsStringSync().trim(), '2');
     expect(File(p.join(w.orte.einstellungen, 'einstellungen.json')).existsSync(), isTrue);
+  });
+
+  test('Update und Deinstallation, während die alte Brücke läuft', () async {
+    w = neu();
+    // Ein echtes Programm als Brücke: Nur die Datei eines laufenden Programms
+    // lässt sich nicht überschreiben („Text file busy“), ein Skript schon.
+    final paket = File(p.join(w.quelle.path, 'moocp-bruecke'));
+    File('/bin/sleep').copySync(paket.path);
+    Process.runSync('chmod', ['755', paket.path]);
+    installieren(quelle: w.quelle.path, ziel: w.ziel, orte: w.orte, version: '1');
+    final bruecke = p.join(w.ziel, 'moocp-bruecke');
+    Process.runSync('chmod', ['755', bruecke]);
+    final laeuft = await Process.start(bruecke, ['60']);
+    addTearDown(laeuft.kill);
+    File(p.join(w.ziel, 'meine-notiz.txt')).writeAsStringSync('bleibt');
+    final neueBytes = [...paket.readAsBytesSync(), 0];
+    paket.writeAsBytesSync(neueBytes);
+
+    installieren(quelle: w.quelle.path, ziel: w.ziel, orte: w.orte, version: '2');
+    expect(File(bruecke).readAsBytesSync(), neueBytes);
+    expect(File(p.join(w.ziel, 'meine-notiz.txt')).readAsStringSync(), 'bleibt');
+    expect(await _beendet(laeuft), isFalse, reason: 'die laufende Brücke arbeitet weiter');
+
+    await deinstallieren(ziel: w.ziel, orte: w.orte);
+    expect(File(bruecke).existsSync(), isFalse);
+    expect(File(p.join(w.ziel, 'meine-notiz.txt')).existsSync(), isTrue);
+    expect(await _beendet(laeuft), isFalse);
   });
 
   test('ein nicht leerer fremder Ordner wird nie überschrieben', () {

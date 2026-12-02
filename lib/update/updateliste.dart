@@ -2,8 +2,8 @@
 //
 // Nach demselben Muster wie die Positivliste für Moodle (moodle_zugang.dart)
 // und die Liste für Bildschirmfotos (browserliste.dart): nicht „alles außer
-// Verbotenem", sondern genau die Abfrage des neuesten Releases und der
-// Download daraus -- und jede Adresse einzeln geprüft, auch jedes
+// Verbotenem", sondern genau das neueste stabile Release, die Release-Liste
+// und der Download daraus -- und jede Adresse einzeln geprüft, auch jedes
 // Umleitungsziel. GitHub schickt den Download auf einen Speicherdienst weiter,
 // mit einer unterschriebenen Adresse; ohne Prüfung des Ziels wäre die Liste
 // wertlos.
@@ -49,24 +49,27 @@ bool herkunftGueltig(String herkunft) {
 final RegExp _herkunftMuster =
     RegExp(r'^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?/[A-Za-z0-9._-]{1,100}$');
 
-/// Die Abfrage des neuesten Releases einer Herkunft. GitHub lässt Entwürfe und
-/// Vorabversionen dabei von selbst aus, die Prüfung muss nicht filtern.
+/// Die Abfrage des neuesten stabilen Releases oder der Release-Liste
+/// ([nightly]) einer Herkunft. Die Liste wird nach E39 gefiltert.
 /// Wirft [ArgumentError], wenn [herkunft] keine gültige Herkunft ist
 /// ([herkunftGueltig]): Aus einem solchen Namen entsteht nie eine Adresse.
-Uri releaseAbfrage(String herkunft) {
+Uri releaseAbfrage(String herkunft, {bool nightly = false, int seite = 1}) {
+  if (seite < 1 || (!nightly && seite != 1)) throw ArgumentError.value(seite, 'seite');
   if (!herkunftGueltig(herkunft)) {
     throw ArgumentError.value(herkunft, 'herkunft', 'kein Repository der Form Besitzer/Name');
   }
-  return Uri.parse('https://api.github.com/repos/$herkunft/releases/latest');
+  return Uri.parse('https://api.github.com/repos/$herkunft/releases${nightly ? '' : '/latest'}'
+      '${seite == 1 ? '' : '?page=$seite'}');
 }
 
 /// Prüft eine Adresse der Update-Prüfung -- vor jeder Anfrage und für jedes
 /// Umleitungsziel. Rückgabe: null, wenn sie erlaubt ist, sonst der Grund
 /// für Protokoll und Meldung.
 ///
-/// [download] trennt die beiden Fälle: die Abfrage der Version (je Herkunft
-/// genau eine Adresse) und das Holen der Datei (das Release einer Herkunft und
-/// die Speicherdienste, auf die GitHub dabei umleitet). [quellen] sind die
+/// [download] trennt die beiden Fälle: die Abfrage der Version (neueste
+/// stabile Version oder Seiten der moocp-Release-Liste) und das Holen der Datei
+/// (das Paket aus einem Release einer Herkunft und die Speicherdienste,
+/// auf die GitHub dabei umleitet). [quellen] sind die
 /// Herkünfte, deren Adressen gelten; ein Name darin, der keine gültige Herkunft
 /// ist ([herkunftGueltig]), zählt nicht.
 String? updateGesperrt(Uri uri, {required bool download, List<String> quellen = herkuenfte}) {
@@ -74,9 +77,11 @@ String? updateGesperrt(Uri uri, {required bool download, List<String> quellen = 
   if (uri.userInfo.isNotEmpty) return 'Adresse mit Anmeldedaten';
   final gueltige = quellen.where(herkunftGueltig).toList();
   if (!download) {
-    return gueltige.any((h) => uri == releaseAbfrage(h))
+    final seite = int.tryParse(uri.queryParameters['page'] ?? '') ?? 1;
+    return gueltige.any((h) => uri == releaseAbfrage(h) ||
+        (herkuenfte.contains(h) && seite >= 1 && uri == releaseAbfrage(h, nightly: true, seite: seite)))
         ? null
-        : 'nicht die Abfrage des neuesten Releases';
+        : 'keine erlaubte Release-Abfrage';
   }
   if (uri.host == 'github.com') {
     return gueltige.any((h) => uri.path.startsWith('/$h/releases/download/'))

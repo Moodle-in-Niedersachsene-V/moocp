@@ -239,6 +239,61 @@ void main() {
     }
   });
 
+  Map<String, dynamic> sonder(String tag) => {'tag_name': tag, 'prerelease': true, 'assets': []};
+
+  test('Nightly übergeht ein Sonderrelease und bietet die Nightly dahinter an, auch nach 304', () async {
+    const h = 'Moodle-in-Niedersachsene-V/moocp';
+    final liste = releaseAbfrage(h, nightly: true).toString();
+    final nightly = jsonDecode(_release(h, '0.13.0-nightly.20261124.1').text) as Map<String, dynamic>;
+    final seite2 = releaseAbfrage(h, nightly: true, seite: 2).toString();
+    final erste = _GitHub({
+      liste: _Soll(200, etag: '"a"', link: '<$seite2>; rel="next"', text: jsonEncode([sonder('v0.13.0-ki-tagung')])),
+      seite2: _Soll(200, etag: '"b"', text: jsonEncode([nightly])),
+    });
+    final etags = <String, String>{};
+    final seiten = <String, String>{};
+    final protokoll = Protokoll();
+    final neu = await HttpOverrides.runWithHttpOverrides(
+        () => Update(protokoll, kanal: UpdateKanal.nightly, etags: etags, seiten: seiten).pruefen('0.12.0'), erste);
+    expect(neu?.version, '0.13.0.20261124.1');
+    expect(protokoll.eintraege.map((e) => e.text), contains(contains('v0.13.0-ki-tagung')));
+    expect(etags.keys, containsAll([liste, seite2]));
+
+    final zweite = _GitHub({liste: _Soll(304), seite2: _Soll(304)});
+    final wieder = await HttpOverrides.runWithHttpOverrides(
+        () => Update(Protokoll(), kanal: UpdateKanal.nightly, etags: etags, seiten: seiten).pruefen('0.12.0'), zweite);
+    expect(wieder?.version, '0.13.0.20261124.1');
+  });
+
+  test('Nightly: nur Sonderreleases zählen wie eine leere Liste, die alte Adresse wird gefragt', () async {
+    const h = 'Moodle-in-Niedersachsene-V/moocp';
+    final liste = releaseAbfrage(h, nightly: true).toString();
+    final alt = releaseAbfrage('topse/moocp', nightly: true).toString();
+    final github = _GitHub({
+      liste: _Soll(200, text: jsonEncode([sonder('v0.13.0-ki-tagung')])),
+      alt: _Soll(200, text: '[]'),
+    });
+    await expectLater(
+        HttpOverrides.runWithHttpOverrides(
+            () => Update(Protokoll(), kanal: UpdateKanal.nightly).pruefen('0.12.0'), github),
+        throwsA(isA<UpdateAdressenWeg>()));
+    expect(github.gefragt, [liste, alt]);
+  });
+
+  for (final (name, release) in [
+    ('verschriebene Nightly als Vorabversion', {'tag_name': 'v0.13.0-Nightly.2026.1', 'prerelease': true, 'assets': []}),
+    ('unlesbarer Tag eines vollen Releases', {'tag_name': 'v0.13.0-ki-tagung', 'prerelease': false, 'assets': []}),
+  ]) {
+    test('Nightly meldet weiter: $name', () async {
+      final liste = releaseAbfrage('Moodle-in-Niedersachsene-V/moocp', nightly: true).toString();
+      final github = _GitHub({liste: _Soll(200, text: jsonEncode([release]))});
+      await expectLater(
+          HttpOverrides.runWithHttpOverrides(
+              () => Update(Protokoll(), kanal: UpdateKanal.nightly).pruefen('0.12.0'), github),
+          throwsA(isA<UpdateFehler>().having((e) => e.meldung, 'Meldung', contains(release['tag_name'] as String))));
+    });
+  }
+
   for (final kanal in UpdateKanal.values) {
     test('${kanal.name}: gespeicherte 304-Antwort wird nach Neustart erneut mit der eigenen Version verglichen', () async {
       final adresse = releaseAbfrage('Moodle-in-Niedersachsene-V/moocp', nightly: kanal == UpdateKanal.nightly).toString();

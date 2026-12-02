@@ -201,6 +201,18 @@ String? versionAusTag(String tag) =>
     RegExp(r'^(?:github-)?v?(\d+\.\d+\.\d+-nightly\.\d{8}\.\d+|\d+(?:\.\d+)*)$')
         .firstMatch(tag.trim())?.group(1);
 
+/// Ein Release der Liste, das zu keinem Kanal gehört, etwa eine Sonderversion
+/// für eine Veranstaltung: Vorabversion, deren Tag [versionAusTag] nicht liest
+/// und der sich nicht als Nightly ausgibt. Die Nightly-Suche übergeht es, statt
+/// an ihm zu scheitern; seine Version wird nicht erraten.
+///
+/// Weiter gemeldet wird ein unlesbarer Tag, der einen Kanal beansprucht: bei
+/// einem vollen Release (Kanal Stabil) und bei allem, was „nightly“ im Namen
+/// trägt, gleich in welcher Schreibweise. Enthält die Liste nur Sonderreleases,
+/// gilt das wie eine leere Liste (E19: nächste Herkunft).
+bool _sonderrelease(Map<String, dynamic> release, String tag) =>
+    release['prerelease'] == true && !tag.toLowerCase().contains('nightly');
+
 /// Vergleicht zwei Versionen Zahl für Zahl: -1, 0 oder 1. Die Buildnummer
 /// hinter „+" zählt nicht mit, fehlende Stellen gelten als 0 („1.0" ist
 /// „1.0.0").
@@ -379,6 +391,10 @@ class Update {
             final tag = release['tag_name'];
             if (tag is! String) throw UpdateFehler('Das Release auf GitHub hat keinen Tag.');
             final kandidat = versionAusTag(tag);
+            if (kandidat == null && kanal == UpdateKanal.nightly && _sonderrelease(release, tag)) {
+              protokoll.eintrag(Art.info, '$protokollName: Sonderrelease „$tag“ übergangen (kein Kanal-Tag)');
+              continue;
+            }
             if (kandidat == null) {
               throw UpdateFehler('Der Tag „$tag“ des Releases passt nicht zum Versionsschema.');
             }

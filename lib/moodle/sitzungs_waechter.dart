@@ -23,7 +23,7 @@ abstract class SitzungsQuelle {
   Future<void> beruehren();
 
   /// Ob der Haken „Sitzung aufrechterhalten“ gesetzt ist; wird bei jedem
-  /// Schritt neu gelesen, damit ein Umschalten sofort gilt.
+  /// Schritt neu gelesen, damit ein Umschalten beim nächsten Schritt gilt.
   bool get aufrechterhalten;
 
   /// Fragt die Lehrkraft vor dem Ablauf (ohne Haken). Wahr: „Weiterarbeiten“.
@@ -46,6 +46,11 @@ class SitzungsWaechter {
   /// So lange wartet der Wächter nach einem Fehler, der nichts über den Ablauf
   /// sagt, bevor er es wieder versucht.
   static const nachFehler = Duration(minutes: 1);
+
+  /// So lange ruht der Wächter nach dem Verlängern, bevor er wieder fragt:
+  /// Setzt Moodle die Restzeit nicht herauf (die Sitzung ist kürzer als der
+  /// Vorlauf, oder der Dienst tut nichts), liefe er sonst im Dauerlauf.
+  static const nachVerlaengern = Duration(minutes: 1);
 
   int _generation = 0;
   bool _laeuft = false;
@@ -108,6 +113,8 @@ class SitzungsWaechter {
       try {
         if (quelle.aufrechterhalten) {
           await quelle.beruehren();
+          if (gen != _generation) return;
+          await _warten(nachVerlaengern);
         } else {
           final antwort = await _warnen(rest);
           if (gen != _generation) return;
@@ -117,6 +124,8 @@ class SitzungsWaechter {
             await _warten(rest);
           } else if (antwort == true) {
             await quelle.beruehren();
+            if (gen != _generation) return;
+            await _warten(nachVerlaengern);
           }
         }
       } catch (_) {

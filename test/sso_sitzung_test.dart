@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moocp/freigabe.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/protokoll.dart';
 
@@ -28,6 +29,8 @@ void main() {
   var touch = 0;
   var restFragen = 0;
   var userid = 42;
+  var dienstAlsUmleitung = false;
+  var touchAbgelaufen = false;
 
   const seite =
       '<html><body>Sie sind bereits angemeldet.<script>'
@@ -42,6 +45,8 @@ void main() {
     touch = 0;
     restFragen = 0;
     userid = 42;
+    dienstAlsUmleitung = false;
+    touchAbgelaufen = false;
     zeit = FakeZeit();
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     basis = Uri.parse('http://127.0.0.1:${server.port}');
@@ -50,10 +55,14 @@ void main() {
       anfragen.add('${req.method} ${req.uri.path}');
       final drin = (req.headers[HttpHeaders.cookieHeader]?.join('; ') ?? '').contains(gueltig);
       final r = req.response;
-      if (req.uri.path == '/lib/ajax/service.php') {
+      if (req.uri.path == '/lib/ajax/service.php' && dienstAlsUmleitung) {
+        r
+          ..statusCode = 303
+          ..headers.set(HttpHeaders.locationHeader, '/login/index.php');
+      } else if (req.uri.path == '/lib/ajax/service.php') {
         r.headers.contentType = ContentType.json;
         final name = req.uri.queryParameters['info'];
-        if (!drin) {
+        if (!drin || (touchAbgelaufen && name == 'core_session_touch')) {
           r.write(
             jsonEncode([
               {
@@ -197,7 +206,10 @@ void main() {
     test('der Wächter merkt es nach dem Aufwachen und meldet es mit Grund', () async {
       final hinweise = <String>[];
       zugang.ssoAufrechterhalten = true;
-      zugang.ssoAbgelaufenHinweis = (grund, erledigt) => hinweise.add(grund);
+      zugang.ssoAbgelaufenHinweis = (grund, erledigt) {
+        hinweise.add(grund);
+        return erledigt;
+      };
       await anmelden();
       await zeit.vor(Duration.zero);
       sitzungVerloren();
@@ -211,7 +223,10 @@ void main() {
 
     test('meldet Moodle Restzeit 0, gilt sie als abgelaufen', () async {
       final hinweise = <String>[];
-      zugang.ssoAbgelaufenHinweis = (g, e) => hinweise.add(g);
+      zugang.ssoAbgelaufenHinweis = (g, e) {
+        hinweise.add(g);
+        return e;
+      };
       zugang.ssoWarnung = (r, a) async => false;
       await anmelden();
       await zeit.vor(Duration.zero);
@@ -224,7 +239,10 @@ void main() {
 
     test('ein Werkzeugaufruf wartet auf die neue Anmeldung und läuft dann weiter', () async {
       final hinweise = <(String, Future<void>)>[];
-      zugang.ssoAbgelaufenHinweis = (g, e) => hinweise.add((g, e));
+      zugang.ssoAbgelaufenHinweis = (g, e) {
+        hinweise.add((g, e));
+        return e;
+      };
       await anmelden();
       sitzungVerloren();
       final lesen = zugang.lesen('/course/view.php?id=12');
@@ -245,7 +263,10 @@ void main() {
 
     test('zwei wartende Aufrufe führen zu einem Hinweis', () async {
       var n = 0;
-      zugang.ssoAbgelaufenHinweis = (g, e) => n++;
+      zugang.ssoAbgelaufenHinweis = (g, e) {
+        n++;
+        return e;
+      };
       await anmelden();
       sitzungVerloren();
       final a = zugang.lesen('/course/view.php?id=12');
@@ -311,21 +332,112 @@ void main() {
       expect((await lesen).text, contains('Kurs 12'));
     });
 
-    test('Schreiben wird nie wiederholt: nach der neuen Anmeldung beginnt der Vorgang neu', () async {
+    test('Schreiben in den Ablauf: kein Warten, SitzungAbgelaufen, nie wiederholt, Hinweis kommt', () async {
+      final hinweise = <String>[];
+      zugang.ssoAbgelaufenHinweis = (g, e) {
+        hinweise.add(g);
+        return e;
+      };
       await anmelden();
       sitzungVerloren();
-      final senden = zugang.senden('/course/editsection.php', [const MapEntry('id', '5'), const MapEntry('_qf__editsection_form', '1')]);
-      final fehler = expectLater(senden, throwsA(isA<SitzungAbgelaufen>()));
-      await FakeZeit.bis(() => zeit.gestellt.contains(const Duration(minutes: 5)));
-      gueltig = 'MoodleSessionx=neu';
-      await anmelden(cookie: 'neu');
-      await fehler;
+      await expectLater(
+        zugang.senden('/course/editsection.php', [const MapEntry('id', '5'), const MapEntry('_qf__editsection_form', '1')]),
+        throwsA(isA<SitzungAbgelaufen>()),
+      );
+      expect(hinweise, hasLength(1));
+      expect(zeit.gestellt, isNot(contains(const Duration(minutes: 5))), reason: 'hier wartet nichts');
       expect(anfragen.where((a) => a == 'POST /course/editsection.php'), hasLength(1));
+    });
+
+    test('bricht der Client ab, endet auch das Warten beim sesskey und beim Lesen im Aufruf', () async {
+      await anmelden();
+      zugang.sesskeyVergessenFuerTest();
+      sitzungVerloren();
+      final abbruch = Completer<void>();
+      final f = Freigaben.mitAbbruch(abbruch.future, () => zugang.sesskey());
+      final fehler = expectLater(f, throwsA(isA<MoodleAbgebrochen>()));
+      await FakeZeit.bis(() => zeit.gestellt.contains(const Duration(minutes: 5)));
+      abbruch.complete();
+      await fehler;
+    });
+
+    test('ein späterer Aufruf holt den Hinweis noch einmal, wenn der erste Dialog zu ist', () async {
+      var n = 0;
+      var zu = Completer<void>();
+      zugang.ssoAbgelaufenHinweis = (g, e) {
+        n++;
+        return zu.future;
+      };
+      await anmelden();
+      sitzungVerloren();
+      // Ein Aufruf, der fünf Minuten wartet und dann scheitert.
+      Future<void> wartenLassen() async {
+        final f = expectLater(zugang.lesen('/course/view.php?id=12'), throwsA(isA<SsoSitzungAbgelaufen>()));
+        final bisher = zeit.gestellt.where((d) => d == const Duration(minutes: 5)).length;
+        await FakeZeit.bis(() => zeit.gestellt.where((d) => d == const Duration(minutes: 5)).length > bisher);
+        await zeit.vor(const Duration(minutes: 5));
+        await f;
+      }
+
+      await wartenLassen();
+      expect(n, 1);
+      await wartenLassen();
+      expect(n, 1, reason: 'der erste Dialog ist noch offen');
+      zu.complete(); // Lehrkraft hat „Später“ gewählt
+      zu = Completer<void>();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await wartenLassen();
+      expect(n, 2);
+    });
+
+    test('antwortet der Dienst mit einer Umleitung auf die Anmeldeseite, gilt die Sitzung als abgelaufen, einmal', () async {
+      var n = 0;
+      zugang.ssoAufrechterhalten = true;
+      zugang.ssoAbgelaufenHinweis = (g, e) {
+        n++;
+        return e;
+      };
+      await anmelden();
+      await zeit.vor(Duration.zero);
+      dienstAlsUmleitung = true;
+      await vor(const Duration(hours: 7, minutes: 50));
+      await FakeZeit.bis(() => n == 1);
+      await vor(const Duration(hours: 5));
+      expect(n, 1);
+      expect(zugang.angemeldet, isFalse);
+    });
+
+    test('scheitert das Verlängern am Ablauf, meldet der Wächter ihn und hört auf', () async {
+      var n = 0;
+      zugang.ssoAufrechterhalten = true;
+      zugang.ssoAbgelaufenHinweis = (g, e) {
+        n++;
+        return e;
+      };
+      await anmelden();
+      await zeit.vor(Duration.zero);
+      touchAbgelaufen = true;
+      await vor(const Duration(hours: 7, minutes: 50));
+      await FakeZeit.bis(() => n == 1);
+      final fragen = restFragen;
+      await vor(const Duration(hours: 3));
+      expect(n, 1);
+      expect(restFragen, fragen);
+    });
+
+    test('eine neue Anmeldung mit Passwort beendet wartende Aufrufe', () async {
+      await anmelden();
+      sitzungVerloren();
+      final lesen = zugang.lesen('/course/view.php?id=12');
+      final fehler = expectLater(lesen, throwsA(isA<NichtAngemeldet>()));
+      await FakeZeit.bis(() => zeit.gestellt.contains(const Duration(minutes: 5)));
+      await zugang.anmelden('https://127.0.0.1:1', 'e.mustermann', 'geheim').then((_) {}, onError: (_) {});
+      await fehler;
     });
 
     test('nach der neuen Anmeldung läuft der Wächter wieder', () async {
       zugang.ssoAufrechterhalten = true;
-      zugang.ssoAbgelaufenHinweis = (g, e) {};
+      zugang.ssoAbgelaufenHinweis = (g, e) => e;
       await anmelden();
       sitzungVerloren();
       final lesen = zugang.lesen('/course/view.php?id=12');

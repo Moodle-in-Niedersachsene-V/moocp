@@ -1897,7 +1897,7 @@ class _HauptseiteState extends State<Hauptseite> {
   void _ssoHaken(Instanz instanz) {
     instanz.moodle.ssoAufrechterhalten = _profilFuer(instanz).sitzungAufrechterhalten;
     instanz.moodle.ssoWarnung = (rest, abbruch) => _ssoWarnen(instanz, rest, abbruch);
-    instanz.moodle.ssoAbgelaufenHinweis = (grund, erledigt) => unawaited(_ssoAbgelaufen(instanz, grund, erledigt));
+    instanz.moodle.ssoAbgelaufenHinweis = (grund, erledigt) => _ssoAbgelaufen(instanz, grund, erledigt);
   }
 
   Future<bool> _ssoWarnen(Instanz instanz, Duration rest, Future<void> abbruch) {

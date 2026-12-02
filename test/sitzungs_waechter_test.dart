@@ -21,6 +21,9 @@ class FakeQuelle implements SitzungsQuelle {
   Future<void>? warnAbbruch;
   Object? fehler;
 
+  /// Ob das Verlängern die Restzeit wirklich auf voll setzt.
+  bool beruehrenVerlaengert = true;
+
   /// Die Zeit, die seit dem letzten Stand vergangen ist, zieht der Test ab.
   void vergehen(Duration d) {
     if (rest != null) rest = rest! - d;
@@ -37,7 +40,7 @@ class FakeQuelle implements SitzungsQuelle {
   @override
   Future<void> beruehren() async {
     beruehrt++;
-    rest = voll;
+    if (beruehrenVerlaengert) rest = voll;
   }
 
   @override
@@ -79,7 +82,19 @@ void main() {
     await vor(const Duration(minutes: 1));
     expect(quelle.beruehrt, 1);
     // Nach dem Verlängern beginnt die Zählung neu, wieder bis zehn Minuten vorher.
-    expect(zeit.gestellt.last, const Duration(hours: 7, minutes: 50));
+    await vor(const Duration(minutes: 1));
+    expect(zeit.gestellt.last, const Duration(hours: 7, minutes: 49));
+  });
+
+  test('verlängert Moodle nicht wirklich, fragt er höchstens einmal je Minute, nie im Dauerlauf', () async {
+    quelle.beruehrenVerlaengert = false;
+    quelle.voll = quelle.rest = const Duration(minutes: 9);
+    waechter.starten();
+    await zeit.vor(Duration.zero);
+    await vor(const Duration(minutes: 5));
+    await vor(const Duration(minutes: 5));
+    expect(quelle.beruehrt, lessThanOrEqualTo(11));
+    expect(quelle.fragen, lessThanOrEqualTo(25));
   });
 
   test('bei kurzer Sitzungsdauer rechnet er mit der Hälfte statt mit zehn Minuten, und nie dauernd', () async {
@@ -90,7 +105,7 @@ void main() {
     expect(zeit.gestellt.last, const Duration(minutes: 4));
     await vor(const Duration(minutes: 4));
     expect(quelle.beruehrt, 1);
-    expect(zeit.gestellt.last, const Duration(minutes: 4));
+    expect(zeit.gestellt.last, const Duration(minutes: 1), reason: 'erst eine Minute Pause nach dem Verlängern');
   });
 
   test('ohne Haken: nie verlängern; warnt zehn Minuten vor Ablauf', () async {
@@ -111,7 +126,8 @@ void main() {
     quelle.warnAntwort!.complete(true);
     await zeit.vor(Duration.zero);
     expect(quelle.beruehrt, 1);
-    expect(zeit.gestellt.last, const Duration(hours: 7, minutes: 50));
+    await vor(const Duration(minutes: 1));
+    expect(zeit.gestellt.last, const Duration(hours: 7, minutes: 49));
   });
 
   test('„Später“ verlängert nichts; danach fragt er Moodle, ob die Sitzung noch gilt', () async {

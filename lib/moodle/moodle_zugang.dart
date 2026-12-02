@@ -35,6 +35,7 @@ import 'package:flutter/foundation.dart';
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 
+import '../freigabe.dart' show Freigaben;
 import '../protokoll.dart';
 import '../einstellungen_ort.dart';
 import 'package:path/path.dart' as p;
@@ -1959,7 +1960,15 @@ class MoodleZugang {
   /// erfüllt sich, wenn die Lehrkraft sich neu angemeldet hat, abgemeldet wurde
   /// oder die Lage sich sonst erledigt hat: Der Dialog schließt sich dann. Die
   /// Oberfläche öffnet den Browser nie selbst, nur nach dem Klick der Lehrkraft.
-  void Function(String grund, Future<void> erledigt)? ssoAbgelaufenHinweis;
+  ///
+  /// Der Rückgabewert erfüllt sich, wenn der Dialog zu ist (beantwortet,
+  /// verworfen oder geschlossen). Ist er zu, die Sitzung aber noch abgelaufen,
+  /// holt der nächste Aufruf, der die Sitzung braucht, den Hinweis noch einmal
+  /// (ein „Später“ der Lehrkraft gilt nicht für immer).
+  Future<void> Function(String grund, Future<void> erledigt)? ssoAbgelaufenHinweis;
+
+  /// Ob der Dialog zum Ablauf gerade offen ist ([ssoAbgelaufenHinweis]).
+  bool _hinweisOffen = false;
 
   /// Wie lange ein Werkzeugaufruf auf die neue Anmeldung wartet: fünf Minuten,
   /// weniger als das Zeitlimit der KI-Werkzeuge (E21).
@@ -2084,6 +2093,8 @@ class MoodleZugang {
       host: b.host,
       port: b.hasPort ? b.port : null,
     );
+    // Wer jetzt mit Passwort anmeldet, beendet das Warten auf eine SSO-Anmeldung.
+    if (_ssoErneuerung != null) abmelden(stillschweigend: true);
     _benutzer = benutzer.trim();
     _passwort = passwort;
     try {
@@ -2163,11 +2174,17 @@ class MoodleZugang {
     if (b.scheme != 'https' || b.host.isEmpty) {
       throw MoodleFehler('Die Moodle-Adresse muss mit https:// beginnen.');
     }
-    _basis = Uri(
+    final neu = Uri(
       scheme: b.scheme,
       host: b.host,
       port: b.hasPort ? b.port : null,
     );
+    // Eine andere Instanz als die, auf deren Anmeldung Aufrufe warten: Diese
+    // Aufrufe warten nicht länger auf sie.
+    if (_ssoErneuerung != null && (neu.host != _basis?.host || neu.port != _basis?.port)) {
+      abmelden(stillschweigend: true);
+    }
+    _basis = neu;
     await _ssoDurchfuehren(starter, abbruch);
   }
 
@@ -2539,6 +2556,9 @@ class MoodleZugang {
     _ssoAbgelaufenMelden('Moodle hat die Sitzung beendet, zum Beispiel weil die Sitzungszeit um ist oder der Rechner geschlafen hat.');
     final wartend = _ssoErneuerung;
     if (wartend == null) throw SsoSitzungAbgelaufen();
+    // Ohne eigenen Abbruch gilt der des Werkzeugaufrufs: Wartet der Client
+    // nicht mehr, endet auch dieses Warten, wo immer es begann.
+    abbruch ??= Freigaben.abbruchImAufruf;
     final frist = Completer<void>();
     final timer = timerFabrik(ssoWartefrist, () {
       if (!frist.isCompleted) frist.complete();
@@ -2563,14 +2583,22 @@ class MoodleZugang {
   /// Oberfläche. Die Sitzung gilt von da an als nicht angemeldet
   /// ([angemeldet]), bis die Lehrkraft sich neu angemeldet oder abgemeldet hat.
   void _ssoAbgelaufenMelden(String grund) {
-    if (!_sso || _ssoErneuerung != null) return;
-    final c = Completer<void>();
-    _ssoErneuerung = c;
-    _waechter?.stoppen();
-    protokoll.eintrag(Art.anmeldung, 'SSO-Sitzung abgelaufen -- neue Anmeldung im Browser nötig');
+    if (!_sso) return;
+    var c = _ssoErneuerung;
+    if (c == null) {
+      c = Completer<void>();
+      _ssoErneuerung = c;
+      _waechter?.stoppen();
+      protokoll.eintrag(Art.anmeldung, 'SSO-Sitzung abgelaufen -- neue Anmeldung im Browser nötig');
+    } else if (_hinweisOffen) {
+      return;
+    }
+    final hinweis = ssoAbgelaufenHinweis;
+    if (hinweis == null) return;
     // Der Fehler beim Abmelden kommt bei den Wartenden an, nicht beim Hinweis.
     final erledigt = c.future.then<void>((_) {}, onError: (_) {});
-    ssoAbgelaufenHinweis?.call(grund, erledigt);
+    _hinweisOffen = true;
+    hinweis(grund, erledigt).whenComplete(() => _hinweisOffen = false);
   }
 
   /// Startet den Wächter dieser SSO-Sitzung: Moodles Restzeit, Verlängern,
@@ -2683,6 +2711,12 @@ class MoodleZugang {
         rumpf: rumpf,
         abbruch: abbruch,
       );
+      if (!wiederanmelden) {
+        // Statt der JSON-Antwort schickt Moodle eine abgelaufene Sitzung auch
+        // auf die Anmeldeseite.
+        final ziel = _umleitung(r);
+        if (ziel != null && _istAnmeldeseite(ziel)) throw SsoSitzungAbgelaufen();
+      }
       Object? j;
       try {
         j = jsonDecode(r.text);
@@ -2950,6 +2984,14 @@ class MoodleZugang {
     if ((ziel != null && _istAnmeldeseite(ziel)) ||
         json.contains('requireloginerror') ||
         json.contains('invalidsesskey')) {
+      // Eine SSO-Sitzung erneuert nur die Lehrkraft, und das Formular ging
+      // schon hinaus: Hier wartet nichts (der Ausgang bleibt für E37 so, wie
+      // ihn der Schreibvorgang kennt), die Lehrkraft bekommt die Bitte, und
+      // der Vorgang beginnt nach der neuen Anmeldung von vorn.
+      if (_sso) {
+        _ssoAbgelaufenMelden('Moodle hat die Sitzung beendet, zum Beispiel weil die Sitzungszeit um ist oder der Rechner geschlafen hat.');
+        throw SitzungAbgelaufen();
+      }
       await _neuAnmelden();
       throw SitzungAbgelaufen();
     }
@@ -3338,7 +3380,12 @@ class _SsoQuelle implements SitzungsQuelle {
 
   @override
   Future<void> beruehren() async {
-    await _z._dienst('core_session_touch', {}, wiederanmelden: false);
+    try {
+      await _z._dienst('core_session_touch', {}, wiederanmelden: false);
+    } on SsoSitzungAbgelaufen {
+      _z._ssoAbgelaufenMelden('Moodle hat die Sitzung beendet, zum Beispiel weil der Rechner geschlafen hat.');
+      rethrow;
+    }
     _z.protokoll.eintrag(Art.anmeldung, 'SSO-Sitzung verlängert');
   }
 

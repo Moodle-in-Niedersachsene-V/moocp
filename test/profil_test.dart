@@ -384,6 +384,46 @@ void main() {
     });
   });
 
+  group('Anmeldeart (SSO-Anmeldung)', () {
+    test('Altbestand ohne Feld: Anmeldung mit Passwort, Sitzung nicht aufrechterhalten', () {
+      final p = Profil.ausJson({'kennung': 'a1b2c3d4', 'name': 'Schule A', 'adresse': 'https://a.schule.example'})!;
+      expect(p.anmeldeart, Anmeldeart.passwort);
+      expect(p.sitzungAufrechterhalten, isFalse);
+    });
+
+    test('SSO-Profil übersteht Speichern und Laden', () {
+      final p = _a.mitAnmeldeart(Anmeldeart.sso, sitzungAufrechterhalten: true);
+      final j = jsonDecode(jsonEncode(p.toJson())) as Map<String, dynamic>;
+      final zurueck = Profil.ausJson(j)!;
+      expect(zurueck.anmeldeart, Anmeldeart.sso);
+      expect(zurueck.sitzungAufrechterhalten, isTrue);
+      expect(zurueck.unbekannteFelder, isEmpty);
+    });
+
+    test('ein unbekannter Wert wird zur Anmeldung mit Passwort, nie zum Fehler', () {
+      final p = Profil.ausJson({'kennung': 'k', 'name': 'n', 'adresse': 'a', 'anmeldeart': 'hologramm'})!;
+      expect(p.anmeldeart, Anmeldeart.passwort);
+      final q = Profil.ausJson({'kennung': 'k', 'name': 'n', 'adresse': 'a', 'anmeldeart': 7, 'sitzungAufrechterhalten': 'ja'})!;
+      expect(q.anmeldeart, Anmeldeart.passwort);
+      expect(q.sitzungAufrechterhalten, isFalse);
+    });
+
+    test('Umbenennen und Freigabestufe behalten die Anmeldeart', () {
+      final p = _a.mitAnmeldeart(Anmeldeart.sso, sitzungAufrechterhalten: true);
+      expect(p.copyWith(name: 'Neu').anmeldeart, Anmeldeart.sso);
+      expect(p.copyWith(name: 'Neu').sitzungAufrechterhalten, isTrue);
+      expect(p.mitBestaetigungen(Bestaetigungen.alle).anmeldeart, Anmeldeart.sso);
+    });
+
+    test('ganze Einstellungen: Rundlauf mit SSO-Profil', () {
+      final e = Einstellungen(profile: [_a.mitAnmeldeart(Anmeldeart.sso, sitzungAufrechterhalten: true), _b]);
+      final neu = Einstellungen.aus(jsonDecode(jsonEncode(e.zuJson())) as Map<String, dynamic>, _standard());
+      expect(neu.profile[0].anmeldeart, Anmeldeart.sso);
+      expect(neu.profile[0].sitzungAufrechterhalten, isTrue);
+      expect(neu.profile[1].anmeldeart, Anmeldeart.passwort);
+    });
+  });
+
   test('neue Kennungen sind acht Hexziffern und ändern sich nicht', () {
     final k = Profil.neueKennung(Random(7));
     expect(RegExp(r'^[0-9a-f]{8}$').hasMatch(k), isTrue);

@@ -763,6 +763,9 @@ class _HauptseiteState extends State<Hauptseite> {
       if (!_adressFokus.hasFocus) _erkennen();
     });
     _fensterAnmelden();
+    for (final i in _instanzen) {
+      _ssoHaken(i);
+    }
     widget.protokoll.addListener(_aktualisieren);
     _fokusAbo = widget.fokus?.listen((_) => _fensterZeigen());
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1677,6 +1680,7 @@ class _HauptseiteState extends State<Hauptseite> {
       final instanz = widget.instanzErstellen?.call(neuProfil);
       if (instanz == null) return;
       _instanzen.add(instanz);
+      _ssoHaken(instanz);
       _profilIndex = _instanzen.length - 1;
       widget.protokoll.profilnamenZeigen = _mehrere;
       hinzugefuegt = true;
@@ -1884,6 +1888,66 @@ class _HauptseiteState extends State<Hauptseite> {
   /// Profil gelöscht); null, solange keine läuft. _beenden wartet darauf.
   Completer<void>? _ssoZu;
 
+  /// Hängt die Fragen der SSO-Sitzung dieser Instanz an die Oberfläche (E41):
+  /// die Warnung vor dem Ablauf und die Bitte, sich nach dem Ablauf im Browser
+  /// neu anzumelden. Beides sind Dialoge der Freigabewarteschlange, nur Maus
+  /// und mit Wartezeit, auf jeder Stufe; sie holen das Fenster nach vorn
+  /// (FreigabeDialoge). Der Browser öffnet sich nie von selbst, nur nach dem
+  /// Klick der Lehrkraft.
+  void _ssoHaken(Instanz instanz) {
+    instanz.moodle.ssoAufrechterhalten = _profilFuer(instanz).sitzungAufrechterhalten;
+    instanz.moodle.ssoWarnung = (rest, abbruch) => _ssoWarnen(instanz, rest, abbruch);
+    instanz.moodle.ssoAbgelaufenHinweis = (grund, erledigt) => unawaited(_ssoAbgelaufen(instanz, grund, erledigt));
+  }
+
+  Future<bool> _ssoWarnen(Instanz instanz, Duration rest, Future<void> abbruch) {
+    final minuten = rest.inMinutes < 1 ? 1 : rest.inMinutes;
+    return Freigaben.mitAbbruch(
+      abbruch,
+      () => instanz.freigaben.anfragen(
+        FreigabeAnfrage(
+          titel: 'Moodle-Sitzung läuft bald ab',
+          punkte: [
+            'Ihre Anmeldung bei Moodle läuft in etwa $minuten ${minuten == 1 ? 'Minute' : 'Minuten'} ab.',
+            'Mit „Weiterarbeiten“ verlängert moocp die Sitzung. Sonst müssen Sie sich danach im Browser neu anmelden.',
+          ],
+          vergleich: const [],
+          knopf: 'Weiterarbeiten',
+          ablehnen: 'Später',
+          ohneEntscheidung: 'wird die Sitzung nicht verlängert',
+          ab: Bestaetigungen.keine,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _ssoAbgelaufen(Instanz instanz, String grund, Future<void> erledigt) async {
+    final anmelden = await Freigaben.mitAbbruch(
+      erledigt,
+      () => instanz.freigaben.anfragen(
+        FreigabeAnfrage(
+          titel: 'Sitzung abgelaufen – im Browser anmelden',
+          punkte: [
+            grund,
+            'Wartende Aufträge der KI warten bis zu fünf Minuten auf Ihre Anmeldung. '
+                'Der Browser öffnet sich erst, wenn Sie auf „Im Browser anmelden“ klicken.',
+          ],
+          vergleich: const [],
+          knopf: 'Im Browser anmelden',
+          ablehnen: 'Später',
+          ohneEntscheidung: 'bleibt die Sitzung abgelaufen',
+          ab: Bestaetigungen.keine,
+        ),
+      ),
+    );
+    if (!anmelden || !mounted || instanz.moodle.angemeldet) return;
+    final index = _instanzen.indexOf(instanz);
+    if (index < 0) return;
+    if (index != _profilIndex) await _profilWaehlen(index);
+    if (!mounted) return;
+    await _ssoAnmelden();
+  }
+
   void _ssoAbbrechen() {
     final a = _ssoAbbruch;
     if (a != null && !a.isCompleted) a.complete();
@@ -1899,6 +1963,7 @@ class _HauptseiteState extends State<Hauptseite> {
     final moodle = instanz.moodle;
     final profil = _profil;
     final adresse = _adresse.text.trim();
+    moodle.ssoAufrechterhalten = profil.sitzungAufrechterhalten;
     final abbruch = _ssoAbbruch = Completer<void>();
     final zu = _ssoZu = Completer<void>();
     setState(() {
@@ -2025,6 +2090,7 @@ class _HauptseiteState extends State<Hauptseite> {
   }
 
   Future<void> _aufrechterhaltenAendern(bool an) async {
+    _moodle.ssoAufrechterhalten = an;
     _profilSetzen(_profil.mitAnmeldeart(_profil.anmeldeart, sitzungAufrechterhalten: an));
     setState(() {});
     await widget.einstellungen.speichern();

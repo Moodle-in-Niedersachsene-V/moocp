@@ -2663,7 +2663,10 @@ class MoodleZugang {
   /// Ergebnis zurück. Nur Dienste aus [dienste]. Bei abgelaufener Sitzung
   /// einmal neu anmelden und wiederholen, außer mit `wiederanmelden: false`
   /// (der Wächter der SSO-Sitzung will den Ablauf erfahren, nicht warten).
-  Future<Object?> dienst(
+  Future<Object?> dienst(String name, Map<String, Object?> args, {Future<void>? abbruch}) =>
+      _dienst(name, args, abbruch: abbruch);
+
+  Future<Object?> _dienst(
     String name,
     Map<String, Object?> args, {
     Future<void>? abbruch,
@@ -3316,7 +3319,7 @@ class _SsoQuelle implements SitzungsQuelle {
     try {
       // `core_session_time_remaining` liefert {userid, timeremaining} in
       // Sekunden; userid 0 oder keine Restzeit heißt: nicht mehr angemeldet.
-      a = await _z.dienst('core_session_time_remaining', {}, wiederanmelden: false);
+      a = await _z._dienst('core_session_time_remaining', {}, wiederanmelden: false);
     } on SsoSitzungAbgelaufen {
       _z._ssoAbgelaufenMelden('Moodle hat die Sitzung beendet, zum Beispiel weil der Rechner geschlafen hat.');
       return null;
@@ -3335,7 +3338,7 @@ class _SsoQuelle implements SitzungsQuelle {
 
   @override
   Future<void> beruehren() async {
-    await _z.dienst('core_session_touch', {}, wiederanmelden: false);
+    await _z._dienst('core_session_touch', {}, wiederanmelden: false);
     _z.protokoll.eintrag(Art.anmeldung, 'SSO-Sitzung verlängert');
   }
 

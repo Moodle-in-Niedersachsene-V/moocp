@@ -250,32 +250,53 @@ class Instanzadresse {
   String toString() => anzeige;
 }
 
+final RegExp _skript = RegExp(r'<script\b[^>]*>(.*?)</script\s*>', caseSensitive: false, dotAll: true);
 final RegExp _mcfg = RegExp(r'M\.cfg\s*=\s*\{');
 final RegExp _wwwrootSchluessel = RegExp(r'"wwwroot"\s*:');
 
 /// Die wwwroot, die eine Moodle-Seite in `M.cfg` nennt
-/// (`M.cfg = {"wwwroot":"https:\/\/…",…};`), oder null. Mehrdeutig heißt
-/// abgelehnt: Die Seite muss genau einen Block `M.cfg = {…}` haben und genau
-/// eine Angabe `"wwwroot":`, und die muss in diesem Block stehen. Ein früheres
-/// oder späteres zweites Vorkommen – etwa aus einem Inhalt der Seite – kann so
-/// die Bestätigung der wwwroot nicht täuschen. Der Block wird als JSON
-/// gelesen (Moodle schreibt ihn mit json_encode), nicht per Muster
-/// herausgeschnitten. Den Wert liest danach [Instanzadresse.ausEingabe] nach
-/// denselben Regeln wie eine Eingabe.
+/// (`<script>M.cfg = {"wwwroot":"https:\/\/…",…};</script>`), oder null.
+/// Mehrdeutig heißt abgelehnt:
+///
+///  - Gezählt wird nur im Inhalt von `<script>`-Elementen; Text der Seite
+///    außerhalb davon ist kein Treffer und zählt nicht mit.
+///  - Es gibt genau einen Block `M.cfg = {…}` und in allen Skripten genau eine
+///    Angabe `"wwwroot":`, und die steht in diesem Block. Ein früheres oder
+///    späteres zweites Vorkommen kann so die Bestätigung nicht täuschen.
+///  - Der Block wird als JSON gelesen (Moodle schreibt ihn mit json_encode),
+///    nicht per Muster herausgeschnitten. Weil jsonDecode doppelte Schlüssel
+///    stillschweigend mit dem letzten Wert überschreibt, liest
+///    [_schluesselEindeutig] die Schlüssel selbst: Jeder doppelte Schlüssel
+///    nach Dekodierung, in jedem Objekt des Blocks, macht ihn ungültig – auch
+///    „\u0077wwroot“ neben „wwwroot“.
+///  - Ein Schlüssel, der dekodiert „wwwroot“ ergibt, muss auch roh so
+///    dastehen. Ein maskierter wie „\u0077wwroot“ gilt nie, auch allein nicht:
+///    json_encode maskiert keine ASCII-Buchstaben, Moodle schreibt ihn so
+///    also nie, und die Zählung der rohen Angabe sähe ihn nicht.
+///
+/// Den Wert liest danach [Instanzadresse.ausEingabe] nach denselben Regeln wie
+/// eine Eingabe.
 String? wwwrootIn(String html) {
-  final bloecke = _mcfg.allMatches(html).toList();
+  final skripte = _skript.allMatches(html).map((m) => m[1]!).toList();
+  final bloecke = [
+    for (final s in skripte)
+      for (final m in _mcfg.allMatches(s)) (skript: s, anfang: m.end - 1),
+  ];
   if (bloecke.length != 1) return null;
-  if (_wwwrootSchluessel.allMatches(html).length != 1) return null;
-  final anfang = bloecke.single.end - 1;
-  final ende = _objektEnde(html, anfang);
+  final angaben = skripte.fold<int>(0, (n, s) => n + _wwwrootSchluessel.allMatches(s).length);
+  if (angaben != 1) return null;
+  final block = bloecke.single;
+  final ende = _objektEnde(block.skript, block.anfang);
   if (ende == null) return null;
+  final text = block.skript.substring(block.anfang, ende);
+  if (_wwwrootSchluessel.allMatches(text).length != 1) return null;
   final Object? cfg;
   try {
-    cfg = jsonDecode(html.substring(anfang, ende));
+    cfg = jsonDecode(text);
   } on FormatException {
     return null;
   }
-  if (cfg is! Map) return null;
+  if (cfg is! Map || !_schluesselEindeutig(text)) return null;
   final wert = cfg['wwwroot'];
   return wert is String && wert.isNotEmpty ? wert : null;
 }
@@ -303,4 +324,43 @@ int? _objektEnde(String text, int anfang) {
     }
   }
   return null;
+}
+
+/// Ob in jedem Objekt des (gültigen) JSON-Texts [json] jeder Schlüssel nach
+/// Dekodierung nur einmal vorkommt und ein Schlüssel „wwwroot“ roh
+/// unmaskiert dasteht. Ein Schlüssel ist eine Zeichenkette in einem Objekt,
+/// auf die ein „:“ folgt; der Text ist schon von jsonDecode als gültig
+/// bestätigt.
+bool _schluesselEindeutig(String json) {
+  final stapel = <Set<String>?>[]; // je Ebene: Schlüssel des Objekts, null bei Liste
+  var i = 0;
+  while (i < json.length) {
+    final c = json[i];
+    if (c == '{') {
+      stapel.add(<String>{});
+    } else if (c == '[') {
+      stapel.add(null);
+    } else if (c == '}' || c == ']') {
+      stapel.removeLast();
+    } else if (c == '"') {
+      var j = i + 1;
+      while (json[j] != '"') {
+        j += json[j] == r'\' ? 2 : 1;
+      }
+      final roh = json.substring(i + 1, j);
+      var k = j + 1;
+      while (k < json.length && ' \t\r\n'.contains(json[k])) {
+        k++;
+      }
+      final schluessel = stapel.isNotEmpty ? stapel.last : null;
+      if (k < json.length && json[k] == ':' && schluessel != null) {
+        final name = jsonDecode('"$roh"') as String;
+        if (!schluessel.add(name)) return false;
+        if (name == 'wwwroot' && roh != 'wwwroot') return false;
+      }
+      i = j;
+    }
+    i++;
+  }
+  return true;
 }

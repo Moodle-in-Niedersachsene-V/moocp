@@ -349,26 +349,61 @@ void main() {
   group('wwwrootIn', () {
     const echt = r'<script>M.cfg = {"wwwroot":"https:\/\/moodle.schule.example\/schule","sesskey":"x",'
         r'"themerev":"1","js":{"a":"}"}};</script>';
+    String block(String inhalt) => '<script>M.cfg = {$inhalt};</script>';
 
     test('liest M.cfg, wie Moodle es schreibt, mit maskierten Schrägstrichen', () {
       expect(wwwrootIn('<html><head>$echt</head><body><p>Anmelden</p></body></html>'), '$_h/schule');
+      expect(wwwrootIn('<SCRIPT type="text/javascript">\n//<![CDATA[\nM.cfg = {"wwwroot":"https:\\/\\/x.example"};\n//]]>\n</SCRIPT>'),
+          'https://x.example');
     });
 
-    test('gefälschtes früheres oder späteres Vorkommen: mehrdeutig, null', () {
+    test('gefälschtes früheres oder späteres Vorkommen in einem Skript: mehrdeutig, null', () {
       const falschCfg = r'<script>M.cfg = {"wwwroot":"https:\/\/moodle.schule.example"};</script>';
-      const falschWert = r'<p>{"wwwroot":"https:\/\/moodle.schule.example"}</p>';
+      const falschWert = r'<script>var x = {"wwwroot":"https:\/\/moodle.schule.example"};</script>';
       for (final html in [
         '$falschCfg$echt',
         '$echt$falschCfg',
         '$falschWert$echt',
         '$echt$falschWert',
-        // Zweite Angabe im selben Block: JSON nähme stillschweigend die letzte.
-        r'<script>M.cfg = {"wwwroot":"https:\/\/moodle.schule.example\/schule","wwwroot":"https:\/\/moodle.schule.example"};</script>',
-        // Die Angabe außerhalb des Blocks.
-        r'<p>"wwwroot":"https:\/\/moodle.schule.example\/schule"</p><script>M.cfg = {"sesskey":"x"};</script>',
+        // Die Angabe außerhalb des Blocks, aber in einem Skript.
+        r'<script>var a = {"wwwroot":"https:\/\/moodle.schule.example\/schule"}; M.cfg = {"sesskey":"x"};</script>',
       ]) {
         expect(wwwrootIn(html), isNull, reason: html);
       }
+    });
+
+    test('doppelte Schlüssel im Block, auch erst nach Dekodierung: null', () {
+      for (final inhalt in [
+        r'"wwwroot":"https:\/\/moodle.schule.example\/schule","wwwroot":"https:\/\/moodle.schule.example"',
+        r'"wwwroot":"https:\/\/moodle.schule.example\/schule","\u0077wwroot":"https:\/\/moodle.schule.example"',
+        r'"\u0077wwroot":"https:\/\/moodle.schule.example","wwwroot":"https:\/\/moodle.schule.example\/schule"',
+        r'"wwwroot":"https:\/\/moodle.schule.example\/schule","sesskey":"a","sesskey":"b"',
+        r'"wwwroot":"https:\/\/moodle.schule.example\/schule","s\u0065sskey":"a","sesskey":"b"',
+        r'"wwwroot":"https:\/\/moodle.schule.example\/schule","js":{"a":1,"a":2}',
+        r'"wwwroot":"https:\/\/moodle.schule.example\/schule","l":[{"a":1,"\u0061":2}]',
+      ]) {
+        expect(wwwrootIn(block(inhalt)), isNull, reason: inhalt);
+      }
+      // Gleiche Schlüssel in verschiedenen Objekten sind keine Doppelung.
+      expect(wwwrootIn(block(r'"wwwroot":"https:\/\/x.example","js":{"sesskey":1},"l":[{"a":1},{"a":2}],"sesskey":"y"')),
+          'https://x.example');
+    });
+
+    test('ein maskierter Schlüssel „wwwroot“ gilt nie, auch allein nicht', () {
+      expect(wwwrootIn(block(r'"\u0077wwroot":"https:\/\/x.example"')), isNull);
+      expect(wwwrootIn(block(r'"ww\u0077root":"https:\/\/x.example","sesskey":"x"')), isNull);
+      // Unmaskiert gilt derselbe Block.
+      expect(wwwrootIn(block(r'"wwwroot":"https:\/\/x.example","sesskey":"x"')), 'https://x.example');
+    });
+
+    test('nur in Skripten: Text der Seite außerhalb davon ist kein Treffer', () {
+      const textCfg = r'<p>M.cfg = {"wwwroot":"https:\/\/moodle.schule.example"};</p>';
+      const textWert = r'<p>{"wwwroot":"https:\/\/moodle.schule.example"}</p>';
+      for (final html in ['$textCfg$echt', '$echt$textCfg', '$textWert$echt', '$echt$textWert']) {
+        expect(wwwrootIn(html), '$_h/schule', reason: html);
+      }
+      expect(wwwrootIn(textCfg), isNull);
+      expect(wwwrootIn('<p>$textCfg</p><script>var a = 1;</script>'), isNull);
     });
 
     test('fehlendes oder kaputtes M.cfg: null', () {
@@ -377,6 +412,8 @@ void main() {
       expect(wwwrootIn('<script>M.cfg = {"wwwroot":""};</script>'), isNull);
       expect(wwwrootIn('<script>M.cfg = {"wwwroot":42};</script>'), isNull);
       expect(wwwrootIn('<script>M.cfg = {"wwwroot":"https://x"'), isNull);
+      // Der Block endet mit dem Skript, nicht dahinter.
+      expect(wwwrootIn('<script>M.cfg = {"wwwroot":"https://x"</script><script>}</script>'), isNull);
     });
   });
 

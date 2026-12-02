@@ -97,6 +97,21 @@ _Nicht zu verwechseln mit_: Freigabe.
 Eine angebundene Moodle-Instanz mit eigenem Anzeigenamen, MCP-Server samt Kanal, Anmeldung und Freigabestufe. Das Standardprofil heißt „Moodle"; weitere Profile tragen eigene Namen und sind erst ab dem zweiten in der Oberfläche zu sehen.
 _Englisch_: instance profile
 
+**wwwroot**
+Die Adresse, unter der Moodle selbst sich kennt (`M.cfg.wwwroot`): Schema, Rechner, Port und Basispfad. Sie grenzt die Instanz ab; was nicht unter ihr liegt, ist fremd, auch auf demselben Rechner.
+_Englisch_: wwwroot
+_Nicht zu verwechseln mit_: der eingegebenen Adresse eines Instanzprofils (sie kann auf eine Seite unter der wwwroot zeigen).
+
+**Basispfad**
+Der Ordner, in dem Moodle auf seinem Rechner liegt, etwa `/schule` in `https://moodle.schule.example/schule`; leer, wenn Moodle auf der Wurzel liegt. Er steht nur vor den Adressen, die hinausgehen, nie in einer Regel der Listen.
+_Englisch_: base path
+_Vermeiden_: Unterverzeichnis, Präfix
+
+**Moodle-Pfad**
+Pfad samt Query relativ zur wwwroot, mit „/" am Anfang, so wie Moodle seine Skripte nennt (`/login/index.php`, `/course/view.php?id=12`). Sperrliste, Positivliste, Protokoll und Plugins sehen nur Moodle-Pfade.
+_Englisch_: Moodle path
+_Nicht zu verwechseln mit_: Adresse (mit Schema, Rechner und Basispfad).
+
 **Arbeitsordner**
 Der feste Ordner der App, in dem gelesene Kursinhalte, Bildschirmfotos und Entwürfe liegen. Die App leert ihn beim Start und beim Beenden.
 _Englisch_: working folder

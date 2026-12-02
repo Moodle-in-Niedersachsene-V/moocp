@@ -23,6 +23,7 @@ void main() {
     void Function(Anmeldeart)? wechsel,
     void Function(bool)? haken,
     bool prueft = false,
+    bool gesperrt = false,
   }) =>
       t.pumpWidget(MaterialApp(
         home: Scaffold(
@@ -31,6 +32,7 @@ void main() {
               art: art,
               erkannt: erkannt,
               erkennungLaeuft: prueft,
+              gesperrt: gesperrt,
               angemeldet: angemeldet,
               sitzungAufrechterhalten: aufrechterhalten,
               aufWechsel: wechsel ?? (_) {},
@@ -136,6 +138,19 @@ void main() {
       await t.tap(find.text('Im Browser anmelden'));
       expect(klicks, 1);
     });
+  });
+
+  testWidgets('während einer Anmeldung sind Wechsel und Haken aus', (t) async {
+    Anmeldeart? gewaehlt;
+    bool? haken;
+    await zeigen(t,
+        art: Anmeldeart.sso, gesperrt: true, browser: () {}, wechsel: (a) => gewaehlt = a, haken: (v) => haken = v);
+    await t.tap(find.byType(Checkbox), warnIfMissed: false);
+    await t.tap(find.textContaining('Benutzername und Passwort'), warnIfMissed: false);
+    expect(haken, isNull);
+    expect(gewaehlt, isNull);
+    final cb = t.widget<Checkbox>(find.byType(Checkbox));
+    expect(cb.onChanged, isNull);
   });
 
   testWidgets('beide Arten sind über den Wechsler erreichbar', (t) async {

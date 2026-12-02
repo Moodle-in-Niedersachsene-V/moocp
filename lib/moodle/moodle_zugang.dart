@@ -2024,68 +2024,57 @@ class MoodleZugang {
 
   /// Liest die Anmeldeseite der Instanz [adresse] und erkennt, wie man sich
   /// dort anmelden kann (SSO-Knöpfe, Formular, sofortige Weiterleitung),
-  /// ohne sich anzumelden. Für den Vorschlag der Anmeldeart beim Eingeben
-  /// der Adresse (E41); der Zugang bleibt danach unangemeldet und ohne
-  /// Adresse.
-  Future<Anmeldeseite> anmeldeseitePruefen(String adresse) async {
-    if (_angemeldet) throw MoodleFehler('Die Anmeldeseite wird nur ohne Anmeldung geprüft.');
+  /// ohne sich anzumelden. Für den Vorschlag der Anmeldeart beim Eingeben der
+  /// Adresse (E41). Läuft über einen eigenen, danach verworfenen Zugang: Eine
+  /// laufende Anmeldung oder Sitzung eines Profils (Adresse, Cookies,
+  /// sesskey, Stylesheet) bleibt unberührt, auch wenn beides gleichzeitig läuft.
+  static Future<Anmeldeseite> anmeldeseitePruefen(Protokoll protokoll, String adresse) async {
     final b = Uri.parse(adresse.trim());
     if (b.scheme != 'https' || b.host.isEmpty) {
       throw MoodleFehler('Die Moodle-Adresse muss mit https:// beginnen.');
     }
-    final vorher = _basis;
-    _basis = Uri(scheme: b.scheme, host: b.host, port: b.hasPort ? b.port : null);
-    try {
-      return await anmeldeseiteLesen();
-    } finally {
-      _basis = vorher;
-    }
+    final z = MoodleZugang(protokoll)
+      .._basis = Uri(scheme: b.scheme, host: b.host, port: b.hasPort ? b.port : null);
+    return z.anmeldeseiteLesen();
   }
 
   /// Liest `/login/index.php` der gesetzten Instanz genau einmal, ohne eine
   /// Umleitung zu verfolgen und ohne die Adresse eines Knopfs auf der Seite zu
   /// öffnen. Die Anfrage ist die der Passwort-Anmeldung (erster Schritt), nur
-  /// ohne Formular: Die Antwort setzt Cookies (Gastsitzung), die hier nicht
-  /// behalten werden. Dient nur Vorschlägen und Meldungen (E41).
+  /// ohne Formular. Nur auf einem Zugang für diesen Zweck aufrufen
+  /// ([anmeldeseitePruefen]): Die Antwort setzt Cookies (Gastsitzung) in
+  /// dessen Sitzung. Dient nur Vorschlägen und Meldungen (E41).
   Future<Anmeldeseite> anmeldeseiteLesen() async {
     if (_basis == null) throw NichtAngemeldet();
-    final vorherigeCookies = Map.of(_cookies);
-    _cookies.clear();
+    final Antwort r;
     try {
-      final Antwort r;
-      try {
-        r = await _roh('GET', _adresse('/login/index.php'));
-      } on SchutzPruefung {
-        throw MoodleNichtErreichbar(_schutzBeiAnmeldung);
-      }
-      final ziel = _umleitung(r);
-      final Anmeldeseite seite;
-      if (ziel != null) {
-        seite = Anmeldeseite.ausUmleitung(r.adresse, ziel);
-        if (!seite.leitetAufSsoWeiter) {
-          throw MoodleFehler('Die Anmeldeseite leitet innerhalb von Moodle weiter (Status ${r.status}); die Anmeldeart ist so nicht zu erkennen.');
-        }
-      } else if (r.status == 200) {
-        seite = Anmeldeseite.ausText(r.adresse, r.text);
-      } else {
-        throw MoodleFehler('Die Anmeldeseite antwortet mit Status ${r.status}.');
-      }
-      // Nur Arten und Zahl: Namen und Adressen der Anbieter gehören nicht ins
-      // Protokoll (A4).
-      protokoll.eintrag(
-        Art.info,
-        seite.leitetAufSsoWeiter
-            ? 'Anmeldeseite von ${_basis!.host}: leitet sofort auf einen Anbieter weiter (${seite.weiterleitung!.art.name})'
-            : 'Anmeldeseite von ${_basis!.host}: ${seite.optionen.length} SSO-Knöpfe'
-                '${seite.optionen.isEmpty ? '' : ' (${seite.optionen.map((o) => o.art.name).join(', ')})'}'
-                ', Anmeldeformular ${seite.hatFormular ? 'da' : 'fehlt'}',
-      );
-      return seite;
-    } finally {
-      _cookies
-        ..clear()
-        ..addAll(vorherigeCookies);
+      r = await _roh('GET', _adresse('/login/index.php'));
+    } on SchutzPruefung {
+      throw MoodleNichtErreichbar(_schutzBeiAnmeldung);
     }
+    final ziel = _umleitung(r);
+    final Anmeldeseite seite;
+    if (ziel != null) {
+      seite = Anmeldeseite.ausUmleitung(r.adresse, ziel);
+      if (!seite.leitetAufSsoWeiter) {
+        throw MoodleFehler('Die Anmeldeseite leitet innerhalb von Moodle weiter (Status ${r.status}); die Anmeldeart ist so nicht zu erkennen.');
+      }
+    } else if (r.status == 200) {
+      seite = Anmeldeseite.ausText(r.adresse, r.text);
+    } else {
+      throw MoodleFehler('Die Anmeldeseite antwortet mit Status ${r.status}.');
+    }
+    // Nur Arten und Zahl: Namen und Adressen der Anbieter gehören nicht ins
+    // Protokoll (A4).
+    protokoll.eintrag(
+      Art.info,
+      seite.leitetAufSsoWeiter
+          ? 'Anmeldeseite von ${_basis!.host}: leitet sofort weiter (${seite.weiterleitung!.art.name})'
+          : 'Anmeldeseite von ${_basis!.host}: ${seite.optionen.length} SSO-Knöpfe'
+              '${seite.optionen.isEmpty ? '' : ' (${seite.optionen.map((o) => o.art.name).join(', ')})'}'
+              ', Anmeldeformular ${seite.hatFormular ? 'da' : 'fehlt'}',
+    );
+    return seite;
   }
 
   /// Verwirft Sitzung und Zugangsdaten.
@@ -2145,9 +2134,15 @@ class MoodleZugang {
     final token = doc
         .querySelector('input[name="logintoken"]')
         ?.attributes['value'];
-    if (erkannt.leitetAufSsoWeiter || (token == null && erkannt.bietetSso) || (token != null && erkannt.nurSso)) {
-      protokoll.eintrag(Art.anmeldung, 'Anmeldung mit Passwort nicht möglich: die Instanz meldet über einen Anbieter an');
+    // Nur ohne Moodle-Formular ist die Passwort-Anmeldung hier aussichtslos.
+    // Gibt es eines, geht es mit dem Passwort weiter, auch wenn die Seite
+    // zusätzlich Anbieter anbietet; das Protokoll hält den Hinweis fest.
+    if (!erkannt.hatFormular && erkannt.bietetSso) {
+      protokoll.eintrag(Art.anmeldung, 'Anmeldung mit Passwort nicht möglich: die Anmeldeseite hat kein Formular, nur Anbieter');
       throw MoodleFehler(_ssoHinweis(erkannt));
+    }
+    if (erkannt.bietetSso) {
+      protokoll.eintrag(Art.info, 'Die Anmeldeseite bietet auch Anbieter an; die Anmeldung mit Passwort läuft weiter');
     }
     if (token == null) {
       throw MoodleFehler('Auf der Anmeldeseite fehlt das Anmeldeformular.');
@@ -2238,8 +2233,9 @@ class MoodleZugang {
   }
 
   static String _ssoHinweis(Anmeldeseite a) => a.leitetAufSsoWeiter
-      ? 'Die Anmeldeseite dieser Moodle-Instanz leitet sofort zu einem Anbieter weiter; mit Benutzername und Passwort '
-          'in der App ist hier keine Anmeldung möglich. Die Anmeldeart „Über die Moodle-Seite“ wählen.'
+      ? 'Die Anmeldeseite leitet zu einem anderen Rechner weiter – meist ein Anbieter für die SSO-Anmeldung. '
+          'Mit Benutzername und Passwort in der App ist hier keine Anmeldung möglich; '
+          'die Anmeldeart „Über die Moodle-Seite“ wählen.'
       : 'Diese Moodle-Instanz hat auf der Anmeldeseite kein Formular für Benutzername und Passwort, '
           'nur ${a.optionen.map((o) => '„${o.name}“').join(', ')}. Die Anmeldeart „Über die Moodle-Seite“ wählen.';
 

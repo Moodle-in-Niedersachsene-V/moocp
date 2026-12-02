@@ -128,12 +128,31 @@ void main() {
 
   passwortAnmeldung();
 
-  test('anmeldeseitePruefen verlangt eine https-Adresse und lässt den Zugang unangemeldet', () async {
-    final z = MoodleZugang(Protokoll());
-    await expectLater(z.anmeldeseitePruefen('http://moodle.schule.example'), throwsA(isA<MoodleFehler>()));
-    expect(z.angemeldet, isFalse);
-    expect(z.basis, isNull);
+  test('anmeldeseitePruefen verlangt eine https-Adresse', () async {
+    await expectLater(
+      MoodleZugang.anmeldeseitePruefen(Protokoll(), 'http://moodle.schule.example'),
+      throwsA(isA<MoodleFehler>()),
+    );
   });
+
+  test('Umleitung auf dieselbe Anmeldeseite unter anderem Rechnernamen: keine SSO-Behauptung', () async {
+    await starten((req) async {
+      req.response
+        ..statusCode = HttpStatus.movedPermanently
+        ..headers.set('location', 'https://www.moodle.schule.example/login/index.php');
+    });
+    // Erkennung: kein Anbieter, aber auch kein Erfolg -- ein Fehler, keine Behauptung.
+    await expectLater(
+      MoodleZugang.fuerTestOhneAnmeldung(Protokoll(), basis).anmeldeseiteLesen(),
+      throwsA(isA<MoodleFehler>().having((e) => e.meldung, 'meldung', isNot(contains('Anbieter')))),
+    );
+    // Anmeldung mit Passwort: nie die SSO-Meldung.
+    await expectLater(
+      MoodleZugang.fuerTest(Protokoll(), basis, benutzer: 'e.mustermann', passwort: 'geheim'),
+      throwsA(isA<MoodleFehler>().having((e) => e.meldung, 'meldung', isNot(contains('Moodle-Seite')))),
+    );
+  });
+
 }
 
 /// Die Passwort-Anmeldung an einer Instanz, die SSO anbietet, weist darauf hin.
@@ -190,9 +209,19 @@ void passwortAnmeldung() {
       await expectLater(
         MoodleZugang.fuerTest(Protokoll(), basis, benutzer: 'e.mustermann', passwort: 'geheim'),
         throwsA(isA<MoodleFehler>().having((e) => e.meldung, 'meldung',
-            allOf(contains('leitet'), contains('Anbieter'), contains('Moodle-Seite'), isNot(contains('idp.schule'))))),
+            allOf(contains('leitet'), contains('meist ein Anbieter'), contains('Moodle-Seite'), isNot(contains('idp.schule'))))),
       );
       expect(posts, 0);
+    });
+
+    test('mit Formular und Anbietern geht die Anmeldung mit Passwort weiter, der Hinweis steht im Protokoll', () async {
+      final p = Protokoll();
+      await expectLater(
+        MoodleZugang.fuerTest(p, basis, benutzer: 'e.mustermann', passwort: 'falsch'),
+        throwsA(isA<MoodleAnmeldungAbgelehnt>()),
+      );
+      expect(posts, 1);
+      expect(p.eintraege.map((e) => e.text).join('\n'), contains('bietet auch Anbieter an'));
     });
 
     test('nur SSO, kein Formular: die Meldung sagt es', () async {

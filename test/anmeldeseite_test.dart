@@ -92,6 +92,12 @@ void main() {
       expect(s.optionen, isEmpty);
     });
 
+    test('ein Knopf im Kern-Behälter, der auf einen anderen Rechner führt, ist „andere“', () {
+      final s = lesen(seite41([const Anbieter('Externer Anbieter', 'https://idp.schule.example/auth/oidc/')]));
+      expect(s.optionen.single.art, SsoArt.andere);
+      expect(s.optionen.single.name, 'Externer Anbieter');
+    });
+
     test('derselbe Link zweimal wird einmal genannt', () {
       final s = lesen(seite41([oidcAnbieter, oidcAnbieter]));
       expect(s.optionen, hasLength(1));
@@ -118,6 +124,16 @@ void main() {
       final s = Anmeldeseite.ausUmleitung(seite, Uri.parse('$wurzel/auth/saml2/login.php?wants&idp=abc&passive=off'));
       expect(s.leitetAufSsoWeiter, isTrue);
       expect(s.weiterleitung!.art, SsoArt.saml2);
+    });
+
+    test('dieselbe Anmeldeseite unter www. oder per https ist keine Weiterleitung zu einem Anbieter', () {
+      expect(Anmeldeseite.ausUmleitung(seite, Uri.parse('https://www.moodle.schule.example/login/index.php')).leitetAufSsoWeiter, isFalse);
+      expect(
+        Anmeldeseite.ausUmleitung(Uri.parse('http://moodle.schule.example/login/index.php'), Uri.parse('https://moodle.schule.example/login/index.php'))
+            .leitetAufSsoWeiter,
+        isFalse,
+      );
+      expect(Anmeldeseite.ausUmleitung(seite, Uri.parse('$wurzel:8443/login/index.php')).leitetAufSsoWeiter, isFalse);
     });
 
     test('Weiterleitung innerhalb von Moodle (testsession, Startseite) ist keine', () {

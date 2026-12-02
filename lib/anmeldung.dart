@@ -146,6 +146,15 @@ Future<Anmeldedaten?> gespeicherteAnmeldedatenVerwenden({
   return daten;
 }
 
+/// Ein Profil wechselt auf die Anmeldung über die Moodle-Seite: Gespeichertes
+/// (Haken, Benutzername, Passwort, Bindung an die Herkunft) wird gelöscht,
+/// auf demselben Weg wie beim Abwählen von „Anmeldedaten speichern“ -- ein
+/// SSO-Profil speichert nichts (E41).
+Future<void> gespeicherteAnmeldedatenFuerSsoLoeschen(Profil profil, Protokoll protokoll) async {
+  await Anmeldedaten.merkenSetzen(false, kennung: profil.kennung, adresse: profil.adresse);
+  protokoll.eintrag(Art.anmeldung, 'Gespeicherte Anmeldedaten gelöscht (Anmeldeart „Über die Moodle-Seite“)');
+}
+
 /// Meldet beim Start die Profile an, die nicht das sichtbare sind ([sichtbar]
 /// meldet main.dart selbst an, mit den Feldern im Fenster): jedes mit Haken und
 /// gespeicherten Anmeldedaten (E7, E32). Sonst wären sie erst erreichbar,

@@ -24,6 +24,7 @@ class AnmeldeartBereich extends StatelessWidget {
     required this.aufWechsel,
     required this.aufAufrechterhalten,
     required this.aufBrowserAnmelden,
+    this.gesperrt = false,
   });
 
   final Anmeldeart art;
@@ -33,6 +34,9 @@ class AnmeldeartBereich extends StatelessWidget {
   final Anmeldeseite? erkannt;
   final bool erkennungLaeuft;
   final bool angemeldet;
+
+  /// Eine Anmeldung läuft: Wechsel der Anmeldeart und Haken sind aus.
+  final bool gesperrt;
   final bool sitzungAufrechterhalten;
   final ValueChanged<Anmeldeart> aufWechsel;
   final ValueChanged<bool> aufAufrechterhalten;
@@ -64,7 +68,7 @@ class AnmeldeartBereich extends StatelessWidget {
           ),
         ],
         selected: {art},
-        onSelectionChanged: (s) => aufWechsel(s.first),
+        onSelectionChanged: gesperrt ? null : (s) => aufWechsel(s.first),
       ),
       if (erkennungLaeuft)
         Padding(
@@ -79,8 +83,8 @@ class AnmeldeartBereich extends StatelessWidget {
           padding: const EdgeInsets.only(top: 8),
           child: Text(
             e.leitetAufSsoWeiter
-                ? 'Die Anmeldeseite dieser Moodle-Instanz leitet sofort zu einem Anbieter weiter. '
-                      'Dort melden Sie sich über die Moodle-Seite an, nicht mit Benutzername und Passwort in der App.'
+                ? 'Die Anmeldeseite dieser Moodle-Instanz leitet sofort weiter – meist zu einem Anbieter für die SSO-Anmeldung. '
+                      'Dann melden Sie sich über die Moodle-Seite an, nicht mit Benutzername und Passwort in der App.'
                 : 'Die Anmeldeseite dieser Moodle-Instanz bietet die Anmeldung über ${_namen(e)} an. '
                       'Wer sich dort anmeldet und kein eigenes Moodle-Passwort hat, wählt „Über die Moodle-Seite“.',
           ),
@@ -90,7 +94,7 @@ class AnmeldeartBereich extends StatelessWidget {
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton(
-            onPressed: () => aufWechsel(Anmeldeart.sso),
+            onPressed: gesperrt ? null : () => aufWechsel(Anmeldeart.sso),
             child: const Text('Über die Moodle-Seite anmelden'),
           ),
         ),
@@ -112,7 +116,7 @@ class AnmeldeartBereich extends StatelessWidget {
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton(
-              onPressed: () => aufWechsel(Anmeldeart.passwort),
+              onPressed: gesperrt ? null : () => aufWechsel(Anmeldeart.passwort),
               child: const Text('Mit Benutzername und Passwort anmelden'),
             ),
           ),
@@ -142,13 +146,13 @@ class AnmeldeartBereich extends StatelessWidget {
               child: const Text('Im Browser anmelden'),
             ),
             InkWell(
-              onTap: () => aufAufrechterhalten(!sitzungAufrechterhalten),
+              onTap: gesperrt ? null : () => aufAufrechterhalten(!sitzungAufrechterhalten),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Checkbox(
                     value: sitzungAufrechterhalten,
-                    onChanged: (v) => aufAufrechterhalten(v ?? false),
+                    onChanged: gesperrt ? null : (v) => aufAufrechterhalten(v ?? false),
                   ),
                   const Text(
                     'Anmeldung aufrechterhalten (solange die App läuft)',
@@ -160,6 +164,7 @@ class AnmeldeartBereich extends StatelessWidget {
           ],
         ),
       );
+      // TODO(#219): Hinweis und Stub entfernen, sobald der Browser da ist.
       if (aufBrowserAnmelden == null && !angemeldet) {
         kinder.add(
           Padding(

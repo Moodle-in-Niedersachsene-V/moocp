@@ -99,18 +99,28 @@ class Anmeldeseite {
   /// Ob die Anmeldung nur über Anbieter geht (kein Formular da).
   bool get nurSso => !hatFormular && bietetSso;
 
-  /// Die Seite antwortet mit einer Umleitung auf [ziel]. Eine Umleitung
-  /// innerhalb von Moodle (Anmeldung schon gültig, `testsession`, Startseite)
-  /// ist keine Weiterleitung zu einem Anbieter.
+  /// Die Seite antwortet mit einer Umleitung auf [ziel]. Als Weiterleitung zu
+  /// einem Anbieter gilt sie in zwei Fällen: Das Ziel liegt unter
+  /// `/auth/<plugin>/` derselben Instanz, oder es liegt auf einem anderen
+  /// Rechner und hat einen anderen Pfad als die Anmeldeseite selbst. Dieselbe
+  /// Anmeldeseite unter einem anderen Rechnernamen, Schema oder Port
+  /// (`www.`, http zu https) ist nur eine Umleitung auf die kanonische Adresse
+  /// der Instanz und sperrt die Anmeldung mit Passwort nicht. Eine Umleitung
+  /// innerhalb von Moodle (`testsession`, Startseite) ist ebenfalls keine.
+  /// Der Pfad entscheidet, nicht die Form der Anfrage: Anbieter und ihre
+  /// Parameter (`client_id`, `SAMLRequest`) sind zu verschieden, um sie zu
+  /// erraten.
   static Anmeldeseite ausUmleitung(Uri seite, Uri ziel, {String basispfad = ''}) {
-    final fremd = ziel.host != seite.host || ziel.port != seite.port || ziel.scheme != seite.scheme;
-    final plugin = fremd ? null : _pluginImPfad(ziel.path, basispfad);
+    final anderesRechner = ziel.host != seite.host;
+    final gleicheInstanz = !anderesRechner && ziel.port == seite.port && ziel.scheme == seite.scheme;
+    final plugin = gleicheInstanz ? _pluginImPfad(ziel.path, basispfad) : null;
+    final fremd = anderesRechner && ziel.path != seite.path;
     final sso = fremd || plugin != null;
     return Anmeldeseite._(
       optionen: const [],
       hatFormular: false,
       weiterleitung: sso
-          ? SsoWeiterleitung(art: plugin == null ? SsoArt.andere : SsoArt.ausPlugin(plugin), fremderRechner: fremd)
+          ? SsoWeiterleitung(art: plugin == null ? SsoArt.andere : SsoArt.ausPlugin(plugin), fremderRechner: anderesRechner)
           : null,
     );
   }
@@ -128,11 +138,14 @@ class Anmeldeseite {
       } on FormatException {
         continue;
       }
-      if (ziel.host != seite.host || ziel.port != seite.port || ziel.scheme != seite.scheme) continue;
+      if (ziel.scheme != 'https' && ziel.scheme != 'http') continue;
       final imBehaelter = _imKernBehaelter(a);
-      final plugin = _pluginImPfad(ziel.path, basispfad) ?? _casImPfad(ziel, basispfad);
-      // Ohne Plugin im Pfad nur, wenn der Kern den Knopf als Anbieter-Knopf
-      // zeigt; sonst ist es irgendein Link (Registrierung, Hilfe).
+      final gleicheInstanz = ziel.host == seite.host && ziel.port == seite.port && ziel.scheme == seite.scheme;
+      // Das Plugin sagt nur der Pfad auf der Instanz selbst. Ein Knopf im
+      // Behälter des Kerns, der auf einen anderen Rechner führt, ist eine
+      // Option der Art „andere“; außerhalb des Behälters ist ein fremder Link
+      // keine Anmeldeoption.
+      final plugin = gleicheInstanz ? (_pluginImPfad(ziel.path, basispfad) ?? _casImPfad(ziel, basispfad)) : null;
       if (plugin == null && !imBehaelter) continue;
       if (!gesehen.add(ziel.toString())) continue;
       final art = SsoArt.ausPlugin(plugin ?? '');

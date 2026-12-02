@@ -696,6 +696,10 @@ class _HauptseiteState extends State<Hauptseite> {
   /// Anmeldeart: Die App öffnet nie einen erkannten Knopf.
   Anmeldeseite? _erkannt;
   bool _erkennt = false;
+
+  /// Zählt die Erkennungen: Ein Ergebnis zählt nur, wenn es die letzte ist
+  /// und weder Profil noch Adresse sich inzwischen geändert haben.
+  int _erkennungNr = 0;
   final _adressFokus = FocusNode();
 
   /// Die Herkunft, für die das Passwort im Feld aus dem Speicher geladen wurde
@@ -1552,6 +1556,11 @@ class _HauptseiteState extends State<Hauptseite> {
   Future<void> _profilWaehlen(int index) async {
     setState(() {
       _profilIndex = index;
+      // Eine noch laufende Erkennung gehört zum alten Profil: ihr Ergebnis
+      // wird verworfen (_erkennen).
+      _erkennungNr++;
+      _erkannt = null;
+      _erkennt = false;
       _adresse.text = _profil.adresse;
       _benutzer.clear();
       _passwort.clear();
@@ -1569,10 +1578,7 @@ class _HauptseiteState extends State<Hauptseite> {
     if (!await _einrichtungPruefen()) return;
     if (!zielIstAktiv()) return;
     // Ein SSO-Profil speichert nichts und meldet nie von selbst an (E41).
-    if (profil.anmeldeart == Anmeldeart.sso) {
-      setState(() => _erkannt = null);
-      return;
-    }
+    if (profil.anmeldeart == Anmeldeart.sso) return;
     final Anmeldedaten d;
     try {
       final geladen = await gespeicherteAnmeldedatenVerwenden(
@@ -1892,36 +1898,53 @@ class _HauptseiteState extends State<Hauptseite> {
   Future<void> _erkennen() async {
     final adresse = _adresse.text.trim();
     final uri = Uri.tryParse(adresse);
-    if (_moodle.angemeldet || _beschaeftigt || _erkennt || uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+    if (_moodle.angemeldet || _beschaeftigt || uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
       return;
     }
     final instanz = _aktiv;
+    final nr = ++_erkennungNr;
     setState(() => _erkennt = true);
     Anmeldeseite? gefunden;
     try {
-      gefunden = await instanz.moodle.anmeldeseitePruefen(adresse);
+      // Eigener Zugang, nicht der des Profils: Eine gleichzeitige Anmeldung
+      // behält ihre Sitzung.
+      gefunden = await MoodleZugang.anmeldeseitePruefen(instanz.dienst.protokoll, adresse);
     } catch (e) {
-      widget.protokoll.eintrag(Art.info, 'Anmeldeseite nicht geprüft (${e.runtimeType})');
+      instanz.dienst.protokoll.eintrag(Art.info, 'Anmeldeseite nicht geprüft (${e.runtimeType})');
     }
-    if (!mounted) return;
+    // Ein späteres Ergebnis (anderes Profil, andere Adresse, neuere Prüfung) hat Vorrang.
+    if (!mounted || nr != _erkennungNr) return;
     setState(() {
       _erkennt = false;
-      // Hat die Lehrkraft inzwischen Profil oder Adresse gewechselt, gilt der Fund nicht mehr.
-      if (identical(_aktiv, instanz) && _adresse.text.trim() == adresse) _erkannt = gefunden;
+      _erkannt = identical(_aktiv, instanz) && _adresse.text.trim() == adresse ? gefunden : null;
     });
   }
 
   /// Wechselt die Anmeldeart des aktiven Profils und speichert sie mit dem
-  /// Profil. Nichts davon betrifft gespeicherte Anmeldedaten: Wer zurückwechselt,
-  /// findet sie wie zuvor.
+  /// Profil. Der Wechsel auf SSO löscht gespeicherte Anmeldedaten.
   Future<void> _anmeldeartWechseln(Anmeldeart art) async {
-    if (_moodle.angemeldet || art == _profil.anmeldeart) return;
-    _profilSetzen(_profil.mitAnmeldeart(art));
+    if (_moodle.angemeldet || _beschaeftigt || art == _profil.anmeldeart) return;
+    final altesProfil = _profil;
+    _profilSetzen(altesProfil.mitAnmeldeart(art));
     setState(() {
       _meldung = null;
-      if (art == Anmeldeart.sso) _passwort.clear();
+      if (art == Anmeldeart.sso) {
+        _passwort.clear();
+        _benutzer.clear();
+        _passwortHerkunft = null;
+        _merken = false;
+      }
     });
     await widget.einstellungen.speichern();
+    // Ein SSO-Profil speichert nichts (E41): Gespeichertes geht denselben Weg
+    // wie beim Abwählen von „Anmeldedaten speichern“.
+    if (art == Anmeldeart.sso) {
+      try {
+        await gespeicherteAnmeldedatenFuerSsoLoeschen(altesProfil, _aktiv.dienst.protokoll);
+      } catch (e) {
+        widget.protokoll.eintrag(Art.fehler, 'Anmeldedaten: Speicher nicht erreichbar (${e.runtimeType})');
+      }
+    }
   }
 
   Future<void> _aufrechterhaltenAendern(bool an) async {
@@ -2126,6 +2149,7 @@ class _HauptseiteState extends State<Hauptseite> {
                     art: _profil.anmeldeart,
                     erkannt: _erkannt,
                     erkennungLaeuft: _erkennt,
+                    gesperrt: _beschaeftigt,
                     angemeldet: angemeldet,
                     sitzungAufrechterhalten: _profil.sitzungAufrechterhalten,
                     aufWechsel: _anmeldeartWechseln,

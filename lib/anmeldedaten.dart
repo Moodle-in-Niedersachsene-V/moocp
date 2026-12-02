@@ -26,6 +26,20 @@
 // Gesetzt oder ersetzt wird die Bindung nur nach einer erfolgreichen
 // Anmeldung (speichern); eine fehlgeschlagene verschiebt sie nie. Sie hängt an
 // der Profilkennung, ein Umbenennen ändert sie nicht.
+//
+// Basispfad (E40): Liegt Moodle in einem Ordner des Rechners, gehört der
+// Ordner zur Bindung -- eine zweite Instanz unter /schule2 oder an der Wurzel
+// desselben Rechners bekommt das Passwort von /schule nie. Solche Profile
+// binden unter einem eigenen Schlüssel ([_wwwroot]: die von Moodle bestätigte
+// wwwroot als Text) und schreiben [_herkunft] nicht: Eine ältere Version, die
+// den Ordner verwirft und an der Wurzel anmelden würde, findet so keine
+// Bindung. Profile ohne Basispfad binden wie bisher unter [_herkunft], ohne
+// Migration; diese Bindung gilt als Bindung an die Wurzel des Rechners. Jede
+// gelesene Bindung nennt die wwwroot, an die das Passwort gehen darf
+// ([Anmeldedaten.wurzel]); MoodleZugang.anmelden sendet es nur, wenn Moodle
+// beim Anmelden genau sie bestätigt. Stehen beide Schlüssel da (etwa nach
+// einer Rückkehr zu einer älteren Version, die nur [_herkunft] neu schrieb),
+// ist unklar, welche gilt: Dann wird kein Passwort gelesen.
 
 import 'dart:io';
 
@@ -33,6 +47,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'moodle/instanzadresse.dart';
 import 'plattform/linux_schluesselbund.dart';
 import 'profil.dart';
 import 'testzugang.dart';
@@ -42,6 +57,7 @@ class Anmeldedaten {
   static const _benutzer = 'anmeldung.benutzer';
   static const _passwort = 'moodle.passwort';
   static const _herkunft = 'anmeldung.herkunft';
+  static const _wwwroot = 'anmeldung.wwwroot';
 
   /// Die Herkunft einer Moodle-Adresse, wie sie für die Bindung der
   /// gespeicherten Zugangsdaten verglichen wird: `https://<host>:<port>`.
@@ -70,6 +86,27 @@ class Anmeldedaten {
     final port = u.port; // 443, wenn die Adresse keinen nennt
     if (port <= 0 || port > 65535) return null;
     return 'https://${host.contains(':') ? '[$host]' : host}:$port';
+  }
+
+  /// Die wwwroot mit Basispfad (E40), wie sie unter [_wwwroot] steht:
+  /// [Instanzadresse.anzeige] der bestätigten wwwroot, also
+  /// `https://<host>[:<port>]/<ordner>`. Null ohne Basispfad (dann gilt
+  /// [herkunftVon]) und für alles, was keine https-wwwroot ist.
+  static String? wwwrootVon(String wurzel) {
+    final w = Instanzadresse.ausEingabe(wurzel);
+    return w == null || w.basispfad.isEmpty ? null : w.anzeige;
+  }
+
+  /// Ob ein Passwort, das an die wwwroot [wurzel] gebunden ist, für die
+  /// Adresse [adresse] eines Profils gelesen werden darf: gleiches Schema,
+  /// gleicher Rechner und Port, und der Pfad der Adresse ist der Basispfad
+  /// oder liegt darunter (`/schule/login` unter `/schule`, nie `/schule2`;
+  /// [Instanzadresse.umfasst]). Beides roh als Text gelesen. Gesendet wird
+  /// es trotzdem nur, wenn Moodle genau [wurzel] bestätigt.
+  static bool passtZu(String wurzel, String adresse) {
+    final w = Instanzadresse.ausEingabe(wurzel);
+    final a = Instanzadresse.ausEingabe(adresse);
+    return w != null && a != null && w.umfasst(a);
   }
 
   /// Fester Text für die Lehrkraft, wenn gespeicherte Zugangsdaten nicht zur
@@ -150,13 +187,21 @@ class Anmeldedaten {
   /// [speicherProblem]: Warum das gespeicherte Passwort nicht gelesen wurde,
   /// wenn es an einem unbenutzbaren Schlüsselbund liegt (nur Linux); fester
   /// Text für die Lehrkraft, ohne Inhalte (E11).
-  const Anmeldedaten(this.merken, this.benutzer, this.passwort, {this.speicherProblem, this.herkunftHinweis});
+  const Anmeldedaten(this.merken, this.benutzer, this.passwort, {this.speicherProblem, this.herkunftHinweis, this.wurzel});
 
   final String? speicherProblem;
 
   /// Gesetzt, wenn das gespeicherte Passwort absichtlich nicht gelesen wurde,
   /// weil die Adresse des Profils nicht zur gespeicherten Herkunft passt.
   final String? herkunftHinweis;
+
+  /// Die wwwroot, an die das gelesene [passwort] gebunden ist, als Text: bei
+  /// einer Bindung unter [_herkunft] die Herkunft (die Wurzel des Rechners),
+  /// sonst die wwwroot mit Basispfad. Die Anmeldung sendet das Passwort nur,
+  /// wenn Moodle genau sie bestätigt (MoodleZugang.anmelden,
+  /// `erwarteteWurzel`). Null ohne gelesenes Passwort und beim Testzugang
+  /// aus einer Datei: Dort bindet der Testzugang selbst (testzugang.dart).
+  final String? wurzel;
 
   /// Nur für Tests: ersetzt die Testzugänge aus der Umgebung (die ein Test
   /// nicht setzen kann). Ohne Wert gilt die Umgebung (Testzugang.ausUmgebung).
@@ -219,10 +264,19 @@ class Anmeldedaten {
     final prefs = await SharedPreferences.getInstance();
     final merken = prefs.getBool(_schluessel(_merken, kennung)) ?? false;
     if (!merken) return const Anmeldedaten(false, null, null);
-    // Vor jedem Lesen des Passworts: nur für die bestätigte Herkunft.
+    // Vor jedem Lesen des Passworts: nur für die bestätigte wwwroot (E40) --
+    // mit Basispfad unter dem eigenen Schlüssel, ohne unter der Herkunft.
+    final mitPfad = prefs.getString(_schluessel(_wwwroot, kennung));
     final gebunden = prefs.getString(_schluessel(_herkunft, kennung));
     final jetzt = adresse == null ? null : herkunftVon(adresse);
-    if (jetzt == null || gebunden == null || herkunftVon(gebunden) != jetzt) {
+    String? wurzel;
+    if (mitPfad != null && gebunden == null) {
+      final w = wwwrootVon(mitPfad);
+      if (w != null && adresse != null && passtZu(w, adresse)) wurzel = w;
+    } else if (mitPfad == null && jetzt != null && gebunden != null && herkunftVon(gebunden) == jetzt) {
+      wurzel = jetzt;
+    }
+    if (wurzel == null) {
       return Anmeldedaten(true, prefs.getString(_schluessel(_benutzer, kennung)), null, herkunftHinweis: herkunftsHinweis);
     }
     String? passwort;
@@ -236,7 +290,13 @@ class Anmeldedaten {
     } catch (_) {
       // Nicht zu entschlüsseln (etwa anderes Windows-Konto): dann eben eintippen.
     }
-    return Anmeldedaten(true, prefs.getString(_schluessel(_benutzer, kennung)), passwort, speicherProblem: problem);
+    return Anmeldedaten(
+      true,
+      prefs.getString(_schluessel(_benutzer, kennung)),
+      passwort,
+      speicherProblem: problem,
+      wurzel: passwort == null ? null : wurzel,
+    );
   }
 
   // Im Testbetrieb mit Testzugang (testzugang.dart) kommen die Zugangsdaten
@@ -254,9 +314,13 @@ class Anmeldedaten {
     if (!an) await loeschen(kennung: kennung, adresse: adresse);
   }
 
-  /// Nach erfolgreicher Anmeldung, nur mit gesetztem Haken.
+  /// Nach erfolgreicher Anmeldung, nur mit gesetztem Haken
+  /// (anmeldung.dart, [anmeldenUndBinden]). [wurzel]: die wwwroot, die Moodle
+  /// bei dieser Anmeldung bestätigt hat, als Text (MoodleZugang.instanz). Hat
+  /// sie einen Basispfad, bindet sie unter [_wwwroot] und [_herkunft] bleibt
+  /// leer; sonst bindet [adresse] wie bisher unter [_herkunft].
   static Future<void> speichern(String benutzer, String passwort,
-      {String kennung = Profil.standardKennung, String? adresse}) async {
+      {String kennung = Profil.standardKennung, String? adresse, String? wurzel}) async {
     if (_testprofil(kennung, adresse)) return;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_schluessel(_merken, kennung), true);
@@ -265,7 +329,13 @@ class Anmeldedaten {
     // Bindung. Bricht es dazwischen ab, steht ein Passwort ohne Bindung da und
     // wird nicht verwendet – nie eins mit der Bindung einer anderen Instanz.
     await prefs.remove(_schluessel(_herkunft, kennung));
+    await prefs.remove(_schluessel(_wwwroot, kennung));
     await _zugriff(() => _sicher.write(key: _schluessel(_passwort, kennung), value: passwort));
+    final mitPfad = wurzel == null ? null : wwwrootVon(wurzel);
+    if (mitPfad != null) {
+      await prefs.setString(_schluessel(_wwwroot, kennung), mitPfad);
+      return;
+    }
     final herkunft = adresse == null ? null : herkunftVon(adresse);
     if (herkunft != null) await prefs.setString(_schluessel(_herkunft, kennung), herkunft);
   }
@@ -278,6 +348,7 @@ class Anmeldedaten {
     await prefs.setBool(_schluessel(_merken, kennung), false);
     await prefs.remove(_schluessel(_benutzer, kennung));
     await prefs.remove(_schluessel(_herkunft, kennung));
+    await prefs.remove(_schluessel(_wwwroot, kennung));
     await _zugriff(() => _sicher.delete(key: _schluessel(_passwort, kennung)), fehltIstEgal: true);
   }
 

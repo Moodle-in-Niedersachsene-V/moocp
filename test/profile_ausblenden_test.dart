@@ -36,6 +36,7 @@ import 'package:moocp/main.dart';
 import 'package:moocp/mcp/bruecke.dart' show werkzeuglisteFuerStart;
 import 'package:moocp/mcp/kanal.dart';
 import 'package:moocp/mcp/mcp_dienst.dart';
+import 'package:moocp/moodle/instanzadresse.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/plugin/adressmuster.dart';
 import 'package:moocp/plugin/beschreibung.dart';
@@ -120,14 +121,26 @@ class _Zugang extends MoodleZugang {
   /// Was an Moodle ginge: „Adresse|Passwort“ je Versuch.
   final gesendet = <String>[];
 
+  /// Die gebundene wwwroot je Versuch (null: ein getipptes Passwort).
+  final erwartet = <String?>[];
+
+  /// Wie nach einer gelungenen Anmeldung: die eingegebene Adresse als
+  /// bestätigte wwwroot (E40).
+  Instanzadresse? _bestaetigt;
+
+  @override
+  Instanzadresse? get instanz => _bestaetigt;
+
   @override
   Future<void> anmelden(String adresse, String benutzer, String passwort, {String? erwarteteWurzel}) async {
     versuche++;
     gesendet.add('$adresse|$passwort');
+    erwartet.add(erwarteteWurzel);
     if (unerreichbar) throw MoodleNichtErreichbar('Moodle ist nicht erreichbar.');
     if (ablehnen) {
       throw MoodleAnmeldungAbgelehnt('Anmeldung fehlgeschlagen. Benutzername oder Passwort prüfen.');
     }
+    _bestaetigt = Instanzadresse.ausEingabe(adresse);
   }
 }
 
@@ -671,14 +684,18 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Anmelden'));
       await tester.pumpAndSettle();
       expect(zugang(a, 0).gesendet, ['https://moodle.schule.example|neues-passwort']);
+      expect(zugang(a, 0).erwartet, [null], reason: 'getippt: keine Bindung, die Moodle bestätigen muss');
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getString('anmeldung.herkunft'), 'https://moodle.schule.example:443');
+      expect(prefs.getString('anmeldung.wwwroot'), isNull);
       expect(await sicher.read(key: 'moodle.passwort'), 'neues-passwort');
 
       // Neustart mit demselben Speicher: Das Fenster verschwindet, ein neues entsteht.
       await tester.pumpWidget(const SizedBox());
       a = await starten(tester, [standard]);
       expect(zugang(a, 0).gesendet, ['https://moodle.schule.example|neues-passwort']);
+      // Gespeichert: nur an die gebundene wwwroot (E40).
+      expect(zugang(a, 0).erwartet, ['https://moodle.schule.example:443']);
       expect(find.text(Anmeldedaten.herkunftsHinweis), findsNothing);
     });
 

@@ -689,11 +689,18 @@ class _HauptseiteState extends State<Hauptseite> {
   /// Haken „Anmeldedaten speichern" (anmeldedaten.dart).
   bool _merken = false;
 
-  /// Die Herkunft, für die das Passwort im Feld aus dem Speicher geladen wurde
-  /// (anmeldedaten.dart); null, wenn die Lehrkraft es selbst getippt hat oder
-  /// das Feld leer ist. Ändert sich die Herkunft der Adresse im Feld, geht das
-  /// geladene Passwort nicht mit: Es gehört zu der alten Instanz.
+  /// Die wwwroot (als Text), für die das Passwort im Feld aus dem Speicher
+  /// geladen wurde (anmeldedaten.dart, E40); null, wenn die Lehrkraft es
+  /// selbst getippt hat oder das Feld leer ist. Gehört die Adresse im Feld
+  /// nicht mehr dazu ([Anmeldedaten.passtZu]), geht das geladene Passwort
+  /// nicht mit: Es gehört zu der alten Instanz.
   String? _passwortHerkunft;
+
+  /// Die gebundene wwwroot des Passworts im Feld ([Anmeldedaten.wurzel]):
+  /// Die Anmeldung sendet es nur, wenn Moodle genau sie bestätigt
+  /// (MoodleZugang.anmelden, `erwarteteWurzel`). Null bei einem getippten
+  /// Passwort und beim Testzugang aus einer Datei (der bindet selbst).
+  String? _passwortWurzel;
 
   /// Ob „KI-Werkzeuge einrichten" beim Start durch ist; vorher gibt es keine
   /// Anmeldung und keinen MCP-Server (_starten).
@@ -1196,7 +1203,8 @@ class _HauptseiteState extends State<Hauptseite> {
           if (daten.benutzer != null) _benutzer.text = daten.benutzer!;
           if (daten.passwort != null) {
             _passwort.text = daten.passwort!;
-            _passwortHerkunft = Anmeldedaten.herkunftVon(profil.adresse);
+            _passwortHerkunft = daten.wurzel ?? profil.adresse;
+            _passwortWurzel = daten.wurzel;
           }
         }),
       );
@@ -1542,6 +1550,7 @@ class _HauptseiteState extends State<Hauptseite> {
       _benutzer.clear();
       _passwort.clear();
       _passwortHerkunft = null;
+      _passwortWurzel = null;
       _meldung = null;
       _merken = false;
     });
@@ -1566,7 +1575,8 @@ class _HauptseiteState extends State<Hauptseite> {
           _merken = daten.merken;
           _benutzer.text = daten.benutzer ?? '';
           _passwort.text = daten.passwort ?? '';
-          _passwortHerkunft = daten.passwort == null ? null : Anmeldedaten.herkunftVon(profil.adresse);
+          _passwortHerkunft = daten.passwort == null ? null : daten.wurzel ?? profil.adresse;
+          _passwortWurzel = daten.passwort == null ? null : daten.wurzel;
         }),
       );
       if (geladen == null) return;
@@ -1727,9 +1737,10 @@ class _HauptseiteState extends State<Hauptseite> {
   /// entfernt wurde.
   bool _fremdesPasswortEntfernen() {
     final herkunft = _passwortHerkunft;
-    if (herkunft == null || Anmeldedaten.herkunftVon(_adresse.text) == herkunft) return false;
+    if (herkunft == null || Anmeldedaten.passtZu(herkunft, _adresse.text)) return false;
     _passwort.clear();
     _passwortHerkunft = null;
+    _passwortWurzel = null;
     return true;
   }
 
@@ -1743,6 +1754,9 @@ class _HauptseiteState extends State<Hauptseite> {
       setState(() => _meldung = 'Die Moodle-Adresse wurde geändert; das gespeicherte Passwort gilt dafür nicht. Bitte das Passwort eingeben.');
       return;
     }
+    // Ein Passwort aus dem Speicher geht nur an die wwwroot, an die es
+    // gebunden ist (E40, anmeldedaten.dart).
+    final erwarteteWurzel = _passwortWurzel;
     final auftrag = AnmeldeAuftrag(
       instanz: _aktiv,
       profil: _profil,
@@ -1779,23 +1793,30 @@ class _HauptseiteState extends State<Hauptseite> {
       widget.einstellungen.profile = profile;
       await widget.einstellungen.speichern();
       dienst.profil = profil.copyWith(adresse: adresse);
-      await moodle.anmelden(adresse, benutzer, passwort);
+      // Gespeichert und gebunden wird nur nach Erfolg und mit Haken, an die
+      // wwwroot, die Moodle eben bestätigt hat (anmeldenUndBinden). Eine
+      // automatische Anmeldung gelang mit der gespeicherten Bindung: Es gibt
+      // nichts neu zu speichern, und ein Fehler des Speichers soll die Bindung
+      // nicht kosten.
+      final binden = await anmeldenUndBinden(
+        anmelden: () async {
+          await moodle.anmelden(adresse, benutzer, passwort, erwarteteWurzel: erwarteteWurzel);
+          return moodle.instanz!.anzeige;
+        },
+        merken: merken,
+        gespeichert: gespeichert,
+        benutzer: benutzer,
+        passwort: passwort,
+        kennung: profil.kennung,
+        adresse: adresse,
+      );
       _meldung = 'Angemeldet.';
-      // Eine automatische Anmeldung gelang mit der gespeicherten Bindung
-      // (geprüft in Anmeldedaten.laden, Adresse des Profils): Es gibt nichts
-      // neu zu speichern, und ein Fehler des Speichers soll die Bindung nicht
-      // kosten.
-      if (merken && !gespeichert) {
+      if (binden != null) {
         try {
           // _beenden wartet darauf: Schließt die Lehrkraft das Fenster gleich
           // nach der Anmeldung, endete der Prozess sonst mitten im Schreiben,
           // und das gespeicherte Passwort wäre danach nicht mehr lesbar.
-          final speichern = _anmeldedatenSpeichern = Anmeldedaten.speichern(
-            benutzer,
-            passwort,
-            kennung: profil.kennung,
-            adresse: adresse,
-          );
+          final speichern = _anmeldedatenSpeichern = binden();
           await speichern;
           widget.protokoll.eintrag(
             Art.anmeldung,
@@ -1834,6 +1855,7 @@ class _HauptseiteState extends State<Hauptseite> {
       if (feldLeeren) {
         _passwort.clear();
         _passwortHerkunft = null;
+        _passwortWurzel = null;
       }
       if (mounted) setState(() => _beschaeftigt = false);
     }
@@ -2056,7 +2078,10 @@ class _HauptseiteState extends State<Hauptseite> {
                     controller: _passwort,
                     obscureText: true,
                     // Was die Lehrkraft selbst tippt, gehört ihr, nicht dem Speicher.
-                    onChanged: (_) => _passwortHerkunft = null,
+                    onChanged: (_) {
+                      _passwortHerkunft = null;
+                      _passwortWurzel = null;
+                    },
                     decoration: const InputDecoration(labelText: 'Passwort'),
                     onSubmitted: (_) {
                       if (_eingerichtet &&

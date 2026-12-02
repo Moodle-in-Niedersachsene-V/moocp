@@ -157,16 +157,19 @@ Future<Anmeldedaten?> gespeicherteAnmeldedatenVerwenden({
 /// Testzugang oder schon angemeldet bleibt, wie es ist. Ein Fehler steht mit
 /// seiner Art im Protokoll des Profils, nie mit seinem Text, und hält die
 /// übrigen Profile nicht auf. Den MCP-Server startet danach der Aufrufer.
+/// Das gespeicherte Passwort geht nur an die wwwroot, an die es gebunden ist
+/// ([Anmeldedaten.wurzel], E40).
 Future<void> weitereProfileAnmelden(
   List<Instanz> instanzen, {
   required Instanz sichtbar,
   Future<Anmeldedaten> Function(Profil profil)? laden,
   Future<void> Function(Profil profil)? passwortVerwerfen,
-  Future<void> Function(Instanz instanz, String adresse, String benutzer, String passwort)? anmelden,
+  Future<void> Function(Instanz instanz, String adresse, String benutzer, String passwort, String? wurzel)? anmelden,
 }) async {
   laden ??= (p) => Anmeldedaten.laden(kennung: p.kennung, adresse: p.adresse);
   passwortVerwerfen ??= (p) => Anmeldedaten.passwortVerwerfen(kennung: p.kennung, adresse: p.adresse);
-  anmelden ??= (i, adresse, benutzer, passwort) => i.moodle.anmelden(adresse, benutzer, passwort);
+  anmelden ??= (i, adresse, benutzer, passwort, wurzel) =>
+      i.moodle.anmelden(adresse, benutzer, passwort, erwarteteWurzel: wurzel);
   for (final instanz in instanzen) {
     final profil = instanz.dienst.profil;
     if (identical(instanz, sichtbar) || instanz.moodle.angemeldet) continue;
@@ -193,7 +196,7 @@ Future<void> weitereProfileAnmelden(
     }
     protokoll.eintrag(Art.anmeldung, 'Melde mit gespeicherten Anmeldedaten an');
     try {
-      await anmelden(instanz, profil.adresse, d.benutzer!, d.passwort!);
+      await anmelden(instanz, profil.adresse, d.benutzer!, d.passwort!, d.wurzel);
     } on MoodleNichtErreichbar {
       protokoll.eintrag(Art.fehler, 'Anmeldung beim Start: Moodle nicht erreichbar -- im Profil „Anmelden“ versucht es erneut');
     } on MoodleAnmeldungAbgelehnt {
@@ -213,6 +216,31 @@ Future<void> weitereProfileAnmelden(
       protokoll.eintrag(Art.fehler, 'Anmeldung beim Start fehlgeschlagen (${e.runtimeType})');
     }
   }
+}
+
+/// Meldet mit [anmelden] an und sagt danach, ob und wie die Anmeldedaten
+/// gespeichert werden (E7, E40): nur nach einer erfolgreichen Anmeldung, nur
+/// mit Haken ([merken]) und nicht bei einer automatischen Anmeldung mit
+/// gespeicherten Daten ([gespeichert]: deren Bindung gilt schon, und ein
+/// Fehler des Speichers soll sie nicht kosten). [anmelden] liefert die
+/// wwwroot, die Moodle bei dieser Anmeldung bestätigt hat, als Text
+/// (MoodleZugang.instanz); an sie wird gebunden. Scheitert die Anmeldung,
+/// wirft es, und nichts wird gespeichert: Ein Fehlversuch setzt und ersetzt
+/// nie eine Bindung. Liefert das Speichern als Funktion, damit der Aufrufer
+/// es starten, darauf warten und einen Fehler des Speichers selbst melden
+/// kann (main.dart); null heißt: nichts zu speichern.
+Future<Future<void> Function()?> anmeldenUndBinden({
+  required Future<String> Function() anmelden,
+  required bool merken,
+  required bool gespeichert,
+  required String benutzer,
+  required String passwort,
+  required String kennung,
+  required String adresse,
+}) async {
+  final wurzel = await anmelden();
+  if (!merken || gespeichert) return null;
+  return () => Anmeldedaten.speichern(benutzer, passwort, kennung: kennung, adresse: adresse, wurzel: wurzel);
 }
 
 /// Meldet gebundene Debug-Testprofile unabhängig von der sichtbaren Auswahl an.

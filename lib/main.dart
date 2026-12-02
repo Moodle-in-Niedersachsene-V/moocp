@@ -16,6 +16,8 @@ import 'package:path/path.dart' as p;
 import 'package:window_manager/window_manager.dart';
 
 import 'anmeldeart_bereich.dart';
+import 'moodle/anmelde_browser_chrome.dart';
+import 'moodle/sso_anmeldung.dart' show SsoAbgebrochen;
 import 'anmeldedaten.dart';
 import 'plattform/linux_schluesselbund.dart' show SchluesselbundFehler;
 import 'anmeldung.dart';
@@ -1866,6 +1868,66 @@ class _HauptseiteState extends State<Hauptseite> {
     await _mcpStarten();
   }
 
+  /// Läuft eine SSO-Anmeldung, bricht dieser Abschluss sie ab (Knopf „Anmeldung
+  /// abbrechen“); der Browser geht zu.
+  Completer<void>? _ssoAbbruch;
+
+  void _ssoAbbrechen() {
+    final a = _ssoAbbruch;
+    if (a != null && !a.isCompleted) a.complete();
+  }
+
+  /// Öffnet nach dem Klick der Lehrkraft den Browser der App mit der
+  /// Anmeldeseite (E41). Nie beim Start, nie auf einen Auftrag der KI: Die
+  /// Lehrkraft klickt, und sie klickt danach im Browser selbst den Knopf ihres
+  /// Anbieters. Nichts wird gespeichert.
+  Future<void> _ssoAnmelden() async {
+    if (_beschaeftigt || _moodle.angemeldet) return;
+    final instanz = _aktiv;
+    final moodle = instanz.moodle;
+    final profil = _profil;
+    final adresse = _adresse.text.trim();
+    final abbruch = _ssoAbbruch = Completer<void>();
+    setState(() {
+      _beschaeftigt = true;
+      _meldung = 'Der Browser ist offen. Dort den Knopf Ihres Anbieters klicken und anmelden.';
+    });
+    try {
+      final profile = widget.einstellungen.profile.isEmpty
+          ? <Profil>[profil]
+          : List<Profil>.of(widget.einstellungen.profile);
+      final index = profile.indexWhere((p) => p.kennung == profil.kennung);
+      if (index < 0) {
+        profile.add(profil.copyWith(adresse: adresse));
+      } else {
+        profile[index] = profile[index].copyWith(adresse: adresse);
+      }
+      widget.einstellungen.profile = profile;
+      await widget.einstellungen.speichern();
+      instanz.dienst.profil = profil.copyWith(adresse: adresse);
+      await moodle.ssoAnmelden(
+        adresse,
+        starter: ChromeAnmeldeBrowserStarter(
+          arbeitsordner: instanz.dienst.arbeitsordner,
+          protokoll: instanz.dienst.protokoll,
+        ),
+        abbruch: abbruch.future,
+      );
+      _meldung = 'Über die Moodle-Seite angemeldet.';
+    } on SsoAbgebrochen catch (e) {
+      _meldung = 'Die Anmeldung wurde nicht abgeschlossen (${e.grund.text}).';
+    } on MoodleFehler catch (e) {
+      _meldung = e.meldung;
+    } catch (e) {
+      // Nur der Typ: Ein Fehlertext könnte Adressen des Anbieters enthalten.
+      _meldung = 'Anmeldung fehlgeschlagen (${e.runtimeType}).';
+    } finally {
+      _ssoAbbruch = null;
+      if (mounted) setState(() => _beschaeftigt = false);
+    }
+    await _mcpStarten();
+  }
+
   /// Moodle hat das gespeicherte Passwort abgelehnt: verwerfen, damit kein
   /// weiterer Start und kein weiterer Profilwechsel damit anmeldet. Haken und
   /// Benutzername bleiben; mit einem neuen Passwort und gesetztem Haken
@@ -1962,9 +2024,11 @@ class _HauptseiteState extends State<Hauptseite> {
     _aktiv.dienst.profil = profil;
   }
 
-  void _abmelden() {
-    _moodle.abmelden();
-    setState(() => _meldung = 'Abgemeldet.');
+  Future<void> _abmelden() async {
+    // Eine SSO-Sitzung endet auch in Moodle (E41); dafür gibt es keinen
+    // Passwortweg, der sie sonst am Leben hielte.
+    await _moodle.abmeldenInMoodle();
+    if (mounted) setState(() => _meldung = 'Abgemeldet.');
   }
 
   @override
@@ -2154,8 +2218,8 @@ class _HauptseiteState extends State<Hauptseite> {
                     sitzungAufrechterhalten: _profil.sitzungAufrechterhalten,
                     aufWechsel: _anmeldeartWechseln,
                     aufAufrechterhalten: _aufrechterhaltenAendern,
-                    // Den Browser für die Anmeldung gibt es erst mit #219.
-                    aufBrowserAnmelden: null,
+                    aufBrowserAnmelden: _eingerichtet ? _ssoAnmelden : null,
+                    aufAbbrechen: _ssoAbbruch == null ? null : _ssoAbbrechen,
                   ),
                   if (_profil.anmeldeart == Anmeldeart.passwort) ...[
                   TextField(

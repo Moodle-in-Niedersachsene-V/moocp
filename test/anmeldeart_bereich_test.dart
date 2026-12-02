@@ -20,6 +20,7 @@ void main() {
     bool angemeldet = false,
     bool aufrechterhalten = false,
     VoidCallback? browser,
+    VoidCallback? abbrechen,
     void Function(Anmeldeart)? wechsel,
     void Function(bool)? haken,
     bool prueft = false,
@@ -38,6 +39,7 @@ void main() {
               aufWechsel: wechsel ?? (_) {},
               aufAufrechterhalten: haken ?? (_) {},
               aufBrowserAnmelden: browser,
+              aufAbbrechen: abbrechen,
             ),
           ),
         ),
@@ -97,11 +99,25 @@ void main() {
       expect(klicks, 1);
     });
 
-    testWidgets('ohne Rückruf (Browser noch nicht verfügbar): Knopf aus, Hinweis steht da', (t) async {
+    testWidgets('ohne Rückruf (Einrichtung steht aus): Knopf aus', (t) async {
       await zeigen(t, art: Anmeldeart.sso);
       final knopf = t.widget<FilledButton>(find.ancestor(of: find.text('Im Browser anmelden'), matching: find.byType(FilledButton)));
       expect(knopf.onPressed, isNull);
-      expect(find.textContaining('noch nicht'), findsOneWidget);
+      expect(find.textContaining('noch nicht'), findsNothing);
+    });
+
+    testWidgets('während der Anmeldung: Knopf aus, „Anmeldung abbrechen“ ruft den Abbruch', (t) async {
+      var abbrueche = 0;
+      await zeigen(t, art: Anmeldeart.sso, gesperrt: true, browser: () {}, abbrechen: () => abbrueche++);
+      final knopf = t.widget<FilledButton>(find.ancestor(of: find.text('Der Browser ist offen …'), matching: find.byType(FilledButton)));
+      expect(knopf.onPressed, isNull);
+      await t.tap(find.text('Anmeldung abbrechen'));
+      expect(abbrueche, 1);
+    });
+
+    testWidgets('ohne laufende Anmeldung gibt es keinen Abbrechen-Knopf', (t) async {
+      await zeigen(t, art: Anmeldeart.sso, browser: () {}, abbrechen: () {});
+      expect(find.text('Anmeldung abbrechen'), findsNothing);
     });
 
     testWidgets('der Haken meldet seine Änderung', (t) async {

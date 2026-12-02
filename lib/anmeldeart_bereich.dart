@@ -24,6 +24,7 @@ class AnmeldeartBereich extends StatelessWidget {
     required this.aufWechsel,
     required this.aufAufrechterhalten,
     required this.aufBrowserAnmelden,
+    this.aufAbbrechen,
     this.gesperrt = false,
   });
 
@@ -41,9 +42,13 @@ class AnmeldeartBereich extends StatelessWidget {
   final ValueChanged<Anmeldeart> aufWechsel;
   final ValueChanged<bool> aufAufrechterhalten;
 
-  /// Öffnet den Browser zur Anmeldung. null, solange es ihn nicht gibt: Der
-  /// Knopf ist dann aus, und ein Hinweis sagt es.
+  /// Öffnet den Browser zur Anmeldung. null: Der Knopf ist aus (die Einrichtung
+  /// der KI-Werkzeuge steht noch aus).
   final VoidCallback? aufBrowserAnmelden;
+
+  /// Bricht eine laufende Anmeldung ab und schließt den Browser. Der Knopf
+  /// erscheint nur, solange die Anmeldung läuft ([gesperrt]).
+  final VoidCallback? aufAbbrechen;
 
   static String _namen(Anmeldeseite s) =>
       s.optionen.map((o) => '„${o.name}“').join(', ');
@@ -142,9 +147,14 @@ class AnmeldeartBereich extends StatelessWidget {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             FilledButton(
-              onPressed: angemeldet ? null : aufBrowserAnmelden,
-              child: const Text('Im Browser anmelden'),
+              onPressed: angemeldet || gesperrt ? null : aufBrowserAnmelden,
+              child: Text(gesperrt ? 'Der Browser ist offen …' : 'Im Browser anmelden'),
             ),
+            if (gesperrt && aufAbbrechen != null)
+              OutlinedButton(
+                onPressed: aufAbbrechen,
+                child: const Text('Anmeldung abbrechen'),
+              ),
             InkWell(
               onTap: gesperrt ? null : () => aufAufrechterhalten(!sitzungAufrechterhalten),
               child: Row(
@@ -164,18 +174,6 @@ class AnmeldeartBereich extends StatelessWidget {
           ],
         ),
       );
-      // TODO(#219): Hinweis und Stub entfernen, sobald der Browser da ist.
-      if (aufBrowserAnmelden == null && !angemeldet) {
-        kinder.add(
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(
-              'Die Anmeldung im Browser gibt es in dieser Version noch nicht.',
-              style: klein,
-            ),
-          ),
-        );
-      }
       if (angemeldet) {
         kinder.add(
           const Padding(

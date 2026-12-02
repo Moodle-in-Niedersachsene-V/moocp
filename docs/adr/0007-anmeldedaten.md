@@ -1,6 +1,6 @@
 # E7 Anmeldedaten
 
-Status: gilt. Die Regeln dazu stehen im Index der [CLAUDE.md](../../CLAUDE.md).
+Status: gilt, ergänzt durch [E40](0040-moodle-im-unterordner.md) (Basispfad in der Bindung, vorgeschlagen). Die Regeln dazu stehen im Index der [CLAUDE.md](../../CLAUDE.md).
 
 ## Entscheidung
 

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.14.0
+- Noch keine Änderungen gegenüber 0.13.0.
+
 ## 0.13.0
 
 ### ⚠️ Nach dem Update beachten

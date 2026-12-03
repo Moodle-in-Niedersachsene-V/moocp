@@ -3,10 +3,15 @@
 // das Zielverhalten, das die Werkzeuge erst mit dem Schreibvorgang erfüllen
 // (#246).
 //
+// Bei Werkzeugen ohne `aktionen` zählt <n> in „Aktion <n>: …" die
+// Schreibschritte in der Reihenfolge, in der sie gesendet werden; die
+// Beschreibung nennt Objekt und Schritt (#243).
+//
 // buchkapitel_anlegen sendet ein Formular, dessen Ziel wie in Moodle die ganze
 // Adresse ist. Unter einem Basispfad verdoppelt die App ihn dabei noch, und die
 // Anfrage wird gesperrt (#229); die Fälle, die bis zum Absenden kommen, setzen
 // dort aus. Die übrigen drei schreiben über Links und laufen überall.
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -208,13 +213,13 @@ void _anlegen(String? doppelt) {
         'Kapitel dazugekommen',
         () => _abbruch('buchkapitel_anlegen', auftrag,
             () => _doppel.kapitel.add(BuchDoppel.neuesKapitel(21, 'ZZ Von Hand'))),
-        skip: _offen);
+        skip: _beide(_offen, doppelt));
 
     test(
         'Kapitel, hinter dem eingefügt wird, umbenannt',
         () => _abbruch('buchkapitel_anlegen', {...auftrag, 'nach_kapitel_id': 13},
             () => _doppel.umbenennenKapitel(13, 'ZZ Von Hand')),
-        skip: _offen);
+        skip: _beide(_offen, doppelt));
   });
 }
 
@@ -316,6 +321,14 @@ void _verschieben() {
   }, skip: _offen);
 }
 
+/// Jede der [anzahl] Zeilen „Aktion `n`: …" in [antwort] nennt [titel].
+void _erwarteKapitelJeAktion(String antwort, String titel, int anzahl) {
+  for (var n = 1; n <= anzahl; n++) {
+    expect(const LineSplitter().convert(antwort).where((z) => z.startsWith('Aktion $n:')).single, contains(titel),
+        reason: 'Kapitel in Aktion $n:\n$antwort');
+  }
+}
+
 void _ordnen() {
   const auftrag = {
     'cmid': buchCmid,
@@ -373,6 +386,7 @@ void _ordnen() {
     expect(_doppel.gelesenNach(2), contains(_druckansicht));
     erwarteStatusJeAktion(
         a.antwort, [AktionsStatus.ausgefuehrt, AktionsStatus.gescheitert, AktionsStatus.nichtVersucht]);
+    _erwarteKapitelJeAktion(a.antwort, 'ZZ Vier', 3);
   }, skip: _offen);
 
   test('Zweiter von drei Schritten ohne Antwort: kein verified, keine Wiederholung', () async {
@@ -387,6 +401,7 @@ void _ordnen() {
     final a = await _stand.mitFreigabe('buch_ordnen', dreiSchritte, ja: true);
     erwarteStatusJeAktion(
         a.antwort, [AktionsStatus.ausgefuehrt, AktionsStatus.gescheitert, AktionsStatus.nichtVersucht]);
+    _erwarteKapitelJeAktion(a.antwort, 'ZZ Vier', 3);
     expect(_stand.sperren, hasLength(1));
   }, skip: _offen);
 }

@@ -3,6 +3,10 @@
 // beschreiben das Zielverhalten, das das Werkzeug erst mit dem Schreibvorgang
 // erfüllt (#243 für das Löschen, #244 für das Schreiben).
 //
+// Bei Werkzeugen ohne `aktionen` zählt <n> in „Aktion <n>: …" die
+// Schreibschritte in der Reihenfolge, in der sie gesendet werden; die
+// Beschreibung nennt Objekt und Schritt (#243).
+//
 // Das Schreiben sendet Formulare, deren Ziel wie in Moodle die ganze Adresse
 // ist. Unter einem Basispfad verdoppelt die App ihn dabei noch, und die Anfrage
 // wird gesperrt (#229); die Fälle, die bis zum Absenden kommen, setzen dort aus.
@@ -186,6 +190,14 @@ void _loeschen() {
     expect(_stand.sperren, isEmpty);
   });
 
+  // Die Fehlerseite liest die App heute als leeres Wiki; der Fall in
+  // [_gemeinsam] besteht nur, weil dann auch nichts geschrieben wird.
+  test('Fehler von Moodle vor dem Senden: die Antwort nennt die Seite nicht fehlend', () async {
+    _doppel.lesenScheitert.add('/mod/wiki/view.php');
+    final antwort = await _stand.ohneFreigabe('wikiseite_loeschen', args());
+    expect(antwort, isNot(contains('gibt es in diesem Wiki nicht')));
+  }, skip: _offenLoeschen);
+
   test('Die Startseite wird nicht gelöscht', () async {
     final antwort = await _stand.ohneFreigabe('wikiseite_loeschen', args(seite: startseite, titel: 'ZZ Start'));
     expect(antwort, contains('Die Startseite wird nicht gelöscht'));
@@ -231,12 +243,12 @@ void _ueberschreiben(String? doppelt) {
       await _abbruch('wikiseite_schreiben', await _schreibauftrag('ZZ Zwei'),
           () => _doppel.aendern(zweiteSeite, html: '<p>ZZ von Hand</p>'));
       expect(_doppel.wikiseiten[zweiteSeite]!.html, '<p>ZZ von Hand</p>');
-    }, skip: _offenSchreiben);
+    }, skip: _beide(_offenSchreiben, doppelt));
 
     test('Seite umbenannt', () async {
       await _abbruch('wikiseite_schreiben', await _schreibauftrag('ZZ Zwei'),
           () => _doppel.aendern(zweiteSeite, titel: 'ZZ Von Hand'));
-    }, skip: _offenSchreiben);
+    }, skip: _beide(_offenSchreiben, doppelt));
   });
 }
 
@@ -269,7 +281,7 @@ void _anlegen(String? doppelt) {
   test('Stand während der Freigabe geändert: Seite gleichen Titels entstanden, Abbruch', () async {
     await _abbruch('wikiseite_schreiben', await _schreibauftrag('ZZ Neu'),
         () => _doppel.neueSeite('ZZ Neu', '<p>ZZ von Hand</p>'));
-  }, skip: _offenSchreiben);
+  }, skip: _beide(_offenSchreiben, doppelt));
 
   test('Anlegen gelingt, Speichern des Inhalts scheitert: nicht verified, keine Sperre', () async {
     _doppel.ablehnenAb = 2;

@@ -1,12 +1,15 @@
 // Die Handler von mod_book für das [MoodleDoppel] (Vorbild: board_doppel.dart):
 // ein Buch im Testkurs, cmid [buchCmid]. Verschieben und Löschen verhalten sich
-// wie in Moodle (siehe den Kopf von lib/moodle/buch.dart).
+// wie in Moodle (siehe den Kopf von lib/moodle/buch.dart). Nach jedem Schreiben
+// leitet das Doppel wie Moodle auf die Buchansicht um.
 import 'dart:convert';
 
 import 'moodle_doppel.dart';
 
 const buchCmid = 104;
 const buchName = 'ZZ Buch';
+
+String _ansicht([Object? kapitel]) => '/mod/book/view.php?id=$buchCmid${kapitel == null ? '' : '&chapterid=$kapitel'}';
 
 typedef BuchKapitel = ({int id, String titel, bool unter, String html});
 
@@ -31,21 +34,24 @@ class BuchDoppel extends MoodleDoppel {
           for (final k in kapitel)
             '<div class="book_chapter" id="ch${k.id}"><${k.unter ? 'h3' : 'h2'}>${k.titel}</${k.unter ? 'h3' : 'h2'}></div>'
         ].join();
+    seiten['/mod/book/view.php'] = (_) => '<div id="region-main">ZZ Buchansicht</div>';
     seiten['/mod/book/edit.php'] = (q) => _formular(int.tryParse(q['id'] ?? ''), int.tryParse(q['pagenum'] ?? ''));
     formulare['/mod/book/edit.php'] = SeitenFormular((_, f) {
-      kapitel.insert(int.parse(f['pagenum']!.single), (
+      kapitel.insert(int.parse(f['pagenum']!.single) - 1, (
         id: _naechste++,
         titel: f['title']!.single,
         unter: f['subchapter']!.single == '1',
         html: f['content_editor[text]']!.single,
       ));
-    });
+    },
+        // Das Ziel steht fest, bevor gespeichert wird.
+        ziel: (_) => _ansicht(_naechste));
     schreibseiten['/mod/book/delete.php'] = SchreibSeite((q) {
       final i = _stelle(int.parse(q['chapterid']!));
       kapitel.removeRange(i, kapitel[i].unter ? i + 1 : _blockende(i));
-    });
-    schreibseiten['/mod/book/move.php'] =
-        SchreibSeite((q) => _verschieben(int.parse(q['chapterid']!), q['up'] == '1'));
+    }, ziel: (_) => _ansicht());
+    schreibseiten['/mod/book/move.php'] = SchreibSeite((q) => _verschieben(int.parse(q['chapterid']!), q['up'] == '1'),
+        ziel: (q) => _ansicht(q['chapterid']));
   }
 
   List<int> get ids => [for (final k in kapitel) k.id];
@@ -100,7 +106,8 @@ class BuchDoppel extends MoodleDoppel {
   }
 
   /// Das Formular eines Kapitels ([id]) oder eines neuen hinter der Stelle
-  /// [pagenum].
+  /// [pagenum]. Das versteckte Feld pagenum ist wie in Moodle die Stelle des
+  /// Kapitels selbst, ab 1: bei einem neuen also pagenum + 1.
   String _formular(int? id, int? pagenum) {
     final k = id == null ? null : kapitel[_stelle(id)];
     const maske = HtmlEscape();
@@ -110,7 +117,7 @@ class BuchDoppel extends MoodleDoppel {
         '<input type="hidden" name="course" value="${MoodleDoppel.kurs}">'
         '<input type="hidden" name="cmid" value="$buchCmid">'
         '<input type="hidden" name="id" value="${id ?? 0}">'
-        '<input type="hidden" name="pagenum" value="${pagenum ?? _stelle(id!) + 1}">'
+        '<input type="hidden" name="pagenum" value="${id == null ? (pagenum ?? 0) + 1 : _stelle(id) + 1}">'
         '<input type="text" name="title" value="${k?.titel ?? ''}">'
         '<input type="hidden" name="subchapter" value="${k?.unter == true ? 1 : 0}">'
         '<textarea name="content_editor[text]">${maske.convert(k?.html ?? '')}</textarea>'

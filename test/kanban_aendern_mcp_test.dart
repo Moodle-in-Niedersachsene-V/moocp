@@ -1,0 +1,205 @@
+// kanban_aendern über MCP gegen das Moodle-Doppel: die Falltabelle der
+// Schreibwerkzeuge (#230, #231). Fälle mit `skip` beschreiben das Zielverhalten,
+// das das Werkzeug erst mit dem Schreibvorgang erfüllt (#228).
+import 'package:flutter_test/flutter_test.dart';
+import 'package:moocp/freigabe.dart';
+import 'package:moocp/protokoll.dart';
+
+import 'hilfen/basispfad.dart';
+import 'hilfen/board_doppel.dart';
+import 'hilfen/schreib_pruefstand.dart';
+
+const _offen = 'Schreibvorgang #245';
+
+void main() {
+  for (final basispfad in basispfade) {
+    group(unterBasispfad(basispfad), () => _faelle(basispfad));
+  }
+}
+
+void _faelle(String basispfad) {
+  late KanbanDoppel doppel;
+  late SchreibPruefstand stand;
+
+  setUp(() async {
+    doppel = KanbanDoppel(basispfad: basispfad);
+    stand = await SchreibPruefstand.starten(doppel);
+  });
+  tearDown(() => stand.stoppen());
+
+  Map<String, Object?> auftrag(List<Map<String, Object?>> aktionen, {String name = kanbanName}) =>
+      {'cmid': kanbanCmid, 'name': name, 'aktionen': aktionen};
+
+  const verschieben = {'art': 'karte_verschieben', 'karte': 11, 'spalte': 2};
+  const loeschen = {'art': 'karte_loeschen', 'karte': 12};
+  const spalteWeg = {'art': 'spalte_loeschen', 'spalte': 1, 'mit_karten': true};
+  const drei = [verschieben, loeschen, spalteWeg];
+
+  test('Falscher Name: nichts wird gefragt oder geschrieben', () async {
+    final antwort = await stand.ohneFreigabe('kanban_aendern', auftrag([loeschen], name: 'ZZ Anderes'));
+    expect(antwort, contains('Abgebrochen, nichts geändert'));
+    expect(doppel.schreibversuche, isEmpty);
+    expect(stand.sperren, isEmpty);
+  });
+
+  test('Abgelehnte Freigabe: nichts wird geschrieben, nichts gesperrt', () async {
+    final a = await stand.mitFreigabe('kanban_aendern', auftrag([loeschen]), ja: false);
+    expect(a.anfrage.titel, 'Kanban-Board ändern?');
+    expect(a.anfrage.ab, Bestaetigungen.mittel);
+    expect(a.antwort, isNot(contains('verified: true')));
+    expect(doppel.schreibversuche, isEmpty);
+    expect(stand.sperren, isEmpty);
+  });
+
+  test('Abgelehnte Freigabe antwortet wie jedes Schreibwerkzeug', () async {
+    final a = await stand.mitFreigabe('kanban_aendern', auftrag([loeschen]), ja: false);
+    expect(a.antwort, abgelehnt);
+  }, skip: _offen);
+
+  test('Freigegeben: alle Aktionen geschrieben, zurückgelesen, verified', () async {
+    final a = await stand.mitFreigabe(
+        'kanban_aendern',
+        auftrag([
+          verschieben,
+          loeschen,
+          {'art': 'spalte_neu', 'titel': 'ZZ Neu'},
+          {'art': 'karte_neu', 'spalte': 1, 'titel': 'ZZ Drei', 'beschreibung': 'ZZ Text'},
+          {'art': 'spalte_umbenennen', 'spalte': 2, 'titel': 'ZZ Erledigt'},
+        ]),
+        ja: true);
+    expect(a.antwort, contains('verified: true'));
+    expect(doppel.schreibversuche, [
+      'mod_kanban_move_card',
+      'mod_kanban_delete_card',
+      'mod_kanban_add_column',
+      r'mod_kanban\form\edit_column_form',
+      'mod_kanban_add_card',
+      r'mod_kanban\form\edit_card_form',
+      r'mod_kanban\form\edit_column_form',
+    ]);
+    expect(stand.sperren, isEmpty);
+  });
+
+  test('Moodle meldet Erfolg ohne Wirkung: die Antwort nennt die Abweichung', () async {
+    doppel.schreibenOhneWirkung = true;
+    final a = await stand.mitFreigabe('kanban_aendern', auftrag([loeschen]), ja: true);
+    expect(a.antwort, contains('verified: false'));
+    expect(a.antwort, contains('Karte 12 ist noch da'));
+    expect(stand.sperren, isEmpty);
+  });
+
+  group('Stand während der Freigabe geändert: Abbruch vor dem ersten Schreiben', () {
+    Future<void> abbruch(List<Map<String, Object?>> aktionen, void Function() vonHand) async {
+      final a = await stand.mitFreigabe('kanban_aendern', auftrag(aktionen), ja: true, waehrenddessen: vonHand);
+      expect(doppel.schreibversuche, isEmpty, reason: a.antwort);
+      expect(a.antwort, isNot(contains('verified: true')));
+      expect(stand.sperren, isEmpty);
+    }
+
+    test('Aktivität umbenannt', () => abbruch([loeschen], () => doppel.umbenennen(kanbanCmid, 'ZZ Von Hand')),
+        skip: _offen);
+
+    test('betroffene Karte geändert', () => abbruch([loeschen], () => doppel.karteAendern(12, titel: 'ZZ Von Hand')),
+        skip: _offen);
+
+    test('Spalte umbenannt', () => abbruch([spalteWeg], () => doppel.spalteBenennen(1, 'ZZ Von Hand')), skip: _offen);
+  });
+
+  test('Fehler von Moodle vor dem Senden: nichts geschrieben, nichts gesperrt', () async {
+    doppel.lesenScheitert.add('mod_kanban_get_kanban_content_init');
+    final antwort = await stand.ohneFreigabe('kanban_aendern', auftrag([loeschen]));
+    expect(antwort, contains('ZZ Fehler beim Lesen'));
+    expect(doppel.schreibversuche, isEmpty);
+    expect(stand.sperren, isEmpty);
+  });
+
+  group('Beim Senden abgelehnt: keine Sperre, keine Wiederholung', () {
+    Future<String> senden(Map<String, Object?> aktion) async {
+      doppel.ablehnenAb = 1;
+      final a = await stand.mitFreigabe('kanban_aendern', auftrag([aktion]), ja: true);
+      expect(doppel.schreibversuche, hasLength(1));
+      expect(a.antwort, isNot(contains('verified: true')));
+      expect(stand.sperren, isEmpty);
+      return a.antwort;
+    }
+
+    test('Webservice', () async => expect(await senden(loeschen), contains('mod_kanban_delete_card abgelehnt')));
+
+    test('dynamisches Formular',
+        () async => expect(await senden({'art': 'karte_aendern', 'karte': 11, 'titel': 'ZZ Neu'}), contains('hat nicht gespeichert')));
+  });
+
+  test('Keine Antwort beim Senden: ein Versuch, keine Wiederholung', () async {
+    doppel.ohneAntwortAb = 1;
+    final a = await stand.mitFreigabe('kanban_aendern', auftrag([loeschen]), ja: true);
+    expect(doppel.schreibversuche, hasLength(1));
+    expect(a.antwort, isNot(contains('verified: true')));
+  });
+
+  test('Keine Antwort beim Senden: Ausgang unklar, das Board ist gesperrt', () async {
+    doppel.ohneAntwortAb = 1;
+    await stand.mitFreigabe('kanban_aendern', auftrag([loeschen]), ja: true);
+    expect(stand.sperren, hasLength(1));
+    // Ein zweiter Auftrag fragt nicht und schreibt nicht.
+    final zweite = await stand.ohneFreigabe('kanban_aendern', auftrag([loeschen]));
+    expect(zweite, contains('aendern_status'));
+    expect(doppel.schreibversuche, hasLength(1));
+  }, skip: _offen);
+
+  test('Keine Antwort beim Zurücklesen: kein verified, keine Wiederholung', () async {
+    doppel.ruecklesenAbreissenAb = 1;
+    final a = await stand.mitFreigabe('kanban_aendern', auftrag([loeschen]), ja: true);
+    expect(doppel.schreibversuche, hasLength(1));
+    expect(a.antwort, isNot(contains('verified: true')));
+  });
+
+  test('Keine Antwort beim Zurücklesen: das Board ist gesperrt', () async {
+    doppel.ruecklesenAbreissenAb = 1;
+    await stand.mitFreigabe('kanban_aendern', auftrag([loeschen]), ja: true);
+    expect(stand.sperren, hasLength(1));
+  }, skip: _offen);
+
+  test('Keine Antwort beim Zurücklesen nach mehreren Schritten: kein verified', () async {
+    // Eine neue Spalte sind zwei Schreibschritte; dazwischen liest das Werkzeug
+    // ihre Nummer, und nur das abschließende Rücklesen fehlt.
+    doppel.ruecklesenAbreissenAb = 2;
+    final a = await stand.mitFreigabe(
+        'kanban_aendern',
+        auftrag([
+          {'art': 'spalte_neu', 'titel': 'ZZ Neu'}
+        ]),
+        ja: true);
+    expect(doppel.schreibversuche, ['mod_kanban_add_column', r'mod_kanban\form\edit_column_form']);
+    expect(doppel.gelesenNach(1), contains(r'mod_kanban\form\edit_column_form'));
+    expect(doppel.gelesenNach(2), ['mod_kanban_get_kanban_content_init']);
+    expect(a.antwort, isNot(contains('verified: true')));
+  });
+
+  test('Zweite von drei Aktionen scheitert: die dritte wird nicht versucht', () async {
+    doppel.ablehnenAb = 2;
+    final a = await stand.mitFreigabe('kanban_aendern', auftrag(drei), ja: true);
+    expect(doppel.schreibversuche, ['mod_kanban_move_card', 'mod_kanban_delete_card']);
+    expect(a.antwort, isNot(contains('verified: true')));
+    expect(stand.sperren, isEmpty);
+  });
+
+  test('Zweite von drei Aktionen scheitert: zurückgelesen und je Aktion berichtet', () async {
+    doppel.ablehnenAb = 2;
+    final a = await stand.mitFreigabe('kanban_aendern', auftrag(drei), ja: true);
+    expect(a.antwort, contains('verified: false'));
+    expect(doppel.schreibversuche, hasLength(2));
+    expect(doppel.gelesenNach(2), contains('mod_kanban_get_kanban_content_init'));
+    erwarteStatusJeAktion(
+        a.antwort, [AktionsStatus.ausgefuehrt, AktionsStatus.gescheitert, AktionsStatus.nichtVersucht]);
+    // Der zurückgelesene Stand: Karte 11 liegt jetzt in Spalte 2, Karte 12 noch in Spalte 1.
+    expect(a.antwort, contains('Spalte 1 „ZZ Offen":\n    Karte 12 „ZZ Zwei"\n  Spalte 2 „ZZ Fertig":\n    Karte 11 „ZZ Eins"'));
+  }, skip: _offen);
+
+  test('Stufe „keine": ohne Freigabe geschrieben, in Antwort und Protokoll vermerkt', () async {
+    stand.freigaben.stufe = Bestaetigungen.keine;
+    final antwort = await stand.ohneFreigabe('kanban_aendern', auftrag([loeschen]));
+    expect(antwort, contains('verified: true'));
+    expect(antwort, contains('Ohne Freigabe ausgeführt'));
+    expect(stand.zeilen(Art.schreiben), contains(contains('Ohne Freigabe (Bestätigungen: keine): Kanban-Board ändern?')));
+  });
+}

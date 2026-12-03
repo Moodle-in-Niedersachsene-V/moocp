@@ -37,6 +37,18 @@ void _faelle(String basispfad) {
 
   const rest = '/mod/quiz/edit_rest.php';
 
+  /// Jede Art von Aktion einmal.
+  const alle = [
+    punkte,
+    {'art': 'frage_hinzufuegen', 'frage': 503},
+    zufall,
+    {'art': 'verschieben', 'platz': 2, 'hinter': 0},
+    {'art': 'entfernen', 'platz': 1},
+    {'art': 'mischen', 'an': true},
+    {'art': 'seiten', 'pro_seite': 0},
+    {'art': 'beste_bewertung', 'wert': 'summe'},
+  ];
+
   test('Falscher Name: nichts wird gefragt oder geschrieben', () async {
     final antwort = await stand.ohneFreigabe('test_aendern', auftrag([punkte], name: 'ZZ Anderes'));
     expect(antwort, contains('Abgebrochen, nichts geändert'));
@@ -59,19 +71,7 @@ void _faelle(String basispfad) {
   }, skip: _offen);
 
   test('Freigegeben: alle Aktionen geschrieben, zurückgelesen, verified', () async {
-    final a = await stand.mitFreigabe(
-        'test_aendern',
-        auftrag([
-          punkte,
-          {'art': 'frage_hinzufuegen', 'frage': 503},
-          zufall,
-          {'art': 'verschieben', 'platz': 2, 'hinter': 0},
-          {'art': 'entfernen', 'platz': 1},
-          {'art': 'mischen', 'an': true},
-          {'art': 'seiten', 'pro_seite': 0},
-          {'art': 'beste_bewertung', 'wert': 'summe'},
-        ]),
-        ja: true);
+    final a = await stand.mitFreigabe('test_aendern', auftrag(alle), ja: true);
     expect(a.antwort, contains('verified: true'));
     expect(doppel.schreibversuche, [
       rest,
@@ -88,6 +88,11 @@ void _faelle(String basispfad) {
     expect(doppel.mischen, isTrue);
     expect(stand.sperren, isEmpty);
   });
+
+  test('Freigegeben: alle Aktionen als ausgeführt berichtet', () async {
+    final a = await stand.mitFreigabe('test_aendern', auftrag(alle), ja: true);
+    erwarteStatusJeAktion(a.antwort, List.filled(8, AktionsStatus.ausgefuehrt));
+  }, skip: _offen);
 
   test('Moodle meldet Erfolg ohne Wirkung: die Antwort nennt die Abweichung', () async {
     doppel.schreibenOhneWirkung = true;

@@ -83,10 +83,11 @@ void _faelle(String basispfad) {
   }, skip: _offen);
 
   test('Verlangte Variante fehlt, eine andere kam dazu: nicht verified', () async {
-    doppel.schreibenOhneWirkung = true;
-    final a = await stand.mitFreigabe('stack_varianten', auftrag(seed: 42),
-        ja: true, waehrenddessen: () => doppel.einsetzen(99));
-    expect(a.antwort, isNot(contains('verified: true')));
+    doppel.stattdessen = 99;
+    final a = await stand.mitFreigabe('stack_varianten', auftrag(seed: 42), ja: true);
+    expect(doppel.schreibversuche, hasLength(1));
+    expect(a.antwort, contains('verified: false'));
+    expect(a.antwort, matches(RegExp(r'\b42\b[^\n]*fehlt|fehlt[^\n]*\b42\b')), reason: 'Abweichung: 42 fehlt');
   }, skip: _offen);
 
   test('Stand während der Freigabe geändert: Abbruch vor dem Schreiben', () async {

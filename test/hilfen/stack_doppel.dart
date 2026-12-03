@@ -12,6 +12,10 @@ class StackDoppel extends MoodleDoppel {
   /// So viele zufällige Varianten setzt STACK höchstens ein, bevor ein Testfall
   /// scheitert (deployhalt); null: alle verlangten.
   int? haltNach;
+
+  /// Wird eine bestimmte Variante verlangt, setzt STACK stattdessen diese ein;
+  /// null: die verlangte.
+  int? stattdessen;
   int _naechste = 100;
 
   StackDoppel({super.basispfad}) {
@@ -22,7 +26,7 @@ class StackDoppel extends MoodleDoppel {
         '<input name="seed" value="$_naechste">';
     schreibseiten['/question/type/stack/deploy.php'] = SchreibSeite((q) {
       if (q['deploy'] case final seed?) {
-        einsetzen(int.parse(seed));
+        einsetzen(stattdessen ?? int.parse(seed));
         return;
       }
       final verlangt = int.parse(q['deploymany']!);

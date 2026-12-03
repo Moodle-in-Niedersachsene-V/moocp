@@ -77,13 +77,20 @@ class Schreibaktion {
   /// Liest, was zum Senden nötig ist (sesskey, frisches Formular), und gibt das
   /// Senden zurück. Die Trennung entscheidet über die Sperre: Scheitert das
   /// Vorbereiten, hat Moodle von diesem Schritt nichts gesehen. Das Senden
-  /// schickt genau die eine schreibende Anfrage samt Auswertung der Antwort. Eine
+  /// schickt die eine schreibende Anfrage samt Auswertung der Antwort; braucht
+  /// ein Schritt mehrere, setzt es [teilweise]. Eine
   /// Ablehnung, die sich eindeutig erkennen lässt, wirft dort
   /// [FormularAbgelehnt]; jeder andere Fehler gilt als unklarer Ausgang.
   /// Ausnahme: Beim Anlegen eines Buchkapitels darf derselbe Schritt noch
   /// einmal senden, aber nur nach einer Umleitung zur Anmeldeseite (E7) oder als
   /// Platzhalter nach einer Antwort des Schutzdienstes (E34).
   final Future<Future<void> Function()> Function() vorbereiten;
+
+  /// Setzt das Senden eines Schritts aus mehreren schreibenden Anfragen, sobald
+  /// Moodle die erste angenommen hat (etwa: anlegen, dann benennen). Eine
+  /// Ablehnung danach heißt nicht mehr „nicht gespeichert": Wie nach einer
+  /// ausgeführten Aktion entscheidet die Rückleseprobe.
+  bool teilweise = false;
 }
 
 /// Das Urteil der Rückleseprobe (A3).
@@ -306,11 +313,11 @@ Future<Schreibergebnis> _senden<S>(
       // ausgeführten Aktion bestimmt dagegen die Rückleseprobe den Vorgang,
       // auch bei einem E34-Fehler: Ein „nicht gespeichert" widerspräche dem
       // Teilbericht, und ohne Rücklesen bleibt der Stand unklar (E37).
-      if (begonnen && i == 0 && !ausgangUnklar) {
+      if (begonnen && i == 0 && !ausgangUnklar && !aktion.teilweise) {
         vorgang.verwerfen();
         verworfen = true;
       }
-      if (aktionen.length == 1 && (!begonnen || weiterreichen)) rethrow;
+      if (aktionen.length == 1 && (!begonnen || (weiterreichen && !aktion.teilweise))) rethrow;
       status[i] = ausgangUnklar ? Aktionsstatus.unklar : Aktionsstatus.gescheitert;
       fehler = x;
       fehlerStack = stack;
@@ -327,7 +334,7 @@ Future<Schreibergebnis> _senden<S>(
     leseFehler = x;
   }
 
-  final geschrieben = status.contains(Aktionsstatus.ausgefuehrt);
+  final geschrieben = status.contains(Aktionsstatus.ausgefuehrt) || aktionen.any((a) => a.teilweise);
   final unklar = status.contains(Aktionsstatus.unklar) || (leseFehler != null && geschrieben);
   final wieGeplant = probe != null && probe.abweichungen.isEmpty;
   final verified = wieGeplant && status.every((s) => s == Aktionsstatus.ausgefuehrt);

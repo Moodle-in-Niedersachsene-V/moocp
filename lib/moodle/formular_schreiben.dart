@@ -1385,6 +1385,9 @@ String _was(Formularziel z, Formular f) => switch (z.art) {
   Zielart.buchkapitel => 'Buchkapitel',
   Zielart.frage => 'Frage (${f.modul ?? "?"})',
   Zielart.kategorie => 'Kategorie',
+  Zielart.inhalt => 'Inhalt einer Aktivität',
+  Zielart.gruppierungen => 'Gruppierungen',
+  Zielart.stackVarianten => 'STACK-Varianten',
 };
 
 /// Eine vorbereitete Änderung an einem gelesenen Ordner: gegen den Stand in
@@ -1447,9 +1450,9 @@ class Aenderung {
   /// bei Abschnitt und Frage. Danach richtet sich, ob die Änderung noch der
   /// Arbeitssitzung gehört ([fuellenAb]).
   int? get cmid => switch (ziel.art) {
-    Zielart.aktivitaet => ziel.id,
+    Zielart.aktivitaet || Zielart.inhalt => ziel.id,
     Zielart.buchkapitel => ziel.cmid,
-    Zielart.abschnitt || Zielart.frage || Zielart.kategorie => null,
+    Zielart.abschnitt || Zielart.frage || Zielart.kategorie || Zielart.gruppierungen || Zielart.stackVarianten => null,
   };
 
   String kopf({bool mitKurs = true}) =>
@@ -2263,11 +2266,16 @@ Future<String> aendernStatus(
           ab: Bestaetigungen.keine,
         ));
         if (!frei) return '${v.hinweis}\n$befund\nDie Lehrkraft hat die Sperre bestehen lassen.';
-        v.verwerfen();
+        // Aufgehoben, nicht verworfen: Der Ausgang bleibt unklar.
+        sperreAufheben(moodle, vorgang);
         return 'Vorgang $vorgang: Sperre auf Entscheidung der Lehrkraft aufgehoben (verified: false, nichts als gespeichert belegt). '
             'Vor einer weiteren Änderung frisch lesen und planen.';
       }
 
+      // Diese Ziele sind nur Kennungen: nie als Formular anfragen.
+      if (!ziel.hatFormular) {
+        return ungeklaert('Der Stand lässt sich hier nicht prüfen; in Moodle nachsehen: ${ziel.bezeichnung}.');
+      }
       // Ohne Umleitungsziel fehlt bei Fragen die neue Versionsnummer. Die alte
       // Frage zurückzulesen wäre ein falscher Nachweis.
       if (ziel.art == Zielart.frage) {
@@ -2497,7 +2505,7 @@ Future<String> aendernMehrere(
     Zielart.aktivitaet => oben(k.nachCmid[a.ziel.id]?.abschnittId),
     Zielart.abschnitt => oben(a.ziel.id),
     Zielart.buchkapitel => oben(k.nachCmid[a.ziel.cmid]?.abschnittId),
-    Zielart.frage || Zielart.kategorie => null,
+    Zielart.frage || Zielart.kategorie || Zielart.inhalt || Zielart.gruppierungen || Zielart.stackVarianten => null,
   };
   final abschnitte = {for (final a in alle) abschnittVon(a)};
   if (abschnitte.length != 1 || abschnitte.single == null) {

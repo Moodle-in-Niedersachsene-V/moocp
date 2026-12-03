@@ -1,49 +1,53 @@
 # Changelog
 
-## 0.13.0
-- Linux: Ein Update mit dem Installer scheitert nicht mehr, wenn ein KI-Werkzeug die Verbindung zu moocp noch offen hält.
-- Updates: Eine Sonderversion auf GitHub verhindert nicht mehr, dass Testversionen (Nightly) gefunden werden.
-- Updates: Rückkehr von Nightly zu Stabil auch mit kleinerer Versionsnummer; nach Fehlern oder Abbruch erneut aus den Einstellungen versuchen.
-- Updates: In den Einstellungen zwischen stabilen Versionen und Testversionen (Nightly) wählen; die vollständige Version lässt sich unter „Über moocp“ kopieren.
-- Neu: moocp unterstützt Google Antigravity (Desktop-App, IDE und CLI) auf Windows, macOS und Linux.
-- Mehrere Benutzerkonten auf einem Rechner: Die Verbindung zu den KI-Werkzeugen, der Browser für Bildschirmfotos sowie unter Linux der Arbeitsordner und die Downloads von Plugins sind nur für das eigene Konto erreichbar.
-- KI-Werkzeuge: Claude Code, Codex und LM Studio verbinden sich über die Brücke von moocp, ohne Schlüssel in ihrer Konfiguration.
-- Anmeldung: Gespeicherte Anmeldedaten gelten nur für die Moodle-Adresse, an der sie gespeichert wurden.
+## 0.14.0
 - Anmeldung: moocp sendet das Passwort erst, wenn Moodle seine Adresse bestätigt, und fragt nur noch Adressen genau dieser Instanz an.
 - Anmeldung: Gespeicherte Adressen mit Benutzerkennung, „..“ oder kodierten Zeichen im Pfad gelten als ungültig; Moodle in einem Unterordner wird noch nicht unterstützt.
-- Einrichtung: Auf dem Mac findet moocp Codex auch, wenn es nur in der ChatGPT-App installiert ist, und nennt es „Codex (ChatGPT-App oder CLI)“.
-- Neu: Testversionen (Nightlies) mit den neuesten Änderungen gibt es auf GitHub, für Windows, Linux und den Mac.
-- Plugins: Bei einem möglichen Namen oder geschützten Pfad in einer Antwort entscheidet jetzt die Lehrkraft, und ein Plugin kann moocp Pfade nennen, die nicht an die KI gehören.
-- Kurskonventionen: Das CLAUDE-Verzeichnis steht beim Schreiben am Anfang seines Abschnitts.
-- Sicherungen: Die Datei, die eine Sicherung in Moodle zurücklässt, lässt sich nach Ihrer Freigabe löschen.
-- Einstellungen: Beim Wechsel zwischen Versionen gehen unbekannte Einstellungen nicht mehr verloren.
-- Entwicklerbau mit Testbetrieb: Das Fenster trägt oben einen roten Balken „DEBUG – TESTBETRIEB“ und einen roten Rahmen, damit er nicht mit der normalen App verwechselt wird.
-- Freigaben: Ein Dialog mit einer Bestätigung zum Abhaken läuft unten nicht mehr über, sodass der Text vollständig lesbar ist.
-- KI-Werkzeuge einrichten: Der Dialog sagt bei jedem Werkzeug, wo die Verbindung wirkt, etwa in Claude Desktop nur im Reiter „Code“.
-- Lesen: Bricht ein Lesen ab oder schlägt fehl, bleibt der zuletzt gelesene Stand erhalten.
-- Mehrere Seiten speichern: Wurde ein Ordner während der Freigabe neu gelesen, wird keine Seite des Stapels gespeichert.
-- Tests: moocp zeigt, ob die Fragen eines Tests, auch einer Kopie, aus einer geteilten Fragensammlung stammen.
-- Fragen: Fragenkategorien lassen sich umbenennen und verschieben, auch in eine andere Fragensammlung des Kurses.
-- Fragen: Fragen lassen sich in eine andere Kategorie des Kurses verschieben.
-- Fragen löschen: moocp fragt auf jeder Stufe, jede Frage einzeln, und sichert sie vorher als XML.
-- Fragensammlungen löschen: moocp fragt auf jeder Stufe und sichert die Fragen vorher als XML.
-- Entwicklung: Desktop-Bauten auf GitHub gezielt für Linux, Windows und macOS anfordern und geprüfte Linux-Bauten regulär installieren.
-- Fragen: Jede importierte Frage und Version wird aus Moodle zurückgelesen und geprüft; fehlgeschlagene Prüfungen und zur manuellen Prüfung stehen gebliebene Versionen werden ausdrücklich gemeldet.
-- Fragen: Bestehende Fragen lassen sich über ihr Moodle-XML als neue Version einspielen, mit Verlauf, Sachnummer und Plätzen in Tests – wo Moodle das Plugin „Import question as new version“ hat.
-- Fragen: Jeder Fragetyp, den Ihr Moodle kennt, lässt sich anlegen, wenn er die Prüfung besteht; die KI liest und schreibt dazu Fragetyp-Notizen.
-- Speichern: Eine Sperre nach unklarem Ausgang heben Sie jetzt selbst in den Einstellungen auf.
-- Gruppenwahl und Bildergalerie: Beschreibungstext und normale Optionen bestehender Aktivitäten bearbeiten; Bild- und Dateiänderungen bleiben ausdrücklich gesperrt.
-- Lesen von Aktivitäten: Hängende Bildabrufe enden mit einer Meldung; abgebrochene Formular- und Bildabrufe blockieren keine weiteren Leseaufrufe.
-- Speichern: Nach einem Verbindungsabbruch bleibt der Ausgang auch bei Sammeländerungen ausdrücklich unklar; eine Statusabfrage prüft den Speicherstand, bevor weitere Änderungen möglich sind, und Sie können die Sperre in der App aufheben, wenn Sie in Moodle nachgesehen haben. Lehnt Moodle ein Formular ab oder weicht der Stand beim Zurücklesen ab, bleibt das Objekt nicht gesperrt.
-- Kursstruktur: Aktivitäten lassen sich einrücken und ausrücken, beim Anlegen und beim Verschieben; die App prüft danach auch eine ausdrücklich gewünschte Einrückung 0.
-- Wiederherstellung: Die App vergleicht Texte (auch Links, einschließlich bedeutenden Leerraums) und Anhänge mit der Sicherung und meldet, was ungeprüft bleibt; Einstellungen vergleicht sie weiterhin nicht; fehlende oder abweichende Bilder und Anhänge lassen sich auf Wunsch reparieren, und ersetzt wird eine abweichende Datei nur nach Ihrer ausdrücklichen Bestätigung.
-- Lernsituation: Die Selbstprüfung der Entwürfe ist jetzt in moocp eingebaut und braucht kein Python mehr.
-- Moodle-Profile: Beim Start meldet moocp alle Profile mit gespeicherten Anmeldedaten an, nicht nur das ausgewählte.
-- Lernlandkarten: Die Übersicht einer Karte zeigt je Ort, ob er verknüpft, fehlend, fremd oder nicht prüfbar ist.
-- Lernlandkarten und Einstellungen: Gleich benannte Auswahloptionen werden gemeldet statt erraten; Kartenkopien erkennen geänderte Formen und Beschriftungen unverknüpfter Orte.
-- Neu: moocp für Linux (Debian 13), als Installer, AppImage und Debian-Paket (systemweit, mit Administratorrechten). Der Installer legt Startmenü-Eintrag und Verknüpfung an und lässt sich wieder entfernen.
-- Neu: moocp für den Mac (ab macOS 12, Apple Silicon und Intel), als Disk-Image zum Ziehen auf „Programme“; wie man die App beim ersten Start freigibt, zeigt die README mit Bildern.
-- Updates auf dem Mac und unter Linux: moocp meldet neue Versionen mit ihren Neuerungen und öffnet die passende Datei mit „Update herunterladen“ im Browser.
+
+## 0.13.0
+
+### ⚠️ Nach dem Update beachten
+- Updates: Das ist eine stabile Version, und moocp bleibt bei stabilen Versionen. Wer die neuesten Änderungen früher möchte, muss das selbst einschalten: Einstellungen (⚙️ Zahnrad) → „Update-Kanal“ → „Testversionen (Nightly)“. Nightlies sind deutlich weniger geprüft; zurück geht es an derselben Stelle.
+- KI-Werkzeuge: moocp bietet an, die Einträge zu erneuern. Bitte „Aktualisieren“ wählen und das KI-Werkzeug neu starten.
+- Anmeldung: Sie müssen sich einmal von Hand anmelden, danach wird das Passwort wieder gespeichert.
+
+### 🚀 Neu
+- Plattformen: moocp für Linux (Debian 13; Installer, AppImage, Debian-Paket) und für den Mac (ab macOS 12, Apple Silicon und Intel); wie man die App auf dem Mac beim ersten Start freigibt, zeigt die README.
+- KI-Werkzeuge: Google Antigravity (Desktop-App, IDE und CLI) wird unterstützt.
+- Updates: Wahl zwischen stabilen Versionen und Testversionen (Nightly), mit Rückweg zu Stabil.
+- Fragen: Bestehende Fragen als neue Version einspielen, wo Moodle das Plugin „Import question as new version“ hat.
+- Fragen: Jeden Fragetyp Ihres Moodle anlegen, wenn er die Prüfung besteht, mit Fragetyp-Notizen.
+- Fragensammlungen: Fragen und Kategorien verschieben, Kategorien umbenennen.
+- Fragen und Fragensammlungen löschen, immer mit Freigabe und vorheriger XML-Sicherung.
+- Kursstruktur: Aktivitäten ein- und ausrücken.
+- Sicherungen: Zurückgebliebene Sicherungsdateien in Moodle löschen.
+- Wiederherstellung: Fehlende oder abweichende Bilder und Anhänge reparieren.
+- Gruppenwahl und Bildergalerie: Beschreibungstext und normale Optionen bearbeiten; Bild- und Dateiänderungen bleiben gesperrt.
+
+### 🔒 Sicherheit und Datenschutz
+- Mehrere Benutzerkonten auf einem Rechner: Verbindung zu den KI-Werkzeugen, Browser für Bildschirmfotos sowie unter Linux Arbeitsordner und Plugin-Downloads sind nur für das eigene Konto erreichbar.
+- KI-Werkzeuge: Verbindung ohne Schlüssel in deren Konfiguration.
+- Anmeldung: Gespeicherte Anmeldedaten gelten nur für die Moodle-Adresse, an der sie gespeichert wurden.
+- Plugins: Bei einem möglichen Namen oder geschützten Pfad in einer Antwort entscheiden Sie.
+
+### 🔧 Verbesserungen
+- Fragen: Jeder Import wird aus Moodle zurückgelesen und geprüft.
+- Tests: Anzeige, ob Fragen aus einer geteilten Fragensammlung stammen.
+- Wiederherstellung: Texte, Links und Anhänge werden mit der Sicherung verglichen.
+- Speichern: Klare Meldung bei unklarem Ausgang; die Sperre heben Sie selbst in der App auf.
+- Lernsituation: Selbstprüfung ohne Python.
+- Lernlandkarten: Status je Ort in der Übersicht; gleich benannte Optionen und geänderte Kartenkopien werden erkannt.
+- Moodle-Profile: Beim Start Anmeldung aller Profile mit gespeicherten Anmeldedaten.
+- Kurskonventionen: Das CLAUDE-Verzeichnis steht am Anfang seines Abschnitts.
+- KI-Werkzeuge einrichten: Der Dialog sagt, wo die Verbindung wirkt.
+- Über moocp: Die vollständige Version lässt sich kopieren.
+
+### 🐛 Fehlerbehebungen
+- Lesen: Abgebrochene oder hängende Abrufe blockieren nichts mehr, der zuletzt gelesene Stand bleibt erhalten.
+- Speichern: Wurde während der Freigabe neu gelesen, wird keine Seite des Stapels gespeichert.
+- Freigaben: Dialoge mit Haken sind vollständig lesbar.
+- Einrichtung (Mac): Codex wird auch gefunden, wenn es nur in der ChatGPT-App installiert ist.
+- Einstellungen: Beim Versionswechsel geht nichts verloren.
 
 ## 0.12.0
 - Freigaben: Liegt eine Freigabe nach einem anderen Dialog wieder oben, nimmt sie erst nach der kurzen Wartezeit wieder Klicks an; ihre Knöpfe sind mit der Tastatur nicht mehr zu erreichen. Endet ein Werkzeug mit einem Fehler, erfährt die KI trotzdem, was davor ohne Ihre Freigabe geschrieben wurde.

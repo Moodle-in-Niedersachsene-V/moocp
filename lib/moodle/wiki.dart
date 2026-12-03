@@ -265,8 +265,31 @@ Future<String> wikiLesen(MoodleZugang moodle, int cmid, String arbeitsordner) as
 String _norm(String html) =>
     (html_parser.parseFragment(html.replaceAll('[[', '').replaceAll(']]', '')).text ?? '').replaceAll(RegExp(r'\s+'), '');
 
-/// Speichert den Inhalt einer Seite über edit.php (setzt und löst die Sperre).
-Future<bool> _speichern(MoodleZugang moodle, int pageid, String html) async {
+/// Der Inhalt einer Seite, wie view.php ihn zeigt, ohne die Dekoration der
+/// Ansicht. Eine leere Seite hat den Rahmen .generalbox ohne .no-overflow
+/// (wiki_print_page_content: format_text lässt bei leerem Text nichts zurück).
+/// Fehlt auch der Rahmen, ist das keine Ansicht der Seite.
+Future<String> _ansichtsInhalt(MoodleZugang moodle, int pageid) async {
+  final v = html_parser.parse((await _wikiAbruf(moodle, '/mod/wiki/view.php?pageid=$pageid')).text);
+  if (v.querySelector('#region-main .generalbox') == null) {
+    throw MoodleFehler('Die Ansicht der Seite $pageid ließ sich nicht lesen.');
+  }
+  final box = v.querySelector('#region-main .generalbox .no-overflow');
+  for (final e in box?.querySelectorAll('.wiki-toc, a.wiki_edit_section, a[name^="toc-"]') ?? const <dom.Element>[]) {
+    e.remove();
+  }
+  return box?.innerHtml ?? '';
+}
+
+String _formularziel(Antwort r, dom.Element form, String standard) {
+  final ziel = r.adresse.resolve(form.attributes['action'] ?? standard);
+  return ziel.hasQuery ? '${ziel.path}?${ziel.query}' : ziel.path;
+}
+
+/// Holt das Bearbeitungsformular (das setzt Moodles Bearbeitungssperre) und
+/// gibt das Speichern zurück. Es meldet, ob Moodle wie nach jedem Speichern auf
+/// die Ansicht umleitet. Nur HTTP 403 belegt eine Ablehnung.
+Future<Future<bool> Function()> _speichernVorbereiten(MoodleZugang moodle, int pageid, String html) async {
   final r = await moodle.lesen('/mod/wiki/edit.php?pageid=$pageid');
   final d = html_parser.parse(r.text);
   final form = d.querySelectorAll('form').where((f) => f.querySelector('[name="version"]') != null).firstOrNull;
@@ -277,90 +300,196 @@ Future<bool> _speichern(MoodleZugang moodle, int pageid, String html) async {
   final knopf = form.querySelector('#save') ??
       form.querySelectorAll('input, button').where((e) => e.attributes['name'] == 'editoption').firstOrNull;
   f.add(MapEntry('editoption', knopf?.attributes['value'] ?? 'Speichern'));
-  final ziel = r.adresse.resolve(form.attributes['action'] ?? '/mod/wiki/edit.php');
-  await moodle.senden(ziel.hasQuery ? '${ziel.path}?${ziel.query}' : ziel.path, f);
-  final v = html_parser.parse((await moodle.lesen('/mod/wiki/view.php?pageid=$pageid')).text);
-  final box = v.querySelector('#region-main .generalbox .no-overflow');
-  for (final e in box?.querySelectorAll('.wiki-toc, a.wiki_edit_section, a[name^="toc-"]') ?? const <dom.Element>[]) {
-    e.remove();
-  }
-  return box != null && _norm(box.innerHtml) == _norm(html);
+  final ziel = _formularziel(r, form, '/mod/wiki/edit.php');
+  return () async {
+    final a = await moodle.senden(ziel, f);
+    _antwortPruefen(a, 'Speichern');
+    return moodle.umleitungsziel(a)?.path == '/mod/wiki/view.php';
+  };
 }
+
+/// Nur HTTP 403 belegt die Ablehnung. Ein anderer HTTP-Fehler nicht: Ab 500
+/// könnte Moodle vor dem Fehler schon gespeichert haben.
+void _antwortPruefen(Antwort a, String beim) {
+  if (a.status == HttpStatus.forbidden) throw FormularAbgelehnt(formularAbgelehnt(a.status, const []));
+  if (a.status >= 400) throw MoodleFehler('Moodle antwortete beim $beim mit HTTP ${a.status}.');
+}
+
+typedef _Schreibstand = ({
+  Formular einstellungen,
+  Wiki wiki,
+  WikiSeite? seite,
+  bool sichtbar,
+});
 
 Future<String> wikiseiteSchreiben(MoodleZugang moodle, Freigaben freigaben,
     {required int cmid, required String titel, required String datei, required String arbeitsordner}) async {
-  // Erst das Wiki prüfen, dann die Datei: Ein persönliches Wiki oder eines
-  // im Gruppenmodus sperrt, ehe etwas anderes zählt.
-  final f0 = await formularHolen(moodle, '/course/modedit.php?update=$cmid');
-  final w = await _wiki(moodle, cmid, mitInhalt: true, einstellungen: f0);
-  final html = await dateiAusArbeitsordner(datei, arbeitsordner);
-  formelnPruefen({p.basenameWithoutExtension(datei): html});
-  // Den alten Quelltext hat die App hier nicht, also zählt jede Stelle als
-  // neu; Elemente brauchen eingebundene Dateien, die dieser Weg nicht schreibt.
-  skripteImTextPruefen({p.basenameWithoutExtension(datei): html}, elementeErlaubt: false);
-  final vorhanden = w.seiten.where((s) => s.titel == titel.trim()).firstOrNull;
-  final kurs = f0.kurs;
-  final wo = 'Wiki „${f0.name}" (cmid $cmid${kurs == null ? '' : ', ${await kursBezeichnung(moodle, kurs)}'})';
-  final sichtbar = kurs == null ? true : ((await kursLesen(moodle, kurs)).nachCmid[cmid]?.sichtbar ?? true);
+  final name = titel.trim();
+  String? inhalt;
+  Future<_Schreibstand> lesen() async {
+    // Erst das Wiki prüfen, dann die Datei: Ein persönliches Wiki oder eines
+    // im Gruppenmodus sperrt, ehe etwas anderes zählt.
+    final f0 = await formularHolen(moodle, '/course/modedit.php?update=$cmid');
+    final w = await _wiki(moodle, cmid, mitInhalt: true, einstellungen: f0);
+    // Die Datei nur einmal: Freigegeben wird genau der Inhalt, der gesendet wird.
+    if (inhalt == null) {
+      final html = await dateiAusArbeitsordner(datei, arbeitsordner);
+      formelnPruefen({p.basenameWithoutExtension(datei): html});
+      // Den alten Quelltext hat die App hier nicht, also zählt jede Stelle als
+      // neu; Elemente brauchen eingebundene Dateien, die dieser Weg nicht schreibt.
+      skripteImTextPruefen({p.basenameWithoutExtension(datei): html}, elementeErlaubt: false);
+      inhalt = html;
+    }
+    final kurs = f0.kurs;
+    return (
+      einstellungen: f0,
+      wiki: w,
+      seite: w.seiten.where((s) => s.titel == name).firstOrNull,
+      sichtbar: kurs == null ? true : ((await kursLesen(moodle, kurs)).nachCmid[cmid]?.sichtbar ?? true),
+    );
+  }
 
-  if (vorhanden != null) {
-    final v = zeilenVergleich(vorhanden.text, (html_parser.parseFragment(html).text ?? '').replaceAll(RegExp(r'\s+'), ' ').trim());
-    final ja = await freigaben.anfragen(FreigabeAnfrage(
-      titel: 'Wikiseite überschreiben?',
-      ab: await fuellenAb(moodle, kurs, [cmid]),
+  /// Die Nummer einer neu angelegten Seite, aus Moodles Umleitung.
+  int? neu;
+
+  Future<FreigabeAnfrage> anfrage(_Schreibstand s) async {
+    final html = inhalt!;
+    final w = s.wiki;
+    final kurs = s.einstellungen.kurs;
+    final vorhanden = s.seite;
+    if (vorhanden == null) {
+      if (w.startId == null && w.startTitel != null && w.startTitel != name) {
+        throw MoodleFehler('Die erste Seite muss „${w.startTitel}" heißen -- der Startseitentitel aus den Einstellungen.');
+      }
+      if (w.startId != null && w.swid == null) throw MoodleFehler('Die Nummer des Wikis (swid) ist nicht zu ermitteln.');
+    }
+    final wo = 'Wiki „${s.einstellungen.name}" (cmid $cmid${kurs == null ? '' : ', ${await kursBezeichnung(moodle, kurs)}'})';
+    if (vorhanden != null) {
+      final v = zeilenVergleich(vorhanden.text, (html_parser.parseFragment(html).text ?? '').replaceAll(RegExp(r'\s+'), ' ').trim());
+      return FreigabeAnfrage(
+        titel: 'Wikiseite überschreiben?',
+        ab: await fuellenAb(moodle, kurs, [cmid]),
+        punkte: [
+          'Seite „${vorhanden.titel}" in $wo',
+          'Bisher ${vorhanden.text.length} Zeichen, neu ${html.length} Zeichen HTML. Der ganze Inhalt wird ersetzt -- '
+              'auch was andere geschrieben haben.',
+        ],
+        vergleich: v.zeilen,
+      );
+    }
+    // Sichtbares Wiki: Die Seite erscheint sofort, Freigabe ab „mittel". In
+    // einem verborgenen Wiki sieht sie niemand -- Freigabe erst bei „alle".
+    return FreigabeAnfrage(
+      titel: 'Wikiseite anlegen?',
       punkte: [
-        'Seite „${vorhanden.titel}" in $wo',
-        'Bisher ${vorhanden.text.length} Zeichen, neu ${html.length} Zeichen HTML. Der ganze Inhalt wird ersetzt -- '
-            'auch was andere geschrieben haben.',
+        'Neue Seite „$name" in $wo',
+        s.sichtbar
+            ? 'Das Wiki ist für Lernende sichtbar -- die Seite erscheint SOFORT.'
+            : 'Das Wiki ist für Lernende verborgen.',
+        '${html.length} Zeichen HTML.',
       ],
-      vergleich: v.zeilen,
-    ));
-    if (!ja) return 'Nicht gespeichert: in der App abgelehnt oder nicht rechtzeitig freigegeben.';
-    final ok = await _speichern(moodle, vorhanden.id, html);
-    return 'Wikiseite „$titel" (pageid ${vorhanden.id}) gespeichert. verified: $ok';
+      vergleich: const [],
+      knopf: 'Anlegen',
+      ohneEntscheidung: 'wird nichts angelegt',
+      ab: s.sichtbar ? Bestaetigungen.mittel : Bestaetigungen.alle,
+    );
   }
 
-  if (w.startId == null && w.startTitel != null && w.startTitel != titel.trim()) {
-    throw MoodleFehler('Die erste Seite muss „${w.startTitel}" heißen -- der Startseitentitel aus den Einstellungen.');
-  }
-  // Sichtbares Wiki: Die Seite erscheint sofort, Freigabe ab „mittel". In
-  // einem verborgenen Wiki sieht sie niemand -- Freigabe erst bei „alle".
-  final ja = await freigaben.anfragen(FreigabeAnfrage(
-    titel: 'Wikiseite anlegen?',
-    punkte: [
-      'Neue Seite „$titel" in $wo',
-      sichtbar
-          ? 'Das Wiki ist für Lernende sichtbar -- die Seite erscheint SOFORT.'
-          : 'Das Wiki ist für Lernende verborgen.',
-      '${html.length} Zeichen HTML.',
-    ],
-    vergleich: const [],
-    knopf: 'Anlegen',
-    ohneEntscheidung: 'wird nichts angelegt',
-    ab: sichtbar ? Bestaetigungen.mittel : Bestaetigungen.alle,
-  ));
-  if (!ja) return 'Nicht angelegt: in der App abgelehnt oder nicht rechtzeitig freigegeben.';
-  final adresse = w.startId == null
-      ? '/mod/wiki/view.php?id=$cmid'
-      : '/mod/wiki/create.php?swid=${w.swid}&title=${Uri.encodeQueryComponent(titel.trim())}&action=new';
-  if (w.startId != null && w.swid == null) throw MoodleFehler('Die Nummer des Wikis (swid) ist nicht zu ermitteln.');
-  final r = await moodle.lesen(adresse);
-  final d = html_parser.parse(r.text);
-  final form = d.querySelectorAll('form').where((f) => f.querySelector('[name="pagetitle"]') != null).firstOrNull;
-  if (form == null) throw MoodleFehler('Kein Erstellformular -- fehlt das Recht, Seiten anzulegen?');
-  final f = formularFelder(form);
-  setze(f, 'pagetitle', titel.trim());
-  // Bei festgelegtem Format fehlt die Auswahl; dann gilt das Standardformat.
-  if (form.querySelector('[name="pageformat"]') != null) setze(f, 'pageformat', 'html');
-  f.add(const MapEntry('submitbutton', '1'));
-  final ziel = r.adresse.resolve(form.attributes['action'] ?? '/mod/wiki/create.php');
-  final a = await moodle.senden(ziel.hasQuery ? '${ziel.path}?${ziel.query}' : ziel.path, f);
-  final neu = _pageid(moodle.umleitungsziel(a)?.toString());
-  if (neu == null) {
-    throw MoodleFehler('Nach dem Anlegen kam kein Bearbeitungsformular -- ist das Format festgelegt und nicht HTML?');
-  }
-  final ok = await _speichern(moodle, neu, html);
-  return 'Wikiseite „$titel" angelegt (pageid $neu). verified: $ok';
+  Schreibaktion anlegen(_Schreibstand s) => Schreibaktion('Seite „$name" anlegen', () async {
+        final w = s.wiki;
+        final r = await moodle.lesen(w.startId == null
+            ? '/mod/wiki/view.php?id=$cmid'
+            : '/mod/wiki/create.php?swid=${w.swid}&title=${Uri.encodeQueryComponent(name)}&action=new');
+        final d = html_parser.parse(r.text);
+        final form = d.querySelectorAll('form').where((f) => f.querySelector('[name="pagetitle"]') != null).firstOrNull;
+        if (form == null) throw MoodleFehler('Kein Erstellformular -- fehlt das Recht, Seiten anzulegen?');
+        final f = formularFelder(form);
+        setze(f, 'pagetitle', name);
+        // Bei festgelegtem Format fehlt die Auswahl; dann gilt das Standardformat.
+        if (form.querySelector('[name="pageformat"]') != null) setze(f, 'pageformat', 'html');
+        f.add(const MapEntry('submitbutton', '1'));
+        final ziel = _formularziel(r, form, '/mod/wiki/create.php');
+        return () async {
+          final a = await moodle.senden(ziel, f);
+          _antwortPruefen(a, 'Anlegen');
+          // Ohne Umleitung fehlt die Nummer; ob die Seite entstand, klärt die
+          // Rückleseprobe.
+          final nach = moodle.umleitungsziel(a);
+          if (nach?.path == '/mod/wiki/edit.php') neu = _pageid(nach.toString());
+        };
+      });
+
+  Schreibaktion speichern(_Schreibstand s) => Schreibaktion('Inhalt der Seite „$name" speichern', () async {
+        final id = s.seite?.id ?? neu;
+        if (id == null) {
+          throw MoodleFehler('Nach dem Anlegen kam kein Bearbeitungsformular -- ist das Format festgelegt und nicht HTML?');
+        }
+        final senden = await _speichernVorbereiten(moodle, id, inhalt!);
+        return () async {
+          final angenommen = await senden();
+          // Nach dem Anlegen gilt dieser Schritt ohne Umleitung als gescheitert;
+          // über die Sperre entscheidet dann die Rückleseprobe. Als einziger
+          // Schritt belegt eine solche Antwort keine Ablehnung.
+          if (!angenommen && s.seite == null) {
+            throw FormularAbgelehnt('Moodle hat das Speichern nicht mit der Seitenansicht beantwortet.');
+          }
+        };
+      });
+
+  final ergebnis = await schreibvorgang(
+    moodle,
+    freigaben,
+    Schreibauftrag<_Schreibstand>(
+      ziel: Formularziel.inhalt(cmid),
+      name: const OhneNamenspruefung('Die Seite wird über ihren Titel gefunden; ohne Treffer entsteht sie neu.'),
+      lesen: lesen,
+      stand: (s) => {
+        'wiki': s.einstellungen.name,
+        'sichtbar': '${s.sichtbar}',
+        'startseite': '${s.wiki.startId} ${s.wiki.startTitel}',
+        'seite': '${s.seite?.id}',
+        'quelltext': vergleichbaresHtml(s.seite?.html ?? ''),
+      },
+      zielstand: (_) => {'titel': name, 'quelltext': inhalt!},
+      anfrage: anfrage,
+      aktionen: (s) => [if (s.seite == null) anlegen(s), speichern(s)],
+      pruefen: (s) async {
+        Future<Rueckprobe> inhaltPruefen(int id) async => Rueckprobe(abweichungen: [
+              if (_norm(await _ansichtsInhalt(moodle, id)) != _norm(inhalt!))
+                'Der Inhalt der Seite $id ist nicht der geschriebene',
+            ]);
+
+        if (s.seite case final seite?) return inhaltPruefen(seite.id);
+        MoodleFehler? unlesbar;
+        if (neu case final id?) {
+          try {
+            return await inhaltPruefen(id);
+          } on MoodleFehler catch (x) {
+            unlesbar = x;
+          }
+        }
+        // Ohne lesbare Ansicht sagt die Seitenliste, ob die Seite überhaupt
+        // entstanden ist. Ein Wiki ohne Seiten belegt nur das Anlegeformular.
+        final nach = await _wiki(moodle, cmid, einstellungen: s.einstellungen);
+        if (nach.seiten.isEmpty && nach.startTitel == null) {
+          throw MoodleFehler('Die Seitenliste des Wikis cmid $cmid ließ sich nicht lesen.');
+        }
+        if (!nach.seiten.any((x) => x.titel == name)) {
+          return Rueckprobe(abweichungen: ['Die Seite „$name" steht nicht im Wiki']);
+        }
+        if (unlesbar != null) throw unlesbar;
+        return Rueckprobe(abweichungen: ['Die Seite „$name" ist angelegt, ihr Inhalt wurde nicht geschrieben']);
+      },
+      meldung: (s, wieGeplant) {
+        if (s.seite case final seite?) {
+          return 'Wikiseite „$name" (pageid ${seite.id}) ${wieGeplant ? 'gespeichert' : 'NICHT wie geplant gespeichert'}.';
+        }
+        return 'Wikiseite „$name" ${wieGeplant ? 'angelegt' : 'NICHT wie geplant angelegt'}'
+            '${neu == null ? '' : ' (pageid $neu)'}.';
+      },
+    ),
+  );
+  return ergebnis.text;
 }
 
 typedef _Loeschstand = ({Formular einstellungen, Wiki wiki, WikiSeite seite, List<String> verweisen});

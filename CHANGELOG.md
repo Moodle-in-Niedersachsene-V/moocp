@@ -4,7 +4,9 @@
 - Bücher: Kapitel werden nicht mehr angelegt, gelöscht oder verschoben, wenn sich das Buch während der Freigabe geändert hat.
 - Bücher: Bleibt beim Schreiben oder beim Prüfen die Antwort aus, ist das Buch gesperrt, bis Sie die Sperre aufheben; scheitert beim Verschieben oder Ordnen ein Schritt, folgt kein weiterer, und die Antwort nennt jeden.
 - Bücher: Das Verschieben eines Kapitels gilt nur noch als bestätigt, wenn Reihenfolge und Ebenen wie angekündigt sind; eine Seite ohne Kapitelliste bestätigt kein Löschen mehr.
-- Wiki: Eine Seite wird nicht mehr gelöscht, wenn sie sich während der Freigabe geändert hat.
+- Wiki: Eine Seite wird nicht mehr überschrieben, angelegt oder gelöscht, wenn sich während der Freigabe etwas daran geändert hat.
+- Wiki: Bleibt beim Schreiben einer Seite die Antwort von Moodle aus, sperrt moocp weitere Änderungen am Wiki, bis der Ausgang geklärt ist.
+- Wiki: Scheitert beim Anlegen einer Seite ein Schritt, nennt die Antwort, was ausgeführt ist und was nicht.
 - Wiki: Eine Löschung gilt erst nach Prüfung der Seitenliste als bestätigt. Eine eindeutige Ablehnung durch Moodle sperrt das Wiki nicht.
 - Sperren: Nach dem Aufheben einer Sperre meldet der Status nicht mehr fälschlich „nicht gespeichert“.
 - Anmeldung: moocp sendet das Passwort erst, wenn Moodle seine Adresse bestätigt, und fragt nur noch Adressen genau dieser Instanz an.

@@ -221,7 +221,7 @@ void main() {
       var gelesen = false;
       final auftrag = _auftrag(
         [
-          Schreibaktion('ZZ in Teilen', () async => () async => throw SitzungAbgelaufen(), teilweiseAngenommen: () => true),
+          Schreibaktion('ZZ in Teilen', () async => () async => throw SitzungAbgelaufen())..teilweise = true,
         ],
         pruefen: () async {
           gelesen = true;
@@ -239,8 +239,7 @@ void main() {
     test('einzige Aktion, teilweise angenommen, Rücklesen ohne Antwort: gesperrt', () async {
       final auftrag = _auftrag(
         [
-          Schreibaktion('ZZ in Teilen', () async => () async => throw FormularAbgelehnt('ZZ nein'),
-              teilweiseAngenommen: () => true),
+          Schreibaktion('ZZ in Teilen', () async => () async => throw FormularAbgelehnt('ZZ nein'))..teilweise = true,
         ],
         pruefen: () async => throw MoodleNichtErreichbar('ZZ'),
       );

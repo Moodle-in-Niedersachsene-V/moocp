@@ -324,37 +324,47 @@ Future<Map> _rest(MoodleZugang moodle, TestAufbau t, Map<String, String> werte) 
     MapEntry('courseid', '${t.kurs}'),
     MapEntry('quizid', '${t.quizid}'),
   ]);
+  // Ein 403 kommt von einem Filter vor Moodle. Moodles AJAX-Fehler können
+  // dagegen auch nach dem Commit aus einem Ereignisbeobachter stammen.
+  if (a.status == HttpStatus.forbidden) throw FormularAbgelehnt(formularAbgelehnt(a.status, const []));
+  if (a.status >= 400) throw MoodleFehler('edit_rest.php antwortete mit HTTP ${a.status}.');
   Object? j;
   try {
     j = a.text.trim().isEmpty ? {} : jsonDecode(a.text);
   } catch (_) {
     throw MoodleFehler('edit_rest.php antwortete nicht mit JSON: ${a.text.length > 120 ? a.text.substring(0, 120) : a.text}');
   }
-  // `error` schreibt Moodle bei einer Ausnahme, vor dem Abschluss der
-  // Transaktion, die die ganze Änderung umfasst: nichts gespeichert.
-  if (j is Map && j['error'] != null) throw FormularAbgelehnt('edit_rest.php: ${j['error']}');
-  if (a.status >= 400) throw MoodleFehler('edit_rest.php antwortete mit HTTP ${a.status}.');
+  if (j is Map && j['error'] != null) throw MoodleFehler('edit_rest.php: ${j['error']}');
   return j is Map ? j : {};
 }
 
 Future<void> _zufallsfragen(MoodleZugang moodle, Map<String, Object?> werte) async {
-  const name = 'mod_quiz_add_random_questions';
   try {
-    await moodle.dienst(name, werte);
+    await moodle.dienst('mod_quiz_add_random_questions', werte);
   } on MoodleFehler catch (x) {
-    // So meldet [MoodleZugang.dienst] die Fehlerantwort des Dienstes; eine
-    // fehlende oder unlesbare Antwort lautet anders und bleibt unklar (E37).
-    if (x.meldung.startsWith('$name abgelehnt: ')) throw FormularAbgelehnt(x.meldung);
+    // external_api prüft Parameter und Anmeldung vor dem Aufruf; der Dienst
+    // prüft Kontext und mod/quiz:manage vor dem ersten Zufallsplatz. Andere
+    // Ausnahmen können nach einzeln gespeicherten Plätzen auftreten.
+    if (const {
+      'servicerequireslogin',
+      'invalidsesskey',
+      'requireloginerror',
+      'invalidparameter',
+      'nopermissions',
+      'requirecapability',
+    }.contains(x.dienstFehlercode)) {
+      throw FormularAbgelehnt(x.meldung);
+    }
     rethrow;
   }
 }
 
 /// Ordnet die Antwort von edit.php auf eine Änderung ein (E37). Nur 403 belegt
-/// eine Ablehnung, ab 500 weiß niemand, ob gespeichert wurde. Alles Übrige
-/// entscheidet die Rückleseprobe; eine Fehlermeldung im HTML belegt nichts.
+/// eine Ablehnung durch einen Filter vor Moodle. Moodle kann nach dem Anlegen
+/// eines Platzes mit 404 scheitern; andere HTTP-Fehler bleiben daher unklar.
 void _antwortPruefen(Antwort a) {
   if (a.status == HttpStatus.forbidden) throw FormularAbgelehnt(formularAbgelehnt(a.status, const []));
-  if (a.status >= 500) throw MoodleFehler('Moodle antwortete beim Ändern des Tests mit HTTP ${a.status}.');
+  if (a.status >= 400) throw MoodleFehler('Moodle antwortete beim Ändern des Tests mit HTTP ${a.status}.');
 }
 
 String _komma(num x) => (x == x.roundToDouble() ? x.toInt().toString() : x.toString()).replaceAll('.', ',');
@@ -498,8 +508,8 @@ class _Lauf {
 Schreibaktion _schritt(_Lauf lauf, Map<String, Object?> a, String beschreibung) {
   final moodle = lauf.moodle;
   final cmid = lauf.cmid;
-  var angenommen = false;
-  return Schreibaktion(beschreibung, () async {
+  late final Schreibaktion schritt;
+  schritt = Schreibaktion(beschreibung, () async {
     final vorher = await lauf.lesen();
     final sk = await moodle.sesskey();
     Future<void> Function() senden;
@@ -511,8 +521,11 @@ Schreibaktion _schritt(_Lauf lauf, Map<String, Object?> a, String beschreibung) 
           _antwortPruefen(
               await moodle.aufrufen('/mod/quiz/edit.php?cmid=$cmid&addquestion=$frage&addonpage=$seite&sesskey=$sk'));
           lauf.offen = (t) {
-            final ok = t.plaetze.length == vorher.plaetze.length + 1;
-            lauf.vermerken(ok, 'Frage $frage eingefügt', 'Frage $frage eingefügt: ${ok ? 'ja' : 'NEIN'}');
+            final neu = t.plaetze.where((p) => !vorher.plaetze.any((alt) => alt.slotid == p.slotid)).toList();
+            final zielseite = seite == 0 ? vorher.seiten : seite;
+            final ok = neu.length == 1 && neu.single.frage == frage && neu.single.seite == zielseite;
+            lauf.vermerken(ok, 'Frage $frage auf Seite $zielseite eingefügt',
+                'Frage $frage auf Seite $zielseite eingefügt: ${ok ? 'ja' : 'NEIN'}');
           };
         };
       case 'zufall_hinzufuegen':
@@ -551,13 +564,15 @@ Schreibaktion _schritt(_Lauf lauf, Map<String, Object?> a, String beschreibung) 
       case 'punkte':
         final w = (a['wert'] as num).toDouble();
         senden = () async {
-          final j = await _rest(
+          await _rest(
               moodle, vorher, {'class': 'resource', 'field': 'updatemaxmark', 'id': '${a['platz']}', 'maxmark': '$w'});
-          lauf.offen = (_) {
-            final ist = _zahl('${j['instancemaxmark']}');
+          lauf.offen = (t) {
+            // Die Schreibantwort formatiert den angeforderten Wert, nicht den
+            // gespeicherten: Maßgeblich ist der frisch gelesene Platz.
+            final ist = t.plaetze.where((p) => '${p.slotid}' == '${a['platz']}').firstOrNull?.punkte;
             final ok = ist != null && (ist - w).abs() < 0.005;
             lauf.vermerken(ok, 'Punkte von Platz ${a['platz']}',
-                'Platz ${a['platz']}: ${_z(ist)} Punkte (${ok ? 'ok' : 'ABWEICHEND'}), neue Summe ${j['newsummarks']}');
+                'Platz ${a['platz']}: ${_z(ist)} Punkte (${ok ? 'ok' : 'ABWEICHEND'}), neue Summe ${_z(t.summe)}');
           };
         };
       case 'verschieben':
@@ -572,30 +587,40 @@ Schreibaktion _schritt(_Lauf lauf, Map<String, Object?> a, String beschreibung) 
           lauf.offen = (t) {
             final ids = t.plaetze.map((x) => x.slotid).toList();
             final i = ids.indexOf(platz);
-            final ok = hinter == 0 ? i == 0 : i > 0 && ids[i - 1] == hinter;
-            lauf.vermerken(ok, 'Platz $platz verschoben', 'Platz $platz verschoben: ${ok ? 'ja' : 'NEIN'}');
+            final positionOk = hinter == 0 ? i == 0 : i > 0 && ids[i - 1] == hinter;
+            final ok = positionOk && t.plaetze[i].seite == seite;
+            lauf.vermerken(ok, 'Platz $platz auf Seite $seite verschoben',
+                'Platz $platz auf Seite $seite verschoben: ${ok ? 'ja' : 'NEIN'}');
           };
         };
       case 'reihenfolge':
         final plaetze = [for (final x in a['plaetze'] as List) (x as num).toInt()];
         senden = () async {
-          var vorige = 0;
-          for (final id in plaetze) {
-            await _rest(
-                moodle, vorher, {'class': 'resource', 'field': 'move', 'id': '$id', 'previousid': '$vorige', 'page': '1'});
-            angenommen = true;
-            vorige = id;
-          }
           var wieder = '';
-          if (vorher.seiten > 1 && vorher.proSeite != null && (await testLesen(moodle, cmid)).seiten < vorher.seiten) {
-            await _seiten(moodle, cmid, vorher.proSeite!);
-            wieder = ', Seitenaufteilung (${vorher.proSeite} je Seite) wiederhergestellt';
-          }
+          // Auch wenn ein späterer Zug scheitert, braucht der Teilbericht ein
+          // Urteil über Reihenfolge und die freigegebene Seitenaufteilung.
           lauf.offen = (t) {
             final ok = t.plaetze.map((x) => x.slotid).join(',') == plaetze.join(',');
             lauf.vermerken(ok, 'Reihenfolge',
                 'Reihenfolge: ${ok ? 'stimmt' : 'STIMMT NICHT'}$wieder; Seiten vorher ${vorher.seiten}, jetzt ${t.seiten}');
+            final je = vorher.proSeite;
+            if (vorher.seiten > 1 && je != null) {
+              final seitenOk = t.plaetze.indexed.every((x) => x.$2.seite == x.$1 ~/ je + 1);
+              lauf.vermerken(seitenOk, 'Seitenaufteilung',
+                  'Seitenaufteilung ($je je Seite): ${seitenOk ? 'stimmt' : 'STIMMT NICHT'}');
+            }
           };
+          var vorige = 0;
+          for (final id in plaetze) {
+            await _rest(
+                moodle, vorher, {'class': 'resource', 'field': 'move', 'id': '$id', 'previousid': '$vorige', 'page': '1'});
+            schritt.teilweise = true;
+            vorige = id;
+          }
+          if (vorher.seiten > 1 && vorher.proSeite != null && (await testLesen(moodle, cmid)).seiten < vorher.seiten) {
+            await _seiten(moodle, cmid, vorher.proSeite!);
+            wieder = ', Seitenaufteilung (${vorher.proSeite} je Seite) wiederhergestellt';
+          }
         };
       case 'seiten':
         final n = (a['pro_seite'] as num).toInt();
@@ -645,7 +670,8 @@ Schreibaktion _schritt(_Lauf lauf, Map<String, Object?> a, String beschreibung) 
       lauf.aktuell = null;
       return senden();
     };
-  }, teilweiseAngenommen: () => angenommen);
+  });
+  return schritt;
 }
 
 /// Der Stand eines Tests, auf den sich die Freigabe bezieht.

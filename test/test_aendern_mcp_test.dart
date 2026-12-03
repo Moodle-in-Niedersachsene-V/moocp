@@ -8,6 +8,7 @@ import 'package:moocp/protokoll.dart';
 
 import 'hilfen/basispfad.dart';
 import 'hilfen/quiz_doppel.dart';
+import 'hilfen/moodle_doppel.dart';
 import 'hilfen/schreib_pruefstand.dart';
 
 void main() {
@@ -127,6 +128,8 @@ void _faelle(String basispfad) {
   group('Beim Senden abgelehnt: keine Sperre, keine Wiederholung', () {
     Future<String> senden(Map<String, Object?> aktion) async {
       doppel.ablehnenAb = 1;
+      doppel.ablehnenJsonStatus = HttpStatus.forbidden;
+      doppel.ablehnenSeitenStatus = HttpStatus.forbidden;
       final a = await stand.mitFreigabe('test_aendern', auftrag([aktion]), ja: true);
       expect(doppel.schreibversuche, hasLength(1));
       expect(a.antwort, isNot(contains('verified: true')));
@@ -137,10 +140,106 @@ void _faelle(String basispfad) {
     test('Webservice',
         () async => expect(await senden(zufall), contains('mod_quiz_add_random_questions abgelehnt')));
 
-    test('edit_rest.php', () async => expect(await senden(punkte), contains('edit_rest.php: ZZ abgelehnt')));
+    test('edit_rest.php: Filter antwortet mit 403',
+        () async => expect(await senden(punkte), contains('HTTP 403')));
 
     test('Formular der Testseite',
         () async => expect(await senden({'art': 'beste_bewertung', 'wert': 20}), contains('verified: false')));
+  });
+
+  test('Webservice-Fehler nach eingefügtem Zufallsplatz: gesperrt, keine Wiederholung', () async {
+    final schreiben = doppel.schreibdienste['mod_quiz_add_random_questions']!;
+    doppel.schreibdienste['mod_quiz_add_random_questions'] = (a) {
+      schreiben(a);
+      throw const MoodleFehlerAntwort(200, [
+        {'error': true, 'exception': {'errorcode': 'codingerror', 'message': 'ZZ Fehler nach dem Speichern'}}
+      ]);
+    };
+    final a = await stand.mitFreigabe('test_aendern', auftrag([zufall]), ja: true);
+    expect(doppel.plaetze, hasLength(3));
+    expect(a.antwort, contains('verified: false'));
+    expect(stand.sperren, hasLength(1));
+    await stand.ohneFreigabe('test_aendern', auftrag([zufall]));
+    expect(doppel.schreibversuche, hasLength(1));
+  });
+
+  test('Webservice mit HTTP 500 und Erfolgsdaten: unklar, keine Wiederholung', () async {
+    final schreiben = doppel.schreibdienste['mod_quiz_add_random_questions']!;
+    doppel.schreibdienste['mod_quiz_add_random_questions'] = (a) {
+      schreiben(a);
+      throw const MoodleFehlerAntwort(500, [
+        {'error': false, 'data': null}
+      ]);
+    };
+    final a = await stand.mitFreigabe('test_aendern', auftrag([zufall]), ja: true);
+    expect(doppel.plaetze, hasLength(3));
+    expect(a.antwort, contains('verified: false'));
+    expect(stand.sperren, hasLength(1));
+    expect(doppel.schreibversuche, hasLength(1));
+  });
+
+  for (final status in [200, 500]) {
+    test('edit_rest.php Fehler mit HTTP $status nach dem Speichern: Ausgang unklar', () async {
+      final schreiben = doppel.jsonFormulare[rest]!.speichern;
+      doppel.jsonFormulare[rest] = JsonFormular((f) {
+        schreiben(f);
+        throw MoodleFehlerAntwort(status, {'error': 'ZZ Fehler nach dem Speichern'});
+      });
+      final a = await stand.mitFreigabe('test_aendern', auftrag([punkte]), ja: true);
+      expect(doppel.plaetze.first.punkte, 3);
+      expect(a.antwort, contains('verified: false'));
+      expect(stand.sperren, hasLength(1));
+      expect(doppel.schreibversuche, [rest]);
+    });
+  }
+
+  test('edit.php Fehler mit HTTP 404 nach dem Einfügen: kein verified und gesperrt', () async {
+    final schreiben = doppel.schreibseiten['/mod/quiz/edit.php']!;
+    doppel.schreibseiten['/mod/quiz/edit.php'] = SchreibSeite((q) {
+      schreiben.tun(q);
+      throw const MoodleFehlerAntwort(404, '<div class="errorbox">ZZ Fehler nach dem Speichern</div>');
+    }, wenn: schreiben.wenn);
+    final a = await stand.mitFreigabe('test_aendern', auftrag([{'art': 'frage_hinzufuegen', 'frage': 503}]), ja: true);
+    expect(doppel.plaetze, hasLength(3));
+    expect(a.antwort, contains('verified: false'));
+    expect(stand.sperren, hasLength(1));
+  });
+
+  test('Punkte: Rücklesestand widerspricht der Erfolgsantwort, keine Bestätigung', () async {
+    doppel.jsonFormulare[rest] = JsonFormular((f) {
+      doppel.aendern(1, punkte: 2);
+      return {'instancemaxmark': '3,00', 'newsummarks': '4,00'};
+    });
+    final a = await stand.mitFreigabe('test_aendern', auftrag([punkte]), ja: true);
+    expect(a.antwort, allOf(contains('verified: false'), contains('Abweichend:'), contains('2 Punkte')));
+    expect(stand.sperren, isEmpty);
+  });
+
+  for (final (was, frage, seite) in [('Frage', '504', '1'), ('Seite', '503', '2')]) {
+    test('Einfügen: falsche $was wird nicht bestätigt', () async {
+      final schreiben = doppel.schreibseiten['/mod/quiz/edit.php']!;
+      doppel.schreibseiten['/mod/quiz/edit.php'] = SchreibSeite(
+          (q) => schreiben.tun({...q, 'addquestion': frage, 'addonpage': seite}), wenn: schreiben.wenn);
+      final a = await stand.mitFreigabe(
+          'test_aendern', auftrag([{'art': 'frage_hinzufuegen', 'frage': 503, 'seite': 1}]), ja: true);
+      expect(doppel.plaetze, hasLength(3));
+      expect(a.antwort, allOf(contains('verified: false'), contains('Abweichend:')));
+      expect(stand.sperren, isEmpty);
+    });
+  }
+
+  test('Verschieben: richtige Position auf falscher Seite wird nicht bestätigt', () async {
+    final schreiben = doppel.jsonFormulare[rest]!.speichern;
+    doppel.jsonFormulare[rest] = JsonFormular((f) {
+      final antwort = schreiben(f);
+      doppel.aendern(2, seite: 2);
+      return antwort;
+    });
+    final a = await stand.mitFreigabe(
+        'test_aendern', auftrag([{'art': 'verschieben', 'platz': 2, 'hinter': 0, 'seite': 1}]), ja: true);
+    expect(doppel.plaetze.first.id, 2);
+    expect(a.antwort, allOf(contains('verified: false'), contains('Abweichend:')));
+    expect(stand.sperren, isEmpty);
   });
 
   test('Keine Antwort beim Senden: ein Versuch, keine Wiederholung', () async {
@@ -214,11 +313,13 @@ void _faelle(String basispfad) {
 
     test('mittendrin abgelehnt: zurückgelesen, nicht verified, keine Sperre', () async {
       doppel.ablehnenAb = 2;
+      doppel.ablehnenJsonStatus = HttpStatus.forbidden;
       final a = await stand.mitFreigabe('test_aendern', auftrag([reihenfolge]), ja: true);
       expect(doppel.schreibversuche, [rest, rest]);
       expect(doppel.gelesenNach(2), contains('/mod/quiz/edit.php'));
-      expect(a.antwort, allOf(contains('verified: false'), contains('edit_rest.php: ZZ abgelehnt'), contains('Test cmid')));
+      expect(a.antwort, allOf(contains('verified: false'), contains('HTTP 403'), contains('Test cmid')));
       expect(stand.sperren, isEmpty);
+      expect(a.antwort, allOf(contains('Abweichend:'), contains('Seitenaufteilung')));
     });
 
     test('ohne Antwort mittendrin: gesperrt, keine Wiederholung', () async {
@@ -227,6 +328,17 @@ void _faelle(String basispfad) {
       expect(doppel.schreibversuche, [rest, rest]);
       expect(a.antwort, contains('aendern_status'));
       expect(stand.sperren, hasLength(1));
+    });
+
+    test('Seitenwiederherstellung abgelehnt: Abweichung im Teilbericht, keine Sperre', () async {
+      doppel
+        ..ablehnenAb = 3
+        ..ablehnenSeitenStatus = HttpStatus.forbidden;
+      final a = await stand.mitFreigabe('test_aendern', auftrag([reihenfolge]), ja: true);
+      expect(doppel.schreibversuche, [rest, rest, '/mod/quiz/edit.php']);
+      expect(doppel.plaetze.map((p) => p.id), [2, 1]);
+      expect(a.antwort, allOf(contains('verified: false'), contains('Abweichend: Seitenaufteilung')));
+      expect(stand.sperren, isEmpty);
     });
   });
 

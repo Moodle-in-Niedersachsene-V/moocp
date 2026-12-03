@@ -1,11 +1,12 @@
 # Changelog
 
 ## 0.14.2
-- Tests: Änderungen werden nicht mehr gespeichert, wenn sich der Test während der Freigabe geändert hat.
-- Tests: Scheitert eine Änderung, nennt die Antwort jetzt den Stand in Moodle und was ausgeführt wurde; nur bei unklarem Ausgang wird der Test gesperrt.
-- Wiki: Eine Seite wird nicht mehr überschrieben, angelegt oder gelöscht, wenn sich während der Freigabe etwas daran geändert hat.
-- Wiki: Bleibt beim Schreiben einer Seite die Antwort von Moodle aus, sperrt moocp weitere Änderungen am Wiki, bis der Ausgang geklärt ist.
-- Wiki: Scheitert beim Anlegen einer Seite ein Schritt, nennt die Antwort, was ausgeführt ist und was nicht.
+- Wiki, Gruppierungen, STACK-Varianten und Tests: Ändert sich der Stand in Moodle während der Freigabe, wird nichts geschrieben.
+- Wiki, Gruppierungen, STACK-Varianten und Tests: Bleibt beim Schreiben die Antwort von Moodle aus, sperrt moocp weitere Änderungen daran, bis Sie die Sperre aufheben.
+- Wiki, Gruppierungen und Tests: Scheitert ein Schritt, nennt die Antwort, was ausgeführt ist und was jetzt in Moodle steht.
+- Gruppierungen und STACK-Varianten: Eine Seite, die sich in Moodle nicht laden lässt, wird beim Lesen und Schreiben als Fehler gemeldet statt als „keine“.
+- STACK: Kommen weniger Varianten dazu als verlangt oder nicht die verlangte, gilt das nicht mehr als bestätigt.
+- Tests: Abweichende Punkte oder Seitenaufteilungen werden nicht mehr als bestätigt gemeldet.
 - Wiki: Eine Löschung gilt erst nach Prüfung der Seitenliste als bestätigt. Eine eindeutige Ablehnung durch Moodle sperrt das Wiki nicht.
 - Sperren: Nach dem Aufheben einer Sperre meldet der Status nicht mehr fälschlich „nicht gespeichert“.
 - Anmeldung: moocp sendet das Passwort erst, wenn Moodle seine Adresse bestätigt, und fragt nur noch Adressen genau dieser Instanz an.

@@ -75,11 +75,16 @@ class DynamischesFormular {
 
 /// Ein gewöhnliches Formular (POST): [speichern] bekommt die Query und alle
 /// Felder (auch mehrfach genannte); danach leitet das Doppel auf [ziel] um,
-/// einen Moodle-Pfad.
+/// einen Moodle-Pfad. Mit [zeigtSeite] leitet es nicht um, sondern zeigt die
+/// Seite aus [MoodleDoppel.seiten] erneut. [abgelehnt] ist die Seite einer
+/// Ablehnung, wenn Moodle dabei mehr zeigt als eine Meldung (etwa das Formular
+/// mit dem Fehler am Feld).
 class SeitenFormular {
-  SeitenFormular(this.speichern, {this.ziel = _startseite});
+  SeitenFormular(this.speichern, {this.ziel = _startseite, this.zeigtSeite = false, this.abgelehnt});
   final void Function(Map<String, String> query, Map<String, List<String>> felder) speichern;
   final String Function(Map<String, String> query) ziel;
+  final bool zeigtSeite;
+  final String Function(Map<String, String> query)? abgelehnt;
 }
 
 /// Ein Formular (POST), das mit JSON antwortet wie edit_rest.php: [speichern]
@@ -103,6 +108,14 @@ String _startseite(Map<String, String> query) => '/my/';
 bool _immer(Map<String, String> query) => true;
 
 class _Abreissen implements Exception {}
+
+/// Eine konkrete HTTP-Antwort, auch nach einer schon ausgeführten Änderung.
+/// So kann ein Adaptertest Fehler nach dem Speichern darstellen.
+class MoodleFehlerAntwort implements Exception {
+  const MoodleFehlerAntwort(this.status, this.inhalt);
+  final int status;
+  final Object inhalt;
+}
 
 class MoodleDoppel {
   MoodleDoppel({this.basispfad = ''});
@@ -154,6 +167,7 @@ class MoodleDoppel {
   int? ablehnenAb;
   /// Eine Ablehnung als HTML-Fehlerseite (200) oder als HTTP-Fehler.
   int ablehnenSeitenStatus = HttpStatus.ok;
+  int ablehnenJsonStatus = HttpStatus.ok;
   int? ohneAntwortAb;
 
   /// Ob Moodle das Schreiben ohne Antwort ([ohneAntwortAb]) doch ausführt.
@@ -179,6 +193,12 @@ class MoodleDoppel {
         await _antworte(r);
       } on _Abreissen {
         (await r.response.detachSocket(writeHeaders: false)).destroy();
+      } on MoodleFehlerAntwort catch (x) {
+        r.response
+          ..statusCode = x.status
+          ..headers.contentType = x.inhalt is String ? ContentType.html : ContentType.json
+          ..write(x.inhalt is String ? x.inhalt : jsonEncode(x.inhalt));
+        await r.response.close();
       }
     });
   }
@@ -257,12 +277,15 @@ class MoodleDoppel {
         final werte = Uri.splitQueryString(await utf8.decoder.bind(r).join());
         var antwort = <String, Object?>{};
         final angenommen = _schreiben(adresse, () => antwort = json.speichern(werte));
-        return await _json(r, angenommen ? antwort : {'error': 'ZZ abgelehnt'});
+        return await _json(r, angenommen ? antwort : {'error': 'ZZ abgelehnt'},
+            status: angenommen ? HttpStatus.ok : ablehnenJsonStatus);
       }
       final formular = formulare[pfad];
       if (formular != null && r.method == 'POST') {
         final felder = Uri(query: await utf8.decoder.bind(r).join()).queryParametersAll;
-        return await _seiteSchreiben(r, adresse, () => formular.speichern(query, felder), formular.ziel(query));
+        return await _seiteSchreiben(r, adresse, () => formular.speichern(query, felder), formular.ziel(query),
+            seite: formular.zeigtSeite ? () => seiten[pfad]!(query) : null,
+            abgelehnt: formular.abgelehnt == null ? null : () => formular.abgelehnt!(query));
       }
       if (r.method == 'GET') {
         final aufruf = schreibseiten[pfad];
@@ -281,13 +304,17 @@ class MoodleDoppel {
     return _html(r, 'nicht gefunden', status: HttpStatus.notFound);
   }
 
-  Future<void> _seiteSchreiben(HttpRequest r, String adresse, void Function() tun, String ziel) => _schreiben(adresse, tun)
-      ? _umleiten(r, ziel)
-      : _html(
-          r,
-          ablehnenSeitenStatus == HttpStatus.ok ? '<div class="alert alert-danger">ZZ abgelehnt</div>' : 'ZZ abgelehnt',
-          status: ablehnenSeitenStatus,
-        );
+  Future<void> _seiteSchreiben(HttpRequest r, String adresse, void Function() tun, String ziel,
+          {String Function()? seite, String Function()? abgelehnt}) =>
+      _schreiben(adresse, tun)
+          ? (seite == null ? _umleiten(r, ziel) : _html(r, seite()))
+          : _html(
+              r,
+              ablehnenSeitenStatus != HttpStatus.ok
+                  ? 'ZZ abgelehnt'
+                  : abgelehnt?.call() ?? '<div class="alert alert-danger">ZZ abgelehnt</div>',
+              status: ablehnenSeitenStatus,
+            );
 
   String _modedit(int cmid) {
     final a = aktivitaeten[cmid]!;
@@ -383,8 +410,9 @@ class MoodleDoppel {
     await r.response.close();
   }
 
-  Future<void> _json(HttpRequest r, Object body) async {
+  Future<void> _json(HttpRequest r, Object body, {int status = HttpStatus.ok}) async {
     r.response
+      ..statusCode = status
       ..headers.contentType = ContentType.json
       ..write(jsonEncode(body));
     await r.response.close();

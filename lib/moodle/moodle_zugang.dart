@@ -46,8 +46,11 @@ import 'wiederherstellung_regeln.dart';
 import 'sperrliste.dart';
 
 class MoodleFehler implements Exception {
-  MoodleFehler(this.meldung);
+  MoodleFehler(this.meldung, {this.dienstFehlercode});
   final String meldung;
+
+  /// Code aus einer Moodle-AJAX-Fehlerantwort unter HTTP 500.
+  final String? dienstFehlercode;
   @override
   String toString() => meldung;
 }
@@ -2453,25 +2456,25 @@ class MoodleZugang {
         rumpf: rumpf,
         abbruch: abbruch,
       );
+      // Bei einem Serverfehler kann Moodle schon geschrieben haben (E37).
+      // Der JSON-Inhalt darf weder Erfolg noch eine Wiederholung auslösen.
+      if (r.status >= 500) throw MoodleFehler('$name: HTTP ${r.status}.');
       Object? j;
       try {
         j = jsonDecode(r.text);
       } catch (_) {
         throw MoodleFehler('$name: keine JSON-Antwort (HTTP ${r.status}).');
       }
-      final fehler =
-          j is List &&
-              j.isNotEmpty &&
-              j.first is Map &&
-              (j.first as Map)['error'] == true
-          ? (j.first as Map)['exception'] as Map?
+      final eintrag = j is List && j.isNotEmpty && j.first is Map ? j.first as Map : null;
+      final fehler = eintrag?['error'] == true && eintrag?['exception'] is Map
+          ? eintrag!['exception'] as Map
           : j is Map && j['error'] != null
           ? j
           : null;
-      if (fehler == null && j is List && j.isNotEmpty) {
-        return (j.first as Map)['data'];
+      if (fehler == null && eintrag != null && eintrag['error'] != true) {
+        return eintrag['data'];
       }
-      final code = '${fehler?['errorcode'] ?? ''}';
+      final code = fehler?['errorcode'] is String ? fehler!['errorcode'] as String : null;
       if (versuch == 0 &&
           const {
             'servicerequireslogin',
@@ -2487,7 +2490,7 @@ class MoodleZugang {
       final zugang = const {'requireloginerror', 'nopermissions', 'requirecapability'}.contains(code)
           ? ' Moodle verweigert dem in moocp angemeldeten Konto den Zugriff. $kontoHinweis'
           : '';
-      throw MoodleFehler('$name abgelehnt: ${fehler?['message'] ?? r.text}$zugang');
+      throw MoodleFehler('$name abgelehnt: ${fehler?['message'] ?? r.text}$zugang', dienstFehlercode: code);
     }
     throw MoodleFehler('$name: Sitzung nicht wiederherzustellen.');
   }

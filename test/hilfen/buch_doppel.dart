@@ -3,6 +3,7 @@
 // wie in Moodle (siehe den Kopf von lib/moodle/buch.dart). Nach jedem Schreiben
 // leitet das Doppel wie Moodle auf die Buchansicht um.
 import 'dart:convert';
+import 'dart:io';
 
 import 'moodle_doppel.dart';
 
@@ -24,15 +25,24 @@ class BuchDoppel extends MoodleDoppel {
     neuesKapitel(15, 'ZZ Vier'),
   ];
   int _naechste = 100;
+  final verborgeneKapitel = <int>{};
+  bool fehlerNachAnlegen = false;
+  void Function()? beiAbgelehntemAnlegen;
 
   static BuchKapitel neuesKapitel(int id, String titel, {bool unter = false}) =>
       (id: id, titel: titel, unter: unter, html: '<p>ZZ Text</p>');
 
   BuchDoppel({super.basispfad, bool sichtbar = true}) {
     aktivitaet(buchCmid, 'book', buchName, sichtbar: sichtbar);
+    // Wie die Druckansicht in Moodle (booktool_print): der Buchtitel, dann je
+    // Kapitel Überschrift und Inhalt im selben Kasten.
     seiten['/mod/book/tool/print/index.php'] = (_) => [
+          '<div class="book p-4"><div class="text-center pb-3 book_title"><h1>$buchName</h1></div>',
           for (final k in kapitel)
-            '<div class="book_chapter" id="ch${k.id}"><${k.unter ? 'h3' : 'h2'}>${k.titel}</${k.unter ? 'h3' : 'h2'}></div>'
+            if (!verborgeneKapitel.contains(k.id))
+              '<div class="book_chapter pt-3" id="ch${k.id}"><${k.unter ? 'h3' : 'h2'}>${k.titel}</${k.unter ? 'h3' : 'h2'}>'
+                  '${k.html}</div>',
+          '</div>',
         ].join();
     seiten['/mod/book/view.php'] = (_) => '<div id="region-main">ZZ Buchansicht</div>';
     seiten['/mod/book/edit.php'] = (q) => _formular(int.tryParse(q['id'] ?? ''), int.tryParse(q['pagenum'] ?? ''));
@@ -41,11 +51,16 @@ class BuchDoppel extends MoodleDoppel {
         id: _naechste++,
         titel: f['title']!.single,
         unter: f['subchapter']!.single == '1',
-        html: f['content_editor[text]']!.single,
+        html: fehlerNachAnlegen ? '' : f['content_editor[text]']!.single,
       ));
+      if (fehlerNachAnlegen) throw const SeitenFehler(HttpStatus.notFound, 'ZZ Fehler nach dem Einfügen');
     },
         // Das Ziel steht fest, bevor gespeichert wird.
-        ziel: (_) => _ansicht(_naechste));
+        ziel: (_) => _ansicht(_naechste),
+        abgelehnt: (_) {
+          beiAbgelehntemAnlegen?.call();
+          return _formular(null, null, fehler: true);
+        });
     schreibseiten['/mod/book/delete.php'] = SchreibSeite((q) {
       final i = _stelle(int.parse(q['chapterid']!));
       kapitel.removeRange(i, kapitel[i].unter ? i + 1 : _blockende(i));
@@ -61,6 +76,13 @@ class BuchDoppel extends MoodleDoppel {
     final i = _stelle(id);
     final k = kapitel[i];
     kapitel[i] = (id: id, titel: titel, unter: k.unter, html: k.html);
+  }
+
+  /// Ändert den Inhalt eines Kapitels, auch „von Hand" während einer Freigabe.
+  void inhaltAendern(int id, String html) {
+    final i = _stelle(id);
+    final k = kapitel[i];
+    kapitel[i] = (id: id, titel: k.titel, unter: k.unter, html: html);
   }
 
   /// Ein Hauptkapitel einen Schritt nach oben, „von Hand".
@@ -108,8 +130,10 @@ class BuchDoppel extends MoodleDoppel {
   /// Das Formular eines Kapitels ([id]) oder eines neuen hinter der Stelle
   /// [pagenum]. Das versteckte Feld pagenum ist wie in Moodle die Stelle des
   /// Kapitels selbst, ab 1: bei einem neuen also pagenum + 1.
-  String _formular(int? id, int? pagenum) {
+  String _formular(int? id, int? pagenum, {bool fehler = false}) {
     final k = id == null ? null : kapitel[_stelle(id)];
+    final seite = id == null ? (pagenum ?? 0) + 1 : _stelle(id) + 1;
+    final vorgaenger = seite > 1 && seite - 2 < kapitel.length ? kapitel[seite - 2] : null;
     const maske = HtmlEscape();
     return '<form class="mform" method="post" action="$basis/mod/book/edit.php">'
         '<input type="hidden" name="sesskey" value="${MoodleDoppel.sesskey}">'
@@ -117,9 +141,12 @@ class BuchDoppel extends MoodleDoppel {
         '<input type="hidden" name="course" value="${MoodleDoppel.kurs}">'
         '<input type="hidden" name="cmid" value="$buchCmid">'
         '<input type="hidden" name="id" value="${id ?? 0}">'
-        '<input type="hidden" name="pagenum" value="${id == null ? (pagenum ?? 0) + 1 : _stelle(id) + 1}">'
-        '<input type="text" name="title" value="${k?.titel ?? ''}">'
-        '<input type="hidden" name="subchapter" value="${k?.unter == true ? 1 : 0}">'
+        '<input type="hidden" name="pagenum" value="$seite">'
+        '${vorgaenger == null ? '' : '<div id="fitem_id_details">${maske.convert(vorgaenger.titel)}</div>'}'
+        '<div class="fitem${fehler ? ' has-danger' : ''}"><input type="text" name="title" value="${k?.titel ?? ''}">'
+        '${fehler ? '<div class="invalid-feedback" id="id_error_title">ZZ Prüffehler</div>' : ''}</div>'
+        '<input type="hidden" name="subchapter" value="0">'
+        '<input type="checkbox" name="subchapter" value="1"${k?.unter == true ? ' checked' : ''}>'
         '<textarea name="content_editor[text]">${maske.convert(k?.html ?? '')}</textarea>'
         '<input type="hidden" name="content_editor[format]" value="1">'
         '<input type="hidden" name="content_editor[itemid]" value="${900 + (id ?? 0)}">'

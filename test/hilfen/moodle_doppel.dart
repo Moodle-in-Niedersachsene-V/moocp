@@ -43,6 +43,11 @@
 //                           bei Seiten, Fehlerantwort bei Diensten);
 //   [ablehnenAb]         -- Moodle lehnt ab dem n-ten Schreiben ab;
 //   [ohneAntwortAb]      -- beim n-ten Schreiben reißt die Verbindung ab;
+//   [schutzBei]          -- beim n-ten Schreiben eines Formulars oder Aufrufs
+//                           antwortet ein Schutzdienst, Moodle sieht nichts;
+//   [sitzungAbgelaufenBei] -- beim n-ten Schreiben eines Formulars oder
+//                           Aufrufs ist die Sitzung weg, Moodle leitet zur
+//                           Anmeldung;
 //   [ruecklesenAbreissenAb] -- ab dem n-ten Schreiben reißt jedes Lesen ab; n
 //                           ist die Zahl der Schreibschritte des Auftrags,
 //                           damit nur die abschließende Rückleseprobe fehlt
@@ -175,6 +180,9 @@ class MoodleDoppel {
   bool ohneAntwortWendetAn = false;
   int? ruecklesenAbreissenAb;
 
+  final schutzBei = <int>{};
+  final sitzungAbgelaufenBei = <int>{};
+
   /// Moodle meldet Erfolg, ändert aber nichts.
   bool schreibenOhneWirkung = false;
 
@@ -299,6 +307,8 @@ class MoodleDoppel {
         final seite = seiten[pfad];
         if (seite != null) return await _html(r, seite(query));
       }
+    } on SeitenFehler catch (x) {
+      return _html(r, x.meldung, status: x.status);
     } on _Fehler catch (x) {
       return _html(r, x.meldung, status: HttpStatus.internalServerError);
     }
@@ -306,16 +316,28 @@ class MoodleDoppel {
   }
 
   Future<void> _seiteSchreiben(HttpRequest r, String adresse, void Function() tun, String ziel,
-          {String Function()? seite, String Function()? abgelehnt}) =>
-      _schreiben(adresse, tun)
-          ? (seite == null ? _umleiten(r, ziel) : _html(r, seite()))
-          : _html(
-              r,
-              ablehnenSeitenStatus != HttpStatus.ok
-                  ? 'ZZ abgelehnt'
-                  : abgelehnt?.call() ?? '<div class="alert alert-danger">ZZ abgelehnt</div>',
-              status: ablehnenSeitenStatus,
-            );
+      {String Function()? seite, String Function()? abgelehnt}) {
+    final n = schreibversuche.length + 1;
+    if (schutzBei.contains(n)) {
+      schreibversuche.add(adresse);
+      r.response.headers.set('cf-mitigated', 'challenge');
+      return _html(r, 'ZZ Prüfung', status: HttpStatus.forbidden);
+    }
+    if (sitzungAbgelaufenBei.contains(n)) {
+      schreibversuche.add(adresse);
+      _angemeldet.clear();
+      return _umleiten(r, '/login/index.php');
+    }
+    return _schreiben(adresse, tun)
+        ? (seite == null ? _umleiten(r, ziel) : _html(r, seite()))
+        : _html(
+            r,
+            ablehnenSeitenStatus != HttpStatus.ok
+                ? 'ZZ abgelehnt'
+                : abgelehnt?.call() ?? '<div class="alert alert-danger">ZZ abgelehnt</div>',
+            status: ablehnenSeitenStatus,
+          );
+  }
 
   String _modedit(int cmid) {
     final a = aktivitaeten[cmid]!;
@@ -421,5 +443,12 @@ class MoodleDoppel {
 
 class _Fehler implements Exception {
   const _Fehler(this.meldung);
+  final String meldung;
+}
+
+/// Eine HTTP-Fehlerseite aus dem Handler, auch nach einer Zustandsänderung.
+class SeitenFehler implements Exception {
+  const SeitenFehler(this.status, this.meldung);
+  final int status;
   final String meldung;
 }

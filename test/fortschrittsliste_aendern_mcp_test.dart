@@ -134,6 +134,7 @@ void _faelle(String basispfad) {
   test('Liste vor dem Senden nicht lesbar: keine Freigabe, nichts geschrieben', () async {
     doppel.lesenScheitert.add(_seite);
     final antwort = await stand.ohneFreigabe('fortschrittsliste_aendern', auftrag([neu]));
+    expect(antwort, contains('HTTP 500'));
     expect(doppel.schreibversuche, isEmpty);
     expect(antwort, isNot(contains('verified: true')));
     expect(stand.sperren, isEmpty);
@@ -197,6 +198,7 @@ void _faelle(String basispfad) {
     final a = await stand.mitFreigabe('fortschrittsliste_aendern', auftrag([loeschen]), ja: true);
     expect(doppel.schreibversuche, hasLength(1));
     expect(a.antwort, isNot(contains('verified: true')));
+    expect(stand.sperren, hasLength(1));
   }, skip: _offen);
 
   test('Zweite von drei Aktionen scheitert: kein verified, keine Sperre, keine Wiederholung', () async {
@@ -236,6 +238,14 @@ void _faelle(String basispfad) {
     doppel.ohneAntwortAb = 2;
     await stand.mitFreigabe('fortschrittsliste_aendern', auftrag(drei), ja: true);
     expect(stand.sperren, hasLength(1));
+  }, skip: _offen);
+
+  test('Keine Antwort bei der zweiten von drei Aktionen: zurückgelesen und je Aktion berichtet', () async {
+    doppel.ohneAntwortAb = 2;
+    final a = await stand.mitFreigabe('fortschrittsliste_aendern', auftrag(drei), ja: true);
+    expect(a.antwort, isNot(contains('verified: true')));
+    expect(doppel.gelesenNach(2), contains(_seite));
+    erwarteStatusJeAktion(a.antwort, [AktionsStatus.ausgefuehrt, AktionsStatus.unklar, AktionsStatus.nichtVersucht]);
   }, skip: _offen);
 
   test('Stufe „keine": ohne Freigabe geschrieben, in Antwort und Protokoll vermerkt', () async {

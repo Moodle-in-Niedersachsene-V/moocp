@@ -58,7 +58,7 @@ void _ganzeAdressen(String basispfad) {
     final a = await stand.mitFreigabe('bewertungsschema_setzen', await _auftrag(stand), ja: true);
     expect(a.antwort, contains('verified: true'));
     expect(doppel.schreibversuche, [_gesendet]);
-  }, skip: basispfad.isEmpty ? false : _offen);
+  }, skip: basispfad.isEmpty ? false : 'Basispfad #229');
 }
 
 void _faelle(String basispfad) {

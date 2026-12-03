@@ -95,19 +95,29 @@ class JsonFormular {
 }
 
 /// Ein GET, der schreibt: [tun] ändert den Stand, danach leitet das Doppel auf
-/// [ziel] um. Nur Anfragen, für die [wenn] gilt, zählen als Schreiben; die
-/// übrigen beantwortet [MoodleDoppel.seiten].
+/// [ziel] um oder zeigt mit [zeigtSeite] die Seite direkt. Nur Anfragen, für
+/// die [wenn] gilt, zählen als Schreiben; die übrigen beantwortet
+/// [MoodleDoppel.seiten].
 class SchreibSeite {
-  SchreibSeite(this.tun, {this.ziel = _startseite, this.wenn = _immer});
+  SchreibSeite(this.tun, {this.ziel = _startseite, this.wenn = _immer, this.zeigtSeite = false});
   final void Function(Map<String, String> query) tun;
   final String Function(Map<String, String> query) ziel;
   final bool Function(Map<String, String> query) wenn;
+  final bool zeigtSeite;
 }
 
 String _startseite(Map<String, String> query) => '/my/';
 bool _immer(Map<String, String> query) => true;
 
 class _Abreissen implements Exception {}
+
+/// Eine konkrete HTTP-Antwort, auch nach einer schon ausgeführten Änderung.
+/// So kann ein Adaptertest Fehler nach dem Speichern darstellen.
+class MoodleFehlerAntwort implements Exception {
+  const MoodleFehlerAntwort(this.status, this.inhalt);
+  final int status;
+  final Object inhalt;
+}
 
 class MoodleDoppel {
   MoodleDoppel({this.basispfad = ''});
@@ -184,6 +194,12 @@ class MoodleDoppel {
         await _antworte(r);
       } on _Abreissen {
         (await r.response.detachSocket(writeHeaders: false)).destroy();
+      } on MoodleFehlerAntwort catch (x) {
+        r.response
+          ..statusCode = x.status
+          ..headers.contentType = x.inhalt is String ? ContentType.html : ContentType.json
+          ..write(x.inhalt is String ? x.inhalt : jsonEncode(x.inhalt));
+        await r.response.close();
       }
     });
   }
@@ -274,7 +290,8 @@ class MoodleDoppel {
       if (r.method == 'GET') {
         final aufruf = schreibseiten[pfad];
         if (aufruf != null && aufruf.wenn(query)) {
-          return await _seiteSchreiben(r, adresse, () => aufruf.tun(query), aufruf.ziel(query));
+          return await _seiteSchreiben(r, adresse, () => aufruf.tun(query), aufruf.ziel(query),
+              seite: aufruf.zeigtSeite ? () => seiten[pfad]!(query) : null);
         }
         _lesen(pfad);
         final cmid = int.tryParse(query['update'] ?? '');

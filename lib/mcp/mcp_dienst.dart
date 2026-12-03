@@ -25,6 +25,8 @@ import '../freigabe.dart';
 import '../datenschutzwarnung.dart' show DatenschutzAusgang, Datenschutzwarnung, Fund, HerkunftArt, protokollPlatzhalterName, protokollPlatzhalterPfad;
 import '../profil.dart';
 import 'kanal.dart';
+import 'bereiche/aktivitaetsinhalte.dart';
+import 'bereiche/tests.dart';
 import 'werkzeug_aufrufe.dart';
 import 'werkzeug_bereich.dart';
 import 'werkzeugquelle.dart';
@@ -32,9 +34,7 @@ import 'testbetrieb.dart';
 import '../testzugang.dart';
 import '../uebertragung_zusammenfassung.dart';
 import '../uebertragung_lauf.dart';
-import '../moodle/bewertung.dart';
 import '../moodle/bildschirmfoto.dart';
-import '../moodle/board.dart';
 import '../moodle/buch.dart';
 import '../moodle/formular_lesen.dart';
 import '../moodle/formular_schreiben.dart';
@@ -44,7 +44,6 @@ import '../moodle/fragen_verschieben.dart';
 import '../moodle/fragen_version.dart';
 import '../moodle/fragetyp_notizen.dart';
 import '../moodle/rundlaufprobe.dart';
-import '../moodle/fortschrittsliste.dart';
 import '../moodle/fragen.dart';
 import '../moodle/gruppierung.dart';
 import '../moodle/kurs.dart';
@@ -61,11 +60,9 @@ import '../moodle/sicherung_regeln.dart';
 import '../moodle/sicherung.dart';
 import '../moodle/sicherung_loeschen.dart';
 import '../moodle/stack.dart';
-import '../moodle/test.dart';
 import '../moodle/wiederherstellung.dart';
 import '../moodle/wiederherstellung_regeln.dart';
 import '../moodle/wiederherstellung_reparatur.dart';
-import '../moodle/wiki.dart';
 import '../protokoll.dart';
 
 part 'uebertragen.dart';
@@ -2578,14 +2575,7 @@ class McpDienst implements AufrufKontext {
       ),
     );
 
-    // ---- Verzeichnis CLAUDE, Fortschrittsliste, Wiki, Board, Kanban, Bewertung
-    final cmidDer = JsonSchema.integer(
-      description: 'cmid der Aktivität, die Zahl hinter mod/<typ>/view.php?id=',
-    );
-    final aktionenSchema = JsonSchema.array(
-      items: JsonSchema.object(additionalProperties: true),
-      description: 'Aktionen',
-    );
+    // ---- Verzeichnis CLAUDE
 
     _aufrufe.registrieren(
       server,
@@ -2762,273 +2752,9 @@ class McpDienst implements AufrufKontext {
       ),
     );
 
-    _aufrufe.registrieren(
-      server,
-      'fortschrittsliste_lesen',
-      titel: 'Fortschrittsliste lesen',
-      beschreibung:
-          'Liest die Einträge einer Fortschrittsliste (id, Text, Pflicht/optional/Überschrift, Tiefe, Link) -- '
-          'nie, wer abgehakt hat. Nur lesen.',
-      parameter: {'cmid': cmidDer},
-      pflicht: ['cmid'],
-      nurLesen: true,
-      ausfuehren: (a) => fortschrittslisteLesen(moodle, _zahl(a, 'cmid')),
-    );
+    aktivitaetsinhalteRegistrieren(bereich);
 
-    _aufrufe.registrieren(
-      server,
-      'fortschrittsliste_aendern',
-      titel: 'Fortschrittsliste ändern',
-      beschreibung:
-          'Ändert Einträge nach EINER Freigabe. aktionen, je {art, …}: neu {text, link?, tiefe?, zustand? '
-          '(pflicht, optional, ueberschrift)}; aendern '
-          '{eintrag, text, link?}; loeschen, hoch, runter, einruecken, ausruecken, pflicht, optional, ueberschrift '
-          '{eintrag}.',
-      parameter: {'cmid': cmidDer, 'name': _name, 'aktionen': aktionenSchema},
-      pflicht: ['cmid', 'name', 'aktionen'],
-      zerstoerend: true,
-      ausfuehren: (a) => fortschrittslisteAendern(
-        moodle,
-        freigaben,
-        cmid: _zahl(a, 'cmid'),
-        name: _text(a, 'name'),
-        aktionen: objekte(a['aktionen'], 'aktionen'),
-      ),
-    );
-
-    _aufrufe.registrieren(
-      server,
-      'wiki_lesen',
-      titel: 'Wiki lesen',
-      beschreibung:
-          'Liest ein gemeinsames Wiki: alle Seiten (Ansicht) nach wiki-<cmid>/seite-<pageid>.html, dazu das '
-          'Verweisnetz: tote Verweise (Seite gelöscht, führen zu HTTP 404), nie angelegte Titel, verwaiste Seiten. '
-          'Nie, wer was geschrieben hat; persönliche Wikis und Wikis im Gruppenmodus gar nicht. Nur lesen. '
-          'Die pageid aus einem Seitenlink (view.php?pageid=) ist keine cmid – dann nach dem Link zum Wiki fragen.',
-      parameter: {'cmid': cmidDer},
-      pflicht: ['cmid'],
-      nurLesen: true,
-      ausfuehren: (a) => wikiLesen(moodle, _zahl(a, 'cmid'), ao),
-    );
-
-    _aufrufe.registrieren(
-      server,
-      'wikiseite_schreiben',
-      titel: 'Wikiseite schreiben',
-      beschreibung:
-          'Legt eine Wikiseite an oder ersetzt ihren Inhalt aus einer HTML-Datei im Arbeitsordner; Verweise '
-          'auf andere Seiten als [[Titel]]. Ersetzen nur nach Freigabe (ersetzt auch, was andere schrieben); Anlegen '
-          'in einem sichtbaren Wiki ebenfalls. Die erste Seite muss den Startseitentitel des Wikis tragen.',
-      parameter: {
-        'cmid': cmidDer,
-        'titel': JsonSchema.string(
-          description: 'Titel der Seite (vorhanden = ersetzen, sonst neu)',
-        ),
-        'datei': JsonSchema.string(description: 'HTML-Datei im Arbeitsordner'),
-      },
-      pflicht: ['cmid', 'titel', 'datei'],
-      zerstoerend: true,
-      ausfuehren: (a) => wikiseiteSchreiben(
-        moodle,
-        freigaben,
-        cmid: _zahl(a, 'cmid'),
-        titel: _text(a, 'titel'),
-        datei: _text(a, 'datei'),
-        arbeitsordner: ao,
-      ),
-    );
-
-    _aufrufe.registrieren(
-      server,
-      'wikiseite_loeschen',
-      titel: 'Wikiseite löschen',
-      beschreibung: 'Löscht eine Wikiseite (nicht die Startseite) nach Freigabe; nennt die Seiten, die darauf verweisen.',
-      parameter: {
-        'cmid': cmidDer,
-        'seite': JsonSchema.integer(description: 'pageid'),
-        'titel': JsonSchema.string(
-          description: 'Titel der Seite, wie er jetzt dasteht',
-        ),
-      },
-      pflicht: ['cmid', 'seite', 'titel'],
-      zerstoerend: true,
-      ausfuehren: (a) => wikiseiteLoeschen(
-        moodle,
-        freigaben,
-        cmid: _zahl(a, 'cmid'),
-        pageid: _zahl(a, 'seite'),
-        titel: _text(a, 'titel'),
-      ),
-    );
-
-    _aufrufe.registrieren(
-      server,
-      'board_lesen',
-      titel: 'Board lesen',
-      beschreibung: 'Liest die Spalten eines Boards; Notizen anderer werden nur gezählt, eigene mit id gezeigt. Nur lesen.',
-      parameter: {'cmid': cmidDer},
-      pflicht: ['cmid'],
-      nurLesen: true,
-      ausfuehren: (a) => boardLesen(moodle, _zahl(a, 'cmid')),
-    );
-
-    _aufrufe.registrieren(
-      server,
-      'board_aendern',
-      titel: 'Board ändern',
-      beschreibung:
-          'Ändert ein Board nach EINER Freigabe. aktionen: spalte_neu {name}; spalte_umbenennen {spalte, name}; '
-          'spalte_loeschen {spalte, mit_notizen?}; spalte_verschieben {spalte, position}; spalte_sperren {spalte, '
-          'gesperrt}; notiz_neu {spalte, titel, inhalt}; notiz_aendern {notiz, titel?, inhalt?}; notiz_loeschen {notiz} '
-          '-- nur eigene Notizen.',
-      parameter: {'cmid': cmidDer, 'name': _name, 'aktionen': aktionenSchema},
-      pflicht: ['cmid', 'name', 'aktionen'],
-      zerstoerend: true,
-      ausfuehren: (a) => boardAendern(
-        moodle,
-        freigaben,
-        cmid: _zahl(a, 'cmid'),
-        name: _text(a, 'name'),
-        aktionen: objekte(a['aktionen'], 'aktionen'),
-      ),
-    );
-
-    _aufrufe.registrieren(
-      server,
-      'kanban_lesen',
-      titel: 'Kanban lesen',
-      beschreibung: 'Liest Spalten und Karten des gemeinsamen Kanban-Boards -- ohne Ersteller und Zuweisungen. Nur lesen.',
-      parameter: {'cmid': cmidDer},
-      pflicht: ['cmid'],
-      nurLesen: true,
-      ausfuehren: (a) => kanbanLesen(moodle, _zahl(a, 'cmid')),
-    );
-
-    _aufrufe.registrieren(
-      server,
-      'kanban_aendern',
-      titel: 'Kanban ändern',
-      beschreibung:
-          'Ändert das Kanban-Board nach EINER Freigabe. aktionen: spalte_neu {titel, nach?}; spalte_umbenennen '
-          '{spalte, titel}; spalte_loeschen {spalte, mit_karten?}; spalte_verschieben {spalte, nach}; karte_neu {spalte, '
-          'titel, beschreibung?}; karte_aendern {karte, titel?, beschreibung?}; karte_loeschen {karte}; karte_verschieben '
-          '{karte, spalte, nach?}.',
-      parameter: {'cmid': cmidDer, 'name': _name, 'aktionen': aktionenSchema},
-      pflicht: ['cmid', 'name', 'aktionen'],
-      zerstoerend: true,
-      ausfuehren: (a) => kanbanAendern(
-        moodle,
-        freigaben,
-        cmid: _zahl(a, 'cmid'),
-        name: _text(a, 'name'),
-        aktionen: objekte(a['aktionen'], 'aktionen'),
-      ),
-    );
-
-    _aufrufe.registrieren(
-      server,
-      'bewertungsschema_lesen',
-      titel: 'Bewertungsschema lesen',
-      beschreibung:
-          'Liest die DEFINITION der Rubrik oder Bewertungsrichtlinie einer Aufgabe (Kriterien, Level, Punkte, '
-          'Optionen wie alwaysshowdefinition = Vorschau für Lernende) nach bewertung-<cmid>.json -- nie eine '
-          'Bewertung. Nur lesen.',
-      parameter: {
-        'cmid': JsonSchema.integer(
-          description:
-              'cmid der Aufgabe, die Zahl hinter mod/assign/view.php?id=',
-        ),
-      },
-      pflicht: ['cmid'],
-      nurLesen: true,
-      ausfuehren: (a) => bewertungsschemaLesen(moodle, _zahl(a, 'cmid'), ao),
-    );
-
-    _aufrufe.registrieren(
-      server,
-      'bewertungsschema_setzen',
-      titel: 'Bewertungsschema setzen',
-      beschreibung:
-          'Schreibt eine Rubrik oder Bewertungsrichtlinie aus einer JSON-Datei (Aufbau wie bewertung-<cmid>.json: '
-          'bestehende ids behalten, neue Kriterien und Level ohne id, weggelassene werden gelöscht; optionen als '
-          '{name: ja/nein bzw. Text der Auswahl}, weggelassene bleiben) -- nach Freigabe mit Vorher-nachher-Vergleich, '
-          'danach Rückleseprobe (verified). Die Methode stellt vorher aendern um (advancedgradingmethod_submissions).',
-      parameter: {
-        'cmid': JsonSchema.integer(
-          description:
-              'cmid der Aufgabe, die Zahl hinter mod/assign/view.php?id=',
-        ),
-        'name': _name,
-        'datei': JsonSchema.string(description: 'JSON-Datei im Arbeitsordner'),
-      },
-      pflicht: ['cmid', 'name', 'datei'],
-      zerstoerend: true,
-      ausfuehren: (a) => bewertungsschemaSetzen(
-        moodle,
-        freigaben,
-        cmid: _zahl(a, 'cmid'),
-        name: _text(a, 'name'),
-        datei: _text(a, 'datei'),
-        arbeitsordner: ao,
-      ),
-    );
-
-    // ---- Tests
-    _aufrufe.registrieren(
-      server,
-      'test_lesen',
-      titel: 'Test lesen',
-      beschreibung:
-          'Liest die Zusammenstellung eines Tests (nie Ergebnisse): Plätze mit Seite, slotid, Typ, '
-          'Name, Punkten und questionid, Summe der Punkte, Beste Bewertung, Fragen je Seite, ob die Fragen '
-          'gemischt werden (je Testabschnitt), und Befunde '
-          '(Beste Bewertung ungleich Summe, Fragen mit 0 Punkten, von Hand gesetzte Seiten, schon Versuche) '
-          'und die Herkunft der Fragen (ohne Abzeichen: Bank eines Tests, vermutlich der eigenen; sonst geteilte Fragensammlung, in der Bankliste des Kurses oder nicht). '
-          'Einstellungen des Tests: aktivitaet_lesen. Nur lesen.',
-      parameter: {
-        'cmid': JsonSchema.integer(
-          description: 'cmid des Tests, die Zahl hinter mod/quiz/view.php?id=',
-        ),
-      },
-      pflicht: ['cmid'],
-      nurLesen: true,
-      ausfuehren: (a) async =>
-          (await testLesen(moodle, _zahl(a, 'cmid'), banken: true)).text(),
-    );
-
-    _aufrufe.registrieren(
-      server,
-      'test_aendern',
-      titel: 'Test ändern',
-      beschreibung:
-          'Ändert die Zusammenstellung eines Tests, alle Aktionen nach EINER Freigabe, danach '
-          'zurückgelesen. aktionen, je {art, …}: frage_hinzufuegen {frage, seite?}; zufall_hinzufuegen '
-          '{kategorie (id), anzahl, unterkategorien?, seite?}; entfernen {platz}; punkte {platz, wert}; '
-          'verschieben {platz, hinter (slotid, 0 = an den Anfang), seite?}; reihenfolge {plaetze: alle slotids, '
-          'seiten_egal?}; seiten {pro_seite (0 = eine Seite)}; beste_bewertung {wert oder "summe"}; mischen '
-          '{an (true/false), abschnitt? (Testabschnitt aus test_lesen, nötig bei mehreren)}. Umsortieren '
-          'stellt eine gleichmäßige Seitenaufteilung wieder her; von Hand gesetzte Umbrüche gehen dabei '
-          'verloren (nur mit seiten_egal).',
-      parameter: {
-        'cmid': JsonSchema.integer(
-          description: 'cmid des Tests, die Zahl hinter mod/quiz/view.php?id=',
-        ),
-        'name': _name,
-        'aktionen': JsonSchema.array(
-          items: JsonSchema.object(additionalProperties: true),
-          description: 'Aktionen',
-        ),
-      },
-      pflicht: ['cmid', 'name', 'aktionen'],
-      zerstoerend: true,
-      ausfuehren: (a) => testAendern(
-        moodle,
-        freigaben,
-        cmid: _zahl(a, 'cmid'),
-        name: _text(a, 'name'),
-        aktionen: objekte(a['aktionen'], 'aktionen'),
-      ),
-    );
+    testsRegistrieren(bereich);
   }
 }
 

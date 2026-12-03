@@ -128,6 +128,10 @@ Future<Antwort> _wikiAbruf(MoodleZugang moodle, String pfad) async {
 /// Ob jede Zeile der Tabelle [t] eine Zeile der Seitenliste sein kann
 /// (print_page_list_content): ein Buchstabe als bloßer Text oder eine Zelle,
 /// die nur einen Link enthält. Mindestens eine Buchstabenzeile muss da sein.
+/// Setzt ein automatisch verlinkender Filter (bei `filterall`) einen Link in
+/// einen Seitentitel, stehen zwei Links in der Zeile: Dann gilt die Liste als
+/// nicht lesbar. Weitere Links zuzulassen hieße, auch die Aktualisierten
+/// Seiten anzunehmen.
 bool _seitenlistenZeilen(dom.Element t) {
   final zellen = t.querySelectorAll('tbody > tr > td');
   var buchstabe = false;

@@ -1,6 +1,5 @@
 // bewertungsschema_setzen über MCP gegen das Moodle-Doppel: die Falltabelle der
-// Schreibwerkzeuge (#230, #231). Fälle mit `skip` beschreiben das
-// Zielverhalten, das das Werkzeug erst mit dem Schreibvorgang erfüllt (#247).
+// Schreibwerkzeuge (#230, #231).
 // Das Werkzeug schreibt in einem einzigen Formular; den Fall „eine Aktion von
 // mehreren scheitert" gibt es hier nicht.
 //
@@ -16,9 +15,9 @@ import 'package:moocp/protokoll.dart';
 
 import 'hilfen/basispfad.dart';
 import 'hilfen/bewertung_doppel.dart';
+import 'hilfen/moodle_doppel.dart';
 import 'hilfen/schreib_pruefstand.dart';
 
-const _offen = 'Schreibvorgang #247';
 const _definition = BewertungDoppel.definition;
 const _gesendet = '$_definition?areaid=424';
 
@@ -92,7 +91,7 @@ void _faelle(String basispfad) {
   test('Abgelehnte Freigabe antwortet wie jedes Schreibwerkzeug', () async {
     final a = await stand.mitFreigabe('bewertungsschema_setzen', await _auftrag(stand), ja: false);
     expect(a.antwort, abgelehnt);
-  }, skip: _offen);
+  });
 
   test('Freigegeben: in einem Formular geschrieben, zurückgelesen, verified', () async {
     final a = await stand.mitFreigabe(
@@ -145,13 +144,13 @@ void _faelle(String basispfad) {
       expect(stand.sperren, isEmpty);
     }
 
-    test('Aufgabe umbenannt', () => abbruch(() => doppel.name = 'ZZ Von Hand'), skip: _offen);
+    test('Aufgabe umbenannt', () => abbruch(() => doppel.name = 'ZZ Von Hand'));
 
-    test('Kriterium geändert', () => abbruch(() => doppel.kriteriumAendern('12', 'ZZ Von Hand')), skip: _offen);
+    test('Kriterium geändert', () => abbruch(() => doppel.kriteriumAendern('12', 'ZZ Von Hand')));
 
-    test('Option geändert', () => abbruch(() => doppel.vorschau = false), skip: _offen);
+    test('Option geändert', () => abbruch(() => doppel.vorschau = false));
 
-    test('Bewertungsmethode abgeschaltet', () => abbruch(() => doppel.methode = ''), skip: _offen);
+    test('Bewertungsmethode abgeschaltet', () => abbruch(() => doppel.methode = ''));
   });
 
   group('Fehler von Moodle vor dem Senden: nichts geschrieben, nichts gesperrt', () {
@@ -180,6 +179,30 @@ void _faelle(String basispfad) {
     expect(stand.sperren, isEmpty);
   });
 
+  test('Abgewiesen mit HTTP 403: keine Sperre', () async {
+    doppel.ablehnenAb = 1;
+    doppel.ablehnenSeitenStatus = HttpStatus.forbidden;
+    final a = await stand.mitFreigabe('bewertungsschema_setzen', await _auftrag(stand), ja: true);
+    expect(a.antwort, contains('verified: false'));
+    expect(stand.sperren, isEmpty);
+  });
+
+  for (final (was, status) in [
+    ('Meldung ohne Formular (HTTP 200)', HttpStatus.ok),
+    ('Serverfehler', HttpStatus.internalServerError),
+  ]) {
+    test('$was beim Senden: keine belegte Ablehnung, gesperrt', () async {
+      // Eine Seite mit Fehlermeldung, aber ohne das Definitionsformular.
+      doppel.formulare[_definition] = SeitenFormular((_, _) {});
+      doppel.ablehnenAb = 1;
+      doppel.ablehnenSeitenStatus = status;
+      final a = await stand.mitFreigabe('bewertungsschema_setzen', await _auftrag(stand), ja: true);
+      expect(doppel.schreibversuche, [_gesendet]);
+      expect(a.antwort, contains('verified: false'));
+      expect(stand.sperren, hasLength(1));
+    });
+  }
+
   test('Keine Antwort beim Senden: ein Versuch, keine Wiederholung', () async {
     doppel.ohneAntwortAb = 1;
     final a = await stand.mitFreigabe('bewertungsschema_setzen', await _auftrag(stand), ja: true);
@@ -196,7 +219,7 @@ void _faelle(String basispfad) {
     final zweite = await stand.ohneFreigabe('bewertungsschema_setzen', auftrag);
     expect(zweite, contains('aendern_status'));
     expect(doppel.schreibversuche, hasLength(1));
-  }, skip: _offen);
+  });
 
   test('Keine Antwort beim Zurücklesen: kein verified, keine Wiederholung', () async {
     doppel.ruecklesenAbreissenAb = 1;
@@ -210,7 +233,7 @@ void _faelle(String basispfad) {
     doppel.ruecklesenAbreissenAb = 1;
     await stand.mitFreigabe('bewertungsschema_setzen', await _auftrag(stand), ja: true);
     expect(stand.sperren, hasLength(1));
-  }, skip: _offen);
+  });
 
   test('Stufe „keine": ohne Freigabe geschrieben, in Antwort und Protokoll vermerkt', () async {
     final auftrag = await _auftrag(stand);

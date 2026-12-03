@@ -77,7 +77,11 @@ class DynamischesFormular {
 /// Felder (auch mehrfach genannte); danach leitet das Doppel auf [ziel] um,
 /// einen Moodle-Pfad.
 class SeitenFormular {
-  SeitenFormular(this.speichern, {this.ziel = _startseite});
+  SeitenFormular(this.speichern, {this.ziel = _startseite, this.abgelehnt});
+
+  /// Die Seite, mit der Moodle ablehnt, wo es mehr zeigt als eine Meldung
+  /// (etwa das Formular erneut).
+  final String Function()? abgelehnt;
   final void Function(Map<String, String> query, Map<String, List<String>> felder) speichern;
   final String Function(Map<String, String> query) ziel;
 }
@@ -262,7 +266,8 @@ class MoodleDoppel {
       final formular = formulare[pfad];
       if (formular != null && r.method == 'POST') {
         final felder = Uri(query: await utf8.decoder.bind(r).join()).queryParametersAll;
-        return await _seiteSchreiben(r, adresse, () => formular.speichern(query, felder), formular.ziel(query));
+        return await _seiteSchreiben(r, adresse, () => formular.speichern(query, felder), formular.ziel(query),
+            abgelehnt: formular.abgelehnt);
       }
       if (r.method == 'GET') {
         final aufruf = schreibseiten[pfad];
@@ -281,13 +286,17 @@ class MoodleDoppel {
     return _html(r, 'nicht gefunden', status: HttpStatus.notFound);
   }
 
-  Future<void> _seiteSchreiben(HttpRequest r, String adresse, void Function() tun, String ziel) => _schreiben(adresse, tun)
-      ? _umleiten(r, ziel)
-      : _html(
-          r,
-          ablehnenSeitenStatus == HttpStatus.ok ? '<div class="alert alert-danger">ZZ abgelehnt</div>' : 'ZZ abgelehnt',
-          status: ablehnenSeitenStatus,
-        );
+  Future<void> _seiteSchreiben(HttpRequest r, String adresse, void Function() tun, String ziel,
+          {String Function()? abgelehnt}) =>
+      _schreiben(adresse, tun)
+          ? _umleiten(r, ziel)
+          : _html(
+              r,
+              ablehnenSeitenStatus == HttpStatus.ok
+                  ? abgelehnt?.call() ?? '<div class="alert alert-danger">ZZ abgelehnt</div>'
+                  : 'ZZ abgelehnt',
+              status: ablehnenSeitenStatus,
+            );
 
   String _modedit(int cmid) {
     final a = aktivitaeten[cmid]!;

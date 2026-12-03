@@ -124,6 +124,39 @@ void main() {
     }
   });
 
+  group('Eine Aktion aus mehreren Anfragen, die erste angekommen', () {
+    test('Ablehnung der zweiten: gescheitert, zurückgelesen, keine Sperre', () async {
+      var gelesen = false;
+      final e = await _ausfuehren(_auftrag(
+        [_aktion('ZZ', beimSenden: NachTeilschritt(FormularAbgelehnt('ZZ nein')))],
+        pruefen: () async {
+          gelesen = true;
+          return const Rueckprobe(abweichungen: ['ZZ halb']);
+        },
+      ));
+      expect(gelesen, isTrue);
+      expect(e.verified, isFalse);
+      expect(e.text, allOf(contains('ZZ halb'), contains('ZZ nein')));
+      expect(offeneSperren(_zugang), isEmpty);
+    });
+
+    test('abgelaufene Sitzung: typisierter Fehler mit Bericht; ohne Rücklesen gesperrt', () async {
+      final auftrag = _auftrag([_aktion('ZZ', beimSenden: NachTeilschritt(SitzungAbgelaufen()))],
+          pruefen: () async => throw MoodleNichtErreichbar('ZZ Rücklesen ohne Antwort'));
+      await expectLater(
+          _ausfuehren(auftrag),
+          throwsA(isA<SitzungAbgelaufen>().having(
+              (x) => (x as SchreibfehlerMitBericht).bericht.text, 'Bericht', contains('ZZ Rücklesen ohne Antwort'))));
+      expect(offeneSperren(_zugang), hasLength(1));
+    });
+
+    test('ohne Antwort auf die zweite: unklar, gesperrt', () async {
+      final e = await _ausfuehren(_auftrag([_aktion('ZZ', beimSenden: NachTeilschritt(MoodleNichtErreichbar('ZZ')))]));
+      expect(e.sperrhinweis, isNotNull);
+      expect(offeneSperren(_zugang), hasLength(1));
+    });
+  });
+
   group('Mehrere Aktionen', () {
     test('alle ausgeführt: eine Zeile je Aktion, verified', () async {
       final e = await _ausfuehren(_auftrag([_aktion('ZZ eins'), _aktion('ZZ zwei')]));

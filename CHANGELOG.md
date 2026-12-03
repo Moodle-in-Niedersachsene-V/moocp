@@ -1,6 +1,10 @@
 # Changelog
 
 ## 0.14.2
+- Fortschrittslisten und Bewertungsraster: Es wird nichts mehr geschrieben, wenn sich Liste, Raster oder Name während der Freigabe geändert haben.
+- Fortschrittslisten und Bewertungsraster: Nach einem unklaren Ausgang bleibt das Objekt gesperrt, eine eindeutige Ablehnung durch Moodle sperrt nicht.
+- Fortschrittslisten: Scheitert eine von mehreren Änderungen, folgt keine weitere, und die Antwort nennt zu jeder, was daraus wurde.
+- Fortschrittslisten: Eine Fehlerseite von Moodle gilt nicht mehr als leere Liste und damit nicht mehr fälschlich als bestätigt.
 - Wiki: Eine Seite wird nicht mehr gelöscht, wenn sie sich während der Freigabe geändert hat.
 - Wiki: Eine Löschung gilt erst nach Prüfung der Seitenliste als bestätigt. Eine eindeutige Ablehnung durch Moodle sperrt das Wiki nicht.
 - Sperren: Nach dem Aufheben einer Sperre meldet der Status nicht mehr fälschlich „nicht gespeichert“.

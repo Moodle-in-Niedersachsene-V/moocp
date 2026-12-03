@@ -36,10 +36,11 @@ import 'package:path/path.dart' as p;
 
 import '../freigabe.dart';
 import 'formular.dart';
-import 'formular_lesen.dart' show hauptformular;
+import 'formular_lesen.dart' show Formularziel, hauptformular;
 import 'formular_schreiben.dart';
 import 'kurs.dart';
 import 'moodle_zugang.dart';
+import 'schreiben.dart';
 import 'zeilenvergleich.dart';
 
 class Schema {
@@ -247,16 +248,11 @@ Future<String> bewertungsschemaLesen(MoodleZugang moodle, int cmid, String arbei
 
 String _zahl(Object? x) => '${x ?? ''}'.replaceAll(',', '.');
 
-Future<String> bewertungsschemaSetzen(MoodleZugang moodle, Freigaben freigaben,
-    {required int cmid, required String name, required String datei, required String arbeitsordner}) async {
-  final neu = jsonDecode(await dateiAusArbeitsordner(datei, arbeitsordner)) as Map;
-  final s = await _schema(moodle, cmid);
-  if (s == null) {
-    throw MoodleFehler('Die Aufgabe hat keine Rubrik oder Richtlinie. Erst die Methode umstellen (aendern, '
-        'advancedgradingmethod_submissions), dann setzen.');
-  }
-  final f0 = await formularHolen(moodle, '/course/modedit.php?update=$cmid');
-  nameBestaetigen(name, f0.name, 'cmid $cmid');
+typedef _Entwurf = ({Felder felder, List<Map> kriterien, Map<String, String> optionen, String name});
+
+/// Das Formular, wie es für die Datei [neu] gesendet wird, gebaut auf dem
+/// gelesenen Schema [s]. Wirft, wenn die Datei nicht zum Schema passt.
+_Entwurf _entwurf(Schema s, Map neu) {
   final m = s.methode;
   // Neue Felder: alles Übrige des Formulars bleibt; die Kriterien werden
   // vollständig aus der Datei gebaut.
@@ -300,52 +296,113 @@ Future<String> bewertungsschemaSetzen(MoodleZugang moodle, Freigaben freigaben,
     throw MoodleFehler('„optionen" ist ein Objekt {name: wert}, etwa {"alwaysshowdefinition": "ja"}.');
   }
   final optionen = optionenSetzen(s.form, felder, wuensche);
-  final nameNeu = '${neu['name'] ?? s.name}';
+  return (felder: felder, kriterien: kriterien, optionen: optionen, name: '${neu['name'] ?? s.name}');
+}
 
-  final vorher = s.text();
-  final nachherText = _schemaText(nameNeu, m, kriterien, optionen, s.optionenLabels);
-  final ja = await freigaben.anfragen(FreigabeAnfrage(
-    titel: 'Bewertungsschema ändern?',
-    ab: await fuellenAb(moodle, f0.kurs, [cmid]),
-    punkte: [
-      '${m == 'rubric' ? 'Bewertungsraster' : 'Bewertungsrichtlinie'} der Aufgabe „${f0.name}" (cmid $cmid'
-          '${f0.kurs == null ? '' : ', ${await kursBezeichnung(moodle, f0.kurs!)}'})',
-      'Ist das Schema schon zum Bewerten benutzt worden, kann eine Änderung Neubewertungen nötig machen; Moodle weist '
-          'dann darauf hin.',
-    ],
-    vergleich: zeilenVergleich(vorher, nachherText).zeilen,
-  ));
-  if (!ja) return 'Nicht geändert: in der App abgelehnt oder nicht rechtzeitig freigegeben.';
+/// Sendet das Definitionsformular. rubric/edit.php und guide/edit.php (Moodle
+/// 4.5) leiten nach jedem Speichern um. Zeigen sie stattdessen das Formular
+/// erneut (Prüffehler, Rückfrage zur Neubewertung), ist nichts gespeichert;
+/// dasselbe belegt ein 403. Jede andere Antwort belegt nichts.
+Future<void> _schemaSenden(MoodleZugang moodle, Schema s, Felder entwurf) async {
+  final m = s.methode;
   final knopf = s.form.querySelectorAll('input, button').where((e) => e.attributes['name'] == 'save$m').firstOrNull;
-  felder.add(MapEntry('save$m', knopf?.attributes['value'] ?? '1'));
+  final felder = [...entwurf, MapEntry('save$m', knopf?.attributes['value'] ?? '1')];
   final ziel = Uri.parse(s.adresse).resolve(s.form.attributes['action'] ?? s.adresse);
   final a = await moodle.senden(ziel.hasQuery ? '${ziel.path}?${ziel.query}' : ziel.path, felder);
-  if (moodle.umleitungsziel(a) == null) {
-    final meldung = html_parser
-        .parse(a.text)
-        .querySelectorAll('.error, .invalid-feedback, .alert-danger')
-        .map((e) => e.text.trim())
-        .where((t) => t.isNotEmpty)
-        .join(' | ');
-    throw MoodleFehler('Moodle hat das Schema nicht angenommen${meldung.isEmpty ? '' : ': $meldung'}.');
-  }
-  // Rückleseprobe über alles, was geschrieben wurde: Moodle leitet auch dann
-  // weiter, wenn es Teile still verwirft.
-  final danach = await _schema(moodle, cmid);
-  final abweichungen = danach == null
-      ? ['Die Aufgabe hat keine Rubrik oder Richtlinie mehr.']
-      : [
-          if (_norm(danach.name) != _norm(nameNeu)) 'Name: „${danach.name}" statt „$nameNeu"',
-          if (neu['beschreibung'] != null && _norm(danach.beschreibung) != _norm(neu['beschreibung']))
+  if (moodle.umleitungsziel(a) != null) return;
+  final d = html_parser.parse(a.text);
+  final meldung = d
+      .querySelectorAll('.error, .invalid-feedback, .alert-danger')
+      .map((e) => e.text.trim())
+      .where((t) => t.isNotEmpty)
+      .join(' | ');
+  final text = 'Moodle hat das Schema nicht angenommen${a.status == 200 ? '' : ' (HTTP ${a.status})'}'
+      '${meldung.isEmpty ? '' : ': $meldung'}.';
+  final formularErneut = a.status == 200 && d.querySelector('input[name="_qf__gradingform_${m}_edit$m"]') != null;
+  throw a.status == 403 || formularErneut ? FormularAbgelehnt(text) : MoodleFehler(text);
+}
+
+typedef _Schemastand = ({Formular einstellungen, Schema schema});
+
+Future<String> bewertungsschemaSetzen(MoodleZugang moodle, Freigaben freigaben,
+    {required int cmid, required String name, required String datei, required String arbeitsordner}) async {
+  final neu = jsonDecode(await dateiAusArbeitsordner(datei, arbeitsordner)) as Map;
+  Schema? danach;
+
+  final ergebnis = await schreibvorgang(
+    moodle,
+    freigaben,
+    Schreibauftrag<_Schemastand>(
+      ziel: Formularziel.inhalt(cmid),
+      name: NameGeprueft(genannt: name, inMoodle: (s) => s.einstellungen.name, was: 'cmid $cmid'),
+      lesen: () async {
+        final schema = await _schema(moodle, cmid);
+        if (schema == null) {
+          throw MoodleFehler('Die Aufgabe hat keine Rubrik oder Richtlinie. Erst die Methode umstellen (aendern, '
+              'advancedgradingmethod_submissions), dann setzen.');
+        }
+        return (einstellungen: await formularHolen(moodle, '/course/modedit.php?update=$cmid'), schema: schema);
+      },
+      stand: (s) => {
+        'methode': '${s.schema.methode} ${s.schema.areaid}',
+        'name': s.schema.name,
+        'beschreibung': normalisiert(s.schema.beschreibung),
+        'kriterien': jsonEncode(s.schema.alsJson()),
+        'optionen': jsonEncode(s.schema.optionenWerte),
+      },
+      zielstand: (s) {
+        final e = _entwurf(s.schema, neu);
+        return {
+          'name': e.name,
+          'beschreibung': '${neu['beschreibung'] ?? s.schema.beschreibung}',
+          'kriterien': jsonEncode(e.kriterien),
+          'optionen': jsonEncode(e.optionen),
+        };
+      },
+      anfrage: (s) async {
+        final e = _entwurf(s.schema, neu);
+        final f0 = s.einstellungen;
+        final m = s.schema.methode;
+        return FreigabeAnfrage(
+          titel: 'Bewertungsschema ändern?',
+          ab: await fuellenAb(moodle, f0.kurs, [cmid]),
+          punkte: [
+            '${m == 'rubric' ? 'Bewertungsraster' : 'Bewertungsrichtlinie'} der Aufgabe „${f0.name}" (cmid $cmid'
+                '${f0.kurs == null ? '' : ', ${await kursBezeichnung(moodle, f0.kurs!)}'})',
+            'Ist das Schema schon zum Bewerten benutzt worden, kann eine Änderung Neubewertungen nötig machen; Moodle '
+                'weist dann darauf hin.',
+          ],
+          vergleich: zeilenVergleich(
+                  s.schema.text(), _schemaText(e.name, m, e.kriterien, e.optionen, s.schema.optionenLabels))
+              .zeilen,
+        );
+      },
+      aktionen: (s) => [
+        Schreibaktion('Bewertungsschema der Aufgabe cmid $cmid speichern', () async {
+          final e = _entwurf(s.schema, neu);
+          return () => _schemaSenden(moodle, s.schema, e.felder);
+        }),
+      ],
+      // Rückleseprobe über alles, was geschrieben wurde: Moodle leitet auch dann
+      // weiter, wenn es Teile still verwirft.
+      pruefen: (s) async {
+        final e = _entwurf(s.schema, neu);
+        final nach = danach = await _schema(moodle, cmid);
+        if (nach == null) return const Rueckprobe(abweichungen: ['Die Aufgabe hat keine Rubrik oder Richtlinie mehr.']);
+        return Rueckprobe(abweichungen: [
+          if (_norm(nach.name) != _norm(e.name)) 'Name: „${nach.name}" statt „${e.name}"',
+          if (neu['beschreibung'] != null && _norm(nach.beschreibung) != _norm(neu['beschreibung']))
             'Beschreibung weicht ab',
-          ...kriterienAbweichungen(kriterien, danach.alsJson()),
-          for (final o in optionen.entries)
-            if (danach.optionenWerte[o.key] != o.value)
-              'Option ${o.key}: ${danach.optionenWerte[o.key] ?? 'fehlt'} statt ${o.value}',
-        ];
-  final ok = abweichungen.isEmpty;
-  return 'Gespeichert. Zurückgelesen: ${danach?.kriterien.length} Kriterien (erwartet ${kriterien.length}). '
-      'verified: $ok\n'
-      '${ok ? '' : 'Abweichungen: ${abweichungen.join('; ')}\n'}'
-      '${danach?.text() ?? ''}';
+          ...kriterienAbweichungen(e.kriterien, nach.alsJson()),
+          for (final o in e.optionen.entries)
+            if (nach.optionenWerte[o.key] != o.value)
+              'Option ${o.key}: ${nach.optionenWerte[o.key] ?? 'fehlt'} statt ${o.value}',
+        ]);
+      },
+      meldung: (s, wieGeplant) => '${wieGeplant ? 'Gespeichert' : 'Nicht wie geplant'}. Zurückgelesen: '
+          '${danach?.kriterien.length ?? 0} Kriterien (erwartet ${_entwurf(s.schema, neu).kriterien.length}).',
+      nachsatz: (_) => danach?.text(),
+    ),
+  );
+  return ergebnis.text;
 }

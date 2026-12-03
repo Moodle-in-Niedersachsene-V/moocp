@@ -36,6 +36,10 @@ class _Moodle {
   /// Wohin `testsession` umleitet; null: wie Moodle auf die Startseite.
   String? nachTestsession;
 
+  /// Wohin der POST mit dem richtigen Passwort umleitet; null: wie Moodle
+  /// auf `testsession`.
+  String? nachPost;
+
   String get herkunft => 'http://127.0.0.1:${server.port}';
 
   Future<void> starten() async {
@@ -63,9 +67,10 @@ class _Moodle {
     }
     if (req.method == 'POST') {
       passwoerter++;
-      return rumpf.contains('password=richtig')
-          ? r.redirect(Uri.parse('$basispfad/login/index.php?testsession=1'), status: 303)
-          : r.redirect(Uri.parse('$basispfad/login/index.php'), status: 303);
+      if (!rumpf.contains('password=richtig')) return r.redirect(Uri.parse('$basispfad/login/index.php'), status: 303);
+      r.statusCode = 303;
+      r.headers.set('location', nachPost ?? '$basispfad/login/index.php?testsession=1');
+      return r.close();
     }
     if (req.uri.queryParameters.containsKey('testsession')) {
       // Uri.parse würde „%2e%2e“ nicht stören, aber eine ungültige Adresse
@@ -246,6 +251,62 @@ void main() {
           final danach = await Anmeldedaten.laden(kennung: 'p', adresse: adresse);
           expect(danach.passwort, isNull, reason: 'verworfen: $ziel');
           expect(danach.merken, isTrue, reason: 'Haken und Benutzername bleiben: $ziel');
+        }
+      });
+    }
+  });
+
+  group('Umleitung nach dem Passwort mit ungültigem UTF-8 in der Query (E7)', () {
+    for (final (name, basispfad, adresse) in [
+      ('an der Wurzel', '', 'https://moodle.schule.example'),
+      ('unter /schule', '/schule', 'https://moodle.schule.example/schule'),
+    ]) {
+      List<String> ziele() => [
+            '$basispfad/login/index.php?testsession=%FF',
+            '$basispfad/login/index.php?x=%C3%28&testsession=1',
+            '$basispfad/login/index.php?testsession=%25%FF%FE',
+          ];
+
+      test('$name: der Zugang meldet einen Fehlversuch, das Passwort ist gesendet', () async {
+        final m = await moodleUnter(basispfad);
+        for (final ziel in ziele()) {
+          m.nachPost = ziel;
+          final vorher = m.passwoerter;
+          await expectLater(
+            MoodleZugang.fuerTest(Protokoll(), Uri.parse('${m.herkunft}$basispfad'),
+                benutzer: 'e.mustermann', passwort: 'richtig', wwwrootErmitteln: true),
+            throwsA(isA<MoodleAnmeldungAbgelehnt>()),
+            reason: ziel,
+          );
+          expect(m.passwoerter, vorher + 1, reason: ziel);
+        }
+      });
+
+      test('$name: beim Start mit gespeicherten Zugangsdaten wird das Passwort verworfen', () async {
+        final m = await moodleUnter(basispfad);
+        for (final ziel in ziele()) {
+          await Anmeldedaten.speichern('e.mustermann', 'richtig', kennung: 'p', adresse: adresse, wurzel: adresse);
+          m.nachPost = ziel;
+          Instanz instanz(String kennung) {
+            final protokoll = Protokoll();
+            final freigaben = Freigaben(protokoll);
+            final moodle = MoodleZugang(protokoll);
+            final profil = Profil(kennung: kennung, name: kennung, adresse: adresse, port: 47811, mcpName: kennung);
+            return Instanz(moodle, freigaben, McpDienst(Einstellungen(), moodle, protokoll, freigaben, 'test-arbeitsordner', profil: profil));
+          }
+
+          final sichtbar = instanz('sichtbar');
+          // Wie der Start, der Zugang über die Naht des Tests (siehe oben).
+          await weitereProfileAnmelden(
+            [sichtbar, instanz('p')],
+            sichtbar: sichtbar,
+            anmelden: (i, a, benutzer, passwort, wurzel) => MoodleZugang.fuerTest(
+                Protokoll(), Uri.parse('${m.herkunft}$basispfad'),
+                benutzer: benutzer, passwort: passwort, wwwrootErmitteln: true),
+          );
+          final danach = await Anmeldedaten.laden(kennung: 'p', adresse: adresse);
+          expect(danach.passwort, isNull, reason: 'verworfen: $ziel');
+          expect(danach.merken, isTrue, reason: ziel);
         }
       });
     }

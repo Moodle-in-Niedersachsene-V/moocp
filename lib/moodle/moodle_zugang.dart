@@ -2228,6 +2228,10 @@ class MoodleZugang {
           _alsUri(ziel).queryParameters.containsKey('testsession');
     } on MoodleFehler {
       testsession = false;
+    } on FormatException {
+      // queryParameters dekodiert: prozentkodierte Bytes ohne gültiges UTF-8
+      // (`?testsession=%FF`) werfen hier, nicht schon beim Lesen der Adresse.
+      testsession = false;
     }
     if (!testsession) _fehlversuch('Anmeldung fehlgeschlagen');
 

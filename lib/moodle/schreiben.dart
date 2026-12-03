@@ -14,6 +14,8 @@
 //
 // Der dauerhafte Datensatz von E37 (Klasse Schreibvorgang in
 // schreibvorgang.dart) gehört zu diesem Modul; Aufrufer fassen ihn nicht an.
+import 'package:html/parser.dart' as html_parser;
+
 import '../freigabe.dart';
 import 'formular_lesen.dart';
 import 'formular_schreiben.dart';
@@ -23,6 +25,21 @@ import 'schreibvorgang.dart';
 /// Die eine Antwort jedes Schreibwerkzeugs, wenn die Lehrkraft ablehnt oder die
 /// Frist verstreicht.
 const nichtAusgefuehrt = 'Nicht ausgeführt: in der App abgelehnt oder nicht rechtzeitig freigegeben.';
+
+/// HTML aus einer Ansicht in der Form, die sich im Stand eines Auftrags
+/// vergleichen lässt. Moodle vergibt die VideoJS-ID bei jedem Rendern neu
+/// (media/player/videojs/classes/plugin.php). Autorenanker und ARIA-Bezüge
+/// gehören dagegen zum freigegebenen Inhalt.
+String vergleichbaresHtml(String html) {
+  final fragment = html_parser.parseFragment(html);
+  final erzeugteId = RegExp(r'^id_videojs_[0-9a-f]{13}_\d+$');
+  for (final player in fragment.querySelectorAll(
+    '.mediaplugin_videojs video[data-setup-lazy][id], .mediaplugin_videojs audio[data-setup-lazy][id]',
+  )) {
+    if (erzeugteId.hasMatch(player.id)) player.attributes.remove('id');
+  }
+  return fragment.outerHtml;
+}
 
 /// Wogegen der Name geprüft wird, den die KI nennt (A3). [S] ist der gelesene
 /// Stand des Objekts.

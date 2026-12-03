@@ -30,9 +30,14 @@ class BuchDoppel extends MoodleDoppel {
 
   BuchDoppel({super.basispfad, bool sichtbar = true}) {
     aktivitaet(buchCmid, 'book', buchName, sichtbar: sichtbar);
+    // Wie die Druckansicht in Moodle (booktool_print): der Buchtitel, dann je
+    // Kapitel Überschrift und Inhalt im selben Kasten.
     seiten['/mod/book/tool/print/index.php'] = (_) => [
+          '<div class="book p-4"><div class="text-center pb-3 book_title"><h1>$buchName</h1></div>',
           for (final k in kapitel)
-            '<div class="book_chapter" id="ch${k.id}"><${k.unter ? 'h3' : 'h2'}>${k.titel}</${k.unter ? 'h3' : 'h2'}></div>'
+            '<div class="book_chapter pt-3" id="ch${k.id}"><${k.unter ? 'h3' : 'h2'}>${k.titel}</${k.unter ? 'h3' : 'h2'}>'
+                '${k.html}</div>',
+          '</div>',
         ].join();
     seiten['/mod/book/view.php'] = (_) => '<div id="region-main">ZZ Buchansicht</div>';
     seiten['/mod/book/edit.php'] = (q) => _formular(int.tryParse(q['id'] ?? ''), int.tryParse(q['pagenum'] ?? ''));
@@ -61,6 +66,13 @@ class BuchDoppel extends MoodleDoppel {
     final i = _stelle(id);
     final k = kapitel[i];
     kapitel[i] = (id: id, titel: titel, unter: k.unter, html: k.html);
+  }
+
+  /// Ändert den Inhalt eines Kapitels, auch „von Hand" während einer Freigabe.
+  void inhaltAendern(int id, String html) {
+    final i = _stelle(id);
+    final k = kapitel[i];
+    kapitel[i] = (id: id, titel: k.titel, unter: k.unter, html: html);
   }
 
   /// Ein Hauptkapitel einen Schritt nach oben, „von Hand".

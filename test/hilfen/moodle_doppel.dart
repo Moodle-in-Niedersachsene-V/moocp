@@ -43,6 +43,11 @@
 //                           bei Seiten, Fehlerantwort bei Diensten);
 //   [ablehnenAb]         -- Moodle lehnt ab dem n-ten Schreiben ab;
 //   [ohneAntwortAb]      -- beim n-ten Schreiben reißt die Verbindung ab;
+//   [schutzBei]          -- beim n-ten Schreiben eines Formulars oder Aufrufs
+//                           antwortet ein Schutzdienst, Moodle sieht nichts;
+//   [sitzungAbgelaufenBei] -- beim n-ten Schreiben eines Formulars oder
+//                           Aufrufs ist die Sitzung weg, Moodle leitet zur
+//                           Anmeldung;
 //   [ruecklesenAbreissenAb] -- ab dem n-ten Schreiben reißt jedes Lesen ab; n
 //                           ist die Zahl der Schreibschritte des Auftrags,
 //                           damit nur die abschließende Rückleseprobe fehlt
@@ -159,6 +164,9 @@ class MoodleDoppel {
   /// Ob Moodle das Schreiben ohne Antwort ([ohneAntwortAb]) doch ausführt.
   bool ohneAntwortWendetAn = false;
   int? ruecklesenAbreissenAb;
+
+  final schutzBei = <int>{};
+  final sitzungAbgelaufenBei = <int>{};
 
   /// Moodle meldet Erfolg, ändert aber nichts.
   bool schreibenOhneWirkung = false;
@@ -281,13 +289,26 @@ class MoodleDoppel {
     return _html(r, 'nicht gefunden', status: HttpStatus.notFound);
   }
 
-  Future<void> _seiteSchreiben(HttpRequest r, String adresse, void Function() tun, String ziel) => _schreiben(adresse, tun)
-      ? _umleiten(r, ziel)
-      : _html(
-          r,
-          ablehnenSeitenStatus == HttpStatus.ok ? '<div class="alert alert-danger">ZZ abgelehnt</div>' : 'ZZ abgelehnt',
-          status: ablehnenSeitenStatus,
-        );
+  Future<void> _seiteSchreiben(HttpRequest r, String adresse, void Function() tun, String ziel) {
+    final n = schreibversuche.length + 1;
+    if (schutzBei.contains(n)) {
+      schreibversuche.add(adresse);
+      r.response.headers.set('cf-mitigated', 'challenge');
+      return _html(r, 'ZZ Prüfung', status: HttpStatus.forbidden);
+    }
+    if (sitzungAbgelaufenBei.contains(n)) {
+      schreibversuche.add(adresse);
+      _angemeldet.clear();
+      return _umleiten(r, '/login/index.php');
+    }
+    return _schreiben(adresse, tun)
+        ? _umleiten(r, ziel)
+        : _html(
+            r,
+            ablehnenSeitenStatus == HttpStatus.ok ? '<div class="alert alert-danger">ZZ abgelehnt</div>' : 'ZZ abgelehnt',
+            status: ablehnenSeitenStatus,
+          );
+  }
 
   String _modedit(int cmid) {
     final a = aktivitaeten[cmid]!;

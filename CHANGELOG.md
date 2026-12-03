@@ -1,6 +1,9 @@
 # Changelog
 
 ## 0.14.2
+- Bücher: Kapitel werden nicht mehr angelegt, gelöscht oder verschoben, wenn sich das Buch während der Freigabe geändert hat.
+- Bücher: Bleibt beim Schreiben oder beim Prüfen die Antwort aus, ist das Buch gesperrt, bis Sie die Sperre aufheben; scheitert beim Verschieben oder Ordnen ein Schritt, folgt kein weiterer, und die Antwort nennt jeden.
+- Bücher: Das Verschieben eines Kapitels gilt nur noch als bestätigt, wenn Reihenfolge und Ebenen wie angekündigt sind; eine Seite ohne Kapitelliste bestätigt kein Löschen mehr.
 - Wiki: Eine Seite wird nicht mehr gelöscht, wenn sie sich während der Freigabe geändert hat.
 - Wiki: Eine Löschung gilt erst nach Prüfung der Seitenliste als bestätigt. Eine eindeutige Ablehnung durch Moodle sperrt das Wiki nicht.
 - Sperren: Nach dem Aufheben einer Sperre meldet der Status nicht mehr fälschlich „nicht gespeichert“.

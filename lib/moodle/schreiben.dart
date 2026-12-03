@@ -80,6 +80,9 @@ class Schreibaktion {
   /// schickt genau die eine schreibende Anfrage samt Auswertung der Antwort. Eine
   /// Ablehnung, die sich eindeutig erkennen lässt, wirft dort
   /// [FormularAbgelehnt]; jeder andere Fehler gilt als unklarer Ausgang.
+  /// Ausnahme: Beim Anlegen eines Buchkapitels darf derselbe Schritt noch
+  /// einmal senden, aber nur nach einer Umleitung zur Anmeldeseite (E7) oder als
+  /// Platzhalter nach einer Antwort des Schutzdienstes (E34).
   final Future<Future<void> Function()> Function() vorbereiten;
 }
 

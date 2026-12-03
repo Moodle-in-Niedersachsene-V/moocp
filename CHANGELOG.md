@@ -2,10 +2,10 @@
 
 ## 0.14.2
 - Wiki, Bücher, Gruppierungen und STACK-Varianten: Ändert sich der Stand in Moodle während der Freigabe, wird nichts geschrieben.
-- Wiki, Bücher, Gruppierungen und STACK-Varianten: Bleibt der Ausgang einer Änderung unklar, sperrt moocp weitere Änderungen daran, bis der Ausgang geklärt ist oder Sie die Sperre aufheben.
+- Wiki, Bücher, Gruppierungen und STACK-Varianten: Bleibt der Ausgang einer Änderung unklar, sperrt moocp weitere Änderungen daran, bis Sie die Sperre aufheben.
 - Wiki, Bücher und Gruppierungen: Scheitert einer von mehreren Schreibschritten, nennt die Antwort, welche Schritte ausgeführt wurden und was jetzt in Moodle steht.
-- Bücher: Löschen setzt eine nachweislich vollständige Kapitelliste voraus. Beim Verschieben müssen für die Bestätigung Reihenfolge und Ebenen stimmen.
-- Bücher: Nach einer Antwort des Schutzdienstes führt die Übergabe zum nachweislich angelegten Platzhalter. Bei abgelaufener Sitzung kann auch das Anlegen des Platzhalters einmal neu gesendet werden.
+- Bücher: In einem Buch mit verborgenen Kapiteln löscht moocp kein Kapitel mehr. Verschieben gilt nur als bestätigt, wenn Reihenfolge und Ebenen stimmen.
+- Bücher: Hält der Schutzdienst das Anlegen an, führt die Übergabe sicher zum selbst angelegten Kapitel.
 - Gruppierungen und STACK-Varianten: Eine Seite, die sich in Moodle nicht laden lässt, wird beim Lesen und Schreiben als Fehler gemeldet statt als „keine“.
 - STACK: Kommen weniger Varianten dazu als verlangt oder nicht die verlangte, gilt das nicht mehr als bestätigt.
 - Wiki: Eine Löschung gilt erst nach Prüfung der Seitenliste als bestätigt. Eine eindeutige Ablehnung durch Moodle sperrt das Wiki nicht.

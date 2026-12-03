@@ -430,6 +430,9 @@ Future<String> kategorieAendern(MoodleZugang moodle, Freigaben freigaben,
     } on SitzungAbgelaufen {
       vorgang.verwerfen();
       rethrow;
+    } on SsoSitzungAbgelaufen {
+      vorgang.verwerfen();
+      rethrow;
     } on SchutzPruefung {
       vorgang.verwerfen();
       rethrow;

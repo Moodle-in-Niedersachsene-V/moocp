@@ -83,6 +83,9 @@ const mussSperren = [
 ];
 
 const mussDurchlassen = [
+  // Moodles Sitzungsdienste für die SSO-Sitzung (E41)
+  '/lib/ajax/service.php?sesskey=abc&info=core_session_time_remaining&nosessionupdate=true',
+  '/lib/ajax/service.php?sesskey=abc&info=core_session_touch',
   '/course/view.php?id=43',
   '/course/modedit.php?add=quiz&course=43&section=4',
   '/course/modedit.php?update=5013',
@@ -112,6 +115,7 @@ const mussDurchlassen = [
 const werkzeugGet = [
   '/login/index.php',
   '/login/index.php?testsession=5',
+  '/login/logout.php?sesskey=abc123',
   '/course/modedit.php?update=15271',
   '/mod/learningmap/view.php?id=15731',
   '/course/modedit.php?add=assign&type=&course=43&section=0&return=0&sr=0',

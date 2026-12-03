@@ -99,6 +99,7 @@ void main() {
 
     final weitergereicht = <String, Object Function()>{
       'SitzungAbgelaufen': SitzungAbgelaufen.new,
+      'SsoSitzungAbgelaufen': SsoSitzungAbgelaufen.new,
       'SchutzPruefung': SchutzPruefung.new,
     };
     for (final MapEntry(key: art, value: fehler) in weitergereicht.entries) {
@@ -117,6 +118,17 @@ void main() {
           });
       await expectLater(_ausfuehren(_auftrag([aktion])),
           throwsA(isA<SitzungAbgelaufen>().having((x) => (x as SchreibfehlerMitBericht).bericht.verified, 'verified', isFalse)));
+      expect(offeneSperren(_zugang), isEmpty);
+    });
+
+    test('SsoSitzungAbgelaufen nach dem ersten Teil eines Schritts: mit Bericht weitergereicht', () async {
+      late final Schreibaktion aktion;
+      aktion = Schreibaktion('ZZ zweiteilig', () async => () async {
+            aktion.teilweise = true;
+            throw SsoSitzungAbgelaufen();
+          });
+      await expectLater(_ausfuehren(_auftrag([aktion])),
+          throwsA(isA<SsoSitzungAbgelaufen>().having((x) => (x as SchreibfehlerMitBericht).bericht.verified, 'verified', isFalse)));
       expect(offeneSperren(_zugang), isEmpty);
     });
 

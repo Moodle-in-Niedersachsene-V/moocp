@@ -1,6 +1,7 @@
 # Changelog
 
 ## 0.14.2
+- Neu: Anmeldung über die Moodle-Seite im eigenen Browser für Konten, die es nur über einen Anbieter gibt (etwa IServ, Bildungscloud oder OpenID Connect): moocp schlägt sie vor, hält die Anmeldung auf Wunsch aufrecht, warnt vor dem Ablauf und bittet danach um die neue Anmeldung; „Abmelden“ beendet die Sitzung auch in Moodle.
 - Wiki, Bücher, Boards, Kanban-Boards, Gruppierungen, STACK-Varianten, Fortschrittslisten, Bewertungsschemata und Tests: Ändert sich der betroffene Stand in Moodle während der Freigabe, wird nichts geschrieben.
 - Wiki, Bücher, Boards, Kanban-Boards, Gruppierungen, STACK-Varianten, Fortschrittslisten, Bewertungsschemata und Tests: Bleibt der Ausgang einer Änderung unklar, sperrt moocp weitere Änderungen daran, bis Sie die Sperre aufheben. Fortschrittslisten und Bewertungsschemata bleiben bei eindeutiger Ablehnung ohne vorherige Änderung bearbeitbar.
 - Wiki, Bücher, Boards, Kanban-Boards, Gruppierungen, Fortschrittslisten und Tests: Scheitert einer von mehreren Schreibschritten, nennt die Antwort, was ausgeführt wurde und was jetzt in Moodle steht. Bei Fortschrittslisten stoppt der Auftrag bei der ersten Abweichung.

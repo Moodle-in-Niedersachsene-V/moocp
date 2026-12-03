@@ -15,6 +15,9 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path/path.dart' as p;
 import 'package:window_manager/window_manager.dart';
 
+import 'anmeldeart_bereich.dart';
+import 'moodle/anmelde_browser_chrome.dart';
+import 'moodle/sso_anmeldung.dart' show SsoAbgebrochen;
 import 'anmeldedaten.dart';
 import 'plattform/linux_schluesselbund.dart' show SchluesselbundFehler;
 import 'anmeldung.dart';
@@ -34,6 +37,7 @@ import 'log.dart';
 import 'mcp/bruecke.dart' show profilAusArgumenten;
 import 'mcp/kanal.dart';
 import 'mcp/mcp_dienst.dart';
+import 'moodle/anmeldeseite.dart';
 import 'moodle/instanzen.dart';
 import 'moodle/lernsituation_pruefung.dart' show schucuVorlagenDateien, schucuVorlagenOrdner;
 import 'moodle/moodle_zugang.dart';
@@ -689,6 +693,17 @@ class _HauptseiteState extends State<Hauptseite> {
   /// Haken „Anmeldedaten speichern" (anmeldedaten.dart).
   bool _merken = false;
 
+  /// Was die Erkennung auf der Anmeldeseite der Adresse im Feld gefunden hat
+  /// (E41); null, solange nichts erkannt ist. Dient nur dem Vorschlag der
+  /// Anmeldeart: Die App öffnet nie einen erkannten Knopf.
+  Anmeldeseite? _erkannt;
+  bool _erkennt = false;
+
+  /// Zählt die Erkennungen: Ein Ergebnis zählt nur, wenn es die letzte ist
+  /// und weder Profil noch Adresse sich inzwischen geändert haben.
+  int _erkennungNr = 0;
+  final _adressFokus = FocusNode();
+
   /// Die Herkunft, für die das Passwort im Feld aus dem Speicher geladen wurde
   /// (anmeldedaten.dart); null, wenn die Lehrkraft es selbst getippt hat oder
   /// das Feld leer ist. Ändert sich die Herkunft der Adresse im Feld, geht das
@@ -744,7 +759,13 @@ class _HauptseiteState extends State<Hauptseite> {
   @override
   void initState() {
     super.initState();
+    _adressFokus.addListener(() {
+      if (!_adressFokus.hasFocus) _erkennen();
+    });
     _fensterAnmelden();
+    for (final i in _instanzen) {
+      _ssoHaken(i);
+    }
     widget.protokoll.addListener(_aktualisieren);
     _fokusAbo = widget.fokus?.listen((_) => _fensterZeigen());
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1125,7 +1146,8 @@ class _HauptseiteState extends State<Hauptseite> {
     );
     // Die Protokolle abgeschlossener Schreibvorgänge nennen Dateien dieser Instanz.
     Schreibvorgang.abgeschlosseneLoeschen(instanz.moodle, dieserInstanz: true);
-    instanz.moodle.abmelden();
+    // Eine SSO-Sitzung endet auch in Moodle (E41), nicht nur in dieser App.
+    await instanz.moodle.abmeldenInMoodle();
     try {
       await Anmeldedaten.loeschen(
         kennung: profil.kennung,
@@ -1181,6 +1203,12 @@ class _HauptseiteState extends State<Hauptseite> {
   Future<void> _gespeichertAnmelden() async {
     final instanz = _aktiv;
     final profil = _profil;
+    // Ein SSO-Profil speichert nichts und meldet nie von selbst an (E41). Die
+    // Anmeldeseite wird gelesen, damit sein Knopf ihren Text trägt.
+    if (profil.anmeldeart == Anmeldeart.sso) {
+      unawaited(_erkennen());
+      return;
+    }
     bool zielIstAktiv() =>
         mounted && identical(_aktiv, instanz) && identical(_profil, profil);
     final Anmeldedaten d;
@@ -1209,6 +1237,7 @@ class _HauptseiteState extends State<Hauptseite> {
       );
       return;
     }
+    if (d.passwort == null) unawaited(_erkennen());
     if (!d.merken || d.benutzer == null || instanz.moodle.angemeldet) return;
     if (d.passwort == null) {
       // Etwa unter einem anderen Windows-Konto: DPAPI entschlüsselt nicht --
@@ -1447,6 +1476,13 @@ class _HauptseiteState extends State<Hauptseite> {
     if (_beendet) return;
     _beendet = true;
     try {
+      // Eine laufende SSO-Anmeldung zuerst abbrechen und abwarten: Browser zu,
+      // Profil im Arbeitsordner gelöscht, bevor er geleert wird.
+      final sso = _ssoZu;
+      if (sso != null) {
+        _ssoAbbrechen();
+        await sso.future.timeout(const Duration(seconds: 8), onTimeout: () {});
+      }
       // Zuerst die Plugins: Verbindung zu, Prozess beendet, nach drei
       // Sekunden hart (laufende_plugins.dart).
       await widget.laufendePlugins?.beenden();
@@ -1538,6 +1574,11 @@ class _HauptseiteState extends State<Hauptseite> {
   Future<void> _profilWaehlen(int index) async {
     setState(() {
       _profilIndex = index;
+      // Eine noch laufende Erkennung gehört zum alten Profil: ihr Ergebnis
+      // wird verworfen (_erkennen).
+      _erkennungNr++;
+      _erkannt = null;
+      _erkennt = false;
       _adresse.text = _profil.adresse;
       _benutzer.clear();
       _passwort.clear();
@@ -1554,6 +1595,12 @@ class _HauptseiteState extends State<Hauptseite> {
         identical(_profil, profil);
     if (!await _einrichtungPruefen()) return;
     if (!zielIstAktiv()) return;
+    // Ein SSO-Profil speichert nichts und meldet nie von selbst an (E41). Die
+    // Anmeldeseite wird gelesen, damit sein Knopf ihren Text trägt.
+    if (profil.anmeldeart == Anmeldeart.sso) {
+      unawaited(_erkennen());
+      return;
+    }
     final Anmeldedaten d;
     try {
       final geladen = await gespeicherteAnmeldedatenVerwenden(
@@ -1593,6 +1640,7 @@ class _HauptseiteState extends State<Hauptseite> {
       );
       if (mounted) setState(() => _meldung = d.speicherProblem);
     }
+    if (d.passwort == null) unawaited(_erkennen());
     // Läuft die Anmeldung der übrigen Profile vom Start noch, erst sie
     // abwarten: Sonst ginge dasselbe Passwort zweimal an Moodle, und ein
     // falsches zählte dort doppelt als Fehlversuch (E7).
@@ -1643,6 +1691,7 @@ class _HauptseiteState extends State<Hauptseite> {
       final instanz = widget.instanzErstellen?.call(neuProfil);
       if (instanz == null) return;
       _instanzen.add(instanz);
+      _ssoHaken(instanz);
       _profilIndex = _instanzen.length - 1;
       widget.protokoll.profilnamenZeigen = _mehrere;
       hinzugefuegt = true;
@@ -1711,10 +1760,12 @@ class _HauptseiteState extends State<Hauptseite> {
 
   @override
   void dispose() {
+    _ssoAbbrechen();
     final abo = _fensterAbo;
     if (abo != null) _appFenster()?.removeListener(abo);
     widget.protokoll.removeListener(_aktualisieren);
     _fokusAbo?.cancel();
+    _adressFokus.dispose();
     _adresse.dispose();
     _benutzer.dispose();
     _passwort.dispose();
@@ -1840,6 +1891,142 @@ class _HauptseiteState extends State<Hauptseite> {
     await _mcpStarten();
   }
 
+  /// Läuft eine SSO-Anmeldung, bricht dieser Abschluss sie ab (Knopf „Anmeldung
+  /// abbrechen“); der Browser geht zu.
+  Completer<void>? _ssoAbbruch;
+
+  /// Erfüllt sich, wenn die laufende SSO-Anmeldung vorbei ist (Browser zu,
+  /// Profil gelöscht); null, solange keine läuft. _beenden wartet darauf.
+  Completer<void>? _ssoZu;
+
+  /// Hängt die Fragen der SSO-Sitzung dieser Instanz an die Oberfläche (E41):
+  /// die Warnung vor dem Ablauf und die Bitte, sich nach dem Ablauf im Browser
+  /// neu anzumelden. Beides sind Dialoge der Freigabewarteschlange, nur Maus
+  /// und mit Wartezeit, auf jeder Stufe; sie holen das Fenster nach vorn
+  /// (FreigabeDialoge). Der Browser öffnet sich nie von selbst, nur nach dem
+  /// Klick der Lehrkraft.
+  void _ssoHaken(Instanz instanz) {
+    instanz.moodle.ssoAufrechterhalten = _profilFuer(instanz).anmeldungAufrechterhalten;
+    instanz.moodle.ssoWarnung = (rest, abbruch) => _ssoWarnen(instanz, rest, abbruch);
+    instanz.moodle.ssoAbgelaufenHinweis = (grund, erledigt) => _ssoAbgelaufen(instanz, grund, erledigt);
+  }
+
+  Future<bool> _ssoWarnen(Instanz instanz, Duration rest, Future<void> abbruch) {
+    final minuten = rest.inMinutes < 1 ? 1 : rest.inMinutes;
+    return Freigaben.mitAbbruch(
+      abbruch,
+      () => instanz.freigaben.anfragen(
+        FreigabeAnfrage(
+          titel: 'Moodle-Sitzung läuft bald ab',
+          punkte: [
+            'Ihre Anmeldung bei Moodle läuft in etwa $minuten ${minuten == 1 ? 'Minute' : 'Minuten'} ab.',
+            'Mit „Weiterarbeiten“ verlängert moocp die Sitzung. Sonst müssen Sie sich danach im Browser neu anmelden.',
+          ],
+          vergleich: const [],
+          knopf: 'Weiterarbeiten',
+          ablehnen: 'Später',
+          ohneEntscheidung: 'wird die Sitzung nicht verlängert',
+          ab: Bestaetigungen.keine,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _ssoAbgelaufen(Instanz instanz, String grund, Future<void> erledigt) async {
+    final anmelden = await Freigaben.mitAbbruch(
+      erledigt,
+      () => instanz.freigaben.anfragen(
+        FreigabeAnfrage(
+          titel: 'Sitzung abgelaufen – im Browser anmelden',
+          punkte: [
+            grund,
+            'Wartende Aufträge der KI warten bis zu fünf Minuten auf Ihre Anmeldung. '
+                'Der Browser öffnet sich erst, wenn Sie auf „Im Browser anmelden“ klicken.',
+          ],
+          vergleich: const [],
+          knopf: 'Im Browser anmelden',
+          ablehnen: 'Später',
+          ohneEntscheidung: 'bleibt die Sitzung abgelaufen',
+          ab: Bestaetigungen.keine,
+        ),
+      ),
+    );
+    // Zwischen Frage und Klick kann die Lehrkraft die Anmeldeart gewechselt
+    // haben: Dann gibt es keinen Browser anzubieten.
+    if (!anmelden ||
+        !mounted ||
+        instanz.moodle.angemeldet ||
+        _profilFuer(instanz).anmeldeart != Anmeldeart.sso) {
+      return;
+    }
+    final index = _instanzen.indexOf(instanz);
+    if (index < 0) return;
+    if (index != _profilIndex) await _profilWaehlen(index);
+    if (!mounted) return;
+    await _ssoAnmelden();
+  }
+
+  void _ssoAbbrechen() {
+    final a = _ssoAbbruch;
+    if (a != null && !a.isCompleted) a.complete();
+  }
+
+  /// Öffnet nach dem Klick der Lehrkraft den Browser der App mit der
+  /// Anmeldeseite (E41). Nie beim Start, nie auf einen Auftrag der KI: Die
+  /// Lehrkraft klickt, und sie klickt danach im Browser selbst den Knopf ihres
+  /// Anbieters. Nichts wird gespeichert.
+  Future<void> _ssoAnmelden() async {
+    if (_beschaeftigt || _moodle.angemeldet) return;
+    final instanz = _aktiv;
+    final moodle = instanz.moodle;
+    final profil = _profil;
+    final adresse = _adresse.text.trim();
+    moodle.ssoAufrechterhalten = profil.anmeldungAufrechterhalten;
+    final abbruch = _ssoAbbruch = Completer<void>();
+    final zu = _ssoZu = Completer<void>();
+    setState(() {
+      _beschaeftigt = true;
+      _meldung = 'Der Browser ist offen. Dort den Knopf Ihres Anbieters klicken und anmelden.';
+    });
+    try {
+      final profile = widget.einstellungen.profile.isEmpty
+          ? <Profil>[profil]
+          : List<Profil>.of(widget.einstellungen.profile);
+      final index = profile.indexWhere((p) => p.kennung == profil.kennung);
+      if (index < 0) {
+        profile.add(profil.copyWith(adresse: adresse));
+      } else {
+        profile[index] = profile[index].copyWith(adresse: adresse);
+      }
+      widget.einstellungen.profile = profile;
+      await widget.einstellungen.speichern();
+      instanz.dienst.profil = profil.copyWith(adresse: adresse);
+      await moodle.ssoAnmelden(
+        adresse,
+        starter: ChromeAnmeldeBrowserStarter(
+          arbeitsordner: instanz.dienst.arbeitsordner,
+          protokoll: instanz.dienst.protokoll,
+        ),
+        abbruch: abbruch.future,
+      );
+      await _anmeldeartWechseln(Anmeldeart.sso, nachAnmeldung: instanz);
+      _meldung = 'Im Browser angemeldet.';
+    } on SsoAbgebrochen catch (e) {
+      _meldung = 'Die Anmeldung wurde nicht abgeschlossen (${e.grund.text}).';
+    } on MoodleFehler catch (e) {
+      _meldung = e.meldung;
+    } catch (e) {
+      // Nur der Typ: Ein Fehlertext könnte Adressen des Anbieters enthalten.
+      _meldung = 'Anmeldung fehlgeschlagen (${e.runtimeType}).';
+    } finally {
+      _ssoAbbruch = null;
+      _ssoZu = null;
+      if (!zu.isCompleted) zu.complete();
+      if (mounted) setState(() => _beschaeftigt = false);
+    }
+    await _mcpStarten();
+  }
+
   /// Moodle hat das gespeicherte Passwort abgelehnt: verwerfen, damit kein
   /// weiterer Start und kein weiterer Profilwechsel damit anmeldet. Haken und
   /// Benutzername bleiben; mit einem neuen Passwort und gesetztem Haken
@@ -1866,9 +2053,99 @@ class _HauptseiteState extends State<Hauptseite> {
     }
   }
 
-  void _abmelden() {
-    _moodle.abmelden();
-    setState(() => _meldung = 'Abgemeldet.');
+  /// Liest die Anmeldeseite der Adresse im Feld, wenn die Lehrkraft das Feld
+  /// verlässt (nicht bei jedem Tastendruck), und merkt sich, was sie anbietet.
+  /// Ein Fehler (nicht erreichbar, keine Seite) heißt nur: kein Vorschlag.
+  Future<void> _erkennen() async {
+    final adresse = _adresse.text.trim();
+    final uri = Uri.tryParse(adresse);
+    if (_moodle.angemeldet || _beschaeftigt || uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+      return;
+    }
+    final instanz = _aktiv;
+    final nr = ++_erkennungNr;
+    setState(() => _erkennt = true);
+    Anmeldeseite? gefunden;
+    try {
+      // Eigener Zugang, nicht der des Profils: Eine gleichzeitige Anmeldung
+      // behält ihre Sitzung.
+      gefunden = await MoodleZugang.anmeldeseitePruefen(instanz.dienst.protokoll, adresse);
+    } catch (e) {
+      instanz.dienst.protokoll.eintrag(Art.info, 'Anmeldeseite nicht geprüft (${e.runtimeType})');
+    }
+    // Ein späteres Ergebnis (anderes Profil, andere Adresse, neuere Prüfung) hat Vorrang.
+    if (!mounted || nr != _erkennungNr) return;
+    setState(() {
+      _erkennt = false;
+      _erkannt = identical(_aktiv, instanz) && _adresse.text.trim() == adresse ? gefunden : null;
+    });
+  }
+
+  /// Wechselt die Anmeldeart des aktiven Profils und speichert sie mit dem
+  /// Profil. Auf SSO wechselt es erst nach einer gelungenen Anmeldung im Browser
+  /// ([nachAnmeldung]): Ein Fehlklick oder Abbruch kostet so keine
+  /// gespeicherten Anmeldedaten. Der Wechsel auf SSO löscht sie.
+  Future<void> _anmeldeartWechseln(Anmeldeart art, {Instanz? nachAnmeldung}) async {
+    if (nachAnmeldung != null) {
+      if (!identical(_aktiv, nachAnmeldung) || art == _profil.anmeldeart) return;
+    } else if (_moodle.angemeldet || _beschaeftigt || art == _profil.anmeldeart) {
+      return;
+    }
+    final altesProfil = _profil;
+    // Eine abgelaufene SSO-Sitzung, auf deren Neuanmeldung Aufrufe warten,
+    // endet mit dem Wechsel (E41): Sonst wartete sie weiter auf einen
+    // Browser, den es für diese Anmeldeart nicht mehr gibt.
+    if (_moodle.ssoAbgelaufen) _moodle.abmelden(stillschweigend: true);
+    _profilSetzen(altesProfil.mitAnmeldeart(art));
+    setState(() {
+      _meldung = null;
+      if (art == Anmeldeart.sso) {
+        _passwort.clear();
+        _benutzer.clear();
+        _passwortHerkunft = null;
+        _merken = false;
+      }
+    });
+    try {
+      await widget.einstellungen.speichern();
+    } catch (e) {
+      widget.protokoll.eintrag(Art.fehler, 'Anmeldeart nicht gespeichert (${e.runtimeType})');
+      if (mounted) {
+        setState(() => _meldung = 'Die Anmeldeart konnte nicht gespeichert werden.');
+      }
+    }
+    // Ein SSO-Profil speichert nichts (E41): Gespeichertes geht denselben Weg
+    // wie beim Abwählen von „Anmeldedaten speichern“.
+    if (art == Anmeldeart.sso) {
+      try {
+        await gespeicherteAnmeldedatenFuerSsoLoeschen(altesProfil, _aktiv.dienst.protokoll);
+      } catch (e) {
+        widget.protokoll.eintrag(Art.fehler, 'Anmeldedaten: Speicher nicht erreichbar (${e.runtimeType})');
+      }
+    }
+  }
+
+  Future<void> _aufrechterhaltenAendern(bool an) async {
+    _moodle.ssoAufrechterhalten = an;
+    _profilSetzen(_profil.mitAnmeldeart(_profil.anmeldeart, anmeldungAufrechterhalten: an));
+    setState(() {});
+    await widget.einstellungen.speichern();
+  }
+
+  /// Ersetzt das aktive Profil in den Einstellungen und im Dienst. Beim ersten
+  /// Start gibt es noch kein gespeichertes Profil; dann ist dieses das erste.
+  void _profilSetzen(Profil profil) {
+    widget.einstellungen.profile = widget.einstellungen.profile.isEmpty
+        ? <Profil>[profil]
+        : [for (final x in widget.einstellungen.profile) x.kennung == profil.kennung ? profil : x];
+    _aktiv.dienst.profil = profil;
+  }
+
+  Future<void> _abmelden() async {
+    // Eine SSO-Sitzung endet auch in Moodle (E41); dafür gibt es keinen
+    // Passwortweg, der sie sonst am Leben hielte.
+    await _moodle.abmeldenInMoodle();
+    if (mounted) setState(() => _meldung = 'Abgemeldet.');
   }
 
   @override
@@ -2037,7 +2314,9 @@ class _HauptseiteState extends State<Hauptseite> {
                 _karte('Moodle-Anmeldung', [
                   TextField(
                     controller: _adresse,
+                    focusNode: _adressFokus,
                     onChanged: (_) {
+                      _erkannt = null;
                       if (_fremdesPasswortEntfernen()) setState(() {});
                     },
                     enabled: !_beschaeftigt && !_moodle.angemeldet,
@@ -2046,6 +2325,21 @@ class _HauptseiteState extends State<Hauptseite> {
                       hintText: 'https://…',
                     ),
                   ),
+                  const SizedBox(height: 8),
+                  AnmeldeartBereich(
+                    art: _profil.anmeldeart,
+                    erkannt: _erkannt,
+                    erkennungLaeuft: _erkennt,
+                    gesperrt: _beschaeftigt,
+                    angemeldet: angemeldet,
+                    anmeldungAufrechterhalten: _profil.anmeldungAufrechterhalten,
+                    aufWechsel: _anmeldeartWechseln,
+                    aufAufrechterhalten: _aufrechterhaltenAendern,
+                    aufBrowserAnmelden: _eingerichtet ? _ssoAnmelden : null,
+                    aufAbbrechen: _ssoAbbruch == null ? null : _ssoAbbrechen,
+                    passwortTeil: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                   TextField(
                     controller: _benutzer,
                     decoration: const InputDecoration(
@@ -2095,8 +2389,31 @@ class _HauptseiteState extends State<Hauptseite> {
                             : _anmelden,
                         child: Text(_beschaeftigt ? 'Melde an …' : 'Anmelden'),
                       ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Ohne Haken bleiben Benutzername und Passwort nur im Arbeitsspeicher, solange '
+                    'die App läuft -- für die automatische Neuanmeldung, wenn die Sitzung abläuft. '
+                    'Mit Haken speichert die App sie nach einer erfolgreichen Anmeldung -- den '
+                    'Benutzernamen in ihren Einstellungen, das Passwort '
+                    '${Anmeldedaten.schutz} (${Anmeldedaten.lesbarFuer}) -- und meldet sich beim Start '
+                    'selbst an. Haken weg: beides wird sofort gelöscht. Das Passwort geht nie an '
+                    'die KI und in kein Protokoll.',
+                    style: klein,
+                  ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
                       OutlinedButton(
-                        onPressed: angemeldet ? _abmelden : null,
+                        // Auch bei abgelaufener SSO-Sitzung: Abmelden beendet die wartenden Aufrufe.
+                        onPressed: angemeldet || _moodle.ssoAbgelaufen ? _abmelden : null,
                         child: const Text('Abmelden'),
                       ),
                       // Nur im Testbetrieb: Auf dem Mac ist der Debug-Bau der normale Bau.
@@ -2114,17 +2431,6 @@ class _HauptseiteState extends State<Hauptseite> {
                       padding: const EdgeInsets.only(top: 8),
                       child: Text(_meldung!),
                     ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Ohne Haken bleiben Benutzername und Passwort nur im Arbeitsspeicher, solange '
-                    'die App läuft -- für die automatische Neuanmeldung, wenn die Sitzung abläuft. '
-                    'Mit Haken speichert die App sie nach einer erfolgreichen Anmeldung -- den '
-                    'Benutzernamen in ihren Einstellungen, das Passwort '
-                    '${Anmeldedaten.schutz} (${Anmeldedaten.lesbarFuer}) -- und meldet sich beim Start '
-                    'selbst an. Haken weg: beides wird sofort gelöscht. Das Passwort geht nie an '
-                    'die KI und in kein Protokoll.',
-                    style: klein,
-                  ),
                 ]),
               ],
             ),

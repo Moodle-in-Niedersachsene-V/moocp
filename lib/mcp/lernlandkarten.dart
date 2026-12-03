@@ -36,7 +36,7 @@ extension _Lernlandkarten on McpDienst {
         );
         if (profil.kennung != kennung ||
             moodle.basis != basis ||
-            !moodle.angemeldet) {
+            !moodle.anmeldungBesteht) {
           throw MoodleFehler(
             'Profil oder Instanz hat sich geändert. Zielkontext neu lesen.',
           );
@@ -110,7 +110,7 @@ extension _Lernlandkarten on McpDienst {
     void bindungPruefen() {
       if (profil.kennung != kennung ||
           moodle.basis != basis ||
-          !moodle.angemeldet) {
+          !moodle.anmeldungBesteht) {
         throw MoodleFehler(
           'Profil oder Instanz hat sich geändert. Nichts zugeordnet; neu lesen.',
         );

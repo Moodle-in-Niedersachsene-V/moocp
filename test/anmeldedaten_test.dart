@@ -1,7 +1,7 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/anmeldedaten.dart';
-import 'package:moocp/anmeldung.dart' show Instanz, weitereProfileAnmelden;
+import 'package:moocp/anmeldung.dart' show Instanz, gespeicherteAnmeldedatenFuerSsoLoeschen, weitereProfileAnmelden;
 import 'package:moocp/einstellungen.dart';
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/mcp/mcp_dienst.dart';
@@ -247,6 +247,50 @@ void main() {
         anmelden: (i, adresse, benutzer, passwort) async => gesendet.add('${i.dienst.profil.kennung}|$adresse|$passwort'),
       );
       expect(gesendet, ['q|$a:443/|geheim-q']);
+    });
+
+    test('der Start meldet ein SSO-Profil nie an, auch mit gespeichertem Passwort', () async {
+      Instanz instanz(String kennung, Anmeldeart art) {
+        final protokoll = Protokoll();
+        final freigaben = Freigaben(protokoll);
+        final moodle = MoodleZugang(protokoll);
+        final profil = Profil(kennung: kennung, name: kennung, adresse: a, port: 47811, mcpName: kennung, anmeldeart: art);
+        return Instanz(
+          moodle,
+          freigaben,
+          McpDienst(Einstellungen(), moodle, protokoll, freigaben, 'test-arbeitsordner', profil: profil),
+        );
+      }
+
+      await Anmeldedaten.speichern('e.mustermann', 'geheim-p', adresse: a, kennung: 'p');
+      await Anmeldedaten.speichern('e.mustermann', 'geheim-q', adresse: a, kennung: 'q');
+      final gelesen = <String>[];
+      final gesendet = <String>[];
+      await weitereProfileAnmelden(
+        [instanz('s', Anmeldeart.passwort), instanz('p', Anmeldeart.sso), instanz('q', Anmeldeart.passwort)],
+        sichtbar: instanz('s', Anmeldeart.passwort),
+        laden: (profil) {
+          gelesen.add(profil.kennung);
+          return Anmeldedaten.laden(kennung: profil.kennung, adresse: profil.adresse);
+        },
+        anmelden: (i, adresse, benutzer, passwort) async => gesendet.add(i.dienst.profil.kennung),
+      );
+      expect(gelesen, isNot(contains('p')), reason: 'das Passwort eines SSO-Profils wird nicht einmal gelesen');
+      expect(gesendet, ['q']);
+    });
+
+    test('der Wechsel auf SSO löscht Haken, Benutzername, Passwort und Bindung und sagt es im Protokoll', () async {
+      await Anmeldedaten.speichern('e.mustermann', 'geheim', adresse: a, kennung: 'p');
+      final profil = Profil(kennung: 'p', name: 'p', adresse: a, port: 47811, mcpName: 'p', anmeldeart: Anmeldeart.sso);
+      final protokoll = Protokoll();
+      await gespeicherteAnmeldedatenFuerSsoLoeschen(profil, protokoll);
+      final d = await ladenFuer(a, kennung: 'p');
+      expect(d.merken, isFalse);
+      expect(d.benutzer, isNull);
+      expect(d.passwort, isNull);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getKeys().where((k) => k.contains('herkunft') && k.contains('p')), isEmpty);
+      expect(protokoll.eintraege.map((e) => e.text).join('\n'), contains('Gespeicherte Anmeldedaten gelöscht'));
     });
 
     test('Umbenennen behält die Bindung: sie hängt an der Kennung, nicht am Namen', () async {

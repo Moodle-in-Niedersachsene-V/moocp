@@ -1860,6 +1860,10 @@ Future<(String, bool)> _schreibenMitProbe(
     } on SitzungAbgelaufen {
       vorgang.verwerfen();
       rethrow;
+    } on SsoSitzungAbgelaufen {
+      // Moodle hat das Formular zur Anmeldeseite geschickt: nichts gespeichert.
+      vorgang.verwerfen();
+      rethrow;
     } on SchutzPruefung {
       vorgang.verwerfen();
       rethrow;

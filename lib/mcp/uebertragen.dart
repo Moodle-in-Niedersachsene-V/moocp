@@ -58,7 +58,7 @@ extension _Uebertragung on McpDienst {
     final auftragsInstanz = moodle.basis;
     bool bindungPasst() =>
         profil.kennung == auftragsProfil &&
-        moodle.angemeldet &&
+        moodle.anmeldungBesteht &&
         moodle.basis == auftragsInstanz;
     final ziele = <ZielAngabe>[];
     for (final x in (a['ziele'] as List?) ?? const []) {

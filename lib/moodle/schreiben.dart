@@ -200,6 +200,13 @@ class _SitzungAbgelaufenMitBericht extends SitzungAbgelaufen implements Schreibf
   final Schreibergebnis bericht;
 }
 
+class _SsoSitzungAbgelaufenMitBericht extends SsoSitzungAbgelaufen implements SchreibfehlerMitBericht {
+  _SsoSitzungAbgelaufenMitBericht(this.bericht);
+
+  @override
+  final Schreibergebnis bericht;
+}
+
 class _SchutzPruefungMitBericht extends SchutzPruefung implements SchreibfehlerMitBericht {
   _SchutzPruefungMitBericht(SchutzPruefung fehler, this.bericht) : super(sperre: fehler.sperre);
 
@@ -225,7 +232,9 @@ enum Fehlerfolge {
 /// Ablehnung von Moodle erkennt, meldet sie als [FormularAbgelehnt].
 Fehlerfolge fehlerfolge(Object fehler) => switch (fehler) {
       AnfrageGesperrt() || NichtAngemeldet() || FormularAbgelehnt() => Fehlerfolge.verwerfen,
-      SitzungAbgelaufen() || SchutzPruefung() => Fehlerfolge.weiterreichen,
+      // Unter SSO (E41) kommt statt [SitzungAbgelaufen] die eigene Art: Moodle hat
+      // auf die Anmeldeseite verwiesen, also nichts gespeichert.
+      SitzungAbgelaufen() || SsoSitzungAbgelaufen() || SchutzPruefung() => Fehlerfolge.weiterreichen,
       _ => Fehlerfolge.offenHalten,
     };
 
@@ -376,6 +385,8 @@ Future<Schreibergebnis> _senden<S>(
   switch (fehler) {
     case SitzungAbgelaufen():
       Error.throwWithStackTrace(_SitzungAbgelaufenMitBericht(bericht), fehlerStack!);
+    case SsoSitzungAbgelaufen():
+      Error.throwWithStackTrace(_SsoSitzungAbgelaufenMitBericht(bericht), fehlerStack!);
     case SchutzPruefung():
       Error.throwWithStackTrace(_SchutzPruefungMitBericht(fehler, bericht), fehlerStack!);
     default:

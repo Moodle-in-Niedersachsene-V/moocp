@@ -337,6 +337,18 @@ Future<Map> _rest(MoodleZugang moodle, TestAufbau t, Map<String, String> werte) 
   return j is Map ? j : {};
 }
 
+Future<void> _zufallsfragen(MoodleZugang moodle, Map<String, Object?> werte) async {
+  const name = 'mod_quiz_add_random_questions';
+  try {
+    await moodle.dienst(name, werte);
+  } on MoodleFehler catch (x) {
+    // So meldet [MoodleZugang.dienst] die Fehlerantwort des Dienstes; eine
+    // fehlende oder unlesbare Antwort lautet anders und bleibt unklar (E37).
+    if (x.meldung.startsWith('$name abgelehnt: ')) throw FormularAbgelehnt(x.meldung);
+    rethrow;
+  }
+}
+
 /// Ordnet die Antwort von edit.php auf eine Änderung ein (E37). Nur 403 belegt
 /// eine Ablehnung, ab 500 weiß niemand, ob gespeichert wurde. Alles Übrige
 /// entscheidet die Rückleseprobe; eine Fehlermeldung im HTML belegt nichts.
@@ -520,11 +532,7 @@ Schreibaktion _schritt(_Lauf lauf, Map<String, Object?> a, String beschreibung) 
           }),
         };
         senden = () async {
-          try {
-            await moodle.dienst('mod_quiz_add_random_questions', werte);
-          } on DienstAbgelehnt catch (x) {
-            throw FormularAbgelehnt(x.meldung);
-          }
+          await _zufallsfragen(moodle, werte);
           lauf.offen = (t) {
             final dazu = t.plaetze.length - vorher.plaetze.length;
             lauf.vermerken(dazu == anzahl, 'Zufallsfragen ($dazu statt $anzahl)',

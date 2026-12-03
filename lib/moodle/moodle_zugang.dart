@@ -92,13 +92,6 @@ class NichtAngemeldet extends MoodleFehler {
   NichtAngemeldet() : super('Nicht angemeldet. Bitte in der App anmelden.');
 }
 
-/// Ein Moodle-Dienst hat mit einer Fehlermeldung geantwortet (service.php,
-/// `error`). Anders als eine unlesbare oder fehlende Antwort ist das eine
-/// eindeutige Antwort von Moodle.
-class DienstAbgelehnt extends MoodleFehler {
-  DienstAbgelehnt(super.meldung);
-}
-
 /// Eine Antwort ist größer als die Grenze, die der Aufrufer für Text gesetzt
 /// hat ([MoodleZugang.lesenAls]); gelesen wird nur bis zur Grenze, dann bricht
 /// die Anfrage ab.
@@ -2494,8 +2487,7 @@ class MoodleZugang {
       final zugang = const {'requireloginerror', 'nopermissions', 'requirecapability'}.contains(code)
           ? ' Moodle verweigert dem in moocp angemeldeten Konto den Zugriff. $kontoHinweis'
           : '';
-      final meldung = '$name abgelehnt: ${fehler?['message'] ?? r.text}$zugang';
-      throw fehler != null ? DienstAbgelehnt(meldung) : MoodleFehler(meldung);
+      throw MoodleFehler('$name abgelehnt: ${fehler?['message'] ?? r.text}$zugang');
     }
     throw MoodleFehler('$name: Sitzung nicht wiederherzustellen.');
   }

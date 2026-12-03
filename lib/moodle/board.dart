@@ -29,9 +29,11 @@ import 'package:html/parser.dart' as html_parser;
 
 import '../freigabe.dart';
 import 'formular.dart';
+import 'formular_lesen.dart';
 import 'formular_schreiben.dart';
 import 'kurs.dart';
 import 'moodle_zugang.dart';
+import 'schreiben.dart';
 
 // ---------------------------------------------------------------------------
 // Board
@@ -61,8 +63,10 @@ Future<(int, int)> _boardId(MoodleZugang moodle, int cmid) async {
 Future<List<BoardSpalte>> _board(MoodleZugang moodle, int boardid) async {
   if (moodle.eigeneId == null) await moodle.eigeneIdErmitteln();
   final roh = await moodle.dienst('mod_board_get_board', {'id': boardid, 'ownerid': 0, 'groupid': 0});
+  // Eine leere Liste hieße in der Rückleseprobe „alles gelöscht".
+  if (roh is! List) throw MoodleFehler('Board: unerwartete Antwort.');
   return [
-    for (final s in (roh as List? ?? const []))
+    for (final s in roh)
       if (s is Map)
         BoardSpalte(
           (s['id'] as num).toInt(),
@@ -91,8 +95,46 @@ Future<String> boardLesen(MoodleZugang moodle, int cmid) async {
       'Notizen anderer werden nur gezählt, nie gelesen -- das sind Beiträge einzelner Personen.';
 }
 
-/// Ein Formular unter /mod/board/*_ajax.php: leer holen, füllen, speichern.
-Future<Map> _ajaxFormular(MoodleZugang moodle, String adresse, Map<String, String> werte) async {
+/// Nur die Vorabprüfungen der hier verwendeten Dienste belegen eine Ablehnung.
+/// Moodles external_api::call_external_function prüft Login, sesskey und
+/// Parameter vor dem Aufruf. Board (classes/external) und Kanban
+/// (change_kanban_content, edit_card_form und edit_column_form) prüfen
+/// Kontext und Rechte vor der jeweiligen Änderung.
+/// Der Wrapper fängt auch Fehler nach dem Schreiben als error:true ab.
+/// invalidrecord ist etwa beim Kanban-Kartenformular auch nach
+/// file_save_draft_area_files möglich, vor update_card.
+Future<Object?> _dienstSchreiben(MoodleZugang moodle, String name, Map<String, Object?> args) async {
+  try {
+    return await moodle.dienst(name, args);
+  } on MoodleFehler catch (x) {
+    if (const {
+      'servicerequireslogin',
+      'invalidsesskey',
+      'requireloginerror',
+      'invalidparameter',
+      'nopermissions',
+      'requirecapability',
+    }.contains(x.dienstFehlercode)) {
+      throw FormularAbgelehnt(x.meldung);
+    }
+    rethrow;
+  }
+}
+
+/// Der Fingerabdruck eines Textes aus Moodle: der sichtbare Text und die Ziele
+/// seiner Links und Bilder. Das übrige HTML bleibt außen vor, weil Moodles
+/// Filter darin Kennungen erzeugen können, die sich bei jedem Abruf ändern.
+String _inhaltsStand(String html) {
+  final f = html_parser.parseFragment(html);
+  return [
+    nameNormal(f.text ?? ''),
+    for (final e in f.querySelectorAll('[href], [src]')) e.attributes['href'] ?? e.attributes['src'],
+  ].join('\n');
+}
+
+/// Ein Formular unter /mod/board/*_ajax.php: leer holen und füllen; zurück
+/// kommt das Speichern.
+Future<Future<void> Function()> _ajaxFormular(MoodleZugang moodle, String adresse, Map<String, String> werte) async {
   final leer = jsonDecode((await moodle.senden(adresse, const [])).text) as Map;
   final daten = leer['data'];
   if (daten is! Map || daten['status'] != 'render') throw MoodleFehler('Kein Formular unter ${adresse.split('?').first}.');
@@ -101,72 +143,149 @@ Future<Map> _ajaxFormular(MoodleZugang moodle, String adresse, Map<String, Strin
   for (final e in werte.entries) {
     setze(f, e.key, e.value);
   }
-  final voll = jsonDecode((await moodle.senden(adresse, f)).text) as Map;
-  final d2 = voll['data'];
-  if (d2 is! Map || d2['status'] != 'submitted') throw MoodleFehler('Nicht gespeichert (${adresse.split('?').first}).');
-  return (d2['callbackdata'] as Map?) ?? {};
+  return () async {
+    final voll = jsonDecode((await moodle.senden(adresse, f)).text) as Map;
+    final d2 = voll['data'];
+    final status = d2 is Map ? d2['status'] : null;
+    if (status == 'submitted') return;
+    final meldung = 'Nicht gespeichert (${adresse.split('?').first}).';
+    // Nur das erneut gezeigte Formular belegt, dass nichts gespeichert ist. Eine
+    // Fehlerantwort kann auch nach dem Speichern entstehen.
+    throw status == 'render' ? FormularAbgelehnt(meldung) : MoodleFehler(meldung);
+  };
+}
+
+typedef _BoardStand = ({Formular einstellungen, int boardid, int gruppe, List<BoardSpalte> spalten});
+
+/// Je Aktion der Satz der Freigabe; wirft, wenn sich eine nicht ausführen lässt.
+List<String> _boardPunkte(List<BoardSpalte> spalten, List<Map<String, Object?>> aktionen) {
+  BoardSpalte spalte(Object? id) => spalten.firstWhere((s) => '${s.id}' == '$id',
+      orElse: () => throw MoodleFehler('Spalte $id gibt es nicht. Vorhanden:\n${_boardText(spalten)}'));
+  (int, String, String) eigene(Object? id) => spalten.expand((s) => s.eigene).firstWhere((n) => '${n.$1}' == '$id',
+      orElse: () => throw MoodleFehler('Notiz $id ist keine eigene Notiz -- Notizen anderer ändert und löscht die App nicht.'));
+  return [
+    for (final a in aktionen)
+      switch (a['art']) {
+        'spalte_neu' => 'Neue Spalte „${a['name']}"',
+        'spalte_umbenennen' => 'Spalte „${spalte(a['spalte']).name}" heißt dann „${a['name']}"',
+        'spalte_loeschen' => () {
+            final s = spalte(a['spalte']);
+            if (s.notizen > 0 && a['mit_notizen'] != true) {
+              throw MoodleFehler('Spalte „${s.name}" enthält ${s.notizen} Notizen -- Beiträge von Personen. Nur mit mit_notizen: true.');
+            }
+            return 'Spalte „${s.name}" LÖSCHEN${s.notizen > 0 ? ' samt ${s.notizen} Notizen (auch von anderen)' : ''}';
+          }(),
+        'spalte_verschieben' => 'Spalte „${spalte(a['spalte']).name}" an Position ${a['position']}',
+        'spalte_sperren' => 'Spalte „${spalte(a['spalte']).name}" ${a['gesperrt'] == false ? 'freigeben' : 'sperren'}',
+        'notiz_neu' => 'Eigene Notiz „${a['titel'] ?? ''}" in „${spalte(a['spalte']).name}"',
+        'notiz_aendern' => 'Eigene Notiz „${eigene(a['notiz']).$2}" ändern',
+        'notiz_loeschen' => 'Eigene Notiz „${eigene(a['notiz']).$2}" löschen',
+        _ => throw MoodleFehler('Unbekannte Aktion „${a['art']}". Möglich: spalte_neu, spalte_umbenennen, spalte_loeschen, '
+            'spalte_verschieben, spalte_sperren, notiz_neu, notiz_aendern, notiz_loeschen.'),
+      }
+  ];
+}
+
+/// Worauf sich die Freigabe bezieht: die genannten Spalten und eigenen Notizen
+/// und die Zahl der Notizen in zu löschenden Spalten. Was andere sonst auf das
+/// Board schreiben, zählt nicht -- sonst ließe es sich nicht ändern, während
+/// eine Klasse daran arbeitet.
+Map<String, String> _boardStand(_BoardStand s, List<Map<String, Object?>> aktionen) {
+  final m = {'board': '${s.boardid}/${s.gruppe}'};
+  for (final a in aktionen) {
+    final art = '${a['art']}';
+    if (art == 'notiz_aendern' || art == 'notiz_loeschen') {
+      final n = s.spalten.expand((x) => x.eigene).where((n) => '${n.$1}' == '${a['notiz']}').firstOrNull;
+      m['notiz ${a['notiz']}'] = n == null ? 'fehlt' : jsonEncode([n.$2, _inhaltsStand(n.$3)]);
+    } else if (art != 'spalte_neu') {
+      final x = s.spalten.where((x) => '${x.id}' == '${a['spalte']}').firstOrNull;
+      m['spalte ${a['spalte']}'] = x?.name ?? 'fehlt';
+      if (art == 'spalte_loeschen') m['notizen in Spalte ${a['spalte']}'] = '${x?.notizen}';
+      if (art == 'spalte_sperren') m['Sperre der Spalte ${a['spalte']}'] = '${x?.gesperrt}';
+      if (art == 'spalte_verschieben') m['Reihenfolge der Spalten'] = s.spalten.map((x) => x.id).join(',');
+    }
+  }
+  return m;
+}
+
+/// Bereitet eine Aktion vor und gibt ihr Senden zurück (siehe [Schreibaktion]).
+Future<Future<void> Function()> _boardSchritt(MoodleZugang moodle, _BoardStand s, Map<String, Object?> a) async {
+  int? zahl(String feld) => a[feld] is num ? (a[feld] as num).toInt() : null;
+  Future<Future<void> Function()> dienst(String name, Map<String, Object?> args) async {
+    await moodle.sesskey();
+    return () async => await _dienstSchreiben(moodle, name, args);
+  }
+
+  switch (a['art']) {
+    case 'spalte_neu':
+      return _ajaxFormular(moodle, '/mod/board/column_create_ajax.php?boardid=${s.boardid}', {'name': '${a['name']}'});
+    case 'spalte_umbenennen':
+      return _ajaxFormular(moodle, '/mod/board/column_update_ajax.php?id=${zahl('spalte')}', {'name': '${a['name']}'});
+    case 'spalte_loeschen':
+      return dienst('mod_board_delete_column', {'id': zahl('spalte')});
+    case 'spalte_verschieben':
+      return dienst('mod_board_move_column', {'id': zahl('spalte'), 'sortorder': zahl('position') ?? 0});
+    case 'spalte_sperren':
+      return dienst('mod_board_lock_column', {'id': zahl('spalte'), 'status': a['gesperrt'] != false});
+    case 'notiz_neu':
+      return _ajaxFormular(moodle, '/mod/board/note_create_ajax.php?columnid=${zahl('spalte')}&ownerid=0&groupid=${s.gruppe}',
+          {'heading': '${a['titel'] ?? ''}', 'content': '${a['inhalt'] ?? ''}', 'mediatype': '0'});
+    case 'notiz_aendern':
+      final alt = s.spalten.expand((x) => x.eigene).firstWhere((n) => '${n.$1}' == '${a['notiz']}');
+      return _ajaxFormular(moodle, '/mod/board/note_update_ajax.php?id=${zahl('notiz')}',
+          {'heading': '${a['titel'] ?? alt.$2}', 'content': '${a['inhalt'] ?? alt.$3}', 'mediatype': '0'});
+    default: // notiz_loeschen; Unbekanntes weist schon die Freigabe ab.
+      return dienst('mod_board_delete_note', {'id': zahl('notiz')});
+  }
 }
 
 Future<String> boardAendern(MoodleZugang moodle, Freigaben freigaben,
     {required int cmid, required String name, required List<Map<String, Object?>> aktionen}) async {
-  final (boardid, gruppe) = await _boardId(moodle, cmid);
-  final vorher = await _board(moodle, boardid);
-  final f0 = await formularHolen(moodle, '/course/modedit.php?update=$cmid');
-  nameBestaetigen(name, f0.name, 'cmid $cmid');
-  BoardSpalte spalte(Object? id) => vorher.firstWhere((s) => '${s.id}' == '$id',
-      orElse: () => throw MoodleFehler('Spalte $id gibt es nicht. Vorhanden:\n${_boardText(vorher)}'));
-  (int, String, String) eigene(Object? id) => vorher.expand((s) => s.eigene).firstWhere((n) => '${n.$1}' == '$id',
-      orElse: () => throw MoodleFehler('Notiz $id ist keine eigene Notiz -- Notizen anderer ändert und löscht die App nicht.'));
-  final punkte = <String>['Board „${f0.name}" (cmid $cmid${f0.kurs == null ? '' : ', ${await kursBezeichnung(moodle, f0.kurs!)}'})'];
-  for (final a in aktionen) {
-    punkte.add(switch (a['art']) {
-      'spalte_neu' => 'Neue Spalte „${a['name']}"',
-      'spalte_umbenennen' => 'Spalte „${spalte(a['spalte']).name}" heißt dann „${a['name']}"',
-      'spalte_loeschen' => () {
-          final s = spalte(a['spalte']);
-          if (s.notizen > 0 && a['mit_notizen'] != true) {
-            throw MoodleFehler('Spalte „${s.name}" enthält ${s.notizen} Notizen -- Beiträge von Personen. Nur mit mit_notizen: true.');
-          }
-          return 'Spalte „${s.name}" LÖSCHEN${s.notizen > 0 ? ' samt ${s.notizen} Notizen (auch von anderen)' : ''}';
-        }(),
-      'spalte_verschieben' => 'Spalte „${spalte(a['spalte']).name}" an Position ${a['position']}',
-      'spalte_sperren' => 'Spalte „${spalte(a['spalte']).name}" ${a['gesperrt'] == false ? 'freigeben' : 'sperren'}',
-      'notiz_neu' => 'Eigene Notiz „${a['titel'] ?? ''}" in „${spalte(a['spalte']).name}"',
-      'notiz_aendern' => 'Eigene Notiz „${eigene(a['notiz']).$2}" ändern',
-      'notiz_loeschen' => 'Eigene Notiz „${eigene(a['notiz']).$2}" löschen',
-      _ => throw MoodleFehler('Unbekannte Aktion „${a['art']}". Möglich: spalte_neu, spalte_umbenennen, spalte_loeschen, '
-          'spalte_verschieben, spalte_sperren, notiz_neu, notiz_aendern, notiz_loeschen.'),
-    });
-  }
-  final ja = await freigaben.anfragen(FreigabeAnfrage(
-      titel: 'Board ändern?', punkte: punkte, vergleich: const [], knopf: 'Ändern', ab: await fuellenAb(moodle, f0.kurs, [cmid])));
-  if (!ja) return 'Nicht geändert: in der App abgelehnt oder nicht rechtzeitig freigegeben.';
-  for (final a in aktionen) {
-    final id = (a['spalte'] ?? a['notiz']) is num ? ((a['spalte'] ?? a['notiz']) as num).toInt() : null;
-    switch (a['art']) {
-      case 'spalte_neu':
-        await _ajaxFormular(moodle, '/mod/board/column_create_ajax.php?boardid=$boardid', {'name': '${a['name']}'});
-      case 'spalte_umbenennen':
-        await _ajaxFormular(moodle, '/mod/board/column_update_ajax.php?id=$id', {'name': '${a['name']}'});
-      case 'spalte_loeschen':
-        await moodle.dienst('mod_board_delete_column', {'id': id});
-      case 'spalte_verschieben':
-        await moodle.dienst('mod_board_move_column', {'id': id, 'sortorder': (a['position'] as num?)?.toInt() ?? 0});
-      case 'spalte_sperren':
-        await moodle.dienst('mod_board_lock_column', {'id': id, 'status': a['gesperrt'] != false});
-      case 'notiz_neu':
-        await _ajaxFormular(moodle, '/mod/board/note_create_ajax.php?columnid=$id&ownerid=0&groupid=$gruppe',
-            {'heading': '${a['titel'] ?? ''}', 'content': '${a['inhalt'] ?? ''}', 'mediatype': '0'});
-      case 'notiz_aendern':
-        final alt = eigene(id);
-        await _ajaxFormular(moodle, '/mod/board/note_update_ajax.php?id=$id',
-            {'heading': '${a['titel'] ?? alt.$2}', 'content': '${a['inhalt'] ?? alt.$3}', 'mediatype': '0'});
-      case 'notiz_loeschen':
-        await moodle.dienst('mod_board_delete_note', {'id': id});
-    }
-  }
-  final nachher = await _board(moodle, boardid);
-  return 'Ausgeführt. ${boardPruefen(aktionen, vorher, nachher).text}\nJetzt:\n${_boardText(nachher)}';
+  if (aktionen.isEmpty) throw MoodleFehler('Keine Aktion genannt -- nichts geändert.');
+  List<BoardSpalte>? nachher;
+  Probe? probe;
+  final ergebnis = await schreibvorgang(
+    moodle,
+    freigaben,
+    Schreibauftrag<_BoardStand>(
+      ziel: Formularziel.inhalt(cmid),
+      name: NameGeprueft(genannt: name, inMoodle: (s) => s.einstellungen.name, was: 'cmid $cmid'),
+      lesen: () async {
+        final (boardid, gruppe) = await _boardId(moodle, cmid);
+        final spalten = await _board(moodle, boardid);
+        final f0 = await formularHolen(moodle, '/course/modedit.php?update=$cmid');
+        return (einstellungen: f0, boardid: boardid, gruppe: gruppe, spalten: spalten);
+      },
+      stand: (s) => _boardStand(s, aktionen),
+      zielstand: (_) => {'aktionen': jsonEncode(aktionen)},
+      anfrage: (s) async {
+        final punkte = _boardPunkte(s.spalten, aktionen);
+        final f0 = s.einstellungen;
+        return FreigabeAnfrage(
+          titel: 'Board ändern?',
+          punkte: [
+            'Board „${f0.name}" (cmid $cmid${f0.kurs == null ? '' : ', ${await kursBezeichnung(moodle, f0.kurs!)}'})',
+            ...punkte,
+          ],
+          vergleich: const [],
+          knopf: 'Ändern',
+          ab: await fuellenAb(moodle, f0.kurs, [cmid]),
+        );
+      },
+      aktionen: (s) {
+        final punkte = _boardPunkte(s.spalten, aktionen);
+        return [for (final (i, a) in aktionen.indexed) Schreibaktion(punkte[i], () => _boardSchritt(moodle, s, a))];
+      },
+      pruefen: (s) async {
+        final gelesen = nachher = await _board(moodle, s.boardid);
+        final p = probe = boardPruefen(aktionen, s.spalten, gelesen);
+        return Rueckprobe(abweichungen: p.abweichend);
+      },
+      meldung: (_, _) => 'Rückleseprobe: ${probe!.gleich} von ${probe!.gesamt} Prüfungen gleich.',
+      nachsatz: (_) => nachher == null ? null : 'Jetzt:\n${_boardText(nachher!)}',
+    ),
+  );
+  return ergebnis.text;
 }
 
 /// Text ohne Auszeichnung und mit einfachen Leerzeichen -- so vergleicht die
@@ -318,8 +437,10 @@ Future<String> kanbanLesen(MoodleZugang moodle, int cmid) async {
       'Ersteller und Zuweisungen liest die App nicht; [vergeben] sagt nur, dass jemand zugewiesen ist.';
 }
 
-Future<void> _dynForm(MoodleZugang moodle, String klasse, Map<String, Object?> parameter, Map<String, String> werte) async {
-  final laden = await moodle.dienst('core_form_dynamic_form', {
+/// Ein dynamisches Formular: laden und füllen; zurück kommt das Speichern.
+Future<Future<void> Function()> _dynForm(
+    MoodleZugang moodle, String klasse, Map<String, Object?> parameter, Map<String, String> werte) async {
+  final laden = await _dienstSchreiben(moodle, 'core_form_dynamic_form', {
     'form': klasse,
     'formdata': parameter.entries.map((e) => '${Uri.encodeQueryComponent(e.key)}=${Uri.encodeQueryComponent('${e.value}')}').join('&'),
   });
@@ -328,100 +449,230 @@ Future<void> _dynForm(MoodleZugang moodle, String klasse, Map<String, Object?> p
   for (final e in werte.entries) {
     setze(f, e.key, e.value);
   }
-  final a = await moodle.dienst('core_form_dynamic_form', {
-    'form': klasse,
-    'formdata': f.map((e) => '${Uri.encodeQueryComponent(e.key)}=${Uri.encodeQueryComponent(e.value)}').join('&'),
+  return () async {
+    final a = await _dienstSchreiben(moodle, 'core_form_dynamic_form', {
+      'form': klasse,
+      'formdata': f.map((e) => '${Uri.encodeQueryComponent(e.key)}=${Uri.encodeQueryComponent(e.value)}').join('&'),
+    });
+    if (a is Map && a['submitted'] == true) return;
+    final meldung = 'Formular $klasse hat nicht gespeichert -- meist ein Pflichtfeld.';
+    throw a is Map && a['submitted'] == false ? FormularAbgelehnt(meldung) : MoodleFehler(meldung);
+  };
+}
+
+typedef _KanbanListe = List<(int, String, List<KanbanKarte>)>;
+typedef _KanbanStand = ({Formular einstellungen, int boardid, _KanbanListe spalten});
+
+/// Je Aktion der Satz der Freigabe; wirft, wenn sich eine nicht ausführen lässt.
+List<String> _kanbanPunkte(_KanbanListe spalten, List<Map<String, Object?>> aktionen) {
+  String sp(Object? id) =>
+      spalten.where((s) => '${s.$1}' == '$id').firstOrNull?.$2 ??
+      (throw MoodleFehler('Spalte $id gibt es nicht.\n${_kanbanText(spalten)}'));
+  KanbanKarte ka(Object? id) => spalten.expand((s) => s.$3).firstWhere((k) => '${k.id}' == '$id',
+      orElse: () => throw MoodleFehler('Karte $id gibt es nicht.\n${_kanbanText(spalten)}'));
+  // Wo jede Karte nach den bisherigen Aktionen dieses Aufrufs liegt -- eine
+  // Spalte, deren Karten vorher gelöscht oder verschoben werden, ist leer.
+  final lage = <String, String?>{
+    for (final s in spalten)
+      for (final k in s.$3) '${k.id}': '${s.$1}'
+  };
+  return [
+    for (final a in aktionen)
+      () {
+        if (a['art'] == 'karte_loeschen') lage['${a['karte']}'] = null;
+        if (a['art'] == 'karte_verschieben') lage['${a['karte']}'] = '${a['spalte']}';
+        return switch (a['art']) {
+          'spalte_neu' => 'Neue Spalte „${a['titel']}"',
+          'spalte_umbenennen' => 'Spalte „${sp(a['spalte'])}" heißt dann „${a['titel']}"',
+          'spalte_loeschen' => () {
+              final karten = lage.values.where((s) => s == '${a['spalte']}').length;
+              if (karten > 0 && a['mit_karten'] != true) {
+                throw MoodleFehler('Spalte „${sp(a['spalte'])}" enthält $karten Karten -- nur mit mit_karten: true.');
+              }
+              return 'Spalte „${sp(a['spalte'])}" LÖSCHEN${karten > 0 ? ' samt $karten Karten' : ''}';
+            }(),
+          'spalte_verschieben' => 'Spalte „${sp(a['spalte'])}" hinter ${a['nach'] == 0 || a['nach'] == null ? 'den Anfang' : '„${sp(a['nach'])}"'}',
+          'karte_neu' => 'Neue Karte „${a['titel']}" in „${sp(a['spalte'])}"',
+          'karte_aendern' => 'Karte „${ka(a['karte']).titel}" ändern',
+          'karte_loeschen' => 'Karte „${ka(a['karte']).titel}" löschen',
+          'karte_verschieben' => 'Karte „${ka(a['karte']).titel}" nach „${sp(a['spalte'])}"'
+              '${a['nach'] == null || a['nach'] == 0 ? '' : ' hinter Karte ${a['nach']}'}',
+          _ => throw MoodleFehler('Unbekannte Aktion „${a['art']}". Möglich: spalte_neu, spalte_umbenennen, spalte_loeschen, '
+              'spalte_verschieben, karte_neu, karte_aendern, karte_loeschen, karte_verschieben.'),
+        };
+      }()
+  ];
+}
+
+/// Worauf sich die Freigabe bezieht, wie beim Board: die genannten Spalten und
+/// Karten und die Zahl der Karten in zu löschenden Spalten. Von Karten, deren
+/// Inhalt überschrieben oder gelöscht wird, zählt auch die Beschreibung.
+Map<String, String> _kanbanStand(_KanbanStand s, List<Map<String, Object?>> aktionen) {
+  final m = {'board': '${s.boardid}'};
+  final karten = {for (final spalte in s.spalten) for (final k in spalte.$3) '${k.id}': k};
+  void spalte(Object? id) => m['spalte $id'] = s.spalten.where((x) => '${x.$1}' == '$id').firstOrNull?.$2 ?? 'fehlt';
+  for (final a in aktionen) {
+    final art = '${a['art']}';
+    if (art.startsWith('karte_') && art != 'karte_neu') {
+      final k = karten['${a['karte']}'];
+      m['karte ${a['karte']}'] = k?.titel ?? 'fehlt';
+      if (art != 'karte_verschieben') m['Beschreibung der Karte ${a['karte']}'] = _inhaltsStand(k?.beschreibung ?? '');
+    }
+    if (art != 'spalte_neu' && a['spalte'] != null) spalte(a['spalte']);
+    if (art == 'spalte_verschieben' && a['nach'] != null && a['nach'] != 0) spalte(a['nach']);
+    if (art == 'karte_verschieben' && a['nach'] != null && a['nach'] != 0) {
+      final ziel = karten['${a['nach']}'];
+      m['Zielkarte ${a['nach']}'] = jsonEncode([ziel?.spalte, ziel?.titel]);
+    }
+    if (art == 'spalte_loeschen') {
+      m['Karten in Spalte ${a['spalte']}'] = '${s.spalten.where((x) => '${x.$1}' == '${a['spalte']}').firstOrNull?.$3.length}';
+    }
+  }
+  return m;
+}
+
+/// change_kanban_content::add_card/add_column liefern die eigenen Änderungen
+/// als JSON-String in update. updateformatter::put schreibt name, action und
+/// fields.id. Beim Anlegen einer Karte kommt auch ein Update ihrer Spalte.
+int? _kanbanNeueId(Object? antwort, String sammlung) {
+  if (antwort case {'update': String update}) {
+    Object? meldungen;
+    try {
+      meldungen = jsonDecode(update);
+    } on FormatException {
+      return null;
+    }
+    if (meldungen is List) {
+      final passende = [
+        for (final m in meldungen)
+          if (m case {'name': String name, 'action': 'put'} when name == sammlung) m,
+      ];
+      if (passende case [{'fields': {'id': int id}}] when id > 0) return id;
+    }
+  }
+  return null;
+}
+
+/// Eine Aktion von kanban_aendern.
+Schreibaktion _kanbanAktion(MoodleZugang moodle, int cmid, int b, String beschreibung, Map<String, Object?> a,
+    void Function(int) angelegt) {
+  int zahl(Object? x) => (x as num?)?.toInt() ?? 0;
+  Map<String, String> karte() => {
+        if (a['titel'] != null) 'title': '${a['titel']}',
+        if (a['beschreibung'] != null) 'description_editor[text]': '${a['beschreibung']}',
+        if (a['beschreibung'] != null) 'description_editor[format]': '1',
+      };
+  Future<Future<void> Function()> spalteBenennen(int id) =>
+      _dynForm(moodle, r'mod_kanban\form\edit_column_form', {'id': id, 'boardid': b, 'cmid': cmid}, {'title': '${a['titel']}'});
+  Future<Future<void> Function()> karteFuellen(int id) => _dynForm(
+      moodle, r'mod_kanban\form\edit_card_form', {'id': id, 'boardid': b, 'cmid': cmid, 'groupid': 0, 'userid': 0}, karte());
+  Future<Object?> aktion(String was, Map<String, Object?> data) =>
+      _dienstSchreiben(moodle, 'mod_kanban_$was', {'cmid': cmid, 'boardid': b, 'data': data});
+  Future<Future<void> Function()> dienst(String was, Map<String, Object?> data) async {
+    await moodle.sesskey();
+    return () async => await aktion(was, data);
+  }
+
+  late final Schreibaktion schritt;
+
+  /// Anlegen und Benennen sind zwei Schreibschritte. Ohne eindeutige ID hält
+  /// die App vor dem zweiten an: Neue Objekte könnten von anderen stammen.
+  Future<Future<void> Function()> anlegen(String was, Map<String, Object?> data, String neues, String sammlung,
+      Future<Future<void> Function()> Function(int) fuellen) async {
+    await moodle.sesskey();
+    return () async {
+      final antwort = await aktion(was, data);
+      schritt.teilweise = true;
+      final id = _kanbanNeueId(antwort, sammlung);
+      if (id == null) {
+        throw AnfrageGesperrt('$neues ließ sich nicht eindeutig zuordnen. Das Formular wurde nicht gespeichert.');
+      }
+      angelegt(id);
+      Future<void> Function() speichern;
+      try {
+        speichern = await fuellen(id);
+      } on MoodleFehler catch (x) {
+        // Bis hier wurde nur gelesen. E34 wird mit Teilbericht weitergereicht.
+        if (fehlerfolge(x) != Fehlerfolge.offenHalten) rethrow;
+        throw AnfrageGesperrt(x.meldung);
+      }
+      await speichern();
+    };
+  }
+
+  return schritt = Schreibaktion(beschreibung, () async {
+    switch (a['art']) {
+      case 'spalte_neu':
+        final nach = a['nach'] == null ? (await _kanban(moodle, cmid, b)).lastOrNull?.$1 ?? 0 : zahl(a['nach']);
+        return anlegen('add_column', {'aftercol': nach}, 'Die neue Spalte', 'columns', spalteBenennen);
+      case 'spalte_umbenennen':
+        return spalteBenennen(zahl(a['spalte']));
+      case 'spalte_loeschen':
+        return dienst('delete_column', {'columnid': zahl(a['spalte'])});
+      case 'spalte_verschieben':
+        return dienst('move_column', {'columnid': zahl(a['spalte']), 'aftercol': zahl(a['nach'])});
+      case 'karte_neu':
+        return anlegen('add_card', {'columnid': zahl(a['spalte']), 'aftercard': 0}, 'Die neue Karte', 'cards', karteFuellen);
+      case 'karte_aendern':
+        return karteFuellen(zahl(a['karte']));
+      case 'karte_loeschen':
+        return dienst('delete_card', {'cardid': zahl(a['karte'])});
+      default: // karte_verschieben; Unbekanntes weist schon die Freigabe ab.
+        return dienst('move_card', {'cardid': zahl(a['karte']), 'columnid': zahl(a['spalte']), 'aftercard': zahl(a['nach'])});
+    }
   });
-  if (a is! Map || a['submitted'] != true) throw MoodleFehler('Formular $klasse hat nicht gespeichert -- meist ein Pflichtfeld.');
 }
 
 Future<String> kanbanAendern(MoodleZugang moodle, Freigaben freigaben,
     {required int cmid, required String name, required List<Map<String, Object?>> aktionen}) async {
-  final b = await _kanbanId(moodle, cmid);
-  final vorher = await _kanban(moodle, cmid, b);
-  final f0 = await formularHolen(moodle, '/course/modedit.php?update=$cmid');
-  nameBestaetigen(name, f0.name, 'cmid $cmid');
-  String sp(Object? id) =>
-      vorher.where((s) => '${s.$1}' == '$id').firstOrNull?.$2 ?? (throw MoodleFehler('Spalte $id gibt es nicht.\n${_kanbanText(vorher)}'));
-  KanbanKarte ka(Object? id) => vorher.expand((s) => s.$3).firstWhere((k) => '${k.id}' == '$id',
-      orElse: () => throw MoodleFehler('Karte $id gibt es nicht.\n${_kanbanText(vorher)}'));
-  final punkte = <String>['Kanban-Board „${f0.name}" (cmid $cmid${f0.kurs == null ? '' : ', ${await kursBezeichnung(moodle, f0.kurs!)}'})'];
-  // Wo jede Karte nach den bisherigen Aktionen dieses Aufrufs liegt -- eine
-  // Spalte, deren Karten vorher gelöscht oder verschoben werden, ist leer.
-  final lage = <String, String?>{
-    for (final s in vorher)
-      for (final k in s.$3) '${k.id}': '${s.$1}'
-  };
-  for (final a in aktionen) {
-    if (a['art'] == 'karte_loeschen') lage['${a['karte']}'] = null;
-    if (a['art'] == 'karte_verschieben') lage['${a['karte']}'] = '${a['spalte']}';
-    punkte.add(switch (a['art']) {
-      'spalte_neu' => 'Neue Spalte „${a['titel']}"',
-      'spalte_umbenennen' => 'Spalte „${sp(a['spalte'])}" heißt dann „${a['titel']}"',
-      'spalte_loeschen' => () {
-          final karten = lage.values.where((s) => s == '${a['spalte']}').length;
-          if (karten > 0 && a['mit_karten'] != true) {
-            throw MoodleFehler('Spalte „${sp(a['spalte'])}" enthält $karten Karten -- nur mit mit_karten: true.');
-          }
-          return 'Spalte „${sp(a['spalte'])}" LÖSCHEN${karten > 0 ? ' samt $karten Karten' : ''}';
-        }(),
-      'spalte_verschieben' => 'Spalte „${sp(a['spalte'])}" hinter ${a['nach'] == 0 || a['nach'] == null ? 'den Anfang' : '„${sp(a['nach'])}"'}',
-      'karte_neu' => 'Neue Karte „${a['titel']}" in „${sp(a['spalte'])}"',
-      'karte_aendern' => 'Karte „${ka(a['karte']).titel}" ändern',
-      'karte_loeschen' => 'Karte „${ka(a['karte']).titel}" löschen',
-      'karte_verschieben' => 'Karte „${ka(a['karte']).titel}" nach „${sp(a['spalte'])}"',
-      _ => throw MoodleFehler('Unbekannte Aktion „${a['art']}". Möglich: spalte_neu, spalte_umbenennen, spalte_loeschen, '
-          'spalte_verschieben, karte_neu, karte_aendern, karte_loeschen, karte_verschieben.'),
-    });
-  }
-  final ja = await freigaben.anfragen(FreigabeAnfrage(
-      titel: 'Kanban-Board ändern?', punkte: punkte, vergleich: const [], knopf: 'Ändern', ab: await fuellenAb(moodle, f0.kurs, [cmid])));
-  if (!ja) return 'Nicht geändert: in der App abgelehnt oder nicht rechtzeitig freigegeben.';
-  Future<Object?> aktion(String was, Map<String, Object?> data) =>
-      moodle.dienst('mod_kanban_$was', {'cmid': cmid, 'boardid': b, 'data': data});
-  int zahl(Object? x) => (x as num?)?.toInt() ?? 0;
-  for (final a in aktionen) {
-    final jetzt = await _kanban(moodle, cmid, b);
-    switch (a['art']) {
-      case 'spalte_neu':
-        await aktion('add_column', {'aftercol': a['nach'] == null ? (jetzt.isEmpty ? 0 : jetzt.last.$1) : zahl(a['nach'])});
-        final neu = (await _kanban(moodle, cmid, b)).where((s) => !jetzt.any((v) => v.$1 == s.$1)).toList();
-        if (neu.length != 1) throw MoodleFehler('Die neue Spalte ist nicht eindeutig angekommen.');
-        await _dynForm(moodle, r'mod_kanban\form\edit_column_form', {'id': neu.single.$1, 'boardid': b, 'cmid': cmid},
-            {'title': '${a['titel']}'});
-      case 'spalte_umbenennen':
-        await _dynForm(moodle, r'mod_kanban\form\edit_column_form', {'id': zahl(a['spalte']), 'boardid': b, 'cmid': cmid},
-            {'title': '${a['titel']}'});
-      case 'spalte_loeschen':
-        await aktion('delete_column', {'columnid': zahl(a['spalte'])});
-      case 'spalte_verschieben':
-        await aktion('move_column', {'columnid': zahl(a['spalte']), 'aftercol': zahl(a['nach'])});
-      case 'karte_neu':
-        await aktion('add_card', {'columnid': zahl(a['spalte']), 'aftercard': 0});
-        final alle = jetzt.expand((s) => s.$3).map((k) => k.id).toSet();
-        final neu = (await _kanban(moodle, cmid, b)).expand((s) => s.$3).where((k) => !alle.contains(k.id)).toList();
-        if (neu.length != 1) throw MoodleFehler('Die neue Karte ist nicht eindeutig angekommen.');
-        await _dynForm(moodle, r'mod_kanban\form\edit_card_form',
-            {'id': neu.single.id, 'boardid': b, 'cmid': cmid, 'groupid': 0, 'userid': 0}, {
-          'title': '${a['titel']}',
-          if (a['beschreibung'] != null) 'description_editor[text]': '${a['beschreibung']}',
-          if (a['beschreibung'] != null) 'description_editor[format]': '1',
-        });
-      case 'karte_aendern':
-        await _dynForm(moodle, r'mod_kanban\form\edit_card_form',
-            {'id': zahl(a['karte']), 'boardid': b, 'cmid': cmid, 'groupid': 0, 'userid': 0}, {
-          if (a['titel'] != null) 'title': '${a['titel']}',
-          if (a['beschreibung'] != null) 'description_editor[text]': '${a['beschreibung']}',
-          if (a['beschreibung'] != null) 'description_editor[format]': '1',
-        });
-      case 'karte_loeschen':
-        await aktion('delete_card', {'cardid': zahl(a['karte'])});
-      case 'karte_verschieben':
-        await aktion('move_card', {'cardid': zahl(a['karte']), 'columnid': zahl(a['spalte']), 'aftercard': zahl(a['nach'])});
-    }
-  }
-  final nachher = await _kanban(moodle, cmid, b);
-  return 'Ausgeführt. ${kanbanPruefen(aktionen, vorher, nachher).text}\nJetzt:\n${_kanbanText(nachher)}';
+  if (aktionen.isEmpty) throw MoodleFehler('Keine Aktion genannt -- nichts geändert.');
+  _KanbanListe? nachher;
+  final angelegt = <int, int>{};
+  Probe? probe;
+  final ergebnis = await schreibvorgang(
+    moodle,
+    freigaben,
+    Schreibauftrag<_KanbanStand>(
+      ziel: Formularziel.inhalt(cmid),
+      name: NameGeprueft(genannt: name, inMoodle: (s) => s.einstellungen.name, was: 'cmid $cmid'),
+      lesen: () async {
+        final b = await _kanbanId(moodle, cmid);
+        final spalten = await _kanban(moodle, cmid, b);
+        final f0 = await formularHolen(moodle, '/course/modedit.php?update=$cmid');
+        return (einstellungen: f0, boardid: b, spalten: spalten);
+      },
+      stand: (s) => _kanbanStand(s, aktionen),
+      zielstand: (_) => {'aktionen': jsonEncode(aktionen)},
+      anfrage: (s) async {
+        final punkte = _kanbanPunkte(s.spalten, aktionen);
+        final f0 = s.einstellungen;
+        return FreigabeAnfrage(
+          titel: 'Kanban-Board ändern?',
+          punkte: [
+            'Kanban-Board „${f0.name}" (cmid $cmid${f0.kurs == null ? '' : ', ${await kursBezeichnung(moodle, f0.kurs!)}'})',
+            ...punkte,
+          ],
+          vergleich: const [],
+          knopf: 'Ändern',
+          ab: await fuellenAb(moodle, f0.kurs, [cmid]),
+        );
+      },
+      aktionen: (s) {
+        final punkte = _kanbanPunkte(s.spalten, aktionen);
+        return [
+          for (final (i, a) in aktionen.indexed) _kanbanAktion(moodle, cmid, s.boardid, punkte[i], a, (id) => angelegt[i] = id),
+        ];
+      },
+      pruefen: (s) async {
+        final gelesen = nachher = await _kanban(moodle, cmid, s.boardid);
+        final p = probe = kanbanPruefen(aktionen, s.spalten, gelesen, angelegt: angelegt);
+        return Rueckprobe(abweichungen: p.abweichend);
+      },
+      meldung: (_, _) => 'Rückleseprobe: ${probe!.gleich} von ${probe!.gesamt} Prüfungen gleich.',
+      nachsatz: (_) => nachher == null ? null : 'Jetzt:\n${_kanbanText(nachher!)}',
+    ),
+  );
+  return ergebnis.text;
 }
 
 /// Rückleseprobe von kanban_aendern, wie [boardPruefen]: der Endstand gegen
@@ -430,7 +681,7 @@ Future<String> kanbanAendern(MoodleZugang moodle, Freigaben freigaben,
 /// Karten). Löscht eine spätere Aktion das `nach`-Ziel, bleibt nur zu prüfen,
 /// ob die Karte in der Spalte steht.
 Probe kanbanPruefen(List<Map<String, Object?>> aktionen, List<(int, String, List<KanbanKarte>)> vorher,
-    List<(int, String, List<KanbanKarte>)> nachher) {
+    List<(int, String, List<KanbanKarte>)> nachher, {Map<int, int> angelegt = const {}}) {
   final probe = Probe();
   final ids = [for (final s in nachher) '${s.$1}'];
   (int, String, List<KanbanKarte>)? spalte(Object? id) => nachher.where((s) => '${s.$1}' == '$id').firstOrNull;
@@ -441,6 +692,7 @@ Probe kanbanPruefen(List<Map<String, Object?>> aktionen, List<(int, String, List
   bool beschreibungGleich(KanbanKarte k, Object? soll) => soll == null || _klartext(k.beschreibung) == _klartext('$soll');
   for (var i = 0; i < aktionen.length; i++) {
     final a = aktionen[i];
+    final neueId = angelegt[i];
     if (_ueberholt(aktionen, i, 'karte')) continue;
     final s = spalte(a['spalte']);
     final nach = (a['nach'] as num?)?.toInt() ?? 0;
@@ -449,7 +701,7 @@ Probe kanbanPruefen(List<Map<String, Object?>> aktionen, List<(int, String, List
             '${b['art']}'.endsWith('_loeschen') && '${b[a['art'] == 'karte_verschieben' ? 'karte' : 'spalte']}' == '$nach');
     switch (a['art']) {
       case 'spalte_neu':
-        final n = neueSpalten.where((x) => _gleich(x.$2, a['titel'])).firstOrNull;
+        final n = neueSpalten.where((x) => (neueId == null || x.$1 == neueId) && _gleich(x.$2, a['titel'])).firstOrNull;
         if (n != null) neueSpalten.remove(n);
         probe.pruefe(n != null, 'neue Spalte „${a['titel']}" fehlt');
       case 'spalte_umbenennen':
@@ -464,6 +716,7 @@ Probe kanbanPruefen(List<Map<String, Object?>> aktionen, List<(int, String, List
       case 'karte_neu':
         final n = neueKarten
             .where((k) =>
+                (neueId == null || k.id == neueId) &&
                 '${k.spalte}' == '${a['spalte']}' &&
                 _gleich(k.titel, a['titel']) &&
                 beschreibungGleich(k, a['beschreibung']))

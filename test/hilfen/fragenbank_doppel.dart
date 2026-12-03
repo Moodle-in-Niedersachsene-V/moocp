@@ -70,6 +70,13 @@ class FragenbankDoppel {
   /// Ein Schutzdienst hält die Übersicht der Sammlungen (`banks.php`) an.
   bool schutzBeiBanken = false;
 
+  /// Sammlungen (cmid), die das angemeldete Konto nicht sehen darf: Moodle antwortet 404.
+  final Set<int> ohneZugriff = {};
+
+  /// Das Konto hat keinen Zugang zum Kurs: core_courseformat_get_state antwortet mit
+  /// `requireloginerror`, auch nach einer Neuanmeldung.
+  bool kursOhneZugriff = false;
+
   // --- Kursstruktur (core_courseformat_get_state / _update_course) ---------
   /// Aktivitäten der Kursstruktur: cmid -> Name, Modul, Abschnitt. Eine Fragensammlung steht
   /// dort nicht (Moodle 5 zeigt sie nicht auf der Kursseite); wer sie trotzdem braucht, trägt sie ein.
@@ -330,6 +337,7 @@ class FragenbankDoppel {
 
     if (pfad == '/question/bank/importquestions/import.php') {
       final cmid = int.tryParse(r.uri.queryParameters['cmid'] ?? '') ?? sammlung;
+      if (ohneZugriff.contains(cmid)) return _text(r, _seite('<p>Ungültige Kursmodul-ID</p>'), status: 404);
       if (r.method == 'GET') {
         return _text(r, _seite('''<form class="mform" method="post" action="/question/bank/importquestions/import.php?cmid=$cmid">
 <input type="hidden" name="sesskey" value="$sesskey"><input type="hidden" name="_qf__qbank_importquestions_import_form" value="1">
@@ -399,10 +407,7 @@ class FragenbankDoppel {
         return _um(r, '/mod/quiz/edit.php?cmid=$cmid');
       }
       final seite = plaetze != null ? _testSeite(cmid!, plaetze) : quizSeiten[cmid];
-      if (seite == null) {
-        r.response.statusCode = 404;
-        return _text(r, _seite('<p>nicht gefunden</p>'));
-      }
+      if (seite == null) return _text(r, _seite('<p>nicht gefunden</p>'), status: 404);
       return _text(r, seite);
     }
     if (pfad == '/mod/quiz/edit_rest.php') {
@@ -446,6 +451,15 @@ class FragenbankDoppel {
       };
       if (aufruf['methodname'] == 'core_form_dynamic_form') {
         r.response.write(jsonEncode([_kategorieFormular((aufruf['args'] as Map).cast<String, dynamic>(), fehler)]));
+        return r.response.close();
+      }
+      if (aufruf['methodname'] == 'core_courseformat_get_state' && kursOhneZugriff) {
+        r.response.write(jsonEncode([
+          {
+            'error': true,
+            'exception': {'errorcode': 'requireloginerror', 'message': 'Kurs- oder Aktivitätszugriff nicht möglich.'}
+          }
+        ]));
         return r.response.close();
       }
       if (aufruf['methodname'] == 'core_courseformat_get_state') {

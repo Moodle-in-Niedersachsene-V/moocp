@@ -13,14 +13,17 @@
 // nichts Flutter importieren.
 //
 // Wann der Client die Brücke startet, entscheidet er -- Bionic etwa beim
-// eigenen Start, lange bevor jemand moocp öffnet. Darum hängt nur der
-// Werkzeugaufruf an der App. initialize und tools/list beantwortet die
-// Brücke immer selbst, mit dem, was die moocp.exe neben ihr dazu sagt
-// (`moocp.exe --werkzeugliste`, Werkzeugliste) -- also genau die installierte
-// Version, ob die App läuft oder nicht --, und ping ohnehin. Läuft die App
-// beim Werkzeugaufruf nicht, startet die Brücke sie und wartet, bis sie
-// angemeldet ist. So geht moocp nicht bei jedem Start des Clients mit auf,
-// und wer vergessen hat, es zu starten, merkt davon nur eine kurze Pause.
+// eigenen Start, lange bevor jemand moocp öffnet. Darum braucht nur der
+// Werkzeugaufruf die App. initialize beantwortet die Brücke immer selbst, mit
+// dem, was die moocp.exe neben ihr dazu sagt (`moocp.exe --werkzeugliste`,
+// Werkzeugliste), und ping ohnehin. Für tools/list fragt sie die App, wenn
+// deren Server läuft: Nur er kennt, was gerade wirklich da ist -- auch die
+// Werkzeuge eines Entwicklungs-Plugins, über das nichts in den Einstellungen
+// steht (plugin/entwicklung.dart). Antwortet er nicht, gilt die Werkzeugliste;
+// gestartet wird die App dafür nie. Läuft sie beim Werkzeugaufruf nicht,
+// startet die Brücke sie und wartet, bis sie angemeldet ist. So geht moocp
+// nicht bei jedem Start des Clients mit auf, und wer vergessen hat, es zu
+// starten, merkt davon nur eine kurze Pause.
 //
 // Die Brücke ist der Weg jedes KI-Werkzeugs zur App, auf jedem System (E21):
 // Im KI-Werkzeug steht nur ihr Pfad und der Name des Profils (`--profil`), kein
@@ -122,7 +125,7 @@ Future<bool> moocpStarten(File exe) async {
   }
 }
 
-/// Die Werkzeugliste für initialize und tools/list: unter Windows von der
+/// Die Werkzeugliste für initialize und, ohne laufende App, tools/list: unter Windows von der
 /// moocp.exe neben der Brücke ([werkzeuglisteHolen]), auf Linux und Mac aus der
 /// Datei, die die App im Ordner des Kontos ablegt (kanal.dart, listeLesen) --
 /// die Oberfläche der App öffnet sich dort mit jedem Start, auch mit
@@ -199,6 +202,10 @@ const _abgerissen = 'Die Verbindung zu moocp ist abgerissen; den Aufruf noch ein
 /// Die Nummer der Anfrage, mit der sich die Brücke bei der App anmeldet.
 const _anmeldeNummer = 'moocp-bruecke-anmeldung';
 
+/// Der Anfang der Nummern, unter denen die Brücke die App selbst nach tools/list
+/// fragt: Antworten darauf gehen nie unverändert an den Client.
+const _listenNummer = 'moocp-bruecke-liste-';
+
 /// Reicht Nachrichten zwischen einem stdio-Client und dem MCP-Server der App
 /// weiter. Ohne stdin und stdout, damit sie sich prüfen lässt
 /// (test/bruecke_test.dart).
@@ -221,6 +228,9 @@ class Bruecke {
     // „moocp ist noch nicht bereit" bekommen, nicht nur eine Zeitüberschreitung.
     this.aufAppWarten = const Duration(minutes: 5),
     this.anmeldeFrist = const Duration(seconds: 30),
+    // Kurz: Ein KI-Werkzeug wartet beim Start nicht lange auf einen Server, und
+    // danach muss noch Zeit für die Werkzeugliste bleiben.
+    this.listenFrist = const Duration(seconds: 5),
     this.abschlussFrist = const Duration(seconds: 3),
   });
 
@@ -260,6 +270,10 @@ class Bruecke {
   /// Wie lange die App für die Antwort auf die Anmeldung brauchen darf.
   final Duration anmeldeFrist;
 
+  /// Wie lange die App, samt Anmeldung, für tools/list brauchen darf, ehe die
+  /// Werkzeugliste gilt.
+  final Duration listenFrist;
+
   KanalVerbindung? _kanal;
   Completer<void>? _angemeldet;
 
@@ -279,6 +293,10 @@ class Bruecke {
   /// Anfragen, die bei der App sind und noch keine Antwort haben; erledigt,
   /// wenn die Antwort da ist oder die Verbindung endet.
   final _ausstehend = <Object, Completer<void>>{};
+
+  /// Die Fragen der Brücke nach tools/list, die bei der App sind.
+  final _listenFragen = <String, Completer<Map?>>{};
+  int _listenZaehler = 0;
 
   /// Ob stdin zu Ende ist: Dann wartet kein Client mehr auf die App.
   bool _ende = false;
@@ -315,7 +333,7 @@ class Bruecke {
         _anmeldung = n.cast<String, dynamic>();
         return _ausDerListe(id, initialize: true);
       case 'tools/list':
-        return _ausDerListe(id, initialize: false);
+        return _toolsList(id, n['params']);
       case 'ping':
         // Für den Client ist die Brücke der Server: Ob sie lebt, sagt sie
         // selbst.
@@ -346,8 +364,29 @@ class Bruecke {
     // stellt keine.
   }
 
-  /// initialize und tools/list: die Antwort, die `moocp.exe --werkzeugliste`
-  /// dafür gibt, durchgereicht. Bei initialize mit der Protokollversion, die
+  /// tools/list: was der Server der laufenden App nennt, sonst die
+  /// Werkzeugliste. Gestartet wird die App dafür nicht.
+  Future<void> _toolsList(Object? id, Object? params) async {
+    if (id == null) return;
+    final vonDerApp = await _appNachListeFragen(params).timeout(listenFrist, onTimeout: () => null);
+    if (vonDerApp == null) return _ausDerListe(id, initialize: false);
+    ausgabe(jsonEncode({'jsonrpc': '2.0', 'id': id, 'result': vonDerApp}));
+  }
+
+  /// Das Ergebnis von tools/list der App; null, wenn sie nicht lauscht, der
+  /// Kanal nicht sicher ist (dann geht nichts hinaus), die Verbindung endet oder
+  /// sie einen Fehler antwortet.
+  Future<Map?> _appNachListeFragen(Object? params) async {
+    if (_kanal == null) await _verbinden(starten: false);
+    if (_kanal == null) return null;
+    final nummer = '$_listenNummer${_listenZaehler++}';
+    final frage = _listenFragen[nummer] = Completer<Map?>();
+    _senden(jsonEncode({'jsonrpc': '2.0', 'id': nummer, 'method': 'tools/list', 'params': ?params}));
+    return frage.future;
+  }
+
+  /// initialize, und tools/list ohne die App: die Antwort, die `moocp.exe
+  /// --werkzeugliste` dafür gibt, durchgereicht. Bei initialize mit der Protokollversion, die
   /// die App dem Client zusagen würde.
   Future<void> _ausDerListe(Object? id, {required bool initialize}) async {
     if (id == null) return;
@@ -419,11 +458,15 @@ class Bruecke {
   /// App, wenn die nicht lauscht, und wartet auf sie. Laufen mehrere
   /// Anfragen zugleich ins Leere, meldet sie sich nur einmal an.
   Future<String?> _verbinden({required bool starten}) async {
-    final laufend = _verbindet;
-    if (laufend != null) {
+    // In einer Schleife: Scheitert ein Versuch, auf den mehrere warten, beginnt
+    // nur einer den nächsten, und die anderen warten auf diesen. Zwei zugleich
+    // störten einander, und das Ende des einen meldete laufende Aufrufe des
+    // anderen als abgerissen.
+    for (var laufend = _verbindet; laufend != null; laufend = _verbindet) {
       final grund = await laufend;
       if (_kanal != null) return null;
       if (!starten) return grund;
+      if (identical(_verbindet, laufend)) break;
     }
     final f = _verbindet = _verbindenJetzt(starten: starten);
     try {
@@ -509,6 +552,12 @@ class Bruecke {
           continue;
         }
         final id = n['id'];
+        if (id is String && id.startsWith(_listenNummer)) {
+          // Auch eine verspätete Antwort bleibt hier.
+          final ergebnis = n['result'];
+          _listenFragen.remove(id)?.complete(ergebnis is Map && ergebnis['tools'] is List ? ergebnis : null);
+          continue;
+        }
         if (id != null && n['method'] == null) _ausstehend.remove(id)?.complete();
         // Neu kodiert: Über stdio darf eine Nachricht keinen Zeilenumbruch
         // enthalten.
@@ -520,6 +569,10 @@ class Bruecke {
     if (identical(_kanal, v)) _kanal = null;
     final a = _angemeldet;
     if (a != null && !a.isCompleted) a.completeError(StateError('abgerissen'));
+    for (final frage in _listenFragen.values) {
+      frage.complete(null);
+    }
+    _listenFragen.clear();
     final verwaist = {..._ausstehend};
     _ausstehend.clear();
     for (final MapEntry(:key, :value) in verwaist.entries) {

@@ -29,6 +29,14 @@ void main() {
         [AktionsStatus.gescheitert]);
   });
 
+  test('„unklar" ist ein eigener Status, weder „ausgeführt" noch „gescheitert"', () {
+    const antwort = 'Aktion 1: unklar – Spalte „ZZ Offen" sperren';
+    erwarteStatusJeAktion(antwort, [AktionsStatus.unklar]);
+    passtNicht(antwort, [AktionsStatus.ausgefuehrt]);
+    passtNicht(antwort, [AktionsStatus.gescheitert]);
+    passtNicht('Aktion 1: Ausgang unklar – Spalte „ZZ Offen" sperren', [AktionsStatus.unklar]);
+  });
+
   test('Eine fehlende Aktionszeile fällt auf', () {
     passtNicht('Aktion 1: ausgeführt – eins\nAktion 3: nicht versucht – drei', _drei);
     passtNicht('Aktion 1: ausgeführt – eins\nAktion 2: gescheitert – zwei', _drei);

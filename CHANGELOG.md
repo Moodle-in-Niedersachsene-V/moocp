@@ -1,7 +1,8 @@
 # Changelog
 
 ## 0.14.0
-- Noch keine Änderungen gegenüber 0.13.0.
+- Anmeldung: moocp sendet das Passwort erst, wenn Moodle seine Adresse bestätigt, und fragt nur noch Adressen genau dieser Instanz an.
+- Anmeldung: Gespeicherte Adressen mit Benutzerkennung, „..“ oder kodierten Zeichen im Pfad gelten als ungültig; Moodle in einem Unterordner wird noch nicht unterstützt.
 
 ## 0.13.0
 

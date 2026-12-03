@@ -10,6 +10,7 @@ import 'package:moocp/moodle/auswertung.dart';
 import 'package:moocp/moodle/elemente.dart';
 import 'package:moocp/moodle/formular_schreiben.dart';
 import 'package:moocp/moodle/fragen_xml.dart';
+import 'package:moocp/moodle/instanzadresse.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:path/path.dart' as p;
 
@@ -270,7 +271,8 @@ void main() {
         '<link rel="stylesheet" type="text/css" href="https://moodle.schule.example/theme/yui_combo.php?x.css">'
         '<link rel="stylesheet" type="text/css" href="https://moodle.schule.example/theme/styles.php/boost/17_1/all">'
         '</head></html>');
-    expect(themeStylesheetIn(doc), '/theme/styles.php/boost/17_1/all');
-    expect(themeStylesheetIn(html_parser.parse('<html><head></head></html>')), isNull);
+    final wurzel = Instanzadresse.ausEingabe('https://moodle.schule.example')!;
+    expect(themeStylesheetIn(doc, wurzel), '/theme/styles.php/boost/17_1/all');
+    expect(themeStylesheetIn(html_parser.parse('<html><head></head></html>'), wurzel), isNull);
   });
 }

@@ -17,6 +17,9 @@ void main() {
       '/login/index.php',
       '/my/',
       '/a.b/c',
+      '/a;b/c',
+      '/...;/c',
+      '/..a;/c',
       '/pluginfile.php/5/mod_page/content/1/a%20b.pdf',
       '/pluginfile.php/5/mod_page/content/1/100%25.pdf',
       '/datei%C3%A4.pdf',
@@ -43,6 +46,18 @@ void main() {
       '/a%252Fb',
       '/a%255cb',
       '/%25252e%25252e/a',
+      // „..“ oder „.“ vor einem „;“, roh, kodiert und gemischt.
+      '/..;/admin',
+      '/.;/admin',
+      '/..;x=1/admin',
+      '/a/..;',
+      '/%2e%2e%3b/admin',
+      '/%2E%2E%3B/admin',
+      '/.%2e;/admin',
+      '/%2e.%3B/admin',
+      '/..%3b/admin',
+      '/%252e%252e%253b/admin',
+      '/%2e%252e%3b/admin',
       // Endet die Dekodierung nicht in fünf Runden, gilt das ebenfalls.
       '/%25252525252e',
     ]) {

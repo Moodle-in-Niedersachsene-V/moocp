@@ -1,0 +1,176 @@
+// Ein Fehlversuch bindet nie (E7, E40), in einem Zug geprüft: eine echte
+// Anmeldung über MoodleZugang gegen ein Test-Doppel auf 127.0.0.1, dahinter
+// anmeldenUndBinden wie in main.dart, danach der Speicher. Der Zugang kommt
+// über dieselbe Naht wie in den übrigen Tests (MoodleZugang.fuerTest); die
+// https-Pflicht von anmelden bleibt unberührt. Darum bestätigt das Doppel eine
+// http-wwwroot, an die die Bindung nie gehen könnte: Der Test prüft nur, dass
+// nach einem Fehlversuch gar nichts gespeichert wird. Die Gegenprobe zeigt,
+// dass derselbe Weg nach einer gelungenen Anmeldung speichert, der Test also
+// einen Fehler im Ablauf sähe. Welcher Schlüssel bei Erfolg gebunden wird,
+// prüft anmeldedaten_test.dart.
+import 'dart:io';
+
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:moocp/anmeldedaten.dart';
+import 'package:moocp/anmeldung.dart' show anmeldenUndBinden;
+import 'package:moocp/moodle/moodle_zugang.dart';
+import 'package:moocp/profil.dart';
+import 'package:moocp/protokoll.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Ein Moodle unter [basispfad] auf 127.0.0.1, das nur das Passwort
+/// `richtig` annimmt. Ein falsches beantwortet es wie Moodle mit der
+/// Anmeldeseite ohne `testsession`.
+class _Moodle {
+  _Moodle(this.basispfad);
+  final String basispfad;
+  late final HttpServer server;
+
+  /// POSTs mit einem Passwort, gleich welchem.
+  var passwoerter = 0;
+
+  String get herkunft => 'http://127.0.0.1:${server.port}';
+
+  Future<void> starten() async {
+    server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen(_bedienen);
+  }
+
+  Future<void> _bedienen(HttpRequest req) async {
+    final rumpf = String.fromCharCodes(await req.fold<List<int>>([], (a, b) => a..addAll(b)));
+    final r = req.response;
+    final pfad = req.uri.path;
+    if (!pfad.startsWith('$basispfad/')) {
+      r.statusCode = 404;
+      return r.close();
+    }
+    final innen = pfad.substring(basispfad.length);
+    if (innen == '/my/') {
+      r.headers.contentType = ContentType.html;
+      r.write('<html>Dashboard</html>');
+      return r.close();
+    }
+    if (innen != '/login/index.php') {
+      r.statusCode = 404;
+      return r.close();
+    }
+    if (req.method == 'POST') {
+      passwoerter++;
+      return rumpf.contains('password=richtig')
+          ? r.redirect(Uri.parse('$basispfad/login/index.php?testsession=1'), status: 303)
+          : r.redirect(Uri.parse('$basispfad/login/index.php'), status: 303);
+    }
+    if (req.uri.queryParameters.containsKey('testsession')) {
+      return r.redirect(Uri.parse('$basispfad/my/'), status: 303);
+    }
+    final wwwroot = '$herkunft$basispfad'.replaceAll('/', r'\/');
+    r.headers.contentType = ContentType.html;
+    r.write('<html><script>M.cfg = {"wwwroot":"$wwwroot","sesskey":"abc"};</script>'
+        '<form><input name="logintoken" value="t"></form></html>');
+    return r.close();
+  }
+}
+
+void main() {
+  setUp(() {
+    // ignore: invalid_use_of_visible_for_testing_member
+    SharedPreferences.setMockInitialValues({});
+    // ignore: invalid_use_of_visible_for_testing_member
+    FlutterSecureStorage.setMockInitialValues({});
+  });
+
+  final offen = <_Moodle>[];
+  tearDown(() async {
+    for (final m in offen) {
+      await m.server.close(force: true);
+    }
+    offen.clear();
+  });
+
+  Future<_Moodle> moodleUnter(String basispfad) async {
+    final m = _Moodle(basispfad);
+    await m.starten();
+    offen.add(m);
+    return m;
+  }
+
+  Future<Map<String, Object?>> stand() async {
+    final p = await SharedPreferences.getInstance();
+    return {
+      'herkunft': p.getString('anmeldung.herkunft'),
+      'wwwroot': p.getString('anmeldung.wwwroot'),
+      'benutzer': p.getString('anmeldung.benutzer'),
+      'passwort': await const FlutterSecureStorage().read(key: 'moodle.passwort'),
+    };
+  }
+
+  /// Wie main.dart: anmelden über den Zugang, die bestätigte wwwroot als
+  /// Text zurück, mit Haken an [adresse] binden.
+  Future<void> versuch(_Moodle m, String adresse, String passwort, {String? erwartet, bool erreichbar = true}) async {
+    final basis = Uri.parse('${m.herkunft}${m.basispfad}');
+    if (!erreichbar) await m.server.close(force: true);
+    final binden = await anmeldenUndBinden(
+      anmelden: () async {
+        final z = await MoodleZugang.fuerTest(Protokoll(), basis,
+            benutzer: 'e.mustermann', passwort: passwort, wwwrootErmitteln: true, erwarteteWurzel: erwartet);
+        return z.instanz!.anzeige;
+      },
+      merken: true,
+      gespeichert: false,
+      benutzer: 'e.mustermann',
+      passwort: passwort,
+      kennung: Profil.standardKennung,
+      adresse: adresse,
+    );
+    await binden?.call();
+  }
+
+  for (final (name, basispfad, adresse) in [
+    ('an der Wurzel', '', 'https://moodle.schule.example'),
+    ('unter /schule', '/schule', 'https://moodle.schule.example/schule'),
+  ]) {
+    /// Die drei Arten, an denen eine Anmeldung scheitert: Moodle lehnt das
+    /// Passwort ab, Moodle bestätigt eine andere wwwroot als die gebundene,
+    /// Moodle ist nicht erreichbar.
+    Future<void> alleFehlversuche(Future<void> Function(String grund) danach) async {
+      final m = await moodleUnter(basispfad);
+      await expectLater(versuch(m, adresse, 'falsch'), throwsA(isA<MoodleAnmeldungAbgelehnt>()));
+      expect(m.passwoerter, 1, reason: 'Das Passwort ist angekommen und abgelehnt.');
+      await danach('Passwort abgelehnt');
+
+      final andere = basispfad.isEmpty ? '/schule' : '';
+      await expectLater(versuch(m, adresse, 'richtig', erwartet: '${m.herkunft}$andere'),
+          throwsA(isA<MoodleFehler>().having((e) => e is MoodleAnmeldungAbgelehnt, 'abgelehnt', false)));
+      expect(m.passwoerter, 1, reason: 'Bei anderer wwwroot geht das Passwort nicht hinaus.');
+      await danach('wwwroot passt nicht');
+
+      await expectLater(versuch(m, adresse, 'richtig', erreichbar: false), throwsA(isA<MoodleFehler>()));
+      await danach('nicht erreichbar');
+    }
+
+    test('$name: ein echter Fehlversuch über den Zugang setzt keine Bindung', () async {
+      await alleFehlversuche((grund) async {
+        expect(await stand(), {'herkunft': null, 'wwwroot': null, 'benutzer': null, 'passwort': null}, reason: grund);
+      });
+    });
+
+    test('$name: ein echter Fehlversuch über den Zugang ersetzt keine Bindung', () async {
+      await Anmeldedaten.speichern('e.mustermann', 'alt',
+          kennung: Profil.standardKennung, adresse: adresse, wurzel: adresse);
+      final vorher = await stand();
+      expect(vorher[basispfad.isEmpty ? 'herkunft' : 'wwwroot'], isNotNull);
+      await alleFehlversuche((grund) async {
+        expect(await stand(), vorher, reason: grund);
+        expect((await Anmeldedaten.laden(adresse: adresse)).passwort, 'alt', reason: grund);
+      });
+    });
+
+    test('$name: Gegenprobe – derselbe Weg speichert nach einer gelungenen Anmeldung', () async {
+      final m = await moodleUnter(basispfad);
+      await versuch(m, adresse, 'richtig');
+      expect(m.passwoerter, 1);
+      expect((await stand())['passwort'], 'richtig');
+    });
+  }
+}

@@ -43,8 +43,10 @@ import 'elemente.dart';
 import 'formeln.dart';
 import 'formular.dart';
 import 'formular_schreiben.dart';
+import 'formular_lesen.dart';
 import 'kurs.dart';
 import 'moodle_zugang.dart';
+import 'schreiben.dart';
 import 'zeilenvergleich.dart';
 
 class WikiSeite {
@@ -114,9 +116,39 @@ String? wikiAnsichtSperre(dom.Document ansicht) {
   return null;
 }
 
+/// Eine Seite des Wikis. Eine Fehlerseite ist kein leeres Wiki: Ohne diese
+/// Prüfung hieße es „gibt es nicht", und eine Rückleseprobe fände eine Seite
+/// gelöscht, die nur nicht zu lesen war.
+Future<Antwort> _wikiAbruf(MoodleZugang moodle, String pfad) async {
+  final r = await moodle.lesen(pfad);
+  if (r.status != 200) throw MoodleFehler('Das Wiki ließ sich nicht lesen (HTTP ${r.status}).');
+  return r;
+}
+
+/// Ob jede Zeile der Tabelle [t] eine Zeile der Seitenliste sein kann
+/// (print_page_list_content): ein Buchstabe als bloßer Text oder eine Zelle,
+/// die nur einen Link enthält. Mindestens eine Buchstabenzeile muss da sein.
+/// Setzt ein automatisch verlinkender Filter (bei `filterall`) einen Link in
+/// einen Seitentitel, stehen zwei Links in der Zeile: Dann gilt die Liste als
+/// nicht lesbar. Weitere Links zuzulassen hieße, auch die Aktualisierten
+/// Seiten anzunehmen.
+bool _seitenlistenZeilen(dom.Element t) {
+  final zellen = t.querySelectorAll('tbody > tr > td');
+  var buchstabe = false;
+  for (final z in zellen) {
+    final text = z.nodes.whereType<dom.Text>().every((n) => n.text.trim().isEmpty);
+    if (z.children.isEmpty && z.text.trim().isNotEmpty) {
+      buchstabe = true;
+    } else if (!(text && z.children.length == 1 && z.children.single.localName == 'a')) {
+      return false;
+    }
+  }
+  return buchstabe;
+}
+
 Future<Wiki> _wiki(MoodleZugang moodle, int cmid, {bool mitInhalt = false, Formular? einstellungen}) async {
   wikiTypPruefen(einstellungen ?? await formularHolen(moodle, '/course/modedit.php?update=$cmid'), cmid);
-  final r = await moodle.lesen('/mod/wiki/view.php?id=$cmid');
+  final r = await _wikiAbruf(moodle, '/mod/wiki/view.php?id=$cmid');
   final d = html_parser.parse(r.text);
   final sperre = wikiAnsichtSperre(d);
   if (sperre != null) throw MoodleFehler(sperre);
@@ -126,15 +158,41 @@ Future<Wiki> _wiki(MoodleZugang moodle, int cmid, {bool mitInhalt = false, Formu
       int.tryParse(RegExp(r'swid=(\d+)').firstMatch(r.text)?.group(1) ?? '');
   final seiten = <WikiSeite>[];
   if (start != null && erstell == null) {
-    final m = html_parser.parse((await moodle.lesen('/mod/wiki/map.php?pageid=$start&option=5')).text);
-    for (final a in m.querySelectorAll('#region-main a[href*="view.php?pageid="]')) {
-      final id = _pageid(a.attributes['href']);
+    final liste = await _wikiAbruf(moodle, '/mod/wiki/map.php?pageid=$start&option=5');
+    final m = html_parser.parse(liste.text);
+    // mod/wiki/pagelib.php, print_page_list_content: Kopf und eine Zeile
+    // pro Buchstabe oder Seite. Die Navigation außerhalb der Tabelle zählt nicht.
+    // Die anderen Ansichten von map.php haben dieselbe Tabellenform, zeigen
+    // aber nur einen Teil der Seiten und taugen nicht als Löschbeleg, vor allem
+    // „Aktualisierte Seiten" (option=6). Welche Ansicht kommt, entscheidet nur
+    // `option`; das Hilfesymbol im Kopf trägt keine Adresse und der Kopftext
+    // hängt an der Sprache. Darum zählt die Tabelle nur, wenn die Antwort von
+    // map.php mit option=5 stammt und jede Zeile so gebaut ist wie in der
+    // Seitenliste: ein Buchstabe als bloßer Text oder genau ein Link. Die
+    // Aktualisierten Seiten haben Datumsüberschriften und Benutzerbilder.
+    final ort = Uri.tryParse(liste.pfad);
+    final tabelle = ort?.path == '/mod/wiki/map.php' && ort?.queryParameters['option'] == '5'
+        ? m
+            .querySelectorAll('#region-main table.generalbox.table')
+            .where((t) => t.querySelectorAll('thead > tr > th').length == 1 && _seitenlistenZeilen(t))
+            .singleOrNull
+        : null;
+    final ansicht = liste.adresse.resolve('view.php');
+    for (final a in tabelle?.querySelectorAll('tbody > tr > td > a[href]') ?? const <dom.Element>[]) {
+      final href = Uri.tryParse(a.attributes['href']!);
+      if (href == null) continue;
+      final url = liste.adresse.resolveUri(href);
+      if (url != ansicht.replace(query: url.query)) continue;
+      final id = int.tryParse(url.queryParameters['pageid'] ?? '');
       if (id != null && !seiten.any((s) => s.id == id)) seiten.add(WikiSeite(id, a.text.trim()));
+    }
+    if (!seiten.any((s) => s.id == start)) {
+      throw MoodleFehler('Die Seitenliste des Wikis cmid $cmid ließ sich nicht lesen.');
     }
   }
   if (mitInhalt) {
     for (final s in seiten) {
-      final v = html_parser.parse((await moodle.lesen('/mod/wiki/view.php?pageid=${s.id}')).text);
+      final v = html_parser.parse((await _wikiAbruf(moodle, '/mod/wiki/view.php?pageid=${s.id}')).text);
       swid ??= int.tryParse(RegExp(r'swid=(\d+)').firstMatch(v.outerHtml)?.group(1) ?? '');
       final box = v.querySelector('#region-main .generalbox .no-overflow');
       if (box == null) continue;
@@ -305,30 +363,97 @@ Future<String> wikiseiteSchreiben(MoodleZugang moodle, Freigaben freigaben,
   return 'Wikiseite „$titel" angelegt (pageid $neu). verified: $ok';
 }
 
+/// Moodle vergibt die VideoJS-ID bei jedem Rendern neu
+/// (media/player/videojs/classes/plugin.php). Autorenanker und ARIA-Bezüge
+/// gehören dagegen zum freigegebenen Inhalt.
+String _vergleichbar(String html) {
+  final fragment = html_parser.parseFragment(html);
+  final erzeugteId = RegExp(r'^id_videojs_[0-9a-f]{13}_\d+$');
+  for (final player in fragment.querySelectorAll(
+    '.mediaplugin_videojs video[data-setup-lazy][id], .mediaplugin_videojs audio[data-setup-lazy][id]',
+  )) {
+    if (erzeugteId.hasMatch(player.id)) player.attributes.remove('id');
+  }
+  return fragment.outerHtml;
+}
+
+typedef _Loeschstand = ({Formular einstellungen, Wiki wiki, WikiSeite seite, List<String> verweisen});
+
 Future<String> wikiseiteLoeschen(MoodleZugang moodle, Freigaben freigaben,
     {required int cmid, required int pageid, required String titel}) async {
-  final f0 = await formularHolen(moodle, '/course/modedit.php?update=$cmid');
-  final w = await _wiki(moodle, cmid, mitInhalt: true, einstellungen: f0);
-  final s = w.seiten.where((x) => x.id == pageid).firstOrNull;
-  if (s == null) throw MoodleFehler('Seite $pageid gibt es in diesem Wiki nicht.');
-  nameBestaetigen(titel, s.titel, 'Seite $pageid');
-  if (pageid == w.startId) throw MoodleFehler('Die Startseite wird nicht gelöscht -- ohne sie ist das Wiki leer.');
-  final verweisen = [for (final x in w.seiten) if (x.verweise.any((v) => v.$1 == pageid)) '„${x.titel}"'];
-  final ja = await freigaben.anfragen(FreigabeAnfrage(
-    titel: 'Wikiseite endgültig löschen?',
-    punkte: [
-      'Seite „${s.titel}" im Wiki cmid $cmid (${s.text.length} Zeichen)',
-      if (verweisen.isNotEmpty)
-        'Darauf verweisen ${verweisen.join(', ')} -- diese Verweise führen danach vorübergehend auf eine Fehlerseite.',
-    ],
-    vergleich: const [],
-    knopf: 'Löschen',
-  ));
-  if (!ja) return 'Nicht gelöscht: in der App abgelehnt oder nicht rechtzeitig freigegeben.';
-  final sk = await moodle.sesskey();
-  await moodle.aufrufen('/mod/wiki/admin.php?pageid=${w.startId}&delete=$pageid&option=1&listall=1&sesskey=$sk');
-  final nach = await _wiki(moodle, cmid, einstellungen: f0);
-  final weg = !nach.seiten.any((x) => x.id == pageid);
-  return '${weg ? 'Gelöscht' : 'NOCH DA'}: „${s.titel}". verified: $weg'
-      '${verweisen.isEmpty ? '' : '\nVerweise darauf gleich richtigstellen (entfernen oder als [[Titel]] schreiben): ${verweisen.join(', ')}'}';
+  Future<_Loeschstand> lesen() async {
+    final f0 = await formularHolen(moodle, '/course/modedit.php?update=$cmid');
+    final w = await _wiki(moodle, cmid, mitInhalt: true, einstellungen: f0);
+    final s = w.seiten.where((x) => x.id == pageid).firstOrNull;
+    if (s == null) throw MoodleFehler('Seite $pageid gibt es in diesem Wiki nicht.');
+    final verweisen = [for (final x in w.seiten) if (x.verweise.any((v) => v.$1 == pageid)) '„${x.titel}"'];
+    return (einstellungen: f0, wiki: w, seite: s, verweisen: verweisen);
+  }
+
+  final ergebnis = await schreibvorgang(
+    moodle,
+    freigaben,
+    Schreibauftrag<_Loeschstand>(
+      ziel: Formularziel.inhalt(cmid),
+      name: NameGeprueft(genannt: titel, inMoodle: (s) => s.seite.titel, was: 'Seite $pageid'),
+      lesen: lesen,
+      stand: (s) => {
+        'titel': s.seite.titel,
+        'text': s.seite.text,
+        'quelltext': _vergleichbar(s.seite.html),
+        'verweise': s.verweisen.join('\n'),
+        'startseite': '${s.wiki.startId}',
+      },
+      zielstand: (_) => {'seite': 'gelöscht'},
+      anfrage: (s) async {
+        if (pageid == s.wiki.startId) {
+          throw MoodleFehler('Die Startseite wird nicht gelöscht -- ohne sie ist das Wiki leer.');
+        }
+        return FreigabeAnfrage(
+          titel: 'Wikiseite endgültig löschen?',
+          punkte: [
+            'Seite „${s.seite.titel}" im Wiki cmid $cmid (${s.seite.text.length} Zeichen)',
+            if (s.verweisen.isNotEmpty)
+              'Darauf verweisen ${s.verweisen.join(', ')} -- diese Verweise führen danach vorübergehend auf eine '
+                  'Fehlerseite.',
+          ],
+          vergleich: const [],
+          knopf: 'Löschen',
+        );
+      },
+      aktionen: (s) => [
+        Schreibaktion('Seite „${s.seite.titel}" löschen', () async {
+          final sk = await moodle.sesskey();
+          return () async {
+            final r = await moodle
+                .aufrufen('/mod/wiki/admin.php?pageid=${s.wiki.startId}&delete=$pageid&option=1&listall=1&sesskey=$sk');
+            final status = r.status;
+            // Nur HTTP 403 belegt die Ablehnung dieser Aktion. Eine Fehlermeldung
+            // im HTML nicht: admin.php löscht und zeigt danach die normale Seite,
+            // auf der auch eine unabhängige Benachrichtigung stehen kann. Den
+            // Ausgang klärt dann die Rückleseprobe.
+            if (status == HttpStatus.forbidden) throw FormularAbgelehnt(formularAbgelehnt(status, const []));
+            // Ein anderer HTTP-Fehler belegt keine Ablehnung. Ab 500 könnte
+            // Moodle beispielsweise vor dem Fehler schon gelöscht haben.
+            if (status >= 400) throw MoodleFehler('Moodle antwortete beim Löschen mit HTTP $status.');
+          };
+        }),
+      ],
+      pruefen: (s) async {
+        final nach = await _wiki(moodle, cmid, einstellungen: s.einstellungen);
+        // Die Startseite wird nie gelöscht: Fehlt sie, ist das keine Seitenliste.
+        if (!nach.seiten.any((x) => x.id == s.wiki.startId)) {
+          throw MoodleFehler('Die Seitenliste des Wikis cmid $cmid ließ sich nicht lesen.');
+        }
+        return Rueckprobe(abweichungen: [
+          if (nach.seiten.any((x) => x.id == pageid)) 'Die Seite $pageid steht noch im Wiki',
+        ]);
+      },
+      meldung: (s, wieGeplant) => '${wieGeplant ? 'Gelöscht' : 'NOCH DA'}: „${s.seite.titel}".',
+      nachsatz: (s) => s.verweisen.isEmpty
+          ? null
+          : 'Verweise darauf gleich richtigstellen (entfernen oder als [[Titel]] schreiben): ${s.verweisen.join(', ')}',
+    ),
+  );
+  return ergebnis.text;
 }

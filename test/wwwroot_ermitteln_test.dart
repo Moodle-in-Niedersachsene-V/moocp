@@ -35,6 +35,9 @@ class _Moodle {
   /// POSTs mit dem Passwort: bleibt 0, wann immer die Anmeldung abgelehnt ist.
   var passwoerter = 0;
 
+  /// Wohin der POST mit dem Passwort umleitet; null: wie Moodle bei Erfolg.
+  String? postZiel;
+
   String get herkunft => 'http://127.0.0.1:${server.port}';
 
   Future<void> starten() async {
@@ -68,7 +71,7 @@ class _Moodle {
     }
     if (req.method == 'POST') {
       if (String.fromCharCodes(rumpf).contains('password=geheim')) passwoerter++;
-      return r.redirect(Uri.parse('$basispfad/login/index.php?testsession=1'), status: 303);
+      return r.redirect(Uri.parse(postZiel ?? '$basispfad/login/index.php?testsession=1'), status: 303);
     }
     if (req.uri.queryParameters.containsKey('testsession')) {
       return r.redirect(Uri.parse('$basispfad/my/'), status: 303);
@@ -251,6 +254,24 @@ void main() {
         await expectLater(z.anmelden(e, 'e.mustermann', 'geheim'),
             throwsA(isA<MoodleFehler>().having((x) => x.meldung, 'meldung', contains('ungültig'))),
             reason: e);
+      }
+    });
+  });
+
+  group('Umleitung nach dem Passwort aus der Instanz hinaus (E7)', () {
+    test('ist ein Fehlversuch wie ein abgelehntes Passwort: Das Passwort ist schon gesendet', () async {
+      for (final basispfad in ['', '/schule']) {
+        final m = await moodleUnter(basispfad);
+        for (final ziel in [
+          'https://fremd.example/login/index.php?testsession=1',
+          '${m.herkunft}/schule2/login/index.php?testsession=1',
+          'http://127.0.0.1:1$basispfad/login/index.php?testsession=1',
+        ]) {
+          m.postZiel = ziel;
+          final vorher = m.passwoerter;
+          await expectLater(anmelden(m, basispfad), throwsA(isA<MoodleAnmeldungAbgelehnt>()), reason: '$basispfad $ziel');
+          expect(m.passwoerter, vorher + 1, reason: 'Das Passwort ist gesendet.');
+        }
       }
     });
   });

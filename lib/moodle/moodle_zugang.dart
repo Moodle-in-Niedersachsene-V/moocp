@@ -2168,7 +2168,16 @@ class MoodleZugang {
       // zählt wie ein Fehlversuch, nicht wie „nicht erreichbar" (_neuAnmelden).
       throw MoodleFehler(e.meldung);
     }
-    final ziel = _umleitung(r);
+    // Eine Umleitung aus der Instanz hinaus ist hier kein Fehler wie sonst:
+    // Das Passwort ist schon gesendet. Sie zählt wie ein abgelehntes Passwort
+    // (E7), damit ein gespeichertes verworfen und nicht beim nächsten Start
+    // noch einmal versucht wird. Gefolgt wird ihr nie.
+    String? ziel;
+    try {
+      ziel = _umleitung(r);
+    } on MoodleFehler {
+      ziel = null;
+    }
     if (ziel == null ||
         !_istAnmeldeseite(ziel) ||
         !_alsUri(ziel).queryParameters.containsKey('testsession')) {

@@ -177,6 +177,15 @@ class MoodleDoppel {
   int ablehnenJsonStatus = HttpStatus.ok;
   int? ohneAntwortAb;
 
+  /// Der errorcode, mit dem ein abgelehnter Dienst antwortet.
+  String ablehnenCode = 'nopermissions';
+
+  /// AJAX-Fehler, den Moodle erst nach der Änderung meldet.
+  String? dienstFehlerNachSchreiben;
+
+  /// HTTP-Status einer schreibenden AJAX-Antwort mit erfolgreichem JSON-Inhalt.
+  int schreibdienstAntwortStatus = HttpStatus.ok;
+
   /// Ob Moodle das Schreiben ohne Antwort ([ohneAntwortAb]) doch ausführt.
   bool ohneAntwortWendetAn = false;
   int? ruecklesenAbreissenAb;
@@ -359,6 +368,7 @@ class MoodleDoppel {
     final name = anfrage['methodname'] as String;
     final args = (anfrage['args'] as Map).cast<String, Object?>();
     Object? antwort;
+    var status = HttpStatus.ok;
     try {
       if (name == 'core_form_dynamic_form') {
         antwort = _dynamisch(args);
@@ -367,7 +377,9 @@ class MoodleDoppel {
         antwort = lesen(args);
       } else if (schreibdienste[name] case final schreiben?) {
         Object? ergebnis;
-        if (!_schreiben(name, () => ergebnis = schreiben(args))) throw const _Fehler('ZZ abgelehnt');
+        if (!_schreiben(name, () => ergebnis = schreiben(args))) throw _Fehler('ZZ abgelehnt', ablehnenCode);
+        if (dienstFehlerNachSchreiben case final code?) throw _Fehler('ZZ Fehler nach dem Schreiben', code);
+        status = schreibdienstAntwortStatus;
         antwort = ergebnis;
       } else {
         throw _Fehler('ZZ: Dienst $name kennt das Doppel nicht');
@@ -376,13 +388,13 @@ class MoodleDoppel {
       return _json(r, [
         {
           'error': true,
-          'exception': {'message': x.meldung, 'errorcode': 'nopermissions'}
+          'exception': {'message': x.meldung, 'errorcode': x.code}
         }
       ]);
     }
     return _json(r, [
       {'error': false, 'data': antwort}
-    ]);
+    ], status: status);
   }
 
   Object _dynamisch(Map<String, Object?> args) {
@@ -445,8 +457,9 @@ class MoodleDoppel {
 }
 
 class _Fehler implements Exception {
-  const _Fehler(this.meldung);
+  const _Fehler(this.meldung, [this.code = 'nopermissions']);
   final String meldung;
+  final String code;
 }
 
 /// Eine HTTP-Fehlerseite aus dem Handler, auch nach einer Zustandsänderung.

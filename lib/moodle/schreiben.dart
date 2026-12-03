@@ -157,8 +157,27 @@ class Schreibergebnis {
   /// Gesetzt, wenn das Objekt wegen unklaren Ausgangs gesperrt ist.
   final String? sperrhinweis;
 
-  /// Je Aktion ihr Status; leer, wenn nichts versucht wurde.
+  /// Je Aktion ihr Status; leer, wenn der Auftrag vor den Aktionen endete.
   final List<Aktionsstatus> aktionen;
+}
+
+/// Ein typisierter Moodle-Fehler, der auch den Teilbericht des Auftrags trägt.
+abstract interface class SchreibfehlerMitBericht {
+  Schreibergebnis get bericht;
+}
+
+class _SitzungAbgelaufenMitBericht extends SitzungAbgelaufen implements SchreibfehlerMitBericht {
+  _SitzungAbgelaufenMitBericht(this.bericht);
+
+  @override
+  final Schreibergebnis bericht;
+}
+
+class _SchutzPruefungMitBericht extends SchutzPruefung implements SchreibfehlerMitBericht {
+  _SchutzPruefungMitBericht(SchutzPruefung fehler, this.bericht) : super(sperre: fehler.sperre);
+
+  @override
+  final Schreibergebnis bericht;
 }
 
 /// Was ein Fehler beim Senden für den E37-Vorgang bedeutet.
@@ -166,8 +185,8 @@ enum Fehlerfolge {
   /// Nicht gesendet oder von Moodle abgelehnt: keine Sperre.
   verwerfen,
 
-  /// Abgelaufene Sitzung oder Schutzdienst (E34): keine Sperre, und der Fehler
-  /// geht an den Aufrufer, wenn vorher nichts geschrieben wurde.
+  /// Abgelaufene Sitzung oder Schutzdienst (E34): keine Sperre, der typisierte
+  /// Fehler geht an den Aufrufer, bei mehreren Aktionen mit Teilbericht.
   weiterreichen,
 
   /// Niemand weiß, ob Moodle gespeichert hat: Das Objekt bleibt gesperrt.
@@ -186,8 +205,9 @@ Fehlerfolge fehlerfolge(Object fehler) => switch (fehler) {
 String _ursache(Object fehler) => fehler is MoodleFehler ? fehler.meldung : '${fehler.runtimeType}';
 
 /// Führt [auftrag] aus. Wirft, solange nichts geschrieben wurde und es nichts zu
-/// berichten gibt (Namensprüfung, Lesen, geänderter Stand, Vorbereiten des
-/// ersten Schritts, [Fehlerfolge.weiterreichen] beim ersten Schritt).
+/// berichten gibt (Namensprüfung, Lesen, geänderter Stand, Vorbereitung einer
+/// einzelnen Aktion). [Fehlerfolge.weiterreichen] wirft bei mehreren Aktionen
+/// einen typisierten Fehler mit Teilbericht.
 Future<Schreibergebnis> schreibvorgang<S>(
   MoodleZugang moodle,
   Freigaben freigaben,
@@ -236,10 +256,12 @@ Future<Schreibergebnis> _senden<S>(
   Map<String, String> nachher,
 ) async {
   final aktionen = auftrag.aktionen(stand);
-  assert(aktionen.isNotEmpty);
+  if (aktionen.isEmpty) throw ArgumentError('Ein Schreibauftrag braucht mindestens eine Aktion.');
   final status = List.filled(aktionen.length, Aktionsstatus.nichtVersucht);
   var begonnen = false;
+  var verworfen = false;
   Object? fehler;
+  StackTrace? fehlerStack;
   var fehlerBei = 0;
   for (final (i, aktion) in aktionen.indexed) {
     var gesendet = false;
@@ -253,17 +275,20 @@ Future<Schreibergebnis> _senden<S>(
       gesendet = true;
       await senden();
       status[i] = Aktionsstatus.ausgefuehrt;
-    } catch (x) {
-      final folge = gesendet ? fehlerfolge(x) : Fehlerfolge.verwerfen;
-      final nochNichtsGeschrieben = i == 0 && folge != Fehlerfolge.offenHalten;
+    } catch (x, stack) {
+      final folge = fehlerfolge(x);
+      final ausgangUnklar = gesendet && folge == Fehlerfolge.offenHalten;
+      final weiterreichen = folge == Fehlerfolge.weiterreichen;
       // Sofort verwerfen: Scheitert danach auch das Zurücklesen, darf das ein
-      // Objekt nicht sperren, an dem sicher nichts geschehen ist.
-      if (nochNichtsGeschrieben && begonnen) vorgang.verwerfen();
-      // Ohne Vorgang ist nichts gesendet; die Sitzung und der Schutzdienst gehen
-      // wie überall an den Aufrufer (E34).
-      if (!begonnen || (nochNichtsGeschrieben && folge == Fehlerfolge.weiterreichen)) rethrow;
-      status[i] = folge == Fehlerfolge.offenHalten ? Aktionsstatus.unklar : Aktionsstatus.gescheitert;
+      // abgelehntes erstes Schreiben oder einen E34-Fehler nicht in eine Sperre verwandeln.
+      if (begonnen && (weiterreichen || (i == 0 && !ausgangUnklar))) {
+        vorgang.verwerfen();
+        verworfen = true;
+      }
+      if (aktionen.length == 1 && (!begonnen || weiterreichen)) rethrow;
+      status[i] = ausgangUnklar ? Aktionsstatus.unklar : Aktionsstatus.gescheitert;
       fehler = x;
+      fehlerStack = stack;
       fehlerBei = i;
       break;
     }
@@ -282,15 +307,15 @@ Future<Schreibergebnis> _senden<S>(
   final wieGeplant = probe != null && probe.abweichungen.isEmpty;
   final verified = wieGeplant && status.every((s) => s == Aktionsstatus.ausgefuehrt);
   String? sperrhinweis;
-  if (unklar) {
-    sperrhinweis = vorgang.hinweis;
-  } else if (verified) {
-    vorgang.abschliessen();
-  } else if (geschrieben) {
-    // Zurückgelesen: Der Stand ist bekannt, auch wenn er nicht der geplante ist.
-    vorgang.rueckgelesen();
-  } else {
-    vorgang.verwerfen();
+  if (begonnen && !verworfen) {
+    if (unklar) {
+      sperrhinweis = vorgang.hinweis;
+    } else if (verified) {
+      vorgang.abschliessen();
+    } else {
+      // Zurückgelesen: Der Stand ist bekannt, auch wenn er nicht der geplante ist.
+      vorgang.rueckgelesen();
+    }
   }
 
   final zeilen = [
@@ -308,7 +333,7 @@ Future<Schreibergebnis> _senden<S>(
     ?sperrhinweis,
     ?auftrag.nachsatz?.call(stand),
   ];
-  return Schreibergebnis(
+  final bericht = Schreibergebnis(
     zeilen.join('\n'),
     verified: verified,
     abweichungen: probe?.abweichungen ?? const [],
@@ -316,4 +341,12 @@ Future<Schreibergebnis> _senden<S>(
     sperrhinweis: sperrhinweis,
     aktionen: status,
   );
+  switch (fehler) {
+    case SitzungAbgelaufen():
+      Error.throwWithStackTrace(_SitzungAbgelaufenMitBericht(bericht), fehlerStack!);
+    case SchutzPruefung():
+      Error.throwWithStackTrace(_SchutzPruefungMitBericht(fehler, bericht), fehlerStack!);
+    default:
+      return bericht;
+  }
 }

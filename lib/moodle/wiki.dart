@@ -137,10 +137,25 @@ Future<Wiki> _wiki(MoodleZugang moodle, int cmid, {bool mitInhalt = false, Formu
       int.tryParse(RegExp(r'swid=(\d+)').firstMatch(r.text)?.group(1) ?? '');
   final seiten = <WikiSeite>[];
   if (start != null && erstell == null) {
-    final m = html_parser.parse((await _wikiAbruf(moodle, '/mod/wiki/map.php?pageid=$start&option=5')).text);
-    for (final a in m.querySelectorAll('#region-main a[href*="view.php?pageid="]')) {
-      final id = _pageid(a.attributes['href']);
+    final liste = await _wikiAbruf(moodle, '/mod/wiki/map.php?pageid=$start&option=5');
+    final m = html_parser.parse(liste.text);
+    // mod/wiki/pagelib.php, print_page_list_content: Kopf und eine Zeile
+    // pro Buchstabe oder Seite. Die Navigation außerhalb der Tabelle zählt nicht.
+    final tabelle = m
+        .querySelectorAll('#region-main table.generalbox.table')
+        .where((t) => t.querySelectorAll('thead > tr > th').length == 1)
+        .singleOrNull;
+    final ansicht = liste.adresse.resolve('view.php');
+    for (final a in tabelle?.querySelectorAll('tbody > tr > td > a[href]') ?? const <dom.Element>[]) {
+      final href = Uri.tryParse(a.attributes['href']!);
+      if (href == null) continue;
+      final url = liste.adresse.resolveUri(href);
+      if (url != ansicht.replace(query: url.query)) continue;
+      final id = int.tryParse(url.queryParameters['pageid'] ?? '');
       if (id != null && !seiten.any((s) => s.id == id)) seiten.add(WikiSeite(id, a.text.trim()));
+    }
+    if (!seiten.any((s) => s.id == start)) {
+      throw MoodleFehler('Die Seitenliste des Wikis cmid $cmid ließ sich nicht lesen.');
     }
   }
   if (mitInhalt) {
@@ -316,13 +331,19 @@ Future<String> wikiseiteSchreiben(MoodleZugang moodle, Freigaben freigaben,
   return 'Wikiseite „$titel" angelegt (pageid $neu). verified: $ok';
 }
 
-/// Der Quelltext der Ansicht ohne das, was Moodle bei jedem Abruf neu vergeben
-/// kann (erzeugte ids, etwa der Mediaplayer, Entwurfsadressen, sesskey): Sonst
-/// bräche das Schreiben nach der Freigabe ab, ohne dass jemand etwas geändert
-/// hat.
-String _vergleichbar(String html) => normalisiert(html)
-    .replaceAll(RegExp(r'\s(?:id|aria-controls|aria-labelledby|aria-describedby)="[^"]*"'), '')
-    .replaceAll(RegExp(r'sesskey=\w+'), 'sesskey=');
+/// Moodle vergibt die VideoJS-ID bei jedem Rendern neu
+/// (media/player/videojs/classes/plugin.php). Autorenanker und ARIA-Bezüge
+/// gehören dagegen zum freigegebenen Inhalt.
+String _vergleichbar(String html) {
+  final fragment = html_parser.parseFragment(html);
+  final erzeugteId = RegExp(r'^id_videojs_[0-9a-f]{13}_\d+$');
+  for (final player in fragment.querySelectorAll(
+    '.mediaplugin_videojs video[data-setup-lazy][id], .mediaplugin_videojs audio[data-setup-lazy][id]',
+  )) {
+    if (erzeugteId.hasMatch(player.id)) player.attributes.remove('id');
+  }
+  return fragment.outerHtml;
+}
 
 typedef _Loeschstand = ({Formular einstellungen, Wiki wiki, WikiSeite seite, List<String> verweisen});
 
@@ -374,8 +395,15 @@ Future<String> wikiseiteLoeschen(MoodleZugang moodle, Freigaben freigaben,
           return () async {
             final r = await moodle
                 .aufrufen('/mod/wiki/admin.php?pageid=${s.wiki.startId}&delete=$pageid&option=1&listall=1&sesskey=$sk');
-            // Ab 500 weiß niemand, ob der Server vorher gelöscht hat.
-            if (r.status >= 500) throw MoodleFehler('Moodle antwortete beim Löschen mit HTTP ${r.status}.');
+            final status = r.status;
+            if (status == HttpStatus.forbidden ||
+                (status == HttpStatus.ok &&
+                    html_parser.parse(r.text).querySelector('.alert-danger, .errormessage') != null)) {
+              throw FormularAbgelehnt(formularAbgelehnt(status, const []));
+            }
+            // Ein anderer HTTP-Fehler belegt keine Ablehnung. Ab 500 könnte
+            // Moodle beispielsweise vor dem Fehler schon gelöscht haben.
+            if (status >= 400) throw MoodleFehler('Moodle antwortete beim Löschen mit HTTP $status.');
           };
         }),
       ],

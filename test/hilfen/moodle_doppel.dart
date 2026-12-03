@@ -152,6 +152,8 @@ class MoodleDoppel {
   /// Namen der Lesedienste, Seiten und Formular-Ladevorgänge, die scheitern.
   final lesenScheitert = <String>{};
   int? ablehnenAb;
+  /// Eine Ablehnung als HTML-Fehlerseite (200) oder als HTTP-Fehler.
+  int ablehnenSeitenStatus = HttpStatus.ok;
   int? ohneAntwortAb;
 
   /// Ob Moodle das Schreiben ohne Antwort ([ohneAntwortAb]) doch ausführt.
@@ -281,7 +283,11 @@ class MoodleDoppel {
 
   Future<void> _seiteSchreiben(HttpRequest r, String adresse, void Function() tun, String ziel) => _schreiben(adresse, tun)
       ? _umleiten(r, ziel)
-      : _html(r, '<div class="alert alert-danger">ZZ abgelehnt</div>');
+      : _html(
+          r,
+          ablehnenSeitenStatus == HttpStatus.ok ? '<div class="alert alert-danger">ZZ abgelehnt</div>' : 'ZZ abgelehnt',
+          status: ablehnenSeitenStatus,
+        );
 
   String _modedit(int cmid) {
     final a = aktivitaeten[cmid]!;

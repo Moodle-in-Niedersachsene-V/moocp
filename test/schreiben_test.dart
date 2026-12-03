@@ -1,11 +1,14 @@
-// Der Schreibvorgang an seiner Schnittstelle (#243): welcher Fehler beim Senden
+// Der Schreibvorgang an seiner Schnittstelle: welcher Fehler beim Senden
 // das Objekt sperrt (E37), und was der Bericht eines Auftrags mit mehreren
 // Aktionen sagt. Die Aktionen sind erfunden und werfen den Fehler selbst; Moodle
 // braucht nur die Anmeldung.
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mcp_dart/mcp_dart.dart';
 import 'package:moocp/freigabe.dart';
+import 'package:moocp/mcp/werkzeug_aufrufe.dart';
 import 'package:moocp/moodle/formular_lesen.dart';
 import 'package:moocp/moodle/formular_schreiben.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
@@ -153,10 +156,54 @@ void main() {
       expect(offeneSperren(_zugang), hasLength(1));
     });
 
-    test('Sitzung nach der ersten Aktion abgelaufen: berichtet statt weitergereicht, keine Sperre', () async {
-      final e = await _ausfuehren(_auftrag([_aktion('ZZ eins'), _aktion('ZZ zwei', beimSenden: SitzungAbgelaufen())]));
-      erwarteStatusJeAktion(e.text, [AktionsStatus.ausgefuehrt, AktionsStatus.gescheitert]);
-      expect(offeneSperren(_zugang), isEmpty);
+    for (final (fehler, typ, beimVorbereiten) in [
+      (SitzungAbgelaufen(), isA<SitzungAbgelaufen>(), false),
+      (SchutzPruefung(sperre: true), isA<SchutzPruefung>().having((x) => x.sperre, 'sperre', isTrue), true),
+    ]) {
+      test('${fehler.runtimeType} nach der ersten Aktion: typisierter Fehler mit Teilbericht', () async {
+        final auftrag = _auftrag([
+          _aktion('ZZ eins'),
+          _aktion('ZZ zwei', beimVorbereiten: beimVorbereiten ? fehler : null, beimSenden: beimVorbereiten ? null : fehler),
+          _aktion('ZZ drei'),
+        ], pruefen: () async => throw MoodleNichtErreichbar('ZZ Rücklesen ohne Antwort'));
+        final aufrufe = WerkzeugAufrufe(Protokoll(), _freigaben, ausfuehren: (_, _, aufruf) => aufruf());
+        final server = McpServer(const Implementation(name: 'moocp', version: 'test'));
+        Object? weitergereicht;
+        aufrufe.registrieren(server, 'probe', titel: 'Probe', beschreibung: 'Probe', ausfuehren: (_) async {
+          try {
+            return (await _ausfuehren(auftrag)).text;
+          } catch (x) {
+            weitergereicht = x;
+            rethrow;
+          }
+        });
+        final antwort = await aufrufe.direktAufrufen(
+          server,
+          'probe',
+          {},
+          abbruch: Completer<void>().future,
+          aufrufer: 'test',
+        )!;
+        expect(weitergereicht, typ);
+        expect(antwort.isError, isTrue);
+        final text = (antwort.content.single as TextContent).text;
+        expect(text, allOf(contains(fehler.meldung), contains('ZZ Rücklesen ohne Antwort'), contains('verified: false')));
+        erwarteStatusJeAktion(text, [AktionsStatus.ausgefuehrt, AktionsStatus.gescheitert, AktionsStatus.nichtVersucht]);
+        expect(offeneSperren(_zugang), isEmpty);
+      });
+    }
+
+    test('Vorbereiten der ersten von mehreren Aktionen scheitert: Rückleseprobe und Bericht ohne Vorgang', () async {
+      final auftrag = _auftrag(
+        [_aktion('ZZ eins', beimVorbereiten: MoodleNichtErreichbar('ZZ weg')), _aktion('ZZ zwei')],
+        pruefen: () async => const Rueckprobe(abweichungen: ['ZZ alter Stand']),
+      );
+      final e = await _ausfuehren(auftrag);
+      expect(e.verified, isFalse);
+      expect(e.text, allOf(contains('ZZ weg'), contains('ZZ alter Stand')));
+      erwarteStatusJeAktion(e.text, [AktionsStatus.gescheitert, AktionsStatus.nichtVersucht]);
+      expect(_getan, isEmpty);
+      expect(Schreibvorgang(_zugang, auftrag.ziel).lesen(), isNull);
     });
 
     test('Vorbereiten der zweiten scheitert: nichts davon gesendet, gescheitert, keine Sperre', () async {
@@ -172,6 +219,22 @@ void main() {
         throwsA(isA<MoodleNichtErreichbar>()));
     expect(_getan, isEmpty);
     expect(offeneSperren(_zugang), isEmpty);
+  });
+
+  test('Keine Aktionen: Laufzeitfehler vor der Rückleseprobe, älterer Vorgang bleibt bestätigt', () async {
+    final auftrag = _auftrag([_aktion('ZZ')]);
+    expect((await _ausfuehren(auftrag)).verified, isTrue);
+    final alterVorgang = Schreibvorgang(_zugang, auftrag.ziel);
+    final alteNummer = alterVorgang.id;
+    var rueckgelesen = false;
+    final leer = _auftrag([], pruefen: () async {
+      rueckgelesen = true;
+      return const Rueckprobe();
+    });
+    await expectLater(_ausfuehren(leer), throwsArgumentError);
+    expect(rueckgelesen, isFalse);
+    expect(alterVorgang.id, alteNummer);
+    expect(alterVorgang.lesen()?.status, Schreibstatus.bestaetigt);
   });
 
   test('Abweichungen nach dem Zurücklesen: verified: false, keine Sperre', () async {

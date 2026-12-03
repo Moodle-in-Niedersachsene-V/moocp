@@ -24,9 +24,10 @@ class WikiDoppel extends MoodleDoppel {
   WikiDoppel({super.basispfad, this.sichtbar = true}) {
     seiten['/course/modedit.php'] = (_) => _einstellungen();
     seiten['/mod/wiki/view.php'] = (q) => q['pageid'] == null ? _start() : _ansicht(int.parse(q['pageid']!));
-    seiten['/mod/wiki/map.php'] = (_) => '<div id="region-main">${[
-          for (final e in wikiseiten.entries) _verweis(e.key, e.value.titel)
-        ].join()}</div>';
+    seiten['/mod/wiki/map.php'] = (_) => '<div id="region-main"><table class="generalbox table">'
+        '<thead><tr><th>Seitenliste</th></tr></thead><tbody><tr><td>Z</td></tr>'
+        '${[for (final e in wikiseiten.entries) '<tr><td>${_verweis(e.key, e.value.titel)}</td></tr>'].join()}'
+        '</tbody></table></div>';
     seiten['/mod/wiki/edit.php'] = (q) => _bearbeiten(int.parse(q['pageid']!));
     seiten['/mod/wiki/create.php'] = (q) => '<form class="mform" method="post" action="$basis/mod/wiki/create.php?action=create&swid=5">'
         '<input type="hidden" name="_qf__mod_wiki_create_form" value="1">'

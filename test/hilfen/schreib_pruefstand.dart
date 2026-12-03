@@ -11,7 +11,17 @@
 //   expect(stand.sperren, isEmpty);
 //   …
 //   await stand.stoppen();
+//
+// Berichtsformat eines Auftrags mit mehreren Aktionen, verbindlich für den
+// Schreibvorgang (#243): Die Antwort hat je Aktion genau eine Zeile
+//
+//   Aktion <n>: <status> – <beschreibung>
+//
+// ohne Einrückung. <n> ist die Stelle der Aktion im Auftrag, ab 1; <status> ist
+// genau „ausgeführt", „gescheitert" oder „nicht versucht". Die Beschreibung ist
+// frei und darf mehrere Namen nennen. Geprüft mit [erwarteStatusJeAktion].
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -26,30 +36,33 @@ import 'package:moocp/protokoll.dart';
 import '../mcp_client.dart';
 import 'moodle_doppel.dart';
 
-/// Prüft den Bericht nach einem Teilausfall: Zu jeder Aktion gibt es in
-/// [antwort] eine Zeile, die sie beim Namen nennt (das Objekt in „…") und
-/// genau ihren Status trägt.
-void erwarteStatusJeAktion(String antwort, Map<String, AktionsStatus> aktionen) {
-  for (final MapEntry(key: name, value: soll) in aktionen.entries) {
-    final status = [
-      for (final zeile in antwort.split('\n'))
-        if (zeile.contains('„$name"'))
-          for (final s in AktionsStatus.values)
-            if (s.muster.hasMatch(zeile)) s
-    ];
-    expect(status, [soll], reason: 'Status der Aktion an „$name" in:\n$antwort');
+/// Prüft den Bericht nach einem Teilausfall: [antwort] hat zu jeder Aktion des
+/// Auftrags genau eine Zeile im Format aus dem Dateikopf, und ihr Statusfeld ist
+/// genau das aus [soll] (in der Reihenfolge des Auftrags). Aktionen werden nur an
+/// ihrer Nummer erkannt, nie an Namen in der Beschreibung.
+void erwarteStatusJeAktion(String antwort, List<AktionsStatus> soll) {
+  final ist = <int, List<String>>{};
+  for (final zeile in const LineSplitter().convert(antwort)) {
+    final nummer = _aktionszeile.firstMatch(zeile);
+    if (nummer == null) continue;
+    // Ohne „ – <beschreibung>" steht die ganze Zeile da und passt zu keinem Status.
+    final status = _statusfeld.firstMatch(nummer[2]!)?[1] ?? zeile;
+    (ist[int.parse(nummer[1]!)] ??= []).add(status);
   }
+  expect(ist, {for (final (i, s) in soll.indexed) i + 1: [s.wortlaut]}, reason: 'Status je Aktion in:\n$antwort');
 }
 
-/// Der Status einer Aktion im Bericht, am Wortlaut erkannt.
-enum AktionsStatus {
-  ausgefuehrt(r'(?<!nicht )ausgeführt'),
-  gescheitert(r'gescheitert|fehlgeschlagen'),
-  nichtVersucht(r'nicht versucht');
+final _aktionszeile = RegExp(r'^Aktion (\d+):(.*)$');
+final _statusfeld = RegExp(r'^ (.+?) – \S');
 
-  const AktionsStatus(this._muster);
-  final String _muster;
-  RegExp get muster => RegExp(_muster, caseSensitive: false);
+/// Der Status einer Aktion, wie er wörtlich im Bericht steht.
+enum AktionsStatus {
+  ausgefuehrt('ausgeführt'),
+  gescheitert('gescheitert'),
+  nichtVersucht('nicht versucht');
+
+  const AktionsStatus(this.wortlaut);
+  final String wortlaut;
 }
 
 /// Die eine Ablehnung jedes Schreibwerkzeugs im Schreibvorgang (#231).

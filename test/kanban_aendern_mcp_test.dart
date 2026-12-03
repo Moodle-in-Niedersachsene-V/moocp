@@ -189,11 +189,8 @@ void _faelle(String basispfad) {
     expect(a.antwort, contains('verified: false'));
     expect(doppel.schreibversuche, hasLength(2));
     expect(doppel.gelesenNach(2), contains('mod_kanban_get_kanban_content_init'));
-    erwarteStatusJeAktion(a.antwort, {
-      'ZZ Eins': AktionsStatus.ausgefuehrt,
-      'ZZ Zwei': AktionsStatus.gescheitert,
-      'ZZ Offen': AktionsStatus.nichtVersucht,
-    });
+    erwarteStatusJeAktion(
+        a.antwort, [AktionsStatus.ausgefuehrt, AktionsStatus.gescheitert, AktionsStatus.nichtVersucht]);
     // Der zurückgelesene Stand: Karte 11 liegt jetzt in Spalte 2, Karte 12 noch in Spalte 1.
     expect(a.antwort, contains('Spalte 1 „ZZ Offen":\n    Karte 12 „ZZ Zwei"\n  Spalte 2 „ZZ Fertig":\n    Karte 11 „ZZ Eins"'));
   }, skip: _offen);

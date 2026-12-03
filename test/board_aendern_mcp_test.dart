@@ -189,11 +189,8 @@ void _faelle(String basispfad) {
     expect(a.antwort, contains('verified: false'));
     expect(doppel.schreibversuche, hasLength(2));
     expect(doppel.gelesenNach(2), contains('mod_board_get_board'));
-    erwarteStatusJeAktion(a.antwort, {
-      'ZZ Offen': AktionsStatus.ausgefuehrt,
-      'ZZ Fertig': AktionsStatus.gescheitert,
-      'ZZ Eigene': AktionsStatus.nichtVersucht,
-    });
+    erwarteStatusJeAktion(
+        a.antwort, [AktionsStatus.ausgefuehrt, AktionsStatus.gescheitert, AktionsStatus.nichtVersucht]);
     // Der zurückgelesene Stand: Spalte 1 gesperrt, Spalte 2 noch da.
     expect(a.antwort, allOf(contains('Spalte 1 „ZZ Offen" [gesperrt]'), contains('Spalte 2 „ZZ Fertig": 0 Notiz(en)')));
   }, skip: _offen);

@@ -77,6 +77,9 @@ void main() {
         freigaben.entscheiden(true);
         expect(await status, contains('Sperre auf Entscheidung der Lehrkraft aufgehoben'));
         expect(offeneSperren(moodle), isEmpty);
+        final spaeter = await aendernStatus(moodle, vorgang: nummer, arbeitsordner: arbeitsordner.path);
+        expect(spaeter, contains('Die Lehrkraft hat die Sperre in der App aufgehoben'));
+        expect(spaeter, isNot(contains('nicht gespeichert')));
       });
     });
   }

@@ -2266,7 +2266,8 @@ Future<String> aendernStatus(
           ab: Bestaetigungen.keine,
         ));
         if (!frei) return '${v.hinweis}\n$befund\nDie Lehrkraft hat die Sperre bestehen lassen.';
-        v.verwerfen();
+        // Aufgehoben, nicht verworfen: Der Ausgang bleibt unklar.
+        sperreAufheben(moodle, vorgang);
         return 'Vorgang $vorgang: Sperre auf Entscheidung der Lehrkraft aufgehoben (verified: false, nichts als gespeichert belegt). '
             'Vor einer weiteren Änderung frisch lesen und planen.';
       }

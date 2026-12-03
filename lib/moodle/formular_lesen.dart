@@ -54,19 +54,25 @@ import 'lernlandkarte.dart';
 import 'moodle_zugang.dart';
 import 'sperrliste.dart';
 
-/// Welche Art Formular.
-enum Zielart { aktivitaet, abschnitt, buchkapitel, frage, kategorie }
+/// Welche Art Objekt ein [Formularziel] benennt. [inhalt], [gruppierungen] und
+/// [stackVarianten] haben kein Formular, das sich zurücklesen ließe: Sie sind
+/// nur Kennungen für die Sperre eines Schreibvorgangs (E37). Eine ältere
+/// Version kennt sie nicht und übergeht solche Datensätze als beschädigt, die
+/// Sperre wirkt und erscheint dort also nicht (nach E39 hinnehmbar).
+enum Zielart { aktivitaet, abschnitt, buchkapitel, frage, kategorie, inhalt, gruppierungen, stackVarianten }
 
-/// Ein Moodle-Formular, das die App lesen und zurückschreiben kann.
+/// Ein Moodle-Formular, das die App lesen und zurückschreiben kann, oder ein
+/// anderes Objekt, an dem ein Schreibvorgang steht.
 class Formularziel {
   const Formularziel(this.art, this.id, {this.cmid});
 
   final Zielart art;
 
-  /// cmid, sectionid, chapterid oder questionid.
+  /// cmid, sectionid, chapterid, questionid oder (bei Gruppierungen) courseid.
   final int id;
 
-  /// Das Buch bzw. die Fragensammlung, zu der ein Kapitel bzw. eine Frage gehört.
+  /// Das Buch bzw. die Fragensammlung, zu der ein Kapitel, eine Frage oder ihre
+  /// Varianten gehören.
   final int? cmid;
 
   factory Formularziel.aktivitaet(int cmid) =>
@@ -82,7 +88,26 @@ class Formularziel {
   factory Formularziel.kategorie(int sammlung, int kategorie) =>
       Formularziel(Zielart.kategorie, kategorie, cmid: sammlung);
 
-  /// Wo das Formular abgerufen wird.
+  /// Der Inhalt einer Aktivität (etwa Wikiseiten, Karten eines Boards, Fragen
+  /// eines Tests), getrennt von ihrem Einstellungsformular.
+  factory Formularziel.inhalt(int cmid) => Formularziel(Zielart.inhalt, cmid);
+
+  /// Die Gruppierungen und Gruppen eines Kurses. Je Kurs, weil eine neue
+  /// Gruppierung noch keine Nummer hat.
+  factory Formularziel.gruppierungen(int kurs) =>
+      Formularziel(Zielart.gruppierungen, kurs);
+
+  /// Die eingesetzten Varianten einer STACK-Frage der Sammlung [sammlung].
+  factory Formularziel.stackVarianten(int sammlung, int frage) =>
+      Formularziel(Zielart.stackVarianten, frage, cmid: sammlung);
+
+  /// Ob sich der Stand über [formularLesen] unter [adresse] zurücklesen lässt.
+  bool get hatFormular => switch (art) {
+    Zielart.aktivitaet || Zielart.abschnitt || Zielart.buchkapitel || Zielart.frage || Zielart.kategorie => true,
+    Zielart.inhalt || Zielart.gruppierungen || Zielart.stackVarianten => false,
+  };
+
+  /// Wo das Formular abgerufen wird; ohne [hatFormular] nur eine Kennung.
   String get adresse => switch (art) {
     Zielart.aktivitaet => '/course/modedit.php?update=$id',
     Zielart.abschnitt => '/course/editsection.php?id=$id',
@@ -93,6 +118,11 @@ class Formularziel {
     // ein dynamisches Formular gelesen, nicht über eine Adresse abgerufen.
     Zielart.kategorie =>
       '/question/bank/managecategories/category.php?cmid=$cmid&categoryid=$id',
+    // Keine Pfade: So kann keine dieser Kennungen mit dem Formular einer
+    // Aktivität zusammenfallen oder versehentlich angefragt werden.
+    Zielart.inhalt => 'inhalt:cmid=$id',
+    Zielart.gruppierungen => 'gruppierungen:course=$id',
+    Zielart.stackVarianten => 'stack-varianten:cmid=$cmid&questionid=$id',
   };
 
   /// Unterordner im Arbeitsordner.
@@ -102,6 +132,9 @@ class Formularziel {
     Zielart.buchkapitel => p.join('buch-$cmid', 'kapitel-$id'),
     Zielart.frage => 'frage-$id',
     Zielart.kategorie => 'kategorie-$id',
+    Zielart.inhalt => 'inhalt-$id',
+    Zielart.gruppierungen => 'gruppierungen-$id',
+    Zielart.stackVarianten => 'stack-varianten-$id',
   };
 
   String get bezeichnung => switch (art) {
@@ -110,6 +143,9 @@ class Formularziel {
     Zielart.buchkapitel => 'Kapitel $id im Buch cmid $cmid',
     Zielart.frage => 'Frage $id (Sammlung cmid $cmid)',
     Zielart.kategorie => 'Kategorie $id (Sammlung cmid $cmid)',
+    Zielart.inhalt => 'Inhalt der Aktivität cmid $id',
+    Zielart.gruppierungen => 'Gruppierungen im Kurs $id',
+    Zielart.stackVarianten => 'STACK-Varianten der Frage $id (Sammlung cmid $cmid)',
   };
 
   Map<String, Object?> toJson() => {

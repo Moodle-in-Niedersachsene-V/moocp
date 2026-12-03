@@ -111,6 +111,14 @@ bool _immer(Map<String, String> query) => true;
 
 class _Abreissen implements Exception {}
 
+/// Eine konkrete HTTP-Antwort, auch nach einer schon ausgeführten Änderung.
+/// So kann ein Adaptertest Fehler nach dem Speichern darstellen.
+class MoodleFehlerAntwort implements Exception {
+  const MoodleFehlerAntwort(this.status, this.inhalt);
+  final int status;
+  final Object inhalt;
+}
+
 class MoodleDoppel {
   MoodleDoppel({this.basispfad = ''});
 
@@ -186,6 +194,12 @@ class MoodleDoppel {
         await _antworte(r);
       } on _Abreissen {
         (await r.response.detachSocket(writeHeaders: false)).destroy();
+      } on MoodleFehlerAntwort catch (x) {
+        r.response
+          ..statusCode = x.status
+          ..headers.contentType = x.inhalt is String ? ContentType.html : ContentType.json
+          ..write(x.inhalt is String ? x.inhalt : jsonEncode(x.inhalt));
+        await r.response.close();
       }
     });
   }

@@ -158,6 +158,9 @@ String _abbild(List<Eintrag> l) => jsonEncode([for (final e in l) [e.id, e.text,
 Future<(Antwort, List<Eintrag>)> _sendenUndLesen(
     MoodleZugang moodle, int cmid, Future<Antwort> Function() senden) async {
   final antwort = await senden();
+  // Auch ein schon sichtbarer Eintrag belegt bei HTTP 500 keinen abgeschlossenen
+  // Auftrag. Vor weiteren Teilschritten stoppen; der Schreibvorgang liest zurück.
+  if (antwort.status >= 500) throw MoodleFehler('Moodle antwortete beim Ändern der Liste mit HTTP ${antwort.status}.');
   try {
     return (antwort, await eintraegeLesen(moodle, cmid));
   } catch (x) {

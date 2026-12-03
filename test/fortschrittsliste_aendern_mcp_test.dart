@@ -184,6 +184,21 @@ void _faelle(String basispfad) {
 
   const ueberschrift = {'art': 'neu', 'text': 'ZZ Auswerten', 'zustand': 'ueberschrift'};
 
+  test('Eintrag gespeichert, dann HTTP 500: gesperrt, keine Art und keine weitere Aktion', () async {
+    final formular = doppel.formulare[_seite]!;
+    doppel.formulare[_seite] = SeitenFormular((query, felder) {
+      formular.speichern(query, felder);
+      throw const MoodleFehlerAntwort(500, '<div class="errorbox">ZZ Fehler nach dem Speichern</div>');
+    }, zeigtSeite: true);
+
+    final a = await stand.mitFreigabe('fortschrittsliste_aendern', auftrag([ueberschrift, loeschen]), ja: true);
+    expect(doppel.schreibversuche, [_seite]);
+    expect(doppel.eintraege.last.zustand, 'pflicht');
+    expect(a.antwort, contains('verified: false'));
+    expect(stand.sperren, hasLength(1));
+    erwarteStatusJeAktion(a.antwort, [AktionsStatus.unklar, AktionsStatus.nichtVersucht]);
+  });
+
   test('Zwei neue Einträge statt einem: berichtet, keine Sperre, keine weitere Aktion', () async {
     final formular = doppel.formulare[_seite]!;
     doppel.formulare[_seite] = SeitenFormular((query, felder) {

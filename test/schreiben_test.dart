@@ -104,6 +104,17 @@ void main() {
       });
     }
 
+    test('SitzungAbgelaufen nach dem ersten Teil eines Schritts: mit Bericht weitergereicht', () async {
+      late final Schreibaktion aktion;
+      aktion = Schreibaktion('ZZ zweiteilig', () async => () async {
+            aktion.teilweise = true;
+            throw SitzungAbgelaufen();
+          });
+      await expectLater(_ausfuehren(_auftrag([aktion])),
+          throwsA(isA<SitzungAbgelaufen>().having((x) => (x as SchreibfehlerMitBericht).bericht.verified, 'verified', isFalse)));
+      expect(offeneSperren(_zugang), isEmpty);
+    });
+
     final unklar = <String, Object Function()>{
       'MoodleNichtErreichbar': () => MoodleNichtErreichbar('ZZ keine Antwort'),
       'sonstiger MoodleFehler': () => MoodleFehler('ZZ unbekannt'),

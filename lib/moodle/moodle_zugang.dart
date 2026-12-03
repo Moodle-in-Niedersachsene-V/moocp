@@ -79,6 +79,15 @@ class DownloadZuGross extends MoodleFehler {
             'Eine kleinere Auswahl sichern.');
 }
 
+/// Moodle hat einen Webservice-Aufruf mit einer Fehlerantwort abgewiesen. Für
+/// E37 ist das erst eine Ablehnung, wenn der Aufrufer es als solche einordnet
+/// (FormularAbgelehnt). Antworten ohne diese Form (kein JSON, leer) und der
+/// errorcode `invalidresponse` -- Moodle prüft den Rückgabewert erst, nachdem
+/// die Funktion gelaufen ist -- bleiben ein gewöhnlicher [MoodleFehler].
+class DienstAbgelehnt extends MoodleFehler {
+  DienstAbgelehnt(super.meldung);
+}
+
 /// Eine Anfrage, die vor dem Senden abgewiesen wurde: fremder Rechner,
 /// Sperrliste, Positivliste oder eine Regel des [Aufrufer]. Moodle hat sie nie
 /// gesehen; ein neuer Versuch hilft nicht.
@@ -2487,7 +2496,10 @@ class MoodleZugang {
       final zugang = const {'requireloginerror', 'nopermissions', 'requirecapability'}.contains(code)
           ? ' Moodle verweigert dem in moocp angemeldeten Konto den Zugriff. $kontoHinweis'
           : '';
-      throw MoodleFehler('$name abgelehnt: ${fehler?['message'] ?? r.text}$zugang');
+      final meldung = '$name abgelehnt: ${fehler?['message'] ?? r.text}$zugang';
+      throw fehler == null || code == 'invalidresponse' || r.status >= 500
+          ? MoodleFehler(meldung)
+          : DienstAbgelehnt(meldung);
     }
     throw MoodleFehler('$name: Sitzung nicht wiederherzustellen.');
   }

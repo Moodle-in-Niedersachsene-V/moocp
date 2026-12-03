@@ -156,6 +156,9 @@ class MoodleDoppel {
   int ablehnenSeitenStatus = HttpStatus.ok;
   int? ohneAntwortAb;
 
+  /// Der errorcode, mit dem ein abgelehnter Dienst antwortet.
+  String ablehnenCode = 'nopermissions';
+
   /// Ob Moodle das Schreiben ohne Antwort ([ohneAntwortAb]) doch ausführt.
   bool ohneAntwortWendetAn = false;
   int? ruecklesenAbreissenAb;
@@ -315,7 +318,7 @@ class MoodleDoppel {
         antwort = lesen(args);
       } else if (schreibdienste[name] case final schreiben?) {
         Object? ergebnis;
-        if (!_schreiben(name, () => ergebnis = schreiben(args))) throw const _Fehler('ZZ abgelehnt');
+        if (!_schreiben(name, () => ergebnis = schreiben(args))) throw _Fehler('ZZ abgelehnt', ablehnenCode);
         antwort = ergebnis;
       } else {
         throw _Fehler('ZZ: Dienst $name kennt das Doppel nicht');
@@ -324,7 +327,7 @@ class MoodleDoppel {
       return _json(r, [
         {
           'error': true,
-          'exception': {'message': x.meldung, 'errorcode': 'nopermissions'}
+          'exception': {'message': x.meldung, 'errorcode': x.code}
         }
       ]);
     }
@@ -392,6 +395,7 @@ class MoodleDoppel {
 }
 
 class _Fehler implements Exception {
-  const _Fehler(this.meldung);
+  const _Fehler(this.meldung, [this.code = 'nopermissions']);
   final String meldung;
+  final String code;
 }

@@ -1,6 +1,9 @@
 # Changelog
 
 ## 0.14.2
+- Boards und Kanban-Boards: Eine Änderung wird nicht mehr geschrieben, wenn sich das Betroffene während der Freigabe geändert hat.
+- Boards und Kanban-Boards: Scheitert eine von mehreren Änderungen, nennt die Antwort jetzt, was ausgeführt wurde, was nicht und wie das Board nun aussieht.
+- Boards und Kanban-Boards: Ist unklar, ob Moodle gespeichert hat, wird die Aktivität für weitere Änderungen gesperrt.
 - Wiki: Eine Seite wird nicht mehr gelöscht, wenn sie sich während der Freigabe geändert hat.
 - Wiki: Eine Löschung gilt erst nach Prüfung der Seitenliste als bestätigt. Eine eindeutige Ablehnung durch Moodle sperrt das Wiki nicht.
 - Sperren: Nach dem Aufheben einer Sperre meldet der Status nicht mehr fälschlich „nicht gespeichert“.

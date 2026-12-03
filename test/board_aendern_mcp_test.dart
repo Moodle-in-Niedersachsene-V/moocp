@@ -1,6 +1,5 @@
 // board_aendern über MCP gegen das Moodle-Doppel: die Falltabelle der
-// Schreibwerkzeuge (#230, #231). Fälle mit `skip` beschreiben das Zielverhalten,
-// das das Werkzeug erst mit dem Schreibvorgang erfüllt (#228).
+// Schreibwerkzeuge (A3, E37).
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/protokoll.dart';
@@ -8,8 +7,6 @@ import 'package:moocp/protokoll.dart';
 import 'hilfen/basispfad.dart';
 import 'hilfen/board_doppel.dart';
 import 'hilfen/schreib_pruefstand.dart';
-
-const _offen = 'Schreibvorgang #245';
 
 void main() {
   for (final basispfad in basispfade) {
@@ -63,7 +60,7 @@ void _faelle(String basispfad) {
   test('Abgelehnte Freigabe antwortet wie jedes Schreibwerkzeug', () async {
     final a = await stand.mitFreigabe('board_aendern', auftrag([sperren]), ja: false);
     expect(a.antwort, abgelehnt);
-  }, skip: _offen);
+  });
 
   test('Freigegeben: alle Aktionen geschrieben, zurückgelesen, verified', () async {
     final a = await stand.mitFreigabe('board_aendern', auftrag(alle), ja: true);
@@ -81,7 +78,7 @@ void _faelle(String basispfad) {
   test('Freigegeben: alle Aktionen als ausgeführt berichtet', () async {
     final a = await stand.mitFreigabe('board_aendern', auftrag(alle), ja: true);
     erwarteStatusJeAktion(a.antwort, List.filled(5, AktionsStatus.ausgefuehrt));
-  }, skip: _offen);
+  });
 
   test('Moodle meldet Erfolg ohne Wirkung: die Antwort nennt die Abweichung', () async {
     doppel.schreibenOhneWirkung = true;
@@ -99,17 +96,15 @@ void _faelle(String basispfad) {
       expect(stand.sperren, isEmpty);
     }
 
-    test('Aktivität umbenannt', () => abbruch([sperren], () => doppel.umbenennen(boardCmid, 'ZZ Von Hand')), skip: _offen);
+    test('Aktivität umbenannt', () => abbruch([sperren], () => doppel.umbenennen(boardCmid, 'ZZ Von Hand')));
 
-    test('Spalte umbenannt', () => abbruch([sperren], () => doppel.aendern(1, name: 'ZZ Von Hand')), skip: _offen);
+    test('Spalte umbenannt', () => abbruch([sperren], () => doppel.aendern(1, name: 'ZZ Von Hand')));
 
     test('eigene Notiz geändert',
-        () => abbruch([notizWeg], () => doppel.spalten[0].notizen.single['heading'] = 'ZZ Von Hand'),
-        skip: _offen);
+        () => abbruch([notizWeg], () => doppel.spalten[0].notizen.single['heading'] = 'ZZ Von Hand'));
 
     test('zu löschende Spalte hat eine Notiz bekommen',
-        () => abbruch([loeschen], () => doppel.spalten[1].notizen.add(BoardDoppel.notiz(21, 7, 'ZZ Fremd'))),
-        skip: _offen);
+        () => abbruch([loeschen], () => doppel.spalten[1].notizen.add(BoardDoppel.notiz(21, 7, 'ZZ Fremd'))));
   });
 
   test('Fremde neue Notiz in einer anderen Spalte hindert das Schreiben nicht', () async {
@@ -117,6 +112,25 @@ void _faelle(String basispfad) {
         ja: true, waehrenddessen: () => doppel.spalten[1].notizen.add(BoardDoppel.notiz(21, 7, 'ZZ Fremd')));
     expect(a.antwort, contains('verified: true'));
     expect(a.antwort, isNot(contains('ZZ Fremd')));
+  });
+
+  test('Neue Notiz anderer in der Zielspalte hindert das Schreiben nicht', () async {
+    final a = await stand.mitFreigabe(
+        'board_aendern',
+        auftrag([
+          {'art': 'notiz_neu', 'spalte': 2, 'titel': 'ZZ Notiz', 'inhalt': 'ZZ Text'}
+        ]),
+        ja: true,
+        waehrenddessen: () => doppel.spalten[1].notizen.add(BoardDoppel.notiz(21, 7, 'ZZ Fremd')));
+    expect(a.antwort, contains('verified: true'));
+  });
+
+  test('Antwort des Webservices ungültig, also nach dem Ausführen: Ausgang unklar, gesperrt', () async {
+    doppel
+      ..ablehnenAb = 1
+      ..ablehnenCode = 'invalidresponse';
+    await stand.mitFreigabe('board_aendern', auftrag([sperren]), ja: true);
+    expect(stand.sperren, hasLength(1));
   });
 
   test('Fehler von Moodle vor dem Senden: nichts geschrieben, nichts gesperrt', () async {
@@ -157,7 +171,7 @@ void _faelle(String basispfad) {
     final zweite = await stand.ohneFreigabe('board_aendern', auftrag([sperren]));
     expect(zweite, contains('aendern_status'));
     expect(doppel.schreibversuche, hasLength(1));
-  }, skip: _offen);
+  });
 
   test('Keine Antwort beim Zurücklesen: kein verified, keine Wiederholung', () async {
     doppel.ruecklesenAbreissenAb = 1;
@@ -170,7 +184,7 @@ void _faelle(String basispfad) {
     doppel.ruecklesenAbreissenAb = 1;
     await stand.mitFreigabe('board_aendern', auftrag([sperren]), ja: true);
     expect(stand.sperren, hasLength(1));
-  }, skip: _offen);
+  });
 
   test('Keine Antwort beim Zurücklesen nach mehreren Schritten: kein verified', () async {
     doppel.ruecklesenAbreissenAb = 2;
@@ -198,7 +212,7 @@ void _faelle(String basispfad) {
         a.antwort, [AktionsStatus.ausgefuehrt, AktionsStatus.gescheitert, AktionsStatus.nichtVersucht]);
     // Der zurückgelesene Stand: Spalte 1 gesperrt, Spalte 2 noch da.
     expect(a.antwort, allOf(contains('Spalte 1 „ZZ Offen" [gesperrt]'), contains('Spalte 2 „ZZ Fertig": 0 Notiz(en)')));
-  }, skip: _offen);
+  });
 
   test('Stufe „keine": ohne Freigabe geschrieben, in Antwort und Protokoll vermerkt', () async {
     stand.freigaben.stufe = Bestaetigungen.keine;

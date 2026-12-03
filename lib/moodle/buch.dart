@@ -4,7 +4,7 @@
 // Kapitel hat ein eigenes Bearbeitungsformular (/mod/book/edit.php).
 //
 // Die Kapitelliste kommt aus der Druckansicht (/mod/book/tool/print/): Sie
-// zeigt alle Kapitel mit ihrer chapterid auf einer Seite. Die normale
+// zeigt sichtbare Kapitel mit ihrer chapterid auf einer Seite. Die normale
 // Ansichtsseite verlinkt das gerade angezeigte Kapitel nicht, seine id fehlt
 // dort. Unterkapitel erkennt man an der Überschriftenebene (Kapitel h2,
 // Unterkapitel h3), nicht an der Nummerierung -- die lässt sich am Buch
@@ -108,6 +108,47 @@ List<Kapitel> _kapitelAus(dom.Document d) {
 String _liste(List<Kapitel> k) =>
     [for (final (i, x) in k.indexed) '${i + 1}. ${x.unterkapitel ? '  ' : ''}${x.titel} [id ${x.id}]'].join('\n');
 
+const _buchformular = '_qf__book_chapter_edit_form';
+
+/// Die Druckansicht lässt verborgene Kapitel aus. Vor dem Löschen belegen die
+/// tatsächlichen Seitennummern, dass es keine Lücke gibt. Beim Einfügen zeigt
+/// Moodle in „details" den Vorgänger an, wenn diese Seitennummer belegt ist
+/// (mod/book/edit.php und edit_form.php). So fällt auch ein verborgenes
+/// Kapitel nach dem letzten gedruckten auf.
+Future<List<Kapitel>> _vollstaendigeKapitel(MoodleZugang moodle, int cmid) async {
+  final kapitel = await _kapitelZuruecklesen(moodle, cmid);
+  Never unvollstaendig() => throw MoodleFehler(
+      'Die vollständige Kapitelliste des Buchs cmid $cmid ließ sich nicht belegen. '
+      'Die Druckansicht kann verborgene Kapitel auslassen.');
+
+  Future<Formular> holen(String query, int seite, int id) async {
+    final f = await formularHolen(moodle, '/mod/book/edit.php?cmid=$cmid&$query', mitFeld: _buchformular);
+    final formularId = wertIn(f.felder, 'id');
+    if (wertIn(f.felder, 'cmid') != '$cmid' ||
+        wertIn(f.felder, 'pagenum') != '$seite' ||
+        (id == 0 ? !const {'', '0'}.contains(formularId) : formularId != '$id')) {
+      unvollstaendig();
+    }
+    return f;
+  }
+
+  final vollstaendig = <Kapitel>[];
+  for (final (i, k) in kapitel.indexed) {
+    final f = await holen('id=${k.id}', i + 1, k.id);
+    final unter = f.felder.where((e) => e.key == 'subchapter').lastOrNull?.value;
+    if (i > 0 && unter != '0' && unter != '1') unvollstaendig();
+    vollstaendig.add(Kapitel(k.id, k.titel.isEmpty ? f.name : k.titel, i > 0 && unter == '1', k.html));
+  }
+  Future<bool> belegt(int seite) async {
+    final f = await holen('pagenum=$seite', seite + 1, 0);
+    return f.form.querySelector('#fitem_id_details, [data-name="details"]') != null;
+  }
+
+  if (kapitel.isNotEmpty && !await belegt(kapitel.length)) unvollstaendig();
+  if (await belegt(kapitel.length + 1)) unvollstaendig();
+  return vollstaendig;
+}
+
 // ---------------------------------------------------------------------------
 // buch_lesen
 // ---------------------------------------------------------------------------
@@ -188,6 +229,7 @@ Future<String> buchkapitelAnlegen(MoodleZugang moodle, Freigaben freigaben,
   late _Anlegestand ausgang;
   late (Map<String, String>, List<Gesetzt>) geschrieben;
   SchutzPruefung? angehalten;
+  int? angelegteId;
   Kapitel? neu;
   var stelle = -1;
   var gleich = '';
@@ -229,30 +271,50 @@ Future<String> buchkapitelAnlegen(MoodleZugang moodle, Freigaben freigaben,
   // Nach einer Antwort, die belegt, dass Moodle nichts bekommen hat, ein
   // zweites Absenden. Scheitert schon sein Vorbereiten, gilt die erste Antwort:
   // Gespeichert ist nichts, also darf daraus keine Sperre werden.
-  Future<void> erneutAbsenden(MoodleFehler erste, Map<String, String> felder) async {
-    final Formular f;
+  Future<Formular> neuVorbereiten(MoodleFehler erste, Map<String, String> felder) async {
     try {
-      f = await fuellen(felder);
+      return await fuellen(felder);
     } on SchutzPruefung {
       rethrow;
     } catch (_) {
       throw erste;
     }
-    await absenden(moodle, f, knoepfe: const ['submitbutton']);
   }
 
   Future<void> senden(Formular f) async {
-    Map<String, String> felder() => angehalten == null ? inhalt.felder : platzhalterFelder(inhalt.felder);
-    try {
+    var erneutAngemeldet = false;
+    MoodleFehler? vorher;
+    while (true) {
       try {
-        await absenden(moodle, f, knoepfe: const ['submitbutton']);
+        if (vorher != null) {
+          final felder = angehalten == null ? inhalt.felder : platzhalterFelder(inhalt.felder);
+          f = await neuVorbereiten(vorher, felder);
+        }
+        final antwort = await absenden(moodle, f, knoepfe: const ['submitbutton'], pruefformular: _buchformular);
+        final ziel = moodle.umleitungsziel(antwort);
+        final query = ziel?.queryParametersAll;
+        final id = int.tryParse(query?['chapterid']?.singleOrNull ?? '');
+        // Nur das Ziel des angenommenen POST belegt, welches Kapitel dieser
+        // Aufruf angelegt hat. Zeitgleich kann jemand ein anderes anlegen.
+        if ((antwort.status != HttpStatus.found && antwort.status != HttpStatus.seeOther) ||
+            ziel?.path != '/mod/book/view.php' ||
+            query?['id']?.singleOrNull != '$cmid' ||
+            id == null ||
+            id <= 0 ||
+            ausgang.kapitel.any((k) => k.id == id)) {
+          throw MoodleFehler('Moodle hat nach dem Speichern kein neues Kapitel dieses Buchs als Ziel angegeben.');
+        }
+        angelegteId = id;
+        return;
       } on SitzungAbgelaufen catch (x) {
-        await erneutAbsenden(x, felder());
+        if (erneutAngemeldet) rethrow;
+        erneutAngemeldet = true;
+        vorher = x;
+      } on SchutzPruefung catch (x) {
+        if (angehalten != null) rethrow;
+        angehalten = x;
+        vorher = x;
       }
-    } on SchutzPruefung catch (x) {
-      if (angehalten != null) rethrow;
-      angehalten = x;
-      await erneutAbsenden(x, felder());
     }
   }
 
@@ -307,15 +369,14 @@ Future<String> buchkapitelAnlegen(MoodleZugang moodle, Freigaben freigaben,
       pruefen: (s) async {
         final liste = await _kapitelZuruecklesen(moodle, cmid);
         nachher = liste;
-        final dazu = liste.where((k) => !s.kapitel.any((v) => v.id == k.id)).toList();
-        if (dazu.length != 1) {
-          return Rueckprobe(abweichungen: [
-            dazu.isEmpty
-                ? 'Das neue Kapitel steht nicht im Buch'
-                : 'Das neue Kapitel ist nicht eindeutig zu finden (${dazu.length} neue)',
-          ]);
+        if (angelegteId == null) {
+          return const Rueckprobe(abweichungen: ['Moodle hat kein neu angelegtes Kapitel bestätigt']);
         }
-        final k = neu = dazu.single;
+        final k = liste.where((k) => k.id == angelegteId).firstOrNull;
+        if (k == null) {
+          return Rueckprobe(abweichungen: ['Das neue Kapitel (id $angelegteId) steht nicht im Buch']);
+        }
+        neu = k;
         final g = await formularLesen(moodle, Formularziel.buchkapitel(cmid, k.id), arbeitsordner);
         final probe = await zuruecklesen(g,
             felder: geschrieben.$1,
@@ -340,12 +401,12 @@ Future<String> buchkapitelAnlegen(MoodleZugang moodle, Freigaben freigaben,
     ),
   );
   final k = neu;
-  if (angehalten == null || k == null) return ergebnis.text;
-  // Bei unklarem Ausgang wird nichts übergeben: Das Buch ist gesperrt.
+  if (angehalten == null) return ergebnis.text;
   if (ergebnis.sperrhinweis != null) {
     return '${ergebnis.text}\nMIT PLATZHALTER: Der Schutzdienst vor Moodle hat das Anlegen mit diesem Inhalt '
         'angehalten; versucht wurde es mit „Inhalt folgt.".';
   }
+  if (k == null) return ergebnis.text;
   return inhaltUebergeben(moodle, freigaben,
       ziel: Formularziel.buchkapitel(cmid, k.id),
       felder: inhalt.felder,
@@ -363,7 +424,7 @@ typedef _Loeschstand = ({List<Kapitel> kapitel, Kapitel ziel, List<Kapitel> mit}
 Future<String> buchkapitelLoeschen(MoodleZugang moodle, Freigaben freigaben,
     {required int cmid, required int kapitelId, required String titel}) async {
   Future<_Loeschstand> lesen() async {
-    final kapitel = await kapitelLesen(moodle, cmid);
+    final kapitel = await _vollstaendigeKapitel(moodle, cmid);
     final k = _kapitel(kapitel, kapitelId);
     final mit = <Kapitel>[];
     if (!k.unterkapitel) {
@@ -408,7 +469,7 @@ Future<String> buchkapitelLoeschen(MoodleZugang moodle, Freigaben freigaben,
         }),
       ],
       pruefen: (s) async {
-        final liste = await _kapitelZuruecklesen(moodle, cmid);
+        final liste = await _vollstaendigeKapitel(moodle, cmid);
         nachher = liste;
         return Rueckprobe(abweichungen: [
           for (final k in [s.ziel, ...s.mit])

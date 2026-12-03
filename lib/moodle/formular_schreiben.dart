@@ -579,11 +579,14 @@ class FormularAbgelehnt extends MoodleFehler {
 
 /// Sendet das Formular mit „Speichern" (bei Aktivitäten „Speichern und zum
 /// Kurs", das es bei jedem Typ gibt). Erfolg ist eine Umleitung; sonst
-/// sammelt die Meldung Moodles Hinweise aus dem Formular.
+/// sammelt die Meldung Moodles Hinweise aus dem Formular. Ist [pruefformular]
+/// gesetzt, belegen nur HTTP 403 oder Feldfehler in genau diesem Moodle-Formular
+/// eine Ablehnung.
 Future<Antwort> absenden(
   MoodleZugang moodle,
   Formular f, {
   List<String> knoepfe = const ['submitbutton2', 'submitbutton'],
+  String? pruefformular,
 }) async {
   final felder = [...f.felder];
   final knopf = knoepfe
@@ -603,6 +606,15 @@ Future<Antwort> absenden(
   final antwort = await moodle.senden(f.aktion, felder);
   if (moodle.umleitungsziel(antwort) != null) return antwort;
   final d = html_parser.parse(antwort.text);
+  if (pruefformular != null && antwort.status != 403) {
+    final formular = d.querySelectorAll('form.mform').where(
+      (f) => f.querySelector('input[type="hidden"][name="$pruefformular"]') != null,
+    ).firstOrNull;
+    final feldfehler = formular?.querySelectorAll('.fitem.has-danger .invalid-feedback[id^="id_error_"]');
+    if (antwort.status != 200 || feldfehler == null || !feldfehler.any((e) => e.text.trim().isNotEmpty)) {
+      throw MoodleFehler('Moodle antwortete beim Speichern mit HTTP ${antwort.status}. Der Schreibausgang ist unklar.');
+    }
+  }
   // Jede Meldung mit dem Feld, zu dem sie gehört -- „Erforderlich" allein
   // sagt nicht, was fehlt.
   final meldungen = <String>{};

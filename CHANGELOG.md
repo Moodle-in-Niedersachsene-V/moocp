@@ -1,12 +1,13 @@
 # Changelog
 
 ## 0.14.2
-- Bücher: Kapitel werden nicht mehr angelegt, gelöscht oder verschoben, wenn sich das Buch während der Freigabe geändert hat.
-- Bücher: Bleibt beim Schreiben oder beim Prüfen die Antwort aus, ist das Buch gesperrt, bis Sie die Sperre aufheben; scheitert beim Verschieben oder Ordnen ein Schritt, folgt kein weiterer, und die Antwort nennt jeden.
-- Bücher: Das Verschieben eines Kapitels gilt nur noch als bestätigt, wenn Reihenfolge und Ebenen wie angekündigt sind; eine Seite ohne Kapitelliste bestätigt kein Löschen mehr.
-- Wiki: Eine Seite wird nicht mehr überschrieben, angelegt oder gelöscht, wenn sich während der Freigabe etwas daran geändert hat.
-- Wiki: Bleibt beim Schreiben einer Seite die Antwort von Moodle aus, sperrt moocp weitere Änderungen am Wiki, bis der Ausgang geklärt ist.
-- Wiki: Scheitert beim Anlegen einer Seite ein Schritt, nennt die Antwort, was ausgeführt ist und was nicht.
+- Wiki, Bücher, Gruppierungen und STACK-Varianten: Ändert sich der Stand in Moodle während der Freigabe, wird nichts geschrieben.
+- Wiki, Bücher, Gruppierungen und STACK-Varianten: Bleibt der Ausgang einer Änderung unklar, sperrt moocp weitere Änderungen daran, bis der Ausgang geklärt ist oder Sie die Sperre aufheben.
+- Wiki, Bücher und Gruppierungen: Scheitert einer von mehreren Schreibschritten, nennt die Antwort, welche Schritte ausgeführt wurden und was jetzt in Moodle steht.
+- Bücher: Löschen setzt eine nachweislich vollständige Kapitelliste voraus. Beim Verschieben müssen für die Bestätigung Reihenfolge und Ebenen stimmen.
+- Bücher: Nach einer Antwort des Schutzdienstes führt die Übergabe zum nachweislich angelegten Platzhalter. Bei abgelaufener Sitzung kann auch das Anlegen des Platzhalters einmal neu gesendet werden.
+- Gruppierungen und STACK-Varianten: Eine Seite, die sich in Moodle nicht laden lässt, wird beim Lesen und Schreiben als Fehler gemeldet statt als „keine“.
+- STACK: Kommen weniger Varianten dazu als verlangt oder nicht die verlangte, gilt das nicht mehr als bestätigt.
 - Wiki: Eine Löschung gilt erst nach Prüfung der Seitenliste als bestätigt. Eine eindeutige Ablehnung durch Moodle sperrt das Wiki nicht.
 - Sperren: Nach dem Aufheben einer Sperre meldet der Status nicht mehr fälschlich „nicht gespeichert“.
 - Anmeldung: moocp sendet das Passwort erst, wenn Moodle seine Adresse bestätigt, und fragt nur noch Adressen genau dieser Instanz an.

@@ -187,6 +187,23 @@ void _anlegen(String? doppelt) {
     await _abgelehntBeimSenden('buchkapitel_anlegen', auftrag, schritt);
   }, skip: doppelt);
 
+  test('HTTP 403 beim Anlegen: keine Sperre und keine Wiederholung', () async {
+    _doppel.ablehnenSeitenStatus = HttpStatus.forbidden;
+    await _abgelehntBeimSenden('buchkapitel_anlegen', auftrag, schritt);
+  }, skip: doppelt);
+
+  test('Moodle fügt das Kapitel ein und antwortet HTTP 404: gesperrt, kein zweiter POST', () async {
+    _doppel.fehlerNachAnlegen = true;
+    final a = await _stand.mitFreigabe('buchkapitel_anlegen', auftrag, ja: true);
+    expect(a.antwort, contains('HTTP 404'));
+    expect(a.antwort, contains('verified: false'));
+    expect(_doppel.ids, [..._ausgang, 100]);
+    expect(_stand.sperren, hasLength(1));
+    final zweite = await _stand.ohneFreigabe('buchkapitel_anlegen', auftrag);
+    expect(zweite, contains('aendern_status'));
+    expect(_doppel.schreibversuche, [schritt]);
+  }, skip: doppelt);
+
   test('Abgelaufene Sitzung beim Absenden: neu angemeldet, genau einmal neu gesendet', () async {
     _doppel.sitzungAbgelaufenBei.add(1);
     final a = await _stand.mitFreigabe('buchkapitel_anlegen', auftrag, ja: true);
@@ -196,8 +213,7 @@ void _anlegen(String? doppelt) {
     expect(_stand.sperren, isEmpty);
   }, skip: doppelt);
 
-  test('Schutzdienst hält das Anlegen an: Platzhalter angelegt, Inhalt an die Lehrkraft übergeben', () async {
-    _doppel.schutzBei.add(1);
+  Future<({List<String> dialoge, String antwort})> anlegenMitDialogen() async {
     final titel = <String>[];
     void entscheiden() {
       final f = _stand.freigaben.aktuell;
@@ -208,11 +224,47 @@ void _anlegen(String? doppelt) {
 
     final quelle = await _quelle('<p>ZZ neuer Inhalt</p>');
     _stand.freigaben.addListener(entscheiden);
-    final antwort = await _stand.client.tool('buchkapitel_anlegen', {...auftrag, 'ordner': quelle});
-    _stand.freigaben.removeListener(entscheiden);
-    expect(titel, ['Kapitel in sichtbarem Buch anlegen?', 'Bitte selbst in Moodle speichern']);
-    expect(antwort, contains('MIT PLATZHALTER'));
+    try {
+      final antwort = await _stand.client.tool('buchkapitel_anlegen', {...auftrag, 'ordner': quelle});
+      return (dialoge: titel, antwort: antwort);
+    } finally {
+      _stand.freigaben.removeListener(entscheiden);
+    }
+  }
+
+  const anlegedialog = 'Kapitel in sichtbarem Buch anlegen?';
+  const uebergabe = 'Bitte selbst in Moodle speichern';
+
+  test('Schutzdienst hält das Anlegen an: Platzhalter angelegt, Inhalt an die Lehrkraft übergeben', () async {
+    _doppel.schutzBei.add(1);
+    final a = await anlegenMitDialogen();
+    expect(a.dialoge, [anlegedialog, uebergabe]);
+    expect(a.antwort, contains('MIT PLATZHALTER'));
     expect(_doppel.schreibversuche, [schritt, schritt]);
+    expect(_doppel.kapitel.last.html, '<p>Inhalt folgt.</p>');
+    expect(_stand.sperren, isEmpty);
+  }, skip: doppelt);
+
+  test('Platzhalter abgelehnt, fremdes Kapitel hinzugekommen: keine Übergabe', () async {
+    _doppel.schutzBei.add(1);
+    _doppel.ablehnenAb = 2;
+    _doppel.beiAbgelehntemAnlegen = () => _doppel.kapitel.add(BuchDoppel.neuesKapitel(21, 'ZZ Von Hand'));
+    final a = await anlegenMitDialogen();
+    expect(a.dialoge, [anlegedialog]);
+    expect(a.antwort, contains('ZZ Prüffehler'));
+    expect(a.antwort, contains('verified: false'));
+    expect(_doppel.schreibversuche, [schritt, schritt]);
+    expect(_doppel.ids, [..._ausgang, 21]);
+    expect(_stand.sperren, isEmpty);
+  }, skip: doppelt);
+
+  test('Sitzung läuft beim Platzhalter-POST ab: nach Anmeldung genau einmal neu gesendet', () async {
+    _doppel.schutzBei.add(1);
+    _doppel.sitzungAbgelaufenBei.add(2);
+    final a = await anlegenMitDialogen();
+    expect(a.dialoge, [anlegedialog, uebergabe]);
+    expect(_doppel.schreibversuche, [schritt, schritt, schritt]);
+    expect(_doppel.ids, [..._ausgang, 100]);
     expect(_doppel.kapitel.last.html, '<p>Inhalt folgt.</p>');
     expect(_stand.sperren, isEmpty);
   }, skip: doppelt);
@@ -306,6 +358,20 @@ void _loeschen() {
     expect(_doppel.ids, isEmpty);
   });
 
+  for (final amEnde in [false, true]) {
+    test('Verborgenes Unterkapitel ${amEnde ? 'am Buchende' : 'vor dem nächsten Hauptkapitel'} verhindert Löschen',
+        () async {
+      if (amEnde) _doppel.kapitel.removeRange(2, _doppel.kapitel.length);
+      _doppel.verborgeneKapitel.add(12);
+      final vorher = _doppel.ids;
+      final antwort = await _stand.ohneFreigabe('buchkapitel_loeschen', auftrag);
+      expect(antwort, contains('vollständige Kapitelliste'));
+      expect(_doppel.schreibversuche, isEmpty);
+      expect(_doppel.ids, vorher);
+      expect(_stand.sperren, isEmpty);
+    });
+  }
+
   group('Stand während der Freigabe geändert: Abbruch vor dem Schreiben', () {
     test('Inhalt des Kapitels geändert',
         () => _abbruch('buchkapitel_loeschen', auftrag, () => _doppel.inhaltAendern(11, '<p>ZZ von Hand</p>')));
@@ -320,6 +386,9 @@ void _loeschen() {
         'Kapitel hat ein weiteres Unterkapitel bekommen',
         () => _abbruch('buchkapitel_loeschen', auftrag,
             () => _doppel.kapitel.insert(2, BuchDoppel.neuesKapitel(21, 'ZZ Von Hand', unter: true))));
+
+    test('Ein mitbetroffenes Unterkapitel wurde verborgen',
+        () => _abbruch('buchkapitel_loeschen', auftrag, () => _doppel.verborgeneKapitel.add(12)));
   });
 }
 

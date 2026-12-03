@@ -80,11 +80,16 @@ class DynamischesFormular {
 
 /// Ein gewöhnliches Formular (POST): [speichern] bekommt die Query und alle
 /// Felder (auch mehrfach genannte); danach leitet das Doppel auf [ziel] um,
-/// einen Moodle-Pfad.
+/// einen Moodle-Pfad. Mit [zeigtSeite] leitet es nicht um, sondern zeigt die
+/// Seite aus [MoodleDoppel.seiten] erneut. [abgelehnt] ist die Seite einer
+/// Ablehnung, wenn Moodle dabei mehr zeigt als eine Meldung (etwa das Formular
+/// mit dem Fehler am Feld).
 class SeitenFormular {
-  SeitenFormular(this.speichern, {this.ziel = _startseite});
+  SeitenFormular(this.speichern, {this.ziel = _startseite, this.zeigtSeite = false, this.abgelehnt});
   final void Function(Map<String, String> query, Map<String, List<String>> felder) speichern;
   final String Function(Map<String, String> query) ziel;
+  final bool zeigtSeite;
+  final String Function(Map<String, String> query)? abgelehnt;
 }
 
 /// Ein Formular (POST), das mit JSON antwortet wie edit_rest.php: [speichern]
@@ -270,7 +275,9 @@ class MoodleDoppel {
       final formular = formulare[pfad];
       if (formular != null && r.method == 'POST') {
         final felder = Uri(query: await utf8.decoder.bind(r).join()).queryParametersAll;
-        return await _seiteSchreiben(r, adresse, () => formular.speichern(query, felder), formular.ziel(query));
+        return await _seiteSchreiben(r, adresse, () => formular.speichern(query, felder), formular.ziel(query),
+            seite: formular.zeigtSeite ? () => seiten[pfad]!(query) : null,
+            abgelehnt: formular.abgelehnt == null ? null : () => formular.abgelehnt!(query));
       }
       if (r.method == 'GET') {
         final aufruf = schreibseiten[pfad];
@@ -283,13 +290,16 @@ class MoodleDoppel {
         final seite = seiten[pfad];
         if (seite != null) return await _html(r, seite(query));
       }
+    } on SeitenFehler catch (x) {
+      return _html(r, x.meldung, status: x.status);
     } on _Fehler catch (x) {
       return _html(r, x.meldung, status: HttpStatus.internalServerError);
     }
     return _html(r, 'nicht gefunden', status: HttpStatus.notFound);
   }
 
-  Future<void> _seiteSchreiben(HttpRequest r, String adresse, void Function() tun, String ziel) {
+  Future<void> _seiteSchreiben(HttpRequest r, String adresse, void Function() tun, String ziel,
+      {String Function()? seite, String Function()? abgelehnt}) {
     final n = schreibversuche.length + 1;
     if (schutzBei.contains(n)) {
       schreibversuche.add(adresse);
@@ -302,10 +312,12 @@ class MoodleDoppel {
       return _umleiten(r, '/login/index.php');
     }
     return _schreiben(adresse, tun)
-        ? _umleiten(r, ziel)
+        ? (seite == null ? _umleiten(r, ziel) : _html(r, seite()))
         : _html(
             r,
-            ablehnenSeitenStatus == HttpStatus.ok ? '<div class="alert alert-danger">ZZ abgelehnt</div>' : 'ZZ abgelehnt',
+            ablehnenSeitenStatus != HttpStatus.ok
+                ? 'ZZ abgelehnt'
+                : abgelehnt?.call() ?? '<div class="alert alert-danger">ZZ abgelehnt</div>',
             status: ablehnenSeitenStatus,
           );
   }
@@ -414,5 +426,12 @@ class MoodleDoppel {
 
 class _Fehler implements Exception {
   const _Fehler(this.meldung);
+  final String meldung;
+}
+
+/// Eine HTTP-Fehlerseite aus dem Handler, auch nach einer Zustandsänderung.
+class SeitenFehler implements Exception {
+  const SeitenFehler(this.status, this.meldung);
+  final int status;
   final String meldung;
 }

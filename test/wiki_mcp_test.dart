@@ -1,6 +1,4 @@
-// wikiseite_loeschen und wikiseite_schreiben über MCP gegen das Moodle-Doppel:
-// Fälle mit `skip` zum Schreibvorgang beschreiben das Zielverhalten, bis auch
-// das Schreiben von Seiten über den gemeinsamen Ablauf läuft.
+// wikiseite_loeschen und wikiseite_schreiben über MCP gegen das Moodle-Doppel.
 //
 // Bei Werkzeugen ohne `aktionen` zählt <n> in „Aktion <n>: …" die
 // Schreibschritte in der Reihenfolge, in der sie gesendet werden; die
@@ -20,7 +18,6 @@ import 'hilfen/moodle_doppel.dart';
 import 'hilfen/schreib_pruefstand.dart';
 import 'hilfen/wiki_doppel.dart';
 
-const _offenSchreiben = 'Schreibvorgang #244';
 const _neuerInhalt = '<p>ZZ neuer Inhalt</p>';
 
 late WikiDoppel _doppel;
@@ -52,24 +49,17 @@ Future<Map<String, Object?>> _schreibauftrag(String titel) async {
   return {'cmid': wikiCmid, 'titel': titel, 'datei': datei.path};
 }
 
-/// Die Marke eines Zielfalls, der unter einem Basispfad zusätzlich an
-/// [doppelt] hängt.
-String? _beide(String? offen, String? doppelt) => offen == null || doppelt == null ? offen ?? doppelt : '$offen; $doppelt';
-
 /// Die Fälle, die für jedes der drei Schreiben gleich aussehen. [auftrag]
 /// baut den Aufruf, [schreiben] sind die Schreibschritte, die Moodle sieht,
 /// [unveraendert] prüft den Stand des Wikis, [doppelt] setzt die Fälle mit
-/// Absenden aus. [lesefehlerOffen] ist gesetzt, solange das Werkzeug eine
-/// Fehlerseite für ein leeres Wiki hält.
+/// Absenden aus.
 void _gemeinsam({
   required String werkzeug,
   required Future<Map<String, Object?>> Function() auftrag,
   required String frage,
   required List<String> schreiben,
   required void Function() unveraendert,
-  String? offen,
   String? doppelt,
-  String? lesefehlerOffen,
 }) {
   test('Abgelehnte Freigabe: nichts wird geschrieben, nichts gesperrt', () async {
     final a = await _stand.mitFreigabe(werkzeug, await auftrag(), ja: false);
@@ -84,7 +74,7 @@ void _gemeinsam({
   test('Abgelehnte Freigabe antwortet wie jedes Schreibwerkzeug', () async {
     final a = await _stand.mitFreigabe(werkzeug, await auftrag(), ja: false);
     expect(a.antwort, abgelehnt);
-  }, skip: offen);
+  });
 
   test('Freigegeben: geschrieben, zurückgelesen, verified', () async {
     final a = await _stand.mitFreigabe(werkzeug, await auftrag(), ja: true);
@@ -109,7 +99,7 @@ void _gemeinsam({
     expect(antwort, isNot(contains('verified: true')));
     expect(_doppel.schreibversuche, isEmpty);
     expect(_stand.sperren, isEmpty);
-  }, skip: lesefehlerOffen);
+  });
 
   test('Beim Senden abgelehnt: nicht verified, keine Sperre, keine Wiederholung', () async {
     _doppel.ablehnenAb = 1;
@@ -136,7 +126,7 @@ void _gemeinsam({
     final zweite = await _stand.ohneFreigabe(werkzeug, args);
     expect(zweite, contains('aendern_status'));
     expect(_doppel.schreibversuche, hasLength(1));
-  }, skip: _beide(offen, doppelt));
+  }, skip: doppelt);
 
   test('Keine Antwort beim Zurücklesen: kein verified, keine Wiederholung', () async {
     _doppel.ruecklesenAbreissenAb = schreiben.length;
@@ -149,7 +139,7 @@ void _gemeinsam({
     _doppel.ruecklesenAbreissenAb = schreiben.length;
     await _stand.mitFreigabe(werkzeug, await auftrag(), ja: true);
     expect(_stand.sperren, hasLength(1));
-  }, skip: _beide(offen, doppelt));
+  }, skip: doppelt);
 
   test('Stufe „keine": ohne Freigabe geschrieben, in Antwort und Protokoll vermerkt', () async {
     final args = await auftrag();
@@ -305,9 +295,7 @@ void _ueberschreiben(String? doppelt) {
     frage: 'Wikiseite überschreiben?',
     schreiben: ['/mod/wiki/edit.php?pageid=2'],
     unveraendert: () => expect(_doppel.wikiseiten[zweiteSeite]!.html, '<p>ZZ alter Inhalt</p>'),
-    offen: _offenSchreiben,
     doppelt: doppelt,
-    lesefehlerOffen: _offenSchreiben,
   );
 
   test('Freigegeben: die Seite trägt den neuen Inhalt', () async {
@@ -315,17 +303,50 @@ void _ueberschreiben(String? doppelt) {
     expect(_doppel.wikiseiten[zweiteSeite]!.html, _neuerInhalt);
   }, skip: doppelt);
 
+  test('HTTP 403 beim Speichern, Rücklesen scheitert: keine Sperre', () async {
+    final args = await _schreibauftrag('ZZ Zwei');
+    _doppel.ablehnenAb = 1;
+    _doppel.ablehnenSeitenStatus = HttpStatus.forbidden;
+    _doppel.ruecklesenAbreissenAb = 1;
+    final a = await _stand.mitFreigabe('wikiseite_schreiben', args, ja: true);
+    expect(a.antwort, contains('HTTP 403'));
+    expect(_stand.sperren, isEmpty);
+  }, skip: doppelt);
+
+  test('Allgemeine Meldung mit HTTP 200 belegt keine Ablehnung: ohne Rücklesen gesperrt', () async {
+    final args = await _schreibauftrag('ZZ Zwei');
+    _doppel.ablehnenAb = 1;
+    _doppel.ruecklesenAbreissenAb = 1;
+    await _stand.mitFreigabe('wikiseite_schreiben', args, ja: true);
+    expect(_stand.sperren, hasLength(1));
+  }, skip: doppelt);
+
+  test('Eine Ansicht ohne Inhaltsrahmen ist kein Rücklesen: gesperrt', () async {
+    final args = await _schreibauftrag('ZZ Zwei');
+    final ansicht = _doppel.seiten['/mod/wiki/view.php']!;
+    _doppel.seiten['/mod/wiki/view.php'] = (q) => _doppel.schreibversuche.isNotEmpty && q['pageid'] == '2'
+        ? '<div id="region-main">ZZ etwas anderes</div>'
+        : ansicht(q);
+    final a = await _stand.mitFreigabe('wikiseite_schreiben', args, ja: true);
+    expect(a.antwort, contains('verified: false'));
+    expect(_stand.sperren, hasLength(1));
+  }, skip: doppelt);
+
   group('Stand während der Freigabe geändert: Abbruch vor dem Schreiben', () {
+    test('Wiki sichtbar geschaltet oder verborgen', () async {
+      await _abbruch('wikiseite_schreiben', await _schreibauftrag('ZZ Zwei'), () => _doppel.sichtbar = false);
+    }, skip: doppelt);
+
     test('Inhalt der Seite geändert', () async {
       await _abbruch('wikiseite_schreiben', await _schreibauftrag('ZZ Zwei'),
           () => _doppel.aendern(zweiteSeite, html: '<p>ZZ von Hand</p>'));
       expect(_doppel.wikiseiten[zweiteSeite]!.html, '<p>ZZ von Hand</p>');
-    }, skip: _beide(_offenSchreiben, doppelt));
+    }, skip: doppelt);
 
     test('Seite umbenannt', () async {
       await _abbruch('wikiseite_schreiben', await _schreibauftrag('ZZ Zwei'),
           () => _doppel.aendern(zweiteSeite, titel: 'ZZ Von Hand'));
-    }, skip: _beide(_offenSchreiben, doppelt));
+    }, skip: doppelt);
   });
 }
 
@@ -339,9 +360,7 @@ void _anlegen(String? doppelt) {
     frage: 'Wikiseite anlegen?',
     schreiben: [anlegen, speichern],
     unveraendert: () => expect(_doppel.wikiseiten.keys, [startseite, zweiteSeite]),
-    offen: _offenSchreiben,
     doppelt: doppelt,
-    lesefehlerOffen: _offenSchreiben,
   );
 
   test('Freigegeben: die neue Seite trägt Titel und Inhalt', () async {
@@ -358,7 +377,28 @@ void _anlegen(String? doppelt) {
   test('Stand während der Freigabe geändert: Seite gleichen Titels entstanden, Abbruch', () async {
     await _abbruch('wikiseite_schreiben', await _schreibauftrag('ZZ Neu'),
         () => _doppel.neueSeite('ZZ Neu', '<p>ZZ von Hand</p>'));
-  }, skip: _beide(_offenSchreiben, doppelt));
+  }, skip: doppelt);
+
+  test('Anlegen ohne Antwort: der Inhalt wird nicht mehr versucht, gesperrt', () async {
+    final args = await _schreibauftrag('ZZ Neu');
+    _doppel.ohneAntwortAb = 1;
+    final a = await _stand.mitFreigabe('wikiseite_schreiben', args, ja: true);
+    erwarteStatusJeAktion(a.antwort, [AktionsStatus.unklar, AktionsStatus.nichtVersucht]);
+    expect(_stand.sperren, hasLength(1));
+  }, skip: doppelt);
+
+  test('Anlegen gelingt, die neue Seite bleibt ohne Inhalt: als leer gelesen, keine Sperre', () async {
+    final args = await _schreibauftrag('ZZ Neu');
+    // Moodle zeigt eine leere Seite mit dem Rahmen, aber ohne .no-overflow.
+    final ansicht = _doppel.seiten['/mod/wiki/view.php']!;
+    _doppel.seiten['/mod/wiki/view.php'] = (q) =>
+        q['pageid'] == '3' ? '<div id="region-main"><div class="box py-3 generalbox"></div></div>' : ansicht(q);
+    _doppel.ablehnenAb = 2;
+    final a = await _stand.mitFreigabe('wikiseite_schreiben', args, ja: true);
+    expect(a.antwort, contains('verified: false'));
+    expect(a.antwort, contains('Abweichend:'));
+    expect(_stand.sperren, isEmpty);
+  }, skip: doppelt);
 
   test('Anlegen gelingt, Speichern des Inhalts scheitert: nicht verified, keine Sperre', () async {
     _doppel.ablehnenAb = 2;
@@ -375,7 +415,7 @@ void _anlegen(String? doppelt) {
     expect(_doppel.gelesenNach(2), contains('/mod/wiki/view.php'));
     erwarteStatusJeAktion(a.antwort, [AktionsStatus.ausgefuehrt, AktionsStatus.gescheitert]);
     expect(_stand.sperren, isEmpty);
-  }, skip: _beide(_offenSchreiben, doppelt));
+  }, skip: doppelt);
 
   test('Anlegen gelingt, Speichern des Inhalts ohne Antwort: kein verified, keine Wiederholung', () async {
     _doppel.ohneAntwortAb = 2;
@@ -387,7 +427,7 @@ void _anlegen(String? doppelt) {
   test('Anlegen gelingt, Speichern des Inhalts ohne Antwort: berichtet und gesperrt', () async {
     _doppel.ohneAntwortAb = 2;
     final a = await _stand.mitFreigabe('wikiseite_schreiben', await _schreibauftrag('ZZ Neu'), ja: true);
-    erwarteStatusJeAktion(a.antwort, [AktionsStatus.ausgefuehrt, AktionsStatus.gescheitert]);
+    erwarteStatusJeAktion(a.antwort, [AktionsStatus.ausgefuehrt, AktionsStatus.unklar]);
     expect(_stand.sperren, hasLength(1));
-  }, skip: _beide(_offenSchreiben, doppelt));
+  }, skip: doppelt);
 }

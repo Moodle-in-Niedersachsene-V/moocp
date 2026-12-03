@@ -23,8 +23,13 @@ import 'werkzeug_aufrufe.dart';
 ///   aufrufe.registrieren(
 ///     server,
 ///     'test_lesen',
-///     parameter: {'cmid': cmidSchema},
-///     ausfuehren: (a) => … zahl(a, 'cmid') …,
+///     titel: 'Test lesen',
+///     beschreibung: '…',
+///     parameter: {'cmid': …},
+///     pflicht: ['cmid'],
+///     nurLesen: true,
+///     ausfuehren: (a) async =>
+///         (await testLesen(moodle, zahl(a, 'cmid'), banken: true)).text(),
 ///   );
 /// }
 /// ```

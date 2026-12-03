@@ -1,6 +1,8 @@
 // Die Handler von mod_board und mod_kanban für das [MoodleDoppel]; zugleich
 // das Vorbild für das Doppel eines weiteren Werkzeugs. Je eine Aktivität im
 // Testkurs: Board cmid [boardCmid], Kanban-Board cmid [kanbanCmid].
+import 'dart:convert';
+
 import 'moodle_doppel.dart';
 
 const boardCmid = 101;
@@ -95,13 +97,23 @@ class KanbanDoppel extends MoodleDoppel {
                 {'id': k.id, 'title': k.titel, 'kanban_column': s.id, 'description': k.beschreibung}
           ],
         };
-    _aktion('add_column', (d) => spalten.insert(_hinter(spalten.map((s) => s.id), d['aftercol']), (id: _naechste++, titel: '', karten: [])));
+    schreibdienste['mod_kanban_add_column'] = (a) {
+      final d = a['data'] as Map;
+      final id = _naechste++;
+      spalten.insert(_hinter(spalten.map((s) => s.id), d['aftercol']), (id: id, titel: '', karten: []));
+      return _update('columns', id);
+    };
     _aktion('delete_column', (d) => spalten.removeWhere((s) => s.id == d['columnid']));
     _aktion('move_column', (d) {
       final s = spalten.removeAt(spalten.indexWhere((s) => s.id == d['columnid']));
       spalten.insert(_hinter(spalten.map((s) => s.id), d['aftercol']), s);
     });
-    _aktion('add_card', (d) => _legen((id: _naechste++, titel: '', beschreibung: ''), d['columnid'], d['aftercard']));
+    schreibdienste['mod_kanban_add_card'] = (a) {
+      final d = a['data'] as Map;
+      final id = _naechste++;
+      _legen((id: id, titel: '', beschreibung: ''), d['columnid'], d['aftercard']);
+      return _update('cards', id, vorher: {'name': 'columns', 'action': 'put', 'fields': {'id': d['columnid']}});
+    };
     _aktion('delete_card', (d) => _nehmen(d['cardid']));
     _aktion('move_card', (d) => _legen(_nehmen(d['cardid']), d['columnid'], d['aftercard']));
     dynamischeFormulare[r'mod_kanban\form\edit_column_form'] = DynamischesFormular(
@@ -111,6 +123,14 @@ class KanbanDoppel extends MoodleDoppel {
       return {'id': p['id']!, 'title': k.titel, 'description_editor[text]': k.beschreibung};
     }, (w) => karteAendern(int.parse(w['id']!), titel: w['title'], beschreibung: w['description_editor[text]']));
   }
+
+  Map<String, Object?> _update(String was, int id, {Map<String, Object?>? vorher}) => {
+    'success': true,
+    'update': jsonEncode([
+      ?vorher,
+      {'name': was, 'action': 'put', 'fields': {'id': id}},
+    ]),
+  };
 
   void _aktion(String name, void Function(Map data) tun) => schreibdienste['mod_kanban_$name'] = (a) {
         tun(a['data'] as Map);

@@ -164,6 +164,12 @@ class MoodleDoppel {
   /// Der errorcode, mit dem ein abgelehnter Dienst antwortet.
   String ablehnenCode = 'nopermissions';
 
+  /// AJAX-Fehler, den Moodle erst nach der Änderung meldet.
+  String? dienstFehlerNachSchreiben;
+
+  /// HTTP-Status einer schreibenden AJAX-Antwort mit erfolgreichem JSON-Inhalt.
+  int schreibdienstAntwortStatus = HttpStatus.ok;
+
   /// Ob Moodle das Schreiben ohne Antwort ([ohneAntwortAb]) doch ausführt.
   bool ohneAntwortWendetAn = false;
   int? ruecklesenAbreissenAb;
@@ -330,6 +336,8 @@ class MoodleDoppel {
       } else if (schreibdienste[name] case final schreiben?) {
         Object? ergebnis;
         if (!_schreiben(name, () => ergebnis = schreiben(args))) throw _Fehler('ZZ abgelehnt', ablehnenCode);
+        if (dienstFehlerNachSchreiben case final code?) throw _Fehler('ZZ Fehler nach dem Schreiben', code);
+        r.response.statusCode = schreibdienstAntwortStatus;
         antwort = ergebnis;
       } else {
         throw _Fehler('ZZ: Dienst $name kennt das Doppel nicht');

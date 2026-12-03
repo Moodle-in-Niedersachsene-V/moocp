@@ -46,8 +46,11 @@ import 'wiederherstellung_regeln.dart';
 import 'sperrliste.dart';
 
 class MoodleFehler implements Exception {
-  MoodleFehler(this.meldung);
+  MoodleFehler(this.meldung, {this.dienstFehlercode});
   final String meldung;
+
+  /// Code aus einer Moodle-AJAX-Fehlerantwort unter HTTP 500.
+  final String? dienstFehlercode;
   @override
   String toString() => meldung;
 }
@@ -77,15 +80,6 @@ class DownloadZuGross extends MoodleFehler {
   DownloadZuGross(int maxBytes)
       : super('Die Sicherung ist größer als die erlaubten ${maxBytes ~/ (1024 * 1024)} MB; nicht heruntergeladen. '
             'Eine kleinere Auswahl sichern.');
-}
-
-/// Moodle hat einen Webservice-Aufruf mit einer Fehlerantwort abgewiesen. Für
-/// E37 ist das erst eine Ablehnung, wenn der Aufrufer es als solche einordnet
-/// (FormularAbgelehnt). Antworten ohne diese Form (kein JSON, leer) und der
-/// errorcode `invalidresponse` -- Moodle prüft den Rückgabewert erst, nachdem
-/// die Funktion gelaufen ist -- bleiben ein gewöhnlicher [MoodleFehler].
-class DienstAbgelehnt extends MoodleFehler {
-  DienstAbgelehnt(super.meldung);
 }
 
 /// Eine Anfrage, die vor dem Senden abgewiesen wurde: fremder Rechner,
@@ -2462,25 +2456,25 @@ class MoodleZugang {
         rumpf: rumpf,
         abbruch: abbruch,
       );
+      // Bei einem Serverfehler kann Moodle schon geschrieben haben (E37).
+      // Der JSON-Inhalt darf weder Erfolg noch eine Wiederholung auslösen.
+      if (r.status >= 500) throw MoodleFehler('$name: HTTP ${r.status}.');
       Object? j;
       try {
         j = jsonDecode(r.text);
       } catch (_) {
         throw MoodleFehler('$name: keine JSON-Antwort (HTTP ${r.status}).');
       }
-      final fehler =
-          j is List &&
-              j.isNotEmpty &&
-              j.first is Map &&
-              (j.first as Map)['error'] == true
-          ? (j.first as Map)['exception'] as Map?
+      final eintrag = j is List && j.isNotEmpty && j.first is Map ? j.first as Map : null;
+      final fehler = eintrag?['error'] == true && eintrag?['exception'] is Map
+          ? eintrag!['exception'] as Map
           : j is Map && j['error'] != null
           ? j
           : null;
-      if (fehler == null && j is List && j.isNotEmpty) {
-        return (j.first as Map)['data'];
+      if (fehler == null && eintrag != null && eintrag['error'] != true) {
+        return eintrag['data'];
       }
-      final code = '${fehler?['errorcode'] ?? ''}';
+      final code = fehler?['errorcode'] is String ? fehler!['errorcode'] as String : null;
       if (versuch == 0 &&
           const {
             'servicerequireslogin',
@@ -2496,10 +2490,7 @@ class MoodleZugang {
       final zugang = const {'requireloginerror', 'nopermissions', 'requirecapability'}.contains(code)
           ? ' Moodle verweigert dem in moocp angemeldeten Konto den Zugriff. $kontoHinweis'
           : '';
-      final meldung = '$name abgelehnt: ${fehler?['message'] ?? r.text}$zugang';
-      throw fehler == null || code == 'invalidresponse' || r.status >= 500
-          ? MoodleFehler(meldung)
-          : DienstAbgelehnt(meldung);
+      throw MoodleFehler('$name abgelehnt: ${fehler?['message'] ?? r.text}$zugang', dienstFehlercode: code);
     }
     throw MoodleFehler('$name: Sitzung nicht wiederherzustellen.');
   }

@@ -141,6 +141,15 @@ void _faelle(String basispfad) {
     expect(stand.sperren, isEmpty);
   });
 
+  test('AJAX-Datenbankfehler nach dem Speichern: zurückgelesen und gesperrt', () async {
+    doppel.dienstFehlerNachSchreiben = 'dmlwriteexception';
+    final a = await stand.mitFreigabe('board_aendern', auftrag([sperren]), ja: true);
+    expect(a.antwort, contains('verified: false'));
+    expect(a.antwort, contains('ZZ Offen" [gesperrt]'));
+    expect(doppel.schreibversuche, ['mod_board_lock_column']);
+    expect(stand.sperren, hasLength(1));
+  });
+
   group('Beim Senden abgelehnt: keine Sperre, keine Wiederholung', () {
     Future<String> senden(Map<String, Object?> aktion) async {
       doppel.ablehnenAb = 1;

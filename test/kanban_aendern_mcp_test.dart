@@ -1,5 +1,7 @@
 // kanban_aendern über MCP gegen das Moodle-Doppel: die Falltabelle der
 // Schreibwerkzeuge (A3, E37).
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/protokoll.dart';
@@ -103,6 +105,10 @@ void _faelle(String basispfad) {
     test('betroffene Karte geändert', () => abbruch([loeschen], () => doppel.karteAendern(12, titel: 'ZZ Von Hand')));
 
     test('Spalte umbenannt', () => abbruch([spalteWeg], () => doppel.spalteBenennen(1, 'ZZ Von Hand')));
+
+    test('Zielkarte für das Verschieben umbenannt', () => abbruch([
+          {'art': 'karte_verschieben', 'karte': 11, 'spalte': 1, 'nach': 12},
+        ], () => doppel.karteAendern(12, titel: 'ZZ Von Hand')));
   });
 
   test('Neue Karte anderer während der Freigabe hindert das Schreiben nicht', () async {
@@ -116,6 +122,51 @@ void _faelle(String basispfad) {
         ja: true, waehrenddessen: () => doppel.spalten[0].karten.add((id: 31, titel: 'ZZ Fremd', beschreibung: '')));
     expect(a.antwort, contains('Seit der Freigabe'));
     expect(doppel.schreibversuche, isEmpty);
+  });
+
+  group('Gleichzeitige Ergänzung beim Anlegen', () {
+    const neu = {'art': 'karte_neu', 'spalte': 1, 'titel': 'ZZ Neu', 'beschreibung': 'ZZ Text'};
+
+    Future<String> anlegen({required bool mitUpdate}) async {
+      const dienst = 'mod_kanban_add_card';
+      final anlegen = doppel.schreibdienste[dienst]!;
+      doppel.schreibdienste[dienst] = (args) {
+        final update = anlegen(args);
+        doppel.spalten[0].karten.add((id: 31, titel: 'ZZ Fremd', beschreibung: ''));
+        return mitUpdate ? update : null;
+      };
+      final a = await stand.mitFreigabe('kanban_aendern', auftrag([neu]), ja: true);
+      expect(doppel.karte(31).titel, 'ZZ Fremd');
+      expect(stand.sperren, isEmpty, reason: a.antwort);
+      return a.antwort;
+    }
+
+    test('Mit Update wird nur die zurückgegebene Karte bearbeitet', () async {
+      expect(await anlegen(mitUpdate: true), contains('verified: true'));
+      expect(doppel.karte(100).titel, 'ZZ Neu');
+      expect(doppel.karte(100).beschreibung, 'ZZ Text');
+    });
+
+    test('Ohne eindeutige ID wird zurückgelesen und keine Karte bearbeitet', () async {
+      final antwort = await anlegen(mitUpdate: false);
+      expect(antwort, contains('verified: false'));
+      expect(antwort, contains('Jetzt:'));
+      expect(doppel.schreibversuche, ['mod_kanban_add_card']);
+    });
+
+    test('Gleichnamige fremde Karte bestätigt keinen fehlgeschlagenen Schreibschritt', () async {
+      const dienst = 'mod_kanban_add_card';
+      final anlegen = doppel.schreibdienste[dienst]!;
+      doppel.schreibdienste[dienst] = (args) {
+        final update = anlegen(args);
+        doppel.spalten[0].karten.add((id: 31, titel: 'ZZ Neu', beschreibung: 'ZZ Text'));
+        doppel.schreibenOhneWirkung = true;
+        return update;
+      };
+      final a = await stand.mitFreigabe('kanban_aendern', auftrag([neu]), ja: true);
+      expect(a.antwort, contains('verified: false'));
+      expect(stand.sperren, isEmpty);
+    });
   });
 
   group('Neue Spalte aus zwei Schreibschritten, der zweite scheitert', () {
@@ -152,6 +203,22 @@ void _faelle(String basispfad) {
     expect(antwort, contains('ZZ Fehler beim Lesen'));
     expect(doppel.schreibversuche, isEmpty);
     expect(stand.sperren, isEmpty);
+  });
+
+  test('HTTP 500 mit erfolgreichem AJAX-Inhalt führt zu einer Sperre', () async {
+    doppel.schreibdienstAntwortStatus = HttpStatus.internalServerError;
+    final a = await stand.mitFreigabe(
+      'kanban_aendern',
+      auftrag([
+        {'art': 'spalte_neu', 'titel': 'ZZ Neu'},
+      ]),
+      ja: true,
+    );
+    expect(doppel.schreibversuche, ['mod_kanban_add_column']);
+    expect(doppel.spalten.any((s) => s.id == 100), isTrue);
+    expect(a.antwort, contains('verified: false'));
+    expect(a.antwort, contains('HTTP 500'));
+    expect(stand.sperren, hasLength(1));
   });
 
   group('Beim Senden abgelehnt: keine Sperre, keine Wiederholung', () {
@@ -201,8 +268,8 @@ void _faelle(String basispfad) {
   });
 
   test('Keine Antwort beim Zurücklesen nach mehreren Schritten: kein verified', () async {
-    // Eine neue Spalte sind zwei Schreibschritte; dazwischen liest das Werkzeug
-    // ihre Nummer, und nur das abschließende Rücklesen fehlt.
+    // Eine neue Spalte sind zwei Schreibschritte. Nur das abschließende
+    // Rücklesen fehlt.
     doppel.ruecklesenAbreissenAb = 2;
     final a = await stand.mitFreigabe(
         'kanban_aendern',

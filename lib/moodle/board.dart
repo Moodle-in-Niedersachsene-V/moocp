@@ -95,13 +95,29 @@ Future<String> boardLesen(MoodleZugang moodle, int cmid) async {
       'Notizen anderer werden nur gezählt, nie gelesen -- das sind Beiträge einzelner Personen.';
 }
 
-/// Ein schreibender Webservice. Seine Fehlerantwort heißt: nicht gespeichert
-/// (E37).
+/// Nur die Vorabprüfungen der hier verwendeten Dienste belegen eine Ablehnung.
+/// Moodles external_api::call_external_function prüft Login, sesskey und
+/// Parameter vor dem Aufruf. Board (classes/external) und Kanban
+/// (change_kanban_content, edit_card_form und edit_column_form) prüfen
+/// Kontext und Rechte vor der jeweiligen Änderung.
+/// Der Wrapper fängt auch Fehler nach dem Schreiben als error:true ab.
+/// invalidrecord ist etwa beim Kanban-Kartenformular auch nach
+/// file_save_draft_area_files möglich, vor update_card.
 Future<Object?> _dienstSchreiben(MoodleZugang moodle, String name, Map<String, Object?> args) async {
   try {
     return await moodle.dienst(name, args);
-  } on DienstAbgelehnt catch (x) {
-    throw FormularAbgelehnt(x.meldung);
+  } on MoodleFehler catch (x) {
+    if (const {
+      'servicerequireslogin',
+      'invalidsesskey',
+      'requireloginerror',
+      'invalidparameter',
+      'nopermissions',
+      'requirecapability',
+    }.contains(x.dienstFehlercode)) {
+      throw FormularAbgelehnt(x.meldung);
+    }
+    rethrow;
   }
 }
 
@@ -479,7 +495,8 @@ List<String> _kanbanPunkte(_KanbanListe spalten, List<Map<String, Object?>> akti
           'karte_neu' => 'Neue Karte „${a['titel']}" in „${sp(a['spalte'])}"',
           'karte_aendern' => 'Karte „${ka(a['karte']).titel}" ändern',
           'karte_loeschen' => 'Karte „${ka(a['karte']).titel}" löschen',
-          'karte_verschieben' => 'Karte „${ka(a['karte']).titel}" nach „${sp(a['spalte'])}"',
+          'karte_verschieben' => 'Karte „${ka(a['karte']).titel}" nach „${sp(a['spalte'])}"'
+              '${a['nach'] == null || a['nach'] == 0 ? '' : ' hinter Karte ${a['nach']}'}',
           _ => throw MoodleFehler('Unbekannte Aktion „${a['art']}". Möglich: spalte_neu, spalte_umbenennen, spalte_loeschen, '
               'spalte_verschieben, karte_neu, karte_aendern, karte_loeschen, karte_verschieben.'),
         };
@@ -492,16 +509,21 @@ List<String> _kanbanPunkte(_KanbanListe spalten, List<Map<String, Object?>> akti
 /// Inhalt überschrieben oder gelöscht wird, zählt auch die Beschreibung.
 Map<String, String> _kanbanStand(_KanbanStand s, List<Map<String, Object?>> aktionen) {
   final m = {'board': '${s.boardid}'};
+  final karten = {for (final spalte in s.spalten) for (final k in spalte.$3) '${k.id}': k};
   void spalte(Object? id) => m['spalte $id'] = s.spalten.where((x) => '${x.$1}' == '$id').firstOrNull?.$2 ?? 'fehlt';
   for (final a in aktionen) {
     final art = '${a['art']}';
     if (art.startsWith('karte_') && art != 'karte_neu') {
-      final k = s.spalten.expand((x) => x.$3).where((k) => '${k.id}' == '${a['karte']}').firstOrNull;
+      final k = karten['${a['karte']}'];
       m['karte ${a['karte']}'] = k?.titel ?? 'fehlt';
       if (art != 'karte_verschieben') m['Beschreibung der Karte ${a['karte']}'] = _inhaltsStand(k?.beschreibung ?? '');
     }
     if (art != 'spalte_neu' && a['spalte'] != null) spalte(a['spalte']);
     if (art == 'spalte_verschieben' && a['nach'] != null && a['nach'] != 0) spalte(a['nach']);
+    if (art == 'karte_verschieben' && a['nach'] != null && a['nach'] != 0) {
+      final ziel = karten['${a['nach']}'];
+      m['Zielkarte ${a['nach']}'] = jsonEncode([ziel?.spalte, ziel?.titel]);
+    }
     if (art == 'spalte_loeschen') {
       m['Karten in Spalte ${a['spalte']}'] = '${s.spalten.where((x) => '${x.$1}' == '${a['spalte']}').firstOrNull?.$3.length}';
     }
@@ -509,9 +531,31 @@ Map<String, String> _kanbanStand(_KanbanStand s, List<Map<String, Object?>> akti
   return m;
 }
 
-/// Eine Aktion von kanban_aendern. Nummern und die Stelle für Neues liest das
-/// Vorbereiten frisch: Frühere Aktionen desselben Aufrufs verschieben sie.
-Schreibaktion _kanbanAktion(MoodleZugang moodle, int cmid, int b, String beschreibung, Map<String, Object?> a) {
+/// change_kanban_content::add_card/add_column liefern die eigenen Änderungen
+/// als JSON-String in update. updateformatter::put schreibt name, action und
+/// fields.id. Beim Anlegen einer Karte kommt auch ein Update ihrer Spalte.
+int? _kanbanNeueId(Object? antwort, String sammlung) {
+  if (antwort case {'update': String update}) {
+    Object? meldungen;
+    try {
+      meldungen = jsonDecode(update);
+    } on FormatException {
+      return null;
+    }
+    if (meldungen is List) {
+      final passende = [
+        for (final m in meldungen)
+          if (m case {'name': String name, 'action': 'put'} when name == sammlung) m,
+      ];
+      if (passende case [{'fields': {'id': int id}}] when id > 0) return id;
+    }
+  }
+  return null;
+}
+
+/// Eine Aktion von kanban_aendern.
+Schreibaktion _kanbanAktion(MoodleZugang moodle, int cmid, int b, String beschreibung, Map<String, Object?> a,
+    void Function(int) angelegt) {
   int zahl(Object? x) => (x as num?)?.toInt() ?? 0;
   Map<String, String> karte() => {
         if (a['titel'] != null) 'title': '${a['titel']}',
@@ -522,36 +566,45 @@ Schreibaktion _kanbanAktion(MoodleZugang moodle, int cmid, int b, String beschre
       _dynForm(moodle, r'mod_kanban\form\edit_column_form', {'id': id, 'boardid': b, 'cmid': cmid}, {'title': '${a['titel']}'});
   Future<Future<void> Function()> karteFuellen(int id) => _dynForm(
       moodle, r'mod_kanban\form\edit_card_form', {'id': id, 'boardid': b, 'cmid': cmid, 'groupid': 0, 'userid': 0}, karte());
-  Future<void> aktion(String was, Map<String, Object?> data) =>
+  Future<Object?> aktion(String was, Map<String, Object?> data) =>
       _dienstSchreiben(moodle, 'mod_kanban_$was', {'cmid': cmid, 'boardid': b, 'data': data});
   Future<Future<void> Function()> dienst(String was, Map<String, Object?> data) async {
     await moodle.sesskey();
-    return () => aktion(was, data);
+    return () async => await aktion(was, data);
   }
 
   late final Schreibaktion schritt;
 
-  /// Anlegen und benennen sind zwei Schreibschritte; die Nummer des Neuen steht
-  /// erst im Board.
-  Future<Future<void> Function()> anlegen(String was, Map<String, Object?> data, String neues,
-      Iterable<int> Function(_KanbanListe) nummern, Set<int> vorher, Future<Future<void> Function()> Function(int) fuellen) async {
+  /// Anlegen und Benennen sind zwei Schreibschritte. Ohne eindeutige ID hält
+  /// die App vor dem zweiten an: Neue Objekte könnten von anderen stammen.
+  Future<Future<void> Function()> anlegen(String was, Map<String, Object?> data, String neues, String sammlung,
+      Future<Future<void> Function()> Function(int) fuellen) async {
     await moodle.sesskey();
     return () async {
-      await aktion(was, data);
+      final antwort = await aktion(was, data);
       schritt.teilweise = true;
-      final neu = nummern(await _kanban(moodle, cmid, b)).where((id) => !vorher.contains(id)).toList();
-      if (neu.length != 1) throw MoodleFehler('$neues ist nicht eindeutig angekommen.');
-      await (await fuellen(neu.single))();
+      final id = _kanbanNeueId(antwort, sammlung);
+      if (id == null) {
+        throw AnfrageGesperrt('$neues ließ sich nicht eindeutig zuordnen. Das Formular wurde nicht gespeichert.');
+      }
+      angelegt(id);
+      Future<void> Function() speichern;
+      try {
+        speichern = await fuellen(id);
+      } on MoodleFehler catch (x) {
+        // Bis hier wurde nur gelesen. E34 wird mit Teilbericht weitergereicht.
+        if (fehlerfolge(x) != Fehlerfolge.offenHalten) rethrow;
+        throw AnfrageGesperrt(x.meldung);
+      }
+      await speichern();
     };
   }
 
   return schritt = Schreibaktion(beschreibung, () async {
     switch (a['art']) {
       case 'spalte_neu':
-        final jetzt = await _kanban(moodle, cmid, b);
-        Iterable<int> nummern(_KanbanListe l) => l.map((s) => s.$1);
-        return anlegen('add_column', {'aftercol': a['nach'] == null ? (jetzt.isEmpty ? 0 : jetzt.last.$1) : zahl(a['nach'])},
-            'Die neue Spalte', nummern, nummern(jetzt).toSet(), spalteBenennen);
+        final nach = a['nach'] == null ? (await _kanban(moodle, cmid, b)).lastOrNull?.$1 ?? 0 : zahl(a['nach']);
+        return anlegen('add_column', {'aftercol': nach}, 'Die neue Spalte', 'columns', spalteBenennen);
       case 'spalte_umbenennen':
         return spalteBenennen(zahl(a['spalte']));
       case 'spalte_loeschen':
@@ -559,9 +612,7 @@ Schreibaktion _kanbanAktion(MoodleZugang moodle, int cmid, int b, String beschre
       case 'spalte_verschieben':
         return dienst('move_column', {'columnid': zahl(a['spalte']), 'aftercol': zahl(a['nach'])});
       case 'karte_neu':
-        Iterable<int> nummern(_KanbanListe l) => l.expand((s) => s.$3).map((k) => k.id);
-        return anlegen('add_card', {'columnid': zahl(a['spalte']), 'aftercard': 0}, 'Die neue Karte', nummern,
-            nummern(await _kanban(moodle, cmid, b)).toSet(), karteFuellen);
+        return anlegen('add_card', {'columnid': zahl(a['spalte']), 'aftercard': 0}, 'Die neue Karte', 'cards', karteFuellen);
       case 'karte_aendern':
         return karteFuellen(zahl(a['karte']));
       case 'karte_loeschen':
@@ -576,6 +627,7 @@ Future<String> kanbanAendern(MoodleZugang moodle, Freigaben freigaben,
     {required int cmid, required String name, required List<Map<String, Object?>> aktionen}) async {
   if (aktionen.isEmpty) throw MoodleFehler('Keine Aktion genannt -- nichts geändert.');
   _KanbanListe? nachher;
+  final angelegt = <int, int>{};
   Probe? probe;
   final ergebnis = await schreibvorgang(
     moodle,
@@ -607,11 +659,13 @@ Future<String> kanbanAendern(MoodleZugang moodle, Freigaben freigaben,
       },
       aktionen: (s) {
         final punkte = _kanbanPunkte(s.spalten, aktionen);
-        return [for (final (i, a) in aktionen.indexed) _kanbanAktion(moodle, cmid, s.boardid, punkte[i], a)];
+        return [
+          for (final (i, a) in aktionen.indexed) _kanbanAktion(moodle, cmid, s.boardid, punkte[i], a, (id) => angelegt[i] = id),
+        ];
       },
       pruefen: (s) async {
         final gelesen = nachher = await _kanban(moodle, cmid, s.boardid);
-        final p = probe = kanbanPruefen(aktionen, s.spalten, gelesen);
+        final p = probe = kanbanPruefen(aktionen, s.spalten, gelesen, angelegt: angelegt);
         return Rueckprobe(abweichungen: p.abweichend);
       },
       meldung: (_, _) => 'Rückleseprobe: ${probe!.gleich} von ${probe!.gesamt} Prüfungen gleich.',
@@ -627,7 +681,7 @@ Future<String> kanbanAendern(MoodleZugang moodle, Freigaben freigaben,
 /// Karten). Löscht eine spätere Aktion das `nach`-Ziel, bleibt nur zu prüfen,
 /// ob die Karte in der Spalte steht.
 Probe kanbanPruefen(List<Map<String, Object?>> aktionen, List<(int, String, List<KanbanKarte>)> vorher,
-    List<(int, String, List<KanbanKarte>)> nachher) {
+    List<(int, String, List<KanbanKarte>)> nachher, {Map<int, int> angelegt = const {}}) {
   final probe = Probe();
   final ids = [for (final s in nachher) '${s.$1}'];
   (int, String, List<KanbanKarte>)? spalte(Object? id) => nachher.where((s) => '${s.$1}' == '$id').firstOrNull;
@@ -638,6 +692,7 @@ Probe kanbanPruefen(List<Map<String, Object?>> aktionen, List<(int, String, List
   bool beschreibungGleich(KanbanKarte k, Object? soll) => soll == null || _klartext(k.beschreibung) == _klartext('$soll');
   for (var i = 0; i < aktionen.length; i++) {
     final a = aktionen[i];
+    final neueId = angelegt[i];
     if (_ueberholt(aktionen, i, 'karte')) continue;
     final s = spalte(a['spalte']);
     final nach = (a['nach'] as num?)?.toInt() ?? 0;
@@ -646,7 +701,7 @@ Probe kanbanPruefen(List<Map<String, Object?>> aktionen, List<(int, String, List
             '${b['art']}'.endsWith('_loeschen') && '${b[a['art'] == 'karte_verschieben' ? 'karte' : 'spalte']}' == '$nach');
     switch (a['art']) {
       case 'spalte_neu':
-        final n = neueSpalten.where((x) => _gleich(x.$2, a['titel'])).firstOrNull;
+        final n = neueSpalten.where((x) => (neueId == null || x.$1 == neueId) && _gleich(x.$2, a['titel'])).firstOrNull;
         if (n != null) neueSpalten.remove(n);
         probe.pruefe(n != null, 'neue Spalte „${a['titel']}" fehlt');
       case 'spalte_umbenennen':
@@ -661,6 +716,7 @@ Probe kanbanPruefen(List<Map<String, Object?>> aktionen, List<(int, String, List
       case 'karte_neu':
         final n = neueKarten
             .where((k) =>
+                (neueId == null || k.id == neueId) &&
                 '${k.spalte}' == '${a['spalte']}' &&
                 _gleich(k.titel, a['titel']) &&
                 beschreibungGleich(k, a['beschreibung']))

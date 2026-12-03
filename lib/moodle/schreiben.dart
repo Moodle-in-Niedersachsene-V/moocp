@@ -185,8 +185,9 @@ enum Fehlerfolge {
   /// Nicht gesendet oder von Moodle abgelehnt: keine Sperre.
   verwerfen,
 
-  /// Abgelaufene Sitzung oder Schutzdienst (E34): keine Sperre, der typisierte
-  /// Fehler geht an den Aufrufer, bei mehreren Aktionen mit Teilbericht.
+  /// Abgelaufene Sitzung oder Schutzdienst (E34): Der typisierte Fehler geht
+  /// an den Aufrufer, bei mehreren Aktionen mit Teilbericht. Keine Sperre,
+  /// solange nichts ausgeführt ist; danach entscheidet die Rückleseprobe.
   weiterreichen,
 
   /// Niemand weiß, ob Moodle gespeichert hat: Das Objekt bleibt gesperrt.

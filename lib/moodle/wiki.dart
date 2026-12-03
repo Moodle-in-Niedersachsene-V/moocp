@@ -125,6 +125,23 @@ Future<Antwort> _wikiAbruf(MoodleZugang moodle, String pfad) async {
   return r;
 }
 
+/// Ob jede Zeile der Tabelle [t] eine Zeile der Seitenliste sein kann
+/// (print_page_list_content): ein Buchstabe als bloßer Text oder eine Zelle,
+/// die nur einen Link enthält. Mindestens eine Buchstabenzeile muss da sein.
+bool _seitenlistenZeilen(dom.Element t) {
+  final zellen = t.querySelectorAll('tbody > tr > td');
+  var buchstabe = false;
+  for (final z in zellen) {
+    final text = z.nodes.whereType<dom.Text>().every((n) => n.text.trim().isEmpty);
+    if (z.children.isEmpty && z.text.trim().isNotEmpty) {
+      buchstabe = true;
+    } else if (!(text && z.children.length == 1 && z.children.single.localName == 'a')) {
+      return false;
+    }
+  }
+  return buchstabe;
+}
+
 Future<Wiki> _wiki(MoodleZugang moodle, int cmid, {bool mitInhalt = false, Formular? einstellungen}) async {
   wikiTypPruefen(einstellungen ?? await formularHolen(moodle, '/course/modedit.php?update=$cmid'), cmid);
   final r = await _wikiAbruf(moodle, '/mod/wiki/view.php?id=$cmid');
@@ -141,16 +158,21 @@ Future<Wiki> _wiki(MoodleZugang moodle, int cmid, {bool mitInhalt = false, Formu
     final m = html_parser.parse(liste.text);
     // mod/wiki/pagelib.php, print_page_list_content: Kopf und eine Zeile
     // pro Buchstabe oder Seite. Die Navigation außerhalb der Tabelle zählt nicht.
-    // Erkannt wird die Liste am Hilfesymbol „pagelist" im Kopf: Die Ansicht
-    // „Aktualisierte Seiten" (print_updated_content) hat dieselbe Tabellenform,
-    // zeigt aber nur kürzlich geänderte Seiten und taugt nicht als Löschbeleg.
-    final tabelle = m
-        .querySelectorAll('#region-main table.generalbox.table')
-        .where((t) =>
-            t.querySelectorAll('thead > tr > th').length == 1 &&
-            t.querySelectorAll('thead > tr > th a[href]').any((a) =>
-                Uri.tryParse(a.attributes['href']!)?.queryParameters['identifier'] == 'pagelist'))
-        .singleOrNull;
+    // Die anderen Ansichten von map.php haben dieselbe Tabellenform, zeigen
+    // aber nur einen Teil der Seiten und taugen nicht als Löschbeleg, vor allem
+    // „Aktualisierte Seiten" (option=6). Welche Ansicht kommt, entscheidet nur
+    // `option`; das Hilfesymbol im Kopf trägt keine Adresse und der Kopftext
+    // hängt an der Sprache. Darum zählt die Tabelle nur, wenn die Antwort von
+    // map.php mit option=5 stammt und jede Zeile so gebaut ist wie in der
+    // Seitenliste: ein Buchstabe als bloßer Text oder genau ein Link. Die
+    // Aktualisierten Seiten haben Datumsüberschriften und Benutzerbilder.
+    final ort = Uri.tryParse(liste.pfad);
+    final tabelle = ort?.path == '/mod/wiki/map.php' && ort?.queryParameters['option'] == '5'
+        ? m
+            .querySelectorAll('#region-main table.generalbox.table')
+            .where((t) => t.querySelectorAll('thead > tr > th').length == 1 && _seitenlistenZeilen(t))
+            .singleOrNull
+        : null;
     final ansicht = liste.adresse.resolve('view.php');
     for (final a in tabelle?.querySelectorAll('tbody > tr > td > a[href]') ?? const <dom.Element>[]) {
       final href = Uri.tryParse(a.attributes['href']!);

@@ -192,6 +192,16 @@ void main() {
         expect(offeneSperren(_zugang), hasLength(1));
         expect(text, contains('aendern_status'));
       });
+
+      test('${fehler.runtimeType} nach der ersten Aktion, Rücklesen gelingt: keine Sperre', () async {
+        final auftrag = _auftrag([
+          _aktion('ZZ eins'),
+          _aktion('ZZ zwei', beimVorbereiten: beimVorbereiten ? fehler : null, beimSenden: beimVorbereiten ? null : fehler),
+          _aktion('ZZ drei'),
+        ], pruefen: () async => const Rueckprobe(abweichungen: ['ZZ zwei fehlt']));
+        await expectLater(_ausfuehren(auftrag), throwsA(typ));
+        expect(offeneSperren(_zugang), isEmpty);
+      });
     }
 
     test('Vorbereiten der ersten von mehreren Aktionen scheitert: Rückleseprobe und Bericht ohne Vorgang', () async {

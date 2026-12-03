@@ -240,8 +240,10 @@ void _loeschen() {
     _doppel.seiten['/mod/wiki/map.php'] = (q) => _doppel.schreibversuche.isEmpty
         ? liste(q)
         : '<div id="region-main"><table class="generalbox table">'
-            '<thead><tr><th>Aktualisierte Seiten<a href="/help.php?component=wiki&amp;identifier=updatedpages">?</a></th></tr></thead>'
+            '<thead><tr><th>Aktualisierte Seiten<a class="btn btn-link p-0" role="button" data-toggle="popover" '
+            'data-content="Hilfe" tabindex="0"><i class="icon fa fa-question-circle"></i></a></th></tr></thead>'
             '<tbody><tr><td><h4>03 Dec 2026</h4></td></tr><tr><td>'
+            '<a href="${_doppel.basis}/user/view.php?id=7"><img class="userpicture" src="" alt=""></a>&nbsp;'
             '<a href="${_doppel.basis}/mod/wiki/view.php?pageid=1">ZZ Start</a>'
             '</td></tr></tbody></table></div>';
     final a = await _stand.mitFreigabe('wikiseite_loeschen', args(), ja: true);

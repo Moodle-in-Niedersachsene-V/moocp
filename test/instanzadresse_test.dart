@@ -194,6 +194,13 @@ void main() {
         '/a/%2F..%2Fb',
         '/%25252525252e',
         '/x%zz',
+        '/..;/admin/index.php',
+        '/x/..;/..;/admin/',
+        '/%2e%2e%3b/admin/index.php',
+        '/%2E%2e%3B/admin/index.php',
+        '/.%2e;/admin/index.php',
+        '/%252e%252e%253b/admin/index.php',
+        '/.;/login/index.php',
       ];
       for (final p in pfade) {
         expect(schule.relativ('$_h/schule$p'), isNull, reason: '/schule$p');
@@ -327,6 +334,7 @@ void main() {
       expect(schule.relativ(schule.absolut('//fremd.example/x')), isNull);
       expect(schule.relativ(schule.absolut('/../schule2/login/index.php')), isNull);
     });
+
   });
 
   test('kandidaten: die Eingabe, dann jeder Ordner darüber bis zur Wurzel', () {

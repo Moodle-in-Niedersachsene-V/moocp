@@ -1,8 +1,7 @@
 // stack_varianten über MCP gegen das Moodle-Doppel: die Falltabelle der
-// Schreibwerkzeuge (#230, #231). Fälle mit `skip` beschreiben das Zielverhalten,
-// das das Werkzeug erst mit dem Schreibvorgang erfüllt (#249). Das Werkzeug
-// nimmt keinen Namen, also gibt es keine Namensprüfung; ein Auftrag ist ein
-// einziger Schreibschritt, also keinen Bericht je Aktion.
+// Schreibwerkzeuge (#230, #231). Das Werkzeug nimmt keinen Namen, also gibt es
+// keine Namensprüfung; ein Auftrag ist ein einziger Schreibschritt, also keinen
+// Bericht je Aktion.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/protokoll.dart';
@@ -10,8 +9,6 @@ import 'package:moocp/protokoll.dart';
 import 'hilfen/basispfad.dart';
 import 'hilfen/schreib_pruefstand.dart';
 import 'hilfen/stack_doppel.dart';
-
-const _offen = 'Schreibvorgang #249';
 
 const _deploy = '/question/type/stack/deploy.php?questionid=$stackFrage&cmid=$stackSammlung&sesskey=';
 
@@ -52,7 +49,7 @@ void _faelle(String basispfad) {
   test('Abgelehnte Freigabe antwortet wie jedes Schreibwerkzeug', () async {
     final a = await stand.mitFreigabe('stack_varianten', auftrag(anzahl: 2), ja: false);
     expect(a.antwort, abgelehnt);
-  }, skip: _offen);
+  });
 
   test('Freigegeben, zufällige Varianten: eingesetzt, zurückgelesen, verified', () async {
     final a = await stand.mitFreigabe('stack_varianten', auftrag(anzahl: 2), ja: true);
@@ -80,7 +77,7 @@ void _faelle(String basispfad) {
     doppel.haltNach = 1;
     final a = await stand.mitFreigabe('stack_varianten', auftrag(anzahl: 3), ja: true);
     expect(a.antwort, contains('verified: false'));
-  }, skip: _offen);
+  });
 
   test('Verlangte Variante fehlt, eine andere kam dazu: nicht verified', () async {
     doppel.stattdessen = 99;
@@ -88,7 +85,7 @@ void _faelle(String basispfad) {
     expect(doppel.schreibversuche, hasLength(1));
     expect(a.antwort, contains('verified: false'));
     expect(a.antwort, matches(RegExp(r'\b42\b[^\n]*fehlt|fehlt[^\n]*\b42\b')), reason: 'Abweichung: 42 fehlt');
-  }, skip: _offen);
+  });
 
   test('Stand während der Freigabe geändert: Abbruch vor dem Schreiben', () async {
     final a = await stand.mitFreigabe('stack_varianten', auftrag(anzahl: 2),
@@ -96,16 +93,15 @@ void _faelle(String basispfad) {
     expect(doppel.schreibversuche, isEmpty, reason: a.antwort);
     expect(a.antwort, isNot(contains('verified: true')));
     expect(stand.sperren, isEmpty);
-  }, skip: _offen);
+  });
 
-  // Heute gilt die Fehlerseite als Frage ohne Varianten, und die App fragt.
   test('Fehler von Moodle vor dem Senden: nichts gefragt, geschrieben oder gesperrt', () async {
     doppel.lesenScheitert.add('/question/type/stack/questiontestrun.php');
     final antwort = await stand.ohneFreigabe('stack_varianten', auftrag(anzahl: 2));
     expect(antwort, isNot(contains('verified: true')));
     expect(doppel.schreibversuche, isEmpty);
     expect(stand.sperren, isEmpty);
-  }, skip: _offen);
+  });
 
   test('Beim Senden abgelehnt: keine Sperre, keine Wiederholung', () async {
     doppel.ablehnenAb = 1;
@@ -130,7 +126,7 @@ void _faelle(String basispfad) {
     final zweite = await stand.ohneFreigabe('stack_varianten', auftrag(anzahl: 2));
     expect(zweite, contains('aendern_status'));
     expect(doppel.schreibversuche, hasLength(1));
-  }, skip: _offen);
+  });
 
   test('Keine Antwort beim Zurücklesen: kein verified, keine Wiederholung', () async {
     doppel.ruecklesenAbreissenAb = 1;
@@ -143,7 +139,40 @@ void _faelle(String basispfad) {
     doppel.ruecklesenAbreissenAb = 1;
     await stand.mitFreigabe('stack_varianten', auftrag(anzahl: 2), ja: true);
     expect(stand.sperren, hasLength(1));
-  }, skip: _offen);
+  });
+
+  test('Ohne anzahl und seed: eine Fehlerseite ist keine Frage ohne Varianten', () async {
+    doppel.lesenScheitert.add('/question/type/stack/questiontestrun.php');
+    final antwort = await stand.ohneFreigabe('stack_varianten', auftrag());
+    expect(antwort, contains('HTTP 500'));
+    expect(antwort, isNot(contains('Eingesetzte Varianten')));
+  });
+
+  test('Weniger Varianten als verlangt: die Antwort nennt, wie viele dazukamen', () async {
+    doppel.haltNach = 1;
+    final a = await stand.mitFreigabe('stack_varianten', auftrag(anzahl: 3), ja: true);
+    expect(a.antwort, contains('Abweichend: nur 1 von 3 Varianten dazugekommen'));
+    expect(stand.sperren, isEmpty);
+  });
+
+  test('HTTP 403 beim Einsetzen: abgelehnt, keine Sperre', () async {
+    doppel
+      ..ablehnenAb = 1
+      ..ablehnenSeitenStatus = 403;
+    final a = await stand.mitFreigabe('stack_varianten', auftrag(anzahl: 2), ja: true);
+    expect(a.antwort, contains('verified: false'));
+    expect(stand.sperren, isEmpty);
+  });
+
+  test('HTTP 500 beim Einsetzen: Ausgang unklar, die Frage ist gesperrt', () async {
+    doppel
+      ..ablehnenAb = 1
+      ..ablehnenSeitenStatus = 500;
+    final a = await stand.mitFreigabe('stack_varianten', auftrag(anzahl: 2), ja: true);
+    expect(doppel.schreibversuche, hasLength(1));
+    expect(a.antwort, contains('verified: false'));
+    expect(stand.sperren, hasLength(1));
+  });
 
   test('Stufe „keine": ohne Freigabe geschrieben, in Antwort und Protokoll vermerkt', () async {
     stand.freigaben.stufe = Bestaetigungen.keine;

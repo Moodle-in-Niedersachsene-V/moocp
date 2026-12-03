@@ -14,6 +14,10 @@ class GruppierungDoppel extends MoodleDoppel {
   };
   int _naechste = 20;
 
+  /// Eine abgelehnte Gruppierung oder Gruppe zeigt nur eine allgemeine Meldung
+  /// statt des Formulars mit dem Fehler am Feld.
+  bool ablehnungOhneFormular = false;
+
   GruppierungDoppel({super.basispfad}) {
     const kurs = MoodleDoppel.kurs;
     seiten['/group/groupings.php'] = (_) => [
@@ -24,10 +28,11 @@ class GruppierungDoppel extends MoodleDoppel {
       final id = int.tryParse(q['id'] ?? '');
       return _anlegen('grouping', id ?? 0, id == null ? '' : gruppierungen[id]!.name);
     };
-    formulare['/group/grouping.php'] = SeitenFormular((_, f) => gruppierungAnlegen(f['name']!.single));
+    formulare['/group/grouping.php'] =
+        SeitenFormular((_, f) => gruppierungAnlegen(f['name']!.single), abgelehnt: (_) => _abgelehnt('grouping'));
     seiten['/group/group.php'] = (_) => _anlegen('group', 0, '');
-    formulare['/group/group.php'] =
-        SeitenFormular((_, f) => gruppen[_naechste++] = f['name']!.single, ziel: (_) => '/group/index.php?id=$kurs');
+    formulare['/group/group.php'] = SeitenFormular((_, f) => gruppen[_naechste++] = f['name']!.single,
+        ziel: (_) => '/group/index.php?id=$kurs', abgelehnt: (_) => _abgelehnt('group'));
     seiten['/group/assign.php'] = (q) {
       final drin = gruppierungen[int.parse(q['id']!)]!.gruppen;
       String auswahl(String name, Iterable<int> ids) =>
@@ -37,9 +42,10 @@ class GruppierungDoppel extends MoodleDoppel {
           '${auswahl('removeselect[]', drin)}${auswahl('addselect[]', gruppen.keys.where((g) => !drin.contains(g)))}'
           '<input name="add" type="submit" value="Hinzufügen"><input name="remove" type="submit" value="Entfernen"></form>';
     };
+    // assign.php leitet nach dem Zuordnen nicht um, sondern zeigt die Seite neu.
     formulare['/group/assign.php'] = SeitenFormular(
         (q, f) => gruppierungen[int.parse(q['id']!)]!.gruppen.addAll(f['addselect[]']!.map(int.parse)),
-        ziel: (q) => '/group/assign.php?id=${q['id']}');
+        zeigtSeite: true);
   }
 
   /// Legt eine Gruppierung an, auch „von Hand" während einer Freigabe.
@@ -51,10 +57,17 @@ class GruppierungDoppel extends MoodleDoppel {
   List<String> gruppenIn(String name) =>
       [for (final g in gruppierungen.values.singleWhere((g) => g.name == name).gruppen) gruppen[g]!];
 
-  String _anlegen(String art, int id, String name) =>
+  /// Wie moodleform eine Ablehnung zeigt: dasselbe Formular, der Fehler am Feld.
+  String _abgelehnt(String art) => ablehnungOhneFormular
+      ? '<div class="alert alert-danger">ZZ abgelehnt</div>'
+      : _anlegen(art, 0, '', fehler: 'ZZ abgelehnt');
+
+  String _anlegen(String art, int id, String name, {String? fehler}) =>
       '<form class="mform" method="post" action="$basis/group/$art.php?courseid=${MoodleDoppel.kurs}">'
       '<input type="hidden" name="_qf__${art}_form" value="1">'
       '<input type="hidden" name="sesskey" value="${MoodleDoppel.sesskey}">'
       '<input type="hidden" name="id" value="$id"><input type="hidden" name="courseid" value="${MoodleDoppel.kurs}">'
-      '<input type="text" name="name" value="$name"><input type="submit" name="submitbutton" value="Speichern"></form>';
+      '<input type="text" name="name" value="$name">'
+      '${fehler == null ? '' : '<div class="form-control-feedback invalid-feedback" id="id_error_name">$fehler</div>'}'
+      '<input type="submit" name="submitbutton" value="Speichern"></form>';
 }

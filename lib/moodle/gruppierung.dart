@@ -9,14 +9,24 @@
 // Gruppierung, fehlende Gruppen, dann die Zuordnung. Gruppen und Gruppierungen
 // haben keine Sichtbarkeit; Lernende sehen sie nur über Aktivitäten, die sie
 // verwenden. Löschen und Umbenennen gibt es hier nicht.
+//
+// Wie Moodle auf das Speichern antwortet: grouping.php und group.php leiten bei
+// Erfolg um und zeigen bei einem Prüffehler dasselbe Formular mit der Meldung
+// am Feld. assign.php leitet nach dem Zuordnen nicht um, sondern zeigt die
+// Seite neu; ob zugeordnet wurde, sagt erst die Rückleseprobe.
+
+import 'dart:io';
 
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 
 import '../freigabe.dart';
 import 'formular.dart';
+import 'formular_lesen.dart';
+import 'formular_schreiben.dart';
 import 'kurs.dart';
 import 'moodle_zugang.dart';
+import 'schreiben.dart';
 
 class Gruppierung {
   Gruppierung(this.id, this.name, this.gruppen);
@@ -82,6 +92,11 @@ String _pfadMitQuery(Uri u) => u.hasQuery ? '${u.path}?${u.query}' : u.path;
 /// Die Nummern aller Gruppierungen eines Kurses, aus den Verweisen der Übersicht.
 Future<List<int>> gruppierungsIds(MoodleZugang moodle, int kurs) async {
   final r = await moodle.lesen('/group/groupings.php?id=$kurs');
+  // Eine Fehlerseite hat keine Verweise und sähe aus wie ein Kurs ohne
+  // Gruppierungen.
+  if (r.status != HttpStatus.ok) {
+    throw MoodleFehler('Die Übersicht der Gruppierungen in Kurs $kurs ließ sich nicht lesen (HTTP ${r.status}).');
+  }
   final ids = <int>{};
   for (final a in html_parser.parse(r.text).querySelectorAll('a[href]')) {
     final m = RegExp(r'/group/(?:grouping|assign)\.php\?(?:[^"#]*&)?id=(\d+)').firstMatch(a.attributes['href']!);
@@ -143,34 +158,70 @@ String gruppierungenText(int kurs, String kursname, List<Gruppierung> gs) {
 Future<String> gruppierungenLesenText(MoodleZugang moodle, int kurs) async =>
     gruppierungenText(kurs, await kursBezeichnung(moodle, kurs), await gruppierungenLesen(moodle, kurs));
 
-String _fehlerAus(String html) =>
-    html_parser
-        .parse(html)
-        .querySelectorAll('.error, .invalid-feedback, .alert-danger')
-        .map((e) => e.text.trim())
-        .where((t) => t.isNotEmpty)
-        .join(' | ');
+/// Die Meldungen an den Feldern eines erneut gezeigten Formulars; leer, wenn
+/// die Seite das abgesendete Formular (erkannt an [marke]) nicht zeigt. Nur so
+/// ist eine Ablehnung belegt: Eine Meldung irgendwo auf der Seite kann auch
+/// eine unabhängige Benachrichtigung sein.
+String _feldfehler(String html, String marke) {
+  final f = html_parser
+      .parse(html)
+      .querySelectorAll('form.mform')
+      .where((f) => f.querySelector('input[name="$marke"]') != null)
+      .firstOrNull;
+  return {
+    for (final e in f?.querySelectorAll('.invalid-feedback, .form-control-feedback, .error') ?? const <dom.Element>[])
+      if (e.text.trim().isNotEmpty) e.text.trim().replaceAll(RegExp(r'\s+'), ' '),
+  }.join(' | ');
+}
 
-Future<void> _speichern(MoodleZugang moodle, dom.Element form, String adresse, Felder felder, String was) async {
+/// Liest das leere Formular unter [adresse], setzt den [name]n und gibt das
+/// Speichern zurück.
+Future<Future<void> Function()> _anlegen(MoodleZugang moodle, String adresse, String name, String was) async {
+  final r = await moodle.lesen(adresse);
+  final form = _formular(r.text, 'form.mform');
+  final felder = formularFelder(form);
+  setze(felder, 'name', name);
   final knopf = form.querySelectorAll('input[type=submit], button[type=submit]').firstOrNull;
   final knopfName = knopf?.attributes['name'];
   if (knopfName != null && knopfName.isNotEmpty) felder.add(MapEntry(knopfName, knopf!.attributes['value'] ?? '1'));
-  final ziel = formularZiel(form, Uri.parse(adresse));
-  final a = await moodle.senden(_pfadMitQuery(ziel), felder);
-  if (moodle.umleitungsziel(a) == null) {
-    final meldung = _fehlerAus(a.text);
-    throw MoodleFehler('Moodle hat $was nicht angenommen${meldung.isEmpty ? '' : ': $meldung'}.');
-  }
+  final marke = felder.map((e) => e.key).where((k) => k.startsWith('_qf__')).firstOrNull ?? '';
+  final ziel = formularZiel(form, r.adresse);
+  return () async {
+    final a = await moodle.senden(_pfadMitQuery(ziel), felder);
+    if (moodle.umleitungsziel(a) != null) return;
+    if (a.status == HttpStatus.forbidden) throw FormularAbgelehnt(formularAbgelehnt(a.status, const []));
+    final meldung = a.status == HttpStatus.ok ? _feldfehler(a.text, marke) : '';
+    if (meldung.isNotEmpty) throw FormularAbgelehnt('Moodle hat $was nicht angenommen: $meldung.');
+    throw MoodleFehler('Moodle hat auf das Speichern von $was nicht wie erwartet geantwortet (HTTP ${a.status}).');
+  };
 }
 
-Future<void> _gruppeAnlegen(MoodleZugang moodle, int kurs, String name) async {
-  final adresse = '/group/group.php?courseid=$kurs';
-  final r = await moodle.lesen(adresse);
-  final f = _formular(r.text, 'form.mform');
-  final felder = formularFelder(f);
-  setze(felder, 'name', name);
-  await _speichern(moodle, f, r.adresse.toString(), felder, 'die Gruppe „$name"');
+/// Der Stand, auf den sich die Freigabe bezieht. [zuordnen]: was der
+/// Gruppierung noch fehlt (bei einer neuen alle gewünschten Gruppen);
+/// [imKurs]: siehe [kursGruppen].
+typedef _Stand = ({Gruppierung? bestehende, List<String> zuordnen, List<String>? imKurs});
+
+/// Die Gruppen aus [zuordnen], die es im Kurs noch nicht gibt; ist das
+/// unbekannt, alle.
+List<String> _fehlende(_Stand s) => [
+  for (final g in s.zuordnen)
+    if (s.imKurs == null || !s.imKurs!.any((o) => optionPasst(o, g))) g,
+];
+
+Future<_Stand> _stand(MoodleZugang moodle, int kurs, String wunsch, List<String> namen) async {
+  final vorhanden = await gruppierungenLesen(moodle, kurs);
+  final bestehende = vorhanden.where((g) => g.name.toLowerCase() == wunsch.toLowerCase()).firstOrNull;
+  final zuordnen = [
+    for (final g in namen)
+      if (bestehende == null || !bestehende.gruppen.any((o) => optionPasst(o, g))) g,
+  ];
+  final nichtsZuTun = bestehende != null && zuordnen.isEmpty;
+  return (bestehende: bestehende, zuordnen: zuordnen, imKurs: nichtsZuTun ? null : await kursGruppen(moodle, vorhanden));
 }
+
+/// Ohne die Mitgliederzahl am Namen: Sie kann sich ändern, während die
+/// Freigabe offen ist, und betrifft sie nicht.
+String _ohneZahl(String gruppe) => gruppe.replaceFirst(RegExp(r' \(\d+\)$'), '');
 
 /// Legt eine Gruppierung samt Gruppen an und ordnet die Gruppen zu. Gruppen,
 /// die es im Kurs schon gibt, werden nur zugeordnet, fehlende werden angelegt.
@@ -191,106 +242,145 @@ Future<String> gruppierungAnlegen(
     if (g.isEmpty) throw MoodleFehler('Ein Gruppenname ist leer.');
     if (!namen.any((n) => n.toLowerCase() == g.toLowerCase())) namen.add(g);
   }
-  final vorhanden = await gruppierungenLesen(moodle, kurs);
-  final bestehende = vorhanden.where((g) => g.name.toLowerCase() == wunsch.toLowerCase()).firstOrNull;
-  // Was der Gruppierung noch fehlt; bei einer neuen alle.
-  final zuordnen = [
-    for (final g in namen)
-      if (bestehende == null || !bestehende.gruppen.any((o) => optionPasst(o, g))) g,
-  ];
-  if (bestehende != null && zuordnen.isEmpty) {
-    return 'Unverändert: Die Gruppierung „${bestehende.name}" (id ${bestehende.id}) gibt es in Kurs $kurs schon, '
-        'mit ${namen.isEmpty ? 'allen gewünschten' : 'diesen'} Gruppen: ${bestehende.gruppen.join(', ')}. verified: true';
-  }
-  final imKurs = await kursGruppen(moodle, vorhanden);
-  final fehlen = [
-    for (final g in zuordnen)
-      if (imKurs == null || !imKurs.any((o) => optionPasst(o, g))) g,
-  ];
-  final ja = await freigaben.anfragen(FreigabeAnfrage(
-    titel: bestehende == null ? 'Gruppierung anlegen?' : 'Gruppen einer Gruppierung ergänzen?',
-    punkte: [
-      '${bestehende == null ? 'Gruppierung' : 'Bestehende Gruppierung'} „$wunsch" in ${await kursBezeichnung(moodle, kurs)}',
-      if (zuordnen.isNotEmpty) '${bestehende == null ? 'Gruppen darin' : 'Gruppen, die hinzukommen'}: ${zuordnen.join(', ')}',
-      if (imKurs == null && zuordnen.isNotEmpty)
-        'Welche dieser Gruppen es im Kurs schon gibt, ist vorab nicht festzustellen; vorhandene werden nur zugeordnet, '
-            'fehlende angelegt.'
-      else if (fehlen.isNotEmpty)
-        'Neu angelegt werden die Gruppen: ${fehlen.join(', ')}',
-      'Gruppen und Gruppierungen haben keine Mitglieder aus dieser Aktion; Lernende werden nicht hinzugefügt.',
-    ],
-    vergleich: const [],
-    knopf: 'Anlegen',
-    ohneEntscheidung: 'wird nichts angelegt',
-    ab: Bestaetigungen.alle,
-  ));
-  if (!ja) {
-    return 'Nicht angelegt: in der App abgelehnt oder nicht innerhalb von '
-        '${freigaben.frist.inMinutes} Minuten freigegeben.';
+  final vorab = await _stand(moodle, kurs, wunsch, namen);
+  if (vorab.bestehende case final b? when vorab.zuordnen.isEmpty) {
+    return 'Unverändert: Die Gruppierung „${b.name}" (id ${b.id}) gibt es in Kurs $kurs schon, '
+        'mit ${namen.isEmpty ? 'allen gewünschten' : 'diesen'} Gruppen: ${b.gruppen.join(', ')}. verified: true';
   }
 
-  // 1. die Gruppierung
-  int id;
-  if (bestehende != null) {
-    id = bestehende.id;
-  } else {
-    final leer = await moodle.lesen('/group/grouping.php?courseid=$kurs');
-    final gf = _formular(leer.text, 'form.mform');
-    final gfelder = formularFelder(gf);
-    setze(gfelder, 'name', wunsch);
-    await _speichern(moodle, gf, leer.adresse.toString(), gfelder, 'die Gruppierung „$wunsch"');
-    final neu = (await gruppierungenLesen(moodle, kurs)).where((g) => g.name.toLowerCase() == wunsch.toLowerCase());
+  _Stand? schonGelesen = vorab;
+  int? id;
+  final angelegt = <String>[];
+  Gruppierung? danach;
+
+  bool heisstWunsch(Gruppierung g) => g.name.toLowerCase() == wunsch.toLowerCase();
+
+  /// Die Nummer der Gruppierung; bei einer neuen erst nach ihrem Speichern.
+  Future<int> nummer() async {
+    if (id case final bekannt?) return bekannt;
+    final neu = (await gruppierungenLesen(moodle, kurs)).where(heisstWunsch);
     if (neu.length != 1) {
       throw MoodleFehler('Die Gruppierung „$wunsch" war nach dem Speichern nicht eindeutig zu finden '
           '(${neu.length} Treffer). Nichts weiter angelegt.');
     }
-    id = neu.single.id;
+    return id = neu.single.id;
   }
 
-  // 2. fehlende Gruppen anlegen, 3. alle zuordnen
-  final angelegt = <String>[];
-  var (zf, zadresse) = await _zuordnung(moodle, id);
-  for (final g in zuordnen) {
-    if (!_optionen(zf, 'addselect[]').any((o) => optionPasst(o.$2, g))) {
-      await _gruppeAnlegen(moodle, kurs, g);
-      angelegt.add(g);
-      (zf, zadresse) = await _zuordnung(moodle, id);
-    }
-  }
-  final waehlen = <String>[];
-  final nichtGefunden = <String>[];
-  for (final g in zuordnen) {
-    final o = _optionen(zf, 'addselect[]').where((o) => optionPasst(o.$2, g)).firstOrNull;
-    if (o == null) {
-      nichtGefunden.add(g);
-    } else {
-      waehlen.add(o.$1);
-    }
-  }
-  if (waehlen.isNotEmpty) {
-    final felder = formularFelder(zf)..removeWhere((e) => e.key == 'addselect[]' || e.key == 'removeselect[]');
-    for (final w in waehlen) {
-      felder.add(MapEntry('addselect[]', w));
-    }
-    final knopf = zf.querySelector('input[name=add]');
-    felder.add(MapEntry('add', knopf?.attributes['value'] ?? '1'));
-    // Die Nummer der Gruppierung steht in der Adresse des Formulars, nicht in einem Feld.
-    final ziel = formularZiel(zf, zadresse);
-    final a = await moodle.senden(_pfadMitQuery(ziel), felder);
-    if (moodle.umleitungsziel(a) == null && a.status >= 400) {
-      throw MoodleFehler('Moodle hat die Zuordnung der Gruppen nicht angenommen (Status ${a.status}).');
-    }
+  List<Schreibaktion> aktionen(_Stand s) {
+    id = s.bestehende?.id;
+    return [
+      if (s.bestehende == null)
+        Schreibaktion(
+          'Gruppierung „$wunsch" anlegen',
+          () => _anlegen(moodle, '/group/grouping.php?courseid=$kurs', wunsch, 'die Gruppierung „$wunsch"'),
+        ),
+      for (final g in _fehlende(s))
+        Schreibaktion('Gruppe „$g" anlegen${s.imKurs == null ? ', falls es sie im Kurs nicht gibt' : ''}', () async {
+          final gruppierung = await nummer();
+          // Ohne bisherige Gruppierung zeigt erst die Zuordnungsseite der
+          // neuen, welche Gruppen es schon gibt.
+          if (s.imKurs == null) {
+            final (zf, _) = await _zuordnung(moodle, gruppierung);
+            if (_optionen(zf, 'addselect[]').any((o) => optionPasst(o.$2, g))) return () async {};
+          }
+          final senden = await _anlegen(moodle, '/group/group.php?courseid=$kurs', g, 'die Gruppe „$g"');
+          return () async {
+            await senden();
+            angelegt.add(g);
+          };
+        }),
+      if (s.zuordnen.isNotEmpty)
+        Schreibaktion('Gruppen zuordnen: ${s.zuordnen.join(', ')}', () async {
+          final (zf, adresse) = await _zuordnung(moodle, await nummer());
+          // Was nicht zur Auswahl steht, nennt die Rückleseprobe als fehlend.
+          final waehlen = [
+            for (final g in s.zuordnen) ?_optionen(zf, 'addselect[]').where((o) => optionPasst(o.$2, g)).firstOrNull?.$1,
+          ];
+          if (waehlen.isEmpty) {
+            throw MoodleFehler('Keine der Gruppen steht zur Zuordnung bereit: ${s.zuordnen.join(', ')}.');
+          }
+          final felder = formularFelder(zf)..removeWhere((e) => e.key == 'addselect[]' || e.key == 'removeselect[]');
+          felder.addAll([for (final w in waehlen) MapEntry('addselect[]', w)]);
+          felder.add(MapEntry('add', zf.querySelector('input[name=add]')?.attributes['value'] ?? '1'));
+          // Die Nummer der Gruppierung steht in der Adresse des Formulars, nicht in einem Feld.
+          final ziel = formularZiel(zf, adresse);
+          return () async {
+            final a = await moodle.senden(_pfadMitQuery(ziel), felder);
+            if (moodle.umleitungsziel(a) != null) return;
+            if (a.status == HttpStatus.forbidden) throw FormularAbgelehnt(formularAbgelehnt(a.status, const []));
+            if (a.status >= 400) {
+              throw MoodleFehler('Moodle hat auf die Zuordnung der Gruppen mit HTTP ${a.status} geantwortet.');
+            }
+          };
+        }),
+    ];
   }
 
-  // Rückleseprobe: die Gruppierung mit genau den gewünschten Gruppen
-  final danach = (await gruppierungenLesen(moodle, kurs)).where((g) => g.id == id).firstOrNull;
-  final fehlt = [
-    for (final g in namen)
-      if (danach == null || !danach.gruppen.any((o) => optionPasst(o, g))) g,
-  ];
-  final ok = danach != null && fehlt.isEmpty && nichtGefunden.isEmpty;
-  return '${ok ? (bestehende == null ? 'Angelegt' : 'Ergänzt') : 'NICHT vollständig angelegt'}: Gruppierung „$wunsch" (id $id) in Kurs $kurs '
-      'mit Gruppen: ${danach == null || danach.gruppen.isEmpty ? 'keine' : danach.gruppen.join(', ')}. '
-      '${angelegt.isEmpty ? '' : 'Neu angelegte Gruppen: ${angelegt.join(', ')}. '}'
-      '${fehlt.isEmpty ? '' : 'In der Gruppierung fehlen: ${fehlt.join(', ')}. '}verified: $ok';
+  final ergebnis = await schreibvorgang(
+    moodle,
+    freigaben,
+    Schreibauftrag<_Stand>(
+      ziel: Formularziel.gruppierungen(kurs),
+      name: const OhneNamenspruefung('Das Werkzeug nimmt keine Nummer eines bestehenden Objekts.'),
+      lesen: () async {
+        final s = schonGelesen ?? await _stand(moodle, kurs, wunsch, namen);
+        schonGelesen = null;
+        return s;
+      },
+      stand: (s) => {
+        'gruppierung': switch (s.bestehende) {
+          null => 'fehlt',
+          final b => '${b.id} ${b.name}\n${(b.gruppen.map(_ohneZahl).toList()..sort()).join('\n')}',
+        },
+        'neue gruppen': s.imKurs == null ? 'unbekannt' : _fehlende(s).join('\n'),
+      },
+      zielstand: (s) => {
+        'gruppierung': wunsch,
+        'gruppen': [...?s.bestehende?.gruppen.map(_ohneZahl), ...s.zuordnen].join('\n'),
+      },
+      anfrage: (s) async => FreigabeAnfrage(
+        titel: s.bestehende == null ? 'Gruppierung anlegen?' : 'Gruppen einer Gruppierung ergänzen?',
+        punkte: [
+          '${s.bestehende == null ? 'Gruppierung' : 'Bestehende Gruppierung'} „$wunsch" in ${await kursBezeichnung(moodle, kurs)}',
+          if (s.zuordnen.isNotEmpty)
+            '${s.bestehende == null ? 'Gruppen darin' : 'Gruppen, die hinzukommen'}: ${s.zuordnen.join(', ')}',
+          if (s.imKurs == null && s.zuordnen.isNotEmpty)
+            'Welche dieser Gruppen es im Kurs schon gibt, ist vorab nicht festzustellen; vorhandene werden nur zugeordnet, '
+                'fehlende angelegt.'
+          else if (_fehlende(s).isNotEmpty)
+            'Neu angelegt werden die Gruppen: ${_fehlende(s).join(', ')}',
+          'Gruppen und Gruppierungen haben keine Mitglieder aus dieser Aktion; Lernende werden nicht hinzugefügt.',
+        ],
+        vergleich: const [],
+        knopf: 'Anlegen',
+        ohneEntscheidung: 'wird nichts angelegt',
+        ab: Bestaetigungen.alle,
+      ),
+      aktionen: aktionen,
+      // Die Gruppierung mit genau den gewünschten Gruppen.
+      pruefen: (s) async {
+        final treffer = [
+          for (final g in await gruppierungenLesen(moodle, kurs))
+            if (id == null ? heisstWunsch(g) : g.id == id) g,
+        ];
+        danach = treffer.length == 1 ? treffer.single : null;
+        id ??= danach?.id;
+        final fehlt = [
+          for (final g in namen)
+            if (!(danach?.gruppen.any((o) => optionPasst(o, g)) ?? false)) g,
+        ];
+        return Rueckprobe(abweichungen: [
+          if (treffer.isEmpty) 'Die Gruppierung „$wunsch" ist nicht zu finden',
+          if (treffer.length > 1) 'Die Gruppierung „$wunsch" steht ${treffer.length}-mal im Kurs',
+          if (fehlt.isNotEmpty) 'In der Gruppierung fehlen: ${fehlt.join(', ')}',
+        ]);
+      },
+      meldung: (s, wieGeplant) =>
+          '${!wieGeplant ? 'NICHT vollständig angelegt' : s.bestehende == null ? 'Angelegt' : 'Ergänzt'}: '
+          'Gruppierung „$wunsch"${id == null ? '' : ' (id $id)'} in Kurs $kurs '
+          'mit Gruppen: ${danach == null || danach!.gruppen.isEmpty ? 'keine' : danach!.gruppen.join(', ')}.'
+          '${angelegt.isEmpty ? '' : ' Neu angelegte Gruppen: ${angelegt.join(', ')}.'}',
+    ),
+  );
+  return ergebnis.text;
 }

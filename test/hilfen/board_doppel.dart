@@ -17,7 +17,7 @@ class BoardDoppel extends MoodleDoppel {
   static Map<String, Object?> notiz(int id, int userid, String titel, [String inhalt = 'ZZ Inhalt']) =>
       {'id': id, 'userid': userid, 'heading': titel, 'content': inhalt};
 
-  BoardDoppel() {
+  BoardDoppel({super.basispfad}) {
     aktivitaet(boardCmid, 'board', boardName);
     seiten['/mod/board/view.php'] =
         (_) => '<script>require(["mod_board/main"], function(m) { m.initialize("7", 0, 0); });</script>';
@@ -81,7 +81,7 @@ class KanbanDoppel extends MoodleDoppel {
   ];
   int _naechste = 100;
 
-  KanbanDoppel() {
+  KanbanDoppel({super.basispfad}) {
     aktivitaet(kanbanCmid, 'kanban', kanbanName);
     seiten['/mod/kanban/view.php'] = (_) => '<div class="mod_kanban_render_container" data-id="9"></div>';
     lesedienste['mod_kanban_get_kanban_content_init'] = (_) => {

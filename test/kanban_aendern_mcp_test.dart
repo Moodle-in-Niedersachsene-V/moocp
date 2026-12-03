@@ -5,17 +5,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/protokoll.dart';
 
+import 'hilfen/basispfad.dart';
 import 'hilfen/board_doppel.dart';
 import 'hilfen/schreib_pruefstand.dart';
 
 const _offen = 'Schreibvorgang #245';
 
 void main() {
+  for (final basispfad in basispfade) {
+    group(unterBasispfad(basispfad), () => _faelle(basispfad));
+  }
+}
+
+void _faelle(String basispfad) {
   late KanbanDoppel doppel;
   late SchreibPruefstand stand;
 
   setUp(() async {
-    doppel = KanbanDoppel();
+    doppel = KanbanDoppel(basispfad: basispfad);
     stand = await SchreibPruefstand.starten(doppel);
   });
   tearDown(() => stand.stoppen());
@@ -140,17 +147,33 @@ void main() {
   }, skip: _offen);
 
   test('Keine Antwort beim Zurücklesen: kein verified, keine Wiederholung', () async {
-    doppel.ruecklesenAbreissen = true;
+    doppel.ruecklesenAbreissenAb = 1;
     final a = await stand.mitFreigabe('kanban_aendern', auftrag([loeschen]), ja: true);
     expect(doppel.schreibversuche, hasLength(1));
     expect(a.antwort, isNot(contains('verified: true')));
   });
 
   test('Keine Antwort beim Zurücklesen: das Board ist gesperrt', () async {
-    doppel.ruecklesenAbreissen = true;
+    doppel.ruecklesenAbreissenAb = 1;
     await stand.mitFreigabe('kanban_aendern', auftrag([loeschen]), ja: true);
     expect(stand.sperren, hasLength(1));
   }, skip: _offen);
+
+  test('Keine Antwort beim Zurücklesen nach mehreren Schritten: kein verified', () async {
+    // Eine neue Spalte sind zwei Schreibschritte; dazwischen liest das Werkzeug
+    // ihre Nummer, und nur das abschließende Rücklesen fehlt.
+    doppel.ruecklesenAbreissenAb = 2;
+    final a = await stand.mitFreigabe(
+        'kanban_aendern',
+        auftrag([
+          {'art': 'spalte_neu', 'titel': 'ZZ Neu'}
+        ]),
+        ja: true);
+    expect(doppel.schreibversuche, ['mod_kanban_add_column', r'mod_kanban\form\edit_column_form']);
+    expect(doppel.gelesenNach(1), contains(r'mod_kanban\form\edit_column_form'));
+    expect(doppel.gelesenNach(2), ['mod_kanban_get_kanban_content_init']);
+    expect(a.antwort, isNot(contains('verified: true')));
+  });
 
   test('Zweite von drei Aktionen scheitert: die dritte wird nicht versucht', () async {
     doppel.ablehnenAb = 2;
@@ -164,11 +187,15 @@ void main() {
     doppel.ablehnenAb = 2;
     final a = await stand.mitFreigabe('kanban_aendern', auftrag(drei), ja: true);
     expect(a.antwort, contains('verified: false'));
-    expect(a.antwort, matches(RegExp('ausgeführt', caseSensitive: false)));
-    expect(a.antwort, matches(RegExp('gescheitert|fehlgeschlagen', caseSensitive: false)));
-    expect(a.antwort, matches(RegExp('nicht versucht', caseSensitive: false)));
-    // Der zurückgelesene Stand: Karte 11 liegt in Spalte 2, Karte 12 noch da.
-    expect(a.antwort, allOf(contains('Karte 11'), contains('Karte 12')));
+    expect(doppel.schreibversuche, hasLength(2));
+    expect(doppel.gelesenNach(2), contains('mod_kanban_get_kanban_content_init'));
+    erwarteStatusJeAktion(a.antwort, {
+      'ZZ Eins': AktionsStatus.ausgefuehrt,
+      'ZZ Zwei': AktionsStatus.gescheitert,
+      'ZZ Offen': AktionsStatus.nichtVersucht,
+    });
+    // Der zurückgelesene Stand: Karte 11 liegt jetzt in Spalte 2, Karte 12 noch in Spalte 1.
+    expect(a.antwort, contains('Spalte 1 „ZZ Offen":\n    Karte 12 „ZZ Zwei"\n  Spalte 2 „ZZ Fertig":\n    Karte 11 „ZZ Eins"'));
   }, skip: _offen);
 
   test('Stufe „keine": ohne Freigabe geschrieben, in Antwort und Protokoll vermerkt', () async {

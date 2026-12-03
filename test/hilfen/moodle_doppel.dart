@@ -3,7 +3,8 @@
 // was jedes Schreibwerkzeug braucht: Anmeldung, sesskey, das
 // Bearbeitungsformular einer Aktivität (Namensprüfung),
 // core_courseformat_get_state, die eigene Kursliste und service.php je
-// Methode. Dazu Seiten (GET) und Formulare unter *_ajax.php.
+// Methode. Dazu Seiten (GET), gewöhnliche Formulare (POST), GET-Aufrufe, die
+// schreiben, und Formulare unter *_ajax.php.
 //
 // Was ein Werkzeug darüber hinaus braucht, meldet ein eigenes Doppel an
 // (Vorbild: board_doppel.dart). Es hält den Stand von Moodle in eigenen
@@ -12,9 +13,26 @@
 //   seiten['/mod/x/view.php'] = (query) => '<div …>';   // GET, nur lesen
 //   lesedienste['mod_x_get'] = (args) => stand;         // service.php, liest
 //   schreibdienste['mod_x_delete'] = (args) { …; };     // service.php, ändert
+//   formulare['/mod/x/edit.php'] = SeitenFormular(speichern); // POST, ändert
+//   schreibseiten['/mod/x/delete.php'] = SchreibSeite(tun);   // GET, ändert
 //   ajaxFormulare['/mod/x/edit_ajax.php'] = AjaxFormular(felder, speichern);
 //   dynamischeFormulare[r'mod_x\form\edit'] = DynamischesFormular(…);
 //   aktivitaet(101, 'x', 'ZZ Name');                    // modedit und Kurs
+//
+// Alle Pfade sind Moodle-Pfade ohne Basispfad (E40). Mit
+// `MoodleDoppel(basispfad: '/schule')` antwortet das Doppel nur darunter, seine
+// Adressen ([basis], Umleitungen, Formularziele) tragen ihn.
+//
+// Jedes Schreiben muss über [schreibdienste], [formulare], [schreibseiten],
+// [ajaxFormulare] oder [dynamischeFormulare] laufen: Nur so zählt es in
+// [schreibversuche] und gehorcht den Fehlerschaltern. Ein GET, der in Moodle
+// etwas ändert (Link mit sesskey), gehört deshalb in [schreibseiten], nie in
+// [seiten]; teilt er den Pfad mit einer lesenden Seite, grenzt ihn
+// [SchreibSeite.wenn] ab. Ein Formular, das Moodle per GET zeigt und per POST
+// speichert, steht mit demselben Pfad in [seiten] und [formulare]. [formulare]
+// liest nur `application/x-www-form-urlencoded`, keinen Datei-Upload. Beide
+// leiten nach dem Schreiben um wie Moodle ([SeitenFormular.ziel]); eine
+// Ablehnung ist eine Seite mit Fehlermeldung ohne Umleitung.
 //
 // Die App prüft jede Anfrage gegen ihre Positivliste: Ein Doppel sieht nur,
 // was wirklich hinausginge.
@@ -24,11 +42,17 @@
 //                           bei Seiten, Fehlerantwort bei Diensten);
 //   [ablehnenAb]         -- Moodle lehnt ab dem n-ten Schreiben ab;
 //   [ohneAntwortAb]      -- beim n-ten Schreiben reißt die Verbindung ab;
-//   [ruecklesenAbreissen] -- nach dem ersten Schreiben reißt jedes Lesen ab.
+//   [ruecklesenAbreissenAb] -- ab dem n-ten Schreiben reißt jedes Lesen ab; n
+//                           ist die Zahl der Schreibschritte des Auftrags,
+//                           damit nur die abschließende Rückleseprobe fehlt
+//                           und Zwischenlesungen (neue Nummer) gelingen.
+// Was wann gelesen wurde, steht in [lesezugriffe] ([gelesenNach]).
 // Den Stand während einer offenen Freigabe ändert der Test selbst
 // (SchreibPruefstand.mitFreigabe, `waehrenddessen`).
 import 'dart:convert';
 import 'dart:io';
+
+import 'basispfad.dart';
 
 typedef Dienst = Object? Function(Map<String, Object?> args);
 
@@ -48,9 +72,36 @@ class DynamischesFormular {
   final void Function(Map<String, String> werte) speichern;
 }
 
+/// Ein gewöhnliches Formular (POST): [speichern] bekommt die Query und alle
+/// Felder (auch mehrfach genannte); danach leitet das Doppel auf [ziel] um,
+/// einen Moodle-Pfad.
+class SeitenFormular {
+  SeitenFormular(this.speichern, {this.ziel = _startseite});
+  final void Function(Map<String, String> query, Map<String, List<String>> felder) speichern;
+  final String Function(Map<String, String> query) ziel;
+}
+
+/// Ein GET, der schreibt: [tun] ändert den Stand, danach leitet das Doppel auf
+/// [ziel] um. Nur Anfragen, für die [wenn] gilt, zählen als Schreiben; die
+/// übrigen beantwortet [MoodleDoppel.seiten].
+class SchreibSeite {
+  SchreibSeite(this.tun, {this.ziel = _startseite, this.wenn = _immer});
+  final void Function(Map<String, String> query) tun;
+  final String Function(Map<String, String> query) ziel;
+  final bool Function(Map<String, String> query) wenn;
+}
+
+String _startseite(Map<String, String> query) => '/my/';
+bool _immer(Map<String, String> query) => true;
+
 class _Abreissen implements Exception {}
 
 class MoodleDoppel {
+  MoodleDoppel({this.basispfad = ''});
+
+  /// Der Basispfad der wwwroot, leer für ein Moodle auf der Wurzel.
+  final String basispfad;
+
   static const benutzer = 'e.mustermann';
   static const passwort = 'test-geheim-23';
   static const sesskey = 'sk23';
@@ -69,6 +120,8 @@ class MoodleDoppel {
   final seiten = <String, String Function(Map<String, String> query)>{};
   final lesedienste = <String, Dienst>{};
   final schreibdienste = <String, Dienst>{};
+  final formulare = <String, SeitenFormular>{};
+  final schreibseiten = <String, SchreibSeite>{};
   final ajaxFormulare = <String, AjaxFormular>{};
   final dynamischeFormulare = <String, DynamischesFormular>{};
 
@@ -77,8 +130,15 @@ class MoodleDoppel {
 
   /// Jedes Schreiben, das Moodle erreicht hat, in der Reihenfolge, auch ein
   /// abgelehntes oder eines ohne Antwort: der Name des Dienstes, die
-  /// Formularklasse oder Pfad und Query des Formulars.
+  /// Formularklasse oder Moodle-Pfad und Query des Formulars oder Aufrufs.
   final schreibversuche = <String>[];
+
+  /// Jedes Lesen mit der Zahl der Schreibversuche davor, auch ein
+  /// gescheitertes: der Name des Dienstes, die Formularklasse oder der Pfad.
+  final lesezugriffe = <({String was, int nachSchreiben})>[];
+
+  /// Was gelesen wurde, nachdem mindestens [n] Schreibversuche angekommen waren.
+  List<String> gelesenNach(int n) => [for (final z in lesezugriffe) if (z.nachSchreiben >= n) z.was];
 
   /// Namen der Lesedienste, Seiten und Formular-Ladevorgänge, die scheitern.
   final lesenScheitert = <String>{};
@@ -87,12 +147,13 @@ class MoodleDoppel {
 
   /// Ob Moodle das Schreiben ohne Antwort ([ohneAntwortAb]) doch ausführt.
   bool ohneAntwortWendetAn = false;
-  bool ruecklesenAbreissen = false;
+  int? ruecklesenAbreissenAb;
 
   /// Moodle meldet Erfolg, ändert aber nichts.
   bool schreibenOhneWirkung = false;
 
-  Uri get basis => Uri.parse('http://127.0.0.1:${_server.port}');
+  /// Die wwwroot des Doppels.
+  Uri get basis => Uri.parse('http://127.0.0.1:${_server.port}$basispfad');
 
   Future<void> starten() async {
     lesedienste['core_courseformat_get_state'] = (_) => jsonEncode(_kursstand());
@@ -135,7 +196,8 @@ class MoodleDoppel {
       };
 
   void _lesen(String was) {
-    if (ruecklesenAbreissen && schreibversuche.isNotEmpty) throw _Abreissen();
+    lesezugriffe.add((was: was, nachSchreiben: schreibversuche.length));
+    if (ruecklesenAbreissenAb case final n? when schreibversuche.length >= n) throw _Abreissen();
     if (lesenScheitert.contains(was)) throw const _Fehler('ZZ Fehler beim Lesen');
   }
 
@@ -156,7 +218,9 @@ class MoodleDoppel {
   Future<void> _antworte(HttpRequest r) async {
     final sitzung = r.cookies.where((c) => c.name == 'MoodleSession').firstOrNull?.value;
     final eingeloggt = sitzung != null && _angemeldet.contains(sitzung);
-    final pfad = r.uri.path;
+    final adresse = moodleAdresseVon(r, basispfad);
+    if (adresse == null) return _html(r, 'nicht gefunden', status: HttpStatus.notFound);
+    final pfad = adresse.split('?').first;
     final query = r.uri.queryParameters;
     if (pfad == '/login/index.php') {
       if (r.method == 'GET') {
@@ -176,8 +240,17 @@ class MoodleDoppel {
     if (pfad == '/lib/ajax/service.php') return _dienst(r);
     try {
       final ajax = ajaxFormulare[pfad];
-      if (ajax != null && r.method == 'POST') return await _ajax(r, ajax);
+      if (ajax != null && r.method == 'POST') return await _ajax(r, pfad, ajax);
+      final formular = formulare[pfad];
+      if (formular != null && r.method == 'POST') {
+        final felder = Uri(query: await utf8.decoder.bind(r).join()).queryParametersAll;
+        return await _seiteSchreiben(r, adresse, () => formular.speichern(query, felder), formular.ziel(query));
+      }
       if (r.method == 'GET') {
+        final aufruf = schreibseiten[pfad];
+        if (aufruf != null && aufruf.wenn(query)) {
+          return await _seiteSchreiben(r, adresse, () => aufruf.tun(query), aufruf.ziel(query));
+        }
         _lesen(pfad);
         final cmid = int.tryParse(query['update'] ?? '');
         if (pfad == '/course/modedit.php' && aktivitaeten.containsKey(cmid)) return await _html(r, _modedit(cmid!));
@@ -190,9 +263,13 @@ class MoodleDoppel {
     return _html(r, 'nicht gefunden', status: HttpStatus.notFound);
   }
 
+  Future<void> _seiteSchreiben(HttpRequest r, String adresse, void Function() tun, String ziel) => _schreiben(adresse, tun)
+      ? _umleiten(r, ziel)
+      : _html(r, '<div class="alert alert-danger">ZZ abgelehnt</div>');
+
   String _modedit(int cmid) {
     final a = aktivitaeten[cmid]!;
-    return '<form class="mform" method="post" action="/course/modedit.php">'
+    return '<form class="mform" method="post" action="$basis/course/modedit.php">'
         '${_eingaben({
           'sesskey': sesskey,
           'modulename': a.modul,
@@ -246,15 +323,15 @@ class MoodleDoppel {
     return {'submitted': _schreiben(klasse, () => formular.speichern(werte))};
   }
 
-  Future<void> _ajax(HttpRequest r, AjaxFormular formular) async {
+  Future<void> _ajax(HttpRequest r, String pfad, AjaxFormular formular) async {
     final werte = Uri.splitQueryString(await utf8.decoder.bind(r).join());
     final query = r.uri.queryParameters;
     Map<String, Object?> render() => {'status': 'render', 'html': _formular(formular.felder(query))};
     if (werte.isEmpty) {
-      _lesen(r.uri.path);
+      _lesen(pfad);
       return _json(r, {'data': render()});
     }
-    final gespeichert = _schreiben('${r.uri.path}?${r.uri.query}', () => formular.speichern(query, werte));
+    final gespeichert = _schreiben('$pfad?${r.uri.query}', () => formular.speichern(query, werte));
     return _json(r, {
       'data': gespeichert ? {'status': 'submitted', 'callbackdata': <String, Object?>{}} : render()
     });
@@ -271,7 +348,7 @@ class MoodleDoppel {
   }
 
   Future<void> _umleiten(HttpRequest r, String ziel) async {
-    r.response.redirect(Uri.parse(ziel), status: HttpStatus.seeOther);
+    r.response.redirect(Uri.parse('$basis$ziel'), status: HttpStatus.seeOther);
     await r.response.close();
   }
 

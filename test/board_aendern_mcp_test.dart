@@ -5,17 +5,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/protokoll.dart';
 
+import 'hilfen/basispfad.dart';
 import 'hilfen/board_doppel.dart';
 import 'hilfen/schreib_pruefstand.dart';
 
 const _offen = 'Schreibvorgang #245';
 
 void main() {
+  for (final basispfad in basispfade) {
+    group(unterBasispfad(basispfad), () => _faelle(basispfad));
+  }
+}
+
+void _faelle(String basispfad) {
   late BoardDoppel doppel;
   late SchreibPruefstand stand;
 
   setUp(() async {
-    doppel = BoardDoppel();
+    doppel = BoardDoppel(basispfad: basispfad);
     stand = await SchreibPruefstand.starten(doppel);
   });
   tearDown(() => stand.stoppen());
@@ -148,17 +155,25 @@ void main() {
   }, skip: _offen);
 
   test('Keine Antwort beim Zurücklesen: kein verified, keine Wiederholung', () async {
-    doppel.ruecklesenAbreissen = true;
+    doppel.ruecklesenAbreissenAb = 1;
     final a = await stand.mitFreigabe('board_aendern', auftrag([sperren]), ja: true);
     expect(doppel.schreibversuche, hasLength(1));
     expect(a.antwort, isNot(contains('verified: true')));
   });
 
   test('Keine Antwort beim Zurücklesen: das Board ist gesperrt', () async {
-    doppel.ruecklesenAbreissen = true;
+    doppel.ruecklesenAbreissenAb = 1;
     await stand.mitFreigabe('board_aendern', auftrag([sperren]), ja: true);
     expect(stand.sperren, hasLength(1));
   }, skip: _offen);
+
+  test('Keine Antwort beim Zurücklesen nach mehreren Schritten: kein verified', () async {
+    doppel.ruecklesenAbreissenAb = 2;
+    final a = await stand.mitFreigabe('board_aendern', auftrag([sperren, loeschen]), ja: true);
+    expect(doppel.schreibversuche, ['mod_board_lock_column', 'mod_board_delete_column']);
+    expect(doppel.gelesenNach(2), ['mod_board_get_board']);
+    expect(a.antwort, isNot(contains('verified: true')));
+  });
 
   test('Zweite von drei Aktionen scheitert: die dritte wird nicht versucht', () async {
     doppel.ablehnenAb = 2;
@@ -172,11 +187,15 @@ void main() {
     doppel.ablehnenAb = 2;
     final a = await stand.mitFreigabe('board_aendern', auftrag(drei), ja: true);
     expect(a.antwort, contains('verified: false'));
-    expect(a.antwort, matches(RegExp('ausgeführt', caseSensitive: false)));
-    expect(a.antwort, matches(RegExp('gescheitert|fehlgeschlagen', caseSensitive: false)));
-    expect(a.antwort, matches(RegExp('nicht versucht', caseSensitive: false)));
+    expect(doppel.schreibversuche, hasLength(2));
+    expect(doppel.gelesenNach(2), contains('mod_board_get_board'));
+    erwarteStatusJeAktion(a.antwort, {
+      'ZZ Offen': AktionsStatus.ausgefuehrt,
+      'ZZ Fertig': AktionsStatus.gescheitert,
+      'ZZ Eigene': AktionsStatus.nichtVersucht,
+    });
     // Der zurückgelesene Stand: Spalte 1 gesperrt, Spalte 2 noch da.
-    expect(a.antwort, allOf(contains('[gesperrt]'), contains('ZZ Fertig')));
+    expect(a.antwort, allOf(contains('Spalte 1 „ZZ Offen" [gesperrt]'), contains('Spalte 2 „ZZ Fertig": 0 Notiz(en)')));
   }, skip: _offen);
 
   test('Stufe „keine": ohne Freigabe geschrieben, in Antwort und Protokoll vermerkt', () async {

@@ -26,6 +26,32 @@ import 'package:moocp/protokoll.dart';
 import '../mcp_client.dart';
 import 'moodle_doppel.dart';
 
+/// Prüft den Bericht nach einem Teilausfall: Zu jeder Aktion gibt es in
+/// [antwort] eine Zeile, die sie beim Namen nennt (das Objekt in „…") und
+/// genau ihren Status trägt.
+void erwarteStatusJeAktion(String antwort, Map<String, AktionsStatus> aktionen) {
+  for (final MapEntry(key: name, value: soll) in aktionen.entries) {
+    final status = [
+      for (final zeile in antwort.split('\n'))
+        if (zeile.contains('„$name"'))
+          for (final s in AktionsStatus.values)
+            if (s.muster.hasMatch(zeile)) s
+    ];
+    expect(status, [soll], reason: 'Status der Aktion an „$name" in:\n$antwort');
+  }
+}
+
+/// Der Status einer Aktion im Bericht, am Wortlaut erkannt.
+enum AktionsStatus {
+  ausgefuehrt(r'(?<!nicht )ausgeführt'),
+  gescheitert(r'gescheitert|fehlgeschlagen'),
+  nichtVersucht(r'nicht versucht');
+
+  const AktionsStatus(this._muster);
+  final String _muster;
+  RegExp get muster => RegExp(_muster, caseSensitive: false);
+}
+
 /// Die eine Ablehnung jedes Schreibwerkzeugs im Schreibvorgang (#231).
 const abgelehnt = 'Nicht ausgeführt: in der App abgelehnt oder nicht rechtzeitig freigegeben.';
 

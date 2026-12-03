@@ -251,8 +251,10 @@ Future<String> stackVarianten(MoodleZugang moodle, Freigaben freigaben,
                 '${seed != null ? '&deploy=$seed&deploysinglebtn=1' : '&deploymany=$anzahl&deploymanybtn=1&deployhalt=on'}');
             // deploy.php leitet zurück, ab zehn Varianten zeigt es eine Seite
             // mit Fortschrittsbalken; was eingesetzt ist, sagt erst die
-            // Rückleseprobe. Nur HTTP 403 belegt eine Ablehnung, ab 500 kann
-            // STACK schon Varianten eingesetzt haben.
+            // Rückleseprobe. Nur HTTP 403 belegt eine Ablehnung; es kommt von
+            // einem Filter vor Moodle. Moodle selbst meldet Ausnahmen mit 404,
+            // und die kann nach einem Teil der Varianten kommen: Alles andere
+            // ab 400 ist darum unklar.
             if (r.status == HttpStatus.forbidden) throw FormularAbgelehnt(formularAbgelehnt(r.status, const []));
             if (r.status >= 400) throw MoodleFehler('Moodle antwortete beim Einsetzen mit HTTP ${r.status}.');
           };

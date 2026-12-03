@@ -30,13 +30,18 @@ final _getan = <String>[];
 /// Der erfundene Stand in Moodle; Änderungen „von Hand" setzen ihn.
 var _inhalt = 'alt';
 
-Schreibaktion _aktion(String name, {Object? beimVorbereiten, Object? beimSenden}) => Schreibaktion(name, () async {
-      if (beimVorbereiten != null) throw beimVorbereiten;
-      return () async {
-        _getan.add(name);
-        if (beimSenden != null) throw beimSenden;
-      };
-    });
+Schreibaktion _aktion(String name, {Object? beimVorbereiten, Object? beimSenden, bool teilweise = false}) {
+  late final Schreibaktion aktion;
+  aktion = Schreibaktion(name, () async {
+    if (beimVorbereiten != null) throw beimVorbereiten;
+    return () async {
+      _getan.add(name);
+      aktion.teilweise = teilweise;
+      if (beimSenden != null) throw beimSenden;
+    };
+  });
+  return aktion;
+}
 
 Schreibauftrag<String> _auftrag(
   List<Schreibaktion> aktionen, {
@@ -104,6 +109,17 @@ void main() {
       });
     }
 
+    test('SitzungAbgelaufen nach dem ersten Teil eines Schritts: mit Bericht weitergereicht', () async {
+      late final Schreibaktion aktion;
+      aktion = Schreibaktion('ZZ zweiteilig', () async => () async {
+            aktion.teilweise = true;
+            throw SitzungAbgelaufen();
+          });
+      await expectLater(_ausfuehren(_auftrag([aktion])),
+          throwsA(isA<SitzungAbgelaufen>().having((x) => (x as SchreibfehlerMitBericht).bericht.verified, 'verified', isFalse)));
+      expect(offeneSperren(_zugang), isEmpty);
+    });
+
     final unklar = <String, Object Function()>{
       'MoodleNichtErreichbar': () => MoodleNichtErreichbar('ZZ keine Antwort'),
       'sonstiger MoodleFehler': () => MoodleFehler('ZZ unbekannt'),
@@ -128,7 +144,7 @@ void main() {
     test('Ablehnung der zweiten: gescheitert, zurückgelesen, keine Sperre', () async {
       var gelesen = false;
       final e = await _ausfuehren(_auftrag(
-        [_aktion('ZZ', beimSenden: NachTeilschritt(FormularAbgelehnt('ZZ nein')))],
+        [_aktion('ZZ', beimSenden: FormularAbgelehnt('ZZ nein'), teilweise: true)],
         pruefen: () async {
           gelesen = true;
           return const Rueckprobe(abweichungen: ['ZZ halb']);
@@ -141,7 +157,7 @@ void main() {
     });
 
     test('abgelaufene Sitzung: typisierter Fehler mit Bericht; ohne Rücklesen gesperrt', () async {
-      final auftrag = _auftrag([_aktion('ZZ', beimSenden: NachTeilschritt(SitzungAbgelaufen()))],
+      final auftrag = _auftrag([_aktion('ZZ', beimSenden: SitzungAbgelaufen(), teilweise: true)],
           pruefen: () async => throw MoodleNichtErreichbar('ZZ Rücklesen ohne Antwort'));
       await expectLater(
           _ausfuehren(auftrag),
@@ -151,7 +167,7 @@ void main() {
     });
 
     test('ohne Antwort auf die zweite: unklar, gesperrt', () async {
-      final e = await _ausfuehren(_auftrag([_aktion('ZZ', beimSenden: NachTeilschritt(MoodleNichtErreichbar('ZZ')))]));
+      final e = await _ausfuehren(_auftrag([_aktion('ZZ', beimSenden: MoodleNichtErreichbar('ZZ'), teilweise: true)]));
       expect(e.sperrhinweis, isNotNull);
       expect(offeneSperren(_zugang), hasLength(1));
     });

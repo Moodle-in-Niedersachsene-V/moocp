@@ -75,15 +75,16 @@ class DynamischesFormular {
 
 /// Ein gewöhnliches Formular (POST): [speichern] bekommt die Query und alle
 /// Felder (auch mehrfach genannte); danach leitet das Doppel auf [ziel] um,
-/// einen Moodle-Pfad.
+/// einen Moodle-Pfad. Mit [zeigtSeite] leitet es nicht um, sondern zeigt die
+/// Seite aus [MoodleDoppel.seiten] erneut. [abgelehnt] ist die Seite einer
+/// Ablehnung, wenn Moodle dabei mehr zeigt als eine Meldung (etwa das Formular
+/// mit dem Fehler am Feld).
 class SeitenFormular {
-  SeitenFormular(this.speichern, {this.ziel = _startseite, this.abgelehnt});
-
-  /// Die Seite, mit der Moodle ablehnt, wo es mehr zeigt als eine Meldung
-  /// (etwa das Formular erneut).
-  final String Function()? abgelehnt;
+  SeitenFormular(this.speichern, {this.ziel = _startseite, this.zeigtSeite = false, this.abgelehnt});
   final void Function(Map<String, String> query, Map<String, List<String>> felder) speichern;
   final String Function(Map<String, String> query) ziel;
+  final bool zeigtSeite;
+  final String Function(Map<String, String> query)? abgelehnt;
 }
 
 /// Ein Formular (POST), das mit JSON antwortet wie edit_rest.php: [speichern]
@@ -94,13 +95,15 @@ class JsonFormular {
 }
 
 /// Ein GET, der schreibt: [tun] ändert den Stand, danach leitet das Doppel auf
-/// [ziel] um. Nur Anfragen, für die [wenn] gilt, zählen als Schreiben; die
-/// übrigen beantwortet [MoodleDoppel.seiten].
+/// [ziel] um oder zeigt mit [zeigtSeite] die Seite direkt. Nur Anfragen, für
+/// die [wenn] gilt, zählen als Schreiben; die übrigen beantwortet
+/// [MoodleDoppel.seiten].
 class SchreibSeite {
-  SchreibSeite(this.tun, {this.ziel = _startseite, this.wenn = _immer});
+  SchreibSeite(this.tun, {this.ziel = _startseite, this.wenn = _immer, this.zeigtSeite = false});
   final void Function(Map<String, String> query) tun;
   final String Function(Map<String, String> query) ziel;
   final bool Function(Map<String, String> query) wenn;
+  final bool zeigtSeite;
 }
 
 String _startseite(Map<String, String> query) => '/my/';
@@ -267,12 +270,14 @@ class MoodleDoppel {
       if (formular != null && r.method == 'POST') {
         final felder = Uri(query: await utf8.decoder.bind(r).join()).queryParametersAll;
         return await _seiteSchreiben(r, adresse, () => formular.speichern(query, felder), formular.ziel(query),
-            abgelehnt: formular.abgelehnt);
+            seite: formular.zeigtSeite ? () => seiten[pfad]!(query) : null,
+            abgelehnt: formular.abgelehnt == null ? null : () => formular.abgelehnt!(query));
       }
       if (r.method == 'GET') {
         final aufruf = schreibseiten[pfad];
         if (aufruf != null && aufruf.wenn(query)) {
-          return await _seiteSchreiben(r, adresse, () => aufruf.tun(query), aufruf.ziel(query));
+          return await _seiteSchreiben(r, adresse, () => aufruf.tun(query), aufruf.ziel(query),
+              seite: aufruf.zeigtSeite ? () => seiten[pfad]!(query) : null);
         }
         _lesen(pfad);
         final cmid = int.tryParse(query['update'] ?? '');
@@ -287,14 +292,14 @@ class MoodleDoppel {
   }
 
   Future<void> _seiteSchreiben(HttpRequest r, String adresse, void Function() tun, String ziel,
-          {String Function()? abgelehnt}) =>
+          {String Function()? seite, String Function()? abgelehnt}) =>
       _schreiben(adresse, tun)
-          ? _umleiten(r, ziel)
+          ? (seite == null ? _umleiten(r, ziel) : _html(r, seite()))
           : _html(
               r,
-              ablehnenSeitenStatus == HttpStatus.ok
-                  ? abgelehnt?.call() ?? '<div class="alert alert-danger">ZZ abgelehnt</div>'
-                  : 'ZZ abgelehnt',
+              ablehnenSeitenStatus != HttpStatus.ok
+                  ? 'ZZ abgelehnt'
+                  : abgelehnt?.call() ?? '<div class="alert alert-danger">ZZ abgelehnt</div>',
               status: ablehnenSeitenStatus,
             );
 

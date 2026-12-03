@@ -179,7 +179,7 @@ void _faelle(String basispfad) {
     expect(stand.sperren, isEmpty);
   });
 
-  test('Abgewiesen mit HTTP 403: keine Sperre', () async {
+  test('Filter vor Moodle weist die Anfrage mit HTTP 403 ab: keine Sperre', () async {
     doppel.ablehnenAb = 1;
     doppel.ablehnenSeitenStatus = HttpStatus.forbidden;
     final a = await stand.mitFreigabe('bewertungsschema_setzen', await _auftrag(stand), ja: true);

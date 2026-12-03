@@ -244,7 +244,7 @@ void main() {
   test('Abgelehnt: nichts wird angelegt', () async {
     entscheide(false);
     final text = await gruppierungAnlegen(moodle, freigaben, kurs: 12, name: 'ZZ Neu', gruppen: ['ZZ Gruppe B']);
-    expect(text, startsWith('Nicht angelegt'));
+    expect(text, 'Nicht ausgeführt: in der App abgelehnt oder nicht rechtzeitig freigegeben.');
     expect(extern.gruppierungenAngelegt + extern.gruppenAngelegt + extern.zuordnungen, 0);
   });
 

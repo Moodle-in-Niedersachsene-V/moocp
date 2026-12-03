@@ -184,6 +184,33 @@ void _faelle(String basispfad) {
 
   const ueberschrift = {'art': 'neu', 'text': 'ZZ Auswerten', 'zustand': 'ueberschrift'};
 
+  test('Zwei neue Einträge statt einem: berichtet, keine Sperre, keine weitere Aktion', () async {
+    final formular = doppel.formulare[_seite]!;
+    doppel.formulare[_seite] = SeitenFormular((query, felder) {
+      formular.speichern(query, felder);
+      formular.speichern(query, felder);
+    }, zeigtSeite: true);
+
+    final a = await stand.mitFreigabe('fortschrittsliste_aendern', auftrag([ueberschrift, loeschen]), ja: true);
+    expect(doppel.schreibversuche, [_seite]);
+    expect(a.antwort, contains('NICHT eindeutig angekommen'));
+    expect(a.antwort, contains('verified: false'));
+    erwarteStatusJeAktion(a.antwort, [AktionsStatus.gescheitert, AktionsStatus.nichtVersucht]);
+    expect(stand.sperren, isEmpty);
+  });
+
+  test('Moodle ändert einen anderen Eintrag: berichtet, keine Sperre, keine weitere Aktion', () async {
+    doppel.schreibseiten[_seite] = SchreibSeite((_) => doppel.aendern(1, text: 'ZZ Abweichung'),
+        wenn: (q) => q.containsKey('action'), zeigtSeite: true);
+
+    final a = await stand.mitFreigabe('fortschrittsliste_aendern', auftrag([loeschen, neu]), ja: true);
+    expect(doppel.schreibversuche, [link(2, 'deleteitem')]);
+    expect(a.antwort, contains('loeschen 2: NOCH DA'));
+    expect(a.antwort, contains('verified: false'));
+    erwarteStatusJeAktion(a.antwort, [AktionsStatus.gescheitert, AktionsStatus.nichtVersucht]);
+    expect(stand.sperren, isEmpty);
+  });
+
   test('Neuer Eintrag angelegt, seine Art abgelehnt: berichtet, keine Sperre, keine weitere Aktion', () async {
     doppel.ablehnenAb = 2;
     final a = await stand.mitFreigabe('fortschrittsliste_aendern', auftrag([ueberschrift, loeschen]), ja: true);

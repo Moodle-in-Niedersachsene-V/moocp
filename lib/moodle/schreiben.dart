@@ -60,21 +60,17 @@ class Schreibaktion {
   /// Liest, was zum Senden nötig ist (sesskey, frisches Formular), und gibt das
   /// Senden zurück. Die Trennung entscheidet über die Sperre: Scheitert das
   /// Vorbereiten, hat Moodle von diesem Schritt nichts gesehen. Das Senden
-  /// schickt genau die eine schreibende Anfrage samt Auswertung der Antwort. Eine
+  /// schickt die eine schreibende Anfrage samt Auswertung der Antwort; braucht
+  /// ein Schritt mehrere, setzt es [teilweise]. Eine
   /// Ablehnung, die sich eindeutig erkennen lässt, wirft dort
   /// [FormularAbgelehnt]; jeder andere Fehler gilt als unklarer Ausgang.
-  /// Braucht eine Aktion eine zweite Anfrage, die erst nach der ersten möglich
-  /// ist, wirft das Senden deren Fehler als [NachTeilschritt].
   final Future<Future<void> Function()> Function() vorbereiten;
-}
 
-/// Das Senden einer Aktion ist an [ursache] gescheitert, nachdem sie schon etwas
-/// geschrieben hatte. Die Ursache wird wie sonst eingeordnet, aber es ist etwas
-/// ausgeführt: Über den Vorgang entscheidet die Rückleseprobe, und es gibt immer
-/// einen Bericht.
-class NachTeilschritt implements Exception {
-  NachTeilschritt(this.ursache);
-  final Object ursache;
+  /// Setzt das Senden eines Schritts aus mehreren schreibenden Anfragen, sobald
+  /// Moodle die erste angenommen hat (etwa: anlegen, dann benennen). Eine
+  /// Ablehnung danach heißt nicht mehr „nicht gespeichert": Wie nach einer
+  /// ausgeführten Aktion entscheidet die Rückleseprobe.
+  bool teilweise = false;
 }
 
 /// Das Urteil der Rückleseprobe (A3).
@@ -272,7 +268,6 @@ Future<Schreibergebnis> _senden<S>(
   final status = List.filled(aktionen.length, Aktionsstatus.nichtVersucht);
   var begonnen = false;
   var verworfen = false;
-  var teilweise = false;
   Object? fehler;
   StackTrace? fehlerStack;
   var fehlerBei = 0;
@@ -288,9 +283,7 @@ Future<Schreibergebnis> _senden<S>(
       gesendet = true;
       await senden();
       status[i] = Aktionsstatus.ausgefuehrt;
-    } catch (geworfen, stack) {
-      teilweise = geworfen is NachTeilschritt;
-      final x = geworfen is NachTeilschritt ? geworfen.ursache : geworfen;
+    } catch (x, stack) {
       final folge = fehlerfolge(x);
       final ausgangUnklar = gesendet && folge == Fehlerfolge.offenHalten;
       final weiterreichen = folge == Fehlerfolge.weiterreichen;
@@ -300,11 +293,11 @@ Future<Schreibergebnis> _senden<S>(
       // ausgeführten Aktion bestimmt dagegen die Rückleseprobe den Vorgang,
       // auch bei einem E34-Fehler: Ein „nicht gespeichert" widerspräche dem
       // Teilbericht, und ohne Rücklesen bleibt der Stand unklar (E37).
-      if (begonnen && i == 0 && !ausgangUnklar && !teilweise) {
+      if (begonnen && i == 0 && !ausgangUnklar && !aktion.teilweise) {
         vorgang.verwerfen();
         verworfen = true;
       }
-      if (aktionen.length == 1 && !teilweise && (!begonnen || weiterreichen)) rethrow;
+      if (aktionen.length == 1 && (!begonnen || (weiterreichen && !aktion.teilweise))) rethrow;
       status[i] = ausgangUnklar ? Aktionsstatus.unklar : Aktionsstatus.gescheitert;
       fehler = x;
       fehlerStack = stack;
@@ -321,7 +314,7 @@ Future<Schreibergebnis> _senden<S>(
     leseFehler = x;
   }
 
-  final geschrieben = teilweise || status.contains(Aktionsstatus.ausgefuehrt);
+  final geschrieben = status.contains(Aktionsstatus.ausgefuehrt) || aktionen.any((a) => a.teilweise);
   final unklar = status.contains(Aktionsstatus.unklar) || (leseFehler != null && geschrieben);
   final wieGeplant = probe != null && probe.abweichungen.isEmpty;
   final verified = wieGeplant && status.every((s) => s == Aktionsstatus.ausgefuehrt);

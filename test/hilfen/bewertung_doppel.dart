@@ -55,7 +55,7 @@ class BewertungDoppel extends MoodleDoppel {
     // rubric/edit.php (Moodle 4.5) leitet nach jedem Speichern um; was es nicht
     // annimmt, beantwortet es mit dem Definitionsformular samt Meldung.
     formulare[definition] = SeitenFormular((_, felder) => _speichern(felder),
-        abgelehnt: () => _raster(fehler: 'ZZ abgelehnt'));
+        abgelehnt: (_) => _raster(fehler: 'ZZ abgelehnt'));
   }
 
   String _adresse(String moodlePfad) => ganzeAdressen ? '$basis$moodlePfad' : moodlePfad;

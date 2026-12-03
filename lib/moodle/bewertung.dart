@@ -299,10 +299,13 @@ _Entwurf _entwurf(Schema s, Map neu) {
   return (felder: felder, kriterien: kriterien, optionen: optionen, name: '${neu['name'] ?? s.name}');
 }
 
-/// Sendet das Definitionsformular. rubric/edit.php und guide/edit.php (Moodle
-/// 4.5) leiten nach jedem Speichern um. Zeigen sie stattdessen das Formular
-/// erneut (Prüffehler, Rückfrage zur Neubewertung), ist nichts gespeichert;
-/// dasselbe belegt ein 403. Jede andere Antwort belegt nichts.
+/// rubric/edit.php und guide/edit.php (MOODLE_405_STABLE) leiten nach dem
+/// Speichern um. Bei Prüffehlern oder einer Rückfrage zur Neubewertung
+/// zeigen beide ihr Formular erneut, bevor sie etwas speichern.
+/// Fehlende Berechtigungen enden bei beiden in Moodles fatal_error (HTTP 404
+/// bei diesen Formularanfragen). Ein HTTP 403 stammt hier von einem Filter
+/// vor Moodle. Nur das erneut angezeigte Formular und der 403 belegen eine
+/// Ablehnung.
 Future<void> _schemaSenden(MoodleZugang moodle, Schema s, Felder entwurf) async {
   final m = s.methode;
   final knopf = s.form.querySelectorAll('input, button').where((e) => e.attributes['name'] == 'save$m').firstOrNull;

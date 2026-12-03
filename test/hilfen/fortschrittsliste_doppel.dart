@@ -26,6 +26,7 @@ class FortschrittslisteDoppel extends MoodleDoppel {
   FortschrittslisteDoppel({super.basispfad}) {
     aktivitaet(listeCmid, 'checklist', listeName);
     seiten[_seite] = (_) => _html();
+    // edit.php zeigt nach Formularen und Aktionslinks direkt die Bearbeitungsseite.
     formulare[_seite] = SeitenFormular((_, felder) {
       String? wert(String name) => felder[name]?.last;
       if (wert('additem') != null) {
@@ -39,7 +40,7 @@ class FortschrittslisteDoppel extends MoodleDoppel {
       } else {
         aendern(int.parse(wert('itemid')!), text: wert('displaytext'), link: wert('linkurl'));
       }
-    });
+    }, zeigtSeite: true);
     schreibseiten[_seite] = SchreibSeite((q) {
       final id = int.parse(q['itemid']!);
       final i = _stelle(id);
@@ -62,7 +63,7 @@ class FortschrittslisteDoppel extends MoodleDoppel {
         case 'makeheading':
           aendern(id, zustand: 'ueberschrift');
       }
-    }, wenn: (q) => q.containsKey('action'));
+    }, wenn: (q) => q.containsKey('action'), zeigtSeite: true);
   }
 
   int _stelle(int id) => eintraege.indexWhere((e) => e.id == id);

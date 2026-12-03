@@ -1,11 +1,11 @@
 # Changelog
 
 ## 0.14.2
-- Fortschrittslisten und Bewertungsraster: Es wird nichts mehr geschrieben, wenn sich Liste, Raster oder Name während der Freigabe geändert haben.
-- Fortschrittslisten und Bewertungsraster: Nach einem unklaren Ausgang bleibt das Objekt gesperrt, eine eindeutige Ablehnung durch Moodle sperrt nicht.
-- Fortschrittslisten: Scheitert eine von mehreren Änderungen, folgt keine weitere, und die Antwort nennt zu jeder, was daraus wurde.
-- Fortschrittslisten: Eine Fehlerseite von Moodle gilt nicht mehr als leere Liste und damit nicht mehr fälschlich als bestätigt.
-- Wiki: Eine Seite wird nicht mehr gelöscht, wenn sie sich während der Freigabe geändert hat.
+- Wiki, Gruppierungen, STACK-Varianten, Fortschrittslisten und Bewertungsschemata: Ändert sich der Stand in Moodle während der Freigabe, wird nichts geschrieben.
+- Wiki, Gruppierungen, STACK-Varianten, Fortschrittslisten und Bewertungsschemata: Bleibt der Ausgang einer Änderung unklar, sperrt moocp weitere Änderungen daran, bis Sie die Sperre aufheben. Fortschrittslisten und Bewertungsschemata bleiben bei eindeutiger Ablehnung ohne vorherige Änderung bearbeitbar.
+- Wiki, Gruppierungen und Fortschrittslisten: Scheitert ein Schritt beim Anlegen von Seiten oder Gruppierungen oder beim Ändern einer Liste, zeigt die Antwort, was ausgeführt wurde und was jetzt in Moodle steht. Bei Fortschrittslisten stoppt der Auftrag bei der ersten Abweichung.
+- Gruppierungen, STACK-Varianten und Fortschrittslisten: Lässt sich eine Seite in Moodle nicht laden, meldet moocp einen Fehler beim Lesen oder Prüfen der Änderung.
+- STACK: Kommen weniger Varianten dazu als verlangt oder nicht die verlangte, gilt das nicht mehr als bestätigt.
 - Wiki: Eine Löschung gilt erst nach Prüfung der Seitenliste als bestätigt. Eine eindeutige Ablehnung durch Moodle sperrt das Wiki nicht.
 - Sperren: Nach dem Aufheben einer Sperre meldet der Status nicht mehr fälschlich „nicht gespeichert“.
 - Anmeldung: moocp sendet das Passwort erst, wenn Moodle seine Adresse bestätigt, und fragt nur noch Adressen genau dieser Instanz an.

@@ -161,6 +161,9 @@ Future<(Antwort, List<Eintrag>)> _sendenUndLesen(
   try {
     return (antwort, await eintraegeLesen(moodle, cmid));
   } catch (x) {
+    // Auch SitzungAbgelaufen und SchutzPruefung sind hier Rücklesefehler.
+    // Der Schreibausgang bleibt offen (E37). Eine Übergabe nach E34 kann
+    // diesen bereits gesendeten Schritt nicht fortsetzen.
     throw MoodleFehler('Nach dem Schreiben ließ sich die Liste nicht lesen: '
         '${x is MoodleFehler ? x.meldung : '${x.runtimeType}'}');
   }
@@ -195,19 +198,23 @@ Future<String> fortschrittslisteAendern(MoodleZugang moodle, Freigaben freigaben
   Eintrag vorhanden(List<Eintrag> l, Object? id) =>
       l.where((e) => '${e.id}' == '$id').firstOrNull ?? (throw MoodleFehler('Eintrag $id gibt es nicht.'));
 
-  Future<Future<void> Function()> vorbereiten(int i) async {
+  Future<Future<void> Function()> vorbereiten(int i, Schreibaktion aktion) async {
     final a = aktionen[i];
     final s = await moodle.sesskey();
     final jetzt = await eintraegeLesen(moodle, cmid);
     Future<Antwort> aktionslink(int id, String art) =>
         moodle.aufrufen('/mod/checklist/edit.php?id=$cmid&sesskey=$s&itemid=$id&action=${listenAktionen[art]}');
 
-    /// Hält fest, was die Rückleseprobe zu einem Schritt sagt, und bricht ab,
-    /// wenn Moodle nichts getan hat.
+    /// Hält die Abweichung fest und stoppt die Liste der Aktionen.
     void urteil(bool ok, String zeile, Antwort antwort, List<Eintrag> davor, List<Eintrag> danach) {
       zeilen.add(zeile);
       offen[i] = ok ? null : zeile;
-      if (!ok && _abbild(davor) == _abbild(danach)) throw _ohneWirkung(antwort);
+      if (ok) return;
+      if (_abbild(davor) == _abbild(danach)) throw _ohneWirkung(antwort);
+      aktion.teilweise = true;
+      // Bei einem Serverfehler ab HTTP 500 kann die Anfrage trotz des
+      // abweichenden Zwischenstands noch wirken (E37).
+      throw antwort.status >= 500 ? MoodleFehler(zeile) : FormularAbgelehnt(zeile);
     }
 
     switch (a['art']) {
@@ -234,21 +241,18 @@ Future<String> fortschrittslisteAendern(MoodleZugang moodle, Freigaben freigaben
               antwort,
               jetzt,
               nach);
+          aktion.teilweise = true;
           // Die Art setzt Moodle nicht beim Anlegen, sondern über dieselbe
           // Aktion wie bei einem vorhandenen Eintrag -- jetzt, wo die id
           // bekannt ist. So braucht eine Liste mit Überschriften keinen
           // zweiten Aufruf und keine zweite Freigabe.
           final zustand = _neuerZustand(a);
-          if (zustand == null || neu.length != 1 || neu.single.zustand == zustand) return;
+          if (zustand == null || neu.single.zustand == zustand) return;
           final id = neu.single.id;
           offen[i] = '$zustand $id: nicht bestätigt';
-          try {
-            final (antwort2, danach) = await _sendenUndLesen(moodle, cmid, () => aktionslink(id, zustand));
-            final r = listenaktionPruefen(zustand, id, nach, danach);
-            urteil(r == 'ausgeführt', '$zustand $id: $r', antwort2, nach, danach);
-          } catch (x) {
-            throw NachTeilschritt(x);
-          }
+          final (antwort2, danach) = await _sendenUndLesen(moodle, cmid, () => aktionslink(id, zustand));
+          final r = listenaktionPruefen(zustand, id, nach, danach);
+          urteil(r == 'ausgeführt', '$zustand $id: $r', antwort2, nach, danach);
         };
       case 'aendern':
         final alt = vorhanden(jetzt, a['eintrag']);
@@ -276,6 +280,12 @@ Future<String> fortschrittslisteAendern(MoodleZugang moodle, Freigaben freigaben
           urteil(r == 'ausgeführt' || r == 'gelöscht', '$art $id: $r', antwort, jetzt, nach);
         };
     }
+  }
+
+  Schreibaktion listenaktion(List<Eintrag> eintraege, int i, Map<String, Object?> a) {
+    late final Schreibaktion aktion;
+    aktion = Schreibaktion(beschreibung(eintraege, a), () => vorbereiten(i, aktion));
+    return aktion;
   }
 
   final ergebnis = await schreibvorgang(
@@ -313,7 +323,7 @@ Future<String> fortschrittslisteAendern(MoodleZugang moodle, Freigaben freigaben
       },
       aktionen: (s) => [
         for (final (i, a) in aktionen.indexed)
-          Schreibaktion(beschreibung(s.eintraege, a), () => vorbereiten(i)),
+          listenaktion(s.eintraege, i, a),
       ],
       pruefen: (_) async {
         zuletzt = await eintraegeLesen(moodle, cmid);

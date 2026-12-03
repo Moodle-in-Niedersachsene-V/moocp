@@ -660,6 +660,7 @@ void main() {
   late McpDienst dienst;
   late McpTestClient client;
   late Freigaben freigaben;
+  late Protokoll protokoll;
   late Profil profil;
   late MoodleZugang zugang;
   final freigabeTitel = <String>[];
@@ -671,10 +672,11 @@ void main() {
   var testbindung = false;
 
   Future<void> dienstStarten() async {
+    protokoll = Protokoll();
     dienst = McpDienst(
       Einstellungen(profile: [profil]),
       zugang,
-      Protokoll(),
+      protokoll,
       freigaben,
       ordner.path,
       profil: profil,
@@ -1260,6 +1262,16 @@ void main() {
       (_) {},
       onError: (Object _) {},
     );
+    // stoppen() beendet nur die Sitzung, der Aufruf läuft im Server weiter.
+    // Sein Ende steht allein im Protokoll des gestoppten Servers.
+    final alterAufrufBeendet = Completer<void>();
+    final altesProtokoll = protokoll;
+    altesProtokoll.addListener(() {
+      if (!alterAufrufBeendet.isCompleted &&
+          altesProtokoll.eintraege.last.text.startsWith('uebertragen: ')) {
+        alterAufrufBeendet.complete();
+      }
+    });
     await dienst.stoppen();
     client.schliessen();
     await dienstStarten();
@@ -1276,6 +1288,8 @@ void main() {
 
     moodle.restoreFortsetzen.complete();
     await ersterFehler;
+    // Erst danach darf tearDown Moodle und Ordner abbauen.
+    await alterAufrufBeendet.future;
   });
 
   test('abgelehnte Kartenänderung: Karte bleibt unverknüpft, offen, Wiederholung nur über die Karte selbst', () async {

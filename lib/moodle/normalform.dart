@@ -29,8 +29,10 @@ List<String> prozentStufen(String text) {
 
 /// Ob [pfad] (roh, wie er in der Adresse stand) in jeder Runde von
 /// [prozentStufen] in Normalform bleibt: Kein Segment ist leer (außer vor dem
-/// ersten und nach dem letzten „/“), „.“ oder „..“, und keins enthält „/“ oder
-/// „\“. Endet die Dekodierung nicht innerhalb der Runden, ist der Pfad
+/// ersten und nach dem letzten „/“), „.“ oder „..“, auch nicht vor einem „;“
+/// („..;“, „%2e%2e%3b“: Manche Server lesen alles ab dem „;“ als Parameter des
+/// Segments und das Segment dann als „..“), und keins enthält „/“ oder „\“.
+/// Endet die Dekodierung nicht innerhalb der Runden, ist der Pfad
 /// ebenfalls nicht in Normalform.
 bool pfadInNormalform(String pfad) {
   final teile = pfad.split('/');
@@ -40,7 +42,14 @@ bool pfadInNormalform(String pfad) {
     final stufen = prozentStufen(roh);
     if (_kodiert.hasMatch(stufen.last)) return false;
     for (final s in stufen) {
-      if (s.isEmpty || s == '.' || s == '..' || s.contains('/') || s.contains(r'\')) return false;
+      final vorSemikolon = s.split(';').first;
+      if (s.isEmpty ||
+          vorSemikolon == '.' ||
+          vorSemikolon == '..' ||
+          s.contains('/') ||
+          s.contains(r'\')) {
+        return false;
+      }
     }
   }
   return true;

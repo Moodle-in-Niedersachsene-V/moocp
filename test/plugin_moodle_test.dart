@@ -227,6 +227,8 @@ class PluginTestMoodle {
           return weiter('/mod/beispiel/speichern.php?id=20&sesskey=abc123');
         case '21':
           return weiter('/user/profile.php?id=5');
+        case '22':
+          return weiter('https://fremd.example/mod/beispiel/danke.php');
         case '35':
           r.headers
             ..set('cf-mitigated', 'challenge')

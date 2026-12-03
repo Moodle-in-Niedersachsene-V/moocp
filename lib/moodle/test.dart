@@ -291,6 +291,8 @@ TestAufbau testAuswerten(int cmid, String seite) {
 /// zugeordnet werden kann; scheitert sie, bleibt `kursBanken` leer.
 Future<TestAufbau> testLesen(MoodleZugang moodle, int cmid, {bool banken = false}) async {
   final r = await moodle.lesen('/mod/quiz/edit.php?cmid=$cmid');
+  // Eine Fehlerseite trägt keine quizid; ohne diese Prüfung hieße sie „kein Test".
+  if (r.status != 200) throw KeinZugriff('den Test cmid $cmid', r.status);
   final t = testAuswerten(cmid, r.text);
   if (t.quizid == null) throw MoodleFehler('cmid $cmid ist kein Test (keine quizid in der Zusammenstellung).');
   if (banken && t.kurs != null) {

@@ -168,7 +168,9 @@ class Instanzadresse {
   /// hinausgeht: der Basispfad davor, sonst nichts verändert. Ein Pfad ohne
   /// „/“ am Anfang zählt ebenfalls ab der wwwroot. Eine ganze Adresse (mit
   /// Schema) bleibt, wie sie ist; über sie entscheidet die Prüfung vor dem
-  /// Senden ([relativ]) wie über jede andere.
+  /// Senden ([relativ]) wie über jede andere. Auch „..“ im Moodle-Pfad bleibt
+  /// stehen. Deshalb muss jedes Ergebnis roh durch [relativ], bevor es
+  /// geparst oder gesendet wird.
   String absolut(String moodlePfad) {
     if (_schema.hasMatch(moodlePfad)) return moodlePfad;
     return moodlePfad.startsWith('/') ? '$anzeige$moodlePfad' : '$anzeige/$moodlePfad';

@@ -48,8 +48,13 @@ class Kategorie {
 /// zuverlässigste Quelle: Sie führt die Fragenanzahl mit.
 Future<List<Kategorie>> kategorienLesen(MoodleZugang moodle, int sammlung) async {
   final r = await moodle.lesen('/question/bank/importquestions/import.php?cmid=$sammlung');
+  if (r.status != 200) throw KeinZugriff('die Fragensammlung cmid $sammlung', r.status);
   final sel = html_parser.parse(r.text).querySelector('select[name="category"]');
-  if (sel == null) throw MoodleFehler('Keine Kategorieliste für cmid $sammlung. sammlung muss eine Fragensammlung auf der aktuell angesprochenen Instanz sein. Mit fragensammlungen auf dieser Instanz ermitteln; außerdem die Importberechtigung prüfen.');
+  if (sel == null) {
+    throw MoodleFehler('Keine Kategorieliste für cmid $sammlung. sammlung muss eine Fragensammlung auf der aktuell '
+        'angesprochenen Instanz sein. Mit fragensammlungen auf dieser Instanz ermitteln; außerdem die '
+        'Importberechtigung des in moocp angemeldeten Kontos prüfen. $kontoHinweis');
+  }
   return [
     for (final o in sel.querySelectorAll('option'))
       () {

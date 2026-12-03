@@ -52,6 +52,25 @@ class MoodleFehler implements Exception {
   String toString() => meldung;
 }
 
+/// Der Satz, der jeder Meldung „Moodle zeigt das diesem Konto nicht" folgt.
+/// Moodle antwortet auf eine Nummer, die es nicht gibt, und auf eine, die das
+/// Konto nicht sehen darf, gleich (404, oder eine Fehlerseite ohne Formular);
+/// die App kann beides nicht unterscheiden. Der häufigste Grund, wenn die
+/// Lehrkraft die Seite im Browser öffnen kann: Sie arbeitet dort mit einem
+/// anderen Konto als in moocp. Ohne diesen Hinweis hielt die KI die Sitzung
+/// der App für gestört und riet zum Neustart. Den Namen des Kontos nennt die
+/// Meldung nicht (A1); die Lehrkraft sieht ihn in der App.
+const kontoHinweis = 'Lässt es sich im Browser öffnen, ist die Lehrkraft dort vermutlich mit einem anderen '
+    'Konto angemeldet als in moocp – dann das Konto in der App prüfen. Ein Neustart der App hilft dabei nicht.';
+
+/// Moodle zeigt [ziel] dem angemeldeten Konto nicht ([status]: der HTTP-Status
+/// der Antwort). Siehe [kontoHinweis].
+class KeinZugriff extends MoodleFehler {
+  KeinZugriff(String ziel, int status)
+      : super('Moodle zeigt $ziel dem in moocp angemeldeten Konto nicht (HTTP $status): Entweder gibt es '
+            '$ziel auf dieser Instanz nicht, oder diesem Konto fehlt das Recht dazu. $kontoHinweis');
+}
+
 /// Eine Sicherung ist größer als die Grenze ([archivGrenzeStandard]); sie wird nicht
 /// heruntergeladen, und was schon geladen war, verschwindet wieder.
 class DownloadZuGross extends MoodleFehler {
@@ -2194,7 +2213,16 @@ class MoodleZugang {
       // zählt wie ein Fehlversuch, nicht wie „nicht erreichbar" (_neuAnmelden).
       throw MoodleFehler(e.meldung);
     }
-    final ziel = _umleitung(r);
+    // Eine Umleitung aus der Instanz hinaus ist hier kein Fehler wie sonst:
+    // Das Passwort ist schon gesendet. Sie zählt wie ein abgelehntes Passwort
+    // (E7), damit ein gespeichertes verworfen und nicht beim nächsten Start
+    // noch einmal versucht wird. Gefolgt wird ihr nie.
+    String? ziel;
+    try {
+      ziel = _umleitung(r);
+    } on MoodleFehler {
+      ziel = null;
+    }
     if (ziel == null ||
         !_istAnmeldeseite(ziel) ||
         !_alsUri(ziel).queryParameters.containsKey('testsession')) {
@@ -2484,7 +2512,12 @@ class MoodleZugang {
         await _neuAnmelden();
         continue;
       }
-      throw MoodleFehler('$name abgelehnt: ${fehler?['message'] ?? r.text}');
+      // Auch nach der einen Neuanmeldung kein Zugang: kein Sitzungsproblem,
+      // sondern ein Recht, das diesem Konto fehlt (siehe kontoHinweis).
+      final zugang = const {'requireloginerror', 'nopermissions', 'requirecapability'}.contains(code)
+          ? ' Moodle verweigert dem in moocp angemeldeten Konto den Zugriff. $kontoHinweis'
+          : '';
+      throw MoodleFehler('$name abgelehnt: ${fehler?['message'] ?? r.text}$zugang');
     }
     throw MoodleFehler('$name: Sitzung nicht wiederherzustellen.');
   }

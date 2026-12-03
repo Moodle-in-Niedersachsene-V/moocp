@@ -1,6 +1,6 @@
 # E40 Moodle in einem Unterordner
 
-Status: vorgeschlagen. Ergänzt [E7](0007-anmeldedaten.md); bezieht sich auf [E3](0003-sperrliste-und-positivliste.md), [E18](0018-bildschirmfotos.md), [E22](0022-interaktive-elemente.md), [E31](0031-mcp-server-je-instanz.md), [E36](0036-zugang-von-plugins-zu-moodle.md) und [E37](0037-unklarer-schreibausgang.md). Die Regeln dazu stehen im Index der [CLAUDE.md](../../CLAUDE.md).
+Status: gilt. Ergänzt [E7](0007-anmeldedaten.md); bezieht sich auf [E3](0003-sperrliste-und-positivliste.md), [E18](0018-bildschirmfotos.md), [E22](0022-interaktive-elemente.md), [E31](0031-mcp-server-je-instanz.md), [E36](0036-zugang-von-plugins-zu-moodle.md) und [E37](0037-unklarer-schreibausgang.md). Die Regeln dazu stehen im Index der [CLAUDE.md](../../CLAUDE.md).
 
 ## Entscheidung
 
@@ -17,7 +17,7 @@ Die Abbildung scheitert geschlossen: Was sie nicht sicher zuordnen kann, ist fre
 
 - deren Schema oder Port von der wwwroot abweicht, auch auf demselben Host;
 - die eine Benutzerkennung trägt (`https://lehrkraft@moodle.schule.example/…`);
-- deren Pfad in irgendeiner Stufe der Prozentdekodierung nicht in Normalform ist: ein leeres Segment (`//`), ein Punktsegment (`.`, `..`), ein Segment mit `/` oder `\`. Das gilt roh und kodiert, auch mehrfach kodiert (`%2F`, `%5C`, `%2e%2e`, `%252F`, `%252e%252e`); endet die Dekodierung nicht nach wenigen Stufen, ebenso. Eine solche Adresse wird abgelehnt, nie normalisiert und dann verwendet, denn ein Server kann sie anders lesen als die App (`/schule/%252e%252e/admin`). Die Prüfung ist dieselbe wie für die Pfade der Plugins (E36).
+- deren Pfad in irgendeiner Stufe der Prozentdekodierung nicht in Normalform ist: ein leeres Segment (`//`), ein Punktsegment (`.`, `..`, auch vor einem `;` wie `..;`, weil manche Server den Rest als Parameter des Segments lesen), ein Segment mit `/` oder `\`. Das gilt roh und kodiert, auch mehrfach kodiert (`%2F`, `%5C`, `%2e%2e`, `%2e%2e%3b`, `%252F`, `%252e%252e`); endet die Dekodierung nicht nach wenigen Stufen, ebenso. Eine solche Adresse wird abgelehnt, nie normalisiert und dann verwendet, denn ein Server kann sie anders lesen als die App (`/schule/%252e%252e/admin`). Die Prüfung ist dieselbe wie für die Pfade der Plugins (E36).
 
 Die eingegebene Adresse eines Profils und der Wert aus `M.cfg.wwwroot` werden nach denselben Regeln gelesen: Punktsegmente, leere Segmente und kodierte Trenner darin werden abgelehnt, nicht aufgelöst; ebenso eine Benutzerkennung, ein anderes Schema als https und ein ungültiger Ordnername. Query und Fragment der Eingabe zählen nicht, ein Schrägstrich am Ende auch nicht.
 

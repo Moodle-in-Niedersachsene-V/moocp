@@ -160,11 +160,17 @@ void main() {
     expect(dienst('mod_assign_get_submissions', 'mod_assign_get_submissions', {}), isFalse);
     // Moodles eigene Sitzungsdienste (SSO-Anmeldung aufrechterhalten, E41): nur
     // ohne Argumente, so wie Moodles Seiten sie senden.
-    for (final d in ['core_session_time_remaining', 'core_session_touch']) {
-      expect(dienst(d, d, {}), isTrue);
-      expect(dienst(d, d, {'userid': 5}), isFalse);
-      expect(dienst(d, d, {}, key: null), isFalse);
+    const rest = 'core_session_time_remaining', touch = 'core_session_touch';
+    for (final (info, d) in [('$rest&nosessionupdate=true', rest), (touch, touch)]) {
+      expect(dienst(info, d, {}), isTrue);
+      expect(dienst(info, d, {'userid': 5}), isFalse);
+      expect(dienst(info, d, {}, key: null), isFalse);
     }
+    // Die Restzeit fragt die App nur, ohne dabei die Sitzung zu verlängern.
+    expect(dienst(rest, rest, {}), isFalse);
+    expect(dienst('$rest&nosessionupdate=1', rest, {}), isFalse);
+    expect(dienst('$touch&nosessionupdate=true', touch, {}), isFalse);
+    expect(dienst('core_courseformat_get_state&nosessionupdate=true', 'core_courseformat_get_state', {'courseid': 43}), isFalse);
     const u = 'core_courseformat_update_course';
     expect(dienst(u, u, {'action': 'cm_move', 'courseid': 43, 'ids': [9], 'targetsectionid': 5}), isTrue);
     expect(dienst(u, u, {'action': 'section_add', 'courseid': 43, 'ids': []}), isTrue);

@@ -75,6 +75,11 @@ void main() {
           );
         } else if (name == 'core_session_time_remaining') {
           restFragen++;
+          // Wie Moodle: Jede Anfrage verlängert die Sitzung, bevor der Dienst
+          // antwortet -- außer mit `nosessionupdate`.
+          if (req.uri.queryParameters['nosessionupdate'] != 'true') {
+            ablauf = zeit.jetzt + const Duration(hours: 8);
+          }
           r.write(
             jsonEncode([
               {
@@ -173,6 +178,21 @@ void main() {
       await FakeZeit.bis(() => warnungen.isNotEmpty);
       expect(warnungen.single, const Duration(minutes: 10));
       expect(touch, 0);
+    });
+
+    test('die Frage nach der Restzeit verlängert die Sitzung nicht', () async {
+      final warnungen = <Duration>[];
+      zugang.ssoWarnung = (r, abbruch) async {
+        warnungen.add(r);
+        return false;
+      };
+      await anmelden();
+      // Die Lehrkraft arbeitet nicht: Beim zweiten Fragen ist nur die Zeit
+      // vergangen, und die Warnung kommt.
+      await vor(const Duration(hours: 7, minutes: 50));
+      await FakeZeit.bis(() => warnungen.isNotEmpty);
+      await vor(const Duration(minutes: 10));
+      await FakeZeit.bis(() => !zugang.angemeldet);
     });
 
     test('„Weiterarbeiten“ verlängert die Sitzung', () async {

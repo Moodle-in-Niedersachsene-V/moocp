@@ -743,12 +743,14 @@ class MoodleZugang {
   /// Zustand zu kennen, und sagt das.
   final Set<int> ohneLinkVorherVerborgen = {};
 
+  static const _restzeitDienst = 'core_session_time_remaining';
+
   /// Moodle-AJAX-Dienste, die aufgerufen werden dürfen, mit einer Prüfung
   /// ihrer Argumente. Keiner liefert Daten anderer Personen.
   Map<String, bool Function(Map a)> get dienste => {
     // Moodles eigene Sitzungsdienste (E41): Restzeit und Verlängern der
     // eigenen Sitzung; Moodles Seiten senden sie mit leeren Argumenten.
-    'core_session_time_remaining': (a) => a.isEmpty,
+    _restzeitDienst: (a) => a.isEmpty,
     'core_session_touch': (a) => a.isEmpty,
     // Kursstruktur: Abschnitte und Aktivitäten mit Name, Typ, Sichtbarkeit.
     'core_courseformat_get_state': (a) => _nur(a, {'courseid'}),
@@ -1167,9 +1169,11 @@ class MoodleZugang {
       r'^/lib/ajax/service\.php$',
       'Moodle-Dienst (nur lesend, siehe dienste)',
       parameter: (q) =>
-          _nurSchluessel(q, {'sesskey', 'info'}) &&
+          _nurSchluessel(q, {'sesskey', 'info', 'nosessionupdate'}) &&
           (q['sesskey'] ?? '').isNotEmpty &&
-          dienste.containsKey(q['info']),
+          dienste.containsKey(q['info']) &&
+          // Genau die Frage nach der Restzeit, und nie ohne den Parameter.
+          q['nosessionupdate'] == (q['info'] == _restzeitDienst ? 'true' : null),
       inhalt: _dienstAufruf,
     ),
     // ---- Schreiben
@@ -2794,7 +2798,8 @@ class MoodleZugang {
     if (!_sso) return;
     var c = _ssoErneuerung;
     if (c == null) {
-      c = Completer<void>();
+      // Beim Abmelden scheitert das Warten auch dann, wenn niemand wartet.
+      c = Completer<void>()..future.ignore();
       _ssoErneuerung = c;
       _waechter?.stoppen();
       protokoll.eintrag(Art.anmeldung, 'SSO-Sitzung abgelaufen -- neue Anmeldung im Browser nötig');
@@ -2910,9 +2915,14 @@ class MoodleZugang {
       final rumpf = jsonEncode([
         {'index': 0, 'methodname': name, 'args': args},
       ]);
+      // Moodle verlängert die Sitzung bei jeder Anfrage, auch bei der Frage nach
+      // der Restzeit selbst; `nosessionupdate` (so senden es Moodles Seiten)
+      // verhindert das. Ohne den Parameter käme nie die Vorwarnung, und die
+      // Sitzung liefe ohne den Haken „aufrechterhalten“ weiter.
+      final ohneVerlaengern = name == _restzeitDienst ? '&nosessionupdate=true' : '';
       final r = await _roh(
         'POST',
-        _adresse('/lib/ajax/service.php?sesskey=$key&info=$name'),
+        _adresse('/lib/ajax/service.php?sesskey=$key&info=$name$ohneVerlaengern'),
         rumpf: rumpf,
         abbruch: abbruch,
       );
@@ -3643,7 +3653,7 @@ class _SsoQuelle implements SitzungsQuelle {
     try {
       // `core_session_time_remaining` liefert {userid, timeremaining} in
       // Sekunden; userid 0 oder keine Restzeit heißt: nicht mehr angemeldet.
-      a = await _z._dienst('core_session_time_remaining', {}, wiederanmelden: false);
+      a = await _z._dienst(MoodleZugang._restzeitDienst, {}, wiederanmelden: false);
     } on SsoSitzungAbgelaufen {
       _z._ssoAbgelaufenMelden(_ssoAblaufGrundKurz);
       return null;
@@ -3657,6 +3667,7 @@ class _SsoQuelle implements SitzungsQuelle {
       _z._ssoAbgelaufenMelden('Die Sitzungszeit bei Moodle ist abgelaufen.');
       return null;
     }
+    _z.protokoll.eintrag(Art.anmeldung, 'SSO-Sitzung: noch ${sekunden ~/ 60} Minuten');
     return Duration(seconds: sekunden);
   }
 

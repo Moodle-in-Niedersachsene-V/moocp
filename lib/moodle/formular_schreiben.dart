@@ -341,7 +341,8 @@ Future<Formular> formularHolen(
   if (r.status != 200) {
     throw MoodleFehler(
       'Moodle liefert für $adresse HTTP ${r.status} statt der Seite. Gibt es das '
-      'Ziel, und ist es für diesen Zweck die richtige Adresse?',
+      'Ziel, ist es für diesen Zweck die richtige Adresse, und darf das in moocp '
+      'angemeldete Konto es öffnen? $kontoHinweis',
     );
   }
   final doc = html_parser.parse(r.text);
@@ -361,7 +362,7 @@ Future<Formular> formularHolen(
     }
     throw MoodleFehler(
       'Moodle liefert kein Bearbeitungsformular (HTTP ${r.status}). Gibt es das '
-      'Ziel, und darf diese Sitzung es bearbeiten?',
+      'Ziel, und darf das in moocp angemeldete Konto es bearbeiten? $kontoHinweis',
     );
   }
   final felder = formularFelder(form);

@@ -458,11 +458,15 @@ class Bruecke {
   /// App, wenn die nicht lauscht, und wartet auf sie. Laufen mehrere
   /// Anfragen zugleich ins Leere, meldet sie sich nur einmal an.
   Future<String?> _verbinden({required bool starten}) async {
-    final laufend = _verbindet;
-    if (laufend != null) {
+    // In einer Schleife: Scheitert ein Versuch, auf den mehrere warten, beginnt
+    // nur einer den nächsten, und die anderen warten auf diesen. Zwei zugleich
+    // störten einander, und das Ende des einen meldete laufende Aufrufe des
+    // anderen als abgerissen.
+    for (var laufend = _verbindet; laufend != null; laufend = _verbindet) {
       final grund = await laufend;
       if (_kanal != null) return null;
       if (!starten) return grund;
+      if (identical(_verbindet, laufend)) break;
     }
     final f = _verbindet = _verbindenJetzt(starten: starten);
     try {

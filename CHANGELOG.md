@@ -2,8 +2,8 @@
 
 ## 0.14.0
 - Anmeldung: moocp sendet das Passwort erst, wenn Moodle seine Adresse bestätigt, und fragt nur noch Adressen genau dieser Instanz an.
-- Plugins: Die Werkzeuge eines Entwicklungs-Plugins kommen wieder bei den KI-Werkzeugen an.
 - Anmeldung: Gespeicherte Adressen mit Benutzerkennung, „..“ oder kodierten Zeichen im Pfad gelten als ungültig; Moodle in einem Unterordner wird noch nicht unterstützt.
+- Plugins: Die Werkzeuge eines Entwicklungs-Plugins kommen wieder bei den KI-Werkzeugen an.
 
 ## 0.13.0
 

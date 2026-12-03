@@ -72,6 +72,9 @@ class Attrappe {
   /// So lange braucht sie dafür.
   Duration listeBraucht = Duration.zero;
 
+  /// So viele Anmeldungen bleiben ohne Antwort (die App hängt).
+  int stummeAnmeldungen = 0;
+
   Future<KanalVerbindung> verbinden() async {
     final u = unsicher;
     if (u != null) throw KanalUnsicher(u);
@@ -103,6 +106,10 @@ class Attrappe {
     final id = n['id'];
     if (id == null) return;
     if (n['method'] == 'initialize') {
+      if (stummeAnmeldungen > 0) {
+        stummeAnmeldungen--;
+        return;
+      }
       _senden(s, {'jsonrpc': '2.0', 'id': id, 'result': {'protocolVersion': '2025-06-18'}});
       return;
     }
@@ -166,6 +173,7 @@ void main() {
     Future<bool> Function()? appStarten,
     Duration aufAppWarten = const Duration(seconds: 5),
     Duration listenFrist = const Duration(seconds: 5),
+    Duration anmeldeFrist = const Duration(seconds: 30),
   }) async {
     final aus = <Map>[];
     final ein = StreamController<List<int>>();
@@ -175,6 +183,7 @@ void main() {
       appStarten: appStarten ?? () async => fail('die App darf hier nicht starten'),
       aufAppWarten: aufAppWarten,
       listenFrist: listenFrist,
+      anmeldeFrist: anmeldeFrist,
       ausgabe: (z) {
         expect(z, isNot(contains('\n')), reason: 'über stdio eine Nachricht je Zeile');
         aus.add(jsonDecode(z) as Map);
@@ -306,8 +315,28 @@ void main() {
 
     test('die Verbindung endet dabei: die Werkzeugliste', () async {
       app.unbeantwortet.add('tools/list');
+      // Die pings halten stdin offen, bis die App die Verbindung beendet hat.
       final aus = await laufen([...bisZurListe(), anfrage(3, 'ping'), anfrage(4, 'ping'), anfrage(5, 'ping'), anfrage(6, 'ping')]);
       expect(aus.firstWhere((n) => n['id'] == 2)['result'], werkzeugliste().tools);
+    });
+
+    test('scheitert die Anmeldung dabei, melden sich wartende Werkzeugaufrufe nur einmal neu an', () async {
+      app.stummeAnmeldungen = 1;
+      final aus = await laufen(
+        [
+          ...bisZurListe(),
+          anfrage(3, 'tools/call'),
+          anfrage(4, 'tools/call'),
+          () {},
+          // Hält stdin offen, bis die erste Anmeldung aufgegeben ist.
+          for (var i = 5; i < 15; i++) anfrage(i, 'ping'),
+        ],
+        listenFrist: const Duration(milliseconds: 20),
+        anmeldeFrist: const Duration(milliseconds: 200),
+      );
+      expect(aus.firstWhere((n) => n['id'] == 3)['result'], 'tools/call');
+      expect(aus.firstWhere((n) => n['id'] == 4)['result'], 'tools/call');
+      expect(app.verbindungen, hasLength(2), reason: 'die gescheiterte und genau eine neue');
     });
 
     test('ein Kanal, dem die Brücke nicht traut: die Werkzeugliste, nichts gesendet', () async {

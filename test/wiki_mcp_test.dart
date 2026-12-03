@@ -1,7 +1,7 @@
 // wikiseite_loeschen und wikiseite_schreiben über MCP gegen das Moodle-Doppel:
 // die Falltabelle der Schreibwerkzeuge (#230, #231). Fälle mit `skip`
 // beschreiben das Zielverhalten, das das Werkzeug erst mit dem Schreibvorgang
-// erfüllt (#243 für das Löschen, #244 für das Schreiben).
+// erfüllt (#244 für das Schreiben).
 //
 // Bei Werkzeugen ohne `aktionen` zählt <n> in „Aktion <n>: …" die
 // Schreibschritte in der Reihenfolge, in der sie gesendet werden; die
@@ -20,7 +20,6 @@ import 'hilfen/basispfad.dart';
 import 'hilfen/schreib_pruefstand.dart';
 import 'hilfen/wiki_doppel.dart';
 
-const _offenLoeschen = 'Schreibvorgang #243';
 const _offenSchreiben = 'Schreibvorgang #244';
 const _neuerInhalt = '<p>ZZ neuer Inhalt</p>';
 
@@ -55,7 +54,7 @@ Future<Map<String, Object?>> _schreibauftrag(String titel) async {
 
 /// Die Marke eines Zielfalls, der unter einem Basispfad zusätzlich an
 /// [doppelt] hängt.
-String _beide(String offen, String? doppelt) => doppelt == null ? offen : '$offen; $doppelt';
+String? _beide(String? offen, String? doppelt) => offen == null || doppelt == null ? offen ?? doppelt : '$offen; $doppelt';
 
 /// Die Fälle, die für jedes der drei Schreiben gleich aussehen. [auftrag]
 /// baut den Aufruf, [schreiben] sind die Schreibschritte, die Moodle sieht,
@@ -68,7 +67,7 @@ void _gemeinsam({
   required String frage,
   required List<String> schreiben,
   required void Function() unveraendert,
-  required String offen,
+  String? offen,
   String? doppelt,
   String? lesefehlerOffen,
 }) {
@@ -180,7 +179,6 @@ void _loeschen() {
     frage: 'Wikiseite endgültig löschen?',
     schreiben: ['/mod/wiki/admin.php?pageid=1&delete=2&option=1&listall=1&sesskey=sk23'],
     unveraendert: () => expect(_doppel.wikiseiten.keys, [startseite, zweiteSeite]),
-    offen: _offenLoeschen,
   );
 
   test('Falscher Titel: nichts wird gefragt oder geschrieben', () async {
@@ -196,7 +194,7 @@ void _loeschen() {
     _doppel.lesenScheitert.add('/mod/wiki/view.php');
     final antwort = await _stand.ohneFreigabe('wikiseite_loeschen', args());
     expect(antwort, isNot(contains('gibt es in diesem Wiki nicht')));
-  }, skip: _offenLoeschen);
+  });
 
   test('Die Startseite wird nicht gelöscht', () async {
     final antwort = await _stand.ohneFreigabe('wikiseite_loeschen', args(seite: startseite, titel: 'ZZ Start'));
@@ -212,12 +210,10 @@ void _loeschen() {
 
   group('Stand während der Freigabe geändert: Abbruch vor dem Schreiben', () {
     test('Seite umbenannt',
-        () => _abbruch('wikiseite_loeschen', args(), () => _doppel.aendern(zweiteSeite, titel: 'ZZ Von Hand')),
-        skip: _offenLoeschen);
+        () => _abbruch('wikiseite_loeschen', args(), () => _doppel.aendern(zweiteSeite, titel: 'ZZ Von Hand')));
 
     test('Inhalt der Seite geändert',
-        () => _abbruch('wikiseite_loeschen', args(), () => _doppel.aendern(zweiteSeite, html: '<p>ZZ von Hand</p>')),
-        skip: _offenLoeschen);
+        () => _abbruch('wikiseite_loeschen', args(), () => _doppel.aendern(zweiteSeite, html: '<p>ZZ von Hand</p>')));
   });
 }
 

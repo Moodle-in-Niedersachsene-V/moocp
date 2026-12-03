@@ -630,6 +630,9 @@ skills/  (Wissen: Didaktik, Regeln,        moocp (Flutter, Windows)
 | `lib/mcp/mcp_dienst.dart` | MCP-Server (Paket `mcp_dart`) über den Kanal des Kontos, Werkzeuge und ihre Beschreibungen |
 | `lib/mcp/werkzeug_bereich.dart` | Was die Werkzeugbereiche teilen: ihr Kontext, die Prüfung der Argumente und gemeinsame Parameter |
 | `lib/mcp/bereiche/aktivitaetsinhalte.dart` | die Werkzeuge für Fortschrittsliste, Wiki, Board, Kanban und Bewertungsschema |
+| `lib/mcp/bereiche/bildschirmfoto.dart` | das Werkzeug für Bildschirmfotos (`bildschirmfoto`) |
+| `lib/mcp/bereiche/gruppierungen.dart` | die Werkzeuge für Gruppierungen (`gruppierungen_lesen`, `gruppierung_anlegen`) |
+| `lib/mcp/bereiche/konventionen.dart` | die Werkzeuge für Konventionen (`kurs_hinweise`, `claude_schreiben`, `kurs_filter`) |
 | `lib/mcp/bereiche/tests.dart` | die Werkzeuge für Tests (`test_lesen`, `test_aendern`) |
 | `lib/mcp/bruecke.dart`, `bin/moocp_bruecke.dart` | die Brücke `moocp-bruecke` für alle KI-Werkzeuge (siehe Architektur), gebaut von `windows/bruecke.cmake`, `linux/bruecke.cmake` und `tool/mac_bau.sh` |
 | `lib/mcp/kanal.dart`, `lib/mcp/kanal_windows.dart`, `lib/plattform/datei_rechte.dart` | der Kanal zwischen Brücke und App: Unix-Socket in einem privaten Ordner (Linux, Mac) oder Named Pipe nur für das eigene Konto (Windows), Prüfung der Gegenseite auf beiden Seiten |

@@ -767,16 +767,15 @@ Future<FormularGelesen> _formularInStandLesen(
 ) async {
   final r = await moodle.lesen(ziel.adresse, abbruch: abbruch);
   if (r.status != 200) {
-    throw MoodleFehler(
-      'Das Bearbeitungsformular von ${ziel.bezeichnung} ist nicht abrufbar (HTTP ${r.status}).',
-    );
+    throw KeinZugriff('das Bearbeitungsformular von ${ziel.bezeichnung}', r.status);
   }
   final doc = html_parser.parse(r.text);
   final form = hauptformular(doc);
   if (form == null) {
     throw MoodleFehler(
       'In der Antwort steht kein Bearbeitungsformular. Entweder gibt es '
-      '${ziel.bezeichnung} nicht, oder diese Sitzung darf es nicht bearbeiten.',
+      '${ziel.bezeichnung} nicht, oder das in moocp angemeldete Konto darf es nicht bearbeiten. '
+      '$kontoHinweis',
     );
   }
   String? wert(String n) => form

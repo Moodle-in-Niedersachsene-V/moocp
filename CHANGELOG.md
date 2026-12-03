@@ -9,7 +9,8 @@
 - Mehrere Benutzerkonten auf einem Rechner: Die Verbindung zu den KI-Werkzeugen, der Browser für Bildschirmfotos sowie unter Linux der Arbeitsordner und die Downloads von Plugins sind nur für das eigene Konto erreichbar.
 - KI-Werkzeuge: Claude Code, Codex und LM Studio verbinden sich über die Brücke von moocp, ohne Schlüssel in ihrer Konfiguration.
 - Anmeldung: Gespeicherte Anmeldedaten gelten nur für die Moodle-Adresse, an der sie gespeichert wurden.
-- Anmeldung und Zugriffe: moocp meldet sich erst an, wenn Moodle die eingegebene Adresse selbst bestätigt, und fragt nur noch Adressen genau dieser Moodle-Instanz an – nicht mehr denselben Rechner unter anderem Port, ohne https, mit Benutzerkennung oder mit verschleierten Pfaden; eine gespeicherte Moodle-Adresse mit Benutzerkennung, „..“ oder kodierten Zeichen im Pfad gilt jetzt als ungültig und muss neu eingegeben werden; ein Moodle in einem Unterordner lehnt die Anmeldung vorerst ab, ohne das Passwort zu senden.
+- Anmeldung: moocp sendet das Passwort erst, wenn Moodle seine Adresse bestätigt, und fragt nur noch Adressen genau dieser Instanz an.
+- Anmeldung: Gespeicherte Adressen mit Benutzerkennung, „..“ oder kodierten Zeichen im Pfad gelten als ungültig; Moodle in einem Unterordner wird noch nicht unterstützt.
 - Einrichtung: Auf dem Mac findet moocp Codex auch, wenn es nur in der ChatGPT-App installiert ist, und nennt es „Codex (ChatGPT-App oder CLI)“.
 - Neu: Testversionen (Nightlies) mit den neuesten Änderungen gibt es auf GitHub, für Windows, Linux und den Mac.
 - Plugins: Bei einem möglichen Namen oder geschützten Pfad in einer Antwort entscheidet jetzt die Lehrkraft, und ein Plugin kann moocp Pfade nennen, die nicht an die KI gehören.

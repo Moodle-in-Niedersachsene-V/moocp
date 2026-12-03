@@ -335,6 +335,15 @@ void main() {
       expect(schule.relativ(schule.absolut('/../schule2/login/index.php')), isNull);
     });
 
+    test('ein Moodle-Pfad mit „..“ kommt durch absolut, relativ lehnt ihn ab', () {
+      for (final i in [wurzel, schule]) {
+        for (final p in ['/../admin', 'x/../../admin', '/x/../../admin/index.php', '/..;/admin']) {
+          final a = i.absolut(p);
+          expect(a, contains('..'), reason: 'absolut normalisiert nicht: $p');
+          expect(i.relativ(a), isNull, reason: '${i.anzeige} $p');
+        }
+      }
+    });
   });
 
   test('kandidaten: die Eingabe, dann jeder Ordner darüber bis zur Wurzel', () {

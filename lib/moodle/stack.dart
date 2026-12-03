@@ -16,11 +16,17 @@
 // „Antworten analysieren" (questiontestreport.php) wertet echte Abgaben aus
 // und steht auf der Sperrliste.
 
+import 'dart:io';
+import 'dart:math';
+
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 
 import '../freigabe.dart';
+import 'formular_lesen.dart';
+import 'formular_schreiben.dart';
 import 'moodle_zugang.dart';
+import 'schreiben.dart';
 
 const String _stack = '/question/type/stack/';
 
@@ -165,55 +171,107 @@ String stackTestBericht(String html, {required int frage, int? seed}) {
   return b.toString();
 }
 
-/// Die eingesetzten Varianten und die nächste freie Zahl.
-Future<(List<(String, String)>, String?)> _varianten(MoodleZugang moodle, int sammlung, int frage) async {
+/// Die eingesetzten Varianten: Zufallszahl und Aufgabenhinweis.
+Future<List<(String, String)>> _varianten(MoodleZugang moodle, int sammlung, int frage) async {
   final r = await moodle.lesen('${_stack}questiontestrun.php?questionid=$frage&cmid=$sammlung');
-  final d = html_parser.parse(r.text);
+  // Eine Fehlerseite hat keine Tabelle und sähe aus wie eine Frage ohne Varianten.
+  if (r.status != HttpStatus.ok) {
+    throw MoodleFehler('Die Variantenseite der Frage $frage ließ sich nicht lesen (HTTP ${r.status}).');
+  }
   final aus = <(String, String)>[];
-  for (final tab in d.querySelectorAll('table.stacktestsuite')) {
+  for (final tab in html_parser.parse(r.text).querySelectorAll('table.stacktestsuite')) {
     if (tab.querySelectorAll('thead th').length != 4) continue;
     for (final tr in tab.querySelectorAll('tbody tr')) {
       final z = _zellen(tr);
       if (z.isNotEmpty && RegExp(r'^\d+$').hasMatch(z[0])) aus.add((z[0], z.length > 1 ? z[1] : ''));
     }
   }
-  final frei = d.querySelectorAll('input').where((e) => e.attributes['name'] == 'seed').firstOrNull;
-  return (aus, frei?.attributes['value']);
+  return aus;
 }
+
+String _liste(List<(String, String)> v) => v.isEmpty ? '  (keine)' : v.map((x) => '  ${x.$1}: ${x.$2}').join('\n');
 
 Future<String> stackVarianten(MoodleZugang moodle, Freigaben freigaben,
     {required int sammlung, required int frage, int? anzahl, int? seed}) async {
-  final (vorher, _) = await _varianten(moodle, sammlung, frage);
-  String liste(List<(String, String)> v) => v.isEmpty ? '  (keine)' : v.map((x) => '  ${x.$1}: ${x.$2}').join('\n');
+  Future<List<(String, String)>> lesen() => _varianten(moodle, sammlung, frage);
   if (anzahl == null && seed == null) {
-    return 'Eingesetzte Varianten von Frage $frage (${vorher.length}):\n${liste(vorher)}\n'
-        '${vorher.isEmpty ? 'Bei einer Frage mit rand() ist ungeprüft, ob JEDE Variante sinnvolle Zahlen liefert. '
+    final da = await lesen();
+    return 'Eingesetzte Varianten von Frage $frage (${da.length}):\n${_liste(da)}\n'
+        '${da.isEmpty ? 'Bei einer Frage mit rand() ist ungeprüft, ob JEDE Variante sinnvolle Zahlen liefert. '
             'Vor dem Einsatz Varianten einsetzen (anzahl).' : ''}';
   }
-  final ja = await freigaben.anfragen(FreigabeAnfrage(
-    titel: 'STACK-Varianten einsetzen?',
-    punkte: [
-      'Frage $frage (Sammlung cmid $sammlung): ${seed != null ? 'Variante $seed' : '$anzahl zufällige Variante(n)'}',
-      'Lernende bekommen danach nur noch eingesetzte Varianten; STACK rechnet jede durch und prüft sie mit den Testfällen.',
-    ],
-    vergleich: const [],
-    knopf: 'Einsetzen',
-  ));
-  if (!ja) return 'Nichts eingesetzt: in der App abgelehnt oder nicht rechtzeitig freigegeben.';
-  // Das Einsetzen ist auf der Testseite ein einziges GET-Formular; welche
-  // Aktion gemeint ist, sagt der Name des Knopfs. Ohne ihn leitet deploy.php
-  // nur zurück und setzt nichts ein (gemessen). deployhalt ist dort
-  // vorgewählt: Scheitert ein Testfall an einer Variante, hört STACK auf,
-  // statt sie einzusetzen.
-  final s = await moodle.sesskey();
-  await moodle.aufrufen('${_stack}deploy.php?questionid=$frage&cmid=$sammlung&sesskey=$s'
-      '${seed != null ? '&deploy=$seed&deploysinglebtn=1' : '&deploymany=$anzahl&deploymanybtn=1&deployhalt=on'}');
-  final (nachher, _) = await _varianten(moodle, sammlung, frage);
-  final ok = nachher.length > vorher.length;
-  return 'Varianten vorher ${vorher.length}, jetzt ${nachher.length}. verified: $ok\n${liste(nachher)}\n'
-      '${ok ? 'Jetzt die Aufgabenhinweise ansehen: Zufallszahlen erzeugen gern Brüche wie 7/2, die im Unterricht unschön sind.' : 'Keine Variante dazugekommen. Ohne rand() gibt es nur eine. Sonst unterscheidet STACK Varianten am '
-          'Aufgabenhinweis -- nennt er nicht alle gewürfelten Werte, findet es keine neue --, und es hört auf, sobald '
-          'ein Testfall an einer Variante scheitert: stack_testen mit seed zeigt es.'}';
+
+  List<(String, String)>? nachher;
+  Set<String> dazu(List<(String, String)> vorher) =>
+      {for (final v in nachher!) v.$1}.difference({for (final v in vorher) v.$1});
+  // Verlangt ist die genannte Variante, sonst so viele neue wie genannt,
+  // mindestens eine.
+  List<String> abweichungen(List<(String, String)> vorher) {
+    final neu = dazu(vorher);
+    return [
+      if (seed != null && !nachher!.any((v) => v.$1 == '$seed'))
+        'Variante $seed fehlt${neu.isEmpty ? '' : ' (stattdessen dazugekommen: ${neu.join(', ')})'}',
+      if (neu.isEmpty)
+        'Keine Variante dazugekommen'
+      else if (seed == null && neu.length < max(1, anzahl!))
+        'nur ${neu.length} von $anzahl Varianten dazugekommen',
+    ];
+  }
+
+  final ergebnis = await schreibvorgang(
+    moodle,
+    freigaben,
+    Schreibauftrag<List<(String, String)>>(
+      ziel: Formularziel.stackVarianten(sammlung, frage),
+      name: const OhneNamenspruefung('Die Frage wird nur über ihre Nummer genannt.'),
+      lesen: lesen,
+      stand: (v) => {'varianten': _liste(v)},
+      zielstand: (v) => {
+        'varianten': '${_liste(v)}\n  zusätzlich ${seed != null ? 'Variante $seed' : '$anzahl zufällige'}',
+      },
+      anfrage: (_) async => FreigabeAnfrage(
+        titel: 'STACK-Varianten einsetzen?',
+        punkte: [
+          'Frage $frage (Sammlung cmid $sammlung): ${seed != null ? 'Variante $seed' : '$anzahl zufällige Variante(n)'}',
+          'Lernende bekommen danach nur noch eingesetzte Varianten; STACK rechnet jede durch und prüft sie mit den Testfällen.',
+        ],
+        vergleich: const [],
+        knopf: 'Einsetzen',
+      ),
+      aktionen: (_) => [
+        Schreibaktion('Varianten der Frage $frage einsetzen', () async {
+          // Das Einsetzen ist auf der Testseite ein einziges GET-Formular;
+          // welche Aktion gemeint ist, sagt der Name des Knopfs. Ohne ihn leitet
+          // deploy.php nur zurück und setzt nichts ein (gemessen). deployhalt
+          // ist dort vorgewählt: Scheitert ein Testfall an einer Variante, hört
+          // STACK auf, statt sie einzusetzen.
+          final s = await moodle.sesskey();
+          return () async {
+            final r = await moodle.aufrufen('${_stack}deploy.php?questionid=$frage&cmid=$sammlung&sesskey=$s'
+                '${seed != null ? '&deploy=$seed&deploysinglebtn=1' : '&deploymany=$anzahl&deploymanybtn=1&deployhalt=on'}');
+            // deploy.php leitet zurück, ab zehn Varianten zeigt es eine Seite
+            // mit Fortschrittsbalken; was eingesetzt ist, sagt erst die
+            // Rückleseprobe. Nur HTTP 403 belegt eine Ablehnung, ab 500 kann
+            // STACK schon Varianten eingesetzt haben.
+            if (r.status == HttpStatus.forbidden) throw FormularAbgelehnt(formularAbgelehnt(r.status, const []));
+            if (r.status >= 400) throw MoodleFehler('Moodle antwortete beim Einsetzen mit HTTP ${r.status}.');
+          };
+        }),
+      ],
+      pruefen: (vorher) async {
+        nachher = await lesen();
+        return Rueckprobe(abweichungen: abweichungen(vorher));
+      },
+      meldung: (vorher, _) => 'Varianten vorher ${vorher.length}, jetzt ${nachher!.length}.',
+      nachsatz: (vorher) => nachher == null
+          ? null
+          : '${_liste(nachher!)}\n'
+              '${abweichungen(vorher).isEmpty ? 'Jetzt die Aufgabenhinweise ansehen: Zufallszahlen erzeugen gern Brüche wie 7/2, die im Unterricht unschön sind.' : 'Ohne rand() gibt es nur eine Variante. Sonst unterscheidet STACK Varianten am '
+                  'Aufgabenhinweis -- nennt er nicht alle gewürfelten Werte, findet es keine neue --, und es hört auf, sobald '
+                  'ein Testfall an einer Variante scheitert: stack_testen mit seed zeigt es.'}',
+    ),
+  );
+  return ergebnis.text;
 }
 
 /// Maxima-Code im CAS-Notizblock ausprobieren, bevor er in eine Frage kommt.

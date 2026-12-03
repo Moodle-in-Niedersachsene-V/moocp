@@ -1,6 +1,11 @@
 # Changelog
 
 ## 0.14.2
+- Gruppierungen und STACK-Varianten: Ändert sich der Stand in Moodle während der Freigabe, wird nichts geschrieben.
+- Gruppierungen und STACK-Varianten: Bei unklarem Ausgang sperrt moocp weitere Änderungen daran, bis Sie die Sperre aufheben.
+- Gruppierungen: Scheitert das Anlegen mittendrin, nennt die Antwort je Schritt, was ausgeführt ist, und was jetzt in Moodle steht.
+- Gruppierungen und STACK-Varianten: Lässt sich eine Seite in Moodle nicht laden, bricht moocp ab, statt sie als leer zu behandeln.
+- STACK: Kommen weniger Varianten dazu als verlangt oder nicht die verlangte, gilt das nicht mehr als bestätigt.
 - Wiki: Eine Seite wird nicht mehr gelöscht, wenn sie sich während der Freigabe geändert hat.
 - Wiki: Eine Löschung gilt erst nach Prüfung der Seitenliste als bestätigt. Eine eindeutige Ablehnung durch Moodle sperrt das Wiki nicht.
 - Sperren: Nach dem Aufheben einer Sperre meldet der Status nicht mehr fälschlich „nicht gespeichert“.

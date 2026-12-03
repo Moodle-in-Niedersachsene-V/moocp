@@ -1,8 +1,7 @@
 // gruppierung_anlegen über MCP gegen das Moodle-Doppel: die Falltabelle der
-// Schreibwerkzeuge (#230, #231). Fälle mit `skip` beschreiben das Zielverhalten,
-// das das Werkzeug erst mit dem Schreibvorgang erfüllt (#249). Das Werkzeug
-// nimmt keine Nummer eines bestehenden Objekts, also gibt es keine
-// Namensprüfung, und keine Aktionen, also keinen Bericht je Aktion.
+// Schreibwerkzeuge (#230, #231). Das Werkzeug nimmt keine Nummer eines
+// bestehenden Objekts, also gibt es keine Namensprüfung. Fälle mit `skip`
+// warten auf den Basispfad in den Formularzielen.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/protokoll.dart';
@@ -11,8 +10,6 @@ import 'hilfen/basispfad.dart';
 import 'hilfen/gruppierung_doppel.dart';
 import 'hilfen/moodle_doppel.dart';
 import 'hilfen/schreib_pruefstand.dart';
-
-const _offen = 'Schreibvorgang #249';
 
 const _neu = 'ZZ Neu';
 const _gruppeNeu = 'ZZ Gruppe N';
@@ -59,7 +56,7 @@ void _faelle(String basispfad) {
   test('Abgelehnte Freigabe antwortet wie jedes Schreibwerkzeug', () async {
     final a = await stand.mitFreigabe('gruppierung_anlegen', auftrag(), ja: false);
     expect(a.antwort, abgelehnt);
-  }, skip: _offen);
+  });
 
   test('Freigegeben: Gruppierung, Gruppe und Zuordnung geschrieben, zurückgelesen, verified', () async {
     final a = await stand.mitFreigabe('gruppierung_anlegen', auftrag(), ja: true);
@@ -95,12 +92,10 @@ void _faelle(String basispfad) {
     }
 
     test('die Gruppierung wurde inzwischen angelegt',
-        () => abbruch(auftrag(), () => doppel.gruppierungAnlegen(_neu)),
-        skip: _offen);
+        () => abbruch(auftrag(), () => doppel.gruppierungAnlegen(_neu)));
 
     test('die zu ergänzende Gruppierung wurde umbenannt',
-        () => abbruch(ergaenzen(), () => doppel.gruppierungUmbenennen(altId, 'ZZ Von Hand')),
-        skip: _offen);
+        () => abbruch(ergaenzen(), () => doppel.gruppierungUmbenennen(altId, 'ZZ Von Hand')));
   });
 
   group('Fehler von Moodle vor dem Senden: nichts gefragt, geschrieben oder gesperrt', () {
@@ -114,8 +109,14 @@ void _faelle(String basispfad) {
 
     test('Formular einer Gruppierung', () => fehler('/group/grouping.php'));
 
-    // Heute gilt die Fehlerseite als Kurs ohne Gruppierungen.
-    test('Übersicht der Gruppierungen', () => fehler('/group/groupings.php'), skip: _offen);
+    test('Übersicht der Gruppierungen', () => fehler('/group/groupings.php'));
+
+    test('gruppierungen_lesen meldet die Fehlerseite statt eines Kurses ohne Gruppierungen', () async {
+      doppel.lesenScheitert.add('/group/groupings.php');
+      final antwort = await stand.ohneFreigabe('gruppierungen_lesen', {'kurs': MoodleDoppel.kurs});
+      expect(antwort, contains('HTTP 500'));
+      expect(antwort, isNot(startsWith('Gruppierungen in')));
+    });
   });
 
   test('Beim Senden abgelehnt: keine Sperre, keine Wiederholung', () async {
@@ -141,7 +142,7 @@ void _faelle(String basispfad) {
     final zweite = await stand.ohneFreigabe('gruppierung_anlegen', auftrag());
     expect(zweite, contains('aendern_status'));
     expect(doppel.schreibversuche, hasLength(1));
-  }, skip: _offen);
+  }, skip: unterOrdner);
 
   test('Keine Antwort beim Zurücklesen: kein verified, keine Wiederholung', () async {
     doppel.ruecklesenAbreissenAb = 1;
@@ -154,7 +155,7 @@ void _faelle(String basispfad) {
     doppel.ruecklesenAbreissenAb = 1;
     await stand.mitFreigabe('gruppierung_anlegen', ergaenzen(), ja: true);
     expect(stand.sperren, hasLength(1));
-  }, skip: _offen);
+  }, skip: unterOrdner);
 
   test('Keine Antwort beim Zurücklesen nach mehreren Schritten: kein verified', () async {
     doppel.ruecklesenAbreissenAb = 3;
@@ -180,7 +181,27 @@ void _faelle(String basispfad) {
     expect(doppel.gelesenNach(2), contains('/group/assign.php'));
     // Der zurückgelesene Stand: Die Gruppierung steht, ihre Gruppen fehlen.
     expect(a.antwort, allOf(contains(_neu), contains(gruppeA), contains(_gruppeNeu)));
-  }, skip: _offen);
+    erwarteStatusJeAktion(a.antwort, [AktionsStatus.ausgefuehrt, AktionsStatus.gescheitert, AktionsStatus.nichtVersucht]);
+  }, skip: unterOrdner);
+
+  test('Eine Meldung ohne das Formular belegt keine Ablehnung: Ausgang unklar, gesperrt', () async {
+    doppel
+      ..ablehnenAb = 1
+      ..ablehnungOhneFormular = true;
+    final a = await stand.mitFreigabe('gruppierung_anlegen', auftrag(), ja: true);
+    expect(doppel.schreibversuche, [_speichern]);
+    expect(a.antwort, contains('verified: false'));
+    expect(stand.sperren, hasLength(1));
+  }, skip: unterOrdner);
+
+  test('Ohne Gruppierung im Kurs: Eine vorhandene Gruppe wird nur zugeordnet, nicht neu angelegt', () async {
+    doppel.gruppierungen.clear();
+    final a = await stand.mitFreigabe('gruppierung_anlegen', auftrag(), ja: true);
+    expect(a.antwort, contains('verified: true'));
+    expect(a.antwort, contains('Neu angelegte Gruppen: $_gruppeNeu.'));
+    expect(doppel.schreibversuche, [_speichern, _gruppeSpeichern, startsWith('/group/assign.php?id=')]);
+    expect(doppel.gruppenIn(_neu), [gruppeA, _gruppeNeu]);
+  }, skip: unterOrdner);
 
   test('Stufe „keine": ohne Freigabe geschrieben, in Antwort und Protokoll vermerkt', () async {
     stand.freigaben.stufe = Bestaetigungen.keine;

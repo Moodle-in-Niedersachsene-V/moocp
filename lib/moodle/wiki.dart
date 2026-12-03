@@ -141,9 +141,15 @@ Future<Wiki> _wiki(MoodleZugang moodle, int cmid, {bool mitInhalt = false, Formu
     final m = html_parser.parse(liste.text);
     // mod/wiki/pagelib.php, print_page_list_content: Kopf und eine Zeile
     // pro Buchstabe oder Seite. Die Navigation außerhalb der Tabelle zählt nicht.
+    // Erkannt wird die Liste am Hilfesymbol „pagelist" im Kopf: Die Ansicht
+    // „Aktualisierte Seiten" (print_updated_content) hat dieselbe Tabellenform,
+    // zeigt aber nur kürzlich geänderte Seiten und taugt nicht als Löschbeleg.
     final tabelle = m
         .querySelectorAll('#region-main table.generalbox.table')
-        .where((t) => t.querySelectorAll('thead > tr > th').length == 1)
+        .where((t) =>
+            t.querySelectorAll('thead > tr > th').length == 1 &&
+            t.querySelectorAll('thead > tr > th a[href]').any((a) =>
+                Uri.tryParse(a.attributes['href']!)?.queryParameters['identifier'] == 'pagelist'))
         .singleOrNull;
     final ansicht = liste.adresse.resolve('view.php');
     for (final a in tabelle?.querySelectorAll('tbody > tr > td > a[href]') ?? const <dom.Element>[]) {
@@ -396,11 +402,11 @@ Future<String> wikiseiteLoeschen(MoodleZugang moodle, Freigaben freigaben,
             final r = await moodle
                 .aufrufen('/mod/wiki/admin.php?pageid=${s.wiki.startId}&delete=$pageid&option=1&listall=1&sesskey=$sk');
             final status = r.status;
-            if (status == HttpStatus.forbidden ||
-                (status == HttpStatus.ok &&
-                    html_parser.parse(r.text).querySelector('.alert-danger, .errormessage') != null)) {
-              throw FormularAbgelehnt(formularAbgelehnt(status, const []));
-            }
+            // Nur HTTP 403 belegt die Ablehnung dieser Aktion. Eine Fehlermeldung
+            // im HTML nicht: admin.php löscht und zeigt danach die normale Seite,
+            // auf der auch eine unabhängige Benachrichtigung stehen kann. Den
+            // Ausgang klärt dann die Rückleseprobe.
+            if (status == HttpStatus.forbidden) throw FormularAbgelehnt(formularAbgelehnt(status, const []));
             // Ein anderer HTTP-Fehler belegt keine Ablehnung. Ab 500 könnte
             // Moodle beispielsweise vor dem Fehler schon gelöscht haben.
             if (status >= 400) throw MoodleFehler('Moodle antwortete beim Löschen mit HTTP $status.');

@@ -25,7 +25,7 @@ class WikiDoppel extends MoodleDoppel {
     seiten['/course/modedit.php'] = (_) => _einstellungen();
     seiten['/mod/wiki/view.php'] = (q) => q['pageid'] == null ? _start() : _ansicht(int.parse(q['pageid']!));
     seiten['/mod/wiki/map.php'] = (_) => '<div id="region-main"><table class="generalbox table">'
-        '<thead><tr><th>Seitenliste</th></tr></thead><tbody><tr><td>Z</td></tr>'
+        '<thead><tr><th>Seitenliste<a href="/help.php?component=wiki&amp;identifier=pagelist">?</a></th></tr></thead><tbody><tr><td>Z</td></tr>'
         '${[for (final e in wikiseiten.entries) '<tr><td>${_verweis(e.key, e.value.titel)}</td></tr>'].join()}'
         '</tbody></table></div>';
     seiten['/mod/wiki/edit.php'] = (q) => _bearbeiten(int.parse(q['pageid']!));

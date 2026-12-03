@@ -189,7 +189,8 @@ void main() {
         final text = (antwort.content.single as TextContent).text;
         expect(text, allOf(contains(fehler.meldung), contains('ZZ Rücklesen ohne Antwort'), contains('verified: false')));
         erwarteStatusJeAktion(text, [AktionsStatus.ausgefuehrt, AktionsStatus.gescheitert, AktionsStatus.nichtVersucht]);
-        expect(offeneSperren(_zugang), isEmpty);
+        expect(offeneSperren(_zugang), hasLength(1));
+        expect(text, contains('aendern_status'));
       });
     }
 

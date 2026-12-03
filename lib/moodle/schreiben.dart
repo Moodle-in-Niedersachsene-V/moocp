@@ -279,9 +279,13 @@ Future<Schreibergebnis> _senden<S>(
       final folge = fehlerfolge(x);
       final ausgangUnklar = gesendet && folge == Fehlerfolge.offenHalten;
       final weiterreichen = folge == Fehlerfolge.weiterreichen;
-      // Sofort verwerfen: Scheitert danach auch das Zurücklesen, darf das ein
-      // abgelehntes erstes Schreiben oder einen E34-Fehler nicht in eine Sperre verwandeln.
-      if (begonnen && (weiterreichen || (i == 0 && !ausgangUnklar))) {
+      // Sofort verwerfen, solange noch nichts ausgeführt ist: Scheitert danach
+      // auch das Zurücklesen, darf das ein abgelehntes erstes Schreiben oder
+      // einen E34-Fehler nicht in eine Sperre verwandeln. Nach einer
+      // ausgeführten Aktion bestimmt dagegen die Rückleseprobe den Vorgang,
+      // auch bei einem E34-Fehler: Ein „nicht gespeichert" widerspräche dem
+      // Teilbericht, und ohne Rücklesen bleibt der Stand unklar (E37).
+      if (begonnen && i == 0 && !ausgangUnklar) {
         vorgang.verwerfen();
         verworfen = true;
       }

@@ -16,6 +16,7 @@ import 'package:moocp/freigabe.dart';
 import 'package:moocp/protokoll.dart';
 
 import 'hilfen/basispfad.dart';
+import 'hilfen/moodle_doppel.dart';
 import 'hilfen/schreib_pruefstand.dart';
 import 'hilfen/wiki_doppel.dart';
 
@@ -205,7 +206,7 @@ void _loeschen() {
     expect(a.antwort, contains('„ZZ Start"'));
   });
 
-  for (final status in [HttpStatus.ok, HttpStatus.forbidden]) {
+  for (final status in [HttpStatus.forbidden]) {
     test('Moodle lehnt mit HTTP $status ab, Rücklesen scheitert: keine Sperre', () async {
       _doppel.ablehnenAb = 1;
       _doppel.ablehnenSeitenStatus = status;
@@ -230,6 +231,35 @@ void _loeschen() {
     expect(_doppel.wikiseiten.keys, [startseite, zweiteSeite]);
     expect(a.antwort, contains('verified: false'));
     expect(a.antwort, contains('Seitenliste'));
+    expect(_stand.sperren, hasLength(1));
+  });
+
+  test('Aktualisierte Seiten sind kein vollständiger Löschbeleg', () async {
+    _doppel.schreibenOhneWirkung = true;
+    final liste = _doppel.seiten['/mod/wiki/map.php']!;
+    _doppel.seiten['/mod/wiki/map.php'] = (q) => _doppel.schreibversuche.isEmpty
+        ? liste(q)
+        : '<div id="region-main"><table class="generalbox table">'
+            '<thead><tr><th>Aktualisierte Seiten<a href="/help.php?component=wiki&amp;identifier=updatedpages">?</a></th></tr></thead>'
+            '<tbody><tr><td><h4>03 Dec 2026</h4></td></tr><tr><td>'
+            '<a href="${_doppel.basis}/mod/wiki/view.php?pageid=1">ZZ Start</a>'
+            '</td></tr></tbody></table></div>';
+    final a = await _stand.mitFreigabe('wikiseite_loeschen', args(), ja: true);
+    expect(_doppel.wikiseiten.keys, [startseite, zweiteSeite]);
+    expect(a.antwort, contains('verified: false'));
+    expect(_stand.sperren, hasLength(1));
+  });
+
+  test('Allgemeine Meldung nach dem Löschen belegt keine Ablehnung', () async {
+    _doppel.schreibseiten['/mod/wiki/admin.php'] = SchreibSeite((_) {
+      _doppel.wikiseiten.remove(zweiteSeite);
+      _doppel.lesenScheitert.add('/mod/wiki/view.php');
+    }, wenn: (q) => q.containsKey('delete'), ziel: (_) => '/mod/wiki/admin.php?notice=1');
+    _doppel.seiten['/mod/wiki/admin.php'] = (_) =>
+        '<div id="region-main"><div class="alert alert-danger">ZZ andere Meldung</div></div>';
+    final a = await _stand.mitFreigabe('wikiseite_loeschen', args(), ja: true);
+    expect(_doppel.wikiseiten.keys, [startseite]);
+    expect(a.antwort, contains('verified: false'));
     expect(_stand.sperren, hasLength(1));
   });
 

@@ -13,6 +13,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mcp_dart/mcp_dart.dart';
 import 'package:moocp/freigabe.dart';
+import 'package:moocp/mcp/bruecke.dart';
+import 'package:moocp/mcp/kanal.dart';
 import 'package:moocp/mcp/mcp_dienst.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/plugin/beschreibung.dart';
@@ -20,6 +22,7 @@ import 'package:moocp/plugin/entwicklung.dart';
 import 'package:moocp/plugin/laufende_plugins.dart';
 import 'package:moocp/plugin/plugins.dart';
 import 'package:moocp/plugin/verbindung.dart';
+import 'package:moocp/plugin/werkzeugliste.dart';
 import 'package:moocp/profil.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
@@ -308,6 +311,46 @@ void main() {
       expect(zeilen().join('\n'), isNot(contains(_schluessel)));
       expect(einstellungen.gespeichert, 0);
       expect(einstellungen.plugins, isEmpty);
+    });
+
+    test('über die Brücke stehen seine Werkzeuge in tools/list und lassen sich aufrufen', () async {
+      await pluginStarten();
+      final l = neueLaufende();
+      await l.anhaengen(vorbereitet(), eingebaut: eingebaut);
+      await verbinden(einstellungen.profile.first, l);
+
+      // Was die Brücke ohne die App hätte (`--werkzeugliste`): nichts vom
+      // Entwicklungs-Plugin, denn darüber steht nichts in den Einstellungen.
+      final ohneApp = Werkzeugliste.ausJson(await werkzeuglisteFuerBruecke(
+        einstellungen: () => File(p.join(wurzel.path, 'einstellungen.json')),
+        plugins: () => Directory(p.join(wurzel.path, 'plugins')),
+      ))!;
+      final aus = <Map>[];
+      final ein = StreamController<List<int>>();
+      final bruecke = Bruecke(
+        verbinden: () => standardKanalOrt.verbinden('moodle'),
+        listeHolen: () async => ohneApp,
+        appStarten: () async => fail('tools/list startet die App nie'),
+        ausgabe: (z) => aus.add(jsonDecode(z) as Map),
+      );
+      final fertig = bruecke.laufen(ein.stream);
+      Future<Map> anfrage(int id, String methode, [Map<String, Object?>? params]) async {
+        ein.add(utf8.encode('${jsonEncode({'jsonrpc': '2.0', 'id': id, 'method': methode, 'params': ?params})}\n'));
+        await _bis(() => aus.any((n) => n['id'] == id));
+        return aus.firstWhere((n) => n['id'] == id)['result'] as Map;
+      }
+
+      await anfrage(1, 'initialize', {
+        'protocolVersion': '2025-06-18',
+        'capabilities': <String, Object?>{},
+        'clientInfo': {'name': 'contract-test', 'version': '1'},
+      });
+      final liste = await anfrage(2, 'tools/list');
+      expect([for (final t in liste['tools'] as List) (t as Map)['name']], containsAll(['status', 'beispiel_echo']));
+      final echo = await anfrage(3, 'tools/call', {'name': 'beispiel_echo', 'arguments': {'text': 'a'}});
+      expect(text(echo), startsWith('Echo: a'));
+      await ein.close();
+      await fertig;
     });
 
     test('auch ein angehängtes Plugin erreicht die Adresse der App, mit dem Schlüssel aus der Umgebung', () async {

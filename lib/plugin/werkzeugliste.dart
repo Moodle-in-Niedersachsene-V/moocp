@@ -1,6 +1,6 @@
 // Die Werkzeugliste für `moocp.exe --werkzeugliste` (main.dart), mit den
 // Werkzeugen der Plugins (E35): Die Brücke (mcp/bruecke.dart, E21) beantwortet
-// `initialize` und `tools/list` aus dieser Liste, auch wenn die App nicht läuft
+// `initialize` aus dieser Liste, und `tools/list`, wenn die App nicht läuft
 // -- ein Plugin, das nie gestartet ist, kennt sie darum nur aus dem, was die App
 // beim letzten Start von ihm gemerkt hat (plugins.dart, Plugins.werkzeugeMerken).
 //

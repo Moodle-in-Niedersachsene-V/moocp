@@ -95,9 +95,9 @@ abstract class KanalOrt {
 
   /// Die Werkzeugliste der App (bruecke.dart, Werkzeugliste), die sie für die
   /// Brücke ablegt, als JSON; null, wenn es keine gibt. Nur auf Linux und Mac:
-  /// Dort kann die Brücke die App nicht nach der Liste fragen, ohne dass ein
+  /// Dort lässt sich die Liste ohne laufende App nicht erfragen, ohne dass ein
   /// Fenster aufgeht (`moocp --werkzeugliste` startet die Oberfläche), und eine
-  /// Datei im Ordner des Kontos kann sie lesen, ohne dass moocp läuft. Unter
+  /// Datei im Ordner des Kontos kann die Brücke lesen, ohne dass moocp läuft. Unter
   /// Windows fragt die Brücke `moocp.exe --werkzeugliste`.
   Future<String?> listeLesen(String name) async => null;
 

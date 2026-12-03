@@ -1203,8 +1203,12 @@ class _HauptseiteState extends State<Hauptseite> {
   Future<void> _gespeichertAnmelden() async {
     final instanz = _aktiv;
     final profil = _profil;
-    // Ein SSO-Profil speichert nichts und meldet nie von selbst an (E41).
-    if (profil.anmeldeart == Anmeldeart.sso) return;
+    // Ein SSO-Profil speichert nichts und meldet nie von selbst an (E41). Die
+    // Anmeldeseite wird gelesen, damit sein Knopf ihren Text trägt.
+    if (profil.anmeldeart == Anmeldeart.sso) {
+      unawaited(_erkennen());
+      return;
+    }
     bool zielIstAktiv() =>
         mounted && identical(_aktiv, instanz) && identical(_profil, profil);
     final Anmeldedaten d;
@@ -1233,6 +1237,7 @@ class _HauptseiteState extends State<Hauptseite> {
       );
       return;
     }
+    if (d.passwort == null) unawaited(_erkennen());
     if (!d.merken || d.benutzer == null || instanz.moodle.angemeldet) return;
     if (d.passwort == null) {
       // Etwa unter einem anderen Windows-Konto: DPAPI entschlüsselt nicht --
@@ -1590,8 +1595,12 @@ class _HauptseiteState extends State<Hauptseite> {
         identical(_profil, profil);
     if (!await _einrichtungPruefen()) return;
     if (!zielIstAktiv()) return;
-    // Ein SSO-Profil speichert nichts und meldet nie von selbst an (E41).
-    if (profil.anmeldeart == Anmeldeart.sso) return;
+    // Ein SSO-Profil speichert nichts und meldet nie von selbst an (E41). Die
+    // Anmeldeseite wird gelesen, damit sein Knopf ihren Text trägt.
+    if (profil.anmeldeart == Anmeldeart.sso) {
+      unawaited(_erkennen());
+      return;
+    }
     final Anmeldedaten d;
     try {
       final geladen = await gespeicherteAnmeldedatenVerwenden(
@@ -1631,6 +1640,7 @@ class _HauptseiteState extends State<Hauptseite> {
       );
       if (mounted) setState(() => _meldung = d.speicherProblem);
     }
+    if (d.passwort == null) unawaited(_erkennen());
     // Läuft die Anmeldung der übrigen Profile vom Start noch, erst sie
     // abwarten: Sonst ginge dasselbe Passwort zweimal an Moodle, und ein
     // falsches zählte dort doppelt als Fehlversuch (E7).
@@ -1999,7 +2009,8 @@ class _HauptseiteState extends State<Hauptseite> {
         ),
         abbruch: abbruch.future,
       );
-      _meldung = 'Über die Moodle-Seite angemeldet.';
+      await _anmeldeartWechseln(Anmeldeart.sso, nachAnmeldung: instanz);
+      _meldung = 'Im Browser angemeldet.';
     } on SsoAbgebrochen catch (e) {
       _meldung = 'Die Anmeldung wurde nicht abgeschlossen (${e.grund.text}).';
     } on MoodleFehler catch (e) {
@@ -2071,9 +2082,15 @@ class _HauptseiteState extends State<Hauptseite> {
   }
 
   /// Wechselt die Anmeldeart des aktiven Profils und speichert sie mit dem
-  /// Profil. Der Wechsel auf SSO löscht gespeicherte Anmeldedaten.
-  Future<void> _anmeldeartWechseln(Anmeldeart art) async {
-    if (_moodle.angemeldet || _beschaeftigt || art == _profil.anmeldeart) return;
+  /// Profil. Auf SSO wechselt es erst nach einer gelungenen Anmeldung im Browser
+  /// ([nachAnmeldung]): Ein Fehlklick oder Abbruch kostet so keine
+  /// gespeicherten Anmeldedaten. Der Wechsel auf SSO löscht sie.
+  Future<void> _anmeldeartWechseln(Anmeldeart art, {Instanz? nachAnmeldung}) async {
+    if (nachAnmeldung != null) {
+      if (!identical(_aktiv, nachAnmeldung) || art == _profil.anmeldeart) return;
+    } else if (_moodle.angemeldet || _beschaeftigt || art == _profil.anmeldeart) {
+      return;
+    }
     final altesProfil = _profil;
     // Eine abgelaufene SSO-Sitzung, auf deren Neuanmeldung Aufrufe warten,
     // endet mit dem Wechsel (E41): Sonst wartete sie weiter auf einen
@@ -2320,8 +2337,9 @@ class _HauptseiteState extends State<Hauptseite> {
                     aufAufrechterhalten: _aufrechterhaltenAendern,
                     aufBrowserAnmelden: _eingerichtet ? _ssoAnmelden : null,
                     aufAbbrechen: _ssoAbbruch == null ? null : _ssoAbbrechen,
-                  ),
-                  if (_profil.anmeldeart == Anmeldeart.passwort) ...[
+                    passwortTeil: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                   TextField(
                     controller: _benutzer,
                     decoration: const InputDecoration(
@@ -2342,14 +2360,12 @@ class _HauptseiteState extends State<Hauptseite> {
                       }
                     },
                   ),
-                  ],
                   const SizedBox(height: 12),
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      if (_profil.anmeldeart == Anmeldeart.passwort) ...[
                       InkWell(
                         onTap: _beschaeftigt
                             ? null
@@ -2373,7 +2389,28 @@ class _HauptseiteState extends State<Hauptseite> {
                             : _anmelden,
                         child: Text(_beschaeftigt ? 'Melde an …' : 'Anmelden'),
                       ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Ohne Haken bleiben Benutzername und Passwort nur im Arbeitsspeicher, solange '
+                    'die App läuft -- für die automatische Neuanmeldung, wenn die Sitzung abläuft. '
+                    'Mit Haken speichert die App sie nach einer erfolgreichen Anmeldung -- den '
+                    'Benutzernamen in ihren Einstellungen, das Passwort '
+                    '${Anmeldedaten.schutz} (${Anmeldedaten.lesbarFuer}) -- und meldet sich beim Start '
+                    'selbst an. Haken weg: beides wird sofort gelöscht. Das Passwort geht nie an '
+                    'die KI und in kein Protokoll.',
+                    style: klein,
+                  ),
                       ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
                       OutlinedButton(
                         // Auch bei abgelaufener SSO-Sitzung: Abmelden beendet die wartenden Aufrufe.
                         onPressed: angemeldet || _moodle.ssoAbgelaufen ? _abmelden : null,
@@ -2394,18 +2431,6 @@ class _HauptseiteState extends State<Hauptseite> {
                       padding: const EdgeInsets.only(top: 8),
                       child: Text(_meldung!),
                     ),
-                  const SizedBox(height: 8),
-                  if (_profil.anmeldeart == Anmeldeart.passwort)
-                  Text(
-                    'Ohne Haken bleiben Benutzername und Passwort nur im Arbeitsspeicher, solange '
-                    'die App läuft -- für die automatische Neuanmeldung, wenn die Sitzung abläuft. '
-                    'Mit Haken speichert die App sie nach einer erfolgreichen Anmeldung -- den '
-                    'Benutzernamen in ihren Einstellungen, das Passwort '
-                    '${Anmeldedaten.schutz} (${Anmeldedaten.lesbarFuer}) -- und meldet sich beim Start '
-                    'selbst an. Haken weg: beides wird sofort gelöscht. Das Passwort geht nie an '
-                    'die KI und in kein Protokoll.',
-                    style: klein,
-                  ),
                 ]),
               ],
             ),

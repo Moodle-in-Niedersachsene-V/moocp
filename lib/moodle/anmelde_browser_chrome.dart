@@ -88,7 +88,7 @@ class ChromeAnmeldeBrowserStarter implements AnmeldeBrowserStarter {
         browserWahl ??
         await browserWaehlen(
           plattform,
-          wozu: 'Anmeldung über die Moodle-Seite',
+          wozu: 'Anmeldung im Browser',
         );
     final profil = await browserProfilAnlegen(starter, arbeitsordner);
     BrowserProzess? proz;

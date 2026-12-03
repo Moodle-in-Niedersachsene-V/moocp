@@ -29,7 +29,7 @@ enum SsoAbbruchGrund {
 class SsoAbgebrochen extends MoodleFehler {
   SsoAbgebrochen(this.grund)
     : super(
-        'Die Anmeldung über die Moodle-Seite wurde nicht abgeschlossen (${grund.text}).',
+        'Die Anmeldung im Browser wurde nicht abgeschlossen (${grund.text}).',
       );
   final SsoAbbruchGrund grund;
 }

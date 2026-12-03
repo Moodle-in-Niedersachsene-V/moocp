@@ -152,7 +152,7 @@ Future<Anmeldedaten?> gespeicherteAnmeldedatenVerwenden({
 /// SSO-Profil speichert nichts (E41).
 Future<void> gespeicherteAnmeldedatenFuerSsoLoeschen(Profil profil, Protokoll protokoll) async {
   await Anmeldedaten.merkenSetzen(false, kennung: profil.kennung, adresse: profil.adresse);
-  protokoll.eintrag(Art.anmeldung, 'Gespeicherte Anmeldedaten gelöscht (Anmeldeart „Über die Moodle-Seite“)');
+  protokoll.eintrag(Art.anmeldung, 'Gespeicherte Anmeldedaten gelöscht (Anmeldung im Browser)');
 }
 
 /// Meldet beim Start die Profile an, die nicht das sichtbare sind ([sichtbar]

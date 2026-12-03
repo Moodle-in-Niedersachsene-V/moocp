@@ -149,7 +149,7 @@ void main() {
     // Anmeldung mit Passwort: nie die SSO-Meldung.
     await expectLater(
       MoodleZugang.fuerTest(Protokoll(), basis, benutzer: 'e.mustermann', passwort: 'geheim'),
-      throwsA(isA<MoodleFehler>().having((e) => e.meldung, 'meldung', isNot(contains('Moodle-Seite')))),
+      throwsA(isA<MoodleFehler>().having((e) => e.meldung, 'meldung', isNot(contains('Browser-Knopf')))),
     );
   });
 
@@ -190,7 +190,7 @@ void passwortAnmeldung() {
       await expectLater(
         MoodleZugang.fuerTest(Protokoll(), basis, benutzer: 'e.mustermann', passwort: 'falsch'),
         throwsA(isA<MoodleAnmeldungAbgelehnt>()
-            .having((e) => e.meldung, 'meldung', allOf(contains('Moodle-Seite'), contains('Muster-Bildungscloud')))),
+            .having((e) => e.meldung, 'meldung', allOf(contains('Browser-Knopf'), contains('Muster-Bildungscloud')))),
       );
     });
 
@@ -198,7 +198,7 @@ void passwortAnmeldung() {
       seite = (b) => seiteOhneSso().replaceAll(wurzel, b.toString());
       await expectLater(
         MoodleZugang.fuerTest(Protokoll(), basis, benutzer: 'e.mustermann', passwort: 'falsch'),
-        throwsA(isA<MoodleAnmeldungAbgelehnt>().having((e) => e.meldung, 'meldung', isNot(contains('Moodle-Seite')))),
+        throwsA(isA<MoodleAnmeldungAbgelehnt>().having((e) => e.meldung, 'meldung', isNot(contains('Browser-Knopf')))),
       );
     });
 
@@ -209,7 +209,7 @@ void passwortAnmeldung() {
       await expectLater(
         MoodleZugang.fuerTest(Protokoll(), basis, benutzer: 'e.mustermann', passwort: 'geheim'),
         throwsA(isA<MoodleFehler>().having((e) => e.meldung, 'meldung',
-            allOf(contains('leitet'), contains('meist ein Anbieter'), contains('Moodle-Seite'), isNot(contains('idp.schule'))))),
+            allOf(contains('leitet'), contains('meist ein Anbieter'), contains('Browser-Knopf'), isNot(contains('idp.schule'))))),
       );
       expect(posts, 0);
     });
@@ -228,7 +228,7 @@ void passwortAnmeldung() {
       seite = (b) => seite45([oauth2Anbieter], formular: false).replaceAll(wurzel, b.toString());
       await expectLater(
         MoodleZugang.fuerTest(Protokoll(), basis, benutzer: 'e.mustermann', passwort: 'geheim'),
-        throwsA(isA<MoodleFehler>().having((e) => e.meldung, 'meldung', contains('Moodle-Seite'))),
+        throwsA(isA<MoodleFehler>().having((e) => e.meldung, 'meldung', contains('Browser-Knopf'))),
       );
       expect(posts, 0);
     });

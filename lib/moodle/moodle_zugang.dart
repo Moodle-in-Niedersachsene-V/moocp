@@ -2500,17 +2500,17 @@ class MoodleZugang {
   static String _ssoZusatz(Anmeldeseite a) {
     final namen = a.optionen.map((o) => '„${o.name}“').join(', ');
     return a.optionen.isEmpty
-        ? 'Diese Moodle-Seite meldet über einen Anbieter an: Dann die Anmeldeart „Über die Moodle-Seite“ wählen.'
+        ? 'Diese Moodle-Seite meldet über einen Anbieter an: Dann den Browser-Knopf unter „Anmelden“ verwenden.'
         : 'Diese Moodle-Seite bietet auch die Anmeldung über $namen an. Wer kein Moodle-Passwort hat, '
-            'wählt die Anmeldeart „Über die Moodle-Seite“.';
+            'verwendet den Browser-Knopf unter „Anmelden“.';
   }
 
   static String _ssoHinweis(Anmeldeseite a) => a.leitetAufSsoWeiter
       ? 'Die Anmeldeseite leitet zu einem anderen Rechner weiter – meist ein Anbieter für die SSO-Anmeldung. '
           'Mit Benutzername und Passwort in der App ist hier keine Anmeldung möglich; '
-          'die Anmeldeart „Über die Moodle-Seite“ wählen.'
+          'den Browser-Knopf darunter verwenden.'
       : 'Diese Moodle-Instanz hat auf der Anmeldeseite kein Formular für Benutzername und Passwort, '
-          'nur ${a.optionen.map((o) => '„${o.name}“').join(', ')}. Die Anmeldeart „Über die Moodle-Seite“ wählen.';
+          'nur ${a.optionen.map((o) => '„${o.name}“').join(', ')}. Den Browser-Knopf darunter verwenden.';
 
   static const _schutzBeiAnmeldung =
       'Der Schutzdienst vor Moodle lässt die App gerade nicht zur Anmeldung. '

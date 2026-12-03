@@ -1,7 +1,8 @@
-// Anmeldeart im Anmeldebereich (E41): Wahl zwischen Benutzername/Passwort und
-// der Anmeldung über die Moodle-Seite, der Vorschlag nach der Erkennung der
-// Anmeldeseite (moodle/anmeldeseite.dart) und der Bereich der SSO-Anmeldung
-// (Knopf, Haken, Status).
+// Anmeldeart im Anmeldebereich (E41), aufgebaut wie eine Login-Seite: oben
+// Benutzername und Passwort, darunter der Weg über einen Anbieter. Sein Knopf
+// trägt den Text, den der Knopf auf der Anmeldeseite der Instanz hat
+// (moodle/anmeldeseite.dart) -- die Lehrkraft erkennt ihn wieder, ohne etwas
+// über „Anmeldearten“ wissen zu müssen.
 //
 // Zeigt nur, was die Seite anbietet. Die App öffnet die Adresse eines
 // erkannten Knopfs nie und klickt ihn nie: Den Knopf wählt die Lehrkraft in
@@ -17,6 +18,7 @@ class AnmeldeartBereich extends StatelessWidget {
   const AnmeldeartBereich({
     super.key,
     required this.art,
+    required this.passwortTeil,
     required this.erkannt,
     required this.erkennungLaeuft,
     required this.angemeldet,
@@ -29,6 +31,9 @@ class AnmeldeartBereich extends StatelessWidget {
   });
 
   final Anmeldeart art;
+
+  /// Die Felder und der Knopf der Anmeldung mit Benutzername und Passwort.
+  final Widget passwortTeil;
 
   /// Was die Erkennung auf der Anmeldeseite gefunden hat; null, solange nichts
   /// erkannt ist (noch nicht geprüft oder nicht erreichbar).
@@ -46,157 +51,107 @@ class AnmeldeartBereich extends StatelessWidget {
   /// der KI-Werkzeuge steht noch aus).
   final VoidCallback? aufBrowserAnmelden;
 
-  /// Bricht eine laufende Anmeldung ab und schließt den Browser. Der Knopf
-  /// erscheint nur, solange die Anmeldung läuft ([gesperrt]).
+  /// Bricht die Anmeldung im Browser ab und schließt ihn. Nicht null genau
+  /// dann, wenn der Browser offen ist.
   final VoidCallback? aufAbbrechen;
 
-  static String _namen(Anmeldeseite s) =>
-      s.optionen.map((o) => '„${o.name}“').join(', ');
+  /// Die Beschriftung des Browser-Knopfs: bei genau einem Anbieter der Text
+  /// seines Knopfs auf der Anmeldeseite.
+  static String knopfText(Anmeldeseite? seite) {
+    final namen = {...?seite?.optionen.map((o) => o.name)};
+    if (namen.length == 1) return namen.single;
+    return namen.isEmpty ? 'Im Browser anmelden' : 'Über Anbieter anmelden';
+  }
 
   @override
   Widget build(BuildContext context) {
     final klein = Theme.of(context).textTheme.bodySmall;
     final e = erkannt;
-    final kinder = <Widget>[
-      SegmentedButton<Anmeldeart>(
-        showSelectedIcon: false,
-        segments: const [
-          ButtonSegment(
-            value: Anmeldeart.passwort,
-            label: Text('Benutzername und Passwort'),
-          ),
-          ButtonSegment(
-            value: Anmeldeart.sso,
-            label: Text(
-              'Über die Moodle-Seite (z. B. IServ, Bildungscloud, OpenID Connect)',
-            ),
-          ),
-        ],
-        selected: {art},
-        onSelectionChanged: gesperrt ? null : (s) => aufWechsel(s.first),
-      ),
-      if (erkennungLaeuft)
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Text('Die Anmeldeseite wird geprüft …', style: klein),
-        ),
+    final weitergeleitet = e?.leitetAufSsoWeiter ?? false;
+    // Leitet die Anmeldeseite sofort weiter, gibt es keinen Weg mit Passwort.
+    final nurBrowser = art == Anmeldeart.sso || weitergeleitet;
+    final anbieter = e?.bietetSso ?? false;
+    final browserOffen = aufAbbrechen != null;
+    final namen = {...?e?.optionen.map((o) => o.name)};
+
+    Widget oben(Widget w, [double abstand = 8]) => Padding(padding: EdgeInsets.only(top: abstand), child: w);
+    final knopfInhalt = Text(browserOffen ? 'Der Browser ist offen …' : knopfText(e), textAlign: TextAlign.center);
+    const symbol = Icon(Icons.open_in_new, size: 18);
+    final beiKlick = angemeldet || gesperrt ? null : aufBrowserAnmelden;
+    final knopf = <Widget>[
+      oben(SizedBox(
+        width: double.infinity,
+        child: nurBrowser
+            ? FilledButton.icon(onPressed: beiKlick, icon: symbol, label: knopfInhalt)
+            : OutlinedButton.icon(onPressed: beiKlick, icon: symbol, label: knopfInhalt),
+      )),
+      if (browserOffen) oben(TextButton(onPressed: aufAbbrechen, child: const Text('Anmeldung abbrechen'))),
+    ];
+    final erklaerung = <Widget>[
+      oben(Text(
+        namen.length > 1
+            ? 'Öffnet einen eigenen Browser mit Ihrer Anmeldeseite. Dort wählen Sie selbst: ${namen.map((n) => '„$n“').join(', ')}.'
+            : 'Öffnet einen eigenen Browser mit Ihrer Anmeldeseite. Dort melden Sie sich wie gewohnt an.',
+        style: klein,
+      )),
     ];
 
-    if (art == Anmeldeart.passwort && e != null && e.bietetSso) {
-      kinder.add(
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Text(
-            e.leitetAufSsoWeiter
-                ? 'Die Anmeldeseite dieser Moodle-Instanz leitet sofort weiter – meist zu einem Anbieter für die SSO-Anmeldung. '
-                      'Dann melden Sie sich über die Moodle-Seite an, nicht mit Benutzername und Passwort in der App.'
-                : 'Die Anmeldeseite dieser Moodle-Instanz bietet die Anmeldung über ${_namen(e)} an. '
-                      'Wer sich dort anmeldet und kein eigenes Moodle-Passwort hat, wählt „Über die Moodle-Seite“.',
-          ),
-        ),
-      );
-      kinder.add(
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton(
-            onPressed: gesperrt ? null : () => aufWechsel(Anmeldeart.sso),
-            child: const Text('Über die Moodle-Seite anmelden'),
-          ),
-        ),
-      );
-    }
-
-    if (art == Anmeldeart.sso) {
-      if (e != null && !e.bietetSso && e.hatFormular) {
-        kinder.add(
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(
-              'Die Anmeldeseite dieser Moodle-Instanz bietet keine Anmeldung über einen Anbieter an. '
-              'Mit Benutzername und Passwort geht es hier einfacher.',
-            ),
-          ),
-        );
-        kinder.add(
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton(
-              onPressed: gesperrt ? null : () => aufWechsel(Anmeldeart.passwort),
-              child: const Text('Mit Benutzername und Passwort anmelden'),
-            ),
-          ),
-        );
-      }
-      if (e != null && e.bietetSso && !e.leitetAufSsoWeiter) {
-        kinder.add(
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(
-              'Auf der Anmeldeseite stehen ${_namen(e)}. Den Knopf klicken Sie dort selbst; '
-              'die App wählt keinen für Sie.',
-              style: klein,
-            ),
-          ),
-        );
-      }
-      kinder.add(const SizedBox(height: 12));
-      kinder.add(
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            FilledButton(
-              onPressed: angemeldet || gesperrt ? null : aufBrowserAnmelden,
-              child: Text(gesperrt ? 'Der Browser ist offen …' : 'Im Browser anmelden'),
-            ),
-            if (gesperrt && aufAbbrechen != null)
-              OutlinedButton(
-                onPressed: aufAbbrechen,
-                child: const Text('Anmeldung abbrechen'),
-              ),
-            InkWell(
-              onTap: gesperrt ? null : () => aufAufrechterhalten(!anmeldungAufrechterhalten),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Checkbox(
-                    value: anmeldungAufrechterhalten,
-                    onChanged: gesperrt ? null : (v) => aufAufrechterhalten(v ?? false),
-                  ),
-                  const Text(
-                    'Anmeldung aufrechterhalten (solange die App läuft)',
-                  ),
-                  const SizedBox(width: 4),
-                ],
-              ),
-            ),
-          ],
-        ),
-      );
+    final kinder = <Widget>[
+      if (erkennungLaeuft) oben(Text('Die Anmeldeseite wird geprüft …', style: klein)),
+    ];
+    if (!nurBrowser) {
+      kinder.add(passwortTeil);
       if (angemeldet) {
-        kinder.add(
-          const Padding(
-            padding: EdgeInsets.only(top: 8),
-            child: Text('Über die Moodle-Seite angemeldet'),
-          ),
-        );
+        // Angemeldet mit Passwort: Der andere Weg stört nur.
+      } else if (anbieter || browserOffen) {
+        kinder.addAll([
+          oben(const Row(children: [
+            Expanded(child: Divider()),
+            Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: Text('oder')),
+            Expanded(child: Divider()),
+          ])),
+          ...knopf,
+          ...erklaerung,
+        ]);
+      } else {
+        // Nichts erkannt: Der Weg bleibt offen, ohne sich aufzudrängen.
+        kinder.add(oben(Center(
+          child: TextButton(onPressed: beiKlick, child: const Text('Anders anmelden (im Browser)')),
+        )));
       }
-      kinder.add(
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Text(
-            'Die App öffnet einen eigenen Browser mit der Anmeldeseite Ihrer Moodle-Instanz. Dort klicken Sie '
-            'selbst den Knopf Ihres Anbieters und melden sich beim Anbieter an; die App sieht kein Passwort. '
-            'Nichts davon wird gespeichert: Nach einem Neustart melden Sie sich neu an.',
-            style: klein,
+    } else {
+      kinder.addAll([
+        ...knopf,
+        oben(InkWell(
+          onTap: gesperrt ? null : () => aufAufrechterhalten(!anmeldungAufrechterhalten),
+          child: Row(
+            children: [
+              Checkbox(
+                value: anmeldungAufrechterhalten,
+                onChanged: gesperrt ? null : (v) => aufAufrechterhalten(v ?? false),
+              ),
+              const Expanded(child: Text('Anmeldung aufrechterhalten (solange die App läuft)')),
+            ],
           ),
-        ),
-      );
+        )),
+        if (angemeldet)
+          oben(const Text('Im Browser angemeldet'))
+        else ...[
+          ...erklaerung,
+          oben(Text('Gespeichert wird nichts: Nach einem Neustart melden Sie sich neu an.', style: klein), 4),
+          if (!weitergeleitet)
+            oben(Center(
+              child: TextButton(
+                onPressed: gesperrt ? null : () => aufWechsel(Anmeldeart.passwort),
+                child: const Text('Stattdessen mit Moodle-Passwort'),
+              ),
+            )),
+        ],
+      ]);
     }
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: kinder,
     );
   }

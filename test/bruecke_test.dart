@@ -1,8 +1,8 @@
 // Offline prüfbar: die Brücke für stdio-Clients (lib/mcp/bruecke.dart)
 // gegen eine nachgebaute App im Speicher -- Anmeldung auf der Verbindung,
 // Nachrichten nebeneinander, Neustart der App (der laufende Aufruf wird nie
-// wiederholt), ein Kanal, dem die Brücke nicht traut; initialize und
-// tools/list aus der Werkzeugliste, ob die App läuft oder nicht; Start der
+// wiederholt), ein Kanal, dem die Brücke nicht traut; initialize aus der
+// Werkzeugliste, tools/list von der laufenden App und sonst aus der Liste; Start der
 // App erst beim Werkzeugaufruf, und kein Aufruf, den der Client abgebrochen
 // hat, während die Brücke auf die App wartete. Die Verbindung selbst, ihre
 // Prüfungen und den Weg über ein echtes Socket prüft test/kanal_test.dart und
@@ -59,6 +59,19 @@ class Attrappe {
   /// beendet).
   final unbeantwortet = <String>{};
 
+  /// Was die App auf tools/list antwortet, als `result` oder `error`.
+  Map<String, Object?> aufListe = {
+    'result': {
+      'tools': [
+        {'name': 'status'},
+        {'name': 'beispiel_echo'},
+      ],
+    },
+  };
+
+  /// So lange braucht sie dafür.
+  Duration listeBraucht = Duration.zero;
+
   Future<KanalVerbindung> verbinden() async {
     final u = unsicher;
     if (u != null) throw KanalUnsicher(u);
@@ -95,6 +108,11 @@ class Attrappe {
     }
     if (unbeantwortet.contains(n['method'])) {
       Timer(const Duration(milliseconds: 100), beenden);
+      return;
+    }
+    if (n['method'] == 'tools/list') {
+      await Future<void>.delayed(listeBraucht);
+      _senden(s, {'jsonrpc': '2.0', 'id': id, ...aufListe});
       return;
     }
     if (n['method'] == 'langsam') await Future<void>.delayed(const Duration(milliseconds: 300));
@@ -147,6 +165,7 @@ void main() {
     Future<Werkzeugliste?> Function()? listeHolen,
     Future<bool> Function()? appStarten,
     Duration aufAppWarten = const Duration(seconds: 5),
+    Duration listenFrist = const Duration(seconds: 5),
   }) async {
     final aus = <Map>[];
     final ein = StreamController<List<int>>();
@@ -155,6 +174,7 @@ void main() {
       listeHolen: listeHolen ?? () async => werkzeugliste(),
       appStarten: appStarten ?? () async => fail('die App darf hier nicht starten'),
       aufAppWarten: aufAppWarten,
+      listenFrist: listenFrist,
       ausgabe: (z) {
         expect(z, isNot(contains('\n')), reason: 'über stdio eine Nachricht je Zeile');
         aus.add(jsonDecode(z) as Map);
@@ -193,13 +213,13 @@ void main() {
   });
 
   group('App läuft', () {
-    test('initialize und tools/list aus der Liste, die App nur für den Werkzeugaufruf, angemeldet von der Brücke', () async {
+    test('initialize aus der Liste, tools/list von der App, angemeldet von der Brücke', () async {
       final aus = await laufen([anmelden(1), initialisiert, anfrage(2, 'tools/list'), anfrage(3, 'tools/call')]);
       expect(aus.map((n) => n['id']), [1, 2, 3]);
-      expect(aus[1]['result'], werkzeugliste().tools);
+      expect(aus[1]['result'], app.aufListe['result']);
       expect(aus[2]['result'], 'tools/call');
       expect(methoden(), [
-        ['initialize', 'notifications/initialized', 'tools/call'],
+        ['initialize', 'notifications/initialized', 'tools/list', 'tools/call'],
       ]);
       expect(app.verbindungen.single.first['id'], 'moocp-bruecke-anmeldung');
       expect(app.verbindungen.single.first['params']['clientInfo']['name'], 'test', reason: 'das initialize des Clients');
@@ -259,6 +279,42 @@ void main() {
       final aus = await laufen(['{kein json\n']);
       expect(aus.single['id'], isNull);
       expect(aus.single['error']['code'], -32700);
+    });
+  });
+
+  group('tools/list, wenn die App nicht brauchbar antwortet', () {
+    List<Object> bisZurListe() => [anmelden(1), initialisiert, anfrage(2, 'tools/list')];
+
+    test('ein Fehler als Antwort: die Werkzeugliste', () async {
+      app.aufListe = {
+        'error': {'code': -32603, 'message': 'kaputt'},
+      };
+      final aus = await laufen(bisZurListe());
+      expect(aus.map((n) => n['id']), [1, 2]);
+      expect(aus.last['result'], werkzeugliste().tools);
+    });
+
+    test('zu langsam: die Werkzeugliste, und die verspätete Antwort geht nicht an den Client', () async {
+      app.listeBraucht = const Duration(milliseconds: 300);
+      final aus = await laufen(
+        [...bisZurListe(), () {}, anfrage(3, 'langsam')],
+        listenFrist: const Duration(milliseconds: 50),
+      );
+      expect(aus.map((n) => n['id']), [1, 2, 3]);
+      expect(aus[1]['result'], werkzeugliste().tools);
+    });
+
+    test('die Verbindung endet dabei: die Werkzeugliste', () async {
+      app.unbeantwortet.add('tools/list');
+      final aus = await laufen([...bisZurListe(), anfrage(3, 'ping'), anfrage(4, 'ping'), anfrage(5, 'ping'), anfrage(6, 'ping')]);
+      expect(aus.firstWhere((n) => n['id'] == 2)['result'], werkzeugliste().tools);
+    });
+
+    test('ein Kanal, dem die Brücke nicht traut: die Werkzeugliste, nichts gesendet', () async {
+      app.unsicher = 'Die Gegenseite gehört einem anderen Konto.';
+      final aus = await laufen(bisZurListe());
+      expect(aus.last['result'], werkzeugliste().tools);
+      expect(app.verbindungen, isEmpty);
     });
   });
 

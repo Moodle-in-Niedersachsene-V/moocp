@@ -57,7 +57,7 @@ void main() {
       if (req.uri.path == '/login/index.php') {
         r.headers.contentType = ContentType.html;
         r.write(drin
-            ? '<html><body>Sie sind bereits angemeldet.<script>M.cfg = {"sesskey":"$sesskey","userId":42};</script></body></html>'
+            ? '<html><body>Sie sind bereits angemeldet.<script>M.cfg = {"wwwroot":"$basis","sesskey":"$sesskey","userId":42};</script></body></html>'
             : '<html><input name="logintoken" value="t"><script>M.cfg = {"sesskey":"gast","userId":0};</script></html>');
       } else if (!drin) {
         umleiten('/login/index.php');

@@ -70,7 +70,7 @@ Future<Map<String, String>> ssoBrowserAnmelden({
   Future<void>? abbruch,
   Duration frist = ssoFristStandard,
 }) async {
-  final browser = await starter.oeffnen(basis.resolve('/login/index.php'));
+  final browser = await starter.oeffnen(basis.replace(path: '/login/index.php'));
   final ende = Completer<SsoAbbruchGrund?>();
   StreamSubscription<Uri>? abo;
   Timer? uhr;

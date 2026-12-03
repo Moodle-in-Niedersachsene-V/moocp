@@ -82,6 +82,10 @@ class _Moodle {
   Map<String, String>? einstellungsFormular;
   static const restore = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
   Uri get basis => Uri.parse('http://127.0.0.1:${server.port}');
+
+  /// Der Basispfad, unter dem das Doppel antwortet (E40); leer auf der Wurzel.
+  /// Außerhalb antwortet es 404.
+  String basispfad = '';
   String page(String body) => '<script>M.cfg = {"sesskey":"sk","courseId":12,"contextid":"55"};</script>$body';
   String form(Map<String, String> fields, {String path = '/backup/restore.php', String extra = ''}) => page(
     '<form class="mform" action="$path" method="post">${{'sesskey': 'sk', ...fields}.entries.map((e) => '<input type="hidden" name="${e.key}" value="${e.value}">').join()}$extra</form>',
@@ -104,12 +108,20 @@ class _Moodle {
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((r) async {
       requests++;
-      final path = r.uri.path;
+      var path = r.uri.path;
+      if (basispfad.isNotEmpty) {
+        if (!path.startsWith('$basispfad/')) {
+          r.response.statusCode = 404;
+          await r.response.close();
+          return;
+        }
+        path = path.substring(basispfad.length);
+      }
       final body = await const Utf8Decoder(allowMalformed: true).bind(r).join();
       String answer;
       if (path == '/login/index.php') {
         if (r.method == 'POST' || r.uri.queryParameters.containsKey('testsession')) {
-          r.response.redirect(Uri.parse(r.method == 'POST' ? '/login/index.php?testsession=1' : '/my/'), status: 303);
+          r.response.redirect(Uri.parse('$basispfad${r.method == 'POST' ? '/login/index.php?testsession=1' : '/my/'}'), status: 303);
           await r.response.close();
           return;
         }
@@ -1382,6 +1394,9 @@ void main() {
           addTearDown(() => target.server.close(force: true));
         }
         final newAddress = target.basis.replace(path: otherInstallationPath ? '/anderes-moodle' : '');
+        // Das Doppel antwortet jetzt unter dem anderen Pfad, wie eine zweite
+        // Installation (E40): Der Basispfad gehört zur Instanz.
+        if (otherInstallationPath) target.basispfad = '/anderes-moodle';
         profile = profile.copyWith(adresse: newAddress.toString());
         moodle = await MoodleZugang.fuerTest(Protokoll(), newAddress, benutzer: 'e.mustermann', passwort: 'test');
         await startService();

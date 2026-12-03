@@ -24,9 +24,10 @@ void main() {
   var logoutZiel = '/login/index.php';
   var sesskeyAnzeigen = true;
 
-  const seite =
+  late String seite;
+  String vorlage() =>
       '<html><body>Sie sind bereits angemeldet.<script>'
-      'M.cfg = {"wwwroot":"x","sesskey":"abc123","userId":42};</script></body></html>';
+      'M.cfg = {"wwwroot":"$basis","sesskey":"abc123","userId":42};</script></body></html>';
   const formular =
       '<html><input name="logintoken" value="t"><script>M.cfg = {"sesskey":"gast","userId":0};</script></html>';
 
@@ -37,6 +38,7 @@ void main() {
     sesskeyAnzeigen = true;
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     basis = Uri.parse('http://127.0.0.1:${server.port}');
+    seite = vorlage();
     server.listen((req) async {
       await req.drain<void>();
       // Die Anfragen des Sitzungswächters (sso_sitzung_test.dart) zählen hier nicht.
@@ -109,6 +111,22 @@ void main() {
     expect(log(), isNot(contains('gut')));
     expect(log(), isNot(contains('abc123')));
     expect(log(), isNot(contains('MoodleSession')));
+  });
+
+  test('nennt Moodle eine andere Adresse als die eingegebene, gilt die Sitzung nicht (E40)', () async {
+    seite = seite.replaceFirst('$basis', 'https://andere.schule.example');
+    await expectLater(anmelden(), throwsA(isA<MoodleFehler>()));
+    expect(zugang.angemeldet, isFalse);
+    expect(log(), contains('SSO-Anmeldung fehlgeschlagen'));
+  });
+
+  test('eine Adresse mit Unterordner bricht ab, bevor ein Browser aufgeht (E40)', () async {
+    final starter = FakeAnmeldeStarter(cookies: const {}, skript: (_) {});
+    await expectLater(
+      zugang.ssoAnmelden('https://moodle.schule.example/schule', starter: starter),
+      throwsA(isA<MoodleFehler>().having((e) => e.meldung, 'meldung', contains('Unterordner'))),
+    );
+    expect(log(), isNot(contains('SSO-Anmeldung gestartet')));
   });
 
   test('wirft Moodle die Sitzung weg, ist die Anmeldung gescheitert und nichts bleibt', () async {

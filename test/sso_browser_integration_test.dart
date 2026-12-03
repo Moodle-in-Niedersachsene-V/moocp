@@ -101,7 +101,7 @@ class _Moodle {
       if (drin) {
         html(
           '<html><body>Sie sind bereits angemeldet.<script>'
-          'M.cfg = {"sesskey":"abc123","userId":42};</script></body></html>',
+          'M.cfg = {"wwwroot":"$basis","sesskey":"abc123","userId":42};</script></body></html>',
         );
       } else {
         var g = sitzung;

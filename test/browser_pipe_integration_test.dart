@@ -8,6 +8,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/moodle/bildschirmfoto.dart';
 import 'package:moocp/moodle/cdp_pipe.dart';
+import 'package:moocp/moodle/instanzadresse.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:moocp/plattform/browser_start.dart';
@@ -69,15 +70,15 @@ void main() {
     addTearDown(() => ordner.deleteSync(recursive: true));
     final geholt = <String>[];
     final a = await aufnehmen(
-      basis: Uri.parse('https://moodle.schule.example/'),
+      basis: Instanzadresse.ausEingabe('https://moodle.schule.example/')!,
       holen: (methode, uri, {required seiten, rumpf, dokument = false}) async {
         geholt.add('$methode $uri');
         const html = '<html><body><div id="region-main"><div class="generalbox center">'
             '<p>Muster GmbH</p><img src="https://fremd.example/x.png"></div></div></body></html>';
-        return Antwort(200, uri, Uint8List.fromList(utf8.encode(html)), 'text/html');
+        return Antwort(200, Uri.parse(uri), Uint8List.fromList(utf8.encode(html)), 'text/html');
       },
       protokoll: Protokoll(),
-      adresse: Uri.parse('https://moodle.schule.example/mod/page/view.php?id=7'),
+      pfad: '/mod/page/view.php?id=7',
       inhalt: ('#region-main .generalbox.center', null),
       arbeitsordner: ordner.path,
       browserWahl: ('Chrome', browser!),

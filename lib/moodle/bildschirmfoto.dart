@@ -66,6 +66,7 @@ import 'browser_sitzung.dart';
 import 'browserliste.dart';
 import 'cdp_pipe.dart';
 import 'formular_schreiben.dart';
+import 'instanzadresse.dart';
 import 'kurs.dart';
 import 'moodle_zugang.dart';
 import 'sperrliste.dart';
@@ -344,25 +345,41 @@ class Aufnahme {
   String formeln = '';
 }
 
-/// Die Anfrage des Browsers an Moodle über die App ([MoodleZugang.fuerBrowser]).
+/// Eine Anfrage des Browsers für Protokoll und Freigabe: eine Adresse der
+/// Instanz als Moodle-Pfad ohne Werte ([adresseOhneWerte]); alles außerhalb
+/// (auch derselbe Rechner unter anderem Port oder Ordner) mit Rechner und
+/// Pfad, wie ein fremder Rechner. Nur zum Zeigen, die Entscheidung fällt in
+/// [browserPruefen].
+String _browserAdresseZeigen(Instanzadresse instanz, String url) {
+  final eigen = instanz.relativ(url);
+  final e = eigen == null ? null : Uri.tryParse(eigen);
+  if (e != null) return adresseOhneWerte(e);
+  final u = Uri.tryParse(url);
+  return '${u?.host ?? ''}${u?.path ?? ''}';
+}
+
+/// Die Anfrage des Browsers an Moodle über die App ([MoodleZugang.fuerBrowser]):
+/// die Adresse roh als Text, wie der Browser sie nennt.
 typedef BrowserHolen = Future<Antwort> Function(
   String methode,
-  Uri uri, {
+  String adresse, {
   required Set<String> seiten,
   String? rumpf,
   bool dokument,
 });
 
-/// Nimmt [adresse] auf. [starter] und [browserWahl] sind für Tests
+/// Nimmt die Seite mit dem Moodle-Pfad [pfad] der Instanz [basis] auf (E40:
+/// der Basispfad kommt über [Instanzadresse.absolut] davor, jede Anfrage
+/// des Browsers geht roh an [browserPruefen]). [starter] und [browserWahl] sind für Tests
 /// austauschbar (ein nachgebauter Browser statt des echten); [abbruch]
 /// erfüllt sich, wenn der Client nicht mehr wartet: Dann endet der Browser
 /// sofort. [anlaufgrenze] ist die Zeit, in der der Browser auf seine Pipe
 /// antworten muss.
 Future<Aufnahme> aufnehmen({
-  required Uri basis,
+  required Instanzadresse basis,
   required BrowserHolen holen,
   required Protokoll protokoll,
-  required Uri adresse,
+  required String pfad,
   required (String, String?) inhalt,
   required String arbeitsordner,
   bool druck = false,
@@ -419,8 +436,9 @@ Future<Aufnahme> aufnehmen({
     final cdp = await browserSeiteAnhaengen(pipe, browser, anlaufgrenze);
 
     final a = Aufnahme()..browser = browser;
-    // Als Seite nur die aufgenommene und ihre Umleitungen (browserliste.dart).
-    final seiten = {adresse.toString()};
+    // Als Seite nur die aufgenommene und ihre Umleitungen, als Moodle-Pfade
+    // (browserliste.dart).
+    final seiten = {pfad};
     String? mathjax;
     var laufend = 0;
     var zuletzt = DateTime.now();
@@ -434,14 +452,16 @@ Future<Aufnahme> aufnehmen({
       final id = e['requestId'];
       final req = (e['request'] as Map).cast<String, dynamic>();
       final methode = '${req['method']}';
-      final uri = Uri.parse('${req['url']}');
+      // Roh, wie der Browser sie nennt: nie erst durch Uri.parse
+      // (instanzadresse.dart).
+      final url = '${req['url']}';
       final dokument = e['resourceType'] == 'Document';
       final rumpf = req['postData'] as String?;
       try {
         final (weg, grund) = browserPruefen(
           methode,
-          uri,
-          basis: basis,
+          url,
+          instanz: basis,
           seiten: seiten,
           dokument: dokument,
           rumpf: rumpf,
@@ -451,16 +471,15 @@ Future<Aufnahme> aufnehmen({
           case BrowserWeg.direkt:
             if (grund != 'eingebettet') {
               a.direkt++;
+              final u = Uri.tryParse(url);
               protokoll.eintrag(
                 Art.moodle,
-                'Browser direkt: $methode ${uri.host}${uri.path} ($grund)',
+                'Browser direkt: $methode ${u?.host}${u?.path} ($grund)',
               );
             }
             await netz.senden('Fetch.continueRequest', {'requestId': id});
           case BrowserWeg.gesperrt:
-            final wo = uri.host == basis.host
-                ? adresseOhneWerte(uri)
-                : '${uri.host}${uri.path}';
+            final wo = _browserAdresseZeigen(basis, url);
             final zaehlt = veraendertBild(grund, e['resourceType'] as String?);
             if (zaehlt) a.gesperrt.add('$methode $wo ($grund)');
             // Ein Treffer der Sperrliste ist ein Schutzfall und steht so da.
@@ -484,7 +503,7 @@ Future<Aufnahme> aufnehmen({
           case BrowserWeg.ueberApp:
             final r = await holen(
               methode,
-              uri,
+              url,
               seiten: seiten,
               rumpf: rumpf,
               dokument: dokument,
@@ -493,7 +512,8 @@ Future<Aufnahme> aufnehmen({
             if (dokument) {
               mathjax ??= mathjaxQuelle(r.text);
               // Die Fragenvorschau leitet auf sich selbst mit previewid um.
-              if (r.ort != null) seiten.add(uri.resolve(r.ort!).toString());
+              final ziel = r.ort == null ? null : r.moodlePfadVon(r.ort!);
+              if (ziel != null) seiten.add(ziel);
             }
             final typ = r.inhaltstyp ?? 'application/octet-stream';
             final text =
@@ -524,8 +544,9 @@ Future<Aufnahme> aufnehmen({
         // unterwegs war (etwa eine Schrift), braucht keine Antwort mehr.
         if (fertig) return;
         final grund = x is MoodleFehler ? x.meldung : '${x.runtimeType}';
-        if (!a.gesperrt.any((g) => g.contains(uri.path))) {
-          a.gesperrt.add('$methode ${adresseOhneWerte(uri)} ($grund)');
+        final wo = _browserAdresseZeigen(basis, url);
+        if (!a.gesperrt.any((g) => g.contains(wo.split('?').first))) {
+          a.gesperrt.add('$methode $wo ($grund)');
         }
         try {
           await netz.senden('Fetch.failRequest', {
@@ -576,7 +597,7 @@ Future<Aufnahme> aufnehmen({
       await cdp.senden('Page.addScriptToEvaluateOnNewDocument', {
         'source': _elementFehlerSammeln,
       });
-      await cdp.senden('Page.navigate', {'url': adresse.toString()});
+      await cdp.senden('Page.navigate', {'url': basis.absolut(pfad)});
       await geladen.future.timeout(
         const Duration(seconds: 90),
         onTimeout: () =>
@@ -778,16 +799,17 @@ Future<String> bildschirmfoto(
     throw MoodleFehler('cmid oder frage mit sammlung angeben.');
   }
   protokoll.eintrag(Art.info, 'Bildschirmfoto: $seite -- Grund: $wozu');
-  final adresse = moodle.basis!.resolve(pfad);
+  final instanz = moodle.instanz!;
+  final adresse = Uri.parse(instanz.absolut(pfad));
   final name =
       '${frage != null ? 'frage-$frage' : 'cm-$cmid'}${kapitel == null ? '' : '-kapitel-$kapitel'}'
       '${wikiseite == null ? '' : '-seite-$wikiseite'}${druck ? '-druck' : ''}';
   return aufnahmeAnbieten(
     aufnahme: () => aufnehmen(
-      basis: moodle.basis!,
+      basis: instanz,
       holen: moodle.fuerBrowser,
       protokoll: protokoll,
-      adresse: adresse,
+      pfad: pfad,
       inhalt: _inhalt[ansicht]!,
       arbeitsordner: arbeitsordner,
       druck: druck,

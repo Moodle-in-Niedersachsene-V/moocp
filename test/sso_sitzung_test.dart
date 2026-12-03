@@ -32,9 +32,10 @@ void main() {
   var dienstAlsUmleitung = false;
   var touchAbgelaufen = false;
 
-  const seite =
+  late String seite;
+  String vorlage() =>
       '<html><body>Sie sind bereits angemeldet.<script>'
-      'M.cfg = {"wwwroot":"x","sesskey":"abc123","userId":42};</script></body></html>';
+      'M.cfg = {"wwwroot":"$basis","sesskey":"abc123","userId":42};</script></body></html>';
   const formular =
       '<html><input name="logintoken" value="t"><script>M.cfg = {"sesskey":"gast","userId":0};</script></html>';
 
@@ -50,6 +51,7 @@ void main() {
     zeit = FakeZeit();
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     basis = Uri.parse('http://127.0.0.1:${server.port}');
+    seite = vorlage();
     server.listen((req) async {
       final rumpf = await utf8.decodeStream(req);
       anfragen.add('${req.method} ${req.uri.path}');

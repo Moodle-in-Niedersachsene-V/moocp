@@ -30,6 +30,8 @@ class _Doppel {
   bool ruecklesenAbbrechen = false;
   /// Moodle antwortet mit einem Formularfehler statt mit einer Umleitung.
   bool formularAblehnen = false;
+  /// Moodle leitet nach dem Speichern hierhin um, roh im Location-Kopf.
+  String? umleitenNach;
 
   static const benutzer = 'e.mustermann';
   static const passwort = 'test-geheim-23';
@@ -117,6 +119,13 @@ class _Doppel {
       if (antwortAbbrechen) {
         final socket = await r.response.detachSocket(writeHeaders: false);
         socket.destroy();
+        return;
+      }
+      if (umleitenNach != null) {
+        r.response
+          ..statusCode = HttpStatus.seeOther
+          ..headers.set('location', umleitenNach!);
+        await r.response.close();
         return;
       }
       return _umleiten(r, '/course/view.php?id=12');
@@ -326,6 +335,27 @@ void main() {
     final status = await aendernStatus(zugang, vorgang: nummer, arbeitsordner: arbeitsordner.path);
     expect(status, contains('verified: false'));
     expect(status, contains('Ausgangsstand unverändert'));
+    expect(doppel.speichern, hasLength(1));
+  });
+
+  test('Umleitung aus der Instanz nach dem POST: nicht gefolgt, Ausgang offen, Objekt gesperrt (E37, E40)', () async {
+    final ordner = await geaendertStarten();
+    doppel.umleitenNach = 'https://fremd.example/course/view.php?id=12';
+    final ergebnis = aendern(zugang, freigaben, ordner: ordner, arbeitsordner: arbeitsordner.path);
+    await aufFreigabe();
+    freigaben.entscheiden(true);
+    // Kein AnfrageGesperrt („Moodle hat nichts gesehen"), das den Vorgang
+    // verwürfe: Moodle hat das Formular gesehen, der Ausgang ist offen.
+    final bericht = await ergebnis;
+    expect(bericht, contains('Ausgang unklar (verified: false)'));
+    expect(bericht, contains('außerhalb dieser Moodle-Instanz um; nicht gefolgt'));
+    expect(doppel.speichern, hasLength(1));
+    // Der Vorgang ist nicht verworfen: Ein zweites aendern schreibt nicht,
+    // sondern verweist auf aendern_status.
+    doppel.umleitenNach = null;
+    await formularLesen(zugang, Formularziel.aktivitaet(101), arbeitsordner.path);
+    final wiederholt = await aendern(zugang, freigaben, ordner: ordner, arbeitsordner: arbeitsordner.path);
+    expect(wiederholt, contains('aendern_status'));
     expect(doppel.speichern, hasLength(1));
   });
 

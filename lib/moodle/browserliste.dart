@@ -35,6 +35,7 @@
 
 import 'dart:convert';
 
+import 'instanzadresse.dart';
 import 'sperrliste.dart';
 
 enum BrowserWeg {
@@ -183,32 +184,47 @@ bool veraendertBild(String grund, String? art) =>
     grund != nichtAufDerListe ||
     const {'Stylesheet', 'Image', 'Font', 'Media'}.contains(art);
 
-/// Entscheidet über eine Anfrage des Browsers. [dokument]: eine Seite, keine
-/// Datei in ihr. [basis]: die Moodle-Instanz der Sitzung. [seiten]: die
-/// Adressen, die als Seite geladen werden dürfen (die aufgenommene und ihre
-/// Umleitungsziele).
+/// Entscheidet über eine Anfrage des Browsers. [adresse]: die Adresse, wie
+/// der Browser sie nennt, als Text. [dokument]: eine Seite, keine Datei in
+/// ihr. [instanz]: die wwwroot der Sitzung (E40); [adresse] geht roh an
+/// [Instanzadresse.relativ], und jede Regel unten sieht nur den Moodle-Pfad
+/// ohne Basispfad. Was nicht zur Instanz gehört (anderer Rechner, Port oder
+/// Ordner, Benutzerkennung, Pfad nicht in Normalform), ist fremd; immer
+/// https, eine Testinstanz mit http hat hier keine eigenen Adressen.
+/// [seiten]: die Moodle-Pfade, die als Seite geladen werden dürfen (die
+/// aufgenommene und ihre Umleitungsziele).
 (BrowserWeg, String) browserPruefen(
   String methode,
-  Uri uri, {
-  required Uri basis,
+  String adresse, {
+  required Instanzadresse instanz,
   required Set<String> seiten,
   bool dokument = false,
   String? rumpf,
   String? mathjax,
 }) {
-  if (uri.scheme == 'data' || uri.scheme == 'blob') {
+  if (RegExp('^(data|blob):', caseSensitive: false).hasMatch(adresse)) {
     return (BrowserWeg.direkt, 'eingebettet');
   }
-  if (uri.host != basis.host || uri.scheme != 'https') {
-    final a = uri.toString();
+  final eigen = instanz.schema == 'https' ? instanz.relativ(adresse) : null;
+  final Uri? uri;
+  try {
+    uri = eigen == null ? null : Uri.parse(eigen);
+  } on FormatException {
+    return (BrowserWeg.gesperrt, 'Adresse nicht lesbar');
+  }
+  if (uri == null) {
     if (!dokument &&
         methode == 'GET' &&
         mathjax != null &&
-        a.startsWith(mathjax) &&
-        !a.contains('..')) {
+        adresse.startsWith(mathjax) &&
+        !adresse.contains('..')) {
       return (BrowserWeg.direkt, 'MathJax');
     }
-    return (BrowserWeg.gesperrt, 'fremder Rechner');
+    // Derselbe Rechner nur für den Text des Grundes, nicht zur Entscheidung.
+    return (
+      BrowserWeg.gesperrt,
+      Uri.tryParse(adresse)?.host.toLowerCase() == instanz.host ? 'außerhalb der Moodle-Instanz' : 'fremder Rechner',
+    );
   }
   final regel = sperrregel(uri);
   if (regel != null) {
@@ -222,7 +238,7 @@ bool veraendertBild(String grund, String? art) =>
     if (methode != 'GET' || a == null) {
       return (BrowserWeg.gesperrt, 'keine erlaubte Ansicht');
     }
-    return seiten.contains(uri.toString())
+    return seiten.contains(eigen)
         ? (BrowserWeg.ueberApp, a)
         : (BrowserWeg.gesperrt, 'nicht die aufgenommene Seite');
   }

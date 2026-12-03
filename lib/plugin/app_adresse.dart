@@ -1187,7 +1187,17 @@ class AppAdresse {
     }
     var ende = r;
     String? nichtGelesen;
-    final ziel = moodle.umleitungsziel(r);
+    // Auch eine Umleitung aus der Instanz hinaus ist nach dem POST kein
+    // Fehler des Schreibvorgangs: Gesendet ist schon, das Plugin muss das
+    // erfahren und darf nicht wiederholen (E36, E37). Gefolgt wird ihr nie.
+    Uri? ziel;
+    try {
+      ziel = moodle.umleitungsziel(r);
+    } on MoodleFehler catch (x) {
+      nichtGelesen =
+          'Geschrieben ist schon: Der Schreibvorgang ist gesendet, Moodle hat mit einer Umleitung geantwortet. '
+          'Ihr Ziel liegt außerhalb dieser Moodle-Instanz; moocp folgt ihr nicht. ${x.meldung}';
+    }
     if (ziel != null && !aufruf.vorbei) {
       try {
         ende = await moodle.lesenAls(

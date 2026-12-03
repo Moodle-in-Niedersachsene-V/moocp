@@ -43,6 +43,7 @@ import '../testschalter.dart';
 import 'anmelde_browser.dart' show AnmeldeBrowserStarter;
 import 'anmeldeseite.dart';
 import 'browserliste.dart';
+import 'instanzadresse.dart';
 import 'sicherung_regeln.dart';
 import 'wiederherstellung_regeln.dart';
 import 'sperrliste.dart';
@@ -207,9 +208,31 @@ class Antwort {
     this.inhaltstyp, {
     this.ort,
     this.schutz,
-  });
+    String? pfad,
+    this.instanz,
+  }) : pfad = pfad ?? (adresse.hasQuery ? '${adresse.path}?${adresse.query}' : adresse.path);
   final int status;
+
+  /// Die ganze Adresse, die gefragt wurde, mit dem Basispfad der Instanz.
   final Uri adresse;
+
+  /// Der Moodle-Pfad von [adresse] (Pfad und Query ohne Basispfad, roh wie
+  /// gesendet), so wie die Listen und jeder Vergleich mit einem Skript ihn
+  /// sehen. Ohne Angabe (Antworten aus Tests) aus [adresse] gebildet.
+  final String pfad;
+
+  /// Die Instanz, die geantwortet hat; null nur bei Antworten, die ohne sie
+  /// gebaut sind (Tests). Mit ihr bildet [moodlePfadVon] Adressen der Seite ab.
+  final Instanzadresse? instanz;
+
+  /// Der Moodle-Pfad einer Adresse, wie sie in dieser Antwort steht
+  /// (Location-Kopf, Formularziel, Link), roh als Text und gegen [pfad]
+  /// aufgelöst ([moodlePfadAufgeloest]); null, wenn sie nicht zur Instanz
+  /// gehört oder die Antwort keine Instanz kennt. Null heißt gesperrt.
+  String? moodlePfadVon(String roh) {
+    final i = instanz;
+    return i == null ? null : moodlePfadAufgeloest(i, pfad, roh);
+  }
   final Uint8List bytes;
   final String? inhaltstyp;
 
@@ -294,15 +317,40 @@ String? wertIn(Felder f, String name) {
 /// skills/moodle/references/drucken.md.
 bool druckaufbereitungErkannt(String html) => html.contains('ab-print-root');
 
-/// Der Pfad des Theme-Stylesheets einer Seite
-/// (`/theme/styles.php/<theme>/<revision>/all`), ohne Rechner. Die Revision ändert sich, wenn die
+/// Löst [roh], eine Adresse aus einer Antwort mit dem Moodle-Pfad [basis]
+/// (Location-Kopf, Formularziel, Link), zu einem Moodle-Pfad auf, ohne sie je
+/// durch Uri.parse zu schicken (instanzadresse.dart): Eine ganze Adresse und
+/// eine ab dem Rechner (`//…`) oder der Wurzel (`/…`) prüft
+/// [Instanzadresse.relativImInhalt]; eine relative (`edit.php`, `?id=3`, leer)
+/// wird an [basis] angehängt wie im Browser, aber ohne Punktsegmente
+/// aufzulösen, und dann ebenso geprüft – „..“ und „.“ lehnt die Prüfung ab.
+/// Null heißt fremd und damit gesperrt.
+String? moodlePfadAufgeloest(Instanzadresse instanz, String basis, String roh) {
+  final ohneAnker = roh.split('#').first;
+  if (ohneAnker.startsWith('/') || RegExp(r'^[A-Za-z][A-Za-z0-9+.-]*:').hasMatch(ohneAnker)) {
+    return instanz.relativImInhalt(roh);
+  }
+  final basisPfad = basis.split('?').first;
+  final String pfad;
+  if (ohneAnker.isEmpty) {
+    pfad = basis;
+  } else if (ohneAnker.startsWith('?')) {
+    pfad = '$basisPfad$ohneAnker';
+  } else {
+    pfad = '${basisPfad.substring(0, basisPfad.lastIndexOf('/') + 1)}$ohneAnker';
+  }
+  return instanz.relativ(instanz.absolut(pfad));
+}
+
+/// Der Moodle-Pfad des Theme-Stylesheets einer Seite
+/// (`/theme/styles.php/<theme>/<revision>/all`), ohne Rechner und ohne
+/// Basispfad. Die Adresse im `href` geht roh an [Instanzadresse.relativImInhalt]:
+/// Nur ein Stylesheet dieser Instanz zählt. Die Revision ändert sich, wenn die
 /// Administration die Caches leert; die App liest sie bei jeder Anmeldung neu.
-String? themeStylesheetIn(dom.Document doc) {
+String? themeStylesheetIn(dom.Document doc, Instanzadresse instanz) {
   for (final l in doc.querySelectorAll('link[rel="stylesheet"]')) {
-    final u = Uri.tryParse(l.attributes['href'] ?? '');
-    if (u != null && u.path.startsWith('/theme/styles.php/')) {
-      return u.hasQuery ? '${u.path}?${u.query}' : u.path;
-    }
+    final pfad = instanz.relativImInhalt(l.attributes['href'] ?? '');
+    if (pfad != null && pfad.startsWith('/theme/styles.php/')) return pfad;
   }
   return null;
 }
@@ -1940,7 +1988,15 @@ class MoodleZugang {
     );
   }
 
-  Uri? _basis;
+  /// Die wwwroot der Instanz (E40). Vor der ersten Anmeldung nur, was die
+  /// Lehrkraft eingegeben hat; [_wurzelBestaetigt] sagt, ob Moodle sie in
+  /// `M.cfg` bestätigt hat ([_anmeldeseiteErmitteln]).
+  Instanzadresse? _instanz;
+  bool _wurzelBestaetigt = false;
+
+  /// Ob eine wwwroot mit Basispfad gilt. Nur der Testzugang ([fuerTest])
+  /// erlaubt sie; [anmelden] lehnt sie ab, bevor das Passwort hinausgeht.
+  bool _basispfadErlaubt = false;
   String? _benutzer;
   String? _passwort;
   final Map<String, String> _cookies = {};
@@ -2002,8 +2058,13 @@ class MoodleZugang {
 
   /// Ein Zugang gegen eine lokale Testinstanz (Test-Doppel auf 127.0.0.1), mit
   /// derselben Anmeldung wie [anmelden], aber ohne die https-Pflicht. Der
-  /// einzige Weg, http zu erlauben; die Positivliste lässt http nur für genau
-  /// diese Adresse und diesen Port zu ([_schemeErlaubt]).
+  /// einzige Weg, http zu erlauben; die Prüfung vor dem Senden lässt http nur
+  /// für genau diese Adresse und diesen Port zu ([Instanzadresse.relativ]).
+  /// [basis] darf einen Basispfad tragen; nur hier, [anmelden] lehnt ihn noch
+  /// ab. Mit [wwwrootErmitteln] bestätigt die Anmeldung die wwwroot wie
+  /// [anmelden] über `M.cfg`; ohne gilt [basis] als bestätigt. Mit
+  /// [basispfadErlauben] false lehnt die Bestätigung einen Basispfad ab wie
+  /// [anmelden].
   ///
   /// Ohne den Bauschalter des Testbetriebs (testschalter.dart) wirft die Methode,
   /// bevor etwas geschieht -- im Release-Bau ohnehin, im Debug-Bau der
@@ -2017,9 +2078,12 @@ class MoodleZugang {
     String? schreibvorgaengeOrdner,
     Duration? antwortfrist,
     Duration? langsamAb,
+    bool wwwrootErmitteln = false,
+    bool basispfadErlauben = true,
   }) async {
     if (!testbetriebAktiv) throw StateError('Testzugang nur im Testbau verfügbar.');
-    if (basis.scheme != 'http' || basis.host != '127.0.0.1') {
+    final instanz = Instanzadresse.ausEingabe('$basis', http: true);
+    if (basis.scheme != 'http' || basis.host != '127.0.0.1' || instanz == null) {
       throw ArgumentError('Testzugang nur über http://127.0.0.1.');
     }
     final z = MoodleZugang(protokoll, schreibvorgaengeOrdner: schreibvorgaengeOrdner ??
@@ -2027,7 +2091,9 @@ class MoodleZugang {
     z._testInstanz = true;
     if (antwortfrist != null) z._antwortgrenze = antwortfrist;
     if (langsamAb != null) z._langsamAb = langsamAb;
-    z._basis = basis;
+    z._instanz = instanz;
+    z._wurzelBestaetigt = !wwwrootErmitteln;
+    z._basispfadErlaubt = basispfadErlauben;
     z._benutzer = benutzer;
     z._passwort = passwort;
     await z._anmelden();
@@ -2043,7 +2109,8 @@ class MoodleZugang {
     }
     return MoodleZugang(protokoll, schreibvorgaengeOrdner: schreibvorgaengeOrdner ?? p.join(Directory.systemTemp.path, 'moocp-test-schreibvorgaenge', 'ohne-anmeldung'))
       .._testInstanz = true
-      .._basis = basis;
+      .._instanz = Instanzadresse.ausEingabe('$basis', http: true)!
+      .._wurzelBestaetigt = true;
   }
 
   /// Der sesskey der Sitzung, mitgelesen aus jeder HTML-Antwort (M.cfg).
@@ -2077,7 +2144,14 @@ class MoodleZugang {
 
   /// Die SSO-Sitzung ist abgelaufen, die Neuanmeldung steht aus.
   bool get ssoAbgelaufen => _ssoErneuerung != null;
-  Uri? get basis => _basis;
+
+  /// Die wwwroot (Schema, Rechner, Port, Basispfad), sobald Moodle sie
+  /// bestätigt hat; vorher null. Ohne Basispfad dieselbe Uri wie ohne E40.
+  Uri? get basis => _wurzelBestaetigt ? _instanz?.wurzel : null;
+
+  /// Die bestätigte wwwroot als [Instanzadresse], zum Bilden und Abbilden von
+  /// Adressen; vorher null.
+  Instanzadresse? get instanz => _wurzelBestaetigt ? _instanz : null;
 
   /// Ob die Instanz die Druckaufbereitung „Aufgabenblatt-Druck" hat, gesehen
   /// auf der Anmeldeseite ([druckaufbereitungErkannt]).
@@ -2094,27 +2168,33 @@ class MoodleZugang {
   // Anmelden und Abmelden
   // ---------------------------------------------------------------------
 
+  /// Meldet an [adresse] an. Die Adresse wird roh gelesen
+  /// ([Instanzadresse.ausEingabe]); die wwwroot bestätigt Moodle selbst,
+  /// bevor das Passwort hinausgeht ([_anmeldeseiteErmitteln]).
   Future<void> anmelden(
     String adresse,
     String benutzer,
     String passwort,
   ) async {
-    final b = Uri.parse(adresse.trim());
-    if (b.scheme != 'https' || b.host.isEmpty) {
-      throw MoodleFehler('Die Moodle-Adresse muss mit https:// beginnen.');
+    final b = Instanzadresse.ausEingabe(adresse);
+    if (b == null) {
+      throw MoodleFehler(
+        RegExp(r'^\s*https://', caseSensitive: false).hasMatch(adresse)
+            ? 'Die Moodle-Adresse ist ungültig. Sie so eingeben, wie Moodle sie im Browser zeigt, '
+                'zum Beispiel https://moodle.schule.example.'
+            : 'Die Moodle-Adresse muss mit https:// beginnen.',
+      );
     }
     // Ohne Angaben gar nicht erst fragen: Jeder Fehlversuch zählt bei Moodle
     // gegen die Kontosperre -- und eine bestehende Sitzung ginge verloren.
     if (benutzer.trim().isEmpty || passwort.isEmpty) {
       throw MoodleFehler('Benutzername und Passwort eingeben.');
     }
-    _basis = Uri(
-      scheme: b.scheme,
-      host: b.host,
-      port: b.hasPort ? b.port : null,
-    );
     // Wer jetzt mit Passwort anmeldet, beendet das Warten auf eine SSO-Anmeldung.
     if (_ssoErneuerung != null) abmelden(stillschweigend: true);
+    _instanz = b;
+    _wurzelBestaetigt = false;
+    _basispfadErlaubt = false;
     _benutzer = benutzer.trim();
     _passwort = passwort;
     try {
@@ -2132,13 +2212,37 @@ class MoodleZugang {
   /// laufende Anmeldung oder Sitzung eines Profils (Adresse, Cookies,
   /// sesskey, Stylesheet) bleibt unberührt, auch wenn beides gleichzeitig läuft.
   static Future<Anmeldeseite> anmeldeseitePruefen(Protokoll protokoll, String adresse) async {
-    final b = Uri.parse(adresse.trim());
-    if (b.scheme != 'https' || b.host.isEmpty) {
-      throw MoodleFehler('Die Moodle-Adresse muss mit https:// beginnen.');
-    }
-    final z = MoodleZugang(protokoll)
-      .._basis = Uri(scheme: b.scheme, host: b.host, port: b.hasPort ? b.port : null);
+    final z = MoodleZugang(protokoll).._instanz = _ssoWurzel(adresse);
     return z.anmeldeseiteLesen();
+  }
+
+  /// Die Instanz zu [adresse] für die Wege der SSO-Anmeldung (E41), die ohne
+  /// Passwort die wwwroot nicht vorab bestätigen können: die Wurzel des
+  /// Rechners. Eine Seite unter `/login` darf mit eingegeben sein; jeder andere
+  /// Ordner bricht ab, statt eine andere Instanz an der Wurzel zu fragen (E40).
+  static Instanzadresse _ssoWurzel(String adresse) {
+    final b = Instanzadresse.ausEingabe(adresse);
+    if (b == null) {
+      throw MoodleFehler('Die Moodle-Adresse muss mit https:// beginnen und so aussehen, wie Moodle sie im Browser zeigt.');
+    }
+    if (b.basispfad.isNotEmpty && b.basispfad != '/login' && !b.basispfad.startsWith('/login/')) {
+      throw MoodleFehler('Moodle in einem Unterordner unterstützt moocp noch nicht.');
+    }
+    return Instanzadresse.ausEingabe('${b.wurzel.replace(path: '')}')!;
+  }
+
+  /// Die Anmeldeseite, wenn [r] statt ihrer eine Umleitung ist; sonst null. Das
+  /// Ziel dient nur der Einordnung und der Meldung, gefragt wird es nie.
+  static Anmeldeseite? _alsWeiterleitung(Antwort r) {
+    final ort = r.ort;
+    if (r.status < 300 || r.status >= 400 || ort == null) return null;
+    final Uri ziel;
+    try {
+      ziel = r.adresse.resolve(ort);
+    } on FormatException {
+      return null;
+    }
+    return Anmeldeseite.ausUmleitung(r.adresse, ziel);
   }
 
   /// Liest `/login/index.php` der gesetzten Instanz genau einmal, ohne eine
@@ -2148,17 +2252,17 @@ class MoodleZugang {
   /// ([anmeldeseitePruefen]): Die Antwort setzt Cookies (Gastsitzung) in
   /// dessen Sitzung. Dient nur Vorschlägen und Meldungen (E41).
   Future<Anmeldeseite> anmeldeseiteLesen() async {
-    if (_basis == null) throw NichtAngemeldet();
+    if (_instanz == null) throw NichtAngemeldet();
     final Antwort r;
     try {
       r = await _roh('GET', _adresse('/login/index.php'));
     } on SchutzPruefung {
       throw MoodleNichtErreichbar(_schutzBeiAnmeldung);
     }
-    final ziel = _umleitung(r);
+    final umgeleitet = _alsWeiterleitung(r);
     final Anmeldeseite seite;
-    if (ziel != null) {
-      seite = Anmeldeseite.ausUmleitung(r.adresse, ziel);
+    if (umgeleitet != null) {
+      seite = umgeleitet;
       if (!seite.leitetAufSsoWeiter) {
         throw MoodleFehler('Die Anmeldeseite leitet innerhalb von Moodle weiter (Status ${r.status}); die Anmeldeart ist so nicht zu erkennen.');
       }
@@ -2172,8 +2276,8 @@ class MoodleZugang {
     protokoll.eintrag(
       Art.info,
       seite.leitetAufSsoWeiter
-          ? 'Anmeldeseite von ${_basis!.host}: leitet sofort weiter (${seite.weiterleitung!.art.name})'
-          : 'Anmeldeseite von ${_basis!.host}: ${seite.optionen.length} SSO-Knöpfe'
+          ? 'Anmeldeseite von ${_instanz!.host}: leitet sofort weiter (${seite.weiterleitung!.art.name})'
+          : 'Anmeldeseite von ${_instanz!.host}: ${seite.optionen.length} SSO-Knöpfe'
               '${seite.optionen.isEmpty ? '' : ' (${seite.optionen.map((o) => o.art.name).join(', ')})'}'
               ', Anmeldeformular ${seite.hatFormular ? 'da' : 'fehlt'}',
     );
@@ -2190,21 +2294,12 @@ class MoodleZugang {
     required AnmeldeBrowserStarter starter,
     Future<void>? abbruch,
   }) async {
-    final b = Uri.parse(adresse.trim());
-    if (b.scheme != 'https' || b.host.isEmpty) {
-      throw MoodleFehler('Die Moodle-Adresse muss mit https:// beginnen.');
-    }
-    final neu = Uri(
-      scheme: b.scheme,
-      host: b.host,
-      port: b.hasPort ? b.port : null,
-    );
+    final neu = _ssoWurzel(adresse);
     // Eine andere Instanz als die, auf deren Anmeldung Aufrufe warten: Diese
     // Aufrufe warten nicht länger auf sie.
-    if (_ssoErneuerung != null && (neu.host != _basis?.host || neu.port != _basis?.port)) {
-      abmelden(stillschweigend: true);
-    }
-    _basis = neu;
+    if (_ssoErneuerung != null && neu != _instanz) abmelden(stillschweigend: true);
+    if (neu != _instanz) _wurzelBestaetigt = false;
+    _instanz = neu;
     await _ssoDurchfuehren(starter, abbruch);
   }
 
@@ -2215,7 +2310,7 @@ class MoodleZugang {
     Future<void>? abbruch,
     Duration frist = ssoFristStandard,
   }) {
-    if (!_testInstanz || _basis == null) {
+    if (!_testInstanz || _instanz == null) {
       throw StateError('Nur für den Testzugang.');
     }
     return _ssoDurchfuehren(starter, abbruch, frist: frist);
@@ -2233,7 +2328,7 @@ class MoodleZugang {
     // sieht die App hier nicht und schreibt sie nie ins Protokoll (A4, E11).
     protokoll.eintrag(
       Art.anmeldung,
-      'SSO-Anmeldung gestartet (${_basis!.host})',
+      'SSO-Anmeldung gestartet (${_instanz!.host})',
     );
     // Läuft schon ein Aufruf in Wartestellung, weil die Sitzung abgelaufen ist,
     // bleibt er in Wartestellung: Er wartet auf genau diese Anmeldung, und ein
@@ -2242,7 +2337,7 @@ class MoodleZugang {
     abmelden(stillschweigend: true, wartendeBehalten: erneuerung);
     try {
       final cookies = await ssoBrowserAnmelden(
-        basis: _basis!,
+        basis: _instanz!.wurzel,
         starter: starter,
         abbruch: abbruch,
         frist: frist,
@@ -2258,7 +2353,7 @@ class MoodleZugang {
       _waechterStarten();
       protokoll.eintrag(
         Art.anmeldung,
-        'SSO-Anmeldung abgeschlossen: angemeldet bei ${_basis!.host}',
+        'SSO-Anmeldung abgeschlossen: angemeldet bei ${_instanz!.host}',
       );
     } on SsoAbgebrochen catch (e) {
       abmelden(stillschweigend: true, wartendeBehalten: erneuerung);
@@ -2312,8 +2407,12 @@ class MoodleZugang {
         'dabei bis auf eine Seite von Moodle warten.',
       );
     }
+    // Die wwwroot bestätigt Moodle auf derselben Seite (E40): Ohne Passwort
+    // geschieht das hier, bevor die Sitzung gilt.
+    if (_gemeldeteWurzel(r, _instanz!) != _instanz) throw MoodleFehler(_wwwrootPasstNicht);
+    _wurzelBestaetigt = true;
     _druckaufbereitung = druckaufbereitungErkannt(r.text);
-    _themeStylesheet = themeStylesheetIn(html_parser.parse(r.text));
+    _themeStylesheet = themeStylesheetIn(html_parser.parse(r.text), _instanz!);
   }
 
   /// Meldet ab. Eine SSO-Sitzung beendet es auch in Moodle (mit dem sesskey);
@@ -2322,7 +2421,7 @@ class MoodleZugang {
   /// kein Grund, die Sitzung hier zu behalten.
   Future<void> abmeldenInMoodle() async {
     // Bei abgelaufener Sitzung gibt es in Moodle nichts mehr abzumelden.
-    if (_sso && _angemeldet && _ssoErneuerung == null && _basis != null) {
+    if (_sso && _angemeldet && _ssoErneuerung == null && _instanz != null) {
       final key = _sesskey;
       if (key != null) {
         try {
@@ -2388,9 +2487,10 @@ class MoodleZugang {
     _angemeldet = false;
 
     // 1. Anmeldeseite: setzt das Sitzungs-Cookie und liefert den logintoken.
+    //    Beim ersten Mal bestätigt sie auch die wwwroot (_anmeldeseiteErmitteln).
     final Antwort seite;
     try {
-      seite = await _roh('GET', _adresse('/login/index.php'));
+      seite = _wurzelBestaetigt ? await _roh('GET', _adresse('/login/index.php')) : await _anmeldeseiteErmitteln();
     } on SchutzPruefung {
       // Das Passwort ist noch nicht gesendet: kein Fehlversuch (_neuAnmelden).
       throw MoodleNichtErreichbar(_schutzBeiAnmeldung);
@@ -2399,10 +2499,7 @@ class MoodleZugang {
     // weiter oder gibt es kein Formular, ist die Passwort-Anmeldung hier der
     // falsche Weg -- das sagt die Meldung, statt „fehlt das Formular“ oder
     // eines Fehlers wegen eines fremden Rechners.
-    final umleitungSeite = _umleitung(seite);
-    final erkannt = umleitungSeite != null
-        ? Anmeldeseite.ausUmleitung(seite.adresse, umleitungSeite)
-        : Anmeldeseite.ausText(seite.adresse, seite.text);
+    final erkannt = _alsWeiterleitung(seite) ?? Anmeldeseite.ausText(seite.adresse, seite.text);
     final doc = html_parser.parse(seite.text);
     final token = doc
         .querySelector('input[name="logintoken"]')
@@ -2423,7 +2520,7 @@ class MoodleZugang {
     // Die Anmeldeseite ist die einzige ganze Seite, die hier ohnehin geladen
     // wird; nachzusehen kostet keine weitere Anfrage.
     final druck = druckaufbereitungErkannt(seite.text);
-    final stylesheet = themeStylesheetIn(doc);
+    final stylesheet = themeStylesheetIn(doc, _instanz!);
 
     // 2. Formular senden. Moodle antwortet bei Erfolg mit einer Umleitung auf
     //    /login/index.php?testsession=…, bei Misserfolg wieder auf die
@@ -2447,10 +2544,19 @@ class MoodleZugang {
       // zählt wie ein Fehlversuch, nicht wie „nicht erreichbar" (_neuAnmelden).
       throw MoodleFehler(e.meldung);
     }
-    final ziel = _umleitung(r);
+    // Eine Umleitung aus der Instanz hinaus ist hier kein Fehler wie sonst:
+    // Das Passwort ist schon gesendet. Sie zählt wie ein abgelehntes Passwort
+    // (E7), damit ein gespeichertes verworfen und nicht beim nächsten Start
+    // noch einmal versucht wird. Gefolgt wird ihr nie.
+    String? ziel;
+    try {
+      ziel = _umleitung(r);
+    } on MoodleFehler {
+      ziel = null;
+    }
     if (ziel == null ||
-        ziel.path != '/login/index.php' ||
-        !ziel.queryParameters.containsKey('testsession')) {
+        !_istAnmeldeseite(ziel) ||
+        !_alsUri(ziel).queryParameters.containsKey('testsession')) {
       protokoll.eintrag(Art.anmeldung, 'Anmeldung fehlgeschlagen');
       throw MoodleAnmeldungAbgelehnt(
         'Anmeldung fehlgeschlagen. Benutzername oder Passwort prüfen.'
@@ -2462,7 +2568,7 @@ class MoodleZugang {
     //    auf die Startseite um. Der wird NICHT gefolgt -- das Dashboard
     //    enthält Daten, die hier niemand braucht.
     try {
-      r = await _roh('GET', ziel);
+      r = await _roh('GET', _adresse(ziel));
     } on SchutzPruefung {
       // Das Passwort ist hier schon angenommen (Moodle hat auf testsession
       // umgeleitet); der Schutzdienst hält nur den letzten Schritt an. Das ist
@@ -2472,7 +2578,7 @@ class MoodleZugang {
       throw MoodleNichtErreichbar(_schutzBeimLetztenSchritt);
     }
     final weiter = _umleitung(r);
-    if (weiter == null || weiter.path == '/login/index.php') {
+    if (weiter == null || _istAnmeldeseite(weiter)) {
       protokoll.eintrag(
         Art.anmeldung,
         'Anmeldung fehlgeschlagen (Sitzung nicht bestätigt)',
@@ -2482,7 +2588,7 @@ class MoodleZugang {
       );
     }
     _angemeldet = true;
-    protokoll.eintrag(Art.anmeldung, 'Angemeldet bei ${_basis!.host}');
+    protokoll.eintrag(Art.anmeldung, 'Angemeldet bei ${_instanz!.host}');
     if (druck != _druckaufbereitung || !_druckGemeldet) {
       protokoll.eintrag(
         Art.info,
@@ -2511,6 +2617,87 @@ class MoodleZugang {
           'den Browser-Knopf darunter verwenden.'
       : 'Diese Moodle-Instanz hat auf der Anmeldeseite kein Formular für Benutzername und Passwort, '
           'nur ${a.optionen.map((o) => '„${o.name}“').join(', ')}. Den Browser-Knopf darunter verwenden.';
+
+  /// Die Anmeldeseite beim ersten Anmelden, und mit ihr die wwwroot (E40).
+  /// Die Lehrkraft gibt die Adresse ein, wie sie sie kennt -- mit oder ohne
+  /// Ordner, oft mit `/login` oder einer Seite dahinter. Gefragt wird ohne
+  /// Zugangsdaten: zuerst unter der eingegebenen Adresse, dann unter jedem
+  /// übergeordneten Ordner bis zur Wurzel des Rechners, und nur nach einem
+  /// 404 weiter -- jede andere Antwort (Fehler, Umleitung, fremde Seite) hält
+  /// an, damit eine gestörte Instanz in einem Ordner nie zu einer anderen auf
+  /// demselben Rechner führt. Moodle nennt seine wwwroot in `M.cfg`
+  /// ([wwwrootIn]); sie gilt nur, wenn Schema, Rechner und Port zur Eingabe
+  /// passen und der eingegebene Pfad gleich ihrem Basispfad ist oder darunter
+  /// liegt ([Instanzadresse.umfasst]). Antwortete die Seite unter einem
+  /// tieferen Ordner (PHP reicht `…/login/index.php/login/index.php` an
+  /// dasselbe Skript), wird sie unter der gemeldeten wwwroot noch einmal
+  /// gelesen und muss dieselbe nennen. Fehlt `M.cfg`, ist sie mehrdeutig, passt
+  /// sie nicht oder trägt sie einen Basispfad (außer im Testzugang
+  /// [fuerTest], [_basispfadErlaubt]), bricht die Anmeldung ab, bevor das Passwort gesendet ist --
+  /// als [MoodleFehler], kein Fehlversuch (E7).
+  Future<Antwort> _anmeldeseiteErmitteln() async {
+    final eingabe = _instanz!;
+    try {
+      for (final kandidat in eingabe.kandidaten()) {
+        _instanz = kandidat;
+        var seite = await _roh('GET', _adresse('/login/index.php'));
+        if (seite.status == 404) continue;
+        final umgeleitet = _alsWeiterleitung(seite);
+        if (umgeleitet != null && umgeleitet.leitetAufSsoWeiter) {
+          protokoll.eintrag(Art.anmeldung, 'Anmeldung mit Passwort nicht möglich: die Anmeldeseite leitet zu einem Anbieter weiter');
+          throw MoodleFehler(_ssoHinweis(umgeleitet));
+        }
+        final gemeldet = _gemeldeteWurzel(seite, eingabe);
+        if (gemeldet != kandidat) {
+          _instanz = gemeldet;
+          _cookies.clear();
+          seite = await _roh('GET', _adresse('/login/index.php'));
+          if (_gemeldeteWurzel(seite, eingabe) != gemeldet) throw MoodleFehler(_wwwrootPasstNicht);
+        }
+        if (gemeldet.basispfad.isNotEmpty && !_basispfadErlaubt) {
+          throw MoodleFehler(
+            'Moodle liegt unter ${gemeldet.anzeige} in einem Unterordner. Das unterstützt moocp noch nicht; '
+            'es wurde nicht angemeldet und kein Passwort gesendet.',
+          );
+        }
+        _wurzelBestaetigt = true;
+        if (gemeldet != eingabe) {
+          protokoll.eintrag(Art.anmeldung, 'Moodle-Adresse von Moodle bestätigt: ${gemeldet.anzeige}');
+        }
+        return seite;
+      }
+      throw MoodleFehler(
+        'Unter dieser Adresse antwortet kein Moodle (keine Anmeldeseite gefunden). Die Adresse so '
+        'eingeben, wie Moodle sie im Browser zeigt, zum Beispiel https://moodle.schule.example.',
+      );
+    } catch (_) {
+      _instanz = eingabe;
+      _cookies.clear();
+      rethrow;
+    }
+  }
+
+  /// Die wwwroot, die [seite] in `M.cfg` nennt, wenn sie zu [eingabe] passt;
+  /// sonst bricht die Anmeldung ab. Eine Antwort ohne Moodle-Anmeldeseite
+  /// (Status nicht 200, nicht HTML, `M.cfg` fehlt, ist mehrdeutig oder der
+  /// Wert nicht lesbar) ebenso.
+  Instanzadresse _gemeldeteWurzel(Antwort seite, Instanzadresse eingabe) {
+    final roh = seite.status == 200 && seite.inhaltstyp == 'text/html' ? wwwrootIn(seite.text) : null;
+    final gemeldet = roh == null ? null : Instanzadresse.ausEingabe(roh, http: _testInstanz);
+    if (gemeldet == null) {
+      throw MoodleFehler(
+        'Unter dieser Adresse ist keine Moodle-Anmeldeseite zu erkennen (HTTP ${seite.status}). '
+        'Die Adresse im Profil prüfen; sie so eingeben, wie Moodle sie im Browser zeigt.',
+      );
+    }
+    if (!gemeldet.umfasst(eingabe)) throw MoodleFehler(_wwwrootPasstNicht);
+    return gemeldet;
+  }
+
+  static const _wwwrootPasstNicht =
+      'Moodle nennt als eigene Adresse eine andere als die eingegebene (anderer Rechner, Port, '
+      'Ordner oder kein https). Aus Sicherheitsgründen wird nicht angemeldet. Die Adresse im Profil '
+      'so eingeben, wie Moodle sie im Browser zeigt.';
 
   static const _schutzBeiAnmeldung =
       'Der Schutzdienst vor Moodle lässt die App gerade nicht zur Anmeldung. '
@@ -2630,7 +2817,7 @@ class MoodleZugang {
   }
 
   void _pruefeAngemeldet() {
-    if (_basis == null || (_passwort == null && !_sso)) throw NichtAngemeldet();
+    if (_instanz == null || (_passwort == null && !_sso)) throw NichtAngemeldet();
   }
 
   // ---------------------------------------------------------------------
@@ -2644,10 +2831,7 @@ class MoodleZugang {
   /// bricht mit [MoodleAbgebrochen] ab, statt bis zur Zeitgrenze zu warten.
   Future<Antwort> lesen(String pfadMitQuery, {Future<void>? abbruch}) async {
     _pruefeAngemeldet();
-    final uri = pfadMitQuery.startsWith('http')
-        ? Uri.parse(pfadMitQuery)
-        : _adresse(pfadMitQuery);
-    return _lesen(uri, _werkzeuge, abbruch: abbruch);
+    return _lesen(_adresse(pfadMitQuery), _werkzeuge, abbruch: abbruch);
   }
 
   /// Liest [uri] wie [lesen], für [aufrufer]: Die Adresse und jedes
@@ -2656,15 +2840,15 @@ class MoodleZugang {
   /// Sitzung meldet die App selbst neu an, genau einmal, wie bei [lesen].
   Future<Antwort> lesenAls(Aufrufer aufrufer, Uri uri, {int? hoechstens}) async {
     _pruefeAngemeldet();
-    return _lesen(uri, aufrufer, hoechstens: hoechstens);
+    return _lesen(_ausUri(uri), aufrufer, hoechstens: hoechstens);
   }
 
-  Future<Antwort> _lesen(Uri uri, Aufrufer aufrufer, {int? hoechstens, Future<void>? abbruch}) async {
-    var r = await _mitUmleitungen(uri, aufrufer, hoechstens, abbruch);
-    if (_istAnmeldeseite(r.adresse)) {
+  Future<Antwort> _lesen(String adresse, Aufrufer aufrufer, {int? hoechstens, Future<void>? abbruch}) async {
+    var r = await _mitUmleitungen(adresse, aufrufer, hoechstens, abbruch);
+    if (_istAnmeldeseite(r.pfad)) {
       await _neuAnmelden(abbruch: abbruch);
-      r = await _mitUmleitungen(uri, aufrufer, hoechstens, abbruch);
-      if (_istAnmeldeseite(r.adresse)) {
+      r = await _mitUmleitungen(adresse, aufrufer, hoechstens, abbruch);
+      if (_istAnmeldeseite(r.pfad)) {
         throw MoodleFehler(
           'Nach der Neuanmeldung landet die Anfrage wieder auf der Anmeldeseite.',
         );
@@ -2809,7 +2993,7 @@ class MoodleZugang {
   /// [SitzungAbgelaufen]; gesendet wird dann nichts mehr.
   Future<Antwort> sendenAls(Aufrufer aufrufer, Uri uri, Felder formular, {int? hoechstens}) async {
     _pruefeAngemeldet();
-    final r = await _roh('POST', uri, formular: formular, aufrufer: aufrufer, hoechstens: hoechstens);
+    final r = await _roh('POST', _ausUri(uri), formular: formular, aufrufer: aufrufer, hoechstens: hoechstens);
     await _pruefeSitzungNachSchreiben(r);
     return r;
   }
@@ -2889,7 +3073,7 @@ class MoodleZugang {
   }) async {
     _pruefeAngemeldet();
     return _herunterladen(
-      uri,
+      _ausUri(uri),
       ziel,
       maxBytes,
       aufrufer,
@@ -2905,7 +3089,7 @@ class MoodleZugang {
   static const umleitungenHoechstens = 8;
 
   Future<int> _herunterladen(
-    Uri uri,
+    String adresse,
     File ziel,
     int maxBytes,
     Aufrufer aufrufer,
@@ -2915,7 +3099,7 @@ class MoodleZugang {
   }) async {
     var abgebrochen = false;
     unawaited(abbruch?.then((_) => abgebrochen = true));
-    _pruefePositivliste(aufrufer, 'GET', uri, null, null);
+    final startPfad = _pruefePositivliste(aufrufer, 'GET', adresse, null, null);
     if (await ziel.exists()) {
       throw MoodleFehler('Zieldatei existiert schon; nichts überschrieben.');
     }
@@ -2925,27 +3109,34 @@ class MoodleZugang {
       ..connectionTimeout = verbindungsgrenze;
     IOSink? senke;
     var fertig = false;
-    // Die Adresse der Anfrage, die gerade läuft; nach einer Umleitung das Ziel.
-    var aktuell = uri;
+    // Die Adresse der Anfrage, die gerade läuft, und ihr Moodle-Pfad; nach
+    // einer Umleitung das Ziel.
+    var aktuell = adresse;
+    var aktuellPfad = startPfad;
     try {
       HttpClientResponse res;
       for (var gefolgt = 0;; gefolgt++) {
-        final req = await client.getUrl(aktuell);
+        final req = await client.getUrl(Uri.parse(aktuell));
         req.followRedirects = false;
         _cookies.forEach((k, v) => req.cookies.add(Cookie(k, v)));
         res = await req.close().timeout(_antwortgrenze);
-        _protokolliere(aufrufer, Art.moodle, 'GET', aktuell, res.statusCode);
+        _protokolliere(aufrufer, Art.moodle, 'GET', aktuellPfad, res.statusCode);
         final ort = res.statusCode >= 300 && res.statusCode < 400 ? res.headers.value(HttpHeaders.locationHeader) : null;
         if (umleitungen == 0 || ort == null) break;
         await res.drain<void>().timeout(_antwortgrenze);
-        if (gefolgt >= umleitungen) throw MoodleFehler('Zu viele Umleitungen ab ${aufrufer.pfadImProtokoll(uri)}; nichts übernommen.');
-        final naechste = aktuell.resolve(ort);
+        if (gefolgt >= umleitungen) throw MoodleFehler('Zu viele Umleitungen ab ${aufrufer.pfadImProtokoll(startPfad)}; nichts übernommen.');
+        // Der Location-Kopf roh, gegen den Moodle-Pfad aufgelöst: Was nicht
+        // zur Instanz gehört, wird nicht gefragt.
+        final naechste = moodlePfadAufgeloest(_instanz!, _instanz!.relativ(aktuell)!, ort);
+        if (naechste == null) {
+          throw AnfrageGesperrt('Der Download leitet auf eine Adresse außerhalb dieser Moodle-Instanz um; nichts übernommen.');
+        }
         if (_istAnmeldeseite(naechste)) {
           throw MoodleFehler('Der Download leitet auf die Anmeldeseite um (Sitzung abgelaufen?); nichts übernommen.');
         }
         // Jedes Ziel wie die Adresse selbst, bevor es gefragt wird.
-        _pruefePositivliste(aufrufer, 'GET', naechste, null, null);
-        aktuell = naechste;
+        aktuell = _adresse(naechste);
+        aktuellPfad = _pruefePositivliste(aufrufer, 'GET', aktuell, null, null);
       }
       if (res.statusCode != 200) {
         throw MoodleFehler('Download abgelehnt (HTTP ${res.statusCode}).');
@@ -2984,20 +3175,20 @@ class MoodleZugang {
       fertig = true;
       return gelesen;
     } on SocketException catch (e) {
-      protokoll.eintrag(Art.fehler, 'GET ${aufrufer.pfadImProtokoll(aktuell)}: nicht erreichbar');
+      protokoll.eintrag(Art.fehler, 'GET ${aufrufer.pfadImProtokoll(aktuellPfad)}: nicht erreichbar');
       throw MoodleNichtErreichbar('Moodle nicht erreichbar: ${e.message}');
     } on TimeoutException {
       protokoll.eintrag(
         Art.fehler,
-        'GET ${aufrufer.pfadImProtokoll(aktuell)}: keine Antwort innerhalb der Zeitgrenze',
+        'GET ${aufrufer.pfadImProtokoll(aktuellPfad)}: keine Antwort innerhalb der Zeitgrenze',
       );
       throw MoodleNichtErreichbar(
-        'Moodle antwortet nicht (${uri.path}). Später noch einmal versuchen.',
+        'Moodle antwortet nicht (${startPfad.path}). Später noch einmal versuchen.',
       );
     } on IOException catch (e) {
       protokoll.eintrag(
         Art.fehler,
-        'GET ${aufrufer.pfadImProtokoll(aktuell)}: Verbindung abgebrochen (${e.runtimeType})',
+        'GET ${aufrufer.pfadImProtokoll(aktuellPfad)}: Verbindung abgebrochen (${e.runtimeType})',
       );
       throw MoodleNichtErreichbar(
         'Verbindung zu Moodle abgebrochen (${e.runtimeType}). Später noch einmal versuchen.',
@@ -3012,7 +3203,11 @@ class MoodleZugang {
   }
 
   Future<void> _pruefeSitzungNachSchreiben(Antwort r) async {
-    final ziel = _umleitung(r);
+    // Hier ohne Ausnahme für ein fremdes Ziel: Gesendet ist schon. Ein
+    // fremdes Ziel ist keine Anmeldeseite; [umleitungsziel] meldet es dem
+    // Aufrufer.
+    final ort = r.status >= 300 && r.status < 400 ? r.ort : null;
+    final ziel = ort == null ? null : r.moodlePfadVon(ort);
     final json = (r.inhaltstyp ?? '').contains('json') ? r.text : '';
     if ((ziel != null && _istAnmeldeseite(ziel)) ||
         json.contains('requireloginerror') ||
@@ -3030,71 +3225,115 @@ class MoodleZugang {
     }
   }
 
-  bool _istAnmeldeseite(Uri u) => u.path == '/login/index.php';
+  /// Ob der Moodle-Pfad [moodlePfad] die Anmeldeseite ist, mit oder ohne Query.
+  bool _istAnmeldeseite(String moodlePfad) => moodlePfad.split('?').first == '/login/index.php';
 
-  Future<Antwort> _mitUmleitungen(Uri start, Aufrufer aufrufer, int? hoechstens, [Future<void>? abbruch]) async {
-    var uri = start;
+  Future<Antwort> _mitUmleitungen(String start, Aufrufer aufrufer, int? hoechstens, [Future<void>? abbruch]) async {
+    var adresse = start;
+    String? startPfad;
     // Die erste Anfrage und danach höchstens [umleitungenHoechstens] Ziele.
     for (var i = 0; i <= umleitungenHoechstens; i++) {
-      final r = await _roh('GET', uri, aufrufer: aufrufer, hoechstens: hoechstens, abbruch: abbruch);
+      final r = await _roh('GET', adresse, aufrufer: aufrufer, hoechstens: hoechstens, abbruch: abbruch);
+      startPfad ??= r.pfad;
+      // Gelesen wird nur: Ein Ziel außerhalb der Instanz wird nie gefragt,
+      // wie jede andere Adresse außerhalb ([_ausserhalb]).
+      final ort = r.status >= 300 && r.status < 400 ? r.ort : null;
+      if (ort != null && r.moodlePfadVon(ort) == null) throw _ausserhalb(ort);
       final ziel = _umleitung(r);
       if (ziel == null) return r;
       // Umleitung auf die Anmeldeseite: nicht folgen, Aufrufer entscheidet.
       if (_istAnmeldeseite(ziel)) {
-        return Antwort(r.status, ziel, Uint8List(0), null);
+        return Antwort(r.status, Uri.parse(_adresse(ziel)), Uint8List(0), null, pfad: ziel, instanz: _instanz);
       }
-      uri = ziel;
+      adresse = _adresse(ziel);
     }
-    throw MoodleFehler('Zu viele Umleitungen ab ${start.path}');
+    throw MoodleFehler('Zu viele Umleitungen ab ${startPfad?.split('?').first}');
   }
 
-  Uri? umleitungsziel(Antwort r) => _umleitung(r);
+  /// Das Ziel einer Umleitung als Moodle-Pfad (ohne Rechner und Basispfad),
+  /// null ohne Umleitung. Zeigt sie aus der Instanz hinaus, wirft es: Gefolgt
+  /// wird dorthin nie. Kein [AnfrageGesperrt], denn die Anfrage davor hat
+  /// Moodle gesehen -- nach einem Schreibvorgang ist der Ausgang offen (E37).
+  Uri? umleitungsziel(Antwort r) {
+    final ziel = _umleitung(r);
+    return ziel == null ? null : _alsUri(ziel);
+  }
 
-  Uri? _umleitung(Antwort r) {
+  /// Der Location-Kopf roh, gegen den Moodle-Pfad der Antwort aufgelöst
+  /// ([Antwort.moodlePfadVon]); null ohne Umleitung.
+  String? _umleitung(Antwort r) {
     if (r.status < 300 || r.status >= 400) return null;
     final ort = r.ort;
     if (ort == null) return null;
-    return r.adresse.resolve(ort);
+    return r.moodlePfadVon(ort) ??
+        (throw MoodleFehler('Moodle leitet auf eine Adresse außerhalb dieser Moodle-Instanz um; nicht gefolgt.'));
   }
 
-  Uri _adresse(String pfadMitQuery) => _basis!.resolve(pfadMitQuery);
+  /// Die Adresse, die für den Moodle-Pfad [pfadMitQuery] hinausgeht
+  /// ([Instanzadresse.absolut]); eine ganze Adresse bleibt, wie sie ist, und
+  /// die Prüfung vor dem Senden entscheidet über sie.
+  String _adresse(String pfadMitQuery) => _instanz!.absolut(pfadMitQuery);
+
+  /// Eine Uri, die ein Plugin über die App reicht (lesenAls, sendenAls,
+  /// herunterladenAls), als Adresse: Ohne Schema ist sie ein Moodle-Pfad. Den
+  /// rohen Pfad hat pluginAdresse (plugin/moodle_lesen.dart) vorher in
+  /// Normalform geprüft; die Prüfung vor dem Senden gilt danach wie für jede
+  /// Adresse.
+  String _ausUri(Uri uri) => _adresse('$uri');
+
+  /// Ein Moodle-Pfad als Uri, für die Listen und das Protokoll. Er hat die
+  /// Prüfung der Instanz bestanden (Normalform, nur erlaubte Zeichen); was
+  /// Uri.parse trotzdem nicht liest, ist gesperrt.
+  static Uri _alsUri(String moodlePfad) {
+    try {
+      return Uri.parse(moodlePfad);
+    } on FormatException {
+      throw AnfrageGesperrt('Gesperrt: Adresse nicht lesbar.');
+    }
+  }
 
   // ---------------------------------------------------------------------
   // Eine einzelne Anfrage -- hier sitzt die Positivliste
   // ---------------------------------------------------------------------
 
-  /// https ist Pflicht. Ausnahme nur die Testinstanz ([fuerTest]) auf ihrer
-  /// eigenen Adresse und ihrem eigenen Port.
-  bool _schemeErlaubt(Uri uri) =>
-      uri.scheme == 'https' ||
-      (_testInstanz &&
-          _basis!.scheme == 'http' &&
-          uri.scheme == 'http' &&
-          uri.port == _basis!.port);
+  /// Die Sperre für eine Adresse, die nicht zur Instanz gehört, ohne ihren
+  /// Pfad im Text: Er kann Daten tragen. Der Rechner nur zur Unterscheidung
+  /// in der Meldung, nicht zur Entscheidung.
+  AnfrageGesperrt _ausserhalb(String adresse) {
+    final rechner = Uri.tryParse(adresse)?.host ?? '';
+    final instanz = _instanz;
+    return AnfrageGesperrt(
+      instanz != null && (rechner.isEmpty || rechner.toLowerCase() == instanz.host)
+          ? 'Gesperrt: Adresse außerhalb dieser Moodle-Instanz (anderer Port, anderes Schema, '
+              'anderer Ordner, Benutzerkennung oder Pfad nicht in Normalform).'
+          : 'Gesperrt: fremder Rechner oder kein https ($rechner).',
+    );
+  }
 
   /// Die Prüfung vor dem Senden, für jede Anfrage dieselbe -- auch für den
-  /// Download. Der Rechner und das Schema sind Sache der Instanz; was auf den
-  /// beiden Listen steht und wie die Ablehnung im Protokoll lautet, sagt der
-  /// [aufrufer].
-  void _pruefePositivliste(
+  /// Download. Zuerst die Instanz (E40): [adresse] geht roh an
+  /// [Instanzadresse.relativ], das Schema, Rechner, Port und Basispfad
+  /// vergleicht und nicht normalisierte Pfade ablehnt (https ist Pflicht,
+  /// http nur für die Testinstanz aus [fuerTest]). Dann sehen die Listen des
+  /// [aufrufer] den Moodle-Pfad ohne Basispfad; was auf ihnen steht und wie
+  /// die Ablehnung im Protokoll lautet, sagt er. Liefert diesen Pfad.
+  Uri _pruefePositivliste(
     Aufrufer aufrufer,
     String methode,
-    Uri uri,
+    String adresse,
     Felder? formular,
     String? rumpf, [
     Anhang? anhang,
   ]) {
-    if (_basis == null || uri.host != _basis!.host || !_schemeErlaubt(uri)) {
-      throw AnfrageGesperrt(
-        'Gesperrt: fremder Rechner oder kein https (${uri.host}).',
-      );
-    }
+    final eigen = _instanz?.relativ(adresse);
+    if (eigen == null) throw _ausserhalb(adresse);
+    final uri = _alsUri(eigen);
     final regel = aufrufer.gesperrtDurch(uri);
     if (regel != null) {
       protokoll.eintrag(Art.gesperrt, aufrufer.sperrzeile(methode, uri, regel));
       throw AnfrageGesperrt(aufrufer.sperrmeldung(uri, regel));
     }
-    if (aufrufer.erlaubt(methode, uri, formular, rumpf, anhang)) return;
+    if (aufrufer.erlaubt(methode, uri, formular, rumpf, anhang)) return uri;
     protokoll.eintrag(
       Art.gesperrt,
       aufrufer.ablehnzeile(methode, uri, formular),
@@ -3129,7 +3368,7 @@ class MoodleZugang {
   /// folgt ihnen mit einer neuen Anfrage, die wieder hier geprüft wird.
   Future<Antwort> fuerBrowser(
     String methode,
-    Uri uri, {
+    String adresse, {
     required Set<String> seiten,
     String? rumpf,
     bool dokument = false,
@@ -3137,20 +3376,20 @@ class MoodleZugang {
     _pruefeAngemeldet();
     final (weg, grund) = browserPruefen(
       methode,
-      uri,
-      basis: _basis!,
+      adresse,
+      instanz: _instanz!,
       seiten: seiten,
       dokument: dokument,
       rumpf: rumpf,
     );
     if (weg != BrowserWeg.ueberApp) {
-      protokoll.eintrag(
-        Art.gesperrt,
-        'Browser gesperrt: $methode ${adresseOhneWerte(uri)} ($grund)',
-      );
-      throw MoodleFehler('Gesperrt: $methode ${uri.path} ($grund).');
+      // Eine Adresse außerhalb der Instanz ohne Pfad: Er kann Daten tragen.
+      final eigen = _instanz!.relativ(adresse);
+      final wo = eigen == null ? '(außerhalb der Instanz)' : adresseOhneWerte(_alsUri(eigen));
+      protokoll.eintrag(Art.gesperrt, 'Browser gesperrt: $methode $wo ($grund)');
+      throw MoodleFehler('Gesperrt: $methode ${wo.split('?').first} ($grund).');
     }
-    return _roh(methode, uri, rumpf: rumpf, browser: true);
+    return _roh(methode, adresse, rumpf: rumpf, browser: true);
   }
 
   /// Ob sich [f] schon erfüllt hat, ohne zu warten.
@@ -3163,7 +3402,7 @@ class MoodleZugang {
 
   Future<Antwort> _roh(
     String methode,
-    Uri uri, {
+    String adresse, {
     Felder? formular,
     Anhang? anhang,
     String? rumpf,
@@ -3176,20 +3415,28 @@ class MoodleZugang {
     // ausgelöst hat.
     aufrufer ??= _werkzeuge;
     // Anfragen des Browsers sind in fuerBrowser geprüft, gegen ihre eigene
-    // Liste; die Sperrliste gilt dort zuerst wie hier.
-    if (!browser) {
-      _pruefePositivliste(aufrufer, methode, uri, formular, rumpf, anhang);
+    // Liste; die Sperrliste gilt dort zuerst wie hier. Die Zuordnung zur
+    // Instanz gilt für beide. [pfad] ist der Moodle-Pfad ohne Basispfad: für
+    // die Listen, das Protokoll und die Antwort.
+    final Uri pfad;
+    if (browser) {
+      final eigen = _instanz?.relativ(adresse);
+      if (eigen == null) throw AnfrageGesperrt('Gesperrt: Adresse außerhalb dieser Moodle-Instanz.');
+      pfad = _alsUri(eigen);
+    } else {
+      pfad = _pruefePositivliste(aufrufer, methode, adresse, formular, rumpf, anhang);
     }
+    final uri = Uri.parse(adresse);
     final client = HttpClient()
       ..userAgent = 'moocp (lokal)'
       ..connectionTimeout = verbindungsgrenze;
     final dauer = Stopwatch()..start();
     var phase = 'Verbindung';
     var empfangen = 0;
-    final dienst = uri.queryParameters['info'];
+    final dienst = pfad.queryParameters['info'];
     final schreibt = rumpf != null
         ? schreibendeDienste.contains(dienst)
-        : methode != 'GET' || uri.queryParameters.containsKey('sesskey');
+        : methode != 'GET' || pfad.queryParameters.containsKey('sesskey');
     // Nur eine lesende Anfrage lässt sich abbrechen: Eine schreibende, mitten
     // im Senden geschlossen, hätte einen unklaren Ausgang (E37).
     var abgebrochen = false;
@@ -3202,12 +3449,12 @@ class MoodleZugang {
       );
     }
     MoodleAbgebrochen abbruchFehler() {
-      protokoll.eintrag(Art.info, '$methode ${aufrufer!.pfadImProtokoll(uri)}: abgebrochen, der Client wartet nicht mehr (Phase $phase, ${dauer.elapsedMilliseconds} ms)');
+      protokoll.eintrag(Art.info, '$methode ${aufrufer!.pfadImProtokoll(pfad)}: abgebrochen, der Client wartet nicht mehr (Phase $phase, ${dauer.elapsedMilliseconds} ms)');
       return MoodleAbgebrochen();
     }
     MoodleNichtErreichbar transportFehler(String grund) {
       final diagnose = '$grund (Phase $phase, ${dauer.elapsedMilliseconds} ms, $empfangen Bytes)';
-      protokoll.eintrag(Art.fehler, '$methode ${aufrufer!.pfadImProtokoll(uri)}: $diagnose');
+      protokoll.eintrag(Art.fehler, '$methode ${aufrufer!.pfadImProtokoll(pfad)}: $diagnose');
       return MoodleNichtErreichbar('$diagnose. ${schreibt
           ? 'Ausgang unklar: Moodle kann bereits gespeichert haben. Nicht blind wiederholen; den Vorgang beziehungsweise Speicherstand lesend prüfen.'
           : 'Moodle nicht erreichbar. Später erneut lesen.'}');
@@ -3295,7 +3542,7 @@ class MoodleZugang {
         empfangen += d.length;
       }
       if (zuGross) {
-        _protokolliere(aufrufer, Art.moodle, methode, uri, res.statusCode, hinweis: ' (zu groß, abgebrochen)');
+        _protokolliere(aufrufer, Art.moodle, methode, pfad, res.statusCode, hinweis: ' (zu groß, abgebrochen)');
         throw AntwortZuGross(hoechstens!);
       }
       if (abgebrochen) throw abbruchFehler();
@@ -3315,6 +3562,8 @@ class MoodleZugang {
         res.headers.contentType?.mimeType,
         ort: res.headers.value(HttpHeaders.locationHeader),
         schutz: schutz,
+        pfad: _instanz!.relativ(adresse),
+        instanz: _instanz,
       );
       if (a.inhaltstyp == 'text/html' && _angemeldet) {
         final s = RegExp(r'"sesskey":"(\w+)"').firstMatch(a.text)?.group(1);
@@ -3333,7 +3582,7 @@ class MoodleZugang {
         aufrufer,
         schreibt ? Art.schreiben : Art.moodle,
         methode,
-        uri,
+        pfad,
         res.statusCode,
         anhang: anhang,
         browser: browser,

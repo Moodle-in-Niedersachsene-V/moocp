@@ -584,6 +584,8 @@ void main() {
           ('19', 'nicht auf der Positivliste'),
           ('20', 'sesskey'),
           ('21', 'Gesperrt (Datenschutz)'),
+          // Nach außerhalb der Instanz: kein Fehler 500, sondern geschrieben.
+          ('22', 'außerhalb dieser Moodle-Instanz'),
         ]) {
           moodle.angefragt.clear();
           final a = aufruf();

@@ -174,6 +174,7 @@ class MoodleDoppel {
   int? ablehnenAb;
   /// Eine Ablehnung als HTML-Fehlerseite (200) oder als HTTP-Fehler.
   int ablehnenSeitenStatus = HttpStatus.ok;
+  int ablehnenJsonStatus = HttpStatus.ok;
   int? ohneAntwortAb;
 
   /// Der errorcode, mit dem ein abgelehnter Dienst antwortet.
@@ -295,7 +296,8 @@ class MoodleDoppel {
         final werte = Uri.splitQueryString(await utf8.decoder.bind(r).join());
         var antwort = <String, Object?>{};
         final angenommen = _schreiben(adresse, () => antwort = json.speichern(werte));
-        return await _json(r, angenommen ? antwort : {'error': 'ZZ abgelehnt'});
+        return await _json(r, angenommen ? antwort : {'error': 'ZZ abgelehnt'},
+            status: angenommen ? HttpStatus.ok : ablehnenJsonStatus);
       }
       final formular = formulare[pfad];
       if (formular != null && r.method == 'POST') {
@@ -366,6 +368,7 @@ class MoodleDoppel {
     final name = anfrage['methodname'] as String;
     final args = (anfrage['args'] as Map).cast<String, Object?>();
     Object? antwort;
+    var status = HttpStatus.ok;
     try {
       if (name == 'core_form_dynamic_form') {
         antwort = _dynamisch(args);
@@ -376,7 +379,7 @@ class MoodleDoppel {
         Object? ergebnis;
         if (!_schreiben(name, () => ergebnis = schreiben(args))) throw _Fehler('ZZ abgelehnt', ablehnenCode);
         if (dienstFehlerNachSchreiben case final code?) throw _Fehler('ZZ Fehler nach dem Schreiben', code);
-        r.response.statusCode = schreibdienstAntwortStatus;
+        status = schreibdienstAntwortStatus;
         antwort = ergebnis;
       } else {
         throw _Fehler('ZZ: Dienst $name kennt das Doppel nicht');
@@ -391,7 +394,7 @@ class MoodleDoppel {
     }
     return _json(r, [
       {'error': false, 'data': antwort}
-    ]);
+    ], status: status);
   }
 
   Object _dynamisch(Map<String, Object?> args) {
@@ -444,8 +447,9 @@ class MoodleDoppel {
     await r.response.close();
   }
 
-  Future<void> _json(HttpRequest r, Object body) async {
+  Future<void> _json(HttpRequest r, Object body, {int status = HttpStatus.ok}) async {
     r.response
+      ..statusCode = status
       ..headers.contentType = ContentType.json
       ..write(jsonEncode(body));
     await r.response.close();

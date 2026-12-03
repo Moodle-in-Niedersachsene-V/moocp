@@ -15,6 +15,9 @@ class QuizDoppel extends MoodleDoppel {
     (id: 2, frage: 502, name: 'ZZ Frage B', punkte: 2, seite: 2),
   ];
   double beste = 10;
+
+  /// `questionsperpage` des Tests, 0: ohne Begrenzung.
+  int jeSeite = 0;
   bool mischen = false;
   int _naechste = 100;
 
@@ -48,11 +51,28 @@ class QuizDoppel extends MoodleDoppel {
 
   int _stelle(int id) => plaetze.indexWhere((x) => x.id == id);
 
-  /// Seite 0 heißt: auf die letzte.
-  void _anhaengen(int frage, String name, int seite) => plaetze.add(
-      (id: _naechste++, frage: frage, name: name, punkte: 1, seite: seite == 0 ? plaetze.lastOrNull?.seite ?? 1 : seite));
+  /// Seite 0 heißt: auf die letzte; ist sie voll, beginnt eine neue
+  /// (quiz_add_quiz_question).
+  void _anhaengen(int frage, String name, int seite) {
+    var ziel = seite;
+    if (ziel == 0) {
+      ziel = plaetze.lastOrNull?.seite ?? 1;
+      if (jeSeite > 0 && plaetze.where((x) => x.seite == ziel).length >= jeSeite) ziel++;
+    }
+    plaetze.add((id: _naechste++, frage: frage, name: name, punkte: 1, seite: ziel));
+  }
+
+  /// Leer gewordene Seiten entfallen, die folgenden rücken nach
+  /// (structure::move_slot).
+  void _leereSeitenEntfernen() {
+    final seiten = {for (final x in plaetze) x.seite}.toList()..sort();
+    for (final x in plaetze.toList()) {
+      aendern(x.id, seite: seiten.indexOf(x.seite) + 1);
+    }
+  }
 
   void _aufteilen(int jeSeite) {
+    this.jeSeite = jeSeite;
     for (final (i, x) in plaetze.indexed.toList()) {
       aendern(x.id, seite: jeSeite == 0 ? 1 : i ~/ jeSeite + 1);
     }
@@ -73,6 +93,7 @@ class QuizDoppel extends MoodleDoppel {
       final x = plaetze.removeAt(_stelle(id));
       plaetze.insert(_stelle(int.parse(f['previousid']!)) + 1, x);
       aendern(id, seite: int.parse(f['page']!));
+      _leereSeitenEntfernen();
     }
     return {};
   }

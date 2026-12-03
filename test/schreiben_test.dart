@@ -266,6 +266,37 @@ void main() {
       expect(Schreibvorgang(_zugang, auftrag.ziel).lesen(), isNull);
     });
 
+    test('einzige Aktion, schon teilweise angenommen: zurückgelesen, typisierter Fehler mit Teilbericht', () async {
+      var gelesen = false;
+      final auftrag = _auftrag(
+        [
+          Schreibaktion('ZZ in Teilen', () async => () async => throw SitzungAbgelaufen())..teilweise = true,
+        ],
+        pruefen: () async {
+          gelesen = true;
+          return const Rueckprobe(abweichungen: ['ZZ Rest fehlt']);
+        },
+      );
+      await expectLater(
+          _ausfuehren(auftrag),
+          throwsA(allOf(isA<SitzungAbgelaufen>(),
+              isA<SchreibfehlerMitBericht>().having((x) => x.bericht.text, 'Bericht', contains('ZZ Rest fehlt')))));
+      expect(gelesen, isTrue);
+      expect(offeneSperren(_zugang), isEmpty);
+    });
+
+    test('einzige Aktion, teilweise angenommen, Rücklesen ohne Antwort: gesperrt', () async {
+      final auftrag = _auftrag(
+        [
+          Schreibaktion('ZZ in Teilen', () async => () async => throw FormularAbgelehnt('ZZ nein'))..teilweise = true,
+        ],
+        pruefen: () async => throw MoodleNichtErreichbar('ZZ'),
+      );
+      final e = await _ausfuehren(auftrag);
+      expect(e.sperrhinweis, isNotNull);
+      expect(offeneSperren(_zugang), hasLength(1));
+    });
+
     test('Vorbereiten der zweiten scheitert: nichts davon gesendet, gescheitert, keine Sperre', () async {
       final e = await _ausfuehren(
           _auftrag([_aktion('ZZ eins'), _aktion('ZZ zwei', beimVorbereiten: MoodleNichtErreichbar('ZZ'))]));

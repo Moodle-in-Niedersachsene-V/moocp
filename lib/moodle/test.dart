@@ -29,6 +29,7 @@
 // bestehende Bewertungen -- die Freigabe sagt das.
 
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:html/parser.dart' as html_parser;
 
@@ -37,6 +38,7 @@ import 'formular_lesen.dart';
 import 'formular_schreiben.dart';
 import 'kurs.dart';
 import 'moodle_zugang.dart';
+import 'schreiben.dart';
 
 class Platz {
   Platz(this.slotid, this.frage, this.typ, this.name, this.punkte, this.seite,
@@ -322,6 +324,10 @@ Future<Map> _rest(MoodleZugang moodle, TestAufbau t, Map<String, String> werte) 
     MapEntry('courseid', '${t.kurs}'),
     MapEntry('quizid', '${t.quizid}'),
   ]);
+  // Ein 403 kommt von einem Filter vor Moodle. Moodles AJAX-Fehler können
+  // dagegen auch nach dem Commit aus einem Ereignisbeobachter stammen.
+  if (a.status == HttpStatus.forbidden) throw FormularAbgelehnt(formularAbgelehnt(a.status, const []));
+  if (a.status >= 400) throw MoodleFehler('edit_rest.php antwortete mit HTTP ${a.status}.');
   Object? j;
   try {
     j = a.text.trim().isEmpty ? {} : jsonDecode(a.text);
@@ -330,6 +336,35 @@ Future<Map> _rest(MoodleZugang moodle, TestAufbau t, Map<String, String> werte) 
   }
   if (j is Map && j['error'] != null) throw MoodleFehler('edit_rest.php: ${j['error']}');
   return j is Map ? j : {};
+}
+
+Future<void> _zufallsfragen(MoodleZugang moodle, Map<String, Object?> werte) async {
+  try {
+    await moodle.dienst('mod_quiz_add_random_questions', werte);
+  } on MoodleFehler catch (x) {
+    // external_api prüft Parameter und Anmeldung vor dem Aufruf; der Dienst
+    // prüft Kontext und mod/quiz:manage vor dem ersten Zufallsplatz. Andere
+    // Ausnahmen können nach einzeln gespeicherten Plätzen auftreten.
+    if (const {
+      'servicerequireslogin',
+      'invalidsesskey',
+      'requireloginerror',
+      'invalidparameter',
+      'nopermissions',
+      'requirecapability',
+    }.contains(x.dienstFehlercode)) {
+      throw FormularAbgelehnt(x.meldung);
+    }
+    rethrow;
+  }
+}
+
+/// Ordnet die Antwort von edit.php auf eine Änderung ein (E37). Nur 403 belegt
+/// eine Ablehnung durch einen Filter vor Moodle. Moodle kann nach dem Anlegen
+/// eines Platzes mit 404 scheitern; andere HTTP-Fehler bleiben daher unklar.
+void _antwortPruefen(Antwort a) {
+  if (a.status == HttpStatus.forbidden) throw FormularAbgelehnt(formularAbgelehnt(a.status, const []));
+  if (a.status >= 400) throw MoodleFehler('Moodle antwortete beim Ändern des Tests mit HTTP ${a.status}.');
 }
 
 String _komma(num x) => (x == x.roundToDouble() ? x.toInt().toString() : x.toString()).replaceAll('.', ',');
@@ -370,13 +405,18 @@ TestAbschnitt _testabschnitt(Map a, TestAufbau t) {
       (throw MoodleFehler('Testabschnitt $id gibt es nicht; vorhanden: ${t.abschnitte.map((x) => x.id).join(', ')}.'));
 }
 
-/// Den Test lesen und seinen Namen gegen den genannten prüfen, wie er in der
-/// Kursstruktur steht; passt er nicht, bricht es ab, bevor etwas geschieht.
-Future<(TestAufbau, KursAktivitaet)> testMitNamen(MoodleZugang moodle, int cmid, String name) async {
+Future<(TestAufbau, KursAktivitaet)> _testMitAktivitaet(MoodleZugang moodle, int cmid) async {
   final t = await testLesen(moodle, cmid);
   final struktur = t.kurs == null ? null : await kursLesen(moodle, t.kurs!);
   final c = struktur?.nachCmid[cmid];
   if (c == null) throw MoodleFehler('Test cmid $cmid nicht in der Kursstruktur gefunden.');
+  return (t, c);
+}
+
+/// Den Test lesen und seinen Namen gegen den genannten prüfen, wie er in der
+/// Kursstruktur steht; passt er nicht, bricht es ab, bevor etwas geschieht.
+Future<(TestAufbau, KursAktivitaet)> testMitNamen(MoodleZugang moodle, int cmid, String name) async {
+  final (t, c) = await _testMitAktivitaet(moodle, cmid);
   if (c.name.replaceAll(RegExp(r'\s+'), ' ').trim() != name.replaceAll(RegExp(r'\s+'), ' ').trim()) {
     throw MoodleFehler('Abgebrochen, nichts geändert: cmid $cmid heißt „${c.name}", nicht „$name".');
   }
@@ -428,147 +468,319 @@ Future<(TestAufbau, String, bool)> platzErsetzen(MoodleZugang moodle, TestAufbau
   );
 }
 
-Future<String> testAendern(MoodleZugang moodle, Freigaben freigaben,
-    {required int cmid, required String name, required List<Map<String, Object?>> aktionen}) async {
-  var (t, c) = await testMitNamen(moodle, cmid, name);
-  final kurs = t.kurs;
-  if (aktionen.isEmpty) throw MoodleFehler('Keine aktionen angegeben.');
-  final beschreibung = [for (final a in aktionen) _aktionText(a, t)];
-  for (final a in aktionen.where((a) => a['art'] == 'reihenfolge')) {
-    final ids = (a['plaetze'] as List).map((x) => '$x').toSet();
-    if (ids.length != t.plaetze.length || !t.plaetze.every((x) => ids.contains('${x.slotid}'))) {
-      throw MoodleFehler('reihenfolge muss jeden Platz des Tests genau einmal enthalten (slotids aus test_lesen).');
-    }
-    if (t.seiten > 1 && t.proSeite == null && a['seiten_egal'] != true) {
-      throw MoodleFehler('Der Test hat ${t.seiten} ungleich belegte Seiten -- von Hand gesetzte Umbrüche. Umsortieren '
-          'wirft sie weg und kann sie nicht wiederherstellen. Nur mit seiten_egal: true, danach seiten neu setzen.');
-    }
-  }
-  final ja = await freigaben.anfragen(FreigabeAnfrage(
-    titel: 'Test ändern?',
-    ab: await fuellenAb(moodle, kurs, [cmid]),
-    punkte: [
-      'Test „${c.name}" (cmid $cmid, ${await kursBezeichnung(moodle, kurs!)}): ${t.plaetze.length} Plätze, '
-          'Summe ${_z(t.summe)}, Beste Bewertung ${_z(t.beste)}',
-      ...beschreibung,
-      if (t.hatVersuche) 'ACHTUNG: Es gibt bereits Versuche -- Änderungen verschieben bestehende Bewertungen.',
-    ],
-    vergleich: const [],
-    knopf: 'Ändern',
-  ));
-  if (!ja) return 'Nicht geändert: in der App abgelehnt oder nicht rechtzeitig freigegeben.';
+typedef _Teststand = ({TestAufbau test, KursAktivitaet aktivitaet});
 
-  final ergebnisse = <String>[];
-  final probe = Probe();
-  for (final a in aktionen) {
-    final vorher = t;
+/// Was ein Lauf von test_aendern zwischen den Aktionen behält. Nach jedem
+/// Schreiben wird der Test genau einmal neu gelesen, vor der nächsten Aktion
+/// oder als abschließende Rückleseprobe, und daran geprüft, was die Aktion
+/// bewirkt hat -- eine spätere kann dasselbe wieder ändern.
+class _Lauf {
+  _Lauf(this.moodle, this.cmid);
+  final MoodleZugang moodle;
+  final int cmid;
+
+  /// null: seit dem letzten Lesen wurde gesendet.
+  TestAufbau? aktuell;
+
+  /// Die noch ausstehende Prüfung der zuletzt gesendeten Aktion.
+  void Function(TestAufbau nachher)? offen;
+
+  final bericht = <String>[];
+  final abweichungen = <String>[];
+  final nichtGeprueft = <String>{};
+
+  Future<TestAufbau> lesen() async {
+    if (aktuell case final t?) return t;
+    final t = await testLesen(moodle, cmid);
+    offen?.call(t);
+    offen = null;
+    return aktuell = t;
+  }
+
+  void vermerken(bool ok, String was, String zeile) {
+    if (!ok) abweichungen.add(was);
+    bericht.add(zeile);
+  }
+}
+
+/// Die Seite, auf die Moodle einen neuen Platz mit der verlangten [seite] legt:
+/// höchstens eine hinter die bisher letzte (quiz_add_quiz_question).
+int _zielseite(int seite, TestAufbau vorher) {
+  final hinterLetzter = (vorher.plaetze.isEmpty ? 0 : vorher.seiten) + 1;
+  return seite < hinterLetzter ? seite : hinterLetzter;
+}
+
+/// Ob ein neuer Platz auf Seite [ist] zum Auftrag passt. Ohne verlangte Seite
+/// ([seite] 0) hängt Moodle ihn an die letzte oder, wenn die voll ist, auf eine
+/// neue dahinter; wie viele Fragen eine Seite fasst, steht nicht im Stand.
+bool _aufSeite(int? ist, int seite, TestAufbau vorher) {
+  if (ist == null) return false;
+  if (seite != 0) return ist == _zielseite(seite, vorher);
+  return ist >= (vorher.plaetze.isEmpty ? 1 : vorher.seiten);
+}
+
+/// Eine Aktion von test_aendern als Schritt des Schreibvorgangs. Alles, was an
+/// den Angaben oder am Stand scheitern kann, geschieht beim Vorbereiten: Dann
+/// hat Moodle von der Aktion nichts gesehen.
+Schreibaktion _schritt(_Lauf lauf, Map<String, Object?> a, String beschreibung) {
+  final moodle = lauf.moodle;
+  final cmid = lauf.cmid;
+  late final Schreibaktion schritt;
+  schritt = Schreibaktion(beschreibung, () async {
+    final vorher = await lauf.lesen();
+    final sk = await moodle.sesskey();
+    Future<void> Function() senden;
     switch (a['art']) {
       case 'frage_hinzufuegen':
-        final s = await moodle.sesskey();
-        await moodle.aufrufen('/mod/quiz/edit.php?cmid=$cmid&addquestion=${(a['frage'] as num).toInt()}'
-            '&addonpage=${(a['seite'] as num?)?.toInt() ?? 0}&sesskey=$s');
-        t = await testLesen(moodle, cmid);
-        final ok = t.plaetze.length == vorher.plaetze.length + 1;
-        probe.pruefe(ok, 'Frage ${a['frage']} eingefügt');
-        ergebnisse.add('Frage ${a['frage']} eingefügt: ${ok ? 'ja' : 'NEIN'}');
-      case 'zufall_hinzufuegen':
-        final filter = {
-          'filter': {
-            'category': {
-              'jointype': 1,
-              'values': [(a['kategorie'] as num).toInt()],
-              'filteroptions': {'includesubcategories': a['unterkategorien'] == true},
-            }
-          }
+        final frage = (a['frage'] as num).toInt();
+        final seite = (a['seite'] as num?)?.toInt() ?? 0;
+        senden = () async {
+          _antwortPruefen(
+              await moodle.aufrufen('/mod/quiz/edit.php?cmid=$cmid&addquestion=$frage&addonpage=$seite&sesskey=$sk'));
+          lauf.offen = (t) {
+            final neu = t.plaetze.where((p) => !vorher.plaetze.any((alt) => alt.slotid == p.slotid)).toList();
+            final ok = neu.length == 1 && neu.single.frage == frage && _aufSeite(neu.single.seite, seite, vorher);
+            final wo = seite == 0 ? 'am Ende' : 'auf Seite ${_zielseite(seite, vorher)}';
+            lauf.vermerken(ok, 'Frage $frage $wo eingefügt', 'Frage $frage $wo eingefügt: ${ok ? 'ja' : 'NEIN'}');
+          };
         };
-        await moodle.dienst('mod_quiz_add_random_questions', {
+      case 'zufall_hinzufuegen':
+        final anzahl = (a['anzahl'] as num).toInt();
+        final seite = (a['seite'] as num?)?.toInt() ?? 0;
+        final werte = {
           'cmid': cmid,
-          'addonpage': (a['seite'] as num?)?.toInt() ?? 0,
-          'randomcount': (a['anzahl'] as num).toInt(),
-          'filtercondition': jsonEncode(filter),
-        });
-        t = await testLesen(moodle, cmid);
-        final dazu = t.plaetze.length - vorher.plaetze.length;
-        probe.pruefe(dazu == (a['anzahl'] as num).toInt(), 'Zufallsfragen ($dazu statt ${a['anzahl']})');
-        ergebnisse.add('Zufallsfragen: $dazu Platz/Plätze dazu (erwartet ${a['anzahl']})');
+          'addonpage': seite,
+          'randomcount': anzahl,
+          'filtercondition': jsonEncode({
+            'filter': {
+              'category': {
+                'jointype': 1,
+                'values': [(a['kategorie'] as num).toInt()],
+                'filteroptions': {'includesubcategories': a['unterkategorien'] == true},
+              }
+            }
+          }),
+        };
+        senden = () async {
+          await _zufallsfragen(moodle, werte);
+          lauf.offen = (t) {
+            final neu = t.plaetze.where((p) => !vorher.plaetze.any((alt) => alt.slotid == p.slotid)).toList();
+            final dazu = t.plaetze.length - vorher.plaetze.length;
+            final ok = dazu == anzahl && neu.every((p) => _aufSeite(p.seite, seite, vorher));
+            lauf.vermerken(ok, 'Zufallsfragen ($dazu statt $anzahl)',
+                'Zufallsfragen: $dazu Platz/Plätze dazu (erwartet $anzahl)${ok ? '' : ' -- ABWEICHEND'}');
+            lauf.nichtGeprueft.add('Kategorie der Zufallsfragen');
+          };
+        };
       case 'entfernen':
-        await _rest(moodle, t, {'class': 'resource', 'action': 'DELETE', 'id': '${a['platz']}'});
-        t = await testLesen(moodle, cmid);
-        final weg = !t.plaetze.any((x) => '${x.slotid}' == '${a['platz']}');
-        probe.pruefe(weg, 'Platz ${a['platz']} entfernt');
-        ergebnisse.add('Platz ${a['platz']} entfernt: ${weg ? 'ja' : 'NEIN'}');
+        final platz = '${a['platz']}';
+        senden = () async {
+          await _rest(moodle, vorher, {'class': 'resource', 'action': 'DELETE', 'id': platz});
+          lauf.offen = (t) {
+            final weg = !t.plaetze.any((x) => '${x.slotid}' == platz);
+            lauf.vermerken(weg, 'Platz $platz entfernt', 'Platz $platz entfernt: ${weg ? 'ja' : 'NEIN'}');
+          };
+        };
       case 'punkte':
         final w = (a['wert'] as num).toDouble();
-        final j = await _rest(moodle, t, {'class': 'resource', 'field': 'updatemaxmark', 'id': '${a['platz']}', 'maxmark': '$w'});
-        final ist = _zahl('${j['instancemaxmark']}');
-        final ok = ist != null && (ist - w).abs() < 0.005;
-        probe.pruefe(ok, 'Punkte von Platz ${a['platz']}');
-        ergebnisse.add('Platz ${a['platz']}: ${_z(ist)} Punkte (${ok ? 'ok' : 'ABWEICHEND'}), '
-            'neue Summe ${j['newsummarks']}');
-        t = await testLesen(moodle, cmid);
+        senden = () async {
+          await _rest(
+              moodle, vorher, {'class': 'resource', 'field': 'updatemaxmark', 'id': '${a['platz']}', 'maxmark': '$w'});
+          lauf.offen = (t) {
+            // Die Schreibantwort formatiert den angeforderten Wert, nicht den
+            // gespeicherten: Maßgeblich ist der frisch gelesene Platz.
+            final ist = t.plaetze.where((p) => '${p.slotid}' == '${a['platz']}').firstOrNull?.punkte;
+            final ok = ist != null && (ist - w).abs() < 0.005;
+            lauf.vermerken(ok, 'Punkte von Platz ${a['platz']}',
+                'Platz ${a['platz']}: ${_z(ist)} Punkte (${ok ? 'ok' : 'ABWEICHEND'}), neue Summe ${_z(t.summe)}');
+          };
+        };
       case 'verschieben':
+        final platz = (a['platz'] as num).toInt();
         final hinter = (a['hinter'] as num?)?.toInt() ?? 0;
         var seite = (a['seite'] as num?)?.toInt() ??
-            (hinter == 0 ? 1 : t.plaetze.where((x) => x.slotid == hinter).firstOrNull?.seite ?? 1);
-        if (seite > t.seiten) seite = t.seiten;
-        await _rest(moodle, t, {'class': 'resource', 'field': 'move', 'id': '${a['platz']}', 'previousid': '$hinter', 'page': '$seite'});
-        t = await testLesen(moodle, cmid);
-        final ids = t.plaetze.map((x) => x.slotid).toList();
-        final i = ids.indexOf((a['platz'] as num).toInt());
-        final ok = hinter == 0 ? i == 0 : i > 0 && ids[i - 1] == hinter;
-        probe.pruefe(ok, 'Platz ${a['platz']} verschoben');
-        ergebnisse.add('Platz ${a['platz']} verschoben: ${ok ? 'ja' : 'NEIN'}');
+            (hinter == 0 ? 1 : vorher.plaetze.where((x) => x.slotid == hinter).firstOrNull?.seite ?? 1);
+        if (seite > vorher.seiten) seite = vorher.seiten;
+        // Stand der verschobene Platz allein auf seiner Seite und kommt auf eine
+        // spätere, entfällt die alte, und die folgenden Seiten rücken nach
+        // (structure::move_slot).
+        final alt = vorher.plaetze.where((x) => x.slotid == platz).firstOrNull?.seite;
+        final entfaellt = alt != null && alt < seite && vorher.plaetze.where((x) => x.seite == alt).length == 1;
+        final erwartet = entfaellt ? seite - 1 : seite;
+        senden = () async {
+          await _rest(moodle, vorher,
+              {'class': 'resource', 'field': 'move', 'id': '$platz', 'previousid': '$hinter', 'page': '$seite'});
+          lauf.offen = (t) {
+            final ids = t.plaetze.map((x) => x.slotid).toList();
+            final i = ids.indexOf(platz);
+            final positionOk = hinter == 0 ? i == 0 : i > 0 && ids[i - 1] == hinter;
+            final ok = positionOk && t.plaetze[i].seite == erwartet;
+            lauf.vermerken(ok, 'Platz $platz auf Seite $erwartet verschoben',
+                'Platz $platz auf Seite $erwartet verschoben: ${ok ? 'ja' : 'NEIN'}');
+          };
+        };
       case 'reihenfolge':
-        final start = t;
-        var vorige = 0;
-        for (final id in (a['plaetze'] as List).map((x) => (x as num).toInt())) {
-          await _rest(moodle, t, {'class': 'resource', 'field': 'move', 'id': '$id', 'previousid': '$vorige', 'page': '1'});
-          vorige = id;
-        }
-        t = await testLesen(moodle, cmid);
-        var wieder = '';
-        if (start.seiten > 1 && start.proSeite != null && t.seiten < start.seiten) {
-          await _seiten(moodle, cmid, start.proSeite!);
-          t = await testLesen(moodle, cmid);
-          wieder = ', Seitenaufteilung (${start.proSeite} je Seite) wiederhergestellt';
-        }
-        final ok = t.plaetze.map((x) => x.slotid).join(',') == (a['plaetze'] as List).join(',');
-        probe.pruefe(ok, 'Reihenfolge');
-        ergebnisse.add('Reihenfolge: ${ok ? 'stimmt' : 'STIMMT NICHT'}$wieder; Seiten vorher ${start.seiten}, jetzt ${t.seiten}');
+        final plaetze = [for (final x in a['plaetze'] as List) (x as num).toInt()];
+        senden = () async {
+          var wieder = '';
+          // Auch wenn ein späterer Zug scheitert, braucht der Teilbericht ein
+          // Urteil über Reihenfolge und die freigegebene Seitenaufteilung.
+          lauf.offen = (t) {
+            final ok = t.plaetze.map((x) => x.slotid).join(',') == plaetze.join(',');
+            lauf.vermerken(ok, 'Reihenfolge',
+                'Reihenfolge: ${ok ? 'stimmt' : 'STIMMT NICHT'}$wieder; Seiten vorher ${vorher.seiten}, jetzt ${t.seiten}');
+            final je = vorher.proSeite;
+            if (vorher.seiten > 1 && je != null) {
+              final seitenOk = t.plaetze.indexed.every((x) => x.$2.seite == x.$1 ~/ je + 1);
+              lauf.vermerken(seitenOk, 'Seitenaufteilung',
+                  'Seitenaufteilung ($je je Seite): ${seitenOk ? 'stimmt' : 'STIMMT NICHT'}');
+            }
+          };
+          var vorige = 0;
+          for (final id in plaetze) {
+            await _rest(
+                moodle, vorher, {'class': 'resource', 'field': 'move', 'id': '$id', 'previousid': '$vorige', 'page': '1'});
+            schritt.teilweise = true;
+            vorige = id;
+          }
+          if (vorher.seiten > 1 && vorher.proSeite != null && (await testLesen(moodle, cmid)).seiten < vorher.seiten) {
+            await _seiten(moodle, cmid, vorher.proSeite!);
+            wieder = ', Seitenaufteilung (${vorher.proSeite} je Seite) wiederhergestellt';
+          }
+        };
       case 'seiten':
         final n = (a['pro_seite'] as num).toInt();
-        await _seiten(moodle, cmid, n);
-        t = await testLesen(moodle, cmid);
-        final erwartet = n == 0 ? 1 : (t.plaetze.length / n).ceil();
-        probe.pruefe(t.seiten == erwartet, 'Seitenzahl');
-        ergebnisse.add('Seiten: ${t.seiten} (erwartet $erwartet)${t.seiten == erwartet ? '' : ' -- ABWEICHEND'}');
+        senden = () async {
+          await _seiten(moodle, cmid, n);
+          lauf.offen = (t) {
+            final erwartet = n == 0 ? 1 : (t.plaetze.length / n).ceil();
+            final ok = t.seiten == erwartet;
+            lauf.vermerken(ok, 'Seitenzahl', 'Seiten: ${t.seiten} (erwartet $erwartet)${ok ? '' : ' -- ABWEICHEND'}');
+          };
+        };
       case 'beste_bewertung':
-        final w = a['wert'] == 'summe' ? t.summe : (a['wert'] as num).toDouble();
+        final w = a['wert'] == 'summe' ? vorher.summe : (a['wert'] as num).toDouble();
         if (w == null) throw MoodleFehler('Summe der Fragenpunkte nicht lesbar.');
-        final s = await moodle.sesskey();
-        await moodle.senden('/mod/quiz/edit.php', [
-          MapEntry('cmid', '$cmid'),
-          MapEntry('sesskey', s),
-          MapEntry('maxgrade', _komma(w)),
-          const MapEntry('savechanges', '1'),
-        ]);
-        t = await testLesen(moodle, cmid);
-        final ok = t.beste != null && (t.beste! - w).abs() < 0.005;
-        probe.pruefe(ok, 'Beste Bewertung');
-        ergebnisse.add('Beste Bewertung: ${_z(t.beste)} (${ok ? 'ok' : 'ABWEICHEND'})');
+        senden = () async {
+          _antwortPruefen(await moodle.senden('/mod/quiz/edit.php', [
+            MapEntry('cmid', '$cmid'),
+            MapEntry('sesskey', sk),
+            MapEntry('maxgrade', _komma(w)),
+            const MapEntry('savechanges', '1'),
+          ]));
+          lauf.offen = (t) {
+            final ok = t.beste != null && (t.beste! - w).abs() < 0.005;
+            lauf.vermerken(ok, 'Beste Bewertung', 'Beste Bewertung: ${_z(t.beste)} (${ok ? 'ok' : 'ABWEICHEND'})');
+          };
+        };
       case 'mischen':
-        final ab = _testabschnitt(a, t);
+        final ab = _testabschnitt(a, vorher);
         final an = a['an'] == true;
-        await _rest(moodle, t,
-            {'class': 'section', 'field': 'updateshufflequestions', 'id': '${ab.id}', 'newshuffle': an ? '1' : '0'});
-        t = await testLesen(moodle, cmid);
-        final ist = t.abschnitte.where((x) => x.id == ab.id).firstOrNull?.mischen;
-        probe.pruefe(ist == an, 'Mischen in Testabschnitt ${ab.id}');
-        ergebnisse.add('Fragen mischen (Testabschnitt ${ab.id}): ${ist == null ? '?' : ist ? 'an' : 'aus'} '
-            '(${ist == an ? 'ok' : 'ABWEICHEND'})');
+        senden = () async {
+          await _rest(moodle, vorher,
+              {'class': 'section', 'field': 'updateshufflequestions', 'id': '${ab.id}', 'newshuffle': an ? '1' : '0'});
+          lauf.offen = (t) {
+            final ist = t.abschnitte.where((x) => x.id == ab.id).firstOrNull?.mischen;
+            lauf.vermerken(
+                ist == an,
+                'Mischen in Testabschnitt ${ab.id}',
+                'Fragen mischen (Testabschnitt ${ab.id}): ${ist == null ? '?' : ist ? 'an' : 'aus'} '
+                    '(${ist == an ? 'ok' : 'ABWEICHEND'})');
+          };
+        };
+      default:
+        // _aktionText hat jede unbekannte Art schon vor der Freigabe abgewiesen.
+        throw MoodleFehler('Unbekannte Aktion „${a['art']}".');
     }
-  }
-  return '${ergebnisse.join('\n')}\n${probe.text}\n\n${t.text()}';
+    return () {
+      lauf.aktuell = null;
+      return senden();
+    };
+  });
+  return schritt;
+}
+
+/// Der Stand eines Tests, auf den sich die Freigabe bezieht.
+Map<String, String> _freigabeStand(_Teststand s) {
+  final t = s.test;
+  return {
+    'name': s.aktivitaet.name,
+    'test': jsonEncode([t.kurs, t.quizid, t.seiten, t.summe, t.beste, t.hatVersuche]),
+    'plaetze': jsonEncode([
+      for (final x in t.plaetze)
+        [x.slotid, x.frage, x.typ, x.name, x.punkte, x.seite, x.festeVersion, x.bankCmid, x.zufallBankCmid],
+    ]),
+    'abschnitte': jsonEncode([
+      for (final x in t.abschnitte) [x.id, x.name, x.mischen],
+    ]),
+  };
+}
+
+Future<String> testAendern(MoodleZugang moodle, Freigaben freigaben,
+    {required int cmid, required String name, required List<Map<String, Object?>> aktionen}) async {
+  final lauf = _Lauf(moodle, cmid);
+
+  final ergebnis = await schreibvorgang(
+    moodle,
+    freigaben,
+    Schreibauftrag<_Teststand>(
+      ziel: Formularziel.inhalt(cmid),
+      name: NameGeprueft(genannt: name, inMoodle: (s) => s.aktivitaet.name, was: 'cmid $cmid'),
+      lesen: () async {
+        final (t, c) = await _testMitAktivitaet(moodle, cmid);
+        return (test: t, aktivitaet: c);
+      },
+      stand: _freigabeStand,
+      zielstand: (_) => {'aktionen': jsonEncode(aktionen)},
+      anfrage: (s) async {
+        final t = s.test;
+        if (aktionen.isEmpty) throw MoodleFehler('Keine aktionen angegeben.');
+        final beschreibung = [for (final a in aktionen) _aktionText(a, t)];
+        for (final a in aktionen.where((a) => a['art'] == 'reihenfolge')) {
+          final ids = (a['plaetze'] as List).map((x) => '$x').toSet();
+          if (ids.length != t.plaetze.length || !t.plaetze.every((x) => ids.contains('${x.slotid}'))) {
+            throw MoodleFehler('reihenfolge muss jeden Platz des Tests genau einmal enthalten (slotids aus test_lesen).');
+          }
+          if (t.seiten > 1 && t.proSeite == null && a['seiten_egal'] != true) {
+            throw MoodleFehler('Der Test hat ${t.seiten} ungleich belegte Seiten -- von Hand gesetzte Umbrüche. '
+                'Umsortieren wirft sie weg und kann sie nicht wiederherstellen. Nur mit seiten_egal: true, danach '
+                'seiten neu setzen.');
+          }
+        }
+        return FreigabeAnfrage(
+          titel: 'Test ändern?',
+          ab: await fuellenAb(moodle, t.kurs, [cmid]),
+          punkte: [
+            'Test „${s.aktivitaet.name}" (cmid $cmid, ${await kursBezeichnung(moodle, t.kurs!)}): '
+                '${t.plaetze.length} Plätze, Summe ${_z(t.summe)}, Beste Bewertung ${_z(t.beste)}',
+            ...beschreibung,
+            if (t.hatVersuche) 'ACHTUNG: Es gibt bereits Versuche -- Änderungen verschieben bestehende Bewertungen.',
+          ],
+          vergleich: const [],
+          knopf: 'Ändern',
+        );
+      },
+      aktionen: (s) {
+        // Die erste Aktion baut auf dem Stand nach der Freigabe auf.
+        lauf.aktuell = s.test;
+        return [for (final a in aktionen) _schritt(lauf, a, _aktionText(a, s.test))];
+      },
+      pruefen: (_) async {
+        lauf.aktuell = null;
+        await lauf.lesen();
+        return Rueckprobe(abweichungen: lauf.abweichungen, nichtGeprueft: lauf.nichtGeprueft.toList());
+      },
+      meldung: (s, _) => 'Test „${s.aktivitaet.name}" (cmid $cmid) zurückgelesen.',
+      nachsatz: (_) {
+        final teile = [
+          if (lauf.bericht.isNotEmpty) lauf.bericht.join('\n'),
+          if (lauf.aktuell case final t?) t.text(),
+        ];
+        return teile.isEmpty ? null : teile.join('\n\n');
+      },
+    ),
+  );
+  return ergebnis.text;
 }
 
 /// Seitenaufteilung neu setzen -- der Dialog „Neu aufteilen" von edit.php.
@@ -576,10 +788,10 @@ Future<String> testAendern(MoodleZugang moodle, Freigaben freigaben,
 /// Seite" bleibt, wie sie war.
 Future<void> _seiten(MoodleZugang moodle, int cmid, int proSeite) async {
   final s = await moodle.sesskey();
-  await moodle.senden('/mod/quiz/edit.php', [
+  _antwortPruefen(await moodle.senden('/mod/quiz/edit.php', [
     MapEntry('cmid', '$cmid'),
     MapEntry('sesskey', s),
     MapEntry('questionsperpage', '$proSeite'),
     const MapEntry('repaginate', '1'),
-  ]);
+  ]));
 }

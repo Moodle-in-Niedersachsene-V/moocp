@@ -16,6 +16,7 @@
 //   formulare['/mod/x/edit.php'] = SeitenFormular(speichern); // POST, ändert
 //   schreibseiten['/mod/x/delete.php'] = SchreibSeite(tun);   // GET, ändert
 //   ajaxFormulare['/mod/x/edit_ajax.php'] = AjaxFormular(felder, speichern);
+//   jsonFormulare['/mod/x/edit_rest.php'] = JsonFormular(speichern); // POST, ändert
 //   dynamischeFormulare[r'mod_x\form\edit'] = DynamischesFormular(…);
 //   aktivitaet(101, 'x', 'ZZ Name');                    // modedit und Kurs
 //
@@ -24,7 +25,7 @@
 // Adressen ([basis], Umleitungen, Formularziele) tragen ihn.
 //
 // Jedes Schreiben muss über [schreibdienste], [formulare], [schreibseiten],
-// [ajaxFormulare] oder [dynamischeFormulare] laufen: Nur so zählt es in
+// [ajaxFormulare], [jsonFormulare] oder [dynamischeFormulare] laufen: Nur so zählt es in
 // [schreibversuche] und gehorcht den Fehlerschaltern. Ein GET, der in Moodle
 // etwas ändert (Link mit sesskey), gehört deshalb in [schreibseiten], nie in
 // [seiten]; teilt er den Pfad mit einer lesenden Seite, grenzt ihn
@@ -81,6 +82,13 @@ class SeitenFormular {
   final String Function(Map<String, String> query) ziel;
 }
 
+/// Ein Formular (POST), das mit JSON antwortet wie edit_rest.php: [speichern]
+/// bekommt die Felder und liefert die Antwort; eine Ablehnung ist `{"error": …}`.
+class JsonFormular {
+  JsonFormular(this.speichern);
+  final Map<String, Object?> Function(Map<String, String> felder) speichern;
+}
+
 /// Ein GET, der schreibt: [tun] ändert den Stand, danach leitet das Doppel auf
 /// [ziel] um. Nur Anfragen, für die [wenn] gilt, zählen als Schreiben; die
 /// übrigen beantwortet [MoodleDoppel.seiten].
@@ -123,6 +131,7 @@ class MoodleDoppel {
   final formulare = <String, SeitenFormular>{};
   final schreibseiten = <String, SchreibSeite>{};
   final ajaxFormulare = <String, AjaxFormular>{};
+  final jsonFormulare = <String, JsonFormular>{};
   final dynamischeFormulare = <String, DynamischesFormular>{};
 
   /// cmid -> (Modul, Name); Grundlage von modedit.php und der Kursstruktur.
@@ -241,6 +250,13 @@ class MoodleDoppel {
     try {
       final ajax = ajaxFormulare[pfad];
       if (ajax != null && r.method == 'POST') return await _ajax(r, pfad, ajax);
+      final json = jsonFormulare[pfad];
+      if (json != null && r.method == 'POST') {
+        final werte = Uri.splitQueryString(await utf8.decoder.bind(r).join());
+        var antwort = <String, Object?>{};
+        final angenommen = _schreiben(adresse, () => antwort = json.speichern(werte));
+        return await _json(r, angenommen ? antwort : {'error': 'ZZ abgelehnt'});
+      }
       final formular = formulare[pfad];
       if (formular != null && r.method == 'POST') {
         final felder = Uri(query: await utf8.decoder.bind(r).join()).queryParametersAll;

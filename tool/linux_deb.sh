@@ -45,7 +45,7 @@ Exec=/opt/moocp/moocp
 Icon=moocp
 Terminal=false
 Categories=Education;
-StartupWMClass=moocp
+StartupWMClass=com.example.moocp
 DESK
 # Rechte unabhängig von der umask des Baurechners: Verzeichnisse 755, Dateien 644,
 # ausführbare 755.

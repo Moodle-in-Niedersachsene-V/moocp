@@ -28,7 +28,12 @@ void main() {
     expect(get('https://m.example/grade/report/grader/index.php?id=43'), isFalse);
     expect(get('https://m.example/mod/assign/view.php?id=5007&action=grading'), isFalse);
     expect(get('https://m.example/my/'), isFalse);
-    expect(get('https://m.example/login/logout.php?sesskey=x'), isFalse);
+    // Abmelden einer SSO-Sitzung (E41): nur mit genau dem sesskey, sonst nichts.
+    expect(get('https://m.example/login/logout.php?sesskey=x'), isTrue);
+    expect(get('https://m.example/login/logout.php'), isFalse);
+    expect(get('https://m.example/login/logout.php?sesskey='), isFalse);
+    expect(get('https://m.example/login/logout.php?sesskey=x&wantsurl=https://fremd.example'), isFalse);
+    expect(post('https://m.example/login/logout.php?sesskey=x'), isFalse);
     expect(post('https://m.example/course/modedit.php?update=15271'), isFalse);
   });
 
@@ -153,6 +158,19 @@ void main() {
     expect(dienst(s, s, {'courseid': 43}, key: null), isFalse);
     expect(dienst(s, 'mod_assign_get_submissions', {'courseid': 43}), isFalse);
     expect(dienst('mod_assign_get_submissions', 'mod_assign_get_submissions', {}), isFalse);
+    // Moodles eigene Sitzungsdienste (SSO-Anmeldung aufrechterhalten, E41): nur
+    // ohne Argumente, so wie Moodles Seiten sie senden.
+    const rest = 'core_session_time_remaining', touch = 'core_session_touch';
+    for (final (info, d) in [('$rest&nosessionupdate=true', rest), (touch, touch)]) {
+      expect(dienst(info, d, {}), isTrue);
+      expect(dienst(info, d, {'userid': 5}), isFalse);
+      expect(dienst(info, d, {}, key: null), isFalse);
+    }
+    // Die Restzeit fragt die App nur, ohne dabei die Sitzung zu verlängern.
+    expect(dienst(rest, rest, {}), isFalse);
+    expect(dienst('$rest&nosessionupdate=1', rest, {}), isFalse);
+    expect(dienst('$touch&nosessionupdate=true', touch, {}), isFalse);
+    expect(dienst('core_courseformat_get_state&nosessionupdate=true', 'core_courseformat_get_state', {'courseid': 43}), isFalse);
     const u = 'core_courseformat_update_course';
     expect(dienst(u, u, {'action': 'cm_move', 'courseid': 43, 'ids': [9], 'targetsectionid': 5}), isTrue);
     expect(dienst(u, u, {'action': 'section_add', 'courseid': 43, 'ids': []}), isTrue);

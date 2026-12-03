@@ -750,7 +750,7 @@ class AppAdresse {
   static Object _moodleAdresse(AppAdresse a, _Plugin plugin, _Aufruf aufruf, Map<String, Object?> daten) {
     final moodle = aufruf.kontext.moodle;
     final basis = moodle.basis;
-    if (!moodle.angemeldet || basis == null) return _nichtAngemeldet();
+    if (!moodle.anmeldungBesteht || basis == null) return _nichtAngemeldet();
     final Uri uri;
     try {
       uri = pluginAdresse(basis, daten['pfad']);
@@ -934,7 +934,7 @@ class AppAdresse {
     final moodle = aufruf.kontext.moodle;
     final basis = moodle.basis;
     final protokoll = aufruf.kontext.protokoll;
-    if (!moodle.angemeldet || basis == null) return _nichtAngemeldet();
+    if (!moodle.anmeldungBesteht || basis == null) return _nichtAngemeldet();
     if (daten['methode'] != 'POST') {
       protokoll.eintrag(Art.gesperrt, '${plugin.aufrufer}: Schreiben über eine Zusatzadresse abgewiesen (Methode)');
       return _fehler(
@@ -1288,7 +1288,7 @@ class AppAdresse {
       );
     }
     final moodle = aufruf.kontext.moodle;
-    if (!moodle.angemeldet || moodle.basis == null) return _nichtAngemeldet();
+    if (!moodle.anmeldungBesteht || moodle.basis == null) return _nichtAngemeldet();
     aufruf.laufBeginnt = true;
     const ohne = 'Kein Lauf begonnen; lesende Zusatzadressen bleiben gesperrt.';
     try {

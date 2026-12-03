@@ -228,6 +228,33 @@ void _faelle(String basispfad) {
     });
   }
 
+  test('Einfügen ohne Seite bei voller letzter Seite: neue Seite, bestätigt', () async {
+    doppel.jeSeite = 1;
+    final a = await stand.mitFreigabe('test_aendern', auftrag([{'art': 'frage_hinzufuegen', 'frage': 503}]), ja: true);
+    expect(doppel.plaetze.last.seite, 3);
+    expect(a.antwort, contains('verified: true'));
+  });
+
+  test('Verschieben hinter einen Platz, die leere Seite entfällt: bestätigt', () async {
+    final a = await stand.mitFreigabe(
+        'test_aendern', auftrag([{'art': 'verschieben', 'platz': 1, 'hinter': 2}]), ja: true);
+    expect(doppel.plaetze.map((x) => (x.id, x.seite)), [(2, 1), (1, 1)]);
+    expect(a.antwort, contains('verified: true'));
+  });
+
+  test('Zufallsfragen: Kategorie als nicht geprüft genannt', () async {
+    final a = await stand.mitFreigabe('test_aendern', auftrag([zufall]), ja: true);
+    expect(a.antwort, allOf(contains('verified: true'), contains('Nicht geprüft: Kategorie')));
+  });
+
+  test('Zufallsfragen auf falscher Seite werden nicht bestätigt', () async {
+    final schreiben = doppel.schreibdienste['mod_quiz_add_random_questions']!;
+    doppel.schreibdienste['mod_quiz_add_random_questions'] = (a) => schreiben({...a, 'addonpage': 2});
+    final a = await stand.mitFreigabe('test_aendern', auftrag([{...zufall, 'seite': 1}]), ja: true);
+    expect(a.antwort, allOf(contains('verified: false'), contains('Abweichend:')));
+    expect(stand.sperren, isEmpty);
+  });
+
   test('Verschieben: richtige Position auf falscher Seite wird nicht bestätigt', () async {
     final schreiben = doppel.jsonFormulare[rest]!.speichern;
     doppel.jsonFormulare[rest] = JsonFormular((f) {

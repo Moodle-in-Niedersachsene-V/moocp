@@ -487,6 +487,7 @@ class _Lauf {
 
   final bericht = <String>[];
   final abweichungen = <String>[];
+  final nichtGeprueft = <String>{};
 
   Future<TestAufbau> lesen() async {
     if (aktuell case final t?) return t;
@@ -500,6 +501,22 @@ class _Lauf {
     if (!ok) abweichungen.add(was);
     bericht.add(zeile);
   }
+}
+
+/// Die Seite, auf die Moodle einen neuen Platz mit der verlangten [seite] legt:
+/// höchstens eine hinter die bisher letzte (quiz_add_quiz_question).
+int _zielseite(int seite, TestAufbau vorher) {
+  final hinterLetzter = (vorher.plaetze.isEmpty ? 0 : vorher.seiten) + 1;
+  return seite < hinterLetzter ? seite : hinterLetzter;
+}
+
+/// Ob ein neuer Platz auf Seite [ist] zum Auftrag passt. Ohne verlangte Seite
+/// ([seite] 0) hängt Moodle ihn an die letzte oder, wenn die voll ist, auf eine
+/// neue dahinter; wie viele Fragen eine Seite fasst, steht nicht im Stand.
+bool _aufSeite(int? ist, int seite, TestAufbau vorher) {
+  if (ist == null) return false;
+  if (seite != 0) return ist == _zielseite(seite, vorher);
+  return ist >= (vorher.plaetze.isEmpty ? 1 : vorher.seiten);
 }
 
 /// Eine Aktion von test_aendern als Schritt des Schreibvorgangs. Alles, was an
@@ -522,17 +539,17 @@ Schreibaktion _schritt(_Lauf lauf, Map<String, Object?> a, String beschreibung) 
               await moodle.aufrufen('/mod/quiz/edit.php?cmid=$cmid&addquestion=$frage&addonpage=$seite&sesskey=$sk'));
           lauf.offen = (t) {
             final neu = t.plaetze.where((p) => !vorher.plaetze.any((alt) => alt.slotid == p.slotid)).toList();
-            final zielseite = seite == 0 ? vorher.seiten : seite;
-            final ok = neu.length == 1 && neu.single.frage == frage && neu.single.seite == zielseite;
-            lauf.vermerken(ok, 'Frage $frage auf Seite $zielseite eingefügt',
-                'Frage $frage auf Seite $zielseite eingefügt: ${ok ? 'ja' : 'NEIN'}');
+            final ok = neu.length == 1 && neu.single.frage == frage && _aufSeite(neu.single.seite, seite, vorher);
+            final wo = seite == 0 ? 'am Ende' : 'auf Seite ${_zielseite(seite, vorher)}';
+            lauf.vermerken(ok, 'Frage $frage $wo eingefügt', 'Frage $frage $wo eingefügt: ${ok ? 'ja' : 'NEIN'}');
           };
         };
       case 'zufall_hinzufuegen':
         final anzahl = (a['anzahl'] as num).toInt();
+        final seite = (a['seite'] as num?)?.toInt() ?? 0;
         final werte = {
           'cmid': cmid,
-          'addonpage': (a['seite'] as num?)?.toInt() ?? 0,
+          'addonpage': seite,
           'randomcount': anzahl,
           'filtercondition': jsonEncode({
             'filter': {
@@ -547,9 +564,12 @@ Schreibaktion _schritt(_Lauf lauf, Map<String, Object?> a, String beschreibung) 
         senden = () async {
           await _zufallsfragen(moodle, werte);
           lauf.offen = (t) {
+            final neu = t.plaetze.where((p) => !vorher.plaetze.any((alt) => alt.slotid == p.slotid)).toList();
             final dazu = t.plaetze.length - vorher.plaetze.length;
-            lauf.vermerken(dazu == anzahl, 'Zufallsfragen ($dazu statt $anzahl)',
-                'Zufallsfragen: $dazu Platz/Plätze dazu (erwartet $anzahl)');
+            final ok = dazu == anzahl && neu.every((p) => _aufSeite(p.seite, seite, vorher));
+            lauf.vermerken(ok, 'Zufallsfragen ($dazu statt $anzahl)',
+                'Zufallsfragen: $dazu Platz/Plätze dazu (erwartet $anzahl)${ok ? '' : ' -- ABWEICHEND'}');
+            lauf.nichtGeprueft.add('Kategorie der Zufallsfragen');
           };
         };
       case 'entfernen':
@@ -581,6 +601,12 @@ Schreibaktion _schritt(_Lauf lauf, Map<String, Object?> a, String beschreibung) 
         var seite = (a['seite'] as num?)?.toInt() ??
             (hinter == 0 ? 1 : vorher.plaetze.where((x) => x.slotid == hinter).firstOrNull?.seite ?? 1);
         if (seite > vorher.seiten) seite = vorher.seiten;
+        // Stand der verschobene Platz allein auf seiner Seite und kommt auf eine
+        // spätere, entfällt die alte, und die folgenden Seiten rücken nach
+        // (structure::move_slot).
+        final alt = vorher.plaetze.where((x) => x.slotid == platz).firstOrNull?.seite;
+        final entfaellt = alt != null && alt < seite && vorher.plaetze.where((x) => x.seite == alt).length == 1;
+        final erwartet = entfaellt ? seite - 1 : seite;
         senden = () async {
           await _rest(moodle, vorher,
               {'class': 'resource', 'field': 'move', 'id': '$platz', 'previousid': '$hinter', 'page': '$seite'});
@@ -588,9 +614,9 @@ Schreibaktion _schritt(_Lauf lauf, Map<String, Object?> a, String beschreibung) 
             final ids = t.plaetze.map((x) => x.slotid).toList();
             final i = ids.indexOf(platz);
             final positionOk = hinter == 0 ? i == 0 : i > 0 && ids[i - 1] == hinter;
-            final ok = positionOk && t.plaetze[i].seite == seite;
-            lauf.vermerken(ok, 'Platz $platz auf Seite $seite verschoben',
-                'Platz $platz auf Seite $seite verschoben: ${ok ? 'ja' : 'NEIN'}');
+            final ok = positionOk && t.plaetze[i].seite == erwartet;
+            lauf.vermerken(ok, 'Platz $platz auf Seite $erwartet verschoben',
+                'Platz $platz auf Seite $erwartet verschoben: ${ok ? 'ja' : 'NEIN'}');
           };
         };
       case 'reihenfolge':
@@ -742,7 +768,7 @@ Future<String> testAendern(MoodleZugang moodle, Freigaben freigaben,
       pruefen: (_) async {
         lauf.aktuell = null;
         await lauf.lesen();
-        return Rueckprobe(abweichungen: lauf.abweichungen);
+        return Rueckprobe(abweichungen: lauf.abweichungen, nichtGeprueft: lauf.nichtGeprueft.toList());
       },
       meldung: (s, _) => 'Test „${s.aktivitaet.name}" (cmid $cmid) zurückgelesen.',
       nachsatz: (_) {

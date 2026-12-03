@@ -1,6 +1,7 @@
 // fortschrittsliste_aendern über MCP gegen das Moodle-Doppel: die Falltabelle
-// der Schreibwerkzeuge (#230, #231). Fälle mit `skip` beschreiben das
-// Zielverhalten, das das Werkzeug erst mit dem Schreibvorgang erfüllt (#247).
+// der Schreibwerkzeuge (#230, #231).
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/protokoll.dart';
@@ -10,7 +11,6 @@ import 'hilfen/fortschrittsliste_doppel.dart';
 import 'hilfen/moodle_doppel.dart';
 import 'hilfen/schreib_pruefstand.dart';
 
-const _offen = 'Schreibvorgang #247';
 const _seite = '/mod/checklist/edit.php';
 
 void main() {
@@ -59,7 +59,7 @@ void _faelle(String basispfad) {
   test('Abgelehnte Freigabe antwortet wie jedes Schreibwerkzeug', () async {
     final a = await stand.mitFreigabe('fortschrittsliste_aendern', auftrag([loeschen]), ja: false);
     expect(a.antwort, abgelehnt);
-  }, skip: _offen);
+  });
 
   test('Freigegeben: alle Aktionen geschrieben, zurückgelesen, verified', () async {
     final a = await stand.mitFreigabe(
@@ -106,21 +106,17 @@ void _faelle(String basispfad) {
       expect(stand.sperren, isEmpty);
     }
 
-    test('Aktivität umbenannt', () => abbruch([loeschen], () => doppel.umbenennen(listeCmid, 'ZZ Von Hand')),
-        skip: _offen);
+    test('Aktivität umbenannt', () => abbruch([loeschen], () => doppel.umbenennen(listeCmid, 'ZZ Von Hand')));
 
-    test('zu ändernder Eintrag umbenannt', () => abbruch([umbenennen], () => doppel.aendern(1, text: 'ZZ Von Hand')),
-        skip: _offen);
+    test('zu ändernder Eintrag umbenannt', () => abbruch([umbenennen], () => doppel.aendern(1, text: 'ZZ Von Hand')));
 
-    test('zu löschender Eintrag umbenannt', () => abbruch([loeschen], () => doppel.aendern(2, text: 'ZZ Von Hand')),
-        skip: _offen);
+    test('zu löschender Eintrag umbenannt', () => abbruch([loeschen], () => doppel.aendern(2, text: 'ZZ Von Hand')));
 
     test('zu löschender Eintrag schon weg',
         () => abbruch([loeschen], () => doppel.eintraege.removeWhere((e) => e.id == 2)));
 
     test('Eintrag der zweiten Aktion schon weg',
-        () => abbruch([umbenennen, loeschen], () => doppel.eintraege.removeWhere((e) => e.id == 2)),
-        skip: _offen);
+        () => abbruch([umbenennen, loeschen], () => doppel.eintraege.removeWhere((e) => e.id == 2)));
   });
 
   test('Fehler von Moodle vor dem Senden: nichts geschrieben, nichts gesperrt', () async {
@@ -138,7 +134,7 @@ void _faelle(String basispfad) {
     expect(doppel.schreibversuche, isEmpty);
     expect(antwort, isNot(contains('verified: true')));
     expect(stand.sperren, isEmpty);
-  }, skip: _offen);
+  });
 
   group('Beim Senden abgelehnt: keine Sperre, keine Wiederholung', () {
     Future<void> senden(Map<String, Object?> aktion) async {
@@ -173,8 +169,80 @@ void _faelle(String basispfad) {
         final zweite = await stand.ohneFreigabe('fortschrittsliste_aendern', auftrag([aktion]));
         expect(zweite, contains('aendern_status'));
         expect(doppel.schreibversuche, hasLength(1));
-      }, skip: _offen);
+      });
     }
+  });
+
+  test('Serverfehler beim Senden ohne Wirkung: Ausgang unklar, gesperrt', () async {
+    doppel.ablehnenAb = 1;
+    doppel.ablehnenSeitenStatus = HttpStatus.internalServerError;
+    final a = await stand.mitFreigabe('fortschrittsliste_aendern', auftrag([loeschen]), ja: true);
+    expect(doppel.schreibversuche, hasLength(1));
+    expect(a.antwort, contains('verified: false'));
+    expect(stand.sperren, hasLength(1));
+  });
+
+  const ueberschrift = {'art': 'neu', 'text': 'ZZ Auswerten', 'zustand': 'ueberschrift'};
+
+  test('Eintrag gespeichert, dann HTTP 500: gesperrt, keine Art und keine weitere Aktion', () async {
+    final formular = doppel.formulare[_seite]!;
+    doppel.formulare[_seite] = SeitenFormular((query, felder) {
+      formular.speichern(query, felder);
+      throw const MoodleFehlerAntwort(500, '<div class="errorbox">ZZ Fehler nach dem Speichern</div>');
+    }, zeigtSeite: true);
+
+    final a = await stand.mitFreigabe('fortschrittsliste_aendern', auftrag([ueberschrift, loeschen]), ja: true);
+    expect(doppel.schreibversuche, [_seite]);
+    expect(doppel.eintraege.last.zustand, 'pflicht');
+    expect(a.antwort, contains('verified: false'));
+    expect(stand.sperren, hasLength(1));
+    erwarteStatusJeAktion(a.antwort, [AktionsStatus.unklar, AktionsStatus.nichtVersucht]);
+  });
+
+  test('Zwei neue Einträge statt einem: berichtet, keine Sperre, keine weitere Aktion', () async {
+    final formular = doppel.formulare[_seite]!;
+    doppel.formulare[_seite] = SeitenFormular((query, felder) {
+      formular.speichern(query, felder);
+      formular.speichern(query, felder);
+    }, zeigtSeite: true);
+
+    final a = await stand.mitFreigabe('fortschrittsliste_aendern', auftrag([ueberschrift, loeschen]), ja: true);
+    expect(doppel.schreibversuche, [_seite]);
+    expect(a.antwort, contains('NICHT eindeutig angekommen'));
+    expect(a.antwort, contains('verified: false'));
+    erwarteStatusJeAktion(a.antwort, [AktionsStatus.gescheitert, AktionsStatus.nichtVersucht]);
+    expect(stand.sperren, isEmpty);
+  });
+
+  test('Moodle ändert einen anderen Eintrag: berichtet, keine Sperre, keine weitere Aktion', () async {
+    doppel.schreibseiten[_seite] = SchreibSeite((_) => doppel.aendern(1, text: 'ZZ Abweichung'),
+        wenn: (q) => q.containsKey('action'), zeigtSeite: true);
+
+    final a = await stand.mitFreigabe('fortschrittsliste_aendern', auftrag([loeschen, neu]), ja: true);
+    expect(doppel.schreibversuche, [link(2, 'deleteitem')]);
+    expect(a.antwort, contains('loeschen 2: NOCH DA'));
+    expect(a.antwort, contains('verified: false'));
+    erwarteStatusJeAktion(a.antwort, [AktionsStatus.gescheitert, AktionsStatus.nichtVersucht]);
+    expect(stand.sperren, isEmpty);
+  });
+
+  test('Neuer Eintrag angelegt, seine Art abgelehnt: berichtet, keine Sperre, keine weitere Aktion', () async {
+    doppel.ablehnenAb = 2;
+    final a = await stand.mitFreigabe('fortschrittsliste_aendern', auftrag([ueberschrift, loeschen]), ja: true);
+    expect(doppel.schreibversuche, [_seite, link(100, 'makeheading')]);
+    expect(a.antwort, contains('verified: false'));
+    expect(a.antwort, contains('ueberschrift 100: NICHT ausgeführt'));
+    expect(a.antwort, contains('100 „ZZ Auswerten" [pflicht]'));
+    erwarteStatusJeAktion(a.antwort, [AktionsStatus.gescheitert, AktionsStatus.nichtVersucht]);
+    expect(stand.sperren, isEmpty);
+  });
+
+  test('Neuer Eintrag angelegt, keine Antwort beim Setzen der Art: gesperrt', () async {
+    doppel.ohneAntwortAb = 2;
+    final a = await stand.mitFreigabe('fortschrittsliste_aendern', auftrag([ueberschrift]), ja: true);
+    expect(doppel.schreibversuche, [_seite, link(100, 'makeheading')]);
+    expect(a.antwort, contains('verified: false'));
+    expect(stand.sperren, hasLength(1));
   });
 
   test('Keine Antwort beim Zurücklesen: kein verified, keine Wiederholung', () async {
@@ -189,7 +257,7 @@ void _faelle(String basispfad) {
     doppel.ruecklesenAbreissenAb = 1;
     await stand.mitFreigabe('fortschrittsliste_aendern', auftrag([loeschen]), ja: true);
     expect(stand.sperren, hasLength(1));
-  }, skip: _offen);
+  });
 
   test('Fehlerseite beim Zurücklesen: kein verified', () async {
     // Moodle löscht nicht und liefert danach statt der Liste HTTP 500.
@@ -199,7 +267,7 @@ void _faelle(String basispfad) {
     expect(doppel.schreibversuche, hasLength(1));
     expect(a.antwort, isNot(contains('verified: true')));
     expect(stand.sperren, hasLength(1));
-  }, skip: _offen);
+  });
 
   test('Zweite von drei Aktionen scheitert: kein verified, keine Sperre, keine Wiederholung', () async {
     doppel.ablehnenAb = 2;
@@ -214,7 +282,7 @@ void _faelle(String basispfad) {
     doppel.ablehnenAb = 2;
     await stand.mitFreigabe('fortschrittsliste_aendern', auftrag(drei), ja: true);
     expect(doppel.schreibversuche, [_seite, link(2, 'deleteitem')]);
-  }, skip: _offen);
+  });
 
   test('Zweite von drei Aktionen scheitert: zurückgelesen und je Aktion berichtet', () async {
     doppel.ablehnenAb = 2;
@@ -225,7 +293,7 @@ void _faelle(String basispfad) {
         a.antwort, [AktionsStatus.ausgefuehrt, AktionsStatus.gescheitert, AktionsStatus.nichtVersucht]);
     // Der zurückgelesene Stand: Eintrag 1 geändert, Eintrag 2 noch da.
     expect(a.antwort, allOf(contains('1 „ZZ Neu geplant" [pflicht]'), contains('2 „ZZ Bauen" [pflicht]')));
-  }, skip: _offen);
+  });
 
   test('Keine Antwort bei der zweiten von drei Aktionen: die dritte wird nicht versucht', () async {
     doppel.ohneAntwortAb = 2;
@@ -238,7 +306,7 @@ void _faelle(String basispfad) {
     doppel.ohneAntwortAb = 2;
     await stand.mitFreigabe('fortschrittsliste_aendern', auftrag(drei), ja: true);
     expect(stand.sperren, hasLength(1));
-  }, skip: _offen);
+  });
 
   test('Keine Antwort bei der zweiten von drei Aktionen: zurückgelesen und je Aktion berichtet', () async {
     doppel.ohneAntwortAb = 2;
@@ -246,7 +314,7 @@ void _faelle(String basispfad) {
     expect(a.antwort, isNot(contains('verified: true')));
     expect(doppel.gelesenNach(2), contains(_seite));
     erwarteStatusJeAktion(a.antwort, [AktionsStatus.ausgefuehrt, AktionsStatus.unklar, AktionsStatus.nichtVersucht]);
-  }, skip: _offen);
+  });
 
   test('Stufe „keine": ohne Freigabe geschrieben, in Antwort und Protokoll vermerkt', () async {
     stand.freigaben.stufe = Bestaetigungen.keine;

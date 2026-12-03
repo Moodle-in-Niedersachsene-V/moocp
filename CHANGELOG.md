@@ -1,10 +1,12 @@
 # Changelog
 
 ## 0.14.2
-- Wiki, Boards, Kanban-Boards, Gruppierungen und STACK-Varianten: Ändert sich der betroffene Stand in Moodle während der Freigabe, wird nichts geschrieben.
-- Wiki, Boards, Kanban-Boards, Gruppierungen und STACK-Varianten: Bleibt der Schreibausgang unklar, sperrt moocp weitere Änderungen daran, bis Sie die Sperre aufheben.
-- Wiki, Boards, Kanban-Boards und Gruppierungen: Scheitert ein Schritt, nennt die Antwort, was ausgeführt wurde und was jetzt in Moodle steht.
-- Gruppierungen und STACK-Varianten: Eine Seite, die sich in Moodle nicht laden lässt, wird beim Lesen und Schreiben als Fehler gemeldet statt als „keine“.
+- Wiki, Bücher, Boards, Kanban-Boards, Gruppierungen, STACK-Varianten, Fortschrittslisten und Bewertungsschemata: Ändert sich der betroffene Stand in Moodle während der Freigabe, wird nichts geschrieben.
+- Wiki, Bücher, Boards, Kanban-Boards, Gruppierungen, STACK-Varianten, Fortschrittslisten und Bewertungsschemata: Bleibt der Ausgang einer Änderung unklar, sperrt moocp weitere Änderungen daran, bis Sie die Sperre aufheben. Fortschrittslisten und Bewertungsschemata bleiben bei eindeutiger Ablehnung ohne vorherige Änderung bearbeitbar.
+- Wiki, Bücher, Boards, Kanban-Boards, Gruppierungen und Fortschrittslisten: Scheitert einer von mehreren Schreibschritten, nennt die Antwort, was ausgeführt wurde und was jetzt in Moodle steht. Bei Fortschrittslisten stoppt der Auftrag bei der ersten Abweichung.
+- Bücher: In einem Buch mit verborgenen Kapiteln löscht moocp kein Kapitel mehr. Verschieben gilt nur als bestätigt, wenn Reihenfolge und Ebenen stimmen.
+- Bücher: Hält der Schutzdienst das Anlegen an, führt die Übergabe sicher zum selbst angelegten Kapitel.
+- Gruppierungen, STACK-Varianten und Fortschrittslisten: Eine Seite, die sich in Moodle nicht laden lässt, wird beim Lesen und Schreiben als Fehler gemeldet statt als „keine“.
 - STACK: Kommen weniger Varianten dazu als verlangt oder nicht die verlangte, gilt das nicht mehr als bestätigt.
 - Wiki: Eine Löschung gilt erst nach Prüfung der Seitenliste als bestätigt. Eine eindeutige Ablehnung durch Moodle sperrt das Wiki nicht.
 - Sperren: Nach dem Aufheben einer Sperre meldet der Status nicht mehr fälschlich „nicht gespeichert“.

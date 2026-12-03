@@ -631,6 +631,7 @@ skills/  (Wissen: Didaktik, Regeln,        moocp (Flutter, Windows)
 | `lib/mcp/werkzeug_bereich.dart` | Was die Werkzeugbereiche teilen: ihr Kontext, die Prüfung der Argumente und gemeinsame Parameter |
 | `lib/mcp/bereiche/aktivitaetsinhalte.dart` | die Werkzeuge für Fortschrittsliste, Wiki, Board, Kanban und Bewertungsschema |
 | `lib/mcp/bereiche/bildschirmfoto.dart` | das Werkzeug für Bildschirmfotos (`bildschirmfoto`) |
+| `lib/mcp/bereiche/fragen.dart` | die Werkzeuge für Fragen, Fragensammlungen, Fragetyp-Notizen, STACK und CodeRunner |
 | `lib/mcp/bereiche/gruppierungen.dart` | die Werkzeuge für Gruppierungen (`gruppierungen_lesen`, `gruppierung_anlegen`) |
 | `lib/mcp/bereiche/konventionen.dart` | die Werkzeuge für Konventionen (`kurs_hinweise`, `claude_schreiben`, `kurs_filter`) |
 | `lib/mcp/bereiche/tests.dart` | die Werkzeuge für Tests (`test_lesen`, `test_aendern`) |

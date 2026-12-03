@@ -2213,30 +2213,29 @@ class MoodleZugang {
       // zählt wie ein Fehlversuch, nicht wie „nicht erreichbar" (_neuAnmelden).
       throw MoodleFehler(e.meldung);
     }
-    // Eine Umleitung aus der Instanz hinaus ist hier kein Fehler wie sonst:
-    // Das Passwort ist schon gesendet. Sie zählt wie ein abgelehntes Passwort
-    // (E7), damit ein gespeichertes verworfen und nicht beim nächsten Start
-    // noch einmal versucht wird. Gefolgt wird ihr nie.
+    // Ab hier ist das Passwort gesendet. Eine Umleitung aus der Instanz
+    // hinaus oder eine, die die Prüfung nicht besteht, ist darum kein Fehler
+    // wie sonst: Sie zählt wie ein abgelehntes Passwort (E7, [_fehlversuch]),
+    // damit ein gespeichertes verworfen und nicht beim nächsten Start noch
+    // einmal versucht wird. Gefolgt wird ihr nie. Das gilt für beide
+    // Umleitungen, die nach dem POST und die nach testsession.
     String? ziel;
+    var testsession = false;
     try {
       ziel = _umleitung(r);
+      testsession = ziel != null &&
+          _istAnmeldeseite(ziel) &&
+          _alsUri(ziel).queryParameters.containsKey('testsession');
     } on MoodleFehler {
-      ziel = null;
+      testsession = false;
     }
-    if (ziel == null ||
-        !_istAnmeldeseite(ziel) ||
-        !_alsUri(ziel).queryParameters.containsKey('testsession')) {
-      protokoll.eintrag(Art.anmeldung, 'Anmeldung fehlgeschlagen');
-      throw MoodleAnmeldungAbgelehnt(
-        'Anmeldung fehlgeschlagen. Benutzername oder Passwort prüfen.',
-      );
-    }
+    if (!testsession) _fehlversuch('Anmeldung fehlgeschlagen');
 
     // 3. testsession bestätigt, dass das Cookie ankommt; danach leitet Moodle
     //    auf die Startseite um. Der wird NICHT gefolgt -- das Dashboard
     //    enthält Daten, die hier niemand braucht.
     try {
-      r = await _roh('GET', _adresse(ziel));
+      r = await _roh('GET', _adresse(ziel!));
     } on SchutzPruefung {
       // Das Passwort ist hier schon angenommen (Moodle hat auf testsession
       // umgeleitet); der Schutzdienst hält nur den letzten Schritt an. Das ist
@@ -2244,8 +2243,16 @@ class MoodleZugang {
       // Zugangsdaten bleiben (_neuAnmelden). Die Meldung sagt es anders als
       // bei den ersten beiden Schritten, wo das Passwort noch nicht geprüft ist.
       throw MoodleNichtErreichbar(_schutzBeimLetztenSchritt);
+    } on AnfrageGesperrt {
+      // Die Prüfung vor dem Senden lehnt das Ziel von testsession ab.
+      _fehlversuch('Anmeldung fehlgeschlagen (Umleitung nicht geprüft)');
     }
-    final weiter = _umleitung(r);
+    final String? weiter;
+    try {
+      weiter = _umleitung(r);
+    } on MoodleFehler {
+      _fehlversuch('Anmeldung fehlgeschlagen (Umleitung außerhalb der Instanz)');
+    }
     if (weiter == null || _istAnmeldeseite(weiter)) {
       protokoll.eintrag(
         Art.anmeldung,
@@ -2266,6 +2273,13 @@ class MoodleZugang {
     }
     _druckaufbereitung = druck;
     _themeStylesheet = stylesheet;
+  }
+
+  /// Ein Fehlversuch nach gesendetem Passwort (E7): wie ein abgelehntes
+  /// Passwort, damit ein gespeichertes verworfen wird ([_anmelden]).
+  Never _fehlversuch(String zeile) {
+    protokoll.eintrag(Art.anmeldung, zeile);
+    throw MoodleAnmeldungAbgelehnt('Anmeldung fehlgeschlagen. Benutzername oder Passwort prüfen.');
   }
 
   /// Die Anmeldeseite beim ersten Anmelden, und mit ihr die wwwroot (E40).

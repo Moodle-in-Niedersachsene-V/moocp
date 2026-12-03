@@ -13,7 +13,10 @@ import 'dart:io';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/anmeldedaten.dart';
-import 'package:moocp/anmeldung.dart' show anmeldenUndBinden;
+import 'package:moocp/anmeldung.dart' show Instanz, anmeldenUndBinden, weitereProfileAnmelden;
+import 'package:moocp/einstellungen.dart';
+import 'package:moocp/freigabe.dart';
+import 'package:moocp/mcp/mcp_dienst.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/profil.dart';
 import 'package:moocp/protokoll.dart';
@@ -29,6 +32,9 @@ class _Moodle {
 
   /// POSTs mit einem Passwort, gleich welchem.
   var passwoerter = 0;
+
+  /// Wohin `testsession` umleitet; null: wie Moodle auf die Startseite.
+  String? nachTestsession;
 
   String get herkunft => 'http://127.0.0.1:${server.port}';
 
@@ -62,7 +68,11 @@ class _Moodle {
           : r.redirect(Uri.parse('$basispfad/login/index.php'), status: 303);
     }
     if (req.uri.queryParameters.containsKey('testsession')) {
-      return r.redirect(Uri.parse('$basispfad/my/'), status: 303);
+      // Uri.parse würde „%2e%2e“ nicht stören, aber eine ungültige Adresse
+      // ablehnen: der Kopf geht roh hinaus.
+      r.statusCode = 303;
+      r.headers.set('location', nachTestsession ?? '$basispfad/my/');
+      return r.close();
     }
     final wwwroot = '$herkunft$basispfad'.replaceAll('/', r'\/');
     r.headers.contentType = ContentType.html;
@@ -173,4 +183,71 @@ void main() {
       expect((await stand())['passwort'], 'richtig');
     });
   }
+
+  group('Umleitung nach testsession aus der Instanz hinaus oder ungültig (E7)', () {
+    for (final (name, basispfad, adresse) in [
+      ('an der Wurzel', '', 'https://moodle.schule.example'),
+      ('unter /schule', '/schule', 'https://moodle.schule.example/schule'),
+    ]) {
+      List<String> ziele(_Moodle m) => [
+            'https://fremd.example/my/',
+            // Neben dem Basispfad; an der Wurzel gehört /schule2 zur Instanz.
+            if (basispfad.isNotEmpty) '${m.herkunft}/schule2/my/',
+            'http://127.0.0.1:1$basispfad/my/',
+            '$basispfad/%2e%2e/admin/',
+            '$basispfad/..;/admin/',
+          ];
+
+      test('$name: der Zugang meldet einen Fehlversuch, das Passwort ist gesendet', () async {
+        final m = await moodleUnter(basispfad);
+        for (final ziel in ziele(m)) {
+          m.nachTestsession = ziel;
+          final vorher = m.passwoerter;
+          await expectLater(
+            MoodleZugang.fuerTest(Protokoll(), Uri.parse('${m.herkunft}$basispfad'),
+                benutzer: 'e.mustermann', passwort: 'richtig', wwwrootErmitteln: true),
+            throwsA(isA<MoodleAnmeldungAbgelehnt>()),
+            reason: ziel,
+          );
+          expect(m.passwoerter, vorher + 1, reason: ziel);
+        }
+      });
+
+      test('$name: beim Start mit gespeicherten Zugangsdaten wird das Passwort verworfen', () async {
+        final m = await moodleUnter(basispfad);
+        for (final ziel in ziele(m)) {
+          await Anmeldedaten.speichern('e.mustermann', 'richtig', kennung: 'p', adresse: adresse, wurzel: adresse);
+          expect((await Anmeldedaten.laden(kennung: 'p', adresse: adresse)).passwort, 'richtig');
+          m.nachTestsession = ziel;
+          Instanz instanz(String kennung) {
+            final protokoll = Protokoll();
+            final freigaben = Freigaben(protokoll);
+            final moodle = MoodleZugang(protokoll);
+            final profil = Profil(kennung: kennung, name: kennung, adresse: adresse, port: 47811, mcpName: kennung);
+            return Instanz(moodle, freigaben, McpDienst(Einstellungen(), moodle, protokoll, freigaben, 'test-arbeitsordner', profil: profil));
+          }
+
+          final sichtbar = instanz('sichtbar');
+          final gesendet = <String>[];
+          // Wie der Start (weitereProfileAnmelden), nur der Zugang selbst über
+          // die Naht des Tests: Das Doppel spricht http, die Bindung ist https.
+          // Die gebundene wwwroot kommt an, geprüft wird sie in
+          // wwwroot_ermitteln_test.dart.
+          await weitereProfileAnmelden(
+            [sichtbar, instanz('p')],
+            sichtbar: sichtbar,
+            anmelden: (i, a, benutzer, passwort, wurzel) async {
+              gesendet.add('$passwort|$wurzel');
+              await MoodleZugang.fuerTest(Protokoll(), Uri.parse('${m.herkunft}$basispfad'),
+                  benutzer: benutzer, passwort: passwort, wwwrootErmitteln: true);
+            },
+          );
+          expect(gesendet, ['richtig|${basispfad.isEmpty ? 'https://moodle.schule.example:443' : adresse}'], reason: ziel);
+          final danach = await Anmeldedaten.laden(kennung: 'p', adresse: adresse);
+          expect(danach.passwort, isNull, reason: 'verworfen: $ziel');
+          expect(danach.merken, isTrue, reason: 'Haken und Benutzername bleiben: $ziel');
+        }
+      });
+    }
+  });
 }

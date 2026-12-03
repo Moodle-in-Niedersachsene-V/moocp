@@ -628,6 +628,7 @@ skills/  (Wissen: Didaktik, Regeln,        moocp (Flutter, Windows)
 | `lib/arbeitsordner.dart` | der Arbeitsordner: fester Ort, beim Start und beim Beenden geleert |
 | `lib/plattform/privater_ordner.dart` | Linux und Mac: Ordner, die nur dem Benutzer gehören (Anlegen mit Rechten 700, Prüfung mit `lstat`); Grundlage von Arbeitsordner und Ordner für Downloads der Plugins |
 | `lib/mcp/mcp_dienst.dart` | MCP-Server (Paket `mcp_dart`) über den Kanal des Kontos, Werkzeuge und ihre Beschreibungen |
+| `lib/mcp/werkzeug_bereich.dart` | Was die Werkzeugbereiche teilen: ihr Kontext, die Prüfung der Argumente und gemeinsame Parameter |
 | `lib/mcp/bruecke.dart`, `bin/moocp_bruecke.dart` | die Brücke `moocp-bruecke` für alle KI-Werkzeuge (siehe Architektur), gebaut von `windows/bruecke.cmake`, `linux/bruecke.cmake` und `tool/mac_bau.sh` |
 | `lib/mcp/kanal.dart`, `lib/mcp/kanal_windows.dart`, `lib/plattform/datei_rechte.dart` | der Kanal zwischen Brücke und App: Unix-Socket in einem privaten Ordner (Linux, Mac) oder Named Pipe nur für das eigene Konto (Windows), Prüfung der Gegenseite auf beiden Seiten |
 | `lib/moodle/moodle_zugang.dart` | Sitzung, Anmeldung, `sesskey`, Moodle-Dienste, Positivliste |

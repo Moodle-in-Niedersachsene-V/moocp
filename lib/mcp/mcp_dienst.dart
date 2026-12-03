@@ -26,6 +26,7 @@ import '../datenschutzwarnung.dart' show DatenschutzAusgang, Datenschutzwarnung,
 import '../profil.dart';
 import 'kanal.dart';
 import 'werkzeug_aufrufe.dart';
+import 'werkzeug_bereich.dart';
 import 'werkzeugquelle.dart';
 import 'testbetrieb.dart';
 import '../testzugang.dart';
@@ -86,30 +87,6 @@ const _stufenText = {
       'Anlegen und das Füllen des gerade Angelegten, Duplizieren, Kategorie anlegen und Fragen importieren. Sag im Plan, wie viele '
       'Freigaben kommen (eine je Aufruf; Mehreres in einem Aufruf bündelt die App).',
 };
-
-/// Wartet höchstens [z] auf [f]. Danach kommt [weiter] als Text zurück, und
-/// [f] läuft im Hintergrund weiter: Eine Sicherung verliert sich nicht, nur weil
-/// der Client nicht mehr wartet. Nach dem Zeitlimit liefern die Statuswerkzeuge
-/// den vom Hintergrundvorgang gespeicherten Stand und mögliche Fehler.
-Future<String> _zeitlimit(
-  Future<String> f,
-  Duration z,
-  String Function() weiter,
-) {
-  final c = Completer<String>();
-  f.then(
-    (t) {
-      if (!c.isCompleted) c.complete(t);
-    },
-    onError: (Object e, StackTrace st) {
-      if (!c.isCompleted) c.completeError(e, st);
-    },
-  );
-  Timer(z, () {
-    if (!c.isCompleted) c.complete(weiter());
-  });
-  return c.future;
-}
 
 class McpDienst implements AufrufKontext {
   McpDienst(
@@ -401,61 +378,34 @@ class McpDienst implements AufrufKontext {
   static Map<String, dynamic> _karte(Object? x) =>
       (x as Map).cast<String, dynamic>();
 
-  int _zahl(Map<String, dynamic> a, String n) {
-    final z = (a[n] as num?)?.toInt();
-    if (z == null || z < 0) throw MoodleFehler('$n muss eine Zahl sein.');
-    return z;
-  }
+  // Argumente und gemeinsame Parameter (werkzeug_bereich.dart) unter den Namen,
+  // die die noch hier angemeldeten Werkzeuge verwenden.
+  int _zahl(Map<String, dynamic> a, String n) => zahl(a, n);
 
-  int? _zahlOder(Map<String, dynamic> a, String n) =>
-      a[n] == null ? null : _zahl(a, n);
+  int? _zahlOder(Map<String, dynamic> a, String n) => zahlOder(a, n);
 
-  String _text(Map<String, dynamic> a, String n) {
-    final t = a[n];
-    if (t is! String || t.trim().isEmpty) throw MoodleFehler('$n fehlt.');
-    return t.trim();
-  }
+  String _text(Map<String, dynamic> a, String n) => text(a, n);
 
-  Map<String, Object?> _einstellungen(Map<String, dynamic> a) {
-    final e = a['einstellungen'];
-    if (e == null) return const {};
-    if (e is! Map) {
-      throw MoodleFehler(
-        'einstellungen muss ein Objekt {Schlüssel: Wert} sein.',
-      );
-    }
-    return e.cast<String, Object?>();
-  }
+  Map<String, Object?> _einstellungen(Map<String, dynamic> a) => einstellungenParameter(a);
 
-  static final _einstellungenSchema = JsonSchema.object(
-    description:
-        'Optional: Einstellungen nach Schlüssel wie in einstellungen.json. Ein '
-        'Steuerelement: Wert als Text, so wie er angezeigt wird ("Nein", "20", "ja"). Datum: '
-        '"JJJJ-MM-TT SS:MM" oder "aus". Mehrere Steuerelemente in einer Zeile: '
-        '{Beschriftung: Wert}, etwa {"submissionplugins": {"Texteingabe online": "ja"}} oder '
-        '{"grade": {"Maximalpunkte": "20"}}. Unbekanntes bricht ab, bevor etwas geschrieben '
-        'wird, und nennt die Möglichkeiten.',
-    additionalProperties: true,
-  );
+  static final _einstellungenSchema = einstellungenSchema;
+  static final _kurs = kursSchema;
+  static final _name = nameSchema;
+  static final _cmid = cmidSchema;
+  static final _einrueckung = einrueckungSchema;
+  static final _abschnittId = abschnittIdSchema;
 
-  static final _kurs = JsonSchema.integer(
-    description: 'Kurs-ID, die Zahl hinter course/view.php?id=',
-  );
-  static final _name = JsonSchema.string(
-    description:
-        'Der Name, wie er jetzt in Moodle steht (aus kurs_uebersicht). Passt er nicht '
-        'zur Nummer, bricht das Werkzeug ab, bevor etwas geschieht.',
-  );
-  static final _cmid = JsonSchema.integer(
-    description: 'Aktivität: cmid, die Zahl hinter mod/<typ>/view.php?id= (oder aus kurs_uebersicht)',
-  );
-  static final _einrueckung = JsonSchema.integer(
-    description:
-        'Aktivität: Einrückung auf der Kursseite, 0 oder 1 (0 = nicht eingerückt; Moodle kennt im Themenformat nur eine Stufe); die App liest danach zurück und meldet verified nur bei Gleichheit',
-  );
-  static final _abschnittId = JsonSchema.integer(
-    description:
-        'Abschnitt: seine id aus kurs_uebersicht („[id …]"), nicht die Nummer',
+  /// Der Kontext für die Werkzeugbereiche unter lib/mcp/bereiche/.
+  WerkzeugBereich _bereich(McpServer server) => WerkzeugBereich(
+    server: server,
+    aufrufe: _aufrufe,
+    moodle: moodle,
+    freigaben: freigaben,
+    protokoll: protokoll,
+    arbeitsordner: arbeitsordner,
+    antwortfrist: antwortfrist,
+    profil: () => profil,
+    fragenSicherungsOrdner: () => _fragenSicherungen,
   );
 
   /// Name und Version des verbundenen Clients, wie er sie selbst angibt. Der
@@ -707,7 +657,8 @@ class McpDienst implements AufrufKontext {
 
   /// Die Werkzeuge der App selbst, in der Reihenfolge der Werkzeugliste.
   void _eingebauteWerkzeuge(McpServer server) {
-    final ao = arbeitsordner;
+    final bereich = _bereich(server);
+    final ao = bereich.arbeitsordner;
     final vorgaenge = Vorgaenge(
       sicherungsordner ?? sicherungenOrdner,
       profilKennung: profil.kennung,
@@ -1368,7 +1319,7 @@ class McpDienst implements AufrufKontext {
       pflicht: ['kurs', 'cmid', 'name'],
       ausfuehren: (a) {
         String? vid;
-        return _zeitlimit(
+        return mitZeitlimit(
           aktivitaetSichern(
             moodle,
             freigaben,
@@ -1403,7 +1354,7 @@ class McpDienst implements AufrufKontext {
         ),
       },
       nurLesen: true,
-      ausfuehren: (a) => _zeitlimit(
+      ausfuehren: (a) => mitZeitlimit(
         sicherungStatus(moodle, vorgaenge, id: a['id'] as String?),
         antwortfrist,
         () => laufText('Die Sicherung', a['id'] as String?, 'sicherung_status'),
@@ -1519,7 +1470,7 @@ class McpDienst implements AufrufKontext {
       pflicht: ['datei', 'weg'],
       ausfuehren: (a) {
         String? vid;
-        return _zeitlimit(
+        return mitZeitlimit(
           _nachTestkopie(wiederherstellen(
             moodle,
             freigaben,
@@ -1568,7 +1519,7 @@ class McpDienst implements AufrufKontext {
         ),
       },
       pflicht: ['id'],
-      ausfuehren: (a) => _zeitlimit(
+      ausfuehren: (a) => mitZeitlimit(
         _nachTestkopie(wiederherstellungStatus(moodle, vorgaenge, id: _text(a, 'id')), vorgaenge, () => _text(a, 'id')),
         antwortfrist,
         () => laufText(
@@ -1686,7 +1637,7 @@ class McpDienst implements AufrufKontext {
             (x as Map).cast<String, dynamic>(),
         ];
         String? vid;
-        return _zeitlimit(
+        return mitZeitlimit(
           _nachTestsicherung(auswahlSichern(
             moodle,
             freigaben,
@@ -1813,7 +1764,7 @@ class McpDienst implements AufrufKontext {
       ausfuehren: (a) {
         String? nummer;
         var werkzeug = 'sicherung_status';
-        return _zeitlimit(
+        return mitZeitlimit(
           _uebertragen(
             vorgaenge,
             a,
@@ -2001,13 +1952,6 @@ class McpDienst implements AufrufKontext {
     final frageId = JsonSchema.integer(
       description: 'questionid (aus fragen_lesen)',
     );
-    List<Map<String, Object?>> objekte(Object? x, String n) {
-      if (x is! List) {
-        throw MoodleFehler('$n muss eine Liste von Objekten sein.');
-      }
-      return [for (final e in x) (e as Map).cast<String, Object?>()];
-    }
-
     _aufrufe.registrieren(
       server,
       'fragensammlungen',

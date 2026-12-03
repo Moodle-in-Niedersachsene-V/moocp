@@ -423,6 +423,8 @@ void main() {
     await aufFreigabe();
     freigaben.entscheiden(true);
     expect(await status, contains('Sperre auf Entscheidung der Lehrkraft aufgehoben'));
+    expect(await aendernStatus(zugang, vorgang: nummer, arbeitsordner: arbeitsordner.path),
+        allOf(contains('Die Lehrkraft hat die Sperre in der App aufgehoben'), isNot(contains('nicht gespeichert'))));
     doppel.speichernAnwenden = true;
     await formularLesen(zugang, Formularziel.aktivitaet(101), arbeitsordner.path);
     File(p.join(arbeitsordner.path, ordner, 'page.html')).writeAsStringSync('<p>ZZ Neu</p>');

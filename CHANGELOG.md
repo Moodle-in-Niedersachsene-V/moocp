@@ -1,6 +1,8 @@
 # Changelog
 
 ## 0.14.2
+- Tests: Änderungen werden nicht mehr gespeichert, wenn sich der Test während der Freigabe geändert hat.
+- Tests: Scheitert eine Änderung, nennt die Antwort jetzt den Stand in Moodle und was ausgeführt wurde; nur bei unklarem Ausgang wird der Test gesperrt.
 - Wiki: Eine Seite wird nicht mehr gelöscht, wenn sie sich während der Freigabe geändert hat.
 - Wiki: Eine Löschung gilt erst nach Prüfung der Seitenliste als bestätigt. Eine eindeutige Ablehnung durch Moodle sperrt das Wiki nicht.
 - Sperren: Nach dem Aufheben einer Sperre meldet der Status nicht mehr fälschlich „nicht gespeichert“.

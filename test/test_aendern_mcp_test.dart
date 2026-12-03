@@ -1,6 +1,7 @@
 // test_aendern über MCP gegen das Moodle-Doppel: die Falltabelle der
-// Schreibwerkzeuge (#230, #231). Fälle mit `skip` beschreiben das Zielverhalten,
-// das das Werkzeug erst mit dem Schreibvorgang erfüllt (#248).
+// Schreibwerkzeuge (A3, E37).
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/protokoll.dart';
@@ -8,8 +9,6 @@ import 'package:moocp/protokoll.dart';
 import 'hilfen/basispfad.dart';
 import 'hilfen/quiz_doppel.dart';
 import 'hilfen/schreib_pruefstand.dart';
-
-const _offen = 'Schreibvorgang #248';
 
 void main() {
   for (final basispfad in basispfade) {
@@ -68,7 +67,7 @@ void _faelle(String basispfad) {
   test('Abgelehnte Freigabe antwortet wie jedes Schreibwerkzeug', () async {
     final a = await stand.mitFreigabe('test_aendern', auftrag([punkte]), ja: false);
     expect(a.antwort, abgelehnt);
-  }, skip: _offen);
+  });
 
   test('Freigegeben: alle Aktionen geschrieben, zurückgelesen, verified', () async {
     final a = await stand.mitFreigabe('test_aendern', auftrag(alle), ja: true);
@@ -92,13 +91,13 @@ void _faelle(String basispfad) {
   test('Freigegeben: alle Aktionen als ausgeführt berichtet', () async {
     final a = await stand.mitFreigabe('test_aendern', auftrag(alle), ja: true);
     erwarteStatusJeAktion(a.antwort, List.filled(8, AktionsStatus.ausgefuehrt));
-  }, skip: _offen);
+  });
 
   test('Moodle meldet Erfolg ohne Wirkung: die Antwort nennt die Abweichung', () async {
     doppel.schreibenOhneWirkung = true;
     final a = await stand.mitFreigabe('test_aendern', auftrag([entfernen]), ja: true);
     expect(a.antwort, contains('verified: false'));
-    expect(a.antwort, contains('ABWEICHEND: Platz 2 entfernt'));
+    expect(a.antwort, contains('Abweichend: Platz 2 entfernt'));
     expect(stand.sperren, isEmpty);
   });
 
@@ -110,11 +109,11 @@ void _faelle(String basispfad) {
       expect(stand.sperren, isEmpty);
     }
 
-    test('Test umbenannt', () => abbruch(punkte, () => doppel.umbenennen(testCmid, 'ZZ Von Hand')), skip: _offen);
+    test('Test umbenannt', () => abbruch(punkte, () => doppel.umbenennen(testCmid, 'ZZ Von Hand')));
 
-    test('Punkte des Platzes geändert', () => abbruch(punkte, () => doppel.aendern(1, punkte: 5)), skip: _offen);
+    test('Punkte des Platzes geändert', () => abbruch(punkte, () => doppel.aendern(1, punkte: 5)));
 
-    test('anderer Platz entfernt', () => abbruch(punkte, () => doppel.entfernen(2)), skip: _offen);
+    test('anderer Platz entfernt', () => abbruch(punkte, () => doppel.entfernen(2)));
   });
 
   test('Fehler von Moodle vor dem Senden: nichts geschrieben, nichts gesperrt', () async {
@@ -159,7 +158,7 @@ void _faelle(String basispfad) {
     final zweite = await stand.ohneFreigabe('test_aendern', auftrag([punkte]));
     expect(zweite, contains('aendern_status'));
     expect(doppel.schreibversuche, hasLength(1));
-  }, skip: _offen);
+  });
 
   test('Keine Antwort beim Zurücklesen: kein verified, keine Wiederholung', () async {
     doppel.ruecklesenAbreissenAb = 1;
@@ -172,7 +171,7 @@ void _faelle(String basispfad) {
     doppel.ruecklesenAbreissenAb = 1;
     await stand.mitFreigabe('test_aendern', auftrag([punkte]), ja: true);
     expect(stand.sperren, hasLength(1));
-  }, skip: _offen);
+  });
 
   test('Keine Antwort beim Zurücklesen nach mehreren Schritten: kein verified', () async {
     doppel.ruecklesenAbreissenAb = 2;
@@ -200,7 +199,58 @@ void _faelle(String basispfad) {
         a.antwort, [AktionsStatus.ausgefuehrt, AktionsStatus.gescheitert, AktionsStatus.nichtVersucht]);
     // Der zurückgelesene Stand: neue Punkte an Platz 1, Platz 2 noch da.
     expect(a.antwort, allOf(contains('„ZZ Frage A" · 3 P.'), contains('„ZZ Frage B" · 2 P.')));
-  }, skip: _offen);
+  });
+
+  group('Reihenfolge, ein Schritt aus mehreren Anfragen', () {
+    const reihenfolge = {'art': 'reihenfolge', 'plaetze': [2, 1]};
+
+    test('Freigegeben: umsortiert, Seitenaufteilung wiederhergestellt, verified', () async {
+      final a = await stand.mitFreigabe('test_aendern', auftrag([reihenfolge]), ja: true);
+      expect(doppel.schreibversuche, [rest, rest, '/mod/quiz/edit.php']);
+      expect(a.antwort, allOf(contains('verified: true'), contains('Seitenaufteilung (1 je Seite) wiederhergestellt')));
+      expect(doppel.plaetze.map((x) => (x.id, x.seite)), [(2, 1), (1, 2)]);
+      expect(stand.sperren, isEmpty);
+    });
+
+    test('mittendrin abgelehnt: zurückgelesen, nicht verified, keine Sperre', () async {
+      doppel.ablehnenAb = 2;
+      final a = await stand.mitFreigabe('test_aendern', auftrag([reihenfolge]), ja: true);
+      expect(doppel.schreibversuche, [rest, rest]);
+      expect(doppel.gelesenNach(2), contains('/mod/quiz/edit.php'));
+      expect(a.antwort, allOf(contains('verified: false'), contains('edit_rest.php: ZZ abgelehnt'), contains('Test cmid')));
+      expect(stand.sperren, isEmpty);
+    });
+
+    test('ohne Antwort mittendrin: gesperrt, keine Wiederholung', () async {
+      doppel.ohneAntwortAb = 2;
+      final a = await stand.mitFreigabe('test_aendern', auftrag([reihenfolge]), ja: true);
+      expect(doppel.schreibversuche, [rest, rest]);
+      expect(a.antwort, contains('aendern_status'));
+      expect(stand.sperren, hasLength(1));
+    });
+  });
+
+  group('HTTP-Fehler der Testseite', () {
+    const beste = {'art': 'beste_bewertung', 'wert': 20};
+
+    test('403: abgelehnt, keine Sperre', () async {
+      doppel
+        ..ablehnenAb = 1
+        ..ablehnenSeitenStatus = HttpStatus.forbidden;
+      final a = await stand.mitFreigabe('test_aendern', auftrag([beste]), ja: true);
+      expect(a.antwort, allOf(contains('verified: false'), contains('HTTP 403')));
+      expect(stand.sperren, isEmpty);
+    });
+
+    test('500: Ausgang unklar, gesperrt', () async {
+      doppel
+        ..ablehnenAb = 1
+        ..ablehnenSeitenStatus = HttpStatus.internalServerError;
+      final a = await stand.mitFreigabe('test_aendern', auftrag([beste]), ja: true);
+      expect(a.antwort, allOf(contains('verified: false'), contains('HTTP 500')));
+      expect(stand.sperren, hasLength(1));
+    });
+  });
 
   test('Stufe „keine": ohne Freigabe geschrieben, in Antwort und Protokoll vermerkt', () async {
     stand.freigaben.stufe = Bestaetigungen.keine;

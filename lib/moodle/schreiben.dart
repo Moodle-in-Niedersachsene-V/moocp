@@ -52,7 +52,7 @@ class OhneNamenspruefung<S> extends Namenspruefung<S> {
 
 /// Ein Schreibschritt.
 class Schreibaktion {
-  Schreibaktion(this.beschreibung, this.vorbereiten);
+  Schreibaktion(this.beschreibung, this.vorbereiten, {this.teilweiseAngenommen});
 
   /// Objekt und Schritt in Worten, die die KI ihrem Auftrag zuordnen kann.
   final String beschreibung;
@@ -64,6 +64,12 @@ class Schreibaktion {
   /// Ablehnung, die sich eindeutig erkennen lässt, wirft dort
   /// [FormularAbgelehnt]; jeder andere Fehler gilt als unklarer Ausgang.
   final Future<Future<void> Function()> Function() vorbereiten;
+
+  /// Nur für einen Schritt, den Moodle nicht in einer Anfrage annimmt (etwa
+  /// Umsortieren Platz für Platz): ob davon schon etwas angenommen ist.
+  /// Scheitert der Schritt danach, entscheidet wie nach einer ausgeführten
+  /// Aktion die Rückleseprobe, auch wenn der Fehler selbst eine Ablehnung ist.
+  final bool Function()? teilweiseAngenommen;
 }
 
 /// Das Urteil der Rückleseprobe (A3).
@@ -261,6 +267,7 @@ Future<Schreibergebnis> _senden<S>(
   final status = List.filled(aktionen.length, Aktionsstatus.nichtVersucht);
   var begonnen = false;
   var verworfen = false;
+  var teilweise = false;
   Object? fehler;
   StackTrace? fehlerStack;
   var fehlerBei = 0;
@@ -286,11 +293,12 @@ Future<Schreibergebnis> _senden<S>(
       // ausgeführten Aktion bestimmt dagegen die Rückleseprobe den Vorgang,
       // auch bei einem E34-Fehler: Ein „nicht gespeichert" widerspräche dem
       // Teilbericht, und ohne Rücklesen bleibt der Stand unklar (E37).
-      if (begonnen && i == 0 && !ausgangUnklar) {
+      teilweise = gesendet && (aktion.teilweiseAngenommen?.call() ?? false);
+      if (begonnen && i == 0 && !ausgangUnklar && !teilweise) {
         vorgang.verwerfen();
         verworfen = true;
       }
-      if (aktionen.length == 1 && (!begonnen || weiterreichen)) rethrow;
+      if (aktionen.length == 1 && !teilweise && (!begonnen || weiterreichen)) rethrow;
       status[i] = ausgangUnklar ? Aktionsstatus.unklar : Aktionsstatus.gescheitert;
       fehler = x;
       fehlerStack = stack;
@@ -307,7 +315,7 @@ Future<Schreibergebnis> _senden<S>(
     leseFehler = x;
   }
 
-  final geschrieben = status.contains(Aktionsstatus.ausgefuehrt);
+  final geschrieben = teilweise || status.contains(Aktionsstatus.ausgefuehrt);
   final unklar = status.contains(Aktionsstatus.unklar) || (leseFehler != null && geschrieben);
   final wieGeplant = probe != null && probe.abweichungen.isEmpty;
   final verified = wieGeplant && status.every((s) => s == Aktionsstatus.ausgefuehrt);

@@ -635,6 +635,7 @@ skills/  (Wissen: Didaktik, Regeln,        moocp (Flutter, Windows)
 | `lib/mcp/bereiche/fragen.dart` | die Werkzeuge für Fragen, Fragensammlungen, Fragetyp-Notizen, STACK und CodeRunner |
 | `lib/mcp/bereiche/gruppierungen.dart` | die Werkzeuge für Gruppierungen (`gruppierungen_lesen`, `gruppierung_anlegen`) |
 | `lib/mcp/bereiche/konventionen.dart` | die Werkzeuge für Konventionen (`kurs_hinweise`, `claude_schreiben`, `kurs_filter`) |
+| `lib/mcp/bereiche/kurs_aenderungen.dart` | die Werkzeuge, die Abschnitte und Aktivitäten eines Kurses ändern, dazu das Lesen eines Abschnitts und die Prüfung einer Lernsituation |
 | `lib/mcp/bereiche/sicherung_wiederherstellung.dart` | die Werkzeuge für Sicherung, Wiederherstellung und Anhangsreparatur |
 | `lib/mcp/bereiche/tests.dart` | die Werkzeuge für Tests (`test_lesen`, `test_aendern`) |
 | `lib/mcp/bruecke.dart`, `bin/moocp_bruecke.dart` | die Brücke `moocp-bruecke` für alle KI-Werkzeuge (siehe Architektur), gebaut von `windows/bruecke.cmake`, `linux/bruecke.cmake` und `tool/mac_bau.sh` |

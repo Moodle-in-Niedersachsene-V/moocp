@@ -52,7 +52,10 @@ class BewertungDoppel extends MoodleDoppel {
     seiten[verwaltung] =
         (_) => '<div id="region-main"><a href="${_adresse('$_formular?areaid=424')}">Definition bearbeiten</a></div>';
     seiten[definition] = (_) => _raster();
-    formulare[definition] = SeitenFormular((_, felder) => _speichern(felder));
+    // rubric/edit.php (Moodle 4.5) leitet nach jedem Speichern um; was es nicht
+    // annimmt, beantwortet es mit dem Definitionsformular samt Meldung.
+    formulare[definition] = SeitenFormular((_, felder) => _speichern(felder),
+        abgelehnt: (_) => _raster(fehler: 'ZZ abgelehnt'));
   }
 
   String _adresse(String moodlePfad) => ganzeAdressen ? '$basis$moodlePfad' : moodlePfad;
@@ -64,11 +67,12 @@ class BewertungDoppel extends MoodleDoppel {
     ].join();
   }
 
-  String _raster() {
+  String _raster({String? fehler}) {
     const maske = HtmlEscape();
     String feld(String n, String wert) => '<textarea name="$n">${maske.convert(wert)}</textarea>';
     return '<form class="mform" method="post" action="${_adresse('$_formular?areaid=424')}">'
         '${_eingaben({'sesskey': MoodleDoppel.sesskey, '_qf__gradingform_rubric_editrubric': '1', 'areaid': '424'})}'
+        '${fehler == null ? '' : '<span class="error">$fehler</span>'}'
         '${feld('name', rasterName)}${feld('description_editor[text]', beschreibung)}'
         '${[
           for (final (i, k) in kriterien.indexed) ...[

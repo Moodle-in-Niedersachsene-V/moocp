@@ -448,7 +448,7 @@ Future<String> wikiseiteSchreiben(MoodleZugang moodle, Freigaben freigaben,
         'sichtbar': '${s.sichtbar}',
         'startseite': '${s.wiki.startId} ${s.wiki.startTitel}',
         'seite': '${s.seite?.id}',
-        'quelltext': _vergleichbar(s.seite?.html ?? ''),
+        'quelltext': vergleichbaresHtml(s.seite?.html ?? ''),
       },
       zielstand: (_) => {'titel': name, 'quelltext': inhalt!},
       anfrage: anfrage,
@@ -492,20 +492,6 @@ Future<String> wikiseiteSchreiben(MoodleZugang moodle, Freigaben freigaben,
   return ergebnis.text;
 }
 
-/// Moodle vergibt die VideoJS-ID bei jedem Rendern neu
-/// (media/player/videojs/classes/plugin.php). Autorenanker und ARIA-Bezüge
-/// gehören dagegen zum freigegebenen Inhalt.
-String _vergleichbar(String html) {
-  final fragment = html_parser.parseFragment(html);
-  final erzeugteId = RegExp(r'^id_videojs_[0-9a-f]{13}_\d+$');
-  for (final player in fragment.querySelectorAll(
-    '.mediaplugin_videojs video[data-setup-lazy][id], .mediaplugin_videojs audio[data-setup-lazy][id]',
-  )) {
-    if (erzeugteId.hasMatch(player.id)) player.attributes.remove('id');
-  }
-  return fragment.outerHtml;
-}
-
 typedef _Loeschstand = ({Formular einstellungen, Wiki wiki, WikiSeite seite, List<String> verweisen});
 
 Future<String> wikiseiteLoeschen(MoodleZugang moodle, Freigaben freigaben,
@@ -529,7 +515,7 @@ Future<String> wikiseiteLoeschen(MoodleZugang moodle, Freigaben freigaben,
       stand: (s) => {
         'titel': s.seite.titel,
         'text': s.seite.text,
-        'quelltext': _vergleichbar(s.seite.html),
+        'quelltext': vergleichbaresHtml(s.seite.html),
         'verweise': s.verweisen.join('\n'),
         'startseite': '${s.wiki.startId}',
       },

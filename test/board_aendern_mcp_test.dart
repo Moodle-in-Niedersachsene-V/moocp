@@ -35,6 +35,15 @@ void _faelle(String basispfad) {
   const notizWeg = {'art': 'notiz_loeschen', 'notiz': 11};
   const drei = [sperren, loeschen, notizWeg];
 
+  /// Ein Auftrag mit mehreren Aktionen, die alle gelingen.
+  const alle = [
+    sperren,
+    {'art': 'spalte_neu', 'name': 'ZZ Neu'},
+    {'art': 'notiz_neu', 'spalte': 2, 'titel': 'ZZ Notiz', 'inhalt': 'ZZ Text'},
+    {'art': 'notiz_aendern', 'notiz': 11, 'titel': 'ZZ Umbenannt'},
+    {'art': 'spalte_verschieben', 'spalte': 2, 'position': 0},
+  ];
+
   test('Falscher Name: nichts wird gefragt oder geschrieben', () async {
     final antwort = await stand.ohneFreigabe('board_aendern', auftrag([sperren], name: 'ZZ Anderes'));
     expect(antwort, contains('Abgebrochen, nichts geändert'));
@@ -57,16 +66,7 @@ void _faelle(String basispfad) {
   }, skip: _offen);
 
   test('Freigegeben: alle Aktionen geschrieben, zurückgelesen, verified', () async {
-    final a = await stand.mitFreigabe(
-        'board_aendern',
-        auftrag([
-          sperren,
-          {'art': 'spalte_neu', 'name': 'ZZ Neu'},
-          {'art': 'notiz_neu', 'spalte': 2, 'titel': 'ZZ Notiz', 'inhalt': 'ZZ Text'},
-          {'art': 'notiz_aendern', 'notiz': 11, 'titel': 'ZZ Umbenannt'},
-          {'art': 'spalte_verschieben', 'spalte': 2, 'position': 0},
-        ]),
-        ja: true);
+    final a = await stand.mitFreigabe('board_aendern', auftrag(alle), ja: true);
     expect(a.antwort, contains('verified: true'));
     expect(doppel.schreibversuche, [
       'mod_board_lock_column',
@@ -77,6 +77,11 @@ void _faelle(String basispfad) {
     ]);
     expect(stand.sperren, isEmpty);
   });
+
+  test('Freigegeben: alle Aktionen als ausgeführt berichtet', () async {
+    final a = await stand.mitFreigabe('board_aendern', auftrag(alle), ja: true);
+    erwarteStatusJeAktion(a.antwort, List.filled(5, AktionsStatus.ausgefuehrt));
+  }, skip: _offen);
 
   test('Moodle meldet Erfolg ohne Wirkung: die Antwort nennt die Abweichung', () async {
     doppel.schreibenOhneWirkung = true;

@@ -18,8 +18,10 @@
 //   Aktion <n>: <status> – <beschreibung>
 //
 // ohne Einrückung. <n> ist die Stelle der Aktion im Auftrag, ab 1; <status> ist
-// genau „ausgeführt", „gescheitert" oder „nicht versucht". Die Beschreibung ist
-// frei und darf mehrere Namen nennen. Geprüft mit [erwarteStatusJeAktion].
+// genau „ausgeführt", „gescheitert", „unklar" (gesendet, aber ohne Antwort)
+// oder „nicht versucht"; nach einer unklaren Aktion folgt nur „nicht versucht".
+// Die Beschreibung ist frei und darf mehrere Namen nennen. Geprüft mit
+// [erwarteStatusJeAktion].
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -59,6 +61,7 @@ final _statusfeld = RegExp(r'^ (.+?) – \S');
 enum AktionsStatus {
   ausgefuehrt('ausgeführt'),
   gescheitert('gescheitert'),
+  unklar('unklar'),
   nichtVersucht('nicht versucht');
 
   const AktionsStatus(this.wortlaut);

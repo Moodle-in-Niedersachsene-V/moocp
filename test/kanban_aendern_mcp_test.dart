@@ -35,6 +35,15 @@ void _faelle(String basispfad) {
   const spalteWeg = {'art': 'spalte_loeschen', 'spalte': 1, 'mit_karten': true};
   const drei = [verschieben, loeschen, spalteWeg];
 
+  /// Ein Auftrag mit mehreren Aktionen, die alle gelingen.
+  const alle = [
+    verschieben,
+    loeschen,
+    {'art': 'spalte_neu', 'titel': 'ZZ Neu'},
+    {'art': 'karte_neu', 'spalte': 1, 'titel': 'ZZ Drei', 'beschreibung': 'ZZ Text'},
+    {'art': 'spalte_umbenennen', 'spalte': 2, 'titel': 'ZZ Erledigt'},
+  ];
+
   test('Falscher Name: nichts wird gefragt oder geschrieben', () async {
     final antwort = await stand.ohneFreigabe('kanban_aendern', auftrag([loeschen], name: 'ZZ Anderes'));
     expect(antwort, contains('Abgebrochen, nichts geändert'));
@@ -57,16 +66,7 @@ void _faelle(String basispfad) {
   }, skip: _offen);
 
   test('Freigegeben: alle Aktionen geschrieben, zurückgelesen, verified', () async {
-    final a = await stand.mitFreigabe(
-        'kanban_aendern',
-        auftrag([
-          verschieben,
-          loeschen,
-          {'art': 'spalte_neu', 'titel': 'ZZ Neu'},
-          {'art': 'karte_neu', 'spalte': 1, 'titel': 'ZZ Drei', 'beschreibung': 'ZZ Text'},
-          {'art': 'spalte_umbenennen', 'spalte': 2, 'titel': 'ZZ Erledigt'},
-        ]),
-        ja: true);
+    final a = await stand.mitFreigabe('kanban_aendern', auftrag(alle), ja: true);
     expect(a.antwort, contains('verified: true'));
     expect(doppel.schreibversuche, [
       'mod_kanban_move_card',
@@ -79,6 +79,11 @@ void _faelle(String basispfad) {
     ]);
     expect(stand.sperren, isEmpty);
   });
+
+  test('Freigegeben: alle Aktionen als ausgeführt berichtet', () async {
+    final a = await stand.mitFreigabe('kanban_aendern', auftrag(alle), ja: true);
+    erwarteStatusJeAktion(a.antwort, List.filled(5, AktionsStatus.ausgefuehrt));
+  }, skip: _offen);
 
   test('Moodle meldet Erfolg ohne Wirkung: die Antwort nennt die Abweichung', () async {
     doppel.schreibenOhneWirkung = true;

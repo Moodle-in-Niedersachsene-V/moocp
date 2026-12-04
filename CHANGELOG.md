@@ -1,6 +1,7 @@
 # Changelog
 
 ## 0.15.0
+- Anmeldung: Wer ein Passwort gespeichert hat, gibt es nach dem Update einmal neu ein; es gilt danach nur für genau diese Moodle-Instanz samt Pfad.
 - Anmeldung: Beim Wechsel auf die Anmeldung im Browser bleiben keine gespeicherten Anmeldedaten mehr zurück; lassen sie sich nicht löschen, sagt moocp das und wechselt nicht.
 - Linux: Unter GNOME mit Wayland zeigt die laufende App im Dock wieder das moocp-Symbol.
 - Neu: Anmeldung über die Moodle-Seite im eigenen Browser für Konten, die es nur über einen Anbieter gibt (etwa IServ, Bildungscloud oder OpenID Connect): moocp schlägt sie vor, hält die Anmeldung auf Wunsch aufrecht, warnt vor dem Ablauf und bittet danach um die neue Anmeldung; „Abmelden“ beendet die Sitzung auch in Moodle.

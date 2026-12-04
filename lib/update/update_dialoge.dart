@@ -175,8 +175,7 @@ Future<bool> updateSchritt(
       titel: 'Version ${neu.version} ist verfügbar',
       einleitung: 'Sie verwenden moocp $eigene.',
       hinweis: 'Der Installer wird von GitHub geladen und läuft sichtbar ab. moocp schließt '
-          'sich dafür und startet danach wieder. Einstellungen, gespeicherte Anmeldedaten '
-          'und die Einrichtung der KI-Werkzeuge bleiben erhalten.',
+          'sich dafür und startet danach wieder. ${wasErhaltenBleibt(neu.version, eigene)}',
       update: update,
       protokoll: protokoll,
       sitzungLaeuft: sitzungLaeuft,
@@ -192,6 +191,16 @@ Future<bool> updateSchritt(
   }
   return los == true;
 }
+
+/// Was ein Update behält, als Satz für die Dialoge. Bei der Rückkehr zu einer
+/// älteren Version (E39) sagt er, dass gespeicherte Passwörter danach einmal
+/// neu einzugeben sind: Ältere Versionen lesen das Format nicht, in dem diese
+/// sie speichert (anmeldedaten.dart), und diese hat die alten Schlüssel beim
+/// Speichern entfernt.
+String wasErhaltenBleibt(String neu, String eigene) => versionVergleich(neu, eigene) < 0
+    ? 'Einstellungen und die Einrichtung der KI-Werkzeuge bleiben erhalten. Gespeicherte Passwörter '
+        'müssen Sie nach der Rückkehr einmal neu eingeben.'
+    : 'Einstellungen, gespeicherte Anmeldedaten und die Einrichtung der KI-Werkzeuge bleiben erhalten.';
 
 Future<void> _speichern(Einstellungen e, Protokoll protokoll) async {
   try {
@@ -524,8 +533,7 @@ class _HinweisDialog extends StatelessWidget {
           ],
           const SizedBox(height: 12),
           Text(
-              '$_anleitung Einstellungen, gespeicherte Anmeldedaten und die Einrichtung der '
-              'KI-Werkzeuge bleiben erhalten.',
+              '$_anleitung ${wasErhaltenBleibt(neu.version, eigene)}',
               style: klein),
         ]),
       ),

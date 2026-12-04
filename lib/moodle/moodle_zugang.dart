@@ -60,6 +60,10 @@ class MoodleFehler implements Exception {
   String toString() => meldung;
 }
 
+class _InstanzadresseUnbestaetigt extends MoodleFehler {
+  _InstanzadresseUnbestaetigt(super.meldung);
+}
+
 /// Der Satz, der jeder Meldung „Moodle zeigt das diesem Konto nicht" folgt.
 /// Moodle antwortet auf eine Nummer, die es nicht gibt, und auf eine, die das
 /// Konto nicht sehen darf, gleich (404, oder eine Fehlerseite ohne Formular);
@@ -2020,6 +2024,9 @@ class MoodleZugang {
   Instanzadresse? _instanz;
   bool _wurzelBestaetigt = false;
 
+  // Test-Doppel mit fest vorgegebener Wurzel liefern kein M.cfg.
+  bool _testWurzelVorgegeben = false;
+
   /// Ob eine wwwroot mit Basispfad gilt. Nur der Testzugang ([fuerTest])
   /// erlaubt sie; [anmelden] lehnt sie ab, bevor das Passwort hinausgeht.
   bool _basispfadErlaubt = false;
@@ -2125,6 +2132,7 @@ class MoodleZugang {
     if (langsamAb != null) z._langsamAb = langsamAb;
     z._instanz = instanz;
     z._wurzelBestaetigt = !wwwrootErmitteln;
+    z._testWurzelVorgegeben = !wwwrootErmitteln;
     z._basispfadErlaubt = basispfadErlauben;
     z._erwarteteInstanzadresse = erwarteteInstanzadresse == null
         ? null
@@ -2240,6 +2248,7 @@ class MoodleZugang {
     _instanz = b;
     _wurzelBestaetigt = false;
     _basispfadErlaubt = false;
+    _testWurzelVorgegeben = false;
     _erwarteteInstanzadresse = erwartet;
     _benutzer = benutzer.trim();
     _passwort = passwort;
@@ -2535,9 +2544,10 @@ class MoodleZugang {
 
     // 1. Anmeldeseite: setzt das Sitzungs-Cookie und liefert den logintoken.
     //    Beim ersten Mal bestätigt sie auch die wwwroot (_anmeldeseiteErmitteln).
+    final erneut = _wurzelBestaetigt;
     final Antwort seite;
     try {
-      seite = _wurzelBestaetigt ? await _roh('GET', _adresse('/login/index.php')) : await _anmeldeseiteErmitteln();
+      seite = erneut ? await _roh('GET', _adresse('/login/index.php')) : await _anmeldeseiteErmitteln();
     } on SchutzPruefung {
       // Das Passwort ist noch nicht gesendet: kein Fehlversuch (_neuAnmelden).
       throw MoodleNichtErreichbar(_schutzBeiAnmeldung);
@@ -2546,6 +2556,15 @@ class MoodleZugang {
     // (E40): Bestätigt Moodle eine andere (der Ordner fehlt, an der Wurzel
     // antwortet eine andere Instanz), geht es nicht hinaus. Kein Fehlversuch.
     final erwartet = _erwarteteInstanzadresse;
+    if (erneut && !_testWurzelVorgegeben) {
+      final bestaetigt = erwartet ?? _instanz!;
+      if (_wwwrootDerSeite(seite) != bestaetigt || bestaetigt != _instanz) {
+        throw _InstanzadresseUnbestaetigt(
+          'Die Anmeldeseite bestätigt die bisherige Moodle-Instanzadresse nicht. '
+          'Das Passwort wurde nicht gesendet.',
+        );
+      }
+    }
     if (erwartet != null && erwartet != _instanz) throw MoodleFehler(_andereInstanzadresse);
     // Vor dem Senden des Passworts: Leitet die Seite sofort zu einem Anbieter
     // weiter oder gibt es kein Formular, ist die Passwort-Anmeldung hier der
@@ -2751,13 +2770,17 @@ class MoodleZugang {
     }
   }
 
+  Instanzadresse? _wwwrootDerSeite(Antwort seite) {
+    final roh = seite.status == 200 && seite.inhaltstyp == 'text/html' ? wwwrootIn(seite.text) : null;
+    return roh == null ? null : Instanzadresse.ausEingabe(roh, http: _testInstanz);
+  }
+
   /// Die wwwroot, die [seite] in `M.cfg` nennt, wenn sie zu [eingabe] passt;
   /// sonst bricht die Anmeldung ab. Eine Antwort ohne Moodle-Anmeldeseite
   /// (Status nicht 200, nicht HTML, `M.cfg` fehlt, ist mehrdeutig oder der
   /// Wert nicht lesbar) ebenso.
   Instanzadresse _gemeldeteWurzel(Antwort seite, Instanzadresse eingabe) {
-    final roh = seite.status == 200 && seite.inhaltstyp == 'text/html' ? wwwrootIn(seite.text) : null;
-    final gemeldet = roh == null ? null : Instanzadresse.ausEingabe(roh, http: _testInstanz);
+    final gemeldet = _wwwrootDerSeite(seite);
     if (gemeldet == null) {
       throw MoodleFehler(
         'Unter dieser Adresse ist keine Moodle-Anmeldeseite zu erkennen (HTTP ${seite.status}). '
@@ -2813,6 +2836,11 @@ class MoodleZugang {
         Art.anmeldung,
         'Neuanmeldung: Moodle nicht erreichbar -- die nächste Anfrage versucht es wieder',
       );
+      c.completeError(e);
+    } on _InstanzadresseUnbestaetigt catch (e) {
+      // Vor dem Passwort-POST abgebrochen. Die nächste Anfrage prüft erneut.
+      _angemeldet = true;
+      protokoll.eintrag(Art.anmeldung, e.meldung);
       c.completeError(e);
     } catch (e) {
       // Keine zweite Chance: Zugangsdaten verwerfen, damit kein Konto

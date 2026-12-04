@@ -1,4 +1,9 @@
+import 'dart:io';
+
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_secure_storage/test/test_flutter_secure_storage_platform.dart';
+// ignore: depend_on_referenced_packages
+import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/anmeldedaten.dart';
 import 'package:moocp/anmeldung.dart' show Instanz, anmeldenUndSpeichern, gespeicherteAnmeldedatenFuerSsoLoeschen, weitereProfileAnmelden;
@@ -10,6 +15,8 @@ import 'package:moocp/protokoll.dart';
 import 'package:moocp/profil.dart';
 import 'package:moocp/testzugang.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
 void main() {
   test(
@@ -127,7 +134,7 @@ void main() {
       // ignore: invalid_use_of_visible_for_testing_member
       SharedPreferences.setMockInitialValues({
         'anmeldung.merken': true,
-        'anmeldung.benutzer': 'e.mustermann',
+        'anmeldung.instanzbenutzer': 'e.mustermann',
         'anmeldung.instanzadresse': 'https://moodle.schule.example',
       });
       // ignore: invalid_use_of_visible_for_testing_member
@@ -143,7 +150,7 @@ void main() {
     Future<void> gemeinsamUnveraendert() async {
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getBool('anmeldung.merken'), isTrue);
-      expect(prefs.getString('anmeldung.benutzer'), 'e.mustermann');
+      expect(prefs.getString('anmeldung.instanzbenutzer'), 'e.mustermann');
       expect(prefs.getString('anmeldung.instanzadresse'), 'https://moodle.schule.example');
       expect(await sicher.read(key: 'anmeldung.passwort'), 'echtes-passwort');
     }
@@ -176,10 +183,10 @@ void main() {
       expect(await sicher.read(key: 'anmeldung.passwort'), isNull);
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getBool('anmeldung.merken'), isTrue, reason: 'Haken und Benutzername bleiben');
-      expect(prefs.getString('anmeldung.benutzer'), 'e.mustermann');
+      expect(prefs.getString('anmeldung.instanzbenutzer'), 'e.mustermann');
       await Anmeldedaten.loeschen(adresse: echt);
       expect(prefs.getBool('anmeldung.merken'), isFalse);
-      expect(prefs.getString('anmeldung.benutzer'), isNull);
+      expect(prefs.getString('anmeldung.instanzbenutzer'), isNull);
     });
   });
 
@@ -285,6 +292,110 @@ void main() {
       expect(p.getString('anmeldung.instanzadresse.s'), isNull);
     });
 
+    for (final adresse in [wurzel, schule]) {
+      test('$adresse: alter Benutzername wird nicht mit neuem Passwort gepaart', () async {
+        // ignore: invalid_use_of_visible_for_testing_member
+        SharedPreferences.setMockInitialValues({
+          'anmeldung.merken': true,
+          'anmeldung.benutzer': 'altes-konto',
+          'anmeldung.instanzadresse': adresse,
+        });
+        // ignore: invalid_use_of_visible_for_testing_member
+        FlutterSecureStorage.setMockInitialValues({'anmeldung.passwort': 'geheim'});
+        final daten = await ladenFuer(adresse);
+        expect((daten.benutzer, daten.passwort), (null, null));
+
+        await Anmeldedaten.speichern('neues-konto', 'neues-passwort', adresse: adresse, instanzadresse: adresse);
+        final neu = await ladenFuer(adresse);
+        expect((neu.benutzer, neu.passwort), ('neues-konto', 'neues-passwort'));
+        expect((await prefs()).getString('anmeldung.benutzer'), isNull);
+      });
+
+      test('$adresse: fehlgeschlagene Einstellungsschritte geben kein Mischpaar frei', () async {
+        for (final schluessel in [
+          'anmeldung.instanzadresse entfernen',
+          'anmeldung.merken',
+          'anmeldung.instanzbenutzer',
+          'anmeldung.instanzadresse',
+        ]) {
+          // ignore: invalid_use_of_visible_for_testing_member
+          SharedPreferences.setMockInitialValues({});
+          // ignore: invalid_use_of_visible_for_testing_member
+          FlutterSecureStorage.setMockInitialValues({'anmeldung.passwort': 'altes-passwort'});
+          SharedPreferencesStorePlatform.instance = _EinstellungenMitFehler({
+            'flutter.anmeldung.merken': true,
+            'flutter.anmeldung.instanzbenutzer': 'altes-konto',
+            'flutter.anmeldung.instanzadresse': adresse,
+          }, 'flutter.$schluessel');
+
+          await expectLater(
+            Anmeldedaten.speichern('neues-konto', 'neues-passwort', adresse: adresse, instanzadresse: adresse),
+            throwsA(isA<FileSystemException>()),
+            reason: schluessel,
+          );
+          // Nach einem Neustart zählt der persistierte Stand, nicht der Cache.
+          await (await prefs()).reload();
+          final daten = await ladenFuer(adresse);
+          if (schluessel.endsWith(' entfernen')) {
+            expect((daten.benutzer, daten.passwort), ('altes-konto', 'altes-passwort'));
+          } else {
+            expect(daten.passwort, isNull, reason: schluessel);
+          }
+        }
+      });
+
+      test('$adresse: Abbruch vor dem neuen Passwort gibt das alte Passwort nicht frei', () async {
+        await gespeichertBei(adresse, 'altes-passwort');
+        FlutterSecureStoragePlatform.instance = _PasswortMitSchreibfehler();
+
+        await expectLater(
+          Anmeldedaten.speichern('neues-konto', 'neues-passwort', adresse: adresse, instanzadresse: adresse),
+          throwsStateError,
+        );
+        await (await prefs()).reload();
+        final daten = await ladenFuer(adresse);
+        expect(daten.benutzer, 'neues-konto');
+        expect(daten.passwort, isNull);
+        expect(await sicher.read(key: 'anmeldung.passwort'), 'altes-passwort');
+      });
+
+      test('$adresse: ausgeschalteter Haken versucht fehlgeschlagenes Löschen erneut', () async {
+        await gespeichertBei(adresse, 'geheim');
+        final speicher = _PasswortMitLoeschfehler();
+        FlutterSecureStoragePlatform.instance = speicher;
+
+        await expectLater(Anmeldedaten.merkenSetzen(false, adresse: adresse), throwsStateError);
+        expect((await ladenFuer(adresse)).passwort, isNull);
+        expect((await prefs()).getString('anmeldung.instanzadresse'), adresse);
+        expect(await sicher.read(key: 'anmeldung.passwort'), 'geheim');
+
+        speicher.loeschenScheitert = false;
+        expect((await ladenFuer(adresse)).passwort, isNull);
+        expect((await prefs()).getString('anmeldung.instanzadresse'), isNull);
+        expect((await prefs()).getString('anmeldung.instanzbenutzer'), isNull);
+        expect(await sicher.read(key: 'anmeldung.passwort'), isNull);
+      });
+
+      test(
+        '$adresse: false beim ersten Haken-Schreiben wird einmal wiederholt',
+        () async {
+          await gespeichertBei(adresse, 'geheim');
+          final store = _HakenSchreibenEinmalFehlgeschlagen();
+          SharedPreferencesStorePlatform.instance = store;
+
+          await Anmeldedaten.merkenSetzen(false, adresse: adresse);
+
+          expect(store.versuche, 2);
+          expect((await prefs()).getBool('anmeldung.merken'), isFalse);
+          expect(
+            (await prefs()).getString('anmeldung.instanzadresse'),
+            isNull,
+          );
+          expect(await sicher.read(key: 'anmeldung.passwort'), isNull);
+        },
+      );
+    }
+
     test('alte Schlüssel werden nie gelesen: nach dem Update einmal neu eingeben', () async {
       for (final alt in [
         {'anmeldung.merken': true, 'anmeldung.benutzer': 'e.mustermann', 'anmeldung.herkunft': 'https://moodle.schule.example:443'},
@@ -298,7 +409,7 @@ void main() {
         for (final a in [wurzel, schule]) {
           final d = await ladenFuer(a);
           expect(d.passwort, isNull, reason: '$alt $a');
-          expect(d.benutzer, 'e.mustermann', reason: '$alt $a');
+          expect(d.benutzer, isNull, reason: '$alt $a');
           expect(d.instanzHinweis, isNotNull, reason: '$alt $a');
         }
         // Laden räumt nichts auf: Das geschieht beim Speichern und Löschen.
@@ -383,7 +494,7 @@ void main() {
         // ignore: invalid_use_of_visible_for_testing_member
         SharedPreferences.setMockInitialValues({
           'anmeldung.merken': true,
-          'anmeldung.benutzer': 'e.mustermann',
+          'anmeldung.instanzbenutzer': 'e.mustermann',
           'anmeldung.instanzadresse': kaputt,
         });
         // ignore: invalid_use_of_visible_for_testing_member
@@ -580,4 +691,61 @@ void main() {
       });
     }
   });
+}
+
+class _EinstellungenMitFehler extends InMemorySharedPreferencesStore {
+  _EinstellungenMitFehler(super.data, this.fehlerBei) : super.withData();
+
+  final String fehlerBei;
+
+  @override
+  Future<bool> remove(String key) async {
+    if ('$key entfernen' == fehlerBei) return false;
+    return super.remove(key);
+  }
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async {
+    if (key == fehlerBei) return false;
+    return super.setValue(valueType, key, value);
+  }
+}
+
+class _HakenSchreibenEinmalFehlgeschlagen extends InMemorySharedPreferencesStore {
+  _HakenSchreibenEinmalFehlgeschlagen() : super.withData({});
+
+  int versuche = 0;
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async {
+    if (key == 'flutter.anmeldung.merken' &&
+        value == false &&
+        versuche++ == 0) {
+      return false;
+    }
+    return super.setValue(valueType, key, value);
+  }
+}
+
+class _PasswortMitLoeschfehler extends TestFlutterSecureStoragePlatform {
+  _PasswortMitLoeschfehler() : super({'anmeldung.passwort': 'geheim'});
+
+  bool loeschenScheitert = true;
+
+  @override
+  Future<void> delete({required String key, required Map<String, String> options}) async {
+    if (loeschenScheitert) throw StateError('Passwortspeicher nicht verfügbar');
+    await super.delete(key: key, options: options);
+  }
+}
+
+class _PasswortMitSchreibfehler extends TestFlutterSecureStoragePlatform {
+  _PasswortMitSchreibfehler() : super({'anmeldung.passwort': 'altes-passwort'});
+
+  @override
+  Future<void> write({
+    required String key,
+    required String value,
+    required Map<String, String> options,
+  }) async => throw StateError('Passwortspeicher nicht verfügbar');
 }

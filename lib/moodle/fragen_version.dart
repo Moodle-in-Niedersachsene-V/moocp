@@ -251,6 +251,9 @@ Future<({bool ok, bool verified, String text})> _eine(MoodleZugang moodle, Strin
   } on SitzungAbgelaufen {
     vorgang.verwerfen();
     rethrow;
+  } on SsoSitzungAbgelaufen {
+    vorgang.verwerfen();
+    rethrow;
   } on SchutzPruefung {
     vorgang.verwerfen();
     rethrow;

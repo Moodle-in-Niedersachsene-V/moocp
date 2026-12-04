@@ -711,7 +711,7 @@ class McpDienst implements AufrufKontext {
     final vorgaenge = Vorgaenge(
       sicherungsordner ?? sicherungenOrdner,
       profilKennung: profil.kennung,
-      instanzBasis: () => moodle.angemeldet ? moodle.basis : null,
+      instanzBasis: () => moodle.anmeldungBesteht ? moodle.basis : null,
     );
 
     _aufrufe.registrieren(
@@ -725,14 +725,14 @@ class McpDienst implements AufrufKontext {
           'will. Nachsehen, bevor du Freigaben ankündigst.',
       nurLesen: true,
       ausfuehren: (a) async =>
-          'Angemeldet: ${moodle.angemeldet ? "ja" : "nein -- bitte in der App anmelden"}\n'
+          'Angemeldet: ${moodle.anmeldungBesteht ? "ja" : "nein -- bitte in der App anmelden"}\n'
           'Profil: ${profil.name} (${profil.mcpName})\n'
           'Moodle: ${moodle.basis?.host ?? profil.adresse}\n'
           // Ruft ein Plugin `status` auf, hängt kein KI-Werkzeug an diesem
           // Server (eingebautAufrufen); dann ist das Plugin die Verbindung.
           'Verbunden über: ${Freigaben.aufruferImAufruf ?? _client(server)}\n'
           // Erkannt beim Anmelden (moodle_zugang.dart); vorher unbekannt.
-          'Druckaufbereitung „Aufgabenblatt-Druck": ${!moodle.angemeldet
+          'Druckaufbereitung „Aufgabenblatt-Druck": ${!moodle.anmeldungBesteht
               ? "unbekannt, erst nach der Anmeldung"
               : moodle.druckaufbereitung
               ? "erkannt -- für Blätter zum Ausdrucken gilt references/drucken.md im Skill moodle"

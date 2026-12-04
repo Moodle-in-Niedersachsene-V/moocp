@@ -1252,7 +1252,7 @@ class _HauptseiteState extends State<Hauptseite> {
       return;
     }
     if (d.passwort == null) unawaited(_erkennen());
-    if (!d.merken || d.benutzer == null || instanz.moodle.angemeldet) return;
+    if (!d.merken || instanz.moodle.angemeldet) return;
     if (d.passwort == null) {
       // Etwa unter einem anderen Windows-Konto: DPAPI entschlüsselt nicht --
       // oder Moodle hat das gespeicherte Passwort abgelehnt, und die App hat
@@ -1272,6 +1272,7 @@ class _HauptseiteState extends State<Hauptseite> {
       if (hinweis != null && mounted) setState(() => _meldung = hinweis);
       return;
     }
+    if (d.benutzer == null) return;
     instanz.dienst.protokoll.eintrag(
       Art.anmeldung,
       'Melde mit gespeicherten Anmeldedaten an',
@@ -2383,6 +2384,13 @@ class _HauptseiteState extends State<Hauptseite> {
                       children: [
                   TextField(
                     controller: _benutzer,
+                    onChanged: (_) {
+                      // Das geladene Passwort gehört zum geladenen Benutzernamen.
+                      if (_passwortGehoertZu == null) return;
+                      _passwort.clear();
+                      _passwortGehoertZu = null;
+                      _passwortInstanzadresse = null;
+                    },
                     decoration: const InputDecoration(
                       labelText: 'Benutzername',
                     ),

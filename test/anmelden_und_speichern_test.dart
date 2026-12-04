@@ -32,6 +32,8 @@ class _Moodle {
 
   /// POSTs mit einem Passwort, gleich welchem.
   var passwoerter = 0;
+  bool sitzungAbgelaufen = false;
+  String? cfgErsatz;
 
   /// Wohin `testsession` umleitet; null: wie Moodle auf die Startseite.
   String? nachTestsession;
@@ -56,6 +58,12 @@ class _Moodle {
       return r.close();
     }
     final innen = pfad.substring(basispfad.length);
+    if (innen == '/course/modedit.php') {
+      if (sitzungAbgelaufen) return r.redirect(Uri.parse('$basispfad/login/index.php'), status: 303);
+      r.headers.contentType = ContentType.html;
+      r.write('<html>Kurs</html>');
+      return r.close();
+    }
     if (innen == '/my/') {
       r.headers.contentType = ContentType.html;
       r.write('<html>Dashboard</html>');
@@ -68,6 +76,7 @@ class _Moodle {
     if (req.method == 'POST') {
       passwoerter++;
       if (!rumpf.contains('password=richtig')) return r.redirect(Uri.parse('$basispfad/login/index.php'), status: 303);
+      sitzungAbgelaufen = false;
       r.statusCode = 303;
       r.headers.set('location', nachPost ?? '$basispfad/login/index.php?testsession=1');
       return r.close();
@@ -81,7 +90,8 @@ class _Moodle {
     }
     final wwwroot = '$rechner$basispfad'.replaceAll('/', r'\/');
     r.headers.contentType = ContentType.html;
-    r.write('<html><script>M.cfg = {"wwwroot":"$wwwroot","sesskey":"abc"};</script>'
+    final cfg = cfgErsatz ?? '<script>M.cfg = {"wwwroot":"$wwwroot","sesskey":"abc"};</script>';
+    r.write('<html>$cfg'
         '<form><input name="logintoken" value="t"></form></html>');
     return r.close();
   }
@@ -114,7 +124,7 @@ void main() {
     final p = await SharedPreferences.getInstance();
     return {
       'instanzadresse': p.getString('anmeldung.instanzadresse'),
-      'benutzer': p.getString('anmeldung.benutzer'),
+      'benutzer': p.getString('anmeldung.instanzbenutzer'),
       'passwort': await const FlutterSecureStorage().read(key: 'anmeldung.passwort'),
     };
   }
@@ -179,6 +189,38 @@ void main() {
         expect(await stand(), vorher, reason: grund);
         expect((await Anmeldedaten.laden(adresse: adresse)).passwort, 'alt', reason: grund);
       });
+    });
+
+    test('$name: stille Neuanmeldung prüft die Instanzadresse vor dem Passwort-POST', () async {
+      final m = await moodleUnter(basispfad);
+      await Anmeldedaten.speichern('e.mustermann', 'richtig', adresse: adresse, instanzadresse: adresse);
+      final daten = await Anmeldedaten.laden(adresse: adresse);
+      final basis = '${m.rechner}$basispfad';
+      final z = await MoodleZugang.fuerTest(
+        Protokoll(), Uri.parse(basis),
+        benutzer: daten.benutzer!, passwort: daten.passwort!,
+        wwwrootErmitteln: true, erwarteteInstanzadresse: basis,
+      );
+      const kurs = '/course/modedit.php?update=34';
+      m.sitzungAbgelaufen = true;
+      for (final cfg in [
+        '<script>M.cfg = {"wwwroot":"${m.rechner}${basispfad.isEmpty ? '/schule' : ''}"};</script>',
+        '<script>M.cfg = {"wwwroot":"$basis","wwwroot":"$basis"};</script>',
+        '',
+      ]) {
+        m.cfgErsatz = cfg;
+        await expectLater(
+          z.lesen(kurs),
+          throwsA(isA<MoodleFehler>().having(
+            (e) => e.meldung, 'Meldung', contains('Das Passwort wurde nicht gesendet'),
+          )),
+        );
+        expect(m.passwoerter, 1);
+        expect((await Anmeldedaten.laden(adresse: adresse)).passwort, 'richtig');
+      }
+      m.cfgErsatz = null;
+      expect((await z.lesen(kurs)).text, contains('Kurs'));
+      expect(m.passwoerter, 2);
     });
 
     test('$name: Gegenprobe – derselbe Weg speichert nach einer gelungenen Anmeldung', () async {

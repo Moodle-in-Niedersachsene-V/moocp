@@ -60,7 +60,7 @@ Exec=moocp
 Icon=moocp
 Terminal=false
 Categories=Education;
-StartupWMClass=moocp
+StartupWMClass=com.example.moocp
 DESK
 APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 "$TOOL" --no-appstream "$A" "$AUS" >/dev/null
 chmod 755 "$AUS"

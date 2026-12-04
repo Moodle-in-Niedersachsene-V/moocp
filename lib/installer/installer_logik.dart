@@ -131,7 +131,7 @@ String desktopInhalt({required String exe, required String deinstallieren}) {
       'Icon=moocp\n'
       'Terminal=false\n'
       'Categories=Education;\n'
-      'StartupWMClass=moocp\n'
+      'StartupWMClass=com.example.moocp\n'
       'Actions=deinstallieren;\n'
       '\n'
       '[Desktop Action deinstallieren]\n'

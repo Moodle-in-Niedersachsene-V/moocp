@@ -386,10 +386,20 @@ def check_assets(directory, version, platform=None):
     return problems
 
 
+def _version_heading(base):
+    return re.compile(rf'^##\s+v?{re.escape(base)}(\s|$)')
+
+
+def has_changelog_heading(base, changelog='CHANGELOG.md'):
+    """Ob CHANGELOG.md die Überschrift `## <Version>` hat, auch über einem leeren Abschnitt."""
+    heading = _version_heading(base)
+    return any(heading.match(line) for line in Path(changelog).read_text(encoding='utf-8').splitlines())
+
+
 def changelog_section(base, changelog='CHANGELOG.md'):
     """Der Abschnitt `## <Version>` aus CHANGELOG.md ohne Überschrift; None, wenn er fehlt oder leer ist."""
     lines = Path(changelog).read_text(encoding='utf-8').splitlines()
-    heading = re.compile(rf'^##\s+v?{re.escape(base)}(\s|$)')
+    heading = _version_heading(base)
     for index, line in enumerate(lines):
         if heading.match(line):
             body = []

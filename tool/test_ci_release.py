@@ -356,7 +356,16 @@ class ChangelogTest(unittest.TestCase):
     def test_real_changelog_has_a_section_for_the_current_version(self):
         root = Path(__file__).parent.parent
         version = ci_release.read_pubspec_version(str(root / 'pubspec.yaml'))
-        self.assertIsNotNone(ci_release.changelog_section(version, str(root / 'CHANGELOG.md')))
+        # Leer darf er sein: So legt ihn der Versions-PR nach einer stabilen
+        # Version an. Veröffentlicht wird ohne Inhalt nicht (`notes --require`).
+        self.assertTrue(ci_release.has_changelog_heading(version, str(root / 'CHANGELOG.md')))
+
+    def test_heading_counts_even_while_its_section_is_empty(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / 'CHANGELOG.md'
+            path.write_text('## 0.14.0\n\n## 0.13.0\n- x\n', encoding='utf-8')
+            self.assertTrue(ci_release.has_changelog_heading('0.14.0', str(path)))
+            self.assertFalse(ci_release.has_changelog_heading('0.15.0', str(path)))
 
 
 class PublishTest(unittest.TestCase):

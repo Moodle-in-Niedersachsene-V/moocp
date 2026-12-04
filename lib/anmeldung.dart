@@ -263,25 +263,46 @@ Future<void> weitereProfileAnmelden(
   }
 }
 
-/// Meldet gebundene Debug-Testprofile unabhängig von der sichtbaren Auswahl an.
+/// Ob der Start im Testbetrieb dieses Profil mit seinem Testzugang anmeldet:
+/// gebunden und kein SSO-Profil. Ein SSO-Profil meldet nie von selbst an
+/// (E41) -- sonst ginge das Passwort aus der Zugangsdatei an das
+/// Moodle-Formular neben den Anbietern. main.dart behandelt es als sichtbares
+/// Profil wie im normalen Start.
+bool testanmeldungBeimStart(Profil profil, Testzugang? zugang) =>
+    zugang != null && profil.anmeldeart != Anmeldeart.sso;
+
+/// Meldet gebundene Debug-Testprofile unabhängig von der sichtbaren Auswahl an,
+/// SSO-Profile ausgenommen ([testanmeldungBeimStart]).
 /// Ohne den Bauschalter des Testbetriebs (testschalter.dart) tut es nichts.
 Future<void> testprofileStarten(
   List<Instanz> instanzen,
-  Protokoll protokoll,
-) async {
+  Protokoll protokoll, {
+  Testzugang? Function(Profil profil)? testzugang,
+  Future<Anmeldedaten> Function(Profil profil)? laden,
+  Future<void> Function(Instanz instanz, String adresse, String benutzer, String passwort)? anmelden,
+}) async {
   if (!testbetriebAktiv) return;
+  testzugang ??= Testzugang.fuer;
+  laden ??= (p) => Anmeldedaten.laden(kennung: p.kennung, adresse: p.adresse);
+  anmelden ??= (i, adresse, benutzer, passwort) => i.moodle.anmelden(adresse, benutzer, passwort);
   for (final instanz in instanzen) {
     final profil = instanz.dienst.profil;
-    if (Testzugang.fuer(profil) == null) continue;
-    try {
-      final daten = await Anmeldedaten.laden(
-        kennung: profil.kennung,
-        adresse: profil.adresse,
+    final zugang = testzugang(profil);
+    if (zugang == null) continue;
+    if (!testanmeldungBeimStart(profil, zugang)) {
+      protokoll.eintrag(
+        Art.anmeldung,
+        'Testprofil „${profil.name}“: Anmeldung über die Moodle-Seite, keine Anmeldung aus der Zugangsdatei [${profil.kennung}]',
       );
+      continue;
+    }
+    try {
+      final daten = await laden(profil);
       if (daten.benutzer == null || daten.passwort == null) {
         throw StateError('Gebundener Testzugang fehlt');
       }
-      await instanz.moodle.anmelden(
+      await anmelden(
+        instanz,
         profil.adresse,
         daten.benutzer!,
         daten.passwort!,

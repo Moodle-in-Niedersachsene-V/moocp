@@ -375,6 +375,25 @@ void main() {
         expect((await prefs()).getString('anmeldung.instanzbenutzer'), isNull);
         expect(await sicher.read(key: 'anmeldung.passwort'), isNull);
       });
+
+      test(
+        '$adresse: false beim ersten Haken-Schreiben wird einmal wiederholt',
+        () async {
+          await gespeichertBei(adresse, 'geheim');
+          final store = _HakenSchreibenEinmalFehlgeschlagen();
+          SharedPreferencesStorePlatform.instance = store;
+
+          await Anmeldedaten.merkenSetzen(false, adresse: adresse);
+
+          expect(store.versuche, 2);
+          expect((await prefs()).getBool('flutter.anmeldung.merken'), isFalse);
+          expect(
+            (await prefs()).getString('flutter.anmeldung.instanzadresse'),
+            isNull,
+          );
+          expect(await sicher.read(key: 'anmeldung.passwort'), isNull);
+        },
+      );
     }
 
     test('alte Schlüssel werden nie gelesen: nach dem Update einmal neu eingeben', () async {
@@ -688,6 +707,22 @@ class _EinstellungenMitFehler extends InMemorySharedPreferencesStore {
   @override
   Future<bool> setValue(String valueType, String key, Object value) async {
     if (key == fehlerBei) return false;
+    return super.setValue(valueType, key, value);
+  }
+}
+
+class _HakenSchreibenEinmalFehlgeschlagen extends InMemorySharedPreferencesStore {
+  _HakenSchreibenEinmalFehlgeschlagen() : super.withData();
+
+  int versuche = 0;
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async {
+    if (key == 'flutter.anmeldung.merken' &&
+        value == false &&
+        versuche++ == 0) {
+      return false;
+    }
     return super.setValue(valueType, key, value);
   }
 }

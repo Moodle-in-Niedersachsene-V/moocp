@@ -345,7 +345,7 @@ class Anmeldedaten {
       _nacheinander(kennung, () async {
     if (_testprofil(kennung, adresse)) return;
     final prefs = await SharedPreferences.getInstance();
-    await _geschrieben(prefs.setBool(_schluessel(_merken, kennung), false));
+    await _geschriebenMitWiederholung(() => prefs.setBool(_schluessel(_merken, kennung), false));
     await _neueSchluesselEntfernen(prefs, kennung);
     await _alteSchluesselEntfernen(prefs, kennung);
   });
@@ -369,6 +369,16 @@ class Anmeldedaten {
   /// nur mit false. Der Vorgang muss dann als Fehler gemeldet werden.
   static Future<void> _geschrieben(Future<bool> vorgang) async {
     if (!await vorgang) throw const FileSystemException('Einstellungen nicht geschrieben');
+  }
+
+  /// Beim Ausschalten des Hakens gab es in der bisherigen Oberfläche zwei
+  /// Schreibchancen für `false`. Eine erste `false`-Rückgabe darf daher nicht
+  /// verhindern, dass das Löschen versucht wird.
+  static Future<void> _geschriebenMitWiederholung(
+    Future<bool> Function() vorgang,
+  ) async {
+    if (await vorgang()) return;
+    if (!await vorgang()) throw const FileSystemException('Einstellungen nicht geschrieben');
   }
 
   /// Verwirft nur das Passwort, nachdem Moodle es abgelehnt hat (E7). Haken

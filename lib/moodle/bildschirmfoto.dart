@@ -2,36 +2,19 @@
 // Formeln, der Druck, eine Frage in der Vorschau. Damit prüft Claude, was es
 // geschrieben hat, statt die Lehrkraft nachsehen zu lassen.
 //
-// Gerendert wird mit einem Browser ohne Fenster, gesteuert über das
-// DevTools-Protokoll (CDP) -- kein Paket: Edge, sonst Chrome (im EWR lässt
-// sich Edge deinstallieren; beide sprechen dasselbe Protokoll). Das Protokoll
-// läuft über eine Pipe, die nur die App und der Browser kennen
-// (--remote-debugging-pipe, plattform/browser_start.dart), nie über einen
-// Port: Ein Port auf 127.0.0.1 erreicht jedes Konto des Rechners, und die
-// Seite, die der Browser gerade zeigt, gehört zu Moodle. Die Verbindung steht
-// samt Anhalten der Anfragen, bevor eine Seite von Moodle geladen wird; der
-// Browser startet mit about:blank. Spricht er die Pipe nicht, scheitert die
-// Aufnahme davor, ohne Ausweichen auf einen Port. Das Profil ist ein
-// Wegwerf-Ordner im Arbeitsordner; nach jedem Bild -- gleich ob es gelang,
-// verworfen wurde, scheiterte oder der Client abbrach -- wird der Browser
-// beendet und der Ordner gelöscht (sonst beim nächsten Leeren des
-// Arbeitsordners). Verbietet eine Richtlinie die Fernsteuerung
-// (RemoteDebuggingAllowed), gibt es keine Bildschirmfotos; die App umgeht
-// das nicht.
+// Gerendert wird mit einem Browser ohne Fenster (gesteuerter_browser.dart):
+// Wahl, Start über die Pipe, Wegwerf-Profil im Arbeitsordner und Aufräumen
+// stehen dort. Nach jedem Bild -- gleich ob es gelang, verworfen wurde,
+// scheiterte oder der Client abbrach -- sind Browser und Profil beseitigt.
 //
 // Schutz (A1) im Code, die Freigabe kommt obendrauf:
-//   - Jede Anfrage des Browsers hält die App an (Fetch-Domäne) und
-//     entscheidet nach browserliste.dart. Angehalten wird auf der Ebene des
-//     Browsers, nicht der Seite: Einen abgeschotteten Rahmen (<iframe
-//     sandbox srcdoc>, so baut STACK seine Zeichnungen) führt der Browser als
-//     eigenes Ziel in eigenem Prozess, und dessen Anfragen gingen an der
-//     Fetch-Domäne der Seite vorbei direkt ins Netz (gemessen mit Edge 154,
-//     08.10.2026). Kindziele anzuhängen fing davon nur die Module ab, nicht
-//     ein gewöhnliches <script src>. Anfragen an Moodle stellt sie
-//     selbst (MoodleZugang.fuerBrowser, mit Protokoll); der Browser bekommt
-//     nur die Antwort und nie das Sitzungscookie. Als Seite lädt er nur die
-//     eine, die aufgenommen wird; als Rahmen darin auch interaktive Elemente
-//     (elemente.dart), deren Skriptfehler die Seite einsammelt.
+//   - Jede Anfrage des Browsers hält die App an, auch die abgeschotteter
+//     Rahmen, und entscheidet (browser_entscheidung.dart, browserliste.dart).
+//     Anfragen an Moodle stellt sie selbst (MoodleZugang.fuerBrowser, mit
+//     Protokoll); der Browser bekommt nur die Antwort und nie das
+//     Sitzungscookie. Als Seite lädt er nur die eine, die aufgenommen wird;
+//     als Rahmen darin auch interaktive Elemente (elemente.dart), deren
+//     Skriptfehler die Seite einsammelt.
 //   - Nur Ansichten, die Inhalte zeigen und keine Personen, und davon nur
 //     der Inhalt selbst ([_inhalt]) -- was auch die Textwerkzeuge liefern,
 //     ohne Kopf, Navigation, Blöcke, Aktivitätskopf und, in der
@@ -62,21 +45,17 @@ import 'package:path/path.dart' as p;
 import '../freigabe.dart';
 import '../protokoll.dart';
 import 'auswertung.dart' show kurz;
-import 'browser_sitzung.dart';
-import 'browserliste.dart';
-import 'cdp_pipe.dart';
+import 'browser_adapter.dart';
+import 'browser_entscheidung.dart';
 import 'formular_schreiben.dart';
+import 'gesteuerter_browser.dart';
 import 'instanzadresse.dart';
 import 'kurs.dart';
 import 'moodle_zugang.dart';
-import 'sperrliste.dart';
+import '../plattform/browser_art.dart';
 import '../plattform/browser_start.dart';
-import '../plattform/plattform.dart';
+import '../plattform/browser_suche.dart';
 import 'wiki.dart';
-
-/// Breite des Fensters in CSS-Pixeln: Moodle zeigt dabei das Layout eines
-/// Bildschirms, nicht das eines Telefons.
-const int _breite = 1280;
 
 /// Höchste Höhe eines Bilds. Längere Inhalte werden geteilt ([teilen]):
 /// Claude verkleinert hohe Bilder, und Schrift wird dann unlesbar.
@@ -141,44 +120,6 @@ List<Teil> teilen(
   }
   teile.add((oben: oben, hoehe: hoehe - oben, zerschnitten: false));
   return teile;
-}
-
-/// Name und Pfad des ersten Browsers in der Suchreihenfolge der Plattform,
-/// der da ist und dessen Fernsteuerung die Verwaltung nicht abgeschaltet hat.
-/// Fehlt einer nur wegen der Richtlinie, sagt der Fehler das.
-Future<(String, String)> _browser({PlattformBrowser? plattform}) =>
-    browserWaehlen(plattform ?? plattformBrowser);
-
-/// Die Auswahl selbst, ohne Betriebssystem: [plattform] liefert Pfade und
-/// Richtlinien, die Tests als Fakes geben.
-Future<(String, String)> browserWaehlen(
-  PlattformBrowser plattform, {
-  String wozu = 'Bildschirmfotos',
-}) async {
-  final verboten = <String>[];
-  for (final art in plattform.arten) {
-    final pfad = await plattform.programm(art);
-    if (pfad == null) continue;
-    if (await plattform.fernsteuerungVerboten(art)) {
-      verboten.add(art.anzeige);
-      continue;
-    }
-    return (art.anzeige, pfad);
-  }
-  if (verboten.isNotEmpty) {
-    throw MoodleFehler(
-      'Auf diesem Rechner ist die Fernsteuerung von ${verboten.join(' und ')} per Richtlinie abgeschaltet '
-      '(RemoteDebuggingAllowed) -- ohne sie gibt es keine $wozu. Das entscheidet die Verwaltung des '
-      'Rechners; die App umgeht es nicht.',
-    );
-  }
-  final namen = [for (final a in plattform.arten) a.anzeige];
-  final weder = namen.length == 1
-      ? namen.single
-      : '${namen.sublist(0, namen.length - 1).join(', ')} noch ${namen.last}';
-  throw MoodleFehler(
-    'Weder $weder ist zu finden -- ohne einen davon gibt es keine $wozu.',
-  );
 }
 
 /// Der Grund, den die Lehrkraft im Dialog liest: ein Satz, was das Bild
@@ -336,45 +277,28 @@ addEventListener('message', function (e) {
 
 /// Was eine Aufnahme liefert: die Bilder und was dabei geschah.
 class Aufnahme {
+  Aufnahme(this._anfragen, this.browser);
+
+  final Aufnahmeentscheider _anfragen;
+  final String browser;
   final bilder = <Uint8List>[];
-  int ueberApp = 0, direkt = 0;
-  final gesperrt = <String>[];
+  int get ueberApp => _anfragen.ueberApp;
+  int get direkt => _anfragen.direkt;
+
+  /// Nicht Geladenes, das das Bild verändern kann.
+  List<String> get gesperrt => _anfragen.befunde;
   final elementFehler = <String>{};
-  String browser = '';
   String ausschnitt = '';
   String formeln = '';
 }
 
-/// Eine Anfrage des Browsers für Protokoll und Freigabe: eine Adresse der
-/// Instanz als Moodle-Pfad ohne Werte ([adresseOhneWerte]); alles außerhalb
-/// (auch derselbe Rechner unter anderem Port oder Ordner) mit Rechner und
-/// Pfad, wie ein fremder Rechner. Nur zum Zeigen, die Entscheidung fällt in
-/// [browserPruefen].
-String _browserAdresseZeigen(Instanzadresse instanz, String url) {
-  final eigen = instanz.relativ(url);
-  final e = eigen == null ? null : Uri.tryParse(eigen);
-  if (e != null) return adresseOhneWerte(e);
-  final u = Uri.tryParse(url);
-  return '${u?.host ?? ''}${u?.path ?? ''}';
-}
-
-/// Die Anfrage des Browsers an Moodle über die App ([MoodleZugang.fuerBrowser]):
-/// die Adresse roh als Text, wie der Browser sie nennt.
-typedef BrowserHolen = Future<Antwort> Function(
-  String methode,
-  String adresse, {
-  required Set<String> seiten,
-  String? rumpf,
-  bool dokument,
-});
-
 /// Nimmt die Seite mit dem Moodle-Pfad [pfad] der Instanz [basis] auf (E40:
-/// der Basispfad kommt über [Instanzadresse.absolut] davor, jede Anfrage
-/// des Browsers geht roh an [browserPruefen]). [starter] und [browserWahl] sind für Tests
-/// austauschbar (ein nachgebauter Browser statt des echten); [abbruch]
-/// erfüllt sich, wenn der Client nicht mehr wartet: Dann endet der Browser
-/// sofort. [anlaufgrenze] ist die Zeit, in der der Browser auf seine Pipe
-/// antworten muss.
+/// der Basispfad kommt über [Instanzadresse.absolut] davor, jede Anfrage des
+/// Browsers wird roh geprüft). [suche], [starter], [adapter] und [browserWahl]
+/// sind für Tests austauschbar (ein nachgebauter Browser statt des echten);
+/// [abbruch] erfüllt sich, wenn der Client nicht mehr wartet: Dann endet der
+/// Browser sofort. [anlaufgrenze] ist die Zeit, in der der Browser auf seine
+/// Pipe antworten muss.
 Future<Aufnahme> aufnehmen({
   required Instanzadresse basis,
   required BrowserHolen holen,
@@ -383,356 +307,111 @@ Future<Aufnahme> aufnehmen({
   required (String, String?) inhalt,
   required String arbeitsordner,
   bool druck = false,
+  BrowserSuche? suche,
   BrowserStarter? starter,
-  (String, String)? browserWahl,
+  BrowserAdapterBau? adapter,
+  BrowserWahl? browserWahl,
   Future<void>? abbruch,
   Duration anlaufgrenze = const Duration(seconds: 30),
   Future<int> Function(Directory profil, String programm)? hartBeenden,
 }) async {
-  final (browser, programm) = browserWahl ?? await _browser();
-  final st = starter ?? browserStarter;
-  final profil = await browserProfilAnlegen(st, arbeitsordner);
-  BrowserProzess? proz;
-  CdpPipe? pipe;
-  var abgebrochen = false;
-  try {
-    try {
-      proz = await st.starten(
-        programm,
-        browserArgumente(profil: profil, breite: _breite),
-        profil,
-      );
-    } on BrowserStartFehler catch (x) {
-      throw MoodleFehler('$browser startet nicht: ${x.meldung}');
+  final browser = await GesteuerterBrowser.starten(
+    zweck: BrowserZweck.aufnahme,
+    wozu: 'Bildschirmfotos',
+    arbeitsordner: arbeitsordner,
+    protokoll: protokoll,
+    suche: suche,
+    starter: starter,
+    adapter: adapter,
+    wahl: browserWahl,
+    abbruch: abbruch,
+    anlaufgrenze: anlaufgrenze,
+    hartBeenden: hartBeenden,
+  );
+  return browser.nutzen(() async {
+    if (druck) browser.druckPruefen();
+    final anfragen = Aufnahmeentscheider(instanz: basis, holen: holen, seite: pfad);
+    final a = Aufnahme(anfragen, browser.name);
+    await browser.fensterSetzen(aufnahmeBreite, aufnahmeHoehe);
+    await browser.anfragenHalten(anfragen);
+    await browser.vorJederSeite(_elementFehlerSammeln);
+    await browser.laden(basis.absolut(pfad));
+    final fehler = jsonDecode(
+      await _text(browser, 'JSON.stringify(window.__moocpFehler || [])'),
+    ) as List;
+    a.elementFehler.addAll(fehler.map((e) => kurz('$e', 300)));
+    final fz = jsonDecode(await _text(browser, _warteAufFormeln)) as Map;
+    a.formeln = fz['huellen'] == 0
+        ? 'keine'
+        : '${fz['gesetzt']} gesetzt${fz['text'] == 0 ? '' : ', ${fz['text']} als Text stehen geblieben'}';
+    if (druck) {
+      // Was die Druckaufbereitung auf ihre Seiten nimmt, bestimmt sie selbst:
+      // Kopf und Fuß (Kurs, Titel, Logo, Schule, Seite, Datum) und den
+      // Inhaltsbereich der Seite. Deshalb gibt es den Druck nur für Ansichten,
+      // deren Inhaltsbereich keine Personen zeigt (bildschirmfoto).
+      await browser.druckEmulieren();
+      final blaetter = (jsonDecode(await _text(browser, _druckAusloesen)) as List).cast<Map>();
+      if (blaetter.isNotEmpty) {
+        if (blaetter.length > _hoechstensTeile) {
+          throw MoodleFehler(
+            'Der Ausdruck hat ${blaetter.length} Seiten, mehr als $_hoechstensTeile.',
+          );
+        }
+        for (final s in blaetter) {
+          a.bilder.add(
+            await browser.aufnehmen((
+              x: (s['x'] as num).floorToDouble(),
+              y: (s['y'] as num).floorToDouble(),
+              breite: (s['w'] as num).ceilToDouble(),
+              hoehe: (s['h'] as num).ceilToDouble(),
+            )),
+          );
+        }
+        a.ausschnitt =
+            'wie gedruckt mit der Druckaufbereitung, ${blaetter.length} Seite(n), je Seite ein Bild';
+        return a;
+      }
+      // Ohne Druckaufbereitung: der Inhalt mit den Druck-Stylesheets.
     }
-    final laufend0 = proz;
-    pipe = CdpPipe(laufend0.eingang, laufend0.senden);
-    if (abbruch != null) {
-      unawaited(
-        abbruch.then((_) {
-          abgebrochen = true;
-          return laufend0.beenden();
-        }),
-      );
-    }
-    // Die Pipe steht, bevor irgendetwas von Moodle geladen wird: Antwortet der
-    // Browser nicht auf sie, gibt es keinen zweiten Weg (kein Port).
-    try {
-      await pipe.senden('Browser.getVersion').timeout(anlaufgrenze);
-    } on TimeoutException {
+    final b = jsonDecode(await _text(browser, _bereich(inhalt))) as Map?;
+    if (b == null) {
       throw MoodleFehler(
-        '$browser antwortet nicht auf die Pipe-Steuerung (--remote-debugging-pipe) -- vermutlich ist er zu alt '
-        'oder eine Richtlinie verbietet die Fernsteuerung. Es wurde nichts von Moodle geladen; bitte den '
-        'Browser aktualisieren.',
+        'Der Inhalt (${inhalt.$1}) ist auf der Seite nicht zu finden -- kein Bild.',
       );
-    } on MoodleFehler {
-      if (abgebrochen) rethrow;
+    }
+    final x = (b['x'] as num).floorToDouble(),
+        y = (b['y'] as num).floorToDouble();
+    final w = (b['w'] as num).ceilToDouble(),
+        h = (b['h'] as num).ceilToDouble();
+    if (w < 1 || h < 1) throw MoodleFehler('Der Inhalt ist leer.');
+    final teile = teilen(h, [
+      for (final s in (b['sperren'] as List? ?? const []).cast<List>())
+        ((s[0] as num).toDouble(), (s[1] as num).toDouble()),
+    ]);
+    if (teile.length > _hoechstensTeile) {
       throw MoodleFehler(
-        '$browser hat die Pipe-Steuerung sofort geschlossen -- er startet nicht oder kennt '
-        '--remote-debugging-pipe nicht. Es wurde nichts von Moodle geladen.',
+        'Die Seite ist zu lang für Bildschirmfotos (${h.toInt()} Pixel, mehr als '
+        '$_hoechstensTeile Teile).',
       );
     }
-    final netz = pipe;
-    final cdp = await browserSeiteAnhaengen(pipe, browser, anlaufgrenze);
-
-    final a = Aufnahme()..browser = browser;
-    // Als Seite nur die aufgenommene und ihre Umleitungen, als Moodle-Pfade
-    // (browserliste.dart).
-    final seiten = {pfad};
-    String? mathjax;
-    var laufend = 0;
-    var zuletzt = DateTime.now();
-    var fertig = false;
-    final geladen = Completer<void>();
-    geladen.future.ignore();
-
-    Future<void> anfrage(Map<String, dynamic> e) async {
-      laufend++;
-      zuletzt = DateTime.now();
-      final id = e['requestId'];
-      final req = (e['request'] as Map).cast<String, dynamic>();
-      final methode = '${req['method']}';
-      // Roh, wie der Browser sie nennt: nie erst durch Uri.parse
-      // (instanzadresse.dart).
-      final url = '${req['url']}';
-      final dokument = e['resourceType'] == 'Document';
-      final rumpf = req['postData'] as String?;
-      try {
-        final (weg, grund) = browserPruefen(
-          methode,
-          url,
-          instanz: basis,
-          seiten: seiten,
-          dokument: dokument,
-          rumpf: rumpf,
-          mathjax: mathjax,
-        );
-        switch (weg) {
-          case BrowserWeg.direkt:
-            if (grund != 'eingebettet') {
-              a.direkt++;
-              final u = Uri.tryParse(url);
-              protokoll.eintrag(
-                Art.moodle,
-                'Browser direkt: $methode ${u?.host}${u?.path} ($grund)',
-              );
-            }
-            await netz.senden('Fetch.continueRequest', {'requestId': id});
-          case BrowserWeg.gesperrt:
-            final wo = _browserAdresseZeigen(basis, url);
-            final zaehlt = veraendertBild(grund, e['resourceType'] as String?);
-            if (zaehlt) a.gesperrt.add('$methode $wo ($grund)');
-            // Ein Treffer der Sperrliste ist ein Schutzfall und steht so da.
-            // Alles andere ist nur nicht geladen; als Sperre gemeldet sähe es
-            // aus wie ein Fehler.
-            if (grund.startsWith('Datenschutz-Sperre')) {
-              protokoll.eintrag(
-                Art.gesperrt,
-                'Browser gesperrt: $methode $wo ($grund)',
-              );
-            } else {
-              protokoll.eintrag(
-                Art.info,
-                'Browser: nicht geladen${zaehlt ? '' : ' (fürs Bild nicht nötig)'}: $methode $wo ($grund)',
-              );
-            }
-            await netz.senden('Fetch.failRequest', {
-              'requestId': id,
-              'errorReason': 'BlockedByClient',
-            });
-          case BrowserWeg.ueberApp:
-            final r = await holen(
-              methode,
-              url,
-              seiten: seiten,
-              rumpf: rumpf,
-              dokument: dokument,
-            );
-            a.ueberApp++;
-            if (dokument) {
-              mathjax ??= mathjaxQuelle(r.text);
-              // Die Fragenvorschau leitet auf sich selbst mit previewid um.
-              final ziel = r.ort == null ? null : r.moodlePfadVon(r.ort!);
-              if (ziel != null) seiten.add(ziel);
-            }
-            final typ = r.inhaltstyp ?? 'application/octet-stream';
-            final text =
-                typ.startsWith('text/') ||
-                typ.contains('javascript') ||
-                typ.contains('json');
-            await netz.senden('Fetch.fulfillRequest', {
-              'requestId': id,
-              'responseCode': r.status,
-              'responseHeaders': [
-                {
-                  'name': 'Content-Type',
-                  'value': text ? '$typ; charset=utf-8' : typ,
-                },
-                if (r.ort != null) {'name': 'Location', 'value': r.ort},
-                // Der Rahmen einer STACK-Zeichnung hat keine Herkunft; seine
-                // Module lädt er nur mit dieser Kopfzeile (browserliste.dart).
-                if (grund == stackSkript)
-                  {'name': 'Access-Control-Allow-Origin', 'value': '*'},
-              ],
-              'body': base64Encode(r.bytes),
-            });
-        }
-      } catch (x) {
-        // Jeder Fehler endet hier: Die Anfrage läuft ohne Warten (unawaited),
-        // ein Fehler, der durchrutschte, wäre ein „unerwarteter Fehler" der App.
-        // Nach dem Bild beendet _beenden die Verbindung; was dann noch
-        // unterwegs war (etwa eine Schrift), braucht keine Antwort mehr.
-        if (fertig) return;
-        final grund = x is MoodleFehler ? x.meldung : '${x.runtimeType}';
-        final wo = _browserAdresseZeigen(basis, url);
-        if (!a.gesperrt.any((g) => g.contains(wo.split('?').first))) {
-          a.gesperrt.add('$methode $wo ($grund)');
-        }
-        try {
-          await netz.senden('Fetch.failRequest', {
-            'requestId': id,
-            'errorReason': 'Failed',
-          });
-        } on MoodleFehler {
-          // Die Seite ist schon weiter; nichts mehr zu tun.
-        }
-      } finally {
-        laufend--;
-        zuletzt = DateTime.now();
-      }
+    final zerschnitten = [
+      for (var i = 0; i < teile.length; i++)
+        if (teile[i].zerschnitten) i + 1,
+    ];
+    a.ausschnitt =
+        '${druck ? 'wie gedruckt (ohne Druckaufbereitung), ' : 'wie am Bildschirm, '}nur der Inhalt, '
+        '${w.toInt()} × ${h.toInt()} Pixel'
+        '${teile.length < 2 ? '' : ', in ${teile.length} Teilen, geteilt zwischen Zeilen und Elementen'}'
+        '${zerschnitten.isEmpty ? '' : '; Teil ${zerschnitten.join(', ')} endet mitten in einem Element, das '
+                  'höher ist als ein Bild, und der nächste wiederholt ${_ueberlappung.toInt()} Pixel davon'}';
+    for (final t in teile) {
+      a.bilder.add(await browser.aufnehmen((x: x, y: y + t.oben, breite: w, hoehe: t.hoehe)));
     }
-
-    final abo = cdp.ereignisse.listen((e) {
-      if (e['method'] == 'Page.loadEventFired' && !geladen.isCompleted) {
-        geladen.complete();
-      }
-    });
-    unawaited(
-      pipe.ende.then((_) {
-        if (!geladen.isCompleted) {
-          geladen.completeError(MoodleFehler('Browser: Verbindung beendet.'));
-        }
-      }),
-    );
-    final aboNetz = netz.ereignisse.listen((e) {
-      if (e['method'] == 'Fetch.requestPaused') {
-        unawaited(
-          anfrage((e['params'] as Map?)?.cast<String, dynamic>() ?? const {}),
-        );
-      }
-    });
-    try {
-      await cdp.senden('Page.enable');
-      await cdp.senden('Emulation.setDeviceMetricsOverride', {
-        'width': _breite,
-        'height': 900,
-        'deviceScaleFactor': 1,
-        'mobile': false,
-      });
-      await netz.senden('Fetch.enable', {
-        'patterns': [
-          {'urlPattern': '*', 'requestStage': 'Request'},
-        ],
-      });
-      await cdp.senden('Page.addScriptToEvaluateOnNewDocument', {
-        'source': _elementFehlerSammeln,
-      });
-      await cdp.senden('Page.navigate', {'url': basis.absolut(pfad)});
-      await geladen.future.timeout(
-        const Duration(seconds: 90),
-        onTimeout: () =>
-            throw MoodleFehler('Die Seite lädt nicht zu Ende (90 s).'),
-      );
-      // Ruhe: 1,5 s ohne neue Anfrage, höchstens 30 s.
-      final ende = DateTime.now().add(const Duration(seconds: 30));
-      while (DateTime.now().isBefore(ende) &&
-          (laufend > 0 ||
-              DateTime.now().difference(zuletzt) <
-                  const Duration(milliseconds: 1500))) {
-        await Future<void>.delayed(const Duration(milliseconds: 200));
-      }
-      final fehler = jsonDecode(
-        await _auswerten(cdp, 'JSON.stringify(window.__moocpFehler || [])'),
-      ) as List;
-      a.elementFehler.addAll(fehler.map((e) => kurz('$e', 300)));
-      final f = await _auswerten(cdp, _warteAufFormeln);
-      final fz = jsonDecode(f) as Map;
-      a.formeln = fz['huellen'] == 0
-          ? 'keine'
-          : '${fz['gesetzt']} gesetzt${fz['text'] == 0 ? '' : ', ${fz['text']} als Text stehen geblieben'}';
-      if (druck) {
-        // Was die Druckaufbereitung auf ihre Seiten nimmt, bestimmt sie selbst:
-        // Kopf und Fuß (Kurs, Titel, Logo, Schule, Seite, Datum) und den
-        // Inhaltsbereich der Seite. Deshalb gibt es den Druck nur für Ansichten,
-        // deren Inhaltsbereich keine Personen zeigt (bildschirmfoto).
-        await cdp.senden('Emulation.setEmulatedMedia', {'media': 'print'});
-        final blaetter = (jsonDecode(
-          await _auswerten(cdp, _druckAusloesen),
-        ) as List).cast<Map>();
-        if (blaetter.isNotEmpty) {
-          if (blaetter.length > _hoechstensTeile) {
-            throw MoodleFehler(
-              'Der Ausdruck hat ${blaetter.length} Seiten, mehr als $_hoechstensTeile.',
-            );
-          }
-          for (final s in blaetter) {
-            final r = await cdp.senden('Page.captureScreenshot', {
-              'format': 'png',
-              'captureBeyondViewport': true,
-              'clip': {
-                'x': (s['x'] as num).floorToDouble(),
-                'y': (s['y'] as num).floorToDouble(),
-                'width': (s['w'] as num).ceilToDouble(),
-                'height': (s['h'] as num).ceilToDouble(),
-                'scale': 1,
-              },
-            });
-            a.bilder.add(base64Decode('${r['data']}'));
-          }
-          a.ausschnitt =
-              'wie gedruckt mit der Druckaufbereitung, ${blaetter.length} Seite(n), je Seite ein Bild';
-          return a;
-        }
-        // Ohne Druckaufbereitung: der Inhalt mit den Druck-Stylesheets.
-      }
-      final b = jsonDecode(await _auswerten(cdp, _bereich(inhalt))) as Map?;
-      if (b == null) {
-        throw MoodleFehler(
-          'Der Inhalt (${inhalt.$1}) ist auf der Seite nicht zu finden -- kein Bild.',
-        );
-      }
-      final x = (b['x'] as num).floorToDouble(),
-          y = (b['y'] as num).floorToDouble();
-      final w = (b['w'] as num).ceilToDouble(),
-          h = (b['h'] as num).ceilToDouble();
-      if (w < 1 || h < 1) throw MoodleFehler('Der Inhalt ist leer.');
-      final teile = teilen(h, [
-        for (final s in (b['sperren'] as List? ?? const []).cast<List>())
-          ((s[0] as num).toDouble(), (s[1] as num).toDouble()),
-      ]);
-      if (teile.length > _hoechstensTeile) {
-        throw MoodleFehler(
-          'Die Seite ist zu lang für Bildschirmfotos (${h.toInt()} Pixel, mehr als '
-          '$_hoechstensTeile Teile).',
-        );
-      }
-      final zerschnitten = [
-        for (var i = 0; i < teile.length; i++)
-          if (teile[i].zerschnitten) i + 1,
-      ];
-      a.ausschnitt =
-          '${druck ? 'wie gedruckt (ohne Druckaufbereitung), ' : 'wie am Bildschirm, '}nur der Inhalt, '
-          '${w.toInt()} × ${h.toInt()} Pixel'
-          '${teile.length < 2 ? '' : ', in ${teile.length} Teilen, geteilt zwischen Zeilen und Elementen'}'
-          '${zerschnitten.isEmpty ? '' : '; Teil ${zerschnitten.join(', ')} endet mitten in einem Element, das '
-                    'höher ist als ein Bild, und der nächste wiederholt ${_ueberlappung.toInt()} Pixel davon'}';
-      for (final t in teile) {
-        final r = await cdp.senden('Page.captureScreenshot', {
-          'format': 'png',
-          'captureBeyondViewport': true,
-          'clip': {
-            'x': x,
-            'y': y + t.oben,
-            'width': w,
-            'height': t.hoehe,
-            'scale': 1,
-          },
-        });
-        a.bilder.add(base64Decode('${r['data']}'));
-      }
-      return a;
-    } finally {
-      fertig = true;
-      await abo.cancel();
-      await aboNetz.cancel();
-    }
-  } on MoodleFehler {
-    // Der Client wartet nicht mehr: nicht der Fehler der gekappten Verbindung.
-    if (abgebrochen) throw MoodleAbgebrochen();
-    rethrow;
-  } finally {
-    await browserBeenden(
-      pipe,
-      proz,
-      profil,
-      programm,
-      protokoll,
-      hartBeenden ?? plattformBrowser.prozesseBeenden,
-    );
-  }
-}
-
-Future<String> _auswerten(CdpKanal cdp, String js) async {
-  final r = await cdp.senden('Runtime.evaluate', {
-    'expression': js,
-    'awaitPromise': true,
-    'returnByValue': true,
+    return a;
   });
-  if (r['exceptionDetails'] != null) {
-    throw MoodleFehler('Browser: Skript in der Seite gescheitert.');
-  }
-  return '${(r['result'] as Map?)?['value']}';
 }
+
+Future<String> _text(GesteuerterBrowser browser, String js) async => '${await browser.auswerten(js)}';
 
 /// Nimmt eine Ansicht auf, zeigt die Bilder mit dem [grund] der Lehrkraft
 /// und legt sie nur nach ihrer Freigabe in den Arbeitsordner. Entweder [cmid] (Textseite,

@@ -10,9 +10,13 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/moodle/bildschirmfoto.dart';
+import 'package:moocp/moodle/browser_entscheidung.dart';
+import 'package:moocp/moodle/cdp_adapter.dart';
 import 'package:moocp/moodle/cdp_pipe.dart';
+import 'package:moocp/moodle/gesteuerter_browser.dart';
 import 'package:moocp/moodle/instanzadresse.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
+import 'package:moocp/plattform/browser_art.dart';
 import 'package:moocp/plattform/browser_start.dart';
 import 'package:moocp/plattform/browser_unix.dart';
 import 'package:moocp/plattform/browser_windows.dart';
@@ -201,7 +205,7 @@ void main() {
   });
 
   test('keine Schalterliste kennt einen Port, alle die Pipe', () {
-    final a = browserArgumente(profil: Directory('/x/profil'), breite: 1280);
+    final a = BrowserArt.edge.schalter(BrowserZweck.aufnahme, profil: '/x/profil');
     expect(a.where((x) => x.contains('remote-debugging-port')), isEmpty);
     expect(a, contains('--remote-debugging-pipe'));
     expect(a.last, 'about:blank');
@@ -210,6 +214,10 @@ void main() {
   test('der Quelltext der Aufnahme kennt keinen Port und keine Port-Datei', () {
     for (final d in [
       'lib/moodle/bildschirmfoto.dart',
+      'lib/moodle/gesteuerter_browser.dart',
+      'lib/moodle/cdp_adapter.dart',
+      'lib/moodle/anmelde_browser_gesteuert.dart',
+      'lib/plattform/browser_art.dart',
       'lib/plattform/browser_start.dart',
       'lib/plattform/browser_unix.dart',
       'lib/plattform/browser_windows.dart',
@@ -258,7 +266,7 @@ void main() {
       inhalt: ('#region-main .generalbox.center', null),
       arbeitsordner: ordner.path,
       starter: st,
-      browserWahl: ('Fake', '/fake/browser'),
+      browserWahl: BrowserWahl(BrowserArt.chrome, '/fake/browser', name: 'Fake'),
       abbruch: abbruch,
       anlaufgrenze: anlauf ?? const Duration(seconds: 5),
       hartBeenden: (_, _) async => 0,
@@ -390,6 +398,39 @@ void main() {
     );
   });
 
+  group('CdpAdapter übersetzt angehaltene Anfragen', () {
+    test('Inhalt: keiner, Text oder vom Browser weggelassen; Antworten als Fetch-Befehle', () async {
+      final ordner = Directory.systemTemp.createTempSync('moocp_cdp_');
+      addTearDown(() => ordner.deleteSync(recursive: true));
+      final prozess = FakeProzess(FakeStarter(ordner));
+      final adapter = CdpAdapter(prozess);
+      final gehalten = <BrowserAnfrage>[];
+      await adapter.anfragenHalten((g) {
+        gehalten.add(g.anfrage);
+        unawaited(g.beantworten(const Sperren()));
+      });
+      for (final (i, request) in <Map<String, Object?>>[
+        {'method': 'GET', 'url': 'https://moodle.schule.example/a'},
+        {'method': 'POST', 'url': 'https://moodle.schule.example/b', 'postData': '[]', 'hasPostData': true},
+        {'method': 'POST', 'url': 'https://moodle.schule.example/c', 'hasPostData': true},
+      ].indexed) {
+        prozess._an({
+          'method': 'Fetch.requestPaused',
+          'params': {'requestId': '$i', 'request': request, 'resourceType': i == 0 ? 'Stylesheet' : 'XHR'},
+        });
+      }
+      for (var i = 0; i < 100 && prozess.log.where((m) => m == 'Fetch.failRequest').length < 3; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(prozess.log.where((m) => m == 'Fetch.failRequest'), hasLength(3));
+      expect(gehalten.map((a) => a.art), [RessourcenArt.stylesheet, RessourcenArt.sonstiges, RessourcenArt.sonstiges]);
+      expect(gehalten[0].rumpf, isA<KeinRumpf>());
+      expect(gehalten[1].rumpf, isA<RumpfText>().having((r) => r.text, 'Text', '[]'));
+      expect(gehalten[2].rumpf, isA<RumpfUnbekannt>());
+      await adapter.beenden();
+    });
+  });
+
   group('Freigabe und Abbruch über bildschirmfoto', () {
     late Directory ordner;
     setUp(() => ordner = Directory.systemTemp.createTempSync('moocp_frei_'));
@@ -415,7 +456,7 @@ void main() {
           inhalt: ('#region-main .generalbox.center', null),
           arbeitsordner: ordner.path,
           starter: st,
-          browserWahl: ('Fake', '/fake/browser'),
+          browserWahl: BrowserWahl(BrowserArt.chrome, '/fake/browser', name: 'Fake'),
           abbruch: abbruch,
           anlaufgrenze: const Duration(seconds: 5),
           hartBeenden: (_, _) async => 0,
@@ -643,7 +684,7 @@ void main() {
           inhalt: ('#region-main .generalbox.center', null),
           arbeitsordner: ordner.path,
           starter: st,
-          browserWahl: ('Fake', '/fake/browser'),
+          browserWahl: BrowserWahl(BrowserArt.chrome, '/fake/browser', name: 'Fake'),
           hartBeenden: (_, _) async => 0,
         ),
         throwsA(

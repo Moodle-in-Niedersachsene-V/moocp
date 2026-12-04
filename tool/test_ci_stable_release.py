@@ -313,6 +313,8 @@ class BumpTest(unittest.TestCase):
             self.assertEqual(Path('pubspec.yaml').read_text(), 'name: moocp\nversion: 0.14.0+1\n# main work\n')
             self.assertEqual(Path('CHANGELOG.md').read_text(),
                              '# Changelog\n\n## 0.14.0\n\n## 0.13.0\n- Nach der Nightly ergänzt.\n')
+            # Der PR besteht die Prüfung am echten Changelog ohne Handarbeit.
+            self.assertTrue(ci_release.has_changelog_heading('0.14.0', 'CHANGELOG.md'))
             self.assertTrue(url.endswith('/42'))
         create = next(c for c in commands if c[:3] == ('gh', 'pr', 'create'))
         self.assertEqual(create[create.index('--base') + 1], 'main')

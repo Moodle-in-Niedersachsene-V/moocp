@@ -1,6 +1,6 @@
 # E11 Keine Ausgabe mit Inhalten
 
-Status: gilt. Die Regeln dazu stehen im Index der [CLAUDE.md](../../CLAUDE.md).
+Status: gilt.
 
 ## Entscheidung
 

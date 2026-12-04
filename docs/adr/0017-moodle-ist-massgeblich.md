@@ -1,6 +1,6 @@
 # E17 Moodle ist maßgeblich
 
-Status: gilt. Die Regeln dazu stehen im Index der [CLAUDE.md](../../CLAUDE.md).
+Status: gilt.
 
 ## Entscheidung
 

@@ -1,6 +1,6 @@
 # E28 Bildschirmfotos nur über den Browser der App
 
-Status: gilt. Ergänzt [E18](0018-bildschirmfotos.md). Die Regeln dazu stehen im Index der [CLAUDE.md](../../CLAUDE.md).
+Status: gilt. Ergänzt [E18](0018-bildschirmfotos.md).
 
 ## Entscheidung
 

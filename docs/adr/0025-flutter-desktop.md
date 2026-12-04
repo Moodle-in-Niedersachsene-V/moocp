@@ -1,6 +1,6 @@
 # E25 Flutter als Rahmen der Desktop-App
 
-Status: gilt. Die Regeln dazu stehen im Index der [CLAUDE.md](../../CLAUDE.md).
+Status: gilt.
 
 ## Entscheidung
 

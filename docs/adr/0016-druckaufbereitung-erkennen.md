@@ -1,6 +1,6 @@
 # E16 Die Druckaufbereitung wird erkannt, nicht eingestellt
 
-Status: gilt. Die Regeln dazu stehen im Index der [CLAUDE.md](../../CLAUDE.md).
+Status: gilt.
 
 ## Entscheidung
 

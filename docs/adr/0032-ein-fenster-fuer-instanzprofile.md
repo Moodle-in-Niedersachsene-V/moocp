@@ -1,6 +1,6 @@
 # E32 Ein Fenster für mehrere Moodle-Instanzprofile
 
-Status: gilt. Ergänzt [E27](0027-einzelstart-mac.md) und [E31](0031-mcp-server-je-instanz.md), ersetzt keine von beiden. Die Regeln dazu stehen im Index der [CLAUDE.md](../../CLAUDE.md).
+Status: gilt. Ergänzt [E27](0027-einzelstart-mac.md) und [E31](0031-mcp-server-je-instanz.md), ersetzt keine von beiden.
 
 ## Entscheidung
 
@@ -8,7 +8,7 @@ Mehrere Moodle-Instanzen werden in einem moocp-Fenster über einen Profilauswäh
 
 Sichtbar ist das nur ab zwei Profilen. Mit einem sieht die App aus wie ohne Profile: keine Auswahl, kein Profil- und MCP-Name in Titelzeile, Dialogen und Protokoll. Erst ab dem zweiten erscheinen die Auswahl und die Namen in der Fenstertitelzeile und in Freigabe-, Einrichtungs- und Einstellungsdialogen. Eine weitere Instanz verbindet man über die Einstellungen („Weitere Moodle-Instanz verbinden …“, ganz unten); löscht man zurück auf eines, verschwindet alles wieder. Steht ein Profil auf „keine“ (E20), zeigt die Profilauswahl es rot, auch wenn gerade ein anderes aktiv ist, und das Protokoll nennt es beim Start.
 
-Profile lassen sich in der Oberfläche hinzufügen, bearbeiten und löschen. Das Löschen erfordert eine Bestätigung, entfernt Anmeldung und gespeicherte Anmeldedaten, stoppt den MCP-Server und trägt den Eintrag des Profils aus Claude Code, Codex und LM Studio aus. Bleibt ein Eintrag stehen, nennt die App Werkzeug und Namen, damit die Lehrkraft ihn von Hand entfernt. Die Deinstallation entfernt die Einträge aller gespeicherten Profile. Mindestens ein Profil bleibt erhalten. Ein neues Profil bekommt einen eigenen Port, einen eindeutigen MCP-Namen und einen eigenen Arbeitsordner. Claude Code und Codex werden mit dem technischen Namen und Port des gerade ausgewählten Profils eingerichtet. Skills bleiben gemeinsam, da sie keine Instanzdaten enthalten.
+Profile lassen sich in der Oberfläche hinzufügen, bearbeiten und löschen. Das Löschen erfordert eine Bestätigung, entfernt Anmeldung und gespeicherte Anmeldedaten, stoppt den MCP-Server und trägt den Eintrag des Profils aus Claude Code, Codex und LM Studio aus. Bleibt ein Eintrag stehen, nennt die App Werkzeug und Namen, damit die Lehrkraft ihn von Hand entfernt. Die Deinstallation entfernt die Einträge aller gespeicherten Profile. Mindestens ein Profil bleibt erhalten. Ein neues Profil bekommt einen eigenen Port, einen eindeutigen MCP-Namen und einen eigenen Arbeitsordner. Die KI-Werkzeuge werden mit dem technischen Namen des Profils über die Brücke eingerichtet ([E21](0021-drei-ki-werkzeuge.md), [E31](0031-mcp-server-je-instanz.md)). Skills bleiben gemeinsam, da sie keine Instanzdaten enthalten.
 
 ## Gründe
 

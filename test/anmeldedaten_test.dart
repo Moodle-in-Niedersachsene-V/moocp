@@ -386,9 +386,9 @@ void main() {
           await Anmeldedaten.merkenSetzen(false, adresse: adresse);
 
           expect(store.versuche, 2);
-          expect((await prefs()).getBool('flutter.anmeldung.merken'), isFalse);
+          expect((await prefs()).getBool('anmeldung.merken'), isFalse);
           expect(
-            (await prefs()).getString('flutter.anmeldung.instanzadresse'),
+            (await prefs()).getString('anmeldung.instanzadresse'),
             isNull,
           );
           expect(await sicher.read(key: 'anmeldung.passwort'), isNull);

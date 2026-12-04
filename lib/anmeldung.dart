@@ -157,9 +157,10 @@ Future<void> gespeicherteAnmeldedatenFuerSsoLoeschen(Profil profil, Protokoll pr
 }
 
 /// Der Wechsel eines Profils auf die Anmeldung über die Moodle-Seite: erst
-/// löschen, dann [umstellen] (die Anmeldeart setzen und speichern). Andersherum bliebe bei einem Abbruch dazwischen ein
-/// SSO-Profil mit gespeichertem Passwort, das nach der Rückkehr zu Benutzername
-/// und Passwort wieder gelesen würde (E7, E41).
+/// löschen, dann [umstellen] (die Anmeldeart setzen und speichern).
+/// Andersherum bliebe bei einem Abbruch dazwischen ein SSO-Profil mit
+/// gespeichertem Passwort, das nach der Rückkehr zu Benutzername und Passwort
+/// wieder gelesen würde (E7, E41).
 ///
 /// Scheitert das Löschen, wird nicht umgestellt und [sitzungBeenden] beendet
 /// eine schon gelungene Anmeldung im Browser: In einem Passwort-Profil böte die

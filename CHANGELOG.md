@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.14.2
+## 0.15.0
 - Linux: Unter GNOME mit Wayland zeigt die laufende App im Dock wieder das moocp-Symbol.
 - Neu: Anmeldung über die Moodle-Seite im eigenen Browser für Konten, die es nur über einen Anbieter gibt (etwa IServ, Bildungscloud oder OpenID Connect): moocp schlägt sie vor, hält die Anmeldung auf Wunsch aufrecht, warnt vor dem Ablauf und bittet danach um die neue Anmeldung; „Abmelden“ beendet die Sitzung auch in Moodle.
 - Wiki, Bücher, Boards, Kanban-Boards, Gruppierungen, STACK-Varianten, Fortschrittslisten, Bewertungsschemata und Tests: Ändert sich der betroffene Stand in Moodle während der Freigabe, wird nichts geschrieben.

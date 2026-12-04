@@ -871,7 +871,7 @@ class _HauptseiteState extends State<Hauptseite> {
     }
     if (!mounted) return;
     setState(() => _eingerichtet = true);
-    if (mounted && Testzugang.fuer(_profil) == null) {
+    if (mounted && !testanmeldungBeimStart(_profil, Testzugang.fuer(_profil))) {
       await _gespeichertAnmelden();
     }
     // Danach die übrigen Profile, ohne die Felder im Fenster anzufassen: Auch

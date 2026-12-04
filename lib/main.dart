@@ -16,7 +16,7 @@ import 'package:path/path.dart' as p;
 import 'package:window_manager/window_manager.dart';
 
 import 'anmeldeart_bereich.dart';
-import 'moodle/anmelde_browser_chrome.dart';
+import 'moodle/anmelde_browser_gesteuert.dart';
 import 'moodle/sso_anmeldung.dart' show SsoAbgebrochen;
 import 'anmeldedaten.dart';
 import 'plattform/linux_schluesselbund.dart' show SchluesselbundFehler;
@@ -2003,7 +2003,7 @@ class _HauptseiteState extends State<Hauptseite> {
       instanz.dienst.profil = profil.copyWith(adresse: adresse);
       await moodle.ssoAnmelden(
         adresse,
-        starter: ChromeAnmeldeBrowserStarter(
+        starter: GesteuerterAnmeldeStarter(
           arbeitsordner: instanz.dienst.arbeitsordner,
           protokoll: instanz.dienst.protokoll,
         ),

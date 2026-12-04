@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'browser_start.dart';
+import 'browser_suche.dart';
 import 'browser_unix.dart';
 import 'browser_windows.dart';
 import 'kindprozess.dart';
@@ -8,33 +9,11 @@ import 'linux.dart';
 import 'macos.dart';
 import 'windows.dart';
 
-/// Eine Browserart, mit der die Bildschirmfotos laufen. Die Reihenfolge der
-/// Aufzählung ist die Suchreihenfolge.
-enum BrowserArt {
-  edge('Microsoft Edge'),
-  chrome('Google Chrome'),
-  chromium('Chromium');
-
-  const BrowserArt(this.anzeige);
-
-  /// Der Name, wie ihn die Lehrkraft in Meldungen liest.
-  final String anzeige;
-}
-
-/// Was die Bildschirmfotos vom Betriebssystem brauchen. Die Umsetzungen
-/// stehen in [windows.dart], [macos.dart] und [linux.dart]; der Kern kennt nur diese
+/// Was der gesteuerte Browser (lib/moodle/gesteuerter_browser.dart) beim
+/// Aufräumen vom Betriebssystem braucht. Die Umsetzungen stehen in
+/// [windows.dart], [macos.dart] und [linux.dart]; der Kern kennt nur diese
 /// Schnittstelle (E29).
-abstract interface class PlattformBrowser {
-  /// Die Browserarten, die es auf diesem System gibt, in Suchreihenfolge.
-  List<BrowserArt> get arten;
-
-  /// Pfad des Programms der Art, oder null, wenn sie hier fehlt.
-  Future<String?> programm(BrowserArt art);
-
-  /// Ob die Verwaltung des Rechners die Fernsteuerung der Art abgeschaltet
-  /// hat (RemoteDebuggingAllowed = 0). Fehlt die Richtlinie, ist sie erlaubt.
-  Future<bool> fernsteuerungVerboten(BrowserArt art);
-
+abstract interface class PlattformProzesse {
   /// Beendet hart alle Prozesse von [programm], die mit [profil] laufen, und
   /// liefert ihre Zahl (-1, wenn sie sich nicht ermitteln ließ). Andere
   /// Browserprozesse bleiben unberührt.
@@ -64,13 +43,20 @@ Future<int> unixProzesseBeenden(Directory profil) async {
 }
 
 /// Die einzige Stelle, die nach dem Betriebssystem fragt.
-final PlattformBrowser plattformBrowser = Platform.isMacOS
-    ? MacBrowser()
+final PlattformProzesse plattformProzesse = Platform.isMacOS
+    ? MacProzesse()
     : Platform.isLinux
-    ? LinuxBrowser()
-    : WindowsBrowser();
+    ? LinuxProzesse()
+    : WindowsProzesse();
 
-/// Startet den Browser der Bildschirmfotos mit seiner Pipe (browser_start.dart).
+/// Wie hier nach einem Browser gesucht wird (browser_suche.dart).
+final BrowserSuche browserSuche = Platform.isMacOS
+    ? MacBrowserSuche()
+    : Platform.isLinux
+    ? LinuxBrowserSuche()
+    : WindowsBrowserSuche();
+
+/// Startet einen Browser mit seiner Pipe (browser_start.dart).
 final BrowserStarter browserStarter = Platform.isWindows ? WindowsBrowserStarter() : UnixBrowserStarter();
 
 /// Ob die Zwischenablage hier HTML neben dem Text trägt (zwischenablage.dart):

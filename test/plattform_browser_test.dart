@@ -1,13 +1,13 @@
-// Offline prüfbar, ohne Betriebssystem: die Browserauswahl des Kerns gegen
-// Fakes. Die Umsetzungen für Windows und macOS prüfen die Plattformtests.
-import 'dart:io';
-
+// Offline prüfbar, ohne Betriebssystem: die Browserarten und die Wahl eines
+// Browsers gegen eine nachgebaute Suche. Die Suche unter Linux prüft
+// linux_test.dart.
 import 'package:flutter_test/flutter_test.dart';
-import 'package:moocp/moodle/bildschirmfoto.dart';
+import 'package:moocp/moodle/gesteuerter_browser.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
-import 'package:moocp/plattform/plattform.dart';
+import 'package:moocp/plattform/browser_art.dart';
+import 'package:moocp/plattform/browser_suche.dart';
 
-class _Fake implements PlattformBrowser {
+class _Fake implements BrowserSuche {
   _Fake({required this.arten, this.pfade = const {}, this.verboten = const {}});
 
   @override
@@ -20,9 +20,11 @@ class _Fake implements PlattformBrowser {
 
   @override
   Future<bool> fernsteuerungVerboten(BrowserArt art) async => verboten.contains(art);
+}
 
-  @override
-  Future<int> prozesseBeenden(Directory profil, String programm) async => 0;
+Future<(BrowserArt, String)> waehlen(BrowserSuche s) async {
+  final w = await browserWaehlen(s, wozu: 'Bildschirmfotos');
+  return (w.art, w.programm);
 }
 
 void main() {
@@ -31,7 +33,7 @@ void main() {
       arten: BrowserArt.values,
       pfade: {BrowserArt.chrome: '/x/Chrome', BrowserArt.chromium: '/x/Chromium'},
     );
-    expect(await browserWaehlen(f), ('Google Chrome', '/x/Chrome'));
+    expect(await waehlen(f), (BrowserArt.chrome, '/x/Chrome'));
   });
 
   test('überspringt einen Browser mit abgeschalteter Fernsteuerung', () async {
@@ -40,7 +42,7 @@ void main() {
       pfade: {BrowserArt.edge: '/x/Edge', BrowserArt.chrome: '/x/Chrome'},
       verboten: {BrowserArt.edge},
     );
-    expect(await browserWaehlen(f), ('Google Chrome', '/x/Chrome'));
+    expect(await waehlen(f), (BrowserArt.chrome, '/x/Chrome'));
   });
 
   test('nennt die Richtlinie, wenn alle da sind, aber gesperrt', () async {
@@ -50,7 +52,7 @@ void main() {
       verboten: {BrowserArt.edge},
     );
     expect(
-      () => browserWaehlen(f),
+      () => waehlen(f),
       throwsA(isA<MoodleFehler>().having((e) => '$e', 'Text', contains('per Richtlinie abgeschaltet'))),
     );
   });
@@ -58,7 +60,7 @@ void main() {
   test('zählt auf dieser Plattform nur die vorhandenen Arten auf', () async {
     final f = _Fake(arten: const [BrowserArt.edge, BrowserArt.chrome]);
     expect(
-      () => browserWaehlen(f),
+      () => waehlen(f),
       throwsA(isA<MoodleFehler>().having(
           (e) => '$e', 'Text', contains('Weder Microsoft Edge noch Google Chrome ist zu finden'))),
     );
@@ -67,9 +69,51 @@ void main() {
   test('nennt bei drei Arten alle drei in der Meldung', () async {
     final f = _Fake(arten: BrowserArt.values);
     expect(
-      () => browserWaehlen(f),
+      () => waehlen(f),
       throwsA(isA<MoodleFehler>().having(
           (e) => '$e', 'Text', contains('Weder Microsoft Edge, Google Chrome noch Chromium ist zu finden'))),
     );
+  });
+
+  test('die Meldung nennt die Richtlinie der betroffenen Art, einmal', () async {
+    final f = _Fake(
+      arten: BrowserArt.values,
+      pfade: {BrowserArt.edge: '/x/Edge', BrowserArt.chrome: '/x/Chrome'},
+      verboten: {BrowserArt.edge, BrowserArt.chrome},
+    );
+    expect(
+      () => waehlen(f),
+      throwsA(isA<MoodleFehler>().having(
+          (e) => '$e', 'Text', contains('Microsoft Edge und Google Chrome per Richtlinie abgeschaltet (RemoteDebuggingAllowed)'))),
+    );
+  });
+
+  test('Suchreihenfolge: Edge, Chrome, Chromium', () {
+    expect(BrowserArt.values, [BrowserArt.edge, BrowserArt.chrome, BrowserArt.chromium]);
+    expect(WindowsBrowserSuche().arten, [BrowserArt.edge, BrowserArt.chrome]);
+    expect(MacBrowserSuche().arten, BrowserArt.values);
+    expect(LinuxBrowserSuche(pfad: const []).arten, BrowserArt.values);
+  });
+
+  group('Schalter', () {
+    for (final art in BrowserArt.values) {
+      for (final zweck in BrowserZweck.values) {
+        test('${art.name}, ${zweck.name}: Pipe, Wegwerf-Profil, nie ein Port, zuletzt about:blank', () {
+          final a = art.schalter(zweck, profil: '/x/profil');
+          expect(a, contains('--remote-debugging-pipe'));
+          expect(a, contains('--user-data-dir=/x/profil'));
+          expect(a.where((x) => x.startsWith('--remote-debugging-port') || x.startsWith('--remote-debugging-address')), isEmpty);
+          expect(a.last, 'about:blank');
+          expect(a.contains('--headless=new'), zweck == BrowserZweck.aufnahme, reason: 'die Anmeldung ist sichtbar');
+        });
+      }
+    }
+
+    test('ohne Fenster gibt es die Anmeldung nur auf Wunsch', () {
+      expect(
+        BrowserArt.chrome.schalter(BrowserZweck.anmeldung, profil: '/p', ohneFenster: true),
+        contains('--headless=new'),
+      );
+    });
   });
 }

@@ -11,7 +11,8 @@ import 'package:moocp/moodle/cdp_pipe.dart';
 import 'package:moocp/moodle/instanzadresse.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/protokoll.dart';
-import 'package:moocp/plattform/browser_start.dart';
+import 'package:moocp/moodle/gesteuerter_browser.dart';
+import 'package:moocp/plattform/browser_art.dart';
 import 'package:moocp/plattform/browser_unix.dart';
 import 'package:path/path.dart' as p;
 
@@ -22,7 +23,7 @@ void main() {
     final st = UnixBrowserStarter();
     final profil = await st.profilAnlegen(ordner.path);
     final proz = await st.starten(browser!, [
-      ...browserArgumente(profil: profil, breite: 800),
+      ...BrowserArt.chrome.schalter(BrowserZweck.aufnahme, profil: profil.path),
       '--no-sandbox', // Der Test läuft eventuell als Container-Benutzer.
     ], profil);
     try {
@@ -81,7 +82,7 @@ void main() {
       pfad: '/mod/page/view.php?id=7',
       inhalt: ('#region-main .generalbox.center', null),
       arbeitsordner: ordner.path,
-      browserWahl: ('Chrome', browser!),
+      browserWahl: BrowserWahl(BrowserArt.chrome, browser!),
     );
     expect(a.bilder, hasLength(1));
     expect(a.bilder.single.sublist(1, 4), 'PNG'.codeUnits);

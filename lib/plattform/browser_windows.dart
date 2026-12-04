@@ -18,7 +18,7 @@
 //
 // Das Lesen und Schreiben blockiert und läuft deshalb je in einem eigenen
 // Isolate. Dieser Teil ließ sich nur unter Windows ausführen; der Rest der
-// Pipe-Logik (cdp_pipe.dart, bildschirmfoto.dart) wird gegen einen
+// Pipe-Logik (cdp_pipe.dart, gesteuerter_browser.dart) wird gegen einen
 // nachgebauten Browser geprüft.
 
 import 'dart:async';

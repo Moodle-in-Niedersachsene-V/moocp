@@ -2031,8 +2031,10 @@ class _HauptseiteState extends State<Hauptseite> {
         ),
         abbruch: abbruch.future,
       );
+      // Was der Wechsel zu melden hat, bleibt stehen.
+      _meldung = null;
       await _anmeldeartWechseln(Anmeldeart.sso, nachAnmeldung: instanz);
-      _meldung = 'Im Browser angemeldet.';
+      _meldung ??= 'Im Browser angemeldet.';
     } on SsoAbgebrochen catch (e) {
       _meldung = 'Die Anmeldung wurde nicht abgeschlossen (${e.grund.text}).';
     } on MoodleFehler catch (e) {
@@ -2106,45 +2108,57 @@ class _HauptseiteState extends State<Hauptseite> {
   /// Wechselt die Anmeldeart des aktiven Profils und speichert sie mit dem
   /// Profil. Auf SSO wechselt es erst nach einer gelungenen Anmeldung im Browser
   /// ([nachAnmeldung]): Ein Fehlklick oder Abbruch kostet so keine
-  /// gespeicherten Anmeldedaten. Der Wechsel auf SSO löscht sie.
+  /// gespeicherten Anmeldedaten. Der Wechsel auf SSO löscht sie, bevor die
+  /// Anmeldeart gespeichert wird (anmeldung.dart, [aufSsoWechseln]).
   Future<void> _anmeldeartWechseln(Anmeldeart art, {Instanz? nachAnmeldung}) async {
     if (nachAnmeldung != null) {
       if (!identical(_aktiv, nachAnmeldung) || art == _profil.anmeldeart) return;
     } else if (_moodle.angemeldet || _beschaeftigt || art == _profil.anmeldeart) {
       return;
     }
+    final instanz = _aktiv;
     final altesProfil = _profil;
     // Eine abgelaufene SSO-Sitzung, auf deren Neuanmeldung Aufrufe warten,
     // endet mit dem Wechsel (E41): Sonst wartete sie weiter auf einen
     // Browser, den es für diese Anmeldeart nicht mehr gibt.
     if (_moodle.ssoAbgelaufen) _moodle.abmelden(stillschweigend: true);
-    _profilSetzen(altesProfil.mitAnmeldeart(art));
-    setState(() {
-      _meldung = null;
-      if (art == Anmeldeart.sso) {
-        _passwort.clear();
-        _benutzer.clear();
-        _passwortHerkunft = null;
-        _passwortWurzel = null;
-        _merken = false;
-      }
-    });
-    try {
-      await widget.einstellungen.speichern();
-    } catch (e) {
-      widget.protokoll.eintrag(Art.fehler, 'Anmeldeart nicht gespeichert (${e.runtimeType})');
-      if (mounted) {
-        setState(() => _meldung = 'Die Anmeldeart konnte nicht gespeichert werden.');
+    Future<void> umstellen() async {
+      if (!mounted) return;
+      _profilSetzen(altesProfil.mitAnmeldeart(art), instanz);
+      setState(() {
+        _meldung = null;
+        if (art == Anmeldeart.sso) {
+          _passwort.clear();
+          _benutzer.clear();
+          _passwortHerkunft = null;
+          _passwortWurzel = null;
+          _merken = false;
+        }
+      });
+      try {
+        await widget.einstellungen.speichern();
+      } catch (e) {
+        widget.protokoll.eintrag(Art.fehler, 'Anmeldeart nicht gespeichert (${e.runtimeType})');
+        if (mounted) {
+          setState(() => _meldung = 'Die Anmeldeart konnte nicht gespeichert werden.');
+        }
       }
     }
-    // Ein SSO-Profil speichert nichts (E41): Gespeichertes geht denselben Weg
-    // wie beim Abwählen von „Anmeldedaten speichern“.
-    if (art == Anmeldeart.sso) {
-      try {
-        await gespeicherteAnmeldedatenFuerSsoLoeschen(altesProfil, _aktiv.dienst.protokoll);
-      } catch (e) {
-        widget.protokoll.eintrag(Art.fehler, 'Anmeldedaten: Speicher nicht erreichbar (${e.runtimeType})');
-      }
+
+    if (art != Anmeldeart.sso) return umstellen();
+    // Ein SSO-Profil speichert nichts (E41).
+    final hinweis = await aufSsoWechseln(
+      altesProfil,
+      instanz.dienst.protokoll,
+      umstellen: umstellen,
+      sitzungBeenden: nachAnmeldung?.moodle.abmeldenInMoodle,
+    );
+    if (hinweis != null && mounted) {
+      // Das Löschen kann halb gelungen sein: Der Haken ist dann schon weg.
+      setState(() {
+        _merken = false;
+        _meldung = hinweis;
+      });
     }
   }
 
@@ -2155,13 +2169,14 @@ class _HauptseiteState extends State<Hauptseite> {
     await widget.einstellungen.speichern();
   }
 
-  /// Ersetzt das aktive Profil in den Einstellungen und im Dienst. Beim ersten
-  /// Start gibt es noch kein gespeichertes Profil; dann ist dieses das erste.
-  void _profilSetzen(Profil profil) {
+  /// Ersetzt das Profil in den Einstellungen und im Dienst seiner Instanz (ohne
+  /// [instanz] der aktiven). Beim ersten Start gibt es noch kein gespeichertes
+  /// Profil; dann ist dieses das erste.
+  void _profilSetzen(Profil profil, [Instanz? instanz]) {
     widget.einstellungen.profile = widget.einstellungen.profile.isEmpty
         ? <Profil>[profil]
         : [for (final x in widget.einstellungen.profile) x.kennung == profil.kennung ? profil : x];
-    _aktiv.dienst.profil = profil;
+    (instanz ?? _aktiv).dienst.profil = profil;
   }
 
   Future<void> _abmelden() async {

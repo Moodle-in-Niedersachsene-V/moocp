@@ -5,6 +5,7 @@ import 'freigabe.dart';
 import 'mcp/kanal.dart';
 import 'mcp/mcp_dienst.dart';
 import 'moodle/moodle_zugang.dart';
+import 'plattform/linux_schluesselbund.dart';
 import 'profil.dart';
 import 'protokoll.dart';
 import 'testschalter.dart';
@@ -154,6 +155,42 @@ Future<Anmeldedaten?> gespeicherteAnmeldedatenVerwenden({
 Future<void> gespeicherteAnmeldedatenFuerSsoLoeschen(Profil profil, Protokoll protokoll) async {
   await Anmeldedaten.merkenSetzen(false, kennung: profil.kennung, adresse: profil.adresse);
   protokoll.eintrag(Art.anmeldung, 'Gespeicherte Anmeldedaten gelöscht (Anmeldung im Browser)');
+}
+
+/// Der Wechsel eines Profils auf die Anmeldung über die Moodle-Seite: erst
+/// löschen ([loeschen], im Test ersetzt), dann [umstellen] (die Anmeldeart
+/// setzen und speichern). Andersherum bliebe bei einem Abbruch dazwischen ein
+/// SSO-Profil mit gespeichertem Passwort, das nach der Rückkehr zu Benutzername
+/// und Passwort wieder gelesen würde (E7, E41).
+///
+/// Scheitert das Löschen, wird nicht umgestellt und [sitzungBeenden] beendet
+/// eine schon gelungene Anmeldung im Browser: In einem Passwort-Profil böte die
+/// App nach ihrem Ablauf keine neue an. Liefert dann den Hinweis für die
+/// Lehrkraft, sonst null.
+Future<String?> aufSsoWechseln(
+  Profil profil,
+  Protokoll protokoll, {
+  required Future<void> Function() umstellen,
+  Future<void> Function()? sitzungBeenden,
+  Future<void> Function()? loeschen,
+}) async {
+  try {
+    await (loeschen ?? () => gespeicherteAnmeldedatenFuerSsoLoeschen(profil, protokoll))();
+  } catch (e) {
+    protokoll.eintrag(
+      Art.fehler,
+      'Gespeicherte Anmeldedaten nicht gelöscht (${e.runtimeType}): Anmeldeart nicht gewechselt',
+    );
+    await sitzungBeenden?.call();
+    return [
+      'Die gespeicherten Anmeldedaten ließen sich nicht löschen; die Anmeldeart bleibt '
+          '„Benutzername und Passwort“.',
+      if (sitzungBeenden != null) 'Sie sind wieder abgemeldet.',
+      if (e is SchluesselbundFehler) e.meldung,
+    ].join(' ');
+  }
+  await umstellen();
+  return null;
 }
 
 /// Meldet beim Start die Profile an, die nicht das sichtbare sind ([sichtbar]

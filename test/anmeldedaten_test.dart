@@ -1,7 +1,7 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/anmeldedaten.dart';
-import 'package:moocp/anmeldung.dart' show Instanz, anmeldenUndBinden, gespeicherteAnmeldedatenFuerSsoLoeschen, weitereProfileAnmelden;
+import 'package:moocp/anmeldung.dart' show Instanz, anmeldenUndSpeichern, gespeicherteAnmeldedatenFuerSsoLoeschen, weitereProfileAnmelden;
 import 'package:moocp/einstellungen.dart';
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/mcp/mcp_dienst.dart';
@@ -75,7 +75,7 @@ void main() {
     },
   );
 
-  test('Testzugang mit Basispfad (E40): das Testprofil für /schule bindet weder /schule2 noch die Wurzel', () {
+  test('Testzugang mit Basispfad (E40): das Testprofil für /schule passt weder zu /schule2 noch zur Wurzel', () {
     const zuordnung = <String, ({String datei, String adresse})>{
       'testprofil': (datei: 'testzugang.env', adresse: 'https://moodle.schule.example/schule/'),
     };
@@ -104,12 +104,12 @@ void main() {
     ]) {
       expect(Anmeldedaten.testzugangZuordnungPasst(mit(a), zuordnung), isFalse, reason: a);
     }
-    // Umgekehrt: ein Testprofil an der Wurzel bindet /schule nicht.
+    // Umgekehrt: ein Testprofil an der Wurzel passt nicht zu /schule.
     const wurzel = <String, ({String datei, String adresse})>{
       'testprofil': (datei: 'testzugang.env', adresse: 'https://moodle.schule.example'),
     };
     expect(Anmeldedaten.testzugangZuordnungPasst(mit('https://moodle.schule.example/schule'), wurzel), isFalse);
-    // Der Schlüssel selbst: Herkunft und Basispfad.
+    // Der Schlüssel selbst: die Instanzadresse samt Basispfad.
     expect(Testzugang.adresseSchluessel('https://Moodle.Schule.Example:443/schule/'), 'https://moodle.schule.example/schule');
     expect(Testzugang.adresseSchluessel('http://127.0.0.1:8080/schule'), 'http://127.0.0.1:8080/schule');
     expect(Testzugang.adresseSchluessel('https://moodle.schule.example/schule?x'), isNull);
@@ -128,10 +128,10 @@ void main() {
       SharedPreferences.setMockInitialValues({
         'anmeldung.merken': true,
         'anmeldung.benutzer': 'e.mustermann',
-        'anmeldung.herkunft': 'https://moodle.schule.example:443',
+        'anmeldung.instanzadresse': 'https://moodle.schule.example',
       });
       // ignore: invalid_use_of_visible_for_testing_member
-      FlutterSecureStorage.setMockInitialValues({'moodle.passwort': 'echtes-passwort'});
+      FlutterSecureStorage.setMockInitialValues({'anmeldung.passwort': 'echtes-passwort'});
     });
 
     tearDown(() => Anmeldedaten.testprofileErsatz = null);
@@ -144,13 +144,13 @@ void main() {
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getBool('anmeldung.merken'), isTrue);
       expect(prefs.getString('anmeldung.benutzer'), 'e.mustermann');
-      expect(prefs.getString('anmeldung.herkunft'), 'https://moodle.schule.example:443');
-      expect(await sicher.read(key: 'moodle.passwort'), 'echtes-passwort');
+      expect(prefs.getString('anmeldung.instanzadresse'), 'https://moodle.schule.example');
+      expect(await sicher.read(key: 'anmeldung.passwort'), 'echtes-passwort');
     }
 
     test('speichern im Testzugang schreibt weder Haken und Benutzername noch Passwort', () async {
       testzugangBinden();
-      await Anmeldedaten.speichern('testlehrkraft', 'test-passwort', adresse: adresse);
+      await Anmeldedaten.speichern('testlehrkraft', 'test-passwort', adresse: adresse, instanzadresse: adresse);
       await gemeinsamUnveraendert();
     });
 
@@ -170,10 +170,10 @@ void main() {
     test('ohne Testzugang (andere Adresse) gilt alles wie gewohnt', () async {
       testzugangBinden();
       const echt = 'https://moodle.schule.example';
-      await Anmeldedaten.speichern('e.mustermann', 'neues-passwort', adresse: echt);
-      expect(await sicher.read(key: 'moodle.passwort'), 'neues-passwort');
+      await Anmeldedaten.speichern('e.mustermann', 'neues-passwort', adresse: echt, instanzadresse: echt);
+      expect(await sicher.read(key: 'anmeldung.passwort'), 'neues-passwort');
       await Anmeldedaten.passwortVerwerfen(adresse: echt);
-      expect(await sicher.read(key: 'moodle.passwort'), isNull);
+      expect(await sicher.read(key: 'anmeldung.passwort'), isNull);
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getBool('anmeldung.merken'), isTrue, reason: 'Haken und Benutzername bleiben');
       expect(prefs.getString('anmeldung.benutzer'), 'e.mustermann');
@@ -183,9 +183,11 @@ void main() {
     });
   });
 
-  group('Gespeicherte Anmeldedaten gelten nur für die bestätigte Herkunft', () {
-    const a = 'https://moodle.schule.example';
-    const b = 'https://moodle2.schule.example';
+  group('Gespeicherte Anmeldedaten gehören zu einer Instanzadresse (E7, E40)', () {
+    const wurzel = 'https://moodle.schule.example';
+    const schule = 'https://moodle.schule.example/schule';
+    const schule2 = 'https://moodle.schule.example/schule2';
+    const andere = 'https://moodle2.schule.example';
     const sicher = FlutterSecureStorage();
 
     setUp(() {
@@ -197,410 +199,311 @@ void main() {
 
     tearDown(() => Anmeldedaten.testprofileErsatz = null);
 
+    /// Gespeichert nach einer erfolgreichen Anmeldung, bei der Moodle
+    /// [instanzadresse] bestätigt hat (MoodleZugang.instanz.anzeige).
+    Future<void> gespeichertBei(String instanzadresse, String passwort, {String kennung = Profil.standardKennung, String? adresse}) =>
+        Anmeldedaten.speichern('e.mustermann', passwort, kennung: kennung, adresse: adresse ?? instanzadresse, instanzadresse: instanzadresse);
+
     Future<Anmeldedaten> ladenFuer(String adresse, {String kennung = Profil.standardKennung}) =>
         Anmeldedaten.laden(kennung: kennung, adresse: adresse);
 
-    test('die Herkunft wird normalisiert: Groß-/Kleinschreibung, Standardport, Pfad, Benutzerkennung', () {
-      expect(Anmeldedaten.herkunftVon('https://moodle.schule.example'), 'https://moodle.schule.example:443');
-      expect(Anmeldedaten.herkunftVon('HTTPS://Moodle.Schule.EXAMPLE:443/'), 'https://moodle.schule.example:443');
-      expect(Anmeldedaten.herkunftVon('https://moodle.schule.example./moodle?x=1#y'), 'https://moodle.schule.example:443');
-      expect(Anmeldedaten.herkunftVon(' https://u:p@moodle.schule.example:8443/ '), 'https://moodle.schule.example:8443');
-      expect(Anmeldedaten.herkunftVon('https://[2001:db8::1]/'), 'https://[2001:db8::1]:443');
-    });
+    Future<SharedPreferences> prefs() => SharedPreferences.getInstance();
 
-    test('keine Herkunft für Unbrauchbares: kein https, kein Host, ungültiger Port', () {
-      for (final x in ['', 'moodle.schule.example', 'http://moodle.schule.example', 'https://', 'https://:8443', 'ftp://x.example', 'https://x.example:0', '::::']) {
-        expect(Anmeldedaten.herkunftVon(x), isNull, reason: x);
+    Instanz instanz(String kennung, String adresse, {Anmeldeart art = Anmeldeart.passwort}) {
+      final protokoll = Protokoll();
+      final freigaben = Freigaben(protokoll);
+      final moodle = MoodleZugang(protokoll);
+      final profil = Profil(kennung: kennung, name: kennung, adresse: adresse, port: 47811, mcpName: kennung, anmeldeart: art);
+      return Instanz(moodle, freigaben, McpDienst(Einstellungen(), moodle, protokoll, freigaben, 'test-arbeitsordner', profil: profil));
+    }
+
+    test('ein Format für alle Profile: anmeldung.instanzadresse und anmeldung.passwort, an der Wurzel ohne Pfad', () async {
+      for (final (gespeichert, erwartet) in [
+        (wurzel, 'https://moodle.schule.example'),
+        ('HTTPS://Moodle.Schule.Example:443/', 'https://moodle.schule.example'),
+        (schule, 'https://moodle.schule.example/schule'),
+        ('https://moodle.schule.example:8443/schule/', 'https://moodle.schule.example:8443/schule'),
+      ]) {
+        await gespeichertBei(gespeichert, 'geheim');
+        final p = await prefs();
+        expect(p.getString('anmeldung.instanzadresse'), erwartet, reason: gespeichert);
+        expect(await sicher.read(key: 'anmeldung.passwort'), 'geheim', reason: gespeichert);
+        expect(p.getKeys().where((k) => k.contains('herkunft') || k.contains('wwwroot')), isEmpty, reason: gespeichert);
+        expect(await sicher.read(key: 'moodle.passwort'), isNull, reason: gespeichert);
       }
     });
 
-    test('gleiche Herkunft: das Passwort wird gelesen, auch in anderer Schreibweise', () async {
-      await Anmeldedaten.speichern('e.mustermann', 'geheim', adresse: a);
-      for (final x in [a, '$a/', '$a:443', 'HTTPS://MOODLE.SCHULE.EXAMPLE:443/kurs']) {
-        final d = await ladenFuer(x);
-        expect(d.passwort, 'geheim', reason: x);
-        expect(d.herkunftHinweis, isNull, reason: x);
+    test('gelesen nur, wenn die Adresse des Profils unter der gespeicherten Instanzadresse liegt', () async {
+      await gespeichertBei(schule, 'geheim');
+      for (final ja in [schule, '$schule/', '$schule/login/index.php', 'https://Moodle.Schule.Example:443/schule']) {
+        final d = await ladenFuer(ja);
+        expect(d.passwort, 'geheim', reason: ja);
+        expect(d.instanzadresse, schule, reason: ja);
+        expect(d.instanzHinweis, isNull, reason: ja);
+      }
+      for (final nein in [
+        wurzel,
+        schule2,
+        'https://moodle.schule.example/schul',
+        'https://moodle.schule.example/Schule',
+        'https://moodle.schule.example:8443/schule',
+        'http://moodle.schule.example/schule',
+        'https://e.mustermann@moodle.schule.example/schule',
+        'https://moodle.schule.example/schule/../schule',
+        andere,
+        '',
+      ]) {
+        final d = await ladenFuer(nein);
+        expect(d.passwort, isNull, reason: nein);
+        expect(d.instanzadresse, isNull, reason: nein);
+        expect(d.instanzHinweis, isNotNull, reason: nein);
+        expect(d.benutzer, 'e.mustermann', reason: nein);
       }
     });
 
-    test('anderer Host: das Passwort wird nicht gelesen, die Lehrkraft bekommt einen Hinweis', () async {
-      await Anmeldedaten.speichern('e.mustermann', 'geheim', adresse: a);
-      final d = await ladenFuer(b);
+    test('an der Wurzel gespeichert: gilt für jede Seite der Wurzel-Instanz, nicht für einen anderen Port oder Rechner', () async {
+      await gespeichertBei(wurzel, 'geheim');
+      for (final ja in [wurzel, '$wurzel/', '$wurzel:443', '$wurzel/login/index.php']) {
+        expect((await ladenFuer(ja)).passwort, 'geheim', reason: ja);
+      }
+      for (final nein in ['$wurzel:8443', andere, 'http://moodle.schule.example']) {
+        expect((await ladenFuer(nein)).passwort, isNull, reason: nein);
+      }
+    });
+
+    test('zwei Profile auf demselben Rechner unter /schule und /schule2 teilen nichts', () async {
+      await gespeichertBei(schule, 'geheim-s', kennung: 's');
+      await gespeichertBei(schule2, 'geheim-z', kennung: 'z');
+      expect((await ladenFuer(schule, kennung: 's')).passwort, 'geheim-s');
+      expect((await ladenFuer(schule2, kennung: 'z')).passwort, 'geheim-z');
+      expect((await ladenFuer(schule2, kennung: 's')).passwort, isNull);
+      expect((await ladenFuer(schule, kennung: 'z')).passwort, isNull);
+      await Anmeldedaten.loeschen(kennung: 's', adresse: schule);
+      expect((await ladenFuer(schule2, kennung: 'z')).passwort, 'geheim-z');
+      final p = await prefs();
+      expect(p.getString('anmeldung.instanzadresse.z'), schule2);
+      expect(p.getString('anmeldung.instanzadresse.s'), isNull);
+    });
+
+    test('alte Schlüssel werden nie gelesen: nach dem Update einmal neu eingeben', () async {
+      for (final alt in [
+        {'anmeldung.merken': true, 'anmeldung.benutzer': 'e.mustermann', 'anmeldung.herkunft': 'https://moodle.schule.example:443'},
+        {'anmeldung.merken': true, 'anmeldung.benutzer': 'e.mustermann', 'anmeldung.wwwroot': schule},
+        {'anmeldung.merken': true, 'anmeldung.benutzer': 'e.mustermann'},
+      ]) {
+        // ignore: invalid_use_of_visible_for_testing_member
+        SharedPreferences.setMockInitialValues(alt);
+        // ignore: invalid_use_of_visible_for_testing_member
+        FlutterSecureStorage.setMockInitialValues({'moodle.passwort': 'altes-passwort'});
+        for (final a in [wurzel, schule]) {
+          final d = await ladenFuer(a);
+          expect(d.passwort, isNull, reason: '$alt $a');
+          expect(d.benutzer, 'e.mustermann', reason: '$alt $a');
+          expect(d.instanzHinweis, isNotNull, reason: '$alt $a');
+        }
+        // Laden räumt nichts auf: Das geschieht beim Speichern und Löschen.
+        expect(await sicher.read(key: 'moodle.passwort'), 'altes-passwort', reason: '$alt');
+      }
+    });
+
+    test('alte Schlüssel werden beim Speichern entfernt: je Profil genau ein Passwort', () async {
+      // ignore: invalid_use_of_visible_for_testing_member
+      SharedPreferences.setMockInitialValues({
+        'anmeldung.merken': true,
+        'anmeldung.herkunft': 'https://moodle.schule.example:443',
+        'anmeldung.herkunft.p': 'https://moodle.schule.example:443',
+        'anmeldung.herkunft.q': 'https://moodle.schule.example:443',
+      });
+      // ignore: invalid_use_of_visible_for_testing_member
+      FlutterSecureStorage.setMockInitialValues({'moodle.passwort': 'alt', 'moodle.passwort.p': 'alt-p', 'moodle.passwort.q': 'alt-q'});
+      await gespeichertBei(wurzel, 'neu');
+      await gespeichertBei(schule, 'neu-p', kennung: 'p');
+      final p = await prefs();
+      expect(p.getString('anmeldung.herkunft'), isNull);
+      expect(p.getString('anmeldung.herkunft.p'), isNull);
+      expect(await sicher.read(key: 'moodle.passwort'), isNull);
+      expect(await sicher.read(key: 'moodle.passwort.p'), isNull);
+      // Ein anderes Profil bleibt, wie es ist.
+      expect(p.getString('anmeldung.herkunft.q'), isNotNull);
+      expect(await sicher.read(key: 'moodle.passwort.q'), 'alt-q');
+      expect((await ladenFuer(wurzel)).passwort, 'neu');
+      expect((await ladenFuer(schule, kennung: 'p')).passwort, 'neu-p');
+    });
+
+    test('alte Schlüssel werden beim Löschen und beim Abwählen des Hakens entfernt', () async {
+      for (final loeschen in <Future<void> Function()>[
+        () => Anmeldedaten.loeschen(adresse: wurzel),
+        () => Anmeldedaten.merkenSetzen(false, adresse: wurzel),
+      ]) {
+        // ignore: invalid_use_of_visible_for_testing_member
+        SharedPreferences.setMockInitialValues({
+          'anmeldung.merken': true,
+          'anmeldung.benutzer': 'e.mustermann',
+          'anmeldung.herkunft': 'https://moodle.schule.example:443',
+          'anmeldung.instanzadresse': wurzel,
+        });
+        // ignore: invalid_use_of_visible_for_testing_member
+        FlutterSecureStorage.setMockInitialValues({'moodle.passwort': 'alt', 'anmeldung.passwort': 'neu'});
+        await loeschen();
+        final p = await prefs();
+        expect(p.getKeys().where((k) => k != 'anmeldung.merken'), isEmpty);
+        expect(p.getBool('anmeldung.merken'), isFalse);
+        expect(await sicher.read(key: 'moodle.passwort'), isNull);
+        expect(await sicher.read(key: 'anmeldung.passwort'), isNull);
+      }
+    });
+
+    test('Haken aus beim Laden: auch die neuen Schlüssel werden entfernt (eine ältere Version ließe sie stehen)', () async {
+      for (final kennung in [Profil.standardKennung, 'p']) {
+        String k(String basis) => kennung == Profil.standardKennung ? basis : '$basis.$kennung';
+        // So hinterlässt 0.13 ein Profil, dessen Haken sie abgewählt hat: Sie
+        // löscht nur ihre eigenen Schlüssel.
+        // ignore: invalid_use_of_visible_for_testing_member
+        SharedPreferences.setMockInitialValues({k('anmeldung.merken'): false, k('anmeldung.instanzadresse'): schule});
+        // ignore: invalid_use_of_visible_for_testing_member
+        FlutterSecureStorage.setMockInitialValues({k('anmeldung.passwort'): 'geheim'});
+        final d = await ladenFuer(schule, kennung: kennung);
+        expect((d.merken, d.benutzer, d.passwort), (false, null, null), reason: kennung);
+        expect((await prefs()).getString(k('anmeldung.instanzadresse')), isNull, reason: kennung);
+        expect(await sicher.read(key: k('anmeldung.passwort')), isNull, reason: kennung);
+      }
+    });
+
+    test('Haken aus ohne neue Schlüssel: Laden fasst den sicheren Speicher nicht an', () async {
+      // ignore: invalid_use_of_visible_for_testing_member
+      SharedPreferences.setMockInitialValues({'anmeldung.merken': false});
+      // ignore: invalid_use_of_visible_for_testing_member
+      FlutterSecureStorage.setMockInitialValues({'moodle.passwort': 'alt'});
+      expect((await ladenFuer(wurzel)).merken, isFalse);
+      expect(await sicher.read(key: 'moodle.passwort'), 'alt');
+    });
+
+    test('eine nicht lesbare Instanzadresse im Speicher gilt für keine Instanz', () async {
+      for (final kaputt in ['http://moodle.schule.example', 'unsinn', '', 'https://moodle.schule.example/a/../b', 'https://e@moodle.schule.example']) {
+        // ignore: invalid_use_of_visible_for_testing_member
+        SharedPreferences.setMockInitialValues({
+          'anmeldung.merken': true,
+          'anmeldung.benutzer': 'e.mustermann',
+          'anmeldung.instanzadresse': kaputt,
+        });
+        // ignore: invalid_use_of_visible_for_testing_member
+        FlutterSecureStorage.setMockInitialValues({'anmeldung.passwort': 'geheim'});
+        for (final a in [wurzel, schule, 'http://moodle.schule.example']) {
+          expect((await ladenFuer(a)).passwort, isNull, reason: '$kaputt $a');
+        }
+      }
+    });
+
+    test('Speichern mit einer Instanzadresse, die keine ist, macht das Passwort unlesbar', () async {
+      await gespeichertBei(wurzel, 'geheim');
+      await gespeichertBei('http://moodle.schule.example', 'anderes');
+      expect((await prefs()).getString('anmeldung.instanzadresse'), isNull);
+      expect((await ladenFuer(wurzel)).passwort, isNull);
+    });
+
+    test('neues Speichern ersetzt die Instanzadresse', () async {
+      await gespeichertBei(schule, 'alt');
+      await gespeichertBei(wurzel, 'neu');
+      expect((await ladenFuer(schule)).passwort, 'neu', reason: '/schule liegt unter der Wurzel-Instanzadresse');
+      expect((await ladenFuer(wurzel)).passwort, 'neu');
+      await gespeichertBei(schule2, 'neuer');
+      expect((await ladenFuer(wurzel)).passwort, isNull);
+      expect((await ladenFuer(schule)).passwort, isNull);
+      expect((await ladenFuer(schule2)).passwort, 'neuer');
+    });
+
+    test('ein verworfenes Passwort lässt die Instanzadresse stehen, es gibt aber nichts zu lesen', () async {
+      await gespeichertBei(schule, 'geheim');
+      await Anmeldedaten.passwortVerwerfen(adresse: schule);
+      final d = await ladenFuer(schule);
       expect(d.passwort, isNull);
-      expect(d.benutzer, 'e.mustermann');
-      expect(d.herkunftHinweis, isNotNull);
-      expect(d.herkunftHinweis, contains('neu anmelden'));
+      expect(d.instanzadresse, isNull);
+      expect((await prefs()).getString('anmeldung.instanzadresse'), schule);
     });
 
-    test('anderer Port: das Passwort wird nicht gelesen', () async {
-      await Anmeldedaten.speichern('e.mustermann', 'geheim', adresse: a);
-      expect((await ladenFuer('$a:8443')).passwort, isNull);
-      expect((await ladenFuer('$a:8443')).herkunftHinweis, isNotNull);
+    test('Umbenennen behält das Gespeicherte: es hängt an der Kennung, nicht am Namen', () async {
+      await gespeichertBei(wurzel, 'geheim', kennung: 'profil-1');
+      final umbenannt = Profil(kennung: 'profil-1', name: 'Neuer Name', adresse: wurzel, port: 47811, mcpName: 'x');
+      expect((await ladenFuer(umbenannt.adresse, kennung: umbenannt.kennung)).passwort, 'geheim');
+      expect((await ladenFuer(wurzel, kennung: 'profil-2')).merken, isFalse);
     });
 
-    test('eine fehlgeschlagene Anmeldung verschiebt die Bindung nie: auch nach einem Neustart bleibt das Passwort gesperrt', () async {
-      await Anmeldedaten.speichern('e.mustermann', 'geheim', adresse: a);
-      // Die Adresse ist geändert, die manuelle Anmeldung scheitert: speichern
-      // wird nie aufgerufen. Nach dem „Neustart" gilt weiter die alte Herkunft.
-      expect((await ladenFuer(b)).passwort, isNull);
-      expect((await ladenFuer(b)).passwort, isNull);
-      final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString('anmeldung.herkunft'), 'https://moodle.schule.example:443');
-      expect(await sicher.read(key: 'moodle.passwort'), 'geheim');
-      // Zurück zur alten Adresse: wieder erlaubt.
-      expect((await ladenFuer(a)).passwort, 'geheim');
+    test('passtZu: gleiches Schema, gleicher Rechner und Port, Pfad am oder unter dem Basispfad', () {
+      expect(Anmeldedaten.passtZu(schule, schule), isTrue);
+      expect(Anmeldedaten.passtZu(schule, '$schule/my/'), isTrue);
+      expect(Anmeldedaten.passtZu(wurzel, '$schule/my/'), isTrue);
+      expect(Anmeldedaten.passtZu(schule, schule2), isFalse);
+      expect(Anmeldedaten.passtZu(schule, wurzel), isFalse);
+      expect(Anmeldedaten.passtZu(schule, 'https://moodle.schule.example:8443/schule'), isFalse);
+      expect(Anmeldedaten.passtZu('unsinn', schule), isFalse);
+      expect(Anmeldedaten.passtZu(schule, 'unsinn'), isFalse);
     });
 
-    test('der Start meldet kein Profil an, dessen Adresse nicht zur gespeicherten Herkunft passt', () async {
-      Instanz instanz(String kennung, String adresse) {
-        final protokoll = Protokoll();
-        final freigaben = Freigaben(protokoll);
-        final moodle = MoodleZugang(protokoll);
-        final profil = Profil(kennung: kennung, name: kennung, adresse: adresse, port: 47811, mcpName: kennung);
-        return Instanz(
-          moodle,
-          freigaben,
-          McpDienst(Einstellungen(), moodle, protokoll, freigaben, 'test-arbeitsordner', profil: profil),
-        );
-      }
-
-      await Anmeldedaten.speichern('e.mustermann', 'geheim-p', adresse: a, kennung: 'p');
-      await Anmeldedaten.speichern('e.mustermann', 'geheim-q', adresse: a, kennung: 'q');
-      final sichtbar = instanz('s', a);
-      final p = instanz('p', b); // Adresse geändert
-      final q = instanz('q', '$a:443/'); // gleiche Herkunft
+    test('der Start reicht die gespeicherte Instanzadresse an die Anmeldung weiter und meldet nur passende Profile an', () async {
+      await gespeichertBei(schule, 'geheim-s', kennung: 's1');
+      await gespeichertBei(wurzel, 'geheim-w', kennung: 'w1');
+      await gespeichertBei(schule2, 'geheim-z', kennung: 'z1');
+      await gespeichertBei(wurzel, 'geheim-a', kennung: 'a1');
+      final sichtbar = instanz('sichtbar', wurzel);
       final gesendet = <String>[];
       await weitereProfileAnmelden(
-        [sichtbar, p, q],
+        [sichtbar, instanz('s1', '$schule/'), instanz('w1', wurzel), instanz('z1', schule), instanz('a1', andere)],
         sichtbar: sichtbar,
-        anmelden: (i, adresse, benutzer, passwort, wurzel) async => gesendet.add('${i.dienst.profil.kennung}|$adresse|$passwort'),
+        anmelden: (i, adresse, benutzer, passwort, instanzadresse) async =>
+            gesendet.add('${i.dienst.profil.kennung}|$passwort|$instanzadresse'),
       );
-      expect(gesendet, ['q|$a:443/|geheim-q']);
+      // z1 gehört zu /schule2, seine Adresse zeigt auf /schule; a1s Adresse ist
+      // ein anderer Rechner: beide nichts.
+      expect(gesendet, ['s1|geheim-s|$schule', 'w1|geheim-w|$wurzel']);
     });
 
     test('der Start meldet ein SSO-Profil nie an, auch mit gespeichertem Passwort', () async {
-      Instanz instanz(String kennung, Anmeldeart art) {
-        final protokoll = Protokoll();
-        final freigaben = Freigaben(protokoll);
-        final moodle = MoodleZugang(protokoll);
-        final profil = Profil(kennung: kennung, name: kennung, adresse: a, port: 47811, mcpName: kennung, anmeldeart: art);
-        return Instanz(
-          moodle,
-          freigaben,
-          McpDienst(Einstellungen(), moodle, protokoll, freigaben, 'test-arbeitsordner', profil: profil),
-        );
-      }
-
-      await Anmeldedaten.speichern('e.mustermann', 'geheim-p', adresse: a, kennung: 'p');
-      await Anmeldedaten.speichern('e.mustermann', 'geheim-q', adresse: a, kennung: 'q');
+      await gespeichertBei(wurzel, 'geheim-p', kennung: 'p');
+      await gespeichertBei(wurzel, 'geheim-q', kennung: 'q');
       final gelesen = <String>[];
       final gesendet = <String>[];
       await weitereProfileAnmelden(
-        [instanz('s', Anmeldeart.passwort), instanz('p', Anmeldeart.sso), instanz('q', Anmeldeart.passwort)],
-        sichtbar: instanz('s', Anmeldeart.passwort),
+        [instanz('s', wurzel), instanz('p', wurzel, art: Anmeldeart.sso), instanz('q', wurzel)],
+        sichtbar: instanz('s', wurzel),
         laden: (profil) {
           gelesen.add(profil.kennung);
           return Anmeldedaten.laden(kennung: profil.kennung, adresse: profil.adresse);
         },
-        anmelden: (i, adresse, benutzer, passwort, wurzel) async => gesendet.add(i.dienst.profil.kennung),
+        anmelden: (i, adresse, benutzer, passwort, instanzadresse) async => gesendet.add(i.dienst.profil.kennung),
       );
       expect(gelesen, isNot(contains('p')), reason: 'das Passwort eines SSO-Profils wird nicht einmal gelesen');
       expect(gesendet, ['q']);
     });
 
-    test('der Wechsel auf SSO löscht Haken, Benutzername, Passwort und Bindung und sagt es im Protokoll', () async {
-      await Anmeldedaten.speichern('e.mustermann', 'geheim', adresse: a, kennung: 'p');
-      final profil = Profil(kennung: 'p', name: 'p', adresse: a, port: 47811, mcpName: 'p', anmeldeart: Anmeldeart.sso);
-      final protokoll = Protokoll();
-      await gespeicherteAnmeldedatenFuerSsoLoeschen(profil, protokoll);
-      final d = await ladenFuer(a, kennung: 'p');
-      expect(d.merken, isFalse);
-      expect(d.benutzer, isNull);
-      expect(d.passwort, isNull);
-      final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getKeys().where((k) => k.contains('herkunft') && k.contains('p')), isEmpty);
-      expect(protokoll.eintraege.map((e) => e.text).join('\n'), contains('Gespeicherte Anmeldedaten gelöscht'));
-    });
-
-    test('Umbenennen behält die Bindung: sie hängt an der Kennung, nicht am Namen', () async {
-      await Anmeldedaten.speichern('e.mustermann', 'geheim', adresse: a, kennung: 'profil-1');
-      final umbenannt = Profil(kennung: 'profil-1', name: 'Neuer Name', adresse: a, port: 47811, mcpName: 'x');
-      final d = await ladenFuer(umbenannt.adresse, kennung: umbenannt.kennung);
-      expect(d.passwort, 'geheim');
-      // Ein anderes Profil sieht die Bindung nicht.
-      expect((await ladenFuer(a, kennung: 'profil-2')).merken, isFalse);
-    });
-
-    test('Altbestand ohne Herkunft: manuelle Anmeldung nötig, danach gilt die neue Bindung', () async {
-      // ignore: invalid_use_of_visible_for_testing_member
-      SharedPreferences.setMockInitialValues({'anmeldung.merken': true, 'anmeldung.benutzer': 'e.mustermann'});
-      // ignore: invalid_use_of_visible_for_testing_member
-      FlutterSecureStorage.setMockInitialValues({'moodle.passwort': 'altes-passwort'});
-      final alt = await ladenFuer(a);
-      expect(alt.passwort, isNull);
-      expect(alt.herkunftHinweis, isNotNull);
-      await Anmeldedaten.speichern('e.mustermann', 'neues-passwort', adresse: b);
-      expect((await ladenFuer(a)).passwort, isNull);
-      final neu = await ladenFuer(b);
-      expect(neu.passwort, 'neues-passwort');
-      expect(neu.herkunftHinweis, isNull);
-    });
-
-    test('eine nicht lesbare oder nicht-https-Herkunft im Speicher gilt wie keine', () async {
-      for (final kaputt in ['http://moodle.schule.example:80', 'unsinn', '']) {
-        // ignore: invalid_use_of_visible_for_testing_member
-        SharedPreferences.setMockInitialValues({
-          'anmeldung.merken': true,
-          'anmeldung.benutzer': 'e.mustermann',
-          'anmeldung.herkunft': kaputt,
-        });
-        // ignore: invalid_use_of_visible_for_testing_member
-        FlutterSecureStorage.setMockInitialValues({'moodle.passwort': 'geheim'});
-        expect((await ladenFuer(a)).passwort, isNull, reason: kaputt);
-      }
-    });
-
-    test('ohne Adresse oder mit nicht-https-Adresse wird nichts gelesen', () async {
-      await Anmeldedaten.speichern('e.mustermann', 'geheim', adresse: a);
-      expect((await ladenFuer('')).passwort, isNull);
-      expect((await ladenFuer('http://moodle.schule.example')).passwort, isNull);
-    });
-
-    test('Speichern mit unbrauchbarer Adresse legt keine Bindung an', () async {
-      await Anmeldedaten.speichern('e.mustermann', 'geheim', adresse: a);
-      await Anmeldedaten.speichern('e.mustermann', 'anderes', adresse: 'http://moodle.schule.example');
-      final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString('anmeldung.herkunft'), isNull);
-      expect((await ladenFuer(a)).passwort, isNull);
-    });
-
-    test('Löschen und Haken weg entfernen auch die Bindung', () async {
-      await Anmeldedaten.speichern('e.mustermann', 'geheim', adresse: a);
-      await Anmeldedaten.merkenSetzen(false, adresse: a);
-      final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString('anmeldung.herkunft'), isNull);
-    });
-
-    test('ein verworfenes Passwort lässt die Bindung stehen, es gibt aber nichts zu lesen', () async {
-      await Anmeldedaten.speichern('e.mustermann', 'geheim', adresse: a);
-      await Anmeldedaten.passwortVerwerfen(adresse: a);
-      expect((await ladenFuer(a)).passwort, isNull);
-    });
-
-    test('weitere Profile tragen eigene Schlüssel für die Herkunft', () async {
-      await Anmeldedaten.speichern('e.mustermann', 'geheim', adresse: a, kennung: 'profil-1');
-      final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString('anmeldung.herkunft.profil-1'), 'https://moodle.schule.example:443');
-      expect(prefs.getString('anmeldung.herkunft'), isNull);
-    });
-  });
-
-  group('Basispfad (E40): die Bindung schließt den Ordner der Instanz ein', () {
-    const wurzel = 'https://moodle.schule.example';
-    const schule = 'https://moodle.schule.example/schule';
-    const schule2 = 'https://moodle.schule.example/schule2';
-    const sicher = FlutterSecureStorage();
-
-    setUp(() {
-      // ignore: invalid_use_of_visible_for_testing_member
-      SharedPreferences.setMockInitialValues({});
-      // ignore: invalid_use_of_visible_for_testing_member
-      FlutterSecureStorage.setMockInitialValues({});
-    });
-
-    /// Gespeichert nach einer erfolgreichen Anmeldung, bei der Moodle [wwwroot]
-    /// bestätigt hat (MoodleZugang.instanz.anzeige).
-    Future<void> gespeichertBei(String adresse, String wwwroot, String passwort, {String kennung = Profil.standardKennung}) =>
-        Anmeldedaten.speichern('e.mustermann', passwort, kennung: kennung, adresse: adresse, wurzel: wwwroot);
-
-    Future<SharedPreferences> prefs() => SharedPreferences.getInstance();
-
-    test('der Wechsel auf SSO (E41) löscht auch anmeldung.wwwroot, an der Wurzel und mit Basispfad; andere Profile bleiben', () async {
-      for (final (adresse, schluessel) in [(wurzel, 'anmeldung.herkunft.p'), (schule, 'anmeldung.wwwroot.p')]) {
+    test('der Wechsel auf SSO (E41) löscht anmeldung.instanzadresse und anmeldung.passwort, an der Wurzel und unter /schule; andere Profile bleiben', () async {
+      for (final adresse in [wurzel, schule]) {
         // ignore: invalid_use_of_visible_for_testing_member
         SharedPreferences.setMockInitialValues({});
         // ignore: invalid_use_of_visible_for_testing_member
         FlutterSecureStorage.setMockInitialValues({});
-        await gespeichertBei(adresse, adresse, 'geheim-p', kennung: 'p');
-        await gespeichertBei(schule2, schule2, 'geheim-q', kennung: 'q');
-        expect((await prefs()).getString(schluessel), isNotNull, reason: adresse);
+        await gespeichertBei(adresse, 'geheim-p', kennung: 'p');
+        await gespeichertBei(schule2, 'geheim-q', kennung: 'q');
+        expect((await prefs()).getString('anmeldung.instanzadresse.p'), adresse);
 
         final profil = Profil(kennung: 'p', name: 'p', adresse: adresse, port: 47811, mcpName: 'p', anmeldeart: Anmeldeart.sso);
-        await gespeicherteAnmeldedatenFuerSsoLoeschen(profil, Protokoll());
+        final protokoll = Protokoll();
+        await gespeicherteAnmeldedatenFuerSsoLoeschen(profil, protokoll);
 
         final p = await prefs();
         expect(p.getKeys().where((k) => k.endsWith('.p') && k != 'anmeldung.merken.p'), isEmpty, reason: adresse);
         expect(p.getBool('anmeldung.merken.p'), isFalse, reason: adresse);
-        expect(await sicher.read(key: 'moodle.passwort.p'), isNull, reason: adresse);
-        final d = await Anmeldedaten.laden(kennung: 'p', adresse: adresse);
-        expect((d.merken, d.benutzer, d.passwort, d.wurzel), (false, null, null, null), reason: adresse);
-        // Das Profil unter /schule2 behält seine Bindung.
-        expect(p.getString('anmeldung.wwwroot.q'), isNotNull, reason: adresse);
-        expect((await Anmeldedaten.laden(kennung: 'q', adresse: schule2)).passwort, 'geheim-q', reason: adresse);
+        expect(await sicher.read(key: 'anmeldung.passwort.p'), isNull, reason: adresse);
+        final d = await ladenFuer(adresse, kennung: 'p');
+        expect((d.merken, d.benutzer, d.passwort, d.instanzadresse), (false, null, null, null), reason: adresse);
+        expect(protokoll.eintraege.map((e) => e.text).join('\n'), contains('Gespeicherte Anmeldedaten gelöscht'));
+        // Das Profil unter /schule2 behält sein Gespeichertes.
+        expect(p.getString('anmeldung.instanzadresse.q'), schule2, reason: adresse);
+        expect((await ladenFuer(schule2, kennung: 'q')).passwort, 'geheim-q', reason: adresse);
       }
-    });
-
-    test('mit Basispfad nur anmeldung.wwwroot, nie anmeldung.herkunft', () async {
-      await gespeichertBei('$schule/login/index.php', schule, 'geheim');
-      expect((await prefs()).getString('anmeldung.wwwroot'), schule);
-      expect((await prefs()).getString('anmeldung.herkunft'), isNull);
-      // Eine Version ohne Basispfad liest nur anmeldung.herkunft: keine Bindung,
-      // kein Passwort an die Wurzel des Rechners.
-      expect(Anmeldedaten.herkunftVon((await prefs()).getString('anmeldung.herkunft') ?? ''), isNull);
-    });
-
-    test('ohne Basispfad genau der bisherige Schlüssel und Wert, keine Migration', () async {
-      await gespeichertBei(wurzel, wurzel, 'geheim');
-      expect((await prefs()).getString('anmeldung.herkunft'), 'https://moodle.schule.example:443');
-      expect((await prefs()).getString('anmeldung.wwwroot'), isNull);
-      final d = await Anmeldedaten.laden(adresse: wurzel);
-      expect(d.passwort, 'geheim');
-      expect(d.wurzel, 'https://moodle.schule.example:443');
-    });
-
-    test('Altbestand unter anmeldung.herkunft bleibt gültig und gilt als Bindung an die Wurzel', () async {
-      // ignore: invalid_use_of_visible_for_testing_member
-      SharedPreferences.setMockInitialValues({
-        'anmeldung.merken': true,
-        'anmeldung.benutzer': 'e.mustermann',
-        'anmeldung.herkunft': 'https://moodle.schule.example:443',
-      });
-      // ignore: invalid_use_of_visible_for_testing_member
-      FlutterSecureStorage.setMockInitialValues({'moodle.passwort': 'alt'});
-      expect((await Anmeldedaten.laden(adresse: wurzel)).wurzel, 'https://moodle.schule.example:443');
-      // Mit einer Adresse im Ordner gelesen wie bisher, aber nur an die Wurzel
-      // gebunden: Bestätigt Moodle /schule, geht es nicht hinaus
-      // (wwwroot_ermitteln_test.dart).
-      final d = await Anmeldedaten.laden(adresse: schule);
-      expect(d.passwort, 'alt');
-      expect(d.wurzel, 'https://moodle.schule.example:443');
-      expect((await prefs()).getString('anmeldung.herkunft'), 'https://moodle.schule.example:443');
-      expect((await prefs()).getString('anmeldung.wwwroot'), isNull);
-    });
-
-    test('gelesen nur, wenn die Adresse des Profils zur gebundenen wwwroot gehört', () async {
-      await gespeichertBei(schule, schule, 'geheim');
-      for (final x in [schule, '$schule/', '$schule/login/index.php', 'HTTPS://MOODLE.SCHULE.EXAMPLE:443/schule', '$schule?x=1']) {
-        final d = await Anmeldedaten.laden(adresse: x);
-        expect(d.passwort, 'geheim', reason: x);
-        expect(d.wurzel, schule, reason: x);
-      }
-      for (final x in [
-        wurzel,
-        schule2,
-        '$wurzel/schul',
-        '$wurzel/Schule',
-        '$wurzel:8443/schule',
-        'http://moodle.schule.example/schule',
-        'https://e.mustermann@moodle.schule.example/schule',
-        '$schule/../schule',
-        '',
-      ]) {
-        final d = await Anmeldedaten.laden(adresse: x);
-        expect(d.passwort, isNull, reason: x);
-        expect(d.wurzel, isNull, reason: x);
-        expect(d.herkunftHinweis, isNotNull, reason: x);
-      }
-    });
-
-    test('zwei Profile auf demselben Rechner unter /schule und /schule2 teilen nichts', () async {
-      await gespeichertBei(schule, schule, 'geheim-1', kennung: 'p1');
-      await gespeichertBei(schule2, schule2, 'geheim-2', kennung: 'p2');
-      expect((await prefs()).getString('anmeldung.wwwroot.p1'), schule);
-      expect((await prefs()).getString('anmeldung.wwwroot.p2'), schule2);
-      expect((await Anmeldedaten.laden(kennung: 'p1', adresse: schule)).passwort, 'geheim-1');
-      expect((await Anmeldedaten.laden(kennung: 'p2', adresse: schule2)).passwort, 'geheim-2');
-      // Vertauscht: keins der beiden Passwörter wird gelesen.
-      expect((await Anmeldedaten.laden(kennung: 'p1', adresse: schule2)).passwort, isNull);
-      expect((await Anmeldedaten.laden(kennung: 'p2', adresse: schule)).passwort, isNull);
-      // Löschen in einem Profil lässt das andere stehen.
-      await Anmeldedaten.loeschen(kennung: 'p1', adresse: schule);
-      expect((await prefs()).getString('anmeldung.wwwroot.p1'), isNull);
-      expect((await Anmeldedaten.laden(kennung: 'p2', adresse: schule2)).passwort, 'geheim-2');
-    });
-
-    test('neues Speichern ersetzt die Bindung, Löschen entfernt beide Schlüssel', () async {
-      await gespeichertBei(wurzel, wurzel, 'eins');
-      await gespeichertBei(schule, schule, 'zwei');
-      expect((await prefs()).getString('anmeldung.herkunft'), isNull);
-      expect((await Anmeldedaten.laden(adresse: wurzel)).passwort, isNull);
-      await gespeichertBei(wurzel, wurzel, 'drei');
-      expect((await prefs()).getString('anmeldung.wwwroot'), isNull);
-      expect((await Anmeldedaten.laden(adresse: wurzel)).passwort, 'drei');
-      await gespeichertBei(schule, schule, 'vier');
-      await Anmeldedaten.loeschen(adresse: schule);
-      expect((await prefs()).getString('anmeldung.wwwroot'), isNull);
-      expect((await prefs()).getString('anmeldung.herkunft'), isNull);
-      expect(await sicher.read(key: 'moodle.passwort'), isNull);
-    });
-
-    test('stehen beide Schlüssel da (Rückkehr zu einer älteren Version), wird nichts gelesen', () async {
-      // ignore: invalid_use_of_visible_for_testing_member
-      SharedPreferences.setMockInitialValues({
-        'anmeldung.merken': true,
-        'anmeldung.benutzer': 'e.mustermann',
-        'anmeldung.wwwroot': schule,
-        'anmeldung.herkunft': 'https://moodle.schule.example:443',
-      });
-      // ignore: invalid_use_of_visible_for_testing_member
-      FlutterSecureStorage.setMockInitialValues({'moodle.passwort': 'geheim'});
-      for (final x in [wurzel, schule]) {
-        expect((await Anmeldedaten.laden(adresse: x)).passwort, isNull, reason: x);
-      }
-    });
-
-    test('eine unbrauchbare wwwroot im Speicher gilt wie keine', () async {
-      for (final kaputt in ['unsinn', 'http://moodle.schule.example/schule', wurzel, '$wurzel/a/../schule', '']) {
-        // ignore: invalid_use_of_visible_for_testing_member
-        SharedPreferences.setMockInitialValues({
-          'anmeldung.merken': true,
-          'anmeldung.benutzer': 'e.mustermann',
-          'anmeldung.wwwroot': kaputt,
-        });
-        // ignore: invalid_use_of_visible_for_testing_member
-        FlutterSecureStorage.setMockInitialValues({'moodle.passwort': 'geheim'});
-        expect((await Anmeldedaten.laden(adresse: schule)).passwort, isNull, reason: kaputt);
-        expect((await Anmeldedaten.laden(adresse: wurzel)).passwort, isNull, reason: kaputt);
-      }
-    });
-
-    test('passtZu: gleiche Herkunft, Pfad am oder unter dem Basispfad', () {
-      expect(Anmeldedaten.passtZu(schule, schule), isTrue);
-      expect(Anmeldedaten.passtZu(schule, '$schule/my/'), isTrue);
-      expect(Anmeldedaten.passtZu(schule, schule2), isFalse);
-      expect(Anmeldedaten.passtZu(schule, wurzel), isFalse);
-      expect(Anmeldedaten.passtZu(schule, '$wurzel:8443/schule'), isFalse);
-      expect(Anmeldedaten.passtZu(schule, 'http://moodle.schule.example/schule'), isFalse);
-      expect(Anmeldedaten.passtZu('https://moodle.schule.example:443', schule), isTrue);
-      expect(Anmeldedaten.passtZu('https://moodle.schule.example:443', 'https://moodle2.schule.example'), isFalse);
-    });
-
-    test('der Start reicht die gebundene wwwroot an die Anmeldung weiter', () async {
-      Instanz instanz(String kennung, String adresse) {
-        final protokoll = Protokoll();
-        final freigaben = Freigaben(protokoll);
-        final moodle = MoodleZugang(protokoll);
-        final profil = Profil(kennung: kennung, name: kennung, adresse: adresse, port: 47811, mcpName: kennung);
-        return Instanz(moodle, freigaben, McpDienst(Einstellungen(), moodle, protokoll, freigaben, 'test-arbeitsordner', profil: profil));
-      }
-
-      await gespeichertBei(schule, schule, 'geheim-s', kennung: 's1');
-      await gespeichertBei(wurzel, wurzel, 'geheim-w', kennung: 'w1');
-      await gespeichertBei(schule2, schule2, 'geheim-z', kennung: 'z1');
-      final sichtbar = instanz('sichtbar', wurzel);
-      final gesendet = <String>[];
-      await weitereProfileAnmelden(
-        [sichtbar, instanz('s1', '$schule/'), instanz('w1', wurzel), instanz('z1', schule)],
-        sichtbar: sichtbar,
-        anmelden: (i, adresse, benutzer, passwort, wurzel) async =>
-            gesendet.add('${i.dienst.profil.kennung}|$passwort|$wurzel'),
-      );
-      // z1 ist an /schule2 gebunden, seine Adresse zeigt auf /schule: nichts.
-      expect(gesendet, ['s1|geheim-s|$schule', 'w1|geheim-w|https://moodle.schule.example:443']);
     });
   });
 
-  group('Bindung nur nach erfolgreicher Anmeldung mit Haken (E7, E40)', () {
+  group('Gespeichert wird nur nach erfolgreicher Anmeldung mit Haken (E7, E40)', () {
     setUp(() {
       // ignore: invalid_use_of_visible_for_testing_member
       SharedPreferences.setMockInitialValues({});
@@ -611,17 +514,17 @@ void main() {
     Future<Map<String, Object?>> stand() async {
       final p = await SharedPreferences.getInstance();
       return {
-        'herkunft': p.getString('anmeldung.herkunft'),
-        'wwwroot': p.getString('anmeldung.wwwroot'),
-        'passwort': await const FlutterSecureStorage().read(key: 'moodle.passwort'),
+        'instanzadresse': p.getString('anmeldung.instanzadresse'),
+        'passwort': await const FlutterSecureStorage().read(key: 'anmeldung.passwort'),
       };
     }
 
-    /// Eine Anmeldung, bei der Moodle [wwwroot] bestätigt; mit [fehler] scheitert
-    /// sie stattdessen so, wie MoodleZugang.anmelden scheitert.
-    Future<void> versuch(String adresse, String wwwroot, {Object? fehler, bool merken = true, bool gespeichert = false, String passwort = 'neu'}) async {
-      final binden = await anmeldenUndBinden(
-        anmelden: () async => fehler == null ? wwwroot : throw fehler,
+    /// Eine Anmeldung, bei der Moodle [instanzadresse] bestätigt; mit [fehler]
+    /// scheitert sie stattdessen so, wie MoodleZugang.anmelden scheitert.
+    Future<void> versuch(String adresse, String instanzadresse,
+        {Object? fehler, bool merken = true, bool gespeichert = false, String passwort = 'neu'}) async {
+      final nachher = await anmeldenUndSpeichern(
+        anmelden: () async => fehler == null ? instanzadresse : throw fehler,
         merken: merken,
         gespeichert: gespeichert,
         benutzer: 'e.mustermann',
@@ -629,45 +532,38 @@ void main() {
         kennung: Profil.standardKennung,
         adresse: adresse,
       );
-      await binden?.call();
+      await nachher?.call();
     }
 
     final fehlversuche = <String, Object>{
       'Passwort abgelehnt': MoodleAnmeldungAbgelehnt('abgelehnt'),
-      'wwwroot passt nicht': MoodleFehler('andere wwwroot'),
+      'andere Instanzadresse': MoodleFehler('andere Instanzadresse'),
       'nicht erreichbar': MoodleNichtErreichbar('weg'),
     };
 
-    for (final (name, adresse, wwwroot, schluessel) in [
-      ('an der Wurzel', 'https://moodle.schule.example', 'https://moodle.schule.example', 'herkunft'),
-      ('unter /schule', 'https://moodle.schule.example/schule', 'https://moodle.schule.example/schule', 'wwwroot'),
+    for (final (name, adresse) in [
+      ('an der Wurzel', 'https://moodle.schule.example'),
+      ('unter /schule', 'https://moodle.schule.example/schule'),
     ]) {
-      test('$name: Erfolg mit Haken bindet', () async {
-        await versuch(adresse, wwwroot, passwort: 'geheim');
-        final s = await stand();
-        expect(s['passwort'], 'geheim');
-        expect(s[schluessel], isNotNull);
-        expect(s[schluessel == 'herkunft' ? 'wwwroot' : 'herkunft'], isNull);
+      test('$name: Erfolg mit Haken speichert zur bestätigten Instanzadresse', () async {
+        await versuch(adresse, adresse, passwort: 'geheim');
+        expect(await stand(), {'instanzadresse': adresse, 'passwort': 'geheim'});
         expect((await Anmeldedaten.laden(adresse: adresse)).passwort, 'geheim');
       });
 
-      test('$name: ein Fehlversuch setzt keine Bindung', () async {
+      test('$name: ein Fehlversuch speichert nichts', () async {
         for (final f in fehlversuche.entries) {
-          await expectLater(versuch(adresse, wwwroot, fehler: f.value), throwsA(same(f.value)), reason: f.key);
-          expect(await stand(), {'herkunft': null, 'wwwroot': null, 'passwort': null}, reason: f.key);
+          await expectLater(versuch(adresse, adresse, fehler: f.value), throwsA(same(f.value)), reason: f.key);
+          expect(await stand(), {'instanzadresse': null, 'passwort': null}, reason: f.key);
         }
       });
 
-      test('$name: ein Fehlversuch ersetzt keine Bindung, auch nicht an eine andere wwwroot', () async {
-        await versuch(adresse, wwwroot, passwort: 'alt');
+      test('$name: ein Fehlversuch ersetzt nichts, auch nicht für eine andere Instanzadresse', () async {
+        await versuch(adresse, adresse, passwort: 'alt');
         final vorher = await stand();
         for (final f in fehlversuche.entries) {
-          for (final (andere, andereWurzel) in [
-            ('https://moodle.schule.example/schule2', 'https://moodle.schule.example/schule2'),
-            ('https://moodle.schule.example', 'https://moodle.schule.example'),
-            (adresse, wwwroot),
-          ]) {
-            await expectLater(versuch(andere, andereWurzel, fehler: f.value), throwsA(same(f.value)), reason: '${f.key} $andere');
+          for (final andere in ['https://moodle.schule.example/schule2', 'https://moodle.schule.example', adresse]) {
+            await expectLater(versuch(andere, andere, fehler: f.value), throwsA(same(f.value)), reason: '${f.key} $andere');
             expect(await stand(), vorher, reason: '${f.key} $andere');
           }
         }
@@ -675,11 +571,11 @@ void main() {
       });
 
       test('$name: ohne Haken und bei einer automatischen Anmeldung wird nichts gespeichert', () async {
-        await versuch(adresse, wwwroot, merken: false);
-        expect(await stand(), {'herkunft': null, 'wwwroot': null, 'passwort': null});
-        await versuch(adresse, wwwroot, passwort: 'alt');
+        await versuch(adresse, adresse, merken: false);
+        expect(await stand(), {'instanzadresse': null, 'passwort': null});
+        await versuch(adresse, adresse, passwort: 'alt');
         final vorher = await stand();
-        await versuch(adresse, wwwroot, gespeichert: true, passwort: 'anders');
+        await versuch(adresse, adresse, gespeichert: true, passwort: 'anders');
         expect(await stand(), vorher);
       });
     }

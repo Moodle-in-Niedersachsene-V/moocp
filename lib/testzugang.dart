@@ -28,10 +28,10 @@ class Testzugang {
       adresseSchluessel(adresse) != null &&
       adresseSchluessel(adresse) == adresseSchluessel(profil.adresse);
 
-  /// Der Schlüssel, den eine Testbindung vergleicht: Schema, Rechner, Port
-  /// und Basispfad der Instanz (E40), damit ein Testprofil für /schule nie
-  /// eine Instanz unter /schule2 oder an der Wurzel desselben Rechners bindet
-  /// (A10, E31). Roh als Text gelesen ([Instanzadresse.ausEingabe], http
+  /// Was ein Testprofil mit der Adresse eines Profils vergleicht: die
+  /// Instanzadresse (Schema, Rechner, Port und Basispfad, E40), damit ein
+  /// Testprofil für /schule nie zu einer Instanz unter /schule2 oder an der
+  /// Wurzel desselben Rechners passt (A10, E31). Roh als Text gelesen ([Instanzadresse.ausEingabe], http
   /// erlaubt); null bei Benutzerkennung, Query, Fragment und bei einem Pfad,
   /// der kein schlichter Ordnerpfad ist. Ein „/“ am Ende zählt nicht.
   static String? adresseSchluessel(String adresse) {

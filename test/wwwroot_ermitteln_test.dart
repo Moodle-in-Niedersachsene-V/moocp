@@ -112,15 +112,16 @@ void main() {
         basispfadErlauben: basispfad,
       );
 
-  /// Wie [anmelden], mit einem Passwort aus dem Speicher, das an [gebunden]
-  /// hängt (anmeldedaten.dart): ein Pfad unter der Herkunft des Doppels.
-  Future<MoodleZugang> mitBindung(_Moodle m, String eingabe, String gebunden) => MoodleZugang.fuerTest(
+  /// Wie [anmelden], mit einem Passwort aus dem Speicher, das zur
+  /// Instanzadresse [gespeichert] gehört (anmeldedaten.dart): ein Pfad unter
+  /// Schema, Rechner und Port des Doppels.
+  Future<MoodleZugang> mitGespeichertem(_Moodle m, String eingabe, String gespeichert) => MoodleZugang.fuerTest(
         Protokoll(),
         Uri.parse('${m.herkunft}$eingabe'),
         benutzer: 'e.mustermann',
         passwort: 'geheim',
         wwwrootErmitteln: true,
-        erwarteteWurzel: '${m.herkunft}$gebunden',
+        erwarteteInstanzadresse: '${m.herkunft}$gespeichert',
       );
 
   Future<String> abgelehnt(_Moodle m, String eingabe, {bool basispfad = true}) async {
@@ -269,10 +270,10 @@ void main() {
     });
   });
 
-  group('gespeichertes Passwort nur an die gebundene wwwroot (E40)', () {
-    Future<String> nichtGesendet(_Moodle m, String eingabe, String gebunden) async {
+  group('gespeichertes Passwort nur an die gespeicherte Instanzadresse (E40)', () {
+    Future<String> nichtGesendet(_Moodle m, String eingabe, String gespeichert) async {
       try {
-        await mitBindung(m, eingabe, gebunden);
+        await mitGespeichertem(m, eingabe, gespeichert);
       } on MoodleAnmeldungAbgelehnt {
         fail('Kein Fehlversuch: Das Passwort darf gar nicht hinausgehen.');
       } on MoodleFehler catch (e) {
@@ -282,34 +283,34 @@ void main() {
       fail('Die Anmeldung hätte scheitern müssen.');
     }
 
-    test('Moodle bestätigt genau die gebundene wwwroot: gesendet, an der Wurzel und unter /schule', () async {
+    test('Moodle bestätigt genau die gespeicherte Instanzadresse: gesendet, an der Wurzel und unter /schule', () async {
       final wurzel = await moodleUnter('');
-      await mitBindung(wurzel, '', '');
+      await mitGespeichertem(wurzel, '', '');
       expect(wurzel.passwoerter, 1);
       final schule = await moodleUnter('/schule');
-      final z = await mitBindung(schule, '/schule/login/index.php', '/schule');
+      final z = await mitGespeichertem(schule, '/schule/login/index.php', '/schule');
       expect(schule.passwoerter, 1);
       expect(z.instanz!.basispfad, '/schule');
     });
 
-    test('an /schule gebunden, Moodle bestätigt die Wurzel (Ordner fehlt): nicht gesendet', () async {
+    test('zu /schule gespeichert, Moodle bestätigt die Wurzel (Ordner fehlt): nicht gesendet', () async {
       final m = await moodleUnter('');
       expect(await nichtGesendet(m, '/schule', '/schule'), contains('gespeicherte Passwort'));
     });
 
-    test('an die Wurzel gebunden, Moodle bestätigt /schule: nicht gesendet', () async {
+    test('zur Wurzel gespeichert, Moodle bestätigt /schule: nicht gesendet', () async {
       final m = await moodleUnter('/schule');
       expect(await nichtGesendet(m, '/schule', ''), contains('gespeicherte Passwort'));
     });
 
-    test('an /schule2 gebunden, Moodle bestätigt /schule (und umgekehrt): nicht gesendet', () async {
+    test('zu /schule2 gespeichert, Moodle bestätigt /schule (und umgekehrt): nicht gesendet', () async {
       final schule = await moodleUnter('/schule');
       expect(await nichtGesendet(schule, '/schule', '/schule2'), contains('gespeicherte Passwort'));
       final schule2 = await moodleUnter('/schule2');
       expect(await nichtGesendet(schule2, '/schule2', '/schule'), contains('gespeicherte Passwort'));
     });
 
-    test('an einen anderen Port gebunden: nicht gesendet', () async {
+    test('zu einem anderen Port gespeichert: nicht gesendet', () async {
       final m = await moodleUnter('/schule');
       try {
         await MoodleZugang.fuerTest(
@@ -318,7 +319,7 @@ void main() {
           benutzer: 'e.mustermann',
           passwort: 'geheim',
           wwwrootErmitteln: true,
-          erwarteteWurzel: 'http://127.0.0.1:${m.server.port + 1}/schule',
+          erwarteteInstanzadresse: 'http://127.0.0.1:${m.server.port + 1}/schule',
         );
         fail('Die Anmeldung hätte scheitern müssen.');
       } on MoodleFehler catch (e) {
@@ -327,11 +328,11 @@ void main() {
       }
     });
 
-    test('eine nicht lesbare Bindung: anmelden bricht ab, bevor etwas hinausgeht', () async {
+    test('eine nicht lesbare gespeicherte Instanzadresse: anmelden bricht ab, bevor etwas hinausgeht', () async {
       final z = MoodleZugang(Protokoll());
       for (final b in ['unsinn', 'http://moodle.schule.example/schule', 'https://moodle.schule.example/a/../b']) {
         await expectLater(
-          z.anmelden('https://moodle.schule.example/schule', 'e.mustermann', 'geheim', erwarteteWurzel: b),
+          z.anmelden('https://moodle.schule.example/schule', 'e.mustermann', 'geheim', erwarteteInstanzadresse: b),
           throwsA(isA<MoodleFehler>().having((e) => e.meldung, 'Meldung', contains('gespeicherte Passwort'))),
           reason: b,
         );

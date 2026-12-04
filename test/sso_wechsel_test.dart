@@ -29,13 +29,13 @@ void main() {
   });
 
   test('beim Umstellen auf SSO ist das Gespeicherte schon gelöscht', () async {
-    await Anmeldedaten.speichern('e.mustermann', 'geheim', adresse: adresse, kennung: 'p');
+    await Anmeldedaten.speichern('e.mustermann', 'geheim', adresse: adresse, kennung: 'p', instanzadresse: adresse);
     String? passwortBeimUmstellen = 'nie umgestellt';
     var sitzungBeendet = false;
     final hinweis = await aufSsoWechseln(
       profil,
       Protokoll(),
-      umstellen: () async => passwortBeimUmstellen = await const FlutterSecureStorage().read(key: 'moodle.passwort.p'),
+      umstellen: () async => passwortBeimUmstellen = await const FlutterSecureStorage().read(key: 'anmeldung.passwort.p'),
       sitzungBeenden: () async => sitzungBeendet = true,
     );
     expect(passwortBeimUmstellen, isNull);

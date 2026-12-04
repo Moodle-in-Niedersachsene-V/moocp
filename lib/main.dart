@@ -704,18 +704,20 @@ class _HauptseiteState extends State<Hauptseite> {
   int _erkennungNr = 0;
   final _adressFokus = FocusNode();
 
-  /// Die wwwroot (als Text), für die das Passwort im Feld aus dem Speicher
-  /// geladen wurde (anmeldedaten.dart, E40); null, wenn die Lehrkraft es
-  /// selbst getippt hat oder das Feld leer ist. Gehört die Adresse im Feld
-  /// nicht mehr dazu ([Anmeldedaten.passtZu]), geht das geladene Passwort
-  /// nicht mit: Es gehört zu der alten Instanz.
-  String? _passwortHerkunft;
+  /// Die Adresse (als Text), zu der das Passwort im Feld aus dem Speicher
+  /// gehört: seine Instanzadresse, beim Testzugang aus einer Datei die Adresse
+  /// des Profils (anmeldedaten.dart, E40); null, wenn die Lehrkraft es selbst
+  /// getippt hat oder das Feld leer ist. Liegt die Adresse im Feld nicht mehr
+  /// darunter ([Anmeldedaten.passtZu]), geht das geladene Passwort nicht mit:
+  /// Es gehört zu der alten Instanz.
+  String? _passwortGehoertZu;
 
-  /// Die gebundene wwwroot des Passworts im Feld ([Anmeldedaten.wurzel]):
-  /// Die Anmeldung sendet es nur, wenn Moodle genau sie bestätigt
-  /// (MoodleZugang.anmelden, `erwarteteWurzel`). Null bei einem getippten
-  /// Passwort und beim Testzugang aus einer Datei (der bindet selbst).
-  String? _passwortWurzel;
+  /// Die Instanzadresse des Passworts im Feld
+  /// ([Anmeldedaten.instanzadresse]): Die Anmeldung sendet es nur, wenn Moodle
+  /// genau sie bestätigt (MoodleZugang.anmelden, `erwarteteInstanzadresse`).
+  /// Null bei einem getippten Passwort und beim Testzugang aus einer Datei
+  /// (dort gilt die Zuordnung des Testzugangs).
+  String? _passwortInstanzadresse;
 
   /// Ob „KI-Werkzeuge einrichten" beim Start durch ist; vorher gibt es keine
   /// Anmeldung und keinen MCP-Server (_starten).
@@ -1231,8 +1233,8 @@ class _HauptseiteState extends State<Hauptseite> {
           if (daten.benutzer != null) _benutzer.text = daten.benutzer!;
           if (daten.passwort != null) {
             _passwort.text = daten.passwort!;
-            _passwortHerkunft = daten.wurzel ?? profil.adresse;
-            _passwortWurzel = daten.wurzel;
+            _passwortGehoertZu = daten.instanzadresse ?? profil.adresse;
+            _passwortInstanzadresse = daten.instanzadresse;
           }
         }),
       );
@@ -1254,15 +1256,15 @@ class _HauptseiteState extends State<Hauptseite> {
       // App still abgemeldet.
       instanz.dienst.protokoll.eintrag(
         Art.anmeldung,
-        d.herkunftHinweis != null
-            ? 'Gespeichertes Passwort nicht verwendet: Adresse passt nicht zur gespeicherten Herkunft -- bitte in der App anmelden'
+        d.instanzHinweis != null
+            ? 'Gespeichertes Passwort nicht verwendet: Adresse passt nicht zur gespeicherten Instanzadresse -- bitte in der App anmelden'
             : d.speicherProblem == null
                 ? 'Kein gespeichertes Passwort (nicht lesbar oder verworfen) -- bitte in der App anmelden'
                 : 'Gespeichertes Passwort nicht gelesen: ${d.speicherProblem}',
       );
       // Sichtbar, nicht nur im Protokoll: Sonst stünde die Lehrkraft vor einem
       // leeren Passwortfeld und wüsste nicht, warum die App nicht anmeldet.
-      final hinweis = d.herkunftHinweis ?? d.speicherProblem;
+      final hinweis = d.instanzHinweis ?? d.speicherProblem;
       if (hinweis != null && mounted) setState(() => _meldung = hinweis);
       return;
     }
@@ -1590,8 +1592,8 @@ class _HauptseiteState extends State<Hauptseite> {
       _adresse.text = _profil.adresse;
       _benutzer.clear();
       _passwort.clear();
-      _passwortHerkunft = null;
-      _passwortWurzel = null;
+      _passwortGehoertZu = null;
+      _passwortInstanzadresse = null;
       _meldung = null;
       _merken = false;
     });
@@ -1622,8 +1624,8 @@ class _HauptseiteState extends State<Hauptseite> {
           _merken = daten.merken;
           _benutzer.text = daten.benutzer ?? '';
           _passwort.text = daten.passwort ?? '';
-          _passwortHerkunft = daten.passwort == null ? null : daten.wurzel ?? profil.adresse;
-          _passwortWurzel = daten.passwort == null ? null : daten.wurzel;
+          _passwortGehoertZu = daten.passwort == null ? null : daten.instanzadresse ?? profil.adresse;
+          _passwortInstanzadresse = daten.passwort == null ? null : daten.instanzadresse;
         }),
       );
       if (geladen == null) return;
@@ -1637,12 +1639,12 @@ class _HauptseiteState extends State<Hauptseite> {
       }
       return;
     }
-    if (d.merken && d.passwort == null && d.herkunftHinweis != null) {
+    if (d.merken && d.passwort == null && d.instanzHinweis != null) {
       instanz.dienst.protokoll.eintrag(
         Art.anmeldung,
-        'Gespeichertes Passwort nicht verwendet: Adresse passt nicht zur gespeicherten Herkunft -- bitte in der App anmelden',
+        'Gespeichertes Passwort nicht verwendet: Adresse passt nicht zur gespeicherten Instanzadresse -- bitte in der App anmelden',
       );
-      if (mounted) setState(() => _meldung = d.herkunftHinweis);
+      if (mounted) setState(() => _meldung = d.instanzHinweis);
     } else if (d.merken && d.passwort == null && d.speicherProblem != null) {
       instanz.dienst.protokoll.eintrag(
         Art.anmeldung,
@@ -1782,16 +1784,16 @@ class _HauptseiteState extends State<Hauptseite> {
     super.dispose();
   }
 
-  /// Das aus dem Speicher geladene Passwort gehört zu seiner Herkunft: Zeigt
-  /// die Adresse im Feld auf eine andere Instanz, wird es aus dem Feld
+  /// Das aus dem Speicher geladene Passwort gehört zu seiner Instanzadresse:
+  /// Zeigt die Adresse im Feld auf eine andere Instanz, wird es aus dem Feld
   /// genommen, damit es nicht von Hand dorthin geht. Gibt zurück, ob es
   /// entfernt wurde.
   bool _fremdesPasswortEntfernen() {
-    final herkunft = _passwortHerkunft;
-    if (herkunft == null || Anmeldedaten.passtZu(herkunft, _adresse.text)) return false;
+    final gehoertZu = _passwortGehoertZu;
+    if (gehoertZu == null || Anmeldedaten.passtZu(gehoertZu, _adresse.text)) return false;
     _passwort.clear();
-    _passwortHerkunft = null;
-    _passwortWurzel = null;
+    _passwortGehoertZu = null;
+    _passwortInstanzadresse = null;
     return true;
   }
 
@@ -1805,14 +1807,15 @@ class _HauptseiteState extends State<Hauptseite> {
       setState(() => _meldung = 'Die Moodle-Adresse wurde geändert; das gespeicherte Passwort gilt dafür nicht. Bitte das Passwort eingeben.');
       return;
     }
-    // Ein Passwort aus dem Speicher geht nur an die wwwroot, an die es
-    // gebunden ist (E40, anmeldedaten.dart).
-    final erwarteteWurzel = _passwortWurzel;
+    // Ein Passwort aus dem Speicher geht nur an die Instanzadresse, zu der es
+    // gehört (E40, anmeldedaten.dart).
+    final erwarteteInstanzadresse = _passwortInstanzadresse;
     final auftrag = AnmeldeAuftrag(
       instanz: _aktiv,
       profil: _profil,
       // Eine automatische Anmeldung nimmt die Adresse des Profils, nicht das
-      // Feld: Geprüft wurde die Herkunft dieser Adresse (anmeldedaten.dart),
+      // Feld: Geprüft wurde, ob diese Adresse unter der gespeicherten
+      // Instanzadresse liegt (anmeldedaten.dart),
       // und das Feld könnte sich seither geändert haben.
       adresse: gespeichert ? _profil.adresse : _adresse.text.trim(),
       benutzer: _benutzer.text.trim(),
@@ -1844,14 +1847,14 @@ class _HauptseiteState extends State<Hauptseite> {
       widget.einstellungen.profile = profile;
       await widget.einstellungen.speichern();
       dienst.profil = profil.copyWith(adresse: adresse);
-      // Gespeichert und gebunden wird nur nach Erfolg und mit Haken, an die
-      // wwwroot, die Moodle eben bestätigt hat (anmeldenUndBinden). Eine
-      // automatische Anmeldung gelang mit der gespeicherten Bindung: Es gibt
-      // nichts neu zu speichern, und ein Fehler des Speichers soll die Bindung
-      // nicht kosten.
-      final binden = await anmeldenUndBinden(
+      // Gespeichert wird nur nach Erfolg und mit Haken, zu der
+      // Instanzadresse, die Moodle eben bestätigt hat (anmeldenUndSpeichern).
+      // Eine automatische Anmeldung gelang mit dem Gespeicherten: Es gibt
+      // nichts neu zu speichern, und ein Fehler des Speichers soll es nicht
+      // kosten.
+      final nachher = await anmeldenUndSpeichern(
         anmelden: () async {
-          await moodle.anmelden(adresse, benutzer, passwort, erwarteteWurzel: erwarteteWurzel);
+          await moodle.anmelden(adresse, benutzer, passwort, erwarteteInstanzadresse: erwarteteInstanzadresse);
           return moodle.instanz!.anzeige;
         },
         merken: merken,
@@ -1862,12 +1865,12 @@ class _HauptseiteState extends State<Hauptseite> {
         adresse: adresse,
       );
       _meldung = 'Angemeldet.';
-      if (binden != null) {
+      if (nachher != null) {
         try {
           // _beenden wartet darauf: Schließt die Lehrkraft das Fenster gleich
           // nach der Anmeldung, endete der Prozess sonst mitten im Schreiben,
           // und das gespeicherte Passwort wäre danach nicht mehr lesbar.
-          final speichern = _anmeldedatenSpeichern = binden();
+          final speichern = _anmeldedatenSpeichern = nachher();
           await speichern;
           widget.protokoll.eintrag(
             Art.anmeldung,
@@ -1905,8 +1908,8 @@ class _HauptseiteState extends State<Hauptseite> {
       // nur intern im Arbeitsspeicher, für die automatische Neuanmeldung.
       if (feldLeeren) {
         _passwort.clear();
-        _passwortHerkunft = null;
-        _passwortWurzel = null;
+        _passwortGehoertZu = null;
+        _passwortInstanzadresse = null;
       }
       if (mounted) setState(() => _beschaeftigt = false);
     }
@@ -2130,8 +2133,8 @@ class _HauptseiteState extends State<Hauptseite> {
         if (art == Anmeldeart.sso) {
           _passwort.clear();
           _benutzer.clear();
-          _passwortHerkunft = null;
-          _passwortWurzel = null;
+          _passwortGehoertZu = null;
+          _passwortInstanzadresse = null;
           _merken = false;
         }
       });
@@ -2385,8 +2388,8 @@ class _HauptseiteState extends State<Hauptseite> {
                     obscureText: true,
                     // Was die Lehrkraft selbst tippt, gehört ihr, nicht dem Speicher.
                     onChanged: (_) {
-                      _passwortHerkunft = null;
-                      _passwortWurzel = null;
+                      _passwortGehoertZu = null;
+                      _passwortInstanzadresse = null;
                     },
                     decoration: const InputDecoration(labelText: 'Passwort'),
                     onSubmitted: (_) {

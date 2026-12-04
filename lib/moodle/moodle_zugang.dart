@@ -2024,10 +2024,10 @@ class MoodleZugang {
   /// erlaubt sie; [anmelden] lehnt sie ab, bevor das Passwort hinausgeht.
   bool _basispfadErlaubt = false;
 
-  /// Die wwwroot, an die ein gespeichertes Passwort gebunden ist
+  /// Die Instanzadresse, zu der ein gespeichertes Passwort gehört
   /// (anmeldedaten.dart, [anmelden]); null bei einem eingetippten. Bestätigt
   /// Moodle eine andere, geht das Passwort nicht hinaus (E40).
-  Instanzadresse? _erwarteteWurzel;
+  Instanzadresse? _erwarteteInstanzadresse;
   String? _benutzer;
   String? _passwort;
   final Map<String, String> _cookies = {};
@@ -2095,7 +2095,7 @@ class MoodleZugang {
   /// ab. Mit [wwwrootErmitteln] bestätigt die Anmeldung die wwwroot wie
   /// [anmelden] über `M.cfg`; ohne gilt [basis] als bestätigt. Mit
   /// [basispfadErlauben] false lehnt die Bestätigung einen Basispfad ab wie
-  /// [anmelden]. [erwarteteWurzel] wie bei [anmelden], hier auch mit http.
+  /// [anmelden]. [erwarteteInstanzadresse] wie bei [anmelden], hier auch mit http.
   ///
   /// Ohne den Bauschalter des Testbetriebs (testschalter.dart) wirft die Methode,
   /// bevor etwas geschieht -- im Release-Bau ohnehin, im Debug-Bau der
@@ -2111,7 +2111,7 @@ class MoodleZugang {
     Duration? langsamAb,
     bool wwwrootErmitteln = false,
     bool basispfadErlauben = true,
-    String? erwarteteWurzel,
+    String? erwarteteInstanzadresse,
   }) async {
     if (!testbetriebAktiv) throw StateError('Testzugang nur im Testbau verfügbar.');
     final instanz = Instanzadresse.ausEingabe('$basis', http: true);
@@ -2126,10 +2126,10 @@ class MoodleZugang {
     z._instanz = instanz;
     z._wurzelBestaetigt = !wwwrootErmitteln;
     z._basispfadErlaubt = basispfadErlauben;
-    z._erwarteteWurzel = erwarteteWurzel == null
+    z._erwarteteInstanzadresse = erwarteteInstanzadresse == null
         ? null
-        : Instanzadresse.ausEingabe(erwarteteWurzel, http: true) ??
-            (throw ArgumentError('erwarteteWurzel ist keine wwwroot.'));
+        : Instanzadresse.ausEingabe(erwarteteInstanzadresse, http: true) ??
+            (throw ArgumentError('erwarteteInstanzadresse ist keine Instanzadresse.'));
     z._benutzer = benutzer;
     z._passwort = passwort;
     await z._anmelden();
@@ -2207,15 +2207,15 @@ class MoodleZugang {
   /// Meldet an [adresse] an. Die Adresse wird roh gelesen
   /// ([Instanzadresse.ausEingabe]); die wwwroot bestätigt Moodle selbst,
   /// bevor das Passwort hinausgeht ([_anmeldeseiteErmitteln]).
-  /// [erwarteteWurzel]: Kommt das Passwort aus dem Speicher, die wwwroot, an
-  /// die es gebunden ist (anmeldedaten.dart, als Text); bestätigt Moodle eine
-  /// andere, bricht die Anmeldung ab, bevor das Passwort gesendet ist. Das ist
-  /// kein Fehlversuch (E7, E40).
+  /// [erwarteteInstanzadresse]: Kommt das Passwort aus dem Speicher, die
+  /// Instanzadresse, zu der es gehört (anmeldedaten.dart, als Text); bestätigt
+  /// Moodle eine andere, bricht die Anmeldung ab, bevor das Passwort gesendet
+  /// ist. Das ist kein Fehlversuch (E7, E40).
   Future<void> anmelden(
     String adresse,
     String benutzer,
     String passwort, {
-    String? erwarteteWurzel,
+    String? erwarteteInstanzadresse,
   }) async {
     final b = Instanzadresse.ausEingabe(adresse);
     if (b == null) {
@@ -2231,16 +2231,16 @@ class MoodleZugang {
     if (benutzer.trim().isEmpty || passwort.isEmpty) {
       throw MoodleFehler('Benutzername und Passwort eingeben.');
     }
-    // Eine Bindung, die sich nicht lesen lässt, ist keine: Dann geht das
-    // gespeicherte Passwort an niemanden.
-    final erwartet = erwarteteWurzel == null ? null : Instanzadresse.ausEingabe(erwarteteWurzel);
-    if (erwarteteWurzel != null && erwartet == null) throw MoodleFehler(_wurzelPasstNichtZurBindung);
+    // Eine gespeicherte Instanzadresse, die sich nicht lesen lässt, gilt für
+    // keine Instanz: Dann geht das gespeicherte Passwort an niemanden.
+    final erwartet = erwarteteInstanzadresse == null ? null : Instanzadresse.ausEingabe(erwarteteInstanzadresse);
+    if (erwarteteInstanzadresse != null && erwartet == null) throw MoodleFehler(_andereInstanzadresse);
     // Wer jetzt mit Passwort anmeldet, beendet das Warten auf eine SSO-Anmeldung.
     if (_ssoErneuerung != null) abmelden(stillschweigend: true);
     _instanz = b;
     _wurzelBestaetigt = false;
     _basispfadErlaubt = false;
-    _erwarteteWurzel = erwartet;
+    _erwarteteInstanzadresse = erwartet;
     _benutzer = benutzer.trim();
     _passwort = passwort;
     try {
@@ -2504,7 +2504,7 @@ class MoodleZugang {
     ohneLinkVorherVerborgen.clear();
     _benutzer = null;
     _passwort = null;
-    _erwarteteWurzel = null;
+    _erwarteteInstanzadresse = null;
     _sso = wartendeBehalten && _sso;
     _angemeldet = false;
     _druckaufbereitung = false;
@@ -2542,11 +2542,11 @@ class MoodleZugang {
       // Das Passwort ist noch nicht gesendet: kein Fehlversuch (_neuAnmelden).
       throw MoodleNichtErreichbar(_schutzBeiAnmeldung);
     }
-    // Ein gespeichertes Passwort nur an die wwwroot, an die es gebunden ist
+    // Ein gespeichertes Passwort nur an die Instanzadresse, zu der es gehört
     // (E40): Bestätigt Moodle eine andere (der Ordner fehlt, an der Wurzel
     // antwortet eine andere Instanz), geht es nicht hinaus. Kein Fehlversuch.
-    final erwartet = _erwarteteWurzel;
-    if (erwartet != null && erwartet != _instanz) throw MoodleFehler(_wurzelPasstNichtZurBindung);
+    final erwartet = _erwarteteInstanzadresse;
+    if (erwartet != null && erwartet != _instanz) throw MoodleFehler(_andereInstanzadresse);
     // Vor dem Senden des Passworts: Leitet die Seite sofort zu einem Anbieter
     // weiter oder gibt es kein Formular, ist die Passwort-Anmeldung hier der
     // falsche Weg -- das sagt die Meldung, statt „fehlt das Formular“ oder
@@ -2773,7 +2773,7 @@ class MoodleZugang {
       'Ordner oder kein https). Aus Sicherheitsgründen wird nicht angemeldet. Die Adresse im Profil '
       'so eingeben, wie Moodle sie im Browser zeigt.';
 
-  static const _wurzelPasstNichtZurBindung =
+  static const _andereInstanzadresse =
       'Moodle meldet eine andere Adresse als die, zu der das gespeicherte Passwort gehört. '
       'Das Passwort wurde nicht gesendet; bitte in der App von Hand anmelden.';
 

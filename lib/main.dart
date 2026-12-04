@@ -2379,6 +2379,13 @@ class _HauptseiteState extends State<Hauptseite> {
                       children: [
                   TextField(
                     controller: _benutzer,
+                    onChanged: (_) {
+                      // Das geladene Passwort gehört zum geladenen Benutzernamen.
+                      if (_passwortGehoertZu == null) return;
+                      _passwort.clear();
+                      _passwortGehoertZu = null;
+                      _passwortInstanzadresse = null;
+                    },
                     decoration: const InputDecoration(
                       labelText: 'Benutzername',
                     ),

@@ -573,7 +573,7 @@ void main() {
       // ignore: invalid_use_of_visible_for_testing_member
       SharedPreferences.setMockInitialValues({
         'anmeldung.merken$suffix': true,
-        'anmeldung.benutzer$suffix': 'e.mustermann',
+        'anmeldung.instanzbenutzer$suffix': 'e.mustermann',
         // Die Instanzadresse, zu der die Anmeldedaten gespeichert wurden (E7).
         'anmeldung.instanzadresse$suffix':
             'https://${kennung == Profil.standardKennung ? 'moodle' : 'moodle-test'}.schule.example',
@@ -590,7 +590,7 @@ void main() {
       expect(await sicher.read(key: 'anmeldung.passwort'), isNull, reason: 'abgelehnt: verworfen');
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getBool('anmeldung.merken'), isTrue, reason: 'Haken und Benutzername bleiben');
-      expect(prefs.getString('anmeldung.benutzer'), 'e.mustermann');
+      expect(prefs.getString('anmeldung.instanzbenutzer'), 'e.mustermann');
       final texte = a.protokoll.eintraege.map((e) => e.text).join('\n');
       expect(texte, contains('Gespeichertes Passwort verworfen'));
       expect(texte, isNot(contains('altes-passwort')));
@@ -638,7 +638,7 @@ void main() {
       // ignore: invalid_use_of_visible_for_testing_member
       SharedPreferences.setMockInitialValues({
         'anmeldung.merken$suffix': true,
-        'anmeldung.benutzer$suffix': 'e.mustermann',
+        'anmeldung.instanzbenutzer$suffix': 'e.mustermann',
         'anmeldung.instanzadresse$suffix': instanzadresse,
       });
       // ignore: invalid_use_of_visible_for_testing_member
@@ -698,6 +698,7 @@ void main() {
       expect(zugang(a, 0).versuche, 0);
       expect(find.text(Anmeldedaten.instanzHinweisText), findsOneWidget);
 
+      await tester.enterText(find.widgetWithText(TextField, 'Benutzername'), 'e.mustermann');
       await tester.enterText(find.widgetWithText(TextField, 'Passwort'), 'neues-passwort');
       await tester.tap(find.widgetWithText(FilledButton, 'Anmelden'));
       await tester.pumpAndSettle();
@@ -732,6 +733,17 @@ void main() {
       expect(a.einstellungen.profile.single.anmeldeart, Anmeldeart.passwort);
       expect(a.einstellungen.gespeichert, gespeichert);
       expect(find.textContaining('ließen sich nicht löschen'), findsOneWidget);
+    });
+
+    testWidgets('ein neuer Benutzername leert das geladene Passwortfeld', (tester) async {
+      speicher(Profil.standardKennung, 'https://moodle.schule.example');
+      await starten(tester, [standard], unerreichbar: true);
+      final passwort = find.widgetWithText(TextField, 'Passwort');
+      expect(tester.widget<TextField>(passwort).controller!.text, 'geheim');
+
+      await tester.enterText(find.widgetWithText(TextField, 'Benutzername'), 'anderes.konto');
+      expect(tester.widget<TextField>(passwort).controller!.text, isEmpty);
+      expect(await sicher.read(key: 'anmeldung.passwort'), 'geheim');
     });
 
     testWidgets('ein vorbelegtes Passwort geht nicht an eine von Hand geänderte Adresse', (tester) async {

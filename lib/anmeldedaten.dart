@@ -31,13 +31,13 @@
 // ändert nichts. Sie hängt an der Profilkennung, ein Umbenennen ändert sie
 // nicht.
 //
-// Schlüssel: [_instanzadresse] und [_passwort] sind neu, für Adresse UND
-// Passwort. Ältere Versionen lesen sie nicht: 0.13 liest nur
+// Schlüssel: [_instanzadresse], [_benutzer] und [_passwort] gehören
+// zusammen. Ältere Versionen lesen sie nicht: 0.13 liest nur
 // `anmeldung.herkunft` (fehlt der, gilt das Profil dort als Altbestand ohne
 // Passwort), 0.12 liest `moodle.passwort` ohne jede Prüfung der Adresse.
 // Bliebe das Passwort unter `moodle.passwort`, ginge es nach einer Rückkehr
 // zu 0.12 bei einem Profil mit Basispfad an die Wurzel des Rechners. Die alten
-// Schlüssel ([_alteHerkunft], [_altesPasswort]) liest diese Version nie; sie
+// Schlüssel ([_alterBenutzer], [_alteHerkunft], [_altesPasswort]) liest diese Version nie; sie
 // entfernt sie beim Speichern und Löschen (Aufräumen, keine Migration). Wer
 // ein Passwort gespeichert hatte, gibt es nach dem Update einmal neu ein.
 // Zurück zu 0.13 gilt dasselbe (E39); und weil 0.13 beim Abwählen des Hakens
@@ -57,12 +57,13 @@ import 'testzugang.dart';
 
 class Anmeldedaten {
   static const _merken = 'anmeldung.merken';
-  static const _benutzer = 'anmeldung.benutzer';
+  static const _benutzer = 'anmeldung.instanzbenutzer';
   static const _instanzadresse = 'anmeldung.instanzadresse';
   static const _passwort = 'anmeldung.passwort';
 
   /// Schlüssel älterer Versionen: nie gelesen, nur beim Speichern und Löschen
   /// entfernt (siehe oben).
+  static const _alterBenutzer = 'anmeldung.benutzer';
   static const _alteHerkunft = 'anmeldung.herkunft';
   static const _altesPasswort = 'moodle.passwort';
 
@@ -228,21 +229,36 @@ class Anmeldedaten {
     return (benutzer, passwort);
   }
 
-  static Future<Anmeldedaten> laden({String kennung = Profil.standardKennung, String? adresse}) async {
+  // Lesen und Schreiben je Profil nacheinander: Beim Lesen darf zwischen
+  // Benutzername und Passwort kein anderer Vorgang die Daten ersetzen.
+  static final _speicherVorgaenge = <String, Future<void>>{};
+
+  static Future<T> _nacheinander<T>(String kennung, Future<T> Function() vorgang) async {
+    final ergebnis = (_speicherVorgaenge[kennung] ?? Future<void>.value()).then((_) => vorgang());
+    final fertig = ergebnis.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    _speicherVorgaenge[kennung] = fertig;
+    try {
+      return await ergebnis;
+    } finally {
+      if (identical(_speicherVorgaenge[kennung], fertig)) _speicherVorgaenge.remove(kennung);
+    }
+  }
+
+  static Future<Anmeldedaten> laden({String kennung = Profil.standardKennung, String? adresse}) => _nacheinander(kennung, () async {
     final test = await _testzugang(kennung, adresse);
     if (test != null) return Anmeldedaten(true, test.$1, test.$2);
     final prefs = await SharedPreferences.getInstance();
     final merken = prefs.getBool(_schluessel(_merken, kennung)) ?? false;
     final gespeichert = prefs.getString(_schluessel(_instanzadresse, kennung));
+    final benutzer = prefs.getString(_schluessel(_benutzer, kennung));
     if (!merken) {
       // Haken aus, aber noch etwas im neuen Format: Das ließ eine ältere
       // Version stehen, die nur die alten Schlüssel löscht (0.13). Nur dann
       // wird der sichere Speicher berührt -- sonst fragte unter Linux jeder
       // Start nach dem Schlüsselbund. Ein Fehler hier hält das Laden nicht auf.
-      if (gespeichert != null) {
+      if (gespeichert != null || benutzer != null) {
         try {
-          await _geschrieben(prefs.remove(_schluessel(_instanzadresse, kennung)));
-          await _zugriff(() => _sicher.delete(key: _schluessel(_passwort, kennung)), fehltIstEgal: true);
+          await _neueSchluesselEntfernen(prefs, kennung);
         } catch (_) {}
       }
       return const Anmeldedaten(false, null, null);
@@ -251,7 +267,10 @@ class Anmeldedaten {
     // der gespeicherten Instanzadresse liegt (E7, E40).
     final instanzadresse = gespeichert == null ? null : Instanzadresse.ausEingabe(gespeichert)?.anzeige;
     if (instanzadresse == null || adresse == null || !passtZu(instanzadresse, adresse)) {
-      return Anmeldedaten(true, prefs.getString(_schluessel(_benutzer, kennung)), null, instanzHinweis: instanzHinweisText);
+      return Anmeldedaten(true, benutzer, null, instanzHinweis: instanzHinweisText);
+    }
+    if (benutzer == null || benutzer.trim().isEmpty) {
+      return const Anmeldedaten(true, null, null, instanzHinweis: instanzHinweisText);
     }
     String? passwort;
     String? problem;
@@ -266,12 +285,12 @@ class Anmeldedaten {
     }
     return Anmeldedaten(
       true,
-      prefs.getString(_schluessel(_benutzer, kennung)),
+      benutzer,
       passwort,
       speicherProblem: problem,
       instanzadresse: passwort == null ? null : instanzadresse,
     );
-  }
+  });
 
   // Im Testbetrieb mit Testzugang (testzugang.dart) kommen die Zugangsdaten
   // aus der Datei, nicht aus dem Speicher, und das Testprofil trägt oft die
@@ -282,10 +301,12 @@ class Anmeldedaten {
 
   /// Merkt sich den Haken.
   static Future<void> merkenSetzen(bool an, {String kennung = Profil.standardKennung, String? adresse}) async {
+    if (!an) return loeschen(kennung: kennung, adresse: adresse);
     if (_testprofil(kennung, adresse)) return;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_schluessel(_merken, kennung), an);
-    if (!an) await loeschen(kennung: kennung, adresse: adresse);
+    await _nacheinander(kennung, () async {
+      final prefs = await SharedPreferences.getInstance();
+      await _geschrieben(prefs.setBool(_schluessel(_merken, kennung), true));
+    });
   }
 
   /// Nach erfolgreicher Anmeldung, nur mit gesetztem Haken
@@ -295,44 +316,49 @@ class Anmeldedaten {
   /// Zuordnung des Testzugangs. Ist [instanzadresse] keine https-Adresse einer
   /// Instanz, wird sie nicht gespeichert, und das Passwort lässt sich nie lesen.
   static Future<void> speichern(String benutzer, String passwort,
-      {String kennung = Profil.standardKennung, String? adresse, required String instanzadresse}) async {
+      {String kennung = Profil.standardKennung, String? adresse, required String instanzadresse}) => _nacheinander(kennung, () async {
     if (_testprofil(kennung, adresse)) return;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_schluessel(_merken, kennung), true);
-    await prefs.setString(_schluessel(_benutzer, kennung), benutzer);
-    // Reihenfolge: erst die alte Instanzadresse weg, dann das Passwort, dann
-    // die neue. Bricht es dazwischen ab, steht ein Passwort ohne
-    // Instanzadresse da und wird nicht verwendet – nie eins mit der
-    // Instanzadresse einer anderen Instanz.
-    await prefs.remove(_schluessel(_instanzadresse, kennung));
+    // Die Instanzadresse gibt das Paar zum Lesen frei. Erst entfernen,
+    // dann Benutzername und Passwort erneuern, zuletzt die Adresse schreiben.
+    await _geschrieben(prefs.remove(_schluessel(_instanzadresse, kennung)));
+    await _geschrieben(prefs.setBool(_schluessel(_merken, kennung), true));
     await _alteSchluesselEntfernen(prefs, kennung);
+    await _geschrieben(prefs.setString(_schluessel(_benutzer, kennung), benutzer));
     await _zugriff(() => _sicher.write(key: _schluessel(_passwort, kennung), value: passwort));
     final neu = Instanzadresse.ausEingabe(instanzadresse)?.anzeige;
-    if (neu != null) await prefs.setString(_schluessel(_instanzadresse, kennung), neu);
-  }
+    if (neu != null) {
+      await _geschrieben(prefs.setString(_schluessel(_instanzadresse, kennung), neu));
+    }
+  });
 
-  /// Entfernt Benutzername und Passwort ausdrücklich -- shared_preferences
-  /// kennt kein „auf null setzen", remove ist genau das.
-  static Future<void> loeschen({String kennung = Profil.standardKennung, String? adresse}) async {
+  /// Entfernt Benutzername und Passwort ausdrücklich.
+  static Future<void> loeschen({String kennung = Profil.standardKennung, String? adresse}) =>
+      _nacheinander(kennung, () async {
     if (_testprofil(kennung, adresse)) return;
     final prefs = await SharedPreferences.getInstance();
     await _geschrieben(prefs.setBool(_schluessel(_merken, kennung), false));
-    await _geschrieben(prefs.remove(_schluessel(_benutzer, kennung)));
-    await _geschrieben(prefs.remove(_schluessel(_instanzadresse, kennung)));
-    await _zugriff(() => _sicher.delete(key: _schluessel(_passwort, kennung)), fehltIstEgal: true);
+    await _neueSchluesselEntfernen(prefs, kennung);
     await _alteSchluesselEntfernen(prefs, kennung);
+  });
+
+  static Future<void> _neueSchluesselEntfernen(SharedPreferences prefs, String kennung) async {
+    // Bleibt das Passwort liegen, muss der nächste Start erneut aufräumen.
+    await _zugriff(() => _sicher.delete(key: _schluessel(_passwort, kennung)), fehltIstEgal: true);
+    await _geschrieben(prefs.remove(_schluessel(_instanzadresse, kennung)));
+    await _geschrieben(prefs.remove(_schluessel(_benutzer, kennung)));
   }
 
   /// Räumt die Schlüssel älterer Versionen weg (siehe oben): gelesen werden
   /// sie nie, so gibt es je Profil genau ein gespeichertes Passwort.
   static Future<void> _alteSchluesselEntfernen(SharedPreferences prefs, String kennung) async {
+    await _geschrieben(prefs.remove(_schluessel(_alterBenutzer, kennung)));
     await _geschrieben(prefs.remove(_schluessel(_alteHerkunft, kennung)));
     await _zugriff(() => _sicher.delete(key: _schluessel(_altesPasswort, kennung)), fehltIstEgal: true);
   }
 
   /// shared_preferences meldet eine Datei, die sich nicht schreiben lässt, oft
-  /// nur mit false. Beim Löschen ist das ein Fehler: Sonst gälte als gelöscht,
-  /// was beim nächsten Start wieder da ist.
+  /// nur mit false. Der Vorgang muss dann als Fehler gemeldet werden.
   static Future<void> _geschrieben(Future<bool> vorgang) async {
     if (!await vorgang) throw const FileSystemException('Einstellungen nicht geschrieben');
   }
@@ -343,8 +369,9 @@ class Anmeldedaten {
   /// Passwort meldet weder der Start noch ein Profilwechsel von selbst an --
   /// sonst erzeugte jeder weitere Versuch mit dem veralteten Passwort einen
   /// Fehlversuch mehr, bis Moodle das Konto sperrt.
-  static Future<void> passwortVerwerfen({String kennung = Profil.standardKennung, String? adresse}) async {
+  static Future<void> passwortVerwerfen({String kennung = Profil.standardKennung, String? adresse}) =>
+      _nacheinander(kennung, () async {
     if (_testprofil(kennung, adresse)) return;
     await _zugriff(() => _sicher.delete(key: _schluessel(_passwort, kennung)), fehltIstEgal: true);
-  }
+  });
 }

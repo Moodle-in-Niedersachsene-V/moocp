@@ -189,7 +189,7 @@ void schluesselbundTests() {
       aufrufe.clear();
       SharedPreferences.setMockInitialValues({
         'anmeldung.merken': true,
-        'anmeldung.benutzer': 'e.mustermann',
+        'anmeldung.instanzbenutzer': 'e.mustermann',
         'anmeldung.instanzadresse': 'https://moodle.schule.example',
       });
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(

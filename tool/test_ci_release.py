@@ -307,31 +307,6 @@ class PubspecTest(unittest.TestCase):
                          r'^\d+\.\d+\.\d+$')
 
 
-def goes_to_main(env):
-    """Ob dieser CI-Lauf einen Stand prüft, der auf `main` liegt oder dorthin soll."""
-    return env.get('GITHUB_BASE_REF') == 'main' or env.get('GITHUB_REF') == 'refs/heads/main'
-
-
-class MainVersionTest(unittest.TestCase):
-    def test_pull_request_to_main_and_push_to_main_are_checked(self):
-        self.assertTrue(goes_to_main({'GITHUB_BASE_REF': 'main', 'GITHUB_REF': 'refs/pull/1/merge'}))
-        self.assertTrue(goes_to_main({'GITHUB_REF': 'refs/heads/main'}))
-
-    def test_release_branches_tags_and_local_runs_are_not_checked(self):
-        for env in [{'GITHUB_BASE_REF': 'release/0.13', 'GITHUB_REF': 'refs/pull/1/merge'},
-                    {'GITHUB_REF': 'refs/heads/release/0.13'}, {'GITHUB_REF': 'refs/tags/v0.13.1'}, {}]:
-            with self.subTest(env=env):
-                self.assertFalse(goes_to_main(env))
-
-    @unittest.skipUnless(goes_to_main(os.environ), 'nur in der CI für main')
-    def test_main_carries_the_next_minor_version(self):
-        version = ci_release.read_pubspec_version(str(Path(__file__).parent.parent / 'pubspec.yaml'))
-        self.assertTrue(version.endswith('.0'), (
-            f'pubspec.yaml trägt {version}: `main` führt die nächste Nebenversion (x.y.0). '
-            'Ein Fix ändert die Version auf `main` nicht: Zu den Testern kommt er mit einer Nightly, '
-            'zu den stabilen Nutzern als Hotfix auf release/x.y (CONTRIBUTING.md, „Hotfixes“).'))
-
-
 class ChangelogTest(unittest.TestCase):
     TEXT = '# Changelog\n\n## 0.13.0\n- Neu: eins.\n- Fix: zwei.\n\n## 0.12.0\n- alt\n'
 

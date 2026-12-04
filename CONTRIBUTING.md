@@ -118,7 +118,7 @@ A nightly is the current state of `main`. GitHub Actions builds and publishes it
 | A fix reaches stable users | merge it to `main`, then a [hotfix](#hotfixes) on `release/x.y`, which gets `x.y.1` | unchanged |
 | A new stable version | promote a nightly ([Stable](#stable)) | the release workflow opens the PR that raises it |
 
-A request for a "bugfix release" means one of the first two rows. Skipping a minor version is a deliberate decision in a PR of its own and goes to the next `x.y.0`. CI rejects a patch version on `main`, and the workflow does not publish a nightly of one: it could never become stable.
+A request for a "bugfix release" means one of the first two rows. Skipping a minor version is a deliberate decision in a PR of its own and goes to the next `x.y.0`. The number in `pubspec.yaml` only takes effect when a release is built from it, so it is checked there: the release workflow does not publish a nightly of a patch version, because it could never become stable.
 
 Testers report problems with the issue template for nightlies; such issues get the label `nightly`.
 

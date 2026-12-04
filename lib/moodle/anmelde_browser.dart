@@ -4,10 +4,12 @@
 // Anbieters selbst. Die App sieht nur, wohin der Browser oben im Fenster
 // navigiert, und liest am Ende die Cookies der Instanz.
 //
-// Die Schnittstelle ist unabhängig vom Hersteller ([AnmeldeBrowser]); die
-// erste Umsetzung (anmelde_browser_chrome.dart) steuert Edge oder Chrome über dieselbe Pipe wie der Browser
-// der Bildschirmfotos (E18, E28), nie über einen Port. Ein anderer Browser
-// (Firefox) braucht nur eine zweite Umsetzung.
+// Die Schnittstelle ist unabhängig vom Hersteller ([AnmeldeBrowser]) und
+// beschreibt, was die Anmeldung vom Browser braucht. Umgesetzt ist sie auf dem
+// gesteuerten Browser (anmelde_browser_gesteuert.dart), wie die
+// Bildschirmfotos: gleiche Wahl, gleicher Start, über die Pipe, nie über einen
+// Port (E18, E28). Ein anderer Browser (Firefox) braucht keine zweite
+// Anmeldung, sondern einen Adapter (browser_adapter.dart).
 //
 // Anders als bei den Bildschirmfotos hält die App hier keine Anfrage an: Wohin
 // die Seiten des Anbieters laden, ist vorab nicht bekannt, und der Browser

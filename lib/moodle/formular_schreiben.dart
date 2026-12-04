@@ -579,11 +579,14 @@ class FormularAbgelehnt extends MoodleFehler {
 
 /// Sendet das Formular mit „Speichern" (bei Aktivitäten „Speichern und zum
 /// Kurs", das es bei jedem Typ gibt). Erfolg ist eine Umleitung; sonst
-/// sammelt die Meldung Moodles Hinweise aus dem Formular.
+/// sammelt die Meldung Moodles Hinweise aus dem Formular. Ist [pruefformular]
+/// gesetzt, belegen nur HTTP 403 oder Feldfehler in genau diesem Moodle-Formular
+/// eine Ablehnung.
 Future<Antwort> absenden(
   MoodleZugang moodle,
   Formular f, {
   List<String> knoepfe = const ['submitbutton2', 'submitbutton'],
+  String? pruefformular,
 }) async {
   final felder = [...f.felder];
   final knopf = knoepfe
@@ -603,6 +606,15 @@ Future<Antwort> absenden(
   final antwort = await moodle.senden(f.aktion, felder);
   if (moodle.umleitungsziel(antwort) != null) return antwort;
   final d = html_parser.parse(antwort.text);
+  if (pruefformular != null && antwort.status != 403) {
+    final formular = d.querySelectorAll('form.mform').where(
+      (f) => f.querySelector('input[type="hidden"][name="$pruefformular"]') != null,
+    ).firstOrNull;
+    final feldfehler = formular?.querySelectorAll('.fitem.has-danger .invalid-feedback[id^="id_error_"]');
+    if (antwort.status != 200 || feldfehler == null || !feldfehler.any((e) => e.text.trim().isNotEmpty)) {
+      throw MoodleFehler('Moodle antwortete beim Speichern mit HTTP ${antwort.status}. Der Schreibausgang ist unklar.');
+    }
+  }
   // Jede Meldung mit dem Feld, zu dem sie gehört -- „Erforderlich" allein
   // sagt nicht, was fehlt.
   final meldungen = <String>{};
@@ -1386,6 +1398,9 @@ String _was(Formularziel z, Formular f) => switch (z.art) {
   Zielart.buchkapitel => 'Buchkapitel',
   Zielart.frage => 'Frage (${f.modul ?? "?"})',
   Zielart.kategorie => 'Kategorie',
+  Zielart.inhalt => 'Inhalt einer Aktivität',
+  Zielart.gruppierungen => 'Gruppierungen',
+  Zielart.stackVarianten => 'STACK-Varianten',
 };
 
 /// Eine vorbereitete Änderung an einem gelesenen Ordner: gegen den Stand in
@@ -1448,9 +1463,9 @@ class Aenderung {
   /// bei Abschnitt und Frage. Danach richtet sich, ob die Änderung noch der
   /// Arbeitssitzung gehört ([fuellenAb]).
   int? get cmid => switch (ziel.art) {
-    Zielart.aktivitaet => ziel.id,
+    Zielart.aktivitaet || Zielart.inhalt => ziel.id,
     Zielart.buchkapitel => ziel.cmid,
-    Zielart.abschnitt || Zielart.frage || Zielart.kategorie => null,
+    Zielart.abschnitt || Zielart.frage || Zielart.kategorie || Zielart.gruppierungen || Zielart.stackVarianten => null,
   };
 
   String kopf({bool mitKurs = true}) =>
@@ -2268,11 +2283,16 @@ Future<String> aendernStatus(
           ab: Bestaetigungen.keine,
         ));
         if (!frei) return '${v.hinweis}\n$befund\nDie Lehrkraft hat die Sperre bestehen lassen.';
-        v.verwerfen();
+        // Aufgehoben, nicht verworfen: Der Ausgang bleibt unklar.
+        sperreAufheben(moodle, vorgang);
         return 'Vorgang $vorgang: Sperre auf Entscheidung der Lehrkraft aufgehoben (verified: false, nichts als gespeichert belegt). '
             'Vor einer weiteren Änderung frisch lesen und planen.';
       }
 
+      // Diese Ziele sind nur Kennungen: nie als Formular anfragen.
+      if (!ziel.hatFormular) {
+        return ungeklaert('Der Stand lässt sich hier nicht prüfen; in Moodle nachsehen: ${ziel.bezeichnung}.');
+      }
       // Ohne Umleitungsziel fehlt bei Fragen die neue Versionsnummer. Die alte
       // Frage zurückzulesen wäre ein falscher Nachweis.
       if (ziel.art == Zielart.frage) {
@@ -2502,7 +2522,7 @@ Future<String> aendernMehrere(
     Zielart.aktivitaet => oben(k.nachCmid[a.ziel.id]?.abschnittId),
     Zielart.abschnitt => oben(a.ziel.id),
     Zielart.buchkapitel => oben(k.nachCmid[a.ziel.cmid]?.abschnittId),
-    Zielart.frage || Zielart.kategorie => null,
+    Zielart.frage || Zielart.kategorie || Zielart.inhalt || Zielart.gruppierungen || Zielart.stackVarianten => null,
   };
   final abschnitte = {for (final a in alle) abschnittVon(a)};
   if (abschnitte.length != 1 || abschnitte.single == null) {

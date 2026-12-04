@@ -1,13 +1,15 @@
 // Der Anmelde-Browser (E41, E18/E28): Wahl des Programms und Zusatzschalter
 // gibt es nur im Testbetrieb, und ein Port für die Fernsteuerung nie.
 import 'package:flutter_test/flutter_test.dart';
-import 'package:moocp/moodle/anmelde_browser_chrome.dart';
+import 'package:moocp/moodle/anmelde_browser_gesteuert.dart';
+import 'package:moocp/moodle/gesteuerter_browser.dart';
+import 'package:moocp/plattform/browser_art.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:moocp/testschalter.dart';
 
 void main() {
-  ChromeAnmeldeBrowserStarter bauen({(String, String)? wahl, List<String> zusatz = const []}) =>
-      ChromeAnmeldeBrowserStarter(
+  GesteuerterAnmeldeStarter bauen({BrowserWahl? wahl, List<String> zusatz = const []}) =>
+      GesteuerterAnmeldeStarter(
         arbeitsordner: '/nirgends',
         protokoll: Protokoll(),
         browserWahl: wahl,
@@ -17,12 +19,12 @@ void main() {
   tearDown(() => testbetriebFuerTestsSetzen(true));
 
   test('im Testbetrieb sind Browserwahl und Zusatzschalter möglich', () {
-    expect(() => bauen(wahl: ('Chrome', '/x/chrome'), zusatz: const ['--no-sandbox']), returnsNormally);
+    expect(() => bauen(wahl: BrowserWahl(BrowserArt.chrome, '/x/chrome'), zusatz: const ['--no-sandbox']), returnsNormally);
   });
 
   test('außerhalb des Testbetriebs werfen Browserwahl und Zusatzschalter', () {
     testbetriebFuerTestsSetzen(false);
-    expect(() => bauen(wahl: ('Chrome', '/x/chrome')), throwsStateError);
+    expect(() => bauen(wahl: BrowserWahl(BrowserArt.chrome, '/x/chrome')), throwsStateError);
     expect(() => bauen(zusatz: const ['--no-sandbox']), throwsStateError);
     expect(() => bauen(), returnsNormally);
   });

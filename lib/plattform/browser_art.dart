@@ -1,0 +1,152 @@
+// Eine Browserart an einer Stelle: Name, Protokoll der Fernsteuerung, Schalter,
+// Richtlinie, wo das Programm je System liegt und ihr Rang in der Suche. Eine
+// neue Art kommt hier dazu; wie ein System danach sucht, steht in
+// browser_suche.dart, wie die App ein Protokoll spricht, in seinem Adapter
+// (lib/moodle/cdp_adapter.dart).
+
+/// Wie die App einen Browser fernsteuert. Je Protokoll gibt es einen Adapter
+/// (lib/moodle/browser_adapter.dart).
+enum BrowserProtokoll {
+  /// DevTools-Protokoll über die Pipe des Browsers, nie über einen Port
+  /// (E6, E18, E28).
+  cdp,
+}
+
+/// Wofür ein Browser gestartet wird.
+enum BrowserZweck {
+  /// Bildschirmfotos (E18): immer ohne Fenster.
+  aufnahme,
+
+  /// SSO-Anmeldung (E41): sichtbar, die Lehrkraft arbeitet in dem Fenster.
+  anmeldung,
+}
+
+/// Fenster eines Bildschirmfotos in CSS-Pixeln: Moodle zeigt dabei das Layout
+/// eines Bildschirms, nicht das eines Telefons.
+const int aufnahmeBreite = 1280, aufnahmeHoehe = 900;
+
+/// Wo ein Browser unter Windows liegt: Name der exe (App Paths der
+/// Registrierung), Ordner unter den Programmordnern und Schlüssel seiner
+/// Richtlinien.
+typedef WindowsOrt = ({String exe, List<String> ordner, String richtlinien});
+
+/// Wo ein Browser unter macOS liegt: Name von Programmbündel und Programm, und
+/// die Domäne seiner verwalteten Einstellungen.
+typedef MacOrt = ({String app, String domaene});
+
+/// Wo ein Browser unter Linux liegt: die Namen im Suchpfad und die Ordner mit
+/// verwalteten Richtlinien.
+typedef LinuxOrt = ({List<String> namen, List<String> richtlinien});
+
+/// Ob [schalter] die Fernsteuerung anders öffnet als über die Pipe (ein Port
+/// oder seine Adresse). Ein Port erreichte jedes Konto des Rechners (E18);
+/// solche Schalter nimmt die App über keinen Weg an, auch nicht im Test.
+bool fernsteuerungOhnePipe(String schalter) =>
+    schalter.startsWith('--remote-debugging-') && schalter.split('=').first != '--remote-debugging-pipe';
+
+/// Eine Browserart, mit der Bildschirmfotos und SSO-Anmeldung laufen. Die
+/// Reihenfolge der Aufzählung ist der Rang in der Suche; eine weitere Art
+/// kommt ans Ende.
+enum BrowserArt {
+  edge(
+    anzeige: 'Microsoft Edge',
+    protokoll: BrowserProtokoll.cdp,
+    richtlinie: 'RemoteDebuggingAllowed',
+    windows: (
+      exe: 'msedge.exe',
+      ordner: ['Microsoft', 'Edge', 'Application'],
+      richtlinien: r'SOFTWARE\Policies\Microsoft\Edge',
+    ),
+    mac: (app: 'Microsoft Edge', domaene: 'com.microsoft.Edge'),
+    linux: (
+      namen: ['microsoft-edge', 'microsoft-edge-stable', 'msedge'],
+      richtlinien: ['/etc/opt/edge/policies/managed'],
+    ),
+  ),
+  chrome(
+    anzeige: 'Google Chrome',
+    protokoll: BrowserProtokoll.cdp,
+    richtlinie: 'RemoteDebuggingAllowed',
+    windows: (
+      exe: 'chrome.exe',
+      ordner: ['Google', 'Chrome', 'Application'],
+      richtlinien: r'SOFTWARE\Policies\Google\Chrome',
+    ),
+    mac: (app: 'Google Chrome', domaene: 'com.google.Chrome'),
+    linux: (
+      namen: ['google-chrome', 'google-chrome-stable', 'chrome'],
+      richtlinien: ['/etc/opt/chrome/policies/managed'],
+    ),
+  ),
+
+  /// Unter Windows nicht gesucht.
+  chromium(
+    anzeige: 'Chromium',
+    protokoll: BrowserProtokoll.cdp,
+    richtlinie: 'RemoteDebuggingAllowed',
+    windows: null,
+    mac: (app: 'Chromium', domaene: 'org.chromium.Chromium'),
+    linux: (
+      namen: ['chromium', 'chromium-browser'],
+      richtlinien: ['/etc/chromium/policies/managed'],
+    ),
+  );
+
+  const BrowserArt({
+    required this.anzeige,
+    required this.protokoll,
+    required this.richtlinie,
+    required this.windows,
+    required this.mac,
+    required this.linux,
+  });
+
+  /// Der Name, wie ihn die Lehrkraft in Meldungen liest.
+  final String anzeige;
+  final BrowserProtokoll protokoll;
+
+  /// Name der Richtlinie, mit der die Verwaltung die Fernsteuerung abschaltet.
+  final String richtlinie;
+
+  /// null: Auf diesem System gibt es die Art nicht.
+  final WindowsOrt? windows;
+  final MacOrt? mac;
+  final LinuxOrt? linux;
+
+  /// Die Schalter, mit denen die Art für [zweck] startet, mit dem Wegwerf-Profil
+  /// im Ordner [profil]. Nie ein Port: Die Steuerung läuft über die Pipe
+  /// (`--remote-debugging-pipe`, fd 3 und 4). Der Browser startet mit
+  /// about:blank: Die Steuerung steht, bevor eine Seite geladen wird.
+  /// [ohneFenster] gilt nur für die Anmeldung und nur im Integrationstest; ein
+  /// Bildschirmfoto hat nie ein Fenster.
+  List<String> schalter(
+    BrowserZweck zweck, {
+    required String profil,
+    bool ohneFenster = false,
+  }) => switch (protokoll) {
+    BrowserProtokoll.cdp => [
+      if (zweck == BrowserZweck.aufnahme || ohneFenster) '--headless=new',
+      '--remote-debugging-pipe',
+      '--user-data-dir=$profil',
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--disable-extensions',
+      '--disable-sync',
+      '--disable-default-apps',
+      '--disable-component-update',
+      ...switch (zweck) {
+        BrowserZweck.aufnahme => const [
+          '--disable-background-networking',
+          '--mute-audio',
+          '--hide-scrollbars',
+          '--window-size=$aufnahmeBreite,$aufnahmeHoehe',
+        ],
+        BrowserZweck.anmeldung => const [
+          '--password-store=basic',
+          '--window-size=1000,900',
+        ],
+      },
+      'about:blank',
+    ],
+  };
+}

@@ -21,9 +21,11 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/moodle/anmelde_browser.dart';
-import 'package:moocp/moodle/anmelde_browser_chrome.dart';
+import 'package:moocp/moodle/anmelde_browser_gesteuert.dart';
+import 'package:moocp/moodle/gesteuerter_browser.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/moodle/sso_anmeldung.dart';
+import 'package:moocp/plattform/browser_art.dart';
 import 'package:moocp/protokoll.dart';
 
 /// Moodle-Doppel: Anmeldeseite mit einem SSO-Knopf, Sitzungen im Speicher.
@@ -223,21 +225,21 @@ const _klick =
 /// Öffnet den echten Browser und lässt einen „Klick der Lehrkraft" folgen.
 class _MitKlick implements AnmeldeBrowserStarter {
   _MitKlick(this.innen, {this.fensterZu = false});
-  final ChromeAnmeldeBrowserStarter innen;
+  final GesteuerterAnmeldeStarter innen;
 
   /// Statt zu klicken schließt die „Lehrkraft" das Fenster.
   final bool fensterZu;
-  ChromeAnmeldeBrowser? browser;
+  GesteuerterAnmeldeBrowser? browser;
 
   @override
   Future<AnmeldeBrowser> oeffnen(Uri adresse) async {
-    final b = await innen.oeffnen(adresse) as ChromeAnmeldeBrowser;
+    final b = await innen.oeffnen(adresse) as GesteuerterAnmeldeBrowser;
     browser = b;
     unawaited(_warten(b));
     return b;
   }
 
-  Future<void> _warten(ChromeAnmeldeBrowser b) async {
+  Future<void> _warten(GesteuerterAnmeldeBrowser b) async {
     for (var i = 0; i < 300; i++) {
       try {
         final fertig = await b.skriptFuerTest(_klick);
@@ -263,10 +265,10 @@ void main() {
   late _Anbieter anbieter;
   late Protokoll protokoll;
 
-  ChromeAnmeldeBrowserStarter chrome() => ChromeAnmeldeBrowserStarter(
+  GesteuerterAnmeldeStarter chrome() => GesteuerterAnmeldeStarter(
     arbeitsordner: ordner.path,
     protokoll: protokoll,
-    browserWahl: ('Chrome', browser!),
+    browserWahl: BrowserWahl(BrowserArt.chrome, browser!),
     ohneFenster: true,
     zusatzArgumente: const ['--no-sandbox'],
   );

@@ -1,11 +1,10 @@
-// Wie der Browser der Bildschirmfotos gestartet wird und wie die App mit ihm
-// spricht: über eine Pipe, die nur der Browser und die App kennen
-// (--remote-debugging-pipe), nie über einen Port. Ein Port auf 127.0.0.1
-// erreicht jedes Konto des Rechners; eine Pipe gehört den beiden Prozessen,
-// die sie erben (E18, E28).
+// Wie ein Browser der App gestartet wird und wie die App mit ihm spricht: über
+// eine Pipe, die nur der Browser und die App kennen (--remote-debugging-pipe),
+// nie über einen Port. Ein Port auf 127.0.0.1 erreicht jedes Konto des
+// Rechners; eine Pipe gehört den beiden Prozessen, die sie erben (E18, E28).
 //
-// Der Kern (lib/moodle/bildschirmfoto.dart) kennt nur diese Schnittstelle; die
-// Umsetzungen stehen in browser_unix.dart (Linux, Mac) und
+// Der gesteuerte Browser (lib/moodle/gesteuerter_browser.dart) kennt nur diese
+// Schnittstelle; die Umsetzungen stehen in browser_unix.dart (Linux, Mac) und
 // browser_windows.dart. Tests setzen einen nachgebauten Browser ein.
 
 import 'dart:async';
@@ -25,7 +24,7 @@ abstract interface class BrowserProzess {
 
   /// Erfüllt sich mit dem Ende des gestarteten Prozesses. Edge startet sich
   /// bisweilen neu und läuft in einem anderen weiter; das Ende heißt dann
-  /// nicht, dass der Browser weg ist (bildschirmfoto.dart, _beenden).
+  /// nicht, dass der Browser weg ist (gesteuerter_browser.dart, schliessen).
   Future<int> get beendet;
 
   /// Beendet den gestarteten Prozess hart, unter Windows samt seinen Kindern,
@@ -40,8 +39,8 @@ abstract interface class BrowserStarter {
   /// Verknüpfung): Dort liegt auch die Pipe.
   Future<Directory> profilAnlegen(String arbeitsordner);
 
-  /// Startet [programm] mit [argumente] (ohne Pipe-Schalter, den setzt die
-  /// Umsetzung nicht, er steht schon in [argumente]) und dem Profil [profil]
+  /// Startet [programm] mit [argumente] (den Pipe-Schalter setzt die
+  /// Umsetzung nicht, er steht schon in [argumente], browser_art.dart) und dem Profil [profil]
   /// aus [profilAnlegen]. Scheitert mit [BrowserStartFehler], wenn der
   /// Browser nicht startet oder den Kanal nicht öffnet.
   Future<BrowserProzess> starten(
@@ -58,28 +57,6 @@ class BrowserStartFehler implements Exception {
   @override
   String toString() => meldung;
 }
-
-/// Die Schalter des Browsers für ein Bildschirmfoto. Nie ein Port: Die
-/// Steuerung läuft über die Pipe (`--remote-debugging-pipe`, fd 3 und 4).
-List<String> browserArgumente({
-  required Directory profil,
-  required int breite,
-}) => [
-  '--headless=new',
-  '--remote-debugging-pipe',
-  '--user-data-dir=${profil.path}',
-  '--no-first-run',
-  '--no-default-browser-check',
-  '--disable-extensions',
-  '--disable-sync',
-  '--disable-background-networking',
-  '--disable-component-update',
-  '--disable-default-apps',
-  '--mute-audio',
-  '--hide-scrollbars',
-  '--window-size=$breite,900',
-  'about:blank',
-];
 
 /// Führt [aufbau] aus; scheitert es, läuft [aufraeumen] (beendet, was schon
 /// läuft, und schließt Handles), und der Fehler geht weiter. Für den Aufbau

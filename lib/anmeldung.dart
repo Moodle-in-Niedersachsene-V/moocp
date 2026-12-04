@@ -5,6 +5,7 @@ import 'freigabe.dart';
 import 'mcp/kanal.dart';
 import 'mcp/mcp_dienst.dart';
 import 'moodle/moodle_zugang.dart';
+import 'plattform/linux_schluesselbund.dart';
 import 'profil.dart';
 import 'protokoll.dart';
 import 'testschalter.dart';
@@ -156,6 +157,41 @@ Future<void> gespeicherteAnmeldedatenFuerSsoLoeschen(Profil profil, Protokoll pr
   protokoll.eintrag(Art.anmeldung, 'Gespeicherte Anmeldedaten gelöscht (Anmeldung im Browser)');
 }
 
+/// Der Wechsel eines Profils auf die Anmeldung über die Moodle-Seite: erst
+/// löschen, dann [umstellen] (die Anmeldeart setzen und speichern).
+/// Andersherum bliebe bei einem Abbruch dazwischen ein SSO-Profil mit
+/// gespeichertem Passwort, das nach der Rückkehr zu Benutzername und Passwort
+/// wieder gelesen würde (E7, E41).
+///
+/// Scheitert das Löschen, wird nicht umgestellt und [sitzungBeenden] beendet
+/// eine schon gelungene Anmeldung im Browser: In einem Passwort-Profil böte die
+/// App nach ihrem Ablauf keine neue an. Liefert dann den Hinweis für die
+/// Lehrkraft, sonst null.
+Future<String?> aufSsoWechseln(
+  Profil profil,
+  Protokoll protokoll, {
+  required Future<void> Function() umstellen,
+  Future<void> Function()? sitzungBeenden,
+}) async {
+  try {
+    await gespeicherteAnmeldedatenFuerSsoLoeschen(profil, protokoll);
+  } catch (e) {
+    protokoll.eintrag(
+      Art.fehler,
+      'Gespeicherte Anmeldedaten nicht gelöscht (${e.runtimeType}): Anmeldeart nicht gewechselt',
+    );
+    await sitzungBeenden?.call();
+    return [
+      'Die gespeicherten Anmeldedaten ließen sich nicht löschen; die Anmeldeart bleibt '
+          '„Benutzername und Passwort“.',
+      if (sitzungBeenden != null) 'Sie sind wieder abgemeldet.',
+      if (e is SchluesselbundFehler) e.meldung,
+    ].join(' ');
+  }
+  await umstellen();
+  return null;
+}
+
 /// Meldet beim Start die Profile an, die nicht das sichtbare sind ([sichtbar]
 /// meldet main.dart selbst an, mit den Feldern im Fenster): jedes mit Haken und
 /// gespeicherten Anmeldedaten (E7, E32). Sonst wären sie erst erreichbar,
@@ -256,25 +292,46 @@ Future<Future<void> Function()?> anmeldenUndBinden({
   return () => Anmeldedaten.speichern(benutzer, passwort, kennung: kennung, adresse: adresse, wurzel: wurzel);
 }
 
-/// Meldet gebundene Debug-Testprofile unabhängig von der sichtbaren Auswahl an.
+/// Ob der Start im Testbetrieb dieses Profil mit seinem Testzugang anmeldet:
+/// gebunden und kein SSO-Profil. Ein SSO-Profil meldet nie von selbst an
+/// (E41) -- sonst ginge das Passwort aus der Zugangsdatei an das
+/// Moodle-Formular neben den Anbietern. main.dart behandelt es als sichtbares
+/// Profil wie im normalen Start.
+bool testanmeldungBeimStart(Profil profil, Testzugang? zugang) =>
+    zugang != null && profil.anmeldeart != Anmeldeart.sso;
+
+/// Meldet gebundene Debug-Testprofile unabhängig von der sichtbaren Auswahl an,
+/// SSO-Profile ausgenommen ([testanmeldungBeimStart]).
 /// Ohne den Bauschalter des Testbetriebs (testschalter.dart) tut es nichts.
 Future<void> testprofileStarten(
   List<Instanz> instanzen,
-  Protokoll protokoll,
-) async {
+  Protokoll protokoll, {
+  Testzugang? Function(Profil profil)? testzugang,
+  Future<Anmeldedaten> Function(Profil profil)? laden,
+  Future<void> Function(Instanz instanz, String adresse, String benutzer, String passwort)? anmelden,
+}) async {
   if (!testbetriebAktiv) return;
+  testzugang ??= Testzugang.fuer;
+  laden ??= (p) => Anmeldedaten.laden(kennung: p.kennung, adresse: p.adresse);
+  anmelden ??= (i, adresse, benutzer, passwort) => i.moodle.anmelden(adresse, benutzer, passwort);
   for (final instanz in instanzen) {
     final profil = instanz.dienst.profil;
-    if (Testzugang.fuer(profil) == null) continue;
-    try {
-      final daten = await Anmeldedaten.laden(
-        kennung: profil.kennung,
-        adresse: profil.adresse,
+    final zugang = testzugang(profil);
+    if (zugang == null) continue;
+    if (!testanmeldungBeimStart(profil, zugang)) {
+      protokoll.eintrag(
+        Art.anmeldung,
+        'Testprofil „${profil.name}“: Anmeldung über die Moodle-Seite, keine Anmeldung aus der Zugangsdatei [${profil.kennung}]',
       );
+      continue;
+    }
+    try {
+      final daten = await laden(profil);
       if (daten.benutzer == null || daten.passwort == null) {
         throw StateError('Gebundener Testzugang fehlt');
       }
-      await instanz.moodle.anmelden(
+      await anmelden(
+        instanz,
         profil.adresse,
         daten.benutzer!,
         daten.passwort!,

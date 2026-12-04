@@ -14,7 +14,7 @@
 //   - Zeichnungen in STACK-Fragen (JSXGraph) laufen in einem abgeschotteten
 //     Rahmen ohne eigene Herkunft und holen ihre Skripte aus corsscripts/ von
 //     STACK ([stackSkriptDatei]). Ohne Access-Control-Allow-Origin lädt der
-//     Rahmen die Module nicht; bildschirmfoto.dart setzt die Kopfzeile für
+//     Rahmen die Module nicht; browser_entscheidung.dart setzt die Kopfzeile für
 //     genau diese Antworten.
 //   - Alles andere wird gesperrt. Eine gesperrte Hintergrundabfrage
 //     hinterlässt höchstens eine Lücke auf der Seite.
@@ -115,7 +115,7 @@ final RegExp _statisch = RegExp(
   r'|pluginfile\.php/\d+/)',
 );
 
-/// Der Grund für Dateien aus corsscripts/ von STACK; bildschirmfoto.dart
+/// Der Grund für Dateien aus corsscripts/ von STACK; browser_entscheidung.dart
 /// erkennt daran die Antworten, die Access-Control-Allow-Origin brauchen.
 const stackSkript = 'STACK-Skript';
 

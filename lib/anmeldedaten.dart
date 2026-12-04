@@ -345,11 +345,18 @@ class Anmeldedaten {
   static Future<void> loeschen({String kennung = Profil.standardKennung, String? adresse}) async {
     if (_testprofil(kennung, adresse)) return;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_schluessel(_merken, kennung), false);
-    await prefs.remove(_schluessel(_benutzer, kennung));
-    await prefs.remove(_schluessel(_herkunft, kennung));
-    await prefs.remove(_schluessel(_wwwroot, kennung));
+    await _geschrieben(prefs.setBool(_schluessel(_merken, kennung), false));
+    await _geschrieben(prefs.remove(_schluessel(_benutzer, kennung)));
+    await _geschrieben(prefs.remove(_schluessel(_herkunft, kennung)));
+    await _geschrieben(prefs.remove(_schluessel(_wwwroot, kennung)));
     await _zugriff(() => _sicher.delete(key: _schluessel(_passwort, kennung)), fehltIstEgal: true);
+  }
+
+  /// shared_preferences meldet eine Datei, die sich nicht schreiben lässt, oft
+  /// nur mit false. Beim Löschen ist das ein Fehler: Sonst gälte als gelöscht,
+  /// was beim nächsten Start wieder da ist.
+  static Future<void> _geschrieben(Future<bool> vorgang) async {
+    if (!await vorgang) throw const FileSystemException('Einstellungen nicht geschrieben');
   }
 
   /// Verwirft nur das Passwort, nachdem Moodle es abgelehnt hat (E7). Haken

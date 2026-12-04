@@ -1,14 +1,11 @@
 // Welche Cookies der Anmelde-Browser der App gibt (E41): nur die, die der
 // Browser an den Rechner der Instanz sendet, nie die eines Anbieters.
 import 'package:flutter_test/flutter_test.dart';
-import 'package:moocp/moodle/anmelde_browser_chrome.dart';
+import 'package:moocp/moodle/browser_adapter.dart';
+import 'package:moocp/moodle/gesteuerter_browser.dart';
 
 void main() {
-  Map<String, Object?> cookie(String name, String domain) => {
-    'name': name,
-    'value': 'w-$name',
-    'domain': domain,
-  };
+  BrowserCookie cookie(String name, String domain) => (name: name, wert: 'w-$name', domain: domain);
 
   test(
     'Cookie des Rechners, Cookie der Elternzone, Cookie eines anderen Rechners',

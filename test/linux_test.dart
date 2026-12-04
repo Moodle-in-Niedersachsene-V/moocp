@@ -11,9 +11,10 @@ import 'package:moocp/arbeitsordner.dart';
 import 'package:moocp/plattform/privater_ordner.dart';
 import 'package:moocp/einrichtung.dart';
 import 'package:moocp/einstellungen_ort.dart';
+import 'package:moocp/plattform/browser_art.dart';
+import 'package:moocp/plattform/browser_suche.dart';
 import 'package:moocp/plattform/linux.dart';
 import 'package:moocp/plattform/linux_schluesselbund.dart';
-import 'package:moocp/plattform/plattform.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -67,7 +68,7 @@ void main() {
     test('Chromium und Chrome werden im Suchpfad gefunden, Edge fehlt', () async {
       programm('chromium');
       programm('google-chrome-stable');
-      final b = LinuxBrowser(pfad: [p.join(tmp.path, 'bin')]);
+      final b = LinuxBrowserSuche(pfad: [p.join(tmp.path, 'bin')]);
       expect(await b.programm(BrowserArt.chromium), p.join(tmp.path, 'bin', 'chromium'));
       expect(await b.programm(BrowserArt.chrome), p.join(tmp.path, 'bin', 'google-chrome-stable'));
       expect(await b.programm(BrowserArt.edge), isNull);
@@ -76,7 +77,7 @@ void main() {
     test('Richtlinie RemoteDebuggingAllowed=false verbietet die Fernsteuerung', () async {
       final ordner = Directory(p.join(tmp.path, 'managed'))..createSync();
       File(p.join(ordner.path, 'a.json')).writeAsStringSync(jsonEncode({'RemoteDebuggingAllowed': false}));
-      final b = LinuxBrowser(pfad: const [], richtlinien: [ordner.path]);
+      final b = LinuxBrowserSuche(pfad: const [], richtlinien: [ordner.path]);
       expect(await b.fernsteuerungVerboten(BrowserArt.chrome), isTrue);
     });
 
@@ -84,13 +85,13 @@ void main() {
       final ordner = Directory(p.join(tmp.path, 'managed'))..createSync();
       File(p.join(ordner.path, 'a.json')).writeAsStringSync(jsonEncode({'HomepageLocation': 'x'}));
       File(p.join(ordner.path, 'b.json')).writeAsStringSync('{kaputt');
-      expect(await LinuxBrowser(pfad: const [], richtlinien: [ordner.path]).fernsteuerungVerboten(BrowserArt.chrome), isFalse);
-      expect(await LinuxBrowser(pfad: const [], richtlinien: [p.join(tmp.path, 'fehlt')]).fernsteuerungVerboten(BrowserArt.chrome), isFalse);
+      expect(await LinuxBrowserSuche(pfad: const [], richtlinien: [ordner.path]).fernsteuerungVerboten(BrowserArt.chrome), isFalse);
+      expect(await LinuxBrowserSuche(pfad: const [], richtlinien: [p.join(tmp.path, 'fehlt')]).fernsteuerungVerboten(BrowserArt.chrome), isFalse);
     });
 
     test('prozesseBeenden lässt fremde Prozesse in Ruhe', () async {
       final profil = Directory(p.join(tmp.path, 'profil-ohne-prozess'));
-      expect(await LinuxBrowser(pfad: const []).prozesseBeenden(profil, 'chromium'), 0);
+      expect(await LinuxProzesse().prozesseBeenden(profil, 'chromium'), 0);
     });
   }, skip: Platform.isWindows ? 'ps und kill gibt es unter Windows nicht' : null);
 

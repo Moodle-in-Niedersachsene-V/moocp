@@ -88,6 +88,11 @@ Das Feld in der Titelzeile der App, in dem die Lehrkraft die Stufe der Freigaben
 _Englisch_: approval level
 _Nicht zu verwechseln mit_: Freigabe (der einzelne Dialog).
 
+**Schreibvorgang**
+Der Ablauf, den ein einzelnes Schreiben in Moodle durchläuft, von der Namensprüfung bis zur Antwort an die KI: Freigabe, erneutes Lesen, Senden, Einordnen eines Fehlers und Zurücklesen. Bleibt der Ausgang unklar, sperrt er weitere Änderungen am selben Objekt.
+_Englisch_: write operation
+_Nicht zu verwechseln mit_: Freigabe (nur die Entscheidung der Lehrkraft darin).
+
 **Rückfrage**
 Eine Klärung vor dem Schreiben, wenn der Auftrag unklar ist (Ziel unklar, Wiederherstellung in einen bestehenden Kurs, Dateien mit möglichen Nutzerdaten, eine fehlende Gruppierung). Sie kommt auf jeder Stufe und ist keine Freigabe.
 _Englisch_: clarification
@@ -145,6 +150,11 @@ _Englisch_: log
 Eine Aufnahme nur des Inhalts einer Seite, wie sie im Browser aussieht, als Bilddatei im Arbeitsordner. Jedes Bild braucht eine eigene Freigabe.
 _Englisch_: screenshot
 _Nicht zu verwechseln mit_: einem Bildschirmfoto des ganzen Rechners oder der App.
+
+**Gesteuerter Browser**
+Ein Browser, den die App selbst mit einem Wegwerf-Profil startet, fernsteuert und danach samt Profil wieder beseitigt, für Bildschirmfotos und für die SSO-Anmeldung. Die Browserart (etwa Edge, Chrome, Chromium) bestimmt Programm, Schalter und Protokoll der Fernsteuerung.
+_Englisch_: controlled browser
+_Nicht zu verwechseln mit_: dem Browser, in dem die Lehrkraft sonst arbeitet, oder einem, den ein KI-Werkzeug mitbringt.
 
 **Einrichtung**
 Der Vorgang, mit dem die App die KI-Werkzeuge für Moodle einrichtet: Verbindung und Skills. Er läuft beim Start, wenn etwas fehlt, und lässt sich über die Titelzeile erneut öffnen.

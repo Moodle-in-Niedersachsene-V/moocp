@@ -85,6 +85,9 @@ so weit ausbauen lassen, dass sie sich DSGVO-seitig begründen lässt.
 
 Das fachliche Wissen – wie Testfragen Können prüfen statt Auswendiggelerntes, wie Quellen angegeben werden, wie ein Blatt auch auf Papier taugt – steckt in **Skills**, die das KI-Werkzeug dazu lädt: `moodle` für Kurse und `moodle-fragen` für Fragen und Tests. Für berufsbildende Schulen gibt es zusätzlich `lernsituation`: Lernsituationen mit SchuCu-Tabelle, Lehrerhandreichung, Arbeits- und Informationsblättern entwerfen – dazu Board, Wiki, Test und was sonst zum Ablauf passt – und in den Kurs bringen. Wer ihn braucht, setzt beim Einrichten einen Haken.
 
+**Vortragsfolien:** [Aufbau und Ziele von moocp](https://github.com/Moodle-in-Niedersachsene-V/moocp/releases/download/v0.13.0/moocp-Moodle-Symposium-2026-11-24-ergaenzt-fuer-0.13.0.pdf)
+(PDF, Moodle-Symposium 2026, ergänzt für Version 0.13.0).
+
 ### Was die KI damit tun kann
 
 - **Kurse überblicken**: Abschnitte, Unterabschnitte und Aktivitäten mit

@@ -88,6 +88,11 @@ Das Feld in der Titelzeile der App, in dem die Lehrkraft die Stufe der Freigaben
 _Englisch_: approval level
 _Nicht zu verwechseln mit_: Freigabe (der einzelne Dialog).
 
+**Schreibvorgang**
+Der Ablauf, den ein einzelnes Schreiben in Moodle durchläuft, von der Namensprüfung bis zur Antwort an die KI: Freigabe, erneutes Lesen, Senden, Einordnen eines Fehlers und Zurücklesen. Bleibt der Ausgang unklar, sperrt er weitere Änderungen am selben Objekt.
+_Englisch_: write operation
+_Nicht zu verwechseln mit_: Freigabe (nur die Entscheidung der Lehrkraft darin).
+
 **Rückfrage**
 Eine Klärung vor dem Schreiben, wenn der Auftrag unklar ist (Ziel unklar, Wiederherstellung in einen bestehenden Kurs, Dateien mit möglichen Nutzerdaten, eine fehlende Gruppierung). Sie kommt auf jeder Stufe und ist keine Freigabe.
 _Englisch_: clarification

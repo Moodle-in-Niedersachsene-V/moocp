@@ -7,6 +7,7 @@ import 'package:mcp_dart/mcp_dart.dart';
 import '../freigabe.dart';
 import '../log.dart';
 import '../moodle/moodle_zugang.dart';
+import '../moodle/schreiben.dart';
 import '../protokoll.dart';
 import 'werkzeugquelle.dart';
 
@@ -208,7 +209,11 @@ class WerkzeugAufrufe {
         return CallToolResult.fromContent([TextContent(text: '$text${anhang()}')]);
       } on MoodleFehler catch (x) {
         protokoll.eintrag(Art.fehler, '$name: ${x.meldung}');
-        return _fehler('${x.meldung}${anhang()}');
+        final text = switch (x) {
+          SchreibfehlerMitBericht(:final bericht) => bericht.text,
+          _ => x.meldung,
+        };
+        return _fehler('$text${anhang()}');
       } catch (x, st) {
         final b = fehlerBeschreibung(x, st);
         protokoll.eintrag(Art.fehler, '$name: $b');

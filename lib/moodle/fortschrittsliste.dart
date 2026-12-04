@@ -11,13 +11,20 @@
 // Freigabe steht deshalb in der App davor. Moodle nimmt jede Einrücktiefe,
 // auch einen Sprung über mehrere Stufen; mehr als eine Stufe unter dem
 // Vorgänger ergibt eine unlesbare Liste, deshalb wird darauf begrenzt.
+// edit.php beantwortet jede Aktion mit derselben Seite, ob sie gewirkt hat oder
+// nicht (mod_checklist, process_edit_actions): Ob Moodle etwas getan hat, sagt
+// nur die Liste danach.
+
+import 'dart:convert';
 
 import 'package:html/parser.dart' as html_parser;
 
 import '../freigabe.dart';
 import 'formular_schreiben.dart';
+import 'formular_lesen.dart' show Formularziel;
 import 'kurs.dart';
 import 'moodle_zugang.dart';
+import 'schreiben.dart';
 
 class Eintrag {
   Eintrag(this.id, this.text, this.zustand, this.tiefe, this.link);
@@ -42,8 +49,13 @@ const Map<String, String> listenAktionen = {
   'ueberschrift': 'makeheading',
 };
 
-Future<List<Eintrag>> eintraegeLesen(MoodleZugang moodle, int cmid) async =>
-    eintraegeAuswerten((await moodle.lesen('/mod/checklist/edit.php?id=$cmid')).text);
+Future<List<Eintrag>> eintraegeLesen(MoodleZugang moodle, int cmid) async {
+  final r = await moodle.lesen('/mod/checklist/edit.php?id=$cmid');
+  // Eine Fehlerseite hat keine Einträge und läse sich sonst als leere Liste --
+  // nach einem Löschen also als Erfolg.
+  if (r.status != 200) throw MoodleFehler('Die Fortschrittsliste cmid $cmid ließ sich nicht lesen (HTTP ${r.status}).');
+  return eintraegeAuswerten(r.text);
+}
 
 /// Die Einträge aus der Seite edit.php.
 List<Eintrag> eintraegeAuswerten(String seite) {
@@ -138,89 +150,194 @@ Future<String> fortschrittslisteLesen(MoodleZugang moodle, int cmid) async {
       'Nur die Einträge; wer abgehakt hat, liest die App nicht.';
 }
 
+/// Alles an der Liste, was sich vergleichen lässt, samt Reihenfolge.
+String _abbild(List<Eintrag> l) => jsonEncode([for (final e in l) [e.id, e.text, e.zustand, e.tiefe, e.link]]);
+
+/// Sendet genau eine Anfrage und liest die Liste danach. Scheitert das Lesen,
+/// ist der Ausgang unklar, gleich woran: Die Anfrage ist schon draußen.
+Future<(Antwort, List<Eintrag>)> _sendenUndLesen(
+    MoodleZugang moodle, int cmid, Future<Antwort> Function() senden) async {
+  final antwort = await senden();
+  // Auch ein schon sichtbarer Eintrag belegt bei HTTP 500 keinen abgeschlossenen
+  // Auftrag. Vor weiteren Teilschritten stoppen; der Schreibvorgang liest zurück.
+  if (antwort.status >= 500) throw MoodleFehler('Moodle antwortete beim Ändern der Liste mit HTTP ${antwort.status}.');
+  try {
+    return (antwort, await eintraegeLesen(moodle, cmid));
+  } catch (x) {
+    // Auch SitzungAbgelaufen und SchutzPruefung sind hier Rücklesefehler.
+    // Der Schreibausgang bleibt offen (E37). Eine Übergabe nach E34 kann
+    // diesen bereits gesendeten Schritt nicht fortsetzen.
+    throw MoodleFehler('Nach dem Schreiben ließ sich die Liste nicht lesen: '
+        '${x is MoodleFehler ? x.meldung : '${x.runtimeType}'}');
+  }
+}
+
+/// Der Fehler einer Anfrage, nach der die Liste aussieht wie davor: Moodle hat
+/// geantwortet und nichts getan. Ab HTTP 500 kann das Speichern noch laufen.
+MoodleFehler _ohneWirkung(Antwort a) {
+  final meldung = 'Moodle hat die Liste nicht geändert (HTTP ${a.status}).';
+  return a.status >= 500 ? MoodleFehler(meldung) : FormularAbgelehnt(meldung);
+}
+
+typedef _Listenstand = ({Formular einstellungen, List<Eintrag> eintraege});
+
 Future<String> fortschrittslisteAendern(MoodleZugang moodle, Freigaben freigaben,
     {required int cmid, required String name, required List<Map<String, Object?>> aktionen}) async {
-  final vorher = await eintraegeLesen(moodle, cmid);
-  final f0 = await formularHolen(moodle, '/course/modedit.php?update=$cmid');
-  final kurs = f0.kurs;
-  nameBestaetigen(name, f0.name, 'cmid $cmid');
-  String text(Object? id) => vorher.where((e) => '${e.id}' == '$id').firstOrNull?.text ?? '(Eintrag $id gibt es nicht!)';
-  final punkte = <String>[
-    'Fortschrittsliste „${f0.name}" (cmid $cmid${kurs == null ? '' : ', ${await kursBezeichnung(moodle, kurs)}'})',
-    for (final a in aktionen)
-      switch (a['art']) {
-        'neu' => 'Neuer Eintrag „${a['text']}"${a['link'] == null ? '' : ' mit Link ${a['link']}'}'
-            '${_neuerZustand(a) == null ? '' : ' (${_neuerZustand(a)})'}',
-        'aendern' => '„${text(a['eintrag'])}" wird „${a['text']}"',
-        final String art when listenAktionen.containsKey(art) => '$art: „${text(a['eintrag'])}"',
-        _ => throw MoodleFehler('Unbekannte Aktion „${a['art']}". Möglich: neu, aendern, ${listenAktionen.keys.join(", ")}.'),
-      },
-  ];
-  final ja = await freigaben.anfragen(
-      FreigabeAnfrage(
-          titel: 'Fortschrittsliste ändern?', punkte: punkte, vergleich: const [], knopf: 'Ändern',
-          ab: await fuellenAb(moodle, kurs, [cmid])));
-  if (!ja) return 'Nicht geändert: in der App abgelehnt oder nicht rechtzeitig freigegeben.';
+  if (aktionen.isEmpty) throw MoodleFehler('Keine Aktionen angegeben.');
+  final zeilen = <String>[];
+  // Je Aktion, was an ihr abweicht; null heißt zurückgelesen und wie geplant.
+  // Was gar nicht an die Reihe kam, bleibt „nicht bestätigt".
+  final offen = List<String?>.generate(aktionen.length, (i) => 'Aktion ${i + 1}: nicht bestätigt');
+  List<Eintrag>? zuletzt;
 
-  final erg = <String>[];
-  final probe = Probe();
-  for (final a in aktionen) {
+  String text(List<Eintrag> l, Object? id) =>
+      l.where((e) => '${e.id}' == '$id').firstOrNull?.text ?? '(Eintrag $id gibt es nicht!)';
+
+  String beschreibung(List<Eintrag> l, Map<String, Object?> a) => switch (a['art']) {
+        'neu' => 'neu „${a['text']}"',
+        _ => '${a['art']} ${a['eintrag']} („${text(l, a['eintrag'])}")',
+      };
+
+  Eintrag vorhanden(List<Eintrag> l, Object? id) =>
+      l.where((e) => '${e.id}' == '$id').firstOrNull ?? (throw MoodleFehler('Eintrag $id gibt es nicht.'));
+
+  Future<Future<void> Function()> vorbereiten(int i, Schreibaktion aktion) async {
+    final a = aktionen[i];
     final s = await moodle.sesskey();
     final jetzt = await eintraegeLesen(moodle, cmid);
+    Future<Antwort> aktionslink(int id, String art) =>
+        moodle.aufrufen('/mod/checklist/edit.php?id=$cmid&sesskey=$s&itemid=$id&action=${listenAktionen[art]}');
+
+    /// Hält die Abweichung fest und stoppt die Liste der Aktionen.
+    void urteil(bool ok, String zeile, Antwort antwort, List<Eintrag> davor, List<Eintrag> danach) {
+      zeilen.add(zeile);
+      offen[i] = ok ? null : zeile;
+      if (ok) return;
+      if (_abbild(davor) == _abbild(danach)) throw _ohneWirkung(antwort);
+      aktion.teilweise = true;
+      // Bei einem Serverfehler ab HTTP 500 kann die Anfrage trotz des
+      // abweichenden Zwischenstands noch wirken (E37).
+      throw antwort.status >= 500 ? MoodleFehler(zeile) : FormularAbgelehnt(zeile);
+    }
+
     switch (a['art']) {
       case 'neu':
         final hoechstens = jetzt.isEmpty ? 0 : jetzt.last.tiefe + 1;
         final tiefe = ((a['tiefe'] as num?)?.toInt() ?? 0).clamp(0, hoechstens);
-        await moodle.senden('/mod/checklist/edit.php', [
-          MapEntry('id', '$cmid'),
-          MapEntry('sesskey', s),
-          const MapEntry('action', 'additem'),
-          MapEntry('indent', '$tiefe'),
-          MapEntry('displaytext', '${a['text']}'),
-          MapEntry('linkurl', '${a['link'] ?? ''}'),
-          const MapEntry('additem', '1'),
-        ]);
-        final nach = await eintraegeLesen(moodle, cmid);
-        final neu = nach.where((e) => !jetzt.any((v) => v.id == e.id)).toList();
-        probe.pruefe(neu.length == 1, 'neuer Eintrag „${a['text']}"');
-        erg.add('Neu „${a['text']}": ${neu.length == 1 ? 'id ${neu.single.id}, Tiefe ${neu.single.tiefe}' : 'NICHT eindeutig angekommen'}');
-        // Die Art setzt Moodle nicht beim Anlegen, sondern über dieselbe
-        // Aktion wie bei einem vorhandenen Eintrag -- jetzt, wo die id
-        // bekannt ist. So braucht eine Liste mit Überschriften keinen
-        // zweiten Aufruf und keine zweite Freigabe.
-        final zustand = _neuerZustand(a);
-        if (zustand != null && neu.length == 1 && neu.single.zustand != zustand) {
-          await moodle.aufrufen('/mod/checklist/edit.php?id=$cmid&sesskey=$s&itemid=${neu.single.id}'
-              '&action=${listenAktionen[zustand]}');
-          final r = listenaktionPruefen(zustand, neu.single.id, nach, await eintraegeLesen(moodle, cmid));
-          probe.pruefe(r == 'ausgeführt', '$zustand ${neu.single.id}');
-          erg.add('$zustand ${neu.single.id}: $r');
-        }
+        return () async {
+          final (antwort, nach) = await _sendenUndLesen(
+              moodle,
+              cmid,
+              () => moodle.senden('/mod/checklist/edit.php', [
+                    MapEntry('id', '$cmid'),
+                    MapEntry('sesskey', s),
+                    const MapEntry('action', 'additem'),
+                    MapEntry('indent', '$tiefe'),
+                    MapEntry('displaytext', '${a['text']}'),
+                    MapEntry('linkurl', '${a['link'] ?? ''}'),
+                    const MapEntry('additem', '1'),
+                  ]));
+          final neu = nach.where((e) => !jetzt.any((v) => v.id == e.id)).toList();
+          urteil(
+              neu.length == 1,
+              'Neu „${a['text']}": ${neu.length == 1 ? 'id ${neu.single.id}, Tiefe ${neu.single.tiefe}' : 'NICHT eindeutig angekommen'}',
+              antwort,
+              jetzt,
+              nach);
+          aktion.teilweise = true;
+          // Die Art setzt Moodle nicht beim Anlegen, sondern über dieselbe
+          // Aktion wie bei einem vorhandenen Eintrag -- jetzt, wo die id
+          // bekannt ist. So braucht eine Liste mit Überschriften keinen
+          // zweiten Aufruf und keine zweite Freigabe.
+          final zustand = _neuerZustand(a);
+          if (zustand == null || neu.single.zustand == zustand) return;
+          final id = neu.single.id;
+          offen[i] = '$zustand $id: nicht bestätigt';
+          final (antwort2, danach) = await _sendenUndLesen(moodle, cmid, () => aktionslink(id, zustand));
+          final r = listenaktionPruefen(zustand, id, nach, danach);
+          urteil(r == 'ausgeführt', '$zustand $id: $r', antwort2, nach, danach);
+        };
       case 'aendern':
-        final alt = jetzt.where((e) => '${e.id}' == '${a['eintrag']}').firstOrNull;
-        if (alt == null) throw MoodleFehler('Eintrag ${a['eintrag']} gibt es nicht.');
-        await moodle.senden('/mod/checklist/edit.php', [
-          MapEntry('id', '$cmid'),
-          MapEntry('itemid', '${alt.id}'),
-          MapEntry('sesskey', s),
-          MapEntry('displaytext', '${a['text']}'),
-          MapEntry('linkurl', a.containsKey('link') ? '${a['link'] ?? ''}' : alt.link ?? ''),
-          const MapEntry('updateitem', '1'),
-        ]);
-        final neu = (await eintraegeLesen(moodle, cmid)).where((e) => e.id == alt.id).firstOrNull;
-        final ok = neu?.text == nameNormal('${a['text']}');
-        probe.pruefe(ok, 'Eintrag ${alt.id} geändert');
-        erg.add('Eintrag ${alt.id}: ${ok ? 'geändert' : 'NICHT wie gewünscht'}');
+        final alt = vorhanden(jetzt, a['eintrag']);
+        return () async {
+          final (antwort, nach) = await _sendenUndLesen(
+              moodle,
+              cmid,
+              () => moodle.senden('/mod/checklist/edit.php', [
+                    MapEntry('id', '$cmid'),
+                    MapEntry('itemid', '${alt.id}'),
+                    MapEntry('sesskey', s),
+                    MapEntry('displaytext', '${a['text']}'),
+                    MapEntry('linkurl', a.containsKey('link') ? '${a['link'] ?? ''}' : alt.link ?? ''),
+                    const MapEntry('updateitem', '1'),
+                  ]));
+          final ok = nach.where((e) => e.id == alt.id).firstOrNull?.text == nameNormal('${a['text']}');
+          urteil(ok, 'Eintrag ${alt.id}: ${ok ? 'geändert' : 'NICHT wie gewünscht'}', antwort, jetzt, nach);
+        };
       default:
-        final id = (a['eintrag'] as num).toInt();
-        final alt = jetzt.where((e) => e.id == id).firstOrNull;
-        if (alt == null) throw MoodleFehler('Eintrag $id gibt es nicht.');
-        await moodle.aufrufen('/mod/checklist/edit.php?id=$cmid&sesskey=$s&itemid=$id&action=${listenAktionen[a['art']]}');
-        final nach = await eintraegeLesen(moodle, cmid);
-        final r = listenaktionPruefen('${a['art']}', id, jetzt, nach);
-        probe.pruefe(r == 'ausgeführt' || r == 'gelöscht', '${a['art']} $id');
-        erg.add('${a['art']} $id: $r');
+        final art = '${a['art']}';
+        final id = vorhanden(jetzt, (a['eintrag'] as num).toInt()).id;
+        return () async {
+          final (antwort, nach) = await _sendenUndLesen(moodle, cmid, () => aktionslink(id, art));
+          final r = listenaktionPruefen(art, id, jetzt, nach);
+          urteil(r == 'ausgeführt' || r == 'gelöscht', '$art $id: $r', antwort, jetzt, nach);
+        };
     }
   }
-  return '${erg.join('\n')}\n${probe.text}\n\nJetzt:\n${_liste(await eintraegeLesen(moodle, cmid))}';
+
+  Schreibaktion listenaktion(List<Eintrag> eintraege, int i, Map<String, Object?> a) {
+    late final Schreibaktion aktion;
+    aktion = Schreibaktion(beschreibung(eintraege, a), () => vorbereiten(i, aktion));
+    return aktion;
+  }
+
+  final ergebnis = await schreibvorgang(
+    moodle,
+    freigaben,
+    Schreibauftrag<_Listenstand>(
+      ziel: Formularziel.inhalt(cmid),
+      name: NameGeprueft(genannt: name, inMoodle: (s) => s.einstellungen.name, was: 'cmid $cmid'),
+      lesen: () async {
+        final eintraege = await eintraegeLesen(moodle, cmid);
+        return (einstellungen: await formularHolen(moodle, '/course/modedit.php?update=$cmid'), eintraege: eintraege);
+      },
+      // Die ganze Liste: Position und Einrücktiefe eines Schritts hängen an den
+      // Nachbarn.
+      stand: (s) => {'eintraege': _abbild(s.eintraege)},
+      zielstand: (_) => {'aktionen': jsonEncode(aktionen)},
+      anfrage: (s) async {
+        final kurs = s.einstellungen.kurs;
+        final punkte = <String>[
+          'Fortschrittsliste „${s.einstellungen.name}" (cmid $cmid'
+              '${kurs == null ? '' : ', ${await kursBezeichnung(moodle, kurs)}'})',
+          for (final a in aktionen)
+            switch (a['art']) {
+              'neu' => 'Neuer Eintrag „${a['text']}"${a['link'] == null ? '' : ' mit Link ${a['link']}'}'
+                  '${_neuerZustand(a) == null ? '' : ' (${_neuerZustand(a)})'}',
+              'aendern' => '„${text(s.eintraege, a['eintrag'])}" wird „${a['text']}"',
+              final String art when listenAktionen.containsKey(art) => '$art: „${text(s.eintraege, a['eintrag'])}"',
+              _ => throw MoodleFehler(
+                  'Unbekannte Aktion „${a['art']}". Möglich: neu, aendern, ${listenAktionen.keys.join(", ")}.'),
+            },
+        ];
+        return FreigabeAnfrage(
+            titel: 'Fortschrittsliste ändern?', punkte: punkte, vergleich: const [], knopf: 'Ändern',
+            ab: await fuellenAb(moodle, kurs, [cmid]));
+      },
+      aktionen: (s) => [
+        for (final (i, a) in aktionen.indexed)
+          listenaktion(s.eintraege, i, a),
+      ],
+      pruefen: (_) async {
+        zuletzt = await eintraegeLesen(moodle, cmid);
+        return Rueckprobe(abweichungen: [...offen.nonNulls]);
+      },
+      meldung: (_, wieGeplant) => 'Fortschrittsliste cmid $cmid ${wieGeplant ? 'geändert' : 'nicht wie geplant'}.',
+      nachsatz: (_) => [
+        ...zeilen,
+        if (zuletzt case final l?) '\nJetzt:\n${_liste(l)}',
+      ].join('\n'),
+    ),
+  );
+  return ergebnis.text;
 }

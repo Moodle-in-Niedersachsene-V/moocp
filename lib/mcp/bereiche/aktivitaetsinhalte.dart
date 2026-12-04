@@ -1,0 +1,234 @@
+// Die Werkzeuge für Inhalte einzelner Aktivitäten: Fortschrittsliste, Wiki,
+// Board, Kanban und Bewertungsschema lesen und ändern.
+import 'package:mcp_dart/mcp_dart.dart';
+
+import '../../moodle/bewertung.dart';
+import '../../moodle/board.dart';
+import '../../moodle/fortschrittsliste.dart';
+import '../../moodle/wiki.dart';
+import '../werkzeug_bereich.dart';
+
+/// Meldet die Werkzeuge für Fortschrittsliste, Wiki, Board, Kanban und
+/// Bewertungsschema an.
+void aktivitaetsinhalteRegistrieren(WerkzeugBereich bereich) {
+  final WerkzeugBereich(:server, :aufrufe, :moodle, :freigaben) = bereich;
+  final ao = bereich.arbeitsordner;
+  final cmidDer = JsonSchema.integer(
+    description: 'cmid der Aktivität, die Zahl hinter mod/<typ>/view.php?id=',
+  );
+  final aktionenSchema = JsonSchema.array(
+    items: JsonSchema.object(additionalProperties: true),
+    description: 'Aktionen',
+  );
+
+  aufrufe.registrieren(
+    server,
+    'fortschrittsliste_lesen',
+    titel: 'Fortschrittsliste lesen',
+    beschreibung:
+        'Liest die Einträge einer Fortschrittsliste (id, Text, Pflicht/optional/Überschrift, Tiefe, Link) -- '
+        'nie, wer abgehakt hat. Nur lesen.',
+    parameter: {'cmid': cmidDer},
+    pflicht: ['cmid'],
+    nurLesen: true,
+    ausfuehren: (a) => fortschrittslisteLesen(moodle, zahl(a, 'cmid')),
+  );
+
+  aufrufe.registrieren(
+    server,
+    'fortschrittsliste_aendern',
+    titel: 'Fortschrittsliste ändern',
+    beschreibung:
+        'Ändert Einträge nach EINER Freigabe. aktionen, je {art, …}: neu {text, link?, tiefe?, zustand? '
+        '(pflicht, optional, ueberschrift)}; aendern '
+        '{eintrag, text, link?}; loeschen, hoch, runter, einruecken, ausruecken, pflicht, optional, ueberschrift '
+        '{eintrag}.',
+    parameter: {'cmid': cmidDer, 'name': nameSchema, 'aktionen': aktionenSchema},
+    pflicht: ['cmid', 'name', 'aktionen'],
+    zerstoerend: true,
+    ausfuehren: (a) => fortschrittslisteAendern(
+      moodle,
+      freigaben,
+      cmid: zahl(a, 'cmid'),
+      name: text(a, 'name'),
+      aktionen: objekte(a['aktionen'], 'aktionen'),
+    ),
+  );
+
+  aufrufe.registrieren(
+    server,
+    'wiki_lesen',
+    titel: 'Wiki lesen',
+    beschreibung:
+        'Liest ein gemeinsames Wiki: alle Seiten (Ansicht) nach wiki-<cmid>/seite-<pageid>.html, dazu das '
+        'Verweisnetz: tote Verweise (Seite gelöscht, führen zu HTTP 404), nie angelegte Titel, verwaiste Seiten. '
+        'Nie, wer was geschrieben hat; persönliche Wikis und Wikis im Gruppenmodus gar nicht. Nur lesen. '
+        'Die pageid aus einem Seitenlink (view.php?pageid=) ist keine cmid – dann nach dem Link zum Wiki fragen.',
+    parameter: {'cmid': cmidDer},
+    pflicht: ['cmid'],
+    nurLesen: true,
+    ausfuehren: (a) => wikiLesen(moodle, zahl(a, 'cmid'), ao),
+  );
+
+  aufrufe.registrieren(
+    server,
+    'wikiseite_schreiben',
+    titel: 'Wikiseite schreiben',
+    beschreibung:
+        'Legt eine Wikiseite an oder ersetzt ihren Inhalt aus einer HTML-Datei im Arbeitsordner; Verweise '
+        'auf andere Seiten als [[Titel]]. Ersetzen nur nach Freigabe (ersetzt auch, was andere schrieben); Anlegen '
+        'in einem sichtbaren Wiki ebenfalls. Die erste Seite muss den Startseitentitel des Wikis tragen.',
+    parameter: {
+      'cmid': cmidDer,
+      'titel': JsonSchema.string(
+        description: 'Titel der Seite (vorhanden = ersetzen, sonst neu)',
+      ),
+      'datei': JsonSchema.string(description: 'HTML-Datei im Arbeitsordner'),
+    },
+    pflicht: ['cmid', 'titel', 'datei'],
+    zerstoerend: true,
+    ausfuehren: (a) => wikiseiteSchreiben(
+      moodle,
+      freigaben,
+      cmid: zahl(a, 'cmid'),
+      titel: text(a, 'titel'),
+      datei: text(a, 'datei'),
+      arbeitsordner: ao,
+    ),
+  );
+
+  aufrufe.registrieren(
+    server,
+    'wikiseite_loeschen',
+    titel: 'Wikiseite löschen',
+    beschreibung: 'Löscht eine Wikiseite (nicht die Startseite) nach Freigabe; nennt die Seiten, die darauf verweisen.',
+    parameter: {
+      'cmid': cmidDer,
+      'seite': JsonSchema.integer(description: 'pageid'),
+      'titel': JsonSchema.string(
+        description: 'Titel der Seite, wie er jetzt dasteht',
+      ),
+    },
+    pflicht: ['cmid', 'seite', 'titel'],
+    zerstoerend: true,
+    ausfuehren: (a) => wikiseiteLoeschen(
+      moodle,
+      freigaben,
+      cmid: zahl(a, 'cmid'),
+      pageid: zahl(a, 'seite'),
+      titel: text(a, 'titel'),
+    ),
+  );
+
+  aufrufe.registrieren(
+    server,
+    'board_lesen',
+    titel: 'Board lesen',
+    beschreibung: 'Liest die Spalten eines Boards; Notizen anderer werden nur gezählt, eigene mit id gezeigt. Nur lesen.',
+    parameter: {'cmid': cmidDer},
+    pflicht: ['cmid'],
+    nurLesen: true,
+    ausfuehren: (a) => boardLesen(moodle, zahl(a, 'cmid')),
+  );
+
+  aufrufe.registrieren(
+    server,
+    'board_aendern',
+    titel: 'Board ändern',
+    beschreibung:
+        'Ändert ein Board nach EINER Freigabe. aktionen: spalte_neu {name}; spalte_umbenennen {spalte, name}; '
+        'spalte_loeschen {spalte, mit_notizen?}; spalte_verschieben {spalte, position}; spalte_sperren {spalte, '
+        'gesperrt}; notiz_neu {spalte, titel, inhalt}; notiz_aendern {notiz, titel?, inhalt?}; notiz_loeschen {notiz} '
+        '-- nur eigene Notizen.',
+    parameter: {'cmid': cmidDer, 'name': nameSchema, 'aktionen': aktionenSchema},
+    pflicht: ['cmid', 'name', 'aktionen'],
+    zerstoerend: true,
+    ausfuehren: (a) => boardAendern(
+      moodle,
+      freigaben,
+      cmid: zahl(a, 'cmid'),
+      name: text(a, 'name'),
+      aktionen: objekte(a['aktionen'], 'aktionen'),
+    ),
+  );
+
+  aufrufe.registrieren(
+    server,
+    'kanban_lesen',
+    titel: 'Kanban lesen',
+    beschreibung: 'Liest Spalten und Karten des gemeinsamen Kanban-Boards -- ohne Ersteller und Zuweisungen. Nur lesen.',
+    parameter: {'cmid': cmidDer},
+    pflicht: ['cmid'],
+    nurLesen: true,
+    ausfuehren: (a) => kanbanLesen(moodle, zahl(a, 'cmid')),
+  );
+
+  aufrufe.registrieren(
+    server,
+    'kanban_aendern',
+    titel: 'Kanban ändern',
+    beschreibung:
+        'Ändert das Kanban-Board nach EINER Freigabe. aktionen: spalte_neu {titel, nach?}; spalte_umbenennen '
+        '{spalte, titel}; spalte_loeschen {spalte, mit_karten?}; spalte_verschieben {spalte, nach}; karte_neu {spalte, '
+        'titel, beschreibung?}; karte_aendern {karte, titel?, beschreibung?}; karte_loeschen {karte}; karte_verschieben '
+        '{karte, spalte, nach?}.',
+    parameter: {'cmid': cmidDer, 'name': nameSchema, 'aktionen': aktionenSchema},
+    pflicht: ['cmid', 'name', 'aktionen'],
+    zerstoerend: true,
+    ausfuehren: (a) => kanbanAendern(
+      moodle,
+      freigaben,
+      cmid: zahl(a, 'cmid'),
+      name: text(a, 'name'),
+      aktionen: objekte(a['aktionen'], 'aktionen'),
+    ),
+  );
+
+  aufrufe.registrieren(
+    server,
+    'bewertungsschema_lesen',
+    titel: 'Bewertungsschema lesen',
+    beschreibung:
+        'Liest die DEFINITION der Rubrik oder Bewertungsrichtlinie einer Aufgabe (Kriterien, Level, Punkte, '
+        'Optionen wie alwaysshowdefinition = Vorschau für Lernende) nach bewertung-<cmid>.json -- nie eine '
+        'Bewertung. Nur lesen.',
+    parameter: {
+      'cmid': JsonSchema.integer(
+        description:
+            'cmid der Aufgabe, die Zahl hinter mod/assign/view.php?id=',
+      ),
+    },
+    pflicht: ['cmid'],
+    nurLesen: true,
+    ausfuehren: (a) => bewertungsschemaLesen(moodle, zahl(a, 'cmid'), ao),
+  );
+
+  aufrufe.registrieren(
+    server,
+    'bewertungsschema_setzen',
+    titel: 'Bewertungsschema setzen',
+    beschreibung:
+        'Schreibt eine Rubrik oder Bewertungsrichtlinie aus einer JSON-Datei (Aufbau wie bewertung-<cmid>.json: '
+        'bestehende ids behalten, neue Kriterien und Level ohne id, weggelassene werden gelöscht; optionen als '
+        '{name: ja/nein bzw. Text der Auswahl}, weggelassene bleiben) -- nach Freigabe mit Vorher-nachher-Vergleich, '
+        'danach Rückleseprobe (verified). Die Methode stellt vorher aendern um (advancedgradingmethod_submissions).',
+    parameter: {
+      'cmid': JsonSchema.integer(
+        description:
+            'cmid der Aufgabe, die Zahl hinter mod/assign/view.php?id=',
+      ),
+      'name': nameSchema,
+      'datei': JsonSchema.string(description: 'JSON-Datei im Arbeitsordner'),
+    },
+    pflicht: ['cmid', 'name', 'datei'],
+    zerstoerend: true,
+    ausfuehren: (a) => bewertungsschemaSetzen(
+      moodle,
+      freigaben,
+      cmid: zahl(a, 'cmid'),
+      name: text(a, 'name'),
+      datei: text(a, 'datei'),
+      arbeitsordner: ao,
+    ),
+  );
+}

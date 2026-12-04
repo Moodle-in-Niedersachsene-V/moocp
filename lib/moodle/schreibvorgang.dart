@@ -295,8 +295,9 @@ List<OffeneSperre> offeneSperren(MoodleZugang moodle) {
   return aus;
 }
 
-/// Löst die Sperre eines Vorgangs. Nur die App ruft das, auf einen Mausklick der
-/// Lehrkraft (sperren_dialog.dart); über MCP ist es nicht erreichbar und nie auf
+/// Löst die Sperre eines Vorgangs, nur auf einen Mausklick der Lehrkraft in der
+/// App: im Dialog der Einstellungen (sperren_dialog.dart) oder in der Rückfrage
+/// von `aendern_status` mit `sperre_aufheben`. Nie ohne diesen Klick und nie auf
 /// ein Ja im Chat. Der Vorgang bleibt als Nachweis liegen. Danach liest der
 /// nächste Vorgang frisch.
 void sperreAufheben(MoodleZugang moodle, String nummer) {

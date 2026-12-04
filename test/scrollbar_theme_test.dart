@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:moocp/arbeitsordner.dart';
@@ -49,6 +50,47 @@ void main() {
 
     final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
     expect(app.theme?.scrollbarTheme.thumbVisibility?.resolve(<WidgetState>{}), isTrue);
+  });
+
+  testWidgets('MoocpApp rendert auf macOS bei kleinem Fenster sichtbare Scrollbars ohne Fehler', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    tester.view.physicalSize = const Size(800, 420);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      debugDefaultTargetPlatformOverride = null;
+      tester.view.reset();
+    });
+
+    final einstellungen = _EinstellungenLeer();
+    final profil = Profil(kennung: 'test', name: 'Test', adresse: 'https://moodle.example', port: 0, mcpName: 'test');
+    einstellungen.profile.add(profil);
+    final protokoll = Protokoll();
+    final moodle = MoodleZugang(protokoll);
+    final freigaben = Freigaben(protokoll);
+    const arbeitsordner = Arbeitsordner('arbeitsordner');
+    final dienst = McpDienst(
+      einstellungen,
+      moodle,
+      protokoll,
+      freigaben,
+      'arbeitsordner',
+      profil: profil,
+    );
+
+    await tester.pumpWidget(
+      MoocpApp(
+        einstellungen,
+        protokoll,
+        moodle,
+        dienst,
+        freigaben,
+        arbeitsordner,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(Scrollbar), findsWidgets);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('InstallerApp zeigt Scrollbalken bei Überlauf dauerhaft an', (tester) async {

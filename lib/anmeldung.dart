@@ -157,8 +157,7 @@ Future<void> gespeicherteAnmeldedatenFuerSsoLoeschen(Profil profil, Protokoll pr
 }
 
 /// Der Wechsel eines Profils auf die Anmeldung über die Moodle-Seite: erst
-/// löschen ([loeschen], im Test ersetzt), dann [umstellen] (die Anmeldeart
-/// setzen und speichern). Andersherum bliebe bei einem Abbruch dazwischen ein
+/// löschen, dann [umstellen] (die Anmeldeart setzen und speichern). Andersherum bliebe bei einem Abbruch dazwischen ein
 /// SSO-Profil mit gespeichertem Passwort, das nach der Rückkehr zu Benutzername
 /// und Passwort wieder gelesen würde (E7, E41).
 ///
@@ -171,10 +170,9 @@ Future<String?> aufSsoWechseln(
   Protokoll protokoll, {
   required Future<void> Function() umstellen,
   Future<void> Function()? sitzungBeenden,
-  Future<void> Function()? loeschen,
 }) async {
   try {
-    await (loeschen ?? () => gespeicherteAnmeldedatenFuerSsoLoeschen(profil, protokoll))();
+    await gespeicherteAnmeldedatenFuerSsoLoeschen(profil, protokoll);
   } catch (e) {
     protokoll.eintrag(
       Art.fehler,

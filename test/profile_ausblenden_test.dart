@@ -25,6 +25,7 @@ import 'package:flutter_secure_storage/test/test_flutter_secure_storage_platform
 // ignore: depend_on_referenced_packages
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moocp/anmeldeart_bereich.dart';
 import 'package:moocp/anmeldedaten.dart';
 import 'package:moocp/arbeitsordner.dart';
 import 'package:moocp/einrichtung.dart';
@@ -107,6 +108,15 @@ class _SpeicherOhneSchreiben extends TestFlutterSecureStoragePlatform {
     schreibversuche++;
     throw PlatformException(code: 'Speicher nicht erreichbar');
   }
+}
+
+/// Ein sicherer Speicher, der nichts löschen lässt.
+class _SpeicherOhneLoeschen extends TestFlutterSecureStoragePlatform {
+  _SpeicherOhneLoeschen(super.data);
+
+  @override
+  Future<void> delete({required String key, required Map<String, String> options}) async =>
+      throw PlatformException(code: 'Speicher nicht erreichbar');
 }
 
 /// Ein Zugang, der sich nicht ins Netz wagt: zählt die Versuche und lehnt auf
@@ -680,6 +690,21 @@ void main() {
       a = await starten(tester, [standard]);
       expect(zugang(a, 0).gesendet, ['https://moodle.schule.example|neues-passwort']);
       expect(find.text(Anmeldedaten.herkunftsHinweis), findsNothing);
+    });
+
+    testWidgets('lässt sich beim Wechsel auf SSO nichts löschen, bleibt das Profil beim Passwort und das Fenster sagt es',
+        (tester) async {
+      speicher(Profil.standardKennung, 'https://moodle.schule.example:443');
+      FlutterSecureStoragePlatform.instance = _SpeicherOhneLoeschen({'moodle.passwort': 'geheim'});
+      final a = await starten(tester, [standard], unerreichbar: true);
+      final gespeichert = a.einstellungen.gespeichert;
+
+      tester.widget<AnmeldeartBereich>(find.byType(AnmeldeartBereich)).aufWechsel(Anmeldeart.sso);
+      await tester.pumpAndSettle();
+
+      expect(a.einstellungen.profile.single.anmeldeart, Anmeldeart.passwort);
+      expect(a.einstellungen.gespeichert, gespeichert);
+      expect(find.textContaining('ließen sich nicht löschen'), findsOneWidget);
     });
 
     testWidgets('ein vorbelegtes Passwort geht nicht an eine von Hand geänderte Adresse', (tester) async {

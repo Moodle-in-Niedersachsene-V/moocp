@@ -712,7 +712,7 @@ class _EinstellungenMitFehler extends InMemorySharedPreferencesStore {
 }
 
 class _HakenSchreibenEinmalFehlgeschlagen extends InMemorySharedPreferencesStore {
-  _HakenSchreibenEinmalFehlgeschlagen() : super.withData();
+  _HakenSchreibenEinmalFehlgeschlagen() : super.withData({});
 
   int versuche = 0;
 

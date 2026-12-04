@@ -1,4 +1,4 @@
-// Debug-Testzugänge: Bindung und Umfang, ohne Zugangsdaten zu lesen. Nur mit dem
+// Debug-Testzugänge: Zuordnung und Umfang, ohne Zugangsdaten zu lesen. Nur mit dem
 // Bauschalter des Testbetriebs (testschalter.dart): Ohne ihn liest diese Datei
 // die Umgebungsvariablen gar nicht erst.
 import 'dart:convert';

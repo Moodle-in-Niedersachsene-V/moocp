@@ -17,5 +17,6 @@ class SchaltbarerZugang extends MoodleZugang {
   bool get anmeldungBesteht => an;
 
   @override
-  Future<void> anmelden(String adresse, String benutzer, String passwort) async => anmeldeversuche++;
+  Future<void> anmelden(String adresse, String benutzer, String passwort, {String? erwarteteInstanzadresse}) async =>
+      anmeldeversuche++;
 }

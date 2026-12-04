@@ -1,9 +1,10 @@
-// Debug-Testzugänge: Bindung und Umfang, ohne Zugangsdaten zu lesen. Nur mit dem
+// Debug-Testzugänge: Zuordnung und Umfang, ohne Zugangsdaten zu lesen. Nur mit dem
 // Bauschalter des Testbetriebs (testschalter.dart): Ohne ihn liest diese Datei
 // die Umgebungsvariablen gar nicht erst.
 import 'dart:convert';
 import 'dart:io';
 
+import 'moodle/instanzadresse.dart';
 import 'profil.dart';
 import 'testschalter.dart';
 
@@ -27,24 +28,15 @@ class Testzugang {
       adresseSchluessel(adresse) != null &&
       adresseSchluessel(adresse) == adresseSchluessel(profil.adresse);
 
+  /// Was ein Testprofil mit der Adresse eines Profils vergleicht: die
+  /// Instanzadresse (Schema, Rechner, Port und Basispfad, E40), damit ein
+  /// Testprofil für /schule nie zu einer Instanz unter /schule2 oder an der
+  /// Wurzel desselben Rechners passt (A10, E31). Roh als Text gelesen ([Instanzadresse.ausEingabe], http
+  /// erlaubt); null bei Benutzerkennung, Query, Fragment und bei einem Pfad,
+  /// der kein schlichter Ordnerpfad ist. Ein „/“ am Ende zählt nicht.
   static String? adresseSchluessel(String adresse) {
-    final uri = Uri.tryParse(adresse.trim());
-    if (uri == null ||
-        !{'http', 'https'}.contains(uri.scheme.toLowerCase()) ||
-        uri.host.isEmpty ||
-        uri.userInfo.isNotEmpty ||
-        uri.query.isNotEmpty ||
-        uri.fragment.isNotEmpty ||
-        (uri.path.isNotEmpty && uri.path != '/')) {
-      return null;
-    }
-    return uri
-        .replace(
-          scheme: uri.scheme.toLowerCase(),
-          host: uri.host.toLowerCase(),
-          path: '',
-        )
-        .toString();
+    if (adresse.contains('?') || adresse.contains('#')) return null;
+    return Instanzadresse.ausEingabe(adresse, http: true)?.anzeige;
   }
 
   static Testzugang? fuer(Profil profil) {

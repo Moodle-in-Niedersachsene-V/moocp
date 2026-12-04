@@ -148,7 +148,7 @@ Future<Anmeldedaten?> gespeicherteAnmeldedatenVerwenden({
 }
 
 /// Ein Profil wechselt auf die Anmeldung über die Moodle-Seite: Gespeichertes
-/// (Haken, Benutzername, Passwort, Bindung an die Herkunft) wird gelöscht,
+/// (Haken, Benutzername, Passwort und Instanzadresse, E7, E40) wird gelöscht,
 /// auf demselben Weg wie beim Abwählen von „Anmeldedaten speichern“ -- ein
 /// SSO-Profil speichert nichts (E41).
 Future<void> gespeicherteAnmeldedatenFuerSsoLoeschen(Profil profil, Protokoll protokoll) async {
@@ -202,16 +202,19 @@ Future<String?> aufSsoWechseln(
 /// Testzugang oder schon angemeldet bleibt, wie es ist. Ein Fehler steht mit
 /// seiner Art im Protokoll des Profils, nie mit seinem Text, und hält die
 /// übrigen Profile nicht auf. Den MCP-Server startet danach der Aufrufer.
+/// Das gespeicherte Passwort geht nur an die Instanzadresse, zu der es gehört
+/// ([Anmeldedaten.instanzadresse], E40).
 Future<void> weitereProfileAnmelden(
   List<Instanz> instanzen, {
   required Instanz sichtbar,
   Future<Anmeldedaten> Function(Profil profil)? laden,
   Future<void> Function(Profil profil)? passwortVerwerfen,
-  Future<void> Function(Instanz instanz, String adresse, String benutzer, String passwort)? anmelden,
+  Future<void> Function(Instanz instanz, String adresse, String benutzer, String passwort, String? instanzadresse)? anmelden,
 }) async {
   laden ??= (p) => Anmeldedaten.laden(kennung: p.kennung, adresse: p.adresse);
   passwortVerwerfen ??= (p) => Anmeldedaten.passwortVerwerfen(kennung: p.kennung, adresse: p.adresse);
-  anmelden ??= (i, adresse, benutzer, passwort) => i.moodle.anmelden(adresse, benutzer, passwort);
+  anmelden ??= (i, adresse, benutzer, passwort, instanzadresse) =>
+      i.moodle.anmelden(adresse, benutzer, passwort, erwarteteInstanzadresse: instanzadresse);
   for (final instanz in instanzen) {
     final profil = instanz.dienst.profil;
     if (identical(instanz, sichtbar) || instanz.moodle.angemeldet) continue;
@@ -231,8 +234,8 @@ Future<void> weitereProfileAnmelden(
     if (d.passwort == null) {
       protokoll.eintrag(
         Art.anmeldung,
-        d.herkunftHinweis != null
-            ? 'Gespeichertes Passwort nicht verwendet: Adresse passt nicht zur gespeicherten Herkunft -- bitte in der App anmelden'
+        d.instanzHinweis != null
+            ? 'Gespeichertes Passwort nicht verwendet: Adresse passt nicht zur gespeicherten Instanzadresse -- bitte in der App anmelden'
             : d.speicherProblem == null
                 ? 'Kein gespeichertes Passwort (nicht lesbar oder verworfen) -- bitte in der App anmelden'
                 : 'Gespeichertes Passwort nicht gelesen: ${d.speicherProblem}',
@@ -241,7 +244,7 @@ Future<void> weitereProfileAnmelden(
     }
     protokoll.eintrag(Art.anmeldung, 'Melde mit gespeicherten Anmeldedaten an');
     try {
-      await anmelden(instanz, profil.adresse, d.benutzer!, d.passwort!);
+      await anmelden(instanz, profil.adresse, d.benutzer!, d.passwort!, d.instanzadresse);
     } on MoodleNichtErreichbar {
       protokoll.eintrag(Art.fehler, 'Anmeldung beim Start: Moodle nicht erreichbar -- im Profil „Anmelden“ versucht es erneut');
     } on MoodleAnmeldungAbgelehnt {
@@ -261,6 +264,31 @@ Future<void> weitereProfileAnmelden(
       protokoll.eintrag(Art.fehler, 'Anmeldung beim Start fehlgeschlagen (${e.runtimeType})');
     }
   }
+}
+
+/// Meldet mit [anmelden] an und sagt danach, ob und wie die Anmeldedaten
+/// gespeichert werden (E7, E40): nur nach einer erfolgreichen Anmeldung, nur
+/// mit Haken ([merken]) und nicht bei einer automatischen Anmeldung mit
+/// gespeicherten Daten ([gespeichert]: sie stehen schon da, und ein Fehler des
+/// Speichers soll sie nicht kosten). [anmelden] liefert die Instanzadresse,
+/// die Moodle bei dieser Anmeldung bestätigt hat, als Text
+/// (MoodleZugang.instanz); zu ihr wird das Passwort gespeichert. Scheitert die
+/// Anmeldung, wirft es, und nichts wird gespeichert: Ein Fehlversuch setzt und
+/// ersetzt nie Gespeichertes. Liefert das Speichern als Funktion, damit der
+/// Aufrufer es starten, darauf warten und einen Fehler des Speichers selbst
+/// melden kann (main.dart); null heißt: nichts zu speichern.
+Future<Future<void> Function()?> anmeldenUndSpeichern({
+  required Future<String> Function() anmelden,
+  required bool merken,
+  required bool gespeichert,
+  required String benutzer,
+  required String passwort,
+  required String kennung,
+  required String adresse,
+}) async {
+  final instanzadresse = await anmelden();
+  if (!merken || gespeichert) return null;
+  return () => Anmeldedaten.speichern(benutzer, passwort, kennung: kennung, adresse: adresse, instanzadresse: instanzadresse);
 }
 
 /// Ob der Start im Testbetrieb dieses Profil mit seinem Testzugang anmeldet:

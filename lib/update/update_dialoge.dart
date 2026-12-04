@@ -175,8 +175,7 @@ Future<bool> updateSchritt(
       titel: 'Version ${neu.version} ist verfügbar',
       einleitung: 'Sie verwenden moocp $eigene.',
       hinweis: 'Der Installer wird von GitHub geladen und läuft sichtbar ab. moocp schließt '
-          'sich dafür und startet danach wieder. Einstellungen, gespeicherte Anmeldedaten '
-          'und die Einrichtung der KI-Werkzeuge bleiben erhalten.',
+          'sich dafür und startet danach wieder. ${wasErhaltenBleibt(neu.version)}',
       update: update,
       protokoll: protokoll,
       sitzungLaeuft: sitzungLaeuft,
@@ -191,6 +190,24 @@ Future<bool> updateSchritt(
     protokoll.eintrag(Art.info, 'Update: Version ${neu.version} jetzt nicht installiert');
   }
   return los == true;
+}
+
+/// Die erste Version, die gespeicherte Anmeldedaten im jetzigen Format liest
+/// (anmeldedaten.dart, E40).
+const String _ersteVersionMitInstanzadresse = '0.15.0';
+
+/// Was ein Update auf die angebotene Version [neu] behält, als Satz für die
+/// Dialoge. Ist sie älter als [_ersteVersionMitInstanzadresse] (Rückkehr zur
+/// stabilen Version, E39), sagt er, dass gespeicherte Passwörter danach einmal
+/// neu einzugeben sind: Sie liest das Format nicht, und die alten Schlüssel
+/// hat diese Version beim Speichern entfernt. Verglichen werden nur die drei
+/// Zahlen: Eine Nightly der Version 0.15.0 gehört zu 0.15.0, nicht davor.
+String wasErhaltenBleibt(String neu) {
+  final zahlen = RegExp(r'^\d+(\.\d+){0,2}').stringMatch(neu) ?? neu;
+  return versionVergleich(zahlen, _ersteVersionMitInstanzadresse) < 0
+      ? 'Einstellungen und die Einrichtung der KI-Werkzeuge bleiben erhalten. Gespeicherte Passwörter '
+          'müssen Sie nach der Rückkehr einmal neu eingeben.'
+      : 'Einstellungen, gespeicherte Anmeldedaten und die Einrichtung der KI-Werkzeuge bleiben erhalten.';
 }
 
 Future<void> _speichern(Einstellungen e, Protokoll protokoll) async {
@@ -524,8 +541,7 @@ class _HinweisDialog extends StatelessWidget {
           ],
           const SizedBox(height: 12),
           Text(
-              '$_anleitung Einstellungen, gespeicherte Anmeldedaten und die Einrichtung der '
-              'KI-Werkzeuge bleiben erhalten.',
+              '$_anleitung ${wasErhaltenBleibt(neu.version)}',
               style: klein),
         ]),
       ),

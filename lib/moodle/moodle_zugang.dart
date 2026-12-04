@@ -2023,6 +2023,11 @@ class MoodleZugang {
   /// Ob eine wwwroot mit Basispfad gilt. Nur der Testzugang ([fuerTest])
   /// erlaubt sie; [anmelden] lehnt sie ab, bevor das Passwort hinausgeht.
   bool _basispfadErlaubt = false;
+
+  /// Die Instanzadresse, zu der ein gespeichertes Passwort gehört
+  /// (anmeldedaten.dart, [anmelden]); null bei einem eingetippten. Bestätigt
+  /// Moodle eine andere, geht das Passwort nicht hinaus (E40).
+  Instanzadresse? _erwarteteInstanzadresse;
   String? _benutzer;
   String? _passwort;
   final Map<String, String> _cookies = {};
@@ -2090,7 +2095,7 @@ class MoodleZugang {
   /// ab. Mit [wwwrootErmitteln] bestätigt die Anmeldung die wwwroot wie
   /// [anmelden] über `M.cfg`; ohne gilt [basis] als bestätigt. Mit
   /// [basispfadErlauben] false lehnt die Bestätigung einen Basispfad ab wie
-  /// [anmelden].
+  /// [anmelden]. [erwarteteInstanzadresse] wie bei [anmelden], hier auch mit http.
   ///
   /// Ohne den Bauschalter des Testbetriebs (testschalter.dart) wirft die Methode,
   /// bevor etwas geschieht -- im Release-Bau ohnehin, im Debug-Bau der
@@ -2106,6 +2111,7 @@ class MoodleZugang {
     Duration? langsamAb,
     bool wwwrootErmitteln = false,
     bool basispfadErlauben = true,
+    String? erwarteteInstanzadresse,
   }) async {
     if (!testbetriebAktiv) throw StateError('Testzugang nur im Testbau verfügbar.');
     final instanz = Instanzadresse.ausEingabe('$basis', http: true);
@@ -2120,6 +2126,10 @@ class MoodleZugang {
     z._instanz = instanz;
     z._wurzelBestaetigt = !wwwrootErmitteln;
     z._basispfadErlaubt = basispfadErlauben;
+    z._erwarteteInstanzadresse = erwarteteInstanzadresse == null
+        ? null
+        : Instanzadresse.ausEingabe(erwarteteInstanzadresse, http: true) ??
+            (throw ArgumentError('erwarteteInstanzadresse ist keine Instanzadresse.'));
     z._benutzer = benutzer;
     z._passwort = passwort;
     await z._anmelden();
@@ -2197,11 +2207,16 @@ class MoodleZugang {
   /// Meldet an [adresse] an. Die Adresse wird roh gelesen
   /// ([Instanzadresse.ausEingabe]); die wwwroot bestätigt Moodle selbst,
   /// bevor das Passwort hinausgeht ([_anmeldeseiteErmitteln]).
+  /// [erwarteteInstanzadresse]: Kommt das Passwort aus dem Speicher, die
+  /// Instanzadresse, zu der es gehört (anmeldedaten.dart, als Text); bestätigt
+  /// Moodle eine andere, bricht die Anmeldung ab, bevor das Passwort gesendet
+  /// ist. Das ist kein Fehlversuch (E7, E40).
   Future<void> anmelden(
     String adresse,
     String benutzer,
-    String passwort,
-  ) async {
+    String passwort, {
+    String? erwarteteInstanzadresse,
+  }) async {
     final b = Instanzadresse.ausEingabe(adresse);
     if (b == null) {
       throw MoodleFehler(
@@ -2216,11 +2231,16 @@ class MoodleZugang {
     if (benutzer.trim().isEmpty || passwort.isEmpty) {
       throw MoodleFehler('Benutzername und Passwort eingeben.');
     }
+    // Eine gespeicherte Instanzadresse, die sich nicht lesen lässt, gilt für
+    // keine Instanz: Dann geht das gespeicherte Passwort an niemanden.
+    final erwartet = erwarteteInstanzadresse == null ? null : Instanzadresse.ausEingabe(erwarteteInstanzadresse);
+    if (erwarteteInstanzadresse != null && erwartet == null) throw MoodleFehler(_andereInstanzadresse);
     // Wer jetzt mit Passwort anmeldet, beendet das Warten auf eine SSO-Anmeldung.
     if (_ssoErneuerung != null) abmelden(stillschweigend: true);
     _instanz = b;
     _wurzelBestaetigt = false;
     _basispfadErlaubt = false;
+    _erwarteteInstanzadresse = erwartet;
     _benutzer = benutzer.trim();
     _passwort = passwort;
     try {
@@ -2484,6 +2504,7 @@ class MoodleZugang {
     ohneLinkVorherVerborgen.clear();
     _benutzer = null;
     _passwort = null;
+    _erwarteteInstanzadresse = null;
     _sso = wartendeBehalten && _sso;
     _angemeldet = false;
     _druckaufbereitung = false;
@@ -2521,6 +2542,11 @@ class MoodleZugang {
       // Das Passwort ist noch nicht gesendet: kein Fehlversuch (_neuAnmelden).
       throw MoodleNichtErreichbar(_schutzBeiAnmeldung);
     }
+    // Ein gespeichertes Passwort nur an die Instanzadresse, zu der es gehört
+    // (E40): Bestätigt Moodle eine andere (der Ordner fehlt, an der Wurzel
+    // antwortet eine andere Instanz), geht es nicht hinaus. Kein Fehlversuch.
+    final erwartet = _erwarteteInstanzadresse;
+    if (erwartet != null && erwartet != _instanz) throw MoodleFehler(_andereInstanzadresse);
     // Vor dem Senden des Passworts: Leitet die Seite sofort zu einem Anbieter
     // weiter oder gibt es kein Formular, ist die Passwort-Anmeldung hier der
     // falsche Weg -- das sagt die Meldung, statt „fehlt das Formular“ oder
@@ -2570,31 +2596,33 @@ class MoodleZugang {
       // zählt wie ein Fehlversuch, nicht wie „nicht erreichbar" (_neuAnmelden).
       throw MoodleFehler(e.meldung);
     }
-    // Eine Umleitung aus der Instanz hinaus ist hier kein Fehler wie sonst:
-    // Das Passwort ist schon gesendet. Sie zählt wie ein abgelehntes Passwort
-    // (E7), damit ein gespeichertes verworfen und nicht beim nächsten Start
-    // noch einmal versucht wird. Gefolgt wird ihr nie.
+    // Ab hier ist das Passwort gesendet. Eine Umleitung aus der Instanz
+    // hinaus oder eine, die die Prüfung nicht besteht, ist darum kein Fehler
+    // wie sonst: Sie zählt wie ein abgelehntes Passwort (E7, [_fehlversuch]),
+    // damit ein gespeichertes verworfen und nicht beim nächsten Start noch
+    // einmal versucht wird. Gefolgt wird ihr nie. Das gilt für beide
+    // Umleitungen, die nach dem POST und die nach testsession.
     String? ziel;
+    var testsession = false;
     try {
       ziel = _umleitung(r);
+      testsession = ziel != null &&
+          _istAnmeldeseite(ziel) &&
+          _alsUri(ziel).queryParameters.containsKey('testsession');
     } on MoodleFehler {
-      ziel = null;
+      testsession = false;
+    } on FormatException {
+      // queryParameters dekodiert: prozentkodierte Bytes ohne gültiges UTF-8
+      // (`?testsession=%FF`) werfen hier, nicht schon beim Lesen der Adresse.
+      testsession = false;
     }
-    if (ziel == null ||
-        !_istAnmeldeseite(ziel) ||
-        !_alsUri(ziel).queryParameters.containsKey('testsession')) {
-      protokoll.eintrag(Art.anmeldung, 'Anmeldung fehlgeschlagen');
-      throw MoodleAnmeldungAbgelehnt(
-        'Anmeldung fehlgeschlagen. Benutzername oder Passwort prüfen.'
-        '${erkannt.bietetSso ? ' ${_ssoZusatz(erkannt)}' : ''}',
-      );
-    }
+    if (!testsession) _fehlversuch('Anmeldung fehlgeschlagen', erkannt);
 
     // 3. testsession bestätigt, dass das Cookie ankommt; danach leitet Moodle
     //    auf die Startseite um. Der wird NICHT gefolgt -- das Dashboard
     //    enthält Daten, die hier niemand braucht.
     try {
-      r = await _roh('GET', _adresse(ziel));
+      r = await _roh('GET', _adresse(ziel!));
     } on SchutzPruefung {
       // Das Passwort ist hier schon angenommen (Moodle hat auf testsession
       // umgeleitet); der Schutzdienst hält nur den letzten Schritt an. Das ist
@@ -2602,8 +2630,16 @@ class MoodleZugang {
       // Zugangsdaten bleiben (_neuAnmelden). Die Meldung sagt es anders als
       // bei den ersten beiden Schritten, wo das Passwort noch nicht geprüft ist.
       throw MoodleNichtErreichbar(_schutzBeimLetztenSchritt);
+    } on AnfrageGesperrt {
+      // Die Prüfung vor dem Senden lehnt das Ziel von testsession ab.
+      _fehlversuch('Anmeldung fehlgeschlagen (Umleitung nicht geprüft)', erkannt);
     }
-    final weiter = _umleitung(r);
+    final String? weiter;
+    try {
+      weiter = _umleitung(r);
+    } on MoodleFehler {
+      _fehlversuch('Anmeldung fehlgeschlagen (Umleitung außerhalb der Instanz)', erkannt);
+    }
     if (weiter == null || _istAnmeldeseite(weiter)) {
       protokoll.eintrag(
         Art.anmeldung,
@@ -2624,6 +2660,18 @@ class MoodleZugang {
     }
     _druckaufbereitung = druck;
     _themeStylesheet = stylesheet;
+  }
+
+  /// Ein Fehlversuch nach gesendetem Passwort (E7): wie ein abgelehntes
+  /// Passwort, damit ein gespeichertes verworfen wird ([_anmelden]).
+  /// Bietet die Anmeldeseite auch SSO an ([erkannt]), sagt die Meldung,
+  /// wohin, wer kein Moodle-Passwort hat ([_ssoZusatz], E41).
+  Never _fehlversuch(String zeile, Anmeldeseite erkannt) {
+    protokoll.eintrag(Art.anmeldung, zeile);
+    throw MoodleAnmeldungAbgelehnt(
+      'Anmeldung fehlgeschlagen. Benutzername oder Passwort prüfen.'
+      '${erkannt.bietetSso ? ' ${_ssoZusatz(erkannt)}' : ''}',
+    );
   }
 
   /// Der Hinweis, wenn die Anmeldeseite SSO anbietet und ein Passwort nicht
@@ -2724,6 +2772,10 @@ class MoodleZugang {
       'Moodle nennt als eigene Adresse eine andere als die eingegebene (anderer Rechner, Port, '
       'Ordner oder kein https). Aus Sicherheitsgründen wird nicht angemeldet. Die Adresse im Profil '
       'so eingeben, wie Moodle sie im Browser zeigt.';
+
+  static const _andereInstanzadresse =
+      'Moodle meldet eine andere Adresse als die, zu der das gespeicherte Passwort gehört. '
+      'Das Passwort wurde nicht gesendet; bitte in der App von Hand anmelden.';
 
   static const _schutzBeiAnmeldung =
       'Der Schutzdienst vor Moodle lässt die App gerade nicht zur Anmeldung. '

@@ -126,7 +126,7 @@ void main() {
             ? const Anmeldedaten(false, null, null)
             : Anmeldedaten(true, 'lehrkraft-${p.kennung}', 'passwort-${p.kennung}'),
         passwortVerwerfen: (p) async => fail('nichts zu verwerfen'),
-        anmelden: (i, adresse, benutzer, passwort) async => angemeldet.add('$adresse|$benutzer|$passwort'),
+        anmelden: (i, adresse, benutzer, passwort, wurzel) async => angemeldet.add('$adresse|$benutzer|$passwort'),
       );
       // a ist das sichtbare, c hat keinen Haken, d keine Adresse.
       expect(angemeldet, ['https://b.schule.example|lehrkraft-b|passwort-b']);
@@ -141,7 +141,7 @@ void main() {
         sichtbar: a,
         laden: (p) async => Anmeldedaten(true, 'lehrkraft', 'passwort'),
         passwortVerwerfen: (p) async => verworfen.add(p.kennung),
-        anmelden: (i, adresse, benutzer, passwort) async {
+        anmelden: (i, adresse, benutzer, passwort, wurzel) async {
           final k = i.dienst.profil.kennung;
           versucht.add(k);
           if (k == 'b') throw MoodleAnmeldungAbgelehnt('abgelehnt');
@@ -160,7 +160,7 @@ void main() {
         sichtbar: a,
         laden: (p) async => const Anmeldedaten(true, 'lehrkraft', null),
         passwortVerwerfen: (p) async => fail('nichts zu verwerfen'),
-        anmelden: (i, adresse, benutzer, passwort) async => fail('kein Versuch ohne Passwort'),
+        anmelden: (i, adresse, benutzer, passwort, wurzel) async => fail('kein Versuch ohne Passwort'),
       );
     });
   });

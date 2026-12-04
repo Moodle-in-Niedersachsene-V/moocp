@@ -37,6 +37,7 @@ import 'package:moocp/main.dart';
 import 'package:moocp/mcp/bruecke.dart' show werkzeuglisteFuerStart;
 import 'package:moocp/mcp/kanal.dart';
 import 'package:moocp/mcp/mcp_dienst.dart';
+import 'package:moocp/moodle/instanzadresse.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/plugin/adressmuster.dart';
 import 'package:moocp/plugin/beschreibung.dart';
@@ -130,14 +131,26 @@ class _Zugang extends MoodleZugang {
   /// Was an Moodle ginge: „Adresse|Passwort“ je Versuch.
   final gesendet = <String>[];
 
+  /// Die erwartete Instanzadresse je Versuch (null: ein getipptes Passwort).
+  final erwartet = <String?>[];
+
+  /// Wie nach einer gelungenen Anmeldung: die eingegebene Adresse als
+  /// bestätigte Instanzadresse (E40).
+  Instanzadresse? _bestaetigt;
+
   @override
-  Future<void> anmelden(String adresse, String benutzer, String passwort) async {
+  Instanzadresse? get instanz => _bestaetigt;
+
+  @override
+  Future<void> anmelden(String adresse, String benutzer, String passwort, {String? erwarteteInstanzadresse}) async {
     versuche++;
     gesendet.add('$adresse|$passwort');
+    erwartet.add(erwarteteInstanzadresse);
     if (unerreichbar) throw MoodleNichtErreichbar('Moodle ist nicht erreichbar.');
     if (ablehnen) {
       throw MoodleAnmeldungAbgelehnt('Anmeldung fehlgeschlagen. Benutzername oder Passwort prüfen.');
     }
+    _bestaetigt = Instanzadresse.ausEingabe(adresse);
   }
 }
 
@@ -561,12 +574,12 @@ void main() {
       SharedPreferences.setMockInitialValues({
         'anmeldung.merken$suffix': true,
         'anmeldung.benutzer$suffix': 'e.mustermann',
-        // Die Herkunft, mit der die Anmeldedaten gespeichert wurden (E7).
-        'anmeldung.herkunft$suffix':
-            'https://${kennung == Profil.standardKennung ? 'moodle' : 'moodle-test'}.schule.example:443',
+        // Die Instanzadresse, zu der die Anmeldedaten gespeichert wurden (E7).
+        'anmeldung.instanzadresse$suffix':
+            'https://${kennung == Profil.standardKennung ? 'moodle' : 'moodle-test'}.schule.example',
       });
       // ignore: invalid_use_of_visible_for_testing_member
-      FlutterSecureStorage.setMockInitialValues({'moodle.passwort$suffix': passwort});
+      FlutterSecureStorage.setMockInitialValues({'anmeldung.passwort$suffix': passwort});
     }
 
     testWidgets('der Start versucht es einmal, verwirft das Passwort, und Profilwechsel melden nicht wieder an', (tester) async {
@@ -574,7 +587,7 @@ void main() {
       final a = await starten(tester, [standard, test], ablehnen: [true, false]);
 
       expect((a.instanzen[0].moodle as _Zugang).versuche, 1, reason: 'der Start meldet mit dem gespeicherten Passwort an');
-      expect(await sicher.read(key: 'moodle.passwort'), isNull, reason: 'abgelehnt: verworfen');
+      expect(await sicher.read(key: 'anmeldung.passwort'), isNull, reason: 'abgelehnt: verworfen');
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getBool('anmeldung.merken'), isTrue, reason: 'Haken und Benutzername bleiben');
       expect(prefs.getString('anmeldung.benutzer'), 'e.mustermann');
@@ -598,7 +611,7 @@ void main() {
       gespeichert('k2', passwort: 'veraltet');
       final a = await starten(tester, [standard, test], ablehnen: [false, true]);
       expect((a.instanzen[1].moodle as _Zugang).versuche, 1, reason: 'der Start meldet jedes Profil mit gespeicherten Anmeldedaten an');
-      expect(await sicher.read(key: 'moodle.passwort.k2'), isNull, reason: 'abgelehnt: verworfen');
+      expect(await sicher.read(key: 'anmeldung.passwort.k2'), isNull, reason: 'abgelehnt: verworfen');
 
       Future<void> wechseln(String eintrag) async {
         await tester.tap(find.byType(DropdownButtonFormField<int>));
@@ -614,22 +627,22 @@ void main() {
     });
   });
 
-  group('Gespeicherte Anmeldedaten gelten nur für die bestätigte Herkunft (E7)', () {
+  group('Gespeicherte Anmeldedaten gehören zu einer Instanzadresse (E7)', () {
     const sicher = FlutterSecureStorage();
-    const alt = 'https://alt.schule.example:443';
+    const alt = 'https://alt.schule.example';
 
-    /// Gespeicherte Anmeldedaten des Profils, gebunden an [herkunft]
-    /// (null: Altbestand ohne Herkunft).
-    void speicher(String kennung, String? herkunft, {String passwort = 'geheim'}) {
+    /// Gespeicherte Anmeldedaten des Profils zur Instanzadresse
+    /// [instanzadresse].
+    void speicher(String kennung, String instanzadresse, {String passwort = 'geheim'}) {
       final suffix = kennung == Profil.standardKennung ? '' : '.$kennung';
       // ignore: invalid_use_of_visible_for_testing_member
       SharedPreferences.setMockInitialValues({
         'anmeldung.merken$suffix': true,
         'anmeldung.benutzer$suffix': 'e.mustermann',
-        'anmeldung.herkunft$suffix': ?herkunft,
+        'anmeldung.instanzadresse$suffix': instanzadresse,
       });
       // ignore: invalid_use_of_visible_for_testing_member
-      FlutterSecureStorage.setMockInitialValues({'moodle.passwort$suffix': passwort});
+      FlutterSecureStorage.setMockInitialValues({'anmeldung.passwort$suffix': passwort});
     }
 
     _Zugang zugang(_Aufbau a, int i) => a.instanzen[i].moodle as _Zugang;
@@ -648,11 +661,11 @@ void main() {
 
       expect(zugang(a, 0).versuche, 0, reason: 'das alte Passwort geht an keine andere Instanz');
       expect(zugang(a, 0).gesendet, isEmpty);
-      expect(find.text(Anmeldedaten.herkunftsHinweis), findsOneWidget);
+      expect(find.text(Anmeldedaten.instanzHinweisText), findsOneWidget);
       expect(tester.widget<TextField>(find.widgetWithText(TextField, 'Passwort')).controller!.text, isEmpty);
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString('anmeldung.herkunft'), alt, reason: 'nur eine erfolgreiche Anmeldung verschiebt die Bindung');
-      expect(await sicher.read(key: 'moodle.passwort'), 'geheim');
+      expect(prefs.getString('anmeldung.instanzadresse'), alt, reason: 'nur eine erfolgreiche Anmeldung ändert die Instanzadresse');
+      expect(await sicher.read(key: 'anmeldung.passwort'), 'geheim');
     });
 
     testWidgets('Profilwechsel: Adresse des Zielprofils geändert – kein Versuch, Hinweis im Fenster', (tester) async {
@@ -660,42 +673,56 @@ void main() {
       final a = await starten(tester, [standard, test]);
       // Der Start meldet auch das nicht sichtbare Profil an: hier nicht.
       expect(zugang(a, 1).versuche, 0);
-      expect(find.text(Anmeldedaten.herkunftsHinweis), findsNothing);
+      expect(find.text(Anmeldedaten.instanzHinweisText), findsNothing);
 
       await wechseln(tester, 'Moodle Test (moodle-test)');
 
       expect(zugang(a, 1).versuche, 0, reason: 'auch der Wechsel sendet das alte Passwort nicht');
-      expect(find.text(Anmeldedaten.herkunftsHinweis), findsOneWidget);
+      expect(find.text(Anmeldedaten.instanzHinweisText), findsOneWidget);
       expect(tester.widget<TextField>(find.widgetWithText(TextField, 'Passwort')).controller!.text, isEmpty);
-      expect(await sicher.read(key: 'moodle.passwort.k2'), 'geheim');
+      expect(await sicher.read(key: 'anmeldung.passwort.k2'), 'geheim');
     });
 
-    testWidgets('Altbestand ohne Herkunft: Hinweis, Anmeldung von Hand setzt die Bindung, der nächste Start meldet selbst an',
+    testWidgets('nach dem Update (nur alte Schlüssel): Hinweis, Anmeldung von Hand speichert die Instanzadresse, der nächste Start meldet selbst an',
         (tester) async {
-      speicher(Profil.standardKennung, null, passwort: 'altes-passwort');
+      // So steht es nach dem Update von 0.13: alte Schlüssel, die nie gelesen werden.
+      // ignore: invalid_use_of_visible_for_testing_member
+      SharedPreferences.setMockInitialValues({
+        'anmeldung.merken': true,
+        'anmeldung.benutzer': 'e.mustermann',
+        'anmeldung.herkunft': 'https://moodle.schule.example:443',
+      });
+      // ignore: invalid_use_of_visible_for_testing_member
+      FlutterSecureStorage.setMockInitialValues({'moodle.passwort': 'altes-passwort'});
       var a = await starten(tester, [standard]);
       expect(zugang(a, 0).versuche, 0);
-      expect(find.text(Anmeldedaten.herkunftsHinweis), findsOneWidget);
+      expect(find.text(Anmeldedaten.instanzHinweisText), findsOneWidget);
 
       await tester.enterText(find.widgetWithText(TextField, 'Passwort'), 'neues-passwort');
       await tester.tap(find.widgetWithText(FilledButton, 'Anmelden'));
       await tester.pumpAndSettle();
       expect(zugang(a, 0).gesendet, ['https://moodle.schule.example|neues-passwort']);
+      expect(zugang(a, 0).erwartet, [null], reason: 'getippt: keine Instanzadresse, die Moodle bestätigen muss');
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString('anmeldung.herkunft'), 'https://moodle.schule.example:443');
-      expect(await sicher.read(key: 'moodle.passwort'), 'neues-passwort');
+      expect(prefs.getString('anmeldung.instanzadresse'), 'https://moodle.schule.example');
+      expect(await sicher.read(key: 'anmeldung.passwort'), 'neues-passwort');
+      // Die alten Schlüssel sind aufgeräumt.
+      expect(prefs.getString('anmeldung.herkunft'), isNull);
+      expect(await sicher.read(key: 'moodle.passwort'), isNull);
 
       // Neustart mit demselben Speicher: Das Fenster verschwindet, ein neues entsteht.
       await tester.pumpWidget(const SizedBox());
       a = await starten(tester, [standard]);
       expect(zugang(a, 0).gesendet, ['https://moodle.schule.example|neues-passwort']);
-      expect(find.text(Anmeldedaten.herkunftsHinweis), findsNothing);
+      // Gespeichert: nur an die gespeicherte Instanzadresse (E40).
+      expect(zugang(a, 0).erwartet, ['https://moodle.schule.example']);
+      expect(find.text(Anmeldedaten.instanzHinweisText), findsNothing);
     });
 
     testWidgets('lässt sich beim Wechsel auf SSO nichts löschen, bleibt das Profil beim Passwort und das Fenster sagt es',
         (tester) async {
-      speicher(Profil.standardKennung, 'https://moodle.schule.example:443');
-      FlutterSecureStoragePlatform.instance = _SpeicherOhneLoeschen({'moodle.passwort': 'geheim'});
+      speicher(Profil.standardKennung, 'https://moodle.schule.example');
+      FlutterSecureStoragePlatform.instance = _SpeicherOhneLoeschen({'anmeldung.passwort': 'geheim'});
       final a = await starten(tester, [standard], unerreichbar: true);
       final gespeichert = a.einstellungen.gespeichert;
 
@@ -708,7 +735,7 @@ void main() {
     });
 
     testWidgets('ein vorbelegtes Passwort geht nicht an eine von Hand geänderte Adresse', (tester) async {
-      speicher(Profil.standardKennung, 'https://moodle.schule.example:443');
+      speicher(Profil.standardKennung, 'https://moodle.schule.example');
       final a = await starten(tester, [standard], unerreichbar: true);
       // Moodle war nicht erreichbar: Das Passwort bleibt im Feld.
       expect(zugang(a, 0).versuche, 1);
@@ -716,7 +743,7 @@ void main() {
           tester.widget<TextField>(find.widgetWithText(TextField, 'Passwort')).controller!.text;
       expect(await feld(), 'geheim');
 
-      // Gleiche Herkunft in anderer Schreibweise: das Passwort bleibt.
+      // Gleiche Instanzadresse in anderer Schreibweise: das Passwort bleibt.
       await tester.enterText(find.widgetWithText(TextField, 'Moodle-Adresse'), 'HTTPS://moodle.schule.example:443/');
       await tester.pump();
       expect(await feld(), 'geheim');
@@ -732,7 +759,7 @@ void main() {
     });
 
     testWidgets('eine selbst getippte Passworteingabe bleibt bei geänderter Adresse stehen', (tester) async {
-      speicher(Profil.standardKennung, 'https://moodle.schule.example:443');
+      speicher(Profil.standardKennung, 'https://moodle.schule.example');
       final a = await starten(tester, [standard], unerreichbar: true);
       await tester.enterText(find.widgetWithText(TextField, 'Passwort'), 'getippt');
       await tester.enterText(find.widgetWithText(TextField, 'Moodle-Adresse'), 'https://moodle2.schule.example');
@@ -742,10 +769,10 @@ void main() {
       expect(zugang(a, 0).gesendet.last, 'https://moodle2.schule.example|getippt');
     });
 
-    testWidgets('eine automatische Anmeldung mit unveränderter Herkunft schreibt nichts neu: ein Speicherfehler kostet die Bindung nicht',
+    testWidgets('eine automatische Anmeldung schreibt nichts neu: ein Speicherfehler kostet das Gespeicherte nicht',
         (tester) async {
-      speicher(Profil.standardKennung, 'https://moodle.schule.example:443');
-      final ohneSchreiben = _SpeicherOhneSchreiben({'moodle.passwort': 'geheim'});
+      speicher(Profil.standardKennung, 'https://moodle.schule.example');
+      final ohneSchreiben = _SpeicherOhneSchreiben({'anmeldung.passwort': 'geheim'});
       FlutterSecureStoragePlatform.instance = ohneSchreiben;
 
       final a = await starten(tester, [standard]);
@@ -753,7 +780,7 @@ void main() {
       expect(zugang(a, 0).versuche, 1);
       expect(ohneSchreiben.schreibversuche, 0);
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString('anmeldung.herkunft'), 'https://moodle.schule.example:443');
+      expect(prefs.getString('anmeldung.instanzadresse'), 'https://moodle.schule.example');
     });
   });
 

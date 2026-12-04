@@ -190,7 +190,7 @@ void schluesselbundTests() {
       SharedPreferences.setMockInitialValues({
         'anmeldung.merken': true,
         'anmeldung.benutzer': 'e.mustermann',
-        'anmeldung.herkunft': 'https://moodle.schule.example:443',
+        'anmeldung.instanzadresse': 'https://moodle.schule.example',
       });
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
         const MethodChannel('plugins.it_nomads.com/flutter_secure_storage'),
@@ -212,7 +212,7 @@ void schluesselbundTests() {
     test('bereit: lesen und speichern gehen durch', () async {
       Anmeldedaten.schluesselbundPruefer = () async => Schluesselbund.bereit;
       expect((await Anmeldedaten.laden(adresse: _adresse)).passwort, 'geheim');
-      await Anmeldedaten.speichern('e.mustermann', 'pw', adresse: _adresse);
+      await Anmeldedaten.speichern('e.mustermann', 'pw', adresse: _adresse, instanzadresse: _adresse);
       expect(aufrufe, containsAll(['read', 'write']));
     });
 
@@ -225,7 +225,7 @@ void schluesselbundTests() {
         expect(daten.passwort, isNull);
         expect(daten.benutzer, 'e.mustermann');
         expect(daten.speicherProblem, SchluesselbundFehler(zustand).meldung, reason: 'kein stilles Scheitern');
-        await expectLater(Anmeldedaten.speichern('e.mustermann', 'pw', adresse: _adresse), throwsA(isA<SchluesselbundFehler>()));
+        await expectLater(Anmeldedaten.speichern('e.mustermann', 'pw', adresse: _adresse, instanzadresse: _adresse), throwsA(isA<SchluesselbundFehler>()));
         expect(aufrufe, isEmpty, reason: 'kein Aufruf an den Schlüsselbund');
       });
     }

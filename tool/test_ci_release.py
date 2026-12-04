@@ -135,6 +135,15 @@ class PlanTest(unittest.TestCase):
             self.assertEqual(result['version'], '0.13.0-nightly.20261124.1')
             self.assertEqual(result['base_version'], '0.13.0')
 
+    def test_nightly_of_a_patch_version_is_not_published(self):
+        self.write_pubspec('0.13.1+1')
+        with self.assertRaisesRegex(ci_release.ReleaseError, 'Nebenversion'):
+            self.plan()
+
+    def test_patch_version_may_still_be_built_without_publishing(self):
+        self.write_pubspec('0.13.1+1')
+        self.assertEqual(self.plan(publish=False)['publish'], 'false')
+
     def test_second_run_on_same_day_gets_number_two(self):
         self.github.add_nightly('v0.13.0-nightly.20261124.1', OLD_SHA)
         result = self.plan()
@@ -298,6 +307,31 @@ class PubspecTest(unittest.TestCase):
                          r'^\d+\.\d+\.\d+$')
 
 
+def goes_to_main(env):
+    """Ob dieser CI-Lauf einen Stand prüft, der auf `main` liegt oder dorthin soll."""
+    return env.get('GITHUB_BASE_REF') == 'main' or env.get('GITHUB_REF') == 'refs/heads/main'
+
+
+class MainVersionTest(unittest.TestCase):
+    def test_pull_request_to_main_and_push_to_main_are_checked(self):
+        self.assertTrue(goes_to_main({'GITHUB_BASE_REF': 'main', 'GITHUB_REF': 'refs/pull/1/merge'}))
+        self.assertTrue(goes_to_main({'GITHUB_REF': 'refs/heads/main'}))
+
+    def test_release_branches_tags_and_local_runs_are_not_checked(self):
+        for env in [{'GITHUB_BASE_REF': 'release/0.13', 'GITHUB_REF': 'refs/pull/1/merge'},
+                    {'GITHUB_REF': 'refs/heads/release/0.13'}, {'GITHUB_REF': 'refs/tags/v0.13.1'}, {}]:
+            with self.subTest(env=env):
+                self.assertFalse(goes_to_main(env))
+
+    @unittest.skipUnless(goes_to_main(os.environ), 'nur in der CI für main')
+    def test_main_carries_the_next_minor_version(self):
+        version = ci_release.read_pubspec_version(str(Path(__file__).parent.parent / 'pubspec.yaml'))
+        self.assertTrue(version.endswith('.0'), (
+            f'pubspec.yaml trägt {version}: `main` führt die nächste Nebenversion (x.y.0). '
+            'Ein Fix ändert die Version auf `main` nicht: Zu den Testern kommt er mit einer Nightly, '
+            'zu den stabilen Nutzern als Hotfix auf release/x.y (CONTRIBUTING.md, „Hotfixes“).'))
+
+
 class ChangelogTest(unittest.TestCase):
     TEXT = '# Changelog\n\n## 0.13.0\n- Neu: eins.\n- Fix: zwei.\n\n## 0.12.0\n- alt\n'
 
@@ -422,9 +456,10 @@ class PublishTest(unittest.TestCase):
 class CommandLineTest(unittest.TestCase):
     def test_plan_writes_github_output_and_a_blocked_run_fails_with_an_error_line(self):
         github = FakeGitHub()
-        root = Path(__file__).resolve().parent.parent
+        # Eigene pubspec.yaml: Auf release/x.y trägt die echte eine Fehlerversion.
         with tempfile.TemporaryDirectory() as temp, patch.object(ci_release, 'run', side_effect=github), \
-                contextlib.chdir(root):
+                contextlib.chdir(temp):
+            Path('pubspec.yaml').write_text('version: 0.13.0+1\n', encoding='utf-8')
             output = Path(temp) / 'out'
             with patch.dict(os.environ, {'GITHUB_OUTPUT': str(output)}), \
                     contextlib.redirect_stdout(io.StringIO()):
@@ -433,7 +468,7 @@ class CommandLineTest(unittest.TestCase):
                                                   '--date', '20261124']), 0)
             lines = output.read_text().splitlines()
             self.assertIn('publish=true', lines)
-            self.assertIn('tag=v' + ci_release.read_pubspec_version() + '-nightly.20261124.1', lines)
+            self.assertIn('tag=v0.13.0-nightly.20261124.1', lines)
             stdout = io.StringIO()
             with contextlib.redirect_stdout(stdout):
                 self.assertEqual(ci_release.main(['plan', '--event', 'workflow_dispatch', '--ref', 'refs/heads/main',

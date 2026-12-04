@@ -6,6 +6,7 @@
 - Anmeldung: Wer ein Passwort gespeichert hat, gibt es nach dem Update einmal neu ein; es gilt danach nur für genau diese Moodle-Instanz samt Pfad.
 
 ### 🚀 Neu
+- Moodle-Instanzen: Moodle in einem Unterordner wird unterstützt.
 - Neu: Anmeldung über die Moodle-Seite im eigenen Browser für Konten, die es nur über einen Anbieter gibt (etwa IServ, Bildungscloud oder OpenID Connect): moocp schlägt sie vor, hält die Anmeldung auf Wunsch aufrecht, warnt vor dem Ablauf und bittet danach um die neue Anmeldung; „Abmelden“ beendet die Sitzung auch in Moodle.
 
 ### 🔒 Sicherheit und Datenschutz
@@ -13,7 +14,7 @@
 - Wiki, Bücher, Boards, Kanban-Boards, Gruppierungen, STACK-Varianten, Fortschrittslisten, Bewertungsschemata und Tests: Ändert sich der betroffene Stand in Moodle während der Freigabe, wird nichts geschrieben.
 - Wiki, Bücher, Boards, Kanban-Boards, Gruppierungen, STACK-Varianten, Fortschrittslisten, Bewertungsschemata und Tests: Bleibt der Ausgang einer Änderung unklar, sperrt moocp weitere Änderungen daran, bis Sie die Sperre aufheben. Fortschrittslisten und Bewertungsschemata bleiben bei eindeutiger Ablehnung ohne vorherige Änderung bearbeitbar.
 - Anmeldung: moocp sendet das Passwort erst, wenn Moodle seine Adresse bestätigt, und fragt nur noch Adressen genau dieser Instanz an.
-- Anmeldung: Gespeicherte Adressen mit Benutzerkennung, „..“ oder kodierten Zeichen im Pfad gelten als ungültig; Moodle in einem Unterordner wird noch nicht unterstützt.
+- Anmeldung: Gespeicherte Adressen mit Benutzerkennung, „..“ oder unzulässig kodierten Zeichen im Pfad gelten als ungültig.
 
 ### 🔧 Verbesserungen
 - Wiki, Bücher, Boards, Kanban-Boards, Gruppierungen, Fortschrittslisten und Tests: Scheitert einer von mehreren Schreibschritten, nennt die Antwort, was ausgeführt wurde und was jetzt in Moodle steht. Bei Fortschrittslisten stoppt der Auftrag bei der ersten Abweichung.

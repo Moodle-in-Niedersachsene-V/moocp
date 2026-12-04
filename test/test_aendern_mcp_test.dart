@@ -117,6 +117,37 @@ void _faelle(String basispfad) {
     test('anderer Platz entfernt', () => abbruch(punkte, () => doppel.entfernen(2)));
   });
 
+  group('Unbekannte Platznummer: Abbruch vor Freigabe und Schreiben, keine Sperre', () {
+    final faelle = <String, List<Map<String, Object?>>>{
+      'entfernen': [punkte, {'art': 'entfernen', 'platz': 99}],
+      'punkte': [{'art': 'punkte', 'platz': 99, 'wert': 3}],
+      'verschieben': [{'art': 'verschieben', 'platz': 99, 'hinter': 0}],
+      'verschieben hinter': [{'art': 'verschieben', 'platz': 1, 'hinter': 99}],
+      'im selben Aufruf schon entfernt': [entfernen, {'art': 'punkte', 'platz': 2, 'wert': 3}],
+      'reihenfolge mit entferntem Platz': [entfernen, {'art': 'reihenfolge', 'plaetze': [2, 1]}],
+    };
+    for (final fall in faelle.entries) {
+      test(fall.key, () async {
+        final antwort = await stand.ohneFreigabe('test_aendern', auftrag(fall.value));
+        expect(antwort, contains('Platz'));
+        expect(doppel.schreibversuche, isEmpty);
+        expect(stand.sperren, isEmpty);
+      });
+    }
+  });
+
+  test('reihenfolge nach entfernen nennt nur die verbleibenden Plätze', () async {
+    final a = await stand.mitFreigabe(
+        'test_aendern',
+        auftrag([
+          entfernen,
+          {'art': 'reihenfolge', 'plaetze': [1]},
+        ]),
+        ja: true);
+    expect(a.antwort, contains('verified: true'));
+    expect(stand.sperren, isEmpty);
+  });
+
   test('Fehler von Moodle vor dem Senden: nichts geschrieben, nichts gesperrt', () async {
     doppel.lesenScheitert.add('core_courseformat_get_state');
     final antwort = await stand.ohneFreigabe('test_aendern', auftrag([punkte]));

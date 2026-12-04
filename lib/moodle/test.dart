@@ -700,6 +700,43 @@ Schreibaktion _schritt(_Lauf lauf, Map<String, Object?> a, String beschreibung) 
   return schritt;
 }
 
+/// Prüft vor Freigabe und erstem Schreiben, dass jede genannte Platznummer im
+/// Test steht und nicht von einer früheren Aktion desselben Aufrufs entfernt
+/// wird: edit_rest.php antwortet auf eine unbekannte mit einem AJAX-Fehler, und
+/// der gilt als unklarer Ausgang, der den Test sperrt (E37).
+void _plaetzePruefen(List<Map<String, Object?>> aktionen, TestAufbau t) {
+  final da = {for (final x in t.plaetze) '${x.slotid}'};
+  void pruefen(Object? id) {
+    if (!da.contains('$id')) {
+      throw MoodleFehler('Abgebrochen, nichts geändert: Platz $id gibt es im Test nicht (mehr). '
+          'Vorhanden: ${da.isEmpty ? 'keiner' : da.join(', ')} (slotids aus test_lesen).');
+    }
+  }
+
+  for (final a in aktionen) {
+    switch (a['art']) {
+      case 'punkte':
+        pruefen(a['platz']);
+      case 'entfernen':
+        pruefen(a['platz']);
+        da.remove('${a['platz']}');
+      case 'verschieben':
+        pruefen(a['platz']);
+        if (a['hinter'] != null && a['hinter'] != 0) pruefen(a['hinter']);
+      case 'reihenfolge':
+        final ids = [for (final x in a['plaetze'] as List) '$x'];
+        if (ids.length != da.length || !ids.toSet().containsAll(da)) {
+          throw MoodleFehler('reihenfolge muss jeden Platz des Tests genau einmal enthalten (slotids aus test_lesen).');
+        }
+        if (t.seiten > 1 && t.proSeite == null && a['seiten_egal'] != true) {
+          throw MoodleFehler('Der Test hat ${t.seiten} ungleich belegte Seiten -- von Hand gesetzte Umbrüche. '
+              'Umsortieren wirft sie weg und kann sie nicht wiederherstellen. Nur mit seiten_egal: true, danach '
+              'seiten neu setzen.');
+        }
+    }
+  }
+}
+
 /// Der Stand eines Tests, auf den sich die Freigabe bezieht.
 Map<String, String> _freigabeStand(_Teststand s) {
   final t = s.test;
@@ -736,17 +773,7 @@ Future<String> testAendern(MoodleZugang moodle, Freigaben freigaben,
         final t = s.test;
         if (aktionen.isEmpty) throw MoodleFehler('Keine aktionen angegeben.');
         final beschreibung = [for (final a in aktionen) _aktionText(a, t)];
-        for (final a in aktionen.where((a) => a['art'] == 'reihenfolge')) {
-          final ids = (a['plaetze'] as List).map((x) => '$x').toSet();
-          if (ids.length != t.plaetze.length || !t.plaetze.every((x) => ids.contains('${x.slotid}'))) {
-            throw MoodleFehler('reihenfolge muss jeden Platz des Tests genau einmal enthalten (slotids aus test_lesen).');
-          }
-          if (t.seiten > 1 && t.proSeite == null && a['seiten_egal'] != true) {
-            throw MoodleFehler('Der Test hat ${t.seiten} ungleich belegte Seiten -- von Hand gesetzte Umbrüche. '
-                'Umsortieren wirft sie weg und kann sie nicht wiederherstellen. Nur mit seiten_egal: true, danach '
-                'seiten neu setzen.');
-          }
-        }
+        _plaetzePruefen(aktionen, t);
         return FreigabeAnfrage(
           titel: 'Test ändern?',
           ab: await fuellenAb(moodle, t.kurs, [cmid]),

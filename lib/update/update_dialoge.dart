@@ -175,7 +175,7 @@ Future<bool> updateSchritt(
       titel: 'Version ${neu.version} ist verfügbar',
       einleitung: 'Sie verwenden moocp $eigene.',
       hinweis: 'Der Installer wird von GitHub geladen und läuft sichtbar ab. moocp schließt '
-          'sich dafür und startet danach wieder. ${wasErhaltenBleibt(neu.version, eigene)}',
+          'sich dafür und startet danach wieder. ${wasErhaltenBleibt(neu.version)}',
       update: update,
       protokoll: protokoll,
       sitzungLaeuft: sitzungLaeuft,
@@ -192,15 +192,23 @@ Future<bool> updateSchritt(
   return los == true;
 }
 
-/// Was ein Update behält, als Satz für die Dialoge. Bei der Rückkehr zu einer
-/// älteren Version (E39) sagt er, dass gespeicherte Passwörter danach einmal
-/// neu einzugeben sind: Ältere Versionen lesen das Format nicht, in dem diese
-/// sie speichert (anmeldedaten.dart), und diese hat die alten Schlüssel beim
-/// Speichern entfernt.
-String wasErhaltenBleibt(String neu, String eigene) => versionVergleich(neu, eigene) < 0
-    ? 'Einstellungen und die Einrichtung der KI-Werkzeuge bleiben erhalten. Gespeicherte Passwörter '
-        'müssen Sie nach der Rückkehr einmal neu eingeben.'
-    : 'Einstellungen, gespeicherte Anmeldedaten und die Einrichtung der KI-Werkzeuge bleiben erhalten.';
+/// Die erste Version, die gespeicherte Anmeldedaten im jetzigen Format liest
+/// (anmeldedaten.dart, E40).
+const String _ersteVersionMitInstanzadresse = '0.15.0';
+
+/// Was ein Update auf die angebotene Version [neu] behält, als Satz für die
+/// Dialoge. Ist sie älter als [_ersteVersionMitInstanzadresse] (Rückkehr zur
+/// stabilen Version, E39), sagt er, dass gespeicherte Passwörter danach einmal
+/// neu einzugeben sind: Sie liest das Format nicht, und die alten Schlüssel
+/// hat diese Version beim Speichern entfernt. Verglichen werden nur die drei
+/// Zahlen: Eine Nightly der Version 0.15.0 gehört zu 0.15.0, nicht davor.
+String wasErhaltenBleibt(String neu) {
+  final zahlen = RegExp(r'^\d+(\.\d+){0,2}').stringMatch(neu) ?? neu;
+  return versionVergleich(zahlen, _ersteVersionMitInstanzadresse) < 0
+      ? 'Einstellungen und die Einrichtung der KI-Werkzeuge bleiben erhalten. Gespeicherte Passwörter '
+          'müssen Sie nach der Rückkehr einmal neu eingeben.'
+      : 'Einstellungen, gespeicherte Anmeldedaten und die Einrichtung der KI-Werkzeuge bleiben erhalten.';
+}
 
 Future<void> _speichern(Einstellungen e, Protokoll protokoll) async {
   try {
@@ -533,7 +541,7 @@ class _HinweisDialog extends StatelessWidget {
           ],
           const SizedBox(height: 12),
           Text(
-              '$_anleitung ${wasErhaltenBleibt(neu.version, eigene)}',
+              '$_anleitung ${wasErhaltenBleibt(neu.version)}',
               style: klein),
         ]),
       ),

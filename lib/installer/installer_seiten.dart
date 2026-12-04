@@ -59,7 +59,13 @@ class InstallerApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
     title: 'moocp Setup',
     debugShowCheckedModeBanner: false,
-    theme: ThemeData(colorSchemeSeed: const Color(0xFF0851A0), useMaterial3: true),
+    theme: ThemeData(
+      colorSchemeSeed: const Color(0xFF0851A0),
+      useMaterial3: true,
+      scrollbarTheme: const ScrollbarThemeData(
+        thumbVisibility: WidgetStatePropertyAll(true),
+      ),
+    ),
     locale: const Locale('de'),
     supportedLocales: const [Locale('de')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,

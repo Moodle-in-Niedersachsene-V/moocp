@@ -580,6 +580,10 @@ class MoocpApp extends StatelessWidget {
       theme: ThemeData(
         colorSchemeSeed: const Color(0xFF0851A0),
         useMaterial3: true,
+        // Scrollbalken immer sichtbar, sobald Inhalt überläuft (auch unter macOS).
+        scrollbarTheme: const ScrollbarThemeData(
+          thumbVisibility: WidgetStatePropertyAll(true),
+        ),
       ),
       // Deutsch auch in den eingebauten Texten: Lizenzseite, Kontextmenü.
       locale: const Locale('de'),

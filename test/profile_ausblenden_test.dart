@@ -706,8 +706,10 @@ void main() {
       expect(zugang(a, 0).erwartet, [null], reason: 'getippt: keine Instanzadresse, die Moodle bestätigen muss');
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getString('anmeldung.instanzadresse'), 'https://moodle.schule.example');
+      expect(prefs.getString('anmeldung.instanzbenutzer'), 'e.mustermann');
       expect(await sicher.read(key: 'anmeldung.passwort'), 'neues-passwort');
       // Die alten Schlüssel sind aufgeräumt.
+      expect(prefs.getString('anmeldung.benutzer'), isNull);
       expect(prefs.getString('anmeldung.herkunft'), isNull);
       expect(await sicher.read(key: 'moodle.passwort'), isNull);
 
@@ -719,6 +721,27 @@ void main() {
       expect(zugang(a, 0).erwartet, ['https://moodle.schule.example']);
       expect(find.text(Anmeldedaten.instanzHinweisText), findsNothing);
     });
+
+    for (final fehlt in ['instanzadresse', 'instanzbenutzer', 'passwort']) {
+      testWidgets('beim Start fehlt $fehlt: Hinweis und keine automatische Anmeldung', (tester) async {
+        // ignore: invalid_use_of_visible_for_testing_member
+        SharedPreferences.setMockInitialValues({
+          'anmeldung.merken': true,
+          if (fehlt != 'instanzadresse') 'anmeldung.instanzadresse': standard.adresse,
+          if (fehlt != 'instanzbenutzer') 'anmeldung.instanzbenutzer': 'e.mustermann',
+        });
+        // ignore: invalid_use_of_visible_for_testing_member
+        FlutterSecureStorage.setMockInitialValues({
+          if (fehlt != 'passwort') 'anmeldung.passwort': 'geheim',
+        });
+
+        final a = await starten(tester, [standard]);
+        expect(zugang(a, 0).versuche, 0);
+        expect(find.text(Anmeldedaten.instanzHinweisText), findsOneWidget);
+        final feld = find.widgetWithText(TextField, 'Passwort');
+        expect(tester.widget<TextField>(feld).controller!.text, isEmpty);
+      });
+    }
 
     testWidgets('lässt sich beim Wechsel auf SSO nichts löschen, bleibt das Profil beim Passwort und das Fenster sagt es',
         (tester) async {

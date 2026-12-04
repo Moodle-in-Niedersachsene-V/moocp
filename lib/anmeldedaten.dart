@@ -162,8 +162,8 @@ class Anmeldedaten {
   final String? speicherProblem;
 
   /// Gesetzt, wenn das gespeicherte Passwort absichtlich nicht gelesen wurde,
-  /// weil die Adresse des Profils nicht unter der gespeicherten Instanzadresse
-  /// liegt oder keine gespeichert ist ([instanzHinweisText]).
+  /// weil die gespeicherten Anmeldedaten unvollständig sind oder die Adresse
+  /// des Profils nicht zur gespeicherten Instanzadresse passt.
   final String? instanzHinweis;
 
   /// Die Instanzadresse, zu der das gelesene [passwort] gehört, als Text
@@ -283,12 +283,20 @@ class Anmeldedaten {
     } catch (_) {
       // Nicht zu entschlüsseln (etwa anderes Windows-Konto): dann eben eintippen.
     }
+    if (passwort == null || passwort.isEmpty) {
+      return Anmeldedaten(
+        true,
+        benutzer,
+        null,
+        speicherProblem: problem,
+        instanzHinweis: problem == null ? instanzHinweisText : null,
+      );
+    }
     return Anmeldedaten(
       true,
       benutzer,
       passwort,
-      speicherProblem: problem,
-      instanzadresse: passwort == null ? null : instanzadresse,
+      instanzadresse: instanzadresse,
     );
   });
 

@@ -2153,13 +2153,9 @@ class _HauptseiteState extends State<Hauptseite> {
       umstellen: umstellen,
       sitzungBeenden: nachAnmeldung?.moodle.abmeldenInMoodle,
     );
-    if (hinweis != null && mounted) {
-      // Das Löschen kann halb gelungen sein: Der Haken ist dann schon weg.
-      setState(() {
-        _merken = false;
-        _meldung = hinweis;
-      });
-    }
+    // Der Haken bleibt, wie er ist: Was vom Gespeicherten noch da ist, weiß
+    // nach einem Fehler niemand, und ein Klick darauf löscht erneut.
+    if (hinweis != null && mounted) setState(() => _meldung = hinweis);
   }
 
   Future<void> _aufrechterhaltenAendern(bool an) async {

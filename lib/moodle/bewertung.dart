@@ -44,7 +44,7 @@ import 'schreiben.dart';
 import 'zeilenvergleich.dart';
 
 class Schema {
-  Schema(this.methode, this.areaid, this.adresse, this.form, this.felder, this.kriterien, this.name, this.beschreibung);
+  Schema(this.methode, this.areaid, this.adresse, this.form, this.felder, this.kriterien, this.name, this.beschreibung, this.antwort);
   final String methode;
   final int areaid;
   final String adresse;
@@ -55,6 +55,9 @@ class Schema {
   final Map<String, Map<String, Object?>> kriterien;
   final String name;
   final String beschreibung;
+
+  /// Die Antwort mit dem Definitionsformular; gegen sie wird sein Ziel aufgelöst.
+  final Antwort antwort;
 
   late final Map<String, dom.Element> optionen = schemaOptionen(form);
 
@@ -196,16 +199,17 @@ Future<(String?, String?)> _methodeUndBereich(MoodleZugang moodle, int cmid) asy
 Future<Schema?> _schema(MoodleZugang moodle, int cmid) async {
   final (methode, kontext) = await _methodeUndBereich(moodle, cmid);
   if (methode == null) return null;
-  final m = html_parser.parse((await moodle.lesen(
-          '/grade/grading/manage.php?contextid=$kontext&component=mod_assign&area=submissions'))
-      .text);
+  final verwaltung = await moodle.lesen(
+      '/grade/grading/manage.php?contextid=$kontext&component=mod_assign&area=submissions');
+  final m = html_parser.parse(verwaltung.text);
   final link = m.querySelector('#region-main a[href*="/grade/grading/form/"]')?.attributes['href'];
   final u = link == null ? null : Uri.parse(link);
   final areaid = int.tryParse(u?.queryParameters['areaid'] ?? '');
   if (u == null || areaid == null) {
     throw MoodleFehler('Kein Definitionsformular für die Methode $methode gefunden (manage.php).');
   }
-  final adresse = '${u.path}?areaid=$areaid';
+  // Der Link als Moodle-Pfad (E40), von seiner Query bleibt nur areaid.
+  final adresse = '${aktionsPfad(verwaltung, link!).split('?').first}?areaid=$areaid';
   final r = await moodle.lesen(adresse);
   final form = hauptformular(html_parser.parse(r.text));
   if (form == null) throw MoodleFehler('Definitionsformular nicht lesbar ($adresse).');
@@ -222,7 +226,7 @@ Future<Schema?> _schema(MoodleZugang moodle, int cmid) async {
     }
   }
   return Schema(methode, areaid, adresse, form, felder, kriterien, wertIn(felder, 'name') ?? '',
-      wertIn(felder, 'description_editor[text]') ?? '');
+      wertIn(felder, 'description_editor[text]') ?? '', r);
 }
 
 Future<String> bewertungsschemaLesen(MoodleZugang moodle, int cmid, String arbeitsordner) async {
@@ -310,8 +314,8 @@ Future<void> _schemaSenden(MoodleZugang moodle, Schema s, Felder entwurf) async 
   final m = s.methode;
   final knopf = s.form.querySelectorAll('input, button').where((e) => e.attributes['name'] == 'save$m').firstOrNull;
   final felder = [...entwurf, MapEntry('save$m', knopf?.attributes['value'] ?? '1')];
-  final ziel = Uri.parse(s.adresse).resolve(s.form.attributes['action'] ?? s.adresse);
-  final a = await moodle.senden(ziel.hasQuery ? '${ziel.path}?${ziel.query}' : ziel.path, felder);
+  final action = s.form.attributes['action'];
+  final a = await moodle.senden(action == null ? s.adresse : aktionsPfad(s.antwort, action), felder);
   if (moodle.umleitungsziel(a) != null) return;
   final d = html_parser.parse(a.text);
   final meldung = d

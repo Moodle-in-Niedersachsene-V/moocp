@@ -4,8 +4,8 @@
 // mehreren scheitert" gibt es hier nicht.
 //
 // Unter einem Basispfad nennt das Doppel der Falltabelle in Link und
-// Formularziel nur den Moodle-Pfad, sonst scheiterte jeder Fall schon am Lesen.
-// Wie Moodle mit ganzen Adressen antwortet, prüft ein eigener Fall.
+// Formularziel den Pfad ab der Wurzel des Rechners (E40). Wie Moodle mit ganzen
+// Adressen antwortet, prüft ein eigener Fall.
 import 'dart:convert';
 import 'dart:io';
 
@@ -57,7 +57,7 @@ void _ganzeAdressen(String basispfad) {
     final a = await stand.mitFreigabe('bewertungsschema_setzen', await _auftrag(stand), ja: true);
     expect(a.antwort, contains('verified: true'));
     expect(doppel.schreibversuche, [_gesendet]);
-  }, skip: basispfad.isEmpty ? false : 'Basispfad #229');
+  });
 }
 
 void _faelle(String basispfad) {

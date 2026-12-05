@@ -325,6 +325,15 @@ class Formular {
   };
 }
 
+/// Der Moodle-Pfad, an den [action] aus der Antwort [r] zeigt (E40): ohne
+/// Basispfad, leer an die Adresse der Antwort samt Query. Ein Ziel außerhalb
+/// der Instanz oder eines, das sich nicht lesen lässt, wird gesperrt. Die
+/// Meldung nennt weder Pfad noch Werte (E11).
+String aktionsPfad(Antwort r, String action) =>
+    r.moodlePfadVon(action) ??
+    (throw AnfrageGesperrt('Gesperrt: Das Formular nennt ein Ziel außerhalb dieser Moodle-Instanz '
+        'oder keine lesbare Adresse. Dorthin wird nicht gesendet.'));
+
 /// [mitFeld] wählt unter mehreren Formularen der Seite das, das dieses Feld
 /// trägt; fehlt es, bricht die Auswahl ab. Ohne Feldwahl gilt das Hauptformular
 /// (E17: die Seite ist maßgeblich, nicht die Reihenfolge der Formulare).
@@ -366,12 +375,14 @@ Future<Formular> formularHolen(
     );
   }
   final felder = formularFelder(form);
-  final ziel = r.adresse.resolve(form.attributes['action'] ?? r.adresse.path);
+  final action = form.attributes['action'];
+  // Ohne action: der Pfad der Antwort ohne Query, schon ein Moodle-Pfad.
+  final aktion = action == null ? r.pfad.split('?').first : aktionsPfad(r, action);
   final seite = Seitenangaben.aus(r.text);
   return Formular(
     form,
     felder,
-    ziel.hasQuery ? '${ziel.path}?${ziel.query}' : ziel.path,
+    aktion,
     seite,
     {
       for (final b in dateibereiche(r.text))

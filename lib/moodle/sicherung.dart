@@ -527,9 +527,9 @@ Future<String> freierName(String ordner, String basis) async {
   if (form == null) {
     throw MoodleFehler('Moodle liefert kein Sicherungsformular. Ist die Aktivität für diese Sitzung sicherbar?');
   }
-  final ziel = r.adresse.resolve(form.attributes['action'] ?? r.adresse.path);
+  final action = form.attributes['action'];
   return (
-    aktion: ziel.hasQuery ? '${ziel.path}?${ziel.query}' : ziel.path,
+    aktion: action == null ? r.pfad.split('?').first : aktionsPfad(r, action),
     felder: formularFelder(form),
     seite: Seitenangaben.aus(r.text),
   );

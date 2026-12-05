@@ -32,6 +32,113 @@ List<String> _argumente(String quelltext) {
 /// Uri.parse hat dann schon normalisiert, was abgelehnt gehört.
 final RegExp _geparst = RegExp(r'Uri\.(?:parse|tryParse)\(|Uri\(|\.toString\(\)|\.resolve(?:Uri)?\(|\.replace\(');
 
+/// [quelltext] mit Leerzeichen statt Kommentaren und statt des Texts von
+/// Zeichenketten (gewöhnlich, roh, mehrzeilig); Zeilen bleiben, wo sie sind, die
+/// Anführungszeichen auch. Was in `${…}` steht, ist Code und bleibt; in rohen
+/// Zeichenketten gibt es das nicht.
+String _nurCode(String quelltext) {
+  final aus = quelltext.split('');
+  var i = 0;
+  bool bei(String s) => quelltext.startsWith(s, i);
+  void leeren() {
+    if (aus[i] != '\n') aus[i] = ' ';
+    i++;
+  }
+
+  late void Function(bool inKlammer) code;
+  void zeichenkette(String ende, bool roh) {
+    while (i < quelltext.length && !bei(ende)) {
+      if (!roh && bei(r'\')) {
+        leeren();
+        if (i < quelltext.length) leeren();
+      } else if (!roh && bei(r'${')) {
+        i += 2;
+        code(true);
+      } else {
+        leeren();
+      }
+    }
+    i += ende.length;
+  }
+
+  code = (inKlammer) {
+    var tiefe = 0;
+    while (i < quelltext.length) {
+      if (bei('//')) {
+        while (i < quelltext.length && !bei('\n')) {
+          leeren();
+        }
+      } else if (bei('/*')) {
+        // Blockkommentare dürfen in Dart geschachtelt sein.
+        var offen = 0;
+        do {
+          if (bei('/*') || bei('*/')) {
+            offen += bei('/*') ? 1 : -1;
+            leeren();
+          }
+          if (offen > 0) leeren();
+        } while (offen > 0 && i < quelltext.length);
+      } else if (bei("'") || bei('"')) {
+        final z = quelltext[i];
+        final ende = bei(z * 3) ? z * 3 : z;
+        final roh = i > 0 && quelltext[i - 1] == 'r';
+        i += ende.length;
+        zeichenkette(ende, roh);
+      } else if (inKlammer && bei('}') && tiefe == 0) {
+        i++;
+        return;
+      } else {
+        if (bei('{')) tiefe++;
+        if (bei('}')) tiefe--;
+        i++;
+      }
+    }
+  };
+  code(false);
+  return aus.join();
+}
+
+/// Die Dateien, in denen aus der Adresse einer Antwort ein Anfrageziel wird.
+const _formulardateien = [
+  'bewertung.dart',
+  'formular_schreiben.dart',
+  'fragen.dart',
+  'gruppierung.dart',
+  'sicherung.dart',
+  'wiederherstellung.dart',
+  'wiki.dart',
+];
+
+/// Eine Antwortadresse als Quelle: `adresse.resolve(`, `adresse.resolveUri(`
+/// (auch in `Uri.parse(x.adresse).resolve(`), `adresse.path` und
+/// `seite.resolve(`.
+///
+/// Dokumentierte Lücke, für PR 2: Eine Adresse, die als Zeichenkette aus Moodles
+/// Antwort (Link, Umleitung, JSON) unverändert in `lesen` geht, trifft kein
+/// Muster. Quelle → Abruf: fragen.dart 94 → 97, 242 → 243, 547 → 548;
+/// formular_lesen.dart 483 → 491; wiederherstellung_anhaenge.dart 354 → 361.
+final RegExp _antwortadresse = RegExp(
+    r'\b[Aa]dresse\s*\)?\s*[!?]?\.\s*(?:resolve(?:Uri)?\s*\(|path\b)|\bseite\s*[!?]?\.\s*resolve(?:Uri)?\s*\(');
+
+/// Die Zeilen von [quelltext] mit Treffern außerhalb von Kommentaren und
+/// Zeichenketten; die Zeile wie im Quelltext, damit Ausnahmen ihren Text sehen.
+List<({int nr, String zeile})> _antwortadressen(String quelltext) {
+  final code = _nurCode(quelltext);
+  final zeilen = quelltext.split('\n');
+  int zeilennummer(int stelle) => '\n'.allMatches(code.substring(0, stelle)).length + 1;
+  // Je Zeile ein Treffer, auch wenn sie das Muster zweimal enthält.
+  return [
+    for (final nr in {for (final m in _antwortadresse.allMatches(code)) zeilennummer(m.start)})
+      (nr: nr, zeile: zeilen[nr - 1].trim()),
+  ];
+}
+
+/// Erlaubte Treffer: Datei, Ausschnitt der Zeile, Grund. Höchstens sechs.
+const _ausnahmen = [
+  (datei: 'wiki.dart', ausschnitt: "liste.adresse.resolve('view.php')", grund: 'nur Vergleich, nichts wird gesendet'),
+  (datei: 'wiki.dart', ausschnitt: 'liste.adresse.resolveUri(href)', grund: 'nur Vergleich, nichts wird gesendet'),
+];
+
 void main() {
   final wurzel = _i(_h);
   final schule = _i('$_h/schule');
@@ -493,6 +600,82 @@ void main() {
         }
       }
       expect(befunde, isEmpty);
+    });
+
+    test('die Suche nach Antwortadressen trifft Code und übergeht Kommentare', () {
+      const beispiel = r'''
+final a = r.adresse.resolve(x);
+final b = liste.adresse.resolveUri(href);
+final c = r.adresse.path;
+final d = Uri.parse(s.adresse).resolve(x);
+final e = seite.resolve(a);
+final f = r.adresse
+    .resolve(x);
+// r.adresse.resolve(x)
+/// r.adresse.path
+/* r.adresse.resolve(x)
+   /* geschachtelt */ r.adresse.path */
+final g = 'https://x'; final h = r.adresse.path;
+final i = '${m['//']}'; final j = r.adresse.path;
+final k = datei.resolveSymbolicLinks();
+final l = r.adresse.pathSegments;
+final m2 = basis.resolve('/x'); // seite.resolve(a)
+''';
+      expect(_antwortadressen(beispiel).map((t) => t.nr), [1, 2, 3, 4, 5, 6, 12, 13]);
+    });
+
+    test('die Suche übergeht den Text von Zeichenketten, nicht aber den Code darin', () {
+      const beispiel = r"""
+final a = 'r.adresse.path';
+final b = "seite.resolve(x)";
+final c = r'r.adresse.resolve(x) \'; final d = r.adresse.path;
+final e = 'it\'s r.adresse.path';
+final f = '''
+r.adresse.resolve(x)
+''';
+final g = r'''
+r.adresse.path ${r.adresse.path}
+''';
+final h = 'Ziel: ${r.adresse.path}';
+final i = '''
+${r.adresse
+    .resolve(x)}
+''';
+final j = '$r.adresse.path';
+""";
+      expect(_antwortadressen(beispiel).map((t) => t.nr), [3, 11, 13]);
+    });
+
+    test('die Suche übergeht mehrzeilige Zeichenketten mit doppelten Anführungszeichen', () {
+      const beispiel = r'''
+final a = """
+r.adresse.path
+""";
+final b = r"""
+seite.resolve(x)""";
+final c = r.adresse.path;
+''';
+      expect(_antwortadressen(beispiel).map((t) => t.nr), [6]);
+    });
+
+    test('keine Formularziele aus der Adresse einer Antwort', () {
+      expect(_ausnahmen.length, lessThanOrEqualTo(6));
+      final befunde = <String>[];
+      final genutzt = List.filled(_ausnahmen.length, 0);
+      for (final name in _formulardateien) {
+        for (final t in _antwortadressen(File('lib/moodle/$name').readAsStringSync())) {
+          final i = _ausnahmen.indexWhere((a) => a.datei == name && t.zeile.contains(a.ausschnitt));
+          if (i < 0) {
+            befunde.add('$name:${t.nr}: ${t.zeile}');
+          } else {
+            genutzt[i]++;
+          }
+        }
+      }
+      expect(befunde, isEmpty, reason: 'Ziele über aktionsPfad bilden (E40)');
+      for (final (i, a) in _ausnahmen.indexed) {
+        expect(genutzt[i], 1, reason: 'Ausnahme ${a.datei}: ${a.ausschnitt} (${a.grund})');
+      }
     });
   });
 }

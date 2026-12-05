@@ -1,5 +1,7 @@
 // Offline prüfbar: Optionen eines Bewertungsschemas lesen und setzen, und die
 // Rückleseprobe der Kriterien -- an einem nachgebauten Definitionsformular.
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:html/parser.dart' as html_parser;
 import 'package:moocp/moodle/bewertung.dart';
@@ -35,7 +37,9 @@ void main() {
     expect(o.keys, ['sortlevelsasc', 'alwaysshowdefinition', 'enableremarks']);
     expect({for (final e in o.entries) e.key: steuerWert(e.value)},
         {'sortlevelsasc': 'Aufsteigend (Punkte)', 'alwaysshowdefinition': 'ja', 'enableremarks': 'nein'});
-    final s = Schema('rubric', 424, '', form, formularFelder(form), {}, 'ZZ Raster', '');
+    final antwort = Antwort(200, Uri.parse('https://moodle.example/grade/grading/form/rubric/edit.php?areaid=424'),
+        Uint8List(0), 'text/html');
+    final s = Schema('rubric', 424, '', form, formularFelder(form), {}, 'ZZ Raster', '', antwort);
     expect(s.optionenLabels['alwaysshowdefinition'], 'Nutzer/innen eine Vorschau auf die Rubrik erlauben');
     expect(s.optionenLabels['sortlevelsasc'], 'Sortierfolge für Level');
   });

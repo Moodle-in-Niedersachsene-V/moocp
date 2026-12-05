@@ -21,7 +21,7 @@ class BewertungDoppel extends MoodleDoppel {
   static const aufgabenformular = '/course/modedit.php';
 
   /// Ob Moodle in Link und Formularziel die ganze Adresse nennt, wie in
-  /// Wirklichkeit, oder nur den Moodle-Pfad.
+  /// Wirklichkeit, oder den Pfad ab der Wurzel des Rechners (mit Basispfad).
   final bool ganzeAdressen;
 
   String name = aufgabeName;
@@ -58,7 +58,7 @@ class BewertungDoppel extends MoodleDoppel {
         abgelehnt: (_) => _raster(fehler: 'ZZ abgelehnt'));
   }
 
-  String _adresse(String moodlePfad) => ganzeAdressen ? '$basis$moodlePfad' : moodlePfad;
+  String _adresse(String moodlePfad) => ganzeAdressen ? '$basis$moodlePfad' : '$basispfad$moodlePfad';
 
   String _eingaben(Map<String, String> felder) {
     const maske = HtmlEscape(HtmlEscapeMode.attribute);

@@ -6,9 +6,7 @@
 // Beschreibung nennt Objekt und Schritt (#243).
 //
 // buchkapitel_anlegen sendet ein Formular, dessen Ziel wie in Moodle die ganze
-// Adresse ist. Unter einem Basispfad verdoppelt die App ihn dabei noch, und die
-// Anfrage wird gesperrt (#229); die Fälle, die bis zum Absenden kommen, setzen
-// dort aus. Die übrigen drei schreiben über Links und laufen überall.
+// Adresse ist. Die übrigen drei schreiben über Links.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -36,7 +34,7 @@ void main() {
       });
       tearDown(() => _stand.stoppen());
 
-      group('buchkapitel_anlegen', () => _anlegen(basispfad.isEmpty ? null : 'Basispfad #229'));
+      group('buchkapitel_anlegen', _anlegen);
       group('buchkapitel_loeschen', _loeschen);
       group('buchkapitel_verschieben', _verschieben);
       group('buch_ordnen', _ordnen);
@@ -47,15 +45,13 @@ void main() {
 String _verschiebeschritt(int kapitel) => '/mod/book/move.php?id=104&chapterid=$kapitel&up=1&sesskey=sk23';
 
 /// Die Fälle, die für jedes Buchwerkzeug gleich aussehen. [schreiben] sind die
-/// Schreibschritte, die Moodle sieht, [nachher] die Kapitel danach; [doppelt]
-/// setzt die Fälle mit Absenden eines Formulars aus.
+/// Schreibschritte, die Moodle sieht, [nachher] die Kapitel danach.
 void _gemeinsam({
   required String werkzeug,
   required Map<String, Object?> auftrag,
   required String frage,
   required List<String> schreiben,
   required List<int> nachher,
-  String? doppelt,
 }) {
   test('Abgelehnte Freigabe: nichts wird geschrieben, nichts gesperrt', () async {
     final a = await _stand.mitFreigabe(werkzeug, auftrag, ja: false);
@@ -79,14 +75,14 @@ void _gemeinsam({
     expect(_doppel.gelesenNach(schreiben.length), contains(_druckansicht));
     expect(_doppel.ids, nachher);
     expect(_stand.sperren, isEmpty);
-  }, skip: doppelt);
+  });
 
   test('Moodle meldet Erfolg ohne Wirkung: nicht verified, nichts gesperrt', () async {
     _doppel.schreibenOhneWirkung = true;
     final a = await _stand.mitFreigabe(werkzeug, auftrag, ja: true);
     expect(a.antwort, isNot(contains('verified: true')));
     expect(_stand.sperren, isEmpty);
-  }, skip: doppelt);
+  });
 
   test('Fehler von Moodle vor dem Senden: nichts geschrieben, nichts gesperrt', () async {
     _doppel.lesenScheitert.add(_druckansicht);
@@ -101,7 +97,7 @@ void _gemeinsam({
     final a = await _stand.mitFreigabe(werkzeug, auftrag, ja: true);
     expect(_doppel.schreibversuche, schreiben.take(1));
     expect(a.antwort, isNot(contains('verified: true')));
-  }, skip: doppelt);
+  });
 
   test('Keine Antwort beim Senden: Ausgang unklar, das Buch ist gesperrt', () async {
     _doppel.ohneAntwortAb = 1;
@@ -111,20 +107,20 @@ void _gemeinsam({
     final zweite = await _stand.ohneFreigabe(werkzeug, auftrag);
     expect(zweite, contains('aendern_status'));
     expect(_doppel.schreibversuche, hasLength(1));
-  }, skip: doppelt);
+  });
 
   test('Keine Antwort beim Zurücklesen: kein verified, keine Wiederholung', () async {
     _doppel.ruecklesenAbreissenAb = schreiben.length;
     final a = await _stand.mitFreigabe(werkzeug, auftrag, ja: true);
     expect(_doppel.schreibversuche, schreiben);
     expect(a.antwort, isNot(contains('verified: true')));
-  }, skip: doppelt);
+  });
 
   test('Keine Antwort beim Zurücklesen: das Buch ist gesperrt', () async {
     _doppel.ruecklesenAbreissenAb = schreiben.length;
     await _stand.mitFreigabe(werkzeug, auftrag, ja: true);
     expect(_stand.sperren, hasLength(1));
-  }, skip: doppelt);
+  });
 
   test('Stufe „keine": ohne Freigabe geschrieben, in Antwort und Protokoll vermerkt', () async {
     _stand.freigaben.stufe = Bestaetigungen.keine;
@@ -132,7 +128,7 @@ void _gemeinsam({
     expect(antwort, contains('verified: true'));
     expect(antwort, contains('Ohne Freigabe ausgeführt'));
     expect(_stand.zeilen(Art.schreiben), contains(contains('Ohne Freigabe (Bestätigungen: keine): $frage')));
-  }, skip: doppelt);
+  });
 }
 
 /// Ändert den Stand während der offenen Freigabe: Dann wird nichts geschrieben.
@@ -170,7 +166,7 @@ Future<String> _quelle(String html) async {
   return quelle.path;
 }
 
-void _anlegen(String? doppelt) {
+void _anlegen() {
   const auftrag = {'cmid': buchCmid, 'titel': 'ZZ Neu'};
   const schritt = '/mod/book/edit.php';
 
@@ -180,17 +176,16 @@ void _anlegen(String? doppelt) {
     frage: 'Kapitel in sichtbarem Buch anlegen?',
     schreiben: [schritt],
     nachher: [..._ausgang, 100],
-    doppelt: doppelt,
   );
 
   test('Beim Senden abgelehnt: nicht verified, keine Sperre, keine Wiederholung', () async {
     await _abgelehntBeimSenden('buchkapitel_anlegen', auftrag, schritt);
-  }, skip: doppelt);
+  });
 
   test('HTTP 403 beim Anlegen: keine Sperre und keine Wiederholung', () async {
     _doppel.ablehnenSeitenStatus = HttpStatus.forbidden;
     await _abgelehntBeimSenden('buchkapitel_anlegen', auftrag, schritt);
-  }, skip: doppelt);
+  });
 
   test('Moodle fügt das Kapitel ein und antwortet HTTP 404: gesperrt, kein zweiter POST', () async {
     _doppel.fehlerNachAnlegen = true;
@@ -202,7 +197,7 @@ void _anlegen(String? doppelt) {
     final zweite = await _stand.ohneFreigabe('buchkapitel_anlegen', auftrag);
     expect(zweite, contains('aendern_status'));
     expect(_doppel.schreibversuche, [schritt]);
-  }, skip: doppelt);
+  });
 
   test('Abgelaufene Sitzung beim Absenden: neu angemeldet, genau einmal neu gesendet', () async {
     _doppel.sitzungAbgelaufenBei.add(1);
@@ -211,7 +206,7 @@ void _anlegen(String? doppelt) {
     expect(_doppel.schreibversuche, [schritt, schritt]);
     expect(_doppel.ids, [..._ausgang, 100]);
     expect(_stand.sperren, isEmpty);
-  }, skip: doppelt);
+  });
 
   Future<({List<String> dialoge, String antwort})> anlegenMitDialogen() async {
     final titel = <String>[];
@@ -243,7 +238,7 @@ void _anlegen(String? doppelt) {
     expect(_doppel.schreibversuche, [schritt, schritt]);
     expect(_doppel.kapitel.last.html, '<p>Inhalt folgt.</p>');
     expect(_stand.sperren, isEmpty);
-  }, skip: doppelt);
+  });
 
   test('Platzhalter abgelehnt, fremdes Kapitel hinzugekommen: keine Übergabe', () async {
     _doppel.schutzBei.add(1);
@@ -256,7 +251,7 @@ void _anlegen(String? doppelt) {
     expect(_doppel.schreibversuche, [schritt, schritt]);
     expect(_doppel.ids, [..._ausgang, 21]);
     expect(_stand.sperren, isEmpty);
-  }, skip: doppelt);
+  });
 
   test('Sitzung läuft beim Platzhalter-POST ab: nach Anmeldung genau einmal neu gesendet', () async {
     _doppel.schutzBei.add(1);
@@ -267,7 +262,7 @@ void _anlegen(String? doppelt) {
     expect(_doppel.ids, [..._ausgang, 100]);
     expect(_doppel.kapitel.last.html, '<p>Inhalt folgt.</p>');
     expect(_stand.sperren, isEmpty);
-  }, skip: doppelt);
+  });
 
   test('Schutzdienst hält auch den Platzhalter an: nichts angelegt, nichts gesperrt', () async {
     _doppel.schutzBei.addAll([1, 2]);
@@ -276,7 +271,7 @@ void _anlegen(String? doppelt) {
     expect(_doppel.schreibversuche, [schritt, schritt]);
     expect(_doppel.ids, _ausgang);
     expect(_stand.sperren, isEmpty);
-  }, skip: doppelt);
+  });
 
   test('Mit Inhalt aus einem Ordner, als Unterkapitel hinter einem Kapitel', () async {
     final quelle = await _quelle('<p>ZZ neuer Inhalt</p>');
@@ -285,32 +280,30 @@ void _anlegen(String? doppelt) {
     expect(a.antwort, contains('verified: true'));
     expect(_doppel.ids, [11, 12, 13, 100, 14, 15]);
     expect(_doppel.kapitel[3], (id: 100, titel: 'ZZ Neu', unter: true, html: '<p>ZZ neuer Inhalt</p>'));
-  }, skip: doppelt);
+  });
 
   test('Verborgenes Buch: auf Stufe „mittel" ohne Freigabe angelegt', () async {
     _doppel.aktivitaet(buchCmid, 'book', buchName);
     final antwort = await _stand.ohneFreigabe('buchkapitel_anlegen', auftrag);
     expect(antwort, contains('verified: true'));
-  }, skip: doppelt);
+  });
 
   test('Moodle meldet Erfolg ohne Wirkung: die Antwort sagt verified: false', () async {
     _doppel.schreibenOhneWirkung = true;
     final a = await _stand.mitFreigabe('buchkapitel_anlegen', auftrag, ja: true);
     expect(a.antwort, contains('verified: false'));
-  }, skip: doppelt);
+  });
 
   group('Stand während der Freigabe geändert: Abbruch vor dem Schreiben', () {
     test(
         'Kapitel dazugekommen',
         () => _abbruch('buchkapitel_anlegen', auftrag,
-            () => _doppel.kapitel.add(BuchDoppel.neuesKapitel(21, 'ZZ Von Hand'))),
-        skip: doppelt);
+            () => _doppel.kapitel.add(BuchDoppel.neuesKapitel(21, 'ZZ Von Hand'))));
 
     test(
         'Kapitel, hinter dem eingefügt wird, umbenannt',
         () => _abbruch('buchkapitel_anlegen', {...auftrag, 'nach_kapitel_id': 13},
-            () => _doppel.umbenennenKapitel(13, 'ZZ Von Hand')),
-        skip: doppelt);
+            () => _doppel.umbenennenKapitel(13, 'ZZ Von Hand')));
   });
 }
 

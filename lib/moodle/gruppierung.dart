@@ -79,15 +79,10 @@ dom.Element _formular(String html, String auswahl) {
   return f;
 }
 
-/// Wohin ein Browser das Formular schickt: an seine `action`, bei leerer
-/// `action` an die Adresse der Seite -- mit Query. (Uri.resolve('') verlöre sie;
-/// die Zuordnungsseite hat eine leere `action`.)
-Uri formularZiel(dom.Element form, Uri seite) {
-  final a = form.attributes['action'];
-  return a == null || a.isEmpty ? seite : seite.resolve(a);
-}
-
-String _pfadMitQuery(Uri u) => u.hasQuery ? '${u.path}?${u.query}' : u.path;
+/// Wohin ein Browser das Formular schickt, als Moodle-Pfad: an seine `action`,
+/// ohne oder mit leerer `action` an die Adresse der Seite -- mit Query. (Die
+/// Zuordnungsseite hat eine leere `action`.)
+String formularZiel(dom.Element form, Antwort r) => aktionsPfad(r, form.attributes['action'] ?? '');
 
 /// Die Nummern aller Gruppierungen eines Kurses, aus den Verweisen der Übersicht.
 Future<List<int>> gruppierungsIds(MoodleZugang moodle, int kurs) async {
@@ -115,9 +110,9 @@ List<(String, String)> _optionen(dom.Element form, String name) => [
         if ((o.attributes['value'] ?? '').isNotEmpty) (o.attributes['value']!, _optionsText(o)),
 ];
 
-Future<(dom.Element, Uri)> _zuordnung(MoodleZugang moodle, int gruppierung) async {
+Future<(dom.Element, Antwort)> _zuordnung(MoodleZugang moodle, int gruppierung) async {
   final r = await moodle.lesen('/group/assign.php?id=$gruppierung');
-  return (_formular(r.text, '#assignform'), r.adresse);
+  return (_formular(r.text, '#assignform'), r);
 }
 
 /// Alle Gruppierungen des Kurses mit ihren Gruppen (nur Namen).
@@ -185,9 +180,9 @@ Future<Future<void> Function()> _anlegen(MoodleZugang moodle, String adresse, St
   final knopfName = knopf?.attributes['name'];
   if (knopfName != null && knopfName.isNotEmpty) felder.add(MapEntry(knopfName, knopf!.attributes['value'] ?? '1'));
   final marke = felder.map((e) => e.key).where((k) => k.startsWith('_qf__')).firstOrNull ?? '';
-  final ziel = formularZiel(form, r.adresse);
+  final ziel = formularZiel(form, r);
   return () async {
-    final a = await moodle.senden(_pfadMitQuery(ziel), felder);
+    final a = await moodle.senden(ziel, felder);
     if (moodle.umleitungsziel(a) != null) return;
     if (a.status == HttpStatus.forbidden) throw FormularAbgelehnt(formularAbgelehnt(a.status, const []));
     final meldung = a.status == HttpStatus.ok ? _feldfehler(a.text, marke) : '';
@@ -291,7 +286,7 @@ Future<String> gruppierungAnlegen(
         }),
       if (s.zuordnen.isNotEmpty)
         Schreibaktion('Gruppen zuordnen: ${s.zuordnen.join(', ')}', () async {
-          final (zf, adresse) = await _zuordnung(moodle, await nummer());
+          final (zf, seite) = await _zuordnung(moodle, await nummer());
           // Was nicht zur Auswahl steht, nennt die Rückleseprobe als fehlend.
           final waehlen = [
             for (final g in s.zuordnen) ?_optionen(zf, 'addselect[]').where((o) => optionPasst(o.$2, g)).firstOrNull?.$1,
@@ -303,9 +298,9 @@ Future<String> gruppierungAnlegen(
           felder.addAll([for (final w in waehlen) MapEntry('addselect[]', w)]);
           felder.add(MapEntry('add', zf.querySelector('input[name=add]')?.attributes['value'] ?? '1'));
           // Die Nummer der Gruppierung steht in der Adresse des Formulars, nicht in einem Feld.
-          final ziel = formularZiel(zf, adresse);
+          final ziel = formularZiel(zf, seite);
           return () async {
-            final a = await moodle.senden(_pfadMitQuery(ziel), felder);
+            final a = await moodle.senden(ziel, felder);
             if (moodle.umleitungsziel(a) != null) return;
             if (a.status == HttpStatus.forbidden) throw FormularAbgelehnt(formularAbgelehnt(a.status, const []));
             if (a.status >= 400) {

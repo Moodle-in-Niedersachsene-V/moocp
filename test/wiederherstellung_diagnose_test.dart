@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moocp/moodle/instanzadresse.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/moodle/wiederherstellung.dart';
 
@@ -11,6 +12,7 @@ Antwort _antwort(String html, {String? ort}) => Antwort(
   Uint8List.fromList(utf8.encode(html)),
   'text/html',
   ort: ort,
+  instanz: Instanzadresse.ausEingabe('https://moodle.schule.example'),
 );
 
 void main() {

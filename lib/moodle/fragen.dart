@@ -717,7 +717,7 @@ Future<List<({FrageKurz frage, String xml})>> loeschenPruefen(
 
 /// Moodles Rückfrage zum Löschen: ihr Formular oder ihr Bestätigungslink und
 /// was sie zur Auswahl sagt. Die Rückfrage ändert nichts.
-typedef _Rueckfrage = ({Uri adresse, dom.Element? form, Uri? link, String? hinweis, String seite, List<String> zeilen});
+typedef _Rueckfrage = ({Antwort antwort, dom.Element? form, Uri? link, String? hinweis, String seite, List<String> zeilen});
 
 Future<_Rueckfrage> _loeschRueckfrage(
     MoodleZugang moodle, String arbeitsordner, int sammlung, List<FrageKurz> fragen,
@@ -740,10 +740,13 @@ Future<_Rueckfrage> _loeschRueckfrage(
       .querySelectorAll('form')
       .where((f) => f.querySelector('input[name="confirm"]') != null)
       .firstOrNull;
+  // Erst nach `confirm` filtern, dann abbilden: Ein fremder Link, der nichts
+  // bestätigt, soll nicht sperren. [link] ist ein Moodle-Pfad (E40).
   final link = doc
       .querySelectorAll('a[href*="deletequestion/delete.php"]')
-      .map((a) => r.adresse.resolve(a.attributes['href'] ?? ''))
-      .where((u) => u.queryParameters.containsKey('confirm'))
+      .map((a) => a.attributes['href'] ?? '')
+      .where((h) => Uri.parse(h).queryParameters.containsKey('confirm'))
+      .map((h) => Uri.parse(aktionsPfad(r, h)))
       .firstOrNull;
   if (form == null && link == null) {
     throw MoodleFehler('Moodle hat nicht nach einer Bestätigung gefragt, nichts gelöscht. Fehlt das Recht? '
@@ -770,7 +773,7 @@ Future<_Rueckfrage> _loeschRueckfrage(
     for (final t in (doc.querySelector('#modal-body')?.innerHtml ?? '').split(RegExp(r'<br\s*/?>')))
       html_parser.parseFragment(t).text?.replaceAll(RegExp(r'\s+'), ' ').trim() ?? '',
   ].where((z) => z.isNotEmpty).toList();
-  return (adresse: r.adresse, form: form, link: link, hinweis: hinweis, seite: seite.path, zeilen: zeilen);
+  return (antwort: r, form: form, link: link, hinweis: hinweis, seite: seite.path, zeilen: zeilen);
 }
 
 /// Sendet die Rückfrage ab und liest jede Frage nach. Gibt je Frage eine
@@ -786,11 +789,14 @@ Future<(String, bool)> _loeschAbsenden(
       for (final i in form.querySelectorAll('input[type="hidden"]'))
         if ((i.attributes['name'] ?? '').isNotEmpty) MapEntry(i.attributes['name']!, i.attributes['value'] ?? ''),
     ];
-    final ziel = r.adresse.resolve(form.attributes['action'] ?? '');
+    // Ohne oder mit leerer action: an die Adresse der Rückfrage samt Query.
+    final ziel = aktionsPfad(r.antwort, form.attributes['action'] ?? '');
     if ((form.attributes['method'] ?? 'get').toLowerCase() == 'post') {
-      await moodle.senden(ziel.hasQuery ? '${ziel.path}?${ziel.query}' : ziel.path, felder);
+      await moodle.senden(ziel, felder);
     } else {
-      await moodle.aufrufen(ziel.replace(queryParameters: {for (final e in felder) e.key: e.value}).toString());
+      // Wie im Browser ersetzen die Felder eines GET-Formulars die Query.
+      await moodle.aufrufen(
+          Uri.parse(ziel).replace(queryParameters: {for (final e in felder) e.key: e.value}).toString());
     }
   } else {
     await moodle.aufrufen('${r.link!.path}?${r.link!.query}');

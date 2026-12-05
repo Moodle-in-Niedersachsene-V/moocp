@@ -29,7 +29,7 @@ Wer an einem Issue arbeitet, dem ist es zugewiesen; die Regel mit ihren drei Fä
 
 ## Zugriff und Fehler
 
-- GitHub-Connector oder `gh` mit explizitem Repository (`-R <Eigentümer>/moocp`) verwenden. Für mehrzeilige Inhalte strukturierte Argumente oder `--body-file` verwenden. Issues anlegen, kommentieren oder schließen nur nach Rückfrage; die Git-Regel des Projekts steht in der CLAUDE.md (Kopfzeile Git).
+- GitHub-Connector oder `gh` mit explizitem Repository (`-R <Eigentümer>/moocp`) verwenden. Für mehrzeilige Inhalte strukturierte Argumente oder `--body-file` verwenden. Issues anlegen, kommentieren oder schließen nur nach Rückfrage; die Git-Regel des Projekts steht in der [CLAUDE.md](../../CLAUDE.md) (Abschnitt „Git und lokale Regeln“).
 - Nach einer Veröffentlichung Issue-URL und Label prüfen und der Lehrkraft nennen. Bei unklarem Ausgang vor einem erneuten Erstellen nach dem Issue suchen.
 - Ist die Veröffentlichung blockiert, den konkreten Fehler melden und den Entwurf bis zur Klärung erhalten. Einen lokalen Entwurf nicht als veröffentlicht oder als eingerichteten lokalen Tracker ausgeben.
 - Deaktivierte Issues oder fehlende Berechtigungen rechtfertigen keinen stillen Wechsel zu einem anderen Tracker.

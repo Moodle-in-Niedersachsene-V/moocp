@@ -7,7 +7,7 @@
 // Bibliotheken bringt die App ohnehin mit.
 //
 // Der Hinweis steht hier zum dritten Mal neben README und NSIS-Skript: Wer
-// ihn ändert, zieht alle drei nach (CLAUDE.md, Arbeitsregeln).
+// ihn ändert, zieht alle drei nach (CLAUDE.md, Pflegepflichten und Coding Standards).
 
 import 'dart:async';
 import 'dart:io';

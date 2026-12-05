@@ -1,6 +1,6 @@
 # E14 AGPLv3 mit Zusatz für Plugins, verträgliche Abhängigkeiten
 
-Status: gilt. Die Regeln dazu stehen im Index der [CLAUDE.md](../../CLAUDE.md).
+Status: gilt.
 
 ## Entscheidung
 

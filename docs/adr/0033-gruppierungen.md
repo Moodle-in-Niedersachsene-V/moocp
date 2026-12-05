@@ -1,6 +1,6 @@
 # E33 Gruppierungen lesen und anlegen; Fehlendes ist eine Rückfrage
 
-Status: gilt. Ergänzt [E3](0003-sperrliste-und-positivliste.md) und [E29](0029-sicherungen-und-verzweigung.md). Die Regeln dazu stehen im Index der [CLAUDE.md](../../CLAUDE.md).
+Status: gilt. Ergänzt [E3](0003-sperrliste-und-positivliste.md) und [E29](0029-sicherungen-und-verzweigung.md).
 
 ## Entscheidung
 

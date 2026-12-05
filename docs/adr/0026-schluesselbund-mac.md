@@ -1,6 +1,6 @@
 # E26 Zugangsdaten auf dem Mac und unter Linux im Schlüsselbund des Benutzers
 
-Status: gilt. Ergänzt [E7](0007-anmeldedaten.md) für macOS und Linux; unter Windows gilt E7 unverändert. Die Regeln dazu stehen im Index der [CLAUDE.md](../../CLAUDE.md).
+Status: gilt. Ergänzt [E7](0007-anmeldedaten.md) für macOS und Linux; unter Windows gilt E7 unverändert.
 
 ## Entscheidung
 
@@ -8,7 +8,7 @@ Auf dem Mac liegt das Passwort im Schlüsselbund des Benutzers, über `flutter_s
 
 Gründe nach dem Kommentar in `lib/anmeldedaten.dart`: Die Datenschutz-Schlüsselbundgruppe verlangt eine Team-ID zum Signieren, und ein Bau ohne Konto hat keine – auch das ausgelieferte Disk-Image nicht (E24). Die Entscheidung gilt für den Entwicklerbau; ob sie für eine Veröffentlichung hält, ist nicht geprüft.
 
-Unter Linux liegt es im Secret Service der Sitzung (libsecret, etwa GNOME Keyring oder KeePassXC), ebenfalls über `flutter_secure_storage`. Gespeichert und gelesen wird nur, wenn der Standard-Schlüsselbund da und entsperrt ist; das fragt die App vorher über `gdbus` ab, weil libsecret sonst bei einem gesperrten Bund einen Dialog öffnet und die ganze App anhält. Ohne benutzbaren Bund wird das Passwort nicht gespeichert, die Anmeldung gilt, und das Passwort liegt nie an anderer Stelle (Einzelheiten in [E24](0024-plattformen.md)).
+Unter Linux liegt es im Secret Service der Sitzung (libsecret, etwa GNOME Keyring oder KeePassXC), ebenfalls über `flutter_secure_storage`; Haken und Benutzername stehen wie unter Windows in `shared_preferences`. Gespeichert und gelesen wird nur, wenn der Standard-Schlüsselbund da und entsperrt ist; das prüft die App vorab über `gdbus` (`lib/plattform/linux_schluesselbund.dart`), und ein gesperrter Bund wird über `secret-tool` zum Entsperren aufgefordert, weil libsecret sonst bei einem gesperrten Bund einen Dialog öffnet und die ganze App anhält. Ohne benutzbaren Bund geht es ohne gespeichertes Passwort weiter, die Lehrkraft sieht den Grund im Fenster (nie ein stilles Scheitern), und das Passwort liegt nie an anderer Stelle (Einzelheiten in [E24](0024-plattformen.md)).
 
 ## Folgen
 

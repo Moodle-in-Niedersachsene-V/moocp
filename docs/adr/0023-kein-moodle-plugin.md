@@ -1,6 +1,6 @@
 # E23 Kein Moodle-Plugin, kein Web-Service-Token
 
-Status: gilt. Ergänzt E1 und E2; die Regeln dazu stehen im Index der [CLAUDE.md](../../CLAUDE.md).
+Status: gilt. Ergänzt E1 und E2.
 
 ## Entscheidung
 

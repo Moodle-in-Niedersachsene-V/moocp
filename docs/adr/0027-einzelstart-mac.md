@@ -1,6 +1,6 @@
 # E27 Einzelstart auf dem Mac und unter Linux über einen Unix-Socket
 
-Status: gilt. Die Regeln dazu stehen im Index der [CLAUDE.md](../../CLAUDE.md).
+Status: gilt.
 
 ## Entscheidung
 

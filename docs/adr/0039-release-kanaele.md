@@ -1,6 +1,6 @@
 # E39 Release-Kanäle: stabil und Nightly
 
-Status: gilt. Die Regeln dazu stehen im Index der [CLAUDE.md](../../CLAUDE.md). Ergänzt E12 (wie eine Version entsteht), E19 (Update-Prüfung) und E24 (Plattformen); wie Maintainer zusammenarbeiten, steht in [CONTRIBUTING.md](../../CONTRIBUTING.md).
+Status: gilt. Ergänzt E12 (wie eine Version entsteht), E19 (Update-Prüfung) und E24 (Plattformen); wie Maintainer zusammenarbeiten, steht in [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
 ## Entscheidung
 

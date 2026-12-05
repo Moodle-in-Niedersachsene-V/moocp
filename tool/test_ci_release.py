@@ -135,6 +135,15 @@ class PlanTest(unittest.TestCase):
             self.assertEqual(result['version'], '0.13.0-nightly.20261124.1')
             self.assertEqual(result['base_version'], '0.13.0')
 
+    def test_nightly_of_a_patch_version_is_not_published(self):
+        self.write_pubspec('0.13.1+1')
+        with self.assertRaisesRegex(ci_release.ReleaseError, 'Nebenversion'):
+            self.plan()
+
+    def test_patch_version_may_still_be_built_without_publishing(self):
+        self.write_pubspec('0.13.1+1')
+        self.assertEqual(self.plan(publish=False)['publish'], 'false')
+
     def test_second_run_on_same_day_gets_number_two(self):
         self.github.add_nightly('v0.13.0-nightly.20261124.1', OLD_SHA)
         result = self.plan()
@@ -431,9 +440,10 @@ class PublishTest(unittest.TestCase):
 class CommandLineTest(unittest.TestCase):
     def test_plan_writes_github_output_and_a_blocked_run_fails_with_an_error_line(self):
         github = FakeGitHub()
-        root = Path(__file__).resolve().parent.parent
+        # Eigene pubspec.yaml: Auf release/x.y trägt die echte eine Fehlerversion.
         with tempfile.TemporaryDirectory() as temp, patch.object(ci_release, 'run', side_effect=github), \
-                contextlib.chdir(root):
+                contextlib.chdir(temp):
+            Path('pubspec.yaml').write_text('version: 0.13.0+1\n', encoding='utf-8')
             output = Path(temp) / 'out'
             with patch.dict(os.environ, {'GITHUB_OUTPUT': str(output)}), \
                     contextlib.redirect_stdout(io.StringIO()):
@@ -442,7 +452,7 @@ class CommandLineTest(unittest.TestCase):
                                                   '--date', '20261124']), 0)
             lines = output.read_text().splitlines()
             self.assertIn('publish=true', lines)
-            self.assertIn('tag=v' + ci_release.read_pubspec_version() + '-nightly.20261124.1', lines)
+            self.assertIn('tag=v0.13.0-nightly.20261124.1', lines)
             stdout = io.StringIO()
             with contextlib.redirect_stdout(stdout):
                 self.assertEqual(ci_release.main(['plan', '--event', 'workflow_dispatch', '--ref', 'refs/heads/main',

@@ -1,6 +1,6 @@
 # CLAUDE.md – Installer
 
-Gilt für alles unter `installer/`, `lib/installer/`, `create_installer.bat`, `tool/mac_dmg.sh` und `tool/linux_*.sh`. Überblick und Regeln des Projekts: [../CLAUDE.md](../CLAUDE.md).
+Gilt für alles unter `installer/`, `lib/installer/`, `create_installer.bat`, `tool/mac_dmg.sh`, `tool/linux_installer.sh`, `tool/linux_deb.sh` und `tool/linux_appimage.sh`. Überblick und Regeln des Projekts: [../CLAUDE.md](../CLAUDE.md).
 
 Die Entscheidung zum Installer (je Benutzer, Deinstallieren räumt alles ab, Umgang mit der Brücke) steht in [ADR 0015](../docs/adr/0015-installer.md).
 

@@ -15,8 +15,11 @@ Eine KI als Kollege im Moodle-Kurs – Claude, Codex, Antigravity oder ein Model
 
 - [1. Quickstart](#1-quickstart)
 - [2. Vorstellung](#2-vorstellung)
+  [Worum es geht](#worum-es-geht) · [Was die KI damit tun kann](#was-die-ki-damit-tun-kann) · [Unterstützte Aktivitäten und Fragetypen](#unterstützte-aktivitäten-und-fragetypen) · [Sie behalten die Kontrolle](#sie-behalten-die-kontrolle) · [Was die App nie tun soll](#was-die-app-nie-tun-soll) · [Voraussetzungen](#voraussetzungen) · [Lizenz und Marken](#lizenz-und-marken)
 - [3. Benutzerhandbuch](#3-benutzerhandbuch)
+  [Installation](#installation) ([Linux](#installation-unter-linux), [Mac](#installation-auf-dem-mac)) · [Einrichten](#einrichten) · [KI-Werkzeuge](#claude-code-codex-chatgpt-app-oder-cli-lm-studio-und-antigravity) · [Arbeiten](#arbeiten) · [Was (noch) nicht geht](#was-noch-nicht-geht) · [Datenschutz und Sicherheit](#datenschutz-und-sicherheit) · [Die Werkzeuge](#die-werkzeuge-was-die-ki-tun-kann) · [Sperrliste und Positivliste](#sperrliste-und-positivliste-was-die-app-anfragen-darf) · [Updates](#updates) · [Plugins](#plugins) · [Deinstallieren](#deinstallieren)
 - [4. Entwicklerhandbuch](#4-entwicklerhandbuch)
+  [Architektur](#architektur) · [Aufbau des Projekts](#aufbau-des-projekts) · [Werkzeuge](#werkzeuge) · [Anmeldeseite messen](#anmeldeseite-einer-instanz-messen) · [Bauen, prüfen, starten](#bauen-prüfen-starten) ([Mac](#auf-dem-mac-bauen), [Linux](#unter-linux-bauen), [GitHub Actions](#prüfen-und-bauen-mit-github-actions)) · [Bildschirmfotos](#bildschirmfotos) · [Installer bauen](#installer-bauen) · [Lizenzen](#lizenzen-der-abhängigkeiten) · [Neue Funktion](#eine-neue-funktion-hinzufügen) · [Die Skills](#die-skills) · [Plugins](#plugins-1) · [Veröffentlichen](#veröffentlichen) · [Mitwirken](#mitwirken)
 
 ---
 

@@ -6,6 +6,7 @@
 - Anmeldung: Wer ein Passwort gespeichert hat, gibt es nach dem Update einmal neu ein; es gilt danach nur für genau diese Moodle-Instanz samt Pfad.
 
 ### 🚀 Neu
+- Kursinhalte: Lesemodus ohne Bearbeitungsrecht für Textseiten, Bücher, Textfelder, Verzeichnisse und ausgewählte Aktivitätsbeschreibungen, einschließlich Glossar.
 - Moodle-Instanzen: Moodle in einem Unterordner wird unterstützt.
 - Neu: Anmeldung über die Moodle-Seite im eigenen Browser für Konten, die es nur über einen Anbieter gibt (etwa IServ, Bildungscloud oder OpenID Connect): moocp schlägt sie vor, hält die Anmeldung auf Wunsch aufrecht, warnt vor dem Ablauf und bittet danach um die neue Anmeldung; „Abmelden“ beendet die Sitzung auch in Moodle.
 

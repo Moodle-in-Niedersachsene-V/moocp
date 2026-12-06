@@ -144,6 +144,19 @@ Sicherungen ohne Nutzerdaten enthalten keine Gruppen. Eine Gruppierungszuordnung
 
 Lernlandkarten sind eine begrenzte Ausnahme: aktivitaet_anlegen legt eine verborgene Karte aus dem nativen Moodle-Formular an. Im Quellordner kann `lernlandkarte.json` eine skriptfreie Startgrafik enthalten: `orte` mit fortlaufenden IDs `p1`–`p64`, Koordinaten `x` (0–1000), `y` (0–560) und optionalem `titel`, sowie `wege` mit `von` und `nach`. IDs, SVG und placestore erzeugt die App; vorgegebene Aktivitätsziele werden abgewiesen. Das Hintergrundbild gehört in `bereiche/backgroundfile/`. `aktivitaet_lesen` zeigt SVG, Orte, Wege und Ziele, je Ort mit dem Verknüpfungsstatus; `lernlandkarte_verknuepfungen_setzen` ändert nach Freigabe nur ausdrücklich entschiedene Ziele vorhandener Aktivitäten desselben Kurses. Vorhandene Kartengrafik, Orte und Wege lassen sich nicht allgemein bearbeiten.
 
+**Rollen und Nur-Lese-Stand:** moocp arbeitet mit Standardrollen wie „Trainer/in ohne Bearbeitungsrecht“ ebenso wie mit angepassten Rollen wie „KI-Prüfer“ oder „KI-Autor“. Maßgeblich sind die tatsächlich verfügbaren Rechte am jeweiligen Objekt, auch bei mehreren gleichzeitigen Zuweisungen. Eine besondere KI-Rolle ist keine Voraussetzung. Die App ermittelt weder den Rollennamen noch Administrator- oder Managerrechte automatisch; eine entsprechende Warnung gibt es derzeit nicht.
+
+Ist das Bearbeitungsformular nicht zugänglich, liefert `aktivitaet_lesen` für die folgenden geprüften Arten einen schreibgeschützten **Nur-Lese-Stand**. Zuerst `kurs_uebersicht` lesen, damit die Aktivität ihrem Kurs zugeordnet ist. Der Stand enthält Anzeigeinhalt statt Bearbeitungsquelltext; `aendern` weist ihn ab. Einstellungen und eingebundene Dateien werden in diesem Modus nicht geladen. Angezeigte Formeln bleiben im HTML erhalten.
+
+| Aktivität | Leseumfang ohne Bearbeitungsformular |
+|---|---|
+| Textseite (`page`), Textfeld (`label`) | Angezeigter Inhalt, ohne Blöcke und Navigation |
+| Verzeichnis (`folder`) | Beschreibung und Dateiliste, auch bei Anzeige direkt auf der Kursseite; keine Dateiinhalte |
+| Link (`url`) | Nur die auf der Kursseite angezeigte Beschreibung. Die Zieladresse bleibt ungelesen, weil Moodle sie um persönliche Angaben ergänzen kann |
+| Aufgabe, Test, Glossar, Datenbank, Lektion, Wiki, Buch, H5P, Feedback, Abstimmung, gegenseitige Beurteilung, IMS-Inhalt, Fragensammlung, externes Tool, SCORM, Datei (`assign`, `quiz`, `glossary`, `data`, `lesson`, `wiki`, `book`, `h5pactivity`, `feedback`, `choice`, `workshop`, `imscp`, `qbank`, `lti`, `scorm`, `resource`) | Nur die auf der Kursseite angezeigte Aktivitätsbeschreibung; keine Beiträge, Einträge, Abgaben oder Versuche |
+
+Fehlt die Beschreibung auf der Kursseite, meldet das Werkzeug die Grenze und ruft keine möglicherweise personenbezogene Aktivitätsansicht ab. Die Kurskachel-Abfrage ist in Moodle als veraltet markiert; fehlt sie auf einer Instanz, wird dies als Fehler gemeldet. `buch_lesen` liefert die in der Druckansicht enthaltenen Kapitel als Nur-Lese-Stände; Vollständigkeit hinsichtlich verborgener Kapitel wird nicht zugesichert. Foren und weitere Plugins wie Boards, Kanban-Boards, Lernlandkarten und Unterkurse erhalten ohne Bearbeitungsformular keinen allgemeinen Lesezugang. Ihr Inhalt braucht jeweils eine eigens geprüfte Quelle. Der normale Formularzugang bleibt davon unberührt.
+
 **Fragetypen**, auch mit Bildern und Zeichnungen:
 
 - **Jeder Typ, den Ihre Moodle-Instanz kennt, wenn er die Rundlaufprobe besteht:** Die App prüft nach dem Import die zurückgelesene Frage – Export und Vergleich mit dem, was die KI geschrieben hat, Bearbeitungsformular, Vorschau und einmal unverändert als Entwurf speichern (die direkt bestätigte Probeversion löscht sie wieder). Schlägt eine Prüfung fehl, meldet die App das. Fehlt die direkte Bestätigung, welche Nummer der Import angelegt hat, bleibt die Frage oder Version zur manuellen Prüfung stehen; sie kann weiterhin in Tests aktiv sein. Dasselbe gilt bei unklarem Schreibausgang. Prototypen (CodeRunner) legt die App nie an. Für STACK kommen gelaufene Fragetests dazu, für CodeRunner das Speichern über das Formular mit der Musterlösung. Von Hand gemessenes XML und Hilfen gibt es für die folgenden Typen:
@@ -494,6 +507,7 @@ Dazu entfernt die App beim Lesen von Formularen Felder wie Autor, Ersteller, Nam
 - **Lesen:**
   - die Anmeldeseite;
   - die Bearbeitungsformulare von Aktivitäten, Abschnitten, Buchkapiteln und Fragen;
+  - die Ansichten von Textseiten (`/mod/page/view.php`) und Verzeichnissen (`/mod/folder/view.php`) als schreibgeschützter Nur-Lese-Stand; die Linkansicht (`/mod/url/view.php`) bleibt ausgeschlossen, da ihre Zieladresse persönliche Angaben enthalten kann;
   - die Filtereinstellungen eines Kurses (nur ansehen);
   - Fragensammlungen, Import- und Exportformular, eine einzelne Frage als XML und die Vorschau einer Frage (für die Rundlaufprobe) – nie die Fragenübersicht und nie den Verlauf einer Frage, denn sie zeigen „Erstellt von";
   - die eine Seite des Plugins „Import question as new version“ zu einer bestimmten Frage (`/question/bank/importasversion/import.php`), nur für `fragen_version_importieren`;
@@ -501,7 +515,7 @@ Dazu entfernt die App beim Lesen von Formularen Felder wie Autor, Ersteller, Nam
   - Einträge einer Fortschrittsliste, Seiten und Seitenliste gemeinsamer Wikis, Board, Kanban, die Definition von Bewertungsschemata, alle Kapitel eines Buchs;
   - Dateien im Kurs (nach der Sperrliste) und im eigenen Entwurfsbereich;
   - Sicherungs- und Wiederherstellungsassistent sowie Fortschritt eigener Sicherungs- und Wiederherstellungsvorgänge;
-  - einige Moodle-Dienste: Kursstruktur, eigene Kurse, die eigenen zuletzt besuchten Kurse (nur mit der eigenen Nutzer-ID), Inhalt des gemeinsamen Boards und des Kanban-Boards sowie Moodles eigene Sitzungsdienste (Restzeit abfragen, Sitzung verlängern; ohne Argumente).
+  - einige Moodle-Dienste: Kursstruktur, einzelne Kurskacheln (`core_course_get_module`, ausschließlich für Textfelder und geprüfte Kursseiten-Beschreibungen ohne Forum), eigene Kurse, die eigenen zuletzt besuchten Kurse (nur mit der eigenen Nutzer-ID), Inhalt des gemeinsamen Boards und des Kanban-Boards sowie Moodles eigene Sitzungsdienste (Restzeit abfragen, Sitzung verlängern; ohne Argumente).
 - **Schreiben:**
   - Aktivitäten anlegen und speichern, nur die Typen aus der [Übersicht](#unterstützte-aktivitäten-und-fragetypen), und Abschnitte speichern; Gruppenwahl und Bildergalerie ausschließlich als bestehende Aktivitäten mit Beschreibungstext und gemessenen normalen Optionen, ohne Bild- oder Dateiverwaltung;
   - Kursstruktur: Abschnitt anlegen, verbergen, zeigen, verschieben, löschen, duplizieren; Aktivität verbergen, zeigen, „verfügbar ohne Link“ setzen, verschieben, ein- und ausrücken, löschen, duplizieren – nur diese Aktionen;

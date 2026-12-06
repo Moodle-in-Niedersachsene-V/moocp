@@ -45,6 +45,7 @@ import 'elemente.dart';
 import 'formular_lesen.dart';
 import 'formular_schreiben.dart';
 import 'kurs.dart';
+import 'lesestand.dart';
 import 'moodle_zugang.dart';
 import 'schreiben.dart';
 
@@ -65,12 +66,20 @@ Future<List<Kapitel>> kapitelLesen(MoodleZugang moodle, int cmid) async =>
     _kapitelAus(await _druckansicht(moodle, cmid));
 
 Future<dom.Document> _druckansicht(MoodleZugang moodle, int cmid) async {
-  final r = await moodle.lesen('/mod/book/tool/print/index.php?id=$cmid');
+  final quelle = '/mod/book/tool/print/index.php?id=$cmid';
+  final r = await moodle.lesen(quelle);
+  if (r.pfad != quelle) {
+    throw MoodleFehler('Die Druckansicht gehört nicht zum angefragten Buch cmid $cmid.');
+  }
   if (r.status != 200) {
     throw MoodleFehler('Die Druckansicht des Buchs cmid $cmid ist nicht abrufbar (HTTP ${r.status}). '
         'Ohne sie fehlen die Kapitelnummern; sie kann von der Administration abgeschaltet sein.');
   }
-  return html_parser.parse(r.text);
+  final d = html_parser.parse(r.text);
+  if (d.querySelector('.book_title') == null && d.querySelector('.book_chapter') == null) {
+    throw MoodleFehler('Die Antwort ist keine erkennbare Druckansicht des Buchs cmid $cmid.');
+  }
+  return d;
 }
 
 /// Für die Rückleseprobe: Eine Seite ohne Kapitel zählt nur als leeres Buch,
@@ -154,9 +163,38 @@ Future<List<Kapitel>> _vollstaendigeKapitel(MoodleZugang moodle, int cmid) async
 // ---------------------------------------------------------------------------
 
 Future<String> buchLesen(MoodleZugang moodle, int cmid, String arbeitsordner) async {
+  final ziel = Directory(p.join(arbeitsordner, 'buch-$cmid'));
+  return ordnerSperre(p.normalize(p.absolute(ziel.path)), () async {
+    await Directory(arbeitsordner).create(recursive: true);
+    final temp = await Directory(arbeitsordner).createTemp('.buch-lesen-$cmid-');
+    final alt = Directory(p.join(temp.path, 'vorher'));
+    try {
+      final ergebnis = await _buchStandLesen(moodle, cmid, temp.path);
+      final stand = Directory(p.join(temp.path, 'buch-$cmid'));
+      final vorhanden = await ziel.exists();
+      if (vorhanden) await ziel.rename(alt.path);
+      try {
+        await stand.rename(ziel.path);
+      } catch (_) {
+        if (vorhanden) await alt.rename(ziel.path);
+        rethrow;
+      }
+      return ergebnis.replaceAll(temp.path, arbeitsordner);
+    } finally {
+      try {
+        // Bei gescheitertem Rücktausch den alten Stand zur Wiederherstellung
+        // behalten, statt ihn beim Aufräumen ebenfalls zu löschen.
+        if (!await alt.exists() || await ziel.exists()) await temp.delete(recursive: true);
+      } on FileSystemException {
+        // Offene Dateien räumt der Arbeitsordner beim Beenden auf.
+      }
+    }
+  });
+}
+
+Future<String> _buchStandLesen(MoodleZugang moodle, int cmid, String arbeitsordner) async {
   final kapitel = await kapitelLesen(moodle, cmid);
   final ordner = Directory(p.join(arbeitsordner, 'buch-$cmid'));
-  if (await ordner.exists()) await ordner.delete(recursive: true);
   await ordner.create(recursive: true);
   await File(p.join(ordner.path, 'kapitel.json'))
       .writeAsString(const JsonEncoder.withIndent('  ').convert([for (final k in kapitel) k.toJson()]));
@@ -164,17 +202,57 @@ Future<String> buchLesen(MoodleZugang moodle, int cmid, String arbeitsordner) as
     ..writeln('Buch cmid $cmid: ${kapitel.length} Kapitel, gelesen nach ${ordner.path}')
     ..writeln(_liste(kapitel))
     ..writeln();
+  var nurLesen = false;
   for (final k in kapitel) {
-    final g = await formularLesen(moodle, Formularziel.buchkapitel(cmid, k.id), arbeitsordner);
-    // Je Kapitel die Übersicht, ohne den Hinweistext am Ende (steht unten einmal).
-    final z = g.zusammenfassung();
-    b.writeln('━━ ${k.unterkapitel ? 'Unterkapitel' : 'Kapitel'} „${k.titel}" ━━');
-    b.writeln(z.substring(0, z.lastIndexOf('\nQuelltext unverändert')).trim());
-    b.writeln();
+    if (!nurLesen) {
+      try {
+        final g = await formularLesen(moodle, Formularziel.buchkapitel(cmid, k.id), arbeitsordner);
+        // Je Kapitel die Übersicht, ohne den Hinweistext am Ende (steht unten einmal).
+        final z = g.zusammenfassung();
+        b.writeln('━━ ${k.unterkapitel ? 'Unterkapitel' : 'Kapitel'} „${k.titel}" ━━');
+        b.writeln(z.substring(0, z.lastIndexOf('\nQuelltext unverändert')).trim());
+        b.writeln();
+        continue;
+      } on BearbeitungsformularFehlt {
+        // Wechselt ein Kapitel in den Lesemodus, werden auch bereits gelesene
+        // Kapitel aus derselben Druckansicht neu aufgebaut: kein Mischstand.
+        nurLesen = true;
+        break;
+      }
+    }
   }
-  b.writeln('Je Kapitel ein Ordner kapitel-<id> mit content_editor.html, dateien/ und einstellungen.json. '
-      'Ändern: dort bearbeiten, dann aendern(ordner des Kapitels). Einstellungen des Buchs selbst: '
-      'aktivitaet_lesen($cmid).');
+  if (nurLesen) {
+    b.clear();
+    b.writeln('Buch cmid $cmid: ${kapitel.length} Kapitel, Nur-Lese-Stand nach ${ordner.path}');
+    b.writeln(_liste(kapitel));
+    for (final k in kapitel) {
+      final z = await NurLeseStand(
+        ziel: Formularziel.buchkapitel(cmid, k.id),
+        quelle: '/mod/book/tool/print/index.php?id=$cmid#ch${k.id}',
+        name: k.titel,
+        modul: 'book',
+        felder: {'content_editor': k.html},
+        hinweise: const [
+          'Anzeigeinhalt aus der Druckansicht, kein gespeicherter Bearbeitungsquelltext. '
+              'Aus diesem Ergebnis lässt sich keine bestimmte Moodle-Rolle ableiten.',
+          'NICHT gelesen: Vollständigkeit hinsichtlich verborgener Kapitel, '
+              'Buch-Einstellungen und eingebundene Dateien.',
+        ],
+      ).speichern(arbeitsordner);
+      b.writeln('━━ ${k.unterkapitel ? 'Unterkapitel' : 'Kapitel'} „${k.titel}" (Nur-Lese-Stand) ━━');
+      b.writeln(z);
+      b.writeln();
+    }
+  }
+  if (nurLesen) {
+    b.writeln('Nur-Lese-Stand aus der Druckansicht: Je Kapitel ein Ordner kapitel-<id> mit '
+        'content_editor.html und lesehinweis.txt. Diese Stände können nicht zurückgeschrieben werden. '
+        'Vollständigkeit hinsichtlich verborgener Kapitel ist nicht zugesichert.');
+  } else {
+    b.writeln('Je Kapitel ein Ordner kapitel-<id> mit content_editor.html, dateien/ und einstellungen.json. '
+        'Ändern: dort bearbeiten, dann aendern(ordner des Kapitels). Einstellungen des Buchs selbst: '
+        'aktivitaet_lesen($cmid).');
+  }
   return b.toString();
 }
 

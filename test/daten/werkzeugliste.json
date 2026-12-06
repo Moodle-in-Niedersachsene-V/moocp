@@ -87,7 +87,7 @@
       },
       {
         "name": "aktivitaet_lesen",
-        "description": "Liest eine Aktivität (Textseite, Textfeld, Aufgabe, Verzeichnis, Buch, Test …) vollständig aus dem Bearbeitungsformular in den Ordner cm-<cmid> im Arbeitsordner: den gespeicherten Quelltext jedes Editorfelds unverändert (<feld>.html), jede darin eingebettete Datei Byte für Byte (dateien/), die Dateibereiche wie Zusätzliche Dateien oder den Inhalt eines Verzeichnisses (bereiche/<feld>/) und alle Einstellungen (einstellungen.json). Gibt eine Übersicht zurück: Gliederung mit Zeitangaben, je Bild Maße, Stelle und Alternativtext, bei SVG Titel, Beschreibung und Beschriftungen, Verweise mit dem Titel des Ziels, bei einer Lernlandkarte je Ort der Verknüpfungsstatus (verknüpft, fehlend, fremd, nicht prüfbar), die wichtigen Einstellungen und Befunde nach den Regeln der Skills. Oft genügt die Übersicht, um zu entscheiden, welche Datei geöffnet werden muss. Zurückschreiben mit aendern. Nur lesen.",
+        "description": "Liest eine Aktivität (Textseite, Textfeld, Aufgabe, Verzeichnis, Buch, Test …) vollständig aus dem Bearbeitungsformular in den Ordner cm-<cmid> im Arbeitsordner: den gespeicherten Quelltext jedes Editorfelds unverändert (<feld>.html), jede darin eingebettete Datei Byte für Byte (dateien/), die Dateibereiche wie Zusätzliche Dateien oder den Inhalt eines Verzeichnisses (bereiche/<feld>/) und alle Einstellungen (einstellungen.json). Fehlt das Bearbeitungsrecht, liefert das Werkzeug für geprüfte Arten (Textseite, Verzeichnis, Link, Textfeld sowie auf der Kursseite angezeigte Beschreibungen ausgewählter Arten ohne Forum) einen ausdrücklich gekennzeichneten, schreibgeschützten Nur-Lese-Stand. Gibt eine Übersicht zurück: Gliederung mit Zeitangaben, je Bild Maße, Stelle und Alternativtext, bei SVG Titel, Beschreibung und Beschriftungen, Verweise mit dem Titel des Ziels, bei einer Lernlandkarte je Ort der Verknüpfungsstatus (verknüpft, fehlend, fremd, nicht prüfbar), die wichtigen Einstellungen und Befunde nach den Regeln der Skills. Oft genügt die Übersicht, um zu entscheiden, welche Datei geöffnet werden muss. Zurückschreiben mit aendern. Nur lesen.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -1168,7 +1168,7 @@
       },
       {
         "name": "buch_lesen",
-        "description": "Liest alle Kapitel eines Buchs: die Reihenfolge mit Ebene und id, und jedes Kapitel vollständig wie aktivitaet_lesen in buch-<cmid>/kapitel-<id>/ (content_editor.html, dateien/, einstellungen.json), mit Übersicht je Kapitel. Ein Kapitel ändern: dort bearbeiten, dann aendern(ordner des Kapitels). Nur lesen.",
+        "description": "Liest alle Kapitel eines Buchs: die Reihenfolge mit Ebene und id, und jedes Kapitel vollständig wie aktivitaet_lesen in buch-<cmid>/kapitel-<id>/ (content_editor.html, dateien/, einstellungen.json), mit Übersicht je Kapitel. Ein Kapitel ändern: dort bearbeiten, dann aendern(ordner des Kapitels). Ist ein Kapitel-Bearbeitungsformular nicht zugänglich, werden alle Kapitel als schreibgeschützter Nur-Lese-Stand aus der Druckansicht abgelegt; Dateien und Einstellungen fehlen dabei. Die Druckansicht kann verborgene Kapitel auslassen. Nur lesen.",
         "inputSchema": {
           "type": "object",
           "properties": {

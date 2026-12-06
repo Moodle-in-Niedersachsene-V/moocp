@@ -752,6 +752,10 @@ class MoodleZugang {
   int? _eigeneId;
   int? get eigeneId => _eigeneId;
 
+  /// Nur eine Zuordnung zum erneuten Lesen der Kursstruktur, kein Beleg für
+  /// Zugang oder Rechte. Vor einem Lesefallback wird der Kurs frisch geprüft.
+  final Map<int, int> geleseneAktivitaetsKurse = {};
+
   /// Die Aktivitäten, die die App seit der Anmeldung verborgen angelegt hat
   /// (aktivitaet_anlegen). Solange eine davon verborgen ist, gehört sie noch
   /// der Arbeitssitzung: Sie zu füllen fragt erst bei „alle", wie das Anlegen
@@ -780,6 +784,11 @@ class MoodleZugang {
     'core_session_touch': (a) => a.isEmpty,
     // Kursstruktur: Abschnitte und Aktivitäten mit Name, Typ, Sichtbarkeit.
     'core_courseformat_get_state': (a) => _nur(a, {'courseid'}),
+    // Einzelne Kurskachel (aktivitaet_lesen im Nur-Lese-Modus, E42): nur für
+    // geprüfte Aktivitätsarten ohne Beitragsabfragen; die Art prüft der Aufrufer
+    // vorab aus der frisch gelesenen Kursstruktur.
+    'core_course_get_module': (a) =>
+        _nur(a, {'id'}) && a['id'] is int && (a['id'] as int) > 0,
     // Kursstruktur ändern, nur mit den gemessenen Aktionen.
     'core_courseformat_update_course': (a) =>
         _nur(a, {
@@ -932,6 +941,20 @@ class MoodleZugang {
       parameter: (q) => q.length == 1 && (q['sesskey'] ?? '').isNotEmpty,
     ),
     // ---- Lesen
+    Erlaubt(
+      'GET',
+      r'^/mod/page/view\.php$',
+      'Textseite als Nur-Lese-Stand (aktivitaet_lesen)',
+      parameter: (q) => q.length == 1 && _zahl(q['id']),
+      lesend: true,
+    ),
+    Erlaubt(
+      'GET',
+      r'^/mod/folder/view\.php$',
+      'Verzeichnis als Nur-Lese-Stand (aktivitaet_lesen)',
+      parameter: (q) => q.length == 1 && _zahl(q['id']),
+      lesend: true,
+    ),
     Erlaubt(
       'GET',
       r'^/course/modedit\.php$',
@@ -2510,6 +2533,7 @@ class MoodleZugang {
     _eigeneId = null;
     _lehrkraft.clear();
     selbstAngelegt.clear();
+    geleseneAktivitaetsKurse.clear();
     ohneLinkVorherVerborgen.clear();
     _benutzer = null;
     _passwort = null;
@@ -2939,6 +2963,21 @@ class MoodleZugang {
   Future<Antwort> lesen(String pfadMitQuery, {Future<void>? abbruch}) async {
     _pruefeAngemeldet();
     return _lesen(_adresse(pfadMitQuery), _werkzeuge, abbruch: abbruch);
+  }
+
+  /// Eine Anzeige prüfen, ohne ihre Umleitung auf eine ganze Kursseite zu
+  /// laden. Eine abgelaufene Anmeldung wird wie bei [lesen] einmal erneuert.
+  Future<Antwort> lesenOhneWeiterleitung(String pfadMitQuery, {Future<void>? abbruch}) async {
+    _pruefeAngemeldet();
+    final adresse = _adresse(pfadMitQuery);
+    for (var versuch = 0; versuch < 2; versuch++) {
+      final r = await _roh('GET', adresse, aufrufer: _werkzeuge, abbruch: abbruch);
+      final ort = r.status >= 300 && r.status < 400 ? r.ort : null;
+      final ziel = ort == null ? null : r.moodlePfadVon(ort);
+      if (ziel == null || !_istAnmeldeseite(ziel)) return r;
+      if (versuch == 0) await _neuAnmelden(abbruch: abbruch);
+    }
+    throw MoodleFehler('Nach der Neuanmeldung landet die Anfrage wieder auf der Anmeldeseite.');
   }
 
   /// Liest [uri] wie [lesen], für [aufrufer]: Die Adresse und jedes

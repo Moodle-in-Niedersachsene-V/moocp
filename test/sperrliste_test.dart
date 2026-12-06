@@ -117,6 +117,8 @@ const werkzeugGet = [
   '/login/index.php?testsession=5',
   '/login/logout.php?sesskey=abc123',
   '/course/modedit.php?update=15271',
+  '/mod/page/view.php?id=5010',
+  '/mod/folder/view.php?id=5011',
   '/mod/learningmap/view.php?id=15731',
   '/course/modedit.php?add=assign&type=&course=43&section=0&return=0&sr=0',
   '/course/editsection.php?id=812',
@@ -407,4 +409,54 @@ void main() {
       });
     },
   );
+
+  test('Nur-Lese-Stand (E42): nur geprüfte Ansichten mit genau einem id-Parameter, keine Beitragsseiten', () {
+    final z = MoodleZugang(Protokoll());
+    for (final a in [
+      '/mod/page/view.php?id=70',
+      '/mod/folder/view.php?id=71',
+    ]) {
+      expect(z.erlaubt('GET', Uri.parse('https://m.example$a')), isTrue, reason: a);
+      expect(z.erlaubtZumLesen(Uri.parse('https://m.example$a')), isTrue, reason: a);
+    }
+    for (final a in [
+      '/mod/page/view.php?id=70&extra=1',
+      '/mod/folder/view.php?id=abc',
+      '/mod/url/view.php?id=72&redirect=1',
+      '/mod/url/view.php?id=72',
+      '/mod/forum/view.php?id=73',
+      '/mod/glossary/view.php?id=74',
+      '/mod/assign/view.php?id=75',
+      '/mod/data/view.php?id=76',
+    ]) {
+      expect(z.erlaubt('GET', Uri.parse('https://m.example$a')), isFalse, reason: a);
+    }
+    expect(
+      z.erlaubt(
+        'POST',
+        Uri.parse('https://m.example/lib/ajax/service.php?sesskey=sk&info=core_course_get_module'),
+        null,
+        '[{"methodname":"core_course_get_module","args":{"id":70}}]',
+      ),
+      isTrue,
+    );
+    expect(
+      z.erlaubt(
+        'POST',
+        Uri.parse('https://m.example/lib/ajax/service.php?sesskey=sk&info=core_course_get_module'),
+        null,
+        '[{"methodname":"core_course_get_module","args":{"id":0}}]',
+      ),
+      isFalse,
+    );
+    expect(
+      z.erlaubt(
+        'POST',
+        Uri.parse('https://m.example/lib/ajax/service.php?sesskey=sk&info=core_course_get_module'),
+        null,
+        '[{"methodname":"core_course_get_module","args":{"id":70,"extra":1}}]',
+      ),
+      isFalse,
+    );
+  });
 }

@@ -37,6 +37,12 @@ Mit `sichern_aktivitaet` und `sichern_auswahl` legt die App eine Sicherungsdatei
 die Lehrkraft, die App zu starten bzw. sich darin anzumelden, und warte. Weich
 nicht auf einen anderen Weg aus — keinen Browser, keine Adresse von Hand.
 
+### Rollen und Nur-Lese-Stand
+
+moocp arbeitet mit Standardrollen (etwa „Trainer/in“ oder „Trainer/in ohne Bearbeitungsrecht“) ebenso wie mit angepassten Rollen wie „KI-Prüfer“ oder „KI-Autor“. Entscheidend sind immer die tatsächlichen Rechte am jeweiligen Objekt, nicht der Rollenname — eine Lehrkraft kann auch mehrere Rollen gleichzeitig haben. Rate oder behaupte nie eine bestimmte Moodle-Rolle allein daraus, dass ein Bearbeitungsformular fehlt.
+
+Ist das Bearbeitungsformular einer Aktivität nicht zugänglich, liefert `aktivitaet_lesen` für geprüfte Arten automatisch einen ausdrücklich gekennzeichneten **Nur-Lese-Stand** (Textseite, Verzeichnis, Textfeld sowie auf der Kursseite angezeigte Beschreibungen ausgewählter Arten wie Link, Aufgabe, Test, Glossar, Datenbank, Lektion, Wiki, Buch oder H5P; `buch_lesen` liest Buchkapitel dann aus der Druckansicht). Linkziele bleiben ungelesen, weil Moodle sie um persönliche Angaben ergänzen kann. Ein Nur-Lese-Stand enthält Anzeigeinhalt, keinen Bearbeitungsquelltext, und wird von `aendern` abgewiesen: Er eignet sich zum Sichten und Prüfen, nicht zum Zurückschreiben. Nenne der Lehrkraft klar, was laut Werkzeugantwort nicht gelesen wurde (etwa Einstellungen, Dateien, möglicherweise fehlende verborgene Buchkapitel oder fehlende Kursseiten-Beschreibungen). Für Aktivitäten wie Foren (`forum`), die ohne Bearbeitungsformular keinen geprüften beitragsfreien Weg haben, gibt es keinen Nur-Lese-Stand — weiche dafür nie auf Browser oder Webabruf aus.
+
 ## Bevor du etwas veränderst
 
 Ein Moodle-Kurs ist kein Sandkasten: Was gespeichert wird, sehen unter

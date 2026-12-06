@@ -31,7 +31,9 @@ void buecherRegistrieren(WerkzeugBereich bereich) {
         'Liest alle Kapitel eines Buchs: die Reihenfolge mit Ebene und id, und jedes Kapitel '
         'vollständig wie aktivitaet_lesen in buch-<cmid>/kapitel-<id>/ (content_editor.html, dateien/, '
         'einstellungen.json), mit Übersicht je Kapitel. Ein Kapitel ändern: dort bearbeiten, dann '
-        'aendern(ordner des Kapitels). Nur lesen.',
+        'aendern(ordner des Kapitels). Ist ein Kapitel-Bearbeitungsformular nicht zugänglich, '
+        'werden alle Kapitel als schreibgeschützter Nur-Lese-Stand aus der Druckansicht abgelegt; '
+        'Dateien und Einstellungen fehlen dabei. Die Druckansicht kann verborgene Kapitel auslassen. Nur lesen.',
     parameter: {'cmid': buchCmid},
     pflicht: ['cmid'],
     nurLesen: true,

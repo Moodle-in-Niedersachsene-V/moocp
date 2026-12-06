@@ -288,7 +288,12 @@ Future<KursStruktur> kursLesen(MoodleZugang moodle, int kurs, {Future<void>? abb
   } catch (_) {
     throw MoodleFehler('Kursstruktur von Kurs $kurs: unerwartete Antwort.');
   }
-  return kursAuswerten(kurs, zustand);
+  final struktur = kursAuswerten(kurs, zustand);
+  moodle.geleseneAktivitaetsKurse.removeWhere((_, k) => k == kurs);
+  for (final cmid in struktur.nachCmid.keys) {
+    moodle.geleseneAktivitaetsKurse[cmid] = kurs;
+  }
+  return struktur;
 }
 
 /// Ab welcher Stufe das Füllen oder Ändern von [cmids] gefragt wird: „alle",

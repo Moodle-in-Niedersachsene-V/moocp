@@ -15,6 +15,23 @@ Die Art einer Aktivität, etwa Textseite, Aufgabe oder Test.
 _Englisch_: activity type
 _Vermeiden_: Aktivitätstyp
 
+**Nur-Lese-Stand**:
+Ein gelesener Inhalt aus der Anzeige einer Aktivität, ohne den zum Bearbeiten benötigten gespeicherten Quelltext. Er dient dem Sichten und Prüfen und kann nicht in dieselbe Aktivität zurückgeschrieben werden.
+_Englisch_: read-only snapshot
+_Nicht zu verwechseln mit_: einer Moodle-Rolle oder einer Aussage über sämtliche Rechte im Kurs.
+
+**Aktivitätsbeschreibung**:
+Die von der Lehrkraft verfasste Einleitung einer Aktivität. Sie umfasst weder Beiträge noch Einträge, Abgaben oder Versuche der Lernenden.
+_Englisch_: activity description
+
+**KI-Prüfer**:
+Eine von der Moodle-Administration eingerichtete Rolle für das Lesen und Prüfen von Kursinhalten mit eingeschränkten Rechten. Ihr Name allein bestimmt die tatsächlich verfügbaren Rechte nicht.
+_Englisch_: AI reviewer role
+
+**KI-Autor**:
+Eine von der Moodle-Administration eingerichtete Rolle für das Erstellen und Pflegen von Kursinhalten. moocp benötigt diese besondere Rolle nicht; normale Trainerrechte können denselben Zweck erfüllen.
+_Englisch_: AI author role
+
 **Gruppierung**:
 Eine benannte Zusammenstellung von Gruppen eines Kurses. Eine Aktivität kann auf eine Gruppierung beschränkt sein. Sicherungen ohne Nutzerdaten enthalten weder Gruppen noch Gruppierungen; die App liest nur Namen, nie Mitglieder.
 _Englisch_: grouping

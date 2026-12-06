@@ -163,6 +163,14 @@ class Formularziel {
 
   /// Liest .stand/ziel.json eines gelesenen Ordners.
   static Formularziel ausOrdner(String ordner) {
+    // Ein alter Formularstand daneben macht Anzeigeinhalt nicht schreibbar.
+    if (File(p.join(ordner, '.nur-lesen.json')).existsSync()) {
+      throw MoodleFehler(
+        'Dieser Ordner enthält einen Nur-Lese-Stand aus der Anzeige. '
+        'Er kann nicht zurückgeschrieben werden. Zum Bearbeiten das '
+        'Bearbeitungsformular mit einem berechtigten Konto neu lesen.',
+      );
+    }
     final f = File(p.join(ordner, '.stand', 'ziel.json'));
     if (!f.existsSync()) {
       throw MoodleFehler(
@@ -794,6 +802,15 @@ Future<void> _standAustauschen(Directory stand, Directory endgueltig) async {
   }
 }
 
+/// Nur der öffentliche Inhaltsleser darf danach eine sichere Anzeigequelle
+/// versuchen. Schreiber und interne Formularprüfungen behalten den Fehler.
+class BearbeitungsformularFehlt extends MoodleFehler {
+  BearbeitungsformularFehlt(super.meldung, {required this.status, this.kurs});
+
+  final int status;
+  final int? kurs;
+}
+
 Future<FormularGelesen> _formularInStandLesen(
   MoodleZugang moodle,
   Formularziel ziel,
@@ -803,15 +820,24 @@ Future<FormularGelesen> _formularInStandLesen(
 ) async {
   final r = await moodle.lesen(ziel.adresse, abbruch: abbruch);
   if (r.status != 200) {
+    if (r.status == 403 || r.status == 404) {
+      throw BearbeitungsformularFehlt(
+        KeinZugriff('das Bearbeitungsformular von ${ziel.bezeichnung}', r.status).meldung,
+        status: r.status,
+        kurs: Seitenangaben.aus(r.text).kurs,
+      );
+    }
     throw KeinZugriff('das Bearbeitungsformular von ${ziel.bezeichnung}', r.status);
   }
   final doc = html_parser.parse(r.text);
   final form = hauptformular(doc);
   if (form == null) {
-    throw MoodleFehler(
+    throw BearbeitungsformularFehlt(
       'In der Antwort steht kein Bearbeitungsformular. Entweder gibt es '
       '${ziel.bezeichnung} nicht, oder das in moocp angemeldete Konto darf es nicht bearbeiten. '
       '$kontoHinweis',
+      status: r.status,
+      kurs: Seitenangaben.aus(r.text).kurs,
     );
   }
   String? wert(String n) => form

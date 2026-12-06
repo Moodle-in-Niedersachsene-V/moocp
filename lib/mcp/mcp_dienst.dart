@@ -42,6 +42,7 @@ import '../testzugang.dart';
 import '../uebertragung_zusammenfassung.dart';
 import '../uebertragung_lauf.dart';
 import '../moodle/formular_lesen.dart';
+import '../moodle/aktivitaet_lesen.dart';
 import '../moodle/formular_schreiben.dart';
 import '../moodle/fragetyp_notizen.dart';
 import '../moodle/kurs.dart';
@@ -675,6 +676,11 @@ class McpDienst implements AufrufKontext {
           'Er lebt so lange wie die App: Beim Start und beim Beenden wird er geleert. Fehlt '
           'nach einem Neustart der App ein gelesener Ordner, neu lesen.\n'
           'Die App darf, was die angemeldete Lehrkraft in Moodle darf.\n'
+          '${!moodle.anmeldungBesteht
+              ? ''
+              : 'Rechte und Rolle: werden am jeweiligen Objekt geprüft (Rollennamen und '
+                'Administratorrechte werden nicht automatisch nachgewiesen). Ohne Bearbeitungsrecht '
+                'liefert aktivitaet_lesen für geprüfte Arten einen schreibgeschützten Nur-Lese-Stand.\n'}'
           'Bestätigungen: ${freigaben.stufe.text} -- ${_stufenText[freigaben.stufe]}\n'
           'Die Stufe stellt allein die Lehrkraft in der App ein. Richte dich danach, wenn du '
           'Freigaben ankündigst, und schlage nie vor, sie zu senken.',
@@ -752,7 +758,11 @@ class McpDienst implements AufrufKontext {
           'Arbeitsordner: den gespeicherten Quelltext jedes Editorfelds unverändert '
           '(<feld>.html), jede darin eingebettete Datei Byte für Byte (dateien/), die '
           'Dateibereiche wie Zusätzliche Dateien oder den Inhalt eines Verzeichnisses '
-          '(bereiche/<feld>/) und alle Einstellungen (einstellungen.json). Gibt eine Übersicht '
+          '(bereiche/<feld>/) und alle Einstellungen (einstellungen.json). Fehlt das '
+          'Bearbeitungsrecht, liefert das Werkzeug für geprüfte Arten (Textseite, Verzeichnis, '
+          'Link, Textfeld sowie auf der Kursseite angezeigte Beschreibungen ausgewählter Arten '
+          'ohne Forum) einen ausdrücklich gekennzeichneten, schreibgeschützten Nur-Lese-Stand. '
+          'Gibt eine Übersicht '
           'zurück: Gliederung mit Zeitangaben, je Bild Maße, Stelle und Alternativtext, bei SVG '
           'Titel, Beschreibung und Beschriftungen, Verweise mit dem Titel des Ziels, bei einer Lernlandkarte je Ort der Verknüpfungsstatus (verknüpft, fehlend, fremd, nicht prüfbar), die '
           'wichtigen Einstellungen und Befunde nach den Regeln der Skills. Oft genügt die '
@@ -761,12 +771,12 @@ class McpDienst implements AufrufKontext {
       parameter: {'cmid': _cmid},
       pflicht: ['cmid'],
       nurLesen: true,
-      ausfuehrenMitAbbruch: (a, abbruch) async => (await formularLesen(
+      ausfuehrenMitAbbruch: (a, abbruch) => aktivitaetLesen(
         moodle,
-        Formularziel.aktivitaet(_zahl(a, 'cmid')),
+        _zahl(a, 'cmid'),
         ao,
         abbruch: abbruch,
-      )).zusammenfassung(),
+      ),
     );
 
     _lernlandkartenRegistrieren(server);

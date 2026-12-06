@@ -795,6 +795,8 @@ void main() {
         ],
         [
           '/course/modedit.php?update=15271',
+          '/mod/page/view.php?id=5010',
+          '/mod/folder/view.php?id=5011',
           '/mod/learningmap/view.php?id=15731',
           '/course/editsection.php?id=812',
           '/filter/manage.php?contextid=11591',

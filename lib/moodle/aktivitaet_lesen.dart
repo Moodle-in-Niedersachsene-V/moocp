@@ -182,6 +182,10 @@ Future<NurLeseStand> _verzeichnisLesen(
     final namen = baum.querySelectorAll('.fp-filename');
     if (namen.isNotEmpty) {
       for (final el in namen) {
+        // Moodles Dateibaum setzt auch jedes Unterverzeichnis und die Wurzel
+        // (Name der Aktivität) in ein fp-filename: Verzeichnisknoten sind
+        // Einträge mit Unterliste und Links ohne pluginfile-Ziel, keine Dateien.
+        if (_istVerzeichnisknoten(el)) continue;
         final t = el.text.trim();
         if (t.isNotEmpty) dateien.add(t);
       }
@@ -208,6 +212,23 @@ Future<NurLeseStand> _verzeichnisLesen(
           'Die aufgelisteten Dateien wurden nicht heruntergeladen.',
     ],
   );
+}
+
+bool _istVerzeichnisknoten(dom.Element name) {
+  dom.Element? a;
+  for (var e = name.parent; e != null; e = e.parent) {
+    if (e.localName == 'a') {
+      a = e;
+      break;
+    }
+    if (e.localName == 'li') break;
+  }
+  if (a != null && !(a.attributes['href'] ?? '').contains('/pluginfile.php/')) return true;
+  dom.Element? li = name.parent;
+  while (li != null && li.localName != 'li') {
+    li = li.parent;
+  }
+  return li != null && li.children.any((c) => c.localName == 'ul');
 }
 
 Future<NurLeseStand> _textfeldLesen(

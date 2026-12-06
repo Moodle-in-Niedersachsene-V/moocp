@@ -263,6 +263,23 @@ void main() {
     expect(extern.anfragen.any((a) => a.contains('/course/view.php')), isFalse);
   });
 
+  test('Inline-Verzeichnis zählt Wurzel und Unterverzeichnisse nicht als Dateien', () async {
+    extern.modul = 'folder';
+    extern.ordnerInline = true;
+    extern.kachelHtml = '<div id="folder_tree0"><ul><li><div class="fp-filename-icon"><a href="#">'
+        '<span class="fp-filename">ZZ Ordner</span></a></div><ul>'
+        '<li><div class="fp-filename-icon"><a href="#"><span class="fp-filename">Unter</span></a>'
+        '<ul><li><a href="https://x.example/pluginfile.php/1/mod_folder/content/0/tief.pdf">'
+        '<span class="fp-filename">tief.pdf</span></a></li></ul></div></li>'
+        '<li><a href="https://x.example/pluginfile.php/1/mod_folder/content/0/blatt.pdf">'
+        '<span class="fp-filename">blatt.pdf</span></a></li></ul></li></ul></div>';
+    final antwort = await client.tool('aktivitaet_lesen', {'cmid': 70});
+    expect(antwort, contains('blatt.pdf'));
+    expect(antwort, contains('tief.pdf'));
+    expect(antwort, isNot(contains('"Unter"')));
+    expect(antwort, isNot(contains('"ZZ Ordner"')));
+  });
+
   test('Fremde Druckansicht überschreibt den vorhandenen Buchstand nicht', () async {
     final datei = File(p.join(arbeitsordner.path, 'buch-70', 'vorhanden.txt'));
     await datei.parent.create(recursive: true);

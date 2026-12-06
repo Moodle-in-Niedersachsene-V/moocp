@@ -29,8 +29,8 @@ void main() {
       tearDown(() => _stand.stoppen());
 
       group('wikiseite_loeschen', _loeschen);
-      group('wikiseite_schreiben, vorhandene Seite', () => _ueberschreiben);
-      group('wikiseite_schreiben, neue Seite', () => _anlegen);
+      group('wikiseite_schreiben, vorhandene Seite', _ueberschreiben);
+      group('wikiseite_schreiben, neue Seite', _anlegen);
     });
   }
 }

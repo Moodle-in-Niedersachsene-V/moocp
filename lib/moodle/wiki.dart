@@ -282,8 +282,9 @@ Future<String> _ansichtsInhalt(MoodleZugang moodle, int pageid) async {
 }
 
 String _formularziel(Antwort r, dom.Element form, String standard) {
-  final ziel = r.adresse.resolve(form.attributes['action'] ?? standard);
-  return ziel.hasQuery ? '${ziel.path}?${ziel.query}' : ziel.path;
+  final action = form.attributes['action'];
+  // [standard] ist schon ein Moodle-Pfad und geht nicht durch die Abbildung.
+  return action == null ? standard : aktionsPfad(r, action);
 }
 
 /// Holt das Bearbeitungsformular (das setzt Moodles Bearbeitungssperre) und

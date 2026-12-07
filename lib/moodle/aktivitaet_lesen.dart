@@ -84,7 +84,8 @@ Future<String> aktivitaetLesen(
             ),
         };
       } on MoodleFehler catch (fallbackFehler) {
-        throw MoodleFehler('${fehler.meldung}\n${fallbackFehler.meldung}');
+        // Die Auskunft zum Anzeigeinhalt zuerst, die Begründung danach.
+        throw MoodleFehler('${fallbackFehler.meldung}\n${fehler.meldung}');
       }
       return stand.speichernOhneSperre(arbeitsordner);
     }
@@ -187,12 +188,12 @@ Future<NurLeseStand> _verzeichnisLesen(
         // Einträge mit Unterliste und Links ohne pluginfile-Ziel, keine Dateien.
         if (_istVerzeichnisknoten(el)) continue;
         final t = el.text.trim();
-        if (t.isNotEmpty) dateien.add(t);
+        if (t.isNotEmpty) dateien.add(_mitOrdnerpfad(el, t));
       }
     } else {
       for (final a in baum.querySelectorAll('a[href*="/pluginfile.php/"]')) {
         final t = a.text.trim();
-        if (t.isNotEmpty) dateien.add(t);
+        if (t.isNotEmpty) dateien.add(_mitOrdnerpfad(a, t));
       }
     }
   }
@@ -212,6 +213,23 @@ Future<NurLeseStand> _verzeichnisLesen(
           'Die aufgelisteten Dateien wurden nicht heruntergeladen.',
     ],
   );
+}
+
+/// Stellt dem Dateinamen die Unterordner voran, damit gleichnamige Dateien
+/// unterscheidbar bleiben. Der äußerste Eintrag des Baums ist die Wurzel (Name
+/// der Aktivität) und gehört nicht zum Pfad.
+String _mitOrdnerpfad(dom.Element eintrag, String datei) {
+  final eintraege = <dom.Element>[];
+  for (var e = eintrag.parent; e != null; e = e.parent) {
+    if (e.localName == 'li') eintraege.add(e);
+  }
+  // eintraege: der eigene Eintrag der Datei, dann die Ordner bis zur Wurzel.
+  if (eintraege.length < 3) return datei;
+  final ordner = [
+    for (final li in eintraege.sublist(1, eintraege.length - 1).reversed)
+      li.querySelector('.fp-filename')?.text.trim() ?? '',
+  ].where((n) => n.isNotEmpty);
+  return [...ordner, datei].join('/');
 }
 
 bool _istVerzeichnisknoten(dom.Element name) {

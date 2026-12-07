@@ -269,13 +269,14 @@ void main() {
     extern.kachelHtml = '<div id="folder_tree0"><ul><li><div class="fp-filename-icon"><a href="#">'
         '<span class="fp-filename">ZZ Ordner</span></a></div><ul>'
         '<li><div class="fp-filename-icon"><a href="#"><span class="fp-filename">Unter</span></a>'
-        '<ul><li><a href="https://x.example/pluginfile.php/1/mod_folder/content/0/tief.pdf">'
-        '<span class="fp-filename">tief.pdf</span></a></li></ul></div></li>'
+        '</div><ul><li><a href="https://x.example/pluginfile.php/1/mod_folder/content/0/tief.pdf">'
+        '<span class="fp-filename">tief.pdf</span></a></li></ul></li>'
         '<li><a href="https://x.example/pluginfile.php/1/mod_folder/content/0/blatt.pdf">'
         '<span class="fp-filename">blatt.pdf</span></a></li></ul></li></ul></div>';
     final antwort = await client.tool('aktivitaet_lesen', {'cmid': 70});
     expect(antwort, contains('blatt.pdf'));
-    expect(antwort, contains('tief.pdf'));
+    expect(antwort, contains('Unter/tief.pdf'));
+    expect(antwort, isNot(contains('ZZ Ordner/')));
     expect(antwort, isNot(contains('"Unter"')));
     expect(antwort, isNot(contains('"ZZ Ordner"')));
   });

@@ -574,7 +574,7 @@ Future<String> fortschrittslisteAendern(MoodleZugang moodle, Freigaben freigaben
           final danach = nach.where((e) => e.id == alt.id).firstOrNull;
           final textOk = danach != null && danach.text == nameNormal(neuText);
           final faelligOk = danach != null && danach.faellig == sollFaellig;
-          final linkOk = !a.containsKey('link') || danach?.link == (neuLink.isEmpty ? null : neuLink);
+          final linkOk = danach != null && danach.link == (neuLink.isEmpty ? null : neuLink);
           final fensterOk = danach != null && danach.neuesFenster == sollNeuesFenster;
           final ok = textOk && faelligOk && linkOk && fensterOk;
           urteil(ok, 'Eintrag ${alt.id}: ${ok ? 'geändert' : 'NICHT wie gewünscht'}', antwort, jetzt, nach);
@@ -625,12 +625,20 @@ Future<String> fortschrittslisteAendern(MoodleZugang moodle, Freigaben freigaben
               } else {
                 danach = eintraegeAuswerten(antwort.text);
               }
-              final posNach = danach.indexWhere((e) => e.id == id);
-              final weiter = zug.richtung == 'hoch' ? (posNach >= 0 && posNach < posVor) : (posNach > posVor);
-              if (!weiter) {
+              final zielPos = zug.richtung == 'hoch' ? posVor - 1 : posVor + 1;
+              final erwartet = [...aktuell];
+              if (posVor >= 0 && zielPos >= 0 && zielPos < erwartet.length) {
+                erwartet.insert(zielPos, erwartet.removeAt(posVor));
+              }
+              final schrittOk = posVor >= 0 &&
+                  zielPos >= 0 &&
+                  zielPos < aktuell.length &&
+                  _abbild(danach) == _abbild(erwartet);
+              if (!schrittOk) {
+                final posNach = danach.indexWhere((e) => e.id == id);
                 urteil(
                   false,
-                  'Block ${zug.blockIds.first}: Eintrag $id nicht verschoben '
+                  'Block ${zug.blockIds.first}: Schritt für Eintrag $id abweichend '
                       '(Position ${posVor + 1} -> ${posNach + 1})',
                   antwort,
                   jetzt,
@@ -698,6 +706,16 @@ Future<String> fortschrittslisteAendern(MoodleZugang moodle, Freigaben freigaben
       zielstand: (_) => {'aktionen': jsonEncode(aktionen)},
       anfrage: (s) async {
         final kurs = s.einstellungen.kurs;
+        final blockAnzahl = aktionen.where((a) => a['art'] == 'block_verschieben').length;
+        if (blockAnzahl > 0) {
+          const strukturAktionen = {'neu', 'loeschen', 'hoch', 'runter', 'einruecken', 'ausruecken'};
+          if (blockAnzahl > 1 || aktionen.any((a) => strukturAktionen.contains(a['art']))) {
+            throw MoodleFehler(
+              'block_verschieben lässt sich nicht mit weiteren Strukturänderungen (neu, loeschen, hoch, runter, '
+              'einruecken, ausruecken oder einem zweiten block_verschieben) im selben Aufruf kombinieren.',
+            );
+          }
+        }
         final punkte = <String>[
           'Fortschrittsliste „${s.einstellungen.name}" (cmid $cmid'
               '${kurs == null ? '' : ', ${await kursBezeichnung(moodle, kurs)}'})',
@@ -732,8 +750,11 @@ Future<String> fortschrittslisteAendern(MoodleZugang moodle, Freigaben freigaben
             },
         ];
         return FreigabeAnfrage(
-            titel: 'Fortschrittsliste ändern?', punkte: punkte, vergleich: const [], knopf: 'Ändern',
-            ab: await fuellenAb(moodle, kurs, [cmid]));
+            titel: 'Fortschrittsliste ändern?',
+            punkte: punkte,
+            vergleich: const [],
+            knopf: 'Ändern',
+            ab: blockAnzahl > 0 ? Bestaetigungen.mittel : await fuellenAb(moodle, kurs, [cmid]));
       },
       aktionen: (s) => [
         for (final (i, a) in aktionen.indexed)

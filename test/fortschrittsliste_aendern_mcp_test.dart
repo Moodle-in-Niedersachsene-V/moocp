@@ -513,12 +513,12 @@ void _faelle(String basispfad) {
       expect(doppel.schreibversuche, isEmpty);
     });
 
-    test('Verliert Moodle beim Blockverschieben ein Feld (z. B. Tiefe), meldet es verified: false', () async {
+    test('Verliert Moodle beim Blockverschieben ein Feld (z. B. Tiefe), stoppt es sofort mit verified: false', () async {
       zweiBloeckeLaden();
       final altHandler = doppel.schreibseiten[_seite]!;
       doppel.schreibseiten[_seite] = SchreibSeite((q) {
         altHandler.tun(q);
-        if (q['itemid'] == '21') doppel.aendern(21, tiefe: 0);
+        if (q['itemid'] == '20') doppel.aendern(20, tiefe: 1);
       }, wenn: altHandler.wenn, zeigtSeite: true);
       final a = await stand.mitFreigabe(
         'fortschrittsliste_aendern',
@@ -528,7 +528,37 @@ void _faelle(String basispfad) {
         ja: true,
       );
       expect(a.antwort, contains('verified: false'));
-      expect(a.antwort, contains('NICHT wie geplant'));
+      expect(doppel.schreibversuche, hasLength(1));
+    });
+
+    test('block_verschieben mit weiterer Strukturänderung im selben Aufruf bricht vor Freigabe ab', () async {
+      zweiBloeckeLaden();
+      final antwort = await stand.ohneFreigabe(
+        'fortschrittsliste_aendern',
+        auftrag([
+          {'art': 'einruecken', 'eintrag': 20},
+          {'art': 'block_verschieben', 'eintrag': 10, 'nach': 30},
+        ]),
+      );
+      expect(antwort, contains('nicht mit weiteren Strukturänderungen'));
+      expect(doppel.schreibversuche, isEmpty);
+    });
+
+    test('Datumsänderung ohne link prüft trotzdem, ob bestehender Link erhalten blieb', () async {
+      doppel.aendern(1, link: 'https://moodle.schule.example/zz');
+      final altFormular = doppel.formulare[_seite]!;
+      doppel.formulare[_seite] = SeitenFormular((q, felder) {
+        altFormular.speichern(q, felder);
+        doppel.aendern(1, link: '');
+      }, zeigtSeite: true);
+      final a = await stand.mitFreigabe(
+        'fortschrittsliste_aendern',
+        auftrag([
+          {'art': 'aendern', 'eintrag': 1, 'faellig': '2026-06-10'},
+        ]),
+        ja: true,
+      );
+      expect(a.antwort, contains('verified: false'));
     });
 
     test('Moodle bewegt Eintrag beim Blockverschieben nicht: verified: false, keine Sperre', () async {

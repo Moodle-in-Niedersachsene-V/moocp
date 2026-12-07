@@ -407,4 +407,63 @@ void main() {
       });
     },
   );
+
+  test('Fortschrittsliste: Fälligkeitsdatum nur mit editdates und gültiger Kombination', () {
+    final z = MoodleZugang(Protokoll());
+    final ziel = Uri.parse('https://m.example/mod/checklist/edit.php');
+    const basis = [
+      MapEntry('id', '103'),
+      MapEntry('itemid', '1'),
+      MapEntry('sesskey', 'abc'),
+      MapEntry('displaytext', 'ZZ Planen'),
+      MapEntry('linkurl', ''),
+      MapEntry('updateitem', '1'),
+    ];
+    expect(z.erlaubt('POST', ziel, basis), isTrue);
+    expect(
+      z.erlaubt('POST', ziel, [
+        ...basis,
+        const MapEntry('editdates', '1'),
+        const MapEntry('duetime[day]', '15'),
+        const MapEntry('duetime[month]', '5'),
+        const MapEntry('duetime[year]', '2026'),
+      ]),
+      isTrue,
+    );
+    expect(
+      z.erlaubt('POST', ziel, [
+        ...basis,
+        const MapEntry('editdates', '1'),
+        const MapEntry('duetimedisable', '1'),
+      ]),
+      isTrue,
+    );
+    // Ohne editdates sind Datumsfelder nicht erlaubt.
+    expect(
+      z.erlaubt('POST', ziel, [...basis, const MapEntry('duetimedisable', '1')]),
+      isFalse,
+    );
+    expect(
+      z.erlaubt('POST', ziel, [
+        ...basis,
+        const MapEntry('duetime[day]', '15'),
+        const MapEntry('duetime[month]', '5'),
+        const MapEntry('duetime[year]', '2026'),
+      ]),
+      isFalse,
+    );
+    // editdates ohne Datum und ohne duetimedisable oder gemischt ist nicht erlaubt.
+    expect(z.erlaubt('POST', ziel, [...basis, const MapEntry('editdates', '1')]), isFalse);
+    expect(
+      z.erlaubt('POST', ziel, [
+        ...basis,
+        const MapEntry('editdates', '1'),
+        const MapEntry('duetimedisable', '1'),
+        const MapEntry('duetime[day]', '15'),
+        const MapEntry('duetime[month]', '5'),
+        const MapEntry('duetime[year]', '2026'),
+      ]),
+      isFalse,
+    );
+  });
 }

@@ -1543,8 +1543,30 @@ class MoodleZugang {
       parameter: (q) => q.isEmpty,
       formular: (f) {
         final k = f.map((e) => e.key).toSet();
+        final mitDatum = k.contains('editdates');
+        final datumOk = !mitDatum
+            ? !k.any(
+                const {
+                  'duetime[day]',
+                  'duetime[month]',
+                  'duetime[year]',
+                  'duetimedisable',
+                }.contains,
+              )
+            : (wertIn(f, 'editdates') == '1' ||
+                  wertIn(f, 'editdates') == 'on') &&
+                ((k.contains('duetimedisable') &&
+                        wertIn(f, 'duetimedisable') == '1' &&
+                        !k.contains('duetime[day]') &&
+                        !k.contains('duetime[month]') &&
+                        !k.contains('duetime[year]')) ||
+                    (!k.contains('duetimedisable') &&
+                        _zahl(wertIn(f, 'duetime[day]')) &&
+                        _zahl(wertIn(f, 'duetime[month]')) &&
+                        _zahl(wertIn(f, 'duetime[year]'))));
         return _zahl(wertIn(f, 'id')) &&
             _gesetzt(wertIn(f, 'sesskey')) &&
+            datumOk &&
             (k.containsAll({
                       'action',
                       'indent',
@@ -1571,6 +1593,11 @@ class MoodleZugang {
                 'additem',
                 'itemid',
                 'updateitem',
+                'editdates',
+                'duetime[day]',
+                'duetime[month]',
+                'duetime[year]',
+                'duetimedisable',
               }.contains,
             );
       },

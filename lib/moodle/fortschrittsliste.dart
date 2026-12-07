@@ -193,6 +193,80 @@ List<MapEntry<String, String>> _datumFelder(Map<String, Object?> a, {required bo
   ];
 }
 
+final _isoMuster = RegExp(r'^\d{4}-\d{2}-\d{2}$');
+bool _istIsoDatum(String? s) => s != null && _isoMuster.hasMatch(s);
+
+typedef EintragsFormular = ({String displaytext, String? faellig});
+
+/// Liest den exakten Rohtext (`displaytext`) und das sprachunabhängige
+/// numerische Fälligkeitsdatum (`JJJJ-MM-TT` oder null) aus dem
+/// Bearbeitungsformular eines Eintrags (`action=edititem&editdates=on`).
+/// Wirft [MoodleFehler], wenn kein eindeutiges Updateformular oder kein
+/// lesbares Datumsformular vorliegt.
+EintragsFormular eintragsFormularAuswerten(String seite) {
+  final d = html_parser.parse(seite);
+  final forms = d
+      .querySelectorAll('form')
+      .where((f) => f.querySelector('input[name="updateitem"]') != null)
+      .toList();
+  if (forms.length != 1) {
+    throw MoodleFehler('Das Bearbeitungsformular enthält kein eindeutiges Updateformular.');
+  }
+  final form = forms.single;
+  final textFelder = form
+      .querySelectorAll('input[name="displaytext"]')
+      .where((e) => e.id != 'additembox')
+      .toList();
+  if (textFelder.length != 1) {
+    throw MoodleFehler('Das Bearbeitungsformular enthält kein eindeutiges Updatefeld displaytext.');
+  }
+  final textFeld = textFelder.single;
+  final displaytext = textFeld.attributes['value'] ?? '';
+  final String? faellig;
+  final deaktiviert = form.querySelector('input[name="duetimedisable"]');
+  if (deaktiviert != null && deaktiviert.attributes.containsKey('checked')) {
+    faellig = null;
+  } else {
+    int? gewaehlt(String name) {
+      final select = form.querySelector('select[name="$name"]');
+      if (select == null) return null;
+      final opt = select.querySelector('option[selected]');
+      if (opt == null) return null;
+      return int.tryParse(opt.attributes['value'] ?? opt.text.trim());
+    }
+
+    final jahr = gewaehlt('duetime[year]');
+    final monat = gewaehlt('duetime[month]');
+    final tag = gewaehlt('duetime[day]');
+    final iso = (jahr != null && monat != null && tag != null) ? _isoDatum(jahr, monat, tag) : null;
+    if (iso == null) {
+      throw MoodleFehler('Das Bearbeitungsformular enthält kein lesbares Fälligkeitsdatum.');
+    }
+    faellig = iso;
+  }
+  return (displaytext: displaytext, faellig: faellig);
+}
+
+Future<EintragsFormular> _eintragsFormularLesen(
+    MoodleZugang moodle, int cmid, String sesskey, int id) async {
+  final r = await moodle.lesen(
+      '/mod/checklist/edit.php?id=$cmid&sesskey=$sesskey&itemid=$id&action=edititem&editdates=on');
+  if (r.status != 200) {
+    throw MoodleFehler('Das Bearbeitungsformular für Eintrag $id ließ sich nicht lesen (HTTP ${r.status}).');
+  }
+  return eintragsFormularAuswerten(r.text);
+}
+
+Future<EintragsFormular> _eintragsFormularNachSchreibenLesen(
+    MoodleZugang moodle, int cmid, String sesskey, int id) async {
+  try {
+    return await _eintragsFormularLesen(moodle, cmid, sesskey, id);
+  } catch (x) {
+    throw MoodleFehler('Nach dem Schreiben ließ sich Eintrag $id nicht zurücklesen: '
+        '${x is MoodleFehler ? x.meldung : '${x.runtimeType}'}');
+  }
+}
+
 Future<({List<Eintrag> eintraege, bool hatAutomatische})> _listeLesen(MoodleZugang moodle, int cmid) async {
   final r = await moodle.lesen('/mod/checklist/edit.php?id=$cmid');
   // Eine Fehlerseite hat keine Einträge und läse sich sonst als leere Liste --
@@ -357,7 +431,12 @@ MoodleFehler _ohneWirkung(Antwort a) {
   return a.status >= 500 ? MoodleFehler(meldung) : FormularAbgelehnt(meldung);
 }
 
-typedef _Listenstand = ({Formular einstellungen, List<Eintrag> eintraege, bool hatAutomatische});
+typedef _Listenstand = ({
+  Formular einstellungen,
+  List<Eintrag> eintraege,
+  bool hatAutomatische,
+  Map<int, EintragsFormular> rohEintraege,
+});
 
 /// Ein Block ist ein Eintrag samt allen unmittelbar folgenden tiefer
 /// eingerückten Einträgen.
@@ -418,10 +497,34 @@ _BlockZug _blockPlanen(List<Eintrag> l, Map<String, Object?> a) {
     }
   }
   final sollIds = [...ids];
+  final neuStart = schritte == 0
+      ? block.start
+      : (richtung == 'hoch' ? block.start - schritte : block.start + schritte);
   if (schritte > 0) {
     sollIds.removeRange(block.start, block.ende + 1);
-    final neuStart = richtung == 'hoch' ? block.start - schritte : block.start + schritte;
     sollIds.insertAll(neuStart, blockIds);
+    final nachId = {for (final e in l) e.id: e};
+    final kopf = nachId[blockIds.first]!;
+    if (neuStart == 0 && kopf.tiefe > 0) {
+      throw MoodleFehler('Block „${kopf.text}" (Tiefe ${kopf.tiefe}) kann nicht an den Anfang der Liste verschoben werden.');
+    }
+    if (neuStart > 0) {
+      final vor = nachId[sollIds[neuStart - 1]]!;
+      if (kopf.tiefe > vor.tiefe + 1) {
+        throw MoodleFehler(
+          'Block „${kopf.text}" (Tiefe ${kopf.tiefe}) wäre mehr als eine Stufe tiefer als der neue Vorgänger „${vor.text}" (Tiefe ${vor.tiefe}).',
+        );
+      }
+    }
+    final nachBlock = neuStart + blockIds.length;
+    if (nachBlock < sollIds.length) {
+      final dahinter = nachId[sollIds[nachBlock]]!;
+      if (dahinter.tiefe > kopf.tiefe) {
+        throw MoodleFehler(
+          'Verschieben würde einen fremden Block zerreißen: „${dahinter.text}" (Tiefe ${dahinter.tiefe}) läge danach unter „${kopf.text}" (Tiefe ${kopf.tiefe}).',
+        );
+      }
+    }
   }
   return (blockIds: blockIds, richtung: richtung, schritte: schritte, sollIds: sollIds);
 }
@@ -444,10 +547,9 @@ String _aendernText(Eintrag alt, Map<String, Object?> a) {
   return t;
 }
 
-String _aendernPunkt(List<Eintrag> l, Map<String, Object?> a) {
-  final alt = l.where((e) => '${e.id}' == '${a['eintrag']}').firstOrNull;
-  if (alt != null) _aenderbarPruefen(alt);
-  final altName = alt?.text ?? '(Eintrag ${a['eintrag']} gibt es nicht!)';
+String _aendernPunkt(Eintrag alt, Map<String, Object?> a) {
+  _aenderbarPruefen(alt);
+  final altName = alt.text;
   final teile = <String>[];
   if (a.containsKey('text') && a['text'] != null) {
     final t = a['text'];
@@ -528,13 +630,22 @@ Future<String> fortschrittslisteAendern(MoodleZugang moodle, Freigaben freigaben
                     const MapEntry('additem', '1'),
                   ]));
           final neu = nach.where((e) => !jetzt.any((v) => v.id == e.id)).toList();
-          final faelligOk = datum == null || (neu.length == 1 && neu.single.faellig == datum.iso);
+          var tatsaechlichFaellig = neu.length == 1 ? neu.single.faellig : null;
+          if (datum != null &&
+              neu.length == 1 &&
+              tatsaechlichFaellig != null &&
+              tatsaechlichFaellig != datum.iso &&
+              !_istIsoDatum(tatsaechlichFaellig)) {
+            final nachFormular = await _eintragsFormularNachSchreibenLesen(moodle, cmid, s, neu.single.id);
+            tatsaechlichFaellig = nachFormular.faellig;
+          }
+          final faelligOk = datum == null || (neu.length == 1 && tatsaechlichFaellig == datum.iso);
           final ok = neu.length == 1 && faelligOk;
           final hinweis = neu.length != 1
               ? 'NICHT eindeutig angekommen'
               : faelligOk
                   ? 'id ${neu.single.id}, Tiefe ${neu.single.tiefe}${datum == null ? '' : ', fällig ${datum.iso}'}'
-                  : 'id ${neu.single.id}, Fälligkeitsdatum abweichend (${neu.single.faellig ?? 'keines'} statt ${datum.iso})';
+                  : 'id ${neu.single.id}, Fälligkeitsdatum abweichend (${tatsaechlichFaellig ?? 'keines'} statt ${datum.iso})';
           urteil(ok, 'Neu „${a['text']}": $hinweis', antwort, jetzt, nach);
           aktion.teilweise = true;
           // Die Art setzt Moodle nicht beim Anlegen, sondern über dieselbe
@@ -552,11 +663,19 @@ Future<String> fortschrittslisteAendern(MoodleZugang moodle, Freigaben freigaben
       case 'aendern':
         final alt = vorhanden(jetzt, a['eintrag']);
         _aenderbarPruefen(alt);
-        final neuText = _aendernText(alt, a);
+        final ohneText = !a.containsKey('text') || a['text'] == null;
+        final ohneFaellig = !a.containsKey('faellig');
+        final brauchtVorherFormular =
+            ohneText || (ohneFaellig && alt.faellig != null && !_istIsoDatum(alt.faellig));
+        final vorherFormular =
+            brauchtVorherFormular ? await _eintragsFormularLesen(moodle, cmid, s, alt.id) : null;
+        final neuText = ohneText ? vorherFormular!.displaytext : _aendernText(alt, a);
         final neuLink = a.containsKey('link') ? '${a['link'] ?? ''}' : alt.link ?? '';
         final sollNeuesFenster = alt.neuesFenster && neuLink.isNotEmpty;
         final datumFelder = _datumFelder(a, istNeu: false);
-        final sollFaellig = a.containsKey('faellig') ? _faelligPruefen(a['faellig'])?.iso : alt.faellig;
+        final sollFaellig = a.containsKey('faellig')
+            ? _faelligPruefen(a['faellig'])?.iso
+            : (vorherFormular != null ? vorherFormular.faellig : alt.faellig);
         return () async {
           final (antwort, nach) = await _sendenUndLesen(
               moodle,
@@ -572,8 +691,19 @@ Future<String> fortschrittslisteAendern(MoodleZugang moodle, Freigaben freigaben
                     const MapEntry('updateitem', '1'),
                   ]));
           final danach = nach.where((e) => e.id == alt.id).firstOrNull;
-          final textOk = danach != null && danach.text == nameNormal(neuText);
-          final faelligOk = danach != null && danach.faellig == sollFaellig;
+          final brauchtNachFormular = danach != null &&
+              (ohneText ||
+                  (danach.faellig != sollFaellig &&
+                      danach.faellig != null &&
+                      !_istIsoDatum(danach.faellig)));
+          final nachFormular = brauchtNachFormular
+              ? await _eintragsFormularNachSchreibenLesen(moodle, cmid, s, alt.id)
+              : null;
+          final textOk = danach != null &&
+              (ohneText ? nachFormular!.displaytext == neuText : danach.text == nameNormal(neuText));
+          final faelligOk = danach != null &&
+              (danach.faellig == sollFaellig ||
+                  (nachFormular != null && nachFormular.faellig == sollFaellig));
           final linkOk = danach != null && danach.link == (neuLink.isEmpty ? null : neuLink);
           final fensterOk = danach != null && danach.neuesFenster == sollNeuesFenster;
           final ok = textOk && faelligOk && linkOk && fensterOk;
@@ -607,24 +737,17 @@ Future<String> fortschrittslisteAendern(MoodleZugang moodle, Freigaben freigaben
               if (antwort.status >= 500) {
                 throw MoodleFehler('Moodle antwortete beim Verschieben des Blocks mit HTTP ${antwort.status}.');
               }
-              final List<Eintrag> danach;
-              if (antwort.status != 200) {
+              Future<List<Eintrag>> frischLesen() async {
                 try {
-                  danach = await eintraegeLesen(moodle, cmid);
+                  return await eintraegeLesen(moodle, cmid);
                 } catch (x) {
                   throw MoodleFehler('Nach dem Verschieben ließ sich die Liste nicht lesen: '
                       '${x is MoodleFehler ? x.meldung : '${x.runtimeType}'}');
                 }
-                urteil(
-                  false,
-                  'Block ${zug.blockIds.first}: Eintrag $id abgelehnt (HTTP ${antwort.status})',
-                  antwort,
-                  jetzt,
-                  danach,
-                );
-              } else {
-                danach = eintraegeAuswerten(antwort.text);
               }
+
+              final List<Eintrag> danach =
+                  antwort.status == 200 ? eintraegeAuswerten(antwort.text) : await frischLesen();
               final zielPos = zug.richtung == 'hoch' ? posVor - 1 : posVor + 1;
               final erwartet = [...aktuell];
               if (posVor >= 0 && zielPos >= 0 && zielPos < erwartet.length) {
@@ -635,14 +758,15 @@ Future<String> fortschrittslisteAendern(MoodleZugang moodle, Freigaben freigaben
                   zielPos < aktuell.length &&
                   _abbild(danach) == _abbild(erwartet);
               if (!schrittOk) {
-                final posNach = danach.indexWhere((e) => e.id == id);
+                final frisch = antwort.status == 200 ? await frischLesen() : danach;
+                final posNach = frisch.indexWhere((e) => e.id == id);
                 urteil(
                   false,
                   'Block ${zug.blockIds.first}: Schritt für Eintrag $id abweichend '
                       '(Position ${posVor + 1} -> ${posNach + 1})',
                   antwort,
                   jetzt,
-                  danach,
+                  frisch,
                 );
               }
               aktion.teilweise = true;
@@ -671,7 +795,7 @@ Future<String> fortschrittslisteAendern(MoodleZugang moodle, Freigaben freigaben
         };
       default:
         final art = '${a['art']}';
-        final id = vorhanden(jetzt, (a['eintrag'] as num).toInt()).id;
+        final id = vorhanden(jetzt, a['eintrag']).id;
         return () async {
           final (antwort, nach) = await _sendenUndLesen(moodle, cmid, () => aktionslink(id, art));
           final r = listenaktionPruefen(art, id, jetzt, nach);
@@ -694,15 +818,41 @@ Future<String> fortschrittslisteAendern(MoodleZugang moodle, Freigaben freigaben
       name: NameGeprueft(genannt: name, inMoodle: (s) => s.einstellungen.name, was: 'cmid $cmid'),
       lesen: () async {
         final liste = await _listeLesen(moodle, cmid);
+        final rohIds = <int>{};
+        for (final a in aktionen) {
+          if (a['art'] != 'aendern') continue;
+          final alt = liste.eintraege.where((e) => '${e.id}' == '${a['eintrag']}').firstOrNull;
+          if (alt == null) continue;
+          final ohneText = !a.containsKey('text') || a['text'] == null;
+          final ohneFaellig = !a.containsKey('faellig');
+          if (ohneText || (ohneFaellig && alt.faellig != null && !_istIsoDatum(alt.faellig))) {
+            rohIds.add(alt.id);
+          }
+        }
+        final rohEintraege = <int, EintragsFormular>{};
+        if (rohIds.isNotEmpty) {
+          final s = await moodle.sesskey();
+          for (final id in rohIds) {
+            rohEintraege[id] = await _eintragsFormularLesen(moodle, cmid, s, id);
+          }
+        }
         return (
           einstellungen: await formularHolen(moodle, '/course/modedit.php?update=$cmid'),
           eintraege: liste.eintraege,
           hatAutomatische: liste.hatAutomatische,
+          rohEintraege: rohEintraege,
         );
       },
       // Die ganze Liste: Position und Einrücktiefe eines Schritts hängen an den
-      // Nachbarn.
-      stand: (s) => {'eintraege': _abbild(s.eintraege), 'hatAutomatische': '${s.hatAutomatische}'},
+      // Nachbarn; bei aendern ohne text/ISO-Datum auch die Rohwerte im Formular.
+      stand: (s) => {
+        'eintraege': _abbild(s.eintraege),
+        'hatAutomatische': '${s.hatAutomatische}',
+        if (s.rohEintraege.isNotEmpty)
+          'rohEintraege': jsonEncode({
+            for (final e in s.rohEintraege.entries) '${e.key}': [e.value.displaytext, e.value.faellig],
+          }),
+      },
       zielstand: (_) => {'aktionen': jsonEncode(aktionen)},
       anfrage: (s) async {
         final kurs = s.einstellungen.kurs;
@@ -716,6 +866,15 @@ Future<String> fortschrittslisteAendern(MoodleZugang moodle, Freigaben freigaben
             );
           }
         }
+        final geloescht = <int>{};
+        Eintrag zielPruefen(Object? id) {
+          final e = vorhanden(s.eintraege, id);
+          if (geloescht.contains(e.id)) {
+            throw MoodleFehler('Eintrag ${e.id} wird bereits durch eine frühere Aktion im selben Aufruf gelöscht.');
+          }
+          return e;
+        }
+
         final punkte = <String>[
           'Fortschrittsliste „${s.einstellungen.name}" (cmid $cmid'
               '${kurs == null ? '' : ', ${await kursBezeichnung(moodle, kurs)}'})',
@@ -729,7 +888,7 @@ Future<String> fortschrittslisteAendern(MoodleZugang moodle, Freigaben freigaben
                       '${d == null ? '' : ' (fällig ${d.iso})'}'
                       '${z == null ? '' : ' ($z)'}';
                 }(),
-              'aendern' => _aendernPunkt(s.eintraege, a),
+              'aendern' => _aendernPunkt(zielPruefen(a['eintrag']), a),
               'block_verschieben' => () {
                   if (s.hatAutomatische) {
                     throw MoodleFehler(
@@ -744,7 +903,11 @@ Future<String> fortschrittslisteAendern(MoodleZugang moodle, Freigaben freigaben
                   return 'Block „${text(s.eintraege, a['eintrag'])}" ($n ${n == 1 ? 'Eintrag' : 'Einträge'}) '
                       '${hatVor ? 'vor' : 'nach'} „$ziel" verschieben';
                 }(),
-              final String art when listenAktionen.containsKey(art) => '$art: „${text(s.eintraege, a['eintrag'])}"',
+              final String art when listenAktionen.containsKey(art) => () {
+                  final e = zielPruefen(a['eintrag']);
+                  if (art == 'loeschen') geloescht.add(e.id);
+                  return '$art: „${e.text}"';
+                }(),
               _ => throw MoodleFehler(
                   'Unbekannte Aktion „${a['art']}". Möglich: neu, aendern, block_verschieben, ${listenAktionen.keys.join(", ")}.'),
             },

@@ -48,7 +48,7 @@ abgehakt hat.
 |---|---|
 | `neu` | `text`, `link?`, `tiefe?` (0 = Hauptebene), `zustand?` (`pflicht`, `optional`, `ueberschrift`; ohne Angabe, was Moodle vorgibt), `faellig?` (`JJJJ-MM-TT`) |
 | `aendern` | `eintrag`, `text?` (weggelassen = behalten), `link?` (weggelassen = behalten, `""` = entfernen), `faellig?` (`JJJJ-MM-TT`, `""` = entfernen, weggelassen = behalten) |
-| `block_verschieben` | `eintrag`, genau eines von `vor` oder `nach` (verschiebt den Eintrag samt allen unmittelbar folgenden tiefer eingerückten Einträgen; `nach` setzt hinter den gesamten Zielblock) |
+| `block_verschieben` | `eintrag`, genau eines von `vor` oder `nach` (verschiebt den Eintrag samt allen unmittelbar folgenden tiefer eingerückten Einträgen; `nach` setzt hinter den gesamten Zielblock; nicht kombinierbar mit weiteren Strukturänderungen im selben Aufruf und nicht bei `autopopulate`) |
 | `loeschen`, `hoch`, `runter`, `einruecken`, `ausruecken` | `eintrag` |
 | `pflicht`, `optional`, `ueberschrift` | `eintrag` |
 

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/moodle/fortschrittsliste.dart';
+import 'package:moocp/moodle/moodle_zugang.dart';
 
 String _eintrag(int id, String text, List<String> aktionen, {String? due, bool ueberfaellig = false}) =>
     '<li><label>$text</label>'
@@ -83,5 +84,86 @@ void main() {
     expect(l[0].hatGruppierung, isFalse);
     expect(l[1].hatKurslink, isTrue);
     expect(l[1].hatGruppierung, isTrue);
+  });
+
+  test('eintragsFormularAuswerten liest Rohtext und sprachunabhängiges Fälligkeitsdatum', () {
+    const mitDatum = '<form><input type="text" name="displaytext" id="updateitembox" '
+        'value="&lt;span lang=&quot;de&quot; class=&quot;multilang&quot;&gt;ZZ  Planen&lt;/span&gt;'
+        '&lt;span lang=&quot;en&quot; class=&quot;multilang&quot;&gt;ZZ Planning&lt;/span&gt;" />'
+        '<select name="duetime[day]"><option value="14">14</option><option value="15" selected="selected">15</option></select>'
+        '<select name="duetime[month]"><option value="5">5</option><option value="6" selected="selected">6</option></select>'
+        '<select name="duetime[year]"><option value="2026" selected="selected">2026</option></select>'
+        '<input type="checkbox" name="duetimedisable" value="1" />'
+        '<input type="submit" name="updateitem" value="Aktualisieren" /></form>';
+    final f1 = eintragsFormularAuswerten(mitDatum);
+    expect(
+      f1.displaytext,
+      '<span lang="de" class="multilang">ZZ  Planen</span><span lang="en" class="multilang">ZZ Planning</span>',
+    );
+    expect(f1.faellig, '2026-06-15');
+
+    const ohneDatum = '<form><input type="text" name="displaytext" value="ZZ  Mehrfach  Leer" id="updateitembox" />'
+        '<select name="duetime[day]"><option value="15" selected="selected">15</option></select>'
+        '<select name="duetime[month]"><option value="6" selected="selected">6</option></select>'
+        '<select name="duetime[year]"><option value="2026" selected="selected">2026</option></select>'
+        '<input type="checkbox" name="duetimedisable" value="1" checked="checked" />'
+        '<input type="submit" name="updateitem" value="Aktualisieren" /></form>';
+    final f2 = eintragsFormularAuswerten(ohneDatum);
+    expect(f2.displaytext, 'ZZ  Mehrfach  Leer');
+    expect(f2.faellig, isNull);
+
+    expect(() => eintragsFormularAuswerten('<div>kein Formular</div>'), throwsA(isA<MoodleFehler>()));
+  });
+
+  test('eintragsFormularAuswerten lehnt reines Anlegeformular (#additembox) ab', () {
+    const nurAnlegen = '<form><input type="text" name="displaytext" id="additembox" value="ZZ Neu" />'
+        '<input type="checkbox" name="duetimedisable" value="1" checked="checked" />'
+        '<input type="submit" name="additem" value="Hinzufügen" /></form>';
+    expect(() => eintragsFormularAuswerten(nurAnlegen), throwsA(isA<MoodleFehler>()));
+
+    const falschMitUpdate = '<form><input type="text" name="displaytext" id="additembox" value="ZZ Neu" />'
+        '<input type="checkbox" name="duetimedisable" value="1" checked="checked" />'
+        '<input type="submit" name="updateitem" value="Aktualisieren" /></form>';
+    expect(() => eintragsFormularAuswerten(falschMitUpdate), throwsA(isA<MoodleFehler>()));
+  });
+
+  test('eintragsFormularAuswerten wirft bei fehlendem oder ungültigem Datumsformular', () {
+    const ohneDatumsformular = '<form><input type="text" name="displaytext" id="updateitembox" value="ZZ Planen" />'
+        '<input type="submit" name="updateitem" value="Aktualisieren" /></form>';
+    expect(() => eintragsFormularAuswerten(ohneDatumsformular), throwsA(isA<MoodleFehler>()));
+
+    const ungueltigesDatum = '<form><input type="text" name="displaytext" id="updateitembox" value="ZZ Planen" />'
+        '<select name="duetime[day]"><option value="30" selected="selected">30</option></select>'
+        '<select name="duetime[month]"><option value="2" selected="selected">2</option></select>'
+        '<select name="duetime[year]"><option value="2026" selected="selected">2026</option></select>'
+        '<input type="checkbox" name="duetimedisable" value="1" />'
+        '<input type="submit" name="updateitem" value="Aktualisieren" /></form>';
+    expect(() => eintragsFormularAuswerten(ungueltigesDatum), throwsA(isA<MoodleFehler>()));
+
+    const unvollstaendigesDatum = '<form><input type="text" name="displaytext" id="updateitembox" value="ZZ Planen" />'
+        '<select name="duetime[day]"><option value="15" selected="selected">15</option></select>'
+        '<input type="checkbox" name="duetimedisable" value="1" />'
+        '<input type="submit" name="updateitem" value="Aktualisieren" /></form>';
+    expect(() => eintragsFormularAuswerten(unvollstaendigesDatum), throwsA(isA<MoodleFehler>()));
+  });
+
+  test('eintragsFormularAuswerten verlangt genau ein Updateformular mit genau einem displaytext-Feld', () {
+    const formularlos = '<div><input type="text" name="displaytext" id="updateitembox" value="ZZ Planen" />'
+        '<input type="checkbox" name="duetimedisable" value="1" checked="checked" /></div>';
+    expect(() => eintragsFormularAuswerten(formularlos), throwsA(isA<MoodleFehler>()));
+
+    const zweiUpdateFormulare = '<form><input type="text" name="displaytext" id="updateitembox" value="A" />'
+        '<input type="checkbox" name="duetimedisable" value="1" checked="checked" />'
+        '<input type="submit" name="updateitem" value="1" /></form>'
+        '<form><input type="text" name="displaytext" value="B" />'
+        '<input type="checkbox" name="duetimedisable" value="1" checked="checked" />'
+        '<input type="submit" name="updateitem" value="1" /></form>';
+    expect(() => eintragsFormularAuswerten(zweiUpdateFormulare), throwsA(isA<MoodleFehler>()));
+
+    const zweiTextfelder = '<form><input type="text" name="displaytext" id="updateitembox" value="A" />'
+        '<input type="text" name="displaytext" value="B" />'
+        '<input type="checkbox" name="duetimedisable" value="1" checked="checked" />'
+        '<input type="submit" name="updateitem" value="1" /></form>';
+    expect(() => eintragsFormularAuswerten(zweiTextfelder), throwsA(isA<MoodleFehler>()));
   });
 }

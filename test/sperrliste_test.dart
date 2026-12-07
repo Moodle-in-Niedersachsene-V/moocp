@@ -474,4 +474,30 @@ void main() {
       isFalse,
     );
   });
+
+  test('Fortschrittsliste: Bearbeitungsformular (action=edititem) eng erlaubt', () {
+    final z = MoodleZugang(Protokoll());
+    for (final a in [
+      '/mod/checklist/edit.php?id=103&itemid=1&sesskey=abc&action=edititem',
+      '/mod/checklist/edit.php?id=103&itemid=1&sesskey=abc&action=edititem&editdates=on',
+      '/mod/checklist/edit.php?id=103&itemid=1&sesskey=abc&action=edititem&editdates=1',
+    ]) {
+      final u = Uri.parse('https://m.example$a');
+      expect(gesperrt(u), isFalse, reason: a);
+      expect(z.erlaubt('GET', u), isTrue, reason: a);
+      expect(z.erlaubtZumLesen(u), isFalse, reason: 'mit sesskey kein Plugin-Lesen: $a');
+    }
+    for (final a in [
+      '/mod/checklist/edit.php?id=103&itemid=1&action=edititem',
+      '/mod/checklist/edit.php?id=103&sesskey=abc&action=edititem',
+      '/mod/checklist/edit.php?id=103&itemid=x&sesskey=abc&action=edititem',
+      '/mod/checklist/edit.php?id=x&itemid=1&sesskey=abc&action=edititem',
+      '/mod/checklist/edit.php?id=103&itemid=1&sesskey=&action=edititem',
+      '/mod/checklist/edit.php?id=103&itemid=1&sesskey=abc&action=edititem&editdates=off',
+      '/mod/checklist/edit.php?id=103&itemid=1&sesskey=abc&action=edititem&editdates=on&extra=1',
+      '/mod/checklist/edit.php?id=103&itemid=1&sesskey=abc&action=deleteitem&editdates=on',
+    ]) {
+      expect(z.erlaubt('GET', Uri.parse('https://m.example$a')), isFalse, reason: a);
+    }
+  });
 }

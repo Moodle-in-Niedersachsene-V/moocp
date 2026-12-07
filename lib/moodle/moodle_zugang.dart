@@ -1608,22 +1608,33 @@ class MoodleZugang {
     Erlaubt(
       'GET',
       r'^/mod/checklist/edit\.php$',
-      'Fortschrittsliste: Eintrag löschen, verschieben, einrücken, Art',
+      'Fortschrittsliste: Eintrag bearbeiten, löschen, verschieben, einrücken, Art',
       parameter: (q) =>
-          q.length == 4 &&
-          _zahl(q['id']) &&
-          _zahl(q['itemid']) &&
-          _gesetzt(q['sesskey']) &&
-          const {
-            'deleteitem',
-            'moveitemup',
-            'moveitemdown',
-            'indentitem',
-            'unindentitem',
-            'makerequired',
-            'makeoptional',
-            'makeheading',
-          }.contains(q['action']),
+          (q.length == 4 &&
+              _zahl(q['id']) &&
+              _zahl(q['itemid']) &&
+              _gesetzt(q['sesskey']) &&
+              const {
+                'deleteitem',
+                'moveitemup',
+                'moveitemdown',
+                'indentitem',
+                'unindentitem',
+                'makerequired',
+                'makeoptional',
+                'makeheading',
+              }.contains(q['action'])) ||
+          (q['action'] == 'edititem' &&
+              _zahl(q['id']) &&
+              _zahl(q['itemid']) &&
+              _gesetzt(q['sesskey']) &&
+              _nurSchluessel(
+                q,
+                const {'id', 'itemid', 'sesskey', 'action', 'editdates'},
+              ) &&
+              (!q.containsKey('editdates') ||
+                  q['editdates'] == 'on' ||
+                  q['editdates'] == '1')),
     ),
     Erlaubt(
       'GET',

@@ -38,6 +38,22 @@ const _monatsnamenDe = [
   'Dezember',
 ];
 
+const _monatsnamenFr = [
+  '',
+  'janvier',
+  'février',
+  'mars',
+  'avril',
+  'mai',
+  'juin',
+  'juillet',
+  'août',
+  'septembre',
+  'octobre',
+  'novembre',
+  'décembre',
+];
+
 class FortschrittslisteDoppel extends MoodleDoppel {
   static const _seite = '/mod/checklist/edit.php';
 
@@ -54,11 +70,14 @@ class FortschrittslisteDoppel extends MoodleDoppel {
   /// Optionaler automatischer Eintrag (autopopulate, ohne edititem-Link).
   bool hatAutomatischenEintrag = false;
 
+  /// Sprache für die Datumsanzeige auf edit.php ('de' oder 'fr').
+  String datumsSprache = 'de';
+
   int _naechste = 100;
 
   FortschrittslisteDoppel({super.basispfad}) {
     aktivitaet(listeCmid, 'checklist', listeName);
-    seiten[_seite] = (_) => _html();
+    seiten[_seite] = (q) => _html(q);
     // edit.php zeigt nach Formularen und Aktionslinks direkt die Bearbeitungsseite.
     formulare[_seite] = SeitenFormular((_, felder) {
       String? wert(String name) => felder[name]?.last;
@@ -120,7 +139,7 @@ class FortschrittslisteDoppel extends MoodleDoppel {
         case 'makeheading':
           aendern(id, zustand: 'ueberschrift');
       }
-    }, wenn: (q) => q.containsKey('action'), zeigtSeite: true);
+    }, wenn: (q) => q.containsKey('action') && q['action'] != 'edititem', zeigtSeite: true);
   }
 
   int _stelle(int id) => eintraege.indexWhere((e) => e.id == id);
@@ -156,16 +175,59 @@ class FortschrittslisteDoppel extends MoodleDoppel {
     final monat = int.tryParse(teile[1]);
     final tag = int.tryParse(teile[2]);
     if (jahr == null || monat == null || tag == null || monat < 1 || monat > 12) return iso;
+    if (datumsSprache == 'fr') return '$tag ${_monatsnamenFr[monat]} $jahr';
     return '$tag. ${_monatsnamenDe[monat]} $jahr';
   }
 
+  /// Simuliert Moodles format_string auf <label>: Multilang-Filter (de) und
+  /// zusammengezogener Leerraum, während der Rohtext im Bearbeitungsformular bleibt.
+  String _anzeigeText(String roh) {
+    final multilang = RegExp(r'<span\s+lang="de"\s+class="multilang">(.*?)</span>', dotAll: true).firstMatch(roh);
+    if (multilang != null) return multilang.group(1)!.replaceAll(RegExp(r'\s+'), ' ').trim();
+    return roh.replaceAll(RegExp(r'\s+'), ' ').trim();
+  }
+
   /// Die Seite wie in Moodle: Jede Einrückstufe ist ein weiteres ol um das li,
-  /// den Zustand zeigt nur der angebotene Wechsel zum nächsten.
-  String _html() {
+  /// den Zustand zeigt nur der angebotene Wechsel zum nächsten. Bei
+  /// `action=edititem` wird für den gewählten Eintrag das Bearbeitungsformular
+  /// mit Rohtext und (bei `editdates=on`/`1`) den Datumsfeldern gerendert.
+  String _html([Map<String, String> query = const {}]) {
     const maske = HtmlEscape();
+    final editId = query['action'] == 'edititem' ? int.tryParse(query['itemid'] ?? '') : null;
+    final mitDatum = query['editdates'] == 'on' || query['editdates'] == '1';
     String link(int id, String aktion) =>
         '<a href="$basis$_seite?id=$listeCmid&amp;sesskey=${MoodleDoppel.sesskey}&amp;itemid=$id&amp;action=$aktion">x</a>';
+    String optionen(String name, int von, int bis, int? gewaehlt) =>
+        '<select name="$name">'
+        '${[for (var n = von; n <= bis; n++) '<option value="$n"${n == gewaehlt ? ' selected="selected"' : ''}>$n</option>'].join()}'
+        '</select>';
     String zeile(ListenEintrag e) {
+      if (e.id == editId) {
+        final teile = e.faellig?.split('-');
+        final jahr = teile != null && teile.length == 3 ? int.tryParse(teile[0]) : null;
+        final monat = teile != null && teile.length == 3 ? int.tryParse(teile[1]) : null;
+        final tag = teile != null && teile.length == 3 ? int.tryParse(teile[2]) : null;
+        final datumForm = mitDatum
+            ? '${optionen('duetime[day]', 1, 31, tag ?? 1)}'
+                '${optionen('duetime[month]', 1, 12, monat ?? 1)}'
+                '${optionen('duetime[year]', 2020, 2035, jahr ?? 2026)}'
+                '<input type="checkbox" name="duetimedisable" value="1"${e.faellig == null ? ' checked="checked"' : ''} />'
+            : '';
+        var li = '<li class="checklist-edititem">'
+            '<form method="post" action="$basis$_seite">'
+            '<input type="hidden" name="id" value="$listeCmid" />'
+            '<input type="hidden" name="sesskey" value="${MoodleDoppel.sesskey}" />'
+            '<input type="hidden" name="itemid" value="${e.id}" />'
+            '<input type="text" name="displaytext" value="${maske.convert(e.text)}" id="updateitembox" />'
+            '<input type="text" name="linkurl" value="${maske.convert(e.link)}" />'
+            '$datumForm'
+            '<input type="submit" name="updateitem" value="Aktualisieren" />'
+            '</form></li>';
+        for (var i = 0; i < e.tiefe; i++) {
+          li = '<ol class="checklist">$li</ol>';
+        }
+        return li;
+      }
       final wechsel = switch (e.zustand) {
         'pflicht' => 'makeoptional',
         'optional' => 'makeheading',
@@ -181,7 +243,7 @@ class FortschrittslisteDoppel extends MoodleDoppel {
           : e.link.isEmpty
               ? ''
               : '<a href="${maske.convert(e.link)}"${extra?.neuesFenster == true ? ' target="_blank"' : ''}>Link</a>';
-      var li = '<li><label>${maske.convert(e.text)}</label>$gruppierung'
+      var li = '<li><label>${maske.convert(_anzeigeText(e.text))}</label>$gruppierung'
           '${link(e.id, 'edititem')}${link(e.id, wechsel)}$datum$linkHtml</li>';
       for (var i = 0; i < e.tiefe; i++) {
         li = '<ol class="checklist">$li</ol>';

@@ -427,6 +427,147 @@ void _faelle(String basispfad) {
       expect(a2, contains('Kursverknüpfung oder Gruppierung'));
       expect(doppel.schreibversuche, isEmpty);
     });
+
+    test('Datumsänderung ohne text erhält mehrsprachigen Rohtext und verifiziert ihn', () async {
+      const multilang =
+          '<span lang="de" class="multilang">ZZ Planen</span><span lang="en" class="multilang">ZZ Planning</span>';
+      doppel.aendern(1, text: multilang);
+      final a = await stand.mitFreigabe(
+        'fortschrittsliste_aendern',
+        auftrag([
+          {'art': 'aendern', 'eintrag': 1, 'faellig': '2026-06-15'},
+        ]),
+        ja: true,
+      );
+      expect(a.antwort, contains('verified: true'));
+      expect(doppel.eintrag(1).text, multilang);
+      expect(doppel.eintrag(1).faellig, '2026-06-15');
+      expect(stand.sperren, isEmpty);
+    });
+
+    test('Geht mehrsprachiger Rohtext beim Speichern verloren, meldet die Rückleseprobe verified: false', () async {
+      const multilang =
+          '<span lang="de" class="multilang">ZZ Planen</span><span lang="en" class="multilang">ZZ Planning</span>';
+      doppel.aendern(1, text: multilang);
+      final altFormular = doppel.formulare[_seite]!;
+      doppel.formulare[_seite] = SeitenFormular((q, felder) {
+        altFormular.speichern(q, felder);
+        // Simuliert Verlust der Multilang-Tags bei unveränderter <label>-Anzeige.
+        doppel.aendern(1, text: 'ZZ Planen');
+      }, zeigtSeite: true);
+      final a = await stand.mitFreigabe(
+        'fortschrittsliste_aendern',
+        auftrag([
+          {'art': 'aendern', 'eintrag': 1, 'faellig': '2026-06-15'},
+        ]),
+        ja: true,
+      );
+      expect(a.antwort, contains('verified: false'));
+      expect(stand.sperren, isEmpty);
+    });
+
+    test('Rohtext während der Freigabe geändert (bei gleicher Anzeige): Abbruch vor dem Schreiben', () async {
+      doppel.aendern(
+        1,
+        text: '<span lang="de" class="multilang">ZZ Planen</span><span lang="en" class="multilang">ZZ Planning</span>',
+      );
+      final a = await stand.mitFreigabe(
+        'fortschrittsliste_aendern',
+        auftrag([
+          {'art': 'aendern', 'eintrag': 1, 'faellig': '2026-06-15'},
+        ]),
+        ja: true,
+        waehrenddessen: () => doppel.aendern(
+          1,
+          text:
+              '<span lang="de" class="multilang">ZZ Planen</span><span lang="en" class="multilang">ZZ Planning neu</span>',
+        ),
+      );
+      expect(doppel.schreibversuche, isEmpty, reason: a.antwort);
+      expect(a.antwort, isNot(contains('verified: true')));
+      expect(stand.sperren, isEmpty);
+    });
+
+    test('Französisches Datumsformat (15 juin 2026): neu und aendern werden sprachunabhängig als verified bestätigt',
+        () async {
+      doppel.datumsSprache = 'fr';
+      doppel.aendern(1, faellig: '2026-06-15', faelligSetzen: true);
+      final a = await stand.mitFreigabe(
+        'fortschrittsliste_aendern',
+        auftrag([
+          {'art': 'neu', 'text': 'ZZ Französisch neu', 'faellig': '2026-06-15'},
+          {'art': 'aendern', 'eintrag': 2, 'faellig': '2026-06-15'},
+          {'art': 'aendern', 'eintrag': 1, 'text': 'ZZ Planen FR'},
+        ]),
+        ja: true,
+      );
+      expect(a.antwort, contains('verified: true'));
+      expect(doppel.eintrag(100).faellig, '2026-06-15');
+      expect(doppel.eintrag(2).faellig, '2026-06-15');
+      expect(doppel.eintrag(1).faellig, '2026-06-15');
+      expect(doppel.eintrag(1).text, 'ZZ Planen FR');
+      expect(stand.sperren, isEmpty);
+    });
+
+    test('Fehlendes Datumsformular nach dem Schreiben (Datum entfernen): Fehler und Sperre statt verified: true',
+        () async {
+      doppel.aendern(2, faellig: '2026-05-20', faelligSetzen: true);
+      final altSeite = doppel.seiten[_seite]!;
+      final altFormular = doppel.formulare[_seite]!;
+      var nachSchreiben = false;
+      doppel.formulare[_seite] = SeitenFormular((q, felder) {
+        altFormular.speichern(q, felder);
+        nachSchreiben = true;
+      }, zeigtSeite: true);
+      doppel.seiten[_seite] = (q) => nachSchreiben && q['action'] == 'edititem'
+          ? altSeite({...q}..remove('editdates'))
+          : altSeite(q);
+
+      final a = await stand.mitFreigabe(
+        'fortschrittsliste_aendern',
+        auftrag([
+          {'art': 'aendern', 'eintrag': 2, 'faellig': ''},
+        ]),
+        ja: true,
+      );
+      expect(a.antwort, contains('verified: false'));
+      expect(a.antwort, isNot(contains('verified: true')));
+      expect(stand.sperren, hasLength(1));
+    });
+
+    test('Nicht existierende Eintrags-ID im Stapel bricht vor der Freigabe ohne Schreibversuch ab', () async {
+      final a1 = await stand.ohneFreigabe(
+        'fortschrittsliste_aendern',
+        auftrag([
+          {'art': 'aendern', 'eintrag': 1, 'text': 'ZZ Neu'},
+          {'art': 'aendern', 'eintrag': 999, 'text': 'ZZ Fehlt'},
+        ]),
+      );
+      final a2 = await stand.ohneFreigabe(
+        'fortschrittsliste_aendern',
+        auftrag([
+          {'art': 'aendern', 'eintrag': 1, 'text': 'ZZ Neu'},
+          {'art': 'loeschen', 'eintrag': 999},
+        ]),
+      );
+      expect(a1, contains('Eintrag 999 gibt es nicht'));
+      expect(a2, contains('Eintrag 999 gibt es nicht'));
+      expect(doppel.schreibversuche, isEmpty);
+      expect(stand.sperren, isEmpty);
+    });
+
+    test('Gelöschte Eintrags-ID in späterer Aktion desselben Stapels bricht vor der Freigabe ab', () async {
+      final antwort = await stand.ohneFreigabe(
+        'fortschrittsliste_aendern',
+        auftrag([
+          {'art': 'loeschen', 'eintrag': 2},
+          {'art': 'aendern', 'eintrag': 2, 'text': 'ZZ Spät'},
+        ]),
+      );
+      expect(antwort, contains('bereits durch eine frühere Aktion'));
+      expect(doppel.schreibversuche, isEmpty);
+      expect(stand.sperren, isEmpty);
+    });
   });
 
   group('Block verschieben', () {
@@ -497,6 +638,26 @@ void _faelle(String basispfad) {
         ]),
       );
       expect(antwort, contains('innerhalb des verschobenen Blocks'));
+      expect(doppel.schreibversuche, isEmpty);
+    });
+
+    test('Blockverschieben, das fremden Block zerreißt oder Tiefe > 0 an Anfang setzt, bricht vor Freigabe ab', () async {
+      zweiBloeckeLaden();
+      final zerreisst = await stand.ohneFreigabe(
+        'fortschrittsliste_aendern',
+        auftrag([
+          {'art': 'block_verschieben', 'eintrag': 20, 'vor': 11},
+        ]),
+      );
+      expect(zerreisst, contains('fremden Block zerreißen'));
+
+      final anAnfang = await stand.ohneFreigabe(
+        'fortschrittsliste_aendern',
+        auftrag([
+          {'art': 'block_verschieben', 'eintrag': 11, 'vor': 10},
+        ]),
+      );
+      expect(anAnfang, contains('nicht an den Anfang der Liste'));
       expect(doppel.schreibversuche, isEmpty);
     });
 

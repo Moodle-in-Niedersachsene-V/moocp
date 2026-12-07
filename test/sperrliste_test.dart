@@ -438,6 +438,14 @@ void main() {
       ]),
       isTrue,
     );
+    expect(
+      z.erlaubt('POST', ziel, [...basis, const MapEntry('openlinkinnewwindow', '1')]),
+      isTrue,
+    );
+    expect(
+      z.erlaubt('POST', ziel, [...basis, const MapEntry('openlinkinnewwindow', '0')]),
+      isFalse,
+    );
     // Ohne editdates sind Datumsfelder nicht erlaubt.
     expect(
       z.erlaubt('POST', ziel, [...basis, const MapEntry('duetimedisable', '1')]),

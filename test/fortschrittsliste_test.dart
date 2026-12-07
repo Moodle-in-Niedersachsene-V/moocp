@@ -53,4 +53,35 @@ void main() {
     expect(listenaktionPruefen('runter', 427, l, [l[1], l[0], l[2], l[3]]), 'ausgeführt');
     expect(listenaktionPruefen('loeschen', 429, l, l.sublist(0, 3)), 'gelöscht');
   });
+
+  test('hatAutomatischeEintraege erkennt autopopulate-Einträge ohne edititem, ignoriert das Eingabeformular', () {
+    final mitFormular = '<ol class="checklist checklist-extendedit">'
+        '${_eintrag(1, 'ZZ Manuell', ['makeoptional'])}'
+        '<li class="checklist-edititem"><form></form></li></ol>';
+    expect(hatAutomatischeEintraege(mitFormular), isFalse);
+
+    final mitAuto = '<ol class="checklist checklist-extendedit">'
+        '${_eintrag(1, 'ZZ Manuell', ['makeoptional'])}'
+        '<li><label class="itemauto">ZZ Kursaktivität</label></li></ol>';
+    expect(hatAutomatischeEintraege(mitAuto), isTrue);
+  });
+
+  test('eintraegeAuswerten erkennt target=_blank, Kursverknüpfung und Gruppierung', () {
+    const html = '<ol class="checklist checklist-extendedit">'
+        '<li><label>ZZ Extern</label>'
+        '<a href="/mod/checklist/edit.php?id=7&itemid=1&action=edititem">e</a>'
+        '<a href="/mod/checklist/edit.php?id=7&sesskey=x&itemid=1&action=makeoptional">o</a>'
+        '<a href="https://moodle.schule.example/zz" target="_blank">Link</a></li>'
+        '<li><label>ZZ Kurslink</label> <span class="checklist-groupingname">(G1)</span> '
+        '<a href="/mod/checklist/edit.php?id=7&itemid=2&action=edititem">e</a>'
+        '<a href="/mod/checklist/edit.php?id=7&sesskey=x&itemid=2&action=makeoptional">o</a>'
+        '<a href="https://moodle.schule.example/course/view.php?id=12"><i class="icon fa fa-graduation-cap"></i></a></li>'
+        '</ol>';
+    final l = eintraegeAuswerten(html);
+    expect(l[0].neuesFenster, isTrue);
+    expect(l[0].hatKurslink, isFalse);
+    expect(l[0].hatGruppierung, isFalse);
+    expect(l[1].hatKurslink, isTrue);
+    expect(l[1].hatGruppierung, isTrue);
+  });
 }

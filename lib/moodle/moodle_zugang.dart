@@ -1567,6 +1567,8 @@ class MoodleZugang {
         return _zahl(wertIn(f, 'id')) &&
             _gesetzt(wertIn(f, 'sesskey')) &&
             datumOk &&
+            (!k.contains('openlinkinnewwindow') ||
+                wertIn(f, 'openlinkinnewwindow') == '1') &&
             (k.containsAll({
                       'action',
                       'indent',
@@ -1590,6 +1592,7 @@ class MoodleZugang {
                 'indent',
                 'displaytext',
                 'linkurl',
+                'openlinkinnewwindow',
                 'additem',
                 'itemid',
                 'updateitem',

@@ -10,7 +10,17 @@ const listeCmid = 103;
 const listeName = 'ZZ Liste';
 
 /// Ein Eintrag; [zustand] ist pflicht, optional oder ueberschrift.
-typedef ListenEintrag = ({int id, String text, String zustand, int tiefe, String link, String? faellig});
+typedef ListenEintrag = ({
+  int id,
+  String text,
+  String zustand,
+  int tiefe,
+  String link,
+  String? faellig,
+});
+
+/// Zusätzliche Eigenschaften einzelner Einträge für Randfall-Tests.
+typedef EintragExtras = ({bool neuesFenster, bool hatKurslink, bool hatGruppierung});
 
 const _monatsnamenDe = [
   '',
@@ -37,6 +47,13 @@ class FortschrittslisteDoppel extends MoodleDoppel {
     (id: 2, text: 'ZZ Bauen', zustand: 'pflicht', tiefe: 0, link: '', faellig: null),
     (id: 3, text: 'ZZ Prüfen', zustand: 'optional', tiefe: 0, link: '', faellig: null),
   ];
+
+  /// Optionale Zusatzeigenschaften je Eintrag-ID (target="_blank", Kurslink, Gruppierung).
+  final extras = <int, EintragExtras>{};
+
+  /// Optionaler automatischer Eintrag (autopopulate, ohne edititem-Link).
+  bool hatAutomatischenEintrag = false;
+
   int _naechste = 100;
 
   FortschrittslisteDoppel({super.basispfad}) {
@@ -66,6 +83,14 @@ class FortschrittslisteDoppel extends MoodleDoppel {
         ));
       } else {
         final id = int.parse(wert('itemid')!);
+        final altExtra = extras[id];
+        if (altExtra != null) {
+          extras[id] = (
+            neuesFenster: wert('openlinkinnewwindow') == '1',
+            hatKurslink: false,
+            hatGruppierung: false,
+          );
+        }
         if (editdates) {
           aendern(id, text: wert('displaytext'), link: wert('linkurl'), faellig: gelesenesDatum(), faelligSetzen: true);
         } else {
@@ -149,15 +174,25 @@ class FortschrittslisteDoppel extends MoodleDoppel {
       final datum = e.faellig == null
           ? ''
           : '<span class="checklist-itemdue"> ${maske.convert(_datumAnzeige(e.faellig!))}</span>';
-      var li = '<li><label>${maske.convert(e.text)}</label>'
-          '${link(e.id, 'edititem')}${link(e.id, wechsel)}$datum'
-          '${e.link.isEmpty ? '' : '<a href="${maske.convert(e.link)}">Link</a>'}</li>';
+      final extra = extras[e.id];
+      final gruppierung = extra?.hatGruppierung == true ? ' <span class="checklist-groupingname">(Gruppe A)</span> ' : '';
+      final linkHtml = extra?.hatKurslink == true
+          ? '<a href="$basis/course/view.php?id=9"><i class="icon fa fa-graduation-cap"></i></a>'
+          : e.link.isEmpty
+              ? ''
+              : '<a href="${maske.convert(e.link)}"${extra?.neuesFenster == true ? ' target="_blank"' : ''}>Link</a>';
+      var li = '<li><label>${maske.convert(e.text)}</label>$gruppierung'
+          '${link(e.id, 'edititem')}${link(e.id, wechsel)}$datum$linkHtml</li>';
       for (var i = 0; i < e.tiefe; i++) {
         li = '<ol class="checklist">$li</ol>';
       }
       return li;
     }
 
-    return '<ol class="checklist checklist-extendedit">${eintraege.map(zeile).join()}</ol>';
+    final auto = hatAutomatischenEintrag
+        ? '<li><label class="itemauto">ZZ Auto-Aktivität</label>'
+            '<a href="$basis$_seite?id=$listeCmid&amp;sesskey=${MoodleDoppel.sesskey}&amp;itemid=999&amp;action=deleteitem">hide</a></li>'
+        : '';
+    return '<ol class="checklist checklist-extendedit">${eintraege.map(zeile).join()}$auto</ol>';
   }
 }

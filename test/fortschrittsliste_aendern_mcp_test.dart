@@ -392,6 +392,41 @@ void _faelle(String basispfad) {
       expect(a.antwort, isNot(contains('verified: true')));
       expect(stand.sperren, isEmpty);
     });
+
+    test('Datumsänderung erhält openlinkinnewwindow (target=_blank)', () async {
+      doppel.aendern(1, link: 'https://moodle.schule.example/zz');
+      doppel.extras[1] = (neuesFenster: true, hatKurslink: false, hatGruppierung: false);
+      final a = await stand.mitFreigabe(
+        'fortschrittsliste_aendern',
+        auftrag([
+          {'art': 'aendern', 'eintrag': 1, 'faellig': '2026-06-10'},
+        ]),
+        ja: true,
+      );
+      expect(a.antwort, contains('verified: true'));
+      expect(doppel.extras[1]?.neuesFenster, isTrue);
+      expect(doppel.eintrag(1).faellig, '2026-06-10');
+    });
+
+    test('Eintrag mit Kursverknüpfung oder Gruppierung wird vor der Freigabe abgelehnt', () async {
+      doppel.extras[1] = (neuesFenster: false, hatKurslink: true, hatGruppierung: false);
+      doppel.extras[2] = (neuesFenster: false, hatKurslink: false, hatGruppierung: true);
+      final a1 = await stand.ohneFreigabe(
+        'fortschrittsliste_aendern',
+        auftrag([
+          {'art': 'aendern', 'eintrag': 1, 'faellig': '2026-06-10'},
+        ]),
+      );
+      final a2 = await stand.ohneFreigabe(
+        'fortschrittsliste_aendern',
+        auftrag([
+          {'art': 'aendern', 'eintrag': 2, 'faellig': '2026-06-10'},
+        ]),
+      );
+      expect(a1, contains('Kursverknüpfung oder Gruppierung'));
+      expect(a2, contains('Kursverknüpfung oder Gruppierung'));
+      expect(doppel.schreibversuche, isEmpty);
+    });
   });
 
   group('Block verschieben', () {
@@ -463,6 +498,37 @@ void _faelle(String basispfad) {
       );
       expect(antwort, contains('innerhalb des verschobenen Blocks'));
       expect(doppel.schreibversuche, isEmpty);
+    });
+
+    test('Automatische Einträge (autopopulate): Blockverschieben bricht vor der Freigabe ab', () async {
+      zweiBloeckeLaden();
+      doppel.hatAutomatischenEintrag = true;
+      final antwort = await stand.ohneFreigabe(
+        'fortschrittsliste_aendern',
+        auftrag([
+          {'art': 'block_verschieben', 'eintrag': 20, 'vor': 10},
+        ]),
+      );
+      expect(antwort, contains('autopopulate'));
+      expect(doppel.schreibversuche, isEmpty);
+    });
+
+    test('Verliert Moodle beim Blockverschieben ein Feld (z. B. Tiefe), meldet es verified: false', () async {
+      zweiBloeckeLaden();
+      final altHandler = doppel.schreibseiten[_seite]!;
+      doppel.schreibseiten[_seite] = SchreibSeite((q) {
+        altHandler.tun(q);
+        if (q['itemid'] == '21') doppel.aendern(21, tiefe: 0);
+      }, wenn: altHandler.wenn, zeigtSeite: true);
+      final a = await stand.mitFreigabe(
+        'fortschrittsliste_aendern',
+        auftrag([
+          {'art': 'block_verschieben', 'eintrag': 20, 'vor': 10},
+        ]),
+        ja: true,
+      );
+      expect(a.antwort, contains('verified: false'));
+      expect(a.antwort, contains('NICHT wie geplant'));
     });
 
     test('Moodle bewegt Eintrag beim Blockverschieben nicht: verified: false, keine Sperre', () async {

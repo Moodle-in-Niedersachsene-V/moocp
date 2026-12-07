@@ -37,6 +37,7 @@ class TestMoodle {
   String ausgewaehlteGruppen = ';41;42';
   String gruppenLimit = '3';
   String gruppenLimitB = '0';
+  bool limitsIgnorieren = false;
   bool gruppenNachSpeichernAendern = false;
   String projektGruppierung = '8';
   bool gruppierungIgnorieren = false;
@@ -240,8 +241,10 @@ class TestMoodle {
           }
           if (modul == 'choicegroup') {
             ausgewaehlteGruppen = gruppenNachSpeichernAendern ? ';41' : f['serializedselectedgroups']!;
-            gruppenLimit = f['group_41_limit']!;
-            gruppenLimitB = f['group_42_limit']!;
+            if (!limitsIgnorieren) {
+              gruppenLimit = f['group_41_limit']!;
+              gruppenLimitB = f['group_42_limit']!;
+            }
           }
           formularSpeicherungen++;
           if (const {'collabora', 'choicegroup'}.contains(modul)) {
@@ -570,7 +573,7 @@ void main() {
     await starten();
     await client.tool('aktivitaet_lesen', {'cmid': 70});
     final text = await client.tool('aendern', {'ordner': 'cm-70', 'einstellungen': {'serializedselectedgroups': ';41'}});
-    expect(text, contains('Gruppenauswahl, Gruppenlimits, Bilder und Dateien können nicht geändert werden'));
+    expect(text, contains('Gruppenauswahl, Bilder und Dateien können nicht geändert werden'));
     expect(extern.formularSpeicherungen, 0);
   });
 
@@ -593,7 +596,7 @@ void main() {
     expect(text, contains('generallimitation'), reason: text);
     expect(text, contains('speichert Moodle nicht'), reason: text);
     expect(text, contains('Browser'), reason: text);
-    expect(text, contains('Moodle-Oberfläche'), reason: text);
+    expect(text, contains('gruppenlimits'), reason: text);
     expect(freigabeAngefragt, isFalse);
     expect(extern.formularSpeicherungen, 0);
     expect(extern.gruppenLimit, '3');
@@ -618,6 +621,47 @@ void main() {
     expect(extern.ausgewaehlteGruppen, ';41;42');
     expect(extern.gruppenLimit, '3');
     expect(extern.gruppenLimitB, '5');
+  });
+
+  Future<String> limitsSetzen(Object wert) async {
+    extern.modul = 'choicegroup';
+    extern.vorhanden = true;
+    freigaben.stufe = Bestaetigungen.keine;
+    await starten();
+    final gelesen = await client.tool('aktivitaet_lesen', {'cmid': 70});
+    expect(gelesen, contains('Gruppenlimits: ZZ Gruppe A: 3 · ZZ Gruppe B: 0'), reason: gelesen);
+    return client.tool('aendern', {'ordner': 'cm-70', 'einstellungen': {'gruppenlimits': wert}});
+  }
+
+  test('Gruppenwahl: Limit einer Gruppe nach Name setzen lässt die andere unverändert', () async {
+    final text = await limitsSetzen({'ZZ Gruppe B': 2});
+    expect(text, contains('verified: true'), reason: text);
+    expect(text, contains('wirken erst'), reason: text);
+    expect(extern.gruppenLimit, '3');
+    expect(extern.gruppenLimitB, '2');
+    expect(extern.ausgewaehlteGruppen, ';41;42');
+  });
+
+  test('Gruppenwahl: eine Zahl gilt für alle ausgewählten Gruppen, 0 wird benannt', () async {
+    final text = await limitsSetzen(0);
+    expect(text, contains('verified: true'), reason: text);
+    expect(text, contains('niemand eintragen'), reason: text);
+    expect(extern.gruppenLimit, '0');
+    expect(extern.gruppenLimitB, '0');
+  });
+
+  for (final falsch in <Object>[{'ZZ Gruppe C': 2}, {'ZZ Gruppe A': -1}, {'ZZ Gruppe A': 'viele'}, <String, Object>{}]) {
+    test('Gruppenwahl: ungültige Gruppenlimits $falsch schreiben nichts', () async {
+      final text = await limitsSetzen(falsch);
+      expect(text, contains('Nichts gespeichert'), reason: text);
+      expect(extern.formularSpeicherungen, 0);
+    });
+  }
+
+  test('Gruppenwahl: nicht übernommenes Gruppenlimit ist nicht verifiziert', () async {
+    extern.limitsIgnorieren = true;
+    final text = await limitsSetzen({'ZZ Gruppe B': 2});
+    expect(text, contains('verified: false'), reason: text);
   });
 
   for (final zustimmen in [false, true]) {

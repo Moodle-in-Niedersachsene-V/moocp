@@ -697,13 +697,14 @@ class MoodleZugang {
   /// Werte und Auswahloptionen werden aus dem jeweiligen Formular ermittelt.
   /// Bei `choicegroup` ist `generallimitation` bewusst ausgeschlossen: Moodle
   /// speichert das Feld nicht; im Browser füllt es nur per Schaltfläche die
-  /// versteckten `group_<id>_limit`-Felder, die dieses Werkzeug nicht ändert.
+  /// versteckten `group_<id>_limit`-Felder. Die setzt `gruppenlimits`
+  /// (formular.dart), nur für die schon ausgewählten Gruppen.
   static const Map<String, Set<String>> optionsModule = {
     'choicegroup': {'name', 'showdescription', 'multipleenrollmentspossible',
       'maxenrollments', 'showresults', 'publish', 'allowupdate', 'showunanswered',
       'onlyactive', 'limitanswers', 'sortgroupsby',
       'defaultgroupdescriptionstate', 'timerestrict', 'timeopen', 'timeclose',
-      'groupmode', 'groupingid'},
+      'groupmode', 'groupingid', 'gruppenlimits'},
     'lightboxgallery': {'name', 'showdescription', 'perpage', 'captionfull',
       'captionpos', 'sortby', 'autoresizegroup', 'resize', 'comments', 'ispublic', 'extinfo'},
   };

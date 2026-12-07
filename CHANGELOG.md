@@ -32,7 +32,7 @@
 - Wiki: Eine Löschung gilt erst nach Prüfung der Seitenliste als bestätigt. Eine eindeutige Ablehnung durch Moodle sperrt das Wiki nicht.
 - Sperren: Nach dem Aufheben einer Sperre meldet der Status nicht mehr fälschlich „nicht gespeichert“.
 - Plugins: Die Werkzeuge eines Entwicklungs-Plugins kommen wieder bei den KI-Werkzeugen an.
-- Gruppenwahl: Beschreibungstexte bestehender Aktivitäten lassen sich wieder ändern; das allgemeine Gruppenlimit lehnt die App mit Verweis auf die Moodle-Oberfläche ab.
+- Gruppenwahl: Beschreibungstexte bestehender Aktivitäten lassen sich wieder ändern; Obergrenzen lassen sich je Gruppe oder für alle ausgewählten Gruppen setzen.
 
 ## 0.13.0
 

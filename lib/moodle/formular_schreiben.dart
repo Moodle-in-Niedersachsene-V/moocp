@@ -1262,10 +1262,24 @@ Map<String, String> _wahlgruppen(Felder felder) => {
         RegExp(r'^group_\d+_limit$').hasMatch(e.key)) e.key: e.value,
 };
 
-bool _gleicheWahlgruppen(Felder a, Felder b) {
-  final vorher = _wahlgruppen(a), nachher = _wahlgruppen(b);
-  return vorher.length == nachher.length &&
-      vorher.entries.every((e) => nachher[e.key] == e.value);
+bool _gleicheWahlgruppen(Felder a, Felder b) =>
+    _gleicheWerte(_wahlgruppen(a), _wahlgruppen(b));
+
+bool _gleicheWerte(Map<String, String> a, Map<String, String> b) =>
+    a.length == b.length && a.entries.every((e) => b[e.key] == e.value);
+
+/// Was beim Setzen von Gruppenlimits nicht offensichtlich ist.
+String? _limitHinweis(String? modul, Map<String, Object?> einstellungen, Felder nachher) {
+  final wert = einstellungen[gruppenlimitsSchluessel];
+  if (modul != 'choicegroup' || wert == null) return null;
+  final werte = wert is Map ? wert.values : [wert];
+  final hinweise = [
+    if (wertIn(nachher, 'limitanswers') != '1')
+      'Hinweis: Die Limits wirken erst, wenn „limitanswers“ auf „Aktivieren“ steht.',
+    if (werte.any((w) => int.tryParse('$w'.trim()) == 0))
+      'Hinweis: Limit 0 heißt, in diese Gruppe kann sich niemand eintragen.',
+  ];
+  return hinweise.isEmpty ? null : hinweise.join('\n');
 }
 
 // Auch unreferenzierte Dateien prüfen: Ein Galerie-Upload darf nicht als
@@ -1339,15 +1353,15 @@ void _pruefeStand(
     if (f.modul == 'choicegroup' && einstellungen.contains('generallimitation')) {
       throw MoodleFehler(
         'Gruppenwahl: Das Feld „generallimitation“ speichert Moodle nicht – '
-        'es füllt im Browser nur die individuellen Gruppenlimits, die dieses Werkzeug nicht ändert. '
-        'Bitte die Gruppenlimits direkt in der Moodle-Oberfläche setzen. Nichts gespeichert.',
+        'es füllt im Browser nur die Gruppenlimits. Stattdessen die Einstellung „gruppenlimits“ setzen '
+        '(eine Zahl für alle ausgewählten Gruppen oder {Gruppenname: Zahl}). Nichts gespeichert.',
       );
     }
     final erlaubt = MoodleZugang.optionsModule[f.modul]!;
     final unzulaessig = einstellungen.where((k) => !erlaubt.contains(k)).toList();
     if (unzulaessig.isNotEmpty || bereiche.isNotEmpty) {
       throw MoodleFehler('${typName(f.modul)}: Nur Beschreibung und normale Optionen; '
-          'Gruppenauswahl, Gruppenlimits, Bilder und Dateien können nicht geändert werden. '
+          'Gruppenauswahl, Bilder und Dateien können nicht geändert werden. '
           'Nicht unterstützt: ${unzulaessig.join(', ')}. Nichts gespeichert.');
     }
     if (f.modul == 'choicegroup' && !_gleicheWahlgruppen(werte, f.felder)) {
@@ -1440,6 +1454,8 @@ class Aenderung {
     required this.vorab,
     required this.gruppenStand,
     required this.gruppenWahl,
+    required this.wahlSoll,
+    required this.limitHinweis,
     required this.wo,
     required this.einzelheiten,
     required this.vergleich,
@@ -1465,6 +1481,11 @@ class Aenderung {
 
   /// Gruppeneinstellungen, wie sie nach der Änderung stehen sollen (Rücklesung).
   final Map<String, String?> gruppenWahl;
+
+  /// Gruppenwahl: ausgewählte Gruppen und Limits, wie sie nach dem Speichern
+  /// stehen sollen; Limits weichen nur ab, wenn `gruppenlimits` gesetzt ist.
+  final Map<String, String> wahlSoll;
+  final String? limitHinweis;
 
   /// ", Kurs 12 „…"" oder leer.
   final String wo;
@@ -1652,6 +1673,7 @@ Future<Aenderung?> _vorbereiten(
     if (MoodleZugang.nurGruppenModule.contains(vorab.modul) || vorab.modul == 'choicegroup')
       for (final k in MoodleZugang.gruppenFelder) k: wertIn(probeFelder, k),
   };
+  final wahlSoll = _wahlgruppen(probeFelder);
   final kurs = vorab.kurs;
   final wo = kurs == null ? '' : ', ${await kursBezeichnung(moodle, kurs)}';
 
@@ -1713,6 +1735,8 @@ Future<Aenderung?> _vorbereiten(
   for (final s in probeSetzen) {
     einzelheiten.add('Einstellung $s');
   }
+  final limitHinweis = _limitHinweis(vorab.modul, einstellungen, probeFelder);
+  if (limitHinweis != null) einzelheiten.add(limitHinweis);
   if (neuSpeichern &&
       zuSchreiben.isEmpty &&
       bereiche.isEmpty &&
@@ -1739,6 +1763,8 @@ Future<Aenderung?> _vorbereiten(
     vorab: vorab,
     gruppenStand: gruppenStand,
     gruppenWahl: gruppenWahl,
+    wahlSoll: wahlSoll,
+    limitHinweis: limitHinweis,
     wo: wo,
     einzelheiten: einzelheiten,
     vergleich: vergleich,
@@ -1847,6 +1873,9 @@ Future<(String, bool)> _schreibenMitProbe(
     // Nach der Mutation: der Name ist jetzt auf eine ID aufgelöst; passt sie nicht zur geplanten, wird nichts gespeichert.
     if (a.gruppenWahl.entries.any((e) => wertIn(f.felder, e.key) != e.value)) {
       throw MoodleFehler('${typName(a.vorab.modul)}: Die freigegebene Gruppenwahl hat sich seit der Freigabe geändert. Nichts gespeichert; neu lesen und planen.');
+    }
+    if (a.vorab.modul == 'choicegroup' && !_gleicheWerte(a.wahlSoll, _wahlgruppen(f.felder))) {
+      throw MoodleFehler('Gruppenwahl: Die freigegebenen Gruppenlimits passen nicht mehr zu den Gruppen. Nichts gespeichert; neu lesen und planen.');
     }
     final geschrieben = <String, String>{};
     for (final k in a.zuSchreiben) {
@@ -1959,7 +1988,10 @@ Future<(String, bool)> _schreibenMitProbe(
     final anders = rueckForm == null ? ['Formular fehlt'] :
         uebrigeFelderAbweichung(a.vorab.felder, formularFelder(rueckForm))
           .where((k) => !a.einstellungen.keys.any((e) => k == e || k.startsWith('$e[')) &&
-              !a.zuSchreiben.any((e) => k.startsWith('$e['))).toList();
+              !a.zuSchreiben.any((e) => k.startsWith('$e[')) &&
+              // Gesetzte Limits prüft die Gruppenwahl-Probe unten exakt.
+              !(a.einstellungen.containsKey(gruppenlimitsSchluessel) &&
+                  RegExp(r'^group_\d+_limit$').hasMatch(k))).toList();
     probe.pruefe(g.modul == a.vorab.modul && g.kurs == a.vorab.kurs,
         'Aktivitätsart und Kurs unverändert');
     probe.pruefe(anders.isEmpty,
@@ -1968,8 +2000,10 @@ Future<(String, bool)> _schreibenMitProbe(
   if (a.vorab.modul == 'choicegroup') {
     final rueckForm = _gespeichertesFormular(p.join(g.ordner, '.stand'));
     probe.pruefe(rueckForm != null &&
-        _gleicheWahlgruppen(a.vorab.felder, formularFelder(rueckForm)),
-        'Gruppenauswahl und Gruppenlimits unverändert');
+        _gleicheWerte(a.wahlSoll, _wahlgruppen(formularFelder(rueckForm))),
+        a.einstellungen.containsKey(gruppenlimitsSchluessel)
+            ? 'Gruppenauswahl unverändert, Gruppenlimits wie verlangt'
+            : 'Gruppenauswahl und Gruppenlimits unverändert');
   }
   final text = [
     'Gespeichert: ${_was(a.ziel, a.vorab)} „${g.name}" (${zurueck.bezeichnung}${a.wo}).',
@@ -1979,6 +2013,7 @@ Future<(String, bool)> _schreibenMitProbe(
     for (final b in a.bereiche) 'Dateibereich ${b.feld}: ${b.beschreibung()}.',
     if (gesetzt.isNotEmpty) 'Einstellungen: ${gesetzt.join("; ")}.',
     probe.text,
+    ?a.limitHinweis,
     'Der Ordner ${g.ordner} zeigt jetzt den neuen Stand.',
   ].join('\n');
   return (text, probe.ok);

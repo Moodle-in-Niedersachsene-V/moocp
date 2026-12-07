@@ -188,12 +188,12 @@ Future<NurLeseStand> _verzeichnisLesen(
         // Einträge mit Unterliste und Links ohne pluginfile-Ziel, keine Dateien.
         if (_istVerzeichnisknoten(el)) continue;
         final t = el.text.trim();
-        if (t.isNotEmpty) dateien.add(_mitOrdnerpfad(el, t));
+        if (t.isNotEmpty) dateien.add(_mitOrdnerpfad(baum, el, t));
       }
     } else {
       for (final a in baum.querySelectorAll('a[href*="/pluginfile.php/"]')) {
         final t = a.text.trim();
-        if (t.isNotEmpty) dateien.add(_mitOrdnerpfad(a, t));
+        if (t.isNotEmpty) dateien.add(_mitOrdnerpfad(baum, a, t));
       }
     }
   }
@@ -217,10 +217,11 @@ Future<NurLeseStand> _verzeichnisLesen(
 
 /// Stellt dem Dateinamen die Unterordner voran, damit gleichnamige Dateien
 /// unterscheidbar bleiben. Der äußerste Eintrag des Baums ist die Wurzel (Name
-/// der Aktivität) und gehört nicht zum Pfad.
-String _mitOrdnerpfad(dom.Element eintrag, String datei) {
+/// der Aktivität) und gehört nicht zum Pfad. Gezählt wird nur innerhalb von
+/// [baum]: Beim Inline-Verzeichnis ist die Kurskachel selbst ein `li`.
+String _mitOrdnerpfad(dom.Element baum, dom.Element eintrag, String datei) {
   final eintraege = <dom.Element>[];
-  for (var e = eintrag.parent; e != null; e = e.parent) {
+  for (var e = eintrag.parent; e != null && e != baum; e = e.parent) {
     if (e.localName == 'li') eintraege.add(e);
   }
   // eintraege: der eigene Eintrag der Datei, dann die Ordner bis zur Wurzel.

@@ -1336,6 +1336,13 @@ void _pruefeStand(
         wertIn(f.felder, 'update') != '${ziel.id}') {
       throw MoodleFehler('Aktivitätsart oder Kurs geändert. Neu lesen; nichts gespeichert.');
     }
+    if (f.modul == 'choicegroup' && einstellungen.contains('generallimitation')) {
+      throw MoodleFehler(
+        'Gruppenwahl: Das Feld „generallimitation“ speichert Moodle nicht – '
+        'es füllt im Browser nur die individuellen Gruppenlimits, die dieses Werkzeug nicht ändert. '
+        'Bitte die Gruppenlimits direkt in der Moodle-Oberfläche setzen. Nichts gespeichert.',
+      );
+    }
     final erlaubt = MoodleZugang.optionsModule[f.modul]!;
     final unzulaessig = einstellungen.where((k) => !erlaubt.contains(k)).toList();
     if (unzulaessig.isNotEmpty || bereiche.isNotEmpty) {

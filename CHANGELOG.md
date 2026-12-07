@@ -33,6 +33,7 @@
 - Sperren: Nach dem Aufheben einer Sperre meldet der Status nicht mehr fälschlich „nicht gespeichert“.
 - Plugins: Die Werkzeuge eines Entwicklungs-Plugins kommen wieder bei den KI-Werkzeugen an.
 - Gruppenwahl: Beschreibungstexte bestehender Aktivitäten lassen sich auch ohne Felder für Gruppenmodus und Gruppierung ändern.
+- Gruppenwahl: Das allgemeine Gruppenlimit wird vor dem Speichern mit Verweis auf die Moodle-Oberfläche abgelehnt.
 
 ## 0.13.0
 

@@ -116,7 +116,7 @@ gesperrt. Dokumentinhalte werden damit nicht bearbeitet. Meldet das Zurücklesen
 
 ### Gruppenwahl und Bildergalerie
 
-Bei bestehenden Gruppenwahlen (`choicegroup`) und Bildergalerien (`lightboxgallery`) kannst du Beschreibungstext und gemessene normale Optionen mit `aendern` bearbeiten. Lies zuerst frisch und nutze die angebotenen Optionen; die App prüft den Stand und liest jede Änderung zurück. Gruppenauswahl und individuelle Gruppenlimits bleiben unverändert. Ihre Änderung und das Anlegen beider Arten werden nicht unterstützt.
+Bei bestehenden Gruppenwahlen (`choicegroup`) und Bildergalerien (`lightboxgallery`) kannst du Beschreibungstext und gemessene normale Optionen mit `aendern` bearbeiten. Lies zuerst frisch und nutze die angebotenen Optionen; die App prüft den Stand und liest jede Änderung zurück. Gruppenauswahl und Gruppenlimits bleiben unverändert: `limitanswers` lässt sich schalten, aber `generallimitation` speichert Moodle nicht (es füllt im Browser nur die individuellen Gruppenlimits), darum lehnt `aendern` das Feld ab, und die Lehrkraft setzt Gruppenlimits direkt in der Moodle-Oberfläche. Die Änderung von Gruppenauswahl und Gruppenlimits sowie das Anlegen beider Arten werden nicht unterstützt.
 
 Galeriebilder gehören nicht zum Beschreibungseditor. Ihr eigener Verwaltungsweg ist nicht unterstützt; versuche weder einen Upload als Beschreibung noch Dateiänderungen im gelesenen Ordner. Die App lehnt Bild- und Dateiänderungen vor dem Schreiben ab. Benenne diese Grenze der Lehrkraft nach A6, statt volle Galerieunterstützung zu behaupten.
 

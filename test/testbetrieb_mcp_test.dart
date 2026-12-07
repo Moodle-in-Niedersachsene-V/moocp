@@ -32,9 +32,11 @@ class TestMoodle {
   bool gruppenFelderAnzeigen = true;
   bool? gruppenFelderNachSpeichern;
   String erlaubteAenderung = '0';
+  String limitAktiv = '0';
   bool optionIgnorieren = false;
   String ausgewaehlteGruppen = ';41;42';
   String gruppenLimit = '3';
+  String gruppenLimitB = '0';
   bool gruppenNachSpeichernAendern = false;
   String projektGruppierung = '8';
   bool gruppierungIgnorieren = false;
@@ -232,10 +234,14 @@ class TestMoodle {
           inhalt = f[const {'choicegroup', 'lightboxgallery'}.contains(modul) ? 'introeditor[text]' : 'page[text]']!;
           if (const {'choicegroup', 'lightboxgallery'}.contains(modul) && !optionIgnorieren) {
             erlaubteAenderung = f[modul == 'choicegroup' ? 'allowupdate' : 'captionfull']!;
+            if (modul == 'choicegroup') {
+              limitAktiv = f['limitanswers']!;
+            }
           }
           if (modul == 'choicegroup') {
             ausgewaehlteGruppen = gruppenNachSpeichernAendern ? ';41' : f['serializedselectedgroups']!;
             gruppenLimit = f['group_41_limit']!;
+            gruppenLimitB = f['group_42_limit']!;
           }
           formularSpeicherungen++;
           if (const {'collabora', 'choicegroup'}.contains(modul)) {
@@ -294,7 +300,7 @@ class TestMoodle {
           ${const {'collabora', 'choicegroup'}.contains(modul) && gruppenFelderAnzeigen ? '<div class="fitem row"><label class="col-form-label">Gruppenmodus</label><div class="felement" data-fieldtype="select"><select name="groupmode"><option value="0" ${gruppenmodus == "0" ? "selected" : ""}>Keine Gruppen</option><option value="1" ${gruppenmodus == "1" ? "selected" : ""}>Getrennte Gruppen</option></select></div></div><div class="fitem row"><label class="col-form-label">Gruppierung</label><div class="felement" data-fieldtype="select"><select name="groupingid"><option value="0" ${gruppierung == "0" ? "selected" : ""}>Keine</option><option value="$projektGruppierung" ${gruppierung == projektGruppierung ? "selected" : ""}>ZZ Projektgruppen</option><option value="9" ${gruppierung == "9" ? "selected" : ""}>ZZ Projektgruppen erweitert</option></select></div></div>' : ""}
           <select name="visible"><option value="0" selected>Verborgen</option><option value="1">Sichtbar</option></select>
           ${const {'choicegroup', 'lightboxgallery'}.contains(modul) ? '<div class="fitem row"><label class="col-form-label">Änderung</label><div class="felement" data-fieldtype="select"><select name="${modul == 'choicegroup' ? 'allowupdate' : 'captionfull'}"><option value="0" ${erlaubteAenderung == '0' ? 'selected' : ''}>Nein</option><option value="1" ${erlaubteAenderung == '1' ? 'selected' : ''}>Ja</option></select></div></div>' : ''}
-          ${modul == 'choicegroup' ? '<input type="hidden" name="serializedselectedgroups" value="$ausgewaehlteGruppen"><input type="hidden" name="group_41_limit" value="$gruppenLimit"><input type="hidden" name="group_42_limit" value="0"><select name="availableGroups" multiple><option value="41">ZZ Gruppe A</option><option value="42">ZZ Gruppe B</option></select><select name="selectedGroups" multiple></select>' : ''}
+          ${modul == 'choicegroup' ? '<div class="fitem row"><label class="col-form-label">Antworten begrenzen</label><div class="felement" data-fieldtype="select"><select name="limitanswers"><option value="0" ${limitAktiv == '0' ? 'selected' : ''}>Deaktivieren</option><option value="1" ${limitAktiv == '1' ? 'selected' : ''}>Aktivieren</option></select></div></div><div class="fitem row"><label class="col-form-label">Allgemeines Limit</label><div class="felement" data-fieldtype="text"><input type="text" name="generallimitation" value="0"></div></div><input type="hidden" name="serializedselectedgroups" value="$ausgewaehlteGruppen"><input type="hidden" name="group_41_limit" value="$gruppenLimit"><input type="hidden" name="group_42_limit" value="$gruppenLimitB"><select name="availableGroups" multiple><option value="41">ZZ Gruppe A</option><option value="42">ZZ Gruppe B</option></select><select name="selectedGroups" multiple></select>' : ''}
           <textarea name="${const {'choicegroup', 'lightboxgallery'}.contains(modul) ? 'introeditor' : 'page'}[text]">${const HtmlEscape().convert(inhalt)}</textarea>
           <input name="${const {'choicegroup', 'lightboxgallery'}.contains(modul) ? 'introeditor' : 'page'}[format]" value="1"><input name="${const {'choicegroup', 'lightboxgallery'}.contains(modul) ? 'introeditor' : 'page'}[itemid]" value="9">
           <input type="submit" name="submitbutton" value="Speichern"></form>''',
@@ -566,6 +572,52 @@ void main() {
     final text = await client.tool('aendern', {'ordner': 'cm-70', 'einstellungen': {'serializedselectedgroups': ';41'}});
     expect(text, contains('Gruppenauswahl, Gruppenlimits, Bilder und Dateien können nicht geändert werden'));
     expect(extern.formularSpeicherungen, 0);
+  });
+
+  test('Gruppenwahl: generallimitation wird vor Freigabe und Schreiben klar abgelehnt', () async {
+    extern.modul = 'choicegroup';
+    extern.vorhanden = true;
+    await starten(kurse: {});
+    await client.tool('aktivitaet_lesen', {'cmid': 70});
+    var freigabeAngefragt = false;
+    freigaben.addListener(() {
+      if (freigaben.aktuell != null) {
+        freigabeAngefragt = true;
+        freigaben.entscheiden(false);
+      }
+    });
+    final text = await client.tool('aendern', {
+      'ordner': 'cm-70',
+      'einstellungen': {'generallimitation': '5'},
+    });
+    expect(text, contains('generallimitation'), reason: text);
+    expect(text, contains('speichert Moodle nicht'), reason: text);
+    expect(text, contains('Browser'), reason: text);
+    expect(text, contains('Moodle-Oberfläche'), reason: text);
+    expect(freigabeAngefragt, isFalse);
+    expect(extern.formularSpeicherungen, 0);
+    expect(extern.gruppenLimit, '3');
+    expect(extern.gruppenLimitB, '0');
+  });
+
+  test('Gruppenwahl: limitanswers bleibt änderbar und erhält Gruppenauswahl und Gruppenlimits', () async {
+    extern.modul = 'choicegroup';
+    extern.vorhanden = true;
+    extern.gruppenLimit = '3';
+    extern.gruppenLimitB = '5';
+    freigaben.stufe = Bestaetigungen.keine;
+    await starten();
+    await client.tool('aktivitaet_lesen', {'cmid': 70});
+    final text = await client.tool('aendern', {
+      'ordner': 'cm-70',
+      'einstellungen': {'limitanswers': 'Aktivieren'},
+    });
+    expect(text, contains('verified: true'), reason: text);
+    expect(extern.formularSpeicherungen, 1);
+    expect(extern.limitAktiv, '1');
+    expect(extern.ausgewaehlteGruppen, ';41;42');
+    expect(extern.gruppenLimit, '3');
+    expect(extern.gruppenLimitB, '5');
   });
 
   for (final zustimmen in [false, true]) {

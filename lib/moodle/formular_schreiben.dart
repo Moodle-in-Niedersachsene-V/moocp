@@ -1452,10 +1452,12 @@ class Aenderung {
   final Formular vorab;
 
   /// Gruppeneinstellungen, wie Moodle sie beim Planen zeigte (vor der Änderung).
-  final Map<String, String> gruppenStand;
+  /// `null` bedeutet, dass das Formular das Feld nicht anbietet (etwa `choicegroup`
+  /// ohne Gruppenmodus/Gruppierung).
+  final Map<String, String?> gruppenStand;
 
   /// Gruppeneinstellungen, wie sie nach der Änderung stehen sollen (Rücklesung).
-  final Map<String, String> gruppenWahl;
+  final Map<String, String?> gruppenWahl;
 
   /// ", Kurs 12 „…"" oder leer.
   final String wo;
@@ -1628,16 +1630,20 @@ Future<Aenderung?> _vorbereiten(
         nichtMehr.isEmpty &&
         !neuSpeichern,
   );
-  final gruppenStand = <String, String>{
+  // Fehlt ein Gruppenfeld im Formular (Upstream-choicegroup ohne FEATURE_GROUPS /
+  // FEATURE_GROUPINGS), bleibt der Wert null statt '' -- alle drei Prüfstellen
+  // vergleichen so einheitlich gegen wertIn, und ein neu auftauchendes oder
+  // verschwindendes Feld bricht weiter sicher ab.
+  final gruppenStand = <String, String?>{
     if (MoodleZugang.nurGruppenModule.contains(vorab.modul) || vorab.modul == 'choicegroup')
-      for (final k in MoodleZugang.gruppenFelder) k: wertIn(vorab.felder, k) ?? '',
+      for (final k in MoodleZugang.gruppenFelder) k: wertIn(vorab.felder, k),
   };
   gruppierungPruefen(vorab.form, einstellungen['groupingid'], vorab.kurs);
   final probeFelder = [...vorab.felder];
   final probeSetzen = einstellungenSetzen(vorab.form, probeFelder, einstellungen);
-  final gruppenWahl = <String, String>{
+  final gruppenWahl = <String, String?>{
     if (MoodleZugang.nurGruppenModule.contains(vorab.modul) || vorab.modul == 'choicegroup')
-      for (final k in MoodleZugang.gruppenFelder) k: wertIn(probeFelder, k) ?? '',
+      for (final k in MoodleZugang.gruppenFelder) k: wertIn(probeFelder, k),
   };
   final kurs = vorab.kurs;
   final wo = kurs == null ? '' : ', ${await kursBezeichnung(moodle, kurs)}';
@@ -1933,7 +1939,7 @@ Future<(String, bool)> _schreibenMitProbe(
     probe.pruefe(g.modul == a.vorab.modul && g.kurs == a.vorab.kurs && (a.einstellungen.containsKey('name') || g.name == a.vorab.name),
         '${typName(a.vorab.modul)}: Aktivitätsart, Kurs und Name');
     for (final e in a.gruppenWahl.entries) {
-      probe.pruefe(wertIn(rueckWerte, e.key) == e.value, '${typName(a.vorab.modul)}: exakter Wert ${e.key}');
+      probe.pruefe(rueckForm != null && wertIn(rueckWerte, e.key) == e.value, '${typName(a.vorab.modul)}: exakter Wert ${e.key}');
     }
     // Alles andere muss unverändert sein: Der Typ ist nur für diese zwei Felder gemessen.
     final anders = MoodleZugang.nurGruppenModule.contains(a.vorab.modul)

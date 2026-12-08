@@ -26,8 +26,8 @@ void aktivitaetsinhalteRegistrieren(WerkzeugBereich bereich) {
     'fortschrittsliste_lesen',
     titel: 'Fortschrittsliste lesen',
     beschreibung:
-        'Liest die Einträge einer Fortschrittsliste (id, Text, Pflicht/optional/Überschrift, Tiefe, Link) -- '
-        'nie, wer abgehakt hat. Nur lesen.',
+        'Liest die Einträge einer Fortschrittsliste (id, Text, Pflicht/optional/Überschrift, Tiefe, Fälligkeitsdatum, '
+        'Link) -- nie, wer abgehakt hat. Nur lesen.',
     parameter: {'cmid': cmidDer},
     pflicht: ['cmid'],
     nurLesen: true,
@@ -39,10 +39,11 @@ void aktivitaetsinhalteRegistrieren(WerkzeugBereich bereich) {
     'fortschrittsliste_aendern',
     titel: 'Fortschrittsliste ändern',
     beschreibung:
-        'Ändert Einträge nach EINER Freigabe. aktionen, je {art, …}: neu {text, link?, tiefe?, zustand? '
-        '(pflicht, optional, ueberschrift)}; aendern '
-        '{eintrag, text, link?}; loeschen, hoch, runter, einruecken, ausruecken, pflicht, optional, ueberschrift '
-        '{eintrag}.',
+        'Ändert Einträge nach EINER Freigabe (bestehende Einträge behalten ihre id und damit den Lernfortschritt). '
+        'aktionen, je {art, …}: neu {text, link?, tiefe?, zustand? (pflicht, optional, ueberschrift), faellig? '
+        '(JJJJ-MM-TT)}; aendern {eintrag, text?, link? ("" entfernt), faellig? (JJJJ-MM-TT, "" entfernt, weggelassen '
+        'behält)}; block_verschieben {eintrag, vor? | nach?} (Eintrag samt tiefer eingerückten Einträgen); loeschen, '
+        'hoch, runter, einruecken, ausruecken, pflicht, optional, ueberschrift {eintrag}.',
     parameter: {'cmid': cmidDer, 'name': nameSchema, 'aktionen': aktionenSchema},
     pflicht: ['cmid', 'name', 'aktionen'],
     zerstoerend: true,

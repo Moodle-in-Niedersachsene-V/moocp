@@ -8,6 +8,7 @@
 ### 🚀 Neu
 - Moodle-Instanzen: Moodle in einem Unterordner wird unterstützt.
 - Neu: Anmeldung über die Moodle-Seite im eigenen Browser für Konten, die es nur über einen Anbieter gibt (etwa IServ, Bildungscloud oder OpenID Connect): moocp schlägt sie vor, hält die Anmeldung auf Wunsch aufrecht, warnt vor dem Ablauf und bittet danach um die neue Anmeldung; „Abmelden“ beendet die Sitzung auch in Moodle.
+- Fortschrittslisten: Fälligkeitsdaten werden mitgelesen und lassen sich beim Anlegen und Ändern setzen oder entfernen; ganze Blöcke lassen sich samt ihren eingerückten Einträgen in einem Schritt verschieben, ohne den Lernfortschritt zu verlieren.
 
 ### 🔒 Sicherheit und Datenschutz
 - Anmeldung: Beim Wechsel auf die Anmeldung im Browser bleiben keine gespeicherten Anmeldedaten mehr zurück; lassen sie sich nicht löschen, sagt moocp das und wechselt nicht.
@@ -32,6 +33,7 @@
 - Wiki: Eine Löschung gilt erst nach Prüfung der Seitenliste als bestätigt. Eine eindeutige Ablehnung durch Moodle sperrt das Wiki nicht.
 - Sperren: Nach dem Aufheben einer Sperre meldet der Status nicht mehr fälschlich „nicht gespeichert“.
 - Plugins: Die Werkzeuge eines Entwicklungs-Plugins kommen wieder bei den KI-Werkzeugen an.
+- Gruppenwahl: Beschreibungstexte bestehender Aktivitäten lassen sich wieder ändern; Obergrenzen lassen sich je Gruppe oder für alle ausgewählten Gruppen setzen.
 
 ## 0.13.0
 

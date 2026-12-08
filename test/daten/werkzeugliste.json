@@ -246,7 +246,7 @@
       },
       {
         "name": "aendern",
-        "description": "Schreibt einen gelesenen Ordner zurück (Aktivität, Abschnitt, Buchkapitel, Frage -- der Ordner weiß, was er ist): geänderte <feld>.html, neue oder geänderte Dateien in dateien/ (neue Bilder als src=\"@@PLUGINFILE@@/<name>\", interaktive Elemente als <iframe sandbox=\"allow-scripts\" src=\"@@PLUGINFILE@@/<name>.html\">, ihren Kopf setzt die App), Dateibereiche in bereiche/<feld>/ (hinzufügen, ersetzen, entfernen) und Einstellungen als Parameter. Prüft zuerst, dass Moodle noch den Stand vom Lesen zeigt, zeigt der Lehrkraft in der App eine Änderungsübersicht mit Zeilenvergleich und schreibt nur nach ihrer Freigabe. Danach Rückleseprobe (verified). Bei Ausgang unklar nicht wiederholen, sondern aendern_status mit der Vorgangsnummer aufrufen. Sichtbarkeit: sichtbarkeit_setzen. Gruppenwahl und Bildergalerie: nur Beschreibungstext und gemessene normale Optionen bestehender Aktivitäten; keine Gruppenauswahl, individuellen Gruppenlimits, Bilder oder Dateien ändern, kein Anlegen. Collabora: nur groupmode und groupingid bestehender Aktivitäten, keine Texte, Dateien, anderen Einstellungen oder unverändertes Neuspeichern; Optionen frisch aus dem Formular lesen. Gibt es die gewünschte Gruppierung im Kurs nicht, bricht das Werkzeug mit einer Rückfrage ab (gruppierung_anlegen).",
+        "description": "Schreibt einen gelesenen Ordner zurück (Aktivität, Abschnitt, Buchkapitel, Frage -- der Ordner weiß, was er ist): geänderte <feld>.html, neue oder geänderte Dateien in dateien/ (neue Bilder als src=\"@@PLUGINFILE@@/<name>\", interaktive Elemente als <iframe sandbox=\"allow-scripts\" src=\"@@PLUGINFILE@@/<name>.html\">, ihren Kopf setzt die App), Dateibereiche in bereiche/<feld>/ (hinzufügen, ersetzen, entfernen) und Einstellungen als Parameter. Prüft zuerst, dass Moodle noch den Stand vom Lesen zeigt, zeigt der Lehrkraft in der App eine Änderungsübersicht mit Zeilenvergleich und schreibt nur nach ihrer Freigabe. Danach Rückleseprobe (verified). Bei Ausgang unklar nicht wiederholen, sondern aendern_status mit der Vorgangsnummer aufrufen. Sichtbarkeit: sichtbarkeit_setzen. Gruppenwahl und Bildergalerie: nur Beschreibungstext und gemessene normale Optionen bestehender Aktivitäten; keine Gruppenauswahl, Bilder oder Dateien ändern, kein Anlegen. Obergrenzen der ausgewählten Gruppen einer Gruppenwahl: einstellungen {\"gruppenlimits\": {\"<Gruppenname>\": 2}} oder {\"gruppenlimits\": 2} für alle; nur auf ausdrücklichen Wunsch, 0 sperrt die Gruppe, wirksam mit limitanswers. Collabora: nur groupmode und groupingid bestehender Aktivitäten, keine Texte, Dateien, anderen Einstellungen oder unverändertes Neuspeichern; Optionen frisch aus dem Formular lesen. Gibt es die gewünschte Gruppierung im Kurs nicht, bricht das Werkzeug mit einer Rückfrage ab (gruppierung_anlegen).",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -2302,7 +2302,7 @@
       },
       {
         "name": "fortschrittsliste_lesen",
-        "description": "Liest die Einträge einer Fortschrittsliste (id, Text, Pflicht/optional/Überschrift, Tiefe, Link) -- nie, wer abgehakt hat. Nur lesen.",
+        "description": "Liest die Einträge einer Fortschrittsliste (id, Text, Pflicht/optional/Überschrift, Tiefe, Fälligkeitsdatum, Link) -- nie, wer abgehakt hat. Nur lesen.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -2328,7 +2328,7 @@
       },
       {
         "name": "fortschrittsliste_aendern",
-        "description": "Ändert Einträge nach EINER Freigabe. aktionen, je {art, …}: neu {text, link?, tiefe?, zustand? (pflicht, optional, ueberschrift)}; aendern {eintrag, text, link?}; loeschen, hoch, runter, einruecken, ausruecken, pflicht, optional, ueberschrift {eintrag}.",
+        "description": "Ändert Einträge nach EINER Freigabe (bestehende Einträge behalten ihre id und damit den Lernfortschritt). aktionen, je {art, …}: neu {text, link?, tiefe?, zustand? (pflicht, optional, ueberschrift), faellig? (JJJJ-MM-TT)}; aendern {eintrag, text?, link? (\"\" entfernt), faellig? (JJJJ-MM-TT, \"\" entfernt, weggelassen behält)}; block_verschieben {eintrag, vor? | nach?} (Eintrag samt tiefer eingerückten Einträgen); loeschen, hoch, runter, einruecken, ausruecken, pflicht, optional, ueberschrift {eintrag}.",
         "inputSchema": {
           "type": "object",
           "properties": {

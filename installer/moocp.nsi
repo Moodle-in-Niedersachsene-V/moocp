@@ -145,7 +145,7 @@ FunctionEnd
 ; Hinweis zur Nutzung
 ;
 ; Derselbe Hinweis steht am Anfang der README; wer ihn dort ändert, ändert
-; ihn hier mit (CLAUDE.md, Arbeitsregeln). Gekürzt ist er, weil alles ohne
+; ihn hier mit (CLAUDE.md, Pflegepflichten und Coding Standards). Gekürzt ist er, weil alles ohne
 ; Scrollen auf die Seite passen soll -- ein Kasten, in dem man blättern muss,
 ; wird nicht gelesen. Die Seite ist 300 x 140 Dialogeinheiten groß; die
 ; Höhen unten sind in Zeilen gerechnet (eine Zeile dieser Schrift ~8u) und

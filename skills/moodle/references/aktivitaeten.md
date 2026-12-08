@@ -40,14 +40,15 @@ Häkchen sind Personendaten** — die App liest nur die Einträge, nie, wer was
 abgehakt hat.
 
 `fortschrittsliste_lesen(cmid)` liefert je Eintrag id, Text, Zustand
-(Pflicht, optional, Überschrift), Einrückung und Link.
+(Pflicht, optional, Überschrift), Einrückung, Fälligkeitsdatum und Link.
 `fortschrittsliste_aendern(cmid, name, aktionen)` führt alle Aktionen nach
 **einer** Freigabe aus:
 
 | `art` | Angaben |
 |---|---|
-| `neu` | `text`, `link?`, `tiefe?` (0 = Hauptebene), `zustand?` (`pflicht`, `optional`, `ueberschrift`; ohne Angabe, was Moodle vorgibt) |
-| `aendern` | `eintrag`, `text`, `link?` (weggelassen = behalten, `""` = entfernen) |
+| `neu` | `text`, `link?`, `tiefe?` (0 = Hauptebene), `zustand?` (`pflicht`, `optional`, `ueberschrift`; ohne Angabe, was Moodle vorgibt), `faellig?` (`JJJJ-MM-TT`) |
+| `aendern` | `eintrag`, `text?` (weggelassen = behalten), `link?` (weggelassen = behalten, `""` = entfernen), `faellig?` (`JJJJ-MM-TT`, `""` = entfernen, weggelassen = behalten) |
+| `block_verschieben` | `eintrag`, genau eines von `vor` oder `nach` (verschiebt den Eintrag samt allen unmittelbar folgenden tiefer eingerückten Einträgen; `nach` setzt hinter den gesamten Zielblock; nicht kombinierbar mit weiteren Strukturänderungen im selben Aufruf und nicht bei `autopopulate`) |
 | `loeschen`, `hoch`, `runter`, `einruecken`, `ausruecken` | `eintrag` |
 | `pflicht`, `optional`, `ueberschrift` | `eintrag` |
 

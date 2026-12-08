@@ -1,8 +1,8 @@
 # CLAUDE.md – Skill `moodle-fragen`
 
 Entwicklungsnotizen; nicht Teil des Pakets. Allgemeines zur Pflege der
-Skills: [../CLAUDE.md](../CLAUDE.md). Entscheidungen zu Fragen und Tests: E9
-der [Projekt-CLAUDE.md](../../CLAUDE.md).
+Skills: [../CLAUDE.md](../CLAUDE.md). Entscheidungen zu Fragen und Tests:
+[E9](../../docs/adr/0009-fragen-und-tests.md) und [E38](../../docs/adr/0038-rundlaufprobe-und-fragenversionen.md).
 
 ## Einen weiteren Fragetyp aufnehmen
 

@@ -2,7 +2,7 @@
 
 How we work on moocp. For architecture, building and testing see the developer handbook in the [README](README.md) (part 4, in German). Decisions about the program itself are recorded as ADRs in `docs/adr/`; this file covers how we collaborate.
 
-Everything on GitHub (issues, pull requests, commits, branch names, labels) is written in English. The README, the changelog and all texts shown in the app stay German, because the users are German teachers.
+Issues and pull requests may be written in German or English. Commits, branch names, and labels stay in English. The README, the changelog, and all texts shown in the app stay German, because the users are German teachers.
 
 ## Principles
 
@@ -69,7 +69,7 @@ Create a branch from an up-to-date `main`, named `<kind>/<issue-number>-<short-s
 - The title says what changes for the user or the maintainer; it ends up in the history.
 - The description says what and why, links the issue (`Closes #42`) and names what you tested and on which system.
 - If a conversation would be easier than comments, say so in the PR ("a call might help").
-- User-visible changes get one line under the upcoming version in `CHANGELOG.md` (German, see the rules in `CLAUDE.md`).
+- User-visible changes get one line under the upcoming version in `CHANGELOG.md` (German, see [docs/agents/documentation.md](docs/agents/documentation.md)).
 - Run `flutter analyze` and `flutter test` before opening the PR.
 
 ## Review and merge
@@ -86,8 +86,8 @@ We follow **Ship / Show / Ask** (Rouan Wilsenach, martinfowler.com). Every PR is
 - `.github/CODEOWNERS` lists the paths that are always Ask and requests the other maintainer as reviewer automatically:
   - the blocklist and allowlist (`sperrliste.dart`, `moodle_zugang.dart`, `browserliste.dart`) and interactive elements (`elemente.dart`),
   - approval logic (`freigabe.dart`) and credentials (`anmeldedaten.dart`, `anmeldung.dart`),
-  - installer and update (`installer/`, `lib/update/`),
-  - `CLAUDE.md`, `AGENTS.md`, the ADRs, `CONTRIBUTING.md` and `.github/` (workflows, templates, CODEOWNERS).
+  - installer and update (`installer/`, `lib/installer/`, `lib/update/`),
+  - `CLAUDE.md`, `AGENTS.md`, the ADRs (`docs/adr/`), `docs/agents/`, `skills/CLAUDE.md`, `skills/*/CLAUDE.md`, `CONTRIBUTING.md` and `.github/` (workflows, templates, CODEOWNERS).
 
   This is why data protection and approvals (A1, A3 in `CLAUDE.md`) are as safe in a nightly as in a stable release.
 - An AI review runs on every PR. A human decides what to take from it and still looks at the whole change.
@@ -109,6 +109,16 @@ There are two channels. The decision and its reasons are ADR E39 (`docs/adr/0039
 ### Nightly
 
 A nightly is the current state of `main`. GitHub Actions builds and publishes it only when a maintainer starts the release workflow by hand ("Run workflow"); any maintainer may do so alone, at any time, which is also how a tested fix reaches testers quickly. There is no schedule: whatever reaches testers, someone decided to ship. The name does not mean it comes every night. The tag is `v<upcoming version>-nightly.<YYYYMMDD>.<n>`, the release is marked as a pre-release, and its text is the section of the upcoming version in `CHANGELOG.md`. `main` always carries the next minor version in `pubspec.yaml`. Patch versions are kept for hotfixes.
+
+### Who changes the version number
+
+| You want | Way | Version on `main` |
+|---|---|---|
+| A fix reaches testers quickly | merge the fix, start a [nightly](#nightly) | unchanged |
+| A fix reaches stable users | merge it to `main`, then a [hotfix](#hotfixes) on `release/x.y`, which gets `x.y.1` | unchanged |
+| A new stable version | promote a nightly ([Stable](#stable)) | the release workflow opens the PR that raises it |
+
+A request for a "bugfix release" means one of the first two rows. Skipping a minor version is a deliberate decision in a PR of its own and goes to the next `x.y.0`. The number in `pubspec.yaml` only takes effect when a release is built from it, so it is checked there: the release workflow does not publish a nightly of a patch version, because it could never become stable.
 
 Testers report problems with the issue template for nightlies; such issues get the label `nightly`.
 

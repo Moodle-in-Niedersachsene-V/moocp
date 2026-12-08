@@ -264,8 +264,86 @@ List<Einstellung> einstellungenLesen(dom.Element form) => [
           optionen: z.typ != 'radio' ? null : [for (final s in z.steuer) {
             'wert': s.attributes['value'] ?? 'on', 'label': _radioLabel(s, form),
             if (s.attributes.containsKey('disabled')) 'deaktiviert': true,
-          }])
+          }]),
+      if (_wahlgruppen(form) case final gruppen when gruppen.isNotEmpty)
+        Einstellung(gruppenlimitsSchluessel, 'Gruppenlimits', _limitText(gruppen)),
     ];
+
+// ---------------------------------------------------------------------------
+// Gruppenwahl: Obergrenze je ausgewählter Gruppe
+// ---------------------------------------------------------------------------
+
+/// Kein Feld des Formulars, sondern die Zusammenfassung der versteckten Felder
+/// `group_<id>_limit` der ausgewählten Gruppen einer Gruppenwahl. Als
+/// Einstellung geführt, damit Lesen, Setzen, Rückleseprobe und die Prüfung
+/// eines unklaren Ausgangs (E37) sie wie jede andere behandeln.
+const String gruppenlimitsSchluessel = 'gruppenlimits';
+
+typedef _Wahlgruppe = ({String id, String name, String limit});
+
+/// Ausgewählt ist, was in `serializedselectedgroups` steht; die Namen stehen in
+/// der Liste aller Gruppen (`availableGroups`). Die Liste `selectedGroups`
+/// füllt erst JavaScript.
+List<_Wahlgruppe> _wahlgruppen(dom.Element form) {
+  String? wert(String name) => form.querySelector('input[name="$name"]')?.attributes['value'];
+  final auswahl = wert('serializedselectedgroups');
+  if (auswahl == null) return const [];
+  final namen = {
+    for (final o in form.querySelectorAll('select[name="availableGroups"] option'))
+      o.attributes['value']: _text(o),
+  };
+  return [
+    for (final id in auswahl.split(';'))
+      if (namen[id] case final name?) (id: id, name: name, limit: wert('group_${id}_limit') ?? ''),
+  ];
+}
+
+String _limitText(List<_Wahlgruppe> gruppen) =>
+    gruppen.map((g) => '${g.name}: ${g.limit.isEmpty ? 'ohne Wert' : g.limit}').join(' · ');
+
+/// [wert]: eine Zahl für alle ausgewählten Gruppen oder {Gruppenname: Zahl}.
+Gesetzt _gruppenlimitsSetzen(dom.Element form, Felder f, Object? wert) {
+  final gruppen = _wahlgruppen(form);
+  if (gruppen.isEmpty) {
+    throw MoodleFehler('Gruppenlimits: Dieses Formular hat keine ausgewählten Gruppen. Nichts gespeichert.');
+  }
+  String zahl(Object? w) {
+    final s = '$w'.trim();
+    if (!RegExp(r'^\d{1,6}$').hasMatch(s)) {
+      throw MoodleFehler('Gruppenlimits: „$w" ist keine ganze Zahl ab 0. Nichts gespeichert.');
+    }
+    return '${int.parse(s)}';
+  }
+
+  final neu = <String, String>{};
+  if (wert is Map) {
+    for (final e in wert.entries) {
+      final treffer = gruppen.where((g) => _gleich(g.name, '${e.key}')).toList();
+      if (treffer.length != 1) {
+        throw MoodleFehler('Gruppenlimits: „${e.key}" '
+            '${treffer.isEmpty ? 'ist keine ausgewählte Gruppe' : 'ist mehrfach vorhanden'} '
+            '(ausgewählt: ${gruppen.map((g) => g.name).join(', ')}). Nichts gespeichert.');
+      }
+      if (neu.containsKey(treffer.single.id)) {
+        throw MoodleFehler('Gruppenlimits: „${e.key}" ist doppelt angegeben. Nichts gespeichert.');
+      }
+      neu[treffer.single.id] = zahl(e.value);
+    }
+  } else {
+    final alle = zahl(wert);
+    for (final g in gruppen) {
+      neu[g.id] = alle;
+    }
+  }
+  if (neu.isEmpty) throw MoodleFehler('Gruppenlimits: keine Gruppe angegeben. Nichts gespeichert.');
+  for (final e in neu.entries) {
+    setze(f, 'group_${e.key}_limit', e.value);
+  }
+  final nachher = _limitText([
+    for (final g in gruppen) (id: g.id, name: g.name, limit: neu[g.id] ?? g.limit),
+  ]);
+  return Gesetzt(gruppenlimitsSchluessel, 'Gruppenlimits', _limitText(gruppen), nachher, [nachher]);
+}
 
 // ---------------------------------------------------------------------------
 // Einstellungen setzen
@@ -428,6 +506,10 @@ List<Gesetzt> einstellungenSetzen(dom.Element form, Felder f, Map<String, Object
   final zeilen = {for (final z in _zeilen(form)) z.schluessel: z};
   final aus = <Gesetzt>[];
   for (final a in aenderungen.entries) {
+    if (a.key == gruppenlimitsSchluessel) {
+      aus.add(_gruppenlimitsSetzen(form, f, a.value));
+      continue;
+    }
     final z = zeilen[a.key];
     if (z == null) {
       throw MoodleFehler('Einstellung „${a.key}" gibt es in diesem Formular nicht. '

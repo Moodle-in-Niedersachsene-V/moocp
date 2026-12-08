@@ -695,12 +695,16 @@ class MoodleZugang {
 
   /// Nur bestehende Formulare: kein Anlegen und keine Dateiverwaltung.
   /// Werte und Auswahloptionen werden aus dem jeweiligen Formular ermittelt.
+  /// Bei `choicegroup` ist `generallimitation` bewusst ausgeschlossen: Moodle
+  /// speichert das Feld nicht; im Browser füllt es nur per Schaltfläche die
+  /// versteckten `group_<id>_limit`-Felder. Die setzt `gruppenlimits`
+  /// (formular.dart), nur für die schon ausgewählten Gruppen.
   static const Map<String, Set<String>> optionsModule = {
     'choicegroup': {'name', 'showdescription', 'multipleenrollmentspossible',
       'maxenrollments', 'showresults', 'publish', 'allowupdate', 'showunanswered',
-      'onlyactive', 'limitanswers', 'generallimitation', 'sortgroupsby',
+      'onlyactive', 'limitanswers', 'sortgroupsby',
       'defaultgroupdescriptionstate', 'timerestrict', 'timeopen', 'timeclose',
-      'groupmode', 'groupingid'},
+      'groupmode', 'groupingid', 'gruppenlimits'},
     'lightboxgallery': {'name', 'showdescription', 'perpage', 'captionfull',
       'captionpos', 'sortby', 'autoresizegroup', 'resize', 'comments', 'ispublic', 'extinfo'},
   };
@@ -1543,8 +1547,32 @@ class MoodleZugang {
       parameter: (q) => q.isEmpty,
       formular: (f) {
         final k = f.map((e) => e.key).toSet();
+        final mitDatum = k.contains('editdates');
+        final datumOk = !mitDatum
+            ? !k.any(
+                const {
+                  'duetime[day]',
+                  'duetime[month]',
+                  'duetime[year]',
+                  'duetimedisable',
+                }.contains,
+              )
+            : (wertIn(f, 'editdates') == '1' ||
+                  wertIn(f, 'editdates') == 'on') &&
+                ((k.contains('duetimedisable') &&
+                        wertIn(f, 'duetimedisable') == '1' &&
+                        !k.contains('duetime[day]') &&
+                        !k.contains('duetime[month]') &&
+                        !k.contains('duetime[year]')) ||
+                    (!k.contains('duetimedisable') &&
+                        _zahl(wertIn(f, 'duetime[day]')) &&
+                        _zahl(wertIn(f, 'duetime[month]')) &&
+                        _zahl(wertIn(f, 'duetime[year]'))));
         return _zahl(wertIn(f, 'id')) &&
             _gesetzt(wertIn(f, 'sesskey')) &&
+            datumOk &&
+            (!k.contains('openlinkinnewwindow') ||
+                wertIn(f, 'openlinkinnewwindow') == '1') &&
             (k.containsAll({
                       'action',
                       'indent',
@@ -1568,9 +1596,15 @@ class MoodleZugang {
                 'indent',
                 'displaytext',
                 'linkurl',
+                'openlinkinnewwindow',
                 'additem',
                 'itemid',
                 'updateitem',
+                'editdates',
+                'duetime[day]',
+                'duetime[month]',
+                'duetime[year]',
+                'duetimedisable',
               }.contains,
             );
       },
@@ -1578,22 +1612,33 @@ class MoodleZugang {
     Erlaubt(
       'GET',
       r'^/mod/checklist/edit\.php$',
-      'Fortschrittsliste: Eintrag löschen, verschieben, einrücken, Art',
+      'Fortschrittsliste: Eintrag bearbeiten, löschen, verschieben, einrücken, Art',
       parameter: (q) =>
-          q.length == 4 &&
-          _zahl(q['id']) &&
-          _zahl(q['itemid']) &&
-          _gesetzt(q['sesskey']) &&
-          const {
-            'deleteitem',
-            'moveitemup',
-            'moveitemdown',
-            'indentitem',
-            'unindentitem',
-            'makerequired',
-            'makeoptional',
-            'makeheading',
-          }.contains(q['action']),
+          (q.length == 4 &&
+              _zahl(q['id']) &&
+              _zahl(q['itemid']) &&
+              _gesetzt(q['sesskey']) &&
+              const {
+                'deleteitem',
+                'moveitemup',
+                'moveitemdown',
+                'indentitem',
+                'unindentitem',
+                'makerequired',
+                'makeoptional',
+                'makeheading',
+              }.contains(q['action'])) ||
+          (q['action'] == 'edititem' &&
+              _zahl(q['id']) &&
+              _zahl(q['itemid']) &&
+              _gesetzt(q['sesskey']) &&
+              _nurSchluessel(
+                q,
+                const {'id', 'itemid', 'sesskey', 'action', 'editdates'},
+              ) &&
+              (!q.containsKey('editdates') ||
+                  q['editdates'] == 'on' ||
+                  q['editdates'] == '1')),
     ),
     Erlaubt(
       'GET',

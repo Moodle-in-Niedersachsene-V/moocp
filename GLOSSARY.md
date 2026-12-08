@@ -4,6 +4,10 @@ Begriffe für die Arbeit an Moodle-Kursen sowie deren Sicherung und Wiederherste
 
 Jeder Begriff nennt unter _Englisch_ das Wort, das in Issues, Pull Requests und Commits gilt; dort wird englisch geschrieben ([CONTRIBUTING.md](CONTRIBUTING.md)).
 
+- [Sprache](#sprache)
+- [Werkzeuge, Freigabe und Einrichtung](#werkzeuge-freigabe-und-einrichtung)
+- [Versionen und Updates](#versionen-und-updates)
+
 ## Sprache
 
 **Aktivität**:
@@ -75,7 +79,7 @@ _Englisch_: bridge
 _Nicht zu verwechseln mit_: MCP-Server.
 
 **KI-Werkzeug**
-Ein Programm, das die Werkzeuge der App für eine KI nutzbar macht. Unterstützt werden Claude Code, Codex (ChatGPT-App oder CLI) und Bionic (LM Studio).
+Ein Programm, das die Werkzeuge der App für eine KI nutzbar macht; welche KI-Werkzeuge unterstützt werden, regelt [E21](docs/adr/0021-drei-ki-werkzeuge.md).
 _Englisch_: AI tool
 
 **Freigabe**

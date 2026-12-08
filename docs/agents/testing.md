@@ -1,8 +1,14 @@
 # Testen und Durchspielen
 
-Die Regeln zum Testen stehen in der [CLAUDE.md](../../CLAUDE.md): A10 (Testkurs, Präfix `ZZ`, `flutter analyze` und `flutter test`, Umgang mit der Zugangsdatei) und die Arbeitsregeln (Durchspielen, Bildschirmfotos zum Nachsehen, Warten nach dem Neustart, Bauen nur auf Auftrag). Hier stehen die Werkzeuge und der Ablauf.
+Die Grundregeln zum Testen stehen in A10 der [CLAUDE.md](../../CLAUDE.md) (Testkurs, Präfix `ZZ`, `flutter analyze` und `flutter test`, Umgang mit der Zugangsdatei). Hier stehen die Arbeitsregeln, Werkzeuge und der Ablauf.
 
-- **Durchspielen ohne Claude-Sitzung:** `bash tool/neustart.sh [profilordner]` (prüfen, bauen, neu starten), `bash tool/mcp_aufruf.sh <werkzeug> '<json>' [mcp-name]` (ein Werkzeug der laufenden App aufrufen). Ohne `mcp-name` wird das erste Profil verwendet. Unter Windows aus Git Bash, unter macOS und Linux aus der Shell aufrufen, nicht aus Python – warum, steht im Skript.
+## Arbeitsregeln für Tests und Durchspielen
+
+- **Instanzneutrale Portabilität:** Automatisierte Tests und gemeinsame Testanleitungen bleiben instanzneutral, sodass jede Entwicklerin und jeder Entwickler sie gegen eine eigene Testinstanz ausführen kann. Keine festen Instanzadressen, Schulnamen, Nutzerpfade oder Kursnummern im Repository (A11); lokale Zuordnungen liegen ausschließlich in `CLAUDE.local.md` oder außerhalb des Repositorys.
+- **Durchspielen ohne KI-Sitzung:** `bash tool/neustart.sh [profilordner]` (prüfen, bauen, neu starten), `bash tool/mcp_aufruf.sh <werkzeug> '<json>' [mcp-name]` (ein Werkzeug der laufenden App aufrufen). Ohne `mcp-name` wird das erste Profil verwendet. Unter Windows aus Git Bash, unter macOS und Linux aus der Shell aufrufen, nicht aus Python – warum, steht im Skript. Mehrere Aufrufe mit Freigaben nacheinander als Bash-Skript im Hintergrund ausführen und dem Nutzer vorher die Liste der Freigaben nennen.
+- **Selbst nachsehen statt um Bildschirmfotos bitten:** `bildschirmfoto` ([E18](../adr/0018-bildschirmfotos.md)) legt nach der Freigabe in der App PNG-Dateien in den Arbeitsordner (Pfad in der Antwort), die sich mit dem Datei-Lesewerkzeug ansehen lassen. Jedes Bild ist eine Freigabe – vorher ankündigen.
+- **Nach einem Neustart der App** im Hintergrund auf den MCP-Server warten (Eintrag „MCP-Server läuft auf …“ im Protokoll, unter Windows `%APPDATA%\moocp\protokoll.log`, unter macOS `~/Library/Application Support/moocp/protokoll.log`, unter Linux `~/.config/moocp/protokoll.log`; er startet nach der Anmeldung), nicht um Bescheid bitten. Dasselbe beim Warten auf eine Freigabe. Geduldig: bis 30 Minuten, im Hintergrund, nicht nach wenigen Minuten aufgeben.
+- **Bauen nur auf Auftrag, dann mit Test:** `flutter build` (auch Debug, auch macOS) nur, wenn die Lehrkraft den Bau ausdrücklich verlangt oder ein Issue einen Bau vorsieht, der getestet wird; danach starten und prüfen (A10) und den Befund melden. Ohne solchen Auftrag vorher fragen. Release-Bau und Installer (`create_installer.bat`) brauchen einen eigenen, ausdrücklichen Auftrag.
 
 ## Testzugang Testinstanz
 

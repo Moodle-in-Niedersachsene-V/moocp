@@ -2,7 +2,7 @@
 
 How we work on moocp. For architecture, building and testing see the developer handbook in the [README](README.md) (part 4, in German). Decisions about the program itself are recorded as ADRs in `docs/adr/`; this file covers how we collaborate.
 
-Everything on GitHub (issues, pull requests, commits, branch names, labels) is written in English. The README, the changelog and all texts shown in the app stay German, because the users are German teachers.
+Issues and pull requests may be written in German or English. Commits, branch names, and labels stay in English. The README, the changelog, and all texts shown in the app stay German, because the users are German teachers.
 
 ## Principles
 

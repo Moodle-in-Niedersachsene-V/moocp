@@ -660,8 +660,8 @@ Future<String> _ausfuehren(
     final felder = formularFelder(form);
     final zuordnungen = felder.where((e) => e.key.startsWith('mapping')).toList();
     if (wertIn(felder, 'substage') == null || zuordnungen.isEmpty || zuordnungen.any((e) => e.value.isEmpty)) continue;
-    final ziel = r.adresse.resolve(form.attributes['action'] ?? r.adresse.path);
-    return (aktion: ziel.hasQuery ? '${ziel.path}?${ziel.query}' : ziel.path, felder: felder);
+    final action = form.attributes['action'];
+    return (aktion: action == null ? r.pfad.split('?').first : aktionsPfad(r, action), felder: felder);
   }
   return null;
 }
@@ -772,14 +772,14 @@ bool _neuerKursFelder(Felder f, String name, String kurzname) {
     final doc = html_parser.parse(r.text);
     final haupt = hauptformular(doc);
     if (haupt == null) throw MoodleFehler('Moodle liefert kein Formular des Wiederherstellungsassistenten.');
-    return (aktion: r.adresse.path, felder: formularFelder(haupt), seite: Seitenangaben.aus(r.text));
+    return (aktion: r.pfad.split('?').first, felder: formularFelder(haupt), seite: Seitenangaben.aus(r.text));
   }
   return (aktion: form.aktion, felder: form.felder, seite: Seitenangaben.aus(r.text));
 }
 
 /// Alle Formulare des Assistenten auf einer Seite (Ziel /backup/restore.php), mit
 /// Aktion, Feldern und den Zielwegen (`target`), die das Formular anbietet. Die Aktion
-/// ist ohne Host, wie die Positivliste sie prüft.
+/// ist ein Moodle-Pfad (ohne Host und Basispfad), wie die Positivliste ihn prüft.
 ///
 /// Die Zielwege stehen nicht immer als gesetzter Wert in den Feldern: Für den aktuellen
 /// Kurs bietet Moodle „einfügen" und „ersetzen" in einem Formular als Optionsfelder ohne
@@ -791,10 +791,8 @@ List<({String aktion, Felder felder, Set<String> ziele})> restoreFormulare(Antwo
     for (final form in doc.querySelectorAll('form'))
       if ((form.attributes['action'] ?? '').contains('/backup/restore.php'))
         (
-          aktion: () {
-            final ziel = r.adresse.resolve(form.attributes['action'] ?? r.adresse.path);
-            return ziel.hasQuery ? '${ziel.path}?${ziel.query}' : ziel.path;
-          }(),
+          // Der Filter oben lässt nur Formulare mit action durch.
+          aktion: aktionsPfad(r, form.attributes['action']!),
           felder: formularFelder(form),
           ziele: {
             for (final e in form.querySelectorAll('input'))

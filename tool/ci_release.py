@@ -267,6 +267,10 @@ def plan(env, today_value=None, pubspec='pubspec.yaml'):
     }
 
     if channel == 'nightly':
+        # Stabil wird nur eine Nightly der Form x.y.0 (unten). Eine Fehlerversion
+        # auf main ergäbe Nightlies, aus denen nie eine stabile Version wird.
+        if publish and base.split('.')[-1] != '0':
+            raise ReleaseError(f'pubspec.yaml trägt {base}: Eine Nightly braucht die kommende Nebenversion (x.y.0).')
         date = today_value or today()
         number = next_nightly_number(repo, base, date)
         suffix = f'-nightly.{date}.{number}'

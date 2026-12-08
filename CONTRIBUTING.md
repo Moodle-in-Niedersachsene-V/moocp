@@ -110,6 +110,16 @@ There are two channels. The decision and its reasons are ADR E39 (`docs/adr/0039
 
 A nightly is the current state of `main`. GitHub Actions builds and publishes it only when a maintainer starts the release workflow by hand ("Run workflow"); any maintainer may do so alone, at any time, which is also how a tested fix reaches testers quickly. There is no schedule: whatever reaches testers, someone decided to ship. The name does not mean it comes every night. The tag is `v<upcoming version>-nightly.<YYYYMMDD>.<n>`, the release is marked as a pre-release, and its text is the section of the upcoming version in `CHANGELOG.md`. `main` always carries the next minor version in `pubspec.yaml`. Patch versions are kept for hotfixes.
 
+### Who changes the version number
+
+| You want | Way | Version on `main` |
+|---|---|---|
+| A fix reaches testers quickly | merge the fix, start a [nightly](#nightly) | unchanged |
+| A fix reaches stable users | merge it to `main`, then a [hotfix](#hotfixes) on `release/x.y`, which gets `x.y.1` | unchanged |
+| A new stable version | promote a nightly ([Stable](#stable)) | the release workflow opens the PR that raises it |
+
+A request for a "bugfix release" means one of the first two rows. Skipping a minor version is a deliberate decision in a PR of its own and goes to the next `x.y.0`. The number in `pubspec.yaml` only takes effect when a release is built from it, so it is checked there: the release workflow does not publish a nightly of a patch version, because it could never become stable.
+
 Testers report problems with the issue template for nightlies; such issues get the label `nightly`.
 
 ### Stable

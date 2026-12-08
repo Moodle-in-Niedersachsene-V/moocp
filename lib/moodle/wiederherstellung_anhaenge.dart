@@ -29,6 +29,7 @@ import 'package:path/path.dart' as p;
 import 'package:xml/xml.dart';
 
 import 'formular_lesen.dart' show hauptformular, dateibereiche;
+import 'formular_schreiben.dart' show linkPfad;
 import 'moodle_zugang.dart';
 import 'sicherung.dart';
 import 'wiederherstellung_regeln.dart' show WiederhergestellteAktivitaet, archivAktivitaetsElemente;
@@ -217,6 +218,21 @@ List<({bool entwurf, String pfad, String name})> verweiseAus(String html) {
   return liste;
 }
 
+/// Dateiverweis einer Dateimanager-Liste. Die Query gehört zum Abruf.
+({bool entwurf, String pfad, String name})? _listenVerweis(Antwort antwort, Object? url) {
+  if (url is! String) return null;
+  try {
+    final pfad = linkPfad(antwort, url);
+    final entwurf = pfad.startsWith('/draftfile.php/');
+    if (!entwurf && !pfad.startsWith('/pluginfile.php/')) return null;
+    final name = _dateiname(pfad);
+    if (name.isEmpty) return null;
+    return (entwurf: entwurf, pfad: pfad, name: name);
+  } on AnfrageGesperrt {
+    return null;
+  }
+}
+
 /// Eine Datei in einem Dateibereich des Formulars (Dateimanager), mit dem Abruf ihres Inhalts.
 typedef BereichDatei = ({String pfad, String name, int? status, String? sha1});
 
@@ -284,15 +300,22 @@ Future<ZielAufnahme> zielAufnahmeLesen(MoodleZugang moodle, int cmid, {bool unte
     for (final feld in haupt.querySelectorAll('textarea[name]'))
       if (feld.attributes['name']!.endsWith('[text]') || feld.attributes['name'] == 'svgcode') feld,
   ];
-  final inhalte = [
-    for (final feld in textFelder) feld.text,
-    for (final bereich in bereiche)
-      for (final datei in (bereich['list'] as List? ?? const []).whereType<Map>())
-        if (datei['url'] case final String url) url,
-  ];
   final abrufe = <ZielAbruf>[];
+  final verweise = verweiseAus(textFelder.map((feld) => feld.text).join('\n')).toSet();
+  for (final bereich in bereiche) {
+    for (final datei in (bereich['list'] as List? ?? const []).whereType<Map>()) {
+      if (datei['type'] == 'folder') continue; // ein Ordner ist keine Datei
+      final verweis = _listenVerweis(form, datei['url']);
+      if (verweis != null) {
+        verweise.add(verweis);
+      } else {
+        // Auch bei leerer Quelle muss der Vergleich die Prüflücke sehen.
+        abrufe.add((name: '${datei['filename']}', entwurf: false, status: null, sha1: null));
+      }
+    }
+  }
   final nachPfad = <String, ZielAbruf>{};
-  for (final v in verweiseAus(inhalte.join('\n'))) {
+  for (final v in verweise) {
     int? status;
     String? sha;
     try {
@@ -326,10 +349,13 @@ Future<ZielAufnahme> zielAufnahmeLesen(MoodleZugang moodle, int cmid, {bool unte
   for (final bereich in bereiche) {
     final feld = '${bereich['target']}'.replaceFirst('id_', '');
     final liste = <BereichDatei>[];
-    final offen = <List>[(bereich['list'] as List?) ?? const []];
+    // Je Liste die Antwort, in der sie stand (die Formularseite oder die
+    // Abfrage des Unterordners): Gegen sie wird die url aufgelöst (linkPfad).
+    final offen = <(Antwort, List)>[(form, (bereich['list'] as List?) ?? const [])];
     var runden = 0;
     while (offen.isNotEmpty && runden++ < 200) {
-      for (final datei in offen.removeAt(0).whereType<Map>()) {
+      final (antwortDerListe, dateienDerListe) = offen.removeAt(0);
+      for (final datei in dateienDerListe.whereType<Map>()) {
         final name = '${datei['filename'] ?? ''}';
         if (name.isEmpty || name == '.') continue; // Verzeichniseinträge ohne Name
         if (datei['type'] == 'folder') {
@@ -345,13 +371,13 @@ Future<ZielAufnahme> zielAufnahmeLesen(MoodleZugang moodle, int cmid, {bool unte
               MapEntry('sesskey', sesskey),
             ]);
             final j = jsonDecode(unter.text);
-            offen.add(((j as Map)['list'] as List?) ?? const []);
+            offen.add((unter, ((j as Map)['list'] as List?) ?? const []));
           } catch (_) {
             luecken[feld] = 'Ordner „$name" nicht lesbar';
           }
           continue;
         }
-        final url = datei['url'] is String ? verweiseAus(datei['url'] as String).firstOrNull : null;
+        final url = _listenVerweis(antwortDerListe, datei['url']);
         var abruf = url == null ? null : nachPfad[url.pfad];
         if (abruf == null && url != null) {
           // Eine Datei aus einem Unterordner steht nicht im Formular: einzeln abrufen.

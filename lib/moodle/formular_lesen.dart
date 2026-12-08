@@ -49,6 +49,7 @@ import 'package:path/path.dart' as p;
 
 import 'auswertung.dart';
 import 'formular.dart';
+import 'formular_schreiben.dart' show linkPfad;
 import 'kurs.dart';
 import 'lernlandkarte.dart';
 import 'moodle_zugang.dart';
@@ -424,10 +425,11 @@ class _Wartegrenze {
 const int bereichGrenze = 25 * 1024 * 1024;
 
 /// Liest die Dateibereiche des Formulars nach `bereiche/<feld>/` (und .stand/).
-/// Die Wurzel jedes Bereichs steht schon in der Seite; Unterordner fragt die
-/// App einzeln ab.
+/// Die Wurzel jedes Bereichs steht schon in der Seite [formularAntwort];
+/// Unterordner fragt die App einzeln ab.
 Future<List<Dateibereich>> _bereicheLesen(
   MoodleZugang moodle,
+  Antwort formularAntwort,
   dom.Element form,
   List<Map<String, Object?>> roh,
   String ziel,
@@ -449,10 +451,14 @@ Future<List<Dateibereich>> _bereicheLesen(
     await Directory(p.join(ziel, 'bereiche', feld)).create(recursive: true);
     await Directory(p.join(ziel, '.stand', 'bereiche', feld))
         .create(recursive: true);
-    final offen = <List<Object?>>[(b['list'] as List?) ?? const []];
+    // Je Liste die Antwort, in der sie stand: Die url einer Datei wird gegen
+    // sie aufgelöst (linkPfad, E40) – die Wurzel steht in der Formularseite,
+    // ein Unterordner in der Antwort seiner eigenen Anfrage.
+    final offen = <(Antwort, List<Object?>)>[(formularAntwort, (b['list'] as List?) ?? const [])];
     var runden = 0;
     while (offen.isNotEmpty && runden++ < 200) {
-      for (final e in offen.removeAt(0)) {
+      final (antwortDerListe, liste) = offen.removeAt(0);
+      for (final e in liste) {
         if (e is! Map) continue;
         final pfad = '${e['filepath'] ?? '/'}';
         final name = '${e['filename'] ?? ''}';
@@ -471,9 +477,10 @@ Future<List<Dateibereich>> _bereicheLesen(
             ],
           );
           try {
-            offen.add(
+            offen.add((
+              unter,
               ((jsonDecode(unter.text) as Map)['list'] as List?) ?? const [],
-            );
+            ));
           } catch (_) {
             bereich.nichtGelesen.add('$pfad$name/ (Unterordner nicht lesbar)');
           }
@@ -488,7 +495,10 @@ Future<List<Dateibereich>> _bereicheLesen(
           continue;
         }
         try {
-          final d = await moodle.lesen(url, abbruch: abbruch);
+          // Über die Instanz (E40) und im selben try: Eine fremde url fehlt
+          // nur als diese Datei in nichtGelesen (Gesperrt: …); die Wartegrenze
+          // zählt eine Sperre nicht als „Moodle antwortet nicht“.
+          final d = await moodle.lesen(linkPfad(antwortDerListe, url), abbruch: abbruch);
           if (d.status != 200) {
             bereich.nichtGelesen.add('$pfad$name (HTTP ${d.status})');
             continue;
@@ -878,23 +888,33 @@ Future<FormularGelesen> _formularInStandLesen(
   // vorherige vollständige Stand bleibt.
   final wartegrenze = _Wartegrenze();
   final bereiche = await _bereicheLesen(
-    moodle, form, bereicheRoh, ziel0.path, sesskey, abbruch, wartegrenze);
+    moodle, r, form, bereicheRoh, ziel0.path, sesskey, abbruch, wartegrenze);
 
   // Referenzierte Dateien einsammeln: src und href, die auf Datei-Adressen
-  // dieser Moodle-Instanz zeigen.
+  // dieser Moodle-Instanz zeigen. Ob eine Adresse dazugehört, entscheidet die
+  // Instanz (E40), nicht der Rechnername allein: anderer Port, anderes Schema,
+  // Benutzerkennung und ein Nachbarordner (`/schule2`) sind fremd und werden
+  // wie ein externer Link still ausgelassen. Es gibt keine Antwort zu diesem
+  // Text; relative Adressen sind hier Platzhalter (`@@PLUGINFILE@@`), keine
+  // Dateien – darum relativImInhalt und nicht linkPfad.
   final basis = moodle.basis!;
+  final instanz = moodle.instanz!;
   final attr = RegExp(r'''(?:src|href)\s*=\s*(["'])(.*?)\1''', dotAll: true);
-  final adressen = <String, Set<String>>{}; // Adresse -> Felder
+  // Rohe Adresse -> Moodle-Pfad und Felder. Der Schlüssel bleibt roh, weil
+  // namenFuer die Datei über die Adresse zuordnet, wie sie im Text steht
+  // (feldAuswerten); gelesen wird der Moodle-Pfad, sonst setzte lesen den
+  // Basispfad vor eine wurzelrelative Adresse, die ihn schon trägt.
+  final adressen = <String, ({String pfad, Set<String> felder})>{};
   for (final f in felder) {
     for (final m in attr.allMatches(f.html)) {
       final roh = m.group(2)!.replaceAll('&amp;', '&');
-      final u = Uri.tryParse(roh);
-      if (u == null || u.host != basis.host) continue;
-      if (!u.path.startsWith('/draftfile.php/') &&
-          !u.path.startsWith('/pluginfile.php/')) {
+      final pfad = instanz.relativImInhalt(roh);
+      if (pfad == null) continue;
+      if (!pfad.startsWith('/draftfile.php/') &&
+          !pfad.startsWith('/pluginfile.php/')) {
         continue;
       }
-      adressen.putIfAbsent(roh, () => <String>{}).add(f.feld);
+      adressen.putIfAbsent(roh, () => (pfad: pfad, felder: <String>{})).felder.add(f.feld);
     }
   }
 
@@ -904,7 +924,7 @@ Future<FormularGelesen> _formularInStandLesen(
   final namenFuer = <String, String>{}; // Adresse -> lokaler Name
   final vergeben = <String>{};
   for (final e in adressen.entries) {
-    var name = dateiname(e.key);
+    var name = dateiname(e.value.pfad);
     if (vergeben.contains(name)) {
       final ext = p.extension(name);
       var i = 2;
@@ -914,7 +934,7 @@ Future<FormularGelesen> _formularInStandLesen(
       name = '${p.basenameWithoutExtension(name)}-$i$ext';
     }
     try {
-      final d = await moodle.lesen(e.key, abbruch: abbruch);
+      final d = await moodle.lesen(e.value.pfad, abbruch: abbruch);
       if (d.status != 200) {
         fehlend.add('$name (HTTP ${d.status})');
         continue;
@@ -924,7 +944,7 @@ Future<FormularGelesen> _formularInStandLesen(
           .writeAsBytes(d.bytes);
       vergeben.add(name);
       namenFuer[e.key] = name;
-      dateien.add(GeleseneDatei(name, d.bytes.length, d.inhaltstyp, e.value));
+      dateien.add(GeleseneDatei(name, d.bytes.length, d.inhaltstyp, e.value.felder));
       dateiinfo[name] = dateiAuswerten(name, d.bytes);
       wartegrenze.gelesen();
     } on MoodleFehler catch (x) {

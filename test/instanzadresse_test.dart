@@ -7,6 +7,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/moodle/instanzadresse.dart';
 
+import 'hilfen/nur_code.dart';
+
 Instanzadresse _i(String s) => Instanzadresse.ausEingabe(s)!;
 
 const _h = 'https://moodle.schule.example';
@@ -31,72 +33,6 @@ List<String> _argumente(String quelltext) {
 /// Ob ein Argument geparsten oder aus einer Uri gewonnenen Text hineinreicht:
 /// Uri.parse hat dann schon normalisiert, was abgelehnt gehört.
 final RegExp _geparst = RegExp(r'Uri\.(?:parse|tryParse)\(|Uri\(|\.toString\(\)|\.resolve(?:Uri)?\(|\.replace\(');
-
-/// [quelltext] mit Leerzeichen statt Kommentaren und statt des Texts von
-/// Zeichenketten (gewöhnlich, roh, mehrzeilig); Zeilen bleiben, wo sie sind, die
-/// Anführungszeichen auch. Was in `${…}` steht, ist Code und bleibt; in rohen
-/// Zeichenketten gibt es das nicht.
-String _nurCode(String quelltext) {
-  final aus = quelltext.split('');
-  var i = 0;
-  bool bei(String s) => quelltext.startsWith(s, i);
-  void leeren() {
-    if (aus[i] != '\n') aus[i] = ' ';
-    i++;
-  }
-
-  late void Function(bool inKlammer) code;
-  void zeichenkette(String ende, bool roh) {
-    while (i < quelltext.length && !bei(ende)) {
-      if (!roh && bei(r'\')) {
-        leeren();
-        if (i < quelltext.length) leeren();
-      } else if (!roh && bei(r'${')) {
-        i += 2;
-        code(true);
-      } else {
-        leeren();
-      }
-    }
-    i += ende.length;
-  }
-
-  code = (inKlammer) {
-    var tiefe = 0;
-    while (i < quelltext.length) {
-      if (bei('//')) {
-        while (i < quelltext.length && !bei('\n')) {
-          leeren();
-        }
-      } else if (bei('/*')) {
-        // Blockkommentare dürfen in Dart geschachtelt sein.
-        var offen = 0;
-        do {
-          if (bei('/*') || bei('*/')) {
-            offen += bei('/*') ? 1 : -1;
-            leeren();
-          }
-          if (offen > 0) leeren();
-        } while (offen > 0 && i < quelltext.length);
-      } else if (bei("'") || bei('"')) {
-        final z = quelltext[i];
-        final ende = bei(z * 3) ? z * 3 : z;
-        final roh = i > 0 && quelltext[i - 1] == 'r';
-        i += ende.length;
-        zeichenkette(ende, roh);
-      } else if (inKlammer && bei('}') && tiefe == 0) {
-        i++;
-        return;
-      } else {
-        if (bei('{')) tiefe++;
-        if (bei('}')) tiefe--;
-        i++;
-      }
-    }
-  };
-  code(false);
-  return aus.join();
-}
 
 /// Die Dateien, in denen aus der Adresse einer Antwort ein Anfrageziel wird.
 const _formulardateien = [
@@ -123,7 +59,7 @@ final RegExp _antwortadresse = RegExp(
 /// Die Zeilen von [quelltext] mit Treffern außerhalb von Kommentaren und
 /// Zeichenketten; die Zeile wie im Quelltext, damit Ausnahmen ihren Text sehen.
 List<({int nr, String zeile})> _antwortadressen(String quelltext) {
-  final code = _nurCode(quelltext);
+  final code = nurCode(quelltext);
   final zeilen = quelltext.split('\n');
   int zeilennummer(int stelle) => '\n'.allMatches(code.substring(0, stelle)).length + 1;
   // Je Zeile ein Treffer, auch wenn sie das Muster zweimal enthält.

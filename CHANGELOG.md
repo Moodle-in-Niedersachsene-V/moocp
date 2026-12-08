@@ -32,6 +32,7 @@
 - Wiki: Eine Löschung gilt erst nach Prüfung der Seitenliste als bestätigt. Eine eindeutige Ablehnung durch Moodle sperrt das Wiki nicht.
 - Sperren: Nach dem Aufheben einer Sperre meldet der Status nicht mehr fälschlich „nicht gespeichert“.
 - Plugins: Die Werkzeuge eines Entwicklungs-Plugins kommen wieder bei den KI-Werkzeugen an.
+- Aktivitäten lesen: Bilder und Dateien mit wurzelrelativen Moodle-Adressen werden jetzt im Arbeitsordner abgelegt.
 
 ## 0.13.0
 

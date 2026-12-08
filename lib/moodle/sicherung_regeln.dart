@@ -8,6 +8,8 @@
 // steht auf dem geprüften Konto bereits im Formular. Alles andere hier ist
 // UNGEMESSEN und ist im Code als solches markiert.
 
+import 'package:html/parser.dart' as html_parser;
+
 /// Die Nutzerdaten-Optionen der Sicherung. Alle aus, sonst fällt die Sicherung
 /// nicht unter „ohne Nutzerdaten". UNGEMESSEN außer users und enrolments; die
 /// übrigen sind die Namen des Moodle-Kerns und stehen auf der Liste, damit sie
@@ -550,6 +552,21 @@ String fehlerArt(Object? antwort, String backupid) {
   return 'nicht benannt';
 }
 
+/// Downloadlinks im persönlichen Sicherungsbereich. Bei einer Moodle-Antwort
+/// prüft [pfadVon] das ganze href gegen die liefernde Seite. Ohne Auflöser
+/// wird nur die Pfadform im HTML ausgewertet, ohne Prüfung der Herkunft.
+Iterable<({String pfad, String kontext, String name})> sicherungsDateilinks(
+    String html, {String? Function(String href)? pfadVon}) sync* {
+  final muster = RegExp(r'''^/pluginfile\.php/(\d+)/user/backup/(?:\d+/)?([^/?#"'\s<>]+)\?forcedownload=1$''');
+  for (final link in html_parser.parse(html).querySelectorAll('a[href]')) {
+    final href = link.attributes['href']!;
+    final pfad = pfadVon == null ? href.replaceFirst(RegExp(r'^https?://[^/?#]+'), '') : pfadVon(href);
+    if (pfad == null) continue;
+    final m = muster.firstMatch(pfad);
+    if (m != null) yield (pfad: pfad, kontext: m.group(1)!, name: m.group(2)!);
+  }
+}
+
 /// Die Downloadpfade (von /pluginfile.php an, mit Query) der Sicherung
 /// [dateiname] auf der Seite /backup/restorefile.php. Gesucht wird genau der
 /// eigene Dateiname; andere Sicherungen auf derselben Seite bleiben außen vor.
@@ -562,15 +579,10 @@ String fehlerArt(Object? antwort, String backupid) {
 ///
 /// UNGEMESSEN: ob die Seite die Datei immer listet (Rechte, Papierkorb,
 /// Abstände); das zeigt die Messung im Testkurs.
-List<String> sicherungsLinks(String html, String dateiname) {
-  final name = RegExp.escape(dateiname);
-  final muster = RegExp('/pluginfile\\.php/\\d+/user/backup/(?:\\d+/)?$name\\?forcedownload=1(?=["\'\\s<>])');
-  final treffer = <String>{};
-  for (final m in muster.allMatches(html.replaceAll('&amp;', '&'))) {
-    treffer.add(m.group(0)!);
-  }
-  return treffer.toList();
-}
+List<String> sicherungsLinks(String html, String dateiname, {String? Function(String href)? pfadVon}) => {
+  for (final link in sicherungsDateilinks(html, pfadVon: pfadVon))
+    if (link.name == dateiname) link.pfad,
+}.toList();
 
 /// Der Dateiname im Sicherungsordner: Modul und cmid, Zeitpunkt. Kein Name
 /// aus Moodle, kein Kursname, keine Person.

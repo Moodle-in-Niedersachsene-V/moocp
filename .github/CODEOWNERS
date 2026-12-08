@@ -17,8 +17,12 @@
 /test/sperrliste_test.dart         @topse @matthiasgruenwald
 /test/update_test.dart             @topse @matthiasgruenwald
 /installer/                        @topse @matthiasgruenwald
+/lib/installer/                    @topse @matthiasgruenwald
 /CLAUDE.md                         @topse @matthiasgruenwald
 /AGENTS.md                         @topse @matthiasgruenwald
 /docs/adr/                         @topse @matthiasgruenwald
+/docs/agents/                      @topse @matthiasgruenwald
+/skills/CLAUDE.md                  @topse @matthiasgruenwald
+/skills/*/CLAUDE.md                @topse @matthiasgruenwald
 /CONTRIBUTING.md                   @topse @matthiasgruenwald
 /.github/                          @topse @matthiasgruenwald

@@ -298,9 +298,13 @@ void nameBestaetigen(String erwartet, String tatsaechlich, String was) {
 // ---------------------------------------------------------------------------
 
 class Formular {
-  Formular(this.form, this.felder, this.aktion, this.seite, this.bereiche);
+  Formular(this.form, this.felder, this.aktion, this.seite, this.bereiche, this.antwort);
   final dom.Element form;
   final Felder felder;
+
+  /// Die Antwort, aus der das Formular stammt: Adressen darin (etwa die der
+  /// Dateien im Dateimanager) werden gegen sie aufgelöst ([linkPfad]).
+  final Antwort antwort;
 
   /// Wohin das Formular gesendet wird (Pfad samt Query).
   final String aktion;
@@ -333,6 +337,21 @@ String aktionsPfad(Antwort r, String action) =>
     r.moodlePfadVon(action) ??
     (throw AnfrageGesperrt('Gesperrt: Das Formular nennt ein Ziel außerhalb dieser Moodle-Instanz '
         'oder keine lesbare Adresse. Dorthin wird nicht gesendet.'));
+
+/// Der Moodle-Pfad, an den ein Link oder eine Datei-Adresse [roh] aus der
+/// Antwort [r] zeigt (E40): gegen den Pfad der Antwort aufgelöst, ohne
+/// Basispfad, ohne Anker. Eine Adresse außerhalb der Instanz, eine, die sich
+/// nicht lesen lässt, eine leere und ein reiner Anker werden gesperrt – anders als bei
+/// [aktionsPfad] heißt leer hier nicht „diese Seite“: Ein Link ohne Ziel ist
+/// kein Download. Die Meldung nennt weder Pfad noch Werte (E11).
+///
+/// Ohne diese Abbildung ginge eine wurzelrelative Adresse roh an `lesen`, das
+/// den Basispfad davorsetzt (`/schule/schule/…`), und eine fremde
+/// wurzelrelative würde still auf die eigene Instanz umgedeutet.
+String linkPfad(Antwort r, String roh) =>
+    (roh.split('#').first.trim().isEmpty ? null : r.moodlePfadVon(roh)) ??
+    (throw AnfrageGesperrt('Gesperrt: Die Antwort nennt eine Adresse außerhalb dieser Moodle-Instanz '
+        'oder keine lesbare. Sie wird nicht gelesen.'));
 
 /// [mitFeld] wählt unter mehreren Formularen der Seite das, das dieses Feld
 /// trägt; fehlt es, bricht die Auswahl ab. Ohne Feldwahl gilt das Hauptformular
@@ -388,6 +407,7 @@ Future<Formular> formularHolen(
       for (final b in dateibereiche(r.text))
         '${b['target'] ?? ''}'.replaceFirst('id_', ''): b,
     },
+    r,
   );
 }
 

@@ -34,6 +34,7 @@
 - Sperren: Nach dem Aufheben einer Sperre meldet der Status nicht mehr fälschlich „nicht gespeichert“.
 - Plugins: Die Werkzeuge eines Entwicklungs-Plugins kommen wieder bei den KI-Werkzeugen an.
 - Gruppenwahl: Beschreibungstexte bestehender Aktivitäten lassen sich wieder ändern; Obergrenzen lassen sich je Gruppe oder für alle ausgewählten Gruppen setzen.
+- Aktivitäten lesen: Bilder und Dateien mit wurzelrelativen Moodle-Adressen werden jetzt im Arbeitsordner abgelegt.
 
 ## 0.13.0
 

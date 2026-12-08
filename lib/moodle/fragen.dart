@@ -89,12 +89,18 @@ Future<String> exportieren(MoodleZugang moodle, int sammlung, Kategorie k) async
   final ziel = moodle.umleitungsziel(antwort);
   String? link;
   if (ziel != null && ziel.path.contains('/pluginfile.php/')) {
-    link = ziel.toString();
+    // Der Location-Kopf roh: linkPfad bildet ihn genauso ab wie umleitungsziel.
+    // Den schon abgebildeten Moodle-Pfad noch einmal abzubilden, sperrte ihn
+    // unter einem Basispfad als Adresse ohne Basispfad (E40).
+    link = antwort.ort;
   } else {
     link = html_parser.parse(antwort.text).querySelector('a[href*="pluginfile.php"]')?.attributes['href'];
   }
   if (link == null) throw MoodleFehler('Kein Download in der Exportantwort -- Kategorie leer oder Recht fehlt?');
-  final x = await moodle.lesen(link);
+  // Der Link aus der Antwort geht über die Instanz (E40): sonst setzte lesen
+  // den Basispfad vor einen, der ihn schon trägt, und eine fremde Adresse
+  // würde auf die eigene Instanz umgedeutet. Fremdes wird gesperrt.
+  final x = await moodle.lesen(linkPfad(antwort, link));
   if (!x.text.trimLeft().startsWith('<?xml')) throw MoodleFehler('Der Export lieferte kein XML.');
   return x.text;
 }
@@ -240,7 +246,9 @@ Future<void> _frageXmlLegen(
     var xml = r.text;
     if (!xml.trimLeft().startsWith('<?xml')) {
       final link = html_parser.parse(xml).querySelector('a[href*="pluginfile.php"]')?.attributes['href'];
-      xml = link == null ? '' : (await moodle.lesen(link)).text;
+      // Über die Instanz (E40); eine fremde Adresse sperrt, die Frage wird
+      // trotzdem gelesen, nur ohne frage.xml.
+      xml = link == null ? '' : (await moodle.lesen(linkPfad(r, link))).text;
     }
     if (xml.trimLeft().startsWith('<?xml')) {
       await File(p.join(stand, 'frage.xml')).writeAsString(xml, encoding: utf8);
@@ -250,6 +258,10 @@ Future<void> _frageXmlLegen(
       xmlHinweis = 'Die Frage als Moodle-XML (nur zum Lesen): frage.xml'
           '${g.modul == 'calculated' ? ' -- ohne ihre Datensätze; vollständig im Export ihrer Kategorie (fragen_lesen)' : ''}\n';
     }
+  } on AnfrageGesperrt catch (x) {
+    // Eigener Hinweis: Hier wurde nichts abgerufen, der Export ist nicht
+    // gescheitert. Die Meldung nennt weder Pfad noch Werte (E11).
+    xmlHinweis = 'Einzelexport nicht abgerufen: ${x.meldung}\n';
   } on MoodleFehler catch (x) {
     xmlHinweis = 'Einzelexport nicht möglich (${x.meldung}).\n';
   }
@@ -545,7 +557,9 @@ Future<({String? xml, String? fehlercode, String meldung})> frageExport(
   var text = r.text;
   if (!text.trimLeft().startsWith('<?xml')) {
     final link = html_parser.parse(text).querySelector('a[href*="pluginfile.php"]')?.attributes['href'];
-    if (link != null) text = (await moodle.lesen(link)).text;
+    // Über die Instanz (E40); eine fremde Adresse bricht den Aufruf ab wie
+    // jeder andere MoodleFehler an dieser Stelle.
+    if (link != null) text = (await moodle.lesen(linkPfad(r, link))).text;
   }
   if (text.trimLeft().startsWith('<?xml')) return (xml: text, fehlercode: null, meldung: '');
   // Moodles Fehlerseite: die Meldung und, im Verweis auf die Doku

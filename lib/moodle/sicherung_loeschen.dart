@@ -51,16 +51,15 @@ import 'wiederherstellung.dart';
 /// Dateinamen, ohne Doppelte. Der Benutzerkontext ist null, wenn kein Link da ist;
 /// zeigen die Links auf verschiedene Kontexte, ist die Seite nicht eindeutig zu
 /// lesen (Kontext -1).
-({int? kontext, List<String> namen}) sicherungsBereich(String html) {
-  final muster = RegExp('/pluginfile\\.php/(\\d+)/user/backup/(?:\\d+/)?([^/?#"\'\\s<>]+)\\?forcedownload=1(?=["\'\\s<>])');
+({int? kontext, List<String> namen}) sicherungsBereich(String html, {String? Function(String href)? pfadVon}) {
   final kontexte = <int>{};
   final namen = <String>{};
-  for (final m in muster.allMatches(html.replaceAll('&amp;', '&'))) {
-    kontexte.add(int.parse(m.group(1)!));
+  for (final link in sicherungsDateilinks(html, pfadVon: pfadVon)) {
+    kontexte.add(int.parse(link.kontext));
     try {
-      namen.add(Uri.decodeComponent(m.group(2)!));
+      namen.add(Uri.decodeComponent(link.name));
     } on ArgumentError {
-      namen.add(m.group(2)!);
+      namen.add(link.name);
     }
   }
   final liste = namen.toList()..sort();
@@ -119,7 +118,7 @@ Future<({int benutzerKontext, List<String> namen})> _bereichLesen(MoodleZugang m
   if (r.status != 200) {
     throw MoodleFehler('Moodle liefert für die Seite „Wiederherstellen" HTTP ${r.status}. Nichts gelöscht.');
   }
-  final b = sicherungsBereich(r.text);
+  final b = sicherungsBereich(r.text, pfadVon: (href) => sicherungsLinkPfad(r, href));
   if (leerOk && b.kontext == null) return (benutzerKontext: 0, namen: const <String>[]);
   if (b.kontext == null || b.kontext! < 0) {
     throw MoodleFehler(

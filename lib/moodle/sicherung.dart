@@ -888,7 +888,7 @@ Future<String> _warten(
     // Den Link holt die Seite „Wiederherstellen" (siehe sicherungsLinks).
     vorgaenge.pruefeBindung(vg);
     final seite = await moodle.lesen('/backup/restorefile.php?contextid=${vg.kontext}');
-    final pfade = sicherungsLinks(seite.text, dateiname);
+    final pfade = sicherungsLinks(seite.text, dateiname, pfadVon: (href) => sicherungsLinkPfad(seite, href));
     if (pfade.length != 1) {
       final grund = pfade.isEmpty
           ? 'Der Downloadlink fehlt auf der Seite Wiederherstellen.'
@@ -918,6 +918,15 @@ Future<String> _warten(
     await vorgaenge.aktualisieren(vg,
         stand: SicherungStand.unklar, text: 'Abfrage oder Download nicht gelungen; sicherung_status prüft erneut.');
     rethrow;
+  }
+}
+
+/// Nur Links der liefernden Moodle-Seite zählen zum persönlichen Sicherungsbereich.
+String? sicherungsLinkPfad(Antwort seite, String href) {
+  try {
+    return linkPfad(seite, href);
+  } on AnfrageGesperrt {
+    return null;
   }
 }
 

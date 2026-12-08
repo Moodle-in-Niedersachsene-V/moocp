@@ -12,6 +12,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moocp/moodle/instanzadresse.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/moodle/sicherung.dart';
 import 'package:moocp/moodle/wiederherstellung.dart';
@@ -31,6 +32,13 @@ Uint8List _mbz(Map<String, List<int>> dateien) {
 
 Antwort _antwort(int status, List<int> bytes) =>
     Antwort(status, Uri.parse('http://127.0.0.1/'), Uint8List.fromList(bytes), 'text/html');
+
+/// Die Formularseite [pfad] mit ihrer Instanz, wie der echte Zugang sie
+/// liefert: Die urls ihres Dateimanagers gehen über die Instanz (linkPfad, E40),
+/// ohne sie wäre jede fremd.
+Antwort _formularAntwort(String pfad, String html) => Antwort(
+    200, Uri.parse('http://127.0.0.1$pfad'), Uint8List.fromList(utf8.encode(html)), 'text/html',
+    pfad: pfad, instanz: Instanzadresse.ausEingabe('http://127.0.0.1', http: true));
 
 /// Eine Sicherung mit einer Seite „Infoblatt" und einem Bild in ihrer Quellaufnahme.
 Uint8List _archiv({required List<int> bild, bool mitNutzerdatei = false}) {
@@ -233,10 +241,11 @@ void main() {
     test('Dateibereich: $fall wird über Formular und Dateiabruf geprüft', () async {
       const pfad = '/draftfile.php/12/user/draft/77/bild.png';
       final moodle = _Moodle({
-        '/course/modedit.php?update=2': _antwort(200, utf8.encode(
+        '/course/modedit.php?update=2': _formularAntwort(
+          '/course/modedit.php?update=2',
           '<form class="mform"><input id="id_files" name="files" value="77"></form>'
           '<script>M.form_filemanager.init(Y, {"target":"id_files","itemid":77,"list":[{"url":"$pfad"}]});</script>',
-        )),
+        ),
         pfad: _antwort(fall == 'fehlend' ? 404 : 200, fall == 'geändert' ? [9, 9] : bild),
       }, neueCmids: []);
       final ziel = await zielLesen(moodle, 2);

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:html/parser.dart' as html_parser;
 import 'package:moocp/moodle/formular.dart';
@@ -20,7 +22,8 @@ Formular einstellungen(String typ, {String modul = 'wiki', String? gruppen, bool
           '${gruppen == null ? '' : erzwungen ? '<input type="hidden" name="groupmode" value="$gruppen">' : '<select name="groupmode">${option('0', 'Keine Gruppen')}${option('1', 'Getrennte Gruppen')}${option('2', 'Sichtbare Gruppen')}</select>'}'
           '</form>')
       .querySelector('form')!;
-  return Formular(form, formularFelder(form), '/course/modedit.php', Seitenangaben.aus(''), const {});
+  return Formular(form, formularFelder(form), '/course/modedit.php', Seitenangaben.aus(''), const {},
+      Antwort(200, Uri.parse('https://moodle.example/course/modedit.php'), Uint8List(0), 'text/html'));
 }
 
 /// Die Auswahl über dem Wiki (mod/wiki/renderer.php, wiki_print_subwiki_selector).

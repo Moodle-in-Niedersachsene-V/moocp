@@ -219,10 +219,12 @@ String textFuerPlugin(Antwort r, {required bool zusatzadresse, Iterable<String?>
   );
 }
 
-/// Die Adresse an der Instanz [basis] zu dem Pfad, den ein Plugin nennt: ein
-/// Pfad mit Parametern, relativ zur Instanz, ohne Schema, Rechnernamen und
-/// Anker. Wirft [FormatException] mit dem Grund; der Grund nennt nie den Pfad.
-Uri pluginAdresse(Uri basis, Object? pfad) {
+/// Der Moodle-Pfad zu dem Pfad, den ein Plugin nennt: ein Pfad mit
+/// Parametern, relativ zur Instanz, ohne Schema, Rechnernamen, Anker und
+/// Basispfad (E40). Das Ergebnis ist keine ganze Adresse; die Instanz setzt
+/// erst der Moodle-Zugang davor. Wirft [FormatException] mit dem Grund; der
+/// Grund nennt nie den Pfad.
+Uri pluginAdresse(Object? pfad) {
   if (pfad is! String || pfad.isEmpty) {
     throw const FormatException('pfad fehlt: der Pfad an der Instanz mit Parametern, etwa „/mod/page/view.php?id=5“.');
   }
@@ -252,5 +254,12 @@ Uri pluginAdresse(Uri basis, Object? pfad) {
   if (u.hasScheme || u.hasAuthority) {
     throw const FormatException('pfad nennt kein Schema und keinen Rechner; die Instanz ist die des Profils.');
   }
-  return basis.replace(path: u.path, query: u.hasQuery ? u.query : null);
+  return u;
 }
+
+/// Der Moodle-Pfad einer Antwort ([Antwort.pfad], ohne Basispfad) als Uri,
+/// für Vergleiche, das Antwortfeld `pfad` und das Protokoll. Wirft nie:
+/// `null` heißt, der Pfad ist nicht lesbar, und wer ihn braucht, lehnt ab.
+/// Nach einem gesendeten POST darf hier keine Ausnahme entstehen, sonst ginge
+/// `geschrieben: true` in einem Fehler verloren.
+Uri? moodleUri(Antwort r) => Uri.tryParse(r.pfad);

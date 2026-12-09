@@ -743,8 +743,8 @@ class AppAdresse {
     _ => _fehler(HttpStatus.badGateway, x.meldung),
   };
 
-  /// Prüft `pfad` und `methode` einer Anfrage an Moodle und liefert die
-  /// Adresse an der Instanz; sonst die Antwort mit dem Fehler. Eine andere
+  /// Prüft `pfad` und `methode` einer Anfrage an Moodle und liefert den
+  /// Moodle-Pfad ([pluginAdresse]); sonst die Antwort mit dem Fehler. Eine andere
   /// Methode als GET lehnt die App ab, bevor sie etwas fragt: Ein Plugin liest
   /// hier nur.
   static Object _moodleAdresse(AppAdresse a, _Plugin plugin, _Aufruf aufruf, Map<String, Object?> daten) {
@@ -753,7 +753,7 @@ class AppAdresse {
     if (!moodle.anmeldungBesteht || basis == null) return _nichtAngemeldet();
     final Uri uri;
     try {
-      uri = pluginAdresse(basis, daten['pfad']);
+      uri = pluginAdresse(daten['pfad']);
     } on FormatException catch (x) {
       aufruf.kontext.protokoll.eintrag(Art.gesperrt, '${plugin.aufrufer}: Anfrage an Moodle abgewiesen (Pfad ungültig)');
       return _fehler(HttpStatus.badRequest, x.message);
@@ -843,22 +843,25 @@ class AppAdresse {
     required bool zusatzadresse,
   }) {
     a._lehrkraftSperren(plugin.kurzname, aufruf);
+    // Pfad und Protokoll nennen den Moodle-Pfad, ohne Basispfad (E40).
+    final u = moodleUri(r);
     final String text;
     try {
       text = textFuerPlugin(r, zusatzadresse: zusatzadresse, sesskeys: [aufruf.kontext.moodle.sesskeyBekannt]);
     } on KeinHauptbereich {
       aufruf.kontext.protokoll.eintrag(
         Art.gesperrt,
-        '${plugin.aufrufer}: Seite nicht geliefert (kein Hauptbereich): GET ${skriptPfad(r.adresse)}',
+        '${plugin.aufrufer}: Seite nicht geliefert (kein Hauptbereich): GET ${u == null ? '?' : skriptPfad(u)}',
       );
       return _fehler(HttpStatus.badGateway, KeinHauptbereich.meldung);
     }
+    if (u == null) return _fehler(HttpStatus.badGateway, 'Moodle-Pfad der Antwort nicht lesbar.');
     return (
       status: HttpStatus.ok,
       json: {
         'status': r.status,
         'inhaltstyp': r.inhaltstyp,
-        'pfad': '${r.adresse.path}${MoodleZugang.querySicher(r.adresse)}',
+        'pfad': '${u.path}${MoodleZugang.querySicher(u)}',
         'text': text,
       },
     );
@@ -946,7 +949,7 @@ class AppAdresse {
     final Uri uri;
     final Felder felder;
     try {
-      uri = pluginAdresse(basis, daten['pfad']);
+      uri = pluginAdresse(daten['pfad']);
       felder = felderAusJson(daten['felder']);
     } on FormatException catch (x) {
       protokoll.eintrag(Art.gesperrt, '${plugin.aufrufer}: Schreiben über eine Zusatzadresse abgewiesen (Anfrage ungültig)');
@@ -1221,17 +1224,19 @@ class AppAdresse {
     // Umleitung. Hinter einer Zusatzadresse ist mit Namen zu rechnen, und nur
     // im Lauf hat die App die Namen des Kurses für die Datenschutzprüfung geladen
     // (E36). Sonst nur Status und Pfad bis zum Skriptnamen; geschrieben ist
-    // trotzdem.
+    // trotzdem. Verglichen wird der Moodle-Pfad des Ziels, ohne Basispfad
+    // (E40); ist er nicht lesbar, passt er nicht.
     final lauf = aufruf.laufend;
+    final u = moodleUri(ende);
     final passt =
         lauf != null &&
         (identical(ende, r)
             ? laufBindungVerletzt(lauf, uri, felder: felder) == null
-            : laufBindungVerletzt(lauf, ende.adresse) == null);
+            : u != null && laufBindungVerletzt(lauf, u) == null);
     if (!passt) {
       return _geschrieben(aufruf, {
         'status': ende.status,
-        'pfad': skriptPfad(ende.adresse),
+        'pfad': u == null ? '' : skriptPfad(u),
         'hinweis': inhaltNurImLauf,
         'umleitungNichtGelesen': ?nichtGelesen,
       });

@@ -26,6 +26,7 @@ import 'package:moocp/profil.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 
+import 'hilfen/basispfad.dart';
 import 'hilfen/plugin_adresse.dart';
 import 'plugin_moodle_test.dart';
 
@@ -539,4 +540,41 @@ void main() {
     expect(ordnerDerDownloads().listSync(), isEmpty);
     ohnePfad(zeilen().join('\n'));
   });
+
+  // Downloads gegen ein Moodle unter einem Basispfad (E40): Das Plugin nennt
+  // den Moodle-Pfad ohne Basispfad, das Netz trägt ihn, das Protokoll nicht.
+  for (final basispfad in basispfade) {
+    group(unterBasispfad(basispfad), () {
+      group('Moodle-Pfade an der Plugin-Grenze', () {
+        setUp(() async {
+          await moodle.server.close(force: true);
+          moodle = PluginTestMoodle(basispfad: basispfad);
+          await moodle.starten();
+          zugang = await MoodleZugang.fuerTest(
+            protokoll,
+            Uri.parse('${moodle.basis}$basispfad'),
+            benutzer: 'e.mustermann',
+            passwort: 'geheim',
+          );
+          await zugang.sesskey();
+          protokoll.leeren();
+          moodle.angefragt.clear();
+        });
+
+        test('im Lauf über eine Zusatzadresse: Datei und Größe, Anfrage mit Basispfad, Protokoll ohne', () async {
+          final a = await imLauf();
+          moodle.angefragt.clear();
+          protokoll.leeren();
+          final r = await laden(a.token, '/mod/beispiel/export.php?id=501');
+          expect(r.status, 200, reason: r.roh);
+          expect(r.json['bytes'], exportGroesse);
+          final datei = File(r.json['datei'] as String);
+          expect(datei.lengthSync(), exportGroesse);
+          expect(p.isWithin(p.join(downloads.wurzel, 'beispiel', 'A'), datei.path), isTrue);
+          expect(moodle.angefragt, ['GET $basispfad/mod/beispiel/export.php?id=501']);
+          expect(zeilen(), ['moodle: Plugin „Beispiel“, Zusatzadresse: GET /mod/beispiel/export.php?id=… → 200']);
+        });
+      });
+    });
+  }
 }

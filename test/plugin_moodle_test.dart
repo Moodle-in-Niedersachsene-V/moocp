@@ -23,6 +23,7 @@ import 'package:moocp/profil.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 
+import 'hilfen/basispfad.dart';
 import 'hilfen/plugin_adresse.dart';
 import 'sperrliste_test.dart' show mussDurchlassen, mussSperren, werkzeugGet;
 
@@ -40,15 +41,16 @@ const lehrkraftImDoppel = 'Paula Musterlehrerin';
 /// vereinfacht): `M.cfg` mit sesskey, Kurs und Kontext im Kopf, Nutzermenü
 /// mit dem Namen der Lehrkraft, ein Block mit einem Namen, der Hauptbereich
 /// mit [inhalt], im Fuß die Anmeldezeile und ein Skript mit dem sesskey.
-String moodleSeite(String inhalt, {int kurs = 12, int kontext = 900}) =>
-    '<!DOCTYPE html><html><head><title>Seite</title><script>M.cfg = {"wwwroot":"http://x","sesskey":"abc123",'
+/// Eigene Links tragen [basispfad] (E40).
+String moodleSeite(String inhalt, {int kurs = 12, int kontext = 900, String basispfad = ''}) =>
+    '<!DOCTYPE html><html><head><title>Seite</title><script>M.cfg = {"wwwroot":"http://x$basispfad","sesskey":"abc123",'
     '"courseId":$kurs,"contextid":$kontext,"userId":3};</script></head><body>'
     '<nav class="navbar"><div class="usermenu"><span class="userinitials" title="$lehrkraftImDoppel">PM</span>'
     '<span class="usertext">$lehrkraftImDoppel</span></div></nav>'
-    '<aside class="block_online_users"><a href="/user/view.php?id=7&amp;course=$kurs">Erika Mustermann</a></aside>'
+    '<aside class="block_online_users"><a href="$basispfad/user/view.php?id=7&amp;course=$kurs">Erika Mustermann</a></aside>'
     '<div id="page"><div id="region-main-box"><section id="region-main" aria-label="Inhalt">$inhalt</section></div></div>'
-    '<footer id="page-footer"><div class="logininfo">Sie sind angemeldet als <a href="http://x/user/profile.php?id=3" '
-    'title="Profil anzeigen">$lehrkraftImDoppel</a> (<a href="http://x/login/logout.php?sesskey=abc123">Logout</a>)'
+    '<footer id="page-footer"><div class="logininfo">Sie sind angemeldet als <a href="http://x$basispfad/user/profile.php?id=3" '
+    'title="Profil anzeigen">$lehrkraftImDoppel</a> (<a href="http://x$basispfad/login/logout.php?sesskey=abc123">Logout</a>)'
     '</div></footer><script>M.util.js_complete("abc123");</script></body></html>';
 
 /// Eine Person auf der Teilnehmendenseite des Doppels: Nummer, voller Name
@@ -58,7 +60,8 @@ typedef TeilnehmendeImDoppel = ({int id, String name, String bild});
 /// Die Teilnehmendenseite eines Kurses (`/user/index.php`), nach Moodles
 /// Standardseite (vereinfacht, nicht an einer Instanz gemessen). [gesamt]
 /// ersetzt die Gesamtzahl, [zusatz] steht vor der Tabelle, [zeilen] nach den
-/// Personen in `tbody`; ohne [tabelle] steht statt ihr ein Hinweis.
+/// Personen in `tbody`; ohne [tabelle] steht statt ihr ein Hinweis. Eigene
+/// Links tragen [basispfad] (E40).
 String teilnehmendenseiteImDoppel(
   int kurs,
   List<TeilnehmendeImDoppel> personen, {
@@ -68,18 +71,20 @@ String teilnehmendenseiteImDoppel(
   bool tabelle = true,
   String initialen = '<li class="initialbarall page-item active"><a class="page-link">Alle</a></li>'
       '<li class="page-item"><a class="page-link">A</a></li>',
+  String basispfad = '',
 }) {
   String zeile(TeilnehmendeImDoppel t) {
     final bild = switch (t.bild) {
       'kuerzel' =>
         '<span class="userinitials size-35" title="${t.name}" aria-label="${t.name}" role="img">'
             '${t.name.split(' ').map((w) => w[0]).join()}</span>',
-      'bild' => '<img src="/pluginfile.php/5/user/icon/boost/f2" class="userpicture" width="35" height="35" alt="">',
+      'bild' =>
+        '<img src="$basispfad/pluginfile.php/5/user/icon/boost/f2" class="userpicture" width="35" height="35" alt="">',
       _ => '',
     };
     return '<tr><td class="cell c0"><input type="checkbox" class="usercheckbox" name="user${t.id}">'
         '<label for="user${t.id}" class="accesshide">${t.name} auswählen</label></td>'
-        '<th class="cell c1"><a href="http://x/user/view.php?id=${t.id}&amp;course=$kurs" class="d-inline-block aabtn">'
+        '<th class="cell c1"><a href="http://x$basispfad/user/view.php?id=${t.id}&amp;course=$kurs" class="d-inline-block aabtn">'
         '$bild${t.name}</a></th><td class="cell c2">Teilnehmer/in</td><td class="cell c3">Aktiv</td></tr>';
   }
 
@@ -93,6 +98,7 @@ String teilnehmendenseiteImDoppel(
     '$liste',
     kurs: kurs,
     kontext: 800 + kurs,
+    basispfad: basispfad,
   );
 }
 
@@ -111,11 +117,20 @@ const exportGroesse = 1234;
 /// Ein Moodle, das die Anmeldung kann, ein paar Seiten und Dateien liefert,
 /// Umleitungen auf Erlaubtes und Unerlaubtes macht und alles Angefragte
 /// mitschreibt. Auch für den Ende-zu-Ende-Test mit dem Beispiel-Plugin.
+/// Es antwortet nur unter [basispfad] (E40, test/hilfen/basispfad.dart).
 class PluginTestMoodle {
+  PluginTestMoodle({this.basispfad = ''});
+
+  /// Der Unterordner, in dem dieses Moodle liegt; `''` heißt Wurzel.
+  final String basispfad;
+
   late final HttpServer server;
+
+  /// Rechner und Port ohne [basispfad].
   late final Uri basis;
 
-  /// Jede Anfrage, die den Server erreicht hat: `GET /pfad?query`.
+  /// Jede Anfrage, die den Server erreicht hat, roh wie eingegangen (mit
+  /// Basispfad): `GET /pfad?query`.
   final angefragt = <String>[];
   var eingeloggt = false;
 
@@ -166,7 +181,6 @@ class PluginTestMoodle {
     rumpfe.add(await utf8.decoder.bind(req).join());
     angefragt.add('${req.method} ${req.uri}');
     final r = req.response;
-    final q = req.uri.queryParameters;
 
     Future<void> html(String text, {int status = 200}) {
       r
@@ -184,9 +198,20 @@ class PluginTestMoodle {
       return r.close();
     }
 
-    Future<void> weiter(String ziel) => r.redirect(Uri.parse(ziel), status: 303);
+    // Eigene Ziele tragen den Basispfad, fremde bleiben, wie sie sind.
+    Future<void> weiter(String ziel) =>
+        r.redirect(Uri.parse(ziel.startsWith('/') ? '$basispfad$ziel' : ziel), status: 303);
 
-    if (req.uri.path == '/login/index.php') {
+    String ganzeSeite(String inhalt, {int kurs = 12, int kontext = 900}) =>
+        moodleSeite(inhalt, kurs: kurs, kontext: kontext, basispfad: basispfad);
+
+    final moodleAdresse = moodleAdresseVon(req, basispfad);
+    if (moodleAdresse == null) return html('<html>nichts</html>', status: 404);
+    final u = Uri.parse(moodleAdresse);
+    final pfad = u.path;
+    final q = u.queryParameters;
+
+    if (pfad == '/login/index.php') {
       if (req.method == 'POST') return weiter('/login/index.php?testsession=1');
       if (q.containsKey('testsession')) {
         eingeloggt = true;
@@ -207,7 +232,7 @@ class PluginTestMoodle {
     // Eine erfundene Seite eines Plugins, das über eine Zusatzadresse
     // schreibt (test/plugin_schreiben_test.dart): Nach dem POST leitet sie um,
     // je nach id auf sich selbst oder auf Erlaubtes und Unerlaubtes.
-    if (req.uri.path == '/mod/beispiel/speichern.php') {
+    if (pfad == '/mod/beispiel/speichern.php') {
       if (req.method != 'POST') return html('<html>Notiz: ${notiz ?? ''}</html>');
       notiz = Uri.splitQueryString(rumpfe.last)['notiz'];
       switch (q['id']) {
@@ -223,6 +248,12 @@ class PluginTestMoodle {
           return weiter('/mod/beispiel/bericht.php?id=501');
         case '41':
           return weiter('/mod/beispiel/bericht.php?id=777');
+        // Auf eine Datei im Kontext der Aktivität 501 und eine im Kontext der
+        // Aktivität 502 (test/plugin_lauf_test.dart, Lesen nach dem Schreiben).
+        case '42':
+          return weiter('/pluginfile.php/950/mod_beispiel/export/0/a.csv');
+        case '43':
+          return weiter('/pluginfile.php/951/mod_beispiel/export/0/a.csv');
         case '20':
           return weiter('/mod/beispiel/speichern.php?id=20&sesskey=abc123');
         case '21':
@@ -237,13 +268,13 @@ class PluginTestMoodle {
       }
       return weiter('/mod/beispiel/speichern.php?id=${q['id']}&gespeichert=1');
     }
-    if (req.uri.path == '/mod/beispiel/report.php' && req.method == 'POST') return html('<html>Bericht</html>');
-    if (req.uri.path == '/course/modedit.php' && q.containsKey('update')) {
+    if (pfad == '/mod/beispiel/report.php' && req.method == 'POST') return html('<html>Bericht</html>');
+    if (pfad == '/course/modedit.php' && q.containsKey('update')) {
       final cmid = int.parse(q['update']!);
       final a = aktivitaeten[cmid];
-      if (a == null) return html(moodleSeite('<div class="errorbox">Ungültige Kursmodul-ID</div>', kurs: 1), status: 404);
+      if (a == null) return html(ganzeSeite('<div class="errorbox">Ungültige Kursmodul-ID</div>', kurs: 1), status: 404);
       return html(
-        moodleSeite(
+        ganzeSeite(
           formular[cmid] ??
               '<form action="modedit.php" method="post"><input type="hidden" name="course" value="${a.kurs}">'
                   '<input type="hidden" name="coursemodule" value="$cmid"><input name="name" value="Bericht"></form>',
@@ -252,16 +283,16 @@ class PluginTestMoodle {
         ),
       );
     }
-    if (req.uri.path == '/user/index.php') {
+    if (pfad == '/user/index.php') {
       final kurs = int.parse(q['id']!);
       final seite = teilnehmendenseite[kurs];
       if (seite == 'umleitung') return weiter('/user/index.php?id=$kurs');
-      if (seite == 'fehler') return html(moodleSeite('Fehler'), status: 500);
-      return html(seite ?? teilnehmendenseiteImDoppel(kurs, teilnehmende[kurs] ?? const []));
+      if (seite == 'fehler') return html(ganzeSeite('Fehler'), status: 500);
+      return html(seite ?? teilnehmendenseiteImDoppel(kurs, teilnehmende[kurs] ?? const [], basispfad: basispfad));
     }
     // Erfundene Seiten eines Plugins, das in einem Lauf über Zusatzadressen
     // liest (test/plugin_lauf_test.dart, Beispiel-Plugin).
-    if (req.uri.path == '/mod/beispiel/bericht.php') {
+    if (pfad == '/mod/beispiel/bericht.php') {
       if (q['warten'] == '1') await haltenBericht?.future;
       switch (q['umleitung']) {
         case '1':
@@ -274,15 +305,15 @@ class PluginTestMoodle {
           return weiter('/admin/index.php');
       }
       return html(
-        moodleSeite('<h3>Bericht</h3><p>Erika Mustermann: 3 Punkte</p><a href="?id=501&amp;sesskey=abc123">x</a>'),
+        ganzeSeite('<h3>Bericht</h3><p>Erika Mustermann: 3 Punkte</p><a href="?id=501&amp;sesskey=abc123">x</a>'),
       );
     }
     // Eine erfundene Datei eines Plugins, die es in einem Lauf über eine
     // Zusatzadresse herunterlädt (test/plugin_download_test.dart,
     // Beispiel-Plugin): mit einem Dateinamen, der einen Namen trägt, ohne
     // angekündigte Größe, mit Umleitung oder angehalten.
-    if (req.uri.path == '/mod/beispiel/export.php' ||
-        req.uri.path.startsWith('/pluginfile.php/950/mod_beispiel/export/')) {
+    if (pfad == '/mod/beispiel/export.php' ||
+        pfad.startsWith('/pluginfile.php/950/mod_beispiel/export/')) {
       if (q['warten'] == '1') await haltenBericht?.future;
       switch (q['umleitung']) {
         case '1':
@@ -312,30 +343,34 @@ class PluginTestMoodle {
       }
       return datei(List<int>.filled(exportGroesse, 0x61), ContentType('text', 'csv'));
     }
-    if (req.uri.path == '/mod/beispiel/fragment.php') return html('<div class="teil">Teil</div>');
-    if (req.uri.path == '/mod/beispiel/ohnehaupt.php') return html('<html><body><div>Kein Hauptbereich</div></body></html>');
-    if (req.uri.path == '/mod/beispiel/daten.php') {
+    // Dieselbe Art Datei im Kontext der Aktivität 502, mit festem Inhalt.
+    if (pfad.startsWith('/pluginfile.php/951/mod_beispiel/export/')) {
+      return datei(utf8.encode('Export 951'), ContentType('text', 'csv'));
+    }
+    if (pfad == '/mod/beispiel/fragment.php') return html('<div class="teil">Teil</div>');
+    if (pfad == '/mod/beispiel/ohnehaupt.php') return html('<html><body><div>Kein Hauptbereich</div></body></html>');
+    if (pfad == '/mod/beispiel/daten.php') {
       r.headers.contentType = ContentType.json;
       r.write('{"sesskey":"abc123","werte":[1,2]}');
       return r.close();
     }
     // Eine Seite ohne Hauptbereich und ein Stück HTML ohne Seite, beide auf
     // einer Adresse, die ein Plugin roh lesen darf.
-    if (req.uri.path == '/mod/learningmap/view.php' && q['id'] == '21') {
+    if (pfad == '/mod/learningmap/view.php' && q['id'] == '21') {
       return html('<html><body><div>ohne Hauptbereich</div></body></html>');
     }
-    if (req.uri.path == '/mod/learningmap/view.php' && q['id'] == '22') return html('<div>Teil</div>');
-    switch ((req.uri.path, q['id'] ?? q['pageid'] ?? q['courseid'])) {
+    if (pfad == '/mod/learningmap/view.php' && q['id'] == '22') return html('<div>Teil</div>');
+    switch ((pfad, q['id'] ?? q['pageid'] ?? q['courseid'])) {
       case ('/question/banks.php', _):
         r.cookies.add(Cookie('weiterer', 'keks-aus-moodle'));
         r.headers.set('X-Moodle-Intern', 'kopf-aus-moodle');
-        return html(moodleSeite('Fragensammlungen'));
+        return html(ganzeSeite('Fragensammlungen'));
       case ('/mod/wiki/view.php', '5'):
         return weiter('/mod/wiki/view.php?pageid=9');
       case ('/mod/wiki/view.php', '9'):
-        return html(moodleSeite('Wikiseite'));
+        return html(ganzeSeite('Wikiseite'));
       case ('/mod/learningmap/view.php', _):
-        return html(moodleSeite('Lernlandkarte'));
+        return html(ganzeSeite('Lernlandkarte'));
       case ('/mod/board/view.php', '13'):
         return weiter('/admin/index.php');
       case ('/mod/board/view.php', '14'):
@@ -863,4 +898,152 @@ void main() {
       expect(plugin.existsSync() ? plugin.listSync() : const [], isEmpty);
     });
   });
+
+  // moodleUri liest den Moodle-Pfad einer Antwort (ohne Basispfad, E40) und
+  // wirft nie: Ein unlesbarer Pfad ergibt null, und wer ihn braucht, lehnt ab.
+  test('moodleUri: Pfad und Query unverändert, ein unlesbarer Pfad ergibt null, ohne zu werfen', () {
+    Antwort antwort(String pfad) => Antwort(
+      200,
+      Uri.parse('https://moodle.schule.example/schule/mod/wiki/view.php?id=5'),
+      utf8.encode(''),
+      'text/html',
+      pfad: pfad,
+    );
+    final u = moodleUri(antwort('/mod/wiki/view.php?id=5&x=a%20b'));
+    expect(u, isNotNull);
+    expect(u!.hasScheme, isFalse);
+    expect(u.hasAuthority, isFalse);
+    expect(u.path, '/mod/wiki/view.php');
+    expect(u.query, 'id=5&x=a%20b');
+    expect(moodleUri(antwort('/mod/wiki/view.php'))!.hasQuery, isFalse);
+    expect(() => moodleUri(antwort('http://[::1')), returnsNormally);
+    expect(moodleUri(antwort('http://[::1')), isNull);
+  });
+
+  // Das Doppel selbst unter einem Basispfad (E40): Die App meldet sich an,
+  // und jede Anfrage, die es erreicht, trägt den Basispfad.
+  for (final basispfad in basispfade) {
+    group(unterBasispfad(basispfad), () {
+      test('Anmeldung am Doppel gelingt', () async {
+        final doppel = PluginTestMoodle(basispfad: basispfad);
+        await doppel.starten();
+        addTearDown(() => doppel.server.close(force: true));
+        final z = await MoodleZugang.fuerTest(
+          Protokoll(),
+          Uri.parse('${doppel.basis}$basispfad'),
+          benutzer: 'e.mustermann',
+          passwort: 'geheim',
+        );
+        expect(await z.sesskey(), 'abc123');
+        expect(doppel.eingeloggt, isTrue);
+        expect(doppel.angefragt, contains('POST $basispfad/login/index.php'));
+        expect(doppel.angefragt, everyElement(contains(' $basispfad/')));
+      });
+
+      // Ein Plugin nennt Moodle-Pfade ohne Basispfad; die Antwort nennt sie
+      // ebenso, das Netz trägt den Basispfad (E40).
+      group('Moodle-Pfade an der Plugin-Grenze', () {
+        setUp(() async {
+          await moodle.server.close(force: true);
+          moodle = PluginTestMoodle(basispfad: basispfad);
+          await moodle.starten();
+          zugang = await MoodleZugang.fuerTest(
+            protokoll,
+            Uri.parse('${moodle.basis}$basispfad'),
+            benutzer: 'e.mustermann',
+            passwort: 'geheim',
+          );
+          await zugang.sesskey();
+          protokoll.leeren();
+          moodle.angefragt.clear();
+        });
+
+        test('Lesen ohne Umleitung: Antwortfeld pfad ohne Basispfad', () async {
+          final a = aufruf();
+          final r = await lesen(a.token, '/question/banks.php?courseid=12');
+          expect(r.status, 200, reason: r.roh);
+          expect(r.json['pfad'], '/question/banks.php?courseid=12');
+          expect(r.json['text'], contains('Fragensammlungen'));
+          expect(moodle.angefragt, ['GET $basispfad/question/banks.php?courseid=12']);
+          expect(zeilen(), ['moodle: Plugin „Beispiel“: GET /question/banks.php?courseid=… → 200']);
+        });
+
+        test('Lesen mit Umleitung: Endziel und beide Protokollzeilen ohne Basispfad', () async {
+          final a = aufruf();
+          final r = await lesen(a.token, '/mod/wiki/view.php?id=5');
+          expect(r.status, 200, reason: r.roh);
+          expect(r.json['pfad'], '/mod/wiki/view.php?pageid=9');
+          expect(r.json['text'], '<section id="region-main" aria-label="Inhalt">Wikiseite</section>');
+          expect(moodle.angefragt, ['GET $basispfad/mod/wiki/view.php?id=5', 'GET $basispfad/mod/wiki/view.php?pageid=9']);
+          expect(zeilen(), [
+            'moodle: Plugin „Beispiel“: GET /mod/wiki/view.php?id=… → 303',
+            'moodle: Plugin „Beispiel“: GET /mod/wiki/view.php?pageid=… → 200',
+          ]);
+        });
+
+        test('Download: die Anfrage am Doppel trägt den Basispfad, das Protokoll nicht', () async {
+          final a = aufruf();
+          const pfad = '/pluginfile.php/55/mod_folder/content/0/blatt.pdf';
+          final r = await anAdresse(adresse.adresse, pfadMoodleDatei, {'pfad': pfad}, token: a.token);
+          expect(r.status, 200, reason: r.roh);
+          final ziel = p.join(wurzel.path, 'A', 'plugin-beispiel', 'blatt.pdf');
+          expect(r.json, {'datei': ziel, 'bytes': 2048});
+          expect(File(ziel).lengthSync(), 2048);
+          expect(moodle.angefragt, ['GET $basispfad$pfad']);
+          expect(zeilen(), ['moodle: Plugin „Beispiel“: GET $pfad → 200']);
+        });
+
+        test('Seite ohne Hauptbereich: 502, die Protokollzeile nennt den Skriptpfad ohne Basispfad', () async {
+          final a = aufruf();
+          final r = await lesen(a.token, '/mod/learningmap/view.php?id=21');
+          expect(r.status, 502, reason: r.roh);
+          expect(r.json, {'fehler': KeinHauptbereich.meldung});
+          expect(moodle.angefragt, ['GET $basispfad/mod/learningmap/view.php?id=21']);
+          expect(
+            zeilen().where((z) => z.startsWith('gesperrt:')).toList(),
+            ['gesperrt: Plugin „Beispiel“: Seite nicht geliefert (kein Hauptbereich): GET /mod/learningmap/view.php'],
+          );
+        });
+
+        test('ein Pfad mit dem Basispfad davor ist kein Moodle-Pfad: 403, Moodle sieht keinen Wiki-GET', () async {
+          final a = aufruf();
+          final r = await lesen(a.token, '/schule/mod/wiki/view.php?id=5');
+          expect(r.status, 403, reason: r.roh);
+          expect(moodle.angefragt.where((x) => x.contains('/mod/wiki/')), isEmpty);
+        });
+
+        test('eine volle Adresse der Instanz bleibt abgelehnt: 400, Moodle sieht nichts', () async {
+          final a = aufruf();
+          final r = await lesen(a.token, '${moodle.basis}$basispfad/mod/wiki/view.php?id=5');
+          expect(r.status, 400, reason: r.roh);
+          expect(moodle.angefragt, isEmpty);
+        });
+      });
+
+      // pluginAdresse liefert den Moodle-Pfad des Plugins, keine ganze Adresse
+      // (E40); die Instanz setzt erst der Moodle-Zugang davor.
+      group('pluginAdresse', () {
+        void moodlePfad(String pfad, {required bool mitQuery, String query = ''}) {
+          final u = pluginAdresse(pfad);
+          expect(u.hasScheme, isFalse, reason: '$u');
+          expect(u.hasAuthority, isFalse, reason: '$u');
+          expect(u.path, pfad.split('?').first);
+          expect(u.hasQuery, mitQuery);
+          if (mitQuery) expect(u.query, query);
+        }
+
+        test('mit Query: ohne Schema und Rechner, Pfad und Query unverändert', () {
+          moodlePfad('/mod/wiki/view.php?id=5&x=a%20b', mitQuery: true, query: 'id=5&x=a%20b');
+        });
+
+        test('mit leerer Query („?“): ohne Schema und Rechner, die leere Query bleibt', () {
+          moodlePfad('/mod/wiki/view.php?', mitQuery: true);
+        });
+
+        test('ohne Query: ohne Schema und Rechner, keine Query', () {
+          moodlePfad('/mod/wiki/view.php', mitQuery: false);
+        });
+      });
+    });
+  }
 }

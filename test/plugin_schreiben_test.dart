@@ -25,6 +25,7 @@ import 'package:moocp/protokoll.dart';
 import 'package:moocp/testschalter.dart';
 import 'package:path/path.dart' as p;
 
+import 'hilfen/basispfad.dart';
 import 'hilfen/plugin_adresse.dart';
 import 'plugin_moodle_test.dart' show PluginTestMoodle, sitzungsCookie;
 
@@ -739,4 +740,38 @@ void main() {
       expect(zusatzKennzeichnung('Beispiel', 2), contains('2 Schreibvorgänge'));
     });
   });
+
+  // Schreiben gegen ein Moodle unter einem Basispfad (E40): Das Plugin nennt
+  // den Moodle-Pfad ohne Basispfad und bekommt ihn ebenso zurück.
+  for (final basispfad in basispfade) {
+    group(unterBasispfad(basispfad), () {
+      group('Moodle-Pfade an der Plugin-Grenze', () {
+        setUp(() async {
+          await moodle.server.close(force: true);
+          moodle = PluginTestMoodle(basispfad: basispfad);
+          await moodle.starten();
+          zugang = await MoodleZugang.fuerTest(
+            protokoll,
+            Uri.parse('${moodle.basis}$basispfad'),
+            benutzer: 'e.mustermann',
+            passwort: 'geheim',
+          );
+          await zugang.sesskey();
+          protokoll.leeren();
+          moodle.angefragt.clear();
+          moodle.rumpfe.clear();
+        });
+
+        test('ohne Lauf: geschrieben, Antwortfeld pfad ist der Skriptpfad ohne Basispfad', () async {
+          final a = aufruf();
+          final r = await freigebenUndSchreiben(a.token, anfrage('/mod/beispiel/speichern.php?id=7'));
+          expect(r.status, 200, reason: r.roh);
+          expect(r.json['geschrieben'], true);
+          expect(r.json['pfad'], '/mod/beispiel/speichern.php');
+          expect(r.json['hinweis'], inhaltNurImLauf);
+          expect(posts(), ['POST $basispfad/mod/beispiel/speichern.php?id=7']);
+        });
+      });
+    });
+  }
 }

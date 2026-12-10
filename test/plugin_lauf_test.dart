@@ -16,16 +16,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/mcp/werkzeugquelle.dart';
 import 'package:moocp/plugin/datenschutz.dart' show DatenschutzAusgang, Datenschutzwarnung, protokollPlatzhalterName;
+import 'package:moocp/moodle/instanzadresse.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/plugin/adressmuster.dart';
 import 'package:moocp/plugin/app_adresse.dart';
 import 'package:moocp/plugin/beschreibung.dart';
 import 'package:moocp/plugin/lauf.dart';
 import 'package:moocp/plugin/moodle_lesen.dart';
+import 'package:moocp/plugin/moodle_schreiben.dart' show inhaltNurImLauf;
 import 'package:moocp/profil.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 
+import 'hilfen/basispfad.dart';
 import 'hilfen/plugin_adresse.dart';
 import 'plugin_moodle_test.dart';
 
@@ -90,9 +93,17 @@ class _Kontext implements AufrufKontext {
   String? get testDialogantworten => null;
 }
 
-/// Eine Antwort von Moodle für die Auswertung, ohne Netz.
-Antwort _seite(String pfad, String html, {int status = 200, String typ = 'text/html'}) =>
-    Antwort(status, Uri.parse('https://moodle.schule.example$pfad'), Uint8List.fromList(utf8.encode(html)), typ);
+/// Eine Antwort von Moodle für die Auswertung, ohne Netz. Mit [basispfad]
+/// wie vom Moodle-Zugang gebaut (E40): die volle Adresse mit dem Basispfad,
+/// dazu ausdrücklich der Moodle-Pfad [pfad] und die Instanz.
+Antwort _seite(String pfad, String html, {int status = 200, String typ = 'text/html', String? basispfad}) => Antwort(
+  status,
+  Uri.parse('https://moodle.schule.example${basispfad ?? ''}$pfad'),
+  Uint8List.fromList(utf8.encode(html)),
+  typ,
+  pfad: basispfad == null ? null : pfad,
+  instanz: basispfad == null ? null : Instanzadresse.ausEingabe('https://moodle.schule.example$basispfad'),
+);
 
 const _teilnehmendenpfad = '/user/index.php?id=12&perpage=5000&tifirst=&tilast=';
 
@@ -726,4 +737,139 @@ void main() {
       }
     });
   });
+
+  // Läufe gegen ein Moodle unter einem Basispfad (E40): Das Plugin nennt und
+  // bekommt Moodle-Pfade ohne Basispfad, das Netz trägt ihn.
+  for (final basispfad in basispfade) {
+    group(unterBasispfad(basispfad), () {
+      group('Moodle-Pfade an der Plugin-Grenze', () {
+        setUp(() async {
+          await moodle.server.close(force: true);
+          moodle = PluginTestMoodle(basispfad: basispfad);
+          await moodle.starten();
+          zugang = await MoodleZugang.fuerTest(
+            protokoll,
+            Uri.parse('${moodle.basis}$basispfad'),
+            benutzer: 'e.mustermann',
+            passwort: 'geheim',
+          );
+          await zugang.sesskey();
+          protokoll.leeren();
+          moodle.angefragt.clear();
+        });
+
+        /// Freigabe und Schreiben über die Zusatzadresse [pfad], wie ein Plugin.
+        Future<AdresseAntwort> schreiben(String token, String pfad) async {
+          final daten = {
+            'methode': 'POST',
+            'pfad': pfad,
+            'felder': [
+              {'name': 'notiz', 'wert': 'Hallo'},
+            ],
+          };
+          final f = await anAdresse(
+            adresse.adresse,
+            pfadZusatzFreigabe,
+            {...daten, 'titel': 'T', 'zusammenfassung': 'Z'},
+            token: token,
+          );
+          return anAdresse(adresse.adresse, pfadZusatzSchreiben, {...daten, 'kennung': f.json['kennung']}, token: token);
+        }
+
+        test('der Beginn ermittelt den Kurs', () async {
+          final a = aufruf();
+          final r = await beginnen(a.token, 501);
+          expect(r.status, 200, reason: r.roh);
+          expect(r.json, {'kurs': 12});
+          expect(moodle.angefragt, [
+            'GET $basispfad/course/modedit.php?update=501',
+            'GET $basispfad$_teilnehmendenpfad',
+          ]);
+        });
+
+        test('kursAusFormular mit einer Antwort, wie der Moodle-Zugang sie baut', () {
+          final formular = _seite(
+            '/course/modedit.php?update=501',
+            moodleSeite(
+              '<form><input type="hidden" name="course" value="12"><input type="hidden" name="coursemodule" value="501"></form>',
+              kontext: 950,
+              basispfad: basispfad,
+            ),
+            basispfad: basispfad,
+          );
+          expect(kursAusFormular(formular, 501), (kurs: 12, modulkontext: 950));
+        });
+
+        test('teilnehmendeAuswerten mit einer Antwort, wie der Moodle-Zugang sie baut', () {
+          final seite = _seite(
+            _teilnehmendenpfad,
+            teilnehmendenseiteImDoppel(12, teilnehmendeKurs12, basispfad: basispfad),
+            basispfad: basispfad,
+          );
+          final t = teilnehmendeAuswerten(seite, 12);
+          expect(t.namen, ['Erika Mustermann', 'Max Mustermann', 'Lieschen Müller', lehrkraftImDoppel]);
+          expect(t.kurskontext, 812);
+        });
+
+        test('im Lauf über eine Zusatzadresse „lesen“: Antwortfeld pfad und Protokoll ohne Basispfad', () async {
+          final a = await imLauf();
+          moodle.angefragt.clear();
+          protokoll.leeren();
+          final r = await lesen(a.token, '/mod/beispiel/bericht.php?id=501');
+          expect(r.status, 200, reason: r.roh);
+          expect(r.json['status'], 200);
+          expect(r.json['pfad'], '/mod/beispiel/bericht.php?id=501');
+          expect(r.json['text'], contains('<h3>Bericht</h3>'));
+          expect(moodle.angefragt, ['GET $basispfad/mod/beispiel/bericht.php?id=501']);
+          expect(zeilen(), ['moodle: Plugin „Beispiel“, Zusatzadresse: GET /mod/beispiel/bericht.php?id=… → 200']);
+        });
+
+        test('nach dem Schreiben im Lauf: Umleitung auf eine Zusatzadresse „lesen“, die passt, mit Inhalt', () async {
+          final a = await imLauf();
+          moodle.angefragt.clear();
+          final r = await schreiben(a.token, '/mod/beispiel/speichern.php?id=40');
+          expect(r.status, 200, reason: r.roh);
+          expect(r.json['geschrieben'], true);
+          expect(r.json['status'], 200);
+          expect(r.json['pfad'], '/mod/beispiel/bericht.php?id=501');
+          expect(r.json.containsKey('umleitungNichtGelesen'), isFalse);
+          expect(r.json['text'], contains('<h3>Bericht</h3>'));
+          expect(moodle.angefragt, contains('GET $basispfad/mod/beispiel/bericht.php?id=501'));
+        });
+
+        test('nach dem Schreiben im Lauf: Umleitung auf eine andere Aktivität, ohne Inhalt', () async {
+          final a = await imLauf();
+          final r = await schreiben(a.token, '/mod/beispiel/speichern.php?id=41');
+          expect(r.status, 200, reason: r.roh);
+          expect(r.json['geschrieben'], true);
+          expect(r.json.containsKey('text'), isFalse);
+          expect(r.json['umleitungNichtGelesen'], contains('andere Aktivität'));
+          expect(moodle.angefragt, isNot(contains('GET $basispfad/mod/beispiel/bericht.php?id=777')));
+        });
+
+        test('nach dem Schreiben im Lauf: Umleitung auf eine Datei im Kontext der Aktivität, mit Inhalt', () async {
+          final a = await imLauf();
+          moodle.angefragt.clear();
+          final r = await schreiben(a.token, '/mod/beispiel/speichern.php?id=42');
+          expect(r.status, 200, reason: r.roh);
+          expect(r.json['geschrieben'], true);
+          expect(moodle.angefragt, contains('GET $basispfad/pluginfile.php/950/mod_beispiel/export/0/a.csv'));
+          expect(r.json['status'], 200);
+          expect(r.json['text'], 'a' * exportGroesse);
+        });
+
+        test('nach dem Schreiben im Lauf: Umleitung auf eine Datei einer anderen Aktivität, ohne Inhalt', () async {
+          final a = await imLauf();
+          moodle.angefragt.clear();
+          final r = await schreiben(a.token, '/mod/beispiel/speichern.php?id=43');
+          expect(r.status, 200, reason: r.roh);
+          expect(r.json['geschrieben'], true);
+          expect(moodle.angefragt, contains('GET $basispfad/pluginfile.php/951/mod_beispiel/export/0/a.csv'));
+          expect(r.json['status'], 200);
+          expect(r.json.containsKey('text'), isFalse);
+          expect(r.json['hinweis'], inhaltNurImLauf);
+        });
+      });
+    });
+  }
 }

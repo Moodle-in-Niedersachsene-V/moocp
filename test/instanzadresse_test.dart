@@ -56,15 +56,26 @@ const _formulardateien = [
 final RegExp _antwortadresse = RegExp(
     r'\b[Aa]dresse\s*\)?\s*[!?]?\.\s*(?:resolve(?:Uri)?\s*\(|path\b)|\bseite\s*[!?]?\.\s*resolve(?:Uri)?\s*\(');
 
-/// Die Zeilen von [quelltext] mit Treffern außerhalb von Kommentaren und
-/// Zeichenketten; die Zeile wie im Quelltext, damit Ausnahmen ihren Text sehen.
-List<({int nr, String zeile})> _antwortadressen(String quelltext) {
+/// [_antwortadresse] und dazu die Adresse einer Antwort als Argument oder
+/// Wert (`r.adresse`, `ende.adresse`, `antwort.adresse`, `seite.adresse`, ohne
+/// folgendes `.path` oder `resolve`): Wer mit ihr vergleicht oder sie
+/// weiterreicht, sieht den Basispfad der Instanz mit (E40). Gemeint ist der
+/// Moodle-Pfad der Antwort.
+final RegExp _antwortadresseMitArgument = RegExp(
+  '${_antwortadresse.pattern}|'
+  r'\b(?:r|ende|antwort|seite)\s*[!?]?\.\s*adresse\b(?!\s*[!?]?\.\s*(?:path\b|resolve))',
+);
+
+/// Die Zeilen von [quelltext] mit Treffern von [muster] (sonst
+/// [_antwortadresse]) außerhalb von Kommentaren und Zeichenketten; die Zeile
+/// wie im Quelltext, damit Ausnahmen ihren Text sehen.
+List<({int nr, String zeile})> _antwortadressen(String quelltext, {RegExp? muster}) {
   final code = nurCode(quelltext);
   final zeilen = quelltext.split('\n');
   int zeilennummer(int stelle) => '\n'.allMatches(code.substring(0, stelle)).length + 1;
   // Je Zeile ein Treffer, auch wenn sie das Muster zweimal enthält.
   return [
-    for (final nr in {for (final m in _antwortadresse.allMatches(code)) zeilennummer(m.start)})
+    for (final nr in {for (final m in (muster ?? _antwortadresse).allMatches(code)) zeilennummer(m.start)})
       (nr: nr, zeile: zeilen[nr - 1].trim()),
   ];
 }
@@ -73,6 +84,48 @@ List<({int nr, String zeile})> _antwortadressen(String quelltext) {
 const _ausnahmen = [
   (datei: 'wiki.dart', ausschnitt: "liste.adresse.resolve('view.php')", grund: 'nur Vergleich, nichts wird gesendet'),
   (datei: 'wiki.dart', ausschnitt: 'liste.adresse.resolveUri(href)', grund: 'nur Vergleich, nichts wird gesendet'),
+];
+
+/// Erlaubte Treffer von [_antwortadresseMitArgument] in lib/: Datei,
+/// Ausschnitt der Zeile, Grund. Höchstens zehn, jede genau einmal verwendet.
+const _ausnahmenLib = [
+  (datei: 'lib/moodle/wiki.dart', ausschnitt: "liste.adresse.resolve('view.php')", grund: 'nur Vergleich, nichts wird gesendet'),
+  (datei: 'lib/moodle/wiki.dart', ausschnitt: 'liste.adresse.resolveUri(href)', grund: 'nur Vergleich, nichts wird gesendet'),
+  (
+    datei: 'lib/moodle/moodle_zugang.dart',
+    ausschnitt: 'pfad = pfad ?? (adresse.hasQuery',
+    grund: 'Fallback des Konstruktors von Antwort',
+  ),
+  (
+    datei: 'lib/moodle/moodle_zugang.dart',
+    ausschnitt: 'ziel = r.adresse.resolve(ort)',
+    grund: 'SSO/Anmeldeseite, bei den Maintainern (#197)',
+  ),
+  (
+    datei: 'lib/moodle/moodle_zugang.dart',
+    ausschnitt: 'Anmeldeseite.ausUmleitung(r.adresse, ziel)',
+    grund: 'SSO/Anmeldeseite, bei den Maintainern (#197)',
+  ),
+  (
+    datei: 'lib/moodle/moodle_zugang.dart',
+    ausschnitt: 'Anmeldeseite.ausText(r.adresse, r.text)',
+    grund: 'SSO/Anmeldeseite, bei den Maintainern (#197)',
+  ),
+  (
+    datei: 'lib/moodle/moodle_zugang.dart',
+    ausschnitt: 'Anmeldeseite.ausText(seite.adresse, seite.text)',
+    grund: 'SSO/Anmeldeseite, bei den Maintainern (#197)',
+  ),
+  (
+    datei: 'lib/moodle/anmeldeseite.dart',
+    ausschnitt: 'ziel = seite.resolve(href)',
+    grund: 'SSO/Anmeldeseite, bei den Maintainern (#197)',
+  ),
+  (
+    datei: 'lib/moodle/wiederherstellung.dart',
+    ausschnitt: 'moodle.umleitungsziel(r) ?? r.adresse',
+    grund: 'Nebenfund, eigenes Issue',
+  ),
 ];
 
 void main() {
@@ -557,7 +610,13 @@ final k = datei.resolveSymbolicLinks();
 final l = r.adresse.pathSegments;
 final m2 = basis.resolve('/x'); // seite.resolve(a)
 ''';
+      // Das alte Muster übergeht r.adresse.pathSegments (Zeile 15).
       expect(_antwortadressen(beispiel).map((t) => t.nr), [1, 2, 3, 4, 5, 6, 12, 13]);
+      // Mit Argument trifft die Suche auch r.adresse.pathSegments (Zeile 15).
+      expect(
+        _antwortadressen(beispiel, muster: _antwortadresseMitArgument).map((t) => t.nr),
+        [1, 2, 3, 4, 5, 6, 12, 13, 15],
+      );
     });
 
     test('die Suche übergeht den Text von Zeichenketten, nicht aber den Code darin', () {
@@ -610,6 +669,28 @@ final c = r.adresse.path;
       }
       expect(befunde, isEmpty, reason: 'Ziele über aktionsPfad bilden (E40)');
       for (final (i, a) in _ausnahmen.indexed) {
+        expect(genutzt[i], 1, reason: 'Ausnahme ${a.datei}: ${a.ausschnitt} (${a.grund})');
+      }
+    });
+
+    test('nirgends in lib/ die Adresse einer Antwort statt ihres Moodle-Pfads', () {
+      expect(_ausnahmenLib.length, lessThanOrEqualTo(10));
+      final befunde = <String>[];
+      final genutzt = List.filled(_ausnahmenLib.length, 0);
+      for (final datei in Directory('lib').listSync(recursive: true).whereType<File>()) {
+        if (!datei.path.endsWith('.dart')) continue;
+        final name = datei.path.replaceAll(r'\', '/');
+        for (final t in _antwortadressen(datei.readAsStringSync(), muster: _antwortadresseMitArgument)) {
+          final i = _ausnahmenLib.indexWhere((a) => a.datei == name && t.zeile.contains(a.ausschnitt));
+          if (i < 0) {
+            befunde.add('$name:${t.nr}: ${t.zeile}');
+          } else {
+            genutzt[i]++;
+          }
+        }
+      }
+      expect(befunde, isEmpty, reason: 'den Moodle-Pfad der Antwort nehmen, nicht ihre Adresse (E40)');
+      for (final (i, a) in _ausnahmenLib.indexed) {
         expect(genutzt[i], 1, reason: 'Ausnahme ${a.datei}: ${a.ausschnitt} (${a.grund})');
       }
     });

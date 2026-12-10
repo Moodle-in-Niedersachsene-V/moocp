@@ -32,6 +32,7 @@ import 'package:html/parser.dart' as html_parser;
 import '../moodle/formular_lesen.dart' show Seitenangaben;
 import '../moodle/moodle_zugang.dart';
 import 'adressmuster.dart';
+import 'moodle_lesen.dart' show moodleUri;
 import 'namenssperre.dart';
 
 /// Warum ein Lauf nicht beginnen kann, als deutscher Satz ohne Namen und
@@ -132,7 +133,7 @@ Future<LaufBeginn> laufVorbereiten(MoodleZugang moodle, int cmid) async {
 /// beide). Dazu der Kontext der Aktivität aus `M.cfg` (`contextid`); fehlt er,
 /// bleibt er unbekannt. Wirft [LaufFehler].
 ({int kurs, int? modulkontext}) kursAusFormular(Antwort r, int cmid) {
-  if (r.status != 200 || r.adresse.path != '/course/modedit.php' || r.inhaltstyp != 'text/html') {
+  if (r.status != 200 || moodleUri(r)?.path != '/course/modedit.php' || r.inhaltstyp != 'text/html') {
     throw LaufFehler(
       'Der Kurs der Aktivität ließ sich nicht ermitteln: Ihr Bearbeitungsformular ist nicht abrufbar '
       '(HTTP ${r.status}). Gibt es die Aktivität, und darf das angemeldete Konto sie bearbeiten?',
@@ -197,7 +198,7 @@ int? _zahl(String? s) => s != null && RegExp(r'^[1-9]\d{0,9}$').hasMatch(s) ? in
 /// ohne Buchstaben, ein Kürzel, dessen Name nicht zum Link passt. Ein Kurs ohne
 /// Teilnehmende (Gesamtzahl 0, keine Person auf der Seite) ist kein Fehler.
 ({List<String> namen, int? kurskontext}) teilnehmendeAuswerten(Antwort r, int kurs) {
-  if (r.status != 200 || r.adresse.path != '/user/index.php' || r.inhaltstyp != 'text/html') {
+  if (r.status != 200 || moodleUri(r)?.path != '/user/index.php' || r.inhaltstyp != 'text/html') {
     throw LaufFehler('Die Teilnehmendenseite des Kurses ist nicht abrufbar (HTTP ${r.status}).');
   }
   final text = r.text;

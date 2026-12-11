@@ -26,6 +26,7 @@
 
 ### 🐛 Fehlerbehebungen
 - Sichern und Übertragen: Die Auswahl bricht in Abschnitten mit Unterabschnitten nicht mehr ab; ein gewählter Unterabschnitt kommt samt Inhalt mit.
+- Boards: Wird an einer Notiz nur der Titel oder nur der Inhalt geändert, bleiben das andere Feld und der Anhang erhalten.
 - Fragen: Die Rundlaufprobe meldet nach dem Import weniger falsche Abweichungen, besonders bei STACK.
 - Sichern: Fragensammlungen lassen sich sichern, allein oder in einer Auswahl, und Kurse mit Fragensammlung lassen sich wieder ganz sichern.
 - Bildergalerien, Gruppenwahlen und Collabora: Voraussetzungen bestehender Aktivitäten lassen sich setzen, ändern und entfernen.
@@ -36,6 +37,7 @@
 - STACK: Kommen weniger Varianten dazu als verlangt oder nicht die verlangte, gilt das nicht mehr als bestätigt.
 - Tests: Abweichende Punkte oder Seitenaufteilungen werden nicht mehr als bestätigt gemeldet.
 - Wiki: Eine Löschung gilt erst nach Prüfung der Seitenliste als bestätigt. Eine eindeutige Ablehnung durch Moodle sperrt das Wiki nicht.
+- Fragensammlungen: Weist Moodle das Umbenennen oder Verschieben einer Kategorie ab, oder wurde es gar nicht erst abgeschickt, bleibt die Kategorie nicht mehr gesperrt.
 - Sperren: Nach dem Aufheben einer Sperre meldet der Status nicht mehr fälschlich „nicht gespeichert“.
 - Plugins: Die Werkzeuge eines Entwicklungs-Plugins kommen wieder bei den KI-Werkzeugen an.
 - Gruppenwahl: Beschreibungstexte bestehender Aktivitäten lassen sich wieder ändern; Obergrenzen lassen sich je Gruppe oder für alle ausgewählten Gruppen setzen.

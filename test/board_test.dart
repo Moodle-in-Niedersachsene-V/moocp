@@ -52,6 +52,31 @@ void main() {
     });
   });
 
+  group('Board: Rückleseprobe von notiz_aendern', () {
+    final vorher = [
+      BoardSpalte(1, 'ZZ Ideen', false, 1, [(11, 'ZZ Start', '<p>Erster Gedanke</p>')]),
+    ];
+    List<BoardSpalte> mit(String titel, String inhalt) => [
+          BoardSpalte(1, 'ZZ Ideen', false, 1, [(11, titel, inhalt)])
+        ];
+
+    test('ein nicht genanntes Feld muss unverändert sein', () {
+      final probe = boardPruefen([
+        {'art': 'notiz_aendern', 'notiz': 11, 'inhalt': 'Neuer Gedanke'},
+      ], vorher, mit('ZZ Anders', '<p>Neuer Gedanke</p>'));
+      expect(probe.abweichend, ['Notiz 11: Titel hat sich geändert, obwohl nicht genannt']);
+    });
+
+    test('mehrere Aktionen an einer Notiz zählen zusammen', () {
+      final probe = boardPruefen([
+        {'art': 'notiz_aendern', 'notiz': 11, 'titel': 'ZZ Neu'},
+        {'art': 'notiz_aendern', 'notiz': 11, 'inhalt': 'Neuer Gedanke'},
+      ], vorher, mit('ZZ Start', '<p>Neuer Gedanke</p>'));
+      expect(probe.gesamt, 1);
+      expect(probe.abweichend, ['Notiz 11 zeigt nicht den neuen Text']);
+    });
+  });
+
   group('Kanban: Rückleseprobe', () {
     KanbanKarte karte(int id, String titel, int spalte, [String beschreibung = '']) =>
         KanbanKarte(id, titel, spalte, beschreibung, false, false);

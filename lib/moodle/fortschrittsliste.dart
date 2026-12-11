@@ -196,6 +196,18 @@ List<MapEntry<String, String>> _datumFelder(Map<String, Object?> a, {required bo
 final _isoMuster = RegExp(r'^\d{4}-\d{2}-\d{2}$');
 bool _istIsoDatum(String? s) => s != null && _isoMuster.hasMatch(s);
 
+final _schemaMuster = RegExp(r'^[a-zA-Z][a-zA-Z0-9+.-]*://');
+
+/// Normiert einen Link wie `mod_checklist::validate_links`: trimmt Leerraum,
+/// liefert `null` bei leerem Wert und stellt `http://` voran, wenn kein
+/// Schema (`scheme://`) angegeben ist.
+String? linkNormalisieren(String? roh) {
+  final s = roh?.trim() ?? '';
+  if (s.isEmpty) return null;
+  if (_schemaMuster.hasMatch(s)) return s;
+  return 'http://$s';
+}
+
 typedef EintragsFormular = ({String displaytext, String? faellig});
 
 /// Liest den exakten Rohtext (`displaytext`) und das sprachunabhängige
@@ -315,9 +327,12 @@ List<Eintrag> eintraegeAuswerten(String seite) {
     final link = linkEl?.attributes['href'];
     final neuesFenster = linkEl?.attributes['target'] == '_blank';
     final hatKurslink = linkEl != null &&
-        RegExp(r'/course/view\.php\?id=\d+$').hasMatch(link ?? '') &&
+        RegExp(r'/course/view\.php\?id=\d+(?:$|&)').hasMatch(link ?? '') &&
+        !neuesFenster &&
         !linkEl.innerHtml.contains('follow_link') &&
-        (linkEl.innerHtml.contains('i/course') || linkEl.innerHtml.contains('fa-graduation-cap'));
+        (linkEl.innerHtml.contains('i/course') ||
+            linkEl.innerHtml.contains('fa-graduation-cap') ||
+            linkEl.querySelector('img, i, svg') != null);
     final hatGruppierung = z.querySelector('.checklist-groupingname') != null;
     final faellig = datumAusAnzeige(z.querySelector('.checklist-itemdue, .checklist-itemoverdue')?.text);
     // Jede Stufe ist ein weiteres <ol class="checklist"> um das <li>; das
@@ -615,6 +630,8 @@ Future<String> fortschrittslisteAendern(MoodleZugang moodle, Freigaben freigaben
         final tiefe = ((a['tiefe'] as num?)?.toInt() ?? 0).clamp(0, hoechstens);
         final datum = a.containsKey('faellig') ? _faelligPruefen(a['faellig']) : null;
         final datumFelder = _datumFelder(a, istNeu: true);
+        final rohLink = '${a['link'] ?? ''}'.trim();
+        final sollLink = linkNormalisieren(rohLink);
         return () async {
           final (antwort, nach) = await _sendenUndLesen(
               moodle,
@@ -625,7 +642,7 @@ Future<String> fortschrittslisteAendern(MoodleZugang moodle, Freigaben freigaben
                     const MapEntry('action', 'additem'),
                     MapEntry('indent', '$tiefe'),
                     MapEntry('displaytext', '${a['text']}'),
-                    MapEntry('linkurl', '${a['link'] ?? ''}'),
+                    MapEntry('linkurl', rohLink),
                     ...datumFelder,
                     const MapEntry('additem', '1'),
                   ]));
@@ -640,12 +657,17 @@ Future<String> fortschrittslisteAendern(MoodleZugang moodle, Freigaben freigaben
             tatsaechlichFaellig = nachFormular.faellig;
           }
           final faelligOk = datum == null || (neu.length == 1 && tatsaechlichFaellig == datum.iso);
-          final ok = neu.length == 1 && faelligOk;
+          final linkOk = neu.length == 1 && neu.single.link == sollLink;
+          final ok = neu.length == 1 && faelligOk && linkOk;
+          final abweichungen = <String>[
+            if (!faelligOk) 'Fälligkeitsdatum abweichend (${tatsaechlichFaellig ?? 'keines'} statt ${datum.iso})',
+            if (neu.length == 1 && !linkOk) 'Link abweichend (${neu.single.link ?? 'keiner'} statt ${sollLink ?? 'keiner'})',
+          ];
           final hinweis = neu.length != 1
               ? 'NICHT eindeutig angekommen'
-              : faelligOk
+              : ok
                   ? 'id ${neu.single.id}, Tiefe ${neu.single.tiefe}${datum == null ? '' : ', fällig ${datum.iso}'}'
-                  : 'id ${neu.single.id}, Fälligkeitsdatum abweichend (${tatsaechlichFaellig ?? 'keines'} statt ${datum.iso})';
+                  : 'id ${neu.single.id}, ${abweichungen.join('; ')}';
           urteil(ok, 'Neu „${a['text']}": $hinweis', antwort, jetzt, nach);
           aktion.teilweise = true;
           // Die Art setzt Moodle nicht beim Anlegen, sondern über dieselbe
@@ -670,8 +692,10 @@ Future<String> fortschrittslisteAendern(MoodleZugang moodle, Freigaben freigaben
         final vorherFormular =
             brauchtVorherFormular ? await _eintragsFormularLesen(moodle, cmid, s, alt.id) : null;
         final neuText = ohneText ? vorherFormular!.displaytext : _aendernText(alt, a);
-        final neuLink = a.containsKey('link') ? '${a['link'] ?? ''}' : alt.link ?? '';
-        final sollNeuesFenster = alt.neuesFenster && neuLink.isNotEmpty;
+        final hatLink = a.containsKey('link');
+        final neuLink = (hatLink ? '${a['link'] ?? ''}' : alt.link ?? '').trim();
+        final sollLink = hatLink ? linkNormalisieren(neuLink) : alt.link;
+        final sollNeuesFenster = alt.neuesFenster && sollLink != null;
         final datumFelder = _datumFelder(a, istNeu: false);
         final sollFaellig = a.containsKey('faellig')
             ? _faelligPruefen(a['faellig'])?.iso
@@ -704,10 +728,29 @@ Future<String> fortschrittslisteAendern(MoodleZugang moodle, Freigaben freigaben
           final faelligOk = danach != null &&
               (danach.faellig == sollFaellig ||
                   (nachFormular != null && nachFormular.faellig == sollFaellig));
-          final linkOk = danach != null && danach.link == (neuLink.isEmpty ? null : neuLink);
+          final linkOk = danach != null && danach.link == sollLink;
           final fensterOk = danach != null && danach.neuesFenster == sollNeuesFenster;
-          final ok = textOk && faelligOk && linkOk && fensterOk;
-          urteil(ok, 'Eintrag ${alt.id}: ${ok ? 'geändert' : 'NICHT wie gewünscht'}', antwort, jetzt, nach);
+          final abweichungen = <String>[
+            if (danach == null)
+              'Eintrag nicht mehr vorhanden'
+            else ...[
+              if (!textOk)
+                'Text abweichend (${ohneText ? nachFormular!.displaytext : danach.text} statt ${ohneText ? neuText : nameNormal(neuText)})',
+              if (!faelligOk)
+                'Fälligkeitsdatum abweichend (${nachFormular?.faellig ?? danach.faellig ?? 'keines'} statt ${sollFaellig ?? 'keines'})',
+              if (!linkOk) 'Link abweichend (${danach.link ?? 'keiner'} statt ${sollLink ?? 'keiner'})',
+              if (!fensterOk)
+                'Neues Fenster abweichend (${danach.neuesFenster ? 'ja' : 'nein'} statt ${sollNeuesFenster ? 'ja' : 'nein'})',
+            ],
+          ];
+          final ok = abweichungen.isEmpty;
+          urteil(
+            ok,
+            'Eintrag ${alt.id}: ${ok ? 'geändert' : 'NICHT wie gewünscht (${abweichungen.join('; ')})'}',
+            antwort,
+            jetzt,
+            nach,
+          );
         };
       case 'block_verschieben':
         if (gelesen.hatAutomatische) {
@@ -883,8 +926,9 @@ Future<String> fortschrittslisteAendern(MoodleZugang moodle, Freigaben freigaben
               'neu' => () {
                   final d = a.containsKey('faellig') ? _faelligPruefen(a['faellig']) : null;
                   final z = _neuerZustand(a);
+                  final linkText = '${a['link'] ?? ''}'.trim();
                   return 'Neuer Eintrag „${a['text']}"'
-                      '${a['link'] == null ? '' : ' mit Link ${a['link']}'}'
+                      '${linkText.isEmpty ? '' : ' mit Link $linkText'}'
                       '${d == null ? '' : ' (fällig ${d.iso})'}'
                       '${z == null ? '' : ' ($z)'}';
                 }(),

@@ -91,13 +91,26 @@ class FortschrittslisteDoppel extends MoodleDoppel {
         return '${jahr.toString().padLeft(4, '0')}-${monat.toString().padLeft(2, '0')}-${tag.toString().padLeft(2, '0')}';
       }
 
+      String moodleLink(String? roh) {
+        final s = roh?.trim() ?? '';
+        if (s.isEmpty) return '';
+        // Simuliert PARAM_URL + mod_checklist::validate_links: ungültige Links
+        // (Leerzeichen oder unzulässige Schemata wie javascript:) verwirft Moodle
+        // still; fehlendem Schema stellt es http:// voran.
+        if (RegExp(r'\s').hasMatch(s)) return '';
+        final schema = RegExp(r'^([a-zA-Z][a-zA-Z0-9+.-]*):').firstMatch(s)?.group(1)?.toLowerCase();
+        if (schema != null && !s.contains('://')) return '';
+        if (schema != null && !const {'http', 'https', 'ftp'}.contains(schema)) return '';
+        return schema == null ? 'http://$s' : s;
+      }
+
       if (wert('additem') != null) {
         eintraege.add((
           id: _naechste++,
           text: wert('displaytext')!,
           zustand: 'pflicht',
           tiefe: int.parse(wert('indent')!),
-          link: wert('linkurl')!,
+          link: moodleLink(wert('linkurl')),
           faellig: editdates ? gelesenesDatum() : null,
         ));
       } else {
@@ -110,10 +123,11 @@ class FortschrittslisteDoppel extends MoodleDoppel {
             hatGruppierung: false,
           );
         }
+        final gespeicherterLink = moodleLink(wert('linkurl'));
         if (editdates) {
-          aendern(id, text: wert('displaytext'), link: wert('linkurl'), faellig: gelesenesDatum(), faelligSetzen: true);
+          aendern(id, text: wert('displaytext'), link: gespeicherterLink, faellig: gelesenesDatum(), faelligSetzen: true);
         } else {
-          aendern(id, text: wert('displaytext'), link: wert('linkurl'));
+          aendern(id, text: wert('displaytext'), link: gespeicherterLink);
         }
       }
     }, zeigtSeite: true);

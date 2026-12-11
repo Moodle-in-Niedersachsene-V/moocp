@@ -20,6 +20,7 @@
 ### 🔧 Verbesserungen
 - Wiki, Bücher, Boards, Kanban-Boards, Gruppierungen, Fortschrittslisten und Tests: Scheitert einer von mehreren Schreibschritten, nennt die Antwort, was ausgeführt wurde und was jetzt in Moodle steht. Bei Fortschrittslisten stoppt der Auftrag bei der ersten Abweichung.
 - Kurse, Aktivitäten, Fragen und Tests: Verweigert Moodle dem in moocp angemeldeten Konto den Zugriff, nennt die Meldung jetzt das als Grund, mit dem Hinweis auf ein anderes Konto im Browser, statt einer falschen Ursache.
+- Sichtbarkeit, Fragen und Aktivitäten anlegen: Klarere Meldungen bei Aktivitäten in verborgenen Abschnitten, bei Auswahlfeldern mit Groß-/Kleinschreibung in Fragen und bei fehlenden Moodle-Plugins.
 - Fragen: Beim Planen von Rechenaufgaben fragt Claude, ob Ergebnisse mit Vorsilbe (mA statt 0,07 A) stehen und ob Sie die Rundung vorschreiben oder Claude sie vorschlägt.
 - Bedienung: Scrollbare Bereiche in App und Installer zeigen ihre Bildlaufleisten dauerhaft an.
 - Sicherungen: Bricht die Sicherung eines ganzen Kurses ab, weil Moodle andere Aktivitäten zur Auswahl stellt als die Kursübersicht, nennt die Meldung die abweichenden Aktivitäten.

@@ -362,6 +362,7 @@ Future<Formular> formularHolen(
   MoodleZugang moodle,
   String adresse, {
   String? mitFeld,
+  String? bei404,
 }) async {
   final r = await moodle.lesen(adresse);
   // Erst der Status: Eine Fehlerseite trägt eigene Formulare -- etwa den
@@ -369,6 +370,7 @@ Future<Formular> formularHolen(
   // davon abgeschickt, und die Meldung zeigte auf eine ganz andere Adresse
   // als die, die fehlte.
   if (r.status != 200) {
+    if (r.status == 404 && bei404 != null) throw MoodleFehler(bei404);
     throw MoodleFehler(
       'Moodle liefert für $adresse HTTP ${r.status} statt der Seite. Gibt es das '
       'Ziel, ist es für diesen Zweck die richtige Adresse, und darf das in moocp '
@@ -1066,6 +1068,10 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
       moodle,
       '/course/modedit.php?add=$typ&type=&course=$kurs'
       '&section=${istSammlung ? 0 : abschnitt.nummer}&return=0&sr=0',
+      bei404: 'Moodle liefert beim Anlegen von ${typName(typ)} („$typ") HTTP 404. '
+          'Wahrscheinlich ist diese Aktivitätsart (Moodle-Plugin „mod_$typ") auf dieser Moodle-Instanz '
+          'nicht installiert oder abgeschaltet, oder sie darf in diesem Kurs nicht angelegt werden. '
+          'Nichts angelegt.',
     );
     if (typ == 'learningmap' &&
         (f.modul != typ || f.kurs != kurs ||

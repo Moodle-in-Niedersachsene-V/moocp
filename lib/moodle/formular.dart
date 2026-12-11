@@ -248,15 +248,27 @@ List<dom.Element> _gleichnamigeOptionen(dom.Element select, String text) => [
 bool _mehrdeutig(List<dom.Element> treffer) =>
     treffer.map((o) => o.attributes['value'] ?? _text(o)).toSet().length > 1;
 
+/// Wie [_gleichnamigeOptionen], zieht aber genau einen exakten Treffer
+/// (mit gleicher Groß-/Kleinschreibung) vor -- etwa „a., b., c., ..." neben
+/// „A., B., C., ..." bei „Antworten nummerieren?".
+List<dom.Element> _eindeutigeTreffer(dom.Element select, String text) {
+  final nachText = _gleichnamigeOptionen(select, text);
+  if (!_mehrdeutig(nachText)) return nachText;
+  final exakt = nachText.where((o) => _text(o) == text.trim()).toList();
+  return exakt.length == 1 ? exakt : nachText;
+}
+
 /// Auswahlfelder, deren gerade gewählter Anzeigetext auf mehrere Optionen mit
-/// verschiedenem Wert passt: einstellungen.json zeigt nur den Text, ändern
-/// bricht bei einem solchen Text ab. Jeder Eintrag nennt Beschriftung und Schlüssel.
+/// verschiedenem Wert passt (auch bei exakter Groß-/Kleinschreibung):
+/// einstellungen.json zeigt nur den Text; andere Felder lassen sich mit
+/// aendern normal ändern, eine Änderung dieses Felds per Anzeigetext bricht ab.
+/// Jeder Eintrag nennt Beschriftung und Schlüssel.
 List<String> mehrdeutigeAuswahlfelder(dom.Element form) => [
       for (final z in _zeilen(form))
         for (final e in z.steuer)
           if (e.localName == 'select' &&
               !e.attributes.containsKey('multiple') &&
-              _mehrdeutig(_gleichnamigeOptionen(e, steuerWert(e))))
+              _mehrdeutig(_eindeutigeTreffer(e, steuerWert(e))))
             '${z.label} (${e.attributes['name'] ?? z.schluessel})'
     ];
 
@@ -414,10 +426,8 @@ String steuerSetzen(dom.Element form, Felder f, dom.Element e, Object? wert, Str
       if (jetzt != null && nachText.contains(jetzt) && _text(jetzt) == s.trim()) {
         // Unverändert: die gewählte Option bleibt, auch wenn andere gleich heißen.
         nachText = [jetzt];
-      } else if (_mehrdeutig(nachText)) {
-        // Genau eine Option mit exakt gleicher Schreibweise geht vor reinen Groß-/Kleinschreibungstreffern.
-        final exakt = nachText.where((o) => _text(o) == s.trim()).toList();
-        if (exakt.length == 1) nachText = exakt;
+      } else {
+        nachText = _eindeutigeTreffer(e, s);
       }
       if (_mehrdeutig(nachText)) {
         // Nie still eine wählen: Es würde unter Umständen das falsche Ziel.

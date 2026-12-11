@@ -299,5 +299,39 @@ void main() {
       einstellungenSetzen(form, felder, {'ziel': 'blatt'});
       expect(felder.where((e) => e.key == 'ziel').single.value, '12');
     });
+
+    test('Lesen und Schreiben: exakte Groß-/Kleinschreibung (etwa „Antworten nummerieren?") ist eindeutig', () {
+      const nummerierung = '''<form class="mform">
+<div id="fitem_id_answernumbering" class="mb-3 row fitem"><div class="col-md-3 col-form-label"><label for="id_answernumbering">Antworten nummerieren?</label></div>
+<div class="col-md-9 felement" data-fieldtype="select"><select name="answernumbering" id="id_answernumbering">
+<option value="abc" selected>a., b., c., ...</option><option value="ABCD">A., B., C., ...</option><option value="123">1., 2., 3., ...</option></select></div></div>
+</form>''';
+      final form = html_parser.parse(nummerierung).querySelector('form')!;
+      expect(mehrdeutigeAuswahlfelder(form), isEmpty);
+      final felder = formularFelder(form);
+      einstellungenSetzen(form, felder, {'answernumbering': 'A., B., C., ...'});
+      expect(felder.where((e) => e.key == 'answernumbering').single.value, 'ABCD');
+    });
+
+    test('Zusammenfassung: echter Befund sagt, dass andere Felder mit aendern änderbar bleiben', () {
+      final g = FormularGelesen(
+        Formularziel.frage(10, 20),
+        null,
+        'ZZ Frage',
+        'multichoice',
+        '/tmp/zz',
+        const [],
+        const [],
+        const [],
+        const [],
+        const {},
+        const [],
+        mehrdeutigeAuswahl: const ['Ziel (ziel)'],
+      );
+      final text = g.zusammenfassung();
+      expect(text, contains('andere Felder lassen sich mit aendern normal ändern'));
+      expect(text, contains('bei einer Änderung dieses Felds per Anzeigetext bricht aendern ab'));
+      expect(text, contains('Ziel (ziel)'));
+    });
   });
 }

@@ -134,7 +134,7 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 25));
     }
     freigaben.entscheiden(false);
-    expect(await f, contains('Nicht eingespielt'));
+    expect(await f, 'Nicht ausgeführt: in der App abgelehnt oder nicht rechtzeitig freigegeben.');
     expect(schreibanfragen(), 0);
   });
 

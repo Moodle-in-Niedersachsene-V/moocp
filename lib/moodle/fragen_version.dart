@@ -39,6 +39,7 @@ import 'fragen_xml.dart';
 import 'moodle_zugang.dart';
 import 'rundlaufprobe.dart';
 import 'schreibdatensatz.dart';
+import 'schreiben.dart';
 import 'stack.dart';
 import 'zeilenvergleich.dart';
 
@@ -88,16 +89,27 @@ Future<String> fragenVersionImportieren(
   final k = kategorieWaehlen(await kategorienLesen(moodle, sammlung), kategorie);
   final zuordnungen = await _zuordnen(moodle, arbeitsordner, sammlung, k, roh, xml);
 
-  // --- 2. Stand ---------------------------------------------------------------
+  // --- 2. Stand und offene Sperren (vor Freigabe, E37) ------------------------
   _standPruefen(zuordnungen, uebergehen);
+  for (final z in zuordnungen) {
+    final datensatz = Schreibdatensatz(moodle, Formularziel.frage(sammlung, z.aktuell.id!));
+    if (datensatz.offen) return '„${z.aktuell.name}" (Sachnummer ${z.aktuell.idnummer}): ${datensatz.hinweis}';
+  }
 
   // --- 3. Plugin --------------------------------------------------------------
   await _pluginFormular(moodle, sammlung, zuordnungen.first.aktuell.id!);
 
   // --- 4. Freigabe ------------------------------------------------------------
   final vergleich = <Zeile>[];
+  final freigegeben = <int, Map<String, String>>{};
   for (final z in zuordnungen) {
     final alt = await frageExport(moodle, sammlung, z.aktuell.id!);
+    freigegeben[z.aktuell.id!] = {
+      'id': '${z.aktuell.id}',
+      'name': z.aktuell.name,
+      'typ': z.aktuell.typ,
+      'xml': _ohneKommentare(alt.xml ?? ''),
+    };
     vergleich.add(Zeile(ZeilenArt.gleich, '── „${z.aktuell.name}" (Sachnummer ${z.aktuell.idnummer}, alte Version ${z.aktuell.id}) ──'));
     vergleich.addAll(zeilenVergleich(_ohneKommentare(alt.xml ?? ''), _ohneKommentare(z.element.toXmlString(pretty: true))).zeilen);
   }
@@ -117,27 +129,75 @@ Future<String> fragenVersionImportieren(
     knopf: 'Einspielen',
     ohneEntscheidung: 'wird nichts geändert',
   ));
-  if (!ja) {
-    return 'Nicht eingespielt: in der App abgelehnt oder nicht innerhalb von ${freigaben.frist.inMinutes} Minuten '
-        'freigegeben. Nichts geändert.';
+  if (!ja) return nichtAusgefuehrt;
+
+  // Vor dem ersten Schreiben alle Fragen der Datei noch einmal prüfen, damit
+  // eine während der Freigabe geänderte spätere Frage auch die erste stoppt (A3).
+  final aktuellNachher = fragenAusXml(await exportieren(moodle, sammlung, k));
+  for (final z in zuordnungen) {
+    final jetzt = aktuellNachher.where((f) => f.idnummer == z.aktuell.idnummer).toList();
+    if (jetzt.length != 1 ||
+        jetzt.single.id != z.aktuell.id ||
+        jetzt.single.name != z.aktuell.name ||
+        _typ(jetzt.single.typ) != _typ(z.aktuell.typ)) {
+      throw MoodleFehler(
+        'Seit der Freigabe hat sich in Moodle etwas geändert: „${z.aktuell.name}" (Sachnummer ${z.aktuell.idnummer}) '
+        'zeigt einen anderen Stand (neueste questionid jetzt ${jetzt.map((f) => f.id).join(', ')}). '
+        'Nichts geschrieben -- bitte neu lesen und die Freigabe auf dem neuen Stand einholen.',
+      );
+    }
   }
 
   // --- 5. Je Frage -------------------------------------------------------------
+  final status = List.filled(zuordnungen.length, Aktionsstatus.nichtVersucht);
   final b = StringBuffer();
-  var alleOk = true, verified = true;
+  var alleOk = true, verified = true, unklar = false;
   for (final (i, z) in zuordnungen.indexed) {
-    final r = await _eine(moodle, arbeitsordner, sammlung, k, z, beiBestanden);
-    b.writeln(r.text);
-    if (!r.verified) verified = false;
-    if (!r.ok) {
+    final ({bool ok, bool verified, bool unklar, String text}) r;
+    try {
+      r = await _eine(moodle, arbeitsordner, sammlung, k, z, freigegeben[z.aktuell.id!]!, beiBestanden);
+    } on MoodleFehler catch (x) {
+      if (zuordnungen.length == 1) rethrow;
+      status[i] = Aktionsstatus.gescheitert;
+      b.writeln('„${z.aktuell.name}" (Sachnummer ${z.aktuell.idnummer}): ${x.meldung}');
       alleOk = false;
+      verified = false;
       final rest = zuordnungen.length - i - 1;
       if (rest > 0) b.writeln('Abgebrochen: die übrigen $rest Frage(n) wurden nicht angefasst.');
       break;
     }
+    b.writeln(r.text);
+    if (!r.verified) verified = false;
+    if (r.unklar) unklar = true;
+    if (r.ok && r.verified) {
+      status[i] = Aktionsstatus.ausgefuehrt;
+      continue;
+    }
+    if (r.ok) {
+      status[i] = Aktionsstatus.ausgefuehrt;
+      continue;
+    }
+    status[i] = r.unklar ? Aktionsstatus.unklar : Aktionsstatus.gescheitert;
+    alleOk = false;
+    final rest = zuordnungen.length - i - 1;
+    if (rest > 0) b.writeln('Abgebrochen: die übrigen $rest Frage(n) wurden nicht angefasst.');
+    break;
   }
-  return '${alleOk ? 'Neue Version(en) eingespielt' : 'NICHT alles eingespielt'}: Sammlung cmid $sammlung, '
-      'Kategorie „${k.name}". verified: ${alleOk && verified}\n$b';
+  final kopfZeile = alleOk
+      ? 'Neue Version(en) eingespielt: Sammlung cmid $sammlung, Kategorie „${k.name}". verified: ${alleOk && verified}'
+      : unklar
+          ? 'Ausgang unklar beim Einspielen neuer Version(en): Sammlung cmid $sammlung, Kategorie „${k.name}". verified: false'
+          : 'NICHT alles eingespielt: Sammlung cmid $sammlung, Kategorie „${k.name}". verified: false';
+  final aktionsZeilen = [
+    if (zuordnungen.length > 1)
+      for (final (i, z) in zuordnungen.indexed)
+        'Aktion ${i + 1}: ${status[i].wortlaut} – „${z.aktuell.name}" (Sachnummer ${z.aktuell.idnummer}) als neue Version einspielen',
+  ];
+  return [
+    kopfZeile,
+    ...aktionsZeilen,
+    b.toString().trimRight(),
+  ].join('\n');
 }
 
 String _ohneKommentare(String xml) => xml.replaceAll(RegExp(r'<!--.*?-->', dotAll: true), '').trim();
@@ -219,91 +279,151 @@ Future<Formular> _pluginFormular(MoodleZugang moodle, int sammlung, int frage) a
   return f;
 }
 
-Future<({bool ok, bool verified, String text})> _eine(MoodleZugang moodle, String arbeitsordner, int sammlung, Kategorie k,
-    _Zuordnung z, BeiBestanden? beiBestanden) async {
+Future<({bool ok, bool verified, bool unklar, String text})> _eine(
+  MoodleZugang moodle,
+  String arbeitsordner,
+  int sammlung,
+  Kategorie k,
+  _Zuordnung z,
+  Map<String, String> freigegeben,
+  BeiBestanden? beiBestanden,
+) async {
   final name = z.aktuell.name, idn = z.aktuell.idnummer;
   final kopf = '„$name" (Sachnummer $idn)';
-  final vorgang = Schreibdatensatz(moodle, Formularziel.frage(sammlung, z.aktuell.id!));
-  if (vorgang.offen) return (ok: false, verified: false, text: '$kopf: ${vorgang.hinweis}');
-
-  // Nach der Freigabe noch einmal: Seitdem kann jemand gespeichert haben.
-  final jetzt = fragenAusXml(await exportieren(moodle, sammlung, k)).where((f) => f.idnummer == idn).toList();
-  if (jetzt.length != 1 || jetzt.single.id != z.aktuell.id) {
-    return (ok: false, verified: false, text: '$kopf: Seit der Freigabe hat sich die Frage in Moodle geändert (neueste questionid jetzt '
-        '${jetzt.map((f) => f.id).join(', ')}). Nichts geschrieben; neu lesen.');
-  }
-  final vorherIds = {for (final f in jetzt) f.id};
-
   final eingabe = quizXml([z.element.toXmlString()]);
-  final form = await _pluginFormular(moodle, sammlung, z.aktuell.id!);
-  final itemid = wertIn(form.felder, 'newfile')!;
-  await hochladen(moodle, form, itemid, '/', 'frage.xml', utf8.encode(eingabe));
-  // Genau die Datei, nie force oder Schlagwörter zusammenführen (Positivliste).
-  setze(form.felder, 'force', '0');
+  Object? sendeFehler;
+  FrageKurz? neu;
+  String? leseGrund;
 
-  final alt = await frageExport(moodle, sammlung, z.aktuell.id!);
-  vorgang.beginnen(
-    {'xml': schreibPruefsumme(_ohneKommentare(alt.xml ?? ''))},
-    {'xml': schreibPruefsumme(_ohneKommentare(eingabe))},
+  final ergebnis = await schreibvorgangNachFreigabe<({FrageKurz aktuell, String altXml})>(
+    moodle,
+    Schreibauftrag(
+      ziel: Formularziel.frage(sammlung, z.aktuell.id!),
+      name: NameGeprueft(genannt: z.aktuell.name, inMoodle: (s) => s.aktuell.name, was: 'Frage ${z.aktuell.id}'),
+      lesen: () async {
+        final jetzt = fragenAusXml(await exportieren(moodle, sammlung, k)).where((f) => f.idnummer == idn).toList();
+        if (jetzt.length != 1) {
+          throw MoodleFehler(
+            'Frage „$name" (Sachnummer $idn) ist nicht mehr eindeutig in Kategorie „${k.name}" '
+            '(questionid ${jetzt.map((f) => f.id).join(', ')}).',
+          );
+        }
+        final alt = await frageExport(moodle, sammlung, jetzt.single.id!);
+        return (aktuell: jetzt.single, altXml: alt.xml ?? '');
+      },
+      stand: (s) => {
+        'id': '${s.aktuell.id}',
+        'name': s.aktuell.name,
+        'typ': s.aktuell.typ,
+        'xml': _ohneKommentare(s.altXml),
+      },
+      zielstand: (_) => {
+        'id': 'neu',
+        'name': z.datei.name,
+        'typ': z.datei.typ,
+        'xml': _ohneKommentare(eingabe),
+      },
+      anfrage: (_) => throw StateError('Gemeinsame Freigabe bereits erteilt.'),
+      aktionen: (_) => [
+        Schreibaktion('Neue Version für $kopf einspielen', () async {
+          final form = await _pluginFormular(moodle, sammlung, z.aktuell.id!);
+          final itemid = wertIn(form.felder, 'newfile')!;
+          await hochladen(moodle, form, itemid, '/', 'frage.xml', utf8.encode(eingabe));
+          // Genau die Datei, nie force oder Schlagwörter zusammenführen (Positivliste).
+          setze(form.felder, 'force', '0');
+          return () async {
+            try {
+              await absenden(moodle, form, knoepfe: const ['submitbutton']);
+            } catch (x) {
+              sendeFehler = x;
+              rethrow;
+            }
+          };
+        }),
+      ],
+      pruefen: (_) async {
+        if (sendeFehler != null) {
+          // Bei Ablehnung oder unklarem Sendeabbruch keine falschen Abweichungen melden.
+          return const Rueckprobe();
+        }
+        // Zurücklesen: Das Plugin meldet nur auf der Seite, auf die es umleitet.
+        final nachher = fragenAusXml(await exportieren(moodle, sammlung, k)).where((f) => f.idnummer == idn).toList();
+        if (nachher.length != 1 || nachher.single.id == z.aktuell.id) {
+          leseGrund = 'Moodle hat keine neue Version angelegt (das Plugin hat die Datei abgewiesen oder '
+              'der Stand ist nicht eindeutig).';
+          throw MoodleFehler(leseGrund!);
+        }
+        neu = nachher.single;
+        if (neu!.id == null) {
+          leseGrund = 'Die neue Versionsnummer ist nicht erkennbar.';
+          throw MoodleFehler(leseGrund!);
+        }
+        final export = await frageExport(moodle, sammlung, neu!.id!);
+        if (export.xml == null) {
+          leseGrund = 'Die zurückgelesene Version lässt sich nicht exportieren.';
+          throw MoodleFehler(leseGrund!);
+        }
+        return Rueckprobe(abweichungen: fragenVergleichen(eingabe, export.xml!));
+      },
+      meldung: (_, wieGeplant) {
+        if (wieGeplant && sendeFehler == null) return '$kopf: neue Version ${neu?.id} eingespielt.';
+        if (sendeFehler != null && fehlerfolge(sendeFehler!) == Fehlerfolge.offenHalten) {
+          return '$kopf: Ausgang unklar.';
+        }
+        if (sendeFehler != null && fehlerfolge(sendeFehler!) == Fehlerfolge.verwerfen) {
+          return '$kopf: Import abgelehnt, nichts gespeichert.';
+        }
+        return '$kopf: zurückgelesene Version ${neu?.id} weicht ab.';
+      },
+    ),
+    freigegeben: freigegeben,
   );
-  try {
-    await absenden(moodle, form, knoepfe: const ['submitbutton']);
-  } on SitzungAbgelaufen {
-    vorgang.verwerfen();
-    rethrow;
-  } on SsoSitzungAbgelaufen {
-    vorgang.verwerfen();
-    rethrow;
-  } on SchutzPruefung {
-    vorgang.verwerfen();
-    rethrow;
-  } on MoodleFehler catch (x) {
-    if (x is FormularAbgelehnt || x is AnfrageGesperrt || x is NichtAngemeldet) {
-      vorgang.verwerfen();
-      return (ok: false, verified: false, text: '$kopf: Import abgelehnt, nichts gespeichert: ${x.meldung}');
+
+  if (ergebnis.sperrhinweis != null) {
+    if (leseGrund != null) {
+      return (ok: false, verified: false, unklar: true, text: '$kopf: $leseGrund ${ergebnis.sperrhinweis}');
     }
-    // Nach dem Beginn ist auch eine Ablehnung ohne Beleg kein Nachweis, dass
-    // nichts geschrieben wurde (E37).
-    return (ok: false, verified: false, text: '$kopf: ${vorgang.hinweis}\nUrsache: ${x.meldung}');
-  } catch (x) {
-    return (ok: false, verified: false, text: '$kopf: ${vorgang.hinweis}\nUrsache: ${x.runtimeType}');
+    return (
+      ok: false,
+      verified: false,
+      unklar: true,
+      text: ergebnis.text.startsWith(kopf) ? ergebnis.text : '$kopf: ${ergebnis.text}',
+    );
+  }
+  if (sendeFehler != null && fehlerfolge(sendeFehler!) == Fehlerfolge.verwerfen) {
+    return (ok: false, verified: false, unklar: false, text: ergebnis.text);
+  }
+  if (!ergebnis.verified) {
+    return (
+      ok: false,
+      verified: false,
+      unklar: false,
+      text: '$kopf: Rundlaufprobe NICHT bestanden. '
+          'Zurückgelesene Version ${neu!.id}: ${ergebnis.abweichungen.join(' ')} '
+          'Ihre Herkunft ist nicht direkt bestätigt; sie wurde weder gelöscht noch auf Entwurf gesetzt '
+          'und kann in Tests aktiv sein. Die Lehrkraft prüft sie in der Fragenbank. '
+          'Frisch lesen und neu planen.',
+    );
   }
 
-  // Zurücklesen: Das Plugin meldet nur auf der Seite, auf die es umleitet.
-  final nachher = fragenAusXml(await exportieren(moodle, sammlung, k)).where((f) => f.idnummer == idn).toList();
-  if (nachher.length != 1 || vorherIds.contains(nachher.single.id)) {
-    return (ok: false, verified: false, text: '$kopf: Moodle hat keine neue Version angelegt (das Plugin hat die Datei abgewiesen oder '
-        'der Stand ist nicht eindeutig). ${vorgang.hinweis}');
-  }
-  final neu = nachher.single;
-  if (neu.id == null) {
-    return (ok: false, verified: false, text: '$kopf: Die neue Versionsnummer ist nicht erkennbar. ${vorgang.hinweis}');
-  }
-  final export = await frageExport(moodle, sammlung, neu.id!);
-  final abweichungen = export.xml == null ? ['Die zurückgelesene Version lässt sich nicht exportieren.']
-      : fragenVergleichen(eingabe, export.xml!);
-  if (abweichungen.isNotEmpty) {
-    if (export.xml != null) vorgang.rueckgelesen();
-    return (ok: false, verified: false, text: '$kopf: Rundlaufprobe NICHT bestanden. '
-        'Zurückgelesene Version ${neu.id}: ${abweichungen.join(' ')} '
-        'Ihre Herkunft ist nicht direkt bestätigt; sie wurde weder gelöscht noch auf Entwurf gesetzt '
-        'und kann in Tests aktiv sein. Die Lehrkraft prüft sie in der Fragenbank. '
-        '${export.xml == null ? vorgang.hinweis : 'Frisch lesen und neu planen.'}');
-  }
   // Bestätigt den beobachteten Zielinhalt, nicht die Herkunft der Version.
-  vorgang.abschliessen();
   final angelegt = Angelegt();
 
   // Eine vom Plugin nicht direkt gemeldete Nummer ist keine Löschberechtigung.
-  final probe = await rundlaufProbe(moodle, arbeitsordner, sammlung: sammlung, frage: neu.id!, eingabe: eingabe, angelegt: angelegt);
+  final probe = await rundlaufProbe(moodle, arbeitsordner, sammlung: sammlung, frage: neu!.id!, eingabe: eingabe, angelegt: angelegt);
   final b = StringBuffer();
   if (probe.ausgangUnklar) {
-    return (ok: false, verified: false, text: '$kopf: Ausgang der Probe unklar; nichts weiter geschrieben oder gelöscht. '
-        'Version ${neu.id} bleibt zur manuellen Prüfung stehen und kann in Tests aktiv sein.\n${probe.text()}');
+    return (
+      ok: false,
+      verified: false,
+      unklar: true,
+      text: '$kopf: Ausgang der Probe unklar; nichts weiter geschrieben oder gelöscht. '
+          'Version ${neu!.id} bleibt zur manuellen Prüfung stehen und kann in Tests aktiv sein.\n${probe.text()}',
+    );
   }
-  if (probe.bestanden && neu.typ == 'stack') {
+  if (probe.bestanden && neu!.typ == 'stack') {
     try {
-      final nachweis = await stackTesten(moodle, sammlung: sammlung, frage: neu.id!);
+      final nachweis = await stackTesten(moodle, sammlung: sammlung, frage: neu!.id!);
       b.writeln('Nachweis STACK:\n$nachweis');
       if (!nachweis.contains('verified: true')) {
         probe.befunde.add('Die STACK-Fragetests sind nicht bestanden.');
@@ -313,15 +433,15 @@ Future<({bool ok, bool verified, String text})> _eine(MoodleZugang moodle, Strin
     }
   }
   if (!probe.bestanden) {
-    b.writeln('$kopf: Rundlaufprobe NICHT bestanden. Zurückgelesene Version ${neu.id} '
+    b.writeln('$kopf: Rundlaufprobe NICHT bestanden. Zurückgelesene Version ${neu!.id} '
         'wurde weder gelöscht noch auf Entwurf gesetzt: Das Plugin bestätigt ihre Herkunft nicht direkt. '
         'Sie kann in Tests aktiv sein; die Lehrkraft prüft sie in der Fragenbank.');
     b.write(probe.text());
-    return (ok: false, verified: false, text: b.toString().trimRight());
+    return (ok: false, verified: false, unklar: false, text: b.toString().trimRight());
   }
   if (probe.verified) beiBestanden?.call(z.aktuell.typ, eingabe, probe.moodleVersion);
-  b.writeln('$kopf: zurückgelesene Version ${neu.id} nach ${z.aktuell.id}. Rundlaufprobe ${probe.verified ? 'bestanden' : 'ohne Befund, aber nicht vollständig'}. '
+  b.writeln('$kopf: zurückgelesene Version ${neu!.id} nach ${z.aktuell.id}. Rundlaufprobe ${probe.verified ? 'bestanden' : 'ohne Befund, aber nicht vollständig'}. '
       'Die Versionsnummer wurde durch Rücklesen ermittelt; das Plugin liefert keinen direkten Herkunftsnachweis.');
   b.write(probe.text());
-  return (ok: true, verified: probe.verified, text: b.toString().trimRight());
+  return (ok: true, verified: probe.verified, unklar: false, text: b.toString().trimRight());
 }

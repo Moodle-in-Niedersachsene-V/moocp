@@ -255,6 +255,7 @@ void _aktivitaet() {
     final a = await _stand.mitFreigabe('aendern', args, ja: true);
     expect(_doppel.schreibversuche, ['/course/modedit.php']);
     expect(a.antwort, contains('Ausgang unklar'));
+    expect(a.antwort, isNot(contains('Nicht gespeichert')));
     expect(a.antwort, isNot(contains('verified: true')));
     expect(_stand.sperren, hasLength(1));
     final zweite = await _stand.ohneFreigabe('aendern', args);
@@ -348,6 +349,7 @@ void _frage() {
     final a = await _stand.mitFreigabe('aendern', await _frageVorbereiten(), ja: true);
     expect(a.antwort, isNot(contains('verified: true')));
     expect(a.antwort, isNot(contains('Ausgang unklar')));
+    expect(a.antwort, isNot(contains('lastchanged fehlt')));
     expect(_stand.sperren, isEmpty);
   });
 
@@ -356,6 +358,8 @@ void _frage() {
     _doppel.ohneAntwortAb = 1;
     final a = await _stand.mitFreigabe('aendern', args, ja: true);
     expect(a.antwort, contains('Ausgang unklar'));
+    expect(a.antwort, isNot(contains('Nicht gespeichert')));
+    expect(a.antwort, isNot(contains('lastchanged fehlt')));
     expect(_stand.sperren, hasLength(1));
     final zweite = await _stand.ohneFreigabe('aendern', args);
     expect(zweite, contains('aendern_status'));

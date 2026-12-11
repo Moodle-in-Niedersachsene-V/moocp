@@ -1961,6 +1961,7 @@ Future<Probe> _rueckleseProbe(
   required Map<String, String> felder,
   required List<Gesetzt> gesetzt,
   required int? neueId,
+  bool erwarteNeueVersion = true,
 }) async {
   final probe = await zuruecklesen(
     g,
@@ -1974,7 +1975,7 @@ Future<Probe> _rueckleseProbe(
     name: a.einstellungen.isEmpty ? a.vorab.name : null,
   );
   // Ohne neue Version läse die Probe die alte und fände dort den alten Stand.
-  if (a.ziel.art == Zielart.frage) {
+  if (a.ziel.art == Zielart.frage && erwarteNeueVersion) {
     probe.pruefe(neueId != null, 'neue Version der Frage (lastchanged fehlt)');
   }
   if (a.gruppenWahl.isNotEmpty) {
@@ -2578,6 +2579,7 @@ Future<(String, bool)> aendernMitErgebnis(
     }
   }
 
+  Object? sendeFehler;
   try {
     final ergebnis = await schreibvorgang<Aenderung>(
       moodle,
@@ -2587,6 +2589,8 @@ Future<(String, bool)> aendernMitErgebnis(
         name: const OhneNamenspruefung('Ordner aus dem Lesen gegen Moodle-Stand geprüft'),
         ordnerSperrpfad: schluessel,
         fertigePruefsummen: true,
+        // Zweiter Aufruf unter der Sperre prüft den lokalen Ordnerabdruck und
+        // das frische Moodle-Formular über _formularFuerAenderungPruefen.
         lesen: () async {
           if (geplant == null) {
             final a = await _vorbereiten(
@@ -2624,18 +2628,15 @@ Future<(String, bool)> aendernMitErgebnis(
             var f = await fuellenMitNeuanmeldung(a, formular);
             return () async {
               try {
-                antwort = await absenden(moodle, f);
-              } on SitzungAbgelaufen catch (x) {
                 try {
-                  f = await fuellen(a, null);
+                  antwort = await absenden(moodle, f);
                 } on SitzungAbgelaufen {
-                  rethrow;
-                } on SchutzPruefung {
-                  rethrow;
-                } catch (_) {
-                  throw x;
+                  f = await fuellen(a, null);
+                  antwort = await absenden(moodle, f);
                 }
-                antwort = await absenden(moodle, f);
+              } catch (x) {
+                sendeFehler = x;
+                rethrow;
               }
             };
           }),
@@ -2676,15 +2677,21 @@ Future<(String, bool)> aendernMitErgebnis(
                   : geschrieben,
               gesetzt: gesetzt,
               neueId: null,
+              erwarteNeueVersion: false,
             );
             return Rueckprobe(abweichungen: probe.abweichend);
           } finally {
             await temp.delete(recursive: true);
           }
         },
-        meldung: (a, _) => antwort == null
-            ? 'Nicht gespeichert: ${_was(a.ziel, a.vorab)} „${gelesen!.name}" (${zurueck.bezeichnung}${a.wo}).'
-            : 'Gespeichert: ${_was(a.ziel, a.vorab)} „${gelesen!.name}" (${zurueck.bezeichnung}${a.wo}). $gleich',
+        meldung: (a, _) {
+          final zielText = '${_was(a.ziel, a.vorab)} „${gelesen!.name}" (${zurueck.bezeichnung}${a.wo}).';
+          if (antwort != null) return 'Gespeichert: $zielText $gleich';
+          if (sendeFehler != null && fehlerfolge(sendeFehler!) == Fehlerfolge.offenHalten) {
+            return 'Ausgang unklar: $zielText';
+          }
+          return 'Nicht gespeichert: $zielText';
+        },
         nachsatz: (a) {
           if (antwort == null) return null;
           final zeilen = [
@@ -2712,6 +2719,8 @@ Future<(String, bool)> aendernMitErgebnis(
     );
   } on SchutzPruefung catch (e) {
     if (!nachFreigabe || geplant == null) rethrow;
+    // Übergabe läuft nach dem Ende von schreibvorgang unter einer neuen
+    // Ordnersperre; die Freigabe ist bereits erteilt.
     return ordnerSperre(schluessel, () => _uebergeben(moodle, freigaben, geplant!, arbeitsordner, e));
   }
 }

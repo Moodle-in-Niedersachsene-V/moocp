@@ -142,7 +142,8 @@ class Schreibauftrag<S> {
   /// Nichts hineinnehmen, was sich bei jedem Abruf ändert.
   final Map<String, String> Function(S stand) stand;
 
-  /// Der geplante Stand, in derselben Form.
+  /// Der geplante Stand, in derselben Form. Wird erst nach dem ersten
+  /// `vorbereiten()` ausgewertet, wenn der E37-Datensatz beginnt.
   final Map<String, String> Function(S stand) zielstand;
 
   /// Der Inhalt der Freigabe, samt der Stufe, ab der sie kommt (E20).

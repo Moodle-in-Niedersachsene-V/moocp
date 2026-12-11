@@ -734,7 +734,13 @@ Future<Probe> zuruecklesen(
   final probe = Probe();
   // [wieEditor]: Die Lehrkraft hat im Browser gespeichert, und dessen Editor
   // schreibt Gleichwertiges anders auf (wieImEditor).
-  final vergleich = wieEditor ? wieImEditor : normalisiert;
+  // Abschließender Leerraum (insbesondere ein Zeilenumbruch am Dateiende) wird
+  // beim Vergleich ignoriert: Moodle kürzt ihn bei Fragen (questiontext u. a.)
+  // beim Speichern, während Aktivitäten ihn teils behalten; für HTML hat er
+  // keine Bedeutung.
+  final vergleich = wieEditor
+      ? wieImEditor
+      : (String s) => normalisiert(s).trimRight();
   if (name != null) {
     probe.pruefe(
       nameNormal(g.name ?? '') == nameNormal(name),

@@ -120,6 +120,44 @@ void main() {
         throwsA(isA<MoodleFehler>()));
   });
 
+  group('Rückleseprobe für Editorfelder: abschließender Leerraum', () {
+    FormularGelesen gelesenMitFeld(Formularziel ziel, String feld, String html) => FormularGelesen(
+        ziel, 12, 'ZZ Probe', ziel.art == Zielart.frage ? 'multichoice' : 'page', '',
+        [GelesenesFeld(feld, html)], [], [], [], {}, []);
+
+    test('ignoriert abschließenden Zeilenumbruch und Leerraum, den Moodle bei Fragen kürzt', () async {
+      final gelesen = gelesenMitFeld(Formularziel.frage(12, 5), 'questiontext', '<p>Neuer Text.</p>');
+      final mitUmbruch = await zuruecklesen(gelesen, felder: {'questiontext': '<p>Neuer Text.</p>\n'},
+          dateien: {}, bereiche: {}, einstellungen: []);
+      final mitLeerraum = await zuruecklesen(gelesen, felder: {'questiontext': '<p>Neuer Text.</p>  \n\n'},
+          dateien: {}, bereiche: {}, einstellungen: []);
+      expect(mitUmbruch.ok, isTrue);
+      expect(mitLeerraum.ok, isTrue);
+    });
+
+    test('bleibt gleich, wenn Moodle den abschließenden Zeilenumbruch behält (Textseite)', () async {
+      final gelesen = gelesenMitFeld(Formularziel.aktivitaet(5), 'page', '<p>Neuer Text.</p>\n');
+      final probe = await zuruecklesen(gelesen, felder: {'page': '<p>Neuer Text.</p>\n'},
+          dateien: {}, bereiche: {}, einstellungen: []);
+      expect(probe.ok, isTrue);
+    });
+
+    test('meldet echte Inhalts- oder Leerraumabweichungen im Text weiterhin', () async {
+      final gelesen = gelesenMitFeld(Formularziel.frage(12, 5), 'questiontext', '<p>Alter Text.</p>');
+      final anders = await zuruecklesen(gelesen, felder: {'questiontext': '<p>Neuer Text.</p>\n'},
+          dateien: {}, bereiche: {}, einstellungen: []);
+      expect(anders.ok, isFalse);
+      expect(anders.abweichend, contains('Quelltext questiontext'));
+
+      final innen = await zuruecklesen(
+          gelesenMitFeld(Formularziel.frage(12, 5), 'questiontext', '<p>A B</p>'),
+          felder: {'questiontext': '<p>A  B</p>\n'},
+          dateien: {}, bereiche: {}, einstellungen: []);
+      expect(innen.ok, isFalse);
+      expect(innen.abweichend, contains('Quelltext questiontext'));
+    });
+  });
+
   test('Einstellungen lesen: Datum, Gruppe, Auswahl', () {
     final form = html_parser.parse(formular).querySelector('form')!;
     expect({for (final e in einstellungenLesen(form)) e.schluessel: e.wert}, {

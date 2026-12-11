@@ -31,6 +31,7 @@
 - Fortschrittslisten: Links werden beim Anlegen und Ändern wie in Moodle normalisiert zurückgelesen und geprüft; Abweichungen bei Link oder „In neuem Fenster öffnen“ werden einzeln gemeldet.
 - Sichern und Übertragen: Die Auswahl bricht in Abschnitten mit Unterabschnitten nicht mehr ab; ein gewählter Unterabschnitt kommt samt Inhalt mit.
 - Fragen: „Ändern“ aus einem veralteten Stand überschreibt keine inzwischen gespeicherte neuere Version mehr, sondern bricht ab.
+- Fragen: Ein abschließender Zeilenumbruch im bearbeiteten Fragetext führt beim Ändern nicht mehr zu einer falschen Abweichungsmeldung.
 - Boards: Wird an einer Notiz nur der Titel oder nur der Inhalt geändert, bleiben das andere Feld und der Anhang erhalten.
 - Fragen: Die Rundlaufprobe meldet nach dem Import weniger falsche Abweichungen, besonders bei STACK.
 - Sichern: Fragensammlungen lassen sich sichern, allein oder in einer Auswahl, und Kurse mit Fragensammlung lassen sich wieder ganz sichern.

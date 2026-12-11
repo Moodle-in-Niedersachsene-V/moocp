@@ -1343,10 +1343,10 @@ void _pruefeStand(
   final nurGruppen = MoodleZugang.nurGruppenModule;
   final nurGruppenAenderung = nurGruppen.contains(f.modul) && vorherModul == f.modul &&
       nurGruppeneinstellungen && einstellungen.isNotEmpty &&
-      einstellungen.every(MoodleZugang.gruppenFelder.contains);
+      einstellungen.every(MoodleZugang.nurGruppenAenderbar.contains);
   if ((nurGruppen.contains(f.modul) || nurGruppen.contains(vorherModul)) && !nurGruppenAenderung) {
     throw MoodleFehler(
-      '${typName(nurGruppen.contains(f.modul) ? f.modul : vorherModul)}: Nur Gruppenmodus (groupmode) und Gruppierung (groupingid) bestehender Aktivitäten können geändert werden; keine Texte, Dateien oder anderen Einstellungen. Bei geänderter Aktivitätsart neu lesen.',
+      '${typName(nurGruppen.contains(f.modul) ? f.modul : vorherModul)}: Nur Gruppenmodus (groupmode), Gruppierung (groupingid) und Voraussetzungen (availabilityconditionsjson) bestehender Aktivitäten können geändert werden; keine Texte, Dateien oder anderen Einstellungen. Bei geänderter Aktivitätsart neu lesen.',
     );
   }
   if (nurGruppenAenderung && (wertIn(werte, 'name') != f.name ||
@@ -2016,9 +2016,11 @@ Future<(String, bool)> _schreibenMitProbe(
     for (final e in a.gruppenWahl.entries) {
       probe.pruefe(rueckForm != null && wertIn(rueckWerte, e.key) == e.value, '${typName(a.vorab.modul)}: exakter Wert ${e.key}');
     }
-    // Alles andere muss unverändert sein: Der Typ ist nur für diese zwei Felder gemessen.
+    // Alles andere muss unverändert sein; gesetzte Voraussetzungen prüft die Probe oben.
     final anders = MoodleZugang.nurGruppenModule.contains(a.vorab.modul)
-        ? uebrigeFelderAbweichung(a.vorab.felder, rueckWerte) : <String>[];
+        ? uebrigeFelderAbweichung(a.vorab.felder, rueckWerte)
+            .where((k) => !a.einstellungen.containsKey(k)).toList()
+        : <String>[];
     probe.pruefe(anders.isEmpty,
         '${typName(a.vorab.modul)}: übrige Felder unverändert${anders.isEmpty ? '' : ' (abweichend: ${anders.join(', ')})'}');
   }

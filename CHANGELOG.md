@@ -25,6 +25,7 @@
 - Sicherungen: Bricht die Sicherung eines ganzen Kurses ab, weil Moodle andere Aktivitäten zur Auswahl stellt als die Kursübersicht, nennt die Meldung die abweichenden Aktivitäten.
 
 ### 🐛 Fehlerbehebungen
+- Bewertungsschemata: Der Hinweis zum Umstellen der Methode passt jetzt zur eigenen Moodle-Instanz; abgelehnte neue Schemata melden keine Kriterien mehr als gelesen, und mehrere Moodle-Meldungen stehen getrennt.
 - Fortschrittslisten: Links werden beim Anlegen und Ändern wie in Moodle normalisiert zurückgelesen und geprüft; Abweichungen bei Link oder „In neuem Fenster öffnen“ werden einzeln gemeldet.
 - Sichern und Übertragen: Die Auswahl bricht in Abschnitten mit Unterabschnitten nicht mehr ab; ein gewählter Unterabschnitt kommt samt Inhalt mit.
 - Fragen: „Ändern“ aus einem veralteten Stand überschreibt keine inzwischen gespeicherte neuere Version mehr, sondern bricht ab.

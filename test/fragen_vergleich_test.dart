@@ -87,7 +87,7 @@ void main() {
     expect(fragenVergleichen(_quiz(e), _quiz(a)).join(' '), contains('dragbox[1]/group[1]'));
   });
 
-  // #142: Das unveränderte Speichern schreibt Zeichenverweise als Zeichen und
+  // Das unveränderte Speichern schreibt Zeichenverweise als Zeichen und
   // setzt die STACK-Version der Instanz.
   String stack(String version, String richtig, String falsch) =>
       '<question type="stack"><name><text>ZZ STACK</text></name>'
@@ -107,6 +107,17 @@ void main() {
     expect(fragenVergleichen(a, _quiz(stack('1', '✗ Richtig!', 'x'))), hasLength(1));
     final ohne = a.replaceFirst('<stackversion><text>1</text></stackversion>', '');
     expect(fragenVergleichen(a, ohne).single, contains('stackversion'));
+  });
+
+  test('Auch maskierte Anführungszeichen und das Und-Zeichen sind kein Befund', () {
+    final a = _quiz(stack('1', 'Tom &amp; &quot;Jerry&quot; &gt; 1', 'x'));
+    final b = _quiz(stack('1', 'Tom & "Jerry" > 1', 'x'));
+    expect(fragenVergleichen(a, b), isEmpty);
+  });
+
+  test('Ein verlorenes geschütztes Leerzeichen bleibt ein Befund', () {
+    final a = _quiz(stack('1', '10&nbsp;V', 'x'));
+    expect(fragenVergleichen(a, _quiz(stack('1', '10 V', 'x'))), hasLength(1));
   });
 
   test('Maskiertes Markup ist nicht dasselbe wie Markup', () {

@@ -68,11 +68,13 @@ String _typ(XmlElement q) {
 /// Der Text eines Elements ohne Kindelemente, im Leerraum vereinheitlicht.
 String _text(XmlElement? e) => e == null ? '' : _norm(e.innerText);
 
-/// Zeichenverweise als Zeichen. Maskiertes Markup (`&lt;`, `&amp;` …) bleibt
-/// stehen: `&lt;b&gt;` ist ein anderer Inhalt als `<b>`.
+/// Zeichenverweise als Zeichen. Stehen bleibt, was als Zeichen etwas anderes
+/// hieße: `&lt;b>` ist nicht `<b>`, `&amp;lt;` nicht `&lt;`, und Leerzeichen
+/// wie `&nbsp;` fielen sonst dem Zusammenfassen des Leerraums zum Opfer.
 String _zeichen(String s) => s.replaceAllMapped(RegExp(r'&#?\w+;'), (m) {
   final z = const XmlDefaultEntityMapping.html5().decode(m[0]!);
-  return const ['<', '>', '&', '"', "'"].contains(z) ? m[0]! : z;
+  final bleibt = z == '<' || z.trim().isEmpty || (z == '&' && m.input.startsWith(RegExp(r'#?\w+;'), m.end));
+  return bleibt ? m[0]! : z;
 });
 
 String _norm(String s) {

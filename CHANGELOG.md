@@ -24,7 +24,7 @@
 - Bedienung: Scrollbare Bereiche in App und Installer zeigen ihre Bildlaufleisten dauerhaft an.
 
 ### 🐛 Fehlerbehebungen
-- Fragen: Nach einem erfolgreichen STACK-Import meldet die Rundlaufprobe keine Abweichung mehr, nur weil Moodle Zeichen wie ✓ anders schreibt oder seine eigene STACK-Version einträgt.
+- Fragen: Die Rundlaufprobe meldet nach dem Import weniger falsche Abweichungen, besonders bei STACK.
 - Linux: Unter GNOME mit Wayland zeigt die laufende App im Dock wieder das moocp-Symbol.
 - Bücher: In einem Buch mit verborgenen Kapiteln löscht moocp kein Kapitel mehr. Verschieben gilt nur als bestätigt, wenn Reihenfolge und Ebenen stimmen.
 - Bücher: Hält der Schutzdienst das Anlegen an, führt die Übergabe sicher zum selbst angelegten Kapitel.

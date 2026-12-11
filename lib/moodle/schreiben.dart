@@ -281,24 +281,66 @@ Future<Schreibergebnis> schreibvorgang<S>(
   final freigegeben = pruefsummen(auftrag.stand(gelesen));
   if (!await freigaben.anfragen(await auftrag.anfrage(gelesen))) return Schreibergebnis(nichtAusgefuehrt);
 
-  // Die Sperre liegt nie um die Freigabe, die bis zu ihrer Frist wartet.
-  return unterOrdner(() => ordnerSperre(datensatz.sperrpfad, () async {
-    if (datensatz.offen) return Schreibergebnis(datensatz.hinweis, sperrhinweis: datensatz.hinweis);
-    final aktuell = await auftrag.lesen();
-    Never geaendert(String was) => throw MoodleFehler(
-          'Seit der Freigabe hat sich in Moodle etwas geändert: $was Nichts geändert -- bitte neu lesen und die '
-          'Freigabe auf dem neuen Stand einholen.',
-        );
-    try {
-      namePruefen(aktuell);
-    } on MoodleFehler catch (x) {
-      geaendert(x.meldung);
-    }
-    final vorher = pruefsummen(auftrag.stand(aktuell));
-    if (!schreibStandGleich(freigegeben, vorher)) geaendert('${auftrag.ziel.bezeichnung} zeigt einen anderen Stand.');
-    return _senden(datensatz, auftrag, aktuell, vorher, pruefsummen);
-  }));
+  return _nachFreigabe(datensatz, auftrag, freigegeben, namePruefen, pruefsummen, unterOrdner);
 }
+
+/// Führt Schritte 4 bis 8 von [auftrag] aus, nachdem eine gemeinsame Freigabe
+/// für mehrere Objekte bereits erteilt wurde (etwa in `aendern_mehrere`).
+/// [freigegeben] ist der vor der Freigabe gelesene Stand im Format von
+/// [Schreibauftrag.stand].
+Future<Schreibergebnis> schreibvorgangNachFreigabe<S>(
+  MoodleZugang moodle,
+  Schreibauftrag<S> auftrag, {
+  required Map<String, String> freigegeben,
+}) {
+  final datensatz = Schreibdatensatz(moodle, auftrag.ziel);
+
+  void namePruefen(S stand) {
+    if (auftrag.name case final NameGeprueft<S> n) n._pruefen(stand);
+  }
+
+  Map<String, String> pruefsummen(Map<String, String> m) =>
+      auftrag.fertigePruefsummen ? m : {for (final e in m.entries) e.key: schreibPruefsumme(e.value)};
+
+  Future<T> unterOrdner<T>(Future<T> Function() tu) =>
+      auftrag.ordnerSperrpfad == null ? tu() : ordnerSperre(auftrag.ordnerSperrpfad!, tu);
+
+  return _nachFreigabe(
+    datensatz,
+    auftrag,
+    pruefsummen(freigegeben),
+    namePruefen,
+    pruefsummen,
+    unterOrdner,
+  );
+}
+
+/// Schritte 4 bis 8, nach erteilter Freigabe. Die Sperre liegt nie um die
+/// Freigabe, die bis zu ihrer Frist wartet.
+Future<Schreibergebnis> _nachFreigabe<S>(
+  Schreibdatensatz datensatz,
+  Schreibauftrag<S> auftrag,
+  Map<String, String> freigegeben,
+  void Function(S stand) namePruefen,
+  Map<String, String> Function(Map<String, String>) pruefsummen,
+  Future<T> Function<T>(Future<T> Function() tu) unterOrdner,
+) =>
+    unterOrdner(() => ordnerSperre(datensatz.sperrpfad, () async {
+      if (datensatz.offen) return Schreibergebnis(datensatz.hinweis, sperrhinweis: datensatz.hinweis);
+      final aktuell = await auftrag.lesen();
+      Never geaendert(String was) => throw MoodleFehler(
+            'Seit der Freigabe hat sich in Moodle etwas geändert: $was Nichts geändert -- bitte neu lesen und die '
+            'Freigabe auf dem neuen Stand einholen.',
+          );
+      try {
+        namePruefen(aktuell);
+      } on MoodleFehler catch (x) {
+        geaendert(x.meldung);
+      }
+      final vorher = pruefsummen(auftrag.stand(aktuell));
+      if (!schreibStandGleich(freigegeben, vorher)) geaendert('${auftrag.ziel.bezeichnung} zeigt einen anderen Stand.');
+      return _senden(datensatz, auftrag, aktuell, vorher, pruefsummen);
+    }));
 
 /// Schritte 5 bis 8, unter der Objektsperre.
 Future<Schreibergebnis> _senden<S>(

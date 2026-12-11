@@ -40,6 +40,7 @@ import 'formular_schreiben.dart';
 import 'instanzadresse.dart';
 import 'kurs.dart';
 import 'moodle_zugang.dart';
+import 'schreiben.dart';
 
 /// Eine Aktivität des Abschnitts.
 class LinkZiel {
@@ -507,5 +508,6 @@ Future<String> linksSetzen(MoodleZugang moodle, Freigaben freigaben,
       });
     }
   }
+  if (ergebnis == nichtAusgefuehrt) return nichtAusgefuehrt;
   return [kopf, ...zeilen, ...nachsehen, '', ergebnis].join('\n');
 }

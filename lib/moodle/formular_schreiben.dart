@@ -2525,37 +2525,35 @@ class _OrdnerGeaendert implements Exception {
   final String ordner;
 }
 
-/// Bericht und ob der Inhalt bestätigt oder unverändert ist.
-Future<(String, bool)> aendernMitErgebnis(
-  MoodleZugang moodle,
-  Freigaben freigaben, {
-  required String ordner,
+/// Baut den [Schreibauftrag] für eine einzelne vorbereitete Änderung: Füllen,
+/// einmaliges Senden (mit Neuanmeldung bei abgelaufener Sitzung), Rückleseprobe
+/// (bei Erfolg in den Arbeitsordner, sonst in ein Temp-Verzeichnis, damit der
+/// bearbeitete Ordner bleibt) und Bericht. Geteilt von [aendernMitErgebnis] und
+/// [aendernMehrere].
+Schreibauftrag<Aenderung> _aenderungAuftrag(
+  MoodleZugang moodle, {
+  required Formularziel ziel,
+  required String schluessel,
   required String arbeitsordner,
-  Map<String, Object?> einstellungen = const {},
-  bool neuSpeichern = false,
-}) async {
-  final quelle = imArbeitsordner(ordner, arbeitsordner);
-  final ziel = Formularziel.ausOrdner(quelle);
-  final schluessel = ordnerSchluessel(ziel, arbeitsordner);
-
-  Aenderung? geplant;
-  String? ersterAbdruck;
-  var nachFreigabe = false;
-  Formular? formular;
-  List<Gesetzt> gesetzt = const [];
+  required Future<Aenderung> Function() lesen,
+  required Future<FreigabeAnfrage> Function(Aenderung a) anfrage,
+  required Formular? Function() aktuellesFormular,
+  required void Function(Formular f, List<Gesetzt> g) setzeFormular,
+  required List<Gesetzt> Function() aktuellesGesetzt,
+}) {
   Map<String, String> geschrieben = const {};
   Antwort? antwort;
   FormularGelesen? gelesen;
   var zurueck = ziel;
   var gleich = '';
+  Object? sendeFehler;
 
   Future<Formular> fuellen(Aenderung a, Formular? schonDa) async {
     if (schonDa == null) {
       final (f, g) = await _formularFuerAenderungPruefen(moodle, a);
-      formular = f;
-      gesetzt = g;
+      setzeFormular(f, g);
     }
-    final f = formular!;
+    final f = aktuellesFormular()!;
     final neuGeschrieben = <String, String>{};
     for (final k in a.zuSchreiben) {
       neuGeschrieben[k] = await feldSetzen(moodle, f, k, a.lokal[k]!, a.quelle, {
@@ -2579,16 +2577,129 @@ Future<(String, bool)> aendernMitErgebnis(
     }
   }
 
-  Object? sendeFehler;
+  return Schreibauftrag<Aenderung>(
+    ziel: ziel,
+    name: const OhneNamenspruefung('Ordner aus dem Lesen gegen Moodle-Stand geprüft'),
+    ordnerSperrpfad: schluessel,
+    fertigePruefsummen: true,
+    lesen: lesen,
+    stand: (a) => schreibStand(a.stand),
+    zielstand: (a) => _nachherStand(a, geschrieben, aktuellesGesetzt()),
+    anfrage: anfrage,
+    aktionen: (a) => [
+      Schreibaktion('${a.kopf()} speichern', () async {
+        var f = await fuellenMitNeuanmeldung(a, aktuellesFormular());
+        return () async {
+          try {
+            try {
+              antwort = await absenden(moodle, f);
+            } on SitzungAbgelaufen {
+              f = await fuellen(a, null);
+              antwort = await absenden(moodle, f);
+            }
+          } catch (x) {
+            sendeFehler = x;
+            rethrow;
+          }
+        };
+      }),
+    ],
+    pruefen: (a) async {
+      final aAntwort = antwort;
+      if (aAntwort != null) {
+        int? neueId;
+        if (a.ziel.art == Zielart.frage) {
+          neueId = int.tryParse(
+            moodle.umleitungsziel(aAntwort)?.queryParameters['lastchanged'] ?? '',
+          );
+          if (neueId != null) zurueck = Formularziel.frage(a.ziel.cmid!, neueId);
+        }
+        final g = await formularLesenOhneSperre(moodle, zurueck, arbeitsordner);
+        gelesen = g;
+        final probe = await _rueckleseProbe(
+          a,
+          g,
+          felder: geschrieben,
+          gesetzt: aktuellesGesetzt(),
+          neueId: neueId,
+        );
+        gleich = '${probe.gleich} von ${probe.gesamt} Prüfungen gleich.';
+        return Rueckprobe(abweichungen: probe.abweichend);
+      }
+      // Nach Ablehnung oder Abbruch bleibt der bearbeitete Ordner im
+      // Arbeitsordner unangetastet; gelesen wird in ein temporäres Verzeichnis.
+      final temp = await Directory(arbeitsordner).createTemp('.aendern-probe-');
+      try {
+        final g = await formularLesenOhneSperre(moodle, a.ziel, temp.path);
+        gelesen = g;
+        final probe = await _rueckleseProbe(
+          a,
+          g,
+          felder: geschrieben.isEmpty
+              ? {for (final k in a.zuSchreiben) k: a.lokal[k]!}
+              : geschrieben,
+          gesetzt: aktuellesGesetzt(),
+          neueId: null,
+          erwarteNeueVersion: false,
+        );
+        return Rueckprobe(abweichungen: probe.abweichend);
+      } finally {
+        await temp.delete(recursive: true);
+      }
+    },
+    meldung: (a, _) {
+      final zielText = '${_was(a.ziel, a.vorab)} „${gelesen!.name}" (${zurueck.bezeichnung}${a.wo}).';
+      if (antwort != null) return 'Gespeichert: $zielText $gleich';
+      if (sendeFehler != null && fehlerfolge(sendeFehler!) == Fehlerfolge.offenHalten) {
+        return 'Ausgang unklar: $zielText';
+      }
+      return 'Nicht gespeichert: $zielText';
+    },
+    nachsatz: (a) {
+      if (antwort == null) return null;
+      final gesetzt = aktuellesGesetzt();
+      final zeilen = [
+        if (a.zuSchreiben.isNotEmpty) 'Felder: ${a.zuSchreiben.join(", ")}.',
+        if (a.neu.isNotEmpty || a.geaendert.isNotEmpty)
+          'Dateien ersetzt/neu: ${[...a.geaendert, ...a.neu].join(", ")}.',
+        for (final b in a.bereiche) 'Dateibereich ${b.feld}: ${b.beschreibung()}.',
+        if (gesetzt.isNotEmpty) 'Einstellungen: ${gesetzt.join("; ")}.',
+        ?a.limitHinweis,
+        if (gelesen != null) 'Der Ordner ${gelesen!.ordner} zeigt jetzt den neuen Stand.',
+      ];
+      return zeilen.isEmpty ? null : zeilen.join('\n');
+    },
+  );
+}
+
+/// Bericht und ob der Inhalt bestätigt oder unverändert ist.
+Future<(String, bool)> aendernMitErgebnis(
+  MoodleZugang moodle,
+  Freigaben freigaben, {
+  required String ordner,
+  required String arbeitsordner,
+  Map<String, Object?> einstellungen = const {},
+  bool neuSpeichern = false,
+}) async {
+  final quelle = imArbeitsordner(ordner, arbeitsordner);
+  final ziel = Formularziel.ausOrdner(quelle);
+  final schluessel = ordnerSchluessel(ziel, arbeitsordner);
+
+  Aenderung? geplant;
+  String? ersterAbdruck;
+  var nachFreigabe = false;
+  Formular? formular;
+  List<Gesetzt> gesetzt = const [];
+
   try {
     final ergebnis = await schreibvorgang<Aenderung>(
       moodle,
       freigaben,
-      Schreibauftrag<Aenderung>(
+      _aenderungAuftrag(
+        moodle,
         ziel: ziel,
-        name: const OhneNamenspruefung('Ordner aus dem Lesen gegen Moodle-Stand geprüft'),
-        ordnerSperrpfad: schluessel,
-        fertigePruefsummen: true,
+        schluessel: schluessel,
+        arbeitsordner: arbeitsordner,
         // Zweiter Aufruf unter der Sperre prüft den lokalen Ordnerabdruck und
         // das frische Moodle-Formular über _formularFuerAenderungPruefen.
         lesen: () async {
@@ -2615,96 +2726,18 @@ Future<(String, bool)> aendernMitErgebnis(
           gesetzt = g;
           return a;
         },
-        stand: (a) => schreibStand(a.stand),
-        zielstand: (a) => _nachherStand(a, geschrieben, gesetzt),
         anfrage: (a) async => FreigabeAnfrage(
           titel: 'Änderung speichern?',
           punkte: [a.kopf(), ...a.einzelheiten, 'Alles andere bleibt, wie es ist.'],
           vergleich: a.vergleich,
           ab: await fuellenAb(moodle, a.vorab.kurs, [a.cmid]),
         ),
-        aktionen: (a) => [
-          Schreibaktion('${a.kopf()} speichern', () async {
-            var f = await fuellenMitNeuanmeldung(a, formular);
-            return () async {
-              try {
-                try {
-                  antwort = await absenden(moodle, f);
-                } on SitzungAbgelaufen {
-                  f = await fuellen(a, null);
-                  antwort = await absenden(moodle, f);
-                }
-              } catch (x) {
-                sendeFehler = x;
-                rethrow;
-              }
-            };
-          }),
-        ],
-        pruefen: (a) async {
-          final aAntwort = antwort;
-          if (aAntwort != null) {
-            int? neueId;
-            if (a.ziel.art == Zielart.frage) {
-              neueId = int.tryParse(
-                moodle.umleitungsziel(aAntwort)?.queryParameters['lastchanged'] ?? '',
-              );
-              if (neueId != null) zurueck = Formularziel.frage(a.ziel.cmid!, neueId);
-            }
-            final g = await formularLesenOhneSperre(moodle, zurueck, arbeitsordner);
-            gelesen = g;
-            final probe = await _rueckleseProbe(
-              a,
-              g,
-              felder: geschrieben,
-              gesetzt: gesetzt,
-              neueId: neueId,
-            );
-            gleich = '${probe.gleich} von ${probe.gesamt} Prüfungen gleich.';
-            return Rueckprobe(abweichungen: probe.abweichend);
-          }
-          // Nach Ablehnung oder Abbruch bleibt der bearbeitete Ordner im
-          // Arbeitsordner unangetastet; gelesen wird in ein temporäres Verzeichnis.
-          final temp = await Directory(arbeitsordner).createTemp('.aendern-probe-');
-          try {
-            final g = await formularLesenOhneSperre(moodle, a.ziel, temp.path);
-            gelesen = g;
-            final probe = await _rueckleseProbe(
-              a,
-              g,
-              felder: geschrieben.isEmpty
-                  ? {for (final k in a.zuSchreiben) k: a.lokal[k]!}
-                  : geschrieben,
-              gesetzt: gesetzt,
-              neueId: null,
-              erwarteNeueVersion: false,
-            );
-            return Rueckprobe(abweichungen: probe.abweichend);
-          } finally {
-            await temp.delete(recursive: true);
-          }
+        aktuellesFormular: () => formular,
+        setzeFormular: (f, g) {
+          formular = f;
+          gesetzt = g;
         },
-        meldung: (a, _) {
-          final zielText = '${_was(a.ziel, a.vorab)} „${gelesen!.name}" (${zurueck.bezeichnung}${a.wo}).';
-          if (antwort != null) return 'Gespeichert: $zielText $gleich';
-          if (sendeFehler != null && fehlerfolge(sendeFehler!) == Fehlerfolge.offenHalten) {
-            return 'Ausgang unklar: $zielText';
-          }
-          return 'Nicht gespeichert: $zielText';
-        },
-        nachsatz: (a) {
-          if (antwort == null) return null;
-          final zeilen = [
-            if (a.zuSchreiben.isNotEmpty) 'Felder: ${a.zuSchreiben.join(", ")}.',
-            if (a.neu.isNotEmpty || a.geaendert.isNotEmpty)
-              'Dateien ersetzt/neu: ${[...a.geaendert, ...a.neu].join(", ")}.',
-            for (final b in a.bereiche) 'Dateibereich ${b.feld}: ${b.beschreibung()}.',
-            if (gesetzt.isNotEmpty) 'Einstellungen: ${gesetzt.join("; ")}.',
-            ?a.limitHinweis,
-            if (gelesen != null) 'Der Ordner ${gelesen!.ordner} zeigt jetzt den neuen Stand.',
-          ];
-          return zeilen.isEmpty ? null : zeilen.join('\n');
-        },
+        aktuellesGesetzt: () => gesetzt,
       ),
     );
     return (ergebnis.text, ergebnis.verified);
@@ -2784,6 +2817,7 @@ Future<String> aendernMehrere(
   const nichts = 'Nichts gespeichert.';
   final alle = <Aenderung>[];
   final abdruecke = <String>[];
+  final freigegebeneStaende = <Map<String, String>>[];
   final unveraendert = <String>[];
   final ziele = <String>{};
   for (final o in ordner) {
@@ -2799,10 +2833,11 @@ Future<String> aendernMehrere(
     }
     final Aenderung? a;
     final String abdruck;
+    final Map<String, String> vorherStand;
     try {
       // Wie bei aendern: Vorbereiten und Abdruck unter der Sperre des
       // Ordners, die Freigabe danach ohne sie.
-      (a, abdruck) = await ordnerSperre(
+      (a, abdruck, vorherStand) = await ordnerSperre(
         ordnerSchluessel(ziel, arbeitsordner),
         () async {
           final a = await _vorbereiten(
@@ -2810,7 +2845,8 @@ Future<String> aendernMehrere(
             ordner: o,
             arbeitsordner: arbeitsordner,
           );
-          return (a, a == null ? '' : await _ordnerAbdruck(a.quelle));
+          if (a == null) return (null, '', const <String, String>{});
+          return (a, await _ordnerAbdruck(a.quelle), schreibStand(a.stand));
         },
       );
     } on MoodleFehler catch (x) {
@@ -2821,6 +2857,7 @@ Future<String> aendernMehrere(
     } else {
       alle.add(a);
       abdruecke.add(abdruck);
+      freigegebeneStaende.add(vorherStand);
     }
   }
   if (alle.isEmpty) {
@@ -2883,10 +2920,7 @@ Future<String> aendernMehrere(
       ],
     ),
   );
-  if (!ja) {
-    return 'Nicht gespeichert: Die Änderungen wurden in der App abgelehnt oder nicht innerhalb von '
-        '${freigaben.frist.inMinutes} Minuten freigegeben. Die Ordner sind unverändert.';
-  }
+  if (!ja) return nichtAusgefuehrt;
 
   // Vor dem ersten Schreiben alle Ordner prüfen: Wurde einer während der
   // Freigabe neu gelesen, gibt es seine freigegebene Änderung nicht mehr, und
@@ -2906,10 +2940,12 @@ Future<String> aendernMehrere(
         'mehr. Die Ordner und Moodle sind unverändert. Neu lesen und die Änderung noch einmal machen.';
   }
 
-  // Eine während der Freigabe geänderte spätere Seite darf auch die erste
-  // Seite nicht mehr schreiben lassen. Unmittelbar vor jedem POST wird der
-  // Stand weiterhin erneut geprüft, um spätere Änderungen zu erkennen.
+  // Eine während der Freigabe gesperrte oder geänderte spätere Seite darf auch
+  // die erste Seite nicht mehr schreiben lassen. Unmittelbar vor jedem POST
+  // prüft schreibvorgangNachFreigabe den Stand erneut unter der Objektsperre.
   for (final a in alle) {
+    final datensatz = Schreibdatensatz(moodle, a.ziel);
+    if (datensatz.offen) return '${a.kopf(mitKurs: false)}: ${datensatz.hinweis}';
     try {
       await ordnerSperre(ordnerSchluessel(a.ziel, arbeitsordner), () async {
         final f = await formularHolen(moodle, a.ziel.adresse);
@@ -2920,67 +2956,103 @@ Future<String> aendernMehrere(
       // die App sie der Lehrkraft (E34), und die Prüfung vor dem POST bleibt.
       continue;
     } on MoodleFehler catch (x) {
-      final nichts = x.meldung.contains('Nichts gespeichert') ? '' : ' Nichts gespeichert.';
-      return '${a.kopf(mitKurs: false)}: ${x.meldung}$nichts Die Ordner sind unverändert.';
+      final nichtsHinweis = x.meldung.contains('Nichts gespeichert') ? '' : ' Nichts gespeichert.';
+      return '${a.kopf(mitKurs: false)}: ${x.meldung}$nichtsHinweis Die Ordner sind unverändert.';
     }
   }
 
   final berichte = <String>[];
+  final status = List.filled(alle.length, Aktionsstatus.nichtVersucht);
+  var erfolgreich = 0;
   for (var i = 0; i < alle.length; i++) {
     final a = alle[i];
+    final schluessel = ordnerSchluessel(a.ziel, arbeitsordner);
+    Formular? formular;
+    List<Gesetzt> gesetzt = const [];
     String? abbruch;
     try {
-      var uebergeben = false;
-      var geaendert = false;
-      // Die Sperre des Ordners hält Vergleich, Schreiben und eine Übergabe an
-      // die Lehrkraft; der Abdruck gilt für diese Seite noch einmal unter ihr.
-      final (text, ok) = await ordnerSperre(
-        ordnerSchluessel(a.ziel, arbeitsordner),
-        () async {
-          if (await _ordnerAbdruck(a.quelle) != abdruecke[i]) {
-            geaendert = true;
-            return ('', false);
-          }
-          try {
-            return await _schreibenOhneSperre(moodle, a, arbeitsordner);
-          } on SchutzPruefung catch (e) {
-            // Der Schutzdienst prüft jede Anfrage für sich: Die übrigen Seiten
-            // gehen meist durch, nur diese braucht die Lehrkraft. Zeigt Moodle
-            // danach ihren Stand, geht es weiter, sonst Abbruch.
-            uebergeben = true;
-            return _uebergeben(
-              moodle,
-              freigaben,
-              a,
-              arbeitsordner,
-              e,
-              stelle: 'Seite ${i + 1} von ${alle.length}',
-            );
-          }
-        },
+      final ergebnis = await schreibvorgangNachFreigabe<Aenderung>(
+        moodle,
+        _aenderungAuftrag(
+          moodle,
+          ziel: a.ziel,
+          schluessel: schluessel,
+          arbeitsordner: arbeitsordner,
+          lesen: () async {
+            if (await _ordnerAbdruck(a.quelle) != abdruecke[i]) {
+              throw _OrdnerGeaendert(a.ordner);
+            }
+            final (f, g) = await _formularFuerAenderungPruefen(moodle, a);
+            formular = f;
+            gesetzt = g;
+            return a;
+          },
+          anfrage: (_) => throw StateError('Gemeinsame Freigabe bereits erteilt.'),
+          aktuellesFormular: () => formular,
+          setzeFormular: (f, g) {
+            formular = f;
+            gesetzt = g;
+          },
+          aktuellesGesetzt: () => gesetzt,
+        ),
+        freigegeben: freigegebeneStaende[i],
       );
-      if (geaendert) {
-        abbruch =
-            '${a.kopf(mitKurs: false)}: Der Ordner wurde während des Schreibens neu gelesen oder '
-            'verändert, nicht geschrieben.';
+      berichte.add(ergebnis.text);
+      if (ergebnis.verified) {
+        status[i] = Aktionsstatus.ausgefuehrt;
+        erfolgreich++;
       } else {
-        berichte.add(text);
+        status[i] = (ergebnis.sperrhinweis != null || ergebnis.aktionen.contains(Aktionsstatus.unklar))
+            ? Aktionsstatus.unklar
+            : Aktionsstatus.gescheitert;
+        abbruch = '${a.kopf(mitKurs: false)}: nicht verifiziert; siehe Befund oben.';
       }
-      if (!ok && !geaendert) {
-        abbruch = uebergeben
-            ? '${a.kopf(mitKurs: false)}: nicht im Browser gespeichert (oben).'
-            : '${a.kopf(mitKurs: false)}: nicht verifiziert; siehe Befund oben.';
+    } on _OrdnerGeaendert {
+      status[i] = Aktionsstatus.gescheitert;
+      abbruch =
+          '${a.kopf(mitKurs: false)}: Der Ordner wurde während des Schreibens neu gelesen oder '
+          'verändert, nicht geschrieben.';
+    } on SchutzPruefung catch (e) {
+      // Der Schutzdienst prüft jede Anfrage für sich: Die übrigen Seiten
+      // gehen meist durch, nur diese braucht die Lehrkraft. Zeigt Moodle
+      // danach ihren Stand, geht es weiter, sonst Abbruch.
+      final (text, ok) = await ordnerSperre(
+        schluessel,
+        () => _uebergeben(
+          moodle,
+          freigaben,
+          a,
+          arbeitsordner,
+          e,
+          stelle: 'Seite ${i + 1} von ${alle.length}',
+        ),
+      );
+      berichte.add(text);
+      if (ok) {
+        status[i] = Aktionsstatus.ausgefuehrt;
+        erfolgreich++;
+      } else {
+        status[i] = Aktionsstatus.gescheitert;
+        abbruch = '${a.kopf(mitKurs: false)}: nicht im Browser gespeichert (oben).';
       }
     } on MoodleFehler catch (x) {
+      status[i] = Aktionsstatus.gescheitert;
       abbruch = '${a.kopf(mitKurs: false)}: ${x.meldung}';
     } catch (x, st) {
+      status[i] = Aktionsstatus.gescheitert;
       abbruch =
           '${a.kopf(mitKurs: false)}: unerwarteter Fehler ${fehlerBeschreibung(x, st)}';
     }
     if (abbruch != null) {
+      final aktionszeilen = [
+        if (alle.length > 1)
+          for (final (idx, r) in alle.indexed)
+            'Aktion ${idx + 1}: ${status[idx].wortlaut} – ${r.kopf(mitKurs: false).replaceAll(RegExp(r'\s+'), ' ')} speichern',
+      ];
       final rest = [for (final r in alle.skip(i + 1)) r.kopf(mitKurs: false)];
       return [
-        'ABGEBROCHEN nach ${berichte.length} von ${alle.length} Seiten in Abschnitt „${abschnitt.titel}".',
+        'ABGEBROCHEN nach $erfolgreich von ${alle.length} Seiten in Abschnitt „${abschnitt.titel}".',
+        if (aktionszeilen.isNotEmpty) aktionszeilen.join('\n'),
         ...berichte,
         abbruch,
         if (rest.isNotEmpty)

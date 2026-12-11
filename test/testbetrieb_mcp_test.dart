@@ -1538,7 +1538,7 @@ void main() {
       );
       expect(
         await anlegen(name: fall == 'Name' ? 'Fremde Seite' : 'ZZ Probe'),
-        contains('Nicht angelegt'),
+        contains('Nicht ausgeführt'),
       );
       expect(
         await client.tool('kurs_uebersicht', {'kurs': 12}),

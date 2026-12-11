@@ -48,7 +48,7 @@ import 'fragen.dart';
 import 'gruppierung.dart';
 import 'instanzadresse.dart';
 import 'kurs.dart';
-import 'kurs_aendern.dart' show einrueckungPruefen, einrueckungSetzen;
+import 'kurs_aendern.dart' show einrueckungPruefen, kursAktion;
 import 'lernlandkarte_entwurf.dart';
 import 'moodle_zugang.dart';
 import 'schreiben.dart';
@@ -919,27 +919,6 @@ Future<(int, String)> _neueAktivitaet(
   return (neu.single.cmid, neu.single.name);
 }
 
-/// Dasselbe für eine Fragensammlung -- über die Sammlungsliste, weil die
-/// Kursstruktur sie nicht führt. Ohne diesen Weg meldete das Anlegen einen
-/// Fehler, obwohl die Sammlung entstanden war.
-Future<(int, String)> _neueSammlung(
-  MoodleZugang moodle,
-  int kurs,
-  Set<int> vorher,
-) async {
-  final neu = (await fragensammlungenLesen(
-    moodle,
-    kurs,
-  )).where((s) => !vorher.contains(s.cmid)).toList();
-  if (neu.length != 1) {
-    throw MoodleFehler(
-      'Gespeichert, aber die neue Fragensammlung ist nicht eindeutig zu finden '
-      '(${neu.length} neue Einträge in Kurs $kurs). Bitte mit fragensammlungen prüfen.',
-    );
-  }
-  return (neu.single.cmid, neu.single.name);
-}
-
 Future<String> aktivitaetAnlegen(
   MoodleZugang moodle,
   Freigaben freigaben, {
@@ -1016,59 +995,35 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
     );
   }
 
-  final vorherStruktur = await kursLesen(moodle, kurs);
-  final abschnitt = vorherStruktur.nachId[abschnittId];
-  if (abschnitt == null) {
-    throw MoodleFehler(
-      'Abschnitt id $abschnittId gibt es in Kurs $kurs nicht (kurs_uebersicht).',
-    );
-  }
-  // Eine Fragensammlung ist eine Aktivität, aber keine Kursseite: Moodle nimmt
-  // sie nur im allgemeinen Abschnitt an (gemessen: add=qbank&section=0 -> 200,
-  // jeder andere Abschnitt -> 404), und sie steht nicht in der Kursstruktur.
-  // Daher die beiden Sonderwege unten -- Abschnitt 0 und Zurücklesen über die
-  // Sammlungsliste.
   final istSammlung = typ == 'qbank';
-  final wo = istSammlung
-      ? '${await kursBezeichnung(moodle, kurs)}, allgemeiner Abschnitt'
-      : '${await kursBezeichnung(moodle, kurs)}, Abschnitt „${abschnitt.titel}"';
+  var wo = 'Kurs $kurs';
+  Map<String, String> geschrieben = const {};
+  List<Gesetzt> gesetzt = const [];
+  SchutzPruefung? angehalten;
+  Object? sendeFehler;
+  int? neueCmid;
+  String? angelegtName;
+  FormularGelesen? gelesen;
+  String gleich = '';
+  int? einzugVorher;
+  String? einrText;
 
-  // Sichtbar anlegen fragt ab „mittel", verborgen anlegen erst bei „alle":
-  // Verborgenes sieht niemand außer der Lehrkraft (A3).
-  final ja = await freigaben.anfragen(
-    FreigabeAnfrage(
-      titel: sichtbar ? 'Sichtbar anlegen?' : 'Verborgen anlegen?',
-      punkte: [
-        '${typName(typ)} „$name" in $wo',
-        sichtbar
-            ? 'Für Lernende SOFORT SICHTBAR (sonst legt die App verborgen an).'
-            : 'Für Lernende verborgen; sichtbar wird es erst mit sichtbarkeit_setzen.',
-        for (final e in inhalt.felder.entries)
-          if (e.value.trim().isNotEmpty) '${e.key}: ${e.value.length} Zeichen',
-        for (final e in einstellungen.entries)
-          'Einstellung ${e.key}: ${e.value}',
-        if (einrueckung != null) 'Einrückung: Stufe $einrueckung (gehört zum Anlegen)',
-        if (kartenVorlage != null)
-          'Kartenvorlage: ${(kartenVorlage['orte'] as List).length} Orte, '
-              '${(kartenVorlage['wege'] as List).length} Wege; Ziele bleiben zunächst leer.',
-      ],
-      vergleich: const [],
-      knopf: sichtbar ? 'Sichtbar anlegen' : 'Anlegen',
-      ohneEntscheidung: 'wird nichts angelegt',
-      ab: sichtbar ? Bestaetigungen.mittel : Bestaetigungen.alle,
-    ),
-  );
-  if (!ja) {
-    return ('Nicht angelegt: ${sichtbar ? 'Sichtbares Anlegen' : 'Das Anlegen'} wurde in der App '
-        'abgelehnt oder nicht innerhalb von ${freigaben.frist.inMinutes} Minuten freigegeben.'
-        '${sichtbar ? ' Verborgen anlegen braucht nur bei Bestätigungen „alle" eine Freigabe.' : ''}', null, false);
+  Future<({KursStruktur struktur, KursAbschnitt abschnitt, Set<int> vorher})> lesen() async {
+    final struktur = await kursLesen(moodle, kurs);
+    final abschnitt = struktur.nachId[abschnittId];
+    if (abschnitt == null) {
+      throw MoodleFehler(
+        'Abschnitt id $abschnittId gibt es in Kurs $kurs nicht (kurs_uebersicht).',
+      );
+    }
+    final vorher = istSammlung
+        ? (await fragensammlungenLesen(moodle, kurs)).map((s) => s.cmid).toSet()
+        : struktur.nachCmid.keys.toSet();
+    return (struktur: struktur, abschnitt: abschnitt, vorher: vorher);
   }
 
-  final vorher = istSammlung
-      ? (await fragensammlungenLesen(moodle, kurs)).map((s) => s.cmid).toSet()
-      : vorherStruktur.nachCmid.keys.toSet();
-
-  Future<(Map<String, String>, List<Gesetzt>)> versuch(
+  Future<Formular> vorbereitenFormular(
+    KursAbschnitt abschnitt,
     Map<String, String> felder,
   ) async {
     final f = await formularHolen(
@@ -1096,7 +1051,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
         'ihrem Kursabschnitt, Sichtbarkeit oder Hintergrundbild; nichts angelegt.',
       );
     }
-    final (geschrieben, gesetzt) = await formularFuellen(
+    final (neuGeschrieben, neuGesetzt) = await formularFuellen(
       moodle,
       f,
       quelle: quelle,
@@ -1115,146 +1070,265 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
       setze(f.felder, 'placestore', erwarteteKarte!.placestore);
     }
     setze(f.felder, 'visible', sichtbar ? '1' : '0');
-    await absenden(moodle, f);
-    return (geschrieben, gesetzt);
+    geschrieben = neuGeschrieben;
+    gesetzt = neuGesetzt;
+    return f;
   }
 
-  Future<(Map<String, String>, List<Gesetzt>)> mitNeuanmeldung(
+  Future<Formular> vorbereitenMitNeuanmeldung(
+    KursAbschnitt abschnitt,
     Map<String, String> felder,
   ) async {
     try {
-      return await versuch(felder);
+      return await vorbereitenFormular(abschnitt, felder);
     } on SitzungAbgelaufen {
-      // Einmal von vorn: frisches Formular, neuer Entwurfsbereich, neuer sesskey.
-      return await versuch(felder);
+      return vorbereitenFormular(abschnitt, felder);
     }
   }
 
-  // Hält der Schutzdienst das Anlegen an, mit Platzhalter anlegen und den
-  // Inhalt danach übergeben (inhaltUebergeben).
-  SchutzPruefung? angehalten;
-  (Map<String, String>, List<Gesetzt>) ergebnis;
-  try {
-    ergebnis = await mitNeuanmeldung(inhalt.felder);
-  } on SchutzPruefung catch (x) {
-    angehalten = x;
-    ergebnis = await mitNeuanmeldung(platzhalterFelder(inhalt.felder));
-  }
-  final (geschrieben, gesetzt) = ergebnis;
-
-  // Die neue cmid: was vorher nicht da war. Das Textfeld hat keine eigene
-  // Seite, auf die Moodle umleiten könnte -- so geht es für alle Typen.
-  final (int cmid, String angelegt) = istSammlung
-      ? await _neueSammlung(moodle, kurs, vorher)
-      : await _neueAktivitaet(moodle, kurs, typ, vorher);
-  if (typ == 'learningmap') {
-    final struktur = await kursLesen(moodle, kurs);
-    final karte = struktur.nachCmid[cmid];
-    if (nameNormal(angelegt) != nameNormal(name) ||
-        karte?.modul != typ ||
-        karte?.name != angelegt ||
-        karte?.sichtbar != sichtbar) {
-      throw MoodleFehler(
-        'Die neue Lernlandkarte stimmt bei Name, Kurs oder Sichtbarkeit nicht '
-        'mit dem Auftrag überein; bitte kurs_uebersicht prüfen.',
-      );
-    }
-  }
-  if (!sichtbar) moodle.selbstAngelegt.add(cmid);
-  // Einrücken gehört zum Anlegen: Die Freigabe zum Anlegen nennt es, eine eigene
-  // gibt es nicht (E20). Ein Fehler dabei kommt als Ergebnis, nicht als Ausnahme:
-  // Die Aktivität steht schon, und ihre cmid muss in der Antwort bleiben.
-  final einr = einrueckung == null
-      ? null
-      : await einrueckungSetzen(moodle, kurs, cmid, einrueckung);
-
-  final FormularGelesen g;
-  try {
-    g = await formularLesen(
-      moodle,
-      Formularziel.aktivitaet(cmid),
-      arbeitsordner,
-    );
-  } on MoodleAbgebrochen {
-    rethrow;
-  } on MoodleFehler catch (x) {
-    // Nach dem Anlegen darf ein Lesefehler die cmid nicht verschweigen: Die KI
-    // legte die Aktivität sonst ein zweites Mal an.
-    throw MoodleFehler(
-      '${x.meldung}\nDie Aktivität ist bereits angelegt (${typName(typ)}, cmid $cmid, '
-      '${sichtbar ? 'SICHTBAR' : 'verborgen'}). Nicht erneut anlegen; mit aktivitaet_lesen nachsehen.'
-      '${einr == null ? '' : '\n${einr.text}'}',
-    );
-  }
-  final probe = await zuruecklesen(
-    g,
-    felder: geschrieben,
-    dateien: inhalt.dateien,
-    bereiche: inhalt.bereiche,
-    einstellungen: gesetzt,
-    // Der Name immer, sonst prüfte die Probe bei einer Aktivität ohne Text und
-    // Einstellungen nichts, und „verified: true" hieße 0 von 0. Ein Textfeld
-    // hat keinen eigenen Namen; Moodle bildet ihn aus dem Text.
-    name: typ == 'label' ? null : name,
+  final ergebnis = await schreibvorgang<({KursStruktur struktur, KursAbschnitt abschnitt, Set<int> vorher})>(
+    moodle,
+    freigaben,
+    Schreibauftrag(
+      ziel: Formularziel.kurs(kurs),
+      name: const OhneNamenspruefung('die Aktivität entsteht erst'),
+      lesen: lesen,
+      stand: (s) => {
+        'abschnitt': '${s.abschnitt.nummer}|${s.abschnitt.titel}|${s.abschnitt.sichtbar}',
+        'vorher': ([...s.vorher]..sort()).join(','),
+      },
+      zielstand: (s) => {
+        'abschnitt': '${s.abschnitt.nummer}|${s.abschnitt.titel}|${s.abschnitt.sichtbar}',
+        'neu': '$typ|$name|${sichtbar ? 1 : 0}|${einrueckung ?? ''}',
+        for (final e in inhalt.felder.entries) 'text:${e.key}': e.value,
+        for (final e in einstellungen.entries) 'einstellung:${e.key}': '${e.value}',
+      },
+      anfrage: (s) async {
+        // Eine Fragensammlung ist eine Aktivität, aber keine Kursseite: Moodle nimmt
+        // sie nur im allgemeinen Abschnitt an (gemessen: add=qbank&section=0 -> 200,
+        // jeder andere Abschnitt -> 404), und sie steht nicht in der Kursstruktur.
+        wo = istSammlung
+            ? '${await kursBezeichnung(moodle, kurs)}, allgemeiner Abschnitt'
+            : '${await kursBezeichnung(moodle, kurs)}, Abschnitt „${s.abschnitt.titel}"';
+        // Sichtbar anlegen fragt ab „mittel", verborgen anlegen erst bei „alle":
+        // Verborgenes sieht niemand außer der Lehrkraft (A3).
+        return FreigabeAnfrage(
+          titel: sichtbar ? 'Sichtbar anlegen?' : 'Verborgen anlegen?',
+          punkte: [
+            '${typName(typ)} „$name" in $wo',
+            sichtbar
+                ? 'Für Lernende SOFORT SICHTBAR (sonst legt die App verborgen an).'
+                : 'Für Lernende verborgen; sichtbar wird es erst mit sichtbarkeit_setzen.',
+            for (final e in inhalt.felder.entries)
+              if (e.value.trim().isNotEmpty) '${e.key}: ${e.value.length} Zeichen',
+            for (final e in einstellungen.entries)
+              'Einstellung ${e.key}: ${e.value}',
+            if (einrueckung != null) 'Einrückung: Stufe $einrueckung (gehört zum Anlegen)',
+            if (kartenVorlage != null)
+              'Kartenvorlage: ${(kartenVorlage['orte'] as List).length} Orte, '
+                  '${(kartenVorlage['wege'] as List).length} Wege; Ziele bleiben zunächst leer.',
+          ],
+          vergleich: const [],
+          knopf: sichtbar ? 'Sichtbar anlegen' : 'Anlegen',
+          ohneEntscheidung: 'wird nichts angelegt',
+          ab: sichtbar ? Bestaetigungen.mittel : Bestaetigungen.alle,
+        );
+      },
+      aktionen: (s) => [
+        Schreibaktion('${typName(typ)} „$name" anlegen', () async {
+          var aktuell = await vorbereitenMitNeuanmeldung(s.abschnitt, inhalt.felder);
+          return () async {
+            var erneutAngemeldet = false;
+            while (true) {
+              try {
+                await absenden(moodle, aktuell);
+                return;
+              } on SitzungAbgelaufen {
+                if (erneutAngemeldet) rethrow;
+                erneutAngemeldet = true;
+                aktuell = await vorbereitenFormular(
+                  s.abschnitt,
+                  angehalten == null ? inhalt.felder : platzhalterFelder(inhalt.felder),
+                );
+              } on SchutzPruefung catch (x) {
+                if (angehalten != null) rethrow;
+                angehalten = x;
+                aktuell = await vorbereitenFormular(s.abschnitt, platzhalterFelder(inhalt.felder));
+              } catch (x) {
+                sendeFehler = x;
+                rethrow;
+              }
+            }
+          };
+        }),
+        if (einrueckung != null)
+          Schreibaktion('Einrückung auf Stufe $einrueckung setzen', () async {
+            final (cmid, angelegt) = await _neueAktivitaet(moodle, kurs, typ, s.vorher);
+            neueCmid = cmid;
+            angelegtName = angelegt;
+            if (!sichtbar) moodle.selbstAngelegt.add(cmid);
+            final k = await kursLesen(moodle, kurs);
+            final jetzt = k.nachCmid[cmid]?.einzug;
+            if (jetzt == null) {
+              throw MoodleFehler('Einrückung: Aktivität $cmid in der Kursstruktur nicht gefunden.');
+            }
+            einzugVorher = jetzt;
+            final schritte = einrueckung - jetzt;
+            return () async {
+              for (var i = 0; i < schritte.abs(); i++) {
+                await kursAktion(moodle, kurs, schritte > 0 ? 'cm_moveright' : 'cm_moveleft', [cmid]);
+              }
+            };
+          }),
+      ],
+      pruefen: (s) async {
+        KursStruktur? struktur;
+        if (neueCmid == null) {
+          if (istSammlung) {
+            final neu = (await fragensammlungenLesen(moodle, kurs))
+                .where((x) => !s.vorher.contains(x.cmid))
+                .toList();
+            if (neu.isEmpty) {
+              return Rueckprobe(abweichungen: ['Die neue Fragensammlung „$name" steht nicht im Kurs']);
+            }
+            if (neu.length > 1) {
+              return Rueckprobe(
+                abweichungen: ['Mehrere neue Fragensammlungen (${neu.length}) in Kurs $kurs, nicht eindeutig zuordenbar'],
+              );
+            }
+            neueCmid = neu.single.cmid;
+            angelegtName = neu.single.name;
+          } else {
+            struktur = await kursLesen(moodle, kurs);
+            final neu = struktur.nachCmid.values
+                .where((c) => !s.vorher.contains(c.cmid) && c.modul == typ)
+                .toList();
+            if (neu.isEmpty) {
+              return Rueckprobe(abweichungen: ['Die neue ${typName(typ)} „$name" steht nicht im Kurs']);
+            }
+            if (neu.length > 1) {
+              return Rueckprobe(
+                abweichungen: ['Mehrere neue ${typName(typ)}-Einträge (${neu.length}) in Kurs $kurs, nicht eindeutig zuordenbar'],
+              );
+            }
+            neueCmid = neu.single.cmid;
+            angelegtName = neu.single.name;
+          }
+          if (!sichtbar) moodle.selbstAngelegt.add(neueCmid!);
+        }
+        final cmid = neueCmid!;
+        final g = await formularLesen(moodle, Formularziel.aktivitaet(cmid), arbeitsordner);
+        gelesen = g;
+        final probe = await zuruecklesen(
+          g,
+          felder: geschrieben,
+          dateien: inhalt.dateien,
+          bereiche: inhalt.bereiche,
+          einstellungen: gesetzt,
+          // Der Name immer, sonst prüfte die Probe bei einer Aktivität ohne Text und
+          // Einstellungen nichts, und „verified: true" hieße 0 von 0. Ein Textfeld
+          // hat keinen eigenen Namen; Moodle bildet ihn aus dem Text.
+          name: typ == 'label' ? null : name,
+        );
+        if (einrueckung != null) {
+          final k = await kursLesen(moodle, kurs);
+          final danach = k.nachCmid[cmid]?.einzug;
+          final ok = danach == einrueckung;
+          einrText = ok
+              ? 'Einrückung von ${einzugVorher ?? danach} auf $einrueckung gesetzt'
+              : 'Einrückung: verlangt $einrueckung, in Moodle jetzt ${danach ?? '?'} (vorher ${einzugVorher ?? '?'}). '
+                  'Nicht wiederholt; die Einrückung ist mit dem Kursformat oder den Moodle-Grenzen so nicht erreichbar';
+          probe.pruefe(ok, 'Einrückung');
+        }
+        if (typ == 'learningmap') {
+          struktur ??= await kursLesen(moodle, kurs);
+          final karte = struktur.nachCmid[cmid];
+          probe.pruefe(nameNormal(angelegtName ?? '') == nameNormal(name), 'Name in der Kursstruktur');
+          probe.pruefe(karte?.modul == typ, 'Modultyp in der Kursstruktur');
+          probe.pruefe(karte?.sichtbar == sichtbar, 'Sichtbarkeit in der Kursstruktur');
+          probe.pruefe(g.modul == typ, 'Modultyp (gelesen ${g.modul})');
+          probe.pruefe(g.kurs == kurs, 'Kurs (gelesen ${g.kurs})');
+          probe.pruefe(
+            g.lernlandkarte != null,
+            'native svgcode-/placestore-Felder zurückgelesen',
+          );
+          if (erwarteteKarte != null) {
+            probe.pruefe(
+              lernlandkarteSvgVergleichswert(
+                    '${g.lernlandkarte?['svgcode'] ?? ''}',
+                  ) ==
+                  lernlandkarteSvgVergleichswert(erwarteteKarte!.svgcode),
+              'Kartengrafik zurückgelesen',
+            );
+            probe.pruefe(
+              const JsonEncoder().convert(g.lernlandkarte?['placestore']) ==
+                  const JsonEncoder().convert(
+                    jsonDecode(erwarteteKarte!.placestore),
+                  ),
+              'Orte und Wege zurückgelesen',
+            );
+          }
+        }
+        gleich = '${probe.gleich} von ${probe.gesamt} Prüfungen gleich.';
+        return Rueckprobe(abweichungen: probe.abweichend);
+      },
+      meldung: (_, _) {
+        if (neueCmid != null) {
+          return 'Angelegt: ${typName(typ)} „${angelegtName ?? name}" in $wo, cmid $neueCmid, '
+              '${sichtbar ? "SICHTBAR" : "verborgen"}.${gleich.isEmpty ? '' : ' $gleich'}';
+        }
+        if (sendeFehler != null && fehlerfolge(sendeFehler!) == Fehlerfolge.offenHalten) {
+          return 'Ausgang unklar: ${typName(typ)} „$name" in $wo.';
+        }
+        return 'Nicht angelegt: ${typName(typ)} „$name" in $wo.';
+      },
+      nachsatz: (s) {
+        if (neueCmid == null) return null;
+        if (gelesen == null) {
+          return [
+            'Die Aktivität ist bereits angelegt (${typName(typ)}, cmid $neueCmid, '
+                '${sichtbar ? 'SICHTBAR' : 'verborgen'}). Nicht erneut anlegen; mit aktivitaet_lesen nachsehen.',
+            if (einrText != null) '$einrText.',
+          ].join('\n');
+        }
+        return [
+          if (istSammlung && s.abschnitt.nummer != 0)
+            'Hinweis: Moodle legt Fragensammlungen nur im allgemeinen Abschnitt an; '
+                'der gewünschte Abschnitt „${s.abschnitt.titel}" wurde nicht verwendet.',
+          if (geschrieben.isNotEmpty ||
+              inhalt.dateien.isNotEmpty ||
+              inhalt.bereiche.isNotEmpty)
+            'Geschrieben: ${[if (geschrieben.isNotEmpty) geschrieben.keys.map((k) => '$k.html').join(", "), if (inhalt.dateien.isNotEmpty) 'Dateien: ${inhalt.dateien.keys.join(", ")}', if (inhalt.bereiche.isNotEmpty) 'Dateibereiche: ${inhalt.bereiche.entries.map((b) => '${b.key} (${b.value.length})').join(", ")}'].join('; ')}.',
+          if (gesetzt.isNotEmpty)
+            'Einstellungen: ${gesetzt.map((x) => '${x.label}: ${x.nachher}').join("; ")}.',
+          if (einrText != null) '$einrText.',
+          'Einstellungen jetzt:',
+          wichtigeText(gelesen!),
+          'Zurückgelesen nach: ${gelesen!.ordner}',
+        ].join('\n');
+      },
+    ),
   );
-  // Ein Urteil: Scheitert die Einrückung, ist auch die Rückleseprobe nicht bestanden.
-  if (einr != null) probe.pruefe(einr.ok, 'Einrückung');
-  if (typ == 'learningmap') {
-    probe.pruefe(g.modul == typ, 'Modultyp (gelesen ${g.modul})');
-    probe.pruefe(g.kurs == kurs, 'Kurs (gelesen ${g.kurs})');
-    probe.pruefe(
-      g.lernlandkarte != null,
-      'native svgcode-/placestore-Felder zurückgelesen',
+  if (angehalten == null) return (ergebnis.text, neueCmid, ergebnis.verified);
+  if (ergebnis.sperrhinweis != null) {
+    return (
+      '${ergebnis.text}\nMIT PLATZHALTER: Der Schutzdienst vor Moodle hat das Anlegen mit diesem Inhalt '
+      'angehalten; versucht wurde es mit „Inhalt folgt.".',
+      neueCmid,
+      false,
     );
-    if (erwarteteKarte != null) {
-      probe.pruefe(
-        lernlandkarteSvgVergleichswert(
-              '${g.lernlandkarte?['svgcode'] ?? ''}',
-            ) ==
-            lernlandkarteSvgVergleichswert(erwarteteKarte!.svgcode),
-        'Kartengrafik zurückgelesen',
-      );
-      probe.pruefe(
-        const JsonEncoder().convert(g.lernlandkarte?['placestore']) ==
-            const JsonEncoder().convert(
-              jsonDecode(erwarteteKarte!.placestore),
-            ),
-        'Orte und Wege zurückgelesen',
-      );
-    }
   }
-  if (angehalten != null) {
-    final (bericht, ok) = await _inhaltUebergebenMitErgebnis(
-      moodle,
-      freigaben,
-      ziel: Formularziel.aktivitaet(cmid),
-      felder: inhalt.felder,
-      arbeitsordner: arbeitsordner,
-      fehler: angehalten,
-      angelegt:
-          'Angelegt: ${typName(typ)} „$angelegt" in $wo, cmid $cmid, '
-          '${sichtbar ? "SICHTBAR" : "verborgen"}.\n${probe.text}${einr == null ? '' : '\n${einr.text}.'}',
-    );
-    return (bericht, cmid, ok && probe.ok);
-  }
-  return ([
-    'Angelegt: ${typName(typ)} „$angelegt" in $wo, cmid $cmid, '
-        '${sichtbar ? "SICHTBAR" : "verborgen"}.',
-    if (istSammlung && abschnitt.nummer != 0)
-      'Hinweis: Moodle legt Fragensammlungen nur im allgemeinen Abschnitt an; '
-          'der gewünschte Abschnitt „${abschnitt.titel}" wurde nicht verwendet.',
-    if (geschrieben.isNotEmpty ||
-        inhalt.dateien.isNotEmpty ||
-        inhalt.bereiche.isNotEmpty)
-      'Geschrieben: ${[if (geschrieben.isNotEmpty) geschrieben.keys.map((k) => '$k.html').join(", "), if (inhalt.dateien.isNotEmpty) 'Dateien: ${inhalt.dateien.keys.join(", ")}', if (inhalt.bereiche.isNotEmpty) 'Dateibereiche: ${inhalt.bereiche.entries.map((b) => '${b.key} (${b.value.length})').join(", ")}'].join('; ')}.',
-    if (gesetzt.isNotEmpty)
-      'Einstellungen: ${gesetzt.map((s) => '${s.label}: ${s.nachher}').join("; ")}.',
-    probe.text,
-    if (einr != null) '${einr.text}.',
-    'Einstellungen jetzt:',
-    wichtigeText(g),
-    'Zurückgelesen nach: ${g.ordner}',
-  ].join('\n'), cmid, probe.ok);
+  if (neueCmid == null) return (ergebnis.text, null, false);
+  final (bericht, ok) = await _inhaltUebergebenMitErgebnis(
+    moodle,
+    freigaben,
+    ziel: Formularziel.aktivitaet(neueCmid!),
+    felder: inhalt.felder,
+    arbeitsordner: arbeitsordner,
+    fehler: angehalten!,
+    angelegt: ergebnis.text,
+  );
+  return (bericht, neueCmid, ok && ergebnis.verified);
 }
 
 // ---------------------------------------------------------------------------
@@ -1468,6 +1542,7 @@ String _was(Formularziel z, Formular f) => switch (z.art) {
   Zielart.inhalt => 'Inhalt einer Aktivität',
   Zielart.gruppierungen => 'Gruppierungen',
   Zielart.stackVarianten => 'STACK-Varianten',
+  Zielart.kurs => 'Kurs',
 };
 
 /// Eine vorbereitete Änderung an einem gelesenen Ordner: gegen den Stand in
@@ -1541,7 +1616,7 @@ class Aenderung {
   int? get cmid => switch (ziel.art) {
     Zielart.aktivitaet || Zielart.inhalt => ziel.id,
     Zielart.buchkapitel => ziel.cmid,
-    Zielart.abschnitt || Zielart.frage || Zielart.kategorie || Zielart.gruppierungen || Zielart.stackVarianten => null,
+    Zielart.abschnitt || Zielart.frage || Zielart.kategorie || Zielart.gruppierungen || Zielart.stackVarianten || Zielart.kurs => null,
   };
 
   String kopf({bool mitKurs = true}) =>
@@ -2882,7 +2957,7 @@ Future<String> aendernMehrere(
     Zielart.aktivitaet => oben(k.nachCmid[a.ziel.id]?.abschnittId),
     Zielart.abschnitt => oben(a.ziel.id),
     Zielart.buchkapitel => oben(k.nachCmid[a.ziel.cmid]?.abschnittId),
-    Zielart.frage || Zielart.kategorie || Zielart.inhalt || Zielart.gruppierungen || Zielart.stackVarianten => null,
+    Zielart.frage || Zielart.kategorie || Zielart.inhalt || Zielart.gruppierungen || Zielart.stackVarianten || Zielart.kurs => null,
   };
   final abschnitte = {for (final a in alle) abschnittVon(a)};
   if (abschnitte.length != 1 || abschnitte.single == null) {

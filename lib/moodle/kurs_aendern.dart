@@ -34,6 +34,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../freigabe.dart';
+import 'board.dart' show dienstSchreiben;
 import 'elemente.dart';
 import 'formular_lesen.dart';
 import 'formular_schreiben.dart';
@@ -46,7 +47,7 @@ import 'test.dart';
 Future<Object?> kursAktion(MoodleZugang moodle, int kurs, String aktion, List<int> ids,
     {int? zielAbschnitt, int? zielCmid}) async {
   try {
-    return await moodle.dienst('core_courseformat_update_course', {
+    return await dienstSchreiben(moodle, 'core_courseformat_update_course', {
       'action': aktion,
       'courseid': kurs,
       'ids': ids,
@@ -55,7 +56,7 @@ Future<Object?> kursAktion(MoodleZugang moodle, int kurs, String aktion, List<in
     });
   } on MoodleFehler catch (x) {
     if (x.meldung.contains('Invalid course state action')) {
-      throw MoodleFehler('Das Kursformat dieses Kurses kennt die Aktion $aktion nicht. Kursformate '
+      throw FormularAbgelehnt('Das Kursformat dieses Kurses kennt die Aktion $aktion nicht. Kursformate '
           'sind Plugins und können unterschiedlich viel. Der Weg bleibt die Moodle-Oberfläche.');
     }
     rethrow;

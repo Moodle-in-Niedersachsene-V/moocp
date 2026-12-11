@@ -266,6 +266,9 @@ class MoodleDoppel {
     return true;
   }
 
+  /// Zusatz-Endpunkte eines einzelnen Doppels (etwa Entwurfsdateien).
+  Future<bool> sonderAnfrage(HttpRequest r, String pfad, Map<String, String> query) async => false;
+
   Future<void> _antworte(HttpRequest r) async {
     final sitzung = r.cookies.where((c) => c.name == 'MoodleSession').firstOrNull?.value;
     final eingeloggt = sitzung != null && _angemeldet.contains(sitzung);
@@ -289,6 +292,7 @@ class MoodleDoppel {
     }
     if (!eingeloggt) return _umleiten(r, '/login/index.php');
     if (pfad == '/lib/ajax/service.php') return _dienst(r);
+    if (await sonderAnfrage(r, pfad, query)) return;
     try {
       final ajax = ajaxFormulare[pfad];
       if (ajax != null && r.method == 'POST') return await _ajax(r, pfad, ajax);

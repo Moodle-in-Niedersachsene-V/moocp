@@ -56,12 +56,12 @@ import 'moodle_zugang.dart';
 import 'sperrliste.dart';
 import 'stack_skripte.dart' show ohneJsxgraphCode;
 
-/// Welche Art Objekt ein [Formularziel] benennt. [inhalt], [gruppierungen] und
-/// [stackVarianten] haben kein Formular, das sich zurücklesen ließe: Sie sind
-/// nur Kennungen für die Sperre eines Schreibvorgangs (E37). Eine ältere
+/// Welche Art Objekt ein [Formularziel] benennt. [inhalt], [gruppierungen],
+/// [stackVarianten] und [kurs] haben kein Formular, das sich zurücklesen ließe:
+/// Sie sind nur Kennungen für die Sperre eines Schreibvorgangs (E37). Eine ältere
 /// Version kennt sie nicht und übergeht solche Datensätze als beschädigt, die
 /// Sperre wirkt und erscheint dort also nicht (nach E39 hinnehmbar).
-enum Zielart { aktivitaet, abschnitt, buchkapitel, frage, kategorie, inhalt, gruppierungen, stackVarianten }
+enum Zielart { aktivitaet, abschnitt, buchkapitel, frage, kategorie, inhalt, gruppierungen, stackVarianten, kurs }
 
 /// Ein Moodle-Formular, das die App lesen und zurückschreiben kann, oder ein
 /// anderes Objekt, an dem ein Schreibvorgang steht.
@@ -103,10 +103,15 @@ class Formularziel {
   factory Formularziel.stackVarianten(int sammlung, int frage) =>
       Formularziel(Zielart.stackVarianten, frage, cmid: sammlung);
 
+  /// Die Struktur eines Kurses (Anlegen, Verschieben, Löschen im Kurs). Je Kurs,
+  /// weil neu Angelegtes noch keine Nummer hat und Strukturänderungen mehrere
+  /// Stellen betreffen können.
+  factory Formularziel.kurs(int kurs) => Formularziel(Zielart.kurs, kurs);
+
   /// Ob sich der Stand über [formularLesen] unter [adresse] zurücklesen lässt.
   bool get hatFormular => switch (art) {
     Zielart.aktivitaet || Zielart.abschnitt || Zielart.buchkapitel || Zielart.frage || Zielart.kategorie => true,
-    Zielart.inhalt || Zielart.gruppierungen || Zielart.stackVarianten => false,
+    Zielart.inhalt || Zielart.gruppierungen || Zielart.stackVarianten || Zielart.kurs => false,
   };
 
   /// Wo das Formular abgerufen wird; ohne [hatFormular] nur eine Kennung.
@@ -125,6 +130,7 @@ class Formularziel {
     Zielart.inhalt => 'inhalt:cmid=$id',
     Zielart.gruppierungen => 'gruppierungen:course=$id',
     Zielart.stackVarianten => 'stack-varianten:cmid=$cmid&questionid=$id',
+    Zielart.kurs => 'kurs:course=$id',
   };
 
   /// Unterordner im Arbeitsordner.
@@ -137,6 +143,7 @@ class Formularziel {
     Zielart.inhalt => 'inhalt-$id',
     Zielart.gruppierungen => 'gruppierungen-$id',
     Zielart.stackVarianten => 'stack-varianten-$id',
+    Zielart.kurs => 'kurs-$id',
   };
 
   String get bezeichnung => switch (art) {
@@ -148,6 +155,7 @@ class Formularziel {
     Zielart.inhalt => 'Inhalt der Aktivität cmid $id',
     Zielart.gruppierungen => 'Gruppierungen im Kurs $id',
     Zielart.stackVarianten => 'STACK-Varianten der Frage $id (Sammlung cmid $cmid)',
+    Zielart.kurs => 'Kurs $id',
   };
 
   Map<String, Object?> toJson() => {

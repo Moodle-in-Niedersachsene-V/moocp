@@ -5,6 +5,10 @@ rem
 rem Voraussetzungen: Flutter mit Windows-Desktop, Python 3, NSIS 3 (makensis
 rem im Suchpfad oder unter %ProgramFiles(x86)%\NSIS).
 rem
+rem Aufruf: create_installer.bat [--skip-tests]
+rem   --skip-tests   lässt flutter analyze und flutter test aus, wenn beide
+rem                  gerade erst von Hand gelaufen sind.
+rem
 rem Der Release-Workflow (.github/workflows/release.yml) setzt zwei Variablen:
 rem   MOOCP_OHNE_PRUEFUNG=1       lässt flutter analyze und flutter test aus;
 rem                               beide laufen vorher in den Prüfungen von main.
@@ -20,6 +24,18 @@ setlocal
 cd /d "%~dp0"
 for /f "tokens=2 delims=:." %%c in ('chcp') do set "ALTE_CODEPAGE=%%c"
 chcp 65001 >nul
+
+:schalter
+if "%~1"=="" goto schalter_ende
+if /i "%~1"=="--skip-tests" (
+  set "MOOCP_OHNE_PRUEFUNG=1"
+  shift
+  goto schalter
+)
+echo Unbekannter Schalter: %~1
+echo Aufruf: create_installer.bat [--skip-tests]
+goto fehler
+:schalter_ende
 
 rem Läuft die App, ist moocp.exe gesperrt, und der Bau scheitert erst
 rem spät mit einer wenig sprechenden Meldung.
@@ -42,7 +58,11 @@ echo [1/5] Skills bauen
 python skills\build.py
 if errorlevel 1 goto fehler
 
-if defined MOOCP_OHNE_PRUEFUNG goto ohne_pruefung
+if not defined MOOCP_OHNE_PRUEFUNG goto mit_pruefung
+echo.
+echo [2/5] und [3/5] ausgelassen: flutter analyze und flutter test
+goto ohne_pruefung
+:mit_pruefung
 echo.
 echo [2/5] flutter analyze
 call flutter analyze

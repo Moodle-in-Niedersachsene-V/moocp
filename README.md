@@ -851,7 +851,7 @@ Zusätzlich nötig: [NSIS 3](https://nsis.sourceforge.io) und Python 3.
 create_installer.bat
 ```
 
-Das baut die Skills, prüft (`flutter analyze`, `flutter test`), baut die App und daraus `installer\moocp_setup_<Version>.exe` (Version ohne Buildnummer – unter diesem Namen sucht die Update-Prüfung die Datei im Release). Die Version steht nur in `pubspec.yaml` (`version: 1.2.0+3`); Flutter schreibt sie in die exe, und der Installer übernimmt sie von dort. Was der Installer tut und warum, steht in `installer/moocp.nsi`.
+Das baut die Skills, prüft (`flutter analyze`, `flutter test`; `create_installer.bat --skip-tests` lässt beides aus, wenn es gerade erst gelaufen ist), baut die App und daraus `installer\moocp_setup_<Version>.exe` (Version ohne Buildnummer – unter diesem Namen sucht die Update-Prüfung die Datei im Release). Die Version steht nur in `pubspec.yaml` (`version: 1.2.0+3`); Flutter schreibt sie in die exe, und der Installer übernimmt sie von dort. Was der Installer tut und warum, steht in `installer/moocp.nsi`.
 
 ### Lizenzen der Abhängigkeiten
 

@@ -82,6 +82,7 @@ class Vorgang {
     this.wiederherstellung,
     this.wiederherstellungDatei,
     this.vorherCmids,
+    this.vorherAbschnitte,
     this.importierteAktivitaeten,
     this.wiederherstellungAktivitaeten,
     this.fingerabdruck,
@@ -135,6 +136,7 @@ class Vorgang {
   WiederherstellungStand? wiederherstellung;
   String? wiederherstellungDatei;
   List<int>? vorherCmids;
+  List<int>? vorherAbschnitte;
 
   /// Beim Gegenlesen bestätigte Importziele; null bei Altvorgängen.
   List<WiederhergestellteAktivitaet>? importierteAktivitaeten;
@@ -185,6 +187,7 @@ class Vorgang {
         'wiederherstellung_status': wiederherstellung?.name,
         'wiederherstellung_laufzeit': wiederherstellungDatei,
         'vorher_cmids': vorherCmids,
+        if (vorherAbschnitte != null) 'vorher_abschnitte': vorherAbschnitte,
         'importierte_aktivitaeten': importierteAktivitaeten
         ?.map((a) => {'cmid': a.cmid, 'modul': a.modul, 'titel': a.titel})
         .toList(),
@@ -227,6 +230,7 @@ class Vorgang {
       wiederherstellung: WiederherstellungStand.aus(o['wiederherstellung_status'] as String?),
       wiederherstellungDatei: o['wiederherstellung_laufzeit'] as String?,
       vorherCmids: (o['vorher_cmids'] as List?)?.whereType<int>().toList(),
+      vorherAbschnitte: (o['vorher_abschnitte'] as List?)?.whereType<int>().toList(),
       importierteAktivitaeten: (o['importierte_aktivitaeten'] as List?)
           ?.whereType<Map>()
           .where(
@@ -428,12 +432,14 @@ class Vorgaenge {
     WiederherstellungStand? wiederherstellung,
     String? wiederherstellungDatei,
     List<int>? vorherCmids,
+    List<int>? vorherAbschnitte,
     List<ArchivAktivitaet>? wiederherstellungAktivitaeten,
   }) async {
     if (pruefsumme != null) v.pruefsumme = pruefsumme;
     if (wiederherstellung != null) v.wiederherstellung = wiederherstellung;
     if (wiederherstellungDatei != null) v.wiederherstellungDatei = wiederherstellungDatei;
     if (vorherCmids != null) v.vorherCmids = vorherCmids;
+    if (vorherAbschnitte != null) v.vorherAbschnitte = vorherAbschnitte;
     if (wiederherstellungAktivitaeten != null) v.wiederherstellungAktivitaeten = wiederherstellungAktivitaeten;
     if (stand != null) v.stand = stand;
     if (text != null) v.text = text;

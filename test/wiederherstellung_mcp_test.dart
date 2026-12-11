@@ -72,6 +72,10 @@ class _Moodle {
   int rollenBestaetigt = 0;
   List<String> weitereQuizze = [];
 
+  /// Neue Abschnitte, die Moodle erst nach Abschluss der Wiederherstellung anlegt
+  /// (etwa leere Füllabschnitte beim Wiederherstellen in einen anderen Kurs).
+  List<Map<String, Object?>> neueAbschnitte = [];
+
   /// Aktivitäten, die vor dem Lauf im Zielkurs liegen. Moodle löscht sie beim Start eines
   /// löschenden Wegs (target 0 oder 3), außer [altBleibt].
   List<Map<String, Object?>> alt = [];
@@ -166,6 +170,7 @@ class _Moodle {
                     if (completed) for (var i = 0; i < weitereQuizze.length; i++) 71 + i,
                   ],
                 },
+                if (completed) ...neueAbschnitte,
               ],
             };
           case 'core_courseformat_update_course':
@@ -1887,6 +1892,27 @@ void main() {
       expect(result, contains('abgelehnt'), reason: result);
       expect(external.starts, 0);
       expect(external.altEntfernt, isFalse);
+    });
+
+    test('Wiederherstellen in einen anderen Kurs meldet neu entstandene leere Füllabschnitte im Bericht', () async {
+      approvals.stufe = Bestaetigungen.keine;
+      external.neueAbschnitte = [
+        {'id': 20, 'number': 1, 'title': 'Thema 1', 'visible': 1, 'cmlist': <int>[]},
+        {'id': 21, 'number': 2, 'title': 'Thema 2', 'visible': 1, 'cmlist': <int>[]},
+        // Ein neuer Unterabschnitt oder ein Abschnitt mit Aktivitäten zählt nicht als leerer Füllabschnitt.
+        {'id': 22, 'number': 3, 'title': 'Unter', 'visible': 1, 'component': 'mod_subsection', 'cmlist': <int>[]},
+      ];
+      final result = await client.tool('wiederherstellen_datei', {
+        'datei': 'test.mbz',
+        'weg': 'anderer_kurs_verschmelzen',
+        'kurs': 12,
+        'name': 'ZZ Kurs',
+        'sichtbarkeit': 'wie_quelle',
+      });
+      expect(result, contains('entstanden 2 neue leere Abschnitte im Zielkurs'), reason: result);
+      expect(result, contains('Abschnitt 1 [id 20] „Thema 1"'), reason: result);
+      expect(result, contains('Abschnitt 2 [id 21] „Thema 2"'), reason: result);
+      expect(result, isNot(contains('id 22')), reason: result);
     });
   });
 }

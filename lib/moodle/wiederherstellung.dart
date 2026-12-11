@@ -68,6 +68,7 @@ Future<void> _uebergang(
   int? kontext,
   bool? verified,
   List<int>? vorherCmids,
+  List<int>? vorherAbschnitte,
   List<ArchivAktivitaet>? wiederherstellungAktivitaeten,
 }) async {
   final von = vg.wiederherstellung ?? WiederherstellungStand.anstehend;
@@ -83,6 +84,7 @@ Future<void> _uebergang(
       kontext: kontext,
       verified: verified,
       vorherCmids: vorherCmids,
+      vorherAbschnitte: vorherAbschnitte,
       wiederherstellungAktivitaeten: wiederherstellungAktivitaeten);
 }
 
@@ -157,6 +159,7 @@ Future<String> wiederherstellen(
     // 4. Zielkurs (bestehend) bzw. Kategorie (neuer Kurs) und Kontext des Hochladens.
     var kursName = '';
     var vorherCmids = <int>[];
+    List<int>? vorherAbschnitte;
     var loeschListe = <LoeschAktivitaet>[];
     var vorherText = '';
     int kontext;
@@ -168,6 +171,10 @@ Future<String> wiederherstellen(
       nameBestaetigen(name!, kursName, 'Kurs $k');
       final vorher = await kursLesen(moodle, k);
       vorherCmids = vorher.nachCmid.keys.toList();
+      vorherAbschnitte = [
+        for (final a in vorher.abschnitte)
+          if (!a.istUnterabschnitt) a.id,
+      ];
       if (zielweg.loescht) {
         // Frisch gelesen, nur Name, Art und Nummer (A1): Das ist die Liste, die die
         // Lehrkraft in der Freigabe sieht und gegen die nachher zurückgelesen wird.
@@ -358,6 +365,7 @@ Future<String> wiederherstellen(
           neuerKursName: neuerKursName,
           kurzname: kurzname,
           vorherCmids: vorherCmids,
+          vorherAbschnitte: vorherAbschnitte,
           wiederherstellungAktivitaeten: befund.aktivitaeten,
           quizQuellen: quellen,
           herkunftEigen: herkunft.eigen,
@@ -444,6 +452,7 @@ Future<String> _ausfuehren(
   required String? neuerKursName,
   required String? kurzname,
   required List<int> vorherCmids,
+  List<int>? vorherAbschnitte,
   required List<ArchivAktivitaet> wiederherstellungAktivitaeten,
   Map<String, List<QuizFrage>>? quizQuellen,
   bool herkunftEigen = false,
@@ -476,7 +485,9 @@ Future<String> _ausfuehren(
     await hochladen(moodle, f, itemid, '/', name, bytes, sicherung: true);
     await _uebergang(vorgaenge, vg, WiederherstellungStand.hochgeladen,
         text: 'Phase: Restore-Assistent, Sicherungsdetails und Ziel.',
-        vorherCmids: vorherCmids, wiederherstellungAktivitaeten: wiederherstellungAktivitaeten);
+        vorherCmids: vorherCmids,
+        vorherAbschnitte: vorherAbschnitte,
+        wiederherstellungAktivitaeten: wiederherstellungAktivitaeten);
 
     // Formular absenden: Moodle legt die Datei ab und leitet zum Assistenten.
     final r = await moodle.senden(f.aktion, f.felder);
@@ -627,6 +638,7 @@ Future<String> _ausfuehren(
         kontext: kontext,
         kurs: kurs,
         vorherCmids: vorherCmids,
+        vorherAbschnitte: vorherAbschnitte,
         wiederherstellungAktivitaeten: wiederherstellungAktivitaeten,
         quizQuellen: quizQuellen,
         herkunftEigen: herkunftEigen,
@@ -878,6 +890,7 @@ Future<String> _warten(
   required int kontext,
   required int? kurs,
   required List<int> vorherCmids,
+  List<int>? vorherAbschnitte,
   required List<ArchivAktivitaet> wiederherstellungAktivitaeten,
   Map<String, List<QuizFrage>>? quizQuellen,
   bool herkunftEigen = false,
@@ -916,6 +929,7 @@ Future<String> _warten(
             kontext: kontext,
             kurs: kurs,
             vorherCmids: vorherCmids,
+            vorherAbschnitte: vorherAbschnitte,
             erwartet: wiederherstellungAktivitaeten,
             quizQuellen: quizQuellen,
             herkunftEigen: herkunftEigen);
@@ -958,6 +972,7 @@ Future<String> _warten(
     }
     await vorgaenge.aktualisieren(vg, text: 'Phase: Zielkurs und Dateien gegenlesen.');
     return await _gegenlesen(moodle, vorgaenge, vg, kurs: kurs, vorherCmids: vorherCmids,
+        vorherAbschnitte: vorherAbschnitte,
         erwartet: wiederherstellungAktivitaeten, quizQuellen: quizQuellen, herkunftEigen: herkunftEigen);
   } catch (e) {
     if (vg.wiederherstellung != WiederherstellungStand.fertig) {
@@ -1040,6 +1055,7 @@ Future<String> _gegenlesen(
   Vorgang vg, {
   required int kurs,
   required List<int> vorherCmids,
+  List<int>? vorherAbschnitte,
   required List<ArchivAktivitaet> erwartet,
   Map<String, List<QuizFrage>>? quizQuellen,
   bool herkunftEigen = false,
@@ -1187,8 +1203,21 @@ Future<String> _gegenlesen(
   final schreibPruefluecke = nichtSchreibbarePruefluecke(erwartet.map((a) => a.modul));
   final verifiziert = zuordnungUnveraendert && zugeordnet.isNotEmpty && sichtbarkeitOk &&
       anhangOk && texteOk && vergleichOk && herkunftOk && schreibPruefluecke == null && loeschOk;
+  final leereNeueAbschnitte = vorherAbschnitte == null
+      ? const <KursAbschnitt>[]
+      : [
+          for (final a in jetzt.abschnitte)
+            if (!a.istUnterabschnitt && !vorherAbschnitte.contains(a.id) && a.aktivitaeten.isEmpty) a,
+        ];
+  final fuellAbschnitteText = leereNeueAbschnitte.isEmpty
+      ? null
+      : 'Beim Wiederherstellen '
+          '${leereNeueAbschnitte.length == 1 ? 'entstand 1 neuer leerer Abschnitt' : 'entstanden ${leereNeueAbschnitte.length} neue leere Abschnitte'} '
+          'im Zielkurs: ${leereNeueAbschnitte.map((a) => 'Abschnitt ${a.nummer} [id ${a.id}]${a.titel.isEmpty ? '' : ' „${a.titel}"'}').join(', ')} '
+          '(mögliche Füllabschnitte von Moodle; bei Bedarf prüfen oder entfernen).';
   final zusatz = [
     gruppierungsHinweis,
+    ?fuellAbschnitteText,
     ?loeschText,
     if (ersetzt)
       'Einschreibungen und Gruppen: Die App hat „behalten" eingestellt; ob sie noch da sind, ist nicht '
@@ -1298,6 +1327,7 @@ Future<String> _nachFehler(
   required int kontext,
   required int? kurs,
   required List<int> vorherCmids,
+  List<int>? vorherAbschnitte,
   required List<ArchivAktivitaet> erwartet,
   Map<String, List<QuizFrage>>? quizQuellen,
   bool herkunftEigen = false,
@@ -1310,7 +1340,7 @@ Future<String> _nachFehler(
         kurs: null, befund: 'Die Kursnummer des neuen Kurses ist nicht bekannt; der Zielkurs konnte nicht gelesen werden.');
   }
   return _gegenlesen(moodle, vorgaenge, vg,
-      kurs: kurs, vorherCmids: vorherCmids, erwartet: erwartet, quizQuellen: quizQuellen,
+      kurs: kurs, vorherCmids: vorherCmids, vorherAbschnitte: vorherAbschnitte, erwartet: erwartet, quizQuellen: quizQuellen,
       herkunftEigen: herkunftEigen, fehler: beleg);
 }
 
@@ -1350,6 +1380,7 @@ Future<String> wiederherstellungStatus(MoodleZugang moodle, Vorgaenge vorgaenge,
           kontext: kontext,
           kurs: v.kurs == 0 ? null : v.kurs,
           vorherCmids: v.vorherCmids ?? const [],
+          vorherAbschnitte: v.vorherAbschnitte,
           wiederherstellungAktivitaeten: v.wiederherstellungAktivitaeten ?? const [],
           quizQuellen: v.quizQuellen,
           herkunftEigen: v.herkunftEigen);

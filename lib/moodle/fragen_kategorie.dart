@@ -33,6 +33,7 @@
 import 'package:html/parser.dart' as html_parser;
 
 import '../freigabe.dart';
+import 'board.dart' show dienstSchreiben;
 import 'formular.dart';
 import 'formular_lesen.dart';
 import 'formular_schreiben.dart';
@@ -423,23 +424,31 @@ Future<String> kategorieAendern(MoodleZugang moodle, Freigaben freigaben,
   );
   final b = StringBuffer();
   String? ursache;
-  Future<void> versuche(Future<void> Function() tun) async {
+  var verschoben = false;
+  // E37: Der Stand in Moodle ist bekannt, der Vorgang sperrt nicht. Nach dem Verschieben ist er
+  // „zurückgelesen“, vorher ist nichts gespeichert.
+  void ohneSperre() => verschoben ? vorgang.rueckgelesen() : vorgang.verwerfen();
+
+  // [vorbereiten] liest nur und gibt das Absenden zurück.
+  Future<void> versuche(Future<Future<void> Function()> Function() vorbereiten) async {
     ursache = null;
+    var gesendet = false;
     try {
-      await tun();
+      final senden = await vorbereiten();
+      gesendet = true;
+      await senden();
     } on SitzungAbgelaufen {
-      vorgang.verwerfen();
+      ohneSperre();
       rethrow;
     } on SsoSitzungAbgelaufen {
-      vorgang.verwerfen();
+      ohneSperre();
       rethrow;
     } on SchutzPruefung {
-      vorgang.verwerfen();
+      ohneSperre();
       rethrow;
-    } on MoodleFehler catch (x) {
-      ursache = x.meldung;
     } catch (x) {
-      ursache = '${x.runtimeType}';
+      ursache = x is MoodleFehler ? x.meldung : '${x.runtimeType}';
+      if (!gesendet || x is FormularAbgelehnt || x is AnfrageGesperrt || x is NichtAngemeldet) ohneSperre();
     }
   }
 
@@ -449,13 +458,16 @@ Future<String> kategorieAendern(MoodleZugang moodle, Freigaben freigaben,
   var stand = _Stand(true, const [], const []);
   if (p.verschieben) {
     await versuche(() async {
-      await moodle.dienst('qbank_managecategories_move_category', {
-        'pagecontextid': k.kontext,
-        'categoryid': k.id,
-        'targetparentid': int.parse(p.zielWert.split(',').first),
-        // Ganz oben unter dem neuen Elternteil; die Reihenfolge der Geschwister ist nicht Sache dieses Werkzeugs.
-        'precedingsiblingid': null,
-      });
+      await moodle.sesskey();
+      return () async {
+        await dienstSchreiben(moodle, 'qbank_managecategories_move_category', {
+          'pagecontextid': k.kontext,
+          'categoryid': k.id,
+          'targetparentid': int.parse(p.zielWert.split(',').first),
+          // Ganz oben unter dem neuen Elternteil; die Reihenfolge der Geschwister ist nicht Sache dieses Werkzeugs.
+          'precedingsiblingid': null,
+        });
+      };
     });
     bank = p.zielSammlung;
     elternK = p.zielEltern;
@@ -463,13 +475,15 @@ Future<String> kategorieAendern(MoodleZugang moodle, Freigaben freigaben,
     // Beim Verschieben bleibt der Name, wie er war.
     stand = await _zuruecklesen(moodle, p, sammlung: bank, name: k.name, eltern: elternK, elternWert: elternWert);
     if (ursache != null || !stand.erreicht) {
-      b.writeln('UNKLAR: Moodle hat den Aufruf abgelehnt oder die Kategorie steht nicht dort${ursache == null ? '' : ' ($ursache)'}.');
+      final was = vorgang.offen ? 'UNKLAR: Moodle hat den Aufruf abgelehnt oder die Kategorie steht nicht dort' : 'Nicht verschoben';
+      b.writeln('$was${ursache == null ? '' : ' ($ursache)'}.');
       for (final x in stand.befunde) {
         b.writeln('  $x');
       }
-      b.writeln('  ${vorgang.hinweis}');
+      b.writeln('  ${vorgang.offen ? vorgang.hinweis : 'Der Vorgang sperrt nicht.'}');
       return 'NICHT wie freigegeben verschoben: Kategorie „${k.name}" (id ${k.id}). verified: false\n$b';
     }
+    verschoben = true;
   }
 
   if (p.neuerName != null) {
@@ -479,19 +493,23 @@ Future<String> kategorieAendern(MoodleZugang moodle, Freigaben freigaben,
       setze(felder, 'name', p.neuerName!);
       setze(felder, _formMarke, '1');
       final daten = felder.map((e) => '${Uri.encodeQueryComponent(e.key)}=${Uri.encodeQueryComponent(e.value)}').join('&');
-      final r = await moodle.dienst('core_form_dynamic_form', {'form': kategorieFormular, 'formdata': daten});
-      if (r is! Map || r['submitted'] != true) throw MoodleFehler('Moodle hat das Formular nicht angenommen.');
+      return () async {
+        final r = await dienstSchreiben(moodle, 'core_form_dynamic_form', {'form': kategorieFormular, 'formdata': daten});
+        // Nur das erneut gezeigte Formular belegt, dass nichts gespeichert ist.
+        if (r is Map && r['submitted'] == false) throw FormularAbgelehnt('Moodle hat das Formular nicht angenommen.');
+        if (r is! Map || r['submitted'] != true) throw MoodleFehler('Moodle hat das Speichern nicht bestätigt.');
+      };
     });
     stand = await _zuruecklesen(moodle, p, sammlung: bank, name: p.endName, eltern: elternK, elternWert: elternWert);
   }
 
   final alt = p.verschieben ? ' (vorher: $von)' : '';
   if (stand.erreicht) vorgang.abschliessen();
-  if (ursache != null) b.writeln('Moodle meldete beim Umbenennen: $ursache');
+  if (ursache != null) b.writeln('Umbenennen scheiterte: $ursache');
   for (final x in stand.befunde) {
     b.writeln('Befund: $x');
   }
-  if (!stand.erreicht) b.writeln(vorgang.hinweis);
+  if (!stand.erreicht) b.writeln(vorgang.offen ? vorgang.hinweis : 'Der Vorgang sperrt nicht.');
   final gut = stand.gut && ursache == null;
   b.writeln('Nicht geprüft: ${[
     ...stand.nichtGeprueft,

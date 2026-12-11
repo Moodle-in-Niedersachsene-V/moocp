@@ -103,7 +103,8 @@ Future<String> boardLesen(MoodleZugang moodle, int cmid) async {
 /// Der Wrapper fängt auch Fehler nach dem Schreiben als error:true ab.
 /// invalidrecord ist etwa beim Kanban-Kartenformular auch nach
 /// file_save_draft_area_files möglich, vor update_card.
-Future<Object?> _dienstSchreiben(MoodleZugang moodle, String name, Map<String, Object?> args) async {
+/// Die Fragenkategorien (fragen_kategorie.dart) nutzen dieselbe Einordnung.
+Future<Object?> dienstSchreiben(MoodleZugang moodle, String name, Map<String, Object?> args) async {
   try {
     return await moodle.dienst(name, args);
   } on MoodleFehler catch (x) {
@@ -213,7 +214,7 @@ Future<Future<void> Function()> _boardSchritt(MoodleZugang moodle, _BoardStand s
   int? zahl(String feld) => a[feld] is num ? (a[feld] as num).toInt() : null;
   Future<Future<void> Function()> dienst(String name, Map<String, Object?> args) async {
     await moodle.sesskey();
-    return () async => await _dienstSchreiben(moodle, name, args);
+    return () async => await dienstSchreiben(moodle, name, args);
   }
 
   switch (a['art']) {
@@ -440,7 +441,7 @@ Future<String> kanbanLesen(MoodleZugang moodle, int cmid) async {
 /// Ein dynamisches Formular: laden und füllen; zurück kommt das Speichern.
 Future<Future<void> Function()> _dynForm(
     MoodleZugang moodle, String klasse, Map<String, Object?> parameter, Map<String, String> werte) async {
-  final laden = await _dienstSchreiben(moodle, 'core_form_dynamic_form', {
+  final laden = await dienstSchreiben(moodle, 'core_form_dynamic_form', {
     'form': klasse,
     'formdata': parameter.entries.map((e) => '${Uri.encodeQueryComponent(e.key)}=${Uri.encodeQueryComponent('${e.value}')}').join('&'),
   });
@@ -450,7 +451,7 @@ Future<Future<void> Function()> _dynForm(
     setze(f, e.key, e.value);
   }
   return () async {
-    final a = await _dienstSchreiben(moodle, 'core_form_dynamic_form', {
+    final a = await dienstSchreiben(moodle, 'core_form_dynamic_form', {
       'form': klasse,
       'formdata': f.map((e) => '${Uri.encodeQueryComponent(e.key)}=${Uri.encodeQueryComponent(e.value)}').join('&'),
     });
@@ -567,7 +568,7 @@ Schreibaktion _kanbanAktion(MoodleZugang moodle, int cmid, int b, String beschre
   Future<Future<void> Function()> karteFuellen(int id) => _dynForm(
       moodle, r'mod_kanban\form\edit_card_form', {'id': id, 'boardid': b, 'cmid': cmid, 'groupid': 0, 'userid': 0}, karte());
   Future<Object?> aktion(String was, Map<String, Object?> data) =>
-      _dienstSchreiben(moodle, 'mod_kanban_$was', {'cmid': cmid, 'boardid': b, 'data': data});
+      dienstSchreiben(moodle, 'mod_kanban_$was', {'cmid': cmid, 'boardid': b, 'data': data});
   Future<Future<void> Function()> dienst(String was, Map<String, Object?> data) async {
     await moodle.sesskey();
     return () async => await aktion(was, data);

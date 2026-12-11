@@ -214,8 +214,8 @@ final Map<(String, String, String), ({int soll, String grund})> _adressbauAusnah
   ),
   ('anmeldeseite.dart', 'host-vergleich', 'ziel.host == seite.host'): (
     soll: 1,
-    grund: 'SSO: ob ein Knopf auf den Rechner der Anmeldeseite zeigt; BEKANNTE LÜCKE: /auth/… unter '
-        'einem Basispfad wird nicht erkannt (#197)'
+    grund: 'SSO: ob ein Knopf auf den Rechner der Anmeldeseite zeigt; den Pfad unter dem Basispfad '
+        'prüft _moodlePfad (#197)'
   ),
   ('browserliste.dart', 'host-vergleich', 'Uri.tryParse(adresse)?.host.toLowerCase() == instanz.host'): (
     soll: 1,
@@ -225,9 +225,9 @@ final Map<(String, String, String), ({int soll, String grund})> _adressbauAusnah
     soll: 1,
     grund: 'eine Quelle der CSP ist eine Herkunft, kein Pfad (E22, E40)'
   ),
-  ('gesteuerter_browser.dart', 'replace-pfad', "instanz.replace(path: '/', query: '')"): (
+  ('gesteuerter_browser.dart', 'replace-pfad', "instanz.replace(path: pfad, query: '')"): (
     soll: 1,
-    grund: 'Cookie-Abfrage für die URL „/" des Rechners (#197)'
+    grund: 'Cookie-Abfrage für den Pfad der Instanz; Moodle setzt das Sitzungscookie auf den Pfad der wwwroot (#197)'
   ),
   ('moodle_zugang.dart', 'replace-pfad', "b.wurzel.replace(path: '')"): (
     soll: 1,
@@ -247,14 +247,14 @@ final Map<(String, String, String), ({int soll, String grund})> _adressbauAusnah
     'uri-bau',
     'Uri(scheme: basis.scheme, host: basis.host, port: basis.hasPort ? basis.port : null, path: pfad)'
   ): (soll: 1, grund: 'Kennung der Instanz samt Basispfad, bindet den Vorgang an sie'),
-  ('sso_anmeldung.dart', 'replace-pfad', "basis.replace(path: '/login/index.php')"): (
+  ('sso_anmeldung.dart', 'replace-pfad', 'basis.replace(path: anmeldeseite)'): (
     soll: 1,
-    grund: 'SSO, BEKANNTE LÜCKE unter einem Basispfad (#197)'
+    grund: 'SSO: die Anmeldeseite unter dem Basispfad der Instanz, die der Browser öffnet (#197)'
   ),
   ('sso_anmeldung.dart', 'host-vergleich', 'navigation.host.toLowerCase() != basis.host.toLowerCase()'): (
     soll: 1,
-    grund: 'SSO: ob der Browser wieder auf der Instanz steht, Ende der Anmeldung; BEKANNTE LÜCKE: '
-        '/login/ und /auth/ unter einem Basispfad zählen schon als Ende (#197)'
+    grund: 'SSO: ob der Browser wieder auf der Instanz steht, Ende der Anmeldung; den Pfad unter dem '
+        'Basispfad prüft ssoAbgeschlossen selbst (#197)'
   ),
   ('wiederherstellung_texte.dart', 'origin', 'ziel.origin'): (
     soll: 1,

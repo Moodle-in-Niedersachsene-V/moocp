@@ -113,7 +113,7 @@ class Anmeldeseite {
   static Anmeldeseite ausUmleitung(Uri seite, Uri ziel) {
     final anderesRechner = ziel.host != seite.host;
     final gleicheInstanz = !anderesRechner && ziel.port == seite.port && ziel.scheme == seite.scheme;
-    final plugin = gleicheInstanz ? _pluginImPfad(ziel.path) : null;
+    final plugin = gleicheInstanz ? _pluginImPfad(_moodlePfad(seite, ziel)) : null;
     final fremd = anderesRechner && ziel.path != seite.path;
     final sso = fremd || plugin != null;
     return Anmeldeseite._(
@@ -145,7 +145,8 @@ class Anmeldeseite {
       // Behälter des Kerns, der auf einen anderen Rechner führt, ist eine
       // Option der Art „andere“; außerhalb des Behälters ist ein fremder Link
       // keine Anmeldeoption.
-      final plugin = gleicheInstanz ? (_pluginImPfad(ziel.path) ?? _casImPfad(ziel)) : null;
+      final moodlePfad = gleicheInstanz ? _moodlePfad(seite, ziel) : null;
+      final plugin = _pluginImPfad(moodlePfad) ?? _casImPfad(moodlePfad, ziel);
       if (plugin == null && !imBehaelter) continue;
       if (!gesehen.add(ziel.toString())) continue;
       final art = SsoArt.ausPlugin(plugin ?? '');
@@ -162,12 +163,24 @@ class Anmeldeseite {
 
   static final _pluginPfad = RegExp(r'^/auth/([a-z0-9_]+)/');
 
-  static String? _pluginImPfad(String pfad) => _pluginPfad.firstMatch(pfad)?.group(1);
+  static const _anmeldung = '/login/index.php';
+
+  /// Der Pfad von [ziel] unter dem Basispfad der Instanz, abgelesen an der
+  /// Anmeldeseite [seite] (`/schule/login/index.php` hat den Basispfad
+  /// `/schule`); null, wenn [ziel] nicht darunter liegt (#197).
+  static String? _moodlePfad(Uri seite, Uri ziel) {
+    final basispfad =
+        seite.path.endsWith(_anmeldung) ? seite.path.substring(0, seite.path.length - _anmeldung.length) : '';
+    if (basispfad.isEmpty) return ziel.path;
+    return ziel.path.startsWith('$basispfad/') ? ziel.path.substring(basispfad.length) : null;
+  }
+
+  static String? _pluginImPfad(String? pfad) => pfad == null ? null : _pluginPfad.firstMatch(pfad)?.group(1);
 
   /// Core-CAS verlinkt nicht unter `/auth/cas/`, sondern auf die Anmeldeseite
   /// mit dem Parameter `authCAS=CAS` (auth/cas/auth.php).
-  static String? _casImPfad(Uri ziel) {
-    return ziel.path == '/login/index.php' && ziel.queryParameters['authCAS'] == 'CAS' ? 'cas' : null;
+  static String? _casImPfad(String? pfad, Uri ziel) {
+    return pfad == _anmeldung && ziel.queryParameters['authCAS'] == 'CAS' ? 'cas' : null;
   }
 
   static bool _imKernBehaelter(Element a) {

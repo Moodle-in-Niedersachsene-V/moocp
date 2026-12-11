@@ -86,4 +86,32 @@ void main() {
     const a = '<question type="ddwtos"><name><text>D</text></name><dragbox><text>Hund</text><group>2</group></dragbox></question>';
     expect(fragenVergleichen(_quiz(e), _quiz(a)).join(' '), contains('dragbox[1]/group[1]'));
   });
+
+  // #142: Das unveränderte Speichern schreibt Zeichenverweise als Zeichen und
+  // setzt die STACK-Version der Instanz.
+  String stack(String version, String richtig, String falsch) =>
+      '<question type="stack"><name><text>ZZ STACK</text></name>'
+      '<stackversion><text>$version</text></stackversion>'
+      '<prtcorrect format="html"><text><![CDATA[$richtig]]></text></prtcorrect>'
+      '<prtincorrect format="html"><text><![CDATA[$falsch]]></text></prtincorrect></question>';
+
+  test('Zeichenverweise und STACK-Version der Instanz sind kein Befund, in beide Richtungen', () {
+    final a = _quiz(stack('2024013000', '<p>&#10003; Richtig!</p>', '&#x2717; Leider falsch &rarr;'));
+    final b = _quiz(stack('2026101500', '<p>✓ Richtig!</p>', '✗ Leider falsch →'));
+    expect(fragenVergleichen(a, b), isEmpty);
+    expect(fragenVergleichen(b, a), isEmpty);
+  });
+
+  test('Ein anderes Zeichen und eine fehlende STACK-Version bleiben Befunde', () {
+    final a = _quiz(stack('1', '&#10003; Richtig!', 'x'));
+    expect(fragenVergleichen(a, _quiz(stack('1', '✗ Richtig!', 'x'))), hasLength(1));
+    final ohne = a.replaceFirst('<stackversion><text>1</text></stackversion>', '');
+    expect(fragenVergleichen(a, ohne).single, contains('stackversion'));
+  });
+
+  test('Maskiertes Markup ist nicht dasselbe wie Markup', () {
+    final a = _quiz(stack('1', '&lt;b&gt;x&lt;/b&gt; &#60;i&#62;', 'x'));
+    final b = _quiz(stack('1', '<b>x</b> <i>', 'x'));
+    expect(fragenVergleichen(a, b), hasLength(1));
+  });
 }

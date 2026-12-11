@@ -9,8 +9,10 @@
 // und eine Liste von Feldern je Typ wäre genau die Messung, die E38 ersetzt.
 //
 // Normalisiert wird nur, was Moodle ohne Bedeutung ändert: Leerraum in Texten,
-// die Schreibweise von Zahlen (`1`, `1.0`, `1.0000000`) und zwei Typnamen, die
-// der Export anders schreibt als der Import (fragen_xml.dart, fragenAusXml).
+// die Schreibweise von Zahlen (`1`, `1.0`, `1.0000000`), HTML-Zeichenverweise
+// (`&#10003;` und `✓`) und zwei Typnamen, die der Export anders schreibt als
+// der Import (fragen_xml.dart, fragenAusXml). `stackversion` setzt die Instanz
+// beim Speichern selbst; sie muss nur vorhanden sein.
 // Ein leeres Eingabefeld heißt „nicht angegeben": Moodle darf es füllen.
 //
 // Reine Funktionen ohne Moodle-Zugriff (test/fragen_vergleich_test.dart).
@@ -66,8 +68,15 @@ String _typ(XmlElement q) {
 /// Der Text eines Elements ohne Kindelemente, im Leerraum vereinheitlicht.
 String _text(XmlElement? e) => e == null ? '' : _norm(e.innerText);
 
+/// Zeichenverweise als Zeichen. Maskiertes Markup (`&lt;`, `&amp;` …) bleibt
+/// stehen: `&lt;b&gt;` ist ein anderer Inhalt als `<b>`.
+String _zeichen(String s) => s.replaceAllMapped(RegExp(r'&#?\w+;'), (m) {
+  final z = const XmlDefaultEntityMapping.html5().decode(m[0]!);
+  return const ['<', '>', '&', '"', "'"].contains(z) ? m[0]! : z;
+});
+
 String _norm(String s) {
-  final t = s.replaceAll(RegExp(r'\s+'), ' ').trim();
+  final t = _zeichen(s).replaceAll(RegExp(r'\s+'), ' ').trim();
   // 1, 1.0 und 1.0000000 sind dieselbe Zahl; nur ganze Zeichenketten, die
   // eine Zahl SIND, werden umgeschrieben (nie ein Text mit Ziffern darin).
   if (RegExp(r'^-?\d+(\.\d+)?$').hasMatch(t)) {
@@ -87,6 +96,7 @@ bool _hatKinder(XmlElement e) => e.childElements.isNotEmpty;
 /// Ob [e] (Eingabe) in [a] (Ausgabe) enthalten ist.
 bool _passt(XmlElement e, XmlElement a) {
   if (e.name.local != a.name.local) return false;
+  if (e.name.local == 'stackversion') return true;
   for (final at in e.attributes) {
     if (_wert(e, at.name.local) != _wert(a, at.name.local)) return false;
   }

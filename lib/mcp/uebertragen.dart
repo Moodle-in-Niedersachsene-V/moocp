@@ -78,6 +78,19 @@ extension _Uebertragung on McpDienst {
         (quellkurs == null || a['name_des_kurses'] == null)) {
       return 'Ohne datei braucht es kurs (Quellkurs) und name_des_kurses. Nichts geschehen.';
     }
+    final auswahl = quellkurs == null
+        ? null
+        : auswahlSchluessel(
+            aktivitaeten: [
+              for (final x in (a['aktivitaeten'] as List?) ?? const [])
+                _zahl(McpDienst._karte(x), 'cmid'),
+            ],
+            abschnitte: [
+              for (final x in (a['abschnitte'] as List?) ?? const [])
+                _zahl(McpDienst._karte(x), 'id'),
+            ],
+            ganzerKurs: a['ganzer_kurs'] == true,
+          );
 
     final planung = pruefeZiele(ziele, quellkurs: quellkurs);
     if (planung case PlanungRueckfrage(:final text)) return text;
@@ -96,6 +109,7 @@ extension _Uebertragung on McpDienst {
         kurs: z.kurs,
         datei: angegeben,
         quellkurs: quellkurs,
+        auswahl: auswahl,
         vorgangsnummern: [
           for (final v in bisherige)
             if (v.kurs == z.kurs &&
@@ -488,6 +502,7 @@ extension _Uebertragung on McpDienst {
       datei: datei,
       profil: profil.kennung,
       quellkurs: quellkurs,
+      auswahl: auswahl,
       protokoll: protokoll,
       lauf: lauf,
       kartenLauf: karten.isEmpty ? null : kartenLauf,

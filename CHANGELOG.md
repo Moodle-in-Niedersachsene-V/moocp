@@ -45,6 +45,7 @@
 - Aktivitäten lesen: Bilder und Dateien mit wurzelrelativen Moodle-Adressen werden jetzt im Arbeitsordner abgelegt und in der Übersicht als eigene Dateien und Verweise erkannt.
 - Wiederherstellung: Verweist ein Text auf eine Datei eines anderen Servers oder eines anderen Moodle-Ordners, liest die Anhangsprüfung nicht mehr die gleichnamige eigene Datei und meldet die Prüfung nicht mehr als vollständig.
 - Aktivitäten lesen: Bilder mit groß geschriebenem `SRC` oder ohne Anführungszeichen werden im Arbeitsordner abgelegt; Adressen in `data-src` gelten nicht mehr als Dateien des Texts.
+- Übertragen, Wiederherstellen und Anhänge reparieren: Neue Auswahlen aus demselben Quellkurs werden nicht mehr abgewiesen, Hinweise und Beschreibungen passen zum Ablauf, und neu entstandene leere Abschnitte im Zielkurs stehen im Bericht.
 
 ## 0.13.0
 

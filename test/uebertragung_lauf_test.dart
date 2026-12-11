@@ -16,6 +16,7 @@ UebertragungsEintrag eintrag(
   int kurs, {
   ZielStand stand = ZielStand.fertig,
   int? quellkurs,
+  String? auswahl,
   String profil = 'zielprofil',
   String? vorgang,
 }) =>
@@ -26,6 +27,7 @@ UebertragungsEintrag eintrag(
       stand: stand,
       zeit: DateTime(2026, 10, 18, 9),
       quellkurs: quellkurs,
+      auswahl: auswahl,
       vorgang: vorgang,
     );
 
@@ -46,15 +48,19 @@ void main() {
       expect(ziele.first.weg, Zielweg.anderKursVerschmelzen);
     });
 
-    test('fehlender Weg wird nicht geraten', () {
+    test('fehlender Weg wird nicht geraten und nennt kein neuer_kurs', () {
       final p = pruefeZiele([const ZielAngabe(kurs: 12, name: 'Kurs 12')]);
       expect(p, isA<PlanungRueckfrage>());
-      expect((p as PlanungRueckfrage).text, contains('Nichts wird geraten'));
+      final text = (p as PlanungRueckfrage).text;
+      expect(text, contains('Nichts wird geraten'));
+      expect(text, contains('anderer_kurs_verschmelzen'));
+      expect(text, isNot(contains('neuer_kurs')));
     });
 
-    test('unbekannter Weg ergibt eine Rückfrage', () {
+    test('unbekannter Weg ergibt eine Rückfrage ohne neuer_kurs', () {
       final p = pruefeZiele([const ZielAngabe(kurs: 12, name: 'Kurs 12', weg: 'irgendwie')]);
       expect(p, isA<PlanungRueckfrage>());
+      expect((p as PlanungRueckfrage).text, isNot(contains('neuer_kurs')));
     });
 
     test('neuer_kurs gehört nicht in uebertragen', () {
@@ -163,17 +169,84 @@ void main() {
       );
     });
 
-    test('ohne Datei greift der Quellkurs (frische Sicherung)', () {
-      final protokoll = [eintrag('neu1.mbz', 12, quellkurs: 56)];
+    test('ohne Datei greift der Quellkurs bei gleicher Auswahl; neue Auswahl bleibt erlaubt', () {
+      final protokoll = [
+        eintrag('neu1.mbz', 12, quellkurs: 56, auswahl: 's:1', vorgang: '7'),
+      ];
+      final gleich = wiederholungsRueckfrage(
+        protokoll,
+        profil: 'zielprofil',
+        kurs: 12,
+        quellkurs: 56,
+        auswahl: 's:1',
+      );
+      expect(gleich, isNotNull);
+      expect(gleich, contains('dieselbe Auswahl aus Quellkurs 56'));
+      expect(gleich, contains('neu1.mbz'));
+      expect(gleich, contains('wiederholung_von=7'));
+      expect(gleich, contains('sichern_auswahl'));
+
+      // Andere Auswahl aus demselben Quellkurs ist zulässig.
       expect(
-        wiederholungsRueckfrage(protokoll,
-            profil: 'zielprofil', kurs: 12, quellkurs: 56),
-        isNotNull,
+        wiederholungsRueckfrage(
+          protokoll,
+          profil: 'zielprofil',
+          kurs: 12,
+          quellkurs: 56,
+          auswahl: 's:2',
+        ),
+        isNull,
+      );
+
+      // Anderer Quellkurs mit gleicher Auswahl ist zulässig.
+      expect(
+        wiederholungsRueckfrage(
+          protokoll,
+          profil: 'zielprofil',
+          kurs: 12,
+          quellkurs: 34,
+          auswahl: 's:1',
+        ),
+        isNull,
+      );
+    });
+
+    test('Alteintrag ohne Auswahl sperrt neue Auswahl aus demselben Quellkurs nicht', () {
+      final protokoll = [eintrag('alt.mbz', 12, quellkurs: 56)];
+      expect(
+        wiederholungsRueckfrage(
+          protokoll,
+          profil: 'zielprofil',
+          kurs: 12,
+          quellkurs: 56,
+          auswahl: 'a:10',
+        ),
+        isNull,
       );
       expect(
-        wiederholungsRueckfrage(protokoll,
-            profil: 'zielprofil', kurs: 12, quellkurs: 34),
-        isNull,
+        wiederholungsRueckfrage(
+          protokoll,
+          profil: 'zielprofil',
+          kurs: 12,
+          quellkurs: 56,
+        ),
+        isNotNull,
+      );
+    });
+
+    test('auswahlSchluessel ist reihenfolgeunabhängig und trennt Auswahlen', () {
+      expect(
+        auswahlSchluessel(aktivitaeten: [20, 10, 20], abschnitte: [3, 1]),
+        auswahlSchluessel(aktivitaeten: [10, 20], abschnitte: [1, 3]),
+      );
+      expect(
+        auswahlSchluessel(abschnitte: [1]),
+        isNot(auswahlSchluessel(abschnitte: [2])),
+      );
+      expect(auswahlSchluessel(ganzerKurs: true), 'ganzer_kurs');
+      expect(
+        auswahlSchluessel(aktivitaeten: [10], ganzerKurs: true),
+        isNot(auswahlSchluessel(aktivitaeten: [10])),
       );
     });
   });
@@ -197,13 +270,15 @@ void main() {
     test('Einträge bleiben über ein erneutes Laden erhalten', () async {
       final pfad = '${ordner.path}/uebertragungen.json';
       final p = await Uebertragungsprotokoll.laden(pfad);
-      await p.eintragen(eintrag('a.mbz', 12, vorgang: '7'));
+      await p.eintragen(eintrag('a.mbz', 12, quellkurs: 56, auswahl: 's:2', vorgang: '7'));
       await p.eintragen(eintrag('a.mbz', 34, stand: ZielStand.fehlgeschlagen));
 
       final neu = await Uebertragungsprotokoll.laden(pfad);
       expect(neu.eintraege.length, 2);
       expect(neu.eintraege.first.datei, 'a.mbz');
       expect(neu.eintraege.first.kurs, 12);
+      expect(neu.eintraege.first.quellkurs, 56);
+      expect(neu.eintraege.first.auswahl, 's:2');
       expect(neu.eintraege.first.vorgang, '7');
       expect(neu.eintraege.last.stand, ZielStand.fehlgeschlagen);
       expect(neu.eintraege.first.zeit, DateTime(2026, 10, 18, 9));

@@ -494,13 +494,13 @@ Future<String> kategorieAendern(MoodleZugang moodle, Freigaben freigaben,
         ];
       },
       pruefen: (p) async {
-        // Wurde schon die erste Aktion eindeutig abgelehnt, hat Moodle nichts geändert:
+        // Wurde schon die erste Aktion eindeutig abgelehnt oder vor dem Senden
+        // weitergereicht (Sitzung/Schutzdienst), hat Moodle nichts geändert:
         // keine falschen Abweichungen gegen den Zielstand melden.
-        final abgelehntOhneWirkung = (p.verschieben &&
-                !verschoben &&
-                verschiebeFehler != null &&
-                fehlerfolge(verschiebeFehler!) == Fehlerfolge.verwerfen) ||
-            (!p.verschieben && umbenennFehler != null && fehlerfolge(umbenennFehler!) == Fehlerfolge.verwerfen);
+        final ersterFehler = p.verschieben ? verschiebeFehler : umbenennFehler;
+        final ersteFolge = ersterFehler == null ? null : fehlerfolge(ersterFehler);
+        final abgelehntOhneWirkung = (!p.verschieben || !verschoben) &&
+            (ersteFolge == Fehlerfolge.verwerfen || ersteFolge == Fehlerfolge.weiterreichen);
         if (abgelehntOhneWirkung) {
           return Rueckprobe(nichtGeprueft: _nichtGeprueft(p, const []));
         }

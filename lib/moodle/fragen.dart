@@ -392,6 +392,7 @@ Future<String> kategorieAnlegen(MoodleZugang moodle, Freigaben freigaben,
   if (name.trim().isEmpty) throw MoodleFehler('Der Name der Kategorie ist leer.');
   Object? sendeFehler;
   Kategorie? angelegt;
+  var mehrereNeu = false;
   final ergebnis = await schreibvorgang(
     moodle,
     freigaben,
@@ -476,6 +477,7 @@ Future<String> kategorieAnlegen(MoodleZugang moodle, Freigaben freigaben,
         final nachher = await kategorienLesen(moodle, sammlung);
         final neu = nachher.where((k) => k.name == name).toList();
         if (neu.length != 1) {
+          mehrereNeu = neu.length > 1;
           return Rueckprobe(abweichungen: [
             if (neu.isEmpty)
               'Kategorie „$name" steht nach dem Anlegen nicht in Sammlung cmid $sammlung.'
@@ -511,7 +513,10 @@ Future<String> kategorieAnlegen(MoodleZugang moodle, Freigaben freigaben,
         if (sendeFehler != null && fehlerfolge(sendeFehler!) == Fehlerfolge.offenHalten) {
           return 'Ausgang unklar: Kategorie „$name"${angelegt == null ? '' : ' (id ${angelegt!.id})'}$ort';
         }
-        return 'Nicht angelegt: Kategorie „$name"${angelegt == null ? '' : ' (id ${angelegt!.id})'}$ort';
+        if (angelegt != null || mehrereNeu) {
+          return 'Angelegt, aber nicht wie freigegeben: Kategorie „$name"${angelegt == null ? '' : ' (id ${angelegt!.id})'}$ort';
+        }
+        return 'Nicht angelegt: Kategorie „$name"$ort';
       },
     ),
   );

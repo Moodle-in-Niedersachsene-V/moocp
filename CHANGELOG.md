@@ -22,7 +22,7 @@
 ### 🔧 Verbesserungen
 - Wiki, Bücher, Boards, Kanban-Boards, Gruppierungen, Fortschrittslisten und Tests: Scheitert einer von mehreren Schreibschritten, nennt die Antwort, was ausgeführt wurde und was jetzt in Moodle steht. Bei Fortschrittslisten stoppt der Auftrag bei der ersten Abweichung.
 - Sammeländerungen und Links setzen: Scheitert eine von mehreren Seiten, liest moocp trotzdem zurück und nennt je Seite den Stand (ausgeführt, gescheitert, unklar oder nicht versucht).
-- Fragenkategorien: Scheitert beim gleichzeitigen Verschieben und Umbenennen ein Schritt, nennt die Antwort je Schritt den Stand (ausgeführt, gescheitert, unklar oder nicht versucht).
+- Fragenkategorien: Scheitert beim gleichzeitigen Verschieben und Umbenennen ein Schritt, nennt die Antwort je Schritt den Stand (ausgeführt, gescheitert, unklar oder nicht versucht); Abweichungen nach einem angenommenen Formular sperren die Kategorie nicht mehr, da der Stand aus der Rückleseprobe bekannt ist.
 - Kurse, Aktivitäten, Fragen und Tests: Verweigert Moodle dem in moocp angemeldeten Konto den Zugriff, nennt die Meldung jetzt das als Grund, mit dem Hinweis auf ein anderes Konto im Browser, statt einer falschen Ursache.
 - Sichtbarkeit, Fragen und Aktivitäten anlegen: Klarere Meldungen bei Aktivitäten in verborgenen Abschnitten, bei Auswahlfeldern mit Groß-/Kleinschreibung in Fragen und bei fehlenden Moodle-Plugins.
 - Fragen: Beim Planen von Rechenaufgaben fragt Claude, ob Ergebnisse mit Vorsilbe (mA statt 0,07 A) stehen und ob Sie die Rundung vorschreiben oder Claude sie vorschlägt.

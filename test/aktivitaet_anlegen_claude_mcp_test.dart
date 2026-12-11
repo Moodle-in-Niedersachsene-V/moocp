@@ -423,6 +423,7 @@ void _aktivitaetAnlegen() {
     final a = await _stand.mitFreigabe('aktivitaet_anlegen', _anlegenArgs(ordner, sichtbar: true), ja: true);
     expect(_doppel.schreibversuche, ['/course/modedit.php']);
     expect(a.antwort, contains('Ausgang unklar'));
+    expect(a.antwort, isNot(contains('Nicht angelegt')));
     expect(a.antwort, isNot(contains('verified: true')));
     expect(_stand.sperren, hasLength(1));
     final zweite = await _stand.ohneFreigabe('aktivitaet_anlegen', _anlegenArgs(ordner, sichtbar: true));
@@ -436,6 +437,7 @@ void _aktivitaetAnlegen() {
     final a = await _stand.mitFreigabe('aktivitaet_anlegen', _anlegenArgs(ordner, sichtbar: true), ja: true);
     expect(_doppel.schreibversuche, ['/course/modedit.php']);
     expect(a.antwort, isNot(contains('verified: true')));
+    expect(a.antwort, isNot(contains('Nicht angelegt')));
     expect(a.antwort, contains('Ausgang unklar'));
     expect(_stand.sperren, hasLength(1));
   });
@@ -539,6 +541,8 @@ void _claudeSchreiben() {
     _doppel.ohneAntwortAb = 1;
     final a = await _stand.mitFreigabe('claude_schreiben', {'kurs': MoodleDoppel.kurs, 'inhalt': 'Neu'}, ja: true);
     expect(a.antwort, contains('Ausgang unklar'));
+    expect(a.antwort, isNot(contains('Nicht angelegt')));
+    expect(a.antwort, isNot(contains('verified: true')));
     expect(_stand.sperren, hasLength(1));
   });
 
@@ -583,6 +587,7 @@ void _claudeSchreiben() {
   test('Neues CLAUDE: keine Antwort beim Verschieben sperrt die Kursstruktur', () async {
     _doppel.ohneAntwortAb = 2;
     final a = await _stand.mitFreigabe('claude_schreiben', {'kurs': MoodleDoppel.kurs, 'inhalt': 'Neu'}, ja: true);
+    expect(a.antwort, contains('Position des Verzeichnisses am Abschnittsanfang: verified: false'));
     expect(a.antwort, contains('Ausgang unklar'));
     expect(_stand.sperren, hasLength(1));
   });

@@ -46,6 +46,7 @@ void main() {
     'Inhalt einer Aktivität': (Formularziel.inhalt(101), 'inhalt:cmid=101'),
     'Gruppierungen eines Kurses': (Formularziel.gruppierungen(12), 'gruppierungen:course=12'),
     'STACK-Varianten': (Formularziel.stackVarianten(7, 5001), 'stack-varianten:cmid=7&questionid=5001'),
+    'Kurs': (Formularziel.kurs(12), 'kurs:course=12'),
   };
 
   for (final MapEntry(key: name, value: (ziel, kennung)) in faelle.entries) {

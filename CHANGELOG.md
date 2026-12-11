@@ -14,7 +14,7 @@
 - Anmeldung: Beim Wechsel auf die Anmeldung im Browser bleiben keine gespeicherten Anmeldedaten mehr zurück; lassen sie sich nicht löschen, sagt moocp das und wechselt nicht.
 - Wiki, Bücher, Boards, Kanban-Boards, Gruppierungen, STACK-Varianten, Fortschrittslisten, Bewertungsschemata und Tests: Ändert sich der betroffene Stand in Moodle während der Freigabe, wird nichts geschrieben.
 - Wiki, Bücher, Boards, Kanban-Boards, Gruppierungen, STACK-Varianten, Fortschrittslisten, Bewertungsschemata und Tests: Bleibt der Ausgang einer Änderung unklar, sperrt moocp weitere Änderungen daran, bis Sie die Sperre aufheben. Fortschrittslisten und Bewertungsschemata bleiben bei eindeutiger Ablehnung ohne vorherige Änderung bearbeitbar.
-- Aktivitäten anlegen und Kurshinweise (CLAUDE.md): Ändert sich der Stand während der Freigabe, wird nichts geschrieben; bleibt der Ausgang unklar, sperrt moocp weitere Strukturänderungen im Kurs, bis Sie die Sperre aufheben.
+- Aktivitäten anlegen und Kurshinweise (CLAUDE.md): Ändert sich der Stand während der Freigabe, wird nichts geschrieben; bleibt der Ausgang unklar, sperrt moocp weiteres Anlegen von Aktivitäten und das Verschieben des CLAUDE-Verzeichnisses im Kurs, bis Sie die Sperre aufheben.
 - Anmeldung: moocp sendet das Passwort erst, wenn Moodle seine Adresse bestätigt, und fragt nur noch Adressen genau dieser Instanz an.
 - Anmeldung: Gespeicherte Adressen mit Benutzerkennung, „..“ oder unzulässig kodierten Zeichen im Pfad gelten als ungültig.
 

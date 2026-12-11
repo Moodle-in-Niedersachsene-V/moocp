@@ -1139,25 +1139,27 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
           var aktuell = await vorbereitenMitNeuanmeldung(s.abschnitt, inhalt.felder);
           return () async {
             var erneutAngemeldet = false;
-            while (true) {
-              try {
-                await absenden(moodle, aktuell);
-                return;
-              } on SitzungAbgelaufen {
-                if (erneutAngemeldet) rethrow;
-                erneutAngemeldet = true;
-                aktuell = await vorbereitenFormular(
-                  s.abschnitt,
-                  angehalten == null ? inhalt.felder : platzhalterFelder(inhalt.felder),
-                );
-              } on SchutzPruefung catch (x) {
-                if (angehalten != null) rethrow;
-                angehalten = x;
-                aktuell = await vorbereitenFormular(s.abschnitt, platzhalterFelder(inhalt.felder));
-              } catch (x) {
-                sendeFehler = x;
-                rethrow;
+            try {
+              while (true) {
+                try {
+                  await absenden(moodle, aktuell);
+                  return;
+                } on SitzungAbgelaufen {
+                  if (erneutAngemeldet) rethrow;
+                  erneutAngemeldet = true;
+                  aktuell = await vorbereitenFormular(
+                    s.abschnitt,
+                    angehalten == null ? inhalt.felder : platzhalterFelder(inhalt.felder),
+                  );
+                } on SchutzPruefung catch (x) {
+                  if (angehalten != null) rethrow;
+                  angehalten = x;
+                  aktuell = await vorbereitenFormular(s.abschnitt, platzhalterFelder(inhalt.felder));
+                }
               }
+            } catch (x) {
+              sendeFehler = x;
+              rethrow;
             }
           };
         }),
@@ -1182,6 +1184,9 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
           }),
       ],
       pruefen: (s) async {
+        if (sendeFehler != null && fehlerfolge(sendeFehler!) == Fehlerfolge.verwerfen) {
+          return const Rueckprobe();
+        }
         KursStruktur? struktur;
         if (neueCmid == null) {
           if (istSammlung) {

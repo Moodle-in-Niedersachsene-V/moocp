@@ -145,6 +145,7 @@ void main() {
           (Formularziel.inhalt(5), null),
           (Formularziel.gruppierungen(12), null),
           (Formularziel.stackVarianten(3, 4), null),
+          (Formularziel.kurs(12), null),
         ]) {
           expect(uebergabeAdresse(i, ziel), adresse == null ? isNull : Uri.parse(adresse), reason: ziel.adresse);
         }

@@ -910,8 +910,10 @@ Future<String> fragenLoeschen(MoodleZugang moodle, Freigaben freigaben, String a
           // Bei Ablehnung, E34-Fehler oder unklarem Sendeabbruch keine falschen Abweichungen melden.
           return const Rueckprobe();
         }
-        final (zeile, ok) = await _loeschFrageZuruecklesen(moodle, sammlung, s.frage, inBenutzung: inBenutzung);
-        detailZeile = zeile;
+        final (zeile, ok, unklar) =
+            await _loeschFrageZuruecklesen(moodle, sammlung, s.frage, inBenutzung: inBenutzung);
+        if (unklar) throw MoodleFehler(zeile.trim());
+        if (ok) detailZeile = zeile;
         return Rueckprobe(abweichungen: ok ? const [] : [zeile.trim()]);
       },
       meldung: (s, wieGeplant) {
@@ -1166,7 +1168,7 @@ Future<void> _loeschFormularAbsenden(MoodleZugang moodle, _Rueckfrage r) async {
 /// Gemessen auf Moodle 5.1: Eine benutzte Frage verbirgt Moodle nur. Sie fehlt
 /// dann im Export ihrer Kategorie, lässt sich aber weiter einzeln nach id
 /// exportieren.
-Future<(String, bool)> _loeschFrageZuruecklesen(
+Future<(String, bool, bool)> _loeschFrageZuruecklesen(
   MoodleZugang moodle,
   int sammlung,
   FrageKurz f, {
@@ -1175,7 +1177,7 @@ Future<(String, bool)> _loeschFrageZuruecklesen(
 }) async {
   final e = await frageExport(moodle, sammlung, f.id!);
   if (e.xml == null && _frageFehlt.contains(e.fehlercode)) {
-    return ('  gelöscht: „${f.name}" (${f.id})', true);
+    return ('  gelöscht: „${f.name}" (${f.id})', true, false);
   }
   if (e.xml == null && inBenutzung) {
     // Nicht gemessen: ob Moodle den Einzelexport einer verborgenen Frage je ablehnt (auf
@@ -1185,6 +1187,7 @@ Future<(String, bool)> _loeschFrageZuruecklesen(
       '  nur verborgen: „${f.name}" (${f.id}) -- steckt in einem Test, Moodle hat sie nicht gelöscht, '
           'sondern verborgen (Export abgelehnt mit ${e.fehlercode ?? 'unbekanntem Fehler'}).',
       false,
+      true,
     );
   }
   if (e.xml != null && inBenutzung) {
@@ -1195,6 +1198,7 @@ Future<(String, bool)> _loeschFrageZuruecklesen(
         '  nur verborgen: „${f.name}" (${f.id}) -- steckt in einem Test, Moodle hat sie wie angekündigt '
             'nicht gelöscht, sondern in der Fragensammlung ausgeblendet.',
         true,
+        false,
       );
     }
   }
@@ -1202,12 +1206,14 @@ Future<(String, bool)> _loeschFrageZuruecklesen(
     return (
       '  NOCH DA: „${f.name}" (${f.id}) -- ${inBenutzung ? 'steckt in einem Test und steht noch in ihrer Kategorie, ist also nicht einmal verborgen' : 'nicht als benutzt gemeldet und trotzdem nicht gelöscht'}.',
       false,
+      false,
     );
   }
   return (
     '  UNKLAR: „${f.name}" (${f.id}) -- Export abgelehnt mit ${e.fehlercode ?? 'unbekanntem Fehler'}'
         '${e.meldung.isEmpty ? '' : ' (${e.meldung})'}',
     false,
+    true,
   );
 }
 
@@ -1222,7 +1228,7 @@ Future<(String, bool)> _loeschAbsenden(
   var alleWeg = true;
   Set<int?>? inKategorien;
   for (final f in fragen) {
-    final (zeile, ok) = await _loeschFrageZuruecklesen(
+    final (zeile, ok, _) = await _loeschFrageZuruecklesen(
       moodle,
       sammlung,
       f,

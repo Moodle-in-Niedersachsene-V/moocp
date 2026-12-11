@@ -45,6 +45,7 @@ class _FragenDoppel extends MoodleDoppel {
   int _naechsteId = 100;
   List<int>? _hochgeladen;
   String Function(String xml)? beimImport;
+  String? exportFehlerCode;
 
   static const _kontext = 55;
 
@@ -138,6 +139,13 @@ class _FragenDoppel extends MoodleDoppel {
     seiten['/question/bank/exporttoxml/exportone.php'] = (q) {
       final id = int.parse(q['id']!);
       final v = _version(id);
+      if (exportFehlerCode != null && geloescht.contains(id)) {
+        throw SeitenFehler(
+          500,
+          '<div class="errormessage">Export abgelehnt</div>'
+          '<a href="https://docs.moodle.org/501/de/error/moodle/$exportFehlerCode">Mehr</a>',
+        );
+      }
       if (v == null || verborgen.contains(id)) {
         throw const SeitenFehler(
           500,
@@ -528,5 +536,15 @@ void _fragenLoeschen() {
     expect(_doppel.geloescht, hasLength(2));
     expect(_sicherungen(), hasLength(1));
     expect(_stand.sperren, isEmpty);
+  });
+
+  test('Unlesbare Rückleseprobe nach Löschen (unbekannter Export-Fehlercode): Ausgang unklar, gesperrt', () async {
+    final e = _doppel.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
+    _doppel.exportFehlerCode = 'nopermissions';
+    final a = await _stand.mitFreigabe('fragen_loeschen', args([e]), ja: true);
+    expect(a.antwort, contains('verified: false'));
+    expect(a.antwort, contains('Ausgang unklar'));
+    expect(a.antwort, isNot(contains('Nicht gelöscht')));
+    expect(_stand.sperren, hasLength(1));
   });
 }

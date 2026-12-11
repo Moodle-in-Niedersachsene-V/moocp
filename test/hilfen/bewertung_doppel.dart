@@ -26,9 +26,15 @@ class BewertungDoppel extends MoodleDoppel {
 
   String name = aufgabeName;
   String methode = 'rubric';
+  /// Wenn gesetzt, rendert das Aufgabenformular `advancedgradingmethod_submissions`
+  /// als echtes `<select>` statt als verstecktes Feld.
+  Map<String, String>? methodenOptionen;
   String rasterName = 'ZZ Raster';
   String beschreibung = '';
   bool vorschau = true;
+
+  /// Optionaler HTML-Block für die Fehlermeldung bei abgelehntem Speichern.
+  String? ablehnenFehlerHtml;
 
   final kriterien = <Kriterium>[
     (id: '12', text: 'ZZ Aufbau', stufen: [(id: '30', text: 'fehlt', punkte: '0'), (id: '31', text: 'gut', punkte: '2')]),
@@ -39,23 +45,33 @@ class BewertungDoppel extends MoodleDoppel {
   bool verwirftBeschreibung = false;
 
   BewertungDoppel({super.basispfad, bool? ganzeAdressen}) : ganzeAdressen = ganzeAdressen ?? basispfad.isEmpty {
-    seiten[aufgabenformular] = (_) => '<form class="mform" method="post" action="${_adresse(aufgabenformular)}">'
-        '${_eingaben({
-          'sesskey': MoodleDoppel.sesskey,
-          'modulename': 'assign',
-          '_qf__mod_assign_mod_form': '1',
-          'course': '${MoodleDoppel.kurs}',
-          'update': '$aufgabeCmid',
-          'name': name,
-          'advancedgradingmethod_submissions': methode,
-        })}</form>';
+    seiten[aufgabenformular] = (_) {
+      const maske = HtmlEscape(HtmlEscapeMode.attribute);
+      final methodeFeld = methodenOptionen == null
+          ? _eingaben({'advancedgradingmethod_submissions': methode})
+          : '<select name="advancedgradingmethod_submissions">'
+              '${[
+                for (final e in methodenOptionen!.entries)
+                  '<option value="${maske.convert(e.key)}"${e.key == methode ? ' selected="selected"' : ''}>'
+                      '${const HtmlEscape().convert(e.value)}</option>'
+              ].join()}</select>';
+      return '<form class="mform" method="post" action="${_adresse(aufgabenformular)}">'
+          '${_eingaben({
+            'sesskey': MoodleDoppel.sesskey,
+            'modulename': 'assign',
+            '_qf__mod_assign_mod_form': '1',
+            'course': '${MoodleDoppel.kurs}',
+            'update': '$aufgabeCmid',
+            'name': name,
+          })}$methodeFeld</form>';
+    };
     seiten[verwaltung] =
         (_) => '<div id="region-main"><a href="${_adresse('$_formular?areaid=424')}">Definition bearbeiten</a></div>';
     seiten[definition] = (_) => _raster();
     // rubric/edit.php (Moodle 4.5) leitet nach jedem Speichern um; was es nicht
     // annimmt, beantwortet es mit dem Definitionsformular samt Meldung.
     formulare[definition] = SeitenFormular((_, felder) => _speichern(felder),
-        abgelehnt: (_) => _raster(fehler: 'ZZ abgelehnt'));
+        abgelehnt: (_) => _raster(fehlerHtml: ablehnenFehlerHtml ?? '<span class="error">ZZ abgelehnt</span>'));
   }
 
   String _adresse(String moodlePfad) => ganzeAdressen ? '$basis$moodlePfad' : '$basispfad$moodlePfad';
@@ -67,12 +83,12 @@ class BewertungDoppel extends MoodleDoppel {
     ].join();
   }
 
-  String _raster({String? fehler}) {
+  String _raster({String? fehlerHtml}) {
     const maske = HtmlEscape();
     String feld(String n, String wert) => '<textarea name="$n">${maske.convert(wert)}</textarea>';
     return '<form class="mform" method="post" action="${_adresse('$_formular?areaid=424')}">'
         '${_eingaben({'sesskey': MoodleDoppel.sesskey, '_qf__gradingform_rubric_editrubric': '1', 'areaid': '424'})}'
-        '${fehler == null ? '' : '<span class="error">$fehler</span>'}'
+        '${fehlerHtml ?? ''}'
         '${feld('name', rasterName)}${feld('description_editor[text]', beschreibung)}'
         '${[
           for (final (i, k) in kriterien.indexed) ...[

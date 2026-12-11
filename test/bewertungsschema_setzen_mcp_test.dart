@@ -244,4 +244,55 @@ void _faelle(String basispfad) {
     expect(stand.zeilen(Art.schreiben),
         contains(contains('Ohne Freigabe (Bestätigungen: keine): Bewertungsschema ändern?')));
   });
+
+  test('bewertungsschema_lesen bei direkter Bewertung nennt die Optionen der Instanz statt „Bewertungsraster"', () async {
+    doppel.methode = '';
+    doppel.methodenOptionen = {'': 'Einfache direkte Bewertung', 'guide': 'Bewertungsrichtlinie', 'rubric': 'Rubrik'};
+    final antwort = await stand.ohneFreigabe('bewertungsschema_lesen', {'cmid': aufgabeCmid});
+    expect(antwort, isNot(contains('Bewertungsraster')));
+    expect(antwort, contains('"guide" (Bewertungsrichtlinie), "rubric" (Rubrik)'));
+  });
+
+  test('bewertungsschema_lesen bei direkter Bewertung ohne Select fällt sprachunabhängig zurück', () async {
+    doppel.methode = '';
+    final antwort = await stand.ohneFreigabe('bewertungsschema_lesen', {'cmid': aufgabeCmid});
+    expect(antwort, isNot(contains('Bewertungsraster')));
+    expect(antwort, contains('"rubric" bzw. "guide"'));
+  });
+
+  test('Abgelehnte neue Rubrik: leere NEWID-Zeile zählt nicht als Kriterium und Meldungen sind getrennt', () async {
+    doppel.rasterName = '';
+    doppel.kriterien
+      ..clear()
+      ..add((
+        id: 'NEWID1',
+        text: '',
+        stufen: [
+          (id: 'NEWID2', text: '', punkte: '0'),
+          (id: 'NEWID3', text: '', punkte: '1'),
+        ],
+      ));
+    doppel.ablehnenAb = 1;
+    doppel.ablehnenFehlerHtml =
+        '<div class="invalid-feedback">Name fehlt<br>Kriterium unvollständig</div>';
+    final auftrag = await _auftrag(stand, aendern: (s) {
+      s['name'] = 'ZZ Neu';
+      s['kriterien'] = [
+        {
+          'description': 'ZZ Inhalt',
+          'level': [
+            {'definition': 'fehlt', 'punkte': '0'},
+            {'definition': 'gut', 'punkte': '2'},
+          ],
+        }
+      ];
+    });
+    final a = await stand.mitFreigabe('bewertungsschema_setzen', auftrag, ja: true);
+    expect(a.antwort, contains('Zurückgelesen: 0 Kriterien (erwartet 1)'));
+    expect(a.antwort, contains('0 Kriterien statt 1'));
+    expect(a.antwort, contains('Moodle hat das Schema nicht angenommen: Name fehlt | Kriterium unvollständig.'));
+    expect(a.antwort, isNot(contains('Name fehltKriterium unvollständig')));
+    expect(a.antwort, contains('verified: false'));
+    expect(stand.sperren, isEmpty);
+  });
 }

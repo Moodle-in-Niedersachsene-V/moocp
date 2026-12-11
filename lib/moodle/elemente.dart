@@ -62,6 +62,7 @@ import 'package:html/parser.dart' as html_parser;
 import 'package:path/path.dart' as p;
 
 import 'auswertung.dart' show dateiname, kurz;
+import 'instanzadresse.dart';
 import 'moodle_zugang.dart';
 import 'stack_skripte.dart';
 
@@ -71,10 +72,12 @@ const String kopfEnde = '<!-- /moocp -->';
 /// Ob eine eingebundene Datei ein Element sein kann.
 bool istElementdatei(String name) => RegExp(r'\.html?$', caseSensitive: false).hasMatch(name);
 
-/// Der Kopf, den die App an den Anfang jeder Elementdatei setzt. [basis]:
-/// die Moodle-Instanz; [stylesheet]: Pfad des Theme-Stylesheets oder null.
-String elementKopf(Uri basis, {String? stylesheet}) {
-  final h = basis.origin;
+/// Der Kopf, den die App an den Anfang jeder Elementdatei setzt. [instanz]:
+/// die Moodle-Instanz; [stylesheet]: Moodle-Pfad des Theme-Stylesheets oder
+/// null. Die CSP nennt nur die Herkunft der Instanz, das Stylesheet kommt von
+/// der Instanzadresse (E40).
+String elementKopf(Instanzadresse instanz, {String? stylesheet}) {
+  final h = instanz.wurzel.origin;
   return [
     kopfAnfang,
     '<meta charset="utf-8">',
@@ -91,16 +94,19 @@ String elementKopf(Uri basis, {String? stylesheet}) {
     "addEventListener('unhandledrejection', function (e) { parent.postMessage({ moocpFehler: "
         "'Unbehandelt: ' + e.reason }, '*'); });",
     '</script>',
-    if (stylesheet != null) '<link rel="stylesheet" href="$h$stylesheet">',
+    // Die Adresse ist schon dekodiert; unmaskiert läse der Browser ein
+    // wörtliches „&amp;" darin als „&" und lüde eine andere.
+    if (stylesheet != null)
+      '<link rel="stylesheet" href="${const HtmlEscape(HtmlEscapeMode.attribute).convert(instanz.absolut(stylesheet))}">',
     kopfEnde,
   ].join('\n');
 }
 
 /// Der Kopf für die Sitzung von [moodle].
 String elementKopfFuer(MoodleZugang moodle) {
-  final b = moodle.basis;
-  if (b == null) throw NichtAngemeldet();
-  return elementKopf(b, stylesheet: moodle.themeStylesheet);
+  final instanz = moodle.instanz;
+  if (instanz == null) throw NichtAngemeldet();
+  return elementKopf(instanz, stylesheet: moodle.themeStylesheet);
 }
 
 final RegExp _kopf = RegExp('${RegExp.escape(kopfAnfang)}[\\s\\S]*?${RegExp.escape(kopfEnde)}\\n?');

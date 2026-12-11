@@ -27,14 +27,17 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:html/parser.dart' as html_parser;
 import 'package:path/path.dart' as p;
 
 import '../freigabe.dart';
+import 'auswertung.dart' show cmidAusPfad, pfadImAttribut;
 import 'buch.dart';
 import 'formeln.dart';
 import 'formular_lesen.dart';
 import 'formular_schreiben.dart';
+import 'instanzadresse.dart';
 import 'kurs.dart';
 import 'moodle_zugang.dart';
 
@@ -62,10 +65,16 @@ String? kennungAus(String name) {
   return _kennungForm.hasMatch(k) ? k : null;
 }
 
-/// Absolut und in dieser Form, sonst erkennt die Auswertung beim Lesen den
-/// Link nicht als Verweis auf eine Aktivität (auswertung.dart).
-String linkAdresse(Uri basis, LinkZiel z) =>
-    basis.replace(path: '/mod/${z.modul}/view.php', query: 'id=${z.cmid}').toString();
+/// Die Adresse der Aktivität [z], absolut unter der Instanz. Nur für Ziele mit
+/// schlichtem Modulnamen aufrufen ([istModulname]): Er geht ungeprüft in den
+/// Pfad.
+String linkAdresse(Instanzadresse instanz, LinkZiel z) => instanz.absolut('/mod/${z.modul}/view.php?id=${z.cmid}');
+
+/// Die Adressen, auf die links_setzen in einem Abschnitt mit den Aktivitäten
+/// [ziele] neue Links setzen darf ([nurLinksGeaendert]).
+@visibleForTesting
+Set<String> erlaubteLinks(Instanzadresse instanz, List<LinkZiel> ziele) =>
+    {for (final z in ziele) if (z.hatSeite && istModulname(z.modul)) linkAdresse(instanz, z)};
 
 /// Was [verlinken] an einem Feld getan hat.
 class Verlinkung {
@@ -104,16 +113,25 @@ const _zu = r'(?:“|”|"|«|&ldquo;|&rdquo;|&quot;|&laquo;|&#0*822[01];|&#[xX]
 
 String _klartext(String html) => nameNormal(html_parser.parseFragment(html).text ?? '');
 
-/// Die cmid, wenn [href] auf eine Aktivität dieser Moodle-Instanz zeigt.
-int? _aktivitaetIn(String href, Uri basis) {
+/// Der Wert einer Zuweisung `href="…"`, wie sie im Quelltext steht, einmal nach
+/// den HTML-Regeln für Attribute dekodiert -- mit demselben Parser wie
+/// feldAuswerten, damit beide über einen Link gleich entscheiden. Leer, wenn er
+/// sich nicht dekodieren lässt: Der Parser wirft bei einer numerischen Entity,
+/// deren Zahl nicht in ein int passt.
+String _attributwert(String zuweisung) {
   try {
-    final u = Uri.parse(href.replaceAll('&amp;', '&').trim());
-    if (u.hasAuthority ? u.host != basis.host : !u.path.startsWith('/')) return null;
-    if (!RegExp(r'^/mod/\w+/view\.php$').hasMatch(u.path)) return null;
-    return int.tryParse(u.queryParameters['id'] ?? '');
+    return html_parser.parseFragment('<a $zuweisung>').querySelector('a')?.attributes['href'] ?? '';
   } on FormatException {
-    return null;
+    return '';
   }
+}
+
+/// Die cmid, wenn der Link [h] (Treffer von [_href]) auf eine Aktivität dieser
+/// Moodle-Instanz zeigt.
+int? _aktivitaetIn(RegExpMatch h, Instanzadresse instanz) {
+  final wert = _attributwert(h.group(0)!);
+  final pfad = pfadImAttribut(instanz, wert);
+  return pfad == null ? null : cmidAusPfad(pfad);
 }
 
 /// Ein Zeichen, wie es im Quelltext stehen kann: selbst oder als Entity.
@@ -195,7 +213,7 @@ String gezaehlt(List<String> texte) {
 ///      „Test" zum Link. Beides sucht ein Muster, damit eine Kennung in einem
 ///      zitierten Namen nicht noch einmal verlinkt wird.
 Verlinkung verlinken(String html,
-    {required List<LinkZiel> ziele, required Uri basis, int? eigen, bool fuerLernende = false}) {
+    {required List<LinkZiel> ziele, required Instanzadresse instanz, int? eigen, bool fuerLernende = false}) {
   final v = Verlinkung(html);
   if (_schucu.hasMatch(html)) return v;
   final nachKennung = <String, List<LinkZiel>>{};
@@ -221,6 +239,10 @@ Verlinkung verlinken(String html,
     }
     final z = liste.single;
     if (z.cmid == eigen) return null;
+    if (!istModulname(z.modul)) {
+      v.hinweise.add('„$text": Link zu „${z.name}" nicht gesetzt: Aktivitätstyp unbekannt');
+      return null;
+    }
     if (fuerLernende && loesungVerdacht.hasMatch(z.name)) {
       v.hinweise.add('„$text": Die Seite ist für Lernende erreichbar, und „${z.name}" klingt nach Lösung '
           '-- nicht verlinkt');
@@ -233,7 +255,7 @@ Verlinkung verlinken(String html,
   v.html = v.html.replaceAllMapped(_anker, (m) {
     final s = m.group(0)!;
     final h = _href.firstMatch(m.group(1)!);
-    final cmid = h == null ? null : _aktivitaetIn(h.group(2)!, basis);
+    final cmid = h == null ? null : _aktivitaetIn(h, instanz);
     if (cmid == null) return s;
     final text = _klartext(m.group(2)!);
     final liste = nachKennung[text] ?? nachName[text] ?? vollnamen[text];
@@ -249,7 +271,7 @@ Verlinkung verlinken(String html,
     if (z == null) return s;
     v.umgestellt.add(text);
     // Gruppe 1 beginnt direkt hinter „<a".
-    return s.replaceRange(2 + h!.start, 2 + h.end, 'href="${linkAdresse(basis, z)}"');
+    return s.replaceRange(2 + h!.start, 2 + h.end, 'href="${linkAdresse(instanz, z)}"');
   });
 
   // 2. Zellen mit dem ganzen Namen.
@@ -262,7 +284,7 @@ Verlinkung verlinken(String html,
     if (z == null) return m.group(0)!;
     final r = RegExp(r'^(\s*)([\s\S]*?)(\s*)$').firstMatch(innen)!;
     v.neu.add(text);
-    return '${m.group(1)}${r.group(1)}<a href="${linkAdresse(basis, z)}">${r.group(2)}</a>${r.group(3)}${m.group(4)}';
+    return '${m.group(1)}${r.group(1)}<a href="${linkAdresse(instanz, z)}">${r.group(2)}</a>${r.group(3)}${m.group(4)}';
   });
 
   // 3. Nennungen im Text: ein Name in Anführungszeichen (Gruppen 1 bis 3)
@@ -284,7 +306,7 @@ Verlinkung verlinken(String html,
           final z = waehle(text, vollnamen[text]!);
           if (z == null) return m.group(0)!;
           v.neu.add(text);
-          return '${m.group(1)}<a href="${linkAdresse(basis, z)}">${m.group(2)}</a>${m.group(3)}';
+          return '${m.group(1)}<a href="${linkAdresse(instanz, z)}">${m.group(2)}</a>${m.group(3)}';
         }
         final text = _klartext(m.group(0)!);
         final liste = nachKennung[text];
@@ -295,7 +317,7 @@ Verlinkung verlinken(String html,
         final z = waehle(text, liste);
         if (z == null) return m.group(0)!;
         v.neu.add(text);
-        return '<a href="${linkAdresse(basis, z)}">${m.group(0)}</a>';
+        return '<a href="${linkAdresse(instanz, z)}">${m.group(0)}</a>';
       });
 
   final aus = StringBuffer();
@@ -371,8 +393,8 @@ Future<String> linksSetzen(MoodleZugang moodle, Freigaben freigaben,
     required int abschnittId,
     Set<int> auslassen = const {},
     required String arbeitsordner}) async {
-  final basis = moodle.basis;
-  if (basis == null) throw MoodleFehler('Nicht angemeldet -- bitte in der App anmelden.');
+  final instanz = moodle.instanz;
+  if (instanz == null) throw MoodleFehler('Nicht angemeldet -- bitte in der App anmelden.');
   final k = await kursLesen(moodle, kurs);
   final abschnitt = k.nachId[abschnittId];
   if (abschnitt == null) {
@@ -388,7 +410,7 @@ Future<String> linksSetzen(MoodleZugang moodle, Freigaben freigaben,
     throw MoodleFehler('auslassen: cm ${fremd.join(", ")} liegt nicht in „${abschnitt.titel}". Nichts geändert.');
   }
   final ziele = [for (final c in inhalt) LinkZiel(c.cmid, c.modul, c.name)];
-  final erlaubt = {for (final z in ziele) if (z.hatSeite) linkAdresse(basis, z)};
+  final erlaubt = erlaubteLinks(instanz, ziele);
 
   // Erst alles lesen und verlinken, dann schreiben: Bricht es unterwegs ab,
   // ist kein Ordner halb bearbeitet.
@@ -420,7 +442,7 @@ Future<String> linksSetzen(MoodleZugang moodle, Freigaben freigaben,
       final neu = <String>[], umgestellt = <String>[];
       for (final f in g.felder) {
         final v = verlinken(f.html,
-            ziele: ziele, basis: basis, eigen: c.cmid, fuerLernende: c.sichtbarkeit.erreichbar);
+            ziele: ziele, instanz: instanz, eigen: c.cmid, fuerLernende: c.sichtbarkeit.erreichbar);
         hinweise.addAll([for (final h in v.hinweise) '$seite: $h']);
         if (!v.geaendert) continue;
         final fehler = nurLinksGeaendert(f.html, v.html, erlaubt);

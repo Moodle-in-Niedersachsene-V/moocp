@@ -4,8 +4,47 @@
 // die den Basispfad verloren oder verdoppelt hat.
 import 'dart:io';
 
+import 'package:moocp/moodle/instanzadresse.dart';
+
 /// Die Basispfade, gegen die jede so gebaute Gruppe läuft.
 const basispfade = ['', '/schule'];
+
+/// Der Rechner der Instanz in Tests mit Adressen aus Inhalten.
+const rechner = 'https://moodle.example';
+
+/// Die Instanz unter [basispfad], auf [von] statt [rechner], etwa mit Port.
+Instanzadresse instanzUnter(String basispfad, {String von = rechner}) =>
+    Instanzadresse.ausEingabe('$von$basispfad')!;
+
+/// Die Formen einer Adresse auf den Moodle-Pfad [pfad] unter dem Basispfad [b]:
+/// A ganze Adresse, W ab der Wurzel des Rechners mit Basispfad, F ab der Wurzel
+/// ohne Basispfad, G ohne Schema, H ohne Schema auf anderem Rechner, X anderer
+/// Rechner, S Nachbarordner, O ganze Adresse des Rechners ohne Basispfad.
+Map<String, String> adressformen(String b, String pfad) => {
+      'A': '$rechner$b$pfad',
+      'W': '$b$pfad',
+      'F': pfad,
+      'G': '//moodle.example$b$pfad',
+      'H': '//fremd.example$b$pfad',
+      'X': 'https://fremd.example$b$pfad',
+      'S': '/schule2$pfad',
+      'O': '$rechner$pfad',
+      'Schema groß': 'HTTPS://moodle.example$b$pfad',
+      'Port': 'https://moodle.example:8443$b$pfad',
+      'Standardport': 'https://moodle.example:443$b$pfad',
+      'Schema falsch': 'http://moodle.example$b$pfad',
+      'Benutzerkennung': 'https://lehrkraft@moodle.example$b$pfad',
+      'Anker': '$rechner$b$pfad#teil',
+    };
+
+/// Die Formen, die unter jedem Basispfad zur Instanz gehören.
+const eigeneFormen = ['A', 'W', 'G', 'Schema groß', 'Standardport', 'Anker'];
+
+/// Die Formen, die unter dem Basispfad [b] nicht zur Instanz gehören. Auf der
+/// Wurzel sind F und S eigene Pfade und O ist A. O ist unter einem Basispfad
+/// die Form, die eine Prüfung nur auf Rechner und `/pluginfile.php/` sammelt.
+List<String> fremdeFormen(String b) =>
+    ['X', 'H', 'Port', 'Schema falsch', 'Benutzerkennung', if (b.isNotEmpty) ...['F', 'S', 'O']];
 
 /// Der Name der Gruppe für [basispfad].
 String unterBasispfad(String basispfad) =>

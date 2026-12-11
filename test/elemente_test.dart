@@ -14,8 +14,10 @@ import 'package:moocp/moodle/instanzadresse.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:path/path.dart' as p;
 
-final _basis = Uri.parse('https://moodle.schule.example');
-final _kopf = elementKopf(_basis, stylesheet: '/theme/styles.php/boost/17_1/all');
+import 'hilfen/basispfad.dart';
+
+final _instanz = Instanzadresse.ausEingabe('https://moodle.schule.example')!;
+final _kopf = elementKopf(_instanz, stylesheet: '/theme/styles.php/boost/17_1/all');
 
 const _element = '''<!DOCTYPE html>
 <html lang="de">
@@ -44,7 +46,7 @@ void main() {
       expect(_kopf, contains("form-action 'none'"));
       expect(_kopf, contains('<plaintext hidden>'));
       expect(_kopf, contains('href="https://moodle.schule.example/theme/styles.php/boost/17_1/all"'));
-      expect(elementKopf(_basis), isNot(contains('<link')));
+      expect(elementKopf(_instanz), isNot(contains('<link')));
     });
 
     test('kommt direkt hinter <head>, ersetzt einen alten und bleibt beim zweiten Mal gleich', () {
@@ -52,7 +54,7 @@ void main() {
       expect(einmal.indexOf(kopfAnfang), greaterThan(einmal.indexOf('<head>')));
       expect(einmal.indexOf(kopfAnfang), lessThan(einmal.indexOf('<title>')));
       expect(mitKopf(einmal, _kopf), einmal);
-      final neu = elementKopf(_basis, stylesheet: '/theme/styles.php/boost/18_1/all');
+      final neu = elementKopf(_instanz, stylesheet: '/theme/styles.php/boost/18_1/all');
       final ersetzt = mitKopf(einmal, neu);
       expect(kopfAnfang.allMatches(ersetzt).length, 1);
       expect(ersetzt, contains('18_1'));
@@ -229,8 +231,6 @@ void main() {
   });
 
   group('Auswertung beim Lesen', () {
-    const host = 'moodle.schule.example';
-
     test('Element, offener Rahmen, leerer Rahmen, srcdoc und Code im Text werden genannt', () {
       final a = feldAuswerten(
           'page',
@@ -239,7 +239,7 @@ void main() {
               '<p><iframe class="w-100" sandbox="allow-scripts"></iframe></p>'
               '<iframe srcdoc="&lt;p&gt;b&lt;/p&gt;"></iframe>'
               '<script>alt()</script>',
-          host: host);
+          instanz: _instanz);
       expect(a.elemente, ['w.html', 'x.html']);
       final z = a.befunde.zeilen.join('\n');
       expect(z, contains('x.html'));
@@ -254,11 +254,11 @@ void main() {
       final d = dateiAuswerten('w.html', Uint8List.fromList(utf8.encode(_element)));
       expect(d.format, 'HTML');
       final felder = [
-        feldAuswerten('page', '<iframe sandbox="allow-scripts" src="@@PLUGINFILE@@/w.html"></iframe>', host: host)
+        feldAuswerten('page', '<iframe sandbox="allow-scripts" src="@@PLUGINFILE@@/w.html"></iframe>', instanz: _instanz)
       ];
       expect(uebersichtText(felder, {'w.html': d}), contains('ohne den Kopf der App'));
       expect(uebersichtText(felder, {'w.html': d}), contains('als interaktives Element eingebunden'));
-      final verlinkt = [feldAuswerten('page', '<a href="@@PLUGINFILE@@/w.html">Seite</a>', host: host)];
+      final verlinkt = [feldAuswerten('page', '<a href="@@PLUGINFILE@@/w.html">Seite</a>', instanz: _instanz)];
       expect(uebersichtText(verlinkt, {'w.html': d}), isNot(contains('ohne den Kopf der App')));
       expect(uebersichtText(verlinkt, {'w.html': d}), contains('enthält Code und ist kein Element'),
           reason: 'verlinkt läuft sie ohne Rahmen');
@@ -275,4 +275,53 @@ void main() {
     expect(themeStylesheetIn(doc, wurzel), '/theme/styles.php/boost/17_1/all');
     expect(themeStylesheetIn(html_parser.parse('<html><head></head></html>'), wurzel), isNull);
   });
+
+  for (final b in basispfade) {
+    group(unterBasispfad(b), () {
+      final i = instanzUnter(b);
+
+      test('Kopf: Stylesheet der Seite unter der Instanz, CSP nur mit der Herkunft', () {
+        const stylesheet = '/theme/styles.php/boost/17_1/all';
+        final doc = html_parser
+            .parse('<html><head><link rel="stylesheet" href="$rechner$b$stylesheet"></head></html>');
+        final kopf = elementKopf(i, stylesheet: themeStylesheetIn(doc, i));
+        expect(kopf, contains('href="$rechner$b$stylesheet"'));
+        // Die CSP nennt eine Herkunft, keinen Pfad (E22, E40); ihr erstes Ziel
+        // ist bei Schriften und Bildern `data:`.
+        for (final muster in [
+          r"style-src 'unsafe-inline' (\S+);",
+          r'font-src data: (\S+);',
+          r'img-src data: (\S+);',
+        ]) {
+          expect(RegExp(muster).firstMatch(kopf)?.group(1), rechner, reason: muster);
+        }
+      });
+
+      // Was ein Browser aus dem Kopf liest, nicht was im Quelltext steht: Die
+      // Adresse kommt dekodiert aus der Seite und geht wieder in ein Attribut.
+      for (final (name, imQuelltext, adresse) in [
+        (
+          'Query mit &',
+          '/theme/styles.php/boost/17_1/all?a=1&amp;b=2',
+          '/theme/styles.php/boost/17_1/all?a=1&b=2',
+        ),
+        (
+          'Adresse mit der wörtlichen Zeichenfolge &amp;',
+          '/theme/styles.php/boost/17_1/all?a=1&amp;amp;b=2',
+          '/theme/styles.php/boost/17_1/all?a=1&amp;b=2',
+        ),
+      ]) {
+        test('Kopf erneut als HTML gelesen, $name: das href ist die Adresse des Stylesheets', () {
+          final doc = html_parser
+              .parse('<html><head><link rel="stylesheet" href="$rechner$b$imQuelltext"></head></html>');
+          final stylesheet = themeStylesheetIn(doc, i);
+          expect(stylesheet, adresse, reason: 'die Suche findet das Stylesheet');
+          final links = html_parser
+              .parse(elementKopf(i, stylesheet: stylesheet))
+              .querySelectorAll('link[rel="stylesheet"]');
+          expect(links.single.attributes['href'], '$rechner$b$adresse');
+        });
+      }
+    });
+  }
 }

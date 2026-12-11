@@ -10,10 +10,13 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:html/parser.dart' as html_parser;
-import 'package:moocp/moodle/formular_schreiben.dart' show aktionsPfad;
+import 'package:moocp/moodle/formular_lesen.dart' show Formularziel;
+import 'package:moocp/moodle/formular_schreiben.dart' show aktionsPfad, uebergabeAdresse;
 import 'package:moocp/moodle/gruppierung.dart' show formularZiel;
 import 'package:moocp/moodle/instanzadresse.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
+
+import 'hilfen/basispfad.dart';
 
 const _rechner = 'https://moodle.example';
 final _schule = Instanzadresse.ausEingabe('$_rechner/schule')!;
@@ -129,5 +132,23 @@ void main() {
         });
       });
     }
+  }
+
+  for (final b in basispfade) {
+    group(unterBasispfad(b), () {
+      final i = instanzUnter(b);
+
+      test('uebergabeAdresse: Formulare unter der Instanz, Kennungen ohne Formular ergeben keine Adresse', () {
+        for (final (ziel, adresse) in [
+          (Formularziel.aktivitaet(5), '$rechner$b/course/modedit.php?update=5'),
+          (Formularziel.buchkapitel(104, 100), '$rechner$b/mod/book/edit.php?cmid=104&id=100'),
+          (Formularziel.inhalt(5), null),
+          (Formularziel.gruppierungen(12), null),
+          (Formularziel.stackVarianten(3, 4), null),
+        ]) {
+          expect(uebergabeAdresse(i, ziel), adresse == null ? isNull : Uri.parse(adresse), reason: ziel.adresse);
+        }
+      });
+    });
   }
 }

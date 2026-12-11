@@ -208,12 +208,14 @@ void _anlegen() {
     expect(_stand.sperren, isEmpty);
   });
 
-  Future<({List<String> dialoge, String antwort})> anlegenMitDialogen() async {
+  Future<({List<String> dialoge, List<Uri?> oeffnen, String antwort})> anlegenMitDialogen() async {
     final titel = <String>[];
+    final oeffnen = <Uri?>[];
     void entscheiden() {
       final f = _stand.freigaben.aktuell;
       if (f == null) return;
       titel.add(f.titel);
+      oeffnen.add(f.oeffnen);
       scheduleMicrotask(() => _stand.freigaben.entscheiden(titel.length == 1));
     }
 
@@ -221,7 +223,7 @@ void _anlegen() {
     _stand.freigaben.addListener(entscheiden);
     try {
       final antwort = await _stand.client.tool('buchkapitel_anlegen', {...auftrag, 'ordner': quelle});
-      return (dialoge: titel, antwort: antwort);
+      return (dialoge: titel, oeffnen: oeffnen, antwort: antwort);
     } finally {
       _stand.freigaben.removeListener(entscheiden);
     }
@@ -238,6 +240,13 @@ void _anlegen() {
     expect(_doppel.schreibversuche, [schritt, schritt]);
     expect(_doppel.kapitel.last.html, '<p>Inhalt folgt.</p>');
     expect(_stand.sperren, isEmpty);
+  });
+
+  test('Schutzdienst hält das Anlegen an: die Übergabe öffnet das neue Kapitel unter der Instanz', () async {
+    _doppel.schutzBei.add(1);
+    final a = await anlegenMitDialogen();
+    // Der Anlegedialog öffnet nichts, erst die Übergabe.
+    expect(a.oeffnen, [null, Uri.parse('${_doppel.basis}/mod/book/edit.php?cmid=$buchCmid&id=100')]);
   });
 
   test('Platzhalter abgelehnt, fremdes Kapitel hinzugekommen: keine Übergabe', () async {

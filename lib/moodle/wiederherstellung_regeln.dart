@@ -15,6 +15,8 @@ import 'package:path/path.dart' as p;
 import 'package:xml/xml.dart';
 
 import 'elemente.dart' show codeImText, codeInDatei, elementFehler, hatKopf, istElementdatei;
+import 'instanzadresse.dart';
+import 'kurs.dart' show istModulname;
 import 'moodle_zugang.dart' show MoodleZugang, MoodleFehler;
 import 'sicherung_regeln.dart' show nutzerdatenOptionen;
 import 'wiederherstellung_fragen.dart' show QuizFrage, quizFragenAusXml;
@@ -909,10 +911,13 @@ LoeschHinweis loeschHinweis(String modul) => LoeschHinweis(
 /// (ein Wert, den kein Moodle liefert) die Kursseite -- nie eine Adresse aus
 /// ungeprüftem Text. Moodle leitet `view.php` von Arten ohne eigene Ansicht
 /// (Textfeld, Unterabschnitt) auf die Kursseite um.
-Uri aktivitaetsAdresse(Uri basis, LoeschAktivitaet a, int kurs) =>
-    RegExp(r'^[a-z0-9_]{1,40}$').hasMatch(a.modul)
-        ? basis.resolve('/mod/${a.modul}/view.php?id=${a.cmid}')
-        : basis.resolve('/course/view.php?id=$kurs');
+Uri aktivitaetsAdresse(Instanzadresse instanz, LoeschAktivitaet a, int kurs) {
+  final adresse = istModulname(a.modul)
+      ? instanz.absolut('/mod/${a.modul}/view.php?id=${a.cmid}')
+      : instanz.absolut('/course/view.php?id=$kurs');
+  assert(instanz.relativ(adresse) != null);
+  return Uri.parse(adresse);
+}
 
 /// Vergleicht die Liste, die die Lehrkraft in der Freigabe gesehen hat, mit dem
 /// Kurs von jetzt. Null: gleich (dieselben Aktivitäten mit demselben Namen und

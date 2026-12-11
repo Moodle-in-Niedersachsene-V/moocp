@@ -31,6 +31,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 import 'package:path/path.dart' as p;
@@ -45,6 +46,7 @@ import 'formular.dart';
 import 'formular_lesen.dart';
 import 'fragen.dart';
 import 'gruppierung.dart';
+import 'instanzadresse.dart';
 import 'kurs.dart';
 import 'kurs_aendern.dart' show einrueckungPruefen, einrueckungSetzen;
 import 'lernlandkarte_entwurf.dart';
@@ -2104,6 +2106,16 @@ Future<(String, bool)> _inhaltUebergebenMitErgebnis(
   ].join('\n'), ok);
 });
 
+/// Die Adresse, unter der die Lehrkraft das Formular [ziel] bei einer Übergabe
+/// im Browser öffnet. Null, wenn [ziel] keines hat: Seine Adresse ist dann nur
+/// eine Kennung (`inhalt:cmid=5`) und liegt nicht in der Instanz.
+@visibleForTesting
+Uri? uebergabeAdresse(Instanzadresse instanz, Formularziel ziel) {
+  final roh = instanz.absolut(ziel.adresse);
+  if (instanz.relativ(roh) == null) return null;
+  return Uri.parse(roh);
+}
+
 /// Hält ein Schutzdienst das Speichern an (SchutzPruefung), kann die App es
 /// nicht -- die Lehrkraft im Browser schon: Sie besteht die Prüfung selbst,
 /// so wie der Betreiber es vorsieht (E34). Der Dialog öffnet das Formular und
@@ -2165,7 +2177,7 @@ Future<(String, bool)> _uebergeben(
       false,
     );
   }
-  final adresse = moodle.basis!.resolve(a.ziel.adresse);
+  final adresse = uebergabeAdresse(moodle.instanz!, a.ziel);
   // Die neuen Dateien in einen eigenen Ordner: Im Ordner dateien/ lägen sie
   // zwischen denen, die Moodle schon hat. Vor jedem Dialog neu: Das
   // Rücklesen nach einem Blick, der noch nicht passt, schreibt den Ordner aus

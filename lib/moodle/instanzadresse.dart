@@ -100,14 +100,17 @@ _Teile? _zerlegen(String text) {
 /// für Cookies und Vergleiche aber ein anderer.
 ({String host, int port})? _rechnerUndPort(String schema, String rechner) {
   final Uri u;
+  final int port;
   try {
     u = Uri.parse('$schema://$rechner/');
+    // Erst der Zugriff liest den Port als Zahl und wirft, wenn sie zu groß ist.
+    port = u.port;
   } on FormatException {
     return null;
   }
   if (u.host.isEmpty || u.host.endsWith('.')) return null;
-  if (u.port <= 0 || u.port > 65535) return null;
-  return (host: u.host.toLowerCase(), port: u.port);
+  if (port <= 0 || port > 65535) return null;
+  return (host: u.host.toLowerCase(), port: port);
 }
 
 class Instanzadresse {

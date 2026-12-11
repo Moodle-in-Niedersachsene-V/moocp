@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/moodle/elemente.dart';
+import 'package:moocp/moodle/instanzadresse.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/moodle/sicherung_regeln.dart';
 import 'package:moocp/moodle/wiederherstellung_regeln.dart';
@@ -228,7 +229,7 @@ void main() {
     });
 
     test('ein Element der App (Kopf, abgeschotteter Rahmen, Regeln eingehalten) darf Code haben', () async {
-      final kopf = elementKopf(Uri.parse('https://moodle.schule.example'));
+      final kopf = elementKopf(Instanzadresse.ausEingabe('https://moodle.schule.example')!);
       final html = '<!DOCTYPE html><html lang="de"><head>\n$kopf\n</head><body><button id="b">Los</button>'
           '<script>document.getElementById("b").onclick = function () { this.textContent = "Fertig"; };</script></body></html>';
       final d = _datei('uebung.html', html, hash: 'e');

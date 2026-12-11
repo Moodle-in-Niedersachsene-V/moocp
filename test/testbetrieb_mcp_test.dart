@@ -33,6 +33,7 @@ class TestMoodle {
   bool? gruppenFelderNachSpeichern;
   String erlaubteAenderung = '0';
   String limitAktiv = '0';
+  String voraussetzung = '';
   bool optionIgnorieren = false;
   String ausgewaehlteGruppen = ';41;42';
   String gruppenLimit = '3';
@@ -247,6 +248,11 @@ class TestMoodle {
             }
           }
           formularSpeicherungen++;
+          // Wie Moodle: Ein leerer Baum steht danach als leeres Feld da.
+          if (!optionIgnorieren) {
+            final v = f['availabilityconditionsjson'] ?? voraussetzung;
+            voraussetzung = v.contains('"c":[]') ? '' : v;
+          }
           if (const {'collabora', 'choicegroup'}.contains(modul)) {
             if (inhaltNachSpeichernAendern) inhalt = '$inhalt fremd';
             if (gruppenFelderAnzeigen) {
@@ -302,6 +308,7 @@ class TestMoodle {
           <input name="modulename" value="$modul"><input name="update" value="70"><input name="name" value="$name">
           ${const {'collabora', 'choicegroup'}.contains(modul) && gruppenFelderAnzeigen ? '<div class="fitem row"><label class="col-form-label">Gruppenmodus</label><div class="felement" data-fieldtype="select"><select name="groupmode"><option value="0" ${gruppenmodus == "0" ? "selected" : ""}>Keine Gruppen</option><option value="1" ${gruppenmodus == "1" ? "selected" : ""}>Getrennte Gruppen</option></select></div></div><div class="fitem row"><label class="col-form-label">Gruppierung</label><div class="felement" data-fieldtype="select"><select name="groupingid"><option value="0" ${gruppierung == "0" ? "selected" : ""}>Keine</option><option value="$projektGruppierung" ${gruppierung == projektGruppierung ? "selected" : ""}>ZZ Projektgruppen</option><option value="9" ${gruppierung == "9" ? "selected" : ""}>ZZ Projektgruppen erweitert</option></select></div></div>' : ""}
           <select name="visible"><option value="0" selected>Verborgen</option><option value="1">Sichtbar</option></select>
+          <div class="fitem row d-none"><label class="col-form-label">Voraussetzungen als JSON</label><div class="felement" data-fieldtype="textarea"><textarea name="availabilityconditionsjson">${const HtmlEscape().convert(voraussetzung)}</textarea></div></div>
           ${const {'choicegroup', 'lightboxgallery'}.contains(modul) ? '<div class="fitem row"><label class="col-form-label">Änderung</label><div class="felement" data-fieldtype="select"><select name="${modul == 'choicegroup' ? 'allowupdate' : 'captionfull'}"><option value="0" ${erlaubteAenderung == '0' ? 'selected' : ''}>Nein</option><option value="1" ${erlaubteAenderung == '1' ? 'selected' : ''}>Ja</option></select></div></div>' : ''}
           ${modul == 'choicegroup' ? '<div class="fitem row"><label class="col-form-label">Antworten begrenzen</label><div class="felement" data-fieldtype="select"><select name="limitanswers"><option value="0" ${limitAktiv == '0' ? 'selected' : ''}>Deaktivieren</option><option value="1" ${limitAktiv == '1' ? 'selected' : ''}>Aktivieren</option></select></div></div><div class="fitem row"><label class="col-form-label">Allgemeines Limit</label><div class="felement" data-fieldtype="text"><input type="text" name="generallimitation" value="0"></div></div><input type="hidden" name="serializedselectedgroups" value="$ausgewaehlteGruppen"><input type="hidden" name="group_41_limit" value="$gruppenLimit"><input type="hidden" name="group_42_limit" value="$gruppenLimitB"><select name="availableGroups" multiple><option value="41">ZZ Gruppe A</option><option value="42">ZZ Gruppe B</option></select><select name="selectedGroups" multiple></select>' : ''}
           <textarea name="${const {'choicegroup', 'lightboxgallery'}.contains(modul) ? 'introeditor' : 'page'}[text]">${const HtmlEscape().convert(inhalt)}</textarea>
@@ -539,6 +546,65 @@ void main() {
       final text = await client.tool('aendern', {'ordner': 'cm-70', 'einstellungen': {art == 'choicegroup' ? 'allowupdate' : 'captionfull': 'Ja'}});
       expect(text, contains('Bilder und Dateien ändern wird nicht unterstützt'));
       expect(extern.formularSpeicherungen, 0);
+    });
+  }
+
+  for (final art in ['choicegroup', 'lightboxgallery', 'collabora']) {
+    test('$art: Voraussetzung setzen, ändern und entfernen', () async {
+      extern.modul = art;
+      extern.vorhanden = true;
+      freigaben.stufe = Bestaetigungen.keine;
+      await starten();
+      await client.tool('aktivitaet_lesen', {'cmid': 70});
+      final vorher = extern.inhalt;
+      for (final json in [
+        '{"op":"&","c":[{"type":"completion","cm":5,"e":1}],"showc":[true]}',
+        '{"op":"&","c":[{"type":"completion","cm":6,"e":1}],"showc":[false]}',
+        '{"op":"&","c":[],"showc":[]}',
+        '{"op":"&","c":[{"type":"completion","cm":5,"e":1}],"showc":[true]}',
+        '',
+      ]) {
+        final text = await client.tool('aendern', {
+          'ordner': 'cm-70',
+          'einstellungen': {'availabilityconditionsjson': json},
+        });
+        expect(text, contains('verified: true'), reason: text);
+        expect(extern.voraussetzung, json.contains('"c":[]') ? '' : json);
+      }
+      expect(extern.formularSpeicherungen, 5);
+      expect(extern.inhalt, vorher);
+      expect(extern.gruppierung, '0');
+      if (art == 'choicegroup') {
+        expect(extern.ausgewaehlteGruppen, ';41;42');
+        expect(extern.gruppenLimit, '3');
+      }
+    });
+    test('$art: Ignoriertes Entfernen ist nicht verifiziert', () async {
+      extern.modul = art;
+      extern.vorhanden = true;
+      extern.optionIgnorieren = true;
+      extern.voraussetzung = '{"op":"&","c":[{"type":"completion","cm":5,"e":1}],"showc":[true]}';
+      freigaben.stufe = Bestaetigungen.keine;
+      await starten();
+      await client.tool('aktivitaet_lesen', {'cmid': 70});
+      final text = await client.tool('aendern', {
+        'ordner': 'cm-70',
+        'einstellungen': {'availabilityconditionsjson': ''},
+      });
+      expect(text, contains('verified: false'), reason: text);
+    });
+    test('$art: Ignorierte Voraussetzung ist nicht verifiziert', () async {
+      extern.modul = art;
+      extern.vorhanden = true;
+      extern.optionIgnorieren = true;
+      freigaben.stufe = Bestaetigungen.keine;
+      await starten();
+      await client.tool('aktivitaet_lesen', {'cmid': 70});
+      final text = await client.tool('aendern', {
+        'ordner': 'cm-70',
+        'einstellungen': {'availabilityconditionsjson': '{"op":"&","c":[{"type":"completion","cm":5,"e":1}],"showc":[true]}'},
+      });
+      expect(text, contains('verified: false'), reason: text);
     });
   }
 

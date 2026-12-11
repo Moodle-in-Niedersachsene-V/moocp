@@ -73,8 +73,10 @@ void kursAenderungenRegistrieren(
         'keine Gruppenauswahl, Bilder oder Dateien ändern, kein Anlegen. Obergrenzen der ausgewählten Gruppen einer '
         'Gruppenwahl: einstellungen {"gruppenlimits": {"<Gruppenname>": 2}} oder {"gruppenlimits": 2} für alle; '
         'nur auf ausdrücklichen Wunsch, 0 sperrt die Gruppe, wirksam mit limitanswers. '
-        '${MoodleZugang.nurGruppenModule.map(typName).join(", ")}: nur groupmode und groupingid '
-        'bestehender Aktivitäten, keine Texte, Dateien, anderen Einstellungen oder unverändertes '
+        'Voraussetzungen (availabilityconditionsjson) gehen auch bei diesen und bei '
+        '${MoodleZugang.nurGruppenModule.map(typName).join(", ")}. '
+        '${MoodleZugang.nurGruppenModule.map(typName).join(", ")}: nur groupmode, groupingid '
+        'und availabilityconditionsjson bestehender Aktivitäten, keine Texte, Dateien, anderen Einstellungen oder unverändertes '
         'Neuspeichern; Optionen frisch aus dem Formular lesen. Gibt es die gewünschte Gruppierung '
         'im Kurs nicht, bricht das Werkzeug mit einer Rückfrage ab (gruppierung_anlegen).',
     parameter: {

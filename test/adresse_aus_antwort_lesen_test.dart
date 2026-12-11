@@ -367,8 +367,8 @@ final Map<(String, String), ({int anzahl, String grund})> _gepruefteSenken = {
   ),
   ('wiederherstellung_anhaenge.dart', 'v.pfad'): (
     anzahl: 1,
-    grund: 'urls der Wurzelliste nach linkPfad; BEKANNTE LÜCKE: Verweise im freien HTML der Felder '
-        'gehen noch ungeprüft hierher (eigenes Issue zu Zeile 299, danach entfällt der Grund)'
+    grund: 'urls der Wurzelliste nach linkPfad; Verweise im freien HTML der Felder nur, wenn '
+        'Instanzadresse.relativImInhalt sie der Instanz zuordnet (verweiseAus, #349)'
   ),
 };
 

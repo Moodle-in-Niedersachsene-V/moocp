@@ -153,7 +153,7 @@ Future<String> fragenVersionImportieren(
   final b = StringBuffer();
   var alleOk = true, verified = true, unklar = false;
   for (final (i, z) in zuordnungen.indexed) {
-    final ({bool ok, bool verified, bool unklar, String text}) r;
+    final ({bool ok, bool geschrieben, bool verified, bool unklar, String text}) r;
     try {
       r = await _eine(moodle, arbeitsordner, sammlung, k, z, freigegeben[z.aktuell.id!]!, beiBestanden);
     } on MoodleFehler catch (x) {
@@ -169,15 +169,11 @@ Future<String> fragenVersionImportieren(
     b.writeln(r.text);
     if (!r.verified) verified = false;
     if (r.unklar) unklar = true;
-    if (r.ok && r.verified) {
-      status[i] = Aktionsstatus.ausgefuehrt;
-      continue;
-    }
     if (r.ok) {
       status[i] = Aktionsstatus.ausgefuehrt;
       continue;
     }
-    status[i] = r.unklar ? Aktionsstatus.unklar : Aktionsstatus.gescheitert;
+    status[i] = r.unklar ? Aktionsstatus.unklar : (r.geschrieben ? Aktionsstatus.ausgefuehrt : Aktionsstatus.gescheitert);
     alleOk = false;
     final rest = zuordnungen.length - i - 1;
     if (rest > 0) b.writeln('Abgebrochen: die übrigen $rest Frage(n) wurden nicht angefasst.');
@@ -279,7 +275,7 @@ Future<Formular> _pluginFormular(MoodleZugang moodle, int sammlung, int frage) a
   return f;
 }
 
-Future<({bool ok, bool verified, bool unklar, String text})> _eine(
+Future<({bool ok, bool geschrieben, bool verified, bool unklar, String text})> _eine(
   MoodleZugang moodle,
   String arbeitsordner,
   int sammlung,
@@ -381,21 +377,23 @@ Future<({bool ok, bool verified, bool unklar, String text})> _eine(
 
   if (ergebnis.sperrhinweis != null) {
     if (leseGrund != null) {
-      return (ok: false, verified: false, unklar: true, text: '$kopf: $leseGrund ${ergebnis.sperrhinweis}');
+      return (ok: false, geschrieben: false, verified: false, unklar: true, text: '$kopf: $leseGrund ${ergebnis.sperrhinweis}');
     }
     return (
       ok: false,
+      geschrieben: false,
       verified: false,
       unklar: true,
       text: ergebnis.text.startsWith(kopf) ? ergebnis.text : '$kopf: ${ergebnis.text}',
     );
   }
   if (sendeFehler != null && fehlerfolge(sendeFehler!) == Fehlerfolge.verwerfen) {
-    return (ok: false, verified: false, unklar: false, text: ergebnis.text);
+    return (ok: false, geschrieben: false, verified: false, unklar: false, text: ergebnis.text);
   }
   if (!ergebnis.verified) {
     return (
       ok: false,
+      geschrieben: true,
       verified: false,
       unklar: false,
       text: '$kopf: Rundlaufprobe NICHT bestanden. '
@@ -415,6 +413,7 @@ Future<({bool ok, bool verified, bool unklar, String text})> _eine(
   if (probe.ausgangUnklar) {
     return (
       ok: false,
+      geschrieben: true,
       verified: false,
       unklar: true,
       text: '$kopf: Ausgang der Probe unklar; nichts weiter geschrieben oder gelöscht. '
@@ -437,11 +436,11 @@ Future<({bool ok, bool verified, bool unklar, String text})> _eine(
         'wurde weder gelöscht noch auf Entwurf gesetzt: Das Plugin bestätigt ihre Herkunft nicht direkt. '
         'Sie kann in Tests aktiv sein; die Lehrkraft prüft sie in der Fragenbank.');
     b.write(probe.text());
-    return (ok: false, verified: false, unklar: false, text: b.toString().trimRight());
+    return (ok: false, geschrieben: true, verified: false, unklar: false, text: b.toString().trimRight());
   }
   if (probe.verified) beiBestanden?.call(z.aktuell.typ, eingabe, probe.moodleVersion);
   b.writeln('$kopf: zurückgelesene Version ${neu!.id} nach ${z.aktuell.id}. Rundlaufprobe ${probe.verified ? 'bestanden' : 'ohne Befund, aber nicht vollständig'}. '
       'Die Versionsnummer wurde durch Rücklesen ermittelt; das Plugin liefert keinen direkten Herkunftsnachweis.');
   b.write(probe.text());
-  return (ok: true, verified: probe.verified, unklar: false, text: b.toString().trimRight());
+  return (ok: true, geschrieben: true, verified: probe.verified, unklar: false, text: b.toString().trimRight());
 }

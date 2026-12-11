@@ -347,6 +347,9 @@ Future<ProbeErgebnis> rundlaufProbe(
       r.probeBleibt = true;
       r.befunde.add(probeLesefehler!);
       r.hinweise.add(ergebnis.sperrhinweis!);
+    } else if (sendeFehler == null) {
+      r.probeBleibt = true;
+      r.befunde.add(ergebnis.text);
     } else {
       final msg = sendeFehler is MoodleFehler ? (sendeFehler as MoodleFehler).meldung : '${sendeFehler?.runtimeType ?? 'Fehler'}';
       r.befunde.add('Speichern des Bearbeitungsformulars: $msg. ${ergebnis.sperrhinweis!}');

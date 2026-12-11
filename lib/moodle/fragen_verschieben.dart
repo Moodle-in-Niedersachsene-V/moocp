@@ -273,6 +273,7 @@ Future<String> fragenVerschieben(MoodleZugang moodle, Freigaben freigaben,
   final status = List.filled(p.fragen.length, Aktionsstatus.nichtVersucht);
   final berichte = <String>[];
   var unklar = false;
+  var alleVerified = true;
   for (final (i, g) in p.fragen.indexed) {
     try {
       final ergebnis = await schreibvorgangNachFreigabe(
@@ -285,17 +286,21 @@ Future<String> fragenVerschieben(MoodleZugang moodle, Freigaben freigaben,
         status[i] = Aktionsstatus.ausgefuehrt;
         continue;
       }
+      alleVerified = false;
       final istUnklar = ergebnis.sperrhinweis != null || ergebnis.aktionen.contains(Aktionsstatus.unklar);
       if (istUnklar) unklar = true;
-      status[i] = istUnklar ? Aktionsstatus.unklar : Aktionsstatus.gescheitert;
+      status[i] = istUnklar
+          ? Aktionsstatus.unklar
+          : (ergebnis.aktionen.isNotEmpty ? ergebnis.aktionen.single : Aktionsstatus.gescheitert);
       break;
     } on MoodleFehler catch (x) {
+      alleVerified = false;
       status[i] = Aktionsstatus.gescheitert;
       berichte.add('${_kopf(g.frage)}: ${x.meldung}');
       break;
     }
   }
-  final alleGut = status.every((s) => s == Aktionsstatus.ausgefuehrt);
+  final alleGut = alleVerified && status.every((s) => s == Aktionsstatus.ausgefuehrt);
   final offen = status.where((s) => s == Aktionsstatus.nichtVersucht).length;
   final zeilen = [
     alleGut

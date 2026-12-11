@@ -30,7 +30,7 @@ import 'fragen.dart';
 import 'fragen_vergleich.dart';
 import 'fragen_xml.dart';
 import 'moodle_zugang.dart';
-import 'schreibvorgang.dart';
+import 'schreibdatensatz.dart';
 
 /// Die Fragennummern, die Moodle einem Aufruf als angelegt gemeldet hat --
 /// die Quelle der Löschberechtigung. Nur [melden] nimmt etwas hinein.
@@ -221,7 +221,7 @@ Future<ProbeErgebnis> rundlaufProbe(
         'setzen. Gespeichert wird dann nicht, weil die Probeversion sonst in laufenden Tests landen könnte.');
     return r;
   }
-  final vorgang = Schreibvorgang(moodle, Formularziel.frage(sammlung, frage));
+  final vorgang = Schreibdatensatz(moodle, Formularziel.frage(sammlung, frage));
   if (vorgang.offen) {
     r.ausgangUnklar = true;
     r.befunde.add(vorgang.hinweis);

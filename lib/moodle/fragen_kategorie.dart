@@ -40,7 +40,7 @@ import 'formular_schreiben.dart';
 import 'fragen.dart';
 import 'kurs.dart';
 import 'moodle_zugang.dart';
-import 'schreibvorgang.dart';
+import 'schreibdatensatz.dart';
 
 const _formMarke = '_qf__qbank_managecategories_form_question_category_edit_form';
 
@@ -381,7 +381,7 @@ Future<String> kategorieAendern(MoodleZugang moodle, Freigaben freigaben,
       zielEltern: zielEltern);
   final p = await pruefen();
   final k = p.k;
-  final vorgang = Schreibvorgang(moodle, Formularziel.kategorie(sammlung, k.id));
+  final vorgang = Schreibdatensatz(moodle, Formularziel.kategorie(sammlung, k.id));
   if (vorgang.offen) throw MoodleFehler(vorgang.hinweis);
 
   final von = _pfad(p.baum.alle, p.baum.eltern, p.bank(sammlung));

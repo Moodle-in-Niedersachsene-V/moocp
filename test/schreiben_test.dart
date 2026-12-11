@@ -13,7 +13,7 @@ import 'package:moocp/moodle/formular_lesen.dart';
 import 'package:moocp/moodle/formular_schreiben.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/moodle/schreiben.dart';
-import 'package:moocp/moodle/schreibvorgang.dart';
+import 'package:moocp/moodle/schreibdatensatz.dart';
 import 'package:moocp/protokoll.dart';
 
 import 'hilfen/moodle_doppel.dart';
@@ -275,7 +275,7 @@ void main() {
       expect(e.text, allOf(contains('ZZ weg'), contains('ZZ alter Stand')));
       erwarteStatusJeAktion(e.text, [AktionsStatus.gescheitert, AktionsStatus.nichtVersucht]);
       expect(_getan, isEmpty);
-      expect(Schreibvorgang(_zugang, auftrag.ziel).lesen(), isNull);
+      expect(Schreibdatensatz(_zugang, auftrag.ziel).lesen(), isNull);
     });
 
     test('einzige Aktion, schon teilweise angenommen: zurückgelesen, typisierter Fehler mit Teilbericht', () async {
@@ -327,7 +327,7 @@ void main() {
   test('Keine Aktionen: Laufzeitfehler vor der Rückleseprobe, älterer Vorgang bleibt bestätigt', () async {
     final auftrag = _auftrag([_aktion('ZZ')]);
     expect((await _ausfuehren(auftrag)).verified, isTrue);
-    final alterVorgang = Schreibvorgang(_zugang, auftrag.ziel);
+    final alterVorgang = Schreibdatensatz(_zugang, auftrag.ziel);
     final alteNummer = alterVorgang.id;
     var rueckgelesen = false;
     final leer = _auftrag([], pruefen: () async {

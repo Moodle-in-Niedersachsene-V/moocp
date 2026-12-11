@@ -52,8 +52,8 @@ import 'kurs_aendern.dart' show einrueckungPruefen, einrueckungSetzen;
 import 'lernlandkarte_entwurf.dart';
 import 'moodle_zugang.dart';
 import 'stack_skripte.dart';
-import 'schreibvorgang.dart';
-export 'schreibvorgang.dart' show normalisiert;
+import 'schreibdatensatz.dart';
+export 'schreibdatensatz.dart' show normalisiert;
 import 'zeilenvergleich.dart';
 
 /// Das Editorfeld, das eine neue Aktivität mindestens braucht. Fehlt ein Typ
@@ -1558,7 +1558,7 @@ Future<Aenderung?> _vorbereiten(
 }) async {
   final quelle = imArbeitsordner(ordner, arbeitsordner);
   final ziel = Formularziel.ausOrdner(quelle);
-  final vorgang = Schreibvorgang(moodle, ziel);
+  final vorgang = Schreibdatensatz(moodle, ziel);
   if (vorgang.offen) throw MoodleFehler(vorgang.hinweis);
   final stand = p.join(quelle, '.stand');
   final gespeichertesFormular = _gespeichertesFormular(stand);
@@ -1835,7 +1835,7 @@ Future<(String, bool)> _schreibenOhneSperre(
   Aenderung a,
   String arbeitsordner,
 ) async {
-  final vorgang = Schreibvorgang(moodle, a.ziel);
+  final vorgang = Schreibdatensatz(moodle, a.ziel);
   return ordnerSperre(vorgang.sperrpfad, () async {
     if (vorgang.offen) return (vorgang.hinweis, false);
     try {
@@ -1913,7 +1913,7 @@ Future<(String, bool)> _schreibenMitProbe(
   MoodleZugang moodle,
   Aenderung a,
   String arbeitsordner,
-  Schreibvorgang vorgang,
+  Schreibdatensatz vorgang,
 ) async {
   Future<(Map<String, String>, List<Gesetzt>, Antwort)> schreiben() async {
     // Vor dem Formular: Hält ein Schutzdienst dessen Abruf an, ist vor der Übergabe geprüft.
@@ -2361,7 +2361,7 @@ Future<String> aendernStatus(
   Freigaben? freigaben,
   bool aufheben = false,
 }) async {
-  final v = Schreibvorgang.laden(moodle, vorgang);
+  final v = Schreibdatensatz.laden(moodle, vorgang);
   final ziel = v.ziel;
   return ordnerSperre(
     ordnerSchluessel(ziel, arbeitsordner),
@@ -2477,7 +2477,7 @@ Future<(String, bool)> aendernMitErgebnis(
   bool neuSpeichern = false,
 }) async {
   final quelle = imArbeitsordner(ordner, arbeitsordner);
-  final vorgang = Schreibvorgang(moodle, Formularziel.ausOrdner(quelle));
+  final vorgang = Schreibdatensatz(moodle, Formularziel.ausOrdner(quelle));
   if (vorgang.offen) return (vorgang.hinweis, false);
   final schluessel = ordnerSchluessel(
     Formularziel.ausOrdner(quelle),

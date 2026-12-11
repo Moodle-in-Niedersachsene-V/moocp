@@ -38,7 +38,7 @@ import 'fragen_vergleich.dart';
 import 'fragen_xml.dart';
 import 'moodle_zugang.dart';
 import 'rundlaufprobe.dart';
-import 'schreibvorgang.dart';
+import 'schreibdatensatz.dart';
 import 'stack.dart';
 import 'zeilenvergleich.dart';
 
@@ -223,7 +223,7 @@ Future<({bool ok, bool verified, String text})> _eine(MoodleZugang moodle, Strin
     _Zuordnung z, BeiBestanden? beiBestanden) async {
   final name = z.aktuell.name, idn = z.aktuell.idnummer;
   final kopf = '„$name" (Sachnummer $idn)';
-  final vorgang = Schreibvorgang(moodle, Formularziel.frage(sammlung, z.aktuell.id!));
+  final vorgang = Schreibdatensatz(moodle, Formularziel.frage(sammlung, z.aktuell.id!));
   if (vorgang.offen) return (ok: false, verified: false, text: '$kopf: ${vorgang.hinweis}');
 
   // Nach der Freigabe noch einmal: Seitdem kann jemand gespeichert haben.

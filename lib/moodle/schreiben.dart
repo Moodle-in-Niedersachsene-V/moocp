@@ -12,15 +12,15 @@
 //   7. zurücklesen, auch nach einem Teilausfall
 //   8. Antwort
 //
-// Der dauerhafte Datensatz von E37 (Klasse Schreibvorgang in
-// schreibvorgang.dart) gehört zu diesem Modul; Aufrufer fassen ihn nicht an.
+// Der dauerhafte Datensatz von E37 (Klasse Schreibdatensatz in
+// schreibdatensatz.dart) gehört zu diesem Modul; Aufrufer fassen ihn nicht an.
 import 'package:html/parser.dart' as html_parser;
 
 import '../freigabe.dart';
 import 'formular_lesen.dart';
 import 'formular_schreiben.dart';
 import 'moodle_zugang.dart';
-import 'schreibvorgang.dart';
+import 'schreibdatensatz.dart';
 
 /// Die eine Antwort jedes Schreibwerkzeugs, wenn die Lehrkraft ablehnt oder die
 /// Frist verstreicht.
@@ -250,8 +250,8 @@ Future<Schreibergebnis> schreibvorgang<S>(
   Freigaben freigaben,
   Schreibauftrag<S> auftrag,
 ) async {
-  final vorgang = Schreibvorgang(moodle, auftrag.ziel);
-  if (vorgang.offen) return Schreibergebnis(vorgang.hinweis, sperrhinweis: vorgang.hinweis);
+  final datensatz = Schreibdatensatz(moodle, auftrag.ziel);
+  if (datensatz.offen) return Schreibergebnis(datensatz.hinweis, sperrhinweis: datensatz.hinweis);
 
   void namePruefen(S stand) {
     if (auftrag.name case final NameGeprueft<S> n) n._pruefen(stand);
@@ -266,8 +266,8 @@ Future<Schreibergebnis> schreibvorgang<S>(
   if (!await freigaben.anfragen(await auftrag.anfrage(gelesen))) return Schreibergebnis(nichtAusgefuehrt);
 
   // Die Sperre liegt nie um die Freigabe, die bis zu ihrer Frist wartet.
-  return ordnerSperre(vorgang.sperrpfad, () async {
-    if (vorgang.offen) return Schreibergebnis(vorgang.hinweis, sperrhinweis: vorgang.hinweis);
+  return ordnerSperre(datensatz.sperrpfad, () async {
+    if (datensatz.offen) return Schreibergebnis(datensatz.hinweis, sperrhinweis: datensatz.hinweis);
     final aktuell = await auftrag.lesen();
     Never geaendert(String was) => throw MoodleFehler(
           'Seit der Freigabe hat sich in Moodle etwas geändert: $was Nichts geändert -- bitte neu lesen und die '
@@ -280,13 +280,13 @@ Future<Schreibergebnis> schreibvorgang<S>(
     }
     final vorher = pruefsummen(auftrag.stand(aktuell));
     if (!schreibStandGleich(freigegeben, vorher)) geaendert('${auftrag.ziel.bezeichnung} zeigt einen anderen Stand.');
-    return _senden(vorgang, auftrag, aktuell, vorher, pruefsummen(auftrag.zielstand(aktuell)));
+    return _senden(datensatz, auftrag, aktuell, vorher, pruefsummen(auftrag.zielstand(aktuell)));
   });
 }
 
 /// Schritte 5 bis 8, unter der Objektsperre.
 Future<Schreibergebnis> _senden<S>(
-  Schreibvorgang vorgang,
+  Schreibdatensatz datensatz,
   Schreibauftrag<S> auftrag,
   S stand,
   Map<String, String> vorher,
@@ -306,7 +306,7 @@ Future<Schreibergebnis> _senden<S>(
       final senden = await aktion.vorbereiten();
       // Erst jetzt: Was nur gelesen hat, sperrt nichts.
       if (!begonnen) {
-        vorgang.beginnen(vorher, nachher);
+        datensatz.beginnen(vorher, nachher);
         begonnen = true;
       }
       gesendet = true;
@@ -323,7 +323,7 @@ Future<Schreibergebnis> _senden<S>(
       // auch bei einem E34-Fehler: Ein „nicht gespeichert" widerspräche dem
       // Teilbericht, und ohne Rücklesen bleibt der Stand unklar (E37).
       if (begonnen && i == 0 && !ausgangUnklar && !aktion.teilweise) {
-        vorgang.verwerfen();
+        datensatz.verwerfen();
         verworfen = true;
       }
       if (aktionen.length == 1 && (!begonnen || (weiterreichen && !aktion.teilweise))) rethrow;
@@ -350,12 +350,12 @@ Future<Schreibergebnis> _senden<S>(
   String? sperrhinweis;
   if (begonnen && !verworfen) {
     if (unklar) {
-      sperrhinweis = vorgang.hinweis;
+      sperrhinweis = datensatz.hinweis;
     } else if (verified) {
-      vorgang.abschliessen();
+      datensatz.abschliessen();
     } else {
       // Zurückgelesen: Der Stand ist bekannt, auch wenn er nicht der geplante ist.
-      vorgang.rueckgelesen();
+      datensatz.rueckgelesen();
     }
   }
 

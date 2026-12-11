@@ -7,7 +7,7 @@ import 'package:moocp/freigabe.dart';
 import 'package:moocp/moodle/formular_lesen.dart';
 import 'package:moocp/moodle/formular_schreiben.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
-import 'package:moocp/moodle/schreibvorgang.dart';
+import 'package:moocp/moodle/schreibdatensatz.dart';
 import 'package:moocp/protokoll.dart';
 
 void main() {
@@ -30,9 +30,9 @@ void main() {
     arbeitsordner.deleteSync(recursive: true);
   });
 
-  Schreibvorgang begonnen(Formularziel ziel) {
+  Schreibdatensatz begonnen(Formularziel ziel) {
     final h = '0' * 64;
-    return Schreibvorgang(moodle, ziel)..beginnen({'a': h}, {'a': h});
+    return Schreibdatensatz(moodle, ziel)..beginnen({'a': h}, {'a': h});
   }
 
   Future<void> aufFreigabe() async {
@@ -86,7 +86,7 @@ void main() {
 
   test('Der Inhalt einer Aktivität sperrt nicht ihr Formular und umgekehrt', () {
     begonnen(Formularziel.inhalt(101));
-    expect(Schreibvorgang(moodle, Formularziel.aktivitaet(101)).offen, isFalse);
+    expect(Schreibdatensatz(moodle, Formularziel.aktivitaet(101)).offen, isFalse);
     begonnen(Formularziel.aktivitaet(101));
     expect(offeneSperren(moodle), hasLength(2));
   });

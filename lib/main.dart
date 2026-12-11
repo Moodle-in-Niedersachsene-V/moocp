@@ -42,7 +42,7 @@ import 'moodle/instanzen.dart';
 import 'moodle/lernsituation_pruefung.dart' show schucuVorlagenDateien, schucuVorlagenOrdner;
 import 'moodle/moodle_zugang.dart';
 import 'sperren_dialog.dart';
-import 'moodle/schreibvorgang.dart' show Schreibvorgang;
+import 'moodle/schreibdatensatz.dart' show Schreibdatensatz;
 import 'moodle/zeilenvergleich.dart';
 import 'nur_maus.dart';
 import 'mcp/werkzeugquelle.dart';
@@ -1158,7 +1158,7 @@ class _HauptseiteState extends State<Hauptseite> {
       (_) => werkzeuglisteEntfernen(widget.protokoll, profil, ort: widget.werkzeuglisteOrt),
     );
     // Die Protokolle abgeschlossener Schreibvorgänge nennen Dateien dieser Instanz.
-    Schreibvorgang.abgeschlosseneLoeschen(instanz.moodle, dieserInstanz: true);
+    Schreibdatensatz.abgeschlosseneLoeschen(instanz.moodle, dieserInstanz: true);
     // Eine SSO-Sitzung endet auch in Moodle (E41), nicht nur in dieser App.
     await instanz.moodle.abmeldenInMoodle();
     try {

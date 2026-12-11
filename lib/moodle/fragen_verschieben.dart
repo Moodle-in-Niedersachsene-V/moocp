@@ -28,7 +28,7 @@ import 'fragen.dart';
 import 'fragen_xml.dart';
 import 'kurs.dart';
 import 'moodle_zugang.dart';
-import 'schreibvorgang.dart';
+import 'schreibdatensatz.dart';
 
 /// Wie viele Fragen ein Aufruf verschieben darf: Die Freigabe nennt jede.
 const verschiebenHoechstzahl = 50;
@@ -129,7 +129,7 @@ Future<String> fragenVerschieben(MoodleZugang moodle, Freigaben freigaben,
   final p = await _pruefen(moodle,
       kurs: kurs, sammlung: sammlung, fragen: fragen, zielSammlung: zielSammlung, zielKategorie: zielKategorie);
   final ziel = p.ziel;
-  final vorgaenge = {for (final g in p.fragen) g.frage.id!: Schreibvorgang(moodle, Formularziel.frage(sammlung, g.frage.id!))};
+  final vorgaenge = {for (final g in p.fragen) g.frage.id!: Schreibdatensatz(moodle, Formularziel.frage(sammlung, g.frage.id!))};
   for (final g in p.fragen) {
     if (vorgaenge[g.frage.id]!.offen) throw MoodleFehler('Frage ${g.frage.id}: ${vorgaenge[g.frage.id]!.hinweis}');
   }

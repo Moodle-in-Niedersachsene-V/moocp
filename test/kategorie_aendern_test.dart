@@ -12,7 +12,7 @@ import 'package:moocp/moodle/formular_lesen.dart';
 import 'package:moocp/moodle/formular_schreiben.dart';
 import 'package:moocp/moodle/fragen_kategorie.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
-import 'package:moocp/moodle/schreibvorgang.dart';
+import 'package:moocp/moodle/schreibdatensatz.dart';
 import 'package:moocp/protokoll.dart';
 
 import 'hilfen/fragenbank_doppel.dart';
@@ -353,7 +353,7 @@ void main() {
   group('Sperre nach einem Fehler beim Speichern (E37)', () {
     setUp(() => freigaben = Freigaben(Protokoll(), stufe: Bestaetigungen.keine));
 
-    Schreibvorgang vorgang() => Schreibvorgang(zugang, Formularziel.kategorie(FragenbankDoppel.sammlung, 5));
+    Schreibdatensatz vorgang() => Schreibdatensatz(zugang, Formularziel.kategorie(FragenbankDoppel.sammlung, 5));
 
     Future<String> mit(_Stoerzugang z, {String? neuerName, String? zielEltern}) => kategorieAendern(z, freigaben,
         kurs: 5,

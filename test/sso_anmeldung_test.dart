@@ -98,6 +98,32 @@ void main() {
     });
   });
 
+  group('ssoAbgeschlossen unter einem Basispfad (/schule, #197)', () {
+    final schule = Uri.parse('https://moodle.schule.example/schule');
+    bool fertig(String adresse) => ssoAbgeschlossen(Uri.parse(adresse), schule);
+
+    test('Moodle-Seiten unter dem Basispfad zählen', () {
+      expect(fertig('https://moodle.schule.example/schule/my/'), isTrue);
+      expect(fertig('https://moodle.schule.example/schule/'), isTrue);
+      expect(fertig('https://moodle.schule.example/schule'), isTrue);
+      expect(fertig('https://moodle.schule.example/schule/course/view.php?id=12'), isTrue);
+    });
+
+    test('Anmeldeseite, /auth/ und Rücksprung unter dem Basispfad zählen nicht', () {
+      expect(fertig('https://moodle.schule.example/schule/login/index.php'), isFalse);
+      expect(fertig('https://moodle.schule.example/schule/login/index.php?testsession=5'), isFalse);
+      expect(fertig('https://moodle.schule.example/schule/auth/oidc/'), isFalse);
+      expect(fertig('https://moodle.schule.example/schule/admin/oauth2callback.php?state=x'), isFalse);
+    });
+
+    test('Wurzel des Rechners und Nachbarordner gehören nicht zur Instanz', () {
+      expect(fertig('https://moodle.schule.example/my/'), isFalse);
+      expect(fertig('https://moodle.schule.example/'), isFalse);
+      expect(fertig('https://moodle.schule.example/schule2/my/'), isFalse);
+      expect(fertig('https://moodle.schule.example/schulen/my/'), isFalse);
+    });
+  });
+
   group('ssoBrowserAnmelden', () {
     test('öffnet die Anmeldeseite, nimmt die Cookies nach der Rückkehr, schließt den Browser', () async {
       final starter = FakeAnmeldeStarter(
@@ -120,6 +146,24 @@ void main() {
         basis,
       ], reason: 'Cookies nur für den Rechner der Instanz');
       expect(b.geschlossen, isTrue);
+    });
+
+    test('unter /schule: öffnet die Anmeldeseite unter dem Basispfad und endet erst auf einer Seite der Instanz', () async {
+      final schule = Uri.parse('https://moodle.schule.example/schule');
+      final starter = FakeAnmeldeStarter(
+        cookies: {'MoodleSession': 'abc'},
+        skript: (b) {
+          b.navigiere('https://moodle.schule.example/schule/login/index.php');
+          b.navigiere('https://idp.schule.example/authorize');
+          b.navigiere('https://moodle.schule.example/schule/auth/oidc/');
+          b.navigiere('https://moodle.schule.example/schule/my/');
+        },
+      );
+      final cookies = await ssoBrowserAnmelden(basis: schule, starter: starter);
+      expect(cookies, {'MoodleSession': 'abc'});
+      expect(starter.geoeffnet.single.adresse, Uri.parse('https://moodle.schule.example/schule/login/index.php'));
+      expect(starter.geoeffnet.single.cookieAbfragen, [schule]);
+      expect(starter.geoeffnet.single.geschlossen, isTrue);
     });
 
     test(

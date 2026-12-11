@@ -218,6 +218,19 @@ void main() {
       aufgeraeumt(a);
     });
 
+    test('unter /schule: Anmeldeseite und Cookie-Abfrage unter dem Basispfad (#197)', () async {
+      final a = FakeAdapter(
+        navigationBeimOeffnen: '$_basis/schule/my/',
+        cookieListe: const [(name: 'MoodleSession', wert: 'w', domain: 'moodle.schule.example')],
+      );
+      final cookies = await ssoBrowserAnmelden(basis: Uri.parse('$_basis/schule'), starter: anmeldung(a));
+      expect(cookies, {'MoodleSession': 'w'});
+      expect(a.log, contains('navigieren $_basis/schule/login/index.php'));
+      expect(a.cookieAbfragen.single.path, '/schule/',
+          reason: 'Moodle setzt das Sitzungscookie auf den Pfad der wwwroot; an / sendet der Browser es nicht');
+      aufgeraeumt(a);
+    });
+
     test('Fenster zu: abgebrochen, aufgeräumt', () async {
       final a = FakeAdapter()..seiteZu.complete();
       await expectLater(

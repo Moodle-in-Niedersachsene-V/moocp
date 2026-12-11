@@ -148,6 +148,35 @@ void main() {
     });
   });
 
+  group('unter einem Basispfad (/schule, #197)', () {
+    final seite = Uri.parse('$wurzel/schule/login/index.php');
+    Anmeldeseite lesenUnter(String html) => Anmeldeseite.ausText(seite, '<html><body>$html</body></html>');
+
+    test('nackter Link auf /schule/auth/shibboleth/ ist eine Option mit Art', () {
+      final s = lesenUnter('<p><a href="/schule/auth/shibboleth/index.php">Landesföderation</a></p>');
+      expect(s.optionen.single.art, SsoArt.shibboleth);
+    });
+
+    test('CAS unter /schule wird erkannt', () {
+      final s = lesenUnter('<p><a href="/schule/login/index.php?authCAS=CAS">Schul-CAS</a></p>');
+      expect(s.optionen.single.art, SsoArt.cas);
+    });
+
+    test('/auth/… an der Wurzel des Rechners gehört nicht zur Instanz', () {
+      expect(lesenUnter('<p><a href="/auth/shibboleth/index.php">Andere Instanz</a></p>').optionen, isEmpty);
+    });
+
+    test('Weiterleitung auf /schule/auth/saml2/ wird mit Art erkannt', () {
+      final s = Anmeldeseite.ausUmleitung(seite, Uri.parse('$wurzel/schule/auth/saml2/login.php?wants'));
+      expect(s.leitetAufSsoWeiter, isTrue);
+      expect(s.weiterleitung!.art, SsoArt.saml2);
+    });
+
+    test('Weiterleitung innerhalb der Instanz (/schule/my/) ist keine', () {
+      expect(Anmeldeseite.ausUmleitung(seite, Uri.parse('$wurzel/schule/my/')).leitetAufSsoWeiter, isFalse);
+    });
+  });
+
   test('kein Anbieter und kein Formular: nichts erkannt', () {
     final s = lesen('<html><body>Wartungsarbeiten</body></html>');
     expect(s.optionen, isEmpty);

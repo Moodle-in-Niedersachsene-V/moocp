@@ -248,7 +248,11 @@ class TestMoodle {
             }
           }
           formularSpeicherungen++;
-          if (!optionIgnorieren) voraussetzung = f['availabilityconditionsjson'] ?? voraussetzung;
+          // Wie Moodle: Ein leerer Baum steht danach als leeres Feld da.
+          if (!optionIgnorieren) {
+            final v = f['availabilityconditionsjson'] ?? voraussetzung;
+            voraussetzung = v.contains('"c":[]') ? '' : v;
+          }
           if (const {'collabora', 'choicegroup'}.contains(modul)) {
             if (inhaltNachSpeichernAendern) inhalt = '$inhalt fremd';
             if (gruppenFelderAnzeigen) {
@@ -557,21 +561,37 @@ void main() {
         '{"op":"&","c":[{"type":"completion","cm":5,"e":1}],"showc":[true]}',
         '{"op":"&","c":[{"type":"completion","cm":6,"e":1}],"showc":[false]}',
         '{"op":"&","c":[],"showc":[]}',
+        '{"op":"&","c":[{"type":"completion","cm":5,"e":1}],"showc":[true]}',
+        '',
       ]) {
         final text = await client.tool('aendern', {
           'ordner': 'cm-70',
           'einstellungen': {'availabilityconditionsjson': json},
         });
         expect(text, contains('verified: true'), reason: text);
-        expect(extern.voraussetzung, json);
+        expect(extern.voraussetzung, json.contains('"c":[]') ? '' : json);
       }
-      expect(extern.formularSpeicherungen, 3);
+      expect(extern.formularSpeicherungen, 5);
       expect(extern.inhalt, vorher);
       expect(extern.gruppierung, '0');
       if (art == 'choicegroup') {
         expect(extern.ausgewaehlteGruppen, ';41;42');
         expect(extern.gruppenLimit, '3');
       }
+    });
+    test('$art: Ignoriertes Entfernen ist nicht verifiziert', () async {
+      extern.modul = art;
+      extern.vorhanden = true;
+      extern.optionIgnorieren = true;
+      extern.voraussetzung = '{"op":"&","c":[{"type":"completion","cm":5,"e":1}],"showc":[true]}';
+      freigaben.stufe = Bestaetigungen.keine;
+      await starten();
+      await client.tool('aktivitaet_lesen', {'cmid': 70});
+      final text = await client.tool('aendern', {
+        'ordner': 'cm-70',
+        'einstellungen': {'availabilityconditionsjson': ''},
+      });
+      expect(text, contains('verified: false'), reason: text);
     });
     test('$art: Ignorierte Voraussetzung ist nicht verifiziert', () async {
       extern.modul = art;

@@ -214,6 +214,13 @@ String _datum(List<dom.Element> steuer) {
   return h == null ? d : '$d ${zwei(h)}:${zwei(teil('minute'))}';
 }
 
+/// Voraussetzungs-JSON, wie die App es zeigt. Ein leerer Baum ist „keine":
+/// Moodle speichert ihn als leeres Feld.
+String _voraussetzungen(String json) {
+  final j = json.trim();
+  return j.isEmpty || RegExp(r'"c"\s*:\s*\[\s*\]').hasMatch(j) ? 'keine' : j;
+}
+
 String _zeilenwert(_Zeile z, dom.Element form) {
   if (z.istDatum) return _datum(z.steuer);
   if (z.typ == 'radio') {
@@ -221,8 +228,7 @@ String _zeilenwert(_Zeile z, dom.Element form) {
     return s == null ? '–' : _radioLabel(s, form);
   }
   if (z.schluessel == 'availabilityconditionsjson') {
-    final j = z.steuer.single.text.trim();
-    return j.isEmpty || RegExp(r'"c"\s*:\s*\[\s*\]').hasMatch(j) ? 'keine' : j;
+    return _voraussetzungen(z.steuer.single.text);
   }
   if (z.steuer.length == 1) return steuerWert(z.steuer.single);
   return [
@@ -520,7 +526,10 @@ List<Gesetzt> einstellungenSetzen(dom.Element form, Felder f, Map<String, Object
       final n = _setzeDatum(f, z, a.value);
       aus.add(Gesetzt(z.schluessel, z.label, vorher, n, [n]));
     } else if (z.steuer.length == 1 || z.typ == 'radio') {
-      final n = steuerSetzen(form, f, z.steuer.first, a.value, z.label);
+      var n = steuerSetzen(form, f, z.steuer.first, a.value, z.label);
+      // Verglichen wird, was beim Zurücklesen dasteht -- sonst schlüge das
+      // Entfernen immer fehl, und ein ignoriertes bestünde.
+      if (z.schluessel == 'availabilityconditionsjson') n = _voraussetzungen(n);
       aus.add(Gesetzt(z.schluessel, z.label, vorher, n, [n],
           auswahlwert: z.typ == 'radio' ? f.lastWhere((e) => e.key == z.schluessel).value : null));
     } else {

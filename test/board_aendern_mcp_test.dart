@@ -6,6 +6,7 @@ import 'package:moocp/protokoll.dart';
 
 import 'hilfen/basispfad.dart';
 import 'hilfen/board_doppel.dart';
+import 'hilfen/moodle_doppel.dart';
 import 'hilfen/schreib_pruefstand.dart';
 
 void main() {
@@ -78,6 +79,43 @@ void _faelle(String basispfad) {
   test('Freigegeben: alle Aktionen als ausgeführt berichtet', () async {
     final a = await stand.mitFreigabe('board_aendern', auftrag(alle), ja: true);
     erwarteStatusJeAktion(a.antwort, List.filled(5, AktionsStatus.ausgefuehrt));
+  });
+
+  group('notiz_aendern mit nur einem Feld', () {
+    const nurTitel = {'art': 'notiz_aendern', 'notiz': 11, 'titel': 'ZZ Neuer Titel'};
+    const nurInhalt = {'art': 'notiz_aendern', 'notiz': 11, 'inhalt': 'ZZ Neuer Inhalt'};
+
+    test('zwei Aktionen, je eine je Feld: beide Änderungen bleiben', () async {
+      final a = await stand.mitFreigabe('board_aendern', auftrag([nurTitel, nurInhalt]), ja: true);
+      expect(a.antwort, contains('verified: true'));
+      expect(doppel.gespeichert(11)['heading'], 'ZZ Neuer Titel');
+      expect(doppel.gespeichert(11)['content'], 'ZZ Neuer Inhalt');
+    });
+
+    test('das nicht genannte Feld bleibt, wie es gespeichert ist', () async {
+      doppel.gespeichert(11)['content'] = '**ZZ** fett';
+      final a = await stand.mitFreigabe('board_aendern', auftrag([nurTitel]), ja: true);
+      expect(a.antwort, contains('verified: true'));
+      expect(doppel.gespeichert(11)['content'], '**ZZ** fett');
+    });
+
+    test('ein Anhang der Notiz bleibt', () async {
+      doppel.gespeichert(11)
+        ..['type'] = 3
+        ..['url'] = 'https://zz.example/blatt';
+      await stand.mitFreigabe('board_aendern', auftrag([nurTitel]), ja: true);
+      expect(doppel.gespeichert(11)['type'], 3);
+      expect(doppel.gespeichert(11)['url'], 'https://zz.example/blatt');
+    });
+
+    test('Moodle verändert das nicht genannte Feld: die Antwort nennt es', () async {
+      final echt = doppel.ajaxFormulare['/mod/board/note_update_ajax.php']!;
+      doppel.ajaxFormulare['/mod/board/note_update_ajax.php'] =
+          AjaxFormular(echt.felder, (q, w) => echt.speichern(q, {...w, 'content': 'ZZ Verändert'}));
+      final a = await stand.mitFreigabe('board_aendern', auftrag([nurTitel]), ja: true);
+      expect(a.antwort, contains('verified: false'));
+      expect(a.antwort, contains('Notiz 11: Inhalt hat sich geändert, obwohl nicht genannt'));
+    });
   });
 
   test('Moodle meldet Erfolg ohne Wirkung: die Antwort nennt die Abweichung', () async {

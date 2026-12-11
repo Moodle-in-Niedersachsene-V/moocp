@@ -103,7 +103,8 @@ Future<String> boardLesen(MoodleZugang moodle, int cmid) async {
 /// Der Wrapper fängt auch Fehler nach dem Schreiben als error:true ab.
 /// invalidrecord ist etwa beim Kanban-Kartenformular auch nach
 /// file_save_draft_area_files möglich, vor update_card.
-Future<Object?> _dienstSchreiben(MoodleZugang moodle, String name, Map<String, Object?> args) async {
+/// Die Fragenkategorien (fragen_kategorie.dart) nutzen dieselbe Einordnung.
+Future<Object?> dienstSchreiben(MoodleZugang moodle, String name, Map<String, Object?> args) async {
   try {
     return await moodle.dienst(name, args);
   } on MoodleFehler catch (x) {
@@ -213,7 +214,7 @@ Future<Future<void> Function()> _boardSchritt(MoodleZugang moodle, _BoardStand s
   int? zahl(String feld) => a[feld] is num ? (a[feld] as num).toInt() : null;
   Future<Future<void> Function()> dienst(String name, Map<String, Object?> args) async {
     await moodle.sesskey();
-    return () async => await _dienstSchreiben(moodle, name, args);
+    return () async => await dienstSchreiben(moodle, name, args);
   }
 
   switch (a['art']) {
@@ -231,9 +232,12 @@ Future<Future<void> Function()> _boardSchritt(MoodleZugang moodle, _BoardStand s
       return _ajaxFormular(moodle, '/mod/board/note_create_ajax.php?columnid=${zahl('spalte')}&ownerid=0&groupid=${s.gruppe}',
           {'heading': '${a['titel'] ?? ''}', 'content': '${a['inhalt'] ?? ''}', 'mediatype': '0'});
     case 'notiz_aendern':
-      final alt = s.spalten.expand((x) => x.eigene).firstWhere((n) => '${n.$1}' == '${a['notiz']}');
-      return _ajaxFormular(moodle, '/mod/board/note_update_ajax.php?id=${zahl('notiz')}',
-          {'heading': '${a['titel'] ?? alt.$2}', 'content': '${a['inhalt'] ?? alt.$3}', 'mediatype': '0'});
+      // Das Formular kommt mit dem Gespeicherten vorbefüllt, samt Anhang; es
+      // wird erst nach den früheren Aktionen geholt. Nur Genanntes überschreiben.
+      return _ajaxFormular(moodle, '/mod/board/note_update_ajax.php?id=${zahl('notiz')}', {
+        if (a['titel'] != null) 'heading': '${a['titel']}',
+        if (a['inhalt'] != null) 'content': '${a['inhalt']}',
+      });
     default: // notiz_loeschen; Unbekanntes weist schon die Freigabe ab.
       return dienst('mod_board_delete_note', {'id': zahl('notiz')});
   }
@@ -363,12 +367,28 @@ Probe boardPruefen(
         probe.pruefe(n != null,
             'neue Notiz „${a['titel'] ?? ''}" fehlt in Spalte ${a['spalte']}${da.isEmpty ? '' : ' (neu gelesen: ${da.join(', ')})'}');
       case 'notiz_aendern':
+        // Frühere notiz_aendern hat _ueberholt übersprungen, hier stehen deshalb
+        // beide Felder in einer Prüfung: je Feld zählt die letzte
+        // Aktion, die es nennt; ein nie genanntes muss wie vorher sein.
+        Object? genannt(String feld) => aktionen
+            .where((b) => b['art'] == 'notiz_aendern' && '${b['notiz']}' == '${a['notiz']}' && b[feld] != null)
+            .lastOrNull?[feld];
         final n = notizen['${a['notiz']}'];
-        probe.pruefe(
-            n != null &&
-                (a['titel'] == null || _gleich(n.$2, a['titel'])) &&
-                (a['inhalt'] == null || _gleich(n.$3, a['inhalt'])),
-            'Notiz ${a['notiz']} ${n == null ? 'fehlt' : 'zeigt nicht den neuen Text'}');
+        final davor = vorher.expand((x) => x.eigene).where((x) => '${x.$1}' == '${a['notiz']}').firstOrNull;
+        final titel = genannt('titel'), inhalt = genannt('inhalt');
+        final falsch = [
+          if (n == null)
+            'Notiz ${a['notiz']} fehlt'
+          else ...[
+            if ((titel != null && !_gleich(n.$2, titel)) || (inhalt != null && !_gleich(n.$3, inhalt)))
+              'Notiz ${a['notiz']} zeigt nicht den neuen Text',
+            if (titel == null && n.$2 != davor?.$2)
+              'Notiz ${a['notiz']}: Titel hat sich geändert, obwohl nicht genannt',
+            if (inhalt == null && _inhaltsStand(n.$3) != _inhaltsStand(davor?.$3 ?? ''))
+              'Notiz ${a['notiz']}: Inhalt hat sich geändert, obwohl nicht genannt',
+          ],
+        ];
+        probe.pruefe(falsch.isEmpty, falsch.join('; '));
       case 'notiz_loeschen':
         probe.pruefe(!notizen.containsKey('${a['notiz']}'), 'Notiz ${a['notiz']} ist noch da');
     }
@@ -440,7 +460,7 @@ Future<String> kanbanLesen(MoodleZugang moodle, int cmid) async {
 /// Ein dynamisches Formular: laden und füllen; zurück kommt das Speichern.
 Future<Future<void> Function()> _dynForm(
     MoodleZugang moodle, String klasse, Map<String, Object?> parameter, Map<String, String> werte) async {
-  final laden = await _dienstSchreiben(moodle, 'core_form_dynamic_form', {
+  final laden = await dienstSchreiben(moodle, 'core_form_dynamic_form', {
     'form': klasse,
     'formdata': parameter.entries.map((e) => '${Uri.encodeQueryComponent(e.key)}=${Uri.encodeQueryComponent('${e.value}')}').join('&'),
   });
@@ -450,7 +470,7 @@ Future<Future<void> Function()> _dynForm(
     setze(f, e.key, e.value);
   }
   return () async {
-    final a = await _dienstSchreiben(moodle, 'core_form_dynamic_form', {
+    final a = await dienstSchreiben(moodle, 'core_form_dynamic_form', {
       'form': klasse,
       'formdata': f.map((e) => '${Uri.encodeQueryComponent(e.key)}=${Uri.encodeQueryComponent(e.value)}').join('&'),
     });
@@ -567,7 +587,7 @@ Schreibaktion _kanbanAktion(MoodleZugang moodle, int cmid, int b, String beschre
   Future<Future<void> Function()> karteFuellen(int id) => _dynForm(
       moodle, r'mod_kanban\form\edit_card_form', {'id': id, 'boardid': b, 'cmid': cmid, 'groupid': 0, 'userid': 0}, karte());
   Future<Object?> aktion(String was, Map<String, Object?> data) =>
-      _dienstSchreiben(moodle, 'mod_kanban_$was', {'cmid': cmid, 'boardid': b, 'data': data});
+      dienstSchreiben(moodle, 'mod_kanban_$was', {'cmid': cmid, 'boardid': b, 'data': data});
   Future<Future<void> Function()> dienst(String was, Map<String, Object?> data) async {
     await moodle.sesskey();
     return () async => await aktion(was, data);

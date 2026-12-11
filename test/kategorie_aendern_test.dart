@@ -7,11 +7,71 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/freigabe.dart';
+import 'package:moocp/moodle/instanzadresse.dart';
+import 'package:moocp/moodle/formular_lesen.dart';
+import 'package:moocp/moodle/formular_schreiben.dart';
 import 'package:moocp/moodle/fragen_kategorie.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
+import 'package:moocp/moodle/schreibvorgang.dart';
 import 'package:moocp/protokoll.dart';
 
 import 'hilfen/fragenbank_doppel.dart';
+
+/// Reicht alles an [echt] weiter; nur beim Speicher-Aufruf (Verschieben oder Absenden des Formulars)
+/// wirft es oder antwortet mit [stoerung].
+class _Stoerzugang extends MoodleZugang {
+  _Stoerzugang(this.echt, {this.beimSpeichern, this.stoerung, this.beimFormularLaden, this.danachStumm = false})
+      : super(Protokoll(), schreibvorgaengeOrdner: echt.schreibvorgaengeOrdner);
+
+  final MoodleZugang echt;
+
+  /// 'verschieben' oder 'umbenennen'.
+  final String? beimSpeichern;
+
+  /// Ein Fehler wird geworfen, alles andere ist die Antwort des Dienstes.
+  final Object? stoerung;
+
+  /// Scheitert beim Laden des Formulars nach dem Verschieben, also bevor etwas abgeschickt ist.
+  final Object? beimFormularLaden;
+
+  /// Nach dem Speichern antwortet Moodle auf kein Lesen mehr.
+  final bool danachStumm;
+  var _verschoben = false, _gespeichert = false;
+
+  @override
+  Instanzadresse? get instanz => echt.instanz;
+
+  @override
+  Uri? get basis => echt.basis;
+
+  @override
+  Future<String> sesskey() => echt.sesskey();
+
+  @override
+  Future<Antwort> lesen(String pfadMitQuery, {Future<void>? abbruch}) {
+    if (danachStumm && _gespeichert) throw MoodleNichtErreichbar('ZZ keine Antwort');
+    return echt.lesen(pfadMitQuery, abbruch: abbruch);
+  }
+
+  @override
+  Future<Object?> dienst(String name, Map<String, Object?> args, {Future<void>? abbruch}) async {
+    final art = name == 'qbank_managecategories_move_category'
+        ? 'verschieben'
+        : '${args['formdata']}'.contains('_qf__')
+            ? 'umbenennen'
+            : null;
+    if (art == null && _verschoben && beimFormularLaden != null) throw beimFormularLaden!;
+    if (art != null && art == beimSpeichern && stoerung != null) {
+      final x = stoerung!;
+      if (x is Exception || x is Error) throw x;
+      return x;
+    }
+    final r = await echt.dienst(name, args, abbruch: abbruch);
+    if (art != null) _gespeichert = true;
+    if (art == 'verschieben') _verschoben = true;
+    return r;
+  }
+}
 
 void main() {
   late FragenbankDoppel moodle;
@@ -288,6 +348,98 @@ void main() {
     moodle.kategorieVerschiebenAbgelehnt = true;
     final bericht = await freigegeben(los(zielEltern: 'ZZ Ziel'));
     expect(bericht, contains('verified: false'));
+  });
+
+  group('Sperre nach einem Fehler beim Speichern (E37)', () {
+    setUp(() => freigaben = Freigaben(Protokoll(), stufe: Bestaetigungen.keine));
+
+    Schreibvorgang vorgang() => Schreibvorgang(zugang, Formularziel.kategorie(FragenbankDoppel.sammlung, 5));
+
+    Future<String> mit(_Stoerzugang z, {String? neuerName, String? zielEltern}) => kategorieAendern(z, freigaben,
+        kurs: 5,
+        sammlung: FragenbankDoppel.sammlung,
+        kategorie: 5,
+        name: 'ZZ Unter',
+        neuerName: neuerName,
+        zielEltern: zielEltern);
+
+    Future<String> speichern(String art, Object stoerung) => mit(
+        _Stoerzugang(zugang, beimSpeichern: art, stoerung: stoerung),
+        neuerName: art == 'umbenennen' ? 'ZZ Neu' : null,
+        zielEltern: art == 'verschieben' ? 'ZZ Ziel' : null);
+
+    final abgelehnt = <String, Object>{
+      'AnfrageGesperrt': AnfrageGesperrt('ZZ gesperrt'),
+      'NichtAngemeldet': NichtAngemeldet(),
+      'FormularAbgelehnt': FormularAbgelehnt('ZZ abgelehnt'),
+      for (final code in ['invalidparameter', 'nopermissions', 'requirecapability'])
+        'Dienst: $code': MoodleFehler('ZZ abgelehnt', dienstFehlercode: code),
+    };
+    final weitergereicht = <String, Object>{
+      'SitzungAbgelaufen': SitzungAbgelaufen(),
+      'SsoSitzungAbgelaufen': SsoSitzungAbgelaufen(),
+      'SchutzPruefung': SchutzPruefung(),
+    };
+    final unklar = <String, Object>{
+      'MoodleNichtErreichbar': MoodleNichtErreichbar('ZZ keine Antwort'),
+      'Dienstfehler, der auch nach dem Schreiben kommen kann': MoodleFehler('ZZ', dienstFehlercode: 'cannotfindcate'),
+      'Fehler ohne MoodleFehler': StateError('ZZ'),
+    };
+    for (final art in ['verschieben', 'umbenennen']) {
+      for (final MapEntry(key: fall, value: x) in abgelehnt.entries) {
+        test('$art, $fall: nicht verified, keine Sperre', () async {
+          final bericht = await speichern(art, x);
+          expect(bericht, contains('verified: false'));
+          expect(bericht, isNot(contains('Ausgang unklar')));
+          expect(vorgang().offen, isFalse);
+        });
+      }
+      for (final MapEntry(key: fall, value: x) in weitergereicht.entries) {
+        test('$art, $fall: weitergereicht, keine Sperre', () async {
+          await expectLater(speichern(art, x), throwsA(same(x)));
+          expect(vorgang().offen, isFalse);
+        });
+      }
+      for (final MapEntry(key: fall, value: x) in unklar.entries) {
+        test('$art, $fall: Ausgang unklar, gesperrt', () async {
+          final bericht = await speichern(art, x);
+          expect(bericht, contains('verified: false'));
+          expect(bericht, contains('Ausgang unklar'));
+          expect(vorgang().offen, isTrue);
+        });
+      }
+    }
+
+    test('Moodle nimmt das Formular nicht an (submitted: false): keine Sperre', () async {
+      final bericht = await speichern('umbenennen', <String, Object?>{'submitted': false});
+      expect(bericht, contains('verified: false'));
+      expect(vorgang().offen, isFalse);
+    });
+
+    test('Verschoben, dann das Umbenennen abgelehnt: keine Sperre, der Stand ist zurückgelesen', () async {
+      final bericht = await mit(
+          _Stoerzugang(zugang, beimSpeichern: 'umbenennen', stoerung: FormularAbgelehnt('ZZ abgelehnt')),
+          neuerName: 'ZZ Neu',
+          zielEltern: 'ZZ Ziel');
+      expect(bericht, contains('verified: false'));
+      expect(moodle.eltern[5], 2);
+      expect(vorgang().offen, isFalse);
+      expect(vorgang().lesen()!.status, Schreibstatus.rueckgelesen);
+    });
+
+    test('Verschoben, das Formular lädt nicht: nie abgeschickt, keine Sperre', () async {
+      final bericht = await mit(_Stoerzugang(zugang, beimFormularLaden: MoodleNichtErreichbar('ZZ keine Antwort')),
+          neuerName: 'ZZ Neu', zielEltern: 'ZZ Ziel');
+      expect(bericht, contains('verified: false'));
+      expect(moodle.kategorieFormulare, isEmpty);
+      expect(vorgang().offen, isFalse);
+    });
+
+    test('Gespeichert, aber das Zurücklesen bleibt ohne Antwort: gesperrt', () async {
+      final bericht = await mit(_Stoerzugang(zugang, danachStumm: true), neuerName: 'ZZ Neu');
+      expect(bericht, contains('verified: false'));
+      expect(vorgang().offen, isTrue);
+    });
   });
 
   test('Positivliste: der Dienst nur mit genau diesen Schlüsseln und Zahlen', () {

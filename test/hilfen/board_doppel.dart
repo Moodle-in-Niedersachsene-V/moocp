@@ -24,7 +24,16 @@ class BoardDoppel extends MoodleDoppel {
     seiten['/mod/board/view.php'] =
         (_) => '<script>require(["mod_board/main"], function(m) { m.initialize("7", 0, 0); });</script>';
     lesedienste['mod_board_get_board'] = (_) => [
-          for (final s in spalten) {'id': s.id, 'name': s.name, 'locked': s.gesperrt, 'notes': s.notizen}
+          for (final s in spalten)
+            {
+              'id': s.id,
+              'name': s.name,
+              'locked': s.gesperrt,
+              // Wie mod_board: Der Dienst liefert den Inhalt formatiert, nicht wie gespeichert.
+              'notes': [
+                for (final n in s.notizen) {...n, 'content': '<p>${const HtmlEscape().convert('${n['content']}')}</p>'}
+              ],
+            }
         ];
     schreibdienste['mod_board_delete_column'] = (a) {
       spalten.removeWhere((s) => s.id == a['id']);
@@ -54,13 +63,27 @@ class BoardDoppel extends MoodleDoppel {
         (q, w) => spalten[_stelle(int.parse(q['columnid']!))]
             .notizen
             .add(notiz(_naechste++, MoodleDoppel.eigeneId, w['heading']!, w['content']!)));
-    ajaxFormulare['/mod/board/note_update_ajax.php'] = AjaxFormular((_) => {'heading': '', 'content': '', 'mediatype': '0'},
-        (q, w) {
-      final n = spalten.expand((s) => s.notizen).firstWhere((n) => '${n['id']}' == q['id']);
-      n['heading'] = w['heading'];
-      n['content'] = w['content'];
+    // Wie mod_board: Das Bearbeiten-Formular kommt mit dem Gespeicherten vorbefüllt.
+    ajaxFormulare['/mod/board/note_update_ajax.php'] = AjaxFormular((q) {
+      final n = gespeichert(q['id']);
+      return {
+        'heading': '${n['heading']}',
+        'content': '${n['content']}',
+        'mediatype': '${n['type'] ?? 0}',
+        'linkurl': '${n['url'] ?? ''}',
+      };
+    }, (q, w) {
+      gespeichert(q['id'])
+        ..['heading'] = w['heading']
+        ..['content'] = w['content']
+        ..['type'] = int.parse(w['mediatype']!)
+        ..['url'] = w['linkurl'];
     });
   }
+
+  /// Die Notiz, wie sie gespeichert ist, also unformatiert.
+  Map<String, Object?> gespeichert(Object? id) =>
+      spalten.expand((s) => s.notizen).firstWhere((n) => '${n['id']}' == '$id');
 
   int _stelle(Object? id) => spalten.indexWhere((s) => s.id == id);
 

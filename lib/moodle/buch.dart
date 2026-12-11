@@ -26,6 +26,11 @@
 // mit einer Umleitung auf die Buchseite und löscht nichts. Ein Hauptkapitel
 // nimmt seine Unterkapitel mit.
 //
+// Die Druckansicht lässt verborgene Kapitel aus; Positionen aus ihr allein
+// wären dann falsch. Alle vier schreibenden Werkzeuge belegen deshalb vor dem
+// Schreiben und bei der Rückleseprobe, dass die Liste vollständig ist
+// (_vollstaendigeKapitel), und brechen sonst ab.
+//
 // Die vier schreibenden Werkzeuge laufen durch den Schreibvorgang
 // (schreiben.dart); die Sperre nach unklarem Ausgang (E37) gilt je Buch. Von
 // den beiden Aufrufen per Link (delete.php, move.php) belegt nur HTTP 403 eine
@@ -73,7 +78,7 @@ Future<dom.Document> _druckansicht(MoodleZugang moodle, int cmid) async {
   return html_parser.parse(r.text);
 }
 
-/// Für die Rückleseprobe: Eine Seite ohne Kapitel zählt nur als leeres Buch,
+/// Eine Seite ohne Kapitel zählt nur als leeres Buch,
 /// wenn sie sich als Druckansicht zu erkennen gibt. Sonst hieße jede andere
 /// Seite mit HTTP 200 „alles gelöscht".
 Future<List<Kapitel>> _kapitelZuruecklesen(MoodleZugang moodle, int cmid) async {
@@ -110,7 +115,7 @@ String _liste(List<Kapitel> k) =>
 
 const _buchformular = '_qf__book_chapter_edit_form';
 
-/// Die Druckansicht lässt verborgene Kapitel aus. Vor dem Löschen belegen die
+/// Die Druckansicht lässt verborgene Kapitel aus. Vor jedem Schreiben belegen die
 /// tatsächlichen Seitennummern, dass es keine Lücke gibt. Beim Einfügen zeigt
 /// Moodle in „details" den Vorgänger an, wenn diese Seitennummer belegt ist
 /// (mod/book/edit.php und edit_form.php). So fällt auch ein verborgenes
@@ -212,7 +217,7 @@ Future<String> buchkapitelAnlegen(MoodleZugang moodle, Freigaben freigaben,
   final art = unterkapitel ? 'Unterkapitel' : 'Kapitel';
 
   Future<_Anlegestand> lesen() async {
-    final kapitel = await kapitelLesen(moodle, cmid);
+    final kapitel = await _vollstaendigeKapitel(moodle, cmid);
     // pagenum ist die Stelle, HINTER der eingefügt wird; 0 = an den Anfang.
     var pagenum = kapitel.length;
     if (nachKapitelId != null) pagenum = kapitel.indexOf(_kapitel(kapitel, nachKapitelId)) + 1;
@@ -367,7 +372,7 @@ Future<String> buchkapitelAnlegen(MoodleZugang moodle, Freigaben freigaben,
         ];
       },
       pruefen: (s) async {
-        final liste = await _kapitelZuruecklesen(moodle, cmid);
+        final liste = await _vollstaendigeKapitel(moodle, cmid);
         nachher = liste;
         if (angelegteId == null) {
           return const Rueckprobe(abweichungen: ['Moodle hat kein neu angelegtes Kapitel bestätigt']);
@@ -585,7 +590,7 @@ Future<String> buchkapitelVerschieben(MoodleZugang moodle, Freigaben freigaben,
       ziel: Formularziel.inhalt(cmid),
       name: NameGeprueft(genannt: titel, inMoodle: (s) => s.ziel.titel, was: 'Kapitel $kapitelId'),
       lesen: () async {
-        final kapitel = await kapitelLesen(moodle, cmid);
+        final kapitel = await _vollstaendigeKapitel(moodle, cmid);
         return (kapitel: kapitel, ziel: _kapitel(kapitel, kapitelId));
       },
       stand: (s) => {'kapitel': _gliederung(s.kapitel)},
@@ -625,7 +630,7 @@ Future<String> buchkapitelVerschieben(MoodleZugang moodle, Freigaben freigaben,
       },
       aktionen: (s) => [for (var n = 0; n < schritte; n++) _schritt(moodle, cmid, s.ziel, hoch)],
       pruefen: (s) async {
-        final liste = await _kapitelZuruecklesen(moodle, cmid);
+        final liste = await _vollstaendigeKapitel(moodle, cmid);
         nachher = liste;
         an = liste.indexWhere((x) => x.id == kapitelId);
         final soll = geplant(s.kapitel);
@@ -682,7 +687,7 @@ Future<String> buchOrdnen(MoodleZugang moodle, Freigaben freigaben,
   }
 
   // Ist nichts zu tun, gibt es weder Freigabe noch Schreibvorgang.
-  final jetzt = await kapitelLesen(moodle, cmid);
+  final jetzt = await _vollstaendigeKapitel(moodle, cmid);
   reihenfolgePruefen(jetzt);
   if (_koepfe(jetzt).join(',') == reihenfolge.join(',')) return 'Die Reihenfolge stimmt schon -- nichts geändert.';
 
@@ -703,7 +708,7 @@ Future<String> buchOrdnen(MoodleZugang moodle, Freigaben freigaben,
     Schreibauftrag<List<Kapitel>>(
       ziel: Formularziel.inhalt(cmid),
       name: const OhneNamenspruefung('der Auftrag nennt nur Nummern, die Freigabe zeigt die Titel'),
-      lesen: () => kapitelLesen(moodle, cmid),
+      lesen: () => _vollstaendigeKapitel(moodle, cmid),
       stand: (s) => {'kapitel': _gliederung(s)},
       zielstand: (s) => {'kapitel': _gliederung(geplant(s))},
       anfrage: (s) async {
@@ -729,7 +734,7 @@ Future<String> buchOrdnen(MoodleZugang moodle, Freigaben freigaben,
         return [for (final id in schritte) _schritt(moodle, cmid, _kapitel(s, id), true)];
       },
       pruefen: (s) async {
-        final liste = await _kapitelZuruecklesen(moodle, cmid);
+        final liste = await _vollstaendigeKapitel(moodle, cmid);
         nachher = liste;
         final reihenfolgeOk = _koepfe(liste).join(',') == reihenfolge.join(',');
         final alt = _hierarchie(s), neu = _hierarchie(liste);

@@ -641,6 +641,9 @@ Future<String> aktivitaetSichern(
 /// `core_courseformat_get_state` führt Fragensammlungen nicht ([Fragensammlung]),
 /// die Auswahlseite der Sicherung schon: Ohne sie ließe sich eine Sammlung nicht
 /// sichern, und der Abgleich „ganzer Kurs" bräche in jedem Kurs mit Sammlung ab.
+/// Gemessen: Die Auswahlseite führt die Sammlungen in einem eigenen Abschnitt, der
+/// nicht auf der Kursseite steht; eine Sammlung lässt sich allein (`&cm=`) und mit
+/// dem ganzen Kurs sichern, und das Archiv enthält sie als Aktivität `qbank`.
 /// Die eigene Sammlung eines Tests ist keine Aktivität; sie geht mit dem Test.
 Map<int, ({String modul, String name})> sicherbareAktivitaeten(KursStruktur k, List<Fragensammlung> sammlungen) => {
       for (final s in sammlungen)

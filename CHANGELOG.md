@@ -22,6 +22,7 @@
 - Kurse, Aktivitäten, Fragen und Tests: Verweigert Moodle dem in moocp angemeldeten Konto den Zugriff, nennt die Meldung jetzt das als Grund, mit dem Hinweis auf ein anderes Konto im Browser, statt einer falschen Ursache.
 - Fragen: Beim Planen von Rechenaufgaben fragt Claude, ob Ergebnisse mit Vorsilbe (mA statt 0,07 A) stehen und ob Sie die Rundung vorschreiben oder Claude sie vorschlägt.
 - Bedienung: Scrollbare Bereiche in App und Installer zeigen ihre Bildlaufleisten dauerhaft an.
+- Sicherungen: Bricht die Sicherung eines ganzen Kurses ab, weil Moodle andere Aktivitäten zur Auswahl stellt als die Kursübersicht, nennt die Meldung die abweichenden Aktivitäten.
 
 ### 🐛 Fehlerbehebungen
 - Fragen: Die Rundlaufprobe meldet nach dem Import weniger falsche Abweichungen, besonders bei STACK.

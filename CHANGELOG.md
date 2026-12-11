@@ -26,6 +26,8 @@
 
 ### 🐛 Fehlerbehebungen
 - Bildschirmfotos und Anmeldung im Browser: Unter Windows startet Microsoft Edge wieder, auch wenn Claude Code die App gestartet hat.
+- Bewertungsschemata: Der Hinweis zum Umstellen der Methode passt jetzt zur eigenen Moodle-Instanz; abgelehnte neue Schemata melden keine Kriterien mehr als gelesen, und mehrere Moodle-Meldungen stehen getrennt.
+- Fortschrittslisten: Links werden beim Anlegen und Ändern wie in Moodle normalisiert zurückgelesen und geprüft; Abweichungen bei Link oder „In neuem Fenster öffnen“ werden einzeln gemeldet.
 - Sichern und Übertragen: Die Auswahl bricht in Abschnitten mit Unterabschnitten nicht mehr ab; ein gewählter Unterabschnitt kommt samt Inhalt mit.
 - Fragen: „Ändern“ aus einem veralteten Stand überschreibt keine inzwischen gespeicherte neuere Version mehr, sondern bricht ab.
 - Boards: Wird an einer Notiz nur der Titel oder nur der Inhalt geändert, bleiben das andere Feld und der Anhang erhalten.
@@ -44,6 +46,9 @@
 - Plugins: Die Werkzeuge eines Entwicklungs-Plugins kommen wieder bei den KI-Werkzeugen an.
 - Gruppenwahl: Beschreibungstexte bestehender Aktivitäten lassen sich wieder ändern; Obergrenzen lassen sich je Gruppe oder für alle ausgewählten Gruppen setzen.
 - Aktivitäten lesen: Bilder und Dateien mit wurzelrelativen Moodle-Adressen werden jetzt im Arbeitsordner abgelegt und in der Übersicht als eigene Dateien und Verweise erkannt.
+- Wiederherstellung: Verweist ein Text auf eine Datei eines anderen Servers oder eines anderen Moodle-Ordners, liest die Anhangsprüfung nicht mehr die gleichnamige eigene Datei und meldet die Prüfung nicht mehr als vollständig.
+- Aktivitäten lesen: Bilder mit groß geschriebenem `SRC` oder ohne Anführungszeichen werden im Arbeitsordner abgelegt; Adressen in `data-src` gelten nicht mehr als Dateien des Texts.
+- Übertragen, Wiederherstellen und Anhänge reparieren: Neue Auswahlen aus demselben Quellkurs werden nicht mehr abgewiesen, Hinweise und Beschreibungen passen zum Ablauf, und neu entstandene leere Abschnitte im Zielkurs stehen im Bericht.
 
 ## 0.13.0
 

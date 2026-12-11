@@ -675,6 +675,10 @@ enum Zielweg {
   }
 
   static String get optionen => values.map((z) => z.nennung).join(', ');
+
+  /// Zielwege für bestehende Kurse (ohne neuer_kurs, etwa für uebertragen).
+  static String get optionenMitKurs =>
+      values.where((z) => z.brauchtKurs).map((z) => z.nennung).join(', ');
 }
 
 /// Entscheidet den Zielweg aus den Angaben des Auftrags, bevor Moodle gelesen

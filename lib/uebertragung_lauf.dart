@@ -144,13 +144,13 @@ Planung pruefeZiele(List<ZielAngabe> ziele, {int? quellkurs}) {
     final text = z.weg;
     if (text == null || text.trim().isEmpty) {
       return PlanungRueckfrage(
-        'Für Kurs ${z.kurs} fehlt der Zielweg. Welcher soll es sein? Möglich sind: ${Zielweg.optionen}. Nichts wird geraten.',
+        'Für Kurs ${z.kurs} fehlt der Zielweg. Welcher soll es sein? Möglich sind: ${Zielweg.optionenMitKurs}. Nichts wird geraten.',
       );
     }
     final weg = Zielweg.aus(text);
     if (weg == null) {
       return PlanungRueckfrage(
-        'Der Weg „$text" ist unbekannt. Möglich sind: ${Zielweg.optionen}. Nichts wird geraten.',
+        'Der Weg „$text" ist unbekannt. Möglich sind: ${Zielweg.optionenMitKurs}. Nichts wird geraten.',
       );
     }
     if (!weg.brauchtKurs) {
@@ -179,9 +179,30 @@ Planung pruefeZiele(List<ZielAngabe> ziele, {int? quellkurs}) {
   return PlanungOk(List.unmodifiable(geprueft));
 }
 
+/// Kanonischer Schlüssel der Inhaltsauswahl einer Übertragung ohne Datei.
+/// Reihenfolge und doppelte Einträge spielen keine Rolle; unterschiedliche
+/// Auswahlen aus demselben Quellkurs erhalten unterschiedliche Schlüssel.
+String auswahlSchluessel({
+  Iterable<int> aktivitaeten = const [],
+  Iterable<int> abschnitte = const [],
+  bool ganzerKurs = false,
+}) {
+  final a = aktivitaeten.toSet().toList()..sort();
+  final s = abschnitte.toSet().toList()..sort();
+  if (a.isEmpty && s.isEmpty) {
+    return ganzerKurs ? 'ganzer_kurs' : 'leer';
+  }
+  return [
+    if (ganzerKurs) 'g:1',
+    if (a.isNotEmpty) 'a:${a.join(',')}',
+    if (s.isNotEmpty) 's:${s.join(',')}',
+  ].join('|');
+}
+
 /// Ein Eintrag im Übertragungsprotokoll. [datei] ist der Name der Sicherungsdatei;
-/// [quellkurs] der Kurs, aus dem frisch gesichert wurde, damit ein Lauf auch
-/// nach einer neuen Sicherung gegen einen schon reservierten Zielkurs gesperrt ist.
+/// [quellkurs] und [auswahl] halten bei einer frischen Sicherung fest, welche
+/// Auswahl aus welchem Quellkurs übertragen wurde, damit dieselbe Auswahl nicht
+/// doppelt läuft, eine neue Auswahl aus demselben Quellkurs aber zulässig bleibt.
 class UebertragungsEintrag {
   const UebertragungsEintrag({
     required this.datei,
@@ -190,6 +211,7 @@ class UebertragungsEintrag {
     required this.stand,
     required this.zeit,
     this.quellkurs,
+    this.auswahl,
     this.vorgang,
     this.karten,
   });
@@ -200,6 +222,7 @@ class UebertragungsEintrag {
   final ZielStand stand;
   final DateTime zeit;
   final int? quellkurs;
+  final String? auswahl;
   final String? vorgang;
 
   /// Stand der Lernlandkarten dieses Ziels; null, wenn der Auftrag keine hatte.
@@ -212,6 +235,7 @@ class UebertragungsEintrag {
     'stand': stand.text,
     'zeit': zeit.toIso8601String(),
     if (quellkurs != null) 'quellkurs': quellkurs,
+    if (auswahl != null) 'auswahl': auswahl,
     if (vorgang != null) 'vorgang': vorgang,
     if (karten != null) 'karten': karten!.text,
   };
@@ -226,6 +250,7 @@ class UebertragungsEintrag {
         ? DateTime.tryParse(j['zeit'] as String)
         : null;
     final quellkurs = j['quellkurs'];
+    final auswahl = j['auswahl'];
     final vorgang = j['vorgang'];
     final karten = KartenStand.aus(j['karten']);
     if (j['karten'] != null && karten == null) return null;
@@ -237,6 +262,7 @@ class UebertragungsEintrag {
       return null;
     }
     if (quellkurs != null && quellkurs is! int) return null;
+    if (auswahl != null && auswahl is! String) return null;
     if (vorgang != null && vorgang is! String) return null;
     return UebertragungsEintrag(
       datei: datei,
@@ -245,24 +271,25 @@ class UebertragungsEintrag {
       stand: stand,
       zeit: zeit,
       quellkurs: quellkurs as int?,
+      auswahl: auswahl as String?,
       vorgang: vorgang as String?,
       karten: karten,
     );
   }
 }
 
-/// Der Wiederholungsschutz: Ist für dieses Ziel schon etwas übertragen oder
+/// Der Wiederholungsschutz: Ist für dieses Ziel schon dieselbe Datei oder
+/// (ohne Datei) dieselbe Auswahl aus demselben Quellkurs übertragen oder
 /// versucht worden, gibt es eine Rückfrage statt eines erneuten Imports.
-/// Die Datei oder derselbe Quellkurs trifft den Eintrag.
-/// Abgelehnte Versuche zählen nicht: nichts wurde geschrieben. Eine bewusste
-/// Wiederholung geht nicht über uebertragen, sondern über wiederherstellen_datei
-/// mit wiederholung_von.
+/// Eine andere Auswahl aus demselben Quellkurs sperrt nicht.
+/// Abgelehnte Versuche zählen nicht: nichts wurde geschrieben.
 String? wiederholungsRueckfrage(
   List<UebertragungsEintrag> protokoll, {
   required String profil,
   required int kurs,
   String? datei,
   int? quellkurs,
+  String? auswahl,
   Iterable<String> vorgangsnummern = const [],
 }) {
   final treffer = [
@@ -271,11 +298,14 @@ String? wiederholungsRueckfrage(
           e.kurs == kurs &&
           e.stand != ZielStand.abgelehnt &&
           ((datei != null && e.datei == datei) ||
-              (quellkurs != null && e.quellkurs == quellkurs)))
+              (quellkurs != null &&
+                  e.quellkurs == quellkurs &&
+                  e.auswahl == auswahl)))
         e,
   ];
   if (treffer.isEmpty) return null;
   final e = treffer.last;
+  final dateiTreffer = datei != null && e.datei == datei;
   // Fehlt die Nummer im Protokoll (der Lauf brach ab, bevor sie dort stand), nennt die
   // Rückfrage die Nummern der offenen Vorgänge für diesen Kurs: Ohne Nummer lässt sich
   // wiederherstellung_status nicht aufrufen. Nur Nummern, keine Inhalte (E11, A4).
@@ -292,10 +322,21 @@ String? wiederholungsRueckfrage(
       : ' Die Lernlandkarten dieses Ziels sind „${e.karten!.text}": nicht verifiziert; Sichtbarkeit in Moodle prüfen. '
             'Sie werden nicht durch eine Wiederholung, sondern mit aktivitaet_lesen und '
             'lernlandkarte_verknuepfungen_setzen geklärt.';
-  return 'Für Kurs $kurs ist schon einmal übertragen worden: Stand „${e.stand.text}", '
-      'am ${e.zeit.toIso8601String()}$nummer.$karten Nichts wird erneut importiert. Erst den Stand klären '
-      '(wiederherstellung_status mit der Nummer). Will die Lehrkraft die Wiederholung trotzdem, für diesen Kurs '
-      'wiederherstellen_datei mit wiederholung_von=${e.vorgang ?? (bekannt.length == 1 ? bekannt.single : '<Nummer>')} und nach Freigabe.';
+  final wiederholung =
+      e.vorgang ?? (bekannt.length == 1 ? bekannt.single : '<Nummer>');
+  if (dateiTreffer) {
+    return 'Für Kurs $kurs ist schon einmal übertragen worden: Stand „${e.stand.text}", '
+        'am ${e.zeit.toIso8601String()}$nummer.$karten Nichts wird erneut importiert. Erst den Stand klären '
+        '(wiederherstellung_status mit der Nummer). Will die Lehrkraft die Wiederholung trotzdem, für diesen Kurs '
+        'wiederherstellen_datei mit wiederholung_von=$wiederholung und nach Freigabe.';
+  }
+  return 'Für Kurs $kurs ist dieselbe Auswahl aus Quellkurs $quellkurs schon einmal übertragen worden '
+      '(Datei ${e.datei}): Stand „${e.stand.text}", am ${e.zeit.toIso8601String()}$nummer.$karten '
+      'Nichts wird erneut importiert. Erst den Stand klären (wiederherstellung_status mit der Nummer). '
+      'Soll die bisherige Datei (${e.datei}) trotzdem erneut wiederhergestellt werden, dafür '
+      'wiederherstellen_datei mit datei=${e.datei} und wiederholung_von=$wiederholung (nach Freigabe). '
+      'Soll stattdessen ein neuer Stand aus dem Quellkurs übertragen werden, zuerst mit sichern_auswahl neu sichern '
+      'und die neue Datei mit wiederherstellen_datei einspielen.';
 }
 
 /// Das Übertragungsprotokoll uebertragungen.json im Einstellungsordner. Jeder
@@ -357,6 +398,7 @@ class Uebertragungsprotokoll {
               kurs: e.kurs,
               datei: e.datei,
               quellkurs: e.quellkurs,
+              auswahl: e.auswahl,
             );
             if (rueckfrage != null) throw StateError(rueckfrage);
             liste.add(e);
@@ -368,7 +410,8 @@ class Uebertragungsprotokoll {
                   alt.profil == e.profil &&
                   alt.kurs == e.kurs &&
                   alt.datei == e.datei &&
-                  alt.quellkurs == e.quellkurs,
+                  alt.quellkurs == e.quellkurs &&
+                  alt.auswahl == e.auswahl,
             );
             if (index < 0) {
               liste.add(e);
@@ -450,6 +493,7 @@ Future<List<ZielBericht>> uebertragungAusfuehren(
   required String datei,
   required String profil,
   int? quellkurs,
+  String? auswahl,
   required Uebertragungsprotokoll protokoll,
   required ZielLauf lauf,
   KartenLauf? kartenLauf,
@@ -469,6 +513,7 @@ Future<List<ZielBericht>> uebertragungAusfuehren(
         stand: ZielStand.unklar,
         zeit: DateTime.now(),
         quellkurs: quellkurs,
+        auswahl: auswahl,
       ),
     );
     ZielErgebnis e;
@@ -492,6 +537,7 @@ Future<List<ZielBericht>> uebertragungAusfuehren(
         stand: e.stand,
         zeit: DateTime.now(),
         quellkurs: quellkurs,
+        auswahl: auswahl,
         vorgang: e.vorgang,
         karten: mitKarten ? KartenStand.ausstehend : null,
       ),
@@ -515,6 +561,7 @@ Future<List<ZielBericht>> uebertragungAusfuehren(
           stand: e.stand,
           zeit: DateTime.now(),
           quellkurs: quellkurs,
+          auswahl: auswahl,
           vorgang: e.vorgang,
           karten: k?.stand,
         ),

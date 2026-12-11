@@ -108,4 +108,61 @@ void main() {
       'Kriterium 1, Stufen: 0.0 P.: fehlt | 1.0 P.: vollständig statt 0.0 P.: fehlt | 2.0 P.: vollständig',
     ]);
   });
+
+  test('Leere NEWID-Platzhalterzeilen aus noch nicht gespeicherten Formularen werden ausgeblendet', () {
+    final leereRubrik = html_parser.parse('''<form class="mform">
+      <input type="hidden" name="rubric[criteria][NEWID1][sortorder]" value="1">
+      <textarea name="rubric[criteria][NEWID1][description]"></textarea>
+      <textarea name="rubric[criteria][NEWID1][levels][NEWID2][definition]"></textarea>
+      <input type="text" name="rubric[criteria][NEWID1][levels][NEWID2][score]" value="0">
+      <textarea name="rubric[criteria][NEWID1][levels][NEWID3][definition]"></textarea>
+      <input type="text" name="rubric[criteria][NEWID1][levels][NEWID3][score]" value="1">
+    </form>''').querySelector('form')!;
+    expect(kriterienAusFeldern(formularFelder(leereRubrik)), isEmpty);
+
+    final leereRichtlinie = html_parser.parse('''<form class="mform">
+      <input type="hidden" name="guide[criteria][NEWID1][sortorder]" value="1">
+      <input type="text" name="guide[criteria][NEWID1][shortname]" value="">
+      <textarea name="guide[criteria][NEWID1][description]"></textarea>
+      <textarea name="guide[criteria][NEWID1][descriptionmarkers]"></textarea>
+      <input type="text" name="guide[criteria][NEWID1][maxscore]" value="">
+    </form>''').querySelector('form')!;
+    expect(kriterienAusFeldern(formularFelder(leereRichtlinie)), isEmpty);
+
+    final gefuelltUndGespeichert = html_parser.parse('''<form class="mform">
+      <textarea name="rubric[criteria][12][description]">Aufbau</textarea>
+      <textarea name="rubric[criteria][NEWID1][description]">Neu</textarea>
+    </form>''').querySelector('form')!;
+    expect(kriterienAusFeldern(formularFelder(gefuelltUndGespeichert)).keys, ['12', 'NEWID1']);
+  });
+
+  test('Fehlermeldungen aus abgelehntem Formular: sauber getrennt statt zusammengeklebt', () {
+    final doc = html_parser.parse('''
+      <div class="alert alert-danger">
+        <button type="button" class="close">×</button>
+        <p>Kriterium fehlt</p><p>Mindestens zwei Stufen nötig</p>
+      </div>
+      <div class="form-control-feedback invalid-feedback" id="id_error_rubric">
+        Punktezahl ungültig<br>Name darf nicht leer sein<br />Kriterium fehlt
+      </div>
+      <div class="alert alert-danger">
+        <span class="error">Stufe doppelt</span><span class="error">Punkte negativ</span>
+      </div>
+      <table><tr>
+        <td class="description error"><textarea name="rubric[criteria][NEWID1][description]">Inhalt</textarea></td>
+      </tr></table>
+      <div class="error">Direkte Meldung am Container<input type="text" name="x" value="Wert"></div>
+      <div class="fitem error"><label>Name</label><input type="text" name="name"><div class="invalid-feedback">Erforderlich</div></div>
+    ''');
+    expect(schemaFehlermeldungen(doc), [
+      'Kriterium fehlt',
+      'Mindestens zwei Stufen nötig',
+      'Punktezahl ungültig',
+      'Name darf nicht leer sein',
+      'Stufe doppelt',
+      'Punkte negativ',
+      'Direkte Meldung am Container',
+      'Erforderlich',
+    ]);
+  });
 }

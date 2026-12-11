@@ -276,14 +276,15 @@ void sicherungWiederherstellungRegistrieren(
     titel: 'Anhänge nach Wiederherstellung reparieren',
     beschreibung:
         'Ergänzt oder ersetzt fehlende und abweichende Bilder und Anhänge einer wiederhergestellten '
-        'Aktivität aus Dateien im Arbeitsordner. wiederherstellung_status prüft nur und nennt, was fehlt oder '
-        'abweicht; dieses Werkzeug repariert, nur auf ausdrücklichen Auftrag und nach Freigabe. Ablauf: erst die '
-        'Aktivität mit aktivitaet_lesen in einen Ordner lesen und die Dateien, die die Prüfung nennt, mit '
-        'genau dem Inhalt der Quelle in diesen Ordner legen (im Text eingebundene Dateien nach dateien/<name>, '
-        'Dateien im Dateimanager nach bereiche/<feld>/<pfad>/<name>); dann dieses Werkzeug aufrufen. Es '
-        'vergleicht die Quellaufnahme der Wiederherstellung (Inhalt, SHA-1) mit dem Ziel, rührt nur eindeutig '
-        'zuordenbare Ziele an (fremde, mehrdeutige, unbekannte Ziele und leere Verzeichnisse bleiben als '
-        'Prüflücke stehen), bricht ab, wenn eine Reparaturdatei fehlt oder nicht der Quelle entspricht, zeigt der '
+        'Aktivität. wiederherstellung_status prüft nur und nennt, was fehlt oder abweicht; dieses Werkzeug '
+        'repariert, nur auf ausdrücklichen Auftrag und nach Freigabe. Ablauf: erst die Aktivität mit '
+        'aktivitaet_lesen in einen Ordner lesen, dann dieses Werkzeug aufrufen. Fehlende oder abweichende '
+        'Dateien des Reparaturplans holt die App selbst aus der Sicherungsdatei des Vorgangs in diesen Ordner '
+        '(im Text eingebundene Dateien nach dateien/<name>, Dateien im Dateimanager nach '
+        'bereiche/<feld>/<pfad>/<name>, geprüft mit SHA-1); nur wenn eine Datei dort fehlt oder nicht der Quelle '
+        'entspricht, bricht das Werkzeug ab und nennt, was fehlt. Es vergleicht die Quellaufnahme der '
+        'Wiederherstellung (Inhalt, SHA-1) mit dem Ziel, rührt nur eindeutig zuordenbare Ziele an (fremde, '
+        'mehrdeutige, unbekannte Ziele und leere Verzeichnisse bleiben als Prüflücke stehen), zeigt der '
         'Lehrkraft je Datei Name, Ort und Aktion, prüft nach der Freigabe Moodle und Ordner erneut und schreibt '
         'nur, wenn nichts abweicht. Es ändert keinen Text, keine Einstellung und löscht nichts. Danach '
         'Rückleseprobe (verified: nur wenn jede reparierte Datei im Ziel den Inhalt der Quelle hat). Nummer '
@@ -295,7 +296,7 @@ void sicherungWiederherstellungRegistrieren(
       'ordner': JsonSchema.string(
         description:
             'Der gelesene Ordner der Aktivität im Arbeitsordner (aktivitaet_lesen), absolut oder relativ dazu, '
-            'etwa cm-815, mit den Reparaturdateien darin',
+            'etwa cm-815. Fehlende oder abweichende Dateien des Plans legt die App selbst aus der Sicherung hinein.',
       ),
       'vorgang': JsonSchema.string(
         description:

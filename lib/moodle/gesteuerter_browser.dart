@@ -307,13 +307,16 @@ class GesteuerterBrowser {
     }
   }
 
-  /// Die Cookies, die der Browser an den Rechner von [instanz] sendet, als Name
+  /// Die Cookies, die der Browser an die Instanz [instanz] sendet, als Name
   /// und Wert -- nur für diesen einen Rechner, nie die eines Anbieters.
   Future<Map<String, String>> cookiesVon(Uri instanz) async {
     cookiesPruefen();
-    // Gefragt wird nach dem, was der Browser an diese Adresse sendet; zur
-    // Sicherheit zusätzlich nach Rechner gefiltert.
-    return cookiesFuerRechner(await _a.cookies(instanz.replace(path: '/', query: '')), instanz.host);
+    // Gefragt wird nach dem, was der Browser an den Pfad der Instanz sendet:
+    // Moodle setzt das Sitzungscookie auf den Pfad der wwwroot (`/schule/`),
+    // und an `/` sendet der Browser es dann nicht (#197). Zur Sicherheit
+    // zusätzlich nach Rechner gefiltert.
+    final pfad = instanz.path.endsWith('/') ? instanz.path : '${instanz.path}/';
+    return cookiesFuerRechner(await _a.cookies(instanz.replace(path: pfad, query: '')), instanz.host);
   }
 
   /// Beendet den Browser samt Hilfsprozessen und löscht das Profil. Mehrfach

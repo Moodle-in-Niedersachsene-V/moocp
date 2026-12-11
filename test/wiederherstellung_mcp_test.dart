@@ -42,6 +42,12 @@ class _Moodle {
   String? seitenText;
   int starts = 0;
   int backupStarts = 0;
+
+  /// Anfragen an die Sicherungsseiten; 0 heißt, die App hat die Sicherung gar nicht begonnen.
+  int backupSeiten = 0;
+
+  /// Was die App auf der Auswahlseite (Schritt 2) zuletzt gesendet hat.
+  Map<String, String>? backupWahl;
   String modul = 'page';
   String title = 'ZZ Blatt';
   int downloads = 0;
@@ -190,6 +196,7 @@ class _Moodle {
         writes++;
         answer = jsonEncode({'url': '$basis/draftfile.php/55/user/draft/9/test.mbz'});
       } else if (path == '/backup/backup.php') {
+        backupSeiten++;
         if (r.method == 'GET') {
           // Wie auf der Testinstanz gemessen: Für eine Lehrkraft mit dem Recht, Nutzerdaten zu
           // sichern, ist „Nutzerdaten" vorab angekreuzt. Die App muss es selbst ausschalten.
@@ -211,17 +218,20 @@ class _Moodle {
               'setting_activity_qbank_31_included': '1',
             }, path: path);
           } else if (f['stage'] == '2') {
+            // Die Bestätigung zeigt, was in Schritt 2 gewählt wurde, wie Moodle.
+            backupWahl = f;
+            String wahl(String feld) => f[feld] ?? '1';
             answer = form({
               'stage': '4',
               '_qf__backup_confirmation_form': '1',
               'backup': restore,
               'setting_root_filename': 'download.mbz',
               'setting_root_users': '0',
-              'setting_section_section_1_included': '1',
+              'setting_section_section_1_included': wahl('setting_section_section_1_included'),
               // Die Fragensammlung aus /question/banks.php: Die Auswahlseite führt sie
               // in ihrem Abschnitt, die Kursstruktur nicht.
-              'setting_section_section_2_included': '1',
-              'setting_activity_qbank_31_included': '1',
+              'setting_section_section_2_included': wahl('setting_section_section_2_included'),
+              'setting_activity_qbank_31_included': wahl('setting_activity_qbank_31_included'),
             }, path: path);
           } else {
             backupStarts++;
@@ -1100,6 +1110,68 @@ void main() {
     expect(await downloaded.readAsBytes(), _Moodle.backupBytes);
     await client.tool('sicherung_status', {'id': number});
     expect(external.downloads, 1);
+  });
+
+  group('Sicherung einer Fragensammlung, die die Kursstruktur nicht führt (#359)', () {
+    // Die Kursstruktur des Doppels ist leer. Die geteilte Sammlung „ZZ Bank" (cmid 31)
+    // steht nur auf /question/banks.php und auf der Auswahlseite, dort in Abschnitt 2.
+    // Die Freigabe wird abgelehnt: Geprüft wird, was vor ihr geschieht.
+    final freigaben = <String>[];
+    setUp(() {
+      freigaben.clear();
+      approvals.stufe = Bestaetigungen.mittel;
+      approvals.addListener(() {
+        if (approvals.aktuell == null) return;
+        freigaben.add(approvals.aktuell!.punkte.join(' '));
+        scheduleMicrotask(() => approvals.entscheiden(false));
+      });
+    });
+
+    test('sichern_aktivitaet wählt die Sammlung und nennt ihren Namen in der Freigabe', () async {
+      final result = await client.tool('sichern_aktivitaet', {'kurs': 12, 'cmid': 31, 'name': 'ZZ Bank'});
+      expect(freigaben, hasLength(1), reason: result);
+      expect(freigaben.single, contains('Sicherung der Aktivität „ZZ Bank" (cmid 31'));
+      expect(external.backupWahl?['setting_activity_qbank_31_included'], '1');
+      expect(result, contains('Nicht gesichert'));
+      expect(external.backupStarts, 0);
+    });
+
+    test('sichern_auswahl mit der Sammlung: nur sie und ihr Abschnitt als Rahmen', () async {
+      final result = await client.tool('sichern_auswahl', {
+        'kurs': 12,
+        'name_des_kurses': 'ZZ Kurs',
+        'aktivitaeten': [
+          {'cmid': 31, 'name': 'ZZ Bank'},
+        ],
+        'ganzer_kurs': false,
+      });
+      expect(freigaben, hasLength(1), reason: result);
+      expect(freigaben.single, contains('Aktivitäten (1 Aktivitäten, 1 Abschnitte): „ZZ Bank"'));
+      expect(freigaben.single, contains('Abschnitt id 2 (nicht auf der Kursseite) wird als Rahmen mitgesichert'));
+      expect(external.backupWahl?['setting_activity_qbank_31_included'], '1');
+      expect(external.backupWahl?['setting_section_section_2_included'], '1');
+      expect(external.backupWahl?['setting_section_section_1_included'], '0');
+      expect(external.backupStarts, 0);
+    });
+
+    for (final werkzeug in ['sichern_aktivitaet', 'sichern_auswahl']) {
+      test('$werkzeug: ein falscher Name der Sammlung bricht ab, bevor die Sicherung beginnt', () async {
+        final result = await client.tool(werkzeug, {
+          'kurs': 12,
+          if (werkzeug == 'sichern_aktivitaet') ...{'cmid': 31, 'name': 'ZZ Andere Bank'},
+          if (werkzeug == 'sichern_auswahl') ...{
+            'name_des_kurses': 'ZZ Kurs',
+            'aktivitaeten': [
+              {'cmid': 31, 'name': 'ZZ Andere Bank'},
+            ],
+            'ganzer_kurs': false,
+          },
+        });
+        expect(result, contains('heißt in Moodle „ZZ Bank"'));
+        expect(external.backupSeiten, 0);
+        expect(freigaben, isEmpty);
+      });
+    }
   });
 
   group('Sicherung: die heruntergeladene Datei wird geprüft, bevor verified gemeldet wird', () {

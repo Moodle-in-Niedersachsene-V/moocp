@@ -29,7 +29,7 @@
 - Sichern: Fragensammlungen lassen sich sichern, allein oder in einer Auswahl, und Kurse mit Fragensammlung lassen sich wieder ganz sichern.
 - Bildergalerien, Gruppenwahlen und Collabora: Voraussetzungen bestehender Aktivitäten lassen sich setzen, ändern und entfernen.
 - Linux: Unter GNOME mit Wayland zeigt die laufende App im Dock wieder das moocp-Symbol.
-- Bücher: In einem Buch mit verborgenen Kapiteln löscht moocp kein Kapitel mehr. Verschieben gilt nur als bestätigt, wenn Reihenfolge und Ebenen stimmen.
+- Bücher: In einem Buch mit verborgenen Kapiteln legt moocp kein Kapitel mehr an und löscht, verschiebt und ordnet keines. Verschieben gilt nur als bestätigt, wenn Reihenfolge und Ebenen stimmen.
 - Bücher: Hält der Schutzdienst das Anlegen an, führt die Übergabe sicher zum selbst angelegten Kapitel.
 - Gruppierungen, STACK-Varianten und Fortschrittslisten: Eine Seite, die sich in Moodle nicht laden lässt, wird beim Lesen und Schreiben als Fehler gemeldet statt als „keine“.
 - STACK: Kommen weniger Varianten dazu als verlangt oder nicht die verlangte, gilt das nicht mehr als bestätigt.

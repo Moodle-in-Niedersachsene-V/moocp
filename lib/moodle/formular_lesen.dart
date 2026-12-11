@@ -54,6 +54,7 @@ import 'kurs.dart';
 import 'lernlandkarte.dart';
 import 'moodle_zugang.dart';
 import 'sperrliste.dart';
+import 'stack_skripte.dart' show ohneJsxgraphCode;
 
 /// Welche Art Objekt ein [Formularziel] benennt. [inhalt], [gruppierungen] und
 /// [stackVarianten] haben kein Formular, das sich zurücklesen ließe: Sie sind
@@ -892,29 +893,32 @@ Future<FormularGelesen> _formularInStandLesen(
     moodle, r, form, bereicheRoh, ziel0.path, sesskey, abbruch, wartegrenze);
 
   // Referenzierte Dateien einsammeln: src und href, die auf Datei-Adressen
-  // dieser Moodle-Instanz zeigen. Ob eine Adresse dazugehört, entscheidet die
-  // Instanz (E40), nicht der Rechnername allein: anderer Port, anderes Schema,
-  // Benutzerkennung und ein Nachbarordner (`/schule2`) sind fremd und werden
-  // wie ein externer Link still ausgelassen. Es gibt keine Antwort zu diesem
+  // dieser Moodle-Instanz zeigen. Die Attribute liest der HTML-Parser wie in
+  // feldAuswerten: groß geschrieben und ohne Anführungszeichen zählen, data-src
+  // nicht, und Entities sind aufgelöst (#349). Ob eine Adresse dazugehört,
+  // entscheidet die Instanz (E40), nicht der Rechnername allein: anderer Port,
+  // anderes Schema, Benutzerkennung und ein Nachbarordner (`/schule2`) sind
+  // fremd und werden wie ein externer Link still ausgelassen. Es gibt keine Antwort zu diesem
   // Text; relative Adressen sind hier Platzhalter (`@@PLUGINFILE@@`), keine
   // Dateien – darum relativImInhalt und nicht linkPfad.
   final instanz = moodle.instanz!;
-  final attr = RegExp(r'''(?:src|href)\s*=\s*(["'])(.*?)\1''', dotAll: true);
-  // Rohe Adresse -> Moodle-Pfad und Felder. Der Schlüssel bleibt roh, weil
-  // namenFuer die Datei über die Adresse zuordnet, wie sie im Text steht
-  // (feldAuswerten); gelesen wird der Moodle-Pfad, sonst setzte lesen den
-  // Basispfad vor eine wurzelrelative Adresse, die ihn schon trägt.
+  // Attributwert -> Moodle-Pfad und Felder. Der Schlüssel ist der Wert, wie
+  // feldAuswerten ihn im Dokument sieht, weil namenFuer die Datei darüber
+  // zuordnet; gelesen wird der Moodle-Pfad, sonst setzte lesen den Basispfad
+  // vor eine wurzelrelative Adresse, die ihn schon trägt.
   final adressen = <String, ({String pfad, Set<String> felder})>{};
   for (final f in felder) {
-    for (final m in attr.allMatches(f.html)) {
-      final roh = m.group(2)!.replaceAll('&amp;', '&');
-      final pfad = instanz.relativImInhalt(roh);
-      if (pfad == null) continue;
-      if (!pfad.startsWith('/draftfile.php/') &&
-          !pfad.startsWith('/pluginfile.php/')) {
-        continue;
+    for (final e in html_parser.parseFragment(ohneJsxgraphCode(f.html)).querySelectorAll('*')) {
+      for (final roh in [e.attributes['src'], e.attributes['href']]) {
+        if (roh == null) continue;
+        final pfad = instanz.relativImInhalt(roh);
+        if (pfad == null) continue;
+        if (!pfad.startsWith('/draftfile.php/') &&
+            !pfad.startsWith('/pluginfile.php/')) {
+          continue;
+        }
+        adressen.putIfAbsent(roh, () => (pfad: pfad, felder: <String>{})).felder.add(f.feld);
       }
-      adressen.putIfAbsent(roh, () => (pfad: pfad, felder: <String>{})).felder.add(f.feld);
     }
   }
 

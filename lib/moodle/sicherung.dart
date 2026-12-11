@@ -651,6 +651,13 @@ Map<int, ({String modul, String name})> sicherbareAktivitaeten(KursStruktur k, L
       for (final c in k.nachCmid.values) c.cmid: (modul: c.modul, name: c.name),
     };
 
+/// Die Gliederung von Kurs [k] für die Regeln der Auswahl: Welcher Abschnitt
+/// jede Aktivität führt und welche Aktivität jeden Unterabschnitt trägt.
+Gliederung gliederungVon(KursStruktur k) => (
+      abschnittJe: {for (final a in k.abschnitte) for (final c in a.aktivitaeten) c.cmid: a.id},
+      traeger: {for (final c in k.nachCmid.values) if (c.unterabschnittId != null) c.unterabschnittId!: c.cmid},
+    );
+
 /// Der gemeinsame Teil nach der Prüfung: Freigabe in der App, dann Schritt 4
 /// starten und auf das Ergebnis warten. Ohne Freigabe nichts an Moodle.
 Future<String> _nachFreigabe(
@@ -788,7 +795,8 @@ Future<String> auswahlSichern(
   }
 
   // Schritt 2: genau die Auswahl.
-  final schema = schemaWahl(s2.felder, cmids: wahlCmids, abschnitte: wahlAbschnitte);
+  final gliederung = gliederungVon(k);
+  final schema = schemaWahl(s2.felder, cmids: wahlCmids, abschnitte: wahlAbschnitte, gliederung: gliederung);
   if (schema == null) {
     throw MoodleFehler('Ein gewählter Teil fehlt auf der Auswahlseite der Sicherung. Nichts gestartet.');
   }
@@ -796,7 +804,8 @@ Future<String> auswahlSichern(
   final s4 = seiteVon(r4);
 
   // Bestätigungsseite gegen die Bestellung prüfen, bevor etwas ausgeführt wird.
-  final fehler = bestaetigungWahlFehler(s4.felder, cmids: wahlCmids, abschnitte: wahlAbschnitte);
+  final fehler =
+      bestaetigungWahlFehler(s4.felder, cmids: wahlCmids, abschnitte: wahlAbschnitte, gliederung: gliederung);
   if (fehler != null) throw MoodleFehler('Abgebrochen, nichts gesichert: $fehler');
   final backupid = wertIn(s4.felder, 'backup');
   final kontext = int.tryParse(s4.seite.kontext ?? '');
@@ -806,26 +815,28 @@ Future<String> auswahlSichern(
   }
 
   // Was ausgewählt ist, für die Freigabe: Namen aus der Kursübersicht und den Fragensammlungen.
+  final wahl = auswahlAufSeite(s2.felder, cmids: wahlCmids, abschnitte: wahlAbschnitte, gliederung: gliederung);
   final ausgewaehlt = [
-    for (final c in wahlCmids.toList()..sort())
+    for (final c in wahl.aktivitaeten.toList()..sort())
       if (teile[c] != null) teile[c]!,
   ];
   final abschnittNamen = [
-    for (final id in wahlAbschnitte.toList()..sort())
+    for (final id in wahl.abschnitte.toList()..sort())
       if (k.nachId[id] != null) '„${k.nachId[id]!.titel}"',
   ];
-  // Abschnitte, die nur als Rahmen mitgehen, weil eine ihrer Aktivitäten gewählt
-  // ist (Moodle nimmt sonst die Aktivität nicht mit). Ihre übrigen Aktivitäten
-  // bleiben aus, das sagt die Freigabe.
-  final rahmen = (genannteAbschnitte(s2.felder, cmids: wahlCmids, abschnitte: wahlAbschnitte)
-      .difference(wahlAbschnitte)).toList()
-    ..sort();
+  // Was nur als Rahmen mitgeht (Moodle nimmt sonst das Gewählte nicht mit). Die
+  // übrigen Aktivitäten darin bleiben aus, das sagt die Freigabe.
+  final rahmen = wahl.rahmenAbschnitte.toList()..sort();
+  final rahmenAktivitaeten = [
+    for (final c in wahl.rahmenAktivitaeten.toList()..sort())
+      if (teile[c] != null) '„${teile[c]!.name}"',
+  ];
   final luecken = inhaltsLuecken(ausgewaehlt.map((a) => a.modul));
   final kursName = await kursname(moodle, kurs) ?? '';
   final ordner = p.join(vorgaenge.ordner, ziel);
   await Directory(ordner).create(recursive: true);
   final dateiName = await freierName(ordner, kursSicherungsName(kurs, DateTime.now()));
-  final anzahl = '${ausgewaehlt.length} Aktivitäten, ${wahlAbschnitte.length + rahmen.length} Abschnitte';
+  final anzahl = '${ausgewaehlt.length} Aktivitäten, ${wahl.abschnitte.length + rahmen.length} Abschnitte';
   final vg = await vorgaenge.neu(
       kurs: kurs, cmid: 0, datei: ziel.isEmpty ? dateiName : '$ziel/$dateiName', auswahl: '${art.text}: $anzahl');
   beiVorgang?.call(vg.id);
@@ -842,6 +853,8 @@ Future<String> auswahlSichern(
           k.nachId[id] == null
               ? 'Abschnitt id $id (nicht auf der Kursseite) wird als Rahmen mitgesichert, ohne seine übrigen Aktivitäten'
               : 'Abschnitt ${k.nachId[id]!.nummer} wird als Rahmen mitgesichert, ohne seine übrigen Aktivitäten',
+        if (rahmenAktivitaeten.isNotEmpty)
+          'Unterabschnitt ${rahmenAktivitaeten.join(', ')} wird als Rahmen mitgesichert, ohne seine übrigen Aktivitäten',
         'Aktivitäten ($anzahl): ${ausgewaehlt.map((a) => '„${a.name}"').join(', ')}',
         if (art != AuswahlArt.ganzerKurs) 'Nicht enthalten: alle übrigen Abschnitte und Aktivitäten des Kurses',
         ..._nutzerdatenPunkte,

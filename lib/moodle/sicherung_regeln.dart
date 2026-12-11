@@ -203,10 +203,21 @@ Map<int, String> eingeschlosseneAbschnitte(List<MapEntry<String, String>> f) {
   return aus;
 }
 
-/// Zu welchem Abschnitt jede Aktivität gehört: cmid -> Abschnittsid. Gemessen:
-/// Moodle setzt jede Aktivität hinter das Abschnittsfeld, zu dem sie gehört.
-/// Eine Aktivität vor dem ersten Abschnittsfeld hat keinen Eintrag.
-Map<int, int> abschnittJeAktivitaet(List<MapEntry<String, String>> f) {
+/// Was die Feldreihenfolge der Auswahlseite nicht hergibt und die Kursübersicht
+/// weiß: der Abschnitt je Aktivität ([abschnittJe], cmid -> Abschnittsid) und je
+/// Unterabschnitt die Aktivität, die ihn trägt ([traeger], Abschnittsid -> cmid).
+typedef Gliederung = ({Map<int, int> abschnittJe, Map<int, int> traeger});
+
+const Gliederung ohneGliederung = (abschnittJe: {}, traeger: {});
+
+/// Zu welchem Abschnitt jede Aktivität der Seite gehört: cmid -> Abschnittsid. Es
+/// gilt die [gliederung]. Nur für Aktivitäten, die sie nicht kennt, zählt die
+/// Reihenfolge der Felder: Moodle setzt jede Aktivität hinter das Feld ihres
+/// Abschnitts (gemessen). Hinter einem Unterabschnitt trägt das nicht, denn der
+/// Elternabschnitt geht ohne eigenes Feld weiter (Quelltext von Moodle 4.5 und
+/// 5.1, backup_plan_builder; nicht gemessen). Eine Aktivität vor dem ersten
+/// Abschnittsfeld hat ohne Gliederung keinen Eintrag.
+Map<int, int> abschnittJeAktivitaet(List<MapEntry<String, String>> f, [Gliederung gliederung = ohneGliederung]) {
   final aus = <int, int>{};
   int? abschnitt;
   for (final e in f) {
@@ -216,54 +227,81 @@ Map<int, int> abschnittJeAktivitaet(List<MapEntry<String, String>> f) {
       continue;
     }
     final a = _aktivitaetEingeschaltet.firstMatch(e.key);
-    if (a != null && abschnitt != null) aus.putIfAbsent(int.parse(a.group(1)!), () => abschnitt!);
+    if (a == null) continue;
+    final cmid = int.parse(a.group(1)!);
+    final zu = gliederung.abschnittJe[cmid] ?? abschnitt;
+    if (zu != null) aus.putIfAbsent(cmid, () => zu);
   }
   return aus;
 }
 
-/// Die Aktivitäten, die eine Auswahl nennt: die gewählten und alle Aktivitäten
-/// der gewählten Abschnitte.
-Set<int> genannteAktivitaeten(
+/// Was für eine Bestellung auf der Seite eingeschaltet wird: das Gewählte
+/// ([aktivitaeten], [abschnitte]) und die Rahmen darum.
+typedef Wahl = ({
+  Set<int> aktivitaeten,
+  Set<int> abschnitte,
+  Set<int> rahmenAktivitaeten,
+  Set<int> rahmenAbschnitte,
+});
+
+/// Ein gewählter Abschnitt bringt seine Aktivitäten mit, ein gewählter
+/// Unterabschnitt (als Aktivität oder als Abschnitt) seinen ganzen Inhalt.
+/// Rahmen sind, was Moodle zusätzlich verlangt, damit das Gewählte mitkommt
+/// (gemessen für den Abschnitt, für Unterabschnitte aus dem Quelltext): der
+/// Abschnitt jeder gewählten Aktivität und bei einem Unterabschnitt dessen
+/// Aktivität samt Elternabschnitt, jeweils ohne die übrigen Aktivitäten.
+Wahl auswahlAufSeite(
   List<MapEntry<String, String>> f, {
   required Set<int> cmids,
   required Set<int> abschnitte,
+  Gliederung gliederung = ohneGliederung,
 }) {
-  final zu = abschnittJeAktivitaet(f);
-  return {...cmids, for (final e in zu.entries) if (abschnitte.contains(e.value)) e.key};
+  final zu = abschnittJeAktivitaet(f, gliederung);
+  final akt = {...cmids};
+  final sek = {...abschnitte};
+  var gewachsen = true;
+  while (gewachsen) {
+    gewachsen = false;
+    for (final t in gliederung.traeger.entries) {
+      if (akt.contains(t.value) && sek.add(t.key)) gewachsen = true;
+    }
+    for (final e in zu.entries) {
+      if (sek.contains(e.value) && akt.add(e.key)) gewachsen = true;
+    }
+  }
+  final rahmenAkt = <int>{};
+  final rahmenSek = <int>{};
+  final offen = [...sek, for (final c in akt) if (zu[c] != null) zu[c]!];
+  while (offen.isNotEmpty) {
+    final id = offen.removeLast();
+    if (!sek.contains(id) && !rahmenSek.add(id)) continue;
+    final traeger = gliederung.traeger[id];
+    if (traeger == null || akt.contains(traeger) || !rahmenAkt.add(traeger)) continue;
+    final eltern = zu[traeger];
+    if (eltern != null) offen.add(eltern);
+  }
+  return (aktivitaeten: akt, abschnitte: sek, rahmenAktivitaeten: rahmenAkt, rahmenAbschnitte: rahmenSek);
 }
 
-/// Die Abschnitte, die eine Auswahl einschließen muss: die gewählten und der
-/// Abschnitt jeder gewählten Aktivität. Moodle nimmt eine Aktivität nur mit,
-/// wenn ihr Abschnitt eingeschlossen ist (gemessen). Dieser Abschnitt kommt
-/// dann als Rahmen mit, ohne seine übrigen Aktivitäten.
-Set<int> genannteAbschnitte(
-  List<MapEntry<String, String>> f, {
-  required Set<int> cmids,
-  required Set<int> abschnitte,
-}) {
-  final zu = abschnittJeAktivitaet(f);
-  return {...abschnitte, for (final c in cmids) if (zu[c] != null) zu[c]!};
-}
-
-/// Die Auswahl, wie sie auf der Schema-Seite (Schritt 2) stehen soll: ein
-/// [cmids] und ein [abschnitte] nach der Angabe, dazu der Abschnitt jeder
-/// gewählten Aktivität als Rahmen (siehe [genannteAbschnitte]). Alle übrigen
-/// Aktivitäten und Abschnitte aus, `_userinfo` und Nutzerdaten aus. Null, wenn
-/// eine Nummer auf der Seite fehlt oder eine gewählte Aktivität zu keinem
-/// Abschnitt der Seite gehört. Die Seite wird nicht erweitert; jedes Feld behält
-/// seine Stelle, nur der Wert ändert sich.
+/// Die Auswahl, wie sie auf der Schema-Seite (Schritt 2) stehen soll: das
+/// Gewählte und seine Rahmen ([auswahlAufSeite]). Alle übrigen Aktivitäten und
+/// Abschnitte aus, `_userinfo` und Nutzerdaten aus. Null, wenn eine Nummer auf
+/// der Seite fehlt oder eine gewählte Aktivität zu keinem Abschnitt der Seite
+/// gehört. Die Seite wird nicht erweitert; jedes Feld behält seine Stelle, nur
+/// der Wert ändert sich.
 List<MapEntry<String, String>>? schemaWahl(
   List<MapEntry<String, String>> f, {
   required Set<int> cmids,
   required Set<int> abschnitte,
+  Gliederung gliederung = ohneGliederung,
 }) {
   final akt = eingeschlosseneAktivitaeten(f).keys.toSet();
   final sek = eingeschlosseneAbschnitte(f).keys.toSet();
-  final zu = abschnittJeAktivitaet(f);
   if (!cmids.every(akt.contains) || !abschnitte.every(sek.contains)) return null;
-  if (!cmids.every(zu.containsKey)) return null;
-  final aktWahl = genannteAktivitaeten(f, cmids: cmids, abschnitte: abschnitte);
-  final sekWahl = genannteAbschnitte(f, cmids: cmids, abschnitte: abschnitte);
+  if (!cmids.every(abschnittJeAktivitaet(f, gliederung).containsKey)) return null;
+  final wahl = auswahlAufSeite(f, cmids: cmids, abschnitte: abschnitte, gliederung: gliederung);
+  final aktWahl = {...wahl.aktivitaeten, ...wahl.rahmenAktivitaeten};
+  final sekWahl = {...wahl.abschnitte, ...wahl.rahmenAbschnitte};
   return [
     for (final e in f)
       MapEntry(e.key, _wahlWert(e.key, e.value, aktWahl, sekWahl)),
@@ -283,20 +321,21 @@ String _wahlWert(String k, String v, Set<int> aktWahl, Set<int> sekWahl) {
 }
 
 /// Prüft die Bestätigungsseite (Schritt 4) einer Auswahl gegen die Bestellung.
-/// Erwartet eingeschaltet sind die genannten Aktivitäten ([genannteAktivitaeten])
-/// und die genannten Abschnitte ([genannteAbschnitte]), sonst nichts, und keine
-/// Nutzerdaten. Null heißt in Ordnung, sonst der Grund für den Abbruch vor der
+/// Erwartet eingeschaltet sind das Gewählte und seine Rahmen
+/// ([auswahlAufSeite]), sonst nichts, und keine Nutzerdaten. Null heißt in Ordnung, sonst der Grund für den Abbruch vor der
 /// Ausführung.
 String? bestaetigungWahlFehler(
   List<MapEntry<String, String>> f, {
   required Set<int> cmids,
   required Set<int> abschnitte,
+  Gliederung gliederung = ohneGliederung,
 }) {
   if (schrittVon(f) != '4') {
     return 'Die Seite ist keine Bestätigung (Schritt ${schrittVon(f) ?? 'unbekannt'}).';
   }
-  final erwartetAkt = genannteAktivitaeten(f, cmids: cmids, abschnitte: abschnitte);
-  final erwartetSek = genannteAbschnitte(f, cmids: cmids, abschnitte: abschnitte);
+  final wahl = auswahlAufSeite(f, cmids: cmids, abschnitte: abschnitte, gliederung: gliederung);
+  final erwartetAkt = {...wahl.aktivitaeten, ...wahl.rahmenAktivitaeten};
+  final erwartetSek = {...wahl.abschnitte, ...wahl.rahmenAbschnitte};
   final akt = {
     for (final e in eingeschlosseneAktivitaeten(f).entries)
       if (e.value == '1') e.key,

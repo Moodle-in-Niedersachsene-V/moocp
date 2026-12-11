@@ -131,9 +131,9 @@ void main() {
       expect(abschnittJeAktivitaet(schema()), {1201: 200, 1202: 200});
     });
 
-    test('genannte Abschnitte: gewählte Aktivität bringt ihren Abschnitt, gewählter Abschnitt seine Aktivitäten', () {
-      expect(genannteAbschnitte(schema(), cmids: {1202}, abschnitte: {}), {200});
-      expect(genannteAktivitaeten(schema(), cmids: {}, abschnitte: {200}), {1201, 1202});
+    test('ohne Gliederung: gewählte Aktivität bringt ihren Abschnitt, gewählter Abschnitt seine Aktivitäten', () {
+      expect(auswahlAufSeite(schema(), cmids: {1202}, abschnitte: {}).rahmenAbschnitte, {200});
+      expect(auswahlAufSeite(schema(), cmids: {}, abschnitte: {200}).aktivitaeten, {1201, 1202});
     });
   });
 

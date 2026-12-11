@@ -298,8 +298,8 @@ class FormularGelesen {
                   '${modul == 'choicegroup' ? 'Obergrenzen der ausgewählten Gruppen setzt die Einstellung gruppenlimits. ' : ''}'
                   'Gruppenauswahl, Bilder und Dateien ändern sowie Anlegen werden nicht unterstützt.'
             : MoodleZugang.nurGruppenModule.contains(modul)
-            ? 'Prüflücke: Typ „$modul" ändert aendern nur in Gruppenmodus (groupmode) und Gruppierung '
-                  '(groupingid); alles andere ist gelesen, nicht änderbar. '
+            ? 'Prüflücke: Typ „$modul" ändert aendern nur in Gruppenmodus (groupmode), Gruppierung '
+                  '(groupingid) und Voraussetzungen (availabilityconditionsjson); alles andere ist gelesen, nicht änderbar. '
                   'Die Verweisprüfung erfasst nur Textfelder; Auswahlfelder werden nicht geprüft.'
             : 'Prüflücke: Typ „$modul" ist nicht schreibbar -- gelesen, nicht geändert (aendern lehnt ab). '
                   'Die Verweisprüfung erfasst nur Textfelder; Auswahlfelder werden nicht geprüft.',

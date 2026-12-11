@@ -1680,6 +1680,7 @@ Future<Aenderung?> _vorbereiten(
         nichtMehr.isEmpty &&
         !neuSpeichern,
   );
+  await _pruefeNeuesteVersion(moodle, ziel, vorab);
   // Fehlt ein Gruppenfeld im Formular (Upstream-choicegroup ohne FEATURE_GROUPS /
   // FEATURE_GROUPINGS), bleibt der Wert null statt '' -- alle drei Prüfstellen
   // vergleichen so einheitlich gegen wertIn, und ein neu auftauchendes oder
@@ -1860,6 +1861,20 @@ Future<(String, bool)> _schreibenOhneSperre(
   });
 }
 
+/// Eine Frage: Die gelesene questionid muss noch die neueste Version sein. Das
+/// Formular einer alten Version bleibt unverändert, [_pruefeStand] allein
+/// überschriebe die neuere (A3).
+Future<void> _pruefeNeuesteVersion(MoodleZugang moodle, Formularziel ziel, Formular formular) async {
+  if (ziel.art != Zielart.frage) return;
+  // „<kategorie>,<kontext>"; nicht jeder Fragetyp führt das Feld, dann alle der Reihe nach.
+  final kategorie = int.tryParse(wertIn(formular.felder, 'category')?.split(',').first ?? '');
+  if (await neuesteFragen(moodle, ziel.cmid!, zuerst: kategorie).any((f) => f.id == ziel.id)) return;
+  throw MoodleFehler('Nichts gespeichert: ${ziel.bezeichnung} ist nicht die neueste Version einer Frage dieser '
+      'Sammlung (inzwischen neu gespeichert, verborgen oder verschoben). Mit fragen_lesen neu lesen, die aktuelle '
+      'questionid mit frage_lesen holen und die Änderung dort wiederholen. '
+      'Fehlt sie dort, ist sie verborgen oder weg: das der Lehrkraft sagen.');
+}
+
 /// Prüft den geplanten Stand ohne Mutation, im Stapel auch vor dem ersten POST.
 void _pruefeAenderungsStand(Formular f, Aenderung a) {
   _pruefeStand(
@@ -1889,6 +1904,8 @@ Future<(String, bool)> _schreibenMitProbe(
   Schreibvorgang vorgang,
 ) async {
   Future<(Map<String, String>, List<Gesetzt>, Antwort)> schreiben() async {
+    // Vor dem Formular: Hält ein Schutzdienst dessen Abruf an, ist vor der Übergabe geprüft.
+    await _pruefeNeuesteVersion(moodle, a.ziel, a.vorab);
     final f = await formularHolen(moodle, a.ziel.adresse);
     _pruefeAenderungsStand(f, a);
     final gesetzt = einstellungenSetzen(f.form, f.felder, a.einstellungen);

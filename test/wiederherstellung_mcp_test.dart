@@ -205,6 +205,10 @@ class _Moodle {
               '_qf__backup_schema_form': '1',
               'setting_root_users': '0',
               'setting_section_section_1_included': '1',
+              // Die Fragensammlung aus /question/banks.php: Die Auswahlseite führt sie
+              // in ihrem Abschnitt, die Kursstruktur nicht.
+              'setting_section_section_2_included': '1',
+              'setting_activity_qbank_31_included': '1',
             }, path: path);
           } else if (f['stage'] == '2') {
             answer = form({
@@ -214,6 +218,10 @@ class _Moodle {
               'setting_root_filename': 'download.mbz',
               'setting_root_users': '0',
               'setting_section_section_1_included': '1',
+              // Die Fragensammlung aus /question/banks.php: Die Auswahlseite führt sie
+              // in ihrem Abschnitt, die Kursstruktur nicht.
+              'setting_section_section_2_included': '1',
+              'setting_activity_qbank_31_included': '1',
             }, path: path);
           } else {
             backupStarts++;

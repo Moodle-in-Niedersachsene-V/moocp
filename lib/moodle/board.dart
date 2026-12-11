@@ -366,7 +366,8 @@ Probe boardPruefen(
         probe.pruefe(n != null,
             'neue Notiz „${a['titel'] ?? ''}" fehlt in Spalte ${a['spalte']}${da.isEmpty ? '' : ' (neu gelesen: ${da.join(', ')})'}');
       case 'notiz_aendern':
-        // Eine Prüfung je Notiz, für beide Felder: je Feld zählt die letzte
+        // Frühere notiz_aendern hat _ueberholt übersprungen, hier stehen deshalb
+        // beide Felder in einer Prüfung: je Feld zählt die letzte
         // Aktion, die es nennt; ein nie genanntes muss wie vorher sein.
         Object? genannt(String feld) => aktionen
             .where((b) => b['art'] == 'notiz_aendern' && '${b['notiz']}' == '${a['notiz']}' && b[feld] != null)

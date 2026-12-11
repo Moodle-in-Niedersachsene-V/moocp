@@ -27,8 +27,9 @@ später nicht mehr an.
 
 Hat das Buch verborgene Kapitel, brechen Anlegen, Löschen, Verschieben und
 Ordnen vor dem Schreiben ab: Die Positionen lassen sich dann nicht verlässlich
-lesen. Das ist eine **Lücke** — die Lehrkraft macht den Schritt in Moodle
-selbst (im Buch den Bearbeitungsmodus einschalten, Inhaltsverzeichnis).
+lesen. Das ist eine **Lücke** — Anlegen, Verschieben und Ordnen macht die
+Lehrkraft in Moodle selbst (im Buch den Bearbeitungsmodus einschalten,
+Inhaltsverzeichnis); beim Löschen bleibt nur, es zu lassen.
 
 Ist das Buch für Lernende sichtbar, erscheint ein neues Kapitel sofort; die App
 fragt dann vorher. Moodle verlangt in jedem Kapitel Inhalt (gemessen), auch in

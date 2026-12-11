@@ -291,6 +291,13 @@ void _anlegen() {
     expect(_doppel.kapitel[3], (id: 100, titel: 'ZZ Neu', unter: true, html: '<p>ZZ neuer Inhalt</p>'));
   });
 
+  test('Das erste Kapitel eines leeren Buchs', () async {
+    _doppel.kapitel.clear();
+    final a = await _stand.mitFreigabe('buchkapitel_anlegen', auftrag, ja: true);
+    expect(a.antwort, contains('verified: true'));
+    expect(_doppel.ids, [100]);
+  });
+
   test('Verborgenes Buch: auf Stufe „mittel" ohne Freigabe angelegt', () async {
     _doppel.aktivitaet(buchCmid, 'book', buchName);
     final antwort = await _stand.ohneFreigabe('buchkapitel_anlegen', auftrag);

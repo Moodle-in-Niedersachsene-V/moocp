@@ -78,7 +78,7 @@ Future<dom.Document> _druckansicht(MoodleZugang moodle, int cmid) async {
   return html_parser.parse(r.text);
 }
 
-/// Für die Rückleseprobe: Eine Seite ohne Kapitel zählt nur als leeres Buch,
+/// Eine Seite ohne Kapitel zählt nur als leeres Buch,
 /// wenn sie sich als Druckansicht zu erkennen gibt. Sonst hieße jede andere
 /// Seite mit HTTP 200 „alles gelöscht".
 Future<List<Kapitel>> _kapitelZuruecklesen(MoodleZugang moodle, int cmid) async {

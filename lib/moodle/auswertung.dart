@@ -622,7 +622,7 @@ Feldauswertung feldAuswerten(String feld, String html,
 
       case 'iframe':
         final src = e.attributes['src'] ?? '';
-        final datei = lokal(src.replaceAll('&amp;', '&'));
+        final datei = lokal(src);
         if (datei != null && istElementdatei(datei)) {
           a.elemente.add(datei);
           punkt.inhalt.add('Element $datei');

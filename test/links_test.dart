@@ -83,6 +83,16 @@ void main() {
         expect(v.umgestellt, ['Infoblatt 1']);
       });
 
+      test('data-href vor href: umgestellt wird das echte href, data-href bleibt (#349)', () {
+        final v = auf('<p><a data-href="$rechner$b/mod/page/view.php?id=999" '
+            'href="$rechner$b/mod/page/view.php?id=999">Infoblatt 1</a></p>');
+        expect(
+            v.html,
+            '<p><a data-href="$rechner$b/mod/page/view.php?id=999" '
+            'href="$rechner$b/mod/page/view.php?id=16">Infoblatt 1</a></p>');
+        expect(v.umgestellt, ['Infoblatt 1']);
+      });
+
       test('Link im Abschnitt mit falschem Text: Hinweis, keine Änderung', () {
         final v = auf('<p>${link(15, 'Infoblatt 1')}</p>');
         expect(v.geaendert, isFalse);

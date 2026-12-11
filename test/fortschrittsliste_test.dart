@@ -86,6 +86,41 @@ void main() {
     expect(l[1].hatGruppierung, isTrue);
   });
 
+  test('eintraegeAuswerten unterscheidet Kurslink-Icon anderer Themes von normalem URL-Link (follow_link)', () {
+    const html = '<ol class="checklist checklist-extendedit">'
+        '<li><label>ZZ Kurslink SVG</label>'
+        '<a href="/mod/checklist/edit.php?id=7&itemid=1&action=edititem">e</a>'
+        '<a href="/mod/checklist/edit.php?id=7&sesskey=x&itemid=1&action=makeoptional">o</a>'
+        '<a href="https://moodle.schule.example/course/view.php?id=12"><svg></svg></a></li>'
+        '<li><label>ZZ Normaler Link auf Kurs</label>'
+        '<a href="/mod/checklist/edit.php?id=7&itemid=2&action=edititem">e</a>'
+        '<a href="/mod/checklist/edit.php?id=7&sesskey=x&itemid=2&action=makeoptional">o</a>'
+        '<a href="https://moodle.schule.example/course/view.php?id=12">'
+        '<img src="/theme/image.php/boost/mod_checklist/1/follow_link" alt="Link" /></a></li>'
+        '<li><label>ZZ Externer Kurs-Link im neuen Fenster</label>'
+        '<a href="/mod/checklist/edit.php?id=7&itemid=3&action=edititem">e</a>'
+        '<a href="/mod/checklist/edit.php?id=7&sesskey=x&itemid=3&action=makeoptional">o</a>'
+        '<a href="https://moodle.schule.example/course/view.php?id=12" target="_blank">'
+        '<i class="fa fa-external-link"></i></a></li>'
+        '</ol>';
+    final l = eintraegeAuswerten(html);
+    expect(l[0].hatKurslink, isTrue);
+    expect(l[1].hatKurslink, isFalse);
+    expect(l[2].hatKurslink, isFalse);
+    expect(l[2].neuesFenster, isTrue);
+  });
+
+  test('linkNormalisieren normiert Links wie mod_checklist::validate_links', () {
+    expect(linkNormalisieren(null), isNull);
+    expect(linkNormalisieren(''), isNull);
+    expect(linkNormalisieren('   '), isNull);
+    expect(linkNormalisieren('https://moodle.schule.example/zz'), 'https://moodle.schule.example/zz');
+    expect(linkNormalisieren('  http://moodle.schule.example/zz  '), 'http://moodle.schule.example/zz');
+    expect(linkNormalisieren('moodle.schule.example/zz'), 'http://moodle.schule.example/zz');
+    expect(linkNormalisieren('moodle.schule.example:8080/zz'), 'http://moodle.schule.example:8080/zz');
+    expect(linkNormalisieren('ftp://moodle.schule.example/datei'), 'ftp://moodle.schule.example/datei');
+  });
+
   test('eintragsFormularAuswerten liest Rohtext und sprachunabhängiges Fälligkeitsdatum', () {
     const mitDatum = '<form><input type="text" name="displaytext" id="updateitembox" '
         'value="&lt;span lang=&quot;de&quot; class=&quot;multilang&quot;&gt;ZZ  Planen&lt;/span&gt;'

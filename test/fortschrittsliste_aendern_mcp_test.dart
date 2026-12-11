@@ -736,4 +736,106 @@ void _faelle(String basispfad) {
       expect(stand.sperren, isEmpty);
     });
   });
+
+  group('Links und Neues Fenster (#289)', () {
+    test('aendern und neu normieren Links ohne Schema wie Moodle (http://)', () async {
+      final a = await stand.mitFreigabe(
+        'fortschrittsliste_aendern',
+        auftrag([
+          {'art': 'aendern', 'eintrag': 1, 'link': 'moodle.schule.example/material'},
+          {'art': 'aendern', 'eintrag': 2, 'link': '  https://moodle.schule.example/seite  '},
+          {'art': 'neu', 'text': 'ZZ Mit Link', 'link': 'moodle.schule.example/neu'},
+        ]),
+        ja: true,
+      );
+      expect(a.antwort, contains('verified: true'));
+      expect(doppel.eintrag(1).link, 'http://moodle.schule.example/material');
+      expect(doppel.eintrag(2).link, 'https://moodle.schule.example/seite');
+      expect(doppel.eintrag(100).link, 'http://moodle.schule.example/neu');
+      expect(stand.sperren, isEmpty);
+    });
+
+    test('aendern mit Leerzeichen-Link entfernt Link und openlinkinnewwindow', () async {
+      doppel.aendern(1, link: 'https://moodle.schule.example/zz');
+      doppel.extras[1] = (neuesFenster: true, hatKurslink: false, hatGruppierung: false);
+      final a = await stand.mitFreigabe(
+        'fortschrittsliste_aendern',
+        auftrag([
+          {'art': 'aendern', 'eintrag': 1, 'link': '   '},
+        ]),
+        ja: true,
+      );
+      expect(a.antwort, contains('verified: true'));
+      expect(doppel.eintrag(1).link, isEmpty);
+      expect(doppel.extras[1]?.neuesFenster, isFalse);
+    });
+
+    test('Verwirft Moodle einen ungültigen Link bei aendern still, meldet die Rückleseprobe verified: false', () async {
+      final a = await stand.mitFreigabe(
+        'fortschrittsliste_aendern',
+        auftrag([
+          {'art': 'aendern', 'eintrag': 1, 'link': 'javascript:alert(1)'},
+        ]),
+        ja: true,
+      );
+      expect(a.antwort, contains('verified: false'));
+      expect(a.antwort, contains('Link abweichend'));
+      expect(stand.sperren, isEmpty);
+    });
+
+    test('Verwirft Moodle einen ungültigen Link bei neu still, meldet die Rückleseprobe verified: false und setzt keinen Zustand',
+        () async {
+      final a = await stand.mitFreigabe(
+        'fortschrittsliste_aendern',
+        auftrag([
+          {'art': 'neu', 'text': 'ZZ Kaputter Link', 'link': 'kein gueltiger link', 'zustand': 'ueberschrift'},
+        ]),
+        ja: true,
+      );
+      expect(a.antwort, contains('verified: false'));
+      expect(a.antwort, contains('Link abweichend'));
+      expect(doppel.schreibversuche, [_seite]);
+      expect(stand.sperren, isEmpty);
+    });
+
+    test('Geht openlinkinnewwindow beim Speichern verloren, meldet die Rückleseprobe verified: false', () async {
+      doppel.aendern(1, link: 'https://moodle.schule.example/zz');
+      doppel.extras[1] = (neuesFenster: true, hatKurslink: false, hatGruppierung: false);
+      final altFormular = doppel.formulare[_seite]!;
+      doppel.formulare[_seite] = SeitenFormular((q, felder) {
+        altFormular.speichern(q, felder);
+        doppel.extras[1] = (neuesFenster: false, hatKurslink: false, hatGruppierung: false);
+      }, zeigtSeite: true);
+      final a = await stand.mitFreigabe(
+        'fortschrittsliste_aendern',
+        auftrag([
+          {'art': 'aendern', 'eintrag': 1, 'text': 'ZZ Neu'},
+        ]),
+        ja: true,
+      );
+      expect(a.antwort, contains('verified: false'));
+      expect(a.antwort, contains('Neues Fenster abweichend'));
+      expect(stand.sperren, isEmpty);
+    });
+
+    test('aendern ohne link normalisiert vorhandenen relativen Link nicht um', () async {
+      doppel.aendern(1, link: '/mod/page/view.php?id=3');
+      final altFormular = doppel.formulare[_seite]!;
+      doppel.formulare[_seite] = SeitenFormular((q, felder) {
+        altFormular.speichern(q, felder);
+        // Simuliert, dass Moodle den unveränderten relativen Link beibehält.
+        doppel.aendern(1, link: felder['linkurl']?.last ?? '');
+      }, zeigtSeite: true);
+      final a = await stand.mitFreigabe(
+        'fortschrittsliste_aendern',
+        auftrag([
+          {'art': 'aendern', 'eintrag': 1, 'text': 'ZZ Text geändert'},
+        ]),
+        ja: true,
+      );
+      expect(a.antwort, contains('verified: true'));
+      expect(doppel.eintrag(1).link, '/mod/page/view.php?id=3');
+      expect(stand.sperren, isEmpty);
+    });
+  });
 }

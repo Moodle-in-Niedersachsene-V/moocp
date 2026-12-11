@@ -91,6 +91,7 @@ We follow **Ship / Show / Ask** (Rouan Wilsenach, martinfowler.com). Every PR is
 
   This is why data protection and approvals (A1, A3 in `CLAUDE.md`) are as safe in a nightly as in a stable release.
 - An AI review runs on every PR. A human decides what to take from it and still looks at the whole change.
+- For every finding, whether from an AI review or a person, first describe the case: how it can happen in a real course and what the damage would be. If it can realistically happen, fix it. If it practically never does, do not add code for it; note in the issue or pull request that the limitation is known and accepted. Findings about personal data, data loss or a false `verified: true` are weighed by their damage, not by their frequency alone.
 - A change that a previous stable release could not read back (settings, profiles, stored files) is a mandatory review point: users must always be able to return to stable.
 - Post-reviews are not urgent, but they gate the next stable release: nothing becomes stable while a PR up to that commit lacks `post-reviewed`.
 - Merge method: **merge commit** by default, so every single commit stays traceable. **Squash** only if the history of the branch is messy. **No rebase merge.** A PR can be traced on GitHub even after its branch is deleted.

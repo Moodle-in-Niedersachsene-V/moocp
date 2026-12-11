@@ -145,6 +145,21 @@ String _sichtbarText(Sichtbarkeit? s) => switch (s) {
 
 bool _aufDerSeite(Sichtbarkeit s) => s == Sichtbarkeit.sichtbar || s == Sichtbarkeit.eingeschraenkt;
 
+/// Der nächste verborgene Abschnitt, in dem [c] liegt (direkt oder über
+/// einen Unterabschnitt), oder null, wenn alle umschließenden Abschnitte
+/// sichtbar sind.
+KursAbschnitt? _verborgenerAbschnitt(KursStruktur k, KursAktivitaet c) {
+  final besucht = <int>{};
+  int? id = c.abschnittId;
+  while (id != null && besucht.add(id)) {
+    final a = k.nachId[id];
+    if (a == null) break;
+    if (!a.sichtbar) return a;
+    id = a.elternId;
+  }
+  return null;
+}
+
 Future<String> sichtbarkeitSetzen(MoodleZugang moodle, Freigaben freigaben,
     {required int kurs,
     int? cmid,
@@ -213,6 +228,7 @@ Future<String> _aktivitaetSchalten(MoodleZugang moodle, Freigaben freigaben, Kur
     };
     return '$was ist schon $schon -- nichts geändert.';
   }
+  final verborgenVorher = ziel == Sichtbarkeit.sichtbar ? _verborgenerAbschnitt(k0, c) : null;
   final ja = await freigaben.anfragen(FreigabeAnfrage(
     titel: switch (ziel) {
       Sichtbarkeit.verborgen => 'Für Lernende verbergen?',
@@ -234,6 +250,10 @@ Future<String> _aktivitaetSchalten(MoodleZugang moodle, Freigaben freigaben, Kur
       if (ziel == Sichtbarkeit.sichtbar && ohneLink == null && jetzt == Sichtbarkeit.verborgen)
         'Ob es vorher „verfügbar ohne Link" war, weiß die App nicht (sie merkt es nur im Speicher; nach einem Neustart '
             'oder von Hand verborgen fehlt es). Es wird ganz sichtbar; mit ohne_link: true lässt sich der Zustand setzen.',
+      if (verborgenVorher != null)
+        'Hinweis: Der ${verborgenVorher.istUnterabschnitt ? 'Unterabschnitt' : 'Abschnitt'} „${verborgenVorher.titel}" '
+            'ist verborgen – Moodle zeigt die Aktivität deshalb nicht auf der Kursseite '
+            '(höchstens ohne Link verfügbar, oder sie bleibt verborgen).',
     ],
     vergleich: const [],
     knopf: switch (ziel) {
@@ -271,10 +291,29 @@ Future<String> _aktivitaetSchalten(MoodleZugang moodle, Freigaben freigaben, Kur
   } else if (nachher != Sichtbarkeit.verborgen || jetzt != Sichtbarkeit.verborgen) {
     moodle.ohneLinkVorherVerborgen.remove(c.cmid);
   }
+  final verborgenIn = !ok && aktionsFehler == null && ziel == Sichtbarkeit.sichtbar
+      ? _verborgenerAbschnitt(k, k.nachCmid[c.cmid] ?? c)
+      : null;
   final hinweise = [
     if (aktionsFehler != null)
       'Abweichung: Moodle hat „verfügbar ohne Link" nicht gesetzt ($aktionsFehler). Vielleicht schaltet die Verwaltung '
           'der Instanz diesen Zustand aus; die Lehrkraft stellt ihn dann in Moodle selbst ein oder lässt es.',
+    if (verborgenIn != null)
+      switch (nachher) {
+        Sichtbarkeit.ohneLink =>
+          'Grund: Der ${verborgenIn.istUnterabschnitt ? 'Unterabschnitt' : 'Abschnitt'} „${verborgenIn.titel}" '
+              '(id ${verborgenIn.id}) ist verborgen. In einem verborgenen Abschnitt zeigt Moodle Aktivitäten nicht '
+              'auf der Kursseite, sondern macht sie höchstens ohne Link verfügbar. Erst wenn der Abschnitt sichtbar '
+              'gemacht wird, erscheint die Aktivität auf der Kursseite.',
+        Sichtbarkeit.verborgen =>
+          'Grund: Der ${verborgenIn.istUnterabschnitt ? 'Unterabschnitt' : 'Abschnitt'} „${verborgenIn.titel}" '
+              '(id ${verborgenIn.id}) ist verborgen. In einem verborgenen Abschnitt bleibt die Aktivität für '
+              'Lernende verborgen, bis der Abschnitt sichtbar gemacht wird.',
+        _ =>
+          'Grund: Der ${verborgenIn.istUnterabschnitt ? 'Unterabschnitt' : 'Abschnitt'} „${verborgenIn.titel}" '
+              '(id ${verborgenIn.id}) ist verborgen; in einem verborgenen Abschnitt zeigt Moodle Aktivitäten nicht '
+              'auf der Kursseite.',
+      },
     if (ok && ziel == Sichtbarkeit.verborgen && jetzt == Sichtbarkeit.ohneLink)
       'Der Zustand „verfügbar ohne Link" ist damit aufgehoben; beim Sichtbarmachen stellt die App ihn wieder her, '
           'solange sie läuft.',

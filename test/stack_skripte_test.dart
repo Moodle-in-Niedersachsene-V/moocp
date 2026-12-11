@@ -3,6 +3,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/moodle/auswertung.dart';
 import 'package:moocp/moodle/formeln.dart';
+import 'package:moocp/moodle/instanzadresse.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/moodle/stack_skripte.dart';
 
@@ -77,9 +78,10 @@ void main() {
     expect(formelFehler(html), isEmpty);
     // Dieselbe Zeile als Text wäre ein Fehler.
     expect(formelFehler(r'<p>var s = "\(a";</p>'), isNotEmpty);
-    final a = feldAuswerten('questiontext', html, host: 'moodle.schule.example');
+    final instanz = Instanzadresse.ausEingabe('https://moodle.schule.example')!;
+    final a = feldAuswerten('questiontext', html, instanz: instanz);
     expect(a.befunde.zeilen, isEmpty);
-    final b = feldAuswerten('questiontext', _block(_zeichnung, ' version="cdn"'), host: 'moodle.schule.example');
+    final b = feldAuswerten('questiontext', _block(_zeichnung, ' version="cdn"'), instanz: instanz);
     expect(b.befunde.zeilen, [contains('[Skript]')]);
   });
 

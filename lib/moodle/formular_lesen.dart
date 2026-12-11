@@ -898,7 +898,6 @@ Future<FormularGelesen> _formularInStandLesen(
   // wie ein externer Link still ausgelassen. Es gibt keine Antwort zu diesem
   // Text; relative Adressen sind hier Platzhalter (`@@PLUGINFILE@@`), keine
   // Dateien – darum relativImInhalt und nicht linkPfad.
-  final basis = moodle.basis!;
   final instanz = moodle.instanz!;
   final attr = RegExp(r'''(?:src|href)\s*=\s*(["'])(.*?)\1''', dotAll: true);
   // Rohe Adresse -> Moodle-Pfad und Felder. Der Schlüssel bleibt roh, weil
@@ -969,7 +968,7 @@ Future<FormularGelesen> _formularInStandLesen(
   final kurs = int.tryParse(wert('course') ?? '') ?? seite.kurs;
   final auswertungen = [
     for (final f in felder)
-      feldAuswerten(f.feld, f.html, host: basis.host, lokalerName: namenFuer),
+      feldAuswerten(f.feld, f.html, instanz: instanz, lokalerName: namenFuer),
   ];
   final hinweise = <String>[];
   final eigene = ziel.art == Zielart.aktivitaet ? ziel.id : ziel.cmid;

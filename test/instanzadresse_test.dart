@@ -128,6 +128,148 @@ const _ausnahmenLib = [
   ),
 ];
 
+/// Ein Glied einer Kette: ein Bezeichner oder ein Aufruf ohne innere Klammern.
+const _glied = r'[A-Za-z_$][\w$]*(?:\([^()]*\))?';
+const _kette = '$_glied(?:\\s*[!?]?\\.\\s*$_glied)*!?';
+const _operand = '(?:$_kette|' r"""'[^']*'|"[^"]*")""";
+
+/// Ein Vergleich zweier Ketten oder Zeichenketten.
+final RegExp _vergleich = RegExp('(?<![\\w\$])$_operand\\s*[!=]=\\s*$_operand');
+
+/// Die Stellen in [quelltext], die eine Adresse selbst bauen oder ihre
+/// Zugehörigkeit zur Instanz selbst beurteilen, statt über [Instanzadresse] zu
+/// gehen (E40). Gesucht wird auf [nurCode]; der Schlüssel ist der Originaltext
+/// der Stelle, [einzeilig]. Die Arten:
+///
+///  - `resolve`: `.resolve(`, `.resolveUri(`;
+///  - `replace-pfad`: `.replace(` mit `path:` oder `pathSegments:` als eigenem
+///    Argument;
+///  - `uri-bau`: `Uri(`, `Uri.http(`, `Uri.https(`, auch hinter einem
+///    Importpräfix (`core.Uri(`); ein `host:` darin zählt nicht extra;
+///  - `origin`: `.origin`;
+///  - `host-vergleich`: `==` oder `!=` mit `.host` in einem der Operanden;
+///  - `host-argument`: ein Aufruf mit dem Argument `host:`.
+///
+/// Gefunden wird nur, was genau so geschrieben ist; das ist kein Dart-Parser.
+/// Nicht gefunden werden: Leerraum vor der Klammer (`.resolve (`), ein Verweis
+/// auf die Methode ohne Aufruf (`a.resolve`), ein anders benannter Typalias von
+/// Uri, geschachtelte Klammern in einem Operanden, Verkettung in Zeichenketten
+/// (`'$h$pfad'`) und `Uri.parse` darauf, Vergleiche über einen
+/// zwischengespeicherten Rechner, `endsWith` und `contains`, `replace` ohne
+/// Pfad. Für die Stellen, an denen das zählt, stehen die Verhaltenstests.
+List<({int zeile, String art, String schluessel})> _adressbau(String quelltext) {
+  final code = nurCode(quelltext);
+  int zeile(int stelle) => '\n'.allMatches(code.substring(0, stelle)).length + 1;
+  bool hatArgument(Aufruf a, String namen) =>
+      a.argumente.any((x) => RegExp('^(?:$namen)\\s*:').hasMatch(x.code));
+  // Ein Importpräfix (`core.Uri(`) gehört zum Schlüssel.
+  final uriBau = aufrufe(quelltext, RegExp(r'(?:\b\w+\.)?\bUri(?:\.https?)?\('));
+  final uriEnden = {for (final a in uriBau) a.ende};
+  return [
+    for (final a in aufrufe(quelltext, RegExp(r'\.resolve(?:Uri)?\(')))
+      (zeile: a.zeile, art: 'resolve', schluessel: a.text),
+    for (final a in aufrufe(quelltext, RegExp(r'\.replace\(')))
+      if (hatArgument(a, 'path|pathSegments')) (zeile: a.zeile, art: 'replace-pfad', schluessel: a.text),
+    for (final a in uriBau) (zeile: a.zeile, art: 'uri-bau', schluessel: a.text),
+    for (final m in RegExp(r'\.origin\b').allMatches(code))
+      (
+        zeile: zeile(m.start),
+        art: 'origin',
+        schluessel: einzeilig(quelltext.substring(empfaengerAnfang(code, m.start), m.end)),
+      ),
+    for (final m in _vergleich.allMatches(code))
+      if (RegExp(r'\.\s*host\b').hasMatch(m[0]!))
+        (zeile: zeile(m.start), art: 'host-vergleich', schluessel: einzeilig(quelltext.substring(m.start, m.end))),
+    // Auch mit Typargumenten: `f<int>(host: h)`.
+    for (final a in aufrufe(quelltext, RegExp(r'\.?\b\w+(?:<[\w\s,.?<>]*>)?\(')))
+      if (!uriEnden.contains(a.ende) && hatArgument(a, 'host'))
+        (zeile: a.zeile, art: 'host-argument', schluessel: a.text),
+  ];
+}
+
+/// Der [_adressbau] aller Dateien in lib/moodle/ außer lib/moodle/instanzadresse.dart
+/// (genau dieser relative Pfad), der einen Stelle, die Adressen übersetzt.
+List<({String datei, int zeile, String art, String schluessel})> _adressbauInMoodle() => [
+      for (final f in Directory('lib/moodle').listSync(recursive: true).whereType<File>())
+        if (f.path.endsWith('.dart') && f.path.replaceAll(r'\', '/') != 'lib/moodle/instanzadresse.dart')
+          for (final t in _adressbau(f.readAsStringSync()))
+            (
+              datei: f.path.replaceAll(r'\', '/').substring('lib/moodle/'.length),
+              zeile: t.zeile,
+              art: t.art,
+              schluessel: t.schluessel,
+            ),
+    ];
+
+/// Erlaubter Adressbau: (Datei, Art, Schlüssel) -> wie oft er vorkommt und
+/// warum. Die Anzahl fängt eine weitere Stelle mit demselben Text.
+final Map<(String, String, String), ({int soll, String grund})> _adressbauAusnahmen = {
+  ('anmeldeseite.dart', 'resolve', 'seite.resolve(href)'): (
+    soll: 1,
+    grund: 'SSO: Ziel eines Links der Anmeldeseite, nur zum Erkennen der Knöpfe, nie geöffnet (E41, #197)'
+  ),
+  ('anmeldeseite.dart', 'host-vergleich', 'ziel.host != seite.host'): (
+    soll: 1,
+    grund: 'SSO: ob die Anmeldeseite auf einen anderen Rechner umleitet, nur Einordnung (E41, #197)'
+  ),
+  ('anmeldeseite.dart', 'host-vergleich', 'ziel.host == seite.host'): (
+    soll: 1,
+    grund: 'SSO: ob ein Knopf auf den Rechner der Anmeldeseite zeigt; BEKANNTE LÜCKE: /auth/… unter '
+        'einem Basispfad wird nicht erkannt (#197)'
+  ),
+  ('browserliste.dart', 'host-vergleich', 'Uri.tryParse(adresse)?.host.toLowerCase() == instanz.host'): (
+    soll: 1,
+    grund: 'wählt nur den Meldungstext'
+  ),
+  ('elemente.dart', 'origin', 'instanz.wurzel.origin'): (
+    soll: 1,
+    grund: 'eine Quelle der CSP ist eine Herkunft, kein Pfad (E22, E40)'
+  ),
+  ('gesteuerter_browser.dart', 'replace-pfad', "instanz.replace(path: '/', query: '')"): (
+    soll: 1,
+    grund: 'Cookie-Abfrage für die URL „/" des Rechners (#197)'
+  ),
+  ('moodle_zugang.dart', 'replace-pfad', "b.wurzel.replace(path: '')"): (
+    soll: 1,
+    grund: 'SSO: absichtlich die Wurzel des Rechners (E41)'
+  ),
+  ('moodle_zugang.dart', 'resolve', 'r.adresse.resolve(ort)'): (soll: 1, grund: 'SSO, nur Einordnung (#197)'),
+  ('moodle_zugang.dart', 'host-vergleich', "basis.host != '127.0.0.1'"): (
+    soll: 2,
+    grund: 'Rechner des Testzugangs'
+  ),
+  ('moodle_zugang.dart', 'host-vergleich', 'rechner.toLowerCase() == instanz.host'): (
+    soll: 1,
+    grund: 'wählt nur den Meldungstext'
+  ),
+  (
+    'sicherung.dart',
+    'uri-bau',
+    'Uri(scheme: basis.scheme, host: basis.host, port: basis.hasPort ? basis.port : null, path: pfad)'
+  ): (soll: 1, grund: 'Kennung der Instanz samt Basispfad, bindet den Vorgang an sie'),
+  ('sso_anmeldung.dart', 'replace-pfad', "basis.replace(path: '/login/index.php')"): (
+    soll: 1,
+    grund: 'SSO, BEKANNTE LÜCKE unter einem Basispfad (#197)'
+  ),
+  ('sso_anmeldung.dart', 'host-vergleich', 'navigation.host.toLowerCase() != basis.host.toLowerCase()'): (
+    soll: 1,
+    grund: 'SSO: ob der Browser wieder auf der Instanz steht, Ende der Anmeldung; BEKANNTE LÜCKE: '
+        '/login/ und /auth/ unter einem Basispfad zählen schon als Ende (#197)'
+  ),
+  ('wiederherstellung_texte.dart', 'origin', 'ziel.origin'): (
+    soll: 1,
+    grund: 'BEKANNTE LÜCKE unter einem Basispfad, eigenes Issue'
+  ),
+  ('wiki.dart', 'resolve', "liste.adresse.resolve('view.php')"): (
+    soll: 1,
+    grund: 'nur Vergleich, nichts wird gesendet'
+  ),
+  ('wiki.dart', 'resolve', 'liste.adresse.resolveUri(href)'): (
+    soll: 1,
+    grund: 'nur Vergleich, nichts wird gesendet'
+  ),
+};
+
 void main() {
   final wurzel = _i(_h);
   final schule = _i('$_h/schule');
@@ -200,6 +342,15 @@ void main() {
       };
       faelle.forEach((name, s) => expect(Instanzadresse.ausEingabe(s), isNull, reason: name));
     });
+
+    // Wie bei relativImInhalt: Uri.parse nimmt den Port an, der Zugriff wirft.
+    for (final (name, pfad) in [('Wurzel', ''), ('/schule', '/schule')]) {
+      test('$name: Port über dem int-Bereich wird abgelehnt, nichts bricht ab', () {
+        final s = '$_h:99999999999999999999$pfad';
+        expect(() => Instanzadresse.ausEingabe(s), returnsNormally);
+        expect(Instanzadresse.ausEingabe(s), isNull);
+      });
+    }
 
     test('der Wert aus M.cfg nach denselben Regeln', () {
       String? cfg(String wert) => wwwrootIn('<script>M.cfg = {"wwwroot":"$wert","sesskey":"x"};</script>');
@@ -384,6 +535,15 @@ void main() {
     test('IPv6: ab der Wurzel mit Herkunft samt Port', () {
       expect(_i('https://[::1]:8443/schule').relativImInhalt('/schule/my/'), '/my/');
     });
+
+    // Uri.parse nimmt den Port an; erst der Zugriff auf ihn wirft.
+    for (final (name, i) in [('Wurzel', wurzel), ('/schule', schule)]) {
+      test('$name: Port über dem int-Bereich ist fremd, nichts bricht ab', () {
+        final s = '$_h:99999999999999999999${i.basispfad}/mod/page/view.php?id=5';
+        expect(() => i.relativImInhalt(s), returnsNormally);
+        expect(i.relativImInhalt(s), isNull);
+      });
+    }
   });
 
   group('absolut und relativ sind invers', () {
@@ -693,6 +853,85 @@ final c = r.adresse.path;
       for (final (i, a) in _ausnahmenLib.indexed) {
         expect(genutzt[i], 1, reason: 'Ausnahme ${a.datei}: ${a.ausschnitt} (${a.grund})');
       }
+    });
+
+    test(
+        'die Suche nach Adressbau trifft die erfassten Formen und übergeht Kommentare, Zeichenketten '
+        'und innere Aufrufe', () {
+      for (final (beispiel, treffer) in [
+        ('ziel.host != seite.host', [('host-vergleich', 'ziel.host != seite.host')]),
+        (
+          'Uri.tryParse(adresse)?.host.toLowerCase() == instanz.host',
+          [('host-vergleich', 'Uri.tryParse(adresse)?.host.toLowerCase() == instanz.host')]
+        ),
+        ("basis.host != '127.0.0.1'", [('host-vergleich', "basis.host != '127.0.0.1'")]),
+        (
+          'navigation.host.toLowerCase() != basis.host.toLowerCase()',
+          [('host-vergleich', 'navigation.host.toLowerCase() != basis.host.toLowerCase()')]
+        ),
+        (
+          'feldAuswerten(f.feld, f.html, host: basis.host)',
+          [('host-argument', 'feldAuswerten(f.feld, f.html, host: basis.host)')]
+        ),
+        (
+          'Uri(scheme: s, host: h.host, port: h.hasPort ? h.port : null, path: p)',
+          [('uri-bau', 'Uri(scheme: s, host: h.host, port: h.hasPort ? h.port : null, path: p)')]
+        ),
+        ("Uri.https('moodle.example', '/x')", [('uri-bau', "Uri.https('moodle.example', '/x')")]),
+        ("core.Uri.https('moodle.example', '/x')", [('uri-bau', "core.Uri.https('moodle.example', '/x')")]),
+        ('f(/* Grund */ host: h)', [('host-argument', 'f(/* Grund */ host: h)')]),
+        ('a.replace(/* Grund */ path: p)', [('replace-pfad', 'a.replace(/* Grund */ path: p)')]),
+        ('f<int>(host: h)', [('host-argument', 'f<int>(host: h)')]),
+        ('f(x ? host : y)', <(String, String)>[]),
+        ("a.replace(pathSegments: ['x'])", [('replace-pfad', "a.replace(pathSegments: ['x'])")]),
+        (r"'${x.replace(path: '/a')}'", [('replace-pfad', "x.replace(path: '/a')")]),
+        ('a.resolveUri(b)', [('resolve', 'a.resolveUri(b)')]),
+        ('a\n    .resolve(\n  x,\n)', [('resolve', 'a .resolve( x, )')]),
+        ('a.wurzel.origin', [('origin', 'a.wurzel.origin')]),
+        ('a.replace(query: f(path: x))', <(String, String)>[]),
+        ('// a.resolve(b)', <(String, String)>[]),
+        ('/* a.resolve(b)\n   a.host == b */', <(String, String)>[]),
+        ("'text .resolve( text'", <(String, String)>[]),
+        // Grenzen der Suche, siehe _adressbau.
+        ('a.resolve (b)', <(String, String)>[]),
+        ('final f = a.resolve;', <(String, String)>[]),
+        ('final h = u.host; final g = h == x;', <(String, String)>[]),
+        ('h.endsWith(u.host)', <(String, String)>[]),
+        (r"'$h$pfad'", <(String, String)>[]),
+        (r"Uri.parse('$h/x')", <(String, String)>[]),
+      ]) {
+        expect([for (final t in _adressbau(beispiel)) (t.art, t.schluessel)], treffer, reason: beispiel);
+      }
+    });
+
+    test('jeder Adressbau der erfassten Formen in lib/moodle/ steht mit Grund in der Liste', () {
+      final befunde = [
+        for (final t in _adressbauInMoodle())
+          if (!_adressbauAusnahmen.containsKey((t.datei, t.art, t.schluessel)))
+            '${t.datei}:${t.zeile}: ${t.art}: ${t.schluessel}',
+      ];
+      expect(befunde, isEmpty, reason: 'Adressen baut und beurteilt nur Instanzadresse (E40)');
+      expect(
+        [
+          for (final MapEntry(key: k, value: a) in _adressbauAusnahmen.entries)
+            if (a.grund.trim().isEmpty) '${k.$1}: ${k.$3}',
+        ],
+        isEmpty,
+        reason: 'jede Ausnahme nennt ihren Grund',
+      );
+    });
+
+    test('jede Ausnahme des Adressbaus kommt genau so oft vor wie angegeben', () {
+      final anzahl = <(String, String, String), int>{};
+      for (final t in _adressbauInMoodle()) {
+        anzahl.update((t.datei, t.art, t.schluessel), (n) => n + 1, ifAbsent: () => 1);
+      }
+      expect(
+          {
+            for (final MapEntry(key: k, value: a) in _adressbauAusnahmen.entries)
+              if ((anzahl[k] ?? 0) != a.soll) '${k.$1}: ${k.$3} (${a.grund})': '${anzahl[k] ?? 0} statt ${a.soll}',
+          },
+          isEmpty);
     });
   });
 }

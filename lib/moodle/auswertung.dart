@@ -23,6 +23,7 @@ import 'package:html/parser.dart' as html_parser;
 
 import 'elemente.dart';
 import 'formeln.dart';
+import 'instanzadresse.dart';
 import 'stack_skripte.dart';
 
 String kurz(String s, [int max = 160]) {
@@ -334,8 +335,34 @@ final _nichtssagend = RegExp(
     r'download|herunterladen|seite|datei|diese seite|dieser link|here|click here|more|read more)$',
     caseSensitive: false);
 
-bool _istDateiadresse(Uri u, String host) =>
-    u.host == host && (u.path.startsWith('/draftfile.php/') || u.path.startsWith('/pluginfile.php/'));
+bool _istDateipfad(String moodlePfad) =>
+    moodlePfad.startsWith('/draftfile.php/') || moodlePfad.startsWith('/pluginfile.php/');
+
+/// Der Moodle-Pfad zum dekodierten Wert eines Attributs `href`, oder null, wenn
+/// die Adresse fremd ist. Leerraum am Rand entfernt `trim()`, in Dart auch
+/// Unicode-Leerraum wie das geschützte Leerzeichen; innen macht er die Adresse
+/// ungültig.
+String? pfadImAttribut(Instanzadresse instanz, String wert) => instanz.relativImInhalt(wert.trim());
+
+/// Die cmid aus einem Moodle-Pfad auf eine Aktivität, sonst null. Wirft nie:
+/// Eine Query, die sich nicht dekodieren lässt (`id=%FF`), nennt keine cmid.
+int? cmidAusPfad(String moodlePfad) {
+  final frage = moodlePfad.indexOf('?');
+  if (frage < 0 || !RegExp(r'^/mod/\w+/view\.php$').hasMatch(moodlePfad.substring(0, frage))) return null;
+  return int.tryParse(_queryWerte(moodlePfad.substring(frage + 1))['id'] ?? '');
+}
+
+/// Leer, wenn sich die Query nicht dekodieren lässt; die zwei Fehlerarten sind
+/// dieselben wie bei [entschluesselt].
+Map<String, String> _queryWerte(String query) {
+  try {
+    return Uri.splitQueryString(query);
+  } on ArgumentError {
+    return const {};
+  } on FormatException {
+    return const {};
+  }
+}
 
 /// Entschlüsselt %-Folgen genau einmal. Uri.decodeComponent wirft
 /// ArgumentError bei jedem Zeichen außerhalb von ASCII, also schon bei einem
@@ -390,10 +417,10 @@ List<String> _mehrAlsRahmen(String style) {
 
 /// Wertet den Quelltext eines Editorfelds aus.
 ///
-/// [host] ist der Rechner der Moodle-Instanz (für intern/extern),
+/// [instanz] ist die Moodle-Instanz (für intern/extern),
 /// [lokalerName] ordnet Datei-Adressen dem Namen in dateien/ zu.
 Feldauswertung feldAuswerten(String feld, String html,
-    {required String host, Map<String, String> lokalerName = const {}}) {
+    {required Instanzadresse instanz, Map<String, String> lokalerName = const {}}) {
   final a = Feldauswertung(feld, html.length);
   a.formelfehler.addAll(formelFehler(html));
   for (final f in stackSkriptFehler(html)) {
@@ -415,11 +442,14 @@ Feldauswertung feldAuswerten(String feld, String html,
   final b = a.befunde;
   String unter() => punkt.ebene == 0 ? 'vor der ersten Überschrift' : 'unter „${kurz(punkt.titel, 60)}"';
 
+  // Ohne trim: Das Lesen (formular_lesen.dart) sammelt Dateien unter der rohen
+  // Adresse und lässt eine mit Leerraum am Rand aus. Hier gälte sie sonst als
+  // abgelegt, obwohl sie nie geladen wurde.
   String? lokal(String adresse) {
     if (adresse.startsWith('@@PLUGINFILE@@/')) return dateiname(adresse);
-    final u = Uri.tryParse(adresse);
-    if (u == null || !_istDateiadresse(u, host)) return null;
-    return lokalerName[adresse] ?? dateiname(adresse);
+    final pfad = instanz.relativImInhalt(adresse);
+    if (pfad == null || !_istDateipfad(pfad)) return null;
+    return lokalerName[adresse] ?? dateiname(pfad);
   }
 
   void besuche(dom.Node n, bool inSchucu) {
@@ -556,25 +586,24 @@ Feldauswertung feldAuswerten(String feld, String html,
         final mitBild = e.querySelector('img') != null;
         final wo = punkt.ebene == 0 ? '' : punkt.titel;
         Verweis v;
-        final u = Uri.tryParse(href.startsWith('//') ? 'https:$href' : href);
         if (href.startsWith('#')) {
           v = Verweis(VerweisArt.anker, href, text, wo);
         } else if (href.startsWith('mailto:')) {
           v = Verweis(VerweisArt.mail, href, text, wo);
         } else if (lokal(href) != null) {
           v = Verweis(VerweisArt.datei, href, text, wo, datei: lokal(href));
-        } else if (u != null && u.host == host) {
-          final m = RegExp(r'^/mod/(\w+)/view\.php$').firstMatch(u.path);
-          final id = int.tryParse(u.queryParameters['id'] ?? '');
-          if (m != null && id != null) {
-            v = Verweis(VerweisArt.aktivitaet, href, text, wo, cmid: id);
-          } else if (u.path == '/course/view.php' || u.path == '/course/section.php') {
+        } else {
+          final pfad = pfadImAttribut(instanz, href);
+          final cmid = pfad == null ? null : cmidAusPfad(pfad);
+          if (pfad == null) {
+            v = Verweis(VerweisArt.extern, href, text, wo);
+          } else if (cmid != null) {
+            v = Verweis(VerweisArt.aktivitaet, href, text, wo, cmid: cmid);
+          } else if (const {'/course/view.php', '/course/section.php'}.contains(pfad.split('?').first)) {
             v = Verweis(VerweisArt.kurs, href, text, wo);
           } else {
             v = Verweis(VerweisArt.intern, href, text, wo);
           }
-        } else {
-          v = Verweis(VerweisArt.extern, href, text, wo);
         }
         a.verweise.add(v);
         punkt.inhalt.add(switch (v.art) {

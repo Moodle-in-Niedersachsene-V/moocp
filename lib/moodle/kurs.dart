@@ -197,6 +197,11 @@ class KursStruktur {
   }
 }
 
+/// Ob [modul] ein schlichter Modulname ist und damit in eine Adresse darf. Der
+/// Dienst liefert ihn als beliebigen Text, und [kursAuswerten] setzt „?", wenn
+/// er fehlt.
+bool istModulname(String modul) => RegExp(r'^[a-z0-9_]{1,40}$').hasMatch(modul);
+
 String _klartext(Object? s) => html_parser.parseFragment('${s ?? ''}').text ?? '';
 int? _ganz(Object? x) => x is int ? x : int.tryParse('${x ?? ''}');
 bool _wahr(Object? x) => x == true || x == 1 || x == '1' || x == 'true';

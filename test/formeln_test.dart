@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/moodle/auswertung.dart';
 import 'package:moocp/moodle/formeln.dart';
 import 'package:moocp/moodle/fragen_xml.dart';
+import 'package:moocp/moodle/instanzadresse.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 
 void main() {
@@ -60,7 +61,8 @@ void main() {
   });
 
   test('Beim Lesen: eigener Block vor den Befunden', () {
-    final a = feldAuswerten('page', r'<p>\(x<y\)</p>', host: 'moodle.schule.example');
+    final a = feldAuswerten('page', r'<p>\(x<y\)</p>',
+        instanz: Instanzadresse.ausEingabe('https://moodle.schule.example')!);
     expect(a.formelfehler.single, contains('Formel ohne Ende'));
     final t = uebersichtText([a], const {});
     expect(t, contains('FORMELFEHLER (1)'));

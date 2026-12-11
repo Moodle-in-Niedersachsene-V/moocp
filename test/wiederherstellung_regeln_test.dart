@@ -11,6 +11,8 @@ import 'package:moocp/moodle/wiederherstellung.dart' show behaltenFelder, loesch
 import 'package:moocp/moodle/wiederherstellung_regeln.dart';
 import 'package:moocp/protokoll.dart';
 
+import 'hilfen/basispfad.dart';
+
 /// Ein Tar-Eintrag mit 512-Byte-Kopf (ustar), Daten auf 512 Byte aufgefüllt.
 List<int> _eintrag(String name, List<int> inhalt, {int typ = 0x30, bool falscheSumme = false}) {
   final kopf = Uint8List(512);
@@ -506,19 +508,50 @@ void main() {
       expect(loeschHinweis('page').text, '');
     });
 
-    test('die Adresse führt zur Aktivität in der eigenen Instanz', () {
-      final basis = Uri.parse('https://moodle.schule.example');
-      final adresse = aktivitaetsAdresse(basis, (cmid: 42, modul: 'assign', name: 'ZZ'), 12);
-      expect(adresse.toString(), 'https://moodle.schule.example/mod/assign/view.php?id=42');
-    });
+    for (final b in basispfade) {
+      group(unterBasispfad(b), () {
+        final i = instanzUnter(b);
 
-    test('ein Modulname, der keiner ist, führt auf die Kursseite, nie in eine fremde Adresse', () {
-      final basis = Uri.parse('https://moodle.schule.example');
-      for (final modul in ['../admin', 'a/b', 'a b', 'x?y=1', '', 'https://boese.example']) {
-        final adresse = aktivitaetsAdresse(basis, (cmid: 42, modul: modul, name: 'ZZ'), 12);
-        expect(adresse.toString(), 'https://moodle.schule.example/course/view.php?id=12', reason: modul);
-      }
-    });
+        test('die Adresse führt zur Aktivität in der eigenen Instanz', () {
+          final adresse = aktivitaetsAdresse(i, (cmid: 42, modul: 'assign', name: 'ZZ'), 12);
+          expect(adresse.toString(), '$rechner$b/mod/assign/view.php?id=42');
+        });
+
+        test('ein Modulname, der keiner ist, führt auf die Kursseite, nie in eine fremde Adresse', () {
+          for (final modul in ['../admin', 'a/b', 'a b', 'x?y=1', '', 'https://boese.example']) {
+            final adresse = aktivitaetsAdresse(i, (cmid: 42, modul: modul, name: 'ZZ'), 12);
+            expect(adresse.toString(), '$rechner$b/course/view.php?id=12', reason: modul);
+          }
+        });
+
+        test('loeschGruppenBauen: auffällige zuerst und hervorgehoben, der Rest danach; Namen mit Art und Link', () {
+          final gruppen = loeschGruppenBauen(i, [
+            (cmid: 1, modul: 'page', name: 'Seite'),
+            (cmid: 2, modul: 'forum', name: 'Forum'),
+            (cmid: 3, modul: 'label', name: 'Text'),
+            (cmid: 4, modul: 'quiz', name: 'Test'),
+          ], 12);
+          expect(gruppen, hasLength(2));
+          expect(gruppen[0].warnung, isTrue);
+          expect(gruppen[0].titel, startsWith('Zuerst ansehen (2)'));
+          expect(gruppen[0].links.map((l) => l.text), ['„Forum" (Forum)', '„Test" (Test)']);
+          expect(gruppen[0].links.every((l) => l.warnung != null), isTrue);
+          expect(gruppen[1].warnung, isFalse);
+          expect(gruppen[1].titel, 'Weitere Aktivitäten, die gelöscht werden (2)');
+          expect(gruppen[1].links.map((l) => l.text), ['„Seite" (Textseite)', '„Text" (Textfeld)']);
+          expect(gruppen[1].links.map((l) => l.adresse.toString()), [
+            '$rechner$b/mod/page/view.php?id=1',
+            '$rechner$b/mod/label/view.php?id=3',
+          ]);
+        });
+
+        test('Port und Basispfad der Instanz bleiben in der Adresse der Aktivität', () {
+          final adresse = aktivitaetsAdresse(
+              instanzUnter(b, von: 'https://moodle.example:8443'), (cmid: 42, modul: 'assign', name: 'ZZ'), 12);
+          expect(adresse.toString(), 'https://moodle.example:8443$b/mod/assign/view.php?id=42');
+        });
+      });
+    }
 
     LoeschAktivitaet akt(int cmid, String name, [String modul = 'page']) => (cmid: cmid, modul: modul, name: name);
 
@@ -544,33 +577,11 @@ void main() {
       expect(listeWeichtAb([], viele), 'dazugekommen: „N0", „N1", „N2", „N3", „N4" und 3 weitere');
     });
 
-    test('loeschGruppenBauen: auffällige zuerst und hervorgehoben, der Rest danach; Namen mit Art und Link', () {
-      final basis = Uri.parse('https://moodle.schule.example');
-      final gruppen = loeschGruppenBauen(basis, [
-        (cmid: 1, modul: 'page', name: 'Seite'),
-        (cmid: 2, modul: 'forum', name: 'Forum'),
-        (cmid: 3, modul: 'label', name: 'Text'),
-        (cmid: 4, modul: 'quiz', name: 'Test'),
-      ], 12);
-      expect(gruppen, hasLength(2));
-      expect(gruppen[0].warnung, isTrue);
-      expect(gruppen[0].titel, startsWith('Zuerst ansehen (2)'));
-      expect(gruppen[0].links.map((l) => l.text), ['„Forum" (Forum)', '„Test" (Test)']);
-      expect(gruppen[0].links.every((l) => l.warnung != null), isTrue);
-      expect(gruppen[1].warnung, isFalse);
-      expect(gruppen[1].titel, 'Weitere Aktivitäten, die gelöscht werden (2)');
-      expect(gruppen[1].links.map((l) => l.text), ['„Seite" (Textseite)', '„Text" (Textfeld)']);
-      expect(gruppen[1].links.map((l) => l.adresse.toString()), [
-        'https://moodle.schule.example/mod/page/view.php?id=1',
-        'https://moodle.schule.example/mod/label/view.php?id=3',
-      ]);
-    });
-
     test('loeschGruppenBauen: nur eine der beiden Gruppen, wenn die andere leer wäre; leerer Kurs ohne Gruppe', () {
-      final basis = Uri.parse('https://moodle.schule.example');
-      expect(loeschGruppenBauen(basis, [(cmid: 1, modul: 'page', name: 'S')], 12).map((g) => g.warnung), [false]);
-      expect(loeschGruppenBauen(basis, [(cmid: 1, modul: 'forum', name: 'F')], 12).map((g) => g.warnung), [true]);
-      expect(loeschGruppenBauen(basis, [], 12), isEmpty);
+      final i = instanzUnter('');
+      expect(loeschGruppenBauen(i, [(cmid: 1, modul: 'page', name: 'S')], 12).map((g) => g.warnung), [false]);
+      expect(loeschGruppenBauen(i, [(cmid: 1, modul: 'forum', name: 'F')], 12).map((g) => g.warnung), [true]);
+      expect(loeschGruppenBauen(i, [], 12), isEmpty);
     });
   });
 

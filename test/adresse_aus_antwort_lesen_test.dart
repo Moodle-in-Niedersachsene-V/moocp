@@ -41,10 +41,6 @@ import 'package:path/path.dart' as p;
 import 'hilfen/basispfad.dart';
 import 'hilfen/nur_code.dart';
 
-const _rechner = 'https://moodle.example';
-
-Instanzadresse _instanz(String basispfad) => Instanzadresse.ausEingabe('$_rechner$basispfad')!;
-
 final _gesperrt = throwsA(isA<AnfrageGesperrt>());
 
 String _sha(String inhalt) => sha1.convert(utf8.encode(inhalt)).toString();
@@ -55,30 +51,6 @@ String _sha(String inhalt) => sha1.convert(utf8.encode(inhalt)).toString();
 Antwort _antwort(Instanzadresse i, String pfad, String inhalt, {int status = 200}) => Antwort(
     status, Uri.tryParse(i.absolut(pfad)) ?? i.wurzel, Uint8List.fromList(utf8.encode(inhalt)), 'text/html',
     pfad: pfad, instanz: i);
-
-/// Die Formen einer Adresse auf den Moodle-Pfad [pfad] unter dem Basispfad [b].
-Map<String, String> _formen(String b, String pfad) => {
-      'A': '$_rechner$b$pfad',
-      'W': '$b$pfad',
-      'F': pfad,
-      'G': '//moodle.example$b$pfad',
-      'H': '//fremd.example$b$pfad',
-      'X': 'https://fremd.example$b$pfad',
-      'S': '/schule2$pfad',
-      'O': '$_rechner$pfad',
-      'Schema groß': 'HTTPS://moodle.example$b$pfad',
-      'Port': 'https://moodle.example:8443$b$pfad',
-      'Standardport': 'https://moodle.example:443$b$pfad',
-      'Schema falsch': 'http://moodle.example$b$pfad',
-      'Benutzerkennung': 'https://lehrkraft@moodle.example$b$pfad',
-      'Anker': '$_rechner$b$pfad#teil',
-    };
-
-/// Die Formen, die unter dem Basispfad [b] nicht zur Instanz gehören. Auf der
-/// Wurzel sind F und S eigene Pfade und O ist A. O ist unter einem Basispfad
-/// die Form, die eine Prüfung nur auf Rechner und `/pluginfile.php/` sammelt.
-List<String> _fremd(String b) =>
-    ['X', 'H', 'Port', 'Schema falsch', 'Benutzerkennung', if (b.isNotEmpty) ...['F', 'S', 'O']];
 
 /// Ein Zugang, der Seiten aus [seiten] liefert (Moodle-Pfad samt Query ->
 /// Inhalt, sonst 404) und jede Anfrage als ganze Adresse mitschreibt. Er
@@ -404,30 +376,11 @@ final Map<(String, String), ({int anzahl, String grund})> _gepruefteSenken = {
 /// [nurCode]) der erste Positionsparameter, wie er im Quelltext steht, mit
 /// zusammengezogenem Leerraum, und seine Zeile. Ohne Positionsparameter (kein
 /// Argument oder nur benannte) kein Eintrag.
-List<({int zeile, String argument})> _leseAufrufe(String quelltext) {
-  final code = nurCode(quelltext);
-  final aus = <({int zeile, String argument})>[];
-  for (final m in RegExp(r'\.lesen\(').allMatches(code)) {
-    var tiefe = 0;
-    var i = m.end;
-    while (i < code.length) {
-      final c = code[i];
-      if (c == '(' || c == '[' || c == '{') {
-        tiefe++;
-      } else if (c == ')' || c == ']' || c == '}') {
-        if (tiefe == 0) break;
-        tiefe--;
-      } else if (c == ',' && tiefe == 0) {
-        break;
-      }
-      i++;
-    }
-    final argument = quelltext.substring(m.end, i).replaceAll(RegExp(r'\s+'), ' ').trim();
-    if (argument.isEmpty || RegExp(r'^[A-Za-z_]\w*\s*:').hasMatch(argument)) continue;
-    aus.add((zeile: '\n'.allMatches(code.substring(0, m.start)).length + 1, argument: argument));
-  }
-  return aus;
-}
+List<({int zeile, String argument})> _leseAufrufe(String quelltext) => [
+      for (final a in aufrufe(quelltext, RegExp(r'\.lesen\(')))
+        if (a.argumente.isNotEmpty && !RegExp(r'^[A-Za-z_]\w*\s*:').hasMatch(a.argumente.first.text))
+          (zeile: a.zeile, argument: a.argumente.first.text),
+    ];
 
 /// Ein fester Moodle-Pfad: eine Zeichenkette, die mit „/" beginnt.
 bool _fest(String argument) => argument.startsWith("'/") || argument.startsWith('"/');
@@ -435,7 +388,7 @@ bool _fest(String argument) => argument.startsWith("'/") || argument.startsWith(
 void main() {
   for (final b in basispfade) {
     group(unterBasispfad(b), () {
-      final i = _instanz(b);
+      final i = instanzUnter(b);
 
       group('Sicherung', () {
         Future<(Vorgaenge, Vorgang)> vorgang(SicherungStand stand) async {
@@ -503,7 +456,7 @@ void main() {
 
       group('linkPfad', () {
         final r = _antwort(i, _exportZiel, '');
-        final f = _formen(b, _export);
+        final f = adressformen(b, _export);
 
         test('A, W, G, Schema groß, Standardport und Anker geben den Moodle-Pfad', () {
           for (final form in ['A', 'W', 'G', 'Schema groß', 'Standardport', 'Anker']) {
@@ -517,7 +470,7 @@ void main() {
         });
 
         test('Fremdes wird gesperrt: X, H, Port, Schema, Benutzerkennung, unter /schule auch F und S', () {
-          for (final form in _fremd(b)) {
+          for (final form in fremdeFormen(b)) {
             expect(() => linkPfad(r, f[form]!), _gesperrt, reason: form);
           }
           if (b.isEmpty) {
@@ -562,7 +515,7 @@ void main() {
       });
 
       group('exportieren', () {
-        final f = _formen(b, _export);
+        final f = adressformen(b, _export);
         final kategorie = Kategorie(_kategorie, 'ZZ Kategorie', 1, 0);
 
         test('Link in A, W, G und R wird als Moodle-Pfad gelesen, nie unter /schule/schule', () async {
@@ -591,7 +544,7 @@ void main() {
         });
 
         test('fremder Link wird gesperrt, danach wird nichts gelesen', () async {
-          for (final form in [..._fremd(b), 'R..']) {
+          for (final form in [...fremdeFormen(b), 'R..']) {
             final moodle = _exportZugang(i, form == 'R..' ? _exportRPunkte : f[form]!);
             await expectLater(exportieren(moodle, _sammlung, kategorie), _gesperrt, reason: form);
             expect(moodle.gelesen, [i.absolut(_exportSeite)], reason: form);
@@ -631,7 +584,7 @@ void main() {
       });
 
       group('Einzelexport', () {
-        final f = _formen(b, _export);
+        final f = adressformen(b, _export);
 
         test('Link in A, W und G wird gelesen, frage.xml entsteht', () async {
           for (final form in ['A', 'W', 'G']) {
@@ -648,7 +601,7 @@ void main() {
         });
 
         test('fremder Link: Hinweis nennt die Sperre, die Frage wird trotzdem gelesen', () async {
-          for (final form in [..._fremd(b), 'R..']) {
+          for (final form in [...fremdeFormen(b), 'R..']) {
             final ordner = Directory.systemTemp.createTempSync('moocp_322_');
             addTearDown(() => ordner.deleteSync(recursive: true));
             final moodle = _einzelZugang(i, form == 'R..' ? _exportRPunkte : f[form]!);
@@ -664,7 +617,7 @@ void main() {
       });
 
       group('frageExport', () {
-        final f = _formen(b, _export);
+        final f = adressformen(b, _export);
 
         test('Link in A, W und G wird gelesen', () async {
           for (final form in ['A', 'W', 'G']) {
@@ -676,7 +629,7 @@ void main() {
         });
 
         test('fremder Link wirft AnfrageGesperrt, kein weiterer Dateiabruf', () async {
-          for (final form in [..._fremd(b), 'R..']) {
+          for (final form in [...fremdeFormen(b), 'R..']) {
             final moodle = _einzelZugang(i, form == 'R..' ? _exportRPunkte : f[form]!);
             await expectLater(frageExport(moodle, _sammlung, _frage), _gesperrt, reason: form);
             expect(moodle.gelesen, [i.absolut(_exportone)], reason: form);
@@ -700,7 +653,7 @@ void main() {
         }
 
         test('Wurzel-Liste: url in A, W und G wird gelesen und liegt in bereiche/', () async {
-          final f = _formen(b, _dateiA);
+          final f = adressformen(b, _dateiA);
           for (final form in ['A', 'W', 'G']) {
             final (g, moodle) = await lesen([_datei('a.txt', f[form]!)]);
             final bereich = g.bereiche.single;
@@ -729,11 +682,11 @@ void main() {
         });
 
         test('Wurzel-Liste: fremde url steht in nichtGelesen, die übrigen Dateien werden gelesen', () async {
-          final fremd = _formen(b, _dateiFremd);
-          for (final form in _fremd(b)) {
+          final fremd = adressformen(b, _dateiFremd);
+          for (final form in fremdeFormen(b)) {
             final (g, moodle) = await lesen([
               _datei('fremd.txt', fremd[form]!),
-              _datei('gut.txt', '$_rechner$b$_dateiGut'),
+              _datei('gut.txt', '$rechner$b$_dateiGut'),
             ]);
             final bereich = g.bereiche.single;
             expect(bereich.nichtGelesen, hasLength(1), reason: form);
@@ -744,7 +697,7 @@ void main() {
         });
 
         test('Unterordner: url in A und W wird gelesen', () async {
-          final f = _formen(b, _dateiB);
+          final f = adressformen(b, _dateiB);
           for (final form in ['A', 'W']) {
             final (g, moodle) = await lesen([_unterordner], unter: [_datei('b.txt', f[form]!, ordner: '/sub/')]);
             final bereich = g.bereiche.single;
@@ -765,11 +718,11 @@ void main() {
         });
 
         test('Unterordner: fremde url steht in nichtGelesen, der Lauf geht weiter', () async {
-          final fremd = _formen(b, _dateiSubFremd);
-          for (final form in _fremd(b)) {
+          final fremd = adressformen(b, _dateiSubFremd);
+          for (final form in fremdeFormen(b)) {
             final (g, moodle) = await lesen([_unterordner], unter: [
               _datei('fremd.txt', fremd[form]!, ordner: '/sub/'),
-              _datei('gut.txt', '$_rechner$b$_dateiSubGut', ordner: '/sub/'),
+              _datei('gut.txt', '$rechner$b$_dateiSubGut', ordner: '/sub/'),
             ]);
             final bereich = g.bereiche.single;
             expect(bereich.nichtGelesen, hasLength(1), reason: form);
@@ -797,7 +750,7 @@ void main() {
             '<p><img src="$bild" alt="Skizze" class="img-fluid"> <a href="$blatt">Blatt</a></p>';
 
         test('Bild und Link in A, W und G werden mit dem Moodle-Pfad gelesen', () async {
-          final bild = _formen(b, _bild), blatt = _formen(b, _blatt);
+          final bild = adressformen(b, _bild), blatt = adressformen(b, _blatt);
           for (final form in ['A', 'W', 'G']) {
             final (g, moodle) = await lesen(text(bild[form]!, blatt[form]!));
             expect(g.fehlend, isEmpty, reason: form);
@@ -807,8 +760,8 @@ void main() {
         });
 
         test('Fremdes wird nicht gesammelt und nie gelesen', () async {
-          final bild = _formen(b, _bild), blatt = _formen(b, _blatt);
-          for (final form in _fremd(b)) {
+          final bild = adressformen(b, _bild), blatt = adressformen(b, _blatt);
+          for (final form in fremdeFormen(b)) {
             final (g, moodle) = await lesen(text(bild[form]!, blatt[form]!));
             expect(g.fehlend, isEmpty, reason: form);
             expect(g.dateien, isEmpty, reason: form);
@@ -817,25 +770,24 @@ void main() {
         });
 
         test('A und W derselben Datei bleiben unter ihrer rohen Adresse zugeordnet', () async {
-          final bild = _formen(b, _bild);
+          final bild = adressformen(b, _bild);
           // W zuerst: Es bekommt den Namen bild.png, A danach bild-2.png.
           final (g, moodle) = await lesen('<p><img src="${bild['W']}" alt="Form W" class="img-fluid">'
               '<img src="${bild['A']}" alt="Form A" class="img-fluid"></p>');
           expect(g.fehlend, isEmpty);
           expect(g.dateien.map((d) => d.name), ['bild.png', 'bild-2.png']);
           expect(moodle.gelesen, [i.absolut(_cmSeite), i.absolut(_bild), i.absolut(_bild)]);
-          if (b.isEmpty) {
-            // Die Auswertung schlägt den lokalen Namen unter der rohen Adresse
-            // nach. Unter einem Basispfad erkennt sie eine Datei der Instanz
-            // erst mit PR 2b; geprüft wird die Zuordnung deshalb auf der Wurzel.
-            final a = g.auswertungen.single.bilder.where((e) => e.alt == 'Form A').single;
-            expect(a.quelle, 'bild-2.png');
+          // Die Auswertung schlägt den lokalen Namen unter der rohen Adresse nach.
+          for (final (form, name) in [('Form W', 'bild.png'), ('Form A', 'bild-2.png')]) {
+            final bild = g.auswertungen.single.bilder.where((e) => e.alt == form).single;
+            expect(bild.lokal, isTrue, reason: form);
+            expect(bild.quelle, name, reason: form);
           }
         });
       });
 
       group('kurs_hinweise', () {
-        final f = _formen(b, _claude);
+        final f = adressformen(b, _claude);
 
         test('Reine Anker lösen keinen zweiten GET auf das CLAUDE-Formular aus', () async {
           for (final anker in ['#', '#abschnitt']) {
@@ -860,7 +812,7 @@ void main() {
         });
 
         test('fremde url: kurs_hinweise bricht mit AnfrageGesperrt ab, kein weiterer Dateiabruf', () async {
-          for (final form in _fremd(b)) {
+          for (final form in fremdeFormen(b)) {
             final moodle = _claudeZugang(i, f[form]!);
             await expectLater(kursHinweise(moodle, 12), _gesperrt, reason: form);
             expect(moodle.gelesen, [i.absolut(_claudeSeite)], reason: form);
@@ -868,7 +820,7 @@ void main() {
         });
 
         test('claudeMitreiten macht aus der Sperre eine Zeile', () async {
-          for (final form in _fremd(b)) {
+          for (final form in fremdeFormen(b)) {
             final moodle = _claudeZugang(i, f[form]!);
             final zeile = await claudeMitreiten(moodle, kursAuswerten(12, _kurszustand));
             expect(zeile, contains('ließ sich nicht lesen (Gesperrt:'), reason: form);
@@ -920,8 +872,8 @@ void main() {
 
         test('Wurzel-Liste, fremde url: nicht abgerufen, ohne Status behalten, Prüfung nicht vollständig',
             () async {
-          final fremd = _formen(b, _zFremd);
-          for (final form in _fremd(b)) {
+          final fremd = adressformen(b, _zFremd);
+          for (final form in fremdeFormen(b)) {
             final moodle = zugang([_datei('fremd.pdf', fremd[form]!)]);
             final z = await zielAufnahmeLesen(moodle, _zielCm);
             expect(z.fehler, isNull, reason: form);
@@ -938,11 +890,11 @@ void main() {
         });
 
         test('Wurzel-Liste mit zwei Dateien, eine fremd: nur diese fehlt, die andere wird abgerufen', () async {
-          final fremd = _formen(b, _zFremd);
-          for (final form in _fremd(b)) {
+          final fremd = adressformen(b, _zFremd);
+          for (final form in fremdeFormen(b)) {
             final moodle = zugang([
               _datei('fremd.pdf', fremd[form]!),
-              _datei('gut.pdf', '$_rechner$b$_zGut'),
+              _datei('gut.pdf', '$rechner$b$_zGut'),
             ]);
             final z = await zielAufnahmeLesen(moodle, _zielCm);
             expect(z.fehler, isNull, reason: form);
@@ -965,11 +917,11 @@ void main() {
         });
 
         test('Unterordner, fremde url: nicht abgerufen, ohne Status, der Lauf geht weiter', () async {
-          final fremd = _formen(b, _zSubFremd);
-          for (final form in _fremd(b)) {
+          final fremd = adressformen(b, _zSubFremd);
+          for (final form in fremdeFormen(b)) {
             final moodle = zugang([_unterordner], unter: [
               _datei('fremd.pdf', fremd[form]!, ordner: '/sub/'),
-              _datei('gut.pdf', '$_rechner$b$_zSubGut', ordner: '/sub/'),
+              _datei('gut.pdf', '$rechner$b$_zSubGut', ordner: '/sub/'),
             ]);
             final z = await zielAufnahmeLesen(moodle, _zielCm, unterordner: true);
             expect(z.fehler, isNull, reason: form);
@@ -1011,7 +963,7 @@ void main() {
 
         test('Wurzel-Liste: ein Ordner mit url wird nicht abgerufen', () async {
           final moodle = zugang([
-            {..._unterordner, 'url': '$_rechner$b$_zGut'},
+            {..._unterordner, 'url': '$rechner$b$_zGut'},
           ]);
           final z = await zielAufnahmeLesen(moodle, _zielCm);
           expect(z.fehler, isNull);
@@ -1020,7 +972,7 @@ void main() {
         });
 
         test('url in A und W: genau ein Abruf je Datei mit dem Moodle-Pfad', () async {
-          final gut = _formen(b, _zGut), sub = _formen(b, _zSubGut);
+          final gut = adressformen(b, _zGut), sub = adressformen(b, _zSubGut);
           for (final form in ['A', 'W']) {
             final moodle = zugang([_datei('gut.pdf', gut[form]!), _unterordner],
                 unter: [_datei('gut.pdf', sub[form]!, ordner: '/sub/')]);
@@ -1063,8 +1015,8 @@ void main() {
       test('Antwort ohne Instanz: gesperrt', () {
         // Absichtlich ohne instanz: Eine Antwort, die ihre Instanz nicht kennt,
         // bildet nichts ab.
-        final r = Antwort(200, Uri.parse('$_rechner$_exportZiel'), Uint8List(0), 'text/html');
-        expect(() => linkPfad(r, '$_rechner$_export'), _gesperrt);
+        final r = Antwort(200, Uri.parse('$rechner$_exportZiel'), Uint8List(0), 'text/html');
+        expect(() => linkPfad(r, '$rechner$_export'), _gesperrt);
       });
     });
 

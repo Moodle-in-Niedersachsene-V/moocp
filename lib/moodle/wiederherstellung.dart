@@ -36,6 +36,7 @@ import 'wiederherstellung_fragen.dart';
 import 'formular_schreiben.dart';
 import 'fragen.dart';
 import 'fragen_xml.dart';
+import 'instanzadresse.dart';
 import 'kurs.dart';
 import 'kurs_aendern.dart';
 import 'moodle_zugang.dart';
@@ -243,7 +244,7 @@ Future<String> wiederherstellen(
           'Die Übersicht vor dem Lauf wird im Vorgang festgehalten. Nicht rückgängig zu machen.',
     };
     final loeschGruppen =
-        zielweg.loescht ? loeschGruppenBauen(moodle.basis!, loeschListe, kurs!) : const <FreigabeLinkGruppe>[];
+        zielweg.loescht ? loeschGruppenBauen(moodle.instanz!, loeschListe, kurs!) : const <FreigabeLinkGruppe>[];
     final herkunft = await _herkunftZeilen(moodle, befund, sammlung);
     final ja = await freigaben.anfragen(FreigabeAnfrage(
       // Der Titel sagt, was mit dem Kurs geschieht: einfügen, ersetzen oder neu anlegen.
@@ -842,14 +843,14 @@ List<({String aktion, Felder felder, Set<String> ziele})> restoreFormulare(Antwo
 /// enthalten, oder moocp zeigt den Inhalt nicht), darunter der Rest. Jede Zeile
 /// ist ein Link zur Aktivität in Moodle. Nur Name, Art und Nummer, nichts
 /// Personenbezogenes (A1).
-List<FreigabeLinkGruppe> loeschGruppenBauen(Uri basis, List<LoeschAktivitaet> liste, int kurs) {
+List<FreigabeLinkGruppe> loeschGruppenBauen(Instanzadresse instanz, List<LoeschAktivitaet> liste, int kurs) {
   final auffaellig = <FreigabeLink>[];
   final uebrige = <FreigabeLink>[];
   for (final a in liste) {
     final h = loeschHinweis(a.modul);
     final zeile = FreigabeLink(
       '„${a.name}" (${typName(a.modul)})',
-      aktivitaetsAdresse(basis, a, kurs),
+      aktivitaetsAdresse(instanz, a, kurs),
       warnung: h.auffaellig ? h.text : null,
     );
     (h.auffaellig ? auffaellig : uebrige).add(zeile);

@@ -24,6 +24,7 @@
 - Bedienung: Scrollbare Bereiche in App und Installer zeigen ihre Bildlaufleisten dauerhaft an.
 
 ### 🐛 Fehlerbehebungen
+- Bildergalerien, Gruppenwahlen und Collabora: Voraussetzungen bestehender Aktivitäten lassen sich setzen, ändern und entfernen.
 - Linux: Unter GNOME mit Wayland zeigt die laufende App im Dock wieder das moocp-Symbol.
 - Bücher: In einem Buch mit verborgenen Kapiteln legt moocp kein Kapitel mehr an und löscht, verschiebt und ordnet keines. Verschieben gilt nur als bestätigt, wenn Reihenfolge und Ebenen stimmen.
 - Bücher: Hält der Schutzdienst das Anlegen an, führt die Übergabe sicher zum selbst angelegten Kapitel.

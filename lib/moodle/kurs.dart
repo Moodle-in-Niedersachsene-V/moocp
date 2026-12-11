@@ -147,6 +147,17 @@ class KursStruktur {
         ]
       ];
 
+  /// Die cmids, die eine Auswahl bringt: die genannten Aktivitäten und alles in
+  /// den genannten Abschnitten, bei einem Unterabschnitt samt seinem Inhalt.
+  Set<int> auswahlInhalt(Iterable<int> aktivitaeten, Iterable<int> abschnitte) => {
+        for (final cmid in aktivitaeten) ...[
+          cmid,
+          ...?nachId[nachCmid[cmid]?.unterabschnittId]?.aktivitaeten.map((a) => a.cmid),
+        ],
+        for (final id in abschnitte)
+          if (nachId[id] != null) ...inhalt(nachId[id]!).map((a) => a.cmid),
+      };
+
   /// Erreichbares, das nach Lösung, Erwartungshorizont oder Lehrermaterial
   /// klingt -- auch in einem Abschnitt mit solchem Namen.
   List<(KursAktivitaet, KursAbschnitt)> schutzBefunde() => [

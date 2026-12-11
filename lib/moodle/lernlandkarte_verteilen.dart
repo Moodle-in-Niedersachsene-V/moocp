@@ -99,12 +99,7 @@ Future<List<KartenQuelle>> kartenErfassen(
   final struktur = await kursLesen(moodle, kurs);
   final gewaehlt = ganzerKurs
       ? struktur.nachCmid.keys.toSet()
-      : {
-          ...aktivitaeten,
-          for (final id in abschnitte)
-            if (struktur.nachId[id] != null)
-              ...struktur.inhalt(struktur.nachId[id]!).map((a) => a.cmid),
-        };
+      : struktur.auswahlInhalt(aktivitaeten, abschnitte);
   final karten = <KartenQuelle>[];
   for (final cmid in gewaehlt.toList()..sort()) {
     final a = struktur.nachCmid[cmid];

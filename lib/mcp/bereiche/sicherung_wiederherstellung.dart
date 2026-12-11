@@ -326,8 +326,8 @@ void sicherungWiederherstellungRegistrieren(
         'Sichert mehrere Aktivitäten, Abschnitte oder den ganzen Kurs als eine Datei (.mbz) in den '
         'Sicherungsordner der App; die App wählt „ohne Nutzerdaten“ und prüft die heruntergeladene Datei danach '
         '(wie bei sichern_aktivitaet). Ohne aktivitaeten und abschnitte, mit ganzer_kurs=true: '
-        'der ganze Kurs. Mit Angaben und ganzer_kurs=true: der Kurs, eingeschränkt auf die Angaben. Namen und '
-        'Nummern müssen zusammenpassen. Vor dem Start fragt die App nach einer Freigabe, die alles Gewählte, '
+        'der ganze Kurs. Mit Angaben und ganzer_kurs=true: der Kurs, eingeschränkt auf die Angaben. Ein gewählter '
+        'Unterabschnitt kommt samt Inhalt mit. Namen und Nummern müssen zusammenpassen. Vor dem Start fragt die App nach einer Freigabe, die alles Gewählte, '
         'die Nutzerdaten, die fehlen, und die Datei zeigt. Nach einer Minute ist nur die normale Antwortfrist erreicht, '
         'kein Fehler und kein Abbruch. Die Arbeit läuft im Hintergrund weiter: sicherung_status mit derselben Nummer '
         'in Abständen bis zu 30 Minuten weiterfragen, den Auftrag nicht erneut senden.',
@@ -357,7 +357,8 @@ void sicherungWiederherstellungRegistrieren(
           },
           required: ['id', 'name'],
         ),
-        description: 'Die Abschnitte, die gesichert werden; ihre Aktivitäten kommen mit.',
+        description: 'Die Abschnitte, die gesichert werden; ihre Aktivitäten kommen mit, auch die in ihren '
+            'Unterabschnitten.',
       ),
       'ganzer_kurs': JsonSchema.boolean(
         description:

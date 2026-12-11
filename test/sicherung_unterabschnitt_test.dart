@@ -1,4 +1,4 @@
-// Offline prüfbar: sichern_auswahl in Abschnitten mit Unterabschnitten (#296, #333).
+// Offline prüfbar: sichern_auswahl in Abschnitten mit Unterabschnitten.
 // Die Feldreihenfolge der Auswahlseite folgt dem Quelltext des Sicherungsplans von
 // Moodle 4.5 und 5.1 (backup_plan_builder), nicht einer Messung: Unterabschnitt als
 // Aktivität, dann sein Abschnitt mit seinen Aktivitäten, dann ohne Trennfeld weiter
@@ -115,6 +115,11 @@ void main() {
     final ohne = [for (final x in seite()) if (!x.key.contains('_1203_')) x];
     final w = auswahlAufSeite(ohne, cmids: {}, abschnitte: {200}, gliederung: gliederungVon(kurs));
     expect(w.aktivitaeten, isNot(contains(1203)));
+  });
+
+  test('ein gewählter Unterabschnitt bringt seinen Inhalt auch für die Lernlandkarten', () {
+    expect(kurs.auswahlInhalt([1210], []), {1210, 1211, 1212});
+    expect(kurs.auswahlInhalt([1202], [260]), {1202, 1231});
   });
 
   test('Rahmen wird getrennt vom Gewählten genannt', () {

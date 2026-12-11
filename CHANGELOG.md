@@ -24,7 +24,7 @@
 - Bedienung: Scrollbare Bereiche in App und Installer zeigen ihre Bildlaufleisten dauerhaft an.
 
 ### 🐛 Fehlerbehebungen
-- Sichern und Übertragen: In Abschnitten mit Unterabschnitten bricht die Auswahl nicht mehr ab, weder für Aktivitäten dahinter noch für einen Unterabschnitt oder Aktivitäten darin; ein gewählter Unterabschnitt kommt samt Inhalt mit.
+- Sichern und Übertragen: Die Auswahl bricht in Abschnitten mit Unterabschnitten nicht mehr ab; ein gewählter Unterabschnitt kommt samt Inhalt mit.
 - Sichern: Fragensammlungen lassen sich sichern, allein oder in einer Auswahl, und Kurse mit Fragensammlung lassen sich wieder ganz sichern.
 - Linux: Unter GNOME mit Wayland zeigt die laufende App im Dock wieder das moocp-Symbol.
 - Bücher: In einem Buch mit verborgenen Kapiteln löscht moocp kein Kapitel mehr. Verschieben gilt nur als bestätigt, wenn Reihenfolge und Ebenen stimmen.

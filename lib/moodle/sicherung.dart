@@ -24,7 +24,8 @@
 // ab), ob der Kursweg ohne `cm` wie der Aktivitätsweg antwortet, die Stelle des
 // `_userinfo`-Felds je Abschnitt, ob versteckte oder gelöschte Aktivitäten auf
 // der Auswahlseite anders geführt werden als in `kursLesen`, der Dateiname einer
-// Kurssicherung, die Dauer (Zeitlimit der Anfrage eine Minute, danach zeigt
+// Kurssicherung, bei Unterabschnitten die Feldreihenfolge und die Rahmen (aus
+// dem Quelltext von Moodle, siehe `auswahlAufSeite`), die Dauer (Zeitlimit der Anfrage eine Minute, danach zeigt
 // `sicherung_status` den Stand) und eine Änderung im Kurs zwischen Schritt 2 und 4.
 // Nutzerdaten-Optionen: nur `users` und `enrolments` sind gemessen.
 
@@ -824,13 +825,10 @@ Future<String> auswahlSichern(
     for (final id in wahl.abschnitte.toList()..sort())
       if (k.nachId[id] != null) '„${k.nachId[id]!.titel}"',
   ];
-  // Was nur als Rahmen mitgeht (Moodle nimmt sonst das Gewählte nicht mit). Die
-  // übrigen Aktivitäten darin bleiben aus, das sagt die Freigabe.
+  // Abschnitte und Unterabschnitte, die nur als Rahmen mitgehen (Moodle nimmt
+  // sonst das Gewählte nicht mit). Ihre übrigen Aktivitäten bleiben aus, das
+  // sagt die Freigabe.
   final rahmen = wahl.rahmenAbschnitte.toList()..sort();
-  final rahmenAktivitaeten = [
-    for (final c in wahl.rahmenAktivitaeten.toList()..sort())
-      if (teile[c] != null) '„${teile[c]!.name}"',
-  ];
   final luecken = inhaltsLuecken(ausgewaehlt.map((a) => a.modul));
   final kursName = await kursname(moodle, kurs) ?? '';
   final ordner = p.join(vorgaenge.ordner, ziel);
@@ -852,9 +850,8 @@ Future<String> auswahlSichern(
         for (final id in rahmen)
           k.nachId[id] == null
               ? 'Abschnitt id $id (nicht auf der Kursseite) wird als Rahmen mitgesichert, ohne seine übrigen Aktivitäten'
-              : 'Abschnitt ${k.nachId[id]!.nummer} wird als Rahmen mitgesichert, ohne seine übrigen Aktivitäten',
-        if (rahmenAktivitaeten.isNotEmpty)
-          'Unterabschnitt ${rahmenAktivitaeten.join(', ')} wird als Rahmen mitgesichert, ohne seine übrigen Aktivitäten',
+              : '${k.nachId[id]!.istUnterabschnitt ? 'Unterabschnitt „${k.nachId[id]!.titel}"' : 'Abschnitt ${k.nachId[id]!.nummer}'} '
+                  'wird als Rahmen mitgesichert, ohne seine übrigen Aktivitäten',
         'Aktivitäten ($anzahl): ${ausgewaehlt.map((a) => '„${a.name}"').join(', ')}',
         if (art != AuswahlArt.ganzerKurs) 'Nicht enthalten: alle übrigen Abschnitte und Aktivitäten des Kurses',
         ..._nutzerdatenPunkte,

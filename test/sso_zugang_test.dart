@@ -39,7 +39,7 @@ void main() {
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     basis = Uri.parse('http://127.0.0.1:${server.port}');
     seite = vorlage();
-    server.listen((req) async {
+    Future<void> antworten(HttpRequest req) async {
       await req.drain<void>();
       // Die Anfragen des Sitzungswächters (sso_sitzung_test.dart) zählen hier nicht.
       if (req.uri.path != '/lib/ajax/service.php') anfragen.add('${req.method} ${req.uri}');
@@ -73,6 +73,16 @@ void main() {
           ..headers.set(HttpHeaders.locationHeader, '/login/index.php');
       }
       await r.close();
+    }
+
+    server.listen((req) async {
+      // tearDown schließt den Server hart; eine Anfrage des Sitzungswächters, die
+      // dann noch läuft, reißt hier ab. Das ist das Ende des Tests, kein Fehler.
+      try {
+        await antworten(req);
+      } on HttpException {
+        // Verbindung beim Schließen abgerissen.
+      }
     });
     protokoll = Protokoll();
     zugang = MoodleZugang.fuerTestOhneAnmeldung(protokoll, basis);

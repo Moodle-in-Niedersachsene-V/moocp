@@ -704,20 +704,27 @@ class MoodleZugang {
       'maxenrollments', 'showresults', 'publish', 'allowupdate', 'showunanswered',
       'onlyactive', 'limitanswers', 'sortgroupsby',
       'defaultgroupdescriptionstate', 'timerestrict', 'timeopen', 'timeclose',
-      'groupmode', 'groupingid', 'gruppenlimits'},
+      'groupmode', 'groupingid', 'gruppenlimits', 'availabilityconditionsjson'},
     'lightboxgallery': {'name', 'showdescription', 'perpage', 'captionfull',
-      'captionpos', 'sortby', 'autoresizegroup', 'resize', 'comments', 'ispublic', 'extinfo'},
+      'captionpos', 'sortby', 'autoresizegroup', 'resize', 'comments', 'ispublic', 'extinfo',
+      'availabilityconditionsjson'},
   };
 
-  /// Aktivitätstypen, bei denen `aendern` ausschließlich Gruppenmodus und
-  /// Gruppierung ändert -- keine Texte, Dateien oder anderen Einstellungen,
-  /// kein Anlegen. Ein Typ kommt erst hinein, wenn sein Formular so im
+  /// Aktivitätstypen, bei denen `aendern` ausschließlich Gruppenmodus,
+  /// Gruppierung und Voraussetzungen ändert -- keine Texte, Dateien oder
+  /// anderen Einstellungen, kein Anlegen. Ein Typ kommt erst hinein, wenn sein Formular so im
   /// Testkurs gemessen ist (E33). Die Positivliste und die Prüfungen in
   /// formular_schreiben.dart richten sich nach dieser einen Stelle.
   static const Set<String> nurGruppenModule = {'collabora'};
 
-  /// Die Felder, die bei [nurGruppenModule] geändert werden dürfen.
+  /// Die Gruppenfelder eines Aktivitätsformulars.
   static const List<String> gruppenFelder = ['groupmode', 'groupingid'];
+
+  /// Die Einstellungen, die bei [nurGruppenModule] geändert werden dürfen.
+  static const List<String> nurGruppenAenderbar = [
+    ...gruppenFelder,
+    'availabilityconditionsjson',
+  ];
 
   /// Module, die das allgemeine Werkzeug anlegen kann. Lernlandkarten
   /// verwenden ihr eigenes, separat geprüftes Änderungswerkzeug.

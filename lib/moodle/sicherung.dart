@@ -659,6 +659,24 @@ Gliederung gliederungVon(KursStruktur k) => (
       traeger: {for (final c in k.nachCmid.values) if (c.unterabschnittId != null) c.unterabschnittId!: c.cmid},
     );
 
+/// Die Meldung, wenn die Auswahlseite der Sicherung ([seite]) andere Aktivitäten
+/// führt als die Kursübersicht samt Fragensammlungen ([kurs]); `null`, wenn beide
+/// übereinstimmen. Sie nennt die abweichenden Nummern getrennt nach Herkunft, damit
+/// sich die Ursache ohne Raten finden lässt, und nur Nummern: Die Namen der Seite
+/// braucht dafür niemand.
+String? ganzerKursAbweichung({required Set<int> seite, required Set<int> kurs}) {
+  final nurSeite = seite.difference(kurs).toList()..sort();
+  final nurKurs = kurs.difference(seite).toList()..sort();
+  if (nurSeite.isEmpty && nurKurs.isEmpty) return null;
+  return [
+    'Die Auswahlseite nennt andere Aktivitäten als die Kursübersicht. Nichts gestartet.',
+    if (nurSeite.isNotEmpty) 'Nur auf der Auswahlseite: cmid ${nurSeite.join(', ')}.',
+    if (nurKurs.isNotEmpty) 'Nur in der Kursübersicht: cmid ${nurKurs.join(', ')}.',
+    'Nummern mit kurs_uebersicht und fragensammlungen prüfen, oder statt ganzer_kurs '
+        'die Abschnitte und Aktivitäten einzeln nennen.',
+  ].join(' ');
+}
+
 /// Der gemeinsame Teil nach der Prüfung: Freigabe in der App, dann Schritt 4
 /// starten und auf das Ergebnis warten. Ohne Freigabe nichts an Moodle.
 Future<String> _nachFreigabe(
@@ -788,9 +806,8 @@ Future<String> auswahlSichern(
     wahlCmids = genannteCmids;
     wahlAbschnitte = angegebeneAbschnitte;
   } else {
-    if (seiteCmids.length != teile.length || !seiteCmids.containsAll(teile.keys)) {
-      throw MoodleFehler('Die Auswahlseite nennt andere Aktivitäten als die Kursübersicht. Nichts gestartet.');
-    }
+    final abweichung = ganzerKursAbweichung(seite: seiteCmids, kurs: teile.keys.toSet());
+    if (abweichung != null) throw MoodleFehler(abweichung);
     wahlCmids = seiteCmids;
     wahlAbschnitte = seiteAbschnitte;
   }

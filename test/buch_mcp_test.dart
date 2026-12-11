@@ -291,6 +291,13 @@ void _anlegen() {
     expect(_doppel.kapitel[3], (id: 100, titel: 'ZZ Neu', unter: true, html: '<p>ZZ neuer Inhalt</p>'));
   });
 
+  test('Das erste Kapitel eines leeren Buchs', () async {
+    _doppel.kapitel.clear();
+    final a = await _stand.mitFreigabe('buchkapitel_anlegen', auftrag, ja: true);
+    expect(a.antwort, contains('verified: true'));
+    expect(_doppel.ids, [100]);
+  });
+
   test('Verborgenes Buch: auf Stufe „mittel" ohne Freigabe angelegt', () async {
     _doppel.aktivitaet(buchCmid, 'book', buchName);
     final antwort = await _stand.ohneFreigabe('buchkapitel_anlegen', auftrag);
@@ -313,6 +320,36 @@ void _anlegen() {
         'Kapitel, hinter dem eingefügt wird, umbenannt',
         () => _abbruch('buchkapitel_anlegen', {...auftrag, 'nach_kapitel_id': 13},
             () => _doppel.umbenennenKapitel(13, 'ZZ Von Hand')));
+  });
+
+  _verborgeneKapitel('buchkapitel_anlegen', auftrag);
+}
+
+/// Die Druckansicht lässt verborgene Kapitel aus, die Positionen aus ihr
+/// stimmen dann nicht: Abbruch, bevor gefragt oder geschrieben wird.
+void _verborgeneKapitel(String werkzeug, Map<String, Object?> auftrag) {
+  for (final id in [12, 15]) {
+    test('Verborgenes Kapitel $id: nichts wird gefragt oder geschrieben', () async {
+      _doppel.verborgeneKapitel.add(id);
+      final antwort = await _stand.ohneFreigabe(werkzeug, auftrag);
+      expect(antwort, contains('vollständige Kapitelliste'));
+      expect(_doppel.schreibversuche, isEmpty);
+      expect(_stand.sperren, isEmpty);
+    });
+  }
+
+  test('Kapitel während der Freigabe verborgen: Abbruch vor dem Schreiben',
+      () => _abbruch(werkzeug, auftrag, () => _doppel.verborgeneKapitel.add(12)));
+
+  test('Kapitel beim Schreiben verborgen: nicht verified', () async {
+    final liste = _doppel.seiten[_druckansicht]!;
+    _doppel.seiten[_druckansicht] = (q) {
+      if (_doppel.schreibversuche.isNotEmpty) _doppel.verborgeneKapitel.add(12);
+      return liste(q);
+    };
+    final a = await _stand.mitFreigabe(werkzeug, auftrag, ja: true);
+    expect(_doppel.schreibversuche, isNotEmpty);
+    expect(a.antwort, isNot(contains('verified: true')));
   });
 }
 
@@ -467,6 +504,8 @@ void _verschieben() {
         a.antwort, [AktionsStatus.ausgefuehrt, AktionsStatus.unklar, AktionsStatus.nichtVersucht]);
     expect(_stand.sperren, hasLength(1));
   });
+
+  _verborgeneKapitel('buchkapitel_verschieben', auftrag);
 }
 
 /// Jede der [anzahl] Zeilen „Aktion `n`: …" in [antwort] nennt [titel].
@@ -552,4 +591,6 @@ void _ordnen() {
     _erwarteKapitelJeAktion(a.antwort, 'ZZ Vier', 3);
     expect(_stand.sperren, hasLength(1));
   });
+
+  _verborgeneKapitel('buch_ordnen', auftrag);
 }

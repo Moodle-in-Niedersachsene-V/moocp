@@ -573,8 +573,13 @@ Future<String> aktivitaetSichern(
         'ohne Laufwerk und ohne Sonderzeichen.');
   }
   final k = await kursLesen(moodle, kurs);
-  final a = k.nachCmid[cmid];
-  if (a == null) throw MoodleFehler('cmid $cmid gibt es in Kurs $kurs nicht. Nummer prüfen (kurs_uebersicht).');
+  // Eine Fragensammlung steht nicht in der Kursstruktur; erst dann die Sammlungen lesen.
+  final a = k.nachCmid.containsKey(cmid)
+      ? sicherbareAktivitaeten(k, const [])[cmid]
+      : sicherbareAktivitaeten(k, await fragensammlungenLesen(moodle, kurs))[cmid];
+  if (a == null) {
+    throw MoodleFehler('cmid $cmid gibt es in Kurs $kurs nicht. Nummer prüfen (kurs_uebersicht, fragensammlungen).');
+  }
   nameBestaetigen(name, a.name, 'cmid $cmid');
 
   // Schritt 1: Nutzerdaten aus, weiter.
@@ -630,6 +635,21 @@ Future<String> aktivitaetSichern(
         'Datei: Sicherungsordner der App${ziel.isEmpty ? '' : '/$ziel'}, Name $dateiName',
       ]);
 }
+
+/// Was sich in Kurs [k] sichern lässt, nach cmid: jede Aktivität der Kursstruktur
+/// und jede geteilte Fragensammlung aus [sammlungen] (Modul `qbank`).
+/// `core_courseformat_get_state` führt Fragensammlungen nicht ([Fragensammlung]),
+/// die Auswahlseite der Sicherung schon: Ohne sie ließe sich eine Sammlung nicht
+/// sichern, und der Abgleich „ganzer Kurs" bräche in jedem Kurs mit Sammlung ab.
+/// Gemessen: Die Auswahlseite führt die Sammlungen in einem eigenen Abschnitt, der
+/// nicht auf der Kursseite steht; eine Sammlung lässt sich allein (`&cm=`) und mit
+/// dem ganzen Kurs sichern, und das Archiv enthält sie als Aktivität `qbank`.
+/// Die eigene Sammlung eines Tests ist keine Aktivität; sie geht mit dem Test.
+Map<int, ({String modul, String name})> sicherbareAktivitaeten(KursStruktur k, List<Fragensammlung> sammlungen) => {
+      for (final s in sammlungen)
+        if (s.geteilt) s.cmid: (modul: 'qbank', name: s.name),
+      for (final c in k.nachCmid.values) c.cmid: (modul: c.modul, name: c.name),
+    };
 
 /// Der gemeinsame Teil nach der Prüfung: Freigabe in der App, dann Schritt 4
 /// starten und auf das Ergebnis warten. Ohne Freigabe nichts an Moodle.
@@ -709,9 +729,16 @@ Future<String> auswahlSichern(
   // Namen prüfen, bevor etwas bei Moodle geschieht.
   final k = await kursLesen(moodle, kurs);
   nameBestaetigen(name, await kursname(moodle, kurs) ?? '', 'Kurs $kurs');
+  // Die Fragensammlungen nur lesen, wenn es auf sie ankommt: beim ganzen Kurs
+  // (die Auswahlseite führt sie) und bei einer Nummer, die die Kursstruktur nicht kennt.
+  final mitSammlungen = ganzerKurs || aktivitaeten.any((a) => !k.nachCmid.containsKey(a.cmid));
+  final teile = sicherbareAktivitaeten(k, mitSammlungen ? await fragensammlungenLesen(moodle, kurs) : const []);
   for (final a in aktivitaeten) {
-    final x = k.nachCmid[a.cmid];
-    if (x == null) throw MoodleFehler('cmid ${a.cmid} gibt es in Kurs $kurs nicht. Nummer prüfen (kurs_uebersicht).');
+    final x = teile[a.cmid];
+    if (x == null) {
+      throw MoodleFehler(
+          'cmid ${a.cmid} gibt es in Kurs $kurs nicht. Nummer prüfen (kurs_uebersicht, fragensammlungen).');
+    }
     nameBestaetigen(a.name, x.name, 'cmid ${a.cmid}');
   }
   for (final s in abschnitte) {
@@ -753,7 +780,7 @@ Future<String> auswahlSichern(
     wahlCmids = genannteCmids;
     wahlAbschnitte = angegebeneAbschnitte;
   } else {
-    if (seiteCmids.length != k.nachCmid.length || !seiteCmids.containsAll(k.nachCmid.keys)) {
+    if (seiteCmids.length != teile.length || !seiteCmids.containsAll(teile.keys)) {
       throw MoodleFehler('Die Auswahlseite nennt andere Aktivitäten als die Kursübersicht. Nichts gestartet.');
     }
     wahlCmids = seiteCmids;
@@ -778,10 +805,10 @@ Future<String> auswahlSichern(
     throw MoodleFehler('Moodle nennt auf der Bestätigungsseite Nummer, Kontext oder Dateinamen nicht. Nichts gestartet.');
   }
 
-  // Was ausgewählt ist, für die Freigabe: Namen aus der Kursübersicht.
+  // Was ausgewählt ist, für die Freigabe: Namen aus der Kursübersicht und den Fragensammlungen.
   final ausgewaehlt = [
     for (final c in wahlCmids.toList()..sort())
-      if (k.nachCmid[c] != null) k.nachCmid[c]!,
+      if (teile[c] != null) teile[c]!,
   ];
   final abschnittNamen = [
     for (final id in wahlAbschnitte.toList()..sort())
@@ -812,7 +839,9 @@ Future<String> auswahlSichern(
         'Sicherung (${art.text}) von Kurs $kurs „$kursName"',
         if (abschnittNamen.isNotEmpty) 'Abschnitte: ${abschnittNamen.join(', ')}',
         for (final id in rahmen)
-          'Abschnitt ${k.nachId[id]?.nummer ?? id} wird als Rahmen mitgesichert, ohne seine übrigen Aktivitäten',
+          k.nachId[id] == null
+              ? 'Abschnitt id $id (nicht auf der Kursseite) wird als Rahmen mitgesichert, ohne seine übrigen Aktivitäten'
+              : 'Abschnitt ${k.nachId[id]!.nummer} wird als Rahmen mitgesichert, ohne seine übrigen Aktivitäten',
         'Aktivitäten ($anzahl): ${ausgewaehlt.map((a) => '„${a.name}"').join(', ')}',
         if (art != AuswahlArt.ganzerKurs) 'Nicht enthalten: alle übrigen Abschnitte und Aktivitäten des Kurses',
         ..._nutzerdatenPunkte,

@@ -51,6 +51,7 @@ import 'kurs.dart';
 import 'kurs_aendern.dart' show einrueckungPruefen, einrueckungSetzen;
 import 'lernlandkarte_entwurf.dart';
 import 'moodle_zugang.dart';
+import 'schreiben.dart';
 import 'stack_skripte.dart';
 import 'schreibdatensatz.dart';
 export 'schreibdatensatz.dart' show normalisiert;
@@ -1909,6 +1910,127 @@ void _pruefeAenderungsStand(Formular f, Aenderung a) {
   }
 }
 
+Future<(Formular, List<Gesetzt>)> _formularFuerAenderungPruefen(
+  MoodleZugang moodle,
+  Aenderung a,
+) async {
+  // Vor dem Formular: Hält ein Schutzdienst dessen Abruf an, ist vor der Übergabe geprüft.
+  await _pruefeNeuesteVersion(moodle, a.ziel, a.vorab);
+  final f = await formularHolen(moodle, a.ziel.adresse);
+  _pruefeAenderungsStand(f, a);
+  final gesetzt = einstellungenSetzen(f.form, f.felder, a.einstellungen);
+  // Nach der Mutation: der Name ist jetzt auf eine ID aufgelöst; passt sie nicht zur geplanten, wird nichts gespeichert.
+  if (a.gruppenWahl.entries.any((e) => wertIn(f.felder, e.key) != e.value)) {
+    throw MoodleFehler('${typName(a.vorab.modul)}: Die freigegebene Gruppenwahl hat sich seit der Freigabe geändert. Nichts gespeichert; neu lesen und planen.');
+  }
+  if (a.vorab.modul == 'choicegroup' && !_gleicheWerte(a.wahlSoll, _wahlgruppen(f.felder))) {
+    throw MoodleFehler('Gruppenwahl: Die freigegebenen Gruppenlimits passen nicht mehr zu den Gruppen. Nichts gespeichert; neu lesen und planen.');
+  }
+  return (f, gesetzt);
+}
+
+Map<String, String> _nachherStand(
+  Aenderung a,
+  Map<String, String> geschrieben,
+  List<Gesetzt> gesetzt,
+) {
+  final nachher = {...schreibStand(a.stand)};
+  for (final e in geschrieben.entries) {
+    nachher['text:${e.key}.html'] = schreibPruefsumme(normalisiert(e.value));
+  }
+  nachher.removeWhere((k, _) => k.startsWith('datei:dateien/'));
+  for (final e in a.dateien.entries) {
+    nachher['datei:dateien/${e.key}'] = sha256.convert(e.value).toString();
+  }
+  for (final b in a.bereiche) {
+    nachher.removeWhere((k, _) => k.startsWith('datei:bereiche/${b.feld}/'));
+    for (final e in b.lokal.entries) {
+      final pfad = e.key.split('/').where((s) => s.isNotEmpty).join('/');
+      nachher['datei:bereiche/${b.feld}/$pfad'] = sha256.convert(e.value).toString();
+    }
+  }
+  for (final e in gesetzt) {
+    nachher['einstellung:${e.schluessel}'] = schreibPruefsumme(e.auswahlwert ?? e.nachher);
+  }
+  return nachher;
+}
+
+Future<Probe> _rueckleseProbe(
+  Aenderung a,
+  FormularGelesen g, {
+  required Map<String, String> felder,
+  required List<Gesetzt> gesetzt,
+  required int? neueId,
+}) async {
+  final probe = await zuruecklesen(
+    g,
+    felder: felder,
+    dateien: a.dateien,
+    bereiche: {for (final b in a.bereiche) b.feld: b.lokal},
+    einstellungen: gesetzt,
+    // Der Name ist immer zu prüfen: Wer unverändert neu speichert, hat sonst
+    // nichts, was die Probe vergleicht, und „verified: true" hieße 0 von 0.
+    // Nicht, wenn Einstellungen gesetzt sind -- eine davon kann der Name sein.
+    name: a.einstellungen.isEmpty ? a.vorab.name : null,
+  );
+  // Ohne neue Version läse die Probe die alte und fände dort den alten Stand.
+  if (a.ziel.art == Zielart.frage) {
+    probe.pruefe(neueId != null, 'neue Version der Frage (lastchanged fehlt)');
+  }
+  if (a.gruppenWahl.isNotEmpty) {
+    final rueckForm = _gespeichertesFormular(p.join(g.ordner, '.stand'));
+    final rueckWerte = rueckForm == null ? <MapEntry<String, String>>[] : formularFelder(rueckForm);
+    probe.pruefe(
+        g.modul == a.vorab.modul &&
+            g.kurs == a.vorab.kurs &&
+            (a.einstellungen.containsKey('name') || g.name == a.vorab.name),
+        '${typName(a.vorab.modul)}: Aktivitätsart, Kurs und Name');
+    for (final e in a.gruppenWahl.entries) {
+      probe.pruefe(
+          rueckForm != null && wertIn(rueckWerte, e.key) == e.value,
+          '${typName(a.vorab.modul)}: exakter Wert ${e.key}');
+    }
+    // Alles andere muss unverändert sein; gesetzte Voraussetzungen prüft die Probe oben.
+    final anders = MoodleZugang.nurGruppenModule.contains(a.vorab.modul)
+        ? uebrigeFelderAbweichung(a.vorab.felder, rueckWerte)
+            .where((k) => !a.einstellungen.containsKey(k))
+            .toList()
+        : <String>[];
+    probe.pruefe(
+        anders.isEmpty,
+        '${typName(a.vorab.modul)}: übrige Felder unverändert${anders.isEmpty ? '' : ' (abweichend: ${anders.join(', ')})'}');
+  }
+  if (MoodleZugang.optionsModule.containsKey(a.vorab.modul)) {
+    final rueckForm = _gespeichertesFormular(p.join(g.ordner, '.stand'));
+    final anders = rueckForm == null
+        ? ['Formular fehlt']
+        : uebrigeFelderAbweichung(a.vorab.felder, formularFelder(rueckForm))
+            .where((k) =>
+                !a.einstellungen.keys.any((e) => k == e || k.startsWith('$e[')) &&
+                !a.zuSchreiben.any((e) => k.startsWith('$e[')) &&
+                // Gesetzte Limits prüft die Gruppenwahl-Probe unten exakt.
+                !(a.einstellungen.containsKey(gruppenlimitsSchluessel) &&
+                    RegExp(r'^group_\d+_limit$').hasMatch(k)))
+            .toList();
+    probe.pruefe(
+        g.modul == a.vorab.modul && g.kurs == a.vorab.kurs,
+        'Aktivitätsart und Kurs unverändert');
+    probe.pruefe(
+        anders.isEmpty,
+        'übrige Felder unverändert${anders.isEmpty ? '' : ' (abweichend: ${anders.join(', ')})'}');
+  }
+  if (a.vorab.modul == 'choicegroup') {
+    final rueckForm = _gespeichertesFormular(p.join(g.ordner, '.stand'));
+    probe.pruefe(
+        rueckForm != null &&
+            _gleicheWerte(a.wahlSoll, _wahlgruppen(formularFelder(rueckForm))),
+        a.einstellungen.containsKey(gruppenlimitsSchluessel)
+            ? 'Gruppenauswahl unverändert, Gruppenlimits wie verlangt'
+            : 'Gruppenauswahl und Gruppenlimits unverändert');
+  }
+  return probe;
+}
+
 Future<(String, bool)> _schreibenMitProbe(
   MoodleZugang moodle,
   Aenderung a,
@@ -1916,18 +2038,7 @@ Future<(String, bool)> _schreibenMitProbe(
   Schreibdatensatz vorgang,
 ) async {
   Future<(Map<String, String>, List<Gesetzt>, Antwort)> schreiben() async {
-    // Vor dem Formular: Hält ein Schutzdienst dessen Abruf an, ist vor der Übergabe geprüft.
-    await _pruefeNeuesteVersion(moodle, a.ziel, a.vorab);
-    final f = await formularHolen(moodle, a.ziel.adresse);
-    _pruefeAenderungsStand(f, a);
-    final gesetzt = einstellungenSetzen(f.form, f.felder, a.einstellungen);
-    // Nach der Mutation: der Name ist jetzt auf eine ID aufgelöst; passt sie nicht zur geplanten, wird nichts gespeichert.
-    if (a.gruppenWahl.entries.any((e) => wertIn(f.felder, e.key) != e.value)) {
-      throw MoodleFehler('${typName(a.vorab.modul)}: Die freigegebene Gruppenwahl hat sich seit der Freigabe geändert. Nichts gespeichert; neu lesen und planen.');
-    }
-    if (a.vorab.modul == 'choicegroup' && !_gleicheWerte(a.wahlSoll, _wahlgruppen(f.felder))) {
-      throw MoodleFehler('Gruppenwahl: Die freigegebenen Gruppenlimits passen nicht mehr zu den Gruppen. Nichts gespeichert; neu lesen und planen.');
-    }
+    final (f, gesetzt) = await _formularFuerAenderungPruefen(moodle, a);
     final geschrieben = <String, String>{};
     for (final k in a.zuSchreiben) {
       geschrieben[k] = await feldSetzen(moodle, f, k, a.lokal[k]!, a.quelle, {
@@ -1939,24 +2050,7 @@ Future<(String, bool)> _schreibenMitProbe(
       await bereichSetzen(moodle, f, b);
     }
     final vorher = schreibStand(a.stand);
-    final nachher = {...vorher};
-    for (final e in geschrieben.entries) {
-      nachher['text:${e.key}.html'] = schreibPruefsumme(normalisiert(e.value));
-    }
-    nachher.removeWhere((k, _) => k.startsWith('datei:dateien/'));
-    for (final e in a.dateien.entries) {
-      nachher['datei:dateien/${e.key}'] = sha256.convert(e.value).toString();
-    }
-    for (final b in a.bereiche) {
-      nachher.removeWhere((k, _) => k.startsWith('datei:bereiche/${b.feld}/'));
-      for (final e in b.lokal.entries) {
-        final pfad = e.key.split('/').where((s) => s.isNotEmpty).join('/');
-        nachher['datei:bereiche/${b.feld}/$pfad'] = sha256.convert(e.value).toString();
-      }
-    }
-    for (final e in gesetzt) {
-      nachher['einstellung:${e.schluessel}'] = schreibPruefsumme(e.auswahlwert ?? e.nachher);
-    }
+    final nachher = _nachherStand(a, geschrieben, gesetzt);
     vorgang.beginnen(vorher, nachher);
     final Antwort antwort;
     try {
@@ -2005,59 +2099,13 @@ Future<(String, bool)> _schreibenMitProbe(
     if (neueId != null) zurueck = Formularziel.frage(a.ziel.cmid!, neueId);
   }
   final g = await formularLesenOhneSperre(moodle, zurueck, arbeitsordner);
-  final probe = await zuruecklesen(
+  final probe = await _rueckleseProbe(
+    a,
     g,
     felder: geschrieben,
-    dateien: a.dateien,
-    bereiche: {for (final b in a.bereiche) b.feld: b.lokal},
-    einstellungen: gesetzt,
-    // Der Name ist immer zu prüfen: Wer unverändert neu speichert, hat sonst
-    // nichts, was die Probe vergleicht, und „verified: true" hieße 0 von 0.
-    // Nicht, wenn Einstellungen gesetzt sind -- eine davon kann der Name sein.
-    name: a.einstellungen.isEmpty ? a.vorab.name : null,
+    gesetzt: gesetzt,
+    neueId: neueId,
   );
-  // Ohne neue Version läse die Probe die alte und fände dort den alten Stand.
-  if (a.ziel.art == Zielart.frage) {
-    probe.pruefe(neueId != null, 'neue Version der Frage (lastchanged fehlt)');
-  }
-  if (a.gruppenWahl.isNotEmpty) {
-    final rueckForm = _gespeichertesFormular(p.join(g.ordner, '.stand'));
-    final rueckWerte = rueckForm == null ? <MapEntry<String, String>>[] : formularFelder(rueckForm);
-    probe.pruefe(g.modul == a.vorab.modul && g.kurs == a.vorab.kurs && (a.einstellungen.containsKey('name') || g.name == a.vorab.name),
-        '${typName(a.vorab.modul)}: Aktivitätsart, Kurs und Name');
-    for (final e in a.gruppenWahl.entries) {
-      probe.pruefe(rueckForm != null && wertIn(rueckWerte, e.key) == e.value, '${typName(a.vorab.modul)}: exakter Wert ${e.key}');
-    }
-    // Alles andere muss unverändert sein; gesetzte Voraussetzungen prüft die Probe oben.
-    final anders = MoodleZugang.nurGruppenModule.contains(a.vorab.modul)
-        ? uebrigeFelderAbweichung(a.vorab.felder, rueckWerte)
-            .where((k) => !a.einstellungen.containsKey(k)).toList()
-        : <String>[];
-    probe.pruefe(anders.isEmpty,
-        '${typName(a.vorab.modul)}: übrige Felder unverändert${anders.isEmpty ? '' : ' (abweichend: ${anders.join(', ')})'}');
-  }
-  if (MoodleZugang.optionsModule.containsKey(a.vorab.modul)) {
-    final rueckForm = _gespeichertesFormular(p.join(g.ordner, '.stand'));
-    final anders = rueckForm == null ? ['Formular fehlt'] :
-        uebrigeFelderAbweichung(a.vorab.felder, formularFelder(rueckForm))
-          .where((k) => !a.einstellungen.keys.any((e) => k == e || k.startsWith('$e[')) &&
-              !a.zuSchreiben.any((e) => k.startsWith('$e[')) &&
-              // Gesetzte Limits prüft die Gruppenwahl-Probe unten exakt.
-              !(a.einstellungen.containsKey(gruppenlimitsSchluessel) &&
-                  RegExp(r'^group_\d+_limit$').hasMatch(k))).toList();
-    probe.pruefe(g.modul == a.vorab.modul && g.kurs == a.vorab.kurs,
-        'Aktivitätsart und Kurs unverändert');
-    probe.pruefe(anders.isEmpty,
-        'übrige Felder unverändert${anders.isEmpty ? '' : ' (abweichend: ${anders.join(', ')})'}');
-  }
-  if (a.vorab.modul == 'choicegroup') {
-    final rueckForm = _gespeichertesFormular(p.join(g.ordner, '.stand'));
-    probe.pruefe(rueckForm != null &&
-        _gleicheWerte(a.wahlSoll, _wahlgruppen(formularFelder(rueckForm))),
-        a.einstellungen.containsKey(gruppenlimitsSchluessel)
-            ? 'Gruppenauswahl unverändert, Gruppenlimits wie verlangt'
-            : 'Gruppenauswahl und Gruppenlimits unverändert');
-  }
   final text = [
     'Gespeichert: ${_was(a.ziel, a.vorab)} „${g.name}" (${zurueck.bezeichnung}${a.wo}).',
     if (a.zuSchreiben.isNotEmpty) 'Felder: ${a.zuSchreiben.join(", ")}.',
@@ -2467,6 +2515,15 @@ Future<String> aendern(
 }) async => (await aendernMitErgebnis(moodle, freigaben, ordner: ordner,
     arbeitsordner: arbeitsordner, einstellungen: einstellungen, neuSpeichern: neuSpeichern)).$1;
 
+class _KeineAenderung implements Exception {
+  const _KeineAenderung();
+}
+
+class _OrdnerGeaendert implements Exception {
+  const _OrdnerGeaendert(this.ordner);
+  final String ordner;
+}
+
 /// Bericht und ob der Inhalt bestätigt oder unverändert ist.
 Future<(String, bool)> aendernMitErgebnis(
   MoodleZugang moodle,
@@ -2477,51 +2534,186 @@ Future<(String, bool)> aendernMitErgebnis(
   bool neuSpeichern = false,
 }) async {
   final quelle = imArbeitsordner(ordner, arbeitsordner);
-  final vorgang = Schreibdatensatz(moodle, Formularziel.ausOrdner(quelle));
-  if (vorgang.offen) return (vorgang.hinweis, false);
-  final schluessel = ordnerSchluessel(
-    Formularziel.ausOrdner(quelle),
-    arbeitsordner,
-  );
-  final (a, abdruck) = await ordnerSperre(schluessel, () async {
-    final a = await _vorbereiten(
-      moodle,
-      ordner: ordner,
-      arbeitsordner: arbeitsordner,
-      einstellungen: einstellungen,
-      neuSpeichern: neuSpeichern,
-    );
-    return (a, a == null ? '' : await _ordnerAbdruck(a.quelle));
-  });
-  if (a == null) {
-    return ('Keine Änderung gegenüber dem Stand beim Lesen -- nichts geschrieben.', true);
+  final ziel = Formularziel.ausOrdner(quelle);
+  final schluessel = ordnerSchluessel(ziel, arbeitsordner);
+
+  Aenderung? geplant;
+  String? ersterAbdruck;
+  var nachFreigabe = false;
+  Formular? formular;
+  List<Gesetzt> gesetzt = const [];
+  Map<String, String> geschrieben = const {};
+  Antwort? antwort;
+  FormularGelesen? gelesen;
+  var zurueck = ziel;
+  var gleich = '';
+
+  Future<Formular> fuellen(Aenderung a, Formular? schonDa) async {
+    if (schonDa == null) {
+      final (f, g) = await _formularFuerAenderungPruefen(moodle, a);
+      formular = f;
+      gesetzt = g;
+    }
+    final f = formular!;
+    final neuGeschrieben = <String, String>{};
+    for (final k in a.zuSchreiben) {
+      neuGeschrieben[k] = await feldSetzen(moodle, f, k, a.lokal[k]!, a.quelle, {
+        ...a.neu,
+        ...a.geaendert,
+      });
+    }
+    for (final b in a.bereiche) {
+      await bereichSetzen(moodle, f, b);
+    }
+    geschrieben = neuGeschrieben;
+    return f;
   }
 
-  final ja = await freigaben.anfragen(
-    FreigabeAnfrage(
-      titel: 'Änderung speichern?',
-      punkte: [a.kopf(), ...a.einzelheiten, 'Alles andere bleibt, wie es ist.'],
-      vergleich: a.vergleich,
-      ab: await fuellenAb(moodle, a.vorab.kurs, [a.cmid]),
-    ),
-  );
-  if (!ja) {
-    return ('Nicht gespeichert: Die Änderung wurde in der App abgelehnt oder nicht innerhalb von '
-        '${freigaben.frist.inMinutes} Minuten freigegeben. Der Ordner ist unverändert.', false);
-  }
-  return ordnerSperre(schluessel, () async {
-    if (await _ordnerAbdruck(a.quelle) != abdruck) {
-      return ('Nicht gespeichert: Der Ordner ${a.ordner} wurde während der Freigabe neu gelesen oder '
-          'verändert; die freigegebene Änderung gibt es dort nicht mehr. Der Ordner und Moodle sind '
-          'unverändert. Neu lesen und die Änderung noch einmal machen.', false);
-    }
+  Future<Formular> fuellenMitNeuanmeldung(Aenderung a, Formular? schonDa) async {
     try {
-      return await _schreibenOhneSperre(moodle, a, arbeitsordner);
-    } on SchutzPruefung catch (e) {
-      // Die Sperre des Ordners hält diese Funktion (aendern).
-      return await _uebergeben(moodle, freigaben, a, arbeitsordner, e);
+      return await fuellen(a, schonDa);
+    } on SitzungAbgelaufen {
+      // Einmal von vorn: frisches Formular, neuer Entwurfsbereich, neuer sesskey (E7).
+      return fuellen(a, null);
     }
-  });
+  }
+
+  try {
+    final ergebnis = await schreibvorgang<Aenderung>(
+      moodle,
+      freigaben,
+      Schreibauftrag<Aenderung>(
+        ziel: ziel,
+        name: const OhneNamenspruefung('Ordner aus dem Lesen gegen Moodle-Stand geprüft'),
+        ordnerSperrpfad: schluessel,
+        fertigePruefsummen: true,
+        lesen: () async {
+          if (geplant == null) {
+            final a = await _vorbereiten(
+              moodle,
+              ordner: ordner,
+              arbeitsordner: arbeitsordner,
+              einstellungen: einstellungen,
+              neuSpeichern: neuSpeichern,
+            );
+            if (a == null) throw const _KeineAenderung();
+            geplant = a;
+            ersterAbdruck = await _ordnerAbdruck(a.quelle);
+            return a;
+          }
+          nachFreigabe = true;
+          final a = geplant!;
+          if (await _ordnerAbdruck(a.quelle) != ersterAbdruck) {
+            throw _OrdnerGeaendert(a.ordner);
+          }
+          final (f, g) = await _formularFuerAenderungPruefen(moodle, a);
+          formular = f;
+          gesetzt = g;
+          return a;
+        },
+        stand: (a) => schreibStand(a.stand),
+        zielstand: (a) => _nachherStand(a, geschrieben, gesetzt),
+        anfrage: (a) async => FreigabeAnfrage(
+          titel: 'Änderung speichern?',
+          punkte: [a.kopf(), ...a.einzelheiten, 'Alles andere bleibt, wie es ist.'],
+          vergleich: a.vergleich,
+          ab: await fuellenAb(moodle, a.vorab.kurs, [a.cmid]),
+        ),
+        aktionen: (a) => [
+          Schreibaktion('${a.kopf()} speichern', () async {
+            var f = await fuellenMitNeuanmeldung(a, formular);
+            return () async {
+              try {
+                antwort = await absenden(moodle, f);
+              } on SitzungAbgelaufen catch (x) {
+                try {
+                  f = await fuellen(a, null);
+                } on SitzungAbgelaufen {
+                  rethrow;
+                } on SchutzPruefung {
+                  rethrow;
+                } catch (_) {
+                  throw x;
+                }
+                antwort = await absenden(moodle, f);
+              }
+            };
+          }),
+        ],
+        pruefen: (a) async {
+          final aAntwort = antwort;
+          if (aAntwort != null) {
+            int? neueId;
+            if (a.ziel.art == Zielart.frage) {
+              neueId = int.tryParse(
+                moodle.umleitungsziel(aAntwort)?.queryParameters['lastchanged'] ?? '',
+              );
+              if (neueId != null) zurueck = Formularziel.frage(a.ziel.cmid!, neueId);
+            }
+            final g = await formularLesenOhneSperre(moodle, zurueck, arbeitsordner);
+            gelesen = g;
+            final probe = await _rueckleseProbe(
+              a,
+              g,
+              felder: geschrieben,
+              gesetzt: gesetzt,
+              neueId: neueId,
+            );
+            gleich = '${probe.gleich} von ${probe.gesamt} Prüfungen gleich.';
+            return Rueckprobe(abweichungen: probe.abweichend);
+          }
+          // Nach Ablehnung oder Abbruch bleibt der bearbeitete Ordner im
+          // Arbeitsordner unangetastet; gelesen wird in ein temporäres Verzeichnis.
+          final temp = await Directory(arbeitsordner).createTemp('.aendern-probe-');
+          try {
+            final g = await formularLesenOhneSperre(moodle, a.ziel, temp.path);
+            gelesen = g;
+            final probe = await _rueckleseProbe(
+              a,
+              g,
+              felder: geschrieben.isEmpty
+                  ? {for (final k in a.zuSchreiben) k: a.lokal[k]!}
+                  : geschrieben,
+              gesetzt: gesetzt,
+              neueId: null,
+            );
+            return Rueckprobe(abweichungen: probe.abweichend);
+          } finally {
+            await temp.delete(recursive: true);
+          }
+        },
+        meldung: (a, _) => antwort == null
+            ? 'Nicht gespeichert: ${_was(a.ziel, a.vorab)} „${gelesen!.name}" (${zurueck.bezeichnung}${a.wo}).'
+            : 'Gespeichert: ${_was(a.ziel, a.vorab)} „${gelesen!.name}" (${zurueck.bezeichnung}${a.wo}). $gleich',
+        nachsatz: (a) {
+          if (antwort == null) return null;
+          final zeilen = [
+            if (a.zuSchreiben.isNotEmpty) 'Felder: ${a.zuSchreiben.join(", ")}.',
+            if (a.neu.isNotEmpty || a.geaendert.isNotEmpty)
+              'Dateien ersetzt/neu: ${[...a.geaendert, ...a.neu].join(", ")}.',
+            for (final b in a.bereiche) 'Dateibereich ${b.feld}: ${b.beschreibung()}.',
+            if (gesetzt.isNotEmpty) 'Einstellungen: ${gesetzt.join("; ")}.',
+            ?a.limitHinweis,
+            if (gelesen != null) 'Der Ordner ${gelesen!.ordner} zeigt jetzt den neuen Stand.',
+          ];
+          return zeilen.isEmpty ? null : zeilen.join('\n');
+        },
+      ),
+    );
+    return (ergebnis.text, ergebnis.verified);
+  } on _KeineAenderung {
+    return ('Keine Änderung gegenüber dem Stand beim Lesen -- nichts geschrieben.', true);
+  } on _OrdnerGeaendert catch (e) {
+    return (
+      'Nicht gespeichert: Der Ordner ${e.ordner} wurde während der Freigabe neu gelesen oder '
+          'verändert; die freigegebene Änderung gibt es dort nicht mehr. Der Ordner und Moodle sind '
+          'unverändert. Neu lesen und die Änderung noch einmal machen.',
+      false,
+    );
+  } on SchutzPruefung catch (e) {
+    if (!nachFreigabe || geplant == null) rethrow;
+    return ordnerSperre(schluessel, () => _uebergeben(moodle, freigaben, geplant!, arbeitsordner, e));
+  }
 }
 
 /// Prüfsumme über Namen und Inhalt aller Dateien des Ordners. Zeigt, ob der

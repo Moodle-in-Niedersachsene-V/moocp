@@ -114,12 +114,24 @@ class Schreibauftrag<S> {
     required this.pruefen,
     required this.meldung,
     this.nachsatz,
+    this.ordnerSperrpfad,
+    this.fertigePruefsummen = false,
   });
 
   /// Das Objekt; an ihm hängt die Sperre nach unklarem Ausgang (E37). Beim
   /// Anlegen das, worin das Neue entsteht.
   final Formularziel ziel;
   final Namenspruefung<S> name;
+
+  /// Optional: Pfad im Arbeitsordner, dessen [ordnerSperre] vor dem Lesen
+  /// (Schritt 2) und um Schritte 4 bis 8 (vor der Objektsperre) liegt, aber
+  /// nie um die Freigabe. So bleibt die Sperr-Reihenfolge gleich wie in
+  /// `aendernStatus`.
+  final String? ordnerSperrpfad;
+
+  /// true, wenn [stand] und [zielstand] schon SHA-256-Prüfsummen liefern
+  /// (wie [schreibStand], das auch Binärdateien aus Bytes hasht).
+  final bool fertigePruefsummen;
 
   /// Liest den Stand frisch aus Moodle; läuft vor der Freigabe und danach noch
   /// einmal. Gibt es das Objekt nicht, wirft es.
@@ -258,15 +270,18 @@ Future<Schreibergebnis> schreibvorgang<S>(
   }
 
   Map<String, String> pruefsummen(Map<String, String> m) =>
-      {for (final e in m.entries) e.key: schreibPruefsumme(e.value)};
+      auftrag.fertigePruefsummen ? m : {for (final e in m.entries) e.key: schreibPruefsumme(e.value)};
 
-  final gelesen = await auftrag.lesen();
+  Future<T> unterOrdner<T>(Future<T> Function() tu) =>
+      auftrag.ordnerSperrpfad == null ? tu() : ordnerSperre(auftrag.ordnerSperrpfad!, tu);
+
+  final gelesen = await unterOrdner(auftrag.lesen);
   namePruefen(gelesen);
   final freigegeben = pruefsummen(auftrag.stand(gelesen));
   if (!await freigaben.anfragen(await auftrag.anfrage(gelesen))) return Schreibergebnis(nichtAusgefuehrt);
 
   // Die Sperre liegt nie um die Freigabe, die bis zu ihrer Frist wartet.
-  return ordnerSperre(datensatz.sperrpfad, () async {
+  return unterOrdner(() => ordnerSperre(datensatz.sperrpfad, () async {
     if (datensatz.offen) return Schreibergebnis(datensatz.hinweis, sperrhinweis: datensatz.hinweis);
     final aktuell = await auftrag.lesen();
     Never geaendert(String was) => throw MoodleFehler(
@@ -280,8 +295,8 @@ Future<Schreibergebnis> schreibvorgang<S>(
     }
     final vorher = pruefsummen(auftrag.stand(aktuell));
     if (!schreibStandGleich(freigegeben, vorher)) geaendert('${auftrag.ziel.bezeichnung} zeigt einen anderen Stand.');
-    return _senden(datensatz, auftrag, aktuell, vorher, pruefsummen(auftrag.zielstand(aktuell)));
-  });
+    return _senden(datensatz, auftrag, aktuell, vorher, pruefsummen);
+  }));
 }
 
 /// Schritte 5 bis 8, unter der Objektsperre.
@@ -290,7 +305,7 @@ Future<Schreibergebnis> _senden<S>(
   Schreibauftrag<S> auftrag,
   S stand,
   Map<String, String> vorher,
-  Map<String, String> nachher,
+  Map<String, String> Function(Map<String, String>) pruefsummen,
 ) async {
   final aktionen = auftrag.aktionen(stand);
   if (aktionen.isEmpty) throw ArgumentError('Ein Schreibauftrag braucht mindestens eine Aktion.');
@@ -306,7 +321,7 @@ Future<Schreibergebnis> _senden<S>(
       final senden = await aktion.vorbereiten();
       // Erst jetzt: Was nur gelesen hat, sperrt nichts.
       if (!begonnen) {
-        datensatz.beginnen(vorher, nachher);
+        datensatz.beginnen(vorher, pruefsummen(auftrag.zielstand(stand)));
         begonnen = true;
       }
       gesendet = true;

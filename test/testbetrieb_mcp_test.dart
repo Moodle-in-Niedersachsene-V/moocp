@@ -745,7 +745,7 @@ void main() {
       if (zustimmen) extern.gruppenLimit = '7';
       freigaben.entscheiden(zustimmen);
       final text = await aufruf;
-      expect(text, contains(zustimmen ? 'Gruppenauswahl oder Gruppenlimits seit dem Lesen geändert' : 'Nicht gespeichert'));
+      expect(text, contains(zustimmen ? 'Gruppenauswahl oder Gruppenlimits seit dem Lesen geändert' : 'Nicht ausgeführt'));
       expect(extern.formularSpeicherungen, 0);
       expect(extern.erlaubteAenderung, '0');
     });

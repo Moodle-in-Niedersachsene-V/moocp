@@ -365,7 +365,10 @@ void main() {
     final ergebnis = aendern(zugang, freigaben, ordner: ordner, arbeitsordner: arbeitsordner.path);
     await aufFreigabe();
     freigaben.entscheiden(true);
-    await expectLater(ergebnis, throwsA(isA<FormularAbgelehnt>()));
+    final abgelehnt = await ergebnis;
+    expect(abgelehnt, contains('verified: false'));
+    expect(abgelehnt, contains('Moodle hat das Formular nicht angenommen'));
+    expect(abgelehnt, isNot(contains('Ausgang unklar')));
     doppel.formularAblehnen = false;
     doppel.speichernAnwenden = true;
     final nochmal = aendern(zugang, freigaben, ordner: ordner, arbeitsordner: arbeitsordner.path);

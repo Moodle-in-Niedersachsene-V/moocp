@@ -195,6 +195,19 @@ Future<String> fragenLesen(MoodleZugang moodle, String arbeitsordner,
   return b.toString();
 }
 
+/// Die Fragen der Sammlung, je Eintrag die neueste Version: Nur sie führt der
+/// Export einer Kategorie. Verborgene Fragen fehlen. Die Kategorie [zuerst]
+/// kommt zuerst, damit eine Suche meist nach ihrem Export endet.
+Stream<FrageKurz> neuesteFragen(MoodleZugang moodle, int sammlung, {int? zuerst}) async* {
+  final alle = await kategorienLesen(moodle, sammlung);
+  for (final k in [...alle.where((k) => k.id == zuerst), ...alle.where((k) => k.id != zuerst)]) {
+    if (k.anzahl == 0) continue;
+    for (final f in fragenAusXml(await exportieren(moodle, sammlung, k))) {
+      yield f;
+    }
+  }
+}
+
 /// Die Nummern der Fragen namens [name] in der Sammlung, je Frage die der
 /// neuesten Version: So viel führt der Export einer Kategorie. Gebraucht,
 /// wenn nicht die App gespeichert hat, sondern die Lehrkraft im Browser
@@ -205,10 +218,8 @@ Future<String> fragenLesen(MoodleZugang moodle, String arbeitsordner,
 /// Kategorien: Das Bearbeitungsformular nennt die Kategorie nicht immer
 /// (gemessen: gapselect ohne Feld category).
 Future<Set<int>> fragenNamens(MoodleZugang moodle, {required int sammlung, required String name}) async => {
-  for (final k in await kategorienLesen(moodle, sammlung))
-    if (k.anzahl > 0)
-      for (final f in fragenAusXml(await exportieren(moodle, sammlung, k)))
-        if (f.name == name && f.id != null) f.id!,
+  await for (final f in neuesteFragen(moodle, sammlung))
+    if (f.name == name && f.id != null) f.id!,
 };
 
 // ---------------------------------------------------------------------------
@@ -713,12 +724,7 @@ Future<List<({FrageKurz frage, String xml})>> loeschenPruefen(
   // würde als „aktuelle" gesichert, eine Frage aus einer anderen Sammlung gelöscht, obwohl
   // `sammlung` etwas anderes sagt. Gelöscht wird nur, was der Export der Kategorien dieser
   // Sammlung als neueste Version zeigt.
-  final kategorien = await kategorienLesen(moodle, sammlung);
-  final aktuell = <int?>{};
-  for (final k in kategorien) {
-    if (k.anzahl == 0) continue;
-    aktuell.addAll(fragenAusXml(await exportieren(moodle, sammlung, k)).map((x) => x.id));
-  }
+  final aktuell = await neuesteFragen(moodle, sammlung).map((f) => f.id).toSet();
   for (final g in gefunden) {
     if (!aktuell.contains(g.frage.id)) {
       throw MoodleFehler('Abgebrochen, nichts gelöscht: Frage ${g.frage.id} „${g.frage.name}" ist nicht die neueste '
@@ -823,15 +829,6 @@ Future<(String, bool)> _loeschAbsenden(
   // nach id exportieren. Das Urteil „nur verborgen" braucht deshalb beides, und die
   // Kategorien werden nur gelesen, wenn eine benutzte Frage noch einzeln zu holen ist.
   Set<int?>? inKategorien;
-  Future<Set<int?>> kategorieFragen() async {
-    final aus = <int?>{};
-    for (final k in await kategorienLesen(moodle, sammlung)) {
-      if (k.anzahl == 0) continue;
-      aus.addAll(fragenAusXml(await exportieren(moodle, sammlung, k)).map((x) => x.id));
-    }
-    return aus;
-  }
-
   for (final f in fragen) {
     final e = await frageExport(moodle, sammlung, f.id!);
     if (e.xml == null && _frageFehlt.contains(e.fehlercode)) {
@@ -843,7 +840,9 @@ Future<(String, bool)> _loeschAbsenden(
       alleWeg = false;
       b.writeln('  nur verborgen: „${f.name}" (${f.id}) -- steckt in einem Test, Moodle hat sie nicht gelöscht, '
           'sondern verborgen (Export abgelehnt mit ${e.fehlercode ?? 'unbekanntem Fehler'}).');
-    } else if (e.xml != null && inBenutzung.contains(f.id) && !(inKategorien ??= await kategorieFragen()).contains(f.id)) {
+    } else if (e.xml != null &&
+        inBenutzung.contains(f.id) &&
+        !(inKategorien ??= await neuesteFragen(moodle, sammlung).map((f) => f.id).toSet()).contains(f.id)) {
       b.writeln('  nur verborgen: „${f.name}" (${f.id}) -- steckt in einem Test, Moodle hat sie wie angekündigt '
           'nicht gelöscht, sondern in der Fragensammlung ausgeblendet.');
     } else if (e.xml != null) {

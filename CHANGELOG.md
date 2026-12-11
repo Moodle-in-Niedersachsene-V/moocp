@@ -25,6 +25,7 @@
 - Sicherungen: Bricht die Sicherung eines ganzen Kurses ab, weil Moodle andere Aktivitäten zur Auswahl stellt als die Kursübersicht, nennt die Meldung die abweichenden Aktivitäten.
 
 ### 🐛 Fehlerbehebungen
+- Bildschirmfotos und Anmeldung im Browser: Unter Windows startet Microsoft Edge wieder, auch wenn Claude Code die App gestartet hat.
 - Sichern und Übertragen: Die Auswahl bricht in Abschnitten mit Unterabschnitten nicht mehr ab; ein gewählter Unterabschnitt kommt samt Inhalt mit.
 - Fragen: „Ändern“ aus einem veralteten Stand überschreibt keine inzwischen gespeicherte neuere Version mehr, sondern bricht ab.
 - Boards: Wird an einer Notiz nur der Titel oder nur der Inhalt geändert, bleiben das andere Feld und der Anhang erhalten.

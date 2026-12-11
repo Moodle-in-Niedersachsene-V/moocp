@@ -571,6 +571,19 @@ void main() {
       expect(String.fromCharCodes(b), 'A=1\u0000b=2\u0000\u0000\u0000');
     });
 
+    test('browserUmgebungWindows: ohne __COMPAT_LAYER in jeder Schreibweise und ohne Schlüssel, Rest bleibt', () {
+      final u = browserUmgebungWindows(
+        von: const {
+          '__COMPAT_LAYER': 'RunAsInvoker',
+          '__compat_layer': 'HighDpiAware',
+          'moocp_plugin_schluessel': 'geheim',
+          'Path': r'C:\Windows',
+          'TEMP': r'C:\Temp',
+        },
+      );
+      expect(u, {'Path': r'C:\Windows', 'TEMP': r'C:\Temp'});
+    });
+
     test('windowsReserved2: Zahl, Flags, Handles (CRT-Layout)', () {
       final b = windowsReserved2(nul: 10, lesen: 20, schreiben: 30);
       final d = ByteData.sublistView(b);

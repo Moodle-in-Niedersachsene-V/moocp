@@ -25,12 +25,14 @@ import 'package:html/parser.dart' as html_parser;
 import 'package:path/path.dart' as p;
 
 import '../freigabe.dart';
+import 'board.dart' show dienstSchreiben;
 import 'formular.dart';
 import 'formular_lesen.dart';
 import 'formular_schreiben.dart';
 import 'fragen_sicherung.dart';
 import 'fragen_xml.dart';
 import 'moodle_zugang.dart';
+import 'schreiben.dart';
 
 class Kategorie {
   Kategorie(this.wert, this.name, this.anzahl, this.tiefe);
@@ -387,46 +389,133 @@ const String kategorieFormular = r'qbank_managecategories\form\question_category
 /// bekommt, erkennt die Verwechslung nur, wenn das Ziel dabeisteht.
 Future<String> kategorieAnlegen(MoodleZugang moodle, Freigaben freigaben,
     {required int sammlung, required String name, String? eltern, String? beschreibung}) async {
-  final kats = await kategorienLesen(moodle, sammlung);
-  final kontext = kats.first.kontext;
-  final elternK = eltern == null ? null : kategorieWaehlen(kats, eltern);
-  if (kats.any((k) => k.name == name)) {
-    throw MoodleFehler('Eine Kategorie „$name" gibt es in dieser Sammlung schon.');
-  }
-  // Eine Kategorie ist Gliederung in der Fragensammlung; Lernende sehen sie
-  // nie. Freigabe deshalb erst bei Bestätigungen „alle".
-  final ja = await freigaben.anfragen(FreigabeAnfrage(
-    titel: 'Kategorie anlegen?',
-    punkte: [
-      'Kategorie „$name" in der Fragensammlung cmid $sammlung'
-          '${elternK == null ? '' : ', unter „${elternK.name}"'}',
-      'Gliederung der Fragensammlung; Lernende sehen Kategorien nicht.',
-    ],
-    vergleich: const [],
-    knopf: 'Anlegen',
-    ohneEntscheidung: 'wird nichts angelegt',
-    ab: Bestaetigungen.alle,
-  ));
-  if (!ja) {
-    return 'Nicht angelegt: in der App abgelehnt oder nicht innerhalb von '
-        '${freigaben.frist.inMinutes} Minuten freigegeben.';
-  }
-  final leer = await moodle.dienst('core_form_dynamic_form',
-      {'form': kategorieFormular, 'formdata': 'cmid=$sammlung&contextid=$kontext&courseid=0&actiontype=add'});
-  final html = (leer is Map ? leer['html'] : null) as String? ?? '';
-  final form = html_parser.parse(html).querySelector('form') ?? html_parser.parse(html).body!;
-  final felder = formularFelder(form);
-  setze(felder, 'name', name);
-  if (beschreibung != null) setze(felder, 'info[text]', beschreibung);
-  if (elternK != null) setze(felder, 'parent', elternK.wert);
-  setze(felder, '_qf__qbank_managecategories_form_question_category_edit_form', '1');
-  final daten = felder.map((e) => '${Uri.encodeQueryComponent(e.key)}=${Uri.encodeQueryComponent(e.value)}').join('&');
-  final r = await moodle.dienst('core_form_dynamic_form', {'form': kategorieFormular, 'formdata': daten});
-  final nachher = await kategorienLesen(moodle, sammlung);
-  final neu = nachher.where((k) => k.name == name).toList();
-  final ok = r is Map && r['submitted'] == true && neu.length == 1;
-  return '${ok ? 'Angelegt' : 'NICHT angelegt'}: Kategorie „$name"${neu.isEmpty ? '' : ' (id ${neu.single.id})'}'
-      '${elternK == null ? '' : ' unter „${elternK.name}"'} in Sammlung cmid $sammlung. verified: $ok';
+  if (name.trim().isEmpty) throw MoodleFehler('Der Name der Kategorie ist leer.');
+  Object? sendeFehler;
+  Kategorie? angelegt;
+  final ergebnis = await schreibvorgang(
+    moodle,
+    freigaben,
+    Schreibauftrag<({List<Kategorie> kats, int? kontext, Kategorie? elternK})>(
+      ziel: Formularziel.inhalt(sammlung),
+      name: const OhneNamenspruefung('Neue Kategorie wird erst angelegt.'),
+      lesen: () async {
+        final kats = await kategorienLesen(moodle, sammlung);
+        if (kats.isEmpty) {
+          throw MoodleFehler('In Sammlung cmid $sammlung wurden keine Kategorien gefunden.');
+        }
+        final elternK = eltern == null ? null : kategorieWaehlen(kats, eltern);
+        if (kats.any((k) => k.name == name)) {
+          throw MoodleFehler('Eine Kategorie „$name" gibt es in dieser Sammlung schon.');
+        }
+        return (kats: kats, kontext: kats.first.kontext, elternK: elternK);
+      },
+      stand: (s) => {
+        'kategorien': [for (final k in s.kats) '${k.id}|${k.name}|${k.tiefe}'].join('\n'),
+        if (s.elternK != null) 'eltern': '${s.elternK!.id}|${s.elternK!.name}',
+      },
+      zielstand: (s) => {
+        'neu': '$name|${s.elternK?.id ?? ''}|${beschreibung ?? ''}',
+      },
+      // Eine Kategorie ist Gliederung in der Fragensammlung; Lernende sehen sie
+      // nie. Freigabe deshalb erst bei Bestätigungen „alle".
+      anfrage: (s) async => FreigabeAnfrage(
+        titel: 'Kategorie anlegen?',
+        punkte: [
+          'Kategorie „$name" in der Fragensammlung cmid $sammlung'
+              '${s.elternK == null ? '' : ', unter „${s.elternK!.name}"'}',
+          'Gliederung der Fragensammlung; Lernende sehen Kategorien nicht.',
+        ],
+        vergleich: const [],
+        knopf: 'Anlegen',
+        ohneEntscheidung: 'wird nichts angelegt',
+        ab: Bestaetigungen.alle,
+      ),
+      aktionen: (s) => [
+        Schreibaktion('Kategorie „$name" anlegen', () async {
+          final leer = await moodle.dienst('core_form_dynamic_form', {
+            'form': kategorieFormular,
+            'formdata': 'cmid=$sammlung&contextid=${s.kontext}&courseid=0&actiontype=add',
+          });
+          final html = (leer is Map ? leer['html'] : null) as String? ?? '';
+          if (html.isEmpty) {
+            throw MoodleFehler('Das Formular zum Anlegen der Kategorie „$name" ließ sich nicht laden.');
+          }
+          final doc = html_parser.parse(html);
+          final form = doc.querySelector('form') ?? doc.body!;
+          final felder = formularFelder(form);
+          setze(felder, 'name', name);
+          if (beschreibung != null) setze(felder, 'info[text]', beschreibung);
+          if (s.elternK != null) setze(felder, 'parent', s.elternK!.wert);
+          setze(felder, '_qf__qbank_managecategories_form_question_category_edit_form', '1');
+          final daten =
+              felder.map((e) => '${Uri.encodeQueryComponent(e.key)}=${Uri.encodeQueryComponent(e.value)}').join('&');
+          return () async {
+            try {
+              final r = await dienstSchreiben(moodle, 'core_form_dynamic_form', {
+                'form': kategorieFormular,
+                'formdata': daten,
+              });
+              // Nur das erneut gezeigte Formular belegt, dass nichts gespeichert ist.
+              if (r is Map && r['submitted'] == false) {
+                throw FormularAbgelehnt('Moodle hat das Formular nicht angenommen.');
+              }
+              if (r is! Map || r['submitted'] != true) {
+                throw MoodleFehler('Moodle hat das Anlegen nicht bestätigt.');
+              }
+            } catch (x) {
+              sendeFehler = x;
+              rethrow;
+            }
+          };
+        }),
+      ],
+      pruefen: (s) async {
+        if (sendeFehler != null && fehlerfolge(sendeFehler!) == Fehlerfolge.verwerfen) {
+          return const Rueckprobe();
+        }
+        final nachher = await kategorienLesen(moodle, sammlung);
+        final neu = nachher.where((k) => k.name == name).toList();
+        if (neu.length != 1) {
+          return Rueckprobe(abweichungen: [
+            if (neu.isEmpty)
+              'Kategorie „$name" steht nach dem Anlegen nicht in Sammlung cmid $sammlung.'
+            else
+              'Kategorie „$name" steht ${neu.length}-mal in Sammlung cmid $sammlung.',
+          ]);
+        }
+        angelegt = neu.single;
+        final abweichungen = <String>[];
+        if (s.elternK != null) {
+          final index = nachher.indexWhere((k) => k.id == angelegt!.id);
+          Kategorie? gefundenEltern;
+          for (var i = index - 1; i >= 0; i--) {
+            if (nachher[i].tiefe == angelegt!.tiefe - 1) {
+              gefundenEltern = nachher[i];
+              break;
+            }
+          }
+          if (gefundenEltern?.id != s.elternK!.id) {
+            abweichungen.add(
+              'Kategorie „$name" steht unter „${gefundenEltern?.name ?? 'der obersten Ebene'}", '
+              'nicht unter „${s.elternK!.name}".',
+            );
+          }
+        }
+        return Rueckprobe(abweichungen: abweichungen);
+      },
+      meldung: (s, wieGeplant) {
+        final ort = '${s.elternK == null ? '' : ' unter „${s.elternK!.name}"'} in Sammlung cmid $sammlung.';
+        if (angelegt != null && wieGeplant && sendeFehler == null) {
+          return 'Angelegt: Kategorie „$name" (id ${angelegt!.id})$ort';
+        }
+        if (sendeFehler != null && fehlerfolge(sendeFehler!) == Fehlerfolge.offenHalten) {
+          return 'Ausgang unklar: Kategorie „$name"${angelegt == null ? '' : ' (id ${angelegt!.id})'}$ort';
+        }
+        return 'Nicht angelegt: Kategorie „$name"${angelegt == null ? '' : ' (id ${angelegt!.id})'}$ort';
+      },
+    ),
+  );
+  return ergebnis.text;
 }
 
 // ---------------------------------------------------------------------------

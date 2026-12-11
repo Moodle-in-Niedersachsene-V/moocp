@@ -25,6 +25,7 @@
 - Sicherungen: Bricht die Sicherung eines ganzen Kurses ab, weil Moodle andere Aktivitäten zur Auswahl stellt als die Kursübersicht, nennt die Meldung die abweichenden Aktivitäten.
 
 ### 🐛 Fehlerbehebungen
+- Boards: Wird an einer Notiz nur der Titel oder nur der Inhalt geändert, bleiben das andere Feld und der Anhang erhalten.
 - Fragen: Die Rundlaufprobe meldet nach dem Import weniger falsche Abweichungen, besonders bei STACK.
 - Sichern: Fragensammlungen lassen sich sichern, allein oder in einer Auswahl, und Kurse mit Fragensammlung lassen sich wieder ganz sichern.
 - Bildergalerien, Gruppenwahlen und Collabora: Voraussetzungen bestehender Aktivitäten lassen sich setzen, ändern und entfernen.

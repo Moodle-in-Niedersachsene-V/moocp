@@ -202,29 +202,32 @@ void main() {
   });
 
   group('Verweise im Formular', () {
-    test('escapetes HTML: Adresse ohne Query, Entwurf erkannt, Host verworfen', () {
+    test('escapetes HTML: Adresse ohne Query, Entwurf erkannt, fremder Rechner nicht gelesen', () {
       const html = '<textarea>&lt;img src=&quot;https://m.example/draftfile.php/12/user/draft/77/bild.png?x=1&quot;'
           '&gt; &lt;a href=&quot;https://fremd.example/pluginfile.php/9/mod_page/content/1/z.pdf&quot;&gt;</textarea>';
 
-      final v = verweiseAus(html);
+      final v = verweiseAus(html, Instanzadresse.ausEingabe('https://m.example'));
 
       expect(v, [
         (entwurf: true, pfad: '/draftfile.php/12/user/draft/77/bild.png', name: 'bild.png'),
-        (entwurf: false, pfad: '/pluginfile.php/9/mod_page/content/1/z.pdf', name: 'z.pdf'),
       ]);
+    });
+
+    test('ohne bekannte Instanz gilt kein Verweis als eigen', () {
+      const html = '<img src="/draftfile.php/12/user/draft/77/bild.png">';
+
+      expect(verweiseAus(html, null), isEmpty);
     });
   });
 
   test('Zielprüfung liest Inhaltsbilder, aber keine Dateien der Seitenhülle', () async {
     const pfad = '/draftfile.php/12/user/draft/77/bild.png';
     final moodle = _Moodle({
-      '/course/modedit.php?update=2': _antwort(
-        200,
-        utf8.encode(
-          '<img src="/pluginfile.php/9/user/icon/boost/f2">'
-          '<script src="/pluginfile.php/4/theme/assets/editor.js"></script>'
-          '<form class="mform"><textarea name="page[text]">&lt;img src="$pfad"&gt;</textarea></form>',
-        ),
+      '/course/modedit.php?update=2': _formularAntwort(
+        '/course/modedit.php?update=2',
+        '<img src="/pluginfile.php/9/user/icon/boost/f2">'
+        '<script src="/pluginfile.php/4/theme/assets/editor.js"></script>'
+        '<form class="mform"><textarea name="page[text]">&lt;img src="$pfad"&gt;</textarea></form>',
       ),
       pfad: _antwort(200, bild),
     }, neueCmids: []);
@@ -321,8 +324,8 @@ void main() {
     test('Zählersuffix und URL-Kodierung: bild%20%281%29.png gehört zu bild.png', () async {
       const pfad = '/draftfile.php/12/user/draft/77/bild%20%281%29.png';
       final moodle = _Moodle({
-        '/course/modedit.php?update=2': _antwort(200, utf8.encode(
-            '<form class="mform"><textarea name="page[text]">&lt;img src=&quot;$pfad&quot;&gt;</textarea></form>')),
+        '/course/modedit.php?update=2': _formularAntwort('/course/modedit.php?update=2',
+            '<form class="mform"><textarea name="page[text]">&lt;img src=&quot;$pfad&quot;&gt;</textarea></form>'),
         pfad: _antwort(200, bild),
       }, neueCmids: []);
       final ziel = await zielLesen(moodle, 2);
@@ -610,8 +613,8 @@ void main() {
       return v;
     }
 
-    Antwort formular(int cmid) => _antwort(200, utf8.encode(
-        '<form class="mform"><textarea name="page[text]">&lt;img src=&quot;/draftfile.php/12/user/draft/77/bild.png&quot;&gt;</textarea></form>'));
+    Antwort formular(int cmid) => _formularAntwort('/course/modedit.php?update=$cmid',
+        '<form class="mform"><textarea name="page[text]">&lt;img src=&quot;/draftfile.php/12/user/draft/77/bild.png&quot;&gt;</textarea></form>');
 
     test('identische Datei: verborgen und verified, Bericht im Status', () async {
       final vg = Vorgaenge(ordner.path);
@@ -634,8 +637,8 @@ void main() {
       final v = await fertigerVorgang(vg);
       const pfad = '/draftfile.php/12/user/draft/77/bild%20%281%29.png';
       final moodle = _Moodle({
-        '/course/modedit.php?update=2': _antwort(200, utf8.encode(
-            '<form class="mform"><textarea name="page[text]">&lt;img src=&quot;$pfad&quot;&gt;</textarea></form>')),
+        '/course/modedit.php?update=2': _formularAntwort('/course/modedit.php?update=2',
+            '<form class="mform"><textarea name="page[text]">&lt;img src=&quot;$pfad&quot;&gt;</textarea></form>'),
         pfad: _antwort(200, bild),
       }, neueCmids: [(2, 'page', 'Infoblatt')]);
 

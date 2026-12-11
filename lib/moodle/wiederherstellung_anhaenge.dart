@@ -9,7 +9,8 @@
 //
 // Ziel: das Bearbeitungsformular der Aktivität (GET /course/modedit.php?update=cmid,
 // Positivliste). Seine Verweise auf /pluginfile.php und /draftfile.php werden nur
-// über den Pfad abgerufen, nie über einen anderen Host. Verglichen wird der Inhalt
+// abgerufen, wenn die ganze Adresse zur Instanz gehört (E40), nie über einen
+// anderen Host und nie als gleichnamige eigene Datei. Verglichen wird der Inhalt
 // (SHA-1), nicht die Adresse: URLs allein beweisen keine Gleichheit.
 //
 // Die Prüfung repariert nichts und schreibt nie. Repariert wird nur mit dem eigenen
@@ -30,6 +31,7 @@ import 'package:xml/xml.dart';
 
 import 'formular_lesen.dart' show hauptformular, dateibereiche;
 import 'formular_schreiben.dart' show linkPfad;
+import 'instanzadresse.dart';
 import 'moodle_zugang.dart';
 import 'sicherung.dart';
 import 'wiederherstellung_regeln.dart' show WiederhergestellteAktivitaet, archivAktivitaetsElemente;
@@ -71,6 +73,10 @@ class AnhangPruefung {
 }
 
 final RegExp _verweis = RegExp(r'/(pluginfile|draftfile)\.php/[^\s"\x27<>]+');
+
+/// Wo eine Adresse vor einem Treffer von [_verweis] beginnt: nach Leerraum,
+/// Anführungszeichen, spitzer oder runder Klammer, „=“ oder Komma.
+final RegExp _adressanfang = RegExp(r'[\s"\x27<>(=,]');
 
 /// Einbindungen im Text der Sicherung (`$@FILEPHP@$`) und im Formular (`@@PLUGINFILE@@`,
 /// Adressen unter /pluginfile.php und /draftfile.php).
@@ -202,9 +208,13 @@ List<QuellDateiOrt>? quelldateienMitOrt(Uint8List mbz, {required String modul, r
   }
 }
 
-/// Die Verweise auf Dateien im Formular. Escapetes HTML wird zuerst aufgelöst. Nur der
-/// Pfad zählt: Ein fremder Host wird nie angefragt. Gleiche Pfade einmal.
-List<({bool entwurf, String pfad, String name})> verweiseAus(String html) {
+/// Die Verweise auf Dateien der [instanz] im Formular. Escapetes HTML wird zuerst
+/// aufgelöst. Ob ein Verweis dazugehört, entscheidet die ganze Adresse samt dem, was
+/// vor /pluginfile.php steht ([Instanzadresse.relativImInhalt]): Ein fremder Rechner,
+/// ein anderer Port, ein anderes Schema, eine Benutzerkennung und ein Nachbarordner
+/// (`/schule2`) werden nicht gelesen, auch nicht als gleichnamige eigene Datei (#349).
+/// Ohne bekannte Instanz gehört keiner dazu. Gleiche Pfade einmal.
+List<({bool entwurf, String pfad, String name})> verweiseAus(String html, Instanzadresse? instanz) {
   final text = _entschluesselt(html);
   final gesehen = <String>{};
   final liste = <({bool entwurf, String pfad, String name})>[];
@@ -212,8 +222,13 @@ List<({bool entwurf, String pfad, String name})> verweiseAus(String html) {
     var roh = m.group(0)!;
     final ende = roh.indexOf(RegExp(r'[?#]'));
     if (ende > 0) roh = roh.substring(0, ende);
-    if (!gesehen.add(roh)) continue;
-    liste.add((entwurf: m.group(1) == 'draftfile', pfad: roh, name: _dateiname(roh)));
+    final anfang = m.start == 0 ? 0 : text.lastIndexOf(_adressanfang, m.start - 1) + 1;
+    final pfad = instanz?.relativImInhalt(text.substring(anfang, m.start) + roh);
+    if (pfad == null) continue;
+    final entwurf = pfad.startsWith('/draftfile.php/');
+    if (!entwurf && !pfad.startsWith('/pluginfile.php/')) continue;
+    if (!gesehen.add(pfad)) continue;
+    liste.add((entwurf: entwurf, pfad: pfad, name: _dateiname(pfad)));
   }
   return liste;
 }
@@ -301,7 +316,7 @@ Future<ZielAufnahme> zielAufnahmeLesen(MoodleZugang moodle, int cmid, {bool unte
       if (feld.attributes['name']!.endsWith('[text]') || feld.attributes['name'] == 'svgcode') feld,
   ];
   final abrufe = <ZielAbruf>[];
-  final verweise = verweiseAus(textFelder.map((feld) => feld.text).join('\n')).toSet();
+  final verweise = verweiseAus(textFelder.map((feld) => feld.text).join('\n'), form.instanz).toSet();
   for (final bereich in bereiche) {
     for (final datei in (bereich['list'] as List? ?? const []).whereType<Map>()) {
       if (datei['type'] == 'folder') continue; // ein Ordner ist keine Datei
@@ -333,7 +348,7 @@ Future<ZielAufnahme> zielAufnahmeLesen(MoodleZugang moodle, int cmid, {bool unte
     for (final feld in textFelder)
       if (feld.attributes['name']!.endsWith('[text]'))
         feld.attributes['name']!.replaceFirst(RegExp(r'\[text\]$'), ''): {
-          for (final v in verweiseAus(feld.text)) v.name,
+          for (final v in verweiseAus(feld.text, form.instanz)) v.name,
         },
   };
   final dateien = <String, List<BereichDatei>>{};

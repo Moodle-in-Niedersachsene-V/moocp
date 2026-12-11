@@ -34,11 +34,18 @@ class SsoAbgebrochen extends MoodleFehler {
   final SsoAbbruchGrund grund;
 }
 
+/// Der Basispfad der Instanz [basis] (ihre wwwroot): leer an der Wurzel des
+/// Rechners, sonst ohne Schrägstrich am Ende (`/schule`).
+String _basispfad(Uri basis) =>
+    basis.path.endsWith('/') ? basis.path.substring(0, basis.path.length - 1) : basis.path;
+
 /// Ob [navigation] das Ende der Anmeldung ist: der erste Wechsel des Browsers
 /// auf einen Pfad der Instanz [basis] außerhalb von `/login/`, `/auth/` und des
 /// OAuth2-Rücksprungs. Davor liegt der Weg über den Anbieter, der der App
 /// nichts angeht. Gleiches Schema, gleicher Rechner und gleicher Port;
-/// Benutzerkennung in der Adresse zählt nie.
+/// Benutzerkennung in der Adresse zählt nie. Unter einem Basispfad (`/schule`)
+/// gelten die Pfade unter ihm; die Wurzel des Rechners und ein Nachbarordner
+/// (`/schule2`) gehören nicht zur Instanz (#197).
 bool ssoAbgeschlossen(Uri navigation, Uri basis) {
   if (navigation.scheme != basis.scheme ||
       navigation.host.toLowerCase() != basis.host.toLowerCase() ||
@@ -46,7 +53,12 @@ bool ssoAbgeschlossen(Uri navigation, Uri basis) {
       navigation.userInfo.isNotEmpty) {
     return false;
   }
-  final pfad = navigation.path.isEmpty ? '/' : navigation.path;
+  final basispfad = _basispfad(basis);
+  final roh = navigation.path.isEmpty ? '/' : navigation.path;
+  if (basispfad.isNotEmpty && roh != basispfad && !roh.startsWith('$basispfad/')) {
+    return false;
+  }
+  final pfad = roh.length == basispfad.length ? '/' : roh.substring(basispfad.length);
   return !(pfad.startsWith('/login/') ||
       pfad.startsWith('/auth/') ||
       pfad == '/admin/oauth2callback.php');
@@ -70,7 +82,8 @@ Future<Map<String, String>> ssoBrowserAnmelden({
   Future<void>? abbruch,
   Duration frist = ssoFristStandard,
 }) async {
-  final browser = await starter.oeffnen(basis.replace(path: '/login/index.php'));
+  final anmeldeseite = '${_basispfad(basis)}/login/index.php';
+  final browser = await starter.oeffnen(basis.replace(path: anmeldeseite));
   final ende = Completer<SsoAbbruchGrund?>();
   StreamSubscription<Uri>? abo;
   Timer? uhr;

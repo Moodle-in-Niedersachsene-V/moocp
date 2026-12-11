@@ -97,7 +97,7 @@ class Verlinkung {
 // wie es ist.
 final _schucu = RegExp(r'''<table\b[^>]*\bclass\s*=\s*["'][^"']*\blernsituation\b''', caseSensitive: false);
 final _anker = RegExp(r'<a\b([^>]*)>([\s\S]*?)</a\s*>', caseSensitive: false);
-final _href = RegExp(r'''\bhref\s*=\s*(["'])(.*?)\1''', caseSensitive: false, dotAll: true);
+final _href = RegExp(r'''(?<![\w-])href\s*=\s*(["'])(.*?)\1''', caseSensitive: false, dotAll: true);
 final _zelle = RegExp(r'(<t([dh])\b[^>]*>)([^<]*)(</t\2\s*>)', caseSensitive: false);
 final _tag = RegExp(r'<!--[\s\S]*?-->|<[^>]*>');
 final _tagName = RegExp(r'^<\s*(/?)\s*([a-zA-Z][\w-]*)');

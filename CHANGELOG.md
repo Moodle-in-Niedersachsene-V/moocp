@@ -25,6 +25,7 @@
 
 ### 🐛 Fehlerbehebungen
 - Fragen: Die Rundlaufprobe meldet nach dem Import weniger falsche Abweichungen, besonders bei STACK.
+- Bildergalerien, Gruppenwahlen und Collabora: Voraussetzungen bestehender Aktivitäten lassen sich setzen, ändern und entfernen.
 - Linux: Unter GNOME mit Wayland zeigt die laufende App im Dock wieder das moocp-Symbol.
 - Bücher: In einem Buch mit verborgenen Kapiteln löscht moocp kein Kapitel mehr. Verschieben gilt nur als bestätigt, wenn Reihenfolge und Ebenen stimmen.
 - Bücher: Hält der Schutzdienst das Anlegen an, führt die Übergabe sicher zum selbst angelegten Kapitel.

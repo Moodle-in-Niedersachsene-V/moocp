@@ -1144,17 +1144,29 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
                 try {
                   await absenden(moodle, aktuell);
                   return;
-                } on SitzungAbgelaufen {
+                } on SitzungAbgelaufen catch (abgelaufen, stack) {
                   if (erneutAngemeldet) rethrow;
                   erneutAngemeldet = true;
-                  aktuell = await vorbereitenFormular(
-                    s.abschnitt,
-                    angehalten == null ? inhalt.felder : platzhalterFelder(inhalt.felder),
-                  );
-                } on SchutzPruefung catch (x) {
+                  // Scheitert schon das erneute Holen, kam nachweislich nichts an:
+                  // die Sitzungsmeldung weiterreichen, keine Sperre (E37).
+                  try {
+                    aktuell = await vorbereitenFormular(
+                      s.abschnitt,
+                      angehalten == null ? inhalt.felder : platzhalterFelder(inhalt.felder),
+                    );
+                  } catch (_) {
+                    Error.throwWithStackTrace(abgelaufen, stack);
+                  }
+                } on SchutzPruefung catch (x, stack) {
                   if (angehalten != null) rethrow;
+                  // Abgelehnt, bevor etwas gespeichert wurde: scheitert das
+                  // Neuholen, bleibt die Schutzmeldung die Ursache.
+                  try {
+                    aktuell = await vorbereitenFormular(s.abschnitt, platzhalterFelder(inhalt.felder));
+                  } catch (_) {
+                    Error.throwWithStackTrace(x, stack);
+                  }
                   angehalten = x;
-                  aktuell = await vorbereitenFormular(s.abschnitt, platzhalterFelder(inhalt.felder));
                 }
               }
             } catch (x) {
@@ -2673,8 +2685,14 @@ Schreibauftrag<Aenderung> _aenderungAuftrag(
           try {
             try {
               antwort = await absenden(moodle, f);
-            } on SitzungAbgelaufen {
-              f = await fuellen(a, null);
+            } on SitzungAbgelaufen catch (abgelaufen, stack) {
+              // Scheitert schon das erneute Füllen, kam nachweislich nichts an:
+              // die Sitzungsmeldung weiterreichen, keine Sperre (E37).
+              try {
+                f = await fuellen(a, null);
+              } catch (_) {
+                Error.throwWithStackTrace(abgelaufen, stack);
+              }
               antwort = await absenden(moodle, f);
             }
           } catch (x) {

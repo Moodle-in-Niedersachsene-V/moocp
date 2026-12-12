@@ -355,35 +355,62 @@ Future<Importiert> fragenImportieren(MoodleZugang moodle, Freigaben freigaben, S
       ),
       aktionen: (s) => [
         Schreibaktion('${fragen.length} Frage(n) in Kategorie „${s.k.name}" importieren', () async {
-          final f = await formularHolen(moodle, '/question/bank/importquestions/import.php?cmid=$sammlung');
-          final itemid = wertIn(f.felder, 'newfile');
-          if (itemid == null) throw MoodleFehler('Im Importformular fehlt der Entwurfsbereich (newfile).');
-          await hochladen(moodle, f, itemid, '/', p.basename(pfad), utf8.encode(xml));
-          setze(f.felder, 'format', 'xml');
-          setze(f.felder, 'category', s.k.wert);
-          // Kategorie aus dem Formular, nicht aus der Datei; bei unpassenden
-          // Punkten abbrechen statt runden; beim ersten Fehler aufhören.
-          setze(f.felder, 'catfromfile', '0');
-          setze(f.felder, 'contextfromfile', '0');
-          setze(f.felder, 'matchgrades', 'error');
-          setze(f.felder, 'stoponerror', '1');
+          Future<Formular> vorbereiten() async {
+            final f = await formularHolen(moodle, '/question/bank/importquestions/import.php?cmid=$sammlung');
+            final itemid = wertIn(f.felder, 'newfile');
+            if (itemid == null) throw MoodleFehler('Im Importformular fehlt der Entwurfsbereich (newfile).');
+            await hochladen(moodle, f, itemid, '/', p.basename(pfad), utf8.encode(xml));
+            setze(f.felder, 'format', 'xml');
+            setze(f.felder, 'category', s.k.wert);
+            // Kategorie aus dem Formular, nicht aus der Datei; bei unpassenden
+            // Punkten abbrechen statt runden; beim ersten Fehler aufhören.
+            setze(f.felder, 'catfromfile', '0');
+            setze(f.felder, 'contextfromfile', '0');
+            setze(f.felder, 'matchgrades', 'error');
+            setze(f.felder, 'stoponerror', '1');
+            return f;
+          }
+
+          Future<void> absenden(Formular f) async {
+            final a = await moodle.senden(f.aktion, [...f.felder, const MapEntry('submitbutton', '1')]);
+            if (a.status == HttpStatus.forbidden) {
+              throw FormularAbgelehnt(formularAbgelehnt(a.status, const []));
+            }
+            if (a.status >= 500) {
+              throw MoodleFehler('Moodle antwortete beim Import mit HTTP ${a.status}.');
+            }
+            final d = html_parser.parse(a.text);
+            probleme = d
+                .querySelectorAll('.alert-danger, .notifyproblem, .errorbox, .error')
+                .map((e) => e.text.replaceAll(RegExp(r'\s+'), ' ').trim())
+                .where((t) => t.isNotEmpty)
+                .join(' | ');
+            if (probleme.isNotEmpty && d.querySelector('form.mform') != null) {
+              throw FormularAbgelehnt('Moodle hat das Importformular nicht angenommen: $probleme');
+            }
+          }
+
+          // Einmal von vorn wie vor E37: Eine abgelaufene Sitzung heißt, dass
+          // nichts ankam (E7).
+          Formular f;
+          try {
+            f = await vorbereiten();
+          } on SitzungAbgelaufen {
+            f = await vorbereiten();
+          }
           return () async {
             try {
-              final a = await moodle.senden(f.aktion, [...f.felder, const MapEntry('submitbutton', '1')]);
-              if (a.status == HttpStatus.forbidden) {
-                throw FormularAbgelehnt(formularAbgelehnt(a.status, const []));
-              }
-              if (a.status >= 500) {
-                throw MoodleFehler('Moodle antwortete beim Import mit HTTP ${a.status}.');
-              }
-              final d = html_parser.parse(a.text);
-              probleme = d
-                  .querySelectorAll('.alert-danger, .notifyproblem, .errorbox, .error')
-                  .map((e) => e.text.replaceAll(RegExp(r'\s+'), ' ').trim())
-                  .where((t) => t.isNotEmpty)
-                  .join(' | ');
-              if (probleme.isNotEmpty && d.querySelector('form.mform') != null) {
-                throw FormularAbgelehnt('Moodle hat das Importformular nicht angenommen: $probleme');
+              try {
+                await absenden(f);
+              } on SitzungAbgelaufen catch (abgelaufen, stack) {
+                // Scheitert schon das erneute Holen, kam nachweislich nichts an:
+                // die Sitzungsmeldung weiterreichen, keine Sperre.
+                try {
+                  f = await vorbereiten();
+                } catch (_) {
+                  Error.throwWithStackTrace(abgelaufen, stack);
+                }
+                await absenden(f);
               }
             } catch (x) {
               sendeFehler = x;

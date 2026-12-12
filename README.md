@@ -645,7 +645,7 @@ skills/  (Wissen: Didaktik, Regeln,        moocp (Flutter, Windows)
 | `lib/main.dart` | Oberfläche: Anmeldung, Protokoll, Freigabedialog; Start und Beenden |
 | `lib/arbeitsordner.dart` | der Arbeitsordner: fester Ort, beim Start und beim Beenden geleert |
 | `lib/plattform/privater_ordner.dart` | Linux und Mac: Ordner, die nur dem Benutzer gehören (Anlegen mit Rechten 700, Prüfung mit `lstat`); Grundlage von Arbeitsordner und Ordner für Downloads der Plugins |
-| `lib/mcp/mcp_dienst.dart` | MCP-Server (Paket `mcp_dart`) über den Kanal des Kontos, Werkzeuge und ihre Beschreibungen |
+| `lib/mcp/mcp_dienst.dart` | MCP-Server (Paket `mcp_dart`) über den Kanal des Kontos, Anmeldung, Testbetrieb und die Liste der Bereiche |
 | `lib/mcp/werkzeug_bereich.dart` | Was die Werkzeugbereiche teilen: ihr Kontext, die Prüfung der Argumente und gemeinsame Parameter |
 | `lib/mcp/bereiche/aktivitaetsinhalte.dart` | die Werkzeuge für Fortschrittsliste, Wiki, Board, Kanban und Bewertungsschema |
 | `lib/mcp/bereiche/bildschirmfoto.dart` | das Werkzeug für Bildschirmfotos (`bildschirmfoto`) |

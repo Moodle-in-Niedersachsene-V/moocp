@@ -2042,6 +2042,8 @@ void main() {
 
     test('Name stimmt nicht: abgebrochen vor der Freigabe', () async {
       final antwort = await setzen(name: 'ZZ Falscher Name');
+      expect(antwort, contains('Abgebrochen, nichts geändert'), reason: antwort);
+      expect(antwort, contains('heißt in Moodle „ZZ Karte"'), reason: antwort);
       expect(antwort, isNot(contains('verified: true')));
       expect(kartenDialoge, 0);
       expect(moodle.kartenSpeicherungen, 0);
@@ -2061,6 +2063,8 @@ void main() {
       beiKartenfreigabe = () =>
           moodle.akt.removeWhere((a) => a.cmid == moodle.seiteB.cmid);
       final antwort = await setzen();
+      expect(antwort, matches(RegExp('[Ss]eit der Freigabe')), reason: antwort);
+      expect(antwort, contains('Nichts geändert'), reason: antwort);
       expect(antwort, isNot(contains('verified: true')));
       expect(moodle.kartenSpeicherungen, 0);
       expect(sperren(), 0);
@@ -2069,6 +2073,7 @@ void main() {
     test('Fehler vor dem Senden (Lesen nach der Freigabe scheitert): keine Sperre', () async {
       beiKartenfreigabe = () => moodle.kartenLesenScheitert = true;
       final antwort = await setzen();
+      expect(antwort, contains('HTTP 500'), reason: antwort);
       expect(antwort, isNot(contains('verified: true')));
       expect(moodle.kartenSpeicherungen, 0);
       expect(sperren(), 0);
@@ -2077,6 +2082,8 @@ void main() {
     test('von Moodle abgelehnt: keine Sperre, nichts geändert', () async {
       moodle.kartenSpeichern = 'ablehnen';
       final antwort = await setzen();
+      expect(antwort, contains('verified: false'), reason: antwort);
+      expect(antwort, contains('Moodle hat das Formular nicht angenommen'), reason: antwort);
       expect(antwort, isNot(contains('verified: true')));
       expect(moodle.kartenSpeicherungen, 0);
       expect(links(moodle.karte)['p1'], moodle.seiteA.cmid);
@@ -2090,6 +2097,9 @@ void main() {
     test('keine Antwort beim Senden: unklarer Ausgang sperrt die Karte (E37)', () async {
       moodle.kartenSpeichern = 'ohneAntwort';
       final antwort = await setzen();
+      expect(antwort, contains('Ausgang unklar'), reason: antwort);
+      expect(antwort, contains('Nicht erneut schreiben'), reason: antwort);
+      expect(antwort, contains('aendern_status'), reason: antwort);
       expect(antwort, isNot(contains('verified: true')));
       expect(sperren(), 1);
       moodle.kartenSpeichern = null;
@@ -2126,6 +2136,7 @@ void main() {
           {'ort': 'p2', 'aktuell': moodle.seiteA.cmid, 'ziel': moodle.seiteA.cmid},
         ],
       });
+      expect(antwort, contains('Die Verknüpfung von Ort „p2" ist seit dem Lesen anders'), reason: antwort);
       expect(antwort, isNot(contains('verified: true')));
       expect(kartenDialoge, 0);
       expect(moodle.kartenSpeicherungen, 0);

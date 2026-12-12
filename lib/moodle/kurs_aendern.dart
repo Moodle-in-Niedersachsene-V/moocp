@@ -42,6 +42,7 @@ import 'fragen.dart';
 import 'fragen_sicherung.dart';
 import 'kurs.dart';
 import 'moodle_zugang.dart';
+import 'schreiben.dart';
 import 'test.dart';
 
 Future<Object?> kursAktion(MoodleZugang moodle, int kurs, String aktion, List<int> ids,
@@ -161,6 +162,28 @@ KursAbschnitt? _verborgenerAbschnitt(KursStruktur k, KursAktivitaet c) {
   return null;
 }
 
+class _NichtsZuAendern implements Exception {
+  const _NichtsZuAendern(this.antwort);
+  final String antwort;
+}
+
+Sichtbarkeit _zielSichtbarkeit(KursAktivitaet c, bool sichtbar, bool? ohneLink, bool gemerkt) {
+  if (!sichtbar) return Sichtbarkeit.verborgen;
+  if (ohneLink == true) return Sichtbarkeit.ohneLink;
+  if (ohneLink == null && gemerkt && c.sichtbarkeit == Sichtbarkeit.verborgen) return Sichtbarkeit.ohneLink;
+  return Sichtbarkeit.sichtbar;
+}
+
+String _namenListe(List<KursAktivitaet> l) =>
+    l.take(8).map((c) => '„${c.name}"').join(', ') + (l.length > 8 ? ' und ${l.length - 8} weitere' : '');
+
+typedef _SichtbarkeitStand = ({
+  KursStruktur k,
+  KursAktivitaet? cm,
+  KursAbschnitt? abschnitt,
+  String was,
+});
+
 Future<String> sichtbarkeitSetzen(MoodleZugang moodle, Freigaben freigaben,
     {required int kurs,
     int? cmid,
@@ -168,266 +191,405 @@ Future<String> sichtbarkeitSetzen(MoodleZugang moodle, Freigaben freigaben,
     required String name,
     required bool sichtbar,
     bool? ohneLink}) async {
+  if ((cmid == null) == (abschnittId == null)) {
+    throw MoodleFehler('Genau eines angeben: cmid (Aktivität) oder abschnitt_id (Abschnitt).');
+  }
   if (ohneLink != null && !sichtbar) {
     throw MoodleFehler('ohne_link gehört nur zu sichtbar: true (verborgen hebt „verfügbar ohne Link" auf).');
   }
-  final k = await kursLesen(moodle, kurs);
-  final z = _ziel(k, cmid, abschnittId, name);
-  // Ein Unterabschnitt wird über seinen Abschnitt geschaltet.
-  final abschnitt = z.abschnitt ?? (z.cm!.unterabschnittId == null ? null : k.nachId[z.cm!.unterabschnittId]);
-  if (ohneLink != null && abschnitt != null) {
-    throw MoodleFehler('ohne_link gilt nur für eine einzelne Aktivität, nicht für einen Abschnitt oder Unterabschnitt: '
-        'Dort stellt die App den früheren Zustand der Aktivitäten selbst wieder her.');
-  }
-  final was = z.cm != null ? '${typName(z.cm!.modul)} „${z.cm!.name}"' : 'Abschnitt „${abschnitt!.titel}"';
-  if (abschnitt != null && abschnitt.nummer == 0 && !abschnitt.istUnterabschnitt && abschnitt.sichtbar != sichtbar) {
-    throw MoodleFehler('Den allgemeinen Abschnitt (Nummer 0) verbirgt Moodle nicht.');
-  }
-  return abschnitt != null
-      ? _abschnittSchalten(moodle, freigaben, k, kurs, z, abschnitt, was, name, sichtbar)
-      : _aktivitaetSchalten(moodle, freigaben, k, kurs, z.cm!, was, name, sichtbar, ohneLink);
-}
 
-/// Eine einzelne Aktivität: Das Ziel ist verborgen, sichtbar auf der Kursseite oder „ohne Link".
-Future<String> _aktivitaetSchalten(MoodleZugang moodle, Freigaben freigaben, KursStruktur k0, int kurs,
-    KursAktivitaet c, String was, String name, bool sichtbar, bool? ohneLink) async {
-  final jetzt = c.sichtbarkeit;
-  final gemerkt = moodle.ohneLinkVorherVerborgen.contains(c.cmid);
-  // Das Ziel. Ohne Angabe stellt die App den früheren Zustand her, wenn sie ihn kennt und die
-  // Aktivität gerade verborgen ist; ist sie schon sichtbar, bleibt „sichtbar" das Ziel.
-  final Sichtbarkeit ziel;
-  if (!sichtbar) {
-    ziel = Sichtbarkeit.verborgen;
-  } else if (ohneLink == true) {
-    ziel = Sichtbarkeit.ohneLink;
-  } else if (ohneLink == null && gemerkt && jetzt == Sichtbarkeit.verborgen) {
-    ziel = Sichtbarkeit.ohneLink;
-  } else {
-    ziel = Sichtbarkeit.sichtbar;
-  }
-  // Vor jeder Freigabe: Bietet die Instanz den Zustand nicht an, machte cm_stealth die
-  // Aktivität ganz sichtbar -- für Lernende auf der Kursseite, ohne dass es gewollt war.
-  if (ziel == Sichtbarkeit.ohneLink && c.ohneLinkMoeglich == false) {
-    throw MoodleFehler('$was: Diese Moodle-Instanz bietet „verfügbar, aber nicht auf der Kursseite angezeigt" '
-        'nicht an (Einstellung der Website). Nichts geändert. Frag die Lehrkraft, ob die Aktivität verborgen '
-        'bleiben oder ganz sichtbar werden soll.');
-  }
-  final erreicht = switch (ziel) {
-    Sichtbarkeit.verborgen => jetzt == Sichtbarkeit.verborgen,
-    Sichtbarkeit.ohneLink => jetzt == Sichtbarkeit.ohneLink,
-    _ => _aufDerSeite(jetzt) || (jetzt == Sichtbarkeit.ohneLink && ohneLink != false),
-  };
-  if (erreicht) {
-    if (ziel == Sichtbarkeit.sichtbar && jetzt == Sichtbarkeit.ohneLink) {
-      return '$was ist schon erreichbar, als „verfügbar ohne Link auf der Kursseite" -- nichts geändert. '
-          'Auf der Kursseite zeigt es ohne_link: false.';
-    }
-    final schon = switch (ziel) {
-      Sichtbarkeit.verborgen => 'verborgen',
-      Sichtbarkeit.ohneLink => 'verfügbar ohne Link auf der Kursseite',
-      _ => 'sichtbar',
-    };
-    return '$was ist schon $schon -- nichts geändert.';
-  }
-  final verborgenVorher = ziel == Sichtbarkeit.sichtbar ? _verborgenerAbschnitt(k0, c) : null;
-  final ja = await freigaben.anfragen(FreigabeAnfrage(
-    titel: switch (ziel) {
-      Sichtbarkeit.verborgen => 'Für Lernende verbergen?',
-      Sichtbarkeit.ohneLink => 'Verfügbar machen, ohne Link auf der Kursseite?',
-      _ => 'Für Lernende sichtbar machen?',
-    },
-    punkte: [
-      '$was in ${await kursBezeichnung(moodle, kurs)}',
-      switch (ziel) {
-        Sichtbarkeit.verborgen => 'Lernende sehen es danach nicht mehr.',
-        Sichtbarkeit.ohneLink =>
-          'Lernende sehen es danach nicht auf der Kursseite, aber jeder, der die Adresse kennt, kommt hin: '
-              'Das schützt nichts.${ohneLink == null ? ' So war es vor dem Verbergen.' : ''}',
-        _ => 'Lernende sehen es danach auf der Kursseite.',
-      },
-      if (ziel == Sichtbarkeit.verborgen && jetzt == Sichtbarkeit.ohneLink)
-        'Es ist jetzt „verfügbar ohne Link auf der Kursseite". Verbergen hebt das auf; beim nächsten Sichtbarmachen '
-            'stellt die App es wieder her, solange sie läuft.',
-      if (ziel == Sichtbarkeit.sichtbar && ohneLink == null && jetzt == Sichtbarkeit.verborgen)
-        'Ob es vorher „verfügbar ohne Link" war, weiß die App nicht (sie merkt es nur im Speicher; nach einem Neustart '
-            'oder von Hand verborgen fehlt es). Es wird ganz sichtbar; mit ohne_link: true lässt sich der Zustand setzen.',
-      if (verborgenVorher != null)
-        'Hinweis: Der ${verborgenVorher.istUnterabschnitt ? 'Unterabschnitt' : 'Abschnitt'} „${verborgenVorher.titel}" '
-            'ist verborgen – Moodle zeigt die Aktivität deshalb nicht auf der Kursseite '
-            '(höchstens ohne Link verfügbar, oder sie bleibt verborgen).',
-    ],
-    vergleich: const [],
-    knopf: switch (ziel) {
-      Sichtbarkeit.verborgen => 'Verbergen',
-      Sichtbarkeit.ohneLink => 'Ohne Link verfügbar machen',
-      _ => 'Sichtbar machen',
-    },
-  ));
-  if (!ja) return 'Nicht geändert: ${_nichtGefragt(freigaben)}';
-  await _nachFreigabe(moodle, kurs, c.cmid, null, name);
+  Object? ersterFehler;
+  Object? stealthFehler;
+  List<KursAktivitaet> fehlenFuerStealth = const [];
+  Sichtbarkeit? nachherAktivitaet;
+  bool? nachherAbschnitt;
+  List<String> hinweise = const [];
 
-  String? aktionsFehler;
   try {
-    await kursAktion(moodle, kurs, switch (ziel) {
-      Sichtbarkeit.verborgen => 'cm_hide',
-      Sichtbarkeit.ohneLink => 'cm_stealth',
-      _ => 'cm_show',
-    }, [c.cmid]);
-  } on MoodleFehler catch (x) {
-    // Nur der Zustand ohne Link darf scheitern, ohne dass der Vorgang als Ganzes scheitert: Er
-    // hängt an einer Einstellung der Instanz, die die App nicht kennt.
-    if (ziel != Sichtbarkeit.ohneLink) rethrow;
-    aktionsFehler = x.meldung;
+    final ergebnis = await schreibvorgang<_SichtbarkeitStand>(
+      moodle,
+      freigaben,
+      Schreibauftrag(
+        ziel: cmid != null ? Formularziel.aktivitaet(cmid) : Formularziel.abschnitt(abschnittId!),
+        name: NameGeprueft(
+          genannt: name,
+          inMoodle: (s) => s.cm != null ? s.cm!.name : s.abschnitt!.titel,
+          was: cmid != null ? 'cmid $cmid' : 'Abschnitt id $abschnittId',
+        ),
+        lesen: () async {
+          final k = await kursLesen(moodle, kurs);
+          if (cmid != null) {
+            final c = k.nachCmid[cmid];
+            if (c == null) throw MoodleFehler('cmid $cmid gibt es in Kurs $kurs nicht (kurs_uebersicht).');
+            // Ein Unterabschnitt wird über seinen Abschnitt geschaltet.
+            final abschnitt = c.unterabschnittId == null ? null : k.nachId[c.unterabschnittId];
+            return (k: k, cm: c, abschnitt: abschnitt, was: '${typName(c.modul)} „${c.name}"');
+          }
+          final a = k.nachId[abschnittId];
+          if (a == null) throw MoodleFehler('Abschnitt id $abschnittId gibt es in Kurs $kurs nicht (kurs_uebersicht).');
+          return (k: k, cm: null, abschnitt: a, was: 'Abschnitt „${a.titel}"');
+        },
+        stand: (s) {
+          if (s.abschnitt != null) {
+            final a = s.abschnitt!;
+            return {
+              'titel': a.titel,
+              'sichtbar': '${a.sichtbar}',
+              'inhalt': [
+                for (final c in s.k.inhalt(a))
+                  '${c.cmid}|${c.name}|${c.sichtbarkeit.name}|${moodle.ohneLinkVorherVerborgen.contains(c.cmid)}',
+              ].join('\n'),
+            };
+          }
+          final c = s.cm!;
+          return {
+            'name': c.name,
+            'sichtbarkeit': c.sichtbarkeit.name,
+            'abschnitt': '${c.abschnittId}|${_verborgenerAbschnitt(s.k, c)?.id ?? ''}',
+            'allowstealth': '${c.ohneLinkMoeglich ?? ''}',
+            'gemerkt': '${moodle.ohneLinkVorherVerborgen.contains(c.cmid)}',
+          };
+        },
+        zielstand: (s) {
+          if (s.abschnitt != null) {
+            final a = s.abschnitt!;
+            return {
+              'sichtbar': '$sichtbar',
+              'wiederherzustellen': [
+                for (final c in s.k.inhalt(a))
+                  if (sichtbar && moodle.ohneLinkVorherVerborgen.contains(c.cmid)) '${c.cmid}',
+              ].join(','),
+            };
+          }
+          final c = s.cm!;
+          final ziel = _zielSichtbarkeit(c, sichtbar, ohneLink, moodle.ohneLinkVorherVerborgen.contains(c.cmid));
+          return {'sichtbarkeit': ziel.name};
+        },
+        anfrage: (s) async {
+          if (ohneLink != null && s.abschnitt != null) {
+            throw MoodleFehler(
+              'ohne_link gilt nur für eine einzelne Aktivität, nicht für einen Abschnitt oder Unterabschnitt: '
+              'Dort stellt die App den früheren Zustand der Aktivitäten selbst wieder her.',
+            );
+          }
+          if (s.abschnitt != null) {
+            final a = s.abschnitt!;
+            if (a.nummer == 0 && !a.istUnterabschnitt && a.sichtbar != sichtbar) {
+              throw MoodleFehler('Den allgemeinen Abschnitt (Nummer 0) verbirgt Moodle nicht.');
+            }
+            if (a.sichtbar == sichtbar) {
+              throw _NichtsZuAendern('${s.was} ist schon ${sichtbar ? "sichtbar" : "verborgen"} -- nichts geändert.');
+            }
+            final inhalt = s.k.inhalt(a);
+            final ohneLinkJetzt = [for (final c in inhalt) if (c.sichtbarkeit == Sichtbarkeit.ohneLink) c];
+            final wiederherzustellen = sichtbar
+                ? [for (final c in inhalt) if (moodle.ohneLinkVorherVerborgen.contains(c.cmid)) c]
+                : const <KursAktivitaet>[];
+            return FreigabeAnfrage(
+              titel: sichtbar ? 'Für Lernende sichtbar machen?' : 'Für Lernende verbergen?',
+              punkte: [
+                '${s.was} in ${await kursBezeichnung(moodle, kurs)}',
+                _inhaltText(s.k, a),
+                sichtbar
+                    ? 'Lernende sehen es danach auf der Kursseite (was darin verborgen angelegt wurde, bleibt verborgen).'
+                    : 'Lernende sehen es danach nicht mehr, samt allem, was darin liegt.',
+                if (!sichtbar && ohneLinkJetzt.isNotEmpty)
+                  '${ohneLinkJetzt.length} Aktivität(en) darin sind „verfügbar ohne Link auf der Kursseite" (${_namenListe(ohneLinkJetzt)}). '
+                      'Verbergen hebt das auf; beim Sichtbarmachen stellt die App es wieder her, solange sie läuft.',
+                if (sichtbar && wiederherzustellen.isNotEmpty)
+                  '${wiederherzustellen.length} Aktivität(en) darin waren vor dem Verbergen „verfügbar ohne Link auf der Kursseite" '
+                      '(${_namenListe(wiederherzustellen)}). Wo sie wieder erscheinen, stellt die App das wieder her; sie sind '
+                      'dazwischen kurz auf der Kursseite zu sehen.',
+              ],
+              vergleich: const [],
+              knopf: sichtbar ? 'Sichtbar machen' : 'Verbergen',
+            );
+          }
+
+          final c = s.cm!;
+          final jetzt = c.sichtbarkeit;
+          final gemerkt = moodle.ohneLinkVorherVerborgen.contains(c.cmid);
+          final ziel = _zielSichtbarkeit(c, sichtbar, ohneLink, gemerkt);
+          // Vor jeder Freigabe: Bietet die Instanz den Zustand nicht an, machte cm_stealth die
+          // Aktivität ganz sichtbar -- für Lernende auf der Kursseite, ohne dass es gewollt war.
+          if (ziel == Sichtbarkeit.ohneLink && c.ohneLinkMoeglich == false) {
+            throw MoodleFehler('${s.was}: Diese Moodle-Instanz bietet „verfügbar, aber nicht auf der Kursseite angezeigt" '
+                'nicht an (Einstellung der Website). Nichts geändert. Frag die Lehrkraft, ob die Aktivität verborgen '
+                'bleiben oder ganz sichtbar werden soll.');
+          }
+          final erreicht = switch (ziel) {
+            Sichtbarkeit.verborgen => jetzt == Sichtbarkeit.verborgen,
+            Sichtbarkeit.ohneLink => jetzt == Sichtbarkeit.ohneLink,
+            _ => _aufDerSeite(jetzt) || (jetzt == Sichtbarkeit.ohneLink && ohneLink != false),
+          };
+          if (erreicht) {
+            if (ziel == Sichtbarkeit.sichtbar && jetzt == Sichtbarkeit.ohneLink) {
+              throw _NichtsZuAendern(
+                '${s.was} ist schon erreichbar, als „verfügbar ohne Link auf der Kursseite" -- nichts geändert. '
+                'Auf der Kursseite zeigt es ohne_link: false.',
+              );
+            }
+            final schon = switch (ziel) {
+              Sichtbarkeit.verborgen => 'verborgen',
+              Sichtbarkeit.ohneLink => 'verfügbar ohne Link auf der Kursseite',
+              _ => 'sichtbar',
+            };
+            throw _NichtsZuAendern('${s.was} ist schon $schon -- nichts geändert.');
+          }
+          final verborgenVorher = ziel == Sichtbarkeit.sichtbar ? _verborgenerAbschnitt(s.k, c) : null;
+          return FreigabeAnfrage(
+            titel: switch (ziel) {
+              Sichtbarkeit.verborgen => 'Für Lernende verbergen?',
+              Sichtbarkeit.ohneLink => 'Verfügbar machen, ohne Link auf der Kursseite?',
+              _ => 'Für Lernende sichtbar machen?',
+            },
+            punkte: [
+              '${s.was} in ${await kursBezeichnung(moodle, kurs)}',
+              switch (ziel) {
+                Sichtbarkeit.verborgen => 'Lernende sehen es danach nicht mehr.',
+                Sichtbarkeit.ohneLink =>
+                  'Lernende sehen es danach nicht auf der Kursseite, aber jeder, der die Adresse kennt, kommt hin: '
+                      'Das schützt nichts.${ohneLink == null ? ' So war es vor dem Verbergen.' : ''}',
+                _ => 'Lernende sehen es danach auf der Kursseite.',
+              },
+              if (ziel == Sichtbarkeit.verborgen && jetzt == Sichtbarkeit.ohneLink)
+                'Es ist jetzt „verfügbar ohne Link auf der Kursseite". Verbergen hebt das auf; beim nächsten Sichtbarmachen '
+                    'stellt die App es wieder her, solange sie läuft.',
+              if (ziel == Sichtbarkeit.sichtbar && ohneLink == null && jetzt == Sichtbarkeit.verborgen)
+                'Ob es vorher „verfügbar ohne Link" war, weiß die App nicht (sie merkt es nur im Speicher; nach einem Neustart '
+                    'oder von Hand verborgen fehlt es). Es wird ganz sichtbar; mit ohne_link: true lässt sich der Zustand setzen.',
+              if (verborgenVorher != null)
+                'Hinweis: Der ${verborgenVorher.istUnterabschnitt ? 'Unterabschnitt' : 'Abschnitt'} „${verborgenVorher.titel}" '
+                    'ist verborgen – Moodle zeigt die Aktivität deshalb nicht auf der Kursseite '
+                    '(höchstens ohne Link verfügbar, oder sie bleibt verborgen).',
+            ],
+            vergleich: const [],
+            knopf: switch (ziel) {
+              Sichtbarkeit.verborgen => 'Verbergen',
+              Sichtbarkeit.ohneLink => 'Ohne Link verfügbar machen',
+              _ => 'Sichtbar machen',
+            },
+          );
+        },
+        aktionen: (s) {
+          if (s.abschnitt != null) {
+            final a = s.abschnitt!;
+            final inhalt = s.k.inhalt(a);
+            final wiederherzustellen = sichtbar
+                ? [for (final c in inhalt) if (moodle.ohneLinkVorherVerborgen.contains(c.cmid)) c]
+                : const <KursAktivitaet>[];
+            return [
+              Schreibaktion(
+                '${s.was} ${sichtbar ? 'sichtbar machen' : 'verbergen'}',
+                () async => () async {
+                  try {
+                    await kursAktion(moodle, kurs, sichtbar ? 'section_show' : 'section_hide', [a.id]);
+                  } catch (x) {
+                    ersterFehler = x;
+                    rethrow;
+                  }
+                },
+              ),
+              if (sichtbar && wiederherzustellen.isNotEmpty)
+                Schreibaktion(
+                  '„verfügbar ohne Link" wiederherstellen (${_namenListe(wiederherzustellen)})',
+                  () async {
+                    final k = await kursLesen(moodle, kurs);
+                    if (k.nachId[a.id]?.sichtbar != true) return () async {};
+                    final fehlen = [
+                      for (final c in wiederherzustellen)
+                        if (k.nachCmid[c.cmid] != null && _aufDerSeite(k.nachCmid[c.cmid]!.sichtbarkeit)) c,
+                    ];
+                    fehlenFuerStealth = fehlen;
+                    if (fehlen.isEmpty) return () async {};
+                    return () async {
+                      try {
+                        await kursAktion(moodle, kurs, 'cm_stealth', [for (final c in fehlen) c.cmid]);
+                      } catch (x) {
+                        stealthFehler = x;
+                        rethrow;
+                      }
+                    };
+                  },
+                ),
+            ];
+          }
+          final c = s.cm!;
+          final ziel = _zielSichtbarkeit(c, sichtbar, ohneLink, moodle.ohneLinkVorherVerborgen.contains(c.cmid));
+          final aktionName = switch (ziel) {
+            Sichtbarkeit.verborgen => 'cm_hide',
+            Sichtbarkeit.ohneLink => 'cm_stealth',
+            _ => 'cm_show',
+          };
+          final beschreibung = switch (ziel) {
+            Sichtbarkeit.verborgen => '${s.was} verbergen',
+            Sichtbarkeit.ohneLink => '${s.was} ohne Link verfügbar machen',
+            _ => '${s.was} sichtbar machen',
+          };
+          return [
+            Schreibaktion(
+              beschreibung,
+              () async => () async {
+                try {
+                  await kursAktion(moodle, kurs, aktionName, [c.cmid]);
+                } catch (x) {
+                  ersterFehler = x;
+                  rethrow;
+                }
+              },
+            ),
+          ];
+        },
+        pruefen: (s) async {
+          final k = await kursLesen(moodle, kurs);
+          final neueHinweise = <String>[];
+
+          if (s.abschnitt != null) {
+            final a = s.abschnitt!;
+            final inhalt = s.k.inhalt(a);
+            final ohneLinkJetzt = [for (final c in inhalt) if (c.sichtbarkeit == Sichtbarkeit.ohneLink) c];
+            final wiederherzustellen = sichtbar
+                ? [for (final c in inhalt) if (moodle.ohneLinkVorherVerborgen.contains(c.cmid)) c]
+                : const <KursAktivitaet>[];
+            nachherAbschnitt = k.nachId[a.id]?.sichtbar;
+            if (ersterFehler != null && fehlerfolge(ersterFehler!) == Fehlerfolge.verwerfen) {
+              hinweise = neueHinweise;
+              return const Rueckprobe();
+            }
+            final abweichungen = <String>[];
+            final okAbschnitt = nachherAbschnitt == sichtbar;
+            if (!okAbschnitt && ersterFehler == null) {
+              abweichungen.add(
+                '${s.was} ist in Moodle jetzt ${nachherAbschnitt == null ? '?' : nachherAbschnitt! ? 'sichtbar' : 'verborgen'}',
+              );
+            }
+            if (!sichtbar) {
+              // Der Merker nach dem Lesen: Wer aus „ohne Link" verborgen wurde, wird beim Sichtbarmachen wiederhergestellt.
+              final danach = k.nachCmid;
+              for (final c in inhalt) {
+                final n = danach[c.cmid]?.sichtbarkeit;
+                if (n == Sichtbarkeit.verborgen && c.sichtbarkeit == Sichtbarkeit.ohneLink) {
+                  moodle.ohneLinkVorherVerborgen.add(c.cmid);
+                } else if (n != null && n != Sichtbarkeit.verborgen) {
+                  moodle.ohneLinkVorherVerborgen.remove(c.cmid);
+                }
+              }
+              if (okAbschnitt && ohneLinkJetzt.isNotEmpty) {
+                neueHinweise.add(
+                  '${ohneLinkJetzt.length} Aktivität(en) darin waren „verfügbar ohne Link auf der Kursseite" '
+                  '(${_namenListe(ohneLinkJetzt)}). Dieser Zustand ist mit dem Verbergen aufgehoben; beim Sichtbarmachen stellt die App '
+                  'ihn wieder her, solange sie läuft.',
+                );
+              }
+            } else if (okAbschnitt && wiederherzustellen.isNotEmpty) {
+              final danach = k.nachCmid;
+              final bleibenSichtbar = [
+                for (final c in fehlenFuerStealth)
+                  if (danach[c.cmid]?.sichtbarkeit != Sichtbarkeit.ohneLink) c,
+              ];
+              final wieder = [
+                for (final c in wiederherzustellen)
+                  if (danach[c.cmid]?.sichtbarkeit == Sichtbarkeit.ohneLink) c,
+              ];
+              for (final c in wiederherzustellen) {
+                final n = danach[c.cmid]?.sichtbarkeit;
+                if (n != null && n != Sichtbarkeit.verborgen) moodle.ohneLinkVorherVerborgen.remove(c.cmid);
+              }
+              if (bleibenSichtbar.isNotEmpty) {
+                abweichungen.add(
+                  '${bleibenSichtbar.length} Aktivität(en) nicht wieder „verfügbar ohne Link" (${_namenListe(bleibenSichtbar)})',
+                );
+                neueHinweise.add(
+                  'Abweichung: ${bleibenSichtbar.length} Aktivität(en) waren vor dem Verbergen „verfügbar ohne Link auf der '
+                  'Kursseite" und stehen jetzt auf der Kursseite (${_namenListe(bleibenSichtbar)})'
+                  '${stealthFehler is MoodleFehler ? '; Moodle meldet: ${(stealthFehler as MoodleFehler).meldung}' : ''}. '
+                  'Die Lehrkraft stellt den Zustand in Moodle selbst wieder her.',
+                );
+              }
+              if (wieder.isNotEmpty) {
+                neueHinweise.add('Wieder „verfügbar ohne Link auf der Kursseite": ${_namenListe(wieder)}.');
+              }
+            }
+            hinweise = neueHinweise;
+            return Rueckprobe(abweichungen: abweichungen);
+          }
+
+          final c = s.cm!;
+          final jetzt = c.sichtbarkeit;
+          final ziel = _zielSichtbarkeit(c, sichtbar, ohneLink, moodle.ohneLinkVorherVerborgen.contains(c.cmid));
+          final nachher = k.nachCmid[c.cmid]?.sichtbarkeit;
+          nachherAktivitaet = nachher;
+
+          // Der Merker folgt dem, was Moodle jetzt zeigt: Wer aus „ohne Link" verborgen wurde, kommt hinein; wer
+          // irgendwie sichtbar geworden ist (oder aus einem anderen Zustand verborgen wurde), geht heraus.
+          if (nachher == Sichtbarkeit.verborgen && jetzt == Sichtbarkeit.ohneLink) {
+            moodle.ohneLinkVorherVerborgen.add(c.cmid);
+          } else if (nachher != Sichtbarkeit.verborgen || jetzt != Sichtbarkeit.verborgen) {
+            moodle.ohneLinkVorherVerborgen.remove(c.cmid);
+          }
+
+          if (ersterFehler != null && fehlerfolge(ersterFehler!) == Fehlerfolge.verwerfen) {
+            if (ziel == Sichtbarkeit.ohneLink && nachher != Sichtbarkeit.ohneLink) {
+              final grund = ersterFehler is MoodleFehler ? (ersterFehler as MoodleFehler).meldung : '$ersterFehler';
+              neueHinweise.add(
+                'Abweichung: Moodle hat „verfügbar ohne Link" nicht gesetzt ($grund). Vielleicht schaltet die Verwaltung '
+                'der Instanz diesen Zustand aus; die Lehrkraft stellt ihn dann in Moodle selbst ein oder lässt es.',
+              );
+            }
+            hinweise = neueHinweise;
+            return const Rueckprobe();
+          }
+
+          final ok = ersterFehler == null &&
+              nachher != null &&
+              (ziel == Sichtbarkeit.sichtbar ? _aufDerSeite(nachher) : nachher == ziel);
+          final verborgenIn = !ok && ersterFehler == null && ziel == Sichtbarkeit.sichtbar
+              ? _verborgenerAbschnitt(k, k.nachCmid[c.cmid] ?? c)
+              : null;
+          if (verborgenIn != null) {
+            neueHinweise.add(switch (nachher) {
+              Sichtbarkeit.ohneLink =>
+                'Grund: Der ${verborgenIn.istUnterabschnitt ? 'Unterabschnitt' : 'Abschnitt'} „${verborgenIn.titel}" '
+                    '(id ${verborgenIn.id}) ist verborgen. In einem verborgenen Abschnitt zeigt Moodle Aktivitäten nicht '
+                    'auf der Kursseite, sondern macht sie höchstens ohne Link verfügbar. Erst wenn der Abschnitt sichtbar '
+                    'gemacht wird, erscheint die Aktivität auf der Kursseite.',
+              Sichtbarkeit.verborgen =>
+                'Grund: Der ${verborgenIn.istUnterabschnitt ? 'Unterabschnitt' : 'Abschnitt'} „${verborgenIn.titel}" '
+                    '(id ${verborgenIn.id}) ist verborgen. In einem verborgenen Abschnitt bleibt die Aktivität für '
+                    'Lernende verborgen, bis der Abschnitt sichtbar gemacht wird.',
+              _ =>
+                'Grund: Der ${verborgenIn.istUnterabschnitt ? 'Unterabschnitt' : 'Abschnitt'} „${verborgenIn.titel}" '
+                    '(id ${verborgenIn.id}) ist verborgen; in einem verborgenen Abschnitt zeigt Moodle Aktivitäten nicht '
+                    'auf der Kursseite.',
+            });
+          }
+          if (ok && ziel == Sichtbarkeit.verborgen && jetzt == Sichtbarkeit.ohneLink) {
+            neueHinweise.add(
+              'Der Zustand „verfügbar ohne Link" ist damit aufgehoben; beim Sichtbarmachen stellt die App ihn wieder her, '
+              'solange sie läuft.',
+            );
+          }
+          if (ok && ziel == Sichtbarkeit.ohneLink && ohneLink == null) {
+            neueHinweise.add('Der frühere Zustand „verfügbar ohne Link" ist wiederhergestellt.');
+          }
+          hinweise = neueHinweise;
+          return Rueckprobe(
+            abweichungen: [
+              if (!ok && ersterFehler == null)
+                'erwartet ${_sichtbarText(ziel)}, in Moodle jetzt ${_sichtbarText(nachher)}',
+            ],
+          );
+        },
+        meldung: (s, _) => s.abschnitt != null
+            ? '${s.was} ist jetzt ${nachherAbschnitt == null ? "?" : nachherAbschnitt! ? "SICHTBAR" : "verborgen"}.'
+            : '${s.was} ist jetzt ${_sichtbarText(nachherAktivitaet)}.',
+        nachsatz: (_) => hinweise.isEmpty ? null : hinweise.join('\n'),
+      ),
+    );
+    return ergebnis.text;
+  } on _NichtsZuAendern catch (x) {
+    return x.antwort;
   }
-  final k = await kursLesen(moodle, kurs);
-  final nachher = k.nachCmid[c.cmid]?.sichtbarkeit;
-  final ok = aktionsFehler == null &&
-      nachher != null &&
-      (ziel == Sichtbarkeit.sichtbar ? _aufDerSeite(nachher) : nachher == ziel);
-
-  // Der Merker folgt dem, was Moodle jetzt zeigt: Wer aus „ohne Link" verborgen wurde, kommt hinein; wer
-  // irgendwie sichtbar geworden ist (oder aus einem anderen Zustand verborgen wurde), geht heraus.
-  if (nachher == Sichtbarkeit.verborgen && jetzt == Sichtbarkeit.ohneLink) {
-    moodle.ohneLinkVorherVerborgen.add(c.cmid);
-  } else if (nachher != Sichtbarkeit.verborgen || jetzt != Sichtbarkeit.verborgen) {
-    moodle.ohneLinkVorherVerborgen.remove(c.cmid);
-  }
-  final verborgenIn = !ok && aktionsFehler == null && ziel == Sichtbarkeit.sichtbar
-      ? _verborgenerAbschnitt(k, k.nachCmid[c.cmid] ?? c)
-      : null;
-  final hinweise = [
-    if (aktionsFehler != null)
-      'Abweichung: Moodle hat „verfügbar ohne Link" nicht gesetzt ($aktionsFehler). Vielleicht schaltet die Verwaltung '
-          'der Instanz diesen Zustand aus; die Lehrkraft stellt ihn dann in Moodle selbst ein oder lässt es.',
-    if (verborgenIn != null)
-      switch (nachher) {
-        Sichtbarkeit.ohneLink =>
-          'Grund: Der ${verborgenIn.istUnterabschnitt ? 'Unterabschnitt' : 'Abschnitt'} „${verborgenIn.titel}" '
-              '(id ${verborgenIn.id}) ist verborgen. In einem verborgenen Abschnitt zeigt Moodle Aktivitäten nicht '
-              'auf der Kursseite, sondern macht sie höchstens ohne Link verfügbar. Erst wenn der Abschnitt sichtbar '
-              'gemacht wird, erscheint die Aktivität auf der Kursseite.',
-        Sichtbarkeit.verborgen =>
-          'Grund: Der ${verborgenIn.istUnterabschnitt ? 'Unterabschnitt' : 'Abschnitt'} „${verborgenIn.titel}" '
-              '(id ${verborgenIn.id}) ist verborgen. In einem verborgenen Abschnitt bleibt die Aktivität für '
-              'Lernende verborgen, bis der Abschnitt sichtbar gemacht wird.',
-        _ =>
-          'Grund: Der ${verborgenIn.istUnterabschnitt ? 'Unterabschnitt' : 'Abschnitt'} „${verborgenIn.titel}" '
-              '(id ${verborgenIn.id}) ist verborgen; in einem verborgenen Abschnitt zeigt Moodle Aktivitäten nicht '
-              'auf der Kursseite.',
-      },
-    if (ok && ziel == Sichtbarkeit.verborgen && jetzt == Sichtbarkeit.ohneLink)
-      'Der Zustand „verfügbar ohne Link" ist damit aufgehoben; beim Sichtbarmachen stellt die App ihn wieder her, '
-          'solange sie läuft.',
-    if (ok && ziel == Sichtbarkeit.ohneLink && ohneLink == null)
-      'Der frühere Zustand „verfügbar ohne Link" ist wiederhergestellt.',
-  ];
-  return '$was ist jetzt ${_sichtbarText(nachher)}. verified: $ok'
-      '${hinweise.isEmpty ? '' : '\n${hinweise.join('\n')}'}';
-}
-
-/// Ein Abschnitt oder Unterabschnitt samt allem darin.
-Future<String> _abschnittSchalten(MoodleZugang moodle, Freigaben freigaben, KursStruktur k0, int kurs,
-    ({KursAktivitaet? cm, KursAbschnitt? abschnitt}) z, KursAbschnitt abschnitt, String was, String name,
-    bool sichtbar) async {
-  var k = k0;
-  if (abschnitt.sichtbar == sichtbar) return '$was ist schon ${sichtbar ? "sichtbar" : "verborgen"} -- nichts geändert.';
-  final inhalt = k.inhalt(abschnitt);
-  final ohneLinkJetzt = [for (final c in inhalt) if (c.sichtbarkeit == Sichtbarkeit.ohneLink) c];
-  // Beim Sichtbarmachen: was die App aus diesem Zustand verborgen hat.
-  final wiederherzustellen = sichtbar
-      ? [
-          for (final c in inhalt)
-            if (moodle.ohneLinkVorherVerborgen.contains(c.cmid)) c
-        ]
-      : const <KursAktivitaet>[];
-  String namen(List<KursAktivitaet> l) =>
-      l.take(8).map((c) => '„${c.name}"').join(', ') + (l.length > 8 ? ' und ${l.length - 8} weitere' : '');
-  final ja = await freigaben.anfragen(FreigabeAnfrage(
-    titel: sichtbar ? 'Für Lernende sichtbar machen?' : 'Für Lernende verbergen?',
-    punkte: [
-      '$was in ${await kursBezeichnung(moodle, kurs)}',
-      _inhaltText(k, abschnitt),
-      sichtbar
-          ? 'Lernende sehen es danach auf der Kursseite (was darin verborgen angelegt wurde, bleibt verborgen).'
-          : 'Lernende sehen es danach nicht mehr, samt allem, was darin liegt.',
-      if (!sichtbar && ohneLinkJetzt.isNotEmpty)
-        '${ohneLinkJetzt.length} Aktivität(en) darin sind „verfügbar ohne Link auf der Kursseite" (${namen(ohneLinkJetzt)}). '
-            'Verbergen hebt das auf; beim Sichtbarmachen stellt die App es wieder her, solange sie läuft.',
-      if (sichtbar && wiederherzustellen.isNotEmpty)
-        '${wiederherzustellen.length} Aktivität(en) darin waren vor dem Verbergen „verfügbar ohne Link auf der Kursseite" '
-            '(${namen(wiederherzustellen)}). Wo sie wieder erscheinen, stellt die App das wieder her; sie sind '
-            'dazwischen kurz auf der Kursseite zu sehen.',
-    ],
-    vergleich: const [],
-    knopf: sichtbar ? 'Sichtbar machen' : 'Verbergen',
-  ));
-  if (!ja) return 'Nicht geändert: ${_nichtGefragt(freigaben)}';
-  await _nachFreigabe(moodle, kurs, z.cm?.cmid, z.abschnitt?.id, name);
-
-  await kursAktion(moodle, kurs, sichtbar ? 'section_show' : 'section_hide', [abschnitt.id]);
-  k = await kursLesen(moodle, kurs);
-  var ok = k.nachId[abschnitt.id]?.sichtbar == sichtbar;
-  final hinweise = <String>[];
-
-  if (!sichtbar) {
-    // Der Merker nach dem Lesen: Wer aus „ohne Link" verborgen wurde, wird beim Sichtbarmachen wiederhergestellt.
-    final danach = k.nachCmid;
-    for (final c in inhalt) {
-      final n = danach[c.cmid]?.sichtbarkeit;
-      if (n == Sichtbarkeit.verborgen && c.sichtbarkeit == Sichtbarkeit.ohneLink) {
-        moodle.ohneLinkVorherVerborgen.add(c.cmid);
-      } else if (n != null && n != Sichtbarkeit.verborgen) {
-        moodle.ohneLinkVorherVerborgen.remove(c.cmid);
-      }
-    }
-    if (ohneLinkJetzt.isNotEmpty) {
-      hinweise.add('${ohneLinkJetzt.length} Aktivität(en) darin waren „verfügbar ohne Link auf der Kursseite" '
-          '(${namen(ohneLinkJetzt)}). Dieser Zustand ist mit dem Verbergen aufgehoben; beim Sichtbarmachen stellt die App '
-          'ihn wieder her, solange sie läuft.');
-    }
-  } else if (ok && wiederherzustellen.isNotEmpty) {
-    // Nur, was jetzt auf der Kursseite steht, braucht cm_stealth; was verborgen blieb (einzeln verborgen) oder
-    // schon ohne Link ist, bleibt, wie es ist.
-    var danach = k.nachCmid;
-    final fehlen = [
-      for (final c in wiederherzustellen)
-        if (danach[c.cmid] != null && _aufDerSeite(danach[c.cmid]!.sichtbarkeit)) c
-    ];
-    String? fehler;
-    if (fehlen.isNotEmpty) {
-      try {
-        await kursAktion(moodle, kurs, 'cm_stealth', [for (final c in fehlen) c.cmid]);
-      } on MoodleFehler catch (x) {
-        fehler = x.meldung;
-      }
-      k = await kursLesen(moodle, kurs);
-      danach = k.nachCmid;
-    }
-    final bleibenSichtbar = [
-      for (final c in fehlen)
-        if (danach[c.cmid]?.sichtbarkeit != Sichtbarkeit.ohneLink) c
-    ];
-    final wieder = [
-      for (final c in wiederherzustellen)
-        if (danach[c.cmid]?.sichtbarkeit == Sichtbarkeit.ohneLink) c
-    ];
-    for (final c in wiederherzustellen) {
-      final n = danach[c.cmid]?.sichtbarkeit;
-      if (n != null && n != Sichtbarkeit.verborgen) moodle.ohneLinkVorherVerborgen.remove(c.cmid);
-    }
-    if (bleibenSichtbar.isNotEmpty) {
-      ok = false;
-      hinweise.add('Abweichung: ${bleibenSichtbar.length} Aktivität(en) waren vor dem Verbergen „verfügbar ohne Link auf der '
-          'Kursseite" und stehen jetzt auf der Kursseite (${namen(bleibenSichtbar)})'
-          '${fehler == null ? '' : '; Moodle meldet: $fehler'}. Die Lehrkraft stellt den Zustand in Moodle selbst wieder her.');
-    }
-    if (wieder.isNotEmpty) {
-      hinweise.add('Wieder „verfügbar ohne Link auf der Kursseite": ${namen(wieder)}.');
-    }
-  }
-  final nachher = k.nachId[abschnitt.id]?.sichtbar;
-  return '$was ist jetzt ${nachher == null ? "?" : nachher ? "SICHTBAR" : "verborgen"}. verified: $ok'
-      '${hinweise.isEmpty ? '' : '\n${hinweise.join('\n')}'}';
 }
 
 // ---------------------------------------------------------------------------
@@ -454,56 +616,22 @@ void einrueckungPruefen(int einrueckung) {
   }
 }
 
-/// Rückt die Aktivität [cmid] auf [soll] und liest die Kursstruktur danach frisch zurück.
-/// Ändert sich nichts oder meldet Moodle einen Fehler, wird nicht wiederholt. Der Text
-/// trägt kein „verified": Das Urteil fällt, wer den Aufruf mit seinem übrigen Ergebnis
-/// zusammenfasst (A3: eine Antwort, ein Urteil). Auch ein Fehler beim Lesen kommt als
-/// Ergebnis zurück statt als Ausnahme: Beim Anlegen steht die Aktivität dann schon,
-/// und die Antwort muss das sagen können, statt einen zweiten Anlauf zu provozieren.
-Future<({bool ok, String text})> einrueckungSetzen(MoodleZugang moodle, int kurs, int cmid, int soll) async {
-  String? fehler;
-  int? jetzt;
-  try {
-    var k = await kursLesen(moodle, kurs);
-    jetzt = k.nachCmid[cmid]?.einzug;
-    if (jetzt == null) {
-      return (ok: false, text: 'Einrückung: Aktivität $cmid in der Kursstruktur nicht gefunden.');
-    }
-    final schritte = soll - jetzt;
-    try {
-      for (var i = 0; i < schritte.abs(); i++) {
-        await kursAktion(moodle, kurs, schritte > 0 ? 'cm_moveright' : 'cm_moveleft', [cmid]);
-      }
-    } on MoodleAbgebrochen {
-      rethrow;
-    } on MoodleFehler catch (x) {
-      fehler = x.meldung;
-    }
-    k = await kursLesen(moodle, kurs);
-    final danach = k.nachCmid[cmid]?.einzug;
-    final ok = danach == soll;
-    return (
-      ok: ok,
-      text: ok
-          ? 'Einrückung von $jetzt auf $soll gesetzt'
-          : 'Einrückung: verlangt $soll, in Moodle jetzt ${danach ?? '?'} (vorher $jetzt)'
-              '${fehler == null ? '' : '; Moodle meldet: $fehler'}. Nicht wiederholt; die Einrückung ist '
-              'mit dem Kursformat oder den Moodle-Grenzen so nicht erreichbar',
-    );
-  } on MoodleAbgebrochen {
-    rethrow;
-  } on MoodleFehler catch (x) {
-    return (
-      ok: false,
-      text: 'Einrückung nicht geprüft: ${x.meldung}. Nicht wiederholt; in Moodle nachsehen, '
-          'ob die Aktivität $cmid richtig eingerückt ist',
-    );
-  }
-}
-
 // ---------------------------------------------------------------------------
 // verschieben
 // ---------------------------------------------------------------------------
+
+typedef _VerschiebenCmStand = ({
+  KursStruktur k,
+  KursAktivitaet c,
+  KursAbschnitt? zielAbschnitt,
+  KursAktivitaet? vor,
+});
+
+typedef _VerschiebenAbschnittStand = ({
+  KursStruktur k,
+  KursAbschnitt a,
+  KursAbschnitt? hinter,
+});
 
 Future<String> verschieben(MoodleZugang moodle, Freigaben freigaben,
     {required int kurs,
@@ -514,103 +642,323 @@ Future<String> verschieben(MoodleZugang moodle, Freigaben freigaben,
     int? vorCmid,
     int? nachAbschnittId,
     int? einrueckung}) async {
+  if ((cmid == null) == (abschnittId == null)) {
+    throw MoodleFehler('Genau eines angeben: cmid (Aktivität) oder abschnitt_id (Abschnitt).');
+  }
   if (einrueckung != null) einrueckungPruefen(einrueckung);
-  var k = await kursLesen(moodle, kurs);
-  final z = _ziel(k, cmid, abschnittId, name);
-  final kursText = await kursBezeichnung(moodle, kurs);
-
-  if (z.cm != null) {
-    final c = z.cm!;
-    // Nur die Einrückung ändern: Die Aktivität bleibt, wo sie ist (kein cm_move).
-    final nurEinrueckung = zielAbschnittId == null && einrueckung != null;
-    if (nurEinrueckung && vorCmid != null) {
-      throw MoodleFehler('vor_cmid braucht ziel_abschnitt_id: In welchen Abschnitt?');
-    }
-    if (zielAbschnittId == null && !nurEinrueckung) {
-      throw MoodleFehler('ziel_abschnitt_id fehlt: In welchen Abschnitt? (Oder nur einrueckung angeben.)');
-    }
-    if (nurEinrueckung && einrueckung == c.einzug) {
-      return '${typName(c.modul)} „${c.name}" ist schon auf Einrückung $einrueckung; nichts geändert. verified: true';
-    }
-    zielAbschnittId ??= c.abschnittId;
-    final ziel = k.nachId[zielAbschnittId];
-    if (ziel == null) throw MoodleFehler('Abschnitt id $zielAbschnittId gibt es in Kurs $kurs nicht.');
-    if (c.unterabschnittId == zielAbschnittId) {
-      throw MoodleFehler('Ein Unterabschnitt kann nicht in sich selbst liegen.');
-    }
-    KursAktivitaet? vor;
-    if (vorCmid != null) {
-      vor = ziel.aktivitaeten.where((x) => x.cmid == vorCmid).firstOrNull;
-      if (vor == null) throw MoodleFehler('cmid $vorCmid liegt nicht im Abschnitt „${ziel.titel}".');
-    }
-    final ja = await freigaben.anfragen(FreigabeAnfrage(
-      titel: 'Verschieben?',
-      punkte: [
-        '${typName(c.modul)} „${c.name}" in $kursText',
-        if (nurEinrueckung)
-          'bleibt in „${ziel.titel}" an seiner Stelle'
-        else
-          'von „${k.nachId[c.abschnittId]?.titel ?? '?'}" nach „${ziel.titel}", '
-              '${vor == null ? 'ans Ende' : 'vor „${vor.name}"'}',
-        if (einrueckung != null && einrueckung != c.einzug) 'Einrückung von ${c.einzug} auf $einrueckung',
-      ],
-      vergleich: const [],
-      knopf: nurEinrueckung ? 'Einrücken' : 'Verschieben',
-    ));
-    if (!ja) return 'Nicht verschoben: ${_nichtGefragt(freigaben)}';
-    await _nachFreigabe(moodle, kurs, cmid, abschnittId, name);
-    final zeilen = <String>[];
-    var ok = true;
-    if (!nurEinrueckung) {
-      await kursAktion(moodle, kurs, 'cm_move', [c.cmid], zielAbschnitt: zielAbschnittId, zielCmid: vorCmid);
-      k = await kursLesen(moodle, kurs);
-      final liste = k.nachId[zielAbschnittId]?.aktivitaeten.map((x) => x.cmid).toList() ?? const [];
-      final i = liste.indexOf(c.cmid);
-      ok = i >= 0 && (vorCmid == null ? i == liste.length - 1 : i + 1 < liste.length && liste[i + 1] == vorCmid);
-      zeilen.add('${typName(c.modul)} „${c.name}" liegt jetzt in „${k.nachId[zielAbschnittId]?.titel}"'
-          '${i < 0 ? ' -- NICHT gefunden' : ', Position ${i + 1} von ${liste.length}'}');
-    }
-    if (einrueckung != null) {
-      final e = await einrueckungSetzen(moodle, kurs, c.cmid, einrueckung);
-      ok = ok && e.ok;
-      zeilen.add(nurEinrueckung ? '${typName(c.modul)} „${c.name}": ${e.text}' : e.text);
-    }
-    // Ein Urteil für alles, was dieser Aufruf getan hat.
-    return zeilen.length == 1 ? '${zeilen.single}. verified: $ok' : '${zeilen.join('\n')}\nverified: $ok';
+  if (cmid != null) {
+    return _aktivitaetVerschieben(
+      moodle,
+      freigaben,
+      kurs: kurs,
+      cmid: cmid,
+      name: name,
+      zielAbschnittId: zielAbschnittId,
+      vorCmid: vorCmid,
+      einrueckung: einrueckung,
+    );
   }
   if (einrueckung != null) {
     throw MoodleFehler('einrueckung gilt nur für Aktivitäten, nicht für Abschnitte.');
   }
+  return _abschnittVerschieben(
+    moodle,
+    freigaben,
+    kurs: kurs,
+    abschnittId: abschnittId!,
+    name: name,
+    nachAbschnittId: nachAbschnittId,
+  );
+}
 
-  final a = z.abschnitt!;
-  if (a.istUnterabschnitt) {
-    throw MoodleFehler('Einen Unterabschnitt verschiebt man über seine Kopf-Aktivität (cmid, Typ subsection).');
+Future<String> _aktivitaetVerschieben(
+  MoodleZugang moodle,
+  Freigaben freigaben, {
+  required int kurs,
+  required int cmid,
+  required String name,
+  required int? zielAbschnittId,
+  required int? vorCmid,
+  required int? einrueckung,
+}) async {
+  // Nur die Einrückung ändern: Die Aktivität bleibt, wo sie ist (kein cm_move).
+  final nurEinrueckung = zielAbschnittId == null && einrueckung != null;
+  if (nurEinrueckung && vorCmid != null) {
+    throw MoodleFehler('vor_cmid braucht ziel_abschnitt_id: In welchen Abschnitt?');
   }
-  if (nachAbschnittId == null) throw MoodleFehler('nach_abschnitt_id fehlt: Hinter welchen Abschnitt?');
-  final hinter = k.nachId[nachAbschnittId];
-  if (hinter == null || hinter.istUnterabschnitt) {
-    throw MoodleFehler('Abschnitt id $nachAbschnittId gibt es in Kurs $kurs nicht als Hauptabschnitt.');
+  if (zielAbschnittId == null && !nurEinrueckung) {
+    throw MoodleFehler('ziel_abschnitt_id fehlt: In welchen Abschnitt? (Oder nur einrueckung angeben.)');
   }
-  if (a.nummer == 0) throw MoodleFehler('Den allgemeinen Abschnitt (Nummer 0) verschiebt Moodle nicht.');
-  final ja = await freigaben.anfragen(FreigabeAnfrage(
-    titel: 'Abschnitt verschieben?',
-    punkte: [
-      'Abschnitt „${a.titel}" in $kursText',
-      'hinter „${hinter.titel}"',
-      _inhaltText(k, a),
-      'Abschnitte mit Standardnamen („Thema 5") heißen danach nach ihrer neuen Position.',
-    ],
-    vergleich: const [],
-    knopf: 'Verschieben',
-  ));
-  if (!ja) return 'Nicht verschoben: ${_nichtGefragt(freigaben)}';
-  await _nachFreigabe(moodle, kurs, cmid, abschnittId, name);
-  await kursAktion(moodle, kurs, 'section_move_after', [a.id], zielAbschnitt: nachAbschnittId);
-  k = await kursLesen(moodle, kurs);
-  final haupt = k.abschnitte.where((x) => !x.istUnterabschnitt).map((x) => x.id).toList();
-  final i = haupt.indexOf(a.id);
-  final ok = i > 0 && haupt[i - 1] == nachAbschnittId;
-  return 'Abschnitt „${k.nachId[a.id]?.titel ?? a.titel}" steht jetzt an Position $i. verified: $ok';
+
+  Object? ersterFehler;
+  int? einzugVorher;
+  KursStruktur? kNachher;
+  var pos = -1;
+  var anzahl = 0;
+  int? danachEinzug;
+  var einzugOk = false;
+
+  try {
+    final ergebnis = await schreibvorgang<_VerschiebenCmStand>(
+      moodle,
+      freigaben,
+      Schreibauftrag(
+        ziel: Formularziel.kurs(kurs),
+        name: NameGeprueft(genannt: name, inMoodle: (s) => s.c.name, was: 'cmid $cmid'),
+        lesen: () async {
+          final k = await kursLesen(moodle, kurs);
+          final c = k.nachCmid[cmid];
+          if (c == null) throw MoodleFehler('cmid $cmid gibt es in Kurs $kurs nicht (kurs_uebersicht).');
+          final zielId = zielAbschnittId ?? c.abschnittId;
+          final ziel = k.nachId[zielId];
+          final vor = vorCmid == null || ziel == null
+              ? null
+              : ziel.aktivitaeten.where((x) => x.cmid == vorCmid).firstOrNull;
+          return (k: k, c: c, zielAbschnitt: ziel, vor: vor);
+        },
+        stand: (s) => {
+          'name': s.c.name,
+          'abschnitt': '${s.c.abschnittId}',
+          'einzug': '${s.c.einzug}',
+          'quelle': [
+            for (final x in s.k.nachId[s.c.abschnittId]?.aktivitaeten ?? const <KursAktivitaet>[])
+              '${x.cmid}|${x.name}',
+          ].join('\n'),
+          'ziel': s.zielAbschnitt == null
+              ? 'fehlt'
+              : '${s.zielAbschnitt!.id}|${s.zielAbschnitt!.titel}\n'
+                  '${[for (final x in s.zielAbschnitt!.aktivitaeten) '${x.cmid}|${x.name}'].join('\n')}',
+          'vor': s.vor == null ? '' : '${s.vor!.cmid}|${s.vor!.name}',
+        },
+        zielstand: (s) => {
+          'cmid': '${s.c.cmid}',
+          'zielAbschnitt': '${s.zielAbschnitt?.id ?? ''}',
+          'vorCmid': '${vorCmid ?? ''}',
+          'einrueckung': '${einrueckung ?? s.c.einzug}',
+        },
+        anfrage: (s) async {
+          final c = s.c;
+          if (nurEinrueckung && einrueckung == c.einzug) {
+            throw _NichtsZuAendern(
+              '${typName(c.modul)} „${c.name}" ist schon auf Einrückung $einrueckung; nichts geändert. verified: true',
+            );
+          }
+          final zielId = zielAbschnittId ?? c.abschnittId;
+          final ziel = s.zielAbschnitt;
+          if (ziel == null) throw MoodleFehler('Abschnitt id $zielId gibt es in Kurs $kurs nicht.');
+          if (c.unterabschnittId == zielId) {
+            throw MoodleFehler('Ein Unterabschnitt kann nicht in sich selbst liegen.');
+          }
+          if (vorCmid != null && s.vor == null) {
+            throw MoodleFehler('cmid $vorCmid liegt nicht im Abschnitt „${ziel.titel}".');
+          }
+          final kursText = await kursBezeichnung(moodle, kurs);
+          return FreigabeAnfrage(
+            titel: 'Verschieben?',
+            punkte: [
+              '${typName(c.modul)} „${c.name}" in $kursText',
+              if (nurEinrueckung)
+                'bleibt in „${ziel.titel}" an seiner Stelle'
+              else
+                'von „${s.k.nachId[c.abschnittId]?.titel ?? '?'}" nach „${ziel.titel}", '
+                    '${s.vor == null ? 'ans Ende' : 'vor „${s.vor!.name}"'}',
+              if (einrueckung != null && einrueckung != c.einzug) 'Einrückung von ${c.einzug} auf $einrueckung',
+            ],
+            vergleich: const [],
+            knopf: nurEinrueckung ? 'Einrücken' : 'Verschieben',
+          );
+        },
+        aktionen: (s) => [
+          if (!nurEinrueckung)
+            Schreibaktion(
+              '${typName(s.c.modul)} „${s.c.name}" nach „${s.zielAbschnitt!.titel}" verschieben',
+              () async => () async {
+                try {
+                  await kursAktion(
+                    moodle,
+                    kurs,
+                    'cm_move',
+                    [s.c.cmid],
+                    zielAbschnitt: s.zielAbschnitt!.id,
+                    zielCmid: vorCmid,
+                  );
+                } catch (x) {
+                  ersterFehler = x;
+                  rethrow;
+                }
+              },
+            ),
+          if (einrueckung != null)
+            Schreibaktion(
+              'Einrückung von „${s.c.name}" auf Stufe $einrueckung setzen',
+              () async {
+                final k = nurEinrueckung ? s.k : await kursLesen(moodle, kurs);
+                final jetzt = k.nachCmid[s.c.cmid]?.einzug;
+                if (jetzt == null) {
+                  throw MoodleFehler('Einrückung: Aktivität ${s.c.cmid} in der Kursstruktur nicht gefunden.');
+                }
+                einzugVorher = jetzt;
+                final schritte = einrueckung - jetzt;
+                return () async {
+                  try {
+                    for (var i = 0; i < schritte.abs(); i++) {
+                      await kursAktion(moodle, kurs, schritte > 0 ? 'cm_moveright' : 'cm_moveleft', [s.c.cmid]);
+                    }
+                  } catch (x) {
+                    if (nurEinrueckung) ersterFehler = x;
+                    rethrow;
+                  }
+                };
+              },
+            ),
+        ],
+        pruefen: (s) async {
+          final k = await kursLesen(moodle, kurs);
+          kNachher = k;
+          final zielId = s.zielAbschnitt!.id;
+          final liste = k.nachId[zielId]?.aktivitaeten.map((x) => x.cmid).toList() ?? const [];
+          pos = liste.indexOf(s.c.cmid);
+          anzahl = liste.length;
+          danachEinzug = k.nachCmid[s.c.cmid]?.einzug;
+          einzugOk = einrueckung == null || danachEinzug == einrueckung;
+
+          if (ersterFehler != null && fehlerfolge(ersterFehler!) == Fehlerfolge.verwerfen) {
+            return const Rueckprobe();
+          }
+
+          final abweichungen = <String>[];
+          if (!nurEinrueckung) {
+            final ortOk = pos >= 0 && (vorCmid == null ? pos == liste.length - 1 : pos + 1 < liste.length && liste[pos + 1] == vorCmid);
+            if (!ortOk && ersterFehler == null) {
+              abweichungen.add(
+                pos < 0
+                    ? '${typName(s.c.modul)} „${s.c.name}" in „${k.nachId[zielId]?.titel ?? s.zielAbschnitt!.titel}" nicht gefunden'
+                    : 'Position ${pos + 1} von $anzahl statt erwartet',
+              );
+            }
+          }
+          if (einrueckung != null && !einzugOk) {
+            abweichungen.add(
+              'Einrückung: verlangt $einrueckung, in Moodle jetzt ${danachEinzug ?? '?'} (vorher ${einzugVorher ?? s.c.einzug}). '
+              'Nicht wiederholt; die Einrückung ist mit dem Kursformat oder den Moodle-Grenzen so nicht erreichbar',
+            );
+          }
+          return Rueckprobe(abweichungen: abweichungen);
+        },
+        meldung: (s, _) {
+          if (nurEinrueckung) {
+            return einzugOk
+                ? '${typName(s.c.modul)} „${s.c.name}": Einrückung von ${einzugVorher ?? s.c.einzug} auf $einrueckung gesetzt.'
+                : '${typName(s.c.modul)} „${s.c.name}": Einrückung ist jetzt ${danachEinzug ?? '?'} (vorher ${einzugVorher ?? s.c.einzug}).';
+          }
+          final zielTitel = kNachher?.nachId[s.zielAbschnitt!.id]?.titel ?? s.zielAbschnitt!.titel;
+          final ort = '${typName(s.c.modul)} „${s.c.name}" liegt jetzt in „$zielTitel"'
+              '${pos < 0 ? ' -- NICHT gefunden' : ', Position ${pos + 1} von $anzahl'}';
+          if (einrueckung != null && einzugOk) {
+            return '$ort; Einrückung von ${einzugVorher ?? s.c.einzug} auf $einrueckung gesetzt.';
+          }
+          return '$ort.';
+        },
+      ),
+    );
+    return ergebnis.text;
+  } on _NichtsZuAendern catch (x) {
+    return x.antwort;
+  }
+}
+
+Future<String> _abschnittVerschieben(
+  MoodleZugang moodle,
+  Freigaben freigaben, {
+  required int kurs,
+  required int abschnittId,
+  required String name,
+  required int? nachAbschnittId,
+}) async {
+  Object? ersterFehler;
+  KursStruktur? kNachher;
+  var pos = -1;
+
+  final ergebnis = await schreibvorgang<_VerschiebenAbschnittStand>(
+    moodle,
+    freigaben,
+    Schreibauftrag(
+      ziel: Formularziel.kurs(kurs),
+      name: NameGeprueft(genannt: name, inMoodle: (s) => s.a.titel, was: 'Abschnitt id $abschnittId'),
+      lesen: () async {
+        final k = await kursLesen(moodle, kurs);
+        final a = k.nachId[abschnittId];
+        if (a == null) throw MoodleFehler('Abschnitt id $abschnittId gibt es in Kurs $kurs nicht (kurs_uebersicht).');
+        final hinter = nachAbschnittId == null ? null : k.nachId[nachAbschnittId];
+        return (k: k, a: a, hinter: hinter);
+      },
+      stand: (s) => {
+        'titel': s.a.titel,
+        'hinter': s.hinter == null ? 'fehlt' : '${s.hinter!.id}|${s.hinter!.titel}',
+        'haupt': [for (final x in s.k.abschnitte) if (!x.istUnterabschnitt) '${x.id}|${x.titel}'].join('\n'),
+        'inhalt': [for (final c in s.k.inhalt(s.a)) '${c.cmid}|${c.name}'].join('\n'),
+      },
+      zielstand: (s) => {
+        'abschnitt': '${s.a.id}',
+        'nach': '${nachAbschnittId ?? ''}',
+      },
+      anfrage: (s) async {
+        final a = s.a;
+        if (a.istUnterabschnitt) {
+          throw MoodleFehler('Einen Unterabschnitt verschiebt man über seine Kopf-Aktivität (cmid, Typ subsection).');
+        }
+        if (nachAbschnittId == null) throw MoodleFehler('nach_abschnitt_id fehlt: Hinter welchen Abschnitt?');
+        final hinter = s.hinter;
+        if (hinter == null || hinter.istUnterabschnitt) {
+          throw MoodleFehler('Abschnitt id $nachAbschnittId gibt es in Kurs $kurs nicht als Hauptabschnitt.');
+        }
+        if (a.nummer == 0) throw MoodleFehler('Den allgemeinen Abschnitt (Nummer 0) verschiebt Moodle nicht.');
+        final kursText = await kursBezeichnung(moodle, kurs);
+        return FreigabeAnfrage(
+          titel: 'Abschnitt verschieben?',
+          punkte: [
+            'Abschnitt „${a.titel}" in $kursText',
+            'hinter „${hinter.titel}"',
+            _inhaltText(s.k, a),
+            'Abschnitte mit Standardnamen („Thema 5") heißen danach nach ihrer neuen Position.',
+          ],
+          vergleich: const [],
+          knopf: 'Verschieben',
+        );
+      },
+      aktionen: (s) => [
+        Schreibaktion(
+          'Abschnitt „${s.a.titel}" hinter „${s.hinter!.titel}" verschieben',
+          () async => () async {
+            try {
+              await kursAktion(moodle, kurs, 'section_move_after', [s.a.id], zielAbschnitt: nachAbschnittId);
+            } catch (x) {
+              ersterFehler = x;
+              rethrow;
+            }
+          },
+        ),
+      ],
+      pruefen: (s) async {
+        final k = await kursLesen(moodle, kurs);
+        kNachher = k;
+        final haupt = k.abschnitte.where((x) => !x.istUnterabschnitt).map((x) => x.id).toList();
+        pos = haupt.indexOf(s.a.id);
+        if (ersterFehler != null && fehlerfolge(ersterFehler!) == Fehlerfolge.verwerfen) {
+          return const Rueckprobe();
+        }
+        final ok = pos > 0 && haupt[pos - 1] == nachAbschnittId;
+        return Rueckprobe(
+          abweichungen: [
+            if (!ok && ersterFehler == null)
+              'Abschnitt „${k.nachId[s.a.id]?.titel ?? s.a.titel}" steht an Position $pos statt hinter „${s.hinter!.titel}"',
+          ],
+        );
+      },
+      meldung: (s, _) => 'Abschnitt „${kNachher?.nachId[s.a.id]?.titel ?? s.a.titel}" steht jetzt an Position $pos.',
+    ),
+  );
+  return ergebnis.text;
 }
 
 // ---------------------------------------------------------------------------

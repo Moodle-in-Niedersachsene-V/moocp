@@ -1,14 +1,18 @@
 // Einrückung (indent) einer Aktivität setzen: je Aufruf eine Stufe mit cm_moveright/cm_moveleft, danach
 // frisch zurücklesen. Moodle ist hier ein Doppel; ob die echte Instanz die Aktionen so kennt, ist ungemessen.
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/moodle/formular_schreiben.dart';
 import 'package:moocp/moodle/kurs_aendern.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
+import 'package:moocp/moodle/schreiben.dart';
 import 'package:moocp/protokoll.dart';
 
 class _Kurs extends MoodleZugang {
-  _Kurs() : super(Protokoll());
+  _Kurs(String schreibvorgaengeOrdner)
+      : super(Protokoll(), schreibvorgaengeOrdner: schreibvorgaengeOrdner);
 
   final Map<int, int> einzug = {11: 0, 12: 1};
   final Map<int, String> namen = {11: 'ZZ Aufgabe', 12: 'ZZ Chatbot'};
@@ -69,13 +73,15 @@ class _Kurs extends MoodleZugang {
 }
 
 void main() {
+  late Directory temp;
   late _Kurs moodle;
   late Freigaben freigaben;
   late List<FreigabeAnfrage> gefragt;
   var antwort = true;
 
   setUp(() {
-    moodle = _Kurs();
+    temp = Directory.systemTemp.createTempSync('einrueckung-test-');
+    moodle = _Kurs(temp.path);
     freigaben = Freigaben(Protokoll(), stufe: Bestaetigungen.mittel);
     gefragt = [];
     antwort = true;
@@ -85,6 +91,10 @@ void main() {
       gefragt.add(a);
       Future.microtask(() => freigaben.entscheiden(antwort));
     });
+  });
+
+  tearDown(() {
+    if (temp.existsSync()) temp.deleteSync(recursive: true);
   });
 
   Future<String> rueck(int cmid, int? e, {int? ziel, int? vor}) => verschieben(moodle, freigaben,
@@ -117,7 +127,7 @@ void main() {
     moodle.grenze = 0;
     final text = await rueck(11, 1, ziel: 1);
     expect(RegExp('verified').allMatches(text), hasLength(1));
-    expect(text, endsWith('verified: false'));
+    expect(text, contains('verified: false'));
   });
 
   test('schon auf der gewünschten Stufe: keine Freigabe, nichts geschrieben', () async {
@@ -161,7 +171,7 @@ void main() {
   test('Freigabe abgelehnt: nichts geschrieben', () async {
     antwort = false;
     final text = await rueck(11, 1);
-    expect(text, startsWith('Nicht verschoben'));
+    expect(text, nichtAusgefuehrt);
     expect(moodle.aktionen, isEmpty);
     expect(moodle.einzug[11], 0);
   });

@@ -8,7 +8,7 @@ Gilt zusätzlich zur [CLAUDE.md des Projekts](../CLAUDE.md) und den
 ## Arbeitsteilung mit der App
 
 - **Die App sagt, was ein Werkzeug nimmt** (Beschreibung und Parameter in
-  `lib/mcp/mcp_dienst.dart`), **der Skill sagt, wann und wozu** – Abläufe,
+  `lib/mcp/bereiche/`), **der Skill sagt, wann und wozu** – Abläufe,
   Reihenfolge, fachliche Regeln, Fallstricke im Zusammenhang. Parameterlisten
   nicht im Skill wiederholen, außer als Beispiel eines Ablaufs.
 - **Ändert sich ein Werkzeug, zieht der Skill nach**, der es benutzt – im

@@ -90,7 +90,12 @@ We follow **Ship / Show / Ask** (Rouan Wilsenach, martinfowler.com). Every PR is
   - `CLAUDE.md`, `AGENTS.md`, the ADRs (`docs/adr/`), `docs/agents/`, `skills/CLAUDE.md`, `skills/*/CLAUDE.md`, `CONTRIBUTING.md` and `.github/` (workflows, templates, CODEOWNERS).
 
   This is why data protection and approvals (A1, A3 in `CLAUDE.md`) are as safe in a nightly as in a stable release.
-- An AI review runs on every PR. A human decides what to take from it and still looks at the whole change.
+- Every PR except Ship gets at least one AI review before it is merged (Show) or agreed (Ask). It runs locally in the reviewer's own tool, not in GitHub Actions (the runners are too scarce). A human decides what to take from it and still looks at the whole change.
+- Record each AI review as a PR comment that starts with this line:
+
+  `AI review: <skill or method> · <model> · effort <level> · <tool> · head <short SHA>`
+
+  for example `AI review: /code-review · Claude Opus 5.5 · effort medium · Claude Code · head 1fbee32`. Name model and effort as the session shows them; if it does not show them, write the provider with "model unknown" and "effort unknown" (`OpenAI Codex, model unknown`), never a guess. Below the line come the findings and what was done with each. A further review should use another provider than the implementing model and the earlier reviews, so that it is an independent check.
 - For every finding, whether from an AI review or a person, first describe the case: how it can happen in a real course and what the damage would be. If it can realistically happen, fix it. If it practically never does, do not add code for it; note in the issue or pull request that the limitation is known and accepted. Findings about personal data, data loss or a false `verified: true` are weighed by their damage, not by their frequency alone.
 - A change that a previous stable release could not read back (settings, profiles, stored files) is a mandatory review point: users must always be able to return to stable.
 - Post-reviews are not urgent, but they gate the next stable release: nothing becomes stable while a PR up to that commit lacks `post-reviewed`.

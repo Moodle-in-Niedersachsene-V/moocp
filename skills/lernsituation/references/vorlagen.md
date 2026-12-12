@@ -375,7 +375,7 @@ Materialsammlung> — <Halbsatz, woran man es sieht>.
 | Aktivität | Art | Rolle in einer Lernsituation |
 |---|---|---|
 | <Name> | Textseite | Information (wird Infoblatt) |
-| <Name> | Aufgabe | Übung, AFB II — passt in die Phase Durchführen |
+| <Name> | Aktivität Aufgabe | Übung, AFB II — passt in die Phase Durchführen |
 | <Name> | Verzeichnis (3 PDFs, nicht gelesen) | unklar |
 
 ## Befunde nach Priorität
@@ -393,9 +393,9 @@ Materialsammlung> — <Halbsatz, woran man es sieht>.
 
 | Stufe | Was passiert | Mit dem Vorhandenen |
 |---|---|---|
-| klein | <Handlungssituation davor, eine Entscheidung, Zeiten und Sozialformen> | <alle Aufgaben bleiben; Textseite X wird Infoblatt 1> |
-| mittel | <Aufgaben um ein Produkt neu geordnet, Kontrolle durch Lernende, Reflexion> | <Aufgabe 3 und 5 werden Kontrolle; Aufgabe 7 entfällt> |
-| Neubau | <neue Lernsituation, vorhandene Aufgaben als Übungs- und Kontrollmaterial> | <zwei bis drei Vorschläge folgen auf Wunsch> |
+| klein | <Handlungssituation davor, eine Entscheidung, Zeiten und Sozialformen> | <alle Arbeitsaufträge bleiben; Textseite X wird Infoblatt 1> |
+| mittel | <Arbeitsaufträge um ein Produkt neu geordnet, Kontrolle durch Lernende, Reflexion> | <Textseite „Aufgabe 3: …" wird Kontrolle; Arbeitsblatt 2, Aufgabe 7 entfällt> |
+| Neubau | <neue Lernsituation, vorhandene Arbeitsaufträge als Übungs- und Kontrollmaterial> | <zwei bis drei Vorschläge folgen auf Wunsch> |
 
 ## Nächster Schritt
 

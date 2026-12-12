@@ -2079,10 +2079,6 @@ class MoodleZugang {
   // Test-Doppel mit fest vorgegebener Wurzel liefern kein M.cfg.
   bool _testWurzelVorgegeben = false;
 
-  /// Ob eine wwwroot mit Basispfad gilt. Nur der Testzugang ([fuerTest])
-  /// erlaubt sie; [anmelden] lehnt sie ab, bevor das Passwort hinausgeht.
-  bool _basispfadErlaubt = false;
-
   /// Die Instanzadresse, zu der ein gespeichertes Passwort gehört
   /// (anmeldedaten.dart, [anmelden]); null bei einem eingetippten. Bestätigt
   /// Moodle eine andere, geht das Passwort nicht hinaus (E40).
@@ -2150,11 +2146,9 @@ class MoodleZugang {
   /// derselben Anmeldung wie [anmelden], aber ohne die https-Pflicht. Der
   /// einzige Weg, http zu erlauben; die Prüfung vor dem Senden lässt http nur
   /// für genau diese Adresse und diesen Port zu ([Instanzadresse.relativ]).
-  /// [basis] darf einen Basispfad tragen; nur hier, [anmelden] lehnt ihn noch
-  /// ab. Mit [wwwrootErmitteln] bestätigt die Anmeldung die wwwroot wie
-  /// [anmelden] über `M.cfg`; ohne gilt [basis] als bestätigt. Mit
-  /// [basispfadErlauben] false lehnt die Bestätigung einen Basispfad ab wie
-  /// [anmelden]. [erwarteteInstanzadresse] wie bei [anmelden], hier auch mit http.
+  /// [basis] darf einen Basispfad tragen. Mit [wwwrootErmitteln] bestätigt die
+  /// Anmeldung die wwwroot wie [anmelden] über `M.cfg`; ohne gilt [basis] als
+  /// bestätigt. [erwarteteInstanzadresse] wie bei [anmelden], hier auch mit http.
   ///
   /// Ohne den Bauschalter des Testbetriebs (testschalter.dart) wirft die Methode,
   /// bevor etwas geschieht -- im Release-Bau ohnehin, im Debug-Bau der
@@ -2169,7 +2163,6 @@ class MoodleZugang {
     Duration? antwortfrist,
     Duration? langsamAb,
     bool wwwrootErmitteln = false,
-    bool basispfadErlauben = true,
     String? erwarteteInstanzadresse,
   }) async {
     if (!testbetriebAktiv) throw StateError('Testzugang nur im Testbau verfügbar.');
@@ -2185,7 +2178,6 @@ class MoodleZugang {
     z._instanz = instanz;
     z._wurzelBestaetigt = !wwwrootErmitteln;
     z._testWurzelVorgegeben = !wwwrootErmitteln;
-    z._basispfadErlaubt = basispfadErlauben;
     z._erwarteteInstanzadresse = erwarteteInstanzadresse == null
         ? null
         : Instanzadresse.ausEingabe(erwarteteInstanzadresse, http: true) ??
@@ -2299,7 +2291,6 @@ class MoodleZugang {
     if (_ssoErneuerung != null) abmelden(stillschweigend: true);
     _instanz = b;
     _wurzelBestaetigt = false;
-    _basispfadErlaubt = false;
     _testWurzelVorgegeben = false;
     _erwarteteInstanzadresse = erwartet;
     _benutzer = benutzer.trim();
@@ -2333,7 +2324,10 @@ class MoodleZugang {
       throw MoodleFehler('Die Moodle-Adresse muss mit https:// beginnen und so aussehen, wie Moodle sie im Browser zeigt.');
     }
     if (b.basispfad.isNotEmpty && b.basispfad != '/login' && !b.basispfad.startsWith('/login/')) {
-      throw MoodleFehler('Moodle in einem Unterordner unterstützt moocp noch nicht.');
+      throw MoodleFehler(
+        'Die Anmeldung im Browser unterstützt moocp für Moodle in einem Unterordner noch nicht. '
+        'Bitte mit Benutzername und Passwort anmelden.',
+      );
     }
     return Instanzadresse.ausEingabe('${b.wurzel.replace(path: '')}')!;
   }
@@ -2776,10 +2770,9 @@ class MoodleZugang {
   /// liegt ([Instanzadresse.umfasst]). Antwortete die Seite unter einem
   /// tieferen Ordner (PHP reicht `…/login/index.php/login/index.php` an
   /// dasselbe Skript), wird sie unter der gemeldeten wwwroot noch einmal
-  /// gelesen und muss dieselbe nennen. Fehlt `M.cfg`, ist sie mehrdeutig, passt
-  /// sie nicht oder trägt sie einen Basispfad (außer im Testzugang
-  /// [fuerTest], [_basispfadErlaubt]), bricht die Anmeldung ab, bevor das Passwort gesendet ist --
-  /// als [MoodleFehler], kein Fehlversuch (E7).
+  /// gelesen und muss dieselbe nennen. Fehlt `M.cfg`, ist sie mehrdeutig oder
+  /// passt sie nicht, bricht die Anmeldung ab, bevor das Passwort gesendet ist --
+  /// als [MoodleFehler], kein Fehlversuch (E7). Ein Basispfad gilt (#197).
   Future<Antwort> _anmeldeseiteErmitteln() async {
     final eingabe = _instanz!;
     try {
@@ -2798,12 +2791,6 @@ class MoodleZugang {
           _cookies.clear();
           seite = await _roh('GET', _adresse('/login/index.php'));
           if (_gemeldeteWurzel(seite, eingabe) != gemeldet) throw MoodleFehler(_wwwrootPasstNicht);
-        }
-        if (gemeldet.basispfad.isNotEmpty && !_basispfadErlaubt) {
-          throw MoodleFehler(
-            'Moodle liegt unter ${gemeldet.anzeige} in einem Unterordner. Das unterstützt moocp noch nicht; '
-            'es wurde nicht angemeldet und kein Passwort gesendet.',
-          );
         }
         _wurzelBestaetigt = true;
         if (gemeldet != eingabe) {

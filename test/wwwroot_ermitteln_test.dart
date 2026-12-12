@@ -103,13 +103,12 @@ void main() {
     return m;
   }
 
-  Future<MoodleZugang> anmelden(_Moodle m, String eingabe, {bool basispfad = true}) => MoodleZugang.fuerTest(
+  Future<MoodleZugang> anmelden(_Moodle m, String eingabe) => MoodleZugang.fuerTest(
         Protokoll(),
         Uri.parse('${m.herkunft}$eingabe'),
         benutzer: 'e.mustermann',
         passwort: 'geheim',
         wwwrootErmitteln: true,
-        basispfadErlauben: basispfad,
       );
 
   /// Wie [anmelden], mit einem Passwort aus dem Speicher, das zur
@@ -124,9 +123,9 @@ void main() {
         erwarteteInstanzadresse: '${m.herkunft}$gespeichert',
       );
 
-  Future<String> abgelehnt(_Moodle m, String eingabe, {bool basispfad = true}) async {
+  Future<String> abgelehnt(_Moodle m, String eingabe) async {
     try {
-      await anmelden(m, eingabe, basispfad: basispfad);
+      await anmelden(m, eingabe);
     } on MoodleFehler catch (e) {
       expect(m.passwoerter, 0, reason: 'Das Passwort darf nicht gesendet sein.');
       return e.meldung;
@@ -359,18 +358,19 @@ void main() {
     });
   });
 
-  group('noch kein Basispfad bei der Anmeldung (wie anmelden)', () {
-    test('Moodle im Ordner: abgelehnt, bevor das Passwort hinausgeht, kein Fehlversuch', () async {
+  group('Basispfad bei der Anmeldung (#197)', () {
+    test('Moodle im Ordner: angemeldet unter dem von Moodle bestätigten Basispfad', () async {
       final m = await moodleUnter('/schule');
-      final meldung = await abgelehnt(m, '/schule', basispfad: false);
-      expect(meldung, contains('Unterordner'));
-      expect(m.angefragt.where((a) => a.startsWith('POST')), isEmpty);
+      final z = await anmelden(m, '/schule/course/view.php?id=5');
+      expect(z.instanz!.basispfad, '/schule');
+      expect(m.passwoerter, 1);
+      expect(m.angefragt, contains('POST /schule/login/index.php'));
     });
 
     test('Moodle auf der Wurzel: unverändert, auch mit /login in der Eingabe', () async {
       final m = await moodleUnter('');
       for (final e in ['', '/', '/login/index.php']) {
-        final z = await anmelden(m, e, basispfad: false);
+        final z = await anmelden(m, e);
         expect(z.basis.toString(), m.herkunft, reason: e);
       }
       expect(m.passwoerter, 3);
@@ -378,7 +378,7 @@ void main() {
 
     test('eingegebener Ordner ohne Moodle (404), auf der Wurzel ein Moodle: dort angemeldet', () async {
       final m = await moodleUnter('');
-      final z = await anmelden(m, '/schule', basispfad: false);
+      final z = await anmelden(m, '/schule');
       expect(z.basis.toString(), m.herkunft);
       expect(m.angefragt.take(2), ['GET /schule/login/index.php', 'GET /login/index.php']);
     });

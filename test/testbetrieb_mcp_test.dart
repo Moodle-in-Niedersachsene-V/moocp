@@ -1337,7 +1337,7 @@ void main() {
       });
       await angefragt.future.timeout(const Duration(seconds: 2));
       freigaben.entscheiden(false);
-      expect(await aufruf, contains('nicht freigegeben'));
+      expect(await aufruf, contains('Nicht ausgeführt'));
       freigaben.removeListener(listener);
       expect(extern.lernlandkarteSpeicherungen, 0);
       expect(
@@ -1378,7 +1378,7 @@ void main() {
       final ergebnis = await aufruf;
       freigaben.removeListener(listener);
 
-      expect(ergebnis, contains('seit der Freigabe geändert'));
+      expect(ergebnis, matches(RegExp('[Ss]eit der Freigabe')));
       expect(extern.lernlandkarteSpeicherungen, 0);
     },
   );
@@ -1407,7 +1407,7 @@ void main() {
       await angefragt.future.timeout(const Duration(seconds: 2));
       extern.karteneinstellung = 'zwischenzeitlich geändert';
       freigaben.entscheiden(true);
-      expect(await aufruf, contains('seit der Freigabe geändert'));
+      expect(await aufruf, matches(RegExp('[Ss]eit der Freigabe')));
       expect(extern.lernlandkarteSpeicherungen, 0);
       freigaben.removeListener(listener);
     },
@@ -1435,7 +1435,7 @@ void main() {
     await angefragt.future.timeout(const Duration(seconds: 2));
     extern.kartenkurs = 34;
     freigaben.entscheiden(true);
-    expect(await aufruf, contains('seit der Freigabe geändert'));
+    expect(await aufruf, matches(RegExp('[Ss]eit der Freigabe')));
     expect(extern.lernlandkarteSpeicherungen, 0);
     freigaben.removeListener(listener);
   });
@@ -1491,7 +1491,7 @@ void main() {
       contains('ungeklärtes Ziel cm 404'),
     );
     freigaben.entscheiden(false);
-    expect(await aufruf, contains('nicht freigegeben'));
+    expect(await aufruf, contains('Nicht ausgeführt'));
     freigaben.removeListener(listener);
   });
 

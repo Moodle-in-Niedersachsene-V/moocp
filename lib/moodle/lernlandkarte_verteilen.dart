@@ -34,6 +34,7 @@ import 'formular_schreiben.dart';
 import 'kurs.dart';
 import 'lernlandkarte.dart';
 import 'moodle_zugang.dart';
+import 'schreiben.dart' show nichtAusgefuehrt;
 import 'wiederherstellung_regeln.dart';
 
 /// Ein verknüpfter Ort der Quellkarte, vor dem Kopieren erfasst.
@@ -623,7 +624,7 @@ Future<KartenErgebnis> kartenVerknuepfen(
       return await _nachFehler(moodle, karte, name, aktuell, e.meldung);
     }
     if (!antwort.contains('verified: true')) {
-      final abgelehnt = antwort.startsWith('Nicht gespeichert');
+      final abgelehnt = antwort == nichtAusgefuehrt;
       return KartenErgebnis(
         abgelehnt ? KartenStand.offen : KartenStand.unklar,
         '$alsKarte: ${abgelehnt ? 'nicht freigegeben, nichts geändert' : 'Rücklesen ohne verified: true'}. '

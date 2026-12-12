@@ -367,6 +367,27 @@ void _fragenImportieren() {
     expect(_stand.sperren, isEmpty);
   });
 
+  test('Sitzung beim ersten Senden abgelaufen: ein Neuversuch gelingt, verified, keine Sperre', () async {
+    final d = _importDatei([('ZZ Neu', 'zz-neu')]);
+    _doppel.sitzungAbgelaufenBei.add(1);
+    final antwort = await _stand.ohneFreigabe('fragen_importieren', args(d));
+    expect(antwort, contains('verified: true'));
+    expect(_doppel.schreibversuche.where((x) => x.contains('/importquestions/')), hasLength(2));
+    expect(_doppel.eintraege, hasLength(1), reason: 'nichts doppelt angelegt');
+    expect(_stand.sperren, isEmpty);
+  });
+
+  test('Sitzung auch beim zweiten Senden abgelaufen: weitergereicht, nichts importiert, keine Sperre', () async {
+    final d = _importDatei([('ZZ Neu', 'zz-neu')]);
+    _doppel.sitzungAbgelaufenBei.addAll([1, 2]);
+    final antwort = await _stand.ohneFreigabe('fragen_importieren', args(d));
+    expect(antwort, isNot(contains('verified: true')));
+    expect(antwort, isNot(contains('Ausgang unklar')));
+    expect(_doppel.schreibversuche, hasLength(2));
+    expect(_doppel.eintraege, isEmpty);
+    expect(_stand.sperren, isEmpty);
+  });
+
   test('Keine Antwort beim Senden: Ausgang unklar, gesperrt, zweiter Aufruf blockiert vor Freigabe', () async {
     _stand.freigaben.stufe = Bestaetigungen.alle;
     final d = _importDatei([('ZZ Neu', 'zz-neu')]);

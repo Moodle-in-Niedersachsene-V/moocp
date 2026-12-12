@@ -472,6 +472,24 @@ void _aktivitaetAnlegen() {
     expect(_stand.sperren, isEmpty);
   });
 
+  test('Sitzung abgelaufen, das erneute Holen des Formulars scheitert: nichts angelegt, keine Sperre', () async {
+    final ordner = await _entwurfOrdner();
+    final form = _doppel.seiten['/course/modedit.php']!;
+    _doppel.seiten['/course/modedit.php'] = (q) {
+      if (q.containsKey('add') && _doppel.schreibversuche.isNotEmpty) {
+        throw const SeitenFehler(HttpStatus.internalServerError, 'ZZ Fehler');
+      }
+      return form(q);
+    };
+    _doppel.sitzungAbgelaufenBei.add(1);
+    final a = await _stand.mitFreigabe('aktivitaet_anlegen', _anlegenArgs(ordner, sichtbar: true), ja: true);
+    expect(a.antwort, isNot(contains('verified: true')));
+    expect(a.antwort, isNot(contains('Ausgang unklar')));
+    expect(_doppel.schreibversuche, ['/course/modedit.php'], reason: 'nichts doppelt gesendet');
+    expect(_doppel.module.containsKey(101), isFalse);
+    expect(_stand.sperren, isEmpty);
+  });
+
   test('Schutzdienst beim Senden: Platzhalter angelegt, Übergabe an Lehrkraft, keine Sperre', () async {
     final ordner = await _entwurfOrdner();
     _doppel.schutzBei.add(1);

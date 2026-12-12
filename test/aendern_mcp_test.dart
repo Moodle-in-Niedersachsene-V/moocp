@@ -289,6 +289,23 @@ void _aktivitaet() {
     expect(_stand.sperren, isEmpty);
   });
 
+  test('Sitzung abgelaufen, beim Neuversuch hat sich der Stand geändert: nichts gespeichert, keine Sperre', () async {
+    final args = await _seiteVorbereiten();
+    final form = _doppel.seiten['/course/modedit.php']!;
+    _doppel.seiten['/course/modedit.php'] = (q) {
+      // Nach dem abgelaufenen Senden hat jemand die Seite geändert.
+      if (_doppel.schreibversuche.isNotEmpty) _doppel.seiteHtml = '<p>ZZ von Hand geändert</p>';
+      return form(q);
+    };
+    _doppel.sitzungAbgelaufenBei.add(1);
+    final a = await _stand.mitFreigabe('aendern', args, ja: true);
+    expect(a.antwort, isNot(contains('verified: true')));
+    expect(a.antwort, isNot(contains('Ausgang unklar')));
+    expect(_doppel.schreibversuche, ['/course/modedit.php'], reason: 'nichts doppelt gesendet');
+    expect(_doppel.seiteHtml, '<p>ZZ von Hand geändert</p>');
+    expect(_stand.sperren, isEmpty);
+  });
+
   test('Schutzdienst beim Senden: Übergabe an die Lehrkraft, keine Sperre', () async {
     final args = await _seiteVorbereiten();
     _doppel.schutzBei.add(1);

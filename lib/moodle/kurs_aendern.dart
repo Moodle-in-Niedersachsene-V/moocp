@@ -1161,7 +1161,7 @@ Future<String> _aktivitaetDuplizieren(
         final k = await kursLesen(moodle, kurs);
         kNachher = k;
         if (ersterFehler != null) {
-          if (fehlerfolge(ersterFehler!) == Fehlerfolge.verwerfen) return const Rueckprobe();
+          if (fehlerfolge(ersterFehler!) != Fehlerfolge.offenHalten) return const Rueckprobe();
           final neu = neueIn(k, stelle, vorher, s.c.modul);
           if (neu.length == 1) {
             kopieId = neu.single.cmid;
@@ -1228,7 +1228,7 @@ Future<String> _aktivitaetDuplizieren(
         if (ersterFehler != null && fehlerfolge(ersterFehler!) == Fehlerfolge.offenHalten) {
           return 'Ausgang unklar: ${typName(s.c.modul)} „${s.c.name}" (cmid ${s.c.cmid}) in $kursText.';
         }
-        if (ersterFehler != null && fehlerfolge(ersterFehler!) == Fehlerfolge.verwerfen) {
+        if (ersterFehler != null) {
           return 'Nicht dupliziert: ${typName(s.c.modul)} „${s.c.name}" (cmid ${s.c.cmid}) in $kursText.';
         }
         if (kopieNachher == null) {
@@ -1364,7 +1364,7 @@ Future<String> _abschnittDuplizieren(
         final k = await kursLesen(moodle, kurs);
         kNachher = k;
         if (ersterFehler != null) {
-          if (fehlerfolge(ersterFehler!) == Fehlerfolge.verwerfen) return const Rueckprobe();
+          if (fehlerfolge(ersterFehler!) != Fehlerfolge.offenHalten) return const Rueckprobe();
           final neu = neueIn(k, vorher);
           if (neu.length == 1) {
             kopieId = neu.single.id;
@@ -1408,7 +1408,7 @@ Future<String> _abschnittDuplizieren(
         if (ersterFehler != null && fehlerfolge(ersterFehler!) == Fehlerfolge.offenHalten) {
           return 'Ausgang unklar: Abschnitt „${s.a.titel}" (id ${s.a.id}) in $kursText.';
         }
-        if (ersterFehler != null && fehlerfolge(ersterFehler!) == Fehlerfolge.verwerfen) {
+        if (ersterFehler != null) {
           return 'Nicht dupliziert: Abschnitt „${s.a.titel}" (id ${s.a.id}) in $kursText.';
         }
         if (kopieNachher == null) {
@@ -1923,7 +1923,7 @@ Future<String> loeschen(MoodleZugang moodle, Freigaben freigaben,
           if (ersterFehler != null && fehlerfolge(ersterFehler!) == Fehlerfolge.offenHalten) {
             return 'Ausgang unklar: $was in $kursText.';
           }
-          if (ersterFehler != null && fehlerfolge(ersterFehler!) == Fehlerfolge.verwerfen) {
+          if (ersterFehler != null) {
             return 'Nicht gelöscht: $was in $kursText.';
           }
           if (weg) {
@@ -2088,14 +2088,12 @@ Future<String> abschnittAnlegen(MoodleZugang moodle, Freigaben freigaben,
           Schreibaktion(
             'Name und Beschreibung von „$name" speichern',
             () async {
-              late final Formular f;
-              try {
-                neueId ??= await neuenAbschnittFinden(vorher);
+              Future<Formular> fuellen() async {
                 final ziel = Formularziel.abschnitt(neueId!);
-                f = await formularHolen(moodle, ziel.adresse);
+                final form = await formularHolen(moodle, ziel.adresse);
                 gefuellt = await formularFuellen(
                   moodle,
-                  f,
+                  form,
                   quelle: quelle,
                   felder: inhalt.felder,
                   bereiche: inhalt.bereiche,
@@ -2103,13 +2101,30 @@ Future<String> abschnittAnlegen(MoodleZugang moodle, Freigaben freigaben,
                   name: name,
                   was: 'einem Abschnitt',
                 );
+                return form;
+              }
+
+              late Formular f;
+              try {
+                neueId ??= await neuenAbschnittFinden(vorher);
+                try {
+                  f = await fuellen();
+                } on SitzungAbgelaufen {
+                  // Einmal von vorn: frisches Formular, neuer sesskey (E7).
+                  f = await fuellen();
+                }
               } catch (x) {
                 folgeFehler = x;
                 rethrow;
               }
               return () async {
                 try {
-                  await absenden(moodle, f);
+                  try {
+                    await absenden(moodle, f);
+                  } on SitzungAbgelaufen {
+                    f = await fuellen();
+                    await absenden(moodle, f);
+                  }
                 } catch (x) {
                   folgeFehler = x;
                   rethrow;
@@ -2123,7 +2138,7 @@ Future<String> abschnittAnlegen(MoodleZugang moodle, Freigaben freigaben,
         final vorher = s.k.nachId.keys.toSet();
         final k = await kursLesen(moodle, kurs);
         if (ersterFehler != null) {
-          if (fehlerfolge(ersterFehler!) == Fehlerfolge.verwerfen) return const Rueckprobe();
+          if (fehlerfolge(ersterFehler!) != Fehlerfolge.offenHalten) return const Rueckprobe();
           final neu = k.abschnitte.where((a) => !vorher.contains(a.id)).toList();
           if (neu.length == 1) {
             neueId = neu.single.id;
@@ -2160,7 +2175,7 @@ Future<String> abschnittAnlegen(MoodleZugang moodle, Freigaben freigaben,
         if (ersterFehler != null && fehlerfolge(ersterFehler!) == Fehlerfolge.offenHalten) {
           return 'Ausgang unklar: Abschnitt „$name" in $kursText.';
         }
-        if (ersterFehler != null && fehlerfolge(ersterFehler!) == Fehlerfolge.verwerfen) {
+        if (ersterFehler != null) {
           return 'Nicht angelegt: Abschnitt „$name" in $kursText.';
         }
         if (folgeFehler != null && neueId != null) {

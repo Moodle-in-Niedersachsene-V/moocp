@@ -628,8 +628,8 @@ Feldauswertung feldAuswerten(String feld, String html,
           punkt.inhalt.add('Element $datei');
           final r = elementRahmen(e.outerHtml).firstOrNull;
           if (r != null && !r.abgeschottet) {
-            b.add('Element', '$datei ${unter()}: Rahmen ohne sandbox="allow-scripts" -- nicht abgeschottet; '
-                'ein Element mit dem Kopf der App hält dann an');
+            b.add('Element', '$datei ${unter()}: Rahmen nicht abgeschottet -- vorgesehen ist nur '
+                'sandbox="allow-scripts", ohne allow und allowfullscreen');
           }
         } else if (e.attributes.containsKey('srcdoc')) {
           b.add('Element', 'Rahmen mit srcdoc ${unter()}: Der Moodle-Editor löscht den Inhalt beim nächsten '

@@ -18,7 +18,7 @@ Ein Element ist eine eigene HTML-Datei in `dateien/` des Ordners, eingebunden wi
 <iframe sandbox="allow-scripts" src="@@PLUGINFILE@@/ohmsches-gesetz.html" title="Ohmsches Gesetz ausprobieren" class="w-100 border-0" height="220"></iframe>
 ```
 
-- **`sandbox="allow-scripts"`, genau so.** Der Rahmen schottet das Element ab: kein Zugriff auf die Moodle-Seite, die Sitzung, Cookies oder den Speicher des Browsers. Ohne `sandbox` oder mit weiteren Rechten weist die App das Schreiben ab.
+- **`sandbox="allow-scripts"`, genau so.** Der Rahmen schottet das Element ab: kein Zugriff auf die Moodle-Seite, die Sitzung, Cookies oder den Speicher des Browsers. Ohne `sandbox`, mit weiteren Rechten oder mit `allow` bzw. `allowfullscreen` (Vollbild, Zwischenablage, Kamera …) weist die App das Schreiben ab.
 - **`title`** sagt Screenreadern, was das Element ist. **`height`** in Pixeln, fest: Der Rahmen passt sich nicht an. Am schmalen Bildschirm scrollt man im Element; plane es so, dass es auch schmal noch geht.
 - **Der Satz davor** sagt, was man mit dem Element tut. Gedruckt bleibt nur er.
 

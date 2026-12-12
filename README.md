@@ -658,6 +658,7 @@ skills/  (Wissen: Didaktik, Regeln,        moocp (Flutter, Windows)
 | `lib/mcp/bereiche/sicherung_wiederherstellung.dart` | die Werkzeuge für Sicherung, Wiederherstellung und Anhangsreparatur |
 | `lib/mcp/bereiche/status_lesen.dart` | die Werkzeuge für Status und Lesen (`status`, `meine_kurse`, `kurs_uebersicht`, `aktivitaet_lesen`) |
 | `lib/mcp/bereiche/tests.dart` | die Werkzeuge für Tests (`test_lesen`, `test_aendern`) |
+| `lib/mcp/bereiche/uebertragen.dart` | das Werkzeug für die Übertragung in einem Auftrag (`uebertragen`): Beschreibung, Parameter, Lesen der Argumente |
 | `lib/mcp/bruecke.dart`, `bin/moocp_bruecke.dart` | die Brücke `moocp-bruecke` für alle KI-Werkzeuge (siehe Architektur), gebaut von `windows/bruecke.cmake`, `linux/bruecke.cmake` und `tool/mac_bau.sh` |
 | `lib/mcp/kanal.dart`, `lib/mcp/kanal_windows.dart`, `lib/plattform/datei_rechte.dart` | der Kanal zwischen Brücke und App: Unix-Socket in einem privaten Ordner (Linux, Mac) oder Named Pipe nur für das eigene Konto (Windows), Prüfung der Gegenseite auf beiden Seiten |
 | `lib/moodle/moodle_zugang.dart` | Sitzung, Anmeldung, `sesskey`, Moodle-Dienste, Positivliste |
@@ -683,6 +684,7 @@ skills/  (Wissen: Didaktik, Regeln,        moocp (Flutter, Windows)
 | `lib/plattform/browser_art.dart`, `browser_suche.dart`, `browser_start.dart`, `browser_unix.dart`, `browser_windows.dart` | die Browserarten (Name, Protokoll, Schalter, Richtlinie, Ort je System, Rang), wie jedes System nach ihnen sucht und wie es sie mit ihrer Pipe startet |
 | `lib/moodle/anmeldeseite.dart`, `sso_anmeldung.dart`, `anmelde_browser.dart`, `anmelde_browser_gesteuert.dart`, `sitzungs_waechter.dart`, `lib/anmeldeart_bereich.dart` | Anmeldung im Browser: Anmeldeseite erkennen, Ablauf und Abschluss, was die Anmeldung vom Browser braucht und ihre Umsetzung auf dem gesteuerten Browser, der Wächter der Sitzung (Restzeit, Verlängern, Warnen), der Bereich der Oberfläche mit Anmeldeart, Haken und Browser-Knopf |
 | `lib/moodle/bildschirmfoto.dart`, `browser_entscheidung.dart`, `browserliste.dart` | Bildschirmfotos: nur den Inhalt aufnehmen und zur Freigabe anbieten, über jede Anfrage des Browsers entscheiden (ohne Protokoll der Fernsteuerung, als Tabelle prüfbar), die Liste des Erlaubten |
+| `lib/moodle/uebertragen.dart`, `lib/uebertragung_lauf.dart`, `lib/uebertragung_zusammenfassung.dart` | die Übertragung in einem Auftrag: der Ablauf mit Moodle und Freigabe (Sichern, je Ziel Wiederherstellen, Karten neu verknüpfen), dazu Planung, Wiederholungsschutz und Protokoll sowie die Zusammenfassung für die Freigabe |
 | `lib/moodle/zeilenvergleich.dart` | Zeilenvergleich für den Freigabedialog |
 | `lib/plattform/zwischenablage.dart` | legt HTML und Text zugleich in die Zwischenablage, damit die Übergabe an die Lehrkraft (Schutzdienst vor Moodle) formatiert einfügt; unter Windows und macOS über das Paket `nativeapi` (MIT), die Grundlage von `window_manager`, sonst nur Text. Scheitert das Ablegen, bleibt es beim Text |
 | `lib/freigabe.dart` | Freigaben mit Frist, und die drei Stufen der Bestätigungen |

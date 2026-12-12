@@ -654,7 +654,9 @@ skills/  (Wissen: Didaktik, Regeln,        moocp (Flutter, Windows)
 | `lib/mcp/bereiche/gruppierungen.dart` | die Werkzeuge für Gruppierungen (`gruppierungen_lesen`, `gruppierung_anlegen`) |
 | `lib/mcp/bereiche/konventionen.dart` | die Werkzeuge für Konventionen (`kurs_hinweise`, `claude_schreiben`, `kurs_filter`) |
 | `lib/mcp/bereiche/kurs_aenderungen.dart` | die Werkzeuge, die Abschnitte und Aktivitäten eines Kurses ändern, dazu das Lesen eines Abschnitts und die Prüfung einer Lernsituation |
+| `lib/mcp/bereiche/lernlandkarten.dart` | die Werkzeuge für Lernlandkarten (`lernlandkarte_zielkontext`, `lernlandkarte_verknuepfungen_setzen`) |
 | `lib/mcp/bereiche/sicherung_wiederherstellung.dart` | die Werkzeuge für Sicherung, Wiederherstellung und Anhangsreparatur |
+| `lib/mcp/bereiche/status_lesen.dart` | die Werkzeuge für Status und Lesen (`status`, `meine_kurse`, `kurs_uebersicht`, `aktivitaet_lesen`) |
 | `lib/mcp/bereiche/tests.dart` | die Werkzeuge für Tests (`test_lesen`, `test_aendern`) |
 | `lib/mcp/bruecke.dart`, `bin/moocp_bruecke.dart` | die Brücke `moocp-bruecke` für alle KI-Werkzeuge (siehe Architektur), gebaut von `windows/bruecke.cmake`, `linux/bruecke.cmake` und `tool/mac_bau.sh` |
 | `lib/mcp/kanal.dart`, `lib/mcp/kanal_windows.dart`, `lib/plattform/datei_rechte.dart` | der Kanal zwischen Brücke und App: Unix-Socket in einem privaten Ordner (Linux, Mac) oder Named Pipe nur für das eigene Konto (Windows), Prüfung der Gegenseite auf beiden Seiten |
@@ -876,7 +878,7 @@ flutter test tool/bilder_test.dart --update-goldens
    erlaubten und die abgewiesenen Fälle. Adressen, die ein Werkzeug abruft,
    gehören außerdem in `werkzeugGet` in `test/sperrliste_test.dart` – so
    fällt auf, wenn die Sperrliste sie treffen würde.
-3. **Werkzeug** in `mcp_dienst.dart`: schreibend nur mit Rückleseprobe;
+3. **Werkzeug** in seinem Bereich unter `lib/mcp/bereiche/`: schreibend nur mit Rückleseprobe;
    Bestehendes ändern, verschieben, verbergen oder löschen nur mit Freigabe
    und mit Namensprüfung. Legt das Werkzeug nur etwas Neues an, bekommt seine
    Anfrage `ab: Bestaetigungen.alle` – dann fragt die App nur auf der höchsten

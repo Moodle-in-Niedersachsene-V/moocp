@@ -8,6 +8,7 @@ import 'package:moocp/freigabe.dart';
 import 'package:moocp/moodle/fragen_xml.dart';
 import 'package:moocp/moodle/kurs_aendern.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
+import 'package:moocp/moodle/schreiben.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 
@@ -101,7 +102,7 @@ void main() {
     final f = los();
     await aufFreigabe();
     freigaben.entscheiden(false);
-    expect(await f, contains('Nicht gelöscht'));
+    expect(await f, nichtAusgefuehrt);
     expect(kursAktion('cm_delete'), isFalse);
     expect(moodle.kursBanken, isNotEmpty);
     expect(dateien(), isEmpty);
@@ -264,7 +265,7 @@ void main() {
     expect(anfrage.abhaken, hasLength(3));
     expect(dateien(), hasLength(1));
     freigaben.entscheiden(false);
-    expect(await f, contains('Nicht gelöscht'));
+    expect(await f, nichtAusgefuehrt);
     expect(dateien(), isEmpty);
   });
 
@@ -295,7 +296,7 @@ void main() {
     expect(anfrage.abhaken, hasLength(3));
     expect(dateien(), hasLength(1));
     freigaben.entscheiden(false);
-    expect(await f, contains('Nicht gelöscht'));
+    expect(await f, nichtAusgefuehrt);
     expect(dateien(), isEmpty);
   });
 

@@ -494,7 +494,7 @@ void main() {
 
       final r = await anlegen(a.token);
 
-      expect(r.json['text'], contains('Nicht angelegt'));
+      expect(r.json['text'], contains('Nicht ausgeführt'));
       expect(gezeigt, hasLength(1));
       expect(gezeigt.single.aufrufer, 'Plugin „Beispiel“');
       expect(freigaben.testfreigaben, 0);

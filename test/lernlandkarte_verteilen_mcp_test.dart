@@ -24,11 +24,14 @@ import 'package:moocp/einstellungen.dart';
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/mcp/mcp_dienst.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
+import 'package:moocp/moodle/schreibdatensatz.dart';
 import 'package:moocp/profil.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:moocp/testzugang.dart';
 import 'package:path/path.dart' as p;
 
+import 'hilfen/basispfad.dart';
+import 'hilfen/fake_anmelde_browser.dart';
 import 'mcp_client.dart';
 
 class _Akt {
@@ -63,6 +66,10 @@ const _sk = 'sk';
 const _id = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 
 class _Moodle {
+  _Moodle({this.basispfad = ''});
+
+  /// Der Unterordner, unter dem dieses Moodle antwortet (E40); leer auf der Wurzel.
+  final String basispfad;
   late HttpServer server;
   final akt = <_Akt>[];
   final kurse = <int, String>{
@@ -97,11 +104,26 @@ class _Moodle {
   final startsJeZiel = <int, int>{};
   Set<int> gesichert = {};
 
+  /// Wie Moodle das Speichern einer Karte beantwortet: `ablehnen` (Fehlerseite
+  /// ohne Umleitung), `ohneAntwort` (Verbindung reißt ab, nichts gespeichert),
+  /// `ohneWirkung` (Umleitung, aber nichts gespeichert), `sitzungAbgelaufen`
+  /// (Umleitung zur Anmeldeseite); sonst normal.
+  String? kartenSpeichern;
+
+  /// Wie oft Moodle das Formular einer Karte mit `kartenSpeichern` bekam.
+  int kartenSendungen = 0;
+
+  /// Das Formular einer vorhandenen Karte lässt sich nicht lesen (HTTP 500).
+  bool kartenLesenScheitert = false;
+
+  /// Nach dem ersten Speichern einer Karte lässt sich ihr Formular nicht mehr lesen.
+  bool kartenLesenScheitertNachSpeichern = false;
+
   /// Ziele, deren Wiederherstellungsstart Moodle mit einem Serverfehler beantwortet.
   Set<int> serverFehlerBeiStart = {};
 
   /// Moodle schreibt beim Kopieren der Karte die Verweise nicht um (Annahme der App).
-  Uri get basis => Uri.parse('http://127.0.0.1:${server.port}');
+  Uri get basis => Uri.parse('http://127.0.0.1:${server.port}$basispfad');
 
   _Akt neu(
     int kurs,
@@ -195,7 +217,7 @@ class _Moodle {
     Iterable<MapEntry<String, String>> felder, {
     String pfad = '/backup/restore.php',
   }) => seite(
-    '<form class="mform" action="$pfad" method="post">${[const MapEntry('sesskey', _sk), ...felder].map((e) => '<input type="hidden" name="${e.key}" value="${const HtmlEscape().convert(e.value)}">').join()}</form>',
+    '<form class="mform" action="$basispfad$pfad" method="post">${[const MapEntry('sesskey', _sk), ...felder].map((e) => '<input type="hidden" name="${e.key}" value="${const HtmlEscape().convert(e.value)}">').join()}</form>',
   );
 
   /// Liefert die Sicherung aus den beim letzten Backup gewählten Aktivitäten.
@@ -268,7 +290,7 @@ class _Moodle {
           ? '"list":[{"type":"file","filepath":"/","filename":"background.png","size":4,"datemodified":1,"url":"$basis/draftfile.php/55/user/draft/9/background.png"}]'
           : '"list":[]';
       return seite(
-        '''<form class="mform" action="/course/modedit.php" method="post">
+        '''<form class="mform" action="$basispfad/course/modedit.php" method="post">
         <input name="_qf__mod_learningmap_mod_form" value="1"><input name="sesskey" value="$_sk">
         <input name="course" value="${x.kurs}"><input name="update" value="${x.cmid}">
         <input name="modulename" value="learningmap"><input name="name" value="${x.name}"><input name="cmidnumber" value="${x.idnummer ?? ''}">
@@ -292,7 +314,7 @@ class _Moodle {
       );
     }
     return seite(
-      '''<form class="mform" action="/course/modedit.php" method="post">
+      '''<form class="mform" action="$basispfad/course/modedit.php" method="post">
         <input name="_qf__mod_page_mod_form" value="1"><input name="sesskey" value="$_sk"><input name="course" value="${x.kurs}">
         <input name="update" value="${x.cmid}"><input name="modulename" value="page"><input name="name" value="${x.name}">
         <input name="cmidnumber" value="${x.idnummer ?? ''}">
@@ -313,15 +335,23 @@ class _Moodle {
   Future<void> starten() async {
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((r) async {
-      final path = r.uri.path;
       final body = await const Utf8Decoder(allowMalformed: true).bind(r).join();
+      final moodlePfad = moodleAdresseVon(r, basispfad);
+      if (moodlePfad == null) {
+        // Außerhalb des Basispfads gibt es nichts: So fällt eine Anfrage auf,
+        // die den Basispfad verloren hat.
+        r.response.statusCode = HttpStatus.notFound;
+        await r.response.close();
+        return;
+      }
+      final path = Uri.parse(moodlePfad).path;
       String antwort;
       if (path == '/login/index.php') {
         if (r.method == 'POST' ||
             r.uri.queryParameters.containsKey('testsession')) {
           r.response.redirect(
             Uri.parse(
-              r.method == 'POST' ? '/login/index.php?testsession=1' : '/my/',
+              r.method == 'POST' ? '$basispfad/login/index.php?testsession=1' : '$basispfad/my/',
             ),
             status: 303,
           );
@@ -330,7 +360,7 @@ class _Moodle {
         }
         r.response.cookies.add(Cookie('MoodleSession', 'test'));
         antwort = r.cookies.isNotEmpty
-            ? seite('Angemeldet')
+            ? 'Sie sind bereits angemeldet.<script>M.cfg = {"wwwroot":"$basis","sesskey":"$_sk","userId":42,"courseId":12,"contextid":"55"};</script>'
             : '<form><input name="logintoken" value="tok"></form>';
       } else if (path == '/my/' || path == '/course/view.php') {
         antwort = seite('<p>ZZ Kurs</p>');
@@ -371,6 +401,11 @@ class _Moodle {
               {'backupid': _id, 'progress': 1, 'status': 1000},
             ];
           }(),
+          // Die Restzeit-Abfrage der SSO-Sitzung (E41): noch lange gültig.
+          'core_session_time_remaining' => {
+            'userid': 42,
+            'timeremaining': 28800,
+          },
           _ => throw StateError('Unerwarteter Dienst: ${call['methodname']}'),
         };
         final Object result = data is Future ? await data : data as Object;
@@ -429,7 +464,7 @@ class _Moodle {
       } else if (path == '/backup/restorefile.php') {
         if (r.method == 'POST') {
           r.response.redirect(
-            Uri.parse('/backup/restore.php?contextid=55&filename=abc'),
+            Uri.parse('$basispfad/backup/restore.php?contextid=55&filename=abc'),
             status: 303,
           );
           await r.response.close();
@@ -438,7 +473,7 @@ class _Moodle {
         antwort =
             '${formular([const MapEntry('_qf__course_restore_form', '1'), const MapEntry('backupfile', '9')], pfad: path)}'
             '<script>var repo = {"id":4,"type":"upload"};</script>'
-            '<a href="/pluginfile.php/55/user/backup/1/download.mbz?forcedownload=1">download.mbz</a>';
+            '<a href="$basispfad/pluginfile.php/55/user/backup/1/download.mbz?forcedownload=1">download.mbz</a>';
       } else if (path == '/repository/repository_ajax.php') {
         final datei = RegExp(r'filename="([^"]+)"').firstMatch(body)!.group(1)!;
         antwort = jsonEncode({
@@ -514,6 +549,43 @@ class _Moodle {
         final ziel = int.tryParse(r.uri.queryParameters['update'] ?? '');
         if (r.method == 'POST') {
           final f = Uri.splitQueryString(body);
+          if (f['modulename'] == 'learningmap' &&
+              f['update'] != null &&
+              kartenSpeichern != null) {
+            kartenSendungen++;
+            if (kartenSpeichern == 'sitzungAbgelaufen') {
+              // Die Sitzung ist beim Speichern weg: Moodle schickt zur Anmeldung.
+              r.response.redirect(
+                Uri.parse('$basispfad/login/index.php'),
+                status: 303,
+              );
+              await r.response.close();
+              return;
+            }
+            if (kartenSpeichern == 'ablehnen') {
+              r.response.headers.contentType = ContentType.html;
+              r.response.write(
+                seite(
+                  '<form class="mform"><div class="fitem row"><div class="col-form-label">Name</div>'
+                  '<div class="invalid-feedback" id="id_error_name">Erforderlich</div></div></form>',
+                ),
+              );
+              await r.response.close();
+              return;
+            }
+            if (kartenSpeichern == 'ohneAntwort') {
+              (await r.response.detachSocket()).destroy();
+              return;
+            }
+            if (kartenSpeichern == 'ohneWirkung') {
+              r.response.redirect(
+                Uri.parse('$basispfad/course/modedit.php?update=${f['update']}'),
+                status: 303,
+              );
+              await r.response.close();
+              return;
+            }
+          }
           final x = f['update'] == null
               ? neu(
                   int.parse(f['course']!),
@@ -561,7 +633,7 @@ class _Moodle {
             kartenSpeicherungen++;
           }
           r.response.redirect(
-            Uri.parse('/course/modedit.php?update=${x.cmid}'),
+            Uri.parse('$basispfad/course/modedit.php?update=${x.cmid}'),
             status: 303,
           );
           await r.response.close();
@@ -595,6 +667,14 @@ class _Moodle {
         final x = akt.where((a) => a.cmid == ziel).firstOrNull;
         if (x == null) {
           r.response.statusCode = 404;
+          await r.response.close();
+          return;
+        }
+        if (x.modul == 'learningmap' &&
+            (kartenLesenScheitert ||
+                (kartenLesenScheitertNachSpeichern &&
+                    kartenSpeicherungen > 0))) {
+          r.response.statusCode = 500;
           await r.response.close();
           return;
         }
@@ -655,6 +735,12 @@ class _Moodle {
 }
 
 void main() {
+  for (final basispfad in basispfade) {
+    group(unterBasispfad(basispfad), () => _tests(basispfad));
+  }
+}
+
+void _tests(String basispfad) {
   late _Moodle moodle;
   late Directory ordner;
   late McpDienst dienst;
@@ -699,7 +785,7 @@ void main() {
   }
 
   setUp(() async {
-    moodle = _Moodle()..aufbauen();
+    moodle = _Moodle(basispfad: basispfad)..aufbauen();
     await moodle.starten();
     ordner = Directory.systemTemp.createTempSync('verteilen-');
     final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
@@ -743,6 +829,7 @@ void main() {
       moodle.basis,
       benutzer: 'e.mustermann',
       passwort: 'test',
+      schreibvorgaengeOrdner: p.join(ordner.path, 'vorgaenge'),
     );
     await dienstStarten();
   });
@@ -885,7 +972,12 @@ void main() {
     kartenFreigabe = false;
     final kontext = await zielkontext(kandidaten: [moodle.seiteB.cmid]);
     final ergebnis = await kandidatSetzen(kontext, moodle.seiteB.cmid);
-    expect(ergebnis, contains('Zuordnung offen; verified: false'));
+    expect(
+      ergebnis,
+      contains(
+        'Nicht ausgeführt: in der App abgelehnt oder nicht rechtzeitig freigegeben.',
+      ),
+    );
     expect(links(moodle.karte)['p1'], moodle.seiteA.cmid);
     expect(moodle.kartenSpeicherungen, 0);
     expect(kartenDialoge, 1);
@@ -1012,7 +1104,7 @@ void main() {
     final kontext = await zielkontext(kandidaten: [moodle.seiteB.cmid]);
     beiKartenfreigabe = () => moodle.erinnerungMinute = 24;
     final ergebnis = await kandidatSetzen(kontext, moodle.seiteB.cmid);
-    expect(ergebnis, contains('seit der Freigabe geändert'));
+    expect(ergebnis, matches(RegExp('[Ss]eit der Freigabe')));
     expect(moodle.kartenSpeicherungen, 0);
     expect(links(moodle.karte)['p1'], moodle.seiteA.cmid);
   });
@@ -1754,7 +1846,7 @@ void main() {
     });
     expect(
       dateiGeaendert,
-      contains('Nicht gelöscht'),
+      contains('Nicht ausgeführt'),
       reason: 'Dateibytes sind Teil des Testbesitzes',
     );
     moodle.dateiInhalt = 'Eigene Dateiprobe';
@@ -1767,7 +1859,7 @@ void main() {
     });
     expect(
       terminGeaendert,
-      contains('Nicht gelöscht'),
+      contains('Nicht ausgeführt'),
       reason: 'Aktivierter Termin ist eine echte Änderung',
     );
     moodle.erinnerungAktiv = false;
@@ -1784,7 +1876,7 @@ void main() {
       'cmid': 5000,
       'name': 'ZZ Seite A',
     });
-    expect(fremd, contains('Nicht gelöscht'));
+    expect(fremd, contains('Nicht ausgeführt'));
     expect(moodle.akt.any((a) => a.cmid == 5000), isTrue);
     // Ein weiteres gebundenes Profil darf nur die in dieser App-Sitzung belegte Sicherung übernehmen.
     final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
@@ -1852,11 +1944,11 @@ void main() {
       );
       expect(
         gesetzt,
-        contains('Nicht gespeichert'),
+        contains('Nicht ausgeführt'),
         reason:
             'Die Karten-Zuordnung geht nie automatisch; niemand gibt sie frei.',
       );
-      expect(gesetzt, contains('verified: false'));
+      expect(gesetzt, isNot(contains('verified: true')));
       expect(gesetzt, isNot(contains('automatisch freigegeben')));
       final nummer = RegExp(r'Nummer ([a-z0-9]+)')
           .firstMatch(uebernommen)!
@@ -1869,7 +1961,7 @@ void main() {
         'cmid': karte2.cmid,
         'name': karte2.name,
       });
-      expect(stale, contains('Nicht gelöscht'));
+      expect(stale, contains('Nicht ausgeführt'));
       expect(
         freigaben2.testfreigaben,
         vorher,
@@ -1897,7 +1989,7 @@ void main() {
         'cmid': abweichendeKarte.cmid,
         'name': abweichendeKarte.name,
       });
-      expect(nichtEigen, contains('Nicht gelöscht'));
+      expect(nichtEigen, contains('Nicht ausgeführt'));
       expect(freigaben2.testfreigaben, automatikVorher);
       moodle.kopieAendern = null;
       moodle.kopieAendern = (a) {
@@ -1919,7 +2011,7 @@ void main() {
         'cmid': alteKarte.cmid,
         'name': alteKarte.name,
       });
-      expect(alteLoeschen, contains('Nicht gelöscht'));
+      expect(alteLoeschen, contains('Nicht ausgeführt'));
       expect(freigaben2.testfreigaben, alteAutomatik);
       moodle.kopieAendern = null;
       final gesichert = moodle.gesichert;
@@ -1944,5 +2036,224 @@ void main() {
       await dienst2.stoppen();
       client2.schliessen();
     }
+  });
+
+  // Falltabelle der Schreibvorgang-Migration (#231, #344) für
+  // lernlandkarte_verknuepfungen_setzen.
+  group('lernlandkarte_verknuepfungen_setzen: Schreibvorgang', () {
+    const abgelehntText =
+        'Nicht ausgeführt: in der App abgelehnt oder nicht rechtzeitig freigegeben.';
+
+    Future<String> setzen({int? ziel, String? name}) =>
+        client.tool('lernlandkarte_verknuepfungen_setzen', {
+          'cmid': moodle.karte.cmid,
+          'name': name ?? moodle.karte.name,
+          'zuordnungen': [
+            {
+              'ort': 'p1',
+              'aktuell': moodle.seiteA.cmid,
+              'ziel': ziel ?? moodle.seiteB.cmid,
+            },
+          ],
+        });
+
+    int sperren() => offeneSperren(zugang).length;
+
+    test('abgelehnt: nichts geschrieben, keine Sperre, die eine Ablehnung', () async {
+      kartenFreigabe = false;
+      final antwort = await setzen();
+      expect(antwort, contains(abgelehntText));
+      expect(moodle.kartenSpeicherungen, 0);
+      expect(links(moodle.karte)['p1'], moodle.seiteA.cmid);
+      expect(sperren(), 0);
+      expect(kartenDialoge, 1);
+    });
+
+    test('geschrieben und verifiziert: ein Speichern, zurückgelesen, keine Sperre', () async {
+      final antwort = await setzen();
+      expect(antwort, contains('verified: true'), reason: antwort);
+      expect(antwort, contains('Verknüpfungen der Karte ok'));
+      expect(moodle.kartenSpeicherungen, 1);
+      expect(links(moodle.karte)['p1'], moodle.seiteB.cmid);
+      expect(links(moodle.karte)['p2'], moodle.seiteB.cmid);
+      expect(sperren(), 0);
+    });
+
+    test('Name stimmt nicht: abgebrochen vor der Freigabe', () async {
+      final antwort = await setzen(name: 'ZZ Falscher Name');
+      expect(antwort, contains('Abgebrochen, nichts geändert'), reason: antwort);
+      expect(antwort, contains('heißt in Moodle „ZZ Karte"'), reason: antwort);
+      expect(antwort, isNot(contains('verified: true')));
+      expect(kartenDialoge, 0);
+      expect(moodle.kartenSpeicherungen, 0);
+      expect(sperren(), 0);
+    });
+
+    test('Stand während der Freigabe geändert: nichts geschrieben, keine Sperre', () async {
+      beiKartenfreigabe = () => moodle.karte.intro = '<p>Anders</p>';
+      final antwort = await setzen();
+      expect(antwort, matches(RegExp('[Ss]eit der Freigabe')));
+      expect(moodle.kartenSpeicherungen, 0);
+      expect(links(moodle.karte)['p1'], moodle.seiteA.cmid);
+      expect(sperren(), 0);
+    });
+
+    test('Ziel während der Freigabe verschwunden: nichts geschrieben', () async {
+      beiKartenfreigabe = () =>
+          moodle.akt.removeWhere((a) => a.cmid == moodle.seiteB.cmid);
+      final antwort = await setzen();
+      expect(antwort, matches(RegExp('[Ss]eit der Freigabe')), reason: antwort);
+      expect(antwort, contains('Nichts geändert'), reason: antwort);
+      expect(antwort, isNot(contains('verified: true')));
+      expect(moodle.kartenSpeicherungen, 0);
+      expect(sperren(), 0);
+    });
+
+    test('Fehler vor dem Senden (Lesen nach der Freigabe scheitert): keine Sperre', () async {
+      beiKartenfreigabe = () => moodle.kartenLesenScheitert = true;
+      final antwort = await setzen();
+      expect(antwort, contains('HTTP 500'), reason: antwort);
+      expect(antwort, isNot(contains('verified: true')));
+      expect(moodle.kartenSpeicherungen, 0);
+      expect(sperren(), 0);
+    });
+
+    test('von Moodle abgelehnt: keine Sperre, nichts geändert', () async {
+      moodle.kartenSpeichern = 'ablehnen';
+      final antwort = await setzen();
+      expect(antwort, contains('verified: false'), reason: antwort);
+      expect(antwort, contains('Moodle hat das Formular nicht angenommen'), reason: antwort);
+      expect(antwort, isNot(contains('verified: true')));
+      expect(moodle.kartenSpeicherungen, 0);
+      expect(links(moodle.karte)['p1'], moodle.seiteA.cmid);
+      expect(sperren(), 0);
+      // Eine Ablehnung sperrt nicht: Der nächste Versuch kommt bis zur Freigabe.
+      moodle.kartenSpeichern = null;
+      final nochmal = await setzen();
+      expect(nochmal, contains('verified: true'), reason: nochmal);
+    });
+
+    test('keine Antwort beim Senden: unklarer Ausgang sperrt die Karte (E37)', () async {
+      moodle.kartenSpeichern = 'ohneAntwort';
+      final antwort = await setzen();
+      expect(antwort, contains('Ausgang unklar'), reason: antwort);
+      expect(antwort, contains('Nicht erneut schreiben'), reason: antwort);
+      expect(antwort, contains('aendern_status'), reason: antwort);
+      expect(antwort, isNot(contains('verified: true')));
+      expect(sperren(), 1);
+      moodle.kartenSpeichern = null;
+      final dialoge = kartenDialoge;
+      final nochmal = await setzen();
+      expect(nochmal, contains('Nicht erneut schreiben'));
+      expect(kartenDialoge, dialoge, reason: 'gesperrt: keine neue Freigabe');
+      expect(moodle.kartenSpeicherungen, 0);
+    });
+
+    test('gespeichert, aber Zurücklesen scheitert: unklar, Sperre', () async {
+      moodle.kartenLesenScheitertNachSpeichern = true;
+      final antwort = await setzen();
+      expect(antwort, contains('verified: false'), reason: antwort);
+      expect(moodle.kartenSpeicherungen, 1);
+      expect(sperren(), 1);
+    });
+
+    test('Moodle meldet Erfolg, speichert aber nichts: verified false, keine Sperre', () async {
+      moodle.kartenSpeichern = 'ohneWirkung';
+      final antwort = await setzen();
+      expect(antwort, contains('verified: false'), reason: antwort);
+      expect(antwort, contains('abweichend'));
+      expect(links(moodle.karte)['p1'], moodle.seiteA.cmid);
+      expect(sperren(), 0);
+    });
+
+    test('Sitzung beim Senden abgelaufen: ein Senden, Meldung, nichts gespeichert, keine Sperre', () async {
+      moodle.kartenSpeichern = 'sitzungAbgelaufen';
+      final antwort = await setzen();
+      expect(antwort, contains('Sitzung während des Schreibens abgelaufen.'), reason: antwort);
+      expect(antwort, isNot(contains('verified: true')));
+      expect(antwort, isNot(contains('Ausgang unklar')));
+      expect(moodle.kartenSendungen, 1, reason: 'nie wiederholt');
+      expect(moodle.kartenSpeicherungen, 0);
+      expect(links(moodle.karte)['p1'], moodle.seiteA.cmid);
+      expect(sperren(), 0, reason: 'abgelaufene Sitzung sperrt nicht');
+      // Nach der neuen Anmeldung geht der Auftrag von vorn.
+      moodle.kartenSpeichern = null;
+      final nochmal = await setzen();
+      expect(nochmal, contains('verified: true'), reason: nochmal);
+      expect(links(moodle.karte)['p1'], moodle.seiteB.cmid);
+    });
+
+    test('SSO-Sitzung beim Senden abgelaufen: ein Senden, Bitte um neue Anmeldung, keine Sperre', () async {
+      await dienst.stoppen();
+      client.schliessen();
+      zugang = MoodleZugang.fuerTestOhneAnmeldung(
+        Protokoll(),
+        moodle.basis,
+        schreibvorgaengeOrdner: p.join(ordner.path, 'vorgaenge-sso'),
+      );
+      await zugang.ssoAnmeldenFuerTest(
+        starter: FakeAnmeldeStarter(
+          cookies: {'MoodleSession': 'test'},
+          skript: (b) => b.navigiere('${moodle.basis}/my/'),
+        ),
+      );
+      await dienstStarten();
+      moodle.kartenSpeichern = 'sitzungAbgelaufen';
+      final antwort = await setzen();
+      expect(antwort, contains('Die Sitzung ist abgelaufen.'), reason: antwort);
+      expect(antwort, contains('Im Browser anmelden'), reason: antwort);
+      expect(antwort, isNot(contains('verified: true')));
+      expect(antwort, isNot(contains('Ausgang unklar')));
+      expect(moodle.kartenSendungen, 1, reason: 'unter SSO nie wiederholt');
+      expect(moodle.kartenSpeicherungen, 0);
+      expect(links(moodle.karte)['p1'], moodle.seiteA.cmid);
+      expect(sperren(), 0);
+      zugang.abmelden(stillschweigend: true);
+    });
+
+    test('mehrere Zuordnungen, eine ungültig: nichts geschrieben', () async {
+      final antwort = await client.tool('lernlandkarte_verknuepfungen_setzen', {
+        'cmid': moodle.karte.cmid,
+        'name': moodle.karte.name,
+        'zuordnungen': [
+          {'ort': 'p1', 'aktuell': moodle.seiteA.cmid, 'ziel': moodle.seiteB.cmid},
+          {'ort': 'p2', 'aktuell': moodle.seiteA.cmid, 'ziel': moodle.seiteA.cmid},
+        ],
+      });
+      expect(antwort, contains('Die Verknüpfung von Ort „p2" ist seit dem Lesen anders'), reason: antwort);
+      expect(antwort, isNot(contains('verified: true')));
+      expect(kartenDialoge, 0);
+      expect(moodle.kartenSpeicherungen, 0);
+      expect(sperren(), 0);
+    });
+
+    test('mehrere Zuordnungen in einem Aufruf: ein Speichern, alle zurückgelesen', () async {
+      final antwort = await client.tool('lernlandkarte_verknuepfungen_setzen', {
+        'cmid': moodle.karte.cmid,
+        'name': moodle.karte.name,
+        'zuordnungen': [
+          {'ort': 'p1', 'aktuell': moodle.seiteA.cmid, 'ziel': moodle.seiteB.cmid},
+          {'ort': 'p2', 'aktuell': moodle.seiteB.cmid, 'ziel': moodle.seiteA.cmid},
+        ],
+      });
+      expect(antwort, contains('verified: true'), reason: antwort);
+      expect(moodle.kartenSpeicherungen, 1);
+      expect(links(moodle.karte)['p1'], moodle.seiteB.cmid);
+      expect(links(moodle.karte)['p2'], moodle.seiteA.cmid);
+    });
+
+    test('Stufe „keine": fragt trotzdem, bei Ablehnung wird nichts geschrieben', () async {
+      freigaben.stufe = Bestaetigungen.keine;
+      kartenFreigabe = false;
+      final abgelehnt = await setzen();
+      expect(abgelehnt, contains(abgelehntText));
+      expect(kartenDialoge, 1);
+      expect(moodle.kartenSpeicherungen, 0);
+      kartenFreigabe = true;
+      final ja = await setzen();
+      expect(ja, contains('verified: true'), reason: ja);
+      expect(kartenDialoge, 2);
+      expect(sperren(), 0);
+    });
   });
 }

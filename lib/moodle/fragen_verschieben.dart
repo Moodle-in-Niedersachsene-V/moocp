@@ -22,16 +22,23 @@
 //    Kurs stecken (die App verschiebt nur im selben Kurs).
 
 import '../freigabe.dart';
+import 'board.dart' show dienstSchreiben;
 import 'formular_lesen.dart';
 import 'formular_schreiben.dart';
 import 'fragen.dart';
 import 'fragen_xml.dart';
 import 'kurs.dart';
 import 'moodle_zugang.dart';
-import 'schreibvorgang.dart';
+import 'schreibdatensatz.dart';
+import 'schreiben.dart';
 
 /// Wie viele Fragen ein Aufruf verschieben darf: Die Freigabe nennt jede.
 const verschiebenHoechstzahl = 50;
+
+const _nichtGeprueft = [
+  'die Anzahl und der Inhalt älterer Versionen (ihr Verlauf ist gesperrt, A1) und die Verweise '
+      'bestehender Tests; Moodle verschiebt den Eintrag mit allen Versionen und lässt Tests auf ihn zeigen.',
+];
 
 /// Eine zu verschiebende Frage mit dem, was die Vorabprüfung über sie weiß.
 class _Frage {
@@ -117,6 +124,14 @@ Future<({List<_Frage> fragen, Kategorie ziel, List<Fragensammlung> banken, List<
   return (fragen: gefunden, ziel: ziel, banken: banken, zielKategorien: zielKategorien);
 }
 
+Map<String, String> _standVon(_Frage g, Kategorie ziel) => {
+      'kategorie': '${g.von.id}',
+      'name': g.frage.name,
+      'typ': g.frage.typ,
+      'idnummer': g.frage.idnummer ?? '',
+      'ziel': '${ziel.id}|${ziel.kontext}',
+    };
+
 Future<String> fragenVerschieben(MoodleZugang moodle, Freigaben freigaben,
     {required int kurs,
     required int sammlung,
@@ -126,13 +141,15 @@ Future<String> fragenVerschieben(MoodleZugang moodle, Freigaben freigaben,
   if (fragen.length > verschiebenHoechstzahl) {
     throw MoodleFehler('Höchstens $verschiebenHoechstzahl Fragen je Aufruf. Nichts verschoben.');
   }
+  for (final (id, _) in fragen) {
+    final datensatz = Schreibdatensatz(moodle, Formularziel.frage(sammlung, id));
+    if (datensatz.offen) return 'Frage $id: ${datensatz.hinweis}';
+  }
+
   final p = await _pruefen(moodle,
       kurs: kurs, sammlung: sammlung, fragen: fragen, zielSammlung: zielSammlung, zielKategorie: zielKategorie);
   final ziel = p.ziel;
-  final vorgaenge = {for (final g in p.fragen) g.frage.id!: Schreibvorgang(moodle, Formularziel.frage(sammlung, g.frage.id!))};
-  for (final g in p.fragen) {
-    if (vorgaenge[g.frage.id]!.offen) throw MoodleFehler('Frage ${g.frage.id}: ${vorgaenge[g.frage.id]!.hinweis}');
-  }
+  final freigegeben = {for (final g in p.fragen) g.frage.id!: _standVon(g, ziel)};
   String bank(int cmid) => p.banken.firstWhere((b) => b.cmid == cmid).name;
 
   final ja = await freigaben.anfragen(FreigabeAnfrage(
@@ -148,13 +165,15 @@ Future<String> fragenVerschieben(MoodleZugang moodle, Freigaben freigaben,
     vergleich: const [],
     knopf: 'Verschieben',
   ));
-  if (!ja) return 'Nicht verschoben: in der App abgelehnt oder nicht rechtzeitig freigegeben.';
+  if (!ja) return nichtAusgefuehrt;
 
-  // Die Freigabe darf lange offen gewesen sein: Was freigegeben wurde, muss das sein, was jetzt verschoben würde (A3).
+  // Die Freigabe darf lange offen gewesen sein: Vor dem ersten Verschieben
+  // prüfen, dass sich für keine der Fragen und im Ziel etwas geändert hat (A3).
   try {
     final frisch = await _pruefen(moodle,
         kurs: kurs, sammlung: sammlung, fragen: fragen, zielSammlung: zielSammlung, zielKategorie: zielKategorie);
     if (frisch.ziel.id != ziel.id ||
+        frisch.ziel.kontext != ziel.kontext ||
         [for (final g in frisch.fragen) '${g.frage.id}/${g.von.id}'].join(',') !=
             [for (final g in p.fragen) '${g.frage.id}/${g.von.id}'].join(',')) {
       throw MoodleFehler('die Kategorien haben sich geändert');
@@ -164,78 +183,142 @@ Future<String> fragenVerschieben(MoodleZugang moodle, Freigaben freigaben,
         'Neu lesen und neu freigeben lassen.');
   }
 
+  Schreibauftrag<({_Frage frage, Kategorie ziel})> auftragFuer(_Frage g) {
+    Object? sendeFehler;
+    return Schreibauftrag<({_Frage frage, Kategorie ziel})>(
+      ziel: Formularziel.frage(sammlung, g.frage.id!),
+      name: NameGeprueft(
+        genannt: g.frage.name,
+        inMoodle: (s) => s.frage.frage.name,
+        was: 'Frage ${g.frage.id}',
+      ),
+      lesen: () async {
+        final frisch = await _pruefen(
+          moodle,
+          kurs: kurs,
+          sammlung: sammlung,
+          fragen: [(g.frage.id!, g.frage.name)],
+          zielSammlung: zielSammlung,
+          zielKategorie: zielKategorie,
+        );
+        return (frage: frisch.fragen.single, ziel: frisch.ziel);
+      },
+      stand: (s) => _standVon(s.frage, s.ziel),
+      zielstand: (s) => {
+        'kategorie': '${s.ziel.id}',
+        'name': s.frage.frage.name,
+        'typ': s.frage.frage.typ,
+        'idnummer': s.frage.frage.idnummer ?? '',
+        'ziel': '${s.ziel.id}|${s.ziel.kontext}',
+      },
+      anfrage: (_) => throw StateError('Gemeinsame Freigabe bereits erteilt.'),
+      aktionen: (s) => [
+        Schreibaktion('${_kopf(s.frage.frage)} verschieben', () async {
+          await moodle.sesskey();
+          return () async {
+            try {
+              await dienstSchreiben(moodle, 'core_question_move_questions', {
+                'newcontextid': s.ziel.kontext,
+                'newcategoryid': s.ziel.id,
+                'questionids': '${s.frage.frage.id}',
+                // Pflicht: Ohne returnurl bricht Moodle 5.1 den Dienst mit einem Typfehler ab. Die Adresse wird nicht abgerufen.
+                'returnurl': '/question/edit.php?cmid=$zielSammlung',
+              });
+            } catch (x) {
+              sendeFehler = x;
+              rethrow;
+            }
+          };
+        }),
+      ],
+      pruefen: (s) async {
+        final folge = sendeFehler == null ? null : fehlerfolge(sendeFehler!);
+        if (folge == Fehlerfolge.verwerfen || folge == Fehlerfolge.weiterreichen) {
+          return const Rueckprobe(nichtGeprueft: _nichtGeprueft);
+        }
+        final r = await _zuruecklesen(moodle, sammlung, zielSammlung, s.ziel, s.frage);
+        return Rueckprobe(
+          abweichungen: r.gut ? const [] : [r.text],
+          nichtGeprueft: _nichtGeprueft,
+        );
+      },
+      meldung: (s, wieGeplant) {
+        final kopf = _kopf(s.frage.frage);
+        final ort = 'nach „${s.ziel.name}" (Sammlung $zielSammlung).';
+        if (wieGeplant && sendeFehler == null) return 'Verschoben: $kopf $ort';
+        if (sendeFehler != null && fehlerfolge(sendeFehler!) == Fehlerfolge.offenHalten) {
+          return 'Ausgang unklar: $kopf $ort';
+        }
+        if (sendeFehler != null && fehlerfolge(sendeFehler!) == Fehlerfolge.verwerfen) {
+          return 'Nicht verschoben: $kopf $ort';
+        }
+        return 'Nicht wie freigegeben verschoben: $kopf $ort';
+      },
+    );
+  }
+
+  if (p.fragen.length == 1) {
+    final g = p.fragen.single;
+    final ergebnis = await schreibvorgangNachFreigabe(
+      moodle,
+      auftragFuer(g),
+      freigegeben: freigegeben[g.frage.id!]!,
+    );
+    return ergebnis.text;
+  }
+
   // Eine Frage je Aufruf, die questionid der neuesten Version; der Eintrag zieht mit allen Versionen.
   // Nach der ersten Frage, deren Ausgang nicht eindeutig gut ist, hört die Schleife auf: Ein Fehler
   // an der Sitzung, am Schutzdienst, am Ziel oder an der Instanz wiederholte sich sonst für jede Frage.
-  final b = StringBuffer();
-  var alleGut = true;
-  var fertig = 0;
-  Object? abbruch;
-  for (final g in p.fragen) {
-    final vorgang = vorgaenge[g.frage.id]!;
-    final kopf = _kopf(g.frage);
-    vorgang.beginnen(
-      {'kategorie': schreibPruefsumme('${g.von.id}|${g.frage.idnummer ?? ''}')},
-      {'kategorie': schreibPruefsumme('${ziel.id}|${g.frage.idnummer ?? ''}')},
-    );
-    String? ursache;
+  final status = List.filled(p.fragen.length, Aktionsstatus.nichtVersucht);
+  final berichte = <String>[];
+  var unklar = false;
+  var alleVerified = true;
+  for (final (i, g) in p.fragen.indexed) {
     try {
-      await moodle.dienst('core_question_move_questions', {
-        'newcontextid': ziel.kontext,
-        'newcategoryid': ziel.id,
-        'questionids': '${g.frage.id}',
-        // Pflicht: Ohne returnurl bricht Moodle 5.1 den Dienst mit einem Typfehler ab. Die Adresse wird nicht abgerufen.
-        'returnurl': '/question/edit.php?cmid=$zielSammlung',
-      });
-    } on SitzungAbgelaufen catch (x) {
-      // Der Aufruf kam vielleicht nicht an: Der Ausgang steht erst nach dem Zurücklesen fest, das ohne Sitzung scheitert.
-      abbruch = x;
-      ursache = x.meldung;
-    } on SchutzPruefung catch (x) {
-      abbruch = x;
-      ursache = x.meldung;
-    } on MoodleFehler catch (x) {
-      ursache = x.meldung;
-    } catch (x) {
-      ursache = '${x.runtimeType}';
-    }
-    // Zurücklesen, auch nach einem Fehler: Der Ausgang muss feststehen (E37).
-    final r = await _zuruecklesen(moodle, sammlung, zielSammlung, ziel, g);
-    if (r.verschoben && r.gut) {
-      // Eindeutig: Die Frage steht im Ziel, wie sie sein soll -- auch wenn Moodle einen Fehler meldete.
-      vorgang.abschliessen();
-      b.writeln('  verschoben${ursache == null ? '' : ', obwohl Moodle einen Fehler meldete ($ursache)'}: $kopf -- ${r.text}');
-      fertig++;
-      if (abbruch != null) break;
-      continue;
-    }
-    alleGut = false;
-    // Sitzung und Schutzdienst weisen den Aufruf ab, bevor Moodle etwas tut (wie vorher): Der Vorgang
-    // bleibt dort nicht offen, eine Wiederholung nach neuer Anmeldung ist erlaubt.
-    if (abbruch != null && !r.verschoben) vorgang.verwerfen();
-    if (ursache != null) {
-      b.writeln('  UNKLAR: $kopf -- Moodle hat den Aufruf abgelehnt oder er ist gescheitert ($ursache). ${r.text} ${vorgang.hinweis}');
-    } else {
-      b.writeln('  ${r.verschoben ? 'verschoben, aber Befund' : 'NICHT verschoben'}: $kopf -- ${r.text}');
-      if (r.verschoben) {
-        vorgang.abschliessen();
-      } else {
-        b.writeln('    ${vorgang.hinweis}');
+      final ergebnis = await schreibvorgangNachFreigabe(
+        moodle,
+        auftragFuer(g),
+        freigegeben: freigegeben[g.frage.id!]!,
+      );
+      berichte.add(ergebnis.text);
+      if (ergebnis.verified) {
+        status[i] = Aktionsstatus.ausgefuehrt;
+        continue;
       }
+      alleVerified = false;
+      final istUnklar = ergebnis.sperrhinweis != null || ergebnis.aktionen.contains(Aktionsstatus.unklar);
+      if (istUnklar) unklar = true;
+      status[i] = istUnklar
+          ? Aktionsstatus.unklar
+          : (ergebnis.aktionen.isNotEmpty ? ergebnis.aktionen.single : Aktionsstatus.gescheitert);
+      break;
+    } on MoodleFehler catch (x) {
+      alleVerified = false;
+      status[i] = Aktionsstatus.gescheitert;
+      berichte.add('${_kopf(g.frage)}: ${x.meldung}');
+      break;
     }
-    fertig++;
-    break;
   }
-  final offen = p.fragen.length - fertig;
-  if (offen > 0) {
-    alleGut = false;
-    b.writeln('  Angehalten: $offen weitere Frage(n) wurden nicht angefasst, weil die letzte nicht eindeutig gut ausging. '
-        'Mit fragen_lesen nachsehen, was wo steht, dann den Rest neu aufrufen.');
-  }
-  return '${alleGut ? 'Verschoben' : 'Nicht alles wie freigegeben verschoben'}: ${p.fragen.length} Frage(n) nach „${ziel.name}" '
-      '(Sammlung $zielSammlung). verified: $alleGut\n$b'
-      'Nicht geprüft: die Anzahl und der Inhalt älterer Versionen (ihr Verlauf ist gesperrt, A1) und die Verweise '
-      'bestehender Tests; Moodle verschiebt den Eintrag mit allen Versionen und lässt Tests auf ihn zeigen.';
+  final alleGut = alleVerified && status.every((s) => s == Aktionsstatus.ausgefuehrt);
+  final offen = status.where((s) => s == Aktionsstatus.nichtVersucht).length;
+  final zeilen = [
+    alleGut
+        ? 'Verschoben: ${p.fragen.length} Fragen nach „${ziel.name}" (Sammlung $zielSammlung). verified: true'
+        : unklar
+            ? 'Ausgang unklar beim Verschieben von ${p.fragen.length} Fragen nach „${ziel.name}" '
+                '(Sammlung $zielSammlung). verified: false'
+            : 'Nicht alles wie freigegeben verschoben: ${p.fragen.length} Fragen nach „${ziel.name}" '
+                '(Sammlung $zielSammlung). verified: false',
+    for (final (i, g) in p.fragen.indexed)
+      'Aktion ${i + 1}: ${status[i].wortlaut} – ${_kopf(g.frage).replaceAll(RegExp(r'\s+'), ' ')} verschieben',
+    ...berichte,
+    if (offen > 0)
+      'Angehalten: $offen weitere Frage(n) wurden nicht angefasst, weil die letzte nicht eindeutig gut ausging. '
+          'Mit fragen_lesen nachsehen, was wo steht, dann den Rest neu aufrufen.',
+    if (!berichte.any((b) => b.contains('Nicht geprüft:'))) 'Nicht geprüft: ${_nichtGeprueft.single}',
+  ];
+  return zeilen.join('\n');
 }
 
 /// Die Kategorie mit ihrem jetzigen Stand (Fragenzahl): Nach dem Schreiben ist
@@ -244,34 +327,32 @@ Future<Kategorie> _frisch(MoodleZugang moodle, int sammlung, Kategorie k) async 
     (await kategorienLesen(moodle, sammlung)).firstWhere((x) => x.id == k.id);
 
 /// Liest zurück, wo die Frage jetzt steht und ob ihre Sachnummer gleich blieb.
+/// Wirft bei Lesefehlern, damit [schreibvorgangNachFreigabe] den Ausgang nach
+/// dem Senden als unklar sperrt (E37).
 Future<({bool verschoben, bool gut, String text})> _zuruecklesen(
     MoodleZugang moodle, int sammlung, int zielSammlung, Kategorie ziel, _Frage g) async {
-  try {
-    final zielJetzt = await _frisch(moodle, zielSammlung, ziel);
-    final imZiel = (await _inhalt(moodle, zielSammlung, [zielJetzt]))[ziel.id]!.where((f) => f.id == g.frage.id).firstOrNull;
-    if (imZiel == null) {
-      // Nicht gemessen: ob die questionid beim Verschieben gleich bleibt; fehlt sie im Ziel, gilt die Frage dort als nicht gefunden.
-      final nochDa = (await _inhalt(moodle, sammlung, [await _frisch(moodle, sammlung, g.von)]))[g.von.id]!.any((f) => f.id == g.frage.id);
-      return (
-        verschoben: false,
-        gut: false,
-        text: nochDa ? 'Sie steht noch in der Quelle „${g.von.name}".' : 'Sie ist weder im Ziel noch in der Quelle zu finden; in Moodle nachsehen.'
-      );
-    }
-    final alt = g.frage.idnummer ?? '', neu = imZiel.idnummer ?? '';
-    if (alt != neu) {
-      return (
-        verschoben: true,
-        gut: false,
-        text: 'Sie steht im Ziel, aber Moodle hat die Sachnummer von „$alt" in „$neu" geändert (Kollision mit einer Frage, '
-            'die der Export nicht zeigt, etwa einer verborgenen). Mit aendern in Ordnung bringen.'
-      );
-    }
-    if (imZiel.name != g.frage.name || imZiel.typ != g.frage.typ) {
-      return (verschoben: true, gut: false, text: 'Sie steht im Ziel, aber Name oder Typ weichen ab („${imZiel.name}", ${imZiel.typ}).');
-    }
-    return (verschoben: true, gut: true, text: 'steht im Ziel, Sachnummer unverändert.');
-  } on MoodleFehler catch (e) {
-    return (verschoben: false, gut: false, text: 'Das Zurücklesen scheiterte (${e.meldung}).');
+  final zielJetzt = await _frisch(moodle, zielSammlung, ziel);
+  final imZiel = (await _inhalt(moodle, zielSammlung, [zielJetzt]))[ziel.id]!.where((f) => f.id == g.frage.id).firstOrNull;
+  if (imZiel == null) {
+    // Nicht gemessen: ob die questionid beim Verschieben gleich bleibt; fehlt sie im Ziel, gilt die Frage dort als nicht gefunden.
+    final nochDa = (await _inhalt(moodle, sammlung, [await _frisch(moodle, sammlung, g.von)]))[g.von.id]!.any((f) => f.id == g.frage.id);
+    return (
+      verschoben: false,
+      gut: false,
+      text: nochDa ? 'Sie steht noch in der Quelle „${g.von.name}".' : 'Sie ist weder im Ziel noch in der Quelle zu finden; in Moodle nachsehen.'
+    );
   }
+  final alt = g.frage.idnummer ?? '', neu = imZiel.idnummer ?? '';
+  if (alt != neu) {
+    return (
+      verschoben: true,
+      gut: false,
+      text: 'Sie steht im Ziel, aber Moodle hat die Sachnummer von „$alt" in „$neu" geändert (Kollision mit einer Frage, '
+          'die der Export nicht zeigt, etwa einer verborgenen). Mit aendern in Ordnung bringen.'
+    );
+  }
+  if (imZiel.name != g.frage.name || imZiel.typ != g.frage.typ) {
+    return (verschoben: true, gut: false, text: 'Sie steht im Ziel, aber Name oder Typ weichen ab („${imZiel.name}", ${imZiel.typ}).');
+  }
+  return (verschoben: true, gut: true, text: 'steht im Ziel, Sachnummer unverändert.');
 }

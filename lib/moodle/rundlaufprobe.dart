@@ -30,7 +30,7 @@ import 'fragen.dart';
 import 'fragen_vergleich.dart';
 import 'fragen_xml.dart';
 import 'moodle_zugang.dart';
-import 'schreibvorgang.dart';
+import 'schreiben.dart';
 
 /// Die Fragennummern, die Moodle einem Aufruf als angelegt gemeldet hat --
 /// die Quelle der Löschberechtigung. Nur [melden] nimmt etwas hinein.
@@ -213,7 +213,7 @@ Future<ProbeErgebnis> rundlaufProbe(
     return r;
   }
 
-  // 4. Unverändert als Entwurf speichern.
+  // 4. Unverändert als Entwurf speichern (Schreibvorgang nach der Freigabe des äußeren Werkzeugs, E38).
   final status = form.form.querySelector('select[name="status"]');
   final kannEntwurf = status != null && status.querySelectorAll('option').any((o) => o.attributes['value'] == 'draft');
   if (!kannEntwurf) {
@@ -221,80 +221,143 @@ Future<ProbeErgebnis> rundlaufProbe(
         'setzen. Gespeichert wird dann nicht, weil die Probeversion sonst in laufenden Tests landen könnte.');
     return r;
   }
-  final vorgang = Schreibvorgang(moodle, Formularziel.frage(sammlung, frage));
-  if (vorgang.offen) {
-    r.ausgangUnklar = true;
-    r.befunde.add(vorgang.hinweis);
-    return r;
-  }
-  final xmlSumme = schreibPruefsumme(_ohneStatus(aus.xml!));
-  vorgang.beginnen(
-    {'xml': xmlSumme, 'status': schreibPruefsumme(gewaehlt ?? 'ready')},
-    {'xml': xmlSumme, 'status': schreibPruefsumme('draft')},
-  );
-  setze(form.felder, 'status', 'draft');
+
+  final probeName = _nameAus(aus.xml!) ?? '';
   int? probe;
+  String? probeStatus;
+  Object? sendeFehler;
+  var keineProbeNummer = false;
+  String? probeLesefehler;
+  final Schreibergebnis ergebnis;
   try {
-    final antwort = await absenden(moodle, form, knoepfe: const ['submitbutton']);
-    probe = int.tryParse(moodle.umleitungsziel(antwort)?.queryParameters['lastchanged'] ?? '');
-  } on MoodleFehler catch (x) {
-    if (x is FormularAbgelehnt || x is SitzungAbgelaufen || x is SchutzPruefung || x is AnfrageGesperrt || x is NichtAngemeldet) {
-      vorgang.verwerfen();
-      r.befunde.add('Speichern des Bearbeitungsformulars abgelehnt: ${x.meldung}');
-    } else {
-      r.ausgangUnklar = true;
-      r.befunde.add('Speichern des Bearbeitungsformulars: ${x.meldung}. ${vorgang.hinweis}');
-    }
+    ergebnis = await schreibvorgangNachFreigabe<({String xml, Formular form, String status})>(
+      moodle,
+      Schreibauftrag(
+        ziel: Formularziel.frage(sammlung, frage),
+        name: probeName.isEmpty
+            ? const OhneNamenspruefung('Frage im XML ohne Namen')
+            : NameGeprueft(genannt: probeName, inMoodle: (s) => _nameAus(s.xml) ?? '', was: 'Frage $frage'),
+        lesen: () async {
+          final frischAus = await frageExport(moodle, sammlung, frage);
+          if (frischAus.xml == null) {
+            throw MoodleFehler('Die gespeicherte Frage $frage lässt sich nicht erneut exportieren.');
+          }
+          final frischForm = await formularHolen(moodle, '/question/bank/editquestion/question.php?cmid=$sammlung&id=$frage');
+          final frischStatus =
+              frischForm.form.querySelector('select[name="status"] option[selected]')?.attributes['value'] ?? 'ready';
+          return (xml: frischAus.xml!, form: frischForm, status: frischStatus);
+        },
+        stand: (s) => {'xml': _ohneStatus(s.xml), 'status': s.status},
+        zielstand: (s) => {'xml': _ohneStatus(s.xml), 'status': 'draft'},
+        anfrage: (_) => throw StateError('Rundlaufprobe läuft unter der Freigabe des aufrufenden Werkzeugs (E38).'),
+        aktionen: (s) => [
+          Schreibaktion('Frage $frage unverändert als Entwurf speichern', () async {
+            setze(s.form.felder, 'status', 'draft');
+            return () async {
+              try {
+                final antwort = await absenden(moodle, s.form, knoepfe: const ['submitbutton']);
+                probe = int.tryParse(moodle.umleitungsziel(antwort)?.queryParameters['lastchanged'] ?? '');
+                if (probe == null || probe == frage) {
+                  keineProbeNummer = true;
+                  throw MoodleFehler(
+                    'Das Speichern des Bearbeitungsformulars hat keine erkennbare Probeversion ergeben; ob eine '
+                    'Entwurfsversion stehen geblieben ist, ist unklar. In der Fragenbank nachsehen.',
+                  );
+                }
+                // Ab hier gehört die Probeversion diesem Aufruf.
+                angelegt.melden(probe!, _nameAus(s.xml) ?? '');
+              } catch (x) {
+                sendeFehler = x;
+                rethrow;
+              }
+            };
+          }),
+        ],
+        pruefen: (s) async {
+          final folge = sendeFehler == null ? null : fehlerfolge(sendeFehler!);
+          if (folge == Fehlerfolge.verwerfen || folge == Fehlerfolge.weiterreichen) {
+            return const Rueckprobe();
+          }
+          if (probe == null || probe == frage) {
+            return const Rueckprobe();
+          }
+          final probeExport = await frageExport(moodle, sammlung, probe!);
+          if (probeExport.xml == null) {
+            probeLesefehler = 'Die Probeversion $probe lässt sich nicht exportieren.';
+            throw MoodleFehler(probeLesefehler!);
+          }
+          final abweichungen = <String>[];
+          // Gleich bis auf den Status: Ein Entwurf darf sich in hidden niederschlagen.
+          final a = _ohneStatus(s.xml), b = _ohneStatus(probeExport.xml!);
+          final abweichung = [...fragenVergleichen(a, b), ...fragenVergleichen(b, a)];
+          for (final x in abweichung.toSet()) {
+            abweichungen.add('Unverändert gespeichert weicht die Frage ab: $x');
+          }
+          final gespeichert = await formularHolen(
+            moodle,
+            '/question/bank/editquestion/question.php?cmid=$sammlung&id=$probe',
+          );
+          probeStatus = gespeichert.form.querySelector('select[name="status"] option[selected]')?.attributes['value'];
+          if (probeStatus == null) {
+            probeLesefehler = 'Der Zielstand der Probeversion ist nicht bestätigt.';
+            throw MoodleFehler(probeLesefehler!);
+          }
+          if (probeStatus != 'draft') abweichungen.add('Die Probeversion wurde nicht als Entwurf gespeichert.');
+          return Rueckprobe(abweichungen: abweichungen);
+        },
+        meldung: (_, wieGeplant) => wieGeplant ? 'Probeversion gespeichert.' : 'Probeversion weicht ab.',
+      ),
+      freigegeben: {'xml': _ohneStatus(aus.xml!), 'status': gewaehlt ?? 'ready'},
+    );
+  } on SitzungAbgelaufen catch (x) {
+    r.befunde.add('Speichern des Bearbeitungsformulars abgelehnt: ${x.meldung}');
     return r;
-  } catch (x) {
-    r.ausgangUnklar = true;
-    r.befunde.add('Speichern des Bearbeitungsformulars: ${x.runtimeType}. ${vorgang.hinweis}');
+  } on SsoSitzungAbgelaufen catch (x) {
+    r.befunde.add('Speichern des Bearbeitungsformulars abgelehnt: ${x.meldung}');
+    return r;
+  } on SchutzPruefung catch (x) {
+    r.befunde.add('Speichern des Bearbeitungsformulars abgelehnt: ${x.meldung}');
+    return r;
+  } on MoodleFehler catch (x) {
+    r.befunde.add('Speichern des Bearbeitungsformulars: ${x.meldung}');
     return r;
   }
-  if (probe == null || probe == frage) {
+
+  if (ergebnis.sperrhinweis != null && ergebnis.aktionen.isEmpty) {
+    r.ausgangUnklar = true;
+    r.befunde.add(ergebnis.sperrhinweis!);
+    return r;
+  }
+  if (sendeFehler != null && fehlerfolge(sendeFehler!) == Fehlerfolge.verwerfen) {
+    final msg = sendeFehler is MoodleFehler ? (sendeFehler as MoodleFehler).meldung : '${sendeFehler.runtimeType}';
+    r.befunde.add('Speichern des Bearbeitungsformulars abgelehnt: $msg');
+    return r;
+  }
+  if (keineProbeNummer) {
     r.befunde.add('Das Speichern des Bearbeitungsformulars hat keine erkennbare Probeversion ergeben; ob eine '
         'Entwurfsversion stehen geblieben ist, ist unklar. In der Fragenbank nachsehen.');
     r.probeBleibt = true;
     r.ausgangUnklar = true;
-    r.hinweise.add(vorgang.hinweis);
+    r.hinweise.add(ergebnis.sperrhinweis!);
     return r;
   }
-  // Ab hier gehört die Probeversion diesem Aufruf.
-  final probeName = _nameAus(aus.xml!) ?? '';
-  angelegt.melden(probe, probeName);
-  final probeExport = await frageExport(moodle, sammlung, probe);
-  if (probeExport.xml == null) {
-    r.befunde.add('Die Probeversion $probe lässt sich nicht exportieren.');
+  if (ergebnis.sperrhinweis != null) {
     r.ausgangUnklar = true;
-    r.probeBleibt = true;
-    r.hinweise.add(vorgang.hinweis);
-    return r;
-  } else {
-    // Gleich bis auf den Status: Ein Entwurf darf sich in hidden niederschlagen.
-    final a = _ohneStatus(aus.xml!), b = _ohneStatus(probeExport.xml!);
-    final abweichung = [...fragenVergleichen(a, b), ...fragenVergleichen(b, a)];
-    for (final x in abweichung.toSet()) {
-      r.befunde.add('Unverändert gespeichert weicht die Frage ab: $x');
+    if (probeLesefehler != null) {
+      r.probeBleibt = true;
+      r.befunde.add(probeLesefehler!);
+      r.hinweise.add(ergebnis.sperrhinweis!);
+    } else if (sendeFehler == null) {
+      r.probeBleibt = true;
+      r.befunde.add(ergebnis.text);
+    } else {
+      final msg = sendeFehler is MoodleFehler ? (sendeFehler as MoodleFehler).meldung : '${sendeFehler?.runtimeType ?? 'Fehler'}';
+      r.befunde.add('Speichern des Bearbeitungsformulars: $msg. ${ergebnis.sperrhinweis!}');
     }
-  }
-  final gespeichert = await formularHolen(moodle,
-      '/question/bank/editquestion/question.php?cmid=$sammlung&id=$probe');
-  final probeStatus = gespeichert.form.querySelector('select[name="status"] option[selected]')?.attributes['value'];
-  if (probeStatus == null) {
-    r.ausgangUnklar = true;
-    r.probeBleibt = true;
-    r.befunde.add('Der Zielstand der Probeversion ist nicht bestätigt. ${vorgang.hinweis}');
     return r;
   }
-  if (probeStatus != 'draft') r.befunde.add('Die Probeversion wurde nicht als Entwurf gespeichert.');
-  if (r.befunde.isEmpty) {
-    vorgang.abschliessen();
-  } else {
-    // Der zurückgelesene Stand ist bekannt, wenn auch falsch: E37 sperrt nur
-    // ohne Nachweis des Ausgangs. Die direkt gemeldete Probe darf entfernt werden.
-    vorgang.rueckgelesen();
-  }
-  final weg = await loescheAngelegtes(moodle, arbeitsordner, sammlung, angelegt, probe,
+  r.befunde.addAll(ergebnis.abweichungen);
+  final weg = await loescheAngelegtes(moodle, arbeitsordner, sammlung, angelegt, probe!,
       alleVersionen: false, verbleibend: frage);
   if (!weg.weg) {
     r.probeBleibt = true;

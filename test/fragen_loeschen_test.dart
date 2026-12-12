@@ -10,6 +10,7 @@ import 'package:moocp/freigabe.dart';
 import 'package:moocp/moodle/fragen.dart';
 import 'package:moocp/moodle/fragen_xml.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
+import 'package:moocp/moodle/schreiben.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 
@@ -107,7 +108,7 @@ void main() {
     final f = los([a]);
     await aufFreigabe();
     freigaben.entscheiden(false);
-    expect(await f, contains('Nicht gelöscht'));
+    expect(await f, nichtAusgefuehrt);
     expect(loeschAnfragen(), 0);
     expect(moodle.geloescht, isEmpty);
     expect(dateien(), isEmpty);

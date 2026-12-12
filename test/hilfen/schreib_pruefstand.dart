@@ -31,7 +31,7 @@ import 'package:moocp/einstellungen.dart';
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/mcp/mcp_dienst.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
-import 'package:moocp/moodle/schreibvorgang.dart';
+import 'package:moocp/moodle/schreibdatensatz.dart';
 import 'package:moocp/profil.dart';
 import 'package:moocp/protokoll.dart';
 
@@ -94,8 +94,15 @@ class SchreibPruefstand {
     final freigaben = Freigaben(protokoll, stufe: stufe);
     final zugang = await MoodleZugang.fuerTest(protokoll, doppel.basis,
         benutzer: MoodleDoppel.benutzer, passwort: MoodleDoppel.passwort, schreibvorgaengeOrdner: '${ordner.path}/vorgaenge');
-    final dienst = McpDienst(Einstellungen(profile: [profil]), zugang, protokoll, freigaben, '${ordner.path}/arbeit',
-        profil: profil);
+    final dienst = McpDienst(
+      Einstellungen(profile: [profil]),
+      zugang,
+      protokoll,
+      freigaben,
+      '${ordner.path}/arbeit',
+      profil: profil,
+      fragenSicherungsOrdner: '${ordner.path}/sicherungen',
+    );
     await dienst.starten();
     final client = McpTestClient(port);
     await client.initialize();
@@ -162,6 +169,9 @@ class SchreibPruefstand {
 
   /// Offene Sperren nach unklarem Schreibausgang (E37).
   List<OffeneSperre> get sperren => offeneSperren(zugang);
+
+  /// Ordner für XML-Sicherungen vor dem Löschen von Fragen.
+  String get sicherungsOrdner => '${_ordner.path}/sicherungen';
 
   /// Die Zeilen des Protokolls der Art [art].
   List<String> zeilen(Art art) => [for (final e in protokoll.eintraege) if (e.art == art) e.text];

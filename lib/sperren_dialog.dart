@@ -9,7 +9,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'moodle/moodle_zugang.dart';
-import 'moodle/schreibvorgang.dart';
+import 'moodle/schreibdatensatz.dart';
 import 'nur_maus.dart';
 
 class SperrenDialog extends StatefulWidget {

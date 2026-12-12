@@ -12,7 +12,7 @@ import 'package:moocp/moodle/formular_lesen.dart';
 import 'package:moocp/moodle/formular_schreiben.dart';
 import 'package:moocp/moodle/fragen_kategorie.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
-import 'package:moocp/moodle/schreibvorgang.dart';
+import 'package:moocp/moodle/schreibdatensatz.dart';
 import 'package:moocp/protokoll.dart';
 
 import 'hilfen/fragenbank_doppel.dart';
@@ -334,14 +334,24 @@ void main() {
     expect(moodle.kategorieVerschiebeAufrufe, isEmpty);
   });
 
-  test('Meldet Moodle Erfolg, die Kategorie bleibt aber: nicht verified, und der Vorgang sperrt (E37)', () async {
+  test('Meldet Moodle Erfolg, die Kategorie bleibt aber: nicht verified, zurückgelesen und sperrt nicht (E37)', () async {
     moodle.kategorieVerschiebenWirktNicht = true;
     final bericht = await freigegeben(los(zielEltern: 'ZZ Ziel'));
     expect(bericht, contains('verified: false'));
-    expect(bericht, contains('Vorgang'));
-    moodle.kategorieVerschiebenWirktNicht = false;
-    await expectLater(los(zielEltern: 'ZZ Ziel'), throwsA(isA<MoodleFehler>().having((x) => x.meldung, 'm', contains('Nicht erneut'))));
-    expect(moodle.kategorieVerschiebeAufrufe, hasLength(1));
+    final vorgang = Schreibdatensatz(zugang, Formularziel.kategorie(FragenbankDoppel.sammlung, 5));
+    expect(vorgang.offen, isFalse);
+    expect(vorgang.lesen()!.status, Schreibstatus.rueckgelesen);
+  });
+
+  test('Bleibt der Ausgang unklar, sperrt der Vorgang und ein weiterer Aufruf schreibt nicht erneut (E37)', () async {
+    final stoer = _Stoerzugang(zugang, beimSpeichern: 'verschieben', stoerung: MoodleNichtErreichbar('ZZ keine Antwort'));
+    final bericht = await freigegeben(kategorieAendern(stoer, freigaben,
+        kurs: 5, sammlung: FragenbankDoppel.sammlung, kategorie: 5, name: 'ZZ Unter', zielEltern: 'ZZ Ziel'));
+    expect(bericht, contains('verified: false'));
+    expect(bericht, contains('Ausgang unklar'));
+    final zweiter = await los(zielEltern: 'ZZ Ziel');
+    expect(zweiter, contains('Nicht erneut schreiben'));
+    expect(moodle.kategorieVerschiebeAufrufe, isEmpty);
   });
 
   test('Lehnt Moodle den Dienst ab: nicht verified', () async {
@@ -353,7 +363,7 @@ void main() {
   group('Sperre nach einem Fehler beim Speichern (E37)', () {
     setUp(() => freigaben = Freigaben(Protokoll(), stufe: Bestaetigungen.keine));
 
-    Schreibvorgang vorgang() => Schreibvorgang(zugang, Formularziel.kategorie(FragenbankDoppel.sammlung, 5));
+    Schreibdatensatz vorgang() => Schreibdatensatz(zugang, Formularziel.kategorie(FragenbankDoppel.sammlung, 5));
 
     Future<String> mit(_Stoerzugang z, {String? neuerName, String? zielEltern}) => kategorieAendern(z, freigaben,
         kurs: 5,

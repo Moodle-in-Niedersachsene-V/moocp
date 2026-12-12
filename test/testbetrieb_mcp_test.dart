@@ -9,6 +9,7 @@ import 'package:moocp/freigabe.dart';
 import 'package:moocp/mcp/mcp_dienst.dart';
 import 'package:moocp/moodle/formular_schreiben.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
+import 'package:moocp/moodle/schreiben.dart';
 import 'package:moocp/profil.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:moocp/testzugang.dart';
@@ -745,7 +746,7 @@ void main() {
       if (zustimmen) extern.gruppenLimit = '7';
       freigaben.entscheiden(zustimmen);
       final text = await aufruf;
-      expect(text, contains(zustimmen ? 'Gruppenauswahl oder Gruppenlimits seit dem Lesen geändert' : 'Nicht gespeichert'));
+      expect(text, contains(zustimmen ? 'Gruppenauswahl oder Gruppenlimits seit dem Lesen geändert' : 'Nicht ausgeführt'));
       expect(extern.formularSpeicherungen, 0);
       expect(extern.erlaubteAenderung, '0');
     });
@@ -1336,7 +1337,7 @@ void main() {
       });
       await angefragt.future.timeout(const Duration(seconds: 2));
       freigaben.entscheiden(false);
-      expect(await aufruf, contains('nicht freigegeben'));
+      expect(await aufruf, contains('Nicht ausgeführt'));
       freigaben.removeListener(listener);
       expect(extern.lernlandkarteSpeicherungen, 0);
       expect(
@@ -1377,7 +1378,7 @@ void main() {
       final ergebnis = await aufruf;
       freigaben.removeListener(listener);
 
-      expect(ergebnis, contains('seit der Freigabe geändert'));
+      expect(ergebnis, matches(RegExp('[Ss]eit der Freigabe')));
       expect(extern.lernlandkarteSpeicherungen, 0);
     },
   );
@@ -1406,7 +1407,7 @@ void main() {
       await angefragt.future.timeout(const Duration(seconds: 2));
       extern.karteneinstellung = 'zwischenzeitlich geändert';
       freigaben.entscheiden(true);
-      expect(await aufruf, contains('seit der Freigabe geändert'));
+      expect(await aufruf, matches(RegExp('[Ss]eit der Freigabe')));
       expect(extern.lernlandkarteSpeicherungen, 0);
       freigaben.removeListener(listener);
     },
@@ -1434,7 +1435,7 @@ void main() {
     await angefragt.future.timeout(const Duration(seconds: 2));
     extern.kartenkurs = 34;
     freigaben.entscheiden(true);
-    expect(await aufruf, contains('seit der Freigabe geändert'));
+    expect(await aufruf, matches(RegExp('[Ss]eit der Freigabe')));
     expect(extern.lernlandkarteSpeicherungen, 0);
     freigaben.removeListener(listener);
   });
@@ -1490,7 +1491,7 @@ void main() {
       contains('ungeklärtes Ziel cm 404'),
     );
     freigaben.entscheiden(false);
-    expect(await aufruf, contains('nicht freigegeben'));
+    expect(await aufruf, contains('Nicht ausgeführt'));
     freigaben.removeListener(listener);
   });
 
@@ -1538,7 +1539,7 @@ void main() {
       );
       expect(
         await anlegen(name: fall == 'Name' ? 'Fremde Seite' : 'ZZ Probe'),
-        contains('Nicht angelegt'),
+        contains('Nicht ausgeführt'),
       );
       expect(
         await client.tool('kurs_uebersicht', {'kurs': 12}),
@@ -1557,7 +1558,7 @@ void main() {
         'cmid': 70,
         'name': 'ZZ Probe',
       }),
-      contains('Nicht gelöscht'),
+      nichtAusgefuehrt,
     );
     expect(
       await client.tool('kurs_uebersicht', {'kurs': 12}),
@@ -1586,7 +1587,7 @@ void main() {
             'cmid': 70,
             'name': extern.name,
           }),
-          contains('Nicht gelöscht'),
+          nichtAusgefuehrt,
         );
         expect(
           await client.tool('kurs_uebersicht', {'kurs': 12}),

@@ -146,6 +146,7 @@ class MoodleDoppel {
   int _sitzungen = 0;
 
   final seiten = <String, String Function(Map<String, String> query)>{};
+  final leseFormulare = <String, String Function(Map<String, String> query, Map<String, List<String>> felder)>{};
   final lesedienste = <String, Dienst>{};
   final schreibdienste = <String, Dienst>{};
   final formulare = <String, SeitenFormular>{};
@@ -265,6 +266,9 @@ class MoodleDoppel {
     return true;
   }
 
+  /// Zusatz-Endpunkte eines einzelnen Doppels (etwa Entwurfsdateien).
+  Future<bool> sonderAnfrage(HttpRequest r, String pfad, Map<String, String> query) async => false;
+
   Future<void> _antworte(HttpRequest r) async {
     final sitzung = r.cookies.where((c) => c.name == 'MoodleSession').firstOrNull?.value;
     final eingeloggt = sitzung != null && _angemeldet.contains(sitzung);
@@ -288,6 +292,7 @@ class MoodleDoppel {
     }
     if (!eingeloggt) return _umleiten(r, '/login/index.php');
     if (pfad == '/lib/ajax/service.php') return _dienst(r);
+    if (await sonderAnfrage(r, pfad, query)) return;
     try {
       final ajax = ajaxFormulare[pfad];
       if (ajax != null && r.method == 'POST') return await _ajax(r, pfad, ajax);
@@ -298,6 +303,12 @@ class MoodleDoppel {
         final angenommen = _schreiben(adresse, () => antwort = json.speichern(werte));
         return await _json(r, angenommen ? antwort : {'error': 'ZZ abgelehnt'},
             status: angenommen ? HttpStatus.ok : ablehnenJsonStatus);
+      }
+      final leseFormular = leseFormulare[pfad];
+      if (leseFormular != null && r.method == 'POST') {
+        _lesen(pfad);
+        final felder = Uri(query: await utf8.decoder.bind(r).join()).queryParametersAll;
+        return await _umleiten(r, leseFormular(query, felder));
       }
       final formular = formulare[pfad];
       if (formular != null && r.method == 'POST') {
@@ -439,11 +450,14 @@ class MoodleDoppel {
   }
 
   Future<void> _html(HttpRequest r, String body, {int status = HttpStatus.ok}) async {
+    final xml = body.startsWith('<?xml');
     r.response
       ..statusCode = status
-      ..headers.contentType = ContentType.html
-      ..write('<html><body><script>M.cfg = {"sesskey":"$sesskey","userId":$eigeneId,"courseId":$kurs,'
-          '"contextid":"55"};</script>$body</body></html>');
+      ..headers.contentType = xml ? ContentType('application', 'xml', charset: 'utf-8') : ContentType.html
+      ..write(xml
+          ? body
+          : '<html><body><script>M.cfg = {"sesskey":"$sesskey","userId":$eigeneId,"courseId":$kurs,'
+              '"contextid":"55"};</script>$body</body></html>');
     await r.response.close();
   }
 

@@ -154,6 +154,7 @@ void fragenRegistrieren(
         kategorie: '${a['kategorie']}',
         datei: text(a, 'datei'),
       );
+      if (i.beendet) return i.text;
       final n = await importNachweise(
         moodle,
         s,

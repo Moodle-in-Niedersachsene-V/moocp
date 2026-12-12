@@ -25,12 +25,15 @@ import 'package:html/parser.dart' as html_parser;
 import 'package:path/path.dart' as p;
 
 import '../freigabe.dart';
+import 'board.dart' show dienstSchreiben;
 import 'formular.dart';
 import 'formular_lesen.dart';
 import 'formular_schreiben.dart';
 import 'fragen_sicherung.dart';
 import 'fragen_xml.dart';
 import 'moodle_zugang.dart';
+import 'schreibdatensatz.dart';
+import 'schreiben.dart';
 
 class Kategorie {
   Kategorie(this.wert, this.name, this.anzahl, this.tiefe);
@@ -285,13 +288,18 @@ Future<void> _frageXmlLegen(
 
 /// Ergebnis eines Imports, für die Nachweise danach (STACK, CodeRunner).
 class Importiert {
-  Importiert(this.text, this.neu, this.ok, this.xml);
+  Importiert(this.text, this.neu, this.ok, this.xml, {this.beendet = false});
   final String text;
   final List<FrageKurz> neu;
   final bool ok;
 
   /// Das geprüfte XML, das hochgeladen wurde (Eingabe der Rundlaufprobe).
   final String xml;
+
+  /// true, wenn der Schreibvorgang schon die fertige Antwort liefert (etwa bei
+  /// Ablehnung, offener Sperre, Ablehnung durch Moodle oder unklarem Ausgang)
+  /// und keine Nachweise oder Rundlaufproben folgen.
+  final bool beendet;
 }
 
 Future<Importiert> fragenImportieren(MoodleZugang moodle, Freigaben freigaben, String arbeitsordner,
@@ -302,31 +310,158 @@ Future<Importiert> fragenImportieren(MoodleZugang moodle, Freigaben freigaben, S
   final (xml, fragen) =
       fragenXmlPruefen(await f0.readAsString(encoding: utf8), dateiordner: p.join(p.dirname(pfad), 'dateien'));
 
-  final kats = await kategorienLesen(moodle, sammlung);
-  final k = kategorieWaehlen(kats, kategorie);
+  Object? sendeFehler;
+  var probleme = '';
+  var neu = <FrageKurz>[];
+  Kategorie? zielKategorie;
 
-  // Eine Freigabe für die ganze Datei, nicht je Frage: Der Import ist ein
-  // Vorgang, und er bricht beim ersten Fehler als Ganzes ab. Erst bei
-  // Bestätigungen „alle" -- Lernende sehen eine Frage erst in einem Test.
-  final ja = await freigaben.anfragen(FreigabeAnfrage(
-    titel: '${fragen.length} Frage(n) anlegen?',
-    punkte: [
-      'In Kategorie „${k.name}" der Fragensammlung cmid $sammlung',
-      'Aus ${p.basename(pfad)}; die Fragen sind neu, vorhandene werden nicht ersetzt.',
-      for (final f in fragen.take(20)) '${f.typ}: „${f.name}"',
-      if (fragen.length > 20) '… und ${fragen.length - 20} weitere',
-      'Lernende sehen eine Frage erst, wenn sie in einem Test steht.',
-    ],
-    vergleich: const [],
-    knopf: 'Anlegen',
-    ohneEntscheidung: 'wird nichts angelegt',
-    ab: Bestaetigungen.alle,
-  ));
-  if (!ja) {
-    throw MoodleFehler('Der Import wurde in der App abgelehnt oder nicht innerhalb von '
-        '${freigaben.frist.inMinutes} Minuten freigegeben. Nichts angelegt.');
+  final ergebnis = await schreibvorgang<({Kategorie k, Set<int?> vorherIds})>(
+    moodle,
+    freigaben,
+    Schreibauftrag(
+      ziel: Formularziel.inhalt(sammlung),
+      name: const OhneNamenspruefung('Neue Fragen werden erst angelegt.'),
+      lesen: () async {
+        final kats = await kategorienLesen(moodle, sammlung);
+        final k = kategorieWaehlen(kats, kategorie);
+        final vorherIds = k.anzahl == 0 ? <int?>{} : {for (final f in fragenAusXml(await exportieren(moodle, sammlung, k))) f.id};
+        return (k: k, vorherIds: vorherIds);
+      },
+      stand: (s) => {
+        'kategorie': '${s.k.wert}|${s.k.name}|${s.k.anzahl}',
+        'fragen': (s.vorherIds.whereType<int>().toList()..sort()).join(','),
+      },
+      zielstand: (s) => {
+        'kategorie': s.k.wert,
+        'datei': p.basename(pfad),
+        'xml': xml,
+      },
+      // Eine Freigabe für die ganze Datei, nicht je Frage: Der Import ist ein
+      // Vorgang, und er bricht beim ersten Fehler als Ganzes ab. Erst bei
+      // Bestätigungen „alle" -- Lernende sehen eine Frage erst in einem Test.
+      anfrage: (s) async => FreigabeAnfrage(
+        titel: '${fragen.length} Frage(n) anlegen?',
+        punkte: [
+          'In Kategorie „${s.k.name}" der Fragensammlung cmid $sammlung',
+          'Aus ${p.basename(pfad)}; die Fragen sind neu, vorhandene werden nicht ersetzt.',
+          for (final f in fragen.take(20)) '${f.typ}: „${f.name}"',
+          if (fragen.length > 20) '… und ${fragen.length - 20} weitere',
+          'Lernende sehen eine Frage erst, wenn sie in einem Test steht.',
+        ],
+        vergleich: const [],
+        knopf: 'Anlegen',
+        ohneEntscheidung: 'wird nichts angelegt',
+        ab: Bestaetigungen.alle,
+      ),
+      aktionen: (s) => [
+        Schreibaktion('${fragen.length} Frage(n) in Kategorie „${s.k.name}" importieren', () async {
+          Future<Formular> vorbereiten() async {
+            final f = await formularHolen(moodle, '/question/bank/importquestions/import.php?cmid=$sammlung');
+            final itemid = wertIn(f.felder, 'newfile');
+            if (itemid == null) throw MoodleFehler('Im Importformular fehlt der Entwurfsbereich (newfile).');
+            await hochladen(moodle, f, itemid, '/', p.basename(pfad), utf8.encode(xml));
+            setze(f.felder, 'format', 'xml');
+            setze(f.felder, 'category', s.k.wert);
+            // Kategorie aus dem Formular, nicht aus der Datei; bei unpassenden
+            // Punkten abbrechen statt runden; beim ersten Fehler aufhören.
+            setze(f.felder, 'catfromfile', '0');
+            setze(f.felder, 'contextfromfile', '0');
+            setze(f.felder, 'matchgrades', 'error');
+            setze(f.felder, 'stoponerror', '1');
+            return f;
+          }
+
+          Future<void> absenden(Formular f) async {
+            final a = await moodle.senden(f.aktion, [...f.felder, const MapEntry('submitbutton', '1')]);
+            if (a.status == HttpStatus.forbidden) {
+              throw FormularAbgelehnt(formularAbgelehnt(a.status, const []));
+            }
+            if (a.status >= 500) {
+              throw MoodleFehler('Moodle antwortete beim Import mit HTTP ${a.status}.');
+            }
+            final d = html_parser.parse(a.text);
+            probleme = d
+                .querySelectorAll('.alert-danger, .notifyproblem, .errorbox, .error')
+                .map((e) => e.text.replaceAll(RegExp(r'\s+'), ' ').trim())
+                .where((t) => t.isNotEmpty)
+                .join(' | ');
+            if (probleme.isNotEmpty && d.querySelector('form.mform') != null) {
+              throw FormularAbgelehnt('Moodle hat das Importformular nicht angenommen: $probleme');
+            }
+          }
+
+          // Einmal von vorn wie vor E37: Eine abgelaufene Sitzung heißt, dass
+          // nichts ankam (E7).
+          Formular f;
+          try {
+            f = await vorbereiten();
+          } on SitzungAbgelaufen {
+            f = await vorbereiten();
+          }
+          return () async {
+            try {
+              try {
+                await absenden(f);
+              } on SitzungAbgelaufen catch (abgelaufen, stack) {
+                // Scheitert schon das erneute Holen, kam nachweislich nichts an:
+                // die Sitzungsmeldung weiterreichen, keine Sperre.
+                try {
+                  f = await vorbereiten();
+                } catch (_) {
+                  Error.throwWithStackTrace(abgelaufen, stack);
+                }
+                await absenden(f);
+              }
+            } catch (x) {
+              sendeFehler = x;
+              rethrow;
+            }
+          };
+        }),
+      ],
+      pruefen: (s) async {
+        zielKategorie = s.k;
+        if (sendeFehler != null) {
+          // Bei Ablehnung, E34-Fehler oder unklarem Sendeabbruch keine falschen Abweichungen melden.
+          return const Rueckprobe();
+        }
+        // Nachzählen ist der eigentliche Nachweis: Moodle meldet Erfolge, die keine sind.
+        final nachher = fragenAusXml(await exportieren(moodle, sammlung, s.k));
+        neu = nachher.where((f) => !s.vorherIds.contains(f.id)).toList();
+        final abweichungen = <String>[
+          if (neu.length != fragen.length)
+            'Import unvollständig: ${neu.length} von ${fragen.length} Fragen in „${s.k.name}" angelegt.',
+          if (probleme.isNotEmpty) 'Moodle meldet: $probleme',
+        ];
+        return Rueckprobe(abweichungen: abweichungen);
+      },
+      meldung: (s, wieGeplant) {
+        if (sendeFehler != null && fehlerfolge(sendeFehler!) == Fehlerfolge.offenHalten) {
+          return 'Ausgang unklar beim Importieren in „${s.k.name}" (Sammlung cmid $sammlung).';
+        }
+        if (sendeFehler != null && fehlerfolge(sendeFehler!) == Fehlerfolge.verwerfen) {
+          return 'Nicht importiert in „${s.k.name}" (Sammlung cmid $sammlung).';
+        }
+        if (wieGeplant && sendeFehler == null) {
+          return 'Importiert: ${neu.length} von ${fragen.length} Fragen in „${s.k.name}" (Sammlung cmid $sammlung). nachgezählt: true';
+        }
+        return 'Import UNVOLLSTÄNDIG: ${neu.length} von ${fragen.length} Fragen in „${s.k.name}" (Sammlung cmid $sammlung). nachgezählt: false';
+      },
+    ),
+  );
+
+  if (ergebnis.aktionen.isEmpty ||
+      ergebnis.sperrhinweis != null ||
+      (sendeFehler != null && fehlerfolge(sendeFehler!) == Fehlerfolge.verwerfen)) {
+    return Importiert(ergebnis.text, const [], false, xml, beendet: true);
   }
-  return importAusfuehren(moodle, sammlung, k, p.basename(pfad), xml, fragen.length);
+
+  final b = StringBuffer()
+    ..writeln('${ergebnis.verified ? 'Importiert' : 'Import UNVOLLSTÄNDIG'}: ${neu.length} von ${fragen.length} Fragen in '
+        '„${zielKategorie!.name}" (Sammlung cmid $sammlung). nachgezählt: ${ergebnis.verified}')
+    ..writeln([for (final f in neu) '  ${f.zeile()}'].join('\n'));
+  if (probleme.isNotEmpty) b.writeln('Moodle meldet: $probleme');
+  return Importiert(b.toString(), neu, ergebnis.verified, xml);
 }
 
 /// Der Import selbst, nach der Freigabe: hochladen, absenden, nachzählen.
@@ -387,46 +522,138 @@ const String kategorieFormular = r'qbank_managecategories\form\question_category
 /// bekommt, erkennt die Verwechslung nur, wenn das Ziel dabeisteht.
 Future<String> kategorieAnlegen(MoodleZugang moodle, Freigaben freigaben,
     {required int sammlung, required String name, String? eltern, String? beschreibung}) async {
-  final kats = await kategorienLesen(moodle, sammlung);
-  final kontext = kats.first.kontext;
-  final elternK = eltern == null ? null : kategorieWaehlen(kats, eltern);
-  if (kats.any((k) => k.name == name)) {
-    throw MoodleFehler('Eine Kategorie „$name" gibt es in dieser Sammlung schon.');
-  }
-  // Eine Kategorie ist Gliederung in der Fragensammlung; Lernende sehen sie
-  // nie. Freigabe deshalb erst bei Bestätigungen „alle".
-  final ja = await freigaben.anfragen(FreigabeAnfrage(
-    titel: 'Kategorie anlegen?',
-    punkte: [
-      'Kategorie „$name" in der Fragensammlung cmid $sammlung'
-          '${elternK == null ? '' : ', unter „${elternK.name}"'}',
-      'Gliederung der Fragensammlung; Lernende sehen Kategorien nicht.',
-    ],
-    vergleich: const [],
-    knopf: 'Anlegen',
-    ohneEntscheidung: 'wird nichts angelegt',
-    ab: Bestaetigungen.alle,
-  ));
-  if (!ja) {
-    return 'Nicht angelegt: in der App abgelehnt oder nicht innerhalb von '
-        '${freigaben.frist.inMinutes} Minuten freigegeben.';
-  }
-  final leer = await moodle.dienst('core_form_dynamic_form',
-      {'form': kategorieFormular, 'formdata': 'cmid=$sammlung&contextid=$kontext&courseid=0&actiontype=add'});
-  final html = (leer is Map ? leer['html'] : null) as String? ?? '';
-  final form = html_parser.parse(html).querySelector('form') ?? html_parser.parse(html).body!;
-  final felder = formularFelder(form);
-  setze(felder, 'name', name);
-  if (beschreibung != null) setze(felder, 'info[text]', beschreibung);
-  if (elternK != null) setze(felder, 'parent', elternK.wert);
-  setze(felder, '_qf__qbank_managecategories_form_question_category_edit_form', '1');
-  final daten = felder.map((e) => '${Uri.encodeQueryComponent(e.key)}=${Uri.encodeQueryComponent(e.value)}').join('&');
-  final r = await moodle.dienst('core_form_dynamic_form', {'form': kategorieFormular, 'formdata': daten});
-  final nachher = await kategorienLesen(moodle, sammlung);
-  final neu = nachher.where((k) => k.name == name).toList();
-  final ok = r is Map && r['submitted'] == true && neu.length == 1;
-  return '${ok ? 'Angelegt' : 'NICHT angelegt'}: Kategorie „$name"${neu.isEmpty ? '' : ' (id ${neu.single.id})'}'
-      '${elternK == null ? '' : ' unter „${elternK.name}"'} in Sammlung cmid $sammlung. verified: $ok';
+  if (name.trim().isEmpty) throw MoodleFehler('Der Name der Kategorie ist leer.');
+  Object? sendeFehler;
+  Kategorie? angelegt;
+  var mehrereNeu = false;
+  final ergebnis = await schreibvorgang(
+    moodle,
+    freigaben,
+    Schreibauftrag<({List<Kategorie> kats, int? kontext, Kategorie? elternK})>(
+      ziel: Formularziel.inhalt(sammlung),
+      name: const OhneNamenspruefung('Neue Kategorie wird erst angelegt.'),
+      lesen: () async {
+        final kats = await kategorienLesen(moodle, sammlung);
+        if (kats.isEmpty) {
+          throw MoodleFehler('In Sammlung cmid $sammlung wurden keine Kategorien gefunden.');
+        }
+        final elternK = eltern == null ? null : kategorieWaehlen(kats, eltern);
+        if (kats.any((k) => k.name == name)) {
+          throw MoodleFehler('Eine Kategorie „$name" gibt es in dieser Sammlung schon.');
+        }
+        return (kats: kats, kontext: kats.first.kontext, elternK: elternK);
+      },
+      stand: (s) => {
+        'kategorien': [for (final k in s.kats) '${k.id}|${k.name}|${k.tiefe}'].join('\n'),
+        if (s.elternK != null) 'eltern': '${s.elternK!.id}|${s.elternK!.name}',
+      },
+      zielstand: (s) => {
+        'neu': '$name|${s.elternK?.id ?? ''}|${beschreibung ?? ''}',
+      },
+      // Eine Kategorie ist Gliederung in der Fragensammlung; Lernende sehen sie
+      // nie. Freigabe deshalb erst bei Bestätigungen „alle".
+      anfrage: (s) async => FreigabeAnfrage(
+        titel: 'Kategorie anlegen?',
+        punkte: [
+          'Kategorie „$name" in der Fragensammlung cmid $sammlung'
+              '${s.elternK == null ? '' : ', unter „${s.elternK!.name}"'}',
+          'Gliederung der Fragensammlung; Lernende sehen Kategorien nicht.',
+        ],
+        vergleich: const [],
+        knopf: 'Anlegen',
+        ohneEntscheidung: 'wird nichts angelegt',
+        ab: Bestaetigungen.alle,
+      ),
+      aktionen: (s) => [
+        Schreibaktion('Kategorie „$name" anlegen', () async {
+          final leer = await moodle.dienst('core_form_dynamic_form', {
+            'form': kategorieFormular,
+            'formdata': 'cmid=$sammlung&contextid=${s.kontext}&courseid=0&actiontype=add',
+          });
+          final html = (leer is Map ? leer['html'] : null) as String? ?? '';
+          if (html.isEmpty) {
+            throw MoodleFehler('Das Formular zum Anlegen der Kategorie „$name" ließ sich nicht laden.');
+          }
+          final doc = html_parser.parse(html);
+          final form = doc.querySelector('form') ?? doc.body!;
+          final felder = formularFelder(form);
+          setze(felder, 'name', name);
+          if (beschreibung != null) setze(felder, 'info[text]', beschreibung);
+          if (s.elternK != null) setze(felder, 'parent', s.elternK!.wert);
+          setze(felder, '_qf__qbank_managecategories_form_question_category_edit_form', '1');
+          final daten =
+              felder.map((e) => '${Uri.encodeQueryComponent(e.key)}=${Uri.encodeQueryComponent(e.value)}').join('&');
+          return () async {
+            try {
+              final r = await dienstSchreiben(moodle, 'core_form_dynamic_form', {
+                'form': kategorieFormular,
+                'formdata': daten,
+              });
+              // Nur das erneut gezeigte Formular belegt, dass nichts gespeichert ist.
+              if (r is Map && r['submitted'] == false) {
+                throw FormularAbgelehnt('Moodle hat das Formular nicht angenommen.');
+              }
+              if (r is! Map || r['submitted'] != true) {
+                throw MoodleFehler('Moodle hat das Anlegen nicht bestätigt.');
+              }
+            } catch (x) {
+              sendeFehler = x;
+              rethrow;
+            }
+          };
+        }),
+      ],
+      pruefen: (s) async {
+        if (sendeFehler != null && fehlerfolge(sendeFehler!) == Fehlerfolge.verwerfen) {
+          return const Rueckprobe();
+        }
+        final nachher = await kategorienLesen(moodle, sammlung);
+        final neu = nachher.where((k) => k.name == name).toList();
+        if (neu.length != 1) {
+          mehrereNeu = neu.length > 1;
+          return Rueckprobe(abweichungen: [
+            if (neu.isEmpty)
+              'Kategorie „$name" steht nach dem Anlegen nicht in Sammlung cmid $sammlung.'
+            else
+              'Kategorie „$name" steht ${neu.length}-mal in Sammlung cmid $sammlung.',
+          ]);
+        }
+        angelegt = neu.single;
+        final abweichungen = <String>[];
+        if (s.elternK != null) {
+          final index = nachher.indexWhere((k) => k.id == angelegt!.id);
+          Kategorie? gefundenEltern;
+          for (var i = index - 1; i >= 0; i--) {
+            if (nachher[i].tiefe == angelegt!.tiefe - 1) {
+              gefundenEltern = nachher[i];
+              break;
+            }
+          }
+          if (gefundenEltern?.id != s.elternK!.id) {
+            abweichungen.add(
+              'Kategorie „$name" steht unter „${gefundenEltern?.name ?? 'der obersten Ebene'}", '
+              'nicht unter „${s.elternK!.name}".',
+            );
+          }
+        }
+        return Rueckprobe(abweichungen: abweichungen);
+      },
+      meldung: (s, wieGeplant) {
+        final ort = '${s.elternK == null ? '' : ' unter „${s.elternK!.name}"'} in Sammlung cmid $sammlung.';
+        if (angelegt != null && wieGeplant && sendeFehler == null) {
+          return 'Angelegt: Kategorie „$name" (id ${angelegt!.id})$ort';
+        }
+        if (sendeFehler != null && fehlerfolge(sendeFehler!) == Fehlerfolge.offenHalten) {
+          return 'Ausgang unklar: Kategorie „$name"${angelegt == null ? '' : ' (id ${angelegt!.id})'}$ort';
+        }
+        if (angelegt != null || mehrereNeu) {
+          return 'Angelegt, aber nicht wie freigegeben: Kategorie „$name"${angelegt == null ? '' : ' (id ${angelegt!.id})'}$ort';
+        }
+        return 'Nicht angelegt: Kategorie „$name"$ort';
+      },
+    ),
+  );
+  return ergebnis.text;
 }
 
 // ---------------------------------------------------------------------------
@@ -610,10 +837,18 @@ Future<String> fragenLoeschen(MoodleZugang moodle, Freigaben freigaben, String a
     throw MoodleFehler('Höchstens $loeschenHoechstzahl Fragen je Aufruf, damit die Lehrkraft jede einzeln prüfen '
         'kann; die Fragen auf mehrere Aufrufe verteilen. Nichts gelöscht.');
   }
+  for (final (id, _) in fragen) {
+    final datensatz = Schreibdatensatz(moodle, Formularziel.frage(sammlung, id));
+    if (datensatz.offen) return 'Frage $id: ${datensatz.hinweis}';
+  }
+
   final geprueft = await loeschenPruefen(moodle, sammlung, fragen);
   final gefunden = [for (final g in geprueft) g.frage];
   final r = await _loeschRueckfrage(moodle, arbeitsordner, sammlung, gefunden);
   final benutzung = fragenInBenutzung(r.zeilen, gefunden);
+  final freigegeben = {
+    for (final g in geprueft) g.frage.id!: {'id': '${g.frage.id}', 'name': g.frage.name, 'xml': g.xml},
+  };
 
   // Die Sicherung entsteht vor der Freigabe, damit der Dialog ihren Ort nennt;
   // sie wird vor dem Löschen noch einmal gegen den Stand geprüft.
@@ -667,12 +902,128 @@ Future<String> fragenLoeschen(MoodleZugang moodle, Freigaben freigaben, String a
   }
   if (!ja) {
     verwerfen();
-    return 'Nicht gelöscht: in der App abgelehnt oder nicht rechtzeitig freigegeben. '
-        'Die Rückfrage von Moodle liegt unter ${r.seite}.';
+    return nichtAusgefuehrt;
   }
-  final (b, alleWeg) = await _loeschAbsenden(moodle, sammlung, gefunden, r, inBenutzung: benutzung);
-  return '${alleWeg ? 'Gelöscht' : 'Nicht alles gelöscht'}: ${fragen.length} Frage(n) aus Sammlung $sammlung. '
-      'verified: $alleWeg\nSicherung (aktuelle Version jeder Frage, vor dem Löschen angelegt): $sicherung\n$b';
+
+  Schreibauftrag<({FrageKurz frage, String xml})> auftragFuer(
+    ({FrageKurz frage, String xml}) g, {
+    required bool mitSicherung,
+  }) {
+    Object? sendeFehler;
+    String? detailZeile;
+    final inBenutzung = benutzung.contains(g.frage.id);
+    return Schreibauftrag<({FrageKurz frage, String xml})>(
+      ziel: Formularziel.frage(sammlung, g.frage.id!),
+      name: NameGeprueft(genannt: g.frage.name, inMoodle: (s) => s.frage.name, was: 'Frage ${g.frage.id}'),
+      lesen: () async => (await loeschenPruefen(moodle, sammlung, [(g.frage.id!, g.frage.name)])).single,
+      stand: (s) => {'id': '${s.frage.id}', 'name': s.frage.name, 'xml': s.xml},
+      zielstand: (s) => {'id': '${s.frage.id}', 'zustand': inBenutzung ? 'verborgen' : 'geloescht'},
+      anfrage: (_) => throw StateError('Gemeinsame Freigabe bereits erteilt.'),
+      aktionen: (s) => [
+        Schreibaktion('„${s.frage.name}" (${s.frage.id}) löschen', () async {
+          final rueckfrage = await _loeschRueckfrage(moodle, arbeitsordner, sammlung, [s.frage]);
+          return () async {
+            try {
+              await _loeschFormularAbsenden(moodle, rueckfrage);
+            } catch (x) {
+              sendeFehler = x;
+              rethrow;
+            }
+          };
+        }),
+      ],
+      pruefen: (s) async {
+        if (sendeFehler != null) {
+          // Bei Ablehnung, E34-Fehler oder unklarem Sendeabbruch keine falschen Abweichungen melden.
+          return const Rueckprobe();
+        }
+        final (zeile, ok, unklar) =
+            await _loeschFrageZuruecklesen(moodle, sammlung, s.frage, inBenutzung: inBenutzung);
+        if (unklar) throw MoodleFehler(zeile.trim());
+        if (ok) detailZeile = zeile;
+        return Rueckprobe(abweichungen: ok ? const [] : [zeile.trim()]);
+      },
+      meldung: (s, wieGeplant) {
+        final ort = 'Frage „${s.frage.name}" (${s.frage.id}) aus Sammlung $sammlung.';
+        if (sendeFehler != null && fehlerfolge(sendeFehler!) == Fehlerfolge.offenHalten) {
+          return 'Ausgang unklar: $ort';
+        }
+        if (sendeFehler != null && fehlerfolge(sendeFehler!) == Fehlerfolge.verwerfen) {
+          return 'Nicht gelöscht: $ort';
+        }
+        if (wieGeplant && sendeFehler == null) {
+          return 'Gelöscht: $ort';
+        }
+        return 'Nicht gelöscht: $ort';
+      },
+      nachsatz: (_) {
+        final teile = <String>[
+          if (mitSicherung) 'Sicherung (aktuelle Version jeder Frage, vor dem Löschen angelegt): $sicherung',
+          if (detailZeile != null) detailZeile!,
+        ];
+        return teile.isEmpty ? null : teile.join('\n');
+      },
+    );
+  }
+
+  if (geprueft.length == 1) {
+    final g = geprueft.single;
+    final ergebnis = await schreibvorgangNachFreigabe(
+      moodle,
+      auftragFuer(g, mitSicherung: true),
+      freigegeben: freigegeben[g.frage.id!]!,
+    );
+    return ergebnis.text;
+  }
+
+  // Jede Frage einzeln über den Schreibvorgang: So bekommt jede ihren eigenen
+  // E37-Datensatz, und bei einem Teilausfall bleibt klar, was gelöscht wurde.
+  final status = List.filled(geprueft.length, Aktionsstatus.nichtVersucht);
+  final berichte = <String>[];
+  var unklar = false;
+  var alleVerified = true;
+  for (final (i, g) in geprueft.indexed) {
+    try {
+      final ergebnis = await schreibvorgangNachFreigabe(
+        moodle,
+        auftragFuer(g, mitSicherung: false),
+        freigegeben: freigegeben[g.frage.id!]!,
+      );
+      berichte.add(ergebnis.text);
+      if (ergebnis.verified) {
+        status[i] = Aktionsstatus.ausgefuehrt;
+        continue;
+      }
+      alleVerified = false;
+      final istUnklar = ergebnis.sperrhinweis != null || ergebnis.aktionen.contains(Aktionsstatus.unklar);
+      if (istUnklar) unklar = true;
+      status[i] = istUnklar
+          ? Aktionsstatus.unklar
+          : (ergebnis.aktionen.isNotEmpty ? ergebnis.aktionen.single : Aktionsstatus.gescheitert);
+      break;
+    } on MoodleFehler catch (x) {
+      alleVerified = false;
+      status[i] = Aktionsstatus.gescheitert;
+      berichte.add('„${g.frage.name}" (${g.frage.id}): ${x.meldung}');
+      break;
+    }
+  }
+  final alleGut = alleVerified && status.every((s) => s == Aktionsstatus.ausgefuehrt);
+  final offen = status.where((s) => s == Aktionsstatus.nichtVersucht).length;
+  final zeilen = [
+    alleGut
+        ? 'Gelöscht: ${fragen.length} Frage(n) aus Sammlung $sammlung. verified: true'
+        : unklar
+            ? 'Ausgang unklar beim Löschen von ${fragen.length} Frage(n) aus Sammlung $sammlung. verified: false'
+            : 'Nicht alles gelöscht: ${fragen.length} Frage(n) aus Sammlung $sammlung. verified: false',
+    'Sicherung (aktuelle Version jeder Frage, vor dem Löschen angelegt): $sicherung',
+    for (final (i, g) in geprueft.indexed)
+      'Aktion ${i + 1}: ${status[i].wortlaut} – „${g.frage.name}" (${g.frage.id}) löschen',
+    ...berichte,
+    if (offen > 0)
+      'Angehalten: $offen weitere Frage(n) wurden nicht angefasst, weil die letzte nicht eindeutig gut ausging.',
+  ];
+  return zeilen.join('\n');
 }
 
 /// Welche der Fragen laut Moodles Rückfrage in Benutzung sind. Gemessen auf
@@ -796,13 +1147,13 @@ Future<_Rueckfrage> _loeschRueckfrage(
   return (antwort: r, form: form, link: link, hinweis: hinweis, seite: seite.path, zeilen: zeilen);
 }
 
-/// Sendet die Rückfrage ab und liest jede Frage nach. Gibt je Frage eine
-/// Zeile und ob alle wirklich weg sind.
-Future<(String, bool)> _loeschAbsenden(
-    MoodleZugang moodle, int sammlung, List<FrageKurz> fragen, _Rueckfrage r,
-    {Set<int?> inBenutzung = const {}}) async {
+/// Sendet genau die Lösch-Rückfrage einmal ab und prüft die Antwort nach E37:
+/// HTTP 403 und Fehlerseiten ohne Umleitung sind Ablehnungen ([FormularAbgelehnt]),
+/// HTTP >= 500 bleibt unklar ([MoodleFehler]).
+Future<void> _loeschFormularAbsenden(MoodleZugang moodle, _Rueckfrage r) async {
   // Absenden, wie Moodle es anbietet. Der Umleitung danach (auf die
   // Fragenübersicht, die Klarnamen zeigt) folgt die App nicht.
+  final Antwort antwort;
   final form = r.form;
   if (form != null) {
     final felder = <MapEntry<String, String>>[
@@ -812,47 +1163,108 @@ Future<(String, bool)> _loeschAbsenden(
     // Ohne oder mit leerer action: an die Adresse der Rückfrage samt Query.
     final ziel = aktionsPfad(r.antwort, form.attributes['action'] ?? '');
     if ((form.attributes['method'] ?? 'get').toLowerCase() == 'post') {
-      await moodle.senden(ziel, felder);
+      antwort = await moodle.senden(ziel, felder);
     } else {
       // Wie im Browser ersetzen die Felder eines GET-Formulars die Query.
-      await moodle.aufrufen(
+      antwort = await moodle.aufrufen(
           Uri.parse(ziel).replace(queryParameters: {for (final e in felder) e.key: e.value}).toString());
     }
   } else {
-    await moodle.aufrufen('${r.link!.path}?${r.link!.query}');
+    antwort = await moodle.aufrufen('${r.link!.path}?${r.link!.query}');
   }
+  if (antwort.status == HttpStatus.forbidden) {
+    throw FormularAbgelehnt(formularAbgelehnt(antwort.status, const []));
+  }
+  if (antwort.status >= 500) {
+    throw MoodleFehler('Moodle antwortete beim Löschen mit HTTP ${antwort.status}.');
+  }
+  if (moodle.umleitungsziel(antwort) == null) {
+    final d = html_parser.parse(antwort.text);
+    final meldung = d
+        .querySelectorAll('.alert-danger, .errormessage, .errorbox, .notifyproblem')
+        .map((e) => e.text.replaceAll(RegExp(r'\s+'), ' ').trim())
+        .where((t) => t.isNotEmpty)
+        .join(' | ');
+    if (meldung.isNotEmpty) {
+      throw FormularAbgelehnt('Moodle hat das Löschen nicht angenommen: $meldung');
+    }
+  }
+}
+
+/// Liest eine einzelne Frage nach dem Löschen zurück.
+/// Gemessen auf Moodle 5.1: Eine benutzte Frage verbirgt Moodle nur. Sie fehlt
+/// dann im Export ihrer Kategorie, lässt sich aber weiter einzeln nach id
+/// exportieren.
+Future<(String, bool, bool)> _loeschFrageZuruecklesen(
+  MoodleZugang moodle,
+  int sammlung,
+  FrageKurz f, {
+  required bool inBenutzung,
+  Future<Set<int?>> Function()? kategorienLesenFallsNoetig,
+}) async {
+  final e = await frageExport(moodle, sammlung, f.id!);
+  if (e.xml == null && _frageFehlt.contains(e.fehlercode)) {
+    return ('  gelöscht: „${f.name}" (${f.id})', true, false);
+  }
+  if (e.xml == null && inBenutzung) {
+    // Nicht gemessen: ob Moodle den Einzelexport einer verborgenen Frage je ablehnt (auf
+    // Moodle 5.1 liefert er sie). Hier zählt, dass sie laut Rückfrage benutzt war und der
+    // Export nicht mehr „gibt es nicht" sagt; das gilt als unklar, nicht als erwartetes Ergebnis.
+    return (
+      '  nur verborgen: „${f.name}" (${f.id}) -- steckt in einem Test, Moodle hat sie nicht gelöscht, '
+          'sondern verborgen (Export abgelehnt mit ${e.fehlercode ?? 'unbekanntem Fehler'}).',
+      false,
+      true,
+    );
+  }
+  if (e.xml != null && inBenutzung) {
+    final inKategorien = await (kategorienLesenFallsNoetig?.call() ??
+        neuesteFragen(moodle, sammlung).map((x) => x.id).toSet());
+    if (!inKategorien.contains(f.id)) {
+      return (
+        '  nur verborgen: „${f.name}" (${f.id}) -- steckt in einem Test, Moodle hat sie wie angekündigt '
+            'nicht gelöscht, sondern in der Fragensammlung ausgeblendet.',
+        true,
+        false,
+      );
+    }
+  }
+  if (e.xml != null) {
+    return (
+      '  NOCH DA: „${f.name}" (${f.id}) -- ${inBenutzung ? 'steckt in einem Test und steht noch in ihrer Kategorie, ist also nicht einmal verborgen' : 'nicht als benutzt gemeldet und trotzdem nicht gelöscht'}.',
+      false,
+      false,
+    );
+  }
+  return (
+    '  UNKLAR: „${f.name}" (${f.id}) -- Export abgelehnt mit ${e.fehlercode ?? 'unbekanntem Fehler'}'
+        '${e.meldung.isEmpty ? '' : ' (${e.meldung})'}',
+    false,
+    true,
+  );
+}
+
+/// Sendet die Rückfrage ab und liest jede Frage nach. Gibt je Frage eine
+/// Zeile und ob alle wirklich weg sind.
+Future<(String, bool)> _loeschAbsenden(
+    MoodleZugang moodle, int sammlung, List<FrageKurz> fragen, _Rueckfrage r,
+    {Set<int?> inBenutzung = const {}}) async {
+  await _loeschFormularAbsenden(moodle, r);
 
   final b = StringBuffer();
   var alleWeg = true;
-  // Gemessen auf Moodle 5.1: Eine benutzte Frage verbirgt Moodle nur. Sie fehlt dann
-  // im Export ihrer Kategorie und in der Fragenliste, lässt sich aber weiter einzeln
-  // nach id exportieren. Das Urteil „nur verborgen" braucht deshalb beides, und die
-  // Kategorien werden nur gelesen, wenn eine benutzte Frage noch einzeln zu holen ist.
   Set<int?>? inKategorien;
   for (final f in fragen) {
-    final e = await frageExport(moodle, sammlung, f.id!);
-    if (e.xml == null && _frageFehlt.contains(e.fehlercode)) {
-      b.writeln('  gelöscht: „${f.name}" (${f.id})');
-    } else if (e.xml == null && inBenutzung.contains(f.id)) {
-      // Nicht gemessen: ob Moodle den Einzelexport einer verborgenen Frage je ablehnt (auf
-      // Moodle 5.1 liefert er sie). Hier zählt, dass sie laut Rückfrage benutzt war und der
-      // Export nicht mehr „gibt es nicht" sagt; das gilt als unklar, nicht als erwartetes Ergebnis.
-      alleWeg = false;
-      b.writeln('  nur verborgen: „${f.name}" (${f.id}) -- steckt in einem Test, Moodle hat sie nicht gelöscht, '
-          'sondern verborgen (Export abgelehnt mit ${e.fehlercode ?? 'unbekanntem Fehler'}).');
-    } else if (e.xml != null &&
-        inBenutzung.contains(f.id) &&
-        !(inKategorien ??= await neuesteFragen(moodle, sammlung).map((f) => f.id).toSet()).contains(f.id)) {
-      b.writeln('  nur verborgen: „${f.name}" (${f.id}) -- steckt in einem Test, Moodle hat sie wie angekündigt '
-          'nicht gelöscht, sondern in der Fragensammlung ausgeblendet.');
-    } else if (e.xml != null) {
-      alleWeg = false;
-      b.writeln('  NOCH DA: „${f.name}" (${f.id}) -- ${inBenutzung.contains(f.id) ? 'steckt in einem Test und steht noch in ihrer Kategorie, ist also nicht einmal verborgen' : 'nicht als benutzt gemeldet und trotzdem nicht gelöscht'}.');
-    } else {
-      alleWeg = false;
-      b.writeln('  UNKLAR: „${f.name}" (${f.id}) -- Export abgelehnt mit ${e.fehlercode ?? 'unbekanntem Fehler'}'
-          '${e.meldung.isEmpty ? '' : ' (${e.meldung})'}');
-    }
+    final (zeile, ok, _) = await _loeschFrageZuruecklesen(
+      moodle,
+      sammlung,
+      f,
+      inBenutzung: inBenutzung.contains(f.id),
+      kategorienLesenFallsNoetig: () async =>
+          inKategorien ??= await neuesteFragen(moodle, sammlung).map((x) => x.id).toSet(),
+    );
+    if (!ok) alleWeg = false;
+    b.writeln(zeile);
   }
   return (b.toString(), alleWeg);
 }

@@ -645,7 +645,7 @@ skills/  (Wissen: Didaktik, Regeln,        moocp (Flutter, Windows)
 | `lib/main.dart` | Oberfläche: Anmeldung, Protokoll, Freigabedialog; Start und Beenden |
 | `lib/arbeitsordner.dart` | der Arbeitsordner: fester Ort, beim Start und beim Beenden geleert |
 | `lib/plattform/privater_ordner.dart` | Linux und Mac: Ordner, die nur dem Benutzer gehören (Anlegen mit Rechten 700, Prüfung mit `lstat`); Grundlage von Arbeitsordner und Ordner für Downloads der Plugins |
-| `lib/mcp/mcp_dienst.dart` | MCP-Server (Paket `mcp_dart`) über den Kanal des Kontos, Werkzeuge und ihre Beschreibungen |
+| `lib/mcp/mcp_dienst.dart` | MCP-Server (Paket `mcp_dart`) über den Kanal des Kontos, Anmeldung, Testbetrieb und die Liste der Bereiche |
 | `lib/mcp/werkzeug_bereich.dart` | Was die Werkzeugbereiche teilen: ihr Kontext, die Prüfung der Argumente und gemeinsame Parameter |
 | `lib/mcp/bereiche/aktivitaetsinhalte.dart` | die Werkzeuge für Fortschrittsliste, Wiki, Board, Kanban und Bewertungsschema |
 | `lib/mcp/bereiche/bildschirmfoto.dart` | das Werkzeug für Bildschirmfotos (`bildschirmfoto`) |
@@ -654,8 +654,11 @@ skills/  (Wissen: Didaktik, Regeln,        moocp (Flutter, Windows)
 | `lib/mcp/bereiche/gruppierungen.dart` | die Werkzeuge für Gruppierungen (`gruppierungen_lesen`, `gruppierung_anlegen`) |
 | `lib/mcp/bereiche/konventionen.dart` | die Werkzeuge für Konventionen (`kurs_hinweise`, `claude_schreiben`, `kurs_filter`) |
 | `lib/mcp/bereiche/kurs_aenderungen.dart` | die Werkzeuge, die Abschnitte und Aktivitäten eines Kurses ändern, dazu das Lesen eines Abschnitts und die Prüfung einer Lernsituation |
+| `lib/mcp/bereiche/lernlandkarten.dart` | die Werkzeuge für Lernlandkarten (`lernlandkarte_zielkontext`, `lernlandkarte_verknuepfungen_setzen`) |
 | `lib/mcp/bereiche/sicherung_wiederherstellung.dart` | die Werkzeuge für Sicherung, Wiederherstellung und Anhangsreparatur |
+| `lib/mcp/bereiche/status_lesen.dart` | die Werkzeuge für Status und Lesen (`status`, `meine_kurse`, `kurs_uebersicht`, `aktivitaet_lesen`) |
 | `lib/mcp/bereiche/tests.dart` | die Werkzeuge für Tests (`test_lesen`, `test_aendern`) |
+| `lib/mcp/bereiche/uebertragen.dart` | das Werkzeug für die Übertragung in einem Auftrag (`uebertragen`): Beschreibung, Parameter, Lesen der Argumente |
 | `lib/mcp/bruecke.dart`, `bin/moocp_bruecke.dart` | die Brücke `moocp-bruecke` für alle KI-Werkzeuge (siehe Architektur), gebaut von `windows/bruecke.cmake`, `linux/bruecke.cmake` und `tool/mac_bau.sh` |
 | `lib/mcp/kanal.dart`, `lib/mcp/kanal_windows.dart`, `lib/plattform/datei_rechte.dart` | der Kanal zwischen Brücke und App: Unix-Socket in einem privaten Ordner (Linux, Mac) oder Named Pipe nur für das eigene Konto (Windows), Prüfung der Gegenseite auf beiden Seiten |
 | `lib/moodle/moodle_zugang.dart` | Sitzung, Anmeldung, `sesskey`, Moodle-Dienste, Positivliste |
@@ -663,7 +666,7 @@ skills/  (Wissen: Didaktik, Regeln,        moocp (Flutter, Windows)
 | `lib/moodle/kurs.dart`, `kurs_aendern.dart` | Kursstruktur lesen; Abschnitte anlegen, Sichtbarkeit, Verschieben, Löschen |
 | `lib/moodle/formular_lesen.dart`, `formular_schreiben.dart` | ein Formular vollständig in einen Ordner lesen und zurückschreiben; Aktivitäten anlegen |
 | `lib/moodle/formular.dart` | Formulare wie ein Browser senden; Einstellungen lesen und setzen |
-| `lib/moodle/schreiben.dart`, `schreibvorgang.dart` | der Schreibvorgang: Namensprüfung, Freigabe, erneutes Lesen, Senden, Einordnen der Fehler, Zurücklesen und Antwort; dazu der dauerhafte Datensatz, der nach unklarem Ausgang sperrt |
+| `lib/moodle/schreiben.dart`, `schreibdatensatz.dart` | der Schreibvorgang: Namensprüfung, Freigabe, erneutes Lesen, Senden, Einordnen der Fehler, Zurücklesen und Antwort; dazu der dauerhafte Datensatz, der nach unklarem Ausgang sperrt |
 | `lib/moodle/auswertung.dart` | Übersicht und Befunde beim Lesen |
 | `lib/moodle/buch.dart` | Bücher und Kapitel |
 | `lib/moodle/fragen.dart`, `fragen_xml.dart`, `stack.dart` | Fragensammlungen, Export, Import mit Prüfung, STACK- und CodeRunner-Bauhilfen, Fragetests |
@@ -681,6 +684,7 @@ skills/  (Wissen: Didaktik, Regeln,        moocp (Flutter, Windows)
 | `lib/plattform/browser_art.dart`, `browser_suche.dart`, `browser_start.dart`, `browser_unix.dart`, `browser_windows.dart` | die Browserarten (Name, Protokoll, Schalter, Richtlinie, Ort je System, Rang), wie jedes System nach ihnen sucht und wie es sie mit ihrer Pipe startet |
 | `lib/moodle/anmeldeseite.dart`, `sso_anmeldung.dart`, `anmelde_browser.dart`, `anmelde_browser_gesteuert.dart`, `sitzungs_waechter.dart`, `lib/anmeldeart_bereich.dart` | Anmeldung im Browser: Anmeldeseite erkennen, Ablauf und Abschluss, was die Anmeldung vom Browser braucht und ihre Umsetzung auf dem gesteuerten Browser, der Wächter der Sitzung (Restzeit, Verlängern, Warnen), der Bereich der Oberfläche mit Anmeldeart, Haken und Browser-Knopf |
 | `lib/moodle/bildschirmfoto.dart`, `browser_entscheidung.dart`, `browserliste.dart` | Bildschirmfotos: nur den Inhalt aufnehmen und zur Freigabe anbieten, über jede Anfrage des Browsers entscheiden (ohne Protokoll der Fernsteuerung, als Tabelle prüfbar), die Liste des Erlaubten |
+| `lib/moodle/uebertragen.dart`, `lib/uebertragung_lauf.dart`, `lib/uebertragung_zusammenfassung.dart` | die Übertragung in einem Auftrag: der Ablauf mit Moodle und Freigabe (Sichern, je Ziel Wiederherstellen, Karten neu verknüpfen), dazu Planung, Wiederholungsschutz und Protokoll sowie die Zusammenfassung für die Freigabe |
 | `lib/moodle/zeilenvergleich.dart` | Zeilenvergleich für den Freigabedialog |
 | `lib/plattform/zwischenablage.dart` | legt HTML und Text zugleich in die Zwischenablage, damit die Übergabe an die Lehrkraft (Schutzdienst vor Moodle) formatiert einfügt; unter Windows und macOS über das Paket `nativeapi` (MIT), die Grundlage von `window_manager`, sonst nur Text. Scheitert das Ablegen, bleibt es beim Text |
 | `lib/freigabe.dart` | Freigaben mit Frist, und die drei Stufen der Bestätigungen |
@@ -876,7 +880,7 @@ flutter test tool/bilder_test.dart --update-goldens
    erlaubten und die abgewiesenen Fälle. Adressen, die ein Werkzeug abruft,
    gehören außerdem in `werkzeugGet` in `test/sperrliste_test.dart` – so
    fällt auf, wenn die Sperrliste sie treffen würde.
-3. **Werkzeug** in `mcp_dienst.dart`: schreibend nur mit Rückleseprobe;
+3. **Werkzeug** in seinem Bereich unter `lib/mcp/bereiche/`: schreibend nur mit Rückleseprobe;
    Bestehendes ändern, verschieben, verbergen oder löschen nur mit Freigabe
    und mit Namensprüfung. Legt das Werkzeug nur etwas Neues an, bekommt seine
    Anfrage `ab: Bestaetigungen.alle` – dann fragt die App nur auf der höchsten

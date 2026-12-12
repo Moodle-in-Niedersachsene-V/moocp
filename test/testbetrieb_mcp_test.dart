@@ -9,6 +9,7 @@ import 'package:moocp/freigabe.dart';
 import 'package:moocp/mcp/mcp_dienst.dart';
 import 'package:moocp/moodle/formular_schreiben.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
+import 'package:moocp/moodle/schreiben.dart';
 import 'package:moocp/profil.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:moocp/testzugang.dart';
@@ -1557,7 +1558,7 @@ void main() {
         'cmid': 70,
         'name': 'ZZ Probe',
       }),
-      contains('Nicht gelöscht'),
+      nichtAusgefuehrt,
     );
     expect(
       await client.tool('kurs_uebersicht', {'kurs': 12}),
@@ -1586,7 +1587,7 @@ void main() {
             'cmid': 70,
             'name': extern.name,
           }),
-          contains('Nicht gelöscht'),
+          nichtAusgefuehrt,
         );
         expect(
           await client.tool('kurs_uebersicht', {'kurs': 12}),

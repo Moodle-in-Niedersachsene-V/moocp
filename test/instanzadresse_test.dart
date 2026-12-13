@@ -256,10 +256,6 @@ final Map<(String, String, String), ({int soll, String grund})> _adressbauAusnah
     grund: 'SSO: ob der Browser wieder auf der Instanz steht, Ende der Anmeldung; den Pfad unter dem '
         'Basispfad prüft ssoAbgeschlossen selbst (#197)'
   ),
-  ('wiederherstellung_texte.dart', 'origin', 'ziel.origin'): (
-    soll: 1,
-    grund: 'BEKANNTE LÜCKE unter einem Basispfad, eigenes Issue'
-  ),
   ('wiki.dart', 'resolve', "liste.adresse.resolve('view.php')"): (
     soll: 1,
     grund: 'nur Vergleich, nichts wird gesendet'

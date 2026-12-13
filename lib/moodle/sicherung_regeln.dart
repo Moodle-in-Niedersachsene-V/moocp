@@ -19,7 +19,7 @@ import 'package:html/parser.dart' as html_parser;
 /// ist das erlaubt, solange keine Option eingeschaltet ist ([nutzerdatenPflichtFehler]).
 ///
 /// Was auf der Liste steht und warum:
-///   - users, enrolments, groups, userscompletion, logs, grade_histories, badges:
+///   - users, enrolments, groups, userscompletion, logs, grade_histories:
 ///     Personen und ihre Spuren (so seit der ersten Fassung).
 ///   - role_assignments: Rollenzuordnungen sind Zuordnungen von Personen.
 ///   - comments: Kommentare tragen die Kennung ihres Verfassers; Lernende können
@@ -34,19 +34,20 @@ import 'package:html/parser.dart' as html_parser;
 /// Bewusst nicht auf der Liste: `competencies` (die Zuordnung von Kompetenzen
 /// zum Kurs ist Struktur; Einschätzungen einzelner Personen hängen laut Moodle
 /// an `users`, UNGEMESSEN -- das Archiv wird darauf geprüft), `permissions`
-/// (Rechte von Rollen, keine Personen) und `contentbankcontent` (Inhalte der
-/// Lehrkraft). Ihr Fehlen hier ist keine Zusage, dass sie nie Namen tragen: Die
+/// (Rechte von Rollen, keine Personen), `contentbankcontent` (Inhalte der
+/// Lehrkraft) und `badges` (Definitionen; manuelle Verleihungen in badges.xml
+/// weist die Archivprüfung ab). Ihr Fehlen hier ist keine Zusage, dass sie nie Namen tragen: Die
 /// Prüfung des Archivs nennt, was sie nicht prüft (`archivAutorenHinweis`).
 const Set<String> nutzerdatenOptionen = {
-  'users', 'enrolments', 'groups', 'userscompletion', 'logs', 'grade_histories', 'badges',
+  'users', 'enrolments', 'groups', 'userscompletion', 'logs', 'grade_histories',
   'role_assignments', 'comments', 'calendarevents', 'anonymize',
 };
 
 /// Was die Freigabe der Sicherung über die ausgeschalteten Optionen sagt: Es
 /// sind genau die von [nutzerdatenOptionen], auch dort, wo sie nur Inhalte der
-/// Lehrkraft wären (Termine, Gruppen, Abzeichen).
+/// Lehrkraft wären (Termine, Gruppen).
 const sicherungAusgeschaltet = 'Ausgeschaltet, auch wo es nur Inhalte der Lehrkraft wären: Kalendereinträge, '
-    'Kommentare, Abzeichen, Gruppen, Rollenzuordnungen, Aktivitätsabschluss, Protokolle und Bewertungsverläufe.';
+    'Kommentare, Gruppen, Rollenzuordnungen, Aktivitätsabschluss, Protokolle und Bewertungsverläufe.';
 
 const gruppierungsHinweis = 'Gruppen werden nicht mitgesichert. Die Zuordnung zu einer Gruppierung '
     'im Zielkurs ist nicht garantiert und wird nicht gegengeprüft. Vorhandene Gruppen und der '

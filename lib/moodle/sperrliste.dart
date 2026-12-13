@@ -87,7 +87,7 @@ final List<RegExp> _gesperrt = [
   _personenRegel,
   RegExp(r'/course/user\.php'),
   RegExp(r'/message/'),
-  RegExp(r'/badges/'),
+  _badgeRegel,
   // Protokolle und Berichte
   RegExp(r'/report/'),
   // Einschreibung, Gruppen, Serververwaltung
@@ -125,6 +125,26 @@ final List<RegExp> _bewertungsschema = [
   RegExp(r'/grade/grading/form/[a-z_]+/edit\.php'),
 ];
 
+/// Alles unter /badges/ -- und über pluginfile.php die Bilder der Abzeichen.
+final RegExp _badgeRegel = RegExp(r'/badges/');
+
+/// Ausnahme zur Messung für Issue #27: die DEFINITION von Kursabzeichen
+/// (Moodle 4.5), je Seite nur in der genannten Form. Empfänger, Verleihung,
+/// eigene Abzeichen, das einzelne verliehene Abzeichen und die Rucksäcke
+/// stehen nicht darin und bleiben gesperrt. `edit.php`, `criteria*.php` und
+/// `action.php` nennen nur die Abzeichennummer: Ob es ein Kurs- oder ein
+/// Website-Abzeichen ist, sagt die Adresse nicht.
+final List<RegExp> _kursabzeichen = [
+  RegExp(r'^/badges/index\.php\?type=2&id=\d+(&msg=[a-z]+)?$'),
+  RegExp(r'^/badges/index\.php\?type=2&id=\d+&delete=\d+&confirm=1&sesskey=[A-Za-z0-9]+$'),
+  RegExp(r'^/badges/newbadge\.php\?id=\d+$'),
+  RegExp(r'^/badges/edit\.php\?courseid=[1-9]\d*&action=new$'),
+  RegExp(r'^/badges/edit\.php\?id=\d+&action=(badge|message)$'),
+  RegExp(r'^/badges/criteria\.php\?id=\d+(&msg=[a-z]+)?$'),
+  RegExp(r'^/badges/criteria_settings\.php\?badgeid=\d+(&(type|add|edit|crit)=\d+)*$'),
+  RegExp(r'^/badges/action\.php\?id=\d+(&copy=1&sesskey=[A-Za-z0-9]+)?$'),
+];
+
 /// Die Regel, die [uri] sperrt, oder null. Nur Pfad und Query zählen.
 String? sperrregel(Uri uri) => _sperrregel(uri, namenssperre: false);
 
@@ -139,10 +159,12 @@ String? _sperrregel(Uri uri, {required bool namenssperre}) {
   final u = uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path;
   final schema = _bewertungsschema.any((r) => r.hasMatch(u));
   final sicherung = _sicherungDatei.hasMatch(u);
+  final abzeichen = _kursabzeichen.any((r) => r.hasMatch(u));
   final teilnehmende = namenssperre && _teilnehmendenseite.hasMatch(u);
   for (final r in _gesperrt) {
     if (schema && identical(r, _notenRegel)) continue;
     if (sicherung && identical(r, _nutzerDateien)) continue;
+    if (abzeichen && identical(r, _badgeRegel)) continue;
     if (teilnehmende && identical(r, _personenRegel)) continue;
     if (r.hasMatch(u)) return r.pattern;
   }

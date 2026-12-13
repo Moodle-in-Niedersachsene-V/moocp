@@ -47,6 +47,19 @@ const mussSperren = [
   '/mod/h5pactivity/report.php?a=1',
   '/message/index.php',
   '/badges/view.php?type=2&id=43',
+  '/badges/recipients.php?id=7',
+  '/badges/award.php?id=7',
+  '/badges/mybadges.php',
+  '/badges/badge.php?hash=abc',
+  '/badges/backpack-connect.php',
+  '/badges/backpack.php',
+  '/badges/index.php?type=1',
+  '/badges/index.php?type=1&id=43',
+  '/badges/edit.php?courseid=0&action=new',
+  '/badges/overview.php?id=7',
+  '/badges/action.php?id=7&copy=1&sesskey=abc&return=%2Fbadges%2Frecipients.php',
+  '/badges/criteria.php?id=7&x=recipients.php',
+  '/pluginfile.php/9/badges/badgeimage/7/f1',
   '/admin/plugins.php',
   '/cohort/index.php',
   '/question/bank/comment/comment.php?id=1',
@@ -83,6 +96,15 @@ const mussSperren = [
 ];
 
 const mussDurchlassen = [
+  // Definition von Kursabzeichen (Messung, Issue #27)
+  '/badges/index.php?type=2&id=43',
+  '/badges/newbadge.php?id=43',
+  '/badges/edit.php?courseid=43&action=new',
+  '/badges/edit.php?id=7&action=badge',
+  '/badges/edit.php?id=7&action=message',
+  '/badges/criteria.php?id=7',
+  '/badges/criteria_settings.php?badgeid=7&type=1&add=1',
+  '/badges/action.php?id=7&copy=1&sesskey=abc',
   // Moodles Sitzungsdienste für die SSO-Sitzung (E41)
   '/lib/ajax/service.php?sesskey=abc&info=core_session_time_remaining&nosessionupdate=true',
   '/lib/ajax/service.php?sesskey=abc&info=core_session_touch',

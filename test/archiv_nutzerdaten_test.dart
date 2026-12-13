@@ -56,6 +56,7 @@ void main() {
       ('activities/page_1/completion.xml', '<completions><completion id="1"><userid>5</userid></completion></completions>'),
       ('groups.xml', '<groups><group id="1"><members><member id="1"><userid>5</userid></member></members></group></groups>'),
       ('badges.xml', '<badges><badge id="1"><userid>5</userid></badge></badges>'),
+      ('badges.xml', '<badges><badge id="1"><manual_awards><manual_award id="1"><recipientid>5</recipientid></manual_award></manual_awards></badge></badges>'),
     ]) {
       test('$datei mit Einträgen: Nutzerdaten, abgelehnt', () async {
         final b = await archivPruefen(_mbz({'moodle_backup.xml': _backup(), datei: eintrag}));
@@ -75,6 +76,7 @@ void main() {
         'activities/page_1/grades.xml': '<activity_gradebook><grade_grades></grade_grades></activity_gradebook>',
         'activities/page_1/roles.xml': '<roles><role_assignments></role_assignments></roles>',
         'activities/page_1/completion.xml': '<completions></completions>',
+        'badges.xml': '<badges><badge id="1"><usercreated>2</usercreated><manual_awards></manual_awards></badge></badges>',
       }));
       expect(b.ok, isTrue, reason: b.grund);
     });

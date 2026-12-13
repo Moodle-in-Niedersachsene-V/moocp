@@ -405,7 +405,9 @@ final Map<String, RegExp> _personenDateien = {
   'completion.xml': RegExp(r'<userid\b'),
   'enrolments.xml': RegExp(r'<(enrolment|userid)\b'),
   'groups.xml': RegExp(r'<userid\b'),
-  'badges.xml': RegExp(r'<userid\b'),
+  // badge_manual_award nennt Empfänger und Verleiher und steht auch ohne
+  // `users` in der Datei; usercreated/usermodified sind Kennungen der Lehrkraft.
+  'badges.xml': RegExp(r'<(manual_award|userid)\b'),
   'competency.xml': RegExp(r'<(user_competency|user_evidence|userid)'),
   'competencies.xml': RegExp(r'<(user_competency|user_evidence|userid)'),
 };

@@ -174,6 +174,14 @@ void main() {
       await gemeinsamUnveraendert();
     });
 
+    test('passwortVerwerfenWennGleich im Testzugang lässt alles stehen und meldet nichts verworfen (#284)', () async {
+      testzugangBinden();
+      final verworfen = await Anmeldedaten.passwortVerwerfenWennGleich(
+          adresse: adresse, benutzer: 'e.mustermann', passwort: 'echtes-passwort', instanzadresse: 'https://moodle.schule.example');
+      expect(verworfen, isFalse);
+      await gemeinsamUnveraendert();
+    });
+
     test('ohne Testzugang (andere Adresse) gilt alles wie gewohnt', () async {
       testzugangBinden();
       const echt = 'https://moodle.schule.example';
@@ -530,6 +538,37 @@ void main() {
       expect(d.passwort, isNull);
       expect(d.instanzadresse, isNull);
       expect((await prefs()).getString('anmeldung.instanzadresse'), schule);
+    });
+
+    test('passwortVerwerfenWennGleich verwirft nur genau das gespeicherte Paar (#284)', () async {
+      await gespeichertBei(schule, 'geheim');
+      Future<bool> verwerfen({String benutzer = 'e.mustermann', String passwort = 'geheim', String? instanzadresse = schule}) =>
+          Anmeldedaten.passwortVerwerfenWennGleich(
+              adresse: schule, benutzer: benutzer, passwort: passwort, instanzadresse: instanzadresse);
+
+      expect(await verwerfen(passwort: 'anderes'), isFalse, reason: 'inzwischen ein neues Passwort gespeichert');
+      expect(await verwerfen(benutzer: 'a.anders'), isFalse, reason: 'ein anderes Konto');
+      expect(await verwerfen(instanzadresse: schule2), isFalse, reason: 'eine andere Instanz');
+      expect(await verwerfen(instanzadresse: null), isFalse, reason: 'ohne Instanzadresse ist nichts zu vergleichen');
+      expect((await ladenFuer(schule)).passwort, 'geheim');
+
+      expect(await verwerfen(), isTrue);
+      final d = await ladenFuer(schule);
+      expect(d.passwort, isNull);
+      expect(d.merken, isTrue, reason: 'Haken und Benutzername bleiben');
+      expect(d.benutzer, 'e.mustermann');
+      expect((await prefs()).getString('anmeldung.instanzadresse'), schule);
+    });
+
+    test('passwortVerwerfenWennGleich hält andere Speicherzugriffe desselben Profils nicht auf (#284)', () async {
+      await gespeichertBei(wurzel, 'geheim');
+      final beide = await Future.wait<Object>([
+        Anmeldedaten.passwortVerwerfenWennGleich(
+            adresse: wurzel, benutzer: 'e.mustermann', passwort: 'geheim', instanzadresse: wurzel),
+        ladenFuer(wurzel),
+      ]).timeout(const Duration(seconds: 5));
+      expect(beide.first, isTrue);
+      expect((beide.last as Anmeldedaten).passwort, isNull, reason: 'nacheinander: erst verworfen, dann gelesen');
     });
 
     test('Umbenennen behält das Gespeicherte: es hängt an der Kennung, nicht am Namen', () async {

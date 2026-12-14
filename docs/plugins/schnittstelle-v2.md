@@ -155,6 +155,7 @@ Kommt die Aktion von der KI, ist sie ein Aufruf: Die Antwort geht durch die Date
 - Es gibt keinen Unterordner im Arbeitsordner, in dem die KI liest.
 - Lesen und Herunterladen über Zusatzadressen gehen ohne Lauf: keine Bindung an Kurs und Aktivität, keine Teilnehmendenliste, keine Namensprüfung.
 - Positivliste, Sperrliste außerhalb der angemeldeten Zusatzadressen, gesperrte Bereiche, Freigaben und Protokoll gelten unverändert.
+- Eigenen Text schreibt ein Plugin ohne KI nicht ins Protokoll von moocp (`/v1/protokoll` lehnt ab): Eine KI kann das Protokoll lesen, und ohne Namensliste erkennt moocp darin keine Namen. Die Anfragen an Moodle stehen dort wie immer. Eigene Logs führt das Plugin in seinem Datenordner.
 
 Die Lehrkraft sieht die Eigenschaft bei der Zustimmung. Ein Plugin mit KI-Werkzeugen liest über Zusatzadressen weiter nur in einem Lauf, auch in einer Plugin-Sitzung.
 
@@ -162,7 +163,6 @@ Die Lehrkraft sieht die Eigenschaft bei der Zustimmung. Ein Plugin mit KI-Werkze
 
 - Ein Plugin ohne KI, das `skills` oder `wahlSkills` nennt oder Werkzeuge meldet, wird nicht geladen.
 - `/v1/moodle/datei` legt Dateien in den Datenordner; Downloads über Zusatzadressen bleiben im Ordner für Downloads und werden mit dem Ende der Sitzung, Aktion oder App gelöscht.
-- Protokollzeilen: Das Protokoll kann eine KI lesen, und ohne Namensliste erkennt moocp darin keine Namen. Vorschlag: Freitext eines Plugins ohne KI kommt nicht ins Protokoll; die Anfragen an Moodle stehen dort wie immer.
 
 ## Moodle: Lesen und Schreiben
 
@@ -174,7 +174,7 @@ Ein Lauf hängt am Kontext, in dem er beginnt, und endet spätestens mit ihm.
 
 **Die Mindeststufe wählt das Plugin** über `ab`, bei `/v1/freigabe` und bei `/v1/moodle/zusatz/freigabe`: `mittel`, `alle` oder `keine` (auf jeder Stufe fragen), wie bei den eingebauten Werkzeugen. moocp hat dafür keine Einstellung je Plugin.
 
-**Offen (Vorschlag):** Ohne `ab` gilt beim Schreiben über eine Zusatzadresse `mittel`.
+Ohne `ab` gilt beim Schreiben über eine Zusatzadresse `mittel`, wie bei den Schreibvorgängen der eingebauten Werkzeuge.
 
 ## Datenschutzprüfung
 
@@ -222,12 +222,11 @@ moocp meldet dem Plugin das Ende der App und das Ende eines Profils. Das Plugin 
 
 ## Zeitgrenzen
 
-Jedes Werkzeug und jede Aktion hat eine `zeitgrenze`, die das Plugin nennt. Ohne Angabe gelten 5 Minuten, höchstens sind 60 Minuten möglich. Die Zeit, in der eine Freigabe oder Datenschutzwarnung offen ist, zählt nicht; dafür gilt deren Frist von 30 Minuten. Nach Ablauf bricht moocp den Aufruf ab (`notifications/cancelled`), das Token gilt nicht mehr, eine Freigabe des Aufrufs verfällt, und die KI bekommt einen Fehler. Ein abgebrochener Schreibvorgang kann schon gesendet sein.
+Jedes Werkzeug und jede Aktion hat eine `zeitgrenze`, die das Plugin nennt. Ohne Angabe gelten 5 Minuten, höchstens sind 60 Minuten möglich. Die Zeit, in der eine Freigabe, eine Datenschutzwarnung oder ein Dialog des Plugins offen ist, zählt nicht: Warten auf die Lehrkraft ist kein Hängen. Dafür gilt die Frist des Dialogs von 30 Minuten. Nach Ablauf bricht moocp den Aufruf ab (`notifications/cancelled`), das Token gilt nicht mehr, eine Freigabe des Aufrufs verfällt, und die KI bekommt einen Fehler. Ein abgebrochener Schreibvorgang kann schon gesendet sein.
 
 **Offen (Vorschlag):**
 
 - Angabe in Sekunden: für Werkzeuge in `_meta` des Eintrags in `tools/list` unter `moocp/zeitgrenze`, für Aktionen im Feld `zeitgrenze`. Ein Wert über 3600 gilt als 3600.
-- Offene Dialoge eines Plugins zählen mit.
 - Ein KI-Werkzeug kann ein kürzeres eigenes Zeitlimit haben; wie moocp das bei der Einrichtung angleicht, ist zu klären.
 
 ## Installation, Katalog und Updates

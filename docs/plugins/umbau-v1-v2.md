@@ -22,6 +22,7 @@ Ein Plugin der Version 1 läuft in moocp mit Version 2 nicht. Alles, was Version
 | Ein KI-Werkzeug öffnet Einstellungen oder stößt etwas an | [Aktion](schnittstelle-v2.md#aktionen), mit `fuerKi` nur, wenn die KI sie braucht |
 | Eigenes Fenster liest Moodle nur während eines KI-Aufrufs | [Plugin-Sitzung](schnittstelle-v2.md#plugin-sitzung) |
 | Daten an selbst gewähltem Ort oder gar nicht | [Datenordner](schnittstelle-v2.md#ablage); vorhandene Daten einmal dorthin übernehmen |
+| Einstellungen selbst gespeichert | Einstellungen in moocp (Angebot) |
 | Geheimnisse selbst verwahrt | Geheimnisspeicher von moocp (Angebot) |
 | App-Bundle als Archiv, vor jedem Start außerhalb entpackt | Bundle mit Verknüpfungen direkt im Plugin-Ordner |
 | Plugin ohne Bezug zur KI mit Werkzeugen als Behelf | [`"ohneKi": true`](schnittstelle-v2.md#plugins-ohne-ki): keine Werkzeuge, Lesen ohne Lauf |

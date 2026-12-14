@@ -108,7 +108,8 @@ class FakeGitHub:
             return json.dumps(self.pulls[(page - 1) * 100:page * 100])
         if path.startswith('pulls/') and '/files' in path:
             number = int(path.split('/')[1])
-            return json.dumps([{'filename': name} for name in self.files.get(number, [])])
+            return json.dumps([name if isinstance(name, dict) else {'filename': name}
+                               for name in self.files.get(number, [])])
         raise AssertionError(path)
 
 
@@ -245,6 +246,24 @@ class PlanTest(unittest.TestCase):
         for pr in self.github.pulls:
             pr['labels'] = [{'name': 'post-reviewed'}]
         self.assertEqual(self.plan()['publish'], 'true')
+
+    def test_moving_a_core_file_away_counts_as_core(self):
+        moved = self.merged(25, [{'filename': 'lib/moodle/alt.dart', 'previous_filename': 'lib/moodle/sperrliste.dart'}])
+        self.since_last_nightly(moved)
+        with self.assertRaisesRegex(ci_release.ReleaseError, '#25'):
+            self.plan()
+
+    def test_without_any_nightly_every_merged_core_pr_counts(self):
+        self.github.compare[(OLD_SHA, MAIN_SHA)] = {'status': 'ahead'}
+        self.merged(26, ['lib/update/pruefen.dart'], sha=OLD_SHA)
+        with self.assertRaisesRegex(ci_release.ReleaseError, '#26'):
+            self.plan()
+
+    def test_patterns_the_gate_cannot_read_stop_the_nightly(self):
+        for pattern in ['*.dart', '/lib/**/x.dart']:
+            self.codeowners.write_text(f'{pattern} @a\n', encoding='utf-8')
+            with self.subTest(pattern), self.assertRaisesRegex(ci_release.ReleaseError, 'versteht'):
+                self.plan()
 
     def test_core_pr_already_in_the_last_nightly_does_not_block(self):
         self.merged(21, ['lib/moodle/sperrliste.dart'], sha=OLD_SHA)

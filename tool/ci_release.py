@@ -38,6 +38,8 @@ LABELS = {
     'post-reviewed': ('0e8a16', 'PR reviewed after its merge'),
     'kern': ('d93f0b', 'Touches core files; post-review before the next nightly'),
 }
+# Die Liste der Kern-Dateien (CONTRIBUTING.md, „Review and merge“).
+CODEOWNERS = '.github/CODEOWNERS'
 NIGHTLY_TAG = re.compile(r'^v(\d+\.\d+\.\d+)-nightly\.(\d{8})\.(\d+)$')
 STABLE_TAG = re.compile(r'^v(\d+\.\d+\.\d+)$')
 
@@ -137,12 +139,17 @@ def core_patterns(codeowners):
     """
     try:
         text = Path(codeowners).read_text(encoding='utf-8')
-    except OSError:
-        raise ReleaseError(f'{codeowners} fehlt: ohne Liste der Kern-Dateien keine Nightly.')
+    except OSError as error:
+        raise ReleaseError(f'{codeowners} fehlt: ohne Liste der Kern-Dateien keine Nightly.') from error
     patterns = [line.split()[0] for line in text.splitlines()
                 if line.strip() and not line.lstrip().startswith('#')]
     if not patterns:
         raise ReleaseError(f'{codeowners} nennt keine Kern-Dateien.')
+    # GitHub läse ein Muster ohne „/“ am Anfang oder mit „**“ anders als is_core;
+    # still Falsches zu prüfen wäre schlimmer als keine Nightly.
+    odd = [pattern for pattern in patterns if not pattern.startswith('/') or '**' in pattern]
+    if odd:
+        raise ReleaseError(f'{codeowners}: Muster, die die Schranke nicht versteht: {", ".join(odd)}')
     return patterns
 
 
@@ -160,8 +167,11 @@ def is_core(path, patterns):
 
 def touches_core(repo, number, patterns):
     """Ob ein PR eine Kern-Datei ändert, auch beim Umbenennen weg von ihr."""
-    return any(is_core(name, patterns) for f in api_pages(f'repos/{repo}/pulls/{number}/files?')
-               for name in (f.get('filename'), f.get('previous_filename')) if name)
+    for changed in api_pages(f'repos/{repo}/pulls/{number}/files?'):
+        paths = [changed.get('filename'), changed.get('previous_filename')]
+        if any(path and is_core(path, patterns) for path in paths):
+            return True
+    return False
 
 
 def last_nightly_sha(repo):
@@ -220,7 +230,7 @@ def unreviewed_core_prs(repo, sha, codeowners):
     return missing
 
 
-def core_label(repo, number, codeowners='.github/CODEOWNERS'):
+def core_label(repo, number, codeowners=CODEOWNERS):
     """Setzt `kern`, wenn der PR Kern-Dateien ändert; zur Übersicht, die Schranke liest die Dateien selbst."""
     if not touches_core(repo, number, core_patterns(codeowners)):
         return False
@@ -317,7 +327,7 @@ def is_on_release_line(repo, sha, version):
 
 # --- Plan --------------------------------------------------------------------
 
-def plan(env, today_value=None, pubspec='pubspec.yaml', codeowners='.github/CODEOWNERS'):
+def plan(env, today_value=None, pubspec='pubspec.yaml', codeowners=CODEOWNERS):
     """Entscheidet über den Lauf; gibt ein Wörterbuch für $GITHUB_OUTPUT zurück.
 
     `env`: event, ref, sha, repo, channel ('nightly' oder 'stable'),

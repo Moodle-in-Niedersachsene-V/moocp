@@ -225,7 +225,7 @@ _Vermeiden_: Host-Schnittstelle, Callback-Server
 Ein Dialog, den ein Plugin über die Adresse der App beschreibt und die App zeigt, mit dem Plugin als Absender: Auswahl, Eingabe, Ordner- oder Dateiwahl, Hinweis. Er liefert die Antwort oder „abgebrochen“.
 _Englisch_: plugin dialog
 _Nicht zu verwechseln mit_: Freigabe (bestätigt einen Schreibvorgang; ein Dialog eines Plugins tut das nie).
-_Vermeiden_: Fenster des Plugins (ein Plugin sollte kein eigenes Fenster öffnen)
+_Nicht zu verwechseln mit_: eigenes Fenster eines Plugins (ein Programm des Plugins, das die App weder zeigt noch kennt).
 
 **Aufruf-Token**
 Ein zufälliges Geheimnis, das die App einem Plugin bei jedem Aufruf eines seiner Werkzeuge mitgibt. Es wählt das Instanzprofil und gilt an der Adresse der App nur für dieses Plugin und nur, solange der Aufruf läuft.
@@ -246,6 +246,25 @@ _Vermeiden_: Namensfilter, Schwärzen (geschwärzt wird nichts)
 **Datenschutzsperre**
 Das Ergebnis, wenn die Lehrkraft in der Datenschutzwarnung „Sperren“ wählt oder nicht entscheidet: Die Antwort geht nicht an die KI, auch nicht in Teilen; die KI erfährt nur, dass gesperrt wurde. Wählt die Lehrkraft „Kein Name – trotzdem an die KI geben“, gibt es keine Datenschutzsperre. Ohne Rückfrage gilt sie auch für den Aufruf eines eingebauten Werkzeugs und eine Anfrage an Moodle, in denen ein Treffer steht (Antwort 422), und für eine Protokollzeile eines Plugins (Platzhalter).
 _Englisch_: privacy block
+
+**Plugin-Sitzung**
+Die Zeit, in der ein Plugin die App für ein Instanzprofil ohne Aufruf der KI anspricht, etwa aus seinem eigenen Fenster; ab Schnittstellenversion 2. Es gelten dieselben Grenzen wie in einem Aufruf.
+_Englisch_: plugin session
+_Nicht zu verwechseln mit_: Aufruf (die KI ruft ein Werkzeug auf), Lauf (Lesen über Zusatzadressen für eine Aktivität).
+
+**Aktion eines Plugins**
+Ein benannter Eintrag, den ein Plugin anmeldet und den die App ohne Zutun des Plugins anzeigt, etwa „Übersicht öffnen“. Ein Klick der Lehrkraft geht ohne KI an das Plugin; ob auch die KI die Aktion auslösen darf, legt das Plugin je Aktion fest.
+_Englisch_: plugin action
+_Nicht zu verwechseln mit_: Werkzeug (ruft die KI auf), Dialog eines Plugins (das Plugin fragt die Lehrkraft).
+
+**Plugin ohne KI**
+Ein Plugin, das in seiner Beschreibungsdatei erklärt, ohne KI zu arbeiten. Es hat keinen Weg zur KI und liest dafür über seine Zusatzadressen ohne Lauf.
+_Englisch_: plugin without AI
+
+**Plugin-Katalog**
+Die Liste der Plugins, die nach einer Prüfung durch einen Menschen aufgenommen sind und die die App zum Installieren anbietet. Plugins außerhalb des Katalogs lassen sich trotzdem installieren.
+_Englisch_: plugin catalog
+_Vermeiden_: Marketplace, Store
 
 **Fragensammlung**
 Die Moodle-Aktivität, in der Fragen und ihre Kategorien liegen. Der Test verweist auf sie.

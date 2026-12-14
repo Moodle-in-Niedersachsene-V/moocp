@@ -1,6 +1,6 @@
 # E36 Zugang von Plugins zu Moodle
 
-Status: gilt. Ergänzt E3 und fasst A1 neu; was ein Plugin ist, steht in E35.
+Status: gilt. Ergänzt E3 und fasst A1 neu; was ein Plugin ist, steht in E35. Mit Schnittstellenversion 2 ändert [E42](0042-plugin-schnittstelle-version-2.md) das Schreiben über Zusatzadressen (Freigabe nach Stufe) und das Lesen für ein Plugin ohne KI (ohne Lauf); die Datenschutzwarnung bleibt, wie sie hier steht.
 
 ## Entscheidung
 

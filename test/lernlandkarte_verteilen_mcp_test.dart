@@ -23,6 +23,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/einstellungen.dart';
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/mcp/mcp_dienst.dart';
+import 'package:moocp/moodle/formular_lesen.dart';
+import 'package:moocp/moodle/formular_schreiben.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/moodle/schreibdatensatz.dart';
 import 'package:moocp/profil.dart';
@@ -118,6 +120,10 @@ class _Moodle {
 
   /// Nach dem ersten Speichern einer Karte lässt sich ihr Formular nicht mehr lesen.
   bool kartenLesenScheitertNachSpeichern = false;
+
+  bool kartenFormularAnhalten = false;
+  final kartenFormularLaeuft = Completer<void>();
+  final kartenFormularFortsetzen = Completer<void>();
 
   /// Ziele, deren Wiederherstellungsstart Moodle mit einem Serverfehler beantwortet.
   Set<int> serverFehlerBeiStart = {};
@@ -547,6 +553,11 @@ class _Moodle {
         antwort = jsonEncode({'list': []});
       } else if (path == '/course/modedit.php') {
         final ziel = int.tryParse(r.uri.queryParameters['update'] ?? '');
+        if (r.method == 'GET' && ziel == karte.cmid && kartenFormularAnhalten) {
+          kartenFormularAnhalten = false;
+          kartenFormularLaeuft.complete();
+          await kartenFormularFortsetzen.future;
+        }
         if (r.method == 'POST') {
           final f = Uri.splitQueryString(body);
           if (f['modulename'] == 'learningmap' &&
@@ -2044,14 +2055,14 @@ void _tests(String basispfad) {
     const abgelehntText =
         'Nicht ausgeführt: in der App abgelehnt oder nicht rechtzeitig freigegeben.';
 
-    Future<String> setzen({int? ziel, String? name}) =>
+    Future<String> setzen({int? ziel, String? name, int? aktuell}) =>
         client.tool('lernlandkarte_verknuepfungen_setzen', {
           'cmid': moodle.karte.cmid,
           'name': name ?? moodle.karte.name,
           'zuordnungen': [
             {
               'ort': 'p1',
-              'aktuell': moodle.seiteA.cmid,
+              'aktuell': aktuell ?? moodle.seiteA.cmid,
               'ziel': ziel ?? moodle.seiteB.cmid,
             },
           ],
@@ -2076,6 +2087,25 @@ void _tests(String basispfad) {
       expect(moodle.kartenSpeicherungen, 1);
       expect(links(moodle.karte)['p1'], moodle.seiteB.cmid);
       expect(links(moodle.karte)['p2'], moodle.seiteB.cmid);
+      expect(sperren(), 0);
+    });
+
+    test('Gleichzeitiges Schreiben und aendern_status schließen ohne gegenseitiges Warten ab', () async {
+      expect(await setzen(), contains('verified: true'));
+      final vorgang = Schreibdatensatz(zugang, Formularziel.aktivitaet(moodle.karte.cmid)).id;
+      // Das erste Lesen nach der Freigabe hält Moodle an. Gleichzeitig fragt
+      // die Lehrkraft den vorherigen Schreibausgang derselben Karte ab.
+      beiKartenfreigabe = () => moodle.kartenFormularAnhalten = true;
+      final schreiben = setzen(ziel: moodle.seiteA.cmid, aktuell: moodle.seiteB.cmid);
+      await moodle.kartenFormularLaeuft.future;
+      final status = aendernStatus(zugang, vorgang: vorgang, arbeitsordner: ordner.path);
+      moodle.kartenFormularFortsetzen.complete();
+
+      final antworten = await Future.wait([schreiben, status]).timeout(const Duration(seconds: 10));
+      expect(antworten[0], contains('verified: true'));
+      expect(antworten[1], contains('abgeschlossen (verified: true)'));
+      expect(moodle.kartenSpeicherungen, 2);
+      expect(links(moodle.karte)['p1'], moodle.seiteA.cmid);
       expect(sperren(), 0);
     });
 

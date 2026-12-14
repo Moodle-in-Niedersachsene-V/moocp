@@ -96,6 +96,21 @@ void main() {
     expect([a.kategorie, b.kategorie], [2, 2]);
   });
 
+  test('Mehrere Fragen exportieren unbeteiligte Kategorien nur bei den zwei gemeinsamen Prüfungen', () async {
+    final a = moodle.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
+    final b = moodle.legeAn('shortanswer', 'ZZ Zwei', 'zz-2');
+    moodle.legeKategorieAn(4, 'ZZ Unbeteiligt');
+    moodle.legeAn('shortanswer', 'ZZ Andere Frage', 'zz-andere', kategorie: 4);
+
+    final bericht = await freigegeben(los([a, b]));
+
+    expect(bericht, contains('verified: true'));
+    expect([a.kategorie, b.kategorie], [2, 2]);
+    expect(moodle.exportAufrufe.where((id) => id == 4), hasLength(2));
+    expect(moodle.exportAufrufe, hasLength(9),
+        reason: 'vier Exporte gemeinsam, je Frage Quelle und nichtleeres Ziel, je eine Rückleseprobe');
+  });
+
   test('Andere Sammlung desselben Kurses: Kontext der Zielsammlung', () async {
     final a = moodle.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
     final bericht = await freigegeben(los([a], ziel: 13, kategorie: 'ZZ Ziel zwei'));

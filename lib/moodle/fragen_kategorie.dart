@@ -234,7 +234,7 @@ Future<_Plan> _lesen(
   );
 }
 
-/// Vorab-Prüfungen vor der Freigabe (ohne Schreiben).
+/// Kollisionsprüfungen vor der Freigabe und vor dem ersten Senden.
 Future<void> _vorabPruefen(MoodleZugang moodle, _Plan p, {required String? zielEltern}) async {
   final k = p.k;
   final umbenennen = p.neuerName != null;
@@ -445,6 +445,7 @@ Future<String> kategorieAendern(MoodleZugang moodle, Freigaben freigaben,
         return [
           if (p.verschieben)
             Schreibaktion('Kategorie „${k.name}" verschieben nach $nach', () async {
+              await _vorabPruefen(moodle, p, zielEltern: zielEltern);
               await moodle.sesskey();
               return () async {
                 try {
@@ -464,6 +465,7 @@ Future<String> kategorieAendern(MoodleZugang moodle, Freigaben freigaben,
             }),
           if (p.neuerName != null)
             Schreibaktion('Kategorie „${k.name}" umbenennen in „${p.neuerName}"', () async {
+              if (!p.verschieben) await _vorabPruefen(moodle, p, zielEltern: zielEltern);
               final bank = p.verschieben ? p.zielSammlung : sammlung;
               // Das Formular der Kategorie dort, wo sie jetzt steht; Beschreibung, Sachnummer und Eltern bleiben, wie geliefert.
               final felder = await _formular(moodle, bank, (await kategorienLesen(moodle, bank)).firstWhere((x) => x.id == k.id));

@@ -67,7 +67,8 @@ Future<({List<_Frage> fragen, Kategorie ziel, List<Fragensammlung> banken, List<
     required int sammlung,
     required List<(int, String)> fragen,
     required int zielSammlung,
-    required String zielKategorie}) async {
+    required String zielKategorie,
+    int? bekannteQuellkategorie}) async {
   if (fragen.isEmpty) throw MoodleFehler('Keine Fragen genannt.');
   final ids = [for (final (id, _) in fragen) id];
   if (ids.toSet().length != ids.length) throw MoodleFehler('Eine Frage ist doppelt genannt.');
@@ -83,10 +84,15 @@ Future<({List<_Frage> fragen, Kategorie ziel, List<Fragensammlung> banken, List<
 
   // Wo steht jede Frage? Der Einzelexport prüft die Sammlung nicht, der Export der Kategorien schon.
   final quellKategorien = await kategorienLesen(moodle, sammlung);
-  final quelle = await _inhalt(moodle, sammlung, quellKategorien);
+  // Nach der gemeinsamen Prüfung steht der Quellort fest. Je Frage nur ihn
+  // frisch exportieren; ein Wechsel der Kategorie führt zum Abbruch.
+  final quelle = await _inhalt(moodle, sammlung, [
+    for (final k in quellKategorien)
+      if (bekannteQuellkategorie == null || k.id == bekannteQuellkategorie) k,
+  ]);
   final gefunden = <_Frage>[];
   for (final (id, name) in fragen) {
-    final k = quellKategorien.where((k) => quelle[k.id]!.any((f) => f.id == id)).firstOrNull;
+    final k = quellKategorien.where((k) => quelle[k.id]?.any((f) => f.id == id) ?? false).firstOrNull;
     if (k == null) {
       throw MoodleFehler('Abgebrochen, nichts verschoben: Frage $id steht in keiner Kategorie der Sammlung $sammlung '
           '(oder ist verborgen, dann zeigt sie der Export nicht). Nummern mit fragen_lesen prüfen; gebraucht wird '
@@ -200,6 +206,7 @@ Future<String> fragenVerschieben(MoodleZugang moodle, Freigaben freigaben,
           fragen: [(g.frage.id!, g.frage.name)],
           zielSammlung: zielSammlung,
           zielKategorie: zielKategorie,
+          bekannteQuellkategorie: g.von.id,
         );
         return (frage: frisch.fragen.single, ziel: frisch.ziel);
       },

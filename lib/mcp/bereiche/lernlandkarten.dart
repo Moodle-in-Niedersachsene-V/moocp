@@ -185,13 +185,14 @@ Future<String> _kartenZieleSetzen(
     }
   }
 
-  Future<void> pruefen() async {
+  Future<void> pruefen({bool ordnerGesperrt = false}) async {
     bindungPruefen();
     if (kontext != null) {
       await kontext.pruefen(
         moodle,
         bereich.arbeitsordner,
         (zuordnungen.single['ziel'] as num).toInt(),
+        gesperrteAktivitaet: ordnerGesperrt ? zahl(a, 'cmid') : null,
       );
     }
     bindungPruefen();
@@ -206,7 +207,7 @@ Future<String> _kartenZieleSetzen(
     name: text(a, 'name'),
     zuordnungen: zuordnungen,
     pruefeBindung: bindungPruefen,
-    pruefeZielInhalte: pruefen,
+    pruefeZielInhalte: () => pruefen(ordnerGesperrt: true),
     fachlicheEntscheidung: true,
     begruendung: begruendung,
   );

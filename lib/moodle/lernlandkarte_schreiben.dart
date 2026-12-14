@@ -104,6 +104,7 @@ Future<String> lernlandkarteVerknuepfungenSetzen(
     freigaben,
     Schreibauftrag<_KartenStand>(
       ziel: ziel,
+      ordnerSperrpfad: ordnerSchluessel(ziel, arbeitsordner),
       name: NameGeprueft<_KartenStand>(
         genannt: name,
         inMoodle: (s) => s.formular.name,
@@ -133,7 +134,7 @@ Future<String> lernlandkarteVerknuepfungenSetzen(
             'Das Lernlandkarten-Formular enthält keine lesbaren Kartendaten; nichts geändert.',
           );
         }
-        final lesestand = await formularLesen(moodle, ziel, arbeitsordner);
+        final lesestand = await formularLesenOhneSperre(moodle, ziel, arbeitsordner);
         final hintergrundVorher = _hintergrundHashes(lesestand);
         final struktur = await kursLesen(moodle, kurs);
         final aktivitaet = struktur.nachCmid[cmid];
@@ -279,7 +280,7 @@ Future<String> lernlandkarteVerknuepfungenSetzen(
       pruefen: (s) async {
         pruefeBindung?.call();
         final rueckForm = await formularHolen(moodle, ziel.adresse);
-        final gelesen = await formularLesen(moodle, ziel, arbeitsordner);
+        final gelesen = await formularLesenOhneSperre(moodle, ziel, arbeitsordner);
         final rueck = gelesen.lernlandkarte?['placestore'];
         final erwarteteOrtsbeschriftungen = <String, String>{};
         var beschriftungenBekannt = true;

@@ -316,6 +316,29 @@ void main() {
     expect(moodle.eltern[5], 1);
   });
 
+  for (final geaendert in ['Zielkategorie', 'Quell-Unterkategorie']) {
+    test('Sachnummer-Kollision während der Freigabe durch $geaendert: nichts geschrieben', () async {
+      moodle.kategorieIdnummer[6] = 'kat-unter';
+      moodle.kategorieIdnummer[3] = 'kat-ziel';
+      final f = los(zielSammlung: 13);
+      final erwartet = expectLater(
+        f,
+        throwsA(isA<MoodleFehler>().having((e) => e.meldung, 'Meldung', contains('Sachnummer'))),
+      );
+      await aufFreigabe();
+      if (geaendert == 'Zielkategorie') {
+        moodle.kategorieIdnummer[3] = 'kat-unter';
+      } else {
+        moodle.kategorieIdnummer[6] = 'kat-ziel';
+      }
+      freigaben.entscheiden(true);
+      await erwartet;
+      nichtsGeschrieben();
+      expect(moodle.bankVon[5], 12);
+      expect(moodle.bankVon[6], 12);
+    });
+  }
+
   test('Auf der Stufe „keine" fragt die App nicht', () async {
     freigaben = Freigaben(Protokoll(), stufe: Bestaetigungen.keine);
     final bericht = await los(zielEltern: 'ZZ Ziel');

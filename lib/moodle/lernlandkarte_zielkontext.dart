@@ -25,8 +25,9 @@ class KartenZielkontext {
   static Future<Map<String, Object?>> _aktivitaet(
     MoodleZugang moodle,
     String arbeitsordner,
-    int cmid,
-  ) async {
+    int cmid, {
+    int? gesperrteAktivitaet,
+  }) async {
     final form = await formularHolen(
       moodle,
       Formularziel.aktivitaet(cmid).adresse,
@@ -42,7 +43,10 @@ class KartenZielkontext {
         'Aktivität und Kursübersicht widersprechen sich. Neu lesen.',
       );
     }
-    final gelesen = await formularLesen(
+    final lesen = cmid == gesperrteAktivitaet
+        ? formularLesenOhneSperre
+        : formularLesen;
+    final gelesen = await lesen(
       moodle,
       Formularziel.aktivitaet(cmid),
       arbeitsordner,
@@ -73,12 +77,19 @@ class KartenZielkontext {
     String arbeitsordner,
     int cmid,
     String ort,
-    int? quellkarte,
-  ) async {
-    final karte = await _aktivitaet(moodle, arbeitsordner, cmid);
+    int? quellkarte, {
+    int? gesperrteAktivitaet,
+  }) async {
+    final karte = await _aktivitaet(
+      moodle, arbeitsordner, cmid,
+      gesperrteAktivitaet: gesperrteAktivitaet,
+    );
     Map<String, Object?> quellKarte = karte;
     if (quellkarte != null) {
-      quellKarte = await _aktivitaet(moodle, arbeitsordner, quellkarte);
+      quellKarte = await _aktivitaet(
+        moodle, arbeitsordner, quellkarte,
+        gesperrteAktivitaet: gesperrteAktivitaet,
+      );
     }
     Map place(Map<String, Object?> k) {
       final daten = k['kartendaten'];
@@ -102,7 +113,10 @@ class KartenZielkontext {
       quellInhalt = {'status': 'kein Quellziel'};
     } else {
       try {
-        quellInhalt = await _aktivitaet(moodle, arbeitsordner, quelle);
+        quellInhalt = await _aktivitaet(
+          moodle, arbeitsordner, quelle,
+          gesperrteAktivitaet: gesperrteAktivitaet,
+        );
         if (quellInhalt['kurs'] != quellKarte['kurs']) {
           quellInhalt['status'] = 'kursfremdes Quellziel; fachlich prüfen';
         }
@@ -179,11 +193,14 @@ class KartenZielkontext {
   }
 
   /// Prüft Karte, Quelle und gewählten Kandidaten gegen den vorgeschlagenen Stand.
+  /// [gesperrteAktivitaet] wird im selben Arbeitsordner bereits vom
+  /// Schreibvorgang gesperrt.
   Future<void> pruefen(
     MoodleZugang moodle,
     String arbeitsordner,
-    int ziel,
-  ) async {
+    int ziel, {
+    int? gesperrteAktivitaet,
+  }) async {
     final kandidat = kandidaten[ziel];
     if (kandidat == null || kandidat['stand'] == null) {
       throw MoodleFehler(
@@ -196,8 +213,12 @@ class KartenZielkontext {
       cmid,
       ort,
       quellkarte,
+      gesperrteAktivitaet: gesperrteAktivitaet,
     );
-    final zielJetzt = await _aktivitaet(moodle, arbeitsordner, ziel);
+    final zielJetzt = await _aktivitaet(
+      moodle, arbeitsordner, ziel,
+      gesperrteAktivitaet: gesperrteAktivitaet,
+    );
     String beleg(Map b) => jsonEncode({
       for (final e in b.entries)
         if (e.key != 'inhalt' && e.key != 'ordner') e.key: e.value,

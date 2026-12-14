@@ -1,28 +1,20 @@
-# Paths that are always "Ask": a PR touching one of them is merged only after
-# the other maintainer has agreed (Ship / Show / Ask, CONTRIBUTING.md, E39).
-# Everything else is "Show" and is reviewed after the merge, so there is
-# deliberately no catch-all "*" line. GitHub never requests the author. The
-# agreement may happen outside GitHub: "require review from code owners" is off
-# on main and is switched on again only if that proves too loose.
-# After moving to an organization team, replace the names by the team,
-# e.g. @Moodle-in-Niedersachsene-V/maintainers.
+# Kern-Dateien (CONTRIBUTING.md, „Review and merge“): Hier hängen Datenschutz,
+# Freigaben, Zugangsdaten und Updates (A1–A3), dazu die Schranke selbst.
+# Gemergt wird wie jeder PR; vor der nächsten Nightly braucht ein PR, der eine
+# dieser Dateien ändert, `post-reviewed` (tool/ci_release.py liest diese Liste).
+# Die Workflow kern-label.yml setzt zur Übersicht das Label `kern`.
+# Unterstützte Formen: Datei, Ordner mit „/“ am Ende, „*“ innerhalb eines Ordners.
 /lib/moodle/sperrliste.dart        @topse @matthiasgruenwald
 /lib/moodle/moodle_zugang.dart     @topse @matthiasgruenwald
 /lib/moodle/browserliste.dart      @topse @matthiasgruenwald
 /lib/moodle/elemente.dart          @topse @matthiasgruenwald
-/lib/update/                       @topse @matthiasgruenwald
 /lib/freigabe.dart                 @topse @matthiasgruenwald
 /lib/anmeldedaten.dart             @topse @matthiasgruenwald
 /lib/anmeldung.dart                @topse @matthiasgruenwald
-/test/sperrliste_test.dart         @topse @matthiasgruenwald
-/test/update_test.dart             @topse @matthiasgruenwald
+/lib/update/                       @topse @matthiasgruenwald
 /installer/                        @topse @matthiasgruenwald
 /lib/installer/                    @topse @matthiasgruenwald
-/CLAUDE.md                         @topse @matthiasgruenwald
-/AGENTS.md                         @topse @matthiasgruenwald
-/docs/adr/                         @topse @matthiasgruenwald
-/docs/agents/                      @topse @matthiasgruenwald
-/skills/CLAUDE.md                  @topse @matthiasgruenwald
-/skills/*/CLAUDE.md                @topse @matthiasgruenwald
-/CONTRIBUTING.md                   @topse @matthiasgruenwald
+/test/sperrliste_test.dart         @topse @matthiasgruenwald
+/test/update_test.dart             @topse @matthiasgruenwald
 /.github/                          @topse @matthiasgruenwald
+/tool/ci_release.py                @topse @matthiasgruenwald

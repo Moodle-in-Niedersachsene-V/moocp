@@ -16,6 +16,7 @@
 - Wiki, Bücher, Boards, Kanban-Boards, Gruppierungen, STACK-Varianten, Fortschrittslisten, Bewertungsschemata und Tests: Bleibt der Ausgang einer Änderung unklar, sperrt moocp weitere Änderungen daran, bis Sie die Sperre aufheben. Fortschrittslisten und Bewertungsschemata bleiben bei eindeutiger Ablehnung ohne vorherige Änderung bearbeitbar.
 - Anmeldung: moocp sendet das Passwort erst, wenn Moodle seine Adresse bestätigt, und fragt nur noch Adressen genau dieser Instanz an.
 - Anmeldung: Gespeicherte Adressen mit Benutzerkennung, „..“ oder unzulässig kodierten Zeichen im Pfad gelten als ungültig.
+- Anmeldung: Ein von Moodle abgelehntes gespeichertes Passwort geht nicht noch einmal hinaus, auch nicht beim Profilwechsel kurz nach dem Start, nach „Anmelden“ im Anschluss an „nicht erreichbar“ oder nach einer abgelehnten Neuanmeldung im Hintergrund; ein Profilwechsel während der Anmeldung beim Start sendet keine fremden Eingaben mehr an dieses Moodle.
 
 ### 🔧 Verbesserungen
 - Wiki, Bücher, Boards, Kanban-Boards, Gruppierungen, Fortschrittslisten und Tests: Scheitert einer von mehreren Schreibschritten, nennt die Antwort, was ausgeführt wurde und was jetzt in Moodle steht. Bei Fortschrittslisten stoppt der Auftrag bei der ersten Abweichung.

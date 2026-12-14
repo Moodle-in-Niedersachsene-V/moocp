@@ -15,6 +15,10 @@
 /installer/                        @topse @matthiasgruenwald
 /lib/installer/                    @topse @matthiasgruenwald
 /test/sperrliste_test.dart         @topse @matthiasgruenwald
-/test/update_test.dart             @topse @matthiasgruenwald
+/test/browserliste_test.dart       @topse @matthiasgruenwald
+/test/elemente_test.dart           @topse @matthiasgruenwald
+/test/freigabe*_test.dart          @topse @matthiasgruenwald
+/test/anmeldedaten_test.dart       @topse @matthiasgruenwald
+/test/update*_test.dart            @topse @matthiasgruenwald
 /.github/                          @topse @matthiasgruenwald
 /tool/ci_release.py                @topse @matthiasgruenwald

@@ -1,0 +1,47 @@
+# Umbau-Leitfaden: Plugin von Version 1 auf Version 2
+
+> **Version 2, geplant, noch nicht umgesetzt.** Bis moocp sie bietet, baut man Plugins für Version 1 ([README, Teil 4, „Plugins“](../../README.md#plugins-1)). Die vollständige Beschreibung steht in [schnittstelle-v2.md](schnittstelle-v2.md); was dort als offen markiert ist, ist es auch hier.
+
+Ein Plugin der Version 1 läuft in moocp mit Version 2 nicht. Alles, was Version 1 bietet, gibt es auch in Version 2.
+
+## Pflicht
+
+1. **`"schnittstelle": 2`** in `plugin.json`.
+2. **Schreiben über Zusatzadressen:** Version 1 fragt die Lehrkraft immer, Version 2 nach ihrer Freigabestufe.
+   - Soll weiter auf jeder Stufe gefragt werden: `"ab": "keine"` an `/v1/moodle/zusatz/freigabe` mitgeben.
+   - Sonst `ohneFrage` in der Antwort beachten. Die Kennung braucht es in beiden Fällen.
+   - Zurücklesen bleibt Sache des Plugins; ohne Dialog ist es die einzige Kontrolle.
+3. **Zeitgrenzen:** Dauert ein Werkzeug länger als 5 Minuten, seine `zeitgrenze` angeben (höchstens 60 Minuten). Längeres in mehrere Aufrufe teilen oder in eine Plugin-Sitzung legen.
+4. **Ausliefern:** Je System ein Archiv mit `.sha256` in jedes Release (Benennungsschema noch offen). Ein eigener Installer bleibt möglich; moocp zeigt dann „nicht im Katalog geprüft“.
+5. **Lebenszyklus:** Eigene Fenster bei der Meldung „App endet“ oder „Profil endet“ schließen; weiter enden, wenn die Standardeingabe endet.
+
+## Möglich und oft einfacher
+
+| Bisher | Jetzt |
+|---|---|
+| Ein KI-Werkzeug öffnet Einstellungen oder stößt etwas an | [Aktion](schnittstelle-v2.md#aktionen), mit `fuerKi` nur, wenn die KI sie braucht |
+| Eigenes Fenster liest Moodle nur während eines KI-Aufrufs | [Plugin-Sitzung](schnittstelle-v2.md#plugin-sitzung) |
+| Daten an selbst gewähltem Ort oder gar nicht | [Datenordner](schnittstelle-v2.md#ablage); vorhandene Daten einmal dorthin übernehmen |
+| Geheimnisse selbst verwahrt | Geheimnisspeicher von moocp (Angebot) |
+| App-Bundle als Archiv, vor jedem Start außerhalb entpackt | Bundle mit Verknüpfungen direkt im Plugin-Ordner |
+| Plugin ohne Bezug zur KI mit Werkzeugen als Behelf | [`"ohneKi": true`](schnittstelle-v2.md#plugins-ohne-ki): keine Werkzeuge, Lesen ohne Lauf |
+
+## Was weiter geht
+
+| Version 1 | Version 2 |
+|---|---|
+| `zusatzadressen`, `skills`, `wahlSkills`, `updateQuellen`, `entwicklungsPort` | gleich; Releases tragen Archive (offen) |
+| `/v1/protokoll`, `/v1/arbeitsordner` | gleich; ohne KI kein Arbeitsordner |
+| `/v1/werkzeug` | gleich |
+| `/v1/dialog/…`, `/v1/freigabe` mit `ab` | gleich |
+| `/v1/moodle/lesen`, `/datei` | gleich |
+| `/v1/moodle/zusatz/…`, `/v1/moodle/lauf/…` | gleich; Schreiben nach Freigabestufe |
+| `/v1/namen`, `/v1/pfade`, Ordner für Downloads, Datenschutzwarnung | gleich; Warnung nur an der Grenze zur KI |
+| Zustimmung je Version und Stand | neue Zustimmung bei Updates nur, wenn sich Rechte ändern |
+| Entwicklungs-Plugin, Testbetrieb | gleich |
+
+## Prüfen
+
+- Mit `--plugin-entwicklung <Ordner>` anhängen und jedes Werkzeug und jede Aktion auslösen, auch aus einer Plugin-Sitzung.
+- Nach Abmelden eines Profils: Das Token der Sitzung gilt nicht mehr, Fenster sind geschlossen.
+- Antworten an die KI enthalten keine Namen; dass keine hinausgehen, dafür steht zuerst das Plugin ein.

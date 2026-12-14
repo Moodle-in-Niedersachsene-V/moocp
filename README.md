@@ -918,6 +918,8 @@ an, die neue Version zu installieren.
 
 Ein Plugin ist ein eigenes Programm mit eigenen Werkzeugen und Skills aus einem eigenen Projekt, zusätzlich zu moocp installiert; es läuft nie im Prozess der App. Dieser Abschnitt nennt, was ein Plugin in seinem Ordner mitbringt und wie die App es findet, prüft und ihm zustimmen lässt. Alles hier Genannte liest die App, ohne Code des Plugins auszuführen.
 
+Beschrieben ist hier Version 1 der Plugin-Schnittstelle. Version 2 ist geplant und noch nicht umgesetzt: [docs/plugins/schnittstelle-v2.md](docs/plugins/schnittstelle-v2.md).
+
 #### Ordner
 
 ```

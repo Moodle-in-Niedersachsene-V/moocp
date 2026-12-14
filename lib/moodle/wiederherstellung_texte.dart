@@ -174,8 +174,13 @@ String textNormalisiert(String roh, {Iterable<String> instanzen = const []}) {
   t = t
       .replaceAll(r'$@FILEPHP@$', '@@PLUGINFILE@@')
       .replaceAll(r'$@SLASH@$', '/');
-  for (final i in instanzen) {
-    final ohneSchema = i.replaceFirst(RegExp(r'^https?://', caseSensitive: false), '').replaceFirst(RegExp(r'/+$'), '');
+  // Die längste Adresse zuerst: Liegt eine Instanz im Unterordner einer
+  // anderen auf demselben Rechner, bliebe sonst ihr Ordner stehen (#355).
+  final adressen = [
+    for (final i in instanzen)
+      i.replaceFirst(RegExp(r'^https?://', caseSensitive: false), '').replaceFirst(RegExp(r'/+$'), ''),
+  ]..sort((a, b) => b.length.compareTo(a.length));
+  for (final ohneSchema in adressen) {
     if (ohneSchema.isEmpty) continue;
     t = t.replaceAll(RegExp('https?://${RegExp.escape(ohneSchema)}', caseSensitive: false), '');
   }
@@ -231,6 +236,13 @@ bool unbekannterPlatzhalter(String normalisiert) => _restToken.hasMatch(normalis
   return (befunde: befunde, abweichend: abweichend);
 }
 
+/// Die Adresse der Zielinstanz für [vergleicheTexte] ([textNormalisiert]): die
+/// bestätigte wwwroot samt Unterordner ([MoodleZugang.basis]), nicht nur Schema
+/// und Rechner. Sonst bliebe bei Moodle unter einem Unterordner der Ordner vor
+/// jedem eigenen Verweis stehen, und jeder Text mit Bild oder Datei wiche
+/// scheinbar von der Quelle ab (#355).
+List<String> zielInstanzenFuer(Uri? ziel) => [?ziel?.toString()];
+
 /// Prüft die Texte der eindeutig zugeordneten Aktivitäten. Liest nur Quelle und Formulare.
 Future<TextPruefung> textePruefen(MoodleZugang moodle, Vorgaenge vorgaenge, Vorgang vg,
     List<WiederhergestellteAktivitaet> aktivitaeten) async {
@@ -239,8 +251,7 @@ Future<TextPruefung> textePruefen(MoodleZugang moodle, Vorgaenge vorgaenge, Vorg
   if (mbz == null) {
     return TextPruefung(['Prüflücke: ${archiv.grund}; Texte nicht verglichen'], vollstaendig: false);
   }
-  final ziel = moodle.basis;
-  final zielInstanzen = [if (ziel != null) ziel.origin];
+  final zielInstanzen = zielInstanzenFuer(moodle.basis);
   final befunde = <String>[];
   var abweichend = false;
   for (final a in aktivitaeten) {

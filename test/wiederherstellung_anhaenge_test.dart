@@ -574,6 +574,60 @@ void main() {
       expect(r.befunde.single, contains('Kapitel nicht verglichen'));
     });
 
+    test('Ziel unter einem Unterordner: Verweise auf die eigene Instanz sind keine Abweichung (#355)', () {
+      final q = QuellTexte({'introeditor[text]': '<p><img src="@@PLUGINFILE@@/bild.png"></p>'},
+          wwwroot: 'https://alt.schule.example/kurse');
+      final r = vergleicheTexte(
+        modul: 'label',
+        titel: 'L',
+        quelle: q,
+        ziel: {
+          'introeditor[text]':
+              '<p><img src="https://moodle.schule.example/schule/pluginfile.php/12/mod_label/intro/0/bild.png"></p>',
+        },
+        zielInstanzen: zielInstanzenFuer(Uri.parse('https://moodle.schule.example/schule')),
+      );
+      expect(r.abweichend, isFalse, reason: r.befunde.join('; '));
+      expect(r.befunde, isEmpty);
+    });
+
+    test('Quelle an der Wurzel, Ziel im Unterordner desselben Rechners: keine Abweichung (#355)', () {
+      final q = QuellTexte({
+        'introeditor[text]': '<p><a href="https://moodle.schule.example/mod/page/view.php?id=41">Blatt</a>'
+            '<img src="@@PLUGINFILE@@/bild.png"></p>',
+      }, wwwroot: 'https://moodle.schule.example');
+      final r = vergleicheTexte(
+        modul: 'label',
+        titel: 'L',
+        quelle: q,
+        ziel: {
+          'introeditor[text]': '<p><a href="https://moodle.schule.example/schule/mod/page/view.php?id=41">Blatt</a>'
+              '<img src="https://moodle.schule.example/schule/pluginfile.php/12/mod_label/intro/0/bild.png"></p>',
+        },
+        zielInstanzen: zielInstanzenFuer(Uri.parse('https://moodle.schule.example/schule')),
+      );
+      expect(r.abweichend, isFalse, reason: r.befunde.join('; '));
+    });
+
+    test('Ziel an der Wurzel: Verweise auf die eigene Instanz sind keine Abweichung (#355, Gegenprobe)', () {
+      final q = QuellTexte({'introeditor[text]': '<p><img src="@@PLUGINFILE@@/bild.png"></p>'},
+          wwwroot: 'https://alt.schule.example');
+      final r = vergleicheTexte(
+        modul: 'label',
+        titel: 'L',
+        quelle: q,
+        ziel: {
+          'introeditor[text]': '<p><img src="https://moodle.schule.example/pluginfile.php/12/mod_label/intro/0/bild.png"></p>',
+        },
+        zielInstanzen: zielInstanzenFuer(Uri.parse('https://moodle.schule.example')),
+      );
+      expect(r.abweichend, isFalse, reason: r.befunde.join('; '));
+    });
+
+    test('ohne bestätigte Zielinstanz bleibt nur die Quelle (#355)', () {
+      expect(zielInstanzenFuer(null), isEmpty);
+    });
+
     test('Normalisierung unterdrückt keine Wortunterschiede', () {
       expect(textNormalisiert('<p>a</p>'), isNot(textNormalisiert('<p>b</p>')));
       expect(textNormalisiert('<a href="https://fremd.example/x">t</a>', instanzen: ['https://m.example']),

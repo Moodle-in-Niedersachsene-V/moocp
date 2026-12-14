@@ -3,6 +3,7 @@
 # Gemergt wird wie jeder PR; vor der nächsten Nightly braucht ein PR, der eine
 # dieser Dateien ändert, `post-reviewed` (tool/ci_release.py liest diese Liste).
 # Die Workflow kern-label.yml setzt zur Übersicht das Label `kern`.
+# Tests: die Haupttests je Kernbereich, nicht jeder Test, der eine Kern-Datei benutzt.
 # Unterstützte Formen: Datei, Ordner mit „/“ am Ende, „*“ innerhalb eines Ordners.
 /lib/moodle/sperrliste.dart        @topse @matthiasgruenwald
 /lib/moodle/moodle_zugang.dart     @topse @matthiasgruenwald
@@ -19,6 +20,9 @@
 /test/elemente_test.dart           @topse @matthiasgruenwald
 /test/freigabe*_test.dart          @topse @matthiasgruenwald
 /test/anmeldedaten_test.dart       @topse @matthiasgruenwald
+/test/anmelden_und_speichern_test.dart @topse @matthiasgruenwald
+/test/linux_installer_test.dart    @topse @matthiasgruenwald
+/test/windows_installer_vertrag_test.dart @topse @matthiasgruenwald
 /test/update*_test.dart            @topse @matthiasgruenwald
 /.github/                          @topse @matthiasgruenwald
 /tool/ci_release.py                @topse @matthiasgruenwald

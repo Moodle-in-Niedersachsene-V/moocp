@@ -17,6 +17,8 @@ Für Plugin-Entwickler. Wer ein Plugin von Version 1 umbaut, liest zuerst den [U
 - [Ablage](#ablage)
 - [Lebenszyklus und Ausfall](#lebenszyklus-und-ausfall)
 - [Zeitgrenzen](#zeitgrenzen)
+- [Zustand eines Plugins](#zustand-eines-plugins)
+- [Anmeldebrowser (spätere Ergänzung)](#anmeldebrowser-spätere-ergänzung)
 - [Installation, Katalog und Updates](#installation-katalog-und-updates)
 - [Grenzen](#grenzen)
 
@@ -89,7 +91,7 @@ Wo diese Datei nichts anderes sagt, gilt die Beschreibung in der README, Teil 4,
 | Aktion | `Moocp-Aufruf: <Token>` | Lehrkraft klickt eine Aktion | Ende der Aktion |
 | Plugin-Sitzung | `Moocp-Sitzung: <Token>` | Plugin beginnt sie selbst | siehe [Plugin-Sitzung](#plugin-sitzung) |
 
-**Offen (Vorschlag):** Die Form der neuen Nachrichten, Köpfe und Pfade in dieser Datei (`Moocp-Sitzung`, `moocp/aktion`, `/v1/sitzung/…`, `/v1/profile`, `/v1/datenordner`, `/v1/geheimnis/…`, `/v1/einstellungen/…`, `notifications/moocp/…`, `moocp/zeitgrenze`).
+**Offen (Vorschlag):** Die Form der neuen Nachrichten, Köpfe und Pfade in dieser Datei (`Moocp-Sitzung`, `moocp/aktion`, `/v1/sitzung/…`, `/v1/profile`, `/v1/datenordner`, `/v1/geheimnis/…`, `/v1/einstellungen/…`, `/v1/zustand`, `/v1/anmeldebrowser`, `notifications/moocp/…`, `moocp/zeitgrenze`).
 
 ### Funktionen der Adresse der App
 
@@ -100,6 +102,7 @@ Wo diese Datei nichts anderes sagt, gilt die Beschreibung in der README, Teil 4,
 | `/v1/datenordner` | keiner nötig | ja | **neu:** Datenordner des Plugins |
 | `/v1/geheimnis/setzen`, `/lesen`, `/loeschen` | keiner nötig | ja | **neu:** Geheimnisspeicher |
 | `/v1/einstellungen/setzen`, `/lesen` | keiner nötig | ja | **neu:** gespeicherte Einstellungen |
+| `/v1/zustand` | keiner nötig | ja | **neu:** Zustand des Plugins für die Lehrkraft |
 | `/v1/protokoll` | freiwillig | ja | Zeile ins Protokoll |
 | `/v1/arbeitsordner` | ja | **nein** | Unterordner `plugin-<Kurzname>` im Arbeitsordner |
 | `/v1/werkzeug` | ja | ja | eingebautes Werkzeug aufrufen |
@@ -229,6 +232,18 @@ Jedes Werkzeug und jede Aktion hat eine `zeitgrenze`, die das Plugin nennt. Ohne
 - Angabe in Sekunden: für Werkzeuge in `_meta` des Eintrags in `tools/list` unter `moocp/zeitgrenze`, für Aktionen im Feld `zeitgrenze`. Ein Wert über 3600 gilt als 3600.
 - Ein KI-Werkzeug kann ein kürzeres eigenes Zeitlimit haben; wie moocp das bei der Einrichtung angleicht, ist zu klären.
 
+## Zustand eines Plugins
+
+Ein Plugin meldet, solange es läuft, jederzeit seinen Zustand, auch ohne Kontext: `in_ordnung`, `hinweis` oder `problem`, mit einem kurzen Text und wahlweise einem Zeitpunkt, bis zu dem er gilt („angemeldet bis 15:30“). moocp zeigt ihn in der Liste der Plugins. Bei `problem` zeigt ein Klick den Bericht mit „Kopieren“ und einem Link zum Issue-Tracker aus der ersten Update-Quelle; moocp verschickt nichts. Der Text geht nur an die Lehrkraft, nie an die KI und nicht ins Protokoll, und braucht deshalb keine Datenschutzprüfung.
+
+**Offen (Vorschlag):** `/v1/zustand` `{"zustand": "problem", "text": "…", "bis"?: "<ISO-8601>"}`; Text höchstens 500 Zeichen. Nach `bis` zeigt moocp den Zustand als abgelaufen. Mit dem Ende des Plugins verfällt er.
+
+## Anmeldebrowser (spätere Ergänzung)
+
+Braucht ein Plugin eine Sitzung bei einem fremden Dienst mit Anmeldung über einen Anbieter (SSO), öffnet moocp auf einen Klick der Lehrkraft ein Anmeldefenster nach dem Muster von E41: sichtbarer Browser, Wegwerfprofil, Ende, sobald eine angemeldete Adresse erreicht ist. Das Plugin bekommt nur die Cookies des Rechners, den es in der Beschreibungsdatei angemeldet hat; die Lehrkraft sieht ihn bei der Zustimmung wie die Zusatzadressen. Die eigene Moodle-Instanz ist als Rechner gesperrt. Die KI kann den Dienst nie auslösen, er läuft nur im Kontext einer Aktion. Der Dienst kommt nach dem Übrigen der Version 2; ein Plugin, das ihn nicht nutzt, merkt davon nichts.
+
+**Offen (Vorschlag):** In der Beschreibungsdatei `anmeldung: [{"rechner": "dienst.example", "ziel": "/start", "grund": "…"}]`; `/v1/anmeldebrowser` `{"rechner": "dienst.example"}` → `{"cookies": [...]}` oder „abgebrochen“.
+
 ## Installation, Katalog und Updates
 
 **Archiv.** Ein Plugin erscheint je System als Archiv mit fester Benennung, daneben seine Prüfsumme. **Offen (Vorschlag):**
@@ -247,7 +262,7 @@ Jedes Werkzeug und jede Aktion hat eine `zeitgrenze`, die das Plugin nennt. Ohne
 
 Bei 2 und 3 zeigt moocp „nicht im Katalog geprüft“. Jeder Weg endet in der Zustimmung der Lehrkraft.
 
-**Plugin-Katalog.** Er ist eine Liste mit Verweisen in einem eigenen Repository. Aufgenommen wird nach menschlicher Prüfung; Updates werden nicht erneut geprüft. Wird ein Plugin aus dem Katalog genommen, schaltet moocp es bei der nächsten Abfrage aus und sagt, warum; die Lehrkraft kann es bewusst wieder einschalten, dann gilt es wie ein Plugin außerhalb des Katalogs. Die Aufnahmeregeln gehören in ein eigenes Katalog-Repository, das es noch nicht gibt ([#350](https://github.com/Moodle-in-Niedersachsene-V/moocp/issues/350)); Format und Regeln sind nicht Teil dieser Beschreibung.
+**Plugin-Katalog.** Er ist eine Liste mit Verweisen in einem eigenen Repository. Aufgenommen wird nach menschlicher Prüfung; Updates werden nicht erneut geprüft. Wird ein Plugin aus dem Katalog genommen, schaltet moocp es bei der nächsten Abfrage aus und sagt, warum; die Lehrkraft kann es bewusst wieder einschalten, dann gilt es wie ein Plugin außerhalb des Katalogs. Die Aufnahmeregeln gehören in ein eigenes Katalog-Repository, das es noch nicht gibt ([#350](https://github.com/Moodle-in-Niedersachsene-V/moocp/issues/350)); Format und Regeln sind nicht Teil dieser Beschreibung; dazu gehören eindeutige Kurznamen und als Empfehlung der Repository-Name `moocp-<kurzname>`.
 
 **Updates.** Eine neue Zustimmung braucht ein Update nur, wenn sich Rechte ändern: die Zusatzadressen, `ohneKi` oder die Aktionen für die KI. Sonst installiert moocp es nach geprüfter Prüfsumme und weist darauf hin.
 

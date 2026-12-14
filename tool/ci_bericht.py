@@ -83,20 +83,23 @@ def is_third_party_pr(pr):
     return assoc not in MAINTAINER_ASSOCIATIONS
 
 
-def read_glossary_diff(since_iso):
-    """Liest Änderungen an GLOSSARY.md seit `since_iso` über git log."""
-    output = run('git', 'log', f'--since={since_iso}', '--no-merges', '-p', '--', 'GLOSSARY.md').strip()
+def read_glossary_diff(since_iso, head_ref='HEAD'):
+    """Liest Änderungen an GLOSSARY.md, die seit `since_iso` auf dem Hauptzweig gelandet sind."""
+    base = run('git', 'rev-list', '-1', '--first-parent', f'--before={since_iso}', head_ref).strip()
+    if base:
+        output = run('git', 'diff', f'{base}..{head_ref}', '--', 'GLOSSARY.md').strip()
+    else:
+        output = run('git', 'log', f'--since={since_iso}', '--first-parent', '-p', '--', 'GLOSSARY.md').strip()
     if len(output) > MAX_GLOSSARY_DIFF_CHARS:
         return output[:MAX_GLOSSARY_DIFF_CHARS] + '\n… [gekürzt]'
     return output
 
 
 def latest_releases(repo):
-    """Ermittelt das letzte stabile Release und die letzte Nightly."""
-    releases = api(f'repos/{repo}/releases?per_page=20') or []
+    """Ermittelt das letzte stabile Release und die letzte Nightly (paginiert)."""
     stable = None
     nightly = None
-    for rel in releases:
+    for rel in api_pages(f'repos/{repo}/releases'):
         if rel.get('draft'):
             continue
         if rel.get('prerelease') and nightly is None:
@@ -124,11 +127,13 @@ def collect_report_data(repo, days, now=None, head_sha=None, codeowners=ci_relea
     except Exception as exc:
         unreviewed_core = [f'Prüfung fehlgeschlagen: {exc}']
 
-    # 2. Offene PRs: Ask & Dritte.
+    # 2. Offene PRs: Ask, Dritte & neu eröffnete PRs im Zeitraum.
     open_prs = list(api_pages(f'repos/{repo}/pulls?state=open'))
     ask_prs = []
     third_party_prs = []
+    new_open_prs = []
     for pr in open_prs:
+        created = parse_iso(pr.get('created_at'))
         entry = {
             'number': pr['number'],
             'title': pr['title'],
@@ -136,6 +141,8 @@ def collect_report_data(repo, days, now=None, head_sha=None, codeowners=ci_relea
             'draft': bool(pr.get('draft')),
             'base': (pr.get('base') or {}).get('ref', 'main'),
         }
+        if created and created >= since:
+            new_open_prs.append(entry)
         if is_ask_pr(pr):
             ask_prs.append(entry)
         if is_third_party_pr(pr):
@@ -194,11 +201,23 @@ def collect_report_data(repo, days, now=None, head_sha=None, codeowners=ci_relea
     discussions.sort(key=lambda item: -item['age_days'])
     stale_assigned.sort(key=lambda item: -item['inactive_days'])
 
-    # 5. Geschlossene Issues im Zeitraum.
+    # 5. Geschlossene Issues im Zeitraum (und neu angelegte, die im selben Zeitraum schon geschlossen wurden).
     closed_issues = []
+    seen_new_numbers = {i['number'] for i in new_issues}
     for issue in api_pages(f'repos/{repo}/issues?state=closed&since={since_iso}'):
         if 'pull_request' in issue:
             continue
+        created = parse_iso(issue.get('created_at'))
+        if created and created >= since and issue['number'] not in seen_new_numbers:
+            seen_new_numbers.add(issue['number'])
+            new_issues.append({
+                'number': issue['number'],
+                'title': issue['title'],
+                'author': (issue.get('user') or {}).get('login', '?'),
+                'assignees': [a['login'] for a in issue.get('assignees', []) if isinstance(a, dict) and a.get('login')],
+                'labels': sorted(label_names(issue)),
+                'age_days': max(0, (now - created).days),
+            })
         closed_at = parse_iso(issue.get('closed_at'))
         if closed_at and closed_at >= since:
             closed_issues.append({
@@ -209,10 +228,10 @@ def collect_report_data(repo, days, now=None, head_sha=None, codeowners=ci_relea
             })
 
     # 6. GLOSSARY.md-Diff & Releases.
-    glossary_diff = read_glossary_diff(since_iso)
+    glossary_diff = read_glossary_diff(since_iso, head_ref=sha)
     releases = latest_releases(repo)
 
-    has_activity = bool(merged_prs or new_issues or closed_issues or glossary_diff)
+    has_activity = bool(merged_prs or new_open_prs or new_issues or closed_issues or glossary_diff)
 
     return {
         'repo': repo,

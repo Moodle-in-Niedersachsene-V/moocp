@@ -26,26 +26,36 @@ class FakeBackend:
         self.open_issues = []
         self.closed_issues = []
         self.releases = []
+        self.releases_page2 = []
         self.glossary_diff = ''
         self.head_sha = 'a' * 40
+        self.base_sha = 'b' * 40
 
     def __call__(self, *args):
         if args[:2] == ('git', 'rev-parse'):
             return self.head_sha + '\n'
+        if args[:2] == ('git', 'rev-list'):
+            return self.base_sha + '\n'
+        if args[:2] == ('git', 'diff'):
+            return self.glossary_diff
         if args[:2] == ('git', 'log'):
             return self.glossary_diff
         if args[:2] == ('gh', 'api'):
             path = args[2]
             if 'pulls?state=open' in path:
-                return json.dumps(self.open_pulls if 'page=1' in path else [])
+                return json.dumps(self.open_pulls if path.endswith('&page=1') else [])
             if 'pulls?state=closed' in path:
-                return json.dumps(self.closed_pulls if 'page=1' in path else [])
+                return json.dumps(self.closed_pulls if path.endswith('&page=1') else [])
             if 'issues?state=open' in path:
-                return json.dumps(self.open_issues if 'page=1' in path else [])
+                return json.dumps(self.open_issues if path.endswith('&page=1') else [])
             if 'issues?state=closed' in path:
-                return json.dumps(self.closed_issues if 'page=1' in path else [])
+                return json.dumps(self.closed_issues if path.endswith('&page=1') else [])
             if '/releases?' in path:
-                return json.dumps(self.releases)
+                if path.endswith('&page=1'):
+                    return json.dumps(self.releases)
+                if path.endswith('&page=2'):
+                    return json.dumps(self.releases_page2)
+                return json.dumps([])
         raise AssertionError(f'Unerwarteter Befehl: {args}')
 
 
@@ -215,6 +225,51 @@ class ReportCollectorTest(unittest.TestCase):
             gh_text = gh_out.read_text(encoding='utf-8')
             self.assertIn('has_activity=true', gh_text)
             self.assertIn('period_label=2026-12-11_2026-12-14', gh_text)
+
+    def test_new_open_pr_triggers_activity_and_closed_new_issue_counted(self):
+        fake = FakeBackend()
+        fake.open_pulls = [
+            {
+                'number': 510,
+                'title': 'Neuer Ask-PR',
+                'user': {'login': 'alice'},
+                'body': '**Kind: Ask**',
+                'draft': False,
+                'base': {'ref': 'main'},
+                'author_association': 'MEMBER',
+                'created_at': '2026-12-14T15:00:00Z',
+            },
+        ]
+        fake.closed_issues = [
+            {
+                'number': 511,
+                'title': 'Kurzlebiges Issue',
+                'user': {'login': 'bob'},
+                'created_at': '2026-12-13T09:00:00Z',
+                'closed_at': '2026-12-14T10:00:00Z',
+                'state_reason': 'completed',
+            },
+        ]
+        with patch.object(ci_bericht, 'run', fake), \
+             patch.object(ci_bericht.ci_release, 'unreviewed_core_prs', return_value=[]):
+            data = ci_bericht.collect_report_data(ci_bericht.OFFICIAL_REPO, days=3, now=NOW)
+        self.assertTrue(data['has_activity'])
+        self.assertEqual([i['number'] for i in data['activity']['new_issues']], [511])
+        self.assertEqual([i['number'] for i in data['activity']['closed_issues']], [511])
+
+    def test_latest_releases_paginates_past_nightlies_to_find_stable(self):
+        fake = FakeBackend()
+        fake.releases = [
+            {'tag_name': f'v0.15.0-nightly.20261201.{i}', 'prerelease': True, 'draft': False, 'published_at': '2026-12-01T00:00:00Z'}
+            for i in range(100)
+        ]
+        fake.releases_page2 = [
+            {'tag_name': 'v0.13.0', 'prerelease': False, 'draft': False, 'published_at': '2026-11-20T00:00:00Z'},
+        ]
+        with patch.object(ci_bericht, 'run', fake):
+            rel = ci_bericht.latest_releases(ci_bericht.OFFICIAL_REPO)
+        self.assertEqual(rel['nightly']['tag'], 'v0.15.0-nightly.20261201.0')
+        self.assertEqual(rel['stable']['tag'], 'v0.13.0')
 
 
 if __name__ == '__main__':

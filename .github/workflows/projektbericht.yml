@@ -71,6 +71,7 @@ jobs:
         uses: actions/ai-inference@v1
         with:
           model: ${{ inputs.model || 'openai/gpt-4.1-mini' }}
+          max-tokens: 2500
           system-prompt-file: .github/prompts/projektbericht.md
           prompt-file: /tmp/projektbericht-input.md
 

@@ -330,6 +330,34 @@ void _kategorieAendern() {
     expect(_stand.sperren, isEmpty);
   });
 
+  for (final geaendert in ['Zielkategorie', 'Quell-Unterkategorie']) {
+    test('Verschieben und Umbenennen: Sachnummer-Kollision durch $geaendert meldet Abbruch ohne Änderung', () async {
+      _doppel.idnummer[6] = 'kat-unter';
+      _doppel.idnummer[3] = 'kat-ziel';
+      final a = await _stand.mitFreigabe(
+        'kategorie_aendern',
+        {...beidesArgs(), 'ziel_sammlung': _zweiteSammlung, 'ziel_eltern': 'ZZ Ziel zwei'},
+        ja: true,
+        waehrenddessen: () {
+          if (geaendert == 'Zielkategorie') {
+            _doppel.idnummer[3] = 'kat-unter';
+          } else {
+            _doppel.idnummer[6] = 'kat-ziel';
+          }
+        },
+      );
+      expect(a.antwort, startsWith('Abgebrochen, nichts geändert'));
+      expect(a.antwort, contains('Sachnummer'));
+      expect(a.antwort, isNot(contains('Abweichend:')));
+      expect(a.antwort, isNot(contains('Ausgang unklar')));
+      expect(_doppel.schreibversuche, isEmpty);
+      expect(_doppel.bankVon[5], _sammlung);
+      expect(_doppel.bankVon[6], _sammlung);
+      expect(_doppel.kategorien[5], 'ZZ Unter');
+      expect(_stand.sperren, isEmpty);
+    });
+  }
+
   test('Fehler vor dem Senden (Formular lädt nicht): nichts geschrieben, keine Sperre', () async {
     final a = await _stand.mitFreigabe(
       'kategorie_aendern',

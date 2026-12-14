@@ -382,6 +382,7 @@ Future<String> kategorieAendern(MoodleZugang moodle, Freigaben freigaben,
   Object? verschiebeFehler;
   Object? umbenennFehler;
   var verschoben = false;
+  var sendenBegonnen = false;
 
   final ergebnis = await schreibvorgang(
     moodle,
@@ -448,6 +449,7 @@ Future<String> kategorieAendern(MoodleZugang moodle, Freigaben freigaben,
               await _vorabPruefen(moodle, p, zielEltern: zielEltern);
               await moodle.sesskey();
               return () async {
+                sendenBegonnen = true;
                 try {
                   await dienstSchreiben(moodle, 'qbank_managecategories_move_category', {
                     'pagecontextid': k.kontext,
@@ -474,6 +476,7 @@ Future<String> kategorieAendern(MoodleZugang moodle, Freigaben freigaben,
               final daten =
                   felder.map((e) => '${Uri.encodeQueryComponent(e.key)}=${Uri.encodeQueryComponent(e.value)}').join('&');
               return () async {
+                sendenBegonnen = true;
                 try {
                   final r = await dienstSchreiben(
                     moodle,
@@ -496,6 +499,9 @@ Future<String> kategorieAendern(MoodleZugang moodle, Freigaben freigaben,
         ];
       },
       pruefen: (p) async {
+        if (!sendenBegonnen) {
+          return Rueckprobe(nichtGeprueft: _nichtGeprueft(p, const []));
+        }
         // Wurde schon die erste Aktion eindeutig abgelehnt oder vor dem Senden
         // weitergereicht (Sitzung/Schutzdienst), hat Moodle nichts geändert:
         // keine falschen Abweichungen gegen den Zielstand melden.
@@ -517,6 +523,7 @@ Future<String> kategorieAendern(MoodleZugang moodle, Freigaben freigaben,
         );
       },
       meldung: (p, wieGeplant) {
+        if (!sendenBegonnen) return 'Abgebrochen, nichts geändert: Kategorie „${p.k.name}" (id ${p.k.id}).';
         final letzterFehler = umbenennFehler ?? verschiebeFehler;
         final unklar = letzterFehler != null && fehlerfolge(letzterFehler) == Fehlerfolge.offenHalten;
         final von = _pfad(p.baum.alle, p.baum.eltern, p.bank(sammlung));

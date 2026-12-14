@@ -120,6 +120,21 @@ void main() {
     expect(bericht, contains('verified: true'));
   });
 
+  test('Kategorie der zweiten Frage inzwischen gewechselt: nennt den geänderten Quellort und hält an', () async {
+    final a = moodle.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
+    final b = moodle.legeAn('shortanswer', 'ZZ Zwei', 'zz-2');
+    moodle.legeKategorieAn(4, 'ZZ Andere Quelle');
+    moodle.beiVerschieben = () => b.kategorie = 4;
+
+    final bericht = await freigegeben(los([a, b]));
+
+    expect(bericht, contains('verified: false'));
+    expect(bericht, contains('zuvor gelesenen Kategorie'));
+    expect(bericht, isNot(contains('keiner Kategorie')));
+    expect(moodle.verschiebeAufrufe, hasLength(1));
+    expect([a.kategorie, b.kategorie], [2, 4]);
+  });
+
   test('Zielsammlung nicht im Kurs: Abbruch ohne Dialog und ohne Dienstaufruf', () async {
     final a = moodle.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
     await expectLater(los([a], ziel: 99), throwsA(isA<MoodleFehler>().having((x) => x.meldung, 'm', contains('Kurs'))));

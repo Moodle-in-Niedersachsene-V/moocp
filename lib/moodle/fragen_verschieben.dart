@@ -94,7 +94,10 @@ Future<({List<_Frage> fragen, Kategorie ziel, List<Fragensammlung> banken, List<
   for (final (id, name) in fragen) {
     final k = quellKategorien.where((k) => quelle[k.id]?.any((f) => f.id == id) ?? false).firstOrNull;
     if (k == null) {
-      throw MoodleFehler('Abgebrochen, nichts verschoben: Frage $id steht in keiner Kategorie der Sammlung $sammlung '
+      final ort = bekannteQuellkategorie == null
+          ? 'in keiner Kategorie der Sammlung $sammlung'
+          : 'nicht mehr in der zuvor gelesenen Kategorie $bekannteQuellkategorie der Sammlung $sammlung';
+      throw MoodleFehler('Abgebrochen, nichts verschoben: Frage $id steht $ort '
           '(oder ist verborgen, dann zeigt sie der Export nicht). Nummern mit fragen_lesen prüfen; gebraucht wird '
           'die aktuelle questionid.');
     }

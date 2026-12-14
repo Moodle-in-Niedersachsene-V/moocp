@@ -1013,6 +1013,13 @@ final List<_Fall> _faelle = [
     r'Element zz-element.html ohne sandbox',
   ),
   (
+    'Element mit allow',
+    _mitElement(
+      '<iframe sandbox="allow-scripts" allow="camera *" src="@@PLUGINFILE@@/zz-element.html" title="Z" height="100"></iframe>',
+    ),
+    r'Element zz-element.html mit allow',
+  ),
+  (
     'Element lädt',
     _mitElement(
       '<iframe sandbox="allow-scripts" src="@@PLUGINFILE@@/zz-element.html" title="Z" height="100"></iframe>',

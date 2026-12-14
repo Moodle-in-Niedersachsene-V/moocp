@@ -74,15 +74,15 @@ Create a branch from an up-to-date `main`, named `<kind>/<issue-number>-<short-s
 
 ## Review and merge
 
-We follow **Ship / Show / Ask** (Rouan Wilsenach, martinfowler.com), with Ask kept for hotfixes only. moocp stores almost nothing besides the password, so nearly every change can be taken back; waiting for agreement before the merge only held PRs up (#407). Say the kind in the description.
+We follow **Ship / Show / Ask** (Rouan Wilsenach, martinfowler.com), with Ask kept for hotfixes and rule changes. moocp stores almost nothing besides the password, so nearly every change can be taken back; waiting for agreement before the merge only held PRs up (#407). Say the kind in the description.
 
 | Kind | When | Review |
 |---|---|---|
-| **Show** (default) | everything except hotfixes and Ship | Merge it yourself once `flutter analyze` and `flutter test` are green. The other maintainer reviews it afterwards and sets the label `post-reviewed`. Findings become a follow-up issue or PR. |
-| **Ask** | every hotfix (it reaches stable users without a nightly in between) | Merge only after the other maintainer has agreed, in person, by message or in a GitHub review. Whoever merges notes the agreement in the PR. |
+| **Show** (default) | everything except Ask and Ship | Merge it yourself once `flutter analyze` and `flutter test` are green. The other maintainer reviews it afterwards and sets the label `post-reviewed`. Findings become a follow-up issue or PR. |
+| **Ask** | every hotfix (it reaches stable users without a nightly in between); every change to the collaboration rules (`CONTRIBUTING.md`, `.github/CODEOWNERS`, `CLAUDE.md`, `AGENTS.md`, `docs/agents/`) | Merge only after another code owner has reviewed the change and agreed, in person, by message or in a GitHub review. This is not enforced by a button in GitHub; whoever merges notes the agreement in the PR. |
 | **Ship** | typos and wording only | none |
 
-- **When in doubt, ask first.** If a change might need a discussion before it reaches `main` (a new principle, a change to the rules, something the other one is working on), ask the other maintainer before merging; if it is urgent, call. A PR from someone outside the maintainers needs the agreement of one maintainer before it is merged.
+- **When in doubt, ask first.** If a change might need a discussion before it reaches `main` (a new principle, something the other one is working on), ask the other maintainer before merging; if it is urgent, call. A PR from someone outside the maintainers needs the agreement of one maintainer before it is merged.
 - **One line never moves:** no change loosens the block on personal data (A1 in `CLAUDE.md`). Blocks must not make the app unusable either: where the app asks (the privacy warning, E36), the teacher decides.
 - **Core files** are listed in `.github/CODEOWNERS`: the blocklist and allowlist (`sperrliste.dart`, `moodle_zugang.dart`, `browserliste.dart`), interactive elements (`elemente.dart`), approvals (`freigabe.dart`), credentials (`anmeldedaten.dart`, `anmeldung.dart`), installer and update (`installer/`, `lib/installer/`, `lib/update/`), their tests, and the gate itself (`.github/`, `tool/ci_release.py`). A PR touching one is merged like any other, gets the label `kern` automatically, and needs `post-reviewed` before the next nightly: the release workflow refuses a nightly while a core PR merged since the last nightly lacks it. This keeps data protection and approvals (A1, A3) as safe in a nightly as in a stable release.
 - One issue, one PR. Small PRs can be reviewed one by one after the merge; a PR collecting several issues turns that into one huge review.

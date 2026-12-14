@@ -28,7 +28,7 @@ Danach wird die Version Tag `v<Version>` und Release wie in E12, und `main` spri
 Jeder Pull Request gehört zu einer von drei Arten (nach Rouan Wilsenach, „Ship / Show / Ask“):
 
 - **Show** (Vorgabe): Wer ihn gestellt hat, merged selbst, sobald `flutter analyze` und `flutter test` grün sind; der andere Maintainer reviewt danach und setzt `post-reviewed`. Was er findet, wird ein Folge-Issue oder ein Folge-PR.
-- **Ask**: nur für Hotfixes, weil sie ohne Nightly dazwischen zu den stabilen Nutzern gehen. Gemergt wird erst, wenn der andere zugestimmt hat – im Gespräch, per Nachricht oder als Review in GitHub; wer merged, vermerkt die Zustimmung im Pull Request.
+- **Ask**: für Hotfixes, weil sie ohne Nightly dazwischen zu den stabilen Nutzern gehen, und für jede Änderung an den Regeln der Zusammenarbeit (`CONTRIBUTING.md`, `.github/CODEOWNERS`, `CLAUDE.md`, `AGENTS.md`, `docs/agents/`), weil sie bestimmen, wie alle arbeiten. Gemergt wird erst, wenn ein anderer Code-Owner die Änderung angesehen und zugestimmt hat – im Gespräch, per Nachricht oder als Review in GitHub; wer merged, vermerkt die Zustimmung im Pull Request.
 - **Ship**: Tippfehler und reine Textkorrekturen, kein Review.
 
 Ein Issue, ein Pull Request: Kleine Pull Requests lassen sich nach dem Merge einzeln ansehen, ein großer Sammel-PR macht daraus das Riesen-Review, das diese Regel vermeiden soll. Ein KI-Review läuft an jedem Pull Request mit; was davon übernommen wird, entscheidet ein Mensch. Wer unsicher ist, ob etwas vorher besprochen werden sollte, fragt vor dem Merge, bei Eile per Telefon; den PR eines Dritten merged ein Maintainer erst nach seinem Ja.

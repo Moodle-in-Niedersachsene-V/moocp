@@ -46,7 +46,7 @@ Every automatic step is in the log and in the answer. Details and the file forma
 | Kind | `bug`, `enhancement`, `refactoring`, `documentation`, `question` |
 | Platform | `os:windows`, `os:macos`, `os:linux`, `os:all`, `os:unclear` |
 | Area | `skills` (mainly changes the text of the skills in `skills/`, no new tool) |
-| Release | `nightly` (found in or about a nightly), `post-reviewed` (PR reviewed after its merge) |
+| Release | `nightly` (found in or about a nightly), `post-reviewed` (PR reviewed after its merge), `kern` (PR touches core files, set automatically) |
 
 A platform label is set by the person who knows. With `os:unclear` also set `needs-info`; whoever reproduces or fails to reproduce the problem on another system comments and corrects the label. For a given system, the person who tested on it has the last word.
 
@@ -74,23 +74,19 @@ Create a branch from an up-to-date `main`, named `<kind>/<issue-number>-<short-s
 
 ## Review and merge
 
-We follow **Ship / Show / Ask** (Rouan Wilsenach, martinfowler.com). Every PR is one of three kinds; say which in the description.
+We follow **Ship / Show / Ask** (Rouan Wilsenach, martinfowler.com), with Ask kept for hotfixes and rule changes. moocp stores almost nothing besides the password, so nearly every change can be taken back; waiting for agreement before the merge only held PRs up (#407). Say the kind in the description.
 
 | Kind | When | Review |
 |---|---|---|
-| **Show** (default) | everything not listed under Ask or Ship | Merge it yourself once `flutter analyze` and `flutter test` are green. The other maintainer reviews it afterwards and sets the label `post-reviewed`. Findings become a follow-up issue or PR. |
-| **Ask** | any path in `.github/CODEOWNERS`, every hotfix, every change to these rules | Merge only after the other maintainer has agreed, in person, by message or in a GitHub review. A formal approval in GitHub is not required; whoever merges notes the agreement in the PR. |
+| **Show** (default) | everything except Ask and Ship | Merge it yourself once `flutter analyze` and `flutter test` are green. The other maintainer reviews it afterwards and sets the label `post-reviewed`. Findings become a follow-up issue or PR. |
+| **Ask** | every hotfix (it reaches stable users without a nightly in between); every change to the collaboration rules (`CONTRIBUTING.md`, `.github/CODEOWNERS`, `CLAUDE.md`, `AGENTS.md`, `docs/agents/`) | Merge only after another code owner has reviewed the change and agreed, in person, by message or in a GitHub review. This is not enforced by a button in GitHub; whoever merges notes the agreement in the PR. |
 | **Ship** | typos and wording only | none |
 
+- **When in doubt, ask first.** If a change might need a discussion before it reaches `main` (a new principle, something the other one is working on), ask the other maintainer before merging; if it is urgent, call. A PR from someone outside the maintainers needs the agreement of one maintainer before it is merged.
+- **One line never moves:** no change loosens the block on personal data (A1 in `CLAUDE.md`). Blocks must not make the app unusable either: where the app asks (the privacy warning, E36), the teacher decides.
+- **Core files** are listed in `.github/CODEOWNERS`: the blocklist and allowlist (`sperrliste.dart`, `moodle_zugang.dart`, `browserliste.dart`), interactive elements (`elemente.dart`), approvals (`freigabe.dart`), credentials (`anmeldedaten.dart`, `anmeldung.dart`), installer and update (`installer/`, `lib/installer/`, `lib/update/`), the main tests of each of them, and the gate itself (`.github/`, `tool/ci_release.py`). A PR touching one is merged like any other, gets the label `kern` automatically, and needs `post-reviewed` before the next nightly: the release workflow refuses a nightly while a core PR merged since the last nightly lacks it. This keeps data protection and approvals (A1, A3) as safe in a nightly as in a stable release.
 - One issue, one PR. Small PRs can be reviewed one by one after the merge; a PR collecting several issues turns that into one huge review.
-- `.github/CODEOWNERS` lists the paths that are always Ask and requests the other maintainer as reviewer automatically:
-  - the blocklist and allowlist (`sperrliste.dart`, `moodle_zugang.dart`, `browserliste.dart`) and interactive elements (`elemente.dart`),
-  - approval logic (`freigabe.dart`) and credentials (`anmeldedaten.dart`, `anmeldung.dart`),
-  - installer and update (`installer/`, `lib/installer/`, `lib/update/`),
-  - `CLAUDE.md`, `AGENTS.md`, the ADRs (`docs/adr/`), `docs/agents/`, `skills/CLAUDE.md`, `skills/*/CLAUDE.md`, `CONTRIBUTING.md` and `.github/` (workflows, templates, CODEOWNERS).
-
-  This is why data protection and approvals (A1, A3 in `CLAUDE.md`) are as safe in a nightly as in a stable release.
-- Every PR except Ship gets at least one AI review before it is merged (Show) or agreed (Ask). It runs locally in the reviewer's own tool, not in GitHub Actions (the runners are too scarce). A human decides what to take from it and still looks at the whole change.
+- Every PR except Ship gets at least one AI review before it is merged. It runs locally in the reviewer's own tool, not in GitHub Actions (the runners are too scarce). A human decides what to take from it and still looks at the whole change.
 - Record each AI review as a PR comment that starts with this line:
 
   `AI review: <skill or method> · <model> · effort <level> · <tool> · head <short SHA>`
@@ -98,7 +94,7 @@ We follow **Ship / Show / Ask** (Rouan Wilsenach, martinfowler.com). Every PR is
   for example `AI review: /code-review · Claude Opus 5.5 · effort medium · Claude Code · head 1fbee32`. Name model and effort as the session shows them; if it does not show them, write the provider with "model unknown" and "effort unknown" (`OpenAI Codex, model unknown`), never a guess. Below the line come the findings and what was done with each. A further review should use another provider than the implementing model and the earlier reviews, so that it is an independent check.
 - For every finding, whether from an AI review or a person, first describe the case: how it can happen in a real course and what the damage would be. If it can realistically happen, fix it. If it practically never does, do not add code for it; note in the issue or pull request that the limitation is known and accepted. Findings about personal data, data loss or a false `verified: true` are weighed by their damage, not by their frequency alone.
 - A change that a previous stable release could not read back (settings, profiles, stored files) is a mandatory review point: users must always be able to return to stable.
-- Post-reviews are not urgent, but they gate the next stable release: nothing becomes stable while a PR up to that commit lacks `post-reviewed`.
+- Post-reviews gate releases: nothing becomes stable while a PR up to that commit lacks `post-reviewed`, and no nightly is published while a core PR since the last nightly lacks it. Review core PRs first.
 - Merge method: **merge commit** by default, so every single commit stays traceable. **Squash** only if the history of the branch is messy. **No rebase merge.** A PR can be traced on GitHub even after its branch is deleted.
 - If one of us is away for a longer time, the other carries on and leaves a short note in the affected issue or PR about what changed in the meantime.
 
@@ -159,9 +155,9 @@ Stable users get 0.13.1. Nightly users already have the fix and are not offered 
 
 ### Repository settings
 
-These settings carry the rules; changing them is a rule change (Ask):
+These settings carry the rules; change them only after agreeing with the other maintainer:
 
-- `main`: PR required, required status checks `flutter analyze` and `flutter test` (the job names of the `Checks` workflow, which runs on Linux for every PR and every push to `main`; rename a job only together with this rule), required approvals 0, review from code owners not required, no force-push, no deletion. Ask relies on the agreement between the maintainers; if that proves too loose, "require review from code owners" is switched on again.
+- `main`: PR required, required status checks `flutter analyze` and `flutter test` (the job names of the `Checks` workflow, which runs on Linux for every PR and every push to `main`; rename a job only together with this rule), required approvals 0, review from code owners not required, no force-push, no deletion. Core files are guarded by the nightly gate instead of a review before the merge.
 - `release/*`: same, but one approval required.
 - Environment `stable`: required reviewer is the other maintainer; the person who started the run cannot approve it.
-- Workflows: `Checks` (`flutter analyze`, `flutter test`) runs automatically on every PR and every push to `main`, Linux only. Builds and tests on Windows and macOS run only on request or in the release workflow (a nightly builds all three platforms when `main` has new commits), never otherwise (their runners are scarce and slow): `python3 tool/ci_bau.py <platforms>` from a branch, the commit markers `[ci:linux]`, `[ci:windows]`, `[ci:macos]`, or "Run workflow" with `platform` and `task`. Details in the README (part 4, "Prüfen und Bauen mit GitHub Actions"). Workflows use pinned major versions of actions and `permissions: contents: read`.
+- Workflows: `Checks` (`flutter analyze`, `flutter test`) runs automatically on every PR and every push to `main`, Linux only. Builds and tests on Windows and macOS run only on request or in the release workflow (a nightly builds all three platforms when `main` has new commits), never otherwise (their runners are scarce and slow): `python3 tool/ci_bau.py <platforms>` from a branch, the commit markers `[ci:linux]`, `[ci:windows]`, `[ci:macos]`, or "Run workflow" with `platform` and `task`. Details in the README (part 4, "Prüfen und Bauen mit GitHub Actions"). Workflows use pinned major versions of actions and `permissions: contents: read`; the only exception is `Kern-Label` (`kern-label.yml`), which may write labels and never runs code from the PR.

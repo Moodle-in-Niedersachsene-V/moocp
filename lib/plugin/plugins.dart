@@ -217,6 +217,17 @@ class Plugins {
   /// ab). Ein Fehler darin bleibt ohne Folge für die Entscheidung.
   void Function()? geaendert;
 
+  /// Weitere Hörer für Änderungen an Entscheidungen oder Profilen (etwa um
+  /// Plugin-Sitzungen sofort zu beenden, wenn ein Plugin in einem Profil
+  /// ausgeschaltet wird).
+  final _aenderungsHoerer = <void Function()>[];
+
+  void beiAenderung(void Function() h) {
+    if (!_aenderungsHoerer.contains(h)) _aenderungsHoerer.add(h);
+  }
+
+  void aenderungsHoererEntfernen(void Function() h) => _aenderungsHoerer.remove(h);
+
   /// Alles, was gefunden wurde, auch was nicht lädt, nach Ordnernamen
   /// geordnet.
   final List<PluginEintrag> eintraege;
@@ -401,6 +412,13 @@ class Plugins {
       geaendert?.call();
     } catch (e) {
       _protokoll.eintrag(Art.fehler, 'Änderung eines Plugins nicht weitergegeben (${e.runtimeType})');
+    }
+    for (final h in List.of(_aenderungsHoerer)) {
+      try {
+        h();
+      } catch (e) {
+        _protokoll.eintrag(Art.fehler, 'Änderung eines Plugins nicht weitergegeben (${e.runtimeType})');
+      }
     }
   }
 

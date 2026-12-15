@@ -194,7 +194,8 @@ class LaufendePlugins implements WerkzeugQuelle {
     this.entwicklungsFrist = const Duration(seconds: 2),
     this.dialoge,
     this.downloads,
-  }) {
+    Iterable<({Profil profil, AufrufKontext kontext})> Function()? profile,
+  }) : _profileQuelle = profile {
     for (final f in downloads?.pfadformen ?? const <String>{}) {
       pruefung.pfadSperren(f);
     }
@@ -258,6 +259,44 @@ class LaufendePlugins implements WerkzeugQuelle {
 
   Plugins? _plugins;
 
+  /// Liefert die aktuellen Instanzprofile samt [AufrufKontext] für `/v1/profile`
+  /// und Plugin-Sitzungen (`/v1/sitzung/beginnen`).
+  Iterable<({Profil profil, AufrufKontext kontext})> Function()? _profileQuelle;
+
+  /// Verbindet die Quelle der Instanzprofile (etwa aus dem Hauptfenster, das
+  /// Profile hinzufügen und entfernen kann).
+  void profileSetzen(Iterable<({Profil profil, AufrufKontext kontext})> Function() quelle) {
+    _profileQuelle = quelle;
+  }
+
+  /// Beendet jede laufende Plugin-Sitzung, deren Profil fehlt, nicht mehr
+  /// angemeldet ist oder in dem das Plugin ausgeschaltet wurde.
+  void sitzungenAbgleichen() => _offen?.sitzungenAbgleichen();
+
+  /// Beendet alle laufenden Plugin-Sitzungen des entfernten Profils.
+  void profilEntfernt(String profilKennung) => _offen?.sitzungenFuerProfilBeenden(profilKennung);
+
+  bool _aktivNachKurzname(String kurzname, Profil profil) {
+    if (_angehaengt?.plugin.kurzname == kurzname) return true;
+    final plugins = _plugins;
+    if (plugins == null) return false;
+    final e = plugins.eintraege.where((x) => x.beschreibung?.kurzname == kurzname).firstOrNull;
+    return e != null && _aktiv(e, profil);
+  }
+
+  List<PluginProfil> _pluginProfile() {
+    final quelle = _profileQuelle;
+    if (quelle == null) return const [];
+    return [
+      for (final (:profil, :kontext) in quelle())
+        PluginProfil(
+          profil: profil,
+          kontext: kontext,
+          aktiv: (kurzname) => _aktivNachKurzname(kurzname, profil),
+        ),
+    ];
+  }
+
   /// Das angehängte Entwicklungs-Plugin; null ohne `--plugin-entwicklung` oder
   /// wenn die Lehrkraft es abgelehnt hat.
   AngehaengtesPlugin? _angehaengt;
@@ -303,6 +342,7 @@ class LaufendePlugins implements WerkzeugQuelle {
         dialoge: dialoge,
         pruefung: pruefung,
         downloads: downloads,
+        profile: _pluginProfile,
         zustaende: zustaende,
       ).then((a) => _offen = a);
 
@@ -381,7 +421,9 @@ class LaufendePlugins implements WerkzeugQuelle {
   /// ([Plugins.werkzeugeAufraeumen]). Aufgeräumt wird hier und nicht beim
   /// Suchen, weil erst jetzt feststeht, wem die Lehrkraft zugestimmt hat.
   Future<void> starten(Plugins plugins, {required Set<String> eingebaut}) async {
+    _plugins?.aenderungsHoererEntfernen(sitzungenAbgleichen);
     _plugins = plugins;
+    plugins.beiAenderung(sitzungenAbgleichen);
     _eingebaut = eingebaut;
     await plugins.werkzeugeAufraeumen();
     for (final stand in plugins.staende) {
@@ -886,6 +928,7 @@ class LaufendePlugins implements WerkzeugQuelle {
   /// kein Absturz: kein Neustart, kein Ausfall.
   Future<void> beenden() async {
     _beendet = true;
+    _plugins?.aenderungsHoererEntfernen(sitzungenAbgleichen);
     final alle = _laufend.values.toList();
     _laufend.clear();
     zustaende.allePluginMeldungenEntfernen();

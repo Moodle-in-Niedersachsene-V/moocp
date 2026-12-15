@@ -823,6 +823,9 @@ class _HauptseiteState extends State<Hauptseite> {
       _ssoHaken(i);
       _neuanmeldungHaken(i);
     }
+    widget.laufendePlugins?.profileSetzen(
+      () => [for (final i in _instanzen) (profil: i.dienst.profil, kontext: i.dienst)],
+    );
     widget.protokoll.addListener(_aktualisieren);
     _fokusAbo = widget.fokus?.listen((_) => _fensterZeigen());
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1209,6 +1212,7 @@ class _HauptseiteState extends State<Hauptseite> {
       return;
     }
     await instanz.dienst.stoppen();
+    widget.laufendePlugins?.profilEntfernt(profil.kennung);
     _listeKette = _listeKette.then(
       (_) => werkzeuglisteEntfernen(widget.protokoll, profil, ort: widget.werkzeuglisteOrt),
     );

@@ -29,6 +29,7 @@
 - Sicherungen: Bricht die Sicherung eines ganzen Kurses ab, weil Moodle andere Aktivitäten zur Auswahl stellt als die Kursübersicht, nennt die Meldung die abweichenden Aktivitäten.
 
 ### 🐛 Fehlerbehebungen
+- Anmeldung: Lässt sich der Haken „Anmeldedaten speichern“ nicht speichern, zeigt er weiter den gespeicherten Stand, und das Fenster nennt den Grund; während einer Anmeldung lässt er sich nicht mehr umschalten.
 - Wiederherstellung: Bei Moodle unter einem Unterordner meldet die Textprüfung Bilder und Dateien der eigenen Instanz nicht mehr fälschlich als Abweichung von der Quelle.
 - Bildschirmfotos und Anmeldung im Browser: Unter Windows startet Microsoft Edge wieder, auch wenn Claude Code die App gestartet hat.
 - Bewertungsschemata: Der Hinweis zum Umstellen der Methode passt jetzt zur eigenen Moodle-Instanz; abgelehnte neue Schemata melden keine Kriterien mehr als gelesen, und mehrere Moodle-Meldungen stehen getrennt.

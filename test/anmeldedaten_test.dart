@@ -384,6 +384,45 @@ void main() {
         expect(await sicher.read(key: 'anmeldung.passwort'), isNull);
       });
 
+      test('$adresse: unticking reports the written flag even if the password cannot be deleted (#422)', () async {
+        await gespeichertBei(adresse, 'geheim');
+        FlutterSecureStoragePlatform.instance = _PasswortMitLoeschfehler();
+        var flagWritten = false;
+
+        await expectLater(
+          Anmeldedaten.merkenSetzen(false, adresse: adresse, onFlagWritten: () => flagWritten = true),
+          throwsStateError,
+        );
+        expect(flagWritten, isTrue, reason: 'the stored flag is off: the checkbox must show that');
+      });
+
+      test('$adresse: a flag that cannot be written is never reported as written (#422)', () async {
+        for (final an in [false, true]) {
+          // ignore: invalid_use_of_visible_for_testing_member
+          SharedPreferences.setMockInitialValues({});
+          SharedPreferencesStorePlatform.instance = _EinstellungenMitFehler({
+            'flutter.anmeldung.merken': !an,
+          }, 'flutter.anmeldung.merken');
+          var flagWritten = false;
+
+          await expectLater(
+            Anmeldedaten.merkenSetzen(an, adresse: adresse, onFlagWritten: () => flagWritten = true),
+            throwsA(isA<FileSystemException>()),
+            reason: 'an: $an',
+          );
+          expect(flagWritten, isFalse, reason: 'an: $an');
+        }
+      });
+
+      test('$adresse: ticking and unticking report the written flag (#422)', () async {
+        for (final an in [true, false]) {
+          var flagWritten = false;
+          await Anmeldedaten.merkenSetzen(an, adresse: adresse, onFlagWritten: () => flagWritten = true);
+          expect(flagWritten, isTrue, reason: 'an: $an');
+          expect((await prefs()).getBool('anmeldung.merken'), an);
+        }
+      });
+
       test(
         '$adresse: false beim ersten Haken-Schreiben wird einmal wiederholt',
         () async {

@@ -308,12 +308,18 @@ class Anmeldedaten {
   // shared_preferences noch in den sicheren Speicher.
 
   /// Merkt sich den Haken.
-  static Future<void> merkenSetzen(bool an, {String kennung = Profil.standardKennung, String? adresse}) async {
-    if (!an) return loeschen(kennung: kennung, adresse: adresse);
+  ///
+  /// [onFlagWritten] runs as soon as the flag itself is stored. If a later
+  /// step fails (removing the stored data after unticking), the caller still
+  /// knows that the stored flag is [an] (#422).
+  static Future<void> merkenSetzen(bool an,
+      {String kennung = Profil.standardKennung, String? adresse, void Function()? onFlagWritten}) async {
+    if (!an) return loeschen(kennung: kennung, adresse: adresse, onFlagWritten: onFlagWritten);
     if (_testprofil(kennung, adresse)) return;
     await _nacheinander(kennung, () async {
       final prefs = await SharedPreferences.getInstance();
       await _geschrieben(prefs.setBool(_schluessel(_merken, kennung), true));
+      onFlagWritten?.call();
     });
   }
 
@@ -340,12 +346,14 @@ class Anmeldedaten {
     }
   });
 
-  /// Entfernt Benutzername und Passwort ausdrücklich.
-  static Future<void> loeschen({String kennung = Profil.standardKennung, String? adresse}) =>
+  /// Entfernt Benutzername und Passwort ausdrücklich. [onFlagWritten]: see
+  /// [merkenSetzen].
+  static Future<void> loeschen({String kennung = Profil.standardKennung, String? adresse, void Function()? onFlagWritten}) =>
       _nacheinander(kennung, () async {
     if (_testprofil(kennung, adresse)) return;
     final prefs = await SharedPreferences.getInstance();
     await _geschriebenMitWiederholung(() => prefs.setBool(_schluessel(_merken, kennung), false));
+    onFlagWritten?.call();
     await _neueSchluesselEntfernen(prefs, kennung);
     await _alteSchluesselEntfernen(prefs, kennung);
   });

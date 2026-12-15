@@ -697,6 +697,15 @@ class _HauptseiteState extends State<Hauptseite> {
   /// Haken „Anmeldedaten speichern" (anmeldedaten.dart).
   bool _merken = false;
 
+  /// The checkbox state is being written (#422). Until it is done, the
+  /// checkbox and a manual login wait: a login started now would use a value
+  /// that may not be the stored one.
+  bool _rememberWriting = false;
+
+  /// The last message of [_merkenAendern]; a later success removes it, so
+  /// that no outdated message stays next to the checkbox (#422).
+  String? _rememberProblem;
+
   /// Profile, an die in diesem Lauf schon automatisch ein gespeichertes
   /// Passwort gesendet wurde oder gerade gesendet wird, vom Start oder von
   /// einem Profilwechsel. Der Start (sichtbares Profil und Startrunde) lässt
@@ -1608,13 +1617,23 @@ class _HauptseiteState extends State<Hauptseite> {
     }
   }
 
+  /// The checkbox shows the stored state (#422): it changes only once the
+  /// flag is written. If writing fails, it keeps its old state and the login
+  /// area says why, not only the log.
   Future<void> _merkenAendern(bool an) async {
-    setState(() => _merken = an);
+    if (_rememberWriting || _beschaeftigt || _wartetHier) return;
+    final instanz = _aktiv;
+    final profil = _profil;
+    final nr = _wechselNr;
+    var flagWritten = false;
+    String? problem;
+    setState(() => _rememberWriting = true);
     try {
       await Anmeldedaten.merkenSetzen(
         an,
-        kennung: _profil.kennung,
-        adresse: _profil.adresse,
+        kennung: profil.kennung,
+        adresse: profil.adresse,
+        onFlagWritten: () => flagWritten = true,
       );
       widget.protokoll.eintrag(
         Art.anmeldung,
@@ -1627,7 +1646,32 @@ class _HauptseiteState extends State<Hauptseite> {
         Art.fehler,
         'Anmeldedaten: Speicher nicht erreichbar (${e.runtimeType})',
       );
+      final grund = e is SchluesselbundFehler ? ' ${e.meldung}' : '';
+      if (flagWritten) {
+        // Only unticking has a step after the flag: with the flag off, the
+        // stored data is never read again. No promise of a later retry:
+        // Anmeldedaten.laden cleans up only data in the current format.
+        problem = 'Haken entfernt: Die gespeicherten Anmeldedaten werden nicht mehr verwendet. '
+            'Das Passwort ließ sich aber nicht löschen.$grund';
+      } else {
+        problem = an
+            ? 'Der Haken ließ sich nicht speichern; die Anmeldedaten werden nicht gespeichert. Bitte noch einmal versuchen.$grund'
+            : 'Der Haken ließ sich nicht entfernen; die gespeicherten Anmeldedaten bleiben bestehen. Bitte noch einmal versuchen.$grund';
+      }
     }
+    if (!mounted) return;
+    setState(() {
+      _rememberWriting = false;
+      // Another profile is shown by now: its checkbox shows its own state.
+      if (nr != _wechselNr || !identical(instanz, _aktiv)) return;
+      if (problem == null || flagWritten) _merken = an;
+      if (problem != null) {
+        _meldung = problem;
+      } else if (_meldung != null && _meldung == _rememberProblem) {
+        _meldung = null;
+      }
+      _rememberProblem = problem;
+    });
   }
 
   /// Wählt ein Profil. Vom Klick bis zur Übernahme der geladenen Daten nimmt
@@ -1893,7 +1937,7 @@ class _HauptseiteState extends State<Hauptseite> {
   /// etwa nachdem Moodle nicht erreichbar war.
   Future<void> _anmelden({({AnmeldeAuftrag auftrag, String? instanzadresse})? gespeichert}) async {
     if (_beschaeftigt) return;
-    if (gespeichert == null && _wartetHier) return;
+    if (gespeichert == null && (_wartetHier || _rememberWriting)) return;
     if (gespeichert == null && _fremdesPasswortEntfernen()) {
       setState(() => _meldung = 'Die Moodle-Adresse wurde geändert; das gespeicherte Passwort gilt dafür nicht. Bitte das Passwort eingeben.');
       return;
@@ -2597,7 +2641,7 @@ class _HauptseiteState extends State<Hauptseite> {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       InkWell(
-                        onTap: _beschaeftigt || _wartetHier
+                        onTap: _beschaeftigt || _wartetHier || _rememberWriting
                             ? null
                             : () => _merkenAendern(!_merken),
                         child: Row(
@@ -2605,7 +2649,11 @@ class _HauptseiteState extends State<Hauptseite> {
                           children: [
                             Checkbox(
                               value: _merken,
-                              onChanged: _wartetHier ? null : (v) => _merkenAendern(v ?? false),
+                              // Locked like the row: a running login has already
+                              // taken the value (#422).
+                              onChanged: _beschaeftigt || _wartetHier || _rememberWriting
+                                  ? null
+                                  : (v) => _merkenAendern(v ?? false),
                             ),
                             const Text('Anmeldedaten speichern'),
                             const SizedBox(width: 4),
@@ -2614,7 +2662,7 @@ class _HauptseiteState extends State<Hauptseite> {
                       ),
                       FilledButton(
                         // Erst nach „KI-Werkzeuge einrichten" (_starten).
-                        onPressed: !_eingerichtet || _beschaeftigt || _wartetHier || angemeldet
+                        onPressed: !_eingerichtet || _beschaeftigt || _wartetHier || _rememberWriting || angemeldet
                             ? null
                             : _anmelden,
                         child: Text(_beschaeftigt || _wartetHier ? 'Melde an …' : 'Anmelden'),

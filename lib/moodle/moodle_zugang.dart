@@ -2228,6 +2228,18 @@ class MoodleZugang {
   /// gelesen ist.
   List<String> get lehrkraftNamen => List.unmodifiable(_lehrkraft);
 
+  /// Hörer, die beim endgültigen Abmelden benachrichtigt werden (etwa um
+  /// Plugin-Sitzungen dieses Profils sofort zu beenden).
+  final _abmeldeHoerer = <void Function()>[];
+
+  /// Meldet [h] für das nächste Abmelden an.
+  void abmeldeHoererHinzufuegen(void Function() h) {
+    if (!_abmeldeHoerer.contains(h)) _abmeldeHoerer.add(h);
+  }
+
+  /// Entfernt einen zuvor angemeldeten Abmelde-Hörer.
+  void abmeldeHoererEntfernen(void Function() h) => _abmeldeHoerer.remove(h);
+
   /// Angemeldet und die Sitzung gilt. Während eine SSO-Sitzung abgelaufen ist
   /// und die Neuanmeldung der Lehrkraft aussteht, ist es falsch (die
   /// Oberfläche bietet dann die Anmeldung an).
@@ -2574,6 +2586,11 @@ class MoodleZugang {
     _themeStylesheet = null;
     if (!stillschweigend) {
       protokoll.eintrag(Art.anmeldung, 'Abgemeldet, Zugangsdaten verworfen');
+    }
+    if (!wartendeBehalten) {
+      for (final h in List.of(_abmeldeHoerer)) {
+        h();
+      }
     }
   }
 

@@ -85,6 +85,7 @@ import '../moodle/moodle_zugang.dart';
 import '../moodle/sperrliste.dart' show adresseOhneWerte;
 import '../moodle/wiederherstellung_regeln.dart' show archivGrenzeStandard;
 import '../plattform/privater_ordner.dart' show PrivaterOrdnerFehler;
+import '../profil.dart';
 import '../protokoll.dart';
 import 'beschreibung.dart' show Zusatzadresse, ZugriffsArt;
 import 'dialoge.dart';
@@ -99,10 +100,16 @@ import 'testantworten.dart';
 
 export 'klartext.dart' show einzeilig;
 
-/// Der Kopf, in dem das Token des Aufrufs mitgeht.
+/// Der Kopf, in dem das Token eines Aufrufs (oder einer Aktion) mitgeht.
 const aufrufKopf = 'Moocp-Aufruf';
 
+/// Der Kopf, in dem das Token einer Plugin-Sitzung mitgeht.
+const sitzungKopf = 'Moocp-Sitzung';
+
 /// Die Funktionen der Adresse, je ein Pfad.
+const pfadProfile = '/v1/profile';
+const pfadSitzungBeginnen = '/v1/sitzung/beginnen';
+const pfadSitzungBeenden = '/v1/sitzung/beenden';
 const pfadProtokoll = '/v1/protokoll';
 const pfadArbeitsordner = '/v1/arbeitsordner';
 const pfadWerkzeug = '/v1/werkzeug';
@@ -165,20 +172,67 @@ class _Plugin {
   String get aufrufer => 'Plugin „$name“';
 }
 
-class _Aufruf {
-  _Aufruf(this.kurzname, this.werkzeug, this.kontext, this.profil);
-  final String kurzname;
+/// Art eines gültigen Kontexts an der Adresse der App (Schnittstelle v2).
+/// [aktion] wird in #430 über [aufrufKopf] ergänzt.
+enum KontextArt {
+  /// Die KI ruft ein Werkzeug (oder eine Aktion mit `fuerKi`) auf.
+  aufruf,
 
-  /// Die Kennung des Instanzprofils, über das der Aufruf kam; sie wählt den
-  /// Ordner für Downloads (downloads.dart).
-  final String profil;
+  /// Die Lehrkraft klickt eine Aktion (#430).
+  aktion,
 
-  /// Das Werkzeug des Plugins, das die KI aufgerufen hat; für die Warnung
-  /// der Datenschutzprüfung.
-  final String werkzeug;
+  /// Das Plugin beginnt die Sitzung selbst (`/v1/sitzung/beginnen`).
+  sitzung,
+}
+
+/// Ein Instanzprofil, wie es die Adresse der App für `/v1/profile` und
+/// Plugin-Sitzungen (`/v1/sitzung/beginnen`) sieht.
+class PluginProfil {
+  const PluginProfil({
+    required this.profil,
+    required this.kontext,
+    required this.aktiv,
+  });
+
+  /// Das Instanzprofil (liefert `mcpName`, `kennung`, `name`).
+  final Profil profil;
+
+  /// Der Kontext dieses Profils (Protokoll, Arbeitsordner, Moodle-Zugang,
+  /// eingebaute Werkzeuge, Freigaben).
   final AufrufKontext kontext;
 
-  /// Erfüllt sich, wenn der Aufruf endet oder abgebrochen wird; ab dann gilt
+  /// Ob das Plugin [kurzname] in diesem Profil eingeschaltet ist.
+  final bool Function(String kurzname) aktiv;
+}
+
+class _Aufruf {
+  _Aufruf(
+    this.art,
+    this.token,
+    this.kurzname,
+    this.werkzeug,
+    this.kontext,
+    this.profil, {
+    this.aufraeumen,
+  });
+
+  final KontextArt art;
+
+  /// Das Token dieses Kontexts (geheim: in keinem Protokoll, keiner Antwort).
+  final String token;
+  final String kurzname;
+
+  /// Die Kennung des Instanzprofils, zu dem dieser Kontext gehört; sie wählt
+  /// den Ordner für Downloads (downloads.dart).
+  final String profil;
+
+  /// Das Werkzeug des Plugins, das die KI aufgerufen hat; null in einer
+  /// Plugin-Sitzung oder Aktion.
+  final String? werkzeug;
+  final AufrufKontext kontext;
+  final void Function()? aufraeumen;
+
+  /// Erfüllt sich, wenn der Kontext endet oder abgebrochen wird; ab dann gilt
   /// das Token nicht mehr, und was das Plugin gerade über die Adresse tut,
   /// endet mit ihm.
   final _ende = Completer<void>();
@@ -186,7 +240,9 @@ class _Aufruf {
   bool get vorbei => _ende.isCompleted;
 
   void beenden() {
-    if (!_ende.isCompleted) _ende.complete();
+    if (_ende.isCompleted) return;
+    aufraeumen?.call();
+    _ende.complete();
   }
 
   /// Ob gerade ein Dialog oder eine Freigabe dieses Aufrufs offen ist.
@@ -260,7 +316,15 @@ typedef _Geprueft = ({Uri uri, Felder felder, Zusatzadresse zusatzadresse});
 /// Die Adresse der App für Plugins: der Server, die angemeldeten Plugins mit
 /// ihren Schlüsseln und die laufenden Aufrufe mit ihren Token.
 class AppAdresse {
-  AppAdresse._(this._server, this._protokoll, this.anfrageHoechstens, this._dialoge, this.pruefung, this._downloads);
+  AppAdresse._(
+    this._server,
+    this._protokoll,
+    this.anfrageHoechstens,
+    this._dialoge,
+    this.pruefung,
+    this._downloads,
+    this._profileQuelle,
+  );
 
   /// Öffnet den Server auf 127.0.0.1 mit einem freien Port. [protokoll] ist
   /// das Protokoll der App ohne Profilbezug: Dorthin geht eine Protokollzeile
@@ -270,19 +334,21 @@ class AppAdresse {
   /// die ganze App (laufende_plugins.dart); ohne Angabe eine eigene.
   /// [downloads] ist der Ordner für Downloads über Zusatzadressen; sein Pfad
   /// kommt in die Datenschutzprüfung. Ohne ihn gibt es keinen solchen Download.
+  /// [profile] liefert die Instanzprofile für `/v1/profile` und Plugin-Sitzungen.
   static Future<AppAdresse> starten(
     Protokoll protokoll, {
     int anfrageHoechstens = 1024 * 1024,
     PluginDialoge? dialoge,
     Datenschutzpruefung? pruefung,
     PluginDownloads? downloads,
+    Iterable<PluginProfil> Function()? profile,
   }) async {
     final s = pruefung ?? Datenschutzpruefung();
     for (final f in downloads?.pfadformen ?? const <String>{}) {
       s.pfadSperren(f);
     }
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    final a = AppAdresse._(server, protokoll, anfrageHoechstens, dialoge, s, downloads);
+    final a = AppAdresse._(server, protokoll, anfrageHoechstens, dialoge, s, downloads, profile);
     server.listen(a._bearbeiten, onError: (Object _) {});
     protokoll.eintrag(Art.info, 'Adresse der App für Plugins: ${a.adresse}');
     return a;
@@ -293,6 +359,9 @@ class AppAdresse {
   final int anfrageHoechstens;
   final PluginDialoge? _dialoge;
   final PluginDownloads? _downloads;
+  final Iterable<PluginProfil> Function()? _profileQuelle;
+
+  Iterable<PluginProfil> _profile() => _profileQuelle?.call() ?? const [];
 
   /// Die Namen und Pfade der Datenschutzprüfung, je Plugin; sie bleiben, auch wenn sich ein
   /// Plugin mit neuem Schlüssel anmeldet.
@@ -304,30 +373,76 @@ class AppAdresse {
   /// Die angemeldeten Plugins nach Kurzname.
   final _plugins = <String, _Plugin>{};
 
-  /// Die laufenden Aufrufe nach Token.
+  /// Die laufenden Aufrufe (und künftig Aktionen, #430) nach Token (`Moocp-Aufruf`).
   final _aufrufe = <String, _Aufruf>{};
+
+  /// Die laufenden Plugin-Sitzungen nach Token (`Moocp-Sitzung`).
+  final _sitzungen = <String, _Aufruf>{};
 
   bool _beendet = false;
 
   /// Meldet das Plugin [kurzname] mit seinem [schluessel] an, unter [name]
   /// für Protokoll und Freigabe, mit den [zusatzadressen] seines
-  /// zugestimmten Stands. Ein früherer Schlüssel desselben Plugins gilt danach
-  /// nicht mehr.
+  /// zugestimmten Stands. Ein früherer Schlüssel und frühere Plugin-Sitzungen
+  /// desselben Plugins gelten danach nicht mehr.
   void pluginAnmelden(
     String kurzname,
     String name,
     String schluessel, {
     List<Zusatzadresse> zusatzadressen = const [],
   }) {
+    sitzungenFuerPluginBeenden(kurzname);
     _plugins[kurzname] = _Plugin(kurzname, name, utf8.encode(schluessel), List.unmodifiable(zusatzadressen));
   }
 
   /// Meldet das Plugin [kurzname] ab, wenn [schluessel] noch der angemeldete
-  /// ist: Sein Programm ist zu Ende. Ein schon neu angemeldeter Schlüssel
-  /// bleibt.
+  /// ist: Sein Programm ist zu Ende. Alle seine Plugin-Sitzungen enden damit.
+  /// Ein schon neu angemeldeter Schlüssel bleibt.
   void pluginAbmelden(String kurzname, String schluessel) {
     final pl = _plugins[kurzname];
-    if (pl != null && _gleich(pl.schluessel, utf8.encode(schluessel))) _plugins.remove(kurzname);
+    if (pl != null && _gleich(pl.schluessel, utf8.encode(schluessel))) {
+      _plugins.remove(kurzname);
+      sitzungenFuerPluginBeenden(kurzname);
+    }
+  }
+
+  /// Beendet alle laufenden Plugin-Sitzungen des Plugins [kurzname].
+  void sitzungenFuerPluginBeenden(String kurzname) {
+    for (final s in _sitzungen.values.where((s) => s.kurzname == kurzname).toList()) {
+      _sitzungBeenden(s);
+    }
+  }
+
+  /// Beendet alle laufenden Plugin-Sitzungen im Instanzprofil [profilKennung]
+  /// (etwa beim Abmelden oder Entfernen des Profils).
+  void sitzungenFuerProfilBeenden(String profilKennung) {
+    for (final s in _sitzungen.values.where((s) => s.profil == profilKennung).toList()) {
+      _sitzungBeenden(s);
+    }
+  }
+
+  /// Prüft alle laufenden Plugin-Sitzungen gegen die aktuellen Profile und
+  /// beendet jede, deren Profil fehlt, nicht mehr angemeldet ist oder in dem
+  /// das Plugin ausgeschaltet wurde.
+  void sitzungenAbgleichen() {
+    if (_sitzungen.isEmpty) return;
+    final nachKennung = {for (final p in _profile()) p.profil.kennung: p};
+    for (final s in _sitzungen.values.toList()) {
+      final p = nachKennung[s.profil];
+      if (p == null ||
+          !p.aktiv(s.kurzname) ||
+          !p.kontext.moodle.angemeldet ||
+          p.kontext.moodle.basis == null) {
+        _sitzungBeenden(s);
+      }
+    }
+  }
+
+  void _sitzungBeenden(_Aufruf s) {
+    s.beenden();
+    s.lauf?.beenden();
+    s.kennungen.clear();
+    if (identical(_sitzungen[s.token], s)) _sitzungen.remove(s.token);
   }
 
   /// Meldet einen Aufruf des Plugins [kurzname] an: Sein Token gilt von nun
@@ -337,7 +452,7 @@ class AppAdresse {
   AngemeldeterAufruf aufrufAnmelden(String kurzname, WerkzeugAufruf aufruf) {
     final kontext = aufruf.kontext;
     if (kontext == null || aufruf.token.isEmpty || _beendet) return AngemeldeterAufruf._(() {}, null);
-    final a = _Aufruf(kurzname, aufruf.name, kontext, aufruf.profil.kennung);
+    final a = _Aufruf(KontextArt.aufruf, aufruf.token, kurzname, aufruf.name, kontext, aufruf.profil.kennung);
     _aufrufe[aufruf.token] = a;
     _lehrkraftSperren(kurzname, a);
     void ende() {
@@ -362,6 +477,10 @@ class AppAdresse {
       a.kennungen.clear();
     }
     _aufrufe.clear();
+    for (final s in _sitzungen.values.toList()) {
+      _sitzungBeenden(s);
+    }
+    _sitzungen.clear();
     _plugins.clear();
     await _server.close(force: true);
   }
@@ -413,21 +532,33 @@ class AppAdresse {
     }
     final daten = await _inhalt(r);
     if (daten case final _Antwort fehler) return fehler;
-    final (token: token, aufruf: aufruf) = _aufrufAus(r, plugin);
-    if (token != null && aufruf == null || token == null && funktion.mitAufruf) {
+    final kopf = _kontextAus(r, plugin);
+    if (kopf.doppelt) {
       _protokoll.eintrag(
         Art.gesperrt,
-        '${plugin.aufrufer}: Anfrage an ${r.uri.path} ohne gültiges Aufruf-Token abgewiesen',
+        '${plugin.aufrufer}: Anfrage an ${r.uri.path} mit beiden Kontext-Köpfen abgewiesen',
+      );
+      return _fehler(HttpStatus.badRequest, 'Entweder $aufrufKopf oder $sitzungKopf senden, nicht beides zugleich.');
+    }
+    if (kopf.token != null && kopf.kontext == null || kopf.token == null && funktion.mitAufruf) {
+      _protokoll.eintrag(
+        Art.gesperrt,
+        '${plugin.aufrufer}: Anfrage an ${r.uri.path} ohne gültiges '
+        '${kopf.kopf == sitzungKopf ? 'Sitzungs-Token' : 'Aufruf-Token'} abgewiesen',
       );
       return _fehler(
         HttpStatus.forbidden,
-        token == null
-            ? 'Diese Funktion braucht im Kopf $aufrufKopf das Token des Aufrufs (moocp/aufruf aus _meta).'
+        kopf.token == null
+            ? 'Diese Funktion braucht im Kopf $aufrufKopf das Token des Aufrufs (moocp/aufruf aus _meta) '
+                  'oder im Kopf $sitzungKopf das Token einer Plugin-Sitzung.'
+            : kopf.kopf == sitzungKopf
+            ? 'Das Token gehört zu keiner laufenden Plugin-Sitzung dieses Plugins; es gilt nur, solange die Sitzung '
+                  'besteht.'
             : 'Das Token gehört zu keinem laufenden Aufruf dieses Plugins; es gilt nur, solange der Aufruf '
                   'läuft und nicht abgebrochen ist.',
       );
     }
-    return funktion.ausfuehren(this, plugin, aufruf, daten as Map<String, Object?>);
+    return funktion.ausfuehren(this, plugin, kopf.kontext, daten as Map<String, Object?>);
   }
 
   static const _erlaubteHosts = {'127.0.0.1', 'localhost'};
@@ -463,13 +594,33 @@ class AppAdresse {
     return treffer;
   }
 
-  /// Das Token im Kopf und der Aufruf, für den es gilt: nur ein laufender,
-  /// nicht abgebrochener Aufruf dieses Plugins.
-  ({String? token, _Aufruf? aufruf}) _aufrufAus(HttpRequest r, _Plugin plugin) {
-    final token = r.headers.value(aufrufKopf)?.trim();
-    if (token == null || token.isEmpty) return (token: null, aufruf: null);
-    final a = _aufrufe[token];
-    return (token: token, aufruf: a != null && !a.vorbei && a.kurzname == plugin.kurzname ? a : null);
+  /// Das Token aus `Moocp-Aufruf` oder `Moocp-Sitzung` und der gültige Kontext
+  /// dieses Plugins (Aufruf, künftig Aktion in #430, oder Plugin-Sitzung).
+  ({String? kopf, String? token, _Aufruf? kontext, bool doppelt}) _kontextAus(HttpRequest r, _Plugin plugin) {
+    final aToken = r.headers.value(aufrufKopf)?.trim();
+    final sToken = r.headers.value(sitzungKopf)?.trim();
+    final hatA = aToken != null && aToken.isNotEmpty;
+    final hatS = sToken != null && sToken.isNotEmpty;
+    if (hatA && hatS) return (kopf: null, token: null, kontext: null, doppelt: true);
+    if (hatA) {
+      final a = _aufrufe[aToken];
+      return (
+        kopf: aufrufKopf,
+        token: aToken,
+        kontext: a != null && !a.vorbei && a.kurzname == plugin.kurzname ? a : null,
+        doppelt: false,
+      );
+    }
+    if (hatS) {
+      final s = _sitzungen[sToken];
+      return (
+        kopf: sitzungKopf,
+        token: sToken,
+        kontext: s != null && !s.vorbei && s.kurzname == plugin.kurzname ? s : null,
+        doppelt: false,
+      );
+    }
+    return (kopf: null, token: null, kontext: null, doppelt: false);
   }
 
   /// Der Inhalt der Anfrage als JSON-Objekt, höchstens [anfrageHoechstens]
@@ -557,15 +708,24 @@ class AppAdresse {
     if (aufruf != null) _lehrkraftSperren(plugin.kurzname, aufruf);
     final t = pruefung.trifft(plugin.kurzname, texte);
     if (!t.name && !t.pfad) return false;
+    final zusatz = switch (aufruf) {
+      null => '',
+      _ when aufruf.werkzeug != null => ', Werkzeug ${aufruf.werkzeug}',
+      _ when aufruf.art == KontextArt.sitzung => ', Plugin-Sitzung',
+      _ => ', Aktion',
+    };
     ziel.eintrag(
       Art.gesperrt,
-      '${plugin.aufrufer}${aufruf == null ? '' : ', Werkzeug ${aufruf.werkzeug}'}: '
+      '${plugin.aufrufer}$zusatz: '
       '$was abgelehnt (Datenschutzsperre: könnte personenbezogene Daten enthalten)',
     );
     return true;
   }
 
   static final _funktionen = <String, _Funktion>{
+    pfadProfile: const _Funktion(mitAufruf: false, ausfuehren: _profileGeben),
+    pfadSitzungBeginnen: const _Funktion(mitAufruf: false, ausfuehren: _sitzungBeginnen),
+    pfadSitzungBeenden: const _Funktion(mitAufruf: false, ausfuehren: _sitzungBeendenFunktion),
     pfadProtokoll: const _Funktion(mitAufruf: false, ausfuehren: _protokollSchreiben),
     pfadArbeitsordner: const _Funktion(mitAufruf: true, ausfuehren: _arbeitsordnerGeben),
     pfadWerkzeug: const _Funktion(mitAufruf: true, ausfuehren: _werkzeugAufrufen),
@@ -588,6 +748,118 @@ class AppAdresse {
     pfadNamen: const _Funktion(mitAufruf: true, ausfuehren: _namenSperren),
     pfadPfade: const _Funktion(mitAufruf: true, ausfuehren: _pfadeSperren),
   };
+
+  /// `POST /v1/profile` `{}`: die Instanzprofile, in denen dieses Plugin
+  /// eingeschaltet ist, mit technischem Namen (`profil`), Kennung, Anzeigename
+  /// und aktuellem Anmeldestatus. Braucht keinen Kontext.
+  static Future<_Antwort> _profileGeben(
+    AppAdresse a,
+    _Plugin plugin,
+    _Aufruf? aufruf,
+    Map<String, Object?> daten,
+  ) async {
+    return (
+      status: HttpStatus.ok,
+      json: {
+        'profile': [
+          for (final p in a._profile())
+            if (p.aktiv(plugin.kurzname))
+              {
+                'profil': p.profil.mcpName,
+                'kennung': p.profil.kennung,
+                'name': p.profil.name,
+                'angemeldet': p.kontext.moodle.angemeldet && p.kontext.moodle.basis != null,
+              },
+        ],
+      },
+    );
+  }
+
+  /// `POST /v1/sitzung/beginnen` `{"profil": "moodle"}`: beginnt eine
+  /// Plugin-Sitzung für das genannte Instanzprofil (technischer Name wie in
+  /// `/v1/profile`). Voraussetzung: Das Plugin ist dort eingeschaltet (sonst
+  /// 403) und das Profil ist angemeldet (sonst 503; moocp meldet nie für ein
+  /// Plugin an). Antwort `{"token": "…"}`.
+  static Future<_Antwort> _sitzungBeginnen(
+    AppAdresse a,
+    _Plugin plugin,
+    _Aufruf? aufruf,
+    Map<String, Object?> daten,
+  ) async {
+    final profilName = daten['profil'];
+    if (profilName is! String || profilName.trim().isEmpty) {
+      return _fehler(
+        HttpStatus.badRequest,
+        'profil fehlt: der technische Name des Instanzprofils (wie in $pfadProfile).',
+      );
+    }
+    final gesucht = profilName.trim();
+    final treffer = a._profile().where((p) => p.profil.mcpName == gesucht && p.aktiv(plugin.kurzname)).firstOrNull;
+    if (treffer == null) {
+      a._protokoll.eintrag(
+        Art.gesperrt,
+        '${plugin.aufrufer}: Plugin-Sitzung abgewiesen (Profil nicht vorhanden oder Plugin dort ausgeschaltet)',
+      );
+      return _fehler(
+        HttpStatus.forbidden,
+        'Abgelehnt: Das Plugin ist in diesem Instanzprofil nicht eingeschaltet oder das Profil gibt es nicht.',
+      );
+    }
+    final moodle = treffer.kontext.moodle;
+    if (!moodle.angemeldet || moodle.basis == null) return _nichtAngemeldet();
+    final token = aufrufToken();
+    late final _Aufruf sitzung;
+    void beiAbmeldung() => a._sitzungBeenden(sitzung);
+    sitzung = _Aufruf(
+      KontextArt.sitzung,
+      token,
+      plugin.kurzname,
+      null,
+      treffer.kontext,
+      treffer.profil.kennung,
+      aufraeumen: () => moodle.abmeldeHoererEntfernen(beiAbmeldung),
+    );
+    a._sitzungen[token] = sitzung;
+    moodle.abmeldeHoererHinzufuegen(beiAbmeldung);
+    a._lehrkraftSperren(plugin.kurzname, sitzung);
+    a._protokollzeile(plugin, treffer.kontext.protokoll, 'Plugin-Sitzung begonnen');
+    return (status: HttpStatus.ok, json: {'token': token});
+  }
+
+  /// `POST /v1/sitzung/beenden` `{}` (mit Kopf `Moocp-Sitzung`) oder
+  /// `{"token": "…"}`: beendet die Plugin-Sitzung; danach gilt das Token nicht
+  /// mehr (403).
+  static Future<_Antwort> _sitzungBeendenFunktion(
+    AppAdresse a,
+    _Plugin plugin,
+    _Aufruf? aufruf,
+    Map<String, Object?> daten,
+  ) async {
+    final _Aufruf? ziel;
+    if (aufruf != null && aufruf.art == KontextArt.sitzung) {
+      final feld = daten['token'];
+      if (feld != null && feld != aufruf.token) {
+        return _fehler(HttpStatus.badRequest, 'token im Inhalt passt nicht zum Kopf $sitzungKopf.');
+      }
+      ziel = aufruf;
+    } else {
+      final t = daten['token'];
+      if (t is! String || t.trim().isEmpty) {
+        return _fehler(HttpStatus.badRequest, 'token fehlt: im Kopf $sitzungKopf oder als Feld „token“.');
+      }
+      final s = a._sitzungen[t.trim()];
+      ziel = s != null && !s.vorbei && s.kurzname == plugin.kurzname ? s : null;
+    }
+    if (ziel == null) {
+      return _fehler(
+        HttpStatus.forbidden,
+        'Das Token gehört zu keiner laufenden Plugin-Sitzung dieses Plugins; es gilt nur, solange die Sitzung besteht.',
+      );
+    }
+    a._sitzungBeenden(ziel);
+    a._protokollzeile(plugin, ziel.kontext.protokoll, 'Plugin-Sitzung beendet');
+    return (status: HttpStatus.ok, json: <String, Object?>{});
+  }
 
   /// Die Antwort, wenn die Datenschutzsperre etwas abgelehnt hat, das gleich
   /// ins Protokoll käme: ohne das Wort. Das Plugin kennt seine Namen.

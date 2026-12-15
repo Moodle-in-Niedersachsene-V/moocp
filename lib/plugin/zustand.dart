@@ -46,7 +46,6 @@ class PluginZustandsmeldung {
     required this.art,
     required this.text,
     this.bis,
-    this.vonApp = false,
   });
 
   final PluginZustandsart art;
@@ -58,10 +57,6 @@ class PluginZustandsmeldung {
   /// Wahlweiser Zeitpunkt, bis zu dem der Zustand gilt; danach zeigt moocp ihn
   /// als abgelaufen.
   final DateTime? bis;
-
-  /// Ob die Meldung von moocp selbst stammt (z. B. ungültige Verknüpfung) und
-  /// nicht vom laufenden Plugin über `/v1/zustand`.
-  final bool vonApp;
 
   /// Ob [bis] gesetzt und bereits überschritten ist.
   bool abgelaufen(DateTime jetzt) => bis != null && jetzt.isAfter(bis!);
@@ -134,7 +129,6 @@ class PluginZustaende extends ChangeNotifier {
       art: meldung.art,
       text: mehrzeilig(meldung.text, zustandTextHoechstens),
       bis: meldung.bis,
-      vonApp: true,
     );
     notifyListeners();
   }

@@ -2861,8 +2861,8 @@ class PluginAusfallAnzeige extends StatelessWidget {
       padding: const EdgeInsets.only(left: 8),
       child: Tooltip(
         message:
-            '$text. Seine Werkzeuge antworten mit einem Fehler, bis moocp neu '
-            'gestartet ist; der Grund steht im Protokoll.',
+            '$text. Seine Werkzeuge antworten mit einem Fehler, bis das Plugin '
+            'unter „Plugins“ oder moocp neu gestartet wird; der Grund steht im Protokoll.',
         child: Material(
           color: farbe.error,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),

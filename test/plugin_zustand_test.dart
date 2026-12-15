@@ -191,7 +191,6 @@ void main() {
         const PluginZustandsmeldung(
           art: PluginZustandsart.problem,
           text: 'Verknüpfung zeigt aus dem Plugin-Ordner hinaus.',
-          vonApp: true,
         ),
       );
       final m = laufende.zustand(eintrag);

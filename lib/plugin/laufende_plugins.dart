@@ -64,8 +64,8 @@
 // endet es dabei, bekommt es einen zweiten Versuch. Endet sein Programm
 // später unerwartet, startet die App es neu, nach jedem Absturz -- außer es
 // stürzt binnen der [LaufendePlugins.neustartFrist] (einer Minute) nach einem
-// solchen Neustart wieder ab: Dann gilt es bis zum nächsten Start der App als
-// ausgefallen. Ein Plugin, das gleich nach jedem Start wieder abstürzt,
+// solchen Neustart wieder ab: Dann gilt es als ausgefallen, bis die Lehrkraft
+// es im Dialog „Plugins“ manuell neu startet oder die App neu startet. Ein Plugin, das gleich nach jedem Start wieder abstürzt,
 // beschäftigte die App sonst in einer Schleife, und die KI schickte Aufruf um
 // Aufruf ins Leere; eines, das nur ab und zu abstürzt, bleibt nutzbar. Jeder
 // Neustart ist ein ganz neuer: neuer Port, neuer Schlüssel, und die
@@ -320,8 +320,9 @@ class LaufendePlugins implements WerkzeugQuelle {
   /// Ob das Plugin nach einem Absturz gerade neu startet.
   bool startetNeu(PluginEintrag e) => _neustart.containsKey(e.ordner);
 
-  /// Ob das Plugin ausgefallen ist: Es läuft bis zum nächsten Start der App
-  /// nicht mehr; der Grund steht in [startfehler].
+  /// Ob das Plugin ausgefallen ist: Es läuft erst wieder nach manuellem
+  /// Neustart im Dialog „Plugins“ ([neustarten]) oder nach einem Neustart der
+  /// App; der Grund steht in [startfehler].
   bool ausgefallen(PluginEintrag e) => _ausgefallen.containsKey(e.ordner);
 
   /// Die Namen der ausgefallenen Plugins, für die Titelzeile. Jeder Ausfall

@@ -92,17 +92,13 @@ void main() {
       expect(find.textContaining('15:30'), findsOneWidget);
       expect(find.textContaining('abgelaufen'), findsNothing);
 
-      // Nach Ablauf von bis und bei Live-Änderung aktualisiert der Dialog von selbst.
+      // Nur die Zeit verstreicht (keine zweite Meldung): der Dialog schaltet von selbst um.
       jetzt = DateTime(2026, 12, 15, 15, 31);
-      laufende.zustaende.melden(
-        'beispiel',
-        PluginZustandsmeldung(art: PluginZustandsart.hinweis, text: 'Sitzung abgelaufen', bis: bis),
-      );
-      await tester.pump();
+      await tester.pump(const Duration(minutes: 31));
 
-      expect(find.textContaining('Hinweis'), findsOneWidget);
-      expect(find.textContaining('abgelaufen'), findsAtLeastNWidgets(1));
-      expect(find.text('Sitzung abgelaufen'), findsOneWidget);
+      expect(find.textContaining('In Ordnung'), findsOneWidget);
+      expect(find.textContaining('abgelaufen'), findsOneWidget);
+      expect(find.text('Angemeldet'), findsOneWidget);
     });
 
     testWidgets('Klick auf Problem öffnet Bericht mit Kopieren und Issue-Tracker-Link', (tester) async {
@@ -165,7 +161,6 @@ void main() {
         const PluginZustandsmeldung(
           art: PluginZustandsart.problem,
           text: 'Ungültige Verknüpfung im Plugin-Ordner.',
-          vonApp: true,
         ),
       );
 

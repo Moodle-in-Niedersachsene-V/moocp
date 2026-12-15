@@ -17,6 +17,7 @@
 // wäre ein weiterer Weg, ihn aus Versehen weiterzugeben. Wer ihn braucht,
 // findet ihn in der README.
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -915,29 +916,53 @@ class PluginsDialog extends StatefulWidget {
 }
 
 class _PluginsDialogState extends State<PluginsDialog> {
-  final _neustartend = <String>{};
+  Timer? _ablaufTimer;
 
   @override
   void initState() {
     super.initState();
     widget.laufende?.aenderungen.addListener(_aktualisieren);
+    _ablaufPlanen();
   }
 
   @override
   void didUpdateWidget(covariant PluginsDialog oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (identical(oldWidget.laufende, widget.laufende)) return;
-    oldWidget.laufende?.aenderungen.removeListener(_aktualisieren);
-    widget.laufende?.aenderungen.addListener(_aktualisieren);
+    if (!identical(oldWidget.laufende, widget.laufende)) {
+      oldWidget.laufende?.aenderungen.removeListener(_aktualisieren);
+      widget.laufende?.aenderungen.addListener(_aktualisieren);
+    }
+    _ablaufPlanen();
   }
 
   @override
   void dispose() {
+    _ablaufTimer?.cancel();
     widget.laufende?.aenderungen.removeListener(_aktualisieren);
     super.dispose();
   }
 
+  /// Plant einen Timer auf das früheste noch offene `bis` aller angezeigten
+  /// Plugin-Zustände, damit die offene Liste beim Ablauf von selbst umschaltet.
+  void _ablaufPlanen() {
+    _ablaufTimer?.cancel();
+    _ablaufTimer = null;
+    final laufende = widget.laufende;
+    if (laufende == null) return;
+    final aktuell = (widget.jetzt ?? DateTime.now)();
+    DateTime? naechstes;
+    for (final s in widget.plugins.staende) {
+      final bis = laufende.zustand(s.eintrag)?.bis;
+      if (bis == null || aktuell.isAfter(bis)) continue;
+      if (naechstes == null || bis.isBefore(naechstes)) naechstes = bis;
+    }
+    if (naechstes == null) return;
+    final wartezeit = naechstes.difference(aktuell) + const Duration(milliseconds: 1);
+    _ablaufTimer = Timer(wartezeit, _aktualisieren);
+  }
+
   void _aktualisieren() {
+    _ablaufPlanen();
     if (mounted) setState(() {});
   }
 
@@ -968,14 +993,9 @@ class _PluginsDialogState extends State<PluginsDialog> {
 
   Future<void> _neustarten(PluginEintrag e) async {
     final laufende = widget.laufende;
-    if (laufende == null || !_neustartend.add(e.ordner)) return;
-    setState(() {});
-    try {
-      await laufende.neustarten(e);
-    } finally {
-      _neustartend.remove(e.ordner);
-      if (mounted) setState(() {});
-    }
+    if (laufende == null) return;
+    await laufende.neustarten(e);
+    if (mounted) setState(() {});
   }
 
   Future<void> _problemBerichtZeigen(PluginEintrag e, PluginZustandsmeldung meldung) async {
@@ -1106,9 +1126,7 @@ class _PluginsDialogState extends State<PluginsDialog> {
                             key: Key('plugin-neustarten-${e.ordner}'),
                             icon: const Icon(Icons.refresh, size: 18),
                             label: const Text('Neu starten'),
-                            onPressed: _neustartend.contains(e.ordner) || laufende.startetNeu(e)
-                                ? null
-                                : () => _neustarten(e),
+                            onPressed: () => _neustarten(e),
                           ),
                         ),
                     ],

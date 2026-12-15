@@ -143,9 +143,14 @@ void main() {
         '<iframe title="Würfel" src="@@PLUGINFILE@@/wuerfel.html"></iframe>',
         '<iframe sandbox="allow-scripts allow-same-origin" src="@@PLUGINFILE@@/wuerfel.html"></iframe>',
         '<iframe sandbox="allow-scripts allow-top-navigation" src="@@PLUGINFILE@@/wuerfel.html"></iframe>',
+        '<iframe sandbox="allow-scripts" allow="fullscreen; clipboard-write" src="@@PLUGINFILE@@/wuerfel.html"></iframe>',
+        '<iframe sandbox="allow-scripts" allowfullscreen src="@@PLUGINFILE@@/wuerfel.html"></iframe>',
       ]) {
         expect(() => skripteImTextPruefen({'page': schlecht}), throwsA(isA<MoodleFehler>()), reason: schlecht);
       }
+      // Was schon in Moodle stand, bleibt (E17).
+      const alt = '<iframe sandbox="allow-scripts" allowfullscreen src="@@PLUGINFILE@@/wuerfel.html"></iframe>';
+      skripteImTextPruefen({'page': '<p>neu</p>$alt'}, alt: {'page': alt});
       expect(() => skripteImTextPruefen({'questiontext': gut}, elementeErlaubt: false),
           throwsA(isA<MoodleFehler>()));
       // Ein Video vom fremden Rechner ist kein Element (das prüft die Auswertung als Einbettung).
@@ -243,7 +248,7 @@ void main() {
       expect(a.elemente, ['w.html', 'x.html']);
       final z = a.befunde.zeilen.join('\n');
       expect(z, contains('x.html'));
-      expect(z, contains('ohne sandbox'));
+      expect(z, contains('Rahmen nicht abgeschottet'));
       expect(z, contains('leerer Rahmen'));
       expect(z, contains('srcdoc'));
       expect(z, contains('[Skript] <script>alt()'));

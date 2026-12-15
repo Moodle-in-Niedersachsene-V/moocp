@@ -2025,6 +2025,9 @@ class _HtmlRegeln extends PyHtmlLeser {
         if (sandbox.join(' ') != 'allow-scripts') {
           befund('Element ${src.substring(15)} ohne sandbox="allow-scripts" -- die App schreibt es so nicht');
         }
+        if (a.containsKey('allow') || a.containsKey('allowfullscreen')) {
+          befund('Element ${src.substring(15)} mit allow oder allowfullscreen -- die App schreibt es so nicht');
+        }
         if (pyStrip(_str(a['title'])).isEmpty) {
           befund('Element ${src.substring(15)} ohne title -- er sagt Screenreadern, was es ist');
         }

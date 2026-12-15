@@ -117,8 +117,8 @@ Unumkehrbarem: **immer, vor dem ersten Schreibvorgang.**
 
 Der Grund ist eine Beobachtung, keine Vorsicht. Agenten treffen fachliche
 Entscheidungen, die der Lehrkraft gehören — welcher Fragetyp, wie viele Punkte,
-wie die Aufgabe formuliert ist, in welchen Abschnitt sie kommt, ob sie sichtbar
-ist — und schreiben sie fertig nach Moodle. Ein fertiges Objekt in Moodle ist
+wie der Arbeitsauftrag formuliert ist, in welchen Abschnitt er kommt, ob er
+sichtbar ist — und schreiben sie fertig nach Moodle. Ein fertiges Objekt in Moodle ist
 teurer zu ändern als ein Satz im Chat, und eine Entscheidung, die niemand
 gesehen hat, fällt erst auf, wenn sie vor der Klasse steht.
 
@@ -134,6 +134,8 @@ gesehen hat, fällt erst auf, wenn sie vor der Klasse steht.
 
 **Was nicht hineingehört:** Feldnamen, Formularschritte, Werkzeugaufrufe. Der
 Plan ist für die Lehrkraft geschrieben, nicht für die App.
+
+**„Aufgabe" nur eindeutig.** Das Wort bedeutet im Gespräch mit der Lehrkraft vieles: die Moodle-Aktivität Aufgabe, den Arbeitsauftrag an die Lernenden, eine Aufgabe auf einem Blatt, eine Testfrage. Steht es allein, rät die Lehrkraft, was gemeint ist, und gibt ihr Ja womöglich zu etwas anderem. Darum gilt in Plänen, Rückfragen und Berichten: Die Moodle-Aktivität heißt immer „Aktivität Aufgabe" — „Neue Aktivität Aufgabe im selben Abschnitt, direkt hinter der alten", nicht „Neue Aufgabe …". Ihr Inhalt heißt „Arbeitsauftrag" oder „Aufgabentext". Eine Aufgabe auf einem Blatt nennst du mit ihrem Blatt („Arbeitsblatt 1, Aufgabe 3"), eine Testfrage „Frage". „Aufgabe" allein schreibst du nie — außer im Namen einer Aktivität, den du wie jeden Namen in Anführungszeichen und mit ihrer Art nennst: Textseite „Aufgabe 3: Schütze".
 
 **Ein Plan, ein Ja.** Alle offenen Entscheidungen gebündelt, so dass die Antwort
 ein einziges „ja" sein kann — oder drei Korrekturen. Nach dem Ja wird
@@ -521,7 +523,7 @@ Sichtbarkeit. Die unveränderte Antwort von Moodle legt sie als
 `kurs-<kurs>.json` in den Arbeitsordner.
 
 Präsentiere sie dem Nutzer als kompakte Liste je Abschnitt, Typen auf Deutsch
-(„Aufgabe", „Textseite", nicht `assign`, `page`), Gliederung eingerückt, und
+(„Aktivität Aufgabe", „Textseite", nicht `assign`, `page`; zum Wort „Aufgabe" siehe „Erst der Plan, dann das Schreiben"), Gliederung eingerückt, und
 nenne Auffälliges von selbst: leere Abschnitte, verborgene Aktivitäten,
 Verzeichnisse ohne Inhalt, veraltete Datumsangaben in Titeln. Steht unten
 **„ACHTUNG, für Lernende erreichbar"**, gehört das in deine Antwort — das ist

@@ -3,13 +3,18 @@
 // Meldung das als Grund -- nicht „kein Test", „keine Fragensammlung" oder eine
 // gestörte Sitzung (#268). Den Namen des Kontos nennt sie nie (A1).
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moocp/freigabe.dart';
 import 'package:moocp/moodle/formular_lesen.dart';
+import 'package:moocp/moodle/formular_schreiben.dart';
 import 'package:moocp/moodle/fragen.dart';
+import 'package:moocp/moodle/instanzadresse.dart';
 import 'package:moocp/moodle/kurs.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/moodle/test.dart';
+import 'package:moocp/protokoll.dart';
 
 import 'hilfen/fragenbank_doppel.dart';
 
@@ -63,4 +68,57 @@ void main() {
     moodle.kursOhneZugriff = true;
     await expectLater(kursLesen(zugang, 12), _meldung(allOf(contains('Kurs- oder Aktivitätszugriff nicht möglich'), _konto)));
   });
+
+  test('aktivitaet_anlegen: 404 bei board/kanban nennt fehlendes Moodle-Plugin statt des Kontos', () async {
+    final doppel = _AnlegenStatusDoppel(404);
+    final freigaben = Freigaben(Protokoll(), stufe: Bestaetigungen.mittel);
+    for (final typ in const ['board', 'kanban']) {
+      await expectLater(
+        aktivitaetAnlegen(doppel, freigaben, kurs: 12, abschnittId: 1, typ: typ, name: 'ZZ Probe', arbeitsordner: ordner.path),
+        _meldung(allOf(
+          contains('HTTP 404'),
+          contains('mod_$typ'),
+          contains('nicht installiert'),
+          isNot(contains('anderen Konto')),
+        )),
+      );
+    }
+  });
+
+  test('aktivitaet_anlegen: 403 nennt weiter das Konto', () async {
+    final doppel = _AnlegenStatusDoppel(403);
+    final freigaben = Freigaben(Protokoll(), stufe: Bestaetigungen.mittel);
+    await expectLater(
+      aktivitaetAnlegen(doppel, freigaben, kurs: 12, abschnittId: 1, typ: 'board', name: 'ZZ Probe', arbeitsordner: ordner.path),
+      _meldung(allOf(contains('HTTP 403'), _konto)),
+    );
+  });
+}
+
+class _AnlegenStatusDoppel extends MoodleZugang {
+  _AnlegenStatusDoppel(this.status) : super(Protokoll());
+  final int status;
+
+  @override
+  Instanzadresse? get instanz => Instanzadresse.ausEingabe('https://moodle.schule.example');
+
+  @override
+  Future<Object?> dienst(String name, Map<String, Object?> args, {Future<void>? abbruch}) async {
+    switch (name) {
+      case 'core_course_get_enrolled_courses_by_timeline_classification':
+        return {'courses': <Object?>[]};
+      case 'core_courseformat_get_state':
+        return {
+          'cm': const <Object?>[],
+          'section': [
+            {'id': 1, 'number': 1, 'title': 'ZZ Abschnitt', 'visible': true, 'cmlist': const <int>[]},
+          ],
+        };
+    }
+    throw StateError('Unerwarteter Dienst $name');
+  }
+
+  @override
+  Future<Antwort> lesen(String pfad, {Future<void>? abbruch}) async =>
+      Antwort(status, Uri.parse('https://moodle.schule.example$pfad'), Uint8List(0), 'text/html');
 }

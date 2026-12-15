@@ -11,23 +11,31 @@
 - Fortschrittslisten: Fälligkeitsdaten werden mitgelesen und lassen sich beim Anlegen und Ändern setzen oder entfernen; ganze Blöcke lassen sich samt ihren eingerückten Einträgen in einem Schritt verschieben, ohne den Lernfortschritt zu verlieren.
 
 ### 🔒 Sicherheit und Datenschutz
+- Interaktive Elemente: Ein neuer Rahmen, der dem Element zusätzliche Rechte gibt (etwa Vollbild, Zwischenablage oder Kamera), wird nicht mehr geschrieben; auch eine Sicherung mit einem solchen Rahmen stellt moocp nicht wieder her.
 - Anmeldung: Beim Wechsel auf die Anmeldung im Browser bleiben keine gespeicherten Anmeldedaten mehr zurück; lassen sie sich nicht löschen, sagt moocp das und wechselt nicht.
 - Wiki, Bücher, Boards, Kanban-Boards, Gruppierungen, STACK-Varianten, Fortschrittslisten, Bewertungsschemata und Tests: Ändert sich der betroffene Stand in Moodle während der Freigabe, wird nichts geschrieben.
 - Wiki, Bücher, Boards, Kanban-Boards, Gruppierungen, STACK-Varianten, Fortschrittslisten, Bewertungsschemata und Tests: Bleibt der Ausgang einer Änderung unklar, sperrt moocp weitere Änderungen daran, bis Sie die Sperre aufheben. Fortschrittslisten und Bewertungsschemata bleiben bei eindeutiger Ablehnung ohne vorherige Änderung bearbeitbar.
 - Anmeldung: moocp sendet das Passwort erst, wenn Moodle seine Adresse bestätigt, und fragt nur noch Adressen genau dieser Instanz an.
 - Anmeldung: Gespeicherte Adressen mit Benutzerkennung, „..“ oder unzulässig kodierten Zeichen im Pfad gelten als ungültig.
+- Anmeldung: Ein von Moodle abgelehntes gespeichertes Passwort geht nicht noch einmal hinaus, auch nicht beim Profilwechsel kurz nach dem Start, nach „Anmelden“ im Anschluss an „nicht erreichbar“ oder nach einer abgelehnten Neuanmeldung im Hintergrund; ein Profilwechsel während der Anmeldung beim Start sendet keine fremden Eingaben mehr an dieses Moodle.
 
 ### 🔧 Verbesserungen
 - Wiki, Bücher, Boards, Kanban-Boards, Gruppierungen, Fortschrittslisten und Tests: Scheitert einer von mehreren Schreibschritten, nennt die Antwort, was ausgeführt wurde und was jetzt in Moodle steht. Bei Fortschrittslisten stoppt der Auftrag bei der ersten Abweichung.
 - Kurse, Aktivitäten, Fragen und Tests: Verweigert Moodle dem in moocp angemeldeten Konto den Zugriff, nennt die Meldung jetzt das als Grund, mit dem Hinweis auf ein anderes Konto im Browser, statt einer falschen Ursache.
+- Sichtbarkeit, Fragen und Aktivitäten anlegen: Klarere Meldungen bei Aktivitäten in verborgenen Abschnitten, bei Auswahlfeldern mit Groß-/Kleinschreibung in Fragen und bei fehlenden Moodle-Plugins.
 - Fragen: Beim Planen von Rechenaufgaben fragt Claude, ob Ergebnisse mit Vorsilbe (mA statt 0,07 A) stehen und ob Sie die Rundung vorschreiben oder Claude sie vorschlägt.
+- Skills: In Plänen, Rückfragen und Berichten schreibt Claude „Aktivität Aufgabe“, wenn die Moodle-Aktivität gemeint ist, und „Arbeitsauftrag“ oder „Aufgabentext“ für den Inhalt, statt „Aufgabe“ allein.
 - Bedienung: Scrollbare Bereiche in App und Installer zeigen ihre Bildlaufleisten dauerhaft an.
 - Sicherungen: Bricht die Sicherung eines ganzen Kurses ab, weil Moodle andere Aktivitäten zur Auswahl stellt als die Kursübersicht, nennt die Meldung die abweichenden Aktivitäten.
 
 ### 🐛 Fehlerbehebungen
+- Wiederherstellung: Bei Moodle unter einem Unterordner meldet die Textprüfung Bilder und Dateien der eigenen Instanz nicht mehr fälschlich als Abweichung von der Quelle.
+- Bildschirmfotos und Anmeldung im Browser: Unter Windows startet Microsoft Edge wieder, auch wenn Claude Code die App gestartet hat.
+- Bewertungsschemata: Der Hinweis zum Umstellen der Methode passt jetzt zur eigenen Moodle-Instanz; abgelehnte neue Schemata melden keine Kriterien mehr als gelesen, und mehrere Moodle-Meldungen stehen getrennt.
 - Fortschrittslisten: Links werden beim Anlegen und Ändern wie in Moodle normalisiert zurückgelesen und geprüft; Abweichungen bei Link oder „In neuem Fenster öffnen“ werden einzeln gemeldet.
 - Sichern und Übertragen: Die Auswahl bricht in Abschnitten mit Unterabschnitten nicht mehr ab; ein gewählter Unterabschnitt kommt samt Inhalt mit.
 - Fragen: „Ändern“ aus einem veralteten Stand überschreibt keine inzwischen gespeicherte neuere Version mehr, sondern bricht ab.
+- Fragen: Ein abschließender Zeilenumbruch im bearbeiteten Fragetext führt beim Ändern nicht mehr zu einer falschen Abweichungsmeldung.
 - Boards: Wird an einer Notiz nur der Titel oder nur der Inhalt geändert, bleiben das andere Feld und der Anhang erhalten.
 - Fragen: Die Rundlaufprobe meldet nach dem Import weniger falsche Abweichungen, besonders bei STACK.
 - Sichern: Fragensammlungen lassen sich sichern, allein oder in einer Auswahl, und Kurse mit Fragensammlung lassen sich wieder ganz sichern.

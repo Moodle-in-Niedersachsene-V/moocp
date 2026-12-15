@@ -189,16 +189,78 @@ List<String> kriterienAbweichungen(List<Map> soll, List<Map> ist) {
   return aus;
 }
 
-Future<(String?, String?)> _methodeUndBereich(MoodleZugang moodle, int cmid) async {
+typedef _MethodenOption = ({String wert, String label});
+
+/// Nicht-leere, aktivierte Bewertungsmethoden aus dem Auswahlfeld des
+/// Aufgabenformulars (A9: zur Laufzeit aus dem Formular ermittelt statt feste
+/// Sprachpaket-Labels).
+List<_MethodenOption> _methodenOptionen(dom.Element form) {
+  final select = form.querySelector('select[name="advancedgradingmethod_submissions"]');
+  if (select == null) return const [];
+  return [
+    for (final o in select.querySelectorAll('option'))
+      if ((o.attributes['value'] ?? '').trim().isNotEmpty && !o.attributes.containsKey('disabled'))
+        (wert: o.attributes['value']!.trim(), label: _norm(o.text)),
+  ];
+}
+
+String _methodenHinweis(List<_MethodenOption> optionen) {
+  // Sprachunabhängiger Rückfall auf Moodles interne Komponentennamen, falls das
+  // Aufgabenformular kein Auswahlfeld für die Methode enthält.
+  if (optionen.isEmpty) return '"rubric" bzw. "guide"';
+  return optionen
+      .map((o) => o.label.isEmpty || o.label == o.wert ? '"${o.wert}"' : '"${o.wert}" (${o.label})')
+      .join(', ');
+}
+
+/// Ein leeres Platzhalter-Kriterium, das Moodle im noch nicht gespeicherten
+/// Definitionsformular anzeigt (`NEWID…` ohne Beschreibung und Stufentexte).
+bool _istLeeresPlatzhalterKriterium(String id, Map<String, Object?> k) {
+  if (!id.startsWith('NEWID')) return false;
+  for (final f in const ['description', 'shortname', 'descriptionmarkers']) {
+    if (_norm(k[f]).isNotEmpty) return false;
+  }
+  final level = k['level'] as Map? ?? const {};
+  for (final l in level.values.cast<Map>()) {
+    if (_norm(l['definition']).isNotEmpty) return false;
+  }
+  return true;
+}
+
+/// Liest die Kriterien aus den Formularfeldern und blendet Moodles leere
+/// `NEWID…`-Platzhalterzeilen aus, die bei noch nicht gespeicherten oder
+/// abgelehnten Schemata im Formular stehen.
+Map<String, Map<String, Object?>> kriterienAusFeldern(Felder felder) {
+  final kriterien = <String, Map<String, Object?>>{};
+  for (final e in felder) {
+    final x = _feldMuster.firstMatch(e.key);
+    if (x == null) continue;
+    final k = kriterien.putIfAbsent(x.group(2)!, () => {'level': <String, Map<String, String>>{}});
+    if (x.group(3) != null) {
+      ((k['level'] as Map).putIfAbsent(x.group(3)!, () => <String, String>{}) as Map)[x.group(4)!] = e.value;
+    } else {
+      k[x.group(4)!] = e.value;
+    }
+  }
+  kriterien.removeWhere(_istLeeresPlatzhalterKriterium);
+  return kriterien;
+}
+
+Future<({String? methode, String? kontext, List<_MethodenOption> optionen})> _methodeUndBereich(
+    MoodleZugang moodle, int cmid) async {
   final f = await formularHolen(moodle, '/course/modedit.php?update=$cmid');
   if (f.modul != 'assign') throw MoodleFehler('cmid $cmid ist keine Aufgabe (${f.modul}).');
   final methode = wertIn(f.felder, 'advancedgradingmethod_submissions');
-  return (methode == null || methode.isEmpty ? null : methode, f.seite.kontext);
+  return (
+    methode: methode == null || methode.isEmpty ? null : methode,
+    kontext: f.seite.kontext,
+    optionen: _methodenOptionen(f.form),
+  );
 }
 
-Future<Schema?> _schema(MoodleZugang moodle, int cmid) async {
-  final (methode, kontext) = await _methodeUndBereich(moodle, cmid);
-  if (methode == null) return null;
+Future<({Schema? schema, List<_MethodenOption> optionen})> _schemaMitOptionen(MoodleZugang moodle, int cmid) async {
+  final (:methode, :kontext, :optionen) = await _methodeUndBereich(moodle, cmid);
+  if (methode == null) return (schema: null, optionen: optionen);
   final verwaltung = await moodle.lesen(
       '/grade/grading/manage.php?contextid=$kontext&component=mod_assign&area=submissions');
   final m = html_parser.parse(verwaltung.text);
@@ -214,27 +276,23 @@ Future<Schema?> _schema(MoodleZugang moodle, int cmid) async {
   final form = hauptformular(html_parser.parse(r.text));
   if (form == null) throw MoodleFehler('Definitionsformular nicht lesbar ($adresse).');
   final felder = formularFelder(form);
-  final kriterien = <String, Map<String, Object?>>{};
-  for (final e in felder) {
-    final x = _feldMuster.firstMatch(e.key);
-    if (x == null) continue;
-    final k = kriterien.putIfAbsent(x.group(2)!, () => {'level': <String, Map<String, String>>{}});
-    if (x.group(3) != null) {
-      ((k['level'] as Map).putIfAbsent(x.group(3)!, () => <String, String>{}) as Map)[x.group(4)!] = e.value;
-    } else {
-      k[x.group(4)!] = e.value;
-    }
-  }
-  return Schema(methode, areaid, adresse, form, felder, kriterien, wertIn(felder, 'name') ?? '',
-      wertIn(felder, 'description_editor[text]') ?? '', r);
+  final kriterien = kriterienAusFeldern(felder);
+  return (
+    schema: Schema(methode, areaid, adresse, form, felder, kriterien, wertIn(felder, 'name') ?? '',
+        wertIn(felder, 'description_editor[text]') ?? '', r),
+    optionen: optionen,
+  );
 }
 
+Future<Schema?> _schema(MoodleZugang moodle, int cmid) async => (await _schemaMitOptionen(moodle, cmid)).schema;
+
 Future<String> bewertungsschemaLesen(MoodleZugang moodle, int cmid, String arbeitsordner) async {
-  final s = await _schema(moodle, cmid);
-  if (s == null) {
+  final (:schema, :optionen) = await _schemaMitOptionen(moodle, cmid);
+  if (schema == null) {
     return 'Aufgabe cmid $cmid: einfache direkte Bewertung (keine Rubrik, keine Richtlinie). Umstellen: aendern mit '
-        'Einstellung advancedgradingmethod_submissions ("Bewertungsraster" bzw. "Bewertungsrichtlinie").';
+        'Einstellung advancedgradingmethod_submissions (${_methodenHinweis(optionen)}).';
   }
+  final s = schema;
   final datei = File(p.join(arbeitsordner, 'bewertung-$cmid.json'));
   await datei.parent.create(recursive: true);
   await datei.writeAsString(const JsonEncoder.withIndent('  ').convert({
@@ -303,6 +361,76 @@ _Entwurf _entwurf(Schema s, Map neu) {
   return (felder: felder, kriterien: kriterien, optionen: optionen, name: '${neu['name'] ?? s.name}');
 }
 
+const _blockElemente = {'br', 'div', 'p', 'li', 'tr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'dt', 'dd', 'blockquote'};
+const _fehlerSelektor = '.error, .invalid-feedback, .alert-danger';
+const _fehlerKlassen = {'error', 'invalid-feedback', 'alert-danger'};
+
+const _ignoriertInMeldung = {'script', 'style', 'button', 'input', 'textarea', 'select', 'label'};
+
+List<String> _elementTextTeile(dom.Element root) {
+  final teile = <String>[];
+  final aktuell = StringBuffer();
+
+  void abschliessen() {
+    final text = _norm(aktuell.toString());
+    if (text.isNotEmpty) teile.add(text);
+    aktuell.clear();
+  }
+
+  void besuche(dom.Node node) {
+    if (node is dom.Text) {
+      aktuell.write(node.text);
+    } else if (node is dom.Element) {
+      final tag = node.localName?.toLowerCase() ?? '';
+      if (_ignoriertInMeldung.contains(tag)) return;
+      if (tag == 'br') {
+        abschliessen();
+        return;
+      }
+      final trennen = _blockElemente.contains(tag) || node.classes.any(_fehlerKlassen.contains);
+      if (trennen) abschliessen();
+      for (final kind in node.nodes) {
+        besuche(kind);
+      }
+      if (trennen) abschliessen();
+    }
+  }
+
+  for (final kind in root.nodes) {
+    besuche(kind);
+  }
+  abschliessen();
+  return teile;
+}
+
+/// Extrahiert einzelne Fehlermeldungen aus einem abgelehnten Moodle-Formular,
+/// sauber getrennt statt an `<br>` oder Blockgrenzen zusammengeklebt.
+List<String> schemaFehlermeldungen(dom.Document doc) {
+  final meldungen = <String>[];
+  final gesehen = <String>{};
+  final verarbeitet = <dom.Element>{};
+  for (final e in doc.querySelectorAll(_fehlerSelektor)) {
+    // Formularzeilen mit eigenem Fehlerkind (z. B. .fitem.error um
+    // .invalid-feedback) überspringen, damit nur die innere Meldung zählt.
+    if (e.querySelector('input, textarea, select') != null && e.querySelector(_fehlerSelektor) != null) continue;
+    var eltern = e.parent;
+    var schonErfasst = false;
+    while (eltern != null) {
+      if (verarbeitet.contains(eltern)) {
+        schonErfasst = true;
+        break;
+      }
+      eltern = eltern.parent;
+    }
+    if (schonErfasst) continue;
+    verarbeitet.add(e);
+    for (final teil in _elementTextTeile(e)) {
+      if (gesehen.add(teil)) meldungen.add(teil);
+    }
+  }
+  return meldungen;
+}
+
 /// rubric/edit.php und guide/edit.php (MOODLE_405_STABLE) leiten nach dem
 /// Speichern um. Bei Prüffehlern oder einer Rückfrage zur Neubewertung
 /// zeigen beide ihr Formular erneut, bevor sie etwas speichern.
@@ -318,11 +446,7 @@ Future<void> _schemaSenden(MoodleZugang moodle, Schema s, Felder entwurf) async 
   final a = await moodle.senden(action == null ? s.adresse : aktionsPfad(s.antwort, action), felder);
   if (moodle.umleitungsziel(a) != null) return;
   final d = html_parser.parse(a.text);
-  final meldung = d
-      .querySelectorAll('.error, .invalid-feedback, .alert-danger')
-      .map((e) => e.text.trim())
-      .where((t) => t.isNotEmpty)
-      .join(' | ');
+  final meldung = schemaFehlermeldungen(d).join(' | ');
   final text = 'Moodle hat das Schema nicht angenommen${a.status == 200 ? '' : ' (HTTP ${a.status})'}'
       '${meldung.isEmpty ? '' : ': $meldung'}.';
   final formularErneut = a.status == 200 && d.querySelector('input[name="_qf__gradingform_${m}_edit$m"]') != null;
@@ -406,8 +530,11 @@ Future<String> bewertungsschemaSetzen(MoodleZugang moodle, Freigaben freigaben,
               'Option ${o.key}: ${nach.optionenWerte[o.key] ?? 'fehlt'} statt ${o.value}',
         ]);
       },
-      meldung: (s, wieGeplant) => '${wieGeplant ? 'Gespeichert' : 'Nicht wie geplant'}. Zurückgelesen: '
-          '${danach?.kriterien.length ?? 0} Kriterien (erwartet ${_entwurf(s.schema, neu).kriterien.length}).',
+      meldung: (s, wieGeplant) {
+        final n = danach?.kriterien.length ?? 0;
+        return '${wieGeplant ? 'Gespeichert' : 'Nicht wie geplant'}. Zurückgelesen: '
+            '$n ${n == 1 ? 'Kriterium' : 'Kriterien'} (erwartet ${_entwurf(s.schema, neu).kriterien.length}).';
+      },
       nachsatz: (_) => danach?.text(),
     ),
   );

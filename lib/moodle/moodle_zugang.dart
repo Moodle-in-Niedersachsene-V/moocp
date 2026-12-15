@@ -2105,6 +2105,14 @@ class MoodleZugang {
   /// (null) wird nur gewartet.
   Future<bool> Function(Duration verbleibend, Future<void> abbruch)? ssoWarnung;
 
+  /// Moodle hat bei der stillen Neuanmeldung das Passwort abgelehnt (E7). Die
+  /// Oberfläche, der das Profil gehört, verwirft dann das gespeicherte Passwort,
+  /// wenn es noch genau dieses ist (Anmeldedaten.passwortVerwerfenWennGleich):
+  /// Sonst versuchte der nächste Start es wieder. Bekommt den gesendeten
+  /// Benutzernamen, das Passwort und die bestätigte Instanzadresse
+  /// ([Instanzadresse.anzeige]); nichts davon geht ins Protokoll.
+  Future<void> Function(String benutzer, String passwort, String instanzadresse)? neuanmeldungAbgelehnt;
+
   /// Sagt der Oberfläche, dass die SSO-Sitzung abgelaufen ist (einmal je
   /// Ablauf, auch bei mehreren wartenden Aufrufen), mit dem Grund. [erledigt]
   /// erfüllt sich, wenn die Lehrkraft sich neu angemeldet hat, abgemeldet wurde
@@ -2580,7 +2588,9 @@ class MoodleZugang {
     );
   }
 
-  Future<void> _anmelden() async {
+  /// [gesendet] erfährt Benutzername und Passwort genau so, wie sie im
+  /// Anmeldeformular an Moodle gehen ([_neuAnmelden]).
+  Future<void> _anmelden({void Function(String benutzer, String passwort)? gesendet}) async {
     if (_benutzer == null || _passwort == null) {
       throw NichtAngemeldet();
     }
@@ -2648,6 +2658,7 @@ class MoodleZugang {
       MapEntry('logintoken', token),
       const MapEntry('anchor', ''),
     ];
+    gesendet?.call(_benutzer!, _passwort!);
     Antwort r;
     try {
       r = await _roh('POST', _adresse('/login/index.php'), formular: formular);
@@ -2862,9 +2873,20 @@ class MoodleZugang {
     if (laufend != null) return laufend.future;
     final c = Completer<void>();
     _anmeldungLaeuft = c;
+    // Was diese Neuanmeldung wirklich sendet, im Moment des Sendens
+    // festhalten: Meldet sich die Lehrkraft währenddessen neu an, gehört eine
+    // Ablehnung trotzdem zu genau diesem Paar ([neuanmeldungAbgelehnt]).
+    String? gesendetBenutzer;
+    String? gesendetPasswort;
+    final gesendetInstanz = _instanz?.anzeige;
     try {
       protokoll.eintrag(Art.anmeldung, 'Sitzung abgelaufen -- melde neu an');
-      await _anmelden();
+      await _anmelden(
+        gesendet: (benutzer, passwort) {
+          gesendetBenutzer = benutzer;
+          gesendetPasswort = passwort;
+        },
+      );
       c.complete();
     } on MoodleNichtErreichbar catch (e) {
       // Das Passwort ist nicht gesendet (_anmelden): Die Zugangsdaten bleiben,
@@ -2881,6 +2903,35 @@ class MoodleZugang {
       _angemeldet = true;
       protokoll.eintrag(Art.anmeldung, e.meldung);
       c.completeError(e);
+    } on MoodleAnmeldungAbgelehnt {
+      // Moodle hat das Passwort abgelehnt (inzwischen geändert): wie unten,
+      // und die Oberfläche verwirft das gespeicherte, wenn es noch dieses ist
+      // ([neuanmeldungAbgelehnt]), mit genau dem gesendeten Paar, auch wenn
+      // eine andere Anmeldung inzwischen andere Werte gesetzt hat. Verwerfen
+      // trifft nur, was noch genau so gespeichert ist.
+      final benutzer = gesendetBenutzer;
+      final passwort = gesendetPasswort;
+      final instanzadresse = gesendetInstanz;
+      abmelden(stillschweigend: true);
+      protokoll.eintrag(
+        Art.anmeldung,
+        'Neuanmeldung fehlgeschlagen -- Zugangsdaten verworfen',
+      );
+      final melden = neuanmeldungAbgelehnt;
+      if (melden != null && benutzer != null && passwort != null && instanzadresse != null) {
+        try {
+          await melden(benutzer, passwort, instanzadresse);
+        } catch (e) {
+          // Nur der Typ; die Oberfläche hat es selbst protokolliert. Die
+          // Neuanmeldung endet trotzdem für alle, die auf sie warten.
+          protokoll.eintrag(Art.fehler, 'Gespeichertes Passwort nicht geprüft (${e.runtimeType})');
+        }
+      }
+      c.completeError(
+        MoodleFehler(
+          'Sitzung abgelaufen und Neuanmeldung fehlgeschlagen. Bitte in der App neu anmelden.',
+        ),
+      );
     } catch (e) {
       // Keine zweite Chance: Zugangsdaten verwerfen, damit kein Konto
       // durch wiederholte Fehlversuche gesperrt wird.

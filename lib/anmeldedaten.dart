@@ -392,4 +392,32 @@ class Anmeldedaten {
     if (_testprofil(kennung, adresse)) return;
     await _zugriff(() => _sicher.delete(key: _schluessel(_passwort, kennung)), fehltIstEgal: true);
   });
+
+  /// Verwirft das Passwort nur, wenn noch genau dieses Paar gespeichert ist:
+  /// derselbe Benutzername, dasselbe Passwort, dieselbe Instanzadresse. Hat die
+  /// Lehrkraft inzwischen neue Anmeldedaten gespeichert, bleiben sie. Liefert,
+  /// ob verworfen wurde.
+  static Future<bool> passwortVerwerfenWennGleich({
+    String kennung = Profil.standardKennung,
+    String? adresse,
+    required String benutzer,
+    required String passwort,
+    required String? instanzadresse,
+  }) =>
+      // Vergleichen und Löschen in einem Vorgang: Dazwischen darf kein
+      // Speichern neuer Anmeldedaten liegen (_nacheinander).
+      _nacheinander(kennung, () async {
+        if (_testprofil(kennung, adresse)) return false;
+        final prefs = await SharedPreferences.getInstance();
+        if (!(prefs.getBool(_schluessel(_merken, kennung)) ?? false)) return false;
+        if (prefs.getString(_schluessel(_benutzer, kennung)) != benutzer) return false;
+        final gespeichert = prefs.getString(_schluessel(_instanzadresse, kennung));
+        final abgelehnt = instanzadresse == null ? null : Instanzadresse.ausEingabe(instanzadresse)?.anzeige;
+        if (abgelehnt == null || gespeichert == null || Instanzadresse.ausEingabe(gespeichert)?.anzeige != abgelehnt) {
+          return false;
+        }
+        if (await _zugriff<String?>(() => _sicher.read(key: _schluessel(_passwort, kennung))) != passwort) return false;
+        await _zugriff(() => _sicher.delete(key: _schluessel(_passwort, kennung)), fehltIstEgal: true);
+        return true;
+      });
 }

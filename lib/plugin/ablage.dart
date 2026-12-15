@@ -95,10 +95,9 @@ class SystemGeheimnisSpeicher implements GeheimnisSpeicher {
     required Future<Schluesselbund> Function() pruefer,
     required Future<Schluesselbund> Function() entsperrer,
     required GeheimnisSpeicher innen,
-  }) : _linux = linux,
-       _pruefer = pruefer,
-       _entsperrer = entsperrer,
-       _innen = innen;
+  }) : this._(linux, pruefer, entsperrer, innen);
+
+  SystemGeheimnisSpeicher._(this._linux, this._pruefer, this._entsperrer, this._innen);
 
   static const _sicher = FlutterSecureStorage(
     wOptions: WindowsOptions(useBackwardCompatibility: false),

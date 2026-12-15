@@ -27,12 +27,14 @@ import 'package:moocp/plugin/datenschutz.dart' show DatenschutzAusgang, Datensch
 import 'package:moocp/plugin/plugins.dart';
 import 'package:moocp/plugin/verbindung.dart';
 import 'package:moocp/plugin/werkzeugliste.dart';
+import 'package:moocp/plugin/zustand.dart';
 import 'package:moocp/profil.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:moocp/testzugang.dart';
 import 'package:path/path.dart' as p;
 
 import 'hilfen/beispiel_plugin.dart';
+import 'hilfen/plugin_adresse.dart' show anAdresse;
 import 'hilfen/zugang.dart';
 import 'mcp_client.dart';
 import 'plugin_moodle_test.dart' show PluginTestMoodle, exportGroesse, lehrkraftImDoppel, sitzungsCookie;
@@ -213,7 +215,7 @@ void main() {
 
       expect(text, 'Echo: Hallo\nProfil: moodle\nAufruf-Token: erhalten\nSchnittstelle: 2');
       final zeilen = [for (final e in protokoll.eintraege) e.text];
-      expect(zeilen, contains('Plugin „Beispiel“ 1.0.0 gestartet (18 Werkzeuge)'));
+      expect(zeilen, contains('Plugin „Beispiel“ 1.0.0 gestartet (${beispielWerkzeuge.length} Werkzeuge)'));
       expect(zeilen, contains('beispiel_echo({"text":"Hallo"})'));
       expect(zeilen, contains('beispiel_echo: Echo: Hallo'));
     });
@@ -1261,7 +1263,7 @@ void main() {
       expect(await prozessLaeuft(g.prozesse.first.pid), isFalse);
       final zeilen = [for (final z in protokoll.eintraege) z.text];
       expect(zeilen, contains('Plugin „Beispiel“ 1.0.0 unerwartet beendet (Exit-Code 3)'));
-      expect(zeilen, contains('Plugin „Beispiel“ 1.0.0 neu gestartet (18 Werkzeuge)'));
+      expect(zeilen, contains('Plugin „Beispiel“ 1.0.0 neu gestartet (${beispielWerkzeuge.length} Werkzeuge)'));
       for (final s in g.starts) {
         expect(zeilen.join('\n'), isNot(contains(s.split(' ').last)), reason: 'kein Schlüssel im Protokoll');
       }
@@ -1335,7 +1337,7 @@ void main() {
       expect(g.laufende.ausgefalleneNamen, isEmpty);
       expect(g.starts, hasLength(4), reason: 'der Start und drei Neustarts');
       final zeilen = [for (final z in protokoll.eintraege) z.text];
-      expect(zeilen.where((z) => z == 'Plugin „Beispiel“ 1.0.0 neu gestartet (18 Werkzeuge)'), hasLength(3));
+      expect(zeilen.where((z) => z == 'Plugin „Beispiel“ 1.0.0 neu gestartet (${beispielWerkzeuge.length} Werkzeuge)'), hasLength(3));
     });
 
     test('stürzt es binnen der Frist nach einem Neustart wieder ab: ausgefallen, jedes Werkzeug nennt das Plugin und bleibt gelistet', () async {
@@ -1362,6 +1364,46 @@ void main() {
       final zeilen = [for (final z in protokoll.eintraege) z.text];
       expect(zeilen.where((z) => z == 'Plugin „Beispiel“ 1.0.0 unerwartet beendet (Exit-Code 3)'), hasLength(2));
       expect(zeilen, contains(startsWith('Plugin „Beispiel“ 1.0.0 ausgefallen: ')));
+    });
+
+    test('ausgefallenes Plugin lässt sich manuell neu starten; Zustand verfällt beim Absturz und Regel für wiederholte Abstürze bleibt', () async {
+      final profil = beispielProfil('standard', 'moodle', await freierPort());
+      final g = await gestartet(profil);
+      final e = g.plugins.eintraege.single;
+      final ersterSchluessel = g.starts.single.split(' ').last;
+
+      // Plugin meldet Zustand über /v1/zustand ohne Kontext.
+      final gemeldet = await anAdresse(
+        g.laufende.appAdresse!,
+        pfadZustand,
+        {'zustand': 'hinweis', 'text': 'Angemeldet – nur für Lehrkraft'},
+        schluessel: ersterSchluessel,
+      );
+      expect(gemeldet.status, HttpStatus.ok);
+      expect(g.laufende.zustand(e)?.art, PluginZustandsart.hinweis);
+      expect(g.laufende.zustand(e)?.text, 'Angemeldet – nur für Lehrkraft');
+
+      // Zwei Abstürze binnen der Frist -> Zustand verfällt, Plugin fällt aus.
+      absturzMeldung(await absturz(g.client));
+      expect(g.laufende.zustand(e), isNull, reason: 'Zustand verfällt mit dem Ende des Plugins');
+      absturzMeldung(await absturz(g.client));
+      expect(g.laufende.ausgefallen(e), isTrue);
+
+      // Manueller Neustart bringt es mit neuem Port und neuem Schlüssel zurück.
+      expect(await g.laufende.neustarten(e), isTrue);
+      expect(g.laufende.laeuft(e), isTrue);
+      expect(g.laufende.ausgefallen(e), isFalse);
+      expect(g.laufende.ausgefalleneNamen, isEmpty);
+      expect(g.starts.toSet(), hasLength(3), reason: 'neuer Port und neuer Schlüssel beim manuellen Neustart');
+      expect(await g.client.tool('beispiel_echo', {'text': 'manuell'}), startsWith('Echo: manuell'));
+
+      // Stürzt es binnen der Frist nach dem manuellen Neustart wieder ab, greift die Regel erneut.
+      absturzMeldung(await absturz(g.client));
+      expect(g.laufende.ausgefallen(e), isTrue);
+
+      // Der gemeldete Zustandstext steht nie im Protokoll.
+      final protokollText = protokoll.eintraege.map((z) => z.text).join('\n');
+      expect(protokollText, isNot(contains('Angemeldet – nur für Lehrkraft')));
     });
 
     /// Startet das Beispiel-Plugin; der Starter gibt für die Starts, deren
@@ -1409,7 +1451,7 @@ void main() {
         zeilen,
         contains(allOf(startsWith('Plugin „Beispiel“ nicht neu gestartet: '), endsWith('moocp versucht es noch einmal.'))),
       );
-      expect(zeilen, contains('Plugin „Beispiel“ 1.0.0 neu gestartet (18 Werkzeuge)'));
+      expect(zeilen, contains('Plugin „Beispiel“ 1.0.0 neu gestartet (${beispielWerkzeuge.length} Werkzeuge)'));
     });
 
     test('scheitert auch der zweite Versuch des Neustarts, ist es ausgefallen', () async {

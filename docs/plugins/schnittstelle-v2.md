@@ -93,7 +93,7 @@ Wo diese Datei nichts anderes sagt, gilt die Beschreibung in der README, Teil 4,
 | Aktion | `Moocp-Aufruf: <Token>` | Lehrkraft klickt eine Aktion | Ende der Aktion |
 | Plugin-Sitzung | `Moocp-Sitzung: <Token>` | Plugin beginnt sie selbst | siehe [Plugin-Sitzung](#plugin-sitzung) |
 
-**Offen (Vorschlag):** Die Form der neuen Nachrichten, Köpfe und Pfade in dieser Datei (`Moocp-Sitzung`, `moocp/aktion`, `/v1/sitzung/…`, `/v1/profile`, `/v1/zustand`, `/v1/anmeldebrowser`, `notifications/moocp/…`, `moocp/zeitgrenze`).
+**Offen (Vorschlag):** Die Form der übrigen neuen Nachrichten, Köpfe und Pfade in dieser Datei (`moocp/aktion`, `/v1/anmeldebrowser`, `notifications/moocp/…`, `moocp/zeitgrenze`). Festgelegt sind `Moocp-Sitzung`, `/v1/profile`, `/v1/sitzung/…`, `/v1/datenordner`, `/v1/geheimnis/…`, `/v1/einstellungen/…` und `/v1/zustand`.
 
 ### Funktionen der Adresse der App
 
@@ -126,9 +126,9 @@ Mit einer Plugin-Sitzung erreicht ein Plugin Moodle ohne KI-Aufruf, etwa aus sei
 
 `/v1/sitzung/beginnen` nennt `{"profil": "moodle"}` und bekommt `{"token": "…"}`. Voraussetzung: Das Plugin ist in dem Profil eingeschaltet und das Profil ist angemeldet (sonst 403 bzw. 503). Eine Sitzung gehört zu genau einem Plugin und einem Instanzprofil. moocp meldet für ein Plugin nie selbst an.
 
-Sie endet mit `/v1/sitzung/beenden`, mit dem Ende der App, mit dem Abmelden oder Entfernen des Profils, mit dem Ausschalten des Plugins dort und mit dem Ende oder Neustart des Plugins. Danach gilt das Token nicht mehr (403). Eine Zeitgrenze hat sie nicht. Das Token ist geheim wie der Schlüssel.
+Sie endet mit `/v1/sitzung/beenden` (nimmt das Token im Kopf `Moocp-Sitzung` oder als `{"token": "…"}` und antwortet mit `{}`), mit dem Ende der App, mit dem Abmelden oder Entfernen des Profils, mit dem Ausschalten des Plugins dort und mit dem Ende oder Neustart des Plugins. Danach gilt das Token nicht mehr (403). Eine Zeitgrenze hat sie nicht. Das Token ist geheim wie der Schlüssel.
 
-In einer Sitzung gilt alles wie in einem Aufruf: Positivliste, Sperrliste, Zusatzadressen, Freigaben nach der Stufe des Profils, Protokoll. Der einzige Unterschied: Was das Plugin liest, geht nicht an die KI, also kommt keine Datenschutzwarnung.
+In einer Sitzung gilt alles wie in einem Aufruf: Positivliste, Sperrliste, Zusatzadressen, Freigaben nach der Stufe des Profils, Protokoll. Der einzige Unterschied: Was das Plugin liest, geht nicht an die KI, also kommt keine Datenschutzwarnung. Läuft in einer Sitzung ein Lauf länger als zehn Minuten, lädt moocp beim nächsten Lesen oder Herunterladen über eine Zusatzadresse die Teilnehmendennamen des Kurses neu.
 
 ## Aktionen
 
@@ -231,9 +231,7 @@ Jedes Werkzeug und jede Aktion hat eine `zeitgrenze`, die das Plugin nennt. Ohne
 
 ## Zustand eines Plugins
 
-Ein Plugin meldet, solange es läuft, jederzeit seinen Zustand, auch ohne Kontext: `in_ordnung`, `hinweis` oder `problem`, mit einem kurzen Text und wahlweise einem Zeitpunkt, bis zu dem er gilt („angemeldet bis 15:30“). moocp zeigt ihn in der Liste der Plugins. Bei `problem` zeigt ein Klick den Bericht mit „Kopieren“ und einem Link zum Issue-Tracker aus der ersten Update-Quelle; moocp verschickt nichts. Der Text geht nur an die Lehrkraft, nie an die KI und nicht ins Protokoll, und braucht deshalb keine Datenschutzprüfung.
-
-**Offen (Vorschlag):** `/v1/zustand` `{"zustand": "problem", "text": "…", "bis"?: "<ISO-8601>"}`; Text höchstens 500 Zeichen. Nach `bis` zeigt moocp den Zustand als abgelaufen. Mit dem Ende des Plugins verfällt er.
+Ein Plugin meldet, solange es läuft, jederzeit seinen Zustand über `POST /v1/zustand`, auch ohne Kontext (nur Schlüssel): `{"zustand": "in_ordnung" | "hinweis" | "problem", "text": "…", "bis"?: "<ISO-8601>"}`. Der Text hat höchstens 500 Zeichen (längere Texte kürzt moocp, Steuer- und Richtungszeichen fallen weg); wahlweise nennt `bis` einen Zeitpunkt im Format ISO-8601, bis zu dem der Zustand gilt („angemeldet bis 15:30“). moocp zeigt ihn in der Liste der Plugins; nach `bis` erscheint er als abgelaufen, mit dem Ende des Plugins verfällt er. Bei `problem` zeigt ein Klick den Bericht mit „Kopieren“ und einem Link zum Issue-Tracker aus der ersten Update-Quelle (`https://github.com/<Besitzer>/<Name>/issues`); moocp verschickt nichts. Der Text geht nur an die Lehrkraft, nie an die KI und nicht ins Protokoll, und braucht deshalb keine Datenschutzprüfung.
 
 ## Anmeldebrowser (spätere Ergänzung)
 

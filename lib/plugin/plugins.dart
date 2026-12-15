@@ -32,6 +32,7 @@ class PluginEintrag {
     this.pruefsumme,
     this.fehler,
     this.unpassend,
+    this.verknuepfungsFehler = false,
   });
 
   /// Der Name des Ordners unter `plugins/`: Er ist der Schlüssel der Zustimmung
@@ -58,6 +59,10 @@ class PluginEintrag {
   /// Update-Prüfung braucht beide, um zu sehen, ob dem Stand zugestimmt war
   /// und woher ein Update käme (plugin_update.dart).
   final SchnittstellenUrteil? unpassend;
+
+  /// Ob das Laden wegen einer ungültigen Verknüpfung im Plugin-Ordner gescheitert
+  /// ist (E42, #437): Dann zeigt die App den Zustand „Problem“ mit [fehler].
+  final bool verknuepfungsFehler;
 
   bool get ladbar => fehler == null;
 
@@ -107,11 +112,16 @@ Future<List<PluginEintrag>> pluginsFinden(Directory ordner, {Set<int> angeboten 
         ergebnis.add(fehler('Der Kurzname gehört schon zum Plugin im Ordner „$vorher“.'));
         continue;
       }
-      if (!File(p.join(pfad, beschreibung.programm)).existsSync()) {
+      final programmPfad = p.join(pfad, beschreibung.programm);
+      if (FileSystemEntity.typeSync(programmPfad, followLinks: false) == FileSystemEntityType.notFound) {
         ergebnis.add(fehler('Das Programm, das „programm“ nennt, fehlt im Plugin-Ordner.'));
         continue;
       }
       final summe = await pluginPruefsumme(Directory(pfad));
+      if (!File(programmPfad).existsSync()) {
+        ergebnis.add(fehler('Das Programm, das „programm“ nennt, fehlt im Plugin-Ordner.'));
+        continue;
+      }
       kurznamen[beschreibung.kurzname] = name;
       final urteil = schnittstelleUrteil(beschreibung.schnittstelle, angeboten: angeboten);
       ergebnis.add(PluginEintrag(
@@ -124,6 +134,8 @@ Future<List<PluginEintrag>> pluginsFinden(Directory ordner, {Set<int> angeboten 
             : schnittstelleGrund(urteil, beschreibung.schnittstelle, angeboten: angeboten),
         unpassend: urteil == SchnittstellenUrteil.passt ? null : urteil,
       ));
+    } on PluginVerknuepfungsFehler catch (e) {
+      ergebnis.add(PluginEintrag(ordner: name, pfad: pfad, fehler: e.grund, verknuepfungsFehler: true));
     } on PluginFehler catch (e) {
       ergebnis.add(fehler(e.grund));
     } on FileSystemException catch (e) {
@@ -271,6 +283,22 @@ class Plugins {
     final summe = e.pruefsumme;
     if (!e.ladbar || b == null || summe == null) {
       throw StateError('Über ein Plugin, das nicht lädt, wird nicht entschieden.');
+    }
+    if (zugestimmt) {
+      // Unmittelbar bei der Zustimmung noch einmal prüfen (E42, #437): Zwischen
+      // dem Laden und dem Klick auf „Zustimmen“ kann eine Verknüpfung oder
+      // Datei geändert worden sein.
+      final String aktuell;
+      try {
+        aktuell = await pluginPruefsumme(Directory(e.pfad));
+      } on FileSystemException catch (x) {
+        throw PluginFehler('Die Dateien des Plugins lassen sich nicht lesen (${x.runtimeType}).');
+      }
+      if (aktuell != summe) {
+        throw const PluginFehler(
+          'Die Dateien oder Verknüpfungen des Plugins haben sich geändert; moocp prüft das Plugin neu.',
+        );
+      }
     }
     // Die Werkzeugliste gehört zum Stand, dem zugestimmt war: Wer demselben
     // Stand noch einmal zustimmt (etwa mit anderen Profilen), behält sie, jede

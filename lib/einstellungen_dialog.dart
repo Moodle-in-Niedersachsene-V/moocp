@@ -685,7 +685,12 @@ Future<void> pluginSchritt(
     // Ohne Antwort (nicht möglich: der Dialog kennt nur seine zwei Knöpfe)
     // bleibt es bei „noch nicht entschieden“.
     if (antwort == null) continue;
-    await plugins.entscheiden(stand.eintrag, zugestimmt: antwort.zugestimmt, profile: antwort.profile);
+    try {
+      await plugins.entscheiden(stand.eintrag, zugestimmt: antwort.zugestimmt, profile: antwort.profile);
+    } on PluginFehler {
+      // Das Plugin hat sich inzwischen geändert oder enthält eine ungültige
+      // Verknüpfung; die Zustimmung wird nicht gespeichert.
+    }
   }
 }
 
@@ -977,7 +982,14 @@ class _PluginsDialogState extends State<PluginsDialog> {
       ),
     );
     if (antwort == null) return;
-    await widget.plugins.entscheiden(stand.eintrag, zugestimmt: antwort.zugestimmt, profile: antwort.profile);
+    try {
+      await widget.plugins.entscheiden(stand.eintrag, zugestimmt: antwort.zugestimmt, profile: antwort.profile);
+    } on PluginFehler catch (f) {
+      widget.laufende?.zustandSetzen(
+        stand.eintrag,
+        PluginZustandsmeldung(art: PluginZustandsart.problem, text: f.grund),
+      );
+    }
     if (mounted) setState(() {});
   }
 

@@ -43,11 +43,19 @@ Profil _profil() => Profil(
   port: 19999,
 );
 
-Future<Plugins> _pluginsMit(Directory tmp, PluginEintrag eintrag) async {
+Future<(PluginEintrag, Plugins)> _pluginsMit(
+  Directory tmp, {
+  String ordner = 'beispiel',
+  List<String> updateQuellen = const ['beispiel-org/beispiel-plugin', 'zweite-org/alt'],
+}) async {
+  final pluginOrdner = Directory('${tmp.path}/$ordner')..createSync(recursive: true);
+  File('${pluginOrdner.path}/plugin.json').writeAsStringSync('{}');
+  final summe = await pluginPruefsumme(pluginOrdner);
+  final eintrag = _eintrag(ordner: ordner, pfad: pluginOrdner.path, pruefsumme: summe, updateQuellen: updateQuellen);
   final einstellungen = await Einstellungen.laden(datei: File('${tmp.path}/einstellungen.json'));
   final plugins = Plugins(einstellungen, Protokoll(), [eintrag]);
   await plugins.entscheiden(eintrag, zugestimmt: true, profile: {'standard'});
-  return plugins;
+  return (eintrag, plugins);
 }
 
 void main() {
@@ -63,8 +71,7 @@ void main() {
     });
 
     testWidgets('zeigt in_ordnung, hinweis, problem und markiert nach bis als abgelaufen', (tester) async {
-      final eintrag = _eintrag();
-      final plugins = (await tester.runAsync(() => _pluginsMit(tmp, eintrag)))!;
+      final (_, plugins) = (await tester.runAsync(() => _pluginsMit(tmp)))!;
       final laufende = LaufendePlugins(Protokoll());
       final bis = DateTime(2026, 12, 15, 15, 30);
 
@@ -102,8 +109,7 @@ void main() {
     });
 
     testWidgets('Klick auf Problem öffnet Bericht mit Kopieren und Issue-Tracker-Link', (tester) async {
-      final eintrag = _eintrag();
-      final plugins = (await tester.runAsync(() => _pluginsMit(tmp, eintrag)))!;
+      final (_, plugins) = (await tester.runAsync(() => _pluginsMit(tmp)))!;
       final laufende = LaufendePlugins(Protokoll());
       laufende.zustaende.melden(
         'beispiel',
@@ -153,8 +159,7 @@ void main() {
     testWidgets('Problem-Bericht ohne Update-Quellen zeigt keinen Issue-Tracker-Link (auch bei App-seitigem Problem)', (
       tester,
     ) async {
-      final eintrag = _eintrag(updateQuellen: const []);
-      final plugins = (await tester.runAsync(() => _pluginsMit(tmp, eintrag)))!;
+      final (eintrag, plugins) = (await tester.runAsync(() => _pluginsMit(tmp, updateQuellen: const [])))!;
       final laufende = LaufendePlugins(Protokoll());
       laufende.zustandSetzen(
         eintrag,
@@ -185,11 +190,7 @@ void main() {
     });
 
     testWidgets('zeigt nach Ausfall den Zustand und den Knopf „Neu starten“', (tester) async {
-      final pluginOrdner = Directory('${tmp.path}/beispiel')..createSync();
-      File('${pluginOrdner.path}/plugin.json').writeAsStringSync('{}');
-      final summe = (await tester.runAsync(() => pluginPruefsumme(pluginOrdner)))!;
-      final eintrag = _eintrag(pfad: pluginOrdner.path, pruefsumme: summe);
-      final plugins = (await tester.runAsync(() => _pluginsMit(tmp, eintrag)))!;
+      final (eintrag, plugins) = (await tester.runAsync(() => _pluginsMit(tmp)))!;
       var starts = 0;
       final laufende = LaufendePlugins(
         Protokoll(),

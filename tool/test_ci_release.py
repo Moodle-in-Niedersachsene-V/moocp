@@ -39,6 +39,8 @@ class FakeGitHub:
         self.commands = []
         # Commit -> Liste der Check-Runs; fehlt der Commit, sind beide Prüfungen grün.
         self.check_runs = {}
+        self.pulls = []      # {'number', 'merged_at', 'merge_commit_sha', 'labels'}
+        self.files = {}      # PR-Nummer -> geänderte Pfade
 
     def add_nightly(self, tag, sha, release=True):
         self.tags[tag] = sha
@@ -96,8 +98,27 @@ class FakeGitHub:
             missing()
         if path.startswith('compare/'):
             pair = tuple(path.removeprefix('compare/').split('?')[0].split('...'))
-            return json.dumps(self.compare.get(pair, {'status': 'diverged', 'ahead_by': 1, 'behind_by': 1}))
+            answer = dict(self.compare.get(pair, {'status': 'diverged', 'ahead_by': 1, 'behind_by': 1}))
+            page = int(path.split('&page=')[1]) if '&page=' in path else 1
+            commits = answer.get('commits', [])
+            answer['commits'] = commits[(page - 1) * 100:page * 100]
+            return json.dumps(answer)
+        if path.startswith('pulls?'):
+            page = int(path.split('&page=')[1]) if '&page=' in path else 1
+            return json.dumps(self.pulls[(page - 1) * 100:page * 100])
+        if path.startswith('pulls/') and '/files' in path:
+            number = int(path.split('/')[1])
+            return json.dumps([name if isinstance(name, dict) else {'filename': name}
+                               for name in self.files.get(number, [])])
         raise AssertionError(path)
+
+
+# Kern-Dateien wie in .github/CODEOWNERS: Datei, Ordner, Muster.
+CODEOWNERS = '''# Kern
+/lib/moodle/sperrliste.dart   @a @b
+/lib/update/                  @a @b
+/skills/*/KERN.md             @a @b
+'''
 
 
 def env(**values):
@@ -117,13 +138,17 @@ class PlanTest(unittest.TestCase):
         self.addCleanup(self.dir.cleanup)
         self.pubspec = Path(self.dir.name) / 'pubspec.yaml'
         self.write_pubspec('0.13.0+1')
+        self.codeowners = Path(self.dir.name) / 'CODEOWNERS'
+        self.codeowners.write_text(CODEOWNERS, encoding='utf-8')
+        # Frühere Nightlies liegen auf OLD_SHA, main ist weiter.
+        self.github.compare[(OLD_SHA, MAIN_SHA)] = {'status': 'ahead'}
 
     def write_pubspec(self, version):
         self.pubspec.write_text(f'name: moocp\nversion: {version}\nenvironment:\n  sdk: ^3.14.0\n', encoding='utf-8')
 
     def plan(self, **values):
         date = values.pop('date', '20261124')
-        return ci_release.plan(env(**values), date, str(self.pubspec))
+        return ci_release.plan(env(**values), date, str(self.pubspec), str(self.codeowners))
 
     # --- Tag und laufende Nummer ---------------------------------------------
 
@@ -194,6 +219,65 @@ class PlanTest(unittest.TestCase):
         self.github.check_runs[MAIN_SHA] = []
         result = self.plan(publish=False)
         self.assertEqual((result['build'], result['publish']), ('true', 'false'))
+
+    # --- Kern-PRs vor der Nightly (CONTRIBUTING „Review and merge“) ----------
+
+    def merged(self, number, files, labels=(), sha=None):
+        sha = sha or f'{number:040d}'
+        self.github.pulls.append({'number': number, 'merged_at': '2026-12-01T00:00:00Z',
+                                  'merge_commit_sha': sha, 'labels': [{'name': n} for n in labels]})
+        self.github.files[number] = files
+        return sha
+
+    def since_last_nightly(self, *shas):
+        self.github.add_nightly('v0.13.0-nightly.20261120.1', OLD_SHA)
+        self.github.compare[(OLD_SHA, MAIN_SHA)] = {'status': 'ahead', 'commits': [{'sha': s} for s in shas]}
+
+    def test_core_pr_since_last_nightly_needs_post_review(self):
+        core = self.merged(21, ['lib/moodle/sperrliste.dart'])
+        folder = self.merged(22, ['lib/update/pruefen.dart'])
+        pattern = self.merged(23, ['skills/moodle/KERN.md'])
+        other = self.merged(24, ['lib/moodle/schreibvorgang.dart', 'README.md'])
+        self.since_last_nightly(core, folder, pattern, other)
+        with self.assertRaisesRegex(ci_release.ReleaseError, 'post-reviewed') as caught:
+            self.plan()
+        self.assertIn('#21, #22, #23', str(caught.exception))
+        self.assertNotIn('#24', str(caught.exception))
+        for pr in self.github.pulls:
+            pr['labels'] = [{'name': 'post-reviewed'}]
+        self.assertEqual(self.plan()['publish'], 'true')
+
+    def test_moving_a_core_file_away_counts_as_core(self):
+        moved = self.merged(25, [{'filename': 'lib/moodle/alt.dart', 'previous_filename': 'lib/moodle/sperrliste.dart'}])
+        self.since_last_nightly(moved)
+        with self.assertRaisesRegex(ci_release.ReleaseError, '#25'):
+            self.plan()
+
+    def test_without_any_nightly_every_merged_core_pr_counts(self):
+        self.github.compare[(OLD_SHA, MAIN_SHA)] = {'status': 'ahead'}
+        self.merged(26, ['lib/update/pruefen.dart'], sha=OLD_SHA)
+        with self.assertRaisesRegex(ci_release.ReleaseError, '#26'):
+            self.plan()
+
+    def test_patterns_the_gate_cannot_read_stop_the_nightly(self):
+        for pattern in ['*.dart', '/lib/**/x.dart']:
+            self.codeowners.write_text(f'{pattern} @a\n', encoding='utf-8')
+            with self.subTest(pattern), self.assertRaisesRegex(ci_release.ReleaseError, 'versteht'):
+                self.plan()
+
+    def test_core_pr_already_in_the_last_nightly_does_not_block(self):
+        self.merged(21, ['lib/moodle/sperrliste.dart'], sha=OLD_SHA)
+        self.since_last_nightly()
+        self.assertEqual(self.plan()['publish'], 'true')
+
+    def test_a_dry_run_skips_the_core_gate(self):
+        self.since_last_nightly(self.merged(21, ['lib/moodle/sperrliste.dart']))
+        self.assertEqual(self.plan(publish=False)['publish'], 'false')
+
+    def test_without_codeowners_no_nightly_is_published(self):
+        self.codeowners.unlink()
+        with self.assertRaisesRegex(ci_release.ReleaseError, 'CODEOWNERS'):
+            self.plan()
 
     def test_pubspec_must_have_plain_version(self):
         for pubspec in ['0.13', '0.13.0-nightly.1+1', 'x']:
@@ -425,7 +509,7 @@ class PublishTest(unittest.TestCase):
         self.github.labels = ['bug', 'Nightly']
         ci_release.publish(REPO, MAIN_SHA, 'nightly', f'v{version}', version, self.notes, self.assets)
         created = [c[3] for c in self.github.commands if c[:3] == ('gh', 'label', 'create')]
-        self.assertEqual(created, ['post-reviewed'])
+        self.assertEqual(created, ['post-reviewed', 'kern'])
         kinds = [c[:3] for c in self.github.commands]
         self.assertLess(kinds.index(('gh', 'label', 'create')), kinds.index(('gh', 'release', 'create')))
 
@@ -444,6 +528,8 @@ class CommandLineTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp, patch.object(ci_release, 'run', side_effect=github), \
                 contextlib.chdir(temp):
             Path('pubspec.yaml').write_text('version: 0.13.0+1\n', encoding='utf-8')
+            Path('.github').mkdir()
+            Path('.github/CODEOWNERS').write_text(CODEOWNERS, encoding='utf-8')
             output = Path(temp) / 'out'
             with patch.dict(os.environ, {'GITHUB_OUTPUT': str(output)}), \
                     contextlib.redirect_stdout(io.StringIO()):
@@ -458,6 +544,27 @@ class CommandLineTest(unittest.TestCase):
                 self.assertEqual(ci_release.main(['plan', '--event', 'workflow_dispatch', '--ref', 'refs/heads/main',
                                                   '--sha', MAIN_SHA, '--repo', REPO, '--channel', 'stable']), 1)
             self.assertIn('::error::', stdout.getvalue())
+
+    def test_core_label_marks_only_prs_that_touch_core_files(self):
+        github = FakeGitHub()
+        github.files = {31: ['lib/update/pruefen.dart'], 32: ['README.md']}
+        posted = []
+
+        def fake(*args):
+            if args[:4] == ('gh', 'api', '--method', 'POST'):
+                posted.append(args)
+                return '[]'
+            return github(*args)
+
+        with tempfile.TemporaryDirectory() as temp, patch.object(ci_release, 'run', side_effect=fake), \
+                contextlib.chdir(temp), contextlib.redirect_stdout(io.StringIO()):
+            Path('.github').mkdir()
+            Path('.github/CODEOWNERS').write_text(CODEOWNERS, encoding='utf-8')
+            self.assertEqual(ci_release.main(['core-label', '--repo', REPO, '--pr', '31']), 0)
+            self.assertEqual(ci_release.main(['core-label', '--repo', REPO, '--pr', '32']), 0)
+        self.assertEqual([a[4] for a in posted], [f'repos/{REPO}/issues/31/labels'])
+        self.assertIn('labels[]=kern', posted[0])
+        self.assertIn('kern', github.labels)
 
 
 if __name__ == '__main__':

@@ -309,7 +309,9 @@ class FormularGelesen {
     if (mehrdeutigeAuswahl.isNotEmpty) {
       b.writeln(
         'Befund: Auswahlfeld mit mehrdeutigem Anzeigetext (mehrere Optionen mit '
-        'gleichem Namen, einstellungen.json zeigt nur den Text; aendern bricht ab): '
+        'gleichem Namen, einstellungen.json zeigt nur den Text; andere Felder lassen '
+        'sich mit aendern normal ändern, bei einer Änderung dieses Felds per '
+        'Anzeigetext bricht aendern ab und nennt die möglichen Werte): '
         '${mehrdeutigeAuswahl.join(", ")}',
       );
     }

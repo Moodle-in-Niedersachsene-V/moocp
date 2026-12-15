@@ -36,7 +36,7 @@ Abschnitt 4 [id 1547] „Kachel 4"
   Werkzeuge brauchen (`abschnitt_id`, `ziel_abschnitt_id`,
   `nach_abschnitt_id`). Die Nummer ändert sich beim Verschieben, die id nie.
 - **Typen** stehen intern (`assign`, `page`, `label`, `folder`, `resource`,
-  `url`, `quiz` …). Übersetze sie für den Nutzer: „Aufgabe", „Textseite",
+  `url`, `quiz` …). Übersetze sie für den Nutzer: „Aktivität Aufgabe", „Textseite",
   „Textfeld", „Verzeichnis", „Datei", „Link", „Test".
 - **Ein Unterabschnitt steht zweimal da**: als Aktivität `subsection` mit
   cmid, und eingerückt darunter als eigener Abschnitt mit id. Die cmid braucht

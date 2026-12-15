@@ -77,4 +77,12 @@ void main() {
     expect(moodle.gespeichertMitStatus, hasLength(1));
     expect(eintrag.versionen, hasLength(2));
   });
+
+  test('Geänderter Fragetext mit abschließendem Zeilenumbruch meldet verified: true', () async {
+    File(p.join(ordner, 'questiontext.html')).writeAsStringSync('<p>Neuer Text.</p>\n');
+    final bericht = await aendern(zugang, freigaben, ordner: ordner, arbeitsordner: ao.path);
+    expect(bericht, contains('Gespeichert'));
+    expect(bericht, contains('verified: true'));
+    expect(eintrag.neueste.questiontext, '<p>Neuer Text.</p>');
+  });
 }

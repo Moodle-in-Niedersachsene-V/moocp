@@ -268,7 +268,8 @@ typedef ElementRahmen = ({String datei, bool abgeschottet, String markup});
 /// Die Rahmen im Text eines Editorfelds, die eine Elementdatei einbinden.
 /// Abgeschottet heißt: `sandbox` mit genau `allow-scripts` -- jedes weitere
 /// Recht (allow-same-origin, allow-top-navigation …) höbe die Abschottung
-/// ganz oder teilweise auf.
+/// ganz oder teilweise auf -- und weder `allow` noch `allowfullscreen`, die
+/// dem Rahmen Vollbild, Zwischenablage oder Geräte freigeben.
 List<ElementRahmen> elementRahmen(String html) {
   if (!html.toLowerCase().contains('<iframe')) return const [];
   return [
@@ -277,7 +278,9 @@ List<ElementRahmen> elementRahmen(String html) {
         (
           datei: datei,
           abgeschottet: (e.attributes['sandbox'] ?? '-').trim().split(RegExp(r'\s+')).toSet().join(' ') ==
-              'allow-scripts',
+                  'allow-scripts' &&
+              !e.attributes.containsKey('allow') &&
+              !e.attributes.containsKey('allowfullscreen'),
           markup: e.outerHtml,
         )
   ];
@@ -337,7 +340,8 @@ void skripteImTextPruefen(Map<String, String> felder,
     final offen = [for (final r in rahmen) if (!r.abgeschottet) r.markup];
     final altOffen = [for (final r in elementRahmen(alt[e.key] ?? '')) if (!r.abgeschottet) r.markup];
     for (final m in _dazu(offen, altOffen)) {
-      fehler.add('${e.key}.html: Rahmen ohne sandbox="allow-scripts": ${kurz(m, 80)}');
+      fehler.add('${e.key}.html: Rahmen nicht abgeschottet (nur sandbox="allow-scripts", ohne allow und '
+          'allowfullscreen): ${kurz(m, 80)}');
     }
   }
   if (fehler.isEmpty) return;

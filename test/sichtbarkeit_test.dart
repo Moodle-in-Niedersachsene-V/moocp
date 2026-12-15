@@ -28,6 +28,14 @@ class _Kurs extends MoodleZugang {
 
   /// Wert von `allowstealth` im Kursstatus; null: der Status nennt es nicht.
   bool? allowstealth;
+
+  /// Verhalten von `cm_show` in einem verborgenen Abschnitt: null = normal sichtbar,
+  /// sonst der resultierende Zustand (z. B. stealth oder weiter verborgen).
+  _Cm? cmShowInVerborgenemAbschnitt;
+
+  /// Optionaler Unterabschnitt (id 2, in Abschnitt 1); Aktivität 13 liegt darin.
+  bool mitUnterabschnitt = false;
+  bool unterabschnittSichtbar = true;
   final aktionen = <String>[];
   final _vorher = <int, _Cm>{};
 
@@ -47,11 +55,27 @@ class _Kurs extends MoodleZugang {
                 'visible': e.value.visible ? 1 : 0,
                 'stealth': e.value.stealth,
                 if (allowstealth != null) 'allowstealth': allowstealth,
-                'sectionid': 1,
+                'sectionid': e.key == 13 ? 2 : 1,
               },
           ],
           'section': [
-            {'id': 1, 'number': 1, 'title': 'ZZ Abschnitt', 'visible': abschnittSichtbar, 'cmlist': cms.keys.toList()},
+            {
+              'id': 1,
+              'number': 1,
+              'title': 'ZZ Abschnitt',
+              'visible': abschnittSichtbar,
+              'cmlist': [for (final k in cms.keys) if (k != 13) k],
+            },
+            if (mitUnterabschnitt)
+              {
+                'id': 2,
+                'number': 2,
+                'title': 'ZZ Unterabschnitt',
+                'visible': unterabschnittSichtbar,
+                'component': 'mod_subsection',
+                'parentsectionid': 1,
+                'cmlist': [if (cms.containsKey(13)) 13],
+              },
           ],
         };
       case 'core_courseformat_update_course':
@@ -65,7 +89,10 @@ class _Kurs extends MoodleZugang {
             }
           case 'cm_show':
             for (final i in ids) {
-              cms[i] = (visible: true, stealth: false);
+              final inVerborgenem = !abschnittSichtbar || (i == 13 && !unterabschnittSichtbar);
+              cms[i] = inVerborgenem && cmShowInVerborgenemAbschnitt != null
+                  ? cmShowInVerborgenemAbschnitt!
+                  : (visible: true, stealth: false);
             }
           case 'cm_stealth':
             if (!stealthErlaubt) throw MoodleFehler('Diese Aktion ist auf der Instanz ausgeschaltet.');
@@ -233,6 +260,69 @@ void main() {
       expect(r, contains('Nicht geändert'));
       expect(moodle.aktionen, isEmpty);
       expect(moodle.ohneLinkVorherVerborgen, isEmpty);
+    });
+
+    test('sichtbar: true in einem verborgenen Abschnitt nennt den Grund (ohne Link, verified: false)', () async {
+      moodle.abschnittSichtbar = false;
+      moodle.cms[11] = (visible: false, stealth: false);
+      moodle.cmShowInVerborgenemAbschnitt = (visible: true, stealth: true);
+
+      final da = await setzen(sichtbar: true);
+      expect(da, contains('VERFÜGBAR OHNE LINK'));
+      expect(da, contains('verified: false'));
+      expect(da, contains('Abschnitt „ZZ Abschnitt" (id 1) ist verborgen'));
+      expect(da, contains('ohne Link verfügbar'));
+      expect(gefragt.single.punkte.join(' '), contains('Abschnitt „ZZ Abschnitt" ist verborgen'));
+    });
+
+    test('sichtbar: true in einem verborgenen Abschnitt nennt den Grund (bleibt verborgen, verified: false)', () async {
+      moodle.abschnittSichtbar = false;
+      moodle.cms[11] = (visible: false, stealth: false);
+      moodle.cmShowInVerborgenemAbschnitt = (visible: false, stealth: false);
+
+      final da = await setzen(sichtbar: true);
+      expect(da, contains('verborgen'));
+      expect(da, contains('verified: false'));
+      expect(da, contains('Abschnitt „ZZ Abschnitt" (id 1) ist verborgen'));
+      expect(da, contains('bleibt die Aktivität für Lernende verborgen'));
+    });
+
+    test('sichtbar: true in einem Unterabschnitt eines verborgenen Abschnitts nennt den verborgenen Eltern-Abschnitt',
+        () async {
+      moodle.mitUnterabschnitt = true;
+      moodle.abschnittSichtbar = false;
+      moodle.unterabschnittSichtbar = true;
+      moodle.cms[13] = (visible: false, stealth: false);
+      moodle.namen[13] = 'ZZ Unterseite';
+      moodle.cmShowInVerborgenemAbschnitt = (visible: true, stealth: true);
+
+      final da = await setzen(cmid: 13, sichtbar: true);
+      expect(da, contains('verified: false'));
+      expect(da, contains('Abschnitt „ZZ Abschnitt" (id 1) ist verborgen'));
+    });
+
+    test('sichtbar: true in einem verborgenen Unterabschnitt nennt den Unterabschnitt', () async {
+      moodle.mitUnterabschnitt = true;
+      moodle.abschnittSichtbar = true;
+      moodle.unterabschnittSichtbar = false;
+      moodle.cms[13] = (visible: false, stealth: false);
+      moodle.namen[13] = 'ZZ Unterseite';
+      moodle.cmShowInVerborgenemAbschnitt = (visible: true, stealth: true);
+
+      final da = await setzen(cmid: 13, sichtbar: true);
+      expect(da, contains('verified: false'));
+      expect(da, contains('Unterabschnitt „ZZ Unterabschnitt" (id 2) ist verborgen'));
+    });
+
+    test('ohne_link: true in einem verborgenen Abschnitt liefert verified: true ohne Verborgener-Abschnitt-Grund',
+        () async {
+      moodle.abschnittSichtbar = false;
+      moodle.cms[11] = (visible: false, stealth: false);
+
+      final da = await setzen(sichtbar: true, ohneLink: true);
+      expect(da, contains('VERFÜGBAR OHNE LINK'));
+      expect(da, contains('verified: true'));
+      expect(da, isNot(contains('Grund:')));
     });
   });
 

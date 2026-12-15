@@ -120,6 +120,20 @@ class _SpeicherOhneLoeschen extends TestFlutterSecureStoragePlatform {
       throw PlatformException(code: 'Speicher nicht erreichbar');
 }
 
+/// Ein sicherer Speicher, dessen Lesen wartet, solange der Test [warten] nicht
+/// erfüllt hat: wie ein langsamer Schlüsselbund (#284).
+class _SpeicherMitWarten extends TestFlutterSecureStoragePlatform {
+  _SpeicherMitWarten(super.data);
+  Completer<void>? warten;
+
+  @override
+  Future<String?> read({required String key, required Map<String, String> options}) async {
+    final w = warten;
+    if (w != null) await w.future;
+    return super.read(key: key, options: options);
+  }
+}
+
 /// Ein Zugang, der sich nicht ins Netz wagt: zählt die Versuche und lehnt auf
 /// Wunsch ausdrücklich ab, wie Moodle bei einem falschen Passwort.
 class _Zugang extends MoodleZugang {
@@ -154,6 +168,39 @@ class _Zugang extends MoodleZugang {
   }
 }
 
+/// Ein Zugang, dessen Versuche offen bleiben, bis der Test sie beendet: So
+/// lässt sich beobachten, was die App tut, während eine Anmeldung noch läuft
+/// (#284).
+class _OffenerZugang extends _Zugang {
+  _OffenerZugang(super.protokoll);
+
+  /// Je Versuch: erfüllt der Test ihn mit einem Fehler, endet der Versuch so.
+  final offen = <Completer<void>>[];
+
+  /// Der Benutzername je Versuch.
+  final benutzernamen = <String>[];
+
+  @override
+  Future<void> anmelden(String adresse, String benutzer, String passwort, {String? erwarteteInstanzadresse}) {
+    versuche++;
+    gesendet.add('$adresse|$passwort');
+    erwartet.add(erwarteteInstanzadresse);
+    benutzernamen.add(benutzer);
+    final c = Completer<void>();
+    offen.add(c);
+    return c.future;
+  }
+
+  void versuchAblehnen() =>
+      offen.last.completeError(MoodleAnmeldungAbgelehnt('Anmeldung fehlgeschlagen. Benutzername oder Passwort prüfen.'));
+
+  void versuchUnerreichbar() => offen.last.completeError(MoodleNichtErreichbar('Moodle ist nicht erreichbar.'));
+
+  /// Weder angemeldet noch abgelehnt noch „nicht erreichbar“, etwa wenn die
+  /// Antwort nach dem Passwort verloren geht.
+  void versuchUnklar() => offen.last.completeError(MoodleFehler('Anmeldung fehlgeschlagen: Antwort nicht lesbar.'));
+}
+
 Profil _profil(String kennung, String name, String mcp, int port, {Bestaetigungen stufe = Bestaetigungen.mittel}) =>
     Profil(
       kennung: kennung,
@@ -164,9 +211,10 @@ Profil _profil(String kennung, String name, String mcp, int port, {Bestaetigunge
       bestaetigungen: stufe,
     );
 
-Instanz _instanz(Einstellungen e, Protokoll protokoll, Profil profil, {bool ablehnen = false, bool unerreichbar = false}) {
+Instanz _instanz(Einstellungen e, Protokoll protokoll, Profil profil,
+    {bool ablehnen = false, bool unerreichbar = false, _Zugang Function(Protokoll ansicht)? zugangErstellen}) {
   final ansicht = protokoll.fuer(profil.name);
-  final zugang = _Zugang(ansicht, ablehnen: ablehnen, unerreichbar: unerreichbar);
+  final zugang = zugangErstellen?.call(ansicht) ?? _Zugang(ansicht, ablehnen: ablehnen, unerreichbar: unerreichbar);
   final freigaben = Freigaben(ansicht, stufe: profil.bestaetigungen);
   return Instanz(zugang, freigaben, McpDienst(e, zugang, ansicht, freigaben, 'arbeitsordner', profil: profil));
 }
@@ -295,6 +343,7 @@ void main() {
     LaufendePlugins? laufende,
     double breite = 2000,
     WerkzeuglisteOrt? liste,
+    Map<int, _Zugang Function(Protokoll ansicht)> zugaenge = const {},
   }) async {
     tester.view.physicalSize = Size(breite, 1200);
     tester.view.devicePixelRatio = 1.0;
@@ -303,7 +352,8 @@ void main() {
     final protokoll = Protokoll();
     final instanzen = [
       for (var i = 0; i < einstellungen.profile.length; i++)
-        _instanz(einstellungen, protokoll, einstellungen.profile[i], ablehnen: i < ablehnen.length && ablehnen[i], unerreichbar: unerreichbar),
+        _instanz(einstellungen, protokoll, einstellungen.profile[i],
+            ablehnen: i < ablehnen.length && ablehnen[i], unerreichbar: unerreichbar, zugangErstellen: zugaenge[i]),
     ];
     await tester.pumpWidget(MoocpApp(
       einstellungen,
@@ -624,6 +674,250 @@ void main() {
       await wechseln('Moodle (moodle)');
       await wechseln('Moodle Test (moodle-test)');
       expect((a.instanzen[1].moodle as _Zugang).versuche, 1, reason: 'jeder Wechsel wäre ein weiterer Fehlversuch');
+    });
+  });
+
+  group('Gespeicherte Passwörter: Profilwechsel während der Start-Anmeldung, „nicht erreichbar“, Neuanmeldung (#284)', () {
+    const sicher = FlutterSecureStorage();
+
+    /// Gespeicherte Anmeldedaten des Profils [kennung] zu seiner eigenen
+    /// Instanzadresse ([_profil]).
+    void speicher(String kennung, {String passwort = 'geheim'}) {
+      final suffix = kennung == Profil.standardKennung ? '' : '.$kennung';
+      // ignore: invalid_use_of_visible_for_testing_member
+      SharedPreferences.setMockInitialValues({
+        'anmeldung.merken$suffix': true,
+        'anmeldung.instanzbenutzer$suffix': 'e.mustermann',
+        'anmeldung.instanzadresse$suffix':
+            'https://${kennung == Profil.standardKennung ? 'moodle' : 'moodle-test'}.schule.example',
+      });
+      // ignore: invalid_use_of_visible_for_testing_member
+      FlutterSecureStorage.setMockInitialValues({'anmeldung.passwort$suffix': passwort});
+    }
+
+    Future<void> wechseln(WidgetTester tester, String eintrag) async {
+      await tester.tap(find.byType(DropdownButtonFormField<int>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(eintrag).last);
+      await tester.pumpAndSettle();
+    }
+
+    TextField feld(WidgetTester tester, String beschriftung) =>
+        tester.widget<TextField>(find.widgetWithText(TextField, beschriftung));
+
+    Checkbox haken(WidgetTester tester) => tester.widget<Checkbox>(
+        find.descendant(of: find.widgetWithText(InkWell, 'Anmeldedaten speichern'), matching: find.byType(Checkbox)));
+
+    _OffenerZugang offen(Protokoll ansicht) => _OffenerZugang(ansicht);
+
+    testWidgets('Wechsel, während der Start das Profil anmeldet: lehnt Moodle ab, kein zweiter Versuch (4)', (tester) async {
+      speicher('k2', passwort: 'veraltet');
+      final a = await starten(tester, [standard, test], zugaenge: {1: offen});
+      final z = a.instanzen[1].moodle as _OffenerZugang;
+      expect(z.versuche, 1, reason: 'der Start meldet das Profil im Hintergrund an, der Versuch läuft noch');
+
+      await wechseln(tester, 'Moodle Test (moodle-test)');
+      z.versuchAblehnen();
+      await tester.pumpAndSettle();
+
+      expect(z.versuche, 1, reason: 'dasselbe abgelehnte Passwort wäre ein zweiter Fehlversuch (E7)');
+      expect(await sicher.read(key: 'anmeldung.passwort.k2'), isNull, reason: 'abgelehnt: verworfen');
+      expect(feld(tester, 'Passwort').controller!.text, isEmpty);
+    });
+
+    testWidgets('Wechsel, während der Start das Profil anmeldet: lässt sich das abgelehnte Passwort nicht löschen, kein zweiter Versuch (4)',
+        (tester) async {
+      speicher('k2', passwort: 'veraltet');
+      FlutterSecureStoragePlatform.instance = _SpeicherOhneLoeschen({'anmeldung.passwort.k2': 'veraltet'});
+      final a = await starten(tester, [standard, test], zugaenge: {1: offen});
+      final z = a.instanzen[1].moodle as _OffenerZugang;
+
+      await wechseln(tester, 'Moodle Test (moodle-test)');
+      z.versuchAblehnen();
+      await tester.pumpAndSettle();
+
+      expect(z.versuche, 1, reason: 'die App weiß, dass Moodle es eben abgelehnt hat, auch wenn es noch gespeichert ist');
+      expect(feld(tester, 'Passwort').controller!.text, isEmpty, reason: 'das abgelehnte Passwort steht nicht wieder im Feld');
+    });
+
+    testWidgets('Wechsel, während der Start das Profil anmeldet: bis dahin nimmt das Formular dieses Profils nichts an (4/7)',
+        (tester) async {
+      speicher('k2');
+      final a = await starten(tester, [standard, test], zugaenge: {1: offen});
+      final z = a.instanzen[1].moodle as _OffenerZugang;
+
+      await wechseln(tester, 'Moodle Test (moodle-test)');
+      expect(feld(tester, 'Benutzername').enabled, isFalse);
+      expect(feld(tester, 'Passwort').enabled, isFalse, reason: 'auch Enter meldet nicht an');
+      expect(feld(tester, 'Moodle-Adresse').enabled, isFalse);
+      expect(haken(tester).onChanged, isNull);
+
+      z.versuchUnerreichbar();
+      await tester.pumpAndSettle();
+      // Nach dem Versuch vom Start meldet der Wechsel selbst an (Moodle war
+      // nicht erreichbar); ist auch er vorbei, ist das Formular wieder frei.
+      z.versuchUnerreichbar();
+      await tester.pumpAndSettle();
+      expect(feld(tester, 'Passwort').enabled, isTrue);
+      expect(haken(tester).onChanged, isNotNull);
+    });
+
+    testWidgets('nach dem Wählen nimmt das Formular nichts an, bis die gespeicherten Daten übernommen sind (4/7)', (tester) async {
+      speicher('k2');
+      final langsam = _SpeicherMitWarten({'anmeldung.passwort.k2': 'geheim'});
+      FlutterSecureStoragePlatform.instance = langsam;
+      await starten(tester, [standard, test]);
+
+      // Der Schlüsselbund antwortet langsam. Freigegeben wird auch, wenn eine
+      // Erwartung scheitert: Sonst bliebe die Speicherschlange des Profils
+      // für die folgenden Tests stehen (Anmeldedaten._nacheinander).
+      final warten = langsam.warten = Completer<void>();
+      try {
+        await wechseln(tester, 'Moodle Test (moodle-test)');
+        expect(feld(tester, 'Benutzername').enabled, isFalse);
+        expect(feld(tester, 'Passwort').enabled, isFalse);
+        expect(haken(tester).onChanged, isNull);
+      } finally {
+        warten.complete();
+        await tester.pumpAndSettle();
+      }
+      expect(feld(tester, 'Passwort').enabled, isTrue);
+      expect(haken(tester).onChanged, isNotNull);
+      expect(feld(tester, 'Benutzername').controller!.text, 'e.mustermann');
+    });
+
+    testWidgets('Wechsel, während der Start das Profil anmeldet: der Versuch danach sendet nur das Gespeicherte, nie die Felder (7)',
+        (tester) async {
+      speicher('k2');
+      final a = await starten(tester, [standard, test], zugaenge: {1: offen});
+      final z = a.instanzen[1].moodle as _OffenerZugang;
+
+      await wechseln(tester, 'Moodle Test (moodle-test)');
+      // Was in die Felder kommt, etwa die Zugangsdaten einer anderen Schule,
+      // gehört nicht zu diesem Profil: während des Wartens und noch beim
+      // Übernehmen der geladenen Daten.
+      final benutzer = feld(tester, 'Benutzername').controller!;
+      final passwort = feld(tester, 'Passwort').controller!;
+      benutzer.text = 'andere.schule';
+      passwort.text = 'anderes-passwort';
+      passwort.addListener(() {
+        if (passwort.text == 'geheim') benutzer.text = 'andere.schule';
+      });
+      z.versuchUnerreichbar();
+      await tester.pumpAndSettle();
+
+      expect(z.versuche, 2, reason: 'nach „nicht erreichbar“ versucht es der Wechsel noch einmal');
+      expect(benutzer.text, 'andere.schule', reason: 'das Feld ist beim Senden wirklich ein anderes');
+      expect(z.gesendet.last, 'https://moodle-test.schule.example|geheim');
+      expect(z.benutzernamen.last, 'e.mustermann');
+      expect(z.erwartet.last, 'https://moodle-test.schule.example', reason: 'nur an die gespeicherte Instanzadresse (E40)');
+    });
+
+    testWidgets('nach „nicht erreichbar“ „Anmelden“ mit dem unveränderten gespeicherten Passwort: abgelehnt, verworfen (5)',
+        (tester) async {
+      speicher(Profil.standardKennung);
+      final a = await starten(tester, [standard], zugaenge: {0: offen});
+      final z = a.instanzen[0].moodle as _OffenerZugang;
+      expect(z.versuche, 1, reason: 'der Start meldet mit dem gespeicherten Passwort an');
+      z.versuchUnerreichbar();
+      await tester.pumpAndSettle();
+      expect(feld(tester, 'Passwort').controller!.text, 'geheim', reason: 'nicht erreichbar: das Passwort bleibt im Feld');
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Anmelden'));
+      await tester.pumpAndSettle();
+      z.versuchAblehnen();
+      await tester.pumpAndSettle();
+
+      expect(z.versuche, 2);
+      expect(await sicher.read(key: 'anmeldung.passwort'), isNull, reason: 'sonst versuchte der nächste Start es wieder');
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool('anmeldung.merken'), isTrue, reason: 'Haken und Benutzername bleiben');
+      expect(prefs.getString('anmeldung.instanzbenutzer'), 'e.mustermann');
+      expect(a.protokoll.eintraege.map((e) => e.text).join('\n'), contains('Gespeichertes Passwort verworfen'));
+    });
+
+    testWidgets('nach „nicht erreichbar“ ein selbst getipptes Passwort: abgelehnt, das gespeicherte bleibt (5, Gegenprobe)',
+        (tester) async {
+      speicher(Profil.standardKennung);
+      final a = await starten(tester, [standard], zugaenge: {0: offen});
+      final z = a.instanzen[0].moodle as _OffenerZugang;
+      z.versuchUnerreichbar();
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.widgetWithText(TextField, 'Passwort'), 'vertippt');
+      await tester.tap(find.widgetWithText(FilledButton, 'Anmelden'));
+      await tester.pumpAndSettle();
+      z.versuchAblehnen();
+      await tester.pumpAndSettle();
+
+      expect(z.gesendet.last, 'https://moodle.schule.example|vertippt');
+      expect(await sicher.read(key: 'anmeldung.passwort'), 'geheim');
+    });
+
+    testWidgets('endet der Startversuch ohne klaren Ausgang, meldet ein Wechsel nicht von selbst noch einmal an (4)', (tester) async {
+      speicher('k2');
+      final a = await starten(tester, [standard, test], zugaenge: {1: offen});
+      final z = a.instanzen[1].moodle as _OffenerZugang;
+      z.versuchUnklar();
+      await tester.pumpAndSettle();
+
+      await wechseln(tester, 'Moodle Test (moodle-test)');
+      expect(z.versuche, 1, reason: 'nur nach „nicht erreichbar“ versucht es ein Wechsel noch einmal');
+      expect(feld(tester, 'Passwort').controller!.text, 'geheim', reason: '„Anmelden“ bleibt möglich');
+    });
+
+    testWidgets('endet „Anmelden“ mit dem gespeicherten Passwort ohne klaren Ausgang, meldet ein Wechsel zurück nicht von selbst an (4)',
+        (tester) async {
+      speicher(Profil.standardKennung);
+      final a = await starten(tester, [standard, test], zugaenge: {0: offen});
+      final z = a.instanzen[0].moodle as _OffenerZugang;
+      z.versuchUnerreichbar();
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Anmelden'));
+      await tester.pumpAndSettle();
+      z.versuchUnklar();
+      await tester.pumpAndSettle();
+      expect(z.versuche, 2);
+
+      await wechseln(tester, 'Moodle Test (moodle-test)');
+      await wechseln(tester, 'Moodle (moodle)');
+      expect(z.versuche, 2, reason: 'nur nach „nicht erreichbar“ versucht es ein Wechsel noch einmal');
+    });
+
+    testWidgets('nach einer abgelehnten Neuanmeldung sendet „Anmelden“ das abgelehnte gespeicherte Passwort nicht noch einmal (6)',
+        (tester) async {
+      speicher(Profil.standardKennung);
+      final a = await starten(tester, [standard], zugaenge: {0: offen});
+      final z = a.instanzen[0].moodle as _OffenerZugang;
+      z.versuchUnerreichbar();
+      await tester.pumpAndSettle();
+      expect(feld(tester, 'Passwort').controller!.text, 'geheim');
+
+      // Inzwischen lehnt Moodle die stille Neuanmeldung mit diesem Passwort ab.
+      await a.instanzen[0].moodle.neuanmeldungAbgelehnt!('e.mustermann', 'geheim', 'https://moodle.schule.example');
+      await tester.tap(find.widgetWithText(FilledButton, 'Anmelden'));
+      await tester.pumpAndSettle();
+
+      expect(z.versuche, 1, reason: 'ein zweiter Fehlversuch mit demselben Passwort (E7)');
+      expect(feld(tester, 'Passwort').controller!.text, isEmpty);
+      expect(find.text('Anmeldung fehlgeschlagen. Benutzername oder Passwort prüfen.'), findsOneWidget);
+    });
+
+    testWidgets('lehnt Moodle die stille Neuanmeldung eines Profils im Hintergrund ab, verwirft die App sein gespeichertes Passwort (6)',
+        (tester) async {
+      speicher('k2');
+      final a = await starten(tester, [standard, test]);
+      final abgelehnt = a.instanzen[1].moodle.neuanmeldungAbgelehnt;
+      expect(abgelehnt, isNotNull, reason: 'auch für das Profil, das gerade nicht sichtbar ist');
+
+      await abgelehnt!('e.mustermann', 'anderes-passwort', 'https://moodle-test.schule.example');
+      expect(await sicher.read(key: 'anmeldung.passwort.k2'), 'geheim', reason: 'inzwischen gespeichert ist ein anderes: es bleibt');
+
+      await abgelehnt('e.mustermann', 'geheim', 'https://moodle-test.schule.example');
+      expect(await sicher.read(key: 'anmeldung.passwort.k2'), isNull);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool('anmeldung.merken.k2'), isTrue);
+      expect(prefs.getString('anmeldung.instanzbenutzer.k2'), 'e.mustermann');
     });
   });
 

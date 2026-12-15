@@ -14,7 +14,8 @@
 // kein anderes Handle der App. Die Enden der App sind nicht vererbbar, und die
 // Kopien der Kind-Enden schließt die App gleich nach dem Start: Dann endet
 // das Lesen, sobald der Browser weg ist. Die Umgebung des Kindes baut
-// kindUmgebung (kindprozess.dart), nicht die der App.
+// browserUmgebungWindows aus kindUmgebung (kindprozess.dart), nicht die der
+// App.
 //
 // Das Lesen und Schreiben blockiert und läuft deshalb je in einem eigenen
 // Isolate. Dieser Teil ließ sich nur unter Windows ausführen; der Rest der
@@ -290,6 +291,18 @@ String windowsArgument(String a) {
   return b.toString();
 }
 
+/// Die Umgebung des Browsers: die aus [kindUmgebung] ([von]: Vorgabe die der
+/// App), ohne `__COMPAT_LAYER` in jeder Schreibweise. Startet ein KI-Werkzeug
+/// die App über die Brücke, erbt sie dessen `__COMPAT_LAYER=RunAsInvoker`
+/// (gemessen unter Claude Code in VS Code). Edge 158 endet mit dieser Variable
+/// nach rund 230 ms mit Code 0, bevor er die Pipe bedient; ohne sie antwortet
+/// er. Chrome stört sie nicht. Eine Kompatibilitätsschicht gehört ohnehin
+/// nicht zum Browser.
+Map<String, String> browserUmgebungWindows({Map<String, String>? von}) => {
+  for (final MapEntry(:key, :value) in kindUmgebung(von: von, windows: true).entries)
+    if (key.toUpperCase() != '__COMPAT_LAYER') key: value,
+};
+
 /// Der Umgebungsblock für CreateProcessW: `name=wert` je Eintrag, jeder mit
 /// NUL beendet, am Ende ein weiteres NUL, UTF-16, nach Namen sortiert.
 List<int> windowsUmgebungsblock(Map<String, String> umgebung) {
@@ -456,7 +469,7 @@ class WindowsBrowserStarter implements BrowserStarter {
         programm,
         ...argumente,
       ].map(windowsArgument).join(' ').toNativeUtf16();
-      final block = windowsUmgebungsblock(kindUmgebung());
+      final block = windowsUmgebungsblock(browserUmgebungWindows());
       umgebung = calloc<Uint16>(block.length);
       umgebung.asTypedList(block.length).setAll(0, block);
       programmZeiger = programm.toNativeUtf16(allocator: calloc);

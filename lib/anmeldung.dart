@@ -204,15 +204,29 @@ Future<String?> aufSsoWechseln(
 /// übrigen Profile nicht auf. Den MCP-Server startet danach der Aufrufer.
 /// Das gespeicherte Passwort geht nur an die Instanzadresse, zu der es gehört
 /// ([Anmeldedaten.instanzadresse], E40).
+///
+/// Wählt die Lehrkraft ein Profil, während diese Runde läuft, gibt es trotzdem
+/// nur einen Versuch je Profil (E7, #284): Unmittelbar vor dem Versuch fragt die
+/// Runde [beanspruchen]; ist das Profil schon vergeben (die Oberfläche meldet
+/// es selbst an), lässt sie es aus. Den laufenden Versuch reicht sie an
+/// [versuchLaeuft], damit ein Profilwechsel nur auf ihn wartet. Lehnt Moodle
+/// ab, erfährt es [abgelehnt] mit dem Passwort, auch wenn das Verwerfen im
+/// Speicher scheitert; endet der Versuch ohne klaren Ausgang (weder angemeldet
+/// noch abgelehnt noch „nicht erreichbar“), erfährt es [unklar]. Verworfen wird nur, solange noch genau das abgelehnte
+/// Paar gespeichert ist (Anmeldedaten.passwortVerwerfenWennGleich); hat die
+/// Lehrkraft inzwischen neue Anmeldedaten gespeichert, bleiben sie.
 Future<void> weitereProfileAnmelden(
   List<Instanz> instanzen, {
   required Instanz sichtbar,
   Future<Anmeldedaten> Function(Profil profil)? laden,
   Future<void> Function(Profil profil)? passwortVerwerfen,
   Future<void> Function(Instanz instanz, String adresse, String benutzer, String passwort, String? instanzadresse)? anmelden,
+  bool Function(Instanz instanz)? beanspruchen,
+  void Function(Instanz instanz, Future<void> versuch)? versuchLaeuft,
+  void Function(Instanz instanz, String passwort)? abgelehnt,
+  void Function(Instanz instanz, String passwort)? unklar,
 }) async {
   laden ??= (p) => Anmeldedaten.laden(kennung: p.kennung, adresse: p.adresse);
-  passwortVerwerfen ??= (p) => Anmeldedaten.passwortVerwerfen(kennung: p.kennung, adresse: p.adresse);
   anmelden ??= (i, adresse, benutzer, passwort, instanzadresse) =>
       i.moodle.anmelden(adresse, benutzer, passwort, erwarteteInstanzadresse: instanzadresse);
   for (final instanz in instanzen) {
@@ -242,27 +256,69 @@ Future<void> weitereProfileAnmelden(
       );
       continue;
     }
+    // Nach dem Laden und ohne await bis zum Versuch: Was hier beansprucht
+    // ist, kann die Oberfläche nicht mehr beanspruchen, und umgekehrt.
+    if (beanspruchen != null && !beanspruchen(instanz)) continue;
     protokoll.eintrag(Art.anmeldung, 'Melde mit gespeicherten Anmeldedaten an');
+    final versuch = _startversuch(
+      instanz,
+      d,
+      anmelden: anmelden,
+      passwortVerwerfen: passwortVerwerfen,
+      abgelehnt: abgelehnt,
+      unklar: unklar,
+    );
+    versuchLaeuft?.call(instanz, versuch);
+    await versuch;
+  }
+}
+
+/// Ein Versuch der Startrunde ([weitereProfileAnmelden]); endet nie mit einem
+/// Fehler.
+Future<void> _startversuch(
+  Instanz instanz,
+  Anmeldedaten d, {
+  required Future<void> Function(Instanz instanz, String adresse, String benutzer, String passwort, String? instanzadresse) anmelden,
+  required Future<void> Function(Profil profil)? passwortVerwerfen,
+  void Function(Instanz instanz, String passwort)? abgelehnt,
+  void Function(Instanz instanz, String passwort)? unklar,
+}) async {
+  final profil = instanz.dienst.profil;
+  final protokoll = instanz.dienst.protokoll;
+  try {
+    await anmelden(instanz, profil.adresse, d.benutzer!, d.passwort!, d.instanzadresse);
+  } on MoodleNichtErreichbar {
+    protokoll.eintrag(Art.fehler, 'Anmeldung beim Start: Moodle nicht erreichbar -- im Profil „Anmelden“ versucht es erneut');
+  } on MoodleAnmeldungAbgelehnt {
+    abgelehnt?.call(instanz, d.passwort!);
     try {
-      await anmelden(instanz, profil.adresse, d.benutzer!, d.passwort!, d.instanzadresse);
-    } on MoodleNichtErreichbar {
-      protokoll.eintrag(Art.fehler, 'Anmeldung beim Start: Moodle nicht erreichbar -- im Profil „Anmelden“ versucht es erneut');
-    } on MoodleAnmeldungAbgelehnt {
-      try {
+      var verworfen = true;
+      if (passwortVerwerfen != null) {
         await passwortVerwerfen(profil);
+      } else {
+        verworfen = await Anmeldedaten.passwortVerwerfenWennGleich(
+          kennung: profil.kennung,
+          adresse: profil.adresse,
+          benutzer: d.benutzer!,
+          passwort: d.passwort!,
+          instanzadresse: d.instanzadresse,
+        );
+      }
+      if (verworfen) {
         protokoll.eintrag(
           Art.anmeldung,
           'Gespeichertes Passwort verworfen: Moodle hat es abgelehnt -- kein weiterer Versuch damit',
         );
-      } catch (e) {
-        protokoll.eintrag(
-          Art.fehler,
-          'Gespeichertes Passwort nicht verworfen: Speicher nicht erreichbar (${e.runtimeType})',
-        );
       }
     } catch (e) {
-      protokoll.eintrag(Art.fehler, 'Anmeldung beim Start fehlgeschlagen (${e.runtimeType})');
+      protokoll.eintrag(
+        Art.fehler,
+        'Gespeichertes Passwort nicht verworfen: Speicher nicht erreichbar (${e.runtimeType})',
+      );
     }
+  } catch (e) {
+    unklar?.call(instanz, d.passwort!);
+    protokoll.eintrag(Art.fehler, 'Anmeldung beim Start fehlgeschlagen (${e.runtimeType})');
   }
 }
 

@@ -13,6 +13,7 @@ App braucht es nicht. Die YAML-Datei ruft es nur auf:
   check-assets   Prüft, dass ein Bau die erwarteten Pakete geliefert hat.
   publish        Legt Tag und Release an und hängt die Pakete an.
   bump-pr        Öffnet nach stabiler Freigabe den PR für die nächste Nebenversion.
+  core-label     Setzt an einem PR mit Kern-Dateien das Label `kern` (kern-label.yml).
 
 Veröffentlicht wird nur aus dem offiziellen Repository: eine Nightly aus
 `main`, eine stabile Nebenversion aus einer gewählten veröffentlichten Nightly.
@@ -35,7 +36,10 @@ PLATFORMS = ('linux', 'windows', 'macos')
 LABELS = {
     'nightly': ('fbca04', 'Found in or about a nightly'),
     'post-reviewed': ('0e8a16', 'PR reviewed after its merge'),
+    'kern': ('d93f0b', 'Touches core files; post-review before the next nightly'),
 }
+# Die Liste der Kern-Dateien (CONTRIBUTING.md, „Review and merge“).
+CODEOWNERS = '.github/CODEOWNERS'
 NIGHTLY_TAG = re.compile(r'^v(\d+\.\d+\.\d+)-nightly\.(\d{8})\.(\d+)$')
 STABLE_TAG = re.compile(r'^v(\d+\.\d+\.\d+)$')
 
@@ -123,6 +127,116 @@ def missing_post_reviews(repo, sha):
         if is_ancestor(repo, merge_sha, sha):
             missing.append(f'#{pr["number"]}')
     return missing
+
+
+# --- Kern-PRs vor der Nightly -------------------------------------------------
+
+def core_patterns(codeowners):
+    """Die Muster der Kern-Dateien aus .github/CODEOWNERS (CONTRIBUTING „Review and merge“).
+
+    Ohne die Datei gibt es keine Nightly: Eine fehlende Liste darf die Schranke
+    nicht still öffnen.
+    """
+    try:
+        text = Path(codeowners).read_text(encoding='utf-8')
+    except OSError as error:
+        raise ReleaseError(f'{codeowners} fehlt: ohne Liste der Kern-Dateien keine Nightly.') from error
+    patterns = [line.split()[0] for line in text.splitlines()
+                if line.strip() and not line.lstrip().startswith('#')]
+    if not patterns:
+        raise ReleaseError(f'{codeowners} nennt keine Kern-Dateien.')
+    # GitHub läse ein Muster ohne „/“ am Anfang oder mit „**“ anders als is_core;
+    # still Falsches zu prüfen wäre schlimmer als keine Nightly.
+    odd = [pattern for pattern in patterns if not pattern.startswith('/') or '**' in pattern]
+    if odd:
+        raise ReleaseError(f'{codeowners}: Muster, die die Schranke nicht versteht: {", ".join(odd)}')
+    return patterns
+
+
+def is_core(path, patterns):
+    """Ob ein Pfad unter ein Muster fällt; CODEOWNERS nutzt hier nur Datei, Ordner/ und *."""
+    for pattern in patterns:
+        pattern = pattern.lstrip('/')
+        if pattern.endswith('/'):
+            if path.startswith(pattern):
+                return True
+        elif re.fullmatch('[^/]*'.join(map(re.escape, pattern.split('*'))), path):
+            return True
+    return False
+
+
+def touches_core(repo, number, patterns):
+    """Ob ein PR eine Kern-Datei ändert, auch beim Umbenennen weg von ihr."""
+    for changed in api_pages(f'repos/{repo}/pulls/{number}/files?'):
+        paths = [changed.get('filename'), changed.get('previous_filename')]
+        if any(path and is_core(path, patterns) for path in paths):
+            return True
+    return False
+
+
+def last_nightly_sha(repo):
+    """Der Commit der höchsten veröffentlichten Nightly; None, wenn es keine gibt."""
+    tags = []
+    for release in api_pages(f'repos/{repo}/releases?'):
+        found = NIGHTLY_TAG.fullmatch(release.get('tag_name') or '')
+        if found and release.get('prerelease') and not release.get('draft'):
+            order = (*map(int, found.group(1).split('.')), int(found.group(2)), int(found.group(3)))
+            tags.append((order, release['tag_name']))
+    if not tags:
+        return None
+    tag = max(tags)[1]
+    sha = (api(f'repos/{repo}/commits/{tag}') or {}).get('sha', '')
+    if not re.fullmatch(r'[0-9a-f]{40}', sha):
+        raise ReleaseError(f'Der Commit von {tag} fehlt.')
+    return sha
+
+
+def commits_between(repo, base, head):
+    """Die Commits, die head gegenüber base neu hat (alle Seiten des Vergleichs)."""
+    shas, page = set(), 1
+    while base != head:
+        comparison = api(f'repos/{repo}/compare/{base}...{head}?per_page=100&page={page}') or {}
+        if comparison.get('status') not in ('identical', 'ahead'):
+            raise ReleaseError(f'{head[:12]} liegt nicht hinter der letzten Nightly {base[:12]}.')
+        commits = comparison.get('commits', [])
+        shas.update(commit['sha'] for commit in commits)
+        if len(commits) < 100:
+            break
+        page += 1
+    return shas
+
+
+def unreviewed_core_prs(repo, sha, codeowners):
+    """Kern-PRs seit der letzten Nightly ohne `post-reviewed`.
+
+    Entscheidend sind die geänderten Dateien, nicht ein Label: Ein Label, das
+    nicht gesetzt wurde, öffnet die Schranke nicht. PRs aus früheren Nightlies
+    zählen nicht; sie sind schon bei den Testern.
+    """
+    patterns = core_patterns(codeowners)
+    since = last_nightly_sha(repo)
+    new = commits_between(repo, since, sha) if since else None
+    missing = []
+    for pr in api_pages(f'repos/{repo}/pulls?state=closed'):
+        if not pr.get('merged_at') or any(label['name'] == 'post-reviewed' for label in pr.get('labels', [])):
+            continue
+        merge_sha = pr.get('merge_commit_sha')
+        if not merge_sha:
+            raise ReleaseError(f'Der Merge-Commit von PR #{pr["number"]} fehlt.')
+        if not (merge_sha in new if new is not None else is_ancestor(repo, merge_sha, sha)):
+            continue
+        if touches_core(repo, pr['number'], patterns):
+            missing.append(f'#{pr["number"]}')
+    return missing
+
+
+def core_label(repo, number, codeowners=CODEOWNERS):
+    """Setzt `kern`, wenn der PR Kern-Dateien ändert; zur Übersicht, die Schranke liest die Dateien selbst."""
+    if not touches_core(repo, number, core_patterns(codeowners)):
+        return False
+    ensure_labels(repo)
+    run('gh', 'api', '--method', 'POST', f'repos/{repo}/issues/{number}/labels', '-f', 'labels[]=kern')
+    return True
 
 
 def today():
@@ -213,7 +327,7 @@ def is_on_release_line(repo, sha, version):
 
 # --- Plan --------------------------------------------------------------------
 
-def plan(env, today_value=None, pubspec='pubspec.yaml'):
+def plan(env, today_value=None, pubspec='pubspec.yaml', codeowners=CODEOWNERS):
     """Entscheidet über den Lauf; gibt ein Wörterbuch für $GITHUB_OUTPUT zurück.
 
     `env`: event, ref, sha, repo, channel ('nightly' oder 'stable'),
@@ -271,6 +385,10 @@ def plan(env, today_value=None, pubspec='pubspec.yaml'):
         # auf main ergäbe Nightlies, aus denen nie eine stabile Version wird.
         if publish and base.split('.')[-1] != '0':
             raise ReleaseError(f'pubspec.yaml trägt {base}: Eine Nightly braucht die kommende Nebenversion (x.y.0).')
+        # Kern-Dateien werden nach dem Merge reviewt, aber vor den Testern (A1, A3).
+        missing = unreviewed_core_prs(repo, sha, codeowners) if publish else []
+        if missing:
+            raise ReleaseError('Kern-PRs ohne post-reviewed seit der letzten Nightly: ' + ', '.join(missing))
         date = today_value or today()
         number = next_nightly_number(repo, base, date)
         suffix = f'-nightly.{date}.{number}'
@@ -413,7 +531,7 @@ def changelog_section(base, changelog='CHANGELOG.md'):
 
 
 def ensure_labels(repo):
-    """Legt die Labels `nightly` und `post-reviewed` an, wo sie fehlen."""
+    """Legt die Labels der Gruppe „Release“ (`nightly`, `post-reviewed`, `kern`) an, wo sie fehlen."""
     existing = {label['name'].lower() for label in json.loads(
         run('gh', 'label', 'list', '--repo', repo, '--limit', '200', '--json', 'name'))}
     created = []
@@ -578,6 +696,10 @@ def main(argv=None):
     p.add_argument('--repo', default=os.environ.get('GITHUB_REPOSITORY', ''))
     p.add_argument('--released', required=True)
 
+    p = sub.add_parser('core-label')
+    p.add_argument('--repo', default=os.environ.get('GITHUB_REPOSITORY', ''))
+    p.add_argument('--pr', required=True, type=int)
+
     p = sub.add_parser('publish')
     p.add_argument('--repo', default=os.environ.get('GITHUB_REPOSITORY', ''))
     p.add_argument('--sha', default=os.environ.get('GITHUB_SHA', ''))
@@ -618,6 +740,8 @@ def main(argv=None):
                 print(f'{name} ({(args.dir / name).stat().st_size} Bytes)')
         elif args.command == 'bump-pr':
             print(open_bump_pr(args.repo, args.released))
+        elif args.command == 'core-label':
+            print('kern' if core_label(args.repo, args.pr) else 'kein Kern')
         elif args.command == 'publish':
             publish(args.repo, args.sha, args.channel, args.tag, args.version, args.notes_file, args.dir, args.nightly_tag)
     except (ReleaseError, CommandError) as error:

@@ -120,6 +120,44 @@ void main() {
         throwsA(isA<MoodleFehler>()));
   });
 
+  group('Rückleseprobe für Editorfelder: abschließender Leerraum', () {
+    FormularGelesen gelesenMitFeld(Formularziel ziel, String feld, String html) => FormularGelesen(
+        ziel, 12, 'ZZ Probe', ziel.art == Zielart.frage ? 'multichoice' : 'page', '',
+        [GelesenesFeld(feld, html)], [], [], [], {}, []);
+
+    test('ignoriert abschließenden Zeilenumbruch und Leerraum, den Moodle bei Fragen kürzt', () async {
+      final gelesen = gelesenMitFeld(Formularziel.frage(12, 5), 'questiontext', '<p>Neuer Text.</p>');
+      final mitUmbruch = await zuruecklesen(gelesen, felder: {'questiontext': '<p>Neuer Text.</p>\n'},
+          dateien: {}, bereiche: {}, einstellungen: []);
+      final mitLeerraum = await zuruecklesen(gelesen, felder: {'questiontext': '<p>Neuer Text.</p>  \n\n'},
+          dateien: {}, bereiche: {}, einstellungen: []);
+      expect(mitUmbruch.ok, isTrue);
+      expect(mitLeerraum.ok, isTrue);
+    });
+
+    test('bleibt gleich, wenn Moodle den abschließenden Zeilenumbruch behält (Textseite)', () async {
+      final gelesen = gelesenMitFeld(Formularziel.aktivitaet(5), 'page', '<p>Neuer Text.</p>\n');
+      final probe = await zuruecklesen(gelesen, felder: {'page': '<p>Neuer Text.</p>\n'},
+          dateien: {}, bereiche: {}, einstellungen: []);
+      expect(probe.ok, isTrue);
+    });
+
+    test('meldet echte Inhalts- oder Leerraumabweichungen im Text weiterhin', () async {
+      final gelesen = gelesenMitFeld(Formularziel.frage(12, 5), 'questiontext', '<p>Alter Text.</p>');
+      final anders = await zuruecklesen(gelesen, felder: {'questiontext': '<p>Neuer Text.</p>\n'},
+          dateien: {}, bereiche: {}, einstellungen: []);
+      expect(anders.ok, isFalse);
+      expect(anders.abweichend, contains('Quelltext questiontext'));
+
+      final innen = await zuruecklesen(
+          gelesenMitFeld(Formularziel.frage(12, 5), 'questiontext', '<p>A B</p>'),
+          felder: {'questiontext': '<p>A  B</p>\n'},
+          dateien: {}, bereiche: {}, einstellungen: []);
+      expect(innen.ok, isFalse);
+      expect(innen.abweichend, contains('Quelltext questiontext'));
+    });
+  });
+
   test('Einstellungen lesen: Datum, Gruppe, Auswahl', () {
     final form = html_parser.parse(formular).querySelector('form')!;
     expect({for (final e in einstellungenLesen(form)) e.schluessel: e.wert}, {
@@ -298,6 +336,40 @@ void main() {
       final felder = formularFelder(form);
       einstellungenSetzen(form, felder, {'ziel': 'blatt'});
       expect(felder.where((e) => e.key == 'ziel').single.value, '12');
+    });
+
+    test('Lesen und Schreiben: exakte Groß-/Kleinschreibung (etwa „Antworten nummerieren?") ist eindeutig', () {
+      const nummerierung = '''<form class="mform">
+<div id="fitem_id_answernumbering" class="mb-3 row fitem"><div class="col-md-3 col-form-label"><label for="id_answernumbering">Antworten nummerieren?</label></div>
+<div class="col-md-9 felement" data-fieldtype="select"><select name="answernumbering" id="id_answernumbering">
+<option value="abc" selected>a., b., c., ...</option><option value="ABCD">A., B., C., ...</option><option value="123">1., 2., 3., ...</option></select></div></div>
+</form>''';
+      final form = html_parser.parse(nummerierung).querySelector('form')!;
+      expect(mehrdeutigeAuswahlfelder(form), isEmpty);
+      final felder = formularFelder(form);
+      einstellungenSetzen(form, felder, {'answernumbering': 'A., B., C., ...'});
+      expect(felder.where((e) => e.key == 'answernumbering').single.value, 'ABCD');
+    });
+
+    test('Zusammenfassung: echter Befund sagt, dass andere Felder mit aendern änderbar bleiben', () {
+      final g = FormularGelesen(
+        Formularziel.frage(10, 20),
+        null,
+        'ZZ Frage',
+        'multichoice',
+        '/tmp/zz',
+        const [],
+        const [],
+        const [],
+        const [],
+        const {},
+        const [],
+        mehrdeutigeAuswahl: const ['Ziel (ziel)'],
+      );
+      final text = g.zusammenfassung();
+      expect(text, contains('andere Felder lassen sich mit aendern normal ändern'));
+      expect(text, contains('bei einer Änderung dieses Felds per Anzeigetext bricht aendern ab'));
+      expect(text, contains('Ziel (ziel)'));
     });
   });
 }

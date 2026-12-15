@@ -4,7 +4,7 @@ Status: gilt.
 
 ## Entscheidung
 
-Kleine HTML-Anwendungen zum Ausprobieren und Üben, ohne Bewertung und ohne Gedächtnis, als Ersatz für H5P. Ein Element ist eine eigene HTML-Datei im Dateibereich des Editorfelds, eingebunden mit `<iframe sandbox="allow-scripts" src="@@PLUGINFILE@@/….html">` – nie mit `allow-same-origin`; den Anfang ihres Kopfs setzt die App (`lib/moodle/elemente.dart`): eine Content-Security-Policy, die jedes Nachladen sperrt außer Stylesheet, Schriften und Bildern des eigenen Moodle, und einen Wächter, der die Datei anhält, wenn sie außerhalb des Rahmens läuft.
+Kleine HTML-Anwendungen zum Ausprobieren und Üben, ohne Bewertung und ohne Gedächtnis, als Ersatz für H5P. Ein Element ist eine eigene HTML-Datei im Dateibereich des Editorfelds, eingebunden mit `<iframe sandbox="allow-scripts" src="@@PLUGINFILE@@/….html">` – nie mit `allow-same-origin`, ohne `allow` und `allowfullscreen`; den Anfang ihres Kopfs setzt die App (`lib/moodle/elemente.dart`): eine Content-Security-Policy, die jedes Nachladen sperrt außer Stylesheet, Schriften und Bildern des eigenen Moodle, und einen Wächter, der die Datei anhält, wenn sie außerhalb des Rahmens läuft.
 
 Der Schutz liegt im Browser, nicht in einer Prüfung am Text: Ohne `allow-same-origin` kommt das Element nicht an Seite, Sitzung, Cookies und Speicher (gemessen), und verschleierter Code ändert daran nichts; die Prüfung am Text meldet nur früh, was ohnehin gesperrt wäre. Nur die Navigation des Rahmens selbst sperrt keine Policy; eine fremde Adresse im Element fängt deshalb die Prüfung am Text ab, und an Seite und Sitzung käme das Element auch dann nicht.
 

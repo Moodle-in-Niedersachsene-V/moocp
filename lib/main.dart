@@ -697,6 +697,40 @@ class _HauptseiteState extends State<Hauptseite> {
   /// Haken „Anmeldedaten speichern" (anmeldedaten.dart).
   bool _merken = false;
 
+  /// Profile, an die in diesem Lauf schon automatisch ein gespeichertes
+  /// Passwort gesendet wurde oder gerade gesendet wird, vom Start oder von
+  /// einem Profilwechsel. Der Start (sichtbares Profil und Startrunde) lässt
+  /// sie aus: je Profil höchstens ein automatischer Versuch beim Start (E7,
+  /// #284, weitereProfileAnmelden). Ein Profilwechsel versucht es nach „nicht
+  /// erreichbar“ noch einmal, nach einer Ablehnung nie ([_abgelehnt]).
+  final _beansprucht = <Instanz>{};
+
+  /// Der laufende Versuch der Startrunde je Profil; ein Profilwechsel wartet
+  /// nur auf den eigenen.
+  final _startVersuche = <Instanz, Future<void>>{};
+
+  /// Das Passwort, das Moodle in diesem Lauf abgelehnt hat, je Profil: Es
+  /// geht nicht noch einmal hinaus, auch wenn das Verwerfen im Speicher
+  /// gescheitert ist (E7, #284).
+  final _abgelehnt = <Instanz, String>{};
+
+  /// Das gespeicherte Passwort, mit dem eine Anmeldung in diesem Lauf ohne
+  /// klaren Ausgang endete (weder angemeldet noch abgelehnt noch „nicht
+  /// erreichbar“), automatisch oder mit „Anmelden“, je Profil: Ein
+  /// Profilwechsel sendet es nicht von selbst noch einmal; „Anmelden“ bleibt
+  /// möglich (#284).
+  final _unklar = <Instanz, String>{};
+
+  /// Das Profil, dessen Formular gerade gewählt wird und bis zur Übernahme
+  /// der geladenen Daten nichts annimmt, auch solange es auf den Versuch der
+  /// Startrunde wartet (_profilWaehlen).
+  Instanz? _wartet;
+  bool get _wartetHier => _wartet != null && identical(_wartet, _aktiv);
+
+  /// Zählt die Profilwechsel: Ein älterer Wechsel zum selben Profil, der noch
+  /// lädt oder wartet, meldet nicht mehr an.
+  int _wechselNr = 0;
+
   /// Was die Erkennung auf der Anmeldeseite der Adresse im Feld gefunden hat
   /// (E41); null, solange nichts erkannt ist. Dient nur dem Vorschlag der
   /// Anmeldeart: Die App öffnet nie einen erkannten Knopf.
@@ -778,6 +812,7 @@ class _HauptseiteState extends State<Hauptseite> {
     _fensterAnmelden();
     for (final i in _instanzen) {
       _ssoHaken(i);
+      _neuanmeldungHaken(i);
     }
     widget.protokoll.addListener(_aktualisieren);
     _fokusAbo = widget.fokus?.listen((_) => _fensterZeigen());
@@ -883,7 +918,17 @@ class _HauptseiteState extends State<Hauptseite> {
     // Danach die übrigen Profile, ohne die Felder im Fenster anzufassen: Auch
     // sie sind nach dem Start angemeldet, und ihr MCP-Server läuft.
     if (!mounted || _instanzen.length < 2) return;
-    await (_startAnmeldung = weitereProfileAnmelden([..._instanzen], sichtbar: _aktiv));
+    await weitereProfileAnmelden(
+      [..._instanzen],
+      sichtbar: _aktiv,
+      beanspruchen: _beansprucht.add,
+      versuchLaeuft: (instanz, versuch) {
+        _startVersuche[instanz] = versuch;
+        unawaited(versuch.whenComplete(() => _startVersuche.remove(instanz)));
+      },
+      abgelehnt: (instanz, passwort) => _abgelehnt[instanz] = passwort,
+      unklar: (instanz, passwort) => _unklar[instanz] = passwort,
+    );
     await _mcpStarten();
     if (mounted) setState(() {});
   }
@@ -1227,9 +1272,9 @@ class _HauptseiteState extends State<Hauptseite> {
     final Anmeldedaten d;
     try {
       final geladen = await gespeicherteAnmeldedatenVerwenden(
-        laden: () => Anmeldedaten.laden(
-          kennung: profil.kennung,
-          adresse: profil.adresse,
+        laden: () async => _ohneAbgelehntes(
+          instanz,
+          await Anmeldedaten.laden(kennung: profil.kennung, adresse: profil.adresse),
         ),
         zielIstAktiv: zielIstAktiv,
         anwenden: (daten) => setState(() {
@@ -1273,11 +1318,14 @@ class _HauptseiteState extends State<Hauptseite> {
       return;
     }
     if (d.benutzer == null) return;
+    // Hat die Lehrkraft das Profil schon vorher gewählt und hat der Wechsel
+    // angemeldet, gibt es keinen zweiten automatischen Versuch (E7, #284).
+    if (_beansprucht.contains(instanz)) return;
     instanz.dienst.protokoll.eintrag(
       Art.anmeldung,
       'Melde mit gespeicherten Anmeldedaten an',
     );
-    await _anmelden(gespeichert: true);
+    await _anmelden(gespeichert: _gespeicherterAuftrag(instanz, profil, d));
   }
 
   /// Startet den MCP-Server, sobald die App eingerichtet und angemeldet ist
@@ -1582,11 +1630,27 @@ class _HauptseiteState extends State<Hauptseite> {
     }
   }
 
-  /// Die Anmeldung der nicht sichtbaren Profile beim Start
-  /// (weitereProfileAnmelden), solange sie läuft.
-  Future<void>? _startAnmeldung;
-
+  /// Wählt ein Profil. Vom Klick bis zur Übernahme der geladenen Daten nimmt
+  /// das Formular dieses Profils nichts an (_wartetHier); ein anderes Profil
+  /// lässt sich wählen (#284).
   Future<void> _profilWaehlen(int index) async {
+    final nr = ++_wechselNr;
+    ({AnmeldeAuftrag auftrag, String? instanzadresse})? automatisch;
+    try {
+      automatisch = await _profilLaden(index, nr);
+    } finally {
+      // Nur die eigene Sperre: Ein neuerer Wechsel hat seine eigene.
+      if (mounted && nr == _wechselNr && _wartet != null) setState(() => _wartet = null);
+    }
+    if (automatisch == null) return;
+    // _anmelden beansprucht das Profil: Die noch laufende Startrunde lässt es
+    // dann aus (weitereProfileAnmelden).
+    await _anmelden(gespeichert: automatisch);
+  }
+
+  /// Lädt die gespeicherten Daten des gewählten Profils ins Formular und
+  /// liefert den Auftrag für eine automatische Anmeldung, wenn eine fällig ist.
+  Future<({AnmeldeAuftrag auftrag, String? instanzadresse})?> _profilLaden(int index, int nr) async {
     setState(() {
       _profilIndex = index;
       // Eine noch laufende Erkennung gehört zum alten Profil: ihr Ergebnis
@@ -1601,40 +1665,55 @@ class _HauptseiteState extends State<Hauptseite> {
       _passwortInstanzadresse = null;
       _meldung = null;
       _merken = false;
+      _wartet = _aktiv;
     });
     final instanz = _aktiv;
     final profil = _profil;
     bool zielIstAktiv() =>
         mounted &&
+        nr == _wechselNr &&
         index == _profilIndex &&
         identical(_aktiv, instanz) &&
         identical(_profil, profil);
-    if (!await _einrichtungPruefen()) return;
-    if (!zielIstAktiv()) return;
+    if (!await _einrichtungPruefen()) return null;
+    if (!zielIstAktiv()) return null;
     // Ein SSO-Profil speichert nichts und meldet nie von selbst an (E41). Die
     // Anmeldeseite wird gelesen, damit sein Knopf ihren Text trägt.
     if (profil.anmeldeart == Anmeldeart.sso) {
       unawaited(_erkennen());
-      return;
+      return null;
     }
-    final Anmeldedaten d;
+    Anmeldedaten? geladen;
     try {
-      final geladen = await gespeicherteAnmeldedatenVerwenden(
-        laden: () => Anmeldedaten.laden(
-          kennung: profil.kennung,
-          adresse: profil.adresse,
-        ),
-        zielIstAktiv: zielIstAktiv,
-        anwenden: (daten) => setState(() {
-          _merken = daten.merken;
-          _benutzer.text = daten.benutzer ?? '';
-          _passwort.text = daten.passwort ?? '';
-          _passwortGehoertZu = daten.passwort == null ? null : daten.instanzadresse ?? profil.adresse;
-          _passwortInstanzadresse = daten.passwort == null ? null : daten.instanzadresse;
-        }),
-      );
-      if (geladen == null) return;
-      d = geladen;
+      do {
+        // Meldet die Startrunde dieses Profil gerade an, erst diesen Versuch
+        // abwarten und danach frisch laden: Sonst ginge ein abgelehntes
+        // Passwort ein zweites Mal an Moodle (E7), oder die Felder gälten für
+        // ein anderes Profil (#284). Bis dahin nimmt das Formular dieses
+        // Profils nichts an; ein anderes Profil lässt sich wählen.
+        final laufend = _startVersuche[instanz];
+        if (laufend != null) {
+          await laufend;
+          if (!zielIstAktiv()) return null;
+        }
+        geladen = await gespeicherteAnmeldedatenVerwenden(
+          laden: () async => _ohneAbgelehntes(
+            instanz,
+            await Anmeldedaten.laden(kennung: profil.kennung, adresse: profil.adresse),
+          ),
+          zielIstAktiv: zielIstAktiv,
+          anwenden: (daten) => setState(() {
+            _merken = daten.merken;
+            _benutzer.text = daten.benutzer ?? '';
+            _passwort.text = daten.passwort ?? '';
+            _passwortGehoertZu = daten.passwort == null ? null : daten.instanzadresse ?? profil.adresse;
+            _passwortInstanzadresse = daten.passwort == null ? null : daten.instanzadresse;
+          }),
+        );
+        if (geladen == null) return null;
+        // Hat die Startrunde das Profil während des Ladens begonnen, gilt das
+        // Geladene nicht mehr: auf sie warten und neu laden.
+      } while (_startVersuche.containsKey(instanz));
     } catch (e) {
       if (mounted) {
         widget.protokoll.eintrag(
@@ -1642,8 +1721,9 @@ class _HauptseiteState extends State<Hauptseite> {
           'Anmeldedaten: Speicher nicht erreichbar (${e.runtimeType})',
         );
       }
-      return;
+      return null;
     }
+    final d = geladen;
     if (d.merken && d.passwort == null && d.instanzHinweis != null) {
       instanz.dienst.protokoll.eintrag(
         Art.anmeldung,
@@ -1658,20 +1738,20 @@ class _HauptseiteState extends State<Hauptseite> {
       if (mounted) setState(() => _meldung = d.speicherProblem);
     }
     if (d.passwort == null) unawaited(_erkennen());
-    // Läuft die Anmeldung der übrigen Profile vom Start noch, erst sie
-    // abwarten: Sonst ginge dasselbe Passwort zweimal an Moodle, und ein
-    // falsches zählte dort doppelt als Fehlversuch (E7).
-    await _startAnmeldung;
-    if (!zielIstAktiv()) return;
     // Hier steht ohne Passwort kein Fehlversuch: Hat Moodle das gespeicherte
-    // abgelehnt, hat _anmelden es verworfen, und dieser Wechsel meldet nicht
-    // noch einmal damit an (E7) -- bis die Lehrkraft ein neues eingegeben hat.
+    // abgelehnt, ist es verworfen oder als abgelehnt bekannt (_abgelehnt),
+    // und dieser Wechsel meldet nicht noch einmal damit an (E7) -- bis die
+    // Lehrkraft ein neues eingegeben hat. War Moodle beim Start nur nicht
+    // erreichbar, versucht es der Wechsel noch einmal, nach einem unklaren
+    // Ausgang nicht (_unklar).
     if (d.merken &&
         d.benutzer != null &&
         d.passwort != null &&
+        _unklar[instanz] != d.passwort &&
         !instanz.moodle.angemeldet) {
-      await _anmelden(gespeichert: true);
+      return _gespeicherterAuftrag(instanz, profil, d);
     }
+    return null;
   }
 
   Future<void> _profilBearbeiten({bool neu = false}) async {
@@ -1709,6 +1789,7 @@ class _HauptseiteState extends State<Hauptseite> {
       if (instanz == null) return;
       _instanzen.add(instanz);
       _ssoHaken(instanz);
+      _neuanmeldungHaken(instanz);
       _profilIndex = _instanzen.length - 1;
       widget.protokoll.profilnamenZeigen = _mehrere;
       hinzugefuegt = true;
@@ -1803,30 +1884,35 @@ class _HauptseiteState extends State<Hauptseite> {
   }
 
   /// [gespeichert]: Die Anmeldung kommt vom Start oder von einem Profilwechsel
-  /// und nutzt gespeicherte Zugangsdaten, nicht eine Eingabe der Lehrkraft.
-  /// Lehnt Moodle sie ab, werden sie verworfen (E7): genau ein Fehlversuch,
-  /// nicht einer je Start und je Wechsel, bis Moodle das Konto sperrt.
-  Future<void> _anmelden({bool gespeichert = false}) async {
+  /// und nutzt gespeicherte Zugangsdaten, nicht eine Eingabe der Lehrkraft:
+  /// Auftrag und Instanzadresse stammen aus demselben Ladevorgang, kein Wert
+  /// aus den Feldern (#284). Lehnt Moodle gespeicherte Zugangsdaten ab, werden
+  /// sie verworfen (E7): genau ein Fehlversuch, nicht einer je Start und je
+  /// Wechsel, bis Moodle das Konto sperrt. Das gilt auch, wenn die Lehrkraft
+  /// „Anmelden“ mit dem unveränderten gespeicherten Passwort im Feld klickt,
+  /// etwa nachdem Moodle nicht erreichbar war.
+  Future<void> _anmelden({({AnmeldeAuftrag auftrag, String? instanzadresse})? gespeichert}) async {
     if (_beschaeftigt) return;
-    if (!gespeichert && _fremdesPasswortEntfernen()) {
+    if (gespeichert == null && _wartetHier) return;
+    if (gespeichert == null && _fremdesPasswortEntfernen()) {
       setState(() => _meldung = 'Die Moodle-Adresse wurde geändert; das gespeicherte Passwort gilt dafür nicht. Bitte das Passwort eingeben.');
       return;
     }
     // Ein Passwort aus dem Speicher geht nur an die Instanzadresse, zu der es
     // gehört (E40, anmeldedaten.dart).
-    final erwarteteInstanzadresse = _passwortInstanzadresse;
-    final auftrag = AnmeldeAuftrag(
-      instanz: _aktiv,
-      profil: _profil,
-      // Eine automatische Anmeldung nimmt die Adresse des Profils, nicht das
-      // Feld: Geprüft wurde, ob diese Adresse unter der gespeicherten
-      // Instanzadresse liegt (anmeldedaten.dart),
-      // und das Feld könnte sich seither geändert haben.
-      adresse: gespeichert ? _profil.adresse : _adresse.text.trim(),
-      benutzer: _benutzer.text.trim(),
-      passwort: _passwort.text,
-      merken: _merken,
-    );
+    final erwarteteInstanzadresse = gespeichert != null ? gespeichert.instanzadresse : _passwortInstanzadresse;
+    // Kommt das Passwort unverändert aus dem Speicher? Eine Eingabe in Benutzer-
+    // oder Passwortfeld hebt die Zuordnung auf (_passwortGehoertZu).
+    final ausSpeicher = gespeichert != null || _passwortGehoertZu != null;
+    final auftrag = gespeichert?.auftrag ??
+        AnmeldeAuftrag(
+          instanz: _aktiv,
+          profil: _profil,
+          adresse: _adresse.text.trim(),
+          benutzer: _benutzer.text.trim(),
+          passwort: _passwort.text,
+          merken: _merken,
+        );
     final moodle = auftrag.instanz.moodle;
     final dienst = auftrag.instanz.dienst;
     final profil = auftrag.profil;
@@ -1839,6 +1925,7 @@ class _HauptseiteState extends State<Hauptseite> {
       _meldung = null;
     });
     var feldLeeren = true;
+    var gesendet = false;
     try {
       final profile = widget.einstellungen.profile.isEmpty
           ? <Profil>[profil]
@@ -1859,17 +1946,37 @@ class _HauptseiteState extends State<Hauptseite> {
       // kosten.
       final nachher = await anmeldenUndSpeichern(
         anmelden: () async {
+          // Unmittelbar vor dem Senden (E7, #284): Ein Passwort aus dem
+          // Speicher, das Moodle in diesem Lauf abgelehnt hat, geht nicht noch
+          // einmal hinaus, auch nicht mit „Anmelden“. Eine automatische
+          // Anmeldung sendet nicht, solange die Startrunde dieses Profil
+          // anmeldet, wenn das Profil inzwischen angemeldet ist oder wenn der
+          // letzte Versuch mit diesem Passwort keinen klaren Ausgang hatte
+          // (_unklar); sendet sie, beansprucht sie das Profil, und die
+          // Startrunde lässt es aus (weitereProfileAnmelden).
+          if (ausSpeicher && _abgelehnt[auftrag.instanz] == passwort) throw const _NichtGesendet(abgelehnt: true);
+          if (gespeichert != null) {
+            if (_startVersuche.containsKey(auftrag.instanz) ||
+                _unklar[auftrag.instanz] == passwort ||
+                moodle.angemeldet) {
+              throw const _NichtGesendet(abgelehnt: false);
+            }
+            _beansprucht.add(auftrag.instanz);
+          }
+          gesendet = true;
           await moodle.anmelden(adresse, benutzer, passwort, erwarteteInstanzadresse: erwarteteInstanzadresse);
           return moodle.instanz!.anzeige;
         },
         merken: merken,
-        gespeichert: gespeichert,
+        gespeichert: gespeichert != null,
         benutzer: benutzer,
         passwort: passwort,
         kennung: profil.kennung,
         adresse: adresse,
       );
       _meldung = 'Angemeldet.';
+      _abgelehnt.remove(auftrag.instanz);
+      _unklar.remove(auftrag.instanz);
       if (nachher != null) {
         try {
           // _beenden wartet darauf: Schließt die Lehrkraft das Fenster gleich
@@ -1892,6 +1999,12 @@ class _HauptseiteState extends State<Hauptseite> {
               '(${e.runtimeType}).${e is SchluesselbundFehler ? ' ${e.meldung}' : ''}';
         }
       }
+    } on _NichtGesendet catch (e) {
+      if (e.abgelehnt) {
+        _meldung = 'Anmeldung fehlgeschlagen. Benutzername oder Passwort prüfen.';
+      } else {
+        feldLeeren = false;
+      }
     } on MoodleNichtErreichbar catch (e) {
       // Das Passwort ist nicht bei Moodle angekommen; es bleibt im Feld, und
       // „Anmelden" versucht es erneut. Sonst wäre nach einer gescheiterten
@@ -1900,14 +2013,16 @@ class _HauptseiteState extends State<Hauptseite> {
       feldLeeren = false;
     } on MoodleAnmeldungAbgelehnt catch (e) {
       _meldung = e.meldung;
-      if (gespeichert) {
-        await _gespeichertesPasswortVerwerfen(auftrag);
+      if (ausSpeicher) {
+        await _gespeichertesPasswortVerwerfen(auftrag, erwarteteInstanzadresse);
       }
     } on MoodleFehler catch (e) {
       _meldung = e.meldung;
+      if (ausSpeicher && gesendet) _unklar[auftrag.instanz] = passwort;
     } catch (e) {
       // Nur der Typ: Ein Fehlertext könnte Eingaben enthalten.
       _meldung = 'Anmeldung fehlgeschlagen (${e.runtimeType}).';
+      if (ausSpeicher && gesendet) _unklar[auftrag.instanz] = passwort;
     } finally {
       // Sonst bleibt das Passwort nicht im Eingabefeld stehen; die App hält es
       // nur intern im Arbeitsspeicher, für die automatische Neuanmeldung.
@@ -1940,6 +2055,58 @@ class _HauptseiteState extends State<Hauptseite> {
     instanz.moodle.ssoWarnung = (rest, abbruch) => _ssoWarnen(instanz, rest, abbruch);
     instanz.moodle.ssoAbgelaufenHinweis = (grund, erledigt) => _ssoAbgelaufen(instanz, grund, erledigt);
   }
+
+  /// Lehnt Moodle die stille Neuanmeldung eines Profils ab (MoodleZugang,
+  /// auch für ein Profil im Hintergrund), wird sein gespeichertes Passwort
+  /// verworfen, wenn es noch genau das abgelehnte ist (E7, #284).
+  void _neuanmeldungHaken(Instanz instanz) {
+    instanz.moodle.neuanmeldungAbgelehnt = (benutzer, passwort, instanzadresse) async {
+      _abgelehnt[instanz] = passwort;
+      final profil = instanz.dienst.profil;
+      final protokoll = instanz.dienst.protokoll;
+      try {
+        final verworfen = await Anmeldedaten.passwortVerwerfenWennGleich(
+          kennung: profil.kennung,
+          adresse: profil.adresse,
+          benutzer: benutzer,
+          passwort: passwort,
+          instanzadresse: instanzadresse,
+        );
+        if (verworfen) {
+          protokoll.eintrag(
+            Art.anmeldung,
+            'Gespeichertes Passwort verworfen: Moodle hat es abgelehnt -- kein weiterer Versuch damit',
+          );
+        }
+      } catch (e) {
+        protokoll.eintrag(
+          Art.fehler,
+          'Gespeichertes Passwort nicht verworfen: Speicher nicht erreichbar (${e.runtimeType})',
+        );
+      }
+    };
+  }
+
+  /// Ohne das Passwort, das Moodle in diesem Lauf schon abgelehnt hat
+  /// ([_abgelehnt]).
+  Anmeldedaten _ohneAbgelehntes(Instanz instanz, Anmeldedaten d) =>
+      d.passwort != null && _abgelehnt[instanz] == d.passwort ? Anmeldedaten(d.merken, d.benutzer, null) : d;
+
+  /// Der Auftrag einer automatischen Anmeldung: alles aus demselben
+  /// Ladevorgang, nichts aus den Feldern (#284).
+  ({AnmeldeAuftrag auftrag, String? instanzadresse}) _gespeicherterAuftrag(
+          Instanz instanz, Profil profil, Anmeldedaten d) =>
+      (
+        auftrag: AnmeldeAuftrag(
+          instanz: instanz,
+          profil: profil,
+          adresse: profil.adresse,
+          benutzer: d.benutzer!.trim(),
+          passwort: d.passwort!,
+          merken: d.merken,
+        ),
+        instanzadresse: d.instanzadresse,
+      );
 
   Future<bool> _ssoWarnen(Instanz instanz, Duration rest, Future<void> abbruch) {
     final minuten = rest.inMinutes < 1 ? 1 : rest.inMinutes;
@@ -2060,16 +2227,24 @@ class _HauptseiteState extends State<Hauptseite> {
   }
 
   /// Moodle hat das gespeicherte Passwort abgelehnt: verwerfen, damit kein
-  /// weiterer Start und kein weiterer Profilwechsel damit anmeldet. Haken und
-  /// Benutzername bleiben; mit einem neuen Passwort und gesetztem Haken
-  /// speichert die nächste Anmeldung es wieder.
-  Future<void> _gespeichertesPasswortVerwerfen(AnmeldeAuftrag auftrag) async {
+  /// weiterer Start und kein weiterer Profilwechsel damit anmeldet -- aber nur,
+  /// wenn noch genau dieses Paar gespeichert ist ([instanzadresse]: die
+  /// gespeicherte, an die es ging). Haken und Benutzername bleiben; mit einem
+  /// neuen Passwort und gesetztem Haken speichert die nächste Anmeldung es
+  /// wieder. Auch wenn das Löschen scheitert, geht es in diesem Lauf nicht
+  /// noch einmal hinaus ([_abgelehnt]).
+  Future<void> _gespeichertesPasswortVerwerfen(AnmeldeAuftrag auftrag, String? instanzadresse) async {
     final protokoll = auftrag.instanz.dienst.protokoll;
+    _abgelehnt[auftrag.instanz] = auftrag.passwort;
     try {
-      await Anmeldedaten.passwortVerwerfen(
+      final verworfen = await Anmeldedaten.passwortVerwerfenWennGleich(
         kennung: auftrag.profil.kennung,
         adresse: auftrag.adresse,
+        benutzer: auftrag.benutzer,
+        passwort: auftrag.passwort,
+        instanzadresse: instanzadresse,
       );
+      if (!verworfen) return;
       protokoll.eintrag(
         Art.anmeldung,
         'Gespeichertes Passwort verworfen: Moodle hat es abgelehnt -- kein weiterer Versuch damit',
@@ -2361,7 +2536,7 @@ class _HauptseiteState extends State<Hauptseite> {
                       _erkannt = null;
                       if (_fremdesPasswortEntfernen()) setState(() {});
                     },
-                    enabled: !_beschaeftigt && !_moodle.angemeldet,
+                    enabled: !_beschaeftigt && !_wartetHier && !_moodle.angemeldet,
                     decoration: const InputDecoration(
                       labelText: 'Moodle-Adresse',
                       hintText: 'https://…',
@@ -2372,7 +2547,7 @@ class _HauptseiteState extends State<Hauptseite> {
                     art: _profil.anmeldeart,
                     erkannt: _erkannt,
                     erkennungLaeuft: _erkennt,
-                    gesperrt: _beschaeftigt,
+                    gesperrt: _beschaeftigt || _wartetHier,
                     angemeldet: angemeldet,
                     anmeldungAufrechterhalten: _profil.anmeldungAufrechterhalten,
                     aufWechsel: _anmeldeartWechseln,
@@ -2384,6 +2559,7 @@ class _HauptseiteState extends State<Hauptseite> {
                       children: [
                   TextField(
                     controller: _benutzer,
+                    enabled: !_wartetHier,
                     onChanged: (_) {
                       // Das geladene Passwort gehört zum geladenen Benutzernamen.
                       if (_passwortGehoertZu == null) return;
@@ -2397,6 +2573,7 @@ class _HauptseiteState extends State<Hauptseite> {
                   ),
                   TextField(
                     controller: _passwort,
+                    enabled: !_wartetHier,
                     obscureText: true,
                     // Was die Lehrkraft selbst tippt, gehört ihr, nicht dem Speicher.
                     onChanged: (_) {
@@ -2407,6 +2584,7 @@ class _HauptseiteState extends State<Hauptseite> {
                     onSubmitted: (_) {
                       if (_eingerichtet &&
                           !_beschaeftigt &&
+                          !_wartetHier &&
                           !_moodle.angemeldet) {
                         _anmelden();
                       }
@@ -2419,7 +2597,7 @@ class _HauptseiteState extends State<Hauptseite> {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       InkWell(
-                        onTap: _beschaeftigt
+                        onTap: _beschaeftigt || _wartetHier
                             ? null
                             : () => _merkenAendern(!_merken),
                         child: Row(
@@ -2427,7 +2605,7 @@ class _HauptseiteState extends State<Hauptseite> {
                           children: [
                             Checkbox(
                               value: _merken,
-                              onChanged: (v) => _merkenAendern(v ?? false),
+                              onChanged: _wartetHier ? null : (v) => _merkenAendern(v ?? false),
                             ),
                             const Text('Anmeldedaten speichern'),
                             const SizedBox(width: 4),
@@ -2436,10 +2614,10 @@ class _HauptseiteState extends State<Hauptseite> {
                       ),
                       FilledButton(
                         // Erst nach „KI-Werkzeuge einrichten" (_starten).
-                        onPressed: !_eingerichtet || _beschaeftigt || angemeldet
+                        onPressed: !_eingerichtet || _beschaeftigt || _wartetHier || angemeldet
                             ? null
                             : _anmelden,
-                        child: Text(_beschaeftigt ? 'Melde an …' : 'Anmelden'),
+                        child: Text(_beschaeftigt || _wartetHier ? 'Melde an …' : 'Anmelden'),
                       ),
                     ],
                   ),
@@ -3780,4 +3958,12 @@ class _ProtokollAnsichtState extends State<ProtokollAnsicht> {
       ],
     );
   }
+}
+
+/// Ein Passwort, das nicht gesendet wurde (_anmelden): Moodle hat es in diesem
+/// Lauf schon abgelehnt ([abgelehnt]), oder eine automatische Anmeldung darf
+/// gerade nicht senden.
+class _NichtGesendet implements Exception {
+  const _NichtGesendet({required this.abgelehnt});
+  final bool abgelehnt;
 }

@@ -17,12 +17,17 @@ import 'package:moocp/protokoll.dart';
 import 'package:xml/xml.dart';
 
 class DoppelVersion {
-  DoppelVersion(this.id, this.nr, this.xml, {this.status = 'ready'});
+  DoppelVersion(this.id, this.nr, this.xml, {this.status = 'ready', this.feldText});
   final int id;
   final int nr;
   String xml;
   String status;
+  String? feldText;
   String get name => XmlDocument.parse('<r>$xml</r>').findAllElements('name').first.innerText.trim();
+  String get questiontext =>
+      feldText ??
+      XmlDocument.parse('<r>$xml</r>').findAllElements('questiontext').firstOrNull?.getElement('text')?.innerText ??
+      '';
 }
 
 class DoppelPlatz {
@@ -560,6 +565,8 @@ class FragenbankDoppel {
 <input type="hidden" name="sesskey" value="$sesskey"><input type="hidden" name="id" value="${v.id}"><input type="hidden" name="cmid" value="$sammlung">
 <input type="hidden" name="_qf__qtype_multichoice_edit_form" value="1">
 <input type="text" name="name" value="${v.name}">
+<input type="hidden" name="questiontext[itemid]" value="7">
+<textarea name="questiontext[text]">${const HtmlEscape().convert(v.questiontext)}</textarea>
 ${statusFeld ? '<select name="status"><option value="ready"${v.status == 'ready' ? ' selected' : ''}>Bereit</option><option value="draft"${v.status == 'draft' ? ' selected' : ''}>Entwurf</option></select>' : ''}
 <input type="submit" name="submitbutton" value="Änderungen speichern"></form>'''));
       }
@@ -570,7 +577,14 @@ ${statusFeld ? '<select name="status"><option value="ready"${v.status == 'ready'
       final e = eintragVon(v.id)!;
       final roh = beimEntwurf?.call(v.xml) ?? v.xml;
       gespeichertMitStatus.add(f['status']);
-      final nv = DoppelVersion(_naechsteId++, e.neueste.nr + 1, roh, status: f['status'] ?? 'ready');
+      final nv = DoppelVersion(
+        _naechsteId++,
+        e.neueste.nr + 1,
+        roh,
+        status: f['status'] ?? 'ready',
+        // Moodle kürzt abschließenden Leerraum beim Speichern von Fragenfeldern.
+        feldText: f['questiontext[text]']?.trimRight(),
+      );
       e.versionen.add(nv);
       return _um(r, '/question/edit.php?cmid=$sammlung${entwurfOhneNummer ? '' : '&lastchanged=${nv.id}'}');
     }

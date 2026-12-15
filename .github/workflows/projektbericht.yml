@@ -2,8 +2,8 @@
 # Standardmäßig alle 3 Tage; später bei ruhigerer Entwicklung auf wöchentlich umstellbar.
 # Ausgabe: Workflow-Artefakt (`projektbericht.md`) und Job-Summary.
 # Für die KI-Zusammenfassung wird ein Repository-Secret `COPILOT_GITHUB_TOKEN`
-# (Fine-Grained PAT mit Berechtigung „Copilot Requests“) genutzt; ohne Secret oder
-# bei Fehler greift automatisch der deterministische Markdown-Fallback.
+# (persönlicher Fine-Grained PAT mit Kontoberechtigung „Copilot Requests“) genutzt.
+# Bei Fehlern bleibt der Fallback zur Diagnose erhalten; der Lauf schlägt fehl.
 name: Projektbericht
 
 on:
@@ -22,6 +22,12 @@ on:
         required: false
         default: ''
         type: string
+
+      test_mail:
+        description: 'Testmail nur an REPORT_TEST_MAIL_TO senden'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -67,15 +73,15 @@ jobs:
           echo "Keine neuen PRs, Issues oder Glossar-Änderungen im Zeitraum – Bericht übersprungen." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Bericht per GitHub Copilot CLI zusammenfassen
+        id: copilot
         if: steps.collect.outputs.has_activity == 'true'
-        continue-on-error: true
         env:
           COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
           MODEL: ${{ inputs.model || '' }}
         run: |
           if [ -z "$COPILOT_GITHUB_TOKEN" ]; then
-            echo "COPILOT_GITHUB_TOKEN nicht gesetzt – nutze deterministischen Fallback."
-            exit 0
+            echo "::error::COPILOT_GITHUB_TOKEN fehlt. Persönlichen Fine-Grained PAT mit Copilot Requests hinterlegen."
+            exit 1
           fi
           npm install -g @github/copilot
           cat .github/prompts/projektbericht.md > /tmp/projektbericht-full-prompt.md
@@ -86,21 +92,28 @@ jobs:
             MODEL_ARGS=(--model "$MODEL")
           fi
           copilot "${MODEL_ARGS[@]}" -s -p "$(cat /tmp/projektbericht-full-prompt.md)" > /tmp/projektbericht-ai.md
+          if ! grep -q '[^[:space:]]' /tmp/projektbericht-ai.md; then
+            echo "::error::Copilot hat keinen Bericht geliefert."
+            exit 1
+          fi
 
       - name: Bericht fertigstellen und in Summary schreiben
-        if: steps.collect.outputs.has_activity == 'true'
+        if: ${{ !cancelled() && steps.collect.outcome == 'success' && steps.collect.outputs.has_activity == 'true' }}
+        env:
+          COPILOT_OUTCOME: ${{ steps.copilot.outcome }}
         run: |
           mkdir -p out
-          if [ -s /tmp/projektbericht-ai.md ]; then
+          if [ "$COPILOT_OUTCOME" = "success" ]; then
             cp /tmp/projektbericht-ai.md out/projektbericht.md
           else
+            echo "## Fehler: KI-Zusammenfassung fehlgeschlagen; kein Mailversand" >> "$GITHUB_STEP_SUMMARY"
             cp /tmp/projektbericht-fallback.md out/projektbericht.md
           fi
           cat out/projektbericht.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Bericht als Artefakt hochladen
         id: upload
-        if: steps.collect.outputs.has_activity == 'true'
+        if: ${{ !cancelled() && steps.collect.outcome == 'success' && steps.collect.outputs.has_activity == 'true' }}
         uses: actions/upload-artifact@v7
         with:
           name: projektbericht-${{ steps.collect.outputs.period_label }}
@@ -108,22 +121,36 @@ jobs:
           retention-days: 90
           if-no-files-found: error
 
-      - name: Bericht per E-Mail senden (optional)
+      - name: Bericht per E-Mail senden
         if: steps.collect.outputs.has_activity == 'true'
-        continue-on-error: true
         env:
           REPORT_SMTP_HOST: ${{ secrets.REPORT_SMTP_HOST }}
           REPORT_SMTP_PORT: ${{ secrets.REPORT_SMTP_PORT }}
           REPORT_SMTP_USER: ${{ secrets.REPORT_SMTP_USER }}
           REPORT_SMTP_PASS: ${{ secrets.REPORT_SMTP_PASS }}
           REPORT_MAIL_TO: ${{ secrets.REPORT_MAIL_TO }}
+          REPORT_TEST_MAIL_TO: ${{ secrets.REPORT_TEST_MAIL_TO }}
+          TEST_MAIL: ${{ inputs.test_mail && 'true' || 'false' }}
           REPORT_MAIL_FROM: ${{ secrets.REPORT_MAIL_FROM }}
           PERIOD_LABEL: ${{ steps.collect.outputs.period_label }}
           ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
+          if [ "$TEST_MAIL" = "true" ]; then
+            if [ -z "$REPORT_TEST_MAIL_TO" ]; then
+              echo "::error::REPORT_TEST_MAIL_TO fehlt. Testadresse als Secret hinterlegen."
+              exit 1
+            fi
+            export REPORT_MAIL_TO="$REPORT_TEST_MAIL_TO"
+          fi
           python tool/ci_bericht.py send-mail \
             --report-file out/projektbericht.md \
             --period-label "$PERIOD_LABEL" \
             --run-url "$RUN_URL" \
             --artifact-url "$ARTIFACT_URL"
+
+      - name: Fehler in Summary melden
+        if: failure()
+        run: |
+          echo '## Projektbericht fehlgeschlagen' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Die Schritte mit rotem Status zeigen die Ursache. Ein vorhandener Ersatzbericht dient nur zur Diagnose. Ein Versand ist nur erfolgreich, wenn auch der Mail-Schritt grün ist.' >> "$GITHUB_STEP_SUMMARY"

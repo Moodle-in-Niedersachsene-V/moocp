@@ -3,7 +3,7 @@
 
 Das Skript läuft auf GitHub-Runnern und in lokalen Tests; die App braucht es nicht.
 Es sammelt kompakte Rohdaten über GitHub-API und Git, ermittelt ob im Zeitraum
-Bewegung war (`has_activity`), schreibt die Eingabe für `actions/ai-inference`
+Bewegung war (`has_activity`), schreibt die Eingabe für die GitHub Copilot CLI
 und erzeugt zusätzlich einen vollständigen deterministischen Markdown-Fallback.
 """
 import argparse
@@ -124,11 +124,7 @@ def collect_report_data(repo, days, now=None, head_sha=None, codeowners=ci_relea
 
     # 1. Kern-PRs ohne post-reviewed seit letzter Nightly (gleiche Schranke wie ci_release.py).
     sha = head_sha or run('git', 'rev-parse', 'HEAD').strip()
-    unreviewed_core = []
-    try:
-        unreviewed_core = ci_release.unreviewed_core_prs(repo, sha, codeowners)
-    except Exception as exc:
-        unreviewed_core = [f'Prüfung fehlgeschlagen: {exc}']
+    unreviewed_core = ci_release.unreviewed_core_prs(repo, sha, codeowners)
 
     # 2. Offene PRs: Ask, Dritte & neu eröffnete PRs im Zeitraum.
     open_prs = list(api_pages(f'repos/{repo}/pulls?state=open'))
@@ -419,11 +415,11 @@ def build_report_email(sender, recipients, period_label, report_text, run_url=''
 
 
 def send_report_email(env, report_file, period_label, run_url='', artifact_url=''):
-    """Verschickt den Bericht per SMTP, wenn REPORT_SMTP_HOST und REPORT_MAIL_TO gesetzt sind."""
+    """Verschickt den Bericht per SMTP; fehlende Konfiguration ist ein Fehler."""
     host = (env.get('REPORT_SMTP_HOST') or '').strip()
     recipients = parse_recipients(env.get('REPORT_MAIL_TO'))
     if not host or not recipients:
-        return False
+        raise ValueError('REPORT_SMTP_HOST und REPORT_MAIL_TO müssen gesetzt sein.')
 
     port = int((env.get('REPORT_SMTP_PORT') or '587').strip())
     user = (env.get('REPORT_SMTP_USER') or '').strip()
@@ -446,13 +442,17 @@ def send_report_email(env, report_file, period_label, run_url='', artifact_url='
         with smtplib.SMTP_SSL(host, port, timeout=30, context=context) as smtp:
             if user:
                 smtp.login(user, password)
-            smtp.send_message(msg)
+            refused = smtp.send_message(msg)
+            if refused:
+                raise smtplib.SMTPException('Der SMTP-Server hat nicht alle Empfänger angenommen.')
     else:
         with smtplib.SMTP(host, port, timeout=30) as smtp:
             smtp.starttls(context=context)
             if user:
                 smtp.login(user, password)
-            smtp.send_message(msg)
+            refused = smtp.send_message(msg)
+            if refused:
+                raise smtplib.SMTPException('Der SMTP-Server hat nicht alle Empfänger angenommen.')
     return True
 
 
@@ -469,7 +469,7 @@ def main(argv=None):
     collect.add_argument('--force', action='store_true', help='Auch ohne Änderungen has_activity=true setzen.')
     collect.add_argument('--now', default='', help='Optionaler UTC-Zeitstempel (ISO-8601) für Tests.')
 
-    mail = sub.add_parser('send-mail', help='Fertigen Projektbericht per SMTP versenden, falls Secrets gesetzt sind.')
+    mail = sub.add_parser('send-mail', help='Fertigen Projektbericht per SMTP versenden.')
     mail.add_argument('--report-file', required=True)
     mail.add_argument('--period-label', required=True)
     mail.add_argument('--run-url', default='')
@@ -497,14 +497,14 @@ def main(argv=None):
             })
         return 0
     if args.command == 'send-mail':
-        sent = send_report_email(
+        send_report_email(
             os.environ,
             report_file=args.report_file,
             period_label=args.period_label,
             run_url=args.run_url,
             artifact_url=args.artifact_url,
         )
-        print('Projektbericht per E-Mail versendet.' if sent else 'SMTP-Secrets nicht gesetzt – E-Mail übersprungen.')
+        print('Projektbericht per E-Mail versendet.')
         return 0
     return 1
 

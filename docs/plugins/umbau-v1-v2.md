@@ -12,7 +12,7 @@ Ein Plugin der Version 1 läuft in moocp mit Version 2 nicht. Alles, was Version
    - Sonst `ohneFrage` in der Antwort beachten. Die Kennung braucht es in beiden Fällen.
    - Zurücklesen bleibt Sache des Plugins; ohne Dialog ist es die einzige Kontrolle.
 3. **Zeitgrenzen:** Dauert ein Werkzeug länger als 5 Minuten, seine `zeitgrenze` angeben (höchstens 60 Minuten). Längeres in mehrere Aufrufe teilen oder in eine Plugin-Sitzung legen.
-4. **Ausliefern:** Je System ein Archiv mit `.sha256` in jedes Release (Benennungsschema noch offen). Ein eigener Installer bleibt möglich; moocp zeigt dann „nicht im Katalog geprüft“.
+4. **Ausliefern:** Je System ein Archiv mit `.sha256` in jedes Release (Benennungsschema noch offen). Ein eigener Installer bleibt möglich; Die Zustimmung nennt dann die Herkunft „eigener Installer“.
 5. **Lebenszyklus:** Eigene Fenster bei der Meldung „App endet“ oder „Profil endet“ schließen; weiter enden, wenn die Standardeingabe endet.
 
 ## Möglich und oft einfacher
@@ -25,14 +25,16 @@ Ein Plugin der Version 1 läuft in moocp mit Version 2 nicht. Alles, was Version
 | Einstellungen selbst gespeichert | Einstellungen in moocp (Angebot) |
 | Geheimnisse selbst verwahrt | Geheimnisspeicher von moocp (Angebot) |
 | App-Bundle als Archiv, vor jedem Start außerhalb entpackt | Bundle mit Verknüpfungen direkt im Plugin-Ordner |
-| Plugin ohne Bezug zur KI mit Werkzeugen als Behelf | [`"ohneKi": true`](schnittstelle-v2.md#plugins-ohne-ki): keine Werkzeuge, Lesen ohne Lauf |
+| Plugin ohne Bezug zur KI mit Werkzeugen als Behelf | [Keine Werkzeuge melden](schnittstelle-v2.md#plugins-ohne-weg-zur-ki): ohne Weg zur KI, Lesen ohne Lauf |
+| Eigenes Fenster über ein Werkzeug geöffnet | [Aktion `fenster`](schnittstelle-v2.md#die-aktion-fenster), Hauptknopf in moocp |
+| Zusatzadressen im Adminbereich verboten | erlaubt, hervorgehoben, Schreiben fragt immer |
 
 ## Was weiter geht
 
 | Version 1 | Version 2 |
 |---|---|
 | `zusatzadressen`, `skills`, `wahlSkills`, `updateQuellen`, `entwicklungsPort` | gleich; Releases tragen Archive (offen) |
-| `/v1/protokoll`, `/v1/arbeitsordner` | gleich; ohne KI kein Arbeitsordner |
+| `/v1/protokoll`, `/v1/arbeitsordner` | gleich; ohne Weg zur KI kein Arbeitsordner und kein eigener Text im Protokoll |
 | `/v1/werkzeug` | gleich |
 | `/v1/dialog/…`, `/v1/freigabe` mit `ab` | gleich |
 | `/v1/moodle/lesen`, `/datei` | gleich |

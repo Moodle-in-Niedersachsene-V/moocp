@@ -1140,6 +1140,7 @@ class _HauptseiteState extends State<Hauptseite> {
         plugins: plugins,
         profile: _alleProfile,
         laufende: widget.laufendePlugins,
+        imBrowserOeffnen: imBrowserOeffnen,
       ),
     );
   }

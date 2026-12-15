@@ -103,6 +103,7 @@ We follow **Ship / Show / Ask** (Rouan Wilsenach, martinfowler.com), with Ask ke
 - Decisions are made in the issue or PR, with an `@` mention so the other one is notified. Set the other maintainer as reviewer.
 - Fundamental questions are discussed by phone or mail first, and the result is written down in the issue, a PR or an ADR.
 - GitHub Discussions are off. We switch them on if discussions get too big for issues.
+- A periodic project report (action needed, `GLOSSARY.md` changes, merged PRs, issues, backlog hygiene) runs via the GitHub Actions workflow **Projektbericht** (`.github/workflows/projektbericht.yml`) every three days and on demand; read it in the run's job summary or download the `projektbericht.md` artifact.
 
 ## Releases
 

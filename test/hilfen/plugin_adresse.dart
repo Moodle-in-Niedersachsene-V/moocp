@@ -5,7 +5,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:moocp/plugin/app_adresse.dart' show aufrufKopf;
+import 'package:moocp/plugin/app_adresse.dart' show aufrufKopf, sitzungKopf;
 
 /// Der Schlüssel, mit dem die Tests das Beispiel-Plugin an der Adresse der
 /// App anmelden; erfunden.
@@ -22,6 +22,7 @@ Future<AdresseAntwort> anAdresse(
   String pfad,
   Map<String, Object?> daten, {
   String? token,
+  String? sitzung,
   String schluessel = beispielSchluessel,
 }) async {
   final http = HttpClient();
@@ -29,6 +30,7 @@ Future<AdresseAntwort> anAdresse(
     final r = await http.postUrl(adresse.resolve(pfad));
     r.headers.set(HttpHeaders.authorizationHeader, 'Bearer $schluessel');
     if (token != null) r.headers.set(aufrufKopf, token);
+    if (sitzung != null) r.headers.set(sitzungKopf, sitzung);
     r.headers.contentType = ContentType.json;
     r.add(utf8.encode(jsonEncode(daten)));
     final antwort = await r.close();

@@ -850,6 +850,54 @@ McpServer _server() {
       return text('Die Abgaben liegen in $ordner/Aufgabe 3.pdf.');
     },
   );
+
+  // Plugin-Sitzung (Schnittstelle v2): Ein Plugin fragt ohne Aufruf-Token die
+  // eingeschalteten Profile ab (`/v1/profile`), beginnt für eines davon eine
+  // Sitzung (`/v1/sitzung/beginnen`), spricht die Adresse der App über den Kopf
+  // `Moocp-Sitzung` an (hier ohne `Moocp-Aufruf`) und beendet sie wieder
+  // (`/v1/sitzung/beenden`).
+  server.registerTool(
+    'beispiel_sitzung',
+    description:
+        'Fragt die eingeschalteten Profile ab, beginnt eine Plugin-Sitzung, liest optional eine Moodle-Seite über '
+        'Moocp-Sitzung (ohne Aufruf-Token) und beendet die Sitzung. $nurSchnittstelle',
+    inputSchema: JsonSchema.object(
+      properties: {
+        'profil': JsonSchema.string(description: 'Technischer Name des Profils (z. B. moodle).'),
+        'pfad': JsonSchema.string(description: 'Optionaler Moodle-Pfad zum Lesen in der Sitzung.'),
+      },
+      required: ['profil'],
+    ),
+    annotations: hinweise('Plugin-Sitzung (Beispiel)'),
+    callback: (args, extra) async {
+      final a = adresse();
+      final profil = '${args['profil']}';
+      final pfad = args['pfad'] as String?;
+      try {
+        final profileAntwort = await anMoocp(a, '/v1/profile', const {});
+        final liste = (profileAntwort['profile'] as List? ?? const [])
+            .whereType<Map>()
+            .map((e) => '${e['profil']}')
+            .toList();
+        final beginn = await anMoocp(a, '/v1/sitzung/beginnen', {'profil': profil});
+        final sitzungToken = beginn['token'] as String;
+        final zeilen = <String>['Profile: ${liste.join(', ')}'];
+        try {
+          await anMoocp(a, '/v1/protokoll', {'text': 'Gruß aus einer Plugin-Sitzung'}, sitzung: sitzungToken);
+          if (pfad != null && pfad.isNotEmpty) {
+            final gelesen = await anMoocp(a, '/v1/moodle/lesen', {'pfad': pfad}, sitzung: sitzungToken);
+            zeilen.add('Status: ${gelesen['status']}, Pfad: ${gelesen['pfad']}');
+          }
+        } finally {
+          await anMoocp(a, '/v1/sitzung/beenden', const {}, sitzung: sitzungToken);
+        }
+        zeilen.add('Sitzung beendet.');
+        return text(zeilen.join('\n'));
+      } on MoocpFehler catch (f) {
+        return text(f.text, fehler: true);
+      }
+    },
+  );
   return server;
 }
 
@@ -871,6 +919,7 @@ Future<Map<String, dynamic>> anMoocp(
   String pfad,
   Map<String, Object?> daten, {
   String? aufruf,
+  String? sitzung,
 }) async {
   if (adresse == null) {
     throw const MoocpFehler(0, 'moocp hat beim Verbinden keine Adresse für Plugins genannt.');
@@ -882,6 +931,7 @@ Future<Map<String, dynamic>> anMoocp(
       ..set(HttpHeaders.authorizationHeader, 'Bearer $_schluessel')
       ..contentType = ContentType.json;
     if (aufruf != null) anfrage.headers.set('Moocp-Aufruf', aufruf);
+    if (sitzung != null) anfrage.headers.set('Moocp-Sitzung', sitzung);
     anfrage.add(utf8.encode(jsonEncode(daten)));
     final antwort = await anfrage.close();
     final json = jsonDecode(await utf8.decoder.bind(antwort).join());

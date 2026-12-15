@@ -31,6 +31,7 @@ const beispielWerkzeuge = [
   'beispiel_download',
   'beispiel_namen',
   'beispiel_pfade',
+  'beispiel_sitzung',
 ];
 
 /// Der Projektordner des Beispiel-Plugins, relativ zur Wurzel des

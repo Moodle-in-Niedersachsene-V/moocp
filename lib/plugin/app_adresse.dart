@@ -86,6 +86,7 @@ import '../moodle/sperrliste.dart' show adresseOhneWerte;
 import '../moodle/wiederherstellung_regeln.dart' show archivGrenzeStandard;
 import '../plattform/privater_ordner.dart' show PrivaterOrdnerFehler;
 import '../protokoll.dart';
+import 'ablage.dart';
 import 'beschreibung.dart' show Zusatzadresse, ZugriffsArt;
 import 'dialoge.dart';
 import 'downloads.dart';
@@ -121,6 +122,12 @@ const pfadZusatzLesen = '/v1/moodle/zusatz/lesen';
 const pfadZusatzDatei = '/v1/moodle/zusatz/datei';
 const pfadNamen = '/v1/namen';
 const pfadPfade = '/v1/pfade';
+const pfadDatenordner = '/v1/datenordner';
+const pfadEinstellungenSetzen = '/v1/einstellungen/setzen';
+const pfadEinstellungenLesen = '/v1/einstellungen/lesen';
+const pfadGeheimnisSetzen = '/v1/geheimnis/setzen';
+const pfadGeheimnisLesen = '/v1/geheimnis/lesen';
+const pfadGeheimnisLoeschen = '/v1/geheimnis/loeschen';
 
 /// Höchstens so viele Namen nimmt /v1/namen in einer Anfrage: genug für alle
 /// Teilnehmenden einer großen Schule auf einmal.
@@ -260,7 +267,15 @@ typedef _Geprueft = ({Uri uri, Felder felder, Zusatzadresse zusatzadresse});
 /// Die Adresse der App für Plugins: der Server, die angemeldeten Plugins mit
 /// ihren Schlüsseln und die laufenden Aufrufe mit ihren Token.
 class AppAdresse {
-  AppAdresse._(this._server, this._protokoll, this.anfrageHoechstens, this._dialoge, this.pruefung, this._downloads);
+  AppAdresse._(
+    this._server,
+    this._protokoll,
+    this.anfrageHoechstens,
+    this._dialoge,
+    this.pruefung,
+    this._downloads,
+    this._ablage,
+  );
 
   /// Öffnet den Server auf 127.0.0.1 mit einem freien Port. [protokoll] ist
   /// das Protokoll der App ohne Profilbezug: Dorthin geht eine Protokollzeile
@@ -270,19 +285,24 @@ class AppAdresse {
   /// die ganze App (laufende_plugins.dart); ohne Angabe eine eigene.
   /// [downloads] ist der Ordner für Downloads über Zusatzadressen; sein Pfad
   /// kommt in die Datenschutzprüfung. Ohne ihn gibt es keinen solchen Download.
+  /// [ablage] stellt Datenordner, Einstellungen und Geheimnisse bereit (E42).
   static Future<AppAdresse> starten(
     Protokoll protokoll, {
     int anfrageHoechstens = 1024 * 1024,
     PluginDialoge? dialoge,
     Datenschutzpruefung? pruefung,
     PluginDownloads? downloads,
+    PluginAblage? ablage,
   }) async {
     final s = pruefung ?? Datenschutzpruefung();
     for (final f in downloads?.pfadformen ?? const <String>{}) {
       s.pfadSperren(f);
     }
+    for (final f in ablage?.pfadformen ?? const <String>{}) {
+      s.pfadSperren(f, herkunft: Herkunft.datenOrdner);
+    }
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    final a = AppAdresse._(server, protokoll, anfrageHoechstens, dialoge, s, downloads);
+    final a = AppAdresse._(server, protokoll, anfrageHoechstens, dialoge, s, downloads, ablage);
     server.listen(a._bearbeiten, onError: (Object _) {});
     protokoll.eintrag(Art.info, 'Adresse der App für Plugins: ${a.adresse}');
     return a;
@@ -293,6 +313,7 @@ class AppAdresse {
   final int anfrageHoechstens;
   final PluginDialoge? _dialoge;
   final PluginDownloads? _downloads;
+  final PluginAblage? _ablage;
 
   /// Die Namen und Pfade der Datenschutzprüfung, je Plugin; sie bleiben, auch wenn sich ein
   /// Plugin mit neuem Schlüssel anmeldet.
@@ -587,6 +608,12 @@ class AppAdresse {
     pfadZusatzDatei: const _Funktion(mitAufruf: true, ausfuehren: _zusatzDatei),
     pfadNamen: const _Funktion(mitAufruf: true, ausfuehren: _namenSperren),
     pfadPfade: const _Funktion(mitAufruf: true, ausfuehren: _pfadeSperren),
+    pfadDatenordner: _Funktion(mitAufruf: false, ausfuehren: (a, pl, _, _) => ablageDatenordner(a._ablage, a.pruefung, pl.kurzname)),
+    pfadEinstellungenSetzen: _Funktion(mitAufruf: false, ausfuehren: (a, pl, _, d) => ablageEinstellungenSetzen(a._ablage, pl.kurzname, d)),
+    pfadEinstellungenLesen: _Funktion(mitAufruf: false, ausfuehren: (a, pl, _, d) => ablageEinstellungenLesen(a._ablage, pl.kurzname, d)),
+    pfadGeheimnisSetzen: _Funktion(mitAufruf: false, ausfuehren: (a, pl, _, d) => ablageGeheimnisSetzen(a._ablage, pl.kurzname, d)),
+    pfadGeheimnisLesen: _Funktion(mitAufruf: false, ausfuehren: (a, pl, _, d) => ablageGeheimnisLesen(a._ablage, pl.kurzname, d)),
+    pfadGeheimnisLoeschen: _Funktion(mitAufruf: false, ausfuehren: (a, pl, _, d) => ablageGeheimnisLoeschen(a._ablage, pl.kurzname, d)),
   };
 
   /// Die Antwort, wenn die Datenschutzsperre etwas abgelehnt hat, das gleich

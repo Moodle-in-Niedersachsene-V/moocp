@@ -1,0 +1,241 @@
+// Widget-Tests für Plugin-Ablage (#434): verdeckte Eingabe (`art: "geheim"`),
+// Deinstallieren im Dialog „Plugins“ und Rückfrage nach verwaisten Ablagen
+// beim nächsten Start.
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:moocp/einstellungen.dart';
+import 'package:moocp/einstellungen_dialog.dart';
+import 'package:moocp/main.dart' show PluginDialogFenster;
+import 'package:moocp/plugin/ablage.dart';
+import 'package:moocp/plugin/dialoge.dart';
+import 'package:moocp/plugin/plugins.dart';
+import 'package:moocp/profil.dart';
+import 'package:moocp/protokoll.dart';
+import 'package:path/path.dart' as p;
+
+class _EinstellungenOhneDatei extends Einstellungen {
+  _EinstellungenOhneDatei() : super();
+
+  @override
+  Future<void> speichern() async {}
+}
+
+Directory _pluginAnlegen(Directory pluginsOrdner, String ordner, String kurzname, String name) {
+  final dir = Directory(p.join(pluginsOrdner.path, ordner))..createSync(recursive: true);
+  File(p.join(dir.path, 'plugin.json')).writeAsStringSync('''
+{
+  "name": "$name",
+  "kurzname": "$kurzname",
+  "version": "2.0.0",
+  "schnittstelle": 2,
+  "programm": "start.sh",
+  "herkunft": "Test"
+}
+''');
+  File(p.join(dir.path, 'start.sh')).writeAsStringSync('#!/bin/sh\n');
+  return dir;
+}
+
+void main() {
+  testWidgets('PluginDialogFenster zeigt verdecktes Eingabefeld bei art: geheim', (tester) async {
+    final d = PluginDialog.ausJson(PluginDialogArt.eingabe, 'Plugin „Alpha“', {
+      'titel': 'Token eingeben',
+      'art': 'geheim',
+    }) as EingabeDialog;
+
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: PluginDialogFenster(d))));
+    final feld = tester.widget<TextField>(find.byType(TextField));
+    expect(feld.obscureText, isTrue);
+    expect(feld.autocorrect, isFalse);
+    expect(feld.enableSuggestions, isFalse);
+  });
+
+  testWidgets('PluginsDialog: Deinstallieren fragt und löscht auf Wunsch Datenordner, Einstellungen und Geheimnisse', (
+    tester,
+  ) async {
+    final temp = Directory.systemTemp.createTempSync('moocp_ablage_ui_');
+    addTearDown(() {
+      if (temp.existsSync()) temp.deleteSync(recursive: true);
+    });
+    final protokoll = Protokoll();
+    final geheimnisse = SpeicherGeheimnisse();
+    final ablage = PluginAblage(
+      datenWurzel: p.join(temp.path, 'plugin-daten'),
+      einstellungenWurzel: p.join(temp.path, 'plugin-einstellungen'),
+      geheimnisse: geheimnisse,
+    );
+    final pluginsDir = Directory(p.join(temp.path, 'plugins'))..createSync(recursive: true);
+    final alphaOrdner = _pluginAnlegen(pluginsDir, 'alpha-plugin', 'alpha', 'Alpha');
+    final einstellungen = _EinstellungenOhneDatei();
+    final profil = Profil(
+      kennung: 'standard',
+      name: 'Moodle',
+      adresse: 'https://moodle.schule.example',
+      port: 47811,
+      mcpName: 'moodle',
+    );
+    late Plugins plugins;
+    late String datenPfad;
+    await tester.runAsync(() async {
+      plugins = await Plugins.laden(einstellungen, protokoll, pluginsDir);
+      await plugins.entscheiden(plugins.eintraege.first, zugestimmt: true, profile: {'standard'});
+      datenPfad = await ablage.datenordner('alpha');
+      await ablage.einstellungenSetzen('alpha', {'a': 1});
+      await ablage.geheimnisSetzen('alpha', 'api', 'geheim');
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: PluginsDialog(plugins: plugins, profile: [profil], ablage: ablage),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Deinstallieren …'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(CheckboxListTile), findsOneWidget);
+    await tester.tap(find.byType(CheckboxListTile));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Deinstallieren'));
+    await tester.pump();
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    await tester.pumpAndSettle();
+
+    expect(alphaOrdner.existsSync(), isFalse);
+    expect(plugins.eintraege, isEmpty);
+    expect(einstellungen.plugins.containsKey('alpha-plugin'), isFalse);
+    expect(Directory(datenPfad).existsSync(), isFalse);
+    await tester.runAsync(() async {
+      expect(await ablage.einstellungenLesen('alpha'), isEmpty);
+      expect(await ablage.geheimnisLesen('alpha', 'api'), isNull);
+    });
+  });
+
+  testWidgets('PluginsDialog: Deinstallieren ohne Haken behält Datenordner, Einstellungen und Geheimnisse', (
+    tester,
+  ) async {
+    final temp = Directory.systemTemp.createTempSync('moocp_ablage_ui_beh_');
+    addTearDown(() {
+      if (temp.existsSync()) temp.deleteSync(recursive: true);
+    });
+    final protokoll = Protokoll();
+    final ablage = PluginAblage(
+      datenWurzel: p.join(temp.path, 'plugin-daten'),
+      einstellungenWurzel: p.join(temp.path, 'plugin-einstellungen'),
+      geheimnisse: SpeicherGeheimnisse(),
+    );
+    final pluginsDir = Directory(p.join(temp.path, 'plugins'))..createSync(recursive: true);
+    final alphaOrdner = _pluginAnlegen(pluginsDir, 'alpha-plugin', 'alpha', 'Alpha');
+    final einstellungen = _EinstellungenOhneDatei();
+    final profil = Profil(
+      kennung: 'standard',
+      name: 'Moodle',
+      adresse: 'https://moodle.schule.example',
+      port: 47811,
+      mcpName: 'moodle',
+    );
+    late Plugins plugins;
+    late String datenPfad;
+    await tester.runAsync(() async {
+      plugins = await Plugins.laden(einstellungen, protokoll, pluginsDir);
+      datenPfad = await ablage.datenordner('alpha');
+      await ablage.einstellungenSetzen('alpha', {'a': 1});
+      await ablage.geheimnisSetzen('alpha', 'api', 'geheim');
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: PluginsDialog(plugins: plugins, profile: [profil], ablage: ablage),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Deinstallieren …'));
+    await tester.pumpAndSettle();
+
+    // Haken bleibt aus -> Daten bleiben erhalten
+    await tester.tap(find.widgetWithText(FilledButton, 'Deinstallieren'));
+    await tester.pump();
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+
+    expect(alphaOrdner.existsSync(), isFalse);
+    expect(Directory(datenPfad).existsSync(), isTrue);
+    await tester.runAsync(() async {
+      expect(await ablage.einstellungenLesen('alpha'), {'a': 1});
+      expect(await ablage.geheimnisLesen('alpha', 'api'), 'geheim');
+    });
+  });
+
+  testWidgets('Verwaiste Ablage nach Deinstallation über eigenen Installer: fragt beim nächsten Start', (tester) async {
+    final temp = Directory.systemTemp.createTempSync('moocp_ablage_verw_');
+    addTearDown(() {
+      if (temp.existsSync()) temp.deleteSync(recursive: true);
+    });
+    final protokoll = Protokoll();
+    final ablage = PluginAblage(
+      datenWurzel: p.join(temp.path, 'plugin-daten'),
+      einstellungenWurzel: p.join(temp.path, 'plugin-einstellungen'),
+      geheimnisse: SpeicherGeheimnisse(),
+    );
+    late String datenPfad;
+    await tester.runAsync(() async {
+      datenPfad = await ablage.datenordner('alpha');
+      await ablage.einstellungenSetzen('alpha', {'a': 1});
+      await ablage.geheimnisSetzen('alpha', 'api', 'geheim');
+      await ablage.datenordner('beta');
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: ElevatedButton(
+              onPressed: () => verwaisteAblagenSchritt(
+                context,
+                ablage: ablage,
+                vorhandene: const {},
+                protokoll: protokoll,
+              ),
+              child: const Text('Start'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Start'));
+    await tester.pumpAndSettle();
+
+    // Erster Dialog: alpha -> Löschen
+    expect(find.textContaining('alpha'), findsWidgets);
+    await tester.tap(find.widgetWithText(FilledButton, 'Löschen'));
+    await tester.pump();
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    await tester.pumpAndSettle();
+
+    // Zweiter Dialog: beta -> Behalten
+    expect(find.textContaining('beta'), findsWidgets);
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Behalten'));
+    await tester.pumpAndSettle();
+
+    expect(Directory(datenPfad).existsSync(), isFalse);
+    await tester.runAsync(() async {
+      expect(await ablage.einstellungenLesen('alpha'), isEmpty);
+      expect(await ablage.geheimnisLesen('alpha', 'api'), isNull);
+    });
+
+    // Beim nächsten Start wird wegen beta nicht noch einmal gefragt
+    expect(ablage.verwaisteKurznamen(const {}), isEmpty);
+
+    // Wird beta wieder installiert und erneut entfernt, fragt die App wieder
+    ablage.vorhandeneAktualisieren({'beta'});
+    expect(ablage.verwaisteKurznamen(const {}), ['beta']);
+  });
+}

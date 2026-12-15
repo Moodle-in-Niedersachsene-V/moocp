@@ -93,7 +93,7 @@ Wo diese Datei nichts anderes sagt, gilt die Beschreibung in der README, Teil 4,
 | Aktion | `Moocp-Aufruf: <Token>` | Lehrkraft klickt eine Aktion | Ende der Aktion |
 | Plugin-Sitzung | `Moocp-Sitzung: <Token>` | Plugin beginnt sie selbst | siehe [Plugin-Sitzung](#plugin-sitzung) |
 
-**Offen (Vorschlag):** Die Form der neuen Nachrichten, Köpfe und Pfade in dieser Datei (`Moocp-Sitzung`, `moocp/aktion`, `/v1/sitzung/…`, `/v1/profile`, `/v1/datenordner`, `/v1/geheimnis/…`, `/v1/einstellungen/…`, `/v1/zustand`, `/v1/anmeldebrowser`, `notifications/moocp/…`, `moocp/zeitgrenze`).
+**Offen (Vorschlag):** Die Form der neuen Nachrichten, Köpfe und Pfade in dieser Datei (`Moocp-Sitzung`, `moocp/aktion`, `/v1/sitzung/…`, `/v1/profile`, `/v1/zustand`, `/v1/anmeldebrowser`, `notifications/moocp/…`, `moocp/zeitgrenze`).
 
 ### Funktionen der Adresse der App
 
@@ -206,20 +206,11 @@ Ein Plugin darf eigene Fenster öffnen; es muss nicht. Die Dialoge von moocp (Au
 | Unterordner im Arbeitsordner | Dateien für die KI | bis moocp ihn leert |
 | Ordner für Downloads | Downloads über Zusatzadressen | kurz |
 
-**Datenordner.** moocp stellt je Plugin einen bereit (`/v1/datenordner` → `{"pfad": "…"}`). Unterordner je Instanzprofil legt das Plugin an, wenn es sie braucht. Bei der Deinstallation fragt moocp, ob die Daten gelöscht werden.
+**Datenordner.** moocp stellt je Plugin einen bereit (`/v1/datenordner` → `{"pfad": "…"}`), ohne Kontext (nur Schlüssel), unter `<Einstellungsordner>/plugin-daten/<kurzname>/`. Unterordner je Instanzprofil legt das Plugin an, wenn es sie braucht (nach dessen `kennung`). Der Pfad des Datenordners zählt in der Datenschutzprüfung wie der Ordner für Downloads. Bei der Deinstallation fragt moocp, ob Datenordner, Einstellungen und Geheimnisse gelöscht werden; wurde ein Plugin mit eigenem Installer deinstalliert, fragt moocp beim nächsten Start.
 
-**Einstellungen.** moocp bietet an, Einstellungen je Plugin zu speichern, wahlweise je Instanzprofil. Eigene Ablagen bleiben erlaubt. Die Oberfläche dafür liefert das Plugin, geöffnet etwa über eine Aktion.
+**Einstellungen.** moocp bietet an, Einstellungen je Plugin zu speichern, wahlweise je Instanzprofil, ohne Kontext (nur Schlüssel): `/v1/einstellungen/setzen` `{"werte": {…}, "profil"?}` → `{}` und `/v1/einstellungen/lesen` `{"profil"?}` → `{"werte": {…}}` (ein JSON-Objekt je Plugin bzw. Profil, getrennt vom Datenordner und vom Geheimnisspeicher). Eigene Ablagen bleiben erlaubt. Die Oberfläche dafür liefert das Plugin, geöffnet etwa über eine Aktion.
 
-**Offen (Vorschlag):**
-
-- Datenordner unter `<Einstellungsordner>/plugin-daten/<kurzname>/`, Unterordner je Profil nach dessen `kennung`.
-- `/v1/einstellungen/setzen` `{"werte": {…}, "profil"?}` und `/lesen` `{"profil"?}` → `{"werte": {…}}`: ein JSON-Objekt je Plugin bzw. Profil, getrennt vom Geheimnisspeicher.
-- Der Pfad des Datenordners zählt in der Datenschutzprüfung wie der Ordner für Downloads.
-- Wurde ein Plugin mit eigenem Installer deinstalliert, fragt moocp beim nächsten Start.
-
-**Geheimnisspeicher.** moocp bietet an, Geheimnisse eines Plugins im Schlüsselbund des Betriebssystems zu halten. Eigene Lösungen sind erlaubt. Ein Geheimnis gehört nie in eine Antwort an die KI, ins Protokoll oder in den Arbeitsordner.
-
-**Offen (Vorschlag):** `/v1/geheimnis/setzen` `{"name", "wert", "profil"?}`, `/lesen` `{"name", "profil"?}` → `{"wert"}` (404 ohne Eintrag), `/loeschen` ebenso; je Plugin getrennt. Der Eingabedialog bekommt `"art": "geheim"` mit verdeckter Eingabe. Die Frage beim Deinstallieren löscht auch die Geheimnisse.
+**Geheimnisspeicher.** moocp bietet an, Geheimnisse eines Plugins im Schlüsselbund des Betriebssystems zu halten, je Plugin (und wahlweise Profil) getrennt, ohne Kontext (nur Schlüssel): `/v1/geheimnis/setzen` `{"name", "wert", "profil"?}` → `{}`, `/v1/geheimnis/lesen` `{"name", "profil"?}` → `{"wert"}` (404 ohne Eintrag) und `/v1/geheimnis/loeschen` `{"name", "profil"?}` → `{}` (404 ohne Eintrag). Der Eingabedialog `/v1/dialog/eingabe` unterstützt `"art": "geheim"` mit verdeckter Eingabe. Die Frage beim Deinstallieren löscht auf Wunsch auch die Geheimnisse. Eigene Lösungen sind erlaubt. Ein Geheimnis gehört nie in eine Antwort an die KI, ins Protokoll oder in den Arbeitsordner.
 
 ## Lebenszyklus und Ausfall
 

@@ -92,6 +92,7 @@ import '../plattform/plattform.dart';
 import '../plattform/privater_ordner.dart' show PrivaterOrdnerFehler;
 import '../profil.dart';
 import '../protokoll.dart';
+import 'ablage.dart';
 import 'app_adresse.dart';
 import 'beschreibung.dart';
 import 'dialoge.dart';
@@ -191,9 +192,13 @@ class LaufendePlugins implements WerkzeugQuelle {
     this.entwicklungsFrist = const Duration(seconds: 2),
     this.dialoge,
     this.downloads,
+    this.ablage,
   }) {
     for (final f in downloads?.pfadformen ?? const <String>{}) {
       pruefung.pfadSperren(f);
+    }
+    for (final f in ablage?.pfadformen ?? const <String>{}) {
+      pruefung.pfadSperren(f, herkunft: Herkunft.datenOrdner);
     }
   }
 
@@ -204,6 +209,10 @@ class LaufendePlugins implements WerkzeugQuelle {
   /// Pfad steht in der [pruefung], von Anfang an. Null ohne Oberfläche
   /// (Tests): Dann gibt es keinen solchen Download.
   final PluginDownloads? downloads;
+
+  /// Die Ablage für Plugins (Datenordner, Einstellungen, Geheimnisse, E42);
+  /// der Pfad der Datenordner steht wie [downloads] in der [pruefung].
+  final PluginAblage? ablage;
 
   /// Die Namen und Pfade der Datenschutzprüfung, je Plugin, für die ganze App:
   /// geteilt mit der Adresse der App, an der ein Plugin Namen nennt, und mit
@@ -281,6 +290,7 @@ class LaufendePlugins implements WerkzeugQuelle {
         dialoge: dialoge,
         pruefung: pruefung,
         downloads: downloads,
+        ablage: ablage,
       ).then((a) => _offen = a);
 
   /// Die Adresse der App für Plugins; null, solange kein Plugin gestartet
@@ -818,6 +828,21 @@ class LaufendePlugins implements WerkzeugQuelle {
       if (weg) throw MoodleFehler(text);
       rethrow;
     }
+  }
+
+  /// Beendet ein einzelnes laufendes Plugin (etwa vor dem Deinstallieren),
+  /// meldet seinen Schlüssel an der Adresse der App ab und verwirft seinen
+  /// Fehler- oder Ausfallzustand.
+  Future<void> pluginBeenden(PluginEintrag e) async {
+    final l = _laufend.remove(e.ordner);
+    _fehler.remove(e.ordner);
+    _ausgefallen.remove(e.ordner);
+    _seitNeustart.remove(e.ordner);
+    if (l == null) return;
+    if (e.beschreibung case final b?) _offen?.pluginAbmelden(b.kurzname, l.schluessel);
+    await l.verbindung.schliessen();
+    await _prozessBeenden(l.prozess, l.beendet);
+    _protokoll.eintrag(Art.info, 'Plugin ${l.name} beendet');
   }
 
   /// Beendet alle laufenden Plugins: Verbindung schließen, Standardeingabe

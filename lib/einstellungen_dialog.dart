@@ -25,6 +25,7 @@ import 'einstellungen.dart';
 import 'nur_maus.dart';
 import 'plugin/beschreibung.dart';
 import 'plugin/entwicklung.dart';
+import 'plugin/ablage.dart';
 import 'plugin/laufende_plugins.dart';
 import 'plugin/plugins.dart';
 import 'profil.dart';
@@ -882,7 +883,7 @@ Future<EntwicklungsPlugin?> entwicklungSchritt(
 /// Sitzung. Gestartet wird ein Plugin nur beim Start der App: Wer später
 /// zustimmt, liest, dass es ab dem nächsten Start läuft.
 class PluginsDialog extends StatefulWidget {
-  const PluginsDialog({required this.plugins, required this.profile, this.laufende, super.key});
+  const PluginsDialog({required this.plugins, required this.profile, this.laufende, this.ablage, super.key});
 
   final Plugins plugins;
   final List<Profil> profile;
@@ -890,6 +891,10 @@ class PluginsDialog extends StatefulWidget {
   /// Die laufenden Plugins, für ihren Zustand; null, wenn die App keine
   /// startet.
   final LaufendePlugins? laufende;
+
+  /// Ablage für Plugins (Datenordner, Einstellungen, Geheimnisse, E42); für
+  /// die Rückfrage beim Deinstallieren.
+  final PluginAblage? ablage;
 
   @override
   State<PluginsDialog> createState() => _PluginsDialogState();
@@ -918,6 +923,28 @@ class _PluginsDialogState extends State<PluginsDialog> {
 
   Future<void> _updateSchalten(PluginEintrag e, bool an) async {
     await widget.plugins.updateSchalten(e, an);
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _deinstallieren(PluginEintrag e) async {
+    final ablage = widget.ablage;
+    final kurzname = e.beschreibung?.kurzname;
+    final reste = ablage != null && kurzname != null ? ablage.restePruefen(kurzname) : null;
+    final antwort = await showDialog<({bool deinstallieren, bool datenLoeschen})>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _PluginDeinstallierenDialog(
+        name: e.anzeigename,
+        ordner: e.ordner,
+        reste: reste,
+      ),
+    );
+    if (antwort == null || !antwort.deinstallieren) return;
+    await widget.laufende?.pluginBeenden(e);
+    await widget.plugins.deinstallieren(e);
+    if (antwort.datenLoeschen && ablage != null && kurzname != null) {
+      await ablage.allesLoeschen(kurzname);
+    }
     if (mounted) setState(() {});
   }
 
@@ -1002,14 +1029,24 @@ class _PluginsDialogState extends State<PluginsDialog> {
                   style: klein,
                 ),
               ),
-            if (e.ladbar)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: OutlinedButton(
-                  onPressed: () => _entscheiden(s),
-                  child: Text(s.zustand == PluginZustand.offen ? 'Entscheiden …' : 'Zustimmung ändern …'),
-                ),
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (e.ladbar)
+                    OutlinedButton(
+                      onPressed: () => _entscheiden(s),
+                      child: Text(s.zustand == PluginZustand.offen ? 'Entscheiden …' : 'Zustimmung ändern …'),
+                    ),
+                  OutlinedButton(
+                    onPressed: () => _deinstallieren(e),
+                    child: const Text('Deinstallieren …'),
+                  ),
+                ],
               ),
+            ),
           ],
         ),
       );
@@ -1031,5 +1068,118 @@ class _PluginsDialogState extends State<PluginsDialog> {
         FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Schließen')),
       ],
     );
+  }
+}
+
+class _PluginDeinstallierenDialog extends StatefulWidget {
+  const _PluginDeinstallierenDialog({
+    required this.name,
+    required this.ordner,
+    required this.reste,
+  });
+
+  final String name;
+  final String ordner;
+  final PluginAblageReste? reste;
+
+  @override
+  State<_PluginDeinstallierenDialog> createState() => _PluginDeinstallierenDialogState();
+}
+
+class _PluginDeinstallierenDialogState extends State<_PluginDeinstallierenDialog> {
+  bool _datenLoeschen = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final reste = widget.reste;
+    return AlertDialog(
+      title: Text('Plugin „${widget.name}“ deinstallieren?'),
+      content: SizedBox(
+        width: 480,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Der Plugin-Ordner „${widget.ordner}“ und die Zustimmung zu diesem Plugin werden entfernt.'),
+            if (reste != null && reste.hatWelche) ...[
+              const SizedBox(height: 12),
+              CheckboxListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                value: _datenLoeschen,
+                onChanged: (v) => setState(() => _datenLoeschen = v == true),
+                title: Text('${reste.beschreibung} dieses Plugins ebenfalls löschen'),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        OutlinedButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Abbrechen'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, (deinstallieren: true, datenLoeschen: _datenLoeschen)),
+          child: const Text('Deinstallieren'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Prüft beim Start auf Ablagereste von Plugins, die außerhalb der App
+/// (etwa über einen eigenen Installer) deinstalliert wurden, und fragt die
+/// Lehrkraft je Plugin, ob Datenordner, Einstellungen und Geheimnisse gelöscht
+/// oder behalten werden sollen (E42).
+Future<void> verwaisteAblagenSchritt(
+  BuildContext context, {
+  required PluginAblage ablage,
+  required Set<String> vorhandene,
+  required Protokoll protokoll,
+}) async {
+  ablage.vorhandeneAktualisieren(vorhandene);
+  final verwaiste = ablage.verwaisteKurznamen(vorhandene);
+  for (final kurzname in verwaiste) {
+    if (!context.mounted) return;
+    final reste = ablage.restePruefen(kurzname);
+    if (!reste.hatWelche) continue;
+    final loeschen = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => AlertDialog(
+        title: Text('Daten des entfernten Plugins „$kurzname“ löschen?'),
+        content: SizedBox(
+          width: 480,
+          child: Text(
+            'Das Plugin „$kurzname“ ist nicht mehr installiert. '
+            'Es liegen noch gespeicherte Daten dazu vor (${reste.beschreibung}). '
+            'Sollen diese gelöscht werden?',
+          ),
+        ),
+        actions: [
+          OutlinedButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Behalten'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Löschen'),
+          ),
+        ],
+      ),
+    );
+    if (loeschen == true) {
+      try {
+        await ablage.allesLoeschen(kurzname);
+        protokoll.eintrag(Art.info, 'Ablage des entfernten Plugins „$kurzname“ gelöscht');
+      } catch (x) {
+        protokoll.eintrag(Art.fehler, 'Ablage des entfernten Plugins „$kurzname“ nicht gelöscht (${x.runtimeType})');
+      }
+    } else if (loeschen == false) {
+      ablage.behaltenMerken(kurzname);
+      protokoll.eintrag(Art.info, 'Ablage des entfernten Plugins „$kurzname“ behalten');
+    }
   }
 }

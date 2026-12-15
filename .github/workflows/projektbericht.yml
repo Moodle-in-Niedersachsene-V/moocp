@@ -1,6 +1,9 @@
 # Erzeugt regelmäßig einen öffentlichen Markdown-Projektbericht für Maintainer und Interessierte (#409).
 # Standardmäßig alle 3 Tage; später bei ruhigerer Entwicklung auf wöchentlich umstellbar.
 # Ausgabe: Workflow-Artefakt (`projektbericht.md`) und Job-Summary.
+# Für die KI-Zusammenfassung wird ein Repository-Secret `COPILOT_GITHUB_TOKEN`
+# (Fine-Grained PAT mit Berechtigung „Copilot Requests“) genutzt; ohne Secret oder
+# bei Fehler greift automatisch der deterministische Markdown-Fallback.
 name: Projektbericht
 
 on:
@@ -15,16 +18,15 @@ on:
         default: '3'
         type: string
       model:
-        description: 'GitHub-Models-Modell für die Zusammenfassung'
+        description: 'Optionales Copilot-Modell (leer = Standardmodell des Kontos)'
         required: false
-        default: 'openai/gpt-4.1-mini'
+        default: ''
         type: string
 
 permissions:
   contents: read
   issues: read
   pull-requests: read
-  models: read
 
 jobs:
   report:
@@ -64,25 +66,33 @@ jobs:
         run: |
           echo "Keine neuen PRs, Issues oder Glossar-Änderungen im Zeitraum – Bericht übersprungen." >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Bericht per GitHub Models zusammenfassen
-        id: inference
+      - name: Bericht per GitHub Copilot CLI zusammenfassen
         if: steps.collect.outputs.has_activity == 'true'
         continue-on-error: true
-        uses: actions/ai-inference@v1
-        with:
-          model: ${{ inputs.model || 'openai/gpt-4.1-mini' }}
-          max-tokens: 2500
-          system-prompt-file: .github/prompts/projektbericht.md
-          prompt-file: /tmp/projektbericht-input.md
+        env:
+          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
+          MODEL: ${{ inputs.model || '' }}
+        run: |
+          if [ -z "$COPILOT_GITHUB_TOKEN" ]; then
+            echo "COPILOT_GITHUB_TOKEN nicht gesetzt – nutze deterministischen Fallback."
+            exit 0
+          fi
+          npm install -g @github/copilot
+          cat .github/prompts/projektbericht.md > /tmp/projektbericht-full-prompt.md
+          printf '\n\n---\n\n' >> /tmp/projektbericht-full-prompt.md
+          cat /tmp/projektbericht-input.md >> /tmp/projektbericht-full-prompt.md
+          MODEL_ARGS=()
+          if [ -n "$MODEL" ]; then
+            MODEL_ARGS=(--model "$MODEL")
+          fi
+          copilot "${MODEL_ARGS[@]}" -s -p "$(cat /tmp/projektbericht-full-prompt.md)" > /tmp/projektbericht-ai.md
 
       - name: Bericht fertigstellen und in Summary schreiben
         if: steps.collect.outputs.has_activity == 'true'
-        env:
-          RESPONSE_FILE: ${{ steps.inference.outputs.response-file }}
         run: |
           mkdir -p out
-          if [ -n "$RESPONSE_FILE" ] && [ -s "$RESPONSE_FILE" ]; then
-            cp "$RESPONSE_FILE" out/projektbericht.md
+          if [ -s /tmp/projektbericht-ai.md ]; then
+            cp /tmp/projektbericht-ai.md out/projektbericht.md
           else
             cp /tmp/projektbericht-fallback.md out/projektbericht.md
           fi

@@ -96,6 +96,7 @@ import 'moodle_schreiben.dart';
 import 'datenschutz.dart';
 import 'namenssperre.dart' show Namenssperre, texteIn;
 import 'testantworten.dart';
+import 'zustand.dart';
 
 export 'klartext.dart' show einzeilig;
 
@@ -121,6 +122,7 @@ const pfadZusatzLesen = '/v1/moodle/zusatz/lesen';
 const pfadZusatzDatei = '/v1/moodle/zusatz/datei';
 const pfadNamen = '/v1/namen';
 const pfadPfade = '/v1/pfade';
+const pfadZustand = '/v1/zustand';
 
 /// Höchstens so viele Namen nimmt /v1/namen in einer Anfrage: genug für alle
 /// Teilnehmenden einer großen Schule auf einmal.
@@ -260,7 +262,15 @@ typedef _Geprueft = ({Uri uri, Felder felder, Zusatzadresse zusatzadresse});
 /// Die Adresse der App für Plugins: der Server, die angemeldeten Plugins mit
 /// ihren Schlüsseln und die laufenden Aufrufe mit ihren Token.
 class AppAdresse {
-  AppAdresse._(this._server, this._protokoll, this.anfrageHoechstens, this._dialoge, this.pruefung, this._downloads);
+  AppAdresse._(
+    this._server,
+    this._protokoll,
+    this.anfrageHoechstens,
+    this._dialoge,
+    this.pruefung,
+    this._downloads,
+    this.zustaende,
+  );
 
   /// Öffnet den Server auf 127.0.0.1 mit einem freien Port. [protokoll] ist
   /// das Protokoll der App ohne Profilbezug: Dorthin geht eine Protokollzeile
@@ -270,19 +280,30 @@ class AppAdresse {
   /// die ganze App (laufende_plugins.dart); ohne Angabe eine eigene.
   /// [downloads] ist der Ordner für Downloads über Zusatzadressen; sein Pfad
   /// kommt in die Datenschutzprüfung. Ohne ihn gibt es keinen solchen Download.
+  /// [zustaende] hält die gemeldeten Zustände der Plugins (zustand.dart); ohne
+  /// Angabe eine eigene Instanz.
   static Future<AppAdresse> starten(
     Protokoll protokoll, {
     int anfrageHoechstens = 1024 * 1024,
     PluginDialoge? dialoge,
     Datenschutzpruefung? pruefung,
     PluginDownloads? downloads,
+    PluginZustaende? zustaende,
   }) async {
     final s = pruefung ?? Datenschutzpruefung();
     for (final f in downloads?.pfadformen ?? const <String>{}) {
       s.pfadSperren(f);
     }
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    final a = AppAdresse._(server, protokoll, anfrageHoechstens, dialoge, s, downloads);
+    final a = AppAdresse._(
+      server,
+      protokoll,
+      anfrageHoechstens,
+      dialoge,
+      s,
+      downloads,
+      zustaende ?? PluginZustaende(),
+    );
     server.listen(a._bearbeiten, onError: (Object _) {});
     protokoll.eintrag(Art.info, 'Adresse der App für Plugins: ${a.adresse}');
     return a;
@@ -293,6 +314,9 @@ class AppAdresse {
   final int anfrageHoechstens;
   final PluginDialoge? _dialoge;
   final PluginDownloads? _downloads;
+
+  /// Die gemeldeten Zustände der Plugins (zustand.dart).
+  final PluginZustaende zustaende;
 
   /// Die Namen und Pfade der Datenschutzprüfung, je Plugin; sie bleiben, auch wenn sich ein
   /// Plugin mit neuem Schlüssel anmeldet.
@@ -320,14 +344,18 @@ class AppAdresse {
     List<Zusatzadresse> zusatzadressen = const [],
   }) {
     _plugins[kurzname] = _Plugin(kurzname, name, utf8.encode(schluessel), List.unmodifiable(zusatzadressen));
+    zustaende.entfernen(kurzname);
   }
 
   /// Meldet das Plugin [kurzname] ab, wenn [schluessel] noch der angemeldete
   /// ist: Sein Programm ist zu Ende. Ein schon neu angemeldeter Schlüssel
-  /// bleibt.
+  /// bleibt. Der gemeldete Zustand des Plugins verfällt damit.
   void pluginAbmelden(String kurzname, String schluessel) {
     final pl = _plugins[kurzname];
-    if (pl != null && _gleich(pl.schluessel, utf8.encode(schluessel))) _plugins.remove(kurzname);
+    if (pl != null && _gleich(pl.schluessel, utf8.encode(schluessel))) {
+      _plugins.remove(kurzname);
+      zustaende.entfernen(kurzname);
+    }
   }
 
   /// Meldet einen Aufruf des Plugins [kurzname] an: Sein Token gilt von nun
@@ -363,6 +391,7 @@ class AppAdresse {
     }
     _aufrufe.clear();
     _plugins.clear();
+    zustaende.allePluginMeldungenEntfernen();
     await _server.close(force: true);
   }
 
@@ -587,6 +616,7 @@ class AppAdresse {
     pfadZusatzDatei: const _Funktion(mitAufruf: true, ausfuehren: _zusatzDatei),
     pfadNamen: const _Funktion(mitAufruf: true, ausfuehren: _namenSperren),
     pfadPfade: const _Funktion(mitAufruf: true, ausfuehren: _pfadeSperren),
+    pfadZustand: const _Funktion(mitAufruf: false, ausfuehren: _zustandMelden),
   };
 
   /// Die Antwort, wenn die Datenschutzsperre etwas abgelehnt hat, das gleich
@@ -1668,6 +1698,23 @@ class AppAdresse {
         json: {'ausgang': ausgangText, 'ohneFrage': ausgang == PluginFreigabeAusgang.ohneFrage},
       );
     });
+  }
+
+  /// `POST /v1/zustand` mit `zustand` (`in_ordnung`, `hinweis` oder `problem`),
+  /// `text` und optional `bis` (ISO-8601): Zustand des Plugins für die
+  /// Lehrkraft (zustand.dart, E42). Geht auch ohne Kontext (nur Schlüssel). Der
+  /// Text erreicht weder die KI noch das Protokoll und braucht deshalb keine
+  /// Datenschutzprüfung.
+  static Future<_Antwort> _zustandMelden(
+    AppAdresse a,
+    _Plugin plugin,
+    _Aufruf? aufruf,
+    Map<String, Object?> daten,
+  ) async {
+    final (:meldung, :fehler) = PluginZustandsmeldung.parsen(daten);
+    if (fehler != null) return _fehler(HttpStatus.badRequest, fehler);
+    a.zustaende.melden(plugin.kurzname, meldung!);
+    return (status: HttpStatus.ok, json: <String, Object?>{});
   }
 
   /// `POST /v1/protokoll` `{"text": …}`: eine Zeile ins Protokoll der App,

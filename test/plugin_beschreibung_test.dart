@@ -11,13 +11,19 @@ Map<String, Object?> _vollstaendig() => {
       'name': 'Beispiel-Plugin',
       'kurzname': 'beispiel',
       'version': '1.2.3',
-      'schnittstelle': 1,
+      'schnittstelle': 2,
+      'werkzeuge': true,
       'programm': 'bin/beispiel.exe',
       'herkunft': 'Beispiel-Projekt',
       'updateQuellen': ['beispiel-verein/beispiel-plugin', 'beispiel/beispiel-plugin'],
       'zusatzadressen': [
         {'muster': '/mod/beispiel/*', 'art': 'lesen', 'grund': 'Liest die Seiten der Aktivität.'},
         {'muster': '/mod/beispiel/save.php', 'art': 'schreiben', 'grund': 'Speichert die Einstellungen.'},
+      ],
+      'aktionen': [
+        {'kennung': 'fenster', 'text': 'Übersicht öffnen', 'fuerKi': true},
+        {'kennung': 'einstellungen', 'text': 'Einstellungen …'},
+        {'kennung': 'abgleich', 'text': 'Jetzt abgleichen', 'fuerKi': true, 'zeitgrenze': 900},
       ],
       'wahlSkills': {'beispiel-skill': 'Ein wählbarer Skill.'},
       'entwicklungsPort': 47900,
@@ -27,7 +33,7 @@ Map<String, Object?> _minimal() => {
       'name': 'Beispiel',
       'kurzname': 'beispiel',
       'version': '1',
-      'schnittstelle': 1,
+      'schnittstelle': 2,
       'programm': 'beispiel.exe',
       'herkunft': 'Beispiel-Projekt',
     };
@@ -48,12 +54,13 @@ Map<String, Object?> _ohne(Map<String, Object?> j, String feld) => {...j}..remov
 
 void main() {
   group('Lesen', () {
-    test('alle Felder der Schnittstelle 1 werden verstanden', () {
+    test('alle Felder der Schnittstelle 2 werden verstanden', () {
       final b = PluginBeschreibung.ausJson(_vollstaendig());
       expect(b.name, 'Beispiel-Plugin');
       expect(b.kurzname, 'beispiel');
       expect(b.version, '1.2.3');
-      expect(b.schnittstelle, 1);
+      expect(b.schnittstelle, 2);
+      expect(b.werkzeuge, isTrue);
       expect(b.programm, 'bin/beispiel.exe');
       expect(b.herkunft, 'Beispiel-Projekt');
       expect(b.updateQuellen, ['beispiel-verein/beispiel-plugin', 'beispiel/beispiel-plugin']);
@@ -62,12 +69,27 @@ void main() {
       expect(b.zusatzadressen[0].art, ZugriffsArt.lesen);
       expect(b.zusatzadressen[0].grund, 'Liest die Seiten der Aktivität.');
       expect(b.zusatzadressen[1].art, ZugriffsArt.schreiben);
+      expect(b.aktionen, hasLength(3));
+      expect(b.aktionen[0].kennung, 'fenster');
+      expect(b.aktionen[0].text, 'Übersicht öffnen');
+      expect(b.aktionen[0].fuerKi, isTrue);
+      expect(b.aktionen[0].zeitgrenze, isNull);
+      expect(b.aktionen[0].wirksameZeitgrenze, aktionZeitgrenzeVorgabe);
+      expect(b.aktionen[0].istFenster, isTrue);
+      expect(b.aktionen[1].kennung, 'einstellungen');
+      expect(b.aktionen[1].fuerKi, isFalse);
+      expect(b.aktionen[1].istFenster, isFalse);
+      expect(b.aktionen[2].kennung, 'abgleich');
+      expect(b.aktionen[2].zeitgrenze, 900);
+      expect(b.aktionen[2].wirksameZeitgrenze, 900);
       expect(b.wahlSkills, {'beispiel-skill': 'Ein wählbarer Skill.'});
       expect(b.entwicklungsPort, 47900);
     });
 
-    test('ohne die freiwilligen Felder gelten leere Listen und kein Entwicklungsport', () {
+    test('ohne die freiwilligen Felder gelten leere Listen, werkzeuge false und kein Entwicklungsport', () {
       final b = PluginBeschreibung.ausJson(_minimal());
+      expect(b.werkzeuge, isFalse);
+      expect(b.aktionen, isEmpty);
       expect(b.updateQuellen, isEmpty);
       expect(b.zusatzadressen, isEmpty);
       expect(b.wahlSkills, isEmpty);
@@ -337,6 +359,92 @@ void main() {
       }
       for (final port in [0, -5, 65536, '47900', 1.5]) {
         expect(_grund(_mit(_minimal(), 'entwicklungsPort', port)), contains('„entwicklungsPort“'), reason: '$port');
+      }
+    });
+  });
+
+  group('Werkzeuge und Aktionen (Schnittstelle 2)', () {
+    Map<String, Object?> mitAktion(Object? aktion) => _mit(_minimal(), 'aktionen', [aktion]);
+    final gut = {'kennung': 'abgleich', 'text': 'Jetzt abgleichen'};
+
+    test('werkzeuge ist ein Wahrheitswert mit Vorgabe false', () {
+      expect(PluginBeschreibung.ausJson(_minimal()).werkzeuge, isFalse);
+      expect(PluginBeschreibung.ausJson(_mit(_minimal(), 'werkzeuge', false)).werkzeuge, isFalse);
+      expect(PluginBeschreibung.ausJson(_mit(_minimal(), 'werkzeuge', true)).werkzeuge, isTrue);
+      for (final falsch in ['true', 1, 0, <String>[]]) {
+        expect(_grund(_mit(_minimal(), 'werkzeuge', falsch)), contains('„werkzeuge“'), reason: '$falsch');
+      }
+    });
+
+    test('aktionen: keine Liste oder ein Eintrag, der kein Objekt ist', () {
+      expect(_grund(_mit(_minimal(), 'aktionen', {'kennung': 'a', 'text': 'A'})), contains('„aktionen“'));
+      expect(_grund(_mit(_minimal(), 'aktionen', ['abgleich'])), contains('Aktion 1'));
+    });
+
+    test('kennung: Pflicht, Kleinbuchstaben, Ziffern und Unterstrich, eindeutig, ohne Inhalt im Fehler', () {
+      for (final k in ['fenster', 'abgleich_2', '0_start', 'a']) {
+        expect(_grund(mitAktion({...gut, 'kennung': k})), isNull, reason: k);
+      }
+      expect(_grund(mitAktion({'text': 'Ohne Kennung'})), allOf(contains('Aktion 1'), contains('„kennung“')));
+      for (final k in ['', '   ', 'Abgleich', 'ab-gleich', 'ab gleich', 'übung', 'geheim!']) {
+        final g = _grund(mitAktion({...gut, 'kennung': k}));
+        expect(g, allOf(contains('Aktion 1'), contains('„kennung“')), reason: k);
+        expect(g, isNot(contains('geheim')), reason: 'der Grund nennt keine Inhalte');
+      }
+      expect(_grund(mitAktion({...gut, 'kennung': 1})), allOf(contains('Aktion 1'), contains('„kennung“')));
+      final doppelt = _mit(_minimal(), 'aktionen', [gut, {...gut, 'text': 'Nochmal'}]);
+      expect(_grund(doppelt), allOf(contains('Aktion 2'), contains('Kennung')));
+    });
+
+    test('kennung: <kurzname>_<kennung> darf höchstens 40 Zeichen haben', () {
+      // kurzname 'beispiel' (8) + '_' (1) = 9 -> 31 Zeichen Kennung = 40 gesamt.
+      expect(_grund(mitAktion({...gut, 'kennung': 'a' * 31})), isNull);
+      final g = _grund(mitAktion({...gut, 'kennung': 'a' * 32}));
+      expect(g, allOf(contains('Aktion 1'), contains('„kennung“'), contains('40')));
+    });
+
+    test('text: Pflicht, höchstens 60 Zeichen, keine Steuer- oder unsichtbaren Zeichen', () {
+      expect(_grund(mitAktion({'kennung': 'a'})), allOf(contains('Aktion 1'), contains('„text“')));
+      expect(_grund(mitAktion({...gut, 'text': ''})), allOf(contains('Aktion 1'), contains('„text“')));
+      expect(_grund(mitAktion({...gut, 'text': '   '})), allOf(contains('Aktion 1'), contains('„text“')));
+      expect(_grund(mitAktion({...gut, 'text': 'x' * 60})), isNull);
+      expect(
+        _grund(mitAktion({...gut, 'text': 'x' * 61})),
+        allOf(contains('Aktion 1'), contains('„text“'), contains('60')),
+      );
+      final g = _grund(mitAktion({...gut, 'text': 'Geheim\nZeile'}));
+      expect(g, allOf(contains('Aktion 1'), contains('„text“'), contains('Steuerzeichen')));
+      expect(g, isNot(contains('Geheim')));
+    });
+
+    test('fuerKi: Wahrheitswert mit Vorgabe false', () {
+      expect(PluginBeschreibung.ausJson(mitAktion(gut)).aktionen.single.fuerKi, isFalse);
+      expect(PluginBeschreibung.ausJson(mitAktion({...gut, 'fuerKi': true})).aktionen.single.fuerKi, isTrue);
+      expect(PluginBeschreibung.ausJson(mitAktion({...gut, 'fuerKi': false})).aktionen.single.fuerKi, isFalse);
+      for (final falsch in ['true', 1]) {
+        expect(_grund(mitAktion({...gut, 'fuerKi': falsch})), allOf(contains('Aktion 1'), contains('„fuerKi“')));
+      }
+    });
+
+    test('zeitgrenze: ganze Zahl ab 1 in Sekunden, Vorgabe 300, Werte über 3600 gelten als 3600', () {
+      final ohne = PluginBeschreibung.ausJson(mitAktion(gut)).aktionen.single;
+      expect(ohne.zeitgrenze, isNull);
+      expect(ohne.wirksameZeitgrenze, 300);
+
+      final normal = PluginBeschreibung.ausJson(mitAktion({...gut, 'zeitgrenze': 120})).aktionen.single;
+      expect(normal.zeitgrenze, 120);
+      expect(normal.wirksameZeitgrenze, 120);
+
+      final gekappt = PluginBeschreibung.ausJson(mitAktion({...gut, 'zeitgrenze': 9999})).aktionen.single;
+      expect(gekappt.zeitgrenze, 3600);
+      expect(gekappt.wirksameZeitgrenze, 3600);
+
+      for (final falsch in [0, -10, 1.5, '60', true]) {
+        expect(
+          _grund(mitAktion({...gut, 'zeitgrenze': falsch})),
+          allOf(contains('Aktion 1'), contains('„zeitgrenze“')),
+          reason: '$falsch',
+        );
       }
     });
   });

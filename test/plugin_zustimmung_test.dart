@@ -37,7 +37,7 @@ Map<String, Object?> _manifest({String version = '1.0', String kurzname = 'beisp
       'name': 'Beispiel',
       'kurzname': kurzname,
       'version': version,
-      'schnittstelle': 1,
+      'schnittstelle': 2,
       'programm': 'beispiel.exe',
       'herkunft': 'Beispiel-Projekt',
       'zusatzadressen': ?zusatzadressen,

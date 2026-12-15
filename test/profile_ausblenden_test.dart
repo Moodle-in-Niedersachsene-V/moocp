@@ -251,7 +251,7 @@ PluginEintrag _pluginEintrag({
   List<Zusatzadresse> adressen = const [],
   List<String> quellen = const [],
   String? fehler,
-  int schnittstelle = 1,
+  int schnittstelle = 2,
 }) {
   if (fehler != null) return PluginEintrag(ordner: ordner, pfad: 'plugins/$ordner', fehler: fehler);
   final urteil = schnittstelleUrteil(schnittstelle);
@@ -300,7 +300,7 @@ EntwicklungsPlugin _entwicklungsPlugin({List<Zusatzadresse> adressen = const []}
         name: 'Beispiel-Plugin',
         kurzname: 'beispiel',
         version: '1.0',
-        schnittstelle: 1,
+        schnittstelle: 2,
         programm: 'beispiel.exe',
         herkunft: 'Beispiel-Projekt',
         zusatzadressen: adressen,
@@ -1899,7 +1899,7 @@ void main() {
 
     testWidgets('passt die Schnittstelle nicht, sagt es ein Dialog vor der Zustimmung; das Plugin bleibt aus', (tester) async {
       final ablauf = <String>[];
-      final a = await starten(tester, [standard], plugins: [_pluginEintrag(schnittstelle: 2)], ablauf: ablauf);
+      final a = await starten(tester, [standard], plugins: [_pluginEintrag(schnittstelle: 3)], ablauf: ablauf);
       expect(find.text('Plugin „Beispiel-Plugin“ bleibt aus'), findsOneWidget);
       expect(find.descendant(of: find.byType(AlertDialog), matching: find.textContaining('moocp ist zu alt')),
           findsOneWidget);
@@ -1909,6 +1909,27 @@ void main() {
       await tester.tap(find.text('Ohne das Plugin weiter'));
       await tester.pumpAndSettle();
       expect(find.text('Plugin zulassen'), findsNothing, reason: 'ein unpassendes Plugin wird nicht gefragt');
+      expect(ablauf, ['plugins', 'einrichtung']);
+      expect(a.einstellungen.plugins, isEmpty);
+    });
+
+    testWidgets('Schnittstelle 1: „Plugin bleibt aus“ nennt den Grund und fragt nicht nach Zustimmung', (tester) async {
+      final ablauf = <String>[];
+      final a = await starten(tester, [standard], plugins: [_pluginEintrag(schnittstelle: 1)], ablauf: ablauf);
+      expect(find.text('Plugin „Beispiel-Plugin“ bleibt aus'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.textContaining(
+            'Das Plugin ist zu alt für diese Version von moocp: Es braucht die Plugin-Schnittstelle in Version 1, '
+            'moocp bietet 2. Der Autor muss das Plugin auf Schnittstellenversion 2 umbauen.',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Plugin zulassen'), findsNothing);
+      await tester.tap(find.text('Ohne das Plugin weiter'));
+      await tester.pumpAndSettle();
       expect(ablauf, ['plugins', 'einrichtung']);
       expect(a.einstellungen.plugins, isEmpty);
     });

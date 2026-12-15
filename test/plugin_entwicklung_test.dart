@@ -75,7 +75,7 @@ void main() {
       'name': 'Beispiel',
       'kurzname': kurzname,
       'version': '1.0.0',
-      'schnittstelle': 1,
+      'schnittstelle': 2,
       'programm': 'beispiel.exe',
       'herkunft': 'Beispiel-Projekt',
       'entwicklungsPort': ?port,
@@ -305,7 +305,7 @@ void main() {
       final a = await verbinden(einstellungen.profile[0], l);
       final b = await verbinden(einstellungen.profile[1], l);
       expect(await werkzeugnamen(a), containsAll(['beispiel_echo', 'beispiel_absturz']));
-      expect(await a.tool('beispiel_echo', {'text': 'a'}), 'Echo: a\nProfil: moodle\nAufruf-Token: erhalten\nSchnittstelle: 1');
+      expect(await a.tool('beispiel_echo', {'text': 'a'}), 'Echo: a\nProfil: moodle\nAufruf-Token: erhalten\nSchnittstelle: 2');
       expect(await b.tool('beispiel_echo', {'text': 'b'}), contains('Profil: moodle-test\n'));
       expect(zeilen(), contains('Entwicklungs-Plugin „Beispiel“ verbunden (18 Werkzeuge)'));
       expect(zeilen().join('\n'), isNot(contains(_schluessel)));

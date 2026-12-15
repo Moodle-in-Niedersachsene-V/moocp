@@ -17,8 +17,10 @@
 // wäre ein weiterer Weg, ihn aus Versehen weiterzugeben. Wer ihn braucht,
 // findet ihn in der README.
 
+import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'einstellungen.dart';
@@ -27,6 +29,7 @@ import 'plugin/beschreibung.dart';
 import 'plugin/entwicklung.dart';
 import 'plugin/laufende_plugins.dart';
 import 'plugin/plugins.dart';
+import 'plugin/zustand.dart';
 import 'profil.dart';
 import 'protokoll.dart';
 import 'update/update.dart';
@@ -866,7 +869,7 @@ Future<EntwicklungsPlugin?> entwicklungSchritt(
   }
   return switch (laufende.startfehler(e)) {
     final String grund when laufende.ausgefallen(e) => (
-      text: 'Ausgefallen: $grund Es läuft erst nach einem Neustart von moocp wieder.',
+      text: 'Ausgefallen: $grund',
       fehler: true,
     ),
     final String grund => (text: 'Nicht gestartet: $grund', fehler: true),
@@ -874,15 +877,22 @@ Future<EntwicklungsPlugin?> entwicklungSchritt(
   };
 }
 
-/// Der Dialog „Plugins“ (Einstellungen): je gefundenem Plugin der Stand, mit
-/// Profilen, in denen es eingeschaltet ist, wenn es mehrere gibt (E32). Die
-/// Zustimmung ändern führt in denselben Dialog wie beim Start; ein Profil ein-
-/// oder ausschalten braucht keine neue Zustimmung und gilt für Aufrufe
-/// gleich, in der Werkzeugliste eines KI-Werkzeugs ab seiner nächsten
-/// Sitzung. Gestartet wird ein Plugin nur beim Start der App: Wer später
-/// zustimmt, liest, dass es ab dem nächsten Start läuft.
+/// Der Dialog „Plugins“ (Einstellungen): je gefundenem Plugin der Stand,
+/// gemeldeter Zustand (E42), Profile (wenn es mehrere gibt, E32) und nach
+/// einem Ausfall der Knopf „Neu starten“. Die Zustimmung ändern führt in
+/// denselben Dialog wie beim Start; ein Profil ein- oder ausschalten braucht
+/// keine neue Zustimmung und gilt für Aufrufe gleich, in der Werkzeugliste
+/// eines KI-Werkzeugs ab seiner nächsten Sitzung.
 class PluginsDialog extends StatefulWidget {
-  const PluginsDialog({required this.plugins, required this.profile, this.laufende, super.key});
+  const PluginsDialog({
+    required this.plugins,
+    required this.profile,
+    this.laufende,
+    this.imBrowserOeffnen,
+    this.jetzt,
+    this.kopieren,
+    super.key,
+  });
 
   final Plugins plugins;
   final List<Profil> profile;
@@ -891,11 +901,71 @@ class PluginsDialog extends StatefulWidget {
   /// startet.
   final LaufendePlugins? laufende;
 
+  /// Öffnet einen Link im Standardbrowser (z. B. Issue-Tracker bei Problem).
+  final Future<void> Function(Uri adresse)? imBrowserOeffnen;
+
+  /// Aktueller Zeitpunkt für die Anzeige abgelaufener Zustände; Vorgabe ist
+  /// [DateTime.now].
+  final DateTime Function()? jetzt;
+
+  /// Kopiert Text in die Zwischenablage; Vorgabe ist [Clipboard.setData].
+  final Future<void> Function(String text)? kopieren;
+
   @override
   State<PluginsDialog> createState() => _PluginsDialogState();
 }
 
 class _PluginsDialogState extends State<PluginsDialog> {
+  Timer? _ablaufTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.laufende?.aenderungen.addListener(_aktualisieren);
+    _ablaufPlanen();
+  }
+
+  @override
+  void didUpdateWidget(covariant PluginsDialog oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.laufende, widget.laufende)) {
+      oldWidget.laufende?.aenderungen.removeListener(_aktualisieren);
+      widget.laufende?.aenderungen.addListener(_aktualisieren);
+    }
+    _ablaufPlanen();
+  }
+
+  @override
+  void dispose() {
+    _ablaufTimer?.cancel();
+    widget.laufende?.aenderungen.removeListener(_aktualisieren);
+    super.dispose();
+  }
+
+  /// Plant einen Timer auf das früheste noch offene `bis` aller angezeigten
+  /// Plugin-Zustände, damit die offene Liste beim Ablauf von selbst umschaltet.
+  void _ablaufPlanen() {
+    _ablaufTimer?.cancel();
+    _ablaufTimer = null;
+    final laufende = widget.laufende;
+    if (laufende == null) return;
+    final aktuell = (widget.jetzt ?? DateTime.now)();
+    DateTime? naechstes;
+    for (final s in widget.plugins.staende) {
+      final bis = laufende.zustand(s.eintrag)?.bis;
+      if (bis == null || aktuell.isAfter(bis)) continue;
+      if (naechstes == null || bis.isBefore(naechstes)) naechstes = bis;
+    }
+    if (naechstes == null) return;
+    final wartezeit = naechstes.difference(aktuell) + const Duration(milliseconds: 1);
+    _ablaufTimer = Timer(wartezeit, _aktualisieren);
+  }
+
+  void _aktualisieren() {
+    _ablaufPlanen();
+    if (mounted) setState(() {});
+  }
+
   Future<void> _entscheiden(PluginStand stand) async {
     final antwort = await showDialog<PluginAntwort>(
       context: context,
@@ -921,6 +991,91 @@ class _PluginsDialogState extends State<PluginsDialog> {
     if (mounted) setState(() {});
   }
 
+  Future<void> _neustarten(PluginEintrag e) async {
+    final laufende = widget.laufende;
+    if (laufende == null) return;
+    await laufende.neustarten(e);
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _problemBerichtZeigen(PluginEintrag e, PluginZustandsmeldung meldung) async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => PluginProblemBerichtDialog(
+        eintrag: e,
+        meldung: meldung,
+        jetzt: (widget.jetzt ?? DateTime.now)(),
+        imBrowserOeffnen: widget.imBrowserOeffnen,
+        kopieren: widget.kopieren,
+      ),
+    );
+  }
+
+  Widget _zustandsAnzeige(PluginEintrag e, PluginZustandsmeldung meldung, ThemeData theme) {
+    final aktuell = (widget.jetzt ?? DateTime.now)();
+    final abgelaufen = meldung.abgelaufen(aktuell);
+    final (symbol, farbe) = switch (meldung.art) {
+      PluginZustandsart.inOrdnung => (
+        Icons.check_circle_outline,
+        abgelaufen ? theme.colorScheme.outline : Colors.green.shade700,
+      ),
+      PluginZustandsart.hinweis => (
+        Icons.info_outline,
+        abgelaufen ? theme.colorScheme.outline : Colors.orange.shade800,
+      ),
+      PluginZustandsart.problem => (Icons.error_outline, theme.colorScheme.error),
+    };
+    final zusatz = abgelaufen
+        ? ' (abgelaufen)'
+        : meldung.bis != null
+        ? ' (gültig bis ${zustandZeitpunktText(meldung.bis!, aktuell)})'
+        : '';
+    final istProblem = meldung.art == PluginZustandsart.problem;
+    final inhalt = Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        border: Border.all(color: farbe.withValues(alpha: 0.4)),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(symbol, size: 18, color: farbe),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  '${meldung.art.anzeige}$zusatz',
+                  style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.bold, color: farbe),
+                ),
+              ),
+              if (istProblem)
+                Text(
+                  'Bericht …',
+                  style: theme.textTheme.bodySmall?.copyWith(color: farbe, fontWeight: FontWeight.bold),
+                ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(meldung.text, style: theme.textTheme.bodySmall),
+        ],
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: istProblem
+          ? InkWell(
+              key: Key('plugin-zustand-${e.ordner}'),
+              borderRadius: BorderRadius.circular(6),
+              onTap: () => _problemBerichtZeigen(e, meldung),
+              child: inhalt,
+            )
+          : KeyedSubtree(key: Key('plugin-zustand-${e.ordner}'), child: inhalt),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -928,6 +1083,8 @@ class _PluginsDialogState extends State<PluginsDialog> {
     final mehrere = widget.profile.length > 1;
     Widget karte(PluginStand s) {
       final e = s.eintrag;
+      final laufende = widget.laufende;
+      final meldung = laufende?.zustand(e);
       final (zustand, farbe) = switch (s.zustand) {
         PluginZustand.zugestimmt => ('Zugestimmt', null),
         PluginZustand.abgelehnt => ('Abgelehnt', null),
@@ -953,11 +1110,27 @@ class _PluginsDialogState extends State<PluginsDialog> {
             ],
             Text('Ordner: ${e.ordner}', style: klein),
             const SizedBox(height: 4),
-            if (s.zustand == PluginZustand.zugestimmt && widget.laufende != null)
-              if (pluginLaufHinweis(widget.laufende!, e) case final h?)
+            if (meldung != null) _zustandsAnzeige(e, meldung, theme),
+            if (s.zustand == PluginZustand.zugestimmt && laufende != null)
+              if (pluginLaufHinweis(laufende, e) case final h?)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 4),
-                  child: Text(h.text, style: h.fehler ? TextStyle(color: theme.colorScheme.error) : klein),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(h.text, style: h.fehler ? TextStyle(color: theme.colorScheme.error) : klein),
+                      if (laufende.ausgefallen(e))
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: OutlinedButton.icon(
+                            key: Key('plugin-neustarten-${e.ordner}'),
+                            icon: const Icon(Icons.refresh, size: 18),
+                            label: const Text('Neu starten'),
+                            onPressed: () => _neustarten(e),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
             // Werkzeuge, deren Name mit einem langen Profilnamen davor zu lang
             // wäre, fehlen in diesem Profil (laufende_plugins.dart).
@@ -1028,6 +1201,108 @@ class _PluginsDialogState extends State<PluginsDialog> {
         ),
       ),
       actions: [
+        FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Schließen')),
+      ],
+    );
+  }
+}
+
+/// Der Problem-Bericht eines Plugins (E42): zeigt die Meldung im Klartext mit
+/// „Kopieren“ und – falls das Plugin Update-Quellen nennt – einem Link zum
+/// Issue-Tracker der ersten Quelle. moocp verschickt selbst nichts.
+class PluginProblemBerichtDialog extends StatefulWidget {
+  const PluginProblemBerichtDialog({
+    required this.eintrag,
+    required this.meldung,
+    required this.jetzt,
+    this.imBrowserOeffnen,
+    this.kopieren,
+    super.key,
+  });
+
+  final PluginEintrag eintrag;
+  final PluginZustandsmeldung meldung;
+  final DateTime jetzt;
+  final Future<void> Function(Uri adresse)? imBrowserOeffnen;
+  final Future<void> Function(String text)? kopieren;
+
+  @override
+  State<PluginProblemBerichtDialog> createState() => _PluginProblemBerichtDialogState();
+}
+
+class _PluginProblemBerichtDialogState extends State<PluginProblemBerichtDialog> {
+  bool _kopiert = false;
+
+  Future<void> _berichtKopieren(String bericht) async {
+    final kopieren = widget.kopieren;
+    if (kopieren != null) {
+      await kopieren(bericht);
+    } else {
+      await Clipboard.setData(ClipboardData(text: bericht));
+    }
+    if (mounted) setState(() => _kopiert = true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final klein = theme.textTheme.bodySmall;
+    final tracker = pluginTrackerLink(widget.eintrag.beschreibung?.updateQuellen ?? const []);
+    final bericht = pluginProblemBericht(widget.eintrag, widget.meldung, jetzt: widget.jetzt);
+    final abgelaufen = widget.meldung.abgelaufen(widget.jetzt);
+    return AlertDialog(
+      title: Text('Problem: ${widget.eintrag.anzeigename}'),
+      content: SizedBox(
+        width: 560,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (widget.eintrag.beschreibung != null)
+              Text('Version ${widget.eintrag.beschreibung!.version}', style: klein),
+            if (widget.meldung.bis != null)
+              Text(
+                abgelaufen
+                    ? 'Abgelaufen seit ${zustandZeitpunktText(widget.meldung.bis!, widget.jetzt)}'
+                    : 'Gültig bis ${zustandZeitpunktText(widget.meldung.bis!, widget.jetzt)}',
+                style: klein,
+              ),
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              constraints: const BoxConstraints(maxHeight: 240),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                border: Border.all(color: theme.colorScheme.outlineVariant),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: SingleChildScrollView(child: SelectableText(widget.meldung.text)),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'moocp verschickt nichts von selbst. Sie können den Bericht kopieren und dem Autor des Plugins melden.',
+              style: klein,
+            ),
+            if (tracker != null) ...[
+              const SizedBox(height: 8),
+              Text('Issue-Tracker:', style: klein?.copyWith(fontWeight: FontWeight.bold)),
+              SelectableText(tracker.toString(), style: klein),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        OutlinedButton.icon(
+          icon: Icon(_kopiert ? Icons.check : Icons.copy, size: 18),
+          label: Text(_kopiert ? 'Kopiert' : 'Kopieren'),
+          onPressed: () => _berichtKopieren(bericht),
+        ),
+        if (tracker != null)
+          OutlinedButton.icon(
+            icon: const Icon(Icons.open_in_new, size: 18),
+            label: const Text('Issue-Tracker öffnen'),
+            onPressed: widget.imBrowserOeffnen == null ? null : () => widget.imBrowserOeffnen!(tracker),
+          ),
         FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Schließen')),
       ],
     );

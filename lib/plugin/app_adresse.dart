@@ -97,6 +97,7 @@ import 'moodle_schreiben.dart';
 import 'datenschutz.dart';
 import 'namenssperre.dart' show Namenssperre, texteIn;
 import 'testantworten.dart';
+import 'zustand.dart';
 
 export 'klartext.dart' show einzeilig;
 
@@ -128,6 +129,7 @@ const pfadZusatzLesen = '/v1/moodle/zusatz/lesen';
 const pfadZusatzDatei = '/v1/moodle/zusatz/datei';
 const pfadNamen = '/v1/namen';
 const pfadPfade = '/v1/pfade';
+const pfadZustand = '/v1/zustand';
 
 /// Höchstens so viele Namen nimmt /v1/namen in einer Anfrage: genug für alle
 /// Teilnehmenden einer großen Schule auf einmal.
@@ -365,6 +367,7 @@ class AppAdresse {
     this._downloads,
     this._profileQuelle,
     this._jetzt,
+    this.zustaende,
   );
 
   /// Nach dieser Zeit lädt moocp in einer Plugin-Sitzung die Teilnehmendennamen
@@ -382,6 +385,8 @@ class AppAdresse {
   /// kommt in die Datenschutzprüfung. Ohne ihn gibt es keinen solchen Download.
   /// [profile] liefert die Instanzprofile für `/v1/profile` und Plugin-Sitzungen.
   /// [jetzt] liefert die aktuelle Uhrzeit (einstellbar für Tests).
+  /// [zustaende] hält die gemeldeten Zustände der Plugins (zustand.dart); ohne
+  /// Angabe eine eigene Instanz.
   static Future<AppAdresse> starten(
     Protokoll protokoll, {
     int anfrageHoechstens = 1024 * 1024,
@@ -390,6 +395,7 @@ class AppAdresse {
     PluginDownloads? downloads,
     Iterable<PluginProfil> Function()? profile,
     DateTime Function()? jetzt,
+    PluginZustaende? zustaende,
   }) async {
     final s = pruefung ?? Datenschutzpruefung();
     for (final f in downloads?.pfadformen ?? const <String>{}) {
@@ -405,6 +411,7 @@ class AppAdresse {
       downloads,
       profile,
       jetzt ?? DateTime.now,
+      zustaende ?? PluginZustaende(),
     );
     server.listen(a._bearbeiten, onError: (Object _) {});
     protokoll.eintrag(Art.info, 'Adresse der App für Plugins: ${a.adresse}');
@@ -420,6 +427,9 @@ class AppAdresse {
   final DateTime Function() _jetzt;
 
   Iterable<PluginProfil> _profile() => _profileQuelle?.call() ?? const [];
+
+  /// Die gemeldeten Zustände der Plugins (zustand.dart).
+  final PluginZustaende zustaende;
 
   /// Die Namen und Pfade der Datenschutzprüfung, je Plugin; sie bleiben, auch wenn sich ein
   /// Plugin mit neuem Schlüssel anmeldet.
@@ -451,16 +461,19 @@ class AppAdresse {
   }) {
     sitzungenFuerPluginBeenden(kurzname);
     _plugins[kurzname] = _Plugin(kurzname, name, utf8.encode(schluessel), List.unmodifiable(zusatzadressen));
+    zustaende.entfernen(kurzname);
   }
 
   /// Meldet das Plugin [kurzname] ab, wenn [schluessel] noch der angemeldete
-  /// ist: Sein Programm ist zu Ende. Alle seine Plugin-Sitzungen enden damit.
-  /// Ein schon neu angemeldeter Schlüssel bleibt.
+  /// ist: Sein Programm ist zu Ende. Alle seine Plugin-Sitzungen enden damit,
+  /// und der gemeldete Zustand des Plugins verfällt. Ein schon neu
+  /// angemeldeter Schlüssel bleibt.
   void pluginAbmelden(String kurzname, String schluessel) {
     final pl = _plugins[kurzname];
     if (pl != null && _gleich(pl.schluessel, utf8.encode(schluessel))) {
       _plugins.remove(kurzname);
       sitzungenFuerPluginBeenden(kurzname);
+      zustaende.entfernen(kurzname);
     }
   }
 
@@ -540,6 +553,7 @@ class AppAdresse {
     }
     _sitzungen.clear();
     _plugins.clear();
+    zustaende.allePluginMeldungenEntfernen();
     await _server.close(force: true);
   }
 
@@ -805,6 +819,7 @@ class AppAdresse {
     pfadZusatzDatei: const _Funktion(mitAufruf: true, ausfuehren: _zusatzDatei),
     pfadNamen: const _Funktion(mitAufruf: true, ausfuehren: _namenSperren),
     pfadPfade: const _Funktion(mitAufruf: true, ausfuehren: _pfadeSperren),
+    pfadZustand: const _Funktion(mitAufruf: false, ausfuehren: _zustandMelden),
   };
 
   /// `POST /v1/profile` `{}`: die Instanzprofile, in denen dieses Plugin
@@ -2079,6 +2094,23 @@ class AppAdresse {
         json: {'ausgang': ausgangText, 'ohneFrage': ausgang == PluginFreigabeAusgang.ohneFrage},
       );
     });
+  }
+
+  /// `POST /v1/zustand` mit `zustand` (`in_ordnung`, `hinweis` oder `problem`),
+  /// `text` und optional `bis` (ISO-8601): Zustand des Plugins für die
+  /// Lehrkraft (zustand.dart, E42). Geht auch ohne Kontext (nur Schlüssel). Der
+  /// Text erreicht weder die KI noch das Protokoll und braucht deshalb keine
+  /// Datenschutzprüfung.
+  static Future<_Antwort> _zustandMelden(
+    AppAdresse a,
+    _Plugin plugin,
+    _Aufruf? aufruf,
+    Map<String, Object?> daten,
+  ) async {
+    final (:meldung, :fehler) = PluginZustandsmeldung.parsen(daten);
+    if (fehler != null) return _fehler(HttpStatus.badRequest, fehler);
+    a.zustaende.melden(plugin.kurzname, meldung!);
+    return (status: HttpStatus.ok, json: <String, Object?>{});
   }
 
   /// `POST /v1/protokoll` `{"text": …}`: eine Zeile ins Protokoll der App,

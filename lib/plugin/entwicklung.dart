@@ -294,6 +294,7 @@ class AngehaengtesPlugin {
     if (!identical(_verbindung, v)) return;
     _verbindung = null;
     adresse?.sitzungenFuerPluginBeenden(plugin.kurzname);
+    adresse?.zustaende.entfernen(plugin.kurzname);
     unawaited(v.schliessen());
     if (_beendet) return;
     _protokoll.eintrag(

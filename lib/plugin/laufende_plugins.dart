@@ -64,8 +64,8 @@
 // endet es dabei, bekommt es einen zweiten Versuch. Endet sein Programm
 // später unerwartet, startet die App es neu, nach jedem Absturz -- außer es
 // stürzt binnen der [LaufendePlugins.neustartFrist] (einer Minute) nach einem
-// solchen Neustart wieder ab: Dann gilt es bis zum nächsten Start der App als
-// ausgefallen. Ein Plugin, das gleich nach jedem Start wieder abstürzt,
+// solchen Neustart wieder ab: Dann gilt es als ausgefallen, bis die Lehrkraft
+// es im Dialog „Plugins“ manuell neu startet oder die App neu startet. Ein Plugin, das gleich nach jedem Start wieder abstürzt,
 // beschäftigte die App sonst in einer Schleife, und die KI schickte Aufruf um
 // Aufruf ins Leere; eines, das nur ab und zu abstürzt, bleibt nutzbar. Jeder
 // Neustart ist ein ganz neuer: neuer Port, neuer Schlüssel, und die
@@ -85,6 +85,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show Listenable;
+
 import '../mcp/werkzeugquelle.dart';
 import '../moodle/moodle_zugang.dart' show MoodleFehler;
 import '../plattform/kindprozess.dart';
@@ -103,6 +105,7 @@ import 'plugins.dart';
 import 'pruefsumme.dart';
 import 'schnittstelle.dart';
 import 'verbindung.dart';
+import 'zustand.dart';
 
 /// Startet das Programm eines Plugins; die Vorgabe ist [prozessStarten].
 typedef ProzessStarter =
@@ -150,7 +153,7 @@ String _absturzText(PluginEintrag e) =>
 /// Was die KI von jedem Werkzeug eines ausgefallenen Plugins bekommt.
 String _ausfallText(PluginEintrag e) =>
     'Das Plugin „${e.anzeigename}“ ist ausgefallen. Seine Werkzeuge stehen erst '
-    'wieder zur Verfügung, wenn moocp neu gestartet wird.';
+    'wieder zur Verfügung, wenn es in den Einstellungen unter „Plugins“ oder moocp neu gestartet wird.';
 
 /// Was die KI bekommt, wenn die Datenschutzsperre die Antwort eines Plugins
 /// angehalten hat: ein fester Text mit Plugin und Werkzeug, nie das Wort und
@@ -210,6 +213,25 @@ class LaufendePlugins implements WerkzeugQuelle {
   /// geteilt mit der Adresse der App, an der ein Plugin Namen nennt, und mit
   /// einem angehängten Entwicklungs-Plugin. Nur im Arbeitsspeicher.
   final pruefung = Datenschutzpruefung();
+
+  /// Die gemeldeten Zustände der Plugins (zustand.dart), geteilt mit der
+  /// Adresse der App und der Oberfläche.
+  final zustaende = PluginZustaende();
+
+  /// Benachrichtigt die Oberfläche bei Änderungen an Zustand, Absturz oder
+  /// Neustart eines Plugins.
+  Listenable get aenderungen => zustaende;
+
+  /// Der aktuelle Zustand von [e] (App-seitig gesetzt oder vom laufenden
+  /// Plugin über `/v1/zustand` gemeldet); null ohne Meldung.
+  PluginZustandsmeldung? zustand(PluginEintrag e) => zustaende.fuer(e);
+
+  /// Setzt einen Zustand von App-Seite für [e] (z. B. `problem` bei ungültigen
+  /// Verknüpfungen im Plugin-Ordner).
+  void zustandSetzen(PluginEintrag e, PluginZustandsmeldung meldung) => zustaende.appSetzen(e.ordner, meldung);
+
+  /// Entfernt einen von App-Seite gesetzten Zustand für [e].
+  void zustandEntfernen(PluginEintrag e) => zustaende.appEntfernen(e.ordner);
 
   /// Die Dialoge der Plugins, die die Oberfläche zeigt (dialoge.dart); null,
   /// wenn niemand sie zeigt (Tests): Dann lehnt die Adresse der App jeden
@@ -321,6 +343,7 @@ class LaufendePlugins implements WerkzeugQuelle {
         pruefung: pruefung,
         downloads: downloads,
         profile: _pluginProfile,
+        zustaende: zustaende,
       ).then((a) => _offen = a);
 
   /// Die Adresse der App für Plugins; null, solange kein Plugin gestartet
@@ -337,8 +360,9 @@ class LaufendePlugins implements WerkzeugQuelle {
   /// Ob das Plugin nach einem Absturz gerade neu startet.
   bool startetNeu(PluginEintrag e) => _neustart.containsKey(e.ordner);
 
-  /// Ob das Plugin ausgefallen ist: Es läuft bis zum nächsten Start der App
-  /// nicht mehr; der Grund steht in [startfehler].
+  /// Ob das Plugin ausgefallen ist: Es läuft erst wieder nach manuellem
+  /// Neustart im Dialog „Plugins“ ([neustarten]) oder nach einem Neustart der
+  /// App; der Grund steht in [startfehler].
   bool ausgefallen(PluginEintrag e) => _ausgefallen.containsKey(e.ordner);
 
   /// Die Namen der ausgefallenen Plugins, für die Titelzeile. Jeder Ausfall
@@ -555,6 +579,8 @@ class LaufendePlugins implements WerkzeugQuelle {
   void _einsetzen(_Laufend l) {
     _laufend[l.eintrag.ordner] = l;
     _fehler.remove(l.eintrag.ordner);
+    zustaende.appEntfernen(l.eintrag.ordner);
+    zustaende.benachrichtigen();
     unawaited(l.beendet.then((code) => _abgestuerzt(l, code)));
   }
 
@@ -579,6 +605,28 @@ class LaufendePlugins implements WerkzeugQuelle {
       return;
     }
     _neustart[e.ordner] = (eintrag: e, werkzeuge: werkzeuge, fertig: _neustarten(e, werkzeuge));
+    zustaende.benachrichtigen();
+  }
+
+  /// Startet ein ausgefallenes Plugin auf Wunsch der Lehrkraft neu (Knopf
+  /// „Neu starten“ im Dialog „Plugins“). Nach dem Neustart gelten ein neuer
+  /// Port, ein neuer Schlüssel und wieder die Regel für wiederholte Abstürze
+  /// ([neustartFrist]). Gibt zurück, ob das Plugin danach läuft.
+  Future<bool> neustarten(PluginEintrag e) async {
+    if (_beendet) return false;
+    if (_laufend.containsKey(e.ordner)) return true;
+    if (_neustart[e.ordner] case final laufend?) {
+      await laufend.fertig;
+      return laeuft(e);
+    }
+    final vorher = _ausgefallen.remove(e.ordner)?.werkzeuge ?? const <WerkzeugBeschreibung>[];
+    _fehler.remove(e.ordner);
+    _seitNeustart.remove(e.ordner);
+    final fertig = _neustarten(e, vorher);
+    _neustart[e.ordner] = (eintrag: e, werkzeuge: vorher, fertig: fertig);
+    zustaende.benachrichtigen();
+    await fertig;
+    return laeuft(e);
   }
 
   /// Der Neustart nach einem Absturz. Liefert das Plugin danach andere
@@ -632,8 +680,9 @@ class LaufendePlugins implements WerkzeugQuelle {
     _fehler[e.ordner] = grund;
     _protokoll.eintrag(
       Art.fehler,
-      'Plugin ${_name(e)} ausgefallen: $grund Es läuft erst nach einem Neustart von moocp wieder.',
+      'Plugin ${_name(e)} ausgefallen: $grund Es lässt sich in den Einstellungen unter „Plugins“ neu starten.',
     );
+    zustaende.benachrichtigen();
   }
 
   /// Die Werkzeuge der Plugins, die in [profil] eingeschaltet sind, ohne
@@ -873,6 +922,7 @@ class LaufendePlugins implements WerkzeugQuelle {
     _plugins?.aenderungsHoererEntfernen(sitzungenAbgleichen);
     final alle = _laufend.values.toList();
     _laufend.clear();
+    zustaende.allePluginMeldungenEntfernen();
     await Future.wait([
       ?_angehaengt?.beenden(),
       for (final MapEntry(key: prozess, value: beendet) in _imStart.entries.toList())

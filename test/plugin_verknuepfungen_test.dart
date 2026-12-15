@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moocp/einstellungen.dart';
 import 'package:moocp/plattform/verknuepfung_windows.dart';
 import 'package:moocp/plugin/laufende_plugins.dart';
 import 'package:moocp/plugin/plugins.dart';
@@ -132,6 +133,33 @@ void main() {
         final absolut = p.join(d.resolveSymbolicLinksSync(), 'ziel.txt');
         Link(p.join(d.path, 'verweis')).createSync(absolut);
 
+        await expectLater(
+          pluginPruefsumme(d),
+          throwsA(
+            isA<PluginVerknuepfungsFehler>().having(
+              (f) => f.grund,
+              'grund',
+              allOf(contains('absolut'), contains('relativ')),
+            ),
+          ),
+        );
+      });
+
+      test('verhindert Symlink-Ausbruch über link/.. (Kernel- vs. lexikalische Auflösung)', () async {
+        // top/ im Plugin-Ordner, a/b/s -> ../../top, a/b/evil -> s/../../x,
+        // Köder a/x im Plugin-Ordner und x außerhalb: lexikalisches Kürzen von
+        // s/.. sähe a/x, der Kernel löst aber erst s -> top auf und landet bei x
+        // außerhalb des Plugin-Ordners.
+        File(p.join(wurzel.path, 'x')).writeAsStringSync('aussen');
+        final d = _plugin(
+          wurzel,
+          'plugin',
+          dateien: {'beispiel.exe': 'P', 'a/x': 'koeder', 'top/leer.txt': 'ok'},
+        );
+        Directory(p.join(d.path, 'a', 'b')).createSync(recursive: true);
+        Link(p.join(d.path, 'a', 'b', 's')).createSync('../../top');
+        Link(p.join(d.path, 'a', 'b', 'evil')).createSync('s/../../x');
+
         await expectLater(pluginPruefsumme(d), throwsA(isA<PluginVerknuepfungsFehler>()));
       });
 
@@ -224,12 +252,26 @@ void main() {
       expect(windowsJunctionZielRelativ(r'C:\Plugins\meinplugin', r'\\server\freigabe\ordner'), isNull);
       // Wurzel selbst (Verzeichnis-Zyklus) wird abgelehnt.
       expect(windowsJunctionZielRelativ(r'C:\Plugins\meinplugin', r'C:\Plugins\meinplugin'), isNull);
+      // 8.3-Kurzname (z. B. RUNNER~1) gegen langen Pfad über weitereWurzeln / zielKanonisch.
+      expect(
+        windowsJunctionZielRelativ(
+          r'C:\Users\RUNNER~1\AppData\Local\Temp\plugin',
+          r'\??\C:\Users\runneradmin\AppData\Local\Temp\plugin\lib\sub',
+          weitereWurzeln: [r'C:\Users\runneradmin\AppData\Local\Temp\plugin'],
+        ),
+        'lib/sub',
+      );
+      expect(
+        windowsJunctionZielRelativ(
+          r'C:\Users\runneradmin\AppData\Local\Temp\plugin',
+          r'\??\C:\Users\RUNNER~1\AppData\Local\Temp\plugin\lib\sub',
+          zielKanonisch: r'C:\Users\runneradmin\AppData\Local\Temp\plugin\lib\sub',
+        ),
+        'lib/sub',
+      );
     });
 
-    test(
-      'Windows-Umgebung lehnt Symlinks im Plugin-Ordner strikt ab',
-      skip: Platform.isWindows ? null : null,
-      () async {
+    test('Windows-Umgebung lehnt Symlinks im Plugin-Ordner strikt ab', () async {
         final d = _plugin(wurzel, 'win', dateien: {'beispiel.exe': 'P', 'echt/a.txt': 'X'});
         try {
           Link(p.join(d.path, 'verweis')).createSync('echt');
@@ -505,6 +547,41 @@ void main() {
         expect(await laufende.neustarten(eintrag), isTrue);
         expect(laufende.laeuft(eintrag), isTrue);
         expect(laufende.zustand(eintrag), isNull);
+      });
+
+      test('geändertes Linkziel bei geschlossener App (erneutes Plugins.laden): kein Start, Zustand „Problem“', () async {
+        final pluginsOrdner = Directory(p.join(wurzel.path, 'plugins'))..createSync();
+        final ordner = beispielKopieren(pluginsOrdner);
+        File(p.join(ordner.path, 'eins.txt')).writeAsStringSync('gleich');
+        File(p.join(ordner.path, 'zwei.txt')).writeAsStringSync('gleich');
+        final link = Link(p.join(ordner.path, 'verweis.txt'))..createSync('eins.txt');
+
+        // Erster Lauf: laden und zustimmen, Einstellungen wie auf Platte serialisieren.
+        final einstellungen1 = EinstellungenOhneDatei();
+        final plugins1 = await Plugins.laden(einstellungen1, Protokoll(), pluginsOrdner);
+        await plugins1.entscheiden(plugins1.eintraege.single, zugestimmt: true, profile: {'standard'});
+        final json = jsonDecode(jsonEncode(einstellungen1.zuJson())) as Map<String, dynamic>;
+
+        // App ist geschlossen; jemand ändert das Ziel der Verknüpfung auf ein anderes Ziel im Ordner.
+        link.deleteSync();
+        link.createSync('zwei.txt');
+
+        // Neuer App-Start: Einstellungen und Plugins frisch laden.
+        final einstellungen2 = Einstellungen.aus(json, Einstellungen());
+        final protokoll2 = Protokoll();
+        final plugins2 = await Plugins.laden(einstellungen2, protokoll2, pluginsOrdner);
+        final eintrag2 = plugins2.eintraege.single;
+        expect(plugins2.stand(eintrag2).zustand, PluginZustand.offen);
+
+        final laufende = LaufendePlugins(protokoll2);
+        laufendeListe.add(laufende);
+        await laufende.starten(plugins2, eingebaut: eingebaut);
+
+        expect(laufende.laeuft(eintrag2), isFalse);
+        final z = laufende.zustand(eintrag2);
+        expect(z, isNotNull);
+        expect(z!.art, PluginZustandsart.problem);
+        expect(z.text, contains('Verknüpfung'));
       });
     },
   );

@@ -101,7 +101,9 @@ VerknuepfungsArt verknuepfungsArtWindows(String pfad) {
 
 final _laufwerkPfad = RegExp(r'^[A-Za-z]:[\\/]');
 
-String? _windowsPfadBereinigen(String pfad) {
+/// Bereinigt einen Windows-Pfad (`\??\`, `\\?\` entfernen, normalisieren);
+/// liefert `null` bei UNC-Pfaden, Volume-GUIDs oder relativen Pfaden.
+String? windowsLaufwerkPfadBereinigen(String pfad) {
   var s = pfad.trim();
   if (s.startsWith(r'\??\') || s.startsWith(r'\\?\')) {
     s = s.substring(4);
@@ -115,28 +117,43 @@ String? _windowsPfadBereinigen(String pfad) {
   return norm;
 }
 
-/// Prüft ein Windows-Junction-Ziel [ziel] gegen den kanonischen Plugin-Ordner
-/// [wurzel] und liefert den normalisierten POSIX-Pfad relativ zu [wurzel].
+/// Prüft ein Windows-Junction-Ziel [ziel] gegen den Plugin-Ordner [wurzel]
+/// (und optionale alternative Pfadformen wie 8.3-Kurznamen in [weitereWurzeln]
+/// oder ein kanonisiertes [zielKanonisch]) und liefert den normalisierten
+/// POSIX-Pfad relativ zum Plugin-Ordner.
 ///
 /// Gibt `null` zurück, wenn [ziel] außerhalb von [wurzel] liegt, auf [wurzel]
 /// selbst zeigt (Zyklus), ein Volume-GUID-Pfad oder ein UNC-Pfad ist.
-String? windowsJunctionZielRelativ(String wurzel, String ziel) {
-  final wurzelNorm = _windowsPfadBereinigen(wurzel);
-  final zielNorm = _windowsPfadBereinigen(ziel);
-  if (wurzelNorm == null || zielNorm == null) return null;
-
-  final wurzelKlein = wurzelNorm.toLowerCase();
-  final zielKlein = zielNorm.toLowerCase();
-  if (zielKlein == wurzelKlein) return null;
-
-  final praefix = wurzelKlein.endsWith(r'\') ? wurzelKlein : '$wurzelKlein\\';
-  if (!zielKlein.startsWith(praefix)) return null;
-
-  final rest = zielNorm.substring(praefix.length);
-  final segmente = [
-    for (final s in rest.split(r'\'))
-      if (s.isNotEmpty && s != '.') s,
+String? windowsJunctionZielRelativ(
+  String wurzel,
+  String ziel, {
+  Iterable<String> weitereWurzeln = const [],
+  String? zielKanonisch,
+}) {
+  final wurzeln = <String>[
+    for (final w in [wurzel, ...weitereWurzeln]) ?windowsLaufwerkPfadBereinigen(w),
   ];
-  if (segmente.isEmpty || segmente.contains('..')) return null;
-  return segmente.join('/');
+  final ziele = <String>[
+    for (final z in [ziel, ?zielKanonisch]) ?windowsLaufwerkPfadBereinigen(z),
+  ];
+  if (wurzeln.isEmpty || ziele.isEmpty) return null;
+
+  for (final zielNorm in ziele) {
+    final zielKlein = zielNorm.toLowerCase();
+    for (final wurzelNorm in wurzeln) {
+      final wurzelKlein = wurzelNorm.toLowerCase();
+      if (zielKlein == wurzelKlein) return null;
+      final praefix = wurzelKlein.endsWith(r'\') ? wurzelKlein : '$wurzelKlein\\';
+      if (!zielKlein.startsWith(praefix)) continue;
+
+      final rest = zielNorm.substring(praefix.length);
+      final segmente = [
+        for (final s in rest.split(r'\'))
+          if (s.isNotEmpty && s != '.') s,
+      ];
+      if (segmente.isEmpty || segmente.contains('..')) return null;
+      return segmente.join('/');
+    }
+  }
+  return null;
 }

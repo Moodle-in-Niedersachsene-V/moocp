@@ -63,9 +63,20 @@ class VerknuepfungsUmgebung {
 /// Verknüpfungen nach außen, gebrochene Verknüpfungen, Zyklen, absolute Ziele
 /// unter macOS/Linux und symbolische Links unter Windows werfen
 /// [PluginVerknuepfungsFehler].
-Future<String> pluginPruefsumme(Directory ordner, {VerknuepfungsUmgebung? umgebung}) async {
+Future<String> pluginPruefsumme(Directory ordner, {VerknuepfungsUmgebung? umgebung}) async =>
+    (await pluginPruefsummeUndVerknuepfungen(ordner, umgebung: umgebung)).summe;
+
+/// Wie [pluginPruefsumme], liefert zusätzlich die geprüften Verknüpfungen als
+/// Map `relativer Link-Pfad -> normalisiertes relatives Ziel` (für die
+/// Zustimmung, um geänderte Linkziele auch nach App-Neustart als Problem zu
+/// erkennen).
+Future<({String summe, Map<String, String> verknuepfungen})> pluginPruefsummeUndVerknuepfungen(
+  Directory ordner, {
+  VerknuepfungsUmgebung? umgebung,
+}) async {
   final env = umgebung ?? VerknuepfungsUmgebung.aktuell;
   final wurzelReal = await ordner.resolveSymbolicLinks();
+  final weitereWurzeln = {ordner.absolute.path};
   final dateien = <String, File>{};
   final verknuepfungen = <String, String>{};
 
@@ -74,6 +85,7 @@ Future<String> pluginPruefsumme(Directory ordner, {VerknuepfungsUmgebung? umgebu
     if (e is Link) {
       verknuepfungen[relPfad] = await _verknuepfungPruefen(
         wurzelReal: wurzelReal,
+        weitereWurzeln: weitereWurzeln,
         relLinkPfad: relPfad,
         link: e,
         env: env,
@@ -104,11 +116,18 @@ Future<String> pluginPruefsumme(Directory ordner, {VerknuepfungsUmgebung? umgebu
         ..write('\n');
     }
   }
-  return sha256.convert(utf8.encode(gesamt.toString())).toString();
+  final sortierteLinks = {
+    for (final k in verknuepfungen.keys.toList()..sort()) k: verknuepfungen[k]!,
+  };
+  return (
+    summe: sha256.convert(utf8.encode(gesamt.toString())).toString(),
+    verknuepfungen: Map<String, String>.unmodifiable(sortierteLinks),
+  );
 }
 
 Future<String> _verknuepfungPruefen({
   required String wurzelReal,
+  required Set<String> weitereWurzeln,
   required String relLinkPfad,
   required Link link,
   required VerknuepfungsUmgebung env,
@@ -118,6 +137,7 @@ Future<String> _verknuepfungPruefen({
   final direktRoh = await _linkZielLesen(link);
   final direktesZielRel = _direktesZielRelativ(
     wurzelReal: wurzelReal,
+    weitereWurzeln: weitereWurzeln,
     relLinkPfad: relLinkPfad,
     rohZiel: direktRoh,
     istWindows: env.istWindows,
@@ -166,6 +186,7 @@ Future<String> _verknuepfungPruefen({
         final zwischenRoh = await _linkZielLesen(Link(teilVoll));
         final zwischenRel = _direktesZielRelativ(
           wurzelReal: wurzelReal,
+          weitereWurzeln: weitereWurzeln,
           relLinkPfad: teilRel,
           rohZiel: zwischenRoh,
           istWindows: env.istWindows,
@@ -196,6 +217,22 @@ Future<String> _verknuepfungPruefen({
         throw const PluginVerknuepfungsFehler(
           'Eine Junction unter Windows muss auf einen Ordner im Plugin-Ordner zeigen.',
         );
+      }
+      // Abschließende Prüfung durch das Betriebssystem gegen den realen
+      // Plugin-Ordner (schützt vor jeder Abweichung zwischen lexikalischer und
+      // Kernel-Auflösung).
+      final String endReal;
+      try {
+        endReal = await (endTyp == FileSystemEntityType.directory
+            ? Directory(link.path).resolveSymbolicLinks()
+            : File(link.path).resolveSymbolicLinks());
+      } on FileSystemException {
+        throw const PluginVerknuepfungsFehler(
+          'Das Ziel einer Verknüpfung im Plugin-Ordner fehlt (gebrochene Verknüpfung).',
+        );
+      }
+      if (!p.isWithin(wurzelReal, endReal)) {
+        throw const PluginVerknuepfungsFehler('Eine Verknüpfung im Plugin-Ordner zeigt aus dem Ordner hinaus.');
       }
       if (endTyp == FileSystemEntityType.directory) {
         final linkElternRel = p.posix.dirname(relLinkPfad);
@@ -234,12 +271,27 @@ Future<String> _linkZielLesen(Link link) async {
 
 String _direktesZielRelativ({
   required String wurzelReal,
+  required Set<String> weitereWurzeln,
   required String relLinkPfad,
   required String rohZiel,
   required bool istWindows,
 }) {
   if (istWindows) {
-    final rel = windowsJunctionZielRelativ(wurzelReal, rohZiel);
+    String? zielKanonisch;
+    final bereinigt = windowsLaufwerkPfadBereinigen(rohZiel);
+    if (bereinigt != null && Platform.isWindows) {
+      try {
+        zielKanonisch = Directory(bereinigt).resolveSymbolicLinksSync();
+      } on FileSystemException {
+        zielKanonisch = null;
+      }
+    }
+    final rel = windowsJunctionZielRelativ(
+      wurzelReal,
+      rohZiel,
+      weitereWurzeln: weitereWurzeln,
+      zielKanonisch: zielKanonisch,
+    );
     if (rel == null) {
       throw const PluginVerknuepfungsFehler(
         'Eine Verknüpfung im Plugin-Ordner zeigt aus dem Ordner hinaus oder hat ein ungültiges Ziel.',
@@ -252,8 +304,24 @@ String _direktesZielRelativ({
   }
   if (p.isAbsolute(rohZiel) || rohZiel.startsWith('/')) {
     throw const PluginVerknuepfungsFehler(
-      'Eine Verknüpfung im Plugin-Ordner hat ein absolutes Ziel; erlaubt sind nur relative Ziele innerhalb des Ordners.',
+      'Eine Verknüpfung im Plugin-Ordner hat ein absolutes Ziel; symbolische Links müssen relativ sein.',
     );
+  }
+  // `..` ist nur als führendes Segment erlaubt: Ein `..` nach einem
+  // Pfadabschnitt (z. B. `link/..`) würde lexikalisch anders gekürzt als vom
+  // Kernel aufgelöst und könnte aus dem Plugin-Ordner ausbrechen.
+  var pfadAbschnittGesehen = false;
+  for (final s in rohZiel.split('/')) {
+    if (s.isEmpty || s == '.') continue;
+    if (s == '..') {
+      if (pfadAbschnittGesehen) {
+        throw const PluginVerknuepfungsFehler(
+          'Eine Verknüpfung im Plugin-Ordner enthält „..“ nach einem Pfadabschnitt; das ist nicht erlaubt.',
+        );
+      }
+    } else {
+      pfadAbschnittGesehen = true;
+    }
   }
   final elternRel = p.posix.dirname(relLinkPfad);
   final norm = p.posix.normalize(elternRel == '.' ? rohZiel : '$elternRel/$rohZiel');

@@ -673,6 +673,7 @@ Future<void> pluginSchritt(
   required Plugins plugins,
   required List<Profil> profile,
   String? ohneKurzname,
+  LaufendePlugins? laufende,
 }) async {
   for (final stand in plugins.offene) {
     if (!context.mounted) return;
@@ -687,9 +688,13 @@ Future<void> pluginSchritt(
     if (antwort == null) continue;
     try {
       await plugins.entscheiden(stand.eintrag, zugestimmt: antwort.zugestimmt, profile: antwort.profile);
-    } on PluginFehler {
-      // Das Plugin hat sich inzwischen geändert oder enthält eine ungültige
-      // Verknüpfung; die Zustimmung wird nicht gespeichert.
+    } on PluginFehler catch (f) {
+      // Protokolliert hat Plugins.entscheiden bereits; hier noch den Zustand
+      // „Problem“ setzen, damit die Lehrkraft den Grund im Dialog sieht.
+      laufende?.zustandSetzen(
+        stand.eintrag,
+        PluginZustandsmeldung(art: PluginZustandsart.problem, text: f.grund),
+      );
     }
   }
 }

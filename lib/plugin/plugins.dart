@@ -30,6 +30,7 @@ class PluginEintrag {
     required this.pfad,
     this.beschreibung,
     this.pruefsumme,
+    this.verknuepfungen = const {},
     this.fehler,
     this.unpassend,
     this.verknuepfungsFehler = false,
@@ -47,6 +48,10 @@ class PluginEintrag {
 
   /// Die Prüfsumme (pruefsumme.dart); gesetzt, wenn das Plugin lädt.
   final String? pruefsumme;
+
+  /// Die geprüften Verknüpfungen (`relativer Pfad -> normalisiertes Ziel`),
+  /// gesetzt, wenn das Plugin lädt.
+  final Map<String, String> verknuepfungen;
 
   /// Warum das Plugin nicht lädt, ein Satz auf Deutsch ohne Inhalte aus der
   /// Datei; null, wenn es lädt.
@@ -117,7 +122,7 @@ Future<List<PluginEintrag>> pluginsFinden(Directory ordner, {Set<int> angeboten 
         ergebnis.add(fehler('Das Programm, das „programm“ nennt, fehlt im Plugin-Ordner.'));
         continue;
       }
-      final summe = await pluginPruefsumme(Directory(pfad));
+      final geprueft = await pluginPruefsummeUndVerknuepfungen(Directory(pfad));
       if (!File(programmPfad).existsSync()) {
         ergebnis.add(fehler('Das Programm, das „programm“ nennt, fehlt im Plugin-Ordner.'));
         continue;
@@ -128,7 +133,8 @@ Future<List<PluginEintrag>> pluginsFinden(Directory ordner, {Set<int> angeboten 
         ordner: name,
         pfad: pfad,
         beschreibung: beschreibung,
-        pruefsumme: summe,
+        pruefsumme: geprueft.summe,
+        verknuepfungen: geprueft.verknuepfungen,
         fehler: urteil == SchnittstellenUrteil.passt
             ? null
             : schnittstelleGrund(urteil, beschreibung.schnittstelle, angeboten: angeboten),
@@ -274,6 +280,18 @@ class Plugins {
     await _speichern('Update-Prüfung eines Plugins');
   }
 
+  /// Ob die Plugins nach dem Laden eine Abweichung zur früheren Zustimmung
+  /// zeigen, die (auch) auf geänderte Verknüpfungsziele zurückgeht (E42, #437).
+  bool verknuepfungenSeitZustimmungGeaendert(PluginEintrag e) {
+    final alt = _einstellungen.plugins[e.ordner];
+    if (alt == null || !alt.zugestimmt) return false;
+    final b = e.beschreibung;
+    final summe = e.pruefsumme;
+    if (!e.ladbar || b == null || summe == null) return false;
+    if (alt.gilt(b.version, summe)) return false;
+    return alt.verknuepfungenGeaendert(e.verknuepfungen);
+  }
+
   /// Die Plugins, über deren jetzigen Stand noch nicht entschieden ist.
   List<PluginStand> get offene => staende.where((s) => s.zustand == PluginZustand.offen).toList();
 
@@ -295,21 +313,30 @@ class Plugins {
     if (!e.ladbar || b == null || summe == null) {
       throw StateError('Über ein Plugin, das nicht lädt, wird nicht entschieden.');
     }
+    Map<String, String> verknuepfungen = const {};
     if (zugestimmt) {
       // Unmittelbar bei der Zustimmung noch einmal prüfen (E42, #437): Zwischen
       // dem Laden und dem Klick auf „Zustimmen“ kann eine Verknüpfung oder
       // Datei geändert worden sein.
-      final String aktuell;
+      final ({String summe, Map<String, String> verknuepfungen}) aktuell;
       try {
-        aktuell = await pluginPruefsumme(Directory(e.pfad));
+        aktuell = await pluginPruefsummeUndVerknuepfungen(Directory(e.pfad));
+      } on PluginFehler catch (f) {
+        _protokoll.eintrag(Art.fehler, 'Plugin im Ordner „${e.ordner}“ nicht zugestimmt: ${f.grund}');
+        rethrow;
       } on FileSystemException catch (x) {
-        throw PluginFehler('Die Dateien des Plugins lassen sich nicht lesen (${x.runtimeType}).');
+        final grund = 'Die Dateien des Plugins lassen sich nicht lesen (${x.runtimeType}).';
+        _protokoll.eintrag(Art.fehler, 'Plugin im Ordner „${e.ordner}“ nicht zugestimmt: $grund');
+        throw PluginFehler(grund);
       }
-      if (aktuell != summe) {
-        throw const PluginFehler(
-          'Die Dateien oder Verknüpfungen des Plugins haben sich geändert; moocp prüft das Plugin neu.',
-        );
+      if (aktuell.summe != summe) {
+        const grund =
+            'Die Dateien oder Verknüpfungen des Plugins haben sich geändert; '
+            'starten Sie moocp neu, dann fragt moocp erneut.';
+        _protokoll.eintrag(Art.fehler, 'Plugin im Ordner „${e.ordner}“ nicht zugestimmt: $grund');
+        throw const PluginFehler(grund);
       }
+      verknuepfungen = aktuell.verknuepfungen;
     }
     // Die Werkzeugliste gehört zum Stand, dem zugestimmt war: Wer demselben
     // Stand noch einmal zustimmt (etwa mit anderen Profilen), behält sie, jede
@@ -324,6 +351,7 @@ class Plugins {
         zugestimmt: zugestimmt,
         profile: zugestimmt ? {...profile} : const {},
         werkzeuge: behalten,
+        verknuepfungen: verknuepfungen,
       ),
     };
     _protokoll.eintrag(Art.info, 'Plugin im Ordner „${e.ordner}“: ${zugestimmt ? 'Zustimmung erteilt' : 'abgelehnt'}');

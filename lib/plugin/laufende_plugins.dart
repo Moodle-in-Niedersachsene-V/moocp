@@ -433,6 +433,14 @@ class LaufendePlugins implements WerkzeugQuelle {
         zustandSetzen(e, PluginZustandsmeldung(art: PluginZustandsart.problem, text: e.fehler!));
         continue;
       }
+      if (stand.zustand == PluginZustand.offen && plugins.verknuepfungenSeitZustimmungGeaendert(e)) {
+        const grund =
+            'Eine Verknüpfung im Plugin-Ordner hat ein anderes Ziel als bei der Zustimmung; '
+            'das Plugin startet nicht, bis Sie erneut zustimmen.';
+        zustandSetzen(e, const PluginZustandsmeldung(art: PluginZustandsart.problem, text: grund));
+        _protokoll.eintrag(Art.fehler, 'Plugin „${e.anzeigename}“ nicht gestartet: $grund');
+        continue;
+      }
       if (stand.zustand != PluginZustand.zugestimmt || _bekannt(e.ordner)) continue;
       if (_angehaengt case final a? when a.plugin.kurzname == e.beschreibung!.kurzname) {
         const grund = 'In diesem Lauf ist ein Entwicklungs-Plugin mit demselben Kurznamen angehängt.';

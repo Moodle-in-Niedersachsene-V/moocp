@@ -1920,7 +1920,10 @@ void main() {
       expect(
         find.descendant(
           of: find.byType(AlertDialog),
-          matching: find.textContaining('Das Plugin ist zu alt für diese Version von moocp: Es braucht die Plugin-Schnittstelle in Version 1, moocp bietet 2.'),
+          matching: find.textContaining(
+            'Das Plugin ist zu alt für diese Version von moocp: Es braucht die Plugin-Schnittstelle in Version 1, '
+            'moocp bietet 2. Der Autor muss das Plugin auf Schnittstellenversion 2 umbauen.',
+          ),
         ),
         findsOneWidget,
       );

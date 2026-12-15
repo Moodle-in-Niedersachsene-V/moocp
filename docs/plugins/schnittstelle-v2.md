@@ -1,6 +1,6 @@
 # Plugin-Schnittstelle Version 2
 
-> **Version 2, geplant, noch nicht umgesetzt.** moocp bietet heute Version 1; die steht in der [README, Teil 4, „Plugins“](../../README.md#plugins-1). Diese Datei beschreibt, was Version 2 leisten soll. Was mit **Offen (Vorschlag)** markiert ist, ist noch nicht entschieden und kann sich ändern.
+> **Version 2 wird umgesetzt (Spec #101); offene Vorschläge werden mit den Tickets entschieden.**
 
 Für Plugin-Entwickler. Wer ein Plugin von Version 1 umbaut, liest zuerst den [Umbau-Leitfaden](umbau-v1-v2.md). Fachwörter: [GLOSSARY.md](../../GLOSSARY.md). Die Entscheidungen dahinter: [E42](../adr/0042-plugin-schnittstelle-version-2.md).
 

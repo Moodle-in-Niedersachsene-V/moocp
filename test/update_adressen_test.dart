@@ -1163,6 +1163,7 @@ void main() {
 
     testWidgets('Plugin zu alt ohne Update: nur der Hinweis, kein Knopf für ein Update', (tester) async {
       await zeigen(tester, PluginSchnittstelleDialog(eintrag: eintrag(SchnittstellenUrteil.pluginZuAlt)));
+      expect(find.textContaining('auf Schnittstellenversion 2 umbauen'), findsOneWidget);
       expect(find.textContaining('Wenden Sie sich an den Autor'), findsOneWidget);
       expect(find.byType(FilledButton), findsNothing);
       await tester.tap(find.text('Ohne das Plugin weiter'));

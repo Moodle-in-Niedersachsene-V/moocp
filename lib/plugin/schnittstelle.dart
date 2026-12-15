@@ -44,7 +44,9 @@ SchnittstellenUrteil schnittstelleUrteil(int verlangt, {Set<int> angeboten = ang
 /// Ein Satz für die Lehrkraft und das Protokoll: welche Seite zu alt ist. Er
 /// enthält nur Zahlen aus der Beschreibungsdatei, keinen Text daraus (E11).
 String schnittstelleGrund(SchnittstellenUrteil urteil, int verlangt, {Set<int> angeboten = angeboteneSchnittstellen}) {
-  final liste = (angeboten.toList()..sort()).join(', ');
+  final sortiert = angeboten.toList()..sort();
+  final liste = sortiert.join(', ');
+  final hoechste = sortiert.last;
   return switch (urteil) {
     SchnittstellenUrteil.passt => 'Die Plugin-Schnittstelle passt.',
     SchnittstellenUrteil.moocpZuAlt =>
@@ -52,6 +54,6 @@ String schnittstelleGrund(SchnittstellenUrteil urteil, int verlangt, {Set<int> a
           'diese Version von moocp bietet $liste.',
     SchnittstellenUrteil.pluginZuAlt =>
       'Das Plugin ist zu alt für diese Version von moocp: Es braucht die Plugin-Schnittstelle in Version '
-          '$verlangt, moocp bietet $liste.',
+          '$verlangt, moocp bietet $liste. Der Autor muss das Plugin auf Schnittstellenversion $hoechste umbauen.',
   };
 }

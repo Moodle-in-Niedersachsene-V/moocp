@@ -144,6 +144,7 @@ void main() {
       expect(schnittstelleGrund(SchnittstellenUrteil.moocpZuAlt, 3), contains('Version 3'));
       expect(schnittstelleGrund(SchnittstellenUrteil.pluginZuAlt, 1), startsWith('Das Plugin ist zu alt'));
       expect(schnittstelleGrund(SchnittstellenUrteil.pluginZuAlt, 1), contains('Version 1, moocp bietet 2'));
+      expect(schnittstelleGrund(SchnittstellenUrteil.pluginZuAlt, 1), contains('auf Schnittstellenversion 2 umbauen'));
       expect(schnittstelleGrund(SchnittstellenUrteil.pluginZuAlt, 1, angeboten: {3, 2}), contains('moocp bietet 2, 3'));
     });
   });

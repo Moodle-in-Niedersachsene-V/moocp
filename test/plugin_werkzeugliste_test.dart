@@ -78,7 +78,7 @@ Directory _plugin(
       'name': 'Plugin $ordner',
       'kurzname': kurzname,
       'version': version,
-      'schnittstelle': 1,
+      'schnittstelle': 2,
       'programm': 'plugin.exe',
       'herkunft': 'Beispiel-Projekt',
     }),

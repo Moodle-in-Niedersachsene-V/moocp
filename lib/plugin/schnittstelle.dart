@@ -12,7 +12,7 @@
 
 /// Die Version der Plugin-Schnittstelle, die diese App beim initialize nennt
 /// (verbindung.dart).
-const int schnittstellenVersion = 1;
+const int schnittstellenVersion = 2;
 
 /// Alle Versionen, die diese App bietet. Heute genau eine; bietet eine spätere
 /// App eine neue Version und die alte noch eine Weile weiter, kommt sie hier

@@ -136,16 +136,15 @@ Ein Plugin nennt in `aktionen` seine Knöpfe. moocp zeigt sie von selbst an (wie
 
 | Feld | Pflicht | Bedeutung |
 |---|---|---|
-| `kennung` | ja | technische Kennung, je Plugin eindeutig |
-| `text` | ja | Anzeigetext |
+| `kennung` | ja | technische Kennung, je Plugin eindeutig: Kleinbuchstaben, Ziffern und `_`; `<kurzname>_<kennung>` höchstens 40 Zeichen und kein Name eines Werkzeugs |
+| `text` | ja | Anzeigetext, höchstens 60 Zeichen |
 | `fuerKi` | nein | `true`: Auch die KI darf die Aktion auslösen. Vorgabe `false`. |
-| `zeitgrenze` | nein | siehe [Zeitgrenzen](#zeitgrenzen) |
+| `zeitgrenze` | nein | ganze Zahl ab 1 in Sekunden (siehe [Zeitgrenzen](#zeitgrenzen)); Werte über 3600 gelten als 3600 |
 
 Nur eine Aktion mit `fuerKi` erscheint bei der KI als Werkzeug. Die Lehrkraft sieht bei der Zustimmung die Aktionen und welche davon die KI auslösen darf.
 
 **Offen (Vorschlag):**
 
-- `kennung`: Kleinbuchstaben, Ziffern und `_`; `<kurzname>_<kennung>` höchstens 40 Zeichen und kein Name eines Werkzeugs. `text`: höchstens 60 Zeichen.
 - moocp sendet die MCP-Anfrage `moocp/aktion` mit `{"kennung": "abgleich"}` und `_meta` wie bei `tools/call` (`moocp/profil`, `moocp/aufruf`). Das Plugin antwortet mit `{}` oder mit einem Text und `isError`.
 - Ein Klick gilt für das in moocp gerade gewählte Instanzprofil.
 - Für `fuerKi` bietet moocp der KI selbst das Werkzeug `<kurzname>_<kennung>` ohne Parameter an; das Plugin bekommt dieselbe Anfrage.
@@ -232,11 +231,11 @@ moocp meldet dem Plugin das Ende der App und das Ende eines Profils. Das Plugin 
 
 ## Zeitgrenzen
 
-Jedes Werkzeug und jede Aktion hat eine `zeitgrenze`, die das Plugin nennt. Ohne Angabe gelten 5 Minuten, höchstens sind 60 Minuten möglich. Die Zeit, in der eine Freigabe, eine Datenschutzwarnung oder ein Dialog des Plugins offen ist, zählt nicht: Warten auf die Lehrkraft ist kein Hängen. Dafür gilt die Frist des Dialogs von 30 Minuten. Nach Ablauf bricht moocp den Aufruf ab (`notifications/cancelled`), das Token gilt nicht mehr, eine Freigabe des Aufrufs verfällt, und die KI bekommt einen Fehler. Ein abgebrochener Schreibvorgang kann schon gesendet sein.
+Jedes Werkzeug und jede Aktion hat eine `zeitgrenze`, die das Plugin nennt. Ohne Angabe gelten 5 Minuten, höchstens sind 60 Minuten möglich. Für Aktionen steht `zeitgrenze` in Sekunden (ganze Zahl ab 1) in `plugin.json`; ein Wert über 3600 gilt als 3600. Die Zeit, in der eine Freigabe, eine Datenschutzwarnung oder ein Dialog des Plugins offen ist, zählt nicht: Warten auf die Lehrkraft ist kein Hängen. Dafür gilt die Frist des Dialogs von 30 Minuten. Nach Ablauf bricht moocp den Aufruf ab (`notifications/cancelled`), das Token gilt nicht mehr, eine Freigabe des Aufrufs verfällt, und die KI bekommt einen Fehler. Ein abgebrochener Schreibvorgang kann schon gesendet sein.
 
 **Offen (Vorschlag):**
 
-- Angabe in Sekunden: für Werkzeuge in `_meta` des Eintrags in `tools/list` unter `moocp/zeitgrenze`, für Aktionen im Feld `zeitgrenze`. Ein Wert über 3600 gilt als 3600.
+- Für Werkzeuge: Angabe in Sekunden in `_meta` des Eintrags in `tools/list` unter `moocp/zeitgrenze`. Ein Wert über 3600 gilt als 3600.
 - Ein KI-Werkzeug kann ein kürzeres eigenes Zeitlimit haben; wie moocp das bei der Einrichtung angleicht, ist zu klären.
 
 ## Zustand eines Plugins

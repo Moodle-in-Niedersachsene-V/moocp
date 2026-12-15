@@ -16,19 +16,13 @@ import 'beschreibung.dart';
 import 'schnittstelle.dart';
 
 export '../plattform/kindprozess.dart' show schluesselVariable;
+export 'beschreibung.dart' show werkzeugnameHoechstens;
 export 'schnittstelle.dart' show schnittstellenVersion;
 
 /// Die Schlüssel in `_meta` eines Werkzeugaufrufs: das Instanzprofil (sein
 /// technischer Name, `Profil.mcpName`) und das Token dieses Aufrufs.
 const metaProfil = 'moocp/profil';
 const metaAufruf = 'moocp/aufruf';
-
-/// Höchstlänge eines Werkzeugnamens: Mit `mcp__<Profil>__` davor bleibt der
-/// Name, den ein KI-Werkzeug sieht, bei einem Profilnamen bis 17 Zeichen (etwa
-/// `moodle`; so lang ist höchstens der eines neuen Profils,
-/// Profil.neuerMcpNameHoechstens) in den 64 Zeichen, die Claude Code zulässt.
-/// Bei einem längeren Profilnamen prüft [werkzeugnameZuLang] je Werkzeug.
-const werkzeugnameHoechstens = 40;
 
 /// Die Zeichen eines Werkzeugnamens: Buchstaben, Ziffern, „_“ und „-“. MCP
 /// selbst ließe auch den Punkt zu, Claude Code nimmt ihn in Werkzeugnamen

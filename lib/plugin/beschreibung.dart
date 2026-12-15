@@ -23,7 +23,16 @@ import 'adressmuster.dart';
 /// Profil (verbindung.dart, werkzeugnameZuLang).
 const int kurznameHoechstens = 12;
 
+/// Höchstlänge eines Werkzeugnamens (`<kurzname>_<werkzeug>` bzw.
+/// `<kurzname>_<kennung>` bei Aktionen): Mit `mcp__<Profil>__` davor bleibt
+/// der Name, den ein KI-Werkzeug sieht, bei einem Profilnamen bis 17 Zeichen
+/// (etwa `moodle`; so lang ist höchstens der eines neuen Profils,
+/// Profil.neuerMcpNameHoechstens) in den 64 Zeichen, die Claude Code zulässt.
+/// Bei einem längeren Profilnamen prüft `werkzeugnameZuLang` je Werkzeug.
+const int werkzeugnameHoechstens = 40;
+
 final RegExp _kurzname = RegExp(r'^[a-z][a-z0-9]*$');
+final RegExp _aktionsKennung = RegExp(r'^[a-z0-9_]+$');
 
 /// Warum ein Plugin nicht geladen wird.
 class PluginFehler implements Exception {
@@ -55,6 +64,37 @@ class Zusatzadresse {
   final String grund;
 }
 
+/// Eine benannte Aktion eines Plugins (E42): Knopf in der Oberfläche, wahlweise
+/// auch als Werkzeug für die KI (`fuerKi`), mit eigener Zeitgrenze in Sekunden.
+class PluginAktion {
+  const PluginAktion({
+    required this.kennung,
+    required this.text,
+    this.fuerKi = false,
+    this.zeitgrenze,
+  });
+
+  /// Technische Kennung (Kleinbuchstaben, Ziffern, „_“), je Plugin eindeutig.
+  /// Die Kennung `fenster` ist fest für das eigene Fenster des Plugins.
+  final String kennung;
+
+  /// Anzeigetext für die Lehrkraft, höchstens [aktionTextHoechstens] Zeichen.
+  final String text;
+
+  /// Ob auch die KI diese Aktion auslösen darf (Vorgabe `false`).
+  final bool fuerKi;
+
+  /// Angabe aus `plugin.json` in Sekunden, auf [aktionZeitgrenzeHoechstens]
+  /// gekappt; null, wenn nicht angegeben (dann gilt [aktionZeitgrenzeVorgabe]).
+  final int? zeitgrenze;
+
+  /// Die wirksame Zeitgrenze in Sekunden.
+  int get wirksameZeitgrenze => zeitgrenze ?? aktionZeitgrenzeVorgabe;
+
+  /// Ob dies die feste Aktion zum Öffnen des eigenen Fensters ist.
+  bool get istFenster => kennung == 'fenster';
+}
+
 class PluginBeschreibung {
   const PluginBeschreibung({
     required this.name,
@@ -63,6 +103,8 @@ class PluginBeschreibung {
     required this.schnittstelle,
     required this.programm,
     required this.herkunft,
+    this.werkzeuge = false,
+    this.aktionen = const [],
     this.updateQuellen = const [],
     this.zusatzadressen = const [],
     this.skills = const [],
@@ -87,6 +129,12 @@ class PluginBeschreibung {
 
   /// Wer das Plugin herausgibt; steht im Dialog der Zustimmung.
   final String herkunft;
+
+  /// Ob das Plugin Werkzeuge für die KI meldet (Vorgabe `false`, E42).
+  final bool werkzeuge;
+
+  /// Benannte Aktionen des Plugins aus `plugin.json` (E42).
+  final List<PluginAktion> aktionen;
 
   /// GitHub-Repositorys `Besitzer/Name` in fester Reihenfolge, aus denen die
   /// Updates des Plugins kommen (plugin_update.dart); jedes ist eine gültige
@@ -149,6 +197,8 @@ class PluginBeschreibung {
       schnittstelle: _schnittstelle(json['schnittstelle']),
       programm: _programm(_pflichtText(json, 'programm')),
       herkunft: _pflichtText(json, 'herkunft', hoechstens: herkunftHoechstens),
+      werkzeuge: _bool(json['werkzeuge'], 'werkzeuge'),
+      aktionen: _aktionen(json['aktionen'], kurzname),
       updateQuellen: _updateQuellen(json['updateQuellen']),
       zusatzadressen: _zusatzadressen(json['zusatzadressen']),
       skills: skills,
@@ -168,6 +218,14 @@ const int herkunftHoechstens = 100;
 /// Für den Grund einer Zusatzadresse und die Beschreibung eines wählbaren
 /// Skills.
 const int beschreibungHoechstens = 300;
+
+/// Höchstlänge des Anzeigetexts einer Aktion (E42).
+const int aktionTextHoechstens = 60;
+
+/// Vorgabe und Obergrenze der Zeitgrenze einer Aktion in Sekunden (5 bzw. 60
+/// Minuten, E42).
+const int aktionZeitgrenzeVorgabe = 300;
+const int aktionZeitgrenzeHoechstens = 3600;
 
 /// Steuerzeichen (C0, DEL, C1), Zeilen- und Absatztrenner (U+2028, U+2029),
 /// Richtungszeichen (U+200E, U+200F, U+202A–U+202E, U+2066–U+2069) und
@@ -307,4 +365,56 @@ int? _port(Object? w) {
     throw const PluginFehler('Das Feld „entwicklungsPort“ ist eine Portnummer von 1 bis 65535.');
   }
   return w;
+}
+
+bool _bool(Object? w, String feld) {
+  if (w == null) return false;
+  if (w is! bool) throw PluginFehler('Das Feld „$feld“ muss ein Wahrheitswert (true oder false) sein.');
+  return w;
+}
+
+List<PluginAktion> _aktionen(Object? w, String kurzname) {
+  if (w == null) return const [];
+  if (w is! List) throw const PluginFehler('Das Feld „aktionen“ ist eine Liste.');
+  final ergebnis = <PluginAktion>[];
+  final kennungen = <String>{};
+  for (final (i, eintrag) in w.indexed) {
+    try {
+      final aktion = _aktion(eintrag, kurzname);
+      if (!kennungen.add(aktion.kennung)) {
+        throw const PluginFehler('Die Kennung kommt schon in einer früheren Aktion vor.');
+      }
+      ergebnis.add(aktion);
+    } on PluginFehler catch (e) {
+      throw PluginFehler('Aktion ${i + 1}: ${e.grund}');
+    }
+  }
+  return ergebnis;
+}
+
+PluginAktion _aktion(Object? w, String kurzname) {
+  if (w is! Map) throw const PluginFehler('Eine Aktion ist ein Objekt mit „kennung“ und „text“.');
+  final kennung = _pflichtText(w, 'kennung');
+  if (!_aktionsKennung.hasMatch(kennung)) {
+    throw const PluginFehler('Das Feld „kennung“ besteht nur aus Kleinbuchstaben, Ziffern und „_“.');
+  }
+  if ('${kurzname}_$kennung'.length > werkzeugnameHoechstens) {
+    throw const PluginFehler(
+      'Das Feld „kennung“ ist zu lang: „<kurzname>_<kennung>“ darf höchstens $werkzeugnameHoechstens Zeichen haben.',
+    );
+  }
+  return PluginAktion(
+    kennung: kennung,
+    text: _pflichtText(w, 'text', hoechstens: aktionTextHoechstens),
+    fuerKi: _bool(w['fuerKi'], 'fuerKi'),
+    zeitgrenze: _zeitgrenze(w['zeitgrenze']),
+  );
+}
+
+int? _zeitgrenze(Object? w) {
+  if (w == null) return null;
+  if (w is! int || w < 1) {
+    throw const PluginFehler('Das Feld „zeitgrenze“ muss eine ganze Zahl ab 1 (in Sekunden) sein.');
+  }
+  return w > aktionZeitgrenzeHoechstens ? aktionZeitgrenzeHoechstens : w;
 }

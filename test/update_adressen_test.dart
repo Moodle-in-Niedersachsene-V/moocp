@@ -1002,7 +1002,7 @@ void main() {
           'name': name,
           'kurzname': kurzname,
           'version': version,
-          'schnittstelle': 1,
+          'schnittstelle': 2,
           'programm': 'plugin.exe',
           'herkunft': 'Beispiel-Projekt',
           'updateQuellen': quellen,
@@ -1073,7 +1073,7 @@ void main() {
           'name': name,
           'kurzname': kurzname,
           'version': '1.0.0',
-          'schnittstelle': 1,
+          'schnittstelle': 2,
           'programm': 'plugin.exe',
           'herkunft': 'Beispiel-Projekt',
           'updateQuellen': [quelle],
@@ -1120,7 +1120,7 @@ void main() {
         'name': 'Beispiel',
         'kurzname': 'beispiel',
         'version': '1.0.0',
-        'schnittstelle': urteil == SchnittstellenUrteil.moocpZuAlt ? 2 : 1,
+        'schnittstelle': urteil == SchnittstellenUrteil.moocpZuAlt ? 3 : 1,
         'programm': 'plugin.exe',
         'herkunft': 'Beispiel-Projekt',
       });
@@ -1129,7 +1129,7 @@ void main() {
         pfad: '/nirgends',
         beschreibung: b,
         pruefsumme: 'x',
-        fehler: schnittstelleGrund(urteil, b.schnittstelle, angeboten: {urteil == SchnittstellenUrteil.moocpZuAlt ? 1 : 2}),
+        fehler: schnittstelleGrund(urteil, b.schnittstelle),
         unpassend: urteil,
       );
     }

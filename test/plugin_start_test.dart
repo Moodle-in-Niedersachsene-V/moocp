@@ -211,7 +211,7 @@ void main() {
       expect(await werkzeugnamen(client), contains('beispiel_echo'));
       final text = await client.tool('beispiel_echo', {'text': 'Hallo'});
 
-      expect(text, 'Echo: Hallo\nProfil: moodle\nAufruf-Token: erhalten\nSchnittstelle: 1');
+      expect(text, 'Echo: Hallo\nProfil: moodle\nAufruf-Token: erhalten\nSchnittstelle: 2');
       final zeilen = [for (final e in protokoll.eintraege) e.text];
       expect(zeilen, contains('Plugin „Beispiel“ 1.0.0 gestartet (18 Werkzeuge)'));
       expect(zeilen, contains('beispiel_echo({"text":"Hallo"})'));

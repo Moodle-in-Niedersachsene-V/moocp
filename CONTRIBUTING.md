@@ -46,7 +46,7 @@ Every automatic step is in the log and in the answer. Details and the file forma
 | Kind | `bug`, `enhancement`, `refactoring`, `documentation`, `question` |
 | Platform | `os:windows`, `os:macos`, `os:linux`, `os:all`, `os:unclear` |
 | Area | `skills` (mainly changes the text of the skills in `skills/`, no new tool) |
-| Release | `nightly` (found in or about a nightly), `post-reviewed` (PR reviewed after its merge), `kern` (PR touches core files, set automatically) |
+| Release | `nightly` (found in or about a nightly), `post-reviewed` (PR reviewed after its merge), `kern` (PR touches core files, set automatically by the `Kern-Label` workflow for visibility only) |
 
 A platform label is set by the person who knows. With `os:unclear` also set `needs-info`; whoever reproduces or fails to reproduce the problem on another system comments and corrects the label. For a given system, the person who tested on it has the last word.
 
@@ -84,7 +84,7 @@ We follow **Ship / Show / Ask** (Rouan Wilsenach, martinfowler.com), with Ask ke
 
 - **When in doubt, ask first.** If a change might need a discussion before it reaches `main` (a new principle, something the other one is working on), ask the other maintainer before merging; if it is urgent, call. A PR from someone outside the maintainers needs the agreement of one maintainer before it is merged.
 - **One line never moves:** no change loosens the block on personal data (A1 in `CLAUDE.md`). Blocks must not make the app unusable either: where the app asks (the privacy warning, E36), the teacher decides.
-- **Core files** are listed in `.github/CODEOWNERS`: the blocklist and allowlist (`sperrliste.dart`, `moodle_zugang.dart`, `browserliste.dart`), interactive elements (`elemente.dart`), approvals (`freigabe.dart`), credentials (`anmeldedaten.dart`, `anmeldung.dart`), installer and update (`installer/`, `lib/installer/`, `lib/update/`), the main tests of each of them, and the gate itself (`.github/`, `tool/ci_release.py`). A PR touching one is merged like any other, gets the label `kern` automatically, and needs `post-reviewed` before the next nightly: the release workflow refuses a nightly while a core PR merged since the last nightly lacks it. This keeps data protection and approvals (A1, A3) as safe in a nightly as in a stable release.
+- **Core files** are listed in `.github/CODEOWNERS`: the blocklist and allowlist (`sperrliste.dart`, `moodle_zugang.dart`, `browserliste.dart`), interactive elements (`elemente.dart`), approvals (`freigabe.dart`), credentials (`anmeldedaten.dart`, `anmeldung.dart`), installer and update (`installer/`, `lib/installer/`, `lib/update/`), the main tests of each of them, and the gate itself (`.github/`, `tool/ci_release.py`). A PR touching one is merged like any other and gets the label `kern` automatically (via the `Kern-Label` workflow) for visibility only. Before the next nightly it needs `post-reviewed`: the release workflow checks the changed files of merged PRs since the last nightly directly against `.github/CODEOWNERS` (not the `kern` label) and refuses a nightly while any core PR lacks it. This keeps data protection and approvals (A1, A3) as safe in a nightly as in a stable release.
 - One issue, one PR. Small PRs can be reviewed one by one after the merge; a PR collecting several issues turns that into one huge review.
 - Every PR except Ship gets at least one AI review before it is merged. It runs locally in the reviewer's own tool, not in GitHub Actions (the runners are too scarce). A human decides what to take from it and still looks at the whole change.
 - Record each AI review as a PR comment that starts with this line:
@@ -103,6 +103,7 @@ We follow **Ship / Show / Ask** (Rouan Wilsenach, martinfowler.com), with Ask ke
 - Decisions are made in the issue or PR, with an `@` mention so the other one is notified. Set the other maintainer as reviewer.
 - Fundamental questions are discussed by phone or mail first, and the result is written down in the issue, a PR or an ADR.
 - GitHub Discussions are off. We switch them on if discussions get too big for issues.
+- A periodic project report (action needed, `GLOSSARY.md` changes, merged PRs, issues, backlog hygiene) runs via the GitHub Actions workflow **Projektbericht** (`.github/workflows/projektbericht.yml`) every three days and on demand; read it in the run's job summary or download the `projektbericht.md` artifact.
 
 ## Releases
 

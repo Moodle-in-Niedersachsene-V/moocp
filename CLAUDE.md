@@ -60,7 +60,7 @@ Aus echten Fehlern in Agentensitzungen:
 - SchuCu-Tabelle nur nach den Vorlagen;
 - Testfragen prüfen Können (AFB I–III), nicht die Kursseiten.
 
-**A9 Unabhängig von Kursformat und Installation.** Nichts auf das Kachelformat oder eine Instanz festlegen; Felder, Nummern (etwa die Upload-Quelle) und Möglichkeiten zur Laufzeit ermitteln statt voraussetzen. Den Moodle-Adminbereich nie betreten.
+**A9 Unabhängig von Kursformat und Installation.** Nichts auf das Kachelformat oder eine Instanz festlegen; Felder, Nummern (etwa die Upload-Quelle) und Möglichkeiten zur Laufzeit ermitteln statt voraussetzen. Den Moodle-Adminbereich nie betreten; ab Plugin-Schnittstelle 2 darf ein Plugin ihn über Zusatzadressen erreichen, denen die Lehrkraft zugestimmt hat ([E42](docs/adr/0042-plugin-schnittstelle-version-2.md)).
 
 **A10 Testen** nur in einem Testkurs, den der Nutzer nennt – vorher fragen. Probeobjekte mit Präfix `ZZ`, hinterher aufräumen; nur eigene Proben löschen, keine vorhandenen ZZ-Objekte anderer Läufe. Nie in einem Produktivkurs schreiben, und nie über einen Server, dessen Instanz nicht der des genannten Testkurses entspricht (E31). Während der Arbeit `flutter analyze` ohne Befund und die betroffenen Testdateien grün vor jedem Neustart der App; der volle `flutter test` einmal vor dem Push. Die Zugangsdatei des Testbetriebs liest nur die App; die KI öffnet sie nicht, außer die Person am Rechner nennt sie ausdrücklich für einen Test, und ihre Werte gehören nie in Chat, Protokoll oder Repository. Der Testbetrieb läuft nur in einem Debug-Bau mit `--dart-define=MOOCP_TESTBETRIEB=true` (E20, [docs/agents/testing.md](docs/agents/testing.md)).
 
@@ -80,7 +80,7 @@ Vor jeder Änderung die ADRs und Leitfäden aller betroffenen Bereiche lesen; me
 | Fragen, Tests, XML-Import, Versionen, Rundlaufprobe, Fragetyp-Notizen | [E9](docs/adr/0009-fragen-und-tests.md) Fragen & Tests, [E38](docs/adr/0038-rundlaufprobe-und-fragenversionen.md) Rundlaufprobe & Fragenversionen |
 | Bildschirmfotos & gesteuerter Browser | [E18](docs/adr/0018-bildschirmfotos.md) Bildschirmfotos, [E28](docs/adr/0028-bildschirmfoto-app-browser.md) App-Browser |
 | Skills (`skills/`) oder Lernsituation / SchuCu-Tabelle | [skills/CLAUDE.md](skills/CLAUDE.md), [E8](docs/adr/0008-drei-skills.md) Drei Skills, [E10](docs/adr/0010-schucu-tabelle.md) SchuCu-Tabelle |
-| Plugins, Zusatzadressen, Lauf, Datenschutzwarnung | [E35](docs/adr/0035-plugins.md) Plugins, [E36](docs/adr/0036-zugang-von-plugins-zu-moodle.md) Zugang & Datenschutzwarnung |
+| Plugins, Zusatzadressen, Lauf, Datenschutzwarnung | [E35](docs/adr/0035-plugins.md) Plugins, [E36](docs/adr/0036-zugang-von-plugins-zu-moodle.md) Zugang & Datenschutzwarnung, [E42](docs/adr/0042-plugin-schnittstelle-version-2.md) Schnittstelle Version 2 |
 | Plattformen, Einzelstart, Installer (`create_installer.bat`, `installer/`, `lib/installer/`), Lizenzen, Updates, Release-Kanäle, Hotfixes | [installer/CLAUDE.md](installer/CLAUDE.md), [E14](docs/adr/0014-lizenz-und-abhaengigkeiten.md) Lizenz/Pakete, [E15](docs/adr/0015-installer.md) Installer, [E19](docs/adr/0019-updates.md) Updates, [E24](docs/adr/0024-plattformen.md) Plattformen, [E27](docs/adr/0027-einzelstart-mac.md) Einzelstart (macOS & Linux), [E39](docs/adr/0039-release-kanaele.md) Release-Kanäle |
 | Dokumentation, README, CHANGELOG | [docs/agents/documentation.md](docs/agents/documentation.md) |
 | Fachsprache, Code-Erkundung, neue ADRs | [docs/agents/domain.md](docs/agents/domain.md), [GLOSSARY.md](GLOSSARY.md) |

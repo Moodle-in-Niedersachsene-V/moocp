@@ -2232,7 +2232,7 @@ class MoodleZugang {
   /// Plugin-Sitzungen dieses Profils sofort zu beenden).
   final _abmeldeHoerer = <void Function()>[];
 
-  /// Meldet [h] für das nächste Abmelden an.
+  /// Meldet [h] für jedes endgültige Abmelden an, bis er entfernt wird.
   void abmeldeHoererHinzufuegen(void Function() h) {
     if (!_abmeldeHoerer.contains(h)) _abmeldeHoerer.add(h);
   }

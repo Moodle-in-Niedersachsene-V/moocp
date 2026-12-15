@@ -125,6 +125,14 @@ Future<LaufBeginn> laufVorbereiten(MoodleZugang moodle, int cmid) async {
   );
 }
 
+/// Liest die Namen der Teilnehmenden des Kurses [kurs] neu (für einen Lauf in
+/// einer Plugin-Sitzung, wenn die zuletzt geladenen Namen älter als 10 Minuten
+/// sind). Wirft [LaufFehler] oder [MoodleFehler].
+Future<List<String>> laufTeilnehmendeLaden(MoodleZugang moodle, int kurs) async {
+  final seite = await moodle.teilnehmendenseiteLesen(kurs);
+  return teilnehmendeAuswerten(seite, kurs).namen;
+}
+
 /// Der Kurs der Aktivität [cmid] aus ihrem Bearbeitungsformular
 /// (`/course/modedit.php?update=<cmid>`), nie aus einer Angabe des Plugins.
 /// Zwei Merkmale müssen übereinstimmen: `courseId` in `M.cfg` der Seite und

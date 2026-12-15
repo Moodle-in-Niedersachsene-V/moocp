@@ -12,6 +12,7 @@ import 'package:moocp/freigabe.dart';
 import 'package:moocp/mcp/mcp_dienst.dart';
 import 'package:moocp/mcp/werkzeugquelle.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
+import 'package:moocp/plattform/kindprozess.dart' show prozessStarten;
 import 'package:moocp/plugin/adressmuster.dart';
 import 'package:moocp/plugin/app_adresse.dart';
 import 'package:moocp/plugin/beschreibung.dart';
@@ -19,6 +20,7 @@ import 'package:moocp/plugin/dialoge.dart';
 import 'package:moocp/plugin/downloads.dart';
 import 'package:moocp/plugin/laufende_plugins.dart';
 import 'package:moocp/plugin/plugins.dart';
+import 'package:moocp/plugin/verbindung.dart' show schluesselVariable;
 import 'package:moocp/profil.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
@@ -555,6 +557,155 @@ void main() {
       await _anfrage(adresse.adresse, pfadSitzungBeenden, const {}, sitzung: token);
       expect(datei.existsSync(), isFalse);
     });
+
+    test('Lauf in einer Sitzung lädt Teilnehmendennamen nach 10 Minuten bei /zusatz/lesen und /datei neu', () async {
+      var uhr = DateTime(2026, 12, 15, 10, 0);
+      final uhrAdresse = await AppAdresse.starten(
+        protokoll,
+        dialoge: dialoge,
+        downloads: downloads,
+        profile: () => profilListe,
+        jetzt: () => uhr,
+      );
+      addTearDown(uhrAdresse.beenden);
+      uhrAdresse.pluginAnmelden(
+        'beispiel',
+        'Beispiel',
+        beispielSchluessel,
+        zusatzadressen: [
+          Zusatzadresse(Adressmuster.parsen('/mod/beispiel/bericht.php'), ZugriffsArt.lesen, 'Liest den Bericht.'),
+          Zusatzadresse(Adressmuster.parsen('/mod/beispiel/export.php'), ZugriffsArt.lesen, 'Lädt eine Datei.'),
+        ],
+      );
+
+      final token = (await _anfrage(uhrAdresse.adresse, pfadSitzungBeginnen, {'profil': 'moodle'})).json['token'] as String;
+      expect((await _anfrage(uhrAdresse.adresse, pfadLaufBeginnen, {'cmid': 501}, sitzung: token)).status, HttpStatus.ok);
+      int teilnehmendeAnfragen() => doppel.angefragt.where((z) => z.contains('/user/index.php')).length;
+      final startStand = teilnehmendeAnfragen();
+
+      // Zweiter Lauf in derselben Sitzung nennt „Plugin-Sitzung“ statt „Aufruf“
+      final doppelt = await _anfrage(uhrAdresse.adresse, pfadLaufBeginnen, {'cmid': 501}, sitzung: token);
+      expect(doppelt.status, HttpStatus.conflict);
+      expect(doppelt.json['fehler'], contains('Plugin-Sitzung'));
+
+      // Nach 5 Minuten: kein Nachladen
+      doppel.teilnehmende[12] = [...teilnehmendeKurs12, (id: 10, name: 'Klara Nachzügler', bild: '')];
+      uhr = uhr.add(const Duration(minutes: 5));
+      expect(
+        (await _anfrage(uhrAdresse.adresse, pfadZusatzLesen, {'pfad': '/mod/beispiel/bericht.php?id=501'}, sitzung: token)).status,
+        HttpStatus.ok,
+      );
+      expect(teilnehmendeAnfragen(), startStand);
+      expect(uhrAdresse.pruefung.pruefen('beispiel', ['Klara Nachzügler']), isEmpty);
+
+      // Nach weiteren 6 Minuten (gesamt 11 Minuten): Nachladen bei /zusatz/lesen
+      uhr = uhr.add(const Duration(minutes: 6));
+      expect(
+        (await _anfrage(uhrAdresse.adresse, pfadZusatzLesen, {'pfad': '/mod/beispiel/bericht.php?id=501'}, sitzung: token)).status,
+        HttpStatus.ok,
+      );
+      expect(teilnehmendeAnfragen(), startStand + 1);
+      expect(uhrAdresse.pruefung.pruefen('beispiel', ['Klara Nachzügler']), isNotEmpty);
+
+      // Nach weiteren 11 Minuten: Nachladen auch bei /zusatz/datei
+      doppel.teilnehmende[12] = [...doppel.teilnehmende[12]!, (id: 11, name: 'Anton Spät', bild: '')];
+      uhr = uhr.add(const Duration(minutes: 11));
+      expect(
+        (await _anfrage(uhrAdresse.adresse, pfadZusatzDatei, {'pfad': '/mod/beispiel/export.php?id=501'}, sitzung: token)).status,
+        HttpStatus.ok,
+      );
+      expect(teilnehmendeAnfragen(), startStand + 2);
+      expect(uhrAdresse.pruefung.pruefen('beispiel', ['Anton Spät']), isNotEmpty);
+
+      // Scheitert das Nachladen nach weiteren 11 Minuten, wird nichts geliefert (502)
+      doppel.teilnehmendenseite[12] = 'fehler';
+      uhr = uhr.add(const Duration(minutes: 11));
+      final fehler = await _anfrage(
+        uhrAdresse.adresse,
+        pfadZusatzLesen,
+        {'pfad': '/mod/beispiel/bericht.php?id=501'},
+        sitzung: token,
+      );
+      expect(fehler.status, HttpStatus.badGateway);
+    });
+
+    test('Schreiben über Zusatzadresse in einer Sitzung zählt für laufende KI-Aufrufe im selben Profil mit', () async {
+      adresse.pluginAnmelden('anderes', 'Anderes', _fremderSchluessel);
+      final aufrufA = adresse.aufrufAnmelden(
+        'beispiel',
+        WerkzeugAufruf(
+          name: 'beispiel_echo',
+          args: const {},
+          profil: profilA,
+          token: aufrufToken(),
+          abbruch: Completer<void>().future,
+          kontext: kontextA,
+        ),
+      );
+      final aufrufB = adresse.aufrufAnmelden(
+        'beispiel',
+        WerkzeugAufruf(
+          name: 'beispiel_echo',
+          args: const {},
+          profil: profilB,
+          token: aufrufToken(),
+          abbruch: Completer<void>().future,
+          kontext: kontextB,
+        ),
+      );
+      final aufrufFremd = adresse.aufrufAnmelden(
+        'anderes',
+        WerkzeugAufruf(
+          name: 'anderes_echo',
+          args: const {},
+          profil: profilA,
+          token: aufrufToken(),
+          abbruch: Completer<void>().future,
+          kontext: kontextA,
+        ),
+      );
+      addTearDown(() {
+        aufrufA.ende();
+        aufrufB.ende();
+        aufrufFremd.ende();
+      });
+
+      final token = (await _anfrage(adresse.adresse, pfadSitzungBeginnen, {'profil': 'moodle'})).json['token'] as String;
+      final freigabe = await _anfrage(
+        adresse.adresse,
+        pfadZusatzFreigabe,
+        {
+          'methode': 'POST',
+          'pfad': '/mod/beispiel/speichern.php?id=501',
+          'felder': [
+            {'name': 'notiz', 'wert': 'Hallo'},
+          ],
+          'titel': 'Speichern',
+          'zusammenfassung': 'Notiz speichern',
+        },
+        sitzung: token,
+      );
+      expect(freigabe.status, HttpStatus.ok);
+      final kennung = freigabe.json['kennung'] as String;
+
+      final geschrieben = await _anfrage(
+        adresse.adresse,
+        pfadZusatzSchreiben,
+        {
+          'kennung': kennung,
+          'methode': 'POST',
+          'pfad': '/mod/beispiel/speichern.php?id=501',
+          'felder': [
+            {'name': 'notiz', 'wert': 'Hallo'},
+          ],
+        },
+        sitzung: token,
+      );
+      expect(geschrieben.status, HttpStatus.ok);
+      expect(aufrufA.zusatzSchreibvorgaenge, 1);
+      expect(aufrufB.zusatzSchreibvorgaenge, 0);
+      expect(aufrufFremd.zusatzSchreibvorgaenge, 0);
+    });
   });
 
   group('Beispiel-Plugin als echter Prozess', () {
@@ -614,6 +765,104 @@ void main() {
       expect(antwort, contains('Sitzung beendet'));
       expect(protokoll.eintraege.any((e) => e.text.contains('Plugin-Sitzung begonnen')), isTrue);
       expect(protokoll.eintraege.any((e) => e.text.contains('Plugin-Sitzung beendet')), isTrue);
+    });
+
+    test('Verdrahtung: plugins.profilSchalten und Absturz des echten Beispiel-Plugins beenden die Sitzung (403)', () async {
+      final pluginsDir = Directory(p.join(wurzel.path, 'plugins-verdrahtung'))..createSync(recursive: true);
+      final ordner = Directory(p.join(pluginsDir.path, 'beispiel'))..createSync();
+      File(exePfad).copySync(p.join(ordner.path, Platform.isWindows ? 'beispiel.exe' : 'beispiel'));
+      final beschreibung = jsonDecode(File(p.join(beispielOrdner, 'plugin.json')).readAsStringSync()) as Map;
+      beschreibung['programm'] = Platform.isWindows ? 'beispiel.exe' : 'beispiel';
+      File(p.join(ordner.path, 'plugin.json')).writeAsStringSync(jsonEncode(beschreibung));
+
+      final einstellungen = EinstellungenOhneDatei(profile: [profilA]);
+      final plugins = await Plugins.laden(einstellungen, protokoll, pluginsDir);
+      final eintrag = plugins.eintraege.single;
+      await plugins.entscheiden(eintrag, zugestimmt: true, profile: {profilA.kennung});
+
+      String? letzterSchluessel;
+      final freigaben = Freigaben(protokoll.fuer(profilA.name));
+      final laufende = LaufendePlugins(
+        protokoll,
+        dialoge: dialoge,
+        downloads: downloads,
+        starter: (prog, args, {required umgebung, required arbeitsordner}) {
+          letzterSchluessel = umgebung[schluesselVariable];
+          return prozessStarten(prog, args, dazu: umgebung, arbeitsordner: arbeitsordner);
+        },
+      );
+      final dienst = McpDienst(
+        einstellungen,
+        moodleA,
+        protokoll.fuer(profilA.name),
+        freigaben,
+        p.join(wurzel.path, 'ao-verdrahtung'),
+        profil: profilA,
+        werkzeugquellen: [laufende],
+      );
+      laufende.profileSetzen(() => [(profil: dienst.profil, kontext: dienst)]);
+      addTearDown(laufende.beenden);
+
+      await laufende.starten(plugins, eingebaut: await eingebauteWerkzeuge());
+      final appUri = laufende.appAdresse!;
+      final schluessel1 = letzterSchluessel!;
+
+      // 1. Sitzung beginnen, dann Plugin im Profil über plugins.profilSchalten ausschalten -> 403
+      final s1 = (await _anfrage(
+        appUri,
+        pfadSitzungBeginnen,
+        {'profil': 'moodle'},
+        schluessel: schluessel1,
+      )).json['token'] as String;
+      expect(
+        (await _anfrage(appUri, pfadArbeitsordner, const {}, schluessel: schluessel1, sitzung: s1)).status,
+        HttpStatus.ok,
+      );
+
+      await plugins.profilSchalten(eintrag, profilA.kennung, false);
+      expect(
+        (await _anfrage(appUri, pfadArbeitsordner, const {}, schluessel: schluessel1, sitzung: s1)).status,
+        HttpStatus.forbidden,
+      );
+
+      // 2. Wieder einschalten, neue Sitzung beginnen, dann echtes Plugin abstürzen lassen -> 403 nach Neustart
+      await plugins.profilSchalten(eintrag, profilA.kennung, true);
+      final s2 = (await _anfrage(
+        appUri,
+        pfadSitzungBeginnen,
+        {'profil': 'moodle'},
+        schluessel: schluessel1,
+      )).json['token'] as String;
+      expect(
+        (await _anfrage(appUri, pfadArbeitsordner, const {}, schluessel: schluessel1, sitzung: s2)).status,
+        HttpStatus.ok,
+      );
+
+      await expectLater(
+        laufende.aufrufen(
+          WerkzeugAufruf(
+            name: 'beispiel_absturz',
+            args: const {},
+            profil: profilA,
+            token: aufrufToken(),
+            abbruch: Completer<void>().future,
+            kontext: dienst,
+          ),
+        ),
+        throwsA(isA<MoodleFehler>()),
+      );
+      // Auf Neustart mit neuem Schlüssel warten
+      for (var i = 0; i < 100 && (letzterSchluessel == schluessel1 || !laufende.laeuft(eintrag)); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      final schluessel2 = letzterSchluessel!;
+      expect(schluessel2, isNot(schluessel1));
+
+      // Altes Sitzungstoken gilt mit neuem Schlüssel nicht mehr (403)
+      expect(
+        (await _anfrage(appUri, pfadArbeitsordner, const {}, schluessel: schluessel2, sitzung: s2)).status,
+        HttpStatus.forbidden,
+      );
     });
   });
 }

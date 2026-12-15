@@ -128,7 +128,7 @@ Mit einer Plugin-Sitzung erreicht ein Plugin Moodle ohne KI-Aufruf, etwa aus sei
 
 Sie endet mit `/v1/sitzung/beenden` (nimmt das Token im Kopf `Moocp-Sitzung` oder als `{"token": "…"}` und antwortet mit `{}`), mit dem Ende der App, mit dem Abmelden oder Entfernen des Profils, mit dem Ausschalten des Plugins dort und mit dem Ende oder Neustart des Plugins. Danach gilt das Token nicht mehr (403). Eine Zeitgrenze hat sie nicht. Das Token ist geheim wie der Schlüssel.
 
-In einer Sitzung gilt alles wie in einem Aufruf: Positivliste, Sperrliste, Zusatzadressen, Freigaben nach der Stufe des Profils, Protokoll. Der einzige Unterschied: Was das Plugin liest, geht nicht an die KI, also kommt keine Datenschutzwarnung.
+In einer Sitzung gilt alles wie in einem Aufruf: Positivliste, Sperrliste, Zusatzadressen, Freigaben nach der Stufe des Profils, Protokoll. Der einzige Unterschied: Was das Plugin liest, geht nicht an die KI, also kommt keine Datenschutzwarnung. Läuft in einer Sitzung ein Lauf länger als zehn Minuten, lädt moocp beim nächsten Lesen oder Herunterladen über eine Zusatzadresse die Teilnehmendennamen des Kurses neu.
 
 ## Aktionen
 

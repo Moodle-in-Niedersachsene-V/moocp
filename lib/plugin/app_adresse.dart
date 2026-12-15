@@ -185,6 +185,38 @@ enum KontextArt {
   sitzung,
 }
 
+extension _KontextText on KontextArt {
+  String get zuEnde => switch (this) {
+    KontextArt.aufruf => 'Der Aufruf, zu dem das Token gehört, ist zu Ende oder abgebrochen',
+    KontextArt.aktion => 'Die Aktion, zu der das Token gehört, ist zu Ende oder abgebrochen',
+    KontextArt.sitzung => 'Die Plugin-Sitzung, zu der das Token gehört, ist zu Ende oder abgebrochen',
+  };
+
+  String get dativ => switch (this) {
+    KontextArt.aufruf => 'diesem Aufruf',
+    KontextArt.aktion => 'dieser Aktion',
+    KontextArt.sitzung => 'dieser Plugin-Sitzung',
+  };
+
+  String get genitiv => switch (this) {
+    KontextArt.aufruf => 'dieses Aufrufs',
+    KontextArt.aktion => 'dieser Aktion',
+    KontextArt.sitzung => 'dieser Plugin-Sitzung',
+  };
+
+  String get je => switch (this) {
+    KontextArt.aufruf => 'je Aufruf',
+    KontextArt.aktion => 'je Aktion',
+    KontextArt.sitzung => 'je Plugin-Sitzung',
+  };
+
+  String get imSelben => switch (this) {
+    KontextArt.aufruf => 'im selben Aufruf',
+    KontextArt.aktion => 'in derselben Aktion',
+    KontextArt.sitzung => 'in derselben Plugin-Sitzung',
+  };
+}
+
 /// Ein Instanzprofil, wie es die Adresse der App für `/v1/profile` und
 /// Plugin-Sitzungen (`/v1/sitzung/beginnen`) sieht.
 class PluginProfil {
@@ -268,9 +300,17 @@ class _Aufruf {
   /// Antworten beantwortet hat (testantworten.dart).
   int testDialogantworten = 0;
 
-  /// Der Lauf dieses Aufrufs (lauf.dart); null ohne. Höchstens einer
-  /// zugleich; er endet spätestens mit dem Aufruf.
+  /// Der Lauf dieses Kontexts (lauf.dart); null ohne. Höchstens einer
+  /// zugleich; er endet spätestens mit dem Kontext.
   Lauf? lauf;
+
+  /// Wann die Teilnehmendennamen für [lauf] zuletzt geladen wurden (für das
+  /// Nachladen nach [AppAdresse.laufNamenAlter] in einer Plugin-Sitzung).
+  DateTime? laufNamenStand;
+
+  /// Ein laufendes Nachladen der Teilnehmendennamen dieses Laufs, damit
+  /// gleichzeitige Anfragen es teilen statt doppelt zu laden.
+  Future<_Antwort?>? laufNamenAuffrischen;
 
   /// Ob gerade ein Lauf beginnt; ein zweiter Beginn wartet nicht, sondern
   /// wird abgewiesen.
@@ -324,7 +364,13 @@ class AppAdresse {
     this.pruefung,
     this._downloads,
     this._profileQuelle,
+    this._jetzt,
   );
+
+  /// Nach dieser Zeit lädt moocp in einer Plugin-Sitzung die Teilnehmendennamen
+  /// eines laufenden Laufs beim nächsten Lesen oder Herunterladen über eine
+  /// Zusatzadresse neu.
+  static const laufNamenAlter = Duration(minutes: 10);
 
   /// Öffnet den Server auf 127.0.0.1 mit einem freien Port. [protokoll] ist
   /// das Protokoll der App ohne Profilbezug: Dorthin geht eine Protokollzeile
@@ -335,6 +381,7 @@ class AppAdresse {
   /// [downloads] ist der Ordner für Downloads über Zusatzadressen; sein Pfad
   /// kommt in die Datenschutzprüfung. Ohne ihn gibt es keinen solchen Download.
   /// [profile] liefert die Instanzprofile für `/v1/profile` und Plugin-Sitzungen.
+  /// [jetzt] liefert die aktuelle Uhrzeit (einstellbar für Tests).
   static Future<AppAdresse> starten(
     Protokoll protokoll, {
     int anfrageHoechstens = 1024 * 1024,
@@ -342,13 +389,23 @@ class AppAdresse {
     Datenschutzpruefung? pruefung,
     PluginDownloads? downloads,
     Iterable<PluginProfil> Function()? profile,
+    DateTime Function()? jetzt,
   }) async {
     final s = pruefung ?? Datenschutzpruefung();
     for (final f in downloads?.pfadformen ?? const <String>{}) {
       s.pfadSperren(f);
     }
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    final a = AppAdresse._(server, protokoll, anfrageHoechstens, dialoge, s, downloads, profile);
+    final a = AppAdresse._(
+      server,
+      protokoll,
+      anfrageHoechstens,
+      dialoge,
+      s,
+      downloads,
+      profile,
+      jetzt ?? DateTime.now,
+    );
     server.listen(a._bearbeiten, onError: (Object _) {});
     protokoll.eintrag(Art.info, 'Adresse der App für Plugins: ${a.adresse}');
     return a;
@@ -360,6 +417,7 @@ class AppAdresse {
   final PluginDialoge? _dialoge;
   final PluginDownloads? _downloads;
   final Iterable<PluginProfil> Function()? _profileQuelle;
+  final DateTime Function() _jetzt;
 
   Iterable<PluginProfil> _profile() => _profileQuelle?.call() ?? const [];
 
@@ -431,7 +489,7 @@ class AppAdresse {
       final p = nachKennung[s.profil];
       if (p == null ||
           !p.aktiv(s.kurzname) ||
-          !p.kontext.moodle.angemeldet ||
+          !p.kontext.moodle.anmeldungBesteht ||
           p.kontext.moodle.basis == null) {
         _sitzungBeenden(s);
       }
@@ -996,9 +1054,9 @@ class AppAdresse {
   /// Moodle wird dabei nicht gefragt, und angemeldet wird auch nicht (A2, E7).
   static _Antwort _nichtAngemeldet() => _fehler(HttpStatus.serviceUnavailable, NichtAngemeldet().meldung);
 
-  static _Antwort _abgebrochen() => _fehler(
+  static _Antwort _abgebrochen(_Aufruf aufruf) => _fehler(
     HttpStatus.conflict,
-    'Abgebrochen: Der Aufruf, zu dem das Token gehört, ist zu Ende oder abgebrochen.',
+    'Abgebrochen: ${aufruf.art.zuEnde}.',
   );
 
   /// Ein Fehler des Moodle-Zugangs als Antwort: abgewiesen (403), nicht
@@ -1096,10 +1154,10 @@ class AppAdresse {
         moodle.lesenAls(PluginAufrufer(moodle, plugin.aufrufer), adresse as Uri, hoechstens: textHoechstens),
         aufruf.ende.then((_) => null),
       ]);
-      if (aufruf.vorbei || r == null) return _abgebrochen();
+      if (aufruf.vorbei || r == null) return _abgebrochen(aufruf);
       return _seiteFuerPlugin(a, plugin, aufruf, r, zusatzadresse: false);
     } on MoodleFehler catch (x) {
-      return aufruf.vorbei ? _abgebrochen() : _moodleFehler(x);
+      return aufruf.vorbei ? _abgebrochen(aufruf) : _moodleFehler(x);
     }
   }
 
@@ -1190,10 +1248,10 @@ class AppAdresse {
     );
     try {
       final bytes = await Future.any<int?>([laden, aufruf.ende.then((_) => null)]);
-      if (aufruf.vorbei || bytes == null) return _abgebrochen();
+      if (aufruf.vorbei || bytes == null) return _abgebrochen(aufruf);
       return (status: HttpStatus.ok, json: {'datei': ziel.path, 'bytes': bytes});
     } on MoodleFehler catch (x) {
-      return aufruf.vorbei ? _abgebrochen() : _moodleFehler(x);
+      return aufruf.vorbei ? _abgebrochen(aufruf) : _moodleFehler(x);
     }
   }
 
@@ -1378,7 +1436,7 @@ class AppAdresse {
       return _fehler(
         HttpStatus.forbidden,
         'Abgelehnt: Ohne Freigabe der Lehrkraft schreibt moocp nicht über eine Zusatzadresse, auf keiner Stufe. '
-        'Erst $pfadZusatzFreigabe; die Kennung daraus gilt einmal und nur in diesem Aufruf. Nichts gesendet.',
+        'Erst $pfadZusatzFreigabe; die Kennung daraus gilt einmal und nur in ${aufruf.art.dativ}. Nichts gesendet.',
       );
     }
     final geprueft = _zusatzPruefen(a, plugin, aufruf, daten);
@@ -1409,24 +1467,40 @@ class AppAdresse {
         'der ist zu Ende. Die Kennung ist verbraucht. Nichts gesendet.',
       );
     }
-    if (aufruf.vorbei) return _abgebrochen();
+    if (aufruf.vorbei) return _abgebrochen(aufruf);
     final moodle = aufruf.kontext.moodle;
     final String sesskey;
     try {
       sesskey = await moodle.sesskey();
     } on MoodleFehler catch (x) {
-      return aufruf.vorbei ? _abgebrochen() : _moodleFehler(x);
+      return aufruf.vorbei ? _abgebrochen(aufruf) : _moodleFehler(x);
     }
-    if (aufruf.vorbei) return _abgebrochen();
+    if (aufruf.vorbei) return _abgebrochen(aufruf);
     final schreiber = ZusatzAufrufer(moodle, plugin.aufrufer, plugin.zusatzadressen, umleitung: false);
     // Ab hier gilt der Schreibvorgang als gesendet, bis feststeht, dass er
-    // Moodle nicht erreicht hat.
+    // Moodle nicht erreicht hat. Schreibt das Plugin aus einer Plugin-Sitzung,
+    // während ein KI-Aufruf desselben Plugins im selben Profil läuft, zählt
+    // dieser Schreibvorgang dort mit, damit die KI die Kennzeichnung bekommt.
+    final mitbetroffen = aufruf.art == KontextArt.sitzung
+        ? [
+            for (final x in a._aufrufe.values)
+              if (!x.vorbei && x.kurzname == plugin.kurzname && x.profil == aufruf.profil) x,
+          ]
+        : const <_Aufruf>[];
     aufruf.zusatzSchreibvorgaenge++;
     if (testlauf != null) aufruf.zusatzTestSchreibvorgaenge++;
+    for (final x in mitbetroffen) {
+      x.zusatzSchreibvorgaenge++;
+      if (testlauf != null) x.zusatzTestSchreibvorgaenge++;
+    }
     const verbraucht = 'Die Freigabe ist verbraucht; ein neuer Versuch braucht eine neue.';
     _Antwort nichtGeschrieben(int status, String text) {
       aufruf.zusatzSchreibvorgaenge--;
       if (testlauf != null) aufruf.zusatzTestSchreibvorgaenge--;
+      for (final x in mitbetroffen) {
+        x.zusatzSchreibvorgaenge--;
+        if (testlauf != null) x.zusatzTestSchreibvorgaenge--;
+      }
       return _fehler(status, text);
     }
 
@@ -1526,12 +1600,12 @@ class AppAdresse {
     return _geschrieben(aufruf, {...seite.json, 'umleitungNichtGelesen': ?nichtGelesen});
   }
 
-  /// Die Antwort nach einem gesendeten Schreibvorgang. Ist der Aufruf
+  /// Die Antwort nach einem gesendeten Schreibvorgang. Ist der Kontext
   /// inzwischen zu Ende, sagt sie das und dass schon gesendet ist.
   static _Antwort _geschrieben(_Aufruf aufruf, Map<String, Object?> json) => aufruf.vorbei
       ? _fehler(
           HttpStatus.conflict,
-          'Der Aufruf, zu dem das Token gehört, ist zu Ende oder abgebrochen. Der Schreibvorgang war da schon gesendet.',
+          '${aufruf.art.zuEnde}. Der Schreibvorgang war da schon gesendet.',
         )
       : (status: HttpStatus.ok, json: {'geschrieben': true, ...json});
 
@@ -1561,7 +1635,7 @@ class AppAdresse {
     if (aufruf.laufend != null || aufruf.laufBeginnt) {
       return _fehler(
         HttpStatus.conflict,
-        'In diesem Aufruf läuft schon ein Lauf; je Aufruf geht nur einer zugleich. Erst $pfadLaufBeenden.',
+        'In ${aufruf.art.dativ} läuft schon ein Lauf; ${aufruf.art.je} geht nur einer zugleich. Erst $pfadLaufBeenden.',
       );
     }
     final moodle = aufruf.kontext.moodle;
@@ -1581,23 +1655,24 @@ class AppAdresse {
       } on AnfrageGesperrt {
         // Eine Umleitung auf eine andere Adresse: Die Sperre steht schon mit
         // ihrer Zeile im Protokoll; ihre Meldung ist für die KI geschrieben.
-        if (aufruf.vorbei) return _abgebrochen();
+        if (aufruf.vorbei) return _abgebrochen(aufruf);
         protokoll.eintrag(Art.info, '${plugin.aufrufer}: Kein Lauf begonnen (Umleitung auf eine gesperrte Adresse)');
         return _fehler(
           HttpStatus.badGateway,
           'Moodle hat beim Beginn auf eine Adresse umgeleitet, die moocp dafür nicht liest. $ohne',
         );
       } on MoodleFehler catch (x) {
-        if (aufruf.vorbei) return _abgebrochen();
+        if (aufruf.vorbei) return _abgebrochen(aufruf);
         final f = _moodleFehler(x);
         return _fehler(f.status, '${f.json['fehler']} $ohne');
       }
-      if (beginn == null || aufruf.vorbei) return _abgebrochen();
+      if (beginn == null || aufruf.vorbei) return _abgebrochen(aufruf);
       // Die Namen kommen in die Sperre, bevor das Plugin irgendetwas über den
       // Lauf liest; sie bleiben dort, bis die App endet.
       a.pruefung.namenHinzufuegen(plugin.kurzname, beginn.namen, herkunft: Herkunft.teilnehmende(beginn.lauf.kurs));
       a._lehrkraftSperren(plugin.kurzname, aufruf);
       aufruf.lauf = beginn.lauf;
+      aufruf.laufNamenStand = a._jetzt();
       final n = beginn.namen.length;
       a._protokollzeile(plugin, protokoll, 'Lauf begonnen, $n ${n == 1 ? 'Name' : 'Namen'} zum Sperren geladen');
       return (status: HttpStatus.ok, json: <String, Object?>{'kurs': beginn.lauf.kurs});
@@ -1606,7 +1681,67 @@ class AppAdresse {
     }
   }
 
-  /// `POST /v1/moodle/lauf/beenden` `{}`: beendet den Lauf dieses Aufrufs.
+  /// Lädt in einer Plugin-Sitzung die Teilnehmendennamen eines laufenden Laufs
+  /// neu, wenn sie älter als [laufNamenAlter] sind. Liefert null, wenn alles
+  /// frisch ist oder das Nachladen gelang; sonst die Fehlerantwort.
+  static Future<_Antwort?> _laufNamenAuffrischen(
+    AppAdresse a,
+    _Plugin plugin,
+    _Aufruf aufruf,
+    Lauf lauf,
+  ) {
+    if (aufruf.art != KontextArt.sitzung) return Future.value(null);
+    final stand = aufruf.laufNamenStand;
+    if (stand != null && a._jetzt().difference(stand) < laufNamenAlter) return Future.value(null);
+    final laufend = aufruf.laufNamenAuffrischen;
+    if (laufend != null) return laufend;
+    final zukunft = () async {
+      final moodle = aufruf.kontext.moodle;
+      final protokoll = aufruf.kontext.protokoll;
+      const ohne = 'Die Teilnehmendennamen des Laufs ließen sich nicht neu laden; Lesen über Zusatzadressen bleibt gesperrt.';
+      final List<String>? namen;
+      try {
+        namen = await Future.any<List<String>?>([
+          laufTeilnehmendeLaden(moodle, lauf.kurs),
+          aufruf.ende.then((_) => null),
+          lauf.ende.then((_) => null),
+        ]);
+      } on LaufFehler catch (x) {
+        protokoll.eintrag(Art.info, '${plugin.aufrufer}: Teilnehmendennamen des Laufs nicht neu geladen (${x.grund})');
+        return _fehler(HttpStatus.badGateway, '${x.grund} $ohne');
+      } on AntwortZuGross {
+        protokoll.eintrag(Art.info, '${plugin.aufrufer}: Teilnehmendennamen des Laufs nicht neu geladen (Teilnehmendenseite zu groß)');
+        return _fehler(HttpStatus.badGateway, 'Die Teilnehmendenseite des Kurses ist zu groß. $ohne');
+      } on AnfrageGesperrt {
+        if (aufruf.vorbei) return _abgebrochen(aufruf);
+        protokoll.eintrag(Art.info, '${plugin.aufrufer}: Teilnehmendennamen des Laufs nicht neu geladen (Umleitung auf eine gesperrte Adresse)');
+        return _fehler(
+          HttpStatus.badGateway,
+          'Moodle hat beim Nachladen auf eine Adresse umgeleitet, die moocp dafür nicht liest. $ohne',
+        );
+      } on MoodleFehler catch (x) {
+        if (aufruf.vorbei) return _abgebrochen(aufruf);
+        final f = _moodleFehler(x);
+        return _fehler(f.status, '${f.json['fehler']} $ohne');
+      } finally {
+        aufruf.laufNamenAuffrischen = null;
+      }
+      if (aufruf.vorbei) return _abgebrochen(aufruf);
+      if (lauf.vorbei || namen == null) {
+        return _fehler(HttpStatus.conflict, 'Abgebrochen: Der Lauf ist beendet; was danach kam, geht nicht hinaus.');
+      }
+      a.pruefung.namenHinzufuegen(plugin.kurzname, namen, herkunft: Herkunft.teilnehmende(lauf.kurs));
+      a._lehrkraftSperren(plugin.kurzname, aufruf);
+      aufruf.laufNamenStand = a._jetzt();
+      final n = namen.length;
+      a._protokollzeile(plugin, protokoll, 'Lauf: $n ${n == 1 ? 'Name' : 'Namen'} zum Sperren neu geladen');
+      return null;
+    }();
+    aufruf.laufNamenAuffrischen = zukunft;
+    return zukunft;
+  }
+
+  /// `POST /v1/moodle/lauf/beenden` `{}`: beendet den Lauf dieses Kontexts.
   /// Danach liest das Plugin keine Zusatzadresse mit der Art „lesen“ mehr;
   /// die Namen bleiben für die Datenschutzprüfung geladen. Ohne Lauf 409.
   static Future<_Antwort> _laufBeenden(
@@ -1616,7 +1751,7 @@ class AppAdresse {
     Map<String, Object?> daten,
   ) async {
     final lauf = aufruf!.laufend;
-    if (lauf == null) return _fehler(HttpStatus.conflict, 'In diesem Aufruf läuft kein Lauf.');
+    if (lauf == null) return _fehler(HttpStatus.conflict, 'In ${aufruf.art.dativ} läuft kein Lauf.');
     lauf.beenden();
     a._protokollzeile(plugin, aufruf.kontext.protokoll, 'Lauf beendet');
     return (status: HttpStatus.ok, json: <String, Object?>{});
@@ -1665,6 +1800,8 @@ class AppAdresse {
         'Positivliste von moocp erlaubt, liest ein Plugin über $pfadMoodleLesen.',
       );
     }
+    final frischFehler = await _laufNamenAuffrischen(a, plugin, aufruf, lauf);
+    if (frischFehler != null) return frischFehler;
     final moodle = aufruf.kontext.moodle;
     try {
       final r = await Future.any<Antwort?>([
@@ -1672,19 +1809,19 @@ class AppAdresse {
         aufruf.ende.then((_) => null),
         lauf.ende.then((_) => null),
       ]);
-      if (aufruf.vorbei) return _abgebrochen();
+      if (aufruf.vorbei) return _abgebrochen(aufruf);
       if (lauf.vorbei || r == null) {
         return _fehler(HttpStatus.conflict, 'Abgebrochen: Der Lauf ist beendet; was danach kam, geht nicht hinaus.');
       }
       return _seiteFuerPlugin(a, plugin, aufruf, r, zusatzadresse: true);
     } on AntwortZuGross catch (x) {
-      if (aufruf.vorbei) return _abgebrochen();
+      if (aufruf.vorbei) return _abgebrochen(aufruf);
       return _fehler(
         HttpStatus.requestEntityTooLarge,
         '${x.meldung} Größere Inhalte einer Zusatzadresse lädt ein Plugin im Lauf über $pfadZusatzDatei.',
       );
     } on MoodleFehler catch (x) {
-      return aufruf.vorbei ? _abgebrochen() : _moodleFehler(x);
+      return aufruf.vorbei ? _abgebrochen(aufruf) : _moodleFehler(x);
     }
   }
 
@@ -1741,6 +1878,8 @@ class AppAdresse {
     if (downloads == null) {
       return _fehler(HttpStatus.serviceUnavailable, 'moocp hat hier keinen Ordner für Downloads von Plugins.');
     }
+    final frischFehler = await _laufNamenAuffrischen(a, plugin, aufruf, lauf);
+    if (frischFehler != null) return frischFehler;
     final File ziel;
     try {
       ziel = downloads.neueDatei(plugin.kurzname, aufruf.profil, uri);
@@ -1783,19 +1922,19 @@ class AppAdresse {
     );
     try {
       final bytes = await Future.any<int?>([laden, aufruf.ende.then((_) => null), lauf.ende.then((_) => null)]);
-      if (aufruf.vorbei) return _abgebrochen();
+      if (aufruf.vorbei) return _abgebrochen(aufruf);
       if (lauf.vorbei || bytes == null) {
         return _fehler(HttpStatus.conflict, 'Abgebrochen: Der Lauf ist beendet; die Datei ist gelöscht.');
       }
       return (status: HttpStatus.ok, json: {'datei': ziel.path, 'bytes': bytes});
     } on DownloadZuGross {
-      if (aufruf.vorbei) return _abgebrochen();
+      if (aufruf.vorbei) return _abgebrochen(aufruf);
       return _fehler(
         HttpStatus.requestEntityTooLarge,
         'Die Datei ist größer als ${archivGrenzeStandard ~/ (1024 * 1024)} MB; nicht heruntergeladen.',
       );
     } on MoodleFehler catch (x) {
-      if (aufruf.vorbei) return _abgebrochen();
+      if (aufruf.vorbei) return _abgebrochen(aufruf);
       if (lauf.vorbei) return _fehler(HttpStatus.conflict, 'Abgebrochen: Der Lauf ist beendet; keine Datei geladen.');
       return _moodleFehler(x);
     }
@@ -1828,10 +1967,10 @@ class AppAdresse {
     Future<_Antwort> Function() f,
   ) async {
     if (aufruf.dialogOffen) {
-      a._protokollzeile(plugin, aufruf.kontext.protokoll, 'zweiter Dialog im selben Aufruf abgewiesen');
+      a._protokollzeile(plugin, aufruf.kontext.protokoll, 'zweiter Dialog ${aufruf.art.imSelben} abgewiesen');
       return _fehler(
         HttpStatus.conflict,
-        'Es ist schon ein Dialog oder eine Freigabe dieses Aufrufs offen; je Aufruf geht nur einer zugleich. '
+        'Es ist schon ein Dialog oder eine Freigabe ${aufruf.art.genitiv} offen; ${aufruf.art.je} geht nur einer zugleich. '
         'Erst die Antwort abwarten.',
       );
     }
@@ -2013,10 +2152,7 @@ class AppAdresse {
     if (a._gesperrt(plugin, aufruf, [name, ...texteIn(args)], 'Aufruf eines Werkzeugs von moocp', aufruf!.kontext.protokoll)) {
       return _sperrAntwort('Der Aufruf');
     }
-    final abgebrochen = _fehler(
-      HttpStatus.conflict,
-      'Abgebrochen: Der Aufruf, zu dem das Token gehört, ist zu Ende oder abgebrochen.',
-    );
+    final abgebrochen = _abgebrochen(aufruf);
     try {
       final antwort = await Future.any<_Antwort>([
         aufruf.kontext

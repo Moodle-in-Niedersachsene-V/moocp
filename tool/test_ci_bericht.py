@@ -271,6 +271,99 @@ class ReportCollectorTest(unittest.TestCase):
         self.assertEqual(rel['nightly']['tag'], 'v0.15.0-nightly.20261201.0')
         self.assertEqual(rel['stable']['tag'], 'v0.13.0')
 
+    def test_send_mail_skips_when_secrets_missing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            report = Path(tmp) / 'bericht.md'
+            report.write_text('# Bericht\n', encoding='utf-8')
+            sent = ci_bericht.send_report_email({}, report, '2026-12-12_2026-12-15')
+        self.assertFalse(sent)
+
+    def test_send_mail_uses_starttls_on_587_with_links_and_attachment(self):
+        captured = {}
+
+        class FakeSMTP:
+            def __init__(self, host, port, timeout=None):
+                captured['host'] = host
+                captured['port'] = port
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def starttls(self, context=None):
+                captured['starttls'] = True
+
+            def login(self, user, password):
+                captured['login'] = (user, password)
+
+            def send_message(self, msg):
+                captured['msg'] = msg
+
+        with tempfile.TemporaryDirectory() as tmp:
+            report = Path(tmp) / 'bericht.md'
+            report.write_text('# moocp – Bericht\n\nAlles grün.\n', encoding='utf-8')
+            env = {
+                'REPORT_SMTP_HOST': 'mail.example.org',
+                'REPORT_SMTP_PORT': '587',
+                'REPORT_SMTP_USER': 'bot@example.org',
+                'REPORT_SMTP_PASS': 'secret',
+                'REPORT_MAIL_TO': 'a@example.org, b@example.org',
+            }
+            with patch.object(ci_bericht.smtplib, 'SMTP', FakeSMTP):
+                sent = ci_bericht.send_report_email(
+                    env,
+                    report,
+                    '2026-12-12_2026-12-15',
+                    run_url='https://github.com/org/repo/actions/runs/1',
+                    artifact_url='https://github.com/org/repo/actions/runs/1/artifacts/2',
+                )
+        self.assertTrue(sent)
+        self.assertTrue(captured.get('starttls'))
+        self.assertEqual(captured['login'], ('bot@example.org', 'secret'))
+        msg = captured['msg']
+        self.assertEqual(msg['From'], 'bot@example.org')
+        self.assertEqual(msg['To'], 'a@example.org, b@example.org')
+        self.assertIn('artifacts/2', msg.get_body(preferencelist=('plain',)).get_content())
+        attachments = list(msg.iter_attachments())
+        self.assertEqual(len(attachments), 1)
+        self.assertEqual(attachments[0].get_filename(), 'projektbericht-2026-12-12_2026-12-15.md')
+
+    def test_send_mail_uses_smtp_ssl_on_465(self):
+        used_ssl = []
+
+        class FakeSMTPSSL:
+            def __init__(self, host, port, timeout=None, context=None):
+                used_ssl.append((host, port))
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def login(self, user, password):
+                pass
+
+            def send_message(self, msg):
+                pass
+
+        with tempfile.TemporaryDirectory() as tmp:
+            report = Path(tmp) / 'bericht.md'
+            report.write_text('# Bericht\n', encoding='utf-8')
+            env = {
+                'REPORT_SMTP_HOST': 'mail.example.org',
+                'REPORT_SMTP_PORT': '465',
+                'REPORT_SMTP_USER': 'bot@example.org',
+                'REPORT_SMTP_PASS': 'secret',
+                'REPORT_MAIL_TO': 'a@example.org',
+            }
+            with patch.object(ci_bericht.smtplib, 'SMTP_SSL', FakeSMTPSSL):
+                sent = ci_bericht.send_report_email(env, report, '2026-12-12_2026-12-15')
+        self.assertTrue(sent)
+        self.assertEqual(used_ssl, [('mail.example.org', 465)])
+
 
 if __name__ == '__main__':
     unittest.main()

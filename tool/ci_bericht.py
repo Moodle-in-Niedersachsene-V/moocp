@@ -8,10 +8,13 @@ und erzeugt zusätzlich einen vollständigen deterministischen Markdown-Fallback
 """
 import argparse
 from datetime import datetime, timedelta, timezone
+from email.message import EmailMessage
 import json
 import os
 from pathlib import Path
 import re
+import smtplib
+import ssl
 import subprocess
 import sys
 
@@ -385,6 +388,74 @@ def write_github_output(path, values):
             handle.write(f'{key}={value}\n')
 
 
+def parse_recipients(raw):
+    """Zerlegt kommagetrennte oder semikolongetrennte Empfängeradressen."""
+    return [addr.strip() for addr in re.split(r'[,;\n]+', raw or '') if addr.strip()]
+
+
+def build_report_email(sender, recipients, period_label, report_text, run_url='', artifact_url=''):
+    """Erstellt die UTF-8-E-Mail mit Links, Berichtstext und Markdown-Anhang."""
+    msg = EmailMessage()
+    msg['Subject'] = f'moocp Projektbericht ({period_label})'
+    msg['From'] = sender
+    msg['To'] = ', '.join(recipients)
+
+    header_lines = [f'Der neue Projektbericht für moocp ({period_label}) liegt bereit.']
+    if artifact_url:
+        header_lines.append(f'Artefakt herunterladen: {artifact_url}')
+    if run_url:
+        header_lines.append(f'GitHub-Actions-Lauf (mit Summary): {run_url}')
+    header_lines.append('')
+    header_lines.append('---')
+    header_lines.append('')
+    msg.set_content('\n'.join(header_lines) + report_text, subtype='plain', charset='utf-8')
+    msg.add_attachment(
+        report_text.encode('utf-8'),
+        maintype='text',
+        subtype='markdown',
+        filename=f'projektbericht-{period_label}.md',
+    )
+    return msg
+
+
+def send_report_email(env, report_file, period_label, run_url='', artifact_url=''):
+    """Verschickt den Bericht per SMTP, wenn REPORT_SMTP_HOST und REPORT_MAIL_TO gesetzt sind."""
+    host = (env.get('REPORT_SMTP_HOST') or '').strip()
+    recipients = parse_recipients(env.get('REPORT_MAIL_TO'))
+    if not host or not recipients:
+        return False
+
+    port = int((env.get('REPORT_SMTP_PORT') or '587').strip())
+    user = (env.get('REPORT_SMTP_USER') or '').strip()
+    password = env.get('REPORT_SMTP_PASS') or ''
+    sender = (env.get('REPORT_MAIL_FROM') or user).strip()
+    if not sender:
+        raise ValueError('REPORT_MAIL_FROM oder REPORT_SMTP_USER muss gesetzt sein.')
+
+    report_text = Path(report_file).read_text(encoding='utf-8')
+    msg = build_report_email(
+        sender=sender,
+        recipients=recipients,
+        period_label=period_label,
+        report_text=report_text,
+        run_url=run_url,
+        artifact_url=artifact_url,
+    )
+    context = ssl.create_default_context()
+    if port == 465:
+        with smtplib.SMTP_SSL(host, port, timeout=30, context=context) as smtp:
+            if user:
+                smtp.login(user, password)
+            smtp.send_message(msg)
+    else:
+        with smtplib.SMTP(host, port, timeout=30) as smtp:
+            smtp.starttls(context=context)
+            if user:
+                smtp.login(user, password)
+            smtp.send_message(msg)
+    return True
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description='Projektdaten für den regelmäßigen moocp-Bericht sammeln.')
     sub = parser.add_subparsers(dest='command', required=True)
@@ -397,6 +468,12 @@ def main(argv=None):
     collect.add_argument('--github-output', default=os.environ.get('GITHUB_OUTPUT', ''))
     collect.add_argument('--force', action='store_true', help='Auch ohne Änderungen has_activity=true setzen.')
     collect.add_argument('--now', default='', help='Optionaler UTC-Zeitstempel (ISO-8601) für Tests.')
+
+    mail = sub.add_parser('send-mail', help='Fertigen Projektbericht per SMTP versenden, falls Secrets gesetzt sind.')
+    mail.add_argument('--report-file', required=True)
+    mail.add_argument('--period-label', required=True)
+    mail.add_argument('--run-url', default='')
+    mail.add_argument('--artifact-url', default='')
 
     args = parser.parse_args(argv)
     if args.command == 'collect':
@@ -418,6 +495,16 @@ def main(argv=None):
                 'has_activity': 'true' if should_run else 'false',
                 'period_label': f'{data["since"][:10]}_{data["until"][:10]}',
             })
+        return 0
+    if args.command == 'send-mail':
+        sent = send_report_email(
+            os.environ,
+            report_file=args.report_file,
+            period_label=args.period_label,
+            run_url=args.run_url,
+            artifact_url=args.artifact_url,
+        )
+        print('Projektbericht per E-Mail versendet.' if sent else 'SMTP-Secrets nicht gesetzt – E-Mail übersprungen.')
         return 0
     return 1
 

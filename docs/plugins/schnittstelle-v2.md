@@ -2,7 +2,7 @@
 
 > **Version 2, geplant, noch nicht umgesetzt.** moocp bietet heute Version 1; die steht in der [README, Teil 4, „Plugins“](../../README.md#plugins-1). Diese Datei beschreibt, was Version 2 leisten soll. Was mit **Offen (Vorschlag)** markiert ist, ist noch nicht entschieden und kann sich ändern.
 
-Für Plugin-Entwickler. Wer ein Plugin von Version 1 umbaut, liest zuerst den [Umbau-Leitfaden](umbau-v1-v2.md). Fachwörter: [GLOSSARY.md](../../GLOSSARY.md).
+Für Plugin-Entwickler. Wer ein Plugin von Version 1 umbaut, liest zuerst den [Umbau-Leitfaden](umbau-v1-v2.md). Fachwörter: [GLOSSARY.md](../../GLOSSARY.md). Die Entscheidungen dahinter: [E42](../adr/0042-plugin-schnittstelle-version-2.md).
 
 - [Grundsatz](#grundsatz)
 - [Was unverändert bleibt](#was-unverändert-bleibt)
@@ -57,6 +57,7 @@ Wo diese Datei nichts anderes sagt, gilt die Beschreibung in der README, Teil 4,
 | `zusatzadressen` | nein | Liste von `{ "muster", "art": "lesen" \| "schreiben", "grund" }`. |
 | `skills`, `wahlSkills` | nein | Skills des Plugins. |
 | `entwicklungsPort` | nein | Fester Port für die Entwicklung. |
+| `werkzeuge` | nein | `true`, wenn das Plugin Werkzeuge für die KI meldet. Vorgabe `false`: dann [ohne Weg zur KI](#plugins-ohne-weg-zur-ki), sofern keine Aktion außer `fenster` `fuerKi` hat. |
 | `aktionen` | nein | Liste [benannter Aktionen](#aktionen). |
 
 ```json
@@ -65,6 +66,7 @@ Wo diese Datei nichts anderes sagt, gilt die Beschreibung in der README, Teil 4,
   "kurzname": "beispiel",
   "version": "2.0.0",
   "schnittstelle": 2,
+  "werkzeuge": true,
   "programm": "beispiel.exe",
   "herkunft": "Beispiel-Plugin",
   "updateQuellen": ["beispiel-org/beispiel-plugin"],
@@ -158,7 +160,7 @@ Die Kennung `fenster` ist fest: Sie öffnet das eigene Fenster des Plugins. mooc
 
 Ein Plugin meldet beliebig viele Werkzeuge an, auch keines; eine eigene Art „Plugin ohne KI“ und eine Angabe dafür gibt es nicht. Ein Plugin kann etwa nur Skills liefern oder nur ein Fenster haben. Weder moocp noch ein Plugin ruft je selbst die KI auf.
 
-Meldet ein Plugin keine Werkzeuge und keine Aktion mit `fuerKi` außer `fenster`, hat es **keinen Weg zur KI**. moocp erkennt das selbst an der Beschreibungsdatei und an `tools/list`. Dann gilt:
+Meldet ein Plugin keine Werkzeuge und keine Aktion mit `fuerKi` außer `fenster`, hat es **keinen Weg zur KI**. Ob es Werkzeuge hat, sagt `"werkzeuge": true` in der Beschreibungsdatei; so weiß moocp es vor dem Start, und die Lehrkraft sieht es bei der Zustimmung. Meldet ein Plugin ohne diese Angabe trotzdem Werkzeuge in `tools/list`, lädt moocp es nicht. Die Angabe sagt, ob es Werkzeuge gibt; eine Erklärung „ohne KI“ ist sie nicht. Dann gilt:
 
 - Es gibt keinen Unterordner im Arbeitsordner, in dem die KI liest.
 - Lesen und Herunterladen über Zusatzadressen gehen ohne Lauf: keine Bindung an Kurs und Aktivität, keine Teilnehmendenliste, keine Namensprüfung.
@@ -170,7 +172,6 @@ Die Lehrkraft sieht bei der Zustimmung, ob das Plugin Werkzeuge für die KI hat.
 
 **Offen (Vorschlag):**
 
-- Meldet ein Plugin ohne Weg zur KI zur Laufzeit doch Werkzeuge in `tools/list`, lädt moocp es nicht; die Beschreibungsdatei nennt deshalb `werkzeuge: true`, wenn es Werkzeuge hat. Das ist eine Angabe über die Werkzeuge, keine Erklärung „ohne KI“.
 - `/v1/moodle/datei` legt Dateien in den Datenordner; Downloads über Zusatzadressen bleiben im Ordner für Downloads und werden mit dem Ende der Sitzung, Aktion oder App gelöscht.
 
 ## Moodle: Lesen und Schreiben
@@ -246,7 +247,7 @@ Ein Plugin meldet, solange es läuft, jederzeit seinen Zustand, auch ohne Kontex
 
 ## Anmeldebrowser (spätere Ergänzung)
 
-Braucht ein Plugin eine Sitzung bei einem fremden Dienst mit Anmeldung über einen Anbieter (SSO), öffnet moocp auf einen Klick der Lehrkraft ein Anmeldefenster nach dem Muster von E41: sichtbarer Browser, Wegwerfprofil, Ende, sobald eine angemeldete Adresse erreicht ist. Das Plugin bekommt nur die Cookies des Rechners, den es in der Beschreibungsdatei angemeldet hat; die Lehrkraft sieht ihn bei der Zustimmung wie die Zusatzadressen. Die eigene Moodle-Instanz ist als Rechner gesperrt. Die KI kann den Dienst nie auslösen, er läuft nur im Kontext einer Aktion. Der Dienst kommt nach dem Übrigen der Version 2; ein Plugin, das ihn nicht nutzt, merkt davon nichts.
+Braucht ein Plugin eine Sitzung bei einem fremden Dienst mit Anmeldung über einen Anbieter (SSO), öffnet moocp auf einen Klick der Lehrkraft ein Anmeldefenster nach dem Muster von [E41](../adr/0041-sso-anmeldung-ueber-die-moodle-seite.md): sichtbarer Browser, Wegwerfprofil, Ende, sobald eine angemeldete Adresse erreicht ist. Das Plugin bekommt nur die Cookies des Rechners, den es in der Beschreibungsdatei angemeldet hat; die Lehrkraft sieht ihn bei der Zustimmung wie die Zusatzadressen. Die eigene Moodle-Instanz ist als Rechner gesperrt. Die KI kann den Dienst nie auslösen, er läuft nur im Kontext einer Aktion. Der Dienst kommt nach dem Übrigen der Version 2; ein Plugin, das ihn nicht nutzt, merkt davon nichts.
 
 **Offen (Vorschlag):** In der Beschreibungsdatei `anmeldung: [{"rechner": "dienst.example", "ziel": "/start", "grund": "…"}]`; `/v1/anmeldebrowser` `{"rechner": "dienst.example"}` → `{"cookies": [...]}` oder „abgebrochen“.
 

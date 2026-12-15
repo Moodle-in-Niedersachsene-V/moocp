@@ -1,12 +1,12 @@
 # Umbau-Leitfaden: Plugin von Version 1 auf Version 2
 
-> **Version 2, geplant, noch nicht umgesetzt.** Bis moocp sie bietet, baut man Plugins für Version 1 ([README, Teil 4, „Plugins“](../../README.md#plugins-1)). Die vollständige Beschreibung steht in [schnittstelle-v2.md](schnittstelle-v2.md); was dort als offen markiert ist, ist es auch hier.
+> **Version 2, geplant, noch nicht umgesetzt.** Bis moocp sie bietet, baut man Plugins für Version 1 ([README, Teil 4, „Plugins“](../../README.md#plugins-1)). Die vollständige Beschreibung steht in [schnittstelle-v2.md](schnittstelle-v2.md), die Entscheidungen in [E42](../adr/0042-plugin-schnittstelle-version-2.md); was dort als offen markiert ist, ist es auch hier.
 
 Ein Plugin der Version 1 läuft in moocp mit Version 2 nicht. Alles, was Version 1 bietet, gibt es auch in Version 2.
 
 ## Pflicht
 
-1. **`"schnittstelle": 2`** in `plugin.json`.
+1. **`"schnittstelle": 2`** in `plugin.json`, dazu **`"werkzeuge": true`**, wenn das Plugin Werkzeuge für die KI meldet (sonst lädt moocp es nicht).
 2. **Schreiben über Zusatzadressen:** Version 1 fragt die Lehrkraft immer, Version 2 nach ihrer Freigabestufe.
    - Soll weiter auf jeder Stufe gefragt werden: `"ab": "keine"` an `/v1/moodle/zusatz/freigabe` mitgeben.
    - Sonst `ohneFrage` in der Antwort beachten. Die Kennung braucht es in beiden Fällen.

@@ -99,6 +99,7 @@ jobs:
           cat out/projektbericht.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Bericht als Artefakt hochladen
+        id: upload
         if: steps.collect.outputs.has_activity == 'true'
         uses: actions/upload-artifact@v7
         with:
@@ -106,3 +107,23 @@ jobs:
           path: out/projektbericht.md
           retention-days: 90
           if-no-files-found: error
+
+      - name: Bericht per E-Mail senden (optional)
+        if: steps.collect.outputs.has_activity == 'true'
+        continue-on-error: true
+        env:
+          REPORT_SMTP_HOST: ${{ secrets.REPORT_SMTP_HOST }}
+          REPORT_SMTP_PORT: ${{ secrets.REPORT_SMTP_PORT }}
+          REPORT_SMTP_USER: ${{ secrets.REPORT_SMTP_USER }}
+          REPORT_SMTP_PASS: ${{ secrets.REPORT_SMTP_PASS }}
+          REPORT_MAIL_TO: ${{ secrets.REPORT_MAIL_TO }}
+          REPORT_MAIL_FROM: ${{ secrets.REPORT_MAIL_FROM }}
+          PERIOD_LABEL: ${{ steps.collect.outputs.period_label }}
+          ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python tool/ci_bericht.py send-mail \
+            --report-file out/projektbericht.md \
+            --period-label "$PERIOD_LABEL" \
+            --run-url "$RUN_URL" \
+            --artifact-url "$ARTIFACT_URL"

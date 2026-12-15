@@ -60,7 +60,7 @@ Aus echten Fehlern in Agentensitzungen:
 - SchuCu-Tabelle nur nach den Vorlagen;
 - Testfragen prüfen Können (AFB I–III), nicht die Kursseiten.
 
-**A9 Unabhängig von Kursformat und Installation.** Nichts auf das Kachelformat oder eine Instanz festlegen; Felder, Nummern (etwa die Upload-Quelle) und Möglichkeiten zur Laufzeit ermitteln statt voraussetzen. Den Moodle-Adminbereich nie betreten.
+**A9 Unabhängig von Kursformat und Installation.** Nichts auf das Kachelformat oder eine Instanz festlegen; Felder, Nummern (etwa die Upload-Quelle) und Möglichkeiten zur Laufzeit ermitteln statt voraussetzen. Den Moodle-Adminbereich nie betreten; ab Plugin-Schnittstelle 2 darf ein Plugin ihn über Zusatzadressen erreichen, denen die Lehrkraft zugestimmt hat ([E42](docs/adr/0042-plugin-schnittstelle-version-2.md)).
 
 **A10 Testen** nur in einem Testkurs, den der Nutzer nennt – vorher fragen. Probeobjekte mit Präfix `ZZ`, hinterher aufräumen; nur eigene Proben löschen, keine vorhandenen ZZ-Objekte anderer Läufe. Nie in einem Produktivkurs schreiben, und nie über einen Server, dessen Instanz nicht der des genannten Testkurses entspricht (E31). Während der Arbeit `flutter analyze` ohne Befund und die betroffenen Testdateien grün vor jedem Neustart der App; der volle `flutter test` einmal vor dem Push. Die Zugangsdatei des Testbetriebs liest nur die App; die KI öffnet sie nicht, außer die Person am Rechner nennt sie ausdrücklich für einen Test, und ihre Werte gehören nie in Chat, Protokoll oder Repository. Der Testbetrieb läuft nur in einem Debug-Bau mit `--dart-define=MOOCP_TESTBETRIEB=true` (E20, [docs/agents/testing.md](docs/agents/testing.md)).
 

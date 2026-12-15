@@ -253,16 +253,12 @@ _Englisch_: plugin session
 _Nicht zu verwechseln mit_: Aufruf (die KI ruft ein Werkzeug auf), Lauf (Lesen über Zusatzadressen für eine Aktivität).
 
 **Aktion eines Plugins**
-Ein benannter Eintrag, den ein Plugin anmeldet und den die App ohne Zutun des Plugins anzeigt, etwa „Übersicht öffnen“. Ein Klick der Lehrkraft geht ohne KI an das Plugin; ob auch die KI die Aktion auslösen darf, legt das Plugin je Aktion fest.
+Ein benannter Eintrag, den ein Plugin anmeldet und den die App ohne Zutun des Plugins anzeigt, etwa „Übersicht öffnen“. Ein Klick der Lehrkraft geht ohne KI an das Plugin; ob auch die KI die Aktion auslösen darf, legt das Plugin je Aktion fest. Die Aktion `fenster` öffnet das eigene Fenster des Plugins.
 _Englisch_: plugin action
 _Nicht zu verwechseln mit_: Werkzeug (ruft die KI auf), Dialog eines Plugins (das Plugin fragt die Lehrkraft).
 
-**Plugin ohne KI**
-Ein Plugin, das in seiner Beschreibungsdatei erklärt, ohne KI zu arbeiten. Es hat keinen Weg zur KI und liest dafür über seine Zusatzadressen ohne Lauf.
-_Englisch_: plugin without AI
-
 **Plugin-Katalog**
-Die Liste der Plugins, die nach einer Prüfung durch einen Menschen aufgenommen sind und die die App zum Installieren anbietet. Plugins außerhalb des Katalogs lassen sich trotzdem installieren.
+Die Liste der Plugins, die nach einer Prüfung durch einen Menschen aufgenommen sind und die die App zum Installieren anbietet. Plugins außerhalb des Katalogs lassen sich trotzdem installieren. Die Aufnahme prüft eine Version, nicht jede; die Zustimmung nennt deshalb nur die Herkunft, nicht „geprüft“.
 _Englisch_: plugin catalog
 _Vermeiden_: Marketplace, Store
 

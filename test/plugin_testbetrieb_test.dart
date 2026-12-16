@@ -262,6 +262,19 @@ void main() {
       expect(posts(), isEmpty);
     });
 
+    test('in einem Lauf im gebundenen Testkurs mit ab „keine“: der Dialog, keine automatische Freigabe', () async {
+      final a = aufruf(dienst(zugang));
+      expect((await laufBeginnen(a.token, 501)).json, {'kurs': 12});
+
+      final f = await freigabe(a.token, {...anfrage(501), 'ab': 'keine'});
+
+      expect(f.json, {'ausgang': 'abgelehnt'});
+      expect(gezeigt, hasLength(1));
+      expect(gezeigt.single.ab, Bestaetigungen.keine);
+      expect(freigaben.testfreigaben, 0);
+      expect(posts(), isEmpty);
+    });
+
     test('außerhalb eines Laufs: der Dialog, auch für eine Aktivität des Testkurses', () async {
       final a = aufruf(dienst(zugang));
 

@@ -209,15 +209,36 @@ List<String> zusatzFreigabePunkte(Uri uri, Felder felder, Zusatzadresse zusatzad
 /// Zusatzadresse gesendet hat (laufende_plugins.dart). Ein fester Satz ohne
 /// Text des Plugins; er sagt, dass moocp nichts geprüft hat, und sieht nie wie
 /// das `verified` der eingebauten Werkzeuge aus.
-/// [automatisch] davon hat der Testbetrieb freigegeben (E35); dann sagt der
-/// Satz das statt „mit Freigabe der Lehrkraft“.
-String zusatzKennzeichnung(String plugin, int anzahl, {int automatisch = 0}) {
-  final freigabe = switch (automatisch) {
-    <= 0 => 'mit Freigabe der Lehrkraft',
-    _ when automatisch >= anzahl => 'im Debug-Testbetrieb automatisch freigegeben, ohne persönliche Freigabe der Lehrkraft',
-    _ => 'davon $automatisch im Debug-Testbetrieb automatisch freigegeben, ohne persönliche Freigabe, die übrigen mit '
-        'Freigabe der Lehrkraft',
-  };
+/// [automatisch] davon hat der Testbetrieb freigegeben (E35), [ohneFrage]
+/// davon hat die Freigabestufe der Lehrkraft ohne Dialog zugelassen (E42);
+/// dann sagt der Satz das statt „mit Freigabe der Lehrkraft“.
+String zusatzKennzeichnung(String plugin, int anzahl, {int automatisch = 0, int ohneFrage = 0}) {
+  final auto = automatisch.clamp(0, anzahl);
+  final ohne = ohneFrage.clamp(0, anzahl - auto);
+  final mit = anzahl - auto - ohne;
+  final String freigabe;
+  if (auto == 0 && ohne == 0) {
+    freigabe = 'mit Freigabe der Lehrkraft';
+  } else if (auto == anzahl) {
+    freigabe = 'im Debug-Testbetrieb automatisch freigegeben, ohne persönliche Freigabe der Lehrkraft';
+  } else if (ohne == anzahl) {
+    freigabe = 'ohne Freigabe, nach der Freigabestufe der Lehrkraft';
+  } else if (auto > 0 && ohne == 0) {
+    freigabe =
+        'davon $auto im Debug-Testbetrieb automatisch freigegeben, ohne persönliche Freigabe, die übrigen mit '
+        'Freigabe der Lehrkraft';
+  } else if (auto == 0) {
+    freigabe =
+        'davon $ohne ohne Freigabe nach der Freigabestufe der Lehrkraft, die übrigen mit Freigabe der Lehrkraft';
+  } else if (mit == 0) {
+    freigabe =
+        'davon $auto im Debug-Testbetrieb automatisch freigegeben und $ohne ohne Freigabe nach der Freigabestufe der '
+        'Lehrkraft';
+  } else {
+    freigabe =
+        'davon $auto im Debug-Testbetrieb automatisch freigegeben, $ohne ohne Freigabe nach der Freigabestufe der '
+        'Lehrkraft, die übrigen mit Freigabe der Lehrkraft';
+  }
   return 'Hinweis von moocp: Über eine Zusatzadresse des Plugins „$plugin“ hat moocp in diesem Aufruf '
       '${anzahl == 1 ? 'einen Schreibvorgang' : '$anzahl Schreibvorgänge'} an Moodle gesendet, $freigabe. '
       'Geprüft vom Plugin, nicht von moocp: Ob und was Moodle gespeichert hat, hat moocp nicht zurückgelesen. '

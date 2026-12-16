@@ -476,10 +476,11 @@ void main() {
       expect(
         ohneFrageAntwort,
         startsWith(
-          '${zusatzKennzeichnung('Beispiel', 1)}\n\nGesendet; Moodle antwortet mit Status 200. Nicht geprüft: Ohne '
+          '${zusatzKennzeichnung('Beispiel', 1, ohneFrage: 1)}\n\nGesendet; Moodle antwortet mit Status 200. Nicht geprüft: Ohne '
           'Lauf liefert moocp den Inhalt der Seite nicht.',
         ),
       );
+      expect(ohneFrageAntwort, isNot(contains('mit Freigabe der Lehrkraft')));
       expect(ohneFrageAntwort, contains('Ohne Freigabe ausgeführt (1 Vorgang, Aufrufer: Plugin „Beispiel“)'));
       expect(gezeigt, isEmpty);
       expect(

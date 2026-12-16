@@ -613,7 +613,7 @@ class McpDienst implements AufrufKontext {
       ablehnen: 'Ablehnen',
       ohneEntscheidung: 'wird nichts freigegeben',
       ab: ab,
-      zusatzSchreiben: laufKurs != null,
+      zusatzSchreiben: laufKurs != null && ab != Bestaetigungen.keine,
       vomPlugin: zusammenfassung,
       protokolltitel: protokolltitel ?? 'Freigabe eines Plugins',
     );

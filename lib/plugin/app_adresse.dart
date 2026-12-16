@@ -290,13 +290,14 @@ class _Aufruf {
   /// Ob gerade ein Dialog oder eine Freigabe dieses Aufrufs offen ist.
   bool dialogOffen = false;
 
-  /// Die Freigaben zum Schreiben über eine Zusatzadresse, die die Lehrkraft
-  /// in diesem Aufruf erteilt hat und die noch nicht benutzt sind, nach ihrer
-  /// Kennung: woran sie gebunden sind (moodle_schreiben.dart). Sie verfallen
-  /// mit dem Aufruf. Die Kennungen sind geheim wie das Token. [testlauf] ist
-  /// bei einer automatischen Freigabe des Testbetriebs der Lauf, in dem sie
-  /// erteilt wurde: Nur in ihm gilt sie.
-  final kennungen = <String, ({String pfad, String summe, Lauf? testlauf})>{};
+  /// Die Freigaben zum Schreiben über eine Zusatzadresse, die in diesem
+  /// Kontext erteilt wurden und noch nicht benutzt sind, nach ihrer Kennung:
+  /// woran sie gebunden sind (moodle_schreiben.dart). Sie verfallen mit dem
+  /// Kontext. Die Kennungen sind geheim wie das Token. [testlauf] ist bei
+  /// einer automatischen Freigabe des Testbetriebs der Lauf, in dem sie
+  /// erteilt wurde: Nur in ihm gilt sie. [ohneFrage] merkt, wenn die
+  /// Freigabestufe der Lehrkraft die Frage ausgelassen hat.
+  final kennungen = <String, ({String pfad, String summe, Lauf? testlauf, bool ohneFrage})>{};
 
   /// Wie viele Schreibvorgänge über eine Zusatzadresse in diesem Aufruf an
   /// Moodle gesendet sind (auch solche, bei denen unklar ist, ob sie
@@ -305,6 +306,10 @@ class _Aufruf {
 
   /// Wie viele davon der Testbetrieb automatisch freigegeben hat.
   int zusatzTestSchreibvorgaenge = 0;
+
+  /// Wie viele davon wegen der Freigabestufe der Lehrkraft ohne Dialog
+  /// gesendet wurden.
+  int zusatzOhneFrageSchreibvorgaenge = 0;
 
   /// Wie viele Dialoge der Testbetrieb in diesem Aufruf aus vorbereiteten
   /// Antworten beantwortet hat (testantworten.dart).
@@ -349,6 +354,10 @@ class AngemeldeterAufruf {
 
   /// Wie viele davon der Testbetrieb automatisch freigegeben hat.
   int get zusatzTestSchreibvorgaenge => _aufruf?.zusatzTestSchreibvorgaenge ?? 0;
+
+  /// Wie viele davon wegen der Freigabestufe der Lehrkraft ohne Dialog
+  /// gesendet wurden.
+  int get zusatzOhneFrageSchreibvorgaenge => _aufruf?.zusatzOhneFrageSchreibvorgaenge ?? 0;
 
   /// Wie viele Dialoge des Plugins der Testbetrieb in diesem Aufruf aus
   /// vorbereiteten Antworten beantwortet hat.
@@ -1431,6 +1440,7 @@ class AppAdresse {
         pfad: daten['pfad'] as String,
         summe: felderSumme(felder),
         testlauf: automatisch ? lauf : null,
+        ohneFrage: ohneFrage,
       );
       return (
         status: HttpStatus.ok,
@@ -1478,7 +1488,7 @@ class AppAdresse {
       );
       return _fehler(
         HttpStatus.forbidden,
-        'Abgelehnt: Ohne Freigabe der Lehrkraft schreibt moocp nicht über eine Zusatzadresse, auf keiner Stufe. '
+        'Abgelehnt: Ohne gültige Kennung schreibt moocp nicht über eine Zusatzadresse. '
         'Erst $pfadZusatzFreigabe; die Kennung daraus gilt einmal und nur in ${aufruf.art.dativ}. Nichts gesendet.',
       );
     }
@@ -1530,19 +1540,24 @@ class AppAdresse {
               if (!x.vorbei && x.kurzname == plugin.kurzname && x.profil == aufruf.profil) x,
           ]
         : const <_Aufruf>[];
+    final ohneFrage = freigabe.ohneFrage;
     aufruf.zusatzSchreibvorgaenge++;
     if (testlauf != null) aufruf.zusatzTestSchreibvorgaenge++;
+    if (ohneFrage) aufruf.zusatzOhneFrageSchreibvorgaenge++;
     for (final x in mitbetroffen) {
       x.zusatzSchreibvorgaenge++;
       if (testlauf != null) x.zusatzTestSchreibvorgaenge++;
+      if (ohneFrage) x.zusatzOhneFrageSchreibvorgaenge++;
     }
     const verbraucht = 'Die Freigabe ist verbraucht; ein neuer Versuch braucht eine neue.';
     _Antwort nichtGeschrieben(int status, String text) {
       aufruf.zusatzSchreibvorgaenge--;
       if (testlauf != null) aufruf.zusatzTestSchreibvorgaenge--;
+      if (ohneFrage) aufruf.zusatzOhneFrageSchreibvorgaenge--;
       for (final x in mitbetroffen) {
         x.zusatzSchreibvorgaenge--;
         if (testlauf != null) x.zusatzTestSchreibvorgaenge--;
+        if (ohneFrage) x.zusatzOhneFrageSchreibvorgaenge--;
       }
       return _fehler(status, text);
     }

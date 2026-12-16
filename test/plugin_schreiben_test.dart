@@ -214,7 +214,7 @@ void main() {
         for (final kennung in [null, '', 'ausgedacht', 12]) {
           final r = await schreiben(a.token, {...anfrage('/mod/beispiel/speichern.php?id=7'), 'kennung': ?kennung});
           expect(r.status, 403, reason: '${stufe.text} $kennung');
-          expect(r.json['fehler'], contains('Ohne Freigabe der Lehrkraft'));
+          expect(r.json['fehler'], contains('Ohne gültige Kennung'));
         }
         expect(freigaben.ausgelassen, 0);
         a.angemeldet.ende();
@@ -415,8 +415,9 @@ void main() {
         expect(r.status, 200);
         // Zweite Verwendung derselben Kennung abgelehnt.
         expect((await schreiben(a.token, {...daten, 'kennung': f2.json['kennung']})).status, 403);
-        // Fester Satz an die KI bleibt unverändert (zusatzSchreibvorgaenge gezählt, kein Testbetrieb).
+        // Kennzeichnung für die KI zählt ohne Frage mit (kein Testbetrieb).
         expect(a.angemeldet.zusatzSchreibvorgaenge, 1);
+        expect(a.angemeldet.zusatzOhneFrageSchreibvorgaenge, 1);
         expect(a.angemeldet.zusatzTestSchreibvorgaenge, 0);
         expect(
           zeilen(),
@@ -504,6 +505,19 @@ void main() {
         expect(f.json.containsKey('ohneFrage'), isFalse);
         expect(gezeigt.single.ab, Bestaetigungen.alle);
         expect(freigaben.ausgelassen, 0);
+      });
+
+      test('nicht geschrieben nach Freigabe ohne Frage: Zähler wird zurückgesetzt', () async {
+        freigaben.stufe = Bestaetigungen.keine;
+        final a = aufruf(kontext: dienst);
+        final daten = anfrage('/mod/beispiel/speichern.php?id=7');
+        final f = await freigabe(a.token, daten);
+        expect(f.json['ohneFrage'], isTrue);
+        moodle.sitzungAbgelaufen = true;
+        final r = await schreiben(a.token, {...daten, 'kennung': f.json['kennung']});
+        expect(r.status, 503);
+        expect(a.angemeldet.zusatzSchreibvorgaenge, 0);
+        expect(a.angemeldet.zusatzOhneFrageSchreibvorgaenge, 0);
       });
 
       test('abgelehnt: nichts gesendet', () async {
@@ -861,9 +875,39 @@ void main() {
     test('die Kennzeichnung für die KI sagt, dass moocp nichts geprüft hat, und nie „verified“', () {
       final t = zusatzKennzeichnung('Beispiel', 1);
       expect(t, contains('des Plugins „Beispiel“'));
+      expect(t, contains('mit Freigabe der Lehrkraft'));
       expect(t, contains('Geprüft vom Plugin, nicht von moocp'));
       expect(t.toLowerCase(), isNot(contains('verified')));
       expect(zusatzKennzeichnung('Beispiel', 2), contains('2 Schreibvorgänge'));
+
+      final nurOhne = zusatzKennzeichnung('Beispiel', 1, ohneFrage: 1);
+      expect(nurOhne, contains('ohne Freigabe, nach der Freigabestufe der Lehrkraft'));
+      expect(nurOhne, isNot(contains('mit Freigabe der Lehrkraft')));
+
+      final gemischtOhne = zusatzKennzeichnung('Beispiel', 3, ohneFrage: 2);
+      expect(
+        gemischtOhne,
+        contains('davon 2 ohne Freigabe nach der Freigabestufe der Lehrkraft, die übrigen mit Freigabe der Lehrkraft'),
+      );
+
+      final autoUndOhne = zusatzKennzeichnung('Beispiel', 2, automatisch: 1, ohneFrage: 1);
+      expect(
+        autoUndOhne,
+        contains(
+          'davon 1 im Debug-Testbetrieb automatisch freigegeben und 1 ohne Freigabe nach der Freigabestufe der '
+          'Lehrkraft',
+        ),
+      );
+      expect(autoUndOhne, isNot(contains('mit Freigabe der Lehrkraft')));
+
+      final alleDrei = zusatzKennzeichnung('Beispiel', 3, automatisch: 1, ohneFrage: 1);
+      expect(
+        alleDrei,
+        contains(
+          'davon 1 im Debug-Testbetrieb automatisch freigegeben, 1 ohne Freigabe nach der Freigabestufe der '
+          'Lehrkraft, die übrigen mit Freigabe der Lehrkraft',
+        ),
+      );
     });
   });
 

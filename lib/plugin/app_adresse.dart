@@ -80,7 +80,7 @@ import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 
-import '../freigabe.dart' show Bestaetigungen, testfreigabeHinweis;
+import '../freigabe.dart' show Bestaetigungen, Freigaben, testfreigabeHinweis;
 import '../mcp/werkzeugquelle.dart';
 import '../moodle/moodle_zugang.dart';
 import '../moodle/sperrliste.dart' show adresseOhneWerte;
@@ -100,6 +100,7 @@ import 'moodle_schreiben.dart';
 import 'datenschutz.dart';
 import 'namenssperre.dart' show Namenssperre, texteIn;
 import 'testantworten.dart';
+import 'zeitgrenze.dart';
 import 'zustand.dart';
 
 export 'klartext.dart' show einzeilig;
@@ -265,6 +266,7 @@ class _Aufruf {
     this.aufraeumen,
     this.arbeitsordnerErlaubt = true,
     this.warAngemeldet = false,
+    this.uhr,
   });
 
   final KontextArt art;
@@ -290,6 +292,10 @@ class _Aufruf {
   /// Ob das Profil beim Start einer Aktion angemeldet war (für den Abgleich
   /// in [AppAdresse.sitzungenAbgleichen]).
   final bool warAngemeldet;
+
+  /// Die pausierbare Zeitgrenzen-Uhr dieses Aufrufs oder dieser Aktion (E42,
+  /// #436); null in einer Plugin-Sitzung (keine Zeitgrenze) oder ohne Uhr.
+  final AufrufUhr? uhr;
 
   /// Erfüllt sich, wenn der Kontext endet oder abgebrochen wird; ab dann gilt
   /// das Token nicht mehr, und was das Plugin gerade über die Adresse tut,
@@ -609,6 +615,7 @@ class AppAdresse {
   }
 
   void _aufrufBeenden(_Aufruf a) {
+    a.uhr?.stoppen();
     a.beenden();
     a.lauf?.beenden();
     a.kennungen.clear();
@@ -623,6 +630,7 @@ class AppAdresse {
     String kurzname,
     WerkzeugAufruf aufruf, {
     bool arbeitsordnerErlaubt = true,
+    AufrufUhr? uhr,
   }) {
     final kontext = aufruf.kontext;
     if (kontext == null || aufruf.token.isEmpty || _beendet) return AngemeldeterAufruf._(() {}, null);
@@ -634,6 +642,7 @@ class AppAdresse {
       kontext,
       aufruf.profil.kennung,
       arbeitsordnerErlaubt: arbeitsordnerErlaubt,
+      uhr: uhr,
     );
     _aufrufe[aufruf.token] = a;
     _lehrkraftSperren(kurzname, a);
@@ -654,6 +663,7 @@ class AppAdresse {
     required Profil profil,
     required AufrufKontext kontext,
     Future<void>? abbruch,
+    AufrufUhr? uhr,
   }) {
     if (token.isEmpty || _beendet) return AngemeldeterAufruf._(() {}, null);
     final moodle = kontext.moodle;
@@ -668,6 +678,7 @@ class AppAdresse {
       profil.kennung,
       aufraeumen: () => moodle.abmeldeHoererEntfernen(beiAbmeldung),
       warAngemeldet: moodle.anmeldungBesteht && moodle.basis != null,
+      uhr: uhr,
     );
     _aufrufe[token] = a;
     moodle.abmeldeHoererHinzufuegen(beiAbmeldung);
@@ -1567,7 +1578,7 @@ class AppAdresse {
               final l? when laufBindungVerletzt(l, uri, felder: felder) == null => l,
               _ => null,
             };
-      final ausgang = await aufruf.kontext.pluginFreigabe(
+      Future<PluginFreigabeAusgang> fragen() => aufruf.kontext.pluginFreigabe(
         titel: titel,
         zusammenfassung: zusammenfassung,
         ab: ab,
@@ -1579,6 +1590,7 @@ class AppAdresse {
             : 'Schreiben über eine Zusatzadresse eines Plugins',
         laufKurs: lauf?.kurs,
       );
+      final ausgang = await (aufruf.uhr?.waehrendPause(fragen) ?? fragen());
       // Mit „ab: keine“ lässt keine Stufe die Frage aus. Käme doch
       // `ohneFrage`, gälte das nicht als Freigabe. Die automatische Freigabe
       // des Testbetriebs gilt nur, solange der Lauf läuft, in dem sie kam,
@@ -2295,7 +2307,8 @@ class AppAdresse {
         case null:
       }
       a._protokollzeile(plugin, protokoll, 'Dialog „${art.name}“ geöffnet');
-      final antwort = await dialoge.zeigen(dialog, ende: aufruf.ende);
+      Future<Map<String, Object?>?> zeigen() => dialoge.zeigen(dialog, ende: aufruf.ende);
+      final antwort = await (aufruf.uhr?.waehrendPause(zeigen) ?? zeigen());
       a._protokollzeile(plugin, protokoll, 'Dialog „${art.name}“ ${antwort == null ? 'abgebrochen' : 'beantwortet'}');
       return (status: HttpStatus.ok, json: {'abgebrochen': antwort == null, ...?antwort});
     });
@@ -2338,13 +2351,14 @@ class AppAdresse {
     final ab = _abAus(daten);
     if (ab == null) return _fehler(HttpStatus.badRequest, _abFehler);
     return _einzeln(a, plugin, aufruf!, () async {
-      final ausgang = await aufruf.kontext.pluginFreigabe(
+      Future<PluginFreigabeAusgang> fragen() => aufruf.kontext.pluginFreigabe(
         titel: titel,
         zusammenfassung: zusammenfassung,
         ab: ab,
         abbruch: aufruf.ende,
         aufrufer: plugin.aufrufer,
       );
+      final ausgang = await (aufruf.uhr?.waehrendPause(fragen) ?? fragen());
       final ohneFrage = ausgang == PluginFreigabeAusgang.ohneFrage && ab != Bestaetigungen.keine;
       final (wort, ausgangText) = switch (ausgang) {
         PluginFreigabeAusgang.freigegeben => ('erteilt', 'freigegeben'),
@@ -2480,16 +2494,19 @@ class AppAdresse {
       return _sperrAntwort('Der Aufruf');
     }
     final abgebrochen = _abgebrochen(aufruf);
+    Future<EingebautErgebnis> ausfuehren() => aufruf.kontext.eingebautAufrufen(
+      name,
+      args,
+      abbruch: aufruf.ende,
+      aufrufer: plugin.aufrufer,
+      ohneInhalteImProtokoll: !plugin.hatWegZurKi,
+    );
+    final uhr = aufruf.uhr;
     try {
       final antwort = await Future.any<_Antwort>([
-        aufruf.kontext
-            .eingebautAufrufen(
-              name,
-              args,
-              abbruch: aufruf.ende,
-              aufrufer: plugin.aufrufer,
-              ohneInhalteImProtokoll: !plugin.hatWegZurKi,
-            )
+        (uhr == null
+                ? ausfuehren()
+                : Freigaben.mitWartezeit(ausfuehren, anhalten: uhr.anhalten, fortsetzen: uhr.fortsetzen))
             .then((e) => (status: HttpStatus.ok, json: {'text': e.text, 'fehlgeschlagen': e.fehlgeschlagen})),
         aufruf.ende.then((_) => abgebrochen),
       ]);

@@ -323,6 +323,17 @@ class Freigaben extends ChangeNotifier {
   int get wartend => _warteschlange.length;
 
   static const _abbruch = #freigabenAbbruch;
+  static const _wartezeit = #freigabenWartezeit;
+
+  /// Führt [f] so aus, dass eine äußere Zeitgrenzen-Uhr (Plugins, E42)
+  /// angehalten wird, solange [anfragen] auf eine Entscheidung der Lehrkraft
+  /// wartet, und danach fortgesetzt wird. Arbeit vor oder nach dem Dialog
+  /// läuft weiter mit.
+  static Future<T> mitWartezeit<T>(
+    Future<T> Function() f, {
+    required void Function() anhalten,
+    required void Function() fortsetzen,
+  }) => runZoned(f, zoneValues: {_wartezeit: (anhalten: anhalten, fortsetzen: fortsetzen)});
 
   /// Führt [f] so aus, dass seine Freigaben verfallen, sobald sich [abbruch]
   /// erfüllt: Dann wartet der Client nicht mehr auf das Ergebnis. Mit [zaehler]
@@ -432,10 +443,13 @@ class Freigaben extends ChangeNotifier {
       _warteschlange.add(a);
     }
     notifyListeners();
+    final wartezeit = Zone.current[_wartezeit] as ({void Function() anhalten, void Function() fortsetzen})?;
+    wartezeit?.anhalten();
     try {
       return await a._antwort.future;
     } finally {
       uhr.cancel();
+      wartezeit?.fortsetzen();
     }
   }
 

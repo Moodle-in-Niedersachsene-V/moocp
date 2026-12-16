@@ -22,6 +22,8 @@ import 'package:path/path.dart' as p;
 import '../einstellungen.dart';
 import '../einstellungen_ort.dart';
 import '../freigabe.dart';
+import '../codewarnung.dart' show Codewarnung;
+import '../moodle/codeausnahme.dart' show CodewarnungAusgang, codewarnungFragen;
 import '../datenschutzwarnung.dart' show DatenschutzAusgang, Datenschutzwarnung, Fund, HerkunftArt, protokollPlatzhalterName, protokollPlatzhalterPfad;
 import '../profil.dart';
 import 'kanal.dart';
@@ -516,6 +518,15 @@ class McpDienst implements AufrufKontext {
     required String aufrufer,
   }) => _datenschutzwarnung(warnung, abbruch, aufrufer);
 
+  @override
+  Future<CodewarnungAusgang> codewarnung({
+    required Codewarnung warnung,
+    required Future<void> abbruch,
+    required String aufrufer,
+  }) => Freigaben.ohneTestfreigabe(
+    () => Freigaben.mitAbbruch(abbruch, () => codewarnungFragen(freigaben, warnung), aufrufer: aufrufer),
+  );
+
   /// Die Datenschutzwarnung (E36) durch die Freigaben dieses Profils: auf
   /// jeder Stufe (`ab: keine`), im Testbetrieb ohne automatische Freigabe.
   /// Das Protokoll nennt nur Plugin und Werkzeug, nie ein Wort (Freigaben
@@ -739,6 +750,13 @@ class _KontextImAufruf implements AufrufKontext {
     required Future<void> abbruch,
     required String aufrufer,
   }) => _dienst._datenschutzwarnung(warnung, abbruch, aufrufer);
+
+  @override
+  Future<CodewarnungAusgang> codewarnung({
+    required Codewarnung warnung,
+    required Future<void> abbruch,
+    required String aufrufer,
+  }) => _dienst.codewarnung(warnung: warnung, abbruch: abbruch, aufrufer: aufrufer);
 
   @override
   String? get testDialogantworten => _dienst.testDialogantworten;

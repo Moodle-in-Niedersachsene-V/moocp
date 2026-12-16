@@ -1990,7 +1990,7 @@ class _HtmlRegeln extends PyHtmlLeser {
   }
 
   void element(String tag, Map<String, String?> a, String roh) {
-    // Code im Text: dieselbe Grenze wie skripteImTextPruefen in elemente.dart
+    // Code im Text: dieselbe Grenze wie codeImTextBefunde in elemente.dart
     // -- die App schriebe das Blatt nicht. Auch in einer eingebetteten
     // Zeichnung, die sonst eigene Regeln hat.
     if (tag == 'script') {

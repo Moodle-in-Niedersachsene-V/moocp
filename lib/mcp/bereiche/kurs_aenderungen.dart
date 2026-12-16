@@ -57,6 +57,7 @@ void kursAenderungenRegistrieren(
   aufrufe.registrieren(
     server,
     'aendern',
+    codeAusnahme: true,
     titel: 'Änderung speichern',
     beschreibung:
         'Schreibt einen gelesenen Ordner zurück (Aktivität, Abschnitt, Buchkapitel, '
@@ -130,6 +131,7 @@ void kursAenderungenRegistrieren(
   aufrufe.registrieren(
     server,
     'aendern_mehrere',
+    codeAusnahme: true,
     titel: 'Mehrere Änderungen in einem Abschnitt speichern',
     beschreibung:
         'Wie aendern, aber für mehrere gelesene Ordner eines Abschnitts (samt '
@@ -282,6 +284,7 @@ void kursAenderungenRegistrieren(
   aufrufe.registrieren(
     server,
     'aktivitaet_anlegen',
+    codeAusnahme: true,
     titel: 'Aktivität anlegen',
     beschreibung:
         'Legt eine Aktivität an: ${MoodleZugang.schreibbareModule.map((t) => '$t (${typName(t)})').join(", ")}. '
@@ -339,6 +342,7 @@ void kursAenderungenRegistrieren(
   aufrufe.registrieren(
     server,
     'abschnitt_anlegen',
+    codeAusnahme: true,
     titel: 'Abschnitt anlegen',
     beschreibung:
         'Legt einen Abschnitt an -- am Ende oder hinter einem anderen --, benennt '

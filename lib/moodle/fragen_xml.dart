@@ -19,6 +19,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:xml/xml.dart';
 
+import '../codewarnung.dart';
 import 'auswertung.dart';
 import 'elemente.dart';
 import 'formeln.dart';
@@ -535,8 +536,14 @@ class FrageImXml {
 /// Prüft ein Moodle-XML vor dem Import und bettet Dateien ein: Verweist ein
 /// Textfeld auf `@@PLUGINFILE@@/<name>` und fehlt die Datei im Feld, kommt sie
 /// aus [dateiordner] hinein (als `<file>` hinter `<text>`). Wirft bei allem, was
-/// nicht angelegt werden soll; gibt das fertige XML und die Fragen zurück.
-(String, List<FrageImXml>) fragenXmlPruefen(String xml, {String? dateiordner}) {
+/// nicht angelegt werden soll; gibt das fertige XML, die Fragen und die
+/// [code]-Befunde zurück: Code im Text, Elemente, Dateien mit Code -- die
+/// Regeln aus E22, über die die Lehrkraft per Codeausnahme entscheiden kann
+/// (codeausnahme.dart). Der Aufrufer ruft `codeSchranke(r.code, fragenCodeMeldung)`,
+/// bevor etwas an Moodle geht. [kopf]: der Kopf der App (elemente.dart), den
+/// jede eingebettete Elementdatei bekommt; ohne ihn ist ein Element ein harter Fehler.
+({String xml, List<FrageImXml> fragen, List<CodeBefund> code}) fragenXmlPruefen(String xml,
+    {String? dateiordner, String? kopf}) {
   final XmlDocument doc;
   try {
     doc = XmlDocument.parse(xml);
@@ -547,6 +554,10 @@ class FrageImXml {
   if (wurzel.name.local != 'quiz') throw MoodleFehler('Moodle-XML beginnt mit <quiz>, nicht <${wurzel.name.local}>.');
   final fragen = <FrageImXml>[];
   final fehler = <String>[];
+  final code = <CodeBefund>[];
+  // Elementdateien im XML: Sie tragen den Kopf der App und sind von der
+  // Prüfung auf Code in Dateien ausgenommen (der Wächter schützt sie).
+  final elementDateien = <XmlElement>{};
   for (final q in wurzel.findElements('question')) {
     final typ = q.getAttribute('type') ?? '';
     if (typ == 'category') continue;
@@ -622,12 +633,10 @@ class FrageImXml {
       }
       // Kein Code im Text und keine Elemente (elemente.dart): Er liefe bei
       // jedem Versuch in der Sitzung der Lernenden; gezeichnet wird mit STACK.
-      for (final s in skriptstellen(text)) {
-        fehler.add('$wer, <${feld.name.local}>: Code im Text (${kurz(s, 60)}) -- nicht in Fragen');
-      }
-      for (final r in elementRahmen(text)) {
-        fehler.add('$wer, <${feld.name.local}>: Element ${r.datei} -- nicht in Fragen; Zeichnungen mit STACK');
-      }
+      // Ob es trotzdem geht, entscheidet die Codeausnahme.
+      code.addAll(codeImTextBefunde({'x': text},
+              feldart: Feldart.frage, ort: (_) => '$wer, <${feld.name.local}>')
+          .befunde);
     }
     final fragetext = q.getElement('questiontext')?.getElement('text')?.innerText ?? '';
     if (typ == 'cloze' || typ == 'multianswer') {
@@ -683,10 +692,44 @@ class FrageImXml {
         vorhanden.add(n);
       }
     }
+    // Elementdateien: Kopf der App einsetzen, Regeln für Elemente als Befunde.
+    for (final feld in q.descendantElements.where((e) => e.getElement('text') != null)) {
+      final text = feld.getElement('text')!.innerText;
+      for (final n in {for (final r in elementRahmen(text)) r.datei}) {
+        final f = feld.findElements('file').where((e) => e.getAttribute('name') == n).firstOrNull;
+        if (f == null) {
+          final z = '$wer: ${feld.name.local} verweist auf $n, die Datei fehlt (weder im XML noch in dateien/)';
+          if (!fehler.contains(z)) fehler.add(z);
+          continue;
+        }
+        if (!elementDateien.add(f)) continue;
+        if (kopf == null) {
+          fehler.add('$wer: Element $n braucht den Kopf der App (Anmeldung an der Instanz)');
+          continue;
+        }
+        final String html;
+        try {
+          html = utf8.decode(base64Decode(f.innerText.replaceAll(RegExp(r'\s'), '')));
+        } on FormatException {
+          fehler.add('$wer: Element $n ist kein Text in UTF-8 und kein lesbares Base64');
+          continue;
+        }
+        for (final x in elementFehler(html)) {
+          code.add(CodeBefund(CodeRegel.elementinhalt, '$wer: Element $n: $x'));
+        }
+        try {
+          f.children
+            ..clear()
+            ..add(XmlText(base64Encode(utf8.encode(mitKopf(html, kopf)))));
+        } on MoodleFehler catch (x) {
+          fehler.add('$wer: Element $n: ${x.meldung}');
+        }
+      }
+    }
     // Keine Datei mit Code, auch keine, die schon im XML stand: Moodle
     // liefert sie direkt aus, und geöffnet liefe der Code in der Sitzung
     // des Betrachters (elemente.dart).
-    for (final f in q.descendantElements.where((e) => e.name.local == 'file')) {
+    for (final f in q.descendantElements.where((e) => e.name.local == 'file' && !elementDateien.contains(e))) {
       final n = f.getAttribute('name') ?? '';
       final List<int> bytes;
       try {
@@ -696,7 +739,7 @@ class FrageImXml {
         continue;
       }
       for (final s in codeInDatei(n, bytes)) {
-        fehler.add('$wer: Datei $n enthält Code (${kurz(s, 60)}) -- nicht in Fragen');
+        code.add(CodeBefund(CodeRegel.dokumentdatei, '$wer: Datei $n enthält Code (${kurz(s, 60)})'));
       }
     }
     final idn = q.getElement('idnumber')?.innerText.trim();
@@ -709,8 +752,15 @@ class FrageImXml {
   if (fehler.isNotEmpty) {
     throw MoodleFehler('Nicht importiert, nichts hochgeladen:\n- ${fehler.join('\n- ')}');
   }
-  return (doc.toXmlString(), fragen);
+  return (xml: doc.toXmlString(), fragen: fragen, code: code);
 }
+
+/// Die Meldung, mit der ein Weg für Fragen bei [befunde] abbricht, wenn keine
+/// Codeausnahme erteilt ist.
+String fragenCodeMeldung(List<CodeBefund> befunde) =>
+    'Nicht importiert, nichts hochgeladen:\n- ${befunde.map((b) => b.zeile).join('\n- ')}\n'
+    'Code im Text, Elemente und Dateien mit Code liefen in jedem Versuch in der Sitzung der Lernenden; '
+    'gezeichnet wird in Fragen mit STACK.';
 
 /// Eine Frage aus einem Moodle-XML-Export, knapp.
 class FrageKurz {

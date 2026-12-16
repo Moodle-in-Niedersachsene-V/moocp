@@ -10,7 +10,9 @@
 //  1. Freigabe: Das Plugin nennt Methode (nur POST), Pfad samt Parametern,
 //     die Formularfelder, Titel und Zusammenfassung. moocp prüft alles, was
 //     sich ohne Dialog prüfen lässt, und lehnt ohne Dialog ab, was nicht
-//     erlaubt ist. Dann fragt es die Lehrkraft nach ihrer Freigabestufe im
+//     erlaubt ist, und was Code ohne Abschottung in den Formularwerten
+//     enthält, wenn das Plugin keine Codeausnahme (E43, `code_ausnahme` mit
+//     Begründung, bestätigt in der Codewarnung) angefordert hat. Dann fragt es die Lehrkraft nach ihrer Freigabestufe im
 //     Profil (`ab`, Vorgabe `mittel`; `ab: keine` fragt immer) und gibt bei
 //     Freigabe eine Kennung zurück (ohne Dialog mit `ohneFrage: true`). Einzige
 //     Ausnahme ist der
@@ -204,7 +206,7 @@ List<String> zusatzFreigabePunkte(Uri uri, Felder felder, Zusatzadresse zusatzad
       : 'Formularfelder (nur die Namen): ${einzeilig(felder.map((f) => f.key).toSet().join(', '), 600)}',
   'Grund dieser Zusatzadresse aus der Beschreibungsdatei, dem Sie bei der Zustimmung zum Plugin zugestimmt '
       'haben: ${einzeilig(zusatzadresse.grund, 300)}',
-  'moocp prüft nicht, was das Plugin sendet, und liest nicht zurück; das tut das Plugin.',
+  'moocp prüft die Formularwerte nur auf Code ohne Abschottung, sonst nicht, und liest nicht zurück; das tut das Plugin.',
 ];
 
 /// Was moocp vor die Antwort eines Werkzeugs eines Plugins an die KI setzt,

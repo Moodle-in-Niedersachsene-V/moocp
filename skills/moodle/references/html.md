@@ -269,6 +269,6 @@ Wo geantwortet wird und wie groß der Platz ist, gehört als Vorschlag in den Pl
 - Kopf- und Fußzeile, Logo, Seitenzahl, Feld für Name und Datum;
 - Markdown — `**fett**`, `# Überschrift`, `[Text](Adresse)`, `` `Code` `` —, das im HTML als Zeichen stehen bleibt;
 - Formeln als Bild, mit `<sup>` und `<sub>` nachgebaut oder zwischen einfachen `$`;
-- Code: `<script>`, `on…`-Attribute (`onclick` …), `javascript:`-Adressen und `<iframe srcdoc>`. Code im Text läuft ohne Abschottung in der Sitzung jedes Betrachters, auch der Lehrkraft; die App weist neuen ab und nennt alten beim Lesen. Interaktives kommt als Element in einen abgeschotteten Rahmen (Skill `moodle`, `references/elemente.md`), in Fragen gar nicht;
+- Code: `<script>`, `on…`-Attribute (`onclick` …), `javascript:`-Adressen und `<iframe srcdoc>`. Code im Text läuft ohne Abschottung in der Sitzung jedes Betrachters, auch der Lehrkraft; die App weist neuen ab und nennt alten beim Lesen. Interaktives kommt als Element in einen abgeschotteten Rahmen (Skill `moodle`, `references/elemente.md`), in Fragen gar nicht – außer mit einer Codeausnahme, die die Lehrkraft ausdrücklich will (dort, „Codeausnahme“);
 - Umschreibungen von Umlauten: „Uebertragungsmedium" auf einem Blatt ist ein Mangel, kein Ausweg.
 <!-- >>> gemeinsam/html.md -->

@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moocp/codewarnung.dart' show Codewarnung;
+import 'package:moocp/moodle/codeausnahme.dart' show CodewarnungAusgang;
 import 'package:material_ui/material_ui.dart';
 import 'package:moocp/datenschutzwarnung.dart';
 import 'package:moocp/einstellungen.dart';
@@ -52,6 +54,13 @@ class _DialogTestKontext implements AufrufKontext {
     String? protokolltitel,
     int? laufKurs,
   }) async => PluginFreigabeAusgang.freigegeben;
+
+  @override
+  Future<CodewarnungAusgang> codewarnung({
+    required Codewarnung warnung,
+    required Future<void> abbruch,
+    required String aufrufer,
+  }) async => CodewarnungAusgang.abgelehnt;
 
   @override
   Future<DatenschutzAusgang> datenschutzwarnung({

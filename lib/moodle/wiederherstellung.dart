@@ -28,8 +28,10 @@ import 'package:path/path.dart' as p;
 
 import 'package:html/parser.dart' as html_parser;
 
+import '../codewarnung.dart';
 import '../freigabe.dart';
 import '../protokoll.dart';
+import 'codeausnahme.dart';
 import 'formular.dart';
 import 'formular_lesen.dart';
 import 'wiederherstellung_fragen.dart';
@@ -130,8 +132,23 @@ Future<String> wiederherstellen(
 
   // 2. Archiv prüfen, bevor es Moodle erreicht.
   final bytes = await quelle.readAsBytes();
-  final befund = await archivPruefen(bytes);
+  // Code am Rahmen vorbei lehnt die Prüfung hier nicht selbst ab: Er geht an die Codeausnahme (E43).
+  // Ohne sie bricht codeSchranke mit dem Grund des Archivs ab; mit ihr fragt sie die Lehrkraft (Befunde nur
+  // mit Pfad und Art, `sicherung: true`). Beides, bevor etwas gelesen oder geschrieben wird.
+  final befund = await archivPruefen(bytes, codeAblehnen: false);
   if (!befund.ok) throw MoodleFehler('Archiv abgelehnt, nichts hochgeladen: ${befund.grund}');
+  // Eine Datei, die die App nicht lesen konnte, bleibt hart abgelehnt, auch mit Codeausnahme: Was die App
+  // nicht lesen konnte, kann die Lehrkraft in der Codewarnung nicht beurteilen.
+  if (befund.codeBefunde.any((b) => b.regel == CodeRegel.ungeprueft)) {
+    throw MoodleFehler('Archiv abgelehnt, nichts hochgeladen: ${archivCodeGrund(befund.code)}');
+  }
+  if (befund.codeBefunde.isNotEmpty) {
+    await codeSchranke(
+      befund.codeBefunde,
+      (_) => 'Archiv abgelehnt, nichts hochgeladen: ${archivCodeGrund(befund.code)}',
+      sicherung: true,
+    );
+  }
 
   // Woher die Datei kommt: Eine Sicherung, die moocp selbst heruntergeladen und geprüft hat und
   // die sich seitdem nicht geändert hat, ist eigen. Alles andere kann Nutzerdaten und Inhalte

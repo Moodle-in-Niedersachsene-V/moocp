@@ -12,7 +12,9 @@ import 'dart:math';
 
 import '../freigabe.dart' show Bestaetigungen;
 import '../moodle/moodle_zugang.dart' show MoodleZugang;
+import '../codewarnung.dart' show Codewarnung;
 import '../datenschutzwarnung.dart' show DatenschutzAusgang, Datenschutzwarnung;
+import '../moodle/codeausnahme.dart' show CodewarnungAusgang;
 import '../profil.dart';
 import '../protokoll.dart';
 
@@ -174,6 +176,19 @@ abstract interface class AufrufKontext {
   /// vorbereiteten Dialogantworten (E20).
   Future<DatenschutzAusgang> datenschutzwarnung({
     required Datenschutzwarnung warnung,
+    required Future<void> abbruch,
+    required String aufrufer,
+  });
+
+  /// Fragt die Lehrkraft, ob für den Schreibvorgang des Plugins [aufrufer]
+  /// eine Regel für Code und Elemente nicht gelten soll ([Codewarnung], E43):
+  /// durch die Freigaben dieses Profils (Freigaben.anfragen), auf jeder
+  /// Stufe, mit allen Regeln einer Freigabe (nur Maus, Wartezeit, Frist, ein
+  /// Dialog nach dem anderen, Protokoll). Ohne Entscheidung, nach Ablauf der
+  /// Frist und wenn sich [abbruch] erfüllt, ist sie nicht erteilt. Der
+  /// Testbetrieb erteilt sie nie.
+  Future<CodewarnungAusgang> codewarnung({
+    required Codewarnung warnung,
     required Future<void> abbruch,
     required String aufrufer,
   });

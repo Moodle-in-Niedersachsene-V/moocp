@@ -11,7 +11,7 @@ void main() {
   for (final name in ['kerntypen-test.xml', 'zusatztypen-test.xml', 'coderunner-test.xml', 'offene-punkte.xml']) {
     test('gemessene Beispiele $name gehen durch die Prüfung', () {
       final xml = File('test/daten/fragen/$name').readAsStringSync();
-      final (_, fragen) = fragenXmlPruefen(xml);
+      final fragen = fragenXmlPruefen(xml).fragen;
       expect(fragen, isNotEmpty);
     });
   }

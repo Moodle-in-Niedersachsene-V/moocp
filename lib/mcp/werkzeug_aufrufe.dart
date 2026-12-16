@@ -6,6 +6,7 @@ import 'package:mcp_dart/mcp_dart.dart';
 
 import '../freigabe.dart';
 import '../log.dart';
+import '../moodle/codeausnahme.dart';
 import '../moodle/moodle_zugang.dart';
 import '../moodle/schreiben.dart';
 import '../protokoll.dart';
@@ -41,6 +42,7 @@ class WerkzeugAufrufe {
     List<String> pflicht = const [],
     bool nurLesen = false,
     bool zerstoerend = false,
+    bool codeAusnahme = false,
     Future<String> Function(Map<String, dynamic> a)? ausfuehren,
     Future<String> Function(Map<String, dynamic> a, Future<void> abbruch)? ausfuehrenMitAbbruch,
   }) {
@@ -48,6 +50,9 @@ class WerkzeugAufrufe {
       (ausfuehren == null) != (ausfuehrenMitAbbruch == null),
       'Das Werkzeug „$name" braucht genau eines von ausfuehren und ausfuehrenMitAbbruch.',
     );
+    // [codeAusnahme]: Das Werkzeug nimmt `code_ausnahme` an (E43), die
+    // Begründung, eine Regel für Code und Elemente für diesen Aufruf
+    // aufzuheben; die Hülle legt sie in die Zone des Aufrufs.
     // [ausfuehrenMitAbbruch] bekommt dazu, was sich erfüllt, wenn der Client
     // abbricht: Ein lesendes Werkzeug schließt dann seine Anfrage an Moodle
     // und gibt seine Sperren frei.
@@ -56,10 +61,17 @@ class WerkzeugAufrufe {
       name,
       titel: titel,
       beschreibung: beschreibung,
-      eingabeSchema: JsonSchema.object(properties: parameter, required: pflicht),
+      eingabeSchema: JsonSchema.object(
+        properties: {
+          ...parameter,
+          if (codeAusnahme) 'code_ausnahme': JsonSchema.string(description: codeAusnahmeBeschreibung),
+        },
+        required: pflicht,
+      ),
       pflicht: pflicht,
       nurLesen: nurLesen,
       zerstoerend: zerstoerend,
+      codeAusnahme: codeAusnahme,
       ausfuehren: ausfuehrenMitAbbruch ?? (a, _) => ausfuehren!(a),
     );
   }
@@ -159,6 +171,7 @@ class WerkzeugAufrufe {
     required List<String> pflicht,
     required bool nurLesen,
     required bool zerstoerend,
+    bool codeAusnahme = false,
     required Future<String> Function(Map<String, dynamic> a, Future<void> abbruch) ausfuehren,
   }) {
     if (!(_namen[server] ??= {}).add(name)) {
@@ -182,7 +195,10 @@ class WerkzeugAufrufe {
           '$name(…)${aufrufer == null ? '' : ' -- Aufrufer: $aufrufer'}',
         );
       } else {
-        final aufruf = jsonEncode(args);
+        // Die Begründung der Codeausnahme steht nicht im Protokoll (A4, E11).
+        final aufruf = jsonEncode(
+          codeAusnahme && args['code_ausnahme'] != null ? {...args, 'code_ausnahme': '[Begründung]'} : args,
+        );
         protokoll.eintrag(
           Art.werkzeug,
           '$name(${aufruf.length > 200 ? '${aufruf.substring(0, 199)}…' : aufruf})'
@@ -199,11 +215,24 @@ class WerkzeugAufrufe {
       // gleichzeitiger zweiter Aufruf bekommt die Auslassung des ersten nicht
       // gemeldet.
       final zaehler = AufrufZaehler();
+      // Die Codeausnahme dieses Aufrufs (E43); null ohne den Parameter.
+      Codeausnahme? ausnahme;
+      String? begruendung;
+      if (codeAusnahme && args['code_ausnahme'] != null) {
+        try {
+          begruendung = begruendungAus(args['code_ausnahme']);
+        } on MoodleFehler catch (x) {
+          protokoll.eintrag(Art.fehler, ohneWegZurKi ? '$name: Fehler' : '$name: ${x.meldung}');
+          return _fehler(x.meldung);
+        }
+      }
       // Auch eine Fehlerantwort trägt beides: Was vor dem Fehler ohne
       // persönliche Freigabe lief, ist geschehen, gleich wie der Aufruf endet.
       String anhang() =>
           '${_ohneFreigabe(zaehler.ausgelassen, aufrufer ?? zaehler.aufrufer)}'
-          '${zaehler.testfreigaben > 0 ? '\n$testfreigabeHinweis' : ''}';
+          '${zaehler.testfreigaben > 0 ? '\n$testfreigabeHinweis' : ''}'
+          '${(ausnahme?.erteilt ?? 0) > 0 ? '\n\nCodeausnahme: Die Lehrkraft hat in der App für diesen Aufruf zugestimmt '
+              '(${ausnahme!.befunde} ${ausnahme!.befunde == 1 ? 'Befund' : 'Befunde'}). Sie gilt nur für diesen Vorgang.' : ''}';
       try {
         final String text;
         try {
@@ -211,7 +240,12 @@ class WerkzeugAufrufe {
             abbruch,
             () async {
               if (ohneWegZurKi && !nurLesen) await _freigabeOhneWegZurKi(name, args);
-              return this.ausfuehren(name, args, () => ausfuehren(args, abbruch));
+              Future<String> laufen() => this.ausfuehren(name, args, () => ausfuehren(args, abbruch));
+              if (begruendung == null) return laufen();
+              return Codeausnahme.mit(begruendung, name, freigaben, (a) {
+                ausnahme = a;
+                return laufen();
+              });
             },
             zaehler: zaehler,
             aufrufer: aufrufer,

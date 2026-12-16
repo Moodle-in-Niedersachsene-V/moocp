@@ -40,6 +40,7 @@ import '../freigabe.dart';
 import '../log.dart';
 import '../plattform/plattform.dart' show zwischenablageMitHtml;
 import 'auswertung.dart';
+import 'codeausnahme.dart';
 import 'elemente.dart';
 import 'formeln.dart';
 import 'formular.dart';
@@ -812,19 +813,24 @@ String wichtigeText(FormularGelesen g) {
 
 /// Liest den Inhalt eines Quellordners für ein neues Objekt und prüft, dass
 /// jede eingebundene Datei da ist. Elementdateien bekommen dabei [kopf]
-/// (elemente.dart).
-({
+/// (elemente.dart). Code und Elemente, die gegen die Regeln für Code und
+/// Elemente (E22) verstoßen, gehen einmal an [codeSchranke]: Ohne Codeausnahme
+/// bricht sie ab, bevor etwas an Moodle geht.
+Future<({
   Map<String, String> felder,
   Map<String, Map<String, List<int>>> bereiche,
   Map<String, List<int>> dateien,
-})
-quelleLesen(String? quelle, {required String kopf}) {
+})>
+quelleLesen(String? quelle, {required String kopf}) async {
   if (quelle == null) {
-    return (felder: const {}, bereiche: const {}, dateien: const {});
+    return (felder: <String, String>{}, bereiche: <String, Map<String, List<int>>>{}, dateien: <String, List<int>>{});
   }
   final felder = felderIn(quelle);
   formelnPruefen(felder);
-  skripteImTextPruefen(felder);
+  final ordnerName = p.basename(quelle);
+  final text = codeImTextBefunde(felder, ort: (k) => '$ordnerName/$k.html');
+  if (text.fehler.isNotEmpty) throw MoodleFehler(codeFehlerMeldung(text.fehler));
+  final befunde = [...text.befunde];
   final fehlend = {
     for (final h in felder.values)
       for (final n in eingebunden(h))
@@ -835,7 +841,7 @@ quelleLesen(String? quelle, {required String kopf}) {
       'Im Quelltext eingebunden, aber nicht in dateien/: ${fehlend.join(", ")}',
     );
   }
-  elementeVorbereiten(quelle, felder, kopf);
+  befunde.addAll(elementeVorbereiten(quelle, felder, kopf));
   final dateien = {
     for (final h in felder.values)
       for (final n in eingebunden(h))
@@ -846,12 +852,13 @@ quelleLesen(String? quelle, {required String kopf}) {
     for (final h in felder.values)
       for (final r in elementRahmen(h)) r.datei,
   };
-  dateienPruefen({
+  befunde.addAll(dateienBefunde({
     for (final e in dateien.entries)
-      if (!elemente.contains(e.key)) 'dateien/${e.key}': e.value,
+      if (!elemente.contains(e.key)) '$ordnerName/dateien/${e.key}': e.value,
     for (final b in bereiche.entries)
-      for (final d in b.value.entries) 'bereiche/${b.key}${d.key}': d.value,
-  });
+      for (final d in b.value.entries) '$ordnerName/bereiche/${b.key}${d.key}': d.value,
+  }));
+  await codeSchranke(befunde, codeMeldung);
   return (felder: felder, bereiche: bereiche, dateien: dateien);
 }
 
@@ -963,7 +970,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
     );
   }
   final quelle = ordner == null ? null : imArbeitsordner(ordner, arbeitsordner);
-  final inhalt = quelleLesen(quelle, kopf: elementKopfFuer(moodle));
+  final inhalt = await quelleLesen(quelle, kopf: elementKopfFuer(moodle));
   Map<String, dynamic>? kartenVorlage;
   ({String svgcode, String placestore})? erwarteteKarte;
   if (typ == 'learningmap') {
@@ -1697,10 +1704,16 @@ Future<Aenderung?> _vorbereiten(
   // dem Kopf der App -- eingesetzt, bevor verglichen wird (elemente.dart).
   // In einer Frage gibt es keine Elemente; dort zeichnet STACK.
   final istFrage = ziel.art == Zielart.frage;
-  skripteImTextPruefen(lokal, alt: alt, elementeErlaubt: !istFrage);
-  if (!istFrage) {
-    elementeVorbereiten(quelle, lokal, elementKopfFuer(moodle), stand: stand);
-  }
+  final ordnerName = p.basename(quelle);
+  final text = codeImTextBefunde(
+    lokal,
+    alt: alt,
+    feldart: istFrage ? Feldart.frage : Feldart.kursinhalt,
+    ort: (k) => '$ordnerName/$k.html',
+  );
+  if (text.fehler.isNotEmpty) throw MoodleFehler(codeFehlerMeldung(text.fehler));
+  final codeBefunde = [...text.befunde];
+  codeBefunde.addAll(elementeVorbereiten(quelle, lokal, elementKopfFuer(moodle), stand: stand));
   final neu = <String>{}, geaendert = <String>{};
   final dateien = <String, List<int>>{};
   for (final n in namen) {
@@ -1746,19 +1759,17 @@ Future<Aenderung?> _vorbereiten(
   ].where((b) => !b.leer).toList();
   // Kein Code in einer neuen oder geänderten Datei, die kein Element ist;
   // was schon in Moodle stand, bleibt (elemente.dart).
-  final elemente = istFrage
-      ? const <String>{}
-      : {
-          for (final h in lokal.values)
-            for (final r in elementRahmen(h)) r.datei,
-        };
-  dateienPruefen({
+  final elemente = {
+    for (final h in lokal.values)
+      for (final r in elementRahmen(h)) r.datei,
+  };
+  codeBefunde.addAll(dateienBefunde({
     for (final n in [...neu, ...geaendert])
-      if (!elemente.contains(n)) 'dateien/$n': dateien[n]!,
+      if (!elemente.contains(n)) '$ordnerName/dateien/$n': dateien[n]!,
     for (final b in bereiche)
       for (final k in [...b.neu, ...b.geaendert])
-        'bereiche/${b.feld}$k': b.lokal[k]!,
-  });
+        '$ordnerName/bereiche/${b.feld}$k': b.lokal[k]!,
+  }));
 
   if (zuSchreiben.isEmpty &&
       bereiche.isEmpty &&
@@ -1766,6 +1777,10 @@ Future<Aenderung?> _vorbereiten(
       !neuSpeichern) {
     return null;
   }
+  // Die Schranke für Code und Elemente, bevor etwas an Moodle geht (auch das
+  // Holen des Formulars unten ist nur Lesen; geschrieben wird erst nach der
+  // Freigabe). Ohne Codeausnahme bricht sie ab.
+  await codeSchranke(codeBefunde, codeMeldung);
 
   // Prüfen, bevor gefragt wird -- und die Einstellungen probehalber setzen:
   // Unbekanntes fällt hier auf, nicht erst nach der Freigabe.
@@ -2918,46 +2933,53 @@ Future<String> aendernMehrere(
   final freigegebeneStaende = <Map<String, String>>[];
   final unveraendert = <String>[];
   final ziele = <String>{};
-  for (final o in ordner) {
-    final ziel = Formularziel.ausOrdner(imArbeitsordner(o, arbeitsordner));
-    if (ziel.art == Zielart.frage) {
-      throw MoodleFehler(
-        '$o ist eine Frage; jede Änderung einer Frage ist eine neue Version. '
-        'Fragen einzeln mit aendern. $nichts',
-      );
+  // Vorbereiten aller Ordner, bevor irgendetwas freigegeben wird. Code und
+  // Elemente, die gegen die Regeln (E22) verstoßen, merkt sich sammeln vor und
+  // legt der Lehrkraft nach dem letzten Ordner in einer einzigen Codewarnung
+  // vor; ohne ihr Ja kommt der Aufruf nicht über diese Stelle. Ohne
+  // Codeausnahme bricht der erste Ordner mit Befund hart ab.
+  await Codeausnahme.sammeln(() async {
+    for (final o in ordner) {
+      final ziel = Formularziel.ausOrdner(imArbeitsordner(o, arbeitsordner));
+      if (ziel.art == Zielart.frage) {
+        throw MoodleFehler(
+          '$o ist eine Frage; jede Änderung einer Frage ist eine neue Version. '
+          'Fragen einzeln mit aendern. $nichts',
+        );
+      }
+      if (!ziele.add(ziel.adresse)) {
+        throw MoodleFehler('$o steht doppelt in der Liste. $nichts');
+      }
+      final Aenderung? a;
+      final String abdruck;
+      final Map<String, String> vorherStand;
+      try {
+        // Wie bei aendern: Vorbereiten und Abdruck unter der Sperre des
+        // Ordners, die Freigabe danach ohne sie.
+        (a, abdruck, vorherStand) = await ordnerSperre(
+          ordnerSchluessel(ziel, arbeitsordner),
+          () async {
+            final a = await _vorbereiten(
+              moodle,
+              ordner: o,
+              arbeitsordner: arbeitsordner,
+            );
+            if (a == null) return (null, '', const <String, String>{});
+            return (a, await _ordnerAbdruck(a.quelle), schreibStand(a.stand));
+          },
+        );
+      } on MoodleFehler catch (x) {
+        throw MoodleFehler('$o: ${x.meldung} $nichts');
+      }
+      if (a == null) {
+        unveraendert.add(o);
+      } else {
+        alle.add(a);
+        abdruecke.add(abdruck);
+        freigegebeneStaende.add(vorherStand);
+      }
     }
-    if (!ziele.add(ziel.adresse)) {
-      throw MoodleFehler('$o steht doppelt in der Liste. $nichts');
-    }
-    final Aenderung? a;
-    final String abdruck;
-    final Map<String, String> vorherStand;
-    try {
-      // Wie bei aendern: Vorbereiten und Abdruck unter der Sperre des
-      // Ordners, die Freigabe danach ohne sie.
-      (a, abdruck, vorherStand) = await ordnerSperre(
-        ordnerSchluessel(ziel, arbeitsordner),
-        () async {
-          final a = await _vorbereiten(
-            moodle,
-            ordner: o,
-            arbeitsordner: arbeitsordner,
-          );
-          if (a == null) return (null, '', const <String, String>{});
-          return (a, await _ordnerAbdruck(a.quelle), schreibStand(a.stand));
-        },
-      );
-    } on MoodleFehler catch (x) {
-      throw MoodleFehler('$o: ${x.meldung} $nichts');
-    }
-    if (a == null) {
-      unveraendert.add(o);
-    } else {
-      alle.add(a);
-      abdruecke.add(abdruck);
-      freigegebeneStaende.add(vorherStand);
-    }
-  }
+  });
   if (alle.isEmpty) {
     return 'Keine Änderung gegenüber dem Stand beim Lesen -- nichts geschrieben.';
   }

@@ -28,6 +28,7 @@ import 'einrichtung_dialog.dart';
 import 'einstellungen.dart';
 import 'einstellungen_dialog.dart';
 import 'einstellungen_ort.dart';
+import 'codewarnung_dialog.dart';
 import 'datenschutz_dialog.dart';
 import 'einzelstart.dart';
 import 'freigabe.dart';
@@ -3432,6 +3433,10 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
     // eigene Knöpfe (datenschutz_dialog.dart); sonst gilt hier dasselbe.
     if (anfrage.datenschutz != null) {
       return DatenschutzwarnungDialog(anfrage, freigaben, profilname: profilname, mcpName: mcpName);
+    }
+    // Ebenso die Codewarnung (E43): rot, mit den Befunden und der Begründung.
+    if (anfrage.codewarnung != null) {
+      return CodewarnungDialog(anfrage, freigaben, profilname: profilname, mcpName: mcpName);
     }
     const mono = TextStyle(fontFamily: 'Consolas', fontSize: 12);
     Widget zeile(Zeile z) {

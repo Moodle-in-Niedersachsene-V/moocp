@@ -18,11 +18,11 @@ Ein Element ist eine eigene HTML-Datei in `dateien/` des Ordners, eingebunden wi
 <iframe sandbox="allow-scripts" src="@@PLUGINFILE@@/ohmsches-gesetz.html" title="Ohmsches Gesetz ausprobieren" class="w-100 border-0" height="220"></iframe>
 ```
 
-- **`sandbox="allow-scripts"`, genau so.** Der Rahmen schottet das Element ab: kein Zugriff auf die Moodle-Seite, die Sitzung, Cookies oder den Speicher des Browsers. Ohne `sandbox`, mit weiteren Rechten oder mit `allow` bzw. `allowfullscreen` (Vollbild, Zwischenablage, Kamera …) weist die App das Schreiben ab.
+- **`sandbox="allow-scripts"`, genau so.** Der Rahmen schottet das Element ab: kein Zugriff auf die Moodle-Seite, die Sitzung, Cookies oder den Speicher des Browsers. Ohne `sandbox`, mit weiteren Rechten oder mit `allow` bzw. `allowfullscreen` (Vollbild, Zwischenablage, Kamera …) weist die App das Schreiben ab, außer mit einer Codeausnahme (unten).
 - **`title`** sagt Screenreadern, was das Element ist. **`height`** in Pixeln, fest: Der Rahmen passt sich nicht an. Am schmalen Bildschirm scrollt man im Element; plane es so, dass es auch schmal noch geht.
 - **Der Satz davor** sagt, was man mit dem Element tut. Gedruckt bleibt nur er.
 
-Elemente stehen in Textseite, Buchkapitel, Textfeld und den Beschreibungen von Abschnitten und Aktivitäten. In Fragen und Wikis nicht: Für Interaktives in einer Frage gibt es STACK mit Zeichnungen (Skill `moodle-fragen`).
+Elemente stehen in Textseite, Buchkapitel, Textfeld und den Beschreibungen von Abschnitten und Aktivitäten. In Fragen und Wikis nicht: Für Interaktives in einer Frage gibt es STACK mit Zeichnungen (Skill `moodle-fragen`); ein Element in einer Frage nur mit Codeausnahme (unten).
 
 ## Die Datei
 
@@ -74,6 +74,12 @@ Was darin gilt:
 - **Vom Ergebnis her bauen.** Würfelt das Element Aufgaben, würfle zuerst das Ergebnis und baue die Aufgabe daraus, statt zu würfeln, bis es passt, und schließe triviale Fälle aus (Faktor 1, Ergebnis 0, ein Bruch, der schon gekürzt ist, wenn Kürzen geübt werden soll). Geh alle möglichen Würfe einmal durch, bevor das Element in den Kurs kommt; seltene Fälle fallen sonst erst im Unterricht auf.
 - **Gerecht prüfen.** Antworten wertgleich annehmen (0,5 und 1/2), das Kürzen nur verlangen, wenn es Lernziel ist — dann drei Rückmeldungen: richtig, richtig aber nicht gekürzt, falsch. Wo mehrere Lösungen richtig sind, prüfe die geforderte Eigenschaft, nicht eine Musterlösung.
 - **Nicht vorwegnehmen.** Was das Element live anzeigt, löst die Aufgabe nicht schon: Beim Zeichnen eines Rechtecks zeigt es die Seitenlängen, nicht die gesuchte Fläche.
+
+## Codeausnahme
+
+Manchmal braucht ein Element bewusst mehr, als der Rahmen erlaubt – Vollbild für einen Editor, der Fläche braucht (`allowfullscreen`), das Speichern eines Stands als Datei (`sandbox="allow-scripts allow-downloads"`) – oder eine Seite soll bewusst ein Skript tragen, etwa einen bereitgestellten Chatbot. Dafür nehmen die schreibenden Werkzeuge den Parameter `code_ausnahme` an: eine Begründung in einem Satz, warum genau hier eine Regel nicht gelten soll. Die App bricht dann nicht ab, sondern zeigt der Lehrkraft ein rotes Fenster mit jeder Fundstelle, was sie darf, und deiner Begründung, auf jeder Stufe der Bestätigungen. Nur ihr „Trotzdem ausführen“ gibt diesen einen Vorgang frei; beim nächsten Schreiben fragt die App wieder.
+
+Fordere sie nur an, wenn die Lehrkraft genau das ausdrücklich will, und nenne sie im Plan (A5) mit dem Recht, das gebraucht wird, und was es erlaubt. Nie als Ausweg nach einer Fehlermeldung: Meldet die App Code ohne Abschottung, den du nicht bewusst eingebaut hast, ist das ein Fehler im Entwurf, und den behebst du. Erweitere einen Rahmen nur um das eine Recht, das gebraucht wird; `allow-same-origin` hebt die Abschottung ganz auf und gehört nicht dazu. Den Kopf der App bekommt das Element auch so: Nachladen bleibt gesperrt, und außerhalb des Rahmens hält es an. In einer Frage geht ein Element nur mit Codeausnahme, im Wiki gar nicht. Ein Filter vor manchen Instanzen weist Formulare mit `<script>` trotzdem ab – das ist eine Schutzmaßnahme des Betreibers, die du nie umgehst.
 
 ## Prüfen und übergeben
 

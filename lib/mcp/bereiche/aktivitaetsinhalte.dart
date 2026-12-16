@@ -74,6 +74,7 @@ void aktivitaetsinhalteRegistrieren(WerkzeugBereich bereich) {
   aufrufe.registrieren(
     server,
     'wikiseite_schreiben',
+    codeAusnahme: true,
     titel: 'Wikiseite schreiben',
     beschreibung:
         'Legt eine Wikiseite an oder ersetzt ihren Inhalt aus einer HTML-Datei im Arbeitsordner; Verweise '

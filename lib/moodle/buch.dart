@@ -213,7 +213,7 @@ Future<String> buchkapitelAnlegen(MoodleZugang moodle, Freigaben freigaben,
     bool unterkapitel = false,
     String? ordner}) async {
   final quelle = ordner == null ? null : imArbeitsordner(ordner, arbeitsordner);
-  final inhalt = quelleLesen(quelle, kopf: elementKopfFuer(moodle));
+  final inhalt = await quelleLesen(quelle, kopf: elementKopfFuer(moodle));
   final art = unterkapitel ? 'Unterkapitel' : 'Kapitel';
 
   Future<_Anlegestand> lesen() async {

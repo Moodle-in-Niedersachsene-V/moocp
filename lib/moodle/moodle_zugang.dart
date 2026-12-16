@@ -3766,6 +3766,9 @@ class MoodleZugang {
       phase = 'Senden/Antwortkopf';
       final res = await req.close().timeout(_antwortgrenze);
       phase = 'Antwortinhalt';
+      // Abgebrochen, etwa durch Abmelden: keine Cookies der beendeten Sitzung
+      // übernehmen.
+      if (abgebrochen) throw abbruchFehler();
       for (final c in res.cookies) {
         if (c.value.isEmpty || c.value == 'deleted') {
           _cookies.remove(c.name);

@@ -36,7 +36,7 @@ void main() {
   /// schließt ([gehaltenZu]).
   var restzeitHalten = false;
   final gehalten = <Socket>[];
-  var gehaltenZu = 0;
+  var gehaltenZu = false;
 
   late String seite;
   String vorlage() =>
@@ -56,7 +56,7 @@ void main() {
     touchAbgelaufen = false;
     restzeitHalten = false;
     gehalten.clear();
-    gehaltenZu = 0;
+    gehaltenZu = false;
     zeit = FakeZeit();
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     basis = Uri.parse('http://127.0.0.1:${server.port}');
@@ -65,7 +65,7 @@ void main() {
       final String rumpf;
       try {
         rumpf = await utf8.decodeStream(req);
-      } on HttpException {
+      } on IOException {
         // Die App hat die Anfrage abgebrochen (Abmelden beendet die laufende
         // Frage des Wächters), oder der Test schließt das Doppel: Ein Server
         // nimmt das hin.
@@ -94,7 +94,7 @@ void main() {
           if (restzeitHalten) {
             final socket = await r.detachSocket(writeHeaders: false);
             gehalten.add(socket);
-            socket.listen((_) {}, onDone: () => gehaltenZu++, onError: (_) => gehaltenZu++);
+            socket.listen((_) {}, onDone: () => gehaltenZu = true, onError: (_) => gehaltenZu = true);
             return;
           }
           restFragen++;
@@ -139,7 +139,11 @@ void main() {
           ..statusCode = 303
           ..headers.set(HttpHeaders.locationHeader, '/login/index.php');
       }
-      await r.close();
+      try {
+        await r.close();
+      } on IOException {
+        // Wie oben: Die Verbindung ist schon zu.
+      }
     });
     protokoll = Protokoll();
     zugang = MoodleZugang.fuerTestOhneAnmeldung(protokoll, basis)..timerFabrik = zeit.fabrik;
@@ -253,12 +257,13 @@ void main() {
       restzeitHalten = true;
       await anmelden();
       await FakeZeit.bis(() => gehalten.length == 1);
-      expect(gehaltenZu, 0);
+      expect(gehaltenZu, isFalse);
       zugang.abmelden();
       // Die App schließt die Verbindung selbst; nach dem Ende der Sitzung läuft
       // keine Anfrage von ihr weiter.
-      await FakeZeit.bis(() => gehaltenZu == 1);
+      await FakeZeit.bis(() => gehaltenZu);
       expect(log(), contains('abgebrochen, niemand wartet mehr auf die Antwort'));
+      expect(log(), isNot(contains('nicht erreicht')), reason: 'ein Abbruch ist kein Netzfehler');
     });
   });
 

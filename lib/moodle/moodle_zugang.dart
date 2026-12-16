@@ -2228,6 +2228,24 @@ class MoodleZugang {
   /// gelesen ist.
   List<String> get lehrkraftNamen => List.unmodifiable(_lehrkraft);
 
+  /// Hörer, die nach einer erfolgreichen Anmeldung benachrichtigt werden
+  /// (etwa um Plugins über `notifications/moocp/profil` zu informieren, E42).
+  final _anmeldeHoerer = <void Function()>[];
+
+  /// Meldet [h] für jede erfolgreiche Anmeldung an, bis er entfernt wird.
+  void anmeldeHoererHinzufuegen(void Function() h) {
+    if (!_anmeldeHoerer.contains(h)) _anmeldeHoerer.add(h);
+  }
+
+  /// Entfernt einen zuvor angemeldeten Anmelde-Hörer.
+  void anmeldeHoererEntfernen(void Function() h) => _anmeldeHoerer.remove(h);
+
+  void _anmeldungMelden() {
+    for (final h in List.of(_anmeldeHoerer)) {
+      h();
+    }
+  }
+
   /// Hörer, die beim endgültigen Abmelden benachrichtigt werden (etwa um
   /// Plugin-Sitzungen dieses Profils sofort zu beenden).
   final _abmeldeHoerer = <void Function()>[];
@@ -2321,6 +2339,7 @@ class MoodleZugang {
       abmelden(stillschweigend: true);
       rethrow;
     }
+    _anmeldungMelden();
   }
 
   /// Liest die Anmeldeseite der Instanz [adresse] und erkennt, wie man sich
@@ -2476,6 +2495,7 @@ class MoodleZugang {
         Art.anmeldung,
         'SSO-Anmeldung abgeschlossen: angemeldet bei ${_instanz!.host}',
       );
+      _anmeldungMelden();
     } on SsoAbgebrochen catch (e) {
       abmelden(stillschweigend: true, wartendeBehalten: erneuerung);
       protokoll.eintrag(

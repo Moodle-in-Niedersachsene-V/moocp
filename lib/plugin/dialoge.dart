@@ -180,13 +180,16 @@ final class AuswahlDialog extends PluginDialog {
   }
 }
 
-/// Die Eingabe eines Texts oder Links, einzeilig. Felder: `art` („text“ oder
-/// „link“, ohne Angabe „text“), `vorgabe` (was schon im Feld steht).
-/// Antwort: `text`, höchstens [eingabeHoechstens] Zeichen; bei „link“ eine
-/// Adresse mit http oder https.
+/// Art des Eingabefelds in [EingabeDialog].
+enum EingabeArt { text, link, geheim }
+
+/// Die Eingabe eines Texts, Links oder Geheimnisses, einzeilig. Felder: `art`
+/// („text“, „link“ oder „geheim“, ohne Angabe „text“), `vorgabe` (was schon im
+/// Feld steht). Antwort: `text`, höchstens [eingabeHoechstens] Zeichen; bei
+/// „link“ eine Adresse mit http oder https.
 final class EingabeDialog extends PluginDialog {
   EingabeDialog._(super.absender, super.json)
-    : link = _link(json),
+    : eingabeArt = _eingabeArt(json),
       vorgabe = switch (json['vorgabe']) {
         null => '',
         final String v => einzeilig(v, eingabeHoechstens),
@@ -194,7 +197,9 @@ final class EingabeDialog extends PluginDialog {
       },
       super._();
 
-  final bool link;
+  final EingabeArt eingabeArt;
+  bool get link => eingabeArt == EingabeArt.link;
+  bool get geheim => eingabeArt == EingabeArt.geheim;
   final String vorgabe;
 
   @override
@@ -220,10 +225,11 @@ final class EingabeDialog extends PluginDialog {
     return gueltig(t) ? antwort(t.trim()) : null;
   }
 
-  static bool _link(Map<String, Object?> json) => switch (json['art']) {
-    null || 'text' => false,
-    'link' => true,
-    _ => throw const FormatException('art muss „text“ oder „link“ sein.'),
+  static EingabeArt _eingabeArt(Map<String, Object?> json) => switch (json['art']) {
+    null || 'text' => EingabeArt.text,
+    'link' => EingabeArt.link,
+    'geheim' => EingabeArt.geheim,
+    _ => throw const FormatException('art muss „text“, „link“ oder „geheim“ sein.'),
   };
 }
 

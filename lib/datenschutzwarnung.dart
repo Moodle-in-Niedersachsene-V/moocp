@@ -32,6 +32,9 @@ enum HerkunftArt {
   /// Der Ordner, in dem die App die Downloads der Plugins ablegt.
   downloadOrdner('Ordner für Downloads von Plugins'),
 
+  /// Der Datenordner eines Plugins unter `plugin-daten/<kurzname>`.
+  datenOrdner('Datenordner von Plugins'),
+
   /// Ein Pfad, den das Plugin selbst gemeldet hat.
   pluginPfad('vom Plugin gemeldeter Pfad');
 
@@ -46,6 +49,7 @@ class Herkunft {
   static const lehrkraft = Herkunft(HerkunftArt.lehrkraft);
   static const pluginName = Herkunft(HerkunftArt.pluginName);
   static const downloadOrdner = Herkunft(HerkunftArt.downloadOrdner);
+  static const datenOrdner = Herkunft(HerkunftArt.datenOrdner);
   static const pluginPfad = Herkunft(HerkunftArt.pluginPfad);
   const Herkunft.teilnehmende(int this.kurs) : art = HerkunftArt.teilnehmende;
 

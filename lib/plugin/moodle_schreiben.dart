@@ -264,25 +264,39 @@ String datenschutzAutomatischKennzeichnung(String plugin, {required bool gesende
 /// Moodle-Zugangs: der freigegebene POST ([umleitung] false) oder das GET auf
 /// ein Umleitungsziel danach ([umleitung] true). Regeln oben.
 class ZusatzAufrufer extends PluginAufrufer {
-  ZusatzAufrufer(super.zugang, super.name, this.zusatzadressen, {required this.umleitung, this.lauf});
+  ZusatzAufrufer(
+    super.zugang,
+    super.name,
+    this.zusatzadressen, {
+    required this.umleitung,
+    this.lauf,
+    this.ohneLauf = false,
+  }) : super(ohneWegZurKi: ohneLauf);
 
   /// Alle Zusatzadressen des Plugins aus seinem zugestimmten Stand; wirksam
-  /// sind hier die mit der Art „schreiben“ und, nur bei einer Umleitung in
-  /// einem Lauf, die mit der Art „lesen“.
+  /// sind hier die mit der Art „schreiben“ und, bei einer Umleitung in einem
+  /// Lauf oder ohne Weg zur KI ([ohneLauf]), die mit der Art „lesen“.
   final List<Zusatzadresse> zusatzadressen;
   final bool umleitung;
 
   /// Der Lauf des Aufrufs, in dem geschrieben wird; null ohne Lauf.
   final Lauf? lauf;
 
+  /// Ob das Plugin ohne Weg zur KI arbeitet und deshalb ohne Lauf über
+  /// lesende Zusatzadressen lesen darf (E42).
+  final bool ohneLauf;
+
   /// Die Zusatzadresse mit der Art „schreiben“, zu der [uri] passt.
   Zusatzadresse? zusatzadresse(Uri uri) => zusatzadresseFuer(zusatzadressen, uri, ZugriffsArt.schreiben);
 
   /// Die Zusatzadresse mit der Art „lesen“, zu der ein Umleitungsziel [uri]
-  /// passt, nur in einem Lauf, der noch läuft; sonst null.
+  /// passt, in einem laufenden Lauf oder bei [ohneLauf]; sonst null.
   Zusatzadresse? leseadresse(Uri uri) {
-    final l = lauf;
-    if (!umleitung || l == null || l.vorbei || zusatzadresse(uri) != null) return null;
+    if (!umleitung || zusatzadresse(uri) != null) return null;
+    if (!ohneLauf) {
+      final l = lauf;
+      if (l == null || l.vorbei) return null;
+    }
     return zusatzadresseFuer(zusatzadressen, uri, ZugriffsArt.lesen);
   }
 
@@ -290,10 +304,10 @@ class ZusatzAufrufer extends PluginAufrufer {
   bool sperrlisteAufgehoben(Uri uri) => zusatzadresse(uri) != null || leseadresse(uri) != null;
 
   /// Ein Umleitungsziel, das nur als Zusatzadresse „lesen“ erreichbar ist,
-  /// muss zu Kurs und Aktivität des Laufs passen.
+  /// muss zu Kurs und Aktivität des Laufs passen (außer bei [ohneLauf]).
   @override
   String? zusatzpruefung(Uri uri) {
-    if (leseadresse(uri) == null) return null;
+    if (ohneLauf || leseadresse(uri) == null) return null;
     final grund = laufBindungVerletzt(lauf!, uri);
     return grund == null ? null : '${PluginAufrufer.regelLauf}$grund';
   }
@@ -314,12 +328,12 @@ class ZusatzAufrufer extends PluginAufrufer {
   static Uri _gekuerzt(Uri uri) => uri.replace(path: skriptPfad(uri));
 
   @override
-  String pfadImProtokoll(Uri uri) => skriptPfad(uri);
+  String pfadImProtokoll(Uri uri) => ohneWegZurKi ? sichererPfadImProtokoll(uri) : skriptPfad(uri);
 
   @override
   String anfragezeile(String methode, Uri uri, Anhang? anhang) =>
       zusatzadresse(uri) != null || leseadresse(uri) != null
-      ? '$name, Zusatzadresse: $methode ${skriptAdresse(uri)}'
+      ? '$name, Zusatzadresse: $methode ${ohneWegZurKi ? sichererPfadImProtokoll(uri) : skriptAdresse(uri)}'
       : super.anfragezeile(methode, uri, anhang);
 
   @override
@@ -355,10 +369,14 @@ class ZusatzAufrufer extends PluginAufrufer {
 /// Adresse eine Zusatzadresse „lesen“ ist, prüft app_adresse.dart vorher.
 /// Endet der Lauf, lehnt der Aufrufer jede weitere Anfrage ab.
 class ZusatzLeser extends PluginAufrufer {
-  ZusatzLeser(super.zugang, super.name, this.zusatzadressen, this.lauf);
+  ZusatzLeser(super.zugang, super.name, this.zusatzadressen, [this.lauf, bool ohneWegZurKi = false])
+    : super(ohneWegZurKi: ohneWegZurKi);
 
   final List<Zusatzadresse> zusatzadressen;
-  final Lauf lauf;
+
+  /// Der Lauf des Aufrufs; null bei einem Plugin ohne Weg zur KI (E42), das
+  /// ohne Lauf und ohne Bindung an Kurs oder Aktivität liest.
+  final Lauf? lauf;
 
   /// Die Zusatzadresse mit der Art „lesen“, zu der [uri] passt.
   Zusatzadresse? leseadresse(Uri uri) => zusatzadresseFuer(zusatzadressen, uri, ZugriffsArt.lesen);
@@ -368,8 +386,10 @@ class ZusatzLeser extends PluginAufrufer {
 
   @override
   String? zusatzpruefung(Uri uri) {
-    if (lauf.vorbei) return '${PluginAufrufer.regelLauf}Der Lauf ist beendet.';
-    final grund = laufBindungVerletzt(lauf, uri);
+    final l = lauf;
+    if (l == null) return null;
+    if (l.vorbei) return '${PluginAufrufer.regelLauf}Der Lauf ist beendet.';
+    final grund = laufBindungVerletzt(l, uri);
     return grund == null ? null : '${PluginAufrufer.regelLauf}$grund';
   }
 
@@ -385,11 +405,11 @@ class ZusatzLeser extends PluginAufrufer {
   static Uri _gekuerzt(Uri uri) => uri.replace(path: skriptPfad(uri));
 
   @override
-  String pfadImProtokoll(Uri uri) => skriptPfad(uri);
+  String pfadImProtokoll(Uri uri) => ohneWegZurKi ? sichererPfadImProtokoll(uri) : skriptPfad(uri);
 
   @override
   String anfragezeile(String methode, Uri uri, Anhang? anhang) => leseadresse(uri) != null
-      ? '$name, Zusatzadresse: $methode ${skriptAdresse(uri)}'
+      ? '$name, Zusatzadresse: $methode ${ohneWegZurKi ? sichererPfadImProtokoll(uri) : skriptAdresse(uri)}'
       : super.anfragezeile(methode, uri, anhang);
 
   @override

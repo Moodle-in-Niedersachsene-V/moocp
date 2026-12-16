@@ -125,6 +125,7 @@ class PluginVerbindung {
     required Duration frist,
     bool Function()? weiter,
     Uri? adresse,
+    bool werkzeugeErlaubt = true,
   }) async {
     final ende = DateTime.now().add(frist);
     final zeitGrund = PluginStartFehler(
@@ -177,11 +178,17 @@ class PluginVerbindung {
         continue;
       }
       try {
-        final werkzeuge = await _werkzeugeLesen(client).timeout(
+        final werkzeuge = await _werkzeugeLesen(client, werkzeugeErlaubt: werkzeugeErlaubt).timeout(
           ende.difference(DateTime.now()) > Duration.zero
               ? ende.difference(DateTime.now())
               : Duration.zero,
         );
+        if (!werkzeugeErlaubt && werkzeuge.isNotEmpty) {
+          throw const PluginFehler(
+            'Das Plugin meldet Werkzeuge für die KI, obwohl in der Beschreibungsdatei „werkzeuge“ nicht auf true steht. '
+            'moocp lädt es deshalb nicht.',
+          );
+        }
         werkzeugnamenPruefen([for (final w in werkzeuge) w.name], kurzname, vergeben);
         return PluginVerbindung._(client, transport, werkzeuge);
       } on TimeoutException {
@@ -194,7 +201,10 @@ class PluginVerbindung {
     }
   }
 
-  static Future<List<WerkzeugBeschreibung>> _werkzeugeLesen(McpClient client) async {
+  static Future<List<WerkzeugBeschreibung>> _werkzeugeLesen(
+    McpClient client, {
+    required bool werkzeugeErlaubt,
+  }) async {
     final ergebnis = <WerkzeugBeschreibung>[];
     String? cursor;
     do {
@@ -203,7 +213,17 @@ class PluginVerbindung {
         seite = await client.listTools(
           params: cursor == null ? null : ListToolsRequest(cursor: cursor),
         );
-      } on McpError {
+      } on McpError catch (e) {
+        // Ein MCP-Server ohne Werkzeuge (z. B. `McpServer` aus mcp_dart ohne
+        // `registerTool`) kündigt keine `tools`-Fähigkeit an und beantwortet
+        // `tools/list` mit MethodNotFound (-32601). Bei `werkzeuge: false`
+        // heißt das: keine Werkzeuge.
+        if (!werkzeugeErlaubt &&
+            cursor == null &&
+            e.code == ErrorCode.methodNotFound.value &&
+            client.getServerCapabilities()?.tools == null) {
+          return const [];
+        }
         throw const PluginFehler('Das Plugin hat keine gültige Werkzeugliste geliefert.');
       } on FormatException {
         throw const PluginFehler('Das Plugin hat keine gültige Werkzeugliste geliefert.');

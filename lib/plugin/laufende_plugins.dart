@@ -516,7 +516,13 @@ class LaufendePlugins implements WerkzeugQuelle {
     final schluessel = _schluessel();
     // Mit dem Schlüssel dieses Starts meldet sich das Plugin an der Adresse
     // der App an; der Schlüssel eines früheren Starts gilt dort nicht mehr.
-    adresse.pluginAnmelden(b.kurzname, e.anzeigename, schluessel, zusatzadressen: b.zusatzadressen);
+    adresse.pluginAnmelden(
+      b.kurzname,
+      e.anzeigename,
+      schluessel,
+      zusatzadressen: b.zusatzadressen,
+      hatWegZurKi: b.hatWegZurKi,
+    );
     final Process prozess;
     try {
       prozess = await starter(
@@ -544,6 +550,7 @@ class LaufendePlugins implements WerkzeugQuelle {
         frist: startfrist,
         weiter: () => lebt && !_beendet,
         adresse: adresse.adresse,
+        werkzeugeErlaubt: b.werkzeuge,
       );
       if (_beendet) {
         await verbindung.schliessen();

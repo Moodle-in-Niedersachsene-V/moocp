@@ -13,7 +13,7 @@ App braucht es nicht. Die YAML-Datei ruft es nur auf:
   check-assets   Prüft, dass ein Bau die erwarteten Pakete geliefert hat.
   publish        Legt Tag und Release an und hängt die Pakete an.
   bump-pr        Öffnet nach stabiler Freigabe den PR für die nächste Nebenversion.
-  core-label     Setzt an einem PR mit Kern-Dateien das Label `kern` (kern-label.yml).
+  core-label     Setzt an einem PR mit Kern-Dateien das Label `kern` (Checks).
 
 Veröffentlicht wird nur aus dem offiziellen Repository: eine Nightly aus
 `main`, eine stabile Nebenversion aus einer gewählten veröffentlichten Nightly.

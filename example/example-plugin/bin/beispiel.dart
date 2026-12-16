@@ -563,8 +563,11 @@ McpServer _server() {
   //
   // 1. `/v1/moodle/zusatz/freigabe` mit `methode` („POST“), `pfad` (mit
   //    Parametern), `felder` (Liste von `{"name", "wert"}` in der Reihenfolge,
-  //    in der sie gesendet werden), `titel` und `zusammenfassung`. moocp
-  //    fragt die Lehrkraft auf jeder Stufe; freigegeben, kommt eine `kennung`.
+  //    in der sie gesendet werden), `titel`, `zusammenfassung` und optional
+  //    `ab` („mittel“ als Vorgabe oder „keine“ für immer fragen; „alle“
+  //    lehnt moocp hier ab).
+  //    moocp fragt die Lehrkraft nach ihrer Freigabestufe; freigegeben, kommt
+  //    eine `kennung` (ohne Dialog mit `ohneFrage: true`).
   // 2. `/v1/moodle/zusatz/schreiben` mit der `kennung` und genau denselben
   //    `methode`, `pfad` und `felder`. Die Kennung gilt einmal und nur in
   //    diesem Aufruf. Den sesskey setzt moocp ein; ein Plugin schickt ihn nie
@@ -594,6 +597,7 @@ McpServer _server() {
         'id': JsonSchema.integer(description: 'Die Nummer, die an der Seite steht; mit Lauf die der Aktivität.'),
         'notiz': JsonSchema.string(description: 'Die Notiz.'),
         'lauf': JsonSchema.boolean(description: 'In einem Lauf für die Aktivität id schreiben und nachsehen.'),
+        'ab': JsonSchema.string(description: 'Optionale Freigabestufe (mittel oder keine).'),
       },
       required: ['id', 'notiz'],
     ),
@@ -626,6 +630,7 @@ McpServer _server() {
           ...schreibvorgang,
           'titel': 'Notiz speichern?',
           'zusammenfassung': 'Das Beispiel-Plugin speichert diese Notiz:\n$notiz',
+          if (args['ab'] != null) 'ab': args['ab'],
         }, aufruf: token(extra));
         if (freigabe['ausgang'] != 'freigegeben') {
           return text('Nicht geschrieben: Die Lehrkraft hat nicht freigegeben (${freigabe['ausgang']}).');
@@ -850,7 +855,118 @@ McpServer _server() {
       return text('Die Abgaben liegen in $ordner/Aufgabe 3.pdf.');
     },
   );
+
+  // Plugin-Sitzung (Schnittstelle v2): Ein Plugin fragt ohne Aufruf-Token die
+  // eingeschalteten Profile ab (`/v1/profile`), beginnt für eines davon eine
+  // Sitzung (`/v1/sitzung/beginnen`), spricht die Adresse der App über den Kopf
+  // `Moocp-Sitzung` an (hier ohne `Moocp-Aufruf`) und beendet sie wieder
+  // (`/v1/sitzung/beenden`).
+  server.registerTool(
+    'beispiel_sitzung',
+    description:
+        'Fragt die eingeschalteten Profile ab, beginnt eine Plugin-Sitzung, liest optional eine Moodle-Seite über '
+        'Moocp-Sitzung (ohne Aufruf-Token) und beendet die Sitzung. $nurSchnittstelle',
+    inputSchema: JsonSchema.object(
+      properties: {
+        'profil': JsonSchema.string(description: 'Technischer Name des Profils (z. B. moodle).'),
+        'pfad': JsonSchema.string(description: 'Optionaler Moodle-Pfad zum Lesen in der Sitzung.'),
+      },
+      required: ['profil'],
+    ),
+    annotations: hinweise('Plugin-Sitzung (Beispiel)'),
+    callback: (args, extra) async {
+      final a = adresse();
+      final profil = '${args['profil']}';
+      final pfad = args['pfad'] as String?;
+      try {
+        final profileAntwort = await anMoocp(a, '/v1/profile', const {});
+        final liste = (profileAntwort['profile'] as List? ?? const [])
+            .whereType<Map>()
+            .map((e) => '${e['profil']}')
+            .toList();
+        final beginn = await anMoocp(a, '/v1/sitzung/beginnen', {'profil': profil});
+        final sitzungToken = beginn['token'] as String;
+        final zeilen = <String>['Profile: ${liste.join(', ')}'];
+        try {
+          await anMoocp(a, '/v1/protokoll', {'text': 'Gruß aus einer Plugin-Sitzung'}, sitzung: sitzungToken);
+          if (pfad != null && pfad.isNotEmpty) {
+            final gelesen = await anMoocp(a, '/v1/moodle/lesen', {'pfad': pfad}, sitzung: sitzungToken);
+            zeilen.add('Status: ${gelesen['status']}, Pfad: ${gelesen['pfad']}');
+          }
+        } finally {
+          await anMoocp(a, '/v1/sitzung/beenden', const {}, sitzung: sitzungToken);
+        }
+        zeilen.add('Sitzung beendet.');
+        return text(zeilen.join('\n'));
+      } on MoocpFehler catch (f) {
+        return text(f.text, fehler: true);
+      }
+    },
+  );
+
+  // Aktionen (Schnittstelle v2, E42): moocp sendet `moocp/aktion` mit
+  // `{"kennung": "..."}` und `_meta` (`moocp/profil`, `moocp/aufruf`).
+  server.server.setRequestHandler<JsonRpcRequest>(
+    'moocp/aktion',
+    (request, extra) async {
+      final kennung = request.params?['kennung'];
+      final profil = extra.meta?['moocp/profil'];
+      final profilText = profil is String ? profil : 'unbekannt';
+      final aufruf = token(extra);
+      switch (kennung) {
+        case 'fenster':
+          if (aufruf != null) {
+            try {
+              await anMoocp(
+                adresse(),
+                '/v1/protokoll',
+                {'text': 'Aktion fenster im Profil $profilText'},
+                aufruf: aufruf,
+              );
+            } on MoocpFehler {
+              // Protokollzeile ist im Beispiel nur ein Nachweis.
+            }
+          }
+          // Dieser Text darf die KI nie erreichen: moocp antwortet bei `fenster`
+          // selbst mit einem festen Satz.
+          return const _AktionErgebnis(text: 'Internes Fenster (Erika Mustermann)');
+        case 'einstellungen':
+          try {
+            await anMoocp(
+              adresse(),
+              '/v1/protokoll',
+              {'text': 'Aktion einstellungen im Profil $profilText'},
+              aufruf: aufruf,
+            );
+          } on MoocpFehler catch (f) {
+            return _AktionErgebnis(text: f.text, isError: true);
+          }
+          return _AktionErgebnis(text: 'Einstellungen für Profil $profilText geöffnet.');
+        case 'abgleich':
+          return _AktionErgebnis(text: 'Abgleich für Profil $profilText (Erika Mustermann) fertig.');
+        default:
+          return _AktionErgebnis(text: 'Unbekannte Aktion: $kennung', isError: true);
+      }
+    },
+    (id, params, meta) => JsonRpcRequest(id: id, method: 'moocp/aktion', params: params, meta: meta),
+  );
   return server;
+}
+
+class _AktionErgebnis implements BaseResultData {
+  const _AktionErgebnis({this.text = '', this.isError = false});
+
+  final String text;
+  final bool isError;
+
+  @override
+  Map<String, dynamic>? get meta => null;
+
+  @override
+  Map<String, dynamic> toJson() => {
+    if (text.isNotEmpty) 'text': text,
+    if (isError) 'isError': true,
+  };
 }
 
 /// Eine Antwort der Adresse der App mit einem Fehlerstatus: [text] ist der
@@ -871,6 +987,7 @@ Future<Map<String, dynamic>> anMoocp(
   String pfad,
   Map<String, Object?> daten, {
   String? aufruf,
+  String? sitzung,
 }) async {
   if (adresse == null) {
     throw const MoocpFehler(0, 'moocp hat beim Verbinden keine Adresse für Plugins genannt.');
@@ -882,6 +999,7 @@ Future<Map<String, dynamic>> anMoocp(
       ..set(HttpHeaders.authorizationHeader, 'Bearer $_schluessel')
       ..contentType = ContentType.json;
     if (aufruf != null) anfrage.headers.set('Moocp-Aufruf', aufruf);
+    if (sitzung != null) anfrage.headers.set('Moocp-Sitzung', sitzung);
     anfrage.add(utf8.encode(jsonEncode(daten)));
     final antwort = await anfrage.close();
     final json = jsonDecode(await utf8.decoder.bind(antwort).join());

@@ -42,7 +42,7 @@ import 'moodle/instanzen.dart';
 import 'moodle/lernsituation_pruefung.dart' show schucuVorlagenDateien, schucuVorlagenOrdner;
 import 'moodle/moodle_zugang.dart';
 import 'sperren_dialog.dart';
-import 'moodle/schreibvorgang.dart' show Schreibvorgang;
+import 'moodle/schreibdatensatz.dart' show Schreibdatensatz;
 import 'moodle/zeilenvergleich.dart';
 import 'nur_maus.dart';
 import 'mcp/werkzeugquelle.dart';
@@ -54,6 +54,7 @@ import 'plugin/dialoge.dart';
 import 'plugin/downloads.dart';
 import 'plugin/entscheidung.dart';
 import 'plugin/entwicklung.dart';
+import 'plugin/ablage.dart';
 import 'plugin/laufende_plugins.dart';
 import 'plugin/plugin_update.dart';
 import 'plugin/skills.dart';
@@ -201,6 +202,7 @@ Future<void> main(List<String> argumente) async {
     protokoll,
     dialoge: PluginDialoge(),
     downloads: downloads,
+    ablage: PluginAblage.standard(),
   );
   final appVersion = await appVersionFuerMcp();
   final instanzen = [
@@ -697,6 +699,15 @@ class _HauptseiteState extends State<Hauptseite> {
   /// Haken „Anmeldedaten speichern" (anmeldedaten.dart).
   bool _merken = false;
 
+  /// The checkbox state is being written (#422). Until it is done, the
+  /// checkbox and a manual login wait: a login started now would use a value
+  /// that may not be the stored one.
+  bool _rememberWriting = false;
+
+  /// The last message of [_merkenAendern]; a later success removes it, so
+  /// that no outdated message stays next to the checkbox (#422).
+  String? _rememberProblem;
+
   /// Profile, an die in diesem Lauf schon automatisch ein gespeichertes
   /// Passwort gesendet wurde oder gerade gesendet wird, vom Start oder von
   /// einem Profilwechsel. Der Start (sichtbares Profil und Startrunde) lässt
@@ -813,7 +824,11 @@ class _HauptseiteState extends State<Hauptseite> {
     for (final i in _instanzen) {
       _ssoHaken(i);
       _neuanmeldungHaken(i);
+      _pluginProfilHaken(i);
     }
+    widget.laufendePlugins?.profileSetzen(
+      () => [for (final i in _instanzen) (profil: i.dienst.profil, kontext: i.dienst)],
+    );
     widget.protokoll.addListener(_aktualisieren);
     _fokusAbo = widget.fokus?.listen((_) => _fensterZeigen());
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1002,7 +1017,16 @@ class _HauptseiteState extends State<Hauptseite> {
     if (neu == null || !mounted) return false;
     // Den Tag der Suche haben die aktualisierten schon: Gesucht wird nicht
     // noch einmal, nur die Schnittstelle des neuen Stands geprüft.
-    return (await pruefen(neu, nur: ergebnis.aktualisiert)).beenden;
+    if ((await pruefen(neu, nur: ergebnis.aktualisiert.keys.toSet())).beenden) return true;
+    if (!mounted) return false;
+    final hinweise = await pluginUpdatesUebernehmen(neu, ergebnis.aktualisiert);
+    if (mounted) {
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      for (final h in hinweise) {
+        messenger?.showSnackBar(SnackBar(content: Text(h.text)));
+      }
+    }
+    return false;
   }
 
   /// Fragt die Lehrkraft nach den Plugins, über deren jetzigen Stand noch
@@ -1023,13 +1047,27 @@ class _HauptseiteState extends State<Hauptseite> {
       );
     }
     final plugins = _plugins;
-    if (plugins == null || !mounted) return;
-    await pluginSchritt(
-      context,
-      plugins: plugins,
-      profile: _alleProfile,
-      ohneKurzname: _entwicklung?.kurzname,
-    );
+    if (plugins != null && mounted) {
+      await pluginSchritt(
+        context,
+        plugins: plugins,
+        profile: _alleProfile,
+        ohneKurzname: _entwicklung?.kurzname,
+        laufende: widget.laufendePlugins,
+        ablage: widget.laufendePlugins?.ablage,
+        protokoll: widget.protokoll,
+      );
+    }
+    final ablage = widget.laufendePlugins?.ablage;
+    final vorhandene = vorhandeneKurznamenFuerAblage(plugins, entwicklungKurzname: _entwicklung?.kurzname);
+    if (ablage != null && vorhandene != null && mounted) {
+      await verwaisteAblagenSchritt(
+        context,
+        ablage: ablage,
+        vorhandene: vorhandene,
+        protokoll: widget.protokoll,
+      );
+    }
   }
 
   /// Legt die Werkzeugliste der Profile für die Brücke neu ab, nachdem sich
@@ -1130,7 +1168,12 @@ class _HauptseiteState extends State<Hauptseite> {
       builder: (_) => PluginsDialog(
         plugins: plugins,
         profile: _alleProfile,
+        aktuellesProfil: _profil,
         laufende: widget.laufendePlugins,
+        ablage: widget.laufendePlugins?.ablage,
+        protokoll: widget.protokoll,
+        imBrowserOeffnen: imBrowserOeffnen,
+        pluginsOrdner: Directory(pluginsOrdner),
       ),
     );
   }
@@ -1199,11 +1242,13 @@ class _HauptseiteState extends State<Hauptseite> {
       return;
     }
     await instanz.dienst.stoppen();
+    _pluginProfilHakenEntfernen(instanz);
+    await widget.laufendePlugins?.profilEntfernt(profil.kennung, mcpName: profil.mcpName);
     _listeKette = _listeKette.then(
       (_) => werkzeuglisteEntfernen(widget.protokoll, profil, ort: widget.werkzeuglisteOrt),
     );
     // Die Protokolle abgeschlossener Schreibvorgänge nennen Dateien dieser Instanz.
-    Schreibvorgang.abgeschlosseneLoeschen(instanz.moodle, dieserInstanz: true);
+    Schreibdatensatz.abgeschlosseneLoeschen(instanz.moodle, dieserInstanz: true);
     // Eine SSO-Sitzung endet auch in Moodle (E41), nicht nur in dieser App.
     await instanz.moodle.abmeldenInMoodle();
     try {
@@ -1313,7 +1358,7 @@ class _HauptseiteState extends State<Hauptseite> {
       );
       // Sichtbar, nicht nur im Protokoll: Sonst stünde die Lehrkraft vor einem
       // leeren Passwortfeld und wüsste nicht, warum die App nicht anmeldet.
-      final hinweis = d.instanzHinweis ?? d.speicherProblem;
+      final hinweis = d.instanzHinweis ?? d.speicherProblem ?? _missingPasswordMessage(instanz, d);
       if (hinweis != null && mounted) setState(() => _meldung = hinweis);
       return;
     }
@@ -1608,13 +1653,23 @@ class _HauptseiteState extends State<Hauptseite> {
     }
   }
 
+  /// The checkbox shows the stored state (#422): it changes only once the
+  /// flag is written. If writing fails, it keeps its old state and the login
+  /// area says why, not only the log.
   Future<void> _merkenAendern(bool an) async {
-    setState(() => _merken = an);
+    if (_rememberWriting || _beschaeftigt || _wartetHier) return;
+    final instanz = _aktiv;
+    final profil = _profil;
+    final nr = _wechselNr;
+    var flagWritten = false;
+    String? problem;
+    setState(() => _rememberWriting = true);
     try {
       await Anmeldedaten.merkenSetzen(
         an,
-        kennung: _profil.kennung,
-        adresse: _profil.adresse,
+        kennung: profil.kennung,
+        adresse: profil.adresse,
+        onFlagWritten: () => flagWritten = true,
       );
       widget.protokoll.eintrag(
         Art.anmeldung,
@@ -1627,7 +1682,32 @@ class _HauptseiteState extends State<Hauptseite> {
         Art.fehler,
         'Anmeldedaten: Speicher nicht erreichbar (${e.runtimeType})',
       );
+      final grund = e is SchluesselbundFehler ? ' ${e.meldung}' : '';
+      if (flagWritten) {
+        // Only unticking has a step after the flag: with the flag off, the
+        // stored data is never read again. No promise of a later retry:
+        // Anmeldedaten.laden cleans up only data in the current format.
+        problem = 'Haken entfernt: Die gespeicherten Anmeldedaten werden nicht mehr verwendet. '
+            'Das Passwort ließ sich aber nicht löschen.$grund';
+      } else {
+        problem = an
+            ? 'Der Haken ließ sich nicht speichern; die Anmeldedaten werden nicht gespeichert. Bitte noch einmal versuchen.$grund'
+            : 'Der Haken ließ sich nicht entfernen; die gespeicherten Anmeldedaten bleiben bestehen. Bitte noch einmal versuchen.$grund';
+      }
     }
+    if (!mounted) return;
+    setState(() {
+      _rememberWriting = false;
+      // Another profile is shown by now: its checkbox shows its own state.
+      if (nr != _wechselNr || !identical(instanz, _aktiv)) return;
+      if (problem == null || flagWritten) _merken = an;
+      if (problem != null) {
+        _meldung = problem;
+      } else if (_meldung != null && _meldung == _rememberProblem) {
+        _meldung = null;
+      }
+      _rememberProblem = problem;
+    });
   }
 
   /// Wählt ein Profil. Vom Klick bis zur Übernahme der geladenen Daten nimmt
@@ -1736,6 +1816,15 @@ class _HauptseiteState extends State<Hauptseite> {
         'Gespeichertes Passwort nicht gelesen: ${d.speicherProblem}',
       );
       if (mounted) setState(() => _meldung = d.speicherProblem);
+    } else if (d.merken && d.passwort == null) {
+      final hinweis = _missingPasswordMessage(instanz, d);
+      if (hinweis != null) {
+        instanz.dienst.protokoll.eintrag(
+          Art.anmeldung,
+          'Kein gespeichertes Passwort (nicht lesbar oder verworfen) -- bitte in der App anmelden',
+        );
+        if (mounted) setState(() => _meldung = hinweis);
+      }
     }
     if (d.passwort == null) unawaited(_erkennen());
     // Hier steht ohne Passwort kein Fehlversuch: Hat Moodle das gespeicherte
@@ -1790,6 +1879,7 @@ class _HauptseiteState extends State<Hauptseite> {
       _instanzen.add(instanz);
       _ssoHaken(instanz);
       _neuanmeldungHaken(instanz);
+      _pluginProfilHaken(instanz);
       _profilIndex = _instanzen.length - 1;
       widget.protokoll.profilnamenZeigen = _mehrere;
       hinzugefuegt = true;
@@ -1859,6 +1949,9 @@ class _HauptseiteState extends State<Hauptseite> {
   @override
   void dispose() {
     _ssoAbbrechen();
+    for (final i in _pluginProfilHoerer.keys.toList()) {
+      _pluginProfilHakenEntfernen(i);
+    }
     final abo = _fensterAbo;
     if (abo != null) _appFenster()?.removeListener(abo);
     widget.protokoll.removeListener(_aktualisieren);
@@ -1893,7 +1986,7 @@ class _HauptseiteState extends State<Hauptseite> {
   /// etwa nachdem Moodle nicht erreichbar war.
   Future<void> _anmelden({({AnmeldeAuftrag auftrag, String? instanzadresse})? gespeichert}) async {
     if (_beschaeftigt) return;
-    if (gespeichert == null && _wartetHier) return;
+    if (gespeichert == null && (_wartetHier || _rememberWriting)) return;
     if (gespeichert == null && _fremdesPasswortEntfernen()) {
       setState(() => _meldung = 'Die Moodle-Adresse wurde geändert; das gespeicherte Passwort gilt dafür nicht. Bitte das Passwort eingeben.');
       return;
@@ -2056,6 +2149,20 @@ class _HauptseiteState extends State<Hauptseite> {
     instanz.moodle.ssoAbgelaufenHinweis = (grund, erledigt) => _ssoAbgelaufen(instanz, grund, erledigt);
   }
 
+  /// Hörer je Instanz für `notifications/moocp/profil` (`angemeldet`,
+  /// `abgemeldet`, E42, #436).
+  final _pluginProfilHoerer = <Instanz, void Function()>{};
+
+  void _pluginProfilHaken(Instanz instanz) {
+    final laufende = widget.laufendePlugins;
+    if (laufende == null || _pluginProfilHoerer.containsKey(instanz)) return;
+    _pluginProfilHoerer[instanz] = laufende.profilAnmeldungBinden(() => instanz.dienst.profil, instanz.moodle);
+  }
+
+  void _pluginProfilHakenEntfernen(Instanz instanz) {
+    _pluginProfilHoerer.remove(instanz)?.call();
+  }
+
   /// Lehnt Moodle die stille Neuanmeldung eines Profils ab (MoodleZugang,
   /// auch für ein Profil im Hintergrund), wird sein gespeichertes Passwort
   /// verworfen, wenn es noch genau das abgelehnte ist (E7, #284).
@@ -2086,6 +2193,17 @@ class _HauptseiteState extends State<Hauptseite> {
       }
     };
   }
+
+  /// Message when the checkbox is set but there is no stored password to use,
+  /// and neither the address nor the storage is the reason (#424): after a
+  /// rejection in this run it says so (also when discarding failed and
+  /// [_ohneAbgelehntes] hides the password), otherwise
+  /// [Anmeldedaten.missingPasswordText].
+  String? _missingPasswordMessage(Instanz instanz, Anmeldedaten d) =>
+      _abgelehnt.containsKey(instanz) ? _rejectedPasswordText : d.missingPasswordHint;
+
+  static const _rejectedPasswordText =
+      'Moodle hat das gespeicherte Passwort abgelehnt; bitte das aktuelle Passwort eingeben.';
 
   /// Ohne das Passwort, das Moodle in diesem Lauf schon abgelehnt hat
   /// ([_abgelehnt]).
@@ -2597,7 +2715,7 @@ class _HauptseiteState extends State<Hauptseite> {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       InkWell(
-                        onTap: _beschaeftigt || _wartetHier
+                        onTap: _beschaeftigt || _wartetHier || _rememberWriting
                             ? null
                             : () => _merkenAendern(!_merken),
                         child: Row(
@@ -2605,7 +2723,11 @@ class _HauptseiteState extends State<Hauptseite> {
                           children: [
                             Checkbox(
                               value: _merken,
-                              onChanged: _wartetHier ? null : (v) => _merkenAendern(v ?? false),
+                              // Locked like the row: a running login has already
+                              // taken the value (#422).
+                              onChanged: _beschaeftigt || _wartetHier || _rememberWriting
+                                  ? null
+                                  : (v) => _merkenAendern(v ?? false),
                             ),
                             const Text('Anmeldedaten speichern'),
                             const SizedBox(width: 4),
@@ -2614,7 +2736,7 @@ class _HauptseiteState extends State<Hauptseite> {
                       ),
                       FilledButton(
                         // Erst nach „KI-Werkzeuge einrichten" (_starten).
-                        onPressed: !_eingerichtet || _beschaeftigt || _wartetHier || angemeldet
+                        onPressed: !_eingerichtet || _beschaeftigt || _wartetHier || _rememberWriting || angemeldet
                             ? null
                             : _anmelden,
                         child: Text(_beschaeftigt || _wartetHier ? 'Melde an …' : 'Anmelden'),
@@ -2812,8 +2934,8 @@ class PluginAusfallAnzeige extends StatelessWidget {
       padding: const EdgeInsets.only(left: 8),
       child: Tooltip(
         message:
-            '$text. Seine Werkzeuge antworten mit einem Fehler, bis moocp neu '
-            'gestartet ist; der Grund steht im Protokoll.',
+            '$text. Seine Werkzeuge antworten mit einem Fehler, bis das Plugin '
+            'unter „Plugins“ oder moocp neu gestartet wird; der Grund steht im Protokoll.',
         child: Material(
           color: farbe.error,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),

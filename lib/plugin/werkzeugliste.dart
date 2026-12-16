@@ -152,6 +152,7 @@ Future<List<WerkzeugBeschreibung>> gemerkteWerkzeuge({
   final vergeben = {...eingebaut};
   final ergebnis = <WerkzeugBeschreibung>[];
   for (final stand in plugins.aktivIn(profilKennung)) {
+    if (!stand.eintrag.beschreibung!.werkzeuge) continue;
     final liste = entscheidungen[stand.eintrag.ordner]?.werkzeuge;
     if (liste == null) continue;
     try {

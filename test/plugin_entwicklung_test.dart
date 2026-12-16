@@ -75,7 +75,7 @@ void main() {
       'name': 'Beispiel',
       'kurzname': kurzname,
       'version': '1.0.0',
-      'schnittstelle': 1,
+      'schnittstelle': 2,
       'programm': 'beispiel.exe',
       'herkunft': 'Beispiel-Projekt',
       'entwicklungsPort': ?port,
@@ -305,9 +305,9 @@ void main() {
       final a = await verbinden(einstellungen.profile[0], l);
       final b = await verbinden(einstellungen.profile[1], l);
       expect(await werkzeugnamen(a), containsAll(['beispiel_echo', 'beispiel_absturz']));
-      expect(await a.tool('beispiel_echo', {'text': 'a'}), 'Echo: a\nProfil: moodle\nAufruf-Token: erhalten\nSchnittstelle: 1');
+      expect(await a.tool('beispiel_echo', {'text': 'a'}), 'Echo: a\nProfil: moodle\nAufruf-Token: erhalten\nSchnittstelle: 2');
       expect(await b.tool('beispiel_echo', {'text': 'b'}), contains('Profil: moodle-test\n'));
-      expect(zeilen(), contains('Entwicklungs-Plugin „Beispiel“ verbunden (18 Werkzeuge)'));
+      expect(zeilen(), contains('Entwicklungs-Plugin „Beispiel“ verbunden (${beispielWerkzeuge.length} Werkzeuge)'));
       expect(zeilen().join('\n'), isNot(contains(_schluessel)));
       expect(einstellungen.gespeichert, 0);
       expect(einstellungen.plugins, isEmpty);
@@ -401,7 +401,7 @@ void main() {
 
       expect(await client.tool('beispiel_echo', {'text': 'nachher'}), startsWith('Echo: nachher'));
       expect(zeilen(), contains(startsWith('Verbindung zum Entwicklungs-Plugin „Beispiel“ verloren')));
-      expect(zeilen(), contains('Entwicklungs-Plugin „Beispiel“ wieder verbunden (18 Werkzeuge)'));
+      expect(zeilen(), contains('Entwicklungs-Plugin „Beispiel“ wieder verbunden (${beispielWerkzeuge.length} Werkzeuge)'));
       expect(zeilen().join('\n'), isNot(contains(_schluessel)));
       expect(einstellungen.gespeichert, 0);
     });
@@ -428,7 +428,10 @@ void main() {
       stopps.add(neu);
       await _bis(() => l.entwicklung?.verbunden == true);
 
-      expect(l.werkzeuge(einstellungen.profile.first).map((w) => w.name), ['beispiel_neu']);
+      expect(
+        l.werkzeuge(einstellungen.profile.first).map((w) => w.name),
+        ['beispiel_neu', 'beispiel_fenster', 'beispiel_abgleich'],
+      );
       final client = await verbinden(einstellungen.profile.first, l);
       expect(await werkzeugnamen(client), contains('beispiel_neu'));
       expect(await werkzeugnamen(client), isNot(contains('beispiel_echo')));
@@ -506,7 +509,7 @@ void main() {
       await pluginStarten();
       await _bis(() => l.entwicklung?.verbunden == true);
       expect(l.werkzeuge(einstellungen.profile.first).map((w) => w.name), contains('beispiel_echo'));
-      expect(zeilen(), contains('Entwicklungs-Plugin „Beispiel“ verbunden (18 Werkzeuge)'));
+      expect(zeilen(), contains('Entwicklungs-Plugin „Beispiel“ verbunden (${beispielWerkzeuge.length} Werkzeuge)'));
     });
 
     test('ein Absturz ist hier kein Ausfall: kein Neustart durch die App, keine Ausfallanzeige', () async {

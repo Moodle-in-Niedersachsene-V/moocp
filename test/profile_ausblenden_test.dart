@@ -51,6 +51,8 @@ import 'package:moocp/protokoll.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
 import 'hilfen/nur_maus.dart';
 
@@ -249,7 +251,7 @@ PluginEintrag _pluginEintrag({
   List<Zusatzadresse> adressen = const [],
   List<String> quellen = const [],
   String? fehler,
-  int schnittstelle = 1,
+  int schnittstelle = 2,
 }) {
   if (fehler != null) return PluginEintrag(ordner: ordner, pfad: 'plugins/$ordner', fehler: fehler);
   final urteil = schnittstelleUrteil(schnittstelle);
@@ -298,7 +300,7 @@ EntwicklungsPlugin _entwicklungsPlugin({List<Zusatzadresse> adressen = const []}
         name: 'Beispiel-Plugin',
         kurzname: 'beispiel',
         version: '1.0',
-        schnittstelle: 1,
+        schnittstelle: 2,
         programm: 'beispiel.exe',
         herkunft: 'Beispiel-Projekt',
         zusatzadressen: adressen,
@@ -372,7 +374,17 @@ void main() {
           ? null
           : () async {
               ablauf?.add('plugins');
-              return Plugins(einstellungen, protokoll, plugins);
+              // Die Einträge haben keinen echten Ordner: Die Prüfung vor der
+              // Zustimmung (#437) liefert deshalb die Prüfsumme des Eintrags.
+              return Plugins(
+                einstellungen,
+                protokoll,
+                plugins,
+                pruefsummeBilden: (ordner) async => (
+                  summe: plugins.firstWhere((e) => e.pfad == ordner.path).pruefsumme!,
+                  verknuepfungen: const <String, String>{},
+                ),
+              );
             },
       laufendePlugins: laufende,
       werkzeuglisteOrt: liste ?? _tempListe(),
@@ -674,6 +686,74 @@ void main() {
       await wechseln('Moodle (moodle)');
       await wechseln('Moodle Test (moodle-test)');
       expect((a.instanzen[1].moodle as _Zugang).versuche, 1, reason: 'jeder Wechsel wäre ein weiterer Fehlversuch');
+    });
+  });
+
+  group('After Moodle rejected the stored password, the window says so, not „Adresse geändert" (#424)', () {
+    const rejected = 'Moodle hat das gespeicherte Passwort abgelehnt; bitte das aktuelle Passwort eingeben.';
+
+    void storeLoginData(String kennung) {
+      final suffix = kennung == Profil.standardKennung ? '' : '.$kennung';
+      // ignore: invalid_use_of_visible_for_testing_member
+      SharedPreferences.setMockInitialValues({
+        'anmeldung.merken$suffix': true,
+        'anmeldung.instanzbenutzer$suffix': 'e.mustermann',
+        'anmeldung.instanzadresse$suffix':
+            'https://${kennung == Profil.standardKennung ? 'moodle' : 'moodle-test'}.schule.example',
+      });
+      // ignore: invalid_use_of_visible_for_testing_member
+      FlutterSecureStorage.setMockInitialValues({'anmeldung.passwort$suffix': 'altes-passwort'});
+    }
+
+    Future<void> switchTo(WidgetTester tester, String entry) async {
+      await tester.tap(find.byType(DropdownButtonFormField<int>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(entry).last);
+      await tester.pumpAndSettle();
+    }
+
+    void expectRejectionHint() {
+      expect(find.text(rejected), findsOneWidget);
+      expect(find.text(Anmeldedaten.instanzHinweisText), findsNothing);
+      expect(find.text(Anmeldedaten.missingPasswordText), findsNothing);
+    }
+
+    testWidgets('visible profile rejected at start: after switching away and back', (tester) async {
+      storeLoginData(Profil.standardKennung);
+      final a = await starten(tester, [standard, test], ablehnen: [true, false]);
+      expect((a.instanzen[0].moodle as _Zugang).versuche, 1);
+
+      await switchTo(tester, 'Moodle Test (moodle-test)');
+      await switchTo(tester, 'Moodle (moodle)');
+
+      expectRejectionHint();
+      expect((a.instanzen[0].moodle as _Zugang).versuche, 1, reason: 'no second attempt');
+    });
+
+    testWidgets('background profile rejected at start: when it is chosen', (tester) async {
+      storeLoginData('k2');
+      final a = await starten(tester, [standard, test], ablehnen: [false, true]);
+      expect((a.instanzen[1].moodle as _Zugang).versuche, 1);
+      expect(find.text(rejected), findsNothing, reason: 'the visible profile is not affected');
+
+      await switchTo(tester, 'Moodle Test (moodle-test)');
+
+      expectRejectionHint();
+      expect((a.instanzen[1].moodle as _Zugang).versuche, 1, reason: 'no second attempt');
+    });
+
+    testWidgets('rejected at start and the password could not be discarded: the window still says so', (tester) async {
+      storeLoginData(Profil.standardKennung);
+      FlutterSecureStoragePlatform.instance = _SpeicherOhneLoeschen({'anmeldung.passwort': 'altes-passwort'});
+      final a = await starten(tester, [standard, test], ablehnen: [true, false]);
+      expect((a.instanzen[0].moodle as _Zugang).versuche, 1);
+
+      await switchTo(tester, 'Moodle Test (moodle-test)');
+      await switchTo(tester, 'Moodle (moodle)');
+
+      expectRejectionHint();
+      expect((a.instanzen[0].moodle as _Zugang).versuche, 1, reason: 'the rejected password does not go out again');
+      expect(tester.widget<TextField>(find.widgetWithText(TextField, 'Passwort')).controller!.text, isEmpty);
     });
   });
 
@@ -990,7 +1070,9 @@ void main() {
       FlutterSecureStorage.setMockInitialValues({'moodle.passwort': 'altes-passwort'});
       var a = await starten(tester, [standard]);
       expect(zugang(a, 0).versuche, 0);
-      expect(find.text(Anmeldedaten.instanzHinweisText), findsOneWidget);
+      // Nothing assigned yet: a missing password, not a changed address (#424).
+      expect(find.text(Anmeldedaten.missingPasswordText), findsOneWidget);
+      expect(find.text(Anmeldedaten.instanzHinweisText), findsNothing);
 
       await tester.enterText(find.widgetWithText(TextField, 'Benutzername'), 'e.mustermann');
       await tester.enterText(find.widgetWithText(TextField, 'Passwort'), 'neues-passwort');
@@ -1014,6 +1096,7 @@ void main() {
       // Gespeichert: nur an die gespeicherte Instanzadresse (E40).
       expect(zugang(a, 0).erwartet, ['https://moodle.schule.example']);
       expect(find.text(Anmeldedaten.instanzHinweisText), findsNothing);
+      expect(find.text(Anmeldedaten.missingPasswordText), findsNothing);
     });
 
     for (final fehlt in ['instanzadresse', 'instanzbenutzer', 'passwort']) {
@@ -1031,7 +1114,9 @@ void main() {
 
         final a = await starten(tester, [standard]);
         expect(zugang(a, 0).versuche, 0);
-        expect(find.text(Anmeldedaten.instanzHinweisText), findsOneWidget);
+        // The address fits: the hint names the missing password (#424).
+        expect(find.text(Anmeldedaten.missingPasswordText), findsOneWidget);
+        expect(find.text(Anmeldedaten.instanzHinweisText), findsNothing);
         final feld = find.widgetWithText(TextField, 'Passwort');
         expect(tester.widget<TextField>(feld).controller!.text, isEmpty);
       });
@@ -1110,6 +1195,141 @@ void main() {
       expect(ohneSchreiben.schreibversuche, 0);
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getString('anmeldung.instanzadresse'), 'https://moodle.schule.example');
+    });
+  });
+
+  group('Checkbox „Anmeldedaten speichern" shows the stored state (#422)', () {
+    const secureStorage = FlutterSecureStorage();
+
+    Finder checkboxFinder() =>
+        find.descendant(of: find.widgetWithText(InkWell, 'Anmeldedaten speichern'), matching: find.byType(Checkbox));
+
+    Checkbox checkbox(WidgetTester tester) => tester.widget<Checkbox>(checkboxFinder());
+
+    FilledButton loginButton(WidgetTester tester) => tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Anmelden'));
+
+    /// Stored login data of the default profile for its own address.
+    void storeLoginData({String passwort = 'geheim'}) {
+      // ignore: invalid_use_of_visible_for_testing_member
+      SharedPreferences.setMockInitialValues({
+        'anmeldung.merken': true,
+        'anmeldung.instanzbenutzer': 'e.mustermann',
+        'anmeldung.instanzadresse': 'https://moodle.schule.example',
+      });
+      // ignore: invalid_use_of_visible_for_testing_member
+      FlutterSecureStorage.setMockInitialValues({'anmeldung.passwort': passwort});
+    }
+
+    testWidgets('locked while a login runs: the running login has already taken the value', (tester) async {
+      final a = await starten(tester, [standard], zugaenge: {0: (ansicht) => _OffenerZugang(ansicht)});
+      final z = a.instanzen[0].moodle as _OffenerZugang;
+      expect(checkbox(tester).onChanged, isNotNull);
+
+      await tester.enterText(find.widgetWithText(TextField, 'Benutzername'), 'e.mustermann');
+      await tester.enterText(find.widgetWithText(TextField, 'Passwort'), 'getippt');
+      await tester.tap(find.widgetWithText(FilledButton, 'Anmelden'));
+      await tester.pumpAndSettle();
+      expect(z.versuche, 1, reason: 'the login is still running');
+      expect(checkbox(tester).onChanged, isNull);
+      await tester.tap(checkboxFinder(), warnIfMissed: false);
+      await tester.pump();
+      expect(checkbox(tester).value, isFalse);
+
+      z.versuchUnerreichbar();
+      await tester.pumpAndSettle();
+      expect(checkbox(tester).onChanged, isNotNull);
+      expect((await SharedPreferences.getInstance()).getBool('anmeldung.merken'), isNull, reason: 'the tap changed nothing');
+    });
+
+    testWidgets('unticking fails: the checkbox stays ticked, the login area says why, the stored flag stays on',
+        (tester) async {
+      storeLoginData();
+      final store = _RememberFlagNotWritten({
+        'flutter.anmeldung.merken': true,
+        'flutter.anmeldung.instanzbenutzer': 'e.mustermann',
+        'flutter.anmeldung.instanzadresse': 'https://moodle.schule.example',
+      });
+      SharedPreferencesStorePlatform.instance = store;
+      // Moodle not reachable: the start login stores nothing.
+      final a = await starten(tester, [standard], unerreichbar: true);
+      expect(checkbox(tester).value, isTrue);
+
+      await tester.tap(checkboxFinder());
+      await tester.pumpAndSettle();
+
+      expect(checkbox(tester).value, isTrue, reason: 'the stored flag is still on');
+      expect(find.textContaining('Der Haken ließ sich nicht entfernen'), findsOneWidget);
+      // After a restart the stored flag counts, not the cache.
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      expect(prefs.getBool('anmeldung.merken'), isTrue);
+      expect(a.protokoll.eintraege.map((e) => e.text).join('\n'), contains('Speicher nicht erreichbar'));
+      expect(checkbox(tester).onChanged, isNotNull, reason: 'trying again is possible');
+    });
+
+    testWidgets('ticking fails: the checkbox stays unticked, a following login saves nothing', (tester) async {
+      SharedPreferencesStorePlatform.instance = _RememberFlagNotWritten({});
+      final a = await starten(tester, [standard]);
+      expect(checkbox(tester).value, isFalse);
+
+      await tester.tap(checkboxFinder());
+      await tester.pumpAndSettle();
+      expect(checkbox(tester).value, isFalse);
+      expect(find.textContaining('Der Haken ließ sich nicht speichern'), findsOneWidget);
+
+      await tester.enterText(find.widgetWithText(TextField, 'Benutzername'), 'e.mustermann');
+      await tester.enterText(find.widgetWithText(TextField, 'Passwort'), 'getippt');
+      await tester.tap(find.widgetWithText(FilledButton, 'Anmelden'));
+      await tester.pumpAndSettle();
+      expect((a.instanzen[0].moodle as _Zugang).versuche, 1);
+      expect(await secureStorage.read(key: 'anmeldung.passwort'), isNull);
+    });
+
+    testWidgets('unticking, the password cannot be deleted: the checkbox shows off and says so; ticking again clears the message',
+        (tester) async {
+      storeLoginData();
+      FlutterSecureStoragePlatform.instance = _SpeicherOhneLoeschen({'anmeldung.passwort': 'geheim'});
+      await starten(tester, [standard], unerreichbar: true);
+      expect(checkbox(tester).value, isTrue);
+
+      await tester.tap(checkboxFinder());
+      await tester.pumpAndSettle();
+
+      expect(checkbox(tester).value, isFalse, reason: 'the stored flag is off');
+      expect((await SharedPreferences.getInstance()).getBool('anmeldung.merken'), isFalse);
+      expect(find.textContaining('Das Passwort ließ sich aber nicht löschen'), findsOneWidget);
+
+      // Ticked again: the stored data may be used again, the message is outdated.
+      await tester.tap(checkboxFinder());
+      await tester.pumpAndSettle();
+      expect(checkbox(tester).value, isTrue);
+      expect(find.textContaining('werden nicht mehr verwendet'), findsNothing);
+    });
+
+    testWidgets('while the checkbox is written, neither the checkbox nor „Anmelden" can be used', (tester) async {
+      final store = _SlowRememberFlag({});
+      SharedPreferencesStorePlatform.instance = store;
+      await starten(tester, [standard]);
+      await tester.enterText(find.widgetWithText(TextField, 'Benutzername'), 'e.mustermann');
+      await tester.enterText(find.widgetWithText(TextField, 'Passwort'), 'getippt');
+      expect(loginButton(tester).onPressed, isNotNull);
+
+      // Released even if an expectation fails: otherwise the storage queue of
+      // the profile would block the following tests (Anmeldedaten._nacheinander).
+      final gate = store.gate = Completer<void>();
+      try {
+        await tester.tap(checkboxFinder());
+        await tester.pump();
+        expect(checkbox(tester).onChanged, isNull);
+        expect(checkbox(tester).value, isFalse, reason: 'not written yet');
+        expect(loginButton(tester).onPressed, isNull);
+      } finally {
+        gate.complete();
+        await tester.pumpAndSettle();
+      }
+      expect(checkbox(tester).value, isTrue);
+      expect(checkbox(tester).onChanged, isNotNull);
+      expect(loginButton(tester).onPressed, isNotNull);
     });
   });
 
@@ -1762,7 +1982,7 @@ void main() {
 
     testWidgets('passt die Schnittstelle nicht, sagt es ein Dialog vor der Zustimmung; das Plugin bleibt aus', (tester) async {
       final ablauf = <String>[];
-      final a = await starten(tester, [standard], plugins: [_pluginEintrag(schnittstelle: 2)], ablauf: ablauf);
+      final a = await starten(tester, [standard], plugins: [_pluginEintrag(schnittstelle: 3)], ablauf: ablauf);
       expect(find.text('Plugin „Beispiel-Plugin“ bleibt aus'), findsOneWidget);
       expect(find.descendant(of: find.byType(AlertDialog), matching: find.textContaining('moocp ist zu alt')),
           findsOneWidget);
@@ -1772,6 +1992,27 @@ void main() {
       await tester.tap(find.text('Ohne das Plugin weiter'));
       await tester.pumpAndSettle();
       expect(find.text('Plugin zulassen'), findsNothing, reason: 'ein unpassendes Plugin wird nicht gefragt');
+      expect(ablauf, ['plugins', 'einrichtung']);
+      expect(a.einstellungen.plugins, isEmpty);
+    });
+
+    testWidgets('Schnittstelle 1: „Plugin bleibt aus“ nennt den Grund und fragt nicht nach Zustimmung', (tester) async {
+      final ablauf = <String>[];
+      final a = await starten(tester, [standard], plugins: [_pluginEintrag(schnittstelle: 1)], ablauf: ablauf);
+      expect(find.text('Plugin „Beispiel-Plugin“ bleibt aus'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.textContaining(
+            'Das Plugin ist zu alt für diese Version von moocp: Es braucht die Plugin-Schnittstelle in Version 1, '
+            'moocp bietet 2. Der Autor muss das Plugin auf Schnittstellenversion 2 umbauen.',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Plugin zulassen'), findsNothing);
+      await tester.tap(find.text('Ohne das Plugin weiter'));
+      await tester.pumpAndSettle();
       expect(ablauf, ['plugins', 'einrichtung']);
       expect(a.einstellungen.plugins, isEmpty);
     });
@@ -2009,4 +2250,27 @@ class _Antwort {
 class _EntwicklungsAntwort {
   bool? wert;
   bool fertig = false;
+}
+
+/// Settings that never store the checkbox „Anmeldedaten speichern" (#422).
+class _RememberFlagNotWritten extends InMemorySharedPreferencesStore {
+  _RememberFlagNotWritten(super.data) : super.withData();
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async =>
+      key == 'flutter.anmeldung.merken' ? false : super.setValue(valueType, key, value);
+}
+
+/// Settings that write the checkbox only once the test opens [gate] (#422).
+class _SlowRememberFlag extends InMemorySharedPreferencesStore {
+  _SlowRememberFlag(super.data) : super.withData();
+
+  Completer<void>? gate;
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async {
+    final g = gate;
+    if (key == 'flutter.anmeldung.merken' && g != null) await g.future;
+    return super.setValue(valueType, key, value);
+  }
 }

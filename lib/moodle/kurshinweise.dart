@@ -51,6 +51,7 @@ import 'formular_schreiben.dart';
 import 'kurs.dart';
 import 'kurs_aendern.dart';
 import 'moodle_zugang.dart';
+import 'schreiben.dart';
 
 /// Name des Verzeichnisses im Kurs und der Datei darin.
 const String claudeVerzeichnis = 'CLAUDE';
@@ -399,75 +400,110 @@ Future<String> _claudeAnAnfang(
   int cmid,
   String name,
 ) async {
-  final vorher = await kursLesen(moodle, kurs);
-  final abschnitt = vorher.nachId[abschnittId];
-  final aktivitaet = vorher.nachCmid[cmid];
-  if (abschnitt == null ||
-      aktivitaet == null ||
-      aktivitaet.abschnittId != abschnittId ||
-      aktivitaet.name != name ||
-      !_istClaudeVerzeichnis(aktivitaet) ||
-      !abschnitt.aktivitaeten.any((c) => c.cmid == cmid)) {
+  Future<({KursAbschnitt abschnitt, KursAktivitaet aktivitaet, List<KursAktivitaet> liste})> lesen() async {
+    final k = await kursLesen(moodle, kurs);
+    final abschnitt = k.nachId[abschnittId];
+    final aktivitaet = k.nachCmid[cmid];
+    if (abschnitt == null ||
+        aktivitaet == null ||
+        aktivitaet.abschnittId != abschnittId ||
+        !_istClaudeVerzeichnis(aktivitaet) ||
+        !abschnitt.aktivitaeten.any((c) => c.cmid == cmid)) {
+      throw MoodleFehler(
+        'Das CLAUDE-Verzeichnis oder sein Abschnitt hat sich geändert; bitte neu lesen.',
+      );
+    }
+    return (abschnitt: abschnitt, aktivitaet: aktivitaet, liste: abschnitt.aktivitaeten);
+  }
+
+  final vorab = await lesen();
+  if (vorab.aktivitaet.name != name) {
     throw MoodleFehler(
       'Das CLAUDE-Verzeichnis oder sein Abschnitt hat sich geändert; bitte neu lesen.',
     );
   }
-  final liste = abschnitt.aktivitaeten;
-  if (liste.first.cmid == cmid) {
+  if (vorab.liste.first.cmid == cmid) {
     return 'Position am Abschnittsanfang geprüft. verified: true';
   }
-  final stand = [for (final c in liste) (c.cmid, c.name, c.modul, c.sichtbarkeit)];
-  final ziel = liste.first;
-  final ja = await freigaben.anfragen(
-    FreigabeAnfrage(
-      titel: 'Verschieben?',
-      punkte: [
-        'Verzeichnis „${aktivitaet.name}“ in ${await kursBezeichnung(moodle, kurs)}',
-        'Im Abschnitt „${abschnitt.titel}“ vor „${ziel.name}“',
-        'Weitere Aktivitäten in bisheriger Reihenfolge: ${liste.where((c) => c.cmid != cmid).map((c) => '„${c.name}“').join(', ')}',
+
+  final ergebnis = await schreibvorgang<({KursAbschnitt abschnitt, KursAktivitaet aktivitaet, List<KursAktivitaet> liste})>(
+    moodle,
+    freigaben,
+    Schreibauftrag(
+      ziel: Formularziel.kurs(kurs),
+      name: NameGeprueft(
+        genannt: name,
+        inMoodle: (s) => s.aktivitaet.name,
+        was: 'Verzeichnis cmid $cmid',
+      ),
+      lesen: lesen,
+      stand: (s) => {
+        'abschnitt': s.abschnitt.titel,
+        'liste': [for (final c in s.liste) '${c.cmid}|${c.name}|${c.modul}|${c.sichtbarkeit.name}'].join('\n'),
+      },
+      zielstand: (s) {
+        final erwartet = [
+          s.aktivitaet,
+          for (final c in s.liste)
+            if (c.cmid != cmid) c,
+        ];
+        return {
+          'abschnitt': s.abschnitt.titel,
+          'liste': [for (final c in erwartet) '${c.cmid}|${c.name}|${c.modul}|${c.sichtbarkeit.name}'].join('\n'),
+        };
+      },
+      anfrage: (s) async {
+        final ziel = s.liste.first;
+        return FreigabeAnfrage(
+          titel: 'Verschieben?',
+          punkte: [
+            'Verzeichnis „${s.aktivitaet.name}“ in ${await kursBezeichnung(moodle, kurs)}',
+            'Im Abschnitt „${s.abschnitt.titel}“ vor „${ziel.name}“',
+            'Weitere Aktivitäten in bisheriger Reihenfolge: ${s.liste.where((c) => c.cmid != cmid).map((c) => '„${c.name}“').join(', ')}',
+          ],
+          vergleich: const [],
+          knopf: 'Verschieben',
+        );
+      },
+      aktionen: (s) => [
+        Schreibaktion(
+          'Verzeichnis „${s.aktivitaet.name}" an den Anfang von „${s.abschnitt.titel}" verschieben',
+          () async {
+            final ziel = s.liste.first;
+            if (ziel.cmid == cmid) return () async {};
+            return () => kursAktion(
+              moodle,
+              kurs,
+              'cm_move',
+              [cmid],
+              zielAbschnitt: abschnittId,
+              zielCmid: ziel.cmid,
+            );
+          },
+        ),
       ],
-      vergleich: const [],
-      knopf: 'Verschieben',
+      pruefen: (s) async {
+        final nachher = (await kursLesen(moodle, kurs)).nachId[abschnittId]?.aktivitaeten;
+        final erwartet = [
+          s.aktivitaet,
+          for (final c in s.liste)
+            if (c.cmid != cmid) c,
+        ];
+        final ok = nachher != null &&
+            nachher.length == erwartet.length &&
+            !nachher.indexed.any(
+              (e) =>
+                  (e.$2.cmid, e.$2.name, e.$2.modul, e.$2.sichtbarkeit) !=
+                  (erwartet[e.$1].cmid, erwartet[e.$1].name, erwartet[e.$1].modul, erwartet[e.$1].sichtbarkeit),
+            );
+        return Rueckprobe(
+          abweichungen: [if (!ok) 'Reihenfolge im Abschnitt „${s.abschnitt.titel}" weicht ab'],
+        );
+      },
+      meldung: (_, _) => 'Position des Verzeichnisses am Abschnittsanfang:',
     ),
   );
-  if (!ja) {
-    return 'Nicht verschoben: Die Freigabe wurde abgelehnt oder ist abgelaufen. verified: false';
-  }
-  final frisch = await kursLesen(moodle, kurs);
-  final jetzt = frisch.nachId[abschnittId]?.aktivitaeten;
-  if (frisch.nachId[abschnittId]?.titel != abschnitt.titel || jetzt == null ||
-      jetzt.length != stand.length ||
-      List.generate(
-        jetzt.length,
-        (i) => (jetzt[i].cmid, jetzt[i].name, jetzt[i].modul, jetzt[i].sichtbarkeit),
-      ).indexed.any((e) => e.$2 != stand[e.$1])) {
-    throw MoodleFehler(
-      'Der Abschnitt hat sich seit der Freigabe geändert; nichts verschoben. Bitte neu lesen.',
-    );
-  }
-  await kursAktion(
-    moodle,
-    kurs,
-    'cm_move',
-    [cmid],
-    zielAbschnitt: abschnittId,
-    zielCmid: ziel.cmid,
-  );
-  final nachher = (await kursLesen(
-    moodle,
-    kurs,
-  )).nachId[abschnittId]?.aktivitaeten;
-  final erwartet = [
-    stand.firstWhere((c) => c.$1 == cmid),
-    ...stand.where((c) => c.$1 != cmid),
-  ];
-  final ok =
-      nachher != null &&
-      nachher.length == erwartet.length &&
-      !nachher.indexed.any(
-        (e) => (e.$2.cmid, e.$2.name, e.$2.modul, e.$2.sichtbarkeit) != erwartet[e.$1],
-      );
-  return 'Position des Verzeichnisses am Abschnittsanfang: verified: $ok';
+  return ergebnis.text;
 }
 
 /// Werkzeug claude_schreiben: legt CLAUDE.md an oder ändert sie. Das
@@ -543,6 +579,7 @@ Future<String> claudeSchreiben(
   }
 
   final (bericht, ok) = await aendernMitErgebnis(moodle, freigaben, ordner: g.ordner, arbeitsordner: arbeitsordner);
+  if (bericht == nichtAusgefuehrt) return nichtAusgefuehrt;
   final position = ok
       ? await _claudeAnAnfang(moodle, freigaben, kurs, o.abschnittId, o.cmid!, k.nachCmid[o.cmid!]!.name)
       : 'Position nicht geändert, da das Schreiben nicht bestätigt wurde.';

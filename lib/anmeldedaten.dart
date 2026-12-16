@@ -86,6 +86,13 @@ class Anmeldedaten {
       '(Adresse geändert oder Zuordnung unbekannt). Das gespeicherte Passwort wird nicht '
       'verwendet; bitte neu anmelden.';
 
+  /// Fixed text when the checkbox is set but no usable password is stored,
+  /// and neither the address nor the secure storage is the reason: no stored
+  /// instance address (for example after the update to 0.15), no user name,
+  /// or no password (for example discarded after Moodle rejected it) (#424).
+  static const missingPasswordText =
+      'Kein gespeichertes Passwort für dieses Profil; bitte das Passwort eingeben.';
+
   /// Schlüssel je Instanzprofil (profil.dart). Das Standardprofil behält die
   /// alten Schlüssel, damit gespeicherte Zugangsdaten nach dem Umstieg gelten;
   /// jedes weitere Profil bekommt die Kennung angehängt.
@@ -157,14 +164,20 @@ class Anmeldedaten {
   /// [speicherProblem]: Warum das gespeicherte Passwort nicht gelesen wurde,
   /// wenn es an einem unbenutzbaren Schlüsselbund liegt (nur Linux); fester
   /// Text für die Lehrkraft, ohne Inhalte (E11).
-  const Anmeldedaten(this.merken, this.benutzer, this.passwort, {this.speicherProblem, this.instanzHinweis, this.instanzadresse});
+  const Anmeldedaten(this.merken, this.benutzer, this.passwort,
+      {this.speicherProblem, this.instanzHinweis, this.missingPasswordHint, this.instanzadresse});
 
   final String? speicherProblem;
 
-  /// Gesetzt, wenn das gespeicherte Passwort absichtlich nicht gelesen wurde,
-  /// weil die gespeicherten Anmeldedaten unvollständig sind oder die Adresse
-  /// des Profils nicht zur gespeicherten Instanzadresse passt.
+  /// Set when the stored password was deliberately not read because the
+  /// address of the profile does not fit the stored instance address (or one
+  /// of them cannot be read). Missing data is [missingPasswordHint] (#424).
   final String? instanzHinweis;
+
+  /// [missingPasswordText] when the checkbox is set but there is no usable
+  /// stored password for another reason than [instanzHinweis] or
+  /// [speicherProblem] (#424).
+  final String? missingPasswordHint;
 
   /// Die Instanzadresse, zu der das gelesene [passwort] gehört, als Text
   /// ([Instanzadresse.anzeige]). Die Anmeldung sendet das Passwort nur, wenn
@@ -265,12 +278,18 @@ class Anmeldedaten {
     }
     // Vor jedem Lesen des Passworts: nur, wenn die Adresse des Profils unter
     // der gespeicherten Instanzadresse liegt (E7, E40).
-    final instanzadresse = gespeichert == null ? null : Instanzadresse.ausEingabe(gespeichert)?.anzeige;
+    // No stored instance address: nothing was assigned yet (old format
+    // before 0.15, or saving did not finish). That is a missing password for
+    // the teacher, not a changed address (#424).
+    if (gespeichert == null) {
+      return Anmeldedaten(true, benutzer, null, missingPasswordHint: missingPasswordText);
+    }
+    final instanzadresse = Instanzadresse.ausEingabe(gespeichert)?.anzeige;
     if (instanzadresse == null || adresse == null || !passtZu(instanzadresse, adresse)) {
       return Anmeldedaten(true, benutzer, null, instanzHinweis: instanzHinweisText);
     }
     if (benutzer == null || benutzer.trim().isEmpty) {
-      return const Anmeldedaten(true, null, null, instanzHinweis: instanzHinweisText);
+      return const Anmeldedaten(true, null, null, missingPasswordHint: missingPasswordText);
     }
     String? passwort;
     String? problem;
@@ -289,7 +308,7 @@ class Anmeldedaten {
         benutzer,
         null,
         speicherProblem: problem,
-        instanzHinweis: problem == null ? instanzHinweisText : null,
+        missingPasswordHint: problem == null ? missingPasswordText : null,
       );
     }
     return Anmeldedaten(
@@ -308,12 +327,18 @@ class Anmeldedaten {
   // shared_preferences noch in den sicheren Speicher.
 
   /// Merkt sich den Haken.
-  static Future<void> merkenSetzen(bool an, {String kennung = Profil.standardKennung, String? adresse}) async {
-    if (!an) return loeschen(kennung: kennung, adresse: adresse);
+  ///
+  /// [onFlagWritten] runs as soon as the flag itself is stored. If a later
+  /// step fails (removing the stored data after unticking), the caller still
+  /// knows that the stored flag is [an] (#422).
+  static Future<void> merkenSetzen(bool an,
+      {String kennung = Profil.standardKennung, String? adresse, void Function()? onFlagWritten}) async {
+    if (!an) return loeschen(kennung: kennung, adresse: adresse, onFlagWritten: onFlagWritten);
     if (_testprofil(kennung, adresse)) return;
     await _nacheinander(kennung, () async {
       final prefs = await SharedPreferences.getInstance();
       await _geschrieben(prefs.setBool(_schluessel(_merken, kennung), true));
+      onFlagWritten?.call();
     });
   }
 
@@ -340,12 +365,14 @@ class Anmeldedaten {
     }
   });
 
-  /// Entfernt Benutzername und Passwort ausdrücklich.
-  static Future<void> loeschen({String kennung = Profil.standardKennung, String? adresse}) =>
+  /// Entfernt Benutzername und Passwort ausdrücklich. [onFlagWritten]: see
+  /// [merkenSetzen].
+  static Future<void> loeschen({String kennung = Profil.standardKennung, String? adresse, void Function()? onFlagWritten}) =>
       _nacheinander(kennung, () async {
     if (_testprofil(kennung, adresse)) return;
     final prefs = await SharedPreferences.getInstance();
     await _geschriebenMitWiederholung(() => prefs.setBool(_schluessel(_merken, kennung), false));
+    onFlagWritten?.call();
     await _neueSchluesselEntfernen(prefs, kennung);
     await _alteSchluesselEntfernen(prefs, kennung);
   });

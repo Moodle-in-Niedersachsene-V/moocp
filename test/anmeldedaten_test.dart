@@ -276,6 +276,35 @@ void main() {
       }
     });
 
+    test('missing data gives the missing-password hint, not the address hint (#424)', () async {
+      for (final fehlt in ['instanzadresse', 'instanzbenutzer', 'passwort']) {
+        // ignore: invalid_use_of_visible_for_testing_member
+        SharedPreferences.setMockInitialValues({
+          'anmeldung.merken': true,
+          if (fehlt != 'instanzadresse') 'anmeldung.instanzadresse': schule,
+          if (fehlt != 'instanzbenutzer') 'anmeldung.instanzbenutzer': 'e.mustermann',
+        });
+        // ignore: invalid_use_of_visible_for_testing_member
+        FlutterSecureStorage.setMockInitialValues({if (fehlt != 'passwort') 'anmeldung.passwort': 'geheim'});
+
+        final d = await ladenFuer(schule);
+        expect(d.merken, isTrue, reason: fehlt);
+        expect(d.passwort, isNull, reason: fehlt);
+        expect(d.missingPasswordHint, Anmeldedaten.missingPasswordText, reason: fehlt);
+        expect(d.instanzHinweis, isNull, reason: fehlt);
+        expect(d.speicherProblem, isNull, reason: fehlt);
+      }
+    });
+
+    test('a stored instance address that does not fit gives only the address hint (#424)', () async {
+      await gespeichertBei(schule, 'geheim');
+      for (final nein in [wurzel, schule2, andere, '']) {
+        final d = await ladenFuer(nein);
+        expect(d.instanzHinweis, Anmeldedaten.instanzHinweisText, reason: nein);
+        expect(d.missingPasswordHint, isNull, reason: nein);
+      }
+    });
+
     test('an der Wurzel gespeichert: gilt für jede Seite der Wurzel-Instanz, nicht für einen anderen Port oder Rechner', () async {
       await gespeichertBei(wurzel, 'geheim');
       for (final ja in [wurzel, '$wurzel/', '$wurzel:443', '$wurzel/login/index.php']) {
@@ -384,6 +413,45 @@ void main() {
         expect(await sicher.read(key: 'anmeldung.passwort'), isNull);
       });
 
+      test('$adresse: unticking reports the written flag even if the password cannot be deleted (#422)', () async {
+        await gespeichertBei(adresse, 'geheim');
+        FlutterSecureStoragePlatform.instance = _PasswortMitLoeschfehler();
+        var flagWritten = false;
+
+        await expectLater(
+          Anmeldedaten.merkenSetzen(false, adresse: adresse, onFlagWritten: () => flagWritten = true),
+          throwsStateError,
+        );
+        expect(flagWritten, isTrue, reason: 'the stored flag is off: the checkbox must show that');
+      });
+
+      test('$adresse: a flag that cannot be written is never reported as written (#422)', () async {
+        for (final an in [false, true]) {
+          // ignore: invalid_use_of_visible_for_testing_member
+          SharedPreferences.setMockInitialValues({});
+          SharedPreferencesStorePlatform.instance = _EinstellungenMitFehler({
+            'flutter.anmeldung.merken': !an,
+          }, 'flutter.anmeldung.merken');
+          var flagWritten = false;
+
+          await expectLater(
+            Anmeldedaten.merkenSetzen(an, adresse: adresse, onFlagWritten: () => flagWritten = true),
+            throwsA(isA<FileSystemException>()),
+            reason: 'an: $an',
+          );
+          expect(flagWritten, isFalse, reason: 'an: $an');
+        }
+      });
+
+      test('$adresse: ticking and unticking report the written flag (#422)', () async {
+        for (final an in [true, false]) {
+          var flagWritten = false;
+          await Anmeldedaten.merkenSetzen(an, adresse: adresse, onFlagWritten: () => flagWritten = true);
+          expect(flagWritten, isTrue, reason: 'an: $an');
+          expect((await prefs()).getBool('anmeldung.merken'), an);
+        }
+      });
+
       test(
         '$adresse: false beim ersten Haken-Schreiben wird einmal wiederholt',
         () async {
@@ -418,7 +486,9 @@ void main() {
           final d = await ladenFuer(a);
           expect(d.passwort, isNull, reason: '$alt $a');
           expect(d.benutzer, isNull, reason: '$alt $a');
-          expect(d.instanzHinweis, isNotNull, reason: '$alt $a');
+          // Nothing assigned yet: a missing password, not a changed address (#424).
+          expect(d.missingPasswordHint, Anmeldedaten.missingPasswordText, reason: '$alt $a');
+          expect(d.instanzHinweis, isNull, reason: '$alt $a');
         }
         // Laden räumt nichts auf: Das geschieht beim Speichern und Löschen.
         expect(await sicher.read(key: 'moodle.passwort'), 'altes-passwort', reason: '$alt');

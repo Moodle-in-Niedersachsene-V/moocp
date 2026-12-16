@@ -11,6 +11,7 @@ import 'formular_lesen.dart';
 import 'formular_schreiben.dart';
 import 'kurs.dart';
 import 'moodle_zugang.dart';
+import 'schreiben.dart';
 
 part 'lernlandkarte_schreiben.dart';
 
@@ -311,36 +312,43 @@ bool _gleicheSvgMitNeubeschriftungen(
       lernlandkartenSvgVergleich(normalisiert);
 }
 
+/// Der Formularstand ohne Entwurfs-IDs als Text, zum Vergleichen; der
+/// Hintergrund steht mit seiner Dateiliste darin, wie beim Ändern.
+String _formularFelderStand(Formular f, {bool nachSpeichern = false}) {
+  // SVG-Beschriftungen prüft der Aufrufer anhand der Zielnamen. Moodle ändert
+  // außerdem das Änderungsdatum der Hintergrunddatei; ihren Inhalt vergleicht
+  // _gleicheHintergrund.
+  final aktiv = f.felder.any(
+    (e) =>
+        e.key == 'completionexpected[enabled]' &&
+        const {'1', 'on'}.contains(e.value),
+  );
+  final felder = [
+    for (final e in f.felder)
+      if (e.key != 'sesskey' &&
+          !istEntwurfsId(e.key) &&
+          !_unwirksamerAbschlusswert(e.key, aktiv) &&
+          !(nachSpeichern && e.key == 'svgcode'))
+        [e.key, _vergleichHtml(e.key, e.value)],
+  ];
+  final liste = [
+    for (final e in (f.bereiche['backgroundfile']?['list'] as List? ?? const []))
+      if (e is Map)
+        '${e['filepath']}${e['filename']}:${e['size']}'
+            '${nachSpeichern ? '' : ':${e['datemodified']}'}',
+  ].join('|');
+  return '${const JsonEncoder().convert(felder)}\n$liste';
+}
+
 /// Gleicher Formularstand ohne Entwurfs-IDs. Der Hintergrund wird über seine
 /// Dateiliste geprüft, wie beim Ändern.
 bool _gleicheFormularFelder(
   Formular vorher,
   Formular nachher, {
   bool nachSpeichern = false,
-}) {
-  // SVG-Beschriftungen prüft der Aufrufer anhand der Zielnamen. Moodle ändert
-  // außerdem das Änderungsdatum der Hintergrunddatei; ihren Inhalt vergleicht
-  // _gleicheHintergrund.
-  List<List<String>> stand(Formular f) => [
-    for (final e in f.felder)
-      if (e.key != 'sesskey' &&
-          !istEntwurfsId(e.key) &&
-          !_unwirksamerAbschlusswert(e.key,
-              f.felder.any((e) => e.key == 'completionexpected[enabled]' && const {'1', 'on'}.contains(e.value))) &&
-          !(nachSpeichern && e.key == 'svgcode'))
-        [e.key, _vergleichHtml(e.key, e.value)],
-  ];
-  String liste(Formular f) => [
-    for (final e
-        in (f.bereiche['backgroundfile']?['list'] as List? ?? const []))
-      if (e is Map)
-        '${e['filepath']}${e['filename']}:${e['size']}'
-            '${nachSpeichern ? '' : ':${e['datemodified']}'}',
-  ].join('|');
-  return const JsonEncoder().convert(stand(vorher)) ==
-          const JsonEncoder().convert(stand(nachher)) &&
-      liste(vorher) == liste(nachher);
-}
+}) =>
+    _formularFelderStand(vorher, nachSpeichern: nachSpeichern) ==
+    _formularFelderStand(nachher, nachSpeichern: nachSpeichern);
 
 /// Inhalt der Hintergrunddateien (SHA-256) eines gelesenen Stands; null, wenn
 /// eine Datei nicht gelesen werden konnte (zu groß, Abruf gescheitert). Sie

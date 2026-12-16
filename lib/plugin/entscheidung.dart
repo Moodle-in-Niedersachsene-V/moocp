@@ -12,6 +12,146 @@
 import 'dart:convert';
 
 import '../mcp/werkzeugquelle.dart';
+import 'beschreibung.dart';
+
+/// Ein einzelner Zusatzadress-Eintrag als Recht (ohne `grund`): Muster und Art.
+class ZusatzadresseRecht {
+  const ZusatzadresseRecht(this.muster, this.art);
+
+  final String muster;
+
+  /// `lesen` oder `schreiben`.
+  final String art;
+
+  @override
+  bool operator ==(Object other) => other is ZusatzadresseRecht && other.muster == muster && other.art == art;
+
+  @override
+  int get hashCode => Object.hash(muster, art);
+
+  Map<String, String> toJson() => {'muster': muster, 'art': art};
+
+  static ZusatzadresseRecht? ausJson(Object? j) {
+    if (j is! Map) return null;
+    final muster = j['muster'];
+    final art = j['art'];
+    if (muster is! String || muster.isEmpty) return null;
+    if (art != 'lesen' && art != 'schreiben') return null;
+    return ZusatzadresseRecht(muster, art);
+  }
+}
+
+/// Ergebnis des Vergleichs zwischen bisher zugestimmten und neuen Rechten
+/// eines Plugins (E42, #439).
+enum PluginRechteVergleich {
+  /// Zusatzadressen (Muster + Art), `werkzeuge`, `fuerKi`-Aktionen und
+  /// Update-Quellen sind gleich.
+  unveraendert,
+
+  /// Kein Recht ist hinzugekommen oder geändert, mindestens eines fiel weg.
+  verringert,
+
+  /// Mindestens ein Recht ist hinzugekommen oder geändert (neue Zustimmung nötig).
+  erweitert,
+}
+
+/// Die Rechte eines Plugins, die bei der Zustimmung festgehalten werden, um bei
+/// einem geprüften Update zu entscheiden, ob eine neue Zustimmung nötig ist
+/// (E42, #439): Zusatzadressen (Muster + Art, ohne `grund`), `werkzeuge`,
+/// Aktionen mit `fuerKi: true` (Kennungen) und `updateQuellen`.
+class PluginRechte {
+  const PluginRechte({
+    required this.werkzeuge,
+    required this.zusatzadressen,
+    required this.fuerKiAktionen,
+    required this.updateQuellen,
+  });
+
+  factory PluginRechte.ausBeschreibung(PluginBeschreibung b) => PluginRechte(
+        werkzeuge: b.werkzeuge,
+        zusatzadressen: Set.unmodifiable({
+          for (final z in b.zusatzadressen) ZusatzadresseRecht(z.muster.text, z.art.name),
+        }),
+        fuerKiAktionen: Set.unmodifiable({
+          for (final a in b.aktionen)
+            if (a.fuerKi) a.kennung,
+        }),
+        updateQuellen: List.unmodifiable(b.updateQuellen),
+      );
+
+  final bool werkzeuge;
+  final Set<ZusatzadresseRecht> zusatzadressen;
+  final Set<String> fuerKiAktionen;
+
+  /// In der Reihenfolge der Beschreibungsdatei. Jede Änderung zählt als
+  /// erweitert: Sonst könnte ein Update die Quelle aller künftigen umbiegen.
+  final List<String> updateQuellen;
+
+  /// Ob das Plugin mit diesen Rechten einen Weg zur KI hat (E42):
+  /// `werkzeuge: true` oder mindestens eine Aktion mit `fuerKi: true` außer
+  /// `fenster`.
+  bool get hatWegZurKi => werkzeuge || fuerKiAktionen.any((k) => k != 'fenster');
+
+  /// Vergleicht diese (bisher zugestimmten) Rechte mit [neu]. Ein Wechsel von
+  /// [hatWegZurKi] zählt in beide Richtungen als erweitert: Auch ohne Weg zur
+  /// KI darf ein Plugin mehr in Moodle (Lesen ohne Lauf, Adminbereich).
+  PluginRechteVergleich vergleichenMit(PluginRechte neu) {
+    final hatNeueAdresse = neu.zusatzadressen.any((z) => !zusatzadressen.contains(z));
+    final hatNeueWerkzeuge = neu.werkzeuge && !werkzeuge;
+    final hatNeueAktion = neu.fuerKiAktionen.any((k) => !fuerKiAktionen.contains(k));
+    final andereQuellen = jsonEncode(neu.updateQuellen) != jsonEncode(updateQuellen);
+    final andererWegZurKi = neu.hatWegZurKi != hatWegZurKi;
+    if (hatNeueAdresse || hatNeueWerkzeuge || hatNeueAktion || andererWegZurKi || andereQuellen) {
+      return PluginRechteVergleich.erweitert;
+    }
+    final gleich = neu.werkzeuge == werkzeuge &&
+        neu.zusatzadressen.length == zusatzadressen.length &&
+        neu.fuerKiAktionen.length == fuerKiAktionen.length;
+    return gleich ? PluginRechteVergleich.unveraendert : PluginRechteVergleich.verringert;
+  }
+
+  Map<String, Object?> toJson() {
+    final adressen = zusatzadressen.toList()
+      ..sort((a, b) {
+        final c = a.muster.compareTo(b.muster);
+        return c != 0 ? c : a.art.compareTo(b.art);
+      });
+    final aktionen = fuerKiAktionen.toList()..sort();
+    return {
+      'werkzeuge': werkzeuge,
+      'zusatzadressen': [for (final z in adressen) z.toJson()],
+      'fuerKiAktionen': aktionen,
+      'updateQuellen': updateQuellen,
+    };
+  }
+
+  static PluginRechte? ausJson(Object? j) {
+    if (j is! Map) return null;
+    final werkzeuge = j['werkzeuge'];
+    final adressenRoh = j['zusatzadressen'];
+    final aktionenRoh = j['fuerKiAktionen'];
+    final quellen = j['updateQuellen'];
+    if (werkzeuge is! bool || adressenRoh is! List || aktionenRoh is! List) return null;
+    if (quellen is! List || quellen.any((q) => q is! String)) return null;
+    final adressen = <ZusatzadresseRecht>{};
+    for (final eintrag in adressenRoh) {
+      final z = ZusatzadresseRecht.ausJson(eintrag);
+      if (z == null) return null;
+      adressen.add(z);
+    }
+    final aktionen = <String>{};
+    for (final a in aktionenRoh) {
+      if (a is! String || a.isEmpty) return null;
+      aktionen.add(a);
+    }
+    return PluginRechte(
+      werkzeuge: werkzeuge,
+      zusatzadressen: Set.unmodifiable(adressen),
+      fuerKiAktionen: Set.unmodifiable(aktionen),
+      updateQuellen: List.unmodifiable(quellen.cast<String>()),
+    );
+  }
+}
 
 /// Die Entscheidung über einen Stand eines Plugins.
 class PluginEntscheidung {
@@ -21,6 +161,8 @@ class PluginEntscheidung {
     required this.zugestimmt,
     this.profile = const {},
     this.werkzeuge,
+    this.verknuepfungen = const {},
+    this.rechte,
   });
 
   final String version;
@@ -44,8 +186,30 @@ class PluginEntscheidung {
   /// Zustimmung belegt.
   final List<WerkzeugBeschreibung>? werkzeuge;
 
+  /// Die geprüften Verknüpfungen des zugestimmten Stands (`relativer Pfad ->
+  /// normalisiertes Ziel`), damit ein geändertes Verknüpfungsziel auch nach
+  /// einem Neustart der App als Problem gemeldet werden kann (E42, #437).
+  final Map<String, String> verknuepfungen;
+
+  /// Die zugestimmten Rechte dieses Stands (Zusatzadressen ohne `grund`,
+  /// `werkzeuge`, `fuerKi`-Aktionen, `updateQuellen`; E42, #439). Eine Ablehnung
+  /// behält die zuletzt zugestimmten, damit der Ablage-Hinweis bei einer
+  /// späteren Zustimmung bleibt. Null ohne frühere Zustimmung oder bei alten
+  /// Einträgen; fehlt sie, gilt bei einem Update jede Änderung als
+  /// Rechteänderung und verlangt eine neue Zustimmung.
+  final PluginRechte? rechte;
+
   /// Ob die Entscheidung für diesen Stand gilt.
   bool gilt(String version, String pruefsumme) => this.version == version && this.pruefsumme == pruefsumme;
+
+  /// Ob sich die Verknüpfungen gegenüber dem gespeicherten Stand geändert haben.
+  bool verknuepfungenGeaendert(Map<String, String> aktuell) {
+    if (verknuepfungen.length != aktuell.length) return true;
+    for (final MapEntry(:key, :value) in verknuepfungen.entries) {
+      if (aktuell[key] != value) return true;
+    }
+    return false;
+  }
 
   /// Ob [liste] dieselben Werkzeuge beschreibt wie die gemerkten.
   bool hatWerkzeuge(List<WerkzeugBeschreibung> liste) =>
@@ -57,6 +221,8 @@ class PluginEntscheidung {
         zugestimmt: zugestimmt,
         profile: neu,
         werkzeuge: werkzeuge,
+        verknuepfungen: verknuepfungen,
+        rechte: rechte,
       );
 
   /// Mit der Werkzeugliste [neu]; null verwirft sie.
@@ -66,6 +232,8 @@ class PluginEntscheidung {
         zugestimmt: zugestimmt,
         profile: profile,
         werkzeuge: neu,
+        verknuepfungen: verknuepfungen,
+        rechte: rechte,
       );
 
   Map<String, Object?> toJson() => {
@@ -74,6 +242,8 @@ class PluginEntscheidung {
         'zugestimmt': zugestimmt,
         'profile': profile.toList()..sort(),
         if (werkzeuge != null) 'werkzeuge': _werkzeugeZuJson(werkzeuge!),
+        if (verknuepfungen.isNotEmpty) 'verknuepfungen': verknuepfungen,
+        if (rechte != null) 'rechte': rechte!.toJson(),
       };
 
   /// Null, wenn die Angabe beschädigt ist. Ein beschädigter Eintrag zählt als
@@ -97,8 +267,18 @@ class PluginEntscheidung {
       zugestimmt: zugestimmt,
       profile: profile is List ? profile.whereType<String>().toSet() : const {},
       werkzeuge: _werkzeugeAus(j['werkzeuge']),
+      verknuepfungen: _verknuepfungenAus(j['verknuepfungen']),
+      rechte: PluginRechte.ausJson(j['rechte']),
     );
   }
+}
+
+Map<String, String> _verknuepfungenAus(Object? j) {
+  if (j is! Map) return const {};
+  return Map<String, String>.unmodifiable({
+    for (final MapEntry(:key, :value) in j.entries)
+      if (key is String && value is String) key: value,
+  });
 }
 
 List<Map<String, Object?>> _werkzeugeZuJson(List<WerkzeugBeschreibung> liste) => [
@@ -197,6 +377,47 @@ Map<String, PluginUpdateStand> pluginUpdatesAus(Object? j) {
     for (final MapEntry(:key, :value) in j.entries)
       if (key is String) key: PluginUpdateStand.ausJson(value),
   };
+}
+
+/// Über welchen Weg ein Plugin installiert wurde (E42, #438).
+///
+/// Steht in der Zustimmung und in der Liste „Plugins“; „geprüft“ steht dort
+/// nie. Ohne gespeicherten Eintrag (z. B. Installation durch einen eigenen
+/// Installer oder manuelles Ablegen) gilt [eigenerInstaller].
+enum PluginInstallationsherkunft {
+  /// Aus dem Plugin-Katalog installiert (#350).
+  katalog('katalog', 'Katalog'),
+
+  /// Über „Plugin aus Datei installieren“ installiert (#438).
+  datei('datei', 'Datei'),
+
+  /// Über einen eigenen Installer oder direkt im Plugin-Ordner abgelegt.
+  eigenerInstaller('eigener_installer', 'Eigener Installer');
+
+  const PluginInstallationsherkunft(this.schluessel, this.anzeige);
+
+  final String schluessel;
+  final String anzeige;
+
+  static PluginInstallationsherkunft? ausJson(Object? j) {
+    if (j is! String) return null;
+    for (final w in values) {
+      if (w.schluessel == j) return w;
+    }
+    return null;
+  }
+}
+
+/// Liest den Abschnitt `pluginHerkuenfte` der Einstellungen; Unbekanntes fällt
+/// weg (und gilt dann als [PluginInstallationsherkunft.eigenerInstaller]).
+Map<String, PluginInstallationsherkunft> pluginHerkuenfteAus(Object? j) {
+  if (j is! Map) return {};
+  final ergebnis = <String, PluginInstallationsherkunft>{};
+  for (final MapEntry(:key, :value) in j.entries) {
+    final h = PluginInstallationsherkunft.ausJson(value);
+    if (key is String && h != null) ergebnis[key] = h;
+  }
+  return ergebnis;
 }
 
 /// Die Entscheidungen mit dem neu angelegten Profil [kennung]: Jedes Plugin,

@@ -3,6 +3,7 @@
 ## 0.15.0
 
 ### ⚠️ Nach dem Update beachten
+- Plugins: Neue Plugin-Schnittstelle mit Knöpfen, eigenen Fenstern, Installation aus einer Datei und Schreiben nach Ihrer Freigabestufe; bisherige Plugins laufen erst wieder, wenn ihr Autor sie angepasst hat.
 - Anmeldung: Wer ein Passwort gespeichert hat, gibt es nach dem Update einmal neu ein; es gilt danach nur für genau diese Moodle-Instanz samt Pfad.
 
 ### 🚀 Neu
@@ -11,16 +12,31 @@
 - Fortschrittslisten: Fälligkeitsdaten werden mitgelesen und lassen sich beim Anlegen und Ändern setzen oder entfernen; ganze Blöcke lassen sich samt ihren eingerückten Einträgen in einem Schritt verschieben, ohne den Lernfortschritt zu verlieren.
 
 ### 🔒 Sicherheit und Datenschutz
+- Plugins: Schreibt ein Plugin über eine seiner Zusatzadressen in Moodle, fragt moocp auf den Stufen „mittel“ und „alle“ immer; ein Plugin kann die Frage nicht mehr auf „alle“ verschieben.
 - Interaktive Elemente: Ein neuer Rahmen, der dem Element zusätzliche Rechte gibt (etwa Vollbild, Zwischenablage oder Kamera), wird nicht mehr geschrieben; auch eine Sicherung mit einem solchen Rahmen stellt moocp nicht wieder her.
 - Anmeldung: Beim Wechsel auf die Anmeldung im Browser bleiben keine gespeicherten Anmeldedaten mehr zurück; lassen sie sich nicht löschen, sagt moocp das und wechselt nicht.
 - Wiki, Bücher, Boards, Kanban-Boards, Gruppierungen, STACK-Varianten, Fortschrittslisten, Bewertungsschemata und Tests: Ändert sich der betroffene Stand in Moodle während der Freigabe, wird nichts geschrieben.
 - Wiki, Bücher, Boards, Kanban-Boards, Gruppierungen, STACK-Varianten, Fortschrittslisten, Bewertungsschemata und Tests: Bleibt der Ausgang einer Änderung unklar, sperrt moocp weitere Änderungen daran, bis Sie die Sperre aufheben. Fortschrittslisten und Bewertungsschemata bleiben bei eindeutiger Ablehnung ohne vorherige Änderung bearbeitbar.
+- Aktivitäten anlegen und Kurshinweise (CLAUDE.md): Ändert sich der Stand während der Freigabe, wird nichts geschrieben; bleibt der Ausgang unklar, sperrt moocp den ganzen Kurs für weitere Schreibvorgänge (Anlegen, Verschieben, Duplizieren, Abschnitte anlegen, Kurshinweise), bis Sie die Sperre in der App aufheben.
+- Fragenkategorien anlegen: Ändert sich der Stand der Fragensammlung während der Freigabe, wird nichts angelegt; bleibt der Ausgang unklar, sperrt moocp weitere Änderungen am Inhalt der Fragensammlung, bis Sie die Sperre aufheben.
+- Fragen verschieben, neue Fragenversionen und Rundlaufprobe: Offene Sperren halten den Auftrag schon vor der Freigabe an; ändert sich während der Freigabe eine der betroffenen Fragen, wird nichts geschrieben, und ein unklarer Ausgang beim Verschieben oder Zurücklesen sperrt die Frage, bis Sie die Sperre aufheben (meldet Moodle beim Verschieben einen Fehler, bleibt die Frage auch dann gesperrt, wenn sie danach im Ziel steht).
+- Fragen importieren und löschen: Offene Sperren halten den Auftrag schon vor der Freigabe an; ändert sich während der Freigabe die Zielkategorie beim Import, wird nichts importiert, und ein unklarer Ausgang beim Importieren oder Löschen sperrt weitere Änderungen an der Fragensammlung bzw. an der betroffenen Frage, bis Sie die Sperre aufheben (eindeutige Ablehnungen durch Moodle sperren nicht).
+- Sichtbarkeit setzen und Verschieben: Offene Sperren halten den Auftrag schon vor der Freigabe an; ändert sich während der Freigabe der betroffene Stand in Moodle, wird nichts geschrieben, und ein unklarer Ausgang sperrt weitere Änderungen an der Aktivität bzw. am Abschnitt (Sichtbarkeit) oder an der Kursstruktur (Verschieben), bis Sie die Sperre aufheben (eindeutige Ablehnungen durch Moodle sperren nicht).
+- Duplizieren, Abschnitte anlegen und Löschen: Offene Sperren halten den Auftrag schon vor der Freigabe an; ändert sich während der Freigabe der betroffene Stand in Moodle, wird nichts geschrieben, und ein unklarer Ausgang sperrt weitere Änderungen an der Kursstruktur (Duplizieren, Abschnitte anlegen) bzw. an der Aktivität oder am Abschnitt (Löschen), bis Sie die Sperre aufheben (eindeutige Ablehnungen durch Moodle sperren nicht).
+- Lernlandkarten-Ziele ändern: Offene Sperren halten den Auftrag schon vor der Freigabe an; ändert sich während der Freigabe der Stand der Karte oder eines beteiligten Ziels in Moodle, wird nichts geschrieben, und ein unklarer Ausgang beim Speichern oder Zurücklesen sperrt weitere Änderungen an der Karte, bis Sie die Sperre aufheben (eindeutige Ablehnungen durch Moodle sperren nicht). Die Frage nach der Freigabe bleibt auf jeder Stufe.
 - Anmeldung: moocp sendet das Passwort erst, wenn Moodle seine Adresse bestätigt, und fragt nur noch Adressen genau dieser Instanz an.
 - Anmeldung: Gespeicherte Adressen mit Benutzerkennung, „..“ oder unzulässig kodierten Zeichen im Pfad gelten als ungültig.
 - Anmeldung: Ein von Moodle abgelehntes gespeichertes Passwort geht nicht noch einmal hinaus, auch nicht beim Profilwechsel kurz nach dem Start, nach „Anmelden“ im Anschluss an „nicht erreichbar“ oder nach einer abgelehnten Neuanmeldung im Hintergrund; ein Profilwechsel während der Anmeldung beim Start sendet keine fremden Eingaben mehr an dieses Moodle.
 
 ### 🔧 Verbesserungen
 - Wiki, Bücher, Boards, Kanban-Boards, Gruppierungen, Fortschrittslisten und Tests: Scheitert einer von mehreren Schreibschritten, nennt die Antwort, was ausgeführt wurde und was jetzt in Moodle steht. Bei Fortschrittslisten stoppt der Auftrag bei der ersten Abweichung.
+- Sammeländerungen und Links setzen: Scheitert eine von mehreren Seiten, liest moocp trotzdem zurück und nennt je Seite den Stand (ausgeführt, gescheitert, unklar oder nicht versucht).
+- Fragenkategorien: Scheitert beim gleichzeitigen Verschieben und Umbenennen ein Schritt, nennt die Antwort je Schritt den Stand (ausgeführt, gescheitert, unklar oder nicht versucht); Abweichungen nach einem angenommenen Formular sperren die Kategorie nicht mehr, da der Stand aus der Rückleseprobe bekannt ist.
+- Fragen verschieben und neue Fragenversionen: Scheitert bei mehreren Fragen ein Schritt, nennt die Antwort je Frage den Stand (ausgeführt, gescheitert, unklar oder nicht versucht).
+- Fragen importieren, neue Fragenversionen und Fragen löschen: Bleibt der Ausgang unklar (etwa Serverfehler oder Verbindungsabbruch), liest moocp trotzdem zurück und nennt, was Moodle jetzt zeigt; die Sperre bleibt bestehen.
+- Fragen löschen: Scheitert bei mehreren Fragen eine Löschung, nennt die Antwort je Frage den Stand (ausgeführt, gescheitert, unklar oder nicht versucht) und bricht für die übrigen Fragen ab.
+- Sichtbarkeit setzen und Verschieben: Scheitert bei mehreren Schritten einer (Abschnitt sichtbar machen samt Wiederherstellen von „ohne Link“ oder Verschieben samt Einrückung), nennt die Antwort je Schritt den Stand (ausgeführt, gescheitert, unklar oder nicht versucht).
+- Duplizieren, Abschnitte anlegen und Löschen: Scheitert bei mehreren Schritten einer (Duplizieren samt Verbergen, Abschnitt anlegen samt Verbergen und Benennen oder Löschen eines Unterabschnitts samt verwaistem Abschnitt), nennt die Antwort je Schritt den Stand (ausgeführt, gescheitert, unklar oder nicht versucht) und liest das Ergebnis zurück.
 - Kurse, Aktivitäten, Fragen und Tests: Verweigert Moodle dem in moocp angemeldeten Konto den Zugriff, nennt die Meldung jetzt das als Grund, mit dem Hinweis auf ein anderes Konto im Browser, statt einer falschen Ursache.
 - Sichtbarkeit, Fragen und Aktivitäten anlegen: Klarere Meldungen bei Aktivitäten in verborgenen Abschnitten, bei Auswahlfeldern mit Groß-/Kleinschreibung in Fragen und bei fehlenden Moodle-Plugins.
 - Fragen: Beim Planen von Rechenaufgaben fragt Claude, ob Ergebnisse mit Vorsilbe (mA statt 0,07 A) stehen und ob Sie die Rundung vorschreiben oder Claude sie vorschlägt.
@@ -29,6 +45,8 @@
 - Sicherungen: Bricht die Sicherung eines ganzen Kurses ab, weil Moodle andere Aktivitäten zur Auswahl stellt als die Kursübersicht, nennt die Meldung die abweichenden Aktivitäten.
 
 ### 🐛 Fehlerbehebungen
+- Anmeldung: Fehlt das gespeicherte Passwort, sagt das Fenster das, statt „Adresse geändert oder Zuordnung unbekannt“; hat Moodle es in diesem Lauf abgelehnt, sagt das Fenster auch das.
+- Anmeldung: Lässt sich der Haken „Anmeldedaten speichern“ nicht speichern, zeigt er weiter den gespeicherten Stand, und das Fenster nennt den Grund; während einer Anmeldung lässt er sich nicht mehr umschalten.
 - Wiederherstellung: Bei Moodle unter einem Unterordner meldet die Textprüfung Bilder und Dateien der eigenen Instanz nicht mehr fälschlich als Abweichung von der Quelle.
 - Bildschirmfotos und Anmeldung im Browser: Unter Windows startet Microsoft Edge wieder, auch wenn Claude Code die App gestartet hat.
 - Bewertungsschemata: Der Hinweis zum Umstellen der Methode passt jetzt zur eigenen Moodle-Instanz; abgelehnte neue Schemata melden keine Kriterien mehr als gelesen, und mehrere Moodle-Meldungen stehen getrennt.
@@ -48,6 +66,7 @@
 - Tests: Abweichende Punkte oder Seitenaufteilungen werden nicht mehr als bestätigt gemeldet.
 - Wiki: Eine Löschung gilt erst nach Prüfung der Seitenliste als bestätigt. Eine eindeutige Ablehnung durch Moodle sperrt das Wiki nicht.
 - Fragensammlungen: Weist Moodle das Umbenennen oder Verschieben einer Kategorie ab, oder wurde es gar nicht erst abgeschickt, bleibt die Kategorie nicht mehr gesperrt.
+- Fragen verschieben und Rundlaufprobe: Weist Moodle das Verschieben einer Frage oder das Entwurf-Speichern eindeutig ab (etwa fehlende Rechte oder abgelaufene Anmeldung), bleibt die Frage nicht mehr gesperrt.
 - Sperren: Nach dem Aufheben einer Sperre meldet der Status nicht mehr fälschlich „nicht gespeichert“.
 - Plugins: Die Werkzeuge eines Entwicklungs-Plugins kommen wieder bei den KI-Werkzeugen an.
 - Gruppenwahl: Beschreibungstexte bestehender Aktivitäten lassen sich wieder ändern; Obergrenzen lassen sich je Gruppe oder für alle ausgewählten Gruppen setzen.

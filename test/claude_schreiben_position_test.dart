@@ -232,7 +232,7 @@ void main() {
     });
     try {
       final bericht = await claudeSchreiben(moodle, freigaben, kurs: 12, inhalt: 'Neu', arbeitsordner: ordner.path);
-      expect(bericht, contains('Nicht angelegt'));
+      expect(bericht, contains('Nicht ausgeführt'));
       expect(bericht, isNot(contains('nicht vollständig geprüft')));
       expect(d.reihenfolge, [10, 30]);
     } finally {
@@ -262,7 +262,7 @@ void main() {
       );
       expect(d.reihenfolge, [10, 20, 30]);
       expect(d.verschiebungen, 0);
-      expect(bericht, contains('Nicht verschoben'));
+      expect(bericht, contains('Nicht ausgeführt'));
     } finally {
       await aufraeumen(d, ordner, moodle);
     }

@@ -13,7 +13,7 @@ import 'package:moocp/moodle/formular_lesen.dart';
 import 'package:moocp/moodle/formular_schreiben.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/moodle/schreiben.dart';
-import 'package:moocp/moodle/schreibvorgang.dart';
+import 'package:moocp/moodle/schreibdatensatz.dart';
 import 'package:moocp/protokoll.dart';
 
 import 'hilfen/moodle_doppel.dart';
@@ -265,6 +265,51 @@ void main() {
       });
     }
 
+    // Abgelaufene Sitzung schon bei Aktion 1 von mehreren (Abschnitt sichtbar
+    // machen samt „ohne Link", abschnitt_anlegen, kategorie_aendern): Teilbericht,
+    // nie verified; gesperrt nur, wenn eine Aktion etwas ausgeführt hat und das
+    // Zurücklesen scheitert.
+    for (final (name, fehler) in <(String, Object Function())>[
+      ('SitzungAbgelaufen', SitzungAbgelaufen.new),
+      ('SsoSitzungAbgelaufen', SsoSitzungAbgelaufen.new),
+    ]) {
+      test('$name bei der ersten von drei Aktionen: Teilbericht, nicht verified, keine Sperre', () async {
+        final auftrag = _auftrag(
+          [_aktion('ZZ eins', beimSenden: fehler()), _aktion('ZZ zwei'), _aktion('ZZ drei')],
+          pruefen: () async => throw MoodleNichtErreichbar('ZZ Rücklesen ohne Antwort'),
+        );
+        await expectLater(
+            _ausfuehren(auftrag),
+            throwsA(allOf(
+              isA<SchreibfehlerMitBericht>().having((x) => x.bericht.verified, 'verified', isFalse),
+              isA<SchreibfehlerMitBericht>().having((x) => x.bericht.text, 'Bericht', contains('verified: false')),
+              isA<SchreibfehlerMitBericht>().having((x) => x.bericht.sperrhinweis, 'sperrhinweis', isNull),
+              isA<SchreibfehlerMitBericht>().having((x) => x.bericht.aktionen,
+                  'aktionen', [Aktionsstatus.gescheitert, Aktionsstatus.nichtVersucht, Aktionsstatus.nichtVersucht]),
+            )));
+        expect(_getan, ['ZZ eins']);
+        expect(offeneSperren(_zugang), isEmpty);
+      });
+
+      test('$name bei der ersten von drei Aktionen, schon teilweise angenommen: gesperrt nur ohne Rücklesen', () async {
+        Schreibaktion teilweise() =>
+            Schreibaktion('ZZ in Teilen', () async => () async => throw fehler())..teilweise = true;
+        await expectLater(
+            _ausfuehren(_auftrag([teilweise(), _aktion('ZZ zwei'), _aktion('ZZ drei')],
+                pruefen: () async => const Rueckprobe(abweichungen: ['ZZ Rest fehlt']))),
+            throwsA(isA<SchreibfehlerMitBericht>()
+                .having((x) => x.bericht.text, 'Bericht', contains('ZZ Rest fehlt'))));
+        expect(offeneSperren(_zugang), isEmpty);
+        _inhalt = 'alt';
+        await expectLater(
+            _ausfuehren(_auftrag([teilweise(), _aktion('ZZ zwei'), _aktion('ZZ drei')],
+                pruefen: () async => throw MoodleNichtErreichbar('ZZ weg'))),
+            throwsA(isA<SchreibfehlerMitBericht>()
+                .having((x) => x.bericht.sperrhinweis, 'sperrhinweis', isNotNull)));
+        expect(offeneSperren(_zugang), hasLength(1));
+      });
+    }
+
     test('Vorbereiten der ersten von mehreren Aktionen scheitert: Rückleseprobe und Bericht ohne Vorgang', () async {
       final auftrag = _auftrag(
         [_aktion('ZZ eins', beimVorbereiten: MoodleNichtErreichbar('ZZ weg')), _aktion('ZZ zwei')],
@@ -275,7 +320,7 @@ void main() {
       expect(e.text, allOf(contains('ZZ weg'), contains('ZZ alter Stand')));
       erwarteStatusJeAktion(e.text, [AktionsStatus.gescheitert, AktionsStatus.nichtVersucht]);
       expect(_getan, isEmpty);
-      expect(Schreibvorgang(_zugang, auftrag.ziel).lesen(), isNull);
+      expect(Schreibdatensatz(_zugang, auftrag.ziel).lesen(), isNull);
     });
 
     test('einzige Aktion, schon teilweise angenommen: zurückgelesen, typisierter Fehler mit Teilbericht', () async {
@@ -327,7 +372,7 @@ void main() {
   test('Keine Aktionen: Laufzeitfehler vor der Rückleseprobe, älterer Vorgang bleibt bestätigt', () async {
     final auftrag = _auftrag([_aktion('ZZ')]);
     expect((await _ausfuehren(auftrag)).verified, isTrue);
-    final alterVorgang = Schreibvorgang(_zugang, auftrag.ziel);
+    final alterVorgang = Schreibdatensatz(_zugang, auftrag.ziel);
     final alteNummer = alterVorgang.id;
     var rueckgelesen = false;
     final leer = _auftrag([], pruefen: () async {

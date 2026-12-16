@@ -689,6 +689,74 @@ void main() {
     });
   });
 
+  group('After Moodle rejected the stored password, the window says so, not „Adresse geändert" (#424)', () {
+    const rejected = 'Moodle hat das gespeicherte Passwort abgelehnt; bitte das aktuelle Passwort eingeben.';
+
+    void storeLoginData(String kennung) {
+      final suffix = kennung == Profil.standardKennung ? '' : '.$kennung';
+      // ignore: invalid_use_of_visible_for_testing_member
+      SharedPreferences.setMockInitialValues({
+        'anmeldung.merken$suffix': true,
+        'anmeldung.instanzbenutzer$suffix': 'e.mustermann',
+        'anmeldung.instanzadresse$suffix':
+            'https://${kennung == Profil.standardKennung ? 'moodle' : 'moodle-test'}.schule.example',
+      });
+      // ignore: invalid_use_of_visible_for_testing_member
+      FlutterSecureStorage.setMockInitialValues({'anmeldung.passwort$suffix': 'altes-passwort'});
+    }
+
+    Future<void> switchTo(WidgetTester tester, String entry) async {
+      await tester.tap(find.byType(DropdownButtonFormField<int>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(entry).last);
+      await tester.pumpAndSettle();
+    }
+
+    void expectRejectionHint() {
+      expect(find.text(rejected), findsOneWidget);
+      expect(find.text(Anmeldedaten.instanzHinweisText), findsNothing);
+      expect(find.text(Anmeldedaten.missingPasswordText), findsNothing);
+    }
+
+    testWidgets('visible profile rejected at start: after switching away and back', (tester) async {
+      storeLoginData(Profil.standardKennung);
+      final a = await starten(tester, [standard, test], ablehnen: [true, false]);
+      expect((a.instanzen[0].moodle as _Zugang).versuche, 1);
+
+      await switchTo(tester, 'Moodle Test (moodle-test)');
+      await switchTo(tester, 'Moodle (moodle)');
+
+      expectRejectionHint();
+      expect((a.instanzen[0].moodle as _Zugang).versuche, 1, reason: 'no second attempt');
+    });
+
+    testWidgets('background profile rejected at start: when it is chosen', (tester) async {
+      storeLoginData('k2');
+      final a = await starten(tester, [standard, test], ablehnen: [false, true]);
+      expect((a.instanzen[1].moodle as _Zugang).versuche, 1);
+      expect(find.text(rejected), findsNothing, reason: 'the visible profile is not affected');
+
+      await switchTo(tester, 'Moodle Test (moodle-test)');
+
+      expectRejectionHint();
+      expect((a.instanzen[1].moodle as _Zugang).versuche, 1, reason: 'no second attempt');
+    });
+
+    testWidgets('rejected at start and the password could not be discarded: the window still says so', (tester) async {
+      storeLoginData(Profil.standardKennung);
+      FlutterSecureStoragePlatform.instance = _SpeicherOhneLoeschen({'anmeldung.passwort': 'altes-passwort'});
+      final a = await starten(tester, [standard, test], ablehnen: [true, false]);
+      expect((a.instanzen[0].moodle as _Zugang).versuche, 1);
+
+      await switchTo(tester, 'Moodle Test (moodle-test)');
+      await switchTo(tester, 'Moodle (moodle)');
+
+      expectRejectionHint();
+      expect((a.instanzen[0].moodle as _Zugang).versuche, 1, reason: 'the rejected password does not go out again');
+      expect(tester.widget<TextField>(find.widgetWithText(TextField, 'Passwort')).controller!.text, isEmpty);
+    });
+  });
+
   group('Gespeicherte Passwörter: Profilwechsel während der Start-Anmeldung, „nicht erreichbar“, Neuanmeldung (#284)', () {
     const sicher = FlutterSecureStorage();
 
@@ -1002,7 +1070,9 @@ void main() {
       FlutterSecureStorage.setMockInitialValues({'moodle.passwort': 'altes-passwort'});
       var a = await starten(tester, [standard]);
       expect(zugang(a, 0).versuche, 0);
-      expect(find.text(Anmeldedaten.instanzHinweisText), findsOneWidget);
+      // Nothing assigned yet: a missing password, not a changed address (#424).
+      expect(find.text(Anmeldedaten.missingPasswordText), findsOneWidget);
+      expect(find.text(Anmeldedaten.instanzHinweisText), findsNothing);
 
       await tester.enterText(find.widgetWithText(TextField, 'Benutzername'), 'e.mustermann');
       await tester.enterText(find.widgetWithText(TextField, 'Passwort'), 'neues-passwort');
@@ -1026,6 +1096,7 @@ void main() {
       // Gespeichert: nur an die gespeicherte Instanzadresse (E40).
       expect(zugang(a, 0).erwartet, ['https://moodle.schule.example']);
       expect(find.text(Anmeldedaten.instanzHinweisText), findsNothing);
+      expect(find.text(Anmeldedaten.missingPasswordText), findsNothing);
     });
 
     for (final fehlt in ['instanzadresse', 'instanzbenutzer', 'passwort']) {
@@ -1043,7 +1114,9 @@ void main() {
 
         final a = await starten(tester, [standard]);
         expect(zugang(a, 0).versuche, 0);
-        expect(find.text(Anmeldedaten.instanzHinweisText), findsOneWidget);
+        // The address fits: the hint names the missing password (#424).
+        expect(find.text(Anmeldedaten.missingPasswordText), findsOneWidget);
+        expect(find.text(Anmeldedaten.instanzHinweisText), findsNothing);
         final feld = find.widgetWithText(TextField, 'Passwort');
         expect(tester.widget<TextField>(feld).controller!.text, isEmpty);
       });

@@ -257,7 +257,7 @@ void main() {
 
       expect(f.json, {'ausgang': 'abgelehnt'});
       expect(gezeigt, hasLength(1));
-      expect(gezeigt.single.ab, Bestaetigungen.keine);
+      expect(gezeigt.single.ab, Bestaetigungen.mittel);
       expect(freigaben.testfreigaben, 0);
       expect(posts(), isEmpty);
     });

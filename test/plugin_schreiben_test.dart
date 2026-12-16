@@ -279,7 +279,7 @@ void main() {
     });
 
     test('abgelehnt oder abgebrochen: keine Kennung, nichts gesendet', () async {
-      for (final ausgang in [PluginFreigabeAusgang.abgelehnt, PluginFreigabeAusgang.abgebrochen, PluginFreigabeAusgang.ohneFrage]) {
+      for (final ausgang in [PluginFreigabeAusgang.abgelehnt, PluginFreigabeAusgang.abgebrochen]) {
         final a = aufruf();
         a.kontext.ausgang = ausgang;
         final f = await freigabe(a.token, anfrage('/mod/beispiel/speichern.php?id=7'));
@@ -287,6 +287,12 @@ void main() {
         expect(f.json.keys, ['ausgang'], reason: '$ausgang');
         expect(f.json['ausgang'], ausgang == PluginFreigabeAusgang.abgelehnt ? 'abgelehnt' : 'abgebrochen');
       }
+      // Bei ab: keine darf ohneFrage niemals als erteilt gelten.
+      final a = aufruf();
+      a.kontext.ausgang = PluginFreigabeAusgang.ohneFrage;
+      final f = await freigabe(a.token, {...anfrage('/mod/beispiel/speichern.php?id=7'), 'ab': 'keine'});
+      expect(f.status, 200);
+      expect(f.json, {'ausgang': 'abgebrochen'});
       expect(posts(), isEmpty);
       expect(zeilen(), contains('info: Plugin „Beispiel“: Freigabe zum Schreiben über eine Zusatzadresse (POST /mod/beispiel/speichern.php?id=…) -- abgelehnt'));
     });
@@ -311,7 +317,7 @@ void main() {
   });
 
   group('Die Freigabe', () {
-    test('fragt ab „keine“, mit dem Plugin als Aufrufer, der Adresse ohne Werte, den Feldnamen und dem Grund', () async {
+    test('fragt ab „mittel“ (Vorgabe), mit dem Plugin als Aufrufer, der Adresse ohne Werte, den Feldnamen und dem Grund', () async {
       final a = aufruf();
       final f = await freigabe(
         a.token,
@@ -319,7 +325,7 @@ void main() {
       );
       expect(f.json['ausgang'], 'freigegeben');
       final g = a.kontext.gefragt.single;
-      expect(g.ab, Bestaetigungen.keine);
+      expect(g.ab, Bestaetigungen.mittel);
       expect(g.aufrufer, 'Plugin „Beispiel“');
       expect(g.titel, 'Notiz speichern?');
       expect(g.zusammenfassung, 'Speichert die Notiz „Hallo“.');
@@ -333,6 +339,29 @@ void main() {
       ]);
       expect(g.punkte.join('\n'), isNot(contains('Erika')));
       expect(g.punkte.join('\n'), isNot(contains('rot')));
+    });
+
+    test('ab wird weitergereicht („mittel“, „alle“, „keine“); ungültiger Wert liefert 400 ohne Dialog', () async {
+      final a = aufruf();
+      for (final (text, stufe) in [
+        ('mittel', Bestaetigungen.mittel),
+        ('alle', Bestaetigungen.alle),
+        ('keine', Bestaetigungen.keine),
+      ]) {
+        a.kontext.gefragt.clear();
+        final f = await freigabe(a.token, {...anfrage('/mod/beispiel/speichern.php?id=7'), 'ab': text});
+        expect(f.status, 200, reason: text);
+        expect(a.kontext.gefragt.single.ab, stufe, reason: text);
+      }
+      a.kontext.gefragt.clear();
+      for (final ungueltig in ['hoch', '', 'MITTEL', 12, true, <Object>[]]) {
+        final f = await freigabe(a.token, {...anfrage('/mod/beispiel/speichern.php?id=7'), 'ab': ungueltig});
+        expect(f.status, 400, reason: '$ungueltig');
+        expect(f.json.keys, ['fehler'], reason: '$ungueltig');
+        expect(f.json['fehler'], contains('ab'), reason: '$ungueltig');
+      }
+      expect(a.kontext.gefragt, isEmpty);
+      expect(posts(), isEmpty);
     });
 
     group('über den MCP-Dienst des Profils', () {
@@ -355,18 +384,67 @@ void main() {
         return gezeigt;
       }
 
-      for (final stufe in Bestaetigungen.values) {
-        test('Stufe „${stufe.text}“: die Lehrkraft wird gefragt; erst danach geht der POST hinaus', () async {
+      test('Stufe „keine“ mit Vorgabe „mittel“: kein Dialog, ohneFrage: true, Protokollvermerk und gebundene Kennung', () async {
+        final gezeigt = entscheiden(true);
+        freigaben.stufe = Bestaetigungen.keine;
+        final a = aufruf(kontext: dienst);
+        final daten = anfrage('/mod/beispiel/speichern.php?id=7', felder: {'notiz': 'Hallo'});
+
+        final f = await freigabe(a.token, daten);
+        expect(f.status, 200);
+        expect(f.json['ausgang'], 'freigegeben');
+        expect(f.json['ohneFrage'], isTrue);
+        final kennung = f.json['kennung'] as String;
+        expect(kennung.length, greaterThanOrEqualTo(40));
+        expect(gezeigt, isEmpty);
+        expect(freigaben.ausgelassen, 1);
+
+        // Bindung und Einmaligkeit gelten auch ohne Dialog.
+        final falsch = await schreiben(a.token, {
+          ...anfrage('/mod/beispiel/speichern.php?id=7', felder: {'notiz': 'Anders'}),
+          'kennung': kennung,
+        });
+        expect(falsch.status, 403);
+        expect((await schreiben(a.token, {...daten, 'kennung': kennung})).status, 403);
+        expect(posts(), isEmpty);
+
+        // Neue Freigabe ohne Dialog und passendes Schreiben.
+        final f2 = await freigabe(a.token, daten);
+        expect(f2.json['ohneFrage'], isTrue);
+        final r = await schreiben(a.token, {...daten, 'kennung': f2.json['kennung']});
+        expect(r.status, 200);
+        // Zweite Verwendung derselben Kennung abgelehnt.
+        expect((await schreiben(a.token, {...daten, 'kennung': f2.json['kennung']})).status, 403);
+        // Fester Satz an die KI bleibt unverändert (zusatzSchreibvorgaenge gezählt, kein Testbetrieb).
+        expect(a.angemeldet.zusatzSchreibvorgaenge, 1);
+        expect(a.angemeldet.zusatzTestSchreibvorgaenge, 0);
+        expect(
+          zeilen(),
+          containsAllInOrder([
+            'schreiben: Ohne Freigabe (Bestätigungen: keine): Schreiben über eine Zusatzadresse eines Plugins (Aufrufer: Plugin „Beispiel“)',
+            'info: Plugin „Beispiel“: Freigabe zum Schreiben über eine Zusatzadresse (POST /mod/beispiel/speichern.php?id=…) -- ohne Frage erteilt',
+            'schreiben: Plugin „Beispiel“, Zusatzadresse: POST /mod/beispiel/speichern.php?id=… → 303',
+          ]),
+        );
+      });
+
+      for (final stufe in [Bestaetigungen.mittel, Bestaetigungen.alle]) {
+        test('Stufe „${stufe.text}“ mit Vorgabe „mittel“: die Lehrkraft wird gefragt; erst danach geht der POST hinaus', () async {
           final gezeigt = entscheiden(true);
           freigaben.stufe = stufe;
           final a = aufruf(kontext: dienst);
-          final r = await freigebenUndSchreiben(a.token, anfrage('/mod/beispiel/speichern.php?id=7'));
+          final daten = anfrage('/mod/beispiel/speichern.php?id=7');
+          final f = await freigabe(a.token, daten);
+          expect(f.status, 200);
+          expect(f.json['ausgang'], 'freigegeben');
+          expect(f.json.containsKey('ohneFrage'), isFalse);
+          final r = await schreiben(a.token, {...daten, 'kennung': f.json['kennung']});
           expect(r.status, 200);
-          final f = gezeigt.single;
-          expect(f.ab, Bestaetigungen.keine);
-          expect(f.aufrufer, 'Plugin „Beispiel“');
-          expect(f.vomPlugin, 'Speichert die Notiz „Hallo“.');
-          expect(f.punkte.first, 'Schreibt in Moodle über eine Zusatzadresse des Plugins: POST /mod/beispiel/speichern.php?id=…');
+          final anfrageGezeigt = gezeigt.single;
+          expect(anfrageGezeigt.ab, Bestaetigungen.mittel);
+          expect(anfrageGezeigt.aufrufer, 'Plugin „Beispiel“');
+          expect(anfrageGezeigt.vomPlugin, 'Speichert die Notiz „Hallo“.');
+          expect(anfrageGezeigt.punkte.first, 'Schreibt in Moodle über eine Zusatzadresse des Plugins: POST /mod/beispiel/speichern.php?id=…');
           expect(freigaben.ausgelassen, 0);
           expect(
             zeilen(),
@@ -379,6 +457,54 @@ void main() {
           );
         });
       }
+
+      for (final stufe in Bestaetigungen.values) {
+        test('ab „keine“ auf Stufe „${stufe.text}“: die Lehrkraft wird immer gefragt', () async {
+          final gezeigt = entscheiden(true);
+          freigaben.stufe = stufe;
+          final a = aufruf(kontext: dienst);
+          final daten = anfrage('/mod/beispiel/speichern.php?id=7');
+          final f = await freigabe(a.token, {...daten, 'ab': 'keine'});
+          expect(f.status, 200);
+          expect(f.json['ausgang'], 'freigegeben');
+          expect(f.json.containsKey('ohneFrage'), isFalse);
+          expect(gezeigt.single.ab, Bestaetigungen.keine);
+          expect(freigaben.ausgelassen, 0);
+          final r = await schreiben(a.token, {...daten, 'kennung': f.json['kennung']});
+          expect(r.status, 200);
+        });
+      }
+
+      for (final stufe in [Bestaetigungen.keine, Bestaetigungen.mittel]) {
+        test('ab „alle“ auf Stufe „${stufe.text}“: kein Dialog, ohneFrage: true, Protokollvermerk', () async {
+          final gezeigt = entscheiden(true);
+          freigaben.stufe = stufe;
+          final a = aufruf(kontext: dienst);
+          final daten = anfrage('/mod/beispiel/speichern.php?id=7');
+          final f = await freigabe(a.token, {...daten, 'ab': 'alle'});
+          expect(f.status, 200);
+          expect(f.json['ausgang'], 'freigegeben');
+          expect(f.json['ohneFrage'], isTrue);
+          expect(gezeigt, isEmpty);
+          expect(freigaben.ausgelassen, 1);
+          expect(
+            zeilen(),
+            contains('schreiben: Ohne Freigabe (Bestätigungen: ${stufe.text}): Schreiben über eine Zusatzadresse eines Plugins (Aufrufer: Plugin „Beispiel“)'),
+          );
+        });
+      }
+
+      test('ab „alle“ auf Stufe „alle“: Dialog erscheint', () async {
+        final gezeigt = entscheiden(true);
+        freigaben.stufe = Bestaetigungen.alle;
+        final a = aufruf(kontext: dienst);
+        final f = await freigabe(a.token, {...anfrage('/mod/beispiel/speichern.php?id=7'), 'ab': 'alle'});
+        expect(f.status, 200);
+        expect(f.json['ausgang'], 'freigegeben');
+        expect(f.json.containsKey('ohneFrage'), isFalse);
+        expect(gezeigt.single.ab, Bestaetigungen.alle);
+        expect(freigaben.ausgelassen, 0);
+      });
 
       test('abgelehnt: nichts gesendet', () async {
         entscheiden(false);

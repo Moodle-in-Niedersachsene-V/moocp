@@ -10,8 +10,10 @@
 //  1. Freigabe: Das Plugin nennt Methode (nur POST), Pfad samt Parametern,
 //     die Formularfelder, Titel und Zusammenfassung. moocp prüft alles, was
 //     sich ohne Dialog prüfen lässt, und lehnt ohne Dialog ab, was nicht
-//     erlaubt ist. Dann fragt es die Lehrkraft, auf jeder Stufe (`ab: keine`),
-//     und gibt bei Freigabe eine Kennung zurück. Einzige Ausnahme ist der
+//     erlaubt ist. Dann fragt es die Lehrkraft nach ihrer Freigabestufe im
+//     Profil (`ab`, Vorgabe `mittel`; `ab: keine` fragt immer) und gibt bei
+//     Freigabe eine Kennung zurück (ohne Dialog mit `ohneFrage: true`). Einzige
+//     Ausnahme ist der
 //     Testbetrieb (E35): in einem Lauf, dessen Kurs ein gebundener Testkurs
 //     ist und zu dem die Adresse passt (app_adresse.dart, McpDienst).
 //  2. Schreiben: Das Plugin nennt die Kennung und noch einmal Methode, Pfad

@@ -3,6 +3,7 @@
 ## 0.15.0
 
 ### ⚠️ Nach dem Update beachten
+- Plugins: Neue Plugin-Schnittstelle mit Knöpfen, eigenen Fenstern, Installation aus einer Datei und Schreiben nach Ihrer Freigabestufe; bisherige Plugins laufen erst wieder, wenn ihr Autor sie angepasst hat.
 - Anmeldung: Wer ein Passwort gespeichert hat, gibt es nach dem Update einmal neu ein; es gilt danach nur für genau diese Moodle-Instanz samt Pfad.
 
 ### 🚀 Neu

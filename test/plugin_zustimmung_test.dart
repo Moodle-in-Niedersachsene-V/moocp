@@ -37,7 +37,7 @@ Map<String, Object?> _manifest({String version = '1.0', String kurzname = 'beisp
       'name': 'Beispiel',
       'kurzname': kurzname,
       'version': version,
-      'schnittstelle': 1,
+      'schnittstelle': 2,
       'programm': 'beispiel.exe',
       'herkunft': 'Beispiel-Projekt',
       'zusatzadressen': ?zusatzadressen,
@@ -187,7 +187,7 @@ void main() {
       expect(nach['leer']!.fehler, contains('plugin.json'));
       expect(nach['kaputt']!.fehler, isNot(contains('geheimer')));
       expect(nach['lang']!.fehler, contains('12'));
-      expect(nach['gesperrt']!.fehler, contains('Adminbereich'));
+      expect(nach['gesperrt']!.fehler, contains('Web-Services im Adminbereich'));
       expect(nach['gesperrt']!.fehler, contains('Zusatzadresse 1'));
     });
 

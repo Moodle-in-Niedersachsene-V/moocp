@@ -27,12 +27,14 @@ import 'package:moocp/plugin/datenschutz.dart' show DatenschutzAusgang, Datensch
 import 'package:moocp/plugin/plugins.dart';
 import 'package:moocp/plugin/verbindung.dart';
 import 'package:moocp/plugin/werkzeugliste.dart';
+import 'package:moocp/plugin/zustand.dart';
 import 'package:moocp/profil.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:moocp/testzugang.dart';
 import 'package:path/path.dart' as p;
 
 import 'hilfen/beispiel_plugin.dart';
+import 'hilfen/plugin_adresse.dart' show anAdresse;
 import 'hilfen/zugang.dart';
 import 'mcp_client.dart';
 import 'plugin_moodle_test.dart' show PluginTestMoodle, exportGroesse, lehrkraftImDoppel, sitzungsCookie;
@@ -211,9 +213,9 @@ void main() {
       expect(await werkzeugnamen(client), contains('beispiel_echo'));
       final text = await client.tool('beispiel_echo', {'text': 'Hallo'});
 
-      expect(text, 'Echo: Hallo\nProfil: moodle\nAufruf-Token: erhalten\nSchnittstelle: 1');
+      expect(text, 'Echo: Hallo\nProfil: moodle\nAufruf-Token: erhalten\nSchnittstelle: 2');
       final zeilen = [for (final e in protokoll.eintraege) e.text];
-      expect(zeilen, contains('Plugin „Beispiel“ 1.0.0 gestartet (18 Werkzeuge)'));
+      expect(zeilen, contains('Plugin „Beispiel“ 1.0.0 gestartet (${beispielWerkzeuge.length} Werkzeuge)'));
       expect(zeilen, contains('beispiel_echo({"text":"Hallo"})'));
       expect(zeilen, contains('beispiel_echo: Echo: Hallo'));
     });
@@ -346,11 +348,11 @@ void main() {
       final gesperrt = await client.tool('beispiel_moodle_gesperrt', {});
 
       expect(gelesen, matches(RegExp(r'^Moodle antwortet mit Status 200 \(text/html, \d+ Zeichen\)\.$')));
-      expect(gesperrt, startsWith('Abgelehnt (HTTP 403): Gesperrt für jedes Plugin: /admin/index.php'));
+      expect(gesperrt, startsWith('Abgelehnt (HTTP 403): Gesperrt (Datenschutz): /admin/index.php'));
       expect(moodle.angefragt, ['GET /question/banks.php?courseid=12']);
       final zeilen = [for (final e in protokoll.eintraege) e.text];
       expect(zeilen, contains('Plugin „Beispiel“: GET /question/banks.php?courseid=… → 200'));
-      expect(zeilen, contains('Plugin „Beispiel“: Gesperrt für Plugins: GET /admin/index.php (Bereich Adminbereich)'));
+      expect(zeilen, contains('Plugin „Beispiel“: Datenschutz-Sperre: GET /admin/index.php (Regel /admin/)'));
       expect(zeilen.join('\n'), isNot(contains(sitzungsCookie)));
       // Die Seite trug in der Anmeldezeile den Namen der Lehrkraft: Er sperrt
       // von nun an jede Antwort dieses Plugins an die KI.
@@ -385,14 +387,14 @@ void main() {
       expect(zeilen, contains('Plugin „Beispiel“: GET /pluginfile.php/55/mod_folder/content/0/blatt.pdf → 200'));
     });
 
-    test('Schreiben über eine Zusatzadresse: Freigabe auf jeder Stufe, ein POST, Antwort an die KI gekennzeichnet', () async {
+    test('Schreiben über eine Zusatzadresse: Freigabe nach Stufe, ein POST, Antwort an die KI gekennzeichnet', () async {
       final moodle = PluginTestMoodle();
       await moodle.starten();
       addTearDown(() => moodle.server.close(force: true));
       final zugang = await MoodleZugang.fuerTest(protokoll, moodle.basis, benutzer: 'e.mustermann', passwort: 'geheim');
       await zugang.sesskey();
       moodle.angefragt.clear();
-      final freigaben = Freigaben(protokoll)..stufe = Bestaetigungen.keine;
+      final freigaben = Freigaben(protokoll)..stufe = Bestaetigungen.mittel;
       final gezeigt = <FreigabeAnfrage>[];
       var ja = true;
       freigaben.addListener(() {
@@ -433,7 +435,7 @@ void main() {
       );
       expect(moodle.rumpfe[moodle.rumpfe.length - 2], 'notiz=Hallo&sesskey=abc123');
       final f = gezeigt.single;
-      expect(f.ab, Bestaetigungen.keine);
+      expect(f.ab, Bestaetigungen.mittel);
       expect(f.aufrufer, 'Plugin „Beispiel“');
       expect(f.vomPlugin, 'Das Beispiel-Plugin speichert diese Notiz:\nHallo');
       expect(f.punkte, contains(startsWith('Grund dieser Zusatzadresse aus der Beschreibungsdatei')));
@@ -465,6 +467,30 @@ void main() {
       final abgelehnt = await client.tool('beispiel_moodle_schreiben', {'id': 7, 'notiz': 'Nein'});
       expect(abgelehnt, 'Nicht geschrieben: Die Lehrkraft hat nicht freigegeben (abgelehnt).');
       expect(moodle.angefragt, isEmpty);
+
+      // Stufe „keine“ mit Vorgabe „mittel“: kein Dialog, Protokollvermerk,
+      // Antwort an die KI unverändert gekennzeichnet; ab „keine“ fragt weiter.
+      freigaben.stufe = Bestaetigungen.keine;
+      gezeigt.clear();
+      final ohneFrageAntwort = await client.tool('beispiel_moodle_schreiben', {'id': 7, 'notiz': 'OhneDialog'});
+      expect(
+        ohneFrageAntwort,
+        startsWith(
+          '${zusatzKennzeichnung('Beispiel', 1, ohneFrage: 1)}\n\nGesendet; Moodle antwortet mit Status 200. Nicht geprüft: Ohne '
+          'Lauf liefert moocp den Inhalt der Seite nicht.',
+        ),
+      );
+      expect(ohneFrageAntwort, isNot(contains('mit Freigabe der Lehrkraft')));
+      expect(ohneFrageAntwort, contains('Ohne Freigabe ausgeführt (1 Vorgang, Aufrufer: Plugin „Beispiel“)'));
+      expect(gezeigt, isEmpty);
+      expect(
+        [for (final e in protokoll.eintraege) e.text],
+        contains('Ohne Freigabe (Bestätigungen: keine): Schreiben über eine Zusatzadresse eines Plugins (Aufrufer: Plugin „Beispiel“)'),
+      );
+      ja = true;
+      final immerFragen = await client.tool('beispiel_moodle_schreiben', {'id': 7, 'notiz': 'MitDialog', 'ab': 'keine'});
+      expect(immerFragen, startsWith(zusatzKennzeichnung('Beispiel', 1)));
+      expect(gezeigt.single.ab, Bestaetigungen.keine);
     });
 
     test('Testbetrieb: ein Dialog des Beispiels aus der vorbereiteten Antwort, und die Antwort an die KI sagt es', () async {
@@ -1261,7 +1287,7 @@ void main() {
       expect(await prozessLaeuft(g.prozesse.first.pid), isFalse);
       final zeilen = [for (final z in protokoll.eintraege) z.text];
       expect(zeilen, contains('Plugin „Beispiel“ 1.0.0 unerwartet beendet (Exit-Code 3)'));
-      expect(zeilen, contains('Plugin „Beispiel“ 1.0.0 neu gestartet (18 Werkzeuge)'));
+      expect(zeilen, contains('Plugin „Beispiel“ 1.0.0 neu gestartet (${beispielWerkzeuge.length} Werkzeuge)'));
       for (final s in g.starts) {
         expect(zeilen.join('\n'), isNot(contains(s.split(' ').last)), reason: 'kein Schlüssel im Protokoll');
       }
@@ -1335,7 +1361,7 @@ void main() {
       expect(g.laufende.ausgefalleneNamen, isEmpty);
       expect(g.starts, hasLength(4), reason: 'der Start und drei Neustarts');
       final zeilen = [for (final z in protokoll.eintraege) z.text];
-      expect(zeilen.where((z) => z == 'Plugin „Beispiel“ 1.0.0 neu gestartet (18 Werkzeuge)'), hasLength(3));
+      expect(zeilen.where((z) => z == 'Plugin „Beispiel“ 1.0.0 neu gestartet (${beispielWerkzeuge.length} Werkzeuge)'), hasLength(3));
     });
 
     test('stürzt es binnen der Frist nach einem Neustart wieder ab: ausgefallen, jedes Werkzeug nennt das Plugin und bleibt gelistet', () async {
@@ -1362,6 +1388,46 @@ void main() {
       final zeilen = [for (final z in protokoll.eintraege) z.text];
       expect(zeilen.where((z) => z == 'Plugin „Beispiel“ 1.0.0 unerwartet beendet (Exit-Code 3)'), hasLength(2));
       expect(zeilen, contains(startsWith('Plugin „Beispiel“ 1.0.0 ausgefallen: ')));
+    });
+
+    test('ausgefallenes Plugin lässt sich manuell neu starten; Zustand verfällt beim Absturz und Regel für wiederholte Abstürze bleibt', () async {
+      final profil = beispielProfil('standard', 'moodle', await freierPort());
+      final g = await gestartet(profil);
+      final e = g.plugins.eintraege.single;
+      final ersterSchluessel = g.starts.single.split(' ').last;
+
+      // Plugin meldet Zustand über /v1/zustand ohne Kontext.
+      final gemeldet = await anAdresse(
+        g.laufende.appAdresse!,
+        pfadZustand,
+        {'zustand': 'hinweis', 'text': 'Angemeldet – nur für Lehrkraft'},
+        schluessel: ersterSchluessel,
+      );
+      expect(gemeldet.status, HttpStatus.ok);
+      expect(g.laufende.zustand(e)?.art, PluginZustandsart.hinweis);
+      expect(g.laufende.zustand(e)?.text, 'Angemeldet – nur für Lehrkraft');
+
+      // Zwei Abstürze binnen der Frist -> Zustand verfällt, Plugin fällt aus.
+      absturzMeldung(await absturz(g.client));
+      expect(g.laufende.zustand(e), isNull, reason: 'Zustand verfällt mit dem Ende des Plugins');
+      absturzMeldung(await absturz(g.client));
+      expect(g.laufende.ausgefallen(e), isTrue);
+
+      // Manueller Neustart bringt es mit neuem Port und neuem Schlüssel zurück.
+      expect(await g.laufende.neustarten(e), isTrue);
+      expect(g.laufende.laeuft(e), isTrue);
+      expect(g.laufende.ausgefallen(e), isFalse);
+      expect(g.laufende.ausgefalleneNamen, isEmpty);
+      expect(g.starts.toSet(), hasLength(3), reason: 'neuer Port und neuer Schlüssel beim manuellen Neustart');
+      expect(await g.client.tool('beispiel_echo', {'text': 'manuell'}), startsWith('Echo: manuell'));
+
+      // Stürzt es binnen der Frist nach dem manuellen Neustart wieder ab, greift die Regel erneut.
+      absturzMeldung(await absturz(g.client));
+      expect(g.laufende.ausgefallen(e), isTrue);
+
+      // Der gemeldete Zustandstext steht nie im Protokoll.
+      final protokollText = protokoll.eintraege.map((z) => z.text).join('\n');
+      expect(protokollText, isNot(contains('Angemeldet – nur für Lehrkraft')));
     });
 
     /// Startet das Beispiel-Plugin; der Starter gibt für die Starts, deren
@@ -1409,7 +1475,7 @@ void main() {
         zeilen,
         contains(allOf(startsWith('Plugin „Beispiel“ nicht neu gestartet: '), endsWith('moocp versucht es noch einmal.'))),
       );
-      expect(zeilen, contains('Plugin „Beispiel“ 1.0.0 neu gestartet (18 Werkzeuge)'));
+      expect(zeilen, contains('Plugin „Beispiel“ 1.0.0 neu gestartet (${beispielWerkzeuge.length} Werkzeuge)'));
     });
 
     test('scheitert auch der zweite Versuch des Neustarts, ist es ausgefallen', () async {

@@ -131,13 +131,14 @@ enum Verbindung { aktuell, fehlt, veraltet, unlesbar }
 /// Das Zeitlimit je Werkzeugaufruf, das die App in jedes KI-Werkzeug
 /// einträgt. Jedes hat ein eigenes, ab dem Aufruf gemessenes, und bricht
 /// danach ab, auch während eine Freigabe offen ist: Claude Code und Codex
-/// nach 60 Sekunden, Bionic ebenso (Einzelheiten je Werkzeug unten). Lesen
-/// und Schreiben eines größeren Abschnitts brauchen schon je fast so lange.
-/// Länger als die Frist einer Freigabe (`Freigaben.fristVorgabe`), die wie
-/// das Zeitlimit ab der Anfrage läuft, auch hinter einer anderen: So endet
-/// die Freigabe zuerst und meldet das selbst, und nach einer späten Freigabe
-/// bleibt Zeit zum Schreiben und Zurücklesen.
-const clientZeitlimit = Duration(minutes: 35);
+/// nach 60 Sekunden, Bionic ebenso, Antigravity nach 180 Sekunden
+/// (Einzelheiten je Werkzeug unten). Lesen und Schreiben eines größeren
+/// Abschnitts brauchen schon je fast so lange, und ein Plugin (E42) darf eine
+/// Zeitgrenze bis zu 60 Minuten (3600 s) nennen. 65 Minuten (3900 s) liegen
+/// über der höchsten Plugin-Zeitgrenze (3600 s) und der Frist einer Freigabe
+/// (`Freigaben.fristVorgabe`, 30 min) plus Puffer, damit die App oder die
+/// Freigabe zuerst abbrechen und sauber melden können.
+const clientZeitlimit = Duration(minutes: 65);
 
 // ---------------------------------------------------------------------------
 // Ein KI-Werkzeug
@@ -215,11 +216,16 @@ abstract class KiWerkzeug {
   Future<String?> austragen({String name = mcpName});
 
 
+  /// Ob der bestehende Eintrag noch auf dem alten, ungeschützten Kanal
+  /// (HTTP-Adresse/Kopf statt lokaler Brücke) liegt.
+  bool kanalVeraltet({String name = mcpName}) => false;
+
   /// Der Stand der Verbindung in Worten für den Dialog.
-  String verbindungText(Verbindung v) => switch (v) {
+  String verbindungText(Verbindung v, {bool kanalUmstellen = false}) => switch (v) {
         Verbindung.aktuell => 'aktuell',
         Verbindung.fehlt => 'nicht eingetragen',
-        Verbindung.veraltet => 'Eintrag muss auf den geschützten Kanal umgestellt werden',
+        Verbindung.veraltet =>
+          kanalUmstellen ? 'Eintrag muss auf den geschützten Kanal umgestellt werden' : 'Eintrag muss aktualisiert werden',
         Verbindung.unlesbar => 'Konfiguration nicht lesbar, wird neu eingetragen',
       };
 }
@@ -495,6 +501,20 @@ class ClaudeCode extends KiWerkzeug {
           '„Code" öffnen, danach „Nochmal prüfen".';
 
   @override
+  bool kanalVeraltet({String name = mcpName}) {
+    if (!konfiguration.existsSync()) return false;
+    try {
+      final d = jsonDecode(konfiguration.readAsStringSync());
+      final server = (d is Map) ? d['mcpServers'] : null;
+      final e = (server is Map) ? server[name] : null;
+      if (e is! Map) return false;
+      return e['type'] != 'stdio' || e.containsKey('url') || e.containsKey('headers');
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
   Verbindung verbindung({String name = mcpName}) {
     if (!konfiguration.existsSync()) return Verbindung.fehlt;
     try {
@@ -649,6 +669,18 @@ class CodexCli extends KiWerkzeug {
   bool get bedienbar => true;
   @override
   String? get hindernis => null;
+
+  @override
+  bool kanalVeraltet({String name = mcpName}) {
+    if (!konfiguration.existsSync()) return false;
+    try {
+      final block = tomlBlock(konfiguration.readAsStringSync(), name);
+      if (block == null) return false;
+      return _tomlWert(block, 'url') != null || RegExp(r'(?<![\w-])http_headers\b').hasMatch(block);
+    } catch (_) {
+      return false;
+    }
+  }
 
   @override
   Verbindung verbindung({String name = mcpName}) {
@@ -905,7 +937,7 @@ class LmStudio extends KiWerkzeug {
   String? get hindernis => null;
 
   @override
-  String verbindungText(Verbindung v) => switch (v) {
+  String verbindungText(Verbindung v, {bool kanalUmstellen = false}) => switch (v) {
         Verbindung.aktuell => 'eingetragen',
         Verbindung.fehlt => 'nicht eingetragen',
         Verbindung.veraltet => 'der Eintrag weicht ab, wird ersetzt',
@@ -1036,8 +1068,9 @@ String _neueId() {
 /// Felder bleiben stehen, und eine unlesbare Datei wird nie überschrieben.
 ///
 /// Antigravity bricht Werkzeugaufrufe ohne Angabe nach 180 Sekunden ab --
-/// kürzer als die 30-Minuten-Frist einer Freigabe (E4). Darum trägt die App
-/// `timeoutSeconds` mit [clientZeitlimit] (2100 s) ein.
+/// kürzer als die 30-Minuten-Frist einer Freigabe (E4) und kürzer als die
+/// höchste Zeitgrenze eines Plugins (60 min, E42). Darum trägt die App
+/// `timeoutSeconds` mit [clientZeitlimit] (3900 s) ein.
 class Antigravity extends KiWerkzeug {
   Antigravity(super.umgebung, {super.bruecke});
 
@@ -1151,7 +1184,7 @@ class Antigravity extends KiWerkzeug {
   String? get hindernis => null;
 
   @override
-  String verbindungText(Verbindung v) => switch (v) {
+  String verbindungText(Verbindung v, {bool kanalUmstellen = false}) => switch (v) {
         Verbindung.aktuell => 'aktuell',
         Verbindung.fehlt => 'nicht eingetragen',
         Verbindung.veraltet => 'der Eintrag weicht ab, wird ersetzt',
@@ -1716,6 +1749,7 @@ class Werkzeugstand {
     required this.skills,
     required this.stand,
     required this.entfernen,
+    this.kanalUmstellen = false,
   });
 
   final KiWerkzeug werkzeug;
@@ -1724,6 +1758,9 @@ class Werkzeugstand {
   final bool gewaehlt;
 
   final Verbindung verbindung;
+
+  /// Ob ein veralteter Eintrag noch auf dem alten, ungeschützten Kanal liegt.
+  final bool kanalUmstellen;
 
   /// Die Skills, die hier installiert sein sollen.
   final List<SkillPaket> skills;
@@ -1929,6 +1966,7 @@ Future<Einrichtungsstand> einrichtungPruefen({
         werkzeug: w,
         gewaehlt: gewaehlteWerkzeuge.contains(w.id),
         verbindung: w.verbindung(name: name),
+        kanalUmstellen: w.kanalVeraltet(name: name),
         skills: gewaehlteWerkzeuge.contains(w.id) ? [for (final s in gewollt) if (!fremdHier.contains(s.name)) s] : const [],
         stand: stand,
         entfernen: {

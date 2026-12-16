@@ -64,8 +64,8 @@
 // endet es dabei, bekommt es einen zweiten Versuch. Endet sein Programm
 // später unerwartet, startet die App es neu, nach jedem Absturz -- außer es
 // stürzt binnen der [LaufendePlugins.neustartFrist] (einer Minute) nach einem
-// solchen Neustart wieder ab: Dann gilt es bis zum nächsten Start der App als
-// ausgefallen. Ein Plugin, das gleich nach jedem Start wieder abstürzt,
+// solchen Neustart wieder ab: Dann gilt es als ausgefallen, bis die Lehrkraft
+// es im Dialog „Plugins“ manuell neu startet oder die App neu startet. Ein Plugin, das gleich nach jedem Start wieder abstürzt,
 // beschäftigte die App sonst in einer Schleife, und die KI schickte Aufruf um
 // Aufruf ins Leere; eines, das nur ab und zu abstürzt, bleibt nutzbar. Jeder
 // Neustart ist ein ganz neuer: neuer Port, neuer Schlüssel, und die
@@ -85,13 +85,16 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show Listenable;
+
 import '../mcp/werkzeugquelle.dart';
-import '../moodle/moodle_zugang.dart' show MoodleFehler;
+import '../moodle/moodle_zugang.dart' show MoodleFehler, MoodleZugang;
 import '../plattform/kindprozess.dart';
 import '../plattform/plattform.dart';
 import '../plattform/privater_ordner.dart' show PrivaterOrdnerFehler;
 import '../profil.dart';
 import '../protokoll.dart';
+import 'ablage.dart';
 import 'app_adresse.dart';
 import 'beschreibung.dart';
 import 'dialoge.dart';
@@ -103,6 +106,18 @@ import 'plugins.dart';
 import 'pruefsumme.dart';
 import 'schnittstelle.dart';
 import 'verbindung.dart';
+import 'zeitgrenze.dart';
+import 'zustand.dart';
+
+export 'verbindung.dart' show fensterGeoeffnetText, fensterNichtGeoeffnetText;
+
+/// Ergebnis einer von der Lehrkraft ausgelösten Plugin-Aktion (E42, #430).
+class PluginAktionErgebnis {
+  const PluginAktionErgebnis({required this.ok, this.text = ''});
+
+  final bool ok;
+  final String text;
+}
 
 /// Startet das Programm eines Plugins; die Vorgabe ist [prozessStarten].
 typedef ProzessStarter =
@@ -150,7 +165,7 @@ String _absturzText(PluginEintrag e) =>
 /// Was die KI von jedem Werkzeug eines ausgefallenen Plugins bekommt.
 String _ausfallText(PluginEintrag e) =>
     'Das Plugin „${e.anzeigename}“ ist ausgefallen. Seine Werkzeuge stehen erst '
-    'wieder zur Verfügung, wenn moocp neu gestartet wird.';
+    'wieder zur Verfügung, wenn es in den Einstellungen unter „Plugins“ oder moocp neu gestartet wird.';
 
 /// Was die KI bekommt, wenn die Datenschutzsperre die Antwort eines Plugins
 /// angehalten hat: ein fester Text mit Plugin und Werkzeug, nie das Wort und
@@ -187,13 +202,23 @@ class LaufendePlugins implements WerkzeugQuelle {
     this.starter = _prozessStarten,
     this.startfrist = const Duration(seconds: 20),
     this.neustartFrist = const Duration(minutes: 1),
+    this.beendenFrist = const Duration(seconds: 3),
     this.entwicklungsIntervall = const Duration(seconds: 3),
     this.entwicklungsFrist = const Duration(seconds: 2),
     this.dialoge,
     this.downloads,
-  }) {
+    this.ablage,
+    Iterable<({Profil profil, AufrufKontext kontext})> Function()? profile,
+    DateTime Function()? jetzt,
+    Zeitgeber? timer,
+  }) : _profileQuelle = profile,
+       _jetzt = jetzt ?? DateTime.now,
+       _timer = timer ?? Timer.new {
     for (final f in downloads?.pfadformen ?? const <String>{}) {
       pruefung.pfadSperren(f);
+    }
+    for (final f in ablage?.pfadformen ?? const <String>{}) {
+      pruefung.pfadSperren(f, herkunft: Herkunft.datenOrdner);
     }
   }
 
@@ -205,10 +230,33 @@ class LaufendePlugins implements WerkzeugQuelle {
   /// (Tests): Dann gibt es keinen solchen Download.
   final PluginDownloads? downloads;
 
+  /// Die Ablage für Plugins (Datenordner, Einstellungen, Geheimnisse, E42);
+  /// der Pfad der Datenordner steht wie [downloads] in der [pruefung].
+  final PluginAblage? ablage;
+
   /// Die Namen und Pfade der Datenschutzprüfung, je Plugin, für die ganze App:
   /// geteilt mit der Adresse der App, an der ein Plugin Namen nennt, und mit
   /// einem angehängten Entwicklungs-Plugin. Nur im Arbeitsspeicher.
   final pruefung = Datenschutzpruefung();
+
+  /// Die gemeldeten Zustände der Plugins (zustand.dart), geteilt mit der
+  /// Adresse der App und der Oberfläche.
+  final zustaende = PluginZustaende();
+
+  /// Benachrichtigt die Oberfläche bei Änderungen an Zustand, Absturz oder
+  /// Neustart eines Plugins.
+  Listenable get aenderungen => zustaende;
+
+  /// Der aktuelle Zustand von [e] (App-seitig gesetzt oder vom laufenden
+  /// Plugin über `/v1/zustand` gemeldet); null ohne Meldung.
+  PluginZustandsmeldung? zustand(PluginEintrag e) => zustaende.fuer(e);
+
+  /// Setzt einen Zustand von App-Seite für [e] (z. B. `problem` bei ungültigen
+  /// Verknüpfungen im Plugin-Ordner).
+  void zustandSetzen(PluginEintrag e, PluginZustandsmeldung meldung) => zustaende.appSetzen(e.ordner, meldung);
+
+  /// Entfernt einen von App-Seite gesetzten Zustand für [e].
+  void zustandEntfernen(PluginEintrag e) => zustaende.appEntfernen(e.ordner);
 
   /// Die Dialoge der Plugins, die die Oberfläche zeigt (dialoge.dart); null,
   /// wenn niemand sie zeigt (Tests): Dann lehnt die Adresse der App jeden
@@ -228,6 +276,13 @@ class LaufendePlugins implements WerkzeugQuelle {
   /// jeder Absturz es neu. Einstellbar nur für Tests.
   final Duration neustartFrist;
 
+  /// Frist nach `notifications/moocp/ende` und dem Schließen der Standardeingabe,
+  /// bis moocp ein weiterlaufendes Plugin hart beendet (Vorgabe 3 Sekunden, E42).
+  final Duration beendenFrist;
+
+  final DateTime Function() _jetzt;
+  final Zeitgeber _timer;
+
   /// Für ein Entwicklungs-Plugin: wie oft die App nachsieht, ob die
   /// Verbindung steht, und wie lange ein Versuch dauern darf
   /// ([AngehaengtesPlugin]).
@@ -235,6 +290,146 @@ class LaufendePlugins implements WerkzeugQuelle {
   final Duration entwicklungsFrist;
 
   Plugins? _plugins;
+
+  /// Liefert die aktuellen Instanzprofile samt [AufrufKontext] für `/v1/profile`
+  /// und Plugin-Sitzungen (`/v1/sitzung/beginnen`).
+  Iterable<({Profil profil, AufrufKontext kontext})> Function()? _profileQuelle;
+
+  /// Verbindet die Quelle der Instanzprofile (etwa aus dem Hauptfenster, das
+  /// Profile hinzufügen und entfernen kann).
+  void profileSetzen(Iterable<({Profil profil, AufrufKontext kontext})> Function() quelle) {
+    _profileQuelle = quelle;
+  }
+
+  /// Beendet jede laufende Plugin-Sitzung, deren Profil fehlt, nicht mehr
+  /// angemeldet ist oder in dem das Plugin ausgeschaltet wurde, und meldet
+  /// betroffenen laufenden Plugins `notifications/moocp/profil` (`ausgeschaltet`).
+  void sitzungenAbgleichen() {
+    _offen?.sitzungenAbgleichen();
+    final quelle = _profileQuelle;
+    final nachKennung = quelle == null
+        ? const <String, Profil>{}
+        : {for (final p in quelle()) p.profil.kennung: p.profil};
+    for (final l in _laufend.values.toList()) {
+      final ordner = l.eintrag.ordner;
+      final vorher = _aktiveProfileJePlugin[ordner] ?? const <String>{};
+      final jetztAktiv = _plugins?.stand(l.eintrag).profile ?? const <String>{};
+      for (final kennung in vorher) {
+        if (!jetztAktiv.contains(kennung)) {
+          final profil = nachKennung[kennung];
+          if (profil != null) {
+            unawaited(l.verbindung.profilMelden(profil.mcpName, PluginProfilZustand.ausgeschaltet));
+          }
+        }
+      }
+      _aktiveProfileJePlugin[ordner] = Set<String>.from(jetztAktiv);
+    }
+  }
+
+  /// Meldet jedem in [profil] eingeschalteten laufenden Plugin, dass sich
+  /// [profil] angemeldet hat (`notifications/moocp/profil`, `angemeldet`, E42).
+  Future<void> profilAngemeldet(Profil profil) =>
+      _profilMeldenAn(profil.mcpName, PluginProfilZustand.angemeldet, [
+        for (final l in _laufend.values)
+          if (_aktiv(l.eintrag, profil)) l,
+      ]);
+
+  /// Beendet alle laufenden Plugin-Sitzungen und Aktionen von [profil] und
+  /// meldet jedem in [profil] eingeschalteten laufenden Plugin
+  /// `notifications/moocp/profil` (`abgemeldet`).
+  Future<void> profilAbgemeldet(Profil profil) async {
+    _offen?.sitzungenFuerProfilBeenden(profil.kennung);
+    await _profilMeldenAn(profil.mcpName, PluginProfilZustand.abgemeldet, [
+      for (final l in _laufend.values)
+        if (_aktiv(l.eintrag, profil)) l,
+    ]);
+  }
+
+  /// Bindet die An- und Abmelde-Hörer von [moodle] an [profilAngemeldet] und
+  /// [profilAbgemeldet] und merkt sich den zuletzt gemeldeten Zustand:
+  /// `abgemeldet` geht nur hinaus, wenn zuvor `angemeldet` gemeldet war (nicht
+  /// nach stillschweigendem Abmelden bei frischem SSO-Start oder fehlgeschlagener
+  /// Anmeldung). Gibt eine Funktion zum Lösen beider Hörer zurück.
+  void Function() profilAnmeldungBinden(Profil Function() profil, MoodleZugang moodle) {
+    var gemeldetAngemeldet = moodle.anmeldungBesteht;
+    void an() {
+      gemeldetAngemeldet = true;
+      unawaited(profilAngemeldet(profil()));
+    }
+    void ab() {
+      if (!gemeldetAngemeldet) return;
+      gemeldetAngemeldet = false;
+      unawaited(profilAbgemeldet(profil()));
+    }
+    moodle.anmeldeHoererHinzufuegen(an);
+    moodle.abmeldeHoererHinzufuegen(ab);
+    return () {
+      moodle.anmeldeHoererEntfernen(an);
+      moodle.abmeldeHoererEntfernen(ab);
+    };
+  }
+
+  /// Beendet alle laufenden Plugin-Sitzungen des entfernten Profils und meldet
+  /// jedem laufenden Plugin, das vor dem Entfernen in diesem Profil eingeschaltet
+  /// war, `notifications/moocp/profil` (`entfernt`).
+  Future<void> profilEntfernt(String profilKennung, {String? mcpName}) async {
+    final name = mcpName ?? _profilMcpName(profilKennung);
+    final betroffen = [
+      for (final l in _laufend.values)
+        if (_aktiveProfileJePlugin[l.eintrag.ordner]?.contains(profilKennung) == true) l,
+    ];
+    _offen?.sitzungenFuerProfilBeenden(profilKennung);
+    for (final s in _aktiveProfileJePlugin.values) {
+      s.remove(profilKennung);
+    }
+    if (name != null) await _profilMeldenAn(name, PluginProfilZustand.entfernt, betroffen);
+  }
+
+  String? _profilMcpName(String profilKennung) {
+    final quelle = _profileQuelle;
+    if (quelle == null) return null;
+    for (final (:profil, kontext: _) in quelle()) {
+      if (profil.kennung == profilKennung) return profil.mcpName;
+    }
+    return null;
+  }
+
+  Future<void> _profilMeldenAn(String mcpName, PluginProfilZustand zustand, List<_Laufend> ziele) async {
+    await Future.wait([
+      if (_angehaengt case final a?) a.profilMelden(mcpName, zustand),
+      for (final l in ziele) l.verbindung.profilMelden(mcpName, zustand),
+    ]);
+  }
+
+  /// Merkt sich die Profile, in denen [e] aktuell eingeschaltet ist, um beim
+  /// Ausschalten gezielt `notifications/moocp/profil` (`ausgeschaltet`) zu senden.
+  final _aktiveProfileJePlugin = <String, Set<String>>{};
+
+  void _aktiveProfileMerken(PluginEintrag e) {
+    final stand = _plugins?.stand(e);
+    _aktiveProfileJePlugin[e.ordner] = stand == null ? <String>{} : Set<String>.from(stand.profile);
+  }
+
+  bool _aktivNachKurzname(String kurzname, Profil profil) {
+    if (_angehaengt?.plugin.kurzname == kurzname) return true;
+    final plugins = _plugins;
+    if (plugins == null) return false;
+    final e = plugins.eintraege.where((x) => x.beschreibung?.kurzname == kurzname).firstOrNull;
+    return e != null && _aktiv(e, profil);
+  }
+
+  List<PluginProfil> _pluginProfile() {
+    final quelle = _profileQuelle;
+    if (quelle == null) return const [];
+    return [
+      for (final (:profil, :kontext) in quelle())
+        PluginProfil(
+          profil: profil,
+          kontext: kontext,
+          aktiv: (kurzname) => _aktivNachKurzname(kurzname, profil),
+        ),
+    ];
+  }
 
   /// Das angehängte Entwicklungs-Plugin; null ohne `--plugin-entwicklung` oder
   /// wenn die Lehrkraft es abgelehnt hat.
@@ -281,6 +476,10 @@ class LaufendePlugins implements WerkzeugQuelle {
         dialoge: dialoge,
         pruefung: pruefung,
         downloads: downloads,
+        ablage: ablage,
+        profile: _pluginProfile,
+        jetzt: _jetzt,
+        zustaende: zustaende,
       ).then((a) => _offen = a);
 
   /// Die Adresse der App für Plugins; null, solange kein Plugin gestartet
@@ -297,8 +496,9 @@ class LaufendePlugins implements WerkzeugQuelle {
   /// Ob das Plugin nach einem Absturz gerade neu startet.
   bool startetNeu(PluginEintrag e) => _neustart.containsKey(e.ordner);
 
-  /// Ob das Plugin ausgefallen ist: Es läuft bis zum nächsten Start der App
-  /// nicht mehr; der Grund steht in [startfehler].
+  /// Ob das Plugin ausgefallen ist: Es läuft erst wieder nach manuellem
+  /// Neustart im Dialog „Plugins“ ([neustarten]) oder nach einem Neustart der
+  /// App; der Grund steht in [startfehler].
   bool ausgefallen(PluginEintrag e) => _ausgefallen.containsKey(e.ordner);
 
   /// Die Namen der ausgefallenen Plugins, für die Titelzeile. Jeder Ausfall
@@ -357,12 +557,26 @@ class LaufendePlugins implements WerkzeugQuelle {
   /// ([Plugins.werkzeugeAufraeumen]). Aufgeräumt wird hier und nicht beim
   /// Suchen, weil erst jetzt feststeht, wem die Lehrkraft zugestimmt hat.
   Future<void> starten(Plugins plugins, {required Set<String> eingebaut}) async {
+    _plugins?.aenderungsHoererEntfernen(sitzungenAbgleichen);
     _plugins = plugins;
+    plugins.beiAenderung(sitzungenAbgleichen);
     _eingebaut = eingebaut;
     await plugins.werkzeugeAufraeumen();
     for (final stand in plugins.staende) {
       if (_beendet) return;
       final e = stand.eintrag;
+      if (e.verknuepfungsFehler && e.fehler != null) {
+        zustandSetzen(e, PluginZustandsmeldung(art: PluginZustandsart.problem, text: e.fehler!));
+        continue;
+      }
+      if (stand.zustand == PluginZustand.offen && plugins.verknuepfungenSeitZustimmungGeaendert(e)) {
+        const grund =
+            'Eine Verknüpfung im Plugin-Ordner hat ein anderes Ziel als bei der Zustimmung; '
+            'das Plugin startet nicht, bis Sie erneut zustimmen.';
+        zustandSetzen(e, const PluginZustandsmeldung(art: PluginZustandsart.problem, text: grund));
+        _protokoll.eintrag(Art.fehler, 'Plugin „${e.anzeigename}“ nicht gestartet: $grund');
+        continue;
+      }
       if (stand.zustand != PluginZustand.zugestimmt || _bekannt(e.ordner)) continue;
       if (_angehaengt case final a? when a.plugin.kurzname == e.beschreibung!.kurzname) {
         const grund = 'In diesem Lauf ist ein Entwicklungs-Plugin mit demselben Kurznamen angehängt.';
@@ -421,13 +635,18 @@ class LaufendePlugins implements WerkzeugQuelle {
     final String summe;
     try {
       summe = await pluginPruefsumme(Directory(e.pfad));
+    } on PluginVerknuepfungsFehler catch (f) {
+      zustandSetzen(e, PluginZustandsmeldung(art: PluginZustandsart.problem, text: f.grund));
+      rethrow;
     } on FileSystemException catch (x) {
       throw PluginFehler('Die Dateien des Plugins lassen sich nicht lesen (${x.runtimeType}).');
     }
     if (summe != e.pruefsumme) {
-      throw const PluginFehler(
-        'Die Dateien des Plugins haben sich seit der Zustimmung geändert; moocp fragt beim nächsten Start neu.',
-      );
+      const grund =
+          'Die Dateien oder Verknüpfungen des Plugins haben sich seit der Zustimmung geändert; '
+          'moocp fragt beim nächsten Start neu.';
+      zustandSetzen(e, const PluginZustandsmeldung(art: PluginZustandsart.problem, text: grund));
+      throw const PluginFehler(grund);
     }
     if (_beendet) throw const PluginFehler('moocp wurde während des Starts beendet.');
     final AppAdresse adresse;
@@ -440,7 +659,13 @@ class LaufendePlugins implements WerkzeugQuelle {
     final schluessel = _schluessel();
     // Mit dem Schlüssel dieses Starts meldet sich das Plugin an der Adresse
     // der App an; der Schlüssel eines früheren Starts gilt dort nicht mehr.
-    adresse.pluginAnmelden(b.kurzname, e.anzeigename, schluessel, zusatzadressen: b.zusatzadressen);
+    adresse.pluginAnmelden(
+      b.kurzname,
+      e.anzeigename,
+      schluessel,
+      zusatzadressen: b.zusatzadressen,
+      hatWegZurKi: b.hatWegZurKi,
+    );
     final Process prozess;
     try {
       prozess = await starter(
@@ -468,6 +693,9 @@ class LaufendePlugins implements WerkzeugQuelle {
         frist: startfrist,
         weiter: () => lebt && !_beendet,
         adresse: adresse.adresse,
+        aktionen: b.aktionen,
+        pluginName: e.anzeigename,
+        werkzeugeErlaubt: b.werkzeuge,
       );
       if (_beendet) {
         await verbindung.schliessen();
@@ -476,7 +704,7 @@ class LaufendePlugins implements WerkzeugQuelle {
       return _Laufend(e, prozess, verbindung, beendet, schluessel);
     } catch (_) {
       adresse.pluginAbmelden(b.kurzname, schluessel);
-      await _prozessBeenden(prozess, beendet);
+      await _prozessBeenden(prozess, beendet, frist: beendenFrist);
       rethrow;
     } finally {
       _imStart.remove(prozess);
@@ -512,7 +740,10 @@ class LaufendePlugins implements WerkzeugQuelle {
   /// Programm unerwartet endet.
   void _einsetzen(_Laufend l) {
     _laufend[l.eintrag.ordner] = l;
+    _aktiveProfileMerken(l.eintrag);
     _fehler.remove(l.eintrag.ordner);
+    zustaende.appEntfernen(l.eintrag.ordner);
+    zustaende.benachrichtigen();
     unawaited(l.beendet.then((code) => _abgestuerzt(l, code)));
   }
 
@@ -522,6 +753,7 @@ class LaufendePlugins implements WerkzeugQuelle {
     final e = l.eintrag;
     if (_beendet || !identical(_laufend[e.ordner], l)) return;
     _laufend.remove(e.ordner);
+    _aktiveProfileJePlugin.remove(e.ordner);
     l.abgestuerzt.complete();
     _offen?.pluginAbmelden(e.beschreibung!.kurzname, l.schluessel);
     unawaited(l.verbindung.schliessen());
@@ -537,6 +769,28 @@ class LaufendePlugins implements WerkzeugQuelle {
       return;
     }
     _neustart[e.ordner] = (eintrag: e, werkzeuge: werkzeuge, fertig: _neustarten(e, werkzeuge));
+    zustaende.benachrichtigen();
+  }
+
+  /// Startet ein ausgefallenes Plugin auf Wunsch der Lehrkraft neu (Knopf
+  /// „Neu starten“ im Dialog „Plugins“). Nach dem Neustart gelten ein neuer
+  /// Port, ein neuer Schlüssel und wieder die Regel für wiederholte Abstürze
+  /// ([neustartFrist]). Gibt zurück, ob das Plugin danach läuft.
+  Future<bool> neustarten(PluginEintrag e) async {
+    if (_beendet) return false;
+    if (_laufend.containsKey(e.ordner)) return true;
+    if (_neustart[e.ordner] case final laufend?) {
+      await laufend.fertig;
+      return laeuft(e);
+    }
+    final vorher = _ausgefallen.remove(e.ordner)?.werkzeuge ?? const <WerkzeugBeschreibung>[];
+    _fehler.remove(e.ordner);
+    _seitNeustart.remove(e.ordner);
+    final fertig = _neustarten(e, vorher);
+    _neustart[e.ordner] = (eintrag: e, werkzeuge: vorher, fertig: fertig);
+    zustaende.benachrichtigen();
+    await fertig;
+    return laeuft(e);
   }
 
   /// Der Neustart nach einem Absturz. Liefert das Plugin danach andere
@@ -590,8 +844,9 @@ class LaufendePlugins implements WerkzeugQuelle {
     _fehler[e.ordner] = grund;
     _protokoll.eintrag(
       Art.fehler,
-      'Plugin ${_name(e)} ausgefallen: $grund Es läuft erst nach einem Neustart von moocp wieder.',
+      'Plugin ${_name(e)} ausgefallen: $grund Es lässt sich in den Einstellungen unter „Plugins“ neu starten.',
     );
+    zustaende.benachrichtigen();
   }
 
   /// Die Werkzeuge der Plugins, die in [profil] eingeschaltet sind, ohne
@@ -659,7 +914,23 @@ class LaufendePlugins implements WerkzeugQuelle {
     final angehaengt = _angehaengt;
     if (angehaengt != null && angehaengt.werkzeuge.any((w) => w.name == aufruf.name)) {
       final pl = angehaengt.plugin;
-      return _mitToken(pl.kurzname, pl.name, aufruf, () => angehaengt.aufrufen(aufruf));
+      final grenze = angehaengt.zeitgrenzeFuer(aufruf.name);
+      if (angehaengt.istFensterAktion(aufruf.name)) {
+        return _mitTokenOhnePluginAntwort(
+          pl.kurzname,
+          pl.name,
+          aufruf,
+          zeitgrenze: grenze,
+          f: (abbruch) => angehaengt.aufrufen(aufruf, abbruch: abbruch),
+        );
+      }
+      return _mitToken(
+        pl.kurzname,
+        pl.name,
+        aufruf,
+        zeitgrenze: grenze,
+        f: (abbruch) => angehaengt.aufrufen(aufruf, abbruch: abbruch),
+      );
     }
     while (true) {
       final e = _besitzer(aufruf.name);
@@ -683,8 +954,262 @@ class LaufendePlugins implements WerkzeugQuelle {
       }
       final l = _laufend[e.ordner];
       if (l == null) throw MoodleFehler(_ausfallText(e));
-      return _mitToken(e.beschreibung!.kurzname, e.anzeigename, aufruf, () => _aufrufenBei(l, aufruf));
+      final grenze = l.verbindung.zeitgrenzeFuer(aufruf.name);
+      final aktion = l.verbindung.kiAktionen[aufruf.name];
+      if (aktion != null && aktion.istFenster) {
+        return _mitTokenOhnePluginAntwort(
+          e.beschreibung!.kurzname,
+          e.anzeigename,
+          aufruf,
+          zeitgrenze: grenze,
+          f: (abbruch) => _fensterFuerKi(l, aufruf, abbruch),
+        );
+      }
+      if (aktion != null) {
+        return _mitToken(
+          e.beschreibung!.kurzname,
+          e.anzeigename,
+          aufruf,
+          zeitgrenze: grenze,
+          f: (abbruch) => _aktionFuerKi(l, aktion, aufruf, abbruch),
+        );
+      }
+      return _mitToken(
+        e.beschreibung!.kurzname,
+        e.anzeigename,
+        aufruf,
+        zeitgrenze: grenze,
+        f: (abbruch) => _aufrufenBei(l, aufruf, abbruch),
+      );
     }
+  }
+
+  /// Löst eine benannte Aktion eines laufenden Plugins im Auftrag der Lehrkraft
+  /// aus (Klick in „Plugins“, Kontext „Aktion“, E42). Nichts davon geht an die
+  /// KI; das Aktions-Token gilt bis zum Ende der Aktion.
+  Future<PluginAktionErgebnis> aktionAusfuehren(
+    PluginEintrag e,
+    String kennung, {
+    required Profil profil,
+    AufrufKontext? kontext,
+  }) async {
+    final b = e.beschreibung;
+    if (b == null) {
+      return const PluginAktionErgebnis(ok: false, text: 'Das Plugin ist nicht geladen.');
+    }
+    final aktion = b.aktionen.where((a) => a.kennung == kennung).firstOrNull;
+    if (aktion == null) {
+      return const PluginAktionErgebnis(ok: false, text: 'Das Plugin kennt diese Aktion nicht.');
+    }
+    final l = _laufend[e.ordner];
+    if (l == null) {
+      return PluginAktionErgebnis(ok: false, text: 'Das Plugin „${e.anzeigename}“ läuft nicht.');
+    }
+    if (!_aktiv(e, profil)) {
+      return PluginAktionErgebnis(
+        ok: false,
+        text: 'Das Plugin „${e.anzeigename}“ ist im Profil „${profil.name}“ ausgeschaltet.',
+      );
+    }
+    final aufrufKontext = kontext ?? _kontextFuerProfil(profil.kennung);
+    final token = aufrufToken();
+    final grenze = Duration(seconds: aktion.wirksameZeitgrenze);
+    final zeitAbbruch = Completer<void>();
+    AngemeldeterAufruf? angemeldet;
+    final uhr = AufrufUhr(
+      frist: grenze,
+      beiAblauf: () {
+        if (!zeitAbbruch.isCompleted) zeitAbbruch.complete();
+        angemeldet?.ende();
+      },
+      jetzt: _jetzt,
+      timer: _timer,
+    );
+    angemeldet = aufrufKontext == null
+        ? null
+        : _offen?.aktionAnmelden(
+            b.kurzname,
+            token: token,
+            profil: profil,
+            kontext: aufrufKontext,
+            abbruch: l.abgestuerzt.future,
+            uhr: uhr,
+          );
+    final wirksamerAbbruch = Future.any<void>([
+      angemeldet?.endeFuture ?? Completer<void>().future,
+      zeitAbbruch.future,
+    ]);
+    try {
+      final antwort = await _aktionBei(
+        l,
+        aktion.kennung,
+        profil: profil,
+        token: token,
+        abbruch: wirksamerAbbruch,
+      );
+      uhr.stoppen();
+      if (antwort.isError) {
+        _protokoll.eintrag(Art.fehler, 'Plugin ${l.name}: Aktion „${aktion.kennung}“ fehlgeschlagen');
+        return PluginAktionErgebnis(
+          ok: false,
+          text: antwort.text.isEmpty ? 'Die Aktion konnte nicht ausgeführt werden.' : antwort.text,
+        );
+      }
+      _protokoll.eintrag(Art.info, 'Plugin ${l.name}: Aktion „${aktion.kennung}“ ausgeführt');
+      return PluginAktionErgebnis(ok: true, text: antwort.text);
+    } on MoodleFehler catch (x) {
+      if (uhr.abgelaufen) return _aktionZeitgrenzeErgebnis(l, aktion, grenze);
+      _protokoll.eintrag(Art.fehler, 'Plugin ${l.name}: Aktion „${aktion.kennung}“ fehlgeschlagen');
+      return PluginAktionErgebnis(ok: false, text: x.meldung);
+    } catch (x) {
+      if (uhr.abgelaufen) return _aktionZeitgrenzeErgebnis(l, aktion, grenze);
+      _protokoll.eintrag(Art.fehler, 'Plugin ${l.name}: Aktion „${aktion.kennung}“ fehlgeschlagen (${x.runtimeType})');
+      return const PluginAktionErgebnis(ok: false, text: 'Die Aktion konnte nicht ausgeführt werden.');
+    } finally {
+      uhr.stoppen();
+      angemeldet?.ende();
+    }
+  }
+
+  PluginAktionErgebnis _aktionZeitgrenzeErgebnis(_Laufend l, PluginAktion aktion, Duration grenze) {
+    _protokoll.eintrag(
+      Art.fehler,
+      'Plugin ${l.name}: Aktion „${aktion.kennung}“ nach Zeitgrenze (${zeitgrenzeFristText(grenze)}) abgebrochen',
+    );
+    return PluginAktionErgebnis(
+      ok: false,
+      text: aktionZeitgrenzeAbgelaufenText(l.eintrag.anzeigename, aktion.text, grenze),
+    );
+  }
+
+  MoodleFehler _zeitgrenzeFehler(
+    WerkzeugAufruf aufruf,
+    String plugin,
+    Duration zeitgrenze,
+    AngemeldeterAufruf? angemeldet, {
+    bool? warnungGesendet,
+  }) {
+    (aufruf.kontext?.protokoll ?? _protokoll).eintrag(
+      Art.fehler,
+      'Plugin „$plugin“, Werkzeug ${aufruf.name}: Zeitgrenze (${zeitgrenzeFristText(zeitgrenze)}) überschritten, Aufruf abgebrochen',
+    );
+    final text = zeitgrenzeAbgelaufenText(plugin, aufruf.name, zeitgrenze);
+    return MoodleFehler(
+      _hatKennzeichnung(angemeldet, warnungGesendet: warnungGesendet)
+          ? _gekennzeichnet(plugin, angemeldet, text, warnungGesendet: warnungGesendet)
+          : text,
+    );
+  }
+
+  AufrufKontext? _kontextFuerProfil(String profilKennung) {
+    final quelle = _profileQuelle;
+    if (quelle == null) return null;
+    for (final (:profil, :kontext) in quelle()) {
+      if (profil.kennung == profilKennung) return kontext;
+    }
+    return null;
+  }
+
+  bool _hatKennzeichnung(AngemeldeterAufruf? angemeldet, {bool? warnungGesendet}) =>
+      (angemeldet?.zusatzSchreibvorgaenge ?? 0) > 0 ||
+      (angemeldet?.testDialogantworten ?? 0) > 0 ||
+      warnungGesendet != null;
+
+  String _gekennzeichnet(
+    String plugin,
+    AngemeldeterAufruf? angemeldet,
+    String text, {
+    bool? warnungGesendet,
+  }) {
+    final n = angemeldet?.zusatzSchreibvorgaenge ?? 0;
+    final d = angemeldet?.testDialogantworten ?? 0;
+    return [
+      if (n > 0)
+        zusatzKennzeichnung(
+          plugin,
+          n,
+          automatisch: angemeldet!.zusatzTestSchreibvorgaenge,
+          ohneFrage: angemeldet.zusatzOhneFrageSchreibvorgaenge,
+        ),
+      if (d > 0) testantwortenKennzeichnung(plugin, d),
+      if (warnungGesendet != null) datenschutzAutomatischKennzeichnung(plugin, gesendet: warnungGesendet),
+      text,
+    ].join('\n\n');
+  }
+
+  /// Wie [_mitToken], aber für `fenster`: Kein Text des Plugins erreicht die
+  /// KI, daher entfällt die Datenschutzprüfung auf die Antwort, und
+  /// `/v1/arbeitsordner` ist gesperrt. Feste Kennzeichnungen (Schreibvorgänge
+  /// über Zusatzadressen, Testdialogantworten) gelten wie sonst, auch im
+  /// Fehlerfall.
+  Future<String> _mitTokenOhnePluginAntwort(
+    String kurzname,
+    String plugin,
+    WerkzeugAufruf aufruf, {
+    required Duration zeitgrenze,
+    required Future<String> Function(Future<void> abbruch) f,
+  }) async {
+    final zeitAbbruch = Completer<void>();
+    AngemeldeterAufruf? angemeldet;
+    final uhr = AufrufUhr(
+      frist: zeitgrenze,
+      beiAblauf: () {
+        if (!zeitAbbruch.isCompleted) zeitAbbruch.complete();
+        angemeldet?.ende();
+      },
+      jetzt: _jetzt,
+      timer: _timer,
+    );
+    angemeldet = _offen?.aufrufAnmelden(kurzname, aufruf, arbeitsordnerErlaubt: false, uhr: uhr);
+    final wirksamerAbbruch = Future.any<void>([aufruf.abbruch, zeitAbbruch.future]);
+    try {
+      final text = await f(wirksamerAbbruch);
+      uhr.stoppen();
+      return _hatKennzeichnung(angemeldet) ? _gekennzeichnet(plugin, angemeldet, text) : text;
+    } on MoodleFehler catch (x) {
+      if (uhr.abgelaufen) throw _zeitgrenzeFehler(aufruf, plugin, zeitgrenze, angemeldet);
+      if (!_hatKennzeichnung(angemeldet)) rethrow;
+      throw MoodleFehler(_gekennzeichnet(plugin, angemeldet, x.meldung));
+    } catch (_) {
+      if (uhr.abgelaufen) throw _zeitgrenzeFehler(aufruf, plugin, zeitgrenze, angemeldet);
+      rethrow;
+    } finally {
+      uhr.stoppen();
+      angemeldet?.ende();
+    }
+  }
+
+  Future<String> _fensterFuerKi(_Laufend l, WerkzeugAufruf aufruf, Future<void> abbruch) async {
+    final plugin = l.eintrag.anzeigename;
+    try {
+      final antwort = await _aktionBei(
+        l,
+        'fenster',
+        profil: aufruf.profil,
+        token: aufruf.token,
+        abbruch: abbruch,
+      );
+      if (antwort.isError) throw MoodleFehler(fensterNichtGeoeffnetText(plugin));
+      return fensterGeoeffnetText(plugin);
+    } on MoodleFehler {
+      rethrow;
+    } catch (_) {
+      throw MoodleFehler(fensterNichtGeoeffnetText(plugin));
+    }
+  }
+
+  Future<String> _aktionFuerKi(_Laufend l, PluginAktion aktion, WerkzeugAufruf aufruf, Future<void> abbruch) async {
+    final antwort = await _aktionBei(
+      l,
+      aktion.kennung,
+      profil: aufruf.profil,
+      token: aufruf.token,
+      abbruch: abbruch,
+    );
+    if (antwort.isError) {
+      throw PluginErgebnisFehler(antwort.text.isEmpty ? 'Das Plugin meldet einen Fehler.' : antwort.text);
+    }
+    return antwort.text.isEmpty ? 'Die Aktion „${aktion.text}“ wurde ausgeführt.' : antwort.text;
   }
 
   /// Der Aufruf mit seinem Token an der Adresse der App, und was zurückkommt,
@@ -694,10 +1219,23 @@ class LaufendePlugins implements WerkzeugQuelle {
   Future<String> _mitToken(
     String kurzname,
     String plugin,
-    WerkzeugAufruf aufruf,
-    Future<String> Function() f,
-  ) async {
-    final angemeldet = _offen?.aufrufAnmelden(kurzname, aufruf);
+    WerkzeugAufruf aufruf, {
+    required Duration zeitgrenze,
+    required Future<String> Function(Future<void> abbruch) f,
+  }) async {
+    final zeitAbbruch = Completer<void>();
+    AngemeldeterAufruf? angemeldet;
+    final uhr = AufrufUhr(
+      frist: zeitgrenze,
+      beiAblauf: () {
+        if (!zeitAbbruch.isCompleted) zeitAbbruch.complete();
+        angemeldet?.ende();
+      },
+      jetzt: _jetzt,
+      timer: _timer,
+    );
+    angemeldet = _offen?.aufrufAnmelden(kurzname, aufruf, uhr: uhr);
+    final wirksamerAbbruch = Future.any<void>([aufruf.abbruch, zeitAbbruch.future]);
     // Hat das Plugin in diesem Aufruf über eine Zusatzadresse geschrieben,
     // steht das vor allem, was die KI daraus bekommt, auch vor einem Fehler
     // und einer gesperrten Antwort (moodle_schreiben.dart). Der Satz kommt
@@ -707,39 +1245,40 @@ class LaufendePlugins implements WerkzeugQuelle {
     // Ebenso, wenn nicht die Lehrkraft die Datenschutzwarnung zu dieser
     // Antwort beantwortet hat ([DatenschutzAusgang.automatisch]).
     bool? warnungGesendet;
-    bool kennzeichnen() =>
-        (angemeldet?.zusatzSchreibvorgaenge ?? 0) > 0 ||
-        (angemeldet?.testDialogantworten ?? 0) > 0 ||
-        warnungGesendet != null;
-    String gekennzeichnet(String text) {
-      final n = angemeldet?.zusatzSchreibvorgaenge ?? 0;
-      final d = angemeldet?.testDialogantworten ?? 0;
-      final w = warnungGesendet;
-      return [
-        if (n > 0) zusatzKennzeichnung(plugin, n, automatisch: angemeldet!.zusatzTestSchreibvorgaenge),
-        if (d > 0) testantwortenKennzeichnung(plugin, d),
-        if (w != null) datenschutzAutomatischKennzeichnung(plugin, gesendet: w),
-        text,
-      ].join('\n\n');
-    }
+    bool kennzeichnen() => _hatKennzeichnung(angemeldet, warnungGesendet: warnungGesendet);
+    String gekennzeichnet(String text) =>
+        _gekennzeichnet(plugin, angemeldet, text, warnungGesendet: warnungGesendet);
 
     try {
       final String text;
       try {
-        text = await f();
+        text = await f(wirksamerAbbruch);
+        uhr.stoppen();
       } on PluginErgebnisFehler catch (x) {
-        await _pruefen(kurzname, plugin, aufruf, x.meldung, gekennzeichnet, (g) => warnungGesendet = g);
-        if (!kennzeichnen()) rethrow;
-        throw PluginErgebnisFehler(gekennzeichnet(x.meldung));
+        uhr.stoppen();
+        final bereinigt = ablage?.geheimnisseEntfernen(kurzname, x.meldung) ?? x.meldung;
+        await _pruefen(kurzname, plugin, aufruf, bereinigt, gekennzeichnet, (g) => warnungGesendet = g);
+        if (bereinigt == x.meldung && !kennzeichnen()) rethrow;
+        throw PluginErgebnisFehler(gekennzeichnet(bereinigt));
       } on MoodleFehler catch (x) {
+        if (uhr.abgelaufen) {
+          throw _zeitgrenzeFehler(aufruf, plugin, zeitgrenze, angemeldet, warnungGesendet: warnungGesendet);
+        }
         // Ein Ausfall des Plugins während des Aufrufs: Was moocp dazu sagt,
         // trägt keinen Text des Plugins.
         if (!kennzeichnen()) rethrow;
         throw MoodleFehler(gekennzeichnet(x.meldung));
+      } catch (_) {
+        if (uhr.abgelaufen) {
+          throw _zeitgrenzeFehler(aufruf, plugin, zeitgrenze, angemeldet, warnungGesendet: warnungGesendet);
+        }
+        rethrow;
       }
-      await _pruefen(kurzname, plugin, aufruf, text, gekennzeichnet, (g) => warnungGesendet = g);
-      return gekennzeichnet(text);
+      final bereinigt = ablage?.geheimnisseEntfernen(kurzname, text) ?? text;
+      await _pruefen(kurzname, plugin, aufruf, bereinigt, gekennzeichnet, (g) => warnungGesendet = g);
+      return gekennzeichnet(bereinigt);
     } finally {
+      uhr.stoppen();
       angemeldet?.ende();
     }
   }
@@ -799,11 +1338,11 @@ class LaufendePlugins implements WerkzeugQuelle {
   /// Ein Aufruf bei einem laufenden Plugin. Endet sein Programm dabei, kommt
   /// der Fehler des Ausfalls sofort; der Aufruf wird nicht wiederholt, auch
   /// wenn der Neustart gelingt.
-  Future<String> _aufrufenBei(_Laufend l, WerkzeugAufruf aufruf) async {
+  Future<String> _aufrufenBei(_Laufend l, WerkzeugAufruf aufruf, Future<void> abbruch) async {
     final text = _absturzText(l.eintrag);
     try {
       return await Future.any([
-        l.verbindung.aufrufen(aufruf),
+        l.verbindung.aufrufen(aufruf, abbruch: abbruch),
         l.abgestuerzt.future.then<String>((_) => throw MoodleFehler(text)),
       ]);
     } on MoodleFehler {
@@ -820,24 +1359,70 @@ class LaufendePlugins implements WerkzeugQuelle {
     }
   }
 
-  /// Beendet alle laufenden Plugins: Verbindung schließen, Standardeingabe
-  /// schließen, höchstens drei Sekunden warten, dann hart beenden
-  /// (plattform.dart, unter Windows samt den Prozessen, die das Plugin selbst
-  /// gestartet hat). Alle zugleich, damit das Beenden der App nicht je Plugin
-  /// wartet; ebenso ein Plugin, das gerade startet oder neu startet. Das ist
-  /// kein Absturz: kein Neustart, kein Ausfall.
+  Future<AktionAntwort> _aktionBei(
+    _Laufend l,
+    String kennung, {
+    required Profil profil,
+    required String token,
+    required Future<void> abbruch,
+  }) async {
+    final text = _absturzText(l.eintrag);
+    try {
+      return await Future.any([
+        l.verbindung.aktionAusloesen(kennung: kennung, profil: profil, token: token, abbruch: abbruch),
+        l.abgestuerzt.future.then<AktionAntwort>((_) => throw MoodleFehler(text)),
+      ]);
+    } on MoodleFehler {
+      rethrow;
+    } catch (_) {
+      final weg = await l.abgestuerzt.future
+          .then((_) => true)
+          .timeout(const Duration(seconds: 2), onTimeout: () => false);
+      if (weg) throw MoodleFehler(text);
+      rethrow;
+    }
+  }
+
+  /// Beendet ein einzelnes laufendes Plugin (etwa vor dem Deinstallieren),
+  /// meldet seinen Schlüssel an der Adresse der App ab und verwirft seinen
+  /// Fehler- oder Ausfallzustand.
+  Future<void> pluginBeenden(PluginEintrag e) async {
+    final l = _laufend.remove(e.ordner);
+    _aktiveProfileJePlugin.remove(e.ordner);
+    _fehler.remove(e.ordner);
+    _ausgefallen.remove(e.ordner);
+    _seitNeustart.remove(e.ordner);
+    if (l == null) return;
+    if (e.beschreibung case final b?) _offen?.pluginAbmelden(b.kurzname, l.schluessel);
+    await l.verbindung.endeMelden();
+    await l.verbindung.schliessen();
+    await _prozessBeenden(l.prozess, l.beendet, frist: beendenFrist);
+    _protokoll.eintrag(Art.info, 'Plugin ${l.name} beendet');
+  }
+
+  /// Beendet alle laufenden Plugins: `notifications/moocp/ende` senden,
+  /// Verbindung schließen, Standardeingabe schließen, höchstens [beendenFrist]
+  /// (Vorgabe 3 Sekunden) warten, dann hart beenden (plattform.dart, unter
+  /// Windows samt den Prozessen, die das Plugin selbst gestartet hat). Alle
+  /// zugleich, damit das Beenden der App nicht je Plugin wartet; ebenso ein
+  /// Plugin, das gerade startet oder neu startet. Das ist kein Absturz: kein
+  /// Neustart, kein Ausfall.
   Future<void> beenden() async {
     _beendet = true;
+    _plugins?.aenderungsHoererEntfernen(sitzungenAbgleichen);
     final alle = _laufend.values.toList();
     _laufend.clear();
+    _aktiveProfileJePlugin.clear();
+    zustaende.allePluginMeldungenEntfernen();
     await Future.wait([
       ?_angehaengt?.beenden(),
       for (final MapEntry(key: prozess, value: beendet) in _imStart.entries.toList())
-        _prozessBeenden(prozess, beendet),
+        _prozessBeenden(prozess, beendet, frist: beendenFrist),
       for (final l in alle)
         () async {
+          await l.verbindung.endeMelden();
           await l.verbindung.schliessen();
-          await _prozessBeenden(l.prozess, l.beendet);
+          await _prozessBeenden(l.prozess, l.beendet, frist: beendenFrist);
           _protokoll.eintrag(Art.info, 'Plugin ${l.name} beendet');
         }(),
     ]);
@@ -871,14 +1456,18 @@ class LaufendePlugins implements WerkzeugQuelle {
     }
   }
 
-  static Future<void> _prozessBeenden(Process prozess, Future<int> beendet) async {
+  static Future<void> _prozessBeenden(
+    Process prozess,
+    Future<int> beendet, {
+    Duration frist = const Duration(seconds: 3),
+  }) async {
     try {
       await prozess.stdin.close();
     } catch (_) {
       // Das Rohr ist schon zu, weil der Prozess fort ist.
     }
     try {
-      await beendet.timeout(const Duration(seconds: 3));
+      await beendet.timeout(frist);
       return;
     } on TimeoutException {
       await prozessbaumBeenden(prozess);

@@ -36,6 +36,7 @@ import '../einstellungen.dart';
 import '../installer/installer_logik.dart' show markeDatei;
 import '../log.dart';
 import '../plattform/kindprozess.dart';
+import '../plugin/archiv.dart' show PluginArchivFehler, archivPruefsummePruefen;
 import '../protokoll.dart';
 import 'updateliste.dart';
 import 'update_kanal.dart';
@@ -79,13 +80,14 @@ class NeueVersion {
     required this.dateiname,
     this.groesse,
     this.pruefsumme,
+    this.pruefsummeDatei,
     this.beschreibung = '',
   });
 
   /// „0.9.5" oder „0.13.0.20261124.1", ohne führendes „v".
   final String version;
 
-  /// Adresse des Installers im Release.
+  /// Adresse des Installers oder Plugin-Archivs im Release.
   final Uri datei;
   final String dateiname;
 
@@ -95,6 +97,10 @@ class NeueVersion {
   /// Prüfsumme der Datei in der Form „sha256:…", wie GitHub sie meldet;
   /// null, wenn das Feld fehlt (ältere Releases).
   final String? pruefsumme;
+
+  /// Adresse der zugehörigen `.sha256`-Datei im Release (für Plugin-Archive,
+  /// E42, #438); null bei Installern/Paketen ohne gesonderte `.sha256`.
+  final Uri? pruefsummeDatei;
 
   /// Der Text des Releases, also die Änderungen dieser Version. Reiner
   /// Anzeigetext für die Lehrkraft -- er kommt von außen und löst nichts
@@ -322,6 +328,7 @@ class Update {
     Map<String, String>? etags,
     Map<String, String>? seiten,
     this.paket,
+    this.archivName,
   }) : etags = etags ?? {},
        seiten = seiten ?? {};
 
@@ -332,6 +339,11 @@ class Update {
   final String dateiPraefix;
   final String protokollName;
   final UpdatePaket? paket;
+
+  /// Dateiname eines Plugin-Archivs im Release für eine Version
+  /// (`<kurzname>_<system>_<arch>_<version>.zip`, E42, #438). Wenn gesetzt,
+  /// sucht [pruefen] genau dieses Archiv samt `<name>.sha256`.
+  final String Function(String version)? archivName;
   final UpdateKanal kanal;
 
   /// Gespeicherte ETags je Adresse, nach einer gültigen Antwort aktualisiert.
@@ -422,6 +434,46 @@ class Update {
         return null;
       }
       final anhaenge = (j['assets'] as List?) ?? const [];
+      final gesuchtArchiv = archivName;
+      if (gesuchtArchiv != null) {
+        final name = gesuchtArchiv(dateiVersion);
+        final anhang = anhaenge.whereType<Map<String, dynamic>>().where((a) => a['name'] == name).firstOrNull;
+        if (anhang == null) {
+          protokoll.eintrag(Art.info, '$protokollName: Version $version hat kein Archiv $name für dieses System');
+          gueltig = true;
+          return null;
+        }
+        final shaName = '$name.sha256';
+        final shaAnhang = anhaenge.whereType<Map<String, dynamic>>().where((a) => a['name'] == shaName).firstOrNull;
+        if (shaAnhang == null) {
+          throw UpdateFehler('Im Release $version fehlt die Prüfsummendatei ($shaName).');
+        }
+        final adresse = Uri.parse(anhang['browser_download_url'] as String);
+        final grund = updateGesperrt(adresse, download: true, quellen: quellen);
+        if (grund != null) {
+          protokoll.eintrag(Art.gesperrt, '$protokollName gesperrt: ${_kurz(adresse)} ($grund)');
+          throw UpdateFehler('Die Adresse des Archivs ist nicht erlaubt ($grund).');
+        }
+        final shaAdresse = Uri.parse(shaAnhang['browser_download_url'] as String);
+        final shaGrund = updateGesperrt(shaAdresse, download: true, quellen: quellen);
+        if (shaGrund != null) {
+          protokoll.eintrag(Art.gesperrt, '$protokollName gesperrt: ${_kurz(shaAdresse)} ($shaGrund)');
+          throw UpdateFehler('Die Adresse der Prüfsummendatei ist nicht erlaubt ($shaGrund).');
+        }
+        final pruefsumme = anhang['digest'];
+        protokoll.eintrag(Art.info, '$protokollName: Version $version verfügbar (läuft: $eigene)');
+        final neu = NeueVersion(
+          version: version,
+          datei: adresse,
+          dateiname: name,
+          groesse: anhang['size'] as int?,
+          pruefsumme: pruefsumme is String ? pruefsumme : null,
+          pruefsummeDatei: shaAdresse,
+          beschreibung: (j['body'] as String?)?.trim() ?? '',
+        );
+        gueltig = true;
+        return neu;
+      }
       final gesucht = paket;
       if (gesucht != null) {
         final name = gesucht.dateiname(dateiVersion);
@@ -558,11 +610,35 @@ class Update {
     return null;
   }
 
-  /// Holt den Installer ins Temp-Verzeichnis und gibt die Datei zurück.
-  /// [fortschritt] bekommt geladene und (soweit bekannt) gesamte Byte.
+  /// Holt den Installer oder das Plugin-Archiv (samt `.sha256`) ins
+  /// Temp-Verzeichnis und gibt die Datei zurück. [fortschritt] bekommt
+  /// geladene und (soweit bekannt) gesamte Byte.
   Future<File> herunterladen(NeueVersion neu, void Function(int, int?) fortschritt) async {
     final klient = _neuerKlient();
-    final ziel = installerDatei(neu.version, praefix: dateiPraefix);
+    final istArchiv = neu.pruefsummeDatei != null;
+    Directory? archivOrdner;
+    final File ziel;
+    if (istArchiv) {
+      archivOrdner = Directory(
+        p.join(
+          Directory.systemTemp.path,
+          '${dateiPraefix}_${neu.version}_${DateTime.now().microsecondsSinceEpoch}_archiv',
+        ),
+      )..createSync(recursive: true);
+      ziel = File(p.join(archivOrdner.path, neu.dateiname));
+    } else {
+      ziel = installerDatei(neu.version, praefix: dateiPraefix);
+    }
+    void aufraeumen() {
+      if (archivOrdner != null) {
+        try {
+          if (archivOrdner.existsSync()) archivOrdner.deleteSync(recursive: true);
+        } catch (_) {}
+      } else {
+        wegwerfen(ziel);
+      }
+    }
+
     try {
       final antwort = await _holen(neu.datei, klient, download: true);
       final gesamt = antwort.contentLength >= 0 ? antwort.contentLength : neu.groesse;
@@ -578,16 +654,33 @@ class Update {
         await senke.close();
       }
       _pruefeDatei(ziel, neu);
+      if (istArchiv) {
+        final shaZiel = File('${ziel.path}.sha256');
+        final shaAntwort = await _holen(neu.pruefsummeDatei!, klient, download: true);
+        final shaSenke = shaZiel.openWrite();
+        try {
+          await for (final stueck in shaAntwort) {
+            shaSenke.add(stueck);
+          }
+        } finally {
+          await shaSenke.close();
+        }
+        try {
+          await archivPruefsummePruefen(ziel, pruefsummeDatei: shaZiel);
+        } on PluginArchivFehler catch (e) {
+          throw UpdateFehler(e.grund);
+        }
+      }
       protokoll.eintrag(Art.info, '$protokollName: ${neu.dateiname} geladen ($geladen Byte, geprüft)');
       return ziel;
     } on UpdateFehler {
-      wegwerfen(ziel);
+      aufraeumen();
       rethrow;
     } on UpdateAbgebrochen {
-      wegwerfen(ziel);
+      aufraeumen();
       rethrow;
     } catch (e, st) {
-      wegwerfen(ziel);
+      aufraeumen();
       throw _fehler('Download', e, st);
     } finally {
       klient.close();
@@ -759,10 +852,15 @@ Future<void> updateStandMelden(Einstellungen einstellungen, String eigene, Proto
 void resteWegraeumen() {
   try {
     for (final e in Directory.systemTemp.listSync(followLinks: false)) {
-      if (e is! File) continue;
       final name = p.basename(e.path);
-      final eigene = name.startsWith('${moocpDateiPraefix}_') || name.startsWith('${pluginDateiPraefix}_');
-      if (eigene && name.endsWith('.exe')) wegwerfen(e);
+      if (e is File) {
+        final eigene = name.startsWith('${moocpDateiPraefix}_') || name.startsWith('${pluginDateiPraefix}_');
+        if (eigene && name.endsWith('.exe')) wegwerfen(e);
+      } else if (e is Directory && name.startsWith('${pluginDateiPraefix}_') && name.endsWith('_archiv')) {
+        try {
+          e.deleteSync(recursive: true);
+        } catch (_) {}
+      }
     }
   } catch (_) {
     // Temp nicht lesbar: dann eben nicht.

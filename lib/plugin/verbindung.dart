@@ -12,23 +12,65 @@ import 'package:mcp_dart/mcp_dart.dart';
 
 import '../mcp/werkzeugquelle.dart';
 import '../moodle/moodle_zugang.dart' show MoodleFehler;
+import '../profil.dart';
 import 'beschreibung.dart';
 import 'schnittstelle.dart';
+import 'zeitgrenze.dart';
 
 export '../plattform/kindprozess.dart' show schluesselVariable;
+export 'beschreibung.dart' show werkzeugnameHoechstens;
 export 'schnittstelle.dart' show schnittstellenVersion;
+export 'zeitgrenze.dart' show metaZeitgrenze, werkzeugZeitgrenzeAusMeta, zeitgrenzeHoechstens, zeitgrenzeVorgabe;
 
-/// Die Schlüssel in `_meta` eines Werkzeugaufrufs: das Instanzprofil (sein
-/// technischer Name, `Profil.mcpName`) und das Token dieses Aufrufs.
+/// Die Schlüssel in `_meta` eines Werkzeugaufrufs oder einer Aktion: das
+/// Instanzprofil (sein technischer Name, `Profil.mcpName`) und das Token.
 const metaProfil = 'moocp/profil';
 const metaAufruf = 'moocp/aufruf';
 
-/// Höchstlänge eines Werkzeugnamens: Mit `mcp__<Profil>__` davor bleibt der
-/// Name, den ein KI-Werkzeug sieht, bei einem Profilnamen bis 17 Zeichen (etwa
-/// `moodle`; so lang ist höchstens der eines neuen Profils,
-/// Profil.neuerMcpNameHoechstens) in den 64 Zeichen, die Claude Code zulässt.
-/// Bei einem längeren Profilnamen prüft [werkzeugnameZuLang] je Werkzeug.
-const werkzeugnameHoechstens = 40;
+/// Die MCP-Methode, mit der moocp eine benannte Aktion beim Plugin auslöst
+/// (Schnittstelle v2, E42).
+const methodeAktion = 'moocp/aktion';
+
+/// MCP-Benachrichtigungen für den Lebenszyklus eines Plugins (Schnittstelle v2,
+/// E42, #436): Ende der App und Zustandsänderungen eines Instanzprofils.
+const nachrichtEnde = 'notifications/moocp/ende';
+const nachrichtProfil = 'notifications/moocp/profil';
+
+/// Zustand eines Instanzprofils in `notifications/moocp/profil` (E42, #436).
+enum PluginProfilZustand { angemeldet, abgemeldet, ausgeschaltet, entfernt }
+
+/// Die Antwort eines Plugins auf `moocp/aktion`: `{}` oder `{"text", "isError"}`.
+class AktionAntwort implements BaseResultData {
+  const AktionAntwort({this.text = '', this.isError = false, this.meta});
+
+  final String text;
+  final bool isError;
+
+  @override
+  final Map<String, dynamic>? meta;
+
+  factory AktionAntwort.fromJson(Map<String, dynamic> json) {
+    final text = json['text'] is String ? json['text'] as String : '';
+    final isError = json['isError'] == true;
+    final meta = json['_meta'] is Map ? (json['_meta'] as Map).cast<String, dynamic>() : null;
+    return AktionAntwort(text: text, isError: isError, meta: meta);
+  }
+
+  @override
+  Map<String, dynamic> toJson() => {
+    if (text.isNotEmpty) 'text': text,
+    if (isError) 'isError': true,
+    if (meta != null) '_meta': meta,
+  };
+}
+
+/// Fester Satz an die KI, wenn sie die Aktion `fenster` ausgelöst hat und sie
+/// ohne Fehler endete (E42): Eine Antwort des Plugins erreicht die KI nie.
+String fensterGeoeffnetText(String plugin) => 'Das Fenster des Plugins „$plugin“ wurde geöffnet.';
+
+/// Fester Satz an die KI, wenn die Aktion `fenster` fehlgeschlagen ist (E42):
+/// Auch im Fehlerfall erreicht kein Text des Plugins die KI.
+String fensterNichtGeoeffnetText(String plugin) => 'Das Fenster des Plugins „$plugin“ konnte nicht geöffnet werden.';
 
 /// Die Zeichen eines Werkzeugnamens: Buchstaben, Ziffern, „_“ und „-“. MCP
 /// selbst ließe auch den Punkt zu, Claude Code nimmt ihn in Werkzeugnamen
@@ -104,25 +146,75 @@ const mcpWerkzeugnameHoechstens = 64;
 bool werkzeugnameZuLang(String mcpName, String werkzeug) =>
     'mcp__${mcpName}__$werkzeug'.length > mcpWerkzeugnameHoechstens;
 
+/// Prüft, dass keine Aktion denselben Namen `<kurzname>_<kennung>` trägt wie
+/// ein Werkzeug aus `tools/list`, und keine Aktion mit `fuerKi` einen Namen
+/// trägt, der schon vergeben ist. Wirft [PluginFehler] mit klarem Grund (ohne
+/// Inhalte aus dem laufenden Plugin, E11).
+void aktionsnamenPruefen(
+  List<PluginAktion> aktionen,
+  String kurzname,
+  Iterable<String> werkzeugnamen,
+  Set<String> vergeben,
+) {
+  final werkzeuge = werkzeugnamen.toSet();
+  for (final a in aktionen) {
+    final name = '${kurzname}_${a.kennung}';
+    if (werkzeuge.contains(name)) {
+      throw const PluginFehler(
+        'Eine Aktion trägt denselben Namen wie ein Werkzeug des Plugins; '
+        'Aktionen und Werkzeuge müssen verschiedene Namen haben.',
+      );
+    }
+    if (a.fuerKi && vergeben.contains(name)) {
+      throw const PluginFehler(
+        'Eine Aktion für die KI trägt einen Namen, den es bei moocp oder einem anderen Plugin schon gibt.',
+      );
+    }
+  }
+}
+
+/// Baut die [WerkzeugBeschreibung] für eine Aktion mit `fuerKi: true` (ohne
+/// Parameter, E42).
+WerkzeugBeschreibung aktionAlsWerkzeug(String kurzname, String pluginName, PluginAktion aktion) => WerkzeugBeschreibung(
+  name: '${kurzname}_${aktion.kennung}',
+  titel: aktion.text,
+  beschreibung: aktion.istFenster
+      ? 'Öffnet das eigene Fenster des Plugins „$pluginName“ (${aktion.text}).'
+      : 'Löst die Aktion „${aktion.text}“ des Plugins „$pluginName“ aus.',
+  eingabeSchema: const {'type': 'object', 'properties': <String, dynamic>{}, 'additionalProperties': false},
+);
+
 /// Eine Verbindung zu einem Plugin, mit seiner Werkzeugliste vom Start.
 class PluginVerbindung {
-  PluginVerbindung._(this._client, this._transport, this.werkzeuge);
+  PluginVerbindung._(this._client, this._transport, this.werkzeuge, this.kiAktionen, this.zeitgrenzen);
 
   final McpClient _client;
   final StreamableHttpClientTransport _transport;
 
-  /// Die Werkzeuge, wie das Plugin sie beim Start nannte. Die Liste gilt für
-  /// diese Verbindung, also bis die App oder das Plugin endet; ein späteres
+  /// Die Werkzeuge, wie das Plugin sie beim Start nannte, ergänzt um die
+  /// Aktionen mit `fuerKi: true` (ohne Parameter). Die Liste gilt für diese
+  /// Verbindung, also bis die App oder das Plugin endet; ein späteres
   /// `tools/list_changed` beachtet sie nicht.
   final List<WerkzeugBeschreibung> werkzeuge;
+
+  /// Zuordnung von Werkzeugnamen (`<kurzname>_<kennung>`) zu den Aktionen mit
+  /// `fuerKi: true`; Aufrufe dafür gehen über `moocp/aktion` statt `tools/call`.
+  final Map<String, PluginAktion> kiAktionen;
+
+  /// Wirksame Zeitgrenze je Werkzeug (aus `_meta["moocp/zeitgrenze"]` in
+  /// `tools/list` bzw. `PluginAktion.wirksameZeitgrenze` für `fuerKi`-Aktionen).
+  final Map<String, Duration> zeitgrenzen;
+
+  /// Die wirksame Zeitgrenze für [werkzeug]; ohne Eintrag gilt [zeitgrenzeVorgabe].
+  Duration zeitgrenzeFuer(String werkzeug) => zeitgrenzen[werkzeug] ?? zeitgrenzeVorgabe;
 
   /// Verbindet sich mit dem Plugin auf [port] und liest seine Werkzeuge.
   /// Ein Plugin, das noch nicht lauscht, wird bis [frist] immer wieder
   /// versucht; ebenso, solange [weiter] nicht false liefert (der Prozess
-  /// lebt noch). Danach, bei verletzten Namensregeln ([werkzeugnamenPruefen])
-  /// oder bei einer unbrauchbaren Werkzeugliste wirft es [PluginFehler].
-  /// [adresse] ist die Adresse der App für Plugins, die beim initialize
-  /// mitgeht ([vertragBeimInitialize]).
+  /// lebt noch). Danach, bei verletzten Namensregeln ([werkzeugnamenPruefen],
+  /// [aktionsnamenPruefen]) oder bei einer unbrauchbaren Werkzeugliste wirft
+  /// es [PluginFehler]. [adresse] ist die Adresse der App für Plugins, die beim
+  /// initialize mitgeht ([vertragBeimInitialize]).
   static Future<PluginVerbindung> verbinden({
     required int port,
     required String schluessel,
@@ -131,6 +223,9 @@ class PluginVerbindung {
     required Duration frist,
     bool Function()? weiter,
     Uri? adresse,
+    List<PluginAktion> aktionen = const [],
+    String? pluginName,
+    bool werkzeugeErlaubt = true,
   }) async {
     final ende = DateTime.now().add(frist);
     final zeitGrund = PluginStartFehler(
@@ -183,13 +278,39 @@ class PluginVerbindung {
         continue;
       }
       try {
-        final werkzeuge = await _werkzeugeLesen(client).timeout(
+        final gelesen = await _werkzeugeLesen(client, werkzeugeErlaubt: werkzeugeErlaubt).timeout(
           ende.difference(DateTime.now()) > Duration.zero
               ? ende.difference(DateTime.now())
               : Duration.zero,
         );
-        werkzeugnamenPruefen([for (final w in werkzeuge) w.name], kurzname, vergeben);
-        return PluginVerbindung._(client, transport, werkzeuge);
+        final werkzeuge = gelesen.werkzeuge;
+        if (!werkzeugeErlaubt && werkzeuge.isNotEmpty) {
+          throw const PluginFehler(
+            'Das Plugin meldet Werkzeuge für die KI, obwohl in der Beschreibungsdatei „werkzeuge“ nicht auf true steht. '
+            'moocp lädt es deshalb nicht.',
+          );
+        }
+        final namen = [for (final w in werkzeuge) w.name];
+        werkzeugnamenPruefen(namen, kurzname, vergeben);
+        aktionsnamenPruefen(aktionen, kurzname, namen, vergeben);
+        final kiAktionen = <String, PluginAktion>{};
+        final zeitgrenzen = <String, Duration>{...gelesen.zeitgrenzen};
+        final alleWerkzeuge = [...werkzeuge];
+        final anzeige = pluginName ?? kurzname;
+        for (final a in aktionen) {
+          if (!a.fuerKi) continue;
+          final w = aktionAlsWerkzeug(kurzname, anzeige, a);
+          kiAktionen[w.name] = a;
+          zeitgrenzen[w.name] = Duration(seconds: a.wirksameZeitgrenze);
+          alleWerkzeuge.add(w);
+        }
+        return PluginVerbindung._(
+          client,
+          transport,
+          List.unmodifiable(alleWerkzeuge),
+          Map.unmodifiable(kiAktionen),
+          Map.unmodifiable(zeitgrenzen),
+        );
       } on TimeoutException {
         await _schliessen(client, transport);
         throw zeitGrund;
@@ -200,8 +321,12 @@ class PluginVerbindung {
     }
   }
 
-  static Future<List<WerkzeugBeschreibung>> _werkzeugeLesen(McpClient client) async {
+  static Future<({List<WerkzeugBeschreibung> werkzeuge, Map<String, Duration> zeitgrenzen})> _werkzeugeLesen(
+    McpClient client, {
+    required bool werkzeugeErlaubt,
+  }) async {
     final ergebnis = <WerkzeugBeschreibung>[];
+    final zeitgrenzen = <String, Duration>{};
     String? cursor;
     do {
       final ListToolsResult seite;
@@ -209,12 +334,23 @@ class PluginVerbindung {
         seite = await client.listTools(
           params: cursor == null ? null : ListToolsRequest(cursor: cursor),
         );
-      } on McpError {
+      } on McpError catch (e) {
+        // Ein MCP-Server ohne Werkzeuge (z. B. `McpServer` aus mcp_dart ohne
+        // `registerTool`) kündigt keine `tools`-Fähigkeit an und beantwortet
+        // `tools/list` mit MethodNotFound (-32601). Bei `werkzeuge: false`
+        // heißt das: keine Werkzeuge.
+        if (!werkzeugeErlaubt &&
+            cursor == null &&
+            e.code == ErrorCode.methodNotFound.value &&
+            client.getServerCapabilities()?.tools == null) {
+          return (werkzeuge: const <WerkzeugBeschreibung>[], zeitgrenzen: const <String, Duration>{});
+        }
         throw const PluginFehler('Das Plugin hat keine gültige Werkzeugliste geliefert.');
       } on FormatException {
         throw const PluginFehler('Das Plugin hat keine gültige Werkzeugliste geliefert.');
       }
       for (final t in seite.tools) {
+        zeitgrenzen[t.name] = werkzeugZeitgrenzeAusMeta(t.meta);
         ergebnis.add(
           WerkzeugBeschreibung(
             name: t.name,
@@ -228,7 +364,7 @@ class PluginVerbindung {
       }
       cursor = seite.nextCursor;
     } while (cursor != null);
-    return ergebnis;
+    return (werkzeuge: ergebnis, zeitgrenzen: zeitgrenzen);
   }
 
   /// Reicht einen Aufruf an das Plugin weiter, mit Profil und Token in
@@ -244,9 +380,9 @@ class PluginVerbindung {
   /// (`structuredContent`) und `_meta` der Antwort gehen nicht weiter. Was
   /// zurückgeht, prüft die Datenschutzprüfung, bevor es die KI erreicht
   /// (laufende_plugins.dart).
-  Future<String> aufrufen(WerkzeugAufruf aufruf) async {
+  Future<String> aufrufen(WerkzeugAufruf aufruf, {Future<void>? abbruch}) async {
     final steuerung = BasicAbortController();
-    unawaited(aufruf.abbruch.then((_) => steuerung.abort('Die KI wartet nicht mehr.')));
+    unawaited((abbruch ?? aufruf.abbruch).then((_) => steuerung.abort('Die KI wartet nicht mehr.')));
     final CallToolResult ergebnis;
     try {
       ergebnis = await _client.request<CallToolResult>(
@@ -281,6 +417,65 @@ class PluginVerbindung {
     ].join('\n');
     if (ergebnis.isError) throw PluginErgebnisFehler(text.isEmpty ? 'Das Plugin meldet einen Fehler.' : text);
     return text;
+  }
+
+  /// Sendet die MCP-Anfrage `moocp/aktion` für [kennung] mit Profil und Token
+  /// in `_meta` (Schnittstelle v2, E42). Bricht [abbruch] ab, geht
+  /// `notifications/cancelled` an das Plugin.
+  Future<AktionAntwort> aktionAusloesen({
+    required String kennung,
+    required Profil profil,
+    required String token,
+    required Future<void> abbruch,
+  }) async {
+    final steuerung = BasicAbortController();
+    unawaited(abbruch.then((_) => steuerung.abort('Die Aktion wurde abgebrochen.')));
+    try {
+      return await _client.request<AktionAntwort>(
+        JsonRpcRequest(
+          id: -1,
+          method: methodeAktion,
+          params: {'kennung': kennung},
+          meta: {metaProfil: profil.mcpName, metaAufruf: token},
+        ),
+        AktionAntwort.fromJson,
+        RequestOptions(signal: steuerung.signal, timeoutEnabled: false),
+      );
+    } catch (_) {
+      if (!steuerung.signal.aborted) rethrow;
+      throw MoodleFehler('Abgebrochen: Die Aktion wurde abgebrochen.');
+    }
+  }
+
+  /// Meldet dem Plugin das Ende der App (`notifications/moocp/ende`, E42).
+  /// Antwortet das Plugin nicht mehr, wartet das höchstens [frist].
+  Future<void> endeMelden({Duration frist = const Duration(seconds: 1)}) async {
+    try {
+      await _client.notification(const JsonRpcNotification(method: nachrichtEnde)).timeout(frist);
+    } catch (_) {
+      // Verbindung schon zu oder Plugin reagiert nicht mehr.
+    }
+  }
+
+  /// Meldet dem Plugin eine Zustandsänderung eines Instanzprofils
+  /// (`notifications/moocp/profil`, E42): `{"profil": <mcpName>, "zustand": …}`.
+  Future<void> profilMelden(
+    String profil,
+    PluginProfilZustand zustand, {
+    Duration frist = const Duration(seconds: 1),
+  }) async {
+    try {
+      await _client
+          .notification(
+            JsonRpcNotification(
+              method: nachrichtProfil,
+              params: {'profil': profil, 'zustand': zustand.name},
+            ),
+          )
+          .timeout(frist);
+    } catch (_) {
+      // Verbindung schon zu oder Plugin reagiert nicht mehr.
+    }
   }
 
   /// Ob das Plugin auf dieser Verbindung noch antwortet: ein `ping` binnen

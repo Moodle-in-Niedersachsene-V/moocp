@@ -130,6 +130,7 @@ void sicherungWiederherstellungRegistrieren(
   aufrufe.registrieren(
     server,
     'wiederherstellen_datei',
+    codeAusnahme: true,
     zerstoerend: true,
     titel: 'Datei in Kurs wiederherstellen',
     beschreibung:

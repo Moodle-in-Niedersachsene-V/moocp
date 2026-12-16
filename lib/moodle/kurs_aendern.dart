@@ -1987,7 +1987,7 @@ Future<String> abschnittAnlegen(MoodleZugang moodle, Freigaben freigaben,
     bool sichtbar = false,
     Map<String, Object?> einstellungen = const {}}) async {
   final quelle = ordner == null ? null : imArbeitsordner(ordner, arbeitsordner);
-  final inhalt = quelleLesen(quelle, kopf: elementKopfFuer(moodle));
+  final inhalt = await quelleLesen(quelle, kopf: elementKopfFuer(moodle));
 
   var kursText = 'Kurs $kurs';
   Object? ersterFehler;
@@ -2094,8 +2094,8 @@ Future<String> abschnittAnlegen(MoodleZugang moodle, Freigaben freigaben,
                 gefuellt = await formularFuellen(
                   moodle,
                   form,
-                  quelle: quelle,
                   felder: inhalt.felder,
+                  dateien: inhalt.dateien,
                   bereiche: inhalt.bereiche,
                   einstellungen: einstellungen,
                   name: name,

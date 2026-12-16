@@ -35,6 +35,8 @@ import 'formular_lesen.dart';
 import 'formular_schreiben.dart';
 import 'fragen.dart';
 import 'fragen_vergleich.dart';
+import 'codeausnahme.dart';
+import 'elemente.dart' show elementKopfFuer;
 import 'fragen_xml.dart';
 import 'moodle_zugang.dart';
 import 'rundlaufprobe.dart';
@@ -85,7 +87,10 @@ Future<String> fragenVersionImportieren(
   final f0 = File(pfad);
   if (!f0.existsSync()) throw MoodleFehler('Datei $pfad gibt es nicht.');
   final roh = await f0.readAsString(encoding: utf8);
-  final (xml, _) = fragenXmlPruefen(roh, dateiordner: p.join(p.dirname(pfad), 'dateien'));
+  final geprueft = fragenXmlPruefen(roh,
+      dateiordner: p.join(p.dirname(pfad), 'dateien'), kopf: elementKopfFuer(moodle));
+  await codeSchranke(geprueft.code, fragenCodeMeldung);
+  final xml = geprueft.xml;
   final k = kategorieWaehlen(await kategorienLesen(moodle, sammlung), kategorie);
   final zuordnungen = await _zuordnen(moodle, arbeitsordner, sammlung, k, roh, xml);
 

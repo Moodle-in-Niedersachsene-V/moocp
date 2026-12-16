@@ -9,9 +9,11 @@
 ### 🚀 Neu
 - Moodle-Instanzen: Moodle in einem Unterordner wird unterstützt, vorerst mit Benutzername und Passwort; die Anmeldung im Browser folgt.
 - Neu: Anmeldung über die Moodle-Seite im eigenen Browser für Konten, die es nur über einen Anbieter gibt (etwa IServ, Bildungscloud oder OpenID Connect): moocp schlägt sie vor, hält die Anmeldung auf Wunsch aufrecht, warnt vor dem Ablauf und bittet danach um die neue Anmeldung; „Abmelden“ beendet die Sitzung auch in Moodle.
+- Interaktive Elemente, Code in Texten, Fragen, Wikis, Wiederherstellen und Plugins: Code ohne Abschottung (etwa ein Element mit Vollbild oder Herunterladen) lässt sich nach Ihrer Zustimmung in einem roten Warnfenster für einen einzelnen Vorgang schreiben.
 - Fortschrittslisten: Fälligkeitsdaten werden mitgelesen und lassen sich beim Anlegen und Ändern setzen oder entfernen; ganze Blöcke lassen sich samt ihren eingerückten Einträgen in einem Schritt verschieben, ohne den Lernfortschritt zu verlieren.
 
 ### 🔒 Sicherheit und Datenschutz
+- Plugins: Code ohne Abschottung, den ein Plugin über eine Zusatzadresse in ein Formular schreiben will, sendet moocp nur noch nach Ihrer Zustimmung.
 - Plugins: Schreibt ein Plugin über eine seiner Zusatzadressen in Moodle, fragt moocp auf den Stufen „mittel“ und „alle“ immer; ein Plugin kann die Frage nicht mehr auf „alle“ verschieben.
 - Interaktive Elemente: Ein neuer Rahmen, der dem Element zusätzliche Rechte gibt (etwa Vollbild, Zwischenablage oder Kamera), wird nicht mehr geschrieben; auch eine Sicherung mit einem solchen Rahmen stellt moocp nicht wieder her.
 - Anmeldung: Beim Wechsel auf die Anmeldung im Browser bleiben keine gespeicherten Anmeldedaten mehr zurück; lassen sie sich nicht löschen, sagt moocp das und wechselt nicht.

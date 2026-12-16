@@ -81,7 +81,10 @@ import 'dart:typed_data';
 import 'package:path/path.dart' as p;
 
 import '../freigabe.dart' show Bestaetigungen, Freigaben, testfreigabeHinweis;
+import '../codewarnung.dart' show Codewarnung;
 import '../mcp/werkzeugquelle.dart';
+import '../moodle/codeausnahme.dart';
+import '../moodle/elemente.dart' show codeImTextBefunde, codeMeldung;
 import '../moodle/moodle_zugang.dart';
 import '../moodle/sperrliste.dart' show adresseOhneWerte;
 import '../moodle/wiederherstellung_regeln.dart' show archivGrenzeStandard;
@@ -1537,6 +1540,13 @@ class AppAdresse {
   /// nur in diesem Kontext, und bleibt an Methode, Pfad samt Parametern und
   /// Formularfelder gebunden.
   ///
+  /// Code-Prüfung (E43): Enthält ein Formularwert Code ohne Abschottung
+  /// (`<script>`, `on…`, `javascript:` …; jede Stelle zählt als neu), lehnt die
+  /// App ohne Dialog ab, außer die Anfrage trägt `"code_ausnahme"` (die
+  /// Begründung). Dann fragt sie die Lehrkraft zuerst in der Codewarnung, auf
+  /// jeder Stufe und auch im Testbetrieb; die Antwort trägt bei Erfolg
+  /// `"code_ausnahme": true`.
+  ///
   /// Testbetrieb (E35): Läuft ein Lauf und passen die Adresse und die
   /// Formularfelder zu seinem Kurs und seiner Aktivität
   /// (laufBindungVerletzt), geht der Kurs des Laufs mit
@@ -1567,7 +1577,62 @@ class AppAdresse {
     // Adminbereich: immer fragen, auf jeder Stufe und auch im Testbetrieb nie
     // automatisch freigeben (E42).
     final ab = istAdmin ? Bestaetigungen.keine : abAnfrage;
+    // Code in den Formularwerten (E43): Das Plugin sendet sie ungeprüft an
+    // Moodle, also prüft moocp sie hier auf dieselben Regeln wie jeden Text.
+    final code = codeImTextBefunde(
+      {for (final (i, f) in felder.indexed) '$i': f.value},
+      ort: (k) => 'Feld ${felder[int.parse(k)].key}',
+    );
+    // Ist code_ausnahme gesetzt, wird die Begründung vorab geprüft, wie bei den
+    // Werkzeugen, auch wenn sie ohne Befund nichts bewirkt.
+    String? begruendung;
+    if (daten['code_ausnahme'] != null) {
+      try {
+        begruendung = begruendungAus(daten['code_ausnahme']);
+      } on MoodleFehler catch (x) {
+        return _fehler(HttpStatus.badRequest, x.meldung);
+      }
+    }
+    if (code.befunde.isEmpty) {
+      begruendung = null;
+    } else if (begruendung == null) {
+      a._protokollzeile(plugin, aufruf.kontext.protokoll, 'Schreiben über eine Zusatzadresse abgewiesen (Code in den Formularfeldern)');
+      return _fehler(
+        HttpStatus.forbidden,
+        'Abgelehnt, nichts gesendet: Code ohne Abschottung in den Formularfeldern.\n'
+        '${codeMeldung(code.befunde)}\n$codeAusnahmeHinweis\n'
+        'Eine Codeausnahme fordert ein Plugin mit dem Feld code_ausnahme (Begründung) in dieser Anfrage an.',
+      );
+    }
     return _einzeln(a, plugin, aufruf, () async {
+      var codeausnahme = false;
+      if (begruendung != null) {
+        Future<CodewarnungAusgang> codeFragen() => aufruf.kontext.codewarnung(
+          warnung: Codewarnung(
+            // Der Name steht auch im Protokoll (codewarnungFragen): für ein Plugin
+            // ohne Weg zur KI also nur der sichere Pfad (E42).
+            werkzeug: 'Schreiben über eine Zusatzadresse (POST '
+                '${plugin.hatWegZurKi ? skriptAdresse(uri) : sichererPfadImProtokoll(uri)})',
+            befunde: code.befunde,
+            begruendung: begruendung!,
+          ),
+          abbruch: aufruf.ende,
+          aufrufer: plugin.aufrufer,
+        );
+        final codeAusgang = await (aufruf.uhr?.waehrendPause(codeFragen) ?? codeFragen());
+        codeausnahme = codeAusgang == CodewarnungAusgang.erteilt && !aufruf.vorbei;
+        final verworfen = codeAusgang == CodewarnungAusgang.abgelehnt && !aufruf.vorbei ? 'abgelehnt' : 'abgebrochen';
+        // Der Ausgang steht schon im Protokoll (codewarnungFragen); diese Zeile
+        // nennt zusätzlich das Plugin.
+        a._protokollzeile(
+          plugin,
+          aufruf.kontext.protokoll,
+          'Codeausnahme zum Schreiben über eine Zusatzadresse -- ${codeausnahme ? 'erteilt' : verworfen}',
+        );
+        if (!codeausnahme) {
+          return (status: HttpStatus.ok, json: <String, Object?>{'ausgang': verworfen});
+        }
+      }
       // Nur ein Lauf, zu dem Adresse und Formularfelder passen, bringt den
       // Kurs mit, den die App selbst ermittelt hat; nur dann kann der
       // Testbetrieb freigeben. Die Felder zählen mit, weil Moodle sie vor den
@@ -1626,6 +1691,7 @@ class AppAdresse {
           'ausgang': ausgangText,
           'kennung': kennung,
           if (ohneFrage) 'ohneFrage': true,
+          if (codeausnahme) 'code_ausnahme': true,
           if (automatisch) ...{'testbetrieb': true, 'hinweis': testfreigabeHinweis},
         },
       );

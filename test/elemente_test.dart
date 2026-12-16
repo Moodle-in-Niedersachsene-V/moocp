@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:html/parser.dart' as html_parser;
+import 'package:moocp/codewarnung.dart';
 import 'package:moocp/moodle/auswertung.dart';
 import 'package:moocp/moodle/elemente.dart';
 import 'package:moocp/moodle/formular_schreiben.dart';
@@ -124,21 +125,26 @@ void main() {
           reason: 'eine SVG-Animation, die ein Ereignis-Attribut setzt');
     });
 
-    test('neuer Code bricht ab, was schon in Moodle stand, darf bleiben', () {
+    List<CodeBefund> befunde(Map<String, String> felder,
+            {Map<String, String> alt = const {}, Feldart feldart = Feldart.kursinhalt}) =>
+        codeImTextBefunde(felder, alt: alt, feldart: feldart).befunde;
+
+    test('neuer Code ist ein Befund, was schon in Moodle stand, darf bleiben', () {
       const alt = '<p>Text</p><script src="https://moodle.schule.example/lib/h5p/js/h5p-resizer.js"></script>';
-      skripteImTextPruefen({'page': '$alt<p>mehr Text</p>'}, alt: {'page': alt});
-      expect(() => skripteImTextPruefen({'page': '$alt<script>neu()</script>'}, alt: {'page': alt}),
-          throwsA(isA<MoodleFehler>().having((e) => e.meldung, 'meldung', contains('<script>neu()'))));
-      expect(() => skripteImTextPruefen({'page': '<button onclick="los()">Los</button>'}),
-          throwsA(isA<MoodleFehler>()));
-      expect(() => skripteImTextPruefen({'page': '<iframe sandbox="allow-scripts" srcdoc="x"></iframe>'}),
-          throwsA(isA<MoodleFehler>()));
+      expect(befunde({'page': '$alt<p>mehr Text</p>'}, alt: {'page': alt}), isEmpty);
+      final neu = befunde({'page': '$alt<script>neu()</script>'}, alt: {'page': alt});
+      expect(neu.single.regel, CodeRegel.codeImText);
+      expect(neu.single.zeile, startsWith('page.html: '));
+      expect(neu.single.zeile, contains('<script>neu()'));
+      expect(befunde({'page': '<button onclick="los()">Los</button>'}).single.regel, CodeRegel.codeImText);
+      expect(befunde({'page': '<iframe sandbox="allow-scripts" srcdoc="x"></iframe>'}).single.regel, CodeRegel.codeImText);
+      expect(codeImTextBefunde({'k': '<script>x()</script>'}, ort: (k) => 'Feld $k').befunde.single.zeile, startsWith('Feld k: '));
     });
 
-    test('Element-Rahmen: nur mit sandbox="allow-scripts", und nicht in Fragen und Wikis', () {
+    test('Element-Rahmen: nur mit sandbox="allow-scripts"', () {
       const gut = '<iframe sandbox="allow-scripts" title="Würfel" src="@@PLUGINFILE@@/wuerfel.html" height="300">'
           '</iframe>';
-      skripteImTextPruefen({'page': gut});
+      expect(befunde({'page': gut}), isEmpty);
       for (final schlecht in [
         '<iframe title="Würfel" src="@@PLUGINFILE@@/wuerfel.html"></iframe>',
         '<iframe sandbox="allow-scripts allow-same-origin" src="@@PLUGINFILE@@/wuerfel.html"></iframe>',
@@ -146,19 +152,103 @@ void main() {
         '<iframe sandbox="allow-scripts" allow="fullscreen; clipboard-write" src="@@PLUGINFILE@@/wuerfel.html"></iframe>',
         '<iframe sandbox="allow-scripts" allowfullscreen src="@@PLUGINFILE@@/wuerfel.html"></iframe>',
       ]) {
-        expect(() => skripteImTextPruefen({'page': schlecht}), throwsA(isA<MoodleFehler>()), reason: schlecht);
+        final b = befunde({'page': schlecht});
+        expect(b.single.regel, CodeRegel.rahmen, reason: schlecht);
+        expect(b.single.eigeneRisiken, isNotEmpty, reason: schlecht);
       }
       // Was schon in Moodle stand, bleibt (E17).
       const alt = '<iframe sandbox="allow-scripts" allowfullscreen src="@@PLUGINFILE@@/wuerfel.html"></iframe>';
-      skripteImTextPruefen({'page': '<p>neu</p>$alt'}, alt: {'page': alt});
-      expect(() => skripteImTextPruefen({'questiontext': gut}, elementeErlaubt: false),
-          throwsA(isA<MoodleFehler>()));
+      expect(befunde({'page': '<p>neu</p>$alt'}, alt: {'page': alt}), isEmpty);
       // Ein Video vom fremden Rechner ist kein Element (das prüft die Auswertung als Einbettung).
       expect(elementRahmen('<iframe src="https://video.example/v/1"></iframe>'), isEmpty);
       expect(elementRahmen('<iframe sandbox="allow-scripts" src="https://moodle.schule.example/draftfile.php/5/user/'
               'draft/7/wuerfel.html"></iframe>')
           .single
           .datei, 'wuerfel.html');
+    });
+
+    test('Frage: Element ist ein Befund, Code im Text trägt das Frage-Risiko', () {
+      const gut = '<iframe sandbox="allow-scripts" src="@@PLUGINFILE@@/wuerfel.html"></iframe>';
+      final b = befunde({'questiontext': '$gut<script>x()</script>'}, feldart: Feldart.frage);
+      expect(b.map((x) => x.regel), [CodeRegel.codeImText, CodeRegel.elementInFrage]);
+      expect(b.first.risiken.join(' '), contains('bei jedem Versuch'));
+      expect(b.last.zeile, contains('wuerfel.html -- in Fragen nicht vorgesehen'));
+      // Ein offener Rahmen in einer Frage ist beides.
+      final offen = befunde({'q': '<iframe sandbox="allow-scripts allow-same-origin" src="@@PLUGINFILE@@/w.html"></iframe>'},
+          feldart: Feldart.frage);
+      expect(offen.map((x) => x.regel), containsAll([CodeRegel.elementInFrage, CodeRegel.rahmen]));
+      // Was schon stand, bleibt.
+      expect(befunde({'q': gut}, alt: {'q': gut}, feldart: Feldart.frage), isEmpty);
+    });
+
+    test('Wiki: ein Element ist ein harter Fehler, Code im Text ein Befund', () {
+      const gut = '<iframe sandbox="allow-scripts" src="@@PLUGINFILE@@/wuerfel.html"></iframe>';
+      final r = codeImTextBefunde({'seite': '$gut<script>x()</script>'}, feldart: Feldart.wiki);
+      expect(r.fehler.single, contains('im Wiki nicht möglich'));
+      expect(r.befunde.single.regel, CodeRegel.codeImText);
+    });
+
+    test('rahmenRisiken nennt je Recht einen Satz', () {
+      String r(String attribute) =>
+          rahmenRisiken('<iframe $attribute src="@@PLUGINFILE@@/w.html"></iframe>').join('\n');
+      expect(r('sandbox="allow-scripts allow-downloads"'), contains('allow-downloads: darf Dateien'));
+      expect(r('sandbox="allow-scripts" allowfullscreen'), contains('darf den ganzen Bildschirm einnehmen'));
+      expect(r('sandbox="allow-scripts" allow="fullscreen; clipboard-read"'), allOf(contains('Bildschirm'), contains('Zwischenablage lesen')));
+      expect(r('sandbox="allow-scripts allow-same-origin"'), contains('hebt zusammen mit allow-scripts die Abschottung ganz auf'));
+      expect(r(''), contains('Ohne sandbox ist das Element gar nicht abgeschottet'));
+      expect(r('sandbox="allow-scripts allow-teleport"'), contains('Recht „allow-teleport", das moocp nicht kennt'));
+      expect(r('sandbox="allow-scripts allow-top-navigation-by-user-activation"'), contains('die Moodle-Seite verlassen'));
+      expect(r('sandbox="allow-same-origin"'), contains('Ohne allow-scripts'));
+      expect(r('sandbox="allow-scripts" allow="usb"'), contains('Recht „usb" (allow)'));
+      expect(r('sandbox="allow-scripts"'), CodeRegel.rahmen.risiko);
+    });
+
+    test('rahmenRisiken: Groß- und Kleinschreibung der Rechte ist gleich', () {
+      final r = rahmenRisiken('<iframe sandbox="ALLOW-SCRIPTS allow-downloads" src="x"></iframe>').join('\n');
+      expect(r, isNot(contains('Ohne allow-scripts')));
+      expect(r, contains('allow-downloads'));
+      expect(rahmenRisiken('<iframe sandbox="ALLOW-SAME-ORIGIN" src="x"></iframe>').join('\n'), contains('Ohne allow-scripts'));
+    });
+
+    group('elementDateiRahmenBefunde: Datei hinter einem Rahmen, der schon in Moodle stand', () {
+      const offen = '<iframe sandbox="allow-scripts allow-same-origin" src="@@PLUGINFILE@@/w.html"></iframe>';
+      const zu = '<iframe sandbox="allow-scripts" src="@@PLUGINFILE@@/w.html"></iframe>';
+
+      List<CodeBefund> befunde(String text, String alt, {bool frage = false, Set<String> geaendert = const {'w.html'}}) =>
+          elementDateiRahmenBefunde({'page': text}, geaendert, alt: {'page': alt}, frage: frage, ordner: 'cm-1');
+
+      test('geänderte Datei hinter einem offenen Rahmen: Befund rahmen mit den Rechten des Rahmens', () {
+        final b = befunde('<p>a</p>$offen', '<p>a</p>$offen').single;
+        expect(b.regel, CodeRegel.rahmen);
+        expect(b.zeile, 'cm-1/dateien/w.html: Datei hinter einem nicht abgeschotteten Rahmen neu oder geändert');
+        expect(b.ordner, 'cm-1');
+        expect(b.risiken.join(), contains('allow-same-origin'));
+      });
+
+      test('abgeschotteter Rahmen, ungeänderte Datei oder neuer Rahmen: kein zweiter Befund', () {
+        expect(befunde(zu, zu), isEmpty);
+        expect(befunde(offen, offen, geaendert: const {}), isEmpty);
+        expect(befunde('<p>neu</p>$offen', '<p>alt</p>'), isEmpty, reason: 'meldet schon codeImTextBefunde');
+        expect(codeImTextBefunde({'page': '<p>neu</p>$offen'}, alt: {'page': '<p>alt</p>'}).befunde.single.regel, CodeRegel.rahmen);
+      });
+
+      test('in einer Frage: geänderte Datei hinter jedem Rahmen ist ein Befund elementInFrage', () {
+        expect(befunde(zu, zu, frage: true).single.regel, CodeRegel.elementInFrage);
+        expect(befunde(offen, offen, frage: true).single.regel, CodeRegel.elementInFrage);
+        expect(befunde('<p>neu</p>$zu', '', frage: true), isEmpty, reason: 'meldet schon codeImTextBefunde');
+      });
+    });
+
+    test('codeMeldung gruppiert und nennt je Gruppe Kopf, Zeilen und Schluss', () {
+      final m = codeMeldung(const [
+        CodeBefund(CodeRegel.codeImText, 'page.html: <script>x()'),
+        CodeBefund(CodeRegel.elementinhalt, 'w.html: Fehler'),
+        CodeBefund(CodeRegel.dokumentdatei, 'dateien/x.html: <script>'),
+      ]);
+      expect(m, contains('Abgebrochen, nichts geschrieben: Code ohne Abschottung.\n  - page.html: <script>x()'));
+      expect(m, contains('\n\nAbgebrochen, nichts geschrieben: Elemente, die so nicht laufen würden.'));
+      expect(m, contains('\n\nAbgebrochen, nichts geschrieben: Code in einer Datei, die kein Element ist.'));
+      expect(m, contains('Was schon in Moodle stand, darf bleiben.'));
     });
   });
 
@@ -178,7 +268,7 @@ void main() {
 
     test('setzt den Kopf in neue Dateien', () {
       datei('dateien/w.html', _element);
-      elementeVorbereiten(ordner.path, feld, _kopf);
+      expect(elementeVorbereiten(ordner.path, feld, _kopf), isEmpty);
       expect(lies('dateien/w.html'), mitKopf(_element, _kopf));
     });
 
@@ -189,27 +279,36 @@ void main() {
       expect(lies('dateien/w.html'), _element);
     });
 
-    test('bricht ab, bevor etwas geschrieben ist, wenn ein Element lädt', () {
+    test('ein Element, das lädt, ist ein Befund, und der Kopf kommt trotzdem hinein', () {
       final schlecht = _element.replaceFirst('</script>', "fetch('/x');\n</script>");
       datei('dateien/w.html', schlecht);
-      expect(() => elementeVorbereiten(ordner.path, feld, _kopf), throwsA(isA<MoodleFehler>()));
-      expect(lies('dateien/w.html'), schlecht);
+      final b = elementeVorbereiten(ordner.path, feld, _kopf);
+      expect(b, isNotEmpty);
+      expect(b.every((x) => x.regel == CodeRegel.elementinhalt && x.zeile.startsWith('${p.basename(ordner.path)}/w.html: ')), isTrue);
+      expect(lies('dateien/w.html'), mitKopf(schlecht, _kopf));
     });
 
-    test('Datei mit Code, die kein Element ist: abgewiesen, ob verlinkt oder im Dateibereich', () {
+    test('kein UTF-8: harter Fehler', () {
+      File(p.join(ordner.path, 'dateien', 'w.html'))
+        ..parent.createSync(recursive: true)
+        ..writeAsBytesSync([0xff, 0xfe, 0x41]);
+      expect(() => elementeVorbereiten(ordner.path, feld, _kopf), throwsA(isA<MoodleFehler>()));
+    });
+
+    test('Datei mit Code, die kein Element ist: abgewiesen, ob verlinkt oder im Dateibereich', () async {
       Matcher abgewiesen(String pfad) =>
           throwsA(isA<MoodleFehler>().having((e) => e.meldung, 'meldung', contains(pfad)));
       datei('dateien/x.html', _element);
       datei('page.html', '<p><a href="@@PLUGINFILE@@/x.html">Seite</a></p>');
-      expect(() => quelleLesen(ordner.path, kopf: _kopf), abgewiesen('dateien/x.html'));
+      await expectLater(quelleLesen(ordner.path, kopf: _kopf), abgewiesen('dateien/x.html'));
       // Als Element eingebunden, darf dieselbe Datei auch verlinkt sein: Der Kopf hält sie offen geöffnet an.
       datei('page.html', '${feld['page']!.replaceAll('w.html', 'x.html')}<p><a href="@@PLUGINFILE@@/x.html">x</a></p>');
-      quelleLesen(ordner.path, kopf: _kopf);
+      await quelleLesen(ordner.path, kopf: _kopf);
       datei('bereiche/files/y.svg', '<svg xmlns="http://www.w3.org/2000/svg" onload="los()"></svg>');
-      expect(() => quelleLesen(ordner.path, kopf: _kopf), abgewiesen('bereiche/files/y.svg'));
+      await expectLater(quelleLesen(ordner.path, kopf: _kopf), abgewiesen('bereiche/files/y.svg'));
       datei('bereiche/files/y.svg', '<svg xmlns="http://www.w3.org/2000/svg"><circle r="2"/></svg>');
       datei('bereiche/files/z.html', '<!DOCTYPE html><html><head><title>Z</title></head><body><p>Nur Text</p></body></html>');
-      quelleLesen(ordner.path, kopf: _kopf);
+      await quelleLesen(ordner.path, kopf: _kopf);
     });
   });
 
@@ -223,16 +322,41 @@ void main() {
     expect(code('a.txt', '<script>x()</script>'), isEmpty, reason: 'öffnet der Browser nicht als Dokument');
   });
 
-  test('Fragen-XML: keine Datei mit Code, auch keine, die schon im XML steht', () {
-    String xml(String datei) => quizXml([
+  group('Fragen-XML', () {
+    String xml(String datei, [String? inhalt]) => quizXml([
           '<question type="cloze"><name><text>ZZ Frage</text></name><questiontext format="html">'
               '<text><![CDATA[<p><a href="@@PLUGINFILE@@/$datei">Blatt</a> {1:MULTICHOICE_V:=a~b}</p>]]></text>'
-              '<file name="$datei" path="/" encoding="base64">${base64Encode(utf8.encode(_element))}</file>'
+              '<file name="$datei" path="/" encoding="base64">${base64Encode(utf8.encode(inhalt ?? _element))}</file>'
               '</questiontext></question>'
         ]);
-    expect(() => fragenXmlPruefen(xml('blatt.html')),
-        throwsA(isA<MoodleFehler>().having((e) => e.meldung, 'meldung', contains('Datei blatt.html enthält Code'))));
-    fragenXmlPruefen(xml('blatt.txt'));
+
+    test('keine Datei mit Code, auch keine, die schon im XML steht: ein Befund', () {
+      final r = fragenXmlPruefen(xml('blatt.html'));
+      expect(r.code.single.regel, CodeRegel.dokumentdatei);
+      expect(r.code.single.zeile, contains('Datei blatt.html enthält Code'));
+      expect(fragenXmlPruefen(xml('blatt.txt')).code, isEmpty);
+    });
+
+    test('Element in einer Frage: Kopf eingesetzt, von der Dateiprüfung ausgenommen', () {
+      String mitRahmen(String element) => quizXml([
+            '<question type="cloze"><name><text>ZZ Frage</text></name><questiontext format="html">'
+                '<text><![CDATA[<p>{1:MULTICHOICE_V:=a~b}</p><iframe sandbox="allow-scripts" src="@@PLUGINFILE@@/w.html"></iframe>]]></text>'
+                '<file name="w.html" path="/" encoding="base64">${base64Encode(utf8.encode(element))}</file>'
+                '</questiontext></question>'
+          ]);
+      final r = fragenXmlPruefen(mitRahmen(_element), kopf: _kopf);
+      expect(r.code.map((b) => b.regel), [CodeRegel.elementInFrage]);
+      final drin = RegExp(r'base64">([^<]+)</file>').firstMatch(r.xml)!.group(1)!;
+      expect(utf8.decode(base64Decode(drin)), mitKopf(_element, _kopf));
+      // Ein Element, das lädt, ist zusätzlich ein Befund.
+      final schlecht = _element.replaceFirst('</script>', "fetch('/x');\n</script>");
+      expect(fragenXmlPruefen(mitRahmen(schlecht), kopf: _kopf).code.map((b) => b.regel),
+          containsAll([CodeRegel.elementInFrage, CodeRegel.elementinhalt]));
+      // Ohne Kopf ist es ein harter Fehler.
+      expect(() => fragenXmlPruefen(mitRahmen(_element)),
+          throwsA(isA<MoodleFehler>().having((e) => e.meldung, 'meldung', contains('braucht den Kopf der App'))));
+      expect(fragenCodeMeldung(r.code), startsWith('Nicht importiert, nichts hochgeladen:\n- '));
+    });
   });
 
   group('Auswertung beim Lesen', () {

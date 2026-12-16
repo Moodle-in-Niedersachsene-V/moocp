@@ -8,6 +8,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/freigabe.dart';
+import 'package:moocp/moodle/codeausnahme.dart';
 import 'package:moocp/moodle/formular_lesen.dart';
 import 'package:moocp/moodle/formular_schreiben.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
@@ -533,5 +534,73 @@ void main() {
     expect(text, contains('seit dem Lesen geändert'));
     expect(doppel.speichern, isEmpty);
     expect(doppel.text, '<p>ZZ Text</p>');
+  });
+
+  group('Codewarnung bei aendern', () {
+    const grund = 'Das Element braucht Vollbild für den Schaltungseditor.';
+
+    Future<void> aufCodewarnung() async {
+      for (var i = 0; i < 200 && freigaben.aktuell?.codewarnung == null; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+      }
+      expect(freigaben.aktuell?.codewarnung, isNotNull, reason: 'Die Codewarnung wurde nicht gestellt');
+    }
+
+    Future<String> mitCode() async {
+      final ordner = await geaendertStarten();
+      File(p.join(arbeitsordner.path, ordner, 'page.html')).writeAsStringSync('<p>ZZ Text</p><script>x()</script>');
+      return ordner;
+    }
+
+    Future<String> aendernMitAusnahme(String ordner) => Codeausnahme.mit(grund, 'aendern', freigaben,
+        (_) => aendern(zugang, freigaben, ordner: ordner, arbeitsordner: arbeitsordner.path));
+
+    test('der Ordner ändert sich, während die Codewarnung offen ist: nichts geschrieben', () async {
+      final ordner = await mitCode();
+      final ergebnis = aendernMitAusnahme(ordner);
+      await aufCodewarnung();
+      File(p.join(arbeitsordner.path, ordner, 'page.html'))
+          .writeAsStringSync('<p>ZZ Text</p><script>anders()</script>');
+      freigaben.entscheiden(true);
+      expect(await ergebnis, contains('Nicht gespeichert'));
+      expect(doppel.speichern, isEmpty);
+      expect(freigaben.aktuell?.codewarnung, isNull, reason: 'keine zweite Frage nach dem Abbruch');
+    });
+
+    test('die Codewarnung läuft nicht unter der Ordnersperre', () async {
+      final ordner = await mitCode();
+      final ziel = Formularziel.ausOrdner(p.join(arbeitsordner.path, ordner));
+      final ergebnis = aendernMitAusnahme(ordner);
+      await aufCodewarnung();
+      var gesperrt = true;
+      await ordnerSperre(ordnerSchluessel(ziel, arbeitsordner.path), () async => gesperrt = false)
+          .timeout(const Duration(seconds: 5));
+      expect(gesperrt, isFalse);
+      freigaben.entscheiden(false);
+      await expectLater(ergebnis, throwsA(isA<MoodleFehler>()));
+      expect(doppel.speichern, isEmpty);
+    });
+
+    test('ohne Änderung des Ordners: Codewarnung, dann die Freigabe, dann geschrieben', () async {
+      final ordner = await mitCode();
+      doppel.speichernAnwenden = true;
+      final ergebnis = aendernMitAusnahme(ordner);
+      await aufCodewarnung();
+      freigaben.entscheiden(true);
+      await aufFreigabe();
+      expect(freigaben.aktuell?.codewarnung, isNull);
+      freigaben.entscheiden(true);
+      expect(await ergebnis, contains('verified: true'));
+      expect(doppel.speichern, hasLength(1));
+    });
+
+    test('ohne Codeausnahme bricht es sofort ab, ohne Frage', () async {
+      final ordner = await mitCode();
+      await expectLater(
+        Codeausnahme.angeboten(() => aendern(zugang, freigaben, ordner: ordner, arbeitsordner: arbeitsordner.path)),
+        throwsA(isA<MoodleFehler>().having((e) => e.meldung, 'meldung', contains(codeAusnahmeHinweis))),
+      );
+      expect(freigaben.aktuell, isNull);
+    });
   });
 }

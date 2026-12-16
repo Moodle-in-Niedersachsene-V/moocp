@@ -213,7 +213,7 @@ Future<String> buchkapitelAnlegen(MoodleZugang moodle, Freigaben freigaben,
     bool unterkapitel = false,
     String? ordner}) async {
   final quelle = ordner == null ? null : imArbeitsordner(ordner, arbeitsordner);
-  final inhalt = quelleLesen(quelle, kopf: elementKopfFuer(moodle));
+  final inhalt = await quelleLesen(quelle, kopf: elementKopfFuer(moodle));
   final art = unterkapitel ? 'Unterkapitel' : 'Kapitel';
 
   Future<_Anlegestand> lesen() async {
@@ -244,7 +244,7 @@ Future<String> buchkapitelAnlegen(MoodleZugang moodle, Freigaben freigaben,
   Future<Formular> fuellen(Map<String, String> felder) async {
     final f = await formularHolen(moodle, '/mod/book/edit.php?cmid=$cmid&pagenum=${ausgang.pagenum}');
     geschrieben = await formularFuellen(moodle, f,
-        quelle: quelle, felder: felder, bereiche: inhalt.bereiche, name: titel, was: 'einem Buchkapitel');
+        felder: felder, dateien: inhalt.dateien, bereiche: inhalt.bereiche, name: titel, was: 'einem Buchkapitel');
     // Ob Unterkapitel, entscheidet das Feld subchapter -- nicht die Adresse.
     f.felder
       ..removeWhere((x) => x.key == 'subchapter')

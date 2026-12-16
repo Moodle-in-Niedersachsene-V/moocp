@@ -34,6 +34,7 @@ void uebertragenRegistrieren(
   aufrufe.registrieren(
     server,
     'uebertragen',
+    codeAusnahme: true,
     titel: 'Unterrichtseinheit übertragen',
     beschreibung:
         'Überträgt eine Auswahl in einem Auftrag auf mehrere Zielkurse DIESER Instanz. Ohne datei: '

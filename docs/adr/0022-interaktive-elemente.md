@@ -1,6 +1,6 @@
 # E22 Interaktive Elemente nur als Datei im abgeschotteten Rahmen
 
-Status: gilt.
+Status: gilt. Für genau einen Vorgang lässt sich jede Regel hier mit einer Codeausnahme aufheben, die ein Werkzeug oder Plugin mit Begründung anfordert und die Lehrkraft in einer roten Codewarnung bestätigt ([E43](0043-codeausnahme-im-einzelfall.md)); ohne sie gelten die Regeln unverändert.
 
 ## Entscheidung
 
@@ -8,7 +8,7 @@ Kleine HTML-Anwendungen zum Ausprobieren und Üben, ohne Bewertung und ohne Ged�
 
 Der Schutz liegt im Browser, nicht in einer Prüfung am Text: Ohne `allow-same-origin` kommt das Element nicht an Seite, Sitzung, Cookies und Speicher (gemessen), und verschleierter Code ändert daran nichts; die Prüfung am Text meldet nur früh, was ohnehin gesperrt wäre. Nur die Navigation des Rahmens selbst sperrt keine Policy; eine fremde Adresse im Element fängt deshalb die Prüfung am Text ab, und an Seite und Sitzung käme das Element auch dann nicht.
 
-Neuen Code direkt im Text (`<script>`, `on…`, `javascript:`, `srcdoc`), neue Rahmen ohne genau diese Abschottung und neue HTML-, SVG- oder XML-Dateien mit Code, die kein Element sind, weist die App beim Schreiben ab – Moodle liefert solche Dateien direkt aus, und über einen Link oder in einem neuen Tab geöffnet liefe ihr Code ohne Rahmen; was schon in Moodle steht, bleibt und erscheint als Befund (E17). Elemente gibt es in Kursinhalten, nicht in Fragen und Wikis.
+Neuen Code direkt im Text (`<script>`, `on…`, `javascript:`, `srcdoc`), neue Rahmen ohne genau diese Abschottung und neue HTML-, SVG- oder XML-Dateien mit Code, die kein Element sind, weist die App beim Schreiben ab – Moodle liefert solche Dateien direkt aus, und über einen Link oder in einem neuen Tab geöffnet liefe ihr Code ohne Rahmen; was schon in Moodle steht, bleibt und erscheint als Befund (E17). Elemente gibt es in Kursinhalten, nicht in Fragen und Wikis; in einer Frage nur mit Codeausnahme (E43), im Wiki gar nicht, weil dieser Weg keine eingebundenen Dateien schreibt.
 
 Die KI schlägt sie vor, wo sie an einer Stelle mehr bringen als Text und Bild. Der Skill beschreibt die Möglichkeit offen, ohne Katalog von Arten, im Gleichanteil `einsatz.md`, den `moodle` und `lernsituation` ohnehin laden; das Wissen zum Bauen steht in `references/elemente.md`. Messungen, Policy und ihre Grenzen: Kopfkommentar von `elemente.dart`.
 

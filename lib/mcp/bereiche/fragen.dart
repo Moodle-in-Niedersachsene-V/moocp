@@ -125,6 +125,7 @@ void fragenRegistrieren(
   aufrufe.registrieren(
     server,
     'fragen_importieren',
+    codeAusnahme: true,
     titel: 'Fragen importieren',
     beschreibung:
         'Legt Fragen aus einer Moodle-XML-Datei im Arbeitsordner in einer Kategorie an. Prüft '
@@ -173,6 +174,7 @@ void fragenRegistrieren(
   aufrufe.registrieren(
     server,
     'fragen_version_importieren',
+    codeAusnahme: true,
     titel: 'Fragen als neue Version einspielen',
     beschreibung:
         'Spielt Fragen aus einer Moodle-XML-Datei im Arbeitsordner als NEUE VERSION der vorhandenen Fragen ein '
@@ -438,6 +440,7 @@ void fragenRegistrieren(
   aufrufe.registrieren(
     server,
     'frage_ersetzen',
+    codeAusnahme: true,
     titel: 'Frage ersetzen',
     beschreibung:
         'Ersetzt eine Frage durch eine neue aus einer Moodle-XML-Datei (genau eine Frage), nach EINER '

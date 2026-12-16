@@ -10,6 +10,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moocp/codewarnung.dart' show Codewarnung;
+import 'package:moocp/moodle/codeausnahme.dart' show CodewarnungAusgang;
 import 'package:mcp_dart/mcp_dart.dart';
 import 'package:moocp/einstellungen.dart';
 import 'package:moocp/datenschutzwarnung.dart' show protokollPlatzhalterName, protokollPlatzhalterPfad;
@@ -91,6 +93,13 @@ class _Kontext implements AufrufKontext {
 
   /// Die Adresse der App fragt nie die Lehrkraft; nur die laufenden Plugins
   /// tun es (test/plugin_start_test.dart, test/plugin_datenschutz_test.dart).
+  @override
+  Future<CodewarnungAusgang> codewarnung({
+    required Codewarnung warnung,
+    required Future<void> abbruch,
+    required String aufrufer,
+  }) async => CodewarnungAusgang.abgelehnt;
+
   @override
   Future<DatenschutzAusgang> datenschutzwarnung({
     required Datenschutzwarnung warnung,

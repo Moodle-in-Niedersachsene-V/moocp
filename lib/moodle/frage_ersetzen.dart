@@ -28,6 +28,8 @@ import 'formular.dart';
 import 'formular_schreiben.dart';
 import 'fragen.dart';
 import 'fragen_sicherung.dart';
+import 'codeausnahme.dart';
+import 'elemente.dart' show elementKopfFuer;
 import 'fragen_xml.dart';
 import 'kurs.dart';
 import 'moodle_zugang.dart';
@@ -71,8 +73,10 @@ Future<String> frageErsetzen(
 
   final pfad = imArbeitsordner(datei, arbeitsordner);
   if (!File(pfad).existsSync()) throw MoodleFehler('Datei $pfad gibt es nicht.');
-  var (xml, neu) =
-      fragenXmlPruefen(await File(pfad).readAsString(encoding: utf8), dateiordner: p.join(p.dirname(pfad), 'dateien'));
+  final geprueft = fragenXmlPruefen(await File(pfad).readAsString(encoding: utf8),
+      dateiordner: p.join(p.dirname(pfad), 'dateien'), kopf: elementKopfFuer(moodle));
+  await codeSchranke(geprueft.code, fragenCodeMeldung);
+  var (xml, neu) = (geprueft.xml, geprueft.fragen);
   if (neu.length != 1) {
     throw MoodleFehler('Die Datei enthält ${neu.length} Fragen; zum Ersetzen genau eine.');
   }

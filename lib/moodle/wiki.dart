@@ -39,6 +39,7 @@ import 'package:html/parser.dart' as html_parser;
 import 'package:path/path.dart' as p;
 
 import '../freigabe.dart';
+import 'codeausnahme.dart';
 import 'elemente.dart';
 import 'formeln.dart';
 import 'formular.dart';
@@ -338,7 +339,11 @@ Future<String> wikiseiteSchreiben(MoodleZugang moodle, Freigaben freigaben,
       formelnPruefen({p.basenameWithoutExtension(datei): html});
       // Den alten Quelltext hat die App hier nicht, also zählt jede Stelle als
       // neu; Elemente brauchen eingebundene Dateien, die dieser Weg nicht schreibt.
-      skripteImTextPruefen({p.basenameWithoutExtension(datei): html}, elementeErlaubt: false);
+      final t = codeImTextBefunde({p.basenameWithoutExtension(datei): html}, feldart: Feldart.wiki);
+      if (t.fehler.isNotEmpty) {
+        throw MoodleFehler(codeFehlerMeldung(t.fehler));
+      }
+      await codeSchranke(t.befunde, codeMeldung);
       inhalt = html;
     }
     final kurs = f0.kurs;

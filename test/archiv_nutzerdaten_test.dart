@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moocp/codewarnung.dart';
 import 'package:moocp/moodle/elemente.dart';
 import 'package:moocp/moodle/instanzadresse.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
@@ -250,6 +251,48 @@ void main() {
         'activities/page_1/page.xml': _seite('<iframe sandbox="allow-scripts" src="@@PLUGINFILE@@/uebung.html"></iframe>'),
       }, binaer: ohneKopf.datei);
       expect(b.ok, isFalse);
+    });
+
+    test('die Befunde tragen die Regel je Art, die Zeilen bleiben wie bisher, kein Inhalt aus dem Archiv', () async {
+      final skript = _datei('hilfe.js', 'geheimeFunktion();', hash: '2');
+      final html = _datei('blatt.html', '<html><body><script>geheimerCode()</script></body></html>', hash: '3');
+      final files = '<files>'
+          '<file id="1"><contenthash>${_hash('2')}</contenthash><filename>hilfe.js</filename></file>'
+          '<file id="2"><contenthash>${_hash('3')}</contenthash><filename>blatt.html</filename></file>'
+          '</files>';
+      final b = await pruefe({
+        'files.xml': files,
+        'activities/page_1/page.xml': _seite('<p>Hallo</p><script>geheimerText()</script>'),
+        'activities/page_2/page.xml':
+            _seite('<iframe sandbox="allow-scripts allow-same-origin" src="@@PLUGINFILE@@/x.html"></iframe>'),
+      }, binaer: [...skript.datei, ...html.datei], ablehnen: false);
+      expect(b.ok, isTrue, reason: b.grund);
+      final regeln = {for (final x in b.codeBefunde) x.regel};
+      expect(regeln, {CodeRegel.codeImText, CodeRegel.rahmen, CodeRegel.skriptdatei, CodeRegel.dokumentdatei});
+      expect(b.code, [for (final x in b.codeBefunde) x.zeile]);
+      expect(b.code, contains('activities/page_1/page.xml: Code im Text (1 Stelle)'));
+      expect(b.code, contains('activities/page_2/page.xml: Rahmen ohne Abschottung (1)'));
+      expect(b.code.any((z) => z.contains('Skriptdatei (.js)')), isTrue);
+      expect(b.code.any((z) => z.contains('.html-Datei mit Code, kein abgeschottetes Element')), isTrue);
+      expect(b.code.join(), isNot(anyOf(contains('geheim'), contains('hilfe'), contains('blatt'))));
+      final rahmen = b.codeBefunde.firstWhere((x) => x.regel == CodeRegel.rahmen);
+      expect(rahmen.risiken.single, contains('nennt die Prüfung einer Sicherung nicht'));
+    });
+
+    test('nicht lesbares XML und Element in einer Frage geben ungeprueft und elementInFrage', () async {
+      final b = await pruefe({
+        'activities/page_1/page.xml': '<activity><page><content>&lt;script&gt;x()&lt;/script&gt;</content></page>',
+        'questions.xml':
+            '<questions><question><questiontext>${_esc('<iframe sandbox="allow-scripts" src="@@PLUGINFILE@@/spiel.html"></iframe>')}</questiontext></question></questions>',
+      }, ablehnen: false);
+      expect({for (final x in b.codeBefunde) x.regel}, {CodeRegel.ungeprueft, CodeRegel.elementInFrage});
+    });
+
+    test('codeAblehnen: true lehnt ab, mit dem Text aus archivCodeGrund', () async {
+      final b = await pruefe({'activities/page_1/page.xml': _seite('<script>x()</script>')});
+      expect(b.ok, isFalse);
+      expect(b.grund, archivCodeGrund(b.code));
+      expect(b.codeBefunde.single.regel, CodeRegel.codeImText);
     });
 
     test('Text ohne Code und eine HTML-Datei ohne Code bleiben unberührt', () async {

@@ -9,6 +9,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moocp/codewarnung.dart' show Codewarnung;
+import 'package:moocp/moodle/codeausnahme.dart' show CodewarnungAusgang, begruendungHoechstens;
 import 'package:moocp/einstellungen.dart';
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/mcp/mcp_dienst.dart';
@@ -98,7 +100,21 @@ class _Kontext implements AufrufKontext {
     return ausgang;
   }
 
-  /// Die Adresse der App fragt nie die Lehrkraft; nur die laufenden Plugins
+  /// Wie die Lehrkraft die Codewarnung beantwortet, und was gefragt wurde.
+  CodewarnungAusgang codeAusgang = CodewarnungAusgang.abgelehnt;
+  final codeGefragt = <Codewarnung>[];
+
+  @override
+  Future<CodewarnungAusgang> codewarnung({
+    required Codewarnung warnung,
+    required Future<void> abbruch,
+    required String aufrufer,
+  }) async {
+    codeGefragt.add(warnung);
+    return codeAusgang;
+  }
+
+  /// Die Adresse der App fragt sonst nie die Lehrkraft; nur die laufenden Plugins
   /// tun es (test/plugin_start_test.dart, test/plugin_datenschutz_test.dart).
   @override
   Future<DatenschutzAusgang> datenschutzwarnung({
@@ -317,6 +333,76 @@ void main() {
     });
   });
 
+  group('Code in den Formularfeldern (E43)', () {
+    final code = anfrage('/mod/beispiel/speichern.php?id=7', felder: {'notiz': '<p>Hallo</p><script>alert(1)</script>'});
+    const grund = 'Das Element braucht Skript für den Schaltungseditor.';
+
+    test('ohne code_ausnahme: abgelehnt ohne Dialog, nichts gesendet, der Hinweis nennt das Feld', () async {
+      final a = aufruf();
+      final f = await freigabe(a.token, code);
+      expect(f.status, 403);
+      final text = f.json['fehler'] as String;
+      expect(text, startsWith('Abgelehnt, nichts gesendet: Code ohne Abschottung in den Formularfeldern.'));
+      expect(text, contains('Feld notiz'));
+      expect(text, contains('code_ausnahme'));
+      expect(a.kontext.gefragt, isEmpty);
+      expect(a.kontext.codeGefragt, isEmpty);
+      expect(posts(), isEmpty);
+    });
+
+    test('mit Begründung: Codewarnung vor der Freigabe; Ablehnen ergibt „abgelehnt“, nichts gefragt, nichts gesendet', () async {
+      final a = aufruf();
+      final f = await freigabe(a.token, {...code, 'code_ausnahme': grund});
+      expect(f.status, 200);
+      expect(f.json, {'ausgang': 'abgelehnt'});
+      final w = a.kontext.codeGefragt.single;
+      expect(w.begruendung, grund);
+      expect(w.werkzeug, startsWith('Schreiben über eine Zusatzadresse (POST /mod/beispiel/speichern.php'));
+      expect(w.anzahl, greaterThan(0));
+      expect(a.kontext.gefragt, isEmpty);
+      expect(posts(), isEmpty);
+      expect(zeilen().join('\n'), contains('Codeausnahme zum Schreiben über eine Zusatzadresse -- abgelehnt'));
+      expect(zeilen().join('\n'), isNot(contains(grund)));
+    });
+
+    test('erteilt: weiter zur normalen Freigabe, die Antwort trägt code_ausnahme', () async {
+      final a = aufruf();
+      a.kontext.codeAusgang = CodewarnungAusgang.erteilt;
+      final f = await freigabe(a.token, {...code, 'code_ausnahme': grund});
+      expect(f.json['ausgang'], 'freigegeben');
+      expect(f.json['code_ausnahme'], true);
+      expect(a.kontext.gefragt, hasLength(1));
+    });
+
+    test('eine leere Begründung ist 400, ohne Dialog; eine kurze genügt', () async {
+      final a = aufruf();
+      final f = await freigabe(a.token, {...code, 'code_ausnahme': '  '});
+      expect(f.status, 400);
+      expect(a.kontext.codeGefragt, isEmpty);
+      final b = aufruf();
+      b.kontext.codeAusgang = CodewarnungAusgang.erteilt;
+      final g = await freigabe(b.token, {...code, 'code_ausnahme': 'x'});
+      expect(g.json['ausgang'], 'freigegeben');
+    });
+
+    test('eine ungültige Begründung ist auch ohne Code im Formular 400', () async {
+      final a = aufruf();
+      final ohneCode = anfrage('/mod/beispiel/speichern.php?id=7');
+      expect((await freigabe(a.token, {...ohneCode, 'code_ausnahme': '  '})).status, 400);
+      expect((await freigabe(a.token, {...ohneCode, 'code_ausnahme': 'x' * (begruendungHoechstens + 1)})).status, 400);
+      expect((await freigabe(a.token, {...ohneCode, 'code_ausnahme': 5})).status, 400);
+      expect(a.kontext.gefragt, isEmpty);
+    });
+
+    test('ohne Code geschieht alles wie bisher, auch mit code_ausnahme: keine Codewarnung', () async {
+      final a = aufruf();
+      final f = await freigabe(a.token, {...anfrage('/mod/beispiel/speichern.php?id=7'), 'code_ausnahme': grund});
+      expect(f.json['ausgang'], 'freigegeben');
+      expect(f.json.containsKey('code_ausnahme'), isFalse);
+      expect(a.kontext.codeGefragt, isEmpty);
+    });
+  });
+
   group('Die Freigabe', () {
     test('fragt ab „mittel“ (Vorgabe), mit dem Plugin als Aufrufer, der Adresse ohne Werte, den Feldnamen und dem Grund', () async {
       final a = aufruf();
@@ -336,7 +422,7 @@ void main() {
         'Formularfelder (nur die Namen): notiz, farbe',
         'Grund dieser Zusatzadresse aus der Beschreibungsdatei, dem Sie bei der Zustimmung zum Plugin zugestimmt '
             'haben: Speichert die Notiz.',
-        'moocp prüft nicht, was das Plugin sendet, und liest nicht zurück; das tut das Plugin.',
+        'moocp prüft die Formularwerte nur auf Code ohne Abschottung, sonst nicht, und liest nicht zurück; das tut das Plugin.',
       ]);
       expect(g.punkte.join('\n'), isNot(contains('Erika')));
       expect(g.punkte.join('\n'), isNot(contains('rot')));

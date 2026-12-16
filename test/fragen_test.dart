@@ -1,7 +1,9 @@
 // Offline prüfbar: Fragen-XML bauen und prüfen, Export lesen, Test auswerten.
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moocp/codewarnung.dart';
 import 'package:moocp/moodle/frage_ersetzen.dart';
 import 'package:moocp/moodle/fragen_xml.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
@@ -52,7 +54,7 @@ void main() {
     expect(xml, contains('<name>0</name>'), reason: 'sichtbarer Knoten 1 ist im XML 0');
     expect(xml, contains('<truenextnode>-1</truenextnode>'));
     expect(xml, contains('<trueanswernote>prt1-1-T</trueanswernote>'));
-    final (_, fragen) = fragenXmlPruefen(xml);
+    final fragen = fragenXmlPruefen(xml).fragen;
     expect(fragen.single.typ, 'stack');
   });
 
@@ -238,14 +240,14 @@ void main() {
         '<question type="$typ"><name><text>$name</text></name><questiontext format="html"><text>x</text>'
         '</questiontext><idnumber>$idn</idnumber>$inhalt</question>';
     // Jeder Typ geht zur Rundlaufprobe (E38); es gibt keine Liste gemessener Typen mehr.
-    expect(fragenXmlPruefen(quizXml([q('ddmarker', '')])).$2.single.typ, 'ddmarker');
-    expect(fragenXmlPruefen(quizXml([q('formulas', '')])).$2.single.typ, 'formulas');
+    expect(fragenXmlPruefen(quizXml([q('ddmarker', '')])).fragen.single.typ, 'ddmarker');
+    expect(fragenXmlPruefen(quizXml([q('formulas', '')])).fragen.single.typ, 'formulas');
     expect(() => fragenXmlPruefen(quizXml([q('ordering', '<layouttype>1</layouttype>')])),
         throwsA(predicate((e) => '$e'.contains('shownumcorrect') && '$e'.contains('Namen'))));
     expect(() => fragenXmlPruefen(quizXml([q('truefalse', '', idn: 'A1'), q('truefalse', '', name: 'ZZ B', idn: 'A1')])),
         throwsA(predicate((e) => '$e'.contains('mehrfach'))));
-    final (_, ok) = fragenXmlPruefen(quizXml(['<question type="category"><category><text>x</text></category></question>',
-      q('truefalse', '', idn: 'A1')]));
+    final ok = fragenXmlPruefen(quizXml(['<question type="category"><category><text>x</text></category></question>',
+      q('truefalse', '', idn: 'A1')])).fragen;
     expect(ok.single.idnummer, 'A1');
   });
 
@@ -257,10 +259,50 @@ void main() {
         '<question type="description"><name><text>ZZ Bild</text></name><questiontext format="html">'
             '<text><![CDATA[<p><img src="@@PLUGINFILE@@/zz-punkt.svg" alt="Ein Punkt"></p>]]></text></questiontext></question>'
       ]);
-      final (fertig, _) = fragenXmlPruefen(xml, dateiordner: ordner.path);
+      final fertig = fragenXmlPruefen(xml, dateiordner: ordner.path).xml;
       expect(fertig, contains('<file name="zz-punkt.svg" path="/" encoding="base64">'));
       expect(() => fragenXmlPruefen(xml.replaceAll('zz-punkt', 'fehlt'), dateiordner: ordner.path),
           throwsA(predicate((e) => '$e'.contains('fehlt'))));
+    } finally {
+      ordner.deleteSync(recursive: true);
+    }
+  });
+
+  test('SVG mit <script> aus dateien/: kein harter Fehler, sondern Befund dokumentdatei', () {
+    final ordner = Directory.systemTemp.createTempSync('moocp');
+    try {
+      const mitSkript = '<svg xmlns="http://www.w3.org/2000/svg"><title>T</title><desc>D</desc><script>los()</script></svg>';
+      expect(zeichnungPruefen('zz-punkt.svg', mitSkript), '');
+      expect(zeichnungPruefen('Zz.svg', mitSkript), contains('Dateiname'));
+      expect(zeichnungPruefen('zz-punkt.svg', mitSkript.replaceAll('xmlns="http://www.w3.org/2000/svg"', '')),
+          contains('xmlns'));
+      expect(zeichnungPruefen('zz-punkt.svg', mitSkript.replaceAll('<desc>D</desc>', '')), contains('title'));
+      expect(zeichnungPruefen('zz-punkt.svg', mitSkript.replaceAll('<script>', '<image href="https://x.example/a.png"/><script>')),
+          contains('externer Verweis'));
+      File(p.join(ordner.path, 'zz-punkt.svg')).writeAsStringSync(mitSkript);
+      final xml = quizXml([
+        '<question type="description"><name><text>ZZ Bild</text></name><questiontext format="html">'
+            '<text><![CDATA[<p><img src="@@PLUGINFILE@@/zz-punkt.svg" alt="Ein Punkt"></p>]]></text></questiontext></question>'
+      ]);
+      final r = fragenXmlPruefen(xml, dateiordner: ordner.path);
+      expect(r.code.single.regel, CodeRegel.dokumentdatei);
+      expect(r.code.single.zeile, contains('zz-punkt.svg'));
+      // Die Werkzeuge ohne code_ausnahme (stack_xml, coderunner_xml) betten sie über _zeichnungen ein und
+      // brechen an der Schranke ab: derselbe Befund im gebauten XML.
+      final gut = {
+        'name': 'ZZ Summe',
+        'fragetext': '<p>Schreibe summe(a, b).</p>',
+        'typ': 'python3',
+        'musterloesung': 'def summe(a, b):\n    return a + b',
+        'tests': [
+          {'code': 'print(summe(2, 3))', 'erwartet': '5'}
+        ],
+        'zeichnungen': [
+          {'name': 'zz-punkt.svg'}
+        ],
+      };
+      final gebaut = quizXml([coderunnerXml(gut, dateien: {'zz-punkt.svg': utf8.encode(mitSkript)})]);
+      expect(fragenXmlPruefen(gebaut).code.single.regel, CodeRegel.dokumentdatei);
     } finally {
       ordner.deleteSync(recursive: true);
     }

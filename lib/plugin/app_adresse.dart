@@ -158,7 +158,7 @@ const pfadeJePluginHoechstens = 10000;
 const protokollzeileHoechstens = 500;
 
 class _Plugin {
-  _Plugin(this.kurzname, this.name, this.schluessel, this.zusatzadressen);
+  _Plugin(this.kurzname, this.name, this.schluessel, this.zusatzadressen, {required this.hatWegZurKi});
   final String kurzname;
   final String name;
 
@@ -169,6 +169,12 @@ class _Plugin {
   /// Entwicklungs-Plugin: aus der Beschreibungsdatei, die der Dialog genannt
   /// hat). Sie gelten nur für dieses Plugin.
   final List<Zusatzadresse> zusatzadressen;
+
+  /// Ob das Plugin einen Weg zur KI hat (`werkzeuge: true` oder `fuerKi`-Aktion
+  /// außer `fenster`, E42). Ohne Weg zur KI liest und lädt es über
+  /// Zusatzadressen ohne Lauf; `/v1/arbeitsordner` und eigener Text an
+  /// `/v1/protokoll` werden abgelehnt.
+  final bool hatWegZurKi;
 
   /// Wie das Plugin in Protokoll und Freigabe als Aufrufer heißt.
   String get aufrufer => 'Plugin „$name“';
@@ -273,10 +279,34 @@ class _Aufruf {
   Future<void> get ende => _ende.future;
   bool get vorbei => _ende.isCompleted;
 
+  /// Dateien, die in diesem Kontext über eine Zusatzadresse ohne Lauf
+  /// heruntergeladen wurden (Plugin ohne Weg zur KI, E42); sie werden gelöscht,
+  /// sobald der Kontext (Sitzung, Aktion) oder die App endet.
+  final _dateien = <File>[];
+
+  void dateiMerken(File datei) {
+    _dateien.add(datei);
+    if (vorbei) _dateienLoeschen();
+  }
+
+  void _dateienLoeschen() {
+    for (final d in _dateien) {
+      for (final f in [d, File('${d.path}.teil')]) {
+        try {
+          if (f.existsSync()) f.deleteSync();
+        } on FileSystemException {
+          // In Benutzung: Das Laden räumt seinen Teil selbst weg, und
+          // spätestens das Beenden der App leert den Ordner.
+        }
+      }
+    }
+  }
+
   void beenden() {
     if (_ende.isCompleted) return;
     aufraeumen?.call();
     _ende.complete();
+    _dateienLoeschen();
   }
 
   /// Ob gerade ein Dialog oder eine Freigabe dieses Aufrufs offen ist.
@@ -458,9 +488,16 @@ class AppAdresse {
     String name,
     String schluessel, {
     List<Zusatzadresse> zusatzadressen = const [],
+    bool hatWegZurKi = true,
   }) {
     sitzungenFuerPluginBeenden(kurzname);
-    _plugins[kurzname] = _Plugin(kurzname, name, utf8.encode(schluessel), List.unmodifiable(zusatzadressen));
+    _plugins[kurzname] = _Plugin(
+      kurzname,
+      name,
+      utf8.encode(schluessel),
+      List.unmodifiable(zusatzadressen),
+      hatWegZurKi: hatWegZurKi,
+    );
     zustaende.entfernen(kurzname);
   }
 
@@ -766,6 +803,7 @@ class AppAdresse {
   /// alle Namen der Prüfung. Kennt die App ihn nicht, bleibt es dabei, dass ein
   /// Plugin von einer Seite nur den Hauptbereich bekommt.
   void _lehrkraftSperren(String kurzname, _Aufruf aufruf) {
+    if (_plugins[kurzname]?.hatWegZurKi == false) return;
     final namen = aufruf.kontext.moodle.lehrkraftNamen;
     if (namen.isNotEmpty) pruefung.namenHinzufuegen(kurzname, namen, herkunft: Herkunft.lehrkraft);
   }
@@ -1565,7 +1603,14 @@ class AppAdresse {
     if (ziel != null && !aufruf.vorbei) {
       try {
         ende = await moodle.lesenAls(
-          ZusatzAufrufer(moodle, plugin.aufrufer, plugin.zusatzadressen, umleitung: true, lauf: aufruf.laufend),
+          ZusatzAufrufer(
+            moodle,
+            plugin.aufrufer,
+            plugin.zusatzadressen,
+            umleitung: true,
+            lauf: aufruf.laufend,
+            ohneLauf: !plugin.hatWegZurKi,
+          ),
           ziel,
           hoechstens: textHoechstens,
         );
@@ -1579,21 +1624,16 @@ class AppAdresse {
             'Deren Ziel ließ sich nicht lesen. ${x.meldung}';
       }
     }
-    // Den Inhalt bekommt das Plugin nur in einem Lauf und nur, wenn die Seite,
-    // deren Inhalt es bekäme, zu Kurs und Aktivität des Laufs passt: die
-    // Antwort auf den POST (Adresse und Formularfelder) oder das Ziel der
-    // Umleitung. Hinter einer Zusatzadresse ist mit Namen zu rechnen, und nur
-    // im Lauf hat die App die Namen des Kurses für die Datenschutzprüfung geladen
-    // (E36). Sonst nur Status und Pfad bis zum Skriptnamen; geschrieben ist
-    // trotzdem. Verglichen wird der Moodle-Pfad des Ziels, ohne Basispfad
-    // (E40); ist er nicht lesbar, passt er nicht.
+    // Den Inhalt bekommt das Plugin nur in einem Lauf (und nur, wenn die Seite
+    // zu Kurs und Aktivität des Laufs passt) oder ohne Weg zur KI (E42).
     final lauf = aufruf.laufend;
     final u = moodleUri(ende);
     final passt =
-        lauf != null &&
-        (identical(ende, r)
-            ? laufBindungVerletzt(lauf, uri, felder: felder) == null
-            : u != null && laufBindungVerletzt(lauf, u) == null);
+        !plugin.hatWegZurKi ||
+        (lauf != null &&
+            (identical(ende, r)
+                ? laufBindungVerletzt(lauf, uri, felder: felder) == null
+                : u != null && laufBindungVerletzt(lauf, u) == null));
     if (!passt) {
       return _geschrieben(aufruf, {
         'status': ende.status,
@@ -1792,7 +1832,7 @@ class AppAdresse {
     final uri = adresse as Uri;
     final protokoll = aufruf.kontext.protokoll;
     final lauf = aufruf.laufend;
-    if (lauf == null) {
+    if (plugin.hatWegZurKi && lauf == null) {
       protokoll.eintrag(
         Art.gesperrt,
         '${plugin.aufrufer}: Lesen über eine Zusatzadresse außerhalb eines Laufs abgewiesen: GET ${skriptAdresse(uri)}',
@@ -1815,17 +1855,24 @@ class AppAdresse {
         'Positivliste von moocp erlaubt, liest ein Plugin über $pfadMoodleLesen.',
       );
     }
-    final frischFehler = await _laufNamenAuffrischen(a, plugin, aufruf, lauf);
-    if (frischFehler != null) return frischFehler;
+    final wirksamerLauf = plugin.hatWegZurKi ? lauf : null;
+    if (wirksamerLauf != null) {
+      final frischFehler = await _laufNamenAuffrischen(a, plugin, aufruf, wirksamerLauf);
+      if (frischFehler != null) return frischFehler;
+    }
     final moodle = aufruf.kontext.moodle;
     try {
       final r = await Future.any<Antwort?>([
-        moodle.lesenAls(ZusatzLeser(moodle, plugin.aufrufer, plugin.zusatzadressen, lauf), uri, hoechstens: textHoechstens),
+        moodle.lesenAls(
+          ZusatzLeser(moodle, plugin.aufrufer, plugin.zusatzadressen, wirksamerLauf),
+          uri,
+          hoechstens: textHoechstens,
+        ),
         aufruf.ende.then((_) => null),
-        lauf.ende.then((_) => null),
+        if (wirksamerLauf != null) wirksamerLauf.ende.then((_) => null),
       ]);
       if (aufruf.vorbei) return _abgebrochen(aufruf);
-      if (lauf.vorbei || r == null) {
+      if ((wirksamerLauf?.vorbei ?? false) || r == null) {
         return _fehler(HttpStatus.conflict, 'Abgebrochen: Der Lauf ist beendet; was danach kam, geht nicht hinaus.');
       }
       return _seiteFuerPlugin(a, plugin, aufruf, r, zusatzadresse: true);
@@ -1833,7 +1880,8 @@ class AppAdresse {
       if (aufruf.vorbei) return _abgebrochen(aufruf);
       return _fehler(
         HttpStatus.requestEntityTooLarge,
-        '${x.meldung} Größere Inhalte einer Zusatzadresse lädt ein Plugin im Lauf über $pfadZusatzDatei.',
+        '${x.meldung} Größere Inhalte einer Zusatzadresse lädt ein Plugin '
+        '${wirksamerLauf != null ? 'im Lauf ' : ''}über $pfadZusatzDatei.',
       );
     } on MoodleFehler catch (x) {
       return aufruf.vorbei ? _abgebrochen(aufruf) : _moodleFehler(x);
@@ -1865,7 +1913,7 @@ class AppAdresse {
     final uri = adresse as Uri;
     final protokoll = aufruf.kontext.protokoll;
     final lauf = aufruf.laufend;
-    if (lauf == null) {
+    if (plugin.hatWegZurKi && lauf == null) {
       protokoll.eintrag(
         Art.gesperrt,
         '${plugin.aufrufer}: Herunterladen über eine Zusatzadresse außerhalb eines Laufs abgewiesen: '
@@ -1893,8 +1941,11 @@ class AppAdresse {
     if (downloads == null) {
       return _fehler(HttpStatus.serviceUnavailable, 'moocp hat hier keinen Ordner für Downloads von Plugins.');
     }
-    final frischFehler = await _laufNamenAuffrischen(a, plugin, aufruf, lauf);
-    if (frischFehler != null) return frischFehler;
+    final wirksamerLauf = plugin.hatWegZurKi ? lauf : null;
+    if (wirksamerLauf != null) {
+      final frischFehler = await _laufNamenAuffrischen(a, plugin, aufruf, wirksamerLauf);
+      if (frischFehler != null) return frischFehler;
+    }
     final File ziel;
     try {
       ziel = downloads.neueDatei(plugin.kurzname, aufruf.profil, uri);
@@ -1909,36 +1960,46 @@ class AppAdresse {
       // Pfad, die Antwort an das Plugin auch nicht.
       return _fehler(HttpStatus.internalServerError, 'Der Ordner für Downloads ist nicht privat; moocp schreibt dort nichts.');
     }
-    // Gemerkt, bevor geladen wird: Endet der Lauf, ist auch ein halber Teil
-    // weg.
-    lauf.dateiMerken(ziel);
+    // Gemerkt, bevor geladen wird: Endet Lauf bzw. Kontext (Sitzung/Aktion),
+    // ist auch ein halber Teil weg.
+    if (wirksamerLauf != null) {
+      wirksamerLauf.dateiMerken(ziel);
+    } else {
+      aufruf.dateiMerken(ziel);
+    }
     final moodle = aufruf.kontext.moodle;
     final laden = moodle.herunterladenAls(
-      ZusatzLeser(moodle, plugin.aufrufer, plugin.zusatzadressen, lauf),
+      ZusatzLeser(moodle, plugin.aufrufer, plugin.zusatzadressen, wirksamerLauf),
       uri,
       ziel,
-      abbruch: Future.any([aufruf.ende, lauf.ende]),
+      abbruch: wirksamerLauf != null ? Future.any([aufruf.ende, wirksamerLauf.ende]) : aufruf.ende,
       groesseNoetig: false,
       // Skripte, die eine Datei erzeugen, leiten oft erst auf sie um. Jedes
       // Ziel prüft ZusatzLeser wie die Adresse selbst: Zusatzadresse „lesen“
       // dieses Plugins oder lesender Teil der Positivliste, hinter den
-      // gesperrten Bereichen und passend zum Lauf.
+      // gesperrten Bereichen und (bei Lauf) passend zum Lauf.
       umleitungenFolgen: true,
     );
-    // Wurde die Datei im selben Augenblick fertig, in dem Lauf oder Aufruf
+    // Wurde die Datei im selben Augenblick fertig, in dem Lauf oder Kontext
     // endeten, bleibt sie nicht liegen.
     unawaited(
       laden.then(
         (_) async {
-          if (lauf.vorbei || aufruf.vorbei) await ziel.delete().then((_) {}, onError: (Object _) {});
+          if ((wirksamerLauf?.vorbei ?? false) || aufruf.vorbei) {
+            await ziel.delete().then((_) {}, onError: (Object _) {});
+          }
         },
         onError: (Object _) {},
       ),
     );
     try {
-      final bytes = await Future.any<int?>([laden, aufruf.ende.then((_) => null), lauf.ende.then((_) => null)]);
+      final bytes = await Future.any<int?>([
+        laden,
+        aufruf.ende.then((_) => null),
+        if (wirksamerLauf != null) wirksamerLauf.ende.then((_) => null),
+      ]);
       if (aufruf.vorbei) return _abgebrochen(aufruf);
-      if (lauf.vorbei || bytes == null) {
+      if ((wirksamerLauf?.vorbei ?? false) || bytes == null) {
         return _fehler(HttpStatus.conflict, 'Abgebrochen: Der Lauf ist beendet; die Datei ist gelöscht.');
       }
       return (status: HttpStatus.ok, json: {'datei': ziel.path, 'bytes': bytes});
@@ -1950,7 +2011,9 @@ class AppAdresse {
       );
     } on MoodleFehler catch (x) {
       if (aufruf.vorbei) return _abgebrochen(aufruf);
-      if (lauf.vorbei) return _fehler(HttpStatus.conflict, 'Abgebrochen: Der Lauf ist beendet; keine Datei geladen.');
+      if (wirksamerLauf?.vorbei ?? false) {
+        return _fehler(HttpStatus.conflict, 'Abgebrochen: Der Lauf ist beendet; keine Datei geladen.');
+      }
       return _moodleFehler(x);
     }
   }
@@ -2122,10 +2185,18 @@ class AppAdresse {
     _Aufruf? aufruf,
     Map<String, Object?> daten,
   ) async {
+    final ziel = aufruf?.kontext.protokoll ?? a._protokoll;
+    if (!plugin.hatWegZurKi) {
+      ziel.eintrag(Art.gesperrt, '${plugin.aufrufer}: Anfrage an $pfadProtokoll abgewiesen (kein Weg zur KI)');
+      return _fehler(
+        HttpStatus.forbidden,
+        'Abgelehnt: Ein Plugin ohne Weg zur KI schreibt keinen eigenen Text ins Protokoll von moocp. '
+        'Anfragen an Moodle protokolliert moocp selbst.',
+      );
+    }
     final text = daten['text'];
     final zeile = text is String ? einzeilig(text, protokollzeileHoechstens) : '';
     if (zeile.isEmpty) return _fehler(HttpStatus.badRequest, 'text fehlt: eine Zeile Text für das Protokoll.');
-    final ziel = aufruf?.kontext.protokoll ?? a._protokoll;
     // Geprüft wird die Zeile, wie sie kam, nicht nur, was nach dem Kürzen
     // bliebe. Mit Treffer erscheint nur ein Platzhalter, der nichts verrät
     // (weder Länge noch Anfang), ohne Rückfrage; für das Plugin ist die Zeile
@@ -2151,6 +2222,16 @@ class AppAdresse {
     _Aufruf? aufruf,
     Map<String, Object?> daten,
   ) async {
+    if (!plugin.hatWegZurKi) {
+      aufruf!.kontext.protokoll.eintrag(
+        Art.gesperrt,
+        '${plugin.aufrufer}: Anfrage an $pfadArbeitsordner abgewiesen (kein Weg zur KI)',
+      );
+      return _fehler(
+        HttpStatus.forbidden,
+        'Abgelehnt: Ein Plugin ohne Weg zur KI bekommt keinen Unterordner im Arbeitsordner.',
+      );
+    }
     final pfad = p.normalize(p.absolute(aufruf!.kontext.arbeitsordner, 'plugin-${plugin.kurzname}'));
     try {
       await Directory(pfad).create(recursive: true);

@@ -42,9 +42,9 @@
 // der Positivliste (moodle_lesen.dart). Was die Positivliste erlaubt, ändert
 // es nur über die eingebauten Werkzeuge. Darüber hinaus schreibt es nur über
 // eine seiner Zusatzadressen mit der Art „schreiben“, nach der Freigabestufe
-// der Lehrkraft (`ab`, Vorgabe `mittel`; `ab: keine` fragt immer,
-// moodle_schreiben.dart, zwei Schritte: Freigabe, dann Schreiben mit der
-// Kennung). Über eine
+// der Lehrkraft: gefragt wird auf „mittel“ und „alle“ immer, mit `ab: keine`
+// auf jeder Stufe; `ab: alle` lehnt die App ab (moodle_schreiben.dart, zwei
+// Schritte: Freigabe, dann Schreiben mit der Kennung). Über eine
 // Zusatzadresse mit der Art „lesen“ liest es nur in einem Lauf (lauf.dart):
 // Es beginnt ihn mit der Nummer einer Aktivität, die App ermittelt den Kurs,
 // lädt die Namen seiner Teilnehmenden in die Datenschutzprüfung und bindet jede
@@ -1529,7 +1529,8 @@ class AppAdresse {
   /// …, "ab": …}`: Schritt 1 eines Schreibvorgangs über eine Zusatzadresse
   /// (moodle_schreiben.dart). Was nicht erlaubt ist, lehnt die App ohne Dialog
   /// ab. Sonst fragt sie die Lehrkraft nach ihrer Freigabestufe im Profil
-  /// (`ab`: „mittel“ als Vorgabe, „alle“ oder „keine“ für immer fragen), mit
+  /// (`ab`: „mittel“ als Vorgabe oder „keine“ für immer fragen; „alle“ wird
+  /// abgelehnt, denn das Plugin darf nur strenger fragen lassen), mit
   /// dem Plugin als Aufrufer. Antwort `{"ausgang": "freigegeben", "kennung":
   /// …}` (mit `"ohneFrage": true`, wenn die Stufe die Frage ausgelassen hat)
   /// oder `{"ausgang": "abgelehnt" | "abgebrochen"}`. Die Kennung gilt einmal,
@@ -1561,7 +1562,7 @@ class AppAdresse {
       return _fehler(HttpStatus.badRequest, 'zusammenfassung fehlt: was geschrieben werden soll, als Text.');
     }
     final abAnfrage = _abAus(daten);
-    if (abAnfrage == null) return _fehler(HttpStatus.badRequest, _abFehler);
+    if (abAnfrage == null || abAnfrage == Bestaetigungen.alle) return _fehler(HttpStatus.badRequest, _abZusatzFehler);
     final istAdmin = istAdminPfad(uri.path) || zusatzadresse.istAdmin;
     // Adminbereich: immer fragen, auf jeder Stufe und auch im Testbetrieb nie
     // automatisch freigeben (E42).
@@ -2316,6 +2317,10 @@ class AppAdresse {
 
   static const _abFehler =
       'ab ist ungültig: erlaubt sind „mittel“ (Vorgabe), „alle“ oder „keine“ (auf jeder Stufe fragen).';
+
+  static const _abZusatzFehler =
+      'ab ist ungültig: erlaubt sind „mittel“ (Vorgabe) oder „keine“ (auf jeder Stufe fragen). '
+      'Schreiben über eine Zusatzadresse fragt immer mindestens ab „mittel“.';
 
   /// Liest `ab` aus einer Freigabeanfrage: „mittel“ (Vorgabe, wenn nicht
   /// angegeben), „alle“ oder „keine“; bei einem ungültigen Wert null.

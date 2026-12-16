@@ -564,7 +564,8 @@ McpServer _server() {
   // 1. `/v1/moodle/zusatz/freigabe` mit `methode` („POST“), `pfad` (mit
   //    Parametern), `felder` (Liste von `{"name", "wert"}` in der Reihenfolge,
   //    in der sie gesendet werden), `titel`, `zusammenfassung` und optional
-  //    `ab` („mittel“ als Vorgabe, „alle“ oder „keine“ für immer fragen).
+  //    `ab` („mittel“ als Vorgabe oder „keine“ für immer fragen; „alle“
+  //    lehnt moocp hier ab).
   //    moocp fragt die Lehrkraft nach ihrer Freigabestufe; freigegeben, kommt
   //    eine `kennung` (ohne Dialog mit `ohneFrage: true`).
   // 2. `/v1/moodle/zusatz/schreiben` mit der `kennung` und genau denselben
@@ -596,7 +597,7 @@ McpServer _server() {
         'id': JsonSchema.integer(description: 'Die Nummer, die an der Seite steht; mit Lauf die der Aktivität.'),
         'notiz': JsonSchema.string(description: 'Die Notiz.'),
         'lauf': JsonSchema.boolean(description: 'In einem Lauf für die Aktivität id schreiben und nachsehen.'),
-        'ab': JsonSchema.string(description: 'Optionale Freigabestufe (mittel, alle oder keine).'),
+        'ab': JsonSchema.string(description: 'Optionale Freigabestufe (mittel oder keine).'),
       },
       required: ['id', 'notiz'],
     ),

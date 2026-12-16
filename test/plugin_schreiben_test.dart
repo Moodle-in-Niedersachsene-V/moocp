@@ -342,11 +342,21 @@ void main() {
       expect(g.punkte.join('\n'), isNot(contains('rot')));
     });
 
-    test('ab wird weitergereicht („mittel“, „alle“, „keine“); ungültiger Wert liefert 400 ohne Dialog', () async {
+    test('ab „alle“ liefert 400, ohne Dialog und ohne Kennung: Das Plugin kann nur strenger fragen lassen', () async {
+      final a = aufruf();
+      final f = await freigabe(a.token, {...anfrage('/mod/beispiel/speichern.php?id=7'), 'ab': 'alle'});
+      expect(f.status, 400);
+      expect(f.json, {
+        'fehler': 'ab ist ungültig: erlaubt sind „mittel“ (Vorgabe) oder „keine“ (auf jeder Stufe fragen). '
+            'Schreiben über eine Zusatzadresse fragt immer mindestens ab „mittel“.',
+      });
+      expect(a.kontext.gefragt, isEmpty);
+    });
+
+    test('ab wird weitergereicht („mittel“, „keine“); ungültiger Wert liefert 400 ohne Dialog', () async {
       final a = aufruf();
       for (final (text, stufe) in [
         ('mittel', Bestaetigungen.mittel),
-        ('alle', Bestaetigungen.alle),
         ('keine', Bestaetigungen.keine),
       ]) {
         a.kontext.gefragt.clear();
@@ -477,36 +487,20 @@ void main() {
         });
       }
 
-      for (final stufe in [Bestaetigungen.keine, Bestaetigungen.mittel]) {
-        test('ab „alle“ auf Stufe „${stufe.text}“: kein Dialog, ohneFrage: true, Protokollvermerk', () async {
+      for (final stufe in Bestaetigungen.values) {
+        final fragt = stufe != Bestaetigungen.keine;
+        test('ab „mittel“ auf Stufe „${stufe.text}“: ${fragt ? 'die Lehrkraft wird gefragt' : 'kein Dialog, ohneFrage: true'}', () async {
           final gezeigt = entscheiden(true);
           freigaben.stufe = stufe;
           final a = aufruf(kontext: dienst);
-          final daten = anfrage('/mod/beispiel/speichern.php?id=7');
-          final f = await freigabe(a.token, {...daten, 'ab': 'alle'});
+          final f = await freigabe(a.token, {...anfrage('/mod/beispiel/speichern.php?id=7'), 'ab': 'mittel'});
           expect(f.status, 200);
           expect(f.json['ausgang'], 'freigegeben');
-          expect(f.json['ohneFrage'], isTrue);
-          expect(gezeigt, isEmpty);
-          expect(freigaben.ausgelassen, 1);
-          expect(
-            zeilen(),
-            contains('schreiben: Ohne Freigabe (Bestätigungen: ${stufe.text}): Schreiben über eine Zusatzadresse eines Plugins (Aufrufer: Plugin „Beispiel“)'),
-          );
+          expect(f.json['ohneFrage'], fragt ? isNull : isTrue);
+          expect(gezeigt, hasLength(fragt ? 1 : 0));
+          expect(freigaben.ausgelassen, fragt ? 0 : 1);
         });
       }
-
-      test('ab „alle“ auf Stufe „alle“: Dialog erscheint', () async {
-        final gezeigt = entscheiden(true);
-        freigaben.stufe = Bestaetigungen.alle;
-        final a = aufruf(kontext: dienst);
-        final f = await freigabe(a.token, {...anfrage('/mod/beispiel/speichern.php?id=7'), 'ab': 'alle'});
-        expect(f.status, 200);
-        expect(f.json['ausgang'], 'freigegeben');
-        expect(f.json.containsKey('ohneFrage'), isFalse);
-        expect(gezeigt.single.ab, Bestaetigungen.alle);
-        expect(freigaben.ausgelassen, 0);
-      });
 
       test('nicht geschrieben nach Freigabe ohne Frage: Zähler wird zurückgesetzt', () async {
         freigaben.stufe = Bestaetigungen.keine;

@@ -1178,9 +1178,10 @@ class AppAdresse {
     if (methode != 'GET') {
       // Nur bekannte Methoden ins Protokoll: Der Text kommt vom Plugin.
       final m = _methoden.contains(methode) ? methode as String : '?';
+      final ziel = plugin.hatWegZurKi ? adresseOhneWerte(uri) : sichererPfadImProtokoll(uri);
       aufruf.kontext.protokoll.eintrag(
         Art.gesperrt,
-        '${plugin.aufrufer}: Gesperrt: $m ${adresseOhneWerte(uri)} (nur Lesen)',
+        '${plugin.aufrufer}: Gesperrt: $m $ziel (nur Lesen)',
       );
       return _fehler(
         HttpStatus.methodNotAllowed,
@@ -1225,7 +1226,11 @@ class AppAdresse {
     final moodle = aufruf.kontext.moodle;
     try {
       final r = await Future.any<Antwort?>([
-        moodle.lesenAls(PluginAufrufer(moodle, plugin.aufrufer), adresse as Uri, hoechstens: textHoechstens),
+        moodle.lesenAls(
+          PluginAufrufer(moodle, plugin.aufrufer, ohneWegZurKi: !plugin.hatWegZurKi),
+          adresse as Uri,
+          hoechstens: textHoechstens,
+        ),
         aufruf.ende.then((_) => null),
       ]);
       if (aufruf.vorbei || r == null) return _abgebrochen(aufruf);
@@ -1253,9 +1258,10 @@ class AppAdresse {
     try {
       text = textFuerPlugin(r, zusatzadresse: zusatzadresse, sesskeys: [aufruf.kontext.moodle.sesskeyBekannt]);
     } on KeinHauptbereich {
+      final ziel = u == null ? '?' : (plugin.hatWegZurKi ? skriptPfad(u) : sichererPfadImProtokoll(u));
       aufruf.kontext.protokoll.eintrag(
         Art.gesperrt,
-        '${plugin.aufrufer}: Seite nicht geliefert (kein Hauptbereich): GET ${u == null ? '?' : skriptPfad(u)}',
+        '${plugin.aufrufer}: Seite nicht geliefert (kein Hauptbereich): GET $ziel',
       );
       return _fehler(HttpStatus.badGateway, KeinHauptbereich.meldung);
     }
@@ -1273,9 +1279,10 @@ class AppAdresse {
 
   /// `POST /v1/moodle/datei` `{"pfad": "/…", "dateiname": …}`: lädt eine
   /// Datei der Instanz in den Unterordner des Plugins im Arbeitsordner des
-  /// Profils (`plugin-<Kurzname>`, wie /v1/arbeitsordner), mit denselben
-  /// Prüfungen wie /v1/moodle/lesen und den Grenzen des Downloads der
-  /// eingebauten Werkzeuge (Größe, keine Seite statt einer Datei, keine
+  /// Profils (`plugin-<Kurzname>`, wie /v1/arbeitsordner) -- bzw. bei einem
+  /// Plugin ohne Weg zur KI in dessen Datenordner (ablage.dart, E42) --, mit
+  /// denselben Prüfungen wie /v1/moodle/lesen und den Grenzen des Downloads
+  /// der eingebauten Werkzeuge (Größe, keine Seite statt einer Datei, keine
   /// Umleitung). `dateiname` ist optional, sonst der letzte Teil des Pfads.
   /// Eine vorhandene Datei wird nie überschrieben. Antwort `{"datei": …,
   /// "bytes": …}`. Endet der äußere Aufruf, bricht das Laden ab, und es bleibt
@@ -1327,7 +1334,12 @@ class AppAdresse {
       return _fehler(HttpStatus.internalServerError, 'Der Ordner $ordner ließ sich nicht anlegen (${x.runtimeType}).');
     }
     final moodle = aufruf.kontext.moodle;
-    final laden = moodle.herunterladenAls(PluginAufrufer(moodle, plugin.aufrufer), uri, ziel, abbruch: aufruf.ende);
+    final laden = moodle.herunterladenAls(
+      PluginAufrufer(moodle, plugin.aufrufer, ohneWegZurKi: !plugin.hatWegZurKi),
+      uri,
+      ziel,
+      abbruch: aufruf.ende,
+    );
     // Wurde die Datei im selben Augenblick fertig, in dem der Aufruf endete,
     // bleibt sie nicht liegen.
     unawaited(
@@ -1391,7 +1403,13 @@ class AppAdresse {
     )) {
       return _sperrAntwort('Der Pfad, ein Parametername oder ein Feldname');
     }
-    final pruefer = ZusatzAufrufer(moodle, plugin.aufrufer, plugin.zusatzadressen, umleitung: false);
+    final pruefer = ZusatzAufrufer(
+      moodle,
+      plugin.aufrufer,
+      plugin.zusatzadressen,
+      umleitung: false,
+      ohneLauf: !plugin.hatWegZurKi,
+    );
     final regel = pruefer.gesperrtDurch(uri);
     if (regel != null) {
       protokoll.eintrag(Art.gesperrt, pruefer.sperrzeile('POST', uri, regel));
@@ -1473,7 +1491,8 @@ class AppAdresse {
       a._protokollzeile(
         plugin,
         aufruf.kontext.protokoll,
-        'Freigabe zum Schreiben über eine Zusatzadresse (POST ${skriptAdresse(uri)}) -- $wort',
+        'Freigabe zum Schreiben über eine Zusatzadresse (POST '
+        '${plugin.hatWegZurKi ? skriptAdresse(uri) : sichererPfadImProtokoll(uri)}) -- $wort',
       );
       if (!erteilt) return (status: HttpStatus.ok, json: <String, Object?>{'ausgang': ausgangText});
       final kennung = aufrufToken();
@@ -1537,8 +1556,8 @@ class AppAdresse {
     if (daten['pfad'] != freigabe.pfad || felderSumme(felder) != freigabe.summe) {
       protokoll.eintrag(
         Art.gesperrt,
-        '${plugin.aufrufer}: Schreiben über eine Zusatzadresse abgewiesen: POST ${skriptAdresse(uri)} passt nicht '
-        'zur Freigabe',
+        '${plugin.aufrufer}: Schreiben über eine Zusatzadresse abgewiesen: POST '
+        '${plugin.hatWegZurKi ? skriptAdresse(uri) : sichererPfadImProtokoll(uri)} passt nicht zur Freigabe',
       );
       return _fehler(
         HttpStatus.forbidden,
@@ -1568,7 +1587,13 @@ class AppAdresse {
       return aufruf.vorbei ? _abgebrochen(aufruf) : _moodleFehler(x);
     }
     if (aufruf.vorbei) return _abgebrochen(aufruf);
-    final schreiber = ZusatzAufrufer(moodle, plugin.aufrufer, plugin.zusatzadressen, umleitung: false);
+    final schreiber = ZusatzAufrufer(
+      moodle,
+      plugin.aufrufer,
+      plugin.zusatzadressen,
+      umleitung: false,
+      ohneLauf: !plugin.hatWegZurKi,
+    );
     // Ab hier gilt der Schreibvorgang als gesendet, bis feststeht, dass er
     // Moodle nicht erreicht hat. Schreibt das Plugin aus einer Plugin-Sitzung,
     // während ein KI-Aufruf desselben Plugins im selben Profil läuft, zählt
@@ -1851,15 +1876,16 @@ class AppAdresse {
     return (status: HttpStatus.ok, json: <String, Object?>{});
   }
 
-  /// `POST /v1/moodle/zusatz/lesen` `{"pfad": "/…?…"}`: liest in einem Lauf
-  /// eine Zusatzadresse dieses Plugins mit der Art „lesen“, mit GET und der
-  /// Sitzung des Profils des Aufrufs (moodle_schreiben.dart, [ZusatzLeser]).
-  /// Die Adresse und jedes Umleitungsziel müssen zu Kurs und Aktivität des
-  /// Laufs passen. Außerhalb eines Laufs lehnt die App jede solche Anfrage ab
-  /// (403). Antwort wie bei /v1/moodle/lesen; von einer ganzen HTML-Seite nur
-  /// der Hauptbereich, nie der sesskey. Größer als [textHoechstens] Bytes ist
-  /// 413; heruntergeladen wird über /v1/moodle/zusatz/datei. Endet der Lauf
-  /// oder der Aufruf, geht nichts mehr hinaus (409).
+  /// `POST /v1/moodle/zusatz/lesen` `{"pfad": "/…?…"}`: liest eine
+  /// Zusatzadresse dieses Plugins mit der Art „lesen“, mit GET und der Sitzung
+  /// des Profils des Aufrufs (moodle_schreiben.dart, [ZusatzLeser]). Bei einem
+  /// Plugin mit Weg zur KI nur in einem Lauf, wobei Adresse und jedes
+  /// Umleitungsziel zu Kurs und Aktivität des Laufs passen müssen (ohne Lauf
+  /// 403); ein Plugin ohne Weg zur KI liest ohne Lauf (E42). Antwort wie bei
+  /// /v1/moodle/lesen; von einer ganzen HTML-Seite nur der Hauptbereich, nie
+  /// der sesskey. Größer als [textHoechstens] Bytes ist 413; heruntergeladen
+  /// wird über /v1/moodle/zusatz/datei. Endet der Lauf oder der Kontext, geht
+  /// nichts mehr hinaus (409).
   static Future<_Antwort> _zusatzLesen(
     AppAdresse a,
     _Plugin plugin,
@@ -1886,7 +1912,8 @@ class AppAdresse {
     if (zusatzadresseFuer(plugin.zusatzadressen, uri, ZugriffsArt.lesen) == null) {
       protokoll.eintrag(
         Art.gesperrt,
-        '${plugin.aufrufer}: Gesperrt: GET ${skriptAdresse(uri)} (keine Zusatzadresse „lesen“ dieses Plugins)',
+        '${plugin.aufrufer}: Gesperrt: GET ${plugin.hatWegZurKi ? skriptAdresse(uri) : sichererPfadImProtokoll(uri)} '
+        '(keine Zusatzadresse „lesen“ dieses Plugins)',
       );
       return _fehler(
         HttpStatus.forbidden,
@@ -1903,7 +1930,7 @@ class AppAdresse {
     try {
       final r = await Future.any<Antwort?>([
         moodle.lesenAls(
-          ZusatzLeser(moodle, plugin.aufrufer, plugin.zusatzadressen, wirksamerLauf),
+          ZusatzLeser(moodle, plugin.aufrufer, plugin.zusatzadressen, wirksamerLauf, !plugin.hatWegZurKi),
           uri,
           hoechstens: textHoechstens,
         ),
@@ -1927,20 +1954,22 @@ class AppAdresse {
     }
   }
 
-  /// `POST /v1/moodle/zusatz/datei` `{"pfad": "/…?…"}`: lädt in einem Lauf
-  /// eine Datei über eine Zusatzadresse dieses Plugins mit der Art „lesen“
-  /// herunter, mit denselben Prüfungen wie /v1/moodle/zusatz/lesen, in den
-  /// Ordner für Downloads (downloads.dart), nie in den Arbeitsordner: in den
-  /// Unterordner dieses Plugins und des Profils des Aufrufs, unter einem
-  /// Namen, den die App vergibt. Grenzen wie beim Download der eingebauten
-  /// Werkzeuge (höchstens 200 MB, keine Seite statt einer Datei), nur darf die
-  /// Größe ungenannt sein, und Umleitungen folgt er, jedes Ziel geprüft wie
-  /// die Adresse selbst; ein Ziel, das nicht passt, ist ein Fehler, ohne dass
-  /// etwas abgelegt wird. Antwort `{"datei": …,
-  /// "bytes": …}`: Den Pfad bekommt nur das Plugin; er steht in keinem
-  /// Protokoll, und die Datenschutzprüfung hält jeden Text an, der ihn nennt. Endet
-  /// der Lauf, löscht er die Datei; endet er oder der Aufruf während des
-  /// Ladens, bricht es ab (409), und keine Datei bleibt.
+  /// `POST /v1/moodle/zusatz/datei` `{"pfad": "/…?…"}`: lädt eine Datei über
+  /// eine Zusatzadresse dieses Plugins mit der Art „lesen“ herunter -- bei
+  /// einem Plugin mit Weg zur KI nur in einem Lauf, bei einem Plugin ohne Weg
+  /// zur KI auch ohne Lauf (E42) --, mit denselben Prüfungen wie
+  /// /v1/moodle/zusatz/lesen, in den Ordner für Downloads (downloads.dart),
+  /// nie in den Arbeitsordner: in den Unterordner dieses Plugins und des
+  /// Profils des Aufrufs, unter einem Namen, den die App vergibt. Grenzen wie
+  /// beim Download der eingebauten Werkzeuge (höchstens 200 MB, keine Seite
+  /// statt einer Datei), nur darf die Größe ungenannt sein, und Umleitungen
+  /// folgt er, jedes Ziel geprüft wie die Adresse selbst; ein Ziel, das nicht
+  /// passt, ist ein Fehler, ohne dass etwas abgelegt wird. Antwort `{"datei":
+  /// …, "bytes": …}`: Den Pfad bekommt nur das Plugin; er steht in keinem
+  /// Protokoll, und die Datenschutzprüfung hält jeden Text an, der ihn nennt.
+  /// Endet der Lauf -- bzw. ohne Lauf die Sitzung, Aktion oder App --, löscht
+  /// die App die Datei; endet der Lauf oder Kontext während des Ladens, bricht
+  /// es ab (409), und keine Datei bleibt.
   static Future<_Antwort> _zusatzDatei(
     AppAdresse a,
     _Plugin plugin,
@@ -1968,7 +1997,8 @@ class AppAdresse {
     if (zusatzadresseFuer(plugin.zusatzadressen, uri, ZugriffsArt.lesen) == null) {
       protokoll.eintrag(
         Art.gesperrt,
-        '${plugin.aufrufer}: Gesperrt: GET ${skriptAdresse(uri)} (keine Zusatzadresse „lesen“ dieses Plugins)',
+        '${plugin.aufrufer}: Gesperrt: GET ${plugin.hatWegZurKi ? skriptAdresse(uri) : sichererPfadImProtokoll(uri)} '
+        '(keine Zusatzadresse „lesen“ dieses Plugins)',
       );
       return _fehler(
         HttpStatus.forbidden,
@@ -2008,7 +2038,7 @@ class AppAdresse {
     }
     final moodle = aufruf.kontext.moodle;
     final laden = moodle.herunterladenAls(
-      ZusatzLeser(moodle, plugin.aufrufer, plugin.zusatzadressen, wirksamerLauf),
+      ZusatzLeser(moodle, plugin.aufrufer, plugin.zusatzadressen, wirksamerLauf, !plugin.hatWegZurKi),
       uri,
       ziel,
       abbruch: wirksamerLauf != null ? Future.any([aufruf.ende, wirksamerLauf.ende]) : aufruf.ende,
@@ -2310,7 +2340,13 @@ class AppAdresse {
     try {
       final antwort = await Future.any<_Antwort>([
         aufruf.kontext
-            .eingebautAufrufen(name, args, abbruch: aufruf.ende, aufrufer: plugin.aufrufer)
+            .eingebautAufrufen(
+              name,
+              args,
+              abbruch: aufruf.ende,
+              aufrufer: plugin.aufrufer,
+              ohneInhalteImProtokoll: !plugin.hatWegZurKi,
+            )
             .then((e) => (status: HttpStatus.ok, json: {'text': e.text, 'fehlgeschlagen': e.fehlgeschlagen})),
         aufruf.ende.then((_) => abgebrochen),
       ]);

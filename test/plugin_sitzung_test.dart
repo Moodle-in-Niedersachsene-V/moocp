@@ -67,6 +67,7 @@ class _TestKontext implements AufrufKontext {
     Map<String, dynamic> args, {
     required Future<void> abbruch,
     required String aufrufer,
+    bool ohneInhalteImProtokoll = false,
   }) async {
     aufgerufen.add((name: name, args: args, aufrufer: aufrufer));
     return (text: 'Antwort von $name', fehlgeschlagen: false);

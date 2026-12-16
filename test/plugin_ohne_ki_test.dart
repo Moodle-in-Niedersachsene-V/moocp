@@ -17,6 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mcp_dart/mcp_dart.dart';
 import 'package:moocp/datenschutzwarnung.dart' show DatenschutzAusgang, Datenschutzwarnung;
 import 'package:moocp/freigabe.dart';
+import 'package:moocp/mcp/werkzeug_aufrufe.dart';
 import 'package:moocp/mcp/werkzeugquelle.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/plugin/ablage.dart';
@@ -63,6 +64,7 @@ class _TestKontext implements AufrufKontext {
     Map<String, dynamic> args, {
     required Future<void> abbruch,
     required String aufrufer,
+    bool ohneInhalteImProtokoll = false,
   }) async => (text: 'Antwort von $name', fehlgeschlagen: false);
 
   @override
@@ -86,6 +88,41 @@ class _TestKontext implements AufrufKontext {
 
   @override
   String? get testDialogantworten => null;
+}
+
+class _WerkzeugTestKontext extends _TestKontext {
+  _WerkzeugTestKontext(
+    super.protokoll,
+    super.arbeitsordner,
+    super.moodle,
+    this._aufrufe,
+    this._server,
+  );
+
+  final WerkzeugAufrufe _aufrufe;
+  final McpServer _server;
+
+  @override
+  Future<EingebautErgebnis> eingebautAufrufen(
+    String name,
+    Map<String, dynamic> args, {
+    required Future<void> abbruch,
+    required String aufrufer,
+    bool ohneInhalteImProtokoll = false,
+  }) async {
+    final r = await _aufrufe.direktAufrufen(
+      _server,
+      name,
+      args,
+      abbruch: abbruch,
+      aufrufer: aufrufer,
+      ohneInhalteImProtokoll: ohneInhalteImProtokoll,
+    )!;
+    return (
+      text: [for (final c in r.content) if (c is TextContent) c.text].join('\n'),
+      fehlgeschlagen: r.isError == true,
+    );
+  }
 }
 
 Map<String, Object?> _manifest({
@@ -144,7 +181,6 @@ void main() {
       final b1 = PluginBeschreibung.ausJson(_manifest());
       expect(b1.werkzeuge, isFalse);
       expect(b1.hatWegZurKi, isFalse);
-      expect(b1.ohneWegZurKi, isTrue);
 
       final b2 = PluginBeschreibung.ausJson(
         _manifest(
@@ -156,13 +192,11 @@ void main() {
         ),
       );
       expect(b2.hatWegZurKi, isFalse);
-      expect(b2.ohneWegZurKi, isTrue);
     });
 
     test('werkzeuge: true oder fuerKi-Aktion außer fenster -> hat Weg zur KI', () {
       final b1 = PluginBeschreibung.ausJson(_manifest(werkzeuge: true));
       expect(b1.hatWegZurKi, isTrue);
-      expect(b1.ohneWegZurKi, isFalse);
 
       final b2 = PluginBeschreibung.ausJson(
         _manifest(
@@ -174,7 +208,6 @@ void main() {
         ),
       );
       expect(b2.hatWegZurKi, isTrue);
-      expect(b2.ohneWegZurKi, isFalse);
     });
   });
 
@@ -283,11 +316,12 @@ void main() {
       expect(p.isWithin(kontext.arbeitsordner, dateiPfad), isFalse);
       expect(File(dateiPfad).existsSync(), isTrue);
 
-      // Anfragen an Moodle stehen im Protokoll (mit Skriptpfad, ohne Werte)
+      // Anfragen an Moodle stehen im Protokoll (ohne Parameternamen und Werte)
       final zeilen = profilProtokoll.eintraege.map((e) => e.text).join('\n');
-      expect(zeilen, contains('/mod/beispiel/bericht.php?ohne=…'));
+      expect(zeilen, contains('/mod/beispiel/bericht.php'));
+      expect(zeilen, isNot(contains('ohne=')));
       expect(zeilen, isNot(contains('nummer')));
-      expect(zeilen, contains('/mod/beispiel/export.php?ohne=…'));
+      expect(zeilen, contains('/mod/beispiel/export.php'));
 
       // Ende der Sitzung löscht den Download
       final ende = await anAdresse(
@@ -430,6 +464,151 @@ void main() {
       expect(dl.status, HttpStatus.forbidden);
       expect(dl.json['fehler'], contains('Lauf'));
     });
+
+    test('Namen im Pfad landen weder bei Lesen, Datei, Ablehnung noch Umleitung im Protokoll', () async {
+      final sitzung = await sitzungStarten(_ohneKiSchluessel);
+
+      // 1. /v1/moodle/lesen mit Name als Parametername
+      final lesen = await anAdresse(
+        app.adresse,
+        pfadMoodleLesen,
+        {'pfad': '/mod/learningmap/view.php?id=1&ErikaMustermann=1'},
+        sitzung: sitzung,
+        schluessel: _ohneKiSchluessel,
+      );
+      expect(lesen.status, HttpStatus.ok);
+
+      // 2. /v1/moodle/datei unter pluginfile.php (Dateiname darf nicht im Protokoll stehen)
+      final datei = await anAdresse(
+        app.adresse,
+        pfadMoodleDatei,
+        {'pfad': '/pluginfile.php/55/mod_folder/content/0/blatt.pdf'},
+        sitzung: sitzung,
+        schluessel: _ohneKiSchluessel,
+      );
+      expect(datei.status, HttpStatus.ok);
+
+      // 3. Abgelehnte Anfrage mit unbekanntem erstem Pfadteil (Name)
+      final unbekannt = await anAdresse(
+        app.adresse,
+        pfadMoodleLesen,
+        {'pfad': '/MaxMustermann/geheim.php?Lieschen=1'},
+        sitzung: sitzung,
+        schluessel: _ohneKiSchluessel,
+      );
+      expect(unbekannt.status, HttpStatus.forbidden);
+
+      // 4. Abgelehnte Methode (POST auf /v1/moodle/lesen) mit Name im Pfad
+      final methode = await anAdresse(
+        app.adresse,
+        pfadMoodleLesen,
+        {'pfad': '/PaulaMuster/aktion.php?Otto=1', 'methode': 'POST'},
+        sitzung: sitzung,
+        schluessel: _ohneKiSchluessel,
+      );
+      expect(methode.status, HttpStatus.methodNotAllowed);
+
+      // 5. Umleitung (/mod/wiki/view.php?id=5 -> /mod/wiki/view.php?pageid=9)
+      final umleitung = await anAdresse(
+        app.adresse,
+        pfadMoodleLesen,
+        {'pfad': '/mod/wiki/view.php?id=5'},
+        sitzung: sitzung,
+        schluessel: _ohneKiSchluessel,
+      );
+      expect(umleitung.status, HttpStatus.ok);
+
+      final zeilen = profilProtokoll.eintraege.map((e) => e.text).join('\n');
+      expect(zeilen, contains('/mod/learningmap/view.php'));
+      expect(zeilen, contains('/pluginfile.php'));
+      expect(zeilen, contains('(unbekannter Pfad)'));
+      expect(zeilen, contains('/mod/wiki/view.php'));
+      for (final verboten in ['ErikaMustermann', 'MaxMustermann', 'Lieschen', 'PaulaMuster', 'Otto', 'blatt.pdf', 'pageid=']) {
+        expect(zeilen, isNot(contains(verboten)), reason: 'Darf nicht im Protokoll stehen: $verboten');
+      }
+    });
+
+    test('/v1/werkzeug ohne Weg zur KI protokolliert weder Argumente noch Ergebniszeile oder Fehlermeldung', () async {
+      final werkzeugProtokoll = Protokoll();
+      final aufrufe = WerkzeugAufrufe(
+        werkzeugProtokoll,
+        Freigaben(werkzeugProtokoll),
+        ausfuehren: (_, _, f) => f(),
+      );
+      final server = McpServer(const Implementation(name: 'test', version: '1'));
+      aufrufe.registrieren(
+        server,
+        'probe_ok',
+        titel: 'Probe',
+        beschreibung: 'Test',
+        parameter: {'notiz': JsonSchema.string()},
+        nurLesen: true,
+        zerstoerend: false,
+        ausfuehren: (a) async => 'Ergebniszeile mit Erika Mustermann\nzweite Zeile',
+      );
+      aufrufe.registrieren(
+        server,
+        'probe_fehler',
+        titel: 'Probe Fehler',
+        beschreibung: 'Test',
+        parameter: {'notiz': JsonSchema.string()},
+        nurLesen: true,
+        zerstoerend: false,
+        ausfuehren: (a) async => throw MoodleFehler('Fehlermeldung mit Max Mustermann'),
+      );
+
+      final wKontext = _WerkzeugTestKontext(werkzeugProtokoll, kontext.arbeitsordner, moodle, aufrufe, server);
+      final wApp = await AppAdresse.starten(
+        Protokoll(),
+        profile: () => [PluginProfil(profil: profil, kontext: wKontext, aktiv: (_) => true)],
+      );
+      addTearDown(wApp.beenden);
+      wApp.pluginAnmelden('ohneki', 'Ohne-KI-Plugin', _ohneKiSchluessel, hatWegZurKi: false);
+
+      final sRes = await anAdresse(
+        wApp.adresse,
+        pfadSitzungBeginnen,
+        {'profil': 'moodle'},
+        schluessel: _ohneKiSchluessel,
+      );
+      final sitzung = sRes.json['token'] as String;
+
+      final okRes = await anAdresse(
+        wApp.adresse,
+        pfadWerkzeug,
+        {
+          'name': 'probe_ok',
+          'argumente': {'notiz': 'Argument mit Lieschen Müller'},
+        },
+        sitzung: sitzung,
+        schluessel: _ohneKiSchluessel,
+      );
+      expect(okRes.status, HttpStatus.ok);
+      expect(okRes.json['fehlgeschlagen'], isFalse);
+
+      final errRes = await anAdresse(
+        wApp.adresse,
+        pfadWerkzeug,
+        {
+          'name': 'probe_fehler',
+          'argumente': {'notiz': 'Noch ein Argument mit Otto Normal'},
+        },
+        sitzung: sitzung,
+        schluessel: _ohneKiSchluessel,
+      );
+      expect(errRes.status, HttpStatus.ok);
+      expect(errRes.json['fehlgeschlagen'], isTrue);
+
+      final zeilen = werkzeugProtokoll.eintraege.map((e) => e.text).toList();
+      expect(zeilen, contains('probe_ok(…) -- Aufrufer: Plugin „Ohne-KI-Plugin“'));
+      expect(zeilen, contains('probe_ok: ok'));
+      expect(zeilen, contains('probe_fehler(…) -- Aufrufer: Plugin „Ohne-KI-Plugin“'));
+      expect(zeilen, contains('probe_fehler: Fehler'));
+      final gesamt = zeilen.join('\n');
+      for (final verboten in ['Lieschen', 'Erika Mustermann', 'Max Mustermann', 'Otto Normal', 'Ergebniszeile', 'Fehlermeldung']) {
+        expect(gesamt, isNot(contains(verboten)), reason: 'Darf nicht im Protokoll stehen: $verboten');
+      }
+    });
   });
 
   group('Werkzeuge in tools/list ohne werkzeuge: true', () {
@@ -559,7 +738,7 @@ void main() {
       final plugins = await Plugins.laden(einstellungen, protokoll, Directory(p.join(wurzel.path, 'plugins')));
       final eintrag = plugins.eintraege.single;
       expect(eintrag.ladbar, isTrue);
-      expect(eintrag.beschreibung!.ohneWegZurKi, isTrue);
+      expect(eintrag.beschreibung!.hatWegZurKi, isFalse);
       await plugins.entscheiden(eintrag, zugestimmt: true, profile: {'p1'});
 
       final skills = await pluginSkillsLesen(plugins, appNamen: const {'moodle'});

@@ -248,7 +248,7 @@ class ZusatzAufrufer extends PluginAufrufer {
     required this.umleitung,
     this.lauf,
     this.ohneLauf = false,
-  });
+  }) : super(ohneWegZurKi: ohneLauf);
 
   /// Alle Zusatzadressen des Plugins aus seinem zugestimmten Stand; wirksam
   /// sind hier die mit der Art „schreiben“ und, bei einer Umleitung in einem
@@ -305,12 +305,12 @@ class ZusatzAufrufer extends PluginAufrufer {
   static Uri _gekuerzt(Uri uri) => uri.replace(path: skriptPfad(uri));
 
   @override
-  String pfadImProtokoll(Uri uri) => skriptPfad(uri);
+  String pfadImProtokoll(Uri uri) => ohneWegZurKi ? sichererPfadImProtokoll(uri) : skriptPfad(uri);
 
   @override
   String anfragezeile(String methode, Uri uri, Anhang? anhang) =>
       zusatzadresse(uri) != null || leseadresse(uri) != null
-      ? '$name, Zusatzadresse: $methode ${skriptAdresse(uri)}'
+      ? '$name, Zusatzadresse: $methode ${ohneWegZurKi ? sichererPfadImProtokoll(uri) : skriptAdresse(uri)}'
       : super.anfragezeile(methode, uri, anhang);
 
   @override
@@ -346,7 +346,8 @@ class ZusatzAufrufer extends PluginAufrufer {
 /// Adresse eine Zusatzadresse „lesen“ ist, prüft app_adresse.dart vorher.
 /// Endet der Lauf, lehnt der Aufrufer jede weitere Anfrage ab.
 class ZusatzLeser extends PluginAufrufer {
-  ZusatzLeser(super.zugang, super.name, this.zusatzadressen, [this.lauf]);
+  ZusatzLeser(super.zugang, super.name, this.zusatzadressen, [this.lauf, bool ohneWegZurKi = false])
+    : super(ohneWegZurKi: ohneWegZurKi);
 
   final List<Zusatzadresse> zusatzadressen;
 
@@ -381,11 +382,11 @@ class ZusatzLeser extends PluginAufrufer {
   static Uri _gekuerzt(Uri uri) => uri.replace(path: skriptPfad(uri));
 
   @override
-  String pfadImProtokoll(Uri uri) => skriptPfad(uri);
+  String pfadImProtokoll(Uri uri) => ohneWegZurKi ? sichererPfadImProtokoll(uri) : skriptPfad(uri);
 
   @override
   String anfragezeile(String methode, Uri uri, Anhang? anhang) => leseadresse(uri) != null
-      ? '$name, Zusatzadresse: $methode ${skriptAdresse(uri)}'
+      ? '$name, Zusatzadresse: $methode ${ohneWegZurKi ? sichererPfadImProtokoll(uri) : skriptAdresse(uri)}'
       : super.anfragezeile(methode, uri, anhang);
 
   @override

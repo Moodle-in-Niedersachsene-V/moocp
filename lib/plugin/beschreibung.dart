@@ -161,10 +161,6 @@ class PluginBeschreibung {
   /// App der KI selbst mit einem festen Satz).
   bool get hatWegZurKi => werkzeuge || aktionen.any((a) => a.fuerKi && !a.istFenster);
 
-  /// Ob das Plugin keinen Weg zur KI hat (E42): weder Werkzeuge noch eine
-  /// `fuerKi`-Aktion außer `fenster`.
-  bool get ohneWegZurKi => !hatWegZurKi;
-
   /// Liest den Text der Datei. Eine Byte-Order-Mark am Anfang, wie sie
   /// Editoren unter Windows schreiben, stört nicht.
   static PluginBeschreibung ausText(String text) {

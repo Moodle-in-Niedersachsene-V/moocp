@@ -93,7 +93,7 @@ Wo diese Datei nichts anderes sagt, gilt die Beschreibung in der README, Teil 4,
 | Aktion | `Moocp-Aufruf: <Token>` | Lehrkraft klickt eine Aktion | Ende der Aktion |
 | Plugin-Sitzung | `Moocp-Sitzung: <Token>` | Plugin beginnt sie selbst | siehe [Plugin-Sitzung](#plugin-sitzung) |
 
-**Offen (Vorschlag):** Die Form der übrigen neuen Nachrichten, Köpfe und Pfade in dieser Datei (`moocp/aktion`, `/v1/anmeldebrowser`, `notifications/moocp/…`, `moocp/zeitgrenze`). Festgelegt sind `Moocp-Sitzung`, `/v1/profile`, `/v1/sitzung/…`, `/v1/datenordner`, `/v1/geheimnis/…`, `/v1/einstellungen/…` und `/v1/zustand`.
+**Offen (Vorschlag):** Die Form der übrigen neuen Nachrichten, Köpfe und Pfade in dieser Datei (`/v1/anmeldebrowser`, `notifications/moocp/…`, `moocp/zeitgrenze`). Festgelegt sind `Moocp-Sitzung`, `/v1/profile`, `/v1/sitzung/…`, `/v1/datenordner`, `/v1/geheimnis/…`, `/v1/einstellungen/…`, `/v1/zustand` und `moocp/aktion`.
 
 ### Funktionen der Adresse der App
 
@@ -105,7 +105,7 @@ Wo diese Datei nichts anderes sagt, gilt die Beschreibung in der README, Teil 4,
 | `/v1/geheimnis/setzen`, `/lesen`, `/loeschen` | keiner nötig | ja | **neu:** Geheimnisspeicher |
 | `/v1/einstellungen/setzen`, `/lesen` | keiner nötig | ja | **neu:** gespeicherte Einstellungen |
 | `/v1/zustand` | keiner nötig | ja | **neu:** Zustand des Plugins für die Lehrkraft |
-| `/v1/protokoll` | freiwillig | ja | Zeile ins Protokoll |
+| `/v1/protokoll` | freiwillig | **nein** | Zeile ins Protokoll |
 | `/v1/arbeitsordner` | ja | **nein** | Unterordner `plugin-<Kurzname>` im Arbeitsordner |
 | `/v1/werkzeug` | ja | ja | eingebautes Werkzeug aufrufen |
 | `/v1/dialog/auswahl`, `/eingabe`, `/pfad`, `/hinweis` | ja | ja | Dialog eines Plugins |
@@ -143,11 +143,9 @@ Ein Plugin nennt in `aktionen` seine Knöpfe. moocp zeigt sie von selbst an (wie
 
 Nur eine Aktion mit `fuerKi` erscheint bei der KI als Werkzeug. Die Lehrkraft sieht bei der Zustimmung die Aktionen und welche davon die KI auslösen darf.
 
-**Offen (Vorschlag):**
-
-- moocp sendet die MCP-Anfrage `moocp/aktion` mit `{"kennung": "abgleich"}` und `_meta` wie bei `tools/call` (`moocp/profil`, `moocp/aufruf`). Das Plugin antwortet mit `{}` oder mit einem Text und `isError`.
-- Ein Klick gilt für das in moocp gerade gewählte Instanzprofil.
-- Für `fuerKi` bietet moocp der KI selbst das Werkzeug `<kurzname>_<kennung>` ohne Parameter an; das Plugin bekommt dieselbe Anfrage.
+- moocp sendet die MCP-Anfrage `moocp/aktion` mit `{"kennung": "abgleich"}` und `_meta` wie bei `tools/call` (`moocp/profil`, `moocp/aufruf`). Das Plugin antwortet mit `{}` oder mit `{"text": "…", "isError": false|true}` (beide Felder freiwillig; ohne `isError` gilt `false`).
+- Ein Klick in der Liste „Plugins“ gilt für das in moocp gerade gewählte Instanzprofil und läuft im Kontext „Aktion“ (das Token in `moocp/aufruf` gilt im Kopf `Moocp-Aufruf` bis zum Ende der Aktion).
+- Für `fuerKi` bietet moocp der KI selbst das Werkzeug `<kurzname>_<kennung>` ohne Parameter an; das Plugin bekommt dieselbe Anfrage `moocp/aktion`. Kollidiert `<kurzname>_<kennung>` einer Aktion mit einem Werkzeugnamen aus `tools/list` (oder bei `fuerKi` mit einem schon vergebenen Namen), lädt moocp das Plugin nicht.
 
 Kommt die Aktion von der KI, ist sie ein Aufruf: Die Antwort geht durch die Datenschutzprüfung. Kommt sie von der Lehrkraft, erreicht nichts davon die KI.
 
@@ -169,9 +167,7 @@ Meldet ein Plugin keine Werkzeuge und keine Aktion mit `fuerKi` außer `fenster`
 
 Die Lehrkraft sieht bei der Zustimmung, ob das Plugin Werkzeuge für die KI hat. Ein Plugin mit Werkzeugen liest über Zusatzadressen weiter nur in einem Lauf, auch in einer Plugin-Sitzung.
 
-**Offen (Vorschlag):**
-
-- `/v1/moodle/datei` legt Dateien in den Datenordner; Downloads über Zusatzadressen bleiben im Ordner für Downloads und werden mit dem Ende der Sitzung, Aktion oder App gelöscht.
+Für ein Plugin ohne Weg zur KI legt `/v1/moodle/datei` Dateien in den Datenordner; Downloads über Zusatzadressen bleiben im Ordner für Downloads und werden mit dem Ende der Sitzung, Aktion oder App gelöscht.
 
 ## Moodle: Lesen und Schreiben
 
@@ -247,7 +243,7 @@ Braucht ein Plugin eine Sitzung bei einem fremden Dienst mit Anmeldung über ein
 - `plugin.json` liegt an der Wurzel des Archivs. Die `.sha256` hat die Form `<64 Hexziffern>  <Dateiname>`.
 - moocp erhält beim Entpacken Ausführungsrechte und Verknüpfungen und lehnt Einträge ab, die aus dem Ordner führen.
 
-**Verknüpfungen** im Plugin-Ordner sind erlaubt, wenn ihr Ziel im Ordner liegt: unter macOS und Linux symbolische Links, unter Windows Junctions (Verknüpfungen auf Ordner ohne Adminrechte). Symbolische Links unter Windows sind nicht erlaubt; sie brauchen Adminrechte oder den Entwicklermodus. So lässt sich etwa ein App-Bundle unter macOS unverändert ausliefern. Die Prüfsumme erfasst jede Verknüpfung über ihr Ziel. moocp prüft bei der Zustimmung und vor jedem Start, dass jede Verknüpfung in den Ordner zeigt. Führt eine hinaus, ist ihr Ziel verschwunden oder ein anderes als bei der Zustimmung, startet moocp das Plugin nicht und meldet den Zustand `problem` mit dem Grund; es weicht nicht still auf etwas anderes aus.
+**Verknüpfungen** im Plugin-Ordner sind erlaubt, wenn ihr Ziel im Ordner liegt: unter macOS und Linux symbolische Links, unter Windows Junctions (Verknüpfungen auf Ordner ohne Adminrechte). Symbolische Links müssen relativ sein; absolute Ziele lehnt moocp ab. Symbolische Links unter Windows sind nicht erlaubt; sie brauchen Adminrechte oder den Entwicklermodus. So lässt sich etwa ein App-Bundle unter macOS unverändert ausliefern. Die Prüfsumme erfasst jede Verknüpfung über ihr Ziel. moocp prüft bei der Zustimmung und vor jedem Start, dass jede Verknüpfung in den Ordner zeigt. Führt eine hinaus, ist ihr Ziel verschwunden oder ein anderes als bei der Zustimmung, startet moocp das Plugin nicht und meldet den Zustand `problem` mit dem Grund; es weicht nicht still auf etwas anderes aus.
 
 **Installationswege:**
 

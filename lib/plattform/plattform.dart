@@ -7,7 +7,10 @@ import 'browser_windows.dart';
 import 'kindprozess.dart';
 import 'linux.dart';
 import 'macos.dart';
+import 'verknuepfung_windows.dart';
 import 'windows.dart';
+
+export 'verknuepfung_windows.dart' show VerknuepfungsArt;
 
 /// Was der gesteuerte Browser (lib/moodle/gesteuerter_browser.dart) beim
 /// Aufräumen vom Betriebssystem braucht. Die Umsetzungen stehen in
@@ -81,3 +84,9 @@ String? benutzerordner(Map<String, String> umgebung) {
   final o = umgebung[Platform.isWindows ? 'USERPROFILE' : 'HOME'];
   return o == null || o.isEmpty ? null : o;
 }
+
+/// Art einer Dateisystem-Verknüpfung (E42, #437): unter Windows wird zwischen
+/// NTFS-Junction und symbolischem Link unterschieden; unter macOS und Linux
+/// sind Verknüpfungen symbolische Links.
+VerknuepfungsArt verknuepfungsArt(String pfad) =>
+    Platform.isWindows ? verknuepfungsArtWindows(pfad) : VerknuepfungsArt.symlink;

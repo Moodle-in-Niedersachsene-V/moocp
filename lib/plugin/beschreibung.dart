@@ -159,6 +159,11 @@ class PluginBeschreibung {
   /// Der feste Port, auf dem das Plugin im Debugger seines Entwicklers läuft.
   final int? entwicklungsPort;
 
+  /// Ob das Plugin einen Weg zur KI hat (E42): `werkzeuge: true` oder mindestens
+  /// eine Aktion mit `fuerKi: true` außer `fenster` (bei `fenster` antwortet die
+  /// App der KI selbst mit einem festen Satz).
+  bool get hatWegZurKi => werkzeuge || aktionen.any((a) => a.fuerKi && !a.istFenster);
+
   /// Liest den Text der Datei. Eine Byte-Order-Mark am Anfang, wie sie
   /// Editoren unter Windows schreiben, stört nicht.
   static PluginBeschreibung ausText(String text) {

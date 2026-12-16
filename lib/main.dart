@@ -1043,6 +1043,7 @@ class _HauptseiteState extends State<Hauptseite> {
         plugins: plugins,
         profile: _alleProfile,
         ohneKurzname: _entwicklung?.kurzname,
+        laufende: widget.laufendePlugins,
       );
     }
     final ablage = widget.laufendePlugins?.ablage;
@@ -1155,6 +1156,7 @@ class _HauptseiteState extends State<Hauptseite> {
       builder: (_) => PluginsDialog(
         plugins: plugins,
         profile: _alleProfile,
+        aktuellesProfil: _profil,
         laufende: widget.laufendePlugins,
         ablage: widget.laufendePlugins?.ablage,
         protokoll: widget.protokoll,

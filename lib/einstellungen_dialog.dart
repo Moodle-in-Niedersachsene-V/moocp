@@ -541,8 +541,10 @@ class _PluginZustimmungDialogState extends State<PluginZustimmungDialog> {
                   // „laut Plugin“: Die Angabe steht in der Beschreibungsdatei,
                   // geprüft ist sie nicht.
                   Text('Herkunft laut Plugin: ${b.herkunft}'),
+                  Text(b.werkzeuge ? 'Werkzeuge für die KI: ja.' : 'Werkzeuge für die KI: keine.'),
                   const SizedBox(height: 16),
                   _ZusatzadressenAbschnitt(b.zusatzadressen),
+                  if (b.aktionen.isNotEmpty) _AktionenAbschnitt(b.aktionen),
                   if (widget.profile.length > 1) ...[
                     const Divider(height: 32),
                     Text('In diesen Moodle-Instanzen einschalten', style: theme.textTheme.titleSmall),
@@ -736,6 +738,75 @@ class _ZusatzadresseZeile extends StatelessWidget {
   }
 }
 
+class _AktionenAbschnitt extends StatelessWidget {
+  const _AktionenAbschnitt(this.aktionen);
+
+  final List<PluginAktion> aktionen;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final farben = theme.colorScheme;
+    final klein = theme.textTheme.bodySmall;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 16),
+        Text('Aktionen', style: theme.textTheme.titleSmall),
+        Padding(
+          padding: const EdgeInsets.only(top: 4, bottom: 8),
+          child: Text(
+            'Diese Aktionen zeigt moocp als Knöpfe an. Nur markierte Aktionen darf auch die KI auslösen.',
+            style: klein,
+          ),
+        ),
+        for (final a in aktionen)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 112,
+                  padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 6),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: a.fuerKi ? farben.secondaryContainer : farben.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Text(
+                    a.fuerKi ? 'auch für KI' : 'nur per Klick',
+                    style: TextStyle(
+                      fontWeight: a.fuerKi ? FontWeight.bold : FontWeight.normal,
+                      color: a.fuerKi ? farben.onSecondaryContainer : null,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(a.text),
+                      Text(
+                        a.istFenster
+                            ? (a.fuerKi
+                                  ? 'fenster · Hauptknopf (eigenes Fenster, keine Antwort an die KI)'
+                                  : 'fenster · Hauptknopf (eigenes Fenster)')
+                            : a.kennung,
+                        style: klein,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 /// Der Schritt beim Start (anmeldung.dart, startBisAnmeldung): Für jedes
 /// Plugin, über dessen jetzigen Stand noch nichts entschieden ist, kommt der
 /// Dialog „Plugin zulassen“. Die Antwort -- auch eine Ablehnung -- wird
@@ -751,6 +822,7 @@ Future<void> pluginSchritt(
   required Plugins plugins,
   required List<Profil> profile,
   String? ohneKurzname,
+  LaufendePlugins? laufende,
 }) async {
   for (final stand in plugins.offene) {
     if (!context.mounted) return;
@@ -763,7 +835,16 @@ Future<void> pluginSchritt(
     // Ohne Antwort (nicht möglich: der Dialog kennt nur seine zwei Knöpfe)
     // bleibt es bei „noch nicht entschieden“.
     if (antwort == null) continue;
-    await plugins.entscheiden(stand.eintrag, zugestimmt: antwort.zugestimmt, profile: antwort.profile);
+    try {
+      await plugins.entscheiden(stand.eintrag, zugestimmt: antwort.zugestimmt, profile: antwort.profile);
+    } on PluginFehler catch (f) {
+      // Protokolliert hat Plugins.entscheiden bereits; hier noch den Zustand
+      // „Problem“ setzen, damit die Lehrkraft den Grund im Dialog sieht.
+      laufende?.zustandSetzen(
+        stand.eintrag,
+        PluginZustandsmeldung(art: PluginZustandsart.problem, text: f.grund),
+      );
+    }
   }
 }
 
@@ -810,8 +891,10 @@ class EntwicklungsPluginDialog extends StatelessWidget {
                   Text('Version ${b.version}'),
                   Text('Ordner: ${plugin.ordner}'),
                   Text('Port: 127.0.0.1:${plugin.port}'),
+                  Text(b.werkzeuge ? 'Werkzeuge für die KI: ja.' : 'Werkzeuge für die KI: keine.'),
                   const SizedBox(height: 16),
                   _ZusatzadressenAbschnitt(b.zusatzadressen),
+                  if (b.aktionen.isNotEmpty) _AktionenAbschnitt(b.aktionen),
                   const SizedBox(height: 16),
                   Container(
                     padding: const EdgeInsets.all(12),
@@ -952,6 +1035,7 @@ class PluginsDialog extends StatefulWidget {
   const PluginsDialog({
     required this.plugins,
     required this.profile,
+    this.aktuellesProfil,
     this.laufende,
     this.ablage,
     this.protokoll,
@@ -963,6 +1047,10 @@ class PluginsDialog extends StatefulWidget {
 
   final Plugins plugins;
   final List<Profil> profile;
+
+  /// Das in moocp gerade gewählte Instanzprofil, für das ein Klick auf eine
+  /// Aktion gilt (E42); ohne Angabe das erste Profil in [profile].
+  final Profil? aktuellesProfil;
 
   /// Die laufenden Plugins, für ihren Zustand; null, wenn die App keine
   /// startet.
@@ -992,6 +1080,11 @@ class PluginsDialog extends StatefulWidget {
 
 class _PluginsDialogState extends State<PluginsDialog> {
   Timer? _ablaufTimer;
+  final _laufendeAktionen = <String>{};
+  final _aktionsMeldungen = <String, PluginAktionErgebnis>{};
+
+  Profil? get _gewaehltesProfil =>
+      widget.aktuellesProfil ?? (widget.profile.isNotEmpty ? widget.profile.first : null);
 
   @override
   void initState() {
@@ -1052,7 +1145,14 @@ class _PluginsDialogState extends State<PluginsDialog> {
       ),
     );
     if (antwort == null) return;
-    await widget.plugins.entscheiden(stand.eintrag, zugestimmt: antwort.zugestimmt, profile: antwort.profile);
+    try {
+      await widget.plugins.entscheiden(stand.eintrag, zugestimmt: antwort.zugestimmt, profile: antwort.profile);
+    } on PluginFehler catch (f) {
+      widget.laufende?.zustandSetzen(
+        stand.eintrag,
+        PluginZustandsmeldung(art: PluginZustandsart.problem, text: f.grund),
+      );
+    }
     if (mounted) setState(() {});
   }
 
@@ -1133,6 +1233,97 @@ class _PluginsDialogState extends State<PluginsDialog> {
     if (laufende == null) return;
     await laufende.neustarten(e);
     if (mounted) setState(() {});
+  }
+
+  String? _aktionsSperrgrund(PluginStand s, LaufendePlugins? laufende, Profil? profil) {
+    if (s.zustand != PluginZustand.zugestimmt) {
+      return 'Aktionen sind erst verfügbar, wenn dem Plugin zugestimmt wurde.';
+    }
+    if (laufende == null || !laufende.laeuft(s.eintrag)) {
+      return laufende == null
+          ? 'Das Plugin läuft gerade nicht.'
+          : (pluginLaufHinweis(laufende, s.eintrag)?.text ?? 'Das Plugin läuft gerade nicht.');
+    }
+    if (profil == null) return 'Kein Instanzprofil gewählt.';
+    if (!s.aktivIn(profil.kennung)) {
+      return 'Das Plugin ist im Profil „${profil.name}“ ausgeschaltet.';
+    }
+    return null;
+  }
+
+  Future<void> _aktionKlicken(PluginEintrag e, PluginAktion aktion, Profil profil) async {
+    final laufende = widget.laufende;
+    if (laufende == null) return;
+    final schluessel = '${e.ordner}:${aktion.kennung}';
+    if (!_laufendeAktionen.add(schluessel)) return;
+    setState(() => _aktionsMeldungen.remove(e.ordner));
+    try {
+      final ergebnis = await laufende.aktionAusfuehren(e, aktion.kennung, profil: profil);
+      if (!mounted) return;
+      setState(() {
+        if (!ergebnis.ok || ergebnis.text.isNotEmpty) {
+          _aktionsMeldungen[e.ordner] = ergebnis;
+        }
+      });
+    } finally {
+      _laufendeAktionen.remove(schluessel);
+      if (mounted) setState(() {});
+    }
+  }
+
+  Widget _aktionenLeiste(PluginStand s, ThemeData theme) {
+    final e = s.eintrag;
+    final aktionen = e.beschreibung?.aktionen ?? const <PluginAktion>[];
+    if (aktionen.isEmpty) return const SizedBox.shrink();
+    final profil = _gewaehltesProfil;
+    final sperrgrund = _aktionsSperrgrund(s, widget.laufende, profil);
+    final fenster = aktionen.where((a) => a.istFenster).firstOrNull;
+    final weitere = [for (final a in aktionen) if (!a.istFenster) a];
+    final meldung = _aktionsMeldungen[e.ordner];
+    final klein = theme.textTheme.bodySmall;
+
+    Widget knopf(PluginAktion a, {required bool haupt}) {
+      final schluessel = '${e.ordner}:${a.kennung}';
+      final laeuftGerade = _laufendeAktionen.contains(schluessel);
+      final k = Key('plugin-aktion-${e.ordner}-${a.kennung}');
+      final klick = sperrgrund != null || laeuftGerade || profil == null
+          ? null
+          : () => _aktionKlicken(e, a, profil);
+      final button = haupt
+          ? FilledButton(key: k, onPressed: klick, child: Text(a.text))
+          : OutlinedButton(key: k, onPressed: klick, child: Text(a.text));
+      return Tooltip(message: sperrgrund ?? a.text, child: button);
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 6, bottom: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (fenster != null) knopf(fenster, haupt: true),
+              for (final a in weitere) knopf(a, haupt: false),
+            ],
+          ),
+          if (sperrgrund != null && s.zustand == PluginZustand.zugestimmt && (widget.laufende?.laeuft(e) ?? false))
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(sperrgrund, style: klein),
+            ),
+          if (meldung != null && meldung.text.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                meldung.text,
+                style: meldung.ok ? klein : TextStyle(color: theme.colorScheme.error),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   Future<void> _problemBerichtZeigen(PluginEintrag e, PluginZustandsmeldung meldung) async {
@@ -1248,6 +1439,7 @@ class _PluginsDialogState extends State<PluginsDialog> {
             Text('Ordner: ${e.ordner}', style: klein),
             const SizedBox(height: 4),
             if (meldung != null) _zustandsAnzeige(e, meldung, theme),
+            if (e.beschreibung?.aktionen.isNotEmpty ?? false) _aktionenLeiste(s, theme),
             if (s.zustand == PluginZustand.zugestimmt && laufende != null)
               if (pluginLaufHinweis(laufende, e) case final h?)
                 Padding(

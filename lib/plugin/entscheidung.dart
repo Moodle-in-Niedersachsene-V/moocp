@@ -21,6 +21,7 @@ class PluginEntscheidung {
     required this.zugestimmt,
     this.profile = const {},
     this.werkzeuge,
+    this.verknuepfungen = const {},
   });
 
   final String version;
@@ -44,8 +45,22 @@ class PluginEntscheidung {
   /// Zustimmung belegt.
   final List<WerkzeugBeschreibung>? werkzeuge;
 
+  /// Die geprüften Verknüpfungen des zugestimmten Stands (`relativer Pfad ->
+  /// normalisiertes Ziel`), damit ein geändertes Verknüpfungsziel auch nach
+  /// einem Neustart der App als Problem gemeldet werden kann (E42, #437).
+  final Map<String, String> verknuepfungen;
+
   /// Ob die Entscheidung für diesen Stand gilt.
   bool gilt(String version, String pruefsumme) => this.version == version && this.pruefsumme == pruefsumme;
+
+  /// Ob sich die Verknüpfungen gegenüber dem gespeicherten Stand geändert haben.
+  bool verknuepfungenGeaendert(Map<String, String> aktuell) {
+    if (verknuepfungen.length != aktuell.length) return true;
+    for (final MapEntry(:key, :value) in verknuepfungen.entries) {
+      if (aktuell[key] != value) return true;
+    }
+    return false;
+  }
 
   /// Ob [liste] dieselben Werkzeuge beschreibt wie die gemerkten.
   bool hatWerkzeuge(List<WerkzeugBeschreibung> liste) =>
@@ -57,6 +72,7 @@ class PluginEntscheidung {
         zugestimmt: zugestimmt,
         profile: neu,
         werkzeuge: werkzeuge,
+        verknuepfungen: verknuepfungen,
       );
 
   /// Mit der Werkzeugliste [neu]; null verwirft sie.
@@ -66,6 +82,7 @@ class PluginEntscheidung {
         zugestimmt: zugestimmt,
         profile: profile,
         werkzeuge: neu,
+        verknuepfungen: verknuepfungen,
       );
 
   Map<String, Object?> toJson() => {
@@ -74,6 +91,7 @@ class PluginEntscheidung {
         'zugestimmt': zugestimmt,
         'profile': profile.toList()..sort(),
         if (werkzeuge != null) 'werkzeuge': _werkzeugeZuJson(werkzeuge!),
+        if (verknuepfungen.isNotEmpty) 'verknuepfungen': verknuepfungen,
       };
 
   /// Null, wenn die Angabe beschädigt ist. Ein beschädigter Eintrag zählt als
@@ -97,8 +115,17 @@ class PluginEntscheidung {
       zugestimmt: zugestimmt,
       profile: profile is List ? profile.whereType<String>().toSet() : const {},
       werkzeuge: _werkzeugeAus(j['werkzeuge']),
+      verknuepfungen: _verknuepfungenAus(j['verknuepfungen']),
     );
   }
+}
+
+Map<String, String> _verknuepfungenAus(Object? j) {
+  if (j is! Map) return const {};
+  return Map<String, String>.unmodifiable({
+    for (final MapEntry(:key, :value) in j.entries)
+      if (key is String && value is String) key: value,
+  });
 }
 
 List<Map<String, Object?>> _werkzeugeZuJson(List<WerkzeugBeschreibung> liste) => [

@@ -94,13 +94,14 @@ class WikiDoppel extends MoodleDoppel {
       final koerper = latin1.decode([for (final c in await r.toList()) ...c]);
       final teile = koerper.split('--$grenze');
       final datei = teile.firstWhere((t) => t.contains('name="repo_upload_file"'));
-      final name = RegExp(r'filename="([^"]+)"').firstMatch(datei)![1]!;
+      // Der Körper ist als latin1 gelesen; der Dateiname darin ist UTF-8.
+      final name = utf8.decode(latin1.encode(RegExp(r'filename="([^"]+)"').firstMatch(datei)![1]!));
       final anfang = datei.indexOf('\r\n\r\n') + 4;
       final bytes = latin1.encode(datei.substring(anfang, datei.length - 2));
       _entwurf[name] = bytes;
       hochgeladen.add(name);
       r.response.headers.contentType = ContentType.json;
-      r.response.write(jsonEncode({'url': '$basis/draftfile.php/55/user/draft/77/$name'}));
+      r.response.write(jsonEncode({'url': '$basis/draftfile.php/55/user/draft/77/${Uri.encodeComponent(name)}'}));
       await r.response.close();
       return true;
     }
@@ -146,7 +147,17 @@ class WikiDoppel extends MoodleDoppel {
 
   String _verweis(int id, String titel) => '<a href="$basis/mod/wiki/view.php?pageid=$id">$titel</a>';
 
-  String _start() => '<div id="region-main">${_verweis(startseite, 'ZZ Start')}'
+  /// Ein Wiki ohne Seiten zeigt statt der Startseite das Formular für die erste.
+  String _start() => wikiseiten.isEmpty
+      ? '<div id="region-main"><form class="mform" method="post" action="$basis/mod/wiki/create.php?action=create&swid=5">'
+          '<input type="hidden" name="_qf__mod_wiki_create_form" value="1">'
+          '<input type="hidden" name="sesskey" value="${MoodleDoppel.sesskey}">'
+          '<input type="text" name="pagetitle" value="ZZ Start">'
+          '<input type="hidden" name="subwikiid" value="5">'
+          '<input type="submit" name="submitbutton" value="Anlegen"></form></div>'
+      : _startMitSeite();
+
+  String _startMitSeite() => '<div id="region-main">${_verweis(startseite, 'ZZ Start')}'
       '<input type="hidden" name="subwikiid" value="5"></div>';
 
   String _ansicht(int id) {

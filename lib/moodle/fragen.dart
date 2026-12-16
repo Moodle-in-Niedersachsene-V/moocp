@@ -421,13 +421,13 @@ Future<Importiert> fragenImportieren(MoodleZugang moodle, Freigaben freigaben, S
       ],
       pruefen: (s) async {
         zielKategorie = s.k;
-        if (sendeFehler != null) {
-          // Bei Ablehnung, E34-Fehler oder unklarem Sendeabbruch keine falschen Abweichungen melden.
-          return const Rueckprobe();
-        }
+        // Bei Ablehnung oder E34-Fehler steht fest, dass nichts ankam.
+        if (sendeFehler != null && fehlerfolge(sendeFehler!) != Fehlerfolge.offenHalten) return const Rueckprobe();
         // Nachzählen ist der eigentliche Nachweis: Moodle meldet Erfolge, die keine sind.
         final nachher = fragenAusXml(await exportieren(moodle, sammlung, s.k));
         neu = nachher.where((f) => !s.vorherIds.contains(f.id)).toList();
+        // Nach unklarem Ausgang ist das nur eine Beobachtung für die Antwort, kein Urteil (E37).
+        if (sendeFehler != null) return const Rueckprobe();
         final abweichungen = <String>[
           if (neu.length != fragen.length)
             'Import unvollständig: ${neu.length} von ${fragen.length} Fragen in „${s.k.name}" angelegt.',
@@ -437,7 +437,9 @@ Future<Importiert> fragenImportieren(MoodleZugang moodle, Freigaben freigaben, S
       },
       meldung: (s, wieGeplant) {
         if (sendeFehler != null && fehlerfolge(sendeFehler!) == Fehlerfolge.offenHalten) {
-          return 'Ausgang unklar beim Importieren in „${s.k.name}" (Sammlung cmid $sammlung).';
+          final namen = [for (final f in neu) '„${f.name}" (questionid ${f.id})'].join(', ');
+          return 'Ausgang unklar beim Importieren in „${s.k.name}" (Sammlung cmid $sammlung). '
+              'Moodle zeigt jetzt ${neu.length} von ${fragen.length} Fragen neu in der Kategorie${namen.isEmpty ? '' : ': $namen'}.';
         }
         if (sendeFehler != null && fehlerfolge(sendeFehler!) == Fehlerfolge.verwerfen) {
           return 'Nicht importiert in „${s.k.name}" (Sammlung cmid $sammlung).';
@@ -933,13 +935,16 @@ Future<String> fragenLoeschen(MoodleZugang moodle, Freigaben freigaben, String a
         }),
       ],
       pruefen: (s) async {
-        if (sendeFehler != null) {
-          // Bei Ablehnung, E34-Fehler oder unklarem Sendeabbruch keine falschen Abweichungen melden.
-          return const Rueckprobe();
-        }
+        // Bei Ablehnung oder E34-Fehler steht fest, dass nichts ankam.
+        if (sendeFehler != null && fehlerfolge(sendeFehler!) != Fehlerfolge.offenHalten) return const Rueckprobe();
         final (zeile, ok, unklar) =
             await _loeschFrageZuruecklesen(moodle, sammlung, s.frage, inBenutzung: inBenutzung);
         if (unklar) throw MoodleFehler(zeile.trim());
+        if (sendeFehler != null) {
+          // Nach unklarem Ausgang nur eine Beobachtung für die Antwort, kein Urteil (E37).
+          detailZeile = 'Moodle zeigt jetzt: ${zeile.trim()}';
+          return const Rueckprobe();
+        }
         if (ok) detailZeile = zeile;
         return Rueckprobe(abweichungen: ok ? const [] : [zeile.trim()]);
       },

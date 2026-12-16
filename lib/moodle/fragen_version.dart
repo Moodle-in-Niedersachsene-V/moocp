@@ -275,6 +275,20 @@ Future<Formular> _pluginFormular(MoodleZugang moodle, int sammlung, int frage) a
   return f;
 }
 
+/// Was Moodle nach einem unklaren Ausgang von der Frage zeigt. Wirft, wenn sich
+/// das nicht lesen lässt.
+Future<String> _beobachten(MoodleZugang moodle, int sammlung, Kategorie k, _Zuordnung z, String eingabe) async {
+  final jetzt = fragenAusXml(await exportieren(moodle, sammlung, k)).where((f) => f.idnummer == z.aktuell.idnummer).toList();
+  final id = jetzt.length == 1 ? jetzt.single.id : null;
+  if (id == null) throw MoodleFehler('Der Stand zur Sachnummer ${z.aktuell.idnummer} ist nicht eindeutig.');
+  if (id == z.aktuell.id) return 'Moodle zeigt weiterhin Version $id; eine neue Version ist nicht zu sehen.';
+  final export = await frageExport(moodle, sammlung, id);
+  if (export.xml == null) throw MoodleFehler('Version $id lässt sich nicht exportieren.');
+  final abweichungen = fragenVergleichen(eingabe, export.xml!);
+  return 'Moodle zeigt jetzt Version $id (vorher ${z.aktuell.id}); ihr Inhalt '
+      '${abweichungen.isEmpty ? 'entspricht der Datei.' : 'weicht von der Datei ab: ${abweichungen.join(' ')}'}';
+}
+
 Future<({bool ok, bool geschrieben, bool verified, bool unklar, String text})> _eine(
   MoodleZugang moodle,
   String arbeitsordner,
@@ -290,6 +304,7 @@ Future<({bool ok, bool geschrieben, bool verified, bool unklar, String text})> _
   Object? sendeFehler;
   FrageKurz? neu;
   String? leseGrund;
+  String? beobachtet;
 
   final ergebnis = await schreibvorgangNachFreigabe<({FrageKurz aktuell, String altXml})>(
     moodle,
@@ -339,7 +354,11 @@ Future<({bool ok, bool geschrieben, bool verified, bool unklar, String text})> _
       ],
       pruefen: (_) async {
         if (sendeFehler != null) {
-          // Bei Ablehnung oder unklarem Sendeabbruch keine falschen Abweichungen melden.
+          // Nach unklarem Ausgang nur eine Beobachtung für die Antwort, kein Urteil (E37);
+          // sonst steht fest, dass nichts ankam.
+          if (fehlerfolge(sendeFehler!) == Fehlerfolge.offenHalten) {
+            beobachtet = await _beobachten(moodle, sammlung, k, z, eingabe);
+          }
           return const Rueckprobe();
         }
         // Zurücklesen: Das Plugin meldet nur auf der Seite, auf die es umleitet.
@@ -364,7 +383,7 @@ Future<({bool ok, bool geschrieben, bool verified, bool unklar, String text})> _
       meldung: (_, wieGeplant) {
         if (wieGeplant && sendeFehler == null) return '$kopf: neue Version ${neu?.id} eingespielt.';
         if (sendeFehler != null && fehlerfolge(sendeFehler!) == Fehlerfolge.offenHalten) {
-          return '$kopf: Ausgang unklar.';
+          return '$kopf: Ausgang unklar. ${beobachtet ?? ''}'.trimRight();
         }
         if (sendeFehler != null && fehlerfolge(sendeFehler!) == Fehlerfolge.verwerfen) {
           return '$kopf: Import abgelehnt, nichts gespeichert.';

@@ -521,6 +521,44 @@ void _fragenVersionImportieren() {
     expect(_doppel.schreibversuche, hasLength(1));
   });
 
+  for (final fall in ['Verbindungsabbruch', 'HTTP 500']) {
+    test('$fall nach dem Speichern: neue Version zurückgelesen, gesperrt, keine Rundlaufprobe', () async {
+      final e = _doppel.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
+      final vorher = e.neueste.id;
+      final d = _xmlDatei([(e.neueste, 'B')]);
+      if (fall == 'HTTP 500') {
+        const pfad = '/question/bank/importasversion/import.php';
+        final f = _doppel.formulare[pfad]!;
+        _doppel.formulare[pfad] = SeitenFormular((q, felder) {
+          f.speichern(q, felder);
+          throw const MoodleFehlerAntwort(500, 'Interner Fehler');
+        });
+      } else {
+        _doppel
+          ..ohneAntwortAb = 1
+          ..ohneAntwortWendetAn = true;
+      }
+      final a = await _stand.mitFreigabe('fragen_version_importieren', args(d), ja: true);
+      expect(a.antwort, contains('Ausgang unklar'));
+      expect(a.antwort, contains('Moodle zeigt jetzt Version ${e.neueste.id} (vorher $vorher); ihr Inhalt entspricht der Datei.'));
+      expect(a.antwort, contains('verified: false'));
+      expect(a.antwort, isNot(contains('verified: true')));
+      expect(_stand.sperren, hasLength(1));
+      expect(_doppel.schreibversuche, hasLength(1));
+    });
+  }
+
+  test('Verbindungsabbruch ohne Speichern: berichtet die unveränderte Version, gesperrt', () async {
+    final e = _doppel.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
+    final d = _xmlDatei([(e.neueste, 'B')]);
+    _doppel.ohneAntwortAb = 1;
+    final a = await _stand.mitFreigabe('fragen_version_importieren', args(d), ja: true);
+    expect(a.antwort, contains('Ausgang unklar'));
+    expect(a.antwort, contains('Moodle zeigt weiterhin Version ${e.neueste.id}; eine neue Version ist nicht zu sehen.'));
+    expect(a.antwort, contains('verified: false'));
+    expect(_stand.sperren, hasLength(1));
+  });
+
   test('Eine von mehreren Fragen scheitert (Frage 1 ok, Frage 2 abgelehnt): Teilbericht, keine Sperre', () async {
     final e1 = _doppel.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
     final e2 = _doppel.legeAn('shortanswer', 'ZZ Zwei', 'zz-2');

@@ -1017,7 +1017,16 @@ class _HauptseiteState extends State<Hauptseite> {
     if (neu == null || !mounted) return false;
     // Den Tag der Suche haben die aktualisierten schon: Gesucht wird nicht
     // noch einmal, nur die Schnittstelle des neuen Stands geprüft.
-    return (await pruefen(neu, nur: ergebnis.aktualisiert)).beenden;
+    if ((await pruefen(neu, nur: ergebnis.aktualisiert.keys.toSet())).beenden) return true;
+    if (!mounted) return false;
+    final hinweise = await pluginUpdatesUebernehmen(neu, ergebnis.aktualisiert);
+    if (mounted) {
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      for (final h in hinweise) {
+        messenger?.showSnackBar(SnackBar(content: Text(h.text)));
+      }
+    }
+    return false;
   }
 
   /// Fragt die Lehrkraft nach den Plugins, über deren jetzigen Stand noch
@@ -1045,6 +1054,8 @@ class _HauptseiteState extends State<Hauptseite> {
         profile: _alleProfile,
         ohneKurzname: _entwicklung?.kurzname,
         laufende: widget.laufendePlugins,
+        ablage: widget.laufendePlugins?.ablage,
+        protokoll: widget.protokoll,
       );
     }
     final ablage = widget.laufendePlugins?.ablage;
@@ -1347,7 +1358,7 @@ class _HauptseiteState extends State<Hauptseite> {
       );
       // Sichtbar, nicht nur im Protokoll: Sonst stünde die Lehrkraft vor einem
       // leeren Passwortfeld und wüsste nicht, warum die App nicht anmeldet.
-      final hinweis = d.instanzHinweis ?? d.speicherProblem;
+      final hinweis = d.instanzHinweis ?? d.speicherProblem ?? _missingPasswordMessage(instanz, d);
       if (hinweis != null && mounted) setState(() => _meldung = hinweis);
       return;
     }
@@ -1805,6 +1816,15 @@ class _HauptseiteState extends State<Hauptseite> {
         'Gespeichertes Passwort nicht gelesen: ${d.speicherProblem}',
       );
       if (mounted) setState(() => _meldung = d.speicherProblem);
+    } else if (d.merken && d.passwort == null) {
+      final hinweis = _missingPasswordMessage(instanz, d);
+      if (hinweis != null) {
+        instanz.dienst.protokoll.eintrag(
+          Art.anmeldung,
+          'Kein gespeichertes Passwort (nicht lesbar oder verworfen) -- bitte in der App anmelden',
+        );
+        if (mounted) setState(() => _meldung = hinweis);
+      }
     }
     if (d.passwort == null) unawaited(_erkennen());
     // Hier steht ohne Passwort kein Fehlversuch: Hat Moodle das gespeicherte
@@ -2173,6 +2193,17 @@ class _HauptseiteState extends State<Hauptseite> {
       }
     };
   }
+
+  /// Message when the checkbox is set but there is no stored password to use,
+  /// and neither the address nor the storage is the reason (#424): after a
+  /// rejection in this run it says so (also when discarding failed and
+  /// [_ohneAbgelehntes] hides the password), otherwise
+  /// [Anmeldedaten.missingPasswordText].
+  String? _missingPasswordMessage(Instanz instanz, Anmeldedaten d) =>
+      _abgelehnt.containsKey(instanz) ? _rejectedPasswordText : d.missingPasswordHint;
+
+  static const _rejectedPasswordText =
+      'Moodle hat das gespeicherte Passwort abgelehnt; bitte das aktuelle Passwort eingeben.';
 
   /// Ohne das Passwort, das Moodle in diesem Lauf schon abgelehnt hat
   /// ([_abgelehnt]).

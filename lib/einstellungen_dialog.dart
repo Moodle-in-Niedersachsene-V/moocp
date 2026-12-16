@@ -470,13 +470,18 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
 
 /// Die Antwort des Dialogs „Plugin zulassen“.
 class PluginAntwort {
-  const PluginAntwort({required this.zugestimmt, this.profile = const {}});
+  const PluginAntwort({required this.zugestimmt, this.profile = const {}, this.ablageLoeschen = false});
 
   final bool zugestimmt;
 
   /// Die Kennungen der Instanzprofile, in denen das Plugin eingeschaltet sein
   /// soll; bei einer Ablehnung leer.
   final Set<String> profile;
+
+  /// Ob beim Wechsel eines Plugins ohne Weg zur KI auf einen Weg zur KI die
+  /// vorhandene Ablage (Datenordner, Einstellungen, Geheimnisse) gelöscht
+  /// werden soll (E42, #439). Bei Ablehnung immer false.
+  final bool ablageLoeschen;
 }
 
 /// Der Satz zur Verantwortung (E35). Er steht bei jeder Zustimmung da, auch
@@ -505,6 +510,7 @@ class PluginZustimmungDialog extends StatefulWidget {
     required this.profile,
     this.vorgewaehlt,
     this.herkunft = PluginInstallationsherkunft.eigenerInstaller,
+    this.ablageHinweis,
     super.key,
   });
 
@@ -523,6 +529,13 @@ class PluginZustimmungDialog extends StatefulWidget {
   /// oder Katalog; E42, #438). „Geprüft“ steht hier nie.
   final PluginInstallationsherkunft herkunft;
 
+  /// Vorhandene Ablagedaten (Datenordner, Einstellungen, Geheimnisse), wenn das
+  /// Plugin zuvor ohne Weg zur KI zugestimmt war und nun einen Weg zur KI hat
+  /// (E42, #439). Ist gesetzt und [PluginAblageReste.hatWelche] wahr, weist der
+  /// Dialog darauf hin und bietet ein Kontrollkästchen (Vorgabe aus) zum
+  /// Löschen an.
+  final PluginAblageReste? ablageHinweis;
+
   @override
   State<PluginZustimmungDialog> createState() => _PluginZustimmungDialogState();
 }
@@ -531,6 +544,7 @@ class _PluginZustimmungDialogState extends State<PluginZustimmungDialog> {
   late final Set<String> _gewaehlt = widget.profile.length == 1
       ? {widget.profile.single.kennung}
       : {...(widget.vorgewaehlt ?? widget.profile.map((p) => p.kennung))};
+  bool _ablageLoeschen = false;
 
   @override
   Widget build(BuildContext context) {
@@ -559,6 +573,50 @@ class _PluginZustimmungDialogState extends State<PluginZustimmungDialog> {
                   const SizedBox(height: 16),
                   _ZusatzadressenAbschnitt(b.zusatzadressen),
                   if (b.aktionen.isNotEmpty) _AktionenAbschnitt(b.aktionen),
+                  if (widget.ablageHinweis != null && widget.ablageHinweis!.hatWelche) ...[
+                    const SizedBox(height: 16),
+                    Material(
+                      color: theme.colorScheme.secondaryContainer,
+                      shape: RoundedRectangleBorder(
+                        side: BorderSide(color: theme.colorScheme.outline),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(10),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(Icons.warning_amber_rounded, color: theme.colorScheme.onSecondaryContainer, size: 20),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Vorhandene Ablage (${widget.ablageHinweis!.beschreibung}): '
+                                    'Dieses Plugin hatte bisher keinen Weg zur KI und erhält nun Zugang zu '
+                                    'KI-Werkzeugen. Daten, die ohne Weg zur KI gesammelt wurden, könnten sonst '
+                                    'unbemerkt in einen KI-Weg gelangen.',
+                                    style: TextStyle(color: theme.colorScheme.onSecondaryContainer),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            CheckboxListTile(
+                              key: const Key('plugin-zustimmung-ablage-loeschen'),
+                              dense: true,
+                              contentPadding: EdgeInsets.zero,
+                              controlAffinity: ListTileControlAffinity.leading,
+                              value: _ablageLoeschen,
+                              title: Text('Vorhandene Ablage löschen (${widget.ablageHinweis!.beschreibung})'),
+                              onChanged: (an) => setState(() => _ablageLoeschen = an == true),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                   if (widget.profile.length > 1) ...[
                     const Divider(height: 32),
                     Text('In diesen Moodle-Instanzen einschalten', style: theme.textTheme.titleSmall),
@@ -585,8 +643,9 @@ class _PluginZustimmungDialogState extends State<PluginZustimmungDialog> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Ihre Zustimmung gilt nur für genau diese Version und diesen Stand der Dateien. '
-                    'Ändert sich etwas daran, fragt moocp neu.',
+                    'Ihre Zustimmung gilt für genau diese Version und diesen Stand der Dateien. '
+                    'Bei einem Update über moocp mit unveränderten Rechten fragt moocp nicht neu; '
+                    'ändern sich Rechte oder Dateien von Hand, fragt moocp erneut.',
                     style: klein,
                   ),
                 ],
@@ -606,7 +665,14 @@ class _PluginZustimmungDialogState extends State<PluginZustimmungDialog> {
                   const SizedBox(width: 8),
                   FilledButton(
                     onPressed: bereit
-                        ? () => Navigator.pop(context, PluginAntwort(zugestimmt: true, profile: {..._gewaehlt}))
+                        ? () => Navigator.pop(
+                            context,
+                            PluginAntwort(
+                              zugestimmt: true,
+                              profile: {..._gewaehlt},
+                              ablageLoeschen: _ablageLoeschen,
+                            ),
+                          )
                         : null,
                     child: const Text('Zustimmen'),
                   ),
@@ -831,16 +897,85 @@ class _AktionenAbschnitt extends StatelessWidget {
 /// angehängt, fragt der Schritt nicht nach dem installierten mit demselben
 /// Kurznamen; es startet in diesem Lauf ohnehin nicht, und seine Zustimmung
 /// bleibt, wie sie ist.
+PluginAblageReste? _ablageHinweisFuer(Plugins plugins, PluginEintrag eintrag, PluginAblage? ablage) {
+  if (ablage == null || !plugins.wechseltAufWegZurKi(eintrag)) return null;
+  final kurzname = eintrag.beschreibung?.kurzname;
+  if (kurzname == null) return null;
+  final reste = ablage.restePruefen(kurzname);
+  return reste.hatWelche ? reste : null;
+}
+
+/// Hält die [antwort] auf den Zustimmungsdialog fest. Ist „Ablage löschen“
+/// gewählt, wird nach den Prüfungen und vor dem Speichern gelöscht: Scheitert
+/// das, gilt die Zustimmung nicht, und das Plugin bleibt aus (E42, #439).
+Future<void> _antwortFesthalten(
+  BuildContext context,
+  Plugins plugins,
+  PluginEintrag eintrag,
+  PluginAntwort antwort, {
+  LaufendePlugins? laufende,
+  PluginAblage? ablage,
+  Protokoll? protokoll,
+}) async {
+  final kurzname = eintrag.beschreibung?.kurzname;
+  Object? loeschFehler;
+  Future<void> loeschen() async {
+    try {
+      await ablage!.allesLoeschen(kurzname!);
+    } catch (x) {
+      loeschFehler = x;
+      rethrow;
+    }
+    protokoll?.eintrag(Art.info, 'Ablage des Plugins „$kurzname“ vor neuer Zustimmung gelöscht');
+  }
+
+  try {
+    await plugins.entscheiden(
+      eintrag,
+      zugestimmt: antwort.zugestimmt,
+      profile: antwort.profile,
+      vorSpeichern: antwort.zugestimmt && antwort.ablageLoeschen && ablage != null && kurzname != null ? loeschen : null,
+    );
+  } on PluginFehler catch (f) {
+    // Protokolliert hat Plugins.entscheiden bereits; hier noch den Zustand
+    // „Problem“ setzen, damit die Lehrkraft den Grund im Dialog sieht.
+    laufende?.zustandSetzen(eintrag, PluginZustandsmeldung(art: PluginZustandsart.problem, text: f.grund));
+  } catch (_) {
+    final x = loeschFehler;
+    if (x == null) rethrow;
+    protokoll?.eintrag(Art.fehler, 'Ablage des Plugins „$kurzname“ nicht vollständig gelöscht (${x.runtimeType})');
+    if (!context.mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Ablage nicht gelöscht'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Die Ablage ließ sich nicht löschen; das Plugin bleibt aus. Bitte erneut versuchen.'),
+            if (x is SchluesselbundFehler) ...[const SizedBox(height: 12), Text(x.meldung)],
+          ],
+        ),
+        actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))],
+      ),
+    );
+  }
+}
+
 Future<void> pluginSchritt(
   BuildContext context, {
   required Plugins plugins,
   required List<Profil> profile,
   String? ohneKurzname,
   LaufendePlugins? laufende,
+  PluginAblage? ablage,
+  Protokoll? protokoll,
 }) async {
   for (final stand in plugins.offene) {
     if (!context.mounted) return;
     if (ohneKurzname != null && stand.eintrag.beschreibung?.kurzname == ohneKurzname) continue;
+    final ablageHinweis = _ablageHinweisFuer(plugins, stand.eintrag, ablage);
     final antwort = await showDialog<PluginAntwort>(
       context: context,
       barrierDismissible: false,
@@ -848,21 +983,22 @@ Future<void> pluginSchritt(
         eintrag: stand.eintrag,
         profile: profile,
         herkunft: plugins.herkunft(stand.eintrag),
+        ablageHinweis: ablageHinweis,
       ),
     );
     // Ohne Antwort (nicht möglich: der Dialog kennt nur seine zwei Knöpfe)
     // bleibt es bei „noch nicht entschieden“.
     if (antwort == null) continue;
-    try {
-      await plugins.entscheiden(stand.eintrag, zugestimmt: antwort.zugestimmt, profile: antwort.profile);
-    } on PluginFehler catch (f) {
-      // Protokolliert hat Plugins.entscheiden bereits; hier noch den Zustand
-      // „Problem“ setzen, damit die Lehrkraft den Grund im Dialog sieht.
-      laufende?.zustandSetzen(
-        stand.eintrag,
-        PluginZustandsmeldung(art: PluginZustandsart.problem, text: f.grund),
-      );
-    }
+    if (!context.mounted) return;
+    await _antwortFesthalten(
+      context,
+      plugins,
+      stand.eintrag,
+      antwort,
+      laufende: laufende,
+      ablage: ablage,
+      protokoll: protokoll,
+    );
   }
 }
 
@@ -1169,6 +1305,7 @@ class _PluginsDialogState extends State<PluginsDialog> {
   }
 
   Future<void> _entscheiden(PluginStand stand) async {
+    final ablageHinweis = _ablageHinweisFuer(widget.plugins, stand.eintrag, widget.ablage);
     final antwort = await showDialog<PluginAntwort>(
       context: context,
       barrierDismissible: false,
@@ -1177,17 +1314,19 @@ class _PluginsDialogState extends State<PluginsDialog> {
         profile: widget.profile,
         vorgewaehlt: stand.zustand == PluginZustand.zugestimmt ? stand.profile : null,
         herkunft: widget.plugins.herkunft(stand.eintrag),
+        ablageHinweis: ablageHinweis,
       ),
     );
-    if (antwort == null) return;
-    try {
-      await widget.plugins.entscheiden(stand.eintrag, zugestimmt: antwort.zugestimmt, profile: antwort.profile);
-    } on PluginFehler catch (f) {
-      widget.laufende?.zustandSetzen(
-        stand.eintrag,
-        PluginZustandsmeldung(art: PluginZustandsart.problem, text: f.grund),
-      );
-    }
+    if (antwort == null || !mounted) return;
+    await _antwortFesthalten(
+      context,
+      widget.plugins,
+      stand.eintrag,
+      antwort,
+      laufende: widget.laufende,
+      ablage: widget.ablage,
+      protokoll: widget.protokoll,
+    );
     if (mounted) setState(() {});
   }
 
@@ -1261,6 +1400,8 @@ class _PluginsDialogState extends State<PluginsDialog> {
     );
     if (!mounted) return;
     setState(() {});
+    // Eine gewählte Datei ist kein geprüftes Update (die .sha256 daneben kann
+    // jeder erzeugen), also immer die Zustimmung.
     if (eintrag != null && eintrag.ladbar) {
       await _entscheiden(widget.plugins.stand(eintrag));
     }

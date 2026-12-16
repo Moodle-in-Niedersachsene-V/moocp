@@ -33,7 +33,7 @@ class Einstellungen {
     'plugins', 'pluginUpdates', 'pluginHerkuenfte', 'pluginSkillOrdner',
     'fremdeSkillOrdner', 'skillFehlerGesehen', 'schnittstelleGesehen',
   };
-  static const _pluginFelder = {'version', 'pruefsumme', 'zugestimmt', 'profile', 'werkzeuge'};
+  static const _pluginFelder = {'version', 'pruefsumme', 'zugestimmt', 'profile', 'werkzeuge', 'verknuepfungen', 'rechte'};
   static const _updateFelder = {'aus', 'zuletzt'};
 
   // Nur unbekannte Felder aufbewahren: bekannte, auch ungültige Werte dürfen

@@ -23,6 +23,7 @@ import '../einstellungen_ort.dart' as einstellungen_ort;
 import '../nur_maus.dart';
 import '../plugin/plugin_update.dart';
 import '../plugin/plugins.dart';
+import '../plugin/pruefsumme.dart';
 import '../plugin/schnittstelle.dart';
 import '../protokoll.dart';
 import 'update.dart';
@@ -605,10 +606,11 @@ class PluginPruefDialogeUi implements PluginPruefDialoge {
   }
 
   @override
-  Future<bool> angebot(PluginUpdatePruefung p) async {
+  Future<PluginGepruefteInstallation?> angebot(PluginUpdatePruefung p) async {
     final neu = p.neu;
     final b = p.eintrag.beschreibung;
-    if (neu == null || b == null || !context.mounted) return false;
+    if (neu == null || b == null || !context.mounted) return null;
+    PluginGepruefteInstallation? installiert;
     final los = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
@@ -617,25 +619,35 @@ class PluginPruefDialogeUi implements PluginPruefDialoge {
         titel: 'Plugin „${b.name}“: Version ${neu.version} ist verfügbar',
         einleitung: 'Sie verwenden das Plugin „${b.name}“ in Version ${b.version}.',
         hinweis: 'Das Archiv des Plugins wird von GitHub geladen, geprüft und installiert. '
-            'Danach fragt moocp, ob Sie dem neuen Stand des Plugins zustimmen.',
+            'Ändern sich die Rechte des Plugins, fragt moocp danach neu um Zustimmung.',
         installerLaeuft: 'Das Plugin-Archiv wird geprüft und installiert …',
         fehlerText: 'Das Plugin-Update ließ sich nicht installieren',
         fehlerProtokoll: 'Installation fehlgeschlagen',
         update: p.update,
         protokoll: protokoll,
-        installieren: (datei) => pluginArchivUpdateAusfuehren(
-          datei,
-          p.eintrag,
-          neu.version,
-          protokoll,
-          pluginsOrdner: pluginsOrdner ?? Directory(einstellungen_ort.pluginsOrdner),
-        ),
+        installieren: (datei) async {
+          String? vorher;
+          try {
+            vorher = (await pluginPruefsummeUndVerknuepfungen(Directory(p.eintrag.pfad))).summe;
+          } catch (_) {
+            // Ohne Prüfsumme des Stands davor fragt die Zustimmung neu.
+          }
+          final ergebnis = await pluginArchivUpdateAusfuehren(
+            datei,
+            p.eintrag,
+            neu.version,
+            protokoll,
+            pluginsOrdner: pluginsOrdner ?? Directory(einstellungen_ort.pluginsOrdner),
+          );
+          installiert = PluginGepruefteInstallation(vorher: vorher, nachher: ergebnis.pruefsumme);
+        },
       ),
     );
     if (los != true) {
       protokoll.eintrag(Art.info, '${pluginUpdateName(b)}: Version ${neu.version} jetzt nicht installiert');
+      return null;
     }
-    return los == true;
+    return installiert;
   }
 
   @override

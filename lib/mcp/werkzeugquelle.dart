@@ -134,7 +134,7 @@ abstract interface class AufrufKontext {
     Map<String, dynamic> args, {
     required Future<void> abbruch,
     required String aufrufer,
-    bool ohneInhalteImProtokoll = false,
+    bool ohneWegZurKi = false,
   });
 
   /// Stellt eine Freigabe, um die das Plugin [aufrufer] bittet, durch die

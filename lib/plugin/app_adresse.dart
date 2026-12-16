@@ -537,6 +537,32 @@ class AppAdresse {
     return AngemeldeterAufruf._(ende, a);
   }
 
+  /// Meldet eine Aktion des Plugins [kurzname] an (Klick der Lehrkraft,
+  /// Kontext „Aktion“): Das [token] gilt im Kopf `Moocp-Aufruf` für dieses
+  /// Plugin und das Instanzprofil [profil], bis [AngemeldeterAufruf.ende]
+  /// gerufen wird oder [abbruch] eintritt.
+  AngemeldeterAufruf aktionAnmelden(
+    String kurzname, {
+    required String token,
+    required Profil profil,
+    required AufrufKontext kontext,
+    Future<void>? abbruch,
+  }) {
+    if (token.isEmpty || _beendet) return AngemeldeterAufruf._(() {}, null);
+    final a = _Aufruf(KontextArt.aktion, token, kurzname, null, kontext, profil.kennung);
+    _aufrufe[token] = a;
+    _lehrkraftSperren(kurzname, a);
+    void ende() {
+      a.beenden();
+      a.lauf?.beenden();
+      a.kennungen.clear();
+      if (identical(_aufrufe[token], a)) _aufrufe.remove(token);
+    }
+
+    if (abbruch != null) unawaited(abbruch.then((_) => ende()));
+    return AngemeldeterAufruf._(ende, a);
+  }
+
   /// Schließt den Server; jedes Token und jeder Schlüssel gilt danach nicht
   /// mehr.
   Future<void> beenden() async {

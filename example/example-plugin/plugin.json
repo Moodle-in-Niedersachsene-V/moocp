@@ -28,5 +28,21 @@
   "wahlSkills": {
     "beispiel-vorlage": "Vorlage für einen wählbaren Skill eines Plugins; zeigt, wie ein Skill mit Haken aussieht."
   },
+  "aktionen": [
+    {
+      "kennung": "fenster",
+      "text": "Übersicht öffnen",
+      "fuerKi": true
+    },
+    {
+      "kennung": "einstellungen",
+      "text": "Einstellungen …"
+    },
+    {
+      "kennung": "abgleich",
+      "text": "Jetzt abgleichen",
+      "fuerKi": true
+    }
+  ],
   "entwicklungsPort": 47900
 }

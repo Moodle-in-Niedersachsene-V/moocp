@@ -93,7 +93,7 @@ Wo diese Datei nichts anderes sagt, gilt die Beschreibung in der README, Teil 4,
 | Aktion | `Moocp-Aufruf: <Token>` | Lehrkraft klickt eine Aktion | Ende der Aktion |
 | Plugin-Sitzung | `Moocp-Sitzung: <Token>` | Plugin beginnt sie selbst | siehe [Plugin-Sitzung](#plugin-sitzung) |
 
-**Offen (Vorschlag):** Die Form der übrigen neuen Nachrichten, Köpfe und Pfade in dieser Datei (`moocp/aktion`, `/v1/datenordner`, `/v1/geheimnis/…`, `/v1/einstellungen/…`, `/v1/anmeldebrowser`, `notifications/moocp/…`, `moocp/zeitgrenze`). Festgelegt sind `Moocp-Sitzung`, `/v1/profile`, `/v1/sitzung/…` und `/v1/zustand`.
+**Offen (Vorschlag):** Die Form der übrigen neuen Nachrichten, Köpfe und Pfade in dieser Datei (`/v1/datenordner`, `/v1/geheimnis/…`, `/v1/einstellungen/…`, `/v1/anmeldebrowser`, `notifications/moocp/…`, `moocp/zeitgrenze`). Festgelegt sind `Moocp-Sitzung`, `/v1/profile`, `/v1/sitzung/…`, `/v1/zustand` und `moocp/aktion`.
 
 ### Funktionen der Adresse der App
 
@@ -143,11 +143,9 @@ Ein Plugin nennt in `aktionen` seine Knöpfe. moocp zeigt sie von selbst an (wie
 
 Nur eine Aktion mit `fuerKi` erscheint bei der KI als Werkzeug. Die Lehrkraft sieht bei der Zustimmung die Aktionen und welche davon die KI auslösen darf.
 
-**Offen (Vorschlag):**
-
-- moocp sendet die MCP-Anfrage `moocp/aktion` mit `{"kennung": "abgleich"}` und `_meta` wie bei `tools/call` (`moocp/profil`, `moocp/aufruf`). Das Plugin antwortet mit `{}` oder mit einem Text und `isError`.
-- Ein Klick gilt für das in moocp gerade gewählte Instanzprofil.
-- Für `fuerKi` bietet moocp der KI selbst das Werkzeug `<kurzname>_<kennung>` ohne Parameter an; das Plugin bekommt dieselbe Anfrage.
+- moocp sendet die MCP-Anfrage `moocp/aktion` mit `{"kennung": "abgleich"}` und `_meta` wie bei `tools/call` (`moocp/profil`, `moocp/aufruf`). Das Plugin antwortet mit `{}` oder mit `{"text": "…", "isError": false|true}` (beide Felder freiwillig; ohne `isError` gilt `false`).
+- Ein Klick in der Liste „Plugins“ gilt für das in moocp gerade gewählte Instanzprofil und läuft im Kontext „Aktion“ (das Token in `moocp/aufruf` gilt im Kopf `Moocp-Aufruf` bis zum Ende der Aktion).
+- Für `fuerKi` bietet moocp der KI selbst das Werkzeug `<kurzname>_<kennung>` ohne Parameter an; das Plugin bekommt dieselbe Anfrage `moocp/aktion`. Kollidiert `<kurzname>_<kennung>` einer Aktion mit einem Werkzeugnamen aus `tools/list` (oder bei `fuerKi` mit einem schon vergebenen Namen), lädt moocp das Plugin nicht.
 
 Kommt die Aktion von der KI, ist sie ein Aufruf: Die Antwort geht durch die Datenschutzprüfung. Kommt sie von der Lehrkraft, erreicht nichts davon die KI.
 

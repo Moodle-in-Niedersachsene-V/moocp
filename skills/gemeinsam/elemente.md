@@ -22,7 +22,7 @@ Ein Element ist eine eigene HTML-Datei in `dateien/` des Ordners, eingebunden wi
 - **`title`** sagt Screenreadern, was das Element ist. **`height`** in Pixeln, fest: Der Rahmen passt sich nicht an. Am schmalen Bildschirm scrollt man im Element; plane es so, dass es auch schmal noch geht.
 - **Der Satz davor** sagt, was man mit dem Element tut. Gedruckt bleibt nur er.
 
-Elemente stehen in Textseite, Buchkapitel, Textfeld und den Beschreibungen von Abschnitten und Aktivitäten. In Fragen und Wikis nicht: Für Interaktives in einer Frage gibt es STACK mit Zeichnungen (Skill `moodle-fragen`); ein Element in einer Frage nur mit Codeausnahme (unten).
+Elemente stehen in Textseite, Buchkapitel, Textfeld und den Beschreibungen von Abschnitten und Aktivitäten. In Fragen und Wikis nicht: Für Interaktives in einer Frage gibt es STACK mit Zeichnungen (Skill `moodle-fragen`); ein Element in einer Frage nur mit Codeausnahme (unten). In einer Wikiseite entfernt Moodle jeden Rahmen beim Anzeigen (auf der Testinstanz gemessen, 16.12.2026), deshalb weist die App dort jeden `<iframe>` ab; das Element kommt auf eine Textseite, und das Wiki verlinkt sie mit ihrem exakten Titel.
 
 ## Die Datei
 

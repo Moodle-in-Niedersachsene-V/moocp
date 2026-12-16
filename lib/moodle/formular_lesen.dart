@@ -52,6 +52,7 @@ import 'formular.dart';
 import 'formular_schreiben.dart' show linkPfad;
 import 'kurs.dart';
 import 'lernlandkarte.dart';
+import 'lokale_datei.dart';
 import 'moodle_zugang.dart';
 import 'sperrliste.dart';
 import 'stack_skripte.dart' show ohneJsxgraphCode;
@@ -506,6 +507,19 @@ Future<List<Dateibereich>> _bereicheLesen(
           );
           continue;
         }
+        // Pfad und Name nennt Moodle; sie dürfen nicht aus bereiche/ führen.
+        // Auch das Feld gehört zum Pfad, und eine Verknüpfung im Ordner führt
+        // hinaus; dann fehlt nur diese Datei.
+        final List<String> ablagen;
+        try {
+          ablagen = [
+            for (final wurzel in [ziel, p.join(ziel, '.stand')])
+              lokalerPfad(wurzel, 'bereiche/$feld/${pfad.split('/').where((t) => t.isNotEmpty).join('/')}/$name'),
+          ];
+        } on MoodleFehler {
+          bereich.nichtGelesen.add('$pfad$name (kein einfacher Dateiname, nicht gespeichert)');
+          continue;
+        }
         try {
           // Über die Instanz (E40) und im selben try: Eine fremde url fehlt
           // nur als diese Datei in nichtGelesen (Gesperrt: …); die Wartegrenze
@@ -515,16 +529,8 @@ Future<List<Dateibereich>> _bereicheLesen(
             bereich.nichtGelesen.add('$pfad$name (HTTP ${d.status})');
             continue;
           }
-          for (final wurzel in [ziel, p.join(ziel, '.stand')]) {
-            final f = File(
-              p.joinAll([
-                wurzel,
-                'bereiche',
-                feld,
-                ...pfad.split('/').where((s) => s.isNotEmpty),
-                name,
-              ]),
-            );
+          for (final ablage in ablagen) {
+            final f = File(ablage);
             await f.parent.create(recursive: true);
             await f.writeAsBytes(d.bytes);
           }
@@ -947,15 +953,26 @@ Future<FormularGelesen> _formularInStandLesen(
       }
       name = '${p.basenameWithoutExtension(name)}-$i$ext';
     }
+    // Der Name kommt aus einer Adresse im Text (A7: Daten). Mit Pfadangaben
+    // (`..%2F` wird beim Entschlüsseln zu `../`) läge die Datei außerhalb von
+    // dateien/ -- dann wird sie gar nicht erst abgerufen.
+    final String hier, imStand;
+    try {
+      if (!istEinfacherDateiname(name)) throw MoodleFehler(name);
+      hier = lokalerPfad(ziel0.path, 'dateien/$name');
+      imStand = lokalerPfad(ziel0.path, '.stand/dateien/$name');
+    } on MoodleFehler {
+      fehlend.add('$name (kein einfacher Dateiname, nicht gespeichert)');
+      continue;
+    }
     try {
       final d = await moodle.lesen(e.value.pfad, abbruch: abbruch);
       if (d.status != 200) {
         fehlend.add('$name (HTTP ${d.status})');
         continue;
       }
-      await File(p.join(ziel0.path, 'dateien', name)).writeAsBytes(d.bytes);
-      await File(p.join(ziel0.path, '.stand', 'dateien', name))
-          .writeAsBytes(d.bytes);
+      await File(hier).writeAsBytes(d.bytes);
+      await File(imStand).writeAsBytes(d.bytes);
       vergeben.add(name);
       namenFuer[e.key] = name;
       dateien.add(GeleseneDatei(name, d.bytes.length, d.inhaltstyp, e.value.felder));

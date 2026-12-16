@@ -57,8 +57,9 @@
 //
 // Nicht in Fragen und Wikis: In einer Frage gibt es STACK mit JSXGraph; ein
 // Element in einer Frage geht nur per Codeausnahme (Befund elementInFrage).
-// Ein Wiki schreibt keine eingebundenen Dateien: Ein Element dort ist ein
-// harter Fehler, auch mit Codeausnahme.
+// Im Wiki entfernt Moodle jeden Rahmen beim Anzeigen (gemessen: format_text
+// ohne SafeIframe), ein Element dort liefe also nie; wikiseite_schreiben weist
+// jeden <iframe> ab (wiki.dart, [wikiRahmenMeldung]), auch mit Codeausnahme.
 
 import 'dart:convert';
 import 'dart:io';
@@ -69,6 +70,7 @@ import 'package:path/path.dart' as p;
 import '../codewarnung.dart';
 import 'auswertung.dart' show dateiname, kurz;
 import 'instanzadresse.dart';
+import 'lokale_datei.dart';
 import 'moodle_zugang.dart';
 import 'stack_skripte.dart';
 
@@ -323,8 +325,8 @@ List<String> _dazu(List<String> neu, List<String> alt) {
   return aus;
 }
 
-/// In welchem Feld geprüft wird: Fragen und Wikis haben eigene Regeln.
-enum Feldart { kursinhalt, frage, wiki }
+/// In welchem Feld geprüft wird: Fragen haben eigene Regeln.
+enum Feldart { kursinhalt, frage }
 
 const _frageRisiko = 'In einer Frage läuft er bei jedem Versuch und beim Bewerten und kann die Antworten des '
     'Versuchs verändern.';
@@ -393,11 +395,9 @@ List<String> rahmenRisiken(String markup) {
 /// Stelle, an der Code läuft, einen neuen Rahmen ohne Abschottung, in Fragen
 /// ein Element. [felder]: Feldname -> HTML; [alt]: der Stand beim Lesen (leer
 /// beim Anlegen); was schon in Moodle stand, darf bleiben. [ort] nennt die
-/// Fundstelle zum Feldnamen. Harte [fehler] gibt es keine Ausnahme: im Wiki ein
-/// Element, weil dieser Weg keine eingebundenen Dateien schreibt. Rufen
-/// Schreibwege, bevor etwas an Moodle geht, und geben die Befunde an
-/// `codeSchranke` (codeausnahme.dart).
-({List<CodeBefund> befunde, List<String> fehler}) codeImTextBefunde(
+/// Fundstelle zum Feldnamen. Rufen Schreibwege, bevor etwas an Moodle geht, und
+/// geben die Befunde an `codeSchranke` (codeausnahme.dart).
+List<CodeBefund> codeImTextBefunde(
   Map<String, String> felder, {
   Map<String, String> alt = const {},
   Feldart feldart = Feldart.kursinhalt,
@@ -405,7 +405,6 @@ List<String> rahmenRisiken(String markup) {
   String ordner = '',
 }) {
   final befunde = <CodeBefund>[];
-  final fehler = <String>[];
   for (final e in felder.entries) {
     final wo = ort == null ? '${e.key}.html' : ort(e.key);
     final vorher = alt[e.key] ?? '';
@@ -415,12 +414,6 @@ List<String> rahmenRisiken(String markup) {
     }
     final rahmen = elementRahmen(e.value);
     final altRahmen = elementRahmen(vorher);
-    if (feldart == Feldart.wiki) {
-      for (final r in rahmen) {
-        fehler.add('$wo: Element ${r.datei} -- im Wiki nicht möglich, dieser Weg schreibt keine eingebundenen Dateien');
-      }
-      continue;
-    }
     if (feldart == Feldart.frage) {
       final neu = _dazu([for (final r in rahmen) r.markup], [for (final r in altRahmen) r.markup]);
       for (final r in rahmen) {
@@ -441,7 +434,7 @@ List<String> rahmenRisiken(String markup) {
       ));
     }
   }
-  return (befunde: befunde, fehler: fehler);
+  return befunde;
 }
 
 /// Die Meldung, mit der ein Schreibweg bei [befunde] abbricht, wenn keine
@@ -476,11 +469,6 @@ String codeMeldung(List<CodeBefund> befunde) {
     ),
   ].where((g) => g.isNotEmpty).join('\n\n');
 }
-
-/// Die Meldung, mit der ein Schreibweg bei harten [fehler] aus
-/// [codeImTextBefunde] abbricht: Sie nennt die Ursache, auch mit Codeausnahme.
-String codeFehlerMeldung(List<String> fehler) =>
-    'Abgebrochen, nichts geschrieben: Code ohne Abschottung.\n${fehler.map((f) => '  - $f').join('\n')}';
 
 /// Was im Text eines Editorfelds Code am Rahmen vorbei wäre, als Zahlen und
 /// Dateinamen: Stellen mit Code ([skriptstellen]), Rahmen ohne genau die
@@ -521,11 +509,11 @@ List<CodeBefund> elementeVorbereiten(String quelle, Map<String, String> felder, 
   final befunde = <CodeBefund>[];
   final namen = {for (final h in felder.values) for (final r in elementRahmen(h)) r.datei};
   for (final n in namen) {
-    final f = File(p.join(quelle, 'dateien', n));
+    final f = File(lokaleDatei(p.join(quelle, 'dateien'), n));
     if (!f.existsSync()) continue; // meldet der Aufrufer als fehlend
     final bytes = f.readAsBytesSync();
     if (stand != null) {
-      final s = File(p.join(stand, 'dateien', n));
+      final s = File(lokaleDatei(p.join(stand, 'dateien'), n));
       if (s.existsSync() && _gleich(bytes, s.readAsBytesSync())) continue;
     }
     final String text;

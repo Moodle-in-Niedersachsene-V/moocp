@@ -16,13 +16,13 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:path/path.dart' as p;
 import 'package:xml/xml.dart';
 
 import '../codewarnung.dart';
 import 'auswertung.dart';
 import 'elemente.dart';
 import 'formeln.dart';
+import 'lokale_datei.dart';
 import 'moodle_zugang.dart';
 import 'stack_skripte.dart';
 
@@ -636,8 +636,7 @@ class FrageImXml {
       // jedem Versuch in der Sitzung der Lernenden; gezeichnet wird mit STACK.
       // Ob es trotzdem geht, entscheidet die Codeausnahme.
       code.addAll(codeImTextBefunde({'x': text},
-              feldart: Feldart.frage, ort: (_) => '$wer, <${feld.name.local}>')
-          .befunde);
+              feldart: Feldart.frage, ort: (_) => '$wer, <${feld.name.local}>'));
     }
     final fragetext = q.getElement('questiontext')?.getElement('text')?.innerText ?? '';
     if (typ == 'cloze' || typ == 'multianswer') {
@@ -679,7 +678,7 @@ class FrageImXml {
       for (final m in RegExp(r'@@PLUGINFILE@@/([^"' "'" r'\s>?#]+)').allMatches(text)) {
         final n = entschluesselt(m.group(1)!);
         if (vorhanden.contains(n)) continue;
-        final datei = dateiordner == null ? null : File(p.join(dateiordner, n));
+        final datei = dateiordner == null ? null : File(lokaleDatei(dateiordner, n));
         if (datei == null || !datei.existsSync()) {
           fehler.add('$wer: ${feld.name.local} verweist auf $n, die Datei fehlt (weder im XML noch in dateien/)');
           continue;

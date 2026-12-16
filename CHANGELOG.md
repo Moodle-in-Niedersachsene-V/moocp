@@ -10,9 +10,11 @@
 - Moodle-Instanzen: Moodle in einem Unterordner wird unterstützt, vorerst mit Benutzername und Passwort; die Anmeldung im Browser folgt.
 - Neu: Anmeldung über die Moodle-Seite im eigenen Browser für Konten, die es nur über einen Anbieter gibt (etwa IServ, Bildungscloud oder OpenID Connect): moocp schlägt sie vor, hält die Anmeldung auf Wunsch aufrecht, warnt vor dem Ablauf und bittet danach um die neue Anmeldung; „Abmelden“ beendet die Sitzung auch in Moodle.
 - Interaktive Elemente, Code in Texten, Fragen, Wikis, Wiederherstellen und Plugins: Code ohne Abschottung (etwa ein Element mit Vollbild oder Herunterladen) lässt sich nach Ihrer Zustimmung in einem roten Warnfenster für einen einzelnen Vorgang schreiben.
+- Wiki: Seiten mit Bildern und Dateien lassen sich schreiben; ersetzt eine Seite eine Datei, die andere Seiten einbinden, fragt moocp vorher. Rahmen (etwa Videos oder interaktive Elemente) entfernt Moodle in Wikiseiten, moocp weist sie ab; die Rückleseprobe meldet jetzt auch Bilder und Dateien, die Moodle weglässt.
 - Fortschrittslisten: Fälligkeitsdaten werden mitgelesen und lassen sich beim Anlegen und Ändern setzen oder entfernen; ganze Blöcke lassen sich samt ihren eingerückten Einträgen in einem Schritt verschieben, ohne den Lernfortschritt zu verlieren.
 
 ### 🔒 Sicherheit und Datenschutz
+- Dateien im Quelltext: Ein Dateiname mit Pfad (etwa `..%2F..%2Fx`) lässt keine Datei von außerhalb des Ordners dateien/ mehr einlesen und hochladen; moocp bricht vorher ab. Beim Lesen aus Moodle und beim Reparieren aus einer Sicherung speichert moocp Dateien mit solchen Namen nicht mehr außerhalb des Arbeitsordners.
 - Plugins: Code ohne Abschottung, den ein Plugin über eine Zusatzadresse in ein Formular schreiben will, sendet moocp nur noch nach Ihrer Zustimmung.
 - Plugins: Schreibt ein Plugin über eine seiner Zusatzadressen in Moodle, fragt moocp auf den Stufen „mittel“ und „alle“ immer; ein Plugin kann die Frage nicht mehr auf „alle“ verschieben.
 - Interaktive Elemente: Ein neuer Rahmen, der dem Element zusätzliche Rechte gibt (etwa Vollbild, Zwischenablage oder Kamera), wird nicht mehr geschrieben; auch eine Sicherung mit einem solchen Rahmen stellt moocp nicht wieder her.

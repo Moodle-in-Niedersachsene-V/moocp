@@ -2,6 +2,7 @@
 // ein gemeinsames Wiki ohne Gruppen im Testkurs, cmid [wikiCmid]. Die
 // Startseite verweist auf die zweite Seite.
 import 'dart:convert';
+import 'dart:io';
 
 import 'moodle_doppel.dart';
 
@@ -17,6 +18,20 @@ class WikiDoppel extends MoodleDoppel {
     zweiteSeite: (titel: 'ZZ Zwei', html: '<p>ZZ alter Inhalt</p>'),
   };
   int _naechste = 3;
+
+  /// Die Dateiablage des Wikis (mod_wiki/attachments/swid): eine für alle
+  /// Seiten. Name -> Bytes.
+  final dateien = <String, List<int>>{};
+
+  /// Der Entwurfsbereich des Bearbeitungsformulars: beim Abruf eine Kopie der
+  /// Ablage; beim Speichern wird er die Ablage.
+  Map<String, List<int>> _entwurf = {};
+
+  /// Namen, die jemand hochgeladen hat (in der Reihenfolge).
+  final hochgeladen = <String>[];
+
+  /// Tags, die die Ansicht wegläßt (Moodle entfernt, was der Filter nicht kennt).
+  final ansichtOhne = <String>{};
 
   /// Ob Lernende das Wiki sehen.
   bool sichtbar;
@@ -41,9 +56,56 @@ class WikiDoppel extends MoodleDoppel {
         // Das Ziel steht fest, bevor gespeichert wird.
         ziel: (_) => '/mod/wiki/edit.php?pageid=$_naechste');
     formulare['/mod/wiki/edit.php'] = SeitenFormular(
-        (q, f) => aendern(int.parse(q['pageid']!), html: f['newcontent_editor[text]']!.single),
+        (q, f) => aendern(int.parse(q['pageid']!), html: _speichern(f['newcontent_editor[text]']!.single)),
         ziel: (q) => '/mod/wiki/view.php?pageid=${q['pageid']}');
     schreibseiten['/mod/wiki/admin.php'] = SchreibSeite((q) => wikiseiten.remove(int.parse(q['delete']!)));
+  }
+
+  /// Was beim Speichern aus dem Entwurf wird: Die Ablage ist danach der Entwurf,
+  /// Entwurfsadressen im Text werden zu @@PLUGINFILE@@ (wie file_save_draft_area_files).
+  String _speichern(String text) {
+    dateien
+      ..clear()
+      ..addAll(_entwurf);
+    return text.replaceAllMapped(RegExp(r'''(?:https?://[^/"']+)?[^"'\s]*?/draftfile\.php/\d+/user/draft/\d+/([^"'\s]+)'''),
+        (m) => '@@PLUGINFILE@@/${m[1]}');
+  }
+
+  @override
+  Future<bool> sonderAnfrage(HttpRequest r, String pfad, Map<String, String> query) async {
+    final ablage = RegExp(r'^/pluginfile\.php/\d+/mod_wiki/attachments/\d+/(.+)$').firstMatch(pfad);
+    if (ablage != null && r.method == 'GET') {
+      final bytes = dateien[Uri.decodeComponent(ablage[1]!)];
+      r.response.statusCode = bytes == null ? HttpStatus.notFound : HttpStatus.ok;
+      r.response.add(bytes ?? utf8.encode('nicht gefunden'));
+      await r.response.close();
+      return true;
+    }
+    if (pfad == '/repository/draftfiles_ajax.php') {
+      final k = Uri.splitQueryString(await utf8.decoder.bind(r).join());
+      _entwurf.remove(k['filename']);
+      r.response.headers.contentType = ContentType.json;
+      r.response.write('true');
+      await r.response.close();
+      return true;
+    }
+    if (pfad == '/repository/repository_ajax.php') {
+      final grenze = r.headers.contentType?.parameters['boundary'];
+      final koerper = latin1.decode([for (final c in await r.toList()) ...c]);
+      final teile = koerper.split('--$grenze');
+      final datei = teile.firstWhere((t) => t.contains('name="repo_upload_file"'));
+      // Der Körper ist als latin1 gelesen; der Dateiname darin ist UTF-8.
+      final name = utf8.decode(latin1.encode(RegExp(r'filename="([^"]+)"').firstMatch(datei)![1]!));
+      final anfang = datei.indexOf('\r\n\r\n') + 4;
+      final bytes = latin1.encode(datei.substring(anfang, datei.length - 2));
+      _entwurf[name] = bytes;
+      hochgeladen.add(name);
+      r.response.headers.contentType = ContentType.json;
+      r.response.write(jsonEncode({'url': '$basis/draftfile.php/55/user/draft/77/${Uri.encodeComponent(name)}'}));
+      await r.response.close();
+      return true;
+    }
+    return false;
   }
 
   // Das Doppel führt das Wiki selbst in der Kursstruktur: Sein
@@ -85,22 +147,45 @@ class WikiDoppel extends MoodleDoppel {
 
   String _verweis(int id, String titel) => '<a href="$basis/mod/wiki/view.php?pageid=$id">$titel</a>';
 
-  String _start() => '<div id="region-main">${_verweis(startseite, 'ZZ Start')}'
+  /// Ob ein Wiki ohne Seiten die Nummer des Wikis (swid) im Anlegeformular
+  /// verschweigt.
+  bool leeresWikiOhneSwid = false;
+
+  /// Ein Wiki ohne Seiten zeigt statt der Startseite das Formular für die erste.
+  String _start() => wikiseiten.isEmpty
+      ? '<div id="region-main"><form class="mform" method="post" action="$basis/mod/wiki/create.php?action=create${leeresWikiOhneSwid ? '' : '&swid=5'}">'
+          '<input type="hidden" name="_qf__mod_wiki_create_form" value="1">'
+          '<input type="hidden" name="sesskey" value="${MoodleDoppel.sesskey}">'
+          '<input type="text" name="pagetitle" value="ZZ Start">'
+          '${leeresWikiOhneSwid ? '' : '<input type="hidden" name="subwikiid" value="5">'}'
+          '<input type="submit" name="submitbutton" value="Anlegen"></form></div>'
+      : _startMitSeite();
+
+  String _startMitSeite() => '<div id="region-main">${_verweis(startseite, 'ZZ Start')}'
       '<input type="hidden" name="subwikiid" value="5"></div>';
 
   String _ansicht(int id) {
     final s = wikiseiten[id];
     if (s == null) return '<div id="region-main">ZZ keine Seite</div>';
-    final inhalt = s.html.replaceAllMapped(RegExp(r'\[\[(.+?)\]\]'), (m) {
+    var inhalt = s.html.replaceAllMapped(RegExp(r'\[\[(.+?)\]\]'), (m) {
       final ziel = wikiseiten.entries.where((e) => e.value.titel == m[1]).firstOrNull;
       return ziel == null ? '<a class="wiki_newentry" href="#">${m[1]}</a>' : _verweis(ziel.key, m[1]!);
-    });
+    }).replaceAll('@@PLUGINFILE@@/', '$basis/pluginfile.php/55/mod_wiki/attachments/5/');
+    for (final t in ansichtOhne) {
+      inhalt = inhalt.replaceAll(RegExp('<$t\\b[^>]*>'), '');
+    }
     return '<div id="region-main"><div class="generalbox"><div class="no-overflow">$inhalt</div></div></div>';
   }
 
-  String _bearbeiten(int id) => '<form class="mform" method="post" action="$basis/mod/wiki/edit.php?pageid=$id">'
+  String _bearbeiten(int id) {
+    _entwurf = Map.of(dateien);
+    return _bearbeitenForm(id);
+  }
+
+  String _bearbeitenForm(int id) => '<script>var quellen = [{"id":"4","name":"Datei hochladen","type":"upload"}];</script><form class="mform" method="post" action="$basis/mod/wiki/edit.php?pageid=$id">'
       '<input type="hidden" name="sesskey" value="${MoodleDoppel.sesskey}">'
       '<input type="hidden" name="version" value="1">'
+      '<input type="hidden" name="newcontent_editor[itemid]" value="77">'
       '<textarea name="newcontent_editor[text]">${const HtmlEscape().convert(wikiseiten[id]?.html ?? '')}</textarea>'
       '<input type="hidden" name="newcontent_editor[format]" value="1">'
       '<input type="submit" id="save" name="editoption" value="Speichern"></form>';

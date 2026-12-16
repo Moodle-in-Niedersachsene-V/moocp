@@ -39,12 +39,12 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
-import 'package:path/path.dart' as p;
 
 import '../freigabe.dart';
 import 'formular_lesen.dart' show Formularziel, Zielart, ordnerSperre, ordnerSchluessel;
 import 'formular_schreiben.dart';
 import 'kurs.dart';
+import 'lokale_datei.dart';
 import 'moodle_zugang.dart';
 import 'sicherung.dart';
 import 'wiederherstellung_anhaenge.dart';
@@ -294,7 +294,7 @@ String _sha1(List<int> bytes) => sha1.convert(bytes).toString();
 /// also gerade die abweichende. Der Plan und die Freigabe nennen, was am Ende dort liegt.
 void _ausSicherungLegen(Uint8List mbz, String quelle, ReparaturPlan plan) {
   bool passt(ReparaturEintrag e) {
-    final datei = File(p.join(quelle, e.lokal));
+    final datei = File(lokalerPfad(quelle, e.lokal));
     return datei.existsSync() && _sha1(datei.readAsBytesSync()) == e.sha1;
   }
 
@@ -313,7 +313,7 @@ void _ausSicherungLegen(Uint8List mbz, String quelle, ReparaturPlan plan) {
   for (final e in fehlend) {
     final inhalt = e.sha1.length < 3 ? null : inhalte['files/${e.sha1.substring(0, 2)}/${e.sha1}'];
     if (inhalt == null || _sha1(inhalt) != e.sha1) continue;
-    final datei = File(p.join(quelle, e.lokal));
+    final datei = File(lokalerPfad(quelle, e.lokal));
     datei.parent.createSync(recursive: true);
     datei.writeAsBytesSync(inhalt);
   }
@@ -325,7 +325,7 @@ void _dateienPruefen(String quelle, ReparaturPlan plan) {
   final fehlen = <String>[];
   final falsch = <String>[];
   for (final e in plan.eintraege) {
-    final datei = File(p.join(quelle, e.lokal));
+    final datei = File(lokalerPfad(quelle, e.lokal));
     if (!datei.existsSync()) {
       fehlen.add('${e.lokal} (SHA-1 ${e.sha1})');
     } else if (_sha1(datei.readAsBytesSync()) != e.sha1) {

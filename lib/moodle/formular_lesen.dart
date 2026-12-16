@@ -52,6 +52,7 @@ import 'formular.dart';
 import 'formular_schreiben.dart' show linkPfad;
 import 'kurs.dart';
 import 'lernlandkarte.dart';
+import 'lokale_datei.dart';
 import 'moodle_zugang.dart';
 import 'sperrliste.dart';
 import 'stack_skripte.dart' show ohneJsxgraphCode;
@@ -506,6 +507,11 @@ Future<List<Dateibereich>> _bereicheLesen(
           );
           continue;
         }
+        // Pfad und Name nennt Moodle; sie dürfen nicht aus bereiche/ führen.
+        if (!istEinfacherPfad('$pfad$name')) {
+          bereich.nichtGelesen.add('$pfad$name (kein einfacher Dateiname, nicht gespeichert)');
+          continue;
+        }
         try {
           // Über die Instanz (E40) und im selben try: Eine fremde url fehlt
           // nur als diese Datei in nichtGelesen (Gesperrt: …); die Wartegrenze
@@ -946,6 +952,13 @@ Future<FormularGelesen> _formularInStandLesen(
         i++;
       }
       name = '${p.basenameWithoutExtension(name)}-$i$ext';
+    }
+    // Der Name kommt aus einer Adresse im Text (A7: Daten). Mit Pfadangaben
+    // (`..%2F` wird beim Entschlüsseln zu `../`) läge die Datei außerhalb von
+    // dateien/ -- dann wird sie gar nicht erst abgerufen.
+    if (!istEinfacherDateiname(name)) {
+      fehlend.add('$name (kein einfacher Dateiname, nicht gespeichert)');
+      continue;
     }
     try {
       final d = await moodle.lesen(e.value.pfad, abbruch: abbruch);

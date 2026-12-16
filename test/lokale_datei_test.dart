@@ -28,6 +28,23 @@ void main() {
 
   final namen = ['..', '.', '', '../geheim.json', '..\\geheim.json', 'a/b.png', 'C:\\x.png', 'c:x.png', 'x.png:strom', 'a\u0000b.png'];
 
+  group('lokalerPfad (Namen aus Moodle oder einer Sicherungsdatei)', () {
+    test('Unterordner aus einfachen Namen bleiben im Ordner', () {
+      expect(istEinfacherPfad('/unter/Bild Größe.png'), isTrue);
+      expect(lokalerPfad(quelle, 'bereiche/files/unter/a.pdf'), p.join(quelle, 'bereiche', 'files', 'unter', 'a.pdf'));
+    });
+
+    for (final r in ['../geheim.json', 'bereiche/../../geheim.json', 'dateien/..\\geheim.json', 'dateien/C:x', '', '/', 'a/./b']) {
+      test('lehnt „$r" ab, ohne etwas zu lesen oder zu schreiben', () {
+        expect(istEinfacherPfad(r), isFalse);
+        expect(
+          () => lokalerPfad(quelle, r),
+          throwsA(isA<MoodleFehler>().having((e) => e.meldung, 'meldung', contains('kein Pfad aus einfachen Namen'))),
+        );
+      });
+    }
+  });
+
   group('lokaleDatei', () {
     for (final n in namen) {
       test('lehnt ${n.replaceAll('\u0000', r'\0')} ab', () {

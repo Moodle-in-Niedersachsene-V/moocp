@@ -51,6 +51,29 @@ MoodleFehler _abgelehnt(String name) => MoodleFehler(
   'Die Datei unter einem einfachen Namen in dateien/ ablegen und so einbinden.',
 );
 
+/// Ob [relativ] (Teile mit `/` getrennt, etwa `bereiche/files/unter/name.pdf`)
+/// nur aus einfachen Namen besteht ([istEinfacherDateiname]). Leere Teile
+/// (doppelte oder führende `/`) zählen nicht. Für Namen, die aus Moodle oder
+/// einer Sicherungsdatei kommen: Auch sie sind Daten (A7) und dürfen nicht
+/// aus dem Ordner führen, in den die App schreibt.
+bool istEinfacherPfad(String relativ) {
+  final teile = relativ.split('/').where((t) => t.isNotEmpty).toList();
+  return teile.isNotEmpty && teile.every(istEinfacherDateiname);
+}
+
+/// Der Pfad [relativ] unter [wurzel], wenn er nur aus einfachen Namen besteht
+/// und in [wurzel] bleibt; sonst [MoodleFehler], bevor gelesen oder geschrieben
+/// wird.
+String lokalerPfad(String wurzel, String relativ) {
+  MoodleFehler abgelehnt() => MoodleFehler(
+      'Abgebrochen, nichts geschrieben: „${relativ.replaceAll(RegExp(r'[\x00-\x1f\x7f]'), '?')}“ ist kein Pfad aus '
+      'einfachen Namen -- die App liest und schreibt nur innerhalb ihres Ordners.');
+  if (!istEinfacherPfad(relativ)) throw abgelehnt();
+  final pfad = p.normalize(p.joinAll([wurzel, ...relativ.split('/').where((t) => t.isNotEmpty)]));
+  if (!p.isWithin(p.normalize(wurzel), pfad)) throw abgelehnt();
+  return pfad;
+}
+
 /// Der Pfad der Datei [name] im Ordner [ordner] (etwa `<quelle>/dateien`).
 /// Wirft [MoodleFehler], bevor etwas an Moodle geht, wenn der Name kein
 /// einfacher Dateiname ist oder die Datei -- auch über eine Verknüpfung --

@@ -254,8 +254,8 @@ abstract class PluginPruefDialoge {
   Future<bool> moocpAktualisieren();
 
   /// Bietet das Update [p] des Plugins an, lädt es nach dem Ja und führt den
-  /// Installer aus. Rückgabe: true, wenn der Installer gelaufen ist.
-  Future<bool> angebot(PluginUpdatePruefung p);
+  /// Archiv ein. Rückgabe: was eingesetzt wurde; null, wenn nichts.
+  Future<PluginGepruefteInstallation?> angebot(PluginUpdatePruefung p);
 
   /// GitHub kennt keines der Repositorys des Plugins mehr.
   Future<void> adressenWeg(PluginUpdatePruefung p);
@@ -268,9 +268,10 @@ class PluginPruefErgebnis {
   /// Der Installer von moocp läuft; die App muss sich beenden.
   final bool beenden;
 
-  /// Die Plugin-Ordner, deren Installer gelaufen ist; die App liest die
-  /// Plugins danach neu, und die Zustimmung fragt nach dem neuen Stand.
-  final Set<String> aktualisiert;
+  /// Die aktualisierten Plugin-Ordner mit dem, was eingesetzt wurde; die App
+  /// liest die Plugins danach neu und entscheidet mit
+  /// [pluginUpdatesUebernehmen], ob die Zustimmung neu fragt.
+  final Map<String, PluginGepruefteInstallation> aktualisiert;
 }
 
 /// Prüft jedes Plugin, je für sich, in der Reihenfolge von
@@ -292,7 +293,7 @@ Future<PluginPruefErgebnis> pluginsPruefen({
   Set<String>? nur,
   bool Function() weiter = _immer,
 }) async {
-  final aktualisiert = <String>{};
+  final aktualisiert = <String, PluginGepruefteInstallation>{};
   Future<PluginUpdatePruefung?> suchen(PluginEintrag e) => pluginUpdatePruefen(
         plugins,
         e,
@@ -349,7 +350,8 @@ Future<PluginPruefErgebnis> pluginsPruefen({
           final ja = await dialoge.schnittstelle(e, pruefung: p);
           await gesehen(e);
           if (ja && p?.neu != null) {
-            if (await dialoge.angebot(p!)) aktualisiert.add(e.ordner);
+            final installiert = await dialoge.angebot(p!);
+            if (installiert != null) aktualisiert[e.ordner] = installiert;
           }
         case SchnittstellenUrteil.passt:
           // Kommt nicht vor: Ein passendes Plugin hat kein Urteil.
@@ -359,7 +361,8 @@ Future<PluginPruefErgebnis> pluginsPruefen({
           final p = await suchen(e);
           if (p == null || !weiter()) continue;
           if (p.neu != null) {
-            if (await dialoge.angebot(p)) aktualisiert.add(e.ordner);
+            final installiert = await dialoge.angebot(p);
+            if (installiert != null) aktualisiert[e.ordner] = installiert;
           } else if (p.adressenWeg) {
             await dialoge.adressenWeg(p);
           }
@@ -393,13 +396,13 @@ class PluginUpdateHinweis {
 /// für die Lehrkraft.
 Future<List<PluginUpdateHinweis>> pluginUpdatesUebernehmen(
   Plugins plugins,
-  Set<String> aktualisiert,
+  Map<String, PluginGepruefteInstallation> aktualisiert,
 ) async {
   final hinweise = <PluginUpdateHinweis>[];
-  for (final ordner in aktualisiert) {
+  for (final MapEntry(key: ordner, value: installiert) in aktualisiert.entries) {
     final eintrag = plugins.eintraege.where((e) => e.ordner == ordner).firstOrNull;
     if (eintrag == null || !eintrag.ladbar) continue;
-    final uebernahme = await plugins.geprueftesUpdateUebernehmen(eintrag);
+    final uebernahme = await plugins.geprueftesUpdateUebernehmen(eintrag, installiert);
     if (uebernahme != PluginUpdateUebernahme.neueZustimmungNoetig) {
       hinweise.add(
         PluginUpdateHinweis(

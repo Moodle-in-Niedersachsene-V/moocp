@@ -96,9 +96,9 @@ class _Dialoge implements PluginPruefDialoge {
   }
 
   @override
-  Future<bool> angebot(PluginUpdatePruefung p) async {
+  Future<PluginGepruefteInstallation?> angebot(PluginUpdatePruefung p) async {
     ablauf.add('angebot ${p.eintrag.ordner} ${p.neu!.version}');
-    return angebotJa;
+    return angebotJa ? PluginGepruefteInstallation(vorher: p.eintrag.pruefsumme, nachher: 'neu') : null;
   }
 
   @override
@@ -393,7 +393,7 @@ void main() {
         'beta': () => _neu('1.1.0', 'beta'),
       });
       expect(dialoge.ablauf, ['angebot b 1.1.0'], reason: 'der Fehler bei Alpha bleibt still, Beta wird angeboten');
-      expect(ergebnis.aktualisiert, {'b'});
+      expect(ergebnis.aktualisiert.keys, {'b'});
       expect(ergebnis.beenden, isFalse);
       expect(protokoll.eintraege.map((e) => e.text),
           contains('Plugin „Alpha“: Update nicht möglich (GitHub nimmt gerade keine Anfragen an (403).)'));
@@ -484,7 +484,7 @@ void main() {
       expect(dialoge.ablauf, ['schnittstelle a', 'angebot a 2.0.0']);
       expect(dialoge.schnittstellenPruefungen.single?.neu?.version, '2.0.0');
       expect(dialoge.moocpAngeboten, [false]);
-      expect(ergebnis.aktualisiert, {'a'});
+      expect(ergebnis.aktualisiert.keys, {'a'});
     });
 
     test('Plugin zu alt ohne Zustimmung zum Stand: nur der Hinweis, ohne Suche und ohne Angebot', () async {

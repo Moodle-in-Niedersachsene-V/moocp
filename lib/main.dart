@@ -1016,7 +1016,7 @@ class _HauptseiteState extends State<Hauptseite> {
     if (neu == null || !mounted) return false;
     // Den Tag der Suche haben die aktualisierten schon: Gesucht wird nicht
     // noch einmal, nur die Schnittstelle des neuen Stands geprüft.
-    if ((await pruefen(neu, nur: ergebnis.aktualisiert)).beenden) return true;
+    if ((await pruefen(neu, nur: ergebnis.aktualisiert.keys.toSet())).beenden) return true;
     if (!mounted) return false;
     final hinweise = await pluginUpdatesUebernehmen(neu, ergebnis.aktualisiert);
     if (mounted) {

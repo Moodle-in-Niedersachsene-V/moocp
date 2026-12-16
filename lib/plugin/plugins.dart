@@ -198,6 +198,16 @@ enum PluginUpdateUebernahme {
   verringert,
 }
 
+/// Was die App über ein von ihr geprüftes und eingesetztes Update weiß (E42,
+/// #439): die Prüfsumme des Plugin-Ordners unmittelbar vor dem Einsetzen (null,
+/// wenn sie sich nicht bilden ließ) und die des eingesetzten Archivs.
+class PluginGepruefteInstallation {
+  const PluginGepruefteInstallation({required this.vorher, required this.nachher});
+
+  final String? vorher;
+  final String nachher;
+}
+
 /// Hinweis für die Lehrkraft nach einem geprüften Update ohne neue Zustimmung
 /// (E42, #439).
 String pluginUpdateHinweisText(PluginEintrag e, PluginUpdateUebernahme uebernahme) {
@@ -290,6 +300,13 @@ class Plugins {
   }
 
   List<PluginStand> get staende => [for (final e in eintraege) stand(e)];
+
+  /// Die Prüfsumme des Stands, dem im Ordner [ordner] zugestimmt ist; null ohne
+  /// Zustimmung.
+  String? zugestimmtePruefsumme(String ordner) {
+    final entscheidung = _einstellungen.plugins[ordner];
+    return entscheidung != null && entscheidung.zugestimmt ? entscheidung.pruefsumme : null;
+  }
 
   /// Ob die Lehrkraft dem jetzigen Stand von [e] (Version und Prüfsumme)
   /// zugestimmt hat -- auch wenn das Plugin wegen seiner Schnittstellenversion
@@ -414,7 +431,7 @@ class Plugins {
         profile: zugestimmt ? {...profile} : const {},
         werkzeuge: behalten,
         verknuepfungen: verknuepfungen,
-        rechte: zugestimmt ? PluginRechte.ausBeschreibung(b) : null,
+        rechte: zugestimmt ? PluginRechte.ausBeschreibung(b) : alt?.rechte,
       ),
     };
     _protokoll.eintrag(Art.info, 'Plugin im Ordner „${e.ordner}“: ${zugestimmt ? 'Zustimmung erteilt' : 'abgelehnt'}');
@@ -422,22 +439,26 @@ class Plugins {
     _gemeldet();
   }
 
-  /// Übernimmt ein über den App-Weg mit geprüfter Prüfsumme installiertes
-  /// Update von [e] ohne neue Zustimmung, wenn dem Plugin zuvor zugestimmt war
-  /// und seine Rechte nicht gewachsen sind (E42, #439).
+  /// Übernimmt ein aus einer Update-Quelle mit geprüfter Prüfsumme
+  /// installiertes Update von [e] ohne neue Zustimmung, wenn dem Stand vor dem
+  /// Einsetzen zugestimmt war, [e] genau das eingesetzte Archiv ist
+  /// ([installation]) und die Rechte nicht gewachsen sind (E42, #439).
   ///
   /// Aktualisiert Version, Prüfsumme, Verknüpfungen und Rechte bei
   /// unveränderten Profilen und verwirft die gemerkte Werkzeugliste des alten
   /// Stands. Liefert [PluginUpdateUebernahme.neueZustimmungNoetig], wenn eine
   /// neue Zustimmung nötig ist (dann bleibt der Stand offen).
-  Future<PluginUpdateUebernahme> geprueftesUpdateUebernehmen(PluginEintrag e) async {
+  Future<PluginUpdateUebernahme> geprueftesUpdateUebernehmen(
+    PluginEintrag e,
+    PluginGepruefteInstallation installation,
+  ) async {
     final b = e.beschreibung;
     final summe = e.pruefsumme;
-    if (!e.ladbar || b == null || summe == null) {
+    if (!e.ladbar || b == null || summe == null || summe != installation.nachher) {
       return PluginUpdateUebernahme.neueZustimmungNoetig;
     }
     final alt = _einstellungen.plugins[e.ordner];
-    if (alt == null || !alt.zugestimmt) {
+    if (alt == null || !alt.zugestimmt || alt.pruefsumme != installation.vorher) {
       return PluginUpdateUebernahme.neueZustimmungNoetig;
     }
     final alteRechte = alt.rechte;
@@ -508,8 +529,8 @@ class Plugins {
     final b = e.beschreibung;
     if (!e.ladbar || b == null || !b.hatWegZurKi) return false;
     final alt = _einstellungen.plugins[e.ordner];
-    if (alt == null || !alt.zugestimmt) return false;
-    final alteRechte = alt.rechte;
+    // Auch nach einer Ablehnung: Sie behält die zuletzt zugestimmten Rechte.
+    final alteRechte = alt?.rechte;
     if (alteRechte == null) return false;
     return !alteRechte.hatWegZurKi;
   }

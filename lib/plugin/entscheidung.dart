@@ -44,7 +44,8 @@ class ZusatzadresseRecht {
 /// Ergebnis des Vergleichs zwischen bisher zugestimmten und neuen Rechten
 /// eines Plugins (E42, #439).
 enum PluginRechteVergleich {
-  /// Zusatzadressen (Muster + Art), `werkzeuge` und `fuerKi`-Aktionen sind gleich.
+  /// Zusatzadressen (Muster + Art), `werkzeuge`, `fuerKi`-Aktionen und
+  /// Update-Quellen sind gleich.
   unveraendert,
 
   /// Kein Recht ist hinzugekommen oder geändert, mindestens eines fiel weg.
@@ -56,13 +57,14 @@ enum PluginRechteVergleich {
 
 /// Die Rechte eines Plugins, die bei der Zustimmung festgehalten werden, um bei
 /// einem geprüften Update zu entscheiden, ob eine neue Zustimmung nötig ist
-/// (E42, #439): Zusatzadressen (Muster + Art, ohne `grund`), `werkzeuge` und
-/// Aktionen mit `fuerKi: true` (Kennungen).
+/// (E42, #439): Zusatzadressen (Muster + Art, ohne `grund`), `werkzeuge`,
+/// Aktionen mit `fuerKi: true` (Kennungen) und `updateQuellen`.
 class PluginRechte {
   const PluginRechte({
     required this.werkzeuge,
     required this.zusatzadressen,
     required this.fuerKiAktionen,
+    required this.updateQuellen,
   });
 
   factory PluginRechte.ausBeschreibung(PluginBeschreibung b) => PluginRechte(
@@ -74,11 +76,16 @@ class PluginRechte {
           for (final a in b.aktionen)
             if (a.fuerKi) a.kennung,
         }),
+        updateQuellen: List.unmodifiable(b.updateQuellen),
       );
 
   final bool werkzeuge;
   final Set<ZusatzadresseRecht> zusatzadressen;
   final Set<String> fuerKiAktionen;
+
+  /// In der Reihenfolge der Beschreibungsdatei. Jede Änderung zählt als
+  /// erweitert: Sonst könnte ein Update die Quelle aller künftigen umbiegen.
+  final List<String> updateQuellen;
 
   /// Ob das Plugin mit diesen Rechten einen Weg zur KI hat (E42):
   /// `werkzeuge: true` oder mindestens eine Aktion mit `fuerKi: true` außer
@@ -90,7 +97,8 @@ class PluginRechte {
     final hatNeueAdresse = neu.zusatzadressen.any((z) => !zusatzadressen.contains(z));
     final hatNeueWerkzeuge = neu.werkzeuge && !werkzeuge;
     final hatNeueAktion = neu.fuerKiAktionen.any((k) => !fuerKiAktionen.contains(k));
-    if (hatNeueAdresse || hatNeueWerkzeuge || hatNeueAktion) {
+    final andereQuellen = jsonEncode(neu.updateQuellen) != jsonEncode(updateQuellen);
+    if (hatNeueAdresse || hatNeueWerkzeuge || hatNeueAktion || andereQuellen) {
       return PluginRechteVergleich.erweitert;
     }
     final gleich = neu.werkzeuge == werkzeuge &&
@@ -110,6 +118,7 @@ class PluginRechte {
       'werkzeuge': werkzeuge,
       'zusatzadressen': [for (final z in adressen) z.toJson()],
       'fuerKiAktionen': aktionen,
+      'updateQuellen': updateQuellen,
     };
   }
 
@@ -118,7 +127,9 @@ class PluginRechte {
     final werkzeuge = j['werkzeuge'];
     final adressenRoh = j['zusatzadressen'];
     final aktionenRoh = j['fuerKiAktionen'];
+    final quellen = j['updateQuellen'];
     if (werkzeuge is! bool || adressenRoh is! List || aktionenRoh is! List) return null;
+    if (quellen is! List || quellen.any((q) => q is! String)) return null;
     final adressen = <ZusatzadresseRecht>{};
     for (final eintrag in adressenRoh) {
       final z = ZusatzadresseRecht.ausJson(eintrag);
@@ -134,6 +145,7 @@ class PluginRechte {
       werkzeuge: werkzeuge,
       zusatzadressen: Set.unmodifiable(adressen),
       fuerKiAktionen: Set.unmodifiable(aktionen),
+      updateQuellen: List.unmodifiable(quellen.cast<String>()),
     );
   }
 }
@@ -177,7 +189,9 @@ class PluginEntscheidung {
   final Map<String, String> verknuepfungen;
 
   /// Die zugestimmten Rechte dieses Stands (Zusatzadressen ohne `grund`,
-  /// `werkzeuge`, `fuerKi`-Aktionen; E42, #439). Null bei Ablehnung oder alten
+  /// `werkzeuge`, `fuerKi`-Aktionen, `updateQuellen`; E42, #439). Eine Ablehnung
+  /// behält die zuletzt zugestimmten, damit der Ablage-Hinweis bei einer
+  /// späteren Zustimmung bleibt. Null ohne frühere Zustimmung oder bei alten
   /// Einträgen; fehlt sie, gilt bei einem Update jede Änderung als
   /// Rechteänderung und verlangt eine neue Zustimmung.
   final PluginRechte? rechte;

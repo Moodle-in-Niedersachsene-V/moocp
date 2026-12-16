@@ -905,18 +905,17 @@ PluginAblageReste? _ablageHinweisFuer(Plugins plugins, PluginEintrag eintrag, Pl
   return reste.hatWelche ? reste : null;
 }
 
-Future<bool> _ablageVorZustimmungLoeschen(
+Future<void> _ablageLoeschenNachZustimmung(
   BuildContext context,
   PluginEintrag eintrag,
   PluginAblage? ablage,
   Protokoll? protokoll,
 ) async {
   final kurzname = eintrag.beschreibung?.kurzname;
-  if (ablage == null || kurzname == null) return true;
+  if (ablage == null || kurzname == null) return;
   try {
     await ablage.allesLoeschen(kurzname);
-    protokoll?.eintrag(Art.info, 'Ablage des Plugins „$kurzname“ vor neuer Zustimmung gelöscht');
-    return true;
+    protokoll?.eintrag(Art.info, 'Ablage des Plugins „$kurzname“ nach neuer Zustimmung gelöscht');
   } catch (x) {
     protokoll?.eintrag(
       Art.fehler,
@@ -936,7 +935,6 @@ Future<bool> _ablageVorZustimmungLoeschen(
         ),
       );
     }
-    return false;
   }
 }
 
@@ -966,11 +964,6 @@ Future<void> pluginSchritt(
     // Ohne Antwort (nicht möglich: der Dialog kennt nur seine zwei Knöpfe)
     // bleibt es bei „noch nicht entschieden“.
     if (antwort == null) continue;
-    if (antwort.zugestimmt && antwort.ablageLoeschen) {
-      if (!context.mounted) return;
-      final geloescht = await _ablageVorZustimmungLoeschen(context, stand.eintrag, ablage, protokoll);
-      if (!geloescht) continue;
-    }
     try {
       await plugins.entscheiden(stand.eintrag, zugestimmt: antwort.zugestimmt, profile: antwort.profile);
     } on PluginFehler catch (f) {
@@ -980,6 +973,11 @@ Future<void> pluginSchritt(
         stand.eintrag,
         PluginZustandsmeldung(art: PluginZustandsart.problem, text: f.grund),
       );
+      continue;
+    }
+    if (antwort.zugestimmt && antwort.ablageLoeschen) {
+      if (!context.mounted) return;
+      await _ablageLoeschenNachZustimmung(context, stand.eintrag, ablage, protokoll);
     }
   }
 }
@@ -1234,7 +1232,6 @@ class _PluginsDialogState extends State<PluginsDialog> {
   Timer? _ablaufTimer;
   final _laufendeAktionen = <String>{};
   final _aktionsMeldungen = <String, PluginAktionErgebnis>{};
-  String? _updateHinweis;
 
   Profil? get _gewaehltesProfil =>
       widget.aktuellesProfil ?? (widget.profile.isNotEmpty ? widget.profile.first : null);
@@ -1301,18 +1298,18 @@ class _PluginsDialogState extends State<PluginsDialog> {
       ),
     );
     if (antwort == null) return;
-    if (antwort.zugestimmt && antwort.ablageLoeschen) {
-      if (!mounted) return;
-      final geloescht = await _ablageVorZustimmungLoeschen(context, stand.eintrag, widget.ablage, widget.protokoll);
-      if (!geloescht) return;
-    }
+    var entschieden = false;
     try {
       await widget.plugins.entscheiden(stand.eintrag, zugestimmt: antwort.zugestimmt, profile: antwort.profile);
+      entschieden = true;
     } on PluginFehler catch (f) {
       widget.laufende?.zustandSetzen(
         stand.eintrag,
         PluginZustandsmeldung(art: PluginZustandsart.problem, text: f.grund),
       );
+    }
+    if (entschieden && antwort.zugestimmt && antwort.ablageLoeschen && mounted) {
+      await _ablageLoeschenNachZustimmung(context, stand.eintrag, widget.ablage, widget.protokoll);
     }
     if (mounted) setState(() {});
   }
@@ -1387,17 +1384,10 @@ class _PluginsDialogState extends State<PluginsDialog> {
     );
     if (!mounted) return;
     setState(() {});
+    // Eine gewählte Datei ist kein geprüftes Update (die .sha256 daneben kann
+    // jeder erzeugen), also immer die Zustimmung.
     if (eintrag != null && eintrag.ladbar) {
-      final uebernahme = await widget.plugins.geprueftesUpdateUebernehmen(eintrag);
-      if (!mounted) return;
-      if (uebernahme != PluginUpdateUebernahme.neueZustimmungNoetig) {
-        final hinweis = pluginUpdateHinweisText(eintrag, uebernahme);
-        setState(() => _updateHinweis = hinweis);
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(hinweis)));
-      } else {
-        setState(() => _updateHinweis = null);
-        await _entscheiden(widget.plugins.stand(eintrag));
-      }
+      await _entscheiden(widget.plugins.stand(eintrag));
     }
   }
 
@@ -1782,29 +1772,6 @@ class _PluginsDialogState extends State<PluginsDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (_updateHinweis != null)
-                Container(
-                  key: const Key('plugin-update-hinweis'),
-                  margin: const EdgeInsets.only(bottom: 12),
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.secondaryContainer,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(Icons.info_outline, size: 18, color: theme.colorScheme.onSecondaryContainer),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          _updateHinweis!,
-                          style: TextStyle(color: theme.colorScheme.onSecondaryContainer),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
               if (widget.plugins.staende.isEmpty)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 12),

@@ -75,6 +75,13 @@ File _archivBauen(
   return zipDatei;
 }
 
+/// Wie nach einem geprüften Update: je Plugin-Ordner die installierte
+/// Prüfsumme und der Stand davor (die gespeicherte Entscheidung).
+Map<String, PluginGepruefteInstallation> _installiert(Plugins plugins) => {
+  for (final e in plugins.eintraege)
+    e.ordner: PluginGepruefteInstallation(vorher: plugins.zugestimmtePruefsumme(e.ordner), nachher: e.pruefsumme!),
+};
+
 Future<void> _wartenAufBedingung(WidgetTester tester, bool Function() fertig) async {
   for (var i = 0; i < 120; i++) {
     await tester.pump();
@@ -346,7 +353,7 @@ void main() {
         programmInhalt: '#!/bin/sh\necho v1.1\n',
       );
       final neu = await Plugins.laden(einstellungen, protokoll, pluginsDir);
-      final hinweise = await pluginUpdatesUebernehmen(neu, const {'beispiel'});
+      final hinweise = await pluginUpdatesUebernehmen(neu, _installiert(neu));
 
       expect(hinweise, hasLength(1));
       expect(hinweise.single.uebernahme, PluginUpdateUebernahme.unveraendert);
@@ -386,7 +393,7 @@ void main() {
         ),
       );
       final neu = await Plugins.laden(einstellungen, protokoll, pluginsDir);
-      final hinweise = await pluginUpdatesUebernehmen(neu, const {'beispiel'});
+      final hinweise = await pluginUpdatesUebernehmen(neu, _installiert(neu));
       expect(hinweise, hasLength(1));
       expect(hinweise.single.uebernahme, PluginUpdateUebernahme.verringert);
       expect(hinweise.single.text, contains('weniger Rechte'));
@@ -405,7 +412,7 @@ void main() {
         ),
       );
       final v12 = await Plugins.laden(einstellungen, protokoll, pluginsDir);
-      final hinweise2 = await pluginUpdatesUebernehmen(v12, const {'beispiel'});
+      final hinweise2 = await pluginUpdatesUebernehmen(v12, _installiert(v12));
       expect(hinweise2, isEmpty);
       expect(v12.stand(v12.eintraege.single).zustand, PluginZustand.offen);
     });
@@ -425,9 +432,66 @@ void main() {
       final protokoll = Protokoll();
       _pluginAnlegen(pluginsDir, 'beispiel', _manifest(version: '1.1.0'));
       final neu = await Plugins.laden(einstellungen, protokoll, pluginsDir);
-      final hinweise = await pluginUpdatesUebernehmen(neu, const {'beispiel'});
+      final hinweise = await pluginUpdatesUebernehmen(neu, _installiert(neu));
       expect(hinweise, isEmpty);
       expect(neu.stand(neu.eintraege.single).zustand, PluginZustand.offen);
+    });
+
+    test('andere Dateien als die des geprüften Archivs: keine Übernahme', () async {
+      _pluginAnlegen(pluginsDir, 'beispiel', _manifest());
+      final einstellungen = _EinstellungenOhneDatei();
+      final protokoll = Protokoll();
+      final plugins = await Plugins.laden(einstellungen, protokoll, pluginsDir);
+      await plugins.entscheiden(plugins.eintraege.single, zugestimmt: true, profile: const {'p1'});
+
+      _pluginAnlegen(pluginsDir, 'beispiel', _manifest(version: '1.1.0'));
+      final installiert = await Plugins.laden(einstellungen, protokoll, pluginsDir);
+      final geprueft = _installiert(installiert);
+
+      // Nach dem Einsetzen, vor dem Neuladen ausgetauscht.
+      File(p.join(pluginsDir.path, 'beispiel', 'start.sh')).writeAsStringSync('#!/bin/sh\necho fremd\n');
+      final neu = await Plugins.laden(einstellungen, protokoll, pluginsDir);
+      expect(await pluginUpdatesUebernehmen(neu, geprueft), isEmpty);
+      expect(neu.stand(neu.eintraege.single).zustand, PluginZustand.offen);
+    });
+
+    test('war der Stand vor dem Update nicht zugestimmt, wird neu gefragt', () async {
+      _pluginAnlegen(pluginsDir, 'beispiel', _manifest());
+      final einstellungen = _EinstellungenOhneDatei();
+      final protokoll = Protokoll();
+      final plugins = await Plugins.laden(einstellungen, protokoll, pluginsDir);
+      await plugins.entscheiden(plugins.eintraege.single, zugestimmt: true, profile: const {'p1'});
+
+      File(p.join(pluginsDir.path, 'beispiel', 'start.sh')).writeAsStringSync('#!/bin/sh\necho von Hand\n');
+      final vorher = (await Plugins.laden(einstellungen, protokoll, pluginsDir)).eintraege.single.pruefsumme;
+
+      _pluginAnlegen(pluginsDir, 'beispiel', _manifest(version: '1.1.0'));
+      final neu = await Plugins.laden(einstellungen, protokoll, pluginsDir);
+      final e = neu.eintraege.single;
+      expect(
+        await neu.geprueftesUpdateUebernehmen(e, PluginGepruefteInstallation(vorher: vorher, nachher: e.pruefsumme!)),
+        PluginUpdateUebernahme.neueZustimmungNoetig,
+      );
+      expect(neu.stand(e).zustand, PluginZustand.offen);
+    });
+
+    test('geänderte Update-Quellen verlangen eine neue Zustimmung', () async {
+      Map<String, Object?> mit(String version, List<String> quellen) =>
+          {..._manifest(version: version), 'updateQuellen': quellen};
+      _pluginAnlegen(pluginsDir, 'beispiel', mit('1.0.0', ['beispiel-org/a']));
+      final einstellungen = _EinstellungenOhneDatei();
+      final protokoll = Protokoll();
+      final plugins = await Plugins.laden(einstellungen, protokoll, pluginsDir);
+      await plugins.entscheiden(plugins.eintraege.single, zugestimmt: true, profile: const {'p1'});
+
+      _pluginAnlegen(pluginsDir, 'beispiel', mit('1.1.0', ['beispiel-org/a']));
+      final gleich = await Plugins.laden(einstellungen, protokoll, pluginsDir);
+      expect(await pluginUpdatesUebernehmen(gleich, _installiert(gleich)), hasLength(1));
+
+      _pluginAnlegen(pluginsDir, 'beispiel', mit('1.2.0', ['fremd-org/a']));
+      final umgebogen = await Plugins.laden(einstellungen, protokoll, pluginsDir);
+      expect(await pluginUpdatesUebernehmen(umgebogen, _installiert(umgebogen)), isEmpty);
+      expect(umgebogen.stand(umgebogen.eintraege.single).zustand, PluginZustand.offen);
     });
 
     test('von Hand ausgetauschte Dateien ohne geprüftes Update bleiben offen (neue Zustimmung)', () async {
@@ -445,7 +509,7 @@ void main() {
     });
   });
 
-  group('PluginsDialog: Update über „Plugin aus Datei installieren“', () {
+  group('PluginsDialog: „Plugin aus Datei installieren“', () {
     late Directory wurzel;
     late Directory pluginsDir;
     late Directory downloadsDir;
@@ -458,7 +522,7 @@ void main() {
 
     tearDown(() => wurzel.deleteSync(recursive: true));
 
-    testWidgets('Update aus Archiv ohne Rechteänderung zeigt Hinweis statt Zustimmungsdialog', (tester) async {
+    testWidgets('Archiv aus Datei fragt auch ohne Rechteänderung neu um Zustimmung', (tester) async {
       _pluginAnlegen(
         pluginsDir,
         'dateiplg',
@@ -509,12 +573,11 @@ void main() {
       );
 
       await tester.tap(find.byKey(const Key('plugin-aus-datei-installieren')));
-      await _wartenAufBedingung(tester, () => find.byKey(const Key('plugin-update-hinweis')).evaluate().isNotEmpty);
+      await _wartenAufBedingung(tester, () => find.text('Plugin zulassen').evaluate().isNotEmpty);
 
-      expect(find.text('Plugin zulassen'), findsNothing);
-      expect(find.textContaining('Version 1.1.0 aktualisiert'), findsWidgets);
-      expect(find.textContaining('Rechte sind gleich geblieben'), findsWidgets);
-      expect(plugins.stand(plugins.eintraege.single).zustand, PluginZustand.zugestimmt);
+      expect(find.text('Plugin zulassen'), findsOneWidget);
+      expect(find.byKey(const Key('plugin-update-hinweis')), findsNothing);
+      expect(plugins.stand(plugins.eintraege.single).zustand, PluginZustand.offen);
     });
 
     testWidgets('Update aus Archiv mit neuen Rechten öffnet Zustimmungsdialog', (tester) async {
@@ -639,11 +702,79 @@ void main() {
       await tester.tap(find.text('Zustimmen'));
       await _wartenAufBedingung(
         tester,
-        () => neu.stand(neu.eintraege.single).zustand == PluginZustand.zugestimmt,
+        () =>
+            neu.stand(neu.eintraege.single).zustand == PluginZustand.zugestimmt &&
+            !ablage.restePruefen('beispiel').hatWelche,
       );
 
       expect(neu.stand(neu.eintraege.single).zustand, PluginZustand.zugestimmt);
       expect(ablage.restePruefen('beispiel').hatWelche, isFalse);
+    });
+
+    test('ablehnen, später zustimmen: der Ablage-Hinweis erscheint weiterhin', () async {
+      _pluginAnlegen(pluginsDir, 'beispiel', _manifest());
+      final einstellungen = _EinstellungenOhneDatei();
+      final protokoll = Protokoll();
+      final alt = await Plugins.laden(einstellungen, protokoll, pluginsDir);
+      await alt.entscheiden(alt.eintraege.single, zugestimmt: true, profile: {profil.kennung});
+
+      _pluginAnlegen(pluginsDir, 'beispiel', _manifest(version: '2.0.0', werkzeuge: true));
+      final neu = await Plugins.laden(einstellungen, protokoll, pluginsDir);
+      final e = neu.eintraege.single;
+      expect(neu.wechseltAufWegZurKi(e), isTrue);
+      await neu.entscheiden(e, zugestimmt: false);
+      expect(neu.wechseltAufWegZurKi(e), isTrue);
+      await neu.entscheiden(e, zugestimmt: false);
+      expect(neu.wechseltAufWegZurKi(e), isTrue);
+      await neu.entscheiden(e, zugestimmt: true, profile: {profil.kennung});
+      expect(neu.wechseltAufWegZurKi(e), isFalse);
+    });
+
+    testWidgets('scheitert die Zustimmung, bleibt die Ablage trotz Haken erhalten', (tester) async {
+      tester.view.physicalSize = const Size(1400, 1000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      _pluginAnlegen(pluginsDir, 'beispiel', _manifest());
+      final einstellungen = _EinstellungenOhneDatei();
+      final protokoll = Protokoll();
+      final neu = (await tester.runAsync(() async {
+        final plugins = await Plugins.laden(einstellungen, protokoll, pluginsDir);
+        await plugins.entscheiden(plugins.eintraege.single, zugestimmt: true, profile: {profil.kennung});
+        await ablageFuellen('beispiel');
+        _pluginAnlegen(pluginsDir, 'beispiel', _manifest(version: '2.0.0', werkzeuge: true));
+        return Plugins.laden(einstellungen, protokoll, pluginsDir);
+      }))!;
+      var fertig = false;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: FilledButton(
+                onPressed: () async {
+                  await pluginSchritt(context, plugins: neu, profile: [profil], ablage: ablage, protokoll: protokoll);
+                  fertig = true;
+                },
+                child: const Text('start'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('start'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('plugin-zustimmung-ablage-loeschen')));
+      // Nach dem Laden ausgetauscht: entscheiden() lehnt die Zustimmung ab.
+      File(p.join(pluginsDir.path, 'beispiel', 'start.sh')).writeAsStringSync('#!/bin/sh\necho fremd\n');
+      await tester.pump(Sperrzeit.dauerVorgabe);
+      await tester.tap(find.text('Zustimmen'));
+      await _wartenAufBedingung(tester, () => fertig);
+
+      expect(fertig, isTrue);
+      expect(neu.stand(neu.eintraege.single).zustand, PluginZustand.offen);
+      expect(ablage.restePruefen('beispiel').hatWelche, isTrue);
     });
 
     testWidgets('ohne Haken bleibt die Ablage beim Zustimmen erhalten', (tester) async {

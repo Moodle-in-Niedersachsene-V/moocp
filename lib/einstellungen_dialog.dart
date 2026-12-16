@@ -22,11 +22,15 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
 
 import 'einstellungen.dart';
 import 'nur_maus.dart';
 import 'plattform/linux_schluesselbund.dart' show SchluesselbundFehler;
+import 'plattform/plattform.dart' show benutzerordner;
+import 'plugin/archiv.dart';
 import 'plugin/beschreibung.dart';
+import 'plugin/entscheidung.dart';
 import 'plugin/entwicklung.dart';
 import 'plugin/ablage.dart';
 import 'plugin/laufende_plugins.dart';
@@ -376,14 +380,18 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
                   child: const Text('Offene Sperren ansehen …'),
                 ),
               ),
-              if (widget.plugins != null && widget.plugins!.eintraege.isNotEmpty) ...[
+              if (widget.plugins != null) ...[
                 const Divider(height: 32),
                 Text('Plugins', style: Theme.of(context).textTheme.titleSmall),
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: Text(
-                    'moocp hat Plugins gefunden: zusätzliche Erweiterungen aus eigenen Projekten. Hier sehen '
-                    'Sie, welchen Sie zugestimmt haben${widget.profile.length > 1 ? ', und schalten sie je Moodle-Instanz ein oder aus' : ''}.',
+                    widget.plugins!.eintraege.isEmpty
+                        ? 'Zusätzliche Erweiterungen aus eigenen Projekten. Hier können Sie ein Plugin aus einer '
+                              'Archivdatei installieren.'
+                        : 'moocp hat Plugins gefunden: zusätzliche Erweiterungen aus eigenen Projekten. Hier sehen '
+                              'Sie, welchen Sie zugestimmt haben'
+                              '${widget.profile.length > 1 ? ', und schalten sie je Moodle-Instanz ein oder aus' : ''}.',
                     style: klein,
                   ),
                 ),
@@ -496,6 +504,7 @@ class PluginZustimmungDialog extends StatefulWidget {
     required this.eintrag,
     required this.profile,
     this.vorgewaehlt,
+    this.herkunft = PluginInstallationsherkunft.eigenerInstaller,
     super.key,
   });
 
@@ -509,6 +518,10 @@ class PluginZustimmungDialog extends StatefulWidget {
   /// Die Kennungen der vorgewählten Profile; null: alle. Beim Ändern einer
   /// Zustimmung die, in denen das Plugin eingeschaltet war.
   final Set<String>? vorgewaehlt;
+
+  /// Über welchen Weg das Plugin installiert wurde (Datei, eigener Installer
+  /// oder Katalog; E42, #438). „Geprüft“ steht hier nie.
+  final PluginInstallationsherkunft herkunft;
 
   @override
   State<PluginZustimmungDialog> createState() => _PluginZustimmungDialogState();
@@ -541,6 +554,7 @@ class _PluginZustimmungDialogState extends State<PluginZustimmungDialog> {
                   // „laut Plugin“: Die Angabe steht in der Beschreibungsdatei,
                   // geprüft ist sie nicht.
                   Text('Herkunft laut Plugin: ${b.herkunft}'),
+                  Text('Installiert über: ${widget.herkunft.anzeige}'),
                   Text(b.werkzeuge ? 'Werkzeuge für die KI: ja.' : 'Werkzeuge für die KI: keine.'),
                   const SizedBox(height: 16),
                   _ZusatzadressenAbschnitt(b.zusatzadressen),
@@ -830,7 +844,11 @@ Future<void> pluginSchritt(
     final antwort = await showDialog<PluginAntwort>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => PluginZustimmungDialog(eintrag: stand.eintrag, profile: profile),
+      builder: (_) => PluginZustimmungDialog(
+        eintrag: stand.eintrag,
+        profile: profile,
+        herkunft: plugins.herkunft(stand.eintrag),
+      ),
     );
     // Ohne Antwort (nicht möglich: der Dialog kennt nur seine zwei Knöpfe)
     // bleibt es bei „noch nicht entschieden“.
@@ -1042,6 +1060,10 @@ class PluginsDialog extends StatefulWidget {
     this.imBrowserOeffnen,
     this.jetzt,
     this.kopieren,
+    this.pluginsOrdner,
+    this.dateiWaehlen,
+    this.archivSystem,
+    this.archivArch,
     super.key,
   });
 
@@ -1060,8 +1082,8 @@ class PluginsDialog extends StatefulWidget {
   /// die Rückfrage beim Deinstallieren.
   final PluginAblage? ablage;
 
-  /// Protokoll für Fehlermeldungen beim Deinstallieren (nur Fehlertyp, nie
-  /// Inhalte).
+  /// Protokoll für Fehlermeldungen beim Deinstallieren und Installieren (nur
+  /// Fehlertyp, nie Inhalte).
   final Protokoll? protokoll;
 
   /// Öffnet einen Link im Standardbrowser (z. B. Issue-Tracker bei Problem).
@@ -1073,6 +1095,18 @@ class PluginsDialog extends StatefulWidget {
 
   /// Kopiert Text in die Zwischenablage; Vorgabe ist [Clipboard.setData].
   final Future<void> Function(String text)? kopieren;
+
+  /// Zielordner für „Plugin aus Datei installieren“ (`plugins/`); null blendet
+  /// die Schaltfläche aus.
+  final Directory? pluginsOrdner;
+
+  /// Wählt eine Plugin-Archivdatei aus; ohne Angabe öffnet der eingebaute
+  /// Dateiwahl-Dialog. Tests setzen hier ein Double ein.
+  final Future<File?> Function()? dateiWaehlen;
+
+  /// Überschreibt System/Architektur bei der Archivprüfung (nur für Tests).
+  final String? archivSystem;
+  final String? archivArch;
 
   @override
   State<PluginsDialog> createState() => _PluginsDialogState();
@@ -1142,6 +1176,7 @@ class _PluginsDialogState extends State<PluginsDialog> {
         eintrag: stand.eintrag,
         profile: widget.profile,
         vorgewaehlt: stand.zustand == PluginZustand.zugestimmt ? stand.profile : null,
+        herkunft: widget.plugins.herkunft(stand.eintrag),
       ),
     );
     if (antwort == null) return;
@@ -1154,6 +1189,81 @@ class _PluginsDialogState extends State<PluginsDialog> {
       );
     }
     if (mounted) setState(() {});
+  }
+
+  Future<void> _ausDateiInstallieren() async {
+    final zielOrdner = widget.pluginsOrdner;
+    if (zielOrdner == null) return;
+    final datei = widget.dateiWaehlen != null
+        ? await widget.dateiWaehlen!()
+        : await showDialog<File>(
+            context: context,
+            builder: (_) => const _ArchivDateiWahlDialog(),
+          );
+    if (datei == null || !mounted) return;
+
+    // Läuft das betroffene Plugin schon, erst direkt vor dem Einsetzen beenden,
+    // nachdem Prüfsumme, System und Entpacken ins Staging erfolgreich waren.
+    final PluginArchivInstallation ergebnis;
+    try {
+      ergebnis = await pluginAusArchivInstallieren(
+        datei,
+        pluginsOrdner: zielOrdner,
+        system: widget.archivSystem,
+        arch: widget.archivArch,
+        vorEinsetzen: (ordnerName) async {
+          final laufende = widget.laufende;
+          if (laufende == null) return;
+          final vorhanden = widget.plugins.eintraege
+              .where((e) => e.ordner == ordnerName || e.beschreibung?.kurzname == ordnerName)
+              .firstOrNull;
+          if (vorhanden != null) {
+            await laufende.pluginBeenden(vorhanden);
+          }
+        },
+      );
+    } on PluginFehler catch (f) {
+      widget.protokoll?.eintrag(Art.fehler, 'Plugin aus Datei nicht installiert: ${f.grund}');
+      if (mounted) {
+        await showDialog<void>(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: const Text('Plugin nicht installiert'),
+            content: SizedBox(width: 460, child: Text(f.grund)),
+            actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('Schließen'))],
+          ),
+        );
+      }
+      return;
+    } catch (x) {
+      widget.protokoll?.eintrag(Art.fehler, 'Plugin aus Datei nicht installiert (${x.runtimeType})');
+      if (mounted) {
+        await showDialog<void>(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: const Text('Plugin nicht installiert'),
+            content: SizedBox(
+              width: 460,
+              child: Text('Das Plugin-Archiv ließ sich nicht installieren (${x.runtimeType}).'),
+            ),
+            actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('Schließen'))],
+          ),
+        );
+      }
+      return;
+    }
+
+    await widget.plugins.herkunftSetzen(ergebnis.ordner, PluginInstallationsherkunft.datei);
+    final eintrag = await widget.plugins.neuLaden(zielOrdner, ordner: ergebnis.ordner);
+    widget.protokoll?.eintrag(
+      Art.info,
+      'Plugin „${ergebnis.beschreibung.name}“ aus Datei installiert (Ordner „${ergebnis.ordner}“)',
+    );
+    if (!mounted) return;
+    setState(() {});
+    if (eintrag != null && eintrag.ladbar) {
+      await _entscheiden(widget.plugins.stand(eintrag));
+    }
   }
 
   Future<void> _schalten(PluginStand stand, Profil profil, bool an) async {
@@ -1436,6 +1546,7 @@ class _PluginsDialogState extends State<PluginsDialog> {
               Text('Version ${e.beschreibung!.version}', style: klein),
               Text('Herkunft laut Plugin: ${e.beschreibung!.herkunft}', style: klein),
             ],
+            Text('Installiert über: ${widget.plugins.herkunft(e).anzeige}', style: klein),
             Text('Ordner: ${e.ordner}', style: klein),
             const SizedBox(height: 4),
             if (meldung != null) _zustandsAnzeige(e, meldung, theme),
@@ -1535,11 +1646,26 @@ class _PluginsDialogState extends State<PluginsDialog> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: [for (final s in widget.plugins.staende) karte(s)],
+            children: [
+              if (widget.plugins.staende.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Text('Es sind noch keine Plugins installiert.', style: klein),
+                )
+              else
+                for (final s in widget.plugins.staende) karte(s),
+            ],
           ),
         ),
       ),
       actions: [
+        if (widget.pluginsOrdner != null)
+          OutlinedButton.icon(
+            key: const Key('plugin-aus-datei-installieren'),
+            icon: const Icon(Icons.folder_open, size: 18),
+            label: const Text('Plugin aus Datei installieren …'),
+            onPressed: _ausDateiInstallieren,
+          ),
         FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Schließen')),
       ],
     );
@@ -1788,5 +1914,142 @@ Future<void> verwaisteAblagenSchritt(
       ablage.behaltenMerken(kurzname);
       protokoll.eintrag(Art.info, 'Ablage des entfernten Plugins „$kurzname“ behalten');
     }
+  }
+}
+
+/// Eingebauter Dateiwahl-Dialog für „Plugin aus Datei installieren“ (E42, #438):
+/// navigiert durch Ordner und wählt eine `.zip`-Archivdatei aus (ohne fremdes
+/// File-Picker-Paket, wie PfadDialog in plugin_dialoge.dart).
+class _ArchivDateiWahlDialog extends StatefulWidget {
+  const _ArchivDateiWahlDialog();
+
+  @override
+  State<_ArchivDateiWahlDialog> createState() => _ArchivDateiWahlDialogState();
+}
+
+class _ArchivDateiWahlDialogState extends State<_ArchivDateiWahlDialog> {
+  static const _eintraegeHoechstens = 1000;
+  final _eingabe = TextEditingController();
+  String? _ordner;
+
+  @override
+  void initState() {
+    super.initState();
+    final heim = benutzerordner(Platform.environment);
+    if (heim != null && Directory(heim).existsSync()) {
+      _ordner = p.normalize(p.absolute(heim));
+    }
+  }
+
+  @override
+  void dispose() {
+    _eingabe.dispose();
+    super.dispose();
+  }
+
+  bool get _gueltig {
+    final t = _eingabe.text.trim();
+    return t.isNotEmpty && p.isAbsolute(t) && File(t).existsSync();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ordner = _ordner;
+    List<FileSystemEntity>? inhalt;
+    if (ordner != null) {
+      try {
+        inhalt =
+            Directory(ordner)
+                .listSync(followLinks: false)
+                .where(
+                  (e) => e is Directory || (e is File && e.path.toLowerCase().endsWith('.zip')),
+                )
+                .toList()
+              ..sort((a, b) {
+                if ((a is Directory) != (b is Directory)) return a is Directory ? -1 : 1;
+                return p.basename(a.path).toLowerCase().compareTo(p.basename(b.path).toLowerCase());
+              });
+      } on FileSystemException {
+        inhalt = null;
+      }
+    }
+    final eltern = ordner == null ? null : p.dirname(ordner);
+    return AlertDialog(
+      title: const Text('Plugin aus Datei installieren'),
+      content: SizedBox(
+        width: 560,
+        height: 440,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Wählen Sie das Plugin-Archiv (<kurzname>_<system>_<arch>_<version>.zip). '
+              'Die zugehörige .sha256-Datei muss daneben liegen.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _eingabe,
+              decoration: InputDecoration(
+                labelText: 'Archivdatei (.zip)',
+                isDense: true,
+                helperText: _eingabe.text.trim().isEmpty || _gueltig ? null : 'Diese Datei gibt es nicht.',
+              ),
+              onChanged: (t) => setState(() {
+                final o = t.trim();
+                if (p.isAbsolute(o) && Directory(o).existsSync()) _ordner = p.normalize(o);
+              }),
+            ),
+            Row(
+              children: [
+                TextButton.icon(
+                  icon: const Icon(Icons.arrow_upward, size: 18),
+                  label: const Text('Übergeordneter Ordner'),
+                  onPressed: eltern == null || eltern == ordner
+                      ? null
+                      : () => setState(() => _ordner = p.normalize(eltern)),
+                ),
+                Expanded(
+                  child: Text(
+                    ordner ?? '',
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+              ],
+            ),
+            Expanded(
+              child: DecoratedBox(
+                decoration: BoxDecoration(border: Border.all(color: Colors.black12)),
+                child: inhalt == null
+                    ? const Center(child: Text('Dieser Ordner lässt sich nicht lesen.'))
+                    : ListView(
+                        children: [
+                          for (final e in inhalt.take(_eintraegeHoechstens))
+                            ListTile(
+                              dense: true,
+                              leading: Icon(e is Directory ? Icons.folder : Icons.archive_outlined, size: 20),
+                              title: Text(p.basename(e.path)),
+                              selected: p.equals(e.path, _eingabe.text.trim()),
+                              onTap: () => e is Directory
+                                  ? setState(() => _ordner = p.normalize(e.path))
+                                  : setState(() => _eingabe.text = e.path),
+                            ),
+                        ],
+                      ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Abbrechen')),
+        FilledButton(
+          onPressed: _gueltig ? () => Navigator.pop(context, File(p.normalize(_eingabe.text.trim()))) : null,
+          child: const Text('Installieren'),
+        ),
+      ],
+    );
   }
 }

@@ -226,6 +226,47 @@ Map<String, PluginUpdateStand> pluginUpdatesAus(Object? j) {
   };
 }
 
+/// Über welchen Weg ein Plugin installiert wurde (E42, #438).
+///
+/// Steht in der Zustimmung und in der Liste „Plugins“; „geprüft“ steht dort
+/// nie. Ohne gespeicherten Eintrag (z. B. Installation durch einen eigenen
+/// Installer oder manuelles Ablegen) gilt [eigenerInstaller].
+enum PluginInstallationsherkunft {
+  /// Aus dem Plugin-Katalog installiert (#350).
+  katalog('katalog', 'Katalog'),
+
+  /// Über „Plugin aus Datei installieren“ installiert (#438).
+  datei('datei', 'Datei'),
+
+  /// Über einen eigenen Installer oder direkt im Plugin-Ordner abgelegt.
+  eigenerInstaller('eigener_installer', 'Eigener Installer');
+
+  const PluginInstallationsherkunft(this.schluessel, this.anzeige);
+
+  final String schluessel;
+  final String anzeige;
+
+  static PluginInstallationsherkunft? ausJson(Object? j) {
+    if (j is! String) return null;
+    for (final w in values) {
+      if (w.schluessel == j) return w;
+    }
+    return null;
+  }
+}
+
+/// Liest den Abschnitt `pluginHerkuenfte` der Einstellungen; Unbekanntes fällt
+/// weg (und gilt dann als [PluginInstallationsherkunft.eigenerInstaller]).
+Map<String, PluginInstallationsherkunft> pluginHerkuenfteAus(Object? j) {
+  if (j is! Map) return {};
+  final ergebnis = <String, PluginInstallationsherkunft>{};
+  for (final MapEntry(:key, :value) in j.entries) {
+    final h = PluginInstallationsherkunft.ausJson(value);
+    if (key is String && h != null) ergebnis[key] = h;
+  }
+  return ergebnis;
+}
+
 /// Die Entscheidungen mit dem neu angelegten Profil [kennung]: Jedes Plugin,
 /// dem zugestimmt ist, ist dort eingeschaltet, wie bei der Zustimmung in jedem
 /// Profil vorgewählt (E35); abschalten lässt es sich im Dialog „Plugins“. Ein

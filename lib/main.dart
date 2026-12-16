@@ -1161,6 +1161,7 @@ class _HauptseiteState extends State<Hauptseite> {
         ablage: widget.laufendePlugins?.ablage,
         protokoll: widget.protokoll,
         imBrowserOeffnen: imBrowserOeffnen,
+        pluginsOrdner: Directory(pluginsOrdner),
       ),
     );
   }

@@ -30,7 +30,7 @@ class Einstellungen {
     'moodleAdresse', 'profile', 'port', 'schluessel', 'schluesselPlatzhalter', 'bestaetigungen',
     'wahlSkills', 'werkzeugeAbgewaehlt', 'updatePruefen', 'updateZuletzt',
     'updateEtags', 'updateSeiten', 'updateKanal', 'nightlyHinweisGesehen', 'updateErwartet',
-    'plugins', 'pluginUpdates', 'pluginSkillOrdner',
+    'plugins', 'pluginUpdates', 'pluginHerkuenfte', 'pluginSkillOrdner',
     'fremdeSkillOrdner', 'skillFehlerGesehen', 'schnittstelleGesehen',
   };
   static const _pluginFelder = {'version', 'pruefsumme', 'zugestimmt', 'profile', 'werkzeuge'};
@@ -71,6 +71,7 @@ class Einstellungen {
     this.updateErwartet,
     Map<String, PluginEntscheidung>? plugins,
     Map<String, PluginUpdateStand>? pluginUpdates,
+    Map<String, PluginInstallationsherkunft>? pluginHerkuenfte,
     Set<String> pluginSkillOrdner = const {},
     Set<String> fremdeSkillOrdner = const {},
     Set<String> skillFehlerGesehen = const {},
@@ -80,6 +81,7 @@ class Einstellungen {
         updateSeiten = Map.of(updateSeiten ?? const {}),
         plugins = Map.of(plugins ?? const {}),
         pluginUpdates = Map.of(pluginUpdates ?? const {}),
+        pluginHerkuenfte = Map.of(pluginHerkuenfte ?? const {}),
         pluginSkillOrdner = {...pluginSkillOrdner},
         schnittstelleGesehen = {...schnittstelleGesehen},
         fremdeSkillOrdner = {...fremdeSkillOrdner},
@@ -197,6 +199,10 @@ class Einstellungen {
   /// wurde. Ob überhaupt geprüft wird, entscheidet zuerst [updatePruefen]; ein
   /// eigenes Ja je Plugin gibt es nicht.
   Map<String, PluginUpdateStand> pluginUpdates;
+
+  /// Über welchen Weg ein Plugin installiert wurde (E42, #438), je
+  /// Plugin-Ordner. Fehlt ein Eintrag, gilt „Eigener Installer“.
+  Map<String, PluginInstallationsherkunft> pluginHerkuenfte;
 
   /// Die Ordner von Plugin-Skills, die die App in den KI-Werkzeugen
   /// installiert hat, je `<Werkzeug>/<Name>` (einrichtung.dart,
@@ -381,6 +387,7 @@ class Einstellungen {
       updateErwartet: j['updateErwartet'] as String?,
       plugins: pluginEntscheidungenAus(j['plugins']),
       pluginUpdates: pluginUpdatesAus(j['pluginUpdates']),
+      pluginHerkuenfte: pluginHerkuenfteAus(j['pluginHerkuenfte']),
       pluginSkillOrdner:
           (j['pluginSkillOrdner'] as List?)?.whereType<String>().where(werkzeugSkillGueltig).toSet() ?? const {},
       fremdeSkillOrdner: (j['fremdeSkillOrdner'] as List?)?.whereType<String>().toSet() ?? const {},
@@ -430,6 +437,8 @@ class Einstellungen {
         if (plugins.isNotEmpty) 'plugins': {for (final e in plugins.entries) e.key: {...?_unbekanntePlugins[e.key], ...e.value.toJson()}},
         if (pluginUpdates.isNotEmpty)
           'pluginUpdates': {for (final e in pluginUpdates.entries) e.key: {...?_unbekannteUpdates[e.key], ...e.value.toJson()}},
+        if (pluginHerkuenfte.isNotEmpty)
+          'pluginHerkuenfte': {for (final e in pluginHerkuenfte.entries) e.key: e.value.schluessel},
         if (pluginSkillOrdner.isNotEmpty) 'pluginSkillOrdner': (pluginSkillOrdner.toList()..sort()),
         if (fremdeSkillOrdner.isNotEmpty) 'fremdeSkillOrdner': (fremdeSkillOrdner.toList()..sort()),
         if (skillFehlerGesehen.isNotEmpty) 'skillFehlerGesehen': (skillFehlerGesehen.toList()..sort()),

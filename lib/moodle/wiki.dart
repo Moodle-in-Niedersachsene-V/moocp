@@ -46,6 +46,7 @@ import 'auswertung.dart' show dateiname, kurz;
 import 'formeln.dart';
 import 'formular.dart';
 import 'formular_schreiben.dart';
+import 'lokale_datei.dart';
 import 'formular_lesen.dart';
 import 'kurs.dart';
 import 'moodle_zugang.dart';
@@ -451,7 +452,7 @@ Future<String> wikiseiteSchreiben(MoodleZugang moodle, Freigaben freigaben,
       if (rahmen != null) throw MoodleFehler(rahmen);
       final ordner = p.dirname(imArbeitsordner(datei, arbeitsordner));
       for (final n in eingebunden(html)) {
-        final f = File(p.join(ordner, 'dateien', n));
+        final f = File(lokaleDatei(p.join(ordner, 'dateien'), n));
         if (f.existsSync()) lokal[n] = await f.readAsBytes();
       }
       seitenordner = p.basename(ordner);

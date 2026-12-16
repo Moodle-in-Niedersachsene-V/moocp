@@ -14,6 +14,7 @@
 - Fortschrittslisten: Fälligkeitsdaten werden mitgelesen und lassen sich beim Anlegen und Ändern setzen oder entfernen; ganze Blöcke lassen sich samt ihren eingerückten Einträgen in einem Schritt verschieben, ohne den Lernfortschritt zu verlieren.
 
 ### 🔒 Sicherheit und Datenschutz
+- Dateien im Quelltext: Ein Dateiname mit Pfad (etwa `..%2F..%2Fx`) lässt keine Datei von außerhalb des Ordners dateien/ mehr einlesen und hochladen; moocp bricht vorher ab.
 - Plugins: Code ohne Abschottung, den ein Plugin über eine Zusatzadresse in ein Formular schreiben will, sendet moocp nur noch nach Ihrer Zustimmung.
 - Plugins: Schreibt ein Plugin über eine seiner Zusatzadressen in Moodle, fragt moocp auf den Stufen „mittel“ und „alle“ immer; ein Plugin kann die Frage nicht mehr auf „alle“ verschieben.
 - Interaktive Elemente: Ein neuer Rahmen, der dem Element zusätzliche Rechte gibt (etwa Vollbild, Zwischenablage oder Kamera), wird nicht mehr geschrieben; auch eine Sicherung mit einem solchen Rahmen stellt moocp nicht wieder her.

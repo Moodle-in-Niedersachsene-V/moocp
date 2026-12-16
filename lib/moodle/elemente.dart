@@ -70,6 +70,7 @@ import 'package:path/path.dart' as p;
 import '../codewarnung.dart';
 import 'auswertung.dart' show dateiname, kurz;
 import 'instanzadresse.dart';
+import 'lokale_datei.dart';
 import 'moodle_zugang.dart';
 import 'stack_skripte.dart';
 
@@ -508,11 +509,11 @@ List<CodeBefund> elementeVorbereiten(String quelle, Map<String, String> felder, 
   final befunde = <CodeBefund>[];
   final namen = {for (final h in felder.values) for (final r in elementRahmen(h)) r.datei};
   for (final n in namen) {
-    final f = File(p.join(quelle, 'dateien', n));
+    final f = File(lokaleDatei(p.join(quelle, 'dateien'), n));
     if (!f.existsSync()) continue; // meldet der Aufrufer als fehlend
     final bytes = f.readAsBytesSync();
     if (stand != null) {
-      final s = File(p.join(stand, 'dateien', n));
+      final s = File(lokaleDatei(p.join(stand, 'dateien'), n));
       if (s.existsSync() && _gleich(bytes, s.readAsBytesSync())) continue;
     }
     final String text;

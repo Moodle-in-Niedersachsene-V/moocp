@@ -51,6 +51,7 @@ import 'instanzadresse.dart';
 import 'kurs.dart';
 import 'kurs_aendern.dart' show einrueckungPruefen, kursAktion;
 import 'lernlandkarte_entwurf.dart';
+import 'lokale_datei.dart';
 import 'moodle_zugang.dart';
 import 'schreiben.dart';
 import 'stack_skripte.dart';
@@ -195,8 +196,8 @@ String mimeTyp(String name) => switch (p.extension(name).toLowerCase()) {
 
 String imArbeitsordner(String ordner, String arbeitsordner) {
   // Relativ heißt: relativ zum Arbeitsordner, nicht zum Startordner der App.
-  final ao = _echterPfad(arbeitsordner);
-  final q = _echterPfad(p.isAbsolute(ordner) ? ordner : p.join(ao, ordner));
+  final ao = echterPfad(arbeitsordner);
+  final q = echterPfad(p.isAbsolute(ordner) ? ordner : p.join(ao, ordner));
   if (!p.isWithin(ao, q)) {
     throw MoodleFehler(
       'Gesperrt: Der Ordner muss im Arbeitsordner liegen ($arbeitsordner).',
@@ -217,28 +218,6 @@ Future<String> dateiAusArbeitsordner(String datei, String arbeitsordner) async {
     );
   }
   return f.readAsString(encoding: utf8);
-}
-
-/// Ein Pfad so, wie Windows ihn selbst schreibt: Kurznamen ausgeschrieben
-/// (%TEMP% steht auf manchen Rechnern als C:\Users\LEHRKR~1\…), Verknüpfungen
-/// und Junctions aufgelöst. Sonst lehnte der Textvergleich in
-/// [imArbeitsordner] denselben Ordner in anderer Schreibweise ab -- und ließe
-/// umgekehrt über eine Junction im Arbeitsordner Dateien von außerhalb
-/// hochladen. Aufgelöst wird der längste vorhandene Anfang; was es noch
-/// nicht gibt, bleibt als Text dahinter stehen.
-String _echterPfad(String pfad) {
-  final rest = <String>[];
-  var d = p.normalize(p.absolute(pfad));
-  while (true) {
-    try {
-      return p.joinAll([File(d).resolveSymbolicLinksSync(), ...rest.reversed]);
-    } on FileSystemException {
-      final oben = p.dirname(d);
-      if (oben == d) return p.normalize(p.absolute(pfad));
-      rest.add(p.basename(d));
-      d = oben;
-    }
-  }
 }
 
 /// Editorfelder eines Ordners: `<feld>.html` -> Quelltext. Nicht dazu gehören
@@ -845,7 +824,7 @@ quelleLesen(String? quelle, {required String kopf}) async {
   final fehlend = {
     for (final h in felder.values)
       for (final n in eingebunden(h))
-        if (!File(p.join(quelle, 'dateien', n)).existsSync()) n,
+        if (!File(lokaleDatei(p.join(quelle, 'dateien'), n)).existsSync()) n,
   };
   if (fehlend.isNotEmpty) {
     throw MoodleFehler(
@@ -856,7 +835,7 @@ quelleLesen(String? quelle, {required String kopf}) async {
   final dateien = {
     for (final h in felder.values)
       for (final n in eingebunden(h))
-        n: File(p.join(quelle, 'dateien', n)).readAsBytesSync(),
+        n: File(lokaleDatei(p.join(quelle, 'dateien'), n)).readAsBytesSync(),
   };
   final bereiche = bereicheIn(quelle);
   final elemente = {
@@ -1704,7 +1683,7 @@ Future<Aenderung?> _vorbereiten(
   final namen = {for (final h in lokal.values) ...eingebunden(h)};
   final fehlend = [
     for (final n in namen)
-      if (!File(p.join(quelle, 'dateien', n)).existsSync()) n,
+      if (!File(lokaleDatei(p.join(quelle, 'dateien'), n)).existsSync()) n,
   ];
   if (fehlend.isNotEmpty) {
     throw MoodleFehler(
@@ -1728,9 +1707,9 @@ Future<Aenderung?> _vorbereiten(
   final neu = <String>{}, geaendert = <String>{};
   final dateien = <String, List<int>>{};
   for (final n in namen) {
-    final b = await File(p.join(quelle, 'dateien', n)).readAsBytes();
+    final b = await File(lokaleDatei(p.join(quelle, 'dateien'), n)).readAsBytes();
     dateien[n] = b;
-    final s = File(p.join(stand, 'dateien', n));
+    final s = File(lokaleDatei(p.join(stand, 'dateien'), n));
     if (!await s.exists()) {
       neu.add(n);
     } else if (!gleicheBytes(b, await s.readAsBytes())) {
@@ -1863,7 +1842,7 @@ Future<Aenderung?> _vorbereiten(
   // Ein Element ist Code, der bei jedem Betrachter läuft: Die Freigabe zeigt
   // seine Zeilen wie die einer Seite, nicht nur den Namen.
   for (final n in [...geaendert, ...neu].where(istElementdatei)) {
-    final s = File(p.join(stand, 'dateien', n));
+    final s = File(lokaleDatei(p.join(stand, 'dateien'), n));
     final vorher = s.existsSync() ? alsText(await s.readAsBytes()) : '';
     final jetzt = alsText(dateien[n]!);
     if (vorher == null || jetzt == null) continue;

@@ -465,6 +465,18 @@ void _dateien() {
     });
   }
 
+  for (final adresse in ['..%2F..%2Fgeheim.png', '..%5Cgeheim.png']) {
+    test('Name mit Pfad ($adresse): abgewiesen, bevor etwas gesendet wird', () async {
+      final html = '<p>ZZ</p><img src="@@PLUGINFILE@@/$adresse" alt="ZZ">';
+      final args = await _mitDateien('ZZ Zwei', html, {});
+      final antwort = await _stand.ohneFreigabe('wikiseite_schreiben', args);
+      expect(antwort, contains('kein einfacher Dateiname'));
+      expect(antwort, isNot(contains('verified: true')));
+      expect(_doppel.schreibversuche, isEmpty);
+      expect(_doppel.hochgeladen, isEmpty);
+    });
+  }
+
   test('Andere Bytes als in der Ablage: ersetzt, Freigabe ab „mittel", die andere Seite genannt', () async {
     _doppel.dateien['bild.png'] = [9, 9];
     _doppel.aendern(startseite, html: '<p>ZZ Start</p><img src="@@PLUGINFILE@@/bild.png" alt="ZZ">');

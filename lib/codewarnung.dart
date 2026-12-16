@@ -62,7 +62,7 @@ enum CodeRegel {
 /// etwa „ordner/page.html: <script>…“ oder bei einer Sicherung Pfad und Art
 /// ohne Text), und das Risiko in Klartext.
 class CodeBefund {
-  const CodeBefund(this.regel, this.zeile, {this.eigeneRisiken = const []});
+  const CodeBefund(this.regel, this.zeile, {this.eigeneRisiken = const [], this.ordner = ''});
 
   final CodeRegel regel;
 
@@ -72,6 +72,11 @@ class CodeBefund {
   /// Was der Befund konkret erlaubt, etwa je Recht eines Rahmens; leer heißt:
   /// das Risiko der Regel.
   final List<String> eigeneRisiken;
+
+  /// Der Ordner, dessen Name die [zeile] anführt; leer, wenn sie keinen nennt.
+  /// Die Codeausnahme erkennt denselben Befund damit auch in einem neu
+  /// gelesenen Ordner wieder (codeausnahme.dart) und fragt nicht zweimal.
+  final String ordner;
 
   /// Die Risiken, die der Dialog nennt.
   List<String> get risiken => eigeneRisiken.isEmpty ? [regel.risiko] : eigeneRisiken;

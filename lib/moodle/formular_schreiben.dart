@@ -487,14 +487,17 @@ Future<void> _entwurfEntfernen(
 /// noch nicht im Entwurfsbereich liegen oder in [ersetzen] stehen, hoch
 /// (gleichnamige vorher entfernt) und ordnet alle Datei-Adressen über den
 /// Namen zu -- die Adressen beim Lesen zeigen auf einen anderen
-/// Entwurfsbereich. Gibt den gesetzten Quelltext zurück.
+/// Entwurfsbereich. Hochgeladen werden die geprüften Bytes aus [dateien], nie
+/// die Datei neu von der Platte (sie könnte nach der Prüfung getauscht sein);
+/// fehlt ein Name dort, bricht es ab, bevor etwas hochgeladen ist. Gibt den
+/// gesetzten Quelltext zurück.
 Future<String> feldSetzen(
   MoodleZugang moodle,
   Formular f,
   String feld,
   String html,
-  String quelle,
   Set<String> ersetzen, {
+  required Map<String, List<int>> dateien,
   bool leer = false,
 }) async {
   final itemid = wertIn(f.felder, '$feld[itemid]');
@@ -509,9 +512,12 @@ Future<String> feldSetzen(
             .replaceAll('&amp;', '&'),
   };
   final namen = eingebunden(html);
-  for (final n in namen.where(
-    (n) => ersetzen.contains(n) || !adresse.containsKey(n),
-  )) {
+  final hoch = namen.where((n) => ersetzen.contains(n) || !adresse.containsKey(n)).toList();
+  final fehlt = [for (final n in hoch) if (!dateien.containsKey(n)) n];
+  if (fehlt.isNotEmpty) {
+    throw MoodleFehler('Datei ${fehlt.join(", ")} fehlt unter den geprüften Dateien in Feld $feld; nichts hochgeladen.');
+  }
+  for (final n in hoch) {
     if (!leer) await _entwurfEntfernen(moodle, f, itemid, '/', n);
     adresse[n] = await hochladen(
       moodle,
@@ -519,7 +525,7 @@ Future<String> feldSetzen(
       itemid,
       '/',
       n,
-      await File(p.join(quelle, 'dateien', n)).readAsBytes(),
+      dateien[n]!,
     );
   }
   final neu = html.replaceAllMapped(attrMuster, (m) {
@@ -828,7 +834,7 @@ quelleLesen(String? quelle, {required String kopf}) async {
   final felder = felderIn(quelle);
   formelnPruefen(felder);
   final ordnerName = p.basename(quelle);
-  final text = codeImTextBefunde(felder, ort: (k) => '$ordnerName/$k.html');
+  final text = codeImTextBefunde(felder, ort: (k) => '$ordnerName/$k.html', ordner: ordnerName);
   if (text.fehler.isNotEmpty) throw MoodleFehler(codeFehlerMeldung(text.fehler));
   final befunde = [...text.befunde];
   final fehlend = {
@@ -857,7 +863,7 @@ quelleLesen(String? quelle, {required String kopf}) async {
       if (!elemente.contains(e.key)) '$ordnerName/dateien/${e.key}': e.value,
     for (final b in bereiche.entries)
       for (final d in b.value.entries) '$ordnerName/bereiche/${b.key}${d.key}': d.value,
-  }));
+  }, ordner: ordnerName));
   await codeSchranke(befunde, codeMeldung);
   return (felder: felder, bereiche: bereiche, dateien: dateien);
 }
@@ -868,8 +874,8 @@ quelleLesen(String? quelle, {required String kopf}) async {
 Future<(Map<String, String>, List<Gesetzt>)> formularFuellen(
   MoodleZugang moodle,
   Formular f, {
-  String? quelle,
   Map<String, String> felder = const {},
+  required Map<String, List<int>> dateien,
   Map<String, Map<String, List<int>>> bereiche = const {},
   Map<String, Object?> einstellungen = const {},
   String? name,
@@ -891,8 +897,8 @@ Future<(Map<String, String>, List<Gesetzt>)> formularFuellen(
       f,
       e.key,
       e.value,
-      quelle!,
       const {},
+      dateien: dateien,
       leer: true,
     );
   }
@@ -1061,8 +1067,8 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
     final (neuGeschrieben, neuGesetzt) = await formularFuellen(
       moodle,
       f,
-      quelle: quelle,
       felder: felder,
+      dateien: inhalt.dateien,
       bereiche: inhalt.bereiche,
       einstellungen: einstellungen,
       name: f.form.querySelector('input[name="name"]') != null ? name : null,
@@ -1710,6 +1716,7 @@ Future<Aenderung?> _vorbereiten(
     alt: alt,
     feldart: istFrage ? Feldart.frage : Feldart.kursinhalt,
     ort: (k) => '$ordnerName/$k.html',
+    ordner: ordnerName,
   );
   if (text.fehler.isNotEmpty) throw MoodleFehler(codeFehlerMeldung(text.fehler));
   final codeBefunde = [...text.befunde];
@@ -1769,7 +1776,17 @@ Future<Aenderung?> _vorbereiten(
     for (final b in bereiche)
       for (final k in [...b.neu, ...b.geaendert])
         '$ordnerName/bereiche/${b.feld}$k': b.lokal[k]!,
-  }));
+  }, ordner: ordnerName));
+  // Eine neue oder geänderte Elementdatei hinter einem Rahmen ohne Abschottung
+  // (in einer Frage: hinter jedem Rahmen) ist ein Befund, auch wenn der Rahmen
+  // schon in Moodle stand -- die frühere Zustimmung galt der früheren Datei.
+  codeBefunde.addAll(elementDateiRahmenBefunde(
+    lokal,
+    {...neu, ...geaendert},
+    alt: alt,
+    frage: istFrage,
+    ordner: ordnerName,
+  ));
 
   if (zuSchreiben.isEmpty &&
       bereiche.isEmpty &&
@@ -2149,10 +2166,10 @@ Future<(String, bool)> _schreibenMitProbe(
     final (f, gesetzt) = await _formularFuerAenderungPruefen(moodle, a);
     final geschrieben = <String, String>{};
     for (final k in a.zuSchreiben) {
-      geschrieben[k] = await feldSetzen(moodle, f, k, a.lokal[k]!, a.quelle, {
+      geschrieben[k] = await feldSetzen(moodle, f, k, a.lokal[k]!, {
         ...a.neu,
         ...a.geaendert,
-      });
+      }, dateien: a.dateien);
     }
     for (final b in a.bereiche) {
       await bereichSetzen(moodle, f, b);
@@ -2270,11 +2287,20 @@ Future<(String, bool)> _inhaltUebergebenMitErgebnis(
     await File(p.join(g.ordner, '${e.key}.html'))
         .writeAsString(e.value, encoding: utf8);
   }
-  final a = await _vorbereiten(
-    moodle,
-    ordner: g.ordner,
-    arbeitsordner: arbeitsordner,
-  );
+  final Aenderung? a;
+  try {
+    a = await _vorbereiten(
+      moodle,
+      ordner: g.ordner,
+      arbeitsordner: arbeitsordner,
+    );
+  } on MoodleFehler catch (x) {
+    // Das Objekt steht schon mit Platzhalter im Kurs: Der Fehler (auch eine
+    // abgelehnte Codewarnung) darf das nicht verschweigen.
+    throw MoodleFehler('${x.meldung}\n$angelegt\nMIT PLATZHALTER: Der Inhalt ist nicht gespeichert; das Objekt '
+        'steht weiter mit Platzhalter im Kurs. Die Lehrkraft fragen, ob es gelöscht werden soll; nicht '
+        'ungefragt löschen.');
+  }
   if (a == null) return ('$angelegt\nDer Inhalt steht schon so in Moodle.', true);
   final (text, ok) = await _uebergeben(
     moodle,
@@ -2663,10 +2689,10 @@ Schreibauftrag<Aenderung> _aenderungAuftrag(
     final f = aktuellesFormular()!;
     final neuGeschrieben = <String, String>{};
     for (final k in a.zuSchreiben) {
-      neuGeschrieben[k] = await feldSetzen(moodle, f, k, a.lokal[k]!, a.quelle, {
+      neuGeschrieben[k] = await feldSetzen(moodle, f, k, a.lokal[k]!, {
         ...a.neu,
         ...a.geaendert,
-      });
+      }, dateien: a.dateien);
     }
     for (final b in a.bereiche) {
       await bereichSetzen(moodle, f, b);
@@ -2801,10 +2827,31 @@ Future<(String, bool)> aendernMitErgebnis(
   Aenderung? geplant;
   String? ersterAbdruck;
   var nachFreigabe = false;
+  var ersteLesungGeschehen = false;
   Formular? formular;
   List<Gesetzt> gesetzt = const [];
 
   try {
+    // Vorbereiten und Abdruck unter der Sperre des Ordners (wie bei
+    // aendernMehrere); die Codewarnung, die sammeln erst danach stellt, läuft
+    // ohne Sperre und nach dem Abdruck: Ändert sich der Ordner, während sie
+    // offen ist, zeigt das der Abdruck beim ersten Lesen unter der Sperre.
+    // Ohne Codeausnahme bricht codeSchranke weiter sofort ab.
+    // Ein offener Vorgang (E37) antwortet schreibvorgang selbst, ohne Lesen.
+    if (!Schreibdatensatz(moodle, ziel).offen) {
+      await Codeausnahme.sammeln(() => ordnerSperre(schluessel, () async {
+        final a = await _vorbereiten(
+          moodle,
+          ordner: ordner,
+          arbeitsordner: arbeitsordner,
+          einstellungen: einstellungen,
+          neuSpeichern: neuSpeichern,
+        );
+        if (a == null) throw const _KeineAenderung();
+        geplant = a;
+        ersterAbdruck = await _ordnerAbdruck(a.quelle);
+      }));
+    }
     final ergebnis = await schreibvorgang<Aenderung>(
       moodle,
       freigaben,
@@ -2813,27 +2860,25 @@ Future<(String, bool)> aendernMitErgebnis(
         ziel: ziel,
         schluessel: schluessel,
         arbeitsordner: arbeitsordner,
-        // Zweiter Aufruf unter der Sperre prüft den lokalen Ordnerabdruck und
-        // das frische Moodle-Formular über _formularFuerAenderungPruefen.
+        // Der erste Aufruf (unter der Sperre) prüft den Ordnerabdruck gegen den
+        // vor der Codewarnung; der zweite nach der Freigabe zusätzlich das
+        // frische Moodle-Formular über _formularFuerAenderungPruefen.
         lesen: () async {
-          if (geplant == null) {
-            final a = await _vorbereiten(
-              moodle,
-              ordner: ordner,
-              arbeitsordner: arbeitsordner,
-              einstellungen: einstellungen,
-              neuSpeichern: neuSpeichern,
-            );
-            if (a == null) throw const _KeineAenderung();
-            geplant = a;
-            ersterAbdruck = await _ordnerAbdruck(a.quelle);
-            return a;
+          // Übersprungen, weil ein Vorgang offen war, der inzwischen geendet hat:
+          // nichts vorbereitet, also nichts schreiben.
+          final a = geplant;
+          if (a == null) {
+            throw MoodleFehler('Ein offener Schreibvorgang für ${ziel.adresse} hat sich während des Aufrufs '
+                'geklärt. Nichts geschrieben; aendern noch einmal aufrufen.');
           }
-          nachFreigabe = true;
-          final a = geplant!;
           if (await _ordnerAbdruck(a.quelle) != ersterAbdruck) {
             throw _OrdnerGeaendert(a.ordner);
           }
+          if (!ersteLesungGeschehen) {
+            ersteLesungGeschehen = true;
+            return a;
+          }
+          nachFreigabe = true;
           final (f, g) = await _formularFuerAenderungPruefen(moodle, a);
           formular = f;
           gesetzt = g;

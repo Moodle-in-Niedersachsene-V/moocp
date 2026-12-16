@@ -52,11 +52,54 @@ void main() {
     expect(gesehen, isNull, reason: 'ohne Flag legt die Hülle nie eine Codeausnahme in die Zone');
   });
 
-  test('eine zu kurze Begründung: Fehlerantwort, das Werkzeug läuft nicht', () async {
-    final r = await rufen('mit', {'code_ausnahme': 'ok'});
-    expect(r.isError, isTrue);
-    expect(text(r), contains('mindestens $begruendungMindestens Zeichen'));
+  test('eine leere oder zu lange Begründung: Fehlerantwort, das Werkzeug läuft nicht; eine kurze genügt', () async {
+    final leer = await rufen('mit', {'code_ausnahme': ' \n\t '});
+    expect(leer.isError, isTrue);
+    expect(text(leer), contains('Die Begründung fehlt'));
+    final lang = await rufen('mit', {'code_ausnahme': 'x' * (begruendungHoechstens + 1)});
+    expect(lang.isError, isTrue);
+    expect(text(lang), contains('höchstens $begruendungHoechstens Zeichen'));
     expect(gelaufen, 0);
+    final kurz = await rufen('mit', {'code_ausnahme': 'x'});
+    expect(kurz.isError, isNot(true));
+    expect(gesehen?.begruendung, 'x');
+    expect(gelaufen, 1);
+  });
+
+  test('ohne Weg zur KI: die Freigabe des Plugins nennt die Codeausnahme in einer eigenen Zeile', () async {
+    final antwort = aufrufe.direktAufrufen(
+      server,
+      'mit',
+      {'code_ausnahme': _grund},
+      abbruch: Completer<void>().future,
+      aufrufer: 'plugin',
+      ohneWegZurKi: true,
+    )!;
+    while (freigaben.aktuell == null) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    final punkte = freigaben.aktuell!.punkte;
+    expect(punkte.where((p) => p.startsWith('code_ausnahme')), isEmpty);
+    expect(punkte.any((p) => p.startsWith('Codeausnahme angefordert (Begründung des Plugins, ungeprüft: „$_grund“)')), isTrue);
+    freigaben.entscheiden(false);
+    expect((await antwort).isError, isTrue);
+    expect(gelaufen, 0);
+  });
+
+  test('der Hinweis auf code_ausnahme steht nur bei Werkzeugen, die den Parameter anbieten', () async {
+    for (final (name, flag) in [('sperre_mit', true), ('sperre_ohne', false)]) {
+      aufrufe.registrieren(server, name, titel: name, beschreibung: name, codeAusnahme: flag, ausfuehren: (_) async {
+        await codeSchranke(const [CodeBefund(CodeRegel.codeImText, 'a.html: <script>')], (b) => 'gesperrt');
+        return 'geschrieben';
+      });
+    }
+    final mit = await rufen('sperre_mit', {});
+    expect(mit.isError, isTrue);
+    expect(text(mit), contains(codeAusnahmeHinweis));
+    final ohne = await rufen('sperre_ohne', {});
+    expect(ohne.isError, isTrue);
+    expect(text(ohne), contains('gesperrt'));
+    expect(text(ohne), isNot(contains('code_ausnahme')));
   });
 
   test('mit gültiger Begründung findet das Werkzeug die Codeausnahme; ohne Parameter null', () async {

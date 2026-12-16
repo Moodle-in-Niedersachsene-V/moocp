@@ -10,7 +10,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/codewarnung.dart' show Codewarnung;
-import 'package:moocp/moodle/codeausnahme.dart' show CodewarnungAusgang;
+import 'package:moocp/moodle/codeausnahme.dart' show CodewarnungAusgang, begruendungHoechstens;
 import 'package:moocp/einstellungen.dart';
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/mcp/mcp_dienst.dart';
@@ -374,11 +374,24 @@ void main() {
       expect(a.kontext.gefragt, hasLength(1));
     });
 
-    test('eine zu kurze Begründung ist 400, ohne Dialog', () async {
+    test('eine leere Begründung ist 400, ohne Dialog; eine kurze genügt', () async {
       final a = aufruf();
-      final f = await freigabe(a.token, {...code, 'code_ausnahme': 'ok'});
+      final f = await freigabe(a.token, {...code, 'code_ausnahme': '  '});
       expect(f.status, 400);
       expect(a.kontext.codeGefragt, isEmpty);
+      final b = aufruf();
+      b.kontext.codeAusgang = CodewarnungAusgang.erteilt;
+      final g = await freigabe(b.token, {...code, 'code_ausnahme': 'x'});
+      expect(g.json['ausgang'], 'freigegeben');
+    });
+
+    test('eine ungültige Begründung ist auch ohne Code im Formular 400', () async {
+      final a = aufruf();
+      final ohneCode = anfrage('/mod/beispiel/speichern.php?id=7');
+      expect((await freigabe(a.token, {...ohneCode, 'code_ausnahme': '  '})).status, 400);
+      expect((await freigabe(a.token, {...ohneCode, 'code_ausnahme': 'x' * (begruendungHoechstens + 1)})).status, 400);
+      expect((await freigabe(a.token, {...ohneCode, 'code_ausnahme': 5})).status, 400);
+      expect(a.kontext.gefragt, isEmpty);
     });
 
     test('ohne Code geschieht alles wie bisher, auch mit code_ausnahme: keine Codewarnung', () async {

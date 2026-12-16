@@ -84,7 +84,7 @@ void main() {
   test('ohne Codeausnahme: abgelehnt, mit Hinweis, ohne Inhalt, ohne Zugriff auf Moodle', () async {
     final f = _Freigaben(Protokoll(), true);
     await expectLater(
-      aufruf(f),
+      Codeausnahme.angeboten(() => aufruf(f)),
       throwsA(isA<MoodleFehler>().having((e) => e.meldung, 'meldung', allOf(
         contains('Archiv abgelehnt, nichts hochgeladen: Das Archiv enthält Code'),
         contains('activities/page_7/page.xml: Code im Text (1 Stelle)'),

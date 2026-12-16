@@ -244,7 +244,7 @@ Future<String> buchkapitelAnlegen(MoodleZugang moodle, Freigaben freigaben,
   Future<Formular> fuellen(Map<String, String> felder) async {
     final f = await formularHolen(moodle, '/mod/book/edit.php?cmid=$cmid&pagenum=${ausgang.pagenum}');
     geschrieben = await formularFuellen(moodle, f,
-        quelle: quelle, felder: felder, bereiche: inhalt.bereiche, name: titel, was: 'einem Buchkapitel');
+        felder: felder, dateien: inhalt.dateien, bereiche: inhalt.bereiche, name: titel, was: 'einem Buchkapitel');
     // Ob Unterkapitel, entscheidet das Feld subchapter -- nicht die Adresse.
     f.felder
       ..removeWhere((x) => x.key == 'subchapter')

@@ -264,7 +264,7 @@
               "type": "boolean"
             },
             "code_ausnahme": {
-              "description": "Nur wenn die Lehrkraft es ausdrücklich will: Begründung (20 bis 500 Zeichen), warum hier eine Regel für Code und Elemente (E22) für genau diesen Vorgang nicht gelten soll, etwa „Element braucht Vollbild für den Schaltungseditor“. Dann fragt die App die Lehrkraft in einer roten Codewarnung, auf jeder Freigabestufe; ohne ihr Ja wird nichts geschrieben. Ohne Verstoß hat der Parameter keine Wirkung. Nie als Ausweg nach einer Fehlermeldung.",
+              "description": "Nur wenn die Lehrkraft es ausdrücklich will: Begründung (höchstens 500 Zeichen), warum hier eine Regel für Code und Elemente (E22) für genau diesen Vorgang nicht gelten soll, etwa „Element braucht Vollbild für den Schaltungseditor“. Dann fragt die App die Lehrkraft in einer roten Codewarnung, auf jeder Freigabestufe; ohne ihr Ja wird nichts geschrieben. Ohne Verstoß fragt die App nicht; eine leere oder zu lange Begründung lehnt sie trotzdem ab. Nie als Ausweg nach einer Fehlermeldung.",
               "type": "string"
             }
           },
@@ -327,7 +327,7 @@
               }
             },
             "code_ausnahme": {
-              "description": "Nur wenn die Lehrkraft es ausdrücklich will: Begründung (20 bis 500 Zeichen), warum hier eine Regel für Code und Elemente (E22) für genau diesen Vorgang nicht gelten soll, etwa „Element braucht Vollbild für den Schaltungseditor“. Dann fragt die App die Lehrkraft in einer roten Codewarnung, auf jeder Freigabestufe; ohne ihr Ja wird nichts geschrieben. Ohne Verstoß hat der Parameter keine Wirkung. Nie als Ausweg nach einer Fehlermeldung.",
+              "description": "Nur wenn die Lehrkraft es ausdrücklich will: Begründung (höchstens 500 Zeichen), warum hier eine Regel für Code und Elemente (E22) für genau diesen Vorgang nicht gelten soll, etwa „Element braucht Vollbild für den Schaltungseditor“. Dann fragt die App die Lehrkraft in einer roten Codewarnung, auf jeder Freigabestufe; ohne ihr Ja wird nichts geschrieben. Ohne Verstoß fragt die App nicht; eine leere oder zu lange Begründung lehnt sie trotzdem ab. Nie als Ausweg nach einer Fehlermeldung.",
               "type": "string"
             }
           },
@@ -468,7 +468,7 @@
               "type": "integer"
             },
             "code_ausnahme": {
-              "description": "Nur wenn die Lehrkraft es ausdrücklich will: Begründung (20 bis 500 Zeichen), warum hier eine Regel für Code und Elemente (E22) für genau diesen Vorgang nicht gelten soll, etwa „Element braucht Vollbild für den Schaltungseditor“. Dann fragt die App die Lehrkraft in einer roten Codewarnung, auf jeder Freigabestufe; ohne ihr Ja wird nichts geschrieben. Ohne Verstoß hat der Parameter keine Wirkung. Nie als Ausweg nach einer Fehlermeldung.",
+              "description": "Nur wenn die Lehrkraft es ausdrücklich will: Begründung (höchstens 500 Zeichen), warum hier eine Regel für Code und Elemente (E22) für genau diesen Vorgang nicht gelten soll, etwa „Element braucht Vollbild für den Schaltungseditor“. Dann fragt die App die Lehrkraft in einer roten Codewarnung, auf jeder Freigabestufe; ohne ihr Ja wird nichts geschrieben. Ohne Verstoß fragt die App nicht; eine leere oder zu lange Begründung lehnt sie trotzdem ab. Nie als Ausweg nach einer Fehlermeldung.",
               "type": "string"
             }
           },
@@ -522,7 +522,7 @@
               "additionalProperties": true
             },
             "code_ausnahme": {
-              "description": "Nur wenn die Lehrkraft es ausdrücklich will: Begründung (20 bis 500 Zeichen), warum hier eine Regel für Code und Elemente (E22) für genau diesen Vorgang nicht gelten soll, etwa „Element braucht Vollbild für den Schaltungseditor“. Dann fragt die App die Lehrkraft in einer roten Codewarnung, auf jeder Freigabestufe; ohne ihr Ja wird nichts geschrieben. Ohne Verstoß hat der Parameter keine Wirkung. Nie als Ausweg nach einer Fehlermeldung.",
+              "description": "Nur wenn die Lehrkraft es ausdrücklich will: Begründung (höchstens 500 Zeichen), warum hier eine Regel für Code und Elemente (E22) für genau diesen Vorgang nicht gelten soll, etwa „Element braucht Vollbild für den Schaltungseditor“. Dann fragt die App die Lehrkraft in einer roten Codewarnung, auf jeder Freigabestufe; ohne ihr Ja wird nichts geschrieben. Ohne Verstoß fragt die App nicht; eine leere oder zu lange Begründung lehnt sie trotzdem ab. Nie als Ausweg nach einer Fehlermeldung.",
               "type": "string"
             }
           },
@@ -887,7 +887,7 @@
               "type": "integer"
             },
             "code_ausnahme": {
-              "description": "Nur wenn die Lehrkraft es ausdrücklich will: Begründung (20 bis 500 Zeichen), warum hier eine Regel für Code und Elemente (E22) für genau diesen Vorgang nicht gelten soll, etwa „Element braucht Vollbild für den Schaltungseditor“. Dann fragt die App die Lehrkraft in einer roten Codewarnung, auf jeder Freigabestufe; ohne ihr Ja wird nichts geschrieben. Ohne Verstoß hat der Parameter keine Wirkung. Nie als Ausweg nach einer Fehlermeldung.",
+              "description": "Nur wenn die Lehrkraft es ausdrücklich will: Begründung (höchstens 500 Zeichen), warum hier eine Regel für Code und Elemente (E22) für genau diesen Vorgang nicht gelten soll, etwa „Element braucht Vollbild für den Schaltungseditor“. Dann fragt die App die Lehrkraft in einer roten Codewarnung, auf jeder Freigabestufe; ohne ihr Ja wird nichts geschrieben. Ohne Verstoß fragt die App nicht; eine leere oder zu lange Begründung lehnt sie trotzdem ab. Nie als Ausweg nach einer Fehlermeldung.",
               "type": "string"
             }
           },
@@ -1171,7 +1171,7 @@
               "type": "string"
             },
             "code_ausnahme": {
-              "description": "Nur wenn die Lehrkraft es ausdrücklich will: Begründung (20 bis 500 Zeichen), warum hier eine Regel für Code und Elemente (E22) für genau diesen Vorgang nicht gelten soll, etwa „Element braucht Vollbild für den Schaltungseditor“. Dann fragt die App die Lehrkraft in einer roten Codewarnung, auf jeder Freigabestufe; ohne ihr Ja wird nichts geschrieben. Ohne Verstoß hat der Parameter keine Wirkung. Nie als Ausweg nach einer Fehlermeldung.",
+              "description": "Nur wenn die Lehrkraft es ausdrücklich will: Begründung (höchstens 500 Zeichen), warum hier eine Regel für Code und Elemente (E22) für genau diesen Vorgang nicht gelten soll, etwa „Element braucht Vollbild für den Schaltungseditor“. Dann fragt die App die Lehrkraft in einer roten Codewarnung, auf jeder Freigabestufe; ohne ihr Ja wird nichts geschrieben. Ohne Verstoß fragt die App nicht; eine leere oder zu lange Begründung lehnt sie trotzdem ab. Nie als Ausweg nach einer Fehlermeldung.",
               "type": "string"
             }
           },
@@ -1243,7 +1243,7 @@
               "type": "string"
             },
             "code_ausnahme": {
-              "description": "Nur wenn die Lehrkraft es ausdrücklich will: Begründung (20 bis 500 Zeichen), warum hier eine Regel für Code und Elemente (E22) für genau diesen Vorgang nicht gelten soll, etwa „Element braucht Vollbild für den Schaltungseditor“. Dann fragt die App die Lehrkraft in einer roten Codewarnung, auf jeder Freigabestufe; ohne ihr Ja wird nichts geschrieben. Ohne Verstoß hat der Parameter keine Wirkung. Nie als Ausweg nach einer Fehlermeldung.",
+              "description": "Nur wenn die Lehrkraft es ausdrücklich will: Begründung (höchstens 500 Zeichen), warum hier eine Regel für Code und Elemente (E22) für genau diesen Vorgang nicht gelten soll, etwa „Element braucht Vollbild für den Schaltungseditor“. Dann fragt die App die Lehrkraft in einer roten Codewarnung, auf jeder Freigabestufe; ohne ihr Ja wird nichts geschrieben. Ohne Verstoß fragt die App nicht; eine leere oder zu lange Begründung lehnt sie trotzdem ab. Nie als Ausweg nach einer Fehlermeldung.",
               "type": "string"
             }
           },
@@ -1530,7 +1530,7 @@
               "type": "string"
             },
             "code_ausnahme": {
-              "description": "Nur wenn die Lehrkraft es ausdrücklich will: Begründung (20 bis 500 Zeichen), warum hier eine Regel für Code und Elemente (E22) für genau diesen Vorgang nicht gelten soll, etwa „Element braucht Vollbild für den Schaltungseditor“. Dann fragt die App die Lehrkraft in einer roten Codewarnung, auf jeder Freigabestufe; ohne ihr Ja wird nichts geschrieben. Ohne Verstoß hat der Parameter keine Wirkung. Nie als Ausweg nach einer Fehlermeldung.",
+              "description": "Nur wenn die Lehrkraft es ausdrücklich will: Begründung (höchstens 500 Zeichen), warum hier eine Regel für Code und Elemente (E22) für genau diesen Vorgang nicht gelten soll, etwa „Element braucht Vollbild für den Schaltungseditor“. Dann fragt die App die Lehrkraft in einer roten Codewarnung, auf jeder Freigabestufe; ohne ihr Ja wird nichts geschrieben. Ohne Verstoß fragt die App nicht; eine leere oder zu lange Begründung lehnt sie trotzdem ab. Nie als Ausweg nach einer Fehlermeldung.",
               "type": "string"
             }
           },
@@ -1574,7 +1574,7 @@
               "type": "integer"
             },
             "code_ausnahme": {
-              "description": "Nur wenn die Lehrkraft es ausdrücklich will: Begründung (20 bis 500 Zeichen), warum hier eine Regel für Code und Elemente (E22) für genau diesen Vorgang nicht gelten soll, etwa „Element braucht Vollbild für den Schaltungseditor“. Dann fragt die App die Lehrkraft in einer roten Codewarnung, auf jeder Freigabestufe; ohne ihr Ja wird nichts geschrieben. Ohne Verstoß hat der Parameter keine Wirkung. Nie als Ausweg nach einer Fehlermeldung.",
+              "description": "Nur wenn die Lehrkraft es ausdrücklich will: Begründung (höchstens 500 Zeichen), warum hier eine Regel für Code und Elemente (E22) für genau diesen Vorgang nicht gelten soll, etwa „Element braucht Vollbild für den Schaltungseditor“. Dann fragt die App die Lehrkraft in einer roten Codewarnung, auf jeder Freigabestufe; ohne ihr Ja wird nichts geschrieben. Ohne Verstoß fragt die App nicht; eine leere oder zu lange Begründung lehnt sie trotzdem ab. Nie als Ausweg nach einer Fehlermeldung.",
               "type": "string"
             }
           },
@@ -1917,7 +1917,7 @@
               "type": "boolean"
             },
             "code_ausnahme": {
-              "description": "Nur wenn die Lehrkraft es ausdrücklich will: Begründung (20 bis 500 Zeichen), warum hier eine Regel für Code und Elemente (E22) für genau diesen Vorgang nicht gelten soll, etwa „Element braucht Vollbild für den Schaltungseditor“. Dann fragt die App die Lehrkraft in einer roten Codewarnung, auf jeder Freigabestufe; ohne ihr Ja wird nichts geschrieben. Ohne Verstoß hat der Parameter keine Wirkung. Nie als Ausweg nach einer Fehlermeldung.",
+              "description": "Nur wenn die Lehrkraft es ausdrücklich will: Begründung (höchstens 500 Zeichen), warum hier eine Regel für Code und Elemente (E22) für genau diesen Vorgang nicht gelten soll, etwa „Element braucht Vollbild für den Schaltungseditor“. Dann fragt die App die Lehrkraft in einer roten Codewarnung, auf jeder Freigabestufe; ohne ihr Ja wird nichts geschrieben. Ohne Verstoß fragt die App nicht; eine leere oder zu lange Begründung lehnt sie trotzdem ab. Nie als Ausweg nach einer Fehlermeldung.",
               "type": "string"
             }
           },
@@ -2451,7 +2451,7 @@
               "type": "string"
             },
             "code_ausnahme": {
-              "description": "Nur wenn die Lehrkraft es ausdrücklich will: Begründung (20 bis 500 Zeichen), warum hier eine Regel für Code und Elemente (E22) für genau diesen Vorgang nicht gelten soll, etwa „Element braucht Vollbild für den Schaltungseditor“. Dann fragt die App die Lehrkraft in einer roten Codewarnung, auf jeder Freigabestufe; ohne ihr Ja wird nichts geschrieben. Ohne Verstoß hat der Parameter keine Wirkung. Nie als Ausweg nach einer Fehlermeldung.",
+              "description": "Nur wenn die Lehrkraft es ausdrücklich will: Begründung (höchstens 500 Zeichen), warum hier eine Regel für Code und Elemente (E22) für genau diesen Vorgang nicht gelten soll, etwa „Element braucht Vollbild für den Schaltungseditor“. Dann fragt die App die Lehrkraft in einer roten Codewarnung, auf jeder Freigabestufe; ohne ihr Ja wird nichts geschrieben. Ohne Verstoß fragt die App nicht; eine leere oder zu lange Begründung lehnt sie trotzdem ab. Nie als Ausweg nach einer Fehlermeldung.",
               "type": "string"
             }
           },

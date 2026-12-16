@@ -240,7 +240,12 @@ class WerkzeugAufrufe {
             abbruch,
             () async {
               if (ohneWegZurKi && !nurLesen) await _freigabeOhneWegZurKi(name, args);
-              Future<String> laufen() => this.ausfuehren(name, args, () => ausfuehren(args, abbruch));
+              Future<String> laufen() {
+                Future<String> lauf() => this.ausfuehren(name, args, () => ausfuehren(args, abbruch));
+                // Nur Werkzeuge mit dem Parameter bekommen den Hinweis darauf.
+                return codeAusnahme ? Codeausnahme.angeboten(lauf) : lauf();
+              }
+
               if (begruendung == null) return laufen();
               return Codeausnahme.mit(begruendung, name, freigaben, (a) {
                 ausnahme = a;
@@ -324,7 +329,12 @@ class WerkzeugAufrufe {
         titel: 'Plugin möchte etwas ändern',
         punkte: [
           'Werkzeug: $name',
-          for (final MapEntry(:key, :value) in args.entries) '$key: ${wert(value)}',
+          for (final MapEntry(:key, :value) in args.entries)
+            if (key == 'code_ausnahme')
+              'Codeausnahme angefordert (Begründung des Plugins, ungeprüft: „${wert(value)}“). '
+                  'Findet die App Code, den sie sonst sperrt, fragt sie danach in einer roten Codewarnung.'
+            else
+              '$key: ${wert(value)}',
           'Dieses Plugin darf Seiten lesen, die die KI nicht sehen soll. Was Sie freigeben, kann die KI später lesen.',
         ],
         vergleich: const [],

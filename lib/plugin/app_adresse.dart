@@ -1583,22 +1583,26 @@ class AppAdresse {
       {for (final (i, f) in felder.indexed) '$i': f.value},
       ort: (k) => 'Feld ${felder[int.parse(k)].key}',
     );
+    // Ist code_ausnahme gesetzt, wird die Begründung vorab geprüft, wie bei den
+    // Werkzeugen, auch wenn sie ohne Befund nichts bewirkt.
     String? begruendung;
-    if (code.befunde.isNotEmpty) {
-      if (daten['code_ausnahme'] == null) {
-        a._protokollzeile(plugin, aufruf.kontext.protokoll, 'Schreiben über eine Zusatzadresse abgewiesen (Code in den Formularfeldern)');
-        return _fehler(
-          HttpStatus.forbidden,
-          'Abgelehnt, nichts gesendet: Code ohne Abschottung in den Formularfeldern.\n'
-          '${codeMeldung(code.befunde)}\n$codeAusnahmeHinweis\n'
-          'Eine Codeausnahme fordert ein Plugin mit dem Feld code_ausnahme (Begründung) in dieser Anfrage an.',
-        );
-      }
+    if (daten['code_ausnahme'] != null) {
       try {
         begruendung = begruendungAus(daten['code_ausnahme']);
       } on MoodleFehler catch (x) {
         return _fehler(HttpStatus.badRequest, x.meldung);
       }
+    }
+    if (code.befunde.isEmpty) {
+      begruendung = null;
+    } else if (begruendung == null) {
+      a._protokollzeile(plugin, aufruf.kontext.protokoll, 'Schreiben über eine Zusatzadresse abgewiesen (Code in den Formularfeldern)');
+      return _fehler(
+        HttpStatus.forbidden,
+        'Abgelehnt, nichts gesendet: Code ohne Abschottung in den Formularfeldern.\n'
+        '${codeMeldung(code.befunde)}\n$codeAusnahmeHinweis\n'
+        'Eine Codeausnahme fordert ein Plugin mit dem Feld code_ausnahme (Begründung) in dieser Anfrage an.',
+      );
     }
     return _einzeln(a, plugin, aufruf, () async {
       var codeausnahme = false;

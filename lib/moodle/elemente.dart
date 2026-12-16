@@ -341,9 +341,9 @@ List<String> rahmenRisiken(String markup) {
     if (sandbox == null) {
       aus.add('Ohne sandbox ist das Element gar nicht abgeschottet: Es läuft mit der Moodle-Sitzung jedes Betrachters.');
     } else {
-      final rechte = sandbox.trim().split(RegExp(r'\s+')).where((t) => t.isNotEmpty).toSet();
+      final rechte = sandbox.trim().split(RegExp(r'\s+')).where((t) => t.isNotEmpty).map((t) => t.toLowerCase()).toSet();
       for (final t in rechte) {
-        final satz = switch (t.toLowerCase()) {
+        final satz = switch (t) {
           'allow-scripts' => null,
           'allow-same-origin' => 'allow-same-origin hebt zusammen mit allow-scripts die Abschottung ganz auf: Das '
               'Element läuft mit der Moodle-Sitzung jedes Betrachters und kann mit deren Rechten lesen und senden.',
@@ -402,6 +402,7 @@ List<String> rahmenRisiken(String markup) {
   Map<String, String> alt = const {},
   Feldart feldart = Feldart.kursinhalt,
   String Function(String schluessel)? ort,
+  String ordner = '',
 }) {
   final befunde = <CodeBefund>[];
   final fehler = <String>[];
@@ -409,7 +410,7 @@ List<String> rahmenRisiken(String markup) {
     final wo = ort == null ? '${e.key}.html' : ort(e.key);
     final vorher = alt[e.key] ?? '';
     for (final s in _dazu(skriptstellen(e.value), skriptstellen(vorher))) {
-      befunde.add(CodeBefund(CodeRegel.codeImText, '$wo: ${kurz(s, 80)}',
+      befunde.add(CodeBefund(CodeRegel.codeImText, '$wo: ${kurz(s, 80)}', ordner: ordner,
           eigeneRisiken: feldart == Feldart.frage ? [CodeRegel.codeImText.risiko, _frageRisiko] : const []));
     }
     final rahmen = elementRahmen(e.value);
@@ -424,7 +425,8 @@ List<String> rahmenRisiken(String markup) {
       final neu = _dazu([for (final r in rahmen) r.markup], [for (final r in altRahmen) r.markup]);
       for (final r in rahmen) {
         if (neu.remove(r.markup)) {
-          befunde.add(CodeBefund(CodeRegel.elementInFrage, '$wo: Element ${r.datei} -- in Fragen nicht vorgesehen'));
+          befunde.add(CodeBefund(CodeRegel.elementInFrage, '$wo: Element ${r.datei} -- in Fragen nicht vorgesehen',
+              ordner: ordner));
         }
       }
     }
@@ -435,6 +437,7 @@ List<String> rahmenRisiken(String markup) {
         CodeRegel.rahmen,
         '$wo: Rahmen nicht abgeschottet (nur sandbox="allow-scripts", ohne allow und allowfullscreen): ${kurz(m, 80)}',
         eigeneRisiken: rahmenRisiken(m),
+        ordner: ordner,
       ));
     }
   }
@@ -533,7 +536,7 @@ List<CodeBefund> elementeVorbereiten(String quelle, Map<String, String> felder, 
       continue;
     }
     for (final x in elementFehler(text)) {
-      befunde.add(CodeBefund(CodeRegel.elementinhalt, '$ordner/$n: $x'));
+      befunde.add(CodeBefund(CodeRegel.elementinhalt, '$ordner/$n: $x', ordner: ordner));
     }
     try {
       final neu = mitKopf(text, kopf);
@@ -579,7 +582,48 @@ List<String> codeInDatei(String name, List<int> bytes) => [
 /// [dateien]: Pfad für die Meldung (Ordner/dateien/…, Ordner/bereiche/…) -> Inhalt; ohne die
 /// Elemente, die [elementeVorbereiten] schon geprüft und mit dem Kopf versehen
 /// hat.
-List<CodeBefund> dateienBefunde(Map<String, List<int>> dateien) => [
+List<CodeBefund> dateienBefunde(Map<String, List<int>> dateien, {String ordner = ''}) => [
       for (final e in dateien.entries)
-        for (final s in codeInDatei(e.key, e.value)) CodeBefund(CodeRegel.dokumentdatei, '${e.key}: ${kurz(s, 80)}')
+        for (final s in codeInDatei(e.key, e.value))
+          CodeBefund(CodeRegel.dokumentdatei, '${e.key}: ${kurz(s, 80)}', ordner: ordner)
     ];
+
+/// Befunde für Elementdateien, die neu oder geändert sind ([zuPruefen]: Namen)
+/// und hinter einem Rahmen liegen, der sie nicht abschottet -- oder in einer
+/// Frage hinter jedem Rahmen. [codeImTextBefunde] meldet nur Rahmen, die gegen
+/// [alt] neu sind; stand der Rahmen schon in Moodle (etwa per früherer
+/// Codeausnahme), liefe eine geänderte Datei dahinter sonst ungeprüft. Ein
+/// Rahmen, den [codeImTextBefunde] schon meldet, wird hier nicht doppelt
+/// gemeldet. [felder]/[alt]: Feldname -> HTML, wie dort.
+List<CodeBefund> elementDateiRahmenBefunde(
+  Map<String, String> felder,
+  Set<String> zuPruefen, {
+  Map<String, String> alt = const {},
+  bool frage = false,
+  required String ordner,
+}) {
+  final befunde = <CodeBefund>[];
+  final gemeldet = <String>{};
+  for (final e in felder.entries) {
+    final rahmen = elementRahmen(e.value);
+    final altRahmen = elementRahmen(alt[e.key] ?? '');
+    // Neu gegen den Stand: schon von [codeImTextBefunde] gemeldet.
+    final neu = _dazu([for (final r in rahmen) r.markup], [for (final r in altRahmen) r.markup]);
+    for (final r in rahmen) {
+      final istNeu = neu.remove(r.markup);
+      if (!zuPruefen.contains(r.datei)) continue;
+      final offen = !r.abgeschottet;
+      if (!frage && !offen) continue;
+      if (istNeu) continue; // der neue Rahmen steht schon in den Befunden des Texts
+      if (!gemeldet.add(r.datei)) continue;
+      befunde.add(frage
+          ? CodeBefund(CodeRegel.elementInFrage,
+              '$ordner/dateien/${r.datei}: Element in einer Frage, Datei neu oder geändert -- in Fragen nicht vorgesehen',
+              ordner: ordner)
+          : CodeBefund(CodeRegel.rahmen,
+              '$ordner/dateien/${r.datei}: Datei hinter einem nicht abgeschotteten Rahmen neu oder geändert',
+              eigeneRisiken: rahmenRisiken(r.markup), ordner: ordner));
+    }
+  }
+  return befunde;
+}

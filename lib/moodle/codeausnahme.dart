@@ -26,19 +26,16 @@ import '../freigabe.dart';
 import '../protokoll.dart';
 import 'moodle_zugang.dart';
 
-/// So viele Zeichen muss eine Begründung mindestens haben: ein „ok“ reicht nicht.
-const begruendungMindestens = 20;
-
 /// So viele Zeichen höchstens; mehr schneidet die App nicht ab, sondern lehnt ab.
 const begruendungHoechstens = 500;
 
 /// Was das Schema über den Parameter `code_ausnahme` sagt.
 const codeAusnahmeBeschreibung =
-    'Nur wenn die Lehrkraft es ausdrücklich will: Begründung ($begruendungMindestens bis $begruendungHoechstens '
+    'Nur wenn die Lehrkraft es ausdrücklich will: Begründung (höchstens $begruendungHoechstens '
     'Zeichen), warum hier eine Regel für Code und Elemente (E22) für genau diesen Vorgang nicht gelten soll, etwa '
     '„Element braucht Vollbild für den Schaltungseditor“. Dann fragt die App die Lehrkraft in einer roten '
-    'Codewarnung, auf jeder Freigabestufe; ohne ihr Ja wird nichts geschrieben. Ohne Verstoß hat der Parameter keine '
-    'Wirkung. Nie als Ausweg nach einer Fehlermeldung.';
+    'Codewarnung, auf jeder Freigabestufe; ohne ihr Ja wird nichts geschrieben. Ohne Verstoß fragt die App nicht; '
+    'eine leere oder zu lange Begründung lehnt sie trotzdem ab. Nie als Ausweg nach einer Fehlermeldung.';
 
 /// Was eine Meldung über gesperrten Code am Ende sagt.
 const codeAusnahmeHinweis =
@@ -46,16 +43,15 @@ const codeAusnahmeHinweis =
     'diesem Fehler.';
 
 /// Die Begründung aus einem Argument: Text, Leerraum zusammengefasst,
-/// Steuerzeichen entfernt, mit [begruendungMindestens] bis
-/// [begruendungHoechstens] Zeichen. Wirft [MoodleFehler] mit dem Grund.
+/// Steuerzeichen entfernt, nicht leer und höchstens [begruendungHoechstens]
+/// Zeichen. Wirft [MoodleFehler] mit dem Grund.
 String begruendungAus(Object? wert) {
   if (wert is! String) throw MoodleFehler('code_ausnahme ist die Begründung als Text.');
   final t = wert.replaceAll(RegExp('[\\x00-\\x1f\\x7f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]'), ' ')
       .replaceAll(RegExp(r'\s+'), ' ')
       .trim();
-  if (t.length < begruendungMindestens) {
-    throw MoodleFehler('code_ausnahme: Die Begründung braucht mindestens $begruendungMindestens Zeichen. '
-        'Nichts geschrieben.');
+  if (t.isEmpty) {
+    throw MoodleFehler('code_ausnahme: Die Begründung fehlt. Nichts geschrieben.');
   }
   if (t.length > begruendungHoechstens) {
     throw MoodleFehler('code_ausnahme: Die Begründung hat höchstens $begruendungHoechstens Zeichen. '
@@ -142,6 +138,17 @@ class Codeausnahme {
   /// Die Codeausnahme des laufenden Aufrufs; null, wenn keine angefordert ist.
   static Codeausnahme? get imAufruf => Zone.current[_schluessel] as Codeausnahme?;
 
+  static const _angebotSchluessel = #codeausnahmeAngeboten;
+
+  /// Führt [f] aus und vermerkt in der Zone, dass das aufgerufene Werkzeug den
+  /// Parameter `code_ausnahme` anbietet, auch wenn er nicht gesetzt ist; nur
+  /// dann nennt [codeSchranke] ihn in der Abbruchmeldung.
+  static Future<T> angeboten<T>(Future<T> Function() f) =>
+      runZoned(f, zoneValues: {_angebotSchluessel: true});
+
+  /// Ob das Werkzeug des laufenden Aufrufs `code_ausnahme` anbietet.
+  static bool get wirdAngeboten => Zone.current[_angebotSchluessel] == true;
+
   /// Führt [f] aus und lässt [codeSchranke] darin Befunde nur vormerken, statt
   /// zu fragen; danach stellt es eine einzige Codewarnung mit allen
   /// vorgemerkten Befunden und bricht bei Ablehnung oder ohne Entscheidung ab.
@@ -158,8 +165,12 @@ class Codeausnahme {
     return r;
   }
 
-  static String _schluesselVon(List<CodeBefund> b) =>
-      ([for (final x in b) '${x.regel.name}\u0000${x.zeile}']..sort()).join('\u0001');
+  /// Der Schlüssel einer Befundliste: Regel und Zeile ohne den Ordner davor, damit
+  /// derselbe Befund in einem neu gelesenen Ordner (anderer Name) gleich zählt.
+  static String _schluesselVon(List<CodeBefund> b) => ([
+    for (final x in b)
+      '${x.regel.name}\u0000${x.ordner.isNotEmpty && x.zeile.startsWith('${x.ordner}/') ? x.zeile.substring(x.ordner.length + 1) : x.zeile}',
+  ]..sort()).join('\u0001');
 
   Future<void> _pruefen(List<CodeBefund> befunde, {required bool sicherung}) async {
     final s = _schluesselVon(befunde);
@@ -201,7 +212,10 @@ Future<void> codeSchranke(List<CodeBefund> befunde, String Function(List<CodeBef
     {bool sicherung = false}) async {
   if (befunde.isEmpty) return;
   final a = Codeausnahme.imAufruf;
-  if (a == null) throw MoodleFehler('${meldung(befunde)}\n$codeAusnahmeHinweis');
+  if (a == null) {
+    // Den Hinweis nur dort, wo der Parameter da ist (Hülle in werkzeug_aufrufe.dart).
+    throw MoodleFehler(Codeausnahme.wirdAngeboten ? '${meldung(befunde)}\n$codeAusnahmeHinweis' : meldung(befunde));
+  }
   final sammler = Zone.current[Codeausnahme._sammelSchluessel] as _Sammler?;
   if (sammler != null) {
     sammler.befunde.addAll(befunde);

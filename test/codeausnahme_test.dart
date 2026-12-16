@@ -33,11 +33,18 @@ List<Codewarnung> _antworten(Freigaben f, bool Function(int nr) antwort) {
 void main() {
   test('ohne Codeausnahme bricht codeSchranke mit der Meldung und dem Hinweis ab', () async {
     await expectLater(
-      codeSchranke(_befunde, _meldung),
+      Codeausnahme.angeboten(() => codeSchranke(_befunde, _meldung)),
       throwsA(isA<MoodleFehler>().having(
           (e) => e.meldung, 'meldung', allOf(startsWith('Abgebrochen: 2 Befunde.'), contains(codeAusnahmeHinweis)))),
     );
     await codeSchranke(const [], _meldung);
+  });
+
+  test('ohne angebotenen Parameter nennt die Meldung code_ausnahme nicht', () async {
+    await expectLater(
+      codeSchranke(_befunde, _meldung),
+      throwsA(isA<MoodleFehler>().having((e) => e.meldung, 'meldung', isNot(contains('code_ausnahme')))),
+    );
   });
 
   test('mit Codeausnahme fragt sie, und ein Ja lässt den Vorgang durch', () async {
@@ -150,6 +157,30 @@ void main() {
     });
   });
 
+  test('derselbe Befund in zwei Ordnern (neu gelesen, anderer Name): eine Frage im Aufruf', () async {
+    final f = Freigaben(Protokoll());
+    final gesehen = _antworten(f, (_) => true);
+    await Codeausnahme.mit(_begruendung, 'aktivitaet_anlegen', f, (_) async {
+      await codeSchranke(const [CodeBefund(CodeRegel.codeImText, 'cm-0/page.html: <script>x()</script>', ordner: 'cm-0')], _meldung);
+      await codeSchranke(const [CodeBefund(CodeRegel.codeImText, 'cm-101/page.html: <script>x()</script>', ordner: 'cm-101')], _meldung);
+      await expectLater(
+        codeSchranke(const [CodeBefund(CodeRegel.codeImText, 'cm-101/page.html: <script>y()</script>', ordner: 'cm-101')], _meldung),
+        completes,
+      );
+    });
+    expect(gesehen, hasLength(2), reason: 'der zweite Befund ist ein anderer Inhalt');
+  });
+
+  test('ohne Ordner in den Befunden bleiben verschiedene Zeilen verschieden', () async {
+    final f = Freigaben(Protokoll());
+    final gesehen = _antworten(f, (_) => true);
+    await Codeausnahme.mit(_begruendung, 'aendern', f, (_) async {
+      await codeSchranke(const [CodeBefund(CodeRegel.codeImText, 'cm-0/page.html: <script>x()</script>')], _meldung);
+      await codeSchranke(const [CodeBefund(CodeRegel.codeImText, 'cm-101/page.html: <script>x()</script>')], _meldung);
+    });
+    expect(gesehen, hasLength(2));
+  });
+
   group('sammeln', () {
     const mehr = [CodeBefund(CodeRegel.dokumentdatei, 'zweiter/x.html: <script>')];
 
@@ -193,10 +224,10 @@ void main() {
     test('ohne Codeausnahme bricht die erste Schranke sofort ab', () async {
       var weiter = false;
       await expectLater(
-        Codeausnahme.sammeln(() async {
+        Codeausnahme.angeboten(() => Codeausnahme.sammeln(() async {
           await codeSchranke(_befunde, _meldung);
           weiter = true;
-        }),
+        })),
         throwsA(isA<MoodleFehler>().having((e) => e.meldung, 'meldung', contains(codeAusnahmeHinweis))),
       );
       expect(weiter, isFalse);
@@ -216,8 +247,11 @@ void main() {
       expect(begruendungAus('  Das Element  braucht\n\tVollbild, sonst nichts.  '), 'Das Element braucht Vollbild, sonst nichts.');
     });
 
-    test('lehnt zu kurz, zu lang und Nicht-Text ab', () {
-      expect(() => begruendungAus('ok'), throwsA(isA<MoodleFehler>()));
+    test('lehnt leer, zu lang und Nicht-Text ab; ein Zeichen genügt', () {
+      expect(begruendungAus('x'), 'x');
+      expect(() => begruendungAus(' \n\t '), throwsA(isA<MoodleFehler>()));
+      expect(() => begruendungAus(''), throwsA(isA<MoodleFehler>()));
+      expect(begruendungAus('x' * begruendungHoechstens), hasLength(begruendungHoechstens));
       expect(() => begruendungAus('x' * (begruendungHoechstens + 1)), throwsA(isA<MoodleFehler>()));
       expect(() => begruendungAus(null), throwsA(isA<MoodleFehler>()));
       expect(() => begruendungAus(42), throwsA(isA<MoodleFehler>()));

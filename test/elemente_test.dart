@@ -203,6 +203,42 @@ void main() {
       expect(r('sandbox="allow-scripts"'), CodeRegel.rahmen.risiko);
     });
 
+    test('rahmenRisiken: Groß- und Kleinschreibung der Rechte ist gleich', () {
+      final r = rahmenRisiken('<iframe sandbox="ALLOW-SCRIPTS allow-downloads" src="x"></iframe>').join('\n');
+      expect(r, isNot(contains('Ohne allow-scripts')));
+      expect(r, contains('allow-downloads'));
+      expect(rahmenRisiken('<iframe sandbox="ALLOW-SAME-ORIGIN" src="x"></iframe>').join('\n'), contains('Ohne allow-scripts'));
+    });
+
+    group('elementDateiRahmenBefunde: Datei hinter einem Rahmen, der schon in Moodle stand', () {
+      const offen = '<iframe sandbox="allow-scripts allow-same-origin" src="@@PLUGINFILE@@/w.html"></iframe>';
+      const zu = '<iframe sandbox="allow-scripts" src="@@PLUGINFILE@@/w.html"></iframe>';
+
+      List<CodeBefund> befunde(String text, String alt, {bool frage = false, Set<String> geaendert = const {'w.html'}}) =>
+          elementDateiRahmenBefunde({'page': text}, geaendert, alt: {'page': alt}, frage: frage, ordner: 'cm-1');
+
+      test('geänderte Datei hinter einem offenen Rahmen: Befund rahmen mit den Rechten des Rahmens', () {
+        final b = befunde('<p>a</p>$offen', '<p>a</p>$offen').single;
+        expect(b.regel, CodeRegel.rahmen);
+        expect(b.zeile, 'cm-1/dateien/w.html: Datei hinter einem nicht abgeschotteten Rahmen neu oder geändert');
+        expect(b.ordner, 'cm-1');
+        expect(b.risiken.join(), contains('allow-same-origin'));
+      });
+
+      test('abgeschotteter Rahmen, ungeänderte Datei oder neuer Rahmen: kein zweiter Befund', () {
+        expect(befunde(zu, zu), isEmpty);
+        expect(befunde(offen, offen, geaendert: const {}), isEmpty);
+        expect(befunde('<p>neu</p>$offen', '<p>alt</p>'), isEmpty, reason: 'meldet schon codeImTextBefunde');
+        expect(codeImTextBefunde({'page': '<p>neu</p>$offen'}, alt: {'page': '<p>alt</p>'}).befunde.single.regel, CodeRegel.rahmen);
+      });
+
+      test('in einer Frage: geänderte Datei hinter jedem Rahmen ist ein Befund elementInFrage', () {
+        expect(befunde(zu, zu, frage: true).single.regel, CodeRegel.elementInFrage);
+        expect(befunde(offen, offen, frage: true).single.regel, CodeRegel.elementInFrage);
+        expect(befunde('<p>neu</p>$zu', '', frage: true), isEmpty, reason: 'meldet schon codeImTextBefunde');
+      });
+    });
+
     test('codeMeldung gruppiert und nennt je Gruppe Kopf, Zeilen und Schluss', () {
       final m = codeMeldung(const [
         CodeBefund(CodeRegel.codeImText, 'page.html: <script>x()'),

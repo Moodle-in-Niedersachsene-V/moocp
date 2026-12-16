@@ -526,7 +526,13 @@ class LaufendePlugins implements WerkzeugQuelle {
     final schluessel = _schluessel();
     // Mit dem Schlüssel dieses Starts meldet sich das Plugin an der Adresse
     // der App an; der Schlüssel eines früheren Starts gilt dort nicht mehr.
-    adresse.pluginAnmelden(b.kurzname, e.anzeigename, schluessel, zusatzadressen: b.zusatzadressen);
+    adresse.pluginAnmelden(
+      b.kurzname,
+      e.anzeigename,
+      schluessel,
+      zusatzadressen: b.zusatzadressen,
+      hatWegZurKi: b.hatWegZurKi,
+    );
     final Process prozess;
     try {
       prozess = await starter(
@@ -556,6 +562,7 @@ class LaufendePlugins implements WerkzeugQuelle {
         adresse: adresse.adresse,
         aktionen: b.aktionen,
         pluginName: e.anzeigename,
+        werkzeugeErlaubt: b.werkzeuge,
       );
       if (_beendet) {
         await verbindung.schliessen();
@@ -909,7 +916,13 @@ class LaufendePlugins implements WerkzeugQuelle {
     final n = angemeldet?.zusatzSchreibvorgaenge ?? 0;
     final d = angemeldet?.testDialogantworten ?? 0;
     return [
-      if (n > 0) zusatzKennzeichnung(plugin, n, automatisch: angemeldet!.zusatzTestSchreibvorgaenge),
+      if (n > 0)
+        zusatzKennzeichnung(
+          plugin,
+          n,
+          automatisch: angemeldet!.zusatzTestSchreibvorgaenge,
+          ohneFrage: angemeldet.zusatzOhneFrageSchreibvorgaenge,
+        ),
       if (d > 0) testantwortenKennzeichnung(plugin, d),
       if (warnungGesendet != null) datenschutzAutomatischKennzeichnung(plugin, gesendet: warnungGesendet),
       text,

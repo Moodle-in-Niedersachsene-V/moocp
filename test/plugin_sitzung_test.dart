@@ -55,7 +55,7 @@ class _TestKontext implements AufrufKontext {
   final String arbeitsordner;
   @override
   final MoodleZugang moodle;
-  final Bestaetigungen stufe;
+  Bestaetigungen stufe;
 
   int datenschutzwarnungen = 0;
   final aufgerufen = <({String name, Map<String, dynamic> args, String aufrufer})>[];
@@ -67,6 +67,7 @@ class _TestKontext implements AufrufKontext {
     Map<String, dynamic> args, {
     required Future<void> abbruch,
     required String aufrufer,
+    bool ohneInhalteImProtokoll = false,
   }) async {
     aufgerufen.add((name: name, args: args, aufrufer: aufrufer));
     return (text: 'Antwort von $name', fehlgeschlagen: false);
@@ -703,8 +704,61 @@ void main() {
       );
       expect(geschrieben.status, HttpStatus.ok);
       expect(aufrufA.zusatzSchreibvorgaenge, 1);
+      expect(aufrufA.zusatzOhneFrageSchreibvorgaenge, 0);
       expect(aufrufB.zusatzSchreibvorgaenge, 0);
       expect(aufrufFremd.zusatzSchreibvorgaenge, 0);
+    });
+
+    test('Schreiben ohne Frage in einer Sitzung parallel zu einem KI-Aufruf zählt ohneFrage im Aufruf mit', () async {
+      kontextA.stufe = Bestaetigungen.keine;
+      final aufrufA = adresse.aufrufAnmelden(
+        'beispiel',
+        WerkzeugAufruf(
+          name: 'beispiel_test',
+          args: const {},
+          profil: profilA,
+          token: aufrufToken(),
+          abbruch: Completer<void>().future,
+          kontext: kontextA,
+        ),
+      );
+      addTearDown(aufrufA.ende);
+
+      final token = (await _anfrage(adresse.adresse, pfadSitzungBeginnen, {'profil': 'moodle'})).json['token'] as String;
+      final freigabe = await _anfrage(
+        adresse.adresse,
+        pfadZusatzFreigabe,
+        {
+          'methode': 'POST',
+          'pfad': '/mod/beispiel/speichern.php?id=501',
+          'felder': [
+            {'name': 'notiz', 'wert': 'Hallo'},
+          ],
+          'titel': 'Speichern',
+          'zusammenfassung': 'Notiz speichern',
+        },
+        sitzung: token,
+      );
+      expect(freigabe.status, HttpStatus.ok);
+      expect(freigabe.json['ohneFrage'], isTrue);
+      final kennung = freigabe.json['kennung'] as String;
+
+      final geschrieben = await _anfrage(
+        adresse.adresse,
+        pfadZusatzSchreiben,
+        {
+          'kennung': kennung,
+          'methode': 'POST',
+          'pfad': '/mod/beispiel/speichern.php?id=501',
+          'felder': [
+            {'name': 'notiz', 'wert': 'Hallo'},
+          ],
+        },
+        sitzung: token,
+      );
+      expect(geschrieben.status, HttpStatus.ok);
+      expect(aufrufA.zusatzSchreibvorgaenge, 1);
+      expect(aufrufA.zusatzOhneFrageSchreibvorgaenge, 1);
     });
   });
 

@@ -17,6 +17,7 @@ typedef _Huelle =
       Future<void> abbruch,
       String? aufrufer, {
       AufrufZaehler? aussen,
+      bool ohneInhalteImProtokoll,
     });
 
 class WerkzeugAufrufe {
@@ -123,6 +124,7 @@ class WerkzeugAufrufe {
     required Future<void> abbruch,
     required String aufrufer,
     AufrufZaehler? aussen,
+    bool ohneInhalteImProtokoll = false,
   }) {
     final w = _huellen[server]?[name];
     if (w == null) return null;
@@ -131,7 +133,13 @@ class WerkzeugAufrufe {
     } on JsonSchemaValidationException catch (x) {
       return Future.value(_fehler('Ungültige Argumente für „$name“: ${x.message}'));
     }
-    return w.huelle(args, abbruch, aufrufer, aussen: aussen);
+    return w.huelle(
+      args,
+      abbruch,
+      aufrufer,
+      aussen: aussen,
+      ohneInhalteImProtokoll: ohneInhalteImProtokoll,
+    );
   }
 
   /// Die eine Hülle für alle Werkzeuge: Aufruf ins Protokoll, Abbruch,
@@ -162,13 +170,21 @@ class WerkzeugAufrufe {
       Future<void> abbruch,
       String? aufrufer, {
       AufrufZaehler? aussen,
+      bool ohneInhalteImProtokoll = false,
     }) async {
-      final aufruf = jsonEncode(args);
-      protokoll.eintrag(
-        Art.werkzeug,
-        '$name(${aufruf.length > 200 ? '${aufruf.substring(0, 199)}…' : aufruf})'
-        '${aufrufer == null ? '' : ' -- Aufrufer: $aufrufer'}',
-      );
+      if (ohneInhalteImProtokoll) {
+        protokoll.eintrag(
+          Art.werkzeug,
+          '$name(…)${aufrufer == null ? '' : ' -- Aufrufer: $aufrufer'}',
+        );
+      } else {
+        final aufruf = jsonEncode(args);
+        protokoll.eintrag(
+          Art.werkzeug,
+          '$name(${aufruf.length > 200 ? '${aufruf.substring(0, 199)}…' : aufruf})'
+          '${aufrufer == null ? '' : ' -- Aufrufer: $aufrufer'}',
+        );
+      }
       for (final p in pflicht) {
         if (args[p] == null) return _fehler('$p fehlt.');
       }
@@ -205,10 +221,10 @@ class WerkzeugAufrufe {
             aussen.aufrufer ??= aufrufer ?? zaehler.aufrufer;
           }
         }
-        protokoll.eintrag(Art.info, '$name: ${text.split('\n').first}');
+        protokoll.eintrag(Art.info, ohneInhalteImProtokoll ? '$name: ok' : '$name: ${text.split('\n').first}');
         return CallToolResult.fromContent([TextContent(text: '$text${anhang()}')]);
       } on MoodleFehler catch (x) {
-        protokoll.eintrag(Art.fehler, '$name: ${x.meldung}');
+        protokoll.eintrag(Art.fehler, ohneInhalteImProtokoll ? '$name: Fehler' : '$name: ${x.meldung}');
         final text = switch (x) {
           SchreibfehlerMitBericht(:final bericht) => bericht.text,
           _ => x.meldung,
@@ -216,7 +232,7 @@ class WerkzeugAufrufe {
         return _fehler('$text${anhang()}');
       } catch (x, st) {
         final b = fehlerBeschreibung(x, st);
-        protokoll.eintrag(Art.fehler, '$name: $b');
+        protokoll.eintrag(Art.fehler, ohneInhalteImProtokoll ? '$name: Fehler' : '$name: $b');
         return _fehler('Unerwarteter Fehler: $b${anhang()}');
       }
     }

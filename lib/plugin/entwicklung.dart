@@ -156,6 +156,7 @@ class AngehaengtesPlugin {
       plugin.name,
       plugin._schluessel,
       zusatzadressen: plugin.beschreibung.zusatzadressen,
+      hatWegZurKi: plugin.beschreibung.hatWegZurKi,
     );
   }
 
@@ -255,6 +256,7 @@ class AngehaengtesPlugin {
         adresse: adresse?.adresse,
         aktionen: plugin.beschreibung.aktionen,
         pluginName: plugin.name,
+        werkzeugeErlaubt: plugin.beschreibung.werkzeuge,
       );
     } on PluginStartFehler {
       // Nicht erreichbar oder keine Antwort in der Frist: Das Plugin läuft

@@ -541,6 +541,7 @@ class _PluginZustimmungDialogState extends State<PluginZustimmungDialog> {
                   // „laut Plugin“: Die Angabe steht in der Beschreibungsdatei,
                   // geprüft ist sie nicht.
                   Text('Herkunft laut Plugin: ${b.herkunft}'),
+                  Text(b.werkzeuge ? 'Werkzeuge für die KI: ja.' : 'Werkzeuge für die KI: keine.'),
                   const SizedBox(height: 16),
                   if (b.zusatzadressen.isEmpty)
                     const Text('Zusatzadressen: keine.')
@@ -804,6 +805,7 @@ class EntwicklungsPluginDialog extends StatelessWidget {
                   Text('Version ${b.version}'),
                   Text('Ordner: ${plugin.ordner}'),
                   Text('Port: 127.0.0.1:${plugin.port}'),
+                  Text(b.werkzeuge ? 'Werkzeuge für die KI: ja.' : 'Werkzeuge für die KI: keine.'),
                   const SizedBox(height: 16),
                   if (b.zusatzadressen.isEmpty)
                     const Text('Zusatzadressen: keine.')

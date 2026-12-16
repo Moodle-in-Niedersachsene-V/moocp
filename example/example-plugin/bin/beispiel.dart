@@ -563,8 +563,10 @@ McpServer _server() {
   //
   // 1. `/v1/moodle/zusatz/freigabe` mit `methode` („POST“), `pfad` (mit
   //    Parametern), `felder` (Liste von `{"name", "wert"}` in der Reihenfolge,
-  //    in der sie gesendet werden), `titel` und `zusammenfassung`. moocp
-  //    fragt die Lehrkraft auf jeder Stufe; freigegeben, kommt eine `kennung`.
+  //    in der sie gesendet werden), `titel`, `zusammenfassung` und optional
+  //    `ab` („mittel“ als Vorgabe, „alle“ oder „keine“ für immer fragen).
+  //    moocp fragt die Lehrkraft nach ihrer Freigabestufe; freigegeben, kommt
+  //    eine `kennung` (ohne Dialog mit `ohneFrage: true`).
   // 2. `/v1/moodle/zusatz/schreiben` mit der `kennung` und genau denselben
   //    `methode`, `pfad` und `felder`. Die Kennung gilt einmal und nur in
   //    diesem Aufruf. Den sesskey setzt moocp ein; ein Plugin schickt ihn nie
@@ -594,6 +596,7 @@ McpServer _server() {
         'id': JsonSchema.integer(description: 'Die Nummer, die an der Seite steht; mit Lauf die der Aktivität.'),
         'notiz': JsonSchema.string(description: 'Die Notiz.'),
         'lauf': JsonSchema.boolean(description: 'In einem Lauf für die Aktivität id schreiben und nachsehen.'),
+        'ab': JsonSchema.string(description: 'Optionale Freigabestufe (mittel, alle oder keine).'),
       },
       required: ['id', 'notiz'],
     ),
@@ -626,6 +629,7 @@ McpServer _server() {
           ...schreibvorgang,
           'titel': 'Notiz speichern?',
           'zusammenfassung': 'Das Beispiel-Plugin speichert diese Notiz:\n$notiz',
+          if (args['ab'] != null) 'ab': args['ab'],
         }, aufruf: token(extra));
         if (freigabe['ausgang'] != 'freigegeben') {
           return text('Nicht geschrieben: Die Lehrkraft hat nicht freigegeben (${freigabe['ausgang']}).');

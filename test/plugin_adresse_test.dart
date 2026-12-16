@@ -941,17 +941,37 @@ void main() {
       expect(zeilen(), contains('[A] Plugin „Beispiel“: Freigabe ab Stufe „alle“ -- erteilt'));
     });
 
-    test('ohne Titel, Zusammenfassung oder gültige Stufe: 400', () async {
+    test('ohne ab gilt mittel als Vorgabe', () async {
+      final k = kontext('A');
+      final a = _aufruf(k);
+      adresse.aufrufAnmelden('beispiel', a);
+
+      final r = await _post(
+        adresse.adresse,
+        pfadFreigabe,
+        daten: {'titel': 'T', 'zusammenfassung': 'Z'},
+        token: a.token,
+      );
+
+      expect(r.status, 200);
+      expect(r.json, {'ausgang': 'freigegeben', 'ohneFrage': false});
+      expect(k.freigaben.single.ab, Bestaetigungen.mittel);
+    });
+
+    test('ohne Titel, Zusammenfassung oder mit ungültigem ab: 400', () async {
       final k = kontext('A');
       final a = _aufruf(k);
       adresse.aufrufAnmelden('beispiel', a);
       for (final daten in [
         {'zusammenfassung': 'Z', 'ab': 'mittel'},
         {'titel': 'T', 'ab': 'mittel'},
-        {'titel': 'T', 'zusammenfassung': 'Z'},
         {'titel': 'T', 'zusammenfassung': 'Z', 'ab': 'hoch'},
+        {'titel': 'T', 'zusammenfassung': 'Z', 'ab': ''},
+        {'titel': 'T', 'zusammenfassung': 'Z', 'ab': 12},
       ]) {
-        expect((await _post(adresse.adresse, pfadFreigabe, daten: daten, token: a.token)).status, 400, reason: '$daten');
+        final r = await _post(adresse.adresse, pfadFreigabe, daten: daten, token: a.token);
+        expect(r.status, 400, reason: '$daten');
+        expect(r.json.keys, ['fehler'], reason: '$daten');
       }
       expect(k.freigaben, isEmpty);
     });

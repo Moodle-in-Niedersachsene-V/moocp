@@ -36,7 +36,7 @@ Ein Plugin der Version 1 läuft in moocp mit Version 2 nicht. Alles, was Version
 | `zusatzadressen`, `skills`, `wahlSkills`, `updateQuellen`, `entwicklungsPort` | gleich; Releases tragen Archive (offen) |
 | `/v1/protokoll`, `/v1/arbeitsordner` | gleich; ohne Weg zur KI kein Arbeitsordner und kein eigener Text im Protokoll |
 | `/v1/werkzeug` | gleich |
-| `/v1/dialog/…`, `/v1/freigabe` mit `ab` | gleich |
+| `/v1/dialog/…`, `/v1/freigabe` mit `ab` | gleich; ohne `ab` gilt `mittel` |
 | `/v1/moodle/lesen`, `/datei` | gleich |
 | `/v1/moodle/zusatz/…`, `/v1/moodle/lauf/…` | gleich; Schreiben nach Freigabestufe |
 | `/v1/namen`, `/v1/pfade`, Ordner für Downloads, Datenschutzwarnung | gleich; Warnung nur an der Grenze zur KI |

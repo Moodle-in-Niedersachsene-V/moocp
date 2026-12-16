@@ -824,7 +824,13 @@ class LaufendePlugins implements WerkzeugQuelle {
       final d = angemeldet?.testDialogantworten ?? 0;
       final w = warnungGesendet;
       return [
-        if (n > 0) zusatzKennzeichnung(plugin, n, automatisch: angemeldet!.zusatzTestSchreibvorgaenge),
+        if (n > 0)
+          zusatzKennzeichnung(
+            plugin,
+            n,
+            automatisch: angemeldet!.zusatzTestSchreibvorgaenge,
+            ohneFrage: angemeldet.zusatzOhneFrageSchreibvorgaenge,
+          ),
         if (d > 0) testantwortenKennzeichnung(plugin, d),
         if (w != null) datenschutzAutomatischKennzeichnung(plugin, gesendet: w),
         text,

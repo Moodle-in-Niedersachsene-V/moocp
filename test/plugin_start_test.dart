@@ -387,14 +387,14 @@ void main() {
       expect(zeilen, contains('Plugin „Beispiel“: GET /pluginfile.php/55/mod_folder/content/0/blatt.pdf → 200'));
     });
 
-    test('Schreiben über eine Zusatzadresse: Freigabe auf jeder Stufe, ein POST, Antwort an die KI gekennzeichnet', () async {
+    test('Schreiben über eine Zusatzadresse: Freigabe nach Stufe, ein POST, Antwort an die KI gekennzeichnet', () async {
       final moodle = PluginTestMoodle();
       await moodle.starten();
       addTearDown(() => moodle.server.close(force: true));
       final zugang = await MoodleZugang.fuerTest(protokoll, moodle.basis, benutzer: 'e.mustermann', passwort: 'geheim');
       await zugang.sesskey();
       moodle.angefragt.clear();
-      final freigaben = Freigaben(protokoll)..stufe = Bestaetigungen.keine;
+      final freigaben = Freigaben(protokoll)..stufe = Bestaetigungen.mittel;
       final gezeigt = <FreigabeAnfrage>[];
       var ja = true;
       freigaben.addListener(() {
@@ -435,7 +435,7 @@ void main() {
       );
       expect(moodle.rumpfe[moodle.rumpfe.length - 2], 'notiz=Hallo&sesskey=abc123');
       final f = gezeigt.single;
-      expect(f.ab, Bestaetigungen.keine);
+      expect(f.ab, Bestaetigungen.mittel);
       expect(f.aufrufer, 'Plugin „Beispiel“');
       expect(f.vomPlugin, 'Das Beispiel-Plugin speichert diese Notiz:\nHallo');
       expect(f.punkte, contains(startsWith('Grund dieser Zusatzadresse aus der Beschreibungsdatei')));
@@ -467,6 +467,30 @@ void main() {
       final abgelehnt = await client.tool('beispiel_moodle_schreiben', {'id': 7, 'notiz': 'Nein'});
       expect(abgelehnt, 'Nicht geschrieben: Die Lehrkraft hat nicht freigegeben (abgelehnt).');
       expect(moodle.angefragt, isEmpty);
+
+      // Stufe „keine“ mit Vorgabe „mittel“: kein Dialog, Protokollvermerk,
+      // Antwort an die KI unverändert gekennzeichnet; ab „keine“ fragt weiter.
+      freigaben.stufe = Bestaetigungen.keine;
+      gezeigt.clear();
+      final ohneFrageAntwort = await client.tool('beispiel_moodle_schreiben', {'id': 7, 'notiz': 'OhneDialog'});
+      expect(
+        ohneFrageAntwort,
+        startsWith(
+          '${zusatzKennzeichnung('Beispiel', 1, ohneFrage: 1)}\n\nGesendet; Moodle antwortet mit Status 200. Nicht geprüft: Ohne '
+          'Lauf liefert moocp den Inhalt der Seite nicht.',
+        ),
+      );
+      expect(ohneFrageAntwort, isNot(contains('mit Freigabe der Lehrkraft')));
+      expect(ohneFrageAntwort, contains('Ohne Freigabe ausgeführt (1 Vorgang, Aufrufer: Plugin „Beispiel“)'));
+      expect(gezeigt, isEmpty);
+      expect(
+        [for (final e in protokoll.eintraege) e.text],
+        contains('Ohne Freigabe (Bestätigungen: keine): Schreiben über eine Zusatzadresse eines Plugins (Aufrufer: Plugin „Beispiel“)'),
+      );
+      ja = true;
+      final immerFragen = await client.tool('beispiel_moodle_schreiben', {'id': 7, 'notiz': 'MitDialog', 'ab': 'keine'});
+      expect(immerFragen, startsWith(zusatzKennzeichnung('Beispiel', 1)));
+      expect(gezeigt.single.ab, Bestaetigungen.keine);
     });
 
     test('Testbetrieb: ein Dialog des Beispiels aus der vorbereiteten Antwort, und die Antwort an die KI sagt es', () async {

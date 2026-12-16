@@ -249,13 +249,13 @@ Braucht ein Plugin eine Sitzung bei einem fremden Dienst mit Anmeldung über ein
 
 ## Installation, Katalog und Updates
 
-**Archiv.** Ein Plugin erscheint je System als Archiv mit fester Benennung, daneben seine Prüfsumme. **Offen (Vorschlag):**
+**Archiv.** Ein Plugin erscheint je System als Archiv mit fester Benennung, daneben seine Prüfsumme:
 
 - `<kurzname>_<system>_<arch>_<version>.zip` und `<…>.zip.sha256`; `system` ist `windows`, `macos` oder `linux`, `arch` ist `x64` oder `arm64`.
 - `plugin.json` liegt an der Wurzel des Archivs. Die `.sha256` hat die Form `<64 Hexziffern>  <Dateiname>`.
-- moocp erhält beim Entpacken Ausführungsrechte und Verknüpfungen und lehnt Einträge ab, die aus dem Ordner führen.
+- moocp erhält beim Entpacken Ausführungsrechte und Verknüpfungen und lehnt Einträge ab, die aus dem Ordner führen. Relative Verknüpfungen im Archiv legt moocp unter macOS und Linux als symbolische Links an; unter Windows legt moocp Verknüpfungen, deren Ziel ein Ordner im Plugin-Ordner ist, als Junction an (Verknüpfungen auf Dateien lehnt moocp unter Windows ab).
 
-**Verknüpfungen** im Plugin-Ordner sind erlaubt, wenn ihr Ziel im Ordner liegt: unter macOS und Linux symbolische Links, unter Windows Junctions (Verknüpfungen auf Ordner ohne Adminrechte). Symbolische Links unter Windows sind nicht erlaubt; sie brauchen Adminrechte oder den Entwicklermodus. So lässt sich etwa ein App-Bundle unter macOS unverändert ausliefern. Die Prüfsumme erfasst jede Verknüpfung über ihr Ziel. moocp prüft bei der Zustimmung und vor jedem Start, dass jede Verknüpfung in den Ordner zeigt. Führt eine hinaus, ist ihr Ziel verschwunden oder ein anderes als bei der Zustimmung, startet moocp das Plugin nicht und meldet den Zustand `problem` mit dem Grund; es weicht nicht still auf etwas anderes aus.
+**Verknüpfungen** im Plugin-Ordner sind erlaubt, wenn ihr Ziel im Ordner liegt: unter macOS und Linux symbolische Links, unter Windows Junctions (Verknüpfungen auf Ordner ohne Adminrechte). Symbolische Links müssen relativ sein; absolute Ziele lehnt moocp ab. Symbolische Links unter Windows sind nicht erlaubt; sie brauchen Adminrechte oder den Entwicklermodus. So lässt sich etwa ein App-Bundle unter macOS unverändert ausliefern. Die Prüfsumme erfasst jede Verknüpfung über ihr Ziel. moocp prüft bei der Zustimmung und vor jedem Start, dass jede Verknüpfung in den Ordner zeigt. Führt eine hinaus, ist ihr Ziel verschwunden oder ein anderes als bei der Zustimmung, startet moocp das Plugin nicht und meldet den Zustand `problem` mit dem Grund; es weicht nicht still auf etwas anderes aus.
 
 **Installationswege:**
 
@@ -267,18 +267,17 @@ Die Zustimmung nennt die Herkunft: Katalog, Datei oder eigener Installer. „Gep
 
 **Plugin-Katalog.** Er ist eine Liste mit Verweisen in einem eigenen Repository. Aufgenommen wird nach menschlicher Prüfung; Updates werden nicht erneut geprüft. Wird ein Plugin aus dem Katalog genommen, schaltet moocp es bei der nächsten Abfrage aus und sagt, warum; die Lehrkraft kann es bewusst wieder einschalten, dann mit der Herkunft „Datei“. Die Aufnahmeregeln gehören in ein eigenes Katalog-Repository, das es noch nicht gibt ([#350](https://github.com/Moodle-in-Niedersachsene-V/moocp/issues/350)); Format und Regeln sind nicht Teil dieser Beschreibung; dazu gehören eindeutige Kurznamen und als Empfehlung der Repository-Name `moocp-<kurzname>`.
 
-**Updates.** Eine neue Zustimmung braucht ein Update nur, wenn sich Rechte ändern: die Zusatzadressen, die Werkzeuge für die KI (ob es welche gibt, nicht welche) oder die Aktionen für die KI. Sonst installiert moocp es nach geprüfter Prüfsumme und weist darauf hin.
+**Updates.** Die Releases der `updateQuellen` tragen dieselben Archive wie oben (`<kurzname>_<system>_<arch>_<version>.zip` samt `<…>.zip.sha256`); die Version kommt wie bisher aus dem Tag. Eine neue Zustimmung braucht ein Update nur, wenn sich Rechte ändern: die Zusatzadressen, die Werkzeuge für die KI (ob es welche gibt, nicht welche) oder die Aktionen für die KI. Sonst installiert moocp es nach geprüfter Prüfsumme und weist darauf hin.
 
 **Offen (Vorschlag):**
 
-- Die Releases der `updateQuellen` tragen dieselben Archive wie oben; die Version kommt wie bisher aus dem Tag.
 - Als Änderung der Zusatzadressen zählt `muster` oder `art`, auch ein neuer Eintrag, nicht allein der `grund`.
 - Ändern sich Dateien ohne ein von moocp geprüftes Update (eigener Installer, Austausch von Hand), fragt moocp neu, wie in Version 1.
 
 ## Grenzen
 
-- Für jedes Plugin gesperrt: Anmeldung (`/login/`), Anmeldeverfahren (`/auth/`), Web-Services (`/webservice/`), die Seite für Zugangsschlüssel und alle Seiten zu Passwort und Zugangsdaten, und Dateien unter `/pluginfile.php/<Kontext>/user/`.
-- **Neu:** Der Adminbereich (`/admin/`) ist nicht mehr gesperrt, aber nur über angemeldete Zusatzadressen erreichbar, nie über die Positivliste. Die Zustimmung hebt solche Adressen hervor und warnt, dass sie die ganze Instanz betreffen. Schreiben dort fragt immer. Lesen über Zusatzadressen geht nur im Lauf einer Aktivität; Seiten des Adminbereichs liest deshalb nur ein Plugin ohne Weg zur KI.
+- Für jedes Plugin gesperrt: Anmeldung (`/login/`), Anmeldeverfahren (`/auth/`), Web-Services (`/webservice/`), die Seite für Zugangsschlüssel (`/user/managetoken.php`), Konto- und Passwortbearbeitung (`/user/editadvanced.php`), die Zugangsdaten-, Anmelde-, Web-Service- und Querschnittsbereiche im Adminbereich (`/admin/webservice/`, `/admin/auth.php`, `/admin/oauth2callback.php`, `/admin/tool/oauth2/`, `/admin/tool/mfa/`, `/admin/tool/mobile/`, `/admin/tool/uploaduser/`, `/admin/user/user_bulk_forcepasswordchange.php`, `/admin/search.php`, `/admin/category.php`, `/admin/upgradesettings.php`), `/admin/settings.php` ohne `section` oder mit zugangsdatenbezogener `section` (`auth*`, `manageauths`, `externalservices`, `webservice*`, `mobile*`, `outgoingmailconfig`, `managemfa`, `mfa*`, `factor_*` in Query oder Formularfeldern) sowie Dateien unter `/pluginfile.php/<Kontext>/user/`.
+- **Neu:** Der übrige Adminbereich (`/admin/`) ist nicht mehr gesperrt, aber nur über konkrete angemeldete Zusatzadressen erreichbar (breite Muster wie `/admin/*` oder `/admin/tool/*` bleiben wegen der gesperrten Bereiche darunter abgewiesen), nie über die Positivliste. Die Zustimmung hebt solche Adressen hervor und warnt, dass sie die ganze Instanz betreffen. Schreiben dort fragt immer (`ab: keine` erzwungen, auch im Testbetrieb nie automatisch). Lesen im Adminbereich (einschließlich Downloads, Umleitungen und Antwortinhalt nach dem Schreiben) ist nur für ein Plugin ohne Weg zur KI erlaubt; für ein Plugin mit Weg zur KI lehnt moocp Admin-Seiten beim Lesen ab, auch in einem Lauf.
 - Lesen nur im lesenden Teil der Positivliste oder über eigene Zusatzadressen; die Positivliste wird für kein Plugin weiter.
 - Schreiben nur über die eingebauten Werkzeuge oder eigene Zusatzadressen mit `art: "schreiben"`; kein Hochladen über Zusatzadressen.
 - Kein Werkzeug und kein Weg, mit dem die KI ein Plugin installiert, annimmt oder einschaltet.

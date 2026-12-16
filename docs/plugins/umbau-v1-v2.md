@@ -12,7 +12,7 @@ Ein Plugin der Version 1 läuft in moocp mit Version 2 nicht. Alles, was Version
    - Sonst `ohneFrage` in der Antwort beachten. Die Kennung braucht es in beiden Fällen.
    - Zurücklesen bleibt Sache des Plugins; ohne Dialog ist es die einzige Kontrolle.
 3. **Zeitgrenzen:** Dauert ein Werkzeug länger als 5 Minuten, seine `zeitgrenze` angeben (höchstens 60 Minuten). Längeres in mehrere Aufrufe teilen oder in eine Plugin-Sitzung legen.
-4. **Ausliefern:** Je System ein Archiv mit `.sha256` in jedes Release (Benennungsschema noch offen). Ein eigener Installer bleibt möglich; Die Zustimmung nennt dann die Herkunft „eigener Installer“.
+4. **Ausliefern:** Je System ein Archiv mit `.sha256` in jedes Release ([Namensschema](schnittstelle-v2.md#installation-katalog-und-updates): `<kurzname>_<system>_<arch>_<version>.zip`). Ein eigener Installer bleibt möglich; die Zustimmung nennt dann die Herkunft „eigener Installer“.
 5. **Lebenszyklus:** Eigene Fenster bei der Meldung „App endet“ oder „Profil endet“ schließen; weiter enden, wenn die Standardeingabe endet.
 
 ## Möglich und oft einfacher
@@ -33,7 +33,7 @@ Ein Plugin der Version 1 läuft in moocp mit Version 2 nicht. Alles, was Version
 
 | Version 1 | Version 2 |
 |---|---|
-| `zusatzadressen`, `skills`, `wahlSkills`, `updateQuellen`, `entwicklungsPort` | gleich; Releases tragen Archive (offen) |
+| `zusatzadressen`, `skills`, `wahlSkills`, `updateQuellen`, `entwicklungsPort` | gleich; Releases tragen die [Archive](schnittstelle-v2.md#installation-katalog-und-updates) samt `.sha256` |
 | `/v1/protokoll`, `/v1/arbeitsordner` | gleich; ohne Weg zur KI kein Arbeitsordner und kein eigener Text im Protokoll |
 | `/v1/werkzeug` | gleich |
 | `/v1/dialog/…`, `/v1/freigabe` mit `ab` | gleich; ohne `ab` gilt `mittel` |

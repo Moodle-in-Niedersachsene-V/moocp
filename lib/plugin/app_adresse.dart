@@ -89,6 +89,7 @@ import '../plattform/privater_ordner.dart' show PrivaterOrdnerFehler;
 import '../profil.dart';
 import '../protokoll.dart';
 import 'ablage.dart';
+import 'adressmuster.dart' show adminSettingsGesperrt, istAdminPfad;
 import 'beschreibung.dart' show Zusatzadresse, ZugriffsArt;
 import 'dialoge.dart';
 import 'downloads.dart';
@@ -1509,7 +1510,8 @@ class AppAdresse {
       umleitung: false,
       ohneLauf: !plugin.hatWegZurKi,
     );
-    final regel = pruefer.gesperrtDurch(uri);
+    final settingsBereich = adminSettingsGesperrt(uri, felder: felder);
+    final regel = pruefer.gesperrtDurch(uri) ?? (settingsBereich == null ? null : 'Bereich $settingsBereich');
     if (regel != null) {
       protokoll.eintrag(Art.gesperrt, pruefer.sperrzeile('POST', uri, regel));
       return _fehler(HttpStatus.forbidden, pruefer.sperrmeldung(uri, regel));
@@ -1558,17 +1560,24 @@ class AppAdresse {
     if (zusammenfassung.isEmpty) {
       return _fehler(HttpStatus.badRequest, 'zusammenfassung fehlt: was geschrieben werden soll, als Text.');
     }
-    final ab = _abAus(daten);
-    if (ab == null) return _fehler(HttpStatus.badRequest, _abFehler);
+    final abAnfrage = _abAus(daten);
+    if (abAnfrage == null) return _fehler(HttpStatus.badRequest, _abFehler);
+    final istAdmin = istAdminPfad(uri.path) || zusatzadresse.istAdmin;
+    // Adminbereich: immer fragen, auf jeder Stufe und auch im Testbetrieb nie
+    // automatisch freigeben (E42).
+    final ab = istAdmin ? Bestaetigungen.keine : abAnfrage;
     return _einzeln(a, plugin, aufruf, () async {
       // Nur ein Lauf, zu dem Adresse und Formularfelder passen, bringt den
       // Kurs mit, den die App selbst ermittelt hat; nur dann kann der
       // Testbetrieb freigeben. Die Felder zählen mit, weil Moodle sie vor den
-      // Parametern der Adresse liest.
-      final lauf = switch (aufruf.laufend) {
-        final l? when laufBindungVerletzt(l, uri, felder: felder) == null => l,
-        _ => null,
-      };
+      // Parametern der Adresse liest. Im Adminbereich gibt der Testbetrieb
+      // nie automatisch frei.
+      final lauf = istAdmin
+          ? null
+          : switch (aufruf.laufend) {
+              final l? when laufBindungVerletzt(l, uri, felder: felder) == null => l,
+              _ => null,
+            };
       Future<PluginFreigabeAusgang> fragen() => aufruf.kontext.pluginFreigabe(
         titel: titel,
         zusammenfassung: zusammenfassung,
@@ -1576,14 +1585,17 @@ class AppAdresse {
         abbruch: aufruf.ende,
         aufrufer: plugin.aufrufer,
         punkte: zusatzFreigabePunkte(uri, felder, zusatzadresse),
-        protokolltitel: 'Schreiben über eine Zusatzadresse eines Plugins',
+        protokolltitel: istAdmin
+            ? 'Schreiben im Adminbereich über eine Zusatzadresse eines Plugins'
+            : 'Schreiben über eine Zusatzadresse eines Plugins',
         laufKurs: lauf?.kurs,
       );
       final ausgang = await (aufruf.uhr?.waehrendPause(fragen) ?? fragen());
       // Mit „ab: keine“ lässt keine Stufe die Frage aus. Käme doch
       // `ohneFrage`, gälte das nicht als Freigabe. Die automatische Freigabe
-      // des Testbetriebs gilt nur, solange der Lauf läuft, in dem sie kam.
-      final automatisch = ausgang == PluginFreigabeAusgang.automatisch && lauf != null && !lauf.vorbei;
+      // des Testbetriebs gilt nur, solange der Lauf läuft, in dem sie kam,
+      // und nie für Adressen im Adminbereich.
+      final automatisch = !istAdmin && ausgang == PluginFreigabeAusgang.automatisch && lauf != null && !lauf.vorbei;
       final ohneFrage = ausgang == PluginFreigabeAusgang.ohneFrage && ab != Bestaetigungen.keine;
       final erteilt = (ausgang == PluginFreigabeAusgang.freigegeben || ohneFrage || automatisch) && !aufruf.vorbei;
       final (wort, ausgangText) = switch (ausgang) {
@@ -1807,14 +1819,19 @@ class AppAdresse {
     }
     // Den Inhalt bekommt das Plugin nur in einem Lauf (und nur, wenn die Seite
     // zu Kurs und Aktivität des Laufs passt) oder ohne Weg zur KI (E42).
+    // Für ein Plugin mit Weg zur KI liefert moocp nach dem Schreiben keinen
+    // Inhalt, wenn POST- oder Zielpfad im Adminbereich liegt.
     final lauf = aufruf.laufend;
     final u = moodleUri(ende);
+    final adminInhaltGesperrt =
+        plugin.hatWegZurKi && (istAdminPfad(uri.path) || (u != null && istAdminPfad(u.path)));
     final passt =
-        !plugin.hatWegZurKi ||
-        (lauf != null &&
-            (identical(ende, r)
-                ? laufBindungVerletzt(lauf, uri, felder: felder) == null
-                : u != null && laufBindungVerletzt(lauf, u) == null));
+        !adminInhaltGesperrt &&
+        (!plugin.hatWegZurKi ||
+            (lauf != null &&
+                (identical(ende, r)
+                    ? laufBindungVerletzt(lauf, uri, felder: felder) == null
+                    : u != null && laufBindungVerletzt(lauf, u) == null)));
     if (!passt) {
       return _geschrieben(aufruf, {
         'status': ende.status,

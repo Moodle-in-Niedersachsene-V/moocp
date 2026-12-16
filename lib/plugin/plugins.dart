@@ -30,8 +30,10 @@ class PluginEintrag {
     required this.pfad,
     this.beschreibung,
     this.pruefsumme,
+    this.verknuepfungen = const {},
     this.fehler,
     this.unpassend,
+    this.verknuepfungsFehler = false,
   });
 
   /// Der Name des Ordners unter `plugins/`: Er ist der Schlüssel der Zustimmung
@@ -47,6 +49,10 @@ class PluginEintrag {
   /// Die Prüfsumme (pruefsumme.dart); gesetzt, wenn das Plugin lädt.
   final String? pruefsumme;
 
+  /// Die geprüften Verknüpfungen (`relativer Pfad -> normalisiertes Ziel`),
+  /// gesetzt, wenn das Plugin lädt.
+  final Map<String, String> verknuepfungen;
+
   /// Warum das Plugin nicht lädt, ein Satz auf Deutsch ohne Inhalte aus der
   /// Datei; null, wenn es lädt.
   final String? fehler;
@@ -58,6 +64,10 @@ class PluginEintrag {
   /// Update-Prüfung braucht beide, um zu sehen, ob dem Stand zugestimmt war
   /// und woher ein Update käme (plugin_update.dart).
   final SchnittstellenUrteil? unpassend;
+
+  /// Ob das Laden wegen einer ungültigen Verknüpfung im Plugin-Ordner gescheitert
+  /// ist (E42, #437): Dann zeigt die App den Zustand „Problem“ mit [fehler].
+  final bool verknuepfungsFehler;
 
   bool get ladbar => fehler == null;
 
@@ -107,23 +117,31 @@ Future<List<PluginEintrag>> pluginsFinden(Directory ordner, {Set<int> angeboten 
         ergebnis.add(fehler('Der Kurzname gehört schon zum Plugin im Ordner „$vorher“.'));
         continue;
       }
-      if (!File(p.join(pfad, beschreibung.programm)).existsSync()) {
+      final programmPfad = p.join(pfad, beschreibung.programm);
+      if (FileSystemEntity.typeSync(programmPfad, followLinks: false) == FileSystemEntityType.notFound) {
         ergebnis.add(fehler('Das Programm, das „programm“ nennt, fehlt im Plugin-Ordner.'));
         continue;
       }
-      final summe = await pluginPruefsumme(Directory(pfad));
+      final geprueft = await pluginPruefsummeUndVerknuepfungen(Directory(pfad));
+      if (!File(programmPfad).existsSync()) {
+        ergebnis.add(fehler('Das Programm, das „programm“ nennt, fehlt im Plugin-Ordner.'));
+        continue;
+      }
       kurznamen[beschreibung.kurzname] = name;
       final urteil = schnittstelleUrteil(beschreibung.schnittstelle, angeboten: angeboten);
       ergebnis.add(PluginEintrag(
         ordner: name,
         pfad: pfad,
         beschreibung: beschreibung,
-        pruefsumme: summe,
+        pruefsumme: geprueft.summe,
+        verknuepfungen: geprueft.verknuepfungen,
         fehler: urteil == SchnittstellenUrteil.passt
             ? null
             : schnittstelleGrund(urteil, beschreibung.schnittstelle, angeboten: angeboten),
         unpassend: urteil == SchnittstellenUrteil.passt ? null : urteil,
       ));
+    } on PluginVerknuepfungsFehler catch (e) {
+      ergebnis.add(PluginEintrag(ordner: name, pfad: pfad, fehler: e.grund, verknuepfungsFehler: true));
     } on PluginFehler catch (e) {
       ergebnis.add(fehler(e.grund));
     } on FileSystemException catch (e) {
@@ -184,7 +202,16 @@ class PluginStand {
 /// Entscheidungen stehen in [Einstellungen.plugins] und werden beim Ändern
 /// gleich gespeichert.
 class Plugins {
-  Plugins(this._einstellungen, this._protokoll, this.eintraege);
+  Plugins(
+    this._einstellungen,
+    this._protokoll,
+    this.eintraege, {
+    Future<({String summe, Map<String, String> verknuepfungen})> Function(Directory ordner)? pruefsummeBilden,
+  }) : _pruefsummeBilden = pruefsummeBilden ?? pluginPruefsummeUndVerknuepfungen;
+
+  /// Bildet Prüfsumme und Verknüpfungen eines Plugin-Ordners neu, unmittelbar
+  /// vor einer Zustimmung (#437). Tests ohne echten Ordner geben eine eigene an.
+  final Future<({String summe, Map<String, String> verknuepfungen})> Function(Directory ordner) _pruefsummeBilden;
 
   /// Sucht in [ordner] und schreibt ins Protokoll, was nicht lädt (Ordner und
   /// Grund, nie Inhalte).
@@ -250,6 +277,30 @@ class Plugins {
   /// Ob die Update-Prüfung für [e] eingeschaltet ist (Dialog „Plugins“).
   bool updateEingeschaltet(PluginEintrag e) => !(_einstellungen.pluginUpdates[e.ordner]?.aus ?? false);
 
+  /// Über welchen Weg [e] installiert wurde (E42, #438). Ohne gespeicherten
+  /// Eintrag gilt „Eigener Installer“.
+  PluginInstallationsherkunft herkunft(PluginEintrag e) =>
+      _einstellungen.pluginHerkuenfte[e.ordner] ?? PluginInstallationsherkunft.eigenerInstaller;
+
+  /// Speichert die Installationsherkunft für den Plugin-Ordner [ordner].
+  Future<void> herkunftSetzen(String ordner, PluginInstallationsherkunft herkunft) async {
+    _einstellungen.pluginHerkuenfte = {..._einstellungen.pluginHerkuenfte, ordner: herkunft};
+    await _speichern('Installationsherkunft eines Plugins');
+  }
+
+  /// Liest [pluginsOrdner] neu ein und aktualisiert [eintraege] in place
+  /// (z. B. nach „Plugin aus Datei installieren“). Liefert den Eintrag für
+  /// [ordner], sofern vorhanden.
+  Future<PluginEintrag?> neuLaden(Directory pluginsOrdner, {String? ordner}) async {
+    final neu = await pluginsFinden(pluginsOrdner);
+    eintraege
+      ..clear()
+      ..addAll(neu);
+    _gemeldet();
+    if (ordner == null) return null;
+    return eintraege.where((e) => e.ordner == ordner).firstOrNull;
+  }
+
   /// Schaltet die Update-Prüfung für [e] ein oder aus und speichert.
   Future<void> updateSchalten(PluginEintrag e, bool an) async {
     if (updateEingeschaltet(e) == an) return;
@@ -260,6 +311,18 @@ class Plugins {
       'Plugin im Ordner „${e.ordner}“: Update-Prüfung ${an ? 'eingeschaltet' : 'ausgeschaltet'}',
     );
     await _speichern('Update-Prüfung eines Plugins');
+  }
+
+  /// Ob die Plugins nach dem Laden eine Abweichung zur früheren Zustimmung
+  /// zeigen, die (auch) auf geänderte Verknüpfungsziele zurückgeht (E42, #437).
+  bool verknuepfungenSeitZustimmungGeaendert(PluginEintrag e) {
+    final alt = _einstellungen.plugins[e.ordner];
+    if (alt == null || !alt.zugestimmt) return false;
+    final b = e.beschreibung;
+    final summe = e.pruefsumme;
+    if (!e.ladbar || b == null || summe == null) return false;
+    if (alt.gilt(b.version, summe)) return false;
+    return alt.verknuepfungenGeaendert(e.verknuepfungen);
   }
 
   /// Die Plugins, über deren jetzigen Stand noch nicht entschieden ist.
@@ -283,6 +346,31 @@ class Plugins {
     if (!e.ladbar || b == null || summe == null) {
       throw StateError('Über ein Plugin, das nicht lädt, wird nicht entschieden.');
     }
+    Map<String, String> verknuepfungen = const {};
+    if (zugestimmt) {
+      // Unmittelbar bei der Zustimmung noch einmal prüfen (E42, #437): Zwischen
+      // dem Laden und dem Klick auf „Zustimmen“ kann eine Verknüpfung oder
+      // Datei geändert worden sein.
+      final ({String summe, Map<String, String> verknuepfungen}) aktuell;
+      try {
+        aktuell = await _pruefsummeBilden(Directory(e.pfad));
+      } on PluginFehler catch (f) {
+        _protokoll.eintrag(Art.fehler, 'Plugin im Ordner „${e.ordner}“ nicht zugestimmt: ${f.grund}');
+        rethrow;
+      } on FileSystemException catch (x) {
+        final grund = 'Die Dateien des Plugins lassen sich nicht lesen (${x.runtimeType}).';
+        _protokoll.eintrag(Art.fehler, 'Plugin im Ordner „${e.ordner}“ nicht zugestimmt: $grund');
+        throw PluginFehler(grund);
+      }
+      if (aktuell.summe != summe) {
+        const grund =
+            'Die Dateien oder Verknüpfungen des Plugins haben sich geändert; '
+            'starten Sie moocp neu, dann fragt moocp erneut.';
+        _protokoll.eintrag(Art.fehler, 'Plugin im Ordner „${e.ordner}“ nicht zugestimmt: $grund');
+        throw const PluginFehler(grund);
+      }
+      verknuepfungen = aktuell.verknuepfungen;
+    }
     // Die Werkzeugliste gehört zum Stand, dem zugestimmt war: Wer demselben
     // Stand noch einmal zustimmt (etwa mit anderen Profilen), behält sie, jede
     // andere Entscheidung beginnt ohne.
@@ -296,6 +384,7 @@ class Plugins {
         zugestimmt: zugestimmt,
         profile: zugestimmt ? {...profile} : const {},
         werkzeuge: behalten,
+        verknuepfungen: verknuepfungen,
       ),
     };
     _protokoll.eintrag(Art.info, 'Plugin im Ordner „${e.ordner}“: ${zugestimmt ? 'Zustimmung erteilt' : 'abgelehnt'}');
@@ -350,6 +439,13 @@ class Plugins {
     }
     if (verworfen.isEmpty && vergessen.isEmpty) return;
     _einstellungen.plugins = neu;
+    if (vergessen.isNotEmpty) {
+      final h = {..._einstellungen.pluginHerkuenfte};
+      for (final ordner in vergessen) {
+        h.remove(ordner);
+      }
+      _einstellungen.pluginHerkuenfte = h;
+    }
     for (final ordner in verworfen) {
       _protokoll.eintrag(Art.info, 'Plugin im Ordner „$ordner“: Werkzeugliste verworfen');
     }
@@ -391,6 +487,9 @@ class Plugins {
     }
     if (_einstellungen.pluginUpdates.containsKey(e.ordner)) {
       _einstellungen.pluginUpdates = {..._einstellungen.pluginUpdates}..remove(e.ordner);
+    }
+    if (_einstellungen.pluginHerkuenfte.containsKey(e.ordner)) {
+      _einstellungen.pluginHerkuenfte = {..._einstellungen.pluginHerkuenfte}..remove(e.ordner);
     }
     _protokoll.eintrag(Art.info, 'Plugin im Ordner „${e.ordner}“ deinstalliert');
     await _speichern('Plugin-Deinstallation');

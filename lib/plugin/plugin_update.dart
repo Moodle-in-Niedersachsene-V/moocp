@@ -49,12 +49,14 @@
 // Ein MCP-Werkzeug dafür gibt es nicht (E19): Updates sind Sache der
 // Lehrkraft. Diese Datei wird von nichts unter lib/mcp eingebunden.
 
-import 'dart:async';
 import 'dart:io';
+
+import 'package:path/path.dart' as p;
 
 import '../einstellungen.dart';
 import '../protokoll.dart';
 import '../update/update.dart';
+import 'archiv.dart';
 import 'beschreibung.dart';
 import 'entscheidung.dart';
 import 'plugins.dart';
@@ -68,24 +70,36 @@ String pluginInstallerAnfang(String kurzname) => '${kurzname}_setup';
 String pluginUpdateName(PluginBeschreibung b) => 'Plugin „${b.name}“, Update';
 
 /// Die Prüfung für ein Plugin: die Prüfung von moocp mit den Repositorys aus
-/// seiner Beschreibungsdatei, seinem Installernamen und eigenen Dateinamen im
-/// Temp-Verzeichnis.
-Update pluginUpdate(PluginBeschreibung b, Protokoll protokoll) => Update(
-      protokoll,
-      quellen: b.updateQuellen,
-      installerAnfang: pluginInstallerAnfang(b.kurzname),
-      dateiPraefix: '${pluginDateiPraefix}_${b.kurzname}_update',
-      protokollName: pluginUpdateName(b),
-    );
+/// seiner Beschreibungsdatei, dem Archivschema
+/// `<kurzname>_<system>_<arch>_<version>.zip` samt `.sha256` (E42, #438) und
+/// eigenen Dateinamen im Temp-Verzeichnis.
+Update pluginUpdate(
+  PluginBeschreibung b,
+  Protokoll protokoll, {
+  String? system,
+  String? arch,
+}) {
+  final ziel = system != null && arch != null
+      ? PluginSystemZiel(system: system, arch: arch)
+      : aktuellesPluginSystem();
+  return Update(
+    protokoll,
+    quellen: b.updateQuellen,
+    installerAnfang: pluginInstallerAnfang(b.kurzname),
+    archivName: ziel == null ? null : (v) => pluginArchivName(b.kurzname, ziel.system, ziel.arch, v),
+    dateiPraefix: '${pluginDateiPraefix}_${b.kurzname}_update',
+    protokollName: pluginUpdateName(b),
+  );
+}
 
-/// Ob nach Updates von Plugins gesucht werden darf: unter Windows und ohne
-/// `--kein-update`. Anders als bei moocp selbst (update.dart, updateMoeglich)
-/// zählt nicht, ob die App aus dem Installationsverzeichnis läuft: Der
-/// Installer eines Plugins ersetzt das Plugin, nicht die App, also auch im
-/// Entwicklerbau. Auf dem Mac nicht: Für Plugins gibt es dort kein
-/// Installer-Format (E24). [windows] nur für Tests.
-bool pluginUpdateMoeglich(List<String> argumente, {bool? windows}) =>
-    (windows ?? Platform.isWindows) && !argumente.contains(keinUpdateSchalter);
+/// Ob nach Updates von Plugins gesucht werden darf: auf allen unterstützten
+/// Desktop-Systemen (Windows, macOS, Linux mit x64 oder arm64) und ohne
+/// `--kein-update` (E42, #438). Anders als bei moocp selbst (update.dart,
+/// updateMoeglich) zählt nicht, ob die App aus dem Installationsverzeichnis
+/// läuft: Ein Plugin-Archiv ersetzt das Plugin, nicht die App, also auch im
+/// Entwicklerbau. [unterstuetzt] nur für Tests.
+bool pluginUpdateMoeglich(List<String> argumente, {bool? unterstuetzt}) =>
+    (unterstuetzt ?? aktuellesPluginSystem() != null) && !argumente.contains(keinUpdateSchalter);
 
 /// Warum für [e] jetzt nicht nach einem Update gesucht wird; null: es wird
 /// gesucht. [updatefaehig] ist [pluginUpdateMoeglich].
@@ -182,32 +196,46 @@ Future<PluginUpdatePruefung?> pluginUpdatePruefen(
   }
 }
 
-/// Startet den geladenen Installer eines Plugins sichtbar und wartet, bis er
-/// fertig ist. Anders als der von moocp braucht er die App nicht beendet: Das
-/// Plugin läuft zu diesem Zeitpunkt noch nicht (die Prüfung steht vor seinem
-/// Start), und die App liest die Plugins danach neu. Den Exit-Code nennt das
-/// Protokoll; ob das Update angekommen ist, zeigt erst der neue Stand.
-Future<int> pluginInstallerAusfuehren(
-  File installer,
-  PluginBeschreibung b,
+/// Entpackt und installiert ein geladenes Plugin-Archiv aus einer Update-Quelle
+/// in [pluginsOrdner] (E42, #438) und räumt die heruntergeladenen Temp-Dateien
+/// anschließend auf. Wirft [UpdateFehler], wenn Prüfung oder Entpacken
+/// scheitern; am bestehenden Plugin bleibt dann nichts verändert.
+Future<PluginArchivInstallation> pluginArchivUpdateAusfuehren(
+  File archivDatei,
+  PluginEintrag eintrag,
   String version,
   Protokoll protokoll, {
-  InstallerStarter? starter,
+  required Directory pluginsOrdner,
+  String? system,
+  String? arch,
 }) async {
+  final b = eintrag.beschreibung!;
   final name = pluginUpdateName(b);
-  final prozess = starter == null
-      ? await installerStarten(installer, version,
-          protokoll: protokoll, protokollName: name, modus: ProcessStartMode.normal)
-      : await installerStarten(installer, version,
-          protokoll: protokoll, protokollName: name, modus: ProcessStartMode.normal, starter: starter);
-  // Was der Installer schreibt, liest niemand; ungelesen könnte es ihn
-  // anhalten, sobald der Puffer voll ist.
-  unawaited(prozess.stdout.drain<void>().catchError((_) {}));
-  unawaited(prozess.stderr.drain<void>().catchError((_) {}));
-  final code = await prozess.exitCode;
-  protokoll.eintrag(Art.info, '$name: Installer beendet (Exit-Code $code)');
-  wegwerfen(installer);
-  return code;
+  try {
+    final ergebnis = await pluginAusArchivInstallieren(
+      archivDatei,
+      pluginsOrdner: pluginsOrdner,
+      zielOrdnerName: eintrag.ordner,
+      system: system,
+      arch: arch,
+    );
+    protokoll.eintrag(Art.info, '$name: Version $version aus Archiv installiert');
+    return ergebnis;
+  } on PluginFehler catch (e) {
+    protokoll.eintrag(Art.fehler, '$name: Installation fehlgeschlagen (${e.grund})');
+    throw UpdateFehler(e.grund);
+  } finally {
+    final eltern = archivDatei.parent;
+    final elternName = p.basename(eltern.path);
+    if (elternName.startsWith('${pluginDateiPraefix}_') && elternName.endsWith('_archiv')) {
+      try {
+        if (eltern.existsSync()) eltern.deleteSync(recursive: true);
+      } catch (_) {}
+    } else {
+      wegwerfen(archivDatei);
+      wegwerfen(File('${archivDatei.path}.sha256'));
+    }
+  }
 }
 
 /// Was die Prüfung beim Start die Lehrkraft fragt; die App zeigt dafür

@@ -19,9 +19,11 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import '../einstellungen.dart';
+import '../einstellungen_ort.dart' as einstellungen_ort;
 import '../nur_maus.dart';
 import '../plugin/plugin_update.dart';
 import '../plugin/plugins.dart';
+import '../plugin/pruefsumme.dart';
 import '../plugin/schnittstelle.dart';
 import '../protokoll.dart';
 import 'update.dart';
@@ -319,6 +321,8 @@ class _AngebotDialog extends StatefulWidget {
     required this.installieren,
     this.sitzungLaeuft = false,
     this.installerLaeuft,
+    this.fehlerText = 'Der Installer ließ sich nicht starten',
+    this.fehlerProtokoll = 'Installer nicht gestartet',
   });
 
   final NeueVersion neu;
@@ -335,6 +339,11 @@ class _AngebotDialog extends StatefulWidget {
   /// Der Text, solange [installieren] läuft; null: kein eigener Zustand (bei
   /// moocp schließt sich der Dialog gleich nach dem Start des Installers).
   final String? installerLaeuft;
+
+  /// Meldung bei unerwartetem Fehler in [installieren] (für die Lehrkraft und
+  /// für das Protokoll).
+  final String fehlerText;
+  final String fehlerProtokoll;
 
   @override
   State<_AngebotDialog> createState() => _AngebotDialogState();
@@ -382,12 +391,12 @@ class _AngebotDialogState extends State<_AngebotDialog> {
       }
     } catch (e) {
       widget.protokoll.eintrag(
-          Art.fehler, '${widget.update.protokollName}: Installer nicht gestartet (${e.runtimeType})');
+          Art.fehler, '${widget.update.protokollName}: ${widget.fehlerProtokoll} (${e.runtimeType})');
       if (mounted) {
         setState(() {
           _laedt = false;
           _installiert = false;
-          _fehler = 'Der Installer ließ sich nicht starten (${e.runtimeType}).';
+          _fehler = '${widget.fehlerText} (${e.runtimeType}).';
         });
       }
     }
@@ -563,7 +572,7 @@ class PluginPruefDialogeUi implements PluginPruefDialoge {
     required this.einstellungen,
     required this.protokoll,
     required this.eigene,
-    this.starter,
+    this.pluginsOrdner,
   });
 
   final BuildContext context;
@@ -573,9 +582,9 @@ class PluginPruefDialogeUi implements PluginPruefDialoge {
   /// Die Version von moocp, für die Suche nach einem Update von moocp.
   final String eigene;
 
-  /// Startet den Installer eines Plugins; null: der echte Prozess. Nur Tests
-  /// setzen es.
-  final InstallerStarter? starter;
+  /// Zielordner für Plugin-Archive (`plugins/`); null verwendet
+  /// [einstellungen_ort.pluginsOrdner].
+  final Directory? pluginsOrdner;
 
   @override
   Future<bool> schnittstelle(PluginEintrag e, {bool moocpUpdate = false, PluginUpdatePruefung? pruefung}) async {
@@ -597,10 +606,11 @@ class PluginPruefDialogeUi implements PluginPruefDialoge {
   }
 
   @override
-  Future<bool> angebot(PluginUpdatePruefung p) async {
+  Future<PluginGepruefteInstallation?> angebot(PluginUpdatePruefung p) async {
     final neu = p.neu;
     final b = p.eintrag.beschreibung;
-    if (neu == null || b == null || !context.mounted) return false;
+    if (neu == null || b == null || !context.mounted) return null;
+    PluginGepruefteInstallation? installiert;
     final los = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
@@ -608,18 +618,36 @@ class PluginPruefDialogeUi implements PluginPruefDialoge {
         neu: neu,
         titel: 'Plugin „${b.name}“: Version ${neu.version} ist verfügbar',
         einleitung: 'Sie verwenden das Plugin „${b.name}“ in Version ${b.version}.',
-        hinweis: 'Der Installer des Plugins wird von GitHub geladen und läuft sichtbar ab; moocp wartet, '
-            'bis er fertig ist. Danach fragt moocp, ob Sie dem neuen Stand des Plugins zustimmen.',
-        installerLaeuft: 'Der Installer des Plugins läuft. moocp wartet, bis er fertig ist.',
+        hinweis: 'Das Archiv des Plugins wird von GitHub geladen, geprüft und installiert. '
+            'Ändern sich die Rechte des Plugins, fragt moocp danach neu um Zustimmung.',
+        installerLaeuft: 'Das Plugin-Archiv wird geprüft und installiert …',
+        fehlerText: 'Das Plugin-Update ließ sich nicht installieren',
+        fehlerProtokoll: 'Installation fehlgeschlagen',
         update: p.update,
         protokoll: protokoll,
-        installieren: (datei) => pluginInstallerAusfuehren(datei, b, neu.version, protokoll, starter: starter),
+        installieren: (datei) async {
+          String? vorher;
+          try {
+            vorher = (await pluginPruefsummeUndVerknuepfungen(Directory(p.eintrag.pfad))).summe;
+          } catch (_) {
+            // Ohne Prüfsumme des Stands davor fragt die Zustimmung neu.
+          }
+          final ergebnis = await pluginArchivUpdateAusfuehren(
+            datei,
+            p.eintrag,
+            neu.version,
+            protokoll,
+            pluginsOrdner: pluginsOrdner ?? Directory(einstellungen_ort.pluginsOrdner),
+          );
+          installiert = PluginGepruefteInstallation(vorher: vorher, nachher: ergebnis.pruefsumme);
+        },
       ),
     );
     if (los != true) {
       protokoll.eintrag(Art.info, '${pluginUpdateName(b)}: Version ${neu.version} jetzt nicht installiert');
+      return null;
     }
-    return los == true;
+    return installiert;
   }
 
   @override

@@ -156,6 +156,7 @@ class AngehaengtesPlugin {
       plugin.name,
       plugin._schluessel,
       zusatzadressen: plugin.beschreibung.zusatzadressen,
+      hatWegZurKi: plugin.beschreibung.hatWegZurKi,
     );
   }
 
@@ -253,6 +254,9 @@ class AngehaengtesPlugin {
         frist: versuchsfrist,
         weiter: () => !_beendet,
         adresse: adresse?.adresse,
+        aktionen: plugin.beschreibung.aktionen,
+        pluginName: plugin.name,
+        werkzeugeErlaubt: plugin.beschreibung.werkzeuge,
       );
     } on PluginStartFehler {
       // Nicht erreichbar oder keine Antwort in der Frist: Das Plugin läuft
@@ -293,6 +297,8 @@ class AngehaengtesPlugin {
   void _verloren(PluginVerbindung v) {
     if (!identical(_verbindung, v)) return;
     _verbindung = null;
+    adresse?.sitzungenFuerPluginBeenden(plugin.kurzname);
+    adresse?.zustaende.entfernen(plugin.kurzname);
     unawaited(v.schliessen());
     if (_beendet) return;
     _protokoll.eintrag(
@@ -301,10 +307,22 @@ class AngehaengtesPlugin {
     );
   }
 
+  /// Ob [werkzeug] die feste Aktion `fenster` dieses Entwicklungs-Plugins ist.
+  bool istFensterAktion(String werkzeug) => _verbindung?.kiAktionen[werkzeug]?.istFenster == true;
+
+  /// Wirksame Zeitgrenze für [werkzeug]; ohne Verbindung gilt [zeitgrenzeVorgabe].
+  Duration zeitgrenzeFuer(String werkzeug) => _verbindung?.zeitgrenzeFuer(werkzeug) ?? zeitgrenzeVorgabe;
+
+  /// Meldet dem verbundenen Entwicklungs-Plugin eine Profiländerung (E42, #436).
+  Future<void> profilMelden(String profil, PluginProfilZustand zustand) async {
+    final v = _verbindung;
+    if (v != null) await v.profilMelden(profil, zustand);
+  }
+
   /// Ein Aufruf beim Plugin. Ohne Verbindung kommt sofort der Fehler, der
   /// sagt, dass das Entwicklungs-Plugin nicht verbunden ist; ebenso, wenn die
   /// Verbindung während des Aufrufs abreißt. Wiederholt wird nichts.
-  Future<String> aufrufen(WerkzeugAufruf aufruf) async {
+  Future<String> aufrufen(WerkzeugAufruf aufruf, {Future<void>? abbruch}) async {
     final v = _verbindung;
     if (v == null) throw MoodleFehler(_nichtVerbundenText);
     if (!v.werkzeuge.any((w) => w.name == aufruf.name)) {
@@ -313,12 +331,35 @@ class AngehaengtesPlugin {
         'seine neue Werkzeugliste gilt ab der nächsten Sitzung.',
       );
     }
+    final wirksamerAbbruch = abbruch ?? aufruf.abbruch;
+    final aktion = v.kiAktionen[aufruf.name];
     try {
-      return await v.aufrufen(aufruf);
+      if (aktion != null) {
+        final antwort = await v.aktionAusloesen(
+          kennung: aktion.kennung,
+          profil: aufruf.profil,
+          token: aufruf.token,
+          abbruch: wirksamerAbbruch,
+        );
+        if (aktion.istFenster) {
+          if (antwort.isError) throw MoodleFehler(fensterNichtGeoeffnetText(plugin.name));
+          return fensterGeoeffnetText(plugin.name);
+        }
+        if (antwort.isError) {
+          throw PluginErgebnisFehler(antwort.text.isEmpty ? 'Das Plugin meldet einen Fehler.' : antwort.text);
+        }
+        return antwort.text.isEmpty ? 'Die Aktion „${aktion.text}“ wurde ausgeführt.' : antwort.text;
+      }
+      return await v.aufrufen(aufruf, abbruch: wirksamerAbbruch);
     } on MoodleFehler {
       rethrow;
     } catch (_) {
-      if (await v.lebt(frist: versuchsfrist)) rethrow;
+      if (await v.lebt(frist: versuchsfrist)) {
+        if (aktion != null && aktion.istFenster) {
+          throw MoodleFehler(fensterNichtGeoeffnetText(plugin.name));
+        }
+        rethrow;
+      }
       _verloren(v);
       throw MoodleFehler(_nichtVerbundenText);
     }
@@ -334,6 +375,7 @@ class AngehaengtesPlugin {
     final v = _verbindung;
     _verbindung = null;
     if (v != null) {
+      await v.endeMelden();
       await v.schliessen();
       _protokoll.eintrag(Art.info, 'Verbindung zum Entwicklungs-Plugin $_name getrennt');
     }

@@ -17,6 +17,7 @@ typedef _Huelle =
       Future<void> abbruch,
       String? aufrufer, {
       AufrufZaehler? aussen,
+      bool ohneWegZurKi,
     });
 
 class WerkzeugAufrufe {
@@ -116,6 +117,10 @@ class WerkzeugAufrufe {
   /// und [abbruch] wirkt wie der Abbruch durch einen Client. Automatische
   /// Freigaben des Testbetriebs zählen auch für [aussen], den Zähler des
   /// Werkzeugaufrufs des Plugins. Null, wenn [server] kein Werkzeug [name] hat.
+  ///
+  /// [ohneWegZurKi]: Das Plugin hat keinen Weg zur KI (E42). Dann stehen weder
+  /// Argumente noch Ergebnis im Protokoll, und ein Werkzeug, das nicht nur
+  /// liest, fragt vor dem Aufruf die Lehrkraft, auf jeder Stufe.
   Future<CallToolResult>? direktAufrufen(
     McpServer server,
     String name,
@@ -123,6 +128,7 @@ class WerkzeugAufrufe {
     required Future<void> abbruch,
     required String aufrufer,
     AufrufZaehler? aussen,
+    bool ohneWegZurKi = false,
   }) {
     final w = _huellen[server]?[name];
     if (w == null) return null;
@@ -131,7 +137,13 @@ class WerkzeugAufrufe {
     } on JsonSchemaValidationException catch (x) {
       return Future.value(_fehler('Ungültige Argumente für „$name“: ${x.message}'));
     }
-    return w.huelle(args, abbruch, aufrufer, aussen: aussen);
+    return w.huelle(
+      args,
+      abbruch,
+      aufrufer,
+      aussen: aussen,
+      ohneWegZurKi: ohneWegZurKi,
+    );
   }
 
   /// Die eine Hülle für alle Werkzeuge: Aufruf ins Protokoll, Abbruch,
@@ -162,13 +174,21 @@ class WerkzeugAufrufe {
       Future<void> abbruch,
       String? aufrufer, {
       AufrufZaehler? aussen,
+      bool ohneWegZurKi = false,
     }) async {
-      final aufruf = jsonEncode(args);
-      protokoll.eintrag(
-        Art.werkzeug,
-        '$name(${aufruf.length > 200 ? '${aufruf.substring(0, 199)}…' : aufruf})'
-        '${aufrufer == null ? '' : ' -- Aufrufer: $aufrufer'}',
-      );
+      if (ohneWegZurKi) {
+        protokoll.eintrag(
+          Art.werkzeug,
+          '$name(…)${aufrufer == null ? '' : ' -- Aufrufer: $aufrufer'}',
+        );
+      } else {
+        final aufruf = jsonEncode(args);
+        protokoll.eintrag(
+          Art.werkzeug,
+          '$name(${aufruf.length > 200 ? '${aufruf.substring(0, 199)}…' : aufruf})'
+          '${aufrufer == null ? '' : ' -- Aufrufer: $aufrufer'}',
+        );
+      }
       for (final p in pflicht) {
         if (args[p] == null) return _fehler('$p fehlt.');
       }
@@ -189,7 +209,10 @@ class WerkzeugAufrufe {
         try {
           text = await Freigaben.mitAbbruch(
             abbruch,
-            () => this.ausfuehren(name, args, () => ausfuehren(args, abbruch)),
+            () async {
+              if (ohneWegZurKi && !nurLesen) await _freigabeOhneWegZurKi(name, args);
+              return this.ausfuehren(name, args, () => ausfuehren(args, abbruch));
+            },
             zaehler: zaehler,
             aufrufer: aufrufer,
           );
@@ -205,10 +228,10 @@ class WerkzeugAufrufe {
             aussen.aufrufer ??= aufrufer ?? zaehler.aufrufer;
           }
         }
-        protokoll.eintrag(Art.info, '$name: ${text.split('\n').first}');
+        protokoll.eintrag(Art.info, ohneWegZurKi ? '$name: ok' : '$name: ${text.split('\n').first}');
         return CallToolResult.fromContent([TextContent(text: '$text${anhang()}')]);
       } on MoodleFehler catch (x) {
-        protokoll.eintrag(Art.fehler, '$name: ${x.meldung}');
+        protokoll.eintrag(Art.fehler, ohneWegZurKi ? '$name: Fehler' : '$name: ${x.meldung}');
         final text = switch (x) {
           SchreibfehlerMitBericht(:final bericht) => bericht.text,
           _ => x.meldung,
@@ -216,7 +239,7 @@ class WerkzeugAufrufe {
         return _fehler('$text${anhang()}');
       } catch (x, st) {
         final b = fehlerBeschreibung(x, st);
-        protokoll.eintrag(Art.fehler, '$name: $b');
+        protokoll.eintrag(Art.fehler, ohneWegZurKi ? '$name: Fehler' : '$name: $b');
         return _fehler('Unerwarteter Fehler: $b${anhang()}');
       }
     }
@@ -249,6 +272,37 @@ class WerkzeugAufrufe {
         }
       },
     );
+  }
+
+  /// Die Freigabe, bevor ein Plugin ohne Weg zur KI ein Werkzeug aufruft, das
+  /// nicht nur liest (E20, E42): Es darf Seiten mit Personendaten lesen, und
+  /// was es in einen Kurs schreibt, kann die KI später lesen. `ab: keine`:
+  /// Keine Stufe lässt die Frage aus, und der Testbetrieb erteilt sie nicht.
+  /// Die Argumente stehen im Dialog, aber nicht im Protokoll.
+  Future<void> _freigabeOhneWegZurKi(String name, Map<String, dynamic> args) async {
+    String wert(Object? v) {
+      final text = v is String ? v : jsonEncode(v);
+      return text.length > 2000 ? '${text.substring(0, 1999)}…' : text;
+    }
+
+    final ja = await freigaben.anfragen(
+      FreigabeAnfrage(
+        titel: 'Plugin möchte etwas ändern',
+        punkte: [
+          'Werkzeug: $name',
+          for (final MapEntry(:key, :value) in args.entries) '$key: ${wert(value)}',
+          'Dieses Plugin darf Seiten lesen, die die KI nicht sehen soll. Was Sie freigeben, kann die KI später lesen.',
+        ],
+        vergleich: const [],
+        knopf: 'Freigeben',
+        ablehnen: 'Ablehnen',
+        ohneEntscheidung: 'wird nichts ausgeführt',
+        ab: Bestaetigungen.keine,
+      ),
+    );
+    if (!ja) {
+      throw MoodleFehler('Abgelehnt: Die Lehrkraft hat den Aufruf von „$name“ nicht freigegeben. Es wurde nichts ausgeführt.');
+    }
   }
 
   /// Angehängt an die Antwort eines Werkzeugs, das [n] Freigaben wegen der

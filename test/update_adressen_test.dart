@@ -7,11 +7,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
 import 'package:moocp/einstellungen.dart';
 import 'package:moocp/einstellungen_dialog.dart';
+import 'package:moocp/plugin/archiv.dart';
 import 'package:moocp/plugin/beschreibung.dart';
 import 'package:moocp/plugin/plugin_update.dart';
 import 'package:moocp/plugin/plugins.dart';
@@ -60,6 +62,24 @@ _Soll _releaseMit(String herkunft, String version, String dateiname) => _Soll(
             'name': dateiname,
             'browser_download_url': 'https://github.com/$herkunft/releases/download/v$version/$dateiname',
           }
+        ],
+      }),
+    );
+
+_Soll _releaseMitArchiv(String herkunft, String version, String archivName, {bool mitSha256 = true}) => _Soll(
+      200,
+      text: jsonEncode({
+        'tag_name': 'v$version',
+        'assets': [
+          {
+            'name': archivName,
+            'browser_download_url': 'https://github.com/$herkunft/releases/download/v$version/$archivName',
+          },
+          if (mitSha256)
+            {
+              'name': '$archivName.sha256',
+              'browser_download_url': 'https://github.com/$herkunft/releases/download/v$version/$archivName.sha256',
+            },
         ],
       }),
     );
@@ -1002,7 +1022,7 @@ void main() {
           'name': name,
           'kurzname': kurzname,
           'version': version,
-          'schnittstelle': 1,
+          'schnittstelle': 2,
           'programm': 'plugin.exe',
           'herkunft': 'Beispiel-Projekt',
           'updateQuellen': quellen,
@@ -1018,23 +1038,28 @@ void main() {
           return pluginUpdate(x, Protokoll()).pruefen(x.version);
         }, github);
 
+    final ziel = aktuellesPluginSystem()!;
+    String archiv(String kurzname, String version) => pluginArchivName(kurzname, ziel.system, ziel.arch, version);
+
     test('in der Reihenfolge der Beschreibungsdatei; hat das erste ein Release, wird das zweite nicht gefragt', () async {
-      final github = _GitHub({releaseAbfrage(erste).toString(): _releaseMit(erste, '1.1.0', 'beispiel_setup_1.1.0.exe')});
+      final datei = archiv('beispiel', '1.1.0');
+      final github = _GitHub({releaseAbfrage(erste).toString(): _releaseMitArchiv(erste, '1.1.0', datei)});
       final neu = await pruefenMit(github);
-      expect(neu?.dateiname, 'beispiel_setup_1.1.0.exe');
+      expect(neu?.dateiname, datei);
+      expect(neu?.pruefsummeDatei?.path, endsWith('/$datei.sha256'));
       expect(github.gefragt, [releaseAbfrage(erste).toString()]);
     });
 
     test('das zweite nur ohne Release im ersten, nie die höchste Version über beide, nie die Repositorys von moocp', () async {
       final github = _GitHub({
-        releaseAbfrage(erste).toString(): _releaseMit(erste, '1.1.0', 'beispiel_setup_1.1.0.exe'),
-        releaseAbfrage(zweite).toString(): _releaseMit(zweite, '9.0.0', 'beispiel_setup_9.0.0.exe'),
+        releaseAbfrage(erste).toString(): _releaseMitArchiv(erste, '1.1.0', archiv('beispiel', '1.1.0')),
+        releaseAbfrage(zweite).toString(): _releaseMitArchiv(zweite, '9.0.0', archiv('beispiel', '9.0.0')),
       });
       expect((await pruefenMit(github))?.version, '1.1.0', reason: 'das erste gilt, auch wenn das zweite höher ist');
 
       final ohneErstes = _GitHub({
         releaseAbfrage(erste).toString(): _Soll(404),
-        releaseAbfrage(zweite).toString(): _releaseMit(zweite, '1.2.0', 'beispiel_setup_1.2.0.exe'),
+        releaseAbfrage(zweite).toString(): _releaseMitArchiv(zweite, '1.2.0', archiv('beispiel', '1.2.0')),
       });
       final neu = await pruefenMit(ohneErstes);
       expect(neu?.datei.path, startsWith('/$zweite/'));
@@ -1043,22 +1068,79 @@ void main() {
       expect(ohneErstes.gefragt, isNot(contains(_alt)));
     });
 
-    test('der Installer muss aus einem Repository des Plugins kommen, nicht aus dem von moocp', () async {
+    test('das Archiv muss aus einem Repository des Plugins kommen, nicht aus dem von moocp', () async {
+      final datei = archiv('beispiel', '1.1.0');
       final github = _GitHub({
         releaseAbfrage(erste).toString(): _Soll(200,
             text: jsonEncode({
               'tag_name': 'v1.1.0',
               'assets': [
                 {
-                  'name': 'beispiel_setup_1.1.0.exe',
+                  'name': datei,
                   'browser_download_url':
-                      'https://github.com/topse/moocp/releases/download/v1.1.0/beispiel_setup_1.1.0.exe',
-                }
+                      'https://github.com/topse/moocp/releases/download/v1.1.0/$datei',
+                },
+                {
+                  'name': '$datei.sha256',
+                  'browser_download_url':
+                      'https://github.com/$erste/releases/download/v1.1.0/$datei.sha256',
+                },
               ],
             })),
       });
       await expectLater(pruefenMit(github),
           throwsA(isA<UpdateFehler>().having((e) => e.meldung, 'meldung', contains('nicht erlaubt'))));
+    });
+
+    test('fehlt .sha256 im Release, bricht die Update-Prüfung mit Fehler ab', () async {
+      final datei = archiv('beispiel', '1.1.0');
+      final github = _GitHub({
+        releaseAbfrage(erste).toString(): _releaseMitArchiv(erste, '1.1.0', datei, mitSha256: false),
+      });
+      await expectLater(
+        pruefenMit(github),
+        throwsA(isA<UpdateFehler>().having((e) => e.meldung, 'meldung', contains('.sha256'))),
+      );
+    });
+
+    test('herunterladen lädt Archiv samt .sha256 und weist falsche Prüfsumme ab', () async {
+      final datei = archiv('beispiel', '1.1.0');
+      final inhalt = 'archiv-inhalt';
+      final digest = sha256.convert(utf8.encode(inhalt)).toString();
+      final zipUrl = 'https://github.com/$erste/releases/download/v1.1.0/$datei';
+      final shaUrl = '$zipUrl.sha256';
+
+      final gut = _GitHub({
+        releaseAbfrage(erste).toString(): _releaseMitArchiv(erste, '1.1.0', datei),
+        zipUrl: _Soll(200, text: inhalt),
+        shaUrl: _Soll(200, text: '$digest  $datei\n'),
+      });
+      await HttpOverrides.runWithHttpOverrides(() async {
+        final u = pluginUpdate(b, Protokoll());
+        final neu = (await u.pruefen(b.version))!;
+        final geladen = await u.herunterladen(neu, (_, _) {});
+        try {
+          expect(geladen.existsSync(), isTrue);
+          expect(geladen.readAsStringSync(), inhalt);
+          expect(File('${geladen.path}.sha256').existsSync(), isTrue);
+        } finally {
+          geladen.parent.deleteSync(recursive: true);
+        }
+      }, gut);
+
+      final falsch = _GitHub({
+        releaseAbfrage(erste).toString(): _releaseMitArchiv(erste, '1.1.0', datei),
+        zipUrl: _Soll(200, text: inhalt),
+        shaUrl: _Soll(200, text: '${'0' * 64}  $datei\n'),
+      });
+      await HttpOverrides.runWithHttpOverrides(() async {
+        final u = pluginUpdate(b, Protokoll());
+        final neu = (await u.pruefen(b.version))!;
+        await expectLater(
+          u.herunterladen(neu, (_, _) {}),
+          throwsA(isA<UpdateFehler>().having((e) => e.meldung, 'meldung', contains('Prüfsumme'))),
+        );
+      }, falsch);
     });
 
     test('ein scheiterndes Plugin-Update neben einem funktionierenden, über die echte Prüfung', () async {
@@ -1073,7 +1155,7 @@ void main() {
           'name': name,
           'kurzname': kurzname,
           'version': '1.0.0',
-          'schnittstelle': 1,
+          'schnittstelle': 2,
           'programm': 'plugin.exe',
           'herkunft': 'Beispiel-Projekt',
           'updateQuellen': [quelle],
@@ -1089,7 +1171,7 @@ void main() {
       final github = _GitHub({
         releaseAbfrage('beispiel-org/alpha').toString(): _Soll(503),
         releaseAbfrage('beispiel-org/beta').toString():
-            _releaseMit('beispiel-org/beta', '1.1.0', 'beta_setup_1.1.0.exe'),
+            _releaseMitArchiv('beispiel-org/beta', '1.1.0', archiv('beta', '1.1.0')),
       });
       final angeboten = <String>[];
       final ergebnis = await HttpOverrides.runWithHttpOverrides(
@@ -1120,7 +1202,7 @@ void main() {
         'name': 'Beispiel',
         'kurzname': 'beispiel',
         'version': '1.0.0',
-        'schnittstelle': urteil == SchnittstellenUrteil.moocpZuAlt ? 2 : 1,
+        'schnittstelle': urteil == SchnittstellenUrteil.moocpZuAlt ? 3 : 1,
         'programm': 'plugin.exe',
         'herkunft': 'Beispiel-Projekt',
       });
@@ -1129,7 +1211,7 @@ void main() {
         pfad: '/nirgends',
         beschreibung: b,
         pruefsumme: 'x',
-        fehler: schnittstelleGrund(urteil, b.schnittstelle, angeboten: {urteil == SchnittstellenUrteil.moocpZuAlt ? 1 : 2}),
+        fehler: schnittstelleGrund(urteil, b.schnittstelle),
         unpassend: urteil,
       );
     }
@@ -1163,6 +1245,7 @@ void main() {
 
     testWidgets('Plugin zu alt ohne Update: nur der Hinweis, kein Knopf für ein Update', (tester) async {
       await zeigen(tester, PluginSchnittstelleDialog(eintrag: eintrag(SchnittstellenUrteil.pluginZuAlt)));
+      expect(find.textContaining('auf Schnittstellenversion 2 umbauen'), findsOneWidget);
       expect(find.textContaining('Wenden Sie sich an den Autor'), findsOneWidget);
       expect(find.byType(FilledButton), findsNothing);
       await tester.tap(find.text('Ohne das Plugin weiter'));
@@ -1184,9 +1267,9 @@ class _PluginDialoge implements PluginPruefDialoge {
   Future<bool> moocpAktualisieren() async => false;
 
   @override
-  Future<bool> angebot(PluginUpdatePruefung p) async {
+  Future<PluginGepruefteInstallation?> angebot(PluginUpdatePruefung p) async {
     angeboten.add('${p.eintrag.beschreibung!.name} ${p.neu!.version}');
-    return false;
+    return null;
   }
 
   @override

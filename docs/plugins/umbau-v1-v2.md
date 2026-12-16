@@ -1,6 +1,6 @@
 # Umbau-Leitfaden: Plugin von Version 1 auf Version 2
 
-> **Version 2, geplant, noch nicht umgesetzt.** Bis moocp sie bietet, baut man Plugins für Version 1 ([README, Teil 4, „Plugins“](../../README.md#plugins-1)). Die vollständige Beschreibung steht in [schnittstelle-v2.md](schnittstelle-v2.md), die Entscheidungen in [E42](../adr/0042-plugin-schnittstelle-version-2.md); was dort als offen markiert ist, ist es auch hier.
+> Die vollständige Beschreibung steht in [schnittstelle-v2.md](schnittstelle-v2.md), die Entscheidungen in [E42](../adr/0042-plugin-schnittstelle-version-2.md).
 
 Ein Plugin der Version 1 läuft in moocp mit Version 2 nicht. Alles, was Version 1 bietet, gibt es auch in Version 2.
 
@@ -12,8 +12,8 @@ Ein Plugin der Version 1 läuft in moocp mit Version 2 nicht. Alles, was Version
    - Sonst `ohneFrage` in der Antwort beachten. Die Kennung braucht es in beiden Fällen.
    - Zurücklesen bleibt Sache des Plugins; ohne Dialog ist es die einzige Kontrolle.
 3. **Zeitgrenzen:** Dauert ein Werkzeug länger als 5 Minuten, seine `zeitgrenze` angeben (höchstens 60 Minuten). Längeres in mehrere Aufrufe teilen oder in eine Plugin-Sitzung legen.
-4. **Ausliefern:** Je System ein Archiv mit `.sha256` in jedes Release (Benennungsschema noch offen). Ein eigener Installer bleibt möglich; Die Zustimmung nennt dann die Herkunft „eigener Installer“.
-5. **Lebenszyklus:** Eigene Fenster bei der Meldung „App endet“ oder „Profil endet“ schließen; weiter enden, wenn die Standardeingabe endet.
+4. **Ausliefern:** Je System ein Archiv mit `.sha256` in jedes Release ([Namensschema](schnittstelle-v2.md#installation-katalog-und-updates): `<kurzname>_<system>_<arch>_<version>.zip`). Die Update-Suche von moocp findet nur diese Archive, keinen Installer. Ein eigener Installer bleibt für die Installation möglich; die Zustimmung nennt dann die Herkunft „eigener Installer“.
+5. **Lebenszyklus:** Eigene Fenster bei `notifications/moocp/ende` schließen, bei `notifications/moocp/profil` die des betroffenen Profils; weiter enden, wenn die Standardeingabe endet.
 
 ## Möglich und oft einfacher
 
@@ -33,10 +33,10 @@ Ein Plugin der Version 1 läuft in moocp mit Version 2 nicht. Alles, was Version
 
 | Version 1 | Version 2 |
 |---|---|
-| `zusatzadressen`, `skills`, `wahlSkills`, `updateQuellen`, `entwicklungsPort` | gleich; Releases tragen Archive (offen) |
+| `zusatzadressen`, `skills`, `wahlSkills`, `updateQuellen`, `entwicklungsPort` | gleich; Releases tragen die [Archive](schnittstelle-v2.md#installation-katalog-und-updates) samt `.sha256` |
 | `/v1/protokoll`, `/v1/arbeitsordner` | gleich; ohne Weg zur KI kein Arbeitsordner und kein eigener Text im Protokoll |
 | `/v1/werkzeug` | gleich |
-| `/v1/dialog/…`, `/v1/freigabe` mit `ab` | gleich |
+| `/v1/dialog/…`, `/v1/freigabe` mit `ab` | gleich; ohne `ab` gilt `mittel` |
 | `/v1/moodle/lesen`, `/datei` | gleich |
 | `/v1/moodle/zusatz/…`, `/v1/moodle/lauf/…` | gleich; Schreiben nach Freigabestufe |
 | `/v1/namen`, `/v1/pfade`, Ordner für Downloads, Datenschutzwarnung | gleich; Warnung nur an der Grenze zur KI |

@@ -147,7 +147,7 @@ _Englisch_: allow-list
 _Nicht zu verwechseln mit_: Sperrliste.
 
 **Lesender Teil der Positivliste**
-Die Regeln der Positivliste, die eine Seite oder Datei zeigen, ohne in Moodle etwas zu ändern, und kein Schritt eines Schreibvorgangs sind. Nur sie gelten für ein Plugin, das Moodle über die Adresse der App liest. Schreiben kann ein Plugin, was die Positivliste erlaubt, nur über die eingebauten Werkzeuge; was darüber hinausgeht, nur über eine Zusatzadresse der Art „schreiben“, mit einer Freigabe auf jeder Stufe.
+Die Regeln der Positivliste, die eine Seite oder Datei zeigen, ohne in Moodle etwas zu ändern, und kein Schritt eines Schreibvorgangs sind. Nur sie gelten für ein Plugin, das Moodle über die Adresse der App liest. Schreiben kann ein Plugin, was die Positivliste erlaubt, nur über die eingebauten Werkzeuge; was darüber hinausgeht, nur über eine Zusatzadresse der Art „schreiben“, mit einer Freigabe nach der Freigabestufe.
 _Englisch_: read-only part of the allow-list
 _Nicht zu verwechseln mit_: Zusatzadresse (geht über die Positivliste hinaus und braucht die Zustimmung der Lehrkraft).
 
@@ -187,7 +187,7 @@ _Nicht zu verwechseln mit_: Moodle-Plugin (eine Erweiterung der Moodle-Instanz; 
 _Vermeiden_: internes Plugin, Modul als Bezeichnung für Teile der App selbst
 
 **Zustimmung**
-Das Annehmen eines Plugins durch die Lehrkraft, für genau eine Version und einen Stand der Dateien, mit der Wahl der Instanzprofile, in denen es eingeschaltet ist. Eine Zustimmung gibt nur die Lehrkraft in der App.
+Das Annehmen eines Plugins durch die Lehrkraft, für seine Rechte und einen Stand der Dateien (ein von der App geprüftes Update ohne neue Rechte übernimmt sie), mit der Wahl der Instanzprofile, in denen es eingeschaltet ist. Eine Zustimmung gibt nur die Lehrkraft in der App.
 _Englisch_: consent
 _Nicht zu verwechseln mit_: Freigabe (nur der Schreibvorgang in Moodle).
 _Vermeiden_: Freigabe für ein Plugin, Installieren für das Annehmen
@@ -202,13 +202,13 @@ Die Datei `plugin.json` im Ordner eines Plugins: Name, Kurzname, Version, Zusatz
 _Englisch_: plugin manifest
 
 **Zusatzadresse**
-Eine Seite der Moodle-Instanz, die ein Plugin über die Sperrliste der App hinaus braucht: ein Adressmuster, die Angabe „lesen“ oder „schreiben“ und ein Grund in einem Satz. Die Lehrkraft stimmt der Liste mit der Version des Plugins zu. Sie hebt die Sperrliste nur für dieses Plugin auf; über eine Zusatzadresse mit „schreiben“ schreibt es nur mit einer Freigabe, auf jeder Stufe, über eine mit „lesen“ liest es nur in einem Lauf.
+Eine Seite der Moodle-Instanz, die ein Plugin über die Sperrliste der App hinaus braucht: ein Adressmuster, die Angabe „lesen“ oder „schreiben“ und ein Grund in einem Satz. Die Lehrkraft stimmt der Liste mit dem Plugin zu. Sie hebt die Sperrliste nur für dieses Plugin auf; über eine Zusatzadresse mit „schreiben“ schreibt es nur mit einer Freigabe nach der Freigabestufe (im Adminbereich immer gefragt), über eine mit „lesen“ liest ein Plugin mit Weg zur KI nur in einem Lauf.
 _Englisch_: additional address
 
 **Lauf**
-Die Zeit, in der ein Plugin während eines Aufrufs über seine Zusatzadressen mit „lesen“ liest oder herunterlädt, angemeldet mit der Aktivität, um die es geht. Die App ermittelt den Kurs selbst, lädt die Namen seiner Teilnehmenden für die Datenschutzprüfung und lehnt jede Anfrage ab, die nicht zu Kurs und Aktivität passt. Er endet mit seinem Beenden oder dem Ende des Aufrufs und löscht dann, was er in den Ordner für Downloads geladen hat; die Namen bleiben gesperrt, bis die App endet.
+Die Zeit, in der ein Plugin während eines Aufrufs, einer Aktion oder einer Plugin-Sitzung über seine Zusatzadressen mit „lesen“ liest oder herunterlädt, angemeldet mit der Aktivität, um die es geht. Die App ermittelt den Kurs selbst, lädt die Namen seiner Teilnehmenden für die Datenschutzprüfung und lehnt jede Anfrage ab, die nicht zu Kurs und Aktivität passt. Er endet mit seinem Beenden oder spätestens mit dem Kontext, in dem er begann, und löscht dann, was er in den Ordner für Downloads geladen hat; die Namen bleiben gesperrt, bis die App endet.
 _Englisch_: plugin run
-_Nicht zu verwechseln mit_: der Aufruf eines Werkzeugs (ein Lauf liegt in einem Aufruf, höchstens einer zugleich).
+_Nicht zu verwechseln mit_: der Aufruf eines Werkzeugs (ein Lauf liegt in einem Aufruf, einer Aktion oder einer Plugin-Sitzung, je höchstens einer zugleich).
 
 **Ordner für Downloads**
 Der Ordner im Temp-Verzeichnis, in den die App legt, was ein Plugin in einem Lauf über eine Zusatzadresse herunterlädt, je Plugin und Instanzprofil getrennt. Die App leert ihn beim Start und beim Beenden; sein Pfad geht nie an die KI und steht in keinem Protokoll.
@@ -216,7 +216,7 @@ _Englisch_: downloads folder
 _Nicht zu verwechseln mit_: Arbeitsordner (dort liest die KI) und dem Unterordner `plugin-<Kurzname>` darin.
 
 **Adresse der App (für Plugins)**
-Die lokale Adresse, unter der ein Plugin die App erreicht, getrennt vom MCP-Server der KI-Werkzeuge: Protokollzeile, Arbeitsordner, eingebaute Werkzeuge, Dialoge, Freigaben, Lesen in Moodle und Schreiben über eine Zusatzadresse. Das Plugin meldet sich mit seinem Schlüssel an und nennt das Token des Aufrufs, in dem es gerade arbeitet.
+Die lokale Adresse, unter der ein Plugin die App erreicht, getrennt vom MCP-Server der KI-Werkzeuge: Protokollzeile, Arbeitsordner, eingebaute Werkzeuge, Dialoge, Freigaben, Lesen in Moodle und Schreiben über eine Zusatzadresse. Das Plugin meldet sich mit seinem Schlüssel an und nennt, wo die Funktion es verlangt, das Token des Aufrufs, der Aktion oder der Plugin-Sitzung, in der es gerade arbeitet.
 _Englisch_: app endpoint (for plugins)
 _Nicht zu verwechseln mit_: Zusatzadresse (eine Seite der Moodle-Instanz).
 _Vermeiden_: Host-Schnittstelle, Callback-Server
@@ -228,12 +228,12 @@ _Nicht zu verwechseln mit_: Freigabe (bestätigt einen Schreibvorgang; ein Dialo
 _Nicht zu verwechseln mit_: eigenes Fenster eines Plugins (ein Programm des Plugins, das die App weder zeigt noch kennt).
 
 **Aufruf-Token**
-Ein zufälliges Geheimnis, das die App einem Plugin bei jedem Aufruf eines seiner Werkzeuge mitgibt. Es wählt das Instanzprofil und gilt an der Adresse der App nur für dieses Plugin und nur, solange der Aufruf läuft.
+Ein zufälliges Geheimnis, das die App einem Plugin bei jedem Aufruf eines seiner Werkzeuge und bei jeder Aktion mitgibt. Es wählt das Instanzprofil und gilt an der Adresse der App nur für dieses Plugin und nur, solange der Aufruf läuft.
 _Englisch_: call token
 _Nicht zu verwechseln mit_: Schlüssel (gilt für das Plugin, solange sein Programm läuft).
 
 **Kennung einer Freigabe**
-Ein zufälliges Geheimnis, das ein Plugin bekommt, wenn die Lehrkraft einen Schreibvorgang über eine seiner Zusatzadressen freigegeben hat. Es gilt für genau diesen Schreibvorgang (Methode, Adresse mit Parametern, Formularfelder), einmal und nur im selben Aufruf.
+Ein zufälliges Geheimnis, das ein Plugin bekommt, wenn ein Schreibvorgang über eine seiner Zusatzadressen freigegeben ist, durch die Lehrkraft oder weil ihre Freigabestufe nicht fragt. Es gilt für genau diesen Schreibvorgang (Methode, Adresse mit Parametern, Formularfelder), einmal und nur im selben Aufruf, derselben Aktion oder derselben Plugin-Sitzung.
 _Englisch_: approval token
 _Nicht zu verwechseln mit_: Aufruf-Token (gilt für alles, was das Plugin während eines Aufrufs tut), Kennung eines Instanzprofils.
 
@@ -248,7 +248,7 @@ Das Ergebnis, wenn die Lehrkraft in der Datenschutzwarnung „Sperren“ wählt 
 _Englisch_: privacy block
 
 **Plugin-Sitzung**
-Die Zeit, in der ein Plugin die App für ein Instanzprofil ohne Aufruf der KI anspricht, etwa aus seinem eigenen Fenster; ab Schnittstellenversion 2. Es gelten dieselben Grenzen wie in einem Aufruf.
+Die Zeit, in der ein Plugin die App für ein Instanzprofil ohne Aufruf der KI anspricht, etwa aus seinem eigenen Fenster. Es gelten dieselben Grenzen wie in einem Aufruf.
 _Englisch_: plugin session
 _Nicht zu verwechseln mit_: Aufruf (die KI ruft ein Werkzeug auf), Lauf (Lesen über Zusatzadressen für eine Aktivität).
 

@@ -54,6 +54,7 @@ import 'plugin/dialoge.dart';
 import 'plugin/downloads.dart';
 import 'plugin/entscheidung.dart';
 import 'plugin/entwicklung.dart';
+import 'plugin/ablage.dart';
 import 'plugin/laufende_plugins.dart';
 import 'plugin/plugin_update.dart';
 import 'plugin/skills.dart';
@@ -201,6 +202,7 @@ Future<void> main(List<String> argumente) async {
     protokoll,
     dialoge: PluginDialoge(),
     downloads: downloads,
+    ablage: PluginAblage.standard(),
   );
   final appVersion = await appVersionFuerMcp();
   final instanzen = [
@@ -822,7 +824,11 @@ class _HauptseiteState extends State<Hauptseite> {
     for (final i in _instanzen) {
       _ssoHaken(i);
       _neuanmeldungHaken(i);
+      _pluginProfilHaken(i);
     }
+    widget.laufendePlugins?.profileSetzen(
+      () => [for (final i in _instanzen) (profil: i.dienst.profil, kontext: i.dienst)],
+    );
     widget.protokoll.addListener(_aktualisieren);
     _fokusAbo = widget.fokus?.listen((_) => _fensterZeigen());
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1011,7 +1017,16 @@ class _HauptseiteState extends State<Hauptseite> {
     if (neu == null || !mounted) return false;
     // Den Tag der Suche haben die aktualisierten schon: Gesucht wird nicht
     // noch einmal, nur die Schnittstelle des neuen Stands geprüft.
-    return (await pruefen(neu, nur: ergebnis.aktualisiert)).beenden;
+    if ((await pruefen(neu, nur: ergebnis.aktualisiert.keys.toSet())).beenden) return true;
+    if (!mounted) return false;
+    final hinweise = await pluginUpdatesUebernehmen(neu, ergebnis.aktualisiert);
+    if (mounted) {
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      for (final h in hinweise) {
+        messenger?.showSnackBar(SnackBar(content: Text(h.text)));
+      }
+    }
+    return false;
   }
 
   /// Fragt die Lehrkraft nach den Plugins, über deren jetzigen Stand noch
@@ -1032,13 +1047,27 @@ class _HauptseiteState extends State<Hauptseite> {
       );
     }
     final plugins = _plugins;
-    if (plugins == null || !mounted) return;
-    await pluginSchritt(
-      context,
-      plugins: plugins,
-      profile: _alleProfile,
-      ohneKurzname: _entwicklung?.kurzname,
-    );
+    if (plugins != null && mounted) {
+      await pluginSchritt(
+        context,
+        plugins: plugins,
+        profile: _alleProfile,
+        ohneKurzname: _entwicklung?.kurzname,
+        laufende: widget.laufendePlugins,
+        ablage: widget.laufendePlugins?.ablage,
+        protokoll: widget.protokoll,
+      );
+    }
+    final ablage = widget.laufendePlugins?.ablage;
+    final vorhandene = vorhandeneKurznamenFuerAblage(plugins, entwicklungKurzname: _entwicklung?.kurzname);
+    if (ablage != null && vorhandene != null && mounted) {
+      await verwaisteAblagenSchritt(
+        context,
+        ablage: ablage,
+        vorhandene: vorhandene,
+        protokoll: widget.protokoll,
+      );
+    }
   }
 
   /// Legt die Werkzeugliste der Profile für die Brücke neu ab, nachdem sich
@@ -1139,7 +1168,12 @@ class _HauptseiteState extends State<Hauptseite> {
       builder: (_) => PluginsDialog(
         plugins: plugins,
         profile: _alleProfile,
+        aktuellesProfil: _profil,
         laufende: widget.laufendePlugins,
+        ablage: widget.laufendePlugins?.ablage,
+        protokoll: widget.protokoll,
+        imBrowserOeffnen: imBrowserOeffnen,
+        pluginsOrdner: Directory(pluginsOrdner),
       ),
     );
   }
@@ -1208,6 +1242,8 @@ class _HauptseiteState extends State<Hauptseite> {
       return;
     }
     await instanz.dienst.stoppen();
+    _pluginProfilHakenEntfernen(instanz);
+    await widget.laufendePlugins?.profilEntfernt(profil.kennung, mcpName: profil.mcpName);
     _listeKette = _listeKette.then(
       (_) => werkzeuglisteEntfernen(widget.protokoll, profil, ort: widget.werkzeuglisteOrt),
     );
@@ -1843,6 +1879,7 @@ class _HauptseiteState extends State<Hauptseite> {
       _instanzen.add(instanz);
       _ssoHaken(instanz);
       _neuanmeldungHaken(instanz);
+      _pluginProfilHaken(instanz);
       _profilIndex = _instanzen.length - 1;
       widget.protokoll.profilnamenZeigen = _mehrere;
       hinzugefuegt = true;
@@ -1912,6 +1949,9 @@ class _HauptseiteState extends State<Hauptseite> {
   @override
   void dispose() {
     _ssoAbbrechen();
+    for (final i in _pluginProfilHoerer.keys.toList()) {
+      _pluginProfilHakenEntfernen(i);
+    }
     final abo = _fensterAbo;
     if (abo != null) _appFenster()?.removeListener(abo);
     widget.protokoll.removeListener(_aktualisieren);
@@ -2107,6 +2147,20 @@ class _HauptseiteState extends State<Hauptseite> {
     instanz.moodle.ssoAufrechterhalten = _profilFuer(instanz).anmeldungAufrechterhalten;
     instanz.moodle.ssoWarnung = (rest, abbruch) => _ssoWarnen(instanz, rest, abbruch);
     instanz.moodle.ssoAbgelaufenHinweis = (grund, erledigt) => _ssoAbgelaufen(instanz, grund, erledigt);
+  }
+
+  /// Hörer je Instanz für `notifications/moocp/profil` (`angemeldet`,
+  /// `abgemeldet`, E42, #436).
+  final _pluginProfilHoerer = <Instanz, void Function()>{};
+
+  void _pluginProfilHaken(Instanz instanz) {
+    final laufende = widget.laufendePlugins;
+    if (laufende == null || _pluginProfilHoerer.containsKey(instanz)) return;
+    _pluginProfilHoerer[instanz] = laufende.profilAnmeldungBinden(() => instanz.dienst.profil, instanz.moodle);
+  }
+
+  void _pluginProfilHakenEntfernen(Instanz instanz) {
+    _pluginProfilHoerer.remove(instanz)?.call();
   }
 
   /// Lehnt Moodle die stille Neuanmeldung eines Profils ab (MoodleZugang,
@@ -2880,8 +2934,8 @@ class PluginAusfallAnzeige extends StatelessWidget {
       padding: const EdgeInsets.only(left: 8),
       child: Tooltip(
         message:
-            '$text. Seine Werkzeuge antworten mit einem Fehler, bis moocp neu '
-            'gestartet ist; der Grund steht im Protokoll.',
+            '$text. Seine Werkzeuge antworten mit einem Fehler, bis das Plugin '
+            'unter „Plugins“ oder moocp neu gestartet wird; der Grund steht im Protokoll.',
         child: Material(
           color: farbe.error,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),

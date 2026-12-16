@@ -129,6 +129,7 @@ class _PluginDialogFensterState extends State<PluginDialogFenster> {
       _ => '',
     },
   );
+  bool _geheimSichtbar = false;
 
   // Pfad: der Ordner, dessen Inhalt die Liste zeigt.
   String? _ordner;
@@ -319,8 +320,22 @@ class _PluginDialogFensterState extends State<PluginDialogFenster> {
       TextField(
         controller: _eingabe,
         maxLength: eingabeHoechstens,
+        obscureText: d.geheim && !_geheimSichtbar,
+        autocorrect: !d.geheim,
+        enableSuggestions: !d.geheim,
         decoration: InputDecoration(
-          labelText: d.link ? 'Link (https://…)' : 'Text',
+          labelText: d.geheim
+              ? 'Geheimnis'
+              : d.link
+              ? 'Link (https://…)'
+              : 'Text',
+          suffixIcon: d.geheim
+              ? IconButton(
+                  tooltip: _geheimSichtbar ? 'Verbergen' : 'Anzeigen',
+                  icon: Icon(_geheimSichtbar ? Icons.visibility_off : Icons.visibility),
+                  onPressed: () => setState(() => _geheimSichtbar = !_geheimSichtbar),
+                )
+              : null,
           errorText: d.link && t.isNotEmpty && !EingabeDialog.istLink(t)
               ? 'Ein Link beginnt mit https:// oder http://.'
               : null,

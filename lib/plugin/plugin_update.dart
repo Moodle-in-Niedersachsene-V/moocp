@@ -14,9 +14,9 @@
 //     erscheint er, wann immer die Suche eines findet.
 //  2. Sonst wird nach einem Update des Plugins gesucht, nach denselben Regeln
 //     wie für moocp: nur nach dem Ja zur täglichen Suche (dieselbe Einstellung
-//     wie für moocp, kein eigenes Ja), nicht auf dem Mac und nicht mit
-//     --kein-update (pluginUpdateMoeglich) -- aber auch dort, wo sich moocp
-//     nicht selbst ersetzen kann, etwa im Entwicklerbau --,
+//     wie für moocp, kein eigenes Ja), auf jedem unterstützten System, auch
+//     auf dem Mac, und nicht mit --kein-update (pluginUpdateMoeglich) -- auch
+//     dort, wo sich moocp nicht selbst ersetzen kann, etwa im Entwicklerbau --,
 //     höchstens einmal am Tag je Plugin, und nur für ein Plugin, dessen
 //     jetzigem Stand die Lehrkraft zugestimmt hat. Die Repositorys stehen in
 //     seiner Beschreibungsdatei, und die zählt erst mit der Zustimmung: Ein
@@ -28,12 +28,13 @@
 // Repositorys des Plugins als Herkünften: dieselbe Positivliste
 // (updateliste.dart), dieselbe eigene Verbindung ohne Sitzung, jede Anfrage
 // im Protokoll; ein späteres Repository nur, wenn das frühere kein Release
-// hat. Erwartet wird im Release der Installer `<kurzname>_setup_<Version>.exe`.
-// Er läuft sichtbar und erst nach dem ausdrücklichen Ja der Lehrkraft; die App
-// wartet, bis er fertig ist, und liest die Plugins danach neu. Der neue Stand
-// hat eine andere Version und Prüfsumme, also fragt die Zustimmung neu
-// (entscheidung.dart) -- das ist kein eigener Mechanismus, sondern die Regel,
-// dass eine Zustimmung nur für genau einen Stand gilt.
+// hat. Erwartet wird im Release das Archiv
+// `<kurzname>_<system>_<arch>_<version>.zip` samt `.zip.sha256`; ein
+// Setup-Installer ist kein Weg für Updates. Installiert wird erst nach dem
+// ausdrücklichen Ja der Lehrkraft und nach geprüfter Prüfsumme. Eine neue
+// Zustimmung braucht ein solches Update nur, wenn sich Rechte erweitern oder
+// ändern (Zusatzadressen, Werkzeuge für die KI, Aktionen für die KI,
+// updateQuellen; entscheidung.dart).
 //
 // Ein Fehler hält nichts auf: weder das Update von moocp, das schon vorher
 // lief, noch ein anderes Plugin. Er steht als „Plugin „X“: Update nicht
@@ -49,43 +50,53 @@
 // Ein MCP-Werkzeug dafür gibt es nicht (E19): Updates sind Sache der
 // Lehrkraft. Diese Datei wird von nichts unter lib/mcp eingebunden.
 
-import 'dart:async';
 import 'dart:io';
+
+import 'package:path/path.dart' as p;
 
 import '../einstellungen.dart';
 import '../protokoll.dart';
 import '../update/update.dart';
+import 'archiv.dart';
 import 'beschreibung.dart';
 import 'entscheidung.dart';
 import 'plugins.dart';
 import 'schnittstelle.dart';
 
-/// Der Anfang des Dateinamens, unter dem der Installer eines Plugins im
-/// Release liegt: `<kurzname>_setup_<Version>.exe` ([installerName]).
-String pluginInstallerAnfang(String kurzname) => '${kurzname}_setup';
-
 /// Womit jede Zeile der Update-Prüfung eines Plugins im Protokoll beginnt.
 String pluginUpdateName(PluginBeschreibung b) => 'Plugin „${b.name}“, Update';
 
 /// Die Prüfung für ein Plugin: die Prüfung von moocp mit den Repositorys aus
-/// seiner Beschreibungsdatei, seinem Installernamen und eigenen Dateinamen im
-/// Temp-Verzeichnis.
-Update pluginUpdate(PluginBeschreibung b, Protokoll protokoll) => Update(
-      protokoll,
-      quellen: b.updateQuellen,
-      installerAnfang: pluginInstallerAnfang(b.kurzname),
-      dateiPraefix: '${pluginDateiPraefix}_${b.kurzname}_update',
-      protokollName: pluginUpdateName(b),
-    );
+/// seiner Beschreibungsdatei, dem Archivschema
+/// `<kurzname>_<system>_<arch>_<version>.zip` samt `.sha256` (E42, #438) und
+/// eigenen Dateinamen im Temp-Verzeichnis. Nur für die Systeme, auf denen
+/// [pluginUpdateMoeglich] gilt.
+Update pluginUpdate(
+  PluginBeschreibung b,
+  Protokoll protokoll, {
+  String? system,
+  String? arch,
+}) {
+  final ziel = system != null && arch != null
+      ? PluginSystemZiel(system: system, arch: arch)
+      : aktuellesPluginSystem()!;
+  return Update(
+    protokoll,
+    quellen: b.updateQuellen,
+    archivName: (v) => pluginArchivName(b.kurzname, ziel.system, ziel.arch, v),
+    dateiPraefix: '${pluginDateiPraefix}_${b.kurzname}_update',
+    protokollName: pluginUpdateName(b),
+  );
+}
 
-/// Ob nach Updates von Plugins gesucht werden darf: unter Windows und ohne
-/// `--kein-update`. Anders als bei moocp selbst (update.dart, updateMoeglich)
-/// zählt nicht, ob die App aus dem Installationsverzeichnis läuft: Der
-/// Installer eines Plugins ersetzt das Plugin, nicht die App, also auch im
-/// Entwicklerbau. Auf dem Mac nicht: Für Plugins gibt es dort kein
-/// Installer-Format (E24). [windows] nur für Tests.
-bool pluginUpdateMoeglich(List<String> argumente, {bool? windows}) =>
-    (windows ?? Platform.isWindows) && !argumente.contains(keinUpdateSchalter);
+/// Ob nach Updates von Plugins gesucht werden darf: auf allen unterstützten
+/// Desktop-Systemen (Windows, macOS, Linux mit x64 oder arm64) und ohne
+/// `--kein-update` (E42, #438). Anders als bei moocp selbst (update.dart,
+/// updateMoeglich) zählt nicht, ob die App aus dem Installationsverzeichnis
+/// läuft: Ein Plugin-Archiv ersetzt das Plugin, nicht die App, also auch im
+/// Entwicklerbau. [unterstuetzt] nur für Tests.
+bool pluginUpdateMoeglich(List<String> argumente, {bool? unterstuetzt}) =>
+    (unterstuetzt ?? aktuellesPluginSystem() != null) && !argumente.contains(keinUpdateSchalter);
 
 /// Warum für [e] jetzt nicht nach einem Update gesucht wird; null: es wird
 /// gesucht. [updatefaehig] ist [pluginUpdateMoeglich].
@@ -182,32 +193,46 @@ Future<PluginUpdatePruefung?> pluginUpdatePruefen(
   }
 }
 
-/// Startet den geladenen Installer eines Plugins sichtbar und wartet, bis er
-/// fertig ist. Anders als der von moocp braucht er die App nicht beendet: Das
-/// Plugin läuft zu diesem Zeitpunkt noch nicht (die Prüfung steht vor seinem
-/// Start), und die App liest die Plugins danach neu. Den Exit-Code nennt das
-/// Protokoll; ob das Update angekommen ist, zeigt erst der neue Stand.
-Future<int> pluginInstallerAusfuehren(
-  File installer,
-  PluginBeschreibung b,
+/// Entpackt und installiert ein geladenes Plugin-Archiv aus einer Update-Quelle
+/// in [pluginsOrdner] (E42, #438) und räumt die heruntergeladenen Temp-Dateien
+/// anschließend auf. Wirft [UpdateFehler], wenn Prüfung oder Entpacken
+/// scheitern; am bestehenden Plugin bleibt dann nichts verändert.
+Future<PluginArchivInstallation> pluginArchivUpdateAusfuehren(
+  File archivDatei,
+  PluginEintrag eintrag,
   String version,
   Protokoll protokoll, {
-  InstallerStarter? starter,
+  required Directory pluginsOrdner,
+  String? system,
+  String? arch,
 }) async {
+  final b = eintrag.beschreibung!;
   final name = pluginUpdateName(b);
-  final prozess = starter == null
-      ? await installerStarten(installer, version,
-          protokoll: protokoll, protokollName: name, modus: ProcessStartMode.normal)
-      : await installerStarten(installer, version,
-          protokoll: protokoll, protokollName: name, modus: ProcessStartMode.normal, starter: starter);
-  // Was der Installer schreibt, liest niemand; ungelesen könnte es ihn
-  // anhalten, sobald der Puffer voll ist.
-  unawaited(prozess.stdout.drain<void>().catchError((_) {}));
-  unawaited(prozess.stderr.drain<void>().catchError((_) {}));
-  final code = await prozess.exitCode;
-  protokoll.eintrag(Art.info, '$name: Installer beendet (Exit-Code $code)');
-  wegwerfen(installer);
-  return code;
+  try {
+    final ergebnis = await pluginAusArchivInstallieren(
+      archivDatei,
+      pluginsOrdner: pluginsOrdner,
+      zielOrdnerName: eintrag.ordner,
+      system: system,
+      arch: arch,
+    );
+    protokoll.eintrag(Art.info, '$name: Version $version aus Archiv installiert');
+    return ergebnis;
+  } on PluginFehler catch (e) {
+    protokoll.eintrag(Art.fehler, '$name: Installation fehlgeschlagen (${e.grund})');
+    throw UpdateFehler(e.grund);
+  } finally {
+    final eltern = archivDatei.parent;
+    final elternName = p.basename(eltern.path);
+    if (elternName.startsWith('${pluginDateiPraefix}_') && elternName.endsWith('_archiv')) {
+      try {
+        if (eltern.existsSync()) eltern.deleteSync(recursive: true);
+      } catch (_) {}
+    } else {
+      wegwerfen(archivDatei);
+      wegwerfen(File('${archivDatei.path}.sha256'));
+    }
+  }
 }
 
 /// Was die Prüfung beim Start die Lehrkraft fragt; die App zeigt dafür
@@ -226,8 +251,8 @@ abstract class PluginPruefDialoge {
   Future<bool> moocpAktualisieren();
 
   /// Bietet das Update [p] des Plugins an, lädt es nach dem Ja und führt den
-  /// Installer aus. Rückgabe: true, wenn der Installer gelaufen ist.
-  Future<bool> angebot(PluginUpdatePruefung p);
+  /// Archiv ein. Rückgabe: was eingesetzt wurde; null, wenn nichts.
+  Future<PluginGepruefteInstallation?> angebot(PluginUpdatePruefung p);
 
   /// GitHub kennt keines der Repositorys des Plugins mehr.
   Future<void> adressenWeg(PluginUpdatePruefung p);
@@ -240,9 +265,10 @@ class PluginPruefErgebnis {
   /// Der Installer von moocp läuft; die App muss sich beenden.
   final bool beenden;
 
-  /// Die Plugin-Ordner, deren Installer gelaufen ist; die App liest die
-  /// Plugins danach neu, und die Zustimmung fragt nach dem neuen Stand.
-  final Set<String> aktualisiert;
+  /// Die aktualisierten Plugin-Ordner mit dem, was eingesetzt wurde; die App
+  /// liest die Plugins danach neu und entscheidet mit
+  /// [pluginUpdatesUebernehmen], ob die Zustimmung neu fragt.
+  final Map<String, PluginGepruefteInstallation> aktualisiert;
 }
 
 /// Prüft jedes Plugin, je für sich, in der Reihenfolge von
@@ -264,7 +290,7 @@ Future<PluginPruefErgebnis> pluginsPruefen({
   Set<String>? nur,
   bool Function() weiter = _immer,
 }) async {
-  final aktualisiert = <String>{};
+  final aktualisiert = <String, PluginGepruefteInstallation>{};
   Future<PluginUpdatePruefung?> suchen(PluginEintrag e) => pluginUpdatePruefen(
         plugins,
         e,
@@ -321,7 +347,8 @@ Future<PluginPruefErgebnis> pluginsPruefen({
           final ja = await dialoge.schnittstelle(e, pruefung: p);
           await gesehen(e);
           if (ja && p?.neu != null) {
-            if (await dialoge.angebot(p!)) aktualisiert.add(e.ordner);
+            final installiert = await dialoge.angebot(p!);
+            if (installiert != null) aktualisiert[e.ordner] = installiert;
           }
         case SchnittstellenUrteil.passt:
           // Kommt nicht vor: Ein passendes Plugin hat kein Urteil.
@@ -331,7 +358,8 @@ Future<PluginPruefErgebnis> pluginsPruefen({
           final p = await suchen(e);
           if (p == null || !weiter()) continue;
           if (p.neu != null) {
-            if (await dialoge.angebot(p)) aktualisiert.add(e.ordner);
+            final installiert = await dialoge.angebot(p);
+            if (installiert != null) aktualisiert[e.ordner] = installiert;
           } else if (p.adressenWeg) {
             await dialoge.adressenWeg(p);
           }
@@ -343,6 +371,46 @@ Future<PluginPruefErgebnis> pluginsPruefen({
     }
   }
   return PluginPruefErgebnis(aktualisiert: aktualisiert);
+}
+
+/// Ergebnis einer automatischen Übernahme eines geprüften Plugin-Updates ohne
+/// neue Zustimmung (E42, #439).
+class PluginUpdateHinweis {
+  const PluginUpdateHinweis({
+    required this.eintrag,
+    required this.uebernahme,
+    required this.text,
+  });
+
+  final PluginEintrag eintrag;
+  final PluginUpdateUebernahme uebernahme;
+  final String text;
+}
+
+/// Prüft für alle über den App-Weg mit geprüfter Prüfsumme aktualisierten
+/// Plugin-Ordner [aktualisiert], ob das Update ohne neue Zustimmung übernommen
+/// werden kann (Rechte nicht gewachsen, E42 #439), und liefert die Hinweise
+/// für die Lehrkraft.
+Future<List<PluginUpdateHinweis>> pluginUpdatesUebernehmen(
+  Plugins plugins,
+  Map<String, PluginGepruefteInstallation> aktualisiert,
+) async {
+  final hinweise = <PluginUpdateHinweis>[];
+  for (final MapEntry(key: ordner, value: installiert) in aktualisiert.entries) {
+    final eintrag = plugins.eintraege.where((e) => e.ordner == ordner).firstOrNull;
+    if (eintrag == null || !eintrag.ladbar) continue;
+    final uebernahme = await plugins.geprueftesUpdateUebernehmen(eintrag, installiert);
+    if (uebernahme != PluginUpdateUebernahme.neueZustimmungNoetig) {
+      hinweise.add(
+        PluginUpdateHinweis(
+          eintrag: eintrag,
+          uebernahme: uebernahme,
+          text: pluginUpdateHinweisText(eintrag, uebernahme),
+        ),
+      );
+    }
+  }
+  return hinweise;
 }
 
 bool _immer() => true;

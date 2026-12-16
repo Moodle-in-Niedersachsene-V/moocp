@@ -627,7 +627,62 @@ void main() {
       expect(d.passwort, isNull);
       expect(d.merken, isTrue, reason: 'Haken und Benutzername bleiben');
       expect(d.benutzer, 'e.mustermann');
-      expect((await prefs()).getString('anmeldung.instanzadresse'), schule);
+      // The stored instance address goes first (#423).
+      expect((await prefs()).getString('anmeldung.instanzadresse'), isNull);
+    });
+
+    test('a rejected password whose deletion fails is not read again after a restart (#423)', () async {
+      await gespeichertBei(schule, 'geheim');
+      FlutterSecureStoragePlatform.instance = _PasswortMitLoeschfehler();
+
+      final verworfen = await Anmeldedaten.passwortVerwerfenWennGleich(
+          adresse: schule, benutzer: 'e.mustermann', passwort: 'geheim', instanzadresse: schule);
+      expect(verworfen, isTrue, reason: 'the rejected password is not used again');
+
+      await (await prefs()).reload();
+      final d = await ladenFuer(schule);
+      expect(d.passwort, isNull);
+      expect(d.merken, isTrue, reason: 'checkbox and user name stay');
+      expect(d.benutzer, 'e.mustermann');
+      expect(d.missingPasswordHint, Anmeldedaten.missingPasswordText);
+    });
+
+    test('locked keyring when discarding: the stored instance address goes anyway (#423)', () async {
+      await gespeichertBei(schule, 'geheim');
+      FlutterSecureStoragePlatform.instance = _PasswortNichtLesbar();
+
+      final verworfen = await Anmeldedaten.passwortVerwerfenWennGleich(
+          adresse: schule, benutzer: 'e.mustermann', passwort: 'geheim', instanzadresse: schule);
+      expect(verworfen, isTrue);
+
+      // The keyring is unlocked again, the password is still there.
+      // ignore: invalid_use_of_visible_for_testing_member
+      FlutterSecureStorage.setMockInitialValues({'anmeldung.passwort': 'geheim'});
+      await (await prefs()).reload();
+      expect((await ladenFuer(schule)).passwort, isNull);
+    });
+
+    test('discarding fails only if neither the instance address nor the password can be removed (#423)', () async {
+      for (final loeschenScheitert in [true, false]) {
+        // ignore: invalid_use_of_visible_for_testing_member
+        SharedPreferences.setMockInitialValues({});
+        SharedPreferencesStorePlatform.instance = _EinstellungenMitFehler({
+          'flutter.anmeldung.merken': true,
+          'flutter.anmeldung.instanzbenutzer': 'e.mustermann',
+          'flutter.anmeldung.instanzadresse': schule,
+        }, 'flutter.anmeldung.instanzadresse entfernen');
+        final speicher = _PasswortMitLoeschfehler()..loeschenScheitert = loeschenScheitert;
+        FlutterSecureStoragePlatform.instance = speicher;
+        final verwerfen = Anmeldedaten.passwortVerwerfenWennGleich(
+            adresse: schule, benutzer: 'e.mustermann', passwort: 'geheim', instanzadresse: schule);
+
+        if (loeschenScheitert) {
+          await expectLater(verwerfen, throwsStateError, reason: 'the password would go out again');
+        } else {
+          expect(await verwerfen, isTrue, reason: 'the password is gone');
+          expect(await sicher.read(key: 'anmeldung.passwort'), isNull);
+        }
+      }
     });
 
     test('passwortVerwerfenWennGleich hält andere Speicherzugriffe desselben Profils nicht auf (#284)', () async {
@@ -857,4 +912,18 @@ class _PasswortMitSchreibfehler extends TestFlutterSecureStoragePlatform {
     required String value,
     required Map<String, String> options,
   }) async => throw StateError('Passwortspeicher nicht verfügbar');
+}
+
+/// A secure storage that can neither be read nor deleted, like a locked
+/// keyring (#423).
+class _PasswortNichtLesbar extends TestFlutterSecureStoragePlatform {
+  _PasswortNichtLesbar() : super({'anmeldung.passwort': 'geheim'});
+
+  @override
+  Future<String?> read({required String key, required Map<String, String> options}) async =>
+      throw StateError('Passwortspeicher gesperrt');
+
+  @override
+  Future<void> delete({required String key, required Map<String, String> options}) async =>
+      throw StateError('Passwortspeicher gesperrt');
 }

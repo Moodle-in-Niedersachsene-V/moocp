@@ -725,6 +725,11 @@ class _HauptseiteState extends State<Hauptseite> {
   /// gescheitert ist (E7, #284).
   final _abgelehnt = <Instanz, String>{};
 
+  /// Profiles whose rejected password could not be discarded at all (#423):
+  /// the next start would send it again. The window says so when the profile
+  /// is shown, also for a background profile or a silent re-login.
+  final _discardFailed = <Instanz, Object>{};
+
   /// Das gespeicherte Passwort, mit dem eine Anmeldung in diesem Lauf ohne
   /// klaren Ausgang endete (weder angemeldet noch abgelehnt noch „nicht
   /// erreichbar“), automatisch oder mit „Anmelden“, je Profil: Ein
@@ -943,6 +948,7 @@ class _HauptseiteState extends State<Hauptseite> {
       },
       abgelehnt: (instanz, passwort) => _abgelehnt[instanz] = passwort,
       unklar: (instanz, passwort) => _unklar[instanz] = passwort,
+      discardFailed: (instanz, error) => _discardFailed[instanz] = error,
     );
     await _mcpStarten();
     if (mounted) setState(() {});
@@ -1695,6 +1701,9 @@ class _HauptseiteState extends State<Hauptseite> {
             : 'Der Haken ließ sich nicht entfernen; die gespeicherten Anmeldedaten bleiben bestehen. Bitte noch einmal versuchen.$grund';
       }
     }
+    // The checkbox is stored off: the rejected password that could not be
+    // discarded is never read again (#423).
+    final warningCleared = !an && (problem == null || flagWritten) && _discardFailed.remove(instanz) != null;
     if (!mounted) return;
     setState(() {
       _rememberWriting = false;
@@ -1703,6 +1712,8 @@ class _HauptseiteState extends State<Hauptseite> {
       if (problem == null || flagWritten) _merken = an;
       if (problem != null) {
         _meldung = problem;
+      } else if (warningCleared) {
+        _meldung = 'Haken entfernt: Das abgelehnte Passwort geht nicht mehr an Moodle.';
       } else if (_meldung != null && _meldung == _rememberProblem) {
         _meldung = null;
       }
@@ -2077,6 +2088,8 @@ class _HauptseiteState extends State<Hauptseite> {
           // und das gespeicherte Passwort wäre danach nicht mehr lesbar.
           final speichern = _anmeldedatenSpeichern = nachher();
           await speichern;
+          // Only a confirmed save replaces the rejected password (#423).
+          _discardFailed.remove(auftrag.instanz);
           widget.protokoll.eintrag(
             Art.anmeldung,
             Anmeldedaten.testzugangAktivFuer(profil.copyWith(adresse: adresse))
@@ -2090,6 +2103,8 @@ class _HauptseiteState extends State<Hauptseite> {
           _meldung =
               'Angemeldet. Die Anmeldedaten konnten nicht gespeichert werden '
               '(${e.runtimeType}).${e is SchluesselbundFehler ? ' ${e.meldung}' : ''}';
+          final discardError = _discardFailed[auftrag.instanz];
+          if (discardError != null) _meldung = '$_meldung ${_discardFailedText(discardError)}';
         }
       }
     } on _NichtGesendet catch (e) {
@@ -2190,6 +2205,8 @@ class _HauptseiteState extends State<Hauptseite> {
           Art.fehler,
           'Gespeichertes Passwort nicht verworfen: Speicher nicht erreichbar (${e.runtimeType})',
         );
+        _discardFailed[instanz] = e;
+        if (mounted && identical(instanz, _aktiv)) setState(() => _meldung = _discardFailedText(e));
       }
     };
   }
@@ -2199,8 +2216,18 @@ class _HauptseiteState extends State<Hauptseite> {
   /// rejection in this run it says so (also when discarding failed and
   /// [_ohneAbgelehntes] hides the password), otherwise
   /// [Anmeldedaten.missingPasswordText].
-  String? _missingPasswordMessage(Instanz instanz, Anmeldedaten d) =>
-      _abgelehnt.containsKey(instanz) ? _rejectedPasswordText : d.missingPasswordHint;
+  String? _missingPasswordMessage(Instanz instanz, Anmeldedaten d) {
+    final error = _discardFailed[instanz];
+    if (error != null) return _discardFailedText(error);
+    return _abgelehnt.containsKey(instanz) ? _rejectedPasswordText : d.missingPasswordHint;
+  }
+
+  /// The rejected password could be removed neither with its instance
+  /// address nor by itself (#423).
+  static String _discardFailedText(Object error) =>
+      'Das abgelehnte Passwort ließ sich nicht verwerfen und ginge beim '
+      'nächsten Start wieder an Moodle. Bitte den Haken „Anmeldedaten speichern“ entfernen.'
+      '${error is SchluesselbundFehler ? ' ${error.meldung}' : ''}';
 
   static const _rejectedPasswordText =
       'Moodle hat das gespeicherte Passwort abgelehnt; bitte das aktuelle Passwort eingeben.';
@@ -2375,6 +2402,10 @@ class _HauptseiteState extends State<Hauptseite> {
         Art.fehler,
         'Gespeichertes Passwort nicht verworfen: Speicher nicht erreichbar (${e.runtimeType})',
       );
+      // Visible, not only in the log (#423): the next start would send the
+      // rejected password again.
+      _discardFailed[auftrag.instanz] = e;
+      _meldung = '${_meldung ?? ''} ${_discardFailedText(e)}';
     }
   }
 

@@ -1267,9 +1267,9 @@ class _PluginDialoge implements PluginPruefDialoge {
   Future<bool> moocpAktualisieren() async => false;
 
   @override
-  Future<bool> angebot(PluginUpdatePruefung p) async {
+  Future<PluginGepruefteInstallation?> angebot(PluginUpdatePruefung p) async {
     angeboten.add('${p.eintrag.beschreibung!.name} ${p.neu!.version}');
-    return false;
+    return null;
   }
 
   @override

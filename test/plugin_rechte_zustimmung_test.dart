@@ -1,0 +1,828 @@
+// Tests für Ticket #439 (E42): Neue Zustimmung nur bei geänderten Rechten,
+// Übernahme geprüfter Updates mit Hinweis, manuelle Änderungen und
+// Ablage-Hinweis beim Wechsel von „ohne Weg zur KI“ auf „mit Weg zur KI“.
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:archive/archive.dart';
+import 'package:crypto/crypto.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:moocp/einstellungen.dart';
+import 'package:moocp/einstellungen_dialog.dart';
+import 'package:moocp/nur_maus.dart';
+import 'package:moocp/plugin/ablage.dart';
+import 'package:moocp/plugin/beschreibung.dart';
+import 'package:moocp/plugin/entscheidung.dart';
+import 'package:moocp/plugin/plugin_update.dart';
+import 'package:moocp/plugin/plugins.dart';
+import 'package:moocp/profil.dart';
+import 'package:moocp/protokoll.dart';
+import 'package:path/path.dart' as p;
+
+class _EinstellungenOhneDatei extends Einstellungen {
+  _EinstellungenOhneDatei({super.plugins}) : super();
+  int gespeichert = 0;
+
+  @override
+  Future<void> speichern() async => gespeichert++;
+}
+
+Map<String, Object?> _manifest({
+  String name = 'Beispiel',
+  String kurzname = 'beispiel',
+  String version = '1.0.0',
+  bool werkzeuge = false,
+  List<Map<String, Object?>>? zusatzadressen,
+  List<Map<String, Object?>>? aktionen,
+}) => {
+  'name': name,
+  'kurzname': kurzname,
+  'version': version,
+  'schnittstelle': 2,
+  'programm': 'start.sh',
+  'herkunft': 'Test-Autor',
+  'werkzeuge': werkzeuge,
+  'zusatzadressen': ?zusatzadressen,
+  'aktionen': ?aktionen,
+};
+
+Directory _pluginAnlegen(
+  Directory pluginsDir,
+  String ordner,
+  Map<String, Object?> manifest, {
+  String programmInhalt = '#!/bin/sh\necho v1\n',
+}) {
+  final d = Directory(p.join(pluginsDir.path, ordner))..createSync(recursive: true);
+  File(p.join(d.path, 'plugin.json')).writeAsStringSync(jsonEncode(manifest));
+  File(p.join(d.path, 'start.sh')).writeAsStringSync(programmInhalt);
+  return d;
+}
+
+File _archivBauen(
+  Directory zielDir,
+  String dateiname,
+  Map<String, Object?> manifest, {
+  String programmInhalt = '#!/bin/sh\necho v2\n',
+}) {
+  final archiv = Archive()
+    ..addFile(ArchiveFile.bytes('plugin.json', utf8.encode(jsonEncode(manifest))))
+    ..addFile(ArchiveFile.bytes('start.sh', utf8.encode(programmInhalt))..mode = 0x1ed);
+  final bytes = ZipEncoder().encode(archiv);
+  final zipDatei = File(p.join(zielDir.path, dateiname))..writeAsBytesSync(bytes);
+  final digest = sha256.convert(bytes).toString();
+  File('${zipDatei.path}.sha256').writeAsStringSync('$digest  $dateiname\n');
+  return zipDatei;
+}
+
+/// Wie nach einem geprüften Update: je Plugin-Ordner die installierte
+/// Prüfsumme und der Stand davor (die gespeicherte Entscheidung).
+Map<String, PluginGepruefteInstallation> _installiert(Plugins plugins) => {
+  for (final e in plugins.eintraege)
+    e.ordner: PluginGepruefteInstallation(vorher: plugins.zugestimmtePruefsumme(e.ordner), nachher: e.pruefsumme!),
+};
+
+Future<void> _wartenAufBedingung(WidgetTester tester, bool Function() fertig) async {
+  for (var i = 0; i < 120; i++) {
+    await tester.pump();
+    if (fertig()) return;
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+  }
+}
+
+void main() {
+  final profil = Profil.migriert('https://moodle.schule.example');
+
+  group('PluginRechte und Vergleich', () {
+    PluginRechte aus(Map<String, Object?> m) => PluginRechte.ausBeschreibung(PluginBeschreibung.ausJson(m));
+
+    test('identische Rechte und nur geänderter grund/Titel/Version/nicht-fuerKi-Aktion gelten als unverändert', () {
+      final alt = aus(
+        _manifest(
+          name: 'Alt',
+          version: '1.0.0',
+          werkzeuge: true,
+          zusatzadressen: [
+            {'muster': '/mod/beispiel/bericht.php', 'art': 'lesen', 'grund': 'Alter Grund.'},
+          ],
+          aktionen: [
+            {'kennung': 'fenster', 'text': 'Alt', 'fuerKi': true},
+            {'kennung': 'einstellungen', 'text': 'Einstellungen', 'fuerKi': false},
+          ],
+        ),
+      );
+      final neu = aus(
+        _manifest(
+          name: 'Neu',
+          version: '2.0.0',
+          werkzeuge: true,
+          zusatzadressen: [
+            {'muster': '/mod/beispiel/bericht.php', 'art': 'lesen', 'grund': 'Völlig neuer Grund.'},
+          ],
+          aktionen: [
+            {'kennung': 'fenster', 'text': 'Neuer Titel', 'fuerKi': true, 'zeitgrenze': 600},
+            {'kennung': 'einstellungen', 'text': 'Optionen', 'fuerKi': false},
+            {'kennung': 'lokal', 'text': 'Nur Klick', 'fuerKi': false},
+          ],
+        ),
+      );
+      expect(alt.vergleichenMit(neu), PluginRechteVergleich.unveraendert);
+    });
+
+    test('neue, geänderte Zusatzadresse (Muster oder Art), werkzeuge oder fuerKi-Aktion gelten als erweitert', () {
+      final basis = aus(
+        _manifest(
+          werkzeuge: false,
+          zusatzadressen: [
+            {'muster': '/mod/beispiel/a.php', 'art': 'lesen', 'grund': 'Liest A.'},
+          ],
+          aktionen: [
+            {'kennung': 'fenster', 'text': 'Öffnen', 'fuerKi': true},
+            {'kennung': 'sync', 'text': 'Abgleich', 'fuerKi': false},
+          ],
+        ),
+      );
+
+      // Neue Zusatzadresse
+      expect(
+        basis.vergleichenMit(
+          aus(
+            _manifest(
+              zusatzadressen: [
+                {'muster': '/mod/beispiel/a.php', 'art': 'lesen', 'grund': 'Liest A.'},
+                {'muster': '/mod/beispiel/b.php', 'art': 'lesen', 'grund': 'Liest B.'},
+              ],
+              aktionen: [
+                {'kennung': 'fenster', 'text': 'Öffnen', 'fuerKi': true},
+              ],
+            ),
+          ),
+        ),
+        PluginRechteVergleich.erweitert,
+      );
+
+      // Geändertes Muster
+      expect(
+        basis.vergleichenMit(
+          aus(
+            _manifest(
+              zusatzadressen: [
+                {'muster': '/mod/beispiel/neu.php', 'art': 'lesen', 'grund': 'Liest A.'},
+              ],
+              aktionen: [
+                {'kennung': 'fenster', 'text': 'Öffnen', 'fuerKi': true},
+              ],
+            ),
+          ),
+        ),
+        PluginRechteVergleich.erweitert,
+      );
+
+      // Geänderte Art (lesen -> schreiben)
+      expect(
+        basis.vergleichenMit(
+          aus(
+            _manifest(
+              zusatzadressen: [
+                {'muster': '/mod/beispiel/a.php', 'art': 'schreiben', 'grund': 'Schreibt A.'},
+              ],
+              aktionen: [
+                {'kennung': 'fenster', 'text': 'Öffnen', 'fuerKi': true},
+              ],
+            ),
+          ),
+        ),
+        PluginRechteVergleich.erweitert,
+      );
+
+      // werkzeuge: false -> true
+      expect(
+        basis.vergleichenMit(
+          aus(
+            _manifest(
+              werkzeuge: true,
+              zusatzadressen: [
+                {'muster': '/mod/beispiel/a.php', 'art': 'lesen', 'grund': 'Liest A.'},
+              ],
+              aktionen: [
+                {'kennung': 'fenster', 'text': 'Öffnen', 'fuerKi': true},
+              ],
+            ),
+          ),
+        ),
+        PluginRechteVergleich.erweitert,
+      );
+
+      // Aktion bekommt fuerKi: true
+      expect(
+        basis.vergleichenMit(
+          aus(
+            _manifest(
+              zusatzadressen: [
+                {'muster': '/mod/beispiel/a.php', 'art': 'lesen', 'grund': 'Liest A.'},
+              ],
+              aktionen: [
+                {'kennung': 'fenster', 'text': 'Öffnen', 'fuerKi': true},
+                {'kennung': 'sync', 'text': 'Abgleich', 'fuerKi': true},
+              ],
+            ),
+          ),
+        ),
+        PluginRechteVergleich.erweitert,
+      );
+    });
+
+    test('weniger Rechte (entfernte Zusatzadresse, werkzeuge aus, fuerKi entfernt) gelten als verringert', () {
+      final basis = aus(
+        _manifest(
+          werkzeuge: true,
+          zusatzadressen: [
+            {'muster': '/mod/beispiel/a.php', 'art': 'lesen', 'grund': 'Liest A.'},
+            {'muster': '/mod/beispiel/b.php', 'art': 'schreiben', 'grund': 'Schreibt B.'},
+          ],
+          aktionen: [
+            {'kennung': 'abgleich', 'text': 'Abgleich', 'fuerKi': true},
+          ],
+        ),
+      );
+
+      expect(
+        basis.vergleichenMit(
+          aus(
+            _manifest(
+              werkzeuge: true,
+              zusatzadressen: [
+                {'muster': '/mod/beispiel/a.php', 'art': 'lesen', 'grund': 'Liest A.'},
+              ],
+              aktionen: [
+                {'kennung': 'abgleich', 'text': 'Abgleich', 'fuerKi': true},
+              ],
+            ),
+          ),
+        ),
+        PluginRechteVergleich.verringert,
+      );
+
+      expect(
+        basis.vergleichenMit(
+          aus(
+            _manifest(
+              werkzeuge: false,
+              zusatzadressen: [
+                {'muster': '/mod/beispiel/a.php', 'art': 'lesen', 'grund': 'Liest A.'},
+                {'muster': '/mod/beispiel/b.php', 'art': 'schreiben', 'grund': 'Schreibt B.'},
+              ],
+              aktionen: [
+                {'kennung': 'abgleich', 'text': 'Abgleich', 'fuerKi': true},
+              ],
+            ),
+          ),
+        ),
+        PluginRechteVergleich.verringert,
+      );
+    });
+
+    test('PluginEntscheidung speichert Rechte über JSON-Roundtrip in Einstellungen', () {
+      final rechte = aus(
+        _manifest(
+          werkzeuge: true,
+          zusatzadressen: [
+            {'muster': '/mod/beispiel/a.php', 'art': 'lesen', 'grund': 'A'},
+          ],
+          aktionen: [
+            {'kennung': 'abgleich', 'text': 'Abgleich', 'fuerKi': true},
+          ],
+        ),
+      );
+      final e = Einstellungen(
+        plugins: {
+          'beispiel': PluginEntscheidung(
+            version: '1.0.0',
+            pruefsumme: 'abc',
+            zugestimmt: true,
+            profile: const {'standard'},
+            rechte: rechte,
+          ),
+        },
+      );
+      final json = jsonDecode(jsonEncode(e.zuJson())) as Map<String, dynamic>;
+      final geladen = Einstellungen.aus(json, Einstellungen());
+      final geladenRechte = geladen.plugins['beispiel']?.rechte;
+      expect(geladenRechte, isNotNull);
+      expect(geladenRechte!.vergleichenMit(rechte), PluginRechteVergleich.unveraendert);
+    });
+  });
+
+  group('Geprüftes Update vs. manuelle Änderung', () {
+    late Directory wurzel;
+    late Directory pluginsDir;
+
+    setUp(() {
+      wurzel = Directory.systemTemp.createTempSync('moocp_rechte_update_');
+      pluginsDir = Directory(p.join(wurzel.path, 'plugins'))..createSync();
+    });
+
+    tearDown(() => wurzel.deleteSync(recursive: true));
+
+    test('Update ohne geänderte Rechte (auch mit geändertem grund) übernimmt ohne neue Zustimmung', () async {
+      _pluginAnlegen(
+        pluginsDir,
+        'beispiel',
+        _manifest(
+          version: '1.0.0',
+          zusatzadressen: [
+            {'muster': '/mod/beispiel/a.php', 'art': 'lesen', 'grund': 'Alter Grund.'},
+          ],
+        ),
+      );
+      final einstellungen = _EinstellungenOhneDatei();
+      final protokoll = Protokoll();
+      final plugins = await Plugins.laden(einstellungen, protokoll, pluginsDir);
+      await plugins.entscheiden(plugins.eintraege.single, zugestimmt: true, profile: const {'p1'});
+
+      // Simuliert ein geprüftes Update auf Version 1.1.0 mit neuem Programm und geändertem grund.
+      _pluginAnlegen(
+        pluginsDir,
+        'beispiel',
+        _manifest(
+          version: '1.1.0',
+          zusatzadressen: [
+            {'muster': '/mod/beispiel/a.php', 'art': 'lesen', 'grund': 'Geänderter Grund.'},
+          ],
+        ),
+        programmInhalt: '#!/bin/sh\necho v1.1\n',
+      );
+      final neu = await Plugins.laden(einstellungen, protokoll, pluginsDir);
+      final hinweise = await pluginUpdatesUebernehmen(neu, _installiert(neu));
+
+      expect(hinweise, hasLength(1));
+      expect(hinweise.single.uebernahme, PluginUpdateUebernahme.unveraendert);
+      expect(hinweise.single.text, contains('1.1.0'));
+      expect(hinweise.single.text, contains('gleich geblieben'));
+      expect(neu.offene, isEmpty);
+      expect(neu.stand(neu.eintraege.single).zustand, PluginZustand.zugestimmt);
+      expect(neu.stand(neu.eintraege.single).profile, const {'p1'});
+    });
+
+    test('Update mit weniger Rechten braucht keine neue Zustimmung, merkt sich aber die geringeren Rechte', () async {
+      _pluginAnlegen(
+        pluginsDir,
+        'beispiel',
+        _manifest(
+          version: '1.0.0',
+          zusatzadressen: [
+            {'muster': '/mod/beispiel/a.php', 'art': 'lesen', 'grund': 'A'},
+            {'muster': '/mod/beispiel/b.php', 'art': 'schreiben', 'grund': 'B'},
+          ],
+        ),
+      );
+      final einstellungen = _EinstellungenOhneDatei();
+      final protokoll = Protokoll();
+      final plugins = await Plugins.laden(einstellungen, protokoll, pluginsDir);
+      await plugins.entscheiden(plugins.eintraege.single, zugestimmt: true, profile: const {'p1'});
+
+      // Version 1.1.0 entfernt b.php
+      _pluginAnlegen(
+        pluginsDir,
+        'beispiel',
+        _manifest(
+          version: '1.1.0',
+          zusatzadressen: [
+            {'muster': '/mod/beispiel/a.php', 'art': 'lesen', 'grund': 'A'},
+          ],
+        ),
+      );
+      final neu = await Plugins.laden(einstellungen, protokoll, pluginsDir);
+      final hinweise = await pluginUpdatesUebernehmen(neu, _installiert(neu));
+      expect(hinweise, hasLength(1));
+      expect(hinweise.single.uebernahme, PluginUpdateUebernahme.verringert);
+      expect(hinweise.single.text, contains('weniger Rechte'));
+      expect(neu.stand(neu.eintraege.single).zustand, PluginZustand.zugestimmt);
+
+      // Version 1.2.0 fügt b.php wieder hinzu -> jetzt neue Zustimmung nötig!
+      _pluginAnlegen(
+        pluginsDir,
+        'beispiel',
+        _manifest(
+          version: '1.2.0',
+          zusatzadressen: [
+            {'muster': '/mod/beispiel/a.php', 'art': 'lesen', 'grund': 'A'},
+            {'muster': '/mod/beispiel/b.php', 'art': 'schreiben', 'grund': 'B'},
+          ],
+        ),
+      );
+      final v12 = await Plugins.laden(einstellungen, protokoll, pluginsDir);
+      final hinweise2 = await pluginUpdatesUebernehmen(v12, _installiert(v12));
+      expect(hinweise2, isEmpty);
+      expect(v12.stand(v12.eintraege.single).zustand, PluginZustand.offen);
+    });
+
+    test('alte Zustimmung ohne gespeicherte Rechte erfordert bei Update eine neue Zustimmung', () async {
+      _pluginAnlegen(pluginsDir, 'beispiel', _manifest(version: '1.0.0'));
+      final einstellungen = _EinstellungenOhneDatei(
+        plugins: const {
+          'beispiel': PluginEntscheidung(
+            version: '1.0.0',
+            pruefsumme: 'alt',
+            zugestimmt: true,
+            profile: {'p1'},
+          ),
+        },
+      );
+      final protokoll = Protokoll();
+      _pluginAnlegen(pluginsDir, 'beispiel', _manifest(version: '1.1.0'));
+      final neu = await Plugins.laden(einstellungen, protokoll, pluginsDir);
+      final hinweise = await pluginUpdatesUebernehmen(neu, _installiert(neu));
+      expect(hinweise, isEmpty);
+      expect(neu.stand(neu.eintraege.single).zustand, PluginZustand.offen);
+    });
+
+    test('andere Dateien als die des geprüften Archivs: keine Übernahme', () async {
+      _pluginAnlegen(pluginsDir, 'beispiel', _manifest());
+      final einstellungen = _EinstellungenOhneDatei();
+      final protokoll = Protokoll();
+      final plugins = await Plugins.laden(einstellungen, protokoll, pluginsDir);
+      await plugins.entscheiden(plugins.eintraege.single, zugestimmt: true, profile: const {'p1'});
+
+      _pluginAnlegen(pluginsDir, 'beispiel', _manifest(version: '1.1.0'));
+      final installiert = await Plugins.laden(einstellungen, protokoll, pluginsDir);
+      final geprueft = _installiert(installiert);
+
+      // Nach dem Einsetzen, vor dem Neuladen ausgetauscht.
+      File(p.join(pluginsDir.path, 'beispiel', 'start.sh')).writeAsStringSync('#!/bin/sh\necho fremd\n');
+      final neu = await Plugins.laden(einstellungen, protokoll, pluginsDir);
+      expect(await pluginUpdatesUebernehmen(neu, geprueft), isEmpty);
+      expect(neu.stand(neu.eintraege.single).zustand, PluginZustand.offen);
+    });
+
+    test('war der Stand vor dem Update nicht zugestimmt, wird neu gefragt', () async {
+      _pluginAnlegen(pluginsDir, 'beispiel', _manifest());
+      final einstellungen = _EinstellungenOhneDatei();
+      final protokoll = Protokoll();
+      final plugins = await Plugins.laden(einstellungen, protokoll, pluginsDir);
+      await plugins.entscheiden(plugins.eintraege.single, zugestimmt: true, profile: const {'p1'});
+
+      File(p.join(pluginsDir.path, 'beispiel', 'start.sh')).writeAsStringSync('#!/bin/sh\necho von Hand\n');
+      final vorher = (await Plugins.laden(einstellungen, protokoll, pluginsDir)).eintraege.single.pruefsumme;
+
+      _pluginAnlegen(pluginsDir, 'beispiel', _manifest(version: '1.1.0'));
+      final neu = await Plugins.laden(einstellungen, protokoll, pluginsDir);
+      final e = neu.eintraege.single;
+      expect(
+        await neu.geprueftesUpdateUebernehmen(e, PluginGepruefteInstallation(vorher: vorher, nachher: e.pruefsumme!)),
+        PluginUpdateUebernahme.neueZustimmungNoetig,
+      );
+      expect(neu.stand(e).zustand, PluginZustand.offen);
+    });
+
+    test('geänderte Update-Quellen verlangen eine neue Zustimmung', () async {
+      Map<String, Object?> mit(String version, List<String> quellen) =>
+          {..._manifest(version: version), 'updateQuellen': quellen};
+      _pluginAnlegen(pluginsDir, 'beispiel', mit('1.0.0', ['beispiel-org/a']));
+      final einstellungen = _EinstellungenOhneDatei();
+      final protokoll = Protokoll();
+      final plugins = await Plugins.laden(einstellungen, protokoll, pluginsDir);
+      await plugins.entscheiden(plugins.eintraege.single, zugestimmt: true, profile: const {'p1'});
+
+      _pluginAnlegen(pluginsDir, 'beispiel', mit('1.1.0', ['beispiel-org/a']));
+      final gleich = await Plugins.laden(einstellungen, protokoll, pluginsDir);
+      expect(await pluginUpdatesUebernehmen(gleich, _installiert(gleich)), hasLength(1));
+
+      _pluginAnlegen(pluginsDir, 'beispiel', mit('1.2.0', ['fremd-org/a']));
+      final umgebogen = await Plugins.laden(einstellungen, protokoll, pluginsDir);
+      expect(await pluginUpdatesUebernehmen(umgebogen, _installiert(umgebogen)), isEmpty);
+      expect(umgebogen.stand(umgebogen.eintraege.single).zustand, PluginZustand.offen);
+    });
+
+    test('von Hand ausgetauschte Dateien ohne geprüftes Update bleiben offen (neue Zustimmung)', () async {
+      _pluginAnlegen(pluginsDir, 'beispiel', _manifest(version: '1.0.0'));
+      final einstellungen = _EinstellungenOhneDatei();
+      final protokoll = Protokoll();
+      final plugins = await Plugins.laden(einstellungen, protokoll, pluginsDir);
+      await plugins.entscheiden(plugins.eintraege.single, zugestimmt: true, profile: const {'p1'});
+
+      // Datei von Hand austauschen (Rechte unverändert)
+      File(p.join(pluginsDir.path, 'beispiel', 'start.sh')).writeAsStringSync('#!/bin/sh\necho manipuliert\n');
+      final neu = await Plugins.laden(einstellungen, protokoll, pluginsDir);
+      expect(neu.stand(neu.eintraege.single).zustand, PluginZustand.offen);
+      expect(neu.offene, hasLength(1));
+    });
+  });
+
+  group('PluginsDialog: „Plugin aus Datei installieren“', () {
+    late Directory wurzel;
+    late Directory pluginsDir;
+    late Directory downloadsDir;
+
+    setUp(() {
+      wurzel = Directory.systemTemp.createTempSync('moocp_rechte_datei_ui_');
+      pluginsDir = Directory(p.join(wurzel.path, 'plugins'))..createSync();
+      downloadsDir = Directory(p.join(wurzel.path, 'downloads'))..createSync();
+    });
+
+    tearDown(() => wurzel.deleteSync(recursive: true));
+
+    testWidgets('Archiv aus Datei fragt auch ohne Rechteänderung neu um Zustimmung', (tester) async {
+      _pluginAnlegen(
+        pluginsDir,
+        'dateiplg',
+        _manifest(
+          name: 'Datei-Plugin',
+          kurzname: 'dateiplg',
+          version: '1.0.0',
+          zusatzadressen: [
+            {'muster': '/mod/beispiel/a.php', 'art': 'lesen', 'grund': 'Alt'},
+          ],
+        ),
+      );
+      final einstellungen = _EinstellungenOhneDatei();
+      final protokoll = Protokoll();
+      final plugins = (await tester.runAsync(() async {
+        final p = await Plugins.laden(einstellungen, protokoll, pluginsDir);
+        await p.entscheiden(p.eintraege.single, zugestimmt: true, profile: {profil.kennung});
+        return p;
+      }))!;
+
+      final zip = _archivBauen(
+        downloadsDir,
+        'dateiplg_linux_x64_1.1.0.zip',
+        _manifest(
+          name: 'Datei-Plugin',
+          kurzname: 'dateiplg',
+          version: '1.1.0',
+          zusatzadressen: [
+            {'muster': '/mod/beispiel/a.php', 'art': 'lesen', 'grund': 'Neu begründet'},
+          ],
+        ),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: PluginsDialog(
+              plugins: plugins,
+              profile: [profil],
+              protokoll: protokoll,
+              pluginsOrdner: pluginsDir,
+              dateiWaehlen: () async => zip,
+              archivSystem: 'linux',
+              archivArch: 'x64',
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.byKey(const Key('plugin-aus-datei-installieren')));
+      await _wartenAufBedingung(tester, () => find.text('Plugin zulassen').evaluate().isNotEmpty);
+
+      expect(find.text('Plugin zulassen'), findsOneWidget);
+      expect(find.byKey(const Key('plugin-update-hinweis')), findsNothing);
+      expect(plugins.stand(plugins.eintraege.single).zustand, PluginZustand.offen);
+    });
+
+    testWidgets('Update aus Archiv mit neuen Rechten öffnet Zustimmungsdialog', (tester) async {
+      _pluginAnlegen(
+        pluginsDir,
+        'dateiplg',
+        _manifest(name: 'Datei-Plugin', kurzname: 'dateiplg', version: '1.0.0', werkzeuge: false),
+      );
+      final einstellungen = _EinstellungenOhneDatei();
+      final protokoll = Protokoll();
+      final plugins = (await tester.runAsync(() async {
+        final p = await Plugins.laden(einstellungen, protokoll, pluginsDir);
+        await p.entscheiden(p.eintraege.single, zugestimmt: true, profile: {profil.kennung});
+        return p;
+      }))!;
+
+      final zip = _archivBauen(
+        downloadsDir,
+        'dateiplg_linux_x64_2.0.0.zip',
+        _manifest(name: 'Datei-Plugin', kurzname: 'dateiplg', version: '2.0.0', werkzeuge: true),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: PluginsDialog(
+              plugins: plugins,
+              profile: [profil],
+              protokoll: protokoll,
+              pluginsOrdner: pluginsDir,
+              dateiWaehlen: () async => zip,
+              archivSystem: 'linux',
+              archivArch: 'x64',
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.byKey(const Key('plugin-aus-datei-installieren')));
+      await _wartenAufBedingung(tester, () => find.text('Plugin zulassen').evaluate().isNotEmpty);
+      expect(find.text('Plugin zulassen'), findsOneWidget);
+      expect(find.byKey(const Key('plugin-update-hinweis')), findsNothing);
+    });
+  });
+
+  group('Wechsel ohne Weg zur KI -> werkzeuge: true mit vorhandener Ablage', () {
+    late Directory wurzel;
+    late Directory pluginsDir;
+    late PluginAblage ablage;
+
+    setUp(() {
+      wurzel = Directory.systemTemp.createTempSync('moocp_rechte_ablage_');
+      pluginsDir = Directory(p.join(wurzel.path, 'plugins'))..createSync();
+      ablage = PluginAblage(
+        datenWurzel: p.join(wurzel.path, 'plugin-daten'),
+        einstellungenWurzel: p.join(wurzel.path, 'plugin-einstellungen'),
+        geheimnisse: SpeicherGeheimnisse(),
+      );
+    });
+
+    tearDown(() => wurzel.deleteSync(recursive: true));
+
+    Future<void> ablageFuellen(String kurzname) async {
+      final datenOrdner = await ablage.datenordner(kurzname);
+      File(p.join(datenOrdner, 'notiz.txt')).writeAsStringSync('daten');
+      await ablage.einstellungenSetzen(kurzname, {'a': 1});
+      await ablage.geheimnisSetzen(kurzname, 'token', 'geheim-wert-12345');
+    }
+
+    testWidgets('Zustimmung weist auf Ablage hin (Vorgabe aus) und löscht sie auf Wunsch', (tester) async {
+      tester.view.physicalSize = const Size(1400, 1000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      _pluginAnlegen(pluginsDir, 'beispiel', _manifest(version: '1.0.0', werkzeuge: false));
+      final einstellungen = _EinstellungenOhneDatei();
+      final protokoll = Protokoll();
+      final neu = (await tester.runAsync(() async {
+        final plugins = await Plugins.laden(einstellungen, protokoll, pluginsDir);
+        await plugins.entscheiden(plugins.eintraege.single, zugestimmt: true, profile: {profil.kennung});
+        await ablageFuellen('beispiel');
+        _pluginAnlegen(pluginsDir, 'beispiel', _manifest(version: '2.0.0', werkzeuge: true));
+        return Plugins.laden(einstellungen, protokoll, pluginsDir);
+      }))!;
+      expect(ablage.restePruefen('beispiel').hatWelche, isTrue);
+      expect(neu.wechseltAufWegZurKi(neu.eintraege.single), isTrue);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: FilledButton(
+                onPressed: () => pluginSchritt(
+                  context,
+                  plugins: neu,
+                  profile: [profil],
+                  ablage: ablage,
+                  protokoll: protokoll,
+                ),
+                child: const Text('start'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('start'));
+      await tester.pumpAndSettle();
+
+      // Hinweis auf vorhandene Ablage sichtbar, Kontrollkästchen standardmäßig aus
+      final checkboxFinder = find.byKey(const Key('plugin-zustimmung-ablage-loeschen'));
+      expect(checkboxFinder, findsOneWidget);
+      expect(tester.widget<CheckboxListTile>(checkboxFinder).value, isFalse);
+      expect(find.textContaining('Datenordner, Einstellungen und Geheimnisse'), findsWidgets);
+
+      // Haken setzen und zustimmen
+      await tester.tap(checkboxFinder);
+      await tester.pump();
+      expect(tester.widget<CheckboxListTile>(checkboxFinder).value, isTrue);
+
+      await tester.pump(Sperrzeit.dauerVorgabe);
+      await tester.tap(find.text('Zustimmen'));
+      await _wartenAufBedingung(
+        tester,
+        () =>
+            neu.stand(neu.eintraege.single).zustand == PluginZustand.zugestimmt &&
+            !ablage.restePruefen('beispiel').hatWelche,
+      );
+
+      expect(neu.stand(neu.eintraege.single).zustand, PluginZustand.zugestimmt);
+      expect(ablage.restePruefen('beispiel').hatWelche, isFalse);
+    });
+
+    test('ablehnen, später zustimmen: der Ablage-Hinweis erscheint weiterhin', () async {
+      _pluginAnlegen(pluginsDir, 'beispiel', _manifest());
+      final einstellungen = _EinstellungenOhneDatei();
+      final protokoll = Protokoll();
+      final alt = await Plugins.laden(einstellungen, protokoll, pluginsDir);
+      await alt.entscheiden(alt.eintraege.single, zugestimmt: true, profile: {profil.kennung});
+
+      _pluginAnlegen(pluginsDir, 'beispiel', _manifest(version: '2.0.0', werkzeuge: true));
+      final neu = await Plugins.laden(einstellungen, protokoll, pluginsDir);
+      final e = neu.eintraege.single;
+      expect(neu.wechseltAufWegZurKi(e), isTrue);
+      await neu.entscheiden(e, zugestimmt: false);
+      expect(neu.wechseltAufWegZurKi(e), isTrue);
+      await neu.entscheiden(e, zugestimmt: false);
+      expect(neu.wechseltAufWegZurKi(e), isTrue);
+      await neu.entscheiden(e, zugestimmt: true, profile: {profil.kennung});
+      expect(neu.wechseltAufWegZurKi(e), isFalse);
+    });
+
+    testWidgets('scheitert die Zustimmung, bleibt die Ablage trotz Haken erhalten', (tester) async {
+      tester.view.physicalSize = const Size(1400, 1000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      _pluginAnlegen(pluginsDir, 'beispiel', _manifest());
+      final einstellungen = _EinstellungenOhneDatei();
+      final protokoll = Protokoll();
+      final neu = (await tester.runAsync(() async {
+        final plugins = await Plugins.laden(einstellungen, protokoll, pluginsDir);
+        await plugins.entscheiden(plugins.eintraege.single, zugestimmt: true, profile: {profil.kennung});
+        await ablageFuellen('beispiel');
+        _pluginAnlegen(pluginsDir, 'beispiel', _manifest(version: '2.0.0', werkzeuge: true));
+        return Plugins.laden(einstellungen, protokoll, pluginsDir);
+      }))!;
+      var fertig = false;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: FilledButton(
+                onPressed: () async {
+                  await pluginSchritt(context, plugins: neu, profile: [profil], ablage: ablage, protokoll: protokoll);
+                  fertig = true;
+                },
+                child: const Text('start'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('start'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('plugin-zustimmung-ablage-loeschen')));
+      // Nach dem Laden ausgetauscht: entscheiden() lehnt die Zustimmung ab.
+      File(p.join(pluginsDir.path, 'beispiel', 'start.sh')).writeAsStringSync('#!/bin/sh\necho fremd\n');
+      await tester.pump(Sperrzeit.dauerVorgabe);
+      await tester.tap(find.text('Zustimmen'));
+      await _wartenAufBedingung(tester, () => fertig);
+
+      expect(fertig, isTrue);
+      expect(neu.stand(neu.eintraege.single).zustand, PluginZustand.offen);
+      expect(ablage.restePruefen('beispiel').hatWelche, isTrue);
+    });
+
+    testWidgets('ohne Haken bleibt die Ablage beim Zustimmen erhalten', (tester) async {
+      tester.view.physicalSize = const Size(1400, 1000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      _pluginAnlegen(pluginsDir, 'beispiel', _manifest(version: '1.0.0', werkzeuge: false));
+      final einstellungen = _EinstellungenOhneDatei();
+      final protokoll = Protokoll();
+      final neu = (await tester.runAsync(() async {
+        final plugins = await Plugins.laden(einstellungen, protokoll, pluginsDir);
+        await plugins.entscheiden(plugins.eintraege.single, zugestimmt: true, profile: {profil.kennung});
+        await ablageFuellen('beispiel');
+        _pluginAnlegen(pluginsDir, 'beispiel', _manifest(version: '2.0.0', werkzeuge: true));
+        return Plugins.laden(einstellungen, protokoll, pluginsDir);
+      }))!;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: FilledButton(
+                onPressed: () => pluginSchritt(
+                  context,
+                  plugins: neu,
+                  profile: [profil],
+                  ablage: ablage,
+                  protokoll: protokoll,
+                ),
+                child: const Text('start'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('start'));
+      await tester.pumpAndSettle();
+      await tester.pump(Sperrzeit.dauerVorgabe);
+      await tester.tap(find.text('Zustimmen'));
+      await _wartenAufBedingung(
+        tester,
+        () => neu.stand(neu.eintraege.single).zustand == PluginZustand.zugestimmt,
+      );
+
+      expect(neu.stand(neu.eintraege.single).zustand, PluginZustand.zugestimmt);
+      expect(ablage.restePruefen('beispiel').hatWelche, isTrue);
+    });
+  });
+}

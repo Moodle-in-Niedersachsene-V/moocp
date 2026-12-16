@@ -1017,7 +1017,16 @@ class _HauptseiteState extends State<Hauptseite> {
     if (neu == null || !mounted) return false;
     // Den Tag der Suche haben die aktualisierten schon: Gesucht wird nicht
     // noch einmal, nur die Schnittstelle des neuen Stands geprüft.
-    return (await pruefen(neu, nur: ergebnis.aktualisiert)).beenden;
+    if ((await pruefen(neu, nur: ergebnis.aktualisiert.keys.toSet())).beenden) return true;
+    if (!mounted) return false;
+    final hinweise = await pluginUpdatesUebernehmen(neu, ergebnis.aktualisiert);
+    if (mounted) {
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      for (final h in hinweise) {
+        messenger?.showSnackBar(SnackBar(content: Text(h.text)));
+      }
+    }
+    return false;
   }
 
   /// Fragt die Lehrkraft nach den Plugins, über deren jetzigen Stand noch
@@ -1045,6 +1054,8 @@ class _HauptseiteState extends State<Hauptseite> {
         profile: _alleProfile,
         ohneKurzname: _entwicklung?.kurzname,
         laufende: widget.laufendePlugins,
+        ablage: widget.laufendePlugins?.ablage,
+        protokoll: widget.protokoll,
       );
     }
     final ablage = widget.laufendePlugins?.ablage;

@@ -63,17 +63,14 @@ import 'entscheidung.dart';
 import 'plugins.dart';
 import 'schnittstelle.dart';
 
-/// Der Anfang des Dateinamens, unter dem der Installer eines Plugins im
-/// Release liegt: `<kurzname>_setup_<Version>.exe` ([installerName]).
-String pluginInstallerAnfang(String kurzname) => '${kurzname}_setup';
-
 /// Womit jede Zeile der Update-Prüfung eines Plugins im Protokoll beginnt.
 String pluginUpdateName(PluginBeschreibung b) => 'Plugin „${b.name}“, Update';
 
 /// Die Prüfung für ein Plugin: die Prüfung von moocp mit den Repositorys aus
 /// seiner Beschreibungsdatei, dem Archivschema
 /// `<kurzname>_<system>_<arch>_<version>.zip` samt `.sha256` (E42, #438) und
-/// eigenen Dateinamen im Temp-Verzeichnis.
+/// eigenen Dateinamen im Temp-Verzeichnis. Nur für die Systeme, auf denen
+/// [pluginUpdateMoeglich] gilt.
 Update pluginUpdate(
   PluginBeschreibung b,
   Protokoll protokoll, {
@@ -82,12 +79,11 @@ Update pluginUpdate(
 }) {
   final ziel = system != null && arch != null
       ? PluginSystemZiel(system: system, arch: arch)
-      : aktuellesPluginSystem();
+      : aktuellesPluginSystem()!;
   return Update(
     protokoll,
     quellen: b.updateQuellen,
-    installerAnfang: pluginInstallerAnfang(b.kurzname),
-    archivName: ziel == null ? null : (v) => pluginArchivName(b.kurzname, ziel.system, ziel.arch, v),
+    archivName: (v) => pluginArchivName(b.kurzname, ziel.system, ziel.arch, v),
     dateiPraefix: '${pluginDateiPraefix}_${b.kurzname}_update',
     protokollName: pluginUpdateName(b),
   );

@@ -37,6 +37,7 @@ class _DialogTestKontext implements AufrufKontext {
     Map<String, dynamic> args, {
     required Future<void> abbruch,
     required String aufrufer,
+    bool ohneInhalteImProtokoll = false,
   }) async => (text: 'ok', fehlgeschlagen: false);
 
   @override

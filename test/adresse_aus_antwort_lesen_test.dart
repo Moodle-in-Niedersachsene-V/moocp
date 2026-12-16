@@ -696,6 +696,23 @@ void main() {
           }
         });
 
+        test('Pfad oder Name aus Moodle mit .. oder /: nicht gespeichert, nichts außerhalb, der Rest wird gelesen', () async {
+          final f = adressformen(b, _dateiA), gut = adressformen(b, _dateiGut);
+          final (g, moodle) = await lesen([
+            _datei('x.txt', f['A']!, ordner: '/../../'),
+            _datei('a\\b.txt', f['A']!),
+            _datei('..', f['A']!),
+            _datei('gut.txt', gut['A']!),
+          ]);
+          final bereich = g.bereiche.single;
+          expect(bereich.dateien.keys, ['/gut.txt']);
+          expect(bereich.nichtGelesen, hasLength(3));
+          expect(bereich.nichtGelesen.every((e) => e.contains('kein einfacher Dateiname')), isTrue);
+          expect(File(p.join(g.ordner, 'x.txt')).existsSync(), isFalse);
+          expect(File(p.join(g.ordner, 'bereiche', 'x.txt')).existsSync(), isFalse);
+          expect(moodle.gelesen, [i.absolut(_cmSeite), i.absolut(_dateiGut)]);
+        });
+
         test('Unterordner: url in A und W wird gelesen', () async {
           final f = adressformen(b, _dateiB);
           for (final form in ['A', 'W']) {
@@ -756,6 +773,19 @@ void main() {
             expect(g.fehlend, isEmpty, reason: form);
             expect(g.dateien.map((d) => d.name), ['bild.png', 'blatt.pdf'], reason: form);
             expect(moodle.gelesen, [i.absolut(_cmSeite), i.absolut(_bild), i.absolut(_blatt)], reason: form);
+          }
+        });
+
+        test('Bild mit ..%2F oder ..%5C im Namen: nichts außerhalb gespeichert, das andere Bild kommt', () async {
+          final bild = adressformen(b, _bild);
+          for (final name in ['..%2F..%2Fx.png', '..%5C..%5Cx.png']) {
+            final boese = adressformen(b, '/pluginfile.php/7/mod_x/content/0/$name');
+            final (g, moodle) = await lesen(
+                '<p><img src="${boese['A']}" alt="böse" class="img-fluid"><img src="${bild['A']}" alt="gut" class="img-fluid"></p>');
+            expect(g.dateien.map((d) => d.name), ['bild.png'], reason: name);
+            expect(File(p.join(g.ordner, 'x.png')).existsSync(), isFalse, reason: name);
+            expect(File(p.join(g.ordner, '.stand', 'x.png')).existsSync(), isFalse, reason: name);
+            expect(moodle.gelesen, [i.absolut(_cmSeite), i.absolut(_bild)], reason: name);
           }
         });
 

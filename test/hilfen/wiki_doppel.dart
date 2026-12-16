@@ -147,13 +147,17 @@ class WikiDoppel extends MoodleDoppel {
 
   String _verweis(int id, String titel) => '<a href="$basis/mod/wiki/view.php?pageid=$id">$titel</a>';
 
+  /// Ob ein Wiki ohne Seiten die Nummer des Wikis (swid) im Anlegeformular
+  /// verschweigt.
+  bool leeresWikiOhneSwid = false;
+
   /// Ein Wiki ohne Seiten zeigt statt der Startseite das Formular für die erste.
   String _start() => wikiseiten.isEmpty
-      ? '<div id="region-main"><form class="mform" method="post" action="$basis/mod/wiki/create.php?action=create&swid=5">'
+      ? '<div id="region-main"><form class="mform" method="post" action="$basis/mod/wiki/create.php?action=create${leeresWikiOhneSwid ? '' : '&swid=5'}">'
           '<input type="hidden" name="_qf__mod_wiki_create_form" value="1">'
           '<input type="hidden" name="sesskey" value="${MoodleDoppel.sesskey}">'
           '<input type="text" name="pagetitle" value="ZZ Start">'
-          '<input type="hidden" name="subwikiid" value="5">'
+          '${leeresWikiOhneSwid ? '' : '<input type="hidden" name="subwikiid" value="5">'}'
           '<input type="submit" name="submitbutton" value="Anlegen"></form></div>'
       : _startMitSeite();
 

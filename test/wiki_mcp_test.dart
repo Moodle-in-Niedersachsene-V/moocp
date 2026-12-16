@@ -1,6 +1,6 @@
 // wikiseite_loeschen und wikiseite_schreiben über MCP gegen das Moodle-Doppel.
 //
-// Bei Werkzeugen ohne `aktionen` zählt <n> in „Aktion <n>: …" die
+// Bei Werkzeugen ohne `aktionen` zählt <n> in „Aktion <n>: …“ die
 // Schreibschritte in der Reihenfolge, in der sie gesendet werden; die
 // Beschreibung nennt Objekt und Schritt.
 import 'dart:io';
@@ -135,7 +135,7 @@ void _gemeinsam({
     expect(_stand.sperren, hasLength(1));
   });
 
-  test('Stufe „keine": ohne Freigabe geschrieben, in Antwort und Protokoll vermerkt', () async {
+  test('Stufe „keine“: ohne Freigabe geschrieben, in Antwort und Protokoll vermerkt', () async {
     final args = await auftrag();
     _stand.freigaben.stufe = Bestaetigungen.keine;
     final antwort = await _stand.ohneFreigabe(werkzeug, args);
@@ -187,7 +187,7 @@ void _loeschen() {
   test('Die Antwort nennt die Seiten, die auf die gelöschte verweisen', () async {
     final a = await _stand.mitFreigabe('wikiseite_loeschen', args(), ja: true);
     expect(a.antwort, contains('Verweise darauf gleich richtigstellen'));
-    expect(a.antwort, contains('„ZZ Start"'));
+    expect(a.antwort, contains('„ZZ Start“'));
   });
 
   for (final status in [HttpStatus.forbidden]) {
@@ -360,7 +360,7 @@ void _anlegen() {
     expect(_doppel.wikiseiten[3], (titel: 'ZZ Neu', html: _neuerInhalt));
   });
 
-  test('Verborgenes Wiki: auf Stufe „mittel" ohne Freigabe angelegt', () async {
+  test('Verborgenes Wiki: auf Stufe „mittel“ ohne Freigabe angelegt', () async {
     _doppel.sichtbar = false;
     final antwort = await _stand.ohneFreigabe('wikiseite_schreiben', await _schreibauftrag('ZZ Neu'));
     expect(antwort, contains('verified: true'));
@@ -578,6 +578,19 @@ void _dateien() {
       expect(_doppel.schreibversuche, isEmpty);
     });
 
+    test('Leeres Wiki, swid unbekannt: eine absolute Adresse der Ablage ist fremd, bleibt unberührt', () async {
+      final html = '<p>ZZ</p><img src="${_doppel.basis}/pluginfile.php/55/mod_wiki/attachments/5/bild.png" alt="ZZ">';
+      final args = await _mitDateien('ZZ Start', html, {});
+      _doppel
+        ..leeresWikiOhneSwid = true
+        ..wikiseiten.clear();
+      final a = await _stand.mitFreigabe('wikiseite_schreiben', args, ja: true);
+      expect(a.antwort, isNot(contains('weder in')));
+      expect(a.antwort, contains('verified: true'));
+      expect(_doppel.hochgeladen, isEmpty);
+      expect(_doppel.wikiseiten.values.single.html, html);
+    });
+
     test('Ablagepfad mit anderer swid im Text: bleibt unberührt, nicht verlangt', () async {
       final html = '<p>ZZ</p><img src="${_doppel.basis}/pluginfile.php/55/mod_wiki/attachments/9/bild.png" alt="ZZ">';
       final args = await _mitDateien('ZZ Zwei', html, {});
@@ -587,18 +600,18 @@ void _dateien() {
     });
   });
 
-  test('Andere Bytes als in der Ablage: ersetzt, Freigabe ab „mittel", die andere Seite genannt', () async {
+  test('Andere Bytes als in der Ablage: ersetzt, Freigabe ab „mittel“, die andere Seite genannt', () async {
     _doppel.dateien['bild.png'] = [9, 9];
     _doppel.aendern(startseite, html: '<p>ZZ Start</p><img src="@@PLUGINFILE@@/bild.png" alt="ZZ">');
     final args = await _mitDateien('ZZ Zwei', _bild, {'bild.png': [1, 2, 3]});
     final a = await _stand.mitFreigabe('wikiseite_schreiben', args, ja: true);
     expect(a.anfrage.ab, Bestaetigungen.mittel);
-    expect(a.anfrage.punkte.join('\n'), contains('ersetzt bild.png (auch eingebunden in „ZZ Start")'));
+    expect(a.anfrage.punkte.join('\n'), contains('ersetzt bild.png (auch eingebunden in „ZZ Start“)'));
     expect(a.antwort, contains('verified: true'));
     expect(_doppel.dateien['bild.png'], [1, 2, 3]);
   });
 
-  test('Eine ersetzte Datei fragt auch beim Anlegen im verborgenen Wiki ab „mittel"', () async {
+  test('Eine ersetzte Datei fragt auch beim Anlegen im verborgenen Wiki ab „mittel“', () async {
     _doppel.sichtbar = false;
     _doppel.dateien['bild.png'] = [9, 9];
     _doppel.aendern(startseite, html: '<p>ZZ Start</p><img src="@@PLUGINFILE@@/bild.png" alt="ZZ">');

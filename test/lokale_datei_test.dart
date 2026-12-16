@@ -68,6 +68,89 @@ void main() {
     });
   });
 
+  /// Legt eine Verknüpfung (unter Windows eine Junction) auf einen Ordner an;
+  /// null, wenn das System es nicht erlaubt.
+  Link? ordnerLink(String pfad, String ziel) {
+    try {
+      return Link(pfad)..createSync(ziel);
+    } on FileSystemException catch (e) {
+      markTestSkipped('Verknüpfung nicht anlegbar: ${e.message}');
+      return null;
+    }
+  }
+
+  group('Verknüpfungen auf Ordner', () {
+    late String aussen;
+
+    setUp(() {
+      aussen = p.join(wurzel.path, 'aussen');
+      Directory(aussen).createSync();
+      File(p.join(aussen, 'bild.png')).writeAsStringSync('AUSSEN');
+    });
+
+    test('dateien/ selbst als Verknüpfung nach außen: lokaleDatei lehnt ab', () {
+      Directory(p.join(quelle, 'dateien')).deleteSync();
+      if (ordnerLink(p.join(quelle, 'dateien'), aussen) == null) return;
+      expect(() => lokaleDatei(p.join(quelle, 'dateien'), 'bild.png'), _abgebrochen);
+    });
+
+    test('dateien/ selbst als Verknüpfung nach außen: der Weg über elementeVorbereiten und quelleLesen ist zu', () async {
+      Directory(p.join(quelle, 'dateien')).deleteSync();
+      if (ordnerLink(p.join(quelle, 'dateien'), aussen) == null) return;
+      File(p.join(quelle, 'content_editor.html')).writeAsStringSync('<p><img src="@@PLUGINFILE@@/bild.png" alt="x"></p>');
+      await expectLater(quelleLesen(quelle, kopf: '<!-- k -->'), _abgebrochen);
+    });
+
+    test('lokalerPfad: Verknüpfung als Zwischenordner wird abgelehnt, auch für neue Dateien darunter', () {
+      if (ordnerLink(p.join(quelle, 'bereiche'), aussen) == null) return;
+      expect(() => lokalerPfad(quelle, 'bereiche/files/neu.txt'), throwsA(isA<MoodleFehler>()));
+      expect(() => lokalerPfad(quelle, 'bereiche/bild.png'), throwsA(isA<MoodleFehler>()));
+    });
+
+    test('lokalerPfad: Verknüpfung als letzter Teil wird abgelehnt', () {
+      if (ordnerLink(p.join(quelle, 'dateien', 'l'), aussen) == null) return;
+      expect(() => lokalerPfad(quelle, 'dateien/l'), throwsA(isA<MoodleFehler>()));
+    });
+
+    test('lokalerPfad: gewöhnliche, auch noch nicht vorhandene Pfade gehen', () {
+      expect(lokalerPfad(quelle, 'bereiche/files/unter/neu.txt'), p.join(quelle, 'bereiche', 'files', 'unter', 'neu.txt'));
+    });
+  });
+
+  group('Windows-Namen mit eingesetztem System', () {
+    for (final n in ['a<b.png', 'a>b', 'a"b', 'a|b', 'a?b', 'a*b', 'CON', 'con', 'NUL.txt', 'Prn.tar.gz', 'COM1', 'lpt9.png', 'AUX ', 'name.', 'name ']) {
+      test('Windows lehnt $n ab, anderswo nur, was überall gilt', () {
+        expect(istEinfacherDateiname(n, windows: true), isFalse);
+      });
+    }
+
+    for (final n in ['a<b.png', 'a?b', 'CON', 'NUL.txt', 'name.', 'COM1']) {
+      test('Nicht-Windows nimmt $n', () {
+        expect(istEinfacherDateiname(n, windows: false), isTrue);
+      });
+    }
+
+    test('Windows nimmt gewöhnliche Namen, auch ähnliche wie Gerätenamen', () {
+      for (final n in ['Bild Größe 1.png', 'CONTROL.txt', 'COM10.txt', 'NULL', 'x.con']) {
+        expect(istEinfacherDateiname(n, windows: true), isTrue, reason: n);
+      }
+    });
+
+    test('Überall gesperrt: Doppelpunkt und Trennzeichen', () {
+      for (final w in [true, false]) {
+        for (final n in ['a:b', 'a/b', r'a\b', '..']) {
+          expect(istEinfacherDateiname(n, windows: w), isFalse, reason: '$n $w');
+        }
+      }
+    });
+
+    test('lokaleDatei und lokalerPfad geben den Parameter weiter', () {
+      expect(() => lokaleDatei(p.join(quelle, 'dateien'), 'NUL.txt', windows: true), _abgebrochen);
+      expect(lokaleDatei(p.join(quelle, 'dateien'), 'NUL.txt', windows: false), p.join(quelle, 'dateien', 'NUL.txt'));
+      expect(() => lokalerPfad(quelle, 'bereiche/COM1', windows: true), throwsA(isA<MoodleFehler>()));
+    });
+  });
+
   group('über %2F und %5C im Quelltext', () {
     for (final adresse in ['..%2Fgeheim.json', '..%2F..%2Fgeheim.json', '..%5Cgeheim.json']) {
       final html = '<p><img src="@@PLUGINFILE@@/$adresse" alt="x"></p>';

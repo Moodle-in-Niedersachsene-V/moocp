@@ -89,7 +89,7 @@ import '../plattform/privater_ordner.dart' show PrivaterOrdnerFehler;
 import '../profil.dart';
 import '../protokoll.dart';
 import 'ablage.dart';
-import 'adressmuster.dart' show istAdminPfad;
+import 'adressmuster.dart' show adminSettingsGesperrt, istAdminPfad;
 import 'beschreibung.dart' show Zusatzadresse, ZugriffsArt;
 import 'dialoge.dart';
 import 'downloads.dart';
@@ -1499,7 +1499,8 @@ class AppAdresse {
       umleitung: false,
       ohneLauf: !plugin.hatWegZurKi,
     );
-    final regel = pruefer.gesperrtDurch(uri);
+    final settingsBereich = adminSettingsGesperrt(uri, felder: felder);
+    final regel = pruefer.gesperrtDurch(uri) ?? (settingsBereich == null ? null : 'Bereich $settingsBereich');
     if (regel != null) {
       protokoll.eintrag(Art.gesperrt, pruefer.sperrzeile('POST', uri, regel));
       return _fehler(HttpStatus.forbidden, pruefer.sperrmeldung(uri, regel));
@@ -1806,14 +1807,19 @@ class AppAdresse {
     }
     // Den Inhalt bekommt das Plugin nur in einem Lauf (und nur, wenn die Seite
     // zu Kurs und Aktivität des Laufs passt) oder ohne Weg zur KI (E42).
+    // Für ein Plugin mit Weg zur KI liefert moocp nach dem Schreiben keinen
+    // Inhalt, wenn POST- oder Zielpfad im Adminbereich liegt.
     final lauf = aufruf.laufend;
     final u = moodleUri(ende);
+    final adminInhaltGesperrt =
+        plugin.hatWegZurKi && (istAdminPfad(uri.path) || (u != null && istAdminPfad(u.path)));
     final passt =
-        !plugin.hatWegZurKi ||
-        (lauf != null &&
-            (identical(ende, r)
-                ? laufBindungVerletzt(lauf, uri, felder: felder) == null
-                : u != null && laufBindungVerletzt(lauf, u) == null));
+        !adminInhaltGesperrt &&
+        (!plugin.hatWegZurKi ||
+            (lauf != null &&
+                (identical(ende, r)
+                    ? laufBindungVerletzt(lauf, uri, felder: felder) == null
+                    : u != null && laufBindungVerletzt(lauf, u) == null)));
     if (!passt) {
       return _geschrieben(aufruf, {
         'status': ende.status,

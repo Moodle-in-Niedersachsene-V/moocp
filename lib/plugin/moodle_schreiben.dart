@@ -294,14 +294,20 @@ class ZusatzAufrufer extends PluginAufrufer {
 
   /// Die Zusatzadresse mit der Art „lesen“, zu der ein Umleitungsziel [uri]
   /// passt, in einem laufenden Lauf oder bei [ohneLauf]; sonst null.
+  /// Für ein Plugin mit Weg zur KI (`!ohneLauf`) sind Admin-Adressen auch als
+  /// Lese-Umleitungsziel gesperrt (E42).
   Zusatzadresse? leseadresse(Uri uri) {
     if (!umleitung || zusatzadresse(uri) != null) return null;
     if (!ohneLauf) {
+      if (istAdminPfad(uri.path)) return null;
       final l = lauf;
       if (l == null || l.vorbei) return null;
     }
     return zusatzadresseFuer(zusatzadressen, uri, ZugriffsArt.lesen);
   }
+
+  @override
+  bool get prueftAdminSettingsInGesperrtDurch => umleitung;
 
   @override
   bool sperrlisteAufgehoben(Uri uri) => zusatzadresse(uri) != null || leseadresse(uri) != null;
@@ -320,6 +326,7 @@ class ZusatzAufrufer extends PluginAufrufer {
   @override
   bool erlaubt(String methode, Uri uri, Felder? formular, String? rumpf, Anhang? anhang) {
     if (rumpf != null || anhang != null || _sesskeyInAdresse(uri)) return false;
+    if (adminSettingsGesperrt(uri, felder: formular) != null) return false;
     if (!umleitung) return methode == 'POST' && formular != null && zusatzadresse(uri) != null;
     return methode == 'GET' &&
         formular == null &&
@@ -389,6 +396,9 @@ class ZusatzLeser extends PluginAufrufer {
 
   @override
   String? zusatzpruefung(Uri uri) {
+    if (!ohneWegZurKi && istAdminPfad(uri.path)) {
+      return '${PluginAufrufer.regelLauf}Admin-Seiten (/admin/) liest nur ein Plugin ohne Weg zur KI.';
+    }
     final l = lauf;
     if (l == null) return null;
     if (l.vorbei) return '${PluginAufrufer.regelLauf}Der Lauf ist beendet.';

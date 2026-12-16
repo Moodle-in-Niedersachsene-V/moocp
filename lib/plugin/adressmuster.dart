@@ -52,6 +52,12 @@ const List<Sperrbereich> sperrbereiche = [
   Sperrbereich('OAuth2-Anmeldung im Adminbereich', '/admin/oauth2callback.php'),
   Sperrbereich('OAuth2-Dienste im Adminbereich', '/admin/tool/oauth2/'),
   Sperrbereich('Multi-Faktor-Authentifizierung im Adminbereich', '/admin/tool/mfa/'),
+  Sperrbereich('Moodle-App-Anmeldung im Adminbereich', '/admin/tool/mobile/'),
+  Sperrbereich('Nutzerimport im Adminbereich', '/admin/tool/uploaduser/'),
+  Sperrbereich('Passwortwechsel erzwingen im Adminbereich', '/admin/user/user_bulk_forcepasswordchange.php'),
+  Sperrbereich('Einstellungssuche im Adminbereich', '/admin/search.php'),
+  Sperrbereich('Einstellungskategorien im Adminbereich', '/admin/category.php'),
+  Sperrbereich('Upgrade-Einstellungen im Adminbereich', '/admin/upgradesettings.php'),
 ];
 
 class Adressmuster {
@@ -141,6 +147,65 @@ bool istAdminPfad(String pfad) {
   final p = pfadNormalisieren(pfad).toLowerCase();
   return p.startsWith(_adminbereich.pfad) || p == _adminbereich.ohneSchluss;
 }
+
+/// Ob [uri] auf `/admin/settings.php` zeigt und dort wegen fehlender oder
+/// gesperrter `section` (Query oder [felder]) für jedes Plugin gesperrt ist
+/// (E42, A2). Liefert den Bereichsnamen für die Sperrmeldung (ohne
+/// Parameterwerte) oder null, wenn erlaubt.
+///
+/// Gesperrt sind Bereiche, die Zugangsdaten, Passwörter, Tokens oder
+/// Anmeldeverfahren tragen: `auth*` (z. B. `authsettingldap`, `authsettingdb`),
+/// `manageauths`, `externalservices`, `webservice*`, `mobile*`,
+/// `outgoingmailconfig` (SMTP-Zugangsdaten), `managemfa`, `mfa*`, `factor_*`.
+/// Ohne `section` wird ebenfalls abgelehnt, weil ohne `section` nicht
+/// unterscheidbar ist, welcher Bereich angezeigt oder gespeichert wird.
+/// Nicht gesperrt ist `sitepolicies`: Sie enthält nur Passwortrichtlinien und
+/// allgemeine Sicherheitsregeln, keine gespeicherten Passwörter oder Tokens.
+String? adminSettingsGesperrt(Uri uri, {Iterable<MapEntry<String, String>>? felder}) {
+  final p = pfadNormalisieren(uri.path).toLowerCase();
+  if (p != '/admin/settings.php' && !p.startsWith('/admin/settings.php/')) return null;
+  final sections = <String>[];
+  if (uri.hasQuery) {
+    for (final teil in uri.query.split('&')) {
+      final gleich = teil.indexOf('=');
+      final name = gleich < 0 ? teil : teil.substring(0, gleich);
+      final wert = gleich < 0 ? '' : teil.substring(gleich + 1);
+      if (_istSectionName(name)) {
+        sections.add(_normalisierterWert(wert));
+      }
+    }
+  }
+  if (felder != null) {
+    for (final f in felder) {
+      if (_istSectionName(f.key)) {
+        sections.add(_normalisierterWert(f.value));
+      }
+    }
+  }
+  if (sections.isEmpty || sections.any((s) => s.isEmpty)) {
+    return 'Einstellungen im Adminbereich ohne section';
+  }
+  if (sections.any(_gesperrteAdminSection)) {
+    return 'Einstellungen im Adminbereich (Zugangsdaten)';
+  }
+  return null;
+}
+
+bool _istSectionName(String name) =>
+    prozentAufgeloest(name.replaceAll('+', ' ')).trim().toLowerCase().split('[').first == 'section';
+
+String _normalisierterWert(String wert) => prozentAufgeloest(wert.replaceAll('+', ' ')).trim().toLowerCase();
+
+bool _gesperrteAdminSection(String s) =>
+    s.startsWith('auth') ||
+    s == 'manageauths' ||
+    s == 'externalservices' ||
+    s.startsWith('webservice') ||
+    s.startsWith('mobile') ||
+    s == 'outgoingmailconfig' ||
+    s == 'managemfa' ||
+    s.startsWith('mfa') ||
+    s.startsWith('factor_');
 
 /// Der Pfad einer Adresse, wie ein Server ihn verstünde: Prozentkodierung
 /// aufgelöst (so oft, bis nichts mehr zu lösen ist), „\" als „/", doppelte

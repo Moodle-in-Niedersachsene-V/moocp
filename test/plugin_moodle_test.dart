@@ -254,6 +254,8 @@ class PluginTestMoodle {
           return weiter('/pluginfile.php/950/mod_beispiel/export/0/a.csv');
         case '43':
           return weiter('/pluginfile.php/951/mod_beispiel/export/0/a.csv');
+        case '44':
+          return weiter('/admin/user.php?id=12');
         case '20':
           return weiter('/mod/beispiel/speichern.php?id=20&sesskey=abc123');
         case '21':
@@ -303,6 +305,8 @@ class PluginTestMoodle {
           return weiter('/mod/beispiel/bericht.php?id=501&seite=2');
         case '4':
           return weiter('/admin/webservice/tokens.php');
+        case '5':
+          return weiter('/admin/user.php?id=12');
       }
       return html(
         ganzeSeite('<h3>Bericht</h3><p>Erika Mustermann: 3 Punkte</p><a href="?id=501&amp;sesskey=abc123">x</a>'),
@@ -346,6 +350,12 @@ class PluginTestMoodle {
     // Dieselbe Art Datei im Kontext der Aktivität 502, mit festem Inhalt.
     if (pfad.startsWith('/pluginfile.php/951/mod_beispiel/export/')) {
       return datei(utf8.encode('Export 951'), ContentType('text', 'csv'));
+    }
+    if (pfad == '/admin/settings.php') {
+      return html(ganzeSeite('<h3>Admin-Einstellungen</h3><p>Vertrauliche Admin-Antwort</p>'));
+    }
+    if (pfad == '/admin/user.php') {
+      return html(ganzeSeite('<h3>Nutzerliste</h3><p>Erika Mustermann</p>'));
     }
     if (pfad == '/mod/beispiel/fragment.php') return html('<div class="teil">Teil</div>');
     if (pfad == '/mod/beispiel/ohnehaupt.php') return html('<html><body><div>Kein Hauptbereich</div></body></html>');

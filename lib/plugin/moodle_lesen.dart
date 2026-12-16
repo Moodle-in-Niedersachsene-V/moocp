@@ -127,10 +127,19 @@ class PluginAufrufer extends Aufrufer {
   /// Hier keine.
   String? zusatzpruefung(Uri uri) => null;
 
+  /// Ob [gesperrtDurch] bereits `/admin/settings.php` auf `section` prüft.
+  /// Beim POST über eine Zusatzadresse steht `section` oft erst in den
+  /// Formularfeldern; dort prüft [ZusatzAufrufer] zusammen mit den Feldern.
+  bool get prueftAdminSettingsInGesperrtDurch => true;
+
   @override
   String? gesperrtDurch(Uri uri) {
     final bereich = sperrbereichDerAdresse(uri.path);
     if (bereich != null) return '$_bereich${bereich.name}';
+    if (prueftAdminSettingsInGesperrtDurch) {
+      final settingsBereich = adminSettingsGesperrt(uri);
+      if (settingsBereich != null) return '$_bereich$settingsBereich';
+    }
     final klar = prozentAufgeloest(uri.path);
     if (pfadNormalisieren(uri.path) != klar) return _normalform;
     if (_nutzerdateien.hasMatch(klar)) return _nutzer;

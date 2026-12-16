@@ -1,15 +1,21 @@
 // Ticket #433: Adminbereich über Zusatzadressen (E42, A9).
 //
-// Prüft alle vier Akzeptanzkriterien:
+// Prüft alle vier Akzeptanzkriterien sowie die Review-Befunde:
 // 1. Zusatzadressen unter `/admin/` laden; Muster in gesperrte Bereiche
 //    (Anmeldung, Anmeldeverfahren, Web-Services, Zugangsschlüssel, Passwort-
-//    und Zugangsdatenseiten – auch unter `/admin/`) bleiben gesperrt.
-// 2. Zustimmung (und Entwicklungs-Plugin-Dialog) heben Admin-Adressen hervor
-//    und warnen, dass sie die ganze Instanz betreffen.
-// 3. Schreiben über eine Admin-Zusatzadresse fragt auf jeder Freigabestufe
-//    (`ab: keine` erzwungen), auch im Testbetrieb nie automatisch.
+//    und Zugangsdatenseiten sowie Querschnitts-Einstellungsseiten unter
+//    `/admin/`) und `/admin/settings.php` ohne oder mit gesperrter `section`
+//    bleiben gesperrt.
+// 2. Schreiben über eine Admin-Zusatzadresse fragt auf jeder Freigabestufe
+//    (`ab: keine` erzwungen), auch im Testbetrieb mit laufendem Lauf im
+//    gebundenen Testkurs nie automatisch.
+// 3. Für Plugins MIT Weg zur KI sind Admin-Seiten beim Lesen (Adresse, Datei,
+//    Umleitung) und als Antwortinhalt nach dem Schreiben gesperrt, auch wenn
+//    Query-Parameter wie `?id=<kurs>` oder `courseid=<kurs>` zum Lauf passen.
+//    Plugins OHNE Weg zur KI dürfen angemeldete Admin-Seiten lesen.
 // 4. Positivliste und eingebaute Werkzeuge betreten den Adminbereich weiter
 //    nicht.
+// (Zustimmungsdialoge: test/plugin_admin_dialog_test.dart.)
 import 'dart:async';
 import 'dart:io';
 
@@ -24,10 +30,13 @@ import 'package:moocp/plugin/adressmuster.dart';
 import 'package:moocp/plugin/app_adresse.dart';
 import 'package:moocp/plugin/beschreibung.dart';
 import 'package:moocp/plugin/datenschutz.dart' show DatenschutzAusgang, Datenschutzwarnung;
+import 'package:moocp/plugin/downloads.dart';
 import 'package:moocp/plugin/moodle_schreiben.dart';
 import 'package:moocp/profil.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:moocp/testschalter.dart';
+import 'package:moocp/testzugang.dart';
+import 'package:path/path.dart' as p;
 
 import 'hilfen/plugin_adresse.dart';
 import 'plugin_moodle_test.dart' show PluginTestMoodle;
@@ -64,6 +73,7 @@ class _AdminTestKontext implements AufrufKontext {
     Map<String, dynamic> args, {
     required Future<void> abbruch,
     required String aufrufer,
+    bool ohneInhalteImProtokoll = false,
   }) => throw UnimplementedError();
 
   @override
@@ -145,6 +155,16 @@ void main() {
         '/admin/tool/oauth2/*',
         '/admin/tool/mfa/index.php',
         '/admin/tool/mfa/*',
+        '/admin/tool/mobile/launch.php',
+        '/admin/tool/mobile/*',
+        '/admin/tool/uploaduser/index.php',
+        '/admin/tool/uploaduser/*',
+        '/admin/user/user_bulk_forcepasswordchange.php',
+        '/admin/search.php',
+        '/admin/category.php',
+        '/admin/upgradesettings.php',
+        '/ADMIN/SEARCH.PHP',
+        '/%61dmin/tool/%6dobile/launch.php',
         '/user/editadvanced.php',
         '/user/managetoken.php',
         '/login/index.php',
@@ -163,6 +183,63 @@ void main() {
         );
       }
     });
+
+    test('adminSettingsGesperrt prüft section in Query und Formularfeldern inkl. Groß-/Kleinschreibung und Kodierung', () {
+      // Ohne section (oder leer): gesperrt.
+      expect(adminSettingsGesperrt(Uri.parse('/admin/settings.php')), isNotNull);
+      expect(adminSettingsGesperrt(Uri.parse('/admin/settings.php?section=')), isNotNull);
+      expect(adminSettingsGesperrt(Uri.parse('/ADMIN/SETTINGS.PHP')), isNotNull);
+      expect(adminSettingsGesperrt(Uri.parse('/admin/settings.php'), felder: const [MapEntry('a', 'b')]), isNotNull);
+
+      // Gesperrte sections in Query, inkl. Groß-/Kleinschreibung und Prozentkodierung.
+      for (final section in [
+        'authsettingldap',
+        'authsettingdb',
+        'AuthSettingOAuth2',
+        '%61uthsettingldap',
+        'manageauths',
+        'ManageAuths',
+        'externalservices',
+        'webservices',
+        'webserviceprotocols',
+        'webservicesoverview',
+        'mobilesettings',
+        'mobileauthentication',
+        'outgoingmailconfig',
+        'OutgoingMailConfig',
+        'managemfa',
+        'mfasettings',
+        'factor_totp',
+      ]) {
+        expect(adminSettingsGesperrt(Uri.parse('/admin/settings.php?section=$section')), isNotNull, reason: section);
+        expect(
+          adminSettingsGesperrt(Uri.parse('/admin/settings.php?%73ection=$section')),
+          isNotNull,
+          reason: 'kodierter Name $section',
+        );
+        expect(
+          adminSettingsGesperrt(
+            Uri.parse('/admin/settings.php?section=frontpagesettings'),
+            felder: [MapEntry('section', section)],
+          ),
+          isNotNull,
+          reason: 'Feld $section trotz sicherer Query',
+        );
+      }
+
+      // Unkritische sections (inkl. sitepolicies: nur Regeln, keine Zugangsdaten): erlaubt.
+      for (final section in ['frontpagesettings', 'sitepolicies', 'coursesettings']) {
+        expect(adminSettingsGesperrt(Uri.parse('/admin/settings.php?section=$section')), isNull, reason: section);
+        expect(
+          adminSettingsGesperrt(Uri.parse('/admin/settings.php'), felder: [MapEntry('section', section)]),
+          isNull,
+          reason: 'Feld $section ohne Query',
+        );
+      }
+
+      // Andere Pfade sind nicht betroffen.
+      expect(adminSettingsGesperrt(Uri.parse('/admin/plugins.php')), isNull);
+    });
   });
 
   group('Schreiben über eine Admin-Zusatzadresse fragt immer', () {
@@ -170,20 +247,41 @@ void main() {
     late MoodleZugang zugang;
     late Protokoll protokoll;
     late AppAdresse app;
+    late Directory wurzel;
 
     setUp(() async {
+      wurzel = Directory.systemTemp.createTempSync('moocp_plugin_admin_');
       moodle = PluginTestMoodle();
       await moodle.starten();
       protokoll = Protokoll();
       zugang = await MoodleZugang.fuerTest(protokoll, moodle.basis, benutzer: 'e.mustermann', passwort: 'geheim');
+      await zugang.sesskey();
       moodle.angefragt.clear();
-      app = await AppAdresse.starten(protokoll);
+      app = await AppAdresse.starten(
+        protokoll,
+        downloads: PluginDownloads.einrichten(basis: wurzel.path, linux: false).$1,
+      );
       app.pluginAnmelden(
         'adminwerk',
         'Admin-Werkzeug',
         'schluessel-admin',
         zusatzadressen: [
           Zusatzadresse(Adressmuster.parsen('/admin/settings.php'), ZugriffsArt.schreiben, 'Ändert eine Einstellung.'),
+          Zusatzadresse(Adressmuster.parsen('/admin/settings.php'), ZugriffsArt.lesen, 'Liest eine Einstellung.'),
+          Zusatzadresse(Adressmuster.parsen('/admin/user.php'), ZugriffsArt.lesen, 'Liest Nutzerliste.'),
+          Zusatzadresse(Adressmuster.parsen('/admin/tool/task/*'), ZugriffsArt.lesen, 'Lädt Aufgabenexport.'),
+          Zusatzadresse(Adressmuster.parsen('/mod/beispiel/speichern.php'), ZugriffsArt.schreiben, 'Speichert Notiz.'),
+          Zusatzadresse(Adressmuster.parsen('/mod/beispiel/bericht.php'), ZugriffsArt.lesen, 'Liest Bericht.'),
+        ],
+      );
+      app.pluginAnmelden(
+        'adminohneki',
+        'Admin ohne KI',
+        'schluessel-ohne-ki',
+        hatWegZurKi: false,
+        zusatzadressen: [
+          Zusatzadresse(Adressmuster.parsen('/admin/settings.php'), ZugriffsArt.lesen, 'Liest eine Einstellung.'),
+          Zusatzadresse(Adressmuster.parsen('/admin/user.php'), ZugriffsArt.lesen, 'Liest Nutzerliste.'),
         ],
       );
     });
@@ -191,11 +289,17 @@ void main() {
     tearDown(() async {
       await app.beenden();
       await moodle.server.close(force: true);
+      wurzel.deleteSync(recursive: true);
     });
 
-    ({String token, AngemeldeterAufruf angemeldet}) aufruf(AufrufKontext kontext, {Profil? profil}) {
+    ({String token, AngemeldeterAufruf angemeldet}) aufruf(
+      AufrufKontext kontext, {
+      String kurzname = 'adminwerk',
+      Profil? profil,
+    }) {
       final token = aufrufToken();
-      final p = profil ??
+      final prof =
+          profil ??
           Profil(
             kennung: 'standard',
             name: 'Moodle',
@@ -204,11 +308,11 @@ void main() {
             mcpName: 'moodle',
           );
       final angemeldet = app.aufrufAnmelden(
-        'adminwerk',
+        kurzname,
         WerkzeugAufruf(
-          name: 'adminwerk_setzen',
+          name: '${kurzname}_setzen',
           args: const {},
-          profil: p,
+          profil: prof,
           token: token,
           abbruch: Completer<void>().future,
           kontext: kontext,
@@ -219,7 +323,7 @@ void main() {
 
     test('erzwingt ab: keine unabhängig vom Wunsch des Plugins', () async {
       for (final gewuenscht in [null, 'mittel', 'alle', 'keine']) {
-        final kontext = _AdminTestKontext(zugang, Directory.systemTemp.path);
+        final kontext = _AdminTestKontext(zugang, wurzel.path);
         final a = aufruf(kontext);
         final r = await anAdresse(
           app.adresse,
@@ -248,9 +352,63 @@ void main() {
       }
     });
 
+    test('POST /admin/settings.php lehnt fehlende oder gesperrte section in Query oder Feldern ohne Dialog ab', () async {
+      final kontext = _AdminTestKontext(zugang, wurzel.path);
+      final a = aufruf(kontext);
+      for (final (pfad, felder) in [
+        ('/admin/settings.php', const <Map<String, String>>[]),
+        ('/admin/settings.php?section=authsettingldap', const <Map<String, String>>[]),
+        ('/admin/settings.php?section=outgoingmailconfig', const <Map<String, String>>[]),
+        (
+          '/admin/settings.php?section=frontpagesettings',
+          const [
+            {'name': 'section', 'wert': 'authsettingdb'},
+          ],
+        ),
+      ]) {
+        kontext.angefragtAb = null;
+        final r = await anAdresse(
+          app.adresse,
+          pfadZusatzFreigabe,
+          {
+            'methode': 'POST',
+            'pfad': pfad,
+            'felder': felder,
+            'titel': 'Einstellung speichern',
+            'zusammenfassung': 'Test.',
+          },
+          schluessel: 'schluessel-admin',
+          token: a.token,
+        );
+        expect(r.status, 403, reason: '$pfad / $felder');
+        expect(r.json['fehler'], contains('Gesperrt für jedes Plugin'), reason: '$pfad / $felder');
+        expect(kontext.angefragtAb, isNull, reason: 'kein Dialog bei gesperrter section');
+      }
+
+      // Gegenprobe: section nur im Formularfeld mit sicherem Wert geht durch.
+      final ok = await anAdresse(
+        app.adresse,
+        pfadZusatzFreigabe,
+        {
+          'methode': 'POST',
+          'pfad': '/admin/settings.php',
+          'felder': [
+            {'name': 'section', 'wert': 'frontpagesettings'},
+          ],
+          'titel': 'Einstellung speichern',
+          'zusammenfassung': 'Test.',
+        },
+        schluessel: 'schluessel-admin',
+        token: a.token,
+      );
+      expect(ok.status, 200);
+      expect(ok.json['ausgang'], 'freigegeben');
+      a.angemeldet.ende();
+    });
+
     test('weist ohneFrage und automatisch ab, selbst wenn der Aufrufkontext sie meldet', () async {
       for (final antwort in [PluginFreigabeAusgang.ohneFrage, PluginFreigabeAusgang.automatisch]) {
-        final kontext = _AdminTestKontext(zugang, Directory.systemTemp.path, antwort: antwort);
+        final kontext = _AdminTestKontext(zugang, wurzel.path, antwort: antwort);
         final a = aufruf(kontext);
         final r = await anAdresse(
           app.adresse,
@@ -275,7 +433,7 @@ void main() {
       }
     });
 
-    test('Stufe „keine“ in echtem Freigaben-Objekt fragt trotzdem (auch im Testbetrieb)', () async {
+    test('Stufe „keine“ in echtem Freigaben-Objekt fragt trotzdem', () async {
       expect(testbetriebAktiv, isTrue);
       final freigaben = Freigaben(protokoll, stufe: Bestaetigungen.keine);
       final profil = Profil(
@@ -290,10 +448,10 @@ void main() {
         zugang,
         protokoll,
         freigaben,
-        Directory.systemTemp.path,
+        wurzel.path,
         profil: profil,
       );
-      final a = aufruf(dienst);
+      final a = aufruf(dienst, profil: profil);
 
       final antwortFuture = anAdresse(
         app.adresse,
@@ -327,6 +485,92 @@ void main() {
       a.angemeldet.ende();
     });
 
+    test('Testbetrieb: laufender Lauf im gebundenen Testkurs gibt Admin-POST nie automatisch frei (Gegenprobe Kurs-POST automatisch)', () async {
+      expect(testbetriebAktiv, isTrue);
+      final freigaben = Freigaben(protokoll, stufe: Bestaetigungen.alle);
+      final profil = Profil(
+        kennung: 'test',
+        name: 'Test',
+        adresse: moodle.basis.toString(),
+        port: 47811,
+        mcpName: 'test',
+      );
+      final dienst = McpDienst(
+        _EinstellungenOhneDatei(profil),
+        zugang,
+        protokoll,
+        freigaben,
+        wurzel.path,
+        profil: profil,
+        testzugang: Testzugang(
+          kennung: 'test',
+          datei: p.join(wurzel.path, 'testzugang.env'),
+          adresse: profil.adresse,
+          kurse: const {12},
+        ),
+      );
+      final a = aufruf(dienst, profil: profil);
+
+      // Lauf im gebundenen Testkurs 12 (Aktivität 501) beginnen.
+      final laufStart = await anAdresse(
+        app.adresse,
+        pfadLaufBeginnen,
+        {'cmid': 501},
+        schluessel: 'schluessel-admin',
+        token: a.token,
+      );
+      expect(laufStart.status, 200);
+      expect(laufStart.json['kurs'], 12);
+
+      // Gegenprobe: Nicht-Admin-Adresse im laufenden Lauf des gebundenen Testkurses → automatisch freigegeben.
+      final kursFreigabe = await anAdresse(
+        app.adresse,
+        pfadZusatzFreigabe,
+        {
+          'methode': 'POST',
+          'pfad': '/mod/beispiel/speichern.php?id=501',
+          'felder': [
+            {'name': 'notiz', 'wert': 'Hallo'},
+          ],
+          'titel': 'Notiz speichern',
+          'zusammenfassung': 'Speichert im Testkurs.',
+        },
+        schluessel: 'schluessel-admin',
+        token: a.token,
+      );
+      expect(kursFreigabe.status, 200);
+      expect(kursFreigabe.json['ausgang'], 'freigegeben');
+      expect(kursFreigabe.json['testbetrieb'], isTrue);
+
+      // Admin-Adresse mit ?id=12 (oder courseid=12) im selben Lauf → Dialog, kein testbetrieb: true.
+      final adminFuture = anAdresse(
+        app.adresse,
+        pfadZusatzFreigabe,
+        {
+          'methode': 'POST',
+          'pfad': '/admin/settings.php?section=frontpagesettings&id=12',
+          'felder': [
+            {'name': 's__fullname', 'wert': 'Schule'},
+          ],
+          'titel': 'Admin-Einstellung',
+          'zusammenfassung': 'Ändert Instanz.',
+        },
+        schluessel: 'schluessel-admin',
+        token: a.token,
+      );
+      for (var i = 0; i < 40 && freigaben.aktuell == null; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(freigaben.aktuell, isNotNull, reason: 'Admin-POST braucht Dialog auch im laufenden Testkurs-Lauf');
+      freigaben.entscheiden(true);
+
+      final adminFreigabe = await adminFuture;
+      expect(adminFreigabe.status, 200);
+      expect(adminFreigabe.json['ausgang'], 'freigegeben');
+      expect(adminFreigabe.json['testbetrieb'], isNull);
+      a.angemeldet.ende();
+    });
+
     test('zusatzFreigabePunkte nennt Adminbereich-Warnung nur bei Admin-Adressen', () {
       final adminAdresse = Zusatzadresse(Adressmuster.parsen('/admin/settings.php'), ZugriffsArt.schreiben, 'Grund.');
       final kursAdresse = Zusatzadresse(Adressmuster.parsen('/mod/beispiel/save.php'), ZugriffsArt.schreiben, 'Grund.');
@@ -338,6 +582,168 @@ void main() {
         zusatzFreigabePunkte(Uri.parse('/mod/beispiel/save.php'), const [], kursAdresse).join('\n'),
         isNot(contains('Adminbereich')),
       );
+    });
+
+    group('Lesen im Adminbereich für Plugins MIT Weg zur KI gesperrt (auch im Lauf)', () {
+      test('ZusatzLeser lehnt Admin-Adressen mit ?id=<kurs> und courseid=<kurs> beim Lesen, Download und Umleiten ab', () async {
+        final kontext = _AdminTestKontext(zugang, wurzel.path);
+        final a = aufruf(kontext);
+        final laufStart = await anAdresse(
+          app.adresse,
+          pfadLaufBeginnen,
+          {'cmid': 501},
+          schluessel: 'schluessel-admin',
+          token: a.token,
+        );
+        expect(laufStart.status, 200);
+        moodle.angefragt.clear();
+
+        // 1. Direktes Lesen über /v1/moodle/zusatz/lesen mit ?id=12 und courseid=12.
+        for (final pfad in [
+          '/admin/user.php?id=12',
+          '/admin/settings.php?section=frontpagesettings&courseid=12',
+          '/admin/settings.php?section=frontpagesettings&id=501',
+        ]) {
+          final r = await anAdresse(
+            app.adresse,
+            pfadZusatzLesen,
+            {'pfad': pfad},
+            schluessel: 'schluessel-admin',
+            token: a.token,
+          );
+          expect(r.status, 403, reason: pfad);
+          expect(r.json['fehler'], contains('Admin-Seiten'), reason: pfad);
+        }
+        expect(moodle.angefragt, isEmpty);
+
+        // 2. Download über /v1/moodle/zusatz/datei mit courseid=12.
+        final dl = await anAdresse(
+          app.adresse,
+          pfadZusatzDatei,
+          {'pfad': '/admin/tool/task/export.php?courseid=12'},
+          schluessel: 'schluessel-admin',
+          token: a.token,
+        );
+        expect(dl.status, 403);
+        expect(dl.json['fehler'], contains('Admin-Seiten'));
+        expect(moodle.angefragt, isEmpty);
+
+        // 3. Umleitung von erlaubter Lese-Zusatzadresse auf /admin/user.php?id=12 (case '5').
+        final umleitung = await anAdresse(
+          app.adresse,
+          pfadZusatzLesen,
+          {'pfad': '/mod/beispiel/bericht.php?id=501&umleitung=5'},
+          schluessel: 'schluessel-admin',
+          token: a.token,
+        );
+        expect(umleitung.status, 403);
+        expect(umleitung.json['fehler'], contains('Admin-Seiten'));
+        expect(moodle.angefragt, ['GET /mod/beispiel/bericht.php?id=501&umleitung=5']);
+        a.angemeldet.ende();
+      });
+
+      test('Schreiben im Lauf liefert keinen Inhalt bei Admin-POST und folgt keiner Admin-Lese-Umleitung', () async {
+        final kontext = _AdminTestKontext(zugang, wurzel.path);
+        final a = aufruf(kontext);
+        expect(
+          (await anAdresse(
+            app.adresse,
+            pfadLaufBeginnen,
+            {'cmid': 501},
+            schluessel: 'schluessel-admin',
+            token: a.token,
+          )).status,
+          200,
+        );
+        moodle.angefragt.clear();
+
+        // 1. POST direkt an Admin-Adresse mit courseid=12: geschrieben, aber KEIN Inhalt (`text` fehlt).
+        final datenAdmin = {
+          'methode': 'POST',
+          'pfad': '/admin/settings.php?section=frontpagesettings&courseid=12',
+          'felder': [
+            {'name': 's__fullname', 'wert': 'Schule'},
+          ],
+          'titel': 'Einstellung',
+          'zusammenfassung': 'Speichert.',
+        };
+        final f1 = await anAdresse(
+          app.adresse,
+          pfadZusatzFreigabe,
+          datenAdmin,
+          schluessel: 'schluessel-admin',
+          token: a.token,
+        );
+        expect(f1.status, 200);
+        final s1 = await anAdresse(
+          app.adresse,
+          pfadZusatzSchreiben,
+          {...datenAdmin, 'kennung': f1.json['kennung']},
+          schluessel: 'schluessel-admin',
+          token: a.token,
+        );
+        expect(s1.status, 200);
+        expect(s1.json['geschrieben'], isTrue);
+        expect(s1.json['text'], isNull, reason: 'Admin-POST darf für Plugin mit Weg zur KI keinen Inhalt liefern');
+        expect(s1.roh, isNot(contains('Vertrauliche Admin-Antwort')));
+
+        // 2. POST an Kurs-Adresse, die auf /admin/user.php?id=12 umleitet (case '44'): Umleitung nicht gefolgt.
+        moodle.angefragt.clear();
+        final datenKurs = {
+          'methode': 'POST',
+          'pfad': '/mod/beispiel/speichern.php?id=44&courseid=12',
+          'felder': [
+            {'name': 'notiz', 'wert': 'Hallo'},
+          ],
+          'titel': 'Notiz',
+          'zusammenfassung': 'Speichert.',
+        };
+        final f2 = await anAdresse(
+          app.adresse,
+          pfadZusatzFreigabe,
+          datenKurs,
+          schluessel: 'schluessel-admin',
+          token: a.token,
+        );
+        final s2 = await anAdresse(
+          app.adresse,
+          pfadZusatzSchreiben,
+          {...datenKurs, 'kennung': f2.json['kennung']},
+          schluessel: 'schluessel-admin',
+          token: a.token,
+        );
+        expect(s2.status, 200);
+        expect(s2.json['geschrieben'], isTrue);
+        expect(s2.json['umleitungNichtGelesen'], isNotNull);
+        expect(moodle.angefragt, ['POST /mod/beispiel/speichern.php?id=44&courseid=12']);
+        a.angemeldet.ende();
+      });
+
+      test('Gegenprobe: Plugin OHNE Weg zur KI darf angemeldete Admin-Seiten lesen (gesperrte section bleibt zu)', () async {
+        final kontext = _AdminTestKontext(zugang, wurzel.path);
+        final a = aufruf(kontext, kurzname: 'adminohneki');
+
+        final ok = await anAdresse(
+          app.adresse,
+          pfadZusatzLesen,
+          {'pfad': '/admin/settings.php?section=frontpagesettings'},
+          schluessel: 'schluessel-ohne-ki',
+          token: a.token,
+        );
+        expect(ok.status, 200);
+        expect(ok.json['text'], contains('Admin-Einstellungen'));
+
+        final gesperrtSection = await anAdresse(
+          app.adresse,
+          pfadZusatzLesen,
+          {'pfad': '/admin/settings.php?section=authsettingldap'},
+          schluessel: 'schluessel-ohne-ki',
+          token: a.token,
+        );
+        expect(gesperrtSection.status, 403);
+        expect(gesperrtSection.json['fehler'], contains('Gesperrt für jedes Plugin'));
+        a.angemeldet.ende();
+      });
     });
   });
 

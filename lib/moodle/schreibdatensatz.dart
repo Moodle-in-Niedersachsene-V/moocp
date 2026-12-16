@@ -23,8 +23,8 @@ class Schreibstand {
   final Schreibstatus status;
 }
 
-class Schreibvorgang {
-  Schreibvorgang(this.moodle, this.ziel);
+class Schreibdatensatz {
+  Schreibdatensatz(this.moodle, this.ziel);
   final MoodleZugang moodle;
   final Formularziel ziel;
   String? _nummer;
@@ -51,7 +51,7 @@ class Schreibvorgang {
   File get _datei => File(p.join(moodle.schreibvorgaengeOrdner, '$id.json'));
 
   /// Lädt genau den genannten Vorgang, unabhängig von späteren Änderungen am Objekt.
-  static Schreibvorgang laden(MoodleZugang moodle, String nummer) {
+  static Schreibdatensatz laden(MoodleZugang moodle, String nummer) {
     if (!_nummerGueltig(nummer)) {
       throw MoodleFehler(
         'Ungültige Vorgangsnummer. Die Nummer aus der Fehlermeldung verwenden.',
@@ -61,7 +61,7 @@ class Schreibvorgang {
       File(p.join(moodle.schreibvorgaengeOrdner, '$nummer.json')),
     );
     try {
-      final v = Schreibvorgang(moodle, Formularziel.ausJson(j['ziel'] as Map))
+      final v = Schreibdatensatz(moodle, Formularziel.ausJson(j['ziel'] as Map))
         .._nummer = nummer;
       v.lesen();
       return v;
@@ -283,8 +283,8 @@ List<OffeneSperre> offeneSperren(MoodleZugang moodle) {
     if (!p.basename(f.path).startsWith('ziel-') || !f.path.endsWith('.json')) continue;
     try {
       final nummer = (jsonDecode(f.readAsStringSync()) as Map)['id'];
-      if (nummer is! String || !Schreibvorgang._nummerGueltig(nummer)) continue;
-      final v = Schreibvorgang.laden(moodle, nummer);
+      if (nummer is! String || !Schreibdatensatz._nummerGueltig(nummer)) continue;
+      final v = Schreibdatensatz.laden(moodle, nummer);
       if (v.offen) aus.add(OffeneSperre(nummer, v.ziel.adresse));
     } on MoodleFehler {
       continue; // Gehört zu einer anderen Instanz oder ist beschädigt: nicht anzeigen, nicht anfassen.
@@ -301,7 +301,7 @@ List<OffeneSperre> offeneSperren(MoodleZugang moodle) {
 /// ein Ja im Chat. Der Vorgang bleibt als Nachweis liegen. Danach liest der
 /// nächste Vorgang frisch.
 void sperreAufheben(MoodleZugang moodle, String nummer) {
-  final v = Schreibvorgang.laden(moodle, nummer);
+  final v = Schreibdatensatz.laden(moodle, nummer);
   if (!v.offen) return;
   v._statusSetzen(Schreibstatus.aufgehoben);
   moodle.protokoll.eintrag(Art.schreiben, 'Sperre aufgehoben (Vorgang ${nummer.substring(0, 8)}), von der Lehrkraft in der App');

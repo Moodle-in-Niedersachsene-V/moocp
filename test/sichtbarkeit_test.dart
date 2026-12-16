@@ -3,16 +3,20 @@
 // und meldet jede Abweichung als verified: false. Moodle ist hier ein Doppel, das die Zustände so
 // führt, wie der Quelltext von Moodle es tut: Verbergen und Zeigen setzen den Zustand ohne Link zurück.
 // Der Ablauf gegen eine echte Instanz ist nicht geprüft (cm_stealth ist ungemessen).
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/moodle/kurs_aendern.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
+import 'package:moocp/moodle/schreiben.dart';
 import 'package:moocp/protokoll.dart';
 
 typedef _Cm = ({bool visible, bool stealth});
 
 class _Kurs extends MoodleZugang {
-  _Kurs() : super(Protokoll());
+  _Kurs(String schreibvorgaengeOrdner)
+      : super(Protokoll(), schreibvorgaengeOrdner: schreibvorgaengeOrdner);
 
   /// cmid -> Zustand. Aktivität 11 liegt im Abschnitt 1, 12 ebenfalls.
   final Map<int, _Cm> cms = {
@@ -95,7 +99,9 @@ class _Kurs extends MoodleZugang {
                   : (visible: true, stealth: false);
             }
           case 'cm_stealth':
-            if (!stealthErlaubt) throw MoodleFehler('Diese Aktion ist auf der Instanz ausgeschaltet.');
+            if (!stealthErlaubt) {
+              throw MoodleFehler('Diese Aktion ist auf der Instanz ausgeschaltet.', dienstFehlercode: 'nopermissions');
+            }
             for (final i in ids) {
               cms[i] = (visible: true, stealth: true);
             }
@@ -121,12 +127,14 @@ class _Kurs extends MoodleZugang {
 }
 
 void main() {
+  late Directory temp;
   late _Kurs moodle;
   late Freigaben freigaben;
   late List<FreigabeAnfrage> gefragt;
 
   setUp(() {
-    moodle = _Kurs();
+    temp = Directory.systemTemp.createTempSync('sichtbarkeit-test-');
+    moodle = _Kurs(temp.path);
     freigaben = Freigaben(Protokoll(), stufe: Bestaetigungen.mittel);
     gefragt = [];
     // Die Lehrkraft gibt jede Anfrage frei; was sie gesehen hat, bleibt in [gefragt].
@@ -136,6 +144,10 @@ void main() {
       gefragt.add(a);
       Future.microtask(() => freigaben.entscheiden(true));
     });
+  });
+
+  tearDown(() {
+    if (temp.existsSync()) temp.deleteSync(recursive: true);
   });
 
   Future<String> setzen({int? cmid = 11, int? abschnitt, String? name, required bool sichtbar, bool? ohneLink}) =>
@@ -257,7 +269,7 @@ void main() {
         if (lehnt.aktuell != null) Future.microtask(() => lehnt.entscheiden(false));
       });
       final r = await sichtbarkeitSetzen(moodle, lehnt, kurs: 5, cmid: 11, name: 'ZZ Lösung', sichtbar: false);
-      expect(r, contains('Nicht geändert'));
+      expect(r, nichtAusgefuehrt);
       expect(moodle.aktionen, isEmpty);
       expect(moodle.ohneLinkVorherVerborgen, isEmpty);
     });

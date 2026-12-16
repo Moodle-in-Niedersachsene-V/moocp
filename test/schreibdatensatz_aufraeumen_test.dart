@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/moodle/formular_lesen.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
-import 'package:moocp/moodle/schreibvorgang.dart';
+import 'package:moocp/moodle/schreibdatensatz.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 
@@ -55,8 +55,8 @@ void main() {
     ordner.deleteSync(recursive: true);
   });
 
-  Schreibvorgang neu(int cmid) {
-    final v = Schreibvorgang(moodle, Formularziel.aktivitaet(cmid));
+  Schreibdatensatz neu(int cmid) {
+    final v = Schreibdatensatz(moodle, Formularziel.aktivitaet(cmid));
     v.beginnen({'text:a.html': 'a' * 64}, {'text:a.html': 'b' * 64});
     return v;
   }
@@ -70,7 +70,7 @@ void main() {
     final offen = neu(4);
     expect(dateien(), 8);
 
-    Schreibvorgang.abgeschlosseneLoeschen(moodle, dieserInstanz: true);
+    Schreibdatensatz.abgeschlosseneLoeschen(moodle, dieserInstanz: true);
 
     expect(dateien(), 2);
     expect(offen.offen, isTrue);
@@ -78,16 +78,59 @@ void main() {
 
   test('Alter: nur was länger zurückliegt, als aufbewahrt wird', () {
     neu(1).abschliessen();
-    Schreibvorgang.abgeschlosseneLoeschen(moodle, aelterAls: const Duration(days: 1));
+    Schreibdatensatz.abgeschlosseneLoeschen(moodle, aelterAls: const Duration(days: 1));
     expect(dateien(), 2);
-    Schreibvorgang.abgeschlosseneLoeschen(moodle, aelterAls: Duration.zero);
+    Schreibdatensatz.abgeschlosseneLoeschen(moodle, aelterAls: Duration.zero);
     expect(dateien(), 0);
   });
 
   test('ohne Angabe wird nichts gelöscht', () {
     neu(1).abschliessen();
-    Schreibvorgang.abgeschlosseneLoeschen(moodle);
+    Schreibdatensatz.abgeschlosseneLoeschen(moodle);
     expect(dateien(), 2);
     expect(p.basename(ordner.path), isNotEmpty);
+  });
+
+  test('Datensätze im bisherigen JSON-Format (E37) werden unverändert gelesen und sperren weiter', () {
+    const id = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+    final vorherHash = 'a' * 64;
+    final nachherHash = 'b' * 64;
+    final ziel = Formularziel.aktivitaet(42);
+    final objekt = schreibPruefsumme('${moodle.basis}|${ziel.adresse}');
+
+    File(p.join(ordner.path, '$id.json')).writeAsStringSync(jsonEncode({
+      'id': id,
+      'objekt': objekt,
+      'ziel': {'art': 'aktivitaet', 'id': 42},
+      'vorher': {'text:page.html': vorherHash},
+      'nachher': {'text:page.html': nachherHash},
+      'status': 'offen',
+    }));
+    File(p.join(ordner.path, 'ziel-$objekt.json')).writeAsStringSync(jsonEncode({'id': id}));
+
+    // Standard-Ordnername bleibt unverändert 'schreibvorgaenge'.
+    expect(p.basename(MoodleZugang(Protokoll()).schreibvorgaengeOrdner), 'schreibvorgaenge');
+
+    final ueberZiel = Schreibdatensatz(moodle, ziel);
+    expect(ueberZiel.offen, isTrue);
+    expect(ueberZiel.id, id);
+    final stand = ueberZiel.lesen()!;
+    expect(stand.status, Schreibstatus.offen);
+    expect(stand.vorher, {'text:page.html': vorherHash});
+    expect(stand.nachher, {'text:page.html': nachherHash});
+
+    final geladen = Schreibdatensatz.laden(moodle, id);
+    expect(geladen.offen, isTrue);
+    expect(geladen.ziel.adresse, ziel.adresse);
+
+    final sperren = offeneSperren(moodle);
+    expect(sperren, hasLength(1));
+    expect(sperren.single.vorgang, id);
+    expect(sperren.single.ziel, ziel.adresse);
+
+    sperreAufheben(moodle, id);
+    expect(Schreibdatensatz(moodle, ziel).offen, isFalse);
+    expect(Schreibdatensatz.laden(moodle, id).lesen()!.status, Schreibstatus.aufgehoben);
+    expect(offeneSperren(moodle), isEmpty);
   });
 }

@@ -96,6 +96,21 @@ void main() {
     expect([a.kategorie, b.kategorie], [2, 2]);
   });
 
+  test('Mehrere Fragen exportieren unbeteiligte Kategorien nur bei den zwei gemeinsamen Prüfungen', () async {
+    final a = moodle.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
+    final b = moodle.legeAn('shortanswer', 'ZZ Zwei', 'zz-2');
+    moodle.legeKategorieAn(4, 'ZZ Unbeteiligt');
+    moodle.legeAn('shortanswer', 'ZZ Andere Frage', 'zz-andere', kategorie: 4);
+
+    final bericht = await freigegeben(los([a, b]));
+
+    expect(bericht, contains('verified: true'));
+    expect([a.kategorie, b.kategorie], [2, 2]);
+    expect(moodle.exportAufrufe.where((id) => id == 4), hasLength(2));
+    expect(moodle.exportAufrufe, hasLength(9),
+        reason: 'vier Exporte gemeinsam, je Frage Quelle und nichtleeres Ziel, je eine Rückleseprobe');
+  });
+
   test('Andere Sammlung desselben Kurses: Kontext der Zielsammlung', () async {
     final a = moodle.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
     final bericht = await freigegeben(los([a], ziel: 13, kategorie: 'ZZ Ziel zwei'));
@@ -103,6 +118,21 @@ void main() {
     expect(moodle.verschiebeAufrufe.single['returnurl'], '/question/edit.php?cmid=13');
     expect(a.kategorie, 3);
     expect(bericht, contains('verified: true'));
+  });
+
+  test('Kategorie der zweiten Frage inzwischen gewechselt: nennt den geänderten Quellort und hält an', () async {
+    final a = moodle.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
+    final b = moodle.legeAn('shortanswer', 'ZZ Zwei', 'zz-2');
+    moodle.legeKategorieAn(4, 'ZZ Andere Quelle');
+    moodle.beiVerschieben = () => b.kategorie = 4;
+
+    final bericht = await freigegeben(los([a, b]));
+
+    expect(bericht, contains('verified: false'));
+    expect(bericht, contains('zuvor gelesenen Kategorie'));
+    expect(bericht, isNot(contains('keiner Kategorie')));
+    expect(moodle.verschiebeAufrufe, hasLength(1));
+    expect([a.kategorie, b.kategorie], [2, 4]);
   });
 
   test('Zielsammlung nicht im Kurs: Abbruch ohne Dialog und ohne Dienstaufruf', () async {
@@ -162,7 +192,7 @@ void main() {
     final f = los([a]);
     await aufFreigabe();
     freigaben.entscheiden(false);
-    expect(await f, contains('Nicht verschoben'));
+    expect(await f, 'Nicht ausgeführt: in der App abgelehnt oder nicht rechtzeitig freigegeben.');
     expect(dienstAnfragen(), 0);
     expect(a.kategorie, 1);
   });
@@ -212,7 +242,8 @@ void main() {
     expect(bericht, contains('verified: false'));
     expect(bericht, contains('Vorgang'));
     moodle.verschiebenAbgelehnt = false;
-    await expectLater(los([a]), throwsA(isA<MoodleFehler>().having((x) => x.meldung, 'm', contains('Nicht erneut'))));
+    final zweiter = await los([a]);
+    expect(zweiter, contains('Nicht erneut'));
     expect(freigaben.aktuell, isNull, reason: 'die Sperre gilt schon vor der Freigabe');
     expect(moodle.verschiebeAufrufe, hasLength(1));
   });
@@ -224,27 +255,27 @@ void main() {
     moodle.verschiebeVerhalten = (n) => n == 2 ? 'schutz' : null;
     final bericht = await freigegeben(los([a, b, c]));
     expect(bericht, contains('verified: false'));
-    expect(bericht, contains('verschoben: „ZZ Eins"'));
-    expect(bericht, contains('UNKLAR: „ZZ Zwei"'));
+    expect(bericht, contains('Aktion 1: ausgeführt – „ZZ Eins"'));
+    expect(bericht, contains('Aktion 2: gescheitert – „ZZ Zwei"'));
+    expect(bericht, contains('Aktion 3: nicht versucht – „ZZ Drei"'));
     expect(bericht, contains('Angehalten: 1 weitere'));
     expect(moodle.verschiebeAufrufe, hasLength(2), reason: 'Frage 3 wird nicht angefasst');
     expect(a.kategorie, 2);
     expect(c.kategorie, 1);
   });
 
-  test('Moodle meldet Fehler, die Frage steht aber im Ziel: verschoben, Vorgang geschlossen (E37)', () async {
+  test('Moodle meldet Fehler nach dem Verschieben: Ausgang unklar, Vorgang gesperrt (E37)', () async {
     final a = moodle.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
     moodle.verschiebeVerhalten = (n) => 'wirkung-dann-fehler';
     final bericht = await freigegeben(los([a]));
-    expect(bericht, contains('verified: true'));
-    expect(bericht, contains('obwohl Moodle einen Fehler meldete'));
+    expect(bericht, contains('verified: false'));
+    expect(bericht, contains('Ausgang unklar'));
     moodle.verschiebeVerhalten = null;
-    // Der Vorgang ist zu: Die Frage lässt sich wieder zurückverschieben.
-    moodle.legeKategorieAn(4, 'ZZ Zurück');
-    final f = los([a], kategorie: 'ZZ Zurück');
-    await aufFreigabe();
-    freigaben.entscheiden(true);
-    expect(await f, contains('verified: true'));
+    // Der Vorgang ist offen: Ein weiterer Aufruf wird vor der Freigabe blockiert.
+    final zweiter = await los([a]);
+    expect(zweiter, contains('Nicht erneut schreiben'));
+    expect(freigaben.aktuell, isNull);
+    expect(moodle.verschiebeAufrufe, hasLength(1));
   });
 
   test('Ein Fehler bei Frage 1 von 2 hält die Schleife an', () async {

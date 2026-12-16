@@ -93,7 +93,7 @@ Wo diese Datei nichts anderes sagt, gilt die Beschreibung in der README, Teil 4,
 | Aktion | `Moocp-Aufruf: <Token>` | Lehrkraft klickt eine Aktion | Ende der Aktion |
 | Plugin-Sitzung | `Moocp-Sitzung: <Token>` | Plugin beginnt sie selbst | siehe [Plugin-Sitzung](#plugin-sitzung) |
 
-**Offen (Vorschlag):** Die Form der übrigen neuen Nachrichten, Köpfe und Pfade in dieser Datei (`/v1/anmeldebrowser`, `notifications/moocp/…`, `moocp/zeitgrenze`). Festgelegt sind `Moocp-Sitzung`, `/v1/profile`, `/v1/sitzung/…`, `/v1/datenordner`, `/v1/geheimnis/…`, `/v1/einstellungen/…`, `/v1/zustand` und `moocp/aktion`.
+**Offen (Vorschlag):** Die Form der übrigen neuen Nachrichten, Köpfe und Pfade in dieser Datei (`/v1/anmeldebrowser`). Festgelegt sind `Moocp-Sitzung`, `/v1/profile`, `/v1/sitzung/…`, `/v1/datenordner`, `/v1/geheimnis/…`, `/v1/einstellungen/…`, `/v1/zustand`, `moocp/aktion`, `notifications/moocp/ende`, `notifications/moocp/profil` und `moocp/zeitgrenze`.
 
 ### Funktionen der Adresse der App
 
@@ -210,20 +210,32 @@ Ein Plugin darf eigene Fenster öffnen; es muss nicht. Die Dialoge von moocp (Au
 
 ## Lebenszyklus und Ausfall
 
-moocp meldet dem Plugin das Ende der App und das Ende eines Profils. Das Plugin schließt seine Fenster dann selbst. Wie in Version 1 endet es, sobald seine Standardeingabe endet, und moocp beendet es hart, wenn es danach weiterläuft.
+moocp meldet dem Plugin das Ende der App und Zustandsänderungen eines Instanzprofils über MCP-Benachrichtigungen:
 
-**Offen (Vorschlag):** MCP-Benachrichtigungen `notifications/moocp/ende` und `notifications/moocp/profil` mit `{"profil": "moodle", "zustand": "angemeldet" | "abgemeldet" | "ausgeschaltet" | "entfernt"}`. Frist bis zum harten Beenden: drei Sekunden.
+- `notifications/moocp/ende` (ohne Parameter): Die App endet (oder das Plugin wird beendet). Das Plugin schließt seine Fenster und beendet sich.
+- `notifications/moocp/profil` mit `{"profil": "moodle", "zustand": "angemeldet" | "abgemeldet" | "ausgeschaltet" | "entfernt"}`: Zustand des Profils (technischer Name wie in `moocp/profil`). `ausgeschaltet` geht gezielt an das im Profil ausgeschaltete Plugin; die übrigen drei an jedes laufende Plugin.
+
+Wie in Version 1 endet das Plugin außerdem, sobald seine Standardeingabe endet. Läuft es nach `notifications/moocp/ende` und dem Ende der Standardeingabe weiter, beendet moocp es nach **drei Sekunden** hart (unter Windows samt Kindprozessen).
 
 **Absturz.** moocp zeigt den Status und „Neu starten“. Alle Plugin-Sitzungen und Kennungen enden; ein laufender Aufruf bekommt einen Fehler und wird nicht wiederholt. Nach dem Neustart gelten neuer Port und neuer Schlüssel. Die Regel der Version 1 für wiederholte Abstürze bleibt: moocp startet selbst neu, gibt aber bei einem erneuten Absturz binnen einer Minute auf.
 
 ## Zeitgrenzen
 
-Jedes Werkzeug und jede Aktion hat eine `zeitgrenze`, die das Plugin nennt. Ohne Angabe gelten 5 Minuten, höchstens sind 60 Minuten möglich. Für Aktionen steht `zeitgrenze` in Sekunden (ganze Zahl ab 1) in `plugin.json`; ein Wert über 3600 gilt als 3600. Die Zeit, in der eine Freigabe, eine Datenschutzwarnung oder ein Dialog des Plugins offen ist, zählt nicht: Warten auf die Lehrkraft ist kein Hängen. Dafür gilt die Frist des Dialogs von 30 Minuten. Nach Ablauf bricht moocp den Aufruf ab (`notifications/cancelled`), das Token gilt nicht mehr, eine Freigabe des Aufrufs verfällt, und die KI bekommt einen Fehler. Ein abgebrochener Schreibvorgang kann schon gesendet sein.
+Jedes Werkzeug und jede Aktion hat eine Zeitgrenze in Sekunden (ganze Zahl ab 1): Ohne Angabe gelten 5 Minuten (300 s), höchstens sind 60 Minuten (3600 s) möglich; ein Wert über 3600 gilt als 3600.
 
-**Offen (Vorschlag):**
+- **Aktionen:** Feld `zeitgrenze` in `plugin.json`.
+- **Werkzeuge:** Feld `moocp/zeitgrenze` im `_meta`-Objekt des Eintrags in `tools/list`. Ungültige Angaben (keine ganze Zahl ab 1) verhindern das Laden des Plugins.
 
-- Für Werkzeuge: Angabe in Sekunden in `_meta` des Eintrags in `tools/list` unter `moocp/zeitgrenze`. Ein Wert über 3600 gilt als 3600.
-- Ein KI-Werkzeug kann ein kürzeres eigenes Zeitlimit haben; wie moocp das bei der Einrichtung angleicht, ist zu klären.
+Die Zeit, in der eine Freigabe, eine Datenschutzwarnung oder ein Dialog des Plugins auf die Lehrkraft wartet, zählt nicht mit: moocp hält die Uhr für diese Zeit an. Dafür gilt die eigene Frist des Dialogs bzw. der Freigabe von 30 Minuten. Nach Ablauf der Zeitgrenze bricht moocp den Aufruf ab (`notifications/cancelled`), das Token gilt nicht mehr (403), jede noch ungenutzte Freigabekennung des Aufrufs verfällt (403), und die KI bekommt einen festen Fehlertext (ohne Inhalt aus dem Plugin). Ein abgebrochener Schreibvorgang kann schon gesendet sein.
+
+**Zeitlimit des KI-Werkzeugs.** KI-Werkzeuge haben ein eigenes Zeitlimit je MCP-Werkzeugaufruf (ohne Angabe typischerweise 60 s bei Claude Code, Codex CLI und LM Studio/Bionic sowie 180 s bei Antigravity). Bei der Einrichtung trägt moocp überall **65 Minuten (3900 s)** ein (`clientZeitlimit`, höchste Zeitgrenze 3600 s + 5 Minuten Puffer):
+
+- **Claude Code:** `timeout` in ms im JSON von `claude mcp add-json` (`3900000`). Hinweis: Claude Code kennt daneben Umgebungsvariablen wie `MCP_TOOL_TIMEOUT` (harte Wanduhr-Obergrenze) und `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT` (Leerlauf-Limit, für stdio-Server dokumentiert standardmäßig 30 Minuten), die moocp nicht setzt.
+- **Codex CLI:** `tool_timeout_sec = 3900` im Block `[mcp_servers.<Profil>]` der `config.toml`.
+- **LM Studio (Bionic):** `connection.timeoutMs = 3900000` in `ng-mcp.json`.
+- **Antigravity:** `timeoutSeconds = 3900` in `mcp_config.json`.
+
+Bricht ein KI-Werkzeug dennoch früher ab (etwa bei einem noch nicht aktualisierten Eintrag, einem anderen MCP-Client, einem langen Dialog zusätzlich zu einer langen Laufzeit oder dem 30-Minuten-Leerlauf-Limit in Claude Code), reicht die Brücke das `notifications/cancelled` des Clients an moocp und weiter an das Plugin; offene Dialoge schließen sich, Token und ungenutzte Freigaben verfallen. Sehr lange Arbeiten gehören deshalb in eine [Plugin-Sitzung](#plugin-sitzung) (ohne Zeitgrenze) statt in einen einzelnen KI-Aufruf.
 
 ## Zustand eines Plugins
 

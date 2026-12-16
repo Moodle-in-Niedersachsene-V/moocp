@@ -131,13 +131,14 @@ enum Verbindung { aktuell, fehlt, veraltet, unlesbar }
 /// Das Zeitlimit je Werkzeugaufruf, das die App in jedes KI-Werkzeug
 /// einträgt. Jedes hat ein eigenes, ab dem Aufruf gemessenes, und bricht
 /// danach ab, auch während eine Freigabe offen ist: Claude Code und Codex
-/// nach 60 Sekunden, Bionic ebenso (Einzelheiten je Werkzeug unten). Lesen
-/// und Schreiben eines größeren Abschnitts brauchen schon je fast so lange.
-/// Länger als die Frist einer Freigabe (`Freigaben.fristVorgabe`), die wie
-/// das Zeitlimit ab der Anfrage läuft, auch hinter einer anderen: So endet
-/// die Freigabe zuerst und meldet das selbst, und nach einer späten Freigabe
-/// bleibt Zeit zum Schreiben und Zurücklesen.
-const clientZeitlimit = Duration(minutes: 35);
+/// nach 60 Sekunden, Bionic ebenso, Antigravity nach 180 Sekunden
+/// (Einzelheiten je Werkzeug unten). Lesen und Schreiben eines größeren
+/// Abschnitts brauchen schon je fast so lange, und ein Plugin (E42) darf eine
+/// Zeitgrenze bis zu 60 Minuten (3600 s) nennen. 65 Minuten (3900 s) liegen
+/// über der höchsten Plugin-Zeitgrenze (3600 s) und der Frist einer Freigabe
+/// (`Freigaben.fristVorgabe`, 30 min) plus Puffer, damit die App oder die
+/// Freigabe zuerst abbrechen und sauber melden können.
+const clientZeitlimit = Duration(minutes: 65);
 
 // ---------------------------------------------------------------------------
 // Ein KI-Werkzeug
@@ -1036,8 +1037,9 @@ String _neueId() {
 /// Felder bleiben stehen, und eine unlesbare Datei wird nie überschrieben.
 ///
 /// Antigravity bricht Werkzeugaufrufe ohne Angabe nach 180 Sekunden ab --
-/// kürzer als die 30-Minuten-Frist einer Freigabe (E4). Darum trägt die App
-/// `timeoutSeconds` mit [clientZeitlimit] (2100 s) ein.
+/// kürzer als die 30-Minuten-Frist einer Freigabe (E4) und kürzer als die
+/// höchste Zeitgrenze eines Plugins (60 min, E42). Darum trägt die App
+/// `timeoutSeconds` mit [clientZeitlimit] (3900 s) ein.
 class Antigravity extends KiWerkzeug {
   Antigravity(super.umgebung, {super.bruecke});
 

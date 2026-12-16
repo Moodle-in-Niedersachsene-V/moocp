@@ -824,6 +824,7 @@ class _HauptseiteState extends State<Hauptseite> {
     for (final i in _instanzen) {
       _ssoHaken(i);
       _neuanmeldungHaken(i);
+      _pluginProfilHaken(i);
     }
     widget.laufendePlugins?.profileSetzen(
       () => [for (final i in _instanzen) (profil: i.dienst.profil, kontext: i.dienst)],
@@ -1228,7 +1229,8 @@ class _HauptseiteState extends State<Hauptseite> {
       return;
     }
     await instanz.dienst.stoppen();
-    widget.laufendePlugins?.profilEntfernt(profil.kennung);
+    _pluginProfilHakenEntfernen(instanz);
+    await widget.laufendePlugins?.profilEntfernt(profil.kennung, mcpName: profil.mcpName);
     _listeKette = _listeKette.then(
       (_) => werkzeuglisteEntfernen(widget.protokoll, profil, ort: widget.werkzeuglisteOrt),
     );
@@ -1855,6 +1857,7 @@ class _HauptseiteState extends State<Hauptseite> {
       _instanzen.add(instanz);
       _ssoHaken(instanz);
       _neuanmeldungHaken(instanz);
+      _pluginProfilHaken(instanz);
       _profilIndex = _instanzen.length - 1;
       widget.protokoll.profilnamenZeigen = _mehrere;
       hinzugefuegt = true;
@@ -1924,6 +1927,9 @@ class _HauptseiteState extends State<Hauptseite> {
   @override
   void dispose() {
     _ssoAbbrechen();
+    for (final i in _pluginProfilHoerer.keys.toList()) {
+      _pluginProfilHakenEntfernen(i);
+    }
     final abo = _fensterAbo;
     if (abo != null) _appFenster()?.removeListener(abo);
     widget.protokoll.removeListener(_aktualisieren);
@@ -2119,6 +2125,27 @@ class _HauptseiteState extends State<Hauptseite> {
     instanz.moodle.ssoAufrechterhalten = _profilFuer(instanz).anmeldungAufrechterhalten;
     instanz.moodle.ssoWarnung = (rest, abbruch) => _ssoWarnen(instanz, rest, abbruch);
     instanz.moodle.ssoAbgelaufenHinweis = (grund, erledigt) => _ssoAbgelaufen(instanz, grund, erledigt);
+  }
+
+  /// Hörer je Instanz für `notifications/moocp/profil` (`angemeldet`,
+  /// `abgemeldet`, E42, #436).
+  final _pluginProfilHoerer = <Instanz, ({void Function() an, void Function() ab})>{};
+
+  void _pluginProfilHaken(Instanz instanz) {
+    final laufende = widget.laufendePlugins;
+    if (laufende == null || _pluginProfilHoerer.containsKey(instanz)) return;
+    void an() => unawaited(laufende.profilAngemeldet(instanz.dienst.profil));
+    void ab() => unawaited(laufende.profilAbgemeldet(instanz.dienst.profil));
+    _pluginProfilHoerer[instanz] = (an: an, ab: ab);
+    instanz.moodle.anmeldeHoererHinzufuegen(an);
+    instanz.moodle.abmeldeHoererHinzufuegen(ab);
+  }
+
+  void _pluginProfilHakenEntfernen(Instanz instanz) {
+    final h = _pluginProfilHoerer.remove(instanz);
+    if (h == null) return;
+    instanz.moodle.anmeldeHoererEntfernen(h.an);
+    instanz.moodle.abmeldeHoererEntfernen(h.ab);
   }
 
   /// Lehnt Moodle die stille Neuanmeldung eines Profils ab (MoodleZugang,

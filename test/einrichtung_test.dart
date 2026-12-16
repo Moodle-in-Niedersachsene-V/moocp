@@ -286,6 +286,7 @@ void main() {
 
     test('Zeitlimit: länger als die Frist einer Freigabe', () {
       expect(clientZeitlimit, greaterThan(Freigaben.fristVorgabe));
+      expect(clientZeitlimit.inSeconds, greaterThanOrEqualTo(3600 + 300));
     });
 
     test('CLAUDE_CONFIG_DIR verlegt Einstellungen und Skills', () {
@@ -301,7 +302,7 @@ void main() {
   group('Codex CLI: der Block in config.toml', () {
     String bruecke() => festeBruecke!;
     String unser([String name = 'moodle']) =>
-        "[mcp_servers.$name]\ncommand = '${bruecke()}'\nargs = ['--profil', '$name']\ntool_timeout_sec = 2100\n";
+        "[mcp_servers.$name]\ncommand = '${bruecke()}'\nargs = ['--profil', '$name']\ntool_timeout_sec = ${clientZeitlimit.inSeconds}\n";
     const alterBlock =
         '[mcp_servers.moodle]\nurl = "http://127.0.0.1:47811/mcp"\nhttp_headers = { Authorization = "Bearer alt" }\ntool_timeout_sec = 2100\n';
 
@@ -387,11 +388,12 @@ void main() {
 
       codex.konfiguration.writeAsStringSync(unser().replaceAll("'--profil', 'moodle'", "'--profil', 'anderes'"));
       expect(codex.verbindung(), Verbindung.veraltet, reason: 'ein anderes Profil');
-      codex.konfiguration.writeAsStringSync(unser().replaceAll('2100', '60'));
+      final sec = '${clientZeitlimit.inSeconds}';
+      codex.konfiguration.writeAsStringSync(unser().replaceAll(sec, '60'));
       expect(codex.verbindung(), Verbindung.veraltet, reason: 'Codex bräche jede Freigabe nach 60 Sekunden ab');
-      codex.konfiguration.writeAsStringSync(unser().replaceAll('2100', '21000'));
+      codex.konfiguration.writeAsStringSync(unser().replaceAll(sec, '${clientZeitlimit.inSeconds * 10}'));
       expect(codex.verbindung(), Verbindung.veraltet);
-      codex.konfiguration.writeAsStringSync(unser().replaceAll('2100', '2100.0'));
+      codex.konfiguration.writeAsStringSync(unser().replaceAll(sec, '$sec.0'));
       expect(codex.verbindung(), Verbindung.aktuell);
       codex.konfiguration.writeAsStringSync(unser().replaceAll(RegExp(r"command = '[^']*'"), "command = '${p.join(tmp.path, 'weg', brueckeExe)}'"));
       expect(codex.verbindung(), Verbindung.veraltet, reason: 'die Brücke gibt es dort nicht mehr');

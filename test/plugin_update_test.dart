@@ -9,6 +9,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:archive/archive.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/einstellungen.dart';
 import 'package:moocp/plugin/beschreibung.dart';
@@ -212,12 +214,12 @@ void main() {
       expect(grund(), isNull);
     });
 
-    test('nicht auf dem Mac und nicht mit --kein-update, aber unabhängig davon, ob moocp sich selbst ersetzen kann', () {
+    test('auf allen unterstützten Systemen ohne --kein-update, unabhängig davon, ob moocp sich selbst ersetzen kann', () {
       expect(grund(updatefaehig: false), isNotNull);
-      expect(pluginUpdateMoeglich(const [], windows: true), isTrue, reason: 'auch im Entwicklerbau');
-      expect(pluginUpdateMoeglich(const ['--irgendwas'], windows: true), isTrue);
-      expect(pluginUpdateMoeglich(const [keinUpdateSchalter], windows: true), isFalse);
-      expect(pluginUpdateMoeglich(const [], windows: false), isFalse, reason: 'kein Installer-Format auf dem Mac');
+      expect(pluginUpdateMoeglich(const [], unterstuetzt: true), isTrue, reason: 'auch im Entwicklerbau');
+      expect(pluginUpdateMoeglich(const ['--irgendwas'], unterstuetzt: true), isTrue);
+      expect(pluginUpdateMoeglich(const [keinUpdateSchalter], unterstuetzt: true), isFalse);
+      expect(pluginUpdateMoeglich(const [], unterstuetzt: false), isFalse);
     });
 
     test('nur nach dem Ja zur täglichen Suche, ohne eigenes Ja je Plugin', () {
@@ -294,15 +296,47 @@ void main() {
       expect(versionVergleich(versionAusTag('v0.9.9')!, '1.0.0'), -1);
     });
 
-    test('der Installer heißt <kurzname>_setup_<Version>.exe, die Datei im Temp-Verzeichnis nicht wie die von moocp', () {
+    test('das Update-Archiv heißt <kurzname>_<system>_<arch>_<Version>.zip, die Datei im Temp-Verzeichnis nicht wie die von moocp', () {
       final b = PluginBeschreibung.ausJson(_manifest(kurzname: 'update'));
-      final u = pluginUpdate(b, Protokoll());
-      expect(installerName('1.2.0', anfang: u.installerAnfang), 'update_setup_1.2.0.exe');
+      final u = pluginUpdate(b, Protokoll(), system: 'linux', arch: 'x64');
+      expect(u.archivName?.call('1.2.0'), 'update_linux_x64_1.2.0.zip');
       expect(u.quellen, ['beispiel-org/beispiel-plugin']);
       final datei = p.basename(installerDatei('1.2.0', praefix: u.dateiPraefix).path);
       expect(datei, 'moocp_plugin_update_update_1.2.0.exe');
       expect(datei, isNot(startsWith('moocp_update_')));
       expect(p.basename(installerDatei('1.2.0').path), 'moocp_update_1.2.0.exe', reason: 'moocp wie bisher');
+    });
+
+    test('pluginArchivUpdateAusfuehren installiert neues Archiv atomar und räumt Temp-Dateien weg', () async {
+      final wurzel = Directory.systemTemp.createTempSync('moocp_plugin_archiv_upd_');
+      addTearDown(() => wurzel.deleteSync(recursive: true));
+      final pluginsDir = Directory(p.join(wurzel.path, 'plugins'))..createSync();
+      _plugin(pluginsDir, 'beispiel', _manifest(version: '1.0.0'));
+      final gefunden = await pluginsFinden(pluginsDir);
+
+      final tempUpdate = Directory(p.join(wurzel.path, '${pluginDateiPraefix}_beispiel_update_2.0.0_archiv'))..createSync();
+      final archiv = Archive()
+        ..addFile(ArchiveFile.bytes('plugin.json', utf8.encode(jsonEncode(_manifest(version: '2.0.0')))))
+        ..addFile(ArchiveFile.bytes('plugin.exe', utf8.encode('v2'))..mode = 0x1ed);
+      final bytes = ZipEncoder().encode(archiv);
+      final zipDatei = File(p.join(tempUpdate.path, 'beispiel_linux_x64_2.0.0.zip'))..writeAsBytesSync(bytes);
+      final digest = sha256.convert(bytes).toString();
+      File('${zipDatei.path}.sha256').writeAsStringSync('$digest  beispiel_linux_x64_2.0.0.zip\n');
+
+      final protokoll = Protokoll();
+      final ergebnis = await pluginArchivUpdateAusfuehren(
+        zipDatei,
+        gefunden.single,
+        '2.0.0',
+        protokoll,
+        pluginsOrdner: pluginsDir,
+        system: 'linux',
+        arch: 'x64',
+      );
+      expect(ergebnis.beschreibung.version, '2.0.0');
+      expect(tempUpdate.existsSync(), isFalse, reason: 'Temp-Ordner muss weggeräumt sein');
+      final neu = await pluginsFinden(pluginsDir);
+      expect(neu.single.beschreibung?.version, '2.0.0');
     });
   });
 

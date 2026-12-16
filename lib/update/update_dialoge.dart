@@ -19,6 +19,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import '../einstellungen.dart';
+import '../einstellungen_ort.dart' as einstellungen_ort;
 import '../nur_maus.dart';
 import '../plugin/plugin_update.dart';
 import '../plugin/plugins.dart';
@@ -564,6 +565,7 @@ class PluginPruefDialogeUi implements PluginPruefDialoge {
     required this.protokoll,
     required this.eigene,
     this.starter,
+    this.pluginsOrdner,
   });
 
   final BuildContext context;
@@ -576,6 +578,10 @@ class PluginPruefDialogeUi implements PluginPruefDialoge {
   /// Startet den Installer eines Plugins; null: der echte Prozess. Nur Tests
   /// setzen es.
   final InstallerStarter? starter;
+
+  /// Zielordner für Plugin-Archive (`plugins/`); null verwendet
+  /// [einstellungen_ort.pluginsOrdner].
+  final Directory? pluginsOrdner;
 
   @override
   Future<bool> schnittstelle(PluginEintrag e, {bool moocpUpdate = false, PluginUpdatePruefung? pruefung}) async {
@@ -608,12 +614,18 @@ class PluginPruefDialogeUi implements PluginPruefDialoge {
         neu: neu,
         titel: 'Plugin „${b.name}“: Version ${neu.version} ist verfügbar',
         einleitung: 'Sie verwenden das Plugin „${b.name}“ in Version ${b.version}.',
-        hinweis: 'Der Installer des Plugins wird von GitHub geladen und läuft sichtbar ab; moocp wartet, '
-            'bis er fertig ist. Danach fragt moocp, ob Sie dem neuen Stand des Plugins zustimmen.',
-        installerLaeuft: 'Der Installer des Plugins läuft. moocp wartet, bis er fertig ist.',
+        hinweis: 'Das Archiv des Plugins wird von GitHub geladen, geprüft und installiert. '
+            'Danach fragt moocp, ob Sie dem neuen Stand des Plugins zustimmen.',
+        installerLaeuft: 'Das Plugin-Archiv wird geprüft und installiert …',
         update: p.update,
         protokoll: protokoll,
-        installieren: (datei) => pluginInstallerAusfuehren(datei, b, neu.version, protokoll, starter: starter),
+        installieren: (datei) => pluginArchivUpdateAusfuehren(
+          datei,
+          p.eintrag,
+          neu.version,
+          protokoll,
+          pluginsOrdner: pluginsOrdner ?? Directory(einstellungen_ort.pluginsOrdner),
+        ),
       ),
     );
     if (los != true) {

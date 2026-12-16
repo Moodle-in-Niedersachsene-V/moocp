@@ -277,6 +277,30 @@ class Plugins {
   /// Ob die Update-Prüfung für [e] eingeschaltet ist (Dialog „Plugins“).
   bool updateEingeschaltet(PluginEintrag e) => !(_einstellungen.pluginUpdates[e.ordner]?.aus ?? false);
 
+  /// Über welchen Weg [e] installiert wurde (E42, #438). Ohne gespeicherten
+  /// Eintrag gilt „Eigener Installer“.
+  PluginInstallationsherkunft herkunft(PluginEintrag e) =>
+      _einstellungen.pluginHerkuenfte[e.ordner] ?? PluginInstallationsherkunft.eigenerInstaller;
+
+  /// Speichert die Installationsherkunft für den Plugin-Ordner [ordner].
+  Future<void> herkunftSetzen(String ordner, PluginInstallationsherkunft herkunft) async {
+    _einstellungen.pluginHerkuenfte = {..._einstellungen.pluginHerkuenfte, ordner: herkunft};
+    await _speichern('Installationsherkunft eines Plugins');
+  }
+
+  /// Liest [pluginsOrdner] neu ein und aktualisiert [eintraege] in place
+  /// (z. B. nach „Plugin aus Datei installieren“). Liefert den Eintrag für
+  /// [ordner], sofern vorhanden.
+  Future<PluginEintrag?> neuLaden(Directory pluginsOrdner, {String? ordner}) async {
+    final neu = await pluginsFinden(pluginsOrdner);
+    eintraege
+      ..clear()
+      ..addAll(neu);
+    _gemeldet();
+    if (ordner == null) return null;
+    return eintraege.where((e) => e.ordner == ordner).firstOrNull;
+  }
+
   /// Schaltet die Update-Prüfung für [e] ein oder aus und speichert.
   Future<void> updateSchalten(PluginEintrag e, bool an) async {
     if (updateEingeschaltet(e) == an) return;
@@ -415,6 +439,13 @@ class Plugins {
     }
     if (verworfen.isEmpty && vergessen.isEmpty) return;
     _einstellungen.plugins = neu;
+    if (vergessen.isNotEmpty) {
+      final h = {..._einstellungen.pluginHerkuenfte};
+      for (final ordner in vergessen) {
+        h.remove(ordner);
+      }
+      _einstellungen.pluginHerkuenfte = h;
+    }
     for (final ordner in verworfen) {
       _protokoll.eintrag(Art.info, 'Plugin im Ordner „$ordner“: Werkzeugliste verworfen');
     }
@@ -456,6 +487,9 @@ class Plugins {
     }
     if (_einstellungen.pluginUpdates.containsKey(e.ordner)) {
       _einstellungen.pluginUpdates = {..._einstellungen.pluginUpdates}..remove(e.ordner);
+    }
+    if (_einstellungen.pluginHerkuenfte.containsKey(e.ordner)) {
+      _einstellungen.pluginHerkuenfte = {..._einstellungen.pluginHerkuenfte}..remove(e.ordner);
     }
     _protokoll.eintrag(Art.info, 'Plugin im Ordner „${e.ordner}“ deinstalliert');
     await _speichern('Plugin-Deinstallation');

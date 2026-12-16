@@ -428,7 +428,10 @@ void main() {
       stopps.add(neu);
       await _bis(() => l.entwicklung?.verbunden == true);
 
-      expect(l.werkzeuge(einstellungen.profile.first).map((w) => w.name), ['beispiel_neu']);
+      expect(
+        l.werkzeuge(einstellungen.profile.first).map((w) => w.name),
+        ['beispiel_neu', 'beispiel_fenster', 'beispiel_abgleich'],
+      );
       final client = await verbinden(einstellungen.profile.first, l);
       expect(await werkzeugnamen(client), contains('beispiel_neu'));
       expect(await werkzeugnamen(client), isNot(contains('beispiel_echo')));

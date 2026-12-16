@@ -1155,6 +1155,7 @@ class _HauptseiteState extends State<Hauptseite> {
       builder: (_) => PluginsDialog(
         plugins: plugins,
         profile: _alleProfile,
+        aktuellesProfil: _profil,
         laufende: widget.laufendePlugins,
         ablage: widget.laufendePlugins?.ablage,
         protokoll: widget.protokoll,

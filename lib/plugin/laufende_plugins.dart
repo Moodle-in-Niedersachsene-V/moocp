@@ -108,6 +108,16 @@ import 'schnittstelle.dart';
 import 'verbindung.dart';
 import 'zustand.dart';
 
+export 'verbindung.dart' show fensterGeoeffnetText, fensterNichtGeoeffnetText;
+
+/// Ergebnis einer von der Lehrkraft ausgelösten Plugin-Aktion (E42, #430).
+class PluginAktionErgebnis {
+  const PluginAktionErgebnis({required this.ok, this.text = ''});
+
+  final bool ok;
+  final String text;
+}
+
 /// Startet das Programm eines Plugins; die Vorgabe ist [prozessStarten].
 typedef ProzessStarter =
     Future<Process> Function(
@@ -550,6 +560,8 @@ class LaufendePlugins implements WerkzeugQuelle {
         frist: startfrist,
         weiter: () => lebt && !_beendet,
         adresse: adresse.adresse,
+        aktionen: b.aktionen,
+        pluginName: e.anzeigename,
         werkzeugeErlaubt: b.werkzeuge,
       );
       if (_beendet) {
@@ -767,6 +779,9 @@ class LaufendePlugins implements WerkzeugQuelle {
     final angehaengt = _angehaengt;
     if (angehaengt != null && angehaengt.werkzeuge.any((w) => w.name == aufruf.name)) {
       final pl = angehaengt.plugin;
+      if (angehaengt.istFensterAktion(aufruf.name)) {
+        return _mitTokenOhnePluginAntwort(pl.kurzname, pl.name, aufruf, () => angehaengt.aufrufen(aufruf));
+      }
       return _mitToken(pl.kurzname, pl.name, aufruf, () => angehaengt.aufrufen(aufruf));
     }
     while (true) {
@@ -791,8 +806,183 @@ class LaufendePlugins implements WerkzeugQuelle {
       }
       final l = _laufend[e.ordner];
       if (l == null) throw MoodleFehler(_ausfallText(e));
+      final aktion = l.verbindung.kiAktionen[aufruf.name];
+      if (aktion != null && aktion.istFenster) {
+        return _mitTokenOhnePluginAntwort(
+          e.beschreibung!.kurzname,
+          e.anzeigename,
+          aufruf,
+          () => _fensterFuerKi(l, aufruf),
+        );
+      }
+      if (aktion != null) {
+        return _mitToken(
+          e.beschreibung!.kurzname,
+          e.anzeigename,
+          aufruf,
+          () => _aktionFuerKi(l, aktion, aufruf),
+        );
+      }
       return _mitToken(e.beschreibung!.kurzname, e.anzeigename, aufruf, () => _aufrufenBei(l, aufruf));
     }
+  }
+
+  /// Löst eine benannte Aktion eines laufenden Plugins im Auftrag der Lehrkraft
+  /// aus (Klick in „Plugins“, Kontext „Aktion“, E42). Nichts davon geht an die
+  /// KI; das Aktions-Token gilt bis zum Ende der Aktion.
+  Future<PluginAktionErgebnis> aktionAusfuehren(
+    PluginEintrag e,
+    String kennung, {
+    required Profil profil,
+    AufrufKontext? kontext,
+  }) async {
+    final b = e.beschreibung;
+    if (b == null) {
+      return const PluginAktionErgebnis(ok: false, text: 'Das Plugin ist nicht geladen.');
+    }
+    final aktion = b.aktionen.where((a) => a.kennung == kennung).firstOrNull;
+    if (aktion == null) {
+      return const PluginAktionErgebnis(ok: false, text: 'Das Plugin kennt diese Aktion nicht.');
+    }
+    final l = _laufend[e.ordner];
+    if (l == null) {
+      return PluginAktionErgebnis(ok: false, text: 'Das Plugin „${e.anzeigename}“ läuft nicht.');
+    }
+    if (!_aktiv(e, profil)) {
+      return PluginAktionErgebnis(
+        ok: false,
+        text: 'Das Plugin „${e.anzeigename}“ ist im Profil „${profil.name}“ ausgeschaltet.',
+      );
+    }
+    final aufrufKontext = kontext ?? _kontextFuerProfil(profil.kennung);
+    final token = aufrufToken();
+    final angemeldet = aufrufKontext == null
+        ? null
+        : _offen?.aktionAnmelden(
+            b.kurzname,
+            token: token,
+            profil: profil,
+            kontext: aufrufKontext,
+            abbruch: l.abgestuerzt.future,
+          );
+    try {
+      final antwort = await _aktionBei(
+        l,
+        aktion.kennung,
+        profil: profil,
+        token: token,
+        abbruch: angemeldet?.endeFuture ?? Completer<void>().future,
+      );
+      if (antwort.isError) {
+        _protokoll.eintrag(Art.fehler, 'Plugin ${l.name}: Aktion „${aktion.kennung}“ fehlgeschlagen');
+        return PluginAktionErgebnis(
+          ok: false,
+          text: antwort.text.isEmpty ? 'Die Aktion konnte nicht ausgeführt werden.' : antwort.text,
+        );
+      }
+      _protokoll.eintrag(Art.info, 'Plugin ${l.name}: Aktion „${aktion.kennung}“ ausgeführt');
+      return PluginAktionErgebnis(ok: true, text: antwort.text);
+    } on MoodleFehler catch (x) {
+      _protokoll.eintrag(Art.fehler, 'Plugin ${l.name}: Aktion „${aktion.kennung}“ fehlgeschlagen');
+      return PluginAktionErgebnis(ok: false, text: x.meldung);
+    } catch (x) {
+      _protokoll.eintrag(Art.fehler, 'Plugin ${l.name}: Aktion „${aktion.kennung}“ fehlgeschlagen (${x.runtimeType})');
+      return const PluginAktionErgebnis(ok: false, text: 'Die Aktion konnte nicht ausgeführt werden.');
+    } finally {
+      angemeldet?.ende();
+    }
+  }
+
+  AufrufKontext? _kontextFuerProfil(String profilKennung) {
+    final quelle = _profileQuelle;
+    if (quelle == null) return null;
+    for (final (:profil, :kontext) in quelle()) {
+      if (profil.kennung == profilKennung) return kontext;
+    }
+    return null;
+  }
+
+  bool _hatKennzeichnung(AngemeldeterAufruf? angemeldet, {bool? warnungGesendet}) =>
+      (angemeldet?.zusatzSchreibvorgaenge ?? 0) > 0 ||
+      (angemeldet?.testDialogantworten ?? 0) > 0 ||
+      warnungGesendet != null;
+
+  String _gekennzeichnet(
+    String plugin,
+    AngemeldeterAufruf? angemeldet,
+    String text, {
+    bool? warnungGesendet,
+  }) {
+    final n = angemeldet?.zusatzSchreibvorgaenge ?? 0;
+    final d = angemeldet?.testDialogantworten ?? 0;
+    return [
+      if (n > 0)
+        zusatzKennzeichnung(
+          plugin,
+          n,
+          automatisch: angemeldet!.zusatzTestSchreibvorgaenge,
+          ohneFrage: angemeldet.zusatzOhneFrageSchreibvorgaenge,
+        ),
+      if (d > 0) testantwortenKennzeichnung(plugin, d),
+      if (warnungGesendet != null) datenschutzAutomatischKennzeichnung(plugin, gesendet: warnungGesendet),
+      text,
+    ].join('\n\n');
+  }
+
+  /// Wie [_mitToken], aber für `fenster`: Kein Text des Plugins erreicht die
+  /// KI, daher entfällt die Datenschutzprüfung auf die Antwort, und
+  /// `/v1/arbeitsordner` ist gesperrt. Feste Kennzeichnungen (Schreibvorgänge
+  /// über Zusatzadressen, Testdialogantworten) gelten wie sonst, auch im
+  /// Fehlerfall.
+  Future<String> _mitTokenOhnePluginAntwort(
+    String kurzname,
+    String plugin,
+    WerkzeugAufruf aufruf,
+    Future<String> Function() f,
+  ) async {
+    final angemeldet = _offen?.aufrufAnmelden(kurzname, aufruf, arbeitsordnerErlaubt: false);
+    try {
+      final text = await f();
+      return _hatKennzeichnung(angemeldet) ? _gekennzeichnet(plugin, angemeldet, text) : text;
+    } on MoodleFehler catch (x) {
+      if (!_hatKennzeichnung(angemeldet)) rethrow;
+      throw MoodleFehler(_gekennzeichnet(plugin, angemeldet, x.meldung));
+    } finally {
+      angemeldet?.ende();
+    }
+  }
+
+  Future<String> _fensterFuerKi(_Laufend l, WerkzeugAufruf aufruf) async {
+    final plugin = l.eintrag.anzeigename;
+    try {
+      final antwort = await _aktionBei(
+        l,
+        'fenster',
+        profil: aufruf.profil,
+        token: aufruf.token,
+        abbruch: aufruf.abbruch,
+      );
+      if (antwort.isError) throw MoodleFehler(fensterNichtGeoeffnetText(plugin));
+      return fensterGeoeffnetText(plugin);
+    } on MoodleFehler {
+      rethrow;
+    } catch (_) {
+      throw MoodleFehler(fensterNichtGeoeffnetText(plugin));
+    }
+  }
+
+  Future<String> _aktionFuerKi(_Laufend l, PluginAktion aktion, WerkzeugAufruf aufruf) async {
+    final antwort = await _aktionBei(
+      l,
+      aktion.kennung,
+      profil: aufruf.profil,
+      token: aufruf.token,
+      abbruch: aufruf.abbruch,
+    );
+    if (antwort.isError) {
+      throw PluginErgebnisFehler(antwort.text.isEmpty ? 'Das Plugin meldet einen Fehler.' : antwort.text);
+    }
+    return antwort.text.isEmpty ? 'Die Aktion „${aktion.text}“ wurde ausgeführt.' : antwort.text;
   }
 
   /// Der Aufruf mit seinem Token an der Adresse der App, und was zurückkommt,
@@ -815,27 +1005,9 @@ class LaufendePlugins implements WerkzeugQuelle {
     // Ebenso, wenn nicht die Lehrkraft die Datenschutzwarnung zu dieser
     // Antwort beantwortet hat ([DatenschutzAusgang.automatisch]).
     bool? warnungGesendet;
-    bool kennzeichnen() =>
-        (angemeldet?.zusatzSchreibvorgaenge ?? 0) > 0 ||
-        (angemeldet?.testDialogantworten ?? 0) > 0 ||
-        warnungGesendet != null;
-    String gekennzeichnet(String text) {
-      final n = angemeldet?.zusatzSchreibvorgaenge ?? 0;
-      final d = angemeldet?.testDialogantworten ?? 0;
-      final w = warnungGesendet;
-      return [
-        if (n > 0)
-          zusatzKennzeichnung(
-            plugin,
-            n,
-            automatisch: angemeldet!.zusatzTestSchreibvorgaenge,
-            ohneFrage: angemeldet.zusatzOhneFrageSchreibvorgaenge,
-          ),
-        if (d > 0) testantwortenKennzeichnung(plugin, d),
-        if (w != null) datenschutzAutomatischKennzeichnung(plugin, gesendet: w),
-        text,
-      ].join('\n\n');
-    }
+    bool kennzeichnen() => _hatKennzeichnung(angemeldet, warnungGesendet: warnungGesendet);
+    String gekennzeichnet(String text) =>
+        _gekennzeichnet(plugin, angemeldet, text, warnungGesendet: warnungGesendet);
 
     try {
       final String text;
@@ -928,6 +1100,30 @@ class LaufendePlugins implements WerkzeugQuelle {
       // Endet das Programm, bricht oft zuerst die Verbindung ab, und das Ende
       // des Prozesses kommt einen Augenblick später. Ist es dann zu Ende,
       // war es der Absturz; sonst bleibt es beim Fehler der Verbindung.
+      final weg = await l.abgestuerzt.future
+          .then((_) => true)
+          .timeout(const Duration(seconds: 2), onTimeout: () => false);
+      if (weg) throw MoodleFehler(text);
+      rethrow;
+    }
+  }
+
+  Future<AktionAntwort> _aktionBei(
+    _Laufend l,
+    String kennung, {
+    required Profil profil,
+    required String token,
+    required Future<void> abbruch,
+  }) async {
+    final text = _absturzText(l.eintrag);
+    try {
+      return await Future.any([
+        l.verbindung.aktionAusloesen(kennung: kennung, profil: profil, token: token, abbruch: abbruch),
+        l.abgestuerzt.future.then<AktionAntwort>((_) => throw MoodleFehler(text)),
+      ]);
+    } on MoodleFehler {
+      rethrow;
+    } catch (_) {
       final weg = await l.abgestuerzt.future
           .then((_) => true)
           .timeout(const Duration(seconds: 2), onTimeout: () => false);

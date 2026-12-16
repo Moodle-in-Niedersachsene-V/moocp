@@ -254,6 +254,8 @@ class AngehaengtesPlugin {
         frist: versuchsfrist,
         weiter: () => !_beendet,
         adresse: adresse?.adresse,
+        aktionen: plugin.beschreibung.aktionen,
+        pluginName: plugin.name,
         werkzeugeErlaubt: plugin.beschreibung.werkzeuge,
       );
     } on PluginStartFehler {
@@ -305,6 +307,9 @@ class AngehaengtesPlugin {
     );
   }
 
+  /// Ob [werkzeug] die feste Aktion `fenster` dieses Entwicklungs-Plugins ist.
+  bool istFensterAktion(String werkzeug) => _verbindung?.kiAktionen[werkzeug]?.istFenster == true;
+
   /// Ein Aufruf beim Plugin. Ohne Verbindung kommt sofort der Fehler, der
   /// sagt, dass das Entwicklungs-Plugin nicht verbunden ist; ebenso, wenn die
   /// Verbindung während des Aufrufs abreißt. Wiederholt wird nichts.
@@ -317,12 +322,34 @@ class AngehaengtesPlugin {
         'seine neue Werkzeugliste gilt ab der nächsten Sitzung.',
       );
     }
+    final aktion = v.kiAktionen[aufruf.name];
     try {
+      if (aktion != null) {
+        final antwort = await v.aktionAusloesen(
+          kennung: aktion.kennung,
+          profil: aufruf.profil,
+          token: aufruf.token,
+          abbruch: aufruf.abbruch,
+        );
+        if (aktion.istFenster) {
+          if (antwort.isError) throw MoodleFehler(fensterNichtGeoeffnetText(plugin.name));
+          return fensterGeoeffnetText(plugin.name);
+        }
+        if (antwort.isError) {
+          throw PluginErgebnisFehler(antwort.text.isEmpty ? 'Das Plugin meldet einen Fehler.' : antwort.text);
+        }
+        return antwort.text.isEmpty ? 'Die Aktion „${aktion.text}“ wurde ausgeführt.' : antwort.text;
+      }
       return await v.aufrufen(aufruf);
     } on MoodleFehler {
       rethrow;
     } catch (_) {
-      if (await v.lebt(frist: versuchsfrist)) rethrow;
+      if (await v.lebt(frist: versuchsfrist)) {
+        if (aktion != null && aktion.istFenster) {
+          throw MoodleFehler(fensterNichtGeoeffnetText(plugin.name));
+        }
+        rethrow;
+      }
       _verloren(v);
       throw MoodleFehler(_nichtVerbundenText);
     }

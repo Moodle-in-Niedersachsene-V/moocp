@@ -348,11 +348,11 @@ void main() {
       final gesperrt = await client.tool('beispiel_moodle_gesperrt', {});
 
       expect(gelesen, matches(RegExp(r'^Moodle antwortet mit Status 200 \(text/html, \d+ Zeichen\)\.$')));
-      expect(gesperrt, startsWith('Abgelehnt (HTTP 403): Gesperrt für jedes Plugin: /admin/index.php'));
+      expect(gesperrt, startsWith('Abgelehnt (HTTP 403): Gesperrt (Datenschutz): /admin/index.php'));
       expect(moodle.angefragt, ['GET /question/banks.php?courseid=12']);
       final zeilen = [for (final e in protokoll.eintraege) e.text];
       expect(zeilen, contains('Plugin „Beispiel“: GET /question/banks.php?courseid=… → 200'));
-      expect(zeilen, contains('Plugin „Beispiel“: Gesperrt für Plugins: GET /admin/index.php (Bereich Adminbereich)'));
+      expect(zeilen, contains('Plugin „Beispiel“: Datenschutz-Sperre: GET /admin/index.php (Regel /admin/)'));
       expect(zeilen.join('\n'), isNot(contains(sitzungsCookie)));
       // Die Seite trug in der Anmeldezeile den Namen der Lehrkraft: Er sperrt
       // von nun an jede Antwort dieses Plugins an die KI.

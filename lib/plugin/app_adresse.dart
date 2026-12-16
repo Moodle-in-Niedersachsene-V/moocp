@@ -1297,7 +1297,25 @@ class AppAdresse {
         'höchstens 120 Zeichen, nicht mit „.“ am Anfang.',
       );
     }
-    final ordner = p.normalize(p.absolute(aufruf.kontext.arbeitsordner, 'plugin-${plugin.kurzname}'));
+    final String ordner;
+    if (plugin.hatWegZurKi) {
+      ordner = p.normalize(p.absolute(aufruf.kontext.arbeitsordner, 'plugin-${plugin.kurzname}'));
+    } else {
+      final ablage = a._ablage;
+      if (ablage == null) {
+        return _fehler(HttpStatus.serviceUnavailable, 'moocp hat hier keinen Datenordner für Plugins.');
+      }
+      try {
+        ordner = await ablage.datenordner(plugin.kurzname);
+      } on FileSystemException catch (x) {
+        return _fehler(HttpStatus.internalServerError, 'Der Datenordner ließ sich nicht anlegen (${x.runtimeType}).');
+      } on PrivaterOrdnerFehler {
+        return _fehler(
+          HttpStatus.internalServerError,
+          'Der Datenordner ist nicht privat; moocp schreibt dort nichts.',
+        );
+      }
+    }
     final ziel = File(p.join(ordner, name));
     if (!p.isWithin(ordner, ziel.path)) return _fehler(HttpStatus.badRequest, 'dateiname ist ungültig.');
     try {

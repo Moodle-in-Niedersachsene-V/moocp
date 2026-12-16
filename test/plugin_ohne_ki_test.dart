@@ -19,6 +19,7 @@ import 'package:moocp/datenschutzwarnung.dart' show DatenschutzAusgang, Datensch
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/mcp/werkzeugquelle.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
+import 'package:moocp/plugin/ablage.dart';
 import 'package:moocp/plugin/adressmuster.dart';
 import 'package:moocp/plugin/app_adresse.dart';
 import 'package:moocp/plugin/beschreibung.dart';
@@ -184,6 +185,7 @@ void main() {
     late Protokoll profilProtokoll;
     late MoodleZugang moodle;
     late PluginDownloads downloads;
+    late PluginAblage ablage;
     late AppAdresse app;
     late Profil profil;
     late _TestKontext kontext;
@@ -198,6 +200,11 @@ void main() {
       temp = Directory.systemTemp.createTempSync('moocp_ohne_ki_');
       final arbeitsordner = Directory(p.join(temp.path, 'arbeit'))..createSync();
       downloads = PluginDownloads.einrichten(basis: p.join(temp.path, 'dl')).$1;
+      ablage = PluginAblage(
+        datenWurzel: p.join(temp.path, 'daten'),
+        einstellungenWurzel: p.join(temp.path, 'einstellungen'),
+        geheimnisse: SpeicherGeheimnisse(),
+      );
       moodleServer = PluginTestMoodle();
       await moodleServer.starten();
       appProtokoll = Protokoll();
@@ -213,6 +220,7 @@ void main() {
       app = await AppAdresse.starten(
         appProtokoll,
         downloads: downloads,
+        ablage: ablage,
         profile: () => [
           PluginProfil(profil: profil, kontext: kontext, aktiv: (_) => true),
         ],
@@ -382,6 +390,21 @@ void main() {
       );
       expect(lesen.status, HttpStatus.ok);
       expect(profilProtokoll.eintraege.map((e) => e.text).join('\n'), contains('/mod/learningmap/view.php'));
+
+      // /v1/moodle/datei legt Dateien in den Datenordner (nicht in den Arbeitsordner)
+      final datei = await anAdresse(
+        app.adresse,
+        pfadMoodleDatei,
+        {'pfad': '/pluginfile.php/55/mod_folder/content/0/blatt.pdf'},
+        sitzung: sitzung,
+        schluessel: _ohneKiSchluessel,
+      );
+      expect(datei.status, HttpStatus.ok);
+      final dateiPfad = datei.json['datei'] as String;
+      final datenordner = await ablage.datenordner('ohneki');
+      expect(p.isWithin(datenordner, dateiPfad), isTrue);
+      expect(p.isWithin(kontext.arbeitsordner, dateiPfad), isFalse);
+      expect(File(dateiPfad).existsSync(), isTrue);
     });
 
     test('Plugin mit Werkzeugen: Lesen und Download über Zusatzadressen weiter nur im Lauf, auch in Sitzung', () async {

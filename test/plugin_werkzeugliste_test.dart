@@ -71,6 +71,7 @@ Directory _plugin(
   String kurzname = 'beispiel',
   String version = '1.0',
   String programm = 'Programm',
+  bool werkzeuge = true,
 }) {
   final d = Directory(p.join(plugins.path, ordner))..createSync(recursive: true);
   File(p.join(d.path, 'plugin.json')).writeAsStringSync(
@@ -79,6 +80,7 @@ Directory _plugin(
       'kurzname': kurzname,
       'version': version,
       'schnittstelle': 2,
+      'werkzeuge': werkzeuge,
       'programm': 'plugin.exe',
       'herkunft': 'Beispiel-Projekt',
     }),

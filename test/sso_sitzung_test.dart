@@ -31,6 +31,12 @@ void main() {
   var userid = 42;
   var dienstAlsUmleitung = false;
   var touchAbgelaufen = false;
+  /// Solange wahr, antwortet das Doppel auf die Frage nach der Restzeit nicht,
+  /// sondern hält die Verbindung ([gehalten]) und merkt, wann die App sie
+  /// schließt ([gehaltenZu]).
+  var restzeitHalten = false;
+  final gehalten = <Socket>[];
+  var gehaltenZu = false;
 
   late String seite;
   String vorlage() =>
@@ -48,12 +54,23 @@ void main() {
     userid = 42;
     dienstAlsUmleitung = false;
     touchAbgelaufen = false;
+    restzeitHalten = false;
+    gehalten.clear();
+    gehaltenZu = false;
     zeit = FakeZeit();
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     basis = Uri.parse('http://127.0.0.1:${server.port}');
     seite = vorlage();
     server.listen((req) async {
-      final rumpf = await utf8.decodeStream(req);
+      final String rumpf;
+      try {
+        rumpf = await utf8.decodeStream(req);
+      } on IOException {
+        // Die App hat die Anfrage abgebrochen (Abmelden beendet die laufende
+        // Frage des Wächters), oder der Test schließt das Doppel: Ein Server
+        // nimmt das hin.
+        return;
+      }
       anfragen.add('${req.method} ${req.uri.path}');
       final drin = (req.headers[HttpHeaders.cookieHeader]?.join('; ') ?? '').contains(gueltig);
       final r = req.response;
@@ -74,6 +91,12 @@ void main() {
             ]),
           );
         } else if (name == 'core_session_time_remaining') {
+          if (restzeitHalten) {
+            final socket = await r.detachSocket(writeHeaders: false);
+            gehalten.add(socket);
+            socket.listen((_) {}, onDone: () => gehaltenZu = true, onError: (_) => gehaltenZu = true);
+            return;
+          }
           restFragen++;
           // Wie Moodle: Jede Anfrage verlängert die Sitzung, bevor der Dienst
           // antwortet -- außer mit `nosessionupdate`.
@@ -116,7 +139,11 @@ void main() {
           ..statusCode = 303
           ..headers.set(HttpHeaders.locationHeader, '/login/index.php');
       }
-      await r.close();
+      try {
+        await r.close();
+      } on IOException {
+        // Wie oben: Die Verbindung ist schon zu.
+      }
     });
     protokoll = Protokoll();
     zugang = MoodleZugang.fuerTestOhneAnmeldung(protokoll, basis)..timerFabrik = zeit.fabrik;
@@ -124,6 +151,9 @@ void main() {
 
   tearDown(() async {
     zugang.abmelden(stillschweigend: true);
+    for (final s in gehalten) {
+      s.destroy();
+    }
     await server.close(force: true);
   });
 
@@ -221,6 +251,19 @@ void main() {
       final vorher = anfragen.length;
       await vor(const Duration(hours: 9));
       expect(anfragen.length, vorher);
+    });
+
+    test('Abmelden bricht die laufende Frage nach der Restzeit ab', () async {
+      restzeitHalten = true;
+      await anmelden();
+      await FakeZeit.bis(() => gehalten.length == 1);
+      expect(gehaltenZu, isFalse);
+      zugang.abmelden();
+      // Die App schließt die Verbindung selbst; nach dem Ende der Sitzung läuft
+      // keine Anfrage von ihr weiter.
+      await FakeZeit.bis(() => gehaltenZu);
+      expect(log(), contains('abgebrochen, niemand wartet mehr auf die Antwort'));
+      expect(log(), isNot(contains('nicht erreicht')), reason: 'ein Abbruch ist kein Netzfehler');
     });
   });
 

@@ -3693,7 +3693,7 @@ class MoodleZugang {
       );
     }
     MoodleAbgebrochen abbruchFehler() {
-      protokoll.eintrag(Art.info, '$methode ${aufrufer!.pfadImProtokoll(pfad)}: abgebrochen, der Client wartet nicht mehr (Phase $phase, ${dauer.elapsedMilliseconds} ms)');
+      protokoll.eintrag(Art.info, '$methode ${aufrufer!.pfadImProtokoll(pfad)}: abgebrochen, niemand wartet mehr auf die Antwort (Phase $phase, ${dauer.elapsedMilliseconds} ms)');
       return MoodleAbgebrochen();
     }
     MoodleNichtErreichbar transportFehler(String grund) {
@@ -3766,6 +3766,9 @@ class MoodleZugang {
       phase = 'Senden/Antwortkopf';
       final res = await req.close().timeout(_antwortgrenze);
       phase = 'Antwortinhalt';
+      // Abgebrochen, etwa durch Abmelden: keine Cookies der beendeten Sitzung
+      // übernehmen.
+      if (abgebrochen) throw abbruchFehler();
       for (final c in res.cookies) {
         if (c.value.isEmpty || c.value == 'deleted') {
           _cookies.remove(c.name);
@@ -3882,12 +3885,12 @@ class _SsoQuelle implements SitzungsQuelle {
   bool get aufrechterhalten => _z.ssoAufrechterhalten;
 
   @override
-  Future<Duration?> verbleibend() async {
+  Future<Duration?> verbleibend(Future<void> abbruch) async {
     final Object? a;
     try {
       // `core_session_time_remaining` liefert {userid, timeremaining} in
       // Sekunden; userid 0 oder keine Restzeit heißt: nicht mehr angemeldet.
-      a = await _z._dienst(MoodleZugang._restzeitDienst, {}, wiederanmelden: false);
+      a = await _z._dienst(MoodleZugang._restzeitDienst, {}, abbruch: abbruch, wiederanmelden: false);
     } on SsoSitzungAbgelaufen {
       _z._ssoAbgelaufenMelden(_ssoAblaufGrundKurz);
       return null;
@@ -3906,9 +3909,9 @@ class _SsoQuelle implements SitzungsQuelle {
   }
 
   @override
-  Future<void> beruehren() async {
+  Future<void> beruehren(Future<void> abbruch) async {
     try {
-      await _z._dienst('core_session_touch', {}, wiederanmelden: false);
+      await _z._dienst('core_session_touch', {}, abbruch: abbruch, wiederanmelden: false);
     } on SsoSitzungAbgelaufen {
       _z._ssoAbgelaufenMelden(_ssoAblaufGrundKurz);
       rethrow;

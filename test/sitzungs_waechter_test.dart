@@ -22,6 +22,12 @@ class FakeQuelle implements SitzungsQuelle {
   Object? fehler;
   Object? beruehrenFehler;
 
+  /// Die Abbrüche, die der Wächter seinen Anfragen mitgegeben hat.
+  final abbrueche = <Future<void>>[];
+
+  /// Solange gesetzt, antwortet [verbleibend] erst mit ihm.
+  Completer<Duration?>? verbleibendHalten;
+
   /// Die Typen der Fehler, die der Wächter gemeldet hat.
   final gemeldet = <String>[];
 
@@ -37,16 +43,20 @@ class FakeQuelle implements SitzungsQuelle {
   }
 
   @override
-  Future<Duration?> verbleibend() async {
+  Future<Duration?> verbleibend(Future<void> abbruch) async {
     fragen++;
+    abbrueche.add(abbruch);
+    final halten = verbleibendHalten;
+    if (halten != null) return halten.future;
     if (fehler != null) throw fehler!;
     final r = rest;
     return r == null || r <= Duration.zero ? null : r;
   }
 
   @override
-  Future<void> beruehren() async {
+  Future<void> beruehren(Future<void> abbruch) async {
     beruehrt++;
+    abbrueche.add(abbruch);
     if (beruehrenFehler != null) throw beruehrenFehler!;
     if (beruehrenVerlaengert) rest = voll;
   }
@@ -195,6 +205,32 @@ void main() {
     await vor(const Duration(hours: 9));
     expect(quelle.beruehrt, 0);
     expect(quelle.fragen, 1);
+  });
+
+  test('stoppen bricht die laufende Anfrage ab; jede Anfrage hat ihren eigenen Abbruch', () async {
+    Future<bool> erfuellt(Future<void> f) async {
+      var ja = false;
+      unawaited(f.then((_) => ja = true));
+      await Future<void>.delayed(Duration.zero);
+      return ja;
+    }
+
+    waechter.starten();
+    await vor(const Duration(hours: 7, minutes: 50));
+    expect(quelle.beruehrt, 1);
+    expect(quelle.abbrueche.toSet(), hasLength(quelle.abbrueche.length), reason: 'je Anfrage ein eigener Abbruch');
+    for (final a in quelle.abbrueche) {
+      expect(await erfuellt(a), isFalse);
+    }
+    // Eine Minute nach dem Verlängern fragt er wieder; die Antwort bleibt aus.
+    quelle.verbleibendHalten = Completer<Duration?>();
+    final bisher = quelle.fragen;
+    await vor(const Duration(minutes: 1));
+    expect(quelle.fragen, bisher + 1);
+    final laufend = quelle.abbrueche.last;
+    expect(await erfuellt(laufend), isFalse);
+    waechter.stoppen();
+    expect(await erfuellt(laufend), isTrue);
   });
 
   test('ein Netzfehler beendet den Wächter nicht: er versucht es nach einer Minute wieder', () async {

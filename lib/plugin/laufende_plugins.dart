@@ -449,6 +449,18 @@ class LaufendePlugins implements WerkzeugQuelle {
     for (final stand in plugins.staende) {
       if (_beendet) return;
       final e = stand.eintrag;
+      if (e.verknuepfungsFehler && e.fehler != null) {
+        zustandSetzen(e, PluginZustandsmeldung(art: PluginZustandsart.problem, text: e.fehler!));
+        continue;
+      }
+      if (stand.zustand == PluginZustand.offen && plugins.verknuepfungenSeitZustimmungGeaendert(e)) {
+        const grund =
+            'Eine Verknüpfung im Plugin-Ordner hat ein anderes Ziel als bei der Zustimmung; '
+            'das Plugin startet nicht, bis Sie erneut zustimmen.';
+        zustandSetzen(e, const PluginZustandsmeldung(art: PluginZustandsart.problem, text: grund));
+        _protokoll.eintrag(Art.fehler, 'Plugin „${e.anzeigename}“ nicht gestartet: $grund');
+        continue;
+      }
       if (stand.zustand != PluginZustand.zugestimmt || _bekannt(e.ordner)) continue;
       if (_angehaengt case final a? when a.plugin.kurzname == e.beschreibung!.kurzname) {
         const grund = 'In diesem Lauf ist ein Entwicklungs-Plugin mit demselben Kurznamen angehängt.';
@@ -507,13 +519,18 @@ class LaufendePlugins implements WerkzeugQuelle {
     final String summe;
     try {
       summe = await pluginPruefsumme(Directory(e.pfad));
+    } on PluginVerknuepfungsFehler catch (f) {
+      zustandSetzen(e, PluginZustandsmeldung(art: PluginZustandsart.problem, text: f.grund));
+      rethrow;
     } on FileSystemException catch (x) {
       throw PluginFehler('Die Dateien des Plugins lassen sich nicht lesen (${x.runtimeType}).');
     }
     if (summe != e.pruefsumme) {
-      throw const PluginFehler(
-        'Die Dateien des Plugins haben sich seit der Zustimmung geändert; moocp fragt beim nächsten Start neu.',
-      );
+      const grund =
+          'Die Dateien oder Verknüpfungen des Plugins haben sich seit der Zustimmung geändert; '
+          'moocp fragt beim nächsten Start neu.';
+      zustandSetzen(e, const PluginZustandsmeldung(art: PluginZustandsart.problem, text: grund));
+      throw const PluginFehler(grund);
     }
     if (_beendet) throw const PluginFehler('moocp wurde während des Starts beendet.');
     final AppAdresse adresse;

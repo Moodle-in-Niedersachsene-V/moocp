@@ -1043,6 +1043,7 @@ class _HauptseiteState extends State<Hauptseite> {
         plugins: plugins,
         profile: _alleProfile,
         ohneKurzname: _entwicklung?.kurzname,
+        laufende: widget.laufendePlugins,
       );
     }
     final ablage = widget.laufendePlugins?.ablage;

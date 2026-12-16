@@ -746,6 +746,7 @@ Future<void> pluginSchritt(
   required Plugins plugins,
   required List<Profil> profile,
   String? ohneKurzname,
+  LaufendePlugins? laufende,
 }) async {
   for (final stand in plugins.offene) {
     if (!context.mounted) return;
@@ -758,7 +759,16 @@ Future<void> pluginSchritt(
     // Ohne Antwort (nicht möglich: der Dialog kennt nur seine zwei Knöpfe)
     // bleibt es bei „noch nicht entschieden“.
     if (antwort == null) continue;
-    await plugins.entscheiden(stand.eintrag, zugestimmt: antwort.zugestimmt, profile: antwort.profile);
+    try {
+      await plugins.entscheiden(stand.eintrag, zugestimmt: antwort.zugestimmt, profile: antwort.profile);
+    } on PluginFehler catch (f) {
+      // Protokolliert hat Plugins.entscheiden bereits; hier noch den Zustand
+      // „Problem“ setzen, damit die Lehrkraft den Grund im Dialog sieht.
+      laufende?.zustandSetzen(
+        stand.eintrag,
+        PluginZustandsmeldung(art: PluginZustandsart.problem, text: f.grund),
+      );
+    }
   }
 }
 
@@ -1072,7 +1082,14 @@ class _PluginsDialogState extends State<PluginsDialog> {
       ),
     );
     if (antwort == null) return;
-    await widget.plugins.entscheiden(stand.eintrag, zugestimmt: antwort.zugestimmt, profile: antwort.profile);
+    try {
+      await widget.plugins.entscheiden(stand.eintrag, zugestimmt: antwort.zugestimmt, profile: antwort.profile);
+    } on PluginFehler catch (f) {
+      widget.laufende?.zustandSetzen(
+        stand.eintrag,
+        PluginZustandsmeldung(art: PluginZustandsart.problem, text: f.grund),
+      );
+    }
     if (mounted) setState(() {});
   }
 

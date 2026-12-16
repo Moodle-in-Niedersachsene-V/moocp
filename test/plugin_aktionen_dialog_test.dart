@@ -13,6 +13,7 @@ import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/plugin/beschreibung.dart';
 import 'package:moocp/plugin/laufende_plugins.dart';
 import 'package:moocp/plugin/plugins.dart';
+import 'package:moocp/plugin/pruefsumme.dart';
 import 'package:moocp/profil.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
@@ -96,9 +97,19 @@ Future<Plugins> _pluginsMit(
   Set<String> profile = const {'standard'},
 }) async {
   final einstellungen = await Einstellungen.laden(datei: File('${tmp.path}/einstellungen.json'));
-  final plugins = Plugins(einstellungen, Protokoll(), [eintrag]);
+  // Die Zustimmung prüft die Dateien unmittelbar noch einmal (#437): Der
+  // Eintrag braucht deshalb einen echten Ordner und dessen Prüfsumme.
+  final ordner = Directory('${tmp.path}/plugins/${eintrag.ordner}')..createSync(recursive: true);
+  File('${ordner.path}/${eintrag.beschreibung!.programm}').writeAsStringSync('beispiel');
+  final echt = PluginEintrag(
+    ordner: eintrag.ordner,
+    pfad: ordner.path,
+    beschreibung: eintrag.beschreibung,
+    pruefsumme: await pluginPruefsumme(ordner),
+  );
+  final plugins = Plugins(einstellungen, Protokoll(), [echt]);
   if (zugestimmt) {
-    await plugins.entscheiden(eintrag, zugestimmt: true, profile: profile);
+    await plugins.entscheiden(echt, zugestimmt: true, profile: profile);
   }
   return plugins;
 }

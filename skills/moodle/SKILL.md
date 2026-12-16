@@ -827,7 +827,7 @@ Diese Typen haben eigene Werkzeuge, weil ihr Inhalt nicht im Formular steht. **L
 |---|---|---|
 | Buch | `buch_lesen`, `buchkapitel_anlegen`, `buch_ordnen`, `buchkapitel_verschieben`, `buchkapitel_loeschen`; ein Kapitel ändert `aendern` | Ein Schritt beim Verschieben bedeutet nicht bei jedem Kapitel dasselbe. |
 | Fortschrittsliste | `fortschrittsliste_lesen`, `fortschrittsliste_aendern` | Die Einträge sind Kursinhalt, die Häkchen Personendaten. |
-| Wiki | `wiki_lesen`, `wikiseite_schreiben`, `wikiseite_loeschen` | nur das gemeinsame Wiki ohne Gruppen, nie wer welche Version schrieb |
+| Wiki | `wiki_lesen`, `wikiseite_schreiben`, `wikiseite_loeschen` | nur das gemeinsame Wiki ohne Gruppen, nie wer welche Version schrieb; Bilder aus `dateien/` neben der Seitendatei, eine Ablage für alle Seiten (eindeutige Namen), kein `<iframe>` |
 | Board | `board_lesen`, `board_aendern` | Spalten und **eigene** Notizen; Notizen anderer werden nur gezählt |
 | Kanban | `kanban_lesen`, `kanban_aendern` | nur das Kursboard, ohne Ersteller und Zuweisung |
 | Bewertungsschema einer Aufgabe | `bewertungsschema_lesen`, `bewertungsschema_setzen` | nur die Definition, nie ausgefüllte Raster |

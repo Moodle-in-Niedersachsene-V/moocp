@@ -108,8 +108,10 @@ seite, titel)` nennt die Seiten, die auf die gelöschte verweisen — die gleich
 richtigstellen und dem Nutzer nennen, denn ihr Verweis führt ins Leere, bis
 Moodle den Seitenaufbau neu berechnet.
 
+**Bilder und Dateien** liegen wie bei der Textseite in `dateien/` neben der HTML-Datei der Seite und stehen im Text als `@@PLUGINFILE@@/name.png`. Alle Seiten eines Wikis teilen **eine** Dateiablage: Wähle eindeutige Dateinamen, denn eine Datei gleichen Namens mit anderem Inhalt ersetzt die Datei auf jeder Seite, die sie einbindet — das fragt die App ab „mittel" und nennt die anderen Seiten. Was schon eine Seite des Wikis einbindet, brauchst du nicht noch einmal abzulegen; es bleibt, wie es ist. Ein `<iframe>` (Element, Video) weist die App ab, weil Moodle jeden Rahmen in einer Wikiseite entfernt.
+
 Nicht eingebaut: einzelne Abschnitte einer Seite bearbeiten, Creole und NWiki
-(die App schreibt HTML), Dateien im Wiki. Ein **persönliches Wiki** liest die
+(die App schreibt HTML). Ein **persönliches Wiki** liest die
 App nicht, ebenso wenig ein Wiki im Gruppenmodus, auch solange der Kurs keine Gruppen hat: Mit Gruppen hat jede Gruppe dort eigene Seiten, geschrieben von ihren Mitgliedern. Die Werkzeuge melden es; soll daran gearbeitet werden, muss der Gruppenmodus auf „Keine Gruppen" stehen.
 
 ### Board

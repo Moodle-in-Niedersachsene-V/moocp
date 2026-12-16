@@ -34,6 +34,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 import 'package:path/path.dart' as p;
@@ -41,6 +42,7 @@ import 'package:path/path.dart' as p;
 import '../freigabe.dart';
 import 'codeausnahme.dart';
 import 'elemente.dart';
+import 'auswertung.dart' show dateiname, kurz;
 import 'formeln.dart';
 import 'formular.dart';
 import 'formular_schreiben.dart';
@@ -58,6 +60,28 @@ class WikiSeite {
   String text = '';
   List<String> fehlend = [];
   List<(int, String)> verweise = [];
+
+  /// Eingebundene Dateien der Ablage des Wikis: Name -> Moodle-Pfad in der
+  /// Ansicht (`/pluginfile.php/ctx/mod_wiki/attachments/swid/name`).
+  Map<String, String> dateipfade = {};
+}
+
+final RegExp _ablagePfad = RegExp(r'^/pluginfile\.php/\d+/mod_wiki/attachments/\d+/[^?#]+');
+
+/// Die Dateien der Wiki-Ablage, die [box] (der Inhalt einer Ansicht) einbindet:
+/// Name -> Moodle-Pfad, aufgelöst gegen die Antwort [r] (E40). Adressen
+/// anderswo (fremde Seiten, andere Ablagen) zählen nicht.
+Map<String, String> _ablageDateien(dom.Element box, Antwort r) {
+  final aus = <String, String>{};
+  for (final e in box.querySelectorAll('[src], [href]')) {
+    for (final attr in const ['src', 'href']) {
+      final roh = e.attributes[attr];
+      if (roh == null || !roh.contains('/pluginfile.php/')) continue;
+      final pfad = r.moodlePfadVon(roh);
+      if (pfad != null && _ablagePfad.hasMatch(pfad)) aus.putIfAbsent(dateiname(pfad), () => pfad);
+    }
+  }
+  return aus;
 }
 
 class Wiki {
@@ -193,7 +217,8 @@ Future<Wiki> _wiki(MoodleZugang moodle, int cmid, {bool mitInhalt = false, Formu
   }
   if (mitInhalt) {
     for (final s in seiten) {
-      final v = html_parser.parse((await _wikiAbruf(moodle, '/mod/wiki/view.php?pageid=${s.id}')).text);
+      final antwort = await _wikiAbruf(moodle, '/mod/wiki/view.php?pageid=${s.id}');
+      final v = html_parser.parse(antwort.text);
       swid ??= int.tryParse(RegExp(r'swid=(\d+)').firstMatch(v.outerHtml)?.group(1) ?? '');
       final box = v.querySelector('#region-main .generalbox .no-overflow');
       if (box == null) continue;
@@ -206,6 +231,7 @@ Future<Wiki> _wiki(MoodleZugang moodle, int cmid, {bool mitInhalt = false, Formu
         for (final a in box.querySelectorAll('a[href*="pageid="]'))
           if (_pageid(a.attributes['href']) != null) (_pageid(a.attributes['href'])!, a.text.trim())
       ];
+      s.dateipfade = _ablageDateien(box, antwort);
       s.html = box.innerHtml.trim();
       s.text = box.text.replaceAll(RegExp(r'\s+'), ' ').trim();
     }
@@ -267,11 +293,13 @@ String _norm(String html) =>
     (html_parser.parseFragment(html.replaceAll('[[', '').replaceAll(']]', '')).text ?? '').replaceAll(RegExp(r'\s+'), '');
 
 /// Der Inhalt einer Seite, wie view.php ihn zeigt, ohne die Dekoration der
-/// Ansicht. Eine leere Seite hat den Rahmen .generalbox ohne .no-overflow
-/// (wiki_print_page_content: format_text lässt bei leerem Text nichts zurück).
-/// Fehlt auch der Rahmen, ist das keine Ansicht der Seite.
-Future<String> _ansichtsInhalt(MoodleZugang moodle, int pageid) async {
-  final v = html_parser.parse((await _wikiAbruf(moodle, '/mod/wiki/view.php?pageid=$pageid')).text);
+/// Ansicht, und die Dateien der Ablage, die er einbindet. Eine leere Seite hat
+/// den Rahmen .generalbox ohne .no-overflow (wiki_print_page_content:
+/// format_text lässt bei leerem Text nichts zurück). Fehlt auch der Rahmen, ist
+/// das keine Ansicht der Seite.
+Future<({String html, Map<String, String> dateipfade})> _ansichtsInhalt(MoodleZugang moodle, int pageid) async {
+  final antwort = await _wikiAbruf(moodle, '/mod/wiki/view.php?pageid=$pageid');
+  final v = html_parser.parse(antwort.text);
   if (v.querySelector('#region-main .generalbox') == null) {
     throw MoodleFehler('Die Ansicht der Seite $pageid ließ sich nicht lesen.');
   }
@@ -279,7 +307,39 @@ Future<String> _ansichtsInhalt(MoodleZugang moodle, int pageid) async {
   for (final e in box?.querySelectorAll('.wiki-toc, a.wiki_edit_section, a[name^="toc-"]') ?? const <dom.Element>[]) {
     e.remove();
   }
-  return box?.innerHtml ?? '';
+  return (html: box?.innerHtml ?? '', dateipfade: box == null ? const <String, String>{} : _ablageDateien(box, antwort));
+}
+
+/// Tags, die Moodle beim Anzeigen entfernen kann, wenn der Filter sie nicht
+/// kennt.
+const _medienTags = ['img', 'iframe', 'video', 'audio', 'source', 'picture', 'object', 'embed'];
+
+/// Was [html] an Medien einbindet, das die Ansicht [ansicht] nicht mehr zeigt:
+/// Moodle entfernt solche Tags beim Anzeigen (gemessen: jeden `<iframe>`), und
+/// der Textvergleich allein sähe das nicht.
+List<String> _medienAbweichungen(String html, String ansicht) {
+  final soll = html_parser.parseFragment(html), ist = html_parser.parseFragment(ansicht);
+  return [
+    for (final t in _medienTags)
+      if (ist.querySelectorAll(t).length < soll.querySelectorAll(t).length)
+        'Moodle hat <$t> entfernt (geschrieben ${soll.querySelectorAll(t).length}, in der Ansicht '
+            '${ist.querySelectorAll(t).length})',
+  ];
+}
+
+/// Die Meldung, wenn [html] einen Rahmen (`<iframe>`) enthält, sonst null. Das
+/// ist die eine Stelle dieser Regel: Moodle entfernt jeden Rahmen beim Anzeigen
+/// einer Wikiseite (gemessen: format_text ohne SafeIframe), ein Element oder
+/// Video dort fehlte also, und die Seite sähe nach dem Speichern leer aus. Hart,
+/// auch mit Codeausnahme: Der Rahmen würde nie angezeigt. [datei]: Name für die
+/// Meldung.
+String? wikiRahmenMeldung(String datei, String html) {
+  final rahmen = html_parser.parseFragment(html).querySelectorAll('iframe');
+  if (rahmen.isEmpty) return null;
+  return 'Abgebrochen, nichts geschrieben: Rahmen in einer Wikiseite.\n'
+      '${rahmen.map((r) => '  - $datei: ${kurz(r.outerHtml, 80)}').join('\n')}\n'
+      'Moodle entfernt jeden Rahmen (<iframe>) beim Anzeigen einer Wikiseite. Ein interaktives Element oder ein '
+      'eingebettetes Video gehört auf eine Textseite; im Wiki steht dann ein Link mit dem exakten Titel dieser Seite.';
 }
 
 String _formularziel(Antwort r, dom.Element form, String standard) {
@@ -291,18 +351,30 @@ String _formularziel(Antwort r, dom.Element form, String standard) {
 /// Holt das Bearbeitungsformular (das setzt Moodles Bearbeitungssperre) und
 /// gibt das Speichern zurück. Es meldet, ob Moodle wie nach jedem Speichern auf
 /// die Ansicht umleitet. Nur HTTP 403 belegt eine Ablehnung.
-Future<Future<bool> Function()> _speichernVorbereiten(MoodleZugang moodle, int pageid, String html) async {
+///
+/// [hoch]: die Dateien, die in die Ablage des Wikis sollen (neu und ersetzt,
+/// geprüfte Bytes); [ersetzen]: davon die, die es dort schon gibt; [bleiben]:
+/// Dateien, die der Text einbindet und die unverändert in der Ablage liegen.
+Future<Future<bool> Function()> _speichernVorbereiten(MoodleZugang moodle, int pageid, String html,
+    {Map<String, List<int>> hoch = const {}, Set<String> ersetzen = const {}, Set<String> bleiben = const {}}) async {
   final r = await moodle.lesen('/mod/wiki/edit.php?pageid=$pageid');
   final d = html_parser.parse(r.text);
   final form = d.querySelectorAll('form').where((f) => f.querySelector('[name="version"]') != null).firstOrNull;
   if (form == null) throw MoodleFehler('Kein Bearbeitungsformular für Seite $pageid -- von jemand anderem gesperrt?');
   final f = formularFelder(form);
-  setze(f, 'newcontent_editor[text]', html);
+  final ziel = _formularziel(r, form, '/mod/wiki/edit.php');
+  if (hoch.isEmpty) {
+    setze(f, 'newcontent_editor[text]', html);
+  } else {
+    // Der Entwurfsbereich des Editors führt alle Dateien der Ablage; was
+    // hochgeladen wird, kommt dazu, und beim Speichern wird er die Ablage.
+    await feldSetzen(moodle, Formular(form, f, ziel, Seitenangaben.aus(r.text), const {}, r), 'newcontent_editor', html,
+        ersetzen, dateien: hoch, bleiben: bleiben);
+  }
   setze(f, 'newcontent_editor[format]', '1');
   final knopf = form.querySelector('#save') ??
       form.querySelectorAll('input, button').where((e) => e.attributes['name'] == 'editoption').firstOrNull;
   f.add(MapEntry('editoption', knopf?.attributes['value'] ?? 'Speichern'));
-  final ziel = _formularziel(r, form, '/mod/wiki/edit.php');
   return () async {
     final a = await moodle.senden(ziel, f);
     _antwortPruefen(a, 'Speichern');
@@ -322,29 +394,105 @@ typedef _Schreibstand = ({
   Wiki wiki,
   WikiSeite? seite,
   bool sichtbar,
+  List<_WikiDatei> dateien,
 });
+
+/// Eine Datei, die der neue Text einbindet. [art]: `neu` (hochladen), `ersetzt`
+/// (hochladen, andere Bytes als in der Ablage) oder `bleibt` (liegt schon so
+/// in der Ablage oder gibt es nur dort). [lokal]: die Bytes aus dateien/ neben
+/// der Seite, [bereich]: die aus der Ablage des Wikis (nur im Speicher),
+/// [seiten]: die anderen Seiten, die sie einbinden.
+class _WikiDatei {
+  _WikiDatei(this.name, this.art, this.lokal, this.bereich, this.seiten);
+  final String name;
+  final String art;
+  final List<int>? lokal;
+  final List<int>? bereich;
+  final List<String> seiten;
+  bool get hochladen => art != 'bleibt';
+}
+
+String _summe(List<int>? b) => b == null ? 'fehlt' : sha256.convert(b).toString();
+
+/// Die Zeile der Freigabe zu den Dateien der Seite, oder null ohne Dateien, die
+/// hochgeladen werden. Ersetzte Dateien nennen die anderen Seiten, die sie
+/// einbinden: Sie ändern sich mit.
+String? _dateienZeile(List<_WikiDatei> dateien) {
+  final neu = [for (final d in dateien) if (d.art == 'neu') d.name];
+  final ersetzt = [for (final d in dateien) if (d.art == 'ersetzt') d];
+  if (neu.isEmpty && ersetzt.isEmpty) return null;
+  final teile = [
+    if (neu.isNotEmpty) 'neu ${neu.join(', ')}',
+    if (ersetzt.isNotEmpty)
+      'ersetzt ${ersetzt.map((d) => d.seiten.isEmpty ? d.name : '${d.name} (auch eingebunden in '
+          '${d.seiten.map((t) => '„$t"').join(', ')})').join(', ')}',
+  ];
+  return 'Dateien: ${teile.join('; ')}. Alle Seiten des Wikis teilen eine Dateiablage.';
+}
 
 Future<String> wikiseiteSchreiben(MoodleZugang moodle, Freigaben freigaben,
     {required int cmid, required String titel, required String datei, required String arbeitsordner}) async {
   final name = titel.trim();
   String? inhalt;
+  var seitenordner = '';
+  Map<String, List<int>> lokal = {};
   Future<_Schreibstand> lesen() async {
     // Erst das Wiki prüfen, dann die Datei: Ein persönliches Wiki oder eines
     // im Gruppenmodus sperrt, ehe etwas anderes zählt.
     final f0 = await formularHolen(moodle, '/course/modedit.php?update=$cmid');
     final w = await _wiki(moodle, cmid, mitInhalt: true, einstellungen: f0);
-    // Die Datei nur einmal: Freigegeben wird genau der Inhalt, der gesendet wird.
-    if (inhalt == null) {
+    final erstes = inhalt == null;
+    // Die Datei und ihre Bilder nur einmal: Freigegeben wird genau das, was
+    // gesendet wird.
+    if (erstes) {
       final html = await dateiAusArbeitsordner(datei, arbeitsordner);
       formelnPruefen({p.basenameWithoutExtension(datei): html});
-      // Den alten Quelltext hat die App hier nicht, also zählt jede Stelle als
-      // neu; Elemente brauchen eingebundene Dateien, die dieser Weg nicht schreibt.
-      final t = codeImTextBefunde({p.basenameWithoutExtension(datei): html}, feldart: Feldart.wiki);
-      if (t.fehler.isNotEmpty) {
-        throw MoodleFehler(codeFehlerMeldung(t.fehler));
+      final rahmen = wikiRahmenMeldung(p.basename(datei), html);
+      if (rahmen != null) throw MoodleFehler(rahmen);
+      final ordner = p.dirname(imArbeitsordner(datei, arbeitsordner));
+      for (final n in eingebunden(html)) {
+        final f = File(p.join(ordner, 'dateien', n));
+        if (f.existsSync()) lokal[n] = await f.readAsBytes();
       }
-      await codeSchranke(t.befunde, codeMeldung);
+      seitenordner = p.basename(ordner);
       inhalt = html;
+    }
+    final html = inhalt!;
+    // Die Ablage kennt die App nur aus den Ansichten der Seiten: Was eine Seite
+    // einbindet, wird gelesen (nur im Speicher: Lernende laden im Wiki auch
+    // Bilder hoch).
+    final dateien = <_WikiDatei>[];
+    for (final n in (eingebunden(html).toList()..sort())) {
+      final auch = [for (final s in w.seiten) if (s.dateipfade.containsKey(n)) s];
+      List<int>? bereich;
+      if (auch.isNotEmpty) {
+        final r = await moodle.lesen(auch.first.dateipfade[n]!);
+        if (r.status != 200) {
+          throw MoodleFehler('Die Datei $n aus dem Wiki ließ sich nicht lesen (HTTP ${r.status}).');
+        }
+        bereich = r.bytes;
+      }
+      final hier = lokal[n];
+      if (hier == null && bereich == null) {
+        throw MoodleFehler('Abgebrochen, nichts geschrieben: Die Datei $n liegt weder in $seitenordner/dateien/ noch ist sie '
+            'in einer Seite des Wikis eingebunden.');
+      }
+      final art = hier == null || (bereich != null && gleicheBytes(hier, bereich))
+          ? 'bleibt'
+          : bereich == null
+              ? 'neu'
+              : 'ersetzt';
+      dateien.add(_WikiDatei(n, art, hier, bereich, [for (final s in auch) if (s.titel != name) s.titel]));
+    }
+    if (erstes) {
+      // Den alten Quelltext hat die App hier nicht, also zählt jede Stelle als neu.
+      await codeSchranke([
+        ...codeImTextBefunde({p.basenameWithoutExtension(datei): html}),
+        ...dateienBefunde({
+          for (final d in dateien)
+            if (d.hochladen) '$seitenordner/dateien/${d.name}': d.lokal!,
+        }, ordner: seitenordner),
+      ], codeMeldung);
     }
     final kurs = f0.kurs;
     return (
@@ -352,6 +500,7 @@ Future<String> wikiseiteSchreiben(MoodleZugang moodle, Freigaben freigaben,
       wiki: w,
       seite: w.seiten.where((s) => s.titel == name).firstOrNull,
       sichtbar: kurs == null ? true : ((await kursLesen(moodle, kurs)).nachCmid[cmid]?.sichtbar ?? true),
+      dateien: dateien,
     );
   }
 
@@ -370,15 +519,20 @@ Future<String> wikiseiteSchreiben(MoodleZugang moodle, Freigaben freigaben,
       if (w.startId != null && w.swid == null) throw MoodleFehler('Die Nummer des Wikis (swid) ist nicht zu ermitteln.');
     }
     final wo = 'Wiki „${s.einstellungen.name}" (cmid $cmid${kurs == null ? '' : ', ${await kursBezeichnung(moodle, kurs)}'})';
+    final dateienZeile = _dateienZeile(s.dateien);
+    // Eine ersetzte Datei ändert auch andere Seiten, sichtbar oder nicht: Das
+    // fragt ab „mittel", ob das Wiki verborgen ist oder nicht.
+    final ersetzt = s.dateien.any((d) => d.art == 'ersetzt');
     if (vorhanden != null) {
       final v = zeilenVergleich(vorhanden.text, (html_parser.parseFragment(html).text ?? '').replaceAll(RegExp(r'\s+'), ' ').trim());
       return FreigabeAnfrage(
         titel: 'Wikiseite überschreiben?',
-        ab: await fuellenAb(moodle, kurs, [cmid]),
+        ab: ersetzt ? Bestaetigungen.mittel : await fuellenAb(moodle, kurs, [cmid]),
         punkte: [
           'Seite „${vorhanden.titel}" in $wo',
           'Bisher ${vorhanden.text.length} Zeichen, neu ${html.length} Zeichen HTML. Der ganze Inhalt wird ersetzt -- '
               'auch was andere geschrieben haben.',
+          ?dateienZeile,
         ],
         vergleich: v.zeilen,
       );
@@ -393,11 +547,12 @@ Future<String> wikiseiteSchreiben(MoodleZugang moodle, Freigaben freigaben,
             ? 'Das Wiki ist für Lernende sichtbar -- die Seite erscheint SOFORT.'
             : 'Das Wiki ist für Lernende verborgen.',
         '${html.length} Zeichen HTML.',
+        ?dateienZeile,
       ],
       vergleich: const [],
       knopf: 'Anlegen',
       ohneEntscheidung: 'wird nichts angelegt',
-      ab: s.sichtbar ? Bestaetigungen.mittel : Bestaetigungen.alle,
+      ab: s.sichtbar || ersetzt ? Bestaetigungen.mittel : Bestaetigungen.alle,
     );
   }
 
@@ -430,7 +585,10 @@ Future<String> wikiseiteSchreiben(MoodleZugang moodle, Freigaben freigaben,
         if (id == null) {
           throw MoodleFehler('Nach dem Anlegen kam kein Bearbeitungsformular -- ist das Format festgelegt und nicht HTML?');
         }
-        final senden = await _speichernVorbereiten(moodle, id, inhalt!);
+        final senden = await _speichernVorbereiten(moodle, id, inhalt!,
+            hoch: {for (final d in s.dateien) if (d.hochladen) d.name: d.lokal!},
+            ersetzen: {for (final d in s.dateien) if (d.art == 'ersetzt') d.name},
+            bleiben: {for (final d in s.dateien) if (!d.hochladen) d.name});
         return () async {
           final angenommen = await senden();
           // Nach dem Anlegen gilt dieser Schritt ohne Umleitung als gescheitert;
@@ -455,15 +613,39 @@ Future<String> wikiseiteSchreiben(MoodleZugang moodle, Freigaben freigaben,
         'startseite': '${s.wiki.startId} ${s.wiki.startTitel}',
         'seite': '${s.seite?.id}',
         'quelltext': vergleichbaresHtml(s.seite?.html ?? ''),
+        'dateien': [for (final d in s.dateien) '${d.name}: ${_summe(d.bereich)}'].join('\n'),
       },
-      zielstand: (_) => {'titel': name, 'quelltext': inhalt!},
+      zielstand: (s) => {
+        'titel': name,
+        'quelltext': inhalt!,
+        if (s.dateien.any((d) => d.hochladen))
+          'dateien': [for (final d in s.dateien) if (d.hochladen) '${d.name}: ${_summe(d.lokal)}'].join('\n'),
+      },
       anfrage: anfrage,
       aktionen: (s) => [if (s.seite == null) anlegen(s), speichern(s)],
       pruefen: (s) async {
-        Future<Rueckprobe> inhaltPruefen(int id) async => Rueckprobe(abweichungen: [
-              if (_norm(await _ansichtsInhalt(moodle, id)) != _norm(inhalt!))
-                'Der Inhalt der Seite $id ist nicht der geschriebene',
-            ]);
+        Future<Rueckprobe> inhaltPruefen(int id) async {
+          final ansicht = await _ansichtsInhalt(moodle, id);
+          final abweichungen = [
+            if (_norm(ansicht.html) != _norm(inhalt!)) 'Der Inhalt der Seite $id ist nicht der geschriebene',
+            ..._medienAbweichungen(inhalt!, ansicht.html),
+          ];
+          // Jede eingebundene Datei muss die Ansicht auch zeigen, und jede
+          // hochgeladene dieselben Bytes liefern: Moodle meldet Erfolge, die
+          // keine sind.
+          for (final d in s.dateien) {
+            final pfad = ansicht.dateipfade[d.name];
+            if (pfad == null) {
+              abweichungen.add('Die Datei ${d.name} ist in der Ansicht der Seite $id nicht eingebunden');
+            } else if (d.hochladen) {
+              final r = await moodle.lesen(pfad);
+              if (r.status != 200 || !gleicheBytes(r.bytes, d.lokal!)) {
+                abweichungen.add('Die Datei ${d.name} ist nicht die hochgeladene');
+              }
+            }
+          }
+          return Rueckprobe(abweichungen: abweichungen);
+        }
 
         if (s.seite case final seite?) return inhaltPruefen(seite.id);
         MoodleFehler? unlesbar;

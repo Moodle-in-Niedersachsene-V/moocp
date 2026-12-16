@@ -489,8 +489,12 @@ Future<void> _entwurfEntfernen(
 /// Namen zu -- die Adressen beim Lesen zeigen auf einen anderen
 /// Entwurfsbereich. Hochgeladen werden die geprüften Bytes aus [dateien], nie
 /// die Datei neu von der Platte (sie könnte nach der Prüfung getauscht sein);
-/// fehlt ein Name dort, bricht es ab, bevor etwas hochgeladen ist. Gibt den
-/// gesetzten Quelltext zurück.
+/// fehlt ein Name dort, bricht es ab, bevor etwas hochgeladen ist. [bleiben]:
+/// Namen, die schon in der Ablage des Feldes liegen und unverändert bleiben
+/// (eine Ablage, die mehrere Seiten teilen, etwa im Wiki): Sie werden weder
+/// hochgeladen noch in [dateien] verlangt, ihr Verweis bleibt im Text stehen,
+/// und Moodle ordnet ihn beim Speichern der Ablage zu. Gibt den gesetzten
+/// Quelltext zurück.
 Future<String> feldSetzen(
   MoodleZugang moodle,
   Formular f,
@@ -499,6 +503,7 @@ Future<String> feldSetzen(
   Set<String> ersetzen, {
   required Map<String, List<int>> dateien,
   bool leer = false,
+  Set<String> bleiben = const {},
 }) async {
   final itemid = wertIn(f.felder, '$feld[itemid]');
   if (itemid == null) {
@@ -512,7 +517,9 @@ Future<String> feldSetzen(
             .replaceAll('&amp;', '&'),
   };
   final namen = eingebunden(html);
-  final hoch = namen.where((n) => ersetzen.contains(n) || !adresse.containsKey(n)).toList();
+  final hoch = namen
+      .where((n) => ersetzen.contains(n) || (!adresse.containsKey(n) && !bleiben.contains(n)))
+      .toList();
   final fehlt = [for (final n in hoch) if (!dateien.containsKey(n)) n];
   if (fehlt.isNotEmpty) {
     throw MoodleFehler('Datei ${fehlt.join(", ")} fehlt unter den geprüften Dateien in Feld $feld; nichts hochgeladen.');
@@ -834,9 +841,7 @@ quelleLesen(String? quelle, {required String kopf}) async {
   final felder = felderIn(quelle);
   formelnPruefen(felder);
   final ordnerName = p.basename(quelle);
-  final text = codeImTextBefunde(felder, ort: (k) => '$ordnerName/$k.html', ordner: ordnerName);
-  if (text.fehler.isNotEmpty) throw MoodleFehler(codeFehlerMeldung(text.fehler));
-  final befunde = [...text.befunde];
+  final befunde = [...codeImTextBefunde(felder, ort: (k) => '$ordnerName/$k.html', ordner: ordnerName)];
   final fehlend = {
     for (final h in felder.values)
       for (final n in eingebunden(h))
@@ -1718,8 +1723,7 @@ Future<Aenderung?> _vorbereiten(
     ort: (k) => '$ordnerName/$k.html',
     ordner: ordnerName,
   );
-  if (text.fehler.isNotEmpty) throw MoodleFehler(codeFehlerMeldung(text.fehler));
-  final codeBefunde = [...text.befunde];
+  final codeBefunde = [...text];
   codeBefunde.addAll(elementeVorbereiten(quelle, lokal, elementKopfFuer(moodle), stand: stand));
   final neu = <String>{}, geaendert = <String>{};
   final dateien = <String, List<int>>{};

@@ -13,6 +13,7 @@ import 'package:moocp/moodle/formular_schreiben.dart';
 import 'package:moocp/moodle/fragen_xml.dart';
 import 'package:moocp/moodle/instanzadresse.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
+import 'package:moocp/moodle/wiki.dart' show wikiRahmenMeldung;
 import 'package:path/path.dart' as p;
 
 import 'hilfen/basispfad.dart';
@@ -127,7 +128,7 @@ void main() {
 
     List<CodeBefund> befunde(Map<String, String> felder,
             {Map<String, String> alt = const {}, Feldart feldart = Feldart.kursinhalt}) =>
-        codeImTextBefunde(felder, alt: alt, feldart: feldart).befunde;
+        codeImTextBefunde(felder, alt: alt, feldart: feldart);
 
     test('neuer Code ist ein Befund, was schon in Moodle stand, darf bleiben', () {
       const alt = '<p>Text</p><script src="https://moodle.schule.example/lib/h5p/js/h5p-resizer.js"></script>';
@@ -138,7 +139,7 @@ void main() {
       expect(neu.single.zeile, contains('<script>neu()'));
       expect(befunde({'page': '<button onclick="los()">Los</button>'}).single.regel, CodeRegel.codeImText);
       expect(befunde({'page': '<iframe sandbox="allow-scripts" srcdoc="x"></iframe>'}).single.regel, CodeRegel.codeImText);
-      expect(codeImTextBefunde({'k': '<script>x()</script>'}, ort: (k) => 'Feld $k').befunde.single.zeile, startsWith('Feld k: '));
+      expect(codeImTextBefunde({'k': '<script>x()</script>'}, ort: (k) => 'Feld $k').single.zeile, startsWith('Feld k: '));
     });
 
     test('Element-Rahmen: nur mit sandbox="allow-scripts"', () {
@@ -181,11 +182,16 @@ void main() {
       expect(befunde({'q': gut}, alt: {'q': gut}, feldart: Feldart.frage), isEmpty);
     });
 
-    test('Wiki: ein Element ist ein harter Fehler, Code im Text ein Befund', () {
+    test('Wiki: jeder Rahmen wird abgewiesen, Code im Text bleibt ein Befund', () {
       const gut = '<iframe sandbox="allow-scripts" src="@@PLUGINFILE@@/wuerfel.html"></iframe>';
-      final r = codeImTextBefunde({'seite': '$gut<script>x()</script>'}, feldart: Feldart.wiki);
-      expect(r.fehler.single, contains('im Wiki nicht möglich'));
-      expect(r.befunde.single.regel, CodeRegel.codeImText);
+      expect(wikiRahmenMeldung('seite.html', '<p>Text</p>'), isNull);
+      final m = wikiRahmenMeldung('seite.html', '<p>a</p>$gut<iframe src="about:blank"></iframe>')!;
+      expect(m, startsWith('Abgebrochen, nichts geschrieben: Rahmen in einer Wikiseite.'));
+      expect(m, contains('seite.html: <iframe sandbox="allow-scripts" src="@@PLUGINFILE@@/wuerfel.html">'));
+      expect(m, contains('about:blank'));
+      expect(m, contains('Moodle entfernt jeden Rahmen'));
+      expect(m, isNot(contains('keine eingebundenen Dateien')));
+      expect(befunde({'seite': '<script>x()</script>'}).single.regel, CodeRegel.codeImText);
     });
 
     test('rahmenRisiken nennt je Recht einen Satz', () {
@@ -229,7 +235,7 @@ void main() {
         expect(befunde(zu, zu), isEmpty);
         expect(befunde(offen, offen, geaendert: const {}), isEmpty);
         expect(befunde('<p>neu</p>$offen', '<p>alt</p>'), isEmpty, reason: 'meldet schon codeImTextBefunde');
-        expect(codeImTextBefunde({'page': '<p>neu</p>$offen'}, alt: {'page': '<p>alt</p>'}).befunde.single.regel, CodeRegel.rahmen);
+        expect(codeImTextBefunde({'page': '<p>neu</p>$offen'}, alt: {'page': '<p>alt</p>'}).single.regel, CodeRegel.rahmen);
       });
 
       test('in einer Frage: geänderte Datei hinter jedem Rahmen ist ein Befund elementInFrage', () {

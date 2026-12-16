@@ -1593,14 +1593,14 @@ class AppAdresse {
         return _fehler(HttpStatus.badRequest, x.meldung);
       }
     }
-    if (code.befunde.isEmpty) {
+    if (code.isEmpty) {
       begruendung = null;
     } else if (begruendung == null) {
       a._protokollzeile(plugin, aufruf.kontext.protokoll, 'Schreiben über eine Zusatzadresse abgewiesen (Code in den Formularfeldern)');
       return _fehler(
         HttpStatus.forbidden,
         'Abgelehnt, nichts gesendet: Code ohne Abschottung in den Formularfeldern.\n'
-        '${codeMeldung(code.befunde)}\n$codeAusnahmeHinweis\n'
+        '${codeMeldung(code)}\n$codeAusnahmeHinweis\n'
         'Eine Codeausnahme fordert ein Plugin mit dem Feld code_ausnahme (Begründung) in dieser Anfrage an.',
       );
     }
@@ -1613,7 +1613,7 @@ class AppAdresse {
             // ohne Weg zur KI also nur der sichere Pfad (E42).
             werkzeug: 'Schreiben über eine Zusatzadresse (POST '
                 '${plugin.hatWegZurKi ? skriptAdresse(uri) : sichererPfadImProtokoll(uri)})',
-            befunde: code.befunde,
+            befunde: code,
             begruendung: begruendung!,
           ),
           abbruch: aufruf.ende,

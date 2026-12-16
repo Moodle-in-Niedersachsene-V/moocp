@@ -636,8 +636,7 @@ class FrageImXml {
       // jedem Versuch in der Sitzung der Lernenden; gezeichnet wird mit STACK.
       // Ob es trotzdem geht, entscheidet die Codeausnahme.
       code.addAll(codeImTextBefunde({'x': text},
-              feldart: Feldart.frage, ort: (_) => '$wer, <${feld.name.local}>')
-          .befunde);
+              feldart: Feldart.frage, ort: (_) => '$wer, <${feld.name.local}>'));
     }
     final fragetext = q.getElement('questiontext')?.getElement('text')?.innerText ?? '';
     if (typ == 'cloze' || typ == 'multianswer') {

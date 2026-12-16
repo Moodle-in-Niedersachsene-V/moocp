@@ -191,12 +191,12 @@ class _Plugin {
 }
 
 /// Art eines gültigen Kontexts an der Adresse der App (Schnittstelle v2).
-/// [aktion] wird in #430 über [aufrufKopf] ergänzt.
+/// Aufruf und Aktion kommen mit [aufrufKopf], die Sitzung mit [sitzungKopf].
 enum KontextArt {
   /// Die KI ruft ein Werkzeug (oder eine Aktion mit `fuerKi`) auf.
   aufruf,
 
-  /// Die Lehrkraft klickt eine Aktion (#430).
+  /// Die Lehrkraft klickt eine Aktion.
   aktion,
 
   /// Das Plugin beginnt die Sitzung selbst (`/v1/sitzung/beginnen`).
@@ -517,7 +517,7 @@ class AppAdresse {
   /// Die angemeldeten Plugins nach Kurzname.
   final _plugins = <String, _Plugin>{};
 
-  /// Die laufenden Aufrufe (und künftig Aktionen, #430) nach Token (`Moocp-Aufruf`).
+  /// Die laufenden Aufrufe und Aktionen nach Token (`Moocp-Aufruf`).
   final _aufrufe = <String, _Aufruf>{};
 
   /// Die laufenden Plugin-Sitzungen nach Token (`Moocp-Sitzung`).
@@ -819,7 +819,7 @@ class AppAdresse {
   }
 
   /// Das Token aus `Moocp-Aufruf` oder `Moocp-Sitzung` und der gültige Kontext
-  /// dieses Plugins (Aufruf, künftig Aktion in #430, oder Plugin-Sitzung).
+  /// dieses Plugins (Aufruf, Aktion oder Plugin-Sitzung).
   ({String? kopf, String? token, _Aufruf? kontext, bool doppelt}) _kontextAus(HttpRequest r, _Plugin plugin) {
     final aToken = r.headers.value(aufrufKopf)?.trim();
     final sToken = r.headers.value(sitzungKopf)?.trim();

@@ -27,7 +27,7 @@ Der Installer ist eine Vorlage für den Installer eines eigenen Plugins; `instal
 example\example-plugin\create_installer.bat
 ```
 
-Das Skript baut das Plugin mit `bauen.ps1` neu nach `build\beispiel`, liest Kurzname, Version und Programm aus `plugin.json` und legt `installer\beispiel_setup_<Version>.exe` an. Unter genau diesem Namen, `<kurzname>_setup_<Version>.exe`, gehört der Installer eines Plugins in jedes Release seiner Update-Quellen; die Version steht nur in `plugin.json`.
+Das Skript baut das Plugin mit `bauen.ps1` neu nach `build\beispiel`, liest Kurzname, Version und Programm aus `plugin.json` und legt `installer\beispiel_setup_<Version>.exe` an. Der Installer ist ein freiwilliger Weg zur Installation und kein Weg für Updates: moocp sucht Updates nur als Archiv. In jedes Release der Update-Quellen gehören deshalb je System `<kurzname>_<system>_<arch>_<version>.zip` und `<kurzname>_<system>_<arch>_<version>.zip.sha256`; das Schema steht in [docs/plugins/schnittstelle-v2.md](../../docs/plugins/schnittstelle-v2.md), Abschnitt „Installation, Katalog und Updates“. Die Version steht nur in `plugin.json`.
 
 Der Installer läuft für den angemeldeten Benutzer ohne Administratorrechte, ohne Parameter und auch bei laufender moocp. Er bricht ab, wenn moocp fehlt (weder `%APPDATA%\moocp` noch `%LOCALAPPDATA%\Programs\moocp\moocp.exe`), leert den Plugin-Ordner `%APPDATA%\moocp\plugins\beispiel` ganz und legt die neuen Dateien hinein; sonst liest und schreibt er nichts im Einstellungsordner von moocp. Läuft das Plugin noch, bittet er, moocp zu schließen, und beendet selbst nichts. Beim nächsten Start fragt moocp nach der Zustimmung zur neuen Version.
 

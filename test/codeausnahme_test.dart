@@ -181,6 +181,40 @@ void main() {
     expect(gesehen, hasLength(2));
   });
 
+  test('gleiche Befunde, gleiche Bindung: eine Frage; andere Bindung: eine zweite', () async {
+    final f = Freigaben(Protokoll());
+    final gesehen = _antworten(f, (_) => true);
+    await Codeausnahme.mit(_begruendung, 'uebertragen', f, (_) async {
+      await codeSchranke(_befunde, _meldung, bindung: 'aaa');
+      await codeSchranke(List.of(_befunde), _meldung, bindung: 'aaa');
+      expect(gesehen, hasLength(1));
+      await codeSchranke(_befunde, _meldung, bindung: 'bbb');
+      expect(gesehen, hasLength(2));
+    });
+  });
+
+  test('Abbruch an der Schranke ist ein CodeGesperrt, auch bei Ablehnung', () async {
+    await expectLater(codeSchranke(_befunde, _meldung), throwsA(isA<CodeGesperrt>()));
+    final f = Freigaben(Protokoll());
+    _antworten(f, (_) => false);
+    await expectLater(
+      Codeausnahme.mit(_begruendung, 'aendern', f, (_) => codeSchranke(_befunde, _meldung)),
+      throwsA(isA<CodeGesperrt>()),
+    );
+  });
+
+  test('sammeln: andere Bindung ist eine neue Frage', () async {
+    final f = Freigaben(Protokoll());
+    final gesehen = _antworten(f, (_) => true);
+    await Codeausnahme.mit(_begruendung, 'aendern', f, (_) async {
+      await Codeausnahme.sammeln(() => codeSchranke(_befunde, _meldung, bindung: 'aaa'));
+      await Codeausnahme.sammeln(() => codeSchranke(_befunde, _meldung, bindung: 'aaa'));
+      expect(gesehen, hasLength(1));
+      await Codeausnahme.sammeln(() => codeSchranke(_befunde, _meldung, bindung: 'bbb'));
+      expect(gesehen, hasLength(2));
+    });
+  });
+
   group('sammeln', () {
     const mehr = [CodeBefund(CodeRegel.dokumentdatei, 'zweiter/x.html: <script>')];
 

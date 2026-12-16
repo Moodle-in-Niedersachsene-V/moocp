@@ -7,6 +7,7 @@ import '../freigabe.dart';
 import '../profil.dart';
 import '../uebertragung_lauf.dart';
 import '../uebertragung_zusammenfassung.dart';
+import 'codeausnahme.dart';
 import 'formular_lesen.dart';
 import 'formular_schreiben.dart';
 import 'kurs.dart';
@@ -292,6 +293,10 @@ Future<String> uebertragen(
           beiVorgang('wiederherstellung_status', id);
         },
       );
+    } on CodeGesperrt catch (e) {
+      // Die Code-Schranke hat vor dem Vorgang abgebrochen: eine Ablehnung, nichts begonnen.
+      if (vid == null) return ZielErgebnis(ZielStand.abgelehnt, text: e.meldung);
+      text = e.meldung;
     } on MoodleFehler catch (e) {
       if (vid == null) {
         return ZielErgebnis(ZielStand.fehlgeschlagen, text: e.meldung);

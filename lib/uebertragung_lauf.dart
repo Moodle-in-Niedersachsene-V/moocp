@@ -624,7 +624,7 @@ String uebertragungsBericht(List<ZielBericht> berichte) {
           'Ein Aktualisieren bestehender Inhalte ist nicht zugesagt.',
     if (anzahl[ZielStand.fehlgeschlagen]! + anzahl[ZielStand.unklar]! > 0) 'Nicht erneut gesendet. Stand je Ziel mit wiederherstellung_status und der Nummer klären.',
     if (anzahl[ZielStand.abgelehnt]! > 0)
-      'Die Lehrkraft hat abgelehnt; die übrigen Ziele wurden nicht begonnen.',
+      'Abgelehnt: Die Lehrkraft hat nicht zugestimmt oder die App hat vor dem Vorgang abgebrochen (Grund je Ziel); die übrigen Ziele wurden nicht begonnen.',
   ];
   return [kopf, ?kartenKopf, ...zeilen, ...hinweise].join('\n');
 }

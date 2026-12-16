@@ -132,6 +132,7 @@ Future<String> wiederherstellen(
 
   // 2. Archiv prüfen, bevor es Moodle erreicht.
   final bytes = await quelle.readAsBytes();
+  final pruefsumme = sha256.convert(bytes).toString();
   // Code am Rahmen vorbei lehnt die Prüfung hier nicht selbst ab: Er geht an die Codeausnahme (E43).
   // Ohne sie bricht codeSchranke mit dem Grund des Archivs ab; mit ihr fragt sie die Lehrkraft (Befunde nur
   // mit Pfad und Art, `sicherung: true`). Beides, bevor etwas gelesen oder geschrieben wird.
@@ -147,6 +148,8 @@ Future<String> wiederherstellen(
       befund.codeBefunde,
       (_) => 'Archiv abgelehnt, nichts hochgeladen: ${archivCodeGrund(befund.code)}',
       sicherung: true,
+      // Die Zustimmung gilt für dieses Archiv: Beim Übertragen liest jedes Ziel es neu von der Platte.
+      bindung: pruefsumme,
     );
   }
 
@@ -154,7 +157,7 @@ Future<String> wiederherstellen(
   // die sich seitdem nicht geändert hat, ist eigen. Alles andere kann Nutzerdaten und Inhalte
   // enthalten, die die Prüfung des Archivs nicht sieht (A1, ADR 0029 Punkt 5): Die Rückfrage
   // kommt auf jeder Stufe der Bestätigungen und braucht ein ausdrückliches Abhaken.
-  final herkunftDatei = await vorgaenge.herkunft(datei, sha256.convert(bytes).toString());
+  final herkunftDatei = await vorgaenge.herkunft(datei, pruefsumme);
   final fremd = herkunftDatei != SicherungsHerkunft.eigen;
 
   // 3. Zielweg und Angaben, bevor Moodle gelesen wird. Keine Rückfrage wird geraten.

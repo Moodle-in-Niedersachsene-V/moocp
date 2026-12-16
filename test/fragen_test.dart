@@ -1,7 +1,9 @@
 // Offline prüfbar: Fragen-XML bauen und prüfen, Export lesen, Test auswerten.
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moocp/codewarnung.dart';
 import 'package:moocp/moodle/frage_ersetzen.dart';
 import 'package:moocp/moodle/fragen_xml.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
@@ -261,6 +263,46 @@ void main() {
       expect(fertig, contains('<file name="zz-punkt.svg" path="/" encoding="base64">'));
       expect(() => fragenXmlPruefen(xml.replaceAll('zz-punkt', 'fehlt'), dateiordner: ordner.path),
           throwsA(predicate((e) => '$e'.contains('fehlt'))));
+    } finally {
+      ordner.deleteSync(recursive: true);
+    }
+  });
+
+  test('SVG mit <script> aus dateien/: kein harter Fehler, sondern Befund dokumentdatei', () {
+    final ordner = Directory.systemTemp.createTempSync('moocp');
+    try {
+      const mitSkript = '<svg xmlns="http://www.w3.org/2000/svg"><title>T</title><desc>D</desc><script>los()</script></svg>';
+      expect(zeichnungPruefen('zz-punkt.svg', mitSkript), '');
+      expect(zeichnungPruefen('Zz.svg', mitSkript), contains('Dateiname'));
+      expect(zeichnungPruefen('zz-punkt.svg', mitSkript.replaceAll('xmlns="http://www.w3.org/2000/svg"', '')),
+          contains('xmlns'));
+      expect(zeichnungPruefen('zz-punkt.svg', mitSkript.replaceAll('<desc>D</desc>', '')), contains('title'));
+      expect(zeichnungPruefen('zz-punkt.svg', mitSkript.replaceAll('<script>', '<image href="https://x.example/a.png"/><script>')),
+          contains('externer Verweis'));
+      File(p.join(ordner.path, 'zz-punkt.svg')).writeAsStringSync(mitSkript);
+      final xml = quizXml([
+        '<question type="description"><name><text>ZZ Bild</text></name><questiontext format="html">'
+            '<text><![CDATA[<p><img src="@@PLUGINFILE@@/zz-punkt.svg" alt="Ein Punkt"></p>]]></text></questiontext></question>'
+      ]);
+      final r = fragenXmlPruefen(xml, dateiordner: ordner.path);
+      expect(r.code.single.regel, CodeRegel.dokumentdatei);
+      expect(r.code.single.zeile, contains('zz-punkt.svg'));
+      // Die Werkzeuge ohne code_ausnahme (stack_xml, coderunner_xml) betten sie über _zeichnungen ein und
+      // brechen an der Schranke ab: derselbe Befund im gebauten XML.
+      final gut = {
+        'name': 'ZZ Summe',
+        'fragetext': '<p>Schreibe summe(a, b).</p>',
+        'typ': 'python3',
+        'musterloesung': 'def summe(a, b):\n    return a + b',
+        'tests': [
+          {'code': 'print(summe(2, 3))', 'erwartet': '5'}
+        ],
+        'zeichnungen': [
+          {'name': 'zz-punkt.svg'}
+        ],
+      };
+      final gebaut = quizXml([coderunnerXml(gut, dateien: {'zz-punkt.svg': utf8.encode(mitSkript)})]);
+      expect(fragenXmlPruefen(gebaut).code.single.regel, CodeRegel.dokumentdatei);
     } finally {
       ordner.deleteSync(recursive: true);
     }

@@ -23,8 +23,9 @@ Zeichnung und lädt sonst nichts hoch:
 - Dateiname nur aus Kleinbuchstaben, Ziffern und Bindestrichen, Endung `.svg`
 - `xmlns="http://www.w3.org/2000/svg"` — ohne zeigt der Browser nichts
 - `<title>` und `<desc>` vorhanden
-- kein `<script>`, kein externer Verweis (Webfonts und fremde Bilder fehlen
-  irgendwann)
+- kein externer Verweis (Webfonts und fremde Bilder fehlen irgendwann)
+
+`<script>` und Ereignisattribute gehören nicht in eine Zeichnung (siehe unten, „Was nicht hineingehört“); die App sperrt sie beim Import wie jede Datei mit Code.
 
 Bei `stack_xml` und `coderunner_xml` genügt `zeichnungen: [{ "name":
 "reihenschaltung.svg" }]` — die Datei liegt in `dateien\` neben der

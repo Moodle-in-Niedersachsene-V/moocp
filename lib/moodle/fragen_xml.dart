@@ -71,6 +71,8 @@ String _dateiElement(String name, List<int> bytes) =>
 
 /// Eine Zeichnung für eine Frage: SVG als Datei im Feld, im Text
 /// `<img src="@@PLUGINFILE@@/name.svg">`. Nicht als eingebetteter `<svg>`-Quelltext.
+/// Code in der Zeichnung (`<script>`, Ereignisattribute) prüft sie nicht: Das ist die Dateiprüfung in
+/// [fragenXmlPruefen] (Befund `dokumentdatei`, E43), dieselbe wie für jede andere Datei mit Code.
 String zeichnungPruefen(String name, String svg) {
   if (!RegExp(r'^[a-z0-9][a-z0-9-]*\.svg$').hasMatch(name)) {
     return '$name: Dateiname nur aus Kleinbuchstaben, Ziffern und Bindestrichen, Endung .svg';
@@ -79,7 +81,6 @@ String zeichnungPruefen(String name, String svg) {
   if (!s.contains('<svg')) return '$name: keine SVG';
   if (!s.contains('xmlns="http://www.w3.org/2000/svg"')) return '$name: xmlns fehlt -- ohne zeigt der Browser nichts';
   if (!s.contains('<title') || !s.contains('<desc')) return '$name: <title> und <desc> sind Pflicht';
-  if (RegExp('<script', caseSensitive: false).hasMatch(s)) return '$name: kein <script> in einer Zeichnung';
   if (RegExp(r'https?://', caseSensitive: false).hasMatch(s.replaceAll(RegExp(r'xmlns(:[a-z]+)?="[^"]*"'), ''))) {
     return '$name: externer Verweis -- Webfonts und fremde Bilder fehlen irgendwann';
   }

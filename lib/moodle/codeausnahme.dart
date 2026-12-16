@@ -16,7 +16,8 @@
 // kein Schreibweg an ihr vorbei und keiner muss sie durchreichen. Gemerkt wird
 // nichts über den Aufruf hinaus. Innerhalb des Aufrufs entscheidet die Lehrkraft
 // über dieselbe Befundliste nur einmal, zustimmend wie ablehnend: Beim
-// Übertragen trägt jedes Ziel dieselbe Sicherung. Ein Stapel mit vielen Ordnern
+// Übertragen trägt jedes Ziel dieselbe Sicherung; die Entscheidung hängt an deren
+// Prüfsumme (`bindung`), ein anderes Archiv fragt neu. Ein Stapel mit vielen Ordnern
 // ([Codeausnahme.sammeln]) bekommt eine Codewarnung für alle Befunde zusammen.
 
 import 'dart:async';
@@ -160,20 +161,20 @@ class Codeausnahme {
     final sammler = _Sammler();
     final r = await runZoned(f, zoneValues: {_sammelSchluessel: sammler});
     if (sammler.befunde.isNotEmpty) {
-      await imAufruf!._pruefen(sammler.befunde, sicherung: sammler.sicherung);
+      await imAufruf!._pruefen(sammler.befunde, sicherung: sammler.sicherung, bindung: sammler.bindung);
     }
     return r;
   }
 
   /// Der Schlüssel einer Befundliste: Regel und Zeile ohne den Ordner davor, damit
   /// derselbe Befund in einem neu gelesenen Ordner (anderer Name) gleich zählt.
-  static String _schluesselVon(List<CodeBefund> b) => ([
-    for (final x in b)
-      '${x.regel.name}\u0000${x.ordner.isNotEmpty && x.zeile.startsWith('${x.ordner}/') ? x.zeile.substring(x.ordner.length + 1) : x.zeile}',
-  ]..sort()).join('\u0001');
+  /// Eine [bindung] (etwa die Prüfsumme der geprüften Sicherung) geht davor in den
+  /// Schlüssel: Dieselben Zeilen in einem anderen Archiv sind eine neue Frage.
+  static String _schluesselVon(List<CodeBefund> b, String bindung) =>
+      '$bindung\u0002${([for (final x in b) '${x.regel.name}\u0000${x.ordner.isNotEmpty && x.zeile.startsWith('${x.ordner}/') ? x.zeile.substring(x.ordner.length + 1) : x.zeile}']..sort()).join('\u0001')}';
 
-  Future<void> _pruefen(List<CodeBefund> befunde, {required bool sicherung}) async {
-    final s = _schluesselVon(befunde);
+  Future<void> _pruefen(List<CodeBefund> befunde, {required bool sicherung, String bindung = ''}) async {
+    final s = _schluesselVon(befunde, bindung);
     var ausgang = _ausgaenge[s];
     if (ausgang == null) {
       ausgang = await codewarnungFragen(
@@ -188,17 +189,29 @@ class Codeausnahme {
       case CodewarnungAusgang.erteilt:
         return;
       case CodewarnungAusgang.abgelehnt:
-        throw MoodleFehler('Abgelehnt: Die Lehrkraft hat die Codeausnahme nicht erteilt ($was). Nichts geschrieben.');
+        throw CodeGesperrt('Abgelehnt: Die Lehrkraft hat die Codeausnahme nicht erteilt ($was). Nichts geschrieben.');
       case CodewarnungAusgang.verfallen:
-        throw MoodleFehler('Ohne Entscheidung: Die Codeausnahme ist nicht erteilt ($was). Nichts geschrieben.');
+        throw CodeGesperrt('Ohne Entscheidung: Die Codeausnahme ist nicht erteilt ($was). Nichts geschrieben.');
     }
   }
 }
 
-/// Die Befunde, die [codeSchranke] innerhalb von [Codeausnahme.sammeln] vormerkt.
+/// Der Abbruch an der Code-Schranke: ohne Codeausnahme im Aufruf, abgelehnt oder
+/// ohne Entscheidung. Es ist eine Ablehnung der App, kein Fehler im Vorgang:
+/// Nichts wurde begonnen (Übertragen führt das Ziel als abgelehnt).
+class CodeGesperrt extends MoodleFehler {
+  CodeGesperrt(super.meldung);
+}
+
+/// Die Befunde, die [codeSchranke] innerhalb von [Codeausnahme.sammeln] vormerkt,
+/// und die Bindungen, unter denen sie standen.
 class _Sammler {
   final befunde = <CodeBefund>[];
   var sicherung = false;
+  final _bindungen = <String>{};
+
+  /// Alle vorgemerkten Bindungen zusammen, geordnet; leer, wenn keine vorkam.
+  String get bindung => (_bindungen.where((b) => b.isNotEmpty).toList()..sort()).join('\u0003');
 }
 
 /// Die Schranke vor jedem Schreibvorgang: Ohne [befunde] geschieht nichts.
@@ -206,21 +219,29 @@ class _Sammler {
 /// angefordert und die Lehrkraft stimmt in der Codewarnung zu. [sicherung]:
 /// Die Befunde stammen aus einer Sicherung und nennen keinen Text. Innerhalb von
 /// [Codeausnahme.sammeln] merkt sie die Befunde mit Codeausnahme nur vor.
+/// [bindung]: woran die Entscheidung hängt (Prüfsumme der geprüften Sicherung);
+/// ein anderes Archiv mit denselben Zeilen fragt neu. Sie erscheint nie in
+/// Dialog, Protokoll oder Meldung.
 ///
 /// Rufen nur Schreibwege, und nur bevor etwas an Moodle geht.
-Future<void> codeSchranke(List<CodeBefund> befunde, String Function(List<CodeBefund>) meldung,
-    {bool sicherung = false}) async {
+Future<void> codeSchranke(
+  List<CodeBefund> befunde,
+  String Function(List<CodeBefund>) meldung, {
+  bool sicherung = false,
+  String bindung = '',
+}) async {
   if (befunde.isEmpty) return;
   final a = Codeausnahme.imAufruf;
   if (a == null) {
     // Den Hinweis nur dort, wo der Parameter da ist (Hülle in werkzeug_aufrufe.dart).
-    throw MoodleFehler(Codeausnahme.wirdAngeboten ? '${meldung(befunde)}\n$codeAusnahmeHinweis' : meldung(befunde));
+    throw CodeGesperrt(Codeausnahme.wirdAngeboten ? '${meldung(befunde)}\n$codeAusnahmeHinweis' : meldung(befunde));
   }
   final sammler = Zone.current[Codeausnahme._sammelSchluessel] as _Sammler?;
   if (sammler != null) {
     sammler.befunde.addAll(befunde);
     sammler.sicherung = sammler.sicherung || sicherung;
+    sammler._bindungen.add(bindung);
     return;
   }
-  await a._pruefen(befunde, sicherung: sicherung);
+  await a._pruefen(befunde, sicherung: sicherung, bindung: bindung);
 }

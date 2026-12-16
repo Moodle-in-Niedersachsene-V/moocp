@@ -105,7 +105,7 @@ Wo diese Datei nichts anderes sagt, gilt die Beschreibung in der README, Teil 4,
 | `/v1/zustand` | keiner nötig | ja | **neu:** Zustand des Plugins für die Lehrkraft |
 | `/v1/protokoll` | freiwillig | **nein** | Zeile ins Protokoll |
 | `/v1/arbeitsordner` | ja | **nein** | Unterordner `plugin-<Kurzname>` im Arbeitsordner |
-| `/v1/werkzeug` | ja | ja | eingebautes Werkzeug aufrufen |
+| `/v1/werkzeug` | ja | ja | eingebautes Werkzeug aufrufen; ohne Weg zur KI fragt jedes Werkzeug, das nicht nur liest, die Lehrkraft vorher auf jeder Stufe |
 | `/v1/dialog/auswahl`, `/eingabe`, `/pfad`, `/hinweis` | ja | ja | Dialog eines Plugins |
 | `/v1/freigabe` | ja | ja | um eine Freigabe bitten |
 | `/v1/moodle/lesen`, `/datei` | ja | ja | Lesen im lesenden Teil der Positivliste |

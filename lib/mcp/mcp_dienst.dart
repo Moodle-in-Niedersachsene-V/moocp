@@ -467,13 +467,13 @@ class McpDienst implements AufrufKontext {
     Map<String, dynamic> args, {
     required Future<void> abbruch,
     required String aufrufer,
-    bool ohneInhalteImProtokoll = false,
+    bool ohneWegZurKi = false,
   }) => _eingebautAufrufen(
     name,
     args,
     abbruch: abbruch,
     aufrufer: aufrufer,
-    ohneInhalteImProtokoll: ohneInhalteImProtokoll,
+    ohneWegZurKi: ohneWegZurKi,
   );
 
   /// [aussen] ist der Zähler des Werkzeugaufrufs des Plugins
@@ -485,7 +485,7 @@ class McpDienst implements AufrufKontext {
     required Future<void> abbruch,
     required String aufrufer,
     AufrufZaehler? aussen,
-    bool ohneInhalteImProtokoll = false,
+    bool ohneWegZurKi = false,
   }) async {
     final server = _erzeugen(protokollieren: false, mitQuellen: false);
     final ergebnis = _aufrufe.direktAufrufen(
@@ -495,7 +495,7 @@ class McpDienst implements AufrufKontext {
       abbruch: abbruch,
       aufrufer: aufrufer,
       aussen: aussen,
-      ohneInhalteImProtokoll: ohneInhalteImProtokoll,
+      ohneWegZurKi: ohneWegZurKi,
     );
     if (ergebnis == null) {
       final n = name.length > 60 ? '${name.substring(0, 59)}…' : name;
@@ -958,14 +958,14 @@ class _KontextImAufruf implements AufrufKontext {
     Map<String, dynamic> args, {
     required Future<void> abbruch,
     required String aufrufer,
-    bool ohneInhalteImProtokoll = false,
+    bool ohneWegZurKi = false,
   }) => _dienst._eingebautAufrufen(
     name,
     args,
     abbruch: abbruch,
     aufrufer: aufrufer,
     aussen: _zaehler,
-    ohneInhalteImProtokoll: ohneInhalteImProtokoll,
+    ohneWegZurKi: ohneWegZurKi,
   );
 
   @override

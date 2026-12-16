@@ -2499,7 +2499,7 @@ class AppAdresse {
       args,
       abbruch: aufruf.ende,
       aufrufer: plugin.aufrufer,
-      ohneInhalteImProtokoll: !plugin.hatWegZurKi,
+      ohneWegZurKi: !plugin.hatWegZurKi,
     );
     final uhr = aufruf.uhr;
     try {

@@ -32,6 +32,7 @@ import 'package:moocp/plugin/skills.dart';
 import 'package:moocp/plugin/verbindung.dart';
 import 'package:moocp/profil.dart';
 import 'package:moocp/protokoll.dart';
+import 'package:moocp/testschalter.dart';
 import 'package:path/path.dart' as p;
 
 import 'hilfen/beispiel_plugin.dart';
@@ -64,7 +65,7 @@ class _TestKontext implements AufrufKontext {
     Map<String, dynamic> args, {
     required Future<void> abbruch,
     required String aufrufer,
-    bool ohneInhalteImProtokoll = false,
+    bool ohneWegZurKi = false,
   }) async => (text: 'Antwort von $name', fehlgeschlagen: false);
 
   @override
@@ -108,7 +109,7 @@ class _WerkzeugTestKontext extends _TestKontext {
     Map<String, dynamic> args, {
     required Future<void> abbruch,
     required String aufrufer,
-    bool ohneInhalteImProtokoll = false,
+    bool ohneWegZurKi = false,
   }) async {
     final r = await _aufrufe.direktAufrufen(
       _server,
@@ -116,7 +117,7 @@ class _WerkzeugTestKontext extends _TestKontext {
       args,
       abbruch: abbruch,
       aufrufer: aufrufer,
-      ohneInhalteImProtokoll: ohneInhalteImProtokoll,
+      ohneWegZurKi: ohneWegZurKi,
     )!;
     return (
       text: [for (final c in r.content) if (c is TextContent) c.text].join('\n'),
@@ -617,6 +618,120 @@ void main() {
       for (final verboten in ['Lieschen', 'Erika Mustermann', 'Max Mustermann', 'Otto Normal', 'Ergebniszeile', 'Fehlermeldung']) {
         expect(gesamt, isNot(contains(verboten)), reason: 'Darf nicht im Protokoll stehen: $verboten');
       }
+    });
+
+    group('/v1/werkzeug: schreibende Werkzeuge', () {
+      late Freigaben freigaben;
+      late List<String> gelaufen;
+      late List<FreigabeAnfrage> gefragt;
+      late AppAdresse wApp;
+      late bool antwort;
+
+      setUp(() async {
+        gelaufen = [];
+        gefragt = [];
+        antwort = true;
+        freigaben = Freigaben(profilProtokoll, stufe: Bestaetigungen.keine);
+        freigaben.addListener(() {
+          final a = freigaben.aktuell;
+          if (a == null || gefragt.contains(a)) return;
+          gefragt.add(a);
+          final ja = antwort;
+          Future.microtask(() => freigaben.entscheiden(ja));
+        });
+        final aufrufe = WerkzeugAufrufe(
+          profilProtokoll,
+          freigaben,
+          // Wie im Testbetrieb: Das Werkzeug läuft in der Zone, die automatisch freigibt.
+          ausfuehren: (_, _, f) => freigaben.imTest(f, pruefen: () async => true),
+        );
+        final server = McpServer(const Implementation(name: 'test', version: '1'));
+        for (final (name, nurLesen) in [('probe_lesen', true), ('probe_schreiben', false)]) {
+          aufrufe.registrieren(
+            server,
+            name,
+            titel: name,
+            beschreibung: 'Test',
+            parameter: {'notiz': JsonSchema.string()},
+            nurLesen: nurLesen,
+            ausfuehren: (a) async {
+              gelaufen.add(name);
+              return 'ok';
+            },
+          );
+        }
+        final wKontext = _WerkzeugTestKontext(profilProtokoll, kontext.arbeitsordner, moodle, aufrufe, server);
+        wApp = await AppAdresse.starten(
+          Protokoll(),
+          profile: () => [PluginProfil(profil: profil, kontext: wKontext, aktiv: (_) => true)],
+        );
+        addTearDown(wApp.beenden);
+        wApp.pluginAnmelden('ohneki', 'Ohne-KI-Plugin', _ohneKiSchluessel, hatWegZurKi: false);
+        wApp.pluginAnmelden('beispiel', 'Beispiel', beispielSchluessel, hatWegZurKi: true);
+      });
+
+      Future<Map<String, dynamic>> rufen(String name, {String schluessel = _ohneKiSchluessel}) async {
+        final s = await anAdresse(wApp.adresse, pfadSitzungBeginnen, {'profil': 'moodle'}, schluessel: schluessel);
+        final r = await anAdresse(
+          wApp.adresse,
+          pfadWerkzeug,
+          {
+            'name': name,
+            'argumente': {'notiz': 'Seite mit Inhalt'},
+          },
+          sitzung: s.json['token'] as String,
+          schluessel: schluessel,
+        );
+        expect(r.status, HttpStatus.ok);
+        return r.json.cast<String, dynamic>();
+      }
+
+      for (final stufe in Bestaetigungen.values) {
+        test('ohne Weg zur KI wird auf Stufe „${stufe.text}“ vorher gefragt', () async {
+          freigaben.stufe = stufe;
+          final r = await rufen('probe_schreiben');
+          expect(r['fehlgeschlagen'], isFalse);
+          expect(gelaufen, ['probe_schreiben']);
+          final a = gefragt.single;
+          expect(a.ab, Bestaetigungen.keine);
+          expect(a.aufrufer, 'Plugin „Ohne-KI-Plugin“');
+          expect(a.punkte.join('\n'), allOf(contains('probe_schreiben'), contains('Seite mit Inhalt')));
+          expect(profilProtokoll.eintraege.map((e) => e.text).join('\n'), isNot(contains('Seite mit Inhalt')));
+        });
+      }
+
+      test('abgelehnt: Das Werkzeug läuft nicht', () async {
+        antwort = false;
+        final r = await rufen('probe_schreiben');
+        expect(r['fehlgeschlagen'], isTrue);
+        expect(r['text'], contains('nicht freigegeben'));
+        expect(gelaufen, isEmpty);
+      });
+
+      test('im Testbetrieb gibt es keine automatische Freigabe', () async {
+        expect(testbetriebAktiv, isTrue, reason: 'sonst prüft dieser Test nichts');
+        antwort = false;
+        // Auch wenn weiter außen die Zone des Testbetriebs offen ist.
+        final r = await freigaben.imTest(() => rufen('probe_schreiben'), pruefen: () async => true);
+        expect(r['fehlgeschlagen'], isTrue);
+        expect(gefragt, hasLength(1));
+        expect(freigaben.testfreigaben, 0);
+        expect(gelaufen, isEmpty);
+      });
+
+      test('lesende Werkzeuge fragen nicht', () async {
+        final r = await rufen('probe_lesen');
+        expect(r['fehlgeschlagen'], isFalse);
+        expect(gefragt, isEmpty);
+        expect(gelaufen, ['probe_lesen']);
+      });
+
+      test('Plugin mit Weg zur KI: keine zusätzliche Frage', () async {
+        final r = await rufen('probe_schreiben', schluessel: beispielSchluessel);
+        expect(r['fehlgeschlagen'], isFalse);
+        expect(gefragt, isEmpty);
+        expect(gelaufen, ['probe_schreiben']);
+      });
     });
   });
 

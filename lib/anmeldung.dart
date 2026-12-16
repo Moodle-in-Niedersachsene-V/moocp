@@ -212,7 +212,8 @@ Future<String?> aufSsoWechseln(
 /// [versuchLaeuft], damit ein Profilwechsel nur auf ihn wartet. Lehnt Moodle
 /// ab, erfährt es [abgelehnt] mit dem Passwort, auch wenn das Verwerfen im
 /// Speicher scheitert; endet der Versuch ohne klaren Ausgang (weder angemeldet
-/// noch abgelehnt noch „nicht erreichbar“), erfährt es [unklar]. Verworfen wird nur, solange noch genau das abgelehnte
+/// noch abgelehnt noch „nicht erreichbar“), erfährt es [unklar]. Lässt sich
+/// ein abgelehntes Passwort nicht verwerfen, erfährt es [discardFailed] (#423). Verworfen wird nur, solange noch genau das abgelehnte
 /// Paar gespeichert ist (Anmeldedaten.passwortVerwerfenWennGleich); hat die
 /// Lehrkraft inzwischen neue Anmeldedaten gespeichert, bleiben sie.
 Future<void> weitereProfileAnmelden(
@@ -225,6 +226,7 @@ Future<void> weitereProfileAnmelden(
   void Function(Instanz instanz, Future<void> versuch)? versuchLaeuft,
   void Function(Instanz instanz, String passwort)? abgelehnt,
   void Function(Instanz instanz, String passwort)? unklar,
+  void Function(Instanz instanz, Object error)? discardFailed,
 }) async {
   laden ??= (p) => Anmeldedaten.laden(kennung: p.kennung, adresse: p.adresse);
   anmelden ??= (i, adresse, benutzer, passwort, instanzadresse) =>
@@ -267,6 +269,7 @@ Future<void> weitereProfileAnmelden(
       passwortVerwerfen: passwortVerwerfen,
       abgelehnt: abgelehnt,
       unklar: unklar,
+      discardFailed: discardFailed,
     );
     versuchLaeuft?.call(instanz, versuch);
     await versuch;
@@ -282,6 +285,7 @@ Future<void> _startversuch(
   required Future<void> Function(Profil profil)? passwortVerwerfen,
   void Function(Instanz instanz, String passwort)? abgelehnt,
   void Function(Instanz instanz, String passwort)? unklar,
+  void Function(Instanz instanz, Object error)? discardFailed,
 }) async {
   final profil = instanz.dienst.profil;
   final protokoll = instanz.dienst.protokoll;
@@ -315,6 +319,8 @@ Future<void> _startversuch(
         Art.fehler,
         'Gespeichertes Passwort nicht verworfen: Speicher nicht erreichbar (${e.runtimeType})',
       );
+      // The window shows it when the profile is chosen (#423).
+      discardFailed?.call(instanz, e);
     }
   } catch (e) {
     unklar?.call(instanz, d.passwort!);

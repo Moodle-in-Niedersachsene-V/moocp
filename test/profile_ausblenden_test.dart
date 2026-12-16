@@ -757,6 +757,136 @@ void main() {
     });
   });
 
+  group('A rejected password that cannot be deleted does not go out again after a restart (#423)', () {
+    const stored = {
+      'anmeldung.merken': true,
+      'anmeldung.instanzbenutzer': 'e.mustermann',
+      'anmeldung.instanzadresse': 'https://moodle.schule.example',
+    };
+
+    void storeLoginData() {
+      // ignore: invalid_use_of_visible_for_testing_member
+      SharedPreferences.setMockInitialValues(stored);
+      FlutterSecureStoragePlatform.instance = _SpeicherOhneLoeschen({'anmeldung.passwort': 'altes-passwort'});
+    }
+
+    testWidgets('rejected at start, the keyring does not delete: the next start sends nothing and asks for the password',
+        (tester) async {
+      storeLoginData();
+      final a = await starten(tester, [standard], ablehnen: [true]);
+      expect((a.instanzen[0].moodle as _Zugang).versuche, 1);
+      expect(find.textContaining('Das gespeicherte Passwort ist verworfen'), findsOneWidget);
+
+      // Restart with the same storage.
+      await tester.pumpWidget(const SizedBox());
+      final b = await starten(tester, [standard], ablehnen: [true]);
+
+      expect((b.instanzen[0].moodle as _Zugang).versuche, 0, reason: 'no second failed attempt');
+      expect(find.text(Anmeldedaten.missingPasswordText), findsOneWidget);
+      expect(tester.widget<TextField>(find.widgetWithText(TextField, 'Benutzername')).controller!.text, 'e.mustermann');
+      expect(tester.widget<TextField>(find.widgetWithText(TextField, 'Passwort')).controller!.text, isEmpty);
+    });
+
+    testWidgets('neither the instance address nor the password can be removed: the window says so', (tester) async {
+      storeLoginData();
+      SharedPreferencesStorePlatform.instance = _BindingNotRemoved({
+        for (final e in stored.entries) 'flutter.${e.key}': e.value,
+      });
+      await starten(tester, [standard], ablehnen: [true]);
+
+      expect(find.textContaining('Das abgelehnte Passwort ließ sich nicht verwerfen'), findsOneWidget);
+      expect(find.textContaining('Das gespeicherte Passwort ist verworfen'), findsNothing);
+    });
+
+    testWidgets('background profile, nothing can be removed: choosing it shows the warning', (tester) async {
+      const k2 = {
+        'anmeldung.merken.k2': true,
+        'anmeldung.instanzbenutzer.k2': 'e.mustermann',
+        'anmeldung.instanzadresse.k2': 'https://moodle-test.schule.example',
+      };
+      // ignore: invalid_use_of_visible_for_testing_member
+      SharedPreferences.setMockInitialValues(k2);
+      SharedPreferencesStorePlatform.instance = _BindingNotRemoved(
+        {for (final e in k2.entries) 'flutter.${e.key}': e.value},
+        binding: 'flutter.anmeldung.instanzadresse.k2',
+      );
+      FlutterSecureStoragePlatform.instance = _SpeicherOhneLoeschen({'anmeldung.passwort.k2': 'altes-passwort'});
+      final a = await starten(tester, [standard, test], ablehnen: [false, true]);
+      expect((a.instanzen[1].moodle as _Zugang).versuche, 1);
+      expect(find.textContaining('ließ sich nicht verwerfen'), findsNothing, reason: 'the visible profile is not affected');
+
+      await tester.tap(find.byType(DropdownButtonFormField<int>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Moodle Test (moodle-test)').last);
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Das abgelehnte Passwort ließ sich nicht verwerfen'), findsOneWidget);
+    });
+
+    testWidgets('silent re-login of the visible profile rejected, nothing can be removed: the window says so',
+        (tester) async {
+      storeLoginData();
+      SharedPreferencesStorePlatform.instance = _BindingNotRemoved({
+        for (final e in stored.entries) 'flutter.${e.key}': e.value,
+      });
+      // Moodle not reachable at start: nothing is sent or discarded there.
+      final a = await starten(tester, [standard], unerreichbar: true);
+      expect(find.textContaining('ließ sich nicht verwerfen'), findsNothing);
+
+      await a.instanzen[0].moodle.neuanmeldungAbgelehnt!('e.mustermann', 'altes-passwort', 'https://moodle.schule.example');
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Das abgelehnte Passwort ließ sich nicht verwerfen'), findsOneWidget);
+    });
+
+    testWidgets('after the warning, unticking works: the warning goes and the window says the password stays home',
+        (tester) async {
+      storeLoginData();
+      SharedPreferencesStorePlatform.instance = _BindingNotRemoved({
+        for (final e in stored.entries) 'flutter.${e.key}': e.value,
+      });
+      await starten(tester, [standard, test], ablehnen: [true, false]);
+      expect(find.textContaining('Das abgelehnte Passwort ließ sich nicht verwerfen'), findsOneWidget);
+
+      // The storage works again; the teacher removes the checkbox as asked.
+      SharedPreferencesStorePlatform.instance = InMemorySharedPreferencesStore.withData({
+        for (final e in stored.entries) 'flutter.${e.key}': e.value,
+      });
+      FlutterSecureStoragePlatform.instance = TestFlutterSecureStoragePlatform({'anmeldung.passwort': 'altes-passwort'});
+      await tester.tap(find.descendant(
+          of: find.widgetWithText(InkWell, 'Anmeldedaten speichern'), matching: find.byType(Checkbox)));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('ließ sich nicht verwerfen'), findsNothing);
+      expect(find.text('Haken entfernt: Das abgelehnte Passwort geht nicht mehr an Moodle.'), findsOneWidget);
+    });
+
+    testWidgets('after the warning, a login with a new password whose saving fails keeps the warning', (tester) async {
+      storeLoginData();
+      SharedPreferencesStorePlatform.instance = _BindingNotRemoved({
+        for (final e in stored.entries) 'flutter.${e.key}': e.value,
+      });
+      final a = await starten(tester, [standard, test], zugaenge: {0: (ansicht) => _RejectFirst(ansicht)});
+      expect(find.textContaining('Das abgelehnte Passwort ließ sich nicht verwerfen'), findsOneWidget);
+
+      await tester.enterText(find.widgetWithText(TextField, 'Passwort'), 'neues-passwort');
+      await tester.tap(find.widgetWithText(FilledButton, 'Anmelden'));
+      await tester.pumpAndSettle();
+      expect((a.instanzen[0].moodle as _Zugang).versuche, 2);
+      expect(find.textContaining('Die Anmeldedaten konnten nicht gespeichert werden'), findsOneWidget);
+      expect(find.textContaining('Das abgelehnte Passwort ließ sich nicht verwerfen'), findsOneWidget);
+
+      // Also when the profile is shown again.
+      for (final eintrag in ['Moodle Test (moodle-test)', 'Moodle (moodle)']) {
+        await tester.tap(find.byType(DropdownButtonFormField<int>));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(eintrag).last);
+        await tester.pumpAndSettle();
+      }
+      expect(find.textContaining('Das abgelehnte Passwort ließ sich nicht verwerfen'), findsOneWidget);
+    });
+  });
+
   group('Gespeicherte Passwörter: Profilwechsel während der Start-Anmeldung, „nicht erreichbar“, Neuanmeldung (#284)', () {
     const sicher = FlutterSecureStorage();
 
@@ -2273,4 +2403,31 @@ class _SlowRememberFlag extends InMemorySharedPreferencesStore {
     if (key == 'flutter.anmeldung.merken' && g != null) await g.future;
     return super.setValue(valueType, key, value);
   }
+}
+
+/// Rejects the first attempt (the stored password at start), accepts the
+/// following ones (#423).
+class _RejectFirst extends _Zugang {
+  _RejectFirst(super.protokoll);
+
+  @override
+  Future<void> anmelden(String adresse, String benutzer, String passwort, {String? erwarteteInstanzadresse}) async {
+    if (versuche == 0) {
+      versuche++;
+      gesendet.add('$adresse|$passwort');
+      erwartet.add(erwarteteInstanzadresse);
+      throw MoodleAnmeldungAbgelehnt('Anmeldung fehlgeschlagen. Benutzername oder Passwort prüfen.');
+    }
+    return super.anmelden(adresse, benutzer, passwort, erwarteteInstanzadresse: erwarteteInstanzadresse);
+  }
+}
+
+/// Settings that never remove the stored instance address (#423).
+class _BindingNotRemoved extends InMemorySharedPreferencesStore {
+  _BindingNotRemoved(super.data, {this.binding = 'flutter.anmeldung.instanzadresse'}) : super.withData();
+
+  final String binding;
+
+  @override
+  Future<bool> remove(String key) async => key == binding ? false : super.remove(key);
 }

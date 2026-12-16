@@ -87,6 +87,7 @@ import '../moodle/wiederherstellung_regeln.dart' show archivGrenzeStandard;
 import '../plattform/privater_ordner.dart' show PrivaterOrdnerFehler;
 import '../profil.dart';
 import '../protokoll.dart';
+import 'ablage.dart';
 import 'beschreibung.dart' show Zusatzadresse, ZugriffsArt;
 import 'dialoge.dart';
 import 'downloads.dart';
@@ -129,6 +130,12 @@ const pfadZusatzLesen = '/v1/moodle/zusatz/lesen';
 const pfadZusatzDatei = '/v1/moodle/zusatz/datei';
 const pfadNamen = '/v1/namen';
 const pfadPfade = '/v1/pfade';
+const pfadDatenordner = '/v1/datenordner';
+const pfadEinstellungenSetzen = '/v1/einstellungen/setzen';
+const pfadEinstellungenLesen = '/v1/einstellungen/lesen';
+const pfadGeheimnisSetzen = '/v1/geheimnis/setzen';
+const pfadGeheimnisLesen = '/v1/geheimnis/lesen';
+const pfadGeheimnisLoeschen = '/v1/geheimnis/loeschen';
 const pfadZustand = '/v1/zustand';
 
 /// Höchstens so viele Namen nimmt /v1/namen in einer Anfrage: genug für alle
@@ -365,6 +372,7 @@ class AppAdresse {
     this._dialoge,
     this.pruefung,
     this._downloads,
+    this._ablage,
     this._profileQuelle,
     this._jetzt,
     this.zustaende,
@@ -383,6 +391,7 @@ class AppAdresse {
   /// die ganze App (laufende_plugins.dart); ohne Angabe eine eigene.
   /// [downloads] ist der Ordner für Downloads über Zusatzadressen; sein Pfad
   /// kommt in die Datenschutzprüfung. Ohne ihn gibt es keinen solchen Download.
+  /// [ablage] stellt Datenordner, Einstellungen und Geheimnisse bereit (E42).
   /// [profile] liefert die Instanzprofile für `/v1/profile` und Plugin-Sitzungen.
   /// [jetzt] liefert die aktuelle Uhrzeit (einstellbar für Tests).
   /// [zustaende] hält die gemeldeten Zustände der Plugins (zustand.dart); ohne
@@ -393,6 +402,7 @@ class AppAdresse {
     PluginDialoge? dialoge,
     Datenschutzpruefung? pruefung,
     PluginDownloads? downloads,
+    PluginAblage? ablage,
     Iterable<PluginProfil> Function()? profile,
     DateTime Function()? jetzt,
     PluginZustaende? zustaende,
@@ -400,6 +410,9 @@ class AppAdresse {
     final s = pruefung ?? Datenschutzpruefung();
     for (final f in downloads?.pfadformen ?? const <String>{}) {
       s.pfadSperren(f);
+    }
+    for (final f in ablage?.pfadformen ?? const <String>{}) {
+      s.pfadSperren(f, herkunft: Herkunft.datenOrdner);
     }
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final a = AppAdresse._(
@@ -409,6 +422,7 @@ class AppAdresse {
       dialoge,
       s,
       downloads,
+      ablage,
       profile,
       jetzt ?? DateTime.now,
       zustaende ?? PluginZustaende(),
@@ -423,6 +437,7 @@ class AppAdresse {
   final int anfrageHoechstens;
   final PluginDialoge? _dialoge;
   final PluginDownloads? _downloads;
+  final PluginAblage? _ablage;
   final Iterable<PluginProfil> Function()? _profileQuelle;
   final DateTime Function() _jetzt;
 
@@ -845,6 +860,12 @@ class AppAdresse {
     pfadZusatzDatei: const _Funktion(mitAufruf: true, ausfuehren: _zusatzDatei),
     pfadNamen: const _Funktion(mitAufruf: true, ausfuehren: _namenSperren),
     pfadPfade: const _Funktion(mitAufruf: true, ausfuehren: _pfadeSperren),
+    pfadDatenordner: _Funktion(mitAufruf: false, ausfuehren: (a, pl, _, _) => ablageDatenordner(a._ablage, a.pruefung, pl.kurzname)),
+    pfadEinstellungenSetzen: _Funktion(mitAufruf: false, ausfuehren: (a, pl, _, d) => ablageEinstellungenSetzen(a._ablage, pl.kurzname, d)),
+    pfadEinstellungenLesen: _Funktion(mitAufruf: false, ausfuehren: (a, pl, _, d) => ablageEinstellungenLesen(a._ablage, pl.kurzname, d)),
+    pfadGeheimnisSetzen: _Funktion(mitAufruf: false, ausfuehren: (a, pl, _, d) => ablageGeheimnisSetzen(a._ablage, pl.kurzname, d)),
+    pfadGeheimnisLesen: _Funktion(mitAufruf: false, ausfuehren: (a, pl, _, d) => ablageGeheimnisLesen(a._ablage, pl.kurzname, d)),
+    pfadGeheimnisLoeschen: _Funktion(mitAufruf: false, ausfuehren: (a, pl, _, d) => ablageGeheimnisLoeschen(a._ablage, pl.kurzname, d)),
     pfadZustand: const _Funktion(mitAufruf: false, ausfuehren: _zustandMelden),
   };
 
@@ -2149,7 +2170,9 @@ class AppAdresse {
     Map<String, Object?> daten,
   ) async {
     final text = daten['text'];
-    final zeile = text is String ? einzeilig(text, protokollzeileHoechstens) : '';
+    final roh = text is String ? text : '';
+    final bereinigt = a._ablage?.geheimnisseEntfernen(plugin.kurzname, roh) ?? roh;
+    final zeile = einzeilig(bereinigt, protokollzeileHoechstens);
     if (zeile.isEmpty) return _fehler(HttpStatus.badRequest, 'text fehlt: eine Zeile Text für das Protokoll.');
     final ziel = aufruf?.kontext.protokoll ?? a._protokoll;
     // Geprüft wird die Zeile, wie sie kam, nicht nur, was nach dem Kürzen
@@ -2157,7 +2180,7 @@ class AppAdresse {
     // (weder Länge noch Anfang), ohne Rückfrage; für das Plugin ist die Zeile
     // geschrieben.
     if (aufruf != null) a._lehrkraftSperren(plugin.kurzname, aufruf);
-    final t = a.pruefung.trifft(plugin.kurzname, [text as String]);
+    final t = a.pruefung.trifft(plugin.kurzname, [bereinigt]);
     if (t.name || t.pfad) {
       a._protokollzeile(plugin, ziel, t.name ? protokollPlatzhalterName : protokollPlatzhalterPfad);
       return (status: HttpStatus.ok, json: <String, Object?>{});

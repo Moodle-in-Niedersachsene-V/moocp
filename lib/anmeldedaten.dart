@@ -424,6 +424,12 @@ class Anmeldedaten {
   /// derselbe Benutzername, dasselbe Passwort, dieselbe Instanzadresse. Hat die
   /// Lehrkraft inzwischen neue Anmeldedaten gespeichert, bleiben sie. Liefert,
   /// ob verworfen wurde.
+  ///
+  /// The stored instance address goes first, then the password (#423):
+  /// without the address, [laden] never reads the password again, so a
+  /// deletion that fails (locked keyring) cannot send it again after a
+  /// restart. true means: the rejected password is not used again. Throws
+  /// only if neither the address nor the password could be removed.
   static Future<bool> passwortVerwerfenWennGleich({
     String kennung = Profil.standardKennung,
     String? adresse,
@@ -443,8 +449,25 @@ class Anmeldedaten {
         if (abgelehnt == null || gespeichert == null || Instanzadresse.ausEingabe(gespeichert)?.anzeige != abgelehnt) {
           return false;
         }
-        if (await _zugriff<String?>(() => _sicher.read(key: _schluessel(_passwort, kennung))) != passwort) return false;
-        await _zugriff(() => _sicher.delete(key: _schluessel(_passwort, kennung)), fehltIstEgal: true);
+        // Compare, so that a newer password saved in the meantime stays. If
+        // the secure storage cannot be read (locked keyring), the rejected
+        // password may still be stored: invalidate anyway (#423).
+        try {
+          if (await _zugriff<String?>(() => _sicher.read(key: _schluessel(_passwort, kennung))) != passwort) return false;
+        } catch (_) {}
+        Object? bindingError;
+        try {
+          await _geschriebenMitWiederholung(() => prefs.remove(_schluessel(_instanzadresse, kennung)));
+        } catch (e) {
+          bindingError = e;
+        }
+        try {
+          await _zugriff(() => _sicher.delete(key: _schluessel(_passwort, kennung)), fehltIstEgal: true);
+        } catch (_) {
+          // Without the address the password is never read again; the next
+          // saving overwrites it, unticking deletes it.
+          if (bindingError != null) rethrow;
+        }
         return true;
       });
 }

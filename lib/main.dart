@@ -54,6 +54,7 @@ import 'plugin/dialoge.dart';
 import 'plugin/downloads.dart';
 import 'plugin/entscheidung.dart';
 import 'plugin/entwicklung.dart';
+import 'plugin/ablage.dart';
 import 'plugin/laufende_plugins.dart';
 import 'plugin/plugin_update.dart';
 import 'plugin/skills.dart';
@@ -201,6 +202,7 @@ Future<void> main(List<String> argumente) async {
     protokoll,
     dialoge: PluginDialoge(),
     downloads: downloads,
+    ablage: PluginAblage.standard(),
   );
   final appVersion = await appVersionFuerMcp();
   final instanzen = [
@@ -1035,13 +1037,24 @@ class _HauptseiteState extends State<Hauptseite> {
       );
     }
     final plugins = _plugins;
-    if (plugins == null || !mounted) return;
-    await pluginSchritt(
-      context,
-      plugins: plugins,
-      profile: _alleProfile,
-      ohneKurzname: _entwicklung?.kurzname,
-    );
+    if (plugins != null && mounted) {
+      await pluginSchritt(
+        context,
+        plugins: plugins,
+        profile: _alleProfile,
+        ohneKurzname: _entwicklung?.kurzname,
+      );
+    }
+    final ablage = widget.laufendePlugins?.ablage;
+    final vorhandene = vorhandeneKurznamenFuerAblage(plugins, entwicklungKurzname: _entwicklung?.kurzname);
+    if (ablage != null && vorhandene != null && mounted) {
+      await verwaisteAblagenSchritt(
+        context,
+        ablage: ablage,
+        vorhandene: vorhandene,
+        protokoll: widget.protokoll,
+      );
+    }
   }
 
   /// Legt die Werkzeugliste der Profile für die Brücke neu ab, nachdem sich
@@ -1143,6 +1156,8 @@ class _HauptseiteState extends State<Hauptseite> {
         plugins: plugins,
         profile: _alleProfile,
         laufende: widget.laufendePlugins,
+        ablage: widget.laufendePlugins?.ablage,
+        protokoll: widget.protokoll,
         imBrowserOeffnen: imBrowserOeffnen,
       ),
     );

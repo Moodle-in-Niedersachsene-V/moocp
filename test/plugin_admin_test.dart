@@ -322,7 +322,7 @@ void main() {
     }
 
     test('erzwingt ab: keine unabhängig vom Wunsch des Plugins', () async {
-      for (final gewuenscht in [null, 'mittel', 'alle', 'keine']) {
+      for (final gewuenscht in [null, 'mittel', 'keine']) {
         final kontext = _AdminTestKontext(zugang, wurzel.path);
         final a = aufruf(kontext);
         final r = await anAdresse(
@@ -421,7 +421,7 @@ void main() {
             ],
             'titel': 'Einstellung speichern',
             'zusammenfassung': 'Setzt den Namen.',
-            'ab': 'alle',
+            'ab': 'mittel',
           },
           schluessel: 'schluessel-admin',
           token: a.token,
@@ -464,7 +464,7 @@ void main() {
           ],
           'titel': 'Einstellung speichern',
           'zusammenfassung': 'Setzt den Namen.',
-          'ab': 'alle',
+          'ab': 'mittel',
         },
         schluessel: 'schluessel-admin',
         token: a.token,

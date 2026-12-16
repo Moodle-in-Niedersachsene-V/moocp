@@ -14,9 +14,9 @@
 //     erscheint er, wann immer die Suche eines findet.
 //  2. Sonst wird nach einem Update des Plugins gesucht, nach denselben Regeln
 //     wie für moocp: nur nach dem Ja zur täglichen Suche (dieselbe Einstellung
-//     wie für moocp, kein eigenes Ja), nicht auf dem Mac und nicht mit
-//     --kein-update (pluginUpdateMoeglich) -- aber auch dort, wo sich moocp
-//     nicht selbst ersetzen kann, etwa im Entwicklerbau --,
+//     wie für moocp, kein eigenes Ja), auf jedem unterstützten System, auch
+//     auf dem Mac, und nicht mit --kein-update (pluginUpdateMoeglich) -- auch
+//     dort, wo sich moocp nicht selbst ersetzen kann, etwa im Entwicklerbau --,
 //     höchstens einmal am Tag je Plugin, und nur für ein Plugin, dessen
 //     jetzigem Stand die Lehrkraft zugestimmt hat. Die Repositorys stehen in
 //     seiner Beschreibungsdatei, und die zählt erst mit der Zustimmung: Ein
@@ -28,12 +28,13 @@
 // Repositorys des Plugins als Herkünften: dieselbe Positivliste
 // (updateliste.dart), dieselbe eigene Verbindung ohne Sitzung, jede Anfrage
 // im Protokoll; ein späteres Repository nur, wenn das frühere kein Release
-// hat. Erwartet wird im Release der Installer `<kurzname>_setup_<Version>.exe`.
-// Er läuft sichtbar und erst nach dem ausdrücklichen Ja der Lehrkraft; die App
-// wartet, bis er fertig ist, und liest die Plugins danach neu. Der neue Stand
-// hat eine andere Version und Prüfsumme, also fragt die Zustimmung neu
-// (entscheidung.dart) -- das ist kein eigener Mechanismus, sondern die Regel,
-// dass eine Zustimmung nur für genau einen Stand gilt.
+// hat. Erwartet wird im Release das Archiv
+// `<kurzname>_<system>_<arch>_<version>.zip` samt `.zip.sha256`; ein
+// Setup-Installer ist kein Weg für Updates. Installiert wird erst nach dem
+// ausdrücklichen Ja der Lehrkraft und nach geprüfter Prüfsumme. Eine neue
+// Zustimmung braucht ein solches Update nur, wenn sich Rechte erweitern oder
+// ändern (Zusatzadressen, Werkzeuge für die KI, Aktionen für die KI,
+// updateQuellen; entscheidung.dart).
 //
 // Ein Fehler hält nichts auf: weder das Update von moocp, das schon vorher
 // lief, noch ein anderes Plugin. Er steht als „Plugin „X“: Update nicht

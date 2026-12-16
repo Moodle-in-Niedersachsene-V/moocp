@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ci_bericht  # noqa: E402
@@ -271,12 +271,58 @@ class ReportCollectorTest(unittest.TestCase):
         self.assertEqual(rel['nightly']['tag'], 'v0.15.0-nightly.20261201.0')
         self.assertEqual(rel['stable']['tag'], 'v0.13.0')
 
-    def test_send_mail_skips_when_secrets_missing(self):
+    def test_send_mail_fails_when_host_or_recipient_missing(self):
+        for env in ({}, {'REPORT_SMTP_HOST': 'smtp.example.org'},
+                    {'REPORT_MAIL_TO': 'a@example.org'}):
+            with self.subTest(env=env), self.assertRaisesRegex(ValueError, 'müssen gesetzt sein'):
+                ci_bericht.send_report_email(env, 'unused.md', 'test')
+
+    def test_tls_or_authentication_failure_never_sends_mail(self):
+        env = {
+            'REPORT_SMTP_HOST': 'smtp.example.org',
+            'REPORT_SMTP_USER': 'bot@example.org',
+            'REPORT_SMTP_PASS': 'secret',
+            'REPORT_MAIL_TO': 'a@example.org',
+        }
+        failures = (
+            ('starttls', ci_bericht.ssl.SSLCertVerificationError('Hostname mismatch')),
+            ('login', ci_bericht.smtplib.SMTPAuthenticationError(535, b'Invalid credentials')),
+        )
         with tempfile.TemporaryDirectory() as tmp:
             report = Path(tmp) / 'bericht.md'
             report.write_text('# Bericht\n', encoding='utf-8')
-            sent = ci_bericht.send_report_email({}, report, '2026-12-12_2026-12-15')
-        self.assertFalse(sent)
+            for method, error in failures:
+                with self.subTest(method=method):
+                    smtp = MagicMock()
+                    getattr(smtp, method).side_effect = error
+                    with patch.object(ci_bericht.smtplib, 'SMTP') as connect:
+                        connect.return_value.__enter__.return_value = smtp
+                        with self.assertRaises(type(error)):
+                            ci_bericht.send_report_email(env, report, 'test')
+                    smtp.send_message.assert_not_called()
+
+    def test_partial_recipient_rejection_is_a_failure(self):
+        env = {
+            'REPORT_SMTP_HOST': 'smtp.example.org',
+            'REPORT_SMTP_USER': 'bot@example.org',
+            'REPORT_MAIL_TO': 'a@example.org,b@example.org',
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            report = Path(tmp) / 'bericht.md'
+            report.write_text('# Bericht\n', encoding='utf-8')
+            for port, transport in (('587', 'SMTP'), ('465', 'SMTP_SSL')):
+                with self.subTest(port=port), patch.object(ci_bericht.smtplib, transport) as connect:
+                    smtp = connect.return_value.__enter__.return_value
+                    smtp.send_message.return_value = {'b@example.org': (550, b'Rejected')}
+                    with self.assertRaisesRegex(ci_bericht.smtplib.SMTPException, 'nicht alle Empfänger'):
+                        ci_bericht.send_report_email({**env, 'REPORT_SMTP_PORT': port}, report, 'test')
+
+    def test_collector_failure_is_not_reported_as_success(self):
+        fake = FakeBackend()
+        with patch.object(ci_bericht, 'run', fake), \
+             patch.object(ci_bericht.ci_release, 'unreviewed_core_prs', side_effect=RuntimeError('API unavailable')):
+            with self.assertRaisesRegex(RuntimeError, 'API unavailable'):
+                ci_bericht.collect_report_data(ci_bericht.OFFICIAL_REPO, days=3, now=NOW)
 
     def test_send_mail_uses_starttls_on_587_with_links_and_attachment(self):
         captured = {}

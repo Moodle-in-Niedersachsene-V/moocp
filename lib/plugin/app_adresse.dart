@@ -255,6 +255,8 @@ class _Aufruf {
     this.kontext,
     this.profil, {
     this.aufraeumen,
+    this.arbeitsordnerErlaubt = true,
+    this.warAngemeldet = false,
   });
 
   final KontextArt art;
@@ -272,6 +274,14 @@ class _Aufruf {
   final String? werkzeug;
   final AufrufKontext kontext;
   final void Function()? aufraeumen;
+
+  /// Ob `/v1/arbeitsordner` in diesem Kontext erlaubt ist (false für die
+  /// KI-Aktion `fenster`, da sie kein Weg zur KI ist).
+  final bool arbeitsordnerErlaubt;
+
+  /// Ob das Profil beim Start einer Aktion angemeldet war (für den Abgleich
+  /// in [AppAdresse.sitzungenAbgleichen]).
+  final bool warAngemeldet;
 
   /// Erfüllt sich, wenn der Kontext endet oder abgebrochen wird; ab dann gilt
   /// das Token nicht mehr, und was das Plugin gerade über die Adresse tut,
@@ -341,6 +351,10 @@ class AngemeldeterAufruf {
   /// Der Aufruf ist fertig; sein Token und seine Kennungen gelten nicht mehr.
   final void Function() ende;
   final _Aufruf? _aufruf;
+
+  /// Erfüllt sich, sobald der Kontext endet oder abgebrochen wird (auch von
+  /// außen, etwa beim Ausschalten im Profil oder Abmelden).
+  Future<void> get endeFuture => _aufruf?.ende ?? Completer<void>().future;
 
   /// Wie viele Schreibvorgänge das Plugin in diesem Aufruf über eine
   /// Zusatzadresse an Moodle gesendet hat.
@@ -492,26 +506,33 @@ class AppAdresse {
     }
   }
 
-  /// Beendet alle laufenden Plugin-Sitzungen des Plugins [kurzname].
+  /// Beendet alle laufenden Plugin-Sitzungen und Aktionen des Plugins [kurzname].
   void sitzungenFuerPluginBeenden(String kurzname) {
     for (final s in _sitzungen.values.where((s) => s.kurzname == kurzname).toList()) {
       _sitzungBeenden(s);
     }
+    for (final a in _aufrufe.values.where((a) => a.art == KontextArt.aktion && a.kurzname == kurzname).toList()) {
+      _aufrufBeenden(a);
+    }
   }
 
-  /// Beendet alle laufenden Plugin-Sitzungen im Instanzprofil [profilKennung]
-  /// (etwa beim Abmelden oder Entfernen des Profils).
+  /// Beendet alle laufenden Plugin-Sitzungen und Aktionen im Instanzprofil
+  /// [profilKennung] (etwa beim Abmelden oder Entfernen des Profils).
   void sitzungenFuerProfilBeenden(String profilKennung) {
     for (final s in _sitzungen.values.where((s) => s.profil == profilKennung).toList()) {
       _sitzungBeenden(s);
     }
+    for (final a in _aufrufe.values.where((a) => a.art == KontextArt.aktion && a.profil == profilKennung).toList()) {
+      _aufrufBeenden(a);
+    }
   }
 
-  /// Prüft alle laufenden Plugin-Sitzungen gegen die aktuellen Profile und
-  /// beendet jede, deren Profil fehlt, nicht mehr angemeldet ist oder in dem
-  /// das Plugin ausgeschaltet wurde.
+  /// Prüft alle laufenden Plugin-Sitzungen und Aktionen gegen die aktuellen
+  /// Profile und beendet jede, deren Profil fehlt, nicht mehr angemeldet ist
+  /// oder in dem das Plugin ausgeschaltet wurde.
   void sitzungenAbgleichen() {
-    if (_sitzungen.isEmpty) return;
+    final aktionen = _aufrufe.values.where((a) => a.art == KontextArt.aktion).toList();
+    if (_sitzungen.isEmpty && aktionen.isEmpty) return;
     final nachKennung = {for (final p in _profile()) p.profil.kennung: p};
     for (final s in _sitzungen.values.toList()) {
       final p = nachKennung[s.profil];
@@ -520,6 +541,14 @@ class AppAdresse {
           !p.kontext.moodle.anmeldungBesteht ||
           p.kontext.moodle.basis == null) {
         _sitzungBeenden(s);
+      }
+    }
+    for (final a in aktionen) {
+      final p = nachKennung[a.profil];
+      if (p == null ||
+          !p.aktiv(a.kurzname) ||
+          (a.warAngemeldet && (!p.kontext.moodle.anmeldungBesteht || p.kontext.moodle.basis == null))) {
+        _aufrufBeenden(a);
       }
     }
   }
@@ -531,22 +560,36 @@ class AppAdresse {
     if (identical(_sitzungen[s.token], s)) _sitzungen.remove(s.token);
   }
 
+  void _aufrufBeenden(_Aufruf a) {
+    a.beenden();
+    a.lauf?.beenden();
+    a.kennungen.clear();
+    if (identical(_aufrufe[a.token], a)) _aufrufe.remove(a.token);
+  }
+
   /// Meldet einen Aufruf des Plugins [kurzname] an: Sein Token gilt von nun
   /// an für dieses Plugin, bis [AngemeldeterAufruf.ende] gerufen wird (der
   /// Aufruf ist fertig) oder der Client abbricht. Ohne [WerkzeugAufruf.kontext]
   /// gilt das Token nie.
-  AngemeldeterAufruf aufrufAnmelden(String kurzname, WerkzeugAufruf aufruf) {
+  AngemeldeterAufruf aufrufAnmelden(
+    String kurzname,
+    WerkzeugAufruf aufruf, {
+    bool arbeitsordnerErlaubt = true,
+  }) {
     final kontext = aufruf.kontext;
     if (kontext == null || aufruf.token.isEmpty || _beendet) return AngemeldeterAufruf._(() {}, null);
-    final a = _Aufruf(KontextArt.aufruf, aufruf.token, kurzname, aufruf.name, kontext, aufruf.profil.kennung);
+    final a = _Aufruf(
+      KontextArt.aufruf,
+      aufruf.token,
+      kurzname,
+      aufruf.name,
+      kontext,
+      aufruf.profil.kennung,
+      arbeitsordnerErlaubt: arbeitsordnerErlaubt,
+    );
     _aufrufe[aufruf.token] = a;
     _lehrkraftSperren(kurzname, a);
-    void ende() {
-      a.beenden();
-      a.lauf?.beenden();
-      a.kennungen.clear();
-      if (identical(_aufrufe[aufruf.token], a)) _aufrufe.remove(aufruf.token);
-    }
+    void ende() => _aufrufBeenden(a);
 
     unawaited(aufruf.abbruch.then((_) => ende()));
     return AngemeldeterAufruf._(ende, a);
@@ -555,7 +598,8 @@ class AppAdresse {
   /// Meldet eine Aktion des Plugins [kurzname] an (Klick der Lehrkraft,
   /// Kontext „Aktion“): Das [token] gilt im Kopf `Moocp-Aufruf` für dieses
   /// Plugin und das Instanzprofil [profil], bis [AngemeldeterAufruf.ende]
-  /// gerufen wird oder [abbruch] eintritt.
+  /// gerufen wird, [abbruch] eintritt, das Profil abgemeldet oder entfernt
+  /// oder das Plugin ausgeschaltet, beendet oder neu gestartet wird.
   AngemeldeterAufruf aktionAnmelden(
     String kurzname, {
     required String token,
@@ -564,15 +608,23 @@ class AppAdresse {
     Future<void>? abbruch,
   }) {
     if (token.isEmpty || _beendet) return AngemeldeterAufruf._(() {}, null);
-    final a = _Aufruf(KontextArt.aktion, token, kurzname, null, kontext, profil.kennung);
+    final moodle = kontext.moodle;
+    late final _Aufruf a;
+    void beiAbmeldung() => _aufrufBeenden(a);
+    a = _Aufruf(
+      KontextArt.aktion,
+      token,
+      kurzname,
+      null,
+      kontext,
+      profil.kennung,
+      aufraeumen: () => moodle.abmeldeHoererEntfernen(beiAbmeldung),
+      warAngemeldet: moodle.anmeldungBesteht && moodle.basis != null,
+    );
     _aufrufe[token] = a;
+    moodle.abmeldeHoererHinzufuegen(beiAbmeldung);
     _lehrkraftSperren(kurzname, a);
-    void ende() {
-      a.beenden();
-      a.lauf?.beenden();
-      a.kennungen.clear();
-      if (identical(_aufrufe[token], a)) _aufrufe.remove(token);
-    }
+    void ende() => _aufrufBeenden(a);
 
     if (abbruch != null) unawaited(abbruch.then((_) => ende()));
     return AngemeldeterAufruf._(ende, a);
@@ -1540,13 +1592,18 @@ class AppAdresse {
     if (aufruf.vorbei) return _abgebrochen(aufruf);
     final schreiber = ZusatzAufrufer(moodle, plugin.aufrufer, plugin.zusatzadressen, umleitung: false);
     // Ab hier gilt der Schreibvorgang als gesendet, bis feststeht, dass er
-    // Moodle nicht erreicht hat. Schreibt das Plugin aus einer Plugin-Sitzung,
-    // während ein KI-Aufruf desselben Plugins im selben Profil läuft, zählt
-    // dieser Schreibvorgang dort mit, damit die KI die Kennzeichnung bekommt.
-    final mitbetroffen = aufruf.art == KontextArt.sitzung
+    // Moodle nicht erreicht hat. Schreibt das Plugin aus einer Plugin-Sitzung
+    // oder Aktion, während ein KI-Aufruf desselben Plugins im selben Profil
+    // läuft, zählt dieser Schreibvorgang dort mit, damit die KI die
+    // Kennzeichnung bekommt.
+    final mitbetroffen = aufruf.art != KontextArt.aufruf
         ? [
             for (final x in a._aufrufe.values)
-              if (!x.vorbei && x.kurzname == plugin.kurzname && x.profil == aufruf.profil) x,
+              if (!x.vorbei &&
+                  x.art == KontextArt.aufruf &&
+                  x.kurzname == plugin.kurzname &&
+                  x.profil == aufruf.profil)
+                x,
           ]
         : const <_Aufruf>[];
     aufruf.zusatzSchreibvorgaenge++;
@@ -2200,7 +2257,13 @@ class AppAdresse {
     _Aufruf? aufruf,
     Map<String, Object?> daten,
   ) async {
-    final pfad = p.normalize(p.absolute(aufruf!.kontext.arbeitsordner, 'plugin-${plugin.kurzname}'));
+    if (!aufruf!.arbeitsordnerErlaubt) {
+      return _fehler(
+        HttpStatus.forbidden,
+        'Abgelehnt: In der Aktion „fenster“ steht kein Unterordner im Arbeitsordner zur Verfügung.',
+      );
+    }
+    final pfad = p.normalize(p.absolute(aufruf.kontext.arbeitsordner, 'plugin-${plugin.kurzname}'));
     try {
       await Directory(pfad).create(recursive: true);
     } on FileSystemException catch (x) {

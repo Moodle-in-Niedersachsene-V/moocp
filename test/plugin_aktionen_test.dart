@@ -16,10 +16,13 @@ import 'package:moocp/datenschutzwarnung.dart';
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/mcp/werkzeugquelle.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
+import 'package:moocp/plugin/ablage.dart';
 import 'package:moocp/plugin/app_adresse.dart';
 import 'package:moocp/plugin/beschreibung.dart';
+import 'package:moocp/plugin/dialoge.dart';
 import 'package:moocp/plugin/entwicklung.dart';
 import 'package:moocp/plugin/laufende_plugins.dart';
+import 'package:moocp/plugin/moodle_schreiben.dart' show testantwortenKennzeichnung;
 import 'package:moocp/plugin/plugins.dart';
 import 'package:moocp/plugin/verbindung.dart';
 import 'package:moocp/profil.dart';
@@ -34,6 +37,7 @@ class _TestKontext implements AufrufKontext {
     this.arbeitsordner, {
     MoodleZugang? moodle,
     this.warnungAusgang = DatenschutzAusgang.sperren,
+    this.testDialogantworten,
   }) : moodle = moodle ?? MoodleZugang(protokoll);
 
   @override
@@ -47,6 +51,9 @@ class _TestKontext implements AufrufKontext {
 
   final DatenschutzAusgang warnungAusgang;
   final List<Datenschutzwarnung> warnungen = [];
+
+  @override
+  final String? testDialogantworten;
 
   @override
   Future<EingebautErgebnis> eingebautAufrufen(
@@ -77,9 +84,6 @@ class _TestKontext implements AufrufKontext {
     warnungen.add(warnung);
     return warnungAusgang;
   }
-
-  @override
-  String? get testDialogantworten => null;
 }
 
 Future<Map<String, dynamic>> _post(
@@ -135,6 +139,111 @@ void main() {
         expect(ok['status'], HttpStatus.ok);
 
         angemeldet.ende();
+
+        final danach = await _post(
+          adresse.adresse,
+          pfadArbeitsordner,
+          const {},
+          schluessel: schluessel,
+          aufruf: token,
+        );
+        expect(danach['status'], HttpStatus.forbidden);
+      } finally {
+        await adresse.beenden();
+        await ordnerLoeschen(tmp);
+      }
+    });
+
+    test('im Profil ausschalten während laufender Aktion beendet Token (403) und liefert endeFuture', () async {
+      final protokoll = Protokoll();
+      final tmp = Directory.systemTemp.createTempSync('moocp_aktion_aus_');
+      final profil = beispielProfil('p1', 'moodle', 47892);
+      final kontext = _TestKontext(protokoll, tmp.path);
+      var aktiv = true;
+      final adresse = await AppAdresse.starten(
+        protokoll,
+        profile: () => [
+          PluginProfil(profil: profil, kontext: kontext, aktiv: (_) => aktiv),
+        ],
+      );
+      try {
+        const schluessel = 'test-schluessel-aus';
+        adresse.pluginAnmelden('beispiel', 'Beispiel', schluessel);
+        final token = aufrufToken();
+        final angemeldet = adresse.aktionAnmelden(
+          'beispiel',
+          token: token,
+          profil: profil,
+          kontext: kontext,
+        );
+        var abgebrochen = false;
+        unawaited(angemeldet.endeFuture.then((_) => abgebrochen = true));
+
+        final vorher = await _post(
+          adresse.adresse,
+          pfadArbeitsordner,
+          const {},
+          schluessel: schluessel,
+          aufruf: token,
+        );
+        expect(vorher['status'], HttpStatus.ok);
+
+        aktiv = false;
+        adresse.sitzungenAbgleichen();
+        await Future<void>.delayed(Duration.zero);
+        expect(abgebrochen, isTrue);
+
+        final danach = await _post(
+          adresse.adresse,
+          pfadArbeitsordner,
+          const {},
+          schluessel: schluessel,
+          aufruf: token,
+        );
+        expect(danach['status'], HttpStatus.forbidden);
+      } finally {
+        await adresse.beenden();
+        await ordnerLoeschen(tmp);
+      }
+    });
+
+    test('Abmelden während laufender Aktion beendet Token (403) und liefert endeFuture', () async {
+      final protokoll = Protokoll();
+      final tmp = Directory.systemTemp.createTempSync('moocp_aktion_abmelden_');
+      final profil = beispielProfil('p1', 'moodle', 47893);
+      final moodle = MoodleZugang(protokoll);
+      final kontext = _TestKontext(protokoll, tmp.path, moodle: moodle);
+      final adresse = await AppAdresse.starten(
+        protokoll,
+        profile: () => [
+          PluginProfil(profil: profil, kontext: kontext, aktiv: (_) => true),
+        ],
+      );
+      try {
+        const schluessel = 'test-schluessel-abmelden';
+        adresse.pluginAnmelden('beispiel', 'Beispiel', schluessel);
+        final token = aufrufToken();
+        final angemeldet = adresse.aktionAnmelden(
+          'beispiel',
+          token: token,
+          profil: profil,
+          kontext: kontext,
+        );
+        var abgebrochen = false;
+        unawaited(angemeldet.endeFuture.then((_) => abgebrochen = true));
+
+        final vorher = await _post(
+          adresse.adresse,
+          pfadArbeitsordner,
+          const {},
+          schluessel: schluessel,
+          aufruf: token,
+        );
+        expect(vorher['status'], HttpStatus.ok);
+
+        moodle.abmelden();
+        await Future<void>.delayed(Duration.zero);
+        expect(abgebrochen, isTrue);
 
         final danach = await _post(
           adresse.adresse,
@@ -511,6 +620,403 @@ void main() {
       } finally {
         await env.laufende.beenden();
         await ordnerLoeschen(env.wurzel);
+      }
+    });
+  });
+
+  group('Review-Ergaenzungen: fenster, Geheimnisse, Fehler und Abbruch', () {
+    test('KI-ausgelöstes fenster: /v1/arbeitsordner 403 und Kennzeichnungen bei Erfolg und Fehler', () async {
+      final tmp = Directory.systemTemp.createTempSync('moocp_fenster_kennzeichnung_');
+      final antwortenDatei = File(p.join(tmp.path, 'antworten.json'))
+        ..writeAsStringSync(
+          jsonEncode({
+            'antworten': [
+              {'plugin': 'fenk', 'art': 'hinweis', 'titel': 'T', 'antwort': <String, Object?>{}},
+            ],
+          }),
+        );
+      final port = await freierPort();
+      const schluessel = 'fenster-kenn-schluessel';
+      var sollFehler = false;
+      int? arbeitsordnerStatus;
+      final server = StreamableMcpServer(
+        serverFactory: (_) {
+          final s = McpServer(const Implementation(name: 'fenk', version: '1.0.0'));
+          s.registerTool(
+            'fenk_sonst',
+            description: 'Dummy',
+            inputSchema: JsonSchema.object(properties: {}),
+            callback: (args, extra) async => CallToolResult.fromContent([const TextContent(text: 'ok')]),
+          );
+          s.server.setRequestHandler<JsonRpcRequest>(
+            methodeAktion,
+            (request, extra) async {
+              final moocp = s.server.getClientCapabilities()?.experimental?['moocp'];
+              final adresseUri = Uri.parse((moocp as Map)['adresse'] as String);
+              final tok = extra.meta?['moocp/aufruf'] as String;
+              final arb = await _post(
+                adresseUri,
+                pfadArbeitsordner,
+                const {},
+                schluessel: schluessel,
+                aufruf: tok,
+              );
+              arbeitsordnerStatus = arb['status'] as int;
+              await _post(
+                adresseUri,
+                pfadHinweis,
+                {'titel': 'T', 'text': 'X'},
+                schluessel: schluessel,
+                aufruf: tok,
+              );
+              return AktionAntwort(text: 'Geheimer Plugin-Text', isError: sollFehler);
+            },
+            (id, params, meta) => JsonRpcRequest(id: id, method: methodeAktion, params: params, meta: meta),
+          );
+          return s;
+        },
+        host: '127.0.0.1',
+        port: port,
+        path: '/mcp',
+        enableJsonResponse: true,
+        allowedHosts: const {'127.0.0.1', 'localhost'},
+        authenticator: (req) => req.headers.value(HttpHeaders.authorizationHeader) == 'Bearer $schluessel',
+      );
+      await server.start();
+      final protokoll = Protokoll();
+      final laufende = LaufendePlugins(protokoll, dialoge: PluginDialoge());
+      try {
+        final dev = EntwicklungsPlugin(
+          schluessel,
+          ordner: tmp.path,
+          port: port,
+          beschreibung: const PluginBeschreibung(
+            name: 'Fenster-Kenn',
+            kurzname: 'fenk',
+            version: '2.0.0',
+            schnittstelle: 2,
+            programm: 'fenk',
+            herkunft: 'Test',
+            werkzeuge: true,
+            aktionen: [PluginAktion(kennung: 'fenster', text: 'Fenster', fuerKi: true)],
+            entwicklungsPort: 47894,
+          ),
+        );
+        await laufende.anhaengen(dev, eingebaut: const {});
+        final kontext = _TestKontext(protokoll, tmp.path, testDialogantworten: antwortenDatei.path);
+        final profil = beispielProfil('p1', 'moodle', 47894);
+
+        final ok = await laufende.aufrufen(
+          WerkzeugAufruf(
+            name: 'fenk_fenster',
+            args: const {},
+            profil: profil,
+            token: aufrufToken(),
+            abbruch: Completer<void>().future,
+            kontext: kontext,
+          ),
+        );
+        expect(arbeitsordnerStatus, HttpStatus.forbidden);
+        expect(ok, contains(testantwortenKennzeichnung('Fenster-Kenn', 1)));
+        expect(ok, contains(fensterGeoeffnetText('Fenster-Kenn')));
+        expect(ok, isNot(contains('Geheimer Plugin-Text')));
+
+        sollFehler = true;
+        await expectLater(
+          laufende.aufrufen(
+            WerkzeugAufruf(
+              name: 'fenk_fenster',
+              args: const {},
+              profil: profil,
+              token: aufrufToken(),
+              abbruch: Completer<void>().future,
+              kontext: kontext,
+            ),
+          ),
+          throwsA(
+            isA<MoodleFehler>()
+                .having((f) => f.meldung, 'kennzeichnung', contains(testantwortenKennzeichnung('Fenster-Kenn', 1)))
+                .having((f) => f.meldung, 'fester Fehler', contains(fensterNichtGeoeffnetText('Fenster-Kenn')))
+                .having((f) => f.meldung, 'kein Plugin-Text', isNot(contains('Geheimer Plugin-Text'))),
+          ),
+        );
+      } finally {
+        await laufende.beenden();
+        await server.stop();
+        await ordnerLoeschen(tmp);
+      }
+    });
+
+    test('fuerKi-Aktion: Geheimnis wird ersetzt (#434) und isError mit gesperrtem Namen wird geprüft', () async {
+      final tmp = Directory.systemTemp.createTempSync('moocp_aktion_geheimnis_');
+      final port = await freierPort();
+      const schluessel = 'geheim-aktion-schluessel';
+      const geheimnis = 'SEHR-GEHEIMES-TOKEN-42';
+      final server = StreamableMcpServer(
+        serverFactory: (_) {
+          final s = McpServer(const Implementation(name: 'geh', version: '1.0.0'));
+          s.registerTool(
+            'geh_sonst',
+            description: 'Dummy',
+            inputSchema: JsonSchema.object(properties: {}),
+            callback: (args, extra) async => CallToolResult.fromContent([const TextContent(text: 'ok')]),
+          );
+          s.server.setRequestHandler<JsonRpcRequest>(
+            methodeAktion,
+            (request, extra) async {
+              return switch (request.params?['kennung']) {
+                'leaks' => const AktionAntwort(text: 'Wert ist $geheimnis fertig'),
+                'errname' => const AktionAntwort(text: 'Fehler bei Erika Mustermann', isError: true),
+                _ => const AktionAntwort(),
+              };
+            },
+            (id, params, meta) => JsonRpcRequest(id: id, method: methodeAktion, params: params, meta: meta),
+          );
+          return s;
+        },
+        host: '127.0.0.1',
+        port: port,
+        path: '/mcp',
+        enableJsonResponse: true,
+        allowedHosts: const {'127.0.0.1', 'localhost'},
+        authenticator: (req) => req.headers.value(HttpHeaders.authorizationHeader) == 'Bearer $schluessel',
+      );
+      await server.start();
+      final protokoll = Protokoll();
+      final ablage = PluginAblage(
+        datenWurzel: p.join(tmp.path, 'daten'),
+        einstellungenWurzel: p.join(tmp.path, 'einstellungen'),
+        geheimnisse: SpeicherGeheimnisse(),
+      );
+      await ablage.geheimnisSetzen('geh', 'api', geheimnis);
+      final laufende = LaufendePlugins(protokoll, ablage: ablage);
+      try {
+        final dev = EntwicklungsPlugin(
+          schluessel,
+          ordner: tmp.path,
+          port: port,
+          beschreibung: const PluginBeschreibung(
+            name: 'Geheim-Test',
+            kurzname: 'geh',
+            version: '2.0.0',
+            schnittstelle: 2,
+            programm: 'geh',
+            herkunft: 'Test',
+            werkzeuge: true,
+            aktionen: [
+              PluginAktion(kennung: 'leaks', text: 'Leaks', fuerKi: true),
+              PluginAktion(kennung: 'errname', text: 'Fehler', fuerKi: true),
+            ],
+            entwicklungsPort: 47895,
+          ),
+        );
+        await laufende.anhaengen(dev, eingebaut: const {});
+        final kontext = _TestKontext(protokoll, tmp.path, warnungAusgang: DatenschutzAusgang.sperren);
+        final profil = beispielProfil('p1', 'moodle', 47895);
+
+        // Geheimnis in der Antwort einer fuerKi-Aktion wird ersetzt.
+        final antwort = await laufende.aufrufen(
+          WerkzeugAufruf(
+            name: 'geh_leaks',
+            args: const {},
+            profil: profil,
+            token: aufrufToken(),
+            abbruch: Completer<void>().future,
+            kontext: kontext,
+          ),
+        );
+        expect(antwort, isNot(contains(geheimnis)));
+        expect(antwort, contains('[Geheimnis entfernt]'));
+
+        // isError mit gesperrtem Namen löst Datenschutzwarnung aus und sperrt.
+        laufende.pruefung.namenHinzufuegen('geh', ['Erika Mustermann']);
+        await expectLater(
+          laufende.aufrufen(
+            WerkzeugAufruf(
+              name: 'geh_errname',
+              args: const {},
+              profil: profil,
+              token: aufrufToken(),
+              abbruch: Completer<void>().future,
+              kontext: kontext,
+            ),
+          ),
+          throwsA(isA<MoodleFehler>().having((f) => f.meldung, 'gesperrt', contains('Gesperrt'))),
+        );
+        expect(kontext.warnungen, hasLength(1));
+        expect(kontext.warnungen.single.werkzeug, 'geh_errname');
+      } finally {
+        await laufende.beenden();
+        await server.stop();
+        await ordnerLoeschen(tmp);
+      }
+    });
+
+    test('fenster: JSON-RPC-Fehler mit Plugin-Text liefert festen Satz; Abbruch meldet Abbruch', () async {
+      final tmp = Directory.systemTemp.createTempSync('moocp_fenster_edge_');
+      final port = await freierPort();
+      const schluessel = 'edge-fenster-schluessel';
+      var modus = 'rpc';
+      final gestartet = Completer<void>();
+      final server = StreamableMcpServer(
+        serverFactory: (_) {
+          final s = McpServer(const Implementation(name: 'edg', version: '1.0.0'));
+          s.registerTool(
+            'edg_sonst',
+            description: 'Dummy',
+            inputSchema: JsonSchema.object(properties: {}),
+            callback: (args, extra) async => CallToolResult.fromContent([const TextContent(text: 'ok')]),
+          );
+          s.server.setRequestHandler<JsonRpcRequest>(
+            methodeAktion,
+            (request, extra) async {
+              if (modus == 'rpc') {
+                throw McpError(-32000, 'Geheimer RPC-Fehler: Erika Mustermann');
+              }
+              if (!gestartet.isCompleted) gestartet.complete();
+              await Future<void>.delayed(const Duration(seconds: 10));
+              return const AktionAntwort();
+            },
+            (id, params, meta) => JsonRpcRequest(id: id, method: methodeAktion, params: params, meta: meta),
+          );
+          return s;
+        },
+        host: '127.0.0.1',
+        port: port,
+        path: '/mcp',
+        enableJsonResponse: true,
+        allowedHosts: const {'127.0.0.1', 'localhost'},
+        authenticator: (req) => req.headers.value(HttpHeaders.authorizationHeader) == 'Bearer $schluessel',
+      );
+      await server.start();
+      final protokoll = Protokoll();
+      final laufende = LaufendePlugins(protokoll, dialoge: PluginDialoge());
+      try {
+        final dev = EntwicklungsPlugin(
+          schluessel,
+          ordner: tmp.path,
+          port: port,
+          beschreibung: const PluginBeschreibung(
+            name: 'Edge-Fenster',
+            kurzname: 'edg',
+            version: '2.0.0',
+            schnittstelle: 2,
+            programm: 'edg',
+            herkunft: 'Test',
+            werkzeuge: true,
+            aktionen: [PluginAktion(kennung: 'fenster', text: 'Fenster', fuerKi: true)],
+            entwicklungsPort: 47896,
+          ),
+        );
+        await laufende.anhaengen(dev, eingebaut: const {});
+        final profil = beispielProfil('p1', 'moodle', 47896);
+
+        // JSON-RPC-Fehler mit Plugin-Text: nur fester Satz, kein Plugin-Text.
+        await expectLater(
+          laufende.aufrufen(
+            WerkzeugAufruf(
+              name: 'edg_fenster',
+              args: const {},
+              profil: profil,
+              token: aufrufToken(),
+              abbruch: Completer<void>().future,
+            ),
+          ),
+          throwsA(
+            isA<MoodleFehler>()
+                .having((f) => f.meldung, 'fester Satz', fensterNichtGeoeffnetText('Edge-Fenster'))
+                .having((f) => f.meldung, 'kein Plugin-Text', isNot(contains('Erika'))),
+          ),
+        );
+
+        // Abbruch während fenster.
+        modus = 'hang';
+        final abbruch = Completer<void>();
+        final aufrufFuture = laufende.aufrufen(
+          WerkzeugAufruf(
+            name: 'edg_fenster',
+            args: const {},
+            profil: profil,
+            token: aufrufToken(),
+            abbruch: abbruch.future,
+          ),
+        );
+        await gestartet.future.timeout(const Duration(seconds: 5));
+        abbruch.complete();
+        await expectLater(
+          aufrufFuture,
+          throwsA(isA<MoodleFehler>().having((f) => f.meldung, 'abbruch', contains('Abgebrochen'))),
+        );
+      } finally {
+        await laufende.beenden();
+        await server.stop();
+        await ordnerLoeschen(tmp);
+      }
+    });
+
+    test('fenster bei Prozess-Absturz liefert Absturzmeldung der App', () async {
+      final tmp = Directory.systemTemp.createTempSync('moocp_fenster_absturz_');
+      final ordner = Directory(p.join(tmp.path, 'plugins', 'beispiel'))..createSync(recursive: true);
+      final exe = p.join(tmp.path, Platform.isWindows ? 'beispiel.exe' : 'beispiel');
+      await beispielUebersetzen(exe);
+      final programmName = Platform.isWindows ? 'beispiel.exe' : 'beispiel';
+      File(exe).copySync(p.join(ordner.path, programmName));
+      final manifest =
+          jsonDecode(File(p.join(beispielOrdner, 'plugin.json')).readAsStringSync()) as Map<String, dynamic>;
+      manifest['programm'] = programmName;
+      File(p.join(ordner.path, 'plugin.json')).writeAsStringSync(jsonEncode(manifest));
+
+      final protokoll = Protokoll();
+      final profil = beispielProfil('p1', 'moodle', await freierPort());
+      final einstellungen = EinstellungenOhneDatei(profile: [profil]);
+      final plugins = await Plugins.laden(einstellungen, protokoll, Directory(p.join(tmp.path, 'plugins')));
+      final eintrag = plugins.eintraege.single;
+      await plugins.entscheiden(eintrag, zugestimmt: true, profile: {profil.kennung});
+
+      Process? gestarteterProzess;
+      final laufende = LaufendePlugins(
+        protokoll,
+        starter: (programm, argumente, {required umgebung, required arbeitsordner}) async {
+          final proc = await Process.start(
+            programm,
+            argumente,
+            environment: {...Platform.environment, ...umgebung},
+            workingDirectory: arbeitsordner,
+          );
+          gestarteterProzess = proc;
+          return proc;
+        },
+      );
+      try {
+        await laufende.starten(plugins, eingebaut: await eingebauteWerkzeuge());
+        expect(laufende.laeuft(eintrag), isTrue);
+        // Gleichzeitig fenster aufrufen und den Prozess hart beenden -> Absturzpfad.
+        final zukunft = laufende.aufrufen(
+          WerkzeugAufruf(
+            name: 'beispiel_fenster',
+            args: const {},
+            profil: profil,
+            token: aufrufToken(),
+            abbruch: Completer<void>().future,
+          ),
+        );
+        gestarteterProzess!.kill(ProcessSignal.sigkill);
+        try {
+          await zukunft;
+          // Falls fenster noch vor dem Kill fertig war, ist der feste Satz ok.
+        } on MoodleFehler catch (f) {
+          expect(
+            f.meldung,
+            anyOf(
+              contains('unerwartet beendet'),
+              equals(fensterNichtGeoeffnetText('Beispiel')),
+            ),
+          );
+          expect(f.meldung, isNot(contains('Erika')));
+        }
+      } finally {
+        await laufende.beenden();
+        await ordnerLoeschen(tmp);
       }
     });
   });

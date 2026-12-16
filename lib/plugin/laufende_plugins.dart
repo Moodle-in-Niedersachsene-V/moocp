@@ -864,7 +864,7 @@ class LaufendePlugins implements WerkzeugQuelle {
         aktion.kennung,
         profil: profil,
         token: token,
-        abbruch: Completer<void>().future,
+        abbruch: angemeldet?.endeFuture ?? Completer<void>().future,
       );
       if (antwort.isError) {
         _protokoll.eintrag(Art.fehler, 'Plugin ${l.name}: Aktion „${aktion.kennung}“ fehlgeschlagen');
@@ -895,17 +895,45 @@ class LaufendePlugins implements WerkzeugQuelle {
     return null;
   }
 
+  bool _hatKennzeichnung(AngemeldeterAufruf? angemeldet, {bool? warnungGesendet}) =>
+      (angemeldet?.zusatzSchreibvorgaenge ?? 0) > 0 ||
+      (angemeldet?.testDialogantworten ?? 0) > 0 ||
+      warnungGesendet != null;
+
+  String _gekennzeichnet(
+    String plugin,
+    AngemeldeterAufruf? angemeldet,
+    String text, {
+    bool? warnungGesendet,
+  }) {
+    final n = angemeldet?.zusatzSchreibvorgaenge ?? 0;
+    final d = angemeldet?.testDialogantworten ?? 0;
+    return [
+      if (n > 0) zusatzKennzeichnung(plugin, n, automatisch: angemeldet!.zusatzTestSchreibvorgaenge),
+      if (d > 0) testantwortenKennzeichnung(plugin, d),
+      if (warnungGesendet != null) datenschutzAutomatischKennzeichnung(plugin, gesendet: warnungGesendet),
+      text,
+    ].join('\n\n');
+  }
+
   /// Wie [_mitToken], aber für `fenster`: Kein Text des Plugins erreicht die
-  /// KI, daher entfällt die Datenschutzprüfung auf die Antwort.
+  /// KI, daher entfällt die Datenschutzprüfung auf die Antwort, und
+  /// `/v1/arbeitsordner` ist gesperrt. Feste Kennzeichnungen (Schreibvorgänge
+  /// über Zusatzadressen, Testdialogantworten) gelten wie sonst, auch im
+  /// Fehlerfall.
   Future<String> _mitTokenOhnePluginAntwort(
     String kurzname,
     String plugin,
     WerkzeugAufruf aufruf,
     Future<String> Function() f,
   ) async {
-    final angemeldet = _offen?.aufrufAnmelden(kurzname, aufruf);
+    final angemeldet = _offen?.aufrufAnmelden(kurzname, aufruf, arbeitsordnerErlaubt: false);
     try {
-      return await f();
+      final text = await f();
+      return _hatKennzeichnung(angemeldet) ? _gekennzeichnet(plugin, angemeldet, text) : text;
+    } on MoodleFehler catch (x) {
+      if (!_hatKennzeichnung(angemeldet)) rethrow;
+      throw MoodleFehler(_gekennzeichnet(plugin, angemeldet, x.meldung));
     } finally {
       angemeldet?.ende();
     }
@@ -964,21 +992,9 @@ class LaufendePlugins implements WerkzeugQuelle {
     // Ebenso, wenn nicht die Lehrkraft die Datenschutzwarnung zu dieser
     // Antwort beantwortet hat ([DatenschutzAusgang.automatisch]).
     bool? warnungGesendet;
-    bool kennzeichnen() =>
-        (angemeldet?.zusatzSchreibvorgaenge ?? 0) > 0 ||
-        (angemeldet?.testDialogantworten ?? 0) > 0 ||
-        warnungGesendet != null;
-    String gekennzeichnet(String text) {
-      final n = angemeldet?.zusatzSchreibvorgaenge ?? 0;
-      final d = angemeldet?.testDialogantworten ?? 0;
-      final w = warnungGesendet;
-      return [
-        if (n > 0) zusatzKennzeichnung(plugin, n, automatisch: angemeldet!.zusatzTestSchreibvorgaenge),
-        if (d > 0) testantwortenKennzeichnung(plugin, d),
-        if (w != null) datenschutzAutomatischKennzeichnung(plugin, gesendet: w),
-        text,
-      ].join('\n\n');
-    }
+    bool kennzeichnen() => _hatKennzeichnung(angemeldet, warnungGesendet: warnungGesendet);
+    String gekennzeichnet(String text) =>
+        _gekennzeichnet(plugin, angemeldet, text, warnungGesendet: warnungGesendet);
 
     try {
       final String text;

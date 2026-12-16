@@ -265,21 +265,6 @@ class _FragenDoppel extends MoodleDoppel {
 late _FragenDoppel _doppel;
 late SchreibPruefstand _stand;
 
-/// Moodle führt das erste Schreiben unter [pfad] aus, die Antwort geht aber verloren.
-void _scheitertNachDemSpeichern(String fall, String pfad) {
-  if (fall == 'Verbindungsabbruch') {
-    _doppel
-      ..ohneAntwortAb = 1
-      ..ohneAntwortWendetAn = true;
-    return;
-  }
-  final f = _doppel.formulare[pfad]!;
-  _doppel.formulare[pfad] = SeitenFormular((q, felder) {
-    f.speichern(q, felder);
-    throw const MoodleFehlerAntwort(500, 'Interner Fehler');
-  });
-}
-
 String _arbeitsordner() => p.join(p.dirname(_stand.zugang.schreibvorgaengeOrdner), 'arbeit');
 
 List<File> _sicherungen() {
@@ -422,7 +407,7 @@ void _fragenImportieren() {
   for (final fall in ['Verbindungsabbruch', 'HTTP 500']) {
     test('$fall nach dem Speichern: zurückgelesen und berichtet, gesperrt, keine Rundlaufprobe', () async {
       final d = _importDatei([('ZZ Neu', 'zz-neu')]);
-      _scheitertNachDemSpeichern(fall, '/question/bank/importquestions/import.php');
+      _doppel.antwortVerlorenNachSpeichern('/question/bank/importquestions/import.php', status: fall == 'HTTP 500' ? 500 : null);
       final antwort = await _stand.ohneFreigabe('fragen_importieren', args(d));
       expect(antwort, contains('Ausgang unklar'));
       expect(antwort, contains('Moodle zeigt jetzt 1 von 1 Fragen neu'));
@@ -433,6 +418,18 @@ void _fragenImportieren() {
       expect(_doppel.schreibversuche, hasLength(1));
     });
   }
+
+  test('Verbindung bleibt nach dem Abbruch weg: Zurücklesen scheitert, gesperrt, nichts behauptet', () async {
+    final d = _importDatei([('ZZ Neu', 'zz-neu')]);
+    _doppel
+      ..ohneAntwortAb = 1
+      ..ruecklesenAbreissenAb = 1;
+    final antwort = await _stand.ohneFreigabe('fragen_importieren', args(d));
+    expect(antwort, contains('ließ sich nicht zurücklesen. verified: false'));
+    expect(antwort, isNot(contains('Moodle zeigt jetzt')));
+    expect(_stand.sperren, hasLength(1));
+    expect(_doppel.schreibversuche, hasLength(1));
+  });
 
   test('Verbindungsabbruch ohne Speichern: berichtet, dass nichts Neues zu sehen ist, gesperrt', () async {
     final d = _importDatei([('ZZ Neu', 'zz-neu')]);
@@ -557,7 +554,7 @@ void _fragenLoeschen() {
   for (final fall in ['Verbindungsabbruch', 'HTTP 500']) {
     test('$fall nach dem Löschen: zurückgelesen und berichtet, gesperrt', () async {
       final e = _doppel.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
-      _scheitertNachDemSpeichern(fall, '/question/bank/deletequestion/delete.php');
+      _doppel.antwortVerlorenNachSpeichern('/question/bank/deletequestion/delete.php', status: fall == 'HTTP 500' ? 500 : null);
       final a = await _stand.mitFreigabe('fragen_loeschen', args([e]), ja: true);
       expect(a.antwort, contains('Ausgang unklar'));
       expect(a.antwort, contains('Moodle zeigt jetzt: gelöscht: „ZZ Eins"'));

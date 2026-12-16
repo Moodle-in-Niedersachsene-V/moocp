@@ -526,18 +526,7 @@ void _fragenVersionImportieren() {
       final e = _doppel.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
       final vorher = e.neueste.id;
       final d = _xmlDatei([(e.neueste, 'B')]);
-      if (fall == 'HTTP 500') {
-        const pfad = '/question/bank/importasversion/import.php';
-        final f = _doppel.formulare[pfad]!;
-        _doppel.formulare[pfad] = SeitenFormular((q, felder) {
-          f.speichern(q, felder);
-          throw const MoodleFehlerAntwort(500, 'Interner Fehler');
-        });
-      } else {
-        _doppel
-          ..ohneAntwortAb = 1
-          ..ohneAntwortWendetAn = true;
-      }
+      _doppel.antwortVerlorenNachSpeichern('/question/bank/importasversion/import.php', status: fall == 'HTTP 500' ? 500 : null);
       final a = await _stand.mitFreigabe('fragen_version_importieren', args(d), ja: true);
       expect(a.antwort, contains('Ausgang unklar'));
       expect(a.antwort, contains('Moodle zeigt jetzt Version ${e.neueste.id} (vorher $vorher); ihr Inhalt entspricht der Datei.'));

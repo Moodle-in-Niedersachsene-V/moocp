@@ -225,6 +225,22 @@ class MoodleDoppel {
 
   Future<void> stoppen() => _server.close(force: true);
 
+  /// Moodle führt das Speichern des Formulars unter [pfad] aus, die Antwort
+  /// geht aber verloren: mit [status] als HTTP-Fehler, sonst reißt beim ersten
+  /// Schreiben die Verbindung ab.
+  void antwortVerlorenNachSpeichern(String pfad, {int? status}) {
+    if (status == null) {
+      ohneAntwortAb = 1;
+      ohneAntwortWendetAn = true;
+      return;
+    }
+    final f = formulare[pfad]!;
+    formulare[pfad] = SeitenFormular((query, felder) {
+      f.speichern(query, felder);
+      throw MoodleFehlerAntwort(status, 'Interner Fehler');
+    });
+  }
+
   void aktivitaet(int cmid, String modul, String name, {bool sichtbar = false}) =>
       aktivitaeten[cmid] = (modul: modul, name: name, sichtbar: sichtbar);
 

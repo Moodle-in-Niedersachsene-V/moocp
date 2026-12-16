@@ -41,9 +41,10 @@
 // Sitzung des Profils des Aufrufs und nur in den Grenzen des lesenden Teils
 // der Positivliste (moodle_lesen.dart). Was die Positivliste erlaubt, ändert
 // es nur über die eingebauten Werkzeuge. Darüber hinaus schreibt es nur über
-// eine seiner Zusatzadressen mit der Art „schreiben“, und nur mit einer
-// Freigabe der Lehrkraft auf jeder Stufe (moodle_schreiben.dart, zwei
-// Schritte: Freigabe, dann Schreiben mit der Kennung). Über eine
+// eine seiner Zusatzadressen mit der Art „schreiben“, nach der Freigabestufe
+// der Lehrkraft (`ab`, Vorgabe `mittel`; `ab: keine` fragt immer,
+// moodle_schreiben.dart, zwei Schritte: Freigabe, dann Schreiben mit der
+// Kennung). Über eine
 // Zusatzadresse mit der Art „lesen“ liest es nur in einem Lauf (lauf.dart):
 // Es beginnt ihn mit der Nummer einer Aktivität, die App ermittelt den Kurs,
 // lädt die Namen seiner Teilnehmenden in die Datenschutzprüfung und bindet jede
@@ -289,13 +290,14 @@ class _Aufruf {
   /// Ob gerade ein Dialog oder eine Freigabe dieses Aufrufs offen ist.
   bool dialogOffen = false;
 
-  /// Die Freigaben zum Schreiben über eine Zusatzadresse, die die Lehrkraft
-  /// in diesem Aufruf erteilt hat und die noch nicht benutzt sind, nach ihrer
-  /// Kennung: woran sie gebunden sind (moodle_schreiben.dart). Sie verfallen
-  /// mit dem Aufruf. Die Kennungen sind geheim wie das Token. [testlauf] ist
-  /// bei einer automatischen Freigabe des Testbetriebs der Lauf, in dem sie
-  /// erteilt wurde: Nur in ihm gilt sie.
-  final kennungen = <String, ({String pfad, String summe, Lauf? testlauf})>{};
+  /// Die Freigaben zum Schreiben über eine Zusatzadresse, die in diesem
+  /// Kontext erteilt wurden und noch nicht benutzt sind, nach ihrer Kennung:
+  /// woran sie gebunden sind (moodle_schreiben.dart). Sie verfallen mit dem
+  /// Kontext. Die Kennungen sind geheim wie das Token. [testlauf] ist bei
+  /// einer automatischen Freigabe des Testbetriebs der Lauf, in dem sie
+  /// erteilt wurde: Nur in ihm gilt sie. [ohneFrage] merkt, wenn die
+  /// Freigabestufe der Lehrkraft die Frage ausgelassen hat.
+  final kennungen = <String, ({String pfad, String summe, Lauf? testlauf, bool ohneFrage})>{};
 
   /// Wie viele Schreibvorgänge über eine Zusatzadresse in diesem Aufruf an
   /// Moodle gesendet sind (auch solche, bei denen unklar ist, ob sie
@@ -304,6 +306,10 @@ class _Aufruf {
 
   /// Wie viele davon der Testbetrieb automatisch freigegeben hat.
   int zusatzTestSchreibvorgaenge = 0;
+
+  /// Wie viele davon wegen der Freigabestufe der Lehrkraft ohne Dialog
+  /// gesendet wurden.
+  int zusatzOhneFrageSchreibvorgaenge = 0;
 
   /// Wie viele Dialoge der Testbetrieb in diesem Aufruf aus vorbereiteten
   /// Antworten beantwortet hat (testantworten.dart).
@@ -348,6 +354,10 @@ class AngemeldeterAufruf {
 
   /// Wie viele davon der Testbetrieb automatisch freigegeben hat.
   int get zusatzTestSchreibvorgaenge => _aufruf?.zusatzTestSchreibvorgaenge ?? 0;
+
+  /// Wie viele davon wegen der Freigabestufe der Lehrkraft ohne Dialog
+  /// gesendet wurden.
+  int get zusatzOhneFrageSchreibvorgaenge => _aufruf?.zusatzOhneFrageSchreibvorgaenge ?? 0;
 
   /// Wie viele Dialoge des Plugins der Testbetrieb in diesem Aufruf aus
   /// vorbereiteten Antworten beantwortet hat.
@@ -1351,12 +1361,15 @@ class AppAdresse {
 
   /// `POST /v1/moodle/zusatz/freigabe` `{"methode": "POST", "pfad": "/…?…",
   /// "felder": [{"name": …, "wert": …}, …], "titel": …, "zusammenfassung":
-  /// …}`: Schritt 1 eines Schreibvorgangs über eine Zusatzadresse
+  /// …, "ab": …}`: Schritt 1 eines Schreibvorgangs über eine Zusatzadresse
   /// (moodle_schreiben.dart). Was nicht erlaubt ist, lehnt die App ohne Dialog
-  /// ab. Sonst fragt sie die Lehrkraft, auf jeder Stufe, mit dem Plugin als
-  /// Aufrufer. Antwort `{"ausgang": "freigegeben", "kennung": …}` oder
-  /// `{"ausgang": "abgelehnt" | "abgebrochen"}`. Die Kennung gilt einmal, nur
-  /// in diesem Aufruf.
+  /// ab. Sonst fragt sie die Lehrkraft nach ihrer Freigabestufe im Profil
+  /// (`ab`: „mittel“ als Vorgabe, „alle“ oder „keine“ für immer fragen), mit
+  /// dem Plugin als Aufrufer. Antwort `{"ausgang": "freigegeben", "kennung":
+  /// …}` (mit `"ohneFrage": true`, wenn die Stufe die Frage ausgelassen hat)
+  /// oder `{"ausgang": "abgelehnt" | "abgebrochen"}`. Die Kennung gilt einmal,
+  /// nur in diesem Kontext, und bleibt an Methode, Pfad samt Parametern und
+  /// Formularfelder gebunden.
   ///
   /// Testbetrieb (E35): Läuft ein Lauf und passen die Adresse und die
   /// Formularfelder zu seinem Kurs und seiner Aktivität
@@ -1382,6 +1395,8 @@ class AppAdresse {
     if (zusammenfassung.isEmpty) {
       return _fehler(HttpStatus.badRequest, 'zusammenfassung fehlt: was geschrieben werden soll, als Text.');
     }
+    final ab = _abAus(daten);
+    if (ab == null) return _fehler(HttpStatus.badRequest, _abFehler);
     return _einzeln(a, plugin, aufruf, () async {
       // Nur ein Lauf, zu dem Adresse und Formularfelder passen, bringt den
       // Kurs mit, den die App selbst ermittelt hat; nur dann kann der
@@ -1394,9 +1409,7 @@ class AppAdresse {
       final ausgang = await aufruf.kontext.pluginFreigabe(
         titel: titel,
         zusammenfassung: zusammenfassung,
-        // Auf jeder Stufe: Was hinter einer Zusatzadresse geschieht, kann
-        // moocp nicht beurteilen (E36).
-        ab: Bestaetigungen.keine,
+        ab: ab,
         abbruch: aufruf.ende,
         aufrufer: plugin.aufrufer,
         punkte: zusatzFreigabePunkte(uri, felder, zusatzadresse),
@@ -1407,9 +1420,11 @@ class AppAdresse {
       // `ohneFrage`, gälte das nicht als Freigabe. Die automatische Freigabe
       // des Testbetriebs gilt nur, solange der Lauf läuft, in dem sie kam.
       final automatisch = ausgang == PluginFreigabeAusgang.automatisch && lauf != null && !lauf.vorbei;
-      final erteilt = (ausgang == PluginFreigabeAusgang.freigegeben || automatisch) && !aufruf.vorbei;
+      final ohneFrage = ausgang == PluginFreigabeAusgang.ohneFrage && ab != Bestaetigungen.keine;
+      final erteilt = (ausgang == PluginFreigabeAusgang.freigegeben || ohneFrage || automatisch) && !aufruf.vorbei;
       final (wort, ausgangText) = switch (ausgang) {
         _ when erteilt && automatisch => ('im Testbetrieb automatisch erteilt', 'freigegeben'),
+        _ when erteilt && ohneFrage => ('ohne Frage erteilt', 'freigegeben'),
         _ when erteilt => ('erteilt', 'freigegeben'),
         PluginFreigabeAusgang.abgelehnt => ('abgelehnt', 'abgelehnt'),
         _ => ('abgebrochen', 'abgebrochen'),
@@ -1425,12 +1440,14 @@ class AppAdresse {
         pfad: daten['pfad'] as String,
         summe: felderSumme(felder),
         testlauf: automatisch ? lauf : null,
+        ohneFrage: ohneFrage,
       );
       return (
         status: HttpStatus.ok,
         json: <String, Object?>{
           'ausgang': ausgangText,
           'kennung': kennung,
+          if (ohneFrage) 'ohneFrage': true,
           if (automatisch) ...{'testbetrieb': true, 'hinweis': testfreigabeHinweis},
         },
       );
@@ -1471,7 +1488,7 @@ class AppAdresse {
       );
       return _fehler(
         HttpStatus.forbidden,
-        'Abgelehnt: Ohne Freigabe der Lehrkraft schreibt moocp nicht über eine Zusatzadresse, auf keiner Stufe. '
+        'Abgelehnt: Ohne gültige Kennung schreibt moocp nicht über eine Zusatzadresse. '
         'Erst $pfadZusatzFreigabe; die Kennung daraus gilt einmal und nur in ${aufruf.art.dativ}. Nichts gesendet.',
       );
     }
@@ -1523,19 +1540,24 @@ class AppAdresse {
               if (!x.vorbei && x.kurzname == plugin.kurzname && x.profil == aufruf.profil) x,
           ]
         : const <_Aufruf>[];
+    final ohneFrage = freigabe.ohneFrage;
     aufruf.zusatzSchreibvorgaenge++;
     if (testlauf != null) aufruf.zusatzTestSchreibvorgaenge++;
+    if (ohneFrage) aufruf.zusatzOhneFrageSchreibvorgaenge++;
     for (final x in mitbetroffen) {
       x.zusatzSchreibvorgaenge++;
       if (testlauf != null) x.zusatzTestSchreibvorgaenge++;
+      if (ohneFrage) x.zusatzOhneFrageSchreibvorgaenge++;
     }
     const verbraucht = 'Die Freigabe ist verbraucht; ein neuer Versuch braucht eine neue.';
     _Antwort nichtGeschrieben(int status, String text) {
       aufruf.zusatzSchreibvorgaenge--;
       if (testlauf != null) aufruf.zusatzTestSchreibvorgaenge--;
+      if (ohneFrage) aufruf.zusatzOhneFrageSchreibvorgaenge--;
       for (final x in mitbetroffen) {
         x.zusatzSchreibvorgaenge--;
         if (testlauf != null) x.zusatzTestSchreibvorgaenge--;
+        if (ohneFrage) x.zusatzOhneFrageSchreibvorgaenge--;
       }
       return _fehler(status, text);
     }
@@ -2068,13 +2090,26 @@ class AppAdresse {
     });
   }
 
+  static const _abFehler =
+      'ab ist ungültig: erlaubt sind „mittel“ (Vorgabe), „alle“ oder „keine“ (auf jeder Stufe fragen).';
+
+  /// Liest `ab` aus einer Freigabeanfrage: „mittel“ (Vorgabe, wenn nicht
+  /// angegeben), „alle“ oder „keine“; bei einem ungültigen Wert null.
+  static Bestaetigungen? _abAus(Map<String, Object?> daten) {
+    final roh = daten['ab'];
+    if (roh == null) return Bestaetigungen.mittel;
+    if (roh is! String) return null;
+    return Bestaetigungen.values.where((b) => b.text == roh).firstOrNull;
+  }
+
   /// `POST /v1/freigabe` `{"titel": …, "zusammenfassung": …, "ab": …}`: bittet
   /// um eine Freigabe im Profil des Aufrufs, durch die eine Stelle für
   /// Freigaben (AufrufKontext.pluginFreigabe), mit dem Plugin als Aufrufer.
-  /// `ab` ist die Stufe, ab der gefragt wird: „mittel“, „alle“ oder „keine“
-  /// (auf jeder Stufe). Antwort `{"ausgang": "freigegeben" | "abgelehnt" |
-  /// "abgebrochen", "ohneFrage": …}`; `ohneFrage` ist true, wenn die Stufe
-  /// der Lehrkraft die Frage ausgelassen hat und deshalb freigegeben ist.
+  /// `ab` ist die Stufe, ab der gefragt wird: „mittel“ (Vorgabe, wenn nicht
+  /// angegeben), „alle“ oder „keine“ (auf jeder Stufe). Antwort `{"ausgang":
+  /// "freigegeben" | "abgelehnt" | "abgebrochen", "ohneFrage": …}`;
+  /// `ohneFrage` ist true, wenn die Stufe der Lehrkraft die Frage ausgelassen
+  /// hat und deshalb freigegeben ist.
   static Future<_Antwort> _freigabeAnfragen(
     AppAdresse a,
     _Plugin plugin,
@@ -2085,14 +2120,12 @@ class AppAdresse {
     final z = daten['zusammenfassung'];
     final titel = t is String ? einzeilig(t, dialogTitelHoechstens) : '';
     final zusammenfassung = z is String ? mehrzeilig(z, dialogTextHoechstens) : '';
-    final ab = Bestaetigungen.values.where((b) => b.text == daten['ab']).firstOrNull;
     if (titel.isEmpty) return _fehler(HttpStatus.badRequest, 'titel fehlt: eine Zeile Text als Überschrift.');
     if (zusammenfassung.isEmpty) {
       return _fehler(HttpStatus.badRequest, 'zusammenfassung fehlt: was freigegeben werden soll, als Text.');
     }
-    if (ab == null) {
-      return _fehler(HttpStatus.badRequest, 'ab fehlt: „mittel“, „alle“ oder „keine“ (auf jeder Stufe fragen).');
-    }
+    final ab = _abAus(daten);
+    if (ab == null) return _fehler(HttpStatus.badRequest, _abFehler);
     return _einzeln(a, plugin, aufruf!, () async {
       final ausgang = await aufruf.kontext.pluginFreigabe(
         titel: titel,
@@ -2101,18 +2134,22 @@ class AppAdresse {
         abbruch: aufruf.ende,
         aufrufer: plugin.aufrufer,
       );
+      final ohneFrage = ausgang == PluginFreigabeAusgang.ohneFrage && ab != Bestaetigungen.keine;
       final (wort, ausgangText) = switch (ausgang) {
         PluginFreigabeAusgang.freigegeben => ('erteilt', 'freigegeben'),
-        PluginFreigabeAusgang.ohneFrage => ('ohne Frage erteilt', 'freigegeben'),
+        PluginFreigabeAusgang.ohneFrage when ohneFrage => ('ohne Frage erteilt', 'freigegeben'),
         PluginFreigabeAusgang.abgelehnt => ('abgelehnt', 'abgelehnt'),
         // Ohne laufKurs gibt der Testbetrieb eine Freigabe eines Plugins nie
         // frei (AufrufKontext.pluginFreigabe); käme es doch, gälte es nicht.
-        PluginFreigabeAusgang.automatisch || PluginFreigabeAusgang.abgebrochen => ('abgebrochen', 'abgebrochen'),
+        // Mit „ab: keine“ lässt keine Stufe die Frage aus.
+        PluginFreigabeAusgang.ohneFrage ||
+        PluginFreigabeAusgang.automatisch ||
+        PluginFreigabeAusgang.abgebrochen => ('abgebrochen', 'abgebrochen'),
       };
       a._protokollzeile(plugin, aufruf.kontext.protokoll, 'Freigabe ab Stufe „${ab.text}“ -- $wort');
       return (
         status: HttpStatus.ok,
-        json: {'ausgang': ausgangText, 'ohneFrage': ausgang == PluginFreigabeAusgang.ohneFrage},
+        json: {'ausgang': ausgangText, 'ohneFrage': ohneFrage},
       );
     });
   }

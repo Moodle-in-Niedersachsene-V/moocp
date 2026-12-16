@@ -2,7 +2,7 @@
 # Freigaben, Zugangsdaten und Updates (A1–A3), dazu die Schranke selbst.
 # Gemergt wird wie jeder PR; vor der nächsten Nightly braucht ein PR, der eine
 # dieser Dateien ändert, `post-reviewed` (tool/ci_release.py liest diese Liste).
-# Die Workflow kern-label.yml setzt zur Übersicht das Label `kern`.
+# Der Prüflauf Checks setzt zur Übersicht das Label `kern` an eigenen PRs.
 # Tests: die Haupttests je Kernbereich, nicht jeder Test, der eine Kern-Datei benutzt.
 # Unterstützte Formen: Datei, Ordner mit „/“ am Ende, „*“ innerhalb eines Ordners.
 /lib/moodle/sperrliste.dart        @topse @matthiasgruenwald

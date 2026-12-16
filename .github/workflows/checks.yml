@@ -4,8 +4,8 @@
 name: Checks
 on:
   # `edited`: Wird bei gestapelten Pull Requests die Basis auf `main` umgehängt,
-  # läuft die Prüfung gegen die neue Basis neu. Kein `if:` an den Aufträgen: Ein
-  # übersprungener Auftrag zählt als bestanden und überdeckte ein früheres Rot.
+  # läuft die Prüfung gegen die neue Basis neu. Kein `if:` an Analyse und Tests:
+  # Ein übersprungener Pflichtauftrag könnte ein früheres Rot überdecken.
   pull_request:
     types: [opened, synchronize, reopened, edited]
   push:
@@ -18,6 +18,30 @@ concurrency:
   group: checks-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  label:
+    name: kern label
+    # Fork-PRs haben hier keine Schreibrechte; ihr Kern-Label wird manuell gesetzt.
+    # Die Nightly-Schranke prüft unabhängig davon immer die geänderten Dateien.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Basisstand statt PR-Änderungen. Eigene Zweige setzen Schreibrechte voraus.
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: python tool/ci_release.py core-label --repo "$GITHUB_REPOSITORY" --pr "$PR"
   analyze:
     name: flutter analyze
     runs-on: ubuntu-24.04

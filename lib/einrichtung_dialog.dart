@@ -258,7 +258,7 @@ class _EinrichtungDialogState extends State<EinrichtungDialog> {
       if (ws.austragbar) return 'wird ausgetragen';
       return 'eingetragen, lässt sich nicht austragen';
     }
-    return w.verbindungText(ws.verbindung);
+    return w.verbindungText(ws.verbindung, kanalUmstellen: ws.kanalUmstellen);
   }
 
   /// Ein Satz für alle Skills eines Werkzeugs: welche fehlen, welche

@@ -232,8 +232,20 @@ void main() {
     test('ohne Zeitlimit veraltet: Claude Code bräche jede Freigabe nach 60 Sekunden ab', () {
       konfig(eintrag(timeout: null));
       expect(claude().verbindung(), Verbindung.veraltet);
+      expect(claude().kanalVeraltet(), isFalse);
+      expect(claude().verbindungText(Verbindung.veraltet, kanalUmstellen: claude().kanalVeraltet()),
+          'Eintrag muss aktualisiert werden');
       konfig(eintrag(timeout: 60000));
       expect(claude().verbindung(), Verbindung.veraltet);
+      expect(claude().kanalVeraltet(), isFalse);
+      konfig({
+        'mcpServers': {
+          'moodle': {'type': 'http', 'url': 'http://127.0.0.1:47811/mcp'},
+        },
+      });
+      expect(claude().kanalVeraltet(), isTrue);
+      expect(claude().verbindungText(Verbindung.veraltet, kanalUmstellen: claude().kanalVeraltet()),
+          'Eintrag muss auf den geschützten Kanal umgestellt werden');
     });
 
     test('der Eintrag geht als ein JSON-Argument an claude mcp add-json, ohne Adresse und Schlüssel', () {
@@ -381,6 +393,9 @@ void main() {
 
       codex.konfiguration.writeAsStringSync(alterBlock);
       expect(codex.verbindung(), Verbindung.veraltet, reason: 'Adresse und Schlüssel von früher');
+      expect(codex.kanalVeraltet(), isTrue);
+      expect(codex.verbindungText(Verbindung.veraltet, kanalUmstellen: codex.kanalVeraltet()),
+          'Eintrag muss auf den geschützten Kanal umgestellt werden');
       codex.konfiguration.writeAsStringSync('${unser()}url = "http://127.0.0.1:47811/mcp"\n');
       expect(codex.verbindung(), Verbindung.veraltet, reason: 'eine Adresse neben dem Befehl');
       codex.konfiguration.writeAsStringSync('${unser()}http_headers = { Authorization = "Bearer x" }\n');
@@ -391,6 +406,9 @@ void main() {
       final sec = '${clientZeitlimit.inSeconds}';
       codex.konfiguration.writeAsStringSync(unser().replaceAll(sec, '60'));
       expect(codex.verbindung(), Verbindung.veraltet, reason: 'Codex bräche jede Freigabe nach 60 Sekunden ab');
+      expect(codex.kanalVeraltet(), isFalse);
+      expect(codex.verbindungText(Verbindung.veraltet, kanalUmstellen: codex.kanalVeraltet()),
+          'Eintrag muss aktualisiert werden');
       codex.konfiguration.writeAsStringSync(unser().replaceAll(sec, '${clientZeitlimit.inSeconds * 10}'));
       expect(codex.verbindung(), Verbindung.veraltet);
       codex.konfiguration.writeAsStringSync(unser().replaceAll(sec, '$sec.0'));

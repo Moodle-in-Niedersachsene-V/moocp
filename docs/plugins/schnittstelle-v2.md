@@ -213,7 +213,7 @@ Ein Plugin darf eigene Fenster öffnen; es muss nicht. Die Dialoge von moocp (Au
 moocp meldet dem Plugin das Ende der App und Zustandsänderungen eines Instanzprofils über MCP-Benachrichtigungen:
 
 - `notifications/moocp/ende` (ohne Parameter): Die App endet (oder das Plugin wird beendet). Das Plugin schließt seine Fenster und beendet sich.
-- `notifications/moocp/profil` mit `{"profil": "moodle", "zustand": "angemeldet" | "abgemeldet" | "ausgeschaltet" | "entfernt"}`: Zustand des Profils (technischer Name wie in `moocp/profil`). `ausgeschaltet` geht gezielt an das im Profil ausgeschaltete Plugin; die übrigen drei an jedes laufende Plugin.
+- `notifications/moocp/profil` mit `{"profil": "moodle", "zustand": "angemeldet" | "abgemeldet" | "ausgeschaltet" | "entfernt"}`: Zustand des Profils (technischer Name wie in `moocp/profil`). Geht nur an laufende Plugins, die in diesem Profil eingeschaltet sind (bei `ausgeschaltet` und `entfernt` nach dem Stand unmittelbar davor).
 
 Wie in Version 1 endet das Plugin außerdem, sobald seine Standardeingabe endet. Läuft es nach `notifications/moocp/ende` und dem Ende der Standardeingabe weiter, beendet moocp es nach **drei Sekunden** hart (unter Windows samt Kindprozessen).
 

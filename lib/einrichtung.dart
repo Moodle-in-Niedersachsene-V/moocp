@@ -216,11 +216,16 @@ abstract class KiWerkzeug {
   Future<String?> austragen({String name = mcpName});
 
 
+  /// Ob der bestehende Eintrag noch auf dem alten, ungeschützten Kanal
+  /// (HTTP-Adresse/Kopf statt lokaler Brücke) liegt.
+  bool kanalVeraltet({String name = mcpName}) => false;
+
   /// Der Stand der Verbindung in Worten für den Dialog.
-  String verbindungText(Verbindung v) => switch (v) {
+  String verbindungText(Verbindung v, {bool kanalUmstellen = false}) => switch (v) {
         Verbindung.aktuell => 'aktuell',
         Verbindung.fehlt => 'nicht eingetragen',
-        Verbindung.veraltet => 'Eintrag muss auf den geschützten Kanal umgestellt werden',
+        Verbindung.veraltet =>
+          kanalUmstellen ? 'Eintrag muss auf den geschützten Kanal umgestellt werden' : 'Eintrag muss aktualisiert werden',
         Verbindung.unlesbar => 'Konfiguration nicht lesbar, wird neu eingetragen',
       };
 }
@@ -496,6 +501,20 @@ class ClaudeCode extends KiWerkzeug {
           '„Code" öffnen, danach „Nochmal prüfen".';
 
   @override
+  bool kanalVeraltet({String name = mcpName}) {
+    if (!konfiguration.existsSync()) return false;
+    try {
+      final d = jsonDecode(konfiguration.readAsStringSync());
+      final server = (d is Map) ? d['mcpServers'] : null;
+      final e = (server is Map) ? server[name] : null;
+      if (e is! Map) return false;
+      return e['type'] != 'stdio' || e.containsKey('url') || e.containsKey('headers');
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
   Verbindung verbindung({String name = mcpName}) {
     if (!konfiguration.existsSync()) return Verbindung.fehlt;
     try {
@@ -650,6 +669,18 @@ class CodexCli extends KiWerkzeug {
   bool get bedienbar => true;
   @override
   String? get hindernis => null;
+
+  @override
+  bool kanalVeraltet({String name = mcpName}) {
+    if (!konfiguration.existsSync()) return false;
+    try {
+      final block = tomlBlock(konfiguration.readAsStringSync(), name);
+      if (block == null) return false;
+      return _tomlWert(block, 'url') != null || RegExp(r'(?<![\w-])http_headers\b').hasMatch(block);
+    } catch (_) {
+      return false;
+    }
+  }
 
   @override
   Verbindung verbindung({String name = mcpName}) {
@@ -906,7 +937,7 @@ class LmStudio extends KiWerkzeug {
   String? get hindernis => null;
 
   @override
-  String verbindungText(Verbindung v) => switch (v) {
+  String verbindungText(Verbindung v, {bool kanalUmstellen = false}) => switch (v) {
         Verbindung.aktuell => 'eingetragen',
         Verbindung.fehlt => 'nicht eingetragen',
         Verbindung.veraltet => 'der Eintrag weicht ab, wird ersetzt',
@@ -1153,7 +1184,7 @@ class Antigravity extends KiWerkzeug {
   String? get hindernis => null;
 
   @override
-  String verbindungText(Verbindung v) => switch (v) {
+  String verbindungText(Verbindung v, {bool kanalUmstellen = false}) => switch (v) {
         Verbindung.aktuell => 'aktuell',
         Verbindung.fehlt => 'nicht eingetragen',
         Verbindung.veraltet => 'der Eintrag weicht ab, wird ersetzt',
@@ -1718,6 +1749,7 @@ class Werkzeugstand {
     required this.skills,
     required this.stand,
     required this.entfernen,
+    this.kanalUmstellen = false,
   });
 
   final KiWerkzeug werkzeug;
@@ -1726,6 +1758,9 @@ class Werkzeugstand {
   final bool gewaehlt;
 
   final Verbindung verbindung;
+
+  /// Ob ein veralteter Eintrag noch auf dem alten, ungeschützten Kanal liegt.
+  final bool kanalUmstellen;
 
   /// Die Skills, die hier installiert sein sollen.
   final List<SkillPaket> skills;
@@ -1931,6 +1966,7 @@ Future<Einrichtungsstand> einrichtungPruefen({
         werkzeug: w,
         gewaehlt: gewaehlteWerkzeuge.contains(w.id),
         verbindung: w.verbindung(name: name),
+        kanalUmstellen: w.kanalVeraltet(name: name),
         skills: gewaehlteWerkzeuge.contains(w.id) ? [for (final s in gewollt) if (!fremdHier.contains(s.name)) s] : const [],
         stand: stand,
         entfernen: {

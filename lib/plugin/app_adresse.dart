@@ -80,7 +80,7 @@ import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 
-import '../freigabe.dart' show Bestaetigungen, testfreigabeHinweis;
+import '../freigabe.dart' show Bestaetigungen, Freigaben, testfreigabeHinweis;
 import '../mcp/werkzeugquelle.dart';
 import '../moodle/moodle_zugang.dart';
 import '../moodle/sperrliste.dart' show adresseOhneWerte;
@@ -2494,16 +2494,19 @@ class AppAdresse {
       return _sperrAntwort('Der Aufruf');
     }
     final abgebrochen = _abgebrochen(aufruf);
+    Future<EingebautErgebnis> ausfuehren() => aufruf.kontext.eingebautAufrufen(
+      name,
+      args,
+      abbruch: aufruf.ende,
+      aufrufer: plugin.aufrufer,
+      ohneInhalteImProtokoll: !plugin.hatWegZurKi,
+    );
+    final uhr = aufruf.uhr;
     try {
       final antwort = await Future.any<_Antwort>([
-        aufruf.kontext
-            .eingebautAufrufen(
-              name,
-              args,
-              abbruch: aufruf.ende,
-              aufrufer: plugin.aufrufer,
-              ohneInhalteImProtokoll: !plugin.hatWegZurKi,
-            )
+        (uhr == null
+                ? ausfuehren()
+                : Freigaben.mitWartezeit(ausfuehren, anhalten: uhr.anhalten, fortsetzen: uhr.fortsetzen))
             .then((e) => (status: HttpStatus.ok, json: {'text': e.text, 'fehlgeschlagen': e.fehlgeschlagen})),
         aufruf.ende.then((_) => abgebrochen),
       ]);

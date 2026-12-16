@@ -2131,23 +2131,16 @@ class _HauptseiteState extends State<Hauptseite> {
 
   /// Hörer je Instanz für `notifications/moocp/profil` (`angemeldet`,
   /// `abgemeldet`, E42, #436).
-  final _pluginProfilHoerer = <Instanz, ({void Function() an, void Function() ab})>{};
+  final _pluginProfilHoerer = <Instanz, void Function()>{};
 
   void _pluginProfilHaken(Instanz instanz) {
     final laufende = widget.laufendePlugins;
     if (laufende == null || _pluginProfilHoerer.containsKey(instanz)) return;
-    void an() => unawaited(laufende.profilAngemeldet(instanz.dienst.profil));
-    void ab() => unawaited(laufende.profilAbgemeldet(instanz.dienst.profil));
-    _pluginProfilHoerer[instanz] = (an: an, ab: ab);
-    instanz.moodle.anmeldeHoererHinzufuegen(an);
-    instanz.moodle.abmeldeHoererHinzufuegen(ab);
+    _pluginProfilHoerer[instanz] = laufende.profilAnmeldungBinden(() => instanz.dienst.profil, instanz.moodle);
   }
 
   void _pluginProfilHakenEntfernen(Instanz instanz) {
-    final h = _pluginProfilHoerer.remove(instanz);
-    if (h == null) return;
-    instanz.moodle.anmeldeHoererEntfernen(h.an);
-    instanz.moodle.abmeldeHoererEntfernen(h.ab);
+    _pluginProfilHoerer.remove(instanz)?.call();
   }
 
   /// Lehnt Moodle die stille Neuanmeldung eines Profils ab (MoodleZugang,

@@ -183,6 +183,35 @@ enum PluginZustand {
   nichtGeladen,
 }
 
+/// Ergebnis beim Versuch, ein geprüftes Update (Archiv mit geprüfter
+/// Prüfsumme, E42 #438/#439) ohne neue Zustimmung zu übernehmen.
+enum PluginUpdateUebernahme {
+  /// Keine Übernahme ohne neue Zustimmung: keine bisherige Zustimmung, alte
+  /// Zustimmung ohne gespeicherte Rechte, erweiterte/geänderte Rechte oder
+  /// Plugin nicht ladbar.
+  neueZustimmungNoetig,
+
+  /// Übernommen; die Rechte sind gleich geblieben.
+  unveraendert,
+
+  /// Übernommen; das Plugin verlangt weniger Rechte als bisher.
+  verringert,
+}
+
+/// Hinweis für die Lehrkraft nach einem geprüften Update ohne neue Zustimmung
+/// (E42, #439).
+String pluginUpdateHinweisText(PluginEintrag e, PluginUpdateUebernahme uebernahme) {
+  final name = e.anzeigename;
+  final version = e.beschreibung?.version ?? '';
+  return switch (uebernahme) {
+    PluginUpdateUebernahme.verringert =>
+      '„$name“ wurde auf Version $version aktualisiert; es verlangt weniger Rechte als bisher.',
+    PluginUpdateUebernahme.unveraendert =>
+      '„$name“ wurde auf Version $version aktualisiert; die Rechte sind gleich geblieben.',
+    PluginUpdateUebernahme.neueZustimmungNoetig => '',
+  };
+}
+
 /// Ein Plugin mit seinem Stand der Zustimmung.
 class PluginStand {
   const PluginStand(this.eintrag, this.zustand, this.profile);
@@ -385,11 +414,104 @@ class Plugins {
         profile: zugestimmt ? {...profile} : const {},
         werkzeuge: behalten,
         verknuepfungen: verknuepfungen,
+        rechte: zugestimmt ? PluginRechte.ausBeschreibung(b) : null,
       ),
     };
     _protokoll.eintrag(Art.info, 'Plugin im Ordner „${e.ordner}“: ${zugestimmt ? 'Zustimmung erteilt' : 'abgelehnt'}');
     await _speichern();
     _gemeldet();
+  }
+
+  /// Übernimmt ein über den App-Weg mit geprüfter Prüfsumme installiertes
+  /// Update von [e] ohne neue Zustimmung, wenn dem Plugin zuvor zugestimmt war
+  /// und seine Rechte nicht gewachsen sind (E42, #439).
+  ///
+  /// Aktualisiert Version, Prüfsumme, Verknüpfungen und Rechte bei
+  /// unveränderten Profilen und verwirft die gemerkte Werkzeugliste des alten
+  /// Stands. Liefert [PluginUpdateUebernahme.neueZustimmungNoetig], wenn eine
+  /// neue Zustimmung nötig ist (dann bleibt der Stand offen).
+  Future<PluginUpdateUebernahme> geprueftesUpdateUebernehmen(PluginEintrag e) async {
+    final b = e.beschreibung;
+    final summe = e.pruefsumme;
+    if (!e.ladbar || b == null || summe == null) {
+      return PluginUpdateUebernahme.neueZustimmungNoetig;
+    }
+    final alt = _einstellungen.plugins[e.ordner];
+    if (alt == null || !alt.zugestimmt) {
+      return PluginUpdateUebernahme.neueZustimmungNoetig;
+    }
+    final alteRechte = alt.rechte;
+    if (alteRechte == null) {
+      return PluginUpdateUebernahme.neueZustimmungNoetig;
+    }
+    final neueRechte = PluginRechte.ausBeschreibung(b);
+    final vergleich = alteRechte.vergleichenMit(neueRechte);
+    if (vergleich == PluginRechteVergleich.erweitert) {
+      return PluginUpdateUebernahme.neueZustimmungNoetig;
+    }
+    if (alt.gilt(b.version, summe)) {
+      return PluginUpdateUebernahme.unveraendert;
+    }
+
+    // Wie bei entscheiden(): Prüfsumme und Verknüpfungen unmittelbar vor der
+    // Übernahme gegen den Ordner auf Platte prüfen.
+    final ({String summe, Map<String, String> verknuepfungen}) aktuell;
+    try {
+      aktuell = await _pruefsummeBilden(Directory(e.pfad));
+    } on PluginFehler catch (f) {
+      _protokoll.eintrag(Art.fehler, 'Plugin im Ordner „${e.ordner}“: Update nicht übernommen (${f.grund})');
+      return PluginUpdateUebernahme.neueZustimmungNoetig;
+    } on FileSystemException catch (x) {
+      _protokoll.eintrag(
+        Art.fehler,
+        'Plugin im Ordner „${e.ordner}“: Update nicht übernommen (${x.runtimeType})',
+      );
+      return PluginUpdateUebernahme.neueZustimmungNoetig;
+    }
+    if (aktuell.summe != summe) {
+      _protokoll.eintrag(
+        Art.fehler,
+        'Plugin im Ordner „${e.ordner}“: Update nicht übernommen (Dateien haben sich zwischenzeitlich geändert)',
+      );
+      return PluginUpdateUebernahme.neueZustimmungNoetig;
+    }
+
+    _einstellungen.plugins = {
+      ..._einstellungen.plugins,
+      e.ordner: PluginEntscheidung(
+        version: b.version,
+        pruefsumme: summe,
+        zugestimmt: true,
+        profile: {...alt.profile},
+        werkzeuge: null,
+        verknuepfungen: aktuell.verknuepfungen,
+        rechte: neueRechte,
+      ),
+    };
+    final zusatz = vergleich == PluginRechteVergleich.verringert ? 'Rechte verringert' : 'Rechte unverändert';
+    _protokoll.eintrag(
+      Art.info,
+      'Plugin im Ordner „${e.ordner}“: Update auf Version ${b.version} ohne neue Zustimmung übernommen ($zusatz)',
+    );
+    await _speichern();
+    _gemeldet();
+    return vergleich == PluginRechteVergleich.verringert
+        ? PluginUpdateUebernahme.verringert
+        : PluginUpdateUebernahme.unveraendert;
+  }
+
+  /// Ob das Plugin [e] gegenüber seiner bisherigen Zustimmung von „ohne Weg
+  /// zur KI“ auf einen Weg zur KI wechselt (z. B. `werkzeuge: true`, E42 #439).
+  /// Dann weist die neue Zustimmung auf eine vorhandene Ablage hin und bietet
+  /// an, sie zu löschen.
+  bool wechseltAufWegZurKi(PluginEintrag e) {
+    final b = e.beschreibung;
+    if (!e.ladbar || b == null || !b.hatWegZurKi) return false;
+    final alt = _einstellungen.plugins[e.ordner];
+    if (alt == null || !alt.zugestimmt) return false;
+    final alteRechte = alt.rechte;
+    if (alteRechte == null) return false;
+    return !alteRechte.hatWegZurKi;
   }
 
   /// Merkt die Werkzeugliste, die das gestartete Plugin [e] genannt hat, bei

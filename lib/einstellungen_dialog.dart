@@ -470,13 +470,18 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
 
 /// Die Antwort des Dialogs „Plugin zulassen“.
 class PluginAntwort {
-  const PluginAntwort({required this.zugestimmt, this.profile = const {}});
+  const PluginAntwort({required this.zugestimmt, this.profile = const {}, this.ablageLoeschen = false});
 
   final bool zugestimmt;
 
   /// Die Kennungen der Instanzprofile, in denen das Plugin eingeschaltet sein
   /// soll; bei einer Ablehnung leer.
   final Set<String> profile;
+
+  /// Ob beim Wechsel eines Plugins ohne Weg zur KI auf einen Weg zur KI die
+  /// vorhandene Ablage (Datenordner, Einstellungen, Geheimnisse) gelöscht
+  /// werden soll (E42, #439). Bei Ablehnung immer false.
+  final bool ablageLoeschen;
 }
 
 /// Der Satz zur Verantwortung (E35). Er steht bei jeder Zustimmung da, auch
@@ -505,6 +510,7 @@ class PluginZustimmungDialog extends StatefulWidget {
     required this.profile,
     this.vorgewaehlt,
     this.herkunft = PluginInstallationsherkunft.eigenerInstaller,
+    this.ablageHinweis,
     super.key,
   });
 
@@ -523,6 +529,13 @@ class PluginZustimmungDialog extends StatefulWidget {
   /// oder Katalog; E42, #438). „Geprüft“ steht hier nie.
   final PluginInstallationsherkunft herkunft;
 
+  /// Vorhandene Ablagedaten (Datenordner, Einstellungen, Geheimnisse), wenn das
+  /// Plugin zuvor ohne Weg zur KI zugestimmt war und nun einen Weg zur KI hat
+  /// (E42, #439). Ist gesetzt und [PluginAblageReste.hatWelche] wahr, weist der
+  /// Dialog darauf hin und bietet ein Kontrollkästchen (Vorgabe aus) zum
+  /// Löschen an.
+  final PluginAblageReste? ablageHinweis;
+
   @override
   State<PluginZustimmungDialog> createState() => _PluginZustimmungDialogState();
 }
@@ -531,6 +544,7 @@ class _PluginZustimmungDialogState extends State<PluginZustimmungDialog> {
   late final Set<String> _gewaehlt = widget.profile.length == 1
       ? {widget.profile.single.kennung}
       : {...(widget.vorgewaehlt ?? widget.profile.map((p) => p.kennung))};
+  bool _ablageLoeschen = false;
 
   @override
   Widget build(BuildContext context) {
@@ -559,6 +573,50 @@ class _PluginZustimmungDialogState extends State<PluginZustimmungDialog> {
                   const SizedBox(height: 16),
                   _ZusatzadressenAbschnitt(b.zusatzadressen),
                   if (b.aktionen.isNotEmpty) _AktionenAbschnitt(b.aktionen),
+                  if (widget.ablageHinweis != null && widget.ablageHinweis!.hatWelche) ...[
+                    const SizedBox(height: 16),
+                    Material(
+                      color: theme.colorScheme.secondaryContainer,
+                      shape: RoundedRectangleBorder(
+                        side: BorderSide(color: theme.colorScheme.outline),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(10),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(Icons.warning_amber_rounded, color: theme.colorScheme.onSecondaryContainer, size: 20),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Vorhandene Ablage (${widget.ablageHinweis!.beschreibung}): '
+                                    'Dieses Plugin hatte bisher keinen Weg zur KI und erhält nun Zugang zu '
+                                    'KI-Werkzeugen. Daten, die ohne Weg zur KI gesammelt wurden, könnten sonst '
+                                    'unbemerkt in einen KI-Weg gelangen.',
+                                    style: TextStyle(color: theme.colorScheme.onSecondaryContainer),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            CheckboxListTile(
+                              key: const Key('plugin-zustimmung-ablage-loeschen'),
+                              dense: true,
+                              contentPadding: EdgeInsets.zero,
+                              controlAffinity: ListTileControlAffinity.leading,
+                              value: _ablageLoeschen,
+                              title: Text('Vorhandene Ablage löschen (${widget.ablageHinweis!.beschreibung})'),
+                              onChanged: (an) => setState(() => _ablageLoeschen = an == true),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                   if (widget.profile.length > 1) ...[
                     const Divider(height: 32),
                     Text('In diesen Moodle-Instanzen einschalten', style: theme.textTheme.titleSmall),
@@ -585,8 +643,9 @@ class _PluginZustimmungDialogState extends State<PluginZustimmungDialog> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Ihre Zustimmung gilt nur für genau diese Version und diesen Stand der Dateien. '
-                    'Ändert sich etwas daran, fragt moocp neu.',
+                    'Ihre Zustimmung gilt für genau diese Version und diesen Stand der Dateien. '
+                    'Bei einem Update über moocp mit unveränderten Rechten fragt moocp nicht neu; '
+                    'ändern sich Rechte oder Dateien von Hand, fragt moocp erneut.',
                     style: klein,
                   ),
                 ],
@@ -606,7 +665,14 @@ class _PluginZustimmungDialogState extends State<PluginZustimmungDialog> {
                   const SizedBox(width: 8),
                   FilledButton(
                     onPressed: bereit
-                        ? () => Navigator.pop(context, PluginAntwort(zugestimmt: true, profile: {..._gewaehlt}))
+                        ? () => Navigator.pop(
+                            context,
+                            PluginAntwort(
+                              zugestimmt: true,
+                              profile: {..._gewaehlt},
+                              ablageLoeschen: _ablageLoeschen,
+                            ),
+                          )
                         : null,
                     child: const Text('Zustimmen'),
                   ),
@@ -831,16 +897,62 @@ class _AktionenAbschnitt extends StatelessWidget {
 /// angehängt, fragt der Schritt nicht nach dem installierten mit demselben
 /// Kurznamen; es startet in diesem Lauf ohnehin nicht, und seine Zustimmung
 /// bleibt, wie sie ist.
+PluginAblageReste? _ablageHinweisFuer(Plugins plugins, PluginEintrag eintrag, PluginAblage? ablage) {
+  if (ablage == null || !plugins.wechseltAufWegZurKi(eintrag)) return null;
+  final kurzname = eintrag.beschreibung?.kurzname;
+  if (kurzname == null) return null;
+  final reste = ablage.restePruefen(kurzname);
+  return reste.hatWelche ? reste : null;
+}
+
+Future<bool> _ablageVorZustimmungLoeschen(
+  BuildContext context,
+  PluginEintrag eintrag,
+  PluginAblage? ablage,
+  Protokoll? protokoll,
+) async {
+  final kurzname = eintrag.beschreibung?.kurzname;
+  if (ablage == null || kurzname == null) return true;
+  try {
+    await ablage.allesLoeschen(kurzname);
+    protokoll?.eintrag(Art.info, 'Ablage des Plugins „$kurzname“ vor neuer Zustimmung gelöscht');
+    return true;
+  } catch (x) {
+    protokoll?.eintrag(
+      Art.fehler,
+      'Ablage des Plugins „$kurzname“ nicht vollständig gelöscht (${x.runtimeType})',
+    );
+    if (context.mounted) {
+      final hinweis = x is SchluesselbundFehler
+          ? x.meldung
+          : 'Datenordner, Einstellungen oder Geheimnisse dieses Plugins ließen sich nicht vollständig löschen '
+                '(${x.runtimeType}).';
+      await showDialog<void>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Ablage nicht vollständig gelöscht'),
+          content: Text(hinweis),
+          actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))],
+        ),
+      );
+    }
+    return false;
+  }
+}
+
 Future<void> pluginSchritt(
   BuildContext context, {
   required Plugins plugins,
   required List<Profil> profile,
   String? ohneKurzname,
   LaufendePlugins? laufende,
+  PluginAblage? ablage,
+  Protokoll? protokoll,
 }) async {
   for (final stand in plugins.offene) {
     if (!context.mounted) return;
     if (ohneKurzname != null && stand.eintrag.beschreibung?.kurzname == ohneKurzname) continue;
+    final ablageHinweis = _ablageHinweisFuer(plugins, stand.eintrag, ablage);
     final antwort = await showDialog<PluginAntwort>(
       context: context,
       barrierDismissible: false,
@@ -848,11 +960,17 @@ Future<void> pluginSchritt(
         eintrag: stand.eintrag,
         profile: profile,
         herkunft: plugins.herkunft(stand.eintrag),
+        ablageHinweis: ablageHinweis,
       ),
     );
     // Ohne Antwort (nicht möglich: der Dialog kennt nur seine zwei Knöpfe)
     // bleibt es bei „noch nicht entschieden“.
     if (antwort == null) continue;
+    if (antwort.zugestimmt && antwort.ablageLoeschen) {
+      if (!context.mounted) return;
+      final geloescht = await _ablageVorZustimmungLoeschen(context, stand.eintrag, ablage, protokoll);
+      if (!geloescht) continue;
+    }
     try {
       await plugins.entscheiden(stand.eintrag, zugestimmt: antwort.zugestimmt, profile: antwort.profile);
     } on PluginFehler catch (f) {
@@ -1116,6 +1234,7 @@ class _PluginsDialogState extends State<PluginsDialog> {
   Timer? _ablaufTimer;
   final _laufendeAktionen = <String>{};
   final _aktionsMeldungen = <String, PluginAktionErgebnis>{};
+  String? _updateHinweis;
 
   Profil? get _gewaehltesProfil =>
       widget.aktuellesProfil ?? (widget.profile.isNotEmpty ? widget.profile.first : null);
@@ -1169,6 +1288,7 @@ class _PluginsDialogState extends State<PluginsDialog> {
   }
 
   Future<void> _entscheiden(PluginStand stand) async {
+    final ablageHinweis = _ablageHinweisFuer(widget.plugins, stand.eintrag, widget.ablage);
     final antwort = await showDialog<PluginAntwort>(
       context: context,
       barrierDismissible: false,
@@ -1177,9 +1297,15 @@ class _PluginsDialogState extends State<PluginsDialog> {
         profile: widget.profile,
         vorgewaehlt: stand.zustand == PluginZustand.zugestimmt ? stand.profile : null,
         herkunft: widget.plugins.herkunft(stand.eintrag),
+        ablageHinweis: ablageHinweis,
       ),
     );
     if (antwort == null) return;
+    if (antwort.zugestimmt && antwort.ablageLoeschen) {
+      if (!mounted) return;
+      final geloescht = await _ablageVorZustimmungLoeschen(context, stand.eintrag, widget.ablage, widget.protokoll);
+      if (!geloescht) return;
+    }
     try {
       await widget.plugins.entscheiden(stand.eintrag, zugestimmt: antwort.zugestimmt, profile: antwort.profile);
     } on PluginFehler catch (f) {
@@ -1262,7 +1388,16 @@ class _PluginsDialogState extends State<PluginsDialog> {
     if (!mounted) return;
     setState(() {});
     if (eintrag != null && eintrag.ladbar) {
-      await _entscheiden(widget.plugins.stand(eintrag));
+      final uebernahme = await widget.plugins.geprueftesUpdateUebernehmen(eintrag);
+      if (!mounted) return;
+      if (uebernahme != PluginUpdateUebernahme.neueZustimmungNoetig) {
+        final hinweis = pluginUpdateHinweisText(eintrag, uebernahme);
+        setState(() => _updateHinweis = hinweis);
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(hinweis)));
+      } else {
+        setState(() => _updateHinweis = null);
+        await _entscheiden(widget.plugins.stand(eintrag));
+      }
     }
   }
 
@@ -1647,6 +1782,29 @@ class _PluginsDialogState extends State<PluginsDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (_updateHinweis != null)
+                Container(
+                  key: const Key('plugin-update-hinweis'),
+                  margin: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.secondaryContainer,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(Icons.info_outline, size: 18, color: theme.colorScheme.onSecondaryContainer),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _updateHinweis!,
+                          style: TextStyle(color: theme.colorScheme.onSecondaryContainer),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               if (widget.plugins.staende.isEmpty)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 12),

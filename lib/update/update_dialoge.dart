@@ -617,7 +617,7 @@ class PluginPruefDialogeUi implements PluginPruefDialoge {
         titel: 'Plugin „${b.name}“: Version ${neu.version} ist verfügbar',
         einleitung: 'Sie verwenden das Plugin „${b.name}“ in Version ${b.version}.',
         hinweis: 'Das Archiv des Plugins wird von GitHub geladen, geprüft und installiert. '
-            'Danach fragt moocp, ob Sie dem neuen Stand des Plugins zustimmen.',
+            'Ändern sich die Rechte des Plugins, fragt moocp danach neu um Zustimmung.',
         installerLaeuft: 'Das Plugin-Archiv wird geprüft und installiert …',
         fehlerText: 'Das Plugin-Update ließ sich nicht installieren',
         fehlerProtokoll: 'Installation fehlgeschlagen',

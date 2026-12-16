@@ -12,6 +12,131 @@
 import 'dart:convert';
 
 import '../mcp/werkzeugquelle.dart';
+import 'beschreibung.dart';
+
+/// Ein einzelner Zusatzadress-Eintrag als Recht (ohne `grund`): Muster und Art.
+class ZusatzadresseRecht {
+  const ZusatzadresseRecht(this.muster, this.art);
+
+  final String muster;
+
+  /// `lesen` oder `schreiben`.
+  final String art;
+
+  @override
+  bool operator ==(Object other) => other is ZusatzadresseRecht && other.muster == muster && other.art == art;
+
+  @override
+  int get hashCode => Object.hash(muster, art);
+
+  Map<String, String> toJson() => {'muster': muster, 'art': art};
+
+  static ZusatzadresseRecht? ausJson(Object? j) {
+    if (j is! Map) return null;
+    final muster = j['muster'];
+    final art = j['art'];
+    if (muster is! String || muster.isEmpty) return null;
+    if (art != 'lesen' && art != 'schreiben') return null;
+    return ZusatzadresseRecht(muster, art);
+  }
+}
+
+/// Ergebnis des Vergleichs zwischen bisher zugestimmten und neuen Rechten
+/// eines Plugins (E42, #439).
+enum PluginRechteVergleich {
+  /// Zusatzadressen (Muster + Art), `werkzeuge` und `fuerKi`-Aktionen sind gleich.
+  unveraendert,
+
+  /// Kein Recht ist hinzugekommen oder geändert, mindestens eines fiel weg.
+  verringert,
+
+  /// Mindestens ein Recht ist hinzugekommen oder geändert (neue Zustimmung nötig).
+  erweitert,
+}
+
+/// Die Rechte eines Plugins, die bei der Zustimmung festgehalten werden, um bei
+/// einem geprüften Update zu entscheiden, ob eine neue Zustimmung nötig ist
+/// (E42, #439): Zusatzadressen (Muster + Art, ohne `grund`), `werkzeuge` und
+/// Aktionen mit `fuerKi: true` (Kennungen).
+class PluginRechte {
+  const PluginRechte({
+    required this.werkzeuge,
+    required this.zusatzadressen,
+    required this.fuerKiAktionen,
+  });
+
+  factory PluginRechte.ausBeschreibung(PluginBeschreibung b) => PluginRechte(
+        werkzeuge: b.werkzeuge,
+        zusatzadressen: Set.unmodifiable({
+          for (final z in b.zusatzadressen) ZusatzadresseRecht(z.muster.text, z.art.name),
+        }),
+        fuerKiAktionen: Set.unmodifiable({
+          for (final a in b.aktionen)
+            if (a.fuerKi) a.kennung,
+        }),
+      );
+
+  final bool werkzeuge;
+  final Set<ZusatzadresseRecht> zusatzadressen;
+  final Set<String> fuerKiAktionen;
+
+  /// Ob das Plugin mit diesen Rechten einen Weg zur KI hat (E42):
+  /// `werkzeuge: true` oder mindestens eine Aktion mit `fuerKi: true` außer
+  /// `fenster`.
+  bool get hatWegZurKi => werkzeuge || fuerKiAktionen.any((k) => k != 'fenster');
+
+  /// Vergleicht diese (bisher zugestimmten) Rechte mit [neu].
+  PluginRechteVergleich vergleichenMit(PluginRechte neu) {
+    final hatNeueAdresse = neu.zusatzadressen.any((z) => !zusatzadressen.contains(z));
+    final hatNeueWerkzeuge = neu.werkzeuge && !werkzeuge;
+    final hatNeueAktion = neu.fuerKiAktionen.any((k) => !fuerKiAktionen.contains(k));
+    if (hatNeueAdresse || hatNeueWerkzeuge || hatNeueAktion) {
+      return PluginRechteVergleich.erweitert;
+    }
+    final gleich = neu.werkzeuge == werkzeuge &&
+        neu.zusatzadressen.length == zusatzadressen.length &&
+        neu.fuerKiAktionen.length == fuerKiAktionen.length;
+    return gleich ? PluginRechteVergleich.unveraendert : PluginRechteVergleich.verringert;
+  }
+
+  Map<String, Object?> toJson() {
+    final adressen = zusatzadressen.toList()
+      ..sort((a, b) {
+        final c = a.muster.compareTo(b.muster);
+        return c != 0 ? c : a.art.compareTo(b.art);
+      });
+    final aktionen = fuerKiAktionen.toList()..sort();
+    return {
+      'werkzeuge': werkzeuge,
+      'zusatzadressen': [for (final z in adressen) z.toJson()],
+      'fuerKiAktionen': aktionen,
+    };
+  }
+
+  static PluginRechte? ausJson(Object? j) {
+    if (j is! Map) return null;
+    final werkzeuge = j['werkzeuge'];
+    final adressenRoh = j['zusatzadressen'];
+    final aktionenRoh = j['fuerKiAktionen'];
+    if (werkzeuge is! bool || adressenRoh is! List || aktionenRoh is! List) return null;
+    final adressen = <ZusatzadresseRecht>{};
+    for (final eintrag in adressenRoh) {
+      final z = ZusatzadresseRecht.ausJson(eintrag);
+      if (z == null) return null;
+      adressen.add(z);
+    }
+    final aktionen = <String>{};
+    for (final a in aktionenRoh) {
+      if (a is! String || a.isEmpty) return null;
+      aktionen.add(a);
+    }
+    return PluginRechte(
+      werkzeuge: werkzeuge,
+      zusatzadressen: Set.unmodifiable(adressen),
+      fuerKiAktionen: Set.unmodifiable(aktionen),
+    );
+  }
+}
 
 /// Die Entscheidung über einen Stand eines Plugins.
 class PluginEntscheidung {
@@ -22,6 +147,7 @@ class PluginEntscheidung {
     this.profile = const {},
     this.werkzeuge,
     this.verknuepfungen = const {},
+    this.rechte,
   });
 
   final String version;
@@ -50,6 +176,12 @@ class PluginEntscheidung {
   /// einem Neustart der App als Problem gemeldet werden kann (E42, #437).
   final Map<String, String> verknuepfungen;
 
+  /// Die zugestimmten Rechte dieses Stands (Zusatzadressen ohne `grund`,
+  /// `werkzeuge`, `fuerKi`-Aktionen; E42, #439). Null bei Ablehnung oder alten
+  /// Einträgen; fehlt sie, gilt bei einem Update jede Änderung als
+  /// Rechteänderung und verlangt eine neue Zustimmung.
+  final PluginRechte? rechte;
+
   /// Ob die Entscheidung für diesen Stand gilt.
   bool gilt(String version, String pruefsumme) => this.version == version && this.pruefsumme == pruefsumme;
 
@@ -73,6 +205,7 @@ class PluginEntscheidung {
         profile: neu,
         werkzeuge: werkzeuge,
         verknuepfungen: verknuepfungen,
+        rechte: rechte,
       );
 
   /// Mit der Werkzeugliste [neu]; null verwirft sie.
@@ -83,6 +216,7 @@ class PluginEntscheidung {
         profile: profile,
         werkzeuge: neu,
         verknuepfungen: verknuepfungen,
+        rechte: rechte,
       );
 
   Map<String, Object?> toJson() => {
@@ -92,6 +226,7 @@ class PluginEntscheidung {
         'profile': profile.toList()..sort(),
         if (werkzeuge != null) 'werkzeuge': _werkzeugeZuJson(werkzeuge!),
         if (verknuepfungen.isNotEmpty) 'verknuepfungen': verknuepfungen,
+        if (rechte != null) 'rechte': rechte!.toJson(),
       };
 
   /// Null, wenn die Angabe beschädigt ist. Ein beschädigter Eintrag zählt als
@@ -116,6 +251,7 @@ class PluginEntscheidung {
       profile: profile is List ? profile.whereType<String>().toSet() : const {},
       werkzeuge: _werkzeugeAus(j['werkzeuge']),
       verknuepfungen: _verknuepfungenAus(j['verknuepfungen']),
+      rechte: PluginRechte.ausJson(j['rechte']),
     );
   }
 }

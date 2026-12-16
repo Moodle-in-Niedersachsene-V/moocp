@@ -373,4 +373,44 @@ Future<PluginPruefErgebnis> pluginsPruefen({
   return PluginPruefErgebnis(aktualisiert: aktualisiert);
 }
 
+/// Ergebnis einer automatischen Übernahme eines geprüften Plugin-Updates ohne
+/// neue Zustimmung (E42, #439).
+class PluginUpdateHinweis {
+  const PluginUpdateHinweis({
+    required this.eintrag,
+    required this.uebernahme,
+    required this.text,
+  });
+
+  final PluginEintrag eintrag;
+  final PluginUpdateUebernahme uebernahme;
+  final String text;
+}
+
+/// Prüft für alle über den App-Weg mit geprüfter Prüfsumme aktualisierten
+/// Plugin-Ordner [aktualisiert], ob das Update ohne neue Zustimmung übernommen
+/// werden kann (Rechte nicht gewachsen, E42 #439), und liefert die Hinweise
+/// für die Lehrkraft.
+Future<List<PluginUpdateHinweis>> pluginUpdatesUebernehmen(
+  Plugins plugins,
+  Set<String> aktualisiert,
+) async {
+  final hinweise = <PluginUpdateHinweis>[];
+  for (final ordner in aktualisiert) {
+    final eintrag = plugins.eintraege.where((e) => e.ordner == ordner).firstOrNull;
+    if (eintrag == null || !eintrag.ladbar) continue;
+    final uebernahme = await plugins.geprueftesUpdateUebernehmen(eintrag);
+    if (uebernahme != PluginUpdateUebernahme.neueZustimmungNoetig) {
+      hinweise.add(
+        PluginUpdateHinweis(
+          eintrag: eintrag,
+          uebernahme: uebernahme,
+          text: pluginUpdateHinweisText(eintrag, uebernahme),
+        ),
+      );
+    }
+  }
+  return hinweise;
+}
+
 bool _immer() => true;

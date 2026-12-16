@@ -49,7 +49,6 @@
 // Ein MCP-Werkzeug dafür gibt es nicht (E19): Updates sind Sache der
 // Lehrkraft. Diese Datei wird von nichts unter lib/mcp eingebunden.
 
-import 'dart:async';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -237,34 +236,6 @@ Future<PluginArchivInstallation> pluginArchivUpdateAusfuehren(
       wegwerfen(File('${archivDatei.path}.sha256'));
     }
   }
-}
-
-/// Startet den geladenen Installer eines Plugins sichtbar und wartet, bis er
-/// fertig ist. Anders als der von moocp braucht er die App nicht beendet: Das
-/// Plugin läuft zu diesem Zeitpunkt noch nicht (die Prüfung steht vor seinem
-/// Start), und die App liest die Plugins danach neu. Den Exit-Code nennt das
-/// Protokoll; ob das Update angekommen ist, zeigt erst der neue Stand.
-Future<int> pluginInstallerAusfuehren(
-  File installer,
-  PluginBeschreibung b,
-  String version,
-  Protokoll protokoll, {
-  InstallerStarter? starter,
-}) async {
-  final name = pluginUpdateName(b);
-  final prozess = starter == null
-      ? await installerStarten(installer, version,
-          protokoll: protokoll, protokollName: name, modus: ProcessStartMode.normal)
-      : await installerStarten(installer, version,
-          protokoll: protokoll, protokollName: name, modus: ProcessStartMode.normal, starter: starter);
-  // Was der Installer schreibt, liest niemand; ungelesen könnte es ihn
-  // anhalten, sobald der Puffer voll ist.
-  unawaited(prozess.stdout.drain<void>().catchError((_) {}));
-  unawaited(prozess.stderr.drain<void>().catchError((_) {}));
-  final code = await prozess.exitCode;
-  protokoll.eintrag(Art.info, '$name: Installer beendet (Exit-Code $code)');
-  wegwerfen(installer);
-  return code;
 }
 
 /// Was die Prüfung beim Start die Lehrkraft fragt; die App zeigt dafür

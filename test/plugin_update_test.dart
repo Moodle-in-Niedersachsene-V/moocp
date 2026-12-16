@@ -577,43 +577,55 @@ void main() {
     setUp(() => wurzel = Directory.systemTemp.createTempSync('moocp_plugin_update_'));
     tearDown(() => wurzel.deleteSync(recursive: true));
 
-    test('läuft sichtbar und ohne /UPDATE, die App wartet; der neue Stand braucht eine neue Zustimmung', () async {
-      final ordner = _plugin(wurzel, 'beispiel', _manifest());
+    test('Archiv-Update ersetzt das Plugin, räumt die Datei weg und verlangt neue Zustimmung; Fehler wird UpdateFehler', () async {
+      final pluginsDir = Directory(p.join(wurzel.path, 'plugins'))..createSync();
+      _plugin(pluginsDir, 'beispiel', _manifest());
       final einstellungen = _EinstellungenOhneDatei();
       final protokoll = Protokoll();
-      final plugins = await Plugins.laden(einstellungen, protokoll, wurzel);
+      final plugins = await Plugins.laden(einstellungen, protokoll, pluginsDir);
       await plugins.entscheiden(plugins.eintraege.single, zugestimmt: true, profile: {'standard'});
       expect(plugins.stand(plugins.eintraege.single).zustand, PluginZustand.zugestimmt);
 
-      final installer = File(p.join(wurzel.path, 'beispiel_setup_1.1.0.exe'))..writeAsStringSync('Installer');
-      final aufrufe = <(String, List<String>, ProcessStartMode)>[];
-      final ende = Completer<int>();
-      final code = pluginInstallerAusfuehren(
-        installer,
-        plugins.eintraege.single.beschreibung!,
+      // Fehlerhaftes Archiv (falsche Prüfsumme) wirft UpdateFehler, nie „Installer ließ sich nicht starten“
+      final kaputt = File(p.join(wurzel.path, 'beispiel_linux_x64_1.1.0.zip'))..writeAsStringSync('kaputt');
+      File('${kaputt.path}.sha256').writeAsStringSync('${'0' * 64}  beispiel_linux_x64_1.1.0.zip\n');
+      await expectLater(
+        pluginArchivUpdateAusfuehren(
+          kaputt,
+          plugins.eintraege.single,
+          '1.1.0',
+          protokoll,
+          pluginsOrdner: pluginsDir,
+          system: 'linux',
+          arch: 'x64',
+        ),
+        throwsA(isA<UpdateFehler>().having((e) => e.meldung, 'meldung', contains('Prüfsumme'))),
+      );
+      expect(kaputt.existsSync(), isFalse);
+
+      // Gültiges Archiv ersetzt das Plugin; neuer Stand ist wieder offen
+      final archiv = Archive()
+        ..addFile(ArchiveFile.bytes('plugin.json', utf8.encode(jsonEncode(_manifest(version: '1.1.0')))))
+        ..addFile(ArchiveFile.bytes('plugin.exe', utf8.encode('Programm 1.1.0'))..mode = 0x1ed);
+      final bytes = ZipEncoder().encode(archiv);
+      final zip = File(p.join(wurzel.path, 'beispiel_linux_x64_1.1.0.zip'))..writeAsBytesSync(bytes);
+      final digest = sha256.convert(bytes).toString();
+      File('${zip.path}.sha256').writeAsStringSync('$digest  beispiel_linux_x64_1.1.0.zip\n');
+
+      await pluginArchivUpdateAusfuehren(
+        zip,
+        plugins.eintraege.single,
         '1.1.0',
         protokoll,
-        starter: (pfad, argumente, {mode = ProcessStartMode.normal}) async {
-          aufrufe.add((pfad, argumente, mode));
-          return _Prozess(ende.future);
-        },
+        pluginsOrdner: pluginsDir,
+        system: 'linux',
+        arch: 'x64',
       );
-      // Solange der Installer läuft, wartet die App.
-      await Future<void>.delayed(Duration.zero);
-      expect(aufrufe.single.$1, installer.path);
-      expect(aufrufe.single.$2, isEmpty);
-      expect(aufrufe.single.$3, ProcessStartMode.normal, reason: 'nicht losgelöst: die App wartet auf das Ende');
-      // Der Installer legt die neue Version in den Plugin-Ordner.
-      File(p.join(ordner.path, 'plugin.json')).writeAsStringSync(jsonEncode(_manifest(version: '1.1.0')));
-      File(p.join(ordner.path, 'plugin.exe')).writeAsStringSync('Programm 1.1.0');
-      ende.complete(0);
-      expect(await code, 0);
-      expect(installer.existsSync(), isFalse, reason: 'die geladene Datei fliegt weg');
+      expect(zip.existsSync(), isFalse, reason: 'die geladene Datei fliegt weg');
       final texte = protokoll.eintraege.map((e) => e.text).toList();
-      expect(texte, contains('Plugin „Beispiel“, Update: Installer für Version 1.1.0 gestartet'));
-      expect(texte, contains('Plugin „Beispiel“, Update: Installer beendet (Exit-Code 0)'));
+      expect(texte, contains('Plugin „Beispiel“, Update: Version 1.1.0 aus Archiv installiert'));
 
-      final danach = await Plugins.laden(einstellungen, protokoll, wurzel);
+      final danach = await Plugins.laden(einstellungen, protokoll, pluginsDir);
       expect(danach.stand(danach.eintraege.single).zustand, PluginZustand.offen);
       expect(danach.aktivIn('standard'), isEmpty);
     });

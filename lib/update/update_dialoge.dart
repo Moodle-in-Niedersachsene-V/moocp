@@ -320,6 +320,8 @@ class _AngebotDialog extends StatefulWidget {
     required this.installieren,
     this.sitzungLaeuft = false,
     this.installerLaeuft,
+    this.fehlerText = 'Der Installer ließ sich nicht starten',
+    this.fehlerProtokoll = 'Installer nicht gestartet',
   });
 
   final NeueVersion neu;
@@ -336,6 +338,11 @@ class _AngebotDialog extends StatefulWidget {
   /// Der Text, solange [installieren] läuft; null: kein eigener Zustand (bei
   /// moocp schließt sich der Dialog gleich nach dem Start des Installers).
   final String? installerLaeuft;
+
+  /// Meldung bei unerwartetem Fehler in [installieren] (für die Lehrkraft und
+  /// für das Protokoll).
+  final String fehlerText;
+  final String fehlerProtokoll;
 
   @override
   State<_AngebotDialog> createState() => _AngebotDialogState();
@@ -383,12 +390,12 @@ class _AngebotDialogState extends State<_AngebotDialog> {
       }
     } catch (e) {
       widget.protokoll.eintrag(
-          Art.fehler, '${widget.update.protokollName}: Installer nicht gestartet (${e.runtimeType})');
+          Art.fehler, '${widget.update.protokollName}: ${widget.fehlerProtokoll} (${e.runtimeType})');
       if (mounted) {
         setState(() {
           _laedt = false;
           _installiert = false;
-          _fehler = 'Der Installer ließ sich nicht starten (${e.runtimeType}).';
+          _fehler = '${widget.fehlerText} (${e.runtimeType}).';
         });
       }
     }
@@ -564,7 +571,6 @@ class PluginPruefDialogeUi implements PluginPruefDialoge {
     required this.einstellungen,
     required this.protokoll,
     required this.eigene,
-    this.starter,
     this.pluginsOrdner,
   });
 
@@ -574,10 +580,6 @@ class PluginPruefDialogeUi implements PluginPruefDialoge {
 
   /// Die Version von moocp, für die Suche nach einem Update von moocp.
   final String eigene;
-
-  /// Startet den Installer eines Plugins; null: der echte Prozess. Nur Tests
-  /// setzen es.
-  final InstallerStarter? starter;
 
   /// Zielordner für Plugin-Archive (`plugins/`); null verwendet
   /// [einstellungen_ort.pluginsOrdner].
@@ -617,6 +619,8 @@ class PluginPruefDialogeUi implements PluginPruefDialoge {
         hinweis: 'Das Archiv des Plugins wird von GitHub geladen, geprüft und installiert. '
             'Danach fragt moocp, ob Sie dem neuen Stand des Plugins zustimmen.',
         installerLaeuft: 'Das Plugin-Archiv wird geprüft und installiert …',
+        fehlerText: 'Das Plugin-Update ließ sich nicht installieren',
+        fehlerProtokoll: 'Installation fehlgeschlagen',
         update: p.update,
         protokoll: protokoll,
         installieren: (datei) => pluginArchivUpdateAusfuehren(

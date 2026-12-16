@@ -321,7 +321,7 @@ void main() {
       expect(keineStagingReste(), isTrue);
     });
 
-    test('Symlink unter Windows wird beim Entpacken abgelehnt', () async {
+    test('Symlink auf Datei unter Windows wird beim Entpacken abgelehnt', () async {
       final zip = _zipSchreiben(downloadOrdner, 'beispiel_windows_x64_2.0.0.zip', [
         _datei('plugin.json', jsonEncode(_manifest(programm: 'beispiel.exe'))),
         _datei('beispiel.exe', 'ok'),
@@ -330,9 +330,143 @@ void main() {
 
       await expectLater(
         pluginAusArchivInstallieren(zip, pluginsOrdner: pluginsOrdner, system: 'windows', arch: 'x64'),
-        throwsA(isA<PluginArchivFehler>().having((e) => e.grund, 'grund', contains('symbolischen Link'))),
+        throwsA(isA<PluginArchivFehler>().having((e) => e.grund, 'grund', contains('Junctions'))),
       );
       expect(pluginsOrdner.listSync(), isEmpty);
+      expect(keineStagingReste(), isTrue);
+    });
+
+    test('Symlink auf Verzeichnis unter Windows wird erst am Zielort als Junction mit absolutem Ziel angelegt', () async {
+      final zip = _zipSchreiben(downloadOrdner, 'beispiel_windows_x64_2.0.0.zip', [
+        _datei('plugin.json', jsonEncode(_manifest(programm: 'beispiel.exe'))),
+        _datei('beispiel.exe', 'ok'),
+        _datei('echt/inhalt.txt', 'hallo'),
+        _symlink('verweis', 'echt'),
+      ]);
+
+      final angelegt = <(String link, String ziel)>[];
+      final res = await pluginAusArchivInstallieren(
+        zip,
+        pluginsOrdner: pluginsOrdner,
+        system: 'windows',
+        arch: 'x64',
+        junctionAnlegen: (link, ziel) => angelegt.add((link, ziel)),
+      );
+      expect(res.ordner, 'beispiel');
+      expect(angelegt, hasLength(1));
+      final zielReal = Directory(p.join(pluginsOrdner.path, 'beispiel')).resolveSymbolicLinksSync();
+      expect(angelegt.single.$1, p.join(pluginsOrdner.path, 'beispiel', 'verweis'));
+      expect(angelegt.single.$2, p.join(zielReal, 'echt'));
+      expect(keineStagingReste(), isTrue);
+    });
+
+    test('windowsJunctionZielPruefen prüft Ziel plattformneutral (Ordner ok; Datei, fehlend, Zyklus, außen abgelehnt)', () {
+      final dir = Directory(p.join(wurzel.path, 'jcheck'))..createSync();
+      Directory(p.join(dir.path, 'echt', 'sub')).createSync(recursive: true);
+      File(p.join(dir.path, 'datei.txt')).writeAsStringSync('x');
+
+      expect(windowsJunctionZielPruefen(dir, 'link', 'echt'), 'echt');
+      expect(windowsJunctionZielPruefen(dir, 'a/link', '../echt/sub'), 'echt/sub');
+      expect(() => windowsJunctionZielPruefen(dir, 'link', 'datei.txt'), throwsA(isA<PluginArchivFehler>()));
+      expect(() => windowsJunctionZielPruefen(dir, 'link', 'fehlt'), throwsA(isA<PluginArchivFehler>()));
+      expect(() => windowsJunctionZielPruefen(dir, 'echt/sub/link', '..'), throwsA(isA<PluginArchivFehler>()));
+      expect(() => windowsJunctionZielPruefen(dir, 'link', '.'), throwsA(isA<PluginArchivFehler>()));
+      expect(() => windowsJunctionZielPruefen(dir, 'link', '../aussen'), throwsA(isA<PluginArchivFehler>()));
+    });
+
+    test('case-insensitiver Symlink-Ausbruch (A -> Link, a/datei) wird abgelehnt', () async {
+      final zip = _zipSchreiben(downloadOrdner, 'beispiel_linux_x64_2.0.0.zip', [
+        _datei('plugin.json', jsonEncode(_manifest())),
+        _datei('beispiel.sh', 'ok'),
+        _datei('echt/a.txt', 'ok'),
+        _symlink('A', 'echt'),
+        _datei('a/eingeschleust.txt', 'boese'),
+      ]);
+
+      await expectLater(
+        pluginAusArchivInstallieren(zip, pluginsOrdner: pluginsOrdner, system: 'linux', arch: 'x64'),
+        throwsA(isA<PluginArchivFehler>()),
+      );
+      expect(pluginsOrdner.listSync(), isEmpty);
+      expect(keineStagingReste(), isTrue);
+    });
+
+    test('vorfahrenOhneLinkPruefen erkennt vorgelegten Symlink als Vorfahren im Zielordner', () {
+      if (Platform.isWindows) return;
+      final basis = Directory(p.join(wurzel.path, 'vorfahren'))..createSync();
+      final aussen = Directory(p.join(wurzel.path, 'aussen'))..createSync();
+      Link(p.join(basis.path, 'linkdir')).createSync(aussen.path);
+
+      expect(
+        () => vorfahrenOhneLinkPruefen(basis, 'linkdir/datei.txt'),
+        throwsA(isA<PluginArchivFehler>()),
+      );
+      expect(() => vorfahrenOhneLinkPruefen(basis, 'normal/datei.txt'), returnsNormally);
+    });
+
+    test('doppelte Einträge im Archiv (identisch und case-insensitiv) werden abgelehnt', () async {
+      // 1. Case-insensitives Duplikat
+      final zipCase = _zipSchreiben(downloadOrdner, 'beispiel_linux_x64_2.0.0.zip', [
+        _datei('plugin.json', jsonEncode(_manifest())),
+        _datei('beispiel.sh', 'ok'),
+        _datei('Daten.txt', 'eins'),
+        _datei('daten.txt', 'zwei'),
+      ]);
+      await expectLater(
+        pluginAusArchivInstallieren(zipCase, pluginsOrdner: pluginsOrdner, system: 'linux', arch: 'x64'),
+        throwsA(isA<PluginArchivFehler>().having((e) => e.grund, 'grund', contains('mehrfach'))),
+      );
+
+      // 2. Zwei Einträge mit exakt demselben Namen im Central Directory (headers.length != archiv.length)
+      final rawOut = OutputMemoryStream();
+      final enc = ZipEncoder()..startEncode(rawOut);
+      enc.add(_datei('plugin.json', jsonEncode(_manifest())));
+      enc.add(_datei('plugin.json', jsonEncode(_manifest())));
+      enc.add(_datei('beispiel.sh', 'ok'));
+      enc.endEncode();
+      final dupBytes = rawOut.getBytes();
+      final dupZip = File(p.join(downloadOrdner.path, 'beispiel_linux_x64_2.0.0.zip'))..writeAsBytesSync(dupBytes);
+      final dupDigest = sha256.convert(dupBytes).toString();
+      File('${dupZip.path}.sha256').writeAsStringSync('$dupDigest  beispiel_linux_x64_2.0.0.zip\n');
+
+      await expectLater(
+        pluginAusArchivInstallieren(dupZip, pluginsOrdner: pluginsOrdner, system: 'linux', arch: 'x64'),
+        throwsA(isA<PluginArchivFehler>().having((e) => e.grund, 'grund', contains('doppelte'))),
+      );
+      expect(pluginsOrdner.listSync(), isEmpty);
+      expect(keineStagingReste(), isTrue);
+    });
+
+    test('vorhandener Ordner mit anderem Kurznamen oder ohne plugin.json wird nicht überschrieben', () async {
+      final fremd = Directory(p.join(pluginsOrdner.path, 'beispiel'))..createSync();
+      File(p.join(fremd.path, 'plugin.json')).writeAsStringSync(jsonEncode(_manifest(kurzname: 'anderes')));
+      File(p.join(fremd.path, 'marker.txt')).writeAsStringSync('bleibt');
+
+      final zip = _zipSchreiben(downloadOrdner, 'beispiel_linux_x64_2.0.0.zip', [
+        _datei('plugin.json', jsonEncode(_manifest(kurzname: 'beispiel'))),
+        _datei('beispiel.sh', 'ok', mode: 0x1ed),
+      ]);
+      await expectLater(
+        pluginAusArchivInstallieren(zip, pluginsOrdner: pluginsOrdner, system: 'linux', arch: 'x64'),
+        throwsA(isA<PluginArchivFehler>().having((e) => e.grund, 'grund', contains('anderes Plugin'))),
+      );
+      expect(File(p.join(fremd.path, 'marker.txt')).existsSync(), isTrue);
+
+      // Ohne plugin.json ebenfalls geschützt
+      File(p.join(fremd.path, 'plugin.json')).deleteSync();
+      await expectLater(
+        pluginAusArchivInstallieren(zip, pluginsOrdner: pluginsOrdner, system: 'linux', arch: 'x64'),
+        throwsA(isA<PluginArchivFehler>().having((e) => e.grund, 'grund', contains('nicht überschrieben'))),
+      );
+      expect(File(p.join(fremd.path, 'marker.txt')).existsSync(), isTrue);
+    });
+
+    test('archivResteAufraeumen beseitigt liegen gebliebene alt_*-Ordner', () {
+      final staging = Directory(p.join(wurzel.path, '.plugin-installation', 'alt_beispiel_1234'))
+        ..createSync(recursive: true);
+      File(p.join(staging.path, 'alt.txt')).writeAsStringSync('rest');
+      archivResteAufraeumen(pluginsOrdner);
+      expect(staging.existsSync(), isFalse);
       expect(keineStagingReste(), isTrue);
     });
 

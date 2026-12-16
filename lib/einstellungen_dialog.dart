@@ -1202,17 +1202,8 @@ class _PluginsDialogState extends State<PluginsDialog> {
           );
     if (datei == null || !mounted) return;
 
-    // Läuft das betroffene Plugin schon, vor dem Ersetzen des Ordners beenden.
-    final archivName = PluginArchivName.ausDateiname(p.basename(datei.path));
-    if (archivName != null && widget.laufende != null) {
-      final vorhanden = widget.plugins.eintraege
-          .where((e) => e.ordner == archivName.kurzname || e.beschreibung?.kurzname == archivName.kurzname)
-          .firstOrNull;
-      if (vorhanden != null) {
-        await widget.laufende!.pluginBeenden(vorhanden);
-      }
-    }
-
+    // Läuft das betroffene Plugin schon, erst direkt vor dem Einsetzen beenden,
+    // nachdem Prüfsumme, System und Entpacken ins Staging erfolgreich waren.
     final PluginArchivInstallation ergebnis;
     try {
       ergebnis = await pluginAusArchivInstallieren(
@@ -1220,6 +1211,16 @@ class _PluginsDialogState extends State<PluginsDialog> {
         pluginsOrdner: zielOrdner,
         system: widget.archivSystem,
         arch: widget.archivArch,
+        vorEinsetzen: (ordnerName) async {
+          final laufende = widget.laufende;
+          if (laufende == null) return;
+          final vorhanden = widget.plugins.eintraege
+              .where((e) => e.ordner == ordnerName || e.beschreibung?.kurzname == ordnerName)
+              .firstOrNull;
+          if (vorhanden != null) {
+            await laufende.pluginBeenden(vorhanden);
+          }
+        },
       );
     } on PluginFehler catch (f) {
       widget.protokoll?.eintrag(Art.fehler, 'Plugin aus Datei nicht installiert: ${f.grund}');

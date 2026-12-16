@@ -62,6 +62,9 @@ class Zusatzadresse {
   final Adressmuster muster;
   final ZugriffsArt art;
   final String grund;
+
+  /// Ob diese Zusatzadresse den Adminbereich (`/admin/`) betrifft (E42).
+  bool get istAdmin => istAdminMuster(muster);
 }
 
 /// Eine benannte Aktion eines Plugins (E42): Knopf in der Oberfläche, wahlweise

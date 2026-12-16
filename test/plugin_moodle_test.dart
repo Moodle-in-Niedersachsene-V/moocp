@@ -239,7 +239,7 @@ class PluginTestMoodle {
         case '12':
           return weiter('/question/banks.php?courseid=12');
         case '13':
-          return weiter('/admin/index.php');
+          return weiter('/admin/webservice/tokens.php');
         case '15':
           return weiter('/course/view.php?id=2');
         case '19':
@@ -254,6 +254,8 @@ class PluginTestMoodle {
           return weiter('/pluginfile.php/950/mod_beispiel/export/0/a.csv');
         case '43':
           return weiter('/pluginfile.php/951/mod_beispiel/export/0/a.csv');
+        case '44':
+          return weiter('/admin/user.php?id=12');
         case '20':
           return weiter('/mod/beispiel/speichern.php?id=20&sesskey=abc123');
         case '21':
@@ -302,7 +304,9 @@ class PluginTestMoodle {
         case '3':
           return weiter('/mod/beispiel/bericht.php?id=501&seite=2');
         case '4':
-          return weiter('/admin/index.php');
+          return weiter('/admin/webservice/tokens.php');
+        case '5':
+          return weiter('/admin/user.php?id=12');
       }
       return html(
         ganzeSeite('<h3>Bericht</h3><p>Erika Mustermann: 3 Punkte</p><a href="?id=501&amp;sesskey=abc123">x</a>'),
@@ -347,6 +351,12 @@ class PluginTestMoodle {
     if (pfad.startsWith('/pluginfile.php/951/mod_beispiel/export/')) {
       return datei(utf8.encode('Export 951'), ContentType('text', 'csv'));
     }
+    if (pfad == '/admin/settings.php') {
+      return html(ganzeSeite('<h3>Admin-Einstellungen</h3><p>Vertrauliche Admin-Antwort</p>'));
+    }
+    if (pfad == '/admin/user.php') {
+      return html(ganzeSeite('<h3>Nutzerliste</h3><p>Erika Mustermann</p>'));
+    }
     if (pfad == '/mod/beispiel/fragment.php') return html('<div class="teil">Teil</div>');
     if (pfad == '/mod/beispiel/ohnehaupt.php') return html('<html><body><div>Kein Hauptbereich</div></body></html>');
     if (pfad == '/mod/beispiel/daten.php') {
@@ -372,7 +382,7 @@ class PluginTestMoodle {
       case ('/mod/learningmap/view.php', _):
         return html(ganzeSeite('Lernlandkarte'));
       case ('/mod/board/view.php', '13'):
-        return weiter('/admin/index.php');
+        return weiter('/admin/webservice/tokens.php');
       case ('/mod/board/view.php', '14'):
         return weiter('/user/profile.php?id=5');
       case ('/mod/board/view.php', '15'):
@@ -382,7 +392,7 @@ class PluginTestMoodle {
       case ('/mod/board/view.php', '17'):
         return weiter('/mod/book/delete.php?id=1&chapterid=2&confirm=1&sesskey=abc123');
       case ('/mod/board/view.php', '18'):
-        return weiter('/mod/%2e%2e/admin/index.php');
+        return weiter('/mod/%2e%2e/admin/webservice/tokens.php');
       case ('/mod/board/view.php', '35'):
         r.headers
           ..set('cf-mitigated', 'challenge')
@@ -629,14 +639,15 @@ void main() {
 
     tearDown(() => expect(moodle.angefragt, isEmpty));
 
-    test('Adminbereich, Anmeldung und Zugangsdaten, auch verschleiert', () async {
+    test('Anmeldung, Zugangsdaten und gesperrte Admin-Bereiche, auch verschleiert', () async {
       for (final pfad in [
-        '/admin/index.php',
-        '/admin',
-        '/ADMIN/index.php',
-        '/Admin/settings.php?section=x',
-        '/%61dmin/index.php',
-        '/%2561dmin/index.php',
+        '/admin/webservice/tokens.php',
+        '/ADMIN/webservice/index.php',
+        '/%61dmin/webservice/tokens.php',
+        '/admin/auth.php',
+        '/admin/oauth2callback.php',
+        '/admin/tool/oauth2/issuers.php',
+        '/admin/tool/mfa/index.php',
         '/login/index.php',
         '/login/logout.php?sesskey=x',
         '/LOGIN/change_password.php',
@@ -644,10 +655,23 @@ void main() {
         '/webservice/rest/server.php?wstoken=x',
         '/user/managetoken.php',
         '/User/ManageToken.php',
+        '/user/editadvanced.php',
       ]) {
         await abgelehnt(pfad, grund: 'Gesperrt für jedes Plugin');
       }
-      expect(zeilen(), contains('gesperrt: Plugin „Beispiel“: Gesperrt für Plugins: GET /admin/index.php (Bereich Adminbereich)'));
+      // Reguläre Admin-Seiten bleiben über die Positivliste (/v1/moodle/lesen)
+      // weiter gesperrt (Sperrliste / Positivliste).
+      for (final pfad in ['/admin/index.php', '/admin', '/Admin/settings.php?section=x']) {
+        await abgelehnt(pfad);
+      }
+      expect(
+        zeilen(),
+        contains('gesperrt: Plugin „Beispiel“: Gesperrt für Plugins: GET /admin/webservice/tokens.php (Bereich Web-Services im Adminbereich)'),
+      );
+      expect(
+        zeilen(),
+        contains('gesperrt: Plugin „Beispiel“: Datenschutz-Sperre: GET /admin/index.php (Regel /admin/)'),
+      );
       expect(zeilen().join('\n'), isNot(contains('wstoken=x')));
     });
 

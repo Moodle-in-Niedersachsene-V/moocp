@@ -543,20 +543,7 @@ class _PluginZustimmungDialogState extends State<PluginZustimmungDialog> {
                   Text('Herkunft laut Plugin: ${b.herkunft}'),
                   Text(b.werkzeuge ? 'Werkzeuge für die KI: ja.' : 'Werkzeuge für die KI: keine.'),
                   const SizedBox(height: 16),
-                  if (b.zusatzadressen.isEmpty)
-                    const Text('Zusatzadressen: keine.')
-                  else ...[
-                    Text('Zusatzadressen', style: theme.textTheme.titleSmall),
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4, bottom: 8),
-                      child: Text(
-                        'Diese Seiten Ihrer Moodle-Instanz darf das Plugin über moocp ansprechen, auch wenn '
-                        'moocp sie sonst nicht freigibt. Hinter ihnen können Namen von Personen stehen.',
-                        style: klein,
-                      ),
-                    ),
-                    for (final z in b.zusatzadressen) _ZusatzadresseZeile(z),
-                  ],
+                  _ZusatzadressenAbschnitt(b.zusatzadressen),
                   if (b.aktionen.isNotEmpty) _AktionenAbschnitt(b.aktionen),
                   if (widget.profile.length > 1) ...[
                     const Divider(height: 32),
@@ -619,6 +606,60 @@ class _PluginZustimmungDialogState extends State<PluginZustimmungDialog> {
   }
 }
 
+class _ZusatzadressenAbschnitt extends StatelessWidget {
+  const _ZusatzadressenAbschnitt(this.adressen);
+
+  final List<Zusatzadresse> adressen;
+
+  @override
+  Widget build(BuildContext context) {
+    if (adressen.isEmpty) return const Text('Zusatzadressen: keine.');
+    final theme = Theme.of(context);
+    final farben = theme.colorScheme;
+    final hatAdmin = adressen.any((z) => z.istAdmin);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Zusatzadressen', style: theme.textTheme.titleSmall),
+        Padding(
+          padding: const EdgeInsets.only(top: 4, bottom: 8),
+          child: Text(
+            'Diese Seiten Ihrer Moodle-Instanz darf das Plugin über moocp ansprechen, auch wenn '
+            'moocp sie sonst nicht freigibt. Hinter ihnen können Namen von Personen stehen.',
+            style: theme.textTheme.bodySmall,
+          ),
+        ),
+        if (hatAdmin)
+          Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: farben.errorContainer,
+              border: Border.all(color: farben.error),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.warning_amber_rounded, color: farben.onErrorContainer, size: 20),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Achtung – Adminbereich: Dieses Plugin meldet Zusatzadressen im Adminbereich (/admin/) an. '
+                    'Änderungen dort betreffen die ganze Moodle-Instanz, nicht nur einzelne Kurse. '
+                    'Schreiben über diese Adressen fragt deshalb auf jeder Freigabestufe.',
+                    style: TextStyle(color: farben.onErrorContainer, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        for (final z in adressen) _ZusatzadresseZeile(z),
+      ],
+    );
+  }
+}
+
 class _ZusatzadresseZeile extends StatelessWidget {
   const _ZusatzadresseZeile(this.adresse);
 
@@ -628,36 +669,71 @@ class _ZusatzadresseZeile extends StatelessWidget {
   Widget build(BuildContext context) {
     final farben = Theme.of(context).colorScheme;
     final schreibt = adresse.art == ZugriffsArt.schreiben;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 84,
-            padding: const EdgeInsets.symmetric(vertical: 2),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: schreibt ? farben.errorContainer : farben.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(4),
-            ),
-            child: Text(
-              adresse.art.name,
-              style: TextStyle(fontWeight: FontWeight.bold, color: schreibt ? farben.onErrorContainer : null),
-            ),
+    final admin = adresse.istAdmin;
+    final zeile = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 84,
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: schreibt || admin ? farben.errorContainer : farben.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(4),
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(adresse.muster.text, style: const TextStyle(fontFamily: 'Consolas')),
-                Text(adresse.grund),
-              ],
-            ),
+          child: Text(
+            adresse.art.name,
+            style: TextStyle(fontWeight: FontWeight.bold, color: schreibt || admin ? farben.onErrorContainer : null),
           ),
-        ],
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Flexible(
+                    child: Text(adresse.muster.text, style: const TextStyle(fontFamily: 'Consolas')),
+                  ),
+                  if (admin) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                      decoration: BoxDecoration(
+                        color: farben.error,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        'Adminbereich',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: farben.onError,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              Text(adresse.grund),
+            ],
+          ),
+        ),
+      ],
+    );
+    if (!admin) {
+      return Padding(padding: const EdgeInsets.only(bottom: 8), child: zeile);
+    }
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: farben.errorContainer.withValues(alpha: 0.35),
+        border: Border.all(color: farben.error),
+        borderRadius: BorderRadius.circular(4),
       ),
+      child: zeile,
     );
   }
 }
@@ -817,20 +893,7 @@ class EntwicklungsPluginDialog extends StatelessWidget {
                   Text('Port: 127.0.0.1:${plugin.port}'),
                   Text(b.werkzeuge ? 'Werkzeuge für die KI: ja.' : 'Werkzeuge für die KI: keine.'),
                   const SizedBox(height: 16),
-                  if (b.zusatzadressen.isEmpty)
-                    const Text('Zusatzadressen: keine.')
-                  else ...[
-                    Text('Zusatzadressen', style: theme.textTheme.titleSmall),
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4, bottom: 8),
-                      child: Text(
-                        'Diese Seiten Ihrer Moodle-Instanz darf das Plugin über moocp ansprechen, auch wenn '
-                        'moocp sie sonst nicht freigibt. Hinter ihnen können Namen von Personen stehen.',
-                        style: klein,
-                      ),
-                    ),
-                    for (final z in b.zusatzadressen) _ZusatzadresseZeile(z),
-                  ],
+                  _ZusatzadressenAbschnitt(b.zusatzadressen),
                   if (b.aktionen.isNotEmpty) _AktionenAbschnitt(b.aktionen),
                   const SizedBox(height: 16),
                   Container(

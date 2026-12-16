@@ -13,7 +13,9 @@
 // Geprüft wird jede Adresse und jedes Umleitungsziel, in dieser Reihenfolge:
 //
 //  1. die Bereiche, die für jedes Plugin gesperrt sind (adressmuster.dart,
-//     [sperrbereichDerAdresse]): Adminbereich, Anmeldung, Zugangsdaten;
+//     [sperrbereichDerAdresse]): Anmeldung, Anmeldeverfahren, Web-Services,
+//     Zugangsschlüssel und Seiten zu Passwort und Zugangsdaten (auch unter
+//     `/admin/`);
 //  2. die Normalform des Pfads: kein „//“, „\“, „.“ oder „..“, auch nicht
 //     prozentkodiert. Ein Server läse sie anders als die Listen, die den Pfad
 //     als Text prüfen;
@@ -125,10 +127,19 @@ class PluginAufrufer extends Aufrufer {
   /// Hier keine.
   String? zusatzpruefung(Uri uri) => null;
 
+  /// Ob [gesperrtDurch] bereits `/admin/settings.php` auf `section` prüft.
+  /// Beim POST über eine Zusatzadresse steht `section` oft erst in den
+  /// Formularfeldern; dort prüft [ZusatzAufrufer] zusammen mit den Feldern.
+  bool get prueftAdminSettingsInGesperrtDurch => true;
+
   @override
   String? gesperrtDurch(Uri uri) {
     final bereich = sperrbereichDerAdresse(uri.path);
     if (bereich != null) return '$_bereich${bereich.name}';
+    if (prueftAdminSettingsInGesperrtDurch) {
+      final settingsBereich = adminSettingsGesperrt(uri);
+      if (settingsBereich != null) return '$_bereich$settingsBereich';
+    }
     final klar = prozentAufgeloest(uri.path);
     if (pfadNormalisieren(uri.path) != klar) return _normalform;
     if (_nutzerdateien.hasMatch(klar)) return _nutzer;
@@ -176,8 +187,9 @@ class PluginAufrufer extends Aufrufer {
   @override
   String sperrmeldung(Uri uri, String regel) {
     if (regel.startsWith(_bereich)) {
-      return 'Gesperrt für jedes Plugin: ${uri.path} liegt im ${regel.substring(_bereich.length)}. '
-          'Adminbereich, Anmeldung und Seiten zu Passwort und Zugangsdaten erreicht kein Plugin.';
+      return 'Gesperrt für jedes Plugin: ${uri.path} liegt im Bereich „${regel.substring(_bereich.length)}“. '
+          'Anmeldung, Anmeldeverfahren, Web-Services, Zugangsschlüssel und Seiten zu Passwort und Zugangsdaten '
+          'erreicht kein Plugin.';
     }
     if (regel == _normalform) {
       return 'Abgelehnt: Der Pfad enthält „//“, „\\“, „.“ oder „..“, auch prozentkodiert. '

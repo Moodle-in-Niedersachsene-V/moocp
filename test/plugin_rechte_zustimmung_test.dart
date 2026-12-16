@@ -16,9 +16,38 @@ import 'package:moocp/plugin/beschreibung.dart';
 import 'package:moocp/plugin/entscheidung.dart';
 import 'package:moocp/plugin/plugin_update.dart';
 import 'package:moocp/plugin/plugins.dart';
+import 'package:moocp/plugin/archiv.dart';
+import 'package:moocp/plugin/pruefsumme.dart';
+import 'package:moocp/update/update.dart';
+import 'package:moocp/update/update_dialoge.dart';
 import 'package:moocp/profil.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
+
+class _GeheimnisseMitLoeschfehler extends SpeicherGeheimnisse {
+  bool scheitert = false;
+
+  @override
+  Future<void> loeschen(String schluessel) async {
+    if (scheitert) throw StateError('Schlüsselbund weg');
+    await super.loeschen(schluessel);
+  }
+}
+
+/// „Lädt“ eine vorbereitete Datei; [vorher] läuft zwischen Klick und
+/// Installation.
+class _UpdateAusDatei extends Update {
+  _UpdateAusDatei(super.protokoll, this.datei, this.vorher) : super(quellen: const ['beispiel-org/beispiel-plugin']);
+
+  final File datei;
+  final void Function() vorher;
+
+  @override
+  Future<File> herunterladen(NeueVersion neu, void Function(int, int?) fortschritt) async {
+    vorher();
+    return datei;
+  }
+}
 
 class _EinstellungenOhneDatei extends Einstellungen {
   _EinstellungenOhneDatei({super.plugins}) : super();
@@ -623,18 +652,142 @@ void main() {
     });
   });
 
+  group('PluginPruefDialogeUi.angebot', () {
+    late Directory wurzel;
+    late Directory pluginsDir;
+
+    setUp(() {
+      wurzel = Directory.systemTemp.createTempSync('moocp_rechte_angebot_');
+      pluginsDir = Directory(p.join(wurzel.path, 'plugins'))..createSync();
+      _pluginAnlegen(pluginsDir, 'beispiel', _manifest());
+    });
+
+    tearDown(() => wurzel.deleteSync(recursive: true));
+
+    Future<Future<PluginGepruefteInstallation?> Function()> anbieten(
+      WidgetTester tester,
+      PluginEintrag eintrag,
+      Update update,
+      String version,
+    ) async {
+      late BuildContext context;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (c) {
+              context = c;
+              return const Scaffold();
+            },
+          ),
+        ),
+      );
+      final dialoge = PluginPruefDialogeUi(
+        context,
+        einstellungen: _EinstellungenOhneDatei(),
+        protokoll: Protokoll(),
+        eigene: '1.0.0',
+        pluginsOrdner: pluginsDir,
+      );
+      final neu = NeueVersion(
+        version: version,
+        datei: Uri.parse('https://github.com/beispiel-org/beispiel-plugin/releases/download/v$version/a.zip'),
+        dateiname: 'a.zip',
+      );
+      return () => dialoge.angebot(PluginUpdatePruefung(eintrag, update, neu: neu));
+    }
+
+    testWidgets('liefert die Prüfsumme unmittelbar vor der Installation und die des Archivs', (tester) async {
+      final ziel = aktuellesPluginSystem()!;
+      final eintrag = (await tester.runAsync(() => pluginsFinden(pluginsDir)))!.single;
+      final zip = _archivBauen(
+        wurzel,
+        pluginArchivName('beispiel', ziel.system, ziel.arch, '1.1.0'),
+        _manifest(version: '1.1.0'),
+      );
+      String? unmittelbarVorher;
+      final update = _UpdateAusDatei(Protokoll(), zip, () {
+        // Ändert den Ordner nach dem Laden des Eintrags: Die Prüfsumme des
+        // Eintrags ist damit nicht die vor der Installation.
+        File(p.join(eintrag.pfad, 'start.sh')).writeAsStringSync('#!/bin/sh\necho dazwischen\n');
+      });
+      final starten = await anbieten(tester, eintrag, update, '1.1.0');
+      unmittelbarVorher = await tester.runAsync(() async {
+        final kopie = _pluginAnlegen(wurzel, 'kopie', _manifest(), programmInhalt: '#!/bin/sh\necho dazwischen\n');
+        return (await pluginPruefsummeUndVerknuepfungen(kopie)).summe;
+      });
+
+      PluginGepruefteInstallation? ergebnis;
+      var fertig = false;
+      starten().then((e) {
+        ergebnis = e;
+        fertig = true;
+      });
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Herunterladen und installieren'));
+      await _wartenAufBedingung(tester, () => fertig);
+
+      expect(fertig, isTrue);
+      final installiert = await tester.runAsync(() => pluginPruefsummeUndVerknuepfungen(Directory(eintrag.pfad)));
+      expect(ergebnis, isNotNull);
+      expect(ergebnis!.vorher, unmittelbarVorher);
+      expect(ergebnis!.vorher, isNot(eintrag.pruefsumme));
+      expect(ergebnis!.nachher, installiert!.summe);
+      expect(ergebnis!.nachher, isNot(ergebnis!.vorher));
+    }, skip: aktuellesPluginSystem() == null);
+
+    testWidgets('„Jetzt nicht“ liefert null und installiert nichts', (tester) async {
+      final eintrag = (await tester.runAsync(() => pluginsFinden(pluginsDir)))!.single;
+      final update = _UpdateAusDatei(Protokoll(), File(p.join(wurzel.path, 'nie.zip')), () => fail('nicht laden'));
+      final starten = await anbieten(tester, eintrag, update, '1.1.0');
+
+      PluginGepruefteInstallation? ergebnis;
+      var fertig = false;
+      starten().then((e) {
+        ergebnis = e;
+        fertig = true;
+      });
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Jetzt nicht'));
+      await tester.pumpAndSettle();
+
+      expect(fertig, isTrue);
+      expect(ergebnis, isNull);
+    });
+
+    testWidgets('Abbruch beim Laden liefert null', (tester) async {
+      final eintrag = (await tester.runAsync(() => pluginsFinden(pluginsDir)))!.single;
+      final update = _UpdateAusDatei(Protokoll(), File(p.join(wurzel.path, 'nie.zip')), () => throw UpdateAbgebrochen());
+      final starten = await anbieten(tester, eintrag, update, '1.1.0');
+
+      PluginGepruefteInstallation? ergebnis;
+      var fertig = false;
+      starten().then((e) {
+        ergebnis = e;
+        fertig = true;
+      });
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Herunterladen und installieren'));
+      await tester.pumpAndSettle();
+
+      expect(fertig, isTrue);
+      expect(ergebnis, isNull);
+    });
+  });
+
   group('Wechsel ohne Weg zur KI -> werkzeuge: true mit vorhandener Ablage', () {
     late Directory wurzel;
     late Directory pluginsDir;
     late PluginAblage ablage;
+    late _GeheimnisseMitLoeschfehler geheimnisse;
 
     setUp(() {
+      geheimnisse = _GeheimnisseMitLoeschfehler();
       wurzel = Directory.systemTemp.createTempSync('moocp_rechte_ablage_');
       pluginsDir = Directory(p.join(wurzel.path, 'plugins'))..createSync();
       ablage = PluginAblage(
         datenWurzel: p.join(wurzel.path, 'plugin-daten'),
         einstellungenWurzel: p.join(wurzel.path, 'plugin-einstellungen'),
-        geheimnisse: SpeicherGeheimnisse(),
+        geheimnisse: geheimnisse,
       );
     });
 
@@ -775,6 +928,80 @@ void main() {
       expect(fertig, isTrue);
       expect(neu.stand(neu.eintraege.single).zustand, PluginZustand.offen);
       expect(ablage.restePruefen('beispiel').hatWelche, isTrue);
+    });
+
+    testWidgets('scheitert das Löschen, bleibt das Plugin aus und der Hinweis kommt wieder', (tester) async {
+      tester.view.physicalSize = const Size(1400, 1000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      _pluginAnlegen(pluginsDir, 'beispiel', _manifest());
+      final einstellungen = _EinstellungenOhneDatei();
+      final protokoll = Protokoll();
+      final neu = (await tester.runAsync(() async {
+        final plugins = await Plugins.laden(einstellungen, protokoll, pluginsDir);
+        await plugins.entscheiden(plugins.eintraege.single, zugestimmt: true, profile: {profil.kennung});
+        await ablageFuellen('beispiel');
+        _pluginAnlegen(pluginsDir, 'beispiel', _manifest(version: '2.0.0', werkzeuge: true));
+        return Plugins.laden(einstellungen, protokoll, pluginsDir);
+      }))!;
+      final davor = einstellungen.plugins['beispiel'];
+      var gemeldet = 0;
+      neu.beiAenderung(() => gemeldet++);
+      geheimnisse.scheitert = true;
+
+      var fertig = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: FilledButton(
+                onPressed: () async {
+                  fertig = false;
+                  await pluginSchritt(context, plugins: neu, profile: [profil], ablage: ablage, protokoll: protokoll);
+                  fertig = true;
+                },
+                child: const Text('start'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final haken = find.byKey(const Key('plugin-zustimmung-ablage-loeschen'));
+      final meldung = find.text('Die Ablage ließ sich nicht löschen; das Plugin bleibt aus. Bitte erneut versuchen.');
+      await tester.tap(find.text('start'));
+      await tester.pumpAndSettle();
+      await tester.tap(haken);
+      await tester.pump(Sperrzeit.dauerVorgabe);
+      await tester.tap(find.text('Zustimmen'));
+      await _wartenAufBedingung(tester, () => meldung.evaluate().isNotEmpty);
+
+      expect(meldung, findsOneWidget);
+      expect(neu.stand(neu.eintraege.single).zustand, PluginZustand.offen);
+      expect(neu.aktivIn(profil.kennung), isEmpty);
+      expect(identical(einstellungen.plugins['beispiel'], davor), isTrue);
+      expect(gemeldet, 0, reason: 'die Zustimmung galt zu keinem Zeitpunkt');
+      final reste = ablage.restePruefen('beispiel');
+      expect(reste.datenordner && reste.einstellungen && reste.geheimnisse, isTrue);
+
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await _wartenAufBedingung(tester, () => fertig);
+
+      // Nächster Versuch: derselbe Hinweis, und diesmal gelingt das Löschen.
+      geheimnisse.scheitert = false;
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('start'));
+      await tester.pumpAndSettle();
+      expect(haken, findsOneWidget);
+      await tester.tap(haken);
+      await tester.pump(Sperrzeit.dauerVorgabe);
+      await tester.tap(find.text('Zustimmen'));
+      await _wartenAufBedingung(tester, () => fertig);
+
+      expect(neu.stand(neu.eintraege.single).zustand, PluginZustand.zugestimmt);
+      expect(ablage.restePruefen('beispiel').hatWelche, isFalse);
     });
 
     testWidgets('ohne Haken bleibt die Ablage beim Zustimmen erhalten', (tester) async {

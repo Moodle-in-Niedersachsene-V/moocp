@@ -92,13 +92,16 @@ class PluginRechte {
   /// `fenster`.
   bool get hatWegZurKi => werkzeuge || fuerKiAktionen.any((k) => k != 'fenster');
 
-  /// Vergleicht diese (bisher zugestimmten) Rechte mit [neu].
+  /// Vergleicht diese (bisher zugestimmten) Rechte mit [neu]. Ein Wechsel von
+  /// [hatWegZurKi] zählt in beide Richtungen als erweitert: Auch ohne Weg zur
+  /// KI darf ein Plugin mehr in Moodle (Lesen ohne Lauf, Adminbereich).
   PluginRechteVergleich vergleichenMit(PluginRechte neu) {
     final hatNeueAdresse = neu.zusatzadressen.any((z) => !zusatzadressen.contains(z));
     final hatNeueWerkzeuge = neu.werkzeuge && !werkzeuge;
     final hatNeueAktion = neu.fuerKiAktionen.any((k) => !fuerKiAktionen.contains(k));
     final andereQuellen = jsonEncode(neu.updateQuellen) != jsonEncode(updateQuellen);
-    if (hatNeueAdresse || hatNeueWerkzeuge || hatNeueAktion || andereQuellen) {
+    final andererWegZurKi = neu.hatWegZurKi != hatWegZurKi;
+    if (hatNeueAdresse || hatNeueWerkzeuge || hatNeueAktion || andererWegZurKi || andereQuellen) {
       return PluginRechteVergleich.erweitert;
     }
     final gleich = neu.werkzeuge == werkzeuge &&

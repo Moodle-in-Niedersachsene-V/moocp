@@ -311,6 +311,22 @@ void main() {
       );
     });
 
+    test('jeder Wechsel zwischen „mit“ und „ohne Weg zur KI“ gilt als Rechteänderung', () {
+      final adressen = [
+        {'muster': '/mod/beispiel/a.php', 'art': 'lesen', 'grund': 'Liest A.'},
+      ];
+      final fenster = {'kennung': 'fenster', 'text': 'Öffnen', 'fuerKi': true};
+      final abgleich = {'kennung': 'abgleich', 'text': 'Abgleich', 'fuerKi': true};
+      final ohne = aus(_manifest(werkzeuge: false, zusatzadressen: adressen, aktionen: [fenster]));
+      final mitWerkzeugen = aus(_manifest(werkzeuge: true, zusatzadressen: adressen, aktionen: [fenster]));
+      final mitAktion = aus(_manifest(werkzeuge: false, zusatzadressen: adressen, aktionen: [fenster, abgleich]));
+
+      expect(mitWerkzeugen.vergleichenMit(ohne), PluginRechteVergleich.erweitert);
+      expect(mitAktion.vergleichenMit(ohne), PluginRechteVergleich.erweitert);
+      expect(ohne.vergleichenMit(mitWerkzeugen), PluginRechteVergleich.erweitert);
+      expect(ohne.vergleichenMit(mitAktion), PluginRechteVergleich.erweitert);
+    });
+
     test('PluginEntscheidung speichert Rechte über JSON-Roundtrip in Einstellungen', () {
       final rechte = aus(
         _manifest(

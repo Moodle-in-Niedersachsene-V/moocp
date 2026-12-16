@@ -269,8 +269,8 @@ Die Zustimmung nennt die Herkunft: Katalog, Datei oder eigener Installer. „Gep
 
 ## Grenzen
 
-- Für jedes Plugin gesperrt: Anmeldung (`/login/`), Anmeldeverfahren (`/auth/`), Web-Services (`/webservice/`), die Seite für Zugangsschlüssel und alle Seiten zu Passwort und Zugangsdaten, und Dateien unter `/pluginfile.php/<Kontext>/user/`.
-- **Neu:** Der Adminbereich (`/admin/`) ist nicht mehr gesperrt, aber nur über angemeldete Zusatzadressen erreichbar, nie über die Positivliste. Die Zustimmung hebt solche Adressen hervor und warnt, dass sie die ganze Instanz betreffen. Schreiben dort fragt immer. Lesen über Zusatzadressen geht nur im Lauf einer Aktivität; Seiten des Adminbereichs liest deshalb nur ein Plugin ohne Weg zur KI.
+- Für jedes Plugin gesperrt: Anmeldung (`/login/`), Anmeldeverfahren (`/auth/`), Web-Services (`/webservice/`), die Seite für Zugangsschlüssel (`/user/managetoken.php`), Konto- und Passwortbearbeitung (`/user/editadvanced.php`), die Zugangsdaten-, Anmelde- und Web-Service-Bereiche im Adminbereich (`/admin/webservice/`, `/admin/auth.php`, `/admin/oauth2callback.php`, `/admin/tool/oauth2/`, `/admin/tool/mfa/`) sowie Dateien unter `/pluginfile.php/<Kontext>/user/`.
+- **Neu:** Der übrige Adminbereich (`/admin/`) ist nicht mehr gesperrt, aber nur über konkrete angemeldete Zusatzadressen erreichbar (breite Muster wie `/admin/*` oder `/admin/tool/*` bleiben wegen der gesperrten Bereiche darunter abgewiesen), nie über die Positivliste. Die Zustimmung hebt solche Adressen hervor und warnt, dass sie die ganze Instanz betreffen. Schreiben dort fragt immer (`ab: keine` erzwungen, auch im Testbetrieb nie automatisch). Lesen über Zusatzadressen geht nur im Lauf einer Aktivität; Seiten des Adminbereichs liest deshalb nur ein Plugin ohne Weg zur KI.
 - Lesen nur im lesenden Teil der Positivliste oder über eigene Zusatzadressen; die Positivliste wird für kein Plugin weiter.
 - Schreiben nur über die eingebauten Werkzeuge oder eigene Zusatzadressen mit `art: "schreiben"`; kein Hochladen über Zusatzadressen.
 - Kein Werkzeug und kein Weg, mit dem die KI ein Plugin installiert, annimmt oder einschaltet.

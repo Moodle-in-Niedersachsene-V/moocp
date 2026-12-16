@@ -195,6 +195,9 @@ const inhaltNurImLauf =
 /// passenden Zusatzadresse aus der Beschreibungsdatei, dem die Lehrkraft mit
 /// dem Plugin zugestimmt hat. Das Plugin als Aufrufer zeigt der Dialog selbst.
 List<String> zusatzFreigabePunkte(Uri uri, Felder felder, Zusatzadresse zusatzadresse) => [
+  if (istAdminPfad(uri.path) || zusatzadresse.istAdmin)
+    'Achtung – Adminbereich: Diese Adresse liegt im Adminbereich (/admin/) und betrifft die ganze Moodle-Instanz, '
+        'nicht nur einen einzelnen Kurs.',
   'Schreibt in Moodle über eine Zusatzadresse des Plugins: POST ${skriptAdresse(uri)}',
   felder.isEmpty
       ? 'Formularfelder: keine'

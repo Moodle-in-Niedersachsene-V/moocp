@@ -561,13 +561,30 @@ void main() {
     tearDown(() => expect(moodle.angefragt, isEmpty));
 
     test('gesperrte Bereiche gelten vor jeder Zusatzadresse, auch verschleiert', () async {
-      for (final pfad in ['/admin/tool/x.php', '/admin', '/ADMIN/x.php', '/%61dmin/x.php', '/login/index.php', '/auth/x.php', '/webservice/x.php', '/user/managetoken.php']) {
+      for (final pfad in [
+        '/admin/webservice/tokens.php',
+        '/admin/webservice',
+        '/ADMIN/webservice/x.php',
+        '/%61dmin/webservice/x.php',
+        '/admin/auth.php',
+        '/admin/oauth2callback.php',
+        '/admin/tool/oauth2/issuers.php',
+        '/admin/tool/mfa/index.php',
+        '/login/index.php',
+        '/auth/x.php',
+        '/webservice/x.php',
+        '/user/managetoken.php',
+        '/user/editadvanced.php',
+      ]) {
         await abgelehnt(anfrage(pfad), 403, kurzname: 'frei', grund: 'Gesperrt für jedes Plugin');
       }
       for (final pfad in ['/mod/beispiel/../../admin/x.php', '/mod/%2e%2e/admin/x.php', '/mod/%252e%252e/admin/x.php', '/mod//x.php', r'/mod\x.php']) {
         await abgelehnt(anfrage(pfad), 400, kurzname: 'frei', grund: 'Normalform');
       }
-      expect(zeilen(), contains('gesperrt: Plugin „Frei“: Gesperrt für Plugins: POST /admin/tool/x.php (Bereich Adminbereich)'));
+      expect(
+        zeilen(),
+        contains('gesperrt: Plugin „Frei“: Gesperrt für Plugins: POST /admin/webservice/tokens.php (Bereich Web-Services im Adminbereich)'),
+      );
     });
 
     test('keine Zusatzadresse dieses Plugins zum Schreiben: 403, auch für Schreibpfade der Positivliste', () async {

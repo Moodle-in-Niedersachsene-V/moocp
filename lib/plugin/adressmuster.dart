@@ -14,9 +14,10 @@
 // ([sperrbereichBeruehrt]). Das ist strenger als nötig und mit Absicht so:
 // „/*" oder „/a*" sind Freibriefe, auch wenn sie „nur" Pfade nennen.
 
-/// Ein Bereich der Moodle-Instanz, den kein Plugin erreicht: Adminbereich,
-/// Anmeldung und alle Seiten, die Zugangsdaten betreffen (E36). Die Liste ist
-/// kurz und fest; sie gilt vor jeder Zusatzadresse.
+/// Ein Bereich der Moodle-Instanz, den kein Plugin erreicht: Anmeldung,
+/// Anmeldeverfahren, Web-Services, Zugangsschlüssel und Seiten zu Passwort und
+/// Zugangsdaten – auch innerhalb des Adminbereichs (E36, E42). Die Liste ist
+/// fest; sie gilt vor jeder Zusatzadresse.
 class Sperrbereich {
   const Sperrbereich(this.name, this.pfad);
 
@@ -24,23 +25,33 @@ class Sperrbereich {
   final String name;
 
   /// Der Pfad in Kleinbuchstaben. Mit „/" am Ende ein Verzeichnis, dessen
-  /// ganzer Inhalt und dessen Name selbst („/admin") gesperrt sind; ohne eine
+  /// ganzer Inhalt und dessen Name selbst („/login") gesperrt sind; ohne eine
   /// einzelne Seite samt allem, was dahinter steht (Pfadzusatz).
   final String pfad;
 
   bool get verzeichnis => pfad.endsWith('/');
 
-  /// Der Name des Verzeichnisses ohne „/" am Ende: Auch die Adresse „/admin"
+  /// Der Name des Verzeichnisses ohne „/" am Ende: Auch die Adresse „/login"
   /// führt (über eine Umleitung) hinein.
   String get ohneSchluss => verzeichnis ? pfad.substring(0, pfad.length - 1) : pfad;
 }
 
+/// Der Adminbereich (`/admin/`): Seit Schnittstelle v2 (E42) über angemeldete
+/// Zusatzadressen erreichbar (außer den gesperrten Bereichen darunter), aber
+/// bei Zustimmung hervorgehoben und beim Schreiben immer mit Rückfrage.
+const Sperrbereich _adminbereich = Sperrbereich('Adminbereich', '/admin/');
+
 const List<Sperrbereich> sperrbereiche = [
-  Sperrbereich('Adminbereich', '/admin/'),
   Sperrbereich('Anmeldung', '/login/'),
   Sperrbereich('Anmeldeverfahren', '/auth/'),
   Sperrbereich('Web-Services', '/webservice/'),
   Sperrbereich('Seite für Zugangsschlüssel', '/user/managetoken.php'),
+  Sperrbereich('Konto- und Passwortbearbeitung', '/user/editadvanced.php'),
+  Sperrbereich('Web-Services im Adminbereich', '/admin/webservice/'),
+  Sperrbereich('Anmeldeverfahren im Adminbereich', '/admin/auth.php'),
+  Sperrbereich('OAuth2-Anmeldung im Adminbereich', '/admin/oauth2callback.php'),
+  Sperrbereich('OAuth2-Dienste im Adminbereich', '/admin/tool/oauth2/'),
+  Sperrbereich('Multi-Faktor-Authentifizierung im Adminbereich', '/admin/tool/mfa/'),
 ];
 
 class Adressmuster {
@@ -110,6 +121,25 @@ Sperrbereich? sperrbereichDerAdresse(String pfad) {
     if (bereich.verzeichnis && p == bereich.ohneSchluss) return bereich;
   }
   return null;
+}
+
+/// Ob [muster] Adressen im Adminbereich (`/admin/` oder `/admin`) treffen kann
+/// (E42). Prüft wie [sperrbereichBeruehrt] alle Dekodierstufen, gefaltet und
+/// ohne Rücksicht auf Groß- und Kleinschreibung.
+bool istAdminMuster(Adressmuster muster) {
+  for (final stufe in _stufen(muster.text)) {
+    final p = _falten(stufe).toLowerCase();
+    if (_kannBeginnenMit(p, _adminbereich.pfad)) return true;
+    if (_gleitend(p, _adminbereich.ohneSchluss)) return true;
+  }
+  return false;
+}
+
+/// Ob der normalisierte Pfad [pfad] im Adminbereich (`/admin/` oder `/admin`)
+/// liegt (E42), ohne Rücksicht auf Groß- und Kleinschreibung.
+bool istAdminPfad(String pfad) {
+  final p = pfadNormalisieren(pfad).toLowerCase();
+  return p.startsWith(_adminbereich.pfad) || p == _adminbereich.ohneSchluss;
 }
 
 /// Der Pfad einer Adresse, wie ein Server ihn verstünde: Prozentkodierung

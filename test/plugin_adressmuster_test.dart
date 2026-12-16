@@ -113,14 +113,19 @@ void main() {
   group('Gesperrte Bereiche eines Musters', () {
     test('Muster, die einen gesperrten Bereich treffen können, werden erkannt', () {
       final gesperrt = <String, String>{
-        '/admin/index.php': '/admin/',
-        '/admin/*': '/admin/',
-        '/admin': '/admin/',
-        '/*': '/admin/',
-        '/a*': '/admin/',
-        '/ad*': '/admin/',
-        '/*/x.php': '/admin/',
-        '/*.php': '/admin/',
+        '/admin/*': '/admin/webservice/',
+        '/admin/tool/*': '/admin/tool/oauth2/',
+        '/admin/webservice/tokens.php': '/admin/webservice/',
+        '/admin/webservice': '/admin/webservice/',
+        '/admin/auth.php': '/admin/auth.php',
+        '/admin/oauth2callback.php': '/admin/oauth2callback.php',
+        '/admin/tool/oauth2/issuers.php': '/admin/tool/oauth2/',
+        '/admin/tool/mfa/index.php': '/admin/tool/mfa/',
+        '/*': '/login/',
+        '/a*': '/auth/',
+        '/ad*': '/admin/webservice/',
+        '/*/x.php': '/login/',
+        '/*.php': '/login/',
         '/login*': '/login/',
         '/login': '/login/',
         '/login/index.php': '/login/',
@@ -131,6 +136,7 @@ void main() {
         '/web*': '/webservice/',
         '/user/managetoken.php': '/user/managetoken.php',
         '/user/managetoken.php*': '/user/managetoken.php',
+        '/user/editadvanced.php': '/user/editadvanced.php',
         '/user/*': '/user/managetoken.php',
         '/user/m*': '/user/managetoken.php',
         '/u*': '/user/managetoken.php',
@@ -141,20 +147,21 @@ void main() {
     });
 
     test('Groß- und Kleinschreibung spielt keine Rolle', () {
-      expect(_beruehrt('/ADMIN/x'), isNotNull);
+      expect(_beruehrt('/ADMIN/webservice/x'), isNotNull);
       expect(_beruehrt('/Login/index.php'), isNotNull);
       expect(_beruehrt('/User/ManageToken.php'), isNotNull);
+      expect(_beruehrt('/User/EditAdvanced.php'), isNotNull);
       expect(_beruehrt('/A*'), isNotNull);
     });
 
     test('Prozentkodierung, Schrägstrich-Schreibweisen und Punktsegmente helfen nicht', () {
       for (final muster in [
-        '/%61dmin/x', // „a" kodiert
-        '/ad%6din/x', // „m" kodiert
-        '/%2561dmin/x', // doppelt kodiert
-        r'/\admin\x',
-        r'/admin\x',
-        '/./admin/x',
+        '/%61dmin/webservice/x', // „a" kodiert
+        '/ad%6din/webservice/x', // „m" kodiert
+        '/%2561dmin/webservice/x', // doppelt kodiert
+        r'/\admin\webservice\x',
+        r'/admin\webservice\x',
+        '/./admin/webservice/x',
       ]) {
         expect(_beruehrt(muster), isNotNull, reason: muster);
       }
@@ -162,14 +169,18 @@ void main() {
     });
 
     test('doppelte Schrägstriche vor dem Bereich helfen nicht', () {
-      // „//admin/x" ist als Muster wegen des Rechnernamens ungültig; in der
-      // Mitte eines Musters faltet die Normalisierung sie weg.
-      expect(_beruehrt('/*//admin/x'), isNotNull);
-      expect(_beruehrt('/./admin/x'), isNotNull);
+      // „//admin/webservice/x" ist als Muster wegen des Rechnernamens ungültig;
+      // in der Mitte eines Musters faltet die Normalisierung sie weg.
+      expect(_beruehrt('/*//admin/webservice/x'), isNotNull);
+      expect(_beruehrt('/./admin/webservice/x'), isNotNull);
     });
 
-    test('harmlose Muster bleiben erlaubt', () {
+    test('harmlose Muster und konkrete Admin-Adressen bleiben erlaubt', () {
       for (final muster in [
+        '/admin/index.php',
+        '/admin/settings.php',
+        '/admin/plugins.php',
+        '/admin/tool/task/*',
         '/mod/beispiel/view.php',
         '/pluginfile.php/*',
         '/mod/*',
@@ -195,15 +206,18 @@ void main() {
       // Stück durch „*" ersetzt wird; jedes davon passt auf die Adresse und
       // muss deshalb als gesperrt gelten.
       final adressen = [
-        '/admin/index.php',
-        '/admin/settings.php',
-        '/admin',
+        '/admin/webservice/tokens.php',
+        '/admin/auth.php',
+        '/admin/oauth2callback.php',
+        '/admin/tool/oauth2/issuers.php',
+        '/admin/tool/mfa/index.php',
         '/login/index.php',
         '/login/logout.php',
         '/auth/oauth2/login.php',
         '/webservice/rest/server.php',
         '/user/managetoken.php',
         '/user/managetoken.php/x',
+        '/user/editadvanced.php',
       ];
       final zufall = Random(42);
       var geprueft = 0;
@@ -225,29 +239,36 @@ void main() {
   group('Gesperrte Bereiche einer Adresse', () {
     test('Adressen in gesperrten Bereichen, in jeder Schreibweise', () {
       for (final pfad in [
-        '/admin/index.php',
-        '/ADMIN/x',
-        '/admin',
-        '/admin/',
+        '/admin/webservice/tokens.php',
+        '/ADMIN/webservice/x',
+        '/admin/webservice',
+        '/admin/webservice/',
+        '/admin/auth.php',
+        '/admin/oauth2callback.php',
+        '/admin/tool/oauth2/issuers.php',
+        '/admin/tool/mfa/index.php',
         '/login/index.php',
         '/login',
         '/auth/oauth2/login.php',
         '/webservice/rest/server.php',
         '/user/managetoken.php',
         '/user/managetoken.php/x',
-        '/%61dmin/x',
-        '/admin%2fx',
-        '/mod/../admin/x',
-        '/./admin/x',
-        '//admin/x',
-        r'\admin\x',
+        '/user/editadvanced.php',
+        '/%61dmin/webservice/x',
+        '/admin/webservice%2fx',
+        '/mod/../admin/webservice/x',
+        '/./admin/webservice/x',
+        '//admin/webservice/x',
+        r'\admin\webservice\x',
       ]) {
         expect(sperrbereichDerAdresse(pfad), isNotNull, reason: pfad);
       }
     });
 
-    test('alles andere ist frei', () {
+    test('alles andere ist frei (auch normale Admin-Seiten für Zusatzadressen)', () {
       for (final pfad in [
+        '/admin/index.php',
+        '/admin/settings.php',
         '/mod/page/view.php',
         '/administration/x',
         '/pluginfile.php/1/mod_page/content/0/a.png',
@@ -260,7 +281,7 @@ void main() {
     });
 
     test('jeder Bereich hat einen Namen für die Meldung', () {
-      expect(sperrbereichDerAdresse('/admin/x')!.name, 'Adminbereich');
+      expect(sperrbereichDerAdresse('/admin/webservice/x')!.name, 'Web-Services im Adminbereich');
       expect(sperrbereichDerAdresse('/login/x')!.name, 'Anmeldung');
       expect(sperrbereiche.every((b) => b.name.isNotEmpty && b.pfad.startsWith('/')), isTrue);
     });

@@ -89,6 +89,7 @@ import '../plattform/privater_ordner.dart' show PrivaterOrdnerFehler;
 import '../profil.dart';
 import '../protokoll.dart';
 import 'ablage.dart';
+import 'adressmuster.dart' show istAdminPfad;
 import 'beschreibung.dart' show Zusatzadresse, ZugriffsArt;
 import 'dialoge.dart';
 import 'downloads.dart';
@@ -1395,17 +1396,24 @@ class AppAdresse {
     if (zusammenfassung.isEmpty) {
       return _fehler(HttpStatus.badRequest, 'zusammenfassung fehlt: was geschrieben werden soll, als Text.');
     }
-    final ab = _abAus(daten);
-    if (ab == null) return _fehler(HttpStatus.badRequest, _abFehler);
+    final abAnfrage = _abAus(daten);
+    if (abAnfrage == null) return _fehler(HttpStatus.badRequest, _abFehler);
+    final istAdmin = istAdminPfad(uri.path) || zusatzadresse.istAdmin;
+    // Adminbereich: immer fragen, auf jeder Stufe und auch im Testbetrieb nie
+    // automatisch freigeben (E42).
+    final ab = istAdmin ? Bestaetigungen.keine : abAnfrage;
     return _einzeln(a, plugin, aufruf, () async {
       // Nur ein Lauf, zu dem Adresse und Formularfelder passen, bringt den
       // Kurs mit, den die App selbst ermittelt hat; nur dann kann der
       // Testbetrieb freigeben. Die Felder zählen mit, weil Moodle sie vor den
-      // Parametern der Adresse liest.
-      final lauf = switch (aufruf.laufend) {
-        final l? when laufBindungVerletzt(l, uri, felder: felder) == null => l,
-        _ => null,
-      };
+      // Parametern der Adresse liest. Im Adminbereich gibt der Testbetrieb
+      // nie automatisch frei.
+      final lauf = istAdmin
+          ? null
+          : switch (aufruf.laufend) {
+              final l? when laufBindungVerletzt(l, uri, felder: felder) == null => l,
+              _ => null,
+            };
       final ausgang = await aufruf.kontext.pluginFreigabe(
         titel: titel,
         zusammenfassung: zusammenfassung,
@@ -1413,13 +1421,16 @@ class AppAdresse {
         abbruch: aufruf.ende,
         aufrufer: plugin.aufrufer,
         punkte: zusatzFreigabePunkte(uri, felder, zusatzadresse),
-        protokolltitel: 'Schreiben über eine Zusatzadresse eines Plugins',
+        protokolltitel: istAdmin
+            ? 'Schreiben im Adminbereich über eine Zusatzadresse eines Plugins'
+            : 'Schreiben über eine Zusatzadresse eines Plugins',
         laufKurs: lauf?.kurs,
       );
       // Mit „ab: keine“ lässt keine Stufe die Frage aus. Käme doch
       // `ohneFrage`, gälte das nicht als Freigabe. Die automatische Freigabe
-      // des Testbetriebs gilt nur, solange der Lauf läuft, in dem sie kam.
-      final automatisch = ausgang == PluginFreigabeAusgang.automatisch && lauf != null && !lauf.vorbei;
+      // des Testbetriebs gilt nur, solange der Lauf läuft, in dem sie kam,
+      // und nie für Adressen im Adminbereich.
+      final automatisch = !istAdmin && ausgang == PluginFreigabeAusgang.automatisch && lauf != null && !lauf.vorbei;
       final ohneFrage = ausgang == PluginFreigabeAusgang.ohneFrage && ab != Bestaetigungen.keine;
       final erteilt = (ausgang == PluginFreigabeAusgang.freigegeben || ohneFrage || automatisch) && !aufruf.vorbei;
       final (wort, ausgangText) = switch (ausgang) {

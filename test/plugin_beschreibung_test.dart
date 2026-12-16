@@ -300,14 +300,17 @@ void main() {
 
     test('ein Muster in einem gesperrten Bereich hält das Plugin vom Laden ab und nennt den Bereich', () {
       final erwartet = {
-        '/admin/*': 'Adminbereich',
+        '/admin/*': 'Web-Services im Adminbereich',
+        '/admin/webservice/*': 'Web-Services im Adminbereich',
+        '/admin/tool/oauth2/*': 'OAuth2-Dienste im Adminbereich',
         '/login/index.php': 'Anmeldung',
         '/auth/*': 'Anmeldeverfahren',
         '/webservice/*': 'Web-Services',
         '/user/managetoken.php': 'Seite für Zugangsschlüssel',
-        '/*': 'Adminbereich',
-        '/a*': 'Adminbereich',
-        '/*/x.php': 'Adminbereich',
+        '/user/editadvanced.php': 'Konto- und Passwortbearbeitung',
+        '/*': 'Anmeldung',
+        '/a*': 'Anmeldeverfahren',
+        '/*/x.php': 'Anmeldung',
         '/login*': 'Anmeldung',
       };
       erwartet.forEach((muster, bereich) {
@@ -318,8 +321,8 @@ void main() {
       });
     });
 
-    test('harmlose Muster gehen durch', () {
-      for (final muster in ['/mod/beispiel/view.php', '/pluginfile.php/*']) {
+    test('harmlose Muster und konkrete Admin-Adressen gehen durch', () {
+      for (final muster in ['/mod/beispiel/view.php', '/pluginfile.php/*', '/admin/settings.php', '/admin/tool/task/*']) {
         expect(_grund(mit({...gut, 'muster': muster})), isNull, reason: muster);
       }
     });

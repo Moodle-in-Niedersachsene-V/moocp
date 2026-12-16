@@ -13,7 +13,9 @@
 // Geprüft wird jede Adresse und jedes Umleitungsziel, in dieser Reihenfolge:
 //
 //  1. die Bereiche, die für jedes Plugin gesperrt sind (adressmuster.dart,
-//     [sperrbereichDerAdresse]): Adminbereich, Anmeldung, Zugangsdaten;
+//     [sperrbereichDerAdresse]): Anmeldung, Anmeldeverfahren, Web-Services,
+//     Zugangsschlüssel und Seiten zu Passwort und Zugangsdaten (auch unter
+//     `/admin/`);
 //  2. die Normalform des Pfads: kein „//“, „\“, „.“ oder „..“, auch nicht
 //     prozentkodiert. Ein Server läse sie anders als die Listen, die den Pfad
 //     als Text prüfen;
@@ -135,8 +137,9 @@ class PluginAufrufer extends Aufrufer {
   @override
   String sperrmeldung(Uri uri, String regel) {
     if (regel.startsWith(_bereich)) {
-      return 'Gesperrt für jedes Plugin: ${uri.path} liegt im ${regel.substring(_bereich.length)}. '
-          'Adminbereich, Anmeldung und Seiten zu Passwort und Zugangsdaten erreicht kein Plugin.';
+      return 'Gesperrt für jedes Plugin: ${uri.path} liegt im Bereich „${regel.substring(_bereich.length)}“. '
+          'Anmeldung, Anmeldeverfahren, Web-Services, Zugangsschlüssel und Seiten zu Passwort und Zugangsdaten '
+          'erreicht kein Plugin.';
     }
     if (regel == _normalform) {
       return 'Abgelehnt: Der Pfad enthält „//“, „\\“, „.“ oder „..“, auch prozentkodiert. '

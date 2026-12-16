@@ -325,13 +325,16 @@ void main() {
           expect((tester.widget(einstellungenKnopf) as OutlinedButton).onPressed, isNotNull);
 
           await tester.tap(einstellungenKnopf);
+          // Auf die Meldung warten, nicht auf die Protokollzeile: Das Plugin
+          // schreibt die Zeile, bevor es antwortet, und die Antwort kommt über
+          // den MCP-Kanal erst danach.
+          final meldung = find.text('Einstellungen für Profil schule geöffnet.');
           final frist = DateTime.now().add(const Duration(seconds: 5));
           while (DateTime.now().isBefore(frist)) {
             await tester.pump();
-            if (protokoll.eintraege.any((e) => e.text.contains('Aktion einstellungen im Profil schule'))) break;
+            if (meldung.evaluate().isNotEmpty) break;
             await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
           }
-          await tester.pump();
 
           final zeilen = protokoll.eintraege.map((e) => e.text).toList();
           expect(
@@ -339,7 +342,7 @@ void main() {
             isTrue,
             reason: 'Klick im zweiten Profil muss Aktion mit moocp/profil=schule auslösen; Protokoll: $zeilen',
           );
-          expect(find.text('Einstellungen für Profil schule geöffnet.'), findsOneWidget);
+          expect(meldung, findsOneWidget);
         } finally {
           if (laufende != null) await tester.runAsync(() => laufende!.beenden());
           await tester.runAsync(() => ordnerLoeschen(bau));

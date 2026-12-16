@@ -17,10 +17,14 @@ abstract class SitzungsQuelle {
   /// Moodles Restzeit der Sitzung; null, wenn sie abgelaufen ist (der Zugang
   /// meldet das selbst). Wirft bei einem Fehler, der nichts über den Ablauf
   /// sagt (Moodle nicht erreichbar).
-  Future<Duration?> verbleibend();
+  ///
+  /// [abbruch] erfüllt sich, wenn der Wächter endet (Abmelden, neue Anmeldung,
+  /// Ablauf): Eine laufende Anfrage bricht dann ab, statt nach dem Ende der
+  /// Sitzung weiterzulaufen. Ebenso bei [beruehren].
+  Future<Duration?> verbleibend(Future<void> abbruch);
 
   /// Verlängert die Sitzung.
-  Future<void> beruehren();
+  Future<void> beruehren(Future<void> abbruch);
 
   /// Ob der Haken „Anmeldung aufrechterhalten“ gesetzt ist; wird bei jedem
   /// Schritt neu gelesen, damit ein Umschalten beim nächsten Schritt gilt.
@@ -62,16 +66,22 @@ class SitzungsWaechter {
   Timer? _timer;
   Completer<void>? _wartend;
   Completer<void>? _warnEnde;
+  /// Erfüllt sich, wenn dieser Lauf endet ([stoppen]); bricht seine Anfragen ab.
+  Completer<void>? _ende;
 
   void starten() {
     stoppen();
     _laeuft = true;
-    unawaited(_lauf(_generation));
+    final ende = _ende = Completer<void>();
+    unawaited(_lauf(_generation, ende.future));
   }
 
   void stoppen() {
     _generation++;
     _laeuft = false;
+    final ende = _ende;
+    _ende = null;
+    if (ende != null && !ende.isCompleted) ende.complete();
     _timer?.cancel();
     _timer = null;
     final w = _wartend;
@@ -91,12 +101,12 @@ class SitzungsWaechter {
     return c.future;
   }
 
-  Future<void> _lauf(int gen) async {
+  Future<void> _lauf(int gen, Future<void> abbruch) async {
     Duration? voll;
     while (gen == _generation) {
       final Duration? rest;
       try {
-        rest = await quelle.verbleibend();
+        rest = await quelle.verbleibend(abbruch);
       } catch (e) {
         if (gen != _generation) return;
         quelle.fehlerMelden(e);
@@ -117,7 +127,7 @@ class SitzungsWaechter {
       }
       try {
         if (quelle.aufrechterhalten) {
-          await quelle.beruehren();
+          await quelle.beruehren(abbruch);
           if (gen != _generation) return;
           await _warten(nachVerlaengern);
         } else {
@@ -128,7 +138,7 @@ class SitzungsWaechter {
             // Sitzung noch gilt (Moodle verlängert sie auch bei jeder Seite).
             await _warten(rest);
           } else if (antwort == true) {
-            await quelle.beruehren();
+            await quelle.beruehren(abbruch);
             if (gen != _generation) return;
             await _warten(nachVerlaengern);
           }

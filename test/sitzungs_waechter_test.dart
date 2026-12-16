@@ -22,6 +22,9 @@ class FakeQuelle implements SitzungsQuelle {
   Object? fehler;
   Object? beruehrenFehler;
 
+  /// Die Abbrüche, die der Wächter seinen Anfragen mitgegeben hat.
+  final abbrueche = <Future<void>>[];
+
   /// Die Typen der Fehler, die der Wächter gemeldet hat.
   final gemeldet = <String>[];
 
@@ -37,16 +40,18 @@ class FakeQuelle implements SitzungsQuelle {
   }
 
   @override
-  Future<Duration?> verbleibend() async {
+  Future<Duration?> verbleibend(Future<void> abbruch) async {
     fragen++;
+    abbrueche.add(abbruch);
     if (fehler != null) throw fehler!;
     final r = rest;
     return r == null || r <= Duration.zero ? null : r;
   }
 
   @override
-  Future<void> beruehren() async {
+  Future<void> beruehren(Future<void> abbruch) async {
     beruehrt++;
+    abbrueche.add(abbruch);
     if (beruehrenFehler != null) throw beruehrenFehler!;
     if (beruehrenVerlaengert) rest = voll;
   }
@@ -195,6 +200,26 @@ void main() {
     await vor(const Duration(hours: 9));
     expect(quelle.beruehrt, 0);
     expect(quelle.fragen, 1);
+  });
+
+  test('stoppen bricht die laufende Anfrage ab; ein neuer Start bekommt einen neuen Abbruch', () async {
+    Future<bool> erfuellt(Future<void> f) async {
+      var ja = false;
+      unawaited(f.then((_) => ja = true));
+      await Future<void>.delayed(Duration.zero);
+      return ja;
+    }
+
+    waechter.starten();
+    await vor(const Duration(hours: 7, minutes: 50));
+    expect(quelle.beruehrt, 1);
+    expect(quelle.abbrueche.toSet(), hasLength(1), reason: 'ein Abbruch je Lauf, für Fragen und Verlängern');
+    expect(await erfuellt(quelle.abbrueche.first), isFalse);
+    waechter.stoppen();
+    expect(await erfuellt(quelle.abbrueche.first), isTrue);
+    waechter.starten();
+    await zeit.vor(Duration.zero);
+    expect(await erfuellt(quelle.abbrueche.last), isFalse);
   });
 
   test('ein Netzfehler beendet den Wächter nicht: er versucht es nach einer Minute wieder', () async {

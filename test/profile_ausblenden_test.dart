@@ -374,7 +374,17 @@ void main() {
           ? null
           : () async {
               ablauf?.add('plugins');
-              return Plugins(einstellungen, protokoll, plugins);
+              // Die Einträge haben keinen echten Ordner: Die Prüfung vor der
+              // Zustimmung (#437) liefert deshalb die Prüfsumme des Eintrags.
+              return Plugins(
+                einstellungen,
+                protokoll,
+                plugins,
+                pruefsummeBilden: (ordner) async => (
+                  summe: plugins.firstWhere((e) => e.pfad == ordner.path).pruefsumme!,
+                  verknuepfungen: const <String, String>{},
+                ),
+              );
             },
       laufendePlugins: laufende,
       werkzeuglisteOrt: liste ?? _tempListe(),

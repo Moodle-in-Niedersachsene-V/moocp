@@ -202,7 +202,16 @@ class PluginStand {
 /// Entscheidungen stehen in [Einstellungen.plugins] und werden beim Ändern
 /// gleich gespeichert.
 class Plugins {
-  Plugins(this._einstellungen, this._protokoll, this.eintraege);
+  Plugins(
+    this._einstellungen,
+    this._protokoll,
+    this.eintraege, {
+    Future<({String summe, Map<String, String> verknuepfungen})> Function(Directory ordner)? pruefsummeBilden,
+  }) : _pruefsummeBilden = pruefsummeBilden ?? pluginPruefsummeUndVerknuepfungen;
+
+  /// Bildet Prüfsumme und Verknüpfungen eines Plugin-Ordners neu, unmittelbar
+  /// vor einer Zustimmung (#437). Tests ohne echten Ordner geben eine eigene an.
+  final Future<({String summe, Map<String, String> verknuepfungen})> Function(Directory ordner) _pruefsummeBilden;
 
   /// Sucht in [ordner] und schreibt ins Protokoll, was nicht lädt (Ordner und
   /// Grund, nie Inhalte).
@@ -320,7 +329,7 @@ class Plugins {
       // Datei geändert worden sein.
       final ({String summe, Map<String, String> verknuepfungen}) aktuell;
       try {
-        aktuell = await pluginPruefsummeUndVerknuepfungen(Directory(e.pfad));
+        aktuell = await _pruefsummeBilden(Directory(e.pfad));
       } on PluginFehler catch (f) {
         _protokoll.eintrag(Art.fehler, 'Plugin im Ordner „${e.ordner}“ nicht zugestimmt: ${f.grund}');
         rethrow;

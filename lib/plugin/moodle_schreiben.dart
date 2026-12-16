@@ -10,8 +10,10 @@
 //  1. Freigabe: Das Plugin nennt Methode (nur POST), Pfad samt Parametern,
 //     die Formularfelder, Titel und Zusammenfassung. moocp prüft alles, was
 //     sich ohne Dialog prüfen lässt, und lehnt ohne Dialog ab, was nicht
-//     erlaubt ist. Dann fragt es die Lehrkraft, auf jeder Stufe (`ab: keine`),
-//     und gibt bei Freigabe eine Kennung zurück. Einzige Ausnahme ist der
+//     erlaubt ist. Dann fragt es die Lehrkraft nach ihrer Freigabestufe im
+//     Profil (`ab`, Vorgabe `mittel`; `ab: keine` fragt immer) und gibt bei
+//     Freigabe eine Kennung zurück (ohne Dialog mit `ohneFrage: true`). Einzige
+//     Ausnahme ist der
 //     Testbetrieb (E35): in einem Lauf, dessen Kurs ein gebundener Testkurs
 //     ist und zu dem die Adresse passt (app_adresse.dart, McpDienst).
 //  2. Schreiben: Das Plugin nennt die Kennung und noch einmal Methode, Pfad
@@ -207,15 +209,36 @@ List<String> zusatzFreigabePunkte(Uri uri, Felder felder, Zusatzadresse zusatzad
 /// Zusatzadresse gesendet hat (laufende_plugins.dart). Ein fester Satz ohne
 /// Text des Plugins; er sagt, dass moocp nichts geprüft hat, und sieht nie wie
 /// das `verified` der eingebauten Werkzeuge aus.
-/// [automatisch] davon hat der Testbetrieb freigegeben (E35); dann sagt der
-/// Satz das statt „mit Freigabe der Lehrkraft“.
-String zusatzKennzeichnung(String plugin, int anzahl, {int automatisch = 0}) {
-  final freigabe = switch (automatisch) {
-    <= 0 => 'mit Freigabe der Lehrkraft',
-    _ when automatisch >= anzahl => 'im Debug-Testbetrieb automatisch freigegeben, ohne persönliche Freigabe der Lehrkraft',
-    _ => 'davon $automatisch im Debug-Testbetrieb automatisch freigegeben, ohne persönliche Freigabe, die übrigen mit '
-        'Freigabe der Lehrkraft',
-  };
+/// [automatisch] davon hat der Testbetrieb freigegeben (E35), [ohneFrage]
+/// davon hat die Freigabestufe der Lehrkraft ohne Dialog zugelassen (E42);
+/// dann sagt der Satz das statt „mit Freigabe der Lehrkraft“.
+String zusatzKennzeichnung(String plugin, int anzahl, {int automatisch = 0, int ohneFrage = 0}) {
+  final auto = automatisch.clamp(0, anzahl);
+  final ohne = ohneFrage.clamp(0, anzahl - auto);
+  final mit = anzahl - auto - ohne;
+  final String freigabe;
+  if (auto == 0 && ohne == 0) {
+    freigabe = 'mit Freigabe der Lehrkraft';
+  } else if (auto == anzahl) {
+    freigabe = 'im Debug-Testbetrieb automatisch freigegeben, ohne persönliche Freigabe der Lehrkraft';
+  } else if (ohne == anzahl) {
+    freigabe = 'ohne Freigabe, nach der Freigabestufe der Lehrkraft';
+  } else if (auto > 0 && ohne == 0) {
+    freigabe =
+        'davon $auto im Debug-Testbetrieb automatisch freigegeben, ohne persönliche Freigabe, die übrigen mit '
+        'Freigabe der Lehrkraft';
+  } else if (auto == 0) {
+    freigabe =
+        'davon $ohne ohne Freigabe nach der Freigabestufe der Lehrkraft, die übrigen mit Freigabe der Lehrkraft';
+  } else if (mit == 0) {
+    freigabe =
+        'davon $auto im Debug-Testbetrieb automatisch freigegeben und $ohne ohne Freigabe nach der Freigabestufe der '
+        'Lehrkraft';
+  } else {
+    freigabe =
+        'davon $auto im Debug-Testbetrieb automatisch freigegeben, $ohne ohne Freigabe nach der Freigabestufe der '
+        'Lehrkraft, die übrigen mit Freigabe der Lehrkraft';
+  }
   return 'Hinweis von moocp: Über eine Zusatzadresse des Plugins „$plugin“ hat moocp in diesem Aufruf '
       '${anzahl == 1 ? 'einen Schreibvorgang' : '$anzahl Schreibvorgänge'} an Moodle gesendet, $freigabe. '
       'Geprüft vom Plugin, nicht von moocp: Ob und was Moodle gespeichert hat, hat moocp nicht zurückgelesen. '
@@ -241,25 +264,39 @@ String datenschutzAutomatischKennzeichnung(String plugin, {required bool gesende
 /// Moodle-Zugangs: der freigegebene POST ([umleitung] false) oder das GET auf
 /// ein Umleitungsziel danach ([umleitung] true). Regeln oben.
 class ZusatzAufrufer extends PluginAufrufer {
-  ZusatzAufrufer(super.zugang, super.name, this.zusatzadressen, {required this.umleitung, this.lauf});
+  ZusatzAufrufer(
+    super.zugang,
+    super.name,
+    this.zusatzadressen, {
+    required this.umleitung,
+    this.lauf,
+    this.ohneLauf = false,
+  }) : super(ohneWegZurKi: ohneLauf);
 
   /// Alle Zusatzadressen des Plugins aus seinem zugestimmten Stand; wirksam
-  /// sind hier die mit der Art „schreiben“ und, nur bei einer Umleitung in
-  /// einem Lauf, die mit der Art „lesen“.
+  /// sind hier die mit der Art „schreiben“ und, bei einer Umleitung in einem
+  /// Lauf oder ohne Weg zur KI ([ohneLauf]), die mit der Art „lesen“.
   final List<Zusatzadresse> zusatzadressen;
   final bool umleitung;
 
   /// Der Lauf des Aufrufs, in dem geschrieben wird; null ohne Lauf.
   final Lauf? lauf;
 
+  /// Ob das Plugin ohne Weg zur KI arbeitet und deshalb ohne Lauf über
+  /// lesende Zusatzadressen lesen darf (E42).
+  final bool ohneLauf;
+
   /// Die Zusatzadresse mit der Art „schreiben“, zu der [uri] passt.
   Zusatzadresse? zusatzadresse(Uri uri) => zusatzadresseFuer(zusatzadressen, uri, ZugriffsArt.schreiben);
 
   /// Die Zusatzadresse mit der Art „lesen“, zu der ein Umleitungsziel [uri]
-  /// passt, nur in einem Lauf, der noch läuft; sonst null.
+  /// passt, in einem laufenden Lauf oder bei [ohneLauf]; sonst null.
   Zusatzadresse? leseadresse(Uri uri) {
-    final l = lauf;
-    if (!umleitung || l == null || l.vorbei || zusatzadresse(uri) != null) return null;
+    if (!umleitung || zusatzadresse(uri) != null) return null;
+    if (!ohneLauf) {
+      final l = lauf;
+      if (l == null || l.vorbei) return null;
+    }
     return zusatzadresseFuer(zusatzadressen, uri, ZugriffsArt.lesen);
   }
 
@@ -267,10 +304,10 @@ class ZusatzAufrufer extends PluginAufrufer {
   bool sperrlisteAufgehoben(Uri uri) => zusatzadresse(uri) != null || leseadresse(uri) != null;
 
   /// Ein Umleitungsziel, das nur als Zusatzadresse „lesen“ erreichbar ist,
-  /// muss zu Kurs und Aktivität des Laufs passen.
+  /// muss zu Kurs und Aktivität des Laufs passen (außer bei [ohneLauf]).
   @override
   String? zusatzpruefung(Uri uri) {
-    if (leseadresse(uri) == null) return null;
+    if (ohneLauf || leseadresse(uri) == null) return null;
     final grund = laufBindungVerletzt(lauf!, uri);
     return grund == null ? null : '${PluginAufrufer.regelLauf}$grund';
   }
@@ -291,12 +328,12 @@ class ZusatzAufrufer extends PluginAufrufer {
   static Uri _gekuerzt(Uri uri) => uri.replace(path: skriptPfad(uri));
 
   @override
-  String pfadImProtokoll(Uri uri) => skriptPfad(uri);
+  String pfadImProtokoll(Uri uri) => ohneWegZurKi ? sichererPfadImProtokoll(uri) : skriptPfad(uri);
 
   @override
   String anfragezeile(String methode, Uri uri, Anhang? anhang) =>
       zusatzadresse(uri) != null || leseadresse(uri) != null
-      ? '$name, Zusatzadresse: $methode ${skriptAdresse(uri)}'
+      ? '$name, Zusatzadresse: $methode ${ohneWegZurKi ? sichererPfadImProtokoll(uri) : skriptAdresse(uri)}'
       : super.anfragezeile(methode, uri, anhang);
 
   @override
@@ -332,10 +369,14 @@ class ZusatzAufrufer extends PluginAufrufer {
 /// Adresse eine Zusatzadresse „lesen“ ist, prüft app_adresse.dart vorher.
 /// Endet der Lauf, lehnt der Aufrufer jede weitere Anfrage ab.
 class ZusatzLeser extends PluginAufrufer {
-  ZusatzLeser(super.zugang, super.name, this.zusatzadressen, this.lauf);
+  ZusatzLeser(super.zugang, super.name, this.zusatzadressen, [this.lauf, bool ohneWegZurKi = false])
+    : super(ohneWegZurKi: ohneWegZurKi);
 
   final List<Zusatzadresse> zusatzadressen;
-  final Lauf lauf;
+
+  /// Der Lauf des Aufrufs; null bei einem Plugin ohne Weg zur KI (E42), das
+  /// ohne Lauf und ohne Bindung an Kurs oder Aktivität liest.
+  final Lauf? lauf;
 
   /// Die Zusatzadresse mit der Art „lesen“, zu der [uri] passt.
   Zusatzadresse? leseadresse(Uri uri) => zusatzadresseFuer(zusatzadressen, uri, ZugriffsArt.lesen);
@@ -345,8 +386,10 @@ class ZusatzLeser extends PluginAufrufer {
 
   @override
   String? zusatzpruefung(Uri uri) {
-    if (lauf.vorbei) return '${PluginAufrufer.regelLauf}Der Lauf ist beendet.';
-    final grund = laufBindungVerletzt(lauf, uri);
+    final l = lauf;
+    if (l == null) return null;
+    if (l.vorbei) return '${PluginAufrufer.regelLauf}Der Lauf ist beendet.';
+    final grund = laufBindungVerletzt(l, uri);
     return grund == null ? null : '${PluginAufrufer.regelLauf}$grund';
   }
 
@@ -362,11 +405,11 @@ class ZusatzLeser extends PluginAufrufer {
   static Uri _gekuerzt(Uri uri) => uri.replace(path: skriptPfad(uri));
 
   @override
-  String pfadImProtokoll(Uri uri) => skriptPfad(uri);
+  String pfadImProtokoll(Uri uri) => ohneWegZurKi ? sichererPfadImProtokoll(uri) : skriptPfad(uri);
 
   @override
   String anfragezeile(String methode, Uri uri, Anhang? anhang) => leseadresse(uri) != null
-      ? '$name, Zusatzadresse: $methode ${skriptAdresse(uri)}'
+      ? '$name, Zusatzadresse: $methode ${ohneWegZurKi ? sichererPfadImProtokoll(uri) : skriptAdresse(uri)}'
       : super.anfragezeile(methode, uri, anhang);
 
   @override

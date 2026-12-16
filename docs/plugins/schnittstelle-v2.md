@@ -93,7 +93,7 @@ Wo diese Datei nichts anderes sagt, gilt die Beschreibung in der README, Teil 4,
 | Aktion | `Moocp-Aufruf: <Token>` | Lehrkraft klickt eine Aktion | Ende der Aktion |
 | Plugin-Sitzung | `Moocp-Sitzung: <Token>` | Plugin beginnt sie selbst | siehe [Plugin-Sitzung](#plugin-sitzung) |
 
-**Offen (Vorschlag):** Die Form der übrigen neuen Nachrichten, Köpfe und Pfade in dieser Datei (`moocp/aktion`, `/v1/datenordner`, `/v1/geheimnis/…`, `/v1/einstellungen/…`, `/v1/anmeldebrowser`, `notifications/moocp/…`, `moocp/zeitgrenze`). Festgelegt sind `Moocp-Sitzung`, `/v1/profile`, `/v1/sitzung/…` und `/v1/zustand`.
+**Offen (Vorschlag):** Die Form der übrigen neuen Nachrichten, Köpfe und Pfade in dieser Datei (`/v1/anmeldebrowser`, `notifications/moocp/…`, `moocp/zeitgrenze`). Festgelegt sind `Moocp-Sitzung`, `/v1/profile`, `/v1/sitzung/…`, `/v1/datenordner`, `/v1/geheimnis/…`, `/v1/einstellungen/…`, `/v1/zustand` und `moocp/aktion`.
 
 ### Funktionen der Adresse der App
 
@@ -105,7 +105,7 @@ Wo diese Datei nichts anderes sagt, gilt die Beschreibung in der README, Teil 4,
 | `/v1/geheimnis/setzen`, `/lesen`, `/loeschen` | keiner nötig | ja | **neu:** Geheimnisspeicher |
 | `/v1/einstellungen/setzen`, `/lesen` | keiner nötig | ja | **neu:** gespeicherte Einstellungen |
 | `/v1/zustand` | keiner nötig | ja | **neu:** Zustand des Plugins für die Lehrkraft |
-| `/v1/protokoll` | freiwillig | ja | Zeile ins Protokoll |
+| `/v1/protokoll` | freiwillig | **nein** | Zeile ins Protokoll |
 | `/v1/arbeitsordner` | ja | **nein** | Unterordner `plugin-<Kurzname>` im Arbeitsordner |
 | `/v1/werkzeug` | ja | ja | eingebautes Werkzeug aufrufen |
 | `/v1/dialog/auswahl`, `/eingabe`, `/pfad`, `/hinweis` | ja | ja | Dialog eines Plugins |
@@ -143,11 +143,9 @@ Ein Plugin nennt in `aktionen` seine Knöpfe. moocp zeigt sie von selbst an (wie
 
 Nur eine Aktion mit `fuerKi` erscheint bei der KI als Werkzeug. Die Lehrkraft sieht bei der Zustimmung die Aktionen und welche davon die KI auslösen darf.
 
-**Offen (Vorschlag):**
-
-- moocp sendet die MCP-Anfrage `moocp/aktion` mit `{"kennung": "abgleich"}` und `_meta` wie bei `tools/call` (`moocp/profil`, `moocp/aufruf`). Das Plugin antwortet mit `{}` oder mit einem Text und `isError`.
-- Ein Klick gilt für das in moocp gerade gewählte Instanzprofil.
-- Für `fuerKi` bietet moocp der KI selbst das Werkzeug `<kurzname>_<kennung>` ohne Parameter an; das Plugin bekommt dieselbe Anfrage.
+- moocp sendet die MCP-Anfrage `moocp/aktion` mit `{"kennung": "abgleich"}` und `_meta` wie bei `tools/call` (`moocp/profil`, `moocp/aufruf`). Das Plugin antwortet mit `{}` oder mit `{"text": "…", "isError": false|true}` (beide Felder freiwillig; ohne `isError` gilt `false`).
+- Ein Klick in der Liste „Plugins“ gilt für das in moocp gerade gewählte Instanzprofil und läuft im Kontext „Aktion“ (das Token in `moocp/aufruf` gilt im Kopf `Moocp-Aufruf` bis zum Ende der Aktion).
+- Für `fuerKi` bietet moocp der KI selbst das Werkzeug `<kurzname>_<kennung>` ohne Parameter an; das Plugin bekommt dieselbe Anfrage `moocp/aktion`. Kollidiert `<kurzname>_<kennung>` einer Aktion mit einem Werkzeugnamen aus `tools/list` (oder bei `fuerKi` mit einem schon vergebenen Namen), lädt moocp das Plugin nicht.
 
 Kommt die Aktion von der KI, ist sie ein Aufruf: Die Antwort geht durch die Datenschutzprüfung. Kommt sie von der Lehrkraft, erreicht nichts davon die KI.
 
@@ -169,9 +167,7 @@ Meldet ein Plugin keine Werkzeuge und keine Aktion mit `fuerKi` außer `fenster`
 
 Die Lehrkraft sieht bei der Zustimmung, ob das Plugin Werkzeuge für die KI hat. Ein Plugin mit Werkzeugen liest über Zusatzadressen weiter nur in einem Lauf, auch in einer Plugin-Sitzung.
 
-**Offen (Vorschlag):**
-
-- `/v1/moodle/datei` legt Dateien in den Datenordner; Downloads über Zusatzadressen bleiben im Ordner für Downloads und werden mit dem Ende der Sitzung, Aktion oder App gelöscht.
+Für ein Plugin ohne Weg zur KI legt `/v1/moodle/datei` Dateien in den Datenordner; Downloads über Zusatzadressen bleiben im Ordner für Downloads und werden mit dem Ende der Sitzung, Aktion oder App gelöscht.
 
 ## Moodle: Lesen und Schreiben
 
@@ -206,20 +202,11 @@ Ein Plugin darf eigene Fenster öffnen; es muss nicht. Die Dialoge von moocp (Au
 | Unterordner im Arbeitsordner | Dateien für die KI | bis moocp ihn leert |
 | Ordner für Downloads | Downloads über Zusatzadressen | kurz |
 
-**Datenordner.** moocp stellt je Plugin einen bereit (`/v1/datenordner` → `{"pfad": "…"}`). Unterordner je Instanzprofil legt das Plugin an, wenn es sie braucht. Bei der Deinstallation fragt moocp, ob die Daten gelöscht werden.
+**Datenordner.** moocp stellt je Plugin einen bereit (`/v1/datenordner` → `{"pfad": "…"}`), ohne Kontext (nur Schlüssel), unter `<Einstellungsordner>/plugin-daten/<kurzname>/`. Unterordner je Instanzprofil legt das Plugin an, wenn es sie braucht (nach dessen `kennung`). Der Pfad des Datenordners zählt in der Datenschutzprüfung wie der Ordner für Downloads. Bei der Deinstallation fragt moocp, ob Datenordner, Einstellungen und Geheimnisse gelöscht werden; wurde ein Plugin mit eigenem Installer deinstalliert, fragt moocp beim nächsten Start. Datenordner, Einstellungen und Geheimnisse hängen am Kurznamen; wer nach „Behalten“ ein anderes Plugin mit demselben Kurznamen installiert, übernimmt sie.
 
-**Einstellungen.** moocp bietet an, Einstellungen je Plugin zu speichern, wahlweise je Instanzprofil. Eigene Ablagen bleiben erlaubt. Die Oberfläche dafür liefert das Plugin, geöffnet etwa über eine Aktion.
+**Einstellungen.** moocp bietet an, Einstellungen je Plugin zu speichern, wahlweise je Instanzprofil, ohne Kontext (nur Schlüssel): `/v1/einstellungen/setzen` `{"werte": {…}, "profil"?}` → `{}` und `/v1/einstellungen/lesen` `{"profil"?}` → `{"werte": {…}}` (ein JSON-Objekt je Plugin bzw. Profil, getrennt vom Datenordner und vom Geheimnisspeicher). Eigene Ablagen bleiben erlaubt. Die Oberfläche dafür liefert das Plugin, geöffnet etwa über eine Aktion.
 
-**Offen (Vorschlag):**
-
-- Datenordner unter `<Einstellungsordner>/plugin-daten/<kurzname>/`, Unterordner je Profil nach dessen `kennung`.
-- `/v1/einstellungen/setzen` `{"werte": {…}, "profil"?}` und `/lesen` `{"profil"?}` → `{"werte": {…}}`: ein JSON-Objekt je Plugin bzw. Profil, getrennt vom Geheimnisspeicher.
-- Der Pfad des Datenordners zählt in der Datenschutzprüfung wie der Ordner für Downloads.
-- Wurde ein Plugin mit eigenem Installer deinstalliert, fragt moocp beim nächsten Start.
-
-**Geheimnisspeicher.** moocp bietet an, Geheimnisse eines Plugins im Schlüsselbund des Betriebssystems zu halten. Eigene Lösungen sind erlaubt. Ein Geheimnis gehört nie in eine Antwort an die KI, ins Protokoll oder in den Arbeitsordner.
-
-**Offen (Vorschlag):** `/v1/geheimnis/setzen` `{"name", "wert", "profil"?}`, `/lesen` `{"name", "profil"?}` → `{"wert"}` (404 ohne Eintrag), `/loeschen` ebenso; je Plugin getrennt. Der Eingabedialog bekommt `"art": "geheim"` mit verdeckter Eingabe. Die Frage beim Deinstallieren löscht auch die Geheimnisse.
+**Geheimnisspeicher.** moocp bietet an, Geheimnisse eines Plugins im Schlüsselbund des Betriebssystems zu halten, je Plugin (und wahlweise Profil) getrennt, ohne Kontext (nur Schlüssel): `/v1/geheimnis/setzen` `{"name", "wert", "profil"?}` → `{}`, `/v1/geheimnis/lesen` `{"name", "profil"?}` → `{"wert"}` (404 ohne Eintrag) und `/v1/geheimnis/loeschen` `{"name", "profil"?}` → `{}` (404 ohne Eintrag). Der Eingabedialog `/v1/dialog/eingabe` unterstützt `"art": "geheim"` mit verdeckter Eingabe. Die Frage beim Deinstallieren löscht auf Wunsch auch die Geheimnisse. Eigene Lösungen sind erlaubt. Ein Geheimnis gehört nie in eine Antwort an die KI, ins Protokoll oder in den Arbeitsordner: Jeden Wert ab 8 Zeichen, den ein Plugin über `/v1/geheimnis/setzen` speichert oder über `/v1/geheimnis/lesen` abruft, merkt sich moocp für die Laufzeit im Arbeitsspeicher und ersetzt ihn in Zeilen an `/v1/protokoll` und in Antworten des Plugins an die KI ohne Rückfrage durch `[Geheimnis entfernt]`.
 
 ## Lebenszyklus und Ausfall
 

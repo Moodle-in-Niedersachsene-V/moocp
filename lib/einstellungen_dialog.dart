@@ -25,8 +25,10 @@ import 'package:material_ui/material_ui.dart';
 
 import 'einstellungen.dart';
 import 'nur_maus.dart';
+import 'plattform/linux_schluesselbund.dart' show SchluesselbundFehler;
 import 'plugin/beschreibung.dart';
 import 'plugin/entwicklung.dart';
+import 'plugin/ablage.dart';
 import 'plugin/laufende_plugins.dart';
 import 'plugin/plugins.dart';
 import 'plugin/zustand.dart';
@@ -539,6 +541,7 @@ class _PluginZustimmungDialogState extends State<PluginZustimmungDialog> {
                   // „laut Plugin“: Die Angabe steht in der Beschreibungsdatei,
                   // geprüft ist sie nicht.
                   Text('Herkunft laut Plugin: ${b.herkunft}'),
+                  Text(b.werkzeuge ? 'Werkzeuge für die KI: ja.' : 'Werkzeuge für die KI: keine.'),
                   const SizedBox(height: 16),
                   if (b.zusatzadressen.isEmpty)
                     const Text('Zusatzadressen: keine.')
@@ -554,6 +557,7 @@ class _PluginZustimmungDialogState extends State<PluginZustimmungDialog> {
                     ),
                     for (final z in b.zusatzadressen) _ZusatzadresseZeile(z),
                   ],
+                  if (b.aktionen.isNotEmpty) _AktionenAbschnitt(b.aktionen),
                   if (widget.profile.length > 1) ...[
                     const Divider(height: 32),
                     Text('In diesen Moodle-Instanzen einschalten', style: theme.textTheme.titleSmall),
@@ -658,6 +662,75 @@ class _ZusatzadresseZeile extends StatelessWidget {
   }
 }
 
+class _AktionenAbschnitt extends StatelessWidget {
+  const _AktionenAbschnitt(this.aktionen);
+
+  final List<PluginAktion> aktionen;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final farben = theme.colorScheme;
+    final klein = theme.textTheme.bodySmall;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 16),
+        Text('Aktionen', style: theme.textTheme.titleSmall),
+        Padding(
+          padding: const EdgeInsets.only(top: 4, bottom: 8),
+          child: Text(
+            'Diese Aktionen zeigt moocp als Knöpfe an. Nur markierte Aktionen darf auch die KI auslösen.',
+            style: klein,
+          ),
+        ),
+        for (final a in aktionen)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 112,
+                  padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 6),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: a.fuerKi ? farben.secondaryContainer : farben.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Text(
+                    a.fuerKi ? 'auch für KI' : 'nur per Klick',
+                    style: TextStyle(
+                      fontWeight: a.fuerKi ? FontWeight.bold : FontWeight.normal,
+                      color: a.fuerKi ? farben.onSecondaryContainer : null,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(a.text),
+                      Text(
+                        a.istFenster
+                            ? (a.fuerKi
+                                  ? 'fenster · Hauptknopf (eigenes Fenster, keine Antwort an die KI)'
+                                  : 'fenster · Hauptknopf (eigenes Fenster)')
+                            : a.kennung,
+                        style: klein,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 /// Der Schritt beim Start (anmeldung.dart, startBisAnmeldung): Für jedes
 /// Plugin, über dessen jetzigen Stand noch nichts entschieden ist, kommt der
 /// Dialog „Plugin zulassen“. Die Antwort -- auch eine Ablehnung -- wird
@@ -742,6 +815,7 @@ class EntwicklungsPluginDialog extends StatelessWidget {
                   Text('Version ${b.version}'),
                   Text('Ordner: ${plugin.ordner}'),
                   Text('Port: 127.0.0.1:${plugin.port}'),
+                  Text(b.werkzeuge ? 'Werkzeuge für die KI: ja.' : 'Werkzeuge für die KI: keine.'),
                   const SizedBox(height: 16),
                   if (b.zusatzadressen.isEmpty)
                     const Text('Zusatzadressen: keine.')
@@ -757,6 +831,7 @@ class EntwicklungsPluginDialog extends StatelessWidget {
                     ),
                     for (final z in b.zusatzadressen) _ZusatzadresseZeile(z),
                   ],
+                  if (b.aktionen.isNotEmpty) _AktionenAbschnitt(b.aktionen),
                   const SizedBox(height: 16),
                   Container(
                     padding: const EdgeInsets.all(12),
@@ -897,7 +972,10 @@ class PluginsDialog extends StatefulWidget {
   const PluginsDialog({
     required this.plugins,
     required this.profile,
+    this.aktuellesProfil,
     this.laufende,
+    this.ablage,
+    this.protokoll,
     this.imBrowserOeffnen,
     this.jetzt,
     this.kopieren,
@@ -907,9 +985,21 @@ class PluginsDialog extends StatefulWidget {
   final Plugins plugins;
   final List<Profil> profile;
 
+  /// Das in moocp gerade gewählte Instanzprofil, für das ein Klick auf eine
+  /// Aktion gilt (E42); ohne Angabe das erste Profil in [profile].
+  final Profil? aktuellesProfil;
+
   /// Die laufenden Plugins, für ihren Zustand; null, wenn die App keine
   /// startet.
   final LaufendePlugins? laufende;
+
+  /// Ablage für Plugins (Datenordner, Einstellungen, Geheimnisse, E42); für
+  /// die Rückfrage beim Deinstallieren.
+  final PluginAblage? ablage;
+
+  /// Protokoll für Fehlermeldungen beim Deinstallieren (nur Fehlertyp, nie
+  /// Inhalte).
+  final Protokoll? protokoll;
 
   /// Öffnet einen Link im Standardbrowser (z. B. Issue-Tracker bei Problem).
   final Future<void> Function(Uri adresse)? imBrowserOeffnen;
@@ -927,6 +1017,11 @@ class PluginsDialog extends StatefulWidget {
 
 class _PluginsDialogState extends State<PluginsDialog> {
   Timer? _ablaufTimer;
+  final _laufendeAktionen = <String>{};
+  final _aktionsMeldungen = <String, PluginAktionErgebnis>{};
+
+  Profil? get _gewaehltesProfil =>
+      widget.aktuellesProfil ?? (widget.profile.isNotEmpty ? widget.profile.first : null);
 
   @override
   void initState() {
@@ -1008,11 +1103,164 @@ class _PluginsDialogState extends State<PluginsDialog> {
     if (mounted) setState(() {});
   }
 
+  Future<void> _deinstallieren(PluginEintrag e) async {
+    final ablage = widget.ablage;
+    final kurzname = e.beschreibung?.kurzname;
+    final reste = ablage != null && kurzname != null ? ablage.restePruefen(kurzname) : null;
+    final antwort = await showDialog<({bool deinstallieren, bool datenLoeschen})>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _PluginDeinstallierenDialog(
+        name: e.anzeigename,
+        ordner: e.ordner,
+        reste: reste,
+      ),
+    );
+    if (antwort == null || !antwort.deinstallieren) return;
+    try {
+      await widget.laufende?.pluginBeenden(e);
+      await widget.plugins.deinstallieren(e);
+    } catch (x) {
+      widget.protokoll?.eintrag(Art.fehler, 'Plugin im Ordner „${e.ordner}“ nicht deinstalliert (${x.runtimeType})');
+      if (mounted) {
+        await showDialog<void>(
+          context: context,
+          builder: (_) => AlertDialog(
+            title: const Text('Plugin nicht deinstalliert'),
+            content: Text('Der Plugin-Ordner „${e.ordner}“ ließ sich nicht entfernen (${x.runtimeType}).'),
+            actions: [FilledButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
+          ),
+        );
+      }
+      return;
+    }
+    if (ablage != null && kurzname != null) {
+      if (antwort.datenLoeschen) {
+        try {
+          await ablage.allesLoeschen(kurzname);
+        } catch (x) {
+          widget.protokoll?.eintrag(
+            Art.fehler,
+            'Ablage des Plugins „$kurzname“ nicht vollständig gelöscht (${x.runtimeType})',
+          );
+          if (mounted) {
+            final hinweis = x is SchluesselbundFehler
+                ? x.meldung
+                : 'Datenordner, Einstellungen oder Geheimnisse dieses Plugins ließen sich nicht vollständig löschen '
+                      '(${x.runtimeType}).';
+            await showDialog<void>(
+              context: context,
+              builder: (_) => AlertDialog(
+                title: const Text('Ablage nicht vollständig gelöscht'),
+                content: Text(hinweis),
+                actions: [FilledButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
+              ),
+            );
+          }
+        }
+      } else if (reste?.hatWelche ?? false) {
+        ablage.behaltenMerken(kurzname);
+      }
+    }
+    if (mounted) setState(() {});
+  }
+
   Future<void> _neustarten(PluginEintrag e) async {
     final laufende = widget.laufende;
     if (laufende == null) return;
     await laufende.neustarten(e);
     if (mounted) setState(() {});
+  }
+
+  String? _aktionsSperrgrund(PluginStand s, LaufendePlugins? laufende, Profil? profil) {
+    if (s.zustand != PluginZustand.zugestimmt) {
+      return 'Aktionen sind erst verfügbar, wenn dem Plugin zugestimmt wurde.';
+    }
+    if (laufende == null || !laufende.laeuft(s.eintrag)) {
+      return laufende == null
+          ? 'Das Plugin läuft gerade nicht.'
+          : (pluginLaufHinweis(laufende, s.eintrag)?.text ?? 'Das Plugin läuft gerade nicht.');
+    }
+    if (profil == null) return 'Kein Instanzprofil gewählt.';
+    if (!s.aktivIn(profil.kennung)) {
+      return 'Das Plugin ist im Profil „${profil.name}“ ausgeschaltet.';
+    }
+    return null;
+  }
+
+  Future<void> _aktionKlicken(PluginEintrag e, PluginAktion aktion, Profil profil) async {
+    final laufende = widget.laufende;
+    if (laufende == null) return;
+    final schluessel = '${e.ordner}:${aktion.kennung}';
+    if (!_laufendeAktionen.add(schluessel)) return;
+    setState(() => _aktionsMeldungen.remove(e.ordner));
+    try {
+      final ergebnis = await laufende.aktionAusfuehren(e, aktion.kennung, profil: profil);
+      if (!mounted) return;
+      setState(() {
+        if (!ergebnis.ok || ergebnis.text.isNotEmpty) {
+          _aktionsMeldungen[e.ordner] = ergebnis;
+        }
+      });
+    } finally {
+      _laufendeAktionen.remove(schluessel);
+      if (mounted) setState(() {});
+    }
+  }
+
+  Widget _aktionenLeiste(PluginStand s, ThemeData theme) {
+    final e = s.eintrag;
+    final aktionen = e.beschreibung?.aktionen ?? const <PluginAktion>[];
+    if (aktionen.isEmpty) return const SizedBox.shrink();
+    final profil = _gewaehltesProfil;
+    final sperrgrund = _aktionsSperrgrund(s, widget.laufende, profil);
+    final fenster = aktionen.where((a) => a.istFenster).firstOrNull;
+    final weitere = [for (final a in aktionen) if (!a.istFenster) a];
+    final meldung = _aktionsMeldungen[e.ordner];
+    final klein = theme.textTheme.bodySmall;
+
+    Widget knopf(PluginAktion a, {required bool haupt}) {
+      final schluessel = '${e.ordner}:${a.kennung}';
+      final laeuftGerade = _laufendeAktionen.contains(schluessel);
+      final k = Key('plugin-aktion-${e.ordner}-${a.kennung}');
+      final klick = sperrgrund != null || laeuftGerade || profil == null
+          ? null
+          : () => _aktionKlicken(e, a, profil);
+      final button = haupt
+          ? FilledButton(key: k, onPressed: klick, child: Text(a.text))
+          : OutlinedButton(key: k, onPressed: klick, child: Text(a.text));
+      return Tooltip(message: sperrgrund ?? a.text, child: button);
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 6, bottom: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (fenster != null) knopf(fenster, haupt: true),
+              for (final a in weitere) knopf(a, haupt: false),
+            ],
+          ),
+          if (sperrgrund != null && s.zustand == PluginZustand.zugestimmt && (widget.laufende?.laeuft(e) ?? false))
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(sperrgrund, style: klein),
+            ),
+          if (meldung != null && meldung.text.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                meldung.text,
+                style: meldung.ok ? klein : TextStyle(color: theme.colorScheme.error),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   Future<void> _problemBerichtZeigen(PluginEintrag e, PluginZustandsmeldung meldung) async {
@@ -1128,6 +1376,7 @@ class _PluginsDialogState extends State<PluginsDialog> {
             Text('Ordner: ${e.ordner}', style: klein),
             const SizedBox(height: 4),
             if (meldung != null) _zustandsAnzeige(e, meldung, theme),
+            if (e.beschreibung?.aktionen.isNotEmpty ?? false) _aktionenLeiste(s, theme),
             if (s.zustand == PluginZustand.zugestimmt && laufende != null)
               if (pluginLaufHinweis(laufende, e) case final h?)
                 Padding(
@@ -1192,14 +1441,24 @@ class _PluginsDialogState extends State<PluginsDialog> {
                   style: klein,
                 ),
               ),
-            if (e.ladbar)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: OutlinedButton(
-                  onPressed: () => _entscheiden(s),
-                  child: Text(s.zustand == PluginZustand.offen ? 'Entscheiden …' : 'Zustimmung ändern …'),
-                ),
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (e.ladbar)
+                    OutlinedButton(
+                      onPressed: () => _entscheiden(s),
+                      child: Text(s.zustand == PluginZustand.offen ? 'Entscheiden …' : 'Zustimmung ändern …'),
+                    ),
+                  OutlinedButton(
+                    onPressed: () => _deinstallieren(e),
+                    child: const Text('Deinstallieren …'),
+                  ),
+                ],
               ),
+            ),
           ],
         ),
       );
@@ -1323,5 +1582,148 @@ class _PluginProblemBerichtDialogState extends State<PluginProblemBerichtDialog>
         FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Schließen')),
       ],
     );
+  }
+}
+
+class _PluginDeinstallierenDialog extends StatefulWidget {
+  const _PluginDeinstallierenDialog({
+    required this.name,
+    required this.ordner,
+    required this.reste,
+  });
+
+  final String name;
+  final String ordner;
+  final PluginAblageReste? reste;
+
+  @override
+  State<_PluginDeinstallierenDialog> createState() => _PluginDeinstallierenDialogState();
+}
+
+class _PluginDeinstallierenDialogState extends State<_PluginDeinstallierenDialog> {
+  bool _datenLoeschen = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final reste = widget.reste;
+    return AlertDialog(
+      title: Text('Plugin „${widget.name}“ deinstallieren?'),
+      content: SizedBox(
+        width: 480,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Der Plugin-Ordner „${widget.ordner}“ und die Zustimmung zu diesem Plugin werden entfernt.'),
+            if (reste != null && reste.hatWelche) ...[
+              const SizedBox(height: 12),
+              CheckboxListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                value: _datenLoeschen,
+                onChanged: (v) => setState(() => _datenLoeschen = v == true),
+                title: Text('${reste.beschreibung} dieses Plugins ebenfalls löschen'),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        OutlinedButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Abbrechen'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, (deinstallieren: true, datenLoeschen: _datenLoeschen)),
+          child: const Text('Deinstallieren'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Ermittelt die Kurznamen vorhandener Plugins für die Prüfung auf verwaiste
+/// Ablagen. Liefert null, wenn die Plugins nicht gelesen werden konnten
+/// (`plugins == null`) oder mindestens ein Ordner keine gültige Beschreibung
+/// hat: Dann wird die Prüfung übersprungen, damit kein vorhandenes Plugin
+/// versehentlich als entfernt gilt.
+Set<String>? vorhandeneKurznamenFuerAblage(Plugins? plugins, {String? entwicklungKurzname}) {
+  if (plugins == null) return null;
+  final vorhanden = <String>{};
+  for (final e in plugins.eintraege) {
+    final b = e.beschreibung;
+    if (b == null) return null;
+    vorhanden.add(b.kurzname);
+  }
+  if (entwicklungKurzname != null) vorhanden.add(entwicklungKurzname);
+  return vorhanden;
+}
+
+/// Prüft beim Start auf Ablagereste von Plugins, die außerhalb der App
+/// (etwa über einen eigenen Installer) deinstalliert wurden, und fragt die
+/// Lehrkraft je Plugin, ob Datenordner, Einstellungen und Geheimnisse gelöscht
+/// oder behalten werden sollen (E42).
+Future<void> verwaisteAblagenSchritt(
+  BuildContext context, {
+  required PluginAblage ablage,
+  required Set<String> vorhandene,
+  required Protokoll protokoll,
+}) async {
+  ablage.vorhandeneAktualisieren(vorhandene);
+  final verwaiste = ablage.verwaisteKurznamen(vorhandene);
+  for (final kurzname in verwaiste) {
+    if (!context.mounted) return;
+    final reste = ablage.restePruefen(kurzname);
+    if (!reste.hatWelche) continue;
+    final loeschen = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => AlertDialog(
+        title: Text('Daten des entfernten Plugins „$kurzname“ löschen?'),
+        content: SizedBox(
+          width: 480,
+          child: Text(
+            'Das Plugin „$kurzname“ ist nicht mehr installiert. '
+            'Es liegen noch gespeicherte Daten dazu vor (${reste.beschreibung}). '
+            'Sollen diese gelöscht werden?',
+          ),
+        ),
+        actions: [
+          OutlinedButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Behalten'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Löschen'),
+          ),
+        ],
+      ),
+    );
+    if (loeschen == true) {
+      try {
+        await ablage.allesLoeschen(kurzname);
+        protokoll.eintrag(Art.info, 'Ablage des entfernten Plugins „$kurzname“ gelöscht');
+      } catch (x) {
+        protokoll.eintrag(Art.fehler, 'Ablage des entfernten Plugins „$kurzname“ nicht gelöscht (${x.runtimeType})');
+        if (context.mounted) {
+          final hinweis = x is SchluesselbundFehler
+              ? x.meldung
+              : 'Die Daten des entfernten Plugins „$kurzname“ ließen sich nicht vollständig löschen (${x.runtimeType}).';
+          await showDialog<void>(
+            context: context,
+            builder: (_) => AlertDialog(
+              title: const Text('Ablage nicht vollständig gelöscht'),
+              content: Text(hinweis),
+              actions: [FilledButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
+            ),
+          );
+        }
+      }
+    } else if (loeschen == false) {
+      ablage.behaltenMerken(kurzname);
+      protokoll.eintrag(Art.info, 'Ablage des entfernten Plugins „$kurzname“ behalten');
+    }
   }
 }

@@ -69,7 +69,7 @@ class Datenschutzpruefung {
   /// als den genannten.
   void pfadSperren(String pfad, {Herkunft herkunft = Herkunft.downloadOrdner}) {
     final p = _pfadAus(pfad, herkunft);
-    if (p != null) _pfade.add(p);
+    if (p != null && !_pfade.any((q) => q.schluessel == p.schluessel)) _pfade.add(p);
   }
 
   /// Wie [pfadSperren], aber nur für Texte des Plugins [kurzname]: ein Pfad,

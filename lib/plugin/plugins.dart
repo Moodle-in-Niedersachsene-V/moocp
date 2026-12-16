@@ -435,6 +435,24 @@ class Plugins {
     _gemeldet();
   }
 
+  /// Deinstalliert das Plugin [e]: löscht seinen Plugin-Ordner, entfernt seine
+  /// Zustimmung und Update-Einstellung und meldet die Änderung. Läuft das
+  /// Plugin, muss der Aufrufer es vorher beenden (`LaufendePlugins.pluginBeenden`).
+  Future<void> deinstallieren(PluginEintrag e) async {
+    final dir = Directory(e.pfad);
+    if (dir.existsSync()) dir.deleteSync(recursive: true);
+    eintraege.removeWhere((x) => x.ordner == e.ordner);
+    if (_einstellungen.plugins.containsKey(e.ordner)) {
+      _einstellungen.plugins = {..._einstellungen.plugins}..remove(e.ordner);
+    }
+    if (_einstellungen.pluginUpdates.containsKey(e.ordner)) {
+      _einstellungen.pluginUpdates = {..._einstellungen.pluginUpdates}..remove(e.ordner);
+    }
+    _protokoll.eintrag(Art.info, 'Plugin im Ordner „${e.ordner}“ deinstalliert');
+    await _speichern('Plugin-Deinstallation');
+    _gemeldet();
+  }
+
   void _gemeldet() {
     try {
       geaendert?.call();

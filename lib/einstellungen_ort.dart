@@ -74,3 +74,21 @@ String get pluginsOrdner =>
 
 String pluginsOrdnerFuer(Map<String, String> umgebung, {required bool macos, bool linux = false}) =>
     p.join(einstellungenOrdnerFuer(umgebung, macos: macos, linux: linux), 'plugins');
+
+/// Der Wurzelordner für Datenordner der Plugins (E42): `plugin-daten` im
+/// Einstellungsordner, außerhalb des Plugin-Ordners und des Arbeitsordners.
+/// Jedes Plugin bekommt `plugin-daten/<kurzname>`.
+String get pluginDatenOrdner =>
+    pluginDatenOrdnerFuer(Platform.environment, macos: Platform.isMacOS, linux: Platform.isLinux);
+
+String pluginDatenOrdnerFuer(Map<String, String> umgebung, {required bool macos, bool linux = false}) =>
+    p.join(einstellungenOrdnerFuer(umgebung, macos: macos, linux: linux), 'plugin-daten');
+
+/// Der Wurzelordner für von moocp gespeicherte Plugin-Einstellungen und
+/// Schlüsselverzeichnisse (E42): `plugin-einstellungen` im Einstellungsordner,
+/// getrennt vom Datenordner und vom Geheimnisspeicher.
+String get pluginEinstellungenOrdner =>
+    pluginEinstellungenOrdnerFuer(Platform.environment, macos: Platform.isMacOS, linux: Platform.isLinux);
+
+String pluginEinstellungenOrdnerFuer(Map<String, String> umgebung, {required bool macos, bool linux = false}) =>
+    p.join(einstellungenOrdnerFuer(umgebung, macos: macos, linux: linux), 'plugin-einstellungen');

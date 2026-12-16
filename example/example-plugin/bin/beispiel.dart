@@ -563,8 +563,10 @@ McpServer _server() {
   //
   // 1. `/v1/moodle/zusatz/freigabe` mit `methode` („POST“), `pfad` (mit
   //    Parametern), `felder` (Liste von `{"name", "wert"}` in der Reihenfolge,
-  //    in der sie gesendet werden), `titel` und `zusammenfassung`. moocp
-  //    fragt die Lehrkraft auf jeder Stufe; freigegeben, kommt eine `kennung`.
+  //    in der sie gesendet werden), `titel`, `zusammenfassung` und optional
+  //    `ab` („mittel“ als Vorgabe, „alle“ oder „keine“ für immer fragen).
+  //    moocp fragt die Lehrkraft nach ihrer Freigabestufe; freigegeben, kommt
+  //    eine `kennung` (ohne Dialog mit `ohneFrage: true`).
   // 2. `/v1/moodle/zusatz/schreiben` mit der `kennung` und genau denselben
   //    `methode`, `pfad` und `felder`. Die Kennung gilt einmal und nur in
   //    diesem Aufruf. Den sesskey setzt moocp ein; ein Plugin schickt ihn nie
@@ -594,6 +596,7 @@ McpServer _server() {
         'id': JsonSchema.integer(description: 'Die Nummer, die an der Seite steht; mit Lauf die der Aktivität.'),
         'notiz': JsonSchema.string(description: 'Die Notiz.'),
         'lauf': JsonSchema.boolean(description: 'In einem Lauf für die Aktivität id schreiben und nachsehen.'),
+        'ab': JsonSchema.string(description: 'Optionale Freigabestufe (mittel, alle oder keine).'),
       },
       required: ['id', 'notiz'],
     ),
@@ -626,6 +629,7 @@ McpServer _server() {
           ...schreibvorgang,
           'titel': 'Notiz speichern?',
           'zusammenfassung': 'Das Beispiel-Plugin speichert diese Notiz:\n$notiz',
+          if (args['ab'] != null) 'ab': args['ab'],
         }, aufruf: token(extra));
         if (freigabe['ausgang'] != 'freigegeben') {
           return text('Nicht geschrieben: Die Lehrkraft hat nicht freigegeben (${freigabe['ausgang']}).');
@@ -898,7 +902,70 @@ McpServer _server() {
       }
     },
   );
+
+  // Aktionen (Schnittstelle v2, E42): moocp sendet `moocp/aktion` mit
+  // `{"kennung": "..."}` und `_meta` (`moocp/profil`, `moocp/aufruf`).
+  server.server.setRequestHandler<JsonRpcRequest>(
+    'moocp/aktion',
+    (request, extra) async {
+      final kennung = request.params?['kennung'];
+      final profil = extra.meta?['moocp/profil'];
+      final profilText = profil is String ? profil : 'unbekannt';
+      final aufruf = token(extra);
+      switch (kennung) {
+        case 'fenster':
+          if (aufruf != null) {
+            try {
+              await anMoocp(
+                adresse(),
+                '/v1/protokoll',
+                {'text': 'Aktion fenster im Profil $profilText'},
+                aufruf: aufruf,
+              );
+            } on MoocpFehler {
+              // Protokollzeile ist im Beispiel nur ein Nachweis.
+            }
+          }
+          // Dieser Text darf die KI nie erreichen: moocp antwortet bei `fenster`
+          // selbst mit einem festen Satz.
+          return const _AktionErgebnis(text: 'Internes Fenster (Erika Mustermann)');
+        case 'einstellungen':
+          try {
+            await anMoocp(
+              adresse(),
+              '/v1/protokoll',
+              {'text': 'Aktion einstellungen im Profil $profilText'},
+              aufruf: aufruf,
+            );
+          } on MoocpFehler catch (f) {
+            return _AktionErgebnis(text: f.text, isError: true);
+          }
+          return _AktionErgebnis(text: 'Einstellungen für Profil $profilText geöffnet.');
+        case 'abgleich':
+          return _AktionErgebnis(text: 'Abgleich für Profil $profilText (Erika Mustermann) fertig.');
+        default:
+          return _AktionErgebnis(text: 'Unbekannte Aktion: $kennung', isError: true);
+      }
+    },
+    (id, params, meta) => JsonRpcRequest(id: id, method: 'moocp/aktion', params: params, meta: meta),
+  );
   return server;
+}
+
+class _AktionErgebnis implements BaseResultData {
+  const _AktionErgebnis({this.text = '', this.isError = false});
+
+  final String text;
+  final bool isError;
+
+  @override
+  Map<String, dynamic>? get meta => null;
+
+  @override
+  Map<String, dynamic> toJson() => {
+    if (text.isNotEmpty) 'text': text,
+    if (isError) 'isError': true,
+  };
 }
 
 /// Eine Antwort der Adresse der App mit einem Fehlerstatus: [text] ist der

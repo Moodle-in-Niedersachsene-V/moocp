@@ -1046,12 +1046,8 @@ class _HauptseiteState extends State<Hauptseite> {
       );
     }
     final ablage = widget.laufendePlugins?.ablage;
-    if (ablage != null && mounted) {
-      final vorhandene = <String>{
-        for (final e in plugins?.eintraege ?? const <PluginEintrag>[])
-          if (e.beschreibung != null) e.beschreibung!.kurzname,
-        if (_entwicklung != null) _entwicklung!.kurzname,
-      };
+    final vorhandene = vorhandeneKurznamenFuerAblage(plugins, entwicklungKurzname: _entwicklung?.kurzname);
+    if (ablage != null && vorhandene != null && mounted) {
       await verwaisteAblagenSchritt(
         context,
         ablage: ablage,
@@ -1161,6 +1157,7 @@ class _HauptseiteState extends State<Hauptseite> {
         profile: _alleProfile,
         laufende: widget.laufendePlugins,
         ablage: widget.laufendePlugins?.ablage,
+        protokoll: widget.protokoll,
         imBrowserOeffnen: imBrowserOeffnen,
       ),
     );

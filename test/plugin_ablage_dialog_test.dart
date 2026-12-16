@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:moocp/einstellungen.dart';
 import 'package:moocp/einstellungen_dialog.dart';
 import 'package:moocp/main.dart' show PluginDialogFenster;
+import 'package:moocp/plattform/linux_schluesselbund.dart';
 import 'package:moocp/plugin/ablage.dart';
 import 'package:moocp/plugin/dialoge.dart';
 import 'package:moocp/plugin/plugins.dart';
@@ -171,6 +172,68 @@ void main() {
       expect(await ablage.einstellungenLesen('alpha'), {'a': 1});
       expect(await ablage.geheimnisLesen('alpha', 'api'), 'geheim');
     });
+    // „Behalten“ wurde gemerkt: beim nächsten Start wird nicht erneut gefragt.
+    expect(ablage.verwaisteKurznamen(const {}), isEmpty);
+  });
+
+  testWidgets('PluginsDialog: Fehler beim Löschen der Ablage wird protokolliert und der Lehrkraft gemeldet', (
+    tester,
+  ) async {
+    final temp = Directory.systemTemp.createTempSync('moocp_ablage_ui_err_');
+    addTearDown(() {
+      if (temp.existsSync()) temp.deleteSync(recursive: true);
+    });
+    final protokoll = Protokoll();
+    var zustand = Schluesselbund.bereit;
+    final ablage = PluginAblage(
+      datenWurzel: p.join(temp.path, 'plugin-daten'),
+      einstellungenWurzel: p.join(temp.path, 'plugin-einstellungen'),
+      geheimnisse: SystemGeheimnisSpeicher.fuerTest(
+        linux: true,
+        pruefer: () async => zustand,
+        entsperrer: () async => zustand,
+        innen: SpeicherGeheimnisse(),
+      ),
+    );
+    final pluginsDir = Directory(p.join(temp.path, 'plugins'))..createSync(recursive: true);
+    _pluginAnlegen(pluginsDir, 'alpha-plugin', 'alpha', 'Alpha');
+    final einstellungen = _EinstellungenOhneDatei();
+    final profil = Profil(
+      kennung: 'standard',
+      name: 'Moodle',
+      adresse: 'https://moodle.schule.example',
+      port: 47811,
+      mcpName: 'moodle',
+    );
+    late Plugins plugins;
+    await tester.runAsync(() async {
+      plugins = await Plugins.laden(einstellungen, protokoll, pluginsDir);
+      await ablage.geheimnisSetzen('alpha', 'api', 'streng-geheim-wert');
+    });
+    zustand = Schluesselbund.fehlt;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: PluginsDialog(plugins: plugins, profile: [profil], ablage: ablage, protokoll: protokoll),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Deinstallieren …'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(CheckboxListTile));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Deinstallieren'));
+    await tester.pump();
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ablage nicht vollständig gelöscht'), findsOneWidget);
+    expect(protokoll.eintraege.any((e) => e.text.contains('SchluesselbundFehler')), isTrue);
+    expect(protokoll.eintraege.any((e) => e.text.contains('streng-geheim-wert')), isFalse);
+    // Index bleibt erhalten, weil das Geheimnis nicht gelöscht werden konnte.
+    expect(ablage.restePruefen('alpha').geheimnisse, isTrue);
   });
 
   testWidgets('Verwaiste Ablage nach Deinstallation über eigenen Installer: fragt beim nächsten Start', (tester) async {

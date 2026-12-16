@@ -829,17 +829,19 @@ class LaufendePlugins implements WerkzeugQuelle {
       try {
         text = await f();
       } on PluginErgebnisFehler catch (x) {
-        await _pruefen(kurzname, plugin, aufruf, x.meldung, gekennzeichnet, (g) => warnungGesendet = g);
-        if (!kennzeichnen()) rethrow;
-        throw PluginErgebnisFehler(gekennzeichnet(x.meldung));
+        final bereinigt = ablage?.geheimnisseEntfernen(kurzname, x.meldung) ?? x.meldung;
+        await _pruefen(kurzname, plugin, aufruf, bereinigt, gekennzeichnet, (g) => warnungGesendet = g);
+        if (bereinigt == x.meldung && !kennzeichnen()) rethrow;
+        throw PluginErgebnisFehler(gekennzeichnet(bereinigt));
       } on MoodleFehler catch (x) {
         // Ein Ausfall des Plugins während des Aufrufs: Was moocp dazu sagt,
         // trägt keinen Text des Plugins.
         if (!kennzeichnen()) rethrow;
         throw MoodleFehler(gekennzeichnet(x.meldung));
       }
-      await _pruefen(kurzname, plugin, aufruf, text, gekennzeichnet, (g) => warnungGesendet = g);
-      return gekennzeichnet(text);
+      final bereinigt = ablage?.geheimnisseEntfernen(kurzname, text) ?? text;
+      await _pruefen(kurzname, plugin, aufruf, bereinigt, gekennzeichnet, (g) => warnungGesendet = g);
+      return gekennzeichnet(bereinigt);
     } finally {
       angemeldet?.ende();
     }

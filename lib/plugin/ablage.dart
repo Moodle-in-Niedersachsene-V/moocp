@@ -19,7 +19,10 @@
 // Linux prüft und entsperrt die App den Secret Service vorab über
 // `plattform/linux_schluesselbund.dart`, damit libsecret die App nicht anhält.
 // Geheimniswerte stehen nie im Protokoll, in keiner Datei und in keinem
-// Fehlertext.
+// Fehlertext; Werte ab [geheimnisSperrMindestlaenge] Zeichen, die ein Plugin
+// speichert oder liest, merkt sich die App im Arbeitsspeicher und ersetzt sie
+// in Protokollzeilen und Antworten an die KI ohne Rückfrage durch
+// [geheimnisPlatzhalter].
 
 import 'dart:convert';
 import 'dart:io';
@@ -40,17 +43,27 @@ const geheimnisWertHoechstens = 65536;
 /// Höchstlänge eines Profilnamens oder einer Profilkennung in Anfragen.
 const ablageProfilHoechstens = 120;
 
+/// Ab dieser Länge wird ein gespeicherter oder gelesener Geheimniswert für
+/// dieses Plugin im Arbeitsspeicher vorgemerkt und aus Protokollzeilen und
+/// Antworten an die KI entfernt.
+const geheimnisSperrMindestlaenge = 8;
+
+/// Fester Platzhalter, durch den die App ein vorgemerktes Geheimnis in einer
+/// Protokollzeile oder einer Antwort an die KI ersetzt.
+const geheimnisPlatzhalter = '[Geheimnis entfernt]';
+
 final _kurznameMuster = RegExp(r'^[a-z][a-z0-9]{0,11}$');
 final _geheimnisNameMuster = RegExp(r'^[A-Za-z0-9._-]{1,120}$');
 final _steuerzeichen = RegExp(r'[\x00-\x1f\x7f-\x9f\u2028\u2029]');
 
 /// Austauschbarer Speicher für Geheimnisse (Schlüsselbund des Systems oder
-/// Testdoppel).
+/// Testdoppel). Kein `readAll`: gelöscht wird ausschließlich über das
+/// Schlüsselverzeichnis je Plugin, damit die App nie fremde Einträge oder
+/// eigene Moodle-Passwörter mitliest (A2).
 abstract interface class GeheimnisSpeicher {
   Future<String?> lesen(String schluessel);
   Future<void> schreiben(String schluessel, String wert);
   Future<void> loeschen(String schluessel);
-  Future<void> loeschenMitPraefix(String praefix);
 }
 
 /// Einfacher Arbeitsspeicher-Speicher für Tests, ohne System-Schlüsselbund.
@@ -68,11 +81,6 @@ class SpeicherGeheimnisse implements GeheimnisSpeicher {
   @override
   Future<void> loeschen(String schluessel) async {
     _werte.remove(schluessel);
-  }
-
-  @override
-  Future<void> loeschenMitPraefix(String praefix) async {
-    _werte.removeWhere((k, _) => k.startsWith(praefix));
   }
 
   @override
@@ -109,18 +117,11 @@ class SystemGeheimnisSpeicher implements GeheimnisSpeicher {
   final Future<Schluesselbund> Function() _entsperrer;
   final GeheimnisSpeicher? _innen;
 
-  Future<T?> _zugriff<T>(Future<T> Function() vorgang, {bool fehltIstEgal = false}) async {
+  Future<T> _zugriff<T>(Future<T> Function() vorgang) async {
     if (_linux) {
       var zustand = await _pruefer();
       if (zustand == Schluesselbund.gesperrt) zustand = await _entsperrer();
-      switch (zustand) {
-        case Schluesselbund.bereit:
-          break;
-        case Schluesselbund.fehlt when fehltIstEgal:
-          return null;
-        default:
-          throw SchluesselbundFehler(zustand);
-      }
+      if (zustand != Schluesselbund.bereit) throw SchluesselbundFehler(zustand);
     }
     return vorgang();
   }
@@ -134,22 +135,8 @@ class SystemGeheimnisSpeicher implements GeheimnisSpeicher {
       _zugriff(() => _innen != null ? _innen.schreiben(schluessel, wert) : _sicher.write(key: schluessel, value: wert));
 
   @override
-  Future<void> loeschen(String schluessel) => _zugriff(
-    () => _innen != null ? _innen.loeschen(schluessel) : _sicher.delete(key: schluessel),
-    fehltIstEgal: true,
-  );
-
-  @override
-  Future<void> loeschenMitPraefix(String praefix) => _zugriff(() async {
-    if (_innen != null) {
-      await _innen.loeschenMitPraefix(praefix);
-      return;
-    }
-    final alle = await _sicher.readAll();
-    for (final k in alle.keys) {
-      if (k.startsWith(praefix)) await _sicher.delete(key: k);
-    }
-  }, fehltIstEgal: true);
+  Future<void> loeschen(String schluessel) =>
+      _zugriff(() => _innen != null ? _innen.loeschen(schluessel) : _sicher.delete(key: schluessel));
 }
 
 /// Welche abgelegten Reste für ein Plugin noch vorliegen.
@@ -202,6 +189,45 @@ class PluginAblage {
 
   static const _geheimnisIndexDatei = 'geheimnisse.json';
   static const _behaltenDatei = '.behalten';
+
+  /// Vorgemerkte Geheimniswerte je Plugin (nur im Arbeitsspeicher, nie auf
+  /// Platte): werden in Protokollzeilen und Antworten an die KI ersetzt.
+  final _gemerkteGeheimnisse = <String, Set<String>>{};
+
+  /// Serialisiert Schreib- und Löschvorgänge je Plugin, damit parallele
+  /// Anfragen weder dieselbe Zwischendatei noch das Schlüsselverzeichnis
+  /// gegeneinander überschreiben.
+  final _vorgaenge = <String, Future<void>>{};
+  var _tmpZaehler = 0;
+
+  Future<T> _nacheinander<T>(String kurzname, Future<T> Function() vorgang) async {
+    final ergebnis = (_vorgaenge[kurzname] ?? Future<void>.value()).then((_) => vorgang());
+    final fertig = ergebnis.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    _vorgaenge[kurzname] = fertig;
+    try {
+      return await ergebnis;
+    } finally {
+      if (identical(_vorgaenge[kurzname], fertig)) _vorgaenge.remove(kurzname);
+    }
+  }
+
+  void _geheimnisMerken(String kurzname, String wert) {
+    if (wert.length < geheimnisSperrMindestlaenge) return;
+    (_gemerkteGeheimnisse[kurzname] ??= <String>{}).add(wert);
+  }
+
+  /// Ersetzt jedes für [kurzname] vorgemerkte Geheimnis in [text] durch
+  /// [geheimnisPlatzhalter] (längste Werte zuerst).
+  String geheimnisseEntfernen(String kurzname, String text) {
+    final werte = _gemerkteGeheimnisse[kurzname];
+    if (werte == null || werte.isEmpty || text.isEmpty) return text;
+    final sortiert = werte.toList()..sort((a, b) => b.length.compareTo(a.length));
+    var aus = text;
+    for (final w in sortiert) {
+      if (aus.contains(w)) aus = aus.replaceAll(w, geheimnisPlatzhalter);
+    }
+    return aus;
+  }
 
   /// Die Schreibweisen des Wurzelordners für Datenordner (roh und aufgelöst),
   /// damit die Datenschutzprüfung jeden Pfad darunter von Anfang an erkennt.
@@ -294,50 +320,69 @@ class PluginAblage {
   }
 
   /// Speichert [werte] als Einstellungen für [kurzname] (global oder für
-  /// [profil]), atomar und nur für dieses Benutzerkonto lesbar.
-  Future<void> einstellungenSetzen(String kurzname, Map<String, Object?> werte, {String? profil}) async {
-    final datei = _einstellungenDatei(kurzname, profil);
-    await _atomarSchreiben(datei, jsonEncode(werte));
-    _behaltenEntfernen(kurzname);
-  }
+  /// [profil]), atomar, je Plugin serialisiert und nur für dieses
+  /// Benutzerkonto lesbar.
+  Future<void> einstellungenSetzen(String kurzname, Map<String, Object?> werte, {String? profil}) =>
+      _nacheinander(kurzname, () async {
+        final datei = _einstellungenDatei(kurzname, profil);
+        await _atomarSchreiben(datei, jsonEncode(werte));
+        _behaltenEntfernen(kurzname);
+      });
 
   /// Speichert das Geheimnis [name] für [kurzname] (global oder für [profil])
-  /// im Schlüsselbund und merkt nur den Schlüssel (nie den Wert) für die
-  /// spätere Deinstallation.
-  Future<void> geheimnisSetzen(String kurzname, String name, String wert, {String? profil}) async {
-    _kurznamePruefen(kurzname);
-    final schluessel = _geheimnisSchluessel(kurzname, name, profil: profil);
-    await geheimnisse.schreiben(schluessel, wert);
-    final index = _indexLesen(kurzname)..add(schluessel);
-    await _indexSchreiben(kurzname, index);
-    _behaltenEntfernen(kurzname);
-  }
+  /// im Schlüsselbund. Der Schlüssel wird vorab im Index vermerkt (nie der
+  /// Wert), damit ein Abbruch während des Schreibens keinen unauffindbaren
+  /// Schlüsselbund-Eintrag hinterlässt.
+  Future<void> geheimnisSetzen(String kurzname, String name, String wert, {String? profil}) =>
+      _nacheinander(kurzname, () async {
+        _kurznamePruefen(kurzname);
+        _geheimnisMerken(kurzname, wert);
+        final schluessel = _geheimnisSchluessel(kurzname, name, profil: profil);
+        final index = _indexLesen(kurzname);
+        final warNeu = index.add(schluessel);
+        if (warNeu) await _indexSchreiben(kurzname, index);
+        try {
+          await geheimnisse.schreiben(schluessel, wert);
+        } catch (_) {
+          if (warNeu) {
+            final aktuell = _indexLesen(kurzname)..remove(schluessel);
+            try {
+              await _indexSchreiben(kurzname, aktuell);
+            } catch (_) {}
+          }
+          rethrow;
+        }
+        _behaltenEntfernen(kurzname);
+      });
 
   /// Liest das Geheimnis [name] für [kurzname] (global oder für [profil]);
-  /// null, wenn kein Eintrag vorliegt.
+  /// null, wenn kein Eintrag vorliegt. Merkt den Wert im Arbeitsspeicher vor.
   Future<String?> geheimnisLesen(String kurzname, String name, {String? profil}) async {
     _kurznamePruefen(kurzname);
     final schluessel = _geheimnisSchluessel(kurzname, name, profil: profil);
-    return geheimnisse.lesen(schluessel);
+    final wert = await geheimnisse.lesen(schluessel);
+    if (wert != null) _geheimnisMerken(kurzname, wert);
+    return wert;
   }
 
   /// Löscht das Geheimnis [name] für [kurzname] (global oder für [profil]).
   /// Liefert true, wenn ein Eintrag vorlag und gelöscht wurde; false, wenn
   /// kein Eintrag da war.
-  Future<bool> geheimnisLoeschen(String kurzname, String name, {String? profil}) async {
-    _kurznamePruefen(kurzname);
-    final schluessel = _geheimnisSchluessel(kurzname, name, profil: profil);
-    final vorhanden = await geheimnisse.lesen(schluessel);
-    if (vorhanden == null) {
-      final index = _indexLesen(kurzname);
-      if (index.remove(schluessel)) await _indexSchreiben(kurzname, index);
-      return false;
-    }
-    await geheimnisse.loeschen(schluessel);
-    final index = _indexLesen(kurzname);
-    if (index.remove(schluessel)) await _indexSchreiben(kurzname, index);
-    return true;
-  }
+  Future<bool> geheimnisLoeschen(String kurzname, String name, {String? profil}) =>
+      _nacheinander(kurzname, () async {
+        _kurznamePruefen(kurzname);
+        final schluessel = _geheimnisSchluessel(kurzname, name, profil: profil);
+        final vorhanden = await geheimnisse.lesen(schluessel);
+        if (vorhanden == null) {
+          final index = _indexLesen(kurzname);
+          if (index.remove(schluessel)) await _indexSchreiben(kurzname, index);
+          return false;
+        }
+        await geheimnisse.loeschen(schluessel);
+        final index = _indexLesen(kurzname);
+        if (index.remove(schluessel)) await _indexSchreiben(kurzname, index);
+        return true;
+      });
 
   /// Prüft lokal ohne Schlüsselbund-Zugriff, welche Reste für [kurzname] da
   /// sind (Datenordner, Einstellungen, gemerkte Geheimnisschlüssel).
@@ -364,20 +409,24 @@ class PluginAblage {
     );
   }
 
-  /// Löscht Datenordner, gespeicherte Einstellungen und alle Geheimnisse des
-  /// Plugins [kurzname].
-  Future<void> allesLoeschen(String kurzname) async {
+  /// Löscht Datenordner, gespeicherte Einstellungen und alle im Index
+  /// vermerkten Geheimnisse des Plugins [kurzname]. Scheitert das Löschen
+  /// eines Geheimnisses (etwa weil der Schlüsselbund unter Linux fehlt oder
+  /// gesperrt ist), bleiben der Index und der zugehörige Einstellungsordner
+  /// erhalten, damit die Einträge nicht unbemerkt verloren gehen.
+  Future<void> allesLoeschen(String kurzname) => _nacheinander(kurzname, () async {
     _kurznamePruefen(kurzname);
     final index = _indexLesen(kurzname);
-    for (final schluessel in index) {
+    for (final schluessel in index.toList()) {
       await geheimnisse.loeschen(schluessel);
+      index.remove(schluessel);
+      await _indexSchreiben(kurzname, index);
     }
-    await geheimnisse.loeschenMitPraefix('plugin.geheimnis.$kurzname.');
     final daten = Directory(_datenPfad(kurzname));
     if (daten.existsSync()) daten.deleteSync(recursive: true);
     final ein = Directory(_einstellungenOrdnerFuer(kurzname));
     if (ein.existsSync()) ein.deleteSync(recursive: true);
-  }
+  });
 
   /// Kurznamen von Plugins, für die noch Ablagereste da sind, die aber nicht
   /// mehr in [vorhandene] stehen und für die die Lehrkraft nicht „Behalten“
@@ -443,7 +492,7 @@ class PluginAblage {
 
   Future<void> _atomarSchreiben(File ziel, String inhalt) async {
     await ziel.parent.create(recursive: true);
-    final tmp = File('${ziel.path}.tmp.$pid');
+    final tmp = File('${ziel.path}.tmp.$pid.${++_tmpZaehler}');
     await tmp.writeAsString(inhalt, flush: true);
     dateiPrivat(tmp.path);
     await tmp.rename(ziel.path);

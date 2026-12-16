@@ -2144,7 +2144,9 @@ class AppAdresse {
     Map<String, Object?> daten,
   ) async {
     final text = daten['text'];
-    final zeile = text is String ? einzeilig(text, protokollzeileHoechstens) : '';
+    final roh = text is String ? text : '';
+    final bereinigt = a._ablage?.geheimnisseEntfernen(plugin.kurzname, roh) ?? roh;
+    final zeile = einzeilig(bereinigt, protokollzeileHoechstens);
     if (zeile.isEmpty) return _fehler(HttpStatus.badRequest, 'text fehlt: eine Zeile Text für das Protokoll.');
     final ziel = aufruf?.kontext.protokoll ?? a._protokoll;
     // Geprüft wird die Zeile, wie sie kam, nicht nur, was nach dem Kürzen
@@ -2152,7 +2154,7 @@ class AppAdresse {
     // (weder Länge noch Anfang), ohne Rückfrage; für das Plugin ist die Zeile
     // geschrieben.
     if (aufruf != null) a._lehrkraftSperren(plugin.kurzname, aufruf);
-    final t = a.pruefung.trifft(plugin.kurzname, [text as String]);
+    final t = a.pruefung.trifft(plugin.kurzname, [bereinigt]);
     if (t.name || t.pfad) {
       a._protokollzeile(plugin, ziel, t.name ? protokollPlatzhalterName : protokollPlatzhalterPfad);
       return (status: HttpStatus.ok, json: <String, Object?>{});

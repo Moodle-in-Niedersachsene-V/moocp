@@ -25,6 +25,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'einstellungen.dart';
 import 'nur_maus.dart';
+import 'plattform/linux_schluesselbund.dart' show SchluesselbundFehler;
 import 'plugin/beschreibung.dart';
 import 'plugin/entwicklung.dart';
 import 'plugin/ablage.dart';
@@ -890,6 +891,7 @@ class PluginsDialog extends StatefulWidget {
     required this.profile,
     this.laufende,
     this.ablage,
+    this.protokoll,
     this.imBrowserOeffnen,
     this.jetzt,
     this.kopieren,
@@ -906,6 +908,10 @@ class PluginsDialog extends StatefulWidget {
   /// Ablage für Plugins (Datenordner, Einstellungen, Geheimnisse, E42); für
   /// die Rückfrage beim Deinstallieren.
   final PluginAblage? ablage;
+
+  /// Protokoll für Fehlermeldungen beim Deinstallieren (nur Fehlertyp, nie
+  /// Inhalte).
+  final Protokoll? protokoll;
 
   /// Öffnet einen Link im Standardbrowser (z. B. Issue-Tracker bei Problem).
   final Future<void> Function(Uri adresse)? imBrowserOeffnen;
@@ -1011,10 +1017,50 @@ class _PluginsDialogState extends State<PluginsDialog> {
       ),
     );
     if (antwort == null || !antwort.deinstallieren) return;
-    await widget.laufende?.pluginBeenden(e);
-    await widget.plugins.deinstallieren(e);
-    if (antwort.datenLoeschen && ablage != null && kurzname != null) {
-      await ablage.allesLoeschen(kurzname);
+    try {
+      await widget.laufende?.pluginBeenden(e);
+      await widget.plugins.deinstallieren(e);
+    } catch (x) {
+      widget.protokoll?.eintrag(Art.fehler, 'Plugin im Ordner „${e.ordner}“ nicht deinstalliert (${x.runtimeType})');
+      if (mounted) {
+        await showDialog<void>(
+          context: context,
+          builder: (_) => AlertDialog(
+            title: const Text('Plugin nicht deinstalliert'),
+            content: Text('Der Plugin-Ordner „${e.ordner}“ ließ sich nicht entfernen (${x.runtimeType}).'),
+            actions: [FilledButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
+          ),
+        );
+      }
+      return;
+    }
+    if (ablage != null && kurzname != null) {
+      if (antwort.datenLoeschen) {
+        try {
+          await ablage.allesLoeschen(kurzname);
+        } catch (x) {
+          widget.protokoll?.eintrag(
+            Art.fehler,
+            'Ablage des Plugins „$kurzname“ nicht vollständig gelöscht (${x.runtimeType})',
+          );
+          if (mounted) {
+            final hinweis = x is SchluesselbundFehler
+                ? x.meldung
+                : 'Datenordner, Einstellungen oder Geheimnisse dieses Plugins ließen sich nicht vollständig löschen '
+                      '(${x.runtimeType}).';
+            await showDialog<void>(
+              context: context,
+              builder: (_) => AlertDialog(
+                title: const Text('Ablage nicht vollständig gelöscht'),
+                content: Text(hinweis),
+                actions: [FilledButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
+              ),
+            );
+          }
+        }
+      } else if (reste?.hatWelche ?? false) {
+        ablage.behaltenMerken(kurzname);
+      }
     }
     if (mounted) setState(() {});
   }
@@ -1405,6 +1451,23 @@ class _PluginDeinstallierenDialogState extends State<_PluginDeinstallierenDialog
   }
 }
 
+/// Ermittelt die Kurznamen vorhandener Plugins für die Prüfung auf verwaiste
+/// Ablagen. Liefert null, wenn die Plugins nicht gelesen werden konnten
+/// (`plugins == null`) oder mindestens ein Ordner keine gültige Beschreibung
+/// hat: Dann wird die Prüfung übersprungen, damit kein vorhandenes Plugin
+/// versehentlich als entfernt gilt.
+Set<String>? vorhandeneKurznamenFuerAblage(Plugins? plugins, {String? entwicklungKurzname}) {
+  if (plugins == null) return null;
+  final vorhanden = <String>{};
+  for (final e in plugins.eintraege) {
+    final b = e.beschreibung;
+    if (b == null) return null;
+    vorhanden.add(b.kurzname);
+  }
+  if (entwicklungKurzname != null) vorhanden.add(entwicklungKurzname);
+  return vorhanden;
+}
+
 /// Prüft beim Start auf Ablagereste von Plugins, die außerhalb der App
 /// (etwa über einen eigenen Installer) deinstalliert wurden, und fragt die
 /// Lehrkraft je Plugin, ob Datenordner, Einstellungen und Geheimnisse gelöscht
@@ -1452,6 +1515,19 @@ Future<void> verwaisteAblagenSchritt(
         protokoll.eintrag(Art.info, 'Ablage des entfernten Plugins „$kurzname“ gelöscht');
       } catch (x) {
         protokoll.eintrag(Art.fehler, 'Ablage des entfernten Plugins „$kurzname“ nicht gelöscht (${x.runtimeType})');
+        if (context.mounted) {
+          final hinweis = x is SchluesselbundFehler
+              ? x.meldung
+              : 'Die Daten des entfernten Plugins „$kurzname“ ließen sich nicht vollständig löschen (${x.runtimeType}).';
+          await showDialog<void>(
+            context: context,
+            builder: (_) => AlertDialog(
+              title: const Text('Ablage nicht vollständig gelöscht'),
+              content: Text(hinweis),
+              actions: [FilledButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
+            ),
+          );
+        }
       }
     } else if (loeschen == false) {
       ablage.behaltenMerken(kurzname);

@@ -468,15 +468,24 @@ void main() {
     test('Namen im Pfad landen weder bei Lesen, Datei, Ablehnung noch Umleitung im Protokoll', () async {
       final sitzung = await sitzungStarten(_ohneKiSchluessel);
 
-      // 1. /v1/moodle/lesen mit Name als Parametername
-      final lesen = await anAdresse(
+      // 1. /v1/moodle/lesen (erlaubt + abgelehnt mit Name als Parametername)
+      final lesenOk = await anAdresse(
+        app.adresse,
+        pfadMoodleLesen,
+        {'pfad': '/mod/learningmap/view.php?id=1'},
+        sitzung: sitzung,
+        schluessel: _ohneKiSchluessel,
+      );
+      expect(lesenOk.status, HttpStatus.ok);
+
+      final lesenAbgelehnt = await anAdresse(
         app.adresse,
         pfadMoodleLesen,
         {'pfad': '/mod/learningmap/view.php?id=1&ErikaMustermann=1'},
         sitzung: sitzung,
         schluessel: _ohneKiSchluessel,
       );
-      expect(lesen.status, HttpStatus.ok);
+      expect(lesenAbgelehnt.status, HttpStatus.forbidden);
 
       // 2. /v1/moodle/datei unter pluginfile.php (Dateiname darf nicht im Protokoll stehen)
       final datei = await anAdresse(

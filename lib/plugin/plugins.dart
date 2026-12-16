@@ -385,8 +385,15 @@ class Plugins {
   /// sie. [profile] sind bei einer Zustimmung die Profile, in denen das Plugin
   /// eingeschaltet ist. Scheitert das Speichern, gilt die Entscheidung für
   /// diesen Lauf, das Protokoll nennt den Fehlertyp, und beim nächsten Start
-  /// wird wieder gefragt.
-  Future<void> entscheiden(PluginEintrag e, {required bool zugestimmt, Set<String> profile = const {}}) async {
+  /// wird wieder gefragt. [vorSpeichern] läuft, wenn die Prüfungen bestanden
+  /// sind und die Entscheidung noch nicht gilt; wirft es, bleibt alles, wie es
+  /// war, und der Fehler geht an den Aufrufer.
+  Future<void> entscheiden(
+    PluginEintrag e, {
+    required bool zugestimmt,
+    Set<String> profile = const {},
+    Future<void> Function()? vorSpeichern,
+  }) async {
     final b = e.beschreibung;
     final summe = e.pruefsumme;
     if (!e.ladbar || b == null || summe == null) {
@@ -417,6 +424,7 @@ class Plugins {
       }
       verknuepfungen = aktuell.verknuepfungen;
     }
+    await vorSpeichern?.call();
     // Die Werkzeugliste gehört zum Stand, dem zugestimmt war: Wer demselben
     // Stand noch einmal zustimmt (etwa mit anderen Profilen), behält sie, jede
     // andere Entscheidung beginnt ohne.

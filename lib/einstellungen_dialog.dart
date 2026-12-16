@@ -905,36 +905,61 @@ PluginAblageReste? _ablageHinweisFuer(Plugins plugins, PluginEintrag eintrag, Pl
   return reste.hatWelche ? reste : null;
 }
 
-Future<void> _ablageLoeschenNachZustimmung(
+/// Hält die [antwort] auf den Zustimmungsdialog fest. Ist „Ablage löschen“
+/// gewählt, wird nach den Prüfungen und vor dem Speichern gelöscht: Scheitert
+/// das, gilt die Zustimmung nicht, und das Plugin bleibt aus (E42, #439).
+Future<void> _antwortFesthalten(
   BuildContext context,
+  Plugins plugins,
   PluginEintrag eintrag,
+  PluginAntwort antwort, {
+  LaufendePlugins? laufende,
   PluginAblage? ablage,
   Protokoll? protokoll,
-) async {
+}) async {
   final kurzname = eintrag.beschreibung?.kurzname;
-  if (ablage == null || kurzname == null) return;
-  try {
-    await ablage.allesLoeschen(kurzname);
-    protokoll?.eintrag(Art.info, 'Ablage des Plugins „$kurzname“ nach neuer Zustimmung gelöscht');
-  } catch (x) {
-    protokoll?.eintrag(
-      Art.fehler,
-      'Ablage des Plugins „$kurzname“ nicht vollständig gelöscht (${x.runtimeType})',
-    );
-    if (context.mounted) {
-      final hinweis = x is SchluesselbundFehler
-          ? x.meldung
-          : 'Datenordner, Einstellungen oder Geheimnisse dieses Plugins ließen sich nicht vollständig löschen '
-                '(${x.runtimeType}).';
-      await showDialog<void>(
-        context: context,
-        builder: (c) => AlertDialog(
-          title: const Text('Ablage nicht vollständig gelöscht'),
-          content: Text(hinweis),
-          actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))],
-        ),
-      );
+  Object? loeschFehler;
+  Future<void> loeschen() async {
+    try {
+      await ablage!.allesLoeschen(kurzname!);
+    } catch (x) {
+      loeschFehler = x;
+      rethrow;
     }
+    protokoll?.eintrag(Art.info, 'Ablage des Plugins „$kurzname“ vor neuer Zustimmung gelöscht');
+  }
+
+  try {
+    await plugins.entscheiden(
+      eintrag,
+      zugestimmt: antwort.zugestimmt,
+      profile: antwort.profile,
+      vorSpeichern: antwort.zugestimmt && antwort.ablageLoeschen && ablage != null && kurzname != null ? loeschen : null,
+    );
+  } on PluginFehler catch (f) {
+    // Protokolliert hat Plugins.entscheiden bereits; hier noch den Zustand
+    // „Problem“ setzen, damit die Lehrkraft den Grund im Dialog sieht.
+    laufende?.zustandSetzen(eintrag, PluginZustandsmeldung(art: PluginZustandsart.problem, text: f.grund));
+  } catch (_) {
+    final x = loeschFehler;
+    if (x == null) rethrow;
+    protokoll?.eintrag(Art.fehler, 'Ablage des Plugins „$kurzname“ nicht vollständig gelöscht (${x.runtimeType})');
+    if (!context.mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Ablage nicht gelöscht'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Die Ablage ließ sich nicht löschen; das Plugin bleibt aus. Bitte erneut versuchen.'),
+            if (x is SchluesselbundFehler) ...[const SizedBox(height: 12), Text(x.meldung)],
+          ],
+        ),
+        actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))],
+      ),
+    );
   }
 }
 
@@ -964,21 +989,16 @@ Future<void> pluginSchritt(
     // Ohne Antwort (nicht möglich: der Dialog kennt nur seine zwei Knöpfe)
     // bleibt es bei „noch nicht entschieden“.
     if (antwort == null) continue;
-    try {
-      await plugins.entscheiden(stand.eintrag, zugestimmt: antwort.zugestimmt, profile: antwort.profile);
-    } on PluginFehler catch (f) {
-      // Protokolliert hat Plugins.entscheiden bereits; hier noch den Zustand
-      // „Problem“ setzen, damit die Lehrkraft den Grund im Dialog sieht.
-      laufende?.zustandSetzen(
-        stand.eintrag,
-        PluginZustandsmeldung(art: PluginZustandsart.problem, text: f.grund),
-      );
-      continue;
-    }
-    if (antwort.zugestimmt && antwort.ablageLoeschen) {
-      if (!context.mounted) return;
-      await _ablageLoeschenNachZustimmung(context, stand.eintrag, ablage, protokoll);
-    }
+    if (!context.mounted) return;
+    await _antwortFesthalten(
+      context,
+      plugins,
+      stand.eintrag,
+      antwort,
+      laufende: laufende,
+      ablage: ablage,
+      protokoll: protokoll,
+    );
   }
 }
 
@@ -1297,20 +1317,16 @@ class _PluginsDialogState extends State<PluginsDialog> {
         ablageHinweis: ablageHinweis,
       ),
     );
-    if (antwort == null) return;
-    var entschieden = false;
-    try {
-      await widget.plugins.entscheiden(stand.eintrag, zugestimmt: antwort.zugestimmt, profile: antwort.profile);
-      entschieden = true;
-    } on PluginFehler catch (f) {
-      widget.laufende?.zustandSetzen(
-        stand.eintrag,
-        PluginZustandsmeldung(art: PluginZustandsart.problem, text: f.grund),
-      );
-    }
-    if (entschieden && antwort.zugestimmt && antwort.ablageLoeschen && mounted) {
-      await _ablageLoeschenNachZustimmung(context, stand.eintrag, widget.ablage, widget.protokoll);
-    }
+    if (antwort == null || !mounted) return;
+    await _antwortFesthalten(
+      context,
+      widget.plugins,
+      stand.eintrag,
+      antwort,
+      laufende: widget.laufende,
+      ablage: widget.ablage,
+      protokoll: widget.protokoll,
+    );
     if (mounted) setState(() {});
   }
 

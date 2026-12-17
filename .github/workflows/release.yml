@@ -25,11 +25,23 @@ on:
         options: [nightly, stable]
         default: nightly
       nightly_tag:
-        description: Für stable den Tag einer veröffentlichten Nightly wählen (leer nur für Paketbau oder Hotfix)
+        description: Für stable den Tag einer veröffentlichten Nightly wählen (leer für Ausnahme, Paketbau oder Hotfix)
+        type: string
+        default: ''
+      stable_exception:
+        description: Gemeinsame Ausnahme – geprüften main-SHA direkt als Stable freigeben
+        type: boolean
+        default: false
+      stable_sha:
+        description: Nur Ausnahme – vollständiger Commit-SHA auf main (40 Hexzeichen)
+        type: string
+        default: ''
+      exception_reason:
+        description: Nur Ausnahme – Pflichtbegründung; Bestätigung erfolgt durch den anderen Maintainer in stable
         type: string
         default: ''
       gate_only:
-        description: Nur die stabile Freigabeschranke prüfen, ohne Bau oder Veröffentlichung (Nightly-Tag erforderlich)
+        description: Nur die stabile Freigabeschranke prüfen, ohne Bau oder Veröffentlichung (Nightly-Tag oder vollständige Ausnahme erforderlich)
         type: boolean
         default: false
       publish:
@@ -53,6 +65,8 @@ jobs:
     outputs:
       sha: ${{ steps.plan.outputs.sha }}
       nightly_tag: ${{ steps.plan.outputs.nightly_tag }}
+      stable_exception: ${{ steps.plan.outputs.stable_exception }}
+      exception_reason: ${{ steps.plan.outputs.exception_reason }}
       build: ${{ steps.plan.outputs.build }}
       publish: ${{ steps.plan.outputs.publish }}
       channel: ${{ steps.plan.outputs.channel }}
@@ -77,8 +91,11 @@ jobs:
           CHANNEL: ${{ inputs.channel }}
           PUBLISH: ${{ github.event_name == 'push' || (inputs.publish && !inputs.gate_only) }}
           NIGHTLY_TAG: ${{ inputs.nightly_tag }}
-          GATE_ONLY: ${{ inputs.gate_only }}
-        run: python tool/ci_release.py plan --channel "$CHANNEL" --publish "${PUBLISH:-true}" --nightly-tag "$NIGHTLY_TAG" --gate-only "$GATE_ONLY"
+          GATE_ONLY: ${{ inputs.gate_only || false }}
+          STABLE_EXCEPTION: ${{ inputs.stable_exception }}
+          STABLE_SHA: ${{ inputs.stable_sha }}
+          EXCEPTION_REASON: ${{ inputs.exception_reason }}
+        run: python tool/ci_release.py plan --channel "$CHANNEL" --publish "${PUBLISH:-true}" --nightly-tag "$NIGHTLY_TAG" --gate-only "$GATE_ONLY" --stable-exception "$STABLE_EXCEPTION" --stable-sha "$STABLE_SHA" --exception-reason "$EXCEPTION_REASON"
       - name: Keep release controller from workflow commit
         run: cp tool/ci_release.py "$RUNNER_TEMP/ci_release.py"
       - name: Checkout exact planned commit
@@ -91,10 +108,10 @@ jobs:
           BASE_VERSION: ${{ steps.plan.outputs.base_version }}
         run: python "$RUNNER_TEMP/ci_release.py" check-source --base-version "$BASE_VERSION"
       - name: Release notes
-        if: steps.plan.outputs.build == 'true' || steps.plan.outputs.nightly_tag != ''
+        if: steps.plan.outputs.build == 'true' || steps.plan.outputs.nightly_tag != '' || steps.plan.outputs.stable_exception == 'true'
         env:
           BASE_VERSION: ${{ steps.plan.outputs.base_version }}
-          REQUIRE: ${{ (steps.plan.outputs.publish == 'true' || steps.plan.outputs.nightly_tag != '') && '--require' || '' }}
+          REQUIRE: ${{ (steps.plan.outputs.publish == 'true' || steps.plan.outputs.nightly_tag != '' || steps.plan.outputs.stable_exception == 'true') && '--require' || '' }}
         # Ohne Abschnitt in CHANGELOG.md scheitert ein veröffentlichender Lauf hier, vor den Bauten.
         run: python "$RUNNER_TEMP/ci_release.py" notes --base-version "$BASE_VERSION" --out notes.md $REQUIRE
   # Dart übersetzt die Brücke nur für die Architektur des Baurechners (tool/mac_bau.sh, E24).
@@ -376,9 +393,8 @@ jobs:
         run: |
           python "$RUNNER_TEMP/ci_release.py" notes --base-version "$BASE_VERSION" --out notes.md --require
           python "$RUNNER_TEMP/ci_release.py" publish --sha "$SOURCE_SHA" --channel nightly --tag "$TAG" --version "$VERSION" --notes-file notes.md --dir assets
-  # Wie publish-nightly, aber im Environment "stable": Der andere Maintainer bestätigt hier,
-  # dass er die Nightly selbst lange genug benutzt hat (E39). Zwei Jobs statt eines, weil
-  # `environment` nicht je nach Kanal ausbleiben kann.
+  # A separate job makes environment approval mandatory only for stable. The other
+  # maintainer confirms nightly experience or the reason and exact SHA of an exception.
   publish-stable:
     needs: [plan, verify]
     if: needs.plan.outputs.publish == 'true' && needs.plan.outputs.channel == 'stable'
@@ -414,18 +430,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NIGHTLY_TAG: ${{ needs.plan.outputs.nightly_tag }}
+          STABLE_EXCEPTION: ${{ needs.plan.outputs.stable_exception }}
+          EXCEPTION_REASON: ${{ needs.plan.outputs.exception_reason }}
           SOURCE_SHA: ${{ needs.plan.outputs.sha }}
           TAG: ${{ needs.plan.outputs.tag }}
           VERSION: ${{ needs.plan.outputs.version }}
           BASE_VERSION: ${{ needs.plan.outputs.base_version }}
         run: |
           python "$RUNNER_TEMP/ci_release.py" notes --base-version "$BASE_VERSION" --out notes.md --require
-          python "$RUNNER_TEMP/ci_release.py" publish --sha "$SOURCE_SHA" --nightly-tag "$NIGHTLY_TAG" --channel stable --tag "$TAG" --version "$VERSION" --notes-file notes.md --dir assets
+          python "$RUNNER_TEMP/ci_release.py" publish --sha "$SOURCE_SHA" --nightly-tag "$NIGHTLY_TAG" --stable-exception "$STABLE_EXCEPTION" --exception-reason "$EXCEPTION_REASON" --channel stable --tag "$TAG" --version "$VERSION" --notes-file notes.md --dir assets
 
   # Separat wiederholbar, falls nach erfolgreichem Release nur der PR scheitert.
   bump-main:
     needs: [plan, publish-stable]
-    if: needs.plan.outputs.publish == 'true' && needs.plan.outputs.nightly_tag != ''
+    if: needs.plan.outputs.publish == 'true' && (needs.plan.outputs.nightly_tag != '' || needs.plan.outputs.stable_exception == 'true')
     runs-on: ubuntu-24.04
     permissions:
       contents: write

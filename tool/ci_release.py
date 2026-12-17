@@ -16,12 +16,14 @@ App braucht es nicht. Die YAML-Datei ruft es nur auf:
   core-label     Setzt an einem PR mit Kern-Dateien das Label `kern` (Checks).
 
 Veröffentlicht wird nur aus dem offiziellen Repository: eine Nightly aus
-`main`, eine stabile Nebenversion aus einer gewählten veröffentlichten Nightly.
+`main`, eine stabile Nebenversion regulär aus einer veröffentlichten Nightly
+oder als begründete gemeinsame Ausnahme aus einem geprüften main-SHA.
 Hotfixes verwenden weiter einen Tag `v<Version>` auf der Release-Linie. Jeder andere Lauf
 (Zweig, Fork, `publish: false`) baut nur und lädt die Pakete als Artefakte
 hoch; er legt weder Tag noch Release an.
 """
 import argparse
+import base64
 from datetime import datetime, timedelta, timezone
 import json
 import os
@@ -88,10 +90,10 @@ def api_pages(path):
         page += 1
 
 
-def nightly_bugs(repo, tag):
-    """Offene Nightly-Fehler bis einschließlich Kandidat; Unbekanntes sperrt."""
-    match = NIGHTLY_TAG.fullmatch(tag)
-    candidate = tuple(map(int, (*match.group(1).split('.'), match.group(2), match.group(3))))
+def nightly_bugs(repo, tag=None):
+    """Block affected/unknown nightlies; direct stable blocks every open nightly bug."""
+    match = NIGHTLY_TAG.fullmatch(tag) if tag else None
+    candidate = tuple(map(int, (*match.group(1).split('.'), match.group(2), match.group(3)))) if match else None
     blockers = []
     for issue in api_pages(f'repos/{repo}/issues?state=open&labels=nightly,bug'):
         if 'pull_request' in issue:
@@ -99,7 +101,7 @@ def nightly_bugs(repo, tag):
         # Sowohl Tag als auch die numerische Anzeige der App sind zulässig.
         versions = re.findall(r'(?<![\d.])(\d+)\.(\d+)\.(\d+)(?:-nightly\.|\.)(\d{8})\.(\d+)(?![\d.])',
                               issue.get('body') or '')
-        if not versions or any(tuple(map(int, version)) <= candidate for version in versions):
+        if candidate is None or not versions or any(tuple(map(int, version)) <= candidate for version in versions):
             blockers.append(f'#{issue["number"]}')
     return blockers
 
@@ -308,8 +310,18 @@ def plan(env, today_value=None, pubspec='pubspec.yaml'):
     on_main = ref == 'refs/heads/main'
     tag_ref = ref.removeprefix('refs/tags/') if ref.startswith('refs/tags/') else ''
     nightly_tag = env.get('nightly_tag', '')
-    if gate_only and (channel != 'stable' or not nightly_tag):
-        raise ReleaseError('Nur die Schranke prüfen braucht stable und --nightly-tag.')
+    exception = env.get('stable_exception', False)
+    exception_reason = env.get('exception_reason', '').strip()
+    stable_sha = env.get('stable_sha', '')
+    if exception or exception_reason or stable_sha:
+        if not (exception and exception_reason and re.fullmatch(r'[0-9a-f]{40}', stable_sha)):
+            raise ReleaseError('Stable-Ausnahme braucht Schalter, Begründung und vollständigen SHA (40 Hexzeichen).')
+        if '\n' in exception_reason or '\r' in exception_reason:
+            raise ReleaseError('Die Begründung muss in einer Zeile stehen.')
+        if not manual or not on_main or channel != 'stable' or nightly_tag or not official:
+            raise ReleaseError('Stable-Ausnahme nur manuell auf main im offiziellen Repository, ohne Nightly-Tag.')
+    if gate_only and (channel != 'stable' or not (nightly_tag or exception)):
+        raise ReleaseError('Nur die Schranke prüfen braucht stable und einen Nightly-Tag oder die vollständige Ausnahme.')
     if nightly_tag and channel != 'stable':
         raise ReleaseError('--nightly-tag gehört zum Kanal stable.')
     reason = ''
@@ -321,9 +333,9 @@ def plan(env, today_value=None, pubspec='pubspec.yaml'):
         reason = 'stabile Freigabe nur von main'
     elif channel == 'nightly' and not on_main:
         reason = 'Nightly nur von main'
-    elif channel == 'stable' and not tag_ref and not nightly_tag:
+    elif channel == 'stable' and not tag_ref and not nightly_tag and not exception:
         if manual:
-            raise ReleaseError('Eine stabile Version braucht einen Nightly-Tag (--nightly-tag); nur Hotfixes verwenden einen fertigen Tag v<Version>.')
+            raise ReleaseError('Eine stabile Version braucht einen Nightly-Tag (--nightly-tag) oder die begründete Stable-Ausnahme; nur Hotfixes verwenden einen fertigen Tag v<Version>.')
         reason = 'stabile Version nur von einem Tag'
     publish = wants_publish and not reason
 
@@ -331,6 +343,7 @@ def plan(env, today_value=None, pubspec='pubspec.yaml'):
         'channel': channel, 'build': 'false' if gate_only else 'true', 'publish': 'false', 'prerelease': 'false',
         'base_version': base, 'version': base, 'tag': f'v{base}', 'build_number': '',
         'version_suffix': '', 'reason': reason, 'sha': sha, 'nightly_tag': nightly_tag,
+        'stable_exception': 'true' if exception else 'false', 'exception_reason': exception_reason,
     }
 
     if channel == 'nightly':
@@ -343,6 +356,22 @@ def plan(env, today_value=None, pubspec='pubspec.yaml'):
         suffix = f'-nightly.{date}.{number}'
         result.update(version=f'{base}{suffix}', tag=f'v{base}{suffix}', build_number=str(number),
                       version_suffix=suffix, prerelease='true')
+    elif exception:
+        sha = stable_sha
+        if not is_ancestor(repo, sha, 'main'):
+            raise ReleaseError('Der Ausnahme-SHA liegt nicht auf main.')
+        # Merge ancestry also includes PR heads that were never the main tree.
+        runs = api(f'repos/{repo}/actions/runs?head_sha={sha}&branch=main&event=push&per_page=1') or {}
+        if not runs.get('total_count'):
+            raise ReleaseError('Der Ausnahme-SHA war nie ein gepushter Stand von main.')
+        source = api(f'repos/{repo}/contents/pubspec.yaml?ref={sha}') or {}
+        base = parse_pubspec_version(base64.b64decode(source.get('content', '')).decode('utf-8'))
+        if base.split('.')[-1] != '0':
+            raise ReleaseError('Stable-Ausnahme braucht eine Nebenversion (x.y.0).')
+        result.update(sha=sha, base_version=base, version=base, tag=f'v{base}')
+        bugs = nightly_bugs(repo)
+        if bugs:
+            raise ReleaseError('Offene Nightly-Fehler sperren die Ausnahme: ' + ', '.join(bugs))
     elif nightly_tag:
         found = NIGHTLY_TAG.fullmatch(nightly_tag)
         if not found:
@@ -384,11 +413,6 @@ def plan(env, today_value=None, pubspec='pubspec.yaml'):
         bugs = nightly_bugs(repo, nightly_tag)
         if bugs:
             raise ReleaseError('Offene Nightly-Fehler (betroffen oder Version unbekannt): ' + ', '.join(bugs))
-        environment = api(f'repos/{repo}/environments/stable') or {}
-        approvals = [rule for rule in environment.get('protection_rules', [])
-                     if rule.get('type') == 'required_reviewers']
-        if not any(rule.get('prevent_self_review') and rule.get('reviewers') for rule in approvals):
-            raise ReleaseError('Environment stable braucht Pflicht-Reviewer und ausgeschlossene Selbstfreigabe.')
     elif publish or (official and STABLE_TAG.fullmatch(tag_ref)):
         found = STABLE_TAG.fullmatch(tag_ref)
         if not found:
@@ -402,16 +426,25 @@ def plan(env, today_value=None, pubspec='pubspec.yaml'):
         commit = api(f'repos/{repo}/commits/{tag_ref}') or {}
         if commit.get('sha') != sha:
             raise ReleaseError(f'Der Tag {tag_ref} zeigt nicht auf den gebauten Commit {sha}.')
+        result['tag'] = tag_ref
+
+    if exception or (channel == 'stable' and not nightly_tag and (publish or (official and STABLE_TAG.fullmatch(tag_ref)))):
         latest = api(f'repos/{repo}/releases/latest')
         latest_tag = latest.get('tag_name') if isinstance(latest, dict) else None
         latest_version = STABLE_TAG.fullmatch(latest_tag) if isinstance(latest_tag, str) else None
         if (not latest_version or latest.get('draft') is not False or latest.get('prerelease') is not False):
             raise ReleaseError('Die aktuelle stabile Version konnte nicht verlässlich ermittelt werden.')
         if tuple(map(int, base.split('.'))) <= tuple(map(int, latest_version.group(1).split('.'))):
-            raise ReleaseError(f'Der Hotfix {base} muss neuer als die aktuelle stabile Version {latest_tag} sein.')
-        result['tag'] = tag_ref
+            raise ReleaseError(f'Die Version {base} muss neuer als die aktuelle stabile Version {latest_tag} sein.')
 
-    if publish or (channel == 'stable' and nightly_tag):
+    if channel == 'stable' and (nightly_tag or exception):
+        environment = api(f'repos/{repo}/environments/stable') or {}
+        approvals = [rule for rule in environment.get('protection_rules', [])
+                     if rule.get('type') == 'required_reviewers']
+        if not any(rule.get('prevent_self_review') and rule.get('reviewers') for rule in approvals):
+            raise ReleaseError('Environment stable braucht Pflicht-Reviewer und ausgeschlossene Selbstfreigabe.')
+
+    if publish or (channel == 'stable' and (nightly_tag or exception)):
         # Veröffentlicht wird nur, was Checks geprüft hat: Der Release-Workflow selbst
         # prüft und testet nicht noch einmal (E39, Datenschutz in jeder Nightly).
         failed = failed_checks(repo, sha)
@@ -488,7 +521,8 @@ def ensure_labels(repo):
     return created
 
 
-def publish(repo, sha, channel, tag, version, notes_file, assets_dir, nightly_tag=''):
+def publish(repo, sha, channel, tag, version, notes_file, assets_dir, nightly_tag='',
+            stable_exception=False, exception_reason=''):
     """Legt Tag und Release an und hängt alle fünf Pakete an.
 
     Eine Nightly legt ihren Tag selbst an, genau auf dem gebauten Commit
@@ -499,12 +533,16 @@ def publish(repo, sha, channel, tag, version, notes_file, assets_dir, nightly_ta
     problems = check_assets(assets_dir, version)
     if problems:
         raise ReleaseError('Pakete unvollständig: ' + '; '.join(problems))
-    if channel == 'stable' and nightly_tag:
+    if channel == 'stable' and (nightly_tag or stable_exception):
         candidate = plan({'event': 'workflow_dispatch', 'ref': 'refs/heads/main',
                           'repo': repo, 'sha': sha, 'channel': 'stable',
-                          'nightly_tag': nightly_tag, 'publish': True})
+                          'nightly_tag': nightly_tag, 'publish': True,
+                          'stable_exception': stable_exception, 'stable_sha': sha if stable_exception else '',
+                          'exception_reason': exception_reason})
         if (candidate['sha'], candidate['tag'], candidate['version']) != (sha, tag, version):
-            raise ReleaseError('Commit, Tag oder Version weichen von der geprüften Nightly ab.')
+            raise ReleaseError('Commit, Tag oder Version weichen vom geprüften Stable-Kandidaten ab.')
+        if stable_exception:
+            record_exception_approval(repo, sha, exception_reason, notes_file)
         existing = api(f'repos/{repo}/git/ref/tags/{tag}')
         if existing:
             commit = api(f'repos/{repo}/commits/{tag}') or {}
@@ -530,6 +568,31 @@ def publish(repo, sha, channel, tag, version, notes_file, assets_dir, nightly_ta
     files = [str(Path(assets_dir) / name) for name in expected_files(version)]
     run('gh', 'release', 'create', tag, *files, '--repo', repo, '--title', f'moocp {version}',
         '--notes-file', str(notes_file), *flags)
+
+
+def record_exception_approval(repo, sha, reason, notes_file):
+    """Record the environment decision before creating a tag or release."""
+    run_id = os.environ.get('GITHUB_RUN_ID', '')
+    actor = os.environ.get('GITHUB_ACTOR', '')
+    if not run_id.isdigit() or not actor:
+        raise ReleaseError('Lauf und auslösender Maintainer fehlen für den Freigabenachweis.')
+    approvals = api(f'repos/{repo}/actions/runs/{run_id}/approvals') or []
+    reviewers = sorted({entry.get('user', {}).get('login', '') for entry in approvals
+                        if entry.get('state') == 'approved'
+                        and any(item.get('name') == 'stable' for item in entry.get('environments', []))
+                        and entry.get('user', {}).get('login') not in ('', actor)})
+    if not reviewers:
+        raise ReleaseError('Bestätigung des anderen Maintainers im Environment stable fehlt.')
+    evidence = (f'\n\n### Gemeinsame Stable-Ausnahme\n\nBegründung: {reason}\n\n'
+                f'Commit: `{sha}`\n\nBeantragt: @{actor}; bestätigt (Environment stable): '
+                + ', '.join('@' + reviewer for reviewer in reviewers)
+                + f'\n\n[Freigabelauf](https://github.com/{repo}/actions/runs/{run_id})\n')
+    with Path(notes_file).open('a', encoding='utf-8') as handle:
+        handle.write(evidence)
+    summary = os.environ.get('GITHUB_STEP_SUMMARY')
+    if summary:
+        with open(summary, 'a', encoding='utf-8') as handle:
+            handle.write(evidence)
 
 
 def next_minor(version):
@@ -619,6 +682,9 @@ def main(argv=None):
     p.add_argument('--publish', default='true')
     p.add_argument('--nightly-tag', default='')
     p.add_argument('--gate-only', default='false')
+    p.add_argument('--stable-exception', default='false')
+    p.add_argument('--stable-sha', default='')
+    p.add_argument('--exception-reason', default='')
     p.add_argument('--date', help='JJJJMMTT; Vorgabe: heute (UTC)')
 
     p = sub.add_parser('check-source')
@@ -651,6 +717,8 @@ def main(argv=None):
     p.add_argument('--sha', default=os.environ.get('GITHUB_SHA', ''))
     p.add_argument('--channel', required=True, choices=['nightly', 'stable'])
     p.add_argument('--nightly-tag', default='')
+    p.add_argument('--stable-exception', default='false')
+    p.add_argument('--exception-reason', default='')
     p.add_argument('--tag', required=True)
     p.add_argument('--version', required=True)
     p.add_argument('--notes-file', required=True, type=Path)
@@ -661,8 +729,17 @@ def main(argv=None):
         if args.command == 'plan':
             env = {'event': args.event, 'ref': args.ref, 'sha': args.sha, 'repo': args.repo,
                    'channel': args.channel, 'publish': flag(args.publish),
-                   'nightly_tag': args.nightly_tag, 'gate_only': flag(args.gate_only)}
-            write_output(plan(env, args.date))
+                   'nightly_tag': args.nightly_tag, 'gate_only': flag(args.gate_only),
+                   'stable_exception': flag(args.stable_exception or 'false'), 'stable_sha': args.stable_sha,
+                   'exception_reason': args.exception_reason}
+            result = plan(env, args.date)
+            if result['stable_exception'] == 'true' and os.environ.get('GITHUB_STEP_SUMMARY'):
+                with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as handle:
+                    handle.write(f"### Stable-Ausnahme zur Bestätigung\n\nCommit: `{result['sha']}`\n\n"
+                                 f"Zielversion: `{result['version']}` · Tag: `{result['tag']}`\n\n"
+                                 f"Begründung: {result['exception_reason']}\n\n"
+                                 "Der andere Maintainer muss diesem Stand im Environment stable zustimmen.\n")
+            write_output(result)
         elif args.command == 'check-source':
             actual = read_pubspec_version()
             if actual != args.base_version:
@@ -689,7 +766,8 @@ def main(argv=None):
         elif args.command == 'core-label':
             print('kern' if core_label(args.repo, args.pr) else 'kein Kern')
         elif args.command == 'publish':
-            publish(args.repo, args.sha, args.channel, args.tag, args.version, args.notes_file, args.dir, args.nightly_tag)
+            publish(args.repo, args.sha, args.channel, args.tag, args.version, args.notes_file, args.dir, args.nightly_tag,
+                    flag(args.stable_exception or 'false'), args.exception_reason)
     except (ReleaseError, CommandError) as error:
         print(f'::error::{error}')
         return 1

@@ -119,7 +119,7 @@ A nightly is the current state of `main`. GitHub Actions builds and publishes it
 |---|---|---|
 | A fix reaches testers quickly | merge the fix, start a [nightly](#nightly) | unchanged |
 | A fix reaches stable users | merge it to `main`, then a [hotfix](#hotfixes) on `release/x.y`, which gets `x.y.1` | unchanged |
-| A new stable version | promote a nightly ([Stable](#stable)) | the release workflow opens the PR that raises it |
+| A new stable version | promote a nightly or jointly approve the documented exception ([Stable](#stable)) | the release workflow opens the PR that raises it |
 
 A request for a "bugfix release" means one of the first two rows. Skipping a minor version is a deliberate decision in a PR of its own and goes to the next `x.y.0`. The number in `pubspec.yaml` only takes effect when a release is built from it, so it is checked there: the release workflow does not publish a nightly of a patch version, because it could never become stable.
 
@@ -127,13 +127,15 @@ Testers report problems with the issue template for nightlies; such issues get t
 
 ### Stable
 
-A maintainer picks a published nightly (not necessarily the latest), tags exactly its commit `v<version>` and starts the release workflow for that tag (README part 4, "Veröffentlichen"). Before a stable release:
+Normally, a maintainer selects a published nightly (not necessarily the latest) in a manual release run on `main`; the workflow creates the stable tag on exactly its commit (README part 4, "Veröffentlichen"). Before this regular stable release:
 
 - the nightly has been out for at least 14 days,
 - no open issue with `nightly` and `bug` affects it or an earlier nightly,
 - the other maintainer approves the `stable` environment, confirming they used that nightly long enough.
 
-The workflow checks the tag, the version and green checks, then waits for the approval in the environment `stable`; the age and open nightly bugs are checked automatically, and the other maintainer confirms their experience before approving. Then the workflow creates the release, and `main` moves to the next minor version.
+The workflow checks the tag, the version and green checks, then waits for the approval in the environment `stable`; the age and open nightly bugs are checked automatically, and the other maintainer confirms their experience before approving. As a documented exception, both maintainers may jointly approve a tested full commit SHA from `main` directly as a stable minor release, without a prior nightly or minimum waiting period. The initiating maintainer must explicitly select the exception and provide its reason and full SHA. Green technical checks and the bug gate remain mandatory: every open issue with both `nightly` and `bug` blocks this direct path. The other maintainer must approve that specific SHA and reason in the `stable` environment; self-approval stays disabled. The workflow rechecks the gates before publishing and records the reason, SHA, initiator, approving maintainer and run in the release and run summary.
+
+A version such as `0.15.0` can first be a nightly and later become stable from the same or a newer tested `main` commit; a newer commit needs its own regular nightly qualification or the joint exception. On both paths, the workflow creates the release and opens a PR to move `main` to the next minor version.
 
 ### Hotfixes
 

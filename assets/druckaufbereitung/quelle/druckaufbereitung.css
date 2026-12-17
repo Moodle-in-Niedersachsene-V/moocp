@@ -1,0 +1,440 @@
+/* ==========================================================================
+   Print preparation ("Druckaufbereitung") - worksheet layout for Moodle print.
+   Source template of moocp; the CSS snippet is generated from this file.
+   ========================================================================== */
+
+/* --- Variablen ---------------------------------------------------------- */
+:root {
+  --ab-version: 1;
+  --ab-logo: url("__LOGO__");
+  --ab-line: #000;
+  /* Karopapier für .ab-loesungsplatz-2: eine Kachel mit je einer Linie oben
+     und links, 0,4 pt in hellem Grau; background-size macht sie 0,5 cm groß.
+     SVG statt CSS-Verlauf, weil die Kachel im PDF ein Vektor bleibt. */
+  --ab-karo: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='50' height='50' viewBox='0 0 50 50'%3E%3Cpath d='M0 .7H50M.7 0V50' fill='none' stroke='%23c0c0c0' stroke-width='1.4'/%3E%3C/svg%3E");
+  --ab-font-body: "Futura Bk BT", "Futura", "Century Gothic", "Questrial", "Trebuchet MS", sans-serif;
+  --ab-font-head: "Futura Lt BT", "Futura", "Century Gothic", "Questrial", "Trebuchet MS", sans-serif;
+  --ab-font-meta: "Liberation Sans", Arial, sans-serif;
+}
+
+@media print {
+
+  /* ==== 1. Für den Seitendruck nötig – nicht entfernen ===================== */
+
+  /* 1a. Seitenformat: A4, seitlich 2 cm, unten 2,6 cm, oben 1,4 cm.
+     Der Text beginnt trotzdem wie in der Textverarbeitungs-Vorlage 2 cm unter der
+     Blattkante: Die Seiten des Skripts (Abschnitt 4) sind 17 × 25,6 cm
+     groß und halten oben 0,6 cm frei. In diesen Streifen ragt das Logo,
+     damit die Kopfzeile nur so hoch wird wie ihre zwei Textzeilen.
+     Rand, Seitenhöhe und Streifen nur gemeinsam ändern.                  */
+  @page {
+    size: A4 portrait;
+    margin: 1.4cm 2cm 2.6cm 2cm;
+  }
+  /* Querformat steht nicht hier: @page lässt sich nicht über eine Klasse
+     umschalten. Enthält die Seite den Marker .ab-quer, hängt das Skript
+     ein eigenes Stylesheet mit "size: A4 landscape" ein (Abschnitt 4). */
+
+  /* 1b. Weißer Grund, kein Rand am body. print-color-adjust lässt
+     Hintergründe mitdrucken: Das Logo ist ein CSS-Hintergrund und fehlte
+     sonst, sobald im Druckdialog "Hintergrundgrafiken" aus ist.          */
+  html, body {
+    background: #fff !important;
+    color: #000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* 1c. Umschalten: Hat das Skript ein Aufgabenblatt gebaut (Icon, Strg+P,
+     Browsermenü), wird nur dieses gedruckt. Das Aussehen der Seiten steht
+     in Abschnitt 4, bewusst AUSSERHALB von @media print.                */
+  body.ab-printing > *:not(#ab-print-root) { display: none !important; }
+  body.ab-printing #ab-print-root { display: block !important; }
+
+
+  /* ==== 2. Schlichter Druck ohne Skript – entbehrlich ======================
+     Greift nur, wenn beim Drucken kein Aufgabenblatt gebaut wurde:
+     JavaScript aus, Skriptfehler, Browser ohne beforeprint. Bildet die
+     Vorlage bewusst NICHT nach – kein Kopf, kein Logo, keine eigene
+     Typografie. Das Aufgabenblatt gibt es nur an einer Stelle (Abschnitt 4
+     plus Snippet); eine zweite Fassung liefe unbemerkt auseinander.
+     Navigation, Seitenleisten und Seitenkopf blendet Moodle beim Drucken
+     selbst aus (.navbar, .d-print-none). Dieser Abschnitt kann ersatzlos
+     entfallen; dann druckt Moodle nach seinen eigenen Regeln.
+     Auf der Druckseite des Buch-Werkzeugs (Layout "embedded") gibt es
+     keines der Elemente, auf die er sich bezieht – dort ändert er nichts.
+     Jede Regel beginnt mit body:not(.ab-printing): Sie darf den Inhalt im
+     Aufgabenblatt nicht erreichen, sonst sähe der Druck anders aus als
+     das, was das Skript gemessen hat.                                   */
+
+  /* 2a. Was von der Moodle-Oberfläche sonst mitgedruckt würde */
+  body:not(.ab-printing) :is(
+    .navbar, nav.navbar, .fixed-top,
+    .secondary-navigation, .drawer, .drawer-toggles, .drawercontent,
+    #courseindex, #page-footer, .stickyfooter, .footer-popover,
+    .activity-header, .activity-information, .completion-info,
+    .activity-navigation, .toast-wrapper, #goto-top-link,
+    .page-header-image, .action-menu, .moremenu, .usermenu,
+    .editing_update, .commentscontainer, .modified,
+    #user-notifications, .visually-hidden, .skiplinks,
+    .ab-nicht-drucken) {
+    display: none !important;
+  }
+
+  /* 2b. Moodles Seitenränder und Breitenbegrenzungen aufheben */
+  body:not(.ab-printing) :is(
+    #page-wrapper, #page, #region-main-box, #region-main,
+    #region-main > div, .box.generalbox, .no-overflow, .header-maxwidth) {
+    display: block !important;
+    width: auto !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: none !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+    position: static !important;
+  }
+
+  /* 2c. Kein Bild höher als das Blatt – sonst wird es abgeschnitten. */
+  body:not(.ab-printing) #region-main img {
+    max-width: 100% !important;
+    height: auto !important;
+    max-height: 22cm;
+    page-break-inside: avoid;
+  }
+
+  /* 2d. Umbruchhilfen für Autorinnen und Autoren. Nur hier: Im Seitendruck
+     sind die Blätter feste Kästen, ein Umbruch mitten darin zerschnitte
+     ein Blatt.                                                          */
+  body:not(.ab-printing) .ab-seitenumbruch { page-break-before: always; break-before: page; }
+  body:not(.ab-printing) .ab-zusammenhalten { page-break-inside: avoid; break-inside: avoid; }
+
+} /* Ende @media print */
+
+
+/* ==========================================================================
+   3. Nur am Bildschirm
+   ========================================================================== */
+/* Druck-Icon in der Navigationsleiste, Aufbau wie die übrigen Icons in
+   #usernavigation. */
+.ab-print-nav-action { display: flex; align-items: stretch; }
+.ab-print-nav-action > a { display: flex; align-items: center; cursor: pointer; }
+.ab-print-nav-action > a:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+
+/* Ausrichtungsdialog vor dem Druck (Druckersymbol, abgefangenes Strg+P).
+   Bewusst ohne Bootstrap-Klassen und ohne Theme-Variablen: Der Dialog soll
+   in jedem Theme tragen und auch dort, wo Moodle sein Modal-CSS gar nicht
+   geladen hat. Gedruckt wird er nie – das Skript nimmt ihn vor
+   window.print() weg, und Abschnitt 1c blendet ohnehin alles aus, was
+   nicht #ab-print-root ist. */
+.ab-dialog {
+  position: fixed;
+  top: 0; right: 0; bottom: 0; left: 0;
+  z-index: 1200;            /* über Moodles Navigationsleiste (1030) */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.45);
+}
+.ab-dialog-kasten {
+  box-sizing: border-box;
+  width: 22rem;
+  max-width: calc(100% - 2rem);
+  padding: 1.25rem;
+  border-radius: 0.3rem;
+  background: #fff;
+  color: #000;
+  box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.35);
+  font-family: var(--ab-font-meta);
+  font-size: 1rem;
+  text-align: left;
+}
+.ab-dialog-titel   { margin: 0 0 0.35rem; font-weight: bold; font-size: 1.05rem; }
+.ab-dialog-hinweis { margin: 0 0 1rem; font-size: 0.875rem; }
+.ab-dialog-wahl    { display: flex; }
+.ab-dialog-knopf {
+  flex: 1 1 0;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #767676;
+  border-radius: 0.25rem;
+  background: #f2f2f2;
+  color: #000;
+  font: inherit;
+  cursor: pointer;
+}
+.ab-dialog-knopf + .ab-dialog-knopf { margin-left: 0.5rem; }
+/* Der Vorschlag hat den Fokus; die Umrandung sagt zusätzlich, welcher es
+   ist – Fokusringe sehen von Browser zu Browser zu verschieden aus. */
+.ab-dialog-knopf-vorgabe { border: 2px solid #000; font-weight: bold; }
+.ab-dialog-knopf:hover { background: #e2e2e2; }
+.ab-dialog-knopf:focus-visible,
+.ab-dialog-abbruch:focus-visible { outline: 2px solid #000; outline-offset: 2px; }
+.ab-dialog-abbruch {
+  display: block;
+  margin: 0.9rem 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #000;
+  font: inherit;
+  font-size: 0.875rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Lösungsplätze gibt es nur auf Papier. Sie müssen ein div sein (ein leeres
+   span entfernt TinyMCE schon beim Öffnen), und TinyMCE füllt das leere div
+   mit &nbsp; – am Bildschirm stünde sonst für jeden eine Leerzeile. Die
+   Kopien im Aufgabenblatt zeigt Abschnitt 4 wieder an (spezifischer). Im
+   Editor bleiben sie sichtbar, falls das Theme-CSS dort ankommt: Was man
+   nicht sieht, löscht oder überschreibt man versehentlich. */
+.ab-loesungsplatz, .ab-loesungsplatz-2 { display: none; }
+.mce-content-body .ab-loesungsplatz, .mce-content-body .ab-loesungsplatz-2 { display: block; }
+
+/* Inhalt nur für das Aufgabenblatt, etwa die Papierfassung eines
+   interaktiven Elements. Er trägt zusätzlich Bootstraps "d-none
+   d-print-block": Ohne diese Druckaufbereitung (andere Instanz, älteres
+   Theme) bleibt er so am Bildschirm unsichtbar und kommt trotzdem in
+   Moodles einfachen Druck. Gegen das "!important" von d-none hilft nur
+   ein eigenes "!important"; Abschnitt 4 zeigt ihn im Aufgabenblatt wieder
+   an, und zwar außerhalb von @media print, weil dort gemessen wird. Im
+   Editor bleibt er sichtbar, sonst löscht man ihn versehentlich. */
+.ab-nur-drucken { display: none; }
+.mce-content-body .ab-nur-drucken { display: block !important; }
+
+/* Der Marker für Querformat (ein leeres div im Seiteninhalt) ist nur eine
+   Angabe fürs Skript und steht nirgends im Weg – am Bildschirm nicht und
+   im Aufgabenblatt nicht. Im Editor bleibt er sichtbar, sonst löscht man
+   ihn versehentlich. */
+.ab-quer { display: none; }
+.mce-content-body .ab-quer { display: block; }
+
+
+/* ==========================================================================
+   4. Seitencontainer für den Aufgabenblatt-Druck
+
+   WICHTIG: Diese Regeln stehen absichtlich AUSSERHALB von @media print.
+   Das JS baut die Seiten auf und misst dabei, wie viel Inhalt auf ein
+   Blatt passt. Stünden die Maße nur in @media print, wären beim Messen
+   alle Höhen 0 – es entstünde nie ein Seitenumbruch und der Inhalt liefe
+   über die Fußzeile hinaus. Sichtbar wird der Container trotzdem erst
+   beim Drucken (#ab-print-root ist per Default display:none).
+   ========================================================================== */
+#ab-print-root { display: none; }
+
+#ab-print-root .ab-page {
+  position: relative;
+  box-sizing: border-box;
+  width: 17cm;              /* = A4-Breite minus 2 x 2 cm Rand   */
+  height: 25.6cm;           /* = A4-Höhe minus 1,4 cm oben / 2,6 cm unten */
+  padding-top: 0.6cm;       /* Streifen für das Logo, siehe .ab-h-logo */
+  overflow: hidden;         /* schneidet an der Innenkante des Rahmens –
+                               der Streifen bleibt sichtbar            */
+  background: #fff;
+  color: #000;
+  page-break-after: always;
+  break-after: page;
+}
+#ab-print-root .ab-page:last-child {
+  page-break-after: auto;
+  break-after: auto;
+}
+
+/* Querformat: dieselbe Rechnung, nur gedreht – A4 quer minus 2 x 2 cm
+   seitlich, minus 1,4 cm oben und 2,6 cm unten. Der Streifen für das Logo
+   bleibt. Die Ausrichtung des Papiers setzt das Skript zur Laufzeit
+   (querSeiteSetzen), weil @page sich nicht über eine Klasse umschalten
+   lässt; Breite und Rand müssen zu dem @page dort passen. */
+#ab-print-root.ab-quer .ab-page {
+  width: 25.6cm;
+  height: 17cm;
+}
+#ab-print-root.ab-quer .ab-h-thema,
+#ab-print-root.ab-quer .ab-h-titel {
+  max-width: 23.4cm;        /* 25,6 cm - Logo 1,68 cm - Abstand */
+}
+/* Ein Marker, der tiefer im Inhalt liegt, kommt im Klon mit – hier weg. */
+#ab-print-root .ab-page-body .ab-quer { display: none; }
+
+/* --- Kopfzeile jeder Seite --- */
+#ab-print-root .ab-page-head {
+  position: relative;
+  min-height: 1.1cm;        /* = zwei Zeilen Thema + Titel (11,5 pt x 1,35) */
+  padding-bottom: 0.15cm;
+  margin-bottom: 0.5cm;
+  border-bottom: 0.51pt solid var(--ab-line);
+  font-family: var(--ab-font-body);
+}
+/* Kein Feld "Name/Datum" (entfallen): Thema und Titel laufen bis
+   kurz vor das Logo.                                                    */
+#ab-print-root .ab-h-thema,
+#ab-print-root .ab-h-titel {
+  max-width: 14.8cm;          /* 17 cm - Logo 1,68 cm - Abstand */
+  font-weight: bold;
+  font-size: 11.5pt;
+  line-height: 1.35;
+}
+/* Das Logo (1,67 cm) ist höher als zwei Textzeilen. Es ragt deshalb um
+   0,6 cm über die Textkante in den Streifen oberhalb (padding-top der
+   .ab-page) und endet wie zuvor knapp über der Trennlinie.             */
+#ab-print-root .ab-h-logo {
+  position: absolute;
+  top: -0.6cm; right: 0;
+  width: 1.68cm; height: 1.67cm;
+  background: var(--ab-logo) no-repeat center / contain;
+}
+
+/* --- Fußzeile jeder Seite --- */
+#ab-print-root .ab-page-foot {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  display: flex;
+  align-items: baseline;
+  padding-top: 0.12cm;
+  border-top: 0.51pt solid var(--ab-line);
+  font-family: var(--ab-font-meta);
+  font-size: 8pt;
+  line-height: 1.2;
+}
+#ab-print-root .ab-f-left   { flex: 0 0 30%; text-align: left; }
+#ab-print-root .ab-f-center { flex: 1 1 40%; text-align: center; }
+#ab-print-root .ab-f-right  { flex: 0 0 30%; text-align: right; }
+
+/* --- Typografie im Seitenkörper -------------------------------------------
+   Bewusst vollständig ausformuliert und unabhängig vom Moodle-Theme:
+   Nur so entspricht die gemessene Höhe exakt der gedruckten.            */
+#ab-print-root .ab-page-body {
+  font-family: var(--ab-font-body);
+  font-size: 11.5pt;
+  line-height: 1.35;
+  color: #000;
+}
+#ab-print-root .ab-page-body h1 {
+  font-family: var(--ab-font-head);
+  font-size: 14pt; font-weight: bold;
+  margin: 0.5cm 0 0.3cm 0; padding: 0 0 0.05cm 0;
+  border-bottom: 0.06pt solid var(--ab-line);
+}
+#ab-print-root .ab-page-body h2 {
+  font-family: var(--ab-font-head);
+  font-size: 13pt; font-weight: bold;
+  margin: 0.21cm 0; padding: 0; border: 0;
+}
+#ab-print-root .ab-page-body h3,
+#ab-print-root .ab-page-body h4,
+#ab-print-root .ab-page-body h5 {
+  font-family: var(--ab-font-head);
+  font-size: 11pt; font-weight: bold;
+  margin: 0.21cm 0; padding: 0; border: 0;
+}
+#ab-print-root .ab-page-body p { margin: 0 0 0.212cm 0; text-align: left; hyphens: auto; }
+#ab-print-root .ab-page-body ul,
+#ab-print-root .ab-page-body ol { margin: 0 0 0.212cm 0.8cm; padding: 0; }
+#ab-print-root .ab-page-body li { margin-bottom: 0.05cm; }
+/* Kein Bild darf höher werden als der Satzspiegel einer Seite – sonst
+   bliebe beim Drucken zwangsläufig ein Teil davon außerhalb des Blattes.
+   Den genauen Wert setzt das JS als --ab-bildhoehe, sobald es die erste
+   Seite ausgemessen hat: die Kopfzeile fällt je nach Textlänge
+   unterschiedlich hoch aus. Der Rückfallwert greift nur, falls das JS
+   nicht dazu kommt.                                                     */
+#ab-print-root .ab-page-body img {
+  max-width: 100%;
+  height: auto;
+  max-height: var(--ab-bildhoehe, 22cm);
+}
+/* Eine eingebettete SVG-Zeichnung bringt ihre Maße als Attribute mit
+   (width="1600" height="800") und wäre damit so groß wie gezeichnet.
+   width/height auf auto übergeben die Maße dem viewBox-Verhältnis, so
+   greifen max-width und max-height wie beim Bild. Das Skript behandelt
+   sie ebenfalls als unteilbares Bild (zerlegbar, bilderEinpassen).    */
+#ab-print-root .ab-page-body svg {
+  max-width: 100%;
+  width: auto;
+  height: auto;
+  max-height: var(--ab-bildhoehe, 22cm);
+}
+#ab-print-root .ab-page-body a { color: #000; text-decoration: underline; }
+/* Fortsetzung eines zeilenweise umbrochenen Listenpunkts auf dem nächsten
+   Blatt: kein zweites Aufzählungszeichen und keine zweite Nummer. Dass die
+   Nummerierung trotzdem richtig weiterläuft, rechnet das Skript
+   (data-ab-liste, data-ab-angebrochen).                                */
+#ab-print-root .ab-page-body li.ab-fortsetzung { list-style: none; }
+#ab-print-root .ab-page-body table {
+  width: 100%; border-collapse: collapse; font-size: 10.5pt; margin: 0 0 0.212cm 0;
+}
+#ab-print-root .ab-page-body th,
+#ab-print-root .ab-page-body td {
+  border: 0.5pt solid var(--ab-line); padding: 0.1cm 0.15cm; vertical-align: top;
+}
+#ab-print-root .ab-page-body th { font-weight: bold; text-align: center; }
+#ab-print-root .ab-page-body pre {
+  background: #eee;
+  border: 0.99pt solid var(--ab-line);
+  padding: 0.05cm 0.15cm;
+  font-family: "Liberation Mono", "Consolas", monospace;
+  font-size: 9pt;
+  white-space: pre-wrap;
+  margin: 0 0 0.212cm 0;
+}
+#ab-print-root .ab-page-body code {
+  font-family: "Liberation Mono", "Consolas", monospace; font-size: 9pt;
+}
+#ab-print-root .ab-page-body .ab-loesungsplatz {
+  display: block; min-height: 1.2cm;
+  border-bottom: 0.51pt solid var(--ab-line);
+  margin-bottom: 0.5cm; color: transparent;
+}
+/* Lösungsplatz als Karopapier. Die Höhe ist ein Vielfaches der
+   Kästchenkante (2 cm = vier Reihen), ohne Innenabstand, und das Muster
+   beginnt an der Außenkante (background-origin: border-box): So liegen die
+   erste und die letzte Linie unter dem Rahmen, das Karo schließt oben und
+   unten sauber ab. box-sizing ausdrücklich, weil die Rechnung davon abhängt.
+   Mehr Platz durch Wiederholen: Folgt ein Kasten direkt auf einen anderen,
+   rückt er um Abstand und Rahmen nach oben (-0,535 cm = 0,5 cm + 0,99 pt,
+   als fester Wert, damit Moodles SCSS-Compiler kein calc() mit gemischten
+   Einheiten sieht), verzichtet auf seinen oberen Rahmen und deckt mit
+   seinem weißen Grund den unteren Rahmen des vorigen ab; das Muster
+   verschiebt er um die 0,99 pt, damit der Abstand der Linien über die
+   Naht gleich bleibt. Ergebnis: eine durchgehende Fläche, deren Größe die
+   Lehrkraft ohne style-Attribut wählt – und das Skript darf zwischen zwei
+   Kästen umbrechen. print-color-adjust (Abschnitt 1) bringt das Muster
+   auch ohne „Hintergrundgrafiken" aufs Papier. */
+#ab-print-root .ab-page-body .ab-loesungsplatz-2 {
+  display: block; box-sizing: border-box; height: 2cm; padding: 0;
+  border: 0.99pt solid var(--ab-line);
+  margin-bottom: 0.5cm; color: transparent;
+  background-color: #fff;
+  background-image: var(--ab-karo);
+  background-size: 0.5cm 0.5cm;
+  background-origin: border-box;
+  background-position: 0 0;
+}
+#ab-print-root .ab-page-body .ab-loesungsplatz-2 + .ab-loesungsplatz-2 {
+  border-top: 0; margin-top: -0.535cm;
+  background-position: 0 0.99pt;
+}
+/* Zeitkasten oben rechts. Stand früher nur in @media print und wurde
+   deshalb beim Messen nicht berücksichtigt.                            */
+#ab-print-root .ab-page-body .ab-zeit {
+  float: right; width: 1.49cm; min-height: 2.12cm;
+  border: 0.06pt solid var(--ab-line);
+  padding: 0.05cm; margin: 0 0 0.3cm 0.3cm;
+  text-align: center; font-size: 8pt; line-height: 1.1;
+}
+#ab-print-root .ab-page-body .ab-zeit::before {
+  content: "\231B";                    /* Sanduhr */
+  display: block; font-size: 26pt; line-height: 1;
+}
+#ab-print-root .ab-page-body .ab-nicht-drucken { display: none; }
+#ab-print-root .ab-page-body .ab-nur-drucken { display: block !important; }
+/* Platzhalter, den das JS für Video, Audio und eingebettete Inhalte setzt */
+#ab-print-root .ab-page-body .ab-medien-hinweis { font-style: italic; color: #555; }
+
+/* ==========================================================================
+   End of the print preparation layout
+   ========================================================================== */

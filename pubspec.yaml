@@ -129,6 +129,10 @@ flutter:
     # (lib/moodle/lernsituation_pruefung.dart); der Skill ist ihre einzige Quelle.
     - skills/lernsituation/references/schucu-berufsschule.html
     - skills/lernsituation/references/schucu-bg.html
+    # Die Vorlagen der Druckaufbereitung (E44), erzeugt mit
+    # tool/print_preparation_build.dart aus assets/druckaufbereitung/quelle/.
+    - assets/druckaufbereitung/druckaufbereitung.js
+    - assets/druckaufbereitung/druckaufbereitung.css
 
   # To add assets to your application, add an assets section, like this:
   # assets:

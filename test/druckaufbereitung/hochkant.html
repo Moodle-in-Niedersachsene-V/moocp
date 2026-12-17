@@ -1,0 +1,1213 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title>Druckaufbereitung Test hochkant</title>
+<style>
+/* Vorschau-Rahmen (nur fuer diesen Test, NICHT Teil des Moodle-CSS) */
+body { background:#888; margin:0; }
+#page-wrapper { width:21cm; min-height:29.7cm; margin:1cm auto; padding:2cm; box-sizing:border-box; background:#fff; }
+</style>
+<style>
+:root {
+--ab-version: 1;
+--ab-logo: url("muster-logo.svg");
+--ab-line: #000;
+--ab-karo: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='50' height='50' viewBox='0 0 50 50'%3E%3Cpath d='M0 .7H50M.7 0V50' fill='none' stroke='%23c0c0c0' stroke-width='1.4'/%3E%3C/svg%3E");
+--ab-font-body: "Futura Bk BT", "Futura", "Century Gothic", "Questrial", "Trebuchet MS", sans-serif;
+--ab-font-head: "Futura Lt BT", "Futura", "Century Gothic", "Questrial", "Trebuchet MS", sans-serif;
+--ab-font-meta: "Liberation Sans", Arial, sans-serif;
+}
+@media print {
+@page {
+size: A4 portrait;
+margin: 1.4cm 2cm 2.6cm 2cm;
+}
+html, body {
+background: #fff !important;
+color: #000 !important;
+margin: 0 !important;
+padding: 0 !important;
+-webkit-print-color-adjust: exact;
+print-color-adjust: exact;
+}
+body.ab-printing > *:not(#ab-print-root) { display: none !important; }
+body.ab-printing #ab-print-root { display: block !important; }
+body:not(.ab-printing) :is(
+.navbar, nav.navbar, .fixed-top,
+.secondary-navigation, .drawer, .drawer-toggles, .drawercontent,
+#courseindex, #page-footer, .stickyfooter, .footer-popover,
+.activity-header, .activity-information, .completion-info,
+.activity-navigation, .toast-wrapper, #goto-top-link,
+.page-header-image, .action-menu, .moremenu, .usermenu,
+.editing_update, .commentscontainer, .modified,
+#user-notifications, .visually-hidden, .skiplinks,
+.ab-nicht-drucken) {
+display: none !important;
+}
+body:not(.ab-printing) :is(
+#page-wrapper, #page, #region-main-box, #region-main,
+#region-main > div, .box.generalbox, .no-overflow, .header-maxwidth) {
+display: block !important;
+width: auto !important;
+max-width: none !important;
+margin: 0 !important;
+padding: 0 !important;
+border: 0 !important;
+background: none !important;
+box-shadow: none !important;
+overflow: visible !important;
+position: static !important;
+}
+body:not(.ab-printing) #region-main img {
+max-width: 100% !important;
+height: auto !important;
+max-height: 22cm;
+page-break-inside: avoid;
+}
+body:not(.ab-printing) .ab-seitenumbruch { page-break-before: always; break-before: page; }
+body:not(.ab-printing) .ab-zusammenhalten { page-break-inside: avoid; break-inside: avoid; }
+}
+.ab-print-nav-action { display: flex; align-items: stretch; }
+.ab-print-nav-action > a { display: flex; align-items: center; cursor: pointer; }
+.ab-print-nav-action > a:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+.ab-dialog {
+position: fixed;
+top: 0; right: 0; bottom: 0; left: 0;
+z-index: 1200;
+display: flex;
+align-items: center;
+justify-content: center;
+background: rgba(0, 0, 0, 0.45);
+}
+.ab-dialog-kasten {
+box-sizing: border-box;
+width: 22rem;
+max-width: calc(100% - 2rem);
+padding: 1.25rem;
+border-radius: 0.3rem;
+background: #fff;
+color: #000;
+box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.35);
+font-family: var(--ab-font-meta);
+font-size: 1rem;
+text-align: left;
+}
+.ab-dialog-titel { margin: 0 0 0.35rem; font-weight: bold; font-size: 1.05rem; }
+.ab-dialog-hinweis { margin: 0 0 1rem; font-size: 0.875rem; }
+.ab-dialog-wahl { display: flex; }
+.ab-dialog-knopf {
+flex: 1 1 0;
+margin: 0;
+padding: 0.5rem 0.75rem;
+border: 1px solid #767676;
+border-radius: 0.25rem;
+background: #f2f2f2;
+color: #000;
+font: inherit;
+cursor: pointer;
+}
+.ab-dialog-knopf + .ab-dialog-knopf { margin-left: 0.5rem; }
+.ab-dialog-knopf-vorgabe { border: 2px solid #000; font-weight: bold; }
+.ab-dialog-knopf:hover { background: #e2e2e2; }
+.ab-dialog-knopf:focus-visible,
+.ab-dialog-abbruch:focus-visible { outline: 2px solid #000; outline-offset: 2px; }
+.ab-dialog-abbruch {
+display: block;
+margin: 0.9rem 0 0;
+padding: 0;
+border: 0;
+background: none;
+color: #000;
+font: inherit;
+font-size: 0.875rem;
+text-decoration: underline;
+cursor: pointer;
+}
+.ab-loesungsplatz, .ab-loesungsplatz-2 { display: none; }
+.mce-content-body .ab-loesungsplatz, .mce-content-body .ab-loesungsplatz-2 { display: block; }
+.ab-nur-drucken { display: none; }
+.mce-content-body .ab-nur-drucken { display: block !important; }
+.ab-quer { display: none; }
+.mce-content-body .ab-quer { display: block; }
+#ab-print-root { display: none; }
+#ab-print-root .ab-page {
+position: relative;
+box-sizing: border-box;
+width: 17cm;
+height: 25.6cm;
+padding-top: 0.6cm;
+overflow: hidden;
+background: #fff;
+color: #000;
+page-break-after: always;
+break-after: page;
+}
+#ab-print-root .ab-page:last-child {
+page-break-after: auto;
+break-after: auto;
+}
+#ab-print-root.ab-quer .ab-page {
+width: 25.6cm;
+height: 17cm;
+}
+#ab-print-root.ab-quer .ab-h-thema,
+#ab-print-root.ab-quer .ab-h-titel {
+max-width: 23.4cm;
+}
+#ab-print-root .ab-page-body .ab-quer { display: none; }
+#ab-print-root .ab-page-head {
+position: relative;
+min-height: 1.1cm;
+padding-bottom: 0.15cm;
+margin-bottom: 0.5cm;
+border-bottom: 0.51pt solid var(--ab-line);
+font-family: var(--ab-font-body);
+}
+#ab-print-root .ab-h-thema,
+#ab-print-root .ab-h-titel {
+max-width: 14.8cm;
+font-weight: bold;
+font-size: 11.5pt;
+line-height: 1.35;
+}
+#ab-print-root .ab-h-logo {
+position: absolute;
+top: -0.6cm; right: 0;
+width: 1.68cm; height: 1.67cm;
+background: var(--ab-logo) no-repeat center / contain;
+}
+#ab-print-root .ab-page-foot {
+position: absolute;
+left: 0; right: 0; bottom: 0;
+display: flex;
+align-items: baseline;
+padding-top: 0.12cm;
+border-top: 0.51pt solid var(--ab-line);
+font-family: var(--ab-font-meta);
+font-size: 8pt;
+line-height: 1.2;
+}
+#ab-print-root .ab-f-left { flex: 0 0 30%; text-align: left; }
+#ab-print-root .ab-f-center { flex: 1 1 40%; text-align: center; }
+#ab-print-root .ab-f-right { flex: 0 0 30%; text-align: right; }
+#ab-print-root .ab-page-body {
+font-family: var(--ab-font-body);
+font-size: 11.5pt;
+line-height: 1.35;
+color: #000;
+}
+#ab-print-root .ab-page-body h1 {
+font-family: var(--ab-font-head);
+font-size: 14pt; font-weight: bold;
+margin: 0.5cm 0 0.3cm 0; padding: 0 0 0.05cm 0;
+border-bottom: 0.06pt solid var(--ab-line);
+}
+#ab-print-root .ab-page-body h2 {
+font-family: var(--ab-font-head);
+font-size: 13pt; font-weight: bold;
+margin: 0.21cm 0; padding: 0; border: 0;
+}
+#ab-print-root .ab-page-body h3,
+#ab-print-root .ab-page-body h4,
+#ab-print-root .ab-page-body h5 {
+font-family: var(--ab-font-head);
+font-size: 11pt; font-weight: bold;
+margin: 0.21cm 0; padding: 0; border: 0;
+}
+#ab-print-root .ab-page-body p { margin: 0 0 0.212cm 0; text-align: left; hyphens: auto; }
+#ab-print-root .ab-page-body ul,
+#ab-print-root .ab-page-body ol { margin: 0 0 0.212cm 0.8cm; padding: 0; }
+#ab-print-root .ab-page-body li { margin-bottom: 0.05cm; }
+#ab-print-root .ab-page-body img {
+max-width: 100%;
+height: auto;
+max-height: var(--ab-bildhoehe, 22cm);
+}
+#ab-print-root .ab-page-body svg {
+max-width: 100%;
+width: auto;
+height: auto;
+max-height: var(--ab-bildhoehe, 22cm);
+}
+#ab-print-root .ab-page-body a { color: #000; text-decoration: underline; }
+#ab-print-root .ab-page-body li.ab-fortsetzung { list-style: none; }
+#ab-print-root .ab-page-body table {
+width: 100%; border-collapse: collapse; font-size: 10.5pt; margin: 0 0 0.212cm 0;
+}
+#ab-print-root .ab-page-body th,
+#ab-print-root .ab-page-body td {
+border: 0.5pt solid var(--ab-line); padding: 0.1cm 0.15cm; vertical-align: top;
+}
+#ab-print-root .ab-page-body th { font-weight: bold; text-align: center; }
+#ab-print-root .ab-page-body pre {
+background: #eee;
+border: 0.99pt solid var(--ab-line);
+padding: 0.05cm 0.15cm;
+font-family: "Liberation Mono", "Consolas", monospace;
+font-size: 9pt;
+white-space: pre-wrap;
+margin: 0 0 0.212cm 0;
+}
+#ab-print-root .ab-page-body code {
+font-family: "Liberation Mono", "Consolas", monospace; font-size: 9pt;
+}
+#ab-print-root .ab-page-body .ab-loesungsplatz {
+display: block; min-height: 1.2cm;
+border-bottom: 0.51pt solid var(--ab-line);
+margin-bottom: 0.5cm; color: transparent;
+}
+#ab-print-root .ab-page-body .ab-loesungsplatz-2 {
+display: block; box-sizing: border-box; height: 2cm; padding: 0;
+border: 0.99pt solid var(--ab-line);
+margin-bottom: 0.5cm; color: transparent;
+background-color: #fff;
+background-image: var(--ab-karo);
+background-size: 0.5cm 0.5cm;
+background-origin: border-box;
+background-position: 0 0;
+}
+#ab-print-root .ab-page-body .ab-loesungsplatz-2 + .ab-loesungsplatz-2 {
+border-top: 0; margin-top: -0.535cm;
+background-position: 0 0.99pt;
+}
+#ab-print-root .ab-page-body .ab-zeit {
+float: right; width: 1.49cm; min-height: 2.12cm;
+border: 0.06pt solid var(--ab-line);
+padding: 0.05cm; margin: 0 0 0.3cm 0.3cm;
+text-align: center; font-size: 8pt; line-height: 1.1;
+}
+#ab-print-root .ab-page-body .ab-zeit::before {
+content: "\231B";
+display: block; font-size: 26pt; line-height: 1;
+}
+#ab-print-root .ab-page-body .ab-nicht-drucken { display: none; }
+#ab-print-root .ab-page-body .ab-nur-drucken { display: block !important; }
+#ab-print-root .ab-page-body .ab-medien-hinweis { font-style: italic; color: #555; }
+</style>
+</head>
+<body>
+<!-- AB-RUMPF -->
+<!-- Struktur exakt wie Moodle 4.x / Boost -->
+<div id="page-wrapper" class="d-print-block">
+  <div id="page" class="drawers drag-container">
+      <nav class="navbar fixed-top bg-body navbar-expand"><div class="container-fluid"><a class="navbar-brand">Moodle</a><div id="usernavigation" class="navbar-nav ms-auto h-100"><div class="popover-region"><a class="nav-link icon-no-margin" href="#">[Glocke]</a></div></div></div></nav>
+    <div id="topofscroll" class="main-inner">
+      <div class="drawer-toggles d-flex"><div class="drawer-toggler">Menü</div></div>
+      <header id="page-header" class="header-maxwidth d-print-none">
+        <div class="w-100">
+          <nav aria-label="Navigationsleiste">
+            <ol class="breadcrumb">
+              <li class="breadcrumb-item"><a href="#">Startseite</a></li>
+              <li class="breadcrumb-item"><a href="/course/view.php?id=12">Kurs Netzwerktechnik</a></li>
+              <li class="breadcrumb-item"><a href="/course/section.php?id=3">Projektaufgabe mit Adressplanung</a></li>
+              <li class="breadcrumb-item">Das Einmaleins der Maßeinheiten</li>
+            </ol>
+          </nav>
+          <div class="page-context-header d-flex flex-wrap align-items-center mb-2">
+            <div class="page-header-image"><div class="content activityiconcontainer">ICON</div></div>
+            <div class="page-header-headings"><h1 class="h2 mb-0">Das Einmaleins der Maßeinheiten</h1></div>
+          </div>
+        </div>
+      </header>
+      <div class="secondary-navigation d-print-none"><nav class="moremenu">Kurs | Einstellungen | Mehr: <a class="dropdown-item" href="/mod/book/tool/print/index.php?id=1">Buch drucken</a> | <a class="dropdown-item" href="/mod/book/tool/print/index.php?id=1&amp;chapterid=2">Kapitel drucken</a> (Testfall: wird vom Snippet abgefangen, Attrappe kommt vom Testserver)</nav></div>
+      <div id="page-content" class="pb-3 d-print-block">
+        <div id="region-main-box">
+          <div id="region-main">
+            <span id="user-notifications" class="notifications"></span>
+            <div class="activity-header"><span class="visually-hidden">Abschlussbedingungen</span></div>
+            <div>
+              <div class="container-fluid tertiary-navigation"><div class="navitem"><select><option>Seitenauswahl</option></select></div><a class="btn btn-secondary" href="#">Drucken</a></div>
+              <div class="wiki_headingtitle"><h3>Kurzreferenz (Wiki-Seitentitel)</h3></div>
+              <div class="box py-3 generalbox center clearfix">
+                <div class="no-overflow">
+                  <h1>Maßeinheiten</h1>
+                  <p>Maßeinheiten werden z.B. angegeben, wenn Sie ein Getränk im Supermarkt kaufen. Hierbei wird der Preis oft verglichen, je nachdem, wie groß die Packung ist (groß = günstiger je Einheit).</p>
+                  <p>Maßeinheiten werden von "Herstellern" angegeben, also mit "1000" als Umrechnungsfaktor und auch korrekt so geschrieben, z.B. sind mit 1,5 l tatsächlich 1500 ml gemeint.</p>
+                  <h2>Was ist ein Liter?</h2>
+                  <p>Ein Liter ist eine Raumeinheit und beschreibt das Fassungsvermögen eines Behälters. Stellen Sie sich als Beispiel eine Wasserflasche vor. Die Flasche besteht aus einem festen Gefäß, das eine bestimmte Menge Wasser aufnehmen kann.</p>
+                  <p>Damit man nicht immer jeden Milliliter einzeln zählen muss, hat man 1000 Milliliter zu einem Liter zusammengefasst:</p>
+                  <p><strong>1 Liter = 1000 Milliliter.</strong></p>
+                  <h3>Hier einige Beispiele für Packungsgrößen:</h3>
+                  <table>
+                    <thead><tr><th></th><th>Inhalt</th><th>Preis</th></tr></thead>
+                    <tbody>
+                      <tr><td>Flasche klein</td><td>0,5 l (= 500 ml)</td><td>0,80 EUR</td></tr>
+                      <tr><td>Flasche groß</td><td>1,5 l (= 1500 ml)</td><td>1,20 EUR</td></tr>
+                      <tr><td>Kasten</td><td>12 l (= 12000 ml)</td><td>9,60 EUR</td></tr>
+                    </tbody>
+                  </table>
+                  <p>Absatz 1 : Dieser Text fuellt die Seite schrittweise auf, damit die Ueberschrift knapp vor dem Seitenende landet und der folgende Block nicht mehr passt.</p><p>Absatz 2 : Dieser Text fuellt die Seite schrittweise auf, damit die Ueberschrift knapp vor dem Seitenende landet und der folgende Block nicht mehr passt.</p><p>Absatz 3 : Dieser Text fuellt die Seite schrittweise auf, damit die Ueberschrift knapp vor dem Seitenende landet und der folgende Block nicht mehr passt.</p><p>Absatz 4 : Dieser Text fuellt die Seite schrittweise auf, damit die Ueberschrift knapp vor dem Seitenende landet und der folgende Block nicht mehr passt.</p><p>Absatz 5 : Dieser Text fuellt die Seite schrittweise auf, damit die Ueberschrift knapp vor dem Seitenende landet und der folgende Block nicht mehr passt.</p><p>Absatz 6 : Dieser Text fuellt die Seite schrittweise auf, damit die Ueberschrift knapp vor dem Seitenende landet und der folgende Block nicht mehr passt.</p><p>Absatz 7 : Dieser Text fuellt die Seite schrittweise auf, damit die Ueberschrift knapp vor dem Seitenende landet und der folgende Block nicht mehr passt.</p><p>Absatz 8 : Dieser Text fuellt die Seite schrittweise auf, damit die Ueberschrift knapp vor dem Seitenende landet und der folgende Block nicht mehr passt.</p><p>Absatz 9 : Dieser Text fuellt die Seite schrittweise auf, damit die Ueberschrift knapp vor dem Seitenende landet und der folgende Block nicht mehr passt.</p><p>Absatz 10 : Dieser Text fuellt die Seite schrittweise auf, damit die Ueberschrift knapp vor dem Seitenende landet und der folgende Block nicht mehr passt.</p><p>Absatz 11 : Dieser Text fuellt die Seite schrittweise auf, damit die Ueberschrift knapp vor dem Seitenende landet und der folgende Block nicht mehr passt.</p><p>Absatz 12 : Dieser Text fuellt die Seite schrittweise auf, damit die Ueberschrift knapp vor dem Seitenende landet und der folgende Block nicht mehr passt.</p><p>Absatz 13 : Dieser Text fuellt die Seite schrittweise auf, damit die Ueberschrift knapp vor dem Seitenende landet und der folgende Block nicht mehr passt.</p><h4>Zur Umsetzung</h4><p>Der zugehoerige Text zur Ueberschrift. Der zugehoerige Text zur Ueberschrift. Der zugehoerige Text zur Ueberschrift. Der zugehoerige Text zur Ueberschrift. Der zugehoerige Text zur Ueberschrift. Der zugehoerige Text zur Ueberschrift. Der zugehoerige Text zur Ueberschrift. Der zugehoerige Text zur Ueberschrift. Der zugehoerige Text zur Ueberschrift. Der zugehoerige Text zur Ueberschrift. Der zugehoerige Text zur Ueberschrift. Der zugehoerige Text zur Ueberschrift. Der zugehoerige Text zur Ueberschrift. Der zugehoerige Text zur Ueberschrift. Der zugehoerige Text zur Ueberschrift. Der zugehoerige Text zur Ueberschrift. Der zugehoerige Text zur Ueberschrift. Der zugehoerige Text zur Ueberschrift. Der zugehoerige Text zur Ueberschrift. Der zugehoerige Text zur Ueberschrift. Der zugehoerige Text zur Ueberschrift. Der zugehoerige Text zur Ueberschrift. Der zugehoerige Text zur Ueberschrift. Der zugehoerige Text zur Ueberschrift. Der zugehoerige Text zur Ueberschrift. Der zugehoerige Text zur Ueberschrift. Der zugehoerige Text zur Ueberschrift. Der zugehoerige Text zur Ueberschrift. Der zugehoerige Text zur Ueberschrift. Der zugehoerige Text zur Ueberschrift. </p><h3>1. Aufbau des Netzwerks</h3><p>Beachten Sie folgende Hinweise:</p><ul><li>Listenpunkt 1 : Verwenden Sie drei Rechner und weisen Sie den Schnittstellen passende Adressen zu.</li><li>Listenpunkt 2 : Verwenden Sie drei Rechner und weisen Sie den Schnittstellen passende Adressen zu.</li><li>Listenpunkt 3 : Verwenden Sie drei Rechner und weisen Sie den Schnittstellen passende Adressen zu.</li><li>Listenpunkt 4 : Verwenden Sie drei Rechner und weisen Sie den Schnittstellen passende Adressen zu.</li><li>Listenpunkt 5 : Verwenden Sie drei Rechner und weisen Sie den Schnittstellen passende Adressen zu.</li><li>Listenpunkt 6 : Verwenden Sie drei Rechner und weisen Sie den Schnittstellen passende Adressen zu.</li><li>Listenpunkt 7 : Verwenden Sie drei Rechner und weisen Sie den Schnittstellen passende Adressen zu.</li><li>Listenpunkt 8 : Verwenden Sie drei Rechner und weisen Sie den Schnittstellen passende Adressen zu.</li><li>Listenpunkt 9 : Verwenden Sie drei Rechner und weisen Sie den Schnittstellen passende Adressen zu.</li><li>Listenpunkt 10 : Verwenden Sie drei Rechner und weisen Sie den Schnittstellen passende Adressen zu.</li><li>Listenpunkt 11 : Verwenden Sie drei Rechner und weisen Sie den Schnittstellen passende Adressen zu.</li><li>Listenpunkt 12 : Verwenden Sie drei Rechner und weisen Sie den Schnittstellen passende Adressen zu.</li><li>Listenpunkt 13 : Verwenden Sie drei Rechner und weisen Sie den Schnittstellen passende Adressen zu.</li><li>Listenpunkt 14 : Verwenden Sie drei Rechner und weisen Sie den Schnittstellen passende Adressen zu.</li><li>Listenpunkt 15 : Verwenden Sie drei Rechner und weisen Sie den Schnittstellen passende Adressen zu.</li><li>Listenpunkt 16 : Verwenden Sie drei Rechner und weisen Sie den Schnittstellen passende Adressen zu.</li><li>Listenpunkt 17 : Verwenden Sie drei Rechner und weisen Sie den Schnittstellen passende Adressen zu.</li><li>Listenpunkt 18 : Verwenden Sie drei Rechner und weisen Sie den Schnittstellen passende Adressen zu.</li></ul><h2>Kurzreferenz der Befehle</h2><table><thead><tr><th>Befehl</th><th>Bedeutung</th></tr></thead><tbody><tr><td>Befehl Nummer 1</td><td>Beschreibung der Bedeutung dieses Befehls in der Praxis</td></tr><tr><td>Befehl Nummer 2</td><td>Beschreibung der Bedeutung dieses Befehls in der Praxis</td></tr><tr><td>Befehl Nummer 3</td><td>Beschreibung der Bedeutung dieses Befehls in der Praxis</td></tr><tr><td>Befehl Nummer 4</td><td>Beschreibung der Bedeutung dieses Befehls in der Praxis</td></tr><tr><td>Befehl Nummer 5</td><td>Beschreibung der Bedeutung dieses Befehls in der Praxis</td></tr><tr><td>Befehl Nummer 6</td><td>Beschreibung der Bedeutung dieses Befehls in der Praxis</td></tr><tr><td>Befehl Nummer 7</td><td>Beschreibung der Bedeutung dieses Befehls in der Praxis</td></tr><tr><td>Befehl Nummer 8</td><td>Beschreibung der Bedeutung dieses Befehls in der Praxis</td></tr><tr><td>Befehl Nummer 9</td><td>Beschreibung der Bedeutung dieses Befehls in der Praxis</td></tr><tr><td>Befehl Nummer 10</td><td>Beschreibung der Bedeutung dieses Befehls in der Praxis</td></tr><tr><td>Befehl Nummer 11</td><td>Beschreibung der Bedeutung dieses Befehls in der Praxis</td></tr><tr><td>Befehl Nummer 12</td><td>Beschreibung der Bedeutung dieses Befehls in der Praxis</td></tr><tr><td>Befehl Nummer 13</td><td>Beschreibung der Bedeutung dieses Befehls in der Praxis</td></tr><tr><td>Befehl Nummer 14</td><td>Beschreibung der Bedeutung dieses Befehls in der Praxis</td></tr><tr><td>Befehl Nummer 15</td><td>Beschreibung der Bedeutung dieses Befehls in der Praxis</td></tr><tr><td>Befehl Nummer 16</td><td>Beschreibung der Bedeutung dieses Befehls in der Praxis</td></tr><tr><td>Befehl Nummer 17</td><td>Beschreibung der Bedeutung dieses Befehls in der Praxis</td></tr><tr><td>Befehl Nummer 18</td><td>Beschreibung der Bedeutung dieses Befehls in der Praxis</td></tr><tr><td>Befehl Nummer 19</td><td>Beschreibung der Bedeutung dieses Befehls in der Praxis</td></tr><tr><td>Befehl Nummer 20</td><td>Beschreibung der Bedeutung dieses Befehls in der Praxis</td></tr><tr><td>Befehl Nummer 21</td><td>Beschreibung der Bedeutung dieses Befehls in der Praxis</td></tr><tr><td>Befehl Nummer 22</td><td>Beschreibung der Bedeutung dieses Befehls in der Praxis</td></tr><tr><td>Befehl Nummer 23</td><td>Beschreibung der Bedeutung dieses Befehls in der Praxis</td></tr><tr><td>Befehl Nummer 24</td><td>Beschreibung der Bedeutung dieses Befehls in der Praxis</td></tr><tr><td>Befehl Nummer 25</td><td>Beschreibung der Bedeutung dieses Befehls in der Praxis</td></tr><tr><td>Befehl Nummer 26</td><td>Beschreibung der Bedeutung dieses Befehls in der Praxis</td></tr><tr><td>Befehl Nummer 27</td><td>Beschreibung der Bedeutung dieses Befehls in der Praxis</td></tr><tr><td>Befehl Nummer 28</td><td>Beschreibung der Bedeutung dieses Befehls in der Praxis</td></tr><tr><td>Befehl Nummer 29</td><td>Beschreibung der Bedeutung dieses Befehls in der Praxis</td></tr><tr><td>Befehl Nummer 30</td><td>Beschreibung der Bedeutung dieses Befehls in der Praxis</td></tr></tbody></table><ol><li><p>Aufgabe 1 : Rechnen Sie die Maßeinheit um und notieren Sie den Rechenweg.</p><div class="ab-loesungsplatz">&nbsp;</div></li><li><p>Aufgabe 2 : Rechnen Sie die Maßeinheit um und notieren Sie den Rechenweg.</p><div class="ab-loesungsplatz">&nbsp;</div></li><li><p>Aufgabe 3 : Rechnen Sie die Maßeinheit um und notieren Sie den Rechenweg.</p><div class="ab-loesungsplatz">&nbsp;</div></li><li><p>Aufgabe 4 : Rechnen Sie die Maßeinheit um und notieren Sie den Rechenweg.</p><div class="ab-loesungsplatz">&nbsp;</div></li><li><p>Aufgabe 5 : Rechnen Sie die Maßeinheit um und notieren Sie den Rechenweg.</p><div class="ab-loesungsplatz">&nbsp;</div></li><li><p>Aufgabe 6 : Rechnen Sie die Maßeinheit um und notieren Sie den Rechenweg.</p><div class="ab-loesungsplatz">&nbsp;</div></li><li><p>Aufgabe 7 : Rechnen Sie die Maßeinheit um und notieren Sie den Rechenweg.</p><div class="ab-loesungsplatz">&nbsp;</div></li><li><p>Aufgabe 8 : Rechnen Sie die Maßeinheit um und notieren Sie den Rechenweg.</p><div class="ab-loesungsplatz">&nbsp;</div></li><li><p>Aufgabe 9 : Rechnen Sie die Maßeinheit um und notieren Sie den Rechenweg.</p><div class="ab-loesungsplatz">&nbsp;</div></li><li><p>Aufgabe 10 : Rechnen Sie die Maßeinheit um und notieren Sie den Rechenweg.</p><div class="ab-loesungsplatz">&nbsp;</div></li><li><p>Aufgabe 11 : Rechnen Sie die Maßeinheit um und notieren Sie den Rechenweg.</p><div class="ab-loesungsplatz">&nbsp;</div></li><li><p>Aufgabe 12 : Rechnen Sie die Maßeinheit um und notieren Sie den Rechenweg.</p><div class="ab-loesungsplatz">&nbsp;</div></li><li><p>Aufgabe 13 : Rechnen Sie die Maßeinheit um und notieren Sie den Rechenweg.</p><div class="ab-loesungsplatz">&nbsp;</div></li><li><p>Aufgabe 14 : Rechnen Sie die Maßeinheit um und notieren Sie den Rechenweg.</p><div class="ab-loesungsplatz">&nbsp;</div></li></ol><h2>Aufgabe 1</h2>
+                  <p>Rechnen Sie 1500 ml in Liter um. Notieren Sie Ihren Rechenweg.</p>
+                  <div class="ab-loesungsplatz">1500 : 1000 = 1,5 l</div>
+                  <div class="ab-loesungsplatz">&nbsp;</div>
+                  <h2>Aufgabe 2</h2>
+                  <p>Notieren Sie den Unterschied zwischen Liter und Milliliter.</p>
+                  <div class="ab-loesungsplatz-2">Ein Liter besteht aus 1000 Milliliter.</div>
+                  <pre>1 l  = 1000 ml
+1 kl = 1000 l</pre>
+                  <h3>Grundriss (Testfall: Bild hoeher als eine Seite)</h3>
+                  <p>Das Bild ist 700 x 1000 Pixel gross und damit hoeher als der Satzspiegel. Es muss vollstaendig auf ein eigenes Blatt wandern - der untere Rand darf nicht fehlen.</p>
+                  <p><img class="img-fluid" alt="Grundriss (Testbild)" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI3MDAiIGhlaWdodD0iMTAwMCIgdmlld0JveD0iMCAwIDcwMCAxMDAwIj4KPHJlY3QgeD0iMiIgeT0iMiIgd2lkdGg9IjY5NiIgaGVpZ2h0PSI5OTYiIGZpbGw9IiNmZmZmZmYiIHN0cm9rZT0iIzAwMDAwMCIgc3Ryb2tlLXdpZHRoPSIzIi8+Cjx0ZXh0IHg9IjM1MCIgeT0iNzAiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZvbnQtZmFtaWx5PSJzYW5zLXNlcmlmIiBmb250LXNpemU9IjM2Ij5PQkVSRVIgUkFORDwvdGV4dD4KPHJlY3QgeD0iNjAiIHk9IjEyMCIgd2lkdGg9IjI2MCIgaGVpZ2h0PSIyMDAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzAwMDAwMCIgc3Ryb2tlLXdpZHRoPSIyIi8+Cjx0ZXh0IHg9IjE5MCIgeT0iMjMwIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBmb250LWZhbWlseT0ic2Fucy1zZXJpZiIgZm9udC1zaXplPSIyMiI+UmF1bSAxPC90ZXh0Pgo8cmVjdCB4PSIzODAiIHk9IjEyMCIgd2lkdGg9IjI2MCIgaGVpZ2h0PSIyMDAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzAwMDAwMCIgc3Ryb2tlLXdpZHRoPSIyIi8+Cjx0ZXh0IHg9IjUxMCIgeT0iMjMwIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBmb250LWZhbWlseT0ic2Fucy1zZXJpZiIgZm9udC1zaXplPSIyMiI+UmF1bSAyPC90ZXh0Pgo8cmVjdCB4PSI2MCIgeT0iMzgwIiB3aWR0aD0iNTgwIiBoZWlnaHQ9IjI0MCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwMDAwIiBzdHJva2Utd2lkdGg9IjIiLz4KPHRleHQgeD0iMzUwIiB5PSI1MTAiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZvbnQtZmFtaWx5PSJzYW5zLXNlcmlmIiBmb250LXNpemU9IjIyIj5GbHVyPC90ZXh0Pgo8cmVjdCB4PSI2MCIgeT0iNjgwIiB3aWR0aD0iMjYwIiBoZWlnaHQ9IjIwMCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwMDAwIiBzdHJva2Utd2lkdGg9IjIiLz4KPHRleHQgeD0iMTkwIiB5PSI3OTAiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZvbnQtZmFtaWx5PSJzYW5zLXNlcmlmIiBmb250LXNpemU9IjIyIj5SYXVtIDM8L3RleHQ+CjxyZWN0IHg9IjM4MCIgeT0iNjgwIiB3aWR0aD0iMjYwIiBoZWlnaHQ9IjIwMCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwMDAwIiBzdHJva2Utd2lkdGg9IjIiLz4KPHRleHQgeD0iNTEwIiB5PSI3OTAiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZvbnQtZmFtaWx5PSJzYW5zLXNlcmlmIiBmb250LXNpemU9IjIyIj5UZWNobmlrPC90ZXh0Pgo8dGV4dCB4PSIzNTAiIHk9Ijk1MCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iMzAiPlVOVEVSRVIgUkFORCAtIG11c3Mgc2ljaHRiYXIgc2VpbjwvdGV4dD4KPC9zdmc+"></p>
+                  <p>Nach dem Bild geht der Text weiter.</p>
+                  <p style="min-height:19.4cm">Fueller (Testfall: Ueberschriftenzeile mit Zeitangabe). Dieser Absatz ist per min-height so hoch, dass die folgende Ueberschriftenzeile gerade noch auf das Blatt passt, die Liste danach aber nicht mehr. Erwartung: Die Zeile "Aufgabe 3" wandert mit der Liste auf das naechste Blatt, statt allein unten stehen zu bleiben.</p>
+                  <div class="d-flex justify-content-between align-items-center"><h3 class="my-0">Aufgabe 3: Schuetztypen und Kenngroessen</h3><div class="c4l-inline-group" style="padding:6px 0"><div class="c4lv-estimatedtime"><span>20</span> Minuten</div></div></div>
+                  <ol><li>Erklaeren Sie die grundsaetzlichen Unterschiede zwischen Leistungs- und Hilfsschuetz.</li><li>Nennen Sie drei Kenngroessen eines Schuetzes.</li><li>Ordnen Sie die Kenngroessen den Angaben auf dem Typenschild zu.</li></ol>
+                  <p>Antwortfeld (Testfall: textlose Bloecke auf oberster Ebene). Erwartung: Die leere Tabelle, die Linie und das Eingabefeld darunter erscheinen im Ausdruck, obwohl sie keinen Text enthalten und keine Huelle um sich haben.</p>
+                  <table id="ab-test-antwortfeld" class="table table-bordered" style="width:100%"><tbody><tr><td style="height:2cm"></td><td></td></tr><tr><td style="height:2cm"></td><td></td></tr></tbody></table>
+                  <hr id="ab-test-linie">
+                  <input id="ab-test-eingabe" type="text" style="width:100%">
+                  <h3>Aufgabe 4: Karo (Testfall: Loesungsplatz als Karopapier)</h3>
+                  <p>Ein Kasten. Erwartung: 2 cm hoch, vier Reihen 0,5-cm-Kaestchen in hellem Grau, dunkler Rahmen, das Karo schliesst oben und unten am Rahmen.</p>
+                  <div id="ab-test-karo-1" class="ab-loesungsplatz-2">&nbsp;</div>
+                  <p>Drei Kaesten hintereinander. Erwartung: eine durchgehende Flaeche von 6 cm, ohne Rahmen oder Luecke an den Naehten, gleichmaessige Kaestchen.</p>
+                  <div class="ab-loesungsplatz-2">&nbsp;</div><div class="ab-loesungsplatz-2">&nbsp;</div><div class="ab-loesungsplatz-2">&nbsp;</div>
+                  <p>Zwoelf Kaesten (24 cm). Erwartung: Die Flaeche bricht zwischen zwei Kaesten auf die naechste Seite um, nichts laeuft ueber die Fusszeile.</p>
+                  <div class="ab-loesungsplatz-2">&nbsp;</div><div class="ab-loesungsplatz-2">&nbsp;</div><div class="ab-loesungsplatz-2">&nbsp;</div><div class="ab-loesungsplatz-2">&nbsp;</div><div class="ab-loesungsplatz-2">&nbsp;</div><div class="ab-loesungsplatz-2">&nbsp;</div><div class="ab-loesungsplatz-2">&nbsp;</div><div class="ab-loesungsplatz-2">&nbsp;</div><div class="ab-loesungsplatz-2">&nbsp;</div><div class="ab-loesungsplatz-2">&nbsp;</div><div class="ab-loesungsplatz-2">&nbsp;</div><div class="ab-loesungsplatz-2">&nbsp;</div>
+                  <p>Nach der Flaeche geht der Text weiter.</p>
+                  <h3>Aufgabe 5: Element mit Papierfassung (Testfall: ab-nicht-drucken und ab-nur-drucken)</h3>
+                  <p>Am Bildschirm steht hier nur der Rahmen. Erwartung im Druck: kein Rahmen und kein Hinweis &bdquo;nur online&ldquo;, stattdessen ein Satz, eine Zeichnung und ein Karofeld von 4 cm.</p>
+                  <iframe sandbox="allow-scripts" srcdoc="&lt;p&gt;Interaktives Element&lt;/p&gt;" title="Testelement" class="w-100 border-0 ab-nicht-drucken" height="120"></iframe>
+                  <div class="ab-nur-drucken d-none d-print-block">
+                    <p id="ab-test-nur-drucken">Papierfassung: Dieser Satz steht nur im Druck.</p>
+                    <p><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 120" width="480" height="120"><rect x="1" y="1" width="478" height="118" fill="#fff" stroke="#1f2933" stroke-width="2"/><text x="240" y="65" text-anchor="middle" font-family="sans-serif" font-size="15">Zeichnung der Papierfassung</text></svg></p>
+                    <div class="ab-loesungsplatz-2">&nbsp;</div><div class="ab-loesungsplatz-2">&nbsp;</div>
+                  </div>
+                  <p>Nach der Papierfassung geht der Text weiter.</p>
+                </div>
+              </div>
+              <div class="modified">Zuletzt geändert: Montag, 1. Januar 2024, 08:00</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <footer id="page-footer" class="footer-popover">Moodle-Fußzeile</footer>
+  </div>
+</div>
+<!-- /AB-RUMPF -->
+<script>
+(function () {
+"use strict";
+var AB_VERSION = 1;
+var SCHULE = "Muster-Schule Gro\u00DFstadt \u2013 Au\u00DFenstelle";
+var THEMA_MIT_ABSCHNITT = true;
+var AUSRICHTUNG_FRAGEN = true;
+var CM = 96 / 2.54;
+var PUFFER = 0.2 * CM;
+function heute() {
+var d = new Date();
+return ("0" + d.getDate()).slice(-2) + "." +
+("0" + (d.getMonth() + 1)).slice(-2) + "." +
+d.getFullYear();
+}
+function verdichten(s) { return s.toLowerCase().replace(/[^0-9a-z]/g, ""); }
+function thema(kurs, abschnitt) {
+if (!abschnitt) return kurs;
+if (!kurs) return abschnitt;
+if (!THEMA_MIT_ABSCHNITT) return kurs;
+var k = verdichten(kurs), a = verdichten(abschnitt);
+if (k.indexOf(a) > -1 || a.indexOf(k) > -1) {
+return kurs.length >= abschnitt.length ? kurs : abschnitt;
+}
+return kurs + " \u2013 " + abschnitt;
+}
+function kopfdaten() {
+var crumbs = document.querySelectorAll("#page-header .breadcrumb-item");
+var kurs = "", abschnitt = "";
+Array.prototype.forEach.call(crumbs, function (li) {
+var a = li.querySelector("a");
+var h = a ? (a.getAttribute("href") || "") : "";
+if (h.indexOf("/course/view.php") > -1) kurs = li.textContent.trim();
+if (h.indexOf("/course/section.php") > -1) abschnitt = li.textContent.trim();
+});
+if (!kurs && crumbs.length > 1) kurs = crumbs[1].textContent.trim();
+var h1 = document.querySelector("#page-header h1");
+return {
+thema: thema(kurs, abschnitt),
+titel: h1 ? h1.textContent.trim() : document.title
+};
+}
+function inhaltsKerne() {
+var alle = document.querySelectorAll("#region-main .no-overflow");
+var kerne = [];
+for (var i = 0; i < alle.length; i++) {
+var el = alle[i];
+if (el.parentNode && el.parentNode.closest &&
+el.parentNode.closest(".no-overflow")) continue;
+if (el.closest && el.closest(".d-print-none, .ab-nicht-drucken")) continue;
+kerne.push(el);
+}
+return kerne;
+}
+function inhaltsKern() {
+return inhaltsKerne()[0] || null;
+}
+function ueberschriftZu(kern) {
+var knoten = kern, tiefe = 0;
+while (knoten && tiefe < 3) {
+var vor = knoten.previousElementSibling;
+while (vor) {
+if (/^H[1-4]$/.test(vor.tagName)) return vor;
+if (!vor.querySelector("nav, .tertiary-navigation, .urlselect, form, select")) {
+var h = vor.querySelector("h1, h2, h3, h4");
+if (h) return h;
+}
+vor = vor.previousElementSibling;
+}
+knoten = knoten.parentNode;
+tiefe++;
+}
+return null;
+}
+function inhaltsBloecke() {
+var kerne = inhaltsKerne();
+if (!kerne.length) {
+var m = document.querySelector("#region-main");
+return m ? Array.prototype.slice.call(m.children) : [];
+}
+var bloecke = [];
+for (var i = 0; i < kerne.length; i++) {
+var titel = ueberschriftZu(kerne[i]);
+for (var j = 0; titel && j < i; j++) {
+if (kerne[j].contains(titel)) titel = null;
+}
+if (titel && bloecke.indexOf(titel) === -1) bloecke.push(titel);
+bloecke = bloecke.concat(Array.prototype.slice.call(kerne[i].children));
+}
+return bloecke;
+}
+var MEDIEN = ".mediaplugin, video, audio, iframe, object, embed";
+function medienHinweis(el) {
+var p = document.createElement("p");
+p.className = "ab-medien-hinweis";
+var avOderEmbed = /^(VIDEO|AUDIO)$/.test(el.tagName) ||
+(el.classList && el.classList.contains("mediaplugin"));
+p.textContent = avOderEmbed
+? "[Video/Audio \u2013 nur online verf\u00FCgbar]"
+: "[Eingebetteter Inhalt \u2013 nur online verf\u00FCgbar]";
+return p;
+}
+function saeubern(el) {
+if (el.matches && el.matches(".d-print-none, .ab-nicht-drucken")) {
+return document.createElement("div");
+}
+if (el.matches && el.matches(MEDIEN)) return medienHinweis(el);
+var weg = el.querySelectorAll(
+".d-print-none, .ab-nicht-drucken, script, style," +
+".activity-information, .completion-info, .tertiary-navigation," +
+"#mod_book-chaptersnavigation, .activity-navigation, .modified," +
+".action-menu, .editing_update, .commentscontainer");
+for (var i = weg.length - 1; i >= 0; i--) {
+if (weg[i].parentNode) weg[i].parentNode.removeChild(weg[i]);
+}
+var medien = el.querySelectorAll(MEDIEN);
+for (var j = medien.length - 1; j >= 0; j--) {
+if (medien[j].parentNode) {
+medien[j].parentNode.replaceChild(medienHinweis(medien[j]), medien[j]);
+}
+}
+return el;
+}
+var SICHTBAR_OHNE_TEXT = "img, table, hr, input, textarea, svg, .ab-loesungsplatz, .ab-loesungsplatz-2";
+function istLeer(el) {
+if (el.textContent.trim() !== "") return false;
+if (el.matches && el.matches(SICHTBAR_OHNE_TEXT)) return false;
+return el.querySelectorAll(SICHTBAR_OHNE_TEXT).length === 0;
+}
+function seiteAnlegen(kopf) {
+var p = document.createElement("div");
+p.className = "ab-page";
+var h = document.createElement("div");
+h.className = "ab-page-head";
+h.innerHTML = '<div class="ab-h-thema"></div>' +
+'<div class="ab-h-titel"></div>' +
+'<div class="ab-h-logo"></div>';
+h.querySelector(".ab-h-thema").textContent = kopf.thema;
+h.querySelector(".ab-h-titel").textContent = kopf.titel;
+var b = document.createElement("div");
+b.className = "ab-page-body";
+var f = document.createElement("div");
+f.className = "ab-page-foot";
+f.innerHTML = '<span class="ab-f-left"></span>' +
+'<span class="ab-f-center"></span>' +
+'<span class="ab-f-right"></span>';
+f.querySelector(".ab-f-left").textContent = SCHULE;
+f.querySelector(".ab-f-right").textContent = heute();
+p.appendChild(h); p.appendChild(b); p.appendChild(f);
+return p;
+}
+function aufbauen(vorgabe, wahl) {
+abraeumen();
+var bloecke = vorgabe || inhaltsBloecke();
+if (!bloecke.length) return false;
+var quer = false;
+var echte = [];
+for (var qi = 0; qi < bloecke.length; qi++) {
+var kandidat = bloecke[qi];
+var istMarker = kandidat.classList && kandidat.classList.contains("ab-quer");
+if (istMarker || (kandidat.querySelector && kandidat.querySelector(".ab-quer"))) quer = true;
+if (!istMarker) echte.push(kandidat);
+}
+if (wahl === true || wahl === false) quer = wahl;
+bloecke = echte;
+if (!bloecke.length) return false;
+var kopf = kopfdaten();
+var root = document.createElement("div");
+root.id = "ab-print-root";
+root.style.cssText =
+"display:block; position:absolute; left:-10000px; top:0; width:" +
+(quer ? "25.6cm" : "17cm") + ";";
+if (quer) {
+root.classList.add("ab-quer");
+querSeiteSetzen();
+}
+document.body.appendChild(root);
+var seite, koerper, frei;
+var pfad = [];
+var listenNr = 0;
+var frisch = true;
+var MAX_SEITEN = 200;
+var zuViele = false;
+function freieHoehe(s) {
+var k = s.querySelector(".ab-page-body");
+var f = s.querySelector(".ab-page-foot");
+return s.offsetHeight - k.offsetTop - f.offsetHeight - PUFFER;
+}
+function neueSeite() {
+if (root.querySelectorAll(".ab-page").length >= MAX_SEITEN) {
+zuViele = true;
+return;
+}
+seite = seiteAnlegen(kopf);
+root.appendChild(seite);
+koerper = seite.querySelector(".ab-page-body");
+frei = freieHoehe(seite);
+frisch = true;
+var eltern = koerper, neu = [];
+for (var i = 0; i < pfad.length; i++) {
+var alt = pfad[i];
+var h = alt.cloneNode(false);
+if (alt.abThead) {
+h.abThead = alt.abThead;
+h.appendChild(alt.abThead.cloneNode(true));
+}
+if (alt.abVoran && !alt.abInhalt) {
+for (var v = 0; v < alt.abVoran.length; v++) {
+eltern.appendChild(alt.abVoran[v]);
+}
+}
+alt.abVoran = null;
+eltern.appendChild(h);
+eltern = h;
+neu.push(h);
+}
+pfad = neu;
+}
+function inhaltGelandet(el) {
+frisch = false;
+if (istUeberschrift(el)) return;
+for (var i = 0; i < pfad.length; i++) pfad[i].abInhalt = true;
+}
+function zerlegbar(el) {
+if (!el.children.length) return false;
+return !/^(TR|TD|TH|P|H[1-6]|PRE|BLOCKQUOTE|FIGURE|DL|DT|DD|SVG)$/
+.test((el.tagName || "").toUpperCase());
+}
+function ziel() { return pfad.length ? pfad[pfad.length - 1] : koerper; }
+function zuHoch() { return koerper.offsetHeight > frei; }
+function bilderEinpassen(el) {
+var BILD = "img, svg";
+var bilder = (el.matches && el.matches(BILD)) ? [el]
+: Array.prototype.slice.call(el.querySelectorAll(BILD));
+if (!bilder.length) return;
+for (var runde = 0; runde < 5 && zuHoch(); runde++) {
+var zuviel = koerper.offsetHeight - frei;
+var summe = 0, i;
+for (i = 0; i < bilder.length; i++) summe += bilder[i].offsetHeight;
+if (summe <= zuviel) return;
+var faktor = (summe - zuviel) / summe;
+for (i = 0; i < bilder.length; i++) {
+bilder[i].style.maxHeight =
+Math.floor(bilder[i].offsetHeight * faktor) + "px";
+bilder[i].style.width = "auto";
+}
+}
+}
+function istUeberschrift(el) {
+if (/^H[1-6]$/.test(el.tagName)) return true;
+var h = el.querySelector("h1,h2,h3,h4,h5,h6");
+if (!h) return false;
+if (el.querySelector("p,ul,ol,table,img,pre,blockquote,figure,dl,hr,input")) return false;
+return el.offsetHeight <= Math.max(3 * h.offsetHeight, 2.5 * CM);
+}
+function ueberschriftenVor(container) {
+var mit = [], letztes = container.lastElementChild;
+while (letztes && istUeberschrift(letztes)) {
+mit.unshift(letztes);
+letztes = letztes.previousElementSibling;
+}
+return mit;
+}
+function ueberschriftenAbloesen() {
+var container = ziel();
+var mit = ueberschriftenVor(container);
+for (var i = 0; i < mit.length; i++) container.removeChild(mit[i]);
+return mit;
+}
+function textKnoten(el) {
+var liste = [];
+var lauf = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null, false);
+var n;
+while ((n = lauf.nextNode())) { if (n.length) liste.push(n); }
+return liste;
+}
+function kanteBis(knoten, g) {
+var r = document.createRange();
+r.setStart(knoten[0], 0);
+var rest = g, i = 0;
+while (i < knoten.length - 1 && rest > knoten[i].length) {
+rest -= knoten[i].length;
+i++;
+}
+if (rest > knoten[i].length) rest = knoten[i].length;
+r.setEnd(knoten[i], rest);
+return { unten: r.getBoundingClientRect().bottom,
+knoten: knoten[i], offset: rest };
+}
+function zeilenKanten(el) {
+var r = document.createRange();
+r.selectNodeContents(el);
+var liste = r.getClientRects(), kanten = [], i;
+for (i = 0; i < liste.length; i++) {
+var z = liste[i];
+if (!z.height) continue;
+var letzte = kanten.length ? kanten[kanten.length - 1] : null;
+if (letzte && z.top < letzte.unten - 1) {
+if (z.bottom > letzte.unten) letzte.unten = z.bottom;
+} else {
+kanten.push({ unten: z.bottom });
+}
+}
+return kanten;
+}
+function zeilenZahl(el, grenze) {
+var kanten = zeilenKanten(el), m = 0;
+while (m < kanten.length && kanten[m].unten <= grenze) m++;
+return { passend: m, gesamt: kanten.length };
+}
+function leerText(el) {
+return (el.textContent || "").replace(/\s+/g, "") === "";
+}
+function grenzeFuer(el, grenze) {
+var stil = window.getComputedStyle ? window.getComputedStyle(el) : null;
+if (!stil) return grenze;
+return grenze - ((parseFloat(stil.paddingBottom) || 0) +
+(parseFloat(stil.borderBottomWidth) || 0) +
+(parseFloat(stil.marginBottom) || 0));
+}
+function fortsetzungMerken(el, rest) {
+rest.removeAttribute("id");
+rest.className =
+((rest.getAttribute("class") || "") + " ab-fortsetzung").trim();
+el.setAttribute("data-ab-angebrochen", "1");
+}
+function zeilenSchnitt(el, grenze, mindestens) {
+var knoten = textKnoten(el);
+if (!knoten.length) return null;
+var gesamt = 0, i;
+for (i = 0; i < knoten.length; i++) gesamt += knoten[i].length;
+if (gesamt < 2) return null;
+grenze = grenzeFuer(el, grenze);
+var z = zeilenZahl(el, grenze);
+if (z.passend < mindestens || z.gesamt - z.passend < mindestens) return null;
+var tief = 0, hoch = gesamt;
+while (tief < hoch) {
+var mitte = Math.ceil((tief + hoch) / 2);
+if (kanteBis(knoten, mitte).unten <= grenze) tief = mitte;
+else hoch = mitte - 1;
+}
+if (tief < 1 || tief >= gesamt) return null;
+var stelle = kanteBis(knoten, tief);
+var r = document.createRange();
+r.setStart(stelle.knoten, stelle.offset);
+r.setEnd(el, el.childNodes.length);
+var rest = el.cloneNode(false);
+rest.appendChild(r.extractContents());
+if (leerText(rest)) return null;
+fortsetzungMerken(el, rest);
+return rest;
+}
+function hoeheAufgeben(el) {
+var liste = [el].concat(
+Array.prototype.slice.call(el.querySelectorAll("[style]")));
+var etwas = false, i;
+for (i = 0; i < liste.length; i++) {
+var s = liste[i].style;
+if (!s || !(s.height || s.minHeight)) continue;
+s.removeProperty("height");
+s.removeProperty("min-height");
+etwas = true;
+}
+return etwas;
+}
+var TEXT_BLOCK = /^(P|LI|PRE|DT|DD|BLOCKQUOTE|FIGCAPTION|CAPTION|TD|TH)$/;
+var KEIN_TEXT = "p, ul, ol, table, img, svg, pre, blockquote, figure," +
+" hr, input, textarea, div, h1, h2, h3, h4, h5, h6";
+function textBlock(el) {
+if (!TEXT_BLOCK.test((el.tagName || "").toUpperCase())) return false;
+if (istUeberschrift(el)) return false;
+return !el.querySelector(KEIN_TEXT);
+}
+function spaltenFestschreiben(tr) {
+var tabelle = tr.parentNode;
+while (tabelle && tabelle.tagName !== "TABLE") tabelle = tabelle.parentNode;
+if (!tabelle || tabelle.getAttribute("data-ab-spalten")) return;
+var erste = tabelle.querySelector("tr");
+if (!erste) return;
+var breiten = [], zellen = erste.children, i;
+for (i = 0; i < zellen.length; i++) {
+breiten.push(zellen[i].getBoundingClientRect().width);
+}
+tabelle.style.width = tabelle.getBoundingClientRect().width + "px";
+tabelle.style.tableLayout = "fixed";
+for (i = 0; i < zellen.length; i++) {
+zellen[i].style.boxSizing = "border-box";
+zellen[i].style.width = breiten[i] + "px";
+}
+tabelle.setAttribute("data-ab-spalten", "1");
+}
+function zeileTrennen(tr, grenze) {
+if (tr.parentNode && tr.parentNode.tagName === "THEAD") return null;
+spaltenFestschreiben(tr);
+var zellen = Array.prototype.slice.call(tr.children), i;
+for (i = 0; i < zellen.length; i++) {
+if (parseInt(zellen[i].getAttribute("rowspan") || "1", 10) > 1) return null;
+}
+var plan = [], bleibt = false, wandert = false;
+for (i = 0; i < zellen.length; i++) {
+var zelle = zellen[i];
+var p = { zelle: zelle, art: "nichts", ab: -1, schnitt: false };
+if (!zelle.querySelector(KEIN_TEXT)) {
+var z = zeilenZahl(zelle, grenzeFuer(zelle, grenze));
+if (z.gesamt && z.passend >= 1 && z.gesamt - z.passend >= 1) {
+p.art = "text";
+bleibt = true;
+wandert = true;
+} else if (z.gesamt && z.passend === 0) {
+p.art = "alles";
+wandert = true;
+}
+} else {
+var kinder = Array.prototype.slice.call(zelle.children), j;
+for (j = 0; j < kinder.length; j++) {
+if (kinder[j].getBoundingClientRect().bottom > grenze) { p.ab = j; break; }
+}
+if (p.ab >= 0) {
+p.art = "block";
+wandert = true;
+if (p.ab > 0) bleibt = true;
+var erstes = kinder[p.ab];
+if (erstes.getBoundingClientRect().top < grenze && textBlock(erstes)) {
+var zk = zeilenZahl(erstes, grenzeFuer(erstes, grenze));
+if (zk.gesamt && zk.passend >= 1 && zk.gesamt - zk.passend >= 1) {
+p.schnitt = true;
+bleibt = true;
+}
+}
+}
+}
+plan.push(p);
+}
+if (!bleibt || !wandert) return null;
+var zweite = tr.cloneNode(false);
+for (i = 0; i < plan.length; i++) {
+var pl = plan[i], neu = null;
+if (pl.art === "text") {
+neu = zeilenSchnitt(pl.zelle, grenze, 1);
+} else if (pl.art === "alles" || pl.art === "block") {
+neu = pl.zelle.cloneNode(false);
+neu.removeAttribute("id");
+var ks = Array.prototype.slice.call(
+pl.art === "alles" ? pl.zelle.childNodes : pl.zelle.children);
+var start = 0;
+if (pl.art === "block") {
+start = pl.ab;
+if (pl.schnitt) {
+var teil = zeilenSchnitt(ks[pl.ab], grenze, 1);
+if (teil) { neu.appendChild(teil); start = pl.ab + 1; }
+}
+}
+for (var m = start; m < ks.length; m++) neu.appendChild(ks[m]);
+}
+if (!neu) {
+neu = pl.zelle.cloneNode(false);
+neu.removeAttribute("id");
+}
+zweite.appendChild(neu);
+}
+fortsetzungMerken(tr, zweite);
+return zweite;
+}
+function vorschieben(von, nach) {
+var k = Array.prototype.slice.call(von.childNodes), j;
+for (j = k.length - 1; j >= 0; j--) nach.insertBefore(k[j], nach.firstChild);
+}
+function zusammenlegen(vorne, hinten) {
+if ((vorne.tagName || "").toUpperCase() === "TR") {
+var n = Math.min(vorne.children.length, hinten.children.length), i;
+for (i = 0; i < n; i++) vorschieben(vorne.children[i], hinten.children[i]);
+} else {
+vorschieben(vorne, hinten);
+}
+}
+function umbrechen(el) {
+var kante = koerper.getBoundingClientRect().top + frei;
+if ((el.tagName || "").toUpperCase() === "TR") return zeileTrennen(el, kante);
+if (textBlock(el)) return zeilenSchnitt(el, kante, 2);
+return null;
+}
+function einfuegen(el) {
+if (zuViele) return;
+ziel().appendChild(el);
+if (!zuHoch()) { inhaltGelandet(el); return; }
+var rest = umbrechen(el);
+if (rest) {
+inhaltGelandet(el);
+for (var v = 0; v < 3 && zuHoch(); v++) {
+var mehr = umbrechen(el);
+if (!mehr) break;
+zusammenlegen(mehr, rest);
+}
+einfuegen(rest);
+return;
+}
+var eigen = el.offsetHeight;
+var teilbar = zerlegbar(el) && !istUeberschrift(el);
+ziel().removeChild(el);
+var restplatz = frei - koerper.offsetHeight;
+var lohntZerlegen = teilbar && restplatz > frei * 0.25;
+if (!frisch && !lohntZerlegen && (eigen <= frei || !teilbar)) {
+var mitnehmen = ueberschriftenAbloesen();
+neueSeite();
+if (zuViele) return;
+for (var m = 0; m < mitnehmen.length; m++) {
+ziel().appendChild(mitnehmen[m]);
+}
+ziel().appendChild(el);
+if (!zuHoch()) { inhaltGelandet(el); return; }
+rest = umbrechen(el);
+if (rest) { inhaltGelandet(el); einfuegen(rest); return; }
+ziel().removeChild(el);
+}
+frisch = false;
+if (teilbar) {
+var huelle = el.cloneNode(false);
+hoeheAufgeben(huelle);
+huelle.abVoran = ueberschriftenVor(ziel());
+if (huelle.tagName === "OL") {
+huelle.setAttribute("data-ab-liste", ++listenNr);
+}
+if (huelle.tagName === "TABLE" && el.tHead) {
+huelle.abThead = el.tHead.cloneNode(true);
+huelle.appendChild(huelle.abThead.cloneNode(true));
+}
+ziel().appendChild(huelle);
+pfad.push(huelle);
+var kinder = Array.prototype.slice.call(el.children);
+for (var i = 0; i < kinder.length; i++) {
+if (huelle.abThead && kinder[i].tagName === "THEAD") continue;
+einfuegen(kinder[i]);
+}
+pfad.pop();
+} else {
+ziel().appendChild(el);
+inhaltGelandet(el);
+if (zuHoch()) bilderEinpassen(el);
+if (zuHoch() && hoeheAufgeben(el)) {
+var danach = umbrechen(el);
+if (danach) einfuegen(danach);
+}
+}
+}
+neueSeite();
+if (frei <= 0) { root.parentNode.removeChild(root); return false; }
+document.documentElement.style.setProperty(
+"--ab-bildhoehe", Math.floor(frei) + "px");
+for (var n = 0; n < bloecke.length; n++) {
+var block = saeubern(bloecke[n].cloneNode(true));
+if (istLeer(block)) continue;
+if (block.hasAttribute("data-ab-neue-seite") && !frisch) {
+neueSeite();
+if (zuViele) break;
+}
+einfuegen(block);
+}
+var leereTabellen = root.querySelectorAll(".ab-page-body table");
+for (var t = leereTabellen.length - 1; t >= 0; t--) {
+if (!leereTabellen[t].querySelector("td") &&
+leereTabellen[t].parentNode) {
+leereTabellen[t].parentNode.removeChild(leereTabellen[t]);
+}
+}
+var alleSeiten = root.querySelectorAll(".ab-page");
+for (var p = alleSeiten.length - 1; p > 0; p--) {
+var kp = alleSeiten[p].querySelector(".ab-page-body");
+if (kp && istLeer(kp)) {
+alleSeiten[p].parentNode.removeChild(alleSeiten[p]);
+}
+}
+function istFortsetzung(el) {
+return !!(el.classList && el.classList.contains("ab-fortsetzung"));
+}
+var zaehler = {};
+Array.prototype.forEach.call(
+root.querySelectorAll("ol[data-ab-liste]"), function (ol) {
+var id = ol.getAttribute("data-ab-liste");
+var start;
+if (zaehler[id] === undefined) {
+start = parseInt(ol.getAttribute("start") || "1", 10);
+} else {
+start = zaehler[id];
+ol.setAttribute("start", start);
+}
+var kinder = ol.children, zaehlbar = 0, i;
+for (i = 0; i < kinder.length; i++) {
+if (!istFortsetzung(kinder[i])) zaehlbar++;
+}
+var letzteNummer =
+start + zaehlbar - (kinder.length && istFortsetzung(kinder[0]) ? 0 : 1);
+var letztes = ol.lastElementChild;
+zaehler[id] = letzteNummer +
+(letztes && letztes.hasAttribute("data-ab-angebrochen") ? 0 : 1);
+});
+var seiten = root.querySelectorAll(".ab-page");
+Array.prototype.forEach.call(seiten, function (p, i) {
+p.querySelector(".ab-f-center").textContent =
+"Seite " + (i + 1) + "/" + seiten.length;
+});
+root.style.cssText = "";
+return true;
+}
+function querSeiteSetzen() {
+if (document.getElementById("ab-quer-page")) return;
+var s = document.createElement("style");
+s.id = "ab-quer-page";
+s.textContent =
+"@media print{@page{size:A4 landscape;margin:1.4cm 2cm 2.6cm 2cm;}}";
+document.head.appendChild(s);
+}
+function querVorgabe() {
+var b = inhaltsBloecke();
+for (var i = 0; i < b.length; i++) {
+if (b[i].classList && b[i].classList.contains("ab-quer")) return true;
+if (b[i].querySelector && b[i].querySelector(".ab-quer")) return true;
+}
+return false;
+}
+function knopf(text, klasse) {
+var b = document.createElement("button");
+b.type = "button";
+b.className = klasse;
+b.textContent = text;
+return b;
+}
+function ausrichtungFragen(weiter) {
+if (document.getElementById("ab-dialog")) return;
+var vorgabe = querVorgabe();
+var zurueck = document.activeElement;
+var hinter = document.createElement("div");
+hinter.id = "ab-dialog";
+hinter.className = "ab-dialog d-print-none";
+var kasten = document.createElement("div");
+kasten.className = "ab-dialog-kasten";
+kasten.setAttribute("role", "dialog");
+kasten.setAttribute("aria-modal", "true");
+kasten.setAttribute("aria-labelledby", "ab-dialog-titel");
+var titel = document.createElement("p");
+titel.className = "ab-dialog-titel";
+titel.id = "ab-dialog-titel";
+titel.textContent = "Wie soll dieses Blatt gedruckt werden?";
+var hinweis = document.createElement("p");
+hinweis.className = "ab-dialog-hinweis";
+hinweis.textContent = vorgabe
+? "Diese Seite ist als Querformat angelegt. Die Eingabetaste bleibt dabei."
+: "Vorgeschlagen ist Hochkant. Die Eingabetaste bleibt dabei.";
+var wahl = document.createElement("div");
+wahl.className = "ab-dialog-wahl";
+var hoch = knopf("Hochkant",
+"ab-dialog-knopf" + (vorgabe ? "" : " ab-dialog-knopf-vorgabe"));
+var quer = knopf("Quer",
+"ab-dialog-knopf" + (vorgabe ? " ab-dialog-knopf-vorgabe" : ""));
+wahl.appendChild(hoch);
+wahl.appendChild(quer);
+var abbruch = knopf("Abbrechen", "ab-dialog-abbruch");
+kasten.appendChild(titel);
+kasten.appendChild(hinweis);
+kasten.appendChild(wahl);
+kasten.appendChild(abbruch);
+hinter.appendChild(kasten);
+document.body.appendChild(hinter);
+function schliessen() {
+if (hinter.parentNode) hinter.parentNode.removeChild(hinter);
+document.removeEventListener("keydown", taste, true);
+if (zurueck && zurueck.focus) zurueck.focus();
+}
+function nehmen(q) { schliessen(); weiter(q); }
+var reihe = [hoch, quer, abbruch];
+function taste(e) {
+if (e.key === "Escape") {
+e.preventDefault(); e.stopPropagation(); schliessen(); return;
+}
+if (e.key !== "Tab") return;
+e.preventDefault(); e.stopPropagation();
+var i = reihe.indexOf(document.activeElement);
+var n = i < 0 ? 0 : (e.shiftKey ? i - 1 : i + 1);
+reihe[(n + reihe.length) % reihe.length].focus();
+}
+document.addEventListener("keydown", taste, true);
+hoch.addEventListener("click", function () { nehmen(false); });
+quer.addEventListener("click", function () { nehmen(true); });
+abbruch.addEventListener("click", schliessen);
+hinter.addEventListener("click", function (e) {
+if (e.target === hinter) schliessen();
+});
+(vorgabe ? quer : hoch).focus();
+}
+function abraeumen() {
+var alt = document.getElementById("ab-print-root");
+if (alt) alt.parentNode.removeChild(alt);
+var quers = document.getElementById("ab-quer-page");
+if (quers) quers.parentNode.removeChild(quers);
+document.documentElement.style.removeProperty("--ab-bildhoehe");
+document.body.classList.remove("ab-printing");
+}
+function drucken(wahl) {
+if (!aufbauen(null, wahl)) { window.print(); return; }
+document.body.classList.add("ab-printing");
+window.print();
+}
+function druckenMitFrage() {
+if (!AUSRICHTUNG_FRAGEN) { drucken(); return; }
+ausrichtungFragen(function (quer) { drucken(quer); });
+}
+function tastenDruckAbfangen() {
+document.addEventListener("keydown", function (e) {
+if (!AUSRICHTUNG_FRAGEN || e.defaultPrevented) return;
+if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+if ((e.key || "").toLowerCase() !== "p") return;
+e.preventDefault();
+if (document.getElementById("ab-print-root")) return;
+druckenMitFrage();
+}, true);
+}
+window.addEventListener("beforeprint", function () {
+if (document.getElementById("ab-print-root")) return;
+if (aufbauen()) document.body.classList.add("ab-printing");
+});
+window.addEventListener("afterprint", abraeumen);
+function iconAnlegen() {
+var nav = document.querySelector("#usernavigation");
+if (!nav || document.getElementById("ab-print-btn")) return;
+var wrap = document.createElement("div");
+wrap.className = "ab-print-nav-action d-print-none";
+var a = document.createElement("a");
+a.id = "ab-print-btn";
+a.className = "nav-link icon-no-margin";
+a.href = "#";
+a.setAttribute("role", "button");
+a.title = "Als Aufgabenblatt drucken";
+a.setAttribute("aria-label", "Als Aufgabenblatt drucken");
+var i = document.createElement("i");
+i.className = "icon fa fa-print fa-fw navicon";
+i.setAttribute("aria-hidden", "true");
+a.appendChild(i);
+a.addEventListener("click", function (e) {
+e.preventDefault();
+druckenMitFrage();
+});
+wrap.appendChild(a);
+nav.insertBefore(wrap, nav.firstChild);
+}
+var BUCHDRUCK_URL = "/mod/book/tool/print/index.php";
+function bilderAbwarten(container, maxMs) {
+var offen = Array.prototype.filter.call(container.querySelectorAll("img"),
+function (im) { return !im.complete; });
+return new Promise(function (fertig) {
+if (!offen.length) { fertig(); return; }
+var rest = offen.length;
+var uhr = setTimeout(fertig, maxMs);
+function eins() { if (--rest === 0) { clearTimeout(uhr); fertig(); } }
+offen.forEach(function (im) {
+im.addEventListener("load", eins);
+im.addEventListener("error", eins);
+});
+});
+}
+function buchDrucken(href, wahl) {
+var lager = null;
+fetch(href, { credentials: "same-origin" })
+.then(function (antwort) {
+if (!antwort.ok) throw new Error("HTTP " + antwort.status);
+return antwort.text();
+})
+.then(function (html) {
+var doc = new DOMParser().parseFromString(html, "text/html");
+var kapitel = doc.querySelectorAll(".book_chapter");
+if (!kapitel.length) throw new Error("keine Kapitel gefunden");
+lager = document.createElement("div");
+lager.style.display = "none";
+Array.prototype.forEach.call(kapitel, function (k) {
+lager.appendChild(document.importNode(saeubern(k), true));
+});
+document.body.appendChild(lager);
+return bilderAbwarten(lager, 8000);
+})
+.then(function () {
+var bloecke = [];
+Array.prototype.forEach.call(lager.children, function (k, i) {
+var erstes = k.firstElementChild;
+if (!erstes) return;
+if (/^H[1-6]$/.test(erstes.tagName)) erstes.removeAttribute("class");
+if (i > 0) erstes.setAttribute("data-ab-neue-seite", "1");
+Array.prototype.push.apply(bloecke, Array.prototype.slice.call(k.children));
+});
+var ok = aufbauen(bloecke, wahl);
+document.body.removeChild(lager);
+lager = null;
+if (!ok) throw new Error("Seitenaufbau fehlgeschlagen");
+document.body.classList.add("ab-printing");
+window.print();
+})
+.catch(function () {
+if (lager && lager.parentNode) lager.parentNode.removeChild(lager);
+location.assign(href);
+});
+}
+function buchDruckAbfangen() {
+document.addEventListener("click", function (e) {
+var a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
+if (!a || (a.getAttribute("href") || "").indexOf(BUCHDRUCK_URL) === -1) return;
+e.preventDefault();
+e.stopPropagation();
+document.body.click();
+var adresse = a.href;
+if (AUSRICHTUNG_FRAGEN) {
+ausrichtungFragen(function (quer) { buchDrucken(adresse, quer); });
+} else {
+buchDrucken(adresse);
+}
+}, true);
+}
+function start() {
+if (/\/admin\//.test(location.pathname)) return;
+buchDruckAbfangen();
+if (!inhaltsKern()) return;
+iconAnlegen();
+tastenDruckAbfangen();
+}
+if (document.readyState === "loading") {
+document.addEventListener("DOMContentLoaded", start);
+} else {
+start();
+}
+})();
+</script>
+</body></html>

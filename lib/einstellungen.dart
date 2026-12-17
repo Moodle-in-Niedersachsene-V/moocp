@@ -32,7 +32,7 @@ class Einstellungen {
     'wahlSkills', 'werkzeugeAbgewaehlt', 'updatePruefen', 'updateZuletzt',
     'updateEtags', 'updateSeiten', 'updateKanal', 'nightlyHinweisGesehen', 'updateErwartet',
     'plugins', 'pluginUpdates', 'pluginHerkuenfte', 'pluginSkillOrdner',
-    'fremdeSkillOrdner', 'skillFehlerGesehen', 'schnittstelleGesehen', 'fensterlage',
+    'fremdeSkillOrdner', 'skillFehlerGesehen', 'schnittstelleGesehen', 'druckaufbereitungGesehen', 'fensterlage',
   };
   static const _pluginFelder = {'version', 'pruefsumme', 'zugestimmt', 'profile', 'werkzeuge', 'verknuepfungen', 'rechte'};
   static const _updateFelder = {'aus', 'zuletzt'};
@@ -77,6 +77,7 @@ class Einstellungen {
     Set<String> fremdeSkillOrdner = const {},
     Set<String> skillFehlerGesehen = const {},
     Set<String> schnittstelleGesehen = const {},
+    Set<String> druckaufbereitungGesehen = const {},
     this.windowPlacement,
   })  : _updateKanalWert = updateKanal.name,
         updateEtags = Map.of(updateEtags ?? const {}),
@@ -86,6 +87,7 @@ class Einstellungen {
         pluginHerkuenfte = Map.of(pluginHerkuenfte ?? const {}),
         pluginSkillOrdner = {...pluginSkillOrdner},
         schnittstelleGesehen = {...schnittstelleGesehen},
+        druckaufbereitungGesehen = {...druckaufbereitungGesehen},
         fremdeSkillOrdner = {...fremdeSkillOrdner},
         skillFehlerGesehen = {...skillFehlerGesehen},
         profile = _verteilt(profile ?? (moodleAdresse.isEmpty ? [] : [Profil.migriert(moodleAdresse)]));
@@ -228,6 +230,12 @@ class Einstellungen {
   /// (plugin/plugin_update.dart, schnittstelleStand). Ein gesehener erscheint
   /// nicht noch einmal, außer er bietet ein Update an.
   Set<String> schnittstelleGesehen;
+
+  /// The print preparation notices (E44) the teacher has already seen, one
+  /// entry `<profile id>|<notice key>` each (print_preparation/state.dart,
+  /// noticeKey). A seen key is never shown again for that profile; entries of
+  /// profiles that no longer exist are dropped on saving.
+  Set<String> druckaufbereitungGesehen;
 
   /// Die unbrauchbaren Skill-Pakete von Plugins, die die Lehrkraft im Dialog
   /// „KI-Werkzeuge einrichten“ schon gesehen hat, je Plugin ein Stand
@@ -401,6 +409,7 @@ class Einstellungen {
       fremdeSkillOrdner: (j['fremdeSkillOrdner'] as List?)?.whereType<String>().toSet() ?? const {},
       skillFehlerGesehen: (j['skillFehlerGesehen'] as List?)?.whereType<String>().toSet() ?? const {},
       schnittstelleGesehen: (j['schnittstelleGesehen'] as List?)?.whereType<String>().toSet() ?? const {},
+      druckaufbereitungGesehen: (j['druckaufbereitungGesehen'] as List?)?.whereType<String>().toSet() ?? const {},
       windowPlacement: WindowPlacement.fromJson(j['fensterlage']),
     );
     if (!schluesselErneuern(j)) {
@@ -421,6 +430,8 @@ class Einstellungen {
   /// Der Inhalt der Datei, wie ihn [speichern] schreibt.
   Map<String, Object?> zuJson() {
     _platzhalterErgaenzen();
+    final ids = {for (final p in profile) p.kennung};
+    druckaufbereitungGesehen.removeWhere((e) => !ids.contains(e.split('|').first));
     return _json();
   }
 
@@ -452,6 +463,7 @@ class Einstellungen {
         if (fremdeSkillOrdner.isNotEmpty) 'fremdeSkillOrdner': (fremdeSkillOrdner.toList()..sort()),
         if (skillFehlerGesehen.isNotEmpty) 'skillFehlerGesehen': (skillFehlerGesehen.toList()..sort()),
         if (schnittstelleGesehen.isNotEmpty) 'schnittstelleGesehen': (schnittstelleGesehen.toList()..sort()),
+        if (druckaufbereitungGesehen.isNotEmpty) 'druckaufbereitungGesehen': (druckaufbereitungGesehen.toList()..sort()),
         if (windowPlacement != null) 'fensterlage': windowPlacement?.toJson(),
       };
 

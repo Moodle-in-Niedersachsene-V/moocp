@@ -25,6 +25,8 @@ import 'package:moocp/profil.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 
+import 'hilfen/echte_ein_ausgabe.dart';
+
 class _GeheimnisseMitLoeschfehler extends SpeicherGeheimnisse {
   bool scheitert = false;
 
@@ -112,13 +114,24 @@ Map<String, PluginGepruefteInstallation> _installiert(Plugins plugins) => {
     e.ordner: PluginGepruefteInstallation(vorher: plugins.zugestimmtePruefsumme(e.ordner), nachher: e.pruefsumme!),
 };
 
-Future<void> _wartenAufBedingung(WidgetTester tester, bool Function() fertig) async {
-  for (var i = 0; i < 120; i++) {
-    await tester.pump();
-    if (fertig()) return;
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
-  }
-}
+/// Protokoll, Stand der Plugins und Reste der Ablage, für die Diagnose, wenn
+/// ein Warten nicht zum Ziel kommt.
+String Function() _zustand(Protokoll protokoll, Plugins plugins, [PluginAblage? ablage]) => () =>
+    'Protokoll=${protokoll.eintraege.map((e) => e.text).toList()}, '
+    'eintraege=${plugins.eintraege.map((e) => '${e.ordner}:${plugins.stand(e).zustand}:${e.fehler}').toList()}'
+    '${ablage == null ? '' : ', reste=${ablage.restePruefen('beispiel').beschreibung}'}';
+
+/// Wartet, bis die Installation aus der Datei ein Ergebnis zeigt: die
+/// Zustimmung oder den Fehlerdialog. Welches, prüft der Test danach; so endet
+/// das Warten auch bei einem unerwarteten Ausgang sofort.
+Future<void> _bisErgebnis(WidgetTester tester, String Function() diagnose) => bisErfuellt(
+  tester,
+  () =>
+      find.text('Plugin zulassen').evaluate().isNotEmpty ||
+      find.text('Plugin nicht installiert').evaluate().isNotEmpty,
+  was: 'Zustimmung oder Fehlerdialog nach der Installation',
+  diagnose: diagnose,
+);
 
 void main() {
   final profil = Profil.migriert('https://moodle.schule.example');
@@ -368,7 +381,7 @@ void main() {
       pluginsDir = Directory(p.join(wurzel.path, 'plugins'))..createSync();
     });
 
-    tearDown(() => wurzel.deleteSync(recursive: true));
+    tearDown(() => ordnerLoeschen(wurzel));
 
     test('Update ohne geänderte Rechte (auch mit geändertem grund) übernimmt ohne neue Zustimmung', () async {
       _pluginAnlegen(
@@ -566,7 +579,7 @@ void main() {
       downloadsDir = Directory(p.join(wurzel.path, 'downloads'))..createSync();
     });
 
-    tearDown(() => wurzel.deleteSync(recursive: true));
+    tearDown(() => ordnerLoeschen(wurzel));
 
     testWidgets('Archiv aus Datei fragt auch ohne Rechteänderung neu um Zustimmung', (tester) async {
       _pluginAnlegen(
@@ -619,9 +632,10 @@ void main() {
       );
 
       await tester.tap(find.byKey(const Key('plugin-aus-datei-installieren')));
-      await _wartenAufBedingung(tester, () => find.text('Plugin zulassen').evaluate().isNotEmpty);
+      final zustand = _zustand(protokoll, plugins);
+      await _bisErgebnis(tester, zustand);
 
-      expect(find.text('Plugin zulassen'), findsOneWidget);
+      expect(find.text('Plugin zulassen'), findsOneWidget, reason: zustand());
       expect(find.byKey(const Key('plugin-update-hinweis')), findsNothing);
       expect(plugins.stand(plugins.eintraege.single).zustand, PluginZustand.offen);
     });
@@ -663,8 +677,9 @@ void main() {
       );
 
       await tester.tap(find.byKey(const Key('plugin-aus-datei-installieren')));
-      await _wartenAufBedingung(tester, () => find.text('Plugin zulassen').evaluate().isNotEmpty);
-      expect(find.text('Plugin zulassen'), findsOneWidget);
+      final zustand = _zustand(protokoll, plugins);
+      await _bisErgebnis(tester, zustand);
+      expect(find.text('Plugin zulassen'), findsOneWidget, reason: zustand());
       expect(find.byKey(const Key('plugin-update-hinweis')), findsNothing);
     });
   });
@@ -679,7 +694,7 @@ void main() {
       _pluginAnlegen(pluginsDir, 'beispiel', _manifest());
     });
 
-    tearDown(() => wurzel.deleteSync(recursive: true));
+    tearDown(() => ordnerLoeschen(wurzel));
 
     Future<Future<PluginGepruefteInstallation?> Function()> anbieten(
       WidgetTester tester,
@@ -741,7 +756,7 @@ void main() {
       }));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Herunterladen und installieren'));
-      await _wartenAufBedingung(tester, () => fertig);
+      await bisErfuellt(tester, () => fertig, was: 'Angebot fertig nach der Installation');
 
       expect(fertig, isTrue);
       final installiert = await tester.runAsync(() => pluginPruefsummeUndVerknuepfungen(Directory(eintrag.pfad)));
@@ -808,7 +823,7 @@ void main() {
       );
     });
 
-    tearDown(() => wurzel.deleteSync(recursive: true));
+    tearDown(() => ordnerLoeschen(wurzel));
 
     Future<void> ablageFuellen(String kurzname) async {
       final datenOrdner = await ablage.datenordner(kurzname);
@@ -870,11 +885,13 @@ void main() {
 
       await tester.pump(Sperrzeit.dauerVorgabe);
       await tester.tap(find.text('Zustimmen'));
-      await _wartenAufBedingung(
+      await bisErfuellt(
         tester,
         () =>
             neu.stand(neu.eintraege.single).zustand == PluginZustand.zugestimmt &&
             !ablage.restePruefen('beispiel').hatWelche,
+        was: 'Zustimmung festgehalten und Ablage gelöscht',
+        diagnose: _zustand(protokoll, neu, ablage),
       );
 
       expect(neu.stand(neu.eintraege.single).zustand, PluginZustand.zugestimmt);
@@ -940,7 +957,7 @@ void main() {
       File(p.join(pluginsDir.path, 'beispiel', 'start.sh')).writeAsStringSync('#!/bin/sh\necho fremd\n');
       await tester.pump(Sperrzeit.dauerVorgabe);
       await tester.tap(find.text('Zustimmen'));
-      await _wartenAufBedingung(tester, () => fertig);
+      await bisErfuellt(tester, () => fertig, was: 'Plugin-Schritt beendet', diagnose: _zustand(protokoll, neu, ablage));
 
       expect(fertig, isTrue);
       expect(neu.stand(neu.eintraege.single).zustand, PluginZustand.offen);
@@ -992,9 +1009,17 @@ void main() {
       await tester.tap(haken);
       await tester.pump(Sperrzeit.dauerVorgabe);
       await tester.tap(find.text('Zustimmen'));
-      await _wartenAufBedingung(tester, () => meldung.evaluate().isNotEmpty);
+      // Gelingt das Löschen unerwartet doch, endet der Schritt ohne Meldung;
+      // dann endet auch das Warten sofort, und das expect danach scheitert.
+      final zustand = _zustand(protokoll, neu, ablage);
+      await bisErfuellt(
+        tester,
+        () => meldung.evaluate().isNotEmpty || fertig,
+        was: 'Meldung zum gescheiterten Löschen oder Ende des Plugin-Schritts',
+        diagnose: zustand,
+      );
 
-      expect(meldung, findsOneWidget);
+      expect(meldung, findsOneWidget, reason: zustand());
       expect(neu.stand(neu.eintraege.single).zustand, PluginZustand.offen);
       expect(neu.aktivIn(profil.kennung), isEmpty);
       expect(identical(einstellungen.plugins['beispiel'], davor), isTrue);
@@ -1004,7 +1029,7 @@ void main() {
 
       await tester.pumpAndSettle();
       await tester.tap(find.text('OK'));
-      await _wartenAufBedingung(tester, () => fertig);
+      await bisErfuellt(tester, () => fertig, was: 'Plugin-Schritt beendet', diagnose: zustand);
 
       // Nächster Versuch: derselbe Hinweis, und diesmal gelingt das Löschen.
       geheimnisse.scheitert = false;
@@ -1015,7 +1040,7 @@ void main() {
       await tester.tap(haken);
       await tester.pump(Sperrzeit.dauerVorgabe);
       await tester.tap(find.text('Zustimmen'));
-      await _wartenAufBedingung(tester, () => fertig);
+      await bisErfuellt(tester, () => fertig, was: 'Plugin-Schritt beendet', diagnose: zustand);
 
       expect(neu.stand(neu.eintraege.single).zustand, PluginZustand.zugestimmt);
       expect(ablage.restePruefen('beispiel').hatWelche, isFalse);
@@ -1060,9 +1085,11 @@ void main() {
       await tester.pumpAndSettle();
       await tester.pump(Sperrzeit.dauerVorgabe);
       await tester.tap(find.text('Zustimmen'));
-      await _wartenAufBedingung(
+      await bisErfuellt(
         tester,
         () => neu.stand(neu.eintraege.single).zustand == PluginZustand.zugestimmt,
+        was: 'Zustimmung festgehalten',
+        diagnose: _zustand(protokoll, neu, ablage),
       );
 
       expect(neu.stand(neu.eintraege.single).zustand, PluginZustand.zugestimmt);

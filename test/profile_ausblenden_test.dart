@@ -54,6 +54,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 // ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
+import 'hilfen/echte_ein_ausgabe.dart';
 import 'hilfen/nur_maus.dart';
 
 /// Die Werkzeugliste der Brücke wird in den Tests nie aus der echten
@@ -66,19 +67,23 @@ Directory _keinOrdner() => Directory('/nicht/vorhanden/plugins');
 /// Kanal in einem Testordner.
 WerkzeuglisteOrt _tempListe() {
   final d = Directory.systemTemp.createTempSync('moocp_liste_');
-  addTearDown(() => d.deleteSync(recursive: true));
+  addTearDown(() => ordnerLoeschen(d));
   return WerkzeuglisteOrt(kanal: _MerkKanal(p.join(d.path, 'k')), einstellungen: _keineDatei, plugins: _keinOrdner);
 }
 
-/// Wartet, bis [bedingung] gilt (höchstens 20 Sekunden): Die Liste entsteht im
-/// Hintergrund, liest Dateien, und ihre Fortsetzungen laufen in der Zone des
-/// Widget-Tests, also nur, wenn dieser weitertaktet.
-Future<void> _listeWarten(WidgetTester tester, bool Function() bedingung) async {
-  for (var i = 0; i < 200 && !bedingung(); i++) {
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
-    await tester.pump();
-  }
-}
+/// Was der Dialog „KI-Werkzeuge einrichten“ nach erfolgreichem
+/// „Aktualisieren“ sagt.
+const _eingerichtetText = 'Eingerichtet. Im KI-Werkzeug eine neue Sitzung starten, damit die Änderungen wirken.';
+
+/// Wartet, bis der Kanal die Liste für [mcpName] abgelegt hat: Die Liste
+/// entsteht im Hintergrund, liest Dateien, und ihre Fortsetzungen laufen in der
+/// Zone des Widget-Tests, also nur, wenn dieser weitertaktet.
+Future<void> _listeWarten(WidgetTester tester, _MerkKanal kanal, String mcpName) => bisErfuellt(
+      tester,
+      () => kanal.abgelegt.contains(mcpName),
+      was: 'Werkzeugliste für $mcpName abgelegt',
+      diagnose: () => 'abgelegt=${kanal.abgelegt}',
+    );
 
 /// Ein Kanal in einem Testordner, der mitschreibt, was er ablegt.
 class _MerkKanal extends UnixKanal {
@@ -326,9 +331,9 @@ void main() {
     PackageInfo.setMockInitialValues(
         appName: 'moocp', packageName: 'moocp', version: '0.9.4', buildNumber: '1', buildSignature: '');
   });
-  tearDown(() {
+  tearDown(() async {
     festeBruecke = null;
-    brueckenOrdner.deleteSync(recursive: true);
+    await ordnerLoeschen(brueckenOrdner);
   });
 
   /// Startet die App wie `main`: das erste Profil ist das Hauptprofil, die
@@ -484,7 +489,7 @@ void main() {
       wurzel = Directory.systemTemp.createTempSync('moocp_liste_');
       kanal = _MerkKanal(p.join(wurzel.path, 'k'));
     });
-    tearDown(() => wurzel.deleteSync(recursive: true));
+    tearDown(() => ordnerLoeschen(wurzel));
 
     testWidgets('ein Profil, das zur Laufzeit dazukommt, hat seine Liste, wenn die Einrichtung seinen Eintrag setzt', (tester) async {
       final a = await starten(tester, [standard], liste: WerkzeuglisteOrt(kanal: kanal, einstellungen: _keineDatei, plugins: _keinOrdner));
@@ -503,7 +508,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(a.einstellungen.profile.last.mcpName, 'moodle-test');
-      await _listeWarten(tester, () => kanal.abgelegt.contains('moodle-test'));
+      await _listeWarten(tester, kanal, 'moodle-test');
       final l = await werkzeuglisteFuerStart(File('moocp'), 'moodle-test', ort: kanal);
       expect(l, isNotNull, reason: 'die Brücke beantwortet initialize für das neue Profil, solange die App läuft');
       expect(l!.initialize, isNotEmpty);
@@ -524,7 +529,7 @@ void main() {
 
       await tester.tap(find.widgetWithText(CheckboxListTile, 'Moodle Test (moodle-test)'));
       await tester.pumpAndSettle();
-      await _listeWarten(tester, () => kanal.abgelegt.contains('moodle-test'));
+      await _listeWarten(tester, kanal, 'moodle-test');
       expect(kanal.abgelegt, containsAll(['moodle', 'moodle-test']), reason: 'jedes Profil bekommt seine Liste neu');
     }, skip: Platform.isWindows);
   });
@@ -1500,7 +1505,7 @@ void main() {
   group('Der Dialog „KI-Werkzeuge einrichten" stellt den Eintrag des Profils um', () {
     late Directory heim;
     setUp(() => heim = Directory.systemTemp.createTempSync('moocp_einrichtung_'));
-    tearDown(() => heim.deleteSync(recursive: true));
+    tearDown(() => ordnerLoeschen(heim));
 
     testWidgets('ein Eintrag mit Adresse und Schlüssel ist veraltet, „Installieren" ersetzt ihn durch die Brücke', (tester) async {
       // USERPROFILE gilt unter Windows, HOME auf dem Mac.
@@ -1536,7 +1541,7 @@ void main() {
       ));
       expect(find.text('Moodle Test (moodle-test) — KI-Werkzeuge einrichten'), findsOneWidget);
       await tester.tap(find.text('Aktualisieren'));
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      await bisGefunden(tester, find.text(_eingerichtetText));
       await tester.pumpAndSettle();
 
       final toml = konfig.readAsStringSync();
@@ -1570,7 +1575,7 @@ void main() {
       tester.view.physicalSize = const Size(1000, 1600);
       addTearDown(tester.view.reset);
       heim = Directory.systemTemp.createTempSync('moocp_wahlskills_');
-      addTearDown(() => heim.deleteSync(recursive: true));
+      addTearDown(() => ordnerLoeschen(heim));
       env = {'USERPROFILE': heim.path, 'HOME': heim.path};
       codex = CodexCli(env);
       expect(await codex.eintragen(), isNull);
@@ -1598,8 +1603,10 @@ void main() {
       ));
     }
 
-    Future<void> abwarten(WidgetTester tester) async {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+    /// Wartet, bis der Dialog [ziel] zeigt: Haken und „Aktualisieren“ lesen und
+    /// schreiben echte Dateien, und erst danach steht die neue Zeile da.
+    Future<void> abwarten(WidgetTester tester, Finder ziel) async {
+      await bisGefunden(tester, ziel);
       await tester.pumpAndSettle();
     }
 
@@ -1637,7 +1644,7 @@ void main() {
       tester.view.physicalSize = const Size(1000, 1600);
       addTearDown(tester.view.reset);
       heim = Directory.systemTemp.createTempSync('moocp_erstes_einrichten_');
-      addTearDown(() => heim.deleteSync(recursive: true));
+      addTearDown(() => ordnerLoeschen(heim));
       env = {'USERPROFILE': heim.path, 'HOME': heim.path};
       codex = CodexCli(env);
       einstellungen = _EinstellungenOhneDatei();
@@ -1653,27 +1660,27 @@ void main() {
       await zeigen(tester);
 
       await tester.tap(haken);
-      await abwarten(tester);
+      await abwarten(tester, find.text('nicht installiert: lernsituation'));
       expect(einstellungen.wahlSkills, {'lernsituation'});
       expect(einstellungen.gespeichert, 1);
       expect(find.text('Skills (moodle, lernsituation)'), findsOneWidget);
       expect(find.text('nicht installiert: lernsituation'), findsOneWidget);
 
       await tester.tap(find.text('Aktualisieren'));
-      await abwarten(tester);
+      await abwarten(tester, find.text('erledigt – installiert: lernsituation'));
       expect(File(p.join(skillOrdner('lernsituation').path, 'SKILL.md')).existsSync(), isTrue);
       expect(find.text('erledigt – installiert: lernsituation'), findsOneWidget, reason: 'die Zeile sagt, was geschehen ist');
       expect(find.text('Eingerichtet. Im KI-Werkzeug eine neue Sitzung starten, damit die Änderungen wirken.'),
           findsOneWidget);
 
       await tester.tap(haken);
-      await abwarten(tester);
+      await abwarten(tester, find.text('werden entfernt: lernsituation'));
       expect(einstellungen.wahlSkills, isEmpty);
       expect(einstellungen.gespeichert, 2);
       expect(find.text('werden entfernt: lernsituation'), findsOneWidget);
 
       await tester.tap(find.text('Aktualisieren'));
-      await abwarten(tester);
+      await abwarten(tester, find.text('erledigt – entfernt: lernsituation'));
       expect(skillOrdner('lernsituation').existsSync(), isFalse);
       expect(find.text('erledigt – entfernt: lernsituation'), findsOneWidget);
       expect(File(p.join(skillOrdner('moodle').path, 'SKILL.md')).existsSync(), isTrue, reason: 'der feste bleibt');
@@ -1718,7 +1725,7 @@ void main() {
       expect(find.text('nicht installiert: beispiel; werden entfernt: alt-skill'), findsOneWidget);
 
       await tester.tap(find.text('Aktualisieren'));
-      await abwarten(tester);
+      await abwarten(tester, find.text(_eingerichtetText));
       expect(File(p.join(skillOrdner('beispiel').path, 'SKILL.md')).existsSync(), isTrue);
       expect(skillOrdner('beispiel-vorlage').existsSync(), isFalse);
       expect(skillOrdner('alt-skill').existsSync(), isFalse);
@@ -2280,7 +2287,12 @@ void main() {
       await tester.tap(find.text('Anhängen'));
       await tester.pumpAndSettle();
       // Die Namen der eingebauten Werkzeuge ermittelt die App echt asynchron.
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      await bisErfuellt(
+        tester,
+        () => laufende.angehaengt.isNotEmpty && ablauf.contains('einrichtung'),
+        was: 'Plugin angehängt und Einrichtung erreicht',
+        diagnose: () => 'ablauf=$ablauf, angehaengt=${laufende.angehaengt.length}',
+      );
       await tester.pumpAndSettle();
 
       expect(find.text('Entwicklungs-Plugin anhängen'), findsNothing);
@@ -2348,7 +2360,12 @@ void main() {
       await tester.tap(find.text('Anhängen'));
       await tester.pumpAndSettle();
       // Die Namen der eingebauten Werkzeuge ermittelt die App echt asynchron.
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      await bisErfuellt(
+        tester,
+        () => laufende.angehaengt.isNotEmpty && laufende.gestartet == 1,
+        was: 'Plugin angehängt und die übrigen gestartet',
+        diagnose: () => 'angehaengt=${laufende.angehaengt.length}, gestartet=${laufende.gestartet}',
+      );
       await tester.pumpAndSettle();
 
       expect(find.text('Plugin zulassen'), findsNothing);

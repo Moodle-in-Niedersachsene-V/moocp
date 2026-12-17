@@ -39,6 +39,8 @@ import '../freigabe.dart' show Freigaben;
 import '../print_preparation/format.dart' show themeStylesheetPattern;
 import '../print_preparation/state.dart'
     show CssCheck, CssMissingPath, CssRead, CssUnreadable, PrintPreparationState, ScriptFinding, cssFindingIn, evaluate, logLine, scriptFindingIn;
+import '../print_preparation/logo.dart'
+    show MoodleLogo, MoodleLogoCheck, MoodleLogoUnavailable, checkMoodleLogoImage, moodleLogoIn, moodleLogoMaxBytes, moodleLogoPattern;
 import '../print_preparation/version.dart' show printPreparationVersion;
 import '../protokoll.dart';
 import '../einstellungen_ort.dart';
@@ -1232,6 +1234,17 @@ class MoodleZugang {
       'Datei im Entwurfsbereich',
       lesend: true,
     ),
+    // The site's logo in original resolution, for the preview in the category
+    // "Druckaufbereitung" (E44). It names the purpose in the allowlist; it
+    // allows nothing the general rule for files below does not allow anyway,
+    // so it is `lesend` like that one. Public, without personal data.
+    Erlaubt(
+      'GET',
+      moodleLogoPattern,
+      'Moodle-Logo für die Druckaufbereitung',
+      parameter: (q) => q.isEmpty,
+      lesend: true,
+    ),
     const Erlaubt('GET', r'^/pluginfile\.php/\d+/.+', 'Datei im Kurs', lesend: true),
     // Nur für die Versionsprüfung der Druckaufbereitung (E44): Das Stylesheet
     // trägt keine Daten von Personen. Nicht `lesend`: Ein Plugin liest es nicht.
@@ -2325,6 +2338,10 @@ class MoodleZugang {
   /// before the login.
   ScriptFinding? _printScript;
 
+  /// The logo of the Moodle site in original resolution, from the same page
+  /// as [_printScript]; null if none was seen.
+  MoodleLogo? _moodleLogo;
+
   /// The state of the print preparation on this instance, checked after the
   /// explicit login ([checkPrintPreparation]) and by "Erneut prüfen"; null
   /// while nothing is checked and after logging out.
@@ -2367,6 +2384,9 @@ class MoodleZugang {
           return;
         }
         _printScript = scriptFindingIn(r.text);
+        // Like the stylesheet: the login page of a logged-in session may be a
+        // confirmation page without the logo; then the one seen stays.
+        _moodleLogo = moodleLogoIn(r.text, _instanz!) ?? _moodleLogo;
         _themeStylesheet = themeStylesheetIn(html_parser.parse(r.text), _instanz!) ?? _themeStylesheet;
       }
       final script = _printScript ?? const ScriptFinding.absent();
@@ -2378,7 +2398,7 @@ class MoodleZugang {
         css = await _readStylesheet(path);
       }
       if (counter != _printCheckCounter) return;
-      final state = evaluate(script, css, printPreparationVersion);
+      final state = evaluate(script, css, printPreparationVersion, moodleLogo: _moodleLogo);
       _printState.value = state;
       protokoll.eintrag(Art.info, logLine(state));
     } on Object catch (e) {
@@ -2406,6 +2426,33 @@ class MoodleZugang {
       return const CssUnreadable('Antwort zu groß');
     } on Object catch (e) {
       return CssUnreadable(e.runtimeType.toString());
+    }
+  }
+
+  /// Loads the Moodle logo [logo] in original resolution for the preview in
+  /// the settings, through the allowlist and into the log like every request.
+  /// Only a path of [moodleLogoPattern], at most [moodleLogoMaxBytes]. Never
+  /// throws: what cannot be loaded comes back as [MoodleLogoUnavailable] with
+  /// its reason.
+  Future<MoodleLogoCheck> fetchMoodleLogo(MoodleLogo logo) async {
+    if (!_angemeldet || _instanz == null) {
+      return const MoodleLogoUnavailable('Ohne Anmeldung lädt moocp das Moodle-Logo nicht.');
+    }
+    if (!RegExp(moodleLogoPattern).hasMatch(logo.path)) {
+      return const MoodleLogoUnavailable('Die Adresse ist kein Logo der Moodle-Seite.');
+    }
+    try {
+      final r = await _lesen(_adresse(logo.path), _werkzeuge, hoechstens: moodleLogoMaxBytes);
+      if (r.status != 200) {
+        return MoodleLogoUnavailable('Moodle liefert das Logo nicht (Status ${r.status}).');
+      }
+      return checkMoodleLogoImage(r.bytes);
+    } on AntwortZuGross {
+      return const MoodleLogoUnavailable(
+        'Das Logo ist für die Vorschau zu groß (über ${moodleLogoMaxBytes ~/ (1024 * 1024)} MB); moocp zeigt es deshalb nicht an.',
+      );
+    } on Object catch (e) {
+      return MoodleLogoUnavailable('Das Logo ließ sich nicht laden (${e.runtimeType}).');
     }
   }
 
@@ -2746,6 +2793,7 @@ class MoodleZugang {
     if (_gemeldeteWurzel(r, _instanz!) != _instanz) throw MoodleFehler(_wwwrootPasstNicht);
     _wurzelBestaetigt = true;
     _printScript = scriptFindingIn(r.text);
+    _moodleLogo = moodleLogoIn(r.text, _instanz!);
     _themeStylesheet = themeStylesheetIn(html_parser.parse(r.text), _instanz!);
   }
 
@@ -2796,6 +2844,7 @@ class MoodleZugang {
     _sso = wartendeBehalten && _sso;
     _angemeldet = false;
     _printScript = null;
+    _moodleLogo = null;
     _printCheckCounter++;
     _printState.value = null;
     _printChecking.value = false;
@@ -2880,6 +2929,7 @@ class MoodleZugang {
     // Die Anmeldeseite ist die einzige ganze Seite, die hier ohnehin geladen
     // wird; nachzusehen kostet keine weitere Anfrage.
     final printScript = scriptFindingIn(seite.text);
+    final moodleLogo = moodleLogoIn(seite.text, _instanz!);
     final stylesheet = themeStylesheetIn(doc, _instanz!);
 
     // 2. Formular senden. Moodle antwortet bei Erfolg mit einer Umleitung auf
@@ -2961,6 +3011,7 @@ class MoodleZugang {
     _angemeldet = true;
     protokoll.eintrag(Art.anmeldung, 'Angemeldet bei ${_instanz!.host}');
     _printScript = printScript;
+    _moodleLogo = moodleLogo;
     _themeStylesheet = stylesheet;
   }
 

@@ -502,6 +502,7 @@ Dazu entfernt die App beim Lesen von Formularen Felder wie Autor, Ersteller, Nam
 
 - **Lesen:**
   - die Anmeldeseite und das eine Stylesheet des Themes, das sie einbindet (`/theme/styles.php/<Theme>/<Revision>/all`, ohne Parameter), nur um nach der Anmeldung die Version der [Druckaufbereitung](#druckaufbereitung-einrichten) zu lesen; die Regel gilt für kein Plugin;
+  - das Logo der Moodle-Seite in Originalauflösung (`/pluginfile.php/<Kontext>/core_admin/logo/0x0/…` oder `…/logocompact/0x0/…`, ohne Parameter), für die Vorschau in der Kategorie „Druckaufbereitung“; das Logo ist öffentlich, und dieselbe Datei erreicht ein Plugin auch über die Regel für Dateien im Kurs;
   - die Bearbeitungsformulare von Aktivitäten, Abschnitten, Buchkapiteln und Fragen;
   - die Filtereinstellungen eines Kurses (nur ansehen);
   - Fragensammlungen, Import- und Exportformular, eine einzelne Frage als XML und die Vorschau einer Frage (für die Rundlaufprobe) – nie die Fragenübersicht und nie den Verlauf einer Frage, denn sie zeigen „Erstellt von";
@@ -541,7 +542,7 @@ Die **Druckaufbereitung** lässt eine ausgedruckte Moodle-Seite wie ein Arbeitsb
 **Die Kategorie „Druckaufbereitung“.** Sie steht in den Einstellungen nach „Updates“. Oben zeigt sie den Zustand mit „Erneut prüfen“ (liest Anmeldeseite und Stylesheet neu), darunter steht, was die Administration braucht:
 
 - **Schulname** (höchstens 80 Zeichen): Er steht unten links auf jedem Blatt.
-- **Logo**: eine Bilddatei (PNG, JPEG oder SVG) oder eine https-Adresse. Eine Datei bettet moocp in das Stylesheet ein; ab 50 KB warnt moocp, über 1 MB lehnt es ab, und ein Rasterbild unter 200 Pixeln Höhe wirkt gedruckt unscharf (1,7 cm hoch, bei 300 dpi rund 200 Pixel).
+- **Logo**: eine Bilddatei (PNG, JPEG oder SVG), eine https-Adresse oder das **Moodle-Logo** in Originalauflösung. Eine Datei bettet moocp in das Stylesheet ein; ab 50 KB warnt moocp, über 1 MB lehnt es ab, und ein Rasterbild unter 200 Pixeln Höhe wirkt gedruckt unscharf (1,7 cm hoch, bei 300 dpi rund 200 Pixel). Zeigt die Anmeldeseite ein Logo, das die Administration in Moodle hochgeladen hat, bietet moocp es an, und zwar in der Originaldatei statt der verkleinerten Fassung der Seite; steht im Stylesheet noch kein anderes Logo, ist es vorgewählt. Gibt es ein normales und ein kompaktes Logo, nimmt moocp das normale. Die Kategorie zeigt das Logo mit seiner Höhe in Pixeln; lässt es sich nicht laden, sagt sie das, und die Snippets entstehen trotzdem (ohne erreichbares Logo bleibt im Ausdruck nur dessen Stelle leer). Wie groß das Logo auch ist, gedruckt hat es immer dieselbe Höhe und sein eigenes Seitenverhältnis.
 - **Schriften**: eine für den Text und eine für die Überschriften; Kopf- und Fußzeile folgen dem Text. Vorgabe ist die Schrift des Moodle-Themes. Zur Wahl stehen die auf diesem Rechner installierten Schriften, einige gängige Schulschriften und die Schrift des Moodle-Themes; Sie können den Namen auch eintippen, etwa die Hausschrift Ihrer Schule. moocp baut daraus eine Kette mit einer maßgleichen Ersatzschrift (etwa Calibri, dann Carlito) und einer allgemeinen Familie am Ende, die Sie darunter noch bearbeiten können, solange sie nur Schriftnamen in Anführungszeichen und allgemeine Familien enthält. moocp bindet keine Schrift ein: **Die Schrift muss auf allen Rechnern installiert sein, an denen gedruckt wird; sonst druckt der Browser mit der Ersatzschrift.**
 - **Zwei Häkchen**: ob die Kopfzeile Kurs und Abschnitt zeigt, und ob vor dem Druck nach Hochkant oder Quer gefragt wird.
 
@@ -549,7 +550,7 @@ Sind Schulname und ein gültiges Logo da, zeigt die Kategorie beide Snippets zum
 
 **Einfügen** (Moodle-Administration): Das HTML-Snippet gehört unter „Website-Administration > Darstellung > Zusätzliches HTML > Vor dem Schließen des BODY-Tags“, das CSS-Snippet bei den Themes Boost und Classic unter „Website-Administration > Darstellung > Designs > (Ihr Theme) > Erweiterte Einstellungen > Raw SCSS“, bei anderen Themes in das Feld für eigenes SCSS oder CSS in den Einstellungen des Themes. Den bisherigen Bereich von BEGINN bis ENDE ersetzen, sonst ans Ende anhängen; speichern. moocp erkennt die neue Version bei der nächsten Anmeldung oder mit „Erneut prüfen“.
 
-**Datenschutz.** Eine Logo-Adresse auf einem fremden Rechner hat einen Preis: Beim Drucken lädt jeder Browser das Logo von dort, und der Betreiber erfährt die IP-Adresse der druckenden Person. Prüfen Sie, ob das in der Datenschutzerklärung Ihrer Schule steht. moocp selbst lädt das Logo nie; ein Logo als Datei oder von der eigenen Moodle-Instanz hat dieses Problem nicht.
+**Datenschutz.** Eine Logo-Adresse auf einem fremden Rechner hat einen Preis: Beim Drucken lädt jeder Browser das Logo von dort, und der Betreiber erfährt die IP-Adresse der druckenden Person. Prüfen Sie, ob das in der Datenschutzerklärung Ihrer Schule steht. moocp selbst lädt eine eingetragene Adresse nie; ein Logo als Datei oder von der eigenen Moodle-Instanz, auch das Moodle-Logo, hat dieses Problem nicht.
 
 ### Updates
 

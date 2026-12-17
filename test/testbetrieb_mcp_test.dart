@@ -380,7 +380,9 @@ void main() {
 
   // Waits until an approval opens (with [title], or any). Fails at once with
   // the tool's answer if [call] finishes first, and with a diagnosis if it
-  // returns an error or the emergency brake applies.
+  // returns an error or the emergency brake applies. Decide right after it
+  // returns, without awaiting I/O first: the approval frist of 150 ms (setUp)
+  // runs on a real timer and fires only once the test yields to the event loop.
   Future<void> untilApproval(Future<String> call, {String? title}) async {
     final clock = Stopwatch()..start();
     final opened = Completer<void>();

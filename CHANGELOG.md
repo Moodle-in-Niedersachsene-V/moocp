@@ -54,7 +54,8 @@
 - Lernsituationen: Die SchuCu-Tabelle sieht auf jeder Moodle-Instanz gleich aus, auch ohne zusätzliches CSS für ihre Klassen.
 - Anmeldung: Lehnt Moodle das gespeicherte Passwort ab und lässt es sich nicht löschen (etwa bei gesperrtem Schlüsselbund), sendet die App es auch nach einem Neustart nicht wieder; die Zuordnung zur Instanzadresse wird zuerst entfernt. Lässt sich gar nichts entfernen, sagt das Fenster das, auch für Profile im Hintergrund.
 - Anmeldung: Fehlt das gespeicherte Passwort, sagt das Fenster das, statt „Adresse geändert oder Zuordnung unbekannt“; hat Moodle es in diesem Lauf abgelehnt, sagt das Fenster auch das.
-- Anmeldung: „Anmelden“ lässt sich erst klicken, wenn Moodle-Adresse, Benutzername und Passwort eingetragen sind; eine ungültige Adresse markiert moocp rot und erklärt sie direkt am Feld, auch für die Anmeldung im Browser.
+- Anmeldung: „Anmelden“ lässt sich erst klicken, wenn Moodle-Adresse, Benutzername und Passwort eingetragen sind; eine ungültige Adresse markiert moocp rot und erklärt sie direkt am Feld, auch eine gespeicherte und auch für die Anmeldung im Browser.
+- Anmeldung: Meldungen stehen oben in der Karte „Moodle-Anmeldung“, mit Farbe und Symbol nach Art, und bleiben auch in einem niedrigen Fenster sichtbar; sie lassen sich schließen. Leert moocp das Passwortfeld, weil die Adresse geändert wurde, sagt das Feld warum.
 - Anmeldung: Lässt sich der Haken „Anmeldedaten speichern“ nicht speichern, zeigt er weiter den gespeicherten Stand, und das Fenster nennt den Grund; während einer Anmeldung lässt er sich nicht mehr umschalten.
 - Wiederherstellung: Bei Moodle unter einem Unterordner meldet die Textprüfung Bilder und Dateien der eigenen Instanz nicht mehr fälschlich als Abweichung von der Quelle.
 - Bildschirmfotos und Anmeldung im Browser: Unter Windows startet Microsoft Edge wieder, auch wenn Claude Code die App gestartet hat.

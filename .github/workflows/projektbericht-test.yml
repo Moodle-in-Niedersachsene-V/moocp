@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        model: ['qwen3:4b-instruct', 'qwen3:8b']
+        model: ['qwen3:8b']
     name: ${{ matrix.model }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -33,7 +33,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          python tool/ci_bericht.py collect --repo "$GITHUB_REPOSITORY" --days 3 \
+          python tool/ci_bericht.py collect --repo "$GITHUB_REPOSITORY" --days 1 \
             --prompt-out /tmp/input.md --fallback-out /tmp/fallback.md --force
 
       - name: Modell laden

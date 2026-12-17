@@ -12,6 +12,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/mcp/kanal.dart';
 import 'package:moocp/mcp/kanal_windows.dart';
 
+import 'hilfen/notbremse.dart';
+
 /// Ein roher Client ohne die Prüfungen der Brücke: öffnet die Pipe wie
 /// PowerShell (`Get-Acl`) oder ein beliebiges Programm desselben Kontos —
 /// direkt über `NtCreateFile` (NTSTATUS statt `GetLastError`).
@@ -79,13 +81,26 @@ void main() {
     Future<void> echoGeht() async {
       final c = await WindowsKanal().verbinden(name);
       final antwort = Completer<String>();
+      final ende = Completer<String>();
       final puffer = StringBuffer();
-      c.eingang.transform(utf8.decoder).listen((t) {
-        puffer.write(t);
-        if (puffer.toString().contains('\n') && !antwort.isCompleted) antwort.complete(puffer.toString());
-      });
+      c.eingang.transform(utf8.decoder).listen(
+        (t) {
+          puffer.write(t);
+          if (puffer.toString().contains('\n') && !antwort.isCompleted) antwort.complete(puffer.toString());
+        },
+        onDone: () => ende.complete('the input ended after "$puffer"'),
+        onError: (Object e) => ende.complete('the input failed after "$puffer": $e'),
+      );
       c.senden(utf8.encode('{"ping":1}\n'));
-      expect(await antwort.future.timeout(const Duration(seconds: 10)), '{"ping":1}\n');
+      expect(
+        await bisEreignis(
+          antwort.future,
+          was: 'The echo of the ping',
+          frueherAusgang: ende.future,
+          diagnose: () => 'received: "$puffer"; accepted connections: ${angenommen.length}',
+        ),
+        '{"ping":1}\n',
+      );
       await c.schliessen();
     }
 
@@ -128,7 +143,7 @@ void main() {
       expect(h, isNot(-1));
       await bisAngenommen(1);
       roh.schliessen(h);
-      await enden.first.future.timeout(const Duration(seconds: 5));
+      await bisEreignis(enden.first.future, was: 'The input of the connection ending after the client closed');
       // Und die Pipe nimmt danach die nächste Verbindung an.
       await echoGeht();
     });
@@ -146,8 +161,8 @@ void main() {
       roh.schliessen(h);
       // Schließen bestätigt das Ende beider Arbeiter und des nativen Handles,
       // nicht bloß das unabhängig davon eintreffende Ende des Eingangs.
-      await angenommen.first.schliessen().timeout(const Duration(seconds: 10));
-      await enden.first.future.timeout(const Duration(seconds: 5));
+      await bisEreignis(angenommen.first.schliessen(), was: 'Closing the connection to the client that never reads');
+      await bisEreignis(enden.first.future, was: 'The input of that connection ending');
       expect(enden.first.isCompleted, isTrue);
       await echoGeht();
     });
@@ -159,8 +174,12 @@ void main() {
       await bisAngenommen(1);
       // Die angenommene Verbindung bleibt offen; der Lauscher schließt trotzdem zügig.
       final uhr = Stopwatch()..start();
-      await lauscher.schliessen().timeout(const Duration(seconds: 10));
-      expect(uhr.elapsed, lessThan(const Duration(seconds: 3)));
+      await bisEreignis(lauscher.schliessen(), was: 'Closing the listener');
+      // Below the 5 s the app waits after an abort before it gives a native
+      // operation up (`_wartenNachAbbruch` in lib/mcp/kanal_windows.dart):
+      // closing did not need that emergency path. A shorter bound would only
+      // measure the load on the machine (#486).
+      expect(uhr.elapsed, lessThan(const Duration(seconds: 5)));
       for (final v in angenommen) {
         await v.schliessen();
       }

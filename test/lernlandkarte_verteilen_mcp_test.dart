@@ -34,6 +34,7 @@ import 'package:path/path.dart' as p;
 
 import 'hilfen/basispfad.dart';
 import 'hilfen/fake_anmelde_browser.dart';
+import 'hilfen/notbremse.dart';
 import 'mcp_client.dart';
 
 class _Akt {
@@ -2101,7 +2102,15 @@ void _tests(String basispfad) {
       final status = aendernStatus(zugang, vorgang: vorgang, arbeitsordner: ordner.path);
       moodle.kartenFormularFortsetzen.complete();
 
-      final antworten = await Future.wait([schreiben, status]).timeout(const Duration(seconds: 10));
+      var schreibenFertig = false, statusFertig = false;
+      unawaited(schreiben.then((_) => schreibenFertig = true, onError: (_) => schreibenFertig = true));
+      unawaited(status.then((_) => statusFertig = true, onError: (_) => statusFertig = true));
+      final antworten = await bisEreignis(
+        Future.wait([schreiben, status]),
+        was: 'Writing and aendern_status both finishing',
+        diagnose: () => 'writing finished: $schreibenFertig; status finished: $statusFertig; '
+            'open locks: ${sperren()}\nLog:\n${protokoll.eintraege.map((e) => e.text).join('\n')}',
+      );
       expect(antworten[0], contains('verified: true'));
       expect(antworten[1], contains('abgeschlossen (verified: true)'));
       expect(moodle.kartenSpeicherungen, 2);

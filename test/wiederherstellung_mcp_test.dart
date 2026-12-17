@@ -802,10 +802,17 @@ void main() {
     });
   });
   test('Status-Zeitlimit nennt Werkzeug und Nummer; erneute Abfrage startet nichts', () async {
-    await kurzeFrist();
+    // Der Start läuft unter der langen Frist: Unter Last brauchte er mehr als
+    // die kurze, und dann endete schon er mit der Frist statt mit seiner
+    // Antwort (#486). Erst die Statusabfrage, die das Doppel anhält, braucht
+    // die kurze Frist; der Vorgang liegt im Arbeitsordner und überdauert den
+    // Neustart des Dienstes.
     external.progress = {'unexpected': true};
     final started = await client.tool('wiederherstellen_datei', arguments);
-    final number = RegExp(r'Nummer ([a-z0-9]+)').firstMatch(started)!.group(1)!;
+    final treffer = RegExp(r'Nummer ([a-z0-9]+)').firstMatch(started);
+    expect(treffer, isNotNull, reason: started);
+    final number = treffer!.group(1)!;
+    await kurzeFrist();
     final writes = external.writes;
     external.progress = {'progress': 1, 'status': 1000};
     external.completed = true;

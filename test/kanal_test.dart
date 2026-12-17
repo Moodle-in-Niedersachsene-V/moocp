@@ -20,6 +20,8 @@ import 'package:moocp/plattform/datei_rechte.dart';
 import 'package:moocp/plattform/privater_ordner.dart';
 import 'package:path/path.dart' as p;
 
+import 'hilfen/notbremse.dart';
+
 /// Das echte Dateisystem, aber mit einer anderen Kennung für das laufende
 /// Konto: Alles, was dem echten Konto gehört, ist dann das eines anderen.
 class _AnderesKonto implements PrivatSystem {
@@ -49,11 +51,16 @@ class _FremderSocket implements DateiRechte {
 Future<List<String>> _zeilen(KanalVerbindung v, int anzahl) async {
   final z = <String>[];
   final fertig = Completer<void>();
-  final abo = v.eingang.transform(utf8.decoder).transform(const LineSplitter()).listen((l) {
-    z.add(l);
-    if (z.length >= anzahl && !fertig.isCompleted) fertig.complete();
-  });
-  await fertig.future.timeout(const Duration(seconds: 5));
+  final ende = Completer<String>();
+  final abo = v.eingang.transform(utf8.decoder).transform(const LineSplitter()).listen(
+    (l) {
+      z.add(l);
+      if (z.length >= anzahl && !fertig.isCompleted) fertig.complete();
+    },
+    onDone: () => ende.complete('the input ended after $z'),
+    onError: (Object e) => ende.complete('the input failed after $z: $e'),
+  );
+  await bisEreignis(fertig.future, was: '$anzahl line(s) arriving', frueherAusgang: ende.future, diagnose: () => 'lines: $z');
   await abo.cancel();
   return z;
 }
@@ -278,7 +285,14 @@ void main() {
       } on SocketException {
         // Die App hat schon geschlossen -- umso besser.
       }
-      final ende = await s.toList().timeout(const Duration(seconds: 5)).catchError((_) => <Uint8List>[]); // die App schließt
+      // Die App schließt; ein Zurücksetzen zählt auch als geschlossen. Ohne
+      // das Ende scheitert der Test, statt nach einer Frist leer zu gelten:
+      // Eine späte Antwort bliebe sonst ungesehen (#486).
+      final ende = await bisEreignis(
+        s.toList().then((d) => d, onError: (Object e) => e is SocketException ? <Uint8List>[] : throw e),
+        was: 'The app closing the rejected connection',
+        diagnose: () => 'reasons: $gruende',
+      );
       s.destroy();
       expect(ende, isEmpty, reason: 'keine Antwort');
       expect(angenommen, isEmpty);
@@ -298,7 +312,7 @@ void main() {
         InternetAddress(p.join(ordner, 'moodle.sock'), type: InternetAddressType.unix),
         0,
       );
-      await s.toList().timeout(const Duration(seconds: 5));
+      await bisEreignis(s.toList(), was: 'The app closing the rejected connection', diagnose: () => 'reasons: $gruende');
       s.destroy();
       expect(gruende, hasLength(1));
       expect(angenommen, isEmpty);
@@ -370,7 +384,7 @@ void main() {
       // verbunden war es kurz (die Kennung lässt sich nur an einer Verbindung
       // lesen), gelesen hat die Brücke nichts und gesendet nichts.
       for (final s in k) {
-        expect(await s.toList().timeout(const Duration(seconds: 5)), isEmpty);
+        expect(await bisEreignis(s.toList(), was: 'The end of the connection to the foreign server'), isEmpty);
       }
     });
 

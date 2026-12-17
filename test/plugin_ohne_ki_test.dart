@@ -39,6 +39,7 @@ import 'package:path/path.dart' as p;
 
 import 'hilfen/beispiel_plugin.dart';
 import 'hilfen/downloads.dart';
+import 'hilfen/notbremse.dart';
 import 'hilfen/plugin_adresse.dart';
 import 'plugin_moodle_test.dart';
 
@@ -755,7 +756,8 @@ void main() {
         schluessel: _ohneKiSchluessel,
         kurzname: 'ohneki',
         vergeben: const {},
-        frist: const Duration(seconds: 5),
+        // Not under test, only an emergency brake (#486).
+        frist: notbremse,
         werkzeugeErlaubt: false,
       );
       addTearDown(v.schliessen);
@@ -775,7 +777,8 @@ void main() {
           schluessel: _ohneKiSchluessel,
           kurzname: 'ohneki',
           vergeben: const {},
-          frist: const Duration(seconds: 5),
+          // Not under test, only an emergency brake (#486).
+          frist: notbremse,
           werkzeugeErlaubt: false,
         ),
         throwsA(
@@ -843,7 +846,9 @@ void main() {
         protokoll,
         vergeben: () => const {},
         intervall: const Duration(seconds: 60),
-        versuchsfrist: const Duration(seconds: 5),
+        // Not under test, only an emergency brake: the log must name the
+        // rule, and a timeout would name something else (#486).
+        versuchsfrist: notbremse,
       );
       addTearDown(angehaengt.beenden);
       await angehaengt.starten();

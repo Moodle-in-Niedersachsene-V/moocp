@@ -23,6 +23,8 @@ import 'package:moocp/profil.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 
+import 'hilfen/notbremse.dart';
+
 class _WartendeQuelle implements WerkzeugQuelle {
   final angefangen = Completer<void>();
   final abgebrochen = Completer<void>();
@@ -49,6 +51,16 @@ Profil _profil(String kennung, String name, String mcpName, int port) =>
     Profil(kennung: kennung, name: name, adresse: 'https://moodle.schule.example', port: port, mcpName: mcpName);
 
 String zeile(Object n) => '${jsonEncode(n)}\n';
+
+/// A bridge as an AI tool starts it: its input, every answer in [aus], the
+/// same answers as a stream in [antworten], and its end.
+typedef _Bruecke = ({
+  Bruecke bruecke,
+  StreamController<List<int>> ein,
+  List<Map> aus,
+  Stream<Map> antworten,
+  Future<void> fertig,
+});
 
 int _zaehler = 0;
 
@@ -94,7 +106,7 @@ void main() {
   }
 
   /// Eine Brücke zum Profil [name], wie ein KI-Werkzeug sie startet.
-  ({Bruecke bruecke, StreamController<List<int>> ein, List<Map> aus, Future<void> fertig}) bruecke(
+  _Bruecke bruecke(
     String name, {
     KanalOrt? ort,
   }) {
@@ -102,17 +114,24 @@ void main() {
     // Closed by the callers of this helper (every test ends with `await b.ein.close()`).
     // ignore: close_sinks
     final ein = StreamController<List<int>>();
+    // Lives as long as the test; nobody waits for its end.
+    // ignore: close_sinks
+    final antworten = StreamController<Map>.broadcast();
     final b = Bruecke(
       verbinden: () => (ort ?? kanal).verbinden(name),
       listeHolen: () async => null,
       appStarten: () async => false,
-      ausgabe: (z) => aus.add(jsonDecode(z) as Map),
+      ausgabe: (z) {
+        final n = jsonDecode(z) as Map;
+        aus.add(n);
+        antworten.add(n);
+      },
     );
-    return (bruecke: b, ein: ein, aus: aus, fertig: b.laufen(ein.stream));
+    return (bruecke: b, ein: ein, aus: aus, antworten: antworten.stream, fertig: b.laufen(ein.stream));
   }
 
   Future<Map> aufruf(
-    ({Bruecke bruecke, StreamController<List<int>> ein, List<Map> aus, Future<void> fertig}) b,
+    _Bruecke b,
     int id,
     String methode, [
     Map<String, Object?>? params,
@@ -125,6 +144,22 @@ void main() {
     }
     fail('keine Antwort auf $methode');
   }
+
+  /// Waits until [quelle] starts the call [id] of [b]; fails at once with the
+  /// answer if the bridge answers the call first (#486).
+  Future<void> bisAngefangen(_Bruecke b, _WartendeQuelle quelle, int id) => bisEreignis(
+    quelle.angefangen.future,
+    was: 'The tool call $id reaching the tool source',
+    frueherAusgang: b.antworten.firstWhere((n) => n['id'] == id),
+    diagnose: () => 'answers: ${b.aus}\nLog:\n${protokoll.eintraege.map((e) => e.text).join('\n')}',
+  );
+
+  /// Waits until the call of [quelle] is aborted.
+  Future<void> bisAbgebrochen(_Bruecke b, _WartendeQuelle quelle) => bisEreignis(
+    quelle.abgebrochen.future,
+    was: 'The abort reaching the tool source',
+    diagnose: () => 'answers: ${b.aus}\nLog:\n${protokoll.eintraege.map((e) => e.text).join('\n')}',
+  );
 
   Map<String, Object?> anmelden() => {
     'protocolVersion': '2025-06-18',
@@ -237,7 +272,14 @@ void main() {
     } on SocketException {
       // schon geschlossen
     }
-    final bekommen = await s.toList().timeout(const Duration(seconds: 5)).catchError((_) => <Uint8List>[]);
+    // The app closes the rejected connection; a reset counts as closed too.
+    // Without the end the test fails instead of passing on a timeout: a late
+    // answer would otherwise go unseen (#486).
+    final bekommen = await bisEreignis(
+      s.toList().then((d) => d, onError: (Object e) => e is SocketException ? <Uint8List>[] : throw e),
+      was: 'The app closing the rejected connection',
+      diagnose: () => protokoll.eintraege.map((e) => e.text).join('\n'),
+    );
     s.destroy();
     expect(bekommen, isEmpty, reason: 'weder eine Antwort noch ein Wort über Werkzeuge');
     expect(protokoll.eintraege.where((e) => e.text.contains('MCP-Verbindung abgewiesen')), isNotEmpty);
@@ -252,11 +294,11 @@ void main() {
     b.ein.add(utf8.encode(zeile({
       'jsonrpc': '2.0', 'id': 2, 'method': 'tools/call', 'params': {'name': 'probe_warten', 'arguments': <String, Object?>{}},
     })));
-    await quelle.angefangen.future.timeout(const Duration(seconds: 5));
+    await bisAngefangen(b, quelle, 2);
     // Der Client beendet die Brücke (sein Zeitlimit, ein Abbruch durch die Lehrkraft).
     await b.ein.close();
     await b.fertig;
-    await quelle.abgebrochen.future.timeout(const Duration(seconds: 5));
+    await bisAbgebrochen(b, quelle);
   });
 
   test('ein Abbruch des Clients wird an die App weitergegeben', () async {
@@ -267,11 +309,11 @@ void main() {
     b.ein.add(utf8.encode(zeile({
       'jsonrpc': '2.0', 'id': 2, 'method': 'tools/call', 'params': {'name': 'probe_warten', 'arguments': <String, Object?>{}},
     })));
-    await quelle.angefangen.future.timeout(const Duration(seconds: 5));
+    await bisAngefangen(b, quelle, 2);
     b.ein.add(utf8.encode(zeile({
       'jsonrpc': '2.0', 'method': 'notifications/cancelled', 'params': {'requestId': 2, 'reason': 'Zeitlimit'},
     })));
-    await quelle.abgebrochen.future.timeout(const Duration(seconds: 5));
+    await bisAbgebrochen(b, quelle);
     await b.ein.close();
     await b.fertig;
   });

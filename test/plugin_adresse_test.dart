@@ -29,6 +29,8 @@ import 'package:moocp/profil.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 
+import 'hilfen/echte_ein_ausgabe.dart' show bisWahr;
+import 'hilfen/notbremse.dart';
 import 'testbetrieb_mcp_test.dart' show TestMoodle;
 
 const _schluessel = 'schluessel-des-beispiels-0123456789abcdefghijkl';
@@ -392,7 +394,11 @@ void main() {
       socket.write('1\r\nx\r\n');
       await socket.flush();
 
-      await geschlossen.future.timeout(const Duration(seconds: 10));
+      await bisEreignis(
+        geschlossen.future,
+        was: 'The app closing the connection after the 413',
+        diagnose: () => 'received so far: ${antwort.length} characters, beginning ${antwort.toString().split('\r\n').first}',
+      );
       expect(antwort.toString(), startsWith('HTTP/1.1 413'));
       expect(zeilen(), isNot(contains(startsWith('Plugin „Beispiel“: '))));
     });
@@ -444,13 +450,18 @@ void main() {
       adresse.aufrufAnmelden('beispiel', a);
 
       final antwort = _post(adresse.adresse, pfadWerkzeug, daten: {'name': 'status'}, token: a.token);
-      await angekommen.future.timeout(const Duration(seconds: 5));
+      await bisEreignis(
+        angekommen.future,
+        was: 'The inner tool call starting',
+        frueherAusgang: antwort.then((r) => 'HTTP ${r.status} ${r.json}'),
+        diagnose: () => zeilen().join('\n'),
+      );
       abbruch.complete();
 
-      final r = await antwort.timeout(const Duration(seconds: 5));
+      final r = await bisEreignis(antwort, was: 'The answer after the abort', diagnose: () => zeilen().join('\n'));
       expect(r.status, 409);
       expect(r.json['fehler'], startsWith('Abgebrochen'));
-      await innererAbbruch.future.timeout(const Duration(seconds: 5));
+      await bisEreignis(innererAbbruch.future, was: 'The abort reaching the inner call', diagnose: () => zeilen().join('\n'));
     });
   });
 
@@ -636,14 +647,13 @@ void main() {
     });
   });
 
-  /// Wartet, bis [bedingung] gilt, höchstens fünf Sekunden.
-  Future<void> warten(bool Function() bedingung) async {
-    final ende = DateTime.now().add(const Duration(seconds: 5));
-    while (!bedingung()) {
-      if (DateTime.now().isAfter(ende)) fail('Die Bedingung trat nicht binnen fünf Sekunden ein.');
-      await Future<void>.delayed(const Duration(milliseconds: 10));
-    }
-  }
+  /// Wartet, bis [bedingung] gilt ([was]), höchstens bis zur Notbremse (#486).
+  Future<void> warten(bool Function() bedingung, String was) => bisWahr(
+    bedingung,
+    was: was,
+    frist: notbremse,
+    diagnose: () => 'open dialog: ${dialoge.aktuell?.titel}; waiting: ${dialoge.wartend}\nLog:\n${zeilen().join('\n')}',
+  );
 
   /// Beantwortet jeden Dialog, sobald er offen ist, mit [antwort] (null heißt
   /// abgebrochen), wie die Lehrkraft in der Oberfläche; liefert die gezeigten.
@@ -761,7 +771,7 @@ void main() {
       adresse.aufrufAnmelden('beispiel', b);
 
       final erster = _post(adresse.adresse, pfadHinweis, daten: {'titel': 'Eins'}, token: a.token);
-      await warten(() => dialoge.aktuell != null);
+      await warten(() => dialoge.aktuell != null, 'A dialog opening');
       final zweiter = await _post(adresse.adresse, pfadEingabe, daten: {'titel': 'Zwei'}, token: a.token);
       final freigabe = await _post(
         adresse.adresse,
@@ -770,7 +780,7 @@ void main() {
         token: a.token,
       );
       final andererAufruf = _post(adresse.adresse, pfadHinweis, daten: {'titel': 'Drei'}, token: b.token);
-      await warten(() => dialoge.wartend == 1);
+      await warten(() => dialoge.wartend == 1, 'A second dialog waiting');
 
       expect(zweiter.status, 409);
       expect(zweiter.json['fehler'], contains('nur einer zugleich'));
@@ -802,11 +812,11 @@ void main() {
           daten: {'titel': 'T', 'eintraege': ['a', 'b']},
           token: a.token,
         );
-        await warten(() => dialoge.aktuell != null);
+        await warten(() => dialoge.aktuell != null, 'A dialog opening');
         final d = dialoge.aktuell!;
         wie.startsWith('bricht') ? abbruch.complete() : ende();
 
-        final r = await antwort.timeout(const Duration(seconds: 5));
+        final r = await bisEreignis(antwort, was: 'The answer of the closed dialog', diagnose: () => zeilen().join('\n'));
         expect(r.status, 200);
         expect(r.json, {'abgebrochen': true});
         expect(d.offen, isFalse);
@@ -823,7 +833,13 @@ void main() {
       final a = _aufruf(kontext('A'));
       ad.aufrufAnmelden('beispiel', a);
 
-      final r = await _post(ad.adresse, pfadHinweis, daten: {'titel': 'T'}, token: a.token).timeout(const Duration(seconds: 5));
+      // The dialog deadline of 100 ms stays on a real timer: nobody answers,
+      // so it only has to fire, and nothing races it.
+      final r = await bisEreignis(
+        _post(ad.adresse, pfadHinweis, daten: {'titel': 'T'}, token: a.token),
+        was: 'The answer after the dialog deadline',
+        diagnose: () => 'open dialog: ${kurz.aktuell?.titel}\nLog:\n${zeilen().join('\n')}',
+      );
 
       expect(r.json, {'abgebrochen': true});
       expect(kurz.aktuell, isNull);

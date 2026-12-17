@@ -1,9 +1,9 @@
 # Erzeugt regelmäßig einen öffentlichen Markdown-Projektbericht für Maintainer und Interessierte (#409).
 # Standardmäßig alle 3 Tage; später bei ruhigerer Entwicklung auf wöchentlich umstellbar.
 # Ausgabe: Workflow-Artefakt (`projektbericht.md`) und Job-Summary.
-# Für die KI-Zusammenfassung wird ein Repository-Secret `COPILOT_GITHUB_TOKEN`
-# (Fine-Grained PAT mit Berechtigung „Copilot Requests“) genutzt; ohne Secret oder
-# bei Fehler greift automatisch der deterministische Markdown-Fallback.
+# Für die KI-Zusammenfassung wird das `GITHUB_TOKEN` des Laufs genutzt; die Berechtigung
+# `copilot-requests: write` lässt die Copilot-Nutzung über die Organisation abrechnen.
+# Bei Fehler greift automatisch der deterministische Markdown-Fallback.
 name: Projektbericht
 
 on:
@@ -27,6 +27,7 @@ permissions:
   contents: read
   issues: read
   pull-requests: read
+  copilot-requests: write
 
 jobs:
   report:
@@ -70,13 +71,9 @@ jobs:
         if: steps.collect.outputs.has_activity == 'true'
         continue-on-error: true
         env:
-          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
           MODEL: ${{ inputs.model || '' }}
         run: |
-          if [ -z "$COPILOT_GITHUB_TOKEN" ]; then
-            echo "COPILOT_GITHUB_TOKEN nicht gesetzt – nutze deterministischen Fallback."
-            exit 0
-          fi
           npm install -g @github/copilot
           cat .github/prompts/projektbericht.md > /tmp/projektbericht-full-prompt.md
           printf '\n\n---\n\n' >> /tmp/projektbericht-full-prompt.md

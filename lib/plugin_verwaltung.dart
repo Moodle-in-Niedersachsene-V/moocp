@@ -1,8 +1,8 @@
-// Die Dialoge zu Plugins (E35, E42): „Plugin zulassen“ beim Start und beim
-// Ändern einer Zustimmung, „Plugins“ mit dem Stand je Plugin, „Entwicklungs-Plugin
-// anhängen“ beim Start mit `--plugin-entwicklung`, der Problem-Bericht, das
-// Deinstallieren und die Wahl einer Archivdatei. Geöffnet werden sie aus den
-// Einstellungen (einstellungen_dialog.dart) und beim Start (main.dart).
+// Die Dialoge und die Liste der Plugins (E35, E42): „Plugin zulassen“ beim
+// Start und beim Ändern einer Zustimmung, die Liste „Plugins“ in den
+// Einstellungen mit dem Stand je Plugin, „Entwicklungs-Plugin anhängen“ beim
+// Start mit `--plugin-entwicklung`, der Problem-Bericht, das Deinstallieren und
+// die Wahl einer Archivdatei.
 
 import 'dart:async';
 import 'dart:io';
@@ -736,14 +736,14 @@ Future<EntwicklungsPlugin?> entwicklungSchritt(
   };
 }
 
-/// Der Dialog „Plugins“ (Einstellungen): je gefundenem Plugin der Stand,
+/// Die Kategorie „Plugins“ der Einstellungen: je gefundenem Plugin der Stand,
 /// gemeldeter Zustand (E42), Profile (wenn es mehrere gibt, E32) und nach
 /// einem Ausfall der Knopf „Neu starten“. Die Zustimmung ändern führt in
 /// denselben Dialog wie beim Start; ein Profil ein- oder ausschalten braucht
 /// keine neue Zustimmung und gilt für Aufrufe gleich, in der Werkzeugliste
 /// eines KI-Werkzeugs ab seiner nächsten Sitzung.
-class PluginsDialog extends StatefulWidget {
-  const PluginsDialog({
+class PluginsBereich extends StatefulWidget {
+  const PluginsBereich({
     required this.plugins,
     required this.profile,
     this.aktuellesProfil,
@@ -802,10 +802,10 @@ class PluginsDialog extends StatefulWidget {
   final String? archivArch;
 
   @override
-  State<PluginsDialog> createState() => _PluginsDialogState();
+  State<PluginsBereich> createState() => _PluginsBereichState();
 }
 
-class _PluginsDialogState extends State<PluginsDialog> {
+class _PluginsBereichState extends State<PluginsBereich> {
   Timer? _ablaufTimer;
   final _laufendeAktionen = <String>{};
   final _aktionsMeldungen = <String, PluginAktionErgebnis>{};
@@ -821,7 +821,7 @@ class _PluginsDialogState extends State<PluginsDialog> {
   }
 
   @override
-  void didUpdateWidget(covariant PluginsDialog oldWidget) {
+  void didUpdateWidget(covariant PluginsBereich oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.laufende, widget.laufende)) {
       oldWidget.laufende?.aenderungen.removeListener(_aktualisieren);
@@ -1336,35 +1336,27 @@ class _PluginsDialogState extends State<PluginsDialog> {
       );
     }
 
-    return AlertDialog(
-      title: const Text('Plugins'),
-      content: SizedBox(
-        width: 620,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (widget.plugins.staende.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Text('Es sind noch keine Plugins installiert.', style: klein),
-                )
-              else
-                for (final s in widget.plugins.staende) karte(s),
-            ],
-          ),
-        ),
-      ),
-      actions: [
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
         if (widget.pluginsOrdner != null)
-          OutlinedButton.icon(
-            key: const Key('plugin-aus-datei-installieren'),
-            icon: const Icon(Icons.folder_open, size: 18),
-            label: const Text('Plugin aus Datei installieren …'),
-            onPressed: _ausDateiInstallieren,
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: OutlinedButton.icon(
+              key: const Key('plugin-aus-datei-installieren'),
+              icon: const Icon(Icons.folder_open, size: 18),
+              label: const Text('Plugin aus Datei installieren …'),
+              onPressed: _ausDateiInstallieren,
+            ),
           ),
-        FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Schließen')),
+        if (widget.plugins.staende.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text('Es sind noch keine Plugins installiert.', style: klein),
+          )
+        else
+          for (final s in widget.plugins.staende) karte(s),
       ],
     );
   }

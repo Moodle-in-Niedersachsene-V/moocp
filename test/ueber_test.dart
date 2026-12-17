@@ -1,4 +1,4 @@
-// Der Dialog „Über moocp": Version, eigene Lizenz, deutsche Knöpfe,
+// „Über moocp“ in den Einstellungen: Version, eigene Lizenz, deutsche Knöpfe,
 // und die Lizenzseite führt die App mit ihrer Lizenz.
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,19 +10,14 @@ void main() {
     PackageInfo.setMockInitialValues(
         appName: 'moocp', packageName: 'moocp', version: '1.2.3', buildNumber: '4', buildSignature: '');
     lizenzAnmelden();
-    await tester.pumpWidget(MaterialApp(
-      locale: const Locale('de'),
-      supportedLocales: const [Locale('de')],
+    await tester.pumpWidget(const MaterialApp(
+      locale: Locale('de'),
+      supportedLocales: [Locale('de')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      home: Builder(
-        builder: (context) => TextButton(onPressed: () => ueberZeigen(context), child: const Text('Info')),
-      ),
+      home: Scaffold(body: UeberBereich()),
     ));
-    await tester.tap(find.text('Info'));
     await tester.pumpAndSettle();
-    expect(find.text('Version 1.2.3+4'), findsOneWidget);
-    expect(find.descendant(of: find.byType(AboutDialog),
-      matching: find.byWidgetPredicate((w) => w is SelectableText && w.data == 'Version 1.2.3+4')), findsOneWidget);
+    expect(find.byWidgetPredicate((w) => w is SelectableText && w.data == 'Version 1.2.3+4'), findsOneWidget);
     expect(find.textContaining('GNU AGPLv3 oder später'), findsOneWidget);
 
     await tester.tap(find.text('Lizenzen ansehen'));

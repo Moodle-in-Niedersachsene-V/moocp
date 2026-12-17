@@ -1,4 +1,4 @@
-// Der Dialog „Über moocp": Version, Lizenz der App und die Lizenzen
+// „Über moocp“ in den Einstellungen: Version, Lizenz der App und die Lizenzen
 // aller eingebundenen Pakete. Die Lizenzen der Pakete (MIT, BSD, Apache 2.0)
 // verlangen, dass ihre Hinweise mit der fertigen App weitergegeben werden. Die Lizenzseite von
 // Flutter zeigt sie alle; Flutter sammelt sie beim Bauen selbst ein (die
@@ -47,19 +47,54 @@ String versionText(PackageInfo info) {
 /// [versionText]); so steht sie im Protokoll und geht in die Update-Prüfung.
 String versionOhneBuild(PackageInfo info) => info.version.replaceFirst('-nightly.', '.');
 
-/// Zeigt den Dialog; „Lizenzen anzeigen" darin öffnet die Lizenzseite.
-Future<void> ueberZeigen(BuildContext context) async {
-  String? version;
-  try {
-    version = versionText(await PackageInfo.fromPlatform());
-  } catch (_) {
-    // Ohne Versionsangabe öffnet der Dialog trotzdem.
+/// Lizenz und Rechteinhaber, in „Über moocp“ und auf der Lizenzseite.
+const ueberRechtshinweis = '© 2026 Tobias Steinmann\nGNU AGPLv3 oder später';
+
+/// The category „Über moocp“ of the settings: name, version (selectable, to
+/// copy it into a report), licence and „Lizenzen ansehen“.
+class UeberBereich extends StatefulWidget {
+  const UeberBereich({super.key});
+
+  @override
+  State<UeberBereich> createState() => _UeberBereichState();
+}
+
+class _UeberBereichState extends State<UeberBereich> {
+  String? _version;
+
+  @override
+  void initState() {
+    super.initState();
+    _laden();
   }
-  if (!context.mounted) return;
-  showAboutDialog(
-    context: context,
-    applicationName: appName,
-    children: [if (version != null) SelectableText('Version $version')],
-    applicationLegalese: '© 2026 Tobias Steinmann\nGNU AGPLv3 oder später',
-  );
+
+  Future<void> _laden() async {
+    try {
+      final v = versionText(await PackageInfo.fromPlatform());
+      if (mounted) setState(() => _version = v);
+    } catch (_) {
+      // Without a version the category still shows the rest.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(appName, style: Theme.of(context).textTheme.titleMedium),
+          if (_version != null) SelectableText('Version $_version'),
+          const SizedBox(height: 8),
+          const Text(ueberRechtshinweis),
+          const SizedBox(height: 12),
+          OutlinedButton(
+            onPressed: () => showLicensePage(
+              context: context,
+              applicationName: appName,
+              applicationVersion: _version,
+              applicationLegalese: ueberRechtshinweis,
+            ),
+            child: const Text('Lizenzen ansehen'),
+          ),
+        ],
+      );
 }

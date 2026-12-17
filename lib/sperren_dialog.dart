@@ -1,4 +1,4 @@
-// Der Dialog „Offene Sperren" (E37): Nach einem Schreibvorgang mit unklarem
+// Die Kategorie „Offene Sperren" der Einstellungen (E37): Nach einem Schreibvorgang mit unklarem
 // Ausgang sperrt die App weitere Änderungen am selben Objekt. Klären lässt sich
 // die Sperre nicht immer (Moodle zeigt weder den alten noch den neuen Stand
 // eindeutig); dann hebt sie die Lehrkraft hier auf, mit der Maus und nach der
@@ -12,15 +12,21 @@ import 'moodle/moodle_zugang.dart';
 import 'moodle/schreibdatensatz.dart';
 import 'nur_maus.dart';
 
-class SperrenDialog extends StatefulWidget {
-  const SperrenDialog({required this.moodle, super.key});
+/// The list of open locks inside the settings. Lifting one takes the mouse
+/// ([NurMaus]), the waiting time ([Sperrzeit], again whenever a dialog above
+/// the settings closes) and the explicit tick.
+class SperrenBereich extends StatefulWidget {
+  const SperrenBereich({required this.moodle, this.onChanged, super.key});
   final MoodleZugang moodle;
 
+  /// Called after a lock was lifted.
+  final VoidCallback? onChanged;
+
   @override
-  State<SperrenDialog> createState() => _SperrenDialogState();
+  State<SperrenBereich> createState() => _SperrenBereichState();
 }
 
-class _SperrenDialogState extends State<SperrenDialog> {
+class _SperrenBereichState extends State<SperrenBereich> {
   late List<OffeneSperre> _sperren = offeneSperren(widget.moodle);
   final Set<String> _geprueft = {};
 
@@ -28,69 +34,56 @@ class _SperrenDialogState extends State<SperrenDialog> {
     if (!_geprueft.remove(s.vorgang)) return;
     sperreAufheben(widget.moodle, s.vorgang);
     setState(() => _sperren = offeneSperren(widget.moodle));
+    widget.onChanged?.call();
   }
 
   @override
   Widget build(BuildContext context) => NurMaus(
-    child: AlertDialog(
-      title: const Text('Offene Sperren'),
-      content: SingleChildScrollView(child: SizedBox(
-        width: 520,
-        child: _sperren.isEmpty
-            ? const Text('Es gibt keine offene Sperre.')
-            : Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Bei diesen Objekten blieb nach einer Änderung unklar, ob Moodle sie gespeichert hat. moocp '
-                    'ändert sie deshalb nicht noch einmal. Wenn Sie in Moodle nachgesehen haben und die Sperre '
-                    'nicht mehr gebraucht wird, heben Sie sie hier auf; danach wird frisch gelesen. Eine noch '
-                    'laufende Anfrage kann später oder doppelt wirken; das Aufheben bestätigt keinen Speichererfolg.',
-                  ),
-                  const SizedBox(height: 12),
-                  for (final s in _sperren)
-                    Sperrzeit(
-                      builder: (bereit) => Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        child: Column(
-                          children: [
-                            Row(children: [
-                              Expanded(child: Text(s.ziel, style: const TextStyle(fontFamily: 'monospace'))),
-                              const SizedBox(width: 8),
-                              OutlinedButton(
-                                key: Key('aufheben-${s.vorgang}'),
-                                onPressed: bereit && _geprueft.contains(s.vorgang) ? () => _aufheben(s) : null,
-                                child: const Text('Sperre aufheben'),
-                              ),
-                            ]),
-                            CheckboxListTile(
-                              key: Key('geprueft-${s.vorgang}'),
-                              title: const Text('Ich habe in Moodle nachgesehen und will dieses Objekt wieder ändern lassen.'),
-                              value: _geprueft.contains(s.vorgang),
-                              onChanged: (an) => setState(() {
-                                if (an == true) {
-                                  _geprueft.add(s.vorgang);
-                                } else {
-                                  _geprueft.remove(s.vorgang);
-                                }
-                              }),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                ],
+    child: _sperren.isEmpty
+        ? const Text('Es gibt keine offene Sperre.')
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Bei diesen Objekten blieb nach einer Änderung unklar, ob Moodle sie gespeichert hat. moocp '
+                'ändert sie deshalb nicht noch einmal. Wenn Sie in Moodle nachgesehen haben und die Sperre '
+                'nicht mehr gebraucht wird, heben Sie sie hier auf; danach wird frisch gelesen. Eine noch '
+                'laufende Anfrage kann später oder doppelt wirken; das Aufheben bestätigt keinen Speichererfolg.',
               ),
-      )),
-      actions: [
-        Sperrzeit(
-          builder: (bereit) => TextButton(
-            onPressed: bereit ? () => Navigator.pop(context) : null,
-            child: const Text('Schließen'),
+              const SizedBox(height: 12),
+              for (final s in _sperren)
+                Sperrzeit(
+                  builder: (bereit) => Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Column(
+                      children: [
+                        Row(children: [
+                          Expanded(child: Text(s.ziel, style: const TextStyle(fontFamily: 'monospace'))),
+                          const SizedBox(width: 8),
+                          OutlinedButton(
+                            key: Key('aufheben-${s.vorgang}'),
+                            onPressed: bereit && _geprueft.contains(s.vorgang) ? () => _aufheben(s) : null,
+                            child: const Text('Sperre aufheben'),
+                          ),
+                        ]),
+                        CheckboxListTile(
+                          key: Key('geprueft-${s.vorgang}'),
+                          title: const Text('Ich habe in Moodle nachgesehen und will dieses Objekt wieder ändern lassen.'),
+                          value: _geprueft.contains(s.vorgang),
+                          onChanged: (an) => setState(() {
+                            if (an == true) {
+                              _geprueft.add(s.vorgang);
+                            } else {
+                              _geprueft.remove(s.vorgang);
+                            }
+                          }),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
           ),
-        ),
-      ],
-    ),
   );
 }

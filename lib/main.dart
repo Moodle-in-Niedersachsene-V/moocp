@@ -44,7 +44,6 @@ import 'moodle/instanzadresse.dart';
 import 'moodle/instanzen.dart';
 import 'moodle/lernsituation_pruefung.dart' show schucuVorlagenDateien, schucuVorlagenOrdner;
 import 'moodle/moodle_zugang.dart';
-import 'sperren_dialog.dart';
 import 'moodle/schreibdatensatz.dart' show Schreibdatensatz;
 import 'moodle/zeilenvergleich.dart';
 import 'nur_maus.dart';
@@ -697,7 +696,8 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   );
   final _benutzer = TextEditingController();
   final _passwort = TextEditingController();
-  bool _beschaeftigt = false;
+  bool get _beschaeftigt => _beschaeftigtMelder.value;
+  set _beschaeftigt(bool an) => _beschaeftigtMelder.value = an;
   String? _meldung;
 
   /// What is missing or wrong in the address, user name and password fields,
@@ -1179,10 +1179,19 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     }
   }
 
-  /// Der Dialog „Einstellungen" über das Zahnrad in der Titelzeile.
-  Future<void> _einstellungenZeigen() async {
+  /// The category the settings showed last, for this run of the app.
+  final _einstellungenZuletzt = ValueNotifier<SettingsCategory?>(null);
+
+  /// Mirrors [_beschaeftigt] for the open settings, which do not rebuild with
+  /// this page.
+  final _beschaeftigtMelder = ValueNotifier<bool>(false);
+
+  /// Der Dialog „Einstellungen" über das Zahnrad in der Titelzeile; das
+  /// i-Symbol öffnet ihn auf „Über moocp“ ([kategorie]).
+  Future<void> _einstellungenZeigen({SettingsCategory? kategorie}) async {
     final ergebnis = await showDialog<EinstellungenErgebnis>(
       context: context,
+      useSafeArea: false,
       builder: (_) => EinstellungenDialog(
         einstellungen: widget.einstellungen,
         protokoll: widget.protokoll,
@@ -1199,6 +1208,21 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
         weitereInstanzMoeglich: widget.instanzErstellen != null,
         plugins: _plugins,
         profile: _alleProfile,
+        aktuellesProfil: _profil,
+        laufendePlugins: widget.laufendePlugins,
+        pluginAblage: widget.laufendePlugins?.ablage,
+        pluginsOrdner: Directory(pluginsOrdner),
+        moodle: _moodle,
+        einrichtungPruefen: _einrichtungsstand,
+        servername: _dienst.profil.mcpName,
+        onEinrichtungGeprueft: (stand) {
+          // As after the dialog: what the teacher has seen does not open it
+          // again at the next start.
+          if (stand != null && stand.bereit) unawaited(_skillFehlerGesehenMerken());
+        },
+        beschaeftigt: _beschaeftigtMelder,
+        lastCategory: _einstellungenZuletzt,
+        initialCategory: kategorie,
       ),
     );
     if (!mounted) return;
@@ -1211,34 +1235,10 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
         await _profilLoeschen();
       case EinstellungenErgebnis.profilHinzufuegen:
         await _profilBearbeiten(neu: true);
-      case EinstellungenErgebnis.plugins:
-        await _pluginsVerwalten();
-      case EinstellungenErgebnis.sperren:
-        await showDialog<void>(context: context, builder: (_) => SperrenDialog(moodle: widget.moodle));
       case EinstellungenErgebnis.fertig:
       case null:
         break;
     }
-  }
-
-  /// Der Dialog „Plugins": Stand je Plugin, Zustimmung ändern, Profile ein-
-  /// und ausschalten.
-  Future<void> _pluginsVerwalten() async {
-    final plugins = _plugins;
-    if (plugins == null) return;
-    await showDialog<void>(
-      context: context,
-      builder: (_) => PluginsDialog(
-        plugins: plugins,
-        profile: _alleProfile,
-        aktuellesProfil: _profil,
-        laufende: widget.laufendePlugins,
-        ablage: widget.laufendePlugins?.ablage,
-        protokoll: widget.protokoll,
-        imBrowserOeffnen: imBrowserOeffnen,
-        pluginsOrdner: Directory(pluginsOrdner),
-      ),
-    );
   }
 
   Future<void> _profilLoeschen() async {
@@ -2755,7 +2755,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
           ),
           IconButton(
             icon: const Icon(Icons.settings_outlined),
-            tooltip: 'Einstellungen: Updates, KI-Werkzeuge einrichten',
+            tooltip: 'Einstellungen',
             onPressed: _einstellungenZeigen,
           ),
           Padding(
@@ -2763,7 +2763,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
             child: IconButton(
               icon: const Icon(Icons.info_outline),
               tooltip: 'Über $appName',
-              onPressed: () => ueberZeigen(context),
+              onPressed: () => _einstellungenZeigen(kategorie: SettingsCategory.about),
             ),
           ),
         ],

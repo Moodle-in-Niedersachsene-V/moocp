@@ -21,6 +21,7 @@ import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 
 import 'hilfen/echte_ein_ausgabe.dart' show bisWahr;
+import 'hilfen/fake_zeit.dart';
 import 'hilfen/notbremse.dart';
 import 'mcp_client.dart';
 
@@ -44,6 +45,11 @@ class _Moodle {
   /// Verbindungen, die die App von sich aus geschlossen hat, solange ein Bild hing.
   int abgebrochenVonApp = 0;
   int haengend = 0;
+
+  /// Completes once [n] requests hang (an event for the test, #498).
+  Future<void> haengendErreicht(int n) =>
+      n <= haengend ? Future<void>.value() : (_haengendWartet[n] ??= Completer<void>()).future;
+  final _haengendWartet = <int, Completer<void>>{};
   bool postAbbrechen = false;
   String text = '';
   final _nie = Completer<void>();
@@ -118,6 +124,7 @@ class _Moodle {
           return;
         case _Bild.haengt:
           haengend++;
+          _haengendWartet.remove(haengend)?.complete();
           // HttpResponse.done meldet das Schließen durch den Client erst, wenn
           // die Antwort begonnen hat; am abgelösten Socket sieht man es sofort.
           final s = await r.response.detachSocket(writeHeaders: false);
@@ -187,6 +194,7 @@ void main() {
   Future<void> starten({
     Duration antwortfrist = const Duration(seconds: 30),
     Duration langsamAb = const Duration(seconds: 5),
+    Timer Function(Duration dauer, void Function() ausloesen)? antwortTimer,
   }) async {
     final port = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     final profil = Profil(
@@ -206,6 +214,7 @@ void main() {
       schreibvorgaengeOrdner: vorgaenge.path,
       antwortfrist: antwortfrist,
       langsamAb: langsamAb,
+      antwortTimer: antwortTimer,
     );
     freigaben = Freigaben(protokoll, frist: const Duration(seconds: 20));
     // Der Test spielt die Lehrkraft: jede Freigabe wird erteilt.
@@ -286,10 +295,28 @@ void main() {
 
   group('Ein Bild, auf das Moodle nicht antwortet', () {
     test('ein hängendes Bild beendet das Lesen nach einer Zeitgrenze, nicht nach einer je Bild', () async {
-      await starten(antwortfrist: const Duration(seconds: 1));
+      // The limit runs on the test's own timer (#498): it runs out exactly
+      // when an image hangs, however slowly the machine gets there, and
+      // nothing waits for it in real time.
+      final zeit = FakeZeit();
+      const grenze = Duration(seconds: 30);
+      await starten(antwortfrist: grenze, antwortTimer: zeit.fabrik);
       extern.ab = 1;
       extern.anfragen.clear();
-      final antwort = await lesen();
+      String zustand() => 'hanging: ${extern.haengend}; images asked: ${extern.bildanfragen.length}\n'
+          '${protokoll.eintraege.map((e) => e.text).join('\n')}';
+      final laufend = lesen();
+      for (final n in [1, 2]) {
+        await bisEreignis(
+          extern.haengendErreicht(n),
+          was: 'Hanging image $n reaching the double',
+          frueherAusgang: laufend,
+          diagnose: zustand,
+        );
+        // Only the limits set by now: those of the requests that hang.
+        await zeit.vor(grenze);
+      }
+      final antwort = await bisEreignis(laufend, was: 'The answer after the second hanging image', diagnose: zustand);
       expect(antwort, contains('Keine Antwort innerhalb der Zeitgrenze'));
       expect(antwort, contains('Moodle nicht erreichbar'));
       expect(antwort, isNot(contains('NICHT gelesen')));

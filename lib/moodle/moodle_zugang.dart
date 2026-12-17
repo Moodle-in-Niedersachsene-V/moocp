@@ -41,6 +41,7 @@ import '../einstellungen_ort.dart';
 import 'package:path/path.dart' as p;
 import '../testschalter.dart';
 import 'anmelde_browser.dart' show AnmeldeBrowserStarter;
+import 'antwortgrenze.dart';
 import 'anmeldeseite.dart';
 import 'browserliste.dart';
 import 'instanzadresse.dart';
@@ -592,6 +593,11 @@ class MoodleZugang {
   // Standardwerte.
   Duration _antwortgrenze = antwortgrenze;
   Duration _langsamAb = langsamAbStandard;
+
+  /// Stellt die [_antwortgrenze] jeder Anfrage (antwortgrenze.dart); die
+  /// Vorgabe ist die Uhr des Rechners. Nur der Testbau setzt einen eigenen
+  /// ([fuerTest]), der die Grenze ablaufen lässt, wenn der Test es sagt.
+  Timer Function(Duration dauer, void Function() ausloesen) _antwortTimer = Timer.new;
 
   final Protokoll protokoll;
 
@@ -2194,6 +2200,7 @@ class MoodleZugang {
     String? schreibvorgaengeOrdner,
     Duration? antwortfrist,
     Duration? langsamAb,
+    Timer Function(Duration dauer, void Function() ausloesen)? antwortTimer,
     bool wwwrootErmitteln = false,
     String? erwarteteInstanzadresse,
   }) async {
@@ -2207,6 +2214,7 @@ class MoodleZugang {
     z._testInstanz = true;
     if (antwortfrist != null) z._antwortgrenze = antwortfrist;
     if (langsamAb != null) z._langsamAb = langsamAb;
+    if (antwortTimer != null) z._antwortTimer = antwortTimer;
     z._instanz = instanz;
     z._wurzelBestaetigt = !wwwrootErmitteln;
     z._testWurzelVorgegeben = !wwwrootErmitteln;
@@ -3378,11 +3386,11 @@ class MoodleZugang {
         final req = await client.getUrl(Uri.parse(aktuell));
         req.followRedirects = false;
         _cookies.forEach((k, v) => req.cookies.add(Cookie(k, v)));
-        res = await req.close().timeout(_antwortgrenze);
+        res = await mitAntwortgrenze(req.close(), _antwortgrenze, timer: _antwortTimer);
         _protokolliere(aufrufer, Art.moodle, 'GET', aktuellPfad, res.statusCode);
         final ort = res.statusCode >= 300 && res.statusCode < 400 ? res.headers.value(HttpHeaders.locationHeader) : null;
         if (umleitungen == 0 || ort == null) break;
-        await res.drain<void>().timeout(_antwortgrenze);
+        await mitAntwortgrenze(res.drain<void>(), _antwortgrenze, timer: _antwortTimer);
         if (gefolgt >= umleitungen) throw MoodleFehler('Zu viele Umleitungen ab ${aufrufer.pfadImProtokoll(startPfad)}; nichts übernommen.');
         // Der Location-Kopf roh, gegen den Moodle-Pfad aufgelöst: Was nicht
         // zur Instanz gehört, wird nicht gefragt.
@@ -3419,7 +3427,7 @@ class MoodleZugang {
       // reports. Here every failure reaches the FileSystemException branch.
       senke = await teil.open(mode: FileMode.writeOnly);
       var gelesen = 0;
-      await for (final d in res.timeout(_antwortgrenze)) {
+      await for (final d in stromMitAntwortgrenze(res, _antwortgrenze, timer: _antwortTimer)) {
         if (abgebrochen) throw MoodleFehler('Abgebrochen; nichts übernommen.');
         gelesen += d.length;
         if (gelesen > maxBytes) throw DownloadZuGross(maxBytes);
@@ -3801,7 +3809,7 @@ class MoodleZugang {
         req.add(body);
       }
       phase = 'Senden/Antwortkopf';
-      final res = await req.close().timeout(_antwortgrenze);
+      final res = await mitAntwortgrenze(req.close(), _antwortgrenze, timer: _antwortTimer);
       phase = 'Antwortinhalt';
       // Abgebrochen, etwa durch Abmelden: keine Cookies der beendeten Sitzung
       // übernehmen.
@@ -3815,7 +3823,7 @@ class MoodleZugang {
       }
       final bytes = BytesBuilder(copy: false);
       var zuGross = false;
-      await for (final d in res.timeout(_antwortgrenze)) {
+      await for (final d in stromMitAntwortgrenze(res, _antwortgrenze, timer: _antwortTimer)) {
         if (hoechstens != null && bytes.length + d.length > hoechstens) {
           // Nicht weiterlesen: Das Verlassen der Schleife beendet die Antwort,
           // und die Verbindung schließt finally.

@@ -26,5 +26,5 @@ Regeln für Dart, Flutter und die Struktur dieser App. Sie gelten für neue und 
 - **Widget-Klassen statt Methoden, die Widgets liefern**, und `const`-Konstruktoren, wo es geht.
 - **Nach `await` erst `context.mounted` prüfen**, bevor der `BuildContext` wieder benutzt wird.
 - **Freigeben, was man anlegt:** Controller, Fokusknoten, Timer und Abonnements in `dispose`.
-- **Layout nach Fenstergröße** (`LayoutBuilder`, `MediaQuery.sizeOf`), nicht nach Plattform.
+- **Anordnung nach Fenstergröße** (`LayoutBuilder`, `MediaQuery.sizeOf`), nicht nach Plattform; nur Menüs, Fensterknöpfe, Dateidialoge und Tastenkürzel folgen dem Betriebssystem.
 - **Widget-Tests** für nicht triviale Dialoge und Abläufe: was angezeigt wird und was ein Klick auslöst.

@@ -57,8 +57,8 @@ Future<List<String>> _zeilen(KanalVerbindung v, int anzahl) async {
       z.add(l);
       if (z.length >= anzahl && !fertig.isCompleted) fertig.complete();
     },
-    onDone: () => ende.complete('the input ended after $z'),
-    onError: (Object e) => ende.complete('the input failed after $z: $e'),
+    onDone: () => ende.isCompleted ? null : ende.complete('the input ended after $z'),
+    onError: (Object e) => ende.isCompleted ? null : ende.complete('the input failed after $z: $e'),
   );
   await bisEreignis(fertig.future, was: '$anzahl line(s) arriving', frueherAusgang: ende.future, diagnose: () => 'lines: $z');
   await abo.cancel();

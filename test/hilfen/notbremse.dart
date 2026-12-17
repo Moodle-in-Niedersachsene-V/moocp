@@ -40,8 +40,19 @@ Future<T> bisEreignis<T>(
     ].join('\n'),
   );
 
+  // The brake and an earlier outcome both end the wait through [frueh]; the
+  // brake is a timer of its own, so a TimeoutException of [ereignis] itself
+  // reaches the caller unchanged.
   final frueh = Completer<Never>();
   var fertig = false;
+  final bremse = Timer(frist, () {
+    if (fertig || frueh.isCompleted) return;
+    ausgeben('emergency brake applied');
+    frueh.completeError(TestFailure('$was did not happen within ${frist.inSeconds} s (emergency brake)'));
+  });
+  // Set as soon as the event is there, before the wait resumes: an earlier
+  // outcome in that gap is no longer a failure.
+  final ergebnis = ereignis.whenComplete(() => fertig = true);
   if (frueherAusgang != null) {
     unawaited(
       frueherAusgang.then(
@@ -59,13 +70,10 @@ Future<T> bisEreignis<T>(
     );
   }
   try {
-    return await Future.any<T>([ereignis, frueh.future]).timeout(frist);
-  } on TimeoutException {
-    ausgeben('emergency brake applied');
-    fail('$was did not happen within ${frist.inSeconds} s (emergency brake)');
+    return await Future.any<T>([ergebnis, frueh.future]);
   } finally {
-    // Once the event has come, a later outcome is no longer a failure.
     fertig = true;
+    bremse.cancel();
     frueh.future.ignore();
   }
 }

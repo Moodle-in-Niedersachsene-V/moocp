@@ -88,8 +88,8 @@ void main() {
           puffer.write(t);
           if (puffer.toString().contains('\n') && !antwort.isCompleted) antwort.complete(puffer.toString());
         },
-        onDone: () => ende.complete('the input ended after "$puffer"'),
-        onError: (Object e) => ende.complete('the input failed after "$puffer": $e'),
+        onDone: () => ende.isCompleted ? null : ende.complete('the input ended after "$puffer"'),
+        onError: (Object e) => ende.isCompleted ? null : ende.complete('the input failed after "$puffer": $e'),
       );
       c.senden(utf8.encode('{"ping":1}\n'));
       expect(

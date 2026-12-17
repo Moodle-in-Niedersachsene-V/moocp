@@ -45,6 +45,13 @@ void main() {
     await expectLater(bisEreignis(Future<void>.error(StateError('kaputt')), was: 'the event'), throwsStateError);
   });
 
+  test('a timeout of the event itself is not taken for the emergency brake', () async {
+    await expectLater(
+      bisEreignis(Future<void>.error(TimeoutException('Moodle antwortet nicht')), was: 'the event'),
+      throwsA(isA<TimeoutException>()),
+    );
+  });
+
   test('the emergency brake fails with what was awaited and asks for the diagnosis', () async {
     var gefragt = 0;
     await expectLater(

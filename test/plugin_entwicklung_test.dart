@@ -217,15 +217,19 @@ void main() {
       prozesse.remove(pr);
     }
 
-    LaufendePlugins neueLaufende({void Function()? gestartet}) {
+    /// [frist] is the limit of one connection attempt. Its default, the
+    /// emergency brake, is not under test: a connection that can come is
+    /// there long before it. An attempt that can never succeed (nobody
+    /// listens, wrong key) retries until the limit runs out, so tests that
+    /// expect that pass a short one; its expiry is then the expected outcome
+    /// and races nothing.
+    LaufendePlugins neueLaufende({void Function()? gestartet, Duration frist = notbremse}) {
       final l = LaufendePlugins(
         protokoll,
         entwicklungsIntervall: const Duration(milliseconds: 200),
-        // The limit of one connection attempt is not under test here: every
-        // failure these tests expect (refused, wrong key, rule broken) comes
-        // at once. With the default of 2 s the first connection to the real
-        // example plugin missed it under load (#486).
-        entwicklungsFrist: notbremse,
+        // With the default of 2 s the first connection to the real example
+        // plugin missed it under load (#486).
+        entwicklungsFrist: frist,
         starter: (programm, argumente, {required umgebung, required arbeitsordner}) {
           gestartet?.call();
           throw const ProcessException('nie', []);
@@ -369,7 +373,8 @@ void main() {
 
     test('mit einem anderen Schlüssel beim Plugin keine Verbindung', () async {
       await pluginStarten(schluessel: 'ein-anderer-schluessel');
-      final l = neueLaufende();
+      // The wrong key never connects; the attempt ends with its limit.
+      final l = neueLaufende(frist: const Duration(seconds: 2));
 
       await l.anhaengen(vorbereitet(), eingebaut: eingebaut);
 
@@ -447,7 +452,7 @@ void main() {
       final l = LaufendePlugins(
         protokoll,
         entwicklungsIntervall: const Duration(milliseconds: 200),
-        entwicklungsFrist: notbremse, // see neueLaufende
+        entwicklungsFrist: notbremse, // the server already runs; see neueLaufende
       );
       laufende.add(l);
       await l.anhaengen(vorbereitet(), eingebaut: eingebaut);
@@ -488,7 +493,7 @@ void main() {
       final l = LaufendePlugins(
         protokoll,
         entwicklungsIntervall: const Duration(milliseconds: 200),
-        entwicklungsFrist: notbremse, // see neueLaufende
+        entwicklungsFrist: notbremse, // the server already runs; see neueLaufende
       );
       laufende.add(l);
       await l.anhaengen(vorbereitet(), eingebaut: eingebaut);
@@ -511,7 +516,10 @@ void main() {
     });
 
     test('noch nicht erreichbar beim Start: Die App verbindet sich später, Werkzeuge ab der ersten Verbindung', () async {
-      final l = neueLaufende();
+      // Nobody listens yet: the first attempt ends with its limit. Every later
+      // attempt gets the limit anew and retries within it, so the plugin
+      // coming up is caught either way.
+      final l = neueLaufende(frist: const Duration(seconds: 5));
 
       await l.anhaengen(vorbereitet(), eingebaut: eingebaut);
       expect(l.entwicklung, (name: 'Beispiel', verbunden: false));

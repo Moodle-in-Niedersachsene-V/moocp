@@ -2502,6 +2502,29 @@ void main() {
       expect(browserEnabled(), isTrue, reason: 'the browser login needs no user name or password');
     });
 
+    testWidgets('switching the login method keeps the mark of an invalid address', (tester) async {
+      await starten(tester, [noAddress.mitAnmeldeart(Anmeldeart.sso)]);
+      await typeAddress(tester, 'moodle.schule.example');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      expect(decoration(tester, 'Moodle-Adresse').errorText, noHttps);
+
+      await tester.tap(find.text('Stattdessen mit Moodle-Passwort'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(FilledButton, 'Anmelden'), findsOneWidget);
+      expect(decoration(tester, 'Moodle-Adresse').errorText, noHttps, reason: 'the disabled button still has its reason');
+    });
+
+    testWidgets('leaving an empty address field does not turn the first character red', (tester) async {
+      await starten(tester, [noAddress]);
+      await tester.showKeyboard(find.widgetWithText(TextField, 'Moodle-Adresse'));
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      await tester.enterText(find.widgetWithText(TextField, 'Benutzername'), 'e.mustermann');
+      await typeAddress(tester, 'h');
+      expect(decoration(tester, 'Moodle-Adresse').errorText, isNull);
+    });
+
     testWidgets('switching the profile removes the mark at the address field', (tester) async {
       await starten(tester, [noAddress, test]);
       await typeAddress(tester, 'moodle.schule.example');

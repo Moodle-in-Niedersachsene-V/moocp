@@ -2091,10 +2091,11 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   /// presses Enter or tries to log in, and from then on while she types. An
   /// empty field only shows its hint.
   void _markAddress() {
-    final problem = _adresse.text.trim().isEmpty ? null : Instanzadresse.inputProblem(_adresse.text);
+    final empty = _adresse.text.trim().isEmpty;
     setState(() {
-      _addressChecked = true;
-      _addressError = problem;
+      // Leaving an empty field does not turn the first character red.
+      _addressChecked = _addressChecked || !empty;
+      _addressError = empty ? null : Instanzadresse.inputProblem(_adresse.text);
     });
   }
 
@@ -2595,7 +2596,9 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
       _profilSetzen(altesProfil.mitAnmeldeart(art), instanz);
       setState(() {
         _meldung = null;
-        _clearFieldErrors();
+        // The address stays as it is, and so does its mark: both ways need it.
+        _userError = null;
+        _passwordError = null;
         if (art == Anmeldeart.sso) {
           _passwort.clear();
           _benutzer.clear();

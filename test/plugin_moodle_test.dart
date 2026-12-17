@@ -173,6 +173,12 @@ class PluginTestMoodle {
   /// sich erfüllt.
   Completer<void>? haltenBericht;
 
+  /// For `/mod/beispiel/export.php?…&warten=koerper`: the headers (with the
+  /// size) and half the file go out at once, the rest only once this
+  /// completes. The client has
+  /// then opened its part file and waits in the middle of the delivery.
+  Completer<void>? haltenKoerper;
+
   Future<void> starten() async {
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     basis = Uri.parse('http://127.0.0.1:${server.port}');
@@ -342,6 +348,19 @@ class PluginTestMoodle {
           return weiter('/login/index.php');
       }
       r.headers.set('content-disposition', 'attachment; filename="Erika_Mustermann.csv"');
+      if (q['warten'] == 'koerper') {
+        final bytes = List<int>.filled(exportGroesse, 0x61);
+        r
+          ..headers.contentType = ContentType('text', 'csv')
+          ..contentLength = bytes.length;
+        // Without body data a flush sends no headers; half the file goes
+        // out first.
+        r.add(bytes.sublist(0, exportGroesse ~/ 2));
+        await r.flush();
+        await haltenKoerper?.future;
+        r.add(bytes.sublist(exportGroesse ~/ 2));
+        return r.close();
+      }
       if (q['ohnegroesse'] == '1') {
         r.headers.contentType = ContentType('text', 'csv');
         r.add(List<int>.filled(exportGroesse, 0x61));

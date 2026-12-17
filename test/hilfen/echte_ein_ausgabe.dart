@@ -62,6 +62,38 @@ Future<void> bisErfuellt(
   );
 }
 
+/// Like [bisErfuellt], for a plain `test` without a [WidgetTester]: checks
+/// [erfuellt] and lets [schritt] of real time pass in between until it holds.
+/// If [frist] runs out first, it writes elapsed time, rounds and [diagnose]
+/// via [printOnFailure], and the test fails with [was] as the reason.
+Future<void> bisWahr(
+  bool Function() erfuellt, {
+  required String was,
+  Duration frist = echteWartefrist,
+  Duration schritt = const Duration(milliseconds: 10),
+  String Function()? diagnose,
+}) async {
+  final uhr = Stopwatch()..start();
+  var durchgaenge = 0;
+  while (true) {
+    durchgaenge++;
+    if (erfuellt()) return;
+    if (uhr.elapsed >= frist) break;
+    await Future<void>.delayed(schritt);
+  }
+  printOnFailure(
+    [
+      'Waited for: $was',
+      'Elapsed: ${uhr.elapsedMilliseconds} ms in $durchgaenge rounds (limit ${frist.inMilliseconds} ms)',
+      if (diagnose != null) 'State: ${diagnose()}',
+    ].join('\n'),
+  );
+  fail(
+    'Not met after ${uhr.elapsedMilliseconds} ms: $was. The test ends with input/output still open; '
+    'if the cleanup fails afterwards, that follows from this.',
+  );
+}
+
 /// Wie [bisErfuellt], bis [ziel] mindestens ein Widget findet.
 Future<void> bisGefunden(
   WidgetTester tester,

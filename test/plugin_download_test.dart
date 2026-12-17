@@ -30,6 +30,7 @@ import 'package:path/path.dart' as p;
 
 import 'hilfen/basispfad.dart';
 import 'hilfen/downloads.dart';
+import 'hilfen/echte_ein_ausgabe.dart';
 import 'hilfen/plugin_adresse.dart';
 import 'plugin_moodle_test.dart';
 
@@ -132,9 +133,11 @@ void main() {
 
   tearDown(() async {
     moodle.haltenBericht?.complete();
+    moodle.haltenKoerper?.complete();
     await adresse.beenden();
     await moodle.server.close(force: true);
-    wurzel.deleteSync(recursive: true);
+    // Names what still holds the folder if a test ended with a download open.
+    await ordnerLoeschen(wurzel);
   });
 
   List<String> zeilen() => [for (final e in protokoll.eintraege) '${e.art.name}: ${e.text}'];
@@ -455,27 +458,40 @@ void main() {
 
     test('endet der Lauf, während Moodle noch liefert: 409, keine Datei bleibt', () async {
       final a = await imLauf();
-      moodle.haltenBericht = Completer<void>();
-      moodle.angefragt.clear();
-      final offen = laden(a.token, '/mod/beispiel/export.php?id=501&warten=1');
-      while (moodle.angefragt.isEmpty) {
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-      }
+      // Moodle sends the headers and half the file, then holds the rest: the
+      // download has opened its part file and waits in the middle of the
+      // delivery. The waits stay below the test's own 30 s timeout, so that
+      // their diagnosis is printed.
+      moodle.haltenKoerper = Completer<void>();
+      final offen = laden(a.token, '/mod/beispiel/export.php?id=501&warten=koerper');
+      String inhalt() => '${_dateien(ordnerDerDownloads())}; log: ${zeilen()}';
+      await bisWahr(
+        () => _dateien(ordnerDerDownloads()).any((d) => d.endsWith('.teil')),
+        was: 'the download has opened its part file',
+        frist: const Duration(seconds: 20),
+        diagnose: inhalt,
+      );
       expect((await beenden(a.token)).status, 200);
       final r = await offen;
       expect(r.status, 409);
       expect(r.json.containsKey('datei'), isFalse);
-      moodle.haltenBericht!.complete();
-      moodle.haltenBericht = null;
-      // Was Moodle danach noch liefert, landet nicht im Ordner. The download
-      // stops at its next chunk and then removes its part file; under load
-      // that takes longer than a fixed pause, so wait for it (at most 5 s),
-      // and the finished file must never appear meanwhile.
-      for (var i = 0; i < 100 && _dateien(ordnerDerDownloads()).isNotEmpty; i++) {
-        expect(_dateien(ordnerDerDownloads()), everyElement(endsWith('.teil')));
-        await Future<void>.delayed(const Duration(milliseconds: 50));
-      }
-      expect(_dateien(ordnerDerDownloads()), isEmpty);
+      // Was Moodle danach noch liefert, landet nicht im Ordner: The download
+      // stops at the next chunk, closes its part file and removes it. Until
+      // then only the part file may be there, never the finished file. On
+      // Windows the run cannot delete the part file while it is open, so an
+      // empty folder means the download has let go of it.
+      moodle.haltenKoerper!.complete();
+      moodle.haltenKoerper = null;
+      await bisWahr(
+        () {
+          final dateien = _dateien(ordnerDerDownloads());
+          expect(dateien, everyElement(endsWith('.teil')), reason: 'the finished file must never appear');
+          return dateien.isEmpty;
+        },
+        was: 'the download has closed and removed its part file',
+        frist: const Duration(seconds: 20),
+        diagnose: inhalt,
+      );
     });
 
     test('der Lauf eines Profils löscht nur seine Dateien; zwei Profile teilen nie Dateien', () async {

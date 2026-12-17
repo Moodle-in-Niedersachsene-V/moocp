@@ -69,6 +69,7 @@ class _ProfileDialogState extends State<ProfileDialog> {
   }
 
   void _speichern() {
+    // Backs up [_savePossible], which already keeps the button disabled.
     if (!_form.currentState!.validate()) return;
     final alt = widget.profil;
     final kennung = alt?.kennung ?? Profil.neueKennung();

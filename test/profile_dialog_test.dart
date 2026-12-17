@@ -3,17 +3,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/profil.dart';
 import 'package:moocp/profile_dialog.dart';
 
-const _mussHttps = 'Die Moodle-Adresse muss mit https:// beginnen.';
+const _needsHttps = 'Die Moodle-Adresse muss mit https:// beginnen.';
 
 /// Opens the dialog (for [profil], or a new profile) and hands back what it
 /// returns once it is closed.
-Future<Profil? Function()> _oeffnen(WidgetTester tester, {Profil? profil}) async {
-  Profil? ergebnis;
+Future<Profil? Function()> _openDialog(WidgetTester tester, {Profil? profil}) async {
+  Profil? result;
   await tester.pumpWidget(
     MaterialApp(
       home: Builder(
         builder: (context) => TextButton(
-          onPressed: () async => ergebnis = await showDialog<Profil>(
+          onPressed: () async => result = await showDialog<Profil>(
             context: context,
             builder: (_) => ProfileDialog(profil: profil),
           ),
@@ -24,13 +24,13 @@ Future<Profil? Function()> _oeffnen(WidgetTester tester, {Profil? profil}) async
   );
   await tester.tap(find.text('Öffnen'));
   await tester.pumpAndSettle();
-  return () => ergebnis;
+  return () => result;
 }
 
-FilledButton _knopf(WidgetTester tester, String text) =>
+FilledButton _button(WidgetTester tester, String text) =>
     tester.widget<FilledButton>(find.widgetWithText(FilledButton, text));
 
-final _alt = Profil(
+final _saved = Profil(
   kennung: 'abc12345',
   name: 'Moodle Test',
   adresse: 'https://alt.schule.example',
@@ -42,97 +42,97 @@ void main() {
   testWidgets(
     'Lehrkraft kann ein Profil anlegen und der Servername kommt aus dem Namen',
     (tester) async {
-      final ergebnis = await _oeffnen(tester);
+      final result = await _openDialog(tester);
       await tester.enterText(find.byKey(const Key('profile-name')), 'Moodle Test');
       await tester.enterText(find.byKey(const Key('profile-address')), 'https://test.schule.example');
       await tester.pump();
       await tester.tap(find.text('Hinzufügen'));
       await tester.pumpAndSettle();
 
-      expect(ergebnis()?.name, 'Moodle Test');
-      expect(ergebnis()?.adresse, 'https://test.schule.example');
-      expect(ergebnis()?.mcpName, 'moodle-test');
+      expect(result()?.name, 'Moodle Test');
+      expect(result()?.adresse, 'https://test.schule.example');
+      expect(result()?.mcpName, 'moodle-test');
     },
   );
 
   testWidgets(
     'Bearbeiten ändert Namen und Adresse, behält aber den MCP-Namen',
     (tester) async {
-      final ergebnis = await _oeffnen(tester, profil: _alt);
+      final result = await _openDialog(tester, profil: _saved);
       await tester.enterText(find.byKey(const Key('profile-name')), 'Test Moodle');
       await tester.enterText(find.byKey(const Key('profile-address')), 'https://neu.schule.example');
       await tester.pump();
       await tester.tap(find.text('Übernehmen'));
       await tester.pumpAndSettle();
 
-      expect(ergebnis()?.name, 'Test Moodle');
-      expect(ergebnis()?.adresse, 'https://neu.schule.example');
-      expect(ergebnis()?.mcpName, 'moodle-test');
+      expect(result()?.name, 'Test Moodle');
+      expect(result()?.adresse, 'https://neu.schule.example');
+      expect(result()?.mcpName, 'moodle-test');
     },
   );
 
-  testWidgets('ein leerer Dialog lässt nichts hinzufügen und zeigt nur den Hinweis', (tester) async {
-    await _oeffnen(tester);
+  testWidgets('an empty dialog adds nothing and only shows the hint', (tester) async {
+    await _openDialog(tester);
 
-    expect(_knopf(tester, 'Hinzufügen').onPressed, isNull);
+    expect(_button(tester, 'Hinzufügen').onPressed, isNull);
     expect(find.text('Die Adresse, wie sie im Browser steht'), findsOneWidget);
     expect(find.textContaining('Moodle-Adresse muss'), findsNothing);
   });
 
-  testWidgets('eine http-Adresse wird nicht gespeichert und nach dem Verlassen rot erklärt', (tester) async {
-    final ergebnis = await _oeffnen(tester);
+  testWidgets('an http address is not saved and is explained in red once the field is left', (tester) async {
+    final result = await _openDialog(tester);
     await tester.enterText(find.byKey(const Key('profile-name')), 'Moodle Test');
     await tester.enterText(find.byKey(const Key('profile-address')), 'http://test.schule.example');
     await tester.pump();
 
-    expect(_knopf(tester, 'Hinzufügen').onPressed, isNull, reason: 'mit dieser Adresse ist keine Anmeldung möglich');
-    expect(find.text(_mussHttps), findsNothing, reason: 'beim Tippen noch kein Rot');
+    expect(_button(tester, 'Hinzufügen').onPressed, isNull, reason: 'no login is possible with this address');
+    expect(find.text(_needsHttps), findsNothing, reason: 'no red while typing yet');
 
     // Leaving the field: back to the name.
     await tester.tap(find.byKey(const Key('profile-name')));
     await tester.pump();
-    expect(find.text(_mussHttps), findsOneWidget);
+    expect(find.text(_needsHttps), findsOneWidget);
 
     // Enter does not save it either.
     await tester.tap(find.byKey(const Key('profile-address')));
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     expect(find.text('Moodle-Profil hinzufügen'), findsOneWidget);
-    expect(ergebnis(), isNull);
+    expect(result(), isNull);
 
     // Fixed while typing: the error goes, the button works.
     await tester.enterText(find.byKey(const Key('profile-address')), 'https://test.schule.example');
     await tester.pump();
-    expect(find.text(_mussHttps), findsNothing);
+    expect(find.text(_needsHttps), findsNothing);
     await tester.tap(find.text('Hinzufügen'));
     await tester.pumpAndSettle();
-    expect(ergebnis()?.adresse, 'https://test.schule.example');
+    expect(result()?.adresse, 'https://test.schule.example');
   });
 
-  testWidgets('eine https-Adresse mit Benutzerkennung ist ungültig', (tester) async {
-    await _oeffnen(tester);
+  testWidgets('an https address with user info is invalid', (tester) async {
+    await _openDialog(tester);
     await tester.enterText(find.byKey(const Key('profile-name')), 'Moodle Test');
     await tester.enterText(find.byKey(const Key('profile-address')), 'https://e.mustermann@test.schule.example');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pump();
 
-    expect(_knopf(tester, 'Hinzufügen').onPressed, isNull);
+    expect(_button(tester, 'Hinzufügen').onPressed, isNull);
     expect(find.textContaining('Die Moodle-Adresse ist ungültig.'), findsOneWidget);
   });
 
-  testWidgets('eine gespeicherte http-Adresse ist beim Bearbeiten sofort rot, bis sie korrigiert ist', (tester) async {
-    final ergebnis = await _oeffnen(tester, profil: _alt.copyWith(adresse: 'http://alt.schule.example'));
+  testWidgets('a saved http address is red as soon as the edit dialog opens, until it is fixed', (tester) async {
+    final result = await _openDialog(tester, profil: _saved.copyWith(adresse: 'http://alt.schule.example'));
 
-    expect(find.text(_mussHttps), findsOneWidget);
-    expect(_knopf(tester, 'Übernehmen').onPressed, isNull);
+    expect(find.text(_needsHttps), findsOneWidget);
+    expect(_button(tester, 'Übernehmen').onPressed, isNull);
 
     await tester.enterText(find.byKey(const Key('profile-address')), 'https://alt.schule.example');
     await tester.pump();
-    expect(find.text(_mussHttps), findsNothing);
+    expect(find.text(_needsHttps), findsNothing);
     await tester.tap(find.text('Übernehmen'));
     await tester.pumpAndSettle();
 
-    expect(ergebnis()?.adresse, 'https://alt.schule.example');
-    expect(ergebnis()?.mcpName, 'moodle-test');
+    expect(result()?.adresse, 'https://alt.schule.example');
+    expect(result()?.mcpName, 'moodle-test');
   });
 }

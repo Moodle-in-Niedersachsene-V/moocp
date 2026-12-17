@@ -1557,6 +1557,7 @@ String _was(Formularziel z, Formular f) => switch (z.art) {
   Zielart.gruppierungen => 'Gruppierungen',
   Zielart.stackVarianten => 'STACK-Varianten',
   Zielart.kurs => 'Kurs',
+    Zielart.forumAntwort => 'Forumsantwort',
 };
 
 /// Eine vorbereitete Änderung an einem gelesenen Ordner: gegen den Stand in
@@ -1630,7 +1631,7 @@ class Aenderung {
   int? get cmid => switch (ziel.art) {
     Zielart.aktivitaet || Zielart.inhalt => ziel.id,
     Zielart.buchkapitel => ziel.cmid,
-    Zielart.abschnitt || Zielart.frage || Zielart.kategorie || Zielart.gruppierungen || Zielart.stackVarianten || Zielart.kurs => null,
+    Zielart.abschnitt || Zielart.frage || Zielart.kategorie || Zielart.gruppierungen || Zielart.stackVarianten || Zielart.kurs || Zielart.forumAntwort => null,
   };
 
   String kopf({bool mitKurs = true}) =>
@@ -2535,6 +2536,10 @@ Future<String> aendernStatus(
       if (j.status == Schreibstatus.bestaetigt) {
         return 'Vorgang $vorgang abgeschlossen (verified: true).';
       }
+      if (j.status == Schreibstatus.angenommen) {
+        return 'Vorgang $vorgang: Moodle hat das Schreiben beantwortet; Inhalt, Darstellung und Mailversand '
+            'nicht zurückgelesen, nicht geprüft (verified: false). Nicht allein deshalb wiederholen.';
+      }
       if (j.status == Schreibstatus.nichtGespeichert) return 'Vorgang $vorgang: ausdrücklich nicht gespeichert (verified: false).';
       if (j.status == Schreibstatus.aufgehoben) {
         return 'Vorgang $vorgang: Die Lehrkraft hat die Sperre in der App aufgehoben (verified: false). Neu lesen, '
@@ -3030,7 +3035,7 @@ Future<String> aendernMehrere(
     Zielart.aktivitaet => oben(k.nachCmid[a.ziel.id]?.abschnittId),
     Zielart.abschnitt => oben(a.ziel.id),
     Zielart.buchkapitel => oben(k.nachCmid[a.ziel.cmid]?.abschnittId),
-    Zielart.frage || Zielart.kategorie || Zielart.inhalt || Zielart.gruppierungen || Zielart.stackVarianten || Zielart.kurs => null,
+    Zielart.frage || Zielart.kategorie || Zielart.inhalt || Zielart.gruppierungen || Zielart.stackVarianten || Zielart.kurs || Zielart.forumAntwort => null,
   };
   final abschnitte = {for (final a in alle) abschnittVon(a)};
   if (abschnitte.length != 1 || abschnitte.single == null) {

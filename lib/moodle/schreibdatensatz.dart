@@ -15,7 +15,7 @@ import 'moodle_zugang.dart';
 /// [aufgehoben]: Die Lehrkraft hat die Sperre nach einem unklaren Ausgang in der
 /// App selbst gelöst ([sperreAufheben]). Das heißt nicht „gespeichert" oder
 /// „nicht gespeichert", sondern: Der nächste Vorgang beginnt mit frischem Lesen.
-enum Schreibstatus { offen, bestaetigt, nichtGespeichert, rueckgelesen, aufgehoben }
+enum Schreibstatus { offen, bestaetigt, nichtGespeichert, rueckgelesen, aufgehoben, angenommen }
 
 class Schreibstand {
   Schreibstand(this.vorher, this.nachher, this.status);
@@ -203,6 +203,9 @@ class Schreibdatensatz {
   }
 
   void abschliessen() => _statusSetzen(Schreibstatus.bestaetigt);
+
+  /// Acknowledged by Moodle's write response, without an independent read-back.
+  void angenommen() => _statusSetzen(Schreibstatus.angenommen);
 
   /// Nur bei einer ausdrücklichen Antwort, dass Moodle nicht gespeichert hat.
   void verwerfen() => _statusSetzen(Schreibstatus.nichtGespeichert);

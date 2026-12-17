@@ -62,7 +62,7 @@ import 'stack_skripte.dart' show ohneJsxgraphCode;
 /// Sie sind nur Kennungen für die Sperre eines Schreibvorgangs (E37). Eine ältere
 /// Version kennt sie nicht und übergeht solche Datensätze als beschädigt, die
 /// Sperre wirkt und erscheint dort also nicht (nach E39 hinnehmbar).
-enum Zielart { aktivitaet, abschnitt, buchkapitel, frage, kategorie, inhalt, gruppierungen, stackVarianten, kurs }
+enum Zielart { aktivitaet, abschnitt, buchkapitel, frage, kategorie, inhalt, gruppierungen, stackVarianten, kurs, forumAntwort }
 
 /// Ein Moodle-Formular, das die App lesen und zurückschreiben kann, oder ein
 /// anderes Objekt, an dem ein Schreibvorgang steht.
@@ -109,10 +109,13 @@ class Formularziel {
   /// Stellen betreffen können.
   factory Formularziel.kurs(int kurs) => Formularziel(Zielart.kurs, kurs);
 
+  /// Forum replies lock the parent post without reading its contents.
+  factory Formularziel.forumAntwort(int post) => Formularziel(Zielart.forumAntwort, post);
+
   /// Ob sich der Stand über [formularLesen] unter [adresse] zurücklesen lässt.
   bool get hatFormular => switch (art) {
     Zielart.aktivitaet || Zielart.abschnitt || Zielart.buchkapitel || Zielart.frage || Zielart.kategorie => true,
-    Zielart.inhalt || Zielart.gruppierungen || Zielart.stackVarianten || Zielart.kurs => false,
+    Zielart.inhalt || Zielart.gruppierungen || Zielart.stackVarianten || Zielart.kurs || Zielart.forumAntwort => false,
   };
 
   /// Wo das Formular abgerufen wird; ohne [hatFormular] nur eine Kennung.
@@ -132,6 +135,7 @@ class Formularziel {
     Zielart.gruppierungen => 'gruppierungen:course=$id',
     Zielart.stackVarianten => 'stack-varianten:cmid=$cmid&questionid=$id',
     Zielart.kurs => 'kurs:course=$id',
+    Zielart.forumAntwort => 'forum-antwort:post=$id',
   };
 
   /// Unterordner im Arbeitsordner.
@@ -145,6 +149,7 @@ class Formularziel {
     Zielart.gruppierungen => 'gruppierungen-$id',
     Zielart.stackVarianten => 'stack-varianten-$id',
     Zielart.kurs => 'kurs-$id',
+    Zielart.forumAntwort => 'forum-antwort-$id',
   };
 
   String get bezeichnung => switch (art) {
@@ -157,6 +162,7 @@ class Formularziel {
     Zielart.gruppierungen => 'Gruppierungen im Kurs $id',
     Zielart.stackVarianten => 'STACK-Varianten der Frage $id (Sammlung cmid $cmid)',
     Zielart.kurs => 'Kurs $id',
+    Zielart.forumAntwort => 'Antwort auf Forumsbeitrag $id',
   };
 
   Map<String, Object?> toJson() => {

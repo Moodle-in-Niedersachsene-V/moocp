@@ -31,6 +31,7 @@ import 'bereiche/aktivitaetsinhalte.dart';
 import 'bereiche/bildschirmfoto.dart';
 import 'bereiche/buecher.dart';
 import 'bereiche/fragen.dart';
+import 'bereiche/foren.dart';
 import 'bereiche/gruppierungen.dart';
 import 'bereiche/konventionen.dart';
 import 'bereiche/kurs_aenderungen.dart';
@@ -699,6 +700,7 @@ class McpDienst implements AufrufKontext {
     bildschirmfotoRegistrieren(bereich);
 
     aktivitaetsinhalteRegistrieren(bereich);
+    registerForumTools(bereich);
 
     testsRegistrieren(bereich);
   }

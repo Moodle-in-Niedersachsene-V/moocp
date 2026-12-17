@@ -2703,6 +2703,83 @@
         }
       },
       {
+        "name": "forum_thema_anlegen",
+        "description": "Veröffentlicht ein neues Thema (etwa eine Ankündigung) in einem vorhandenen Forum ohne Gruppenmodus. Sichtbares Schreiben und mögliche Mails: Freigabe ab „mittel“. Kein Sofortversand. Lädt keine Themenliste; neue IDs werden nicht ermittelt. Speicherinhalt, Darstellung und Mailversand nicht geprüft, verified: false auch bei bestätigter Weiterleitung. Nicht deshalb wiederholen; bei unklarem Ausgang sperrt E37 weitere Beiträge in diesem Forum.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "cmid": {
+              "description": "Aktivität: cmid, die Zahl hinter mod/<typ>/view.php?id= (oder aus kurs_uebersicht)",
+              "type": "integer"
+            },
+            "name": {
+              "description": "Der Name, wie er jetzt in Moodle steht (aus kurs_uebersicht). Passt er nicht zur Nummer, bricht das Werkzeug ab, bevor etwas geschieht.",
+              "type": "string"
+            },
+            "betreff": {
+              "description": "Betreff des eigenen Beitrags",
+              "type": "string"
+            },
+            "datei": {
+              "description": "HTML-Datei im Arbeitsordner; id und href mit Sprungmarken bleiben beim Senden erhalten",
+              "type": "string"
+            }
+          },
+          "required": [
+            "cmid",
+            "name",
+            "betreff",
+            "datei"
+          ]
+        },
+        "annotations": {
+          "title": "Forumsthema anlegen",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "forum_antworten",
+        "description": "Veröffentlicht eine Antwort auf den Beitragslink, den die Lehrkraft nennt. Erfordert discuss.php?d=…#p…; die Diskussions-ID allein genügt nicht. Liest weder fremde Beiträge noch Kurs/Forum des Ziels. Freigabe zeigt den genauen Link und warnt vor Mails. Kein Sofortversand. Liefert nur eigene Beitrags-ID, URL und Inhaltsvergleich der Schreibantwort; keine unabhängige Rückleseprobe, verified: false. Nicht deshalb wiederholen; unklarer Ausgang sperrt E37.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "permalink": {
+              "description": "Vollständiger Beitragslink dieser Instanz von der Lehrkraft: https://moodle.schule.example/mod/forum/discuss.php?d=7#p19",
+              "type": "string"
+            },
+            "betreff": {
+              "description": "Betreff des eigenen Beitrags",
+              "type": "string"
+            },
+            "datei": {
+              "description": "HTML-Datei im Arbeitsordner; id und href mit Sprungmarken bleiben beim Senden erhalten",
+              "type": "string"
+            }
+          },
+          "required": [
+            "permalink",
+            "betreff",
+            "datei"
+          ]
+        },
+        "annotations": {
+          "title": "Auf Forumsbeitrag antworten",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
         "name": "test_lesen",
         "description": "Liest die Zusammenstellung eines Tests (nie Ergebnisse): Plätze mit Seite, slotid, Typ, Name, Punkten und questionid, Summe der Punkte, Beste Bewertung, Fragen je Seite, ob die Fragen gemischt werden (je Testabschnitt), und Befunde (Beste Bewertung ungleich Summe, Fragen mit 0 Punkten, von Hand gesetzte Seiten, schon Versuche) und die Herkunft der Fragen (ohne Abzeichen: Bank eines Tests, vermutlich der eigenen; sonst geteilte Fragensammlung, in der Bankliste des Kurses oder nicht). Einstellungen des Tests: aktivitaet_lesen. Nur lesen.",
         "inputSchema": {

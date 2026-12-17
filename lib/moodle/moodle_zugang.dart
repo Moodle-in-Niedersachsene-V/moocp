@@ -2308,14 +2308,7 @@ class MoodleZugang {
     String? erwarteteInstanzadresse,
   }) async {
     final b = Instanzadresse.ausEingabe(adresse);
-    if (b == null) {
-      throw MoodleFehler(
-        RegExp(r'^\s*https://', caseSensitive: false).hasMatch(adresse)
-            ? 'Die Moodle-Adresse ist ungültig. Sie so eingeben, wie Moodle sie im Browser zeigt, '
-                'zum Beispiel https://moodle.schule.example.'
-            : 'Die Moodle-Adresse muss mit https:// beginnen.',
-      );
-    }
+    if (b == null) throw MoodleFehler(Instanzadresse.inputProblem(adresse)!);
     // Ohne Angaben gar nicht erst fragen: Jeder Fehlversuch zählt bei Moodle
     // gegen die Kontosperre -- und eine bestehende Sitzung ginge verloren.
     if (benutzer.trim().isEmpty || passwort.isEmpty) {
@@ -2359,9 +2352,7 @@ class MoodleZugang {
   /// Ordner bricht ab, statt eine andere Instanz an der Wurzel zu fragen (E40).
   static Instanzadresse _ssoWurzel(String adresse) {
     final b = Instanzadresse.ausEingabe(adresse);
-    if (b == null) {
-      throw MoodleFehler('Die Moodle-Adresse muss mit https:// beginnen und so aussehen, wie Moodle sie im Browser zeigt.');
-    }
+    if (b == null) throw MoodleFehler(Instanzadresse.inputProblem(adresse)!);
     if (b.basispfad.isNotEmpty && b.basispfad != '/login' && !b.basispfad.startsWith('/login/')) {
       throw MoodleFehler(
         'Die Anmeldung im Browser unterstützt moocp für Moodle in einem Unterordner noch nicht. '

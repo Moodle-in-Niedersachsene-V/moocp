@@ -1299,7 +1299,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(zugang(a, 0).gesendet.where((x) => x.endsWith('|geheim')), ['https://moodle.schule.example|geheim'],
           reason: 'das gespeicherte Passwort ging nur einmal hinaus, an seine eigene Instanz');
-      expect(zugang(a, 0).gesendet.last, 'https://moodle2.schule.example|', reason: 'an die andere Adresse höchstens ein leeres Feld (Moodle lehnt es vorher ab)');
+      expect(zugang(a, 0).gesendet, hasLength(1), reason: 'nothing goes to the other address: the password field is empty');
+      expect(tester.widget<TextField>(find.widgetWithText(TextField, 'Passwort')).decoration!.errorText,
+          'Bitte das Passwort eintragen.');
     });
 
     testWidgets('eine selbst getippte Passworteingabe bleibt bei geänderter Adresse stehen', (tester) async {
@@ -2370,6 +2372,127 @@ void main() {
       expect(tester.widget<Text>(find.textContaining('Entwicklungs-Plugin:')).overflow, TextOverflow.ellipsis);
     });
   });
+
+  group('Login fields are checked before anything is saved or sent', () {
+    final ohneAdresse = standard.copyWith(adresse: '');
+    const leerHinweis =
+        'Bitte die Moodle-Adresse eintragen, wie sie im Browser steht, zum Beispiel https://moodle.schule.example.';
+
+    InputDecoration decoration(WidgetTester tester, String beschriftung) =>
+        tester.widget<TextField>(find.widgetWithText(TextField, beschriftung)).decoration!;
+
+    Future<void> eintragen(WidgetTester tester, {String benutzer = 'e.mustermann', String passwort = 'geheim'}) async {
+      await tester.enterText(find.widgetWithText(TextField, 'Benutzername'), benutzer);
+      await tester.enterText(find.widgetWithText(TextField, 'Passwort'), passwort);
+    }
+
+    void nichtsGeschehen(_Aufbau a, int gespeichert) {
+      expect((a.instanzen[0].moodle as _Zugang).versuche, 0, reason: 'nothing goes to Moodle');
+      expect(a.einstellungen.gespeichert, gespeichert, reason: 'the profile is not saved');
+      expect(a.einstellungen.profile.single.adresse, '');
+      expect(a.protokoll.eintraege.where((e) => e.art == Art.anmeldung), isEmpty);
+    }
+
+    testWidgets('empty address: the message is at the address field, the password stays', (tester) async {
+      final a = await starten(tester, [ohneAdresse]);
+      final vorher = a.einstellungen.gespeichert;
+      await eintragen(tester);
+      await tester.tap(find.widgetWithText(FilledButton, 'Anmelden'));
+      await tester.pumpAndSettle();
+
+      expect(decoration(tester, 'Moodle-Adresse').errorText, leerHinweis);
+      expect(find.text(leerHinweis), findsOneWidget, reason: 'only at the field, not a second time below');
+      expect(tester.widget<TextField>(find.widgetWithText(TextField, 'Passwort')).controller!.text, 'geheim');
+      expect(find.text('nicht angemeldet'), findsOneWidget);
+      nichtsGeschehen(a, vorher);
+    });
+
+    testWidgets('empty address, Enter in the password field: same message, nothing sent', (tester) async {
+      final a = await starten(tester, [ohneAdresse]);
+      final vorher = a.einstellungen.gespeichert;
+      await eintragen(tester);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+
+      expect(decoration(tester, 'Moodle-Adresse').errorText, leerHinweis);
+      expect(tester.widget<TextField>(find.widgetWithText(TextField, 'Passwort')).controller!.text, 'geheim');
+      nichtsGeschehen(a, vorher);
+    });
+
+    testWidgets('address without https: says it must begin with https', (tester) async {
+      final a = await starten(tester, [ohneAdresse]);
+      final vorher = a.einstellungen.gespeichert;
+      await tester.enterText(find.widgetWithText(TextField, 'Moodle-Adresse'), 'moodle.schule.example');
+      await eintragen(tester);
+      await tester.tap(find.widgetWithText(FilledButton, 'Anmelden'));
+      await tester.pumpAndSettle();
+
+      expect(decoration(tester, 'Moodle-Adresse').errorText, 'Die Moodle-Adresse muss mit https:// beginnen.');
+      nichtsGeschehen(a, vorher);
+    });
+
+    testWidgets('editing the address removes the message, and the login then works', (tester) async {
+      final a = await starten(tester, [ohneAdresse]);
+      await eintragen(tester);
+      await tester.tap(find.widgetWithText(FilledButton, 'Anmelden'));
+      await tester.pumpAndSettle();
+      expect(decoration(tester, 'Moodle-Adresse').errorText, isNotNull);
+
+      await tester.enterText(find.widgetWithText(TextField, 'Moodle-Adresse'), 'https://moodle.schule.example');
+      await tester.pump();
+      expect(decoration(tester, 'Moodle-Adresse').errorText, isNull);
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Anmelden'));
+      await tester.pumpAndSettle();
+      expect((a.instanzen[0].moodle as _Zugang).gesendet, ['https://moodle.schule.example|geheim']);
+      expect(a.einstellungen.profile.single.adresse, 'https://moodle.schule.example');
+      expect(find.text('Angemeldet.'), findsOneWidget);
+    });
+
+    testWidgets('empty user name: the message is at that field, the typed password stays', (tester) async {
+      final a = await starten(tester, [standard]);
+      final vorher = a.einstellungen.gespeichert;
+      await eintragen(tester, benutzer: '  ');
+      await tester.tap(find.widgetWithText(FilledButton, 'Anmelden'));
+      await tester.pumpAndSettle();
+
+      expect(decoration(tester, 'Benutzername').errorText, 'Bitte den Benutzernamen eintragen.');
+      expect(decoration(tester, 'Moodle-Adresse').errorText, isNull);
+      expect(tester.widget<TextField>(find.widgetWithText(TextField, 'Passwort')).controller!.text, 'geheim');
+      expect((a.instanzen[0].moodle as _Zugang).versuche, 0);
+      expect(a.einstellungen.gespeichert, vorher);
+
+      await tester.enterText(find.widgetWithText(TextField, 'Benutzername'), 'e.mustermann');
+      await tester.pump();
+      expect(decoration(tester, 'Benutzername').errorText, isNull);
+    });
+
+    testWidgets('empty password: the message is at the password field, nothing is sent', (tester) async {
+      final a = await starten(tester, [standard]);
+      final vorher = a.einstellungen.gespeichert;
+      await eintragen(tester, passwort: '');
+      await tester.tap(find.widgetWithText(FilledButton, 'Anmelden'));
+      await tester.pumpAndSettle();
+
+      expect(decoration(tester, 'Passwort').errorText, 'Bitte das Passwort eintragen.');
+      expect((a.instanzen[0].moodle as _Zugang).versuche, 0);
+      expect(a.einstellungen.gespeichert, vorher);
+    });
+
+    testWidgets('login in the browser with an empty address: message at the field, no browser, profile unchanged',
+        (tester) async {
+      final a = await starten(tester, [ohneAdresse]);
+      final vorher = a.einstellungen.gespeichert;
+      await tester.tap(find.text('Anders anmelden (im Browser)'));
+      await tester.pumpAndSettle();
+
+      expect(decoration(tester, 'Moodle-Adresse').errorText, leerHinweis);
+      expect(find.textContaining('Der Browser ist offen'), findsNothing);
+      expect(a.protokoll.eintraege.where((e) => e.text.contains('SSO-Anmeldung')), isEmpty);
+      nichtsGeschehen(a, vorher);
+    });
+  });
+
 }
 
 class _Antwort {

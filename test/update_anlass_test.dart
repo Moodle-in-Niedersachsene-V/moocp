@@ -154,6 +154,27 @@ void main() {
     expect(find.text('Version 0.11.0 ist verfügbar'), findsOneWidget);
   });
 
+  testWidgets('never asked and agreed to this one search: no question, setting unchanged', (tester) async {
+    final github = _GitHub({_adresse: _release('0.11.0')});
+    HttpOverrides.global = github;
+    final e = _Einstellungen();
+    await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+    unawaited(updateSchritt(tester.element(find.byType(Scaffold)),
+        einstellungen: e, protokoll: Protokoll(), eigene: '0.10.0', anlass: _anlass, einmaligZugestimmt: true));
+    await tester.pumpAndSettle();
+    expect(find.text('Automatisch nach Updates suchen?'), findsNothing);
+    expect(find.text('Version 0.11.0 ist verfügbar'), findsOneWidget);
+    expect(github.gefragt, [_adresse]);
+    expect(e.updatePruefen, isNull);
+  });
+
+  testWidgets('never asked and not agreed: the question about the daily search comes first', (tester) async {
+    final github = _GitHub({_adresse: _release('0.11.0')});
+    await start(tester, github, _Einstellungen(), anlass: _anlass);
+    expect(find.text('Automatisch nach Updates suchen?'), findsOneWidget);
+    expect(github.gefragt, isEmpty);
+  });
+
   testWidgets('declining the offer returns false', (tester) async {
     final github = _GitHub({_adresse: _release('0.11.0')});
     HttpOverrides.global = github;

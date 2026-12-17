@@ -63,6 +63,7 @@ import 'plugin/plugin_update.dart';
 import 'plugin/skills.dart';
 import 'plugin/plugins.dart';
 import 'plugin/werkzeugliste.dart';
+import 'print_preparation_notice.dart';
 import 'profil.dart';
 import 'protokoll.dart';
 import 'ueber.dart';
@@ -878,6 +879,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
       _ssoHaken(i);
       _neuanmeldungHaken(i);
       _pluginProfilHaken(i);
+      _druckHaken(i);
     }
     widget.laufendePlugins?.profileSetzen(
       () => [for (final i in _instanzen) (profil: i.dienst.profil, kontext: i.dienst)],
@@ -1021,6 +1023,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     if (mounted && !testanmeldungBeimStart(_profil, Testzugang.fuer(_profil))) {
       await _gespeichertAnmelden();
     }
+    _druckWiederholen();
     // Danach die übrigen Profile, ohne die Felder im Fenster anzufassen: Auch
     // sie sind nach dem Start angemeldet, und ihr MCP-Server läuft.
     if (!mounted || _instanzen.length < 2) return;
@@ -1335,6 +1338,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     }
     await instanz.dienst.stoppen();
     _pluginProfilHakenEntfernen(instanz);
+    _druckHakenEntfernen(instanz);
     await widget.laufendePlugins?.profilEntfernt(profil.kennung, mcpName: profil.mcpName);
     _listeKette = _listeKette.then(
       (_) => werkzeuglisteEntfernen(widget.protokoll, profil, ort: widget.werkzeuglisteOrt),
@@ -1825,10 +1829,13 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
       // Nur die eigene Sperre: Ein neuerer Wechsel hat seine eigene.
       if (mounted && nr == _wechselNr && _wartet != null) setState(() => _wartet = null);
     }
-    if (automatisch == null) return;
-    // _anmelden beansprucht das Profil: Die noch laufende Startrunde lässt es
-    // dann aus (weitereProfileAnmelden).
-    await _anmelden(gespeichert: automatisch);
+    if (automatisch != null) {
+      // _anmelden beansprucht das Profil: Die noch laufende Startrunde lässt es
+      // dann aus (weitereProfileAnmelden).
+      await _anmelden(gespeichert: automatisch);
+    }
+    // Ein Hinweis, der für dieses Profil im Hintergrund gewartet hat.
+    _druckWiederholen();
   }
 
   /// Lädt die gespeicherten Daten des gewählten Profils ins Formular und
@@ -1983,6 +1990,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
       _ssoHaken(instanz);
       _neuanmeldungHaken(instanz);
       _pluginProfilHaken(instanz);
+      _druckHaken(instanz);
       _profilIndex = _instanzen.length - 1;
       widget.protokoll.profilnamenZeigen = _mehrere;
       hinzugefuegt = true;
@@ -2055,6 +2063,10 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     _ssoAbbrechen();
     for (final i in _pluginProfilHoerer.keys.toList()) {
       _pluginProfilHakenEntfernen(i);
+    }
+    _druckTimer?.cancel();
+    for (final i in _druckHoerer.keys.toList()) {
+      _druckHakenEntfernen(i);
     }
     final abo = _fensterAbo;
     if (abo != null) _appFenster()?.removeListener(abo);
@@ -2364,6 +2376,74 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
 
   void _pluginProfilHakenEntfernen(Instanz instanz) {
     _pluginProfilHoerer.remove(instanz)?.call();
+  }
+
+  /// The notice about the print preparation (E44): once per verdict and
+  /// profile, only for the profile on screen, never above another dialog.
+  late final _druckHinweise = PrintPreparationNotices(
+    settings: widget.einstellungen,
+    save: () async {
+      try {
+        await widget.einstellungen.speichern();
+      } catch (e) {
+        widget.protokoll.eintrag(Art.fehler, 'Einstellungen nicht gespeichert (${e.runtimeType})');
+      }
+    },
+    canShow: () => mounted && _eingerichtet && !_beendet && (ModalRoute.of(context)?.isCurrent ?? true),
+    show: (inhalt) => showPrintPreparationNotice(context, inhalt),
+    canSearch: () => (widget.updatefaehig || widget.updatePaket != null) && _version.isNotEmpty,
+    openSettings: () => _einstellungenZeigen(kategorie: SettingsCategory.printPreparation),
+    search: (anlass, {required agreed}) async {
+      final beenden = await updateSchritt(
+        context,
+        einstellungen: widget.einstellungen,
+        protokoll: widget.protokoll,
+        eigene: _version,
+        sitzungLaeuft: _dienst.laeuft,
+        anlass: anlass,
+        einmaligZugestimmt: agreed,
+        paket: widget.updatePaket,
+        imBrowserOeffnen: imBrowserOeffnen,
+      );
+      if (beenden && mounted) await _beenden();
+    },
+  );
+
+  final _druckHoerer = <Instanz, void Function()>{};
+  Timer? _druckTimer;
+
+  /// Listens to the print preparation verdict of an instance; it arrives after
+  /// the explicit login (MoodleZugang.druckaufbereitungStand).
+  void _druckHaken(Instanz instanz) {
+    if (_druckHoerer.containsKey(instanz)) return;
+    void hoeren() => unawaited(_druckHinweis(instanz));
+    _druckHoerer[instanz] = hoeren;
+    instanz.moodle.druckaufbereitungStand.addListener(hoeren);
+  }
+
+  void _druckHakenEntfernen(Instanz instanz) {
+    final hoeren = _druckHoerer.remove(instanz);
+    if (hoeren != null) instanz.moodle.druckaufbereitungStand.removeListener(hoeren);
+  }
+
+  Future<void> _druckHinweis(Instanz instanz) async {
+    if (!mounted) return;
+    final ergebnis = await _druckHinweise.offer(
+      profileId: instanz.dienst.profil.kennung,
+      state: instanz.moodle.druckaufbereitungStand.value,
+      active: identical(instanz, _aktiv),
+      profileName: _mehrere ? _profilFuer(instanz).name : null,
+    );
+    // Another dialog is open or the start is not through: look again soon.
+    if (ergebnis == NoticeOutcome.blocked && mounted) {
+      _druckTimer?.cancel();
+      _druckTimer = Timer(const Duration(seconds: 3), _druckWiederholen);
+    }
+  }
+
+  void _druckWiederholen() {
+    if (!mounted) return;
+    unawaited(_druckHinweis(_aktiv));
   }
 
   /// Lehnt Moodle die stille Neuanmeldung eines Profils ab (MoodleZugang,

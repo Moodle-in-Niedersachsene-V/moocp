@@ -62,7 +62,10 @@ class UpdateAnlass {
 /// die Abfrage scheitert. Beim Start bleibt beides still im Protokoll --
 /// wer die App öffnet, will arbeiten, nicht von GitHub hören.
 /// [anlass] (E44) sucht wie von Hand, nennt den Grund im Angebot und meldet
-/// auch, wenn es nichts Neues gibt.
+/// auch, wenn es nichts Neues gibt. Mit [einmaligZugestimmt] hat die Lehrkraft
+/// dieser einen Suche schon zugestimmt (Knopf „Jetzt suchen“ im Hinweis): Die
+/// Frage „Automatisch nach Updates suchen?“ entfällt, die Einstellung bleibt
+/// unverändert.
 /// [rueckkehrStabil] gilt bei der Wahl von Stabil aus einer Nightly und beim
 /// ausdrücklichen Wiederholen dieser Rückkehr; ohne bestehende Zustimmung
 /// fragt dieser Schritt einmal nach.
@@ -75,6 +78,7 @@ Future<bool> updateSchritt(
   bool rueckkehrStabil = false,
   bool sitzungLaeuft = false,
   UpdateAnlass? anlass,
+  bool einmaligZugestimmt = false,
   UpdatePaket? paket,
   Future<void> Function(Uri adresse)? imBrowserOeffnen,
 }) async {
@@ -95,7 +99,7 @@ Future<bool> updateSchritt(
       ),
     );
     if (ja != true || !context.mounted) return false;
-  } else if (einstellungen.updatePruefen == null) {
+  } else if (einstellungen.updatePruefen == null && !einmaligZugestimmt) {
     final ja = await showDialog<bool>(
       context: context,
       barrierDismissible: false,

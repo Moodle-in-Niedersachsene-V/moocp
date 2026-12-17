@@ -10,19 +10,14 @@ Regeln für Dart, Flutter und die Struktur dieser App. Sie gelten für neue und 
 ## Tests
 
 - **Feste Daten:** Nummern, Zeitpunkte und Startwerte stehen im Test fest. Ein Test hängt nicht von der Uhrzeit, der Reihenfolge anderer Tests oder dem Zustand des Rechners ab.
-- **Nie abschwächen, damit es grün wird:** Ein roter Test wird nicht gelockert, übersprungen oder gelöscht, um durchzukommen. Entweder der Code wird repariert, oder die Person am Rechner entscheidet, dass sich die geprüfte Erwartung geändert hat.
 
 ## Dart
 
 - **Kein `!`**, außer die Invariante ist an derselben Stelle offensichtlich (gerade geprüft, gerade gesetzt).
-- **Jede Future wird abgewartet** (`await`) oder ausdrücklich losgelassen (`unawaited()`). Abonnements werden gekündigt, Streams geschlossen.
+- **Jede Future wird abgewartet** (`await`) oder ausdrücklich losgelassen (`unawaited()`); Streams werden geschlossen.
 - **Unveränderliche Modelle:** Felder `final`, Änderungen über eine neue Instanz. Zustände und Ergebnisse als `sealed`-Klassen, ausgewertet mit `switch`, damit der Analyzer einen vergessenen Fall meldet.
 
 ## Flutter
 
-- **Zustand mit Flutters Bordmitteln** (`setState`, `ChangeNotifier`, `ValueNotifier`). Ein Paket zur Zustandsverwaltung kommt nur nach Absprache dazu.
 - **Widget-Klassen statt Methoden, die Widgets liefern**, und `const`-Konstruktoren, wo es geht.
-- **Nach `await` erst `context.mounted` prüfen**, bevor der `BuildContext` wieder benutzt wird.
 - **Freigeben, was man anlegt:** Controller, Fokusknoten, Timer und Abonnements in `dispose`.
-- **Anordnung nach Fenstergröße** (`LayoutBuilder`, `MediaQuery.sizeOf`), nicht nach Plattform; nur Menüs, Fensterknöpfe, Dateidialoge und Tastenkürzel folgen dem Betriebssystem.
-- **Widget-Tests** für nicht triviale Dialoge und Abläufe: was angezeigt wird und was ein Klick auslöst.

@@ -2,6 +2,8 @@
 // Login-Seite, Knopf mit dem Text der Anmeldeseite, Bereich der Anmeldung im
 // Browser. Gezeigt wird, was die Seite anbietet; geöffnet wird nichts.
 
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/anmeldeart_bereich.dart';
@@ -161,6 +163,75 @@ void main() {
       await zeigen(t, art: Anmeldeart.sso, browser: () {}, wechsel: (a) => gewaehlt = a);
       await t.tap(find.text('Stattdessen mit Moodle-Passwort'));
       expect(gewaehlt, Anmeldeart.passwort);
+    });
+  });
+
+  group('LoginMessageBanner (#483)', () {
+    Future<void> show(WidgetTester t, LoginMessage message, {VoidCallback? onClose}) => t.pumpWidget(MaterialApp(
+          home: Scaffold(body: LoginMessageBanner(message: message, onClose: onClose)),
+        ));
+
+    Icon symbol(WidgetTester t) => t.widget<Icon>(find.byType(Icon).first);
+
+    testWidgets('each kind has its own symbol, and text and symbol share its colour', (t) async {
+      final expected = {
+        LoginMessageKind.error: Icons.error_outline,
+        LoginMessageKind.warning: Icons.warning_amber,
+        LoginMessageKind.info: Icons.info_outline,
+        LoginMessageKind.success: Icons.check_circle_outline,
+        LoginMessageKind.progress: Icons.hourglass_empty,
+      };
+      final scheme = ThemeData().colorScheme;
+      for (final MapEntry(key: kind, value: icon) in expected.entries) {
+        await show(t, LoginMessage('Meldung', kind), onClose: () {});
+        expect(symbol(t).icon, icon, reason: '$kind');
+        final (_, foreground) = LoginMessageBanner.colors(kind, scheme);
+        expect(symbol(t).color, foreground, reason: '$kind');
+        expect(t.widget<Text>(find.text('Meldung')).style!.color, foreground, reason: '$kind');
+      }
+    });
+
+    test('text and background of every kind have a contrast of at least 4.5:1', () {
+      double contrast(Color a, Color b) {
+        final (l1, l2) = (a.computeLuminance(), b.computeLuminance());
+        return (math.max(l1, l2) + 0.05) / (math.min(l1, l2) + 0.05);
+      }
+
+      for (final kind in LoginMessageKind.values) {
+        final (background, foreground) = LoginMessageBanner.colors(kind, ThemeData().colorScheme);
+        expect(contrast(background, foreground), greaterThanOrEqualTo(4.5), reason: '$kind');
+      }
+    });
+
+    testWidgets('„Meldung schließen“ calls onClose; a progress message has no close button', (t) async {
+      var closed = 0;
+      await show(t, const LoginMessage.error('Anmeldung fehlgeschlagen.'), onClose: () => closed++);
+      await t.tap(find.byTooltip('Meldung schließen'));
+      expect(closed, 1);
+
+      await show(t, const LoginMessage.progress('Der Browser ist offen.'), onClose: () => closed++);
+      expect(find.byTooltip('Meldung schließen'), findsNothing);
+    });
+
+    testWidgets('screen readers announce it as a live region', (t) async {
+      final semantics = t.ensureSemantics();
+      await show(t, const LoginMessage.warning('Achtung'), onClose: () {});
+      expect(
+        t.getSemantics(find.text('Achtung')),
+        matchesSemantics(label: 'Achtung', isLiveRegion: true),
+      );
+      semantics.dispose();
+    });
+
+    test('appended text keeps the more serious kind', () {
+      final rejected = LoginMessage.append(const LoginMessage.error('Abgelehnt.'), 'Ließ sich nicht verwerfen.',
+          LoginMessageKind.warning);
+      expect(rejected.text, 'Abgelehnt. Ließ sich nicht verwerfen.');
+      expect(rejected.kind, LoginMessageKind.error);
+      final saved = LoginMessage.append(const LoginMessage.success('Angemeldet.'), 'Nicht gespeichert.',
+          LoginMessageKind.warning);
+      expect(saved.kind, LoginMessageKind.warning);
+      expect(LoginMessage.append(null, 'Allein.', LoginMessageKind.info).text, 'Allein.');
     });
   });
 }

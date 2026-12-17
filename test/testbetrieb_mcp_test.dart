@@ -85,9 +85,15 @@ class TestMoodle {
   String seite(String text) =>
       '<script>M.cfg = {"sesskey":"sk","courseId":12,"contextid":"55"};</script>'
       '${globaleSuche ? '<form $suchformularAttribute><input type="hidden" name="context" value="55"><input name="q"><button type="submit">Suchen</button></form>' : ''}$text';
+  // Every request with its time since the start, printed when a wait fails
+  // (logDiagnosis in main).
+  final requests = <String>[];
+  final _clock = Stopwatch();
   Future<void> starten() async {
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    _clock.start();
     server.listen((r) async {
+      requests.add('${_clock.elapsedMilliseconds} ms ${r.method} ${r.uri.path}');
       final body = await utf8.decoder.bind(r).join();
       String antwort;
       if (r.uri.path == '/login/index.php') {
@@ -345,6 +351,65 @@ void main() {
   late Freigaben freigaben;
   late MoodleZugang moodle;
   late Profil profil;
+
+  // Emergency brake: the tests wait for the event itself (an approval opens,
+  // the app logs something), not for a point in time. The limit only applies
+  // when something really hangs and turns the hang into a clear failure with
+  // a diagnosis. It stays below the default timeout of 30 s per test, so this
+  // message appears instead of the generic one. Under load the wait for an
+  // approval took up to 0.8 s (#481); the earlier limit was 2 s.
+  const emergencyBrake = Duration(seconds: 20);
+
+  void logDiagnosis(String what, Stopwatch clock) {
+    printOnFailure('$what: ${clock.elapsedMilliseconds} ms elapsed; '
+        'open approval: ${freigaben.aktuell?.titel}; waiting behind it: ${freigaben.wartend}');
+    printOnFailure('Approval log:\n${freigaben.protokoll.eintraege.map((e) => e.text).join('\n')}');
+    printOnFailure('Moodle requests:\n${extern.requests.join('\n')}');
+  }
+
+  // Waits until [event] completes, at most [emergencyBrake].
+  Future<void> untilEvent(Future<void> event, String what) async {
+    final clock = Stopwatch()..start();
+    try {
+      await event.timeout(emergencyBrake);
+    } on TimeoutException {
+      logDiagnosis(what, clock);
+      fail('$what did not happen within ${emergencyBrake.inSeconds} s (emergency brake)');
+    }
+  }
+
+  // Waits until an approval opens (with [title], or any). Fails at once with
+  // the tool's answer if [call] finishes first, and with a diagnosis if it
+  // returns an error or the emergency brake applies. Decide right after it
+  // returns, without awaiting I/O first: the approval frist of 150 ms (setUp)
+  // runs on a real timer and fires only once the test yields to the event loop.
+  Future<void> untilApproval(Future<String> call, {String? title}) async {
+    final clock = Stopwatch()..start();
+    final opened = Completer<void>();
+    void listener() {
+      final open = freigaben.aktuell;
+      if (open != null && (title == null || open.titel == title) && !opened.isCompleted) {
+        opened.complete();
+      }
+    }
+
+    freigaben.addListener(listener);
+    listener();
+    try {
+      await Future.any([
+        opened.future,
+        call.then((text) => fail('No approval ${title ?? '(any)'}; the tool answered: $text')),
+      ]).timeout(emergencyBrake);
+    } on TimeoutException {
+      logDiagnosis('Waiting for approval ${title ?? '(any)'}', clock);
+      fail('No approval ${title ?? '(any)'} within ${emergencyBrake.inSeconds} s (emergency brake)');
+    } catch (_) {
+      logDiagnosis('Waiting for approval ${title ?? '(any)'}', clock);
+      rethrow;
+    } finally {
+      freigaben.removeListener(listener);
+    }
+  }
   Future<void> starten({
     String? kennung,
     String? adresse,
@@ -480,12 +545,8 @@ void main() {
     await starten(kurse: {});
     await client.tool('aktivitaet_lesen', {'cmid': 70});
     await File('${ordner.path}/cm-70/introeditor.html').writeAsString('<p>Neue Beschreibung</p>');
-    final angefragt = Completer<void>();
-    freigaben.addListener(() {
-      if (freigaben.aktuell != null && !angefragt.isCompleted) angefragt.complete();
-    });
     final aufruf = client.tool('aendern', {'ordner': 'cm-70', 'einstellungen': {'allowupdate': 'Ja'}});
-    await Future.any([angefragt.future, aufruf.then((text) => fail('Keine Freigabe: $text'))]).timeout(const Duration(seconds: 5));
+    await untilApproval(aufruf);
     expect(extern.formularSpeicherungen, 0);
     freigaben.entscheiden(true);
     final text = await aufruf;
@@ -737,12 +798,8 @@ void main() {
       extern.vorhanden = true;
       await starten(kurse: {});
       await client.tool('aktivitaet_lesen', {'cmid': 70});
-      final angefragt = Completer<void>();
-      freigaben.addListener(() {
-        if (freigaben.aktuell != null && !angefragt.isCompleted) angefragt.complete();
-      });
       final aufruf = client.tool('aendern', {'ordner': 'cm-70', 'einstellungen': {'allowupdate': 'Ja'}});
-      await angefragt.future.timeout(const Duration(seconds: 5));
+      await untilApproval(aufruf);
       if (zustimmen) extern.gruppenLimit = '7';
       freigaben.entscheiden(zustimmen);
       final text = await aufruf;
@@ -840,12 +897,8 @@ void main() {
       await starten(kurse: {});
       await client.tool('aktivitaet_lesen', {'cmid': 70});
       await File('${ordner.path}/cm-70/introeditor.html').writeAsString('<p>Aktualisierte Beschreibung</p>');
-      final angefragt = Completer<void>();
-      freigaben.addListener(() {
-        if (freigaben.aktuell != null && !angefragt.isCompleted) angefragt.complete();
-      });
       final aufruf = client.tool('aendern', {'ordner': 'cm-70'});
-      await angefragt.future.timeout(const Duration(seconds: 5));
+      await untilApproval(aufruf);
       extern.gruppenFelderAnzeigen = !vorherDa;
       freigaben.entscheiden(true);
       final text = await aufruf;
@@ -1319,15 +1372,6 @@ void main() {
       });
       expect(fehlend, contains('keine vorhandene Aktivität'));
 
-      final angefragt = Completer<void>();
-      void listener() {
-        if (freigaben.aktuell?.titel == 'Lernlandkarte ändern?' &&
-            !angefragt.isCompleted) {
-          angefragt.complete();
-        }
-      }
-
-      freigaben.addListener(listener);
       final aufruf = client.tool('lernlandkarte_verknuepfungen_setzen', {
         'cmid': 71,
         'name': 'ZZ Karte',
@@ -1335,10 +1379,9 @@ void main() {
           {'ort': 'p1', 'aktuell': 70, 'ziel': 72},
         ],
       });
-      await angefragt.future.timeout(const Duration(seconds: 2));
+      await untilApproval(aufruf, title: 'Lernlandkarte ändern?');
       freigaben.entscheiden(false);
       expect(await aufruf, contains('Nicht ausgeführt'));
-      freigaben.removeListener(listener);
       expect(extern.lernlandkarteSpeicherungen, 0);
       expect(
         (jsonDecode(extern.placestore) as Map)['places'][0]['linkedActivity'],
@@ -1352,15 +1395,6 @@ void main() {
     () async {
       extern.lernlandkarteVorhanden = true;
       await starten();
-      final angefragt = Completer<void>();
-      void listener() {
-        if (freigaben.aktuell?.titel == 'Lernlandkarte ändern?' &&
-            !angefragt.isCompleted) {
-          angefragt.complete();
-        }
-      }
-
-      freigaben.addListener(listener);
       final aufruf = client.tool('lernlandkarte_verknuepfungen_setzen', {
         'cmid': 71,
         'name': 'ZZ Karte',
@@ -1368,7 +1402,7 @@ void main() {
           {'ort': 'p1', 'aktuell': 70, 'ziel': 72},
         ],
       });
-      await angefragt.future.timeout(const Duration(seconds: 2));
+      await untilApproval(aufruf, title: 'Lernlandkarte ändern?');
       expect(freigaben.aktuell!.punkte.join('\n'), contains('ZZ Ziel'));
       expect(freigaben.aktuell!.punkte.join('\n'), contains('ZZ Kurs'));
       expect(freigaben.aktuell!.punkte.join('\n'), contains('cmid 70'));
@@ -1376,7 +1410,6 @@ void main() {
       extern.entferneNeuesKartenziel = true;
       freigaben.entscheiden(true);
       final ergebnis = await aufruf;
-      freigaben.removeListener(listener);
 
       expect(ergebnis, matches(RegExp('[Ss]eit der Freigabe')));
       expect(extern.lernlandkarteSpeicherungen, 0);
@@ -1388,15 +1421,6 @@ void main() {
     () async {
       extern.lernlandkarteVorhanden = true;
       await starten();
-      final angefragt = Completer<void>();
-      void listener() {
-        if (freigaben.aktuell?.titel == 'Lernlandkarte ändern?' &&
-            !angefragt.isCompleted) {
-          angefragt.complete();
-        }
-      }
-
-      freigaben.addListener(listener);
       final aufruf = client.tool('lernlandkarte_verknuepfungen_setzen', {
         'cmid': 71,
         'name': 'ZZ Karte',
@@ -1404,27 +1428,17 @@ void main() {
           {'ort': 'p1', 'aktuell': 70, 'ziel': 72},
         ],
       });
-      await angefragt.future.timeout(const Duration(seconds: 2));
+      await untilApproval(aufruf, title: 'Lernlandkarte ändern?');
       extern.karteneinstellung = 'zwischenzeitlich geändert';
       freigaben.entscheiden(true);
       expect(await aufruf, matches(RegExp('[Ss]eit der Freigabe')));
       expect(extern.lernlandkarteSpeicherungen, 0);
-      freigaben.removeListener(listener);
     },
   );
 
   test('Kurswechsel während der Freigabe verhindert den POST', () async {
     extern.lernlandkarteVorhanden = true;
     await starten();
-    final angefragt = Completer<void>();
-    void listener() {
-      if (freigaben.aktuell?.titel == 'Lernlandkarte ändern?' &&
-          !angefragt.isCompleted) {
-        angefragt.complete();
-      }
-    }
-
-    freigaben.addListener(listener);
     final aufruf = client.tool('lernlandkarte_verknuepfungen_setzen', {
       'cmid': 71,
       'name': 'ZZ Karte',
@@ -1432,12 +1446,11 @@ void main() {
         {'ort': 'p1', 'aktuell': 70, 'ziel': 72},
       ],
     });
-    await angefragt.future.timeout(const Duration(seconds: 2));
+    await untilApproval(aufruf, title: 'Lernlandkarte ändern?');
     extern.kartenkurs = 34;
     freigaben.entscheiden(true);
     expect(await aufruf, matches(RegExp('[Ss]eit der Freigabe')));
     expect(extern.lernlandkarteSpeicherungen, 0);
-    freigaben.removeListener(listener);
   });
 
   test(
@@ -1469,15 +1482,6 @@ void main() {
       '"linkedActivity":404',
     );
     await starten();
-    final angefragt = Completer<void>();
-    void listener() {
-      if (freigaben.aktuell?.titel == 'Lernlandkarte ändern?' &&
-          !angefragt.isCompleted) {
-        angefragt.complete();
-      }
-    }
-
-    freigaben.addListener(listener);
     final aufruf = client.tool('lernlandkarte_verknuepfungen_setzen', {
       'cmid': 71,
       'name': 'ZZ Karte',
@@ -1485,14 +1489,13 @@ void main() {
         {'ort': 'p1', 'aktuell': 404, 'ziel': 72},
       ],
     });
-    await angefragt.future.timeout(const Duration(seconds: 2));
+    await untilApproval(aufruf, title: 'Lernlandkarte ändern?');
     expect(
       freigaben.aktuell!.punkte.join('\n'),
       contains('ungeklärtes Ziel cm 404'),
     );
     freigaben.entscheiden(false);
     expect(await aufruf, contains('Nicht ausgeführt'));
-    freigaben.removeListener(listener);
   });
 
   test('veränderte SVG-Rückleseprobe bleibt unverifiziert', () async {
@@ -1626,13 +1629,13 @@ void main() {
           if (e is! HttpException && e is! SocketException) throw e;
         },
       );
-      await extern.wartet!.future;
+      await untilEvent(extern.wartet!.future, 'The preliminary check reaching Moodle');
       await client.notification('notifications/cancelled', {
         'requestId': client.id,
         'reason': 'Testabbruch',
       });
       extern.fortsetzen!.complete();
-      await beendet.future;
+      await untilEvent(beendet.future, 'The log entry for the cancelled call');
       freigaben.protokoll.removeListener(protokollGeaendert);
       expect(
         await client.tool('kurs_uebersicht', {'kurs': 12}),

@@ -349,10 +349,11 @@ void main() {
     EntwicklungsPlugin Function()? entwicklung,
     LaufendePlugins? laufende,
     double breite = 2000,
+    double hoehe = 1200,
     WerkzeuglisteOrt? liste,
     Map<int, _Zugang Function(Protokoll ansicht)> zugaenge = const {},
   }) async {
-    tester.view.physicalSize = Size(breite, 1200);
+    tester.view.physicalSize = Size(breite, hoehe);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     final einstellungen = _EinstellungenOhneDatei(profile: profile, plugins: entscheidungen);
@@ -1317,6 +1318,17 @@ void main() {
       await tester.enterText(find.widgetWithText(TextField, 'Moodle-Adresse'), 'https://moodle2.schule.example');
       await tester.pump();
       expect(await feld(), isEmpty, reason: 'anderer Host: das Passwort ist weg');
+      expect(
+        tester.widget<TextField>(find.widgetWithText(TextField, 'Passwort')).decoration!.helperText,
+        'Das gespeicherte Passwort gehört zu einer anderen Adresse; bitte das Passwort eingeben.',
+        reason: 'the field says why it is empty (#483)',
+      );
+      await tester.enterText(find.widgetWithText(TextField, 'Passwort'), 'n');
+      await tester.pump();
+      expect(tester.widget<TextField>(find.widgetWithText(TextField, 'Passwort')).decoration!.helperText, isNull,
+          reason: 'typing in the field removes the hint');
+      await tester.enterText(find.widgetWithText(TextField, 'Passwort'), '');
+      await tester.pump();
       await tester.tap(find.widgetWithText(FilledButton, 'Anmelden'));
       await tester.pumpAndSettle();
       expect(zugang(a, 0).gesendet.where((x) => x.endsWith('|geheim')), ['https://moodle.schule.example|geheim'],
@@ -2568,6 +2580,120 @@ void main() {
       await tester.pumpAndSettle();
       expect(decoration(tester, 'Moodle-Adresse').errorText, isNull);
       expect(find.text(noHttps), findsNothing);
+    });
+  });
+
+  group('Messages of the login card stand at its top and in view (#483)', () {
+    const noHttps = 'Die Moodle-Adresse muss mit https:// beginnen.';
+    final login = find.widgetWithText(FilledButton, 'Anmelden');
+
+    InputDecoration decoration(WidgetTester tester, String label) =>
+        tester.widget<TextField>(find.widgetWithText(TextField, label)).decoration!;
+
+    Future<void> logIn(WidgetTester tester) async {
+      await tester.enterText(find.widgetWithText(TextField, 'Benutzername'), 'e.mustermann');
+      await tester.enterText(find.widgetWithText(TextField, 'Passwort'), 'geheim');
+      await tester.pump();
+      // In a low window the button is below the edge: the teacher scrolls to it.
+      await tester.ensureVisible(login);
+      await tester.pumpAndSettle();
+      await tester.tap(login);
+      await tester.pumpAndSettle();
+    }
+
+    Finder banner(String text) => find.ancestor(of: find.text(text), matching: find.byType(LoginMessageBanner));
+
+    void inView(WidgetTester tester, String text) {
+      final rect = tester.getRect(banner(text));
+      final view = tester.view.physicalSize / tester.view.devicePixelRatio;
+      expect(rect.top, greaterThanOrEqualTo(0), reason: 'the top of the message is in the window');
+      expect(rect.bottom, lessThanOrEqualTo(view.height), reason: 'the end of the message is in the window');
+    }
+
+    testWidgets('a rejected login in a low window shows the error at the top of the card, in view', (tester) async {
+      final a = await starten(tester, [standard, test], ablehnen: [true], hoehe: 600);
+      await logIn(tester);
+      expect((a.instanzen[0].moodle as _Zugang).versuche, 1);
+
+      const text = 'Anmeldung fehlgeschlagen. Benutzername oder Passwort prüfen.';
+      expect(find.text(text), findsOneWidget);
+      inView(tester, text);
+      expect(tester.getRect(banner(text)).bottom,
+          lessThan(tester.getTopLeft(find.widgetWithText(TextField, 'Moodle-Adresse')).dy),
+          reason: 'above the fields, below the title of the card');
+      expect(tester.widget<LoginMessageBanner>(banner(text)).message.kind, LoginMessageKind.error);
+      expect(find.descendant(of: banner(text), matching: find.byIcon(Icons.error_outline)), findsOneWidget);
+    });
+
+    testWidgets('„Angemeldet.“ is a success that stays until the teacher closes it', (tester) async {
+      await starten(tester, [standard], hoehe: 600);
+      await logIn(tester);
+      expect(find.descendant(of: banner('Angemeldet.'), matching: find.byIcon(Icons.check_circle_outline)), findsOneWidget);
+      inView(tester, 'Angemeldet.');
+
+      await tester.tap(find.byTooltip('Meldung schließen'));
+      await tester.pumpAndSettle();
+      expect(find.text('Angemeldet.'), findsNothing);
+      expect(find.byType(LoginMessageBanner), findsNothing);
+    });
+
+    testWidgets('a column scrolled down comes back to a new message', (tester) async {
+      await starten(tester, [standard, test], ablehnen: [true], hoehe: 600);
+      await tester.enterText(find.widgetWithText(TextField, 'Benutzername'), 'e.mustermann');
+      await tester.enterText(find.widgetWithText(TextField, 'Passwort'), 'geheim');
+      await tester.pump();
+      await tester.ensureVisible(find.widgetWithText(OutlinedButton, 'Abmelden'));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.text('Moodle-Anmeldung')).dy, lessThan(0), reason: 'the top of the card is scrolled away');
+
+      // Enter in the password field, which still has the focus.
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      inView(tester, 'Anmeldung fehlgeschlagen. Benutzername oder Passwort prüfen.');
+    });
+
+    testWidgets('a stored address that is not valid is red at once, at the start and after a profile switch',
+        (tester) async {
+      final old = standard.copyWith(adresse: 'http://moodle.schule.example');
+      await starten(tester, [old, test]);
+      expect(decoration(tester, 'Moodle-Adresse').errorText, noHttps, reason: 'the disabled button shows its reason');
+      expect(tester.widget<FilledButton>(login).onPressed, isNull);
+
+      Future<void> switchTo(String entry) async {
+        await tester.tap(find.byType(DropdownButtonFormField<int>));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(entry).last);
+        await tester.pumpAndSettle();
+      }
+
+      await switchTo('Moodle Test (moodle-test)');
+      expect(decoration(tester, 'Moodle-Adresse').errorText, isNull, reason: 'a valid address is not red');
+      await switchTo('Moodle (moodle)');
+      expect(decoration(tester, 'Moodle-Adresse').errorText, noHttps);
+      expect(find.byType(LoginMessageBanner), findsNothing, reason: 'no second message with the same content');
+    });
+
+    testWidgets('typing over a stored valid address does not turn the first character red', (tester) async {
+      await starten(tester, [standard]);
+      await tester.enterText(find.widgetWithText(TextField, 'Moodle-Adresse'), 'm');
+      await tester.pump();
+      expect(decoration(tester, 'Moodle-Adresse').errorText, isNull);
+    });
+
+    testWidgets('typing over a stored invalid address is checked at once', (tester) async {
+      await starten(tester, [standard.copyWith(adresse: 'http://moodle.schule.example')]);
+      await tester.enterText(find.widgetWithText(TextField, 'Moodle-Adresse'), 'https://moodle.schule.example');
+      await tester.pump();
+      expect(decoration(tester, 'Moodle-Adresse').errorText, isNull, reason: 'valid now: the mark goes');
+      await tester.enterText(find.widgetWithText(TextField, 'Moodle-Adresse'), 'moodle.schule.example');
+      await tester.pump();
+      expect(decoration(tester, 'Moodle-Adresse').errorText, noHttps);
+    });
+
+    testWidgets('a stored empty address only shows the hint', (tester) async {
+      await starten(tester, [standard.copyWith(adresse: '')]);
+      expect(decoration(tester, 'Moodle-Adresse').errorText, isNull);
+      expect(decoration(tester, 'Moodle-Adresse').helperText, 'Die Adresse, wie sie im Browser steht');
     });
   });
 

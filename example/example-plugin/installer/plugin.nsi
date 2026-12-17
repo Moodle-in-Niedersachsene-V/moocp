@@ -12,8 +12,11 @@
 ;   moocp, %APPDATA%\moocp\plugins\<kurzname>, und nirgends sonst hin:
 ;   moocp lädt Plugins nur von dort (PLUGINORDNER, .onInit).
 ; - Er bricht ab, wenn moocp fehlt (MoocpVorhanden).
-; - Er heißt <kurzname>_setup_<Version>.exe: Unter diesem Namen sucht die
-;   Update-Prüfung von moocp ihn im Release (OutFile).
+; - Er heißt <kurzname>_setup_<Version>.exe (OutFile). Er ist ein freiwilliger
+;   Weg zur Installation und kein Weg für Updates: moocp sucht Updates nur
+;   als Archiv. Jedes Release braucht deshalb je System
+;   <kurzname>_<system>_<arch>_<version>.zip samt .zip.sha256 (README des
+;   Beispiel-Plugins).
 ; - Er läuft sichtbar und ohne Parameter durch, denn so startet moocp ihn
 ;   beim Update, und er kommt mit laufender moocp zurecht: moocp wartet
 ;   dann auf sein Ende, und das Plugin läuft zu diesem Zeitpunkt nicht

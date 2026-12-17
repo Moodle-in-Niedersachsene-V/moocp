@@ -1,12 +1,14 @@
-// Widget-Tests für Aktionen in PluginsDialog und PluginZustimmungDialog (#430, #102).
+// Widget-Tests für Aktionen in PluginsBereich und PluginZustimmungDialog (#430, #102).
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moocp/codewarnung.dart' show Codewarnung;
+import 'package:moocp/moodle/codeausnahme.dart' show CodewarnungAusgang;
 import 'package:material_ui/material_ui.dart';
 import 'package:moocp/datenschutzwarnung.dart';
 import 'package:moocp/einstellungen.dart';
-import 'package:moocp/einstellungen_dialog.dart';
+import 'package:moocp/plugin_verwaltung.dart';
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/mcp/werkzeugquelle.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
@@ -19,6 +21,7 @@ import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 
 import 'hilfen/beispiel_plugin.dart';
+import 'hilfen/echte_ein_ausgabe.dart' show bisGefunden;
 
 class _DialogTestKontext implements AufrufKontext {
   _DialogTestKontext(this.protokoll, this.arbeitsordner) : moodle = MoodleZugang(protokoll);
@@ -52,6 +55,13 @@ class _DialogTestKontext implements AufrufKontext {
     String? protokolltitel,
     int? laufKurs,
   }) async => PluginFreigabeAusgang.freigegeben;
+
+  @override
+  Future<CodewarnungAusgang> codewarnung({
+    required Codewarnung warnung,
+    required Future<void> abbruch,
+    required String aufrufer,
+  }) async => CodewarnungAusgang.abgelehnt;
 
   @override
   Future<DatenschutzAusgang> datenschutzwarnung({
@@ -144,7 +154,7 @@ void main() {
     });
   });
 
-  group('PluginsDialog: Aktionen und Hauptknopf fenster', () {
+  group('PluginsBereich: Aktionen und Hauptknopf fenster', () {
     late Directory tmp;
 
     setUp(() {
@@ -168,7 +178,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: PluginsDialog(
+            body: PluginsBereich(
               plugins: plugins,
               profile: [profil],
               aktuellesProfil: profil,
@@ -201,7 +211,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: PluginsDialog(
+            body: PluginsBereich(
               plugins: plugins,
               profile: [profil],
               aktuellesProfil: profil,
@@ -230,7 +240,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: PluginsDialog(
+            body: PluginsBereich(
               plugins: plugins,
               profile: [p1, p2],
               aktuellesProfil: p2,
@@ -294,7 +304,7 @@ void main() {
           await tester.pumpWidget(
             MaterialApp(
               home: Scaffold(
-                body: PluginsDialog(
+                body: PluginsBereich(
                   plugins: plugins,
                   profile: [p1, p2],
                   aktuellesProfil: p2,
@@ -316,13 +326,15 @@ void main() {
           expect((tester.widget(einstellungenKnopf) as OutlinedButton).onPressed, isNotNull);
 
           await tester.tap(einstellungenKnopf);
-          final frist = DateTime.now().add(const Duration(seconds: 5));
-          while (DateTime.now().isBefore(frist)) {
-            await tester.pump();
-            if (protokoll.eintraege.any((e) => e.text.contains('Aktion einstellungen im Profil schule'))) break;
-            await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
-          }
-          await tester.pump();
+          // Auf die Meldung warten, nicht auf die Protokollzeile: Das Plugin
+          // schreibt die Zeile, bevor es antwortet, und die Antwort kommt über
+          // den MCP-Kanal erst danach.
+          final meldung = find.text('Einstellungen für Profil schule geöffnet.');
+          await bisGefunden(
+            tester,
+            meldung,
+            diagnose: () => 'Protokoll=${protokoll.eintraege.map((e) => e.text).toList()}',
+          );
 
           final zeilen = protokoll.eintraege.map((e) => e.text).toList();
           expect(
@@ -330,7 +342,7 @@ void main() {
             isTrue,
             reason: 'Klick im zweiten Profil muss Aktion mit moocp/profil=schule auslösen; Protokoll: $zeilen',
           );
-          expect(find.text('Einstellungen für Profil schule geöffnet.'), findsOneWidget);
+          expect(meldung, findsOneWidget);
         } finally {
           if (laufende != null) await tester.runAsync(() => laufende!.beenden());
           await tester.runAsync(() => ordnerLoeschen(bau));

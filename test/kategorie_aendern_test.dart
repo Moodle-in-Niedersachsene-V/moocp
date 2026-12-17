@@ -15,6 +15,7 @@ import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/moodle/schreibdatensatz.dart';
 import 'package:moocp/protokoll.dart';
 
+import 'hilfen/freigabe_warten.dart';
 import 'hilfen/fragenbank_doppel.dart';
 
 /// Reicht alles an [echt] weiter; nur beim Speicher-Aufruf (Verschieben oder Absenden des Formulars)
@@ -122,12 +123,7 @@ void main() {
           zielSammlung: zielSammlung,
           zielEltern: zielEltern);
 
-  Future<FreigabeAnfrage> aufFreigabe() async {
-    for (var i = 0; i < 400 && freigaben.aktuell == null; i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 25));
-    }
-    return freigaben.aktuell!;
-  }
+  Future<FreigabeAnfrage> aufFreigabe() => bisFreigabe(freigaben);
 
   Future<String> freigegeben(Future<String> f) async {
     await aufFreigabe();

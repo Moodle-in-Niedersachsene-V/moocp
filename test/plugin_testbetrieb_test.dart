@@ -429,7 +429,7 @@ void main() {
       await d.starten();
       final client = McpTestClient(port);
       addTearDown(() async {
-        client.schliessen();
+        await client.schliessen();
         await d.stoppen();
       });
       await client.initialize();
@@ -531,7 +531,7 @@ void main() {
       await d.starten();
       final client = McpTestClient(port);
       addTearDown(() async {
-        client.schliessen();
+        await client.schliessen();
         await d.stoppen();
       });
       await client.initialize();
@@ -561,7 +561,7 @@ void main() {
       await d.starten();
       final client = McpTestClient(port);
       addTearDown(() async {
-        client.schliessen();
+        await client.schliessen();
         await d.stoppen();
       });
       await client.initialize();
@@ -594,7 +594,7 @@ void main() {
       await d.starten();
       final client = McpTestClient(port);
       addTearDown(() async {
-        client.schliessen();
+        await client.schliessen();
         await d.stoppen();
       });
       await client.initialize();
@@ -636,7 +636,7 @@ void main() {
       await d.starten();
       final client = McpTestClient(port);
       addTearDown(() async {
-        client.schliessen();
+        await client.schliessen();
         await d.stoppen();
       });
       await client.initialize();
@@ -867,7 +867,7 @@ void main() {
     test('„senden“ aus der vorbereiteten Antwort: ohne Dialog, im Protokoll als ohne Lehrkraft beantwortet', () async {
       antwortenSchreiben([eintrag('senden')]);
 
-      final aus = await fragen(dienst(zugang), warnung([fund('Erika', [Herkunft.teilnehmende(12)])]));
+      final aus = await fragen(dienst(zugang), warnung([fund('Erika', [const Herkunft.teilnehmende(12)])]));
 
       expect(aus, DatenschutzAusgang.sendenAutomatisch);
       expect(aus.gesendet && aus.automatisch, isTrue);
@@ -928,15 +928,15 @@ void main() {
       await fragen(
         dienst(zugang),
         warnung([
-          fund('Anna', [Herkunft.teilnehmende(12)]),
+          fund('Anna', [const Herkunft.teilnehmende(12)]),
           fund('Berta', [Herkunft.lehrkraft]),
-          fund('Clara', [Herkunft.teilnehmende(99)]),
+          fund('Clara', [const Herkunft.teilnehmende(99)]),
           fund('Dora', [Herkunft.pluginName]),
           fund('Emma', [Herkunft.lehrkraft, Herkunft.pluginName]),
-          fund('Frieda', [Herkunft.teilnehmende(12), Herkunft.pluginName]),
+          fund('Frieda', [const Herkunft.teilnehmende(12), Herkunft.pluginName]),
           fund('Gerda', [Herkunft.pluginPfad], pfad: true),
           fund('Hanna', [Herkunft.downloadOrdner], pfad: true),
-          fund('Ida', [Herkunft.teilnehmende(12), Herkunft.teilnehmende(99)]),
+          fund('Ida', [const Herkunft.teilnehmende(12), const Herkunft.teilnehmende(99)]),
         ]),
       );
 
@@ -985,6 +985,7 @@ void main() {
         'lib/plugin/plugin_update.dart',
         'lib/plugin/pruefsumme.dart',
         'lib/einstellungen_dialog.dart',
+        'lib/plugin_verwaltung.dart',
       ]) {
         expect(File(datei).readAsStringSync(), isNot(contains(testbetrieb)), reason: datei);
       }

@@ -28,12 +28,14 @@ void uebertragenRegistrieren(
     :moodle,
     :freigaben,
     :antwortfrist,
+    :antwortTimer,
     :arbeitsordner,
   ) = bereich;
 
   aufrufe.registrieren(
     server,
     'uebertragen',
+    codeAusnahme: true,
     titel: 'Unterrichtseinheit übertragen',
     beschreibung:
         'Überträgt eine Auswahl in einem Auftrag auf mehrere Zielkurse DIESER Instanz. Ohne datei: '
@@ -198,6 +200,7 @@ void uebertragenRegistrieren(
             ? 'Die Übertragung wartet noch vor dem nächsten Start, etwa auf eine Freigabe. '
                   'Für diesen Schritt gibt es noch keine Vorgangsnummer. Den Auftrag nicht erneut senden.'
             : laufText('Die Übertragung', nummer, werkzeug),
+        timer: antwortTimer,
       );
     },
   );

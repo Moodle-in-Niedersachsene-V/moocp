@@ -44,6 +44,7 @@
 // die neuen Schlüssel stehen ließe, entfernt [laden] sie, wenn der Haken aus
 // ist.
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -253,7 +254,9 @@ class Anmeldedaten {
     try {
       return await ergebnis;
     } finally {
-      if (identical(_speicherVorgaenge[kennung], fertig)) _speicherVorgaenge.remove(kennung);
+      // Only drops the bookkeeping entry. Do not await the removed future here:
+      // inside `finally` that would wait for the queued job.
+      if (identical(_speicherVorgaenge[kennung], fertig)) unawaited(_speicherVorgaenge.remove(kennung));
     }
   }
 

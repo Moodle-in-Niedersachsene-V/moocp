@@ -16,6 +16,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moocp/codewarnung.dart' show Codewarnung;
+import 'package:moocp/moodle/codeausnahme.dart' show CodewarnungAusgang;
 import 'package:mcp_dart/mcp_dart.dart';
 import 'package:moocp/datenschutzwarnung.dart';
 import 'package:moocp/freigabe.dart';
@@ -83,6 +85,13 @@ class _TestKontext implements AufrufKontext {
   }) async => freigabeHandler != null ? freigabeHandler!(abbruch) : PluginFreigabeAusgang.freigegeben;
 
   @override
+  Future<CodewarnungAusgang> codewarnung({
+    required Codewarnung warnung,
+    required Future<void> abbruch,
+    required String aufrufer,
+  }) async => CodewarnungAusgang.abgelehnt;
+
+  @override
   Future<DatenschutzAusgang> datenschutzwarnung({
     required Datenschutzwarnung warnung,
     required Future<void> abbruch,
@@ -104,7 +113,10 @@ class _FakeProzess implements Process {
   final bool beendenBeiStdin;
   bool stdinGeschlossen = false;
   bool getoetet = false;
+  // Closed by the code under test through `stdin.close()`, which triggers onDone above.
+  // ignore: close_sinks
   final _stdinController = StreamController<List<int>>();
+  // ignore: close_sinks
   late final IOSink _stdinSink = IOSink(_stdinController.sink);
   final _exit = Completer<int>();
 

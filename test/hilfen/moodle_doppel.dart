@@ -55,6 +55,7 @@
 // Was wann gelesen wurde, steht in [lesezugriffe] ([gelesenNach]).
 // Den Stand während einer offenen Freigabe ändert der Test selbst
 // (SchreibPruefstand.mitFreigabe, `waehrenddessen`).
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -461,7 +462,7 @@ class MoodleDoppel {
   }
 
   Future<void> _umleiten(HttpRequest r, String ziel) async {
-    r.response.redirect(Uri.parse('$basis$ziel'), status: HttpStatus.seeOther);
+    unawaited(r.response.redirect(Uri.parse('$basis$ziel'), status: HttpStatus.seeOther));
     await r.response.close();
   }
 

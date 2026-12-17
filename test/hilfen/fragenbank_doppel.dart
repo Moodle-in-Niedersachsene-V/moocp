@@ -9,6 +9,7 @@
 // Speichern, das Moodle ablehnt, und so weiter. Was Moodle wirklich tut, steht
 // im Quelltext von rundlaufprobe.dart; das Doppel bildet nur das Gemessene und
 // das Plugin nach, dessen Quelltext öffentlich ist.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -797,7 +798,7 @@ ${nurKind ? '' : '<select name="parent">$optionen</select>'}
   }
 
   Future<void> _um(HttpRequest r, String ziel) async {
-    r.response.redirect(Uri.parse(ziel), status: HttpStatus.seeOther);
+    unawaited(r.response.redirect(Uri.parse(ziel), status: HttpStatus.seeOther));
     await r.response.close();
   }
 

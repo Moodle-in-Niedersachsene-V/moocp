@@ -74,11 +74,16 @@ void aktivitaetsinhalteRegistrieren(WerkzeugBereich bereich) {
   aufrufe.registrieren(
     server,
     'wikiseite_schreiben',
+    codeAusnahme: true,
     titel: 'Wikiseite schreiben',
     beschreibung:
         'Legt eine Wikiseite an oder ersetzt ihren Inhalt aus einer HTML-Datei im Arbeitsordner; Verweise '
         'auf andere Seiten als [[Titel]]. Ersetzen nur nach Freigabe (ersetzt auch, was andere schrieben); Anlegen '
-        'in einem sichtbaren Wiki ebenfalls. Die erste Seite muss den Startseitentitel des Wikis tragen.',
+        'in einem sichtbaren Wiki ebenfalls. Die erste Seite muss den Startseitentitel des Wikis tragen. '
+        'Bilder und Dateien im Text (@@PLUGINFILE@@/name) liegen in dateien/ neben der HTML-Datei; alle Seiten '
+        'des Wikis teilen eine Dateiablage, also eindeutige Namen wählen: Eine Datei, die schon eine Seite '
+        'einbindet, bleibt, und eine mit anderem Inhalt ersetzt sie für jede Seite (Freigabe ab „mittel"). '
+        'Kein <iframe>: Moodle entfernt jeden Rahmen in einer Wikiseite, die App weist ihn ab.',
     parameter: {
       'cmid': cmidDer,
       'titel': JsonSchema.string(

@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moocp/codewarnung.dart';
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/protokoll.dart';
 
@@ -139,6 +140,54 @@ void _aendernMehrere() {
     expect(_stand.sperren, isEmpty);
     expect(_doppel.seitenStand[_ab1Cmid]!.html, _ab1Alt);
     expect(_doppel.seitenStand[_info1Cmid]!.html, _info1Alt);
+  });
+
+  group('Codeausnahme', () {
+    const grund = 'Das Element braucht Vollbild für den Schaltungseditor.';
+    const code1 = '<p>ZZ eins</p><script>eins()</script>';
+    const code2 = '<p>ZZ zwei</p><script>zwei()</script>';
+
+    /// Beantwortet jede Frage: Codewarnungen mit [codeJa] (und gezählt), alles andere mit Ja.
+    List<Codewarnung> antworten({required bool codeJa}) {
+      final gesehen = <Codewarnung>[];
+      _stand.freigaben.addListener(() {
+        final a = _stand.freigaben.aktuell;
+        if (a == null || !a.offen) return;
+        if (a.codewarnung != null) gesehen.add(a.codewarnung!);
+        final ja = a.codewarnung == null || codeJa;
+        scheduleMicrotask(() => _stand.freigaben.entscheiden(ja));
+      });
+      return gesehen;
+    }
+
+    test('ohne Anforderung bricht der Stapel beim ersten Ordner mit Code ab, ohne Dialog', () async {
+      final ordner = await _seitenVorbereiten({_ab1Cmid: code1, _info1Cmid: code2});
+      final antwort = await _stand.ohneFreigabe('aendern_mehrere', {'ordner': ordner});
+      expect(antwort, contains('Code ohne Abschottung'));
+      expect(antwort, contains('Nichts gespeichert'));
+      expect(_doppel.schreibversuche, isEmpty);
+    });
+
+    test('mit Anforderung: eine Codewarnung für alle Ordner, danach die Sammelfreigabe', () async {
+      final ordner = await _seitenVorbereiten({_ab1Cmid: code1, _info1Cmid: code2});
+      final gesehen = antworten(codeJa: true);
+      final antwort = await _stand.client.tool('aendern_mehrere', {'ordner': ordner, 'code_ausnahme': grund});
+      expect(gesehen, hasLength(1));
+      expect(gesehen.single.anzahl, 2);
+      expect(gesehen.single.befunde.map((b) => b.zeile), everyElement(contains('/')));
+      expect(antwort, contains('verified: true'));
+      expect(_doppel.schreibversuche, hasLength(2));
+    });
+
+    test('ein Nein in der Codewarnung: nichts geschrieben, keine Sammelfreigabe', () async {
+      final ordner = await _seitenVorbereiten({_ab1Cmid: code1, _info1Cmid: code2});
+      final gesehen = antworten(codeJa: false);
+      final antwort = await _stand.client.tool('aendern_mehrere', {'ordner': ordner, 'code_ausnahme': grund});
+      expect(gesehen, hasLength(1));
+      expect(antwort, contains('Abgelehnt'));
+      expect(_doppel.schreibversuche, isEmpty);
+      expect(_stand.freigaben.aktuell, isNull);
+    });
   });
 
   test('Freigegeben: alle Seiten geschrieben, zurückgelesen, verified', () async {

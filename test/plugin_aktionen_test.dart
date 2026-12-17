@@ -11,6 +11,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moocp/codewarnung.dart' show Codewarnung;
+import 'package:moocp/moodle/codeausnahme.dart' show CodewarnungAusgang;
 import 'package:mcp_dart/mcp_dart.dart';
 import 'package:moocp/datenschutzwarnung.dart';
 import 'package:moocp/freigabe.dart';
@@ -30,6 +32,7 @@ import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 
 import 'hilfen/beispiel_plugin.dart';
+import 'hilfen/notbremse.dart';
 
 class _TestKontext implements AufrufKontext {
   _TestKontext(
@@ -75,6 +78,13 @@ class _TestKontext implements AufrufKontext {
     String? protokolltitel,
     int? laufKurs,
   }) async => PluginFreigabeAusgang.freigegeben;
+
+  @override
+  Future<CodewarnungAusgang> codewarnung({
+    required Codewarnung warnung,
+    required Future<void> abbruch,
+    required String aufrufer,
+  }) async => CodewarnungAusgang.abgelehnt;
 
   @override
   Future<DatenschutzAusgang> datenschutzwarnung({
@@ -291,7 +301,9 @@ void main() {
             schluessel: schluessel,
             kurzname: 'koll',
             vergeben: const {},
-            frist: const Duration(seconds: 5),
+            // The start limit is not under test here, only an emergency
+            // brake: the test expects the name collision (#486).
+            frist: notbremse,
             aktionen: const [
               PluginAktion(kennung: 'abgleich', text: 'Abgleichen', fuerKi: true),
             ],
@@ -339,7 +351,9 @@ void main() {
             schluessel: schluessel,
             kurzname: 'koll',
             vergeben: const {'koll_abgleich'},
-            frist: const Duration(seconds: 5),
+            // The start limit is not under test here, only an emergency
+            // brake: the test expects the name collision (#486).
+            frist: notbremse,
             aktionen: const [
               PluginAktion(kennung: 'abgleich', text: 'Abgleichen', fuerKi: true),
             ],
@@ -942,7 +956,12 @@ void main() {
             abbruch: abbruch.future,
           ),
         );
-        await gestartet.future.timeout(const Duration(seconds: 5));
+        await bisEreignis(
+          gestartet.future,
+          was: 'The plugin receiving the action',
+          frueherAusgang: aufrufFuture.then((t) => 'the call answered: $t'),
+          diagnose: () => protokoll.eintraege.map((e) => e.text).join('\n'),
+        );
         abbruch.complete();
         await expectLater(
           aufrufFuture,

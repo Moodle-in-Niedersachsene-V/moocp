@@ -25,6 +25,9 @@ import 'package:moocp/plattform/privater_ordner.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 
+import 'hilfen/echte_ein_ausgabe.dart' show bisWahr;
+import 'hilfen/notbremse.dart';
+
 List<int> rahmen(Map<String, Object?> m) => [...utf8.encode(jsonEncode(m)), 0];
 
 void main() {
@@ -419,9 +422,11 @@ void main() {
           'params': {'requestId': '$i', 'request': request, 'resourceType': i == 0 ? 'Stylesheet' : 'XHR'},
         });
       }
-      for (var i = 0; i < 100 && prozess.log.where((m) => m == 'Fetch.failRequest').length < 3; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-      }
+      await bisWahr(
+        () => prozess.log.where((m) => m == 'Fetch.failRequest').length >= 3,
+        was: 'The app refusing the three held requests',
+        diagnose: () => 'log: ${prozess.log}',
+      );
       expect(prozess.log.where((m) => m == 'Fetch.failRequest'), hasLength(3));
       expect(gehalten.map((a) => a.art), [RessourcenArt.stylesheet, RessourcenArt.sonstiges, RessourcenArt.sonstiges]);
       expect(gehalten[0].rumpf, isA<KeinRumpf>());
@@ -743,9 +748,11 @@ void main() {
         expect(FileStat.statSync(f).mode & 511, 384);
       }
       proz.senden([...utf8.encode('{"id":1}'), 0]);
-      for (var i = 0; i < 100 && empfangen.length < 9; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 50));
-      }
+      await bisWahr(
+        () => empfangen.length >= 9,
+        was: 'The echo coming back over fd 4',
+        diagnose: () => 'received: $empfangen',
+      );
       expect(utf8.decode(empfangen.sublist(0, 8)), '{"id":1}');
       expect(empfangen[8], 0);
       await proz.beenden();
@@ -755,16 +762,18 @@ void main() {
     test(
       'Browser, der nicht startet: der Kanal endet sofort, nichts hängt',
       () async {
-        final st = UnixBrowserStarter(
-          oeffnenGrenze: const Duration(seconds: 5),
-        );
+        // The shell opens both pipes before exec fails, so the channel ends
+        // without the app's limit for opening; it stays at its default and
+        // is only the app's emergency path here (#486).
+        final st = UnixBrowserStarter();
         final profil = await st.profilAnlegen(ordner.path);
-        final proz = await st
-            .starten(p.join(ordner.path, 'gibt-es-nicht'), const [], profil)
-            .timeout(const Duration(seconds: 10));
-        await proz.eingang.drain<void>().timeout(const Duration(seconds: 5));
+        final proz = await bisEreignis(
+          st.starten(p.join(ordner.path, 'gibt-es-nicht'), const [], profil),
+          was: 'The start of a browser that does not exist returning',
+        );
+        await bisEreignis(proz.eingang.drain<void>(), was: 'The channel from the browser ending');
         expect(
-          await proz.beendet.timeout(const Duration(seconds: 5)),
+          await bisEreignis(proz.beendet, was: 'The shell ending'),
           isNonZero,
         );
         await proz.beenden();

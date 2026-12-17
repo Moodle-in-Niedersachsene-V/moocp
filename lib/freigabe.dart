@@ -27,6 +27,7 @@ import 'dart:collection';
 import 'package:flutter/foundation.dart';
 
 import 'moodle/zeilenvergleich.dart';
+import 'codewarnung.dart' show Codewarnung;
 import 'datenschutzwarnung.dart' show Datenschutzwarnung;
 import 'protokoll.dart';
 import 'testschalter.dart';
@@ -110,6 +111,7 @@ class FreigabeAnfrage {
     this.vomPlugin,
     this.protokolltitel,
     this.datenschutz,
+    this.codewarnung,
   });
 
   final String titel;
@@ -159,6 +161,13 @@ class FreigabeAnfrage {
   /// auf jeder Stufe ([ab] ist [Bestaetigungen.keine]); der Testbetrieb beantwortet
   /// sie nur aus vorbereiteten Dialogantworten (E20), nie von selbst.
   final Datenschutzwarnung? datenschutz;
+
+  /// Die Codewarnung, um die es geht (E43): Der Dialog zeigt dann statt einer
+  /// Freigabe die Befunde mit ihrem Risiko und die Begründung (main.dart,
+  /// codewarnung_dialog.dart); [knopf] führt trotzdem aus, [ablehnen] bricht
+  /// ab. Null bei jeder anderen Anfrage. Sie fragt auf jeder Stufe ([ab] ist
+  /// [Bestaetigungen.keine]), und der Testbetrieb erteilt sie nie.
+  final Codewarnung? codewarnung;
 
   /// Der Name im Protokoll.
   String get _imProtokoll => protokolltitel ?? titel;
@@ -282,7 +291,7 @@ class _AbbruchStand {
 
 class Freigaben extends ChangeNotifier {
   Freigaben(this.protokoll,
-      {this.frist = fristVorgabe, this.stufe = Bestaetigungen.vorgabe});
+      {this.frist = fristVorgabe, this.stufe = Bestaetigungen.vorgabe, this._timer = Timer.new});
 
   static const _testfreigabe = #begrenzteTestfreigabe;
   int testfreigaben = 0;
@@ -298,6 +307,11 @@ class Freigaben extends ChangeNotifier {
 
   final Protokoll protokoll;
   final Duration frist;
+
+  /// Stellt die [frist] jeder Anfrage (Parameter `timer`, die Vorgabe ist die
+  /// Uhr des Rechners); ein Test lässt sie damit selbst ablaufen, statt in
+  /// echter Zeit zu warten (wie `Zeitgeber` bei den Plugins, #498).
+  final Timer Function(Duration dauer, void Function() ausloesen) _timer;
 
   /// Die eingestellte Stufe (Titelzeile, gespeichert in den Einstellungen).
   /// Bewusst ohne notifyListeners: Die Zuhörer folgen den Anfragen und dem
@@ -432,8 +446,8 @@ class Freigaben extends ChangeNotifier {
     a._ablauf = DateTime.now().add(frist);
     // Die Frist hängt an einem eigenen Timer, nicht am Warten auf die Antwort:
     // So läuft sie sicher ab, auch wenn niemand den Dialog sieht.
-    final uhr = Timer(frist, () => _verfallen(a, 'Frist abgelaufen'));
-    abbruch?.signal.then((_) => _verfallen(a, 'Die KI wartet nicht mehr'));
+    final uhr = _timer(frist, () => _verfallen(a, 'Frist abgelaufen'));
+    unawaited(abbruch?.signal.then((_) => _verfallen(a, 'Die KI wartet nicht mehr')));
     if (_aktuell == null) {
       _oeffnen(a);
     } else {

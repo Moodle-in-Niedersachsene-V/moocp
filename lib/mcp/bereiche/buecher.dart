@@ -41,6 +41,7 @@ void buecherRegistrieren(WerkzeugBereich bereich) {
   aufrufe.registrieren(
     server,
     'buchkapitel_anlegen',
+    codeAusnahme: true,
     titel: 'Buchkapitel anlegen',
     beschreibung:
         'Legt ein Kapitel oder Unterkapitel an -- am Ende oder hinter einem Kapitel --, mit '

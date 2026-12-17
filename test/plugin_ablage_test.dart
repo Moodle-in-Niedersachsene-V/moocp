@@ -8,9 +8,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moocp/codewarnung.dart' show Codewarnung;
+import 'package:moocp/moodle/codeausnahme.dart' show CodewarnungAusgang;
 import 'package:moocp/datenschutzwarnung.dart' show DatenschutzAusgang, Datenschutzwarnung, Herkunft, protokollPlatzhalterPfad;
 import 'package:moocp/einstellungen.dart';
-import 'package:moocp/einstellungen_dialog.dart' show vorhandeneKurznamenFuerAblage;
+import 'package:moocp/plugin_verwaltung.dart' show vorhandeneKurznamenFuerAblage;
 import 'package:moocp/einstellungen_ort.dart';
 import 'package:moocp/freigabe.dart' show Bestaetigungen;
 import 'package:moocp/mcp/werkzeugquelle.dart';
@@ -82,6 +84,13 @@ class _TestKontext implements AufrufKontext {
     String? protokolltitel,
     int? laufKurs,
   }) async => PluginFreigabeAusgang.abgelehnt;
+
+  @override
+  Future<CodewarnungAusgang> codewarnung({
+    required Codewarnung warnung,
+    required Future<void> abbruch,
+    required String aufrufer,
+  }) async => CodewarnungAusgang.abgelehnt;
 
   @override
   Future<DatenschutzAusgang> datenschutzwarnung({

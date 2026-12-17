@@ -11,6 +11,7 @@ import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 
+import 'hilfen/freigabe_warten.dart';
 import 'hilfen/fragenbank_doppel.dart';
 
 void main() {
@@ -61,9 +62,7 @@ void main() {
   test('Neuere Version während der Freigabe: Abbruch, nichts gespeichert', () async {
     freigaben = Freigaben(Protokoll());
     final f = expectLater(speichern(), abbruch);
-    for (var i = 0; i < 200 && freigaben.aktuell == null; i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 25));
-    }
+    await bisFreigabe(freigaben, vorgang: f);
     neuereVersion();
     freigaben.entscheiden(true);
     await f;

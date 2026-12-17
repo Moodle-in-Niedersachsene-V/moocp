@@ -27,7 +27,9 @@ import 'einrichtung.dart';
 import 'einrichtung_dialog.dart';
 import 'einstellungen.dart';
 import 'einstellungen_dialog.dart';
+import 'plugin_verwaltung.dart';
 import 'einstellungen_ort.dart';
+import 'codewarnung_dialog.dart';
 import 'datenschutz_dialog.dart';
 import 'einzelstart.dart';
 import 'freigabe.dart';
@@ -38,10 +40,10 @@ import 'mcp/bruecke.dart' show profilAusArgumenten;
 import 'mcp/kanal.dart';
 import 'mcp/mcp_dienst.dart';
 import 'moodle/anmeldeseite.dart';
+import 'moodle/instanzadresse.dart';
 import 'moodle/instanzen.dart';
 import 'moodle/lernsituation_pruefung.dart' show schucuVorlagenDateien, schucuVorlagenOrdner;
 import 'moodle/moodle_zugang.dart';
-import 'sperren_dialog.dart';
 import 'moodle/schreibdatensatz.dart' show Schreibdatensatz;
 import 'moodle/zeilenvergleich.dart';
 import 'nur_maus.dart';
@@ -49,6 +51,7 @@ import 'mcp/werkzeugquelle.dart';
 import 'plattform/kindprozess.dart';
 import 'plattform/plattform.dart' show benutzerordner;
 import 'plattform/privater_ordner.dart' show PrivaterOrdnerFehler;
+import 'plattform/window_placement_keeper.dart';
 import 'plattform/zwischenablage.dart';
 import 'plugin/dialoge.dart';
 import 'plugin/downloads.dart';
@@ -659,7 +662,7 @@ class Hauptseite extends StatefulWidget {
   State<Hauptseite> createState() => _HauptseiteState();
 }
 
-class _HauptseiteState extends State<Hauptseite> {
+class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   late final List<Instanz> _instanzen = [
     Instanz(widget.moodle, widget.freigaben, widget.dienst),
     ...widget.weitere,
@@ -693,8 +696,44 @@ class _HauptseiteState extends State<Hauptseite> {
   );
   final _benutzer = TextEditingController();
   final _passwort = TextEditingController();
-  bool _beschaeftigt = false;
-  String? _meldung;
+  bool get _beschaeftigt => _beschaeftigtMelder.value;
+  set _beschaeftigt(bool an) => _beschaeftigtMelder.value = an;
+
+  /// The message at the top of the login card (LoginMessageBanner). Setting a
+  /// new one brings it into view, also when the teacher has scrolled the
+  /// column down (#483).
+  LoginMessage? get _meldung => _message;
+  set _meldung(LoginMessage? message) {
+    if (identical(message, _message)) return;
+    _message = message;
+    if (message != null) WidgetsBinding.instance.addPostFrameCallback((_) => _showMessage());
+  }
+
+  LoginMessage? _message;
+  final _messageKey = GlobalKey();
+
+  void _showMessage() {
+    final context = _messageKey.currentContext;
+    if (context == null || !context.mounted) return;
+    // First its end, then its start: a banner taller than the column shows
+    // its beginning.
+    Scrollable.ensureVisible(context, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+    Scrollable.ensureVisible(context, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart);
+  }
+
+  /// What is missing or wrong in the address, user name and password fields,
+  /// shown at the field itself ([_checkLoginFields]); null when nothing is.
+  String? _addressError;
+  String? _userError;
+  String? _passwordError;
+
+  /// Why the password field is empty although a password was stored: the
+  /// teacher changed the address, and the stored password belongs to the
+  /// other one ([_fremdesPasswortEntfernen]). Shown at the field until she
+  /// types there.
+  String? _passwordHint;
+  final _userFocus = FocusNode();
+  final _passwordFocus = FocusNode();
 
   /// Haken „Anmeldedaten speichern" (anmeldedaten.dart).
   bool _merken = false;
@@ -791,6 +830,10 @@ class _HauptseiteState extends State<Hauptseite> {
   /// Die Anmeldung von _fensterEreignis am Fenster, zum Abmelden.
   ListenerId? _fensterAbo;
 
+  /// Restores the window to its last place and remembers each change; set
+  /// once the window is known (_fensterAnmelden).
+  WindowPlacementKeeper? _placementKeeper;
+
   /// Das zuletzt begonnene Speichern der Anmeldedaten; _beenden wartet
   /// darauf, bevor das Fenster schließt.
   Future<void>? _anmeldedatenSpeichern;
@@ -822,9 +865,14 @@ class _HauptseiteState extends State<Hauptseite> {
   @override
   void initState() {
     super.initState();
+    // The address saved last: not valid, it is red from the first frame.
+    _markLoadedAddress();
     _adressFokus.addListener(() {
-      if (!_adressFokus.hasFocus) _erkennen();
+      if (_adressFokus.hasFocus) return;
+      if (mounted) _markAddress();
+      _erkennen();
     });
+    WidgetsBinding.instance.addObserver(this);
     _fensterAnmelden();
     for (final i in _instanzen) {
       _ssoHaken(i);
@@ -848,16 +896,54 @@ class _HauptseiteState extends State<Hauptseite> {
     });
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _fensterAnmelden(spaet: true);
+  }
+
   /// Meldet _fensterEreignis am Fenster an, sobald es bekannt ist (siehe
-  /// _appFenster). Läuft beim Aufbau und noch einmal vor jedem Zugriff auf das
-  /// Fenster, falls die App beim Start nicht vorn war.
-  void _fensterAnmelden() {
+  /// _appFenster). Läuft beim Aufbau und, falls die App beim Start nicht vorn
+  /// war, noch einmal, wenn sie aktiv wird (didChangeAppLifecycleState). Das
+  /// ist dann [spaet]: Das Fenster ist schon in Gebrauch und springt nicht
+  /// mehr an seine gemerkte Stelle.
+  void _fensterAnmelden({bool spaet = false}) {
     if (_fensterAbo != null) return;
     try {
-      _fensterAbo = _appFenster()?.addListener(_fensterEreignis);
+      final fenster = _appFenster();
+      _fensterAbo = fenster?.addListener(_fensterEreignis);
+      if (fenster != null) _placementStart(fenster, restore: !spaet);
     } catch (_) {
       // Ohne Fensterzugriff bleibt das Schließen, wie das Fenster es vorgibt.
     }
+  }
+
+  /// Starts remembering the place of the window, the first time the window
+  /// is known, and with [restore] gives it its last place first. That is at
+  /// start; if the app was not in front then (_appFenster), the window is
+  /// only known once the app becomes active, and without [restore]: a window
+  /// that is already in use would jump.
+  void _placementStart(Window fenster, {required bool restore}) {
+    if (_placementKeeper != null) return;
+    final keeper = WindowPlacementKeeper(
+      fenster,
+      saved: widget.einstellungen.windowPlacement,
+      save: (placement) {
+        widget.einstellungen.windowPlacement = placement;
+        return widget.einstellungen.speichern();
+      },
+      failed: (step, error) => widget.protokoll.eintrag(
+        Art.fehler,
+        switch (step) {
+          PlacementStep.restore => 'Fensterlage nicht wiederhergestellt: ${fehlerBeschreibung(error)}',
+          PlacementStep.listen || PlacementStep.read =>
+            'Fensterlage nicht gelesen, sie wird nicht gemerkt: ${fehlerBeschreibung(error)}',
+          PlacementStep.save => 'Fensterlage nicht gespeichert: ${fehlerBeschreibung(error)}',
+        },
+      ),
+    );
+    _placementKeeper = keeper;
+    if (restore) keeper.restore();
+    keeper.listen();
   }
 
   /// Eine zweite Anmeldung hat die App gestartet: Das Fenster kommt aus dem
@@ -1036,11 +1122,11 @@ class _HauptseiteState extends State<Hauptseite> {
   }
 
   /// Fragt die Lehrkraft nach den Plugins, über deren jetzigen Stand noch
-  /// nicht entschieden ist (einstellungen_dialog.dart, pluginSchritt); gesucht
+  /// nicht entschieden ist (plugin_verwaltung.dart, pluginSchritt); gesucht
   /// hat sie schon _pluginPruefSchritt. Nichts davon startet ein Plugin.
   ///
   /// Mit `--plugin-entwicklung` kommt davor die Frage nach dem
-  /// Entwicklungs-Plugin (einstellungen_dialog.dart, entwicklungSchritt); hängt
+  /// Entwicklungs-Plugin (plugin_verwaltung.dart, entwicklungSchritt); hängt
   /// die Lehrkraft es an, fragt der Schritt nicht nach einem installierten mit
   /// demselben Kurznamen.
   Future<void> _pluginSchritt() async {
@@ -1122,10 +1208,19 @@ class _HauptseiteState extends State<Hauptseite> {
     }
   }
 
-  /// Der Dialog „Einstellungen" über das Zahnrad in der Titelzeile.
-  Future<void> _einstellungenZeigen() async {
+  /// The category the settings showed last, for this run of the app.
+  final _einstellungenZuletzt = ValueNotifier<SettingsCategory?>(null);
+
+  /// Mirrors [_beschaeftigt] for the open settings, which do not rebuild with
+  /// this page.
+  final _beschaeftigtMelder = ValueNotifier<bool>(false);
+
+  /// The settings, from the gear in the title bar; the i-icon opens them on
+  /// „Über moocp“ ([kategorie]).
+  Future<void> _einstellungenZeigen({SettingsCategory? kategorie}) async {
     final ergebnis = await showDialog<EinstellungenErgebnis>(
       context: context,
+      useSafeArea: false,
       builder: (_) => EinstellungenDialog(
         einstellungen: widget.einstellungen,
         protokoll: widget.protokoll,
@@ -1142,6 +1237,21 @@ class _HauptseiteState extends State<Hauptseite> {
         weitereInstanzMoeglich: widget.instanzErstellen != null,
         plugins: _plugins,
         profile: _alleProfile,
+        aktuellesProfil: _profil,
+        laufendePlugins: widget.laufendePlugins,
+        pluginAblage: widget.laufendePlugins?.ablage,
+        pluginsOrdner: Directory(pluginsOrdner),
+        moodle: _moodle,
+        einrichtungPruefen: _einrichtungsstand,
+        servername: _dienst.profil.mcpName,
+        onEinrichtungGeprueft: (stand) {
+          // As after the dialog: what the teacher has seen does not open it
+          // again at the next start.
+          if (stand != null && stand.bereit) unawaited(_skillFehlerGesehenMerken());
+        },
+        beschaeftigt: _beschaeftigtMelder,
+        lastCategory: _einstellungenZuletzt,
+        initialCategory: kategorie,
       ),
     );
     if (!mounted) return;
@@ -1154,34 +1264,10 @@ class _HauptseiteState extends State<Hauptseite> {
         await _profilLoeschen();
       case EinstellungenErgebnis.profilHinzufuegen:
         await _profilBearbeiten(neu: true);
-      case EinstellungenErgebnis.plugins:
-        await _pluginsVerwalten();
-      case EinstellungenErgebnis.sperren:
-        await showDialog<void>(context: context, builder: (_) => SperrenDialog(moodle: widget.moodle));
       case EinstellungenErgebnis.fertig:
       case null:
         break;
     }
-  }
-
-  /// Der Dialog „Plugins": Stand je Plugin, Zustimmung ändern, Profile ein-
-  /// und ausschalten.
-  Future<void> _pluginsVerwalten() async {
-    final plugins = _plugins;
-    if (plugins == null) return;
-    await showDialog<void>(
-      context: context,
-      builder: (_) => PluginsDialog(
-        plugins: plugins,
-        profile: _alleProfile,
-        aktuellesProfil: _profil,
-        laufende: widget.laufendePlugins,
-        ablage: widget.laufendePlugins?.ablage,
-        protokoll: widget.protokoll,
-        imBrowserOeffnen: imBrowserOeffnen,
-        pluginsOrdner: Directory(pluginsOrdner),
-      ),
-    );
   }
 
   Future<void> _profilLoeschen() async {
@@ -1242,7 +1328,7 @@ class _HauptseiteState extends State<Hauptseite> {
       );
       if (mounted) {
         setState(
-          () => _meldung = 'Profil nicht gelöscht: Einstellungen konnten nicht gespeichert werden.',
+          () => _meldung = const LoginMessage.error('Profil nicht gelöscht: Einstellungen konnten nicht gespeichert werden.'),
         );
       }
       return;
@@ -1274,11 +1360,11 @@ class _HauptseiteState extends State<Hauptseite> {
     final eintraegeRest = await _werkzeugEintraegeEntfernen(profil);
     if (!mounted) return;
     setState(() {
-      _adresse.text = _profil.adresse;
+      _loadAddress(_profil.adresse);
       _meldung = eintraegeRest.isEmpty
-          ? 'Profil „${profil.name}“ gelöscht.'
-          : 'Profil „${profil.name}“ gelöscht. Nicht entfernt, bitte von Hand austragen: '
-                '${eintraegeRest.join(', ')}.';
+          ? LoginMessage.success('Profil „${profil.name}“ gelöscht.')
+          : LoginMessage.warning('Profil „${profil.name}“ gelöscht. Nicht entfernt, bitte von Hand austragen: '
+                '${eintraegeRest.join(', ')}.');
     });
   }
 
@@ -1364,7 +1450,7 @@ class _HauptseiteState extends State<Hauptseite> {
       );
       // Sichtbar, nicht nur im Protokoll: Sonst stünde die Lehrkraft vor einem
       // leeren Passwortfeld und wüsste nicht, warum die App nicht anmeldet.
-      final hinweis = d.instanzHinweis ?? d.speicherProblem ?? _missingPasswordMessage(instanz, d);
+      final hinweis = _storedDataMessage(instanz, d);
       if (hinweis != null && mounted) setState(() => _meldung = hinweis);
       return;
     }
@@ -1620,6 +1706,12 @@ class _HauptseiteState extends State<Hauptseite> {
       } catch (_) {
         // Der Fehler steht schon bei der Anmeldung; hier zählt nur das Warten.
       }
+      try {
+        // A move just before closing is still waiting for its save.
+        await _placementKeeper?.flush().timeout(const Duration(seconds: 2));
+      } catch (_) {
+        // A failed save is already in the log; here only the waiting counts.
+      }
       _schliessen = true;
       _appFenster()?.close();
     }
@@ -1711,10 +1803,10 @@ class _HauptseiteState extends State<Hauptseite> {
       if (nr != _wechselNr || !identical(instanz, _aktiv)) return;
       if (problem == null || flagWritten) _merken = an;
       if (problem != null) {
-        _meldung = problem;
+        _meldung = LoginMessage.error(problem);
       } else if (warningCleared) {
-        _meldung = 'Haken entfernt: Das abgelehnte Passwort geht nicht mehr an Moodle.';
-      } else if (_meldung != null && _meldung == _rememberProblem) {
+        _meldung = const LoginMessage.success('Haken entfernt: Das abgelehnte Passwort geht nicht mehr an Moodle.');
+      } else if (_meldung != null && _meldung!.text == _rememberProblem) {
         _meldung = null;
       }
       _rememberProblem = problem;
@@ -1749,7 +1841,7 @@ class _HauptseiteState extends State<Hauptseite> {
       _erkennungNr++;
       _erkannt = null;
       _erkennt = false;
-      _adresse.text = _profil.adresse;
+      _loadAddress(_profil.adresse);
       _benutzer.clear();
       _passwort.clear();
       _passwortGehoertZu = null;
@@ -1820,13 +1912,13 @@ class _HauptseiteState extends State<Hauptseite> {
         Art.anmeldung,
         'Gespeichertes Passwort nicht verwendet: Adresse passt nicht zur gespeicherten Instanzadresse -- bitte in der App anmelden',
       );
-      if (mounted) setState(() => _meldung = d.instanzHinweis);
+      if (mounted) setState(() => _meldung = LoginMessage.info(d.instanzHinweis!));
     } else if (d.merken && d.passwort == null && d.speicherProblem != null) {
       instanz.dienst.protokoll.eintrag(
         Art.anmeldung,
         'Gespeichertes Passwort nicht gelesen: ${d.speicherProblem}',
       );
-      if (mounted) setState(() => _meldung = d.speicherProblem);
+      if (mounted) setState(() => _meldung = LoginMessage.warning(d.speicherProblem!));
     } else if (d.merken && d.passwort == null) {
       final hinweis = _missingPasswordMessage(instanz, d);
       if (hinweis != null) {
@@ -1901,7 +1993,7 @@ class _HauptseiteState extends State<Hauptseite> {
       if (laufend.moodle.angemeldet &&
           laufend.dienst.profil.adresse != geaendert.adresse) {
         setState(
-          () => _meldung = 'Die Moodle-Adresse kann während einer Anmeldung nicht geändert werden.',
+          () => _meldung = const LoginMessage.error('Die Moodle-Adresse kann während einer Anmeldung nicht geändert werden.'),
         );
         return;
       }
@@ -1930,7 +2022,7 @@ class _HauptseiteState extends State<Hauptseite> {
     // den Eintrag setzt.
     if (hinzugefuegt) _listeAblegen();
     setState(() {
-      _adresse.text = _profil.adresse;
+      _loadAddress(_profil.adresse);
       _meldung = null;
     });
     if (hinzugefuegt && _eingerichtet) {
@@ -1959,18 +2051,24 @@ class _HauptseiteState extends State<Hauptseite> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _ssoAbbrechen();
     for (final i in _pluginProfilHoerer.keys.toList()) {
       _pluginProfilHakenEntfernen(i);
     }
     final abo = _fensterAbo;
     if (abo != null) _appFenster()?.removeListener(abo);
+    _placementKeeper?.dispose();
     widget.protokoll.removeListener(_aktualisieren);
     _fokusAbo?.cancel();
     _adressFokus.dispose();
+    _userFocus.dispose();
+    _passwordFocus.dispose();
     _adresse.dispose();
     _benutzer.dispose();
     _passwort.dispose();
+    _einstellungenZuletzt.dispose();
+    _beschaeftigtMelder.dispose();
     super.dispose();
   }
 
@@ -1987,6 +2085,93 @@ class _HauptseiteState extends State<Hauptseite> {
     return true;
   }
 
+  /// Checks the fields of a login the teacher starts herself, before anything
+  /// is saved or sent, and shows each problem at its field; the first such
+  /// field gets the focus. Nothing has reached Moodle then, so the password
+  /// stays in its field and the profile keeps its saved address (E7: a failed
+  /// login changes nothing). [password]: the login with user name and
+  /// password; without it only the address counts (login in the browser).
+  bool _checkLoginFields({required bool password}) {
+    final addressError = Instanzadresse.inputProblem(_adresse.text);
+    final userError = password && _benutzer.text.trim().isEmpty ? 'Bitte den Benutzernamen eintragen.' : null;
+    final passwordError = password && _passwort.text.isEmpty ? 'Bitte das Passwort eintragen.' : null;
+    setState(() {
+      _addressChecked = true;
+      _addressError = addressError;
+      _userError = userError;
+      _passwordError = passwordError;
+    });
+    final firstWrong = addressError != null
+        ? _adressFokus
+        : userError != null
+        ? _userFocus
+        : passwordError != null
+        ? _passwordFocus
+        : null;
+    firstWrong?.requestFocus();
+    return firstWrong == null;
+  }
+
+  /// Once set, the address field is checked while the teacher types
+  /// ([_markAddress]); until then typing shows no error.
+  bool _addressChecked = false;
+
+  /// A filled-in address that is not valid keeps both login buttons disabled:
+  /// the field says why, in red, from the first time the teacher leaves it,
+  /// presses Enter or tries to log in, and from then on while she types. An
+  /// empty field only shows its hint.
+  void _markAddress() => setState(_updateAddressMark);
+
+  void _updateAddressMark() {
+    final empty = _adresse.text.trim().isEmpty;
+    // Leaving an empty field does not turn the first character red.
+    _addressChecked = _addressChecked || !empty;
+    _addressError = empty ? null : Instanzadresse.inputProblem(_adresse.text);
+  }
+
+  /// Whether the address field holds an address a login can go to.
+  bool get _addressUsable => Instanzadresse.inputProblem(_adresse.text) == null;
+
+  /// Whether "Anmelden" (and Enter in the password field) makes sense now:
+  /// nothing else running, not logged in, and address, user name and password
+  /// filled in.
+  bool get _passwordLoginPossible =>
+      _eingerichtet &&
+      !_beschaeftigt &&
+      !_wartetHier &&
+      !_rememberWriting &&
+      !_moodle.angemeldet &&
+      _addressUsable &&
+      _benutzer.text.trim().isNotEmpty &&
+      _passwort.text.isNotEmpty;
+
+  void _clearFieldErrors() {
+    _addressChecked = false;
+    _addressError = null;
+    _userError = null;
+    _passwordError = null;
+    _passwordHint = null;
+  }
+
+  /// Puts the address of a profile into the field with fresh field marks; a
+  /// stored address that is not valid (an old profile with http://) is red at
+  /// once, so the disabled login buttons show their reason (#483). Call inside
+  /// setState.
+  void _loadAddress(String address) {
+    _adresse.text = address;
+    _clearFieldErrors();
+    _markLoadedAddress();
+  }
+
+  /// A loaded address that is not valid is red and checked while the teacher
+  /// types; a valid one is checked like a typed one, from the first time she
+  /// leaves the field, so replacing it does not turn the first character red.
+  void _markLoadedAddress() {
+    final empty = _adresse.text.trim().isEmpty;
+    _addressError = empty ? null : Instanzadresse.inputProblem(_adresse.text);
+    _addressChecked = _addressError != null;
+  }
+
   /// [gespeichert]: Die Anmeldung kommt vom Start oder von einem Profilwechsel
   /// und nutzt gespeicherte Zugangsdaten, nicht eine Eingabe der Lehrkraft:
   /// Auftrag und Instanzadresse stammen aus demselben Ladevorgang, kein Wert
@@ -1998,8 +2183,9 @@ class _HauptseiteState extends State<Hauptseite> {
   Future<void> _anmelden({({AnmeldeAuftrag auftrag, String? instanzadresse})? gespeichert}) async {
     if (_beschaeftigt) return;
     if (gespeichert == null && (_wartetHier || _rememberWriting)) return;
+    if (gespeichert == null && !_checkLoginFields(password: true)) return;
     if (gespeichert == null && _fremdesPasswortEntfernen()) {
-      setState(() => _meldung = 'Die Moodle-Adresse wurde geändert; das gespeicherte Passwort gilt dafür nicht. Bitte das Passwort eingeben.');
+      setState(() => _passwordHint = _otherAddressHint);
       return;
     }
     // Ein Passwort aus dem Speicher geht nur an die Instanzadresse, zu der es
@@ -2078,7 +2264,7 @@ class _HauptseiteState extends State<Hauptseite> {
         kennung: profil.kennung,
         adresse: adresse,
       );
-      _meldung = 'Angemeldet.';
+      _meldung = const LoginMessage.success('Angemeldet.');
       _abgelehnt.remove(auftrag.instanz);
       _unklar.remove(auftrag.instanz);
       if (nachher != null) {
@@ -2100,16 +2286,18 @@ class _HauptseiteState extends State<Hauptseite> {
                 : 'Anmeldedaten gespeichert (Passwort ${Anmeldedaten.schutz})',
           );
         } catch (e) {
-          _meldung =
+          _meldung = LoginMessage.warning(
               'Angemeldet. Die Anmeldedaten konnten nicht gespeichert werden '
-              '(${e.runtimeType}).${e is SchluesselbundFehler ? ' ${e.meldung}' : ''}';
+              '(${e.runtimeType}).${e is SchluesselbundFehler ? ' ${e.meldung}' : ''}');
           final discardError = _discardFailed[auftrag.instanz];
-          if (discardError != null) _meldung = '$_meldung ${_discardFailedText(discardError)}';
+          if (discardError != null) {
+            _meldung = LoginMessage.append(_meldung, _discardFailedText(discardError), LoginMessageKind.warning);
+          }
         }
       }
     } on _NichtGesendet catch (e) {
       if (e.abgelehnt) {
-        _meldung = 'Anmeldung fehlgeschlagen. Benutzername oder Passwort prüfen.';
+        _meldung = const LoginMessage.error('Anmeldung fehlgeschlagen. Benutzername oder Passwort prüfen.');
       } else {
         feldLeeren = false;
       }
@@ -2117,19 +2305,19 @@ class _HauptseiteState extends State<Hauptseite> {
       // Das Passwort ist nicht bei Moodle angekommen; es bleibt im Feld, und
       // „Anmelden" versucht es erneut. Sonst wäre nach einer gescheiterten
       // automatischen Anmeldung das gespeicherte Passwort neu zu tippen.
-      _meldung = '${e.meldung} „Anmelden" versucht es erneut.';
+      _meldung = LoginMessage.warning('${e.meldung} „Anmelden" versucht es erneut.');
       feldLeeren = false;
     } on MoodleAnmeldungAbgelehnt catch (e) {
-      _meldung = e.meldung;
+      _meldung = LoginMessage.error(e.meldung);
       if (ausSpeicher) {
         await _gespeichertesPasswortVerwerfen(auftrag, erwarteteInstanzadresse);
       }
     } on MoodleFehler catch (e) {
-      _meldung = e.meldung;
+      _meldung = LoginMessage.error(e.meldung);
       if (ausSpeicher && gesendet) _unklar[auftrag.instanz] = passwort;
     } catch (e) {
       // Nur der Typ: Ein Fehlertext könnte Eingaben enthalten.
-      _meldung = 'Anmeldung fehlgeschlagen (${e.runtimeType}).';
+      _meldung = LoginMessage.error('Anmeldung fehlgeschlagen (${e.runtimeType}).');
       if (ausSpeicher && gesendet) _unklar[auftrag.instanz] = passwort;
     } finally {
       // Sonst bleibt das Passwort nicht im Eingabefeld stehen; die App hält es
@@ -2206,7 +2394,7 @@ class _HauptseiteState extends State<Hauptseite> {
           'Gespeichertes Passwort nicht verworfen: Speicher nicht erreichbar (${e.runtimeType})',
         );
         _discardFailed[instanz] = e;
-        if (mounted && identical(instanz, _aktiv)) setState(() => _meldung = _discardFailedText(e));
+        if (mounted && identical(instanz, _aktiv)) setState(() => _meldung = LoginMessage.warning(_discardFailedText(e)));
       }
     };
   }
@@ -2216,11 +2404,25 @@ class _HauptseiteState extends State<Hauptseite> {
   /// rejection in this run it says so (also when discarding failed and
   /// [_ohneAbgelehntes] hides the password), otherwise
   /// [Anmeldedaten.missingPasswordText].
-  String? _missingPasswordMessage(Instanz instanz, Anmeldedaten d) {
+  LoginMessage? _missingPasswordMessage(Instanz instanz, Anmeldedaten d) {
     final error = _discardFailed[instanz];
-    if (error != null) return _discardFailedText(error);
-    return _abgelehnt.containsKey(instanz) ? _rejectedPasswordText : d.missingPasswordHint;
+    if (error != null) return LoginMessage.warning(_discardFailedText(error));
+    if (_abgelehnt.containsKey(instanz)) return const LoginMessage.info(_rejectedPasswordText);
+    final hint = d.missingPasswordHint;
+    return hint == null ? null : LoginMessage.info(hint);
   }
+
+  /// Why the stored password is not used, when the checkbox is set: the
+  /// address does not match its instance address, the storage could not be
+  /// read, or there is none ([_missingPasswordMessage]).
+  LoginMessage? _storedDataMessage(Instanz instanz, Anmeldedaten d) {
+    if (d.instanzHinweis case final hint?) return LoginMessage.info(hint);
+    if (d.speicherProblem case final problem?) return LoginMessage.warning(problem);
+    return _missingPasswordMessage(instanz, d);
+  }
+
+  static const _otherAddressHint =
+      'Das gespeicherte Passwort gehört zu einer anderen Adresse; bitte das Passwort eingeben.';
 
   /// The rejected password could be removed neither with its instance
   /// address nor by itself (#423).
@@ -2319,6 +2521,7 @@ class _HauptseiteState extends State<Hauptseite> {
   /// Anbieters. Nichts wird gespeichert.
   Future<void> _ssoAnmelden() async {
     if (_beschaeftigt || _moodle.angemeldet) return;
+    if (!_checkLoginFields(password: false)) return;
     final instanz = _aktiv;
     final moodle = instanz.moodle;
     final profil = _profil;
@@ -2328,7 +2531,7 @@ class _HauptseiteState extends State<Hauptseite> {
     final zu = _ssoZu = Completer<void>();
     setState(() {
       _beschaeftigt = true;
-      _meldung = 'Der Browser ist offen. Dort den Knopf Ihres Anbieters klicken und anmelden.';
+      _meldung = const LoginMessage.progress('Der Browser ist offen. Dort den Knopf Ihres Anbieters klicken und anmelden.');
     });
     try {
       final profile = widget.einstellungen.profile.isEmpty
@@ -2354,14 +2557,14 @@ class _HauptseiteState extends State<Hauptseite> {
       // Was der Wechsel zu melden hat, bleibt stehen.
       _meldung = null;
       await _anmeldeartWechseln(Anmeldeart.sso, nachAnmeldung: instanz);
-      _meldung ??= 'Im Browser angemeldet.';
+      _meldung ??= const LoginMessage.success('Im Browser angemeldet.');
     } on SsoAbgebrochen catch (e) {
-      _meldung = 'Die Anmeldung wurde nicht abgeschlossen (${e.grund.text}).';
+      _meldung = LoginMessage.error('Die Anmeldung wurde nicht abgeschlossen (${e.grund.text}).');
     } on MoodleFehler catch (e) {
-      _meldung = e.meldung;
+      _meldung = LoginMessage.error(e.meldung);
     } catch (e) {
       // Nur der Typ: Ein Fehlertext könnte Adressen des Anbieters enthalten.
-      _meldung = 'Anmeldung fehlgeschlagen (${e.runtimeType}).';
+      _meldung = LoginMessage.error('Anmeldung fehlgeschlagen (${e.runtimeType}).');
     } finally {
       _ssoAbbruch = null;
       _ssoZu = null;
@@ -2394,9 +2597,11 @@ class _HauptseiteState extends State<Hauptseite> {
         Art.anmeldung,
         'Gespeichertes Passwort verworfen: Moodle hat es abgelehnt -- kein weiterer Versuch damit',
       );
-      _meldung =
-          '${_meldung ?? ''} Das gespeicherte Passwort ist verworfen; '
-          'bitte das neue eingeben.';
+      _meldung = LoginMessage.append(
+        _meldung,
+        'Das gespeicherte Passwort ist verworfen; bitte das neue eingeben.',
+        LoginMessageKind.error,
+      );
     } catch (e) {
       protokoll.eintrag(
         Art.fehler,
@@ -2405,7 +2610,7 @@ class _HauptseiteState extends State<Hauptseite> {
       // Visible, not only in the log (#423): the next start would send the
       // rejected password again.
       _discardFailed[auftrag.instanz] = e;
-      _meldung = '${_meldung ?? ''} ${_discardFailedText(e)}';
+      _meldung = LoginMessage.append(_meldung, _discardFailedText(e), LoginMessageKind.warning);
     }
   }
 
@@ -2459,6 +2664,9 @@ class _HauptseiteState extends State<Hauptseite> {
       _profilSetzen(altesProfil.mitAnmeldeart(art), instanz);
       setState(() {
         _meldung = null;
+        // The address stays as it is, and so does its mark: both ways need it.
+        _userError = null;
+        _passwordError = null;
         if (art == Anmeldeart.sso) {
           _passwort.clear();
           _benutzer.clear();
@@ -2472,7 +2680,7 @@ class _HauptseiteState extends State<Hauptseite> {
       } catch (e) {
         widget.protokoll.eintrag(Art.fehler, 'Anmeldeart nicht gespeichert (${e.runtimeType})');
         if (mounted) {
-          setState(() => _meldung = 'Die Anmeldeart konnte nicht gespeichert werden.');
+          setState(() => _meldung = const LoginMessage.error('Die Anmeldeart konnte nicht gespeichert werden.'));
         }
       }
     }
@@ -2487,7 +2695,7 @@ class _HauptseiteState extends State<Hauptseite> {
     );
     // Der Haken bleibt, wie er ist: Was vom Gespeicherten noch da ist, weiß
     // nach einem Fehler niemand, und ein Klick darauf löscht erneut.
-    if (hinweis != null && mounted) setState(() => _meldung = hinweis);
+    if (hinweis != null && mounted) setState(() => _meldung = LoginMessage.warning(hinweis));
   }
 
   Future<void> _aufrechterhaltenAendern(bool an) async {
@@ -2511,7 +2719,7 @@ class _HauptseiteState extends State<Hauptseite> {
     // Eine SSO-Sitzung endet auch in Moodle (E41); dafür gibt es keinen
     // Passwortweg, der sie sonst am Leben hielte.
     await _moodle.abmeldenInMoodle();
-    if (mounted) setState(() => _meldung = 'Abgemeldet.');
+    if (mounted) setState(() => _meldung = const LoginMessage.success('Abgemeldet.'));
   }
 
   @override
@@ -2614,7 +2822,7 @@ class _HauptseiteState extends State<Hauptseite> {
           ),
           IconButton(
             icon: const Icon(Icons.settings_outlined),
-            tooltip: 'Einstellungen: Updates, KI-Werkzeuge einrichten',
+            tooltip: 'Einstellungen',
             onPressed: _einstellungenZeigen,
           ),
           Padding(
@@ -2622,7 +2830,7 @@ class _HauptseiteState extends State<Hauptseite> {
             child: IconButton(
               icon: const Icon(Icons.info_outline),
               tooltip: 'Über $appName',
-              onPressed: () => ueberZeigen(context),
+              onPressed: () => _einstellungenZeigen(kategorie: SettingsCategory.about),
             ),
           ),
         ],
@@ -2678,17 +2886,36 @@ class _HauptseiteState extends State<Hauptseite> {
                     ),
                   ]),
                 _karte('Moodle-Anmeldung', [
+                  if (_meldung case final message?)
+                    Padding(
+                      key: _messageKey,
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: LoginMessageBanner(
+                        message: message,
+                        onClose: () => setState(() => _meldung = null),
+                      ),
+                    ),
                   TextField(
                     controller: _adresse,
                     focusNode: _adressFokus,
+                    onSubmitted: (_) => _markAddress(),
                     onChanged: (_) {
                       _erkannt = null;
-                      if (_fremdesPasswortEntfernen()) setState(() {});
+                      if (_fremdesPasswortEntfernen()) _passwordHint = _otherAddressHint;
+                      // Also enables or disables the login buttons.
+                      if (_addressChecked) {
+                        _markAddress();
+                      } else {
+                        setState(() {});
+                      }
                     },
                     enabled: !_beschaeftigt && !_wartetHier && !_moodle.angemeldet,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'Moodle-Adresse',
-                      hintText: 'https://…',
+                      hintText: 'https://moodle.schule.example',
+                      helperText: _adresse.text.trim().isEmpty ? 'Die Adresse, wie sie im Browser steht' : null,
+                      errorText: _addressError,
+                      errorMaxLines: 3,
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -2701,41 +2928,55 @@ class _HauptseiteState extends State<Hauptseite> {
                     anmeldungAufrechterhalten: _profil.anmeldungAufrechterhalten,
                     aufWechsel: _anmeldeartWechseln,
                     aufAufrechterhalten: _aufrechterhaltenAendern,
-                    aufBrowserAnmelden: _eingerichtet ? _ssoAnmelden : null,
+                    aufBrowserAnmelden: _eingerichtet && _addressUsable ? _ssoAnmelden : null,
                     aufAbbrechen: _ssoAbbruch == null ? null : _ssoAbbrechen,
                     passwortTeil: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                   TextField(
                     controller: _benutzer,
+                    focusNode: _userFocus,
                     enabled: !_wartetHier,
                     onChanged: (_) {
+                      // Also enables or disables „Anmelden“.
+                      setState(() => _userError = null);
                       // Das geladene Passwort gehört zum geladenen Benutzernamen.
                       if (_passwortGehoertZu == null) return;
                       _passwort.clear();
                       _passwortGehoertZu = null;
                       _passwortInstanzadresse = null;
                     },
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'Benutzername',
+                      errorText: _userError,
                     ),
                   ),
                   TextField(
                     controller: _passwort,
+                    focusNode: _passwordFocus,
                     enabled: !_wartetHier,
                     obscureText: true,
                     // Was die Lehrkraft selbst tippt, gehört ihr, nicht dem Speicher.
                     onChanged: (_) {
                       _passwortGehoertZu = null;
                       _passwortInstanzadresse = null;
+                      // Also enables or disables „Anmelden“.
+                      setState(() {
+                        _passwordError = null;
+                        _passwordHint = null;
+                      });
                     },
-                    decoration: const InputDecoration(labelText: 'Passwort'),
+                    decoration: InputDecoration(
+                      labelText: 'Passwort',
+                      errorText: _passwordError,
+                      helperText: _passwordHint,
+                      helperMaxLines: 3,
+                    ),
                     onSubmitted: (_) {
-                      if (_eingerichtet &&
-                          !_beschaeftigt &&
-                          !_wartetHier &&
-                          !_moodle.angemeldet) {
+                      if (_passwordLoginPossible) {
                         _anmelden();
+                      } else {
+                        _markAddress();
                       }
                     },
                   ),
@@ -2767,9 +3008,7 @@ class _HauptseiteState extends State<Hauptseite> {
                       ),
                       FilledButton(
                         // Erst nach „KI-Werkzeuge einrichten" (_starten).
-                        onPressed: !_eingerichtet || _beschaeftigt || _wartetHier || _rememberWriting || angemeldet
-                            ? null
-                            : _anmelden,
+                        onPressed: _passwordLoginPossible ? _anmelden : null,
                         child: Text(_beschaeftigt || _wartetHier ? 'Melde an …' : 'Anmelden'),
                       ),
                     ],
@@ -2809,11 +3048,6 @@ class _HauptseiteState extends State<Hauptseite> {
                         ),
                     ],
                   ),
-                  if (_meldung != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Text(_meldung!),
-                    ),
                 ]),
               ],
             ),
@@ -3432,6 +3666,10 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
     // eigene Knöpfe (datenschutz_dialog.dart); sonst gilt hier dasselbe.
     if (anfrage.datenschutz != null) {
       return DatenschutzwarnungDialog(anfrage, freigaben, profilname: profilname, mcpName: mcpName);
+    }
+    // Ebenso die Codewarnung (E43): rot, mit den Befunden und der Begründung.
+    if (anfrage.codewarnung != null) {
+      return CodewarnungDialog(anfrage, freigaben, profilname: profilname, mcpName: mcpName);
     }
     const mono = TextStyle(fontFamily: 'Consolas', fontSize: 12);
     Widget zeile(Zeile z) {

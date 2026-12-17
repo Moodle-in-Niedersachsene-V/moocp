@@ -112,9 +112,12 @@ const _hand = '00-lehrerhandreichung.md';
 const _schucu = '00-schucu.md';
 
 // Die Tabelle samt den Absätzen, die die Vorlage darunter setzt (KI-Hinweis,
-// im Beruflichen Gymnasium davor die Legende der Kompetenzbereiche).
+// im Beruflichen Gymnasium davor die Legende der Kompetenzbereiche). Das
+// Tag trägt hinter der Klasse sein Aussehen als style (die Vorlage bringt es
+// selbst mit, keine Instanz muss CSS für die Klassen haben); Entwürfe nach
+// älteren Vorlagen haben es nicht, beide gelten.
 final _tabelleRe = pyRe(
-  r'<table class="lernsituation">.*?</table>(?:\s*<p\b[^>]*>.*?</p>)*',
+  r'<table class="lernsituation"[^>]*>.*?</table>(?:\s*<p\b[^>]*>.*?</p>)*',
   dotAll: true,
 );
 
@@ -1990,7 +1993,7 @@ class _HtmlRegeln extends PyHtmlLeser {
   }
 
   void element(String tag, Map<String, String?> a, String roh) {
-    // Code im Text: dieselbe Grenze wie skripteImTextPruefen in elemente.dart
+    // Code im Text: dieselbe Grenze wie codeImTextBefunde in elemente.dart
     // -- die App schriebe das Blatt nicht. Auch in einer eingebetteten
     // Zeichnung, die sonst eigene Regeln hat.
     if (tag == 'script') {

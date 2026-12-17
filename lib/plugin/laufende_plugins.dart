@@ -268,7 +268,8 @@ class LaufendePlugins implements WerkzeugQuelle {
   final ProzessStarter starter;
 
   /// So lange darf ein Plugin brauchen, bis es auf initialize antwortet und
-  /// seine Werkzeuge nennt; danach gilt der Versuch als gescheitert.
+  /// seine Werkzeuge nennt; danach gilt der Versuch als gescheitert. Gemessen
+  /// mit dem Zeitgeber (`timer`), wie die Zeitgrenzen der Aufrufe.
   final Duration startfrist;
 
   /// Stürzt ein Plugin binnen dieser Frist nach einem Neustart wieder ab,
@@ -691,6 +692,7 @@ class LaufendePlugins implements WerkzeugQuelle {
         kurzname: b.kurzname,
         vergeben: _vergeben(ohne: e.ordner),
         frist: startfrist,
+        timer: _timer,
         weiter: () => lebt && !_beendet,
         adresse: adresse.adresse,
         aktionen: b.aktionen,
@@ -707,7 +709,8 @@ class LaufendePlugins implements WerkzeugQuelle {
       await _prozessBeenden(prozess, beendet, frist: beendenFrist);
       rethrow;
     } finally {
-      _imStart.remove(prozess);
+      // Only drops the bookkeeping entry. Do not await the removed future here: inside `finally` that would wait for the queued process exit.
+      unawaited(_imStart.remove(prozess));
     }
   }
 

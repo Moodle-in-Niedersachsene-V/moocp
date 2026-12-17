@@ -130,6 +130,22 @@ class Instanzadresse {
   /// „/“ am Ende.
   final String basispfad;
 
+  /// What is wrong with [input] as the address a teacher enters for a login,
+  /// in words for the teacher; null if [ausEingabe] accepts it. The login with
+  /// password, the login in the browser and the login form all use this text,
+  /// so the teacher reads the same message whichever path finds the problem.
+  static String? inputProblem(String input) {
+    if (ausEingabe(input) != null) return null;
+    if (input.trim().isEmpty) {
+      return 'Bitte die Moodle-Adresse eintragen, wie sie im Browser steht, '
+          'zum Beispiel https://moodle.schule.example.';
+    }
+    return RegExp(r'^\s*https://', caseSensitive: false).hasMatch(input)
+        ? 'Die Moodle-Adresse ist ungültig. Sie so eingeben, wie Moodle sie im Browser zeigt, '
+            'zum Beispiel https://moodle.schule.example.'
+        : 'Die Moodle-Adresse muss mit https:// beginnen.';
+  }
+
   /// Liest eine Adresse, wie die Lehrkraft sie eingibt oder Moodle sie in
   /// `M.cfg.wwwroot` nennt. Query und Fragment zählen nicht, ein „/“ am Ende
   /// auch nicht. Null – keine Instanz –, wenn das Schema nicht https ist

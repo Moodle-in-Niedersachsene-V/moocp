@@ -14,6 +14,7 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:xml/xml.dart';
 
+import '../codewarnung.dart';
 import 'elemente.dart' show codeImText, codeInDatei, elementFehler, hatKopf, istElementdatei;
 import 'instanzadresse.dart';
 import 'kurs.dart' show istModulname;
@@ -162,7 +163,7 @@ class ArchivBefund {
     this.quizFragen = const {},
     this.quizUnlesbar = const {},
     this.quizTitel = const {},
-    this.code = const [],
+    this.codeBefunde = const [],
     this.ungeprueft = const [],
   });
   final String? grund;
@@ -190,7 +191,11 @@ class ArchivBefund {
   /// Stellen im Archiv, an denen Code am abgeschotteten Rahmen vorbei liefe (E22),
   /// je als Pfad im Archiv und Art, nie mit Text daraus (E11). Bei
   /// `codeAblehnen: false` steht hier der Befund, ohne dass das Archiv abgelehnt wird.
-  final List<String> code;
+  /// Die Befunde gehen an die Codeausnahme (`codeSchranke`, E43).
+  final List<CodeBefund> codeBefunde;
+
+  /// Dieselben Stellen als Zeilen, für Meldungen und die Hinweise der Sicherung.
+  List<String> get code => [for (final b in codeBefunde) b.zeile];
 
   /// Die Aktivitätsarten im Archiv, deren Dateiaufbau die Prüfung nicht kennt und die Eingaben
   /// von Lernenden tragen können: Für sie sagt die Prüfung nichts ([archivUngepruefteArten]).
@@ -365,10 +370,8 @@ Future<ArchivBefund> archivPruefen(
   final ungeprueft = archivUngepruefteArten(aktivitaeten.map((a) => a.modul));
   if (code.isNotEmpty && codeAblehnen) {
     return ArchivBefund(
-      grund: 'Das Archiv enthält Code, der am abgeschotteten Rahmen vorbei in der Sitzung jedes Betrachters '
-          'liefe (E22): ${code.take(5).join('; ')}${code.length > 5 ? '; und ${code.length - 5} weitere' : ''}. '
-          'moocp legt so etwas nicht an. Interaktives gehört als Element in einen abgeschotteten Rahmen.',
-      code: code,
+      grund: archivCodeGrund([for (final b in code) b.zeile]),
+      codeBefunde: code,
       ungeprueft: ungeprueft,
     );
   }
@@ -379,10 +382,18 @@ Future<ArchivBefund> archivPruefen(
     quizFragen: quizFragen,
     quizUnlesbar: quizUnlesbar,
     quizTitel: quizTitel,
-    code: code,
+    codeBefunde: code,
     ungeprueft: ungeprueft,
   );
 }
+
+/// Der Grund, aus dem ein Archiv mit Code abgelehnt wird ([code] sind die Zeilen
+/// der Befunde, nie Text aus dem Archiv, E11). Eine Stelle für die Prüfung und
+/// für `wiederherstellen`, das mit Codeausnahme erst die Lehrkraft fragt.
+String archivCodeGrund(List<String> code) =>
+    'Das Archiv enthält Code, der am abgeschotteten Rahmen vorbei in der Sitzung jedes Betrachters '
+    'liefe (E22): ${code.take(5).join('; ')}${code.length > 5 ? '; und ${code.length - 5} weitere' : ''}. '
+    'moocp legt so etwas nicht an. Interaktives gehört als Element in einen abgeschotteten Rahmen.';
 
 /// Dateien, die Einträge zu Personen führen (Basisname, gleich in welchem Ordner
 /// des Archivs), und das Muster, das so einen Eintrag erkennt. Leere Platzhalter
@@ -483,10 +494,10 @@ final RegExp _skriptDatei = RegExp(r'\.m?js$', caseSensitive: false);
 
 /// Wo im Archiv Code am Rahmen vorbei liefe (E22), je als Pfad und Art ohne Inhalt
 /// (E11). Dieselben Regeln wie beim Schreiben: Code im Text eines Felds
-/// ([codeImText], wie `skripteImTextPruefen`), Rahmen ohne genau die Abschottung,
+/// ([codeImText], wie `codeImTextBefunde`), Rahmen ohne genau die Abschottung,
 /// Elemente in Fragen (nicht vorgesehen), Dateien, die der Browser als Dokument
 /// öffnet und die Code enthalten, ohne ein abgeschottetes Element mit dem Kopf der
-/// App zu sein (`dateienPruefen`), und Skriptdateien (ein .js liefe, sobald eine
+/// App zu sein (`dateienBefunde`), und Skriptdateien (ein .js liefe, sobald eine
 /// Seite es einbindet -- der Text darf es nicht, die Datei soll es auch nicht
 /// mitbringen).
 ///
@@ -494,8 +505,8 @@ final RegExp _skriptDatei = RegExp(r'\.m?js$', caseSensitive: false);
 /// sowie in questions.xml (Felder wie intro, content, summary, questiontext). Den
 /// Dateinamen zu einer Datei in files/ nennt nur files.xml: In files/ heißen die
 /// Dateien nach ihrem Inhalts-Hash, ohne Endung.
-List<String> _codeImArchiv(Map<String, Uint8List> dateien) {
-  final aus = <String>[];
+List<CodeBefund> _codeImArchiv(Map<String, Uint8List> dateien) {
+  final aus = <CodeBefund>[];
   final elementNamen = <String>{};
   // Vorfilter am rohen Text: Im XML steht `<script>` als `&lt;script&gt;`, `script`
   // und `iframe` bleiben also stehen. Nur was ihn besteht, wird als XML gelesen.
@@ -510,7 +521,7 @@ List<String> _codeImArchiv(Map<String, Uint8List> dateien) {
     try {
       doc = XmlDocument.parse(text);
     } on XmlException {
-      aus.add('$pfad: nicht lesbar, nicht auf Code geprüft');
+      aus.add(CodeBefund(CodeRegel.ungeprueft, '$pfad: nicht lesbar, nicht auf Code geprüft'));
       continue;
     }
     var stellen = 0, offen = 0, elementeInFrage = 0;
@@ -524,9 +535,17 @@ List<String> _codeImArchiv(Map<String, Uint8List> dateien) {
       elementNamen.addAll(b.elemente);
       if (pfad == 'questions.xml') elementeInFrage += b.elemente.length;
     }
-    if (stellen > 0) aus.add('$pfad: Code im Text ($stellen ${stellen == 1 ? 'Stelle' : 'Stellen'})');
-    if (offen > 0) aus.add('$pfad: Rahmen ohne Abschottung ($offen)');
-    if (elementeInFrage > 0) aus.add('$pfad: Element in einer Frage (hier nicht vorgesehen)');
+    if (stellen > 0) {
+      aus.add(CodeBefund(CodeRegel.codeImText, '$pfad: Code im Text ($stellen ${stellen == 1 ? 'Stelle' : 'Stellen'})'));
+    }
+    if (offen > 0) {
+      aus.add(CodeBefund(CodeRegel.rahmen, '$pfad: Rahmen ohne Abschottung ($offen)', eigeneRisiken: const [
+        'Hebt die Abschottung ganz oder teilweise auf; welches Recht, nennt die Prüfung einer Sicherung nicht.',
+      ]));
+    }
+    if (elementeInFrage > 0) {
+      aus.add(CodeBefund(CodeRegel.elementInFrage, '$pfad: Element in einer Frage (hier nicht vorgesehen)'));
+    }
   }
 
   final filesXml = dateien['files.xml'];
@@ -535,7 +554,7 @@ List<String> _codeImArchiv(Map<String, Uint8List> dateien) {
   try {
     fdoc = XmlDocument.parse(utf8.decode(filesXml, allowMalformed: true));
   } on XmlException {
-    aus.add('files.xml: nicht lesbar, Dateien nicht auf Code geprüft');
+    aus.add(const CodeBefund(CodeRegel.ungeprueft, 'files.xml: nicht lesbar, Dateien nicht auf Code geprüft'));
     return aus;
   }
   final namenJeHash = <String, Set<String>>{};
@@ -551,7 +570,7 @@ List<String> _codeImArchiv(Map<String, Uint8List> dateien) {
     if (inhalt == null) continue;
     for (final name in h.value) {
       if (_skriptDatei.hasMatch(name)) {
-        aus.add('$pfad: Skriptdatei (${p.extension(name).toLowerCase()})');
+        aus.add(CodeBefund(CodeRegel.skriptdatei, '$pfad: Skriptdatei (${p.extension(name).toLowerCase()})'));
         break;
       }
       final stellen = codeInDatei(name, inhalt);
@@ -562,7 +581,8 @@ List<String> _codeImArchiv(Map<String, Uint8List> dateien) {
         final text = utf8.decode(inhalt, allowMalformed: true);
         if (hatKopf(text) && elementFehler(text).isEmpty) continue;
       }
-      aus.add('$pfad: ${p.extension(name).toLowerCase()}-Datei mit Code, kein abgeschottetes Element');
+      aus.add(CodeBefund(
+          CodeRegel.dokumentdatei, '$pfad: ${p.extension(name).toLowerCase()}-Datei mit Code, kein abgeschottetes Element'));
       break;
     }
   }

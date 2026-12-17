@@ -256,7 +256,7 @@ void schluesselbundTests() {
       for (final z in Schluesselbund.values) {
         expect(SchluesselbundFehler(z).meldung, isNotEmpty);
       }
-      expect(SchluesselbundFehler(Schluesselbund.unbekannt).meldung, contains('libglib2.0-bin'));
+      expect(const SchluesselbundFehler(Schluesselbund.unbekannt).meldung, contains('libglib2.0-bin'));
       expect(Anmeldedaten.schutz, contains('Secret Service'));
     });
   }, skip: Platform.isLinux ? null : 'Zugriff auf den Schlüsselbund unter Linux nur auf Linux');

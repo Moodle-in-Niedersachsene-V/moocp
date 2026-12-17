@@ -18,6 +18,8 @@ import 'package:moocp/moodle/zeilenvergleich.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:moocp/testschalter.dart';
 
+import 'hilfen/fake_zeit.dart';
+
 FreigabeAnfrage anfrage({Bestaetigungen ab = Bestaetigungen.mittel, String titel = 'Änderung speichern?'}) =>
     FreigabeAnfrage(titel: titel, punkte: const [], vergleich: const [], ab: ab);
 
@@ -262,19 +264,25 @@ void main() {
   test('Die Frist läuft ab der Anfrage, auch während sie wartet', () async {
     // Sonst endete sie bei einer wartenden Anfrage nach dem Zeitlimit des
     // Clients, das ab dem Werkzeugaufruf läuft.
+    // The deadline runs on the test's own timer, not on the wall clock: the
+    // test moves the time forward itself (#498).
     final prot = Protokoll();
-    final f = Freigaben(prot, frist: const Duration(milliseconds: 400));
+    final zeit = FakeZeit();
+    final f = Freigaben(prot, frist: const Duration(milliseconds: 400), timer: zeit.fabrik);
     final vorher = DateTime.now();
     final a2 = anfrage(titel: 'Zweite?');
     final erste = f.anfragen(anfrage(titel: 'Erste?'));
     final zweite = f.anfragen(a2);
     expect(a2.ablauf!.difference(vorher).inMilliseconds, inInclusiveRange(400, 450), reason: 'ab der Anfrage');
-    await Future<void>.delayed(const Duration(milliseconds: 250));
+    expect(zeit.gestellt, [const Duration(milliseconds: 400), const Duration(milliseconds: 400)],
+        reason: 'both deadlines are set when asked, the waiting one too');
+    await zeit.vor(const Duration(milliseconds: 250));
     f.entscheiden(true);
     expect(f.aktuell, same(a2), reason: 'gleich dran, ohne Lücke');
-    final offen = Stopwatch()..start();
-    expect(await zweite, isFalse);
-    expect(offen.elapsedMilliseconds, lessThan(300), reason: 'nicht die volle Frist ab dem Öffnen');
+    await zeit.vor(const Duration(milliseconds: 149));
+    expect(a2.offen, isTrue, reason: 'the deadline has not run out yet');
+    await zeit.vor(const Duration(milliseconds: 1));
+    expect(await zweite, isFalse, reason: 'nicht die volle Frist ab dem Öffnen');
     expect(await erste, isTrue);
     expect(prot.eintraege.last.text, 'Frist abgelaufen -- nicht gespeichert');
   });
@@ -400,7 +408,7 @@ void main() {
       titel: 'Bitte selbst in Moodle speichern',
       punkte: const ['Frage „Muster" (Frage 34, Kurs 12)', 'Der Schutzdienst hat das Speichern angehalten.'],
       vergleich: [
-        Zeile(ZeilenArt.ausgelassen, '──── questiontext ────'),
+        const Zeile(ZeilenArt.ausgelassen, '──── questiontext ────'),
         for (var i = 1; i <= 30; i++) Zeile(i.isEven ? ZeilenArt.neu : ZeilenArt.weg, '<p>Zeile $i</p>'),
       ],
       kopieren: const [('questiontext', '<p>Neu</p>'), ('generalfeedback', '<p>Rückmeldung</p>')],
@@ -483,7 +491,7 @@ void main() {
     final antwort = f.anfragen(FreigabeAnfrage(
       titel: 'Moodle zeigt den neuen Stand noch nicht',
       punkte: const [],
-      vergleich: [Zeile(ZeilenArt.neu, '<p>Neu</p>')],
+      vergleich: [const Zeile(ZeilenArt.neu, '<p>Neu</p>')],
       kopieren: const [('questiontext', '<p>Neu</p>')],
       schritteVerlangt: false,
       knopf: 'Noch einmal prüfen',
@@ -510,7 +518,7 @@ void main() {
     final antwort = f.anfragen(FreigabeAnfrage(
       titel: 'Bitte selbst in Moodle speichern',
       punkte: const [],
-      vergleich: [Zeile(ZeilenArt.neu, '<p>Neu</p>')],
+      vergleich: [const Zeile(ZeilenArt.neu, '<p>Neu</p>')],
       kopieren: const [('questiontext', '<p>Neu</p>')],
       knopf: 'Im Browser gespeichert',
       ab: Bestaetigungen.keine,
@@ -570,7 +578,8 @@ void main() {
     // Der Dialog kommt nach vorn, während die Lehrkraft woanders schreibt.
     final f = Freigaben(Protokoll());
     var entschieden = false;
-    final antwort = f.anfragen(anfrage())..then((_) => entschieden = true);
+    final antwort = f.anfragen(anfrage());
+    unawaited(antwort.then((_) => entschieden = true));
     await tester.pumpWidget(MaterialApp(
       home: Builder(
         builder: (context) => Scaffold(

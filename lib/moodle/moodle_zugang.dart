@@ -41,6 +41,7 @@ import '../einstellungen_ort.dart';
 import 'package:path/path.dart' as p;
 import '../testschalter.dart';
 import 'anmelde_browser.dart' show AnmeldeBrowserStarter;
+import 'antwortgrenze.dart';
 import 'anmeldeseite.dart';
 import 'browserliste.dart';
 import 'instanzadresse.dart';
@@ -89,6 +90,30 @@ class DownloadZuGross extends MoodleFehler {
   DownloadZuGross(int maxBytes)
       : super('Die Sicherung ist größer als die erlaubten ${maxBytes ~/ (1024 * 1024)} MB; nicht heruntergeladen. '
             'Eine kleinere Auswahl sichern.');
+}
+
+/// A download reached the app but could not be stored on this computer: the
+/// folder is missing, the disk is full, rights are missing or the file is
+/// locked. Moodle and the connection are fine, so retrying only helps once
+/// the cause on this computer is gone.
+///
+/// The message carries the operating system's text and the exception type,
+/// never [FileSystemException.message] or [FileSystemException.path]: Dart
+/// puts paths into both, and the path of the downloads folder must not reach
+/// the AI, a plugin or the log.
+class DownloadNotSaved extends MoodleFehler {
+  DownloadNotSaved(FileSystemException e)
+    : super(
+        'Die Datei ließ sich nicht speichern (${_reason(e)}). An Moodle oder der Verbindung liegt es nicht; '
+        'ein neuer Versuch hilft erst, wenn der Ordner da ist, genug Platz frei ist, die Rechte reichen und '
+        'die Datei nicht gesperrt ist. Nichts übernommen.',
+      );
+
+  static String _reason(FileSystemException e) {
+    // Windows ends its text with a full stop and a line break.
+    final os = (e.osError?.message ?? '').replaceFirst(RegExp(r'[.\s]+$'), '').trim();
+    return os.isEmpty ? '${e.runtimeType}' : '$os; ${e.runtimeType}';
+  }
 }
 
 /// Eine Anfrage, die vor dem Senden abgewiesen wurde: fremder Rechner,
@@ -568,6 +593,11 @@ class MoodleZugang {
   // Standardwerte.
   Duration _antwortgrenze = antwortgrenze;
   Duration _langsamAb = langsamAbStandard;
+
+  /// Stellt die [_antwortgrenze] jeder Anfrage (antwortgrenze.dart); die
+  /// Vorgabe ist die Uhr des Rechners. Nur der Testbau setzt einen eigenen
+  /// ([fuerTest]), der die Grenze ablaufen lässt, wenn der Test es sagt.
+  Timer Function(Duration dauer, void Function() ausloesen) _antwortTimer = Timer.new;
 
   final Protokoll protokoll;
 
@@ -1194,13 +1224,13 @@ class MoodleZugang {
       'Sicherungsdatei',
       parameter: (q) => q.length == 1 && q['forcedownload'] == '1',
     ),
-    Erlaubt(
+    const Erlaubt(
       'GET',
       r'^/draftfile\.php/\d+/user/draft/\d+/.+',
       'Datei im Entwurfsbereich',
       lesend: true,
     ),
-    Erlaubt('GET', r'^/pluginfile\.php/\d+/.+', 'Datei im Kurs', lesend: true),
+    const Erlaubt('GET', r'^/pluginfile\.php/\d+/.+', 'Datei im Kurs', lesend: true),
     Erlaubt(
       'POST',
       r'^/lib/ajax/service\.php$',
@@ -2170,6 +2200,7 @@ class MoodleZugang {
     String? schreibvorgaengeOrdner,
     Duration? antwortfrist,
     Duration? langsamAb,
+    Timer Function(Duration dauer, void Function() ausloesen)? antwortTimer,
     bool wwwrootErmitteln = false,
     String? erwarteteInstanzadresse,
   }) async {
@@ -2183,6 +2214,7 @@ class MoodleZugang {
     z._testInstanz = true;
     if (antwortfrist != null) z._antwortgrenze = antwortfrist;
     if (langsamAb != null) z._langsamAb = langsamAb;
+    if (antwortTimer != null) z._antwortTimer = antwortTimer;
     z._instanz = instanz;
     z._wurzelBestaetigt = !wwwrootErmitteln;
     z._testWurzelVorgegeben = !wwwrootErmitteln;
@@ -2308,14 +2340,7 @@ class MoodleZugang {
     String? erwarteteInstanzadresse,
   }) async {
     final b = Instanzadresse.ausEingabe(adresse);
-    if (b == null) {
-      throw MoodleFehler(
-        RegExp(r'^\s*https://', caseSensitive: false).hasMatch(adresse)
-            ? 'Die Moodle-Adresse ist ungültig. Sie so eingeben, wie Moodle sie im Browser zeigt, '
-                'zum Beispiel https://moodle.schule.example.'
-            : 'Die Moodle-Adresse muss mit https:// beginnen.',
-      );
-    }
+    if (b == null) throw MoodleFehler(Instanzadresse.inputProblem(adresse)!);
     // Ohne Angaben gar nicht erst fragen: Jeder Fehlversuch zählt bei Moodle
     // gegen die Kontosperre -- und eine bestehende Sitzung ginge verloren.
     if (benutzer.trim().isEmpty || passwort.isEmpty) {
@@ -2377,7 +2402,10 @@ class MoodleZugang {
   static Future<Instanzadresse> _ssoInstanz(Protokoll protokoll, String adresse, {required bool http}) async {
     final b = Instanzadresse.ausEingabe(adresse, http: http);
     if (b == null) {
-      throw MoodleFehler('Die Moodle-Adresse muss mit https:// beginnen und so aussehen, wie Moodle sie im Browser zeigt.');
+      throw MoodleFehler(
+        Instanzadresse.inputProblem(adresse) ??
+            'Die Moodle-Adresse muss mit https:// beginnen und so aussehen, wie Moodle sie im Browser zeigt.',
+      );
     }
     if (b.basispfad.isEmpty || b.basispfad == '/login' || b.basispfad.startsWith('/login/')) {
       return Instanzadresse.ausEingabe('${b.wurzel.replace(path: '')}', http: http)!;
@@ -3445,7 +3473,7 @@ class MoodleZugang {
     final client = HttpClient()
       ..userAgent = 'moocp (lokal)'
       ..connectionTimeout = verbindungsgrenze;
-    IOSink? senke;
+    RandomAccessFile? senke;
     var fertig = false;
     // Die Adresse der Anfrage, die gerade läuft, und ihr Moodle-Pfad; nach
     // einer Umleitung das Ziel.
@@ -3457,11 +3485,11 @@ class MoodleZugang {
         final req = await client.getUrl(Uri.parse(aktuell));
         req.followRedirects = false;
         _cookies.forEach((k, v) => req.cookies.add(Cookie(k, v)));
-        res = await req.close().timeout(_antwortgrenze);
+        res = await mitAntwortgrenze(req.close(), _antwortgrenze, timer: _antwortTimer);
         _protokolliere(aufrufer, Art.moodle, 'GET', aktuellPfad, res.statusCode);
         final ort = res.statusCode >= 300 && res.statusCode < 400 ? res.headers.value(HttpHeaders.locationHeader) : null;
         if (umleitungen == 0 || ort == null) break;
-        await res.drain<void>().timeout(_antwortgrenze);
+        await mitAntwortgrenze(res.drain<void>(), _antwortgrenze, timer: _antwortTimer);
         if (gefolgt >= umleitungen) throw MoodleFehler('Zu viele Umleitungen ab ${aufrufer.pfadImProtokoll(startPfad)}; nichts übernommen.');
         // Der Location-Kopf roh, gegen den Moodle-Pfad aufgelöst: Was nicht
         // zur Instanz gehört, wird nicht gefragt.
@@ -3492,13 +3520,17 @@ class MoodleZugang {
         );
       }
       if (erwartet > maxBytes) throw DownloadZuGross(maxBytes);
-      senke = teil.openWrite();
+      // Opened and written with await, not through an IOSink: an IOSink
+      // opens the file in the background, and a failure there (folder gone,
+      // no rights) surfaced as an uncaught error beside the one close()
+      // reports. Here every failure reaches the FileSystemException branch.
+      senke = await teil.open(mode: FileMode.writeOnly);
       var gelesen = 0;
-      await for (final d in res.timeout(_antwortgrenze)) {
+      await for (final d in stromMitAntwortgrenze(res, _antwortgrenze, timer: _antwortTimer)) {
         if (abgebrochen) throw MoodleFehler('Abgebrochen; nichts übernommen.');
         gelesen += d.length;
         if (gelesen > maxBytes) throw DownloadZuGross(maxBytes);
-        senke.add(d);
+        await senke.writeFrom(d);
       }
       final s = senke;
       senke = null;
@@ -3523,6 +3555,15 @@ class MoodleZugang {
       throw MoodleNichtErreichbar(
         'Moodle antwortet nicht (${startPfad.path}). Später noch einmal versuchen.',
       );
+    } on FileSystemException catch (e) {
+      // Writing the part file or renaming it failed on this computer. Before
+      // the IOException branch: that one would blame Moodle and suggest a
+      // retry. Only the type goes into the log, no path (downloads folder).
+      protokoll.eintrag(
+        Art.fehler,
+        'GET ${aufrufer.pfadImProtokoll(aktuellPfad)}: Datei nicht gespeichert (${e.runtimeType})',
+      );
+      throw DownloadNotSaved(e);
     } on IOException catch (e) {
       protokoll.eintrag(
         Art.fehler,
@@ -3536,7 +3577,16 @@ class MoodleZugang {
       try {
         await senke?.close();
       } catch (_) {}
-      if (!fertig && await teil.exists()) await teil.delete();
+      // A failure here (a locked part file on Windows) must not replace the
+      // error that ended the download; it is logged, and that error stays.
+      try {
+        if (!fertig && await teil.exists()) await teil.delete();
+      } on FileSystemException catch (e) {
+        protokoll.eintrag(
+          Art.fehler,
+          'GET ${aufrufer.pfadImProtokoll(aktuellPfad)}: unvollständige Datei nicht gelöscht (${e.runtimeType})',
+        );
+      }
     }
   }
 
@@ -3787,7 +3837,7 @@ class MoodleZugang {
       );
     }
     MoodleAbgebrochen abbruchFehler() {
-      protokoll.eintrag(Art.info, '$methode ${aufrufer!.pfadImProtokoll(pfad)}: abgebrochen, der Client wartet nicht mehr (Phase $phase, ${dauer.elapsedMilliseconds} ms)');
+      protokoll.eintrag(Art.info, '$methode ${aufrufer!.pfadImProtokoll(pfad)}: abgebrochen, niemand wartet mehr auf die Antwort (Phase $phase, ${dauer.elapsedMilliseconds} ms)');
       return MoodleAbgebrochen();
     }
     MoodleNichtErreichbar transportFehler(String grund) {
@@ -3858,8 +3908,11 @@ class MoodleZugang {
         req.add(body);
       }
       phase = 'Senden/Antwortkopf';
-      final res = await req.close().timeout(_antwortgrenze);
+      final res = await mitAntwortgrenze(req.close(), _antwortgrenze, timer: _antwortTimer);
       phase = 'Antwortinhalt';
+      // Abgebrochen, etwa durch Abmelden: keine Cookies der beendeten Sitzung
+      // übernehmen.
+      if (abgebrochen) throw abbruchFehler();
       for (final c in res.cookies) {
         if (c.value.isEmpty || c.value == 'deleted') {
           _cookies.remove(c.name);
@@ -3869,7 +3922,7 @@ class MoodleZugang {
       }
       final bytes = BytesBuilder(copy: false);
       var zuGross = false;
-      await for (final d in res.timeout(_antwortgrenze)) {
+      await for (final d in stromMitAntwortgrenze(res, _antwortgrenze, timer: _antwortTimer)) {
         if (hoechstens != null && bytes.length + d.length > hoechstens) {
           // Nicht weiterlesen: Das Verlassen der Schleife beendet die Antwort,
           // und die Verbindung schließt finally.
@@ -3976,12 +4029,12 @@ class _SsoQuelle implements SitzungsQuelle {
   bool get aufrechterhalten => _z.ssoAufrechterhalten;
 
   @override
-  Future<Duration?> verbleibend() async {
+  Future<Duration?> verbleibend(Future<void> abbruch) async {
     final Object? a;
     try {
       // `core_session_time_remaining` liefert {userid, timeremaining} in
       // Sekunden; userid 0 oder keine Restzeit heißt: nicht mehr angemeldet.
-      a = await _z._dienst(MoodleZugang._restzeitDienst, {}, wiederanmelden: false);
+      a = await _z._dienst(MoodleZugang._restzeitDienst, {}, abbruch: abbruch, wiederanmelden: false);
     } on SsoSitzungAbgelaufen {
       _z._ssoAbgelaufenMelden(_ssoAblaufGrundKurz);
       return null;
@@ -4000,9 +4053,9 @@ class _SsoQuelle implements SitzungsQuelle {
   }
 
   @override
-  Future<void> beruehren() async {
+  Future<void> beruehren(Future<void> abbruch) async {
     try {
-      await _z._dienst('core_session_touch', {}, wiederanmelden: false);
+      await _z._dienst('core_session_touch', {}, abbruch: abbruch, wiederanmelden: false);
     } on SsoSitzungAbgelaufen {
       _z._ssoAbgelaufenMelden(_ssoAblaufGrundKurz);
       rethrow;

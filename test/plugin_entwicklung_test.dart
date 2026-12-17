@@ -28,16 +28,9 @@ import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 
 import 'hilfen/beispiel_plugin.dart';
+import 'hilfen/echte_ein_ausgabe.dart' show bisWahr;
+import 'hilfen/notbremse.dart';
 import 'mcp_client.dart';
-
-/// Wartet, bis [bedingung] gilt, höchstens [frist].
-Future<void> _bis(bool Function() bedingung, {Duration frist = const Duration(seconds: 15)}) async {
-  final ende = DateTime.now().add(frist);
-  while (!bedingung()) {
-    if (DateTime.now().isAfter(ende)) fail('Die Bedingung trat nicht binnen ${frist.inSeconds} Sekunden ein.');
-    await Future<void>.delayed(const Duration(milliseconds: 50));
-  }
-}
 
 const _schluessel = 'entwicklungs-schluessel-0123456789abcdefghijklmnop';
 
@@ -180,7 +173,7 @@ void main() {
 
     tearDown(() async {
       for (final c in clients) {
-        c.schliessen();
+        await c.schliessen();
       }
       clients.clear();
       for (final d in dienste) {
@@ -224,11 +217,19 @@ void main() {
       prozesse.remove(pr);
     }
 
-    LaufendePlugins neueLaufende({void Function()? gestartet}) {
+    /// [frist] is the limit of one connection attempt. Its default, the
+    /// emergency brake, is not under test: a connection that can come is
+    /// there long before it. An attempt that can never succeed (nobody
+    /// listens, wrong key) retries until the limit runs out, so tests that
+    /// expect that pass a short one; its expiry is then the expected outcome
+    /// and races nothing.
+    LaufendePlugins neueLaufende({void Function()? gestartet, Duration frist = notbremse}) {
       final l = LaufendePlugins(
         protokoll,
         entwicklungsIntervall: const Duration(milliseconds: 200),
-        entwicklungsFrist: const Duration(seconds: 2),
+        // With the default of 2 s the first connection to the real example
+        // plugin missed it under load (#486).
+        entwicklungsFrist: frist,
         starter: (programm, argumente, {required umgebung, required arbeitsordner}) {
           gestartet?.call();
           throw const ProcessException('nie', []);
@@ -280,6 +281,10 @@ void main() {
     String text(Map r) => ((r['content'] as List).single as Map)['text'] as String;
 
     List<String> zeilen() => [for (final e in protokoll.eintraege) e.text];
+
+    /// Wartet, bis [bedingung] gilt ([was]), höchstens bis zur Notbremse (#486).
+    Future<void> bis(bool Function() bedingung, String was) =>
+        bisWahr(bedingung, was: was, frist: notbremse, diagnose: () => 'Log:\n${zeilen().join('\n')}');
 
     test('ohne Anhängen keine Verbindung: Das laufende Plugin bekommt keine Anfrage, und es gibt keine Werkzeuge', () async {
       var anfragen = 0;
@@ -336,7 +341,7 @@ void main() {
       final fertig = bruecke.laufen(ein.stream);
       Future<Map> anfrage(int id, String methode, [Map<String, Object?>? params]) async {
         ein.add(utf8.encode('${jsonEncode({'jsonrpc': '2.0', 'id': id, 'method': methode, 'params': ?params})}\n'));
-        await _bis(() => aus.any((n) => n['id'] == id));
+        await bis(() => aus.any((n) => n['id'] == id), 'The bridge answering $methode');
         return aus.firstWhere((n) => n['id'] == id)['result'] as Map;
       }
 
@@ -368,7 +373,8 @@ void main() {
 
     test('mit einem anderen Schlüssel beim Plugin keine Verbindung', () async {
       await pluginStarten(schluessel: 'ein-anderer-schluessel');
-      final l = neueLaufende();
+      // The wrong key never connects; the attempt ends with its limit.
+      final l = neueLaufende(frist: const Duration(seconds: 2));
 
       await l.anhaengen(vorbereitet(), eingebaut: eingebaut);
 
@@ -385,7 +391,7 @@ void main() {
       expect(await client.tool('beispiel_echo', {'text': 'vorher'}), startsWith('Echo: vorher'));
 
       await pluginBeenden(erster);
-      await _bis(() => l.entwicklung?.verbunden == false);
+      await bis(() => l.entwicklung?.verbunden == false, 'The app noticing the plugin is gone');
 
       final r = await aufruf(client, 'beispiel_echo', {'text': 'weg'});
       expect(r['isError'], true);
@@ -397,7 +403,7 @@ void main() {
       expect(l.entwicklung, (name: 'Beispiel', verbunden: false));
 
       await pluginStarten();
-      await _bis(() => l.entwicklung?.verbunden == true);
+      await bis(() => l.entwicklung?.verbunden == true, 'The app connecting to the plugin');
 
       expect(await client.tool('beispiel_echo', {'text': 'nachher'}), startsWith('Echo: nachher'));
       expect(zeilen(), contains(startsWith('Verbindung zum Entwicklungs-Plugin „Beispiel“ verloren')));
@@ -413,20 +419,22 @@ void main() {
       expect(l.werkzeuge(einstellungen.profile.first).map((w) => w.name), beispielWerkzeuge);
 
       await pluginBeenden(erster);
-      await _bis(() => l.entwicklung?.verbunden == false);
+      await bis(() => l.entwicklung?.verbunden == false, 'The app noticing the plugin is gone');
       // Neu gebaut, jetzt mit einem Werkzeug, das einen eingebauten Namen
       // trägt: Die Regeln greifen auch beim Wiederverbinden.
       final regelwidrig = await _fremderServer(port, const ['beispiel_echo', 'kurs_uebersicht']);
-      await Future<void>.delayed(const Duration(milliseconds: 800));
+      // Die Meldung nennt den Verstoß, nicht den Namen aus dem Plugin. Gewartet
+      // wird auf sie, nicht eine feste Zeit: Unter Last kam der Versuch erst
+      // später (#486).
+      const verstoss = 'Entwicklungs-Plugin „Beispiel“ nicht verbunden: Ein Werkzeug beginnt nicht mit „beispiel_“.';
+      await bis(() => zeilen().contains(verstoss), 'The app rejecting the rebuilt plugin');
       expect(l.entwicklung?.verbunden, isFalse);
-      // Die Meldung nennt den Verstoß, nicht den Namen aus dem Plugin.
-      expect(zeilen(), contains('Entwicklungs-Plugin „Beispiel“ nicht verbunden: Ein Werkzeug beginnt nicht mit „beispiel_“.'));
       expect(zeilen().join('\n'), isNot(contains('kurs_uebersicht')));
       await regelwidrig();
 
       final neu = await _fremderServer(port, const ['beispiel_neu']);
       stopps.add(neu);
-      await _bis(() => l.entwicklung?.verbunden == true);
+      await bis(() => l.entwicklung?.verbunden == true, 'The app connecting to the plugin');
 
       expect(
         l.werkzeuge(einstellungen.profile.first).map((w) => w.name),
@@ -441,7 +449,11 @@ void main() {
     test('Datenschutzprüfung: Antwort und Fehlertext eines angehängten Plugins gehen mit Treffer nur nach „trotzdem senden“ an die KI', () async {
       final server = await _sperrServer(port);
       stopps.add(server);
-      final l = LaufendePlugins(protokoll, entwicklungsIntervall: const Duration(milliseconds: 200));
+      final l = LaufendePlugins(
+        protokoll,
+        entwicklungsIntervall: const Duration(milliseconds: 200),
+        entwicklungsFrist: notbremse, // the server already runs; see neueLaufende
+      );
       laufende.add(l);
       await l.anhaengen(vorbereitet(), eingebaut: eingebaut);
       l.pruefung.namenHinzufuegen('beispiel', ['Erika Mustermann']);
@@ -478,17 +490,21 @@ void main() {
 
     test('Datenschutzprüfung beim Wiederverbinden: die Namen bleiben, eine Werkzeugliste mit einem Namen lässt sich laden', () async {
       final erster = await _sperrServer(port);
-      final l = LaufendePlugins(protokoll, entwicklungsIntervall: const Duration(milliseconds: 200));
+      final l = LaufendePlugins(
+        protokoll,
+        entwicklungsIntervall: const Duration(milliseconds: 200),
+        entwicklungsFrist: notbremse, // the server already runs; see neueLaufende
+      );
       laufende.add(l);
       await l.anhaengen(vorbereitet(), eingebaut: eingebaut);
       l.pruefung.namenHinzufuegen('beispiel', ['Erika Mustermann']);
       await erster();
-      await _bis(() => l.entwicklung?.verbunden == false);
+      await bis(() => l.entwicklung?.verbunden == false, 'The app noticing the plugin is gone');
 
       // Neu gebaut, jetzt mit dem Namen in der Beschreibung eines Werkzeugs.
       final mitName = await _sperrServer(port, beschreibung: 'Probe für Erika');
       stopps.add(mitName);
-      await _bis(() => l.entwicklung?.verbunden == true);
+      await bis(() => l.entwicklung?.verbunden == true, 'The app connecting to the plugin');
       expect(zeilen().where((z) => z.contains('Werkzeugliste gesperrt')), isEmpty);
 
       final client = await verbinden(einstellungen.profile.first, l);
@@ -500,14 +516,17 @@ void main() {
     });
 
     test('noch nicht erreichbar beim Start: Die App verbindet sich später, Werkzeuge ab der ersten Verbindung', () async {
-      final l = neueLaufende();
+      // Nobody listens yet: the first attempt ends with its limit. Every later
+      // attempt gets the limit anew and retries within it, so the plugin
+      // coming up is caught either way.
+      final l = neueLaufende(frist: const Duration(seconds: 5));
 
       await l.anhaengen(vorbereitet(), eingebaut: eingebaut);
       expect(l.entwicklung, (name: 'Beispiel', verbunden: false));
       expect(l.werkzeuge(einstellungen.profile.first), isEmpty);
 
       await pluginStarten();
-      await _bis(() => l.entwicklung?.verbunden == true);
+      await bis(() => l.entwicklung?.verbunden == true, 'The app connecting to the plugin');
       expect(l.werkzeuge(einstellungen.profile.first).map((w) => w.name), contains('beispiel_echo'));
       expect(zeilen(), contains('Entwicklungs-Plugin „Beispiel“ verbunden (${beispielWerkzeuge.length} Werkzeuge)'));
     });
@@ -582,9 +601,9 @@ Future<Future<void> Function()> _sperrServer(int port, {String beschreibung = 'P
         inputSchema: JsonSchema.object(properties: {'fall': JsonSchema.string(), 'text': JsonSchema.string()}),
         callback: (args, extra) async => switch (args['fall']) {
           'fehler' => CallToolResult(content: [TextContent(text: '${args['text']}')], isError: true),
-          'struktur' => CallToolResult(
-            content: [const TextContent(text: 'Ohne Namen.')],
-            structuredContent: const {'wer': 'Erika Mustermann'},
+          'struktur' => const CallToolResult(
+            content: [TextContent(text: 'Ohne Namen.')],
+            structuredContent: {'wer': 'Erika Mustermann'},
           ),
           'andere' => CallToolResult.fromContent([
             const TextContent(text: 'Ohne Namen.'),

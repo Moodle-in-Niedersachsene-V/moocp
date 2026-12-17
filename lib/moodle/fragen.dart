@@ -30,6 +30,8 @@ import 'formular.dart';
 import 'formular_lesen.dart';
 import 'formular_schreiben.dart';
 import 'fragen_sicherung.dart';
+import 'codeausnahme.dart';
+import 'elemente.dart' show elementKopfFuer;
 import 'fragen_xml.dart';
 import 'moodle_zugang.dart';
 import 'schreibdatensatz.dart';
@@ -307,8 +309,10 @@ Future<Importiert> fragenImportieren(MoodleZugang moodle, Freigaben freigaben, S
   final pfad = imArbeitsordner(datei, arbeitsordner);
   final f0 = File(pfad);
   if (!f0.existsSync()) throw MoodleFehler('Datei $pfad gibt es nicht.');
-  final (xml, fragen) =
-      fragenXmlPruefen(await f0.readAsString(encoding: utf8), dateiordner: p.join(p.dirname(pfad), 'dateien'));
+  final geprueft = fragenXmlPruefen(await f0.readAsString(encoding: utf8),
+      dateiordner: p.join(p.dirname(pfad), 'dateien'), kopf: elementKopfFuer(moodle));
+  await codeSchranke(geprueft.code, fragenCodeMeldung);
+  final (xml, fragen) = (geprueft.xml, geprueft.fragen);
 
   Object? sendeFehler;
   var probleme = '';
@@ -737,7 +741,12 @@ Future<String> xmlBauen(MoodleZugang moodle, String arbeitsordner,
     }
   }
   final xml = quizXml(teile);
-  fragenXmlPruefen(xml, dateiordner: p.join(p.dirname(pfad), 'dateien'));
+  // Schreibt nicht nach Moodle, legt aber die Datei an, die fragen_importieren
+  // liest: Dieselbe Schranke, damit kein Code unbemerkt in die Datei kommt.
+  final geprueft = fragenXmlPruefen(xml,
+      dateiordner: p.join(p.dirname(pfad), 'dateien'),
+      kopf: moodle.instanz == null ? null : elementKopfFuer(moodle));
+  await codeSchranke(geprueft.code, fragenCodeMeldung);
   await File(pfad).parent.create(recursive: true);
   await File(pfad).writeAsString(xml, encoding: utf8);
   return 'Gebaut und geprüft: ${fragen.length} ${art == 'stack' ? 'STACK' : 'CodeRunner'}-Frage(n) in $pfad. '

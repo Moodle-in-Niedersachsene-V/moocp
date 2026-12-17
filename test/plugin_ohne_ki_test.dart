@@ -14,6 +14,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moocp/codewarnung.dart' show Codewarnung;
+import 'package:moocp/moodle/codeausnahme.dart' show CodewarnungAusgang;
 import 'package:mcp_dart/mcp_dart.dart';
 import 'package:moocp/datenschutzwarnung.dart' show DatenschutzAusgang, Datenschutzwarnung;
 import 'package:moocp/freigabe.dart';
@@ -36,6 +38,8 @@ import 'package:moocp/testschalter.dart';
 import 'package:path/path.dart' as p;
 
 import 'hilfen/beispiel_plugin.dart';
+import 'hilfen/downloads.dart';
+import 'hilfen/notbremse.dart';
 import 'hilfen/plugin_adresse.dart';
 import 'plugin_moodle_test.dart';
 
@@ -79,6 +83,13 @@ class _TestKontext implements AufrufKontext {
     String? protokolltitel,
     int? laufKurs,
   }) async => PluginFreigabeAusgang.freigegeben;
+
+  @override
+  Future<CodewarnungAusgang> codewarnung({
+    required Codewarnung warnung,
+    required Future<void> abbruch,
+    required String aufrufer,
+  }) async => CodewarnungAusgang.abgelehnt;
 
   @override
   Future<DatenschutzAusgang> datenschutzwarnung({
@@ -233,7 +244,7 @@ void main() {
     setUp(() async {
       temp = Directory.systemTemp.createTempSync('moocp_ohne_ki_');
       final arbeitsordner = Directory(p.join(temp.path, 'arbeit'))..createSync();
-      downloads = PluginDownloads.einrichten(basis: p.join(temp.path, 'dl')).$1;
+      downloads = testDownloads(p.join(temp.path, 'dl')).$1;
       ablage = PluginAblage(
         datenWurzel: p.join(temp.path, 'daten'),
         einstellungenWurzel: p.join(temp.path, 'einstellungen'),
@@ -745,7 +756,8 @@ void main() {
         schluessel: _ohneKiSchluessel,
         kurzname: 'ohneki',
         vergeben: const {},
-        frist: const Duration(seconds: 5),
+        // Not under test, only an emergency brake (#486).
+        frist: notbremse,
         werkzeugeErlaubt: false,
       );
       addTearDown(v.schliessen);
@@ -765,7 +777,8 @@ void main() {
           schluessel: _ohneKiSchluessel,
           kurzname: 'ohneki',
           vergeben: const {},
-          frist: const Duration(seconds: 5),
+          // Not under test, only an emergency brake (#486).
+          frist: notbremse,
           werkzeugeErlaubt: false,
         ),
         throwsA(
@@ -833,7 +846,9 @@ void main() {
         protokoll,
         vergeben: () => const {},
         intervall: const Duration(seconds: 60),
-        versuchsfrist: const Duration(seconds: 5),
+        // Not under test, only an emergency brake: the log must name the
+        // rule, and a timeout would name something else (#486).
+        versuchsfrist: notbremse,
       );
       addTearDown(angehaengt.beenden);
       await angehaengt.starten();

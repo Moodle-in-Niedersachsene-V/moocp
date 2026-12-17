@@ -12,6 +12,7 @@ import 'package:moocp/moodle/schreiben.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 
+import 'hilfen/freigabe_warten.dart';
 import 'hilfen/fragenbank_doppel.dart';
 
 void main() {
@@ -51,12 +52,7 @@ void main() {
   Future<String> los({int cmid = FragenbankDoppel.sammlung, String name = 'ZZ Bank', String? ordner}) =>
       loeschen(zugang, freigaben, kurs: 12, cmid: cmid, name: name, sicherungsOrdner: ordner ?? sicherungen.path);
 
-  Future<FreigabeAnfrage> aufFreigabe() async {
-    for (var i = 0; i < 400 && freigaben.aktuell == null; i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 25));
-    }
-    return freigaben.aktuell!;
-  }
+  Future<FreigabeAnfrage> aufFreigabe() => bisFreigabe(freigaben);
 
   List<File> dateien() =>
       sicherungen.existsSync() ? sicherungen.listSync(recursive: true).whereType<File>().toList() : <File>[];

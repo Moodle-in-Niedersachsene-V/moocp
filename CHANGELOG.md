@@ -9,9 +9,14 @@
 ### 🚀 Neu
 - Moodle-Instanzen: Moodle in einem Unterordner wird unterstützt, mit Benutzername und Passwort und mit der Anmeldung im Browser (außer wenn die Anmeldeseite dort sofort weiterleitet, etwa zu einem Anbieter).
 - Neu: Anmeldung über die Moodle-Seite im eigenen Browser für Konten, die es nur über einen Anbieter gibt (etwa IServ, Bildungscloud oder OpenID Connect): moocp schlägt sie vor, hält die Anmeldung auf Wunsch aufrecht, warnt vor dem Ablauf und bittet danach um die neue Anmeldung; „Abmelden“ beendet die Sitzung auch in Moodle.
+- Interaktive Elemente, Code in Texten, Fragen, Wikis, Wiederherstellen und Plugins: Code ohne Abschottung (etwa ein Element mit Vollbild oder Herunterladen) lässt sich nach Ihrer Zustimmung in einem roten Warnfenster für einen einzelnen Vorgang schreiben.
+- Wiki: Seiten mit Bildern und Dateien lassen sich schreiben; ersetzt eine Seite eine Datei, die andere Seiten einbinden, fragt moocp vorher. Rahmen (etwa Videos oder interaktive Elemente) entfernt Moodle in Wikiseiten, moocp weist sie ab; die Rückleseprobe meldet jetzt auch Bilder und Dateien, die Moodle weglässt.
+- Fenster: moocp öffnet sich in der Größe und an der Stelle, an der es zuletzt geschlossen wurde.
 - Fortschrittslisten: Fälligkeitsdaten werden mitgelesen und lassen sich beim Anlegen und Ändern setzen oder entfernen; ganze Blöcke lassen sich samt ihren eingerückten Einträgen in einem Schritt verschieben, ohne den Lernfortschritt zu verlieren.
 
 ### 🔒 Sicherheit und Datenschutz
+- Dateien im Quelltext: Ein Dateiname mit Pfad (etwa `..%2F..%2Fx`) lässt keine Datei von außerhalb des Ordners dateien/ mehr einlesen und hochladen; moocp bricht vorher ab. Beim Lesen aus Moodle und beim Reparieren aus einer Sicherung speichert moocp Dateien mit solchen Namen nicht mehr außerhalb des Arbeitsordners.
+- Plugins: Code ohne Abschottung, den ein Plugin über eine Zusatzadresse in ein Formular schreiben will, sendet moocp nur noch nach Ihrer Zustimmung.
 - Plugins: Schreibt ein Plugin über eine seiner Zusatzadressen in Moodle, fragt moocp auf den Stufen „mittel“ und „alle“ immer; ein Plugin kann die Frage nicht mehr auf „alle“ verschieben.
 - Interaktive Elemente: Ein neuer Rahmen, der dem Element zusätzliche Rechte gibt (etwa Vollbild, Zwischenablage oder Kamera), wird nicht mehr geschrieben; auch eine Sicherung mit einem solchen Rahmen stellt moocp nicht wieder her.
 - Anmeldung: Beim Wechsel auf die Anmeldung im Browser bleiben keine gespeicherten Anmeldedaten mehr zurück; lassen sie sich nicht löschen, sagt moocp das und wechselt nicht.
@@ -29,6 +34,7 @@
 - Anmeldung: Ein von Moodle abgelehntes gespeichertes Passwort geht nicht noch einmal hinaus, auch nicht beim Profilwechsel kurz nach dem Start, nach „Anmelden“ im Anschluss an „nicht erreichbar“ oder nach einer abgelehnten Neuanmeldung im Hintergrund; ein Profilwechsel während der Anmeldung beim Start sendet keine fremden Eingaben mehr an dieses Moodle.
 
 ### 🔧 Verbesserungen
+- Einstellungen: öffnen sich als ganze Seite mit den Kategorien links und ihrem Inhalt rechts; KI-Werkzeuge, Plugins und offene Sperren stehen direkt dort statt in eigenen Dialogen, eine Zahl zeigt, was auf Sie wartet, und „Über moocp“ ist eine der Kategorien.
 - Wiki, Bücher, Boards, Kanban-Boards, Gruppierungen, Fortschrittslisten und Tests: Scheitert einer von mehreren Schreibschritten, nennt die Antwort, was ausgeführt wurde und was jetzt in Moodle steht. Bei Fortschrittslisten stoppt der Auftrag bei der ersten Abweichung.
 - Sammeländerungen und Links setzen: Scheitert eine von mehreren Seiten, liest moocp trotzdem zurück und nennt je Seite den Stand (ausgeführt, gescheitert, unklar oder nicht versucht).
 - Fragenkategorien: Scheitert beim gleichzeitigen Verschieben und Umbenennen ein Schritt, nennt die Antwort je Schritt den Stand (ausgeführt, gescheitert, unklar oder nicht versucht); Abweichungen nach einem angenommenen Formular sperren die Kategorie nicht mehr, da der Stand aus der Rückleseprobe bekannt ist.
@@ -45,8 +51,13 @@
 - Sicherungen: Bricht die Sicherung eines ganzen Kurses ab, weil Moodle andere Aktivitäten zur Auswahl stellt als die Kursübersicht, nennt die Meldung die abweichenden Aktivitäten.
 
 ### 🐛 Fehlerbehebungen
+- Sicherungen und Plugins: Lässt sich eine heruntergeladene Datei nicht speichern (etwa weil der Ordner fehlt, die Platte voll ist oder Rechte fehlen), sagt moocp das, statt einen Abbruch der Verbindung zu Moodle zu melden.
+- Lernsituationen: Die SchuCu-Tabelle sieht auf jeder Moodle-Instanz gleich aus, auch ohne zusätzliches CSS für ihre Klassen.
 - Anmeldung: Lehnt Moodle das gespeicherte Passwort ab und lässt es sich nicht löschen (etwa bei gesperrtem Schlüsselbund), sendet die App es auch nach einem Neustart nicht wieder; die Zuordnung zur Instanzadresse wird zuerst entfernt. Lässt sich gar nichts entfernen, sagt das Fenster das, auch für Profile im Hintergrund.
 - Anmeldung: Fehlt das gespeicherte Passwort, sagt das Fenster das, statt „Adresse geändert oder Zuordnung unbekannt“; hat Moodle es in diesem Lauf abgelehnt, sagt das Fenster auch das.
+- Anmeldung: „Anmelden“ lässt sich erst klicken, wenn Moodle-Adresse, Benutzername und Passwort eingetragen sind; eine ungültige Adresse markiert moocp rot und erklärt sie direkt am Feld, auch eine gespeicherte und auch für die Anmeldung im Browser.
+- Anmeldung: Meldungen stehen oben in der Karte „Moodle-Anmeldung“, mit Farbe und Symbol nach Art, und bleiben auch in einem niedrigen Fenster sichtbar; sie lassen sich schließen. Leert moocp das Passwortfeld, weil die Adresse geändert wurde, sagt das Feld warum.
+- Profile: „Moodle-Profil hinzufügen“ und „Moodle-Profil bearbeiten“ nehmen nur noch eine Moodle-Adresse an, mit der sich anmelden lässt (mit https://, wie im Browser); eine ungültige markiert das Fenster rot, mit demselben Hinweis wie die Anmeldung, und „Hinzufügen“ bzw. „Übernehmen“ bleibt gesperrt.
 - Anmeldung: Lässt sich der Haken „Anmeldedaten speichern“ nicht speichern, zeigt er weiter den gespeicherten Stand, und das Fenster nennt den Grund; während einer Anmeldung lässt er sich nicht mehr umschalten.
 - Wiederherstellung: Bei Moodle unter einem Unterordner meldet die Textprüfung Bilder und Dateien der eigenen Instanz nicht mehr fälschlich als Abweichung von der Quelle.
 - Bildschirmfotos und Anmeldung im Browser: Unter Windows startet Microsoft Edge wieder, auch wenn Claude Code die App gestartet hat.

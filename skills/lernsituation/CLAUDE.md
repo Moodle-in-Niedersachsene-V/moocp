@@ -98,8 +98,7 @@ Fixture für `test/lernsituation_pruefung_test.dart` – wer das Beispiel
   Beschriftung, dazu die Absätze darunter –, nicht eine Feldliste.
 - **Das Design außerhalb von Moodle** steht hier und nicht im Paket, weil kein
   Ablauf des Skills ODT oder DOCX erzeugt; gedruckt wird aus Moodle. Gebraucht
-  wird es für die ODT-Ausgabe und für Instanzen ohne CSS für die Klassen
-  (beides in [Issue #32](https://github.com/topse/moocp/issues/32)). Nachgebaut wird dieselbe Tabelle, nicht ersetzt –
+  wird es für die ODT-Ausgabe ([Issue #32](https://github.com/Moodle-in-Niedersachsene-V/moocp/issues/32)). Nachgebaut wird dieselbe Tabelle, nicht ersetzt –
   drei Spalten, dieselben Zeilen und Beschriftungen wie in der Vorlagedatei;
   Umwandler von HTML nach DOCX oder ODT verlieren die Klassen und damit das
   Aussehen.
@@ -116,9 +115,4 @@ Fixture für `test/lernsituation_pruefung_test.dart` – wer das Beispiel
   Anforderungen an Lernsituationen" (Stand 09/2018), selbst gelesen und in
   `didaktik.md` übernommen – nicht die Zusammenfassung eines Abrufwerkzeugs,
   die war erfunden allgemein.
-- **Darstellung in Moodle:** Die Instanz bringt die Regeln der Vorlage als
-  Baustein des Editor-Plugins „Elements" mit (`tiny_elements_styles.css`), mit
-  den Werten aus `..\html_Vorlagen\style.css`. Einzige Abweichung: Die
-  Zellrahmen sind grau, weil eine Theme-Regel für Tabellen ohne Klasse `table`
-  spezifischer ist als `table.lernsituation td.lsdata`. Das trifft jede von
-  Hand eingefügte Vorlage genauso; an der Vorlage wird dafür nichts geändert.
+- **Darstellung in Moodle:** Die Vorlagen tragen ihr Aussehen selbst, als `style` an der Tabelle und an jeder Zelle, mit den Werten der Tabelle oben. Keine Instanz braucht CSS für die Klassen, und ein `style` an der Zelle geht jeder Regel des Themes oder eines Plugins vor. Die Klassen bleiben trotzdem stehen: `lernsituation_pruefen` erkennt das Gerüst an ihnen, und die App erkennt die Tabelle an `class="lernsituation"`. Die Farben stehen deckend, auf Weiß gemischt, wie die Tabelle oben sie nennt. Seiten nach älteren Vorlagen ohne `style` gelten weiter; ihr Aussehen hängt am CSS der Instanz.

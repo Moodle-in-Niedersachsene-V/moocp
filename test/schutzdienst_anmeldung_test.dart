@@ -5,6 +5,7 @@
 // Das gilt für alle drei Schritte der Anmeldung: Anmeldeseite, Formular und
 // die Bestätigung der Sitzung (testsession), bei der das Passwort schon
 // angenommen ist.
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -73,7 +74,7 @@ void main() {
       moodle.listen((req) async {
         await req.drain<void>();
         Future<void> umleiten(String ziel) async {
-          req.response.redirect(Uri.parse(ziel), status: HttpStatus.seeOther);
+          unawaited(req.response.redirect(Uri.parse(ziel), status: HttpStatus.seeOther));
           await req.response.close();
         }
 

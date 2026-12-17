@@ -12,6 +12,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moocp/codewarnung.dart' show Codewarnung;
+import 'package:moocp/moodle/codeausnahme.dart' show CodewarnungAusgang;
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/mcp/werkzeugquelle.dart';
 import 'package:moocp/plugin/datenschutz.dart' show DatenschutzAusgang, Datenschutzwarnung;
@@ -170,6 +172,12 @@ class PluginTestMoodle {
   /// Hält die Antwort auf `/mod/beispiel/bericht.php?…&warten=1` an, bis sie
   /// sich erfüllt.
   Completer<void>? haltenBericht;
+
+  /// For `/mod/beispiel/export.php?…&warten=koerper`: the headers (with the
+  /// size) and half the file go out at once, the rest only once this
+  /// completes. The client has
+  /// then opened its part file and waits in the middle of the delivery.
+  Completer<void>? haltenKoerper;
 
   Future<void> starten() async {
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -340,6 +348,19 @@ class PluginTestMoodle {
           return weiter('/login/index.php');
       }
       r.headers.set('content-disposition', 'attachment; filename="Erika_Mustermann.csv"');
+      if (q['warten'] == 'koerper') {
+        final bytes = List<int>.filled(exportGroesse, 0x61);
+        r
+          ..headers.contentType = ContentType('text', 'csv')
+          ..contentLength = bytes.length;
+        // Without body data a flush sends no headers; half the file goes
+        // out first.
+        r.add(bytes.sublist(0, exportGroesse ~/ 2));
+        await r.flush();
+        await haltenKoerper?.future;
+        r.add(bytes.sublist(exportGroesse ~/ 2));
+        return r.close();
+      }
       if (q['ohnegroesse'] == '1') {
         r.headers.contentType = ContentType('text', 'csv');
         r.add(List<int>.filled(exportGroesse, 0x61));
@@ -446,6 +467,13 @@ class _Kontext implements AufrufKontext {
 
   /// Die Adresse der App fragt nie die Lehrkraft; nur die laufenden Plugins
   /// tun es (test/plugin_start_test.dart, test/plugin_datenschutz_test.dart).
+  @override
+  Future<CodewarnungAusgang> codewarnung({
+    required Codewarnung warnung,
+    required Future<void> abbruch,
+    required String aufrufer,
+  }) async => CodewarnungAusgang.abgelehnt;
+
   @override
   Future<DatenschutzAusgang> datenschutzwarnung({
     required Datenschutzwarnung warnung,

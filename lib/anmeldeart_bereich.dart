@@ -156,3 +156,106 @@ class AnmeldeartBereich extends StatelessWidget {
     );
   }
 }
+
+/// What kind of message the login card shows, most serious first: when text
+/// is added to a message, the more serious kind of the two wins
+/// ([LoginMessage.append]).
+enum LoginMessageKind { error, warning, info, success, progress }
+
+/// A message of the login card: its text and its kind, which sets colour and
+/// symbol of the [LoginMessageBanner].
+class LoginMessage {
+  const LoginMessage(this.text, this.kind);
+  const LoginMessage.error(this.text) : kind = LoginMessageKind.error;
+  const LoginMessage.warning(this.text) : kind = LoginMessageKind.warning;
+  const LoginMessage.info(this.text) : kind = LoginMessageKind.info;
+  const LoginMessage.success(this.text) : kind = LoginMessageKind.success;
+  const LoginMessage.progress(this.text) : kind = LoginMessageKind.progress;
+
+  final String text;
+  final LoginMessageKind kind;
+
+  /// [message] with [more] added; [message] may be null.
+  static LoginMessage append(LoginMessage? message, String more, LoginMessageKind kind) {
+    if (message == null) return LoginMessage(more, kind);
+    return LoginMessage('${message.text} $more', kind.index < message.kind.index ? kind : message.kind);
+  }
+}
+
+/// The message at the top of the login card (#483): the same place for every
+/// source (a click, the start, a profile switch, the settings), visible
+/// without scrolling when the window opens, whatever stands further down.
+/// Symbol and text carry the kind, not the colour alone. Screen readers
+/// announce it as a live region; the focus stays where the teacher is. It
+/// never disappears by itself: only [onClose] ("×", for every kind except
+/// progress) or the next event replaces it.
+class LoginMessageBanner extends StatelessWidget {
+  const LoginMessageBanner({super.key, required this.message, this.onClose});
+
+  final LoginMessage message;
+  final VoidCallback? onClose;
+
+  /// Fixed amber and green with a contrast of at least 4.5:1 between text and
+  /// background (WCAG AA); Material 3 has no warning colour, and the tertiary
+  /// colour of the blue scheme does not read as one. The app has no dark
+  /// theme.
+  static const warningBackground = Color(0xFFFFF4D6);
+  static const warningForeground = Color(0xFF5C3B00);
+  static const successBackground = Color(0xFFE3F4E1);
+  static const successForeground = Color(0xFF1B5E20);
+
+  /// Background and foreground (text and symbol) of [kind].
+  static (Color, Color) colors(LoginMessageKind kind, ColorScheme scheme) => switch (kind) {
+        LoginMessageKind.error => (scheme.errorContainer, scheme.onErrorContainer),
+        LoginMessageKind.warning => (warningBackground, warningForeground),
+        LoginMessageKind.success => (successBackground, successForeground),
+        LoginMessageKind.info || LoginMessageKind.progress => (scheme.surfaceContainerHighest, scheme.onSurface),
+      };
+
+  static IconData icon(LoginMessageKind kind) => switch (kind) {
+        LoginMessageKind.error => Icons.error_outline,
+        LoginMessageKind.warning => Icons.warning_amber,
+        LoginMessageKind.success => Icons.check_circle_outline,
+        LoginMessageKind.info => Icons.info_outline,
+        // No spinning indicator: it would never settle while the browser is open.
+        LoginMessageKind.progress => Icons.hourglass_empty,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final (background, foreground) = colors(message.kind, Theme.of(context).colorScheme);
+    final close = onClose;
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: Container(
+        decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(8)),
+        padding: EdgeInsets.fromLTRB(12, 8, close == null || message.kind == LoginMessageKind.progress ? 12 : 0, 8),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Icon(icon(message.kind), size: 20, color: foreground),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(message.text, style: TextStyle(color: foreground)),
+              ),
+            ),
+            if (close != null && message.kind != LoginMessageKind.progress)
+              IconButton(
+                icon: const Icon(Icons.close, size: 18),
+                color: foreground,
+                tooltip: 'Meldung schließen',
+                visualDensity: VisualDensity.compact,
+                onPressed: close,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}

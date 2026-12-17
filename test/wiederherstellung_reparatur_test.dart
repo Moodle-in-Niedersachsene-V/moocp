@@ -36,7 +36,7 @@ final _txt = utf8.encode('Text-B');
 Uint8List _mbz(Map<String, List<int>> dateien) {
   final archiv = Archive();
   dateien.forEach((name, inhalt) => archiv.addFile(ArchiveFile.bytes(name, inhalt)));
-  return Uint8List.fromList(GZipEncoder().encodeBytes(TarEncoder().encodeBytes(archiv)));
+  return Uint8List.fromList(const GZipEncoder().encodeBytes(TarEncoder().encodeBytes(archiv)));
 }
 
 /// Eine Sicherung: Seite „Infoblatt" mit zwei Bildern, Datei „Handout" mit zwei Dateien
@@ -311,7 +311,7 @@ class _Moodle {
   }
 
   Future<void> _umleiten(HttpRequest r, String ziel) async {
-    r.response.redirect(Uri.parse(ziel), status: HttpStatus.seeOther);
+    unawaited(r.response.redirect(Uri.parse(ziel), status: HttpStatus.seeOther));
     await r.response.close();
   }
 
@@ -412,7 +412,7 @@ void main() {
 
   tearDown(() async {
     await dienst.stoppen();
-    client.schliessen();
+    await client.schliessen();
     await moodle.stoppen();
     for (final d in [arbeit, sicherung]) {
       if (d.existsSync()) d.deleteSync(recursive: true);
@@ -434,7 +434,7 @@ void main() {
           {int cmid = 2, String name = 'Infoblatt', int kurs = 12, String? vorgangId, Freigaben? mit}) async {
     if (mit != null) {
       await dienst.stoppen();
-      client.schliessen();
+      await client.schliessen();
       await starten(mit);
     }
     final r = await client.call('tools/call', {

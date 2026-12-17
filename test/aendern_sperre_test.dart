@@ -3,16 +3,21 @@
 // Sperre wird vor dem Schreiben geprüft, dass der Ordner derselbe ist und
 // Moodle noch den gelesenen Stand zeigt (E17). Moodle ist ein lokales
 // Test-Doppel auf 127.0.0.1, der Arbeitsordner ein Temp-Verzeichnis.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/freigabe.dart';
+import 'package:moocp/moodle/codeausnahme.dart';
 import 'package:moocp/moodle/formular_lesen.dart';
 import 'package:moocp/moodle/formular_schreiben.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
+
+import 'hilfen/freigabe_warten.dart';
+import 'hilfen/notbremse.dart';
 
 class _Doppel {
   late HttpServer _server;
@@ -143,7 +148,7 @@ class _Doppel {
   }
 
   Future<void> _umleiten(HttpRequest r, String ziel) async {
-    r.response.redirect(Uri.parse(ziel), status: HttpStatus.seeOther);
+    unawaited(r.response.redirect(Uri.parse(ziel), status: HttpStatus.seeOther));
     await r.response.close();
   }
 
@@ -192,12 +197,7 @@ void main() {
     return 'cm-101';
   }
 
-  Future<void> aufFreigabe() async {
-    for (var i = 0; i < 200 && freigaben.aktuell == null; i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 25));
-    }
-    expect(freigaben.aktuell, isNotNull, reason: 'Die Freigabe wurde nicht gefragt');
-  }
+  Future<void> aufFreigabe() => bisFreigabe(freigaben, was: 'The approval request of the write');
 
   test('Verbindungsabbruch nach POST meldet unklar und sperrt Wiederholung', () async {
     final ordner = await geaendertStarten();
@@ -443,9 +443,14 @@ void main() {
         ordner: ordner, arbeitsordner: arbeitsordner.path);
     await aufFreigabe();
 
-    // Ohne Sperre während der Freigabe kommt das Lesen sofort durch.
-    await formularLesen(zugang, Formularziel.aktivitaet(101), arbeitsordner.path)
-        .timeout(const Duration(seconds: 10));
+    // Ohne Sperre während der Freigabe kommt das Lesen durch. Die Freigabe
+    // bleibt offen (Frist 30 min); hinge das Lesen an der Sperre, hielte es
+    // die Notbremse an (#486).
+    await bisEreignis(
+      formularLesen(zugang, Formularziel.aktivitaet(101), arbeitsordner.path),
+      was: 'Reading the folder while the approval is open',
+      diagnose: () => 'open approval: ${freigaben.aktuell?.titel}',
+    );
 
     freigaben.entscheiden(true);
     final text = await ergebnis;
@@ -486,8 +491,11 @@ void main() {
         ordner: ordner, arbeitsordner: arbeitsordner.path);
     await aufFreigabe();
 
-    await formularLesen(zugang, Formularziel.aktivitaet(102), arbeitsordner.path)
-        .timeout(const Duration(seconds: 10));
+    await bisEreignis(
+      formularLesen(zugang, Formularziel.aktivitaet(102), arbeitsordner.path),
+      was: 'Reading a folder of the batch while the approval is open',
+      diagnose: () => 'open approval: ${freigaben.aktuell?.titel}',
+    );
 
     freigaben.entscheiden(false);
     await ergebnis;
@@ -533,5 +541,72 @@ void main() {
     expect(text, contains('seit dem Lesen geändert'));
     expect(doppel.speichern, isEmpty);
     expect(doppel.text, '<p>ZZ Text</p>');
+  });
+
+  group('Codewarnung bei aendern', () {
+    const grund = 'Das Element braucht Vollbild für den Schaltungseditor.';
+
+    Future<void> aufCodewarnung() =>
+        bisFreigabe(freigaben, was: 'The code warning', passt: (a) => a.codewarnung != null);
+
+    Future<String> mitCode() async {
+      final ordner = await geaendertStarten();
+      File(p.join(arbeitsordner.path, ordner, 'page.html')).writeAsStringSync('<p>ZZ Text</p><script>x()</script>');
+      return ordner;
+    }
+
+    Future<String> aendernMitAusnahme(String ordner) => Codeausnahme.mit(grund, 'aendern', freigaben,
+        (_) => aendern(zugang, freigaben, ordner: ordner, arbeitsordner: arbeitsordner.path));
+
+    test('der Ordner ändert sich, während die Codewarnung offen ist: nichts geschrieben', () async {
+      final ordner = await mitCode();
+      final ergebnis = aendernMitAusnahme(ordner);
+      await aufCodewarnung();
+      File(p.join(arbeitsordner.path, ordner, 'page.html'))
+          .writeAsStringSync('<p>ZZ Text</p><script>anders()</script>');
+      freigaben.entscheiden(true);
+      expect(await ergebnis, contains('Nicht gespeichert'));
+      expect(doppel.speichern, isEmpty);
+      expect(freigaben.aktuell?.codewarnung, isNull, reason: 'keine zweite Frage nach dem Abbruch');
+    });
+
+    test('die Codewarnung läuft nicht unter der Ordnersperre', () async {
+      final ordner = await mitCode();
+      final ziel = Formularziel.ausOrdner(p.join(arbeitsordner.path, ordner));
+      final ergebnis = aendernMitAusnahme(ordner);
+      await aufCodewarnung();
+      var gesperrt = true;
+      await bisEreignis(
+        ordnerSperre(ordnerSchluessel(ziel, arbeitsordner.path), () async => gesperrt = false),
+        was: 'Taking the folder lock while the code warning is open',
+        diagnose: () => 'open: ${freigaben.aktuell?.titel}',
+      );
+      expect(gesperrt, isFalse);
+      freigaben.entscheiden(false);
+      await expectLater(ergebnis, throwsA(isA<MoodleFehler>()));
+      expect(doppel.speichern, isEmpty);
+    });
+
+    test('ohne Änderung des Ordners: Codewarnung, dann die Freigabe, dann geschrieben', () async {
+      final ordner = await mitCode();
+      doppel.speichernAnwenden = true;
+      final ergebnis = aendernMitAusnahme(ordner);
+      await aufCodewarnung();
+      freigaben.entscheiden(true);
+      await aufFreigabe();
+      expect(freigaben.aktuell?.codewarnung, isNull);
+      freigaben.entscheiden(true);
+      expect(await ergebnis, contains('verified: true'));
+      expect(doppel.speichern, hasLength(1));
+    });
+
+    test('ohne Codeausnahme bricht es sofort ab, ohne Frage', () async {
+      final ordner = await mitCode();
+      await expectLater(
+        Codeausnahme.angeboten(() => aendern(zugang, freigaben, ordner: ordner, arbeitsordner: arbeitsordner.path)),
+        throwsA(isA<MoodleFehler>().having((e) => e.meldung, 'meldung', contains(codeAusnahmeHinweis))),
+      );
+      expect(freigaben.aktuell, isNull);
+    });
   });
 }

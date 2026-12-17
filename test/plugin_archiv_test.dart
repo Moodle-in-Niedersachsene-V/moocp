@@ -186,28 +186,26 @@ void main() {
       final zielOrdner = Directory(p.join(pluginsOrdner.path, 'beispiel'));
       expect(zielOrdner.existsSync(), isTrue);
 
-      // Ausführungsrecht erhalten (Linux/macOS)
-      if (!Platform.isWindows) {
-        final stat = const UnixDateiRechte().eintrag(p.join(zielOrdner.path, 'beispiel.sh'));
-        expect(stat, isNotNull);
-        expect(stat!.modus & 0x49, isNonZero, reason: 'Ausführungsbit muss erhalten bleiben');
+      // Ausführungsrecht erhalten
+      final stat = const UnixDateiRechte().eintrag(p.join(zielOrdner.path, 'beispiel.sh'));
+      expect(stat, isNotNull);
+      expect(stat!.modus & 0x49, isNonZero, reason: 'Ausführungsbit muss erhalten bleiben');
 
-        final datenStat = const UnixDateiRechte().eintrag(p.join(zielOrdner.path, 'daten', 'ziel.txt'));
-        expect(datenStat, isNotNull);
-        expect(datenStat!.modus & 0x49, 0, reason: 'normale Datei bleibt nicht ausführbar');
+      final datenStat = const UnixDateiRechte().eintrag(p.join(zielOrdner.path, 'daten', 'ziel.txt'));
+      expect(datenStat, isNotNull);
+      expect(datenStat!.modus & 0x49, 0, reason: 'normale Datei bleibt nicht ausführbar');
 
-        // Symlink bleibt echter relativer Symlink
-        final linkPfad = p.join(zielOrdner.path, 'verweis.txt');
-        expect(FileSystemEntity.typeSync(linkPfad, followLinks: false), FileSystemEntityType.link);
-        expect(Link(linkPfad).targetSync(), 'daten/ziel.txt');
-      }
+      // Symlink bleibt echter relativer Symlink
+      final linkPfad = p.join(zielOrdner.path, 'verweis.txt');
+      expect(FileSystemEntity.typeSync(linkPfad, followLinks: false), FileSystemEntityType.link);
+      expect(Link(linkPfad).targetSync(), 'daten/ziel.txt');
 
       // pluginsFinden lädt das installierte Plugin ohne Fehler
       final gefunden = await pluginsFinden(pluginsOrdner);
       expect(gefunden, hasLength(1));
       expect(gefunden.single.ladbar, isTrue);
       expect(gefunden.single.ordner, 'beispiel');
-    });
+    }, skip: Platform.isWindows ? 'Linux-Installation mit Datei-Symlink; den Windows-Weg prüfen die Junction-Tests' : false);
 
     test('falsches System oder falsche Architektur bricht ab, nichts bleibt liegen', () async {
       final zip = _zipSchreiben(downloadOrdner, 'beispiel_macos_arm64_2.0.0.zip', [

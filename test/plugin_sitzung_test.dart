@@ -7,6 +7,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moocp/codewarnung.dart' show Codewarnung;
+import 'package:moocp/moodle/codeausnahme.dart' show CodewarnungAusgang;
 import 'package:moocp/datenschutzwarnung.dart' show DatenschutzAusgang, Datenschutzwarnung, protokollPlatzhalterName;
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/mcp/mcp_dienst.dart';
@@ -26,6 +28,8 @@ import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 
 import 'hilfen/beispiel_plugin.dart';
+import 'hilfen/downloads.dart';
+import 'hilfen/echte_ein_ausgabe.dart' show bisWahr;
 import 'hilfen/plugin_adresse.dart';
 import 'plugin_moodle_test.dart';
 
@@ -88,6 +92,13 @@ class _TestKontext implements AufrufKontext {
     if (!ab.fragtBei(stufe)) return PluginFreigabeAusgang.ohneFrage;
     return PluginFreigabeAusgang.freigegeben;
   }
+
+  @override
+  Future<CodewarnungAusgang> codewarnung({
+    required Codewarnung warnung,
+    required Future<void> abbruch,
+    required String aufrufer,
+  }) async => CodewarnungAusgang.abgelehnt;
 
   @override
   Future<DatenschutzAusgang> datenschutzwarnung({
@@ -182,7 +193,7 @@ void main() {
     ];
 
     dialoge = PluginDialoge();
-    final (dl, _) = PluginDownloads.einrichten(basis: wurzel.path);
+    final (dl, _) = testDownloads(wurzel.path);
     downloads = dl;
     adresse = await AppAdresse.starten(
       protokoll,
@@ -424,10 +435,11 @@ void main() {
         {'titel': 'Hinweis', 'text': 'Läuft'},
         sitzung: token,
       );
-      for (var i = 0; i < 20 && dialoge.aktuell == null; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 20));
-      }
-      expect(dialoge.aktuell, isNotNull);
+      await bisWahr(
+        () => dialoge.aktuell != null,
+        was: 'The dialog of the session being open',
+        diagnose: () => 'waiting: ${dialoge.wartend}',
+      );
 
       await adresse.beenden();
       expect(dialoge.aktuell, isNull);
@@ -906,9 +918,11 @@ void main() {
         throwsA(isA<MoodleFehler>()),
       );
       // Auf Neustart mit neuem Schlüssel warten
-      for (var i = 0; i < 100 && (letzterSchluessel == schluessel1 || !laufende.laeuft(eintrag)); i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 50));
-      }
+      await bisWahr(
+        () => letzterSchluessel != schluessel1 && laufende.laeuft(eintrag),
+        was: 'The plugin restarting with a new key',
+        diagnose: () => 'new key: ${letzterSchluessel != schluessel1}; running: ${laufende.laeuft(eintrag)}',
+      );
       final schluessel2 = letzterSchluessel!;
       expect(schluessel2, isNot(schluessel1));
 

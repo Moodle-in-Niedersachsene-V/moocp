@@ -194,6 +194,22 @@ void _aktivitaet() {
     expect(_stand.sperren, isEmpty);
   });
 
+  test('Eingebundener Name mit ..%2F: Abbruch, bevor etwas gesendet wird', () async {
+    final args = await _seiteVorbereiten(text: '<p><img src="@@PLUGINFILE@@/..%2F..%2Fgeheim.json" alt="ZZ"></p>');
+    final antwort = await _stand.ohneFreigabe('aendern', args);
+    expect(antwort, contains('kein einfacher Dateiname'));
+    expect(antwort, isNot(contains('verified: true')));
+    expect(_doppel.schreibversuche, isEmpty);
+    expect(_stand.sperren, isEmpty);
+  });
+
+  test('Eingebundener Name mit ..%5C: Abbruch, bevor etwas gesendet wird', () async {
+    final args = await _seiteVorbereiten(text: '<p><img src="@@PLUGINFILE@@/..%5Cgeheim.json" alt="ZZ"></p>');
+    final antwort = await _stand.ohneFreigabe('aendern', args);
+    expect(antwort, contains('kein einfacher Dateiname'));
+    expect(_doppel.schreibversuche, isEmpty);
+  });
+
   test('Keine Änderung im Ordner: keine Freigabe, nichts geschrieben', () async {
     final gelesen = await _stand.ohneFreigabe('aktivitaet_lesen', {'cmid': _seiteCmid});
     final ordner = RegExp(r'Ordner: (.+?cm-\d+)').firstMatch(gelesen)![1]!;

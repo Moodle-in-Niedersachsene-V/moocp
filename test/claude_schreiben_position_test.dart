@@ -30,12 +30,12 @@ class KursDoppel {
       String antwort = '';
       if (r.uri.path == '/login/index.php') {
         if (r.method == 'POST' || q.containsKey('testsession')) {
-          r.response.redirect(
+          unawaited(r.response.redirect(
             Uri.parse(
               r.method == 'POST' ? '/login/index.php?testsession=1' : '/my/',
             ),
             status: 303,
-          );
+          ));
           await r.response.close();
           return;
         }
@@ -97,7 +97,7 @@ class KursDoppel {
             vorhanden = true;
             reihenfolge.add(20);
           }
-          r.response.redirect(Uri.parse('/course/view.php?id=12'), status: 303);
+          unawaited(r.response.redirect(Uri.parse('/course/view.php?id=12'), status: 303));
           await r.response.close();
           return;
         }

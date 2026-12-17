@@ -262,6 +262,10 @@
             "neu_speichern": {
               "description": "true = auch ohne Änderung einmal über das Formular speichern (etwa CodeRunner: prüft die Musterlösung nur dort)",
               "type": "boolean"
+            },
+            "code_ausnahme": {
+              "description": "Nur wenn die Lehrkraft es ausdrücklich will: Begründung (höchstens 500 Zeichen), warum hier eine Regel für Code und Elemente (E22) für genau diesen Vorgang nicht gelten soll, etwa „Element braucht Vollbild für den Schaltungseditor“. Dann fragt die App die Lehrkraft in einer roten Codewarnung, auf jeder Freigabestufe; ohne ihr Ja wird nichts geschrieben. Ohne Verstoß fragt die App nicht; eine leere oder zu lange Begründung lehnt sie trotzdem ab. Nie als Ausweg nach einer Fehlermeldung.",
+              "type": "string"
             }
           },
           "required": [
@@ -321,6 +325,10 @@
               "items": {
                 "type": "string"
               }
+            },
+            "code_ausnahme": {
+              "description": "Nur wenn die Lehrkraft es ausdrücklich will: Begründung (höchstens 500 Zeichen), warum hier eine Regel für Code und Elemente (E22) für genau diesen Vorgang nicht gelten soll, etwa „Element braucht Vollbild für den Schaltungseditor“. Dann fragt die App die Lehrkraft in einer roten Codewarnung, auf jeder Freigabestufe; ohne ihr Ja wird nichts geschrieben. Ohne Verstoß fragt die App nicht; eine leere oder zu lange Begründung lehnt sie trotzdem ab. Nie als Ausweg nach einer Fehlermeldung.",
+              "type": "string"
             }
           },
           "required": [
@@ -458,6 +466,10 @@
             "einrueckung": {
               "description": "Aktivität: Einrückung auf der Kursseite, 0 oder 1 (0 = nicht eingerückt; Moodle kennt im Themenformat nur eine Stufe); die App liest danach zurück und meldet verified nur bei Gleichheit",
               "type": "integer"
+            },
+            "code_ausnahme": {
+              "description": "Nur wenn die Lehrkraft es ausdrücklich will: Begründung (höchstens 500 Zeichen), warum hier eine Regel für Code und Elemente (E22) für genau diesen Vorgang nicht gelten soll, etwa „Element braucht Vollbild für den Schaltungseditor“. Dann fragt die App die Lehrkraft in einer roten Codewarnung, auf jeder Freigabestufe; ohne ihr Ja wird nichts geschrieben. Ohne Verstoß fragt die App nicht; eine leere oder zu lange Begründung lehnt sie trotzdem ab. Nie als Ausweg nach einer Fehlermeldung.",
+              "type": "string"
             }
           },
           "required": [
@@ -508,6 +520,10 @@
               "description": "Optional: Einstellungen nach Schlüssel wie in einstellungen.json. Ein Steuerelement: Wert als Text, so wie er angezeigt wird (\"Nein\", \"20\", \"ja\"). Datum: \"JJJJ-MM-TT SS:MM\" oder \"aus\". Mehrere Steuerelemente in einer Zeile: {Beschriftung: Wert}, etwa {\"submissionplugins\": {\"Texteingabe online\": \"ja\"}} oder {\"grade\": {\"Maximalpunkte\": \"20\"}}. Unbekanntes bricht ab, bevor etwas geschrieben wird, und nennt die Möglichkeiten.",
               "type": "object",
               "additionalProperties": true
+            },
+            "code_ausnahme": {
+              "description": "Nur wenn die Lehrkraft es ausdrücklich will: Begründung (höchstens 500 Zeichen), warum hier eine Regel für Code und Elemente (E22) für genau diesen Vorgang nicht gelten soll, etwa „Element braucht Vollbild für den Schaltungseditor“. Dann fragt die App die Lehrkraft in einer roten Codewarnung, auf jeder Freigabestufe; ohne ihr Ja wird nichts geschrieben. Ohne Verstoß fragt die App nicht; eine leere oder zu lange Begründung lehnt sie trotzdem ab. Nie als Ausweg nach einer Fehlermeldung.",
+              "type": "string"
             }
           },
           "required": [
@@ -869,6 +885,10 @@
             "sammlung": {
               "description": "Optional: cmid einer Zielsammlung auf dieser Zielinstanz für den Sachnummernvergleich (fragensammlungen hier aufrufen). Gleiche Nummern belegen keine eigene Quellherkunft; diese bleibt eine Prüflücke.",
               "type": "integer"
+            },
+            "code_ausnahme": {
+              "description": "Nur wenn die Lehrkraft es ausdrücklich will: Begründung (höchstens 500 Zeichen), warum hier eine Regel für Code und Elemente (E22) für genau diesen Vorgang nicht gelten soll, etwa „Element braucht Vollbild für den Schaltungseditor“. Dann fragt die App die Lehrkraft in einer roten Codewarnung, auf jeder Freigabestufe; ohne ihr Ja wird nichts geschrieben. Ohne Verstoß fragt die App nicht; eine leere oder zu lange Begründung lehnt sie trotzdem ab. Nie als Ausweg nach einer Fehlermeldung.",
+              "type": "string"
             }
           },
           "required": [
@@ -1149,6 +1169,10 @@
             "ziel_ordner": {
               "description": "Nur ohne datei: Unterordner im Sicherungsordner, wie bei sichern_auswahl.",
               "type": "string"
+            },
+            "code_ausnahme": {
+              "description": "Nur wenn die Lehrkraft es ausdrücklich will: Begründung (höchstens 500 Zeichen), warum hier eine Regel für Code und Elemente (E22) für genau diesen Vorgang nicht gelten soll, etwa „Element braucht Vollbild für den Schaltungseditor“. Dann fragt die App die Lehrkraft in einer roten Codewarnung, auf jeder Freigabestufe; ohne ihr Ja wird nichts geschrieben. Ohne Verstoß fragt die App nicht; eine leere oder zu lange Begründung lehnt sie trotzdem ab. Nie als Ausweg nach einer Fehlermeldung.",
+              "type": "string"
             }
           },
           "required": [
@@ -1216,6 +1240,10 @@
             },
             "ordner": {
               "description": "Optional: Ordner mit content_editor.html",
+              "type": "string"
+            },
+            "code_ausnahme": {
+              "description": "Nur wenn die Lehrkraft es ausdrücklich will: Begründung (höchstens 500 Zeichen), warum hier eine Regel für Code und Elemente (E22) für genau diesen Vorgang nicht gelten soll, etwa „Element braucht Vollbild für den Schaltungseditor“. Dann fragt die App die Lehrkraft in einer roten Codewarnung, auf jeder Freigabestufe; ohne ihr Ja wird nichts geschrieben. Ohne Verstoß fragt die App nicht; eine leere oder zu lange Begründung lehnt sie trotzdem ab. Nie als Ausweg nach einer Fehlermeldung.",
               "type": "string"
             }
           },
@@ -1500,6 +1528,10 @@
             "datei": {
               "description": "Pfad der XML-Datei im Arbeitsordner",
               "type": "string"
+            },
+            "code_ausnahme": {
+              "description": "Nur wenn die Lehrkraft es ausdrücklich will: Begründung (höchstens 500 Zeichen), warum hier eine Regel für Code und Elemente (E22) für genau diesen Vorgang nicht gelten soll, etwa „Element braucht Vollbild für den Schaltungseditor“. Dann fragt die App die Lehrkraft in einer roten Codewarnung, auf jeder Freigabestufe; ohne ihr Ja wird nichts geschrieben. Ohne Verstoß fragt die App nicht; eine leere oder zu lange Begründung lehnt sie trotzdem ab. Nie als Ausweg nach einer Fehlermeldung.",
+              "type": "string"
             }
           },
           "required": [
@@ -1540,6 +1572,10 @@
             "uebergehen": {
               "description": "Optional: die questionid der neueren Version, die der Aufruf ausdrücklich übergehen darf (so, wie die Abbruchmeldung sie nennt). Nur nach Rückfrage bei der Lehrkraft setzen.",
               "type": "integer"
+            },
+            "code_ausnahme": {
+              "description": "Nur wenn die Lehrkraft es ausdrücklich will: Begründung (höchstens 500 Zeichen), warum hier eine Regel für Code und Elemente (E22) für genau diesen Vorgang nicht gelten soll, etwa „Element braucht Vollbild für den Schaltungseditor“. Dann fragt die App die Lehrkraft in einer roten Codewarnung, auf jeder Freigabestufe; ohne ihr Ja wird nichts geschrieben. Ohne Verstoß fragt die App nicht; eine leere oder zu lange Begründung lehnt sie trotzdem ab. Nie als Ausweg nach einer Fehlermeldung.",
+              "type": "string"
             }
           },
           "required": [
@@ -1879,6 +1915,10 @@
             "loeschen": {
               "description": "true: die alte Frage danach endgültig löschen; false: sie bleibt in der Sammlung",
               "type": "boolean"
+            },
+            "code_ausnahme": {
+              "description": "Nur wenn die Lehrkraft es ausdrücklich will: Begründung (höchstens 500 Zeichen), warum hier eine Regel für Code und Elemente (E22) für genau diesen Vorgang nicht gelten soll, etwa „Element braucht Vollbild für den Schaltungseditor“. Dann fragt die App die Lehrkraft in einer roten Codewarnung, auf jeder Freigabestufe; ohne ihr Ja wird nichts geschrieben. Ohne Verstoß fragt die App nicht; eine leere oder zu lange Begründung lehnt sie trotzdem ab. Nie als Ausweg nach einer Fehlermeldung.",
+              "type": "string"
             }
           },
           "required": [
@@ -2394,7 +2434,7 @@
       },
       {
         "name": "wikiseite_schreiben",
-        "description": "Legt eine Wikiseite an oder ersetzt ihren Inhalt aus einer HTML-Datei im Arbeitsordner; Verweise auf andere Seiten als [[Titel]]. Ersetzen nur nach Freigabe (ersetzt auch, was andere schrieben); Anlegen in einem sichtbaren Wiki ebenfalls. Die erste Seite muss den Startseitentitel des Wikis tragen.",
+        "description": "Legt eine Wikiseite an oder ersetzt ihren Inhalt aus einer HTML-Datei im Arbeitsordner; Verweise auf andere Seiten als [[Titel]]. Ersetzen nur nach Freigabe (ersetzt auch, was andere schrieben); Anlegen in einem sichtbaren Wiki ebenfalls. Die erste Seite muss den Startseitentitel des Wikis tragen. Bilder und Dateien im Text (@@PLUGINFILE@@/name) liegen in dateien/ neben der HTML-Datei; alle Seiten des Wikis teilen eine Dateiablage, also eindeutige Namen wählen: Eine Datei, die schon eine Seite einbindet, bleibt, und eine mit anderem Inhalt ersetzt sie für jede Seite (Freigabe ab „mittel\"). Kein <iframe>: Moodle entfernt jeden Rahmen in einer Wikiseite, die App weist ihn ab.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -2408,6 +2448,10 @@
             },
             "datei": {
               "description": "HTML-Datei im Arbeitsordner",
+              "type": "string"
+            },
+            "code_ausnahme": {
+              "description": "Nur wenn die Lehrkraft es ausdrücklich will: Begründung (höchstens 500 Zeichen), warum hier eine Regel für Code und Elemente (E22) für genau diesen Vorgang nicht gelten soll, etwa „Element braucht Vollbild für den Schaltungseditor“. Dann fragt die App die Lehrkraft in einer roten Codewarnung, auf jeder Freigabestufe; ohne ihr Ja wird nichts geschrieben. Ohne Verstoß fragt die App nicht; eine leere oder zu lange Begründung lehnt sie trotzdem ab. Nie als Ausweg nach einer Fehlermeldung.",
               "type": "string"
             }
           },

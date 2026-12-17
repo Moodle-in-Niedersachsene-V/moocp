@@ -13,6 +13,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moocp/codewarnung.dart' show Codewarnung;
+import 'package:moocp/moodle/codeausnahme.dart' show CodewarnungAusgang;
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/mcp/werkzeugquelle.dart';
 import 'package:moocp/plugin/datenschutz.dart' show DatenschutzAusgang, Datenschutzpruefung, Datenschutzwarnung, protokollPlatzhalterPfad;
@@ -27,6 +29,8 @@ import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 
 import 'hilfen/basispfad.dart';
+import 'hilfen/downloads.dart';
+import 'hilfen/echte_ein_ausgabe.dart';
 import 'hilfen/plugin_adresse.dart';
 import 'plugin_moodle_test.dart';
 
@@ -80,6 +84,13 @@ class _Kontext implements AufrufKontext {
   /// Die Adresse der App fragt nie die Lehrkraft; nur die laufenden Plugins
   /// tun es (test/plugin_start_test.dart, test/plugin_datenschutz_test.dart).
   @override
+  Future<CodewarnungAusgang> codewarnung({
+    required Codewarnung warnung,
+    required Future<void> abbruch,
+    required String aufrufer,
+  }) async => CodewarnungAusgang.abgelehnt;
+
+  @override
   Future<DatenschutzAusgang> datenschutzwarnung({
     required Datenschutzwarnung warnung,
     required Future<void> abbruch,
@@ -114,7 +125,7 @@ void main() {
     await zugang.sesskey();
     protokoll.leeren();
     moodle.angefragt.clear();
-    (downloads, _) = PluginDownloads.einrichten(basis: p.join(wurzel.path, 'temp'));
+    (downloads, _) = testDownloads(p.join(wurzel.path, 'temp'));
     adresse = await AppAdresse.starten(Protokoll(), downloads: downloads);
     adresse.pluginAnmelden('beispiel', 'Beispiel', _schluessel, zusatzadressen: _zusatzadressen);
     adresse.pluginAnmelden('zweites', 'Zweites', _zweiterSchluessel, zusatzadressen: _zusatzadressen);
@@ -122,9 +133,11 @@ void main() {
 
   tearDown(() async {
     moodle.haltenBericht?.complete();
+    moodle.haltenKoerper?.complete();
     await adresse.beenden();
     await moodle.server.close(force: true);
-    wurzel.deleteSync(recursive: true);
+    // Names what still holds the folder if a test ended with a download open.
+    await ordnerLoeschen(wurzel);
   });
 
   List<String> zeilen() => [for (final e in protokoll.eintraege) '${e.art.name}: ${e.text}'];
@@ -178,12 +191,14 @@ void main() {
   group('Der Ordner', () {
     test('liegt außerhalb des Arbeitsordners und wird beim Einrichten (Start) geleert', () {
       final basis = (Directory(p.join(wurzel.path, 'start'))..createSync()).path;
-      // Unter Linux liegt der Ordner im privaten Grundordner (privater_ordner.dart).
-      final (erster, _) = PluginDownloads.einrichten(basis: basis);
+      // On Linux, testDownloads (umgebung: const {}) puts the folder in a private base folder of the test's own,
+      // <basis>/moocp-<uid>/moocp_plugin_downloads, not in the machine's $XDG_RUNTIME_DIR/moocp.
+      // The real location is covered by test/privater_ordner_test.dart.
+      final (erster, _) = testDownloads(basis);
       final alt = File(p.join(erster.wurzel, 'beispiel', 'A', '1.csv'))
         ..createSync(recursive: true)
         ..writeAsStringSync('vom letzten Lauf');
-      final (d, geblieben) = PluginDownloads.einrichten(basis: basis);
+      final (d, geblieben) = testDownloads(basis);
       expect(geblieben, 0);
       expect(alt.existsSync(), isFalse);
       expect(Directory(d.wurzel).existsSync(), isTrue);
@@ -383,6 +398,36 @@ void main() {
       expect(r.status, 503);
       expect(moodle.angefragt, isEmpty);
     });
+
+    test('a file that cannot be stored is a 500 that names neither Moodle nor the folder', () async {
+      final a = await imLauf();
+      moodle.haltenBericht = Completer<void>();
+      moodle.angefragt.clear();
+      protokoll.leeren();
+      final offen = laden(a.token, '/mod/beispiel/export.php?id=501&warten=1');
+      while (moodle.angefragt.isEmpty) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      // The app has created the folder of plugin and profile; it vanishes
+      // before Moodle answers, as when something else empties it.
+      final ordner = Directory(p.join(downloads.wurzel, 'beispiel', 'A'));
+      expect(ordner.existsSync(), isTrue);
+      ordner.deleteSync(recursive: true);
+      moodle.haltenBericht!.complete();
+      moodle.haltenBericht = null;
+      final r = await offen;
+
+      expect(r.status, 500, reason: r.roh);
+      expect(r.json.containsKey('datei'), isFalse);
+      expect(r.json['fehler'], startsWith('Die Datei ließ sich nicht speichern ('));
+      expect(r.json['fehler'], isNot(contains('Verbindung zu Moodle abgebrochen')));
+      ohnePfad(r.roh);
+      expect(zeilen(), [
+        'moodle: Plugin „Beispiel“, Zusatzadresse: GET /mod/beispiel/export.php?id=…&warten=… → 200',
+        matches(r'^fehler: GET /mod/beispiel/export\.php: Datei nicht gespeichert \(\w+Exception\)$'),
+      ]);
+      ohnePfad(zeilen().join('\n'));
+    });
   });
 
   group('Am Ende des Laufs ist die Datei weg', () {
@@ -413,21 +458,42 @@ void main() {
 
     test('endet der Lauf, während Moodle noch liefert: 409, keine Datei bleibt', () async {
       final a = await imLauf();
-      moodle.haltenBericht = Completer<void>();
-      moodle.angefragt.clear();
-      final offen = laden(a.token, '/mod/beispiel/export.php?id=501&warten=1');
-      while (moodle.angefragt.isEmpty) {
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-      }
+      // Moodle sends the headers and half the file, then holds the rest: the
+      // download has opened its part file and waits in the middle of the
+      // delivery. Both waits together stay below the test's own 30 s
+      // timeout, so that their diagnosis is printed.
+      final halten = moodle.haltenKoerper = Completer<void>();
+      final offen = laden(a.token, '/mod/beispiel/export.php?id=501&warten=koerper');
+      String inhalt() => '${_dateien(ordnerDerDownloads())}; log: ${zeilen()}';
+      await bisWahr(
+        () => _dateien(ordnerDerDownloads()).any((d) => d.endsWith('.teil')),
+        was: 'the download has opened its part file',
+        frist: const Duration(seconds: 12),
+        diagnose: inhalt,
+      );
       expect((await beenden(a.token)).status, 200);
       final r = await offen;
       expect(r.status, 409);
       expect(r.json.containsKey('datei'), isFalse);
-      moodle.haltenBericht!.complete();
-      moodle.haltenBericht = null;
-      // Was Moodle danach noch liefert, landet nicht im Ordner.
-      await Future<void>.delayed(const Duration(milliseconds: 200));
-      expect(_dateien(ordnerDerDownloads()), isEmpty);
+      // What Moodle still delivers afterwards does not end up in the folder:
+      // The download stops at the next chunk, closes its part file and
+      // removes it. Until then only the part file may be there, never the
+      // finished file. On Windows the run cannot delete the part file while
+      // it is open, so an empty folder means the download has let go of it.
+      // On macOS and Linux the run unlinks the open part file at once; there
+      // this wait only shows that no finished file appears.
+      halten.complete();
+      moodle.haltenKoerper = null;
+      await bisWahr(
+        () {
+          final dateien = _dateien(ordnerDerDownloads());
+          expect(dateien, everyElement(endsWith('.teil')), reason: 'the finished file must never appear');
+          return dateien.isEmpty;
+        },
+        was: 'the download has closed and removed its part file',
+        frist: const Duration(seconds: 12),
+        diagnose: inhalt,
+      );
     });
 
     test('der Lauf eines Profils löscht nur seine Dateien; zwei Profile teilen nie Dateien', () async {

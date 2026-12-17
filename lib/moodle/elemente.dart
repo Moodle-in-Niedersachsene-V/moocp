@@ -9,7 +9,10 @@
 //   - Ein Skript direkt im Text läuft in der Sitzung jedes Betrachters, auch
 //     der Lehrkraft, und könnte mit deren Rechten lesen und senden -- an der
 //     Sperrliste vorbei (A1). Deshalb weist die App neue Skripte im Text ab
-//     (skripteImTextPruefen); was schon in Moodle stand, bleibt (E17).
+//     (codeImTextBefunde); was schon in Moodle stand, bleibt (E17). Die
+//     Prüfungen liefern Befunde statt zu werfen; ob trotzdem geschrieben wird,
+//     entscheidet die Codeausnahme (codeausnahme.dart, E43), sonst bricht der
+//     Schreibweg mit [codeMeldung] ab.
 //   - Im Rahmen ohne allow-same-origin hat das Element keine Herkunft:
 //     Cookie, localStorage und die Moodle-Seite sperrt der Browser
 //     (SecurityError).
@@ -39,7 +42,7 @@
 //     (HTML, SVG, XML): Moodle liefert sie aus dem Dateibereich direkt aus,
 //     über einen Link, in einem neuen Tab oder als <embed>, und ihr Code
 //     liefe mit der Sitzung des Betrachters. Elemente schützt der Wächter;
-//     jede andere solche Datei darf keinen Code enthalten ([dateienPruefen]).
+//     jede andere solche Datei darf keinen Code enthalten ([dateienBefunde]).
 //   - Fehler im Element meldet der Kopf mit postMessage an die Seite; dort
 //     hört nur das Bildschirmfoto zu (bildschirmfoto.dart), in Moodle
 //     niemand.
@@ -52,8 +55,11 @@
 //   - Gedruckt ersetzt die Druckaufbereitung „Aufgabenblatt-Druck" den Rahmen
 //     durch „[Eingebetteter Inhalt – nur online verfügbar]".
 //
-// Nicht in Fragen und Wikis: In einer Frage gibt es STACK mit JSXGraph, und
-// beide Wege schreiben keine eingebundenen Dateien.
+// Nicht in Fragen und Wikis: In einer Frage gibt es STACK mit JSXGraph; ein
+// Element in einer Frage geht nur per Codeausnahme (Befund elementInFrage).
+// Im Wiki entfernt Moodle jeden Rahmen beim Anzeigen (gemessen: format_text
+// ohne SafeIframe), ein Element dort liefe also nie; wikiseite_schreiben weist
+// jeden <iframe> ab (wiki.dart, [wikiRahmenMeldung]), auch mit Codeausnahme.
 
 import 'dart:convert';
 import 'dart:io';
@@ -61,8 +67,10 @@ import 'dart:io';
 import 'package:html/parser.dart' as html_parser;
 import 'package:path/path.dart' as p;
 
+import '../codewarnung.dart';
 import 'auswertung.dart' show dateiname, kurz;
 import 'instanzadresse.dart';
+import 'lokale_datei.dart';
 import 'moodle_zugang.dart';
 import 'stack_skripte.dart';
 
@@ -249,7 +257,7 @@ List<Skriptstelle> skriptstellenGenau(String html) {
   return aus;
 }
 
-/// Eine Stelle als voller Text, damit [skripteImTextPruefen] alte von neuen
+/// Eine Stelle als voller Text, damit [codeImTextBefunde] alte von neuen
 /// unterscheiden kann.
 String skriptstelleText(Skriptstelle s) => switch (s.art) {
       SkriptArt.skript => '<script>${s.wert}</script>',
@@ -317,46 +325,156 @@ List<String> _dazu(List<String> neu, List<String> alt) {
   return aus;
 }
 
-/// Bricht ab, wenn ein Feld eine neue Stelle bekommt, an der Code läuft, oder
-/// einen neuen Rahmen ohne Abschottung -- bevor etwas an Moodle geht.
-/// [felder]: Feldname -> HTML; [alt]: der Stand beim Lesen (leer beim
-/// Anlegen). Was schon in Moodle stand, darf bleiben. [elementeErlaubt]:
-/// false in Fragen und Wikis.
-void skripteImTextPruefen(Map<String, String> felder,
-    {Map<String, String> alt = const {}, bool elementeErlaubt = true}) {
-  final fehler = <String>[];
-  for (final e in felder.entries) {
-    for (final s in _dazu(skriptstellen(e.value), skriptstellen(alt[e.key] ?? ''))) {
-      fehler.add('${e.key}.html: ${kurz(s, 80)}');
-    }
-    final rahmen = elementRahmen(e.value);
-    if (!elementeErlaubt) {
-      for (final r in rahmen) {
-        fehler.add('${e.key}.html: Element ${r.datei} -- hier nicht vorgesehen (nur in Textseite, Textfeld, Buchkapitel, '
-            'Abschnitt und Beschreibung einer Aktivität)');
+/// In welchem Feld geprüft wird: Fragen haben eigene Regeln.
+enum Feldart { kursinhalt, frage }
+
+const _frageRisiko = 'In einer Frage läuft er bei jedem Versuch und beim Bewerten und kann die Antworten des '
+    'Versuchs verändern.';
+
+/// Was ein Rahmen seiner Datei erlaubt, je Recht ein Satz in Sie-Form, aus den
+/// Attributen `sandbox`, `allow` und `allowfullscreen` von [markup]. Die
+/// Lehrkraft entscheidet in der Codewarnung danach; leer heißt: das Risiko der
+/// Regel.
+List<String> rahmenRisiken(String markup) {
+  final e = html_parser.parseFragment(markup).querySelector('iframe');
+  final aus = <String>[];
+  if (e != null) {
+    final sandbox = e.attributes['sandbox'];
+    if (sandbox == null) {
+      aus.add('Ohne sandbox ist das Element gar nicht abgeschottet: Es läuft mit der Moodle-Sitzung jedes Betrachters.');
+    } else {
+      final rechte = sandbox.trim().split(RegExp(r'\s+')).where((t) => t.isNotEmpty).map((t) => t.toLowerCase()).toSet();
+      for (final t in rechte) {
+        final satz = switch (t) {
+          'allow-scripts' => null,
+          'allow-same-origin' => 'allow-same-origin hebt zusammen mit allow-scripts die Abschottung ganz auf: Das '
+              'Element läuft mit der Moodle-Sitzung jedes Betrachters und kann mit deren Rechten lesen und senden.',
+          'allow-downloads' => 'allow-downloads: darf Dateien auf den Rechner der Betrachter herunterladen.',
+          'allow-popups' => 'allow-popups: darf neue Fenster öffnen.',
+          'allow-popups-to-escape-sandbox' => 'allow-popups-to-escape-sandbox: darf neue Fenster ohne Abschottung öffnen.',
+          'allow-forms' => 'allow-forms: darf Formulare absenden.',
+          'allow-modals' => 'allow-modals: darf Meldungsfenster öffnen.',
+          final x when x.startsWith('allow-top-navigation') =>
+            '$t: darf die Moodle-Seite verlassen und eine andere Adresse laden.',
+          _ => 'Recht „$t", das moocp nicht kennt.',
+        };
+        if (satz != null) aus.add(satz);
       }
-      continue;
+      if (!rechte.contains('allow-scripts')) aus.add('Ohne allow-scripts läuft im Element kein Code.');
     }
-    final offen = [for (final r in rahmen) if (!r.abgeschottet) r.markup];
-    final altOffen = [for (final r in elementRahmen(alt[e.key] ?? '')) if (!r.abgeschottet) r.markup];
-    for (final m in _dazu(offen, altOffen)) {
-      fehler.add('${e.key}.html: Rahmen nicht abgeschottet (nur sandbox="allow-scripts", ohne allow und '
-          'allowfullscreen): ${kurz(m, 80)}');
+    final merkmale = <String>{if (e.attributes.containsKey('allowfullscreen')) 'fullscreen'};
+    final unbekannt = <String>[];
+    for (final teil in (e.attributes['allow'] ?? '').split(';')) {
+      final t = teil.trim().split(RegExp(r'\s+')).first.toLowerCase();
+      if (t.isEmpty) continue;
+      if (const {'fullscreen', 'clipboard-write', 'clipboard-read', 'camera', 'microphone', 'geolocation'}.contains(t)) {
+        merkmale.add(t);
+      } else {
+        unbekannt.add(t);
+      }
+    }
+    for (final m in merkmale) {
+      final name = m == 'fullscreen' && e.attributes.containsKey('allowfullscreen') ? 'allowfullscreen' : m;
+      aus.add(switch (m) {
+        'fullscreen' => '$name: darf den ganzen Bildschirm einnehmen.',
+        'clipboard-write' => '$name: darf in die Zwischenablage schreiben.',
+        'clipboard-read' => '$name: darf die Zwischenablage lesen – auch was die Betrachter anderswo kopiert haben.',
+        'camera' => '$name: darf nach der Kamera fragen.',
+        'microphone' => '$name: darf nach dem Mikrofon fragen.',
+        _ => '$name: darf nach dem Standort fragen.',
+      });
+    }
+    for (final u in unbekannt) {
+      aus.add('Recht „$u" (allow), das moocp nicht kennt.');
     }
   }
-  if (fehler.isEmpty) return;
-  throw MoodleFehler('Abgebrochen, nichts geschrieben: Code ohne Abschottung.\n'
-      '${fehler.map((f) => '  - $f').join('\n')}\n'
+  return aus.isEmpty ? [CodeRegel.rahmen.risiko] : aus;
+}
+
+/// Was ein Feld an neuem Code mitbringt, als Befunde statt als Wurf: eine neue
+/// Stelle, an der Code läuft, einen neuen Rahmen ohne Abschottung, in Fragen
+/// ein Element. [felder]: Feldname -> HTML; [alt]: der Stand beim Lesen (leer
+/// beim Anlegen); was schon in Moodle stand, darf bleiben. [ort] nennt die
+/// Fundstelle zum Feldnamen. Rufen Schreibwege, bevor etwas an Moodle geht, und
+/// geben die Befunde an `codeSchranke` (codeausnahme.dart).
+List<CodeBefund> codeImTextBefunde(
+  Map<String, String> felder, {
+  Map<String, String> alt = const {},
+  Feldart feldart = Feldart.kursinhalt,
+  String Function(String schluessel)? ort,
+  String ordner = '',
+}) {
+  final befunde = <CodeBefund>[];
+  for (final e in felder.entries) {
+    final wo = ort == null ? '${e.key}.html' : ort(e.key);
+    final vorher = alt[e.key] ?? '';
+    for (final s in _dazu(skriptstellen(e.value), skriptstellen(vorher))) {
+      befunde.add(CodeBefund(CodeRegel.codeImText, '$wo: ${kurz(s, 80)}', ordner: ordner,
+          eigeneRisiken: feldart == Feldart.frage ? [CodeRegel.codeImText.risiko, _frageRisiko] : const []));
+    }
+    final rahmen = elementRahmen(e.value);
+    final altRahmen = elementRahmen(vorher);
+    if (feldart == Feldart.frage) {
+      final neu = _dazu([for (final r in rahmen) r.markup], [for (final r in altRahmen) r.markup]);
+      for (final r in rahmen) {
+        if (neu.remove(r.markup)) {
+          befunde.add(CodeBefund(CodeRegel.elementInFrage, '$wo: Element ${r.datei} -- in Fragen nicht vorgesehen',
+              ordner: ordner));
+        }
+      }
+    }
+    final offen = [for (final r in rahmen) if (!r.abgeschottet) r.markup];
+    final altOffen = [for (final r in altRahmen) if (!r.abgeschottet) r.markup];
+    for (final m in _dazu(offen, altOffen)) {
+      befunde.add(CodeBefund(
+        CodeRegel.rahmen,
+        '$wo: Rahmen nicht abgeschottet (nur sandbox="allow-scripts", ohne allow und allowfullscreen): ${kurz(m, 80)}',
+        eigeneRisiken: rahmenRisiken(m),
+        ordner: ordner,
+      ));
+    }
+  }
+  return befunde;
+}
+
+/// Die Meldung, mit der ein Schreibweg bei [befunde] abbricht, wenn keine
+/// Codeausnahme erteilt ist: je Gruppe von Regeln ein Kopf, die Zeilen der
+/// Befunde und ein Schluss, getrennt durch eine Leerzeile.
+String codeMeldung(List<CodeBefund> befunde) {
+  String gruppe(Set<CodeRegel> regeln, String kopf, String schluss) {
+    final z = [for (final b in befunde) if (regeln.contains(b.regel)) b.zeile];
+    if (z.isEmpty) return '';
+    return '$kopf\n${z.map((f) => '  - $f').join('\n')}\n$schluss';
+  }
+
+  return [
+    gruppe(
+      {CodeRegel.codeImText, CodeRegel.rahmen, CodeRegel.elementInFrage},
+      'Abgebrochen, nichts geschrieben: Code ohne Abschottung.',
       'Code im Text oder in einem offenen Rahmen liefe in der Sitzung jedes Betrachters, auch der Lehrkraft. '
-      'Interaktives gehört als Element in einen abgeschotteten Rahmen (Skill moodle: references/elemente.md). '
-      'Was schon in Moodle stand, darf bleiben.');
+          'Interaktives gehört als Element in einen abgeschotteten Rahmen (Skill moodle: references/elemente.md). '
+          'Was schon in Moodle stand, darf bleiben.',
+    ),
+    gruppe(
+      {CodeRegel.elementinhalt},
+      'Abgebrochen, nichts geschrieben: Elemente, die so nicht laufen würden.',
+      'Wie ein Element aussieht: Skill moodle, references/elemente.md.',
+    ),
+    gruppe(
+      {CodeRegel.dokumentdatei},
+      'Abgebrochen, nichts geschrieben: Code in einer Datei, die kein Element ist.',
+      'Moodle liefert solche Dateien direkt aus; über einen Link oder in einem neuen Tab geöffnet, liefe der Code '
+          'in der Sitzung des Betrachters. Interaktives gehört als Element in einen abgeschotteten Rahmen '
+          '(Skill moodle: references/elemente.md).',
+    ),
+  ].where((g) => g.isNotEmpty).join('\n\n');
 }
 
 /// Was im Text eines Editorfelds Code am Rahmen vorbei wäre, als Zahlen und
 /// Dateinamen: Stellen mit Code ([skriptstellen]), Rahmen ohne genau die
 /// Abschottung ([ElementRahmen.abgeschottet]) und die Dateien, die abgeschottete
 /// Rahmen einbinden. Für die Prüfung eines Archivs, das beim Wiederherstellen
-/// dieselben Regeln trifft wie [skripteImTextPruefen] beim Schreiben, aber nichts
+/// dieselben Regeln trifft wie [codeImTextBefunde] beim Schreiben, aber nichts
 /// aus dem Text in eine Meldung setzt (E11).
 ({int code, int offeneRahmen, List<String> elemente}) codeImText(String html) {
   final rahmen = elementRahmen(html);
@@ -376,43 +494,48 @@ bool _gleich(List<int> a, List<int> b) {
 }
 
 /// Bereitet die Elementdateien vor, die [felder] einbinden: prüft jede, die
-/// neu ist oder sich gegen [stand] geändert hat, und setzt [kopf] ein. Die
-/// Datei im Arbeitsordner wird dabei umgeschrieben, damit Hochladen, Freigabe
-/// und Rückleseprobe dieselben Bytes sehen. Unverändertes bleibt, wie es in
-/// Moodle steht. Bricht ab, bevor etwas an Moodle geht.
-void elementeVorbereiten(String quelle, Map<String, String> felder, String kopf, {String? stand}) {
+/// neu ist oder sich gegen [stand] geändert hat, und setzt [kopf] ein -- auch
+/// dann, wenn die Prüfung etwas findet: Läuft das Element per Codeausnahme
+/// doch, muss der Wächter davor stehen. Die Datei im Arbeitsordner wird dabei
+/// umgeschrieben, damit Hochladen, Freigabe und Rückleseprobe dieselben Bytes
+/// sehen. Unverändertes bleibt, wie es in Moodle steht. Was die Regeln für
+/// Elemente verletzt, kommt als Befunde zurück (`elementinhalt`); hart bricht
+/// es nur ab, wenn eine Datei kein UTF-8 ist oder keinen Kopf aufnehmen kann.
+/// Bevor etwas an Moodle geht. Die Zeilen nennen den Ordner von [quelle] vor
+/// dem Dateinamen, damit die Lehrkraft bei mehreren Ordnern sieht, wo es steht.
+List<CodeBefund> elementeVorbereiten(String quelle, Map<String, String> felder, String kopf, {String? stand}) {
+  final ordner = p.basename(quelle);
   final fehler = <String>[];
+  final befunde = <CodeBefund>[];
   final namen = {for (final h in felder.values) for (final r in elementRahmen(h)) r.datei};
   for (final n in namen) {
-    final f = File(p.join(quelle, 'dateien', n));
+    final f = File(lokaleDatei(p.join(quelle, 'dateien'), n));
     if (!f.existsSync()) continue; // meldet der Aufrufer als fehlend
     final bytes = f.readAsBytesSync();
     if (stand != null) {
-      final s = File(p.join(stand, 'dateien', n));
+      final s = File(lokaleDatei(p.join(stand, 'dateien'), n));
       if (s.existsSync() && _gleich(bytes, s.readAsBytesSync())) continue;
     }
     final String text;
     try {
       text = utf8.decode(bytes);
     } on FormatException {
-      fehler.add('$n: kein Text in UTF-8');
+      fehler.add('$ordner/$n: kein Text in UTF-8');
       continue;
     }
-    final probleme = elementFehler(text);
-    if (probleme.isNotEmpty) {
-      fehler.addAll(probleme.map((x) => '$n: $x'));
-      continue;
+    for (final x in elementFehler(text)) {
+      befunde.add(CodeBefund(CodeRegel.elementinhalt, '$ordner/$n: $x', ordner: ordner));
     }
     try {
       final neu = mitKopf(text, kopf);
       if (neu != text) f.writeAsStringSync(neu, encoding: utf8);
     } on MoodleFehler catch (x) {
-      fehler.add('$n: ${x.meldung}');
+      fehler.add('$ordner/$n: ${x.meldung}');
     }
   }
-  if (fehler.isEmpty) return;
+  if (fehler.isEmpty) return befunde;
   throw MoodleFehler('Abgebrochen, nichts geschrieben: Elemente, die so nicht laufen würden.\n'
-      '${fehler.map((f) => '  - $f').join('\n')}\n'
+      '${[...fehler, for (final b in befunde) b.zeile].map((f) => '  - $f').join('\n')}\n'
       'Wie ein Element aussieht: Skill moodle, references/elemente.md.');
 }
 
@@ -443,19 +566,52 @@ List<String> codeInDatei(String name, List<int> bytes) => [
       for (final s in stellenInDatei(name, bytes)) skriptstelleText(s),
     ];
 
-/// Bricht ab, wenn eine Datei, die hochgeladen werden soll, Code enthält --
-/// bevor etwas an Moodle geht. [dateien]: Pfad für die Meldung (dateien/…,
-/// bereiche/…) -> Inhalt; ohne die Elemente, die [elementeVorbereiten] schon
-/// geprüft und mit dem Kopf versehen hat.
-void dateienPruefen(Map<String, List<int>> dateien) {
-  final fehler = [
-    for (final e in dateien.entries)
-      for (final s in codeInDatei(e.key, e.value)) '${e.key}: ${kurz(s, 80)}'
-  ];
-  if (fehler.isEmpty) return;
-  throw MoodleFehler('Abgebrochen, nichts geschrieben: Code in einer Datei, die kein Element ist.\n'
-      '${fehler.map((f) => '  - $f').join('\n')}\n'
-      'Moodle liefert solche Dateien direkt aus; über einen Link oder in einem neuen Tab geöffnet, liefe der Code '
-      'in der Sitzung des Betrachters. Interaktives gehört als Element in einen abgeschotteten Rahmen '
-      '(Skill moodle: references/elemente.md).');
+/// Befunde für Dateien, die hochgeladen werden sollen und Code enthalten.
+/// [dateien]: Pfad für die Meldung (Ordner/dateien/…, Ordner/bereiche/…) -> Inhalt; ohne die
+/// Elemente, die [elementeVorbereiten] schon geprüft und mit dem Kopf versehen
+/// hat.
+List<CodeBefund> dateienBefunde(Map<String, List<int>> dateien, {String ordner = ''}) => [
+      for (final e in dateien.entries)
+        for (final s in codeInDatei(e.key, e.value))
+          CodeBefund(CodeRegel.dokumentdatei, '${e.key}: ${kurz(s, 80)}', ordner: ordner)
+    ];
+
+/// Befunde für Elementdateien, die neu oder geändert sind ([zuPruefen]: Namen)
+/// und hinter einem Rahmen liegen, der sie nicht abschottet -- oder in einer
+/// Frage hinter jedem Rahmen. [codeImTextBefunde] meldet nur Rahmen, die gegen
+/// [alt] neu sind; stand der Rahmen schon in Moodle (etwa per früherer
+/// Codeausnahme), liefe eine geänderte Datei dahinter sonst ungeprüft. Ein
+/// Rahmen, den [codeImTextBefunde] schon meldet, wird hier nicht doppelt
+/// gemeldet. [felder]/[alt]: Feldname -> HTML, wie dort.
+List<CodeBefund> elementDateiRahmenBefunde(
+  Map<String, String> felder,
+  Set<String> zuPruefen, {
+  Map<String, String> alt = const {},
+  bool frage = false,
+  required String ordner,
+}) {
+  final befunde = <CodeBefund>[];
+  final gemeldet = <String>{};
+  for (final e in felder.entries) {
+    final rahmen = elementRahmen(e.value);
+    final altRahmen = elementRahmen(alt[e.key] ?? '');
+    // Neu gegen den Stand: schon von [codeImTextBefunde] gemeldet.
+    final neu = _dazu([for (final r in rahmen) r.markup], [for (final r in altRahmen) r.markup]);
+    for (final r in rahmen) {
+      final istNeu = neu.remove(r.markup);
+      if (!zuPruefen.contains(r.datei)) continue;
+      final offen = !r.abgeschottet;
+      if (!frage && !offen) continue;
+      if (istNeu) continue; // der neue Rahmen steht schon in den Befunden des Texts
+      if (!gemeldet.add(r.datei)) continue;
+      befunde.add(frage
+          ? CodeBefund(CodeRegel.elementInFrage,
+              '$ordner/dateien/${r.datei}: Element in einer Frage, Datei neu oder geändert -- in Fragen nicht vorgesehen',
+              ordner: ordner)
+          : CodeBefund(CodeRegel.rahmen,
+              '$ordner/dateien/${r.datei}: Datei hinter einem nicht abgeschotteten Rahmen neu oder geändert',
+              eigeneRisiken: rahmenRisiken(r.markup), ordner: ordner));
+    }
+  }
+  return befunde;
 }

@@ -22,6 +22,8 @@ import 'package:path/path.dart' as p;
 import '../einstellungen.dart';
 import '../einstellungen_ort.dart';
 import '../freigabe.dart';
+import '../codewarnung.dart' show Codewarnung;
+import '../moodle/codeausnahme.dart' show CodewarnungAusgang, codewarnungFragen;
 import '../datenschutzwarnung.dart' show DatenschutzAusgang, Datenschutzwarnung, Fund, HerkunftArt, protokollPlatzhalterName, protokollPlatzhalterPfad;
 import '../profil.dart';
 import 'kanal.dart';
@@ -60,6 +62,7 @@ class McpDienst implements AufrufKontext {
     this.sicherungsordner,
     this.uebertragungsprotokollPfad,
     this.antwortfrist = const Duration(minutes: 1),
+    this.antwortTimer = Timer.new,
     this.werkzeugquellen = const [],
     this.schucuVorlagen,
     this.notizenOrdner,
@@ -99,6 +102,10 @@ class McpDienst implements AufrufKontext {
   /// Speicherort und Antwortfrist des Servers; Hintergrundvorgänge laufen danach weiter.
   final String? sicherungsordner;
   final Duration antwortfrist;
+
+  /// Stellt die [antwortfrist] (Vorgabe: die Uhr des Rechners); ein Test lässt
+  /// sie damit selbst ablaufen (WerkzeugBereich.antwortTimer, #502).
+  final Timer Function(Duration dauer, void Function() ausloesen) antwortTimer;
 
   /// Abweichender Protokollpfad für isolierte MCP-Vertragstests.
   final String? uebertragungsprotokollPfad;
@@ -300,6 +307,7 @@ class McpDienst implements AufrufKontext {
     } finally {
       await server.close();
       await hin.close();
+      await zurueck.close();
     }
   }
 
@@ -372,6 +380,7 @@ class McpDienst implements AufrufKontext {
     protokoll: protokoll,
     arbeitsordner: arbeitsordner,
     antwortfrist: antwortfrist,
+    antwortTimer: antwortTimer,
     profil: () => profil,
     fragenSicherungsOrdner: () => _fragenSicherungen,
   );
@@ -515,6 +524,15 @@ class McpDienst implements AufrufKontext {
     required Future<void> abbruch,
     required String aufrufer,
   }) => _datenschutzwarnung(warnung, abbruch, aufrufer);
+
+  @override
+  Future<CodewarnungAusgang> codewarnung({
+    required Codewarnung warnung,
+    required Future<void> abbruch,
+    required String aufrufer,
+  }) => Freigaben.ohneTestfreigabe(
+    () => Freigaben.mitAbbruch(abbruch, () => codewarnungFragen(freigaben, warnung), aufrufer: aufrufer),
+  );
 
   /// Die Datenschutzwarnung (E36) durch die Freigaben dieses Profils: auf
   /// jeder Stufe (`ab: keine`), im Testbetrieb ohne automatische Freigabe.
@@ -739,6 +757,13 @@ class _KontextImAufruf implements AufrufKontext {
     required Future<void> abbruch,
     required String aufrufer,
   }) => _dienst._datenschutzwarnung(warnung, abbruch, aufrufer);
+
+  @override
+  Future<CodewarnungAusgang> codewarnung({
+    required Codewarnung warnung,
+    required Future<void> abbruch,
+    required String aufrufer,
+  }) => _dienst.codewarnung(warnung: warnung, abbruch: abbruch, aufrufer: aufrufer);
 
   @override
   String? get testDialogantworten => _dienst.testDialogantworten;

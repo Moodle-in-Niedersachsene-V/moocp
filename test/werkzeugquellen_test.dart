@@ -15,6 +15,7 @@ import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/profil.dart';
 import 'package:moocp/protokoll.dart';
 
+import 'hilfen/notbremse.dart';
 import 'mcp_client.dart';
 
 /// Die eingebauten Werkzeuge in der Reihenfolge der Werkzeugliste. Ein neues
@@ -148,7 +149,7 @@ void main() {
 
   tearDown(() async {
     for (final c in clients) {
-      c.schliessen();
+      await c.schliessen();
     }
     clients.clear();
     for (final d in dienste) {
@@ -471,8 +472,13 @@ void main() {
       final aufruf = quelle.aufrufe.single;
       await client.notification('notifications/cancelled', {'requestId': client.id, 'reason': 'Testabbruch'});
 
-      await aufruf.abbruch.timeout(const Duration(seconds: 10));
-      client.schliessen();
+      await bisEreignis(
+        aufruf.abbruch,
+        was: 'The abort reaching the tool source',
+        frueherAusgang: verworfen.then((_) => 'the call ended without the abort'),
+        diagnose: () => protokoll.eintraege.map((e) => e.text).join('\n'),
+      );
+      await client.schliessen();
       await verworfen;
     });
 
@@ -522,14 +528,18 @@ void main() {
         'requestId': client.id,
         'reason': 'Testabbruch',
       });
-      await beendet.future.timeout(const Duration(seconds: 10));
+      await bisEreignis(
+        beendet.future,
+        was: 'The log entry for the cancelled call',
+        diagnose: () => 'open approval: ${freigaben.aktuell?.titel}\nLog:\n${protokoll.eintraege.map((e) => e.text).join('\n')}',
+      );
       protokoll.removeListener(geaendert);
 
       final texte = [for (final e in protokoll.eintraege) e.text];
       expect(texte, contains('Die KI wartet nicht mehr -- nicht gespeichert'));
       expect(texte, contains('probe_frage: abgelehnt'));
       expect(freigaben.aktuell, isNull);
-      client.schliessen();
+      await client.schliessen();
       await verworfen;
     });
   });

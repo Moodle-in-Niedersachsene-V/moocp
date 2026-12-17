@@ -12,6 +12,7 @@ import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 
+import 'hilfen/freigabe_warten.dart';
 import 'hilfen/fragenbank_doppel.dart';
 
 void main() {
@@ -112,10 +113,7 @@ void main() {
     final b = moodle.legeAn('shortanswer', 'ZZ Zwei', 'zz-2');
     freigaben = Freigaben(Protokoll());
     final f = los(datei([(a.neueste, 'B'), (b.neueste, 'C')]));
-    for (var i = 0; i < 200 && freigaben.aktuell == null; i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 25));
-    }
-    final anfrage = freigaben.aktuell!;
+    final anfrage = await bisFreigabe(freigaben, vorgang: f);
     expect(anfrage.vergleich, isNotEmpty);
     expect(anfrage.punkte.join(' '), allOf(contains('zz-1'), contains('zz-2')));
     freigaben.entscheiden(true);
@@ -130,9 +128,7 @@ void main() {
     final a = moodle.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
     freigaben = Freigaben(Protokoll());
     final f = los(datei([(a.neueste, 'B')]));
-    for (var i = 0; i < 200 && freigaben.aktuell == null; i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 25));
-    }
+    await bisFreigabe(freigaben, vorgang: f);
     freigaben.entscheiden(false);
     expect(await f, 'Nicht ausgeführt: in der App abgelehnt oder nicht rechtzeitig freigegeben.');
     expect(schreibanfragen(), 0);

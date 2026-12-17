@@ -22,6 +22,7 @@ import 'plugin/entscheidung.dart';
 import 'plattform/datei_rechte.dart';
 import 'profil.dart';
 import 'update/update_kanal.dart';
+import 'window_placement.dart';
 
 class Einstellungen {
   static const _bekannt = {
@@ -31,7 +32,7 @@ class Einstellungen {
     'wahlSkills', 'werkzeugeAbgewaehlt', 'updatePruefen', 'updateZuletzt',
     'updateEtags', 'updateSeiten', 'updateKanal', 'nightlyHinweisGesehen', 'updateErwartet',
     'plugins', 'pluginUpdates', 'pluginHerkuenfte', 'pluginSkillOrdner',
-    'fremdeSkillOrdner', 'skillFehlerGesehen', 'schnittstelleGesehen',
+    'fremdeSkillOrdner', 'skillFehlerGesehen', 'schnittstelleGesehen', 'fensterlage',
   };
   static const _pluginFelder = {'version', 'pruefsumme', 'zugestimmt', 'profile', 'werkzeuge', 'verknuepfungen', 'rechte'};
   static const _updateFelder = {'aus', 'zuletzt'};
@@ -76,6 +77,7 @@ class Einstellungen {
     Set<String> fremdeSkillOrdner = const {},
     Set<String> skillFehlerGesehen = const {},
     Set<String> schnittstelleGesehen = const {},
+    this.windowPlacement,
   })  : _updateKanalWert = updateKanal.name,
         updateEtags = Map.of(updateEtags ?? const {}),
         updateSeiten = Map.of(updateSeiten ?? const {}),
@@ -232,6 +234,12 @@ class Einstellungen {
   /// (plugin/skills.dart, PluginSkills.fehlerStand). Ein Stand, der hier
   /// fehlt, öffnet den Dialog beim Start; ein gesehener nicht noch einmal.
   Set<String> skillFehlerGesehen;
+
+  /// Where the app window was last, once for the whole app and not per
+  /// profile: there is one window (E32). Null until the window has been
+  /// moved, resized or maximized once (plattform/window_placement_keeper.dart).
+  /// Stored under `fensterlage`; older versions keep it as an unknown field.
+  WindowPlacement? windowPlacement;
 
   static File get _datei => einstellungenDatei;
 
@@ -393,6 +401,7 @@ class Einstellungen {
       fremdeSkillOrdner: (j['fremdeSkillOrdner'] as List?)?.whereType<String>().toSet() ?? const {},
       skillFehlerGesehen: (j['skillFehlerGesehen'] as List?)?.whereType<String>().toSet() ?? const {},
       schnittstelleGesehen: (j['schnittstelleGesehen'] as List?)?.whereType<String>().toSet() ?? const {},
+      windowPlacement: WindowPlacement.fromJson(j['fensterlage']),
     );
     if (!schluesselErneuern(j)) {
       ergebnis._platzhalter['' ] = j['schluessel'] as String;
@@ -443,6 +452,7 @@ class Einstellungen {
         if (fremdeSkillOrdner.isNotEmpty) 'fremdeSkillOrdner': (fremdeSkillOrdner.toList()..sort()),
         if (skillFehlerGesehen.isNotEmpty) 'skillFehlerGesehen': (skillFehlerGesehen.toList()..sort()),
         if (schnittstelleGesehen.isNotEmpty) 'schnittstelleGesehen': (schnittstelleGesehen.toList()..sort()),
+        if (windowPlacement != null) 'fensterlage': windowPlacement?.toJson(),
       };
 
   /// Speichert die ausdrückliche Kanalwahl samt Hinweis und neuer Suchfrist.
@@ -470,9 +480,37 @@ class Einstellungen {
   /// Wie [speichern], in eine andere Datei (für die Tests und [laden]).
   Future<void> speichernNach(File ziel) => _speichern(ziel);
 
-  Future<void> _speichern(File ziel) async {
-    await ziel.parent.create(recursive: true);
-    await ziel.writeAsString(const JsonEncoder.withIndent('  ').convert(zuJson()));
-    dateiRechteSetzen(ziel);
+  /// The ending of the temporary file a save writes first ([_speichern]); a
+  /// leftover from a crash is never read, and the next save overwrites it.
+  static const _tempEndung = '.tmp';
+
+  /// The save running last; the next one waits for it.
+  Future<void> _lastSave = Future<void>.value();
+
+  /// Writes one save after the other, never two at once. The content goes to
+  /// a temporary file next to [ziel] first and replaces it by a rename, so a
+  /// crash or power cut during the write leaves the old file whole instead of
+  /// broken JSON (which [laden] would replace by the defaults, losing the
+  /// profiles, plugin consents and approval level). The window place
+  /// (windowPlacement) is saved after every move, alongside every other save.
+  Future<void> _speichern(File ziel) {
+    final save = _lastSave.catchError((Object _) {}).then((_) async {
+      await ziel.parent.create(recursive: true);
+      final temp = File('${ziel.path}$_tempEndung');
+      try {
+        await temp.writeAsString(const JsonEncoder.withIndent('  ').convert(zuJson()), flush: true);
+        dateiRechteSetzen(temp);
+        await temp.rename(ziel.path);
+      } catch (_) {
+        try {
+          if (await temp.exists()) await temp.delete();
+        } catch (_) {
+          // The first error is the one to report; a leftover is replaced by the next save.
+        }
+        rethrow;
+      }
+    });
+    _lastSave = save;
+    return save;
   }
 }

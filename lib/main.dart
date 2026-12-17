@@ -50,6 +50,7 @@ import 'mcp/werkzeugquelle.dart';
 import 'plattform/kindprozess.dart';
 import 'plattform/plattform.dart' show benutzerordner;
 import 'plattform/privater_ordner.dart' show PrivaterOrdnerFehler;
+import 'plattform/window_placement_keeper.dart';
 import 'plattform/zwischenablage.dart';
 import 'plugin/dialoge.dart';
 import 'plugin/downloads.dart';
@@ -792,6 +793,10 @@ class _HauptseiteState extends State<Hauptseite> {
   /// Die Anmeldung von _fensterEreignis am Fenster, zum Abmelden.
   ListenerId? _fensterAbo;
 
+  /// Restores the window to its last place and remembers each change; set
+  /// once the window is known (_fensterAnmelden).
+  WindowPlacementKeeper? _placementKeeper;
+
   /// Das zuletzt begonnene Speichern der Anmeldedaten; _beenden wartet
   /// darauf, bevor das Fenster schließt.
   Future<void>? _anmeldedatenSpeichern;
@@ -855,10 +860,40 @@ class _HauptseiteState extends State<Hauptseite> {
   void _fensterAnmelden() {
     if (_fensterAbo != null) return;
     try {
-      _fensterAbo = _appFenster()?.addListener(_fensterEreignis);
+      final fenster = _appFenster();
+      _fensterAbo = fenster?.addListener(_fensterEreignis);
+      if (fenster != null) _placementStart(fenster);
     } catch (_) {
       // Ohne Fensterzugriff bleibt das Schließen, wie das Fenster es vorgibt.
     }
+  }
+
+  /// Gives the window its last place and starts remembering it, the first
+  /// time the window is known. That is at start unless the app was not in
+  /// front then (_appFenster); the window then moves when it first comes
+  /// forward.
+  void _placementStart(Window fenster) {
+    if (_placementKeeper != null) return;
+    final keeper = WindowPlacementKeeper(
+      fenster,
+      saved: widget.einstellungen.windowPlacement,
+      save: (placement) {
+        widget.einstellungen.windowPlacement = placement;
+        return widget.einstellungen.speichern();
+      },
+      failed: (step, error) => widget.protokoll.eintrag(
+        Art.fehler,
+        switch (step) {
+          PlacementStep.restore => 'Fensterlage nicht wiederhergestellt: ${fehlerBeschreibung(error)}',
+          PlacementStep.listen || PlacementStep.read =>
+            'Fensterlage nicht gelesen, sie wird nicht gemerkt: ${fehlerBeschreibung(error)}',
+          PlacementStep.save => 'Fensterlage nicht gespeichert: ${fehlerBeschreibung(error)}',
+        },
+      ),
+    );
+    _placementKeeper = keeper;
+    keeper.restore();
+    keeper.listen();
   }
 
   /// Eine zweite Anmeldung hat die App gestartet: Das Fenster kommt aus dem
@@ -1621,6 +1656,12 @@ class _HauptseiteState extends State<Hauptseite> {
       } catch (_) {
         // Der Fehler steht schon bei der Anmeldung; hier zählt nur das Warten.
       }
+      try {
+        // A move just before closing is still waiting for its save.
+        await _placementKeeper?.flush().timeout(const Duration(seconds: 2));
+      } catch (_) {
+        // A failed save is already in the log; here only the waiting counts.
+      }
       _schliessen = true;
       _appFenster()?.close();
     }
@@ -1966,6 +2007,7 @@ class _HauptseiteState extends State<Hauptseite> {
     }
     final abo = _fensterAbo;
     if (abo != null) _appFenster()?.removeListener(abo);
+    _placementKeeper?.dispose();
     widget.protokoll.removeListener(_aktualisieren);
     _fokusAbo?.cancel();
     _adressFokus.dispose();

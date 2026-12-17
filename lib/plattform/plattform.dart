@@ -68,6 +68,21 @@ final BrowserStarter browserStarter = Platform.isWindows ? WindowsBrowserStarter
 /// Flutter und die native Bibliothek einzubinden.
 bool get zwischenablageMitHtml => Platform.isWindows || Platform.isMacOS;
 
+/// Whether the app can learn and set where its window is
+/// (window_placement_keeper.dart). Not on Wayland: there a client is never
+/// told its position (nativeapi reports 0,0) and the compositor places it.
+bool get windowPositionKnown => !(Platform.isLinux && waylandSession(Platform.environment));
+
+/// Whether GTK opens its windows on Wayland in an [environment]: GDK_BACKEND
+/// names the backends to try in order, and without it GTK prefers Wayland
+/// whenever WAYLAND_DISPLAY is set; otherwise it uses X11.
+bool waylandSession(Map<String, String> environment) {
+  final first = (environment['GDK_BACKEND'] ?? '').split(',').first.trim();
+  if (first == 'x11') return false;
+  if (first == 'wayland') return true;
+  return (environment['WAYLAND_DISPLAY'] ?? '').isNotEmpty;
+}
+
 /// Beendet [prozess] hart, unter Windows samt den Prozessen, die er selbst
 /// gestartet hat (windows.dart, prozessbaumBeendenWindows). Auf dem Mac nur
 /// den Prozess selbst: Dart startet ihn nicht in einer eigenen

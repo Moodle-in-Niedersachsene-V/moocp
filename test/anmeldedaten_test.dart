@@ -18,6 +18,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 // ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
+import 'hilfen/notbremse.dart';
+
 void main() {
   test(
     'Testzugang gilt nur für die zugeordnete Profilkennung und Moodle-Adresse',
@@ -687,11 +689,15 @@ void main() {
 
     test('passwortVerwerfenWennGleich hält andere Speicherzugriffe desselben Profils nicht auf (#284)', () async {
       await gespeichertBei(wurzel, 'geheim');
-      final beide = await Future.wait<Object>([
-        Anmeldedaten.passwortVerwerfenWennGleich(
-            adresse: wurzel, benutzer: 'e.mustermann', passwort: 'geheim', instanzadresse: wurzel),
-        ladenFuer(wurzel),
-      ]).timeout(const Duration(seconds: 5));
+      // A deadlock would never end; the emergency brake names it (#498).
+      final beide = await bisEreignis(
+        Future.wait<Object>([
+          Anmeldedaten.passwortVerwerfenWennGleich(
+              adresse: wurzel, benutzer: 'e.mustermann', passwort: 'geheim', instanzadresse: wurzel),
+          ladenFuer(wurzel),
+        ]),
+        was: 'Discarding the password and loading the same profile, side by side',
+      );
       expect(beide.first, isTrue);
       expect((beide.last as Anmeldedaten).passwort, isNull, reason: 'nacheinander: erst verworfen, dann gelesen');
     });

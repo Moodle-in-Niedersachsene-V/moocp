@@ -291,7 +291,7 @@ class _AbbruchStand {
 
 class Freigaben extends ChangeNotifier {
   Freigaben(this.protokoll,
-      {this.frist = fristVorgabe, this.stufe = Bestaetigungen.vorgabe});
+      {this.frist = fristVorgabe, this.stufe = Bestaetigungen.vorgabe, this._timer = Timer.new});
 
   static const _testfreigabe = #begrenzteTestfreigabe;
   int testfreigaben = 0;
@@ -307,6 +307,11 @@ class Freigaben extends ChangeNotifier {
 
   final Protokoll protokoll;
   final Duration frist;
+
+  /// Stellt die [frist] jeder Anfrage (Parameter `timer`, die Vorgabe ist die
+  /// Uhr des Rechners); ein Test lässt sie damit selbst ablaufen, statt in
+  /// echter Zeit zu warten (wie `Zeitgeber` bei den Plugins, #498).
+  final Timer Function(Duration dauer, void Function() ausloesen) _timer;
 
   /// Die eingestellte Stufe (Titelzeile, gespeichert in den Einstellungen).
   /// Bewusst ohne notifyListeners: Die Zuhörer folgen den Anfragen und dem
@@ -441,7 +446,7 @@ class Freigaben extends ChangeNotifier {
     a._ablauf = DateTime.now().add(frist);
     // Die Frist hängt an einem eigenen Timer, nicht am Warten auf die Antwort:
     // So läuft sie sicher ab, auch wenn niemand den Dialog sieht.
-    final uhr = Timer(frist, () => _verfallen(a, 'Frist abgelaufen'));
+    final uhr = _timer(frist, () => _verfallen(a, 'Frist abgelaufen'));
     unawaited(abbruch?.signal.then((_) => _verfallen(a, 'Die KI wartet nicht mehr')));
     if (_aktuell == null) {
       _oeffnen(a);

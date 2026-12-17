@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title>Buch drucken (Attrappe)</title></head>
+<!-- Attrappe der Seite, die Moodles Buch-Druckwerkzeug ausgibt
+     (/mod/book/tool/print/index.php). Struktur wie in Moodle 4.x:
+     .book > .book_chapter mit <h2 class="text-center pb-5"> als Titel,
+     danach der Kapitelinhalt als direkte Kinder. Das Snippet holt diese
+     Seite per fetch und druckt die Kapitel im Aufgabenblatt-Layout.      -->
+<body id="page-mod-book-print" class="pagelayout-embedded">
+<div id="page"><section class="embedded-main"><div><div class="book p-4">
+  <div class="text-end"><a class="hidden-print" href="#">Buch drucken</a></div>
+  <div class="text-center pb-3 book_title">Testbuch: Netzwerkgrundlagen</div>
+  <div class="book_info w-100 pt-6 d-inline-block">
+    <div class="w-50 float-start">Website: Testinstanz<br>Kurs: Testkurs</div>
+    <div class="w-50 float-start">Gedruckt von: Testperson<br>Datum: heute</div>
+  </div>
+  <div class="w-100"><div class="book_toc"><h3>Inhaltsverzeichnis</h3><ul><li>1. Twisted Pair</li><li>2. Steckertypen</li><li>3. Messprotokoll</li></ul></div></div>
+  <div class="w-100">
+    <div class="book_chapter" id="ch1">
+      <h2 class="text-center pb-5">1. Twisted Pair Leitungen</h2>
+      <p>Als Twisted-Pair-Kabel werden Leitungen bezeichnet, deren Adern paarweise verdrillt sind. Das Verdrillen verringert die Einkopplung von Stoersignalen.</p>
+      <h4>Benennungsschema</h4>
+      <p>Sehen Sie sich dazu das folgende Video an:</p>
+      <div class="mediaplugin mediaplugin_videojs d-block"><div><video class="video-js" controls="true" src="nicht-vorhanden.mp4"></video></div></div>
+      <p>Die Bezeichnung besteht aus der Gesamtschirmung, einem Schraegstrich und der Paarschirmung, zum Beispiel S/FTP.</p>
+      <p><img src="test-bild.svg?g=700x400&amp;t=__STEMPEL__" alt="Aufbau einer TP-Leitung" class="img-fluid"></p>
+      <h4>Beispiele</h4>
+      <ul><li>U/UTP - ungeschirmt</li><li>F/UTP - Gesamtschirm aus Folie</li><li>S/FTP - Geflechtschirm und Paarfolien</li></ul>
+    </div>
+    <div class="book_chapter" id="ch2">
+      <h2 class="text-center pb-5">2. Steckertypen</h2>
+      <p>Der RJ45-Stecker ist der Standardstecker fuer TP-Leitungen. Er hat acht Kontakte, von denen bei Fast Ethernet nur vier belegt sind.</p>
+      <p><img src="test-bild.svg?g=500x300&amp;t=__STEMPEL__" alt="RJ45" class="img-fluid"></p>
+      <p>Eingebettete Fremdinhalte tauchen im Druck als Hinweis auf:</p>
+      <iframe src="about:blank" width="560" height="315" title="H5P"></iframe>
+      <p>Nach dem eingebetteten Inhalt geht der Text weiter.</p>
+    </div>
+    <div class="book_chapter" id="ch3">
+      <h2 class="text-center pb-5">3. Messprotokoll</h2>
+      <p>Tragen Sie die Messwerte in die Tabelle ein.</p>
+      <table class="table table-bordered"><thead><tr><th>Link</th><th>Laenge</th><th>NEXT</th><th>Ergebnis</th></tr></thead><tbody>
+        <tr><td>1</td><td>42 m</td><td>48 dB</td><td>bestanden</td></tr>
+        <tr><td>2</td><td>17 m</td><td>51 dB</td><td>bestanden</td></tr>
+        <tr><td>3</td><td>88 m</td><td>39 dB</td><td>nicht bestanden</td></tr>
+      </tbody></table>
+      <h4>Grundriss</h4>
+      <p>Das folgende Bild ist hoeher als eine Seite und muss verkleinert auf ein eigenes Blatt.</p>
+      <p><img src="test-bild.svg?g=700x1000&amp;t=__STEMPEL__" alt="Grundriss" class="img-fluid"></p>
+      <p>Ende des Testbuchs.</p>
+    </div>
+  </div>
+</div></div></section></div>
+</body></html>

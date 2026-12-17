@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/einstellungen.dart';
+import 'package:moocp/profil.dart';
 import 'package:path/path.dart' as p;
 
 void main() {
@@ -59,5 +60,52 @@ void main() {
     await expectLater(settings.speichernNach(target), throwsA(isA<FileSystemException>()));
     expect(File('${target.path}.tmp').existsSync(), isFalse);
     expect(file.readAsStringSync(), before);
+  });
+
+  group('print preparation notices seen (E44)', () {
+    Profil second() => Profil(
+        kennung: 'zweites', name: 'Zweite Instanz', adresse: 'https://zwei.schule.example', port: 4801, mcpName: 'moocp-zwei');
+
+    test('survive a save and load, sorted', () async {
+      final settings = Einstellungen(
+        moodleAdresse: 'https://moodle.schule.example',
+        printPreparationNoticesSeen: {'standard|outdated|v0|e1', 'standard|newer|v2|e1'},
+      );
+      await settings.speichernNach(file);
+      final json = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
+      expect(json['printPreparationNoticesSeen'], ['standard|newer|v2|e1', 'standard|outdated|v0|e1']);
+      final loaded = await Einstellungen.laden(datei: file);
+      expect(loaded.printPreparationNoticesSeen, {'standard|outdated|v0|e1', 'standard|newer|v2|e1'});
+    });
+
+    test('an old file without the field loads an empty set and writes none', () async {
+      file.writeAsStringSync('{"moodleAdresse": "https://moodle.schule.example"}');
+      final loaded = await Einstellungen.laden(datei: file);
+      expect(loaded.printPreparationNoticesSeen, isEmpty);
+      await loaded.speichernNach(file);
+      expect((jsonDecode(file.readAsStringSync()) as Map).containsKey('printPreparationNoticesSeen'), isFalse);
+    });
+
+    test('entries of profiles that no longer exist are dropped on saving', () async {
+      final settings = Einstellungen(
+        profile: [Profil.migriert('https://moodle.schule.example'), second()],
+        printPreparationNoticesSeen: {'standard|current|v1|e1', 'zweites|outdated|v0|e1', 'weg|outdated|v0|e1'},
+      );
+      await settings.speichernNach(file);
+      final loaded = await Einstellungen.laden(datei: file);
+      expect(loaded.printPreparationNoticesSeen, {'standard|current|v1|e1', 'zweites|outdated|v0|e1'});
+    });
+
+    test('the field is not kept as an unknown field', () async {
+      final settings = Einstellungen(
+        moodleAdresse: 'https://moodle.schule.example',
+        printPreparationNoticesSeen: {'standard|outdated|v0|e1'},
+      );
+      await settings.speichernNach(file);
+      final loaded = await Einstellungen.laden(datei: file);
+      loaded.printPreparationNoticesSeen = {};
+      await loaded.speichernNach(file);
+      expect((jsonDecode(file.readAsStringSync()) as Map).containsKey('printPreparationNoticesSeen'), isFalse);
+    });
   });
 }

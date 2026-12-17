@@ -13,7 +13,7 @@ das gehört als Tabelle zusammen —, und genau das schreibst du als HTML auf.
 Wie es aussieht, bestimmen danach die Stylesheets der Instanz, am Bildschirm
 wie im Druck; ein übernommenes Blatt sieht danach aus wie jede andere Seite im
 Kurs, und so soll es sein. Hat die Instanz die Druckaufbereitung
-„Aufgabenblatt-Druck" (`status` meldet sie), gilt zusätzlich
+(`status` meldet eine Version), gilt zusätzlich
 `references/drucken.md`.
 
 Wer das Original nachbaut — Schriftgröße, Farbe, Einzug, Abstand —, baut es

@@ -694,9 +694,9 @@ Selbst erzeugte Dateien mit dem Datei-Werkzeug deines KI-Werkzeugs schreiben
 
 Ein Arbeits- oder Informationsblatt nach Moodle bringen heißt, **die Bedeutung zu übernehmen, nicht das Aussehen** — nach den HTML-Regeln oben. **Lies vor jeder Übernahme `references/uebernehmen.md`**: Dort steht, warum du jede Seite zusätzlich als Bild ansiehst, wie du Bilder aus der Datei holst, was woraus wird und was in den Plan gehört.
 
-### Druckaufbereitung „Aufgabenblatt-Druck": nur, wenn `status` sie meldet
+### Druckaufbereitung: nur, wenn `status` eine Version meldet
 
-Manche Instanzen haben eine Druckaufbereitung, die eine Seite beim Drucken in das Layout eines Aufgabenblatts umbricht, mit Kopf- und Fußzeile. Ob diese Instanz sie hat, meldet `status`; die App sieht es selbst nach. **Meldet `status` sie**, lies vor dem Anlegen eines Blatts, das ausgedruckt wird, **`references/drucken.md`** — dort stehen ihr Karofeld für den Platz zum Ausfüllen und was der Umbruch von den Inhalten verlangt. **Meldet `status` sie nicht**, gibt es sie nicht: keine Klassen `ab-…`, sie wirken dort nicht; Platz zum Ausfüllen dann wie in `references/html.md`, „Platz zum Ausfüllen".
+Manche Instanzen haben eine Druckaufbereitung, die eine Seite beim Drucken in das Layout eines Aufgabenblatts umbricht, mit Kopf- und Fußzeile. Ob und in welcher Version diese Instanz sie hat, meldet `status` in der Zeile „Druckaufbereitung: Version … eingerichtet“; die App sieht nach der Anmeldung selbst nach. **Steht dort eine Version** – gleich welche, auch „veraltet“, „unvollständig“ oder „neuer als moocp“ –, lies vor dem Anlegen eines Blatts, das ausgedruckt wird, **`references/drucken.md`** — dort stehen ihr Karofeld für den Platz zum Ausfüllen und was der Umbruch von den Inhalten verlangt. **Steht dort „nicht eingerichtet“ oder „unbekannt, erst nach der Anmeldung“**, gilt sie nicht: keine Klassen `ab-…`, sie wirken dort nicht; Platz zum Ausfüllen dann wie in `references/html.md`, „Platz zum Ausfüllen".
 
 ## Abschnitte, Kapitel, Lernsituationen
 

@@ -20,7 +20,7 @@
     "tools": [
       {
         "name": "status",
-        "description": "Zeigt, ob die App bei Moodle angemeldet ist, welche Moodle-Instanz sie bedient, ob die Instanz die Druckaufbereitung „Aufgabenblatt-Druck\" hat, wohin gelesene Inhalte kommen und wie viele Bestätigungen die Lehrkraft vor Änderungen will. Nachsehen, bevor du Freigaben ankündigst.",
+        "description": "Zeigt, ob die App bei Moodle angemeldet ist, welche Moodle-Instanz sie bedient, ob und in welcher Version die Druckaufbereitung auf der Instanz eingerichtet ist, wohin gelesene Inhalte kommen und wie viele Bestätigungen die Lehrkraft vor Änderungen will. Nachsehen, bevor du Freigaben ankündigst.",
         "inputSchema": {
           "type": "object",
           "properties": {}

@@ -179,6 +179,36 @@ void main() {
     }
   });
 
+  test('theme stylesheet (E44): only exactly this script, without a query, for the app only', () {
+    final z = MoodleZugang(Protokoll());
+    Uri u(String a) => Uri.parse('https://m.example$a');
+    for (final a in [
+      '/theme/styles.php/boost/1700000000_1/all',
+      '/theme/styles.php/classic/17_2/all',
+      '/theme/styles.php/boost/1700000000/all-rtl',
+    ]) {
+      expect(gesperrt(u(a)), isFalse, reason: a);
+      expect(z.erlaubt('GET', u(a)), isTrue, reason: a);
+      expect(z.erlaubtZumLesen(u(a)), isFalse, reason: '$a: kein Lesen für Plugins');
+    }
+    for (final a in [
+      '/theme/styles.php/boost/1700000000_1/all?x=1',
+      '/theme/styles.php/boost/../../../admin/index.php',
+      '/theme/styles.php/boost/1700000000_1/../all',
+      '/theme/styles.php/boost/1700000000_1/all/x',
+      '/theme/styles.php/boost/-1/all',
+      '/theme/styles.php/Boost/1700000000_1/all',
+      '/theme/styles_debug.php?type=all&theme=boost',
+      '/theme/styles.php',
+      '/theme/yui_combo.php?x.css',
+      '/theme/image.php/boost/core/1/logo',
+    ]) {
+      expect(z.erlaubt('GET', u(a)), isFalse, reason: a);
+    }
+    expect(z.erlaubt('POST', u('/theme/styles.php/boost/1700000000_1/all')), isFalse);
+    expect(z.erlaubt('GET', u('/schule/theme/styles.php/boost/1700000000_1/all')), isFalse);
+  });
+
   test('Die Fragenübersicht und der Verlauf einer Frage bleiben ungelesen (Namen, A1); das Plugin hat nur seine eine Seite', () {
     final z = MoodleZugang(Protokoll());
     for (final a in [

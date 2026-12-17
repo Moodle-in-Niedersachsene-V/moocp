@@ -1,6 +1,6 @@
 # E19 Updates nur nach ausdrücklichem Ja, und nur von GitHub
 
-Status: gilt. Kanäle und Rückkehr zur stabilen Version: [E39](0039-release-kanaele.md).
+Status: gilt, ergänzt durch [E44](0044-druckaufbereitung-mitliefern.md): Findet moocp eine Druckaufbereitung, die neuer ist als die mitgelieferte, ist das ein Anlass für eine Suche; sie läuft nur mit dem Ja zum Nachsehen (täglich an, oder „Jetzt suchen“ für diese eine Suche). Kanäle und Rückkehr zur stabilen Version: [E39](0039-release-kanaele.md).
 
 ## Entscheidung
 

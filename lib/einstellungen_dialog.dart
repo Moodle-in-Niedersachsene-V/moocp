@@ -17,6 +17,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_ui/material_ui.dart';
 
 import 'einrichtung.dart' as einrichtung show mcpName;
@@ -28,8 +29,12 @@ import 'moodle/schreibdatensatz.dart';
 import 'nur_maus.dart';
 import 'plugin/ablage.dart';
 import 'plugin/laufende_plugins.dart';
+import 'plattform/schriften.dart';
+import 'plattform/zwischenablage.dart';
 import 'plugin/plugins.dart';
 import 'plugin_verwaltung.dart';
+import 'print_preparation/state.dart';
+import 'print_preparation_section.dart';
 import 'profil.dart';
 import 'protokoll.dart';
 import 'sperren_dialog.dart';
@@ -63,6 +68,7 @@ enum SettingsCategory {
   plugins('Plugins', Icons.extension_outlined),
   locks('Offene Sperren', Icons.lock_outline),
   updates('Updates', Icons.system_update_alt),
+  printPreparation('Druckaufbereitung', Icons.print_outlined),
   instances('Moodle-Instanzen', Icons.dns_outlined),
   about('Über moocp', Icons.info_outline);
 
@@ -143,6 +149,9 @@ class EinstellungenDialog extends StatefulWidget {
     this.beschaeftigt,
     this.lastCategory,
     this.initialCategory,
+    this.printClipboard = const Zwischenablage(mitHtml: false),
+    this.loadPrintTemplate = _templateFromBundle,
+    this.loadPrintFonts = installedFonts,
     super.key,
   });
 
@@ -216,9 +225,18 @@ class EinstellungenDialog extends StatefulWidget {
   /// Opens on this category, before [lastCategory].
   final SettingsCategory? initialCategory;
 
+  /// For „Druckaufbereitung“: the clipboard the snippets go to (text only),
+  /// the reader of the template assets and the question for the fonts of
+  /// this computer. Replaceable in tests.
+  final Zwischenablage printClipboard;
+  final Future<String> Function(String asset) loadPrintTemplate;
+  final Future<List<String>> Function() loadPrintFonts;
+
   @override
   State<EinstellungenDialog> createState() => _EinstellungenDialogState();
 }
+
+Future<String> _templateFromBundle(String asset) => rootBundle.loadString(asset);
 
 /// One entry of the list: what the left side shows, and the right side.
 class _Kategorie {
@@ -256,21 +274,37 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
   /// build: counting reads the folder of write records.
   late int _sperrenZahl = _sperrenZaehlen();
 
+  /// What the teacher entered under „Druckaufbereitung“; kept here so it
+  /// survives a change of category (nothing of it is saved).
+  final _printInput = PrintPreparationInput();
+  static final _noPrintState = ValueNotifier<PrintPreparationState?>(null);
+
+  ValueListenable<PrintPreparationState?> get _printState =>
+      widget.moodle?.printPreparationState ?? _noPrintState;
+
   bool get _gesperrt => _sucht || _richtetEin;
 
   @override
   void initState() {
     super.initState();
     widget.laufendePlugins?.aenderungen.addListener(_pluginsGeaendert);
+    // The summary and badge of „Druckaufbereitung“ follow the check.
+    _printState.addListener(_printStateChanged);
   }
 
   @override
   void dispose() {
     widget.laufendePlugins?.aenderungen.removeListener(_pluginsGeaendert);
+    _printState.removeListener(_printStateChanged);
+    _printInput.dispose();
     super.dispose();
   }
 
   void _pluginsGeaendert() {
+    if (mounted) setState(() {});
+  }
+
+  void _printStateChanged() {
     if (mounted) setState(() {});
   }
 
@@ -446,6 +480,12 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
             : '${e.updateKanal.text} · ${e.updateZuletzt == null ? 'noch nicht gesucht' : 'zuletzt am ${e.updateZuletzt}'}',
         inhalt: _updates,
       ),
+      _Kategorie(
+        SettingsCategory.printPreparation,
+        zusammenfassung: _printSummary(_printState.value),
+        offen: _printState.value?.needsAttention == true ? 1 : 0,
+        inhalt: _printCategory,
+      ),
       if (widget.weitereInstanzMoeglich || widget.profilLoeschenMoeglich)
         _Kategorie(
           SettingsCategory.instances,
@@ -454,6 +494,33 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
         ),
       _Kategorie(SettingsCategory.about, zusammenfassung: 'Version, Lizenzen', inhalt: (_) => const UeberBereich()),
     ];
+  }
+
+  static String _printSummary(PrintPreparationState? state) {
+    if (state == null) return 'Erst nach der Anmeldung';
+    return switch (state.status) {
+      PrintPreparationStatus.current => 'Version ${state.shownVersion} eingerichtet',
+      PrintPreparationStatus.outdated => 'Veraltet (Version ${state.shownVersion})',
+      PrintPreparationStatus.incomplete => 'Unvollständig',
+      PrintPreparationStatus.newer => 'Neuer als moocp',
+      PrintPreparationStatus.notSetUp => 'Nicht eingerichtet',
+    };
+  }
+
+  Widget _printCategory(BuildContext context) {
+    final moodle = widget.moodle;
+    return PrintPreparationSection(
+      input: _printInput,
+      state: _printState,
+      checking: moodle?.printPreparationChecking ?? _nieBeschaeftigt,
+      loadTemplate: widget.loadPrintTemplate,
+      loadFonts: widget.loadPrintFonts,
+      clipboard: widget.printClipboard,
+      recheck: moodle == null ? null : () => moodle.checkPrintPreparation(rereadLoginPage: true),
+      themeStylesheet: moodle?.themeStylesheet,
+      instance: moodle?.instanz,
+      searchUpdates: widget.updateMoeglich && !_gesperrt ? _suchen : null,
+    );
   }
 
   Widget _kiWerkzeuge(BuildContext context) => EinrichtungDialog(

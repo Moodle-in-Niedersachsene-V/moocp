@@ -331,7 +331,7 @@ void main() {
         t,
         find.text('Die Installation ist abgeschlossen'),
         vorstellen: const Duration(milliseconds: 10),
-        diagnose: () => inhalt(w.ziel),
+        diagnose: () => 'target: ${inhalt(w.ziel)}\npage: ${seitentexte(t)}',
       );
       expect(find.text('Die Installation ist abgeschlossen'), findsOneWidget);
       expect(File(p.join(w.ziel, 'moocp')).existsSync(), isTrue);
@@ -373,7 +373,7 @@ void main() {
         t,
         find.text('Die Deinstallation ist abgeschlossen'),
         vorstellen: const Duration(milliseconds: 10),
-        diagnose: () => inhalt(w.ziel),
+        diagnose: () => 'target: ${inhalt(w.ziel)}\npage: ${seitentexte(t)}',
       );
       expect(find.text('Die Deinstallation ist abgeschlossen'), findsOneWidget);
       expect(File(p.join(w.ziel, 'moocp')).existsSync(), isFalse);
@@ -385,6 +385,11 @@ void main() {
 }
 
 Finder tester(WidgetTester t, String text) => find.text(text);
+
+/// The texts on the page, for the diagnosis: a failed step shows its error
+/// there.
+String seitentexte(WidgetTester t) =>
+    [for (final w in t.widgetList<Text>(find.byType(Text))) w.data ?? ''].join(' | ');
 
 /// What is in [ordner], for the diagnosis when a wait runs out.
 String inhalt(String ordner) {

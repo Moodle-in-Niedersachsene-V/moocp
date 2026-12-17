@@ -18,7 +18,7 @@ import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 
 import 'eigene_sicherung.dart';
-import 'hilfen/echte_ein_ausgabe.dart' show bisWahr;
+import 'hilfen/echte_ein_ausgabe.dart' show bisWahr, ordnerLoeschen;
 import 'hilfen/fake_zeit.dart';
 import 'hilfen/notbremse.dart';
 import 'mcp_client.dart';
@@ -483,15 +483,7 @@ void main() {
     // Unter Windows kann ein Hintergrundlauf (Übertragung, Statusabfrage) eine
     // Datei im Ordner noch kurz offen halten, wenn der Test schon fertig ist;
     // dann scheitert das Löschen mit „wird von einem anderen Prozess verwendet“.
-    for (var i = 0;; i++) {
-      try {
-        folder.deleteSync(recursive: true);
-        break;
-      } on FileSystemException {
-        if (i >= 50) rethrow;
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-      }
-    }
+    await ordnerLoeschen(folder);
   });
 
   test('MCP veröffentlicht löschende Wiederherstellung als destruktiv', () async {

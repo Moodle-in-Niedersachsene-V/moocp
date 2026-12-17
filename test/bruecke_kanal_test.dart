@@ -209,14 +209,16 @@ void main() {
     await erste.stoppen();
     dienste.remove(erste);
     // Die letzte Instanz der Pipe schließt asynchron; der neue Start (eine neue
-    // App) scheitert, solange noch eine offen ist, und versucht es dann wieder.
-    for (var i = 0;; i++) {
+    // App) scheitert, solange noch eine offen ist, und versucht es dann wieder,
+    // until it works, up to the emergency brake (#502).
+    final seit = Stopwatch()..start();
+    while (true) {
       await Future<void>.delayed(const Duration(milliseconds: 100));
       try {
         await starten(profil);
         break;
       } on KanalFehler {
-        if (i > 50) rethrow;
+        if (seit.elapsed >= notbremse) rethrow;
       }
     }
 

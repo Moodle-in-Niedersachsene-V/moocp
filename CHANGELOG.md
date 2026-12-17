@@ -7,6 +7,7 @@
 - Anmeldung: Wer ein Passwort gespeichert hat, gibt es nach dem Update einmal neu ein; es gilt danach nur für genau diese Moodle-Instanz samt Pfad.
 
 ### 🚀 Neu
+- Foren: Neue Themen und Antworten auf einen angegebenen Beitragslink veröffentlichen, ohne fremde Beiträge zu lesen; Inhalt und Mailversand bleiben ohne unabhängige Rückleseprobe nicht geprüft.
 - Moodle-Instanzen: Moodle in einem Unterordner wird unterstützt, mit Benutzername und Passwort und mit der Anmeldung im Browser (außer wenn die Anmeldeseite dort sofort weiterleitet, etwa zu einem Anbieter).
 - Neu: Anmeldung über die Moodle-Seite im eigenen Browser für Konten, die es nur über einen Anbieter gibt (etwa IServ, Bildungscloud oder OpenID Connect): moocp schlägt sie vor, hält die Anmeldung auf Wunsch aufrecht, warnt vor dem Ablauf und bittet danach um die neue Anmeldung; „Abmelden“ beendet die Sitzung auch in Moodle.
 - Interaktive Elemente, Code in Texten, Fragen, Wikis, Wiederherstellen und Plugins: Code ohne Abschottung (etwa ein Element mit Vollbild oder Herunterladen) lässt sich nach Ihrer Zustimmung in einem roten Warnfenster für einen einzelnen Vorgang schreiben.

@@ -14,6 +14,10 @@ Ein Ausweg aus einer echten Sperre ist die Entscheidung der Lehrkraft, nie der K
 
 Alternativ hebt die Lehrkraft eine Sperre in den Einstellungen unter „Offene Sperren“ auf; die Liste dort zählt die offenen Sperren der gewählten Instanz. Auch dort verlangt das Aufheben einen Mausklick nach Wartezeit und das ausdrückliche Abhaken, dass sie in Moodle nachgesehen hat. Das Aufheben steht im Protokoll, bestätigt keinen Speichererfolg und verlangt danach frisches Lesen. Eine Chat-Antwort allein hebt keine Sperre auf.
 
+### Forumsschreiben ohne unabhängige Rückleseprobe
+
+Für die enge Ausnahme aus A3 (`forum_thema_anlegen`, `forum_antworten`) beendet eine eindeutige Schreibantwort den Vorgang als „angenommen“, nicht als „zurückgelesen“ oder „bestätigt“. `verified` bleibt false. Bei neuen Themen gilt nur die erwartete Weiterleitung zur Forumsübersicht als Antwort; ihr wird nicht gefolgt. Bei Antworten zählen die eigene neue Beitrags-ID und ihre Zuordnung zum ausdrücklich angegebenen Elternbeitrag und Thema. Gespeicherter Inhalt, Darstellung und Mailversand bleiben ohne unabhängiges Rücklesen nicht geprüft. Bei Transportfehlern, HTTP 500 oder nicht eindeutig zuordenbarer Antwort bleibt die Sperre bestehen; weder ein Zeitablauf noch `verified: false` erlaubt eine Wiederholung. Statusabfragen lesen keine Forumsinhalte und heben die Sperre nicht automatisch auf; die Lehrkraft prüft selbst in Moodle und entscheidet in der App.
+
 ## Verworfen
 
 Ein höheres Zeitlimit oder eine automatische Wiederholung ersetzt keinen Zustandsnachweis und könnte einen bereits ausgeführten Vorgang doppelt ausführen. Eine Sperre nur im Arbeitsordner ginge beim erneuten Lesen oder Neustarten verloren. Eine Sperre ohne Ausweg (jeder Fehler nach dem Beginn des Vorgangs) sperrte Objekte nach gewöhnlichen Prüffehlern auf Dauer. Ein Zeitablauf, der die Sperre von selbst löst, wäre ein Nachweis ohne Nachweis: Moodle könnte den Auftrag danach noch ausführen.

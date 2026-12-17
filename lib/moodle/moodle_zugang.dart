@@ -635,6 +635,7 @@ class MoodleZugang {
 
   /// Dienste, die etwas ändern -- fürs Protokoll.
   static const Set<String> schreibendeDienste = {
+    'mod_forum_add_discussion_post',
     'core_courseformat_update_course',
     'mod_quiz_add_random_questions',
     'core_question_move_questions',
@@ -819,6 +820,13 @@ class MoodleZugang {
   /// Moodle-AJAX-Dienste, die aufgerufen werden dürfen, mit einer Prüfung
   /// ihrer Argumente. Keiner liefert Daten anderer Personen.
   Map<String, bool Function(Map a)> get dienste => {
+    // Reply only to an explicitly supplied parent. No subscriptions, private
+    // replies, attachments or immediate mail; never a forum reading service.
+    'mod_forum_add_discussion_post': (a) =>
+        a.length == 5 &&
+        a['postid'] is int && (a['postid'] as int) > 0 &&
+        a['subject'] is String && a['message'] is String &&
+        a['messageformat'] == 1 && a['options'] is List && (a['options'] as List).isEmpty,
     // Moodles eigene Sitzungsdienste (E41): Restzeit und Verlängern der
     // eigenen Sitzung; Moodles Seiten senden sie mit leeren Argumenten.
     _restzeitDienst: (a) => a.isEmpty,
@@ -937,6 +945,19 @@ class MoodleZugang {
   /// Umleitungsziel. Eine neue Funktion braucht hier einen Eintrag, und das
   /// soll auffallen.
   List<Erlaubt> get positivliste => [
+    Erlaubt(
+      'GET', r'^/mod/forum/post\.php$', 'Neues Forumsthema: leeres Formular',
+      parameter: (q) => q.length == 1 && _zahl(q['forum']),
+    ),
+    Erlaubt(
+      'POST', r'^/mod/forum/post\.php$', 'Neues Forumsthema absenden',
+      parameter: (q) => q.isEmpty,
+      formular: (f) => wertIn(f, '_qf__mod_forum_post_form') == '1' &&
+          _zahl(wertIn(f, 'forum')) && wertIn(f, 'reply') == '0' &&
+          wertIn(f, 'edit') == '0' && wertIn(f, 'parent') == '0' &&
+          wertIn(f, 'discussion') == '0' && wertIn(f, 'mailnow') == '0' &&
+          !f.any((e) => const {'delete', 'prune', 'posttomygroups'}.contains(e.key)),
+    ),
     // ---- Datenschutzprüfung (E36): die Namen der Teilnehmenden eines Kurses, nur
     // für die App selbst, wenn ein Plugin einen Lauf beginnt
     // (plugin/lauf.dart). Genau diese vier Parameter: die Kursnummer, die
@@ -3448,6 +3469,20 @@ class MoodleZugang {
           ? j
           : null;
       if (fehler == null && eintrag != null && eintrag['error'] != true) {
+        if (name == 'mod_forum_add_discussion_post') {
+          // The write response exports only the newly created post, including
+          // author metadata. Keep only the fields needed for its verdict.
+          final data = eintrag['data'];
+          final post = data is Map ? data['post'] : null;
+          return <String, Object?>{
+            'postid': data is Map ? data['postid'] : null,
+            if (post is Map)
+              'post': <String, Object?>{
+                for (final key in const ['id', 'discussionid', 'parentid', 'subject', 'message', 'messageformat'])
+                  key: post[key],
+              },
+          };
+        }
         return eintrag['data'];
       }
       final code = fehler?['errorcode'] is String ? fehler!['errorcode'] as String : null;
@@ -3471,6 +3506,11 @@ class MoodleZugang {
       final zugang = const {'requireloginerror', 'nopermissions', 'requirecapability'}.contains(code)
           ? ' Moodle verweigert dem in moocp angemeldeten Konto den Zugriff. $kontoHinweis'
           : '';
+      if (name == 'mod_forum_add_discussion_post') {
+        // An exception can contain names or server-side content. Also an error
+        // after insertion is possible: leave the outcome unknown (E37).
+        throw MoodleFehler('Moodle hat die Forumsantwort nicht bestätigt (HTTP ${r.status}).', dienstFehlercode: code);
+      }
       throw MoodleFehler('$name abgelehnt: ${fehler?['message'] ?? r.text}$zugang', dienstFehlercode: code);
     }
     throw MoodleFehler('$name: Sitzung nicht wiederherzustellen.');

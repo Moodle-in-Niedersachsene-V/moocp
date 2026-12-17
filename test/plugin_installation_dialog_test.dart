@@ -18,6 +18,8 @@ import 'package:moocp/profil.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 
+import 'hilfen/echte_ein_ausgabe.dart';
+
 class _EinstellungenOhneDatei extends Einstellungen {
   _EinstellungenOhneDatei() : super();
   int gespeichert = 0;
@@ -43,14 +45,23 @@ File _archivBauen(
   return zipDatei;
 }
 
-Future<void> _wartenAuf(WidgetTester tester, Finder ziel) async {
-  for (var i = 0; i < 120; i++) {
-    await tester.pump();
-    if (ziel.evaluate().isNotEmpty) return;
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
-  }
-  await tester.pumpAndSettle();
-}
+/// Wartet, bis die Installation aus der Datei ein Ergebnis zeigt: die
+/// Zustimmung oder den Fehlerdialog. Welches, prüft der Test danach; so endet
+/// das Warten auch bei einem unerwarteten Ausgang sofort.
+Future<void> _bisErgebnis(WidgetTester tester, {required String Function() diagnose}) => bisErfuellt(
+      tester,
+      () => find.text('Plugin zulassen').evaluate().isNotEmpty || find.text('Plugin nicht installiert').evaluate().isNotEmpty,
+      was: 'Zustimmung oder Fehlerdialog nach der Installation',
+      diagnose: diagnose,
+    );
+
+/// Protokoll, Herkunft, Einträge und Inhalt von `plugins/`, für die Diagnose,
+/// wenn ein Warten nicht zum Ziel kommt.
+String Function() _zustand(Protokoll protokoll, Plugins plugins, Einstellungen einstellungen, Directory pluginsDir) =>
+    () => 'Protokoll=${protokoll.eintraege.map((e) => e.text).toList()}, '
+        'herkuenfte=${einstellungen.pluginHerkuenfte}, '
+        'eintraege=${plugins.eintraege.map((e) => '${e.ordner}:${e.fehler}').toList()}, '
+        'dir=${pluginsDir.existsSync() ? pluginsDir.listSync().map((e) => e.path).toList() : 'fehlt'}';
 
 class _LaufendeFake extends Fake implements LaufendePlugins {
   final List<String> beendet = [];
@@ -109,7 +120,7 @@ void main() {
       downloadsDir = Directory(p.join(wurzel.path, 'downloads'))..createSync();
     });
 
-    tearDown(() => wurzel.deleteSync(recursive: true));
+    tearDown(() => ordnerLoeschen(wurzel));
 
     testWidgets('installiert gültiges Archiv, speichert Herkunft „Datei“ und öffnet Zustimmung ohne „geprüft“', (
       tester,
@@ -148,8 +159,9 @@ void main() {
       );
 
       expect(find.text('Es sind noch keine Plugins installiert.'), findsOneWidget);
+      final zustand = _zustand(protokoll, plugins, einstellungen, pluginsDir);
       await tester.tap(find.byKey(const Key('plugin-aus-datei-installieren')));
-      await _wartenAuf(tester, find.text('Plugin zulassen'));
+      await _bisErgebnis(tester, diagnose: zustand);
       expect(
         find.text('Plugin nicht installiert'),
         findsNothing,
@@ -157,14 +169,7 @@ void main() {
       );
 
       // Zustimmungsdialog erscheint mit Herkunft „Datei“ und niemals „geprüft“
-      expect(
-        find.text('Plugin zulassen'),
-        findsOneWidget,
-        reason: 'Protokoll=${protokoll.eintraege.map((e) => e.text).toList()}, '
-            'herkuenfte=${einstellungen.pluginHerkuenfte}, '
-            'eintraege=${plugins.eintraege.map((e) => '${e.ordner}:${e.fehler}').toList()}, '
-            'dir=${pluginsDir.listSync().map((e) => e.path).toList()}',
-      );
+      expect(find.text('Plugin zulassen'), findsOneWidget, reason: zustand());
       expect(find.text('Datei-Plugin'), findsWidgets);
       expect(find.text('Installiert über: Datei'), findsWidgets);
       expect(find.textContaining('geprüft'), findsNothing);
@@ -175,14 +180,18 @@ void main() {
       // Zustimmen
       await tester.pump(Sperrzeit.dauerVorgabe);
       await tester.tap(find.text('Zustimmen'));
-      for (var i = 0; i < 20; i++) {
-        await tester.pump();
-        if (find.text('Plugin zulassen').evaluate().isEmpty &&
-            plugins.stand(plugins.eintraege.single).zustand == PluginZustand.zugestimmt) {
-          break;
-        }
-        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
-      }
+      // Der Dialog schließt mit einer Animation; danach bildet die Zustimmung
+      // die Prüfsumme noch einmal aus den Dateien, und erst mit „zugestimmt“
+      // ist dieses Lesen fertig.
+      await bisErfuellt(
+        tester,
+        () =>
+            find.text('Plugin zulassen').evaluate().isEmpty &&
+            plugins.stand(plugins.eintraege.single).zustand == PluginZustand.zugestimmt,
+        was: 'Zustimmung festgehalten',
+        vorstellen: const Duration(milliseconds: 20),
+        diagnose: zustand,
+      );
       await tester.pumpAndSettle();
 
       expect(find.text('Plugin zulassen'), findsNothing);
@@ -231,7 +240,7 @@ void main() {
       );
 
       await tester.tap(find.byKey(const Key('plugin-aus-datei-installieren')));
-      await _wartenAuf(tester, find.text('Plugin nicht installiert'));
+      await _bisErgebnis(tester, diagnose: _zustand(protokoll, plugins, einstellungen, pluginsDir));
 
       expect(find.text('Plugin nicht installiert'), findsOneWidget);
       expect(find.textContaining('Prüfsumme'), findsOneWidget);
@@ -321,8 +330,10 @@ void main() {
         ),
       );
 
+      final zustand = _zustand(protokoll, plugins, einstellungen, pluginsDir);
       await tester.tap(find.byKey(const Key('plugin-aus-datei-installieren')));
-      await _wartenAuf(tester, find.text('Plugin nicht installiert'));
+      await _bisErgebnis(tester, diagnose: zustand);
+      expect(find.text('Plugin nicht installiert'), findsOneWidget, reason: zustand());
       expect(laufende.beendet, isEmpty, reason: 'bei falscher Prüfsumme muss das Plugin weiterlaufen');
       await tester.tap(find.text('Schließen').last);
       await tester.pumpAndSettle();
@@ -333,7 +344,8 @@ void main() {
         ArchiveFile.bytes('start.sh', utf8.encode('#!/bin/sh\n'))..mode = 0x1ed,
       ]);
       await tester.tap(find.byKey(const Key('plugin-aus-datei-installieren')));
-      await _wartenAuf(tester, find.text('Plugin zulassen'));
+      await _bisErgebnis(tester, diagnose: zustand);
+      expect(find.text('Plugin zulassen'), findsOneWidget, reason: zustand());
       expect(laufende.beendet, ['laufend']);
     });
   });

@@ -88,6 +88,8 @@ const _eingebaut = [
   'kanban_aendern',
   'bewertungsschema_lesen',
   'bewertungsschema_setzen',
+  'forum_thema_anlegen',
+  'forum_antworten',
   'test_lesen',
   'test_aendern',
 ];

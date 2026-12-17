@@ -95,7 +95,12 @@ class Schreibaktion {
 
 /// Das Urteil der Rückleseprobe (A3).
 class Rueckprobe {
-  const Rueckprobe({this.abweichungen = const [], this.nichtGeprueft = const []});
+  const Rueckprobe({this.abweichungen = const [], this.nichtGeprueft = const []}) : zurueckgelesen = true;
+
+  /// A forum write can acknowledge only its response without loading other
+  /// people's posts. This never establishes a verified read-back.
+  const Rueckprobe.antwort({this.abweichungen = const [], required this.nichtGeprueft}) : zurueckgelesen = false;
+  final bool zurueckgelesen;
   final List<String> abweichungen;
   final List<String> nichtGeprueft;
 }
@@ -404,13 +409,16 @@ Future<Schreibergebnis> _senden<S>(
   final geschrieben = status.contains(Aktionsstatus.ausgefuehrt) || aktionen.any((a) => a.teilweise);
   final unklar = status.contains(Aktionsstatus.unklar) || (leseFehler != null && geschrieben);
   final wieGeplant = probe != null && probe.abweichungen.isEmpty;
-  final verified = wieGeplant && status.every((s) => s == Aktionsstatus.ausgefuehrt);
+  final angenommen = wieGeplant && status.every((s) => s == Aktionsstatus.ausgefuehrt);
+  final verified = angenommen && probe.zurueckgelesen;
   String? sperrhinweis;
   if (begonnen && !verworfen) {
     if (unklar) {
       sperrhinweis = datensatz.hinweis;
     } else if (verified) {
       datensatz.abschliessen();
+    } else if (angenommen && !probe.zurueckgelesen) {
+      datensatz.angenommen();
     } else {
       // Zurückgelesen: Der Stand ist bekannt, auch wenn er nicht der geplante ist.
       datensatz.rueckgelesen();
@@ -423,6 +431,7 @@ Future<Schreibergebnis> _senden<S>(
         : '${auftrag.meldung(stand, wieGeplant)} verified: $verified',
     if (probe != null && probe.abweichungen.isNotEmpty) 'Abweichend: ${probe.abweichungen.join('; ')}',
     if (probe != null && probe.nichtGeprueft.isNotEmpty) 'Nicht geprüft: ${probe.nichtGeprueft.join('; ')}',
+    if (probe != null && !probe.zurueckgelesen && begonnen) 'Vorgang: ${datensatz.id}',
     // Das Format ist fest: eine Zeile je Aktion, „Aktion <n>: <status> – …".
     if (aktionen.length > 1)
       for (final (i, a) in aktionen.indexed)

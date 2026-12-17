@@ -251,6 +251,24 @@ void main() {
     expect(stand.sperren, isEmpty);
   });
 
+  test('a validation error in the actual topic form does not lock the forum or expose text', () async {
+    await start(level: Bestaetigungen.keine);
+    forum.ablehnenAb = 1;
+    forum.formulare['/mod/forum/post.php'] = SeitenFormular(
+      (_, _) {},
+      abgelehnt: (_) =>
+          '<form id="mformforum"><input name="_qf__mod_forum_post_form" value="1">'
+          '<div class="invalid-feedback" id="id_error_subject">DO NOT DISCLOSE</div></form>',
+    );
+    final response = await stand.ohneFreigabe(
+      'forum_thema_anlegen',
+      topicArgs(),
+    );
+    expect(response, contains('Prüffehlers im Formular abgelehnt'));
+    expect(response, isNot(contains('DO NOT DISCLOSE')));
+    expect(stand.sperren, isEmpty);
+  });
+
   for (final code in [
     'nopostforum',
     'invalidparentpostid',

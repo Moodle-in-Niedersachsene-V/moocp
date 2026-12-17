@@ -172,6 +172,24 @@ Future<String> createForumTopic(
                 'Moodle hat das Forumsthema abgelehnt (HTTP 403).',
               );
             }
+            if (response.status == 200) {
+              final form = html_parser
+                  .parse(response.text)
+                  .querySelector('form#mformforum');
+              final marker = form?.querySelector(
+                'input[name="_qf__mod_forum_post_form"]',
+              );
+              if (marker?.attributes['value'] == '1' &&
+                  (form?.querySelectorAll(
+                            '.invalid-feedback[id^="id_error_"]',
+                          ) ??
+                          [])
+                      .any((element) => element.text.trim().isNotEmpty)) {
+                throw FormularAbgelehnt(
+                  'Moodle hat das neue Forumsthema wegen eines Prüffehlers im Formular abgelehnt.',
+                );
+              }
+            }
             final target = moodle.umleitungsziel(response);
             accepted =
                 const {302, 303}.contains(response.status) &&

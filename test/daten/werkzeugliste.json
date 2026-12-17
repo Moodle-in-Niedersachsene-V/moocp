@@ -2745,7 +2745,7 @@
       },
       {
         "name": "forum_antworten",
-        "description": "Veröffentlicht eine Antwort auf den Beitragslink, den die Lehrkraft nennt. Erfordert discuss.php?d=…#p…; die Diskussions-ID allein genügt nicht. Liest weder fremde Beiträge noch Kurs/Forum des Ziels. Freigabe zeigt den genauen Link und warnt vor Mails. Kein Sofortversand. Liefert nur eigene Beitrags-ID, URL und Inhaltsvergleich der Schreibantwort; keine unabhängige Rückleseprobe, verified: false. Nicht deshalb wiederholen; unklarer Ausgang sperrt E37.",
+        "description": "Veröffentlicht eine Antwort auf den Beitragslink, den die Lehrkraft nennt. Erfordert discuss.php?d=…#p…; die Diskussions-ID allein genügt nicht. Liest weder fremde Beiträge noch Kurs/Forum des Ziels. Freigabe zeigt den genauen Link und warnt vor Mails. Auch auf einen privaten Zielbeitrag wird öffentlich geantwortet; für private Rückmeldungen nicht verwenden. Kein Sofortversand. Liefert nur eigene Beitrags-ID, URL und Inhaltsvergleich der Schreibantwort; keine unabhängige Rückleseprobe, verified: false. Nicht deshalb wiederholen; unklarer Ausgang sperrt E37.",
         "inputSchema": {
           "type": "object",
           "properties": {

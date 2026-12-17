@@ -467,8 +467,14 @@ void main() {
       expect(r.json.containsKey('datei'), isFalse);
       moodle.haltenBericht!.complete();
       moodle.haltenBericht = null;
-      // Was Moodle danach noch liefert, landet nicht im Ordner.
-      await Future<void>.delayed(const Duration(milliseconds: 200));
+      // Was Moodle danach noch liefert, landet nicht im Ordner. The download
+      // stops at its next chunk and then removes its part file; under load
+      // that takes longer than a fixed pause, so wait for it (at most 5 s),
+      // and the finished file must never appear meanwhile.
+      for (var i = 0; i < 100 && _dateien(ordnerDerDownloads()).isNotEmpty; i++) {
+        expect(_dateien(ordnerDerDownloads()), everyElement(endsWith('.teil')));
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
       expect(_dateien(ordnerDerDownloads()), isEmpty);
     });
 

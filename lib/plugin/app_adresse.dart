@@ -1239,10 +1239,10 @@ class AppAdresse {
     'Abgebrochen: ${aufruf.art.zuEnde}.',
   );
 
-  /// Ein Fehler des Moodle-Zugangs als Antwort: abgewiesen (403), nicht
-  /// angemeldet (503), zu groß (413), sonst ein Fehler von Moodle oder der
-  /// Verbindung (502). A download that could not be stored on this computer
-  /// is not Moodle's fault (500). Die Meldungen nennen keine Parameterwerte.
+  /// An error of the Moodle access as a response: refused (403), not logged
+  /// in (503), too large (413), a download that could not be stored on this
+  /// computer (500, not Moodle's fault), otherwise an error of Moodle or the
+  /// connection (502). The messages name no parameter values.
   static _Antwort _moodleFehler(MoodleFehler x) => switch (x) {
     DownloadNotSaved() => _fehler(HttpStatus.internalServerError, x.meldung),
     AnfrageGesperrt() => _fehler(HttpStatus.forbidden, x.meldung),

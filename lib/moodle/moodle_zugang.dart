@@ -104,8 +104,8 @@ class DownloadNotSaved extends MoodleFehler {
   DownloadNotSaved(FileSystemException e)
     : super(
         'Die Datei ließ sich nicht speichern (${_reason(e)}). An Moodle oder der Verbindung liegt es nicht; '
-        'ein neuer Versuch hilft erst, wenn der Ordner da ist, genug Platz frei ist und die Datei nicht '
-        'gesperrt ist. Nichts übernommen.',
+        'ein neuer Versuch hilft erst, wenn der Ordner da ist, genug Platz frei ist, die Rechte reichen und '
+        'die Datei nicht gesperrt ist. Nichts übernommen.',
       );
 
   static String _reason(FileSystemException e) {

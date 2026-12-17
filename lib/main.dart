@@ -704,8 +704,8 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   String? _addressError;
   String? _userError;
   String? _passwordError;
-  final _benutzerFokus = FocusNode();
-  final _passwortFokus = FocusNode();
+  final _userFocus = FocusNode();
+  final _passwordFocus = FocusNode();
 
   /// Haken „Anmeldedaten speichern" (anmeldedaten.dart).
   bool _merken = false;
@@ -2032,8 +2032,8 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     widget.protokoll.removeListener(_aktualisieren);
     _fokusAbo?.cancel();
     _adressFokus.dispose();
-    _benutzerFokus.dispose();
-    _passwortFokus.dispose();
+    _userFocus.dispose();
+    _passwordFocus.dispose();
     _adresse.dispose();
     _benutzer.dispose();
     _passwort.dispose();
@@ -2053,14 +2053,6 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     return true;
   }
 
-  /// [gespeichert]: Die Anmeldung kommt vom Start oder von einem Profilwechsel
-  /// und nutzt gespeicherte Zugangsdaten, nicht eine Eingabe der Lehrkraft:
-  /// Auftrag und Instanzadresse stammen aus demselben Ladevorgang, kein Wert
-  /// aus den Feldern (#284). Lehnt Moodle gespeicherte Zugangsdaten ab, werden
-  /// sie verworfen (E7): genau ein Fehlversuch, nicht einer je Start und je
-  /// Wechsel, bis Moodle das Konto sperrt. Das gilt auch, wenn die Lehrkraft
-  /// „Anmelden“ mit dem unveränderten gespeicherten Passwort im Feld klickt,
-  /// etwa nachdem Moodle nicht erreichbar war.
   /// Checks the fields of a login the teacher starts herself, before anything
   /// is saved or sent, and shows each problem at its field; the first such
   /// field gets the focus. Nothing has reached Moodle then, so the password
@@ -2079,9 +2071,9 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     final firstWrong = addressError != null
         ? _adressFokus
         : userError != null
-        ? _benutzerFokus
+        ? _userFocus
         : passwordError != null
-        ? _passwortFokus
+        ? _passwordFocus
         : null;
     firstWrong?.requestFocus();
     return firstWrong == null;
@@ -2093,6 +2085,14 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     _passwordError = null;
   }
 
+  /// [gespeichert]: Die Anmeldung kommt vom Start oder von einem Profilwechsel
+  /// und nutzt gespeicherte Zugangsdaten, nicht eine Eingabe der Lehrkraft:
+  /// Auftrag und Instanzadresse stammen aus demselben Ladevorgang, kein Wert
+  /// aus den Feldern (#284). Lehnt Moodle gespeicherte Zugangsdaten ab, werden
+  /// sie verworfen (E7): genau ein Fehlversuch, nicht einer je Start und je
+  /// Wechsel, bis Moodle das Konto sperrt. Das gilt auch, wenn die Lehrkraft
+  /// „Anmelden“ mit dem unveränderten gespeicherten Passwort im Feld klickt,
+  /// etwa nachdem Moodle nicht erreichbar war.
   Future<void> _anmelden({({AnmeldeAuftrag auftrag, String? instanzadresse})? gespeichert}) async {
     if (_beschaeftigt) return;
     if (gespeichert == null && (_wartetHier || _rememberWriting)) return;
@@ -2559,6 +2559,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
       _profilSetzen(altesProfil.mitAnmeldeart(art), instanz);
       setState(() {
         _meldung = null;
+        _clearFieldErrors();
         if (art == Anmeldeart.sso) {
           _passwort.clear();
           _benutzer.clear();
@@ -2812,7 +2813,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
                       children: [
                   TextField(
                     controller: _benutzer,
-                    focusNode: _benutzerFokus,
+                    focusNode: _userFocus,
                     enabled: !_wartetHier,
                     onChanged: (_) {
                       if (_userError != null) setState(() => _userError = null);
@@ -2829,7 +2830,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
                   ),
                   TextField(
                     controller: _passwort,
-                    focusNode: _passwortFokus,
+                    focusNode: _passwordFocus,
                     enabled: !_wartetHier,
                     obscureText: true,
                     // Was die Lehrkraft selbst tippt, gehört ihr, nicht dem Speicher.

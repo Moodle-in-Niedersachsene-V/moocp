@@ -49,6 +49,7 @@
 - Sicherungen: Bricht die Sicherung eines ganzen Kurses ab, weil Moodle andere Aktivitäten zur Auswahl stellt als die Kursübersicht, nennt die Meldung die abweichenden Aktivitäten.
 
 ### 🐛 Fehlerbehebungen
+- Lernsituationen: Die SchuCu-Tabelle sieht auf jeder Moodle-Instanz gleich aus, auch ohne zusätzliches CSS für ihre Klassen.
 - Anmeldung: Lehnt Moodle das gespeicherte Passwort ab und lässt es sich nicht löschen (etwa bei gesperrtem Schlüsselbund), sendet die App es auch nach einem Neustart nicht wieder; die Zuordnung zur Instanzadresse wird zuerst entfernt. Lässt sich gar nichts entfernen, sagt das Fenster das, auch für Profile im Hintergrund.
 - Anmeldung: Fehlt das gespeicherte Passwort, sagt das Fenster das, statt „Adresse geändert oder Zuordnung unbekannt“; hat Moodle es in diesem Lauf abgelehnt, sagt das Fenster auch das.
 - Anmeldung: Lässt sich der Haken „Anmeldedaten speichern“ nicht speichern, zeigt er weiter den gespeicherten Stand, und das Fenster nennt den Grund; während einer Anmeldung lässt er sich nicht mehr umschalten.

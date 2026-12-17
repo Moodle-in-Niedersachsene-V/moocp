@@ -36,6 +36,16 @@ const _ib1 = 'ib-01-vlan-grundlagen/page.html';
 const _svg = 'Z-01-netz-vorher.svg';
 const _ki = '\n<p>Inhalte können teilweise mit KI generiert sein.</p>';
 
+// Das Aussehen der SchuCu-Zellen, wie die Vorlagen es als style tragen; die
+// Fälle unten ersetzen Zellen samt diesem style.
+const _kopf =
+    ' style="background-color: #c1d3e7; color: #0851a0; font-weight: bold; padding: 10px; width: 1%; '
+    'border: 1pt solid #c1d3e7;"';
+const _beschr =
+    ' style="background-color: #e0e9f3; color: #0851a0; padding: 10px; width: 1%; '
+    'border: 1pt solid #c1d3e7; vertical-align: top;"';
+const _daten = ' style="padding: 10px; border: 1pt solid #c1d3e7; vertical-align: top;"';
+
 /// Die Vorlagen, wie main.dart sie als Assets lädt -- hier aus dem Skill.
 final _vorlagen = {
   for (final MapEntry(key: art, value: datei) in schucuVorlagenDateien.entries)
@@ -180,16 +190,16 @@ void _alsAufgabe(String ordner, String welcher) {
 // Informatik, weil die Vorlage von dort kam.
 const _bgWerte = [
   (
-    '<td class="lssubhead">Titel:</td>\n      <td class="lsdata">&nbsp;</td>',
-    '<td class="lssubhead">Titel:</td>\n      <td class="lsdata">Firmennetz in VLANs trennen</td>',
+    '<td class="lssubhead"$_beschr>Titel:</td>\n      <td class="lsdata"$_daten>&nbsp;</td>',
+    '<td class="lssubhead"$_beschr>Titel:</td>\n      <td class="lsdata"$_daten>Firmennetz in VLANs trennen</td>',
   ),
   (
-    '<td class="lssubhead">gepl. Zeitrichtwert:</td>\n      <td class="lsdata">&nbsp;</td>',
-    '<td class="lssubhead">gepl. Zeitrichtwert:</td>\n      <td class="lsdata">4 UStd (180 min)</td>',
+    '<td class="lssubhead"$_beschr>gepl. Zeitrichtwert:</td>\n      <td class="lsdata"$_daten>&nbsp;</td>',
+    '<td class="lssubhead"$_beschr>gepl. Zeitrichtwert:</td>\n      <td class="lsdata"$_daten>4 UStd (180 min)</td>',
   ),
   (
-    '<td class="lssubhead">Autor*(en):</td>\n      <td class="lsdata">&nbsp;</td>',
-    '<td class="lssubhead">Autor*(en):</td>\n      <td class="lsdata">vom Nutzer zu ergänzen</td>',
+    '<td class="lssubhead"$_beschr>Autor*(en):</td>\n      <td class="lsdata"$_daten>&nbsp;</td>',
+    '<td class="lssubhead"$_beschr>Autor*(en):</td>\n      <td class="lsdata"$_daten>vom Nutzer zu ergänzen</td>',
   ),
   (
     'href="&lt;Adresse des Lehrplans&gt;">&lt;Lehrplan des Fachs&gt;</a>',
@@ -197,15 +207,15 @@ const _bgWerte = [
         '&amp;token=e4b30f8cbc2433cb9cd08302a10e9a966f5a3719">Lehrplan\n            berufliche Informatik</a>',
   ),
   (
-    '<td class="lsdata">&lt;Vorgaben aus RRL, Modulen, Lernfelder, ...&gt;</td>',
-    '<td class="lsdata">vom Nutzer zu ergänzen</td>',
+    '<td class="lsdata"$_daten>&lt;Vorgaben aus RRL, Modulen, Lernfelder, ...&gt;</td>',
+    '<td class="lsdata"$_daten>vom Nutzer zu ergänzen</td>',
   ),
   (
-    '<td class="lsdata">&lt;verkürzt - für KuK als\n        Zusammenfassung&gt;<br>&lt;Kern der '
+    '<td class="lsdata"$_daten>&lt;verkürzt - für KuK als\n        Zusammenfassung&gt;<br>&lt;Kern der '
         'Lernsituation, bildet den Rahmen des\n        Unterrichts&gt;</td>',
-    '<td class="lsdata">Die Muster GmbH trennt ihr Netz in Abteilungsnetze.</td>',
+    '<td class="lsdata"$_daten>Die Muster GmbH trennt ihr Netz in Abteilungsnetze.</td>',
   ),
-  ('<td class="lsdata" colspan="2">...</td>', '<td class="lsdata" colspan="2">VLAN-Konzept mit Zeichnung</td>'),
+  ('<td class="lsdata"$_daten colspan="2">...</td>', '<td class="lsdata"$_daten colspan="2">VLAN-Konzept mit Zeichnung</td>'),
   ('<li>...</li>', '<li>im Team entscheiden</li>'),
   ('<li>...</li>', '<li>VLANs konfigurieren</li>'),
   ('&lt;nur die abgedeckten Buchstaben&gt;', 'A B'),
@@ -376,6 +386,18 @@ void Function(String) _mitElement(String rahmen, [String datei = _elementGut]) =
 };
 
 void Function(String) _r(String datei, String alt, String neu) => (o) => _ersetze(o, datei, alt, neu);
+
+/// Die SchuCu-Tabelle, wie ältere Vorlagen sie setzten: dieselben Klassen,
+/// das Aussehen kam vom CSS der Instanz statt aus style an Tabelle und Zellen.
+void _schucuOhneStil(String o) {
+  final f = File(p.join(o, _schucu));
+  final ohne = f.readAsStringSync().replaceAllMapped(
+    RegExp(r'(<t(?:able|d) class="(?:lernsituation|ls\w+)") style="[^"]*"'),
+    (m) => m[1]!,
+  );
+  expect(ohne, isNot(contains('padding')), reason: 'kein style der Tabelle übrig');
+  f.writeAsStringSync(ohne);
+}
 
 typedef _Fall = (String, void Function(String), String);
 
@@ -670,24 +692,24 @@ final List<_Fall> _faelle = [
     'SchuCu: Titel leer',
     _r(
       _schucu,
-      '<td class="lsdata">Abteilungsnetze für die Muster GmbH — ein Firmennetz in VLANs trennen</td>',
-      '<td class="lsdata">&nbsp;</td>',
+      '<td class="lsdata"$_daten>Abteilungsnetze für die Muster GmbH — ein Firmennetz in VLANs trennen</td>',
+      '<td class="lsdata"$_daten>&nbsp;</td>',
     ),
     r'SchuCu-Zeile leer: Titel',
   ),
   (
     'SchuCu: Platzhalter stehen gelassen',
-    _r(_schucu, '<td class="lsdata">vom Nutzer zu ergänzen</td>', '<td class="lsdata">&lt;Name&gt;</td>'),
+    _r(_schucu, '<td class="lsdata"$_daten>vom Nutzer zu ergänzen</td>', '<td class="lsdata"$_daten>&lt;Name&gt;</td>'),
     r'Platzhalter der Vorlage: Autor',
   ),
   (
     'SchuCu: Zeile entfernt',
-    _r(_schucu, '<td class="lshead" colspan="3">Lernumgebung</td>', '<td class="lshead" colspan="3">Raum</td>'),
+    _r(_schucu, '<td class="lshead"$_kopf colspan="3">Lernumgebung</td>', '<td class="lshead"$_kopf colspan="3">Raum</td>'),
     r'weicht von der Vorlage Berufsschule ab, Zeile 15',
   ),
   (
     'SchuCu: Klasse getauscht',
-    _r(_schucu, '<td class="lssubhead">Titel:</td>', '<td class="table">Titel:</td>'),
+    _r(_schucu, '<td class="lssubhead"$_beschr>Titel:</td>', '<td class="table">Titel:</td>'),
     r'weicht von der Vorlage',
   ),
   (
@@ -702,7 +724,7 @@ final List<_Fall> _faelle = [
   ),
   (
     'SchuCu: Zeitrichtwert fehlt',
-    _r(_schucu, '<td class="lsdata">4 UStd (180 min)</td>', '<td class="lsdata">ein Vormittag</td>'),
+    _r(_schucu, '<td class="lsdata"$_daten>4 UStd (180 min)</td>', '<td class="lsdata"$_daten>ein Vormittag</td>'),
     r'Zeitrichtwert nicht lesbar',
   ),
   ('BG: Bereich nicht in der Legende', _bg([('>A B</td>', '>A E</td>')]), r'Kompetenzbereich\(e\) E stehen nicht'),
@@ -713,8 +735,8 @@ final List<_Fall> _faelle = [
     'BG: Vereinbarungen aus der BS-Vorlage',
     _bg([
       (
-        '<td class="lshead" colspan="3">Abgedeckte Kompetenzbereiche</td>',
-        '<td class="lshead" colspan="3">Vereinbarungen zur Umsetzung der Lernsituation</td>',
+        '<td class="lshead"$_kopf colspan="3">Abgedeckte Kompetenzbereiche</td>',
+        '<td class="lshead"$_kopf colspan="3">Vereinbarungen zur Umsetzung der Lernsituation</td>',
       ),
     ]),
     r'weicht von der Vorlage',
@@ -1077,6 +1099,7 @@ void _mitDownload(String ordner) {
 // Muss ohne Befund durchgehen: dieselbe Lernsituation in zulässigen Varianten.
 final List<_Fall> _gute = [
   ('BG-Vorlage ausgefüllt', _bg(), r'Vorlage Berufliches Gymnasium'),
+  ('SchuCu-Tabelle nach der älteren Vorlage ohne style', _schucuOhneStil, r'SchuCu-Tabelle: Vorlage Berufsschule'),
   ('"Lies"-Zeile in der Sie-Form', _r(_ab1, _lies4, _lies4.replaceFirst('Lies:', 'Lesen Sie:')), r'OK --'),
   (
     'Verweis über einen Zeilenumbruch',

@@ -115,6 +115,25 @@ void main() {
     expect(log(), contains('SSO-Anmeldung abgeschlossen'));
   });
 
+  test('nach der SSO-Anmeldung prüft die App die Druckaufbereitung, ohne die Anmeldung aufzuhalten (E44)', () async {
+    seite = seite.replaceFirst(
+      '</body>',
+      '<link rel="stylesheet" href="$basis/theme/styles.php/boost/17_1/all">'
+          '<script>var wurzel = "ab-print-root"; var AB_VERSION = 1;</script></body>',
+    );
+    await anmelden();
+    expect(zugang.angemeldet, isTrue);
+    await Future.doWhile(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      return zugang.druckaufbereitungStand.value == null;
+    }).timeout(const Duration(seconds: 5));
+    // Das Doppel liefert für das Stylesheet eine Seite ohne die Marken: Skript
+    // allein vorhanden, also unvollständig.
+    expect(zugang.druckaufbereitungStand.value!.status.name, 'incomplete');
+    expect(anfragen, contains('GET /theme/styles.php/boost/17_1/all'));
+    expect(log().split('\n').where((z) => z.startsWith('Druckaufbereitung')), hasLength(1));
+  });
+
   test('das Protokoll enthält weder Cookie noch Sitzungswerte (A4)', () async {
     await anmelden();
     await zugang.lesen('/course/view.php?id=12');

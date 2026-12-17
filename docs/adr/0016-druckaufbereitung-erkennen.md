@@ -1,6 +1,6 @@
 # E16 Die Druckaufbereitung wird erkannt, nicht eingestellt
 
-Status: gilt.
+Status: gilt, ergänzt durch [E44](0044-druckaufbereitung-mitliefern.md) (moocp liefert die Vorlage mit, prüft ihre Version und erzeugt die Snippets; die Prüfung ersetzt das reine Erkennen am Quelltext der Anmeldeseite).
 
 ## Entscheidung
 

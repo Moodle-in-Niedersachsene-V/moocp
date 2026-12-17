@@ -10,6 +10,7 @@ import '../../freigabe.dart';
 import '../../moodle/formular_lesen.dart';
 import '../../moodle/kurs.dart';
 import '../../moodle/kurshinweise.dart';
+import '../../print_preparation/state.dart' show PrintPreparationState, PrintPreparationStatus;
 import '../werkzeug_bereich.dart';
 
 /// Was die eingestellte Stufe für die Werkzeuge bedeutet, für `status`.
@@ -29,6 +30,23 @@ const _stufenText = {
       'Freigaben kommen (eine je Aufruf; Mehreres in einem Aufruf bündelt die App).',
 };
 
+/// Die Zeile „Druckaufbereitung“ von `status` (E44). Bei jeder erkannten
+/// Version gilt references/drucken.md im Skill moodle.
+String _druckZeile(bool angemeldet, PrintPreparationState? stand) {
+  if (!angemeldet) return 'unbekannt, erst nach der Anmeldung';
+  if (stand == null) return 'noch nicht geprüft';
+  if (stand.status == PrintPreparationStatus.notSetUp) return 'nicht eingerichtet';
+  final zusatz = switch (stand.status) {
+    PrintPreparationStatus.outdated => ', veraltet',
+    PrintPreparationStatus.incomplete => ', unvollständig',
+    PrintPreparationStatus.newer => ', neuer als moocp',
+    _ => '',
+  };
+  final nichtPruefbar = stand.cssChecked ? '' : ' (Stylesheet nicht prüfbar)';
+  return 'Version ${stand.shownVersion} eingerichtet (moocp kennt Version ${stand.expected})$zusatz$nichtPruefbar '
+      '-- für Blätter zum Ausdrucken gilt references/drucken.md im Skill moodle';
+}
+
 /// Meldet `status`, `meine_kurse`, `kurs_uebersicht` und `aktivitaet_lesen` an.
 /// [clientName] nennt Name und Version des Clients, der mit dem Server
 /// verbunden ist, für `status`.
@@ -45,7 +63,7 @@ void statusLesenRegistrieren(
     titel: 'Status',
     beschreibung:
         'Zeigt, ob die App bei Moodle angemeldet ist, welche Moodle-Instanz sie '
-        'bedient, ob die Instanz die Druckaufbereitung „Aufgabenblatt-Druck" hat, wohin '
+        'bedient, ob und in welcher Version die Druckaufbereitung auf der Instanz eingerichtet ist, wohin '
         'gelesene Inhalte kommen und wie viele Bestätigungen die Lehrkraft vor Änderungen '
         'will. Nachsehen, bevor du Freigaben ankündigst.',
     nurLesen: true,
@@ -56,12 +74,8 @@ void statusLesenRegistrieren(
         // Ruft ein Plugin `status` auf, hängt kein KI-Werkzeug an diesem
         // Server (eingebautAufrufen); dann ist das Plugin die Verbindung.
         'Verbunden über: ${Freigaben.aufruferImAufruf ?? clientName(server)}\n'
-        // Erkannt beim Anmelden (moodle_zugang.dart); vorher unbekannt.
-        'Druckaufbereitung „Aufgabenblatt-Druck": ${!moodle.anmeldungBesteht
-            ? "unbekannt, erst nach der Anmeldung"
-            : moodle.druckaufbereitung
-            ? "erkannt -- für Blätter zum Ausdrucken gilt references/drucken.md im Skill moodle"
-            : "nicht vorhanden"}\n'
+        // Geprüft nach der Anmeldung (moodle_zugang.dart); vorher unbekannt.
+        'Druckaufbereitung: ${_druckZeile(moodle.anmeldungBesteht, moodle.druckaufbereitungStand.value)}\n'
         'Arbeitsordner: $ao\n'
         'Er lebt so lange wie die App: Beim Start und beim Beenden wird er geleert. Fehlt '
         'nach einem Neustart der App ein gelesener Ordner, neu lesen.\n'

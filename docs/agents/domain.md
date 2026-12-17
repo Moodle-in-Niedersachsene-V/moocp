@@ -19,7 +19,7 @@ Ein Kontext, keine `GLOSSARY-MAP.md`.
 ├── installer/CLAUDE.md   Regeln für den Installer (Windows, macOS, Linux)
 ├── skills/CLAUDE.md      Regeln für die Pflege der Skills
 ├── docs/adr/             Entscheidungen (eine Datei je Entscheidung; E30 ist als 0030-entfallen.md vermerkt)
-└── docs/agents/          Arbeitsregeln: Dokumentation, Testen, Issue-Tracker, Triage-Labels, Domain
+└── docs/agents/          Arbeitsregeln: Dokumentation, Code, Oberfläche, Testen, Issue-Tracker, Triage-Labels, Domain
 ```
 
 ## Neue Entscheidung

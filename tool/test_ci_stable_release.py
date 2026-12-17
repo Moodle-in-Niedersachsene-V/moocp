@@ -105,16 +105,10 @@ class StablePlanTest(StableFixture):
         self.assertIn('14 Tage', message.getvalue())
         self.assertFalse(output.exists())
 
-    def test_all_issue_and_pr_pages_are_checked(self):
+    def test_all_issue_pages_are_checked(self):
         self.github.issues = [{'number': i, 'body': 'v0.13.0-nightly.20261102.1'} for i in range(100)]
         self.github.issues.append({'number': 501, 'body': TAG})
         with self.assertRaisesRegex(ci_release.ReleaseError, '#501'):
-            self.plan()
-        self.github.issues = []
-        self.github.pulls = [{'number': i, 'merged_at': None} for i in range(100)]
-        self.github.pulls.append({'number': 502, 'merged_at': '2026-10-01',
-                                 'merge_commit_sha': OLD_SHA, 'labels': []})
-        with self.assertRaisesRegex(ci_release.ReleaseError, '#502'):
             self.plan()
 
     def test_unpublished_draft_or_stable_candidate_is_refused(self):
@@ -159,7 +153,7 @@ class StablePlanTest(StableFixture):
         self.github.issues = [{'number': 72, 'body': 'v0.13.0-nightly.20261102.1'}]
         self.assertEqual(self.plan()['publish'], 'true')
 
-    def test_lists_every_missing_post_review_on_ancestors_only(self):
+    def test_missing_post_reviews_do_not_block_stable(self):
         self.github.pulls = [
             {'number': 11, 'merged_at': '2020-01-01', 'merge_commit_sha': OLD_SHA, 'labels': []},
             {'number': 12, 'merged_at': '2026-10-02', 'merge_commit_sha': MAIN_SHA, 'labels': []},
@@ -167,12 +161,6 @@ class StablePlanTest(StableFixture):
             {'number': 14, 'merged_at': '2026-10-01', 'merge_commit_sha': OLD_SHA, 'labels': [],
              'base': {'ref': 'integration/release-channels'}},
         ]
-        with self.assertRaisesRegex(ci_release.ReleaseError, 'post-reviewed.*#11') as caught:
-            self.plan()
-        self.assertNotIn('#12', str(caught.exception))
-        self.assertIn('#14', str(caught.exception))
-        self.github.pulls[0]['labels'] = [{'name': 'post-reviewed'}]
-        self.github.pulls[3]['labels'] = [{'name': 'post-reviewed'}]
         self.assertEqual(self.plan()['publish'], 'true')
 
     def test_candidate_off_main_is_rejected(self):

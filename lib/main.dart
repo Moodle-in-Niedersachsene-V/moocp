@@ -838,7 +838,9 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     _adressFokus.addListener(() {
-      if (!_adressFokus.hasFocus) _erkennen();
+      if (_adressFokus.hasFocus) return;
+      if (mounted) _markAddress();
+      _erkennen();
     });
     WidgetsBinding.instance.addObserver(this);
     _fensterAnmelden();
@@ -2064,6 +2066,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     final userError = password && _benutzer.text.trim().isEmpty ? 'Bitte den Benutzernamen eintragen.' : null;
     final passwordError = password && _passwort.text.isEmpty ? 'Bitte das Passwort eintragen.' : null;
     setState(() {
+      _addressChecked = true;
       _addressError = addressError;
       _userError = userError;
       _passwordError = passwordError;
@@ -2079,7 +2082,40 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     return firstWrong == null;
   }
 
+  /// Once set, the address field is checked while the teacher types
+  /// ([_markAddress]); until then typing shows no error.
+  bool _addressChecked = false;
+
+  /// A filled-in address that is not valid keeps both login buttons disabled:
+  /// the field says why, in red, from the first time the teacher leaves it,
+  /// presses Enter or tries to log in, and from then on while she types. An
+  /// empty field only shows its hint.
+  void _markAddress() {
+    final problem = _adresse.text.trim().isEmpty ? null : Instanzadresse.inputProblem(_adresse.text);
+    setState(() {
+      _addressChecked = true;
+      _addressError = problem;
+    });
+  }
+
+  /// Whether the address field holds an address a login can go to.
+  bool get _addressUsable => Instanzadresse.inputProblem(_adresse.text) == null;
+
+  /// Whether "Anmelden" (and Enter in the password field) makes sense now:
+  /// nothing else running, not logged in, and address, user name and password
+  /// filled in.
+  bool get _passwordLoginPossible =>
+      _eingerichtet &&
+      !_beschaeftigt &&
+      !_wartetHier &&
+      !_rememberWriting &&
+      !_moodle.angemeldet &&
+      _addressUsable &&
+      _benutzer.text.trim().isNotEmpty &&
+      _passwort.text.isNotEmpty;
+
   void _clearFieldErrors() {
+    _addressChecked = false;
     _addressError = null;
     _userError = null;
     _passwordError = null;
@@ -2782,16 +2818,22 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
                   TextField(
                     controller: _adresse,
                     focusNode: _adressFokus,
+                    onSubmitted: (_) => _markAddress(),
                     onChanged: (_) {
                       _erkannt = null;
-                      final hadError = _addressError != null;
-                      _addressError = null;
-                      if (_fremdesPasswortEntfernen() || hadError) setState(() {});
+                      _fremdesPasswortEntfernen();
+                      // Also enables or disables the login buttons.
+                      if (_addressChecked) {
+                        _markAddress();
+                      } else {
+                        setState(() {});
+                      }
                     },
                     enabled: !_beschaeftigt && !_wartetHier && !_moodle.angemeldet,
                     decoration: InputDecoration(
                       labelText: 'Moodle-Adresse',
-                      hintText: 'https://…',
+                      hintText: 'https://moodle.schule.example',
+                      helperText: _adresse.text.trim().isEmpty ? 'Die Adresse, wie sie im Browser steht' : null,
                       errorText: _addressError,
                       errorMaxLines: 3,
                     ),
@@ -2806,7 +2848,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
                     anmeldungAufrechterhalten: _profil.anmeldungAufrechterhalten,
                     aufWechsel: _anmeldeartWechseln,
                     aufAufrechterhalten: _aufrechterhaltenAendern,
-                    aufBrowserAnmelden: _eingerichtet ? _ssoAnmelden : null,
+                    aufBrowserAnmelden: _eingerichtet && _addressUsable ? _ssoAnmelden : null,
                     aufAbbrechen: _ssoAbbruch == null ? null : _ssoAbbrechen,
                     passwortTeil: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2816,7 +2858,8 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
                     focusNode: _userFocus,
                     enabled: !_wartetHier,
                     onChanged: (_) {
-                      if (_userError != null) setState(() => _userError = null);
+                      // Also enables or disables „Anmelden“.
+                      setState(() => _userError = null);
                       // Das geladene Passwort gehört zum geladenen Benutzernamen.
                       if (_passwortGehoertZu == null) return;
                       _passwort.clear();
@@ -2837,15 +2880,15 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
                     onChanged: (_) {
                       _passwortGehoertZu = null;
                       _passwortInstanzadresse = null;
-                      if (_passwordError != null) setState(() => _passwordError = null);
+                      // Also enables or disables „Anmelden“.
+                      setState(() => _passwordError = null);
                     },
                     decoration: InputDecoration(labelText: 'Passwort', errorText: _passwordError),
                     onSubmitted: (_) {
-                      if (_eingerichtet &&
-                          !_beschaeftigt &&
-                          !_wartetHier &&
-                          !_moodle.angemeldet) {
+                      if (_passwordLoginPossible) {
                         _anmelden();
+                      } else {
+                        _markAddress();
                       }
                     },
                   ),
@@ -2877,9 +2920,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
                       ),
                       FilledButton(
                         // Erst nach „KI-Werkzeuge einrichten" (_starten).
-                        onPressed: !_eingerichtet || _beschaeftigt || _wartetHier || _rememberWriting || angemeldet
-                            ? null
-                            : _anmelden,
+                        onPressed: _passwordLoginPossible ? _anmelden : null,
                         child: Text(_beschaeftigt || _wartetHier ? 'Melde an …' : 'Anmelden'),
                       ),
                     ],

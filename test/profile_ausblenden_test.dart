@@ -870,6 +870,7 @@ void main() {
       expect(find.textContaining('Das abgelehnte Passwort ließ sich nicht verwerfen'), findsOneWidget);
 
       await tester.enterText(find.widgetWithText(TextField, 'Passwort'), 'neues-passwort');
+      await tester.pump();
       await tester.tap(find.widgetWithText(FilledButton, 'Anmelden'));
       await tester.pumpAndSettle();
       expect((a.instanzen[0].moodle as _Zugang).versuche, 2);
@@ -1055,6 +1056,7 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.enterText(find.widgetWithText(TextField, 'Passwort'), 'vertippt');
+      await tester.pump();
       await tester.tap(find.widgetWithText(FilledButton, 'Anmelden'));
       await tester.pumpAndSettle();
       z.versuchAblehnen();
@@ -1206,6 +1208,7 @@ void main() {
 
       await tester.enterText(find.widgetWithText(TextField, 'Benutzername'), 'e.mustermann');
       await tester.enterText(find.widgetWithText(TextField, 'Passwort'), 'neues-passwort');
+      await tester.pump();
       await tester.tap(find.widgetWithText(FilledButton, 'Anmelden'));
       await tester.pumpAndSettle();
       expect(zugang(a, 0).gesendet, ['https://moodle.schule.example|neues-passwort']);
@@ -1300,8 +1303,8 @@ void main() {
       expect(zugang(a, 0).gesendet.where((x) => x.endsWith('|geheim')), ['https://moodle.schule.example|geheim'],
           reason: 'das gespeicherte Passwort ging nur einmal hinaus, an seine eigene Instanz');
       expect(zugang(a, 0).gesendet, hasLength(1), reason: 'nothing goes to the other address: the password field is empty');
-      expect(tester.widget<TextField>(find.widgetWithText(TextField, 'Passwort')).decoration!.errorText,
-          'Bitte das Passwort eintragen.');
+      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Anmelden')).onPressed, isNull,
+          reason: 'without a password „Anmelden“ is disabled');
     });
 
     testWidgets('eine selbst getippte Passworteingabe bleibt bei geänderter Adresse stehen', (tester) async {
@@ -1359,6 +1362,7 @@ void main() {
 
       await tester.enterText(find.widgetWithText(TextField, 'Benutzername'), 'e.mustermann');
       await tester.enterText(find.widgetWithText(TextField, 'Passwort'), 'getippt');
+      await tester.pump();
       await tester.tap(find.widgetWithText(FilledButton, 'Anmelden'));
       await tester.pumpAndSettle();
       expect(z.versuche, 1, reason: 'the login is still running');
@@ -1411,6 +1415,7 @@ void main() {
 
       await tester.enterText(find.widgetWithText(TextField, 'Benutzername'), 'e.mustermann');
       await tester.enterText(find.widgetWithText(TextField, 'Passwort'), 'getippt');
+      await tester.pump();
       await tester.tap(find.widgetWithText(FilledButton, 'Anmelden'));
       await tester.pumpAndSettle();
       expect((a.instanzen[0].moodle as _Zugang).versuche, 1);
@@ -1444,6 +1449,7 @@ void main() {
       await starten(tester, [standard]);
       await tester.enterText(find.widgetWithText(TextField, 'Benutzername'), 'e.mustermann');
       await tester.enterText(find.widgetWithText(TextField, 'Passwort'), 'getippt');
+      await tester.pump();
       expect(loginButton(tester).onPressed, isNotNull);
 
       // Released even if an expectation fails: otherwise the storage queue of
@@ -2373,79 +2379,106 @@ void main() {
     });
   });
 
-  group('Login fields are checked before anything is saved or sent', () {
+  group('Login buttons are enabled only when a login makes sense', () {
     final noAddress = standard.copyWith(adresse: '');
-    const emptyHint =
-        'Bitte die Moodle-Adresse eintragen, wie sie im Browser steht, zum Beispiel https://moodle.schule.example.';
+    const noHttps = 'Die Moodle-Adresse muss mit https:// beginnen.';
 
     InputDecoration decoration(WidgetTester tester, String label) =>
         tester.widget<TextField>(find.widgetWithText(TextField, label)).decoration!;
 
-    bool focused(WidgetTester tester, String label) =>
-        tester.widget<TextField>(find.widgetWithText(TextField, label)).focusNode!.hasFocus;
+    bool loginEnabled(WidgetTester tester) =>
+        tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Anmelden')).onPressed != null;
 
     Future<void> fillIn(WidgetTester tester, {String user = 'e.mustermann', String password = 'geheim'}) async {
       await tester.enterText(find.widgetWithText(TextField, 'Benutzername'), user);
       await tester.enterText(find.widgetWithText(TextField, 'Passwort'), password);
+      await tester.pump();
+    }
+
+    Future<void> typeAddress(WidgetTester tester, String address) async {
+      await tester.enterText(find.widgetWithText(TextField, 'Moodle-Adresse'), address);
+      await tester.pump();
     }
 
     void nothingHappened(_Aufbau a, int saved) {
       expect((a.instanzen[0].moodle as _Zugang).versuche, 0, reason: 'nothing goes to Moodle');
       expect(a.einstellungen.gespeichert, saved, reason: 'the profile is not saved');
-      expect(a.einstellungen.profile.single.adresse, '');
+      expect(a.einstellungen.profile.first.adresse, '');
       expect(a.protokoll.eintraege.where((e) => e.art == Art.anmeldung), isEmpty);
     }
 
-    testWidgets('empty address: the message is at the address field, the password stays', (tester) async {
+    testWidgets('empty address: „Anmelden“ is disabled, the field shows a hint, not an error', (tester) async {
       final a = await starten(tester, [noAddress]);
       final before = a.einstellungen.gespeichert;
       await fillIn(tester);
+
+      expect(loginEnabled(tester), isFalse);
+      expect(decoration(tester, 'Moodle-Adresse').helperText, 'Die Adresse, wie sie im Browser steht');
+      expect(decoration(tester, 'Moodle-Adresse').errorText, isNull);
       await tester.tap(find.widgetWithText(FilledButton, 'Anmelden'));
       await tester.pumpAndSettle();
-
-      expect(decoration(tester, 'Moodle-Adresse').errorText, emptyHint);
-      expect(find.text(emptyHint), findsOneWidget, reason: 'only at the field, not a second time below');
       expect(tester.widget<TextField>(find.widgetWithText(TextField, 'Passwort')).controller!.text, 'geheim');
-      expect(find.text('nicht angemeldet'), findsOneWidget);
       nothingHappened(a, before);
     });
 
-    testWidgets('empty address, Enter in the password field: same message, nothing sent', (tester) async {
+    testWidgets('empty address: Enter in the password field does nothing and marks nothing red', (tester) async {
       final a = await starten(tester, [noAddress]);
       final before = a.einstellungen.gespeichert;
       await fillIn(tester);
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
 
-      expect(decoration(tester, 'Moodle-Adresse').errorText, emptyHint);
-      expect(focused(tester, 'Moodle-Adresse'), isTrue, reason: 'the focus moves from the password to the address');
       expect(tester.widget<TextField>(find.widgetWithText(TextField, 'Passwort')).controller!.text, 'geheim');
+      expect(decoration(tester, 'Moodle-Adresse').errorText, isNull);
       nothingHappened(a, before);
     });
 
-    testWidgets('address without https: says it must begin with https', (tester) async {
+    testWidgets('an invalid address is marked red once the field loses the focus, then checked while typing',
+        (tester) async {
       final a = await starten(tester, [noAddress]);
       final before = a.einstellungen.gespeichert;
-      await tester.enterText(find.widgetWithText(TextField, 'Moodle-Adresse'), 'moodle.schule.example');
-      await fillIn(tester);
-      await tester.tap(find.widgetWithText(FilledButton, 'Anmelden'));
-      await tester.pumpAndSettle();
+      await typeAddress(tester, 'moodle.schule.example');
+      expect(decoration(tester, 'Moodle-Adresse').errorText, isNull, reason: 'no check before the field is left');
 
-      expect(decoration(tester, 'Moodle-Adresse').errorText, 'Die Moodle-Adresse muss mit https:// beginnen.');
+      await fillIn(tester);
+      expect(decoration(tester, 'Moodle-Adresse').errorText, noHttps);
+      expect(loginEnabled(tester), isFalse);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
       nothingHappened(a, before);
+
+      await typeAddress(tester, 'https://moodle.schule.example');
+      expect(decoration(tester, 'Moodle-Adresse').errorText, isNull, reason: 'valid again: the mark goes');
+      expect(loginEnabled(tester), isTrue);
+      await typeAddress(tester, 'https//moodle.schule.example');
+      expect(decoration(tester, 'Moodle-Adresse').errorText, noHttps, reason: 'invalid again: the mark is back at once');
+      expect(loginEnabled(tester), isFalse);
+      await typeAddress(tester, '');
+      expect(decoration(tester, 'Moodle-Adresse').errorText, isNull, reason: 'an empty field is not red');
     });
 
-    testWidgets('editing the address removes the message, and the login then works', (tester) async {
-      final a = await starten(tester, [noAddress]);
-      await fillIn(tester);
-      await tester.tap(find.widgetWithText(FilledButton, 'Anmelden'));
-      await tester.pumpAndSettle();
-      expect(decoration(tester, 'Moodle-Adresse').errorText, isNotNull);
-
-      await tester.enterText(find.widgetWithText(TextField, 'Moodle-Adresse'), 'https://moodle.schule.example');
-      await tester.pump();
+    testWidgets('Enter in the address field marks an invalid address red', (tester) async {
+      await starten(tester, [noAddress]);
+      await typeAddress(tester, 'moodle.schule.example');
       expect(decoration(tester, 'Moodle-Adresse').errorText, isNull);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      expect(decoration(tester, 'Moodle-Adresse').errorText, noHttps);
+    });
 
+    testWidgets('empty user name or password: „Anmelden“ is disabled; filled in, it is enabled and logs in',
+        (tester) async {
+      final a = await starten(tester, [noAddress]);
+      await typeAddress(tester, 'https://moodle.schule.example');
+      await fillIn(tester, user: '  ');
+      expect(loginEnabled(tester), isFalse, reason: 'empty user name');
+      await fillIn(tester, password: '');
+      expect(loginEnabled(tester), isFalse, reason: 'empty password');
+      expect(decoration(tester, 'Benutzername').errorText, isNull);
+      expect(decoration(tester, 'Passwort').errorText, isNull);
+
+      await fillIn(tester);
+      expect(loginEnabled(tester), isTrue);
       await tester.tap(find.widgetWithText(FilledButton, 'Anmelden'));
       await tester.pumpAndSettle();
       expect((a.instanzen[0].moodle as _Zugang).gesendet, ['https://moodle.schule.example|geheim']);
@@ -2453,65 +2486,34 @@ void main() {
       expect(find.text('Angemeldet.'), findsOneWidget);
     });
 
-    testWidgets('empty user name: the message is at that field, the typed password stays', (tester) async {
-      final a = await starten(tester, [standard]);
-      final before = a.einstellungen.gespeichert;
-      await fillIn(tester, user: '  ');
-      await tester.tap(find.widgetWithText(FilledButton, 'Anmelden'));
-      await tester.pumpAndSettle();
-
-      expect(decoration(tester, 'Benutzername').errorText, 'Bitte den Benutzernamen eintragen.');
-      expect(focused(tester, 'Benutzername'), isTrue);
-      expect(decoration(tester, 'Moodle-Adresse').errorText, isNull);
-      expect(tester.widget<TextField>(find.widgetWithText(TextField, 'Passwort')).controller!.text, 'geheim');
-      expect((a.instanzen[0].moodle as _Zugang).versuche, 0);
-      expect(a.einstellungen.gespeichert, before);
-
-      await tester.enterText(find.widgetWithText(TextField, 'Benutzername'), 'e.mustermann');
-      await tester.pump();
-      expect(decoration(tester, 'Benutzername').errorText, isNull);
-    });
-
-    testWidgets('empty password: the message is at the password field, nothing is sent', (tester) async {
-      final a = await starten(tester, [standard]);
-      final before = a.einstellungen.gespeichert;
-      await fillIn(tester, password: '');
-      await tester.tap(find.widgetWithText(FilledButton, 'Anmelden'));
-      await tester.pumpAndSettle();
-
-      expect(decoration(tester, 'Passwort').errorText, 'Bitte das Passwort eintragen.');
-      expect(decoration(tester, 'Moodle-Adresse').errorText, isNull);
-      expect(decoration(tester, 'Benutzername').errorText, isNull);
-      expect(focused(tester, 'Passwort'), isTrue);
-      expect((a.instanzen[0].moodle as _Zugang).versuche, 0);
-      expect(a.einstellungen.gespeichert, before);
-    });
-
-    testWidgets('login in the browser with an empty address: message at the field, no browser, profile unchanged',
-        (tester) async {
+    testWidgets('login in the browser: disabled without a valid address, enabled with one', (tester) async {
       final a = await starten(tester, [noAddress]);
-      final before = a.einstellungen.gespeichert;
+      bool browserEnabled() =>
+          tester.widget<TextButton>(find.widgetWithText(TextButton, 'Anders anmelden (im Browser)')).onPressed != null;
+      expect(browserEnabled(), isFalse);
       await tester.tap(find.text('Anders anmelden (im Browser)'));
       await tester.pumpAndSettle();
-
-      expect(decoration(tester, 'Moodle-Adresse').errorText, emptyHint);
       expect(find.textContaining('Der Browser ist offen'), findsNothing);
       expect(a.protokoll.eintraege.where((e) => e.text.contains('SSO-Anmeldung')), isEmpty);
-      nothingHappened(a, before);
+
+      await typeAddress(tester, 'moodle.schule.example');
+      expect(browserEnabled(), isFalse);
+      await typeAddress(tester, 'https://moodle.schule.example');
+      expect(browserEnabled(), isTrue, reason: 'the browser login needs no user name or password');
     });
-    testWidgets('switching the profile removes the messages at the fields', (tester) async {
+
+    testWidgets('switching the profile removes the mark at the address field', (tester) async {
       await starten(tester, [noAddress, test]);
+      await typeAddress(tester, 'moodle.schule.example');
       await fillIn(tester);
-      await tester.tap(find.widgetWithText(FilledButton, 'Anmelden'));
-      await tester.pumpAndSettle();
-      expect(decoration(tester, 'Moodle-Adresse').errorText, emptyHint);
+      expect(decoration(tester, 'Moodle-Adresse').errorText, noHttps);
 
       await tester.tap(find.byType(DropdownButtonFormField<int>));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Moodle Test (moodle-test)').last);
       await tester.pumpAndSettle();
       expect(decoration(tester, 'Moodle-Adresse').errorText, isNull);
-      expect(find.text(emptyHint), findsNothing);
+      expect(find.text(noHttps), findsNothing);
     });
   });
 

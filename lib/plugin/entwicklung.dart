@@ -19,7 +19,7 @@
 //   Plugin jedem Programm auf dem Rechner offen. Er steht in keinem Protokoll
 //   und in keinem Dialog.
 // - Vor dem Verbinden fragt bei jedem Start der App ein Dialog
-//   (einstellungen_dialog.dart, entwicklungSchritt); die Antwort wird nie
+//   (plugin_verwaltung.dart, entwicklungSchritt); die Antwort wird nie
 //   gespeichert. Die App weiß nicht, welcher Code hinter dem Port läuft, eine
 //   gemerkte Zustimmung oder eine Prüfsumme wäre nichts wert: Der Dialog tritt
 //   an ihre Stelle. Der Testbetrieb beantwortet ihn nie.

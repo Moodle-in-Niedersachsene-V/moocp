@@ -1,6 +1,6 @@
 // Die beiden Schutzmechanismen von Dialogen, die sich nach vorn holen und
 // etwas entscheiden lassen: Freigaben (main.dart, FreigabeDialog) und die
-// Zustimmung zu einem Plugin (einstellungen_dialog.dart). Beide kommen oft
+// Zustimmung zu einem Plugin (plugin_verwaltung.dart). Beide kommen oft
 // auf den Schirm, während die Lehrkraft woanders schreibt oder klickt; ein
 // Return oder Klick, der gerade unterwegs ist, darf nichts entscheiden.
 //

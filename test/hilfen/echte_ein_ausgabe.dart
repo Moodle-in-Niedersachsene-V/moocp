@@ -67,8 +67,18 @@ Future<void> bisGefunden(
   WidgetTester tester,
   Finder ziel, {
   Duration frist = echteWartefrist,
+  Duration schritt = const Duration(milliseconds: 10),
+  Duration vorstellen = Duration.zero,
   String Function()? diagnose,
-}) => bisErfuellt(tester, () => ziel.evaluate().isNotEmpty, was: '$ziel', frist: frist, diagnose: diagnose);
+}) => bisErfuellt(
+  tester,
+  () => ziel.evaluate().isNotEmpty,
+  was: '$ziel',
+  frist: frist,
+  schritt: schritt,
+  vorstellen: vorstellen,
+  diagnose: diagnose,
+);
 
 /// Fehlercodes, bei denen Windows einen Eintrag nicht löscht, weil ihn noch
 /// jemand offen hält: Zugriff verweigert (5), Datei in Benutzung (32),
@@ -99,32 +109,58 @@ Future<void> ordnerLoeschen(Directory ordner, {Duration frist = const Duration(s
   }
 
   // Einzeln löschen, tiefste zuerst: Was dann noch scheitert, ist gesperrt.
+  // Ordner, die nur scheitern, weil darin etwas gesperrt bleibt (145), zählen
+  // nicht als eigene Sperre.
   final gesperrt = <String>[];
-  final eintraege = ordner.listSync(recursive: true, followLinks: false)
-    ..sort((a, b) => b.path.length.compareTo(a.path.length));
-  for (final e in eintraege) {
-    try {
-      e.deleteSync();
-    } on FileSystemException catch (x) {
-      gesperrt.add('${p.relative(e.path, from: ordner.path)} (errno ${x.osError?.errorCode})');
+  var nichtLeer = 0;
+  String? auflisten;
+  try {
+    final eintraege = ordner.listSync(recursive: true, followLinks: false)
+      ..sort((a, b) => b.path.length.compareTo(a.path.length));
+    for (final e in eintraege) {
+      try {
+        e.deleteSync();
+      } on FileSystemException catch (x) {
+        if (e is Directory && x.osError?.errorCode == 145) {
+          nichtLeer++;
+        } else {
+          gesperrt.add('${p.relative(e.path, from: ordner.path)} (${_fehler(x)})');
+        }
+      }
     }
+  } on FileSystemException catch (x) {
+    auflisten = _fehler(x);
+  }
+  // Löst sich die Sperre erst jetzt, sagt das die Diagnose; gescheitert ist
+  // das Aufräumen innerhalb der Frist trotzdem.
+  String zuletzt;
+  try {
+    if (ordner.existsSync()) ordner.deleteSync(recursive: true);
+    zuletzt = 'gelöscht (die Sperre löste sich nach der Frist)';
+  } on FileSystemException catch (x) {
+    zuletzt = 'nicht gelöscht (${_fehler(x)})';
   }
   final kinder = await kindprozesse();
   printOnFailure(
     [
       'Ordner: ${ordner.path}',
       'Versuche: $versuche in ${uhr.elapsedMilliseconds} ms',
-      'Letzter Fehler: ${letzter.osError}',
-      'Gesperrte Einträge: ${gesperrt.isEmpty ? 'keine einzeln, nur der Ordner selbst' : gesperrt.join(', ')}',
+      'Letzter Fehler: ${_fehler(letzter)}',
+      'Gesperrte Einträge: ${gesperrt.isEmpty ? 'keine einzeln' : gesperrt.join(', ')}'
+          '${nichtLeer > 0 ? '; $nichtLeer Ordner darüber nicht leer' : ''}',
+      if (auflisten != null) 'Auflisten scheiterte: $auflisten',
+      'Ordner zuletzt: $zuletzt',
       'Kindprozesse: ${kinder ?? 'nicht ermittelt'}',
     ].join('\n'),
   );
   fail(
     'Der Ordner ${ordner.path} ließ sich nach ${uhr.elapsedMilliseconds} ms nicht löschen '
-    '(${letzter.osError}). Wahrscheinlich hält der eigene Test noch ein Handle, weil er mit '
+    '(${_fehler(letzter)}). Wahrscheinlich hält der eigene Test noch ein Handle, weil er mit '
     'offener Ein-/Ausgabe endete; zuerst den vorherigen Fehler des Tests ansehen.',
   );
 }
+
+String _fehler(FileSystemException x) => '${x.osError ?? x.message}';
 
 /// Name und PID der Kindprozesse dieses Testprozesses, ohne die Abfrage
 /// selbst; „keine“, wenn es keine gibt, und null, wenn sich das nicht
@@ -137,14 +173,17 @@ Future<String?> kindprozesse() async {
             '-NoProfile',
             '-NonInteractive',
             '-Command',
-            'Get-CimInstance Win32_Process -Filter "ParentProcessId=$pid" | '
+            '[Console]::OutputEncoding = [Text.Encoding]::UTF8; '
+                'Get-CimInstance Win32_Process -Filter "ParentProcessId=$pid" | '
                 'ForEach-Object { "\$(\$_.ProcessId) \$(\$_.ParentProcessId) \$(\$_.Name)" }',
           ])
         : await Process.start('ps', ['-A', '-o', 'pid=,ppid=,comm=']);
   } on ProcessException {
     return null;
   }
-  final ausgabe = abfrage.stdout.transform(const SystemEncoding().decoder).join();
+  // PowerShell schreibt nach der Umstellung oben UTF-8, ps in der Regel auch;
+  // ein verstümmelter Name stört die Diagnose nicht.
+  final ausgabe = abfrage.stdout.transform(const Utf8Decoder(allowMalformed: true)).join();
   unawaited(abfrage.stderr.drain<void>());
   final ende = await abfrage.exitCode.timeout(
     const Duration(seconds: 10),

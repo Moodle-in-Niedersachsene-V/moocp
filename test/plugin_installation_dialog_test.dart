@@ -162,11 +162,7 @@ void main() {
       final zustand = _zustand(protokoll, plugins, einstellungen, pluginsDir);
       await tester.tap(find.byKey(const Key('plugin-aus-datei-installieren')));
       await _bisErgebnis(tester, diagnose: zustand);
-      expect(
-        find.text('Plugin nicht installiert'),
-        findsNothing,
-        reason: 'Protokoll: ${protokoll.eintraege.map((e) => e.text).toList()}',
-      );
+      expect(find.text('Plugin nicht installiert'), findsNothing, reason: zustand());
 
       // Zustimmungsdialog erscheint mit Herkunft „Datei“ und niemals „geprüft“
       expect(find.text('Plugin zulassen'), findsOneWidget, reason: zustand());

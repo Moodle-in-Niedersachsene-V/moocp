@@ -9,11 +9,10 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:path/path.dart' as p;
 
+import 'datei_wahl_dialog.dart';
 import 'nur_maus.dart';
 import 'plattform/linux_schluesselbund.dart' show SchluesselbundFehler;
-import 'plattform/plattform.dart' show benutzerordner;
 import 'plugin/ablage.dart';
 import 'plugin/archiv.dart';
 import 'plugin/beschreibung.dart';
@@ -907,7 +906,15 @@ class _PluginsBereichState extends State<PluginsBereich> {
         ? await widget.dateiWaehlen!()
         : await showDialog<File>(
             context: context,
-            builder: (_) => const _ArchivDateiWahlDialog(),
+            builder: (_) => const DateiWahlDialog(
+              titel: 'Plugin aus Datei installieren',
+              hinweis:
+                  'Wählen Sie das Plugin-Archiv (<kurzname>_<system>_<arch>_<version>.zip). '
+                  'Die zugehörige .sha256-Datei muss daneben liegen.',
+              feldname: 'Archivdatei (.zip)',
+              endungen: ['.zip'],
+              bestaetigen: 'Installieren',
+            ),
           );
     if (datei == null || !mounted) return;
 
@@ -1617,142 +1624,5 @@ Future<void> verwaisteAblagenSchritt(
       ablage.behaltenMerken(kurzname);
       protokoll.eintrag(Art.info, 'Ablage des entfernten Plugins „$kurzname“ behalten');
     }
-  }
-}
-
-/// Eingebauter Dateiwahl-Dialog für „Plugin aus Datei installieren“ (E42, #438):
-/// navigiert durch Ordner und wählt eine `.zip`-Archivdatei aus (ohne fremdes
-/// File-Picker-Paket, wie PfadDialog in plugin_dialoge.dart).
-class _ArchivDateiWahlDialog extends StatefulWidget {
-  const _ArchivDateiWahlDialog();
-
-  @override
-  State<_ArchivDateiWahlDialog> createState() => _ArchivDateiWahlDialogState();
-}
-
-class _ArchivDateiWahlDialogState extends State<_ArchivDateiWahlDialog> {
-  static const _eintraegeHoechstens = 1000;
-  final _eingabe = TextEditingController();
-  String? _ordner;
-
-  @override
-  void initState() {
-    super.initState();
-    final heim = benutzerordner(Platform.environment);
-    if (heim != null && Directory(heim).existsSync()) {
-      _ordner = p.normalize(p.absolute(heim));
-    }
-  }
-
-  @override
-  void dispose() {
-    _eingabe.dispose();
-    super.dispose();
-  }
-
-  bool get _gueltig {
-    final t = _eingabe.text.trim();
-    return t.isNotEmpty && p.isAbsolute(t) && File(t).existsSync();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final ordner = _ordner;
-    List<FileSystemEntity>? inhalt;
-    if (ordner != null) {
-      try {
-        inhalt =
-            Directory(ordner)
-                .listSync(followLinks: false)
-                .where(
-                  (e) => e is Directory || (e is File && e.path.toLowerCase().endsWith('.zip')),
-                )
-                .toList()
-              ..sort((a, b) {
-                if ((a is Directory) != (b is Directory)) return a is Directory ? -1 : 1;
-                return p.basename(a.path).toLowerCase().compareTo(p.basename(b.path).toLowerCase());
-              });
-      } on FileSystemException {
-        inhalt = null;
-      }
-    }
-    final eltern = ordner == null ? null : p.dirname(ordner);
-    return AlertDialog(
-      title: const Text('Plugin aus Datei installieren'),
-      content: SizedBox(
-        width: 560,
-        height: 440,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Wählen Sie das Plugin-Archiv (<kurzname>_<system>_<arch>_<version>.zip). '
-              'Die zugehörige .sha256-Datei muss daneben liegen.',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _eingabe,
-              decoration: InputDecoration(
-                labelText: 'Archivdatei (.zip)',
-                isDense: true,
-                helperText: _eingabe.text.trim().isEmpty || _gueltig ? null : 'Diese Datei gibt es nicht.',
-              ),
-              onChanged: (t) => setState(() {
-                final o = t.trim();
-                if (p.isAbsolute(o) && Directory(o).existsSync()) _ordner = p.normalize(o);
-              }),
-            ),
-            Row(
-              children: [
-                TextButton.icon(
-                  icon: const Icon(Icons.arrow_upward, size: 18),
-                  label: const Text('Übergeordneter Ordner'),
-                  onPressed: eltern == null || eltern == ordner
-                      ? null
-                      : () => setState(() => _ordner = p.normalize(eltern)),
-                ),
-                Expanded(
-                  child: Text(
-                    ordner ?? '',
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ),
-              ],
-            ),
-            Expanded(
-              child: DecoratedBox(
-                decoration: BoxDecoration(border: Border.all(color: Colors.black12)),
-                child: inhalt == null
-                    ? const Center(child: Text('Dieser Ordner lässt sich nicht lesen.'))
-                    : ListView(
-                        children: [
-                          for (final e in inhalt.take(_eintraegeHoechstens))
-                            ListTile(
-                              dense: true,
-                              leading: Icon(e is Directory ? Icons.folder : Icons.archive_outlined, size: 20),
-                              title: Text(p.basename(e.path)),
-                              selected: p.equals(e.path, _eingabe.text.trim()),
-                              onTap: () => e is Directory
-                                  ? setState(() => _ordner = p.normalize(e.path))
-                                  : setState(() => _eingabe.text = e.path),
-                            ),
-                        ],
-                      ),
-              ),
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Abbrechen')),
-        FilledButton(
-          onPressed: _gueltig ? () => Navigator.pop(context, File(p.normalize(_eingabe.text.trim()))) : null,
-          child: const Text('Installieren'),
-        ),
-      ],
-    );
   }
 }

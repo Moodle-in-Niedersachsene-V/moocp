@@ -15,8 +15,11 @@ import 'package:moocp/moodle/formular_lesen.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/moodle/schreibdatensatz.dart';
 import 'package:moocp/nur_maus.dart';
+import 'package:moocp/print_preparation/state.dart';
 import 'package:moocp/profil.dart';
 import 'package:moocp/protokoll.dart';
+
+import 'hilfen/moodle_doppel.dart';
 
 class _Speicher extends Einstellungen {
   int gespeichert = 0;
@@ -45,6 +48,7 @@ void main() {
     List<Profil> profile = const [],
     ValueListenable<bool>? beschaeftigt,
     bool settle = true,
+    Future<String> Function(String)? vorlagen,
   }) async {
     final ergebnis = ValueNotifier<EinstellungenErgebnis?>(null);
     await tester.pumpWidget(MaterialApp(
@@ -67,6 +71,8 @@ void main() {
               beschaeftigt: beschaeftigt,
               lastCategory: zuletzt,
               initialCategory: anfang,
+              vorlagenLaden: vorlagen ?? (a) async => File(a).readAsStringSync(),
+              schriftenLaden: () async => const [],
             ),
           ),
           child: const Text('öffnen'),
@@ -290,6 +296,86 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(EinstellungenDialog), findsNothing);
       expect(ergebnis.value, EinstellungenErgebnis.einrichten);
+    });
+  });
+
+  group('Druckaufbereitung', () {
+    testWidgets('the category is always there, after „Updates“ and before „Moodle-Instanzen“', (tester) async {
+      await groesse(tester, 1200);
+      await oeffnen(tester, weitereInstanz: true);
+      final unten = {
+        for (final k in ['updates', 'printPreparation', 'instances', 'about'])
+          k: tester.getTopLeft(find.byKey(Key('kategorie-$k'))).dy,
+      };
+      expect(unten['updates']!, lessThan(unten['printPreparation']!));
+      expect(unten['printPreparation']!, lessThan(unten['instances']!));
+      expect(
+        find.descendant(of: find.byKey(const Key('kategorie-printPreparation')), matching: find.text('Druckaufbereitung')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: find.byKey(const Key('kategorie-printPreparation')), matching: find.text('Erst nach der Anmeldung')),
+        findsOneWidget,
+        reason: 'without a Moodle access nothing is known',
+      );
+    });
+
+    testWidgets('the given category opens it, without a login and without a button for the check', (tester) async {
+      await groesse(tester, 1200);
+      await oeffnen(tester, anfang: SettingsCategory.printPreparation);
+      expect(find.text('Für die Moodle-Administration'), findsOneWidget);
+      expect(find.byKey(const Key('druck-erneut-pruefen')), findsNothing);
+      expect(find.textContaining('Erst nach der Anmeldung bekannt'), findsOneWidget);
+    });
+
+    testWidgets('what was typed survives a change of category', (tester) async {
+      await groesse(tester, 1200);
+      await oeffnen(tester, anfang: SettingsCategory.printPreparation);
+      await tester.enterText(find.byKey(const Key('druck-schulname')), 'Muster-Schule');
+      await tester.enterText(find.byKey(const Key('druck-schrift-text')), 'Calibri');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('kategorie-about')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('druck-schulname')), findsNothing);
+      await tester.tap(find.byKey(const Key('kategorie-printPreparation')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(find.byKey(const Key('druck-schulname'))).controller!.text, 'Muster-Schule');
+      expect(tester.widget<TextField>(find.byKey(const Key('druck-schrift-text'))).controller!.text, 'Calibri');
+      expect(
+        tester.widget<TextField>(find.byKey(const Key('druck-schrift-text-kette'))).controller!.text,
+        '"Calibri", "Carlito", sans-serif',
+      );
+    });
+
+    testWidgets('after a sign-in the list says „Veraltet“ with a badge, and the button checks again', (tester) async {
+      await groesse(tester, 1200);
+      final vorherHttp = HttpOverrides.current;
+      HttpOverrides.global = null;
+      addTearDown(() => HttpOverrides.global = vorherHttp);
+      final doppel = MoodleDoppel();
+      const css = '/theme/styles.php/boost/1700000000_1/all';
+      // Real sockets: outside the fake clock of the widget test.
+      final moodle = (await tester.runAsync(() async {
+        await doppel.starten();
+        doppel.anmeldeseiteZusatz =
+            '<link rel="stylesheet" href="${doppel.basis}$css"><script>var x = document.getElementById("ab-print-root");</script>';
+        doppel.seiten[css] = (_) => ':root{--ab-logo:url("https://moodle.schule.example/logo.png")}';
+        final m = await MoodleZugang.fuerTest(Protokoll(), doppel.basis,
+            benutzer: MoodleDoppel.benutzer, passwort: MoodleDoppel.passwort);
+        await m.druckaufbereitungPruefen();
+        return m;
+      }))!;
+      addTearDown(() async {
+        moodle.abmelden(stillschweigend: true);
+        await doppel.stoppen();
+      });
+      expect(moodle.druckaufbereitungStand.value!.status, PrintPreparationStatus.outdated);
+
+      await oeffnen(tester, moodle: moodle, anfang: SettingsCategory.printPreparation);
+      final kachel = find.byKey(const Key('kategorie-printPreparation'));
+      expect(find.descendant(of: kachel, matching: find.text('Veraltet (Version 0)')), findsOneWidget);
+      expect(find.descendant(of: kachel, matching: find.byType(Badge)), findsOneWidget);
+      expect(find.byKey(const Key('druck-erneut-pruefen')), findsOneWidget);
     });
   });
 }

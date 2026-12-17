@@ -568,7 +568,7 @@ void main() {
     });
   });
 
-  group('PluginsDialog: „Plugin aus Datei installieren“', () {
+  group('PluginsBereich: „Plugin aus Datei installieren“', () {
     late Directory wurzel;
     late Directory pluginsDir;
     late Directory downloadsDir;
@@ -618,7 +618,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: PluginsDialog(
+            body: PluginsBereich(
               plugins: plugins,
               profile: [profil],
               protokoll: protokoll,
@@ -663,7 +663,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: PluginsDialog(
+            body: PluginsBereich(
               plugins: plugins,
               profile: [profil],
               protokoll: protokoll,

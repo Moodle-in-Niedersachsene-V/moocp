@@ -1,4 +1,4 @@
-// Widget-Tests für Aktionen in PluginsDialog und PluginZustimmungDialog (#430, #102).
+// Widget-Tests für Aktionen in PluginsBereich und PluginZustimmungDialog (#430, #102).
 import 'dart:convert';
 import 'dart:io';
 
@@ -154,7 +154,7 @@ void main() {
     });
   });
 
-  group('PluginsDialog: Aktionen und Hauptknopf fenster', () {
+  group('PluginsBereich: Aktionen und Hauptknopf fenster', () {
     late Directory tmp;
 
     setUp(() {
@@ -178,7 +178,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: PluginsDialog(
+            body: PluginsBereich(
               plugins: plugins,
               profile: [profil],
               aktuellesProfil: profil,
@@ -211,7 +211,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: PluginsDialog(
+            body: PluginsBereich(
               plugins: plugins,
               profile: [profil],
               aktuellesProfil: profil,
@@ -240,7 +240,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: PluginsDialog(
+            body: PluginsBereich(
               plugins: plugins,
               profile: [p1, p2],
               aktuellesProfil: p2,
@@ -304,7 +304,7 @@ void main() {
           await tester.pumpWidget(
             MaterialApp(
               home: Scaffold(
-                body: PluginsDialog(
+                body: PluginsBereich(
                   plugins: plugins,
                   profile: [p1, p2],
                   aktuellesProfil: p2,

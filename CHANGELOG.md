@@ -34,6 +34,7 @@
 - Anmeldung: Ein von Moodle abgelehntes gespeichertes Passwort geht nicht noch einmal hinaus, auch nicht beim Profilwechsel kurz nach dem Start, nach „Anmelden“ im Anschluss an „nicht erreichbar“ oder nach einer abgelehnten Neuanmeldung im Hintergrund; ein Profilwechsel während der Anmeldung beim Start sendet keine fremden Eingaben mehr an dieses Moodle.
 
 ### 🔧 Verbesserungen
+- Einstellungen: öffnen sich als ganze Seite mit den Kategorien links und ihrem Inhalt rechts; KI-Werkzeuge, Plugins und offene Sperren stehen direkt dort statt in eigenen Dialogen, eine Zahl zeigt, was auf Sie wartet, und „Über moocp“ ist eine der Kategorien.
 - Wiki, Bücher, Boards, Kanban-Boards, Gruppierungen, Fortschrittslisten und Tests: Scheitert einer von mehreren Schreibschritten, nennt die Antwort, was ausgeführt wurde und was jetzt in Moodle steht. Bei Fortschrittslisten stoppt der Auftrag bei der ersten Abweichung.
 - Sammeländerungen und Links setzen: Scheitert eine von mehreren Seiten, liest moocp trotzdem zurück und nennt je Seite den Stand (ausgeführt, gescheitert, unklar oder nicht versucht).
 - Fragenkategorien: Scheitert beim gleichzeitigen Verschieben und Umbenennen ein Schritt, nennt die Antwort je Schritt den Stand (ausgeführt, gescheitert, unklar oder nicht versucht); Abweichungen nach einem angenommenen Formular sperren die Kategorie nicht mehr, da der Stand aus der Rückleseprobe bekannt ist.

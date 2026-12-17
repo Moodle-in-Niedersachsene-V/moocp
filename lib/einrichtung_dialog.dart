@@ -16,8 +16,10 @@
 // öffnet ihn beim Start, einmal je Stand; steht sonst alles, schließt ihn
 // „Weiter".
 //
-// Die App öffnet den Dialog beim Start, wenn etwas nicht passt, und jederzeit
-// über den Knopf „KI-Werkzeuge einrichten" in der Titelzeile.
+// Die App öffnet den Dialog beim Start, wenn etwas nicht passt. Derselbe
+// Inhalt steht in den Einstellungen unter „KI-Werkzeuge“ ([EinrichtungDialog.embedded]);
+// dort ohne „Beenden“ und „Weiter“: Wer die Einstellungen ohne eingerichtetes
+// Werkzeug schließt, bekommt diesen Dialog wie beim Start.
 //
 // Rückgabe: true, wenn mindestens ein Werkzeug eingerichtet ist; sonst
 // beendet der Aufrufer die App.
@@ -40,10 +42,16 @@ class EinrichtungDialog extends StatefulWidget {
     required this.protokoll,
     this.servername = mcpName,
     this.profilname,
+    this.embedded = false,
+    this.onChecked,
+    this.onBusy,
+    this.onChecking,
     super.key,
   });
 
-  /// Stand der Prüfung beim Start; null, wenn sie fehlgeschlagen ist.
+  /// Stand der Prüfung beim Start; null, wenn sie fehlgeschlagen ist. Shown
+  /// [embedded], null means the first check is still to come: the panel runs
+  /// it itself.
   final Einrichtungsstand? stand;
 
   /// Dieselbe Prüfung wie beim Start, für „Nochmal prüfen" und nach dem
@@ -62,6 +70,24 @@ class EinrichtungDialog extends StatefulWidget {
   /// der Titel nennt weder Profil noch Servername -- wer eine Instanz hat,
   /// muss davon nichts wissen.
   final String? profilname;
+
+  /// Inside the settings instead of a dialog: no title, no „Beenden“ and no
+  /// „Weiter“, only „Nochmal prüfen“ and „Installieren“/„Aktualisieren“. The
+  /// latter stays off while no tool is ticked, so the panel never removes the
+  /// last set-up tool on its own (E13).
+  final bool embedded;
+
+  /// Embedded only: called after every check with its result (null: the check
+  /// failed), so the settings know whether a tool is set up when they close.
+  final ValueChanged<Einrichtungsstand?>? onChecked;
+
+  /// Embedded only: true while „Installieren“ writes into the tools, so the
+  /// settings neither close nor change the category meanwhile.
+  final ValueChanged<bool>? onBusy;
+
+  /// Embedded: called when a check starts, with a future that completes after
+  /// [onChecked] has had its result. The settings wait for it before closing.
+  final ValueChanged<Future<void>>? onChecking;
 
   @override
   State<EinrichtungDialog> createState() => _EinrichtungDialogState();
@@ -88,15 +114,47 @@ class _EinrichtungDialogState extends State<EinrichtungDialog> {
   /// wenn bei einem anderen noch etwas fehlt -- eines genügt.
   bool get _bereit => _s != null && _s!.bereit;
 
+  @override
+  void initState() {
+    super.initState();
+    if (widget.embedded && _s == null) {
+      _laeuft = true;
+      _erstePruefung();
+    }
+  }
+
+  Future<void> _erstePruefung() async {
+    final neu = await _neuPruefen();
+    if (!mounted) return;
+    setState(() {
+      _s = neu;
+      _laeuft = false;
+    });
+  }
+
+  /// Whether at least one tool is ticked; without one, „Installieren“ would
+  /// remove every connection.
+  bool get _einesGewaehlt => _s != null && _s!.werkzeuge.any((w) => w.gewaehlt);
+
   void _protokoll(Art art, String text) => widget.protokoll.eintrag(art, 'KI-Werkzeuge einrichten: $text');
 
-  Future<Einrichtungsstand?> _neuPruefen() async {
+  Future<Einrichtungsstand?> _neuPruefen() {
+    final pruefung = _pruefen();
+    widget.onChecking?.call(pruefung);
+    return pruefung;
+  }
+
+  /// [onChecked] gets the result even when the panel is gone by then (the
+  /// teacher switched to another category): the settings must know it.
+  Future<Einrichtungsstand?> _pruefen() async {
+    Einrichtungsstand? neu;
     try {
-      return await widget.pruefen();
+      neu = await widget.pruefen();
     } catch (x, st) {
       _protokoll(Art.fehler, 'Prüfung fehlgeschlagen: ${fehlerBeschreibung(x, st)}');
-      return null;
     }
+    widget.onChecked?.call(neu);
+    return neu;
   }
 
   Future<void> _nochmalPruefen() async {
@@ -139,6 +197,15 @@ class _EinrichtungDialogState extends State<EinrichtungDialog> {
   }
 
   Future<void> _installieren() async {
+    widget.onBusy?.call(true);
+    try {
+      await _installierenOhneMeldung();
+    } finally {
+      widget.onBusy?.call(false);
+    }
+  }
+
+  Future<void> _installierenOhneMeldung() async {
     final s = _s!;
     setState(() => _laeuft = true);
     final fehler = <String, String>{};
@@ -354,6 +421,7 @@ class _EinrichtungDialogState extends State<EinrichtungDialog> {
 
   String get _schluss {
     final s = _s;
+    if (widget.embedded) return _schlussEingebettet(s);
     if (s != null && s.werkzeuge.isEmpty) {
       return 'Kein KI-Werkzeug gefunden. Ohne eines kann niemand mit dieser App arbeiten. '
           '„Beenden" schließt die App.';
@@ -371,11 +439,48 @@ class _EinrichtungDialogState extends State<EinrichtungDialog> {
         : 'Verbindung und Skills sind aktuell.';
   }
 
+  /// The closing line inside the settings: the same facts without „Beenden“
+  /// and „Weiter“, which only the dialog has.
+  String _schlussEingebettet(Einrichtungsstand? s) {
+    if (s == null) return _laeuft ? 'Prüfe Verbindung und Skills …' : 'Die Prüfung ist fehlgeschlagen.';
+    if (s.werkzeuge.isEmpty) return 'Kein KI-Werkzeug gefunden. Ohne eines kann niemand mit dieser App arbeiten.';
+    if (!_einesGewaehlt) return 'Mindestens ein KI-Werkzeug muss eingerichtet bleiben. Setzen Sie bei einem den Haken.';
+    if (!_fertig) {
+      return _bereit
+          ? 'Noch nicht alles erledigt. Die App arbeitet mit dem, was eingerichtet ist.'
+          : 'Ohne ein eingerichtetes KI-Werkzeug kann niemand mit dieser App arbeiten. Schließen Sie die '
+              'Einstellungen so, fragt die App wie beim Start.';
+    }
+    if (_installiert) return 'Eingerichtet. Im KI-Werkzeug eine neue Sitzung starten, damit die Änderungen wirken.';
+    return s.skillFehler.isNotEmpty
+        ? 'Verbindung und Skills sind aktuell. Die oben genannten Skills von Plugins fehlen; die App arbeitet ohne sie.'
+        : 'Verbindung und Skills sind aktuell.';
+  }
+
+  /// The buttons inside the settings: always „Nochmal prüfen“, and
+  /// „Installieren“/„Aktualisieren“ only when it has something to do and a
+  /// tool is ticked.
+  List<Widget> _knoepfeEingebettet(Einrichtungsstand? s) {
+    final einrichtbar = s != null && s.einrichtbar && _einesGewaehlt;
+    return [
+      OutlinedButton(onPressed: _laeuft ? null : _nochmalPruefen, child: const Text('Nochmal prüfen')),
+      FilledButton(
+        key: const Key('einrichtung-installieren'),
+        onPressed: _laeuft || !einrichtbar ? null : _installieren,
+        child: Text(_ergebnis.isNotEmpty && !_fertig
+            ? 'Nochmal versuchen'
+            : (s != null && s.schonEingerichtet ? 'Aktualisieren' : 'Installieren')),
+      ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = _s;
     final List<Widget> knoepfe;
-    if (_fertig) {
+    if (widget.embedded) {
+      knoepfe = _knoepfeEingebettet(s);
+    } else if (_fertig) {
       knoepfe = [FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Weiter'))];
     } else {
       final einrichtbar = s != null && s.einrichtbar;
@@ -395,14 +500,7 @@ class _EinrichtungDialogState extends State<EinrichtungDialog> {
         ),
       ];
     }
-    return AlertDialog(
-      title: Text(widget.profilname == null
-          ? 'KI-Werkzeuge einrichten'
-          : '${widget.profilname} (${widget.servername}) — KI-Werkzeuge einrichten'),
-      content: SizedBox(
-        width: 560,
-        child: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+    final inhalt = Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Text('Damit ein KI-Werkzeug mit dieser App arbeiten kann, braucht es die Verbindung zur '
                 'App und die Skills in der Version, die zu dieser App gehört. Eingerichtet wird jedes '
                 'Werkzeug mit Haken; eines genügt.'),
@@ -423,7 +521,7 @@ class _EinrichtungDialogState extends State<EinrichtungDialog> {
               // nichts auf, die Lehrkraft soll aber wissen, dass sie fehlen.
               for (final f in s.skillFehler) _hinweis(f),
             ],
-            if (s == null) _hinweis('Die Prüfung ist fehlgeschlagen; Einzelheiten stehen im Protokoll.'),
+            if (s == null && !_laeuft) _hinweis('Die Prüfung ist fehlgeschlagen; Einzelheiten stehen im Protokoll.'),
             if (_laeuft) const Padding(padding: EdgeInsets.only(top: 12), child: LinearProgressIndicator()),
             Padding(
               padding: const EdgeInsets.only(top: 12),
@@ -433,9 +531,21 @@ class _EinrichtungDialogState extends State<EinrichtungDialog> {
             // normalen Chat nach moocp sucht.
             if (_fertig && s != null)
               for (final ws in s.werkzeuge)
-                if (ws.gewaehlt) Text('${ws.werkzeug.name}: ${ws.werkzeug.wirkt}'),
-          ]),
-        ),
+                if (ws.gewaehlt && !widget.embedded) Text('${ws.werkzeug.name}: ${ws.werkzeug.wirkt}'),
+            if (widget.embedded)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Wrap(spacing: 8, runSpacing: 8, children: knoepfe),
+              ),
+          ]);
+    if (widget.embedded) return inhalt;
+    return AlertDialog(
+      title: Text(widget.profilname == null
+          ? 'KI-Werkzeuge einrichten'
+          : '${widget.profilname} (${widget.servername}) — KI-Werkzeuge einrichten'),
+      content: SizedBox(
+        width: 560,
+        child: SingleChildScrollView(child: inhalt),
       ),
       actions: knoepfe,
     );

@@ -85,6 +85,8 @@ Vor jeder Änderung die ADRs und Leitfäden aller betroffenen Bereiche lesen; me
 | Dokumentation, README, CHANGELOG | [docs/agents/documentation.md](docs/agents/documentation.md) |
 | Fachsprache, Code-Erkundung, neue ADRs | [docs/agents/domain.md](docs/agents/domain.md), [GLOSSARY.md](GLOSSARY.md) |
 | Testen, Bauen, Durchspielen, Testbetrieb | [docs/agents/testing.md](docs/agents/testing.md) |
+| Code in Dart und Flutter | [docs/agents/code.md](docs/agents/code.md) |
+| Oberfläche: Fenster, Dialoge, Bedienung | [docs/agents/oberflaeche.md](docs/agents/oberflaeche.md) |
 | Issues, Specs, Tickets, Triage-Labels | [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md), [docs/agents/triage-labels.md](docs/agents/triage-labels.md) |
 | Zusammenarbeit, Zweige, PRs, Labels, Ship/Show/Ask | [CONTRIBUTING.md](CONTRIBUTING.md), [E12](docs/adr/0012-git-und-github.md) |
 

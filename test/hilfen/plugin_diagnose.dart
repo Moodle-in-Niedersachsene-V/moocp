@@ -61,6 +61,8 @@ class PluginDiagnose {
   /// [startfrist] misst er nicht an der Uhr: Für einen Versuch, den der Test
   /// mit `fristSofort` als hängend beobachtet, läuft sie sofort ab, für jeden
   /// anderen erst nach der [notbremse]. Jeder andere Timer läuft wie gestellt.
+  /// Erkannt wird die Startfrist an ihrer Dauer: Ein Timer gleicher Dauer
+  /// (etwa eine Zeitgrenze von genau dieser Länge) gälte auch als Startfrist.
   Zeitgeber zeitgeber({required Duration startfrist, Duration notbremse = const Duration(minutes: 2)}) =>
       (dauer, ausloesen) {
         if (dauer != startfrist) {

@@ -1686,10 +1686,10 @@ Future<void> main(List<String> a) async {
   });
 
   group('Die Werkzeugliste für die Brücke', () {
-    /// Ob ein Prozess dieses Programms aus dem Plugin-Ordner dieses Tests
-    /// läuft (nur Windows). Nur aus diesem Ordner: Andere Testdateien und
+    /// Die PIDs der Prozesse dieses Programms aus dem Plugin-Ordner dieses
+    /// Tests (nur Windows). Nur aus diesem Ordner: Andere Testdateien und
     /// Suiten starten daneben ihr eigenes beispiel.exe (#474).
-    Future<bool> programmLaeuft(String name) async {
+    Future<List<int>> programmLaeuft(String name) async {
       final r = await Process.run('powershell', [
         '-NoProfile',
         '-NonInteractive',
@@ -1703,7 +1703,7 @@ Future<void> main(List<String> a) async {
       ];
       final eigene = [for (final a in alle) if (a.pfad.isNotEmpty && p.isWithin(ordner, p.canonicalize(a.pfad))) a];
       diag.notiz('$name: ${alle.length} auf dem Rechner, aus diesem Test: ${[for (final e in eigene) 'PID ${e.pid} ${e.pfad}']}');
-      return eigene.isNotEmpty;
+      return [for (final e in eigene) int.parse(e.pid)];
     }
 
     test('nach dem Start ist die Liste gemerkt; --werkzeugliste nennt sie wie der Server, ohne ein Plugin zu starten', () async {
@@ -1716,9 +1716,15 @@ Future<void> main(List<String> a) async {
       ].single;
       expect(einstellungen.plugins['beispiel']!.werkzeuge!.map((w) => w.name), beispielWerkzeuge);
 
+      // Gegenprobe: Die Suche findet das laufende Plugin dieses Tests.
+      final pids = await programmLaeuft('beispiel.exe');
+      expect(pids, isNotEmpty, reason: 'die Suche findet das laufende Plugin');
+
       // Die App ist zu und das Plugin mit ihr; die Datei bleibt.
       await l.beenden();
-      expect(await programmLaeuft('beispiel.exe'), isFalse);
+      for (final pid in pids) {
+        expect(await diag.prozessEndet(pid), isTrue);
+      }
       final datei = File(p.join(wurzel.path, 'einstellungen.json'))..writeAsStringSync(jsonEncode(einstellungen.zuJson()));
       final ausgabe = await werkzeuglisteFuerBruecke(
         einstellungen: () => datei,
@@ -1730,7 +1736,7 @@ Future<void> main(List<String> a) async {
           if ((t as Map)['name'] == 'beispiel_echo') t,
       ].single;
       expect(jsonEncode(echo), jsonEncode(vomServer), reason: 'dieselbe Beschreibung wie beim laufenden Plugin');
-      expect(await programmLaeuft('beispiel.exe'), isFalse, reason: '--werkzeugliste startet kein Plugin');
+      expect(await programmLaeuft('beispiel.exe'), isEmpty, reason: '--werkzeugliste startet kein Plugin');
     }, skip: Platform.isWindows ? false : 'prüft die Prozessliste von Windows');
 
     test('beim nächsten Start der App ist dieselbe Liste schon gemerkt: nichts wird erneut geschrieben', () async {

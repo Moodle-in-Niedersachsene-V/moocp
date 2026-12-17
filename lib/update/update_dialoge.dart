@@ -31,6 +31,24 @@ import 'update.dart';
 /// Wie lange die Prüfung dauern darf, bevor die App sie anzeigt.
 const Duration _anzeigeAb = Duration(milliseconds: 800);
 
+/// Why a search was started on behalf of something other than the teacher's
+/// own request (E44: the print preparation on the instance is newer than the
+/// one moocp knows). With an occasion the search counts as one done by hand:
+/// no daily mark applies, the [reason] stands above the offer, and when nothing
+/// is found (or the search fails) the teacher is told under [noUpdateTitle].
+class UpdateOccasion {
+  const UpdateOccasion({required this.reason, required this.noUpdateTitle, required this.noUpdateText});
+
+  /// One sentence that says why moocp looks for an update now.
+  final String reason;
+
+  /// Title of the message when there is no newer moocp (or the search failed).
+  final String noUpdateTitle;
+
+  /// Text of that message when there is no newer moocp.
+  final String noUpdateText;
+}
+
 /// Fragen (einmalig), prüfen und anbieten. Rückgabe: true, wenn ein
 /// Installer gestartet wurde -- dann beendet der Aufrufer die App.
 ///
@@ -43,6 +61,11 @@ const Duration _anzeigeAb = Duration(milliseconds: 800);
 /// Einstellungen: Dann sagt die App auch, wenn es nichts Neues gibt oder
 /// die Abfrage scheitert. Beim Start bleibt beides still im Protokoll --
 /// wer die App öffnet, will arbeiten, nicht von GitHub hören.
+/// [occasion] (E44) searches like a search by hand, names the reason in the
+/// offer and also reports when there is nothing new. With [agreedOnce] the
+/// teacher has already agreed to this one search (button "Jetzt suchen" in
+/// the notice): the question "Automatisch nach Updates suchen?" is skipped and
+/// the setting stays as it is.
 /// [rueckkehrStabil] gilt bei der Wahl von Stabil aus einer Nightly und beim
 /// ausdrücklichen Wiederholen dieser Rückkehr; ohne bestehende Zustimmung
 /// fragt dieser Schritt einmal nach.
@@ -54,6 +77,8 @@ Future<bool> updateSchritt(
   bool manuell = false,
   bool rueckkehrStabil = false,
   bool sitzungLaeuft = false,
+  UpdateOccasion? occasion,
+  bool agreedOnce = false,
   UpdatePaket? paket,
   Future<void> Function(Uri adresse)? imBrowserOeffnen,
 }) async {
@@ -74,7 +99,7 @@ Future<bool> updateSchritt(
       ),
     );
     if (ja != true || !context.mounted) return false;
-  } else if (einstellungen.updatePruefen == null) {
+  } else if (einstellungen.updatePruefen == null && !agreedOnce) {
     final ja = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
@@ -90,9 +115,9 @@ Future<bool> updateSchritt(
   }
   // „Jetzt nach Updates suchen" ist für sich eine Zustimmung: Es sucht
   // auch, wenn die tägliche Suche aus ist, aber nur dieses eine Mal.
-  if (!manuell && !rueckkehrStabil && einstellungen.updatePruefen != true) return false;
+  if (!manuell && occasion == null && !rueckkehrStabil && einstellungen.updatePruefen != true) return false;
   final jetzt = DateTime.now();
-  if (!manuell && !rueckkehrStabil && heuteSchonGeprueft(einstellungen, jetzt)) return false;
+  if (!manuell && occasion == null && !rueckkehrStabil && heuteSchonGeprueft(einstellungen, jetzt)) return false;
   einstellungen.updateZuletzt = tagesdatum(jetzt);
   await _speichern(einstellungen, protokoll);
 
@@ -147,7 +172,9 @@ Future<bool> updateSchritt(
   }
 
   if (neu == null) {
-    if (manuell || rueckkehrStabil) {
+    if (occasion != null) {
+      await _melden(context, fehler ?? occasion.noUpdateText, titel: occasion.noUpdateTitle);
+    } else if (manuell || rueckkehrStabil) {
       await _melden(context, fehler ?? (rueckkehrStabil
           ? 'Die letzte stabile Version ist für dieses System derzeit nicht verfügbar. '
               'Sie können in den Einstellungen „Stabile Version erneut suchen“ wählen.'
@@ -159,7 +186,7 @@ Future<bool> updateSchritt(
     final laden = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => _HinweisDialog(neu: neu!, eigene: eigene, paket: paket),
+      builder: (_) => _HinweisDialog(neu: neu!, eigene: eigene, paket: paket, reason: occasion?.reason),
     );
     if (laden == true && imBrowserOeffnen != null) {
       await imBrowserOeffnen(neu.datei);
@@ -175,6 +202,7 @@ Future<bool> updateSchritt(
     builder: (_) => _AngebotDialog(
       neu: neu!,
       titel: 'Version ${neu.version} ist verfügbar',
+      reason: occasion?.reason,
       einleitung: 'Sie verwenden moocp $eigene.',
       hinweis: 'Der Installer wird von GitHub geladen und läuft sichtbar ab. moocp schließt '
           'sich dafür und startet danach wieder. ${wasErhaltenBleibt(neu.version)}',
@@ -220,10 +248,10 @@ Future<void> _speichern(Einstellungen e, Protokoll protokoll) async {
   }
 }
 
-Future<void> _melden(BuildContext context, String text) => showDialog<void>(
+Future<void> _melden(BuildContext context, String text, {String titel = 'Nach Updates gesucht'}) => showDialog<void>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('Nach Updates gesucht'),
+        title: Text(titel),
         content: SizedBox(width: 420, child: Text(text)),
         actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('Schließen'))],
       ),
@@ -320,6 +348,7 @@ class _AngebotDialog extends StatefulWidget {
     required this.protokoll,
     required this.installieren,
     this.sitzungLaeuft = false,
+    this.reason,
     this.installerLaeuft,
     this.fehlerText = 'Der Installer ließ sich nicht starten',
     this.fehlerProtokoll = 'Installer nicht gestartet',
@@ -328,6 +357,9 @@ class _AngebotDialog extends StatefulWidget {
   final NeueVersion neu;
   final String titel;
   final String einleitung;
+
+  /// Why the offer comes up now (UpdateOccasion.reason); shown above [einleitung].
+  final String? reason;
 
   /// Was beim Installieren geschieht, für die Lehrkraft.
   final String hinweis;
@@ -411,6 +443,10 @@ class _AngebotDialogState extends State<_AngebotDialog> {
       content: SizedBox(
         width: 560,
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (widget.reason != null) ...[
+            Text(widget.reason!),
+            const SizedBox(height: 12),
+          ],
           Text(widget.einleitung),
           if (text.isNotEmpty) ...[
             const SizedBox(height: 12),
@@ -518,7 +554,8 @@ class _AenderungenState extends State<_Aenderungen> {
 /// Rechner. Die App lädt nichts selbst; „Update herunterladen" gibt die
 /// Adresse der Datei an den Browser (E24).
 class _HinweisDialog extends StatelessWidget {
-  const _HinweisDialog({required this.neu, required this.eigene, required this.paket});
+  const _HinweisDialog({required this.neu, required this.eigene, required this.paket, this.reason});
+  final String? reason;
   final NeueVersion neu;
   final String eigene;
   final UpdatePaket paket;
@@ -543,6 +580,10 @@ class _HinweisDialog extends StatelessWidget {
       content: SizedBox(
         width: 560,
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (reason != null) ...[
+            Text(reason!),
+            const SizedBox(height: 12),
+          ],
           Text('Sie verwenden moocp $eigene.'),
           if (neu.beschreibung.isNotEmpty) ...[
             const SizedBox(height: 12),

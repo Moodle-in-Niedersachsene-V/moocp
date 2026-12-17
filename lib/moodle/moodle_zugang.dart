@@ -36,6 +36,10 @@ import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 
 import '../freigabe.dart' show Freigaben;
+import '../print_preparation/format.dart' show themeStylesheetPattern;
+import '../print_preparation/state.dart'
+    show CssCheck, CssMissingPath, CssRead, CssUnreadable, PrintPreparationState, ScriptFinding, cssFindingIn, evaluate, logLine, scriptFindingIn;
+import '../print_preparation/version.dart' show printPreparationVersion;
 import '../protokoll.dart';
 import '../einstellungen_ort.dart';
 import 'package:path/path.dart' as p;
@@ -261,6 +265,7 @@ class Antwort {
     this.schutz,
     String? pfad,
     this.instanz,
+    this.notCacheable = false,
   }) : pfad = pfad ?? (adresse.hasQuery ? '${adresse.path}?${adresse.query}' : adresse.path);
   final int status;
 
@@ -293,6 +298,11 @@ class Antwort {
   /// Ein Schutzdienst vor der Instanz hat statt Moodle geantwortet
   /// ([schutzErkennen]), sonst null.
   final Schutz? schutz;
+
+  /// The Cache-Control header forbids caching (`no-cache`, `no-store`): for a
+  /// theme stylesheet a sign that Moodle is building it without a cache just
+  /// now (E44).
+  final bool notCacheable;
 
   String get text => utf8.decode(bytes, allowMalformed: true);
 }
@@ -358,16 +368,6 @@ String? wertIn(Felder f, String name) {
   return null;
 }
 
-/// Ob eine Seite das Skript der Druckaufbereitung „Aufgabenblatt-Druck" trägt.
-///
-/// Das Skript steht unter „Zusätzliches HTML", vor dem Schließen des
-/// BODY-Tags, und damit im Quelltext jeder Seite mit Standardlayout (nicht
-/// im Layout `embedded`, dort gibt Moodle das Zusätzliche HTML nicht aus).
-/// Erkannt an der id seines Druckcontainers: Die setzt nur das Skript, sie
-/// steht in keiner Moodle-Seite ohne es. Wofür die Skills das brauchen:
-/// skills/moodle/references/drucken.md.
-bool druckaufbereitungErkannt(String html) => html.contains('ab-print-root');
-
 /// Löst [roh], eine Adresse aus einer Antwort mit dem Moodle-Pfad [basis]
 /// (Location-Kopf, Formularziel, Link), zu einem Moodle-Pfad auf, ohne sie je
 /// durch Uri.parse zu schicken (instanzadresse.dart): Eine ganze Adresse und
@@ -398,10 +398,12 @@ String? moodlePfadAufgeloest(Instanzadresse instanz, String basis, String roh) {
 /// Basispfad. Die Adresse im `href` geht roh an [Instanzadresse.relativImInhalt]:
 /// Nur ein Stylesheet dieser Instanz zählt. Die Revision ändert sich, wenn die
 /// Administration die Caches leert; die App liest sie bei jeder Anmeldung neu.
+/// Nur ein Pfad, der [themeStylesheetPattern] erfüllt (ohne die Query), zählt.
 String? themeStylesheetIn(dom.Document doc, Instanzadresse instanz) {
+  final muster = RegExp(themeStylesheetPattern);
   for (final l in doc.querySelectorAll('link[rel="stylesheet"]')) {
     final pfad = instanz.relativImInhalt(l.attributes['href'] ?? '');
-    if (pfad != null && pfad.startsWith('/theme/styles.php/')) return pfad;
+    if (pfad != null && muster.hasMatch(pfad.split('?').first)) return pfad;
   }
   return null;
 }
@@ -1231,6 +1233,14 @@ class MoodleZugang {
       lesend: true,
     ),
     const Erlaubt('GET', r'^/pluginfile\.php/\d+/.+', 'Datei im Kurs', lesend: true),
+    // Nur für die Versionsprüfung der Druckaufbereitung (E44): Das Stylesheet
+    // trägt keine Daten von Personen. Nicht `lesend`: Ein Plugin liest es nicht.
+    Erlaubt(
+      'GET',
+      themeStylesheetPattern,
+      'Theme-Stylesheet für die Versionsprüfung der Druckaufbereitung',
+      parameter: (q) => q.isEmpty,
+    ),
     Erlaubt(
       'POST',
       r'^/lib/ajax/service\.php$',
@@ -2311,10 +2321,93 @@ class MoodleZugang {
   /// Adressen; vorher null.
   Instanzadresse? get instanz => _wurzelBestaetigt ? _instanz : null;
 
-  /// Ob die Instanz die Druckaufbereitung „Aufgabenblatt-Druck" hat, gesehen
-  /// auf der Anmeldeseite ([druckaufbereitungErkannt]).
-  bool get druckaufbereitung => _druckaufbereitung;
-  bool _druckaufbereitung = false;
+  /// What the login page shows of the print preparation script (E44); null
+  /// before the login.
+  ScriptFinding? _printScript;
+
+  /// The state of the print preparation on this instance, checked after the
+  /// explicit login ([checkPrintPreparation]) and by "Erneut prüfen"; null
+  /// while nothing is checked and after logging out.
+  ValueListenable<PrintPreparationState?> get printPreparationState => _printState;
+  final ValueNotifier<PrintPreparationState?> _printState = ValueNotifier(null);
+
+  /// Whether a check of the print preparation is running.
+  ValueListenable<bool> get printPreparationChecking => _printChecking;
+  final ValueNotifier<bool> _printChecking = ValueNotifier(false);
+
+  /// Counts the checks and logouts: the result of an overtaken check no longer
+  /// counts.
+  int _printCheckCounter = 0;
+
+  /// The app reads at most this many bytes of the theme stylesheet.
+  static const printStylesheetMaxBytes = 16 * 1024 * 1024;
+
+  /// Checks what is set up of the print preparation on the instance (E44): the
+  /// script on the login page and the theme stylesheet. With [rereadLoginPage]
+  /// it reads the login page again first (the "Erneut prüfen" button; the
+  /// administration may have changed it meanwhile). Even the login page of an
+  /// expired session counts: it carries the additional HTML like any page.
+  /// Exactly one log line per check, plus the requests themselves. Nothing
+  /// happens without a login. Never throws: what cannot be read shows in the
+  /// state as "stylesheet not checkable", and a failure of the check itself
+  /// goes to the log as its type, without any content.
+  Future<void> checkPrintPreparation({bool rereadLoginPage = false}) async {
+    if (!_angemeldet || _instanz == null) return;
+    final counter = ++_printCheckCounter;
+    _printChecking.value = true;
+    try {
+      if (rereadLoginPage) {
+        final r = await _roh('GET', _adresse('/login/index.php'));
+        if (counter != _printCheckCounter) return;
+        if (r.status != 200) {
+          protokoll.eintrag(
+            Art.info,
+            'Druckaufbereitung nicht geprüft: Moodle antwortet auf die Anmeldeseite mit Status ${r.status}.',
+          );
+          return;
+        }
+        _printScript = scriptFindingIn(r.text);
+        _themeStylesheet = themeStylesheetIn(html_parser.parse(r.text), _instanz!) ?? _themeStylesheet;
+      }
+      final script = _printScript ?? const ScriptFinding.absent();
+      final path = _themeStylesheet;
+      final CssCheck css;
+      if (path == null || path.contains('?')) {
+        css = const CssMissingPath();
+      } else {
+        css = await _readStylesheet(path);
+      }
+      if (counter != _printCheckCounter) return;
+      final state = evaluate(script, css, printPreparationVersion);
+      _printState.value = state;
+      protokoll.eintrag(Art.info, logLine(state));
+    } on Object catch (e) {
+      if (counter == _printCheckCounter) {
+        protokoll.eintrag(Art.info, 'Druckaufbereitung nicht geprüft (${e.runtimeType}).');
+      }
+    } finally {
+      if (counter == _printCheckCounter) _printChecking.value = false;
+    }
+  }
+
+  /// Reads the theme stylesheet [path] (the allowlist lets only this script
+  /// through) and looks for the marks of the print preparation in it. Any
+  /// failure becomes the reason "not checkable"; the reason holds only a type.
+  Future<CssCheck> _readStylesheet(String path) async {
+    try {
+      final r = await _lesen(_adresse(path), _werkzeuge, hoechstens: printStylesheetMaxBytes);
+      if (r.status != 200) return CssUnreadable('Status ${r.status}');
+      final finding = cssFindingIn(r.text);
+      // Without a cache Moodle is building the stylesheet right now (for
+      // instance in the theme's design mode): it may be incomplete.
+      if (!finding.present && r.notCacheable) return const CssUnreadable('vorläufiges Stylesheet');
+      return CssRead(finding);
+    } on AntwortZuGross {
+      return const CssUnreadable('Antwort zu groß');
+    } on Object catch (e) {
+      return CssUnreadable(e.runtimeType.toString());
+    }
+  }
 
   /// Pfad des Theme-Stylesheets (/theme/styles.php/…), gesehen auf der
   /// Anmeldeseite ([themeStylesheetIn]); interaktive Elemente binden es ein
@@ -2365,6 +2458,9 @@ class MoodleZugang {
       rethrow;
     }
     _anmeldungMelden();
+    // Nur nach der ausdrücklichen Anmeldung, nie in [_anmelden]: Das läuft auch
+    // bei der stillen Neuanmeldung (E44). Bremst die Anmeldung nicht.
+    unawaited(checkPrintPreparation());
   }
 
   /// Liest die Anmeldeseite der Instanz [adresse] und erkennt, wie man sich
@@ -2592,6 +2688,7 @@ class MoodleZugang {
         'SSO-Anmeldung abgeschlossen: angemeldet bei ${_instanz!.host}',
       );
       _anmeldungMelden();
+      unawaited(checkPrintPreparation());
     } on SsoAbgebrochen catch (e) {
       abmelden(stillschweigend: true, wartendeBehalten: erneuerung);
       protokoll.eintrag(
@@ -2648,7 +2745,7 @@ class MoodleZugang {
     // geschieht das hier, bevor die Sitzung gilt.
     if (_gemeldeteWurzel(r, _instanz!) != _instanz) throw MoodleFehler(_wwwrootPasstNicht);
     _wurzelBestaetigt = true;
-    _druckaufbereitung = druckaufbereitungErkannt(r.text);
+    _printScript = scriptFindingIn(r.text);
     _themeStylesheet = themeStylesheetIn(html_parser.parse(r.text), _instanz!);
   }
 
@@ -2698,7 +2795,10 @@ class MoodleZugang {
     _erwarteteInstanzadresse = null;
     _sso = wartendeBehalten && _sso;
     _angemeldet = false;
-    _druckaufbereitung = false;
+    _printScript = null;
+    _printCheckCounter++;
+    _printState.value = null;
+    _printChecking.value = false;
     _themeStylesheet = null;
     if (!stillschweigend) {
       protokoll.eintrag(Art.anmeldung, 'Abgemeldet, Zugangsdaten verworfen');
@@ -2779,7 +2879,7 @@ class MoodleZugang {
     }
     // Die Anmeldeseite ist die einzige ganze Seite, die hier ohnehin geladen
     // wird; nachzusehen kostet keine weitere Anfrage.
-    final druck = druckaufbereitungErkannt(seite.text);
+    final printScript = scriptFindingIn(seite.text);
     final stylesheet = themeStylesheetIn(doc, _instanz!);
 
     // 2. Formular senden. Moodle antwortet bei Erfolg mit einer Umleitung auf
@@ -2860,14 +2960,7 @@ class MoodleZugang {
     }
     _angemeldet = true;
     protokoll.eintrag(Art.anmeldung, 'Angemeldet bei ${_instanz!.host}');
-    if (druck != _druckaufbereitung || !_druckGemeldet) {
-      protokoll.eintrag(
-        Art.info,
-        druck ? 'Druckaufbereitung „Aufgabenblatt-Druck" erkannt' : 'Keine Druckaufbereitung „Aufgabenblatt-Druck" auf dieser Instanz',
-      );
-      _druckGemeldet = true;
-    }
-    _druckaufbereitung = druck;
+    _printScript = printScript;
     _themeStylesheet = stylesheet;
   }
 
@@ -3017,9 +3110,6 @@ class MoodleZugang {
       'Der Schutzdienst vor Moodle hat den letzten Schritt der Anmeldung angehalten. '
       'Das Passwort ist angenommen worden, die Anmeldung aber nicht abgeschlossen. '
       'Später noch einmal versuchen.';
-
-  /// Nur einmal je Stand ins Protokoll, nicht bei jeder Neuanmeldung.
-  bool _druckGemeldet = false;
 
   /// Genau eine Neuanmeldung, auch wenn mehrere Anfragen gleichzeitig
   /// merken, dass die Sitzung weg ist.
@@ -3955,6 +4045,10 @@ class MoodleZugang {
         schutz: schutz,
         pfad: _instanz!.relativ(adresse),
         instanz: _instanz,
+        notCacheable: res.headers[HttpHeaders.cacheControlHeader]?.any(
+              (v) => RegExp(r'\bno-(cache|store)\b', caseSensitive: false).hasMatch(v),
+            ) ??
+            false,
       );
       if (a.inhaltstyp == 'text/html' && _angemeldet) {
         final s = RegExp(r'"sesskey":"(\w+)"').firstMatch(a.text)?.group(1);

@@ -261,7 +261,7 @@ Ein Link ist im Ausdruck nur so viel wert wie sein sichtbarer Text — Kursinhal
 Wo Lernende etwas eintragen, hängt der Platz davon ab, wo geantwortet wird:
 
 - **Wird in Moodle abgegeben**, braucht es keinen — die Antwort steht in der Abgabe.
-- **Wird das Blatt ausgedruckt ausgefüllt** und meldet `status` die Druckaufbereitung „Aufgabenblatt-Druck", ist es ihr Karofeld (`<div class="ab-loesungsplatz-2"></div>`, je 2 cm ein `div`; im Skill `moodle`, `references/drucken.md`). Ohne Druckaufbereitung genügt eine Tabelle mit leeren Zeilen (`table table-bordered`); die Klassen `ab-…` wirken dort nicht.
+- **Wird das Blatt ausgedruckt ausgefüllt** und meldet `status` die Druckaufbereitung mit einer Version („Druckaufbereitung: Version … eingerichtet“), ist es ihr Karofeld (`<div class="ab-loesungsplatz-2"></div>`, je 2 cm ein `div`; im Skill `moodle`, `references/drucken.md`). Ohne Druckaufbereitung genügt eine Tabelle mit leeren Zeilen (`table table-bordered`); die Klassen `ab-…` wirken dort nicht.
 - **Der Platz ist immer leer.** Eine Lösung darin wäre gedruckt unsichtbar, steht aber für alle lesbar in der Seite.
 
 Wo geantwortet wird und wie groß der Platz ist, gehört als Vorschlag in den Plan, wenn der Auftrag es nicht schon sagt.

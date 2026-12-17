@@ -147,6 +147,13 @@ class MoodleDoppel {
   int _sitzungen = 0;
 
   final seiten = <String, String Function(Map<String, String> query)>{};
+
+  /// Additional HTML on the login page, logged in or not (for instance a
+  /// `<link rel="stylesheet">` and the script of the print preparation).
+  String loginPageExtra = '';
+
+  /// Additional response headers per page of [seiten] (Cache-Control etc.).
+  final pageHeaders = <String, Map<String, String>>{};
   final leseFormulare = <String, String Function(Map<String, String> query, Map<String, List<String>> felder)>{};
   final lesedienste = <String, Dienst>{};
   final schreibdienste = <String, Dienst>{};
@@ -296,9 +303,9 @@ class MoodleDoppel {
     if (pfad == '/login/index.php') {
       if (r.method == 'GET') {
         if (query.containsKey('testsession')) return _umleiten(r, eingeloggt ? '/my/' : '/login/index.php');
-        if (eingeloggt) return _html(r, 'Sie sind bereits angemeldet.');
+        if (eingeloggt) return _html(r, 'Sie sind bereits angemeldet.$loginPageExtra');
         r.response.cookies.add(Cookie('MoodleSession', 's${_sitzungen++}'));
-        return _html(r, '<form><input name="logintoken" value="tok"></form>');
+        return _html(r, '<form><input name="logintoken" value="tok"></form>$loginPageExtra');
       }
       final f = Uri.splitQueryString(await utf8.decoder.bind(r).join());
       if (sitzung != null && f['username'] == benutzer && f['password'] == passwort && f['logintoken'] == 'tok') {
@@ -344,7 +351,10 @@ class MoodleDoppel {
         final cmid = int.tryParse(query['update'] ?? '');
         if (pfad == '/course/modedit.php' && aktivitaeten.containsKey(cmid)) return await _html(r, _modedit(cmid!));
         final seite = seiten[pfad];
-        if (seite != null) return await _html(r, seite(query));
+        if (seite != null) {
+          pageHeaders[pfad]?.forEach(r.response.headers.set);
+          return await _html(r, seite(query));
+        }
       }
     } on SeitenFehler catch (x) {
       return _html(r, x.meldung, status: x.status);

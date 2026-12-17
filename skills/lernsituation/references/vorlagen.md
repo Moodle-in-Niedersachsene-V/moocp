@@ -280,7 +280,7 @@ Regeln:
 - Anrede durchgehend, wie in Schritt 1 erfragt.
 - Kein Inhalt, der auf ein Infoblatt gehört. Wenn die Aufgabe eine Erklärung braucht, ist das ein Infoblatt.
 - **„Dazu"** im Kopf nennt jedes Blatt und jede andere Quelle, die das Arbeitsblatt braucht. **Die „Lies"-Zeile** steht direkt unter dem Aufgabenkopf, wenn die Aufgabe neues Wissen braucht, als eigener Absatz: `<p><strong>Lies:</strong> …</p>`, `<strong>Lest:</strong>` oder `<strong>Lesen Sie:</strong>` je nach Anrede, auch „Lies noch einmal:". Sie nennt ein Infoblatt mit Abschnitt — ohne Abschnitt ist das ganze Infoblatt gemeint — oder eine andere Quelle so, dass man sie findet. Soll recherchiert werden, steht dort `<strong>Recherchiere:</strong>`, `<strong>Recherchiert:</strong>` oder `<strong>Recherchieren Sie:</strong>` mit dem Hinweis, wo man anfängt. Regeln 4 und 5 unter „Jedes Blatt steht für sich".
-- **Wo etwas eingetragen wird**, braucht es Platz zum Ausfüllen — oder keinen, wenn in Moodle abgegeben wird: `references/html.md`, „Platz zum Ausfüllen". Meldet `status` die Druckaufbereitung, ist es ihr Karofeld, sonst eine Tabelle mit leeren Zeilen. Die Größe steht im Plan.
+- **Wo etwas eingetragen wird**, braucht es Platz zum Ausfüllen — oder keinen, wenn in Moodle abgegeben wird: `references/html.md`, „Platz zum Ausfüllen". Meldet `status` die Druckaufbereitung mit einer Version, ist es ihr Karofeld, sonst eine Tabelle mit leeren Zeilen. Die Größe steht im Plan.
 - **Zeichnungen** mit Bildunterschrift darunter:
 
   ```html

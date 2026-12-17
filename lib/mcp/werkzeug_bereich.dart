@@ -52,6 +52,7 @@ class WerkzeugBereich {
     required this.protokoll,
     required this.arbeitsordner,
     required this.antwortfrist,
+    this.antwortTimer = Timer.new,
     required this._profil,
     required this._fragenSicherungsOrdner,
   });
@@ -67,6 +68,11 @@ class WerkzeugBereich {
 
   /// So lange wartet ein Werkzeug auf einen langen Vorgang ([mitZeitlimit]).
   final Duration antwortfrist;
+
+  /// Stellt die [antwortfrist] ([mitZeitlimit]); die Vorgabe ist die Uhr des
+  /// Rechners. Ein Test lässt die Frist damit selbst ablaufen, wenn der
+  /// Vorgang an der Stelle angekommen ist, die er prüft (#502).
+  final Timer Function(Duration dauer, void Function() ausloesen) antwortTimer;
 
   final Profil Function() _profil;
 
@@ -118,12 +124,14 @@ Map<String, Object?> einstellungenParameter(Map<String, dynamic> a) {
 /// Wartet höchstens [z] auf [f]. Danach kommt [weiter] als Text zurück, und
 /// [f] läuft im Hintergrund weiter: Eine Sicherung verliert sich nicht, nur weil
 /// der Client nicht mehr wartet. Nach dem Zeitlimit liefern die Statuswerkzeuge
-/// den vom Hintergrundvorgang gespeicherten Stand und mögliche Fehler.
+/// den vom Hintergrundvorgang gespeicherten Stand und mögliche Fehler. [timer]
+/// stellt das Zeitlimit (Vorgabe: die Uhr des Rechners).
 Future<String> mitZeitlimit(
   Future<String> f,
   Duration z,
-  String Function() weiter,
-) {
+  String Function() weiter, {
+  Timer Function(Duration dauer, void Function() ausloesen) timer = Timer.new,
+}) {
   final c = Completer<String>();
   f.then(
     (t) {
@@ -133,7 +141,7 @@ Future<String> mitZeitlimit(
       if (!c.isCompleted) c.completeError(e, st);
     },
   );
-  Timer(z, () {
+  timer(z, () {
     if (!c.isCompleted) c.complete(weiter());
   });
   return c.future;

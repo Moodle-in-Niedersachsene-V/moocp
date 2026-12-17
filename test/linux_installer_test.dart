@@ -11,6 +11,8 @@ import 'package:moocp/installer/installer_logik.dart';
 import 'package:moocp/installer/installer_seiten.dart';
 import 'package:path/path.dart' as p;
 
+import 'hilfen/echte_ein_ausgabe.dart' show bisErfuellt, bisGefunden;
+
 /// Ein Heimatordner mit einer gebauten „App" (ein Skript statt des Programms).
 class _Welt {
   _Welt({int claudeEntfernenCode = 0}) {
@@ -322,13 +324,19 @@ void main() {
       expect(find.textContaining('vollständigen Ordnerpfad'), findsOneWidget);
       await t.enterText(find.byType(TextField), w.ziel);
       await t.tap(find.text('Installieren'));
-      await t.pump(const Duration(milliseconds: 100));
-      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 400)));
-      await t.pump();
+      // The installation copies real files: wait for its end, not for a
+      // fixed time (#495). The test time moves on, too: the page shows one
+      // frame (50 ms) before the work starts.
+      await bisGefunden(
+        t,
+        find.text('Die Installation ist abgeschlossen'),
+        vorstellen: const Duration(milliseconds: 10),
+        diagnose: () => 'target: ${inhalt(w.ziel)}\npage: ${seitentexte(t)}',
+      );
       expect(find.text('Die Installation ist abgeschlossen'), findsOneWidget);
       expect(File(p.join(w.ziel, 'moocp')).existsSync(), isTrue);
       await t.tap(find.text('Fertig stellen'));
-      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await bisErfuellt(t, () => codes.isNotEmpty, was: 'The installer ending after „Fertig stellen“');
       expect(codes, [0]);
       expect(gestartet, [w.ziel]);
     });
@@ -361,9 +369,12 @@ void main() {
       await t.pump();
       expect(find.text('moocp deinstallieren'), findsOneWidget);
       await t.tap(find.text('Deinstallieren'));
-      await t.pump(const Duration(milliseconds: 100));
-      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 800)));
-      await t.pump();
+      await bisGefunden(
+        t,
+        find.text('Die Deinstallation ist abgeschlossen'),
+        vorstellen: const Duration(milliseconds: 10),
+        diagnose: () => 'target: ${inhalt(w.ziel)}\npage: ${seitentexte(t)}',
+      );
       expect(find.text('Die Deinstallation ist abgeschlossen'), findsOneWidget);
       expect(File(p.join(w.ziel, 'moocp')).existsSync(), isFalse);
       await t.tap(find.text('Fertig stellen'));
@@ -374,3 +385,15 @@ void main() {
 }
 
 Finder tester(WidgetTester t, String text) => find.text(text);
+
+/// The texts on the page, for the diagnosis: a failed step shows its error
+/// there.
+String seitentexte(WidgetTester t) =>
+    [for (final w in t.widgetList<Text>(find.byType(Text))) w.data ?? ''].join(' | ');
+
+/// What is in [ordner], for the diagnosis when a wait runs out.
+String inhalt(String ordner) {
+  final d = Directory(ordner);
+  if (!d.existsSync()) return '$ordner: does not exist';
+  return [for (final e in d.listSync(recursive: true)) p.relative(e.path, from: ordner)].join(', ');
+}

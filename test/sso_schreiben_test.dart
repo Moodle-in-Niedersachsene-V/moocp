@@ -12,6 +12,7 @@ import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 
+import 'hilfen/freigabe_warten.dart';
 import 'hilfen/fake_anmelde_browser.dart';
 import 'hilfen/fake_zeit.dart';
 
@@ -110,9 +111,7 @@ void main() {
     final datei = File(p.join(arbeitsordner.path, 'cm-101', 'page.html'));
     datei.writeAsStringSync('${datei.readAsStringSync()}<p>ZZ Zusatz</p>');
     final ergebnis = aendern(zugang, freigaben, ordner: 'cm-101', arbeitsordner: arbeitsordner.path);
-    for (var i = 0; i < 200 && freigaben.aktuell == null; i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 25));
-    }
+    await bisFreigabe(freigaben, vorgang: ergebnis);
     freigaben.entscheiden(true);
     Object? fehler;
     String? bericht;

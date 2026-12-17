@@ -28,6 +28,7 @@ void uebertragenRegistrieren(
     :moodle,
     :freigaben,
     :antwortfrist,
+    :antwortTimer,
     :arbeitsordner,
   ) = bereich;
 
@@ -199,6 +200,7 @@ void uebertragenRegistrieren(
             ? 'Die Übertragung wartet noch vor dem nächsten Start, etwa auf eine Freigabe. '
                   'Für diesen Schritt gibt es noch keine Vorgangsnummer. Den Auftrag nicht erneut senden.'
             : laufText('Die Übertragung', nummer, werkzeug),
+        timer: antwortTimer,
       );
     },
   );

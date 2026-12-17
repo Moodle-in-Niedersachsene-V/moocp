@@ -640,8 +640,11 @@ void main() {
       final r = await anlegen(a);
 
       expect(r.status, 409);
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-      expect(freigaben.aktuell, isNull);
+      await bisWahr(
+        () => freigaben.aktuell == null,
+        was: 'The open approval closing after the abort',
+        diagnose: () => zeilen().join('\n'),
+      );
       expect(extern.vorhanden, isFalse);
       expect(zeilen(), contains('[Test] Die KI wartet nicht mehr -- nicht gespeichert'));
     });

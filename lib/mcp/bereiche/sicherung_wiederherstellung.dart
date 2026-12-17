@@ -30,6 +30,7 @@ void sicherungWiederherstellungRegistrieren(
     :moodle,
     :freigaben,
     :antwortfrist,
+    :antwortTimer,
     :arbeitsordner,
   ) = bereich;
 
@@ -72,6 +73,7 @@ void sicherungWiederherstellungRegistrieren(
         ),
         antwortfrist,
         () => laufText('Die Sicherung', vid, 'sicherung_status'),
+        timer: antwortTimer,
       );
     },
   );
@@ -98,6 +100,7 @@ void sicherungWiederherstellungRegistrieren(
       sicherungStatus(moodle, vorgaenge, id: a['id'] as String?),
       antwortfrist,
       () => laufText('Die Sicherung', a['id'] as String?, 'sicherung_status'),
+      timer: antwortTimer,
     ),
   );
 
@@ -237,6 +240,7 @@ void sicherungWiederherstellungRegistrieren(
           vid,
           'wiederherstellung_status',
         ),
+        timer: antwortTimer,
       );
     },
   );
@@ -268,6 +272,7 @@ void sicherungWiederherstellungRegistrieren(
         text(a, 'id'),
         'wiederherstellung_status',
       ),
+      timer: antwortTimer,
     ),
   );
 
@@ -401,6 +406,7 @@ void sicherungWiederherstellungRegistrieren(
         ), vorgaenge, () => vid, a),
         antwortfrist,
         () => laufText('Die Sicherung', vid, 'sicherung_status'),
+        timer: antwortTimer,
       );
     },
   );

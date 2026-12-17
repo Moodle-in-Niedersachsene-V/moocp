@@ -17,6 +17,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
+import 'notbremse.dart';
+
 /// Wie lange [bisErfuellt] höchstens in echter Zeit wartet. Großzügig, weil sie
 /// nur als Notbremse dasteht: Ein gesunder Lauf ist auch unter Last nach
 /// Sekunden fertig.
@@ -65,11 +67,13 @@ Future<void> bisErfuellt(
 /// Like [bisErfuellt], for a plain `test` without a [WidgetTester]: checks
 /// [erfuellt] and lets [schritt] of real time pass in between until it holds.
 /// If [frist] runs out first, it writes elapsed time, rounds and [diagnose]
-/// via [printOnFailure], and the test fails with [was] as the reason.
+/// via [printOnFailure], and the test fails with [was] as the reason. The
+/// default [frist] is the [notbremse]: it stays below the timeout of a plain
+/// test, so the failure names what was awaited.
 Future<void> bisWahr(
   bool Function() erfuellt, {
   required String was,
-  Duration frist = echteWartefrist,
+  Duration frist = notbremse,
   Duration schritt = const Duration(milliseconds: 10),
   String Function()? diagnose,
 }) async {
@@ -88,10 +92,7 @@ Future<void> bisWahr(
       if (diagnose != null) 'State: ${diagnose()}',
     ].join('\n'),
   );
-  fail(
-    'Not met after ${uhr.elapsedMilliseconds} ms: $was. The test ends with input/output still open; '
-    'if the cleanup fails afterwards, that follows from this.',
-  );
+  fail('Not met after ${uhr.elapsedMilliseconds} ms: $was.');
 }
 
 /// Wie [bisErfuellt], bis [ziel] mindestens ein Widget findet.

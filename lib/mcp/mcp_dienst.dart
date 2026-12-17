@@ -62,6 +62,7 @@ class McpDienst implements AufrufKontext {
     this.sicherungsordner,
     this.uebertragungsprotokollPfad,
     this.antwortfrist = const Duration(minutes: 1),
+    this.antwortTimer = Timer.new,
     this.werkzeugquellen = const [],
     this.schucuVorlagen,
     this.notizenOrdner,
@@ -101,6 +102,10 @@ class McpDienst implements AufrufKontext {
   /// Speicherort und Antwortfrist des Servers; Hintergrundvorgänge laufen danach weiter.
   final String? sicherungsordner;
   final Duration antwortfrist;
+
+  /// Stellt die [antwortfrist] (Vorgabe: die Uhr des Rechners); ein Test lässt
+  /// sie damit selbst ablaufen (WerkzeugBereich.antwortTimer, #502).
+  final Timer Function(Duration dauer, void Function() ausloesen) antwortTimer;
 
   /// Abweichender Protokollpfad für isolierte MCP-Vertragstests.
   final String? uebertragungsprotokollPfad;
@@ -375,6 +380,7 @@ class McpDienst implements AufrufKontext {
     protokoll: protokoll,
     arbeitsordner: arbeitsordner,
     antwortfrist: antwortfrist,
+    antwortTimer: antwortTimer,
     profil: () => profil,
     fragenSicherungsOrdner: () => _fragenSicherungen,
   );

@@ -18,6 +18,9 @@ import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 
 import 'eigene_sicherung.dart';
+import 'hilfen/echte_ein_ausgabe.dart' show bisWahr, ordnerLoeschen;
+import 'hilfen/fake_zeit.dart';
+import 'hilfen/notbremse.dart';
 import 'mcp_client.dart';
 
 /// Ein .mbz aus Dateien (Pfad im Archiv -> Text), wie Moodle es packt: gzip um ein Tar.
@@ -60,7 +63,16 @@ class _Moodle {
   int writes = 0;
   int progressReads = 0;
   Object progress = <String, Object?>{'progress': 0.2};
-  Completer<void>? hold;
+  /// Holds the progress reads while set; [angehalten] completes when a read
+  /// waits there. Setting a new hold starts a new [angehalten].
+  Completer<void>? get hold => _hold;
+  set hold(Completer<void>? c) {
+    _hold = c;
+    if (c != null) angehalten = Completer<void>();
+  }
+
+  Completer<void>? _hold;
+  Completer<void> angehalten = Completer<void>();
   bool completed = false;
   bool completeOnStart = false;
   bool sichtbar = false;
@@ -182,7 +194,10 @@ class _Moodle {
           case 'core_backup_get_async_backup_progress':
             progressReads++;
             final waiting = hold;
-            if (waiting != null) await waiting.future;
+            if (waiting != null) {
+              if (!angehalten.isCompleted) angehalten.complete();
+              await waiting.future;
+            }
             if (failProgress) {
               r.response.write('kein JSON');
               await r.response.close();
@@ -349,14 +364,13 @@ void main() {
     'name': 'ZZ Kurs',
     'sichtbarkeit': 'wie_quelle',
   };
-  // Antwortfrist des Dienstes. Vorgabe ist eine lange Frist: Ein sofortiger
-  // Fehler (Archivprüfung, Prüfsumme) soll auch auf einer langsamen, emulierten
-  // Maschine noch in der Antwort ankommen, statt als „normale Antwortfrist
-  // erreicht" zu erscheinen. Nur Tests, die den Lauf mit `external.hold`
-  // anhalten, brauchen die kurze Frist, weil dort die Frist die Antwort auslöst.
-  const langeFrist = Duration(seconds: 60);
-  const kurzeFristDauer = Duration(seconds: 3);
-  var frist = langeFrist;
+  // The response deadline of the service runs on the test's own timer
+  // (#502). A test that holds the double lets it run out itself once a
+  // request is held ([nachFrist]): the answer of the deadline then comes
+  // exactly at that point, however long the machine takes to get there.
+  // Otherwise it never runs out, so an immediate failure (archive check,
+  // checksum) always arrives in the answer.
+  late FakeZeit antwortZeit;
   Future<void> startService() async {
     final log = Protokoll();
     service = McpDienst(
@@ -368,21 +382,24 @@ void main() {
       profil: profile,
       sicherungsordner: folder.path,
       uebertragungsprotokollPfad: p.join(folder.path, 'uebertragungen.json'),
-      antwortfrist: frist,
+      antwortTimer: antwortZeit.fabrik,
     );
     await service.starten();
     client = McpTestClient(profile.port);
     await client.initialize();
   }
 
-  /// Stellt vor einem Test, der das Moodle-Doppel anhält, die kurze Frist ein
-  /// (Neustart des Dienstes; vor dem ersten Aufruf des Tests aufrufen).
-  Future<void> kurzeFrist() async {
-    if (frist == kurzeFristDauer) return;
-    frist = kurzeFristDauer;
-    await service.stoppen();
-    await client.schliessen();
-    await startService();
+  /// Waits until the double holds a request of [aufruf], then lets the
+  /// response deadline run out and returns the answer. If [aufruf] answers
+  /// before it reaches the hold, the test fails at once with that answer.
+  Future<String> nachFrist(Future<String> aufruf) async {
+    await bisEreignis(
+      external.angehalten.future,
+      was: 'The double holding a request of the call',
+      frueherAusgang: aufruf,
+    );
+    await antwortZeit.vor(const Duration(days: 1));
+    return bisEreignis(aufruf, was: 'The answer after the response deadline');
   }
 
   void writeArchive({bool quiz = false, bool image = false, bool lokal = false, bool geteilt = false,
@@ -438,7 +455,7 @@ void main() {
   }
 
   setUp(() async {
-    frist = langeFrist;
+    antwortZeit = FakeZeit();
     external = _Moodle();
     await external.start();
     folder = Directory.systemTemp.createTempSync('restore-mcp-');
@@ -466,15 +483,7 @@ void main() {
     // Unter Windows kann ein Hintergrundlauf (Übertragung, Statusabfrage) eine
     // Datei im Ordner noch kurz offen halten, wenn der Test schon fertig ist;
     // dann scheitert das Löschen mit „wird von einem anderen Prozess verwendet“.
-    for (var i = 0;; i++) {
-      try {
-        folder.deleteSync(recursive: true);
-        break;
-      } on FileSystemException {
-        if (i >= 50) rethrow;
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-      }
-    }
+    await ordnerLoeschen(folder);
   });
 
   test('MCP veröffentlicht löschende Wiederherstellung als destruktiv', () async {
@@ -538,9 +547,8 @@ void main() {
 
   for (final mitFortschritt in [true, false]) {
   test('aktive Abfrage nennt Phase und Stillstand, Fortschritt bekannt: $mitFortschritt', () async {
-    await kurzeFrist();
     external.hold = Completer<void>();
-    final result = await client.tool('wiederherstellen_datei', arguments);
+    final result = await nachFrist(client.tool('wiederherstellen_datei', arguments));
     final number = RegExp(r'Nummer ([a-z0-9]+)').firstMatch(result)!.group(1)!;
     final store = Vorgaenge(folder.path, profilKennung: profile.kennung);
     final v = (await store.finde(number))!;
@@ -600,9 +608,8 @@ void main() {
   });
 
   test('Start, Zeitlimit, Profilumbenennung und Neustart behalten Wiederholungsschutz', () async {
-    await kurzeFrist();
     external.hold = Completer<void>();
-    final result = await client.tool('wiederherstellen_datei', arguments);
+    final result = await nachFrist(client.tool('wiederherstellen_datei', arguments));
     expect(external.starts, 1, reason: result);
     final number = RegExp(r'Nummer ([a-z0-9]+)').firstMatch(result)!.group(1)!;
     expect(result, contains('wiederherstellung_status'));
@@ -713,9 +720,8 @@ void main() {
     /// Fehler melden und liefert die Nummer und den Text der abschließenden Statusabfrage.
     Future<(String, String)> fehlerLauf(Map<String, Object?> fortschritt,
         {bool imKurs = false, List<String> weitere = const []}) async {
-      await kurzeFrist();
       external.hold = Completer<void>();
-      final nummer = nummerAus(await client.tool('wiederherstellen_datei', arguments));
+      final nummer = nummerAus(await nachFrist(client.tool('wiederherstellen_datei', arguments)));
       external.progress = fortschritt;
       external.completed = imKurs;
       external.weitereQuizze = weitere;
@@ -802,22 +808,18 @@ void main() {
     });
   });
   test('Status-Zeitlimit nennt Werkzeug und Nummer; erneute Abfrage startet nichts', () async {
-    // Der Start läuft unter der langen Frist: Unter Last brauchte er mehr als
-    // die kurze, und dann endete schon er mit der Frist statt mit seiner
-    // Antwort (#486). Erst die Statusabfrage, die das Doppel anhält, braucht
-    // die kurze Frist; der Vorgang liegt im Arbeitsordner und überdauert den
-    // Neustart des Dienstes.
+    // Der Start endet mit seiner Antwort (#486); erst bei der Statusabfrage,
+    // die das Doppel anhält, läuft die Antwortfrist ab ([nachFrist]).
     external.progress = {'unexpected': true};
     final started = await client.tool('wiederherstellen_datei', arguments);
     final treffer = RegExp(r'Nummer ([a-z0-9]+)').firstMatch(started);
     expect(treffer, isNotNull, reason: started);
     final number = treffer!.group(1)!;
-    await kurzeFrist();
     final writes = external.writes;
     external.progress = {'progress': 1, 'status': 1000};
     external.completed = true;
     external.hold = Completer<void>();
-    final pending = await client.tool('wiederherstellung_status', {'id': number});
+    final pending = await nachFrist(client.tool('wiederherstellung_status', {'id': number}));
     expect(pending, contains(number));
     expect(pending, contains('wiederherstellung_status'));
     external.hold!.complete();
@@ -1040,13 +1042,12 @@ void main() {
   }
 
   test('Übertragungszeitlimit beim Sichern nennt Sicherungsnummer und Statuswerkzeug', () async {
-    await kurzeFrist();
     external.hold = Completer<void>();
-    final result = await client.tool('uebertragen', {
+    final result = await nachFrist(client.tool('uebertragen', {
       'sichtbarkeit': 'wie_quelle',
       'kurs': 12, 'name_des_kurses': 'ZZ Kurs', 'ganzer_kurs': true,
       'ziele': [{'kurs': 34, 'name': 'ZZ Ziel', 'weg': 'anderer_kurs_verschmelzen'}],
-    });
+    }));
     expect(external.backupStarts, 1);
     expect(external.starts, 0);
     final nummer = RegExp(r'Nummer ([a-z0-9]+)').firstMatch(result)!.group(1)!;
@@ -1062,13 +1063,12 @@ void main() {
   });
 
   test('Übertragungszeitlimit beim Wiederherstellen nennt Zielnummer und Statuswerkzeug', () async {
-    await kurzeFrist();
     external.hold = Completer<void>();
-    final result = await client.tool('uebertragen', {
+    final result = await nachFrist(client.tool('uebertragen', {
       'sichtbarkeit': 'wie_quelle',
       'datei': 'test.mbz',
       'ziele': [{'kurs': 12, 'name': 'ZZ Kurs', 'weg': 'aktueller_kurs_verschmelzen'}],
-    });
+    }));
     expect(external.starts, 1);
     final nummer = RegExp(r'Nummer ([a-z0-9]+)').firstMatch(result)!.group(1)!;
     expect(result, contains('wiederherstellung_status'));
@@ -1081,21 +1081,17 @@ void main() {
     await client.waitStatus('wiederherstellung_status', nummer, (t) => t.contains('fertig'));
     // Der Sammellauf muss auch seinen abschließenden Protokolleintrag gespeichert haben.
     final log = File(p.join(folder.path, 'uebertragungen.json'));
-    for (var i = 0; i < 100 && !await log.exists(); i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-    }
-    expect(await log.exists(), isTrue);
+    await bisWahr(log.existsSync, was: 'The transfer run saving its final log entry');
     expect(external.starts, 1);
   });
 
   test('Sicherung: Zeitlimit und Neustart erlauben spätere Dateiabholung ohne neuen Start', () async {
-    await kurzeFrist();
     external.hold = Completer<void>();
-    final started = await client.tool('sichern_auswahl', {
+    final started = await nachFrist(client.tool('sichern_auswahl', {
       'kurs': 12,
       'name_des_kurses': 'ZZ Kurs',
       'ganzer_kurs': true,
-    });
+    }));
     expect(external.backupStarts, 1, reason: started);
     final number = RegExp(r'Nummer ([a-z0-9]+)').firstMatch(started)!.group(1)!;
     expect(started, contains('sicherung_status'));
@@ -1108,7 +1104,7 @@ void main() {
     await startService();
     external.progress = {'progress': 1, 'status': 1000};
     external.hold = Completer<void>();
-    final waiting = await client.tool('sicherung_status', {'id': number});
+    final waiting = await nachFrist(client.tool('sicherung_status', {'id': number}));
     expect(waiting, contains(number));
     expect(waiting, contains('sicherung_status'));
     external.hold!.complete();
@@ -1443,20 +1439,20 @@ void main() {
     expect(external.writes, 0);
   });
   test('später Abfragefehler nach MCP-Zeitlimit bleibt als unklarer Vorgang gesperrt', () async {
-    await kurzeFrist();
     external.hold = Completer<void>();
-    final started = await client.tool('wiederherstellen_datei', arguments);
+    final started = await nachFrist(client.tool('wiederherstellen_datei', arguments));
     final number = RegExp(r'Nummer ([a-z0-9]+)').firstMatch(started)!.group(1)!;
     external.failProgress = true;
     external.hold!.complete();
     external.hold = null;
-    var overview = '';
-    for (var i = 0; i < 100; i++) {
-      overview = await client.tool('sicherung_status', {});
-      if (overview.contains('unklar')) break;
+    // Asks until the late failure is recorded, up to the emergency brake (#502).
+    final uhr = Stopwatch()..start();
+    var overview = await client.tool('sicherung_status', {});
+    while (!overview.contains('unklar') && uhr.elapsed < notbremse) {
       await Future<void>.delayed(const Duration(milliseconds: 20));
+      overview = await client.tool('sicherung_status', {});
     }
-    expect(overview, contains('unklar'));
+    expect(overview, contains('unklar'), reason: 'after ${uhr.elapsedMilliseconds} ms');
     expect(overview, contains('wiederherstellung_status $number'));
     await service.stoppen();
     await client.schliessen();
@@ -1508,11 +1504,9 @@ void main() {
       () async {
         writeArchive(image: true);
         external.progress = {'unexpected': true};
-        if (!restart) {
-          await kurzeFrist();
-          external.hold = Completer<void>();
-        }
-        final started = await client.tool('wiederherstellen_datei', arguments);
+        if (!restart) external.hold = Completer<void>();
+        final aufruf = client.tool('wiederherstellen_datei', arguments);
+        final started = restart ? await aufruf : await nachFrist(aufruf);
         final number = RegExp(r'Nummer ([a-z0-9]+)').firstMatch(started)!.group(1)!;
         writeArchive();
         external.completed = true;

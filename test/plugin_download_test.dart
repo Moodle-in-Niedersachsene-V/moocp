@@ -395,6 +395,36 @@ void main() {
       expect(r.status, 503);
       expect(moodle.angefragt, isEmpty);
     });
+
+    test('a file that cannot be stored is a 500 that names neither Moodle nor the folder', () async {
+      final a = await imLauf();
+      moodle.haltenBericht = Completer<void>();
+      moodle.angefragt.clear();
+      protokoll.leeren();
+      final offen = laden(a.token, '/mod/beispiel/export.php?id=501&warten=1');
+      while (moodle.angefragt.isEmpty) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      // The app has created the folder of plugin and profile; it vanishes
+      // before Moodle answers, as when something else empties it.
+      final ordner = Directory(p.join(downloads.wurzel, 'beispiel', 'A'));
+      expect(ordner.existsSync(), isTrue);
+      ordner.deleteSync(recursive: true);
+      moodle.haltenBericht!.complete();
+      moodle.haltenBericht = null;
+      final r = await offen;
+
+      expect(r.status, 500, reason: r.roh);
+      expect(r.json.containsKey('datei'), isFalse);
+      expect(r.json['fehler'], startsWith('Die Datei ließ sich nicht speichern ('));
+      expect(r.json['fehler'], isNot(contains('Verbindung zu Moodle abgebrochen')));
+      ohnePfad(r.roh);
+      expect(zeilen(), [
+        'moodle: Plugin „Beispiel“, Zusatzadresse: GET /mod/beispiel/export.php?id=…&warten=… → 200',
+        matches(r'^fehler: GET /mod/beispiel/export\.php: Datei nicht gespeichert \(\w+Exception\)$'),
+      ]);
+      ohnePfad(zeilen().join('\n'));
+    });
   });
 
   group('Am Ende des Laufs ist die Datei weg', () {

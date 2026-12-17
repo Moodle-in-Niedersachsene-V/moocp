@@ -1241,8 +1241,10 @@ class AppAdresse {
 
   /// Ein Fehler des Moodle-Zugangs als Antwort: abgewiesen (403), nicht
   /// angemeldet (503), zu groß (413), sonst ein Fehler von Moodle oder der
-  /// Verbindung (502). Die Meldungen nennen keine Parameterwerte.
+  /// Verbindung (502). A download that could not be stored on this computer
+  /// is not Moodle's fault (500). Die Meldungen nennen keine Parameterwerte.
   static _Antwort _moodleFehler(MoodleFehler x) => switch (x) {
+    DownloadNotSaved() => _fehler(HttpStatus.internalServerError, x.meldung),
     AnfrageGesperrt() => _fehler(HttpStatus.forbidden, x.meldung),
     NichtAngemeldet() => _nichtAngemeldet(),
     AntwortZuGross() => _fehler(

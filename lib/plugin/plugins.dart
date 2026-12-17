@@ -6,7 +6,7 @@
 // danach befragen -- [Plugins.aktivIn] sagt, welche Plugins in einem Profil
 // zugestimmt und eingeschaltet sind.
 //
-// Die Zustimmung geben nur die Dialoge der App (einstellungen_dialog.dart),
+// Die Zustimmung geben nur die Dialoge der App (plugin_verwaltung.dart),
 // auf Klick der Lehrkraft. Es gibt keinen MCP-Weg dahin, und diese Datei wird
 // von nichts unter lib/mcp oder lib/moodle eingebunden
 // (test/plugin_zustimmung_test.dart).

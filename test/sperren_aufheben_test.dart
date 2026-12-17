@@ -48,8 +48,8 @@ void main() {
     expect(Schreibdatensatz.laden(moodle, vorgang.id).lesen()!.status, Schreibstatus.aufgehoben);
   });
 
-  testWidgets('Der Dialog nimmt erst nach der Wartezeit etwas an, und nur mit der Maus', (tester) async {
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SperrenDialog(moodle: moodle))));
+  testWidgets('Die Liste nimmt erst nach der Wartezeit etwas an, und nur mit der Maus', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SperrenBereich(moodle: moodle))));
     final knopf = find.byKey(Key('aufheben-${vorgang.id}'));
     expect(knopf, findsOneWidget);
     await tester.tap(knopf);

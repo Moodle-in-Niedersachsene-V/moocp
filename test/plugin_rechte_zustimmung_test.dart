@@ -10,7 +10,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:moocp/einstellungen.dart';
-import 'package:moocp/einstellungen_dialog.dart';
+import 'package:moocp/plugin_verwaltung.dart';
 import 'package:moocp/nur_maus.dart';
 import 'package:moocp/plugin/ablage.dart';
 import 'package:moocp/plugin/beschreibung.dart';
@@ -555,7 +555,7 @@ void main() {
     });
   });
 
-  group('PluginsDialog: „Plugin aus Datei installieren“', () {
+  group('PluginsBereich: „Plugin aus Datei installieren“', () {
     late Directory wurzel;
     late Directory pluginsDir;
     late Directory downloadsDir;
@@ -605,7 +605,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: PluginsDialog(
+            body: PluginsBereich(
               plugins: plugins,
               profile: [profil],
               protokoll: protokoll,
@@ -649,7 +649,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: PluginsDialog(
+            body: PluginsBereich(
               plugins: plugins,
               profile: [profil],
               protokoll: protokoll,

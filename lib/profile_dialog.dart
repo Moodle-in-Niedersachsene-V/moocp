@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'freigabe.dart';
+import 'moodle/instanzadresse.dart';
 import 'profil.dart';
 
 class ProfileDialog extends StatefulWidget {
@@ -17,15 +18,58 @@ class _ProfileDialogState extends State<ProfileDialog> {
   late final _name = TextEditingController(text: widget.profil?.name);
   late final _adresse = TextEditingController(text: widget.profil?.adresse);
   final _form = GlobalKey<FormState>();
+  final _addressFocus = FocusNode();
+
+  /// Once set, the address field is checked while the teacher types
+  /// ([_markAddress]); until then typing shows no error. A saved address that
+  /// no login accepts (an old http:// one, say) is marked from the start, so
+  /// the teacher sees why the button is disabled.
+  late bool _addressChecked =
+      _adresse.text.trim().isNotEmpty && Instanzadresse.inputProblem(_adresse.text) != null;
+
+  @override
+  void initState() {
+    super.initState();
+    _addressFocus.addListener(() {
+      if (!_addressFocus.hasFocus && mounted) _markAddress();
+    });
+  }
 
   @override
   void dispose() {
     _name.dispose();
     _adresse.dispose();
+    _addressFocus.dispose();
     super.dispose();
   }
 
+  /// From the first time the teacher leaves a filled-in address field or
+  /// presses Enter, the field says in red what is wrong, in the words of the
+  /// login ([Instanzadresse.inputProblem]). An empty field only shows its hint.
+  void _markAddress() {
+    if (_adresse.text.trim().isEmpty) return;
+    setState(() => _addressChecked = true);
+  }
+
+  /// What the address field shows in red; null while it is unchecked or empty.
+  String? get _addressError =>
+      !_addressChecked || _adresse.text.trim().isEmpty ? null : Instanzadresse.inputProblem(_adresse.text);
+
+  /// A profile is saved only with a name and an address a login can go to
+  /// (E40): the same check as the login, so no profile is saved that cannot
+  /// log in.
+  bool get _savePossible => _name.text.trim().isNotEmpty && Instanzadresse.inputProblem(_adresse.text) == null;
+
+  void _submit() {
+    if (_savePossible) {
+      _speichern();
+    } else {
+      _markAddress();
+    }
+  }
+
   void _speichern() {
+    // Backs up [_savePossible], which already keeps the button disabled.
     if (!_form.currentState!.validate()) return;
     final alt = widget.profil;
     final kennung = alt?.kennung ?? Profil.neueKennung();
@@ -65,21 +109,27 @@ class _ProfileDialogState extends State<ProfileDialog> {
               key: const Key('profile-name'),
               controller: _name,
               decoration: const InputDecoration(labelText: 'Profilname'),
+              // Also enables or disables the button.
+              onChanged: (_) => setState(() {}),
+              onFieldSubmitted: (_) => _submit(),
               validator: (v) =>
                   v == null || v.trim().isEmpty ? 'Profilname eingeben' : null,
             ),
             TextFormField(
               key: const Key('profile-address'),
               controller: _adresse,
-              decoration: const InputDecoration(labelText: 'Moodle-Adresse'),
-              validator: (v) {
-                final uri = Uri.tryParse(v?.trim() ?? '');
-                return uri == null ||
-                        !{'http', 'https'}.contains(uri.scheme) ||
-                        uri.host.isEmpty
-                    ? 'Eine gültige http- oder https-Adresse eingeben'
-                    : null;
-              },
+              focusNode: _addressFocus,
+              decoration: InputDecoration(
+                labelText: 'Moodle-Adresse',
+                hintText: 'https://moodle.schule.example',
+                helperText: _adresse.text.trim().isEmpty ? 'Die Adresse, wie sie im Browser steht' : null,
+                errorText: _addressError,
+                errorMaxLines: 3,
+              ),
+              // Also enables or disables the button.
+              onChanged: (_) => setState(() {}),
+              onFieldSubmitted: (_) => _submit(),
+              validator: (v) => Instanzadresse.inputProblem(v ?? ''),
             ),
             if (widget.profil != null)
               Padding(
@@ -96,7 +146,7 @@ class _ProfileDialogState extends State<ProfileDialog> {
         child: const Text('Abbrechen'),
       ),
       FilledButton(
-        onPressed: _speichern,
+        onPressed: _savePossible ? _speichern : null,
         child: Text(widget.profil == null ? 'Hinzufügen' : 'Übernehmen'),
       ),
     ],

@@ -12,7 +12,7 @@ import 'package:moocp/codewarnung.dart' show Codewarnung;
 import 'package:moocp/moodle/codeausnahme.dart' show CodewarnungAusgang;
 import 'package:moocp/datenschutzwarnung.dart' show DatenschutzAusgang, Datenschutzwarnung, Herkunft, protokollPlatzhalterPfad;
 import 'package:moocp/einstellungen.dart';
-import 'package:moocp/einstellungen_dialog.dart' show vorhandeneKurznamenFuerAblage;
+import 'package:moocp/plugin_verwaltung.dart' show vorhandeneKurznamenFuerAblage;
 import 'package:moocp/einstellungen_ort.dart';
 import 'package:moocp/freigabe.dart' show Bestaetigungen;
 import 'package:moocp/mcp/werkzeugquelle.dart';

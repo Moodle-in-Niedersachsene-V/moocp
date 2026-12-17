@@ -12,7 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mcp_dart/mcp_dart.dart';
 import 'package:moocp/anmeldung.dart' show Instanz, mcpServerStarten;
 import 'package:moocp/einstellungen.dart';
-import 'package:moocp/einstellungen_dialog.dart' show pluginLaufHinweis;
+import 'package:moocp/plugin_verwaltung.dart' show pluginLaufHinweis;
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/mcp/mcp_dienst.dart';
 import 'package:moocp/mcp/testbetrieb.dart' show pluginDialogantwortenDatei;

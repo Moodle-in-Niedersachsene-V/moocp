@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:moocp/einstellungen.dart';
-import 'package:moocp/einstellungen_dialog.dart';
+import 'package:moocp/plugin_verwaltung.dart';
 import 'package:moocp/main.dart' show PluginDialogFenster;
 import 'package:moocp/plattform/linux_schluesselbund.dart';
 import 'package:moocp/plugin/ablage.dart';
@@ -53,7 +53,7 @@ void main() {
     expect(feld.enableSuggestions, isFalse);
   });
 
-  testWidgets('PluginsDialog: Deinstallieren fragt und löscht auf Wunsch Datenordner, Einstellungen und Geheimnisse', (
+  testWidgets('PluginsBereich: Deinstallieren fragt und löscht auf Wunsch Datenordner, Einstellungen und Geheimnisse', (
     tester,
   ) async {
     final temp = Directory.systemTemp.createTempSync('moocp_ablage_ui_');
@@ -90,7 +90,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: PluginsDialog(plugins: plugins, profile: [profil], ablage: ablage),
+          body: PluginsBereich(plugins: plugins, profile: [profil], ablage: ablage),
         ),
       ),
     );
@@ -117,7 +117,7 @@ void main() {
     });
   });
 
-  testWidgets('PluginsDialog: Deinstallieren ohne Haken behält Datenordner, Einstellungen und Geheimnisse', (
+  testWidgets('PluginsBereich: Deinstallieren ohne Haken behält Datenordner, Einstellungen und Geheimnisse', (
     tester,
   ) async {
     final temp = Directory.systemTemp.createTempSync('moocp_ablage_ui_beh_');
@@ -152,7 +152,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: PluginsDialog(plugins: plugins, profile: [profil], ablage: ablage),
+          body: PluginsBereich(plugins: plugins, profile: [profil], ablage: ablage),
         ),
       ),
     );
@@ -176,7 +176,7 @@ void main() {
     expect(ablage.verwaisteKurznamen(const {}), isEmpty);
   });
 
-  testWidgets('PluginsDialog: Fehler beim Löschen der Ablage wird protokolliert und der Lehrkraft gemeldet', (
+  testWidgets('PluginsBereich: Fehler beim Löschen der Ablage wird protokolliert und der Lehrkraft gemeldet', (
     tester,
   ) async {
     final temp = Directory.systemTemp.createTempSync('moocp_ablage_ui_err_');
@@ -215,7 +215,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: PluginsDialog(plugins: plugins, profile: [profil], ablage: ablage, protokoll: protokoll),
+          body: PluginsBereich(plugins: plugins, profile: [profil], ablage: ablage, protokoll: protokoll),
         ),
       ),
     );

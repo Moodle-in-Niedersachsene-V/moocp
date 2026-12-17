@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        model: ['qwen3:4b-instruct', 'gemma3:4b', 'qwen3:8b']
+        model: ['qwen3:4b-instruct', 'qwen3:8b']
     name: ${{ matrix.model }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -51,13 +51,21 @@ jobs:
           python - <<'PY'
           import json, os, re, time, urllib.request
           model = os.environ["MODEL"]
+          raw = open("/tmp/input.md").read()
+          data = json.loads(re.search(r"```json\n(.*)\n```", raw, re.S).group(1))
+          titles = "\n".join("- " + p["title"] for p in data["activity"]["merged_prs"])
+          system = ("Du bekommst die Titel der Änderungen, die in den letzten Tagen in moocp eingeflossen sind "
+                    "(moocp: Desktop-App, mit der Lehrkräfte Moodle-Kurse per KI bearbeiten). "
+                    "Schreibe auf Deutsch 3 bis 5 kurze Stichpunkte: Woran wurde vor allem gearbeitet? "
+                    "Fasse nach Themen zusammen, verständlich für Lehrkräfte. Keine Nummern, keine Zahlen, "
+                    "nichts hinzuerfinden, keine Einleitung.")
           body = {
               "model": model, "stream": False,
               "messages": [
-                  {"role": "system", "content": open(".github/prompts/projektbericht.md").read()},
-                  {"role": "user", "content": open("/tmp/input.md").read()},
+                  {"role": "system", "content": system},
+                  {"role": "user", "content": titles},
               ],
-              "options": {"num_ctx": 32768, "temperature": 0.2, "num_predict": 4000},
+              "options": {"num_ctx": 8192, "temperature": 0.2, "num_predict": 700},
           }
           if model == "qwen3:8b":
               body["think"] = False
@@ -68,8 +76,8 @@ jobs:
           text = re.sub(r"<think>.*?</think>", "", r["message"]["content"], flags=re.S).strip()
           head = f"> Testlauf mit `{model}`, {(time.time()-start)/60:.1f} Minuten, {r.get('prompt_eval_count')} Eingabe-Tokens, Ende: {r.get('done_reason')}\n\n"
           os.makedirs("out", exist_ok=True)
-          open("out/projektbericht.md", "w").write(head + text + "\n")
-          open(os.environ["GITHUB_STEP_SUMMARY"], "a").write(head + text + "\n")
+          open("out/projektbericht.md", "w").write(head + "## Das Wichtigste in Kürze (von der KI formuliert)\n\n" + text + "\n\n---\n\n" + open("/tmp/fallback.md").read())
+          open(os.environ["GITHUB_STEP_SUMMARY"], "a").write(head + "## Das Wichtigste in Kürze (von der KI formuliert)\n\n" + text + "\n\n---\n\n" + open("/tmp/fallback.md").read())
           PY
           echo "SLUG=${MODEL//:/-}" >> "$GITHUB_ENV"
 

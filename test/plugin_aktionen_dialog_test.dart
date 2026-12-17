@@ -21,6 +21,7 @@ import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 
 import 'hilfen/beispiel_plugin.dart';
+import 'hilfen/echte_ein_ausgabe.dart' show bisGefunden;
 
 class _DialogTestKontext implements AufrufKontext {
   _DialogTestKontext(this.protokoll, this.arbeitsordner) : moodle = MoodleZugang(protokoll);
@@ -329,12 +330,11 @@ void main() {
           // schreibt die Zeile, bevor es antwortet, und die Antwort kommt über
           // den MCP-Kanal erst danach.
           final meldung = find.text('Einstellungen für Profil schule geöffnet.');
-          final frist = DateTime.now().add(const Duration(seconds: 5));
-          while (DateTime.now().isBefore(frist)) {
-            await tester.pump();
-            if (meldung.evaluate().isNotEmpty) break;
-            await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
-          }
+          await bisGefunden(
+            tester,
+            meldung,
+            diagnose: () => 'Protokoll=${protokoll.eintraege.map((e) => e.text).toList()}',
+          );
 
           final zeilen = protokoll.eintraege.map((e) => e.text).toList();
           expect(

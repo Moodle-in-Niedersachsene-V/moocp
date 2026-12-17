@@ -16,12 +16,26 @@ import 'package:moocp/profil.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 
+import 'hilfen/echte_ein_ausgabe.dart';
+
 class _EinstellungenOhneDatei extends Einstellungen {
   _EinstellungenOhneDatei() : super();
 
   @override
   Future<void> speichern() async {}
 }
+
+/// Protokoll, verbliebene Plugins und Reste der Ablage von alpha, für die
+/// Diagnose, wenn ein Warten nicht zum Ziel kommt.
+String Function() _zustand(Protokoll protokoll, PluginAblage ablage, [Plugins? plugins]) => () =>
+    'Protokoll=${protokoll.eintraege.map((e) => e.text).toList()}, '
+    '${plugins == null ? '' : 'eintraege=${plugins.eintraege.map((e) => e.ordner).toList()}, '}'
+    'reste=${ablage.restePruefen('alpha').beschreibung}';
+
+/// Ob einer der Fehlerdialoge des Deinstallierens offen ist.
+bool _fehlerdialog() =>
+    find.text('Ablage nicht vollständig gelöscht').evaluate().isNotEmpty ||
+    find.text('Plugin nicht deinstalliert').evaluate().isNotEmpty;
 
 Directory _pluginAnlegen(Directory pluginsOrdner, String ordner, String kurzname, String name) {
   final dir = Directory(p.join(pluginsOrdner.path, ordner))..createSync(recursive: true);
@@ -57,9 +71,7 @@ void main() {
     tester,
   ) async {
     final temp = Directory.systemTemp.createTempSync('moocp_ablage_ui_');
-    addTearDown(() {
-      if (temp.existsSync()) temp.deleteSync(recursive: true);
-    });
+    addTearDown(() => ordnerLoeschen(temp));
     final protokoll = Protokoll();
     final geheimnisse = SpeicherGeheimnisse();
     final ablage = PluginAblage(
@@ -103,10 +115,16 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.tap(find.widgetWithText(FilledButton, 'Deinstallieren'));
-    await tester.pump();
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    final zustand = _zustand(protokoll, ablage, plugins);
+    await bisErfuellt(
+      tester,
+      () => (plugins.eintraege.isEmpty && !ablage.restePruefen('alpha').hatWelche) || _fehlerdialog(),
+      was: 'Plugin und Ablage gelöscht oder Fehlerdialog',
+      diagnose: zustand,
+    );
     await tester.pumpAndSettle();
 
+    expect(_fehlerdialog(), isFalse, reason: zustand());
     expect(alphaOrdner.existsSync(), isFalse);
     expect(plugins.eintraege, isEmpty);
     expect(einstellungen.plugins.containsKey('alpha-plugin'), isFalse);
@@ -121,9 +139,7 @@ void main() {
     tester,
   ) async {
     final temp = Directory.systemTemp.createTempSync('moocp_ablage_ui_beh_');
-    addTearDown(() {
-      if (temp.existsSync()) temp.deleteSync(recursive: true);
-    });
+    addTearDown(() => ordnerLoeschen(temp));
     final protokoll = Protokoll();
     final ablage = PluginAblage(
       datenWurzel: p.join(temp.path, 'plugin-daten'),
@@ -162,9 +178,18 @@ void main() {
 
     // Haken bleibt aus -> Daten bleiben erhalten
     await tester.tap(find.widgetWithText(FilledButton, 'Deinstallieren'));
-    await tester.pump();
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    // „Behalten“ merken ist der letzte Schritt; bis dahin steht alpha in der
+    // Liste der verwaisten Ablagen.
+    final zustand = _zustand(protokoll, ablage, plugins);
+    await bisErfuellt(
+      tester,
+      () => (plugins.eintraege.isEmpty && ablage.verwaisteKurznamen(const {}).isEmpty) || _fehlerdialog(),
+      was: 'Plugin gelöscht und „Behalten“ gemerkt oder Fehlerdialog',
+      diagnose: zustand,
+    );
     await tester.pumpAndSettle();
+
+    expect(_fehlerdialog(), isFalse, reason: zustand());
 
     expect(alphaOrdner.existsSync(), isFalse);
     expect(Directory(datenPfad).existsSync(), isTrue);
@@ -180,9 +205,7 @@ void main() {
     tester,
   ) async {
     final temp = Directory.systemTemp.createTempSync('moocp_ablage_ui_err_');
-    addTearDown(() {
-      if (temp.existsSync()) temp.deleteSync(recursive: true);
-    });
+    addTearDown(() => ordnerLoeschen(temp));
     final protokoll = Protokoll();
     var zustand = Schluesselbund.bereit;
     final ablage = PluginAblage(
@@ -225,8 +248,11 @@ void main() {
     await tester.tap(find.byType(CheckboxListTile));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Deinstallieren'));
-    await tester.pump();
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    await bisGefunden(
+      tester,
+      find.text('Ablage nicht vollständig gelöscht'),
+      diagnose: _zustand(protokoll, ablage, plugins),
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('Ablage nicht vollständig gelöscht'), findsOneWidget);
@@ -238,9 +264,7 @@ void main() {
 
   testWidgets('Verwaiste Ablage nach Deinstallation über eigenen Installer: fragt beim nächsten Start', (tester) async {
     final temp = Directory.systemTemp.createTempSync('moocp_ablage_verw_');
-    addTearDown(() {
-      if (temp.existsSync()) temp.deleteSync(recursive: true);
-    });
+    addTearDown(() => ordnerLoeschen(temp));
     final protokoll = Protokoll();
     final ablage = PluginAblage(
       datenWurzel: p.join(temp.path, 'plugin-daten'),
@@ -279,9 +303,17 @@ void main() {
     // Erster Dialog: alpha -> Löschen
     expect(find.textContaining('alpha'), findsWidgets);
     await tester.tap(find.widgetWithText(FilledButton, 'Löschen'));
-    await tester.pump();
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    final zustand = _zustand(protokoll, ablage);
+    await bisErfuellt(
+      tester,
+      () =>
+          find.text('Daten des entfernten Plugins „beta“ löschen?').evaluate().isNotEmpty ||
+          find.text('Ablage nicht vollständig gelöscht').evaluate().isNotEmpty,
+      was: 'Dialog zu beta oder Fehlerdialog nach dem Löschen von alpha',
+      diagnose: zustand,
+    );
     await tester.pumpAndSettle();
+    expect(find.text('Ablage nicht vollständig gelöscht'), findsNothing, reason: zustand());
 
     // Zweiter Dialog: beta -> Behalten
     expect(find.textContaining('beta'), findsWidgets);

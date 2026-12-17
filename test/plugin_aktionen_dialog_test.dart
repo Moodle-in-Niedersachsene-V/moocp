@@ -8,7 +8,7 @@ import 'package:moocp/moodle/codeausnahme.dart' show CodewarnungAusgang;
 import 'package:material_ui/material_ui.dart';
 import 'package:moocp/datenschutzwarnung.dart';
 import 'package:moocp/einstellungen.dart';
-import 'package:moocp/einstellungen_dialog.dart';
+import 'package:moocp/plugin_verwaltung.dart';
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/mcp/werkzeugquelle.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';

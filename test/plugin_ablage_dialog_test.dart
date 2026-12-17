@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:moocp/einstellungen.dart';
-import 'package:moocp/einstellungen_dialog.dart';
+import 'package:moocp/plugin_verwaltung.dart';
 import 'package:moocp/main.dart' show PluginDialogFenster;
 import 'package:moocp/plattform/linux_schluesselbund.dart';
 import 'package:moocp/plugin/ablage.dart';

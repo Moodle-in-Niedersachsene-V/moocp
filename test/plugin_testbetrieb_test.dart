@@ -985,6 +985,7 @@ void main() {
         'lib/plugin/plugin_update.dart',
         'lib/plugin/pruefsumme.dart',
         'lib/einstellungen_dialog.dart',
+        'lib/plugin_verwaltung.dart',
       ]) {
         expect(File(datei).readAsStringSync(), isNot(contains(testbetrieb)), reason: datei);
       }

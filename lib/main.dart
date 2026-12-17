@@ -27,6 +27,7 @@ import 'einrichtung.dart';
 import 'einrichtung_dialog.dart';
 import 'einstellungen.dart';
 import 'einstellungen_dialog.dart';
+import 'plugin_verwaltung.dart';
 import 'einstellungen_ort.dart';
 import 'codewarnung_dialog.dart';
 import 'datenschutz_dialog.dart';
@@ -1092,11 +1093,11 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   }
 
   /// Fragt die Lehrkraft nach den Plugins, über deren jetzigen Stand noch
-  /// nicht entschieden ist (einstellungen_dialog.dart, pluginSchritt); gesucht
+  /// nicht entschieden ist (plugin_verwaltung.dart, pluginSchritt); gesucht
   /// hat sie schon _pluginPruefSchritt. Nichts davon startet ein Plugin.
   ///
   /// Mit `--plugin-entwicklung` kommt davor die Frage nach dem
-  /// Entwicklungs-Plugin (einstellungen_dialog.dart, entwicklungSchritt); hängt
+  /// Entwicklungs-Plugin (plugin_verwaltung.dart, entwicklungSchritt); hängt
   /// die Lehrkraft es an, fragt der Schritt nicht nach einem installierten mit
   /// demselben Kurznamen.
   Future<void> _pluginSchritt() async {

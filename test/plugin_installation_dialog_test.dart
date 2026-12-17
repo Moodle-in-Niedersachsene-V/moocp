@@ -8,7 +8,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:moocp/einstellungen.dart';
-import 'package:moocp/einstellungen_dialog.dart';
+import 'package:moocp/plugin_verwaltung.dart';
 import 'package:moocp/nur_maus.dart';
 import 'package:moocp/plugin/entscheidung.dart';
 import 'package:moocp/plugin/laufende_plugins.dart';

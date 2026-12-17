@@ -2,7 +2,7 @@
 // Zustimmungsdialogen (Schnittstelle v2, #431, E42).
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:moocp/einstellungen_dialog.dart' show EntwicklungsPluginDialog, PluginZustimmungDialog;
+import 'package:moocp/plugin_verwaltung.dart' show EntwicklungsPluginDialog, PluginZustimmungDialog;
 import 'package:moocp/plugin/beschreibung.dart';
 import 'package:moocp/plugin/entwicklung.dart';
 import 'package:moocp/plugin/plugins.dart';

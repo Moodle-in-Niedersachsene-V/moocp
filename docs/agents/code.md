@@ -14,7 +14,7 @@ Regeln für Dart, Flutter und die Struktur dieser App. Sie gelten für neue und 
 ## Dart
 
 - **Kein `!`**, außer die Invariante ist an derselben Stelle offensichtlich (gerade geprüft, gerade gesetzt).
-- **Jede Future wird abgewartet** (`await`) oder ausdrücklich losgelassen (`unawaited()`); Streams werden geschlossen.
+- **Jede Future wird abgewartet** (`await`) oder ausdrücklich losgelassen (`unawaited()`); eigene StreamController und Sinks werden geschlossen, eigene Stream-Abonnements mit `cancel()` beendet.
 - **Unveränderliche Modelle:** Felder `final`, Änderungen über eine neue Instanz. Zustände und Ergebnisse als `sealed`-Klassen, ausgewertet mit `switch`, damit der Analyzer einen vergessenen Fall meldet.
 
 ## Flutter

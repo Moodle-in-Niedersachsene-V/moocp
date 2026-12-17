@@ -879,7 +879,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
       _ssoHaken(i);
       _neuanmeldungHaken(i);
       _pluginProfilHaken(i);
-      _druckHaken(i);
+      _printNoticeHook(i);
     }
     widget.laufendePlugins?.profileSetzen(
       () => [for (final i in _instanzen) (profil: i.dienst.profil, kontext: i.dienst)],
@@ -1023,7 +1023,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     if (mounted && !testanmeldungBeimStart(_profil, Testzugang.fuer(_profil))) {
       await _gespeichertAnmelden();
     }
-    _druckWiederholen();
+    _retryPrintNotices();
     // Danach die übrigen Profile, ohne die Felder im Fenster anzufassen: Auch
     // sie sind nach dem Start angemeldet, und ihr MCP-Server läuft.
     if (!mounted || _instanzen.length < 2) return;
@@ -1338,7 +1338,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     }
     await instanz.dienst.stoppen();
     _pluginProfilHakenEntfernen(instanz);
-    _druckHakenEntfernen(instanz);
+    _removePrintNoticeHook(instanz);
     await widget.laufendePlugins?.profilEntfernt(profil.kennung, mcpName: profil.mcpName);
     _listeKette = _listeKette.then(
       (_) => werkzeuglisteEntfernen(widget.protokoll, profil, ort: widget.werkzeuglisteOrt),
@@ -1834,8 +1834,8 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
       // dann aus (weitereProfileAnmelden).
       await _anmelden(gespeichert: automatisch);
     }
-    // Ein Hinweis, der für dieses Profil im Hintergrund gewartet hat.
-    _druckWiederholen();
+    // A notice that has waited for this profile in the background.
+    _retryPrintNotices();
   }
 
   /// Lädt die gespeicherten Daten des gewählten Profils ins Formular und
@@ -1990,7 +1990,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
       _ssoHaken(instanz);
       _neuanmeldungHaken(instanz);
       _pluginProfilHaken(instanz);
-      _druckHaken(instanz);
+      _printNoticeHook(instanz);
       _profilIndex = _instanzen.length - 1;
       widget.protokoll.profilnamenZeigen = _mehrere;
       hinzugefuegt = true;
@@ -2064,9 +2064,9 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     for (final i in _pluginProfilHoerer.keys.toList()) {
       _pluginProfilHakenEntfernen(i);
     }
-    _druckTimer?.cancel();
-    for (final i in _druckHoerer.keys.toList()) {
-      _druckHakenEntfernen(i);
+    _printRetryTimer?.cancel();
+    for (final i in _printListeners.keys.toList()) {
+      _removePrintNoticeHook(i);
     }
     final abo = _fensterAbo;
     if (abo != null) _appFenster()?.removeListener(abo);
@@ -2380,7 +2380,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
 
   /// The notice about the print preparation (E44): once per verdict and
   /// profile, only for the profile on screen, never above another dialog.
-  late final _druckHinweise = PrintPreparationNotices(
+  late final _printNotices = PrintPreparationNotices(
     settings: widget.einstellungen,
     save: () async {
       try {
@@ -2393,15 +2393,15 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     show: (inhalt) => showPrintPreparationNotice(context, inhalt),
     canSearch: () => (widget.updatefaehig || widget.updatePaket != null) && _version.isNotEmpty,
     openSettings: () => _einstellungenZeigen(kategorie: SettingsCategory.printPreparation),
-    search: (anlass, {required agreed}) async {
+    search: (occasion, {required agreed}) async {
       final beenden = await updateSchritt(
         context,
         einstellungen: widget.einstellungen,
         protokoll: widget.protokoll,
         eigene: _version,
         sitzungLaeuft: _dienst.laeuft,
-        anlass: anlass,
-        einmaligZugestimmt: agreed,
+        occasion: occasion,
+        agreedOnce: agreed,
         paket: widget.updatePaket,
         imBrowserOeffnen: imBrowserOeffnen,
       );
@@ -2409,41 +2409,41 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     },
   );
 
-  final _druckHoerer = <Instanz, void Function()>{};
-  Timer? _druckTimer;
+  final _printListeners = <Instanz, void Function()>{};
+  Timer? _printRetryTimer;
 
   /// Listens to the print preparation verdict of an instance; it arrives after
-  /// the explicit login (MoodleZugang.druckaufbereitungStand).
-  void _druckHaken(Instanz instanz) {
-    if (_druckHoerer.containsKey(instanz)) return;
-    void hoeren() => unawaited(_druckHinweis(instanz));
-    _druckHoerer[instanz] = hoeren;
-    instanz.moodle.druckaufbereitungStand.addListener(hoeren);
+  /// the explicit login (MoodleZugang.printPreparationState).
+  void _printNoticeHook(Instanz instanz) {
+    if (_printListeners.containsKey(instanz)) return;
+    void listener() => unawaited(_offerPrintNotice(instanz));
+    _printListeners[instanz] = listener;
+    instanz.moodle.printPreparationState.addListener(listener);
   }
 
-  void _druckHakenEntfernen(Instanz instanz) {
-    final hoeren = _druckHoerer.remove(instanz);
-    if (hoeren != null) instanz.moodle.druckaufbereitungStand.removeListener(hoeren);
+  void _removePrintNoticeHook(Instanz instanz) {
+    final listener = _printListeners.remove(instanz);
+    if (listener != null) instanz.moodle.printPreparationState.removeListener(listener);
   }
 
-  Future<void> _druckHinweis(Instanz instanz) async {
+  Future<void> _offerPrintNotice(Instanz instanz) async {
     if (!mounted) return;
-    final ergebnis = await _druckHinweise.offer(
+    final outcome = await _printNotices.offer(
       profileId: instanz.dienst.profil.kennung,
-      state: instanz.moodle.druckaufbereitungStand.value,
+      state: instanz.moodle.printPreparationState.value,
       active: identical(instanz, _aktiv),
       profileName: _mehrere ? _profilFuer(instanz).name : null,
     );
     // Another dialog is open or the start is not through: look again soon.
-    if (ergebnis == NoticeOutcome.blocked && mounted) {
-      _druckTimer?.cancel();
-      _druckTimer = Timer(const Duration(seconds: 3), _druckWiederholen);
+    if (outcome == NoticeOutcome.blocked && mounted) {
+      _printRetryTimer?.cancel();
+      _printRetryTimer = Timer(const Duration(seconds: 3), _retryPrintNotices);
     }
   }
 
-  void _druckWiederholen() {
+  void _retryPrintNotices() {
     if (!mounted) return;
-    unawaited(_druckHinweis(_aktiv));
+    unawaited(_offerPrintNotice(_aktiv));
   }
 
   /// Lehnt Moodle die stille Neuanmeldung eines Profils ab (MoodleZugang,

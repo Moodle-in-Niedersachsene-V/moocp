@@ -8,7 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'einstellungen.dart';
 import 'print_preparation/state.dart';
-import 'update/update_dialoge.dart' show UpdateAnlass;
+import 'update/update_dialoge.dart' show UpdateOccasion;
 
 /// What the teacher chose in the notice.
 enum NoticeChoice { settings, search, ok }
@@ -66,10 +66,10 @@ String newerReason(PrintPreparationState state) =>
     'die moocp kennt (Version ${state.expected}).';
 
 /// The occasion of the update search that the "newer" case starts.
-UpdateAnlass newerOccasion(PrintPreparationState state) => UpdateAnlass(
-  grund: newerReason(state),
-  keinUpdateTitel: _newerTitle,
-  keinUpdateText:
+UpdateOccasion newerOccasion(PrintPreparationState state) => UpdateOccasion(
+  reason: newerReason(state),
+  noUpdateTitle: _newerTitle,
+  noUpdateText:
       '${newerReason(state)} Eine neuere moocp-Version gibt es derzeit nicht. moocp arbeitet weiter; '
       'der Ausdruck in Moodle ist davon nicht betroffen.',
 );
@@ -195,7 +195,7 @@ class PrintPreparationNoticeDialog extends StatelessWidget {
 enum NoticeOutcome { shown, nothingToShow, blocked }
 
 /// Decides when a notice comes and keeps it to once per verdict and profile
-/// (`Einstellungen.druckaufbereitungGesehen`, entries `<profile>|<noticeKey>`).
+/// (`Einstellungen.printPreparationNoticesSeen`, entries `<profile>|<noticeKey>`).
 /// A notice comes only for the profile on screen, after the start is through,
 /// and never above another open dialog ([canShow]); otherwise [offer] answers
 /// [NoticeOutcome.blocked] and the caller tries again later.
@@ -224,7 +224,7 @@ class PrintPreparationNotices {
 
   /// Searches for a newer moocp. [agreed]: the teacher said yes to this one
   /// search in the notice; false if the daily search is on anyway.
-  final Future<void> Function(UpdateAnlass occasion, {required bool agreed}) search;
+  final Future<void> Function(UpdateOccasion occasion, {required bool agreed}) search;
 
   bool _busy = false;
 
@@ -239,11 +239,11 @@ class PrintPreparationNotices {
       return NoticeOutcome.nothingToShow;
     }
     final key = '$profileId|${noticeKey(state)}';
-    if (settings.druckaufbereitungGesehen.contains(key)) return NoticeOutcome.nothingToShow;
+    if (settings.printPreparationNoticesSeen.contains(key)) return NoticeOutcome.nothingToShow;
     if (_busy || !canShow()) return NoticeOutcome.blocked;
     _busy = true;
     try {
-      settings.druckaufbereitungGesehen.add(key);
+      settings.printPreparationNoticesSeen.add(key);
       await save();
       final searchAllowed = canSearch();
       final dailySearch = settings.updatePruefen == true;

@@ -11,10 +11,18 @@ HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts
     Arial (TrueType)    REG_SZ    arial.ttf
     Arial Bold (TrueType)    REG_SZ    arialbd.ttf
     Arial Bold Italic (TrueType)    REG_SZ    arialbi.ttf
+    Arial Black (TrueType)    REG_SZ    ariblk.ttf
+    Arial Narrow (TrueType)    REG_SZ    arialn.ttf
+    Arial Narrow Bold (TrueType)    REG_SZ    arialnb.ttf
     Bahnschrift Light SemiCondensed (TrueType)    REG_SZ    bahnschrift.ttf
     Cambria & Cambria Math (TrueType)    REG_SZ    cambria.ttc
+    Franklin Gothic Medium (TrueType)    REG_SZ    framd.ttf
+    Franklin Gothic Medium Italic (TrueType)    REG_SZ    framdit.ttf
+    Segoe UI Light (TrueType)    REG_SZ    segoeuil.ttf
     Segoe UI Semibold (TrueType)    REG_SZ    seguisb.ttf
     Segoe UI (TrueType)    REG_SZ    segoeui.ttf
+    Times New Roman (TrueType)    REG_SZ    times.ttf
+    Times New Roman Bold Italic (TrueType)    REG_SZ    timesbi.ttf
     Open Sans Medium (OpenType)    REG_SZ    OpenSans-Medium.otf
 
 ''';
@@ -51,39 +59,63 @@ Fira\\-Code
 void main() {
   group('Windows registry output', () {
     test('values become families without type note and style words', () {
-      expect(familienAusRegistry(_registry), [
+      expect(familiesFromRegistry(_registry), [
         'Arial',
-        'Bahnschrift',
+        'Arial Black',
+        'Arial Narrow',
+        'Bahnschrift Light SemiCondensed',
         'Cambria',
         'Cambria Math',
-        'Open Sans',
+        'Franklin Gothic Medium',
+        'Open Sans Medium',
         'Segoe UI',
+        'Segoe UI Light',
+        'Segoe UI Semibold',
+        'Times New Roman',
       ]);
+    });
+
+    test('real family names are not cut: Times New Roman, Arial Black, '
+        'Arial Narrow, Franklin Gothic Medium, Segoe UI Light', () {
+      expect(familyFromValueName('Times New Roman (TrueType)'), 'Times New Roman');
+      expect(familyFromValueName('Arial Black (TrueType)'), 'Arial Black');
+      expect(familyFromValueName('Arial Narrow (TrueType)'), 'Arial Narrow');
+      expect(
+        familyFromValueName('Franklin Gothic Medium (TrueType)'),
+        'Franklin Gothic Medium',
+      );
+      expect(familyFromValueName('Segoe UI Light (TrueType)'), 'Segoe UI Light');
+      expect(
+        familyFromValueName('Times New Roman Bold Italic (TrueType)'),
+        'Times New Roman',
+      );
+      expect(familyFromValueName('Arial Narrow Bold (TrueType)'), 'Arial Narrow');
+      expect(familyFromValueName('Georgia Regular (TrueType)'), 'Georgia');
     });
 
     test('a font collection in one value gives each of its families', () {
       expect(
-        familienAusRegistry(_registry),
+        familiesFromRegistry(_registry),
         containsAll(['Cambria', 'Cambria Math']),
       );
     });
 
     test('hyphenated and German style words are dropped too', () {
       expect(
-        familieAusWertname('Academico-BoldItalic (TrueType)'),
+        familyFromValueName('Academico-BoldItalic (TrueType)'),
         'Academico',
       );
-      expect(familieAusWertname('Agency FB Fett (TrueType)'), 'Agency FB');
+      expect(familyFromValueName('Agency FB Fett (TrueType)'), 'Agency FB');
       expect(
-        familieAusWertname('Segoe UI Semibold Italic (TrueType)'),
-        'Segoe UI',
+        familyFromValueName('Segoe UI Semibold Italic (TrueType)'),
+        'Segoe UI Semibold',
       );
     });
 
     test('empty or foreign output gives an empty list', () {
-      expect(familienAusRegistry(''), isEmpty);
+      expect(familiesFromRegistry(''), isEmpty);
       expect(
-        familienAusRegistry(
+        familiesFromRegistry(
           'FEHLER: Das System kann den angegebenen Registrierungsschluessel nicht finden.',
         ),
         isEmpty,
@@ -93,7 +125,7 @@ void main() {
 
   group('macOS system_profiler output', () {
     test('families from all typefaces, without duplicates', () {
-      expect(familienAusSystemProfiler(_mac), [
+      expect(familiesFromSystemProfiler(_mac), [
         'Arial',
         'Helvetica',
         'Helvetica Neue',
@@ -101,15 +133,15 @@ void main() {
     });
 
     test('no JSON or another structure gives an empty list', () {
-      expect(familienAusSystemProfiler('kein json'), isEmpty);
-      expect(familienAusSystemProfiler('{"x": 1}'), isEmpty);
-      expect(familienAusSystemProfiler('[]'), isEmpty);
+      expect(familiesFromSystemProfiler('kein json'), isEmpty);
+      expect(familiesFromSystemProfiler('{"x": 1}'), isEmpty);
+      expect(familiesFromSystemProfiler('[]'), isEmpty);
     });
   });
 
   group('Linux fc-list output', () {
     test('one family per name, with the escaped hyphen restored', () {
-      expect(familienAusFcList(_fc), [
+      expect(familiesFromFcList(_fc), [
         'DejaVu Sans',
         'Fira-Code',
         'Liberation Sans',
@@ -120,43 +152,51 @@ void main() {
     });
   });
 
-  group('installierteSchriften', () {
-    test('Windows asks HKLM and HKCU and merges case-insensitively', () async {
+  group('installedFonts', () {
+    test('Windows asks HKCU and HKLM in one PowerShell call with UTF-8 output '
+        'and merges case-insensitively', () async {
       final calls = <List<String>>[];
-      final fonts = await installierteSchriften(
-        betriebssystem: 'windows',
-        lesen: (programm, argumente) async {
-          calls.add([programm, ...argumente]);
-          return argumente.last.startsWith('HKLM') ? _registry : _registryUser;
+      final fonts = await installedFonts(
+        operatingSystem: 'windows',
+        read: (program, arguments) async {
+          calls.add([program, ...arguments]);
+          return '$_registry$_registryUser';
         },
       );
-      expect(calls.map((c) => c.first).toSet(), {'reg'});
-      expect(calls.map((c) => c.last.substring(0, 4)), ['HKLM', 'HKCU']);
-      expect(fonts, [
-        'Arial',
-        'Bahnschrift',
-        'Cambria',
-        'Cambria Math',
-        'Open Sans',
-        'Schul Grotesk',
-        'Segoe UI',
-      ]);
+      expect(calls, hasLength(1));
+      expect(calls.single.first, 'powershell');
+      final command = calls.single.last;
+      expect(command, contains('OutputEncoding=[Text.Encoding]::UTF8'));
+      expect(command, contains(r'reg query'));
+      expect(command, contains(r'HKCU\SOFTWARE'));
+      expect(command, contains(r'HKLM\SOFTWARE'));
+      expect(fonts, contains('Schul Grotesk Light'));
+      expect(fonts.where((f) => f.toLowerCase() == 'arial'), hasLength(1));
+    });
+
+    test('a family with an umlaut comes through', () async {
+      final fonts = await installedFonts(
+        operatingSystem: 'windows',
+        read: (p, a) async =>
+            '    B\u00fc Sans Bold (TrueType)    REG_SZ    x.ttf\n',
+      );
+      expect(fonts, ['B\u00fc Sans']);
     });
 
     test('macOS and Linux ask their own program', () async {
       String? asked;
-      final mac = await installierteSchriften(
-        betriebssystem: 'macos',
-        lesen: (p, a) async {
+      final mac = await installedFonts(
+        operatingSystem: 'macos',
+        read: (p, a) async {
           asked = p;
           return _mac;
         },
       );
       expect(asked, 'system_profiler');
       expect(mac, contains('Helvetica Neue'));
-      final linux = await installierteSchriften(
-        betriebssystem: 'linux',
-        lesen: (p, a) async {
+      final linux = await installedFonts(
+        operatingSystem: 'linux',
+        read: (p, a) async {
           asked = p;
           return _fc;
         },
@@ -167,23 +207,23 @@ void main() {
 
     test('a failing program gives an empty list, never an error', () async {
       expect(
-        await installierteSchriften(
-          betriebssystem: 'linux',
-          lesen: (p, a) async => null,
+        await installedFonts(
+          operatingSystem: 'linux',
+          read: (p, a) async => null,
         ),
         isEmpty,
       );
       expect(
-        await installierteSchriften(
-          betriebssystem: 'windows',
-          lesen: (p, a) async => throw StateError('x'),
+        await installedFonts(
+          operatingSystem: 'windows',
+          read: (p, a) async => throw StateError('x'),
         ),
         isEmpty,
       );
       expect(
-        await installierteSchriften(
-          betriebssystem: 'fuchsia',
-          lesen: (p, a) async => 'x',
+        await installedFonts(
+          operatingSystem: 'fuchsia',
+          read: (p, a) async => 'x',
         ),
         isEmpty,
       );

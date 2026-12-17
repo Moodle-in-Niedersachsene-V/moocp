@@ -107,12 +107,8 @@ Map<String, String> buildAll(Directory root) {
   final testJs = _fillJs(js);
   var testCss = _replaceOnce(css, '__LOGO__', testLogoUrl);
   // The test pages print with the Futura chain, as they always did.
-  testCss = _replaceOnce(testCss, '__FONT_BODY__', futuraChain);
-  testCss = _replaceOnce(
-    testCss,
-    '__FONT_HEAD__',
-    futuraChain.replaceFirst('Futura Bk BT', 'Futura Lt BT'),
-  );
+  testCss = _replaceOnce(testCss, '__FONT_BODY__', futuraBodyChain);
+  testCss = _replaceOnce(testCss, '__FONT_HEAD__', futuraHeadChain);
 
   final files = <String, String>{
     '$_assetDir/druckaufbereitung.js': js,

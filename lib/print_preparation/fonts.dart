@@ -13,9 +13,13 @@
 const String themeFontChain =
     'var(--bs-body-font-family, var(--font-family-sans-serif, sans-serif))';
 
-/// The chain the template used before the font became a setting.
-const String futuraChain =
+/// The chains the template used before the fonts became settings: the book
+/// weight of Futura for the text, the light weight for the headings. The
+/// "Futura style" in the settings gives the one that fits the field.
+const String futuraBodyChain =
     '"Futura Bk BT", "Futura", "Century Gothic", "Questrial", "Trebuchet MS", sans-serif';
+const String futuraHeadChain =
+    '"Futura Lt BT", "Futura", "Century Gothic", "Questrial", "Trebuchet MS", sans-serif';
 
 /// The longest chain the settings accept.
 const int maxFontChain = 400;
@@ -199,9 +203,10 @@ String _normalized(String chain) =>
 bool isThemeFontChain(String chain) =>
     _normalized(chain) == _normalized(themeFontChain);
 
-/// Whether [chain] is the old Futura chain.
+/// Whether [chain] is one of the two Futura chains (text or headings).
 bool isFuturaChain(String chain) =>
-    _normalized(chain) == _normalized(futuraChain);
+    _normalized(chain) == _normalized(futuraBodyChain) ||
+    _normalized(chain) == _normalized(futuraHeadChain);
 
 /// The first font name of [chain] for a preview, or null if it starts with a
 /// generic family or the theme expression (then the preview has no name to

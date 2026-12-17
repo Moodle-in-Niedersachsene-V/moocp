@@ -91,10 +91,10 @@ void main() {
 
     test('the occasion of the update search carries the reason and the message', () {
       final occasion = newerOccasion(_state(3, 3));
-      expect(occasion.grund, contains('(Version 3)'));
-      expect(occasion.keinUpdateTitel, 'Druckaufbereitung neuer als moocp');
-      expect(occasion.keinUpdateText, contains('Eine neuere moocp-Version gibt es derzeit nicht.'));
-      expect(occasion.keinUpdateText, contains('der Ausdruck in Moodle ist davon nicht betroffen'));
+      expect(occasion.reason, contains('(Version 3)'));
+      expect(occasion.noUpdateTitle, 'Druckaufbereitung neuer als moocp');
+      expect(occasion.noUpdateText, contains('Eine neuere moocp-Version gibt es derzeit nicht.'));
+      expect(occasion.noUpdateText, contains('der Ausdruck in Moodle ist davon nicht betroffen'));
     });
   });
 
@@ -172,7 +172,7 @@ void main() {
       },
       canSearch: () => searchPossible,
       openSettings: () async => calls.add('settings'),
-      search: (occasion, {required agreed}) async => calls.add('search agreed=$agreed ${occasion.keinUpdateTitel}'),
+      search: (occasion, {required agreed}) async => calls.add('search agreed=$agreed ${occasion.noUpdateTitle}'),
     );
 
     setUp(() {
@@ -195,7 +195,7 @@ void main() {
       expect(shown, hasLength(1));
       expect(await offer(n, _state(0, 0)), NoticeOutcome.shown);
       expect(shown, hasLength(2));
-      expect(settings.druckaufbereitungGesehen, {'p1|notSetUp|s-|c-|e1', 'p1|outdated|s0|c0|e1'});
+      expect(settings.printPreparationNoticesSeen, {'p1|notSetUp|v-|e1', 'p1|outdated|v0|e1'});
       expect(settings.saved, 2);
     });
 
@@ -207,7 +207,7 @@ void main() {
     });
 
     test('a key stored earlier (saved settings) is not shown again', () async {
-      settings.druckaufbereitungGesehen.add('p1|outdated|s0|c0|e1');
+      settings.printPreparationNoticesSeen.add('p1|outdated|v0|e1');
       expect(await offer(make(), _state(0, 0)), NoticeOutcome.nothingToShow);
       expect(shown, isEmpty);
     });
@@ -218,7 +218,7 @@ void main() {
       expect(await offer(n, null), NoticeOutcome.nothingToShow);
       expect(await offer(n, _state(0, 0), active: false), NoticeOutcome.nothingToShow);
       expect(shown, isEmpty);
-      expect(settings.druckaufbereitungGesehen, isEmpty, reason: 'nothing was seen, so it comes later');
+      expect(settings.printPreparationNoticesSeen, isEmpty, reason: 'nothing was seen, so it comes later');
       expect(await offer(n, _state(0, 0)), NoticeOutcome.shown);
     });
 
@@ -227,7 +227,7 @@ void main() {
       free = false;
       expect(await offer(n, _state(0, 0)), NoticeOutcome.blocked);
       expect(shown, isEmpty);
-      expect(settings.druckaufbereitungGesehen, isEmpty);
+      expect(settings.printPreparationNoticesSeen, isEmpty);
       free = true;
       expect(await offer(n, _state(0, 0)), NoticeOutcome.shown);
     });

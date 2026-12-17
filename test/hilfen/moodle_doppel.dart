@@ -148,12 +148,12 @@ class MoodleDoppel {
 
   final seiten = <String, String Function(Map<String, String> query)>{};
 
-  /// Zusätzlicher HTML-Text auf der Anmeldeseite, angemeldet wie abgemeldet
-  /// (etwa ein `<link rel="stylesheet">` und das Skript der Druckaufbereitung).
-  String anmeldeseiteZusatz = '';
+  /// Additional HTML on the login page, logged in or not (for instance a
+  /// `<link rel="stylesheet">` and the script of the print preparation).
+  String loginPageExtra = '';
 
-  /// Zusätzliche Antwortköpfe je Seite aus [seiten] (Cache-Control u. a.).
-  final seitenKoepfe = <String, Map<String, String>>{};
+  /// Additional response headers per page of [seiten] (Cache-Control etc.).
+  final pageHeaders = <String, Map<String, String>>{};
   final leseFormulare = <String, String Function(Map<String, String> query, Map<String, List<String>> felder)>{};
   final lesedienste = <String, Dienst>{};
   final schreibdienste = <String, Dienst>{};
@@ -303,9 +303,9 @@ class MoodleDoppel {
     if (pfad == '/login/index.php') {
       if (r.method == 'GET') {
         if (query.containsKey('testsession')) return _umleiten(r, eingeloggt ? '/my/' : '/login/index.php');
-        if (eingeloggt) return _html(r, 'Sie sind bereits angemeldet.$anmeldeseiteZusatz');
+        if (eingeloggt) return _html(r, 'Sie sind bereits angemeldet.$loginPageExtra');
         r.response.cookies.add(Cookie('MoodleSession', 's${_sitzungen++}'));
-        return _html(r, '<form><input name="logintoken" value="tok"></form>$anmeldeseiteZusatz');
+        return _html(r, '<form><input name="logintoken" value="tok"></form>$loginPageExtra');
       }
       final f = Uri.splitQueryString(await utf8.decoder.bind(r).join());
       if (sitzung != null && f['username'] == benutzer && f['password'] == passwort && f['logintoken'] == 'tok') {
@@ -352,7 +352,7 @@ class MoodleDoppel {
         if (pfad == '/course/modedit.php' && aktivitaeten.containsKey(cmid)) return await _html(r, _modedit(cmid!));
         final seite = seiten[pfad];
         if (seite != null) {
-          seitenKoepfe[pfad]?.forEach(r.response.headers.set);
+          pageHeaders[pfad]?.forEach(r.response.headers.set);
           return await _html(r, seite(query));
         }
       }

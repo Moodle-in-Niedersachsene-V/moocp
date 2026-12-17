@@ -179,7 +179,7 @@ void main() {
     }
   });
 
-  test('Theme-Stylesheet (E44): nur genau dieses Skript, ohne Query, nur für die App', () {
+  test('theme stylesheet (E44): only exactly this script, without a query, for the app only', () {
     final z = MoodleZugang(Protokoll());
     Uri u(String a) => Uri.parse('https://m.example$a');
     for (final a in [

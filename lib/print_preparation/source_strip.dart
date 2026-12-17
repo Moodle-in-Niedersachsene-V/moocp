@@ -87,7 +87,7 @@ class _Stripper {
       } else if (c == '/' && _peek(1) == '/') {
         if (!isJs) {
           throw _fail(
-            '"//" ausserhalb von Zeichenketten (SCSS liest es als '
+            '"//" außerhalb von Zeichenketten (SCSS liest es als '
             'Kommentar)',
           );
         }
@@ -95,7 +95,7 @@ class _Stripper {
       } else if (c == '"' || c == "'") {
         _string(c);
       } else if (c == '`') {
-        throw _fail('Template-Literal (Backtick) wird nicht unterstuetzt');
+        throw _fail('Template-Literal (Backtick) wird nicht unterstützt');
       } else if (c == '/' && isJs && _regexAllowed) {
         _regex();
       } else if (_isWordChar(c)) {
@@ -175,7 +175,7 @@ class _Stripper {
         if (_src[i + 1] == '\n') {
           throw _fail(
             'Zeilenfortsetzung in Zeichenkette wird nicht '
-            'unterstuetzt',
+            'unterstützt',
           );
         }
         i += 2;
@@ -196,12 +196,12 @@ class _Stripper {
     var inClass = false;
     while (true) {
       if (i >= n || _src[i] == '\n') {
-        throw _fail('regulaerer Ausdruck nicht beendet');
+        throw _fail('regulärer Ausdruck nicht beendet');
       }
       final c = _src[i];
       if (c == '\\') {
         if (i + 1 >= n || _src[i + 1] == '\n') {
-          throw _fail('regulaerer Ausdruck nicht beendet');
+          throw _fail('regulärer Ausdruck nicht beendet');
         }
         i += 2;
         continue;

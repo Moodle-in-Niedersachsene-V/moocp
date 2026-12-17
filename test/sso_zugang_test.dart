@@ -115,7 +115,7 @@ void main() {
     expect(log(), contains('SSO-Anmeldung abgeschlossen'));
   });
 
-  test('nach der SSO-Anmeldung prüft die App die Druckaufbereitung, ohne die Anmeldung aufzuhalten (E44)', () async {
+  test('after the SSO login the app checks the print preparation without holding up the login (E44)', () async {
     seite = seite.replaceFirst(
       '</body>',
       '<link rel="stylesheet" href="$basis/theme/styles.php/boost/17_1/all">'
@@ -125,11 +125,11 @@ void main() {
     expect(zugang.angemeldet, isTrue);
     await Future.doWhile(() async {
       await Future<void>.delayed(const Duration(milliseconds: 10));
-      return zugang.druckaufbereitungStand.value == null;
+      return zugang.printPreparationState.value == null;
     }).timeout(const Duration(seconds: 5));
-    // Das Doppel liefert für das Stylesheet eine Seite ohne die Marken: Skript
-    // allein vorhanden, also unvollständig.
-    expect(zugang.druckaufbereitungStand.value!.status.name, 'incomplete');
+    // The double serves a page without the marks for the stylesheet: only the
+    // script is there, so incomplete.
+    expect(zugang.printPreparationState.value!.status.name, 'incomplete');
     expect(anfragen, contains('GET /theme/styles.php/boost/17_1/all'));
     expect(log().split('\n').where((z) => z.startsWith('Druckaufbereitung')), hasLength(1));
   });

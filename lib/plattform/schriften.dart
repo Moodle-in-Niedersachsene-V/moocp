@@ -1,151 +1,171 @@
-// Die Schriften, die auf diesem Rechner installiert sind, als Vorschläge für
-// die Schriftwahl der Druckaufbereitung (E44). Naht am Rand (E29): die Fragen
-// ans Betriebssystem stehen hier, das Lesen ihrer Ausgabe in reinen Funktionen,
-// die der Test mit festen Beispielausgaben prüft.
+// The fonts installed on this computer, as suggestions for the font choice of
+// the print preparation (E44). A seam at the edge (E29): the questions to the
+// operating system are asked here, and reading their output is done by pure
+// functions that the test checks with fixed sample outputs.
 //
-// - Windows: `reg query` auf die Schriftenschlüssel von HKLM und HKCU; die
-//   Wertnamen („Arial Bold (TrueType)“) werden auf die Familie gekürzt.
+// - Windows: `reg query` on the font keys of HKLM and HKCU, run through
+//   PowerShell with UTF-8 output. A pipe gets the OEM code page of the
+//   console, not UTF-8: a family with an umlaut ("Bü Sans") would arrive
+//   garbled. The value names ("Arial Bold (TrueType)") are cut down to the
+//   family.
 // - macOS: `system_profiler SPFontsDataType -json`.
 // - Linux: `fc-list : family`.
-// Scheitert die Frage (Programm fehlt, Ausgabe unbrauchbar), ist die Liste
-// leer: Die App bietet dann nur die feste Liste und freies Tippen.
+// If the question fails (program missing, unusable output) the list is empty:
+// the settings then offer only the fixed list and free typing.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'kindprozess.dart';
 
-/// Führt [programm] mit [argumente] aus und gibt seine Ausgabe zurück; null,
-/// wenn es nicht lief oder mit einem Fehler endete.
-typedef AusgabeLesen = Future<String?> Function(
-  String programm,
-  List<String> argumente,
+/// Runs [program] with [arguments] and returns its output; null if it did not
+/// run, ended with an error or took too long.
+typedef ReadOutput = Future<String?> Function(
+  String program,
+  List<String> arguments,
 );
 
-Future<String?> _ausgabeLesen(String programm, List<String> argumente) async {
+/// How long a program may take before it is stopped.
+const Duration _programTimeout = Duration(seconds: 10);
+
+Future<String?> _readOutput(String program, List<String> arguments) async {
+  Process? process;
   try {
-    final r = await prozessAusfuehren(
-      programm,
-      argumente,
-    ).timeout(const Duration(seconds: 20));
-    return r.exitCode == 0 ? '${r.stdout}' : null;
+    process = await prozessStarten(program, arguments);
+    final out = process.stdout.transform(utf8.decoder).join();
+    // Drain stderr, or a program with much of it would block.
+    unawaited(process.stderr.drain<void>());
+    final code = await process.exitCode.timeout(_programTimeout);
+    return code == 0 ? await out : null;
   } on Object {
+    process?.kill();
     return null;
   }
 }
 
-/// Die Familien der Schriften dieses Rechners, sortiert und ohne Doppelte.
-/// Im Test mit eigener [lesen] und [betriebssystem] gebaut.
-Future<List<String>> installierteSchriften({
-  AusgabeLesen lesen = _ausgabeLesen,
-  String? betriebssystem,
+/// The PowerShell command for Windows: both font keys, UTF-8 output, and an
+/// exit code 0 even if one of the keys does not exist.
+const String _windowsCommand =
+    r"[Console]::OutputEncoding=[Text.Encoding]::UTF8; "
+    r"reg query 'HKCU\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts'; "
+    r"reg query 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts'; "
+    r"exit 0";
+
+/// The families of the fonts of this computer, sorted and without duplicates.
+/// In the test built with its own [read] and [operatingSystem].
+Future<List<String>> installedFonts({
+  ReadOutput read = _readOutput,
+  String? operatingSystem,
 }) async {
-  final os = betriebssystem ?? Platform.operatingSystem;
+  final os = operatingSystem ?? Platform.operatingSystem;
   try {
-    final Iterable<String> familien;
+    final Iterable<String> families;
     switch (os) {
       case 'windows':
-        const schluessel =
-            r'SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts';
-        final ausgaben = [
-          await lesen('reg', ['query', 'HKLM\\$schluessel']),
-          await lesen('reg', ['query', 'HKCU\\$schluessel']),
-        ];
-        familien = ausgaben.expand(
-          (a) => a == null ? const <String>[] : familienAusRegistry(a),
-        );
+        final output = await read('powershell', [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          _windowsCommand,
+        ]);
+        families = output == null ? const [] : familiesFromRegistry(output);
       case 'macos':
-        final a = await lesen('system_profiler', ['SPFontsDataType', '-json']);
-        familien = a == null ? const [] : familienAusSystemProfiler(a);
+        final output = await read('system_profiler', ['SPFontsDataType', '-json']);
+        families = output == null ? const [] : familiesFromSystemProfiler(output);
       case 'linux':
-        final a = await lesen('fc-list', [':', 'family']);
-        familien = a == null ? const [] : familienAusFcList(a);
+        final output = await read('fc-list', [':', 'family']);
+        families = output == null ? const [] : familiesFromFcList(output);
       default:
-        familien = const [];
+        families = const [];
     }
-    return _sortiert(familien);
+    return _sorted(families);
   } on Object {
     return const [];
   }
 }
 
-List<String> _sortiert(Iterable<String> familien) {
-  final nach = <String, String>{};
-  for (final f in familien) {
+List<String> _sorted(Iterable<String> families) {
+  final byName = <String, String>{};
+  for (final f in families) {
     final name = f.trim();
     if (name.isEmpty) continue;
-    nach.putIfAbsent(name.toLowerCase(), () => name);
+    byName.putIfAbsent(name.toLowerCase(), () => name);
   }
-  return nach.values.toList()
+  return byName.values.toList()
     ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
 }
 
-/// Wörter am Ende eines Schriftnamens, die Schnitt oder Stärke nennen und
-/// nicht zur Familie gehören.
-final RegExp _schnitt = RegExp(
-  r'(?:\s+|-)(?:Bold|Italic|BoldItalic|Oblique|Regular|Light|Thin|Medium|Black|Heavy|Semibold|Semilight|Demi|Condensed|'
-  r'Extrabold|Extralight|Ultralight|Book|Roman|Narrow|Semicondensed|Fett|Kursiv|Halbfett|Standard|Normal)\s*$',
+/// Words at the end of a font name that name only a style, never part of a
+/// family: bold and italic (also German) and a plain "Regular". Deliberately
+/// not weights and widths such as Black, Narrow, Medium, Light, Condensed or
+/// Book: on Windows those are families of their own ("Arial Black", "Segoe UI
+/// Light", "Franklin Gothic Medium"), and cutting them would give a name that
+/// does not exist. A style too many in the list is harmless; a wrong name is
+/// not.
+final RegExp _style = RegExp(
+  r'(?:\s+|-)(?:Bold\s*Italic|Bold|Italic|Oblique|Regular|Fett|Kursiv|Halbfett)\s*$',
   caseSensitive: false,
 );
 
-/// Die Familie aus einem Wertnamen der Windows-Registry: ohne Klammerzusatz
-/// („(TrueType)“, „(OpenType)“) und ohne Schnittwörter am Ende.
-String familieAusWertname(String wert) {
-  var name = wert.replaceAll(RegExp(r'\s*\([^)]*\)\s*$'), '').trim();
-  var vorher = '';
-  while (vorher != name) {
-    vorher = name;
-    name = name.replaceFirst(_schnitt, '');
+/// The family from a value name of the Windows registry: without the note in
+/// brackets ("(TrueType)", "(OpenType)") and without style words at the end.
+String familyFromValueName(String value) {
+  var name = value.replaceAll(RegExp(r'\s*\([^)]*\)\s*$'), '').trim();
+  var before = '';
+  while (before != name) {
+    before = name;
+    name = name.replaceFirst(_style, '');
   }
   return name.trim();
 }
 
-/// Die Familien aus der Ausgabe von `reg query …\Fonts`. Eine Zeile sieht aus
-/// wie `    Arial Bold (TrueType)    REG_SZ    arialbd.ttf`; ein Wert kann
-/// mehrere Schriften einer Sammlung nennen („Cambria & Cambria Math“).
-List<String> familienAusRegistry(String ausgabe) {
-  final familien = <String>[];
-  for (final zeile in const LineSplitter().convert(ausgabe)) {
-    final m = RegExp(r'^\s+(.+?)\s+REG_\w+\s').firstMatch('$zeile ');
+/// The families from the output of `reg query …\Fonts`. A line looks like
+/// `    Arial Bold (TrueType)    REG_SZ    arialbd.ttf`; one value can name
+/// several fonts of a collection ("Cambria & Cambria Math").
+List<String> familiesFromRegistry(String output) {
+  final families = <String>[];
+  for (final line in const LineSplitter().convert(output)) {
+    final m = RegExp(r'^\s+(.+?)\s+REG_\w+\s').firstMatch('$line ');
     if (m == null) continue;
-    for (final teil in m.group(1)!.split(' & ')) {
-      final familie = familieAusWertname(teil);
-      if (familie.isNotEmpty) familien.add(familie);
+    for (final part in m.group(1)!.split(' & ')) {
+      final family = familyFromValueName(part);
+      if (family.isNotEmpty) families.add(family);
     }
   }
-  return _sortiert(familien);
+  return _sorted(families);
 }
 
-/// Die Familien aus `system_profiler SPFontsDataType -json`; kein JSON oder
-/// ein anderer Aufbau gibt eine leere Liste.
-List<String> familienAusSystemProfiler(String ausgabe) {
+/// The families from `system_profiler SPFontsDataType -json`; no JSON or
+/// another structure gives an empty list.
+List<String> familiesFromSystemProfiler(String output) {
   try {
-    final wurzel = jsonDecode(ausgabe);
-    final dateien = wurzel is Map ? wurzel['SPFontsDataType'] : null;
-    if (dateien is! List) return const [];
-    final familien = <String>[];
-    for (final datei in dateien) {
-      final schriften = datei is Map ? datei['typefaces'] : null;
-      if (schriften is! List) continue;
-      for (final s in schriften) {
-        final familie = s is Map ? s['family'] : null;
-        if (familie is String) familien.add(familie);
+    final root = jsonDecode(output);
+    final files = root is Map ? root['SPFontsDataType'] : null;
+    if (files is! List) return const [];
+    final families = <String>[];
+    for (final file in files) {
+      final typefaces = file is Map ? file['typefaces'] : null;
+      if (typefaces is! List) continue;
+      for (final typeface in typefaces) {
+        final family = typeface is Map ? typeface['family'] : null;
+        if (family is String) families.add(family);
       }
     }
-    return _sortiert(familien);
+    return _sorted(families);
   } on FormatException {
     return const [];
   }
 }
 
-/// Die Familien aus `fc-list : family`: eine Zeile je Schrift, mehrere Namen
-/// (Sprachen) mit Komma getrennt; Schriftschnitte stehen nicht darin.
-List<String> familienAusFcList(String ausgabe) {
-  final familien = <String>[];
-  for (final zeile in const LineSplitter().convert(ausgabe)) {
-    for (final teil in zeile.split(',')) {
-      familien.add(teil.replaceAll(r'\-', '-'));
+/// The families from `fc-list : family`: one line per font, several names
+/// (languages) separated by commas; styles are not in it.
+List<String> familiesFromFcList(String output) {
+  final families = <String>[];
+  for (final line in const LineSplitter().convert(output)) {
+    for (final part in line.split(',')) {
+      families.add(part.replaceAll(r'\-', '-'));
     }
   }
-  return _sortiert(familien);
+  return _sorted(families);
 }

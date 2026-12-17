@@ -71,8 +71,8 @@ void main() {
               beschaeftigt: beschaeftigt,
               lastCategory: zuletzt,
               initialCategory: anfang,
-              vorlagenLaden: vorlagen ?? (a) async => File(a).readAsStringSync(),
-              schriftenLaden: () async => const [],
+              loadPrintTemplate: vorlagen ?? (a) async => File(a).readAsStringSync(),
+              loadPrintFonts: () async => const [],
             ),
           ),
           child: const Text('öffnen'),
@@ -299,7 +299,7 @@ void main() {
     });
   });
 
-  group('Druckaufbereitung', () {
+  group('print preparation', () {
     testWidgets('the category is always there, after „Updates“ and before „Moodle-Instanzen“', (tester) async {
       await groesse(tester, 1200);
       await oeffnen(tester, weitereInstanz: true);
@@ -324,25 +324,25 @@ void main() {
       await groesse(tester, 1200);
       await oeffnen(tester, anfang: SettingsCategory.printPreparation);
       expect(find.text('Für die Moodle-Administration'), findsOneWidget);
-      expect(find.byKey(const Key('druck-erneut-pruefen')), findsNothing);
+      expect(find.byKey(const Key('print-recheck')), findsNothing);
       expect(find.textContaining('Erst nach der Anmeldung bekannt'), findsOneWidget);
     });
 
     testWidgets('what was typed survives a change of category', (tester) async {
       await groesse(tester, 1200);
       await oeffnen(tester, anfang: SettingsCategory.printPreparation);
-      await tester.enterText(find.byKey(const Key('druck-schulname')), 'Muster-Schule');
-      await tester.enterText(find.byKey(const Key('druck-schrift-text')), 'Calibri');
+      await tester.enterText(find.byKey(const Key('print-school-name')), 'Muster-Schule');
+      await tester.enterText(find.byKey(const Key('print-font-body')), 'Calibri');
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('kategorie-about')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('druck-schulname')), findsNothing);
+      expect(find.byKey(const Key('print-school-name')), findsNothing);
       await tester.tap(find.byKey(const Key('kategorie-printPreparation')));
       await tester.pumpAndSettle();
-      expect(tester.widget<TextField>(find.byKey(const Key('druck-schulname'))).controller!.text, 'Muster-Schule');
-      expect(tester.widget<TextField>(find.byKey(const Key('druck-schrift-text'))).controller!.text, 'Calibri');
+      expect(tester.widget<TextField>(find.byKey(const Key('print-school-name'))).controller!.text, 'Muster-Schule');
+      expect(tester.widget<TextField>(find.byKey(const Key('print-font-body'))).controller!.text, 'Calibri');
       expect(
-        tester.widget<TextField>(find.byKey(const Key('druck-schrift-text-kette'))).controller!.text,
+        tester.widget<TextField>(find.byKey(const Key('print-font-body-chain'))).controller!.text,
         '"Calibri", "Carlito", sans-serif',
       );
     });
@@ -357,25 +357,25 @@ void main() {
       // Real sockets: outside the fake clock of the widget test.
       final moodle = (await tester.runAsync(() async {
         await doppel.starten();
-        doppel.anmeldeseiteZusatz =
+        doppel.loginPageExtra =
             '<link rel="stylesheet" href="${doppel.basis}$css"><script>var x = document.getElementById("ab-print-root");</script>';
         doppel.seiten[css] = (_) => ':root{--ab-logo:url("https://moodle.schule.example/logo.png")}';
         final m = await MoodleZugang.fuerTest(Protokoll(), doppel.basis,
             benutzer: MoodleDoppel.benutzer, passwort: MoodleDoppel.passwort);
-        await m.druckaufbereitungPruefen();
+        await m.checkPrintPreparation();
         return m;
       }))!;
       addTearDown(() async {
         moodle.abmelden(stillschweigend: true);
         await doppel.stoppen();
       });
-      expect(moodle.druckaufbereitungStand.value!.status, PrintPreparationStatus.outdated);
+      expect(moodle.printPreparationState.value!.status, PrintPreparationStatus.outdated);
 
       await oeffnen(tester, moodle: moodle, anfang: SettingsCategory.printPreparation);
       final kachel = find.byKey(const Key('kategorie-printPreparation'));
       expect(find.descendant(of: kachel, matching: find.text('Veraltet (Version 0)')), findsOneWidget);
       expect(find.descendant(of: kachel, matching: find.byType(Badge)), findsOneWidget);
-      expect(find.byKey(const Key('druck-erneut-pruefen')), findsOneWidget);
+      expect(find.byKey(const Key('print-recheck')), findsOneWidget);
     });
   });
 }

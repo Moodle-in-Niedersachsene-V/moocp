@@ -149,9 +149,9 @@ class EinstellungenDialog extends StatefulWidget {
     this.beschaeftigt,
     this.lastCategory,
     this.initialCategory,
-    this.zwischenablage = const Zwischenablage(mitHtml: false),
-    this.vorlagenLaden = _vorlageAusBundle,
-    this.schriftenLaden = installierteSchriften,
+    this.printClipboard = const Zwischenablage(mitHtml: false),
+    this.loadPrintTemplate = _templateFromBundle,
+    this.loadPrintFonts = installedFonts,
     super.key,
   });
 
@@ -228,15 +228,15 @@ class EinstellungenDialog extends StatefulWidget {
   /// For „Druckaufbereitung“: the clipboard the snippets go to (text only),
   /// the reader of the template assets and the question for the fonts of
   /// this computer. Replaceable in tests.
-  final Zwischenablage zwischenablage;
-  final Future<String> Function(String asset) vorlagenLaden;
-  final Future<List<String>> Function() schriftenLaden;
+  final Zwischenablage printClipboard;
+  final Future<String> Function(String asset) loadPrintTemplate;
+  final Future<List<String>> Function() loadPrintFonts;
 
   @override
   State<EinstellungenDialog> createState() => _EinstellungenDialogState();
 }
 
-Future<String> _vorlageAusBundle(String asset) => rootBundle.loadString(asset);
+Future<String> _templateFromBundle(String asset) => rootBundle.loadString(asset);
 
 /// One entry of the list: what the left side shows, and the right side.
 class _Kategorie {
@@ -276,11 +276,11 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
 
   /// What the teacher entered under „Druckaufbereitung“; kept here so it
   /// survives a change of category (nothing of it is saved).
-  final _druckEingabe = PrintPreparationInput();
-  static final _keinDruckStand = ValueNotifier<PrintPreparationState?>(null);
+  final _printInput = PrintPreparationInput();
+  static final _noPrintState = ValueNotifier<PrintPreparationState?>(null);
 
-  ValueListenable<PrintPreparationState?> get _druckStand =>
-      widget.moodle?.druckaufbereitungStand ?? _keinDruckStand;
+  ValueListenable<PrintPreparationState?> get _printState =>
+      widget.moodle?.printPreparationState ?? _noPrintState;
 
   bool get _gesperrt => _sucht || _richtetEin;
 
@@ -289,18 +289,22 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
     super.initState();
     widget.laufendePlugins?.aenderungen.addListener(_pluginsGeaendert);
     // The summary and badge of „Druckaufbereitung“ follow the check.
-    _druckStand.addListener(_pluginsGeaendert);
+    _printState.addListener(_printStateChanged);
   }
 
   @override
   void dispose() {
     widget.laufendePlugins?.aenderungen.removeListener(_pluginsGeaendert);
-    _druckStand.removeListener(_pluginsGeaendert);
-    _druckEingabe.dispose();
+    _printState.removeListener(_printStateChanged);
+    _printInput.dispose();
     super.dispose();
   }
 
   void _pluginsGeaendert() {
+    if (mounted) setState(() {});
+  }
+
+  void _printStateChanged() {
     if (mounted) setState(() {});
   }
 
@@ -478,9 +482,9 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
       ),
       _Kategorie(
         SettingsCategory.printPreparation,
-        zusammenfassung: _druckZusammenfassung(_druckStand.value),
-        offen: _druckStand.value?.needsAttention == true ? 1 : 0,
-        inhalt: _druck,
+        zusammenfassung: _printSummary(_printState.value),
+        offen: _printState.value?.needsAttention == true ? 1 : 0,
+        inhalt: _printCategory,
       ),
       if (widget.weitereInstanzMoeglich || widget.profilLoeschenMoeglich)
         _Kategorie(
@@ -492,30 +496,30 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
     ];
   }
 
-  static String _druckZusammenfassung(PrintPreparationState? stand) {
-    if (stand == null) return 'Erst nach der Anmeldung';
-    return switch (stand.status) {
-      PrintPreparationStatus.current => 'Version ${stand.shownVersion} eingerichtet',
-      PrintPreparationStatus.outdated => 'Veraltet (Version ${stand.shownVersion})',
+  static String _printSummary(PrintPreparationState? state) {
+    if (state == null) return 'Erst nach der Anmeldung';
+    return switch (state.status) {
+      PrintPreparationStatus.current => 'Version ${state.shownVersion} eingerichtet',
+      PrintPreparationStatus.outdated => 'Veraltet (Version ${state.shownVersion})',
       PrintPreparationStatus.incomplete => 'Unvollständig',
       PrintPreparationStatus.newer => 'Neuer als moocp',
       PrintPreparationStatus.notSetUp => 'Nicht eingerichtet',
     };
   }
 
-  Widget _druck(BuildContext context) {
+  Widget _printCategory(BuildContext context) {
     final moodle = widget.moodle;
     return PrintPreparationSection(
-      eingabe: _druckEingabe,
-      stand: _druckStand,
-      prueft: moodle?.druckaufbereitungPrueft ?? _nieBeschaeftigt,
-      vorlagenLaden: widget.vorlagenLaden,
-      schriftenLaden: widget.schriftenLaden,
-      zwischenablage: widget.zwischenablage,
-      erneutPruefen: moodle == null ? null : () => moodle.druckaufbereitungPruefen(anmeldeseiteNeuLesen: true),
+      input: _printInput,
+      state: _printState,
+      checking: moodle?.printPreparationChecking ?? _nieBeschaeftigt,
+      loadTemplate: widget.loadPrintTemplate,
+      loadFonts: widget.loadPrintFonts,
+      clipboard: widget.printClipboard,
+      recheck: moodle == null ? null : () => moodle.checkPrintPreparation(rereadLoginPage: true),
       themeStylesheet: moodle?.themeStylesheet,
-      instanz: moodle?.instanz,
-      nachUpdatesSuchen: widget.updateMoeglich && !_gesperrt ? _suchen : null,
+      instance: moodle?.instanz,
+      searchUpdates: widget.updateMoeglich && !_gesperrt ? _suchen : null,
     );
   }
 

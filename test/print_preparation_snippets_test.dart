@@ -33,13 +33,17 @@ PrintPreparationValues _values({
   String name = 'Muster-Schule',
   bool section = true,
   bool ask = true,
-  Logo logo = const LogoFile('image/png', [1, 2, 3]),
 }) => PrintPreparationValues(
   schoolName: name,
   courseWithSection: section,
   askOrientation: ask,
-  logo: logo,
 );
+
+LogoFile _logoFile([List<int> bytes = const [1, 2, 3]]) =>
+    LogoFile('image/png', bytes);
+
+LogoAccepted _accepted(LogoCheck c) => c as LogoAccepted;
+UrlAccepted _urlAccepted(UrlCheck c) => c as UrlAccepted;
 
 bool _ascii(String s) => s.codeUnits.every((c) => c < 128);
 
@@ -144,7 +148,7 @@ void main() {
 
   group('CSS snippet', () {
     test('puts a file logo as data URI between the marks', () {
-      final s = cssSnippet(_css, const LogoFile('image/png', [1, 2, 3]));
+      final s = cssSnippet(_css, _logoFile());
       expect(
         s,
         startsWith(
@@ -168,7 +172,7 @@ void main() {
         s,
         contains('--ab-logo: url("https://bilder.schule.example/logo.png");'),
       );
-      expect(escapeCssString('a"b\\c\nd\u00E4'), r'a\"b\\c\00000ad\0000e4');
+      expect(escapeCssString('a"b\\c\nd\u00E4'), r'a\"b\\c\00000a d\0000e4 ');
       expect(_ascii(s), isTrue);
     });
 
@@ -180,7 +184,7 @@ void main() {
     });
 
     test('font chains are put in, validated and ASCII', () {
-      const logo = LogoFile('image/png', [1]);
+      final logo = LogoFile('image/png', [1]);
       final s = cssSnippet(
         _css,
         logo,
@@ -193,7 +197,7 @@ void main() {
           '--ab-font-body: "Arial", "Liberation Sans", "Arimo", sans-serif;',
         ),
       );
-      expect(s, contains(r'--ab-font-head: "Gr\0000f6\0000dfe", sans-serif;'));
+      expect(s, contains(r'--ab-font-head: "Gr\0000f6 \0000df e", sans-serif;'));
       expect(s, contains('--ab-font-meta: var(--ab-font-body);'));
       expect(_ascii(s), isTrue);
       expect(s, isNot(contains('__FONT')));
@@ -204,7 +208,7 @@ void main() {
     });
 
     test('a font chain that could break the declaration is refused', () {
-      const logo = LogoFile('image/png', [1]);
+      final logo = LogoFile('image/png', [1]);
       for (final bad in [
         'Arial; } body{display:none',
         '"A", url(x)',
@@ -225,7 +229,7 @@ void main() {
     });
 
     test('a template lacking a font line is an error', () {
-      const logo = LogoFile('image/png', [1]);
+      final logo = LogoFile('image/png', [1]);
       expect(
         () => cssSnippet(_css.replaceAll('__FONT_HEAD__', 'serif'), logo),
         throwsStateError,
@@ -236,17 +240,43 @@ void main() {
       expect(
         () => cssSnippet(
           _css.replaceAll('__LOGO__', 'x'),
-          const LogoFile('image/png', [1]),
+          _logoFile([1]),
         ),
         throwsStateError,
       );
       expect(
         () => cssSnippet(
           _css.replaceAll('--ab-version', '--ab-v'),
-          const LogoFile('image/png', [1]),
+          _logoFile([1]),
         ),
         throwsStateError,
       );
+    });
+  });
+
+  group('display of a large logo', () {
+    test('a data URI is shortened with its size, the snippet itself is whole', () {
+      final logo = _logoFile(List.filled(80 * 1024, 7));
+      final snippet = cssSnippet(_css, logo);
+      expect(snippet, contains(logo.cssValue));
+      final shown = shortenDataUris(snippet);
+      expect(shown.length, lessThan(1000));
+      expect(shown, contains('data:image/png;base64,'));
+      expect(shown, contains('(80 KB)'));
+      expect(shown, isNot(contains(logo.cssValue)));
+      expect(shown, contains('--ab-version: 3;'));
+    });
+
+    test('a short data URI and an address stay as they are', () {
+      final small = cssSnippet(_css, _logoFile());
+      expect(shortenDataUris(small), small);
+      final url = cssSnippet(_css, LogoUrl(Uri.parse('https://bilder.schule.example/l.png')));
+      expect(shortenDataUris(url), url);
+    });
+
+    test('the data URI of a logo is made once', () {
+      final logo = _logoFile(List.filled(1000, 1));
+      expect(identical(logo.cssValue, logo.cssValue), isTrue);
     });
   });
 
@@ -269,6 +299,17 @@ void main() {
       );
       expect(
         cssPlacementHint(null),
+        contains('des Themes, das diese Moodle-Instanz verwendet'),
+      );
+    });
+
+    test('the theme is found with a revision query too', () {
+      expect(
+        cssPlacementHint('/theme/styles.php/boost/1700000000_1/all?x=1'),
+        contains('Boost'),
+      );
+      expect(
+        cssPlacementHint('/theme/styles_debug.php/boost/1/all'),
         contains('des Themes, das diese Moodle-Instanz verwendet'),
       );
     });
@@ -302,18 +343,16 @@ void main() {
     ];
 
     test('PNG is recognised by its first bytes, height read from IHDR', () {
-      final c = checkLogoFile(png(300));
-      expect(c.accepted, isTrue);
-      expect(c.logo!.mime, 'image/png');
+      final c = _accepted(checkLogoFile(png(300)));
+      expect(c.logo.mime, 'image/png');
       expect(c.heightPx, 300);
       expect(c.warnings, isEmpty);
-      expect(c.dataUri, startsWith('data:image/png;base64,'));
+      expect(c.logo.cssValue, startsWith('data:image/png;base64,'));
       expect(c.previewable, isTrue);
     });
 
     test('a small raster image gets the height hint', () {
-      final c = checkLogoFile(png(120));
-      expect(c.accepted, isTrue);
+      final c = _accepted(checkLogoFile(png(120)));
       expect(c.warnings.single, contains('120 Pixel hoch'));
     });
 
@@ -341,8 +380,8 @@ void main() {
         0,
         0,
       ];
-      final c = checkLogoFile(jpeg);
-      expect(c.logo!.mime, 'image/jpeg');
+      final c = _accepted(checkLogoFile(jpeg));
+      expect(c.logo.mime, 'image/jpeg');
       expect(c.heightPx, 90);
       expect(c.warnings, hasLength(1));
     });
@@ -350,32 +389,33 @@ void main() {
     test(
       'SVG is recognised by its text and has no height hint, no preview',
       () {
-        final c = checkLogoFile(
-          utf8.encode(
-            '<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg"/>',
+        final c = _accepted(
+          checkLogoFile(
+            utf8.encode(
+              '<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg"/>',
+            ),
           ),
         );
-        expect(c.logo!.mime, 'image/svg+xml');
+        expect(c.logo.mime, 'image/svg+xml');
         expect(c.warnings, isEmpty);
         expect(c.previewable, isFalse);
       },
     );
 
     test('warns from 50 KB and refuses above 1 MB', () {
-      final big = checkLogoFile(png(300, extra: 60 * 1024));
-      expect(big.accepted, isTrue);
+      final big = _accepted(checkLogoFile(png(300, extra: 60 * 1024)));
       expect(big.warnings.single, contains('KB'));
       final tooBig = checkLogoFile(png(300, extra: 1024 * 1024));
-      expect(tooBig.accepted, isFalse);
-      expect(tooBig.error, contains('zu groß'));
+      expect((tooBig as LogoRejected).error, contains('zu groß'));
+      expect(logoTooLarge(2 * 1024 * 1024).error, contains('zu groß'));
     });
 
     test('refuses other files and empty ones', () {
       expect(
-        checkLogoFile(utf8.encode('GIF89a....')).error,
+        (checkLogoFile(utf8.encode('GIF89a....')) as LogoRejected).error,
         contains('kein PNG'),
       );
-      expect(checkLogoFile(const []).error, contains('leer'));
+      expect((checkLogoFile(const []) as LogoRejected).error, contains('leer'));
     });
   });
 
@@ -385,8 +425,9 @@ void main() {
     );
 
     test('an https address on another server is external and warns about the IP address', () {
-      final c = checkLogoUrl('https://bilder.schule.example/logo.png', instanz);
-      expect(c.accepted, isTrue);
+      final c = _urlAccepted(
+        checkLogoUrl('https://bilder.schule.example/logo.png', instanz),
+      );
       expect(c.external, isTrue);
       expect(
         c.privacyWarning,
@@ -396,18 +437,21 @@ void main() {
     });
 
     test('an address on the instance is not external and has no warning', () {
-      final c = checkLogoUrl(
-        'https://moodle.schule.example/moodle/pluginfile.php/1/logo.png',
-        instanz,
+      final c = _urlAccepted(
+        checkLogoUrl(
+          'https://moodle.schule.example/moodle/pluginfile.php/1/logo.png',
+          instanz,
+        ),
       );
-      expect(c.accepted, isTrue);
       expect(c.external, isFalse);
       expect(c.privacyWarning, isNull);
     });
 
     test('without a login every address counts as external', () {
       expect(
-        checkLogoUrl('https://moodle.schule.example/logo.png', null).external,
+        _urlAccepted(
+          checkLogoUrl('https://moodle.schule.example/logo.png', null),
+        ).external,
         isTrue,
       );
     });
@@ -426,15 +470,15 @@ void main() {
           r'https://x.example/a\b.png',
           '',
         ]) {
-          expect(checkLogoUrl(bad, instanz).accepted, isFalse, reason: bad);
+          expect(checkLogoUrl(bad, instanz), isA<UrlRejected>(), reason: bad);
         }
       },
     );
 
     test('an at sign in the path is allowed', () {
       expect(
-        checkLogoUrl('https://x.example/a@b.png', instanz).accepted,
-        isTrue,
+        checkLogoUrl('https://x.example/a@b.png', instanz),
+        isA<UrlAccepted>(),
       );
     });
   });

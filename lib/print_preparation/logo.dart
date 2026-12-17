@@ -18,44 +18,45 @@ const int logoMaxBytes = 1024 * 1024;
 /// about 1.7 cm high, which needs about 200 pixels at 300 dpi.
 const int logoMinHeightPx = 200;
 
-/// The verdict on a logo file: [logo] is set when the file is usable, [error]
-/// when it is refused; [warnings] are hints on a usable file.
-class LogoCheck {
-  const LogoCheck({
-    this.logo,
-    this.error,
-    this.warnings = const [],
-    this.heightPx,
-  });
-  final LogoFile? logo;
-  final String? error;
+/// The verdict on a logo file.
+sealed class LogoCheck {
+  const LogoCheck();
+}
+
+/// The file is usable; [warnings] are hints on it.
+class LogoAccepted extends LogoCheck {
+  const LogoAccepted(this.logo, {this.warnings = const [], this.heightPx});
+
+  final LogoFile logo;
   final List<String> warnings;
 
   /// Height of a raster image; null for SVG or when it could not be read.
   final int? heightPx;
 
-  bool get accepted => logo != null;
-
-  /// The CSS value of the file, `data:<mime>;base64,…`.
-  String? get dataUri => logo?.cssValue;
-
   /// PNG and JPEG can be shown as a preview; SVG is not shown.
-  bool get previewable => logo != null && logo!.mime != 'image/svg+xml';
+  bool get previewable => logo.mime != 'image/svg+xml';
+}
+
+/// The file is refused; [error] says why, in words for the teacher.
+class LogoRejected extends LogoCheck {
+  const LogoRejected(this.error);
+  final String error;
 }
 
 String _kb(int bytes) => '${(bytes / 1024).round()} KB';
 
+/// The refusal for a file of [bytes] above [logoMaxBytes], also used before
+/// the file is read at all.
+LogoRejected logoTooLarge(int bytes) => LogoRejected(
+  'Die Datei ist mit ${_kb(bytes)} zu groß (höchstens ${_kb(logoMaxBytes)}). '
+  'Bitte ein kleineres Logo wählen.',
+);
+
 /// Recognises the type by the first bytes (not by the file name) and checks
 /// size and resolution.
 LogoCheck checkLogoFile(List<int> bytes) {
-  if (bytes.isEmpty) return const LogoCheck(error: 'Die Datei ist leer.');
-  if (bytes.length > logoMaxBytes) {
-    return LogoCheck(
-      error:
-          'Die Datei ist mit ${_kb(bytes.length)} zu groß (höchstens ${_kb(logoMaxBytes)}). '
-          'Bitte ein kleineres Logo wählen.',
-    );
-  }
+  if (bytes.isEmpty) return const LogoRejected('Die Datei ist leer.');
+  if (bytes.length > logoMaxBytes) return logoTooLarge(bytes.length);
   final String mime;
   int? height;
   if (_isPng(bytes)) {
@@ -67,7 +68,7 @@ LogoCheck checkLogoFile(List<int> bytes) {
   } else if (_isSvg(bytes)) {
     mime = 'image/svg+xml';
   } else {
-    return const LogoCheck(error: 'Die Datei ist kein PNG, JPEG oder SVG.');
+    return const LogoRejected('Die Datei ist kein PNG, JPEG oder SVG.');
   }
   final warnings = <String>[];
   if (bytes.length >= logoWarnBytes) {
@@ -82,8 +83,8 @@ LogoCheck checkLogoFile(List<int> bytes) {
       'scharfen Druck braucht es etwa $logoMinHeightPx Pixel Höhe.',
     );
   }
-  return LogoCheck(
-    logo: LogoFile(mime, List.unmodifiable(bytes)),
+  return LogoAccepted(
+    LogoFile(mime, List.unmodifiable(bytes)),
     warnings: warnings,
     heightPx: height,
   );
@@ -146,16 +147,16 @@ int? _jpegHeight(List<int> b) {
   return null;
 }
 
-/// The verdict on a logo address: [logo] is set when it is usable.
-class UrlCheck {
-  const UrlCheck({
-    this.logo,
-    this.error,
-    this.external = false,
-    this.privacyWarning,
-  });
-  final LogoUrl? logo;
-  final String? error;
+/// The verdict on a logo address.
+sealed class UrlCheck {
+  const UrlCheck();
+}
+
+/// The address is usable.
+class UrlAccepted extends UrlCheck {
+  const UrlAccepted(this.logo, {required this.external, this.privacyWarning});
+
+  final LogoUrl logo;
 
   /// The address is not on the Moodle instance: every browser loads the logo
   /// from another server when printing.
@@ -163,49 +164,51 @@ class UrlCheck {
 
   /// The warning for the teacher when [external]; null otherwise.
   final String? privacyWarning;
+}
 
-  bool get accepted => logo != null;
+/// The address is refused; [error] says why.
+class UrlRejected extends UrlCheck {
+  const UrlRejected(this.error);
+  final String error;
 }
 
 /// Checks the logo address [text]: https only, a host, no user info, no
 /// white space, no `"` or `\`. [instanz] (null while not logged in) tells
 /// whether the address lies on the Moodle instance itself.
-UrlCheck checkLogoUrl(String text, Instanzadresse? instanz) {
+UrlCheck checkLogoUrl(String text, Instanzadresse? instance) {
   final value = text.trim();
   if (value.isEmpty) {
-    return const UrlCheck(error: 'Bitte eine Adresse eintragen.');
+    return const UrlRejected('Bitte eine Adresse eintragen.');
   }
   if (RegExp(r'\s').hasMatch(value) ||
       value.contains('"') ||
       value.contains(r'\')) {
-    return const UrlCheck(
-      error: 'Die Adresse darf keine Leerzeichen, Anführungszeichen oder Rückstriche enthalten.',
+    return const UrlRejected(
+      'Die Adresse darf keine Leerzeichen, Anführungszeichen oder Rückstriche enthalten.',
     );
   }
   if (!RegExp(r'^https://', caseSensitive: false).hasMatch(value)) {
-    return const UrlCheck(error: 'Die Adresse muss mit https:// beginnen.');
+    return const UrlRejected('Die Adresse muss mit https:// beginnen.');
   }
   final Uri uri;
   try {
     uri = Uri.parse(value);
   } on FormatException {
-    return const UrlCheck(error: 'Die Adresse ist ungültig.');
+    return const UrlRejected('Die Adresse ist ungültig.');
   }
   if (uri.host.isEmpty) {
-    return const UrlCheck(error: 'In der Adresse fehlt der Rechnername.');
+    return const UrlRejected('In der Adresse fehlt der Rechnername.');
   }
   final authority = RegExp(
     r'^https://([^/?#]*)',
     caseSensitive: false,
   ).firstMatch(value)!.group(1)!;
   if (uri.userInfo.isNotEmpty || authority.contains('@')) {
-    return const UrlCheck(
-      error: 'Die Adresse darf keine Benutzerkennung enthalten.',
-    );
+    return const UrlRejected('Die Adresse darf keine Benutzerkennung enthalten.');
   }
-  final external = instanz?.relativImInhalt(value) == null;
-  return UrlCheck(
-    logo: LogoUrl(uri),
+  final external = instance?.relativImInhalt(value) == null;
+  return UrlAccepted(
+    LogoUrl(uri),
     external: external,
     privacyWarning: external
         ? 'Beim Drucken lädt jeder Browser das Logo von ${uri.host}. Dabei erfährt dieser Server die '

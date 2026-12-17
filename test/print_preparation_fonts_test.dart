@@ -72,7 +72,7 @@ void main() {
   group('validation: allowed', () {
     for (final chain in [
       themeFontChain,
-      futuraChain,
+      futuraBodyChain,
       '"Arial", sans-serif',
       "'Open Sans', 'Segoe UI', sans-serif",
       '"Arial",sans-serif',
@@ -128,9 +128,12 @@ void main() {
         ),
         isTrue,
       );
-      expect(isThemeFontChain(futuraChain), isFalse);
-      expect(isFuturaChain(futuraChain), isTrue);
-      expect(isFuturaChain(futuraChain.replaceAll('"', "'")), isTrue);
+      expect(isThemeFontChain(futuraBodyChain), isFalse);
+      expect(isFuturaChain(futuraBodyChain), isTrue);
+      expect(isFuturaChain(futuraBodyChain.replaceAll('"', "'")), isTrue);
+      expect(isFuturaChain(futuraHeadChain), isTrue);
+      expect(futuraHeadChain, startsWith('"Futura Lt BT"'));
+      expect(isThemeFontChain(futuraHeadChain), isFalse);
       expect(isFuturaChain(buildFontChain('Arial')), isFalse);
     });
   });
@@ -139,7 +142,7 @@ void main() {
     test('is the first name of the chain', () {
       expect(firstFamily(buildFontChain('Arial')), 'Arial');
       expect(firstFamily("'Open Sans', sans-serif"), 'Open Sans');
-      expect(firstFamily(futuraChain), 'Futura Bk BT');
+      expect(firstFamily(futuraBodyChain), 'Futura Bk BT');
     });
 
     test('is null for the theme chain and a bare generic family', () {

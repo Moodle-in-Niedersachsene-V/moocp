@@ -30,20 +30,20 @@ const _stufenText = {
       'Freigaben kommen (eine je Aufruf; Mehreres in einem Aufruf bündelt die App).',
 };
 
-/// Die Zeile „Druckaufbereitung“ von `status` (E44). Bei jeder erkannten
-/// Version gilt references/drucken.md im Skill moodle.
-String _druckZeile(bool angemeldet, PrintPreparationState? stand) {
-  if (!angemeldet) return 'unbekannt, erst nach der Anmeldung';
-  if (stand == null) return 'noch nicht geprüft';
-  if (stand.status == PrintPreparationStatus.notSetUp) return 'nicht eingerichtet';
-  final zusatz = switch (stand.status) {
+/// The line "Druckaufbereitung" of `status` (E44). For every recognised
+/// version references/drucken.md in the skill moodle applies.
+String _printPreparationLine(bool loggedIn, PrintPreparationState? state) {
+  if (!loggedIn) return 'unbekannt, erst nach der Anmeldung';
+  if (state == null) return 'noch nicht geprüft';
+  if (state.status == PrintPreparationStatus.notSetUp) return 'nicht eingerichtet';
+  final suffix = switch (state.status) {
     PrintPreparationStatus.outdated => ', veraltet',
     PrintPreparationStatus.incomplete => ', unvollständig',
     PrintPreparationStatus.newer => ', neuer als moocp',
     _ => '',
   };
-  final nichtPruefbar = stand.cssChecked ? '' : ' (Stylesheet nicht prüfbar)';
-  return 'Version ${stand.shownVersion} eingerichtet (moocp kennt Version ${stand.expected})$zusatz$nichtPruefbar '
+  final unchecked = state.cssChecked ? '' : ' (Stylesheet nicht prüfbar)';
+  return 'Version ${state.shownVersion} eingerichtet (moocp kennt Version ${state.expected})$suffix$unchecked '
       '-- für Blätter zum Ausdrucken gilt references/drucken.md im Skill moodle';
 }
 
@@ -75,7 +75,7 @@ void statusLesenRegistrieren(
         // Server (eingebautAufrufen); dann ist das Plugin die Verbindung.
         'Verbunden über: ${Freigaben.aufruferImAufruf ?? clientName(server)}\n'
         // Geprüft nach der Anmeldung (moodle_zugang.dart); vorher unbekannt.
-        'Druckaufbereitung: ${_druckZeile(moodle.anmeldungBesteht, moodle.druckaufbereitungStand.value)}\n'
+        'Druckaufbereitung: ${_printPreparationLine(moodle.anmeldungBesteht, moodle.printPreparationState.value)}\n'
         'Arbeitsordner: $ao\n'
         'Er lebt so lange wie die App: Beim Start und beim Beenden wird er geleert. Fehlt '
         'nach einem Neustart der App ein gelesener Ordner, neu lesen.\n'

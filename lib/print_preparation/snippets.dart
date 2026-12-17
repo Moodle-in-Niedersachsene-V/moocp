@@ -16,6 +16,7 @@
 import 'dart:convert';
 
 import 'fonts.dart';
+import 'format.dart';
 
 /// The logo the print header shows: a file that goes into the CSS as a data
 /// URI, or an https address the browser loads when printing.
@@ -28,14 +29,17 @@ sealed class Logo {
 
 /// A logo file (PNG, JPEG or SVG) embedded in the CSS snippet.
 class LogoFile extends Logo {
-  const LogoFile(this.mime, this.bytes);
+  LogoFile(this.mime, this.bytes);
 
   /// `image/png`, `image/jpeg` or `image/svg+xml`.
   final String mime;
   final List<int> bytes;
 
+  /// The data URI, made once per logo: a file of up to 1 MB gives more than a
+  /// million characters, which the settings ask for on every change of a
+  /// font.
   @override
-  String get cssValue => 'data:$mime;base64,${base64.encode(bytes)}';
+  late final String cssValue = 'data:$mime;base64,${base64.encode(bytes)}';
 }
 
 /// A logo the browser loads from an https address when printing.
@@ -47,15 +51,13 @@ class LogoUrl extends Logo {
   String get cssValue => uri.toString();
 }
 
-/// What the teacher enters in the settings for the HTML snippet.
+/// What the teacher enters in the settings for the HTML snippet. Logo and
+/// fonts belong to the CSS snippet ([cssSnippet]).
 class PrintPreparationValues {
   const PrintPreparationValues({
     required this.schoolName,
     required this.courseWithSection,
     required this.askOrientation,
-    required this.logo,
-    this.bodyFont = themeFontChain,
-    this.headFont = themeFontChain,
   });
 
   /// Stands bottom left on every sheet; at most [maxSchoolName] characters.
@@ -66,12 +68,6 @@ class PrintPreparationValues {
 
   /// Asks portrait or landscape before printing.
   final bool askOrientation;
-  final Logo logo;
-
-  /// The font chains (fonts.dart) for the text and the headings; they go into
-  /// the CSS snippet. Default: the font of the Moodle theme.
-  final String bodyFont;
-  final String headFont;
 }
 
 /// The longest school name that still fits the footer.
@@ -89,16 +85,14 @@ const String _placementEnd =
 /// Where to put the HTML snippet, in words for the administration.
 String htmlPlacementHint() => 'In Moodle: $htmlPlacementPath. $_placementEnd';
 
-final RegExp _stylesheetTheme = RegExp(
-  r'/theme/styles\.php/([a-z][a-z0-9_]*)/',
-);
-
 /// Where to put the CSS snippet, depending on the theme the login page uses
 /// ([stylesheetPath] is the path of its stylesheet, `/theme/styles.php/<theme>/…`).
 String cssPlacementHint(String? stylesheetPath) {
   final theme = stylesheetPath == null
       ? null
-      : _stylesheetTheme.firstMatch(stylesheetPath)?.group(1);
+      : RegExp(
+          themeStylesheetPattern,
+        ).firstMatch(stylesheetPath.split('?').first)?.group(1);
   final String where;
   if (theme == 'boost' || theme == 'classic') {
     final name = theme == 'boost' ? 'Boost' : 'Classic';
@@ -112,9 +106,6 @@ String cssPlacementHint(String? stylesheetPath) {
   }
   return 'In Moodle: $where. $_placementEnd';
 }
-
-final RegExp _versionInJs = RegExp(r'\bvar AB_VERSION\s*=\s*(\d{1,4})\s*;');
-final RegExp _versionInCss = RegExp(r'--ab-version\s*:\s*(\d+)');
 
 /// The template's version, from its own line; a template without exactly one
 /// such line is broken.
@@ -166,23 +157,38 @@ String escapeJsString(String text) {
   return out.toString();
 }
 
-/// A CSS string content: `"`, `\`, line breaks and everything outside
-/// printable ASCII become escapes; a six-digit escape needs no terminator.
-String escapeCssString(String text) {
+/// The one way to write non-ASCII characters into CSS: `\00XXXX` plus a
+/// space. The space is part of the escape and is swallowed when the CSS is
+/// read; without it a following hex digit or space would change the
+/// character or vanish ("B\0000fc Sans" would read as "BüSans").
+String _cssEscape(int rune) => '\\${_hex(rune, 6)} ';
+
+final RegExp _needsCssEscape = RegExp(r'["\\]|[^\x20-\x7E]');
+
+/// CSS text with everything outside printable ASCII escaped. With
+/// [inString] (a quoted string content) `"` and `\` are escaped too and so
+/// are control characters; without it (a font chain, which holds its own
+/// quotes and no backslash) only characters above `~` are.
+String _escapeCss(String text, {required bool inString}) {
+  if (!_needsCssEscape.hasMatch(text)) return text;
   final out = StringBuffer();
   for (final rune in text.runes) {
-    if (rune == 0x22) {
+    if (inString && rune == 0x22) {
       out.write(r'\"');
-    } else if (rune == 0x5C) {
+    } else if (inString && rune == 0x5C) {
       out.write(r'\\');
-    } else if (rune >= 0x20 && rune <= 0x7E) {
-      out.writeCharCode(rune);
+    } else if (rune > 0x7E || (inString && rune < 0x20)) {
+      out.write(_cssEscape(rune));
     } else {
-      out.write('\\${_hex(rune, 6)}');
+      out.writeCharCode(rune);
     }
   }
   return out.toString();
 }
+
+/// A CSS string content: `"`, `\`, line breaks and everything outside
+/// printable ASCII become escapes.
+String escapeCssString(String text) => _escapeCss(text, inString: true);
 
 /// The HTML snippet: [jsTemplate] (the script without its `<script>` tags)
 /// with the values of [values], between the begin and end mark.
@@ -194,25 +200,25 @@ String htmlSnippet(String jsTemplate, PrintPreparationValues values) {
   if (name.length > maxSchoolName) {
     throw ArgumentError('Der Schulname ist länger als $maxSchoolName Zeichen.');
   }
-  final version = _templateVersion(_versionInJs, jsTemplate, 'JS');
+  final version = _templateVersion(jsVersionLine, jsTemplate, 'JS');
   var js = jsTemplate.replaceAll('\r\n', '\n').trim();
   js = _replaceOnce(
     js,
-    RegExp(r'var SCHULE\s*=\s*"__SCHULE__"\s*;'),
+    jsSchoolPlaceholder,
     'var SCHULE = "${escapeJsString(name)}";',
     'SCHULE',
   );
   js = _replaceOnce(
     js,
-    RegExp(r'var THEMA_MIT_ABSCHNITT\s*=\s*[^;]*;'),
-    'var THEMA_MIT_ABSCHNITT = ${values.courseWithSection};',
-    'THEMA_MIT_ABSCHNITT',
+    jsSwitchPlaceholder(courseWithSectionVariable),
+    'var $courseWithSectionVariable = ${values.courseWithSection};',
+    courseWithSectionVariable,
   );
   js = _replaceOnce(
     js,
-    RegExp(r'var AUSRICHTUNG_FRAGEN\s*=\s*[^;]*;'),
-    'var AUSRICHTUNG_FRAGEN = ${values.askOrientation};',
-    'AUSRICHTUNG_FRAGEN',
+    jsSwitchPlaceholder(askOrientationVariable),
+    'var $askOrientationVariable = ${values.askOrientation};',
+    askOrientationVariable,
   );
   return '<!-- BEGINN moocp-Druckaufbereitung, Version $version - alles bis ENDE ersetzen -->\n'
       '<script>\n$js\n</script>\n'
@@ -220,19 +226,11 @@ String htmlSnippet(String jsTemplate, PrintPreparationValues values) {
 }
 
 /// A font chain as CSS: validated, non-ASCII characters of the names as
-/// `\00XXXX` escapes (the snippet stays ASCII). Throws [ArgumentError].
+/// escapes (the snippet stays ASCII). Throws [ArgumentError].
 String _fontChainCss(String chain, String what) {
   final error = fontChainError(chain);
   if (error != null) throw ArgumentError('$what: $error');
-  final out = StringBuffer();
-  for (final rune in chain.runes) {
-    if (rune > 0x7E) {
-      out.write('\\${_hex(rune, 6)}');
-    } else {
-      out.writeCharCode(rune);
-    }
-  }
-  return out.toString();
+  return _escapeCss(chain, inString: false);
 }
 
 /// The CSS snippet: [cssTemplate] with [logo] and the font chains [bodyFont]
@@ -252,27 +250,39 @@ String cssSnippet(
   }
   final body = _fontChainCss(bodyFont, 'Schrift für den Text');
   final head = _fontChainCss(headFont, 'Schrift für die Überschriften');
-  final version = _templateVersion(_versionInCss, cssTemplate, 'CSS');
+  final version = _templateVersion(cssVersionLine, cssTemplate, 'CSS');
   var css = cssTemplate.replaceAll('\r\n', '\n').trim();
   css = _replaceOnce(
     css,
-    RegExp(r'--ab-logo\s*:\s*url\(\s*"__LOGO__"\s*\)'),
+    cssLogoPlaceholder,
     '--ab-logo: url("${escapeCssString(logo.cssValue)}")',
     '--ab-logo',
   );
   css = _replaceOnce(
     css,
-    RegExp(r'--ab-font-body\s*:\s*__FONT_BODY__\s*;'),
-    '--ab-font-body: $body;',
-    '--ab-font-body',
+    cssFontPlaceholder(cssBodyFontProperty, '__FONT_BODY__'),
+    '$cssBodyFontProperty: $body;',
+    cssBodyFontProperty,
   );
   css = _replaceOnce(
     css,
-    RegExp(r'--ab-font-head\s*:\s*__FONT_HEAD__\s*;'),
-    '--ab-font-head: $head;',
-    '--ab-font-head',
+    cssFontPlaceholder(cssHeadFontProperty, '__FONT_HEAD__'),
+    '$cssHeadFontProperty: $head;',
+    cssHeadFontProperty,
   );
   return '/* BEGINN moocp-Druckaufbereitung, Version $version - alles bis ENDE ersetzen */\n'
       '$css\n'
       '/* ENDE moocp-Druckaufbereitung, Version $version */\n';
 }
+
+/// The CSS snippet for display: each embedded data URI shortened to its first
+/// characters and its size, e.g. `data:image/png;base64,iVBORw0KGgoA…(82 KB)…`.
+/// For the text field only; what is copied is always the whole snippet.
+String shortenDataUris(String css) => css.replaceAllMapped(
+  RegExp(r'(data:[a-z]+/[a-z0-9.+-]+;base64,)([A-Za-z0-9+/=]{12})([A-Za-z0-9+/=]{40,})'),
+  (m) {
+    final bytes = ((m.group(2)!.length + m.group(3)!.length) * 3 / 4).round();
+    final size = bytes >= 1024 ? '${(bytes / 1024).round()} KB' : '$bytes Byte';
+    return '${m.group(1)}${m.group(2)}…($size)…';
+  },
+);

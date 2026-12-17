@@ -10,7 +10,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'datei_wahl_dialog.dart';
+import 'file_picker_dialog.dart';
 import 'nur_maus.dart';
 import 'plattform/linux_schluesselbund.dart' show SchluesselbundFehler;
 import 'plugin/ablage.dart';
@@ -906,14 +906,17 @@ class _PluginsBereichState extends State<PluginsBereich> {
         ? await widget.dateiWaehlen!()
         : await showDialog<File>(
             context: context,
-            builder: (_) => const DateiWahlDialog(
-              titel: 'Plugin aus Datei installieren',
-              hinweis:
+            builder: (_) => const FilePickerDialog(
+              title: 'Plugin aus Datei installieren',
+              hint:
                   'Wählen Sie das Plugin-Archiv (<kurzname>_<system>_<arch>_<version>.zip). '
                   'Die zugehörige .sha256-Datei muss daneben liegen.',
-              feldname: 'Archivdatei (.zip)',
-              endungen: ['.zip'],
-              bestaetigen: 'Installieren',
+              fieldLabel: 'Archivdatei (.zip)',
+              extensions: ['.zip'],
+              confirmLabel: 'Installieren',
+              // Any existing file was accepted here before, and the archive
+              // check that follows says what is wrong with it.
+              enforceExtensions: false,
             ),
           );
     if (datei == null || !mounted) return;

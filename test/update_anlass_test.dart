@@ -1,4 +1,4 @@
-// The update search started for a reason (E44, UpdateAnlass): the reason
+// The update search started for a reason (E44, UpdateOccasion): the reason
 // stands above the offer, a search without result gets its own message, and a
 // refusal returns false. GitHub is replaced by HttpOverrides.
 
@@ -17,10 +17,10 @@ import 'package:moocp/update/updateliste.dart';
 const _herkunft = 'Moodle-in-Niedersachsene-V/moocp';
 final String _adresse = releaseAbfrage(_herkunft).toString();
 
-const _anlass = UpdateAnlass(
-  grund: 'Die Druckaufbereitung auf dieser Moodle-Instanz (Version 2) ist neuer als die, die moocp kennt (Version 1).',
-  keinUpdateTitel: 'Druckaufbereitung neuer als moocp',
-  keinUpdateText: 'Eine neuere moocp-Version gibt es derzeit nicht.',
+const _occasion = UpdateOccasion(
+  reason: 'Die Druckaufbereitung auf dieser Moodle-Instanz (Version 2) ist neuer als die, die moocp kennt (Version 1).',
+  noUpdateTitle: 'Druckaufbereitung neuer als moocp',
+  noUpdateText: 'Eine neuere moocp-Version gibt es derzeit nicht.',
 );
 
 String _release(String version) => jsonEncode({
@@ -108,12 +108,12 @@ void main() {
   setUp(() => vorher = HttpOverrides.current);
   tearDown(() => HttpOverrides.global = vorher);
 
-  Future<bool> start(WidgetTester tester, _GitHub github, Einstellungen e, {UpdateAnlass? anlass}) async {
+  Future<bool> start(WidgetTester tester, _GitHub github, Einstellungen e, {UpdateOccasion? occasion}) async {
     HttpOverrides.global = github;
     await tester.pumpWidget(const MaterialApp(home: Scaffold()));
     var ergebnis = false;
     unawaited(updateSchritt(tester.element(find.byType(Scaffold)),
-            einstellungen: e, protokoll: Protokoll(), eigene: '0.10.0', anlass: anlass)
+            einstellungen: e, protokoll: Protokoll(), eigene: '0.10.0', occasion: occasion)
         .then((v) => ergebnis = v));
     await tester.pumpAndSettle();
     return ergebnis;
@@ -121,11 +121,11 @@ void main() {
 
   testWidgets('the reason stands above the offer, also when the daily search is off', (tester) async {
     final github = _GitHub({_adresse: _release('0.11.0')});
-    await start(tester, github, _Einstellungen(suchen: false), anlass: _anlass);
+    await start(tester, github, _Einstellungen(suchen: false), occasion: _occasion);
     expect(find.text('Version 0.11.0 ist verfügbar'), findsOneWidget);
-    expect(find.text(_anlass.grund), findsOneWidget);
+    expect(find.text(_occasion.reason), findsOneWidget);
     expect(find.text('Sie verwenden moocp 0.10.0.'), findsOneWidget);
-    expect(tester.getTopLeft(find.text(_anlass.grund)).dy,
+    expect(tester.getTopLeft(find.text(_occasion.reason)).dy,
         lessThan(tester.getTopLeft(find.text('Sie verwenden moocp 0.10.0.')).dy));
     expect(github.gefragt, [_adresse]);
   });
@@ -139,9 +139,9 @@ void main() {
 
   testWidgets('nothing newer found: its own message with the title of the occasion', (tester) async {
     final github = _GitHub({_adresse: _release('0.10.0')});
-    await start(tester, github, _Einstellungen(suchen: true), anlass: _anlass);
+    await start(tester, github, _Einstellungen(suchen: true), occasion: _occasion);
     expect(find.text('Druckaufbereitung neuer als moocp'), findsOneWidget);
-    expect(find.text(_anlass.keinUpdateText), findsOneWidget);
+    expect(find.text(_occasion.noUpdateText), findsOneWidget);
     expect(find.text('Nach Updates gesucht'), findsNothing);
     expect(find.textContaining('ist die neueste Version'), findsNothing);
   });
@@ -149,7 +149,7 @@ void main() {
   testWidgets('an occasion searches although the search ran today already', (tester) async {
     final github = _GitHub({_adresse: _release('0.11.0')});
     final e = _Einstellungen(suchen: true)..updateZuletzt = tagesdatum(DateTime.now());
-    await start(tester, github, e, anlass: _anlass);
+    await start(tester, github, e, occasion: _occasion);
     expect(github.gefragt, [_adresse]);
     expect(find.text('Version 0.11.0 ist verfügbar'), findsOneWidget);
   });
@@ -160,7 +160,7 @@ void main() {
     final e = _Einstellungen();
     await tester.pumpWidget(const MaterialApp(home: Scaffold()));
     unawaited(updateSchritt(tester.element(find.byType(Scaffold)),
-        einstellungen: e, protokoll: Protokoll(), eigene: '0.10.0', anlass: _anlass, einmaligZugestimmt: true));
+        einstellungen: e, protokoll: Protokoll(), eigene: '0.10.0', occasion: _occasion, agreedOnce: true));
     await tester.pumpAndSettle();
     expect(find.text('Automatisch nach Updates suchen?'), findsNothing);
     expect(find.text('Version 0.11.0 ist verfügbar'), findsOneWidget);
@@ -170,7 +170,7 @@ void main() {
 
   testWidgets('never asked and not agreed: the question about the daily search comes first', (tester) async {
     final github = _GitHub({_adresse: _release('0.11.0')});
-    await start(tester, github, _Einstellungen(), anlass: _anlass);
+    await start(tester, github, _Einstellungen(), occasion: _occasion);
     expect(find.text('Automatisch nach Updates suchen?'), findsOneWidget);
     expect(github.gefragt, isEmpty);
   });
@@ -180,7 +180,7 @@ void main() {
     HttpOverrides.global = github;
     await tester.pumpWidget(const MaterialApp(home: Scaffold()));
     final ergebnis = updateSchritt(tester.element(find.byType(Scaffold)),
-        einstellungen: _Einstellungen(suchen: true), protokoll: Protokoll(), eigene: '0.10.0', anlass: _anlass);
+        einstellungen: _Einstellungen(suchen: true), protokoll: Protokoll(), eigene: '0.10.0', occasion: _occasion);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Jetzt nicht'));
     await tester.pumpAndSettle();

@@ -9,6 +9,7 @@
 
 import 'dart:convert';
 
+import 'format.dart';
 import 'snippets.dart';
 
 /// What the script on the login page says. [versions] is empty when the
@@ -98,16 +99,8 @@ class CssFinding {
   }
 }
 
-final RegExp _versionLine = RegExp(
-  r'\bvar\s+AB_VERSION\s*=\s*(\d{1,4})\s*(?=[;,\s]|$)',
-);
-final RegExp _schoolLine = RegExp(
-  r'''\bvar\s+SCHULE\s*=\s*(?:"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)')''',
-);
-
 bool _switch(String html, String name) {
-  final m = RegExp('\\bvar\\s+$name\\s*=\\s*(true|false|!0|!1)')
-      .firstMatch(html);
+  final m = jsSwitchLine(name).firstMatch(html);
   if (m == null) return true;
   final v = m.group(1)!;
   return v == 'true' || v == '!0';
@@ -157,40 +150,40 @@ String _decodeJsString(String raw) {
 ScriptFinding scriptFindingIn(String html) {
   if (!html.contains('ab-print-root')) return const ScriptFinding.absent();
   final versions = <int>[];
-  for (final m in _versionLine.allMatches(html)) {
+  for (final m in jsVersionLine.allMatches(html)) {
     final v = int.parse(m.group(1)!);
     if (!versions.contains(v)) versions.add(v);
   }
   if (versions.isEmpty) versions.add(0);
-  final school = _schoolLine.firstMatch(html);
+  final school = jsSchoolLine.firstMatch(html);
   final rawName = school == null ? null : (school.group(1) ?? school.group(2));
   return ScriptFinding(
     present: true,
     versions: versions,
     schoolName: rawName == null ? null : _decodeJsString(rawName),
-    courseWithSection: _switch(html, 'THEMA_MIT_ABSCHNITT'),
-    askOrientation: _switch(html, 'AUSRICHTUNG_FRAGEN'),
+    courseWithSection: _switch(html, courseWithSectionVariable),
+    askOrientation: _switch(html, askOrientationVariable),
   );
 }
 
-final RegExp _cssVersion = RegExp(r'--ab-version\s*:\s*(\d+)');
-final RegExp _cssLogo = RegExp(
-  '--ab-logo\\s*:\\s*url\\(\\s*(?:"((?:[^"\\\\]|\\\\.)*)"|\'((?:[^\'\\\\]|\\\\.)*)\'|([^)"\'\\s]*))\\s*\\)',
-  dotAll: true,
-);
-
-/// Decodes the escapes of a CSS string content (`\"`, `\\`, `\00XXXX`).
+/// Decodes the escapes of a CSS string content (`\"`, `\\`, `\00XXXX`). A
+/// hex escape takes one white space after it with it (CSS syntax); a code
+/// point that is no character (0, a surrogate, above U+10FFFF) is U+FFFD.
 String _decodeCssString(String raw) => raw.replaceAllMapped(
-  RegExp(r'\\(?:([0-9a-fA-F]{1,6})[ \t\n]?|(.))', dotAll: true),
-  (m) => m.group(1) != null
-      ? String.fromCharCode(int.parse(m.group(1)!, radix: 16))
-      : m.group(2)!,
+  RegExp(r'\\(?:([0-9a-fA-F]{1,6})(?:\r\n|[ \t\n\r\f])?|(.))', dotAll: true),
+  (m) {
+    final hex = m.group(1);
+    if (hex == null) return m.group(2)!;
+    final code = int.parse(hex, radix: 16);
+    final valid = code != 0 && code <= 0x10FFFF && !(code >= 0xD800 && code <= 0xDFFF);
+    return String.fromCharCode(valid ? code : 0xFFFD);
+  },
 );
 
 /// The value of the custom property [name], decoded: up to `;` or `}`, so a
 /// minifier's missing spaces and changed quotes do not matter.
 String? _cssFont(String css, String name) {
-  final m = RegExp('${RegExp.escape(name)}\\s*:\\s*([^;}]*)').firstMatch(css);
+  final m = cssFontLine(name).firstMatch(css);
   final value = m == null ? null : _decodeCssString(m.group(1)!).trim();
   return value == null || value.isEmpty ? null : value;
 }
@@ -201,8 +194,8 @@ CssFinding cssFindingIn(String css) {
   if (!css.contains('--ab-logo') && !css.contains('ab-print-root')) {
     return const CssFinding.absent();
   }
-  final version = _cssVersion.firstMatch(css);
-  final logo = _cssLogo.firstMatch(css);
+  final version = cssVersionLine.firstMatch(css);
+  final logo = cssLogoLine.firstMatch(css);
   final raw = logo == null
       ? null
       : (logo.group(1) ?? logo.group(2) ?? logo.group(3));
@@ -210,8 +203,8 @@ CssFinding cssFindingIn(String css) {
     present: true,
     version: version == null ? 0 : int.parse(version.group(1)!),
     logoText: raw == null || raw.isEmpty ? null : _decodeCssString(raw),
-    bodyFont: _cssFont(css, '--ab-font-body'),
-    headFont: _cssFont(css, '--ab-font-head'),
+    bodyFont: _cssFont(css, cssBodyFontProperty),
+    headFont: _cssFont(css, cssHeadFontProperty),
   );
 }
 
@@ -340,7 +333,8 @@ const String _followUp =
     ' Bitte an die Moodle-Administration wenden; mehr in den moocp-Einstellungen unter '
     '„Druckaufbereitung“.';
 
-String _scriptPart(ScriptFinding s) {
+/// The script's part of a sentence: "Skript Version 1", "Skript fehlt", …
+String scriptPart(ScriptFinding s) {
   if (!s.present) return 'Skript fehlt';
   if (s.multiple) {
     return 'Skript mehrfach eingefügt (Versionen ${s.versions.join(', ')})';
@@ -348,7 +342,8 @@ String _scriptPart(ScriptFinding s) {
   return 'Skript Version ${s.versions.single}';
 }
 
-String _cssPart(PrintPreparationState state) {
+/// The stylesheet's part of a sentence.
+String cssPart(PrintPreparationState state) {
   final css = state.css;
   if (css == null || !css.present) return 'Stylesheet fehlt';
   return 'Stylesheet Version ${css.version}';
@@ -368,8 +363,8 @@ String logLine(PrintPreparationState state) {
       return 'Druckaufbereitung veraltet: Version ${state.shownVersion} eingerichtet (erwartet: $e)$extra.$_followUp';
     case PrintPreparationStatus.incomplete:
       final parts = state.cssChecked
-          ? '${_scriptPart(state.script)}, ${_cssPart(state)}'
-          : _scriptPart(state.script);
+          ? '${scriptPart(state.script)}, ${cssPart(state)}'
+          : scriptPart(state.script);
       return 'Druckaufbereitung unvollständig: $parts (erwartet: $e)$extra.$_followUp';
     case PrintPreparationStatus.newer:
       return 'Druckaufbereitung Version ${state.shownVersion} eingerichtet, neuer als diese moocp '
@@ -380,13 +375,12 @@ String logLine(PrintPreparationState state) {
 }
 
 /// Identifies a verdict for the "seen" mark: the same state is shown once.
-/// `<status>|s<versions or ->|c<version, - or ?>|e<expected>`.
+/// `<status>|v<found versions, sorted and distinct, joined by +, or ->|e<expected>`,
+/// e.g. `outdated|v0|e1`, `notSetUp|v-|e1`. Whether the stylesheet could be
+/// read does not matter: the notice is about what was found, and it must not
+/// come back because a later check could read what an earlier one could not.
 String noticeKey(PrintPreparationState state) {
-  final s = state.script.present ? state.script.versions.join('+') : '-';
-  final c = !state.cssChecked
-      ? '?'
-      : (state.css != null && state.css!.present
-            ? '${state.css!.version}'
-            : '-');
-  return '${state.status.name}|s$s|c$c|e${state.expected}';
+  final versions = state.foundVersions.toSet().toList()..sort();
+  final found = versions.isEmpty ? '-' : versions.join('+');
+  return '${state.status.name}|v$found|e${state.expected}';
 }

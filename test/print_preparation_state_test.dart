@@ -273,21 +273,25 @@ void main() {
     test('the key tells state, found versions and expected version apart', () {
       String key(ScriptFinding s, CssCheck c, [int e = 1]) =>
           noticeKey(evaluate(s, c, e));
-      expect(key(_script([1]), _cssRead(1)), 'current|s1|c1|e1');
-      expect(key(_script([0]), _cssRead(0)), 'outdated|s0|c0|e1');
-      expect(key(_script([1]), _cssRead(null)), 'incomplete|s1|c-|e1');
-      expect(
-        key(_script([1, 2]), const CssUnreadable('x')),
-        'newer|s1+2|c?|e1',
-      );
+      expect(key(_script([1]), _cssRead(1)), 'current|v1|e1');
+      expect(key(_script([0]), _cssRead(0)), 'outdated|v0|e1');
+      expect(key(_script([1]), _cssRead(null)), 'incomplete|v1|e1');
+      expect(key(_script([2, 1]), _cssRead(2)), 'newer|v1+2|e1');
       expect(
         key(const ScriptFinding.absent(), _cssRead(null)),
-        'notSetUp|s-|c-|e1',
+        'notSetUp|v-|e1',
       );
       expect(
         key(_script([0]), _cssRead(0), 2),
         isNot(key(_script([0]), _cssRead(0), 1)),
       );
+    });
+
+    test('the key does not depend on whether the stylesheet could be read', () {
+      String key(CssCheck c) => noticeKey(evaluate(_script([0]), c, 1));
+      expect(key(const CssUnreadable('x')), key(_cssRead(0)));
+      expect(key(const CssMissingPath()), key(_cssRead(0)));
+      expect(key(_cssRead(0)), 'outdated|v0|e1');
     });
   });
 
@@ -297,15 +301,10 @@ void main() {
     );
     const name = 'Muster-Schule Großstadt – "Außenstelle" \\ 😀 <b>';
 
-    PrintPreparationValues values({
-      bool section = false,
-      bool ask = true,
-      Logo? logo,
-    }) => PrintPreparationValues(
+    PrintPreparationValues values({bool section = false, bool ask = true}) => PrintPreparationValues(
       schoolName: name,
       courseWithSection: section,
       askOrientation: ask,
-      logo: logo ?? logoUrl,
     );
 
     test(
@@ -331,7 +330,7 @@ void main() {
       final url = cssFindingIn(cssSnippet(_css, logoUrl));
       expect(url.version, 2);
       expect((url.logo as LogoUrl).uri, logoUrl.uri);
-      const file = LogoFile('image/png', [137, 80, 78, 71, 0, 255, 254]);
+      final file = LogoFile('image/png', [137, 80, 78, 71, 0, 255, 254]);
       final data = cssFindingIn(cssSnippet(_css, file));
       expect((data.logo as LogoFile).mime, 'image/png');
       expect((data.logo as LogoFile).bytes, file.bytes);
@@ -376,6 +375,30 @@ void main() {
       },
     );
 
+    test('a family name with an umlaut followed by a space survives the round trip', () {
+      // A six-digit escape swallows one white space: the writer must add its
+      // own, or "B\u00fc Sans" would read back as "B\u00fcSans".
+      final body = buildFontChain('B\u00fc Sans');
+      final snippet = cssSnippet(_css, logoUrl, bodyFont: body);
+      expect(snippet.codeUnits.every((c) => c < 128), isTrue);
+      expect(cssFindingIn(snippet).bodyFont, body);
+      final tight = buildFontChain('B\u00fcd');
+      expect(cssFindingIn(cssSnippet(_css, logoUrl, bodyFont: tight)).bodyFont, tight);
+    });
+
+    test('an escape that is no character reads as the replacement character', () {
+      for (final hex in ['110000', 'FFFFFF', 'D800', 'DFFF', '0', '000000']) {
+        final f = cssFindingIn(
+          ':root{--ab-logo:url(x.png);--ab-font-body:"A\\$hex B", sans-serif}',
+        );
+        expect(f.bodyFont, '"A\uFFFDB", sans-serif', reason: hex);
+      }
+      expect(
+        cssFindingIn('--ab-logo:url("a\\110000 b")').logoText,
+        'a\uFFFDb',
+      );
+    });
+
     test('the theme chain is the default and comes back', () {
       final f = cssFindingIn(cssSnippet(_css, logoUrl));
       expect(f.bodyFont, themeFontChain);
@@ -386,7 +409,7 @@ void main() {
       final snippet = cssSnippet(
         _css,
         logoUrl,
-        bodyFont: futuraChain,
+        bodyFont: futuraBodyChain,
         headFont: buildFontChain('Arial'),
       ).replaceAll(': ', ':').replaceAll(', ', ',').replaceAll('"', "'");
       final f = cssFindingIn(snippet);
@@ -397,7 +420,7 @@ void main() {
 
     test('a stylesheet of version 0 with the old Futura chain reads it back', () {
       final f = cssFindingIn(
-        ':root{--ab-logo:url(x.png);--ab-font-body:$futuraChain;--ab-font-head:$futuraChain;}',
+        ':root{--ab-logo:url(x.png);--ab-font-body:$futuraBodyChain;--ab-font-head:$futuraHeadChain;}',
       );
       expect(isFuturaChain(f.bodyFont!), isTrue);
       expect(isFuturaChain(f.headFont!), isTrue);

@@ -25,8 +25,11 @@ Future<void> main(List<String> args) async {
   final steuer = File(args[0]);
   if (steuer.existsSync()) steuer.deleteSync();
   final log = File(args[1]).openWrite(mode: FileMode.append);
-  void schreib(String s) =>
-      log.writeln('${DateTime.now().toIso8601String().substring(11, 19)} $s');
+  var geschlossen = false;
+  void schreib(String s) {
+    if (geschlossen) return;
+    log.writeln('${DateTime.now().toIso8601String().substring(11, 19)} $s');
+  }
 
   final geraet = Platform.isMacOS
       ? 'macos'
@@ -47,7 +50,7 @@ Future<void> main(List<String> args) async {
   String? appId;
   var id = 0;
 
-  p.stdout.transform(utf8.decoder).transform(const LineSplitter()).listen((z) {
+  final stdoutAbo = p.stdout.transform(utf8.decoder).transform(const LineSplitter()).listen((z) {
     if (!z.startsWith('[{')) return schreib(z);
     try {
       for (final e in jsonDecode(z) as List) {
@@ -71,14 +74,21 @@ Future<void> main(List<String> args) async {
       schreib(z);
     }
   });
-  p.stderr.transform(utf8.decoder).listen((s) => schreib('ERR $s'));
+  final stderrAbo = p.stderr.transform(utf8.decoder).listen((s) => schreib('ERR $s'));
+  late final Timer steuerTimer;
   unawaited(p.exitCode.then((c) async {
     schreib('flutter run beendet ($c)');
+    // Stop every writer before closing the log, otherwise a late event or a
+    // control-loop tick would write to a closing sink (StateError).
+    geschlossen = true;
+    steuerTimer.cancel();
+    await stdoutAbo.cancel();
+    await stderrAbo.cancel();
     await log.close();
     exit(0);
   }));
 
-  Timer.periodic(const Duration(milliseconds: 400), (_) {
+  steuerTimer = Timer.periodic(const Duration(milliseconds: 400), (_) {
     if (!steuer.existsSync()) return;
     final befehl = steuer.readAsStringSync().trim();
     steuer.deleteSync();

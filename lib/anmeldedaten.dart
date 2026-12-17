@@ -254,6 +254,8 @@ class Anmeldedaten {
     try {
       return await ergebnis;
     } finally {
+      // Only drops the bookkeeping entry. Do not await the removed future here:
+      // inside `finally` that would wait for the queued job.
       if (identical(_speicherVorgaenge[kennung], fertig)) unawaited(_speicherVorgaenge.remove(kennung));
     }
   }

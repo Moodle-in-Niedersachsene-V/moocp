@@ -10,6 +10,7 @@
 import 'dart:convert';
 
 import 'format.dart';
+import 'logo.dart' show MoodleLogo;
 import 'snippets.dart';
 
 /// What the script on the login page says. [versions] is empty when the
@@ -241,6 +242,7 @@ class PrintPreparationState {
     required this.css,
     required this.cssChecked,
     this.cssNote,
+    this.moodleLogo,
   });
 
   final PrintPreparationStatus status;
@@ -256,6 +258,10 @@ class PrintPreparationState {
 
   /// Why the stylesheet could not be checked.
   final String? cssNote;
+
+  /// The logo of the Moodle site in original resolution, as the login page
+  /// shows it; null if it shows none.
+  final MoodleLogo? moodleLogo;
 
   /// The versions found, script first.
   List<int> get foundVersions => [
@@ -273,7 +279,8 @@ class PrintPreparationState {
       status != PrintPreparationStatus.notSetUp;
 }
 
-/// The verdict for [script] and [css] against the version [expected].
+/// The verdict for [script] and [css] against the version [expected];
+/// [moodleLogo] is carried along for the settings and decides nothing.
 /// Order: anything newer than moocp knows wins; nothing found is "not set
 /// up"; both equal to [expected] is current, both equal and older is
 /// outdated; everything else (one part missing, different versions, pasted
@@ -281,8 +288,9 @@ class PrintPreparationState {
 PrintPreparationState evaluate(
   ScriptFinding script,
   CssCheck css,
-  int expected,
-) {
+  int expected, {
+  MoodleLogo? moodleLogo,
+}) {
   final finding = css is CssRead ? css.finding : null;
   final note = switch (css) {
     CssRead() => null,
@@ -326,6 +334,7 @@ PrintPreparationState evaluate(
     css: finding,
     cssChecked: checked,
     cssNote: note,
+    moodleLogo: moodleLogo,
   );
 }
 

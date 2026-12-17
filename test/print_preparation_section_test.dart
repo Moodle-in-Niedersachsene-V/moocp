@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:moocp/moodle/instanzadresse.dart';
 import 'package:moocp/plattform/zwischenablage.dart';
 import 'package:moocp/print_preparation/fonts.dart';
+import 'package:moocp/print_preparation/logo.dart';
 import 'package:moocp/print_preparation/snippets.dart';
 import 'package:moocp/print_preparation/state.dart';
 import 'package:moocp/print_preparation_section.dart';
@@ -43,6 +44,7 @@ PrintPreparationState _state({
   String? headFont,
   bool courseWithSection = true,
   int expected = 1,
+  MoodleLogo? moodleLogo,
 }) {
   final script = StringBuffer('<div id="ab-print-root"></div><script>');
   if (version > 0) script.write('var AB_VERSION = $version;');
@@ -58,8 +60,19 @@ PrintPreparationState _state({
     scriptFindingIn(script.toString()),
     CssRead(cssFindingIn(css.toString())),
     expected,
+    moodleLogo: moodleLogo,
   );
 }
+
+final _instance = Instanzadresse.ausEingabe('https://moodle.schule.example')!;
+
+/// The logo the login page of the made-up instance shows, in original size.
+final _moodleLogo = moodleLogoIn(
+  '<img src="https://moodle.schule.example/pluginfile.php/1/core_admin/logo/0x200/1700000000/schullogo.png">',
+  _instance,
+)!;
+const _moodleLogoOriginal =
+    'https://moodle.schule.example/pluginfile.php/1/core_admin/logo/0x0/1700000000/schullogo.png';
 
 void main() {
   late List<String> copied;
@@ -92,6 +105,7 @@ void main() {
     Future<void> Function()? searchUpdates,
     LogoFilePicker? pickLogo,
     Future<List<String>> Function()? fonts,
+    Future<MoodleLogoCheck> Function(MoodleLogo logo)? fetchMoodleLogo,
     double width = 1000,
     double height = 1600,
     double textScale = 1,
@@ -121,6 +135,7 @@ void main() {
               instance: instance,
               searchUpdates: searchUpdates,
               pickLogoFile: pickLogo ?? (_) async => null,
+              fetchMoodleLogo: fetchMoodleLogo,
             ),
           ),
         ),
@@ -505,6 +520,113 @@ void main() {
     await tester.enterText(find.byKey(const Key('print-logo-url')), 'https://bilder.schule.example/logo.png');
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  });
+
+  group('Moodle logo in original resolution', () {
+    testWidgets('a logo on the login page is the default: preview, height, its address in the CSS snippet',
+        (tester) async {
+      final fetched = <MoodleLogo>[];
+      final e = await pump(
+        tester,
+        state: _state(version: 1, school: 'Muster-Schule', moodleLogo: _moodleLogo),
+        loggedIn: true,
+        instance: _instance,
+        fetchMoodleLogo: (logo) async {
+          fetched.add(logo);
+          return checkMoodleLogoImage(_pngClaiming(300, 2048));
+        },
+      );
+      expect(e.logoMode, LogoMode.moodle);
+      expect(fetched, [_moodleLogo], reason: 'loaded once for the preview');
+      expect(find.byKey(const Key('print-moodle-logo-preview')), findsOneWidget);
+      expect(find.textContaining('300 Pixel'), findsOneWidget);
+      expect(find.textContaining('Logo der Moodle-Seite'), findsOneWidget);
+      expect(find.byKey(const Key('print-logo-privacy')), findsNothing);
+      expect(field(tester, 'print-css-snippet'), contains('url("$_moodleLogoOriginal")'));
+    });
+
+    testWidgets('a logo moocp cannot load is reported; the snippets come all the same', (tester) async {
+      await pump(
+        tester,
+        state: _state(version: 1, school: 'Muster-Schule', moodleLogo: _moodleLogo),
+        loggedIn: true,
+        instance: _instance,
+        fetchMoodleLogo: (_) async => const MoodleLogoUnavailable('Moodle liefert das Logo nicht (Status 404).'),
+      );
+      expect(find.byKey(const Key('print-moodle-logo-error')), findsOneWidget);
+      expect(find.textContaining('Status 404'), findsOneWidget);
+      expect(find.textContaining('bleibt die Stelle für das Logo leer'), findsOneWidget);
+      expect(field(tester, 'print-css-snippet'), contains(_moodleLogoOriginal));
+    });
+
+    testWidgets('a failed load is tried again with the next check, not on a change of category', (tester) async {
+      var calls = 0;
+      final notifier = ValueNotifier<PrintPreparationState?>(
+        _state(version: 1, school: 'Muster-Schule', moodleLogo: _moodleLogo),
+      );
+      Future<MoodleLogoCheck> fetch(MoodleLogo _) async => ++calls == 1
+          ? const MoodleLogoUnavailable('Das Logo ließ sich nicht laden (SocketException).')
+          : checkMoodleLogoImage(_pngClaiming(300, 2048));
+      final e = await pump(
+        tester,
+        stateNotifier: notifier,
+        loggedIn: true,
+        instance: _instance,
+        fetchMoodleLogo: fetch,
+      );
+      expect(find.byKey(const Key('print-moodle-logo-error')), findsOneWidget);
+      await pump(tester, stateNotifier: notifier, input: e, loggedIn: true, instance: _instance, fetchMoodleLogo: fetch);
+      expect(calls, 1);
+      notifier.value = _state(version: 1, school: 'Muster-Schule', moodleLogo: _moodleLogo);
+      await tester.pumpAndSettle();
+      expect(calls, 2);
+      expect(find.byKey(const Key('print-moodle-logo-preview')), findsOneWidget);
+    });
+
+    testWidgets('without a logo on the login page the choice is not offered', (tester) async {
+      final e = await pump(
+        tester,
+        state: _state(version: 1, school: 'Muster-Schule'),
+        loggedIn: true,
+        instance: _instance,
+        fetchMoodleLogo: (_) async => fail('nothing to load'),
+      );
+      expect(e.logoMode, LogoMode.file);
+      final buttons = tester.widget<SegmentedButton<LogoMode>>(find.byKey(const Key('print-logo-mode')));
+      expect(buttons.segments.firstWhere((b) => b.value == LogoMode.moodle).enabled, isFalse);
+      expect(find.textContaining('zeigt Moodle kein Logo'), findsOneWidget);
+    });
+
+    testWidgets('a Moodle logo already in the stylesheet is read back as such', (tester) async {
+      final e = await pump(
+        tester,
+        state: _state(version: 1, school: 'Muster-Schule', logo: LogoUrl(Uri.parse(_moodleLogoOriginal))),
+        loggedIn: true,
+        instance: _instance,
+        fetchMoodleLogo: (_) async => checkMoodleLogoImage(_pngClaiming(300, 2048)),
+      );
+      expect(e.logoMode, LogoMode.moodle);
+      expect(e.logo(_instance)?.cssValue, _moodleLogoOriginal);
+    });
+
+    testWidgets('a logo file in the stylesheet stays the choice, even with a Moodle logo', (tester) async {
+      final e = await pump(
+        tester,
+        state: _state(
+          version: 1,
+          school: 'Muster-Schule',
+          logo: LogoFile('image/png', _pngClaiming(300, 2048)),
+          moodleLogo: _moodleLogo,
+        ),
+        loggedIn: true,
+        instance: _instance,
+        fetchMoodleLogo: (_) async => checkMoodleLogoImage(_pngClaiming(300, 2048)),
+      );
+      expect(e.logoMode, LogoMode.file);
+      await tester.tap(find.text('Moodle-Logo'));
+      await tester.pumpAndSettle();
+      expect(field(tester, 'print-css-snippet'), contains(_moodleLogoOriginal));
+    });
   });
 
   testWidgets('the main controls have a label for screen readers', (tester) async {

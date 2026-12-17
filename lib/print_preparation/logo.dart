@@ -1,8 +1,12 @@
 // Checks of the logo the teacher chooses for the print header (E44): a file
-// (PNG, JPEG, SVG) or an https address. Pure logic, no request: moocp never
-// loads a logo address itself.
+// (PNG, JPEG, SVG), an https address, or the logo of the Moodle site itself
+// in original resolution. Pure logic, no request: moocp never loads a
+// logo address the teacher typed; the Moodle logo it loads for the preview
+// only through MoodleZugang.fetchMoodleLogo, never from here.
 
 import 'dart:convert';
+
+import 'package:html/parser.dart' as html_parser;
 
 import '../moodle/instanzadresse.dart';
 import 'snippets.dart';
@@ -77,18 +81,21 @@ LogoCheck checkLogoFile(List<int> bytes) {
       'jeder Seite geladen; besser sind höchstens ${_kb(logoWarnBytes)}.',
     );
   }
-  if (height != null && height < logoMinHeightPx) {
-    warnings.add(
-      'Das Bild ist nur $height Pixel hoch. Gedruckt ist das Logo etwa 1,7 cm hoch; für einen '
-      'scharfen Druck braucht es etwa $logoMinHeightPx Pixel Höhe.',
-    );
-  }
+  final hint = _heightHint(height);
+  if (hint != null) warnings.add(hint);
   return LogoAccepted(
     LogoFile(mime, List.unmodifiable(bytes)),
     warnings: warnings,
     heightPx: height,
   );
 }
+
+/// The hint for a raster image of [height] pixels that prints blurred; null
+/// if it is high enough or the height is unknown.
+String? _heightHint(int? height) => height != null && height < logoMinHeightPx
+    ? 'Das Bild ist nur $height Pixel hoch. Gedruckt ist das Logo etwa 1,7 cm hoch; für einen '
+          'scharfen Druck braucht es etwa $logoMinHeightPx Pixel Höhe.'
+    : null;
 
 bool _isPng(List<int> b) =>
     b.length >= 8 &&
@@ -215,5 +222,148 @@ UrlCheck checkLogoUrl(String text, Instanzadresse? instance) {
               'IP-Adresse der druckenden Person. Prüfen Sie, ob das in der Datenschutzerklärung Ihrer Schule '
               'steht. moocp selbst lädt das Logo nicht.'
         : null,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// The Moodle logo in original resolution
+// ---------------------------------------------------------------------------
+
+/// The two file areas in which Moodle keeps the logos of the site
+/// (`core_admin_pluginfile` in `admin/lib.php`): the logo and the compact
+/// logo. The favicon and every other area do not count.
+enum MoodleLogoArea { logo, logocompact }
+
+/// The Moodle path of a core logo in original resolution: the size segment
+/// `0x0`, then the revision and the file name. The allowlist
+/// (moodle_zugang.dart) lets exactly these paths through, for the preview in
+/// the settings.
+const String moodleLogoPattern =
+    r'^/pluginfile\.php/\d+/core_admin/(?:logo|logocompact)/0x0/-?\d+/[^/?#]+$';
+
+/// A core logo in any size: group 1 is everything before the size segment,
+/// group 2 the file area, group 3 revision and file name.
+final RegExp _coreLogo = RegExp(
+  r'^(/pluginfile\.php/\d+/core_admin/(logo|logocompact)/)\d+x\d+(/-?\d+/[^/?#]+)$',
+);
+
+/// At most this many bytes of the Moodle logo are read for the preview.
+const int moodleLogoMaxBytes = 5 * 1024 * 1024;
+
+/// The logo of the Moodle site in original resolution.
+class MoodleLogo {
+  const MoodleLogo._(this.area, this.path);
+
+  final MoodleLogoArea area;
+
+  /// The Moodle path (without base path) with the size segment `0x0`; context,
+  /// revision and file name as Moodle wrote them, the encoding untouched.
+  final String path;
+
+  /// The whole address on [instance], for the CSS snippet.
+  Uri url(Instanzadresse instance) => Uri.parse(instance.absolut(path));
+
+  /// The name of the file area in words for the teacher.
+  String get areaName => switch (area) {
+    MoodleLogoArea.logo => 'Logo',
+    MoodleLogoArea.logocompact => 'Kompaktes Logo',
+  };
+
+  @override
+  bool operator ==(Object other) => other is MoodleLogo && other.path == path;
+
+  @override
+  int get hashCode => path.hashCode;
+}
+
+/// The original of the core logo at the Moodle path [path] in any size; null
+/// if [path] is no core logo. Only the size segment changes.
+MoodleLogo? _original(String? path) {
+  if (path == null) return null;
+  final m = _coreLogo.firstMatch(path);
+  if (m == null) return null;
+  return MoodleLogo._(
+    m.group(2) == 'logo' ? MoodleLogoArea.logo : MoodleLogoArea.logocompact,
+    '${m.group(1)}0x0${m.group(3)}',
+  );
+}
+
+/// The Moodle logo the page [html] of [instance] shows (an `img` with a core
+/// logo of this instance as its source), in original resolution. The logo
+/// comes before the compact logo; null if the page shows neither. Nothing is
+/// guessed: no other file name, no other file area.
+MoodleLogo? moodleLogoIn(String html, Instanzadresse instance) {
+  MoodleLogo? compact;
+  for (final img in html_parser.parse(html).querySelectorAll('img[src]')) {
+    final logo = _original(instance.relativImInhalt(img.attributes['src'] ?? ''));
+    if (logo == null) continue;
+    if (logo.area == MoodleLogoArea.logo) return logo;
+    compact ??= logo;
+  }
+  return compact;
+}
+
+/// The Moodle logo the raw [address] (as it stands in a CSS snippet moocp
+/// made) stands for, if it is a core logo of [instance] in original
+/// resolution; null otherwise. Raw text, never a parsed [Uri]: parsing would
+/// normalise the encoding.
+MoodleLogo? moodleLogoOf(String address, Instanzadresse instance) {
+  final path = instance.relativImInhalt(address);
+  if (path == null || !RegExp(moodleLogoPattern).hasMatch(path)) return null;
+  return _original(path);
+}
+
+/// Loads a Moodle logo for the preview (MoodleZugang.fetchMoodleLogo).
+typedef MoodleLogoFetcher = Future<MoodleLogoCheck> Function(MoodleLogo logo);
+
+/// The verdict on the Moodle logo moocp loaded for the preview.
+sealed class MoodleLogoCheck {
+  const MoodleLogoCheck();
+}
+
+/// The logo is an image; [warnings] are hints on it. Its size draws no
+/// warning: it is not embedded, the browser loads it from Moodle.
+class MoodleLogoImage extends MoodleLogoCheck {
+  const MoodleLogoImage(this.mime, this.bytes, {this.heightPx, this.warnings = const []});
+
+  final String mime;
+  final List<int> bytes;
+
+  /// Height of a raster image; null for SVG or when it could not be read.
+  final int? heightPx;
+  final List<String> warnings;
+
+  /// PNG and JPEG can be shown as a preview; SVG is not shown.
+  bool get previewable => mime != 'image/svg+xml';
+}
+
+/// The logo could not be loaded or is no image; [message] says so in words
+/// for the teacher.
+class MoodleLogoUnavailable extends MoodleLogoCheck {
+  const MoodleLogoUnavailable(this.message);
+  final String message;
+}
+
+/// Recognises the loaded Moodle logo [bytes] by their first bytes.
+MoodleLogoCheck checkMoodleLogoImage(List<int> bytes) {
+  final String mime;
+  int? height;
+  if (_isPng(bytes)) {
+    mime = 'image/png';
+    height = _pngHeight(bytes);
+  } else if (_isJpeg(bytes)) {
+    mime = 'image/jpeg';
+    height = _jpegHeight(bytes);
+  } else if (bytes.isNotEmpty && _isSvg(bytes)) {
+    mime = 'image/svg+xml';
+  } else {
+    return const MoodleLogoUnavailable('Moodle liefert unter dieser Adresse kein PNG, JPEG oder SVG.');
+  }
+  final hint = _heightHint(height);
+  return MoodleLogoImage(
+    mime,
+    List.unmodifiable(bytes),
+    heightPx: height,
+    warnings: [?hint],
   );
 }

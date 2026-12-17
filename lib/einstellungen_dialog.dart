@@ -520,6 +520,7 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
       themeStylesheet: moodle?.themeStylesheet,
       instance: moodle?.instanz,
       searchUpdates: widget.updateMoeglich && !_gesperrt ? _suchen : null,
+      fetchMoodleLogo: moodle?.fetchMoodleLogo,
     );
   }
 

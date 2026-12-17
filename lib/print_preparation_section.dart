@@ -173,7 +173,9 @@ class FontChoice extends ChangeNotifier {
   }
 }
 
-enum LogoMode { file, url }
+/// Where the logo comes from: a file, an address, or the logo of the Moodle
+/// site in original resolution.
+enum LogoMode { file, url, moodle }
 
 /// Everything the teacher enters in the category. Owned by the settings
 /// dialog, so it survives a change of category; nothing is saved.
@@ -196,6 +198,15 @@ class PrintPreparationInput extends ChangeNotifier {
   /// large is a [LogoRejected] too.
   LogoCheck? fileCheck;
   String urlText = '';
+
+  /// The logo of the Moodle site in original resolution: the one the login
+  /// page shows, else the one a CSS snippet already carries; null if neither.
+  MoodleLogo? moodleLogo;
+  Future<MoodleLogoCheck>? _moodleLogoCheck;
+
+  /// The state the Moodle logo was last taken from: a new check ("Erneut
+  /// prüfen") loads the logo again, a change of category does not.
+  PrintPreparationState? _moodleLogoState;
 
   bool _prefilled = false;
   bool _touched = false;
@@ -222,10 +233,33 @@ class PrintPreparationInput extends ChangeNotifier {
   /// The fonts installed on this computer, asked once.
   Future<List<String>> installedFonts(Future<List<String>> Function() load) => _installed ??= load();
 
-  /// Takes up what the instance says, once and only while the teacher has
-  /// not typed anything yet.
-  void prefill(PrintPreparationState state) {
-    if (_prefilled || _touched) return;
+  /// The loaded Moodle logo for the preview, loaded once per logo.
+  Future<MoodleLogoCheck> moodleLogoCheck(MoodleLogo logo, MoodleLogoFetcher fetch) =>
+      _moodleLogoCheck ??= fetch(logo);
+
+  /// The Moodle logo the stylesheet of [state] carries, if it is one of
+  /// [instance] in original resolution.
+  static MoodleLogo? _moodleLogoInCss(PrintPreparationState state, Instanzadresse? instance) {
+    final text = state.css?.logoText;
+    return text != null && instance != null ? moodleLogoOf(text, instance) : null;
+  }
+
+  /// Takes up what the instance says: the Moodle logo every time (the login
+  /// page may show another one after "Erneut prüfen"), everything else once
+  /// and only while the teacher has not typed anything yet. [instance] tells a
+  /// Moodle logo in the stylesheet from any other address.
+  void prefill(PrintPreparationState state, {Instanzadresse? instance}) {
+    final cssMoodleLogo = _moodleLogoInCss(state, instance);
+    // The logo the page shows now wins over one an older snippet carries.
+    final next = state.moodleLogo ?? cssMoodleLogo;
+    final logoChanged = next != moodleLogo;
+    if (logoChanged) moodleLogo = next;
+    if (logoChanged || !identical(state, _moodleLogoState)) _moodleLogoCheck = null;
+    _moodleLogoState = state;
+    if (_prefilled || _touched) {
+      if (logoChanged) notifyListeners();
+      return;
+    }
     _prefilled = true;
     final script = state.script;
     if (script.present) {
@@ -245,13 +279,15 @@ class PrintPreparationInput extends ChangeNotifier {
             fileName = 'Logo aus Moodle';
           }
         case LogoUrl():
-          logoMode = LogoMode.url;
+          logoMode = cssMoodleLogo != null ? LogoMode.moodle : LogoMode.url;
           urlText = logo.uri.toString();
         case null:
-          break;
+          if (moodleLogo != null) logoMode = LogoMode.moodle;
       }
       body.restore(css.bodyFont);
       head.restore(css.headFont);
+    } else if (moodleLogo != null) {
+      logoMode = LogoMode.moodle;
     }
     _prefillRevision++;
     notifyListeners();
@@ -266,6 +302,12 @@ class PrintPreparationInput extends ChangeNotifier {
     LogoMode.url => switch (checkLogoUrl(urlText, instance)) {
       UrlAccepted(:final logo) => logo,
       UrlRejected() => null,
+    },
+    // Also when moocp could not load it for the preview: the browser that
+    // prints may reach it, and without it the print only lacks the logo.
+    LogoMode.moodle => switch ((moodleLogo, instance)) {
+      (final MoodleLogo logo, final Instanzadresse instance) => LogoUrl(logo.url(instance)),
+      _ => null,
     },
   };
 
@@ -299,6 +341,7 @@ class PrintPreparationSection extends StatefulWidget {
     this.instance,
     this.searchUpdates,
     this.pickLogoFile = _pickLogoFile,
+    this.fetchMoodleLogo,
   });
 
   final PrintPreparationInput input;
@@ -329,6 +372,9 @@ class PrintPreparationSection extends StatefulWidget {
   final Future<void> Function()? searchUpdates;
   final LogoFilePicker pickLogoFile;
 
+  /// Loads the Moodle logo for the preview; null without a login.
+  final MoodleLogoFetcher? fetchMoodleLogo;
+
   @override
   State<PrintPreparationSection> createState() => _PrintPreparationSectionState();
 }
@@ -341,7 +387,7 @@ class _PrintPreparationSectionState extends State<PrintPreparationSection> {
     super.initState();
     // Prefill before listening: the first build shows the values anyway.
     final s = widget.state.value;
-    if (s != null) widget.input.prefill(s);
+    if (s != null) widget.input.prefill(s, instance: widget.instance);
     widget.input.addListener(_changed);
     widget.state.addListener(_stateChanged);
     widget.checking.addListener(_changed);
@@ -388,7 +434,7 @@ class _PrintPreparationSectionState extends State<PrintPreparationSection> {
 
   void _stateChanged() {
     final s = widget.state.value;
-    if (s != null) widget.input.prefill(s);
+    if (s != null) widget.input.prefill(s, instance: widget.instance);
     _changed();
   }
 
@@ -421,6 +467,7 @@ class _PrintPreparationSectionState extends State<PrintPreparationSection> {
             instance: widget.instance,
             installedFonts: _installed,
             pickLogoFile: widget.pickLogoFile,
+            fetchMoodleLogo: widget.fetchMoodleLogo,
             loadTemplate: widget.loadTemplate,
             clipboard: widget.clipboard,
             themeStylesheet: widget.themeStylesheet,
@@ -560,6 +607,7 @@ class _Inputs extends StatelessWidget {
     required this.instance,
     required this.installedFonts,
     required this.pickLogoFile,
+    required this.fetchMoodleLogo,
     required this.loadTemplate,
     required this.clipboard,
     required this.themeStylesheet,
@@ -569,6 +617,7 @@ class _Inputs extends StatelessWidget {
   final Instanzadresse? instance;
   final List<String> installedFonts;
   final LogoFilePicker pickLogoFile;
+  final MoodleLogoFetcher? fetchMoodleLogo;
   final Future<String> Function(String asset) loadTemplate;
   final Zwischenablage clipboard;
   final String? themeStylesheet;
@@ -581,7 +630,12 @@ class _Inputs extends StatelessWidget {
         const SizedBox(height: 16),
         _SchoolNameField(input: input),
         const SizedBox(height: 16),
-        _LogoChoice(input: input, instance: instance, pickLogoFile: pickLogoFile),
+        _LogoChoice(
+          input: input,
+          instance: instance,
+          pickLogoFile: pickLogoFile,
+          fetchMoodleLogo: fetchMoodleLogo,
+        ),
         const SizedBox(height: 16),
         _FontsSection(input: input, installedFonts: installedFonts),
         const SizedBox(height: 8),
@@ -827,15 +881,22 @@ class _SchoolNameFieldState extends State<_SchoolNameField> {
 }
 
 class _LogoChoice extends StatelessWidget {
-  const _LogoChoice({required this.input, required this.instance, required this.pickLogoFile});
+  const _LogoChoice({
+    required this.input,
+    required this.instance,
+    required this.pickLogoFile,
+    required this.fetchMoodleLogo,
+  });
 
   final PrintPreparationInput input;
   final Instanzadresse? instance;
   final LogoFilePicker pickLogoFile;
+  final MoodleLogoFetcher? fetchMoodleLogo;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final moodleAvailable = input.moodleLogo != null && instance != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -844,18 +905,36 @@ class _LogoChoice extends StatelessWidget {
         SegmentedButton<LogoMode>(
           key: const Key('print-logo-mode'),
           showSelectedIcon: false,
-          segments: const [
-            ButtonSegment(value: LogoMode.file, label: Text('Bilddatei')),
-            ButtonSegment(value: LogoMode.url, label: Text('Adresse (URL)')),
+          segments: [
+            const ButtonSegment(value: LogoMode.file, label: Text('Bilddatei')),
+            const ButtonSegment(value: LogoMode.url, label: Text('Adresse (URL)')),
+            ButtonSegment(
+              value: LogoMode.moodle,
+              label: const Text('Moodle-Logo'),
+              enabled: moodleAvailable || input.logoMode == LogoMode.moodle,
+            ),
           ],
           selected: {input.logoMode},
           onSelectionChanged: (s) => input.edit(() => input.logoMode = s.single),
         ),
         const SizedBox(height: 8),
-        if (input.logoMode == LogoMode.file)
-          _LogoFileChoice(input: input, pickLogoFile: pickLogoFile)
-        else
-          _LogoUrlChoice(input: input, instance: instance),
+        switch (input.logoMode) {
+          LogoMode.file => _LogoFileChoice(input: input, pickLogoFile: pickLogoFile),
+          LogoMode.url => _LogoUrlChoice(input: input, instance: instance),
+          LogoMode.moodle => _MoodleLogoChoice(input: input, instance: instance, fetchMoodleLogo: fetchMoodleLogo),
+        },
+        if (!moodleAvailable && input.logoMode != LogoMode.moodle)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              instance == null
+                  ? 'Nach der Anmeldung kann moocp auch das Logo der Moodle-Seite in Originalauflösung verwenden.'
+                  : 'Auf den Seiten, die moocp bei der Anmeldung liest, zeigt Moodle kein Logo; '
+                        '„Moodle-Logo“ ist deshalb nicht wählbar.',
+              key: const Key('print-moodle-logo-none'),
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
       ],
     );
   }
@@ -1016,6 +1095,95 @@ class _LogoUrlChoiceState extends State<_LogoUrlChoice> {
               icon: Icons.privacy_tip_outlined,
               color: theme.colorScheme.onSurface,
             ),
+          ),
+      ],
+    );
+  }
+}
+
+/// The logo of the Moodle site in original resolution: which one, its
+/// address, and a preview that moocp loads through the allowlist.
+class _MoodleLogoChoice extends StatelessWidget {
+  const _MoodleLogoChoice({required this.input, required this.instance, required this.fetchMoodleLogo});
+
+  final PrintPreparationInput input;
+  final Instanzadresse? instance;
+  final MoodleLogoFetcher? fetchMoodleLogo;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final logo = input.moodleLogo;
+    final instance = this.instance;
+    if (logo == null || instance == null) {
+      return _Message(
+        key: const Key('print-moodle-logo-missing'),
+        text: 'moocp kennt kein Logo der Moodle-Seite. Bitte eine Bilddatei oder eine Adresse wählen.',
+        icon: Icons.error_outline,
+        color: theme.colorScheme.error,
+      );
+    }
+    final fetch = fetchMoodleLogo;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '${logo.areaName} der Moodle-Seite in Originalauflösung. Es liegt auf Ihrer Moodle-Instanz; '
+          'beim Drucken lädt der Browser es von dort.',
+        ),
+        const SizedBox(height: 4),
+        SelectableText(
+          logo.url(instance).toString(),
+          key: const Key('print-moodle-logo-url'),
+          style: theme.textTheme.bodySmall,
+        ),
+        if (fetch != null)
+          FutureBuilder<MoodleLogoCheck>(
+            future: input.moodleLogoCheck(logo, fetch),
+            builder: (context, snapshot) => switch (snapshot.data) {
+              null => const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Text('Das Logo wird für die Vorschau geladen …'),
+              ),
+              MoodleLogoUnavailable(:final message) => Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: _Message(
+                  key: const Key('print-moodle-logo-error'),
+                  text: '$message Die Snippets lassen sich trotzdem erzeugen. Erreicht der Browser das Logo '
+                      'beim Drucken nicht, bleibt die Stelle für das Logo leer; gedruckt wird trotzdem.',
+                  icon: Icons.warning_amber_outlined,
+                ),
+              ),
+              MoodleLogoImage(:final warnings, :final previewable, :final bytes, :final heightPx) => Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final w in warnings)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: _Message(key: const Key('print-logo-warning'), text: w, icon: Icons.warning_amber_outlined),
+                    ),
+                  if (heightPx != null && warnings.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text('Das Bild ist $heightPx Pixel hoch.'),
+                    ),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: previewable
+                        ? Image.memory(
+                            Uint8List.fromList(bytes),
+                            key: const Key('print-moodle-logo-preview'),
+                            height: 56,
+                            alignment: Alignment.centerLeft,
+                            fit: BoxFit.contain,
+                            semanticLabel: 'Vorschau des Moodle-Logos',
+                            errorBuilder: (_, _, _) => const Text('Das Bild ließ sich nicht anzeigen.'),
+                          )
+                        : const Text('Für SVG-Dateien zeigt moocp keine Vorschau.'),
+                  ),
+                ],
+              ),
+            },
           ),
       ],
     );

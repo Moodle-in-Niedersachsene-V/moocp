@@ -106,7 +106,7 @@ void main() {
     expect(k.saved, isNull);
 
     saveFails = false;
-    window.callback!(WindowMovedEvent(windowId: 1, newPosition: const nativ.Point(x: 300, y: 100)));
+    window.callback!(const WindowMovedEvent(windowId: 1, newPosition: nativ.Point(x: 300, y: 100)));
     await k.flush();
     expect(stored, [const WindowPlacement(ScreenRect(300, 100, 900, 700))]);
     expect(k.saved, stored.single);

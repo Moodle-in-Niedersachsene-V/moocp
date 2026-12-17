@@ -14,7 +14,7 @@ Die Grundregeln zum Testen stehen in A10 der [CLAUDE.md](../../CLAUDE.md) (Testk
 
 Tests warten wann immer möglich auf Ereignisse, nicht auf Zeitablauf. Zeitablauf macht Tests auf langsamen Rechnern und in der CI unzuverlässig.
 
-- **Frist nur als Notbremse:** Eine Frist im Test ist eine großzügige Sicherung (`notbremse`, Richtwert 20 s, unter der Grenze von 30 s je Test). Endet der erwartete Vorgang vorher anders, schlägt der Test sofort mit dem wirklichen Ausgang fehl; läuft die Frist ab, liefert `printOnFailure` eine Diagnose.
+- **Frist nur als Notbremse:** Eine Frist im Test ist eine großzügige Sicherung (in `test()`: `notbremse`, 20 s, unter der Grenze von 30 s je Test; `bisErfuellt` und `bisGefunden` für echte Ein- und Ausgabe in `testWidgets` behalten ihre 2 Minuten, `echteWartefrist`). Endet der erwartete Vorgang vorher anders, schlägt der Test sofort mit dem wirklichen Ausgang fehl; läuft die Frist ab, liefert `printOnFailure` eine Diagnose.
 - **Frist der App selbst:** Prüft ein Test eine Frist der App, lässt er die Uhr nicht laufen. Die App bekommt den Zeitgeber übergeben (Vorgabe: echter `Timer`, Verhalten unverändert), und der Test löst die Frist selbst aus, sobald der erwartete Zustand erreicht ist.
 - **Keine festen Pump-Zahlen oder Wartezeiten** (`Future.delayed`, `pump(Duration)` bei echter Ein- und Ausgabe) als Ersatz für das Warten auf das Ergebnis.
 - **Hilfen:** `test/hilfen/echte_ein_ausgabe.dart` (`bisErfuellt`, `bisGefunden`, `bisWahr`, `ordnerLoeschen`), `test/hilfen/notbremse.dart` (`notbremse`, `bisEreignis`), `test/hilfen/fake_zeit.dart` (`FakeZeit`).

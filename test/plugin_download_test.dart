@@ -188,7 +188,9 @@ void main() {
   group('Der Ordner', () {
     test('liegt außerhalb des Arbeitsordners und wird beim Einrichten (Start) geleert', () {
       final basis = (Directory(p.join(wurzel.path, 'start'))..createSync()).path;
-      // Unter Linux liegt der Ordner im privaten Grundordner (privater_ordner.dart).
+      // On Linux, testDownloads (umgebung: const {}) puts the folder in a private base folder of the test's own,
+      // <basis>/moocp-<uid>/moocp_plugin_downloads, not in the machine's $XDG_RUNTIME_DIR/moocp.
+      // The real location is covered by test/privater_ordner_test.dart.
       final (erster, _) = testDownloads(basis);
       final alt = File(p.join(erster.wurzel, 'beispiel', 'A', '1.csv'))
         ..createSync(recursive: true)

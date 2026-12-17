@@ -36,6 +36,8 @@ Future<T> mitAntwortgrenze<T>(
 /// binnen [grenze] kein weiterer, gibt der Strom eine [TimeoutException] aus.
 /// Solange der Abonnent pausiert (etwa während der Rumpf eines `await for`
 /// läuft), zählt die Zeit nicht; danach beginnt sie neu.
+/// Für Ströme mit einem Abonnenten wie `HttpClientResponse`; anders als
+/// `Stream.timeout` ohne eigenen Zweig für Broadcast-Ströme.
 Stream<T> stromMitAntwortgrenze<T>(
   Stream<T> s,
   Duration grenze, {

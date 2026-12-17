@@ -81,6 +81,22 @@ void main() {
       expect(zeit.timer, isEmpty);
     });
 
+    test('an error of the source comes through unchanged and starts the limit again', () async {
+      final zeit = FakeZeit();
+      final quelle = StreamController<int>();
+      addTearDown(quelle.close);
+      final fehler = <Object>[];
+      final abo = stromMitAntwortgrenze(quelle.stream, grenze, timer: zeit.fabrik).listen((_) {}, onError: fehler.add);
+      await zeit.vor(const Duration(seconds: 20));
+      quelle.addError(const SocketException('weg'));
+      await zeit.vor(const Duration(seconds: 20));
+      expect(fehler.single, isA<SocketException>(), reason: '40 s in all, but 20 s since the error');
+      await zeit.vor(const Duration(seconds: 10));
+      expect(fehler.last, isA<TimeoutException>());
+      await abo.cancel();
+      expect(zeit.timer, isEmpty);
+    });
+
     test('while the listener pauses, the time does not count', () async {
       final zeit = FakeZeit();
       final quelle = StreamController<int>();

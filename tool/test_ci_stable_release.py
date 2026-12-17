@@ -1,4 +1,5 @@
 """Stabile Freigabe über die Release-CLI, mit GitHub/Git als Außengrenze."""
+import base64
 import contextlib
 import io
 import json
@@ -23,6 +24,10 @@ class StableGitHub(FakeGitHub):
         self.releases[0]['target_commitish'] = OLD_SHA
         self.compare[(OLD_SHA, 'main')] = {'status': 'ahead'}
         self.issues = []
+        self.source_version = "0.15.0"
+        self.main_pushes = 1
+        self.approvals = [{"state": "approved", "user": {"login": "other-maintainer"},
+                           "environments": [{"name": "stable"}]}]
         self.pulls = []
         self.environment = {'protection_rules': [{'type': 'required_reviewers',
                             'prevent_self_review': True, 'reviewers': [{'type': 'User', 'reviewer': {'id': 42}}]}]}
@@ -36,6 +41,12 @@ class StableGitHub(FakeGitHub):
         return super().__call__(*args)
 
     def api(self, path):
+        if '/actions/runs?head_sha=' in path:
+            return json.dumps({'total_count': self.main_pushes})
+        if '/contents/pubspec.yaml?ref=' in path:
+            return json.dumps({'content': base64.b64encode(f'version: {self.source_version}+1'.encode()).decode()})
+        if path.endswith('/approvals'):
+            return json.dumps(self.approvals)
         if path.endswith('/environments/stable'):
             return json.dumps(self.environment)
         page = int(parse_qs(urlsplit(path).query).get('page', ['1'])[0])
@@ -222,6 +233,129 @@ class StablePublishTest(StableFixture):
         self.github.tags['v0.13.0'] = MAIN_SHA
         with self.assertRaisesRegex(ci_release.ReleaseError, 'Tag'):
             self.promote()
+
+
+class DirectStableTest(StableFixture):
+    def setUp(self):
+        super().setUp()
+        self.github.releases = []
+        self.github.compare[(MAIN_SHA, 'main')] = {'status': 'identical'}
+        self.values = dict(channel='stable', stable_exception=True,
+                           stable_sha=MAIN_SHA, exception_reason='Gemeinsam geprüfter Stand')
+
+    def direct_plan(self, **overrides):
+        return ci_release.plan(env(**(self.values | overrides)), '20261115', self.pubspec)
+
+    def test_direct_main_needs_no_nightly_and_uses_source_version(self):
+        result = self.direct_plan()
+        self.assertEqual((result['sha'], result['version'], result['tag'], result['publish']),
+                         (MAIN_SHA, '0.15.0', 'v0.15.0', 'true'))
+        self.assertEqual(self.direct_plan(gate_only=True)['build'], 'false')
+        self.assertEqual(self.direct_plan(publish=False)['publish'], 'false')
+        self.github.add_nightly('v0.15.0-nightly.20261115.1', OLD_SHA)
+        self.assertEqual(self.direct_plan()['version'], '0.15.0')
+
+    def test_cli_preserves_exception_sha_reason_and_summary(self):
+        output = Path(self.temp.name) / 'output'
+        summary = Path(self.temp.name) / 'summary'
+        with contextlib.chdir(self.temp.name), patch.dict(os.environ, {
+                'GITHUB_OUTPUT': str(output), 'GITHUB_STEP_SUMMARY': str(summary)}), \
+                contextlib.redirect_stdout(io.StringIO()):
+            status = ci_release.main(['plan', '--event', 'workflow_dispatch', '--ref', 'refs/heads/main',
+                                      '--repo', REPO, '--sha', OLD_SHA, '--channel', 'stable',
+                                      '--stable-exception', 'true', '--stable-sha', MAIN_SHA,
+                                      '--exception-reason', self.values['exception_reason'],
+                                      '--gate-only', 'true'])
+        self.assertEqual(status, 0)
+        self.assertIn(f'sha={MAIN_SHA}', output.read_text().splitlines())
+        self.assertIn('stable_exception=true', output.read_text().splitlines())
+        self.assertIn('build=false', output.read_text().splitlines())
+        self.assertIn(self.values['exception_reason'], summary.read_text())
+        self.assertIn(MAIN_SHA, summary.read_text())
+
+    def test_merged_pr_head_with_green_checks_cannot_replace_a_main_push(self):
+        self.github.compare[(MAIN_SHA, 'main')] = {'status': 'ahead'}
+        self.github.main_pushes = 0
+        with self.assertRaisesRegex(ci_release.ReleaseError, 'gepushter Stand von main'):
+            self.direct_plan()
+
+    def test_partial_or_ambiguous_exception_is_refused(self):
+        for overrides in [dict(stable_exception=False), dict(exception_reason=' '),
+                          dict(exception_reason='first\nsecond'), dict(stable_sha='main'),
+                          dict(stable_sha=MAIN_SHA[:12]), dict(nightly_tag=TAG),
+                          dict(ref='refs/heads/feature'), dict(channel='nightly'),
+                          dict(event='push'), dict(repo='example/fork')]:
+            with self.subTest(overrides=overrides), self.assertRaises(ci_release.ReleaseError):
+                self.direct_plan(**overrides)
+
+    def test_exception_keeps_main_bug_checks_and_environment_gates(self):
+        self.github.compare.clear()
+        with self.assertRaisesRegex(ci_release.ReleaseError, 'main'):
+            self.direct_plan()
+        self.github.compare[(MAIN_SHA, 'main')] = {'status': 'identical'}
+        self.github.issues = [{'number': 71, 'body': TAG}]
+        with self.assertRaisesRegex(ci_release.ReleaseError, '#71'):
+            self.direct_plan()
+        self.github.issues = []
+        self.github.check_runs[MAIN_SHA] = []
+        with self.assertRaisesRegex(ci_release.ReleaseError, 'Prüfungen'):
+            self.direct_plan(publish=False)
+        self.github.check_runs.clear()
+        self.github.environment = {'protection_rules': []}
+        with self.assertRaisesRegex(ci_release.ReleaseError, 'Selbstfreigabe'):
+            self.direct_plan()
+
+    def direct_publish(self, triggering_actor="initiator"):
+        root = Path(self.temp.name)
+        self.pubspec.write_text('version: 0.15.0+1\n')
+        assets = root / 'assets'
+        assets.mkdir(exist_ok=True)
+        for name in ci_release.expected_files('0.15.0'):
+            (assets / name).write_bytes(b'package')
+        notes = root / 'notes.md'
+        notes.write_text('- Neu: Beispiel.\n')
+        with contextlib.chdir(root), patch.dict(os.environ, {'GITHUB_RUN_ID': '123',
+                'GITHUB_ACTOR': 'initiator', 'GITHUB_TRIGGERING_ACTOR': triggering_actor,
+                'GITHUB_STEP_SUMMARY': str(root / 'summary')}):
+            ci_release.publish(REPO, MAIN_SHA, 'stable', 'v0.15.0', '0.15.0', notes, assets,
+                               stable_exception=True, exception_reason=self.values['exception_reason'])
+        return notes.read_text()
+
+    def test_publish_records_reason_commit_approval_and_run_before_tagging(self):
+        notes = self.direct_publish()
+        for evidence in [MAIN_SHA, 'Gemeinsam geprüfter Stand', '@initiator',
+                         '@other-maintainer', '/actions/runs/123']:
+            self.assertIn(evidence, notes)
+            self.assertIn(evidence, (Path(self.temp.name) / 'summary').read_text())
+        self.assertEqual(self.github.tags['v0.15.0'], MAIN_SHA)
+        self.assertTrue(any(c[:3] == ('gh', 'release', 'create') for c in self.github.commands))
+
+    def test_other_maintainer_can_retry_failed_publish_without_losing_their_approval(self):
+        self.assertIn('@other-maintainer', self.direct_publish(triggering_actor='other-maintainer'))
+        self.assertEqual(self.github.tags['v0.15.0'], MAIN_SHA)
+
+    def test_publish_rechecks_new_bug_failed_checks_and_approval_without_tagging(self):
+        for failure in ['bug', 'checks', 'self', 'missing', 'wrong-environment']:
+            with self.subTest(failure=failure):
+                self.direct_plan()
+                if failure == 'bug':
+                    self.github.issues = [{'number': 71, 'body': ''}]
+                elif failure == 'checks':
+                    self.github.check_runs[MAIN_SHA] = []
+                elif failure == 'self':
+                    self.github.approvals[0]['user']['login'] = 'initiator'
+                elif failure == 'missing':
+                    self.github.approvals = []
+                else:
+                    self.github.approvals[0]['environments'] = [{'name': 'other'}]
+                with self.assertRaises(ci_release.ReleaseError):
+                    self.direct_publish()
+                self.assertNotIn('v0.15.0', self.github.tags)
+                self.assertFalse(any(c[:3] == ('gh', 'release', 'create') for c in self.github.commands))
+                self.github.issues = []
+                self.github.check_runs.clear()
+                self.github.approvals = [{'state': 'approved', 'user': {'login': 'other-maintainer'},
+                                          'environments': [{'name': 'stable'}]}]
 
 
 class BumpTest(unittest.TestCase):

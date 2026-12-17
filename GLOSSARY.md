@@ -370,7 +370,7 @@ _Englisch_: update channel
 _Vermeiden_: Zweig (für den Kanal), Ring
 
 **Stabile Version**:
-Eine Version, die vorher als Nightly bei Testern lief und danach als stabil veröffentlicht wurde. Nur sie bekommt, wer den Kanal „Stabil“ gewählt hat.
+Eine als stabil veröffentlichte Version: regulär aus einer bewährten Nightly oder als begründete gemeinsame Ausnahme beider Maintainer aus einem geprüften Stand von `main` (E39). Nur sie bekommt, wer den Kanal „Stabil“ gewählt hat.
 _Englisch_: stable release
 _Vermeiden_: Release (allein, für die stabile Version)
 

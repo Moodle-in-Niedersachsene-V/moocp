@@ -14,13 +14,17 @@ Der Tag heißt `v<kommende Version>-nightly.<JJJJMMTT>.<n>`, etwa `v0.13.0-night
 
 ### Wie eine Nightly stabil wird
 
-Ein Maintainer wählt eine veröffentlichte Nightly – nicht zwingend die letzte – und startet in GitHub Actions die stabile Version aus genau ihrem Commit. Gebaut wird also nur, was Tester schon in der Hand hatten, und `main` arbeitet daneben weiter. Die Schranke:
+Im Regelfall wählt ein Maintainer eine veröffentlichte Nightly – nicht zwingend die letzte – und startet in GitHub Actions die stabile Version aus genau ihrem Commit. Gebaut wird also nur, was Tester schon in der Hand hatten, und `main` arbeitet daneben weiter. Die Schranke:
 
 - die Nightly ist mindestens 14 Tage veröffentlicht (bei zwei Maintainern und in den Ferien kommt in kürzerer Zeit zu wenig Rückmeldung);
 - kein offenes Issue mit den Labels `nightly` und `bug` betrifft diese oder eine frühere Nightly;
 - der andere Maintainer bestätigt im GitHub-Environment `stable`, dass er die Nightly selbst lange genug benutzt hat; wer den Lauf gestartet hat, kann ihn dort nicht selbst bestätigen. Eine stabile Version braucht so immer beide.
 
-Danach wird die Version Tag `v<Version>` und Release wie in E12, und `main` springt auf die nächste Nebenversion; was nach dem gewählten Commit gemergt wurde, gehört zu ihr.
+**Gemeinsame Ausnahme.** Beide Maintainer können einen geprüften Stand von `main` direkt als stabile Nebenversion freigeben, auch ohne vorherige Nightly oder Mindestwartezeit. Der startende Maintainer wählt die Ausnahme ausdrücklich, nennt den vollständigen Commit-SHA und begründet sie im Lauf. Grüne technische Prüfungen und die Bug-Schranke bleiben Pflicht; bei der direkten Freigabe sperrt jedes offene Issue mit beiden Labels `nightly` und `bug`. Der andere Maintainer bestätigt im Environment `stable` den konkreten Stand und die Begründung; Selbstfreigabe bleibt ausgeschlossen. Vor der Veröffentlichung prüft der Workflow die Schranken erneut und hält SHA, Begründung, Antragsteller, Bestätigung und Lauf im Release fest. Die Ausnahme überspringt nur die Nightly-Veröffentlichung und Wartezeit, keine technische Prüfung oder zweite Zustimmung.
+
+Die Versionsnummer allein bindet keinen Quellstand: Eine `0.15.0` darf zunächst als Nightly erscheinen und später aus demselben oder einem neueren geprüften `main`-Stand als Stable `0.15.0` freigegeben werden. Für den neueren Stand gilt entweder wieder der reguläre Nightly-Weg oder die gemeinsame Ausnahme.
+
+Auf beiden Wegen wird die Version Tag `v<Version>` und Release wie in E12, und `main` springt auf die nächste Nebenversion; was nach dem gewählten Commit gemergt wurde, gehört zu ihr.
 
 ### Reviews: Ship, Show, Ask
 

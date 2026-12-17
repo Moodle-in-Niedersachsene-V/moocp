@@ -453,6 +453,7 @@ void main() {
       expect(find.text('Moodle-Profil hinzufügen'), findsOneWidget);
       await tester.enterText(find.byKey(const Key('profile-name')), 'Moodle Test');
       await tester.enterText(find.byKey(const Key('profile-address')), 'https://test.schule.example');
+      await tester.pump();
       await tester.tap(find.text('Hinzufügen'));
       await tester.pumpAndSettle();
 
@@ -489,6 +490,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('profile-name')), 'Moodle Test');
       await tester.enterText(find.byKey(const Key('profile-address')), 'https://test.schule.example');
+      await tester.pump();
       await tester.tap(find.text('Hinzufügen'));
       await tester.pumpAndSettle();
 

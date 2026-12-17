@@ -17,6 +17,11 @@ runs:
         sudo apt-get update
         # shellcheck disable=SC2086 # Leerzeichen trennen die Pakete.
         sudo apt-get install -y $EXTRA_PACKAGES clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev libjsoncpp-dev libayatana-appindicator3-dev libkeybinder-3.0-dev libx11-dev libxi-dev libxtst-dev
+    - name: Native Windows dependencies
+      if: runner.os == 'Windows'
+      shell: pwsh
+      # Flutter-Action entpackt das Windows-SDK mit unzip, nicht mit Expand-Archive.
+      run: choco install unzip --yes --no-progress
     - uses: actions/setup-python@v7
       with:
         python-version: '3.12'

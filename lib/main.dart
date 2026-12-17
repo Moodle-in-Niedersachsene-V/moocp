@@ -661,7 +661,7 @@ class Hauptseite extends StatefulWidget {
   State<Hauptseite> createState() => _HauptseiteState();
 }
 
-class _HauptseiteState extends State<Hauptseite> {
+class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   late final List<Instanz> _instanzen = [
     Instanz(widget.moodle, widget.freigaben, widget.dienst),
     ...widget.weitere,
@@ -831,6 +831,7 @@ class _HauptseiteState extends State<Hauptseite> {
     _adressFokus.addListener(() {
       if (!_adressFokus.hasFocus) _erkennen();
     });
+    WidgetsBinding.instance.addObserver(this);
     _fensterAnmelden();
     for (final i in _instanzen) {
       _ssoHaken(i);
@@ -854,25 +855,33 @@ class _HauptseiteState extends State<Hauptseite> {
     });
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _fensterAnmelden(spaet: true);
+  }
+
   /// Meldet _fensterEreignis am Fenster an, sobald es bekannt ist (siehe
-  /// _appFenster). Läuft beim Aufbau und noch einmal vor jedem Zugriff auf das
-  /// Fenster, falls die App beim Start nicht vorn war.
-  void _fensterAnmelden() {
+  /// _appFenster). Läuft beim Aufbau und, falls die App beim Start nicht vorn
+  /// war, noch einmal, wenn sie aktiv wird (didChangeAppLifecycleState). Das
+  /// ist dann [spaet]: Das Fenster ist schon in Gebrauch und springt nicht
+  /// mehr an seine gemerkte Stelle.
+  void _fensterAnmelden({bool spaet = false}) {
     if (_fensterAbo != null) return;
     try {
       final fenster = _appFenster();
       _fensterAbo = fenster?.addListener(_fensterEreignis);
-      if (fenster != null) _placementStart(fenster);
+      if (fenster != null) _placementStart(fenster, restore: !spaet);
     } catch (_) {
       // Ohne Fensterzugriff bleibt das Schließen, wie das Fenster es vorgibt.
     }
   }
 
-  /// Gives the window its last place and starts remembering it, the first
-  /// time the window is known. That is at start unless the app was not in
-  /// front then (_appFenster); the window then moves when it first comes
-  /// forward.
-  void _placementStart(Window fenster) {
+  /// Starts remembering the place of the window, the first time the window
+  /// is known, and with [restore] gives it its last place first. That is at
+  /// start; if the app was not in front then (_appFenster), the window is
+  /// only known once the app becomes active, and without [restore]: a window
+  /// that is already in use would jump.
+  void _placementStart(Window fenster, {required bool restore}) {
     if (_placementKeeper != null) return;
     final keeper = WindowPlacementKeeper(
       fenster,
@@ -892,7 +901,7 @@ class _HauptseiteState extends State<Hauptseite> {
       ),
     );
     _placementKeeper = keeper;
-    keeper.restore();
+    if (restore) keeper.restore();
     keeper.listen();
   }
 
@@ -2001,6 +2010,7 @@ class _HauptseiteState extends State<Hauptseite> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _ssoAbbrechen();
     for (final i in _pluginProfilHoerer.keys.toList()) {
       _pluginProfilHakenEntfernen(i);

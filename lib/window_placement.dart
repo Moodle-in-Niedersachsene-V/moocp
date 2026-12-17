@@ -134,7 +134,10 @@ StartPlacement? startPlacement({
   if (saved == null || displays.isEmpty) return null;
   final primary = displays.firstWhere((d) => d.isPrimary, orElse: () => displays.first).workArea;
   if (!canPosition) {
-    final size = _fit(saved.bounds, primary);
+    final size = (
+      width: _fitLength(saved.bounds.width, primary.width, frameTolerance * 2),
+      height: _fitLength(saved.bounds.height, primary.height, frameTolerance),
+    );
     return StartPlacement(
       ScreenRect(initial.x, initial.y, size.width, size.height),
       setPosition: false,
@@ -158,23 +161,51 @@ StartPlacement? startPlacement({
   }
   // The display the window lands on is the one holding most of it. It is
   // never larger than that display and lies fully on it, so its title bar
-  // stays reachable; a window already fully on it keeps its exact place.
+  // stays reachable; a window already on it keeps its exact place, also when
+  // it exceeds the work area by no more than the invisible frame
+  // ([frameTolerance]) at the left, right and bottom.
   var target = displays.first.workArea;
   for (final d in displays) {
     if (b.overlap(d.workArea) > b.overlap(target)) target = d.workArea;
   }
-  final size = _fit(b, target);
+  final x = _fitAxis(b.x, b.width, target.x, target.right, before: frameTolerance, after: frameTolerance);
+  final y = _fitAxis(b.y, b.height, target.y, target.bottom, before: 0, after: frameTolerance);
   return StartPlacement(
-    ScreenRect(
-      b.x.clamp(target.x, target.right - size.width).toDouble(),
-      b.y.clamp(target.y, target.bottom - size.height).toDouble(),
-      size.width,
-      size.height,
-    ),
+    ScreenRect(x.start, y.start, x.length, y.length),
     setPosition: true,
     maximize: saved.maximized,
   );
 }
+
+/// How far (logical pixels) a saved window may exceed the work area of its
+/// display before it is moved or made smaller. On Windows the bounds of a
+/// window include an invisible resize frame of about 7 logical pixels at the
+/// left, right and bottom: a window flush with a screen edge, or snapped to
+/// half the screen with Win+Arrow, is saved with such an overhang, and moving
+/// or shrinking it on restore would change what the user had set. The top has
+/// none (the title bar must stay on screen). Applied on every platform; where
+/// there is no such frame, 8 pixels beyond the edge change nothing visible.
+const double frameTolerance = 8;
+
+/// The part of one axis a window takes: from [pos] over [len], kept as it is
+/// within the work area from [start] to [end] widened by [before] and
+/// [after]; otherwise no longer than the work area and moved fully into it.
+({double start, double length}) _fitAxis(
+  double pos,
+  double len,
+  double start,
+  double end, {
+  required double before,
+  required double after,
+}) {
+  if (pos >= start - before && pos + len <= end + after) return (start: pos, length: len);
+  final length = math.min(len, end - start);
+  return (start: pos.clamp(start, end - length).toDouble(), length: length);
+}
+
+/// [length], no larger than [extent] plus [tolerance].
+double _fitLength(double length, double extent, double tolerance) =>
+    length <= extent + tolerance ? length : extent;
 
 /// The size of [r], no larger than [area].
 ({double width, double height}) _fit(ScreenRect r, ScreenRect area) =>

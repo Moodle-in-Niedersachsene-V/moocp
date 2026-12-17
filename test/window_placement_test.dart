@@ -109,6 +109,47 @@ void main() {
       );
     });
 
+    test('the invisible window frame at the screen edge is kept', () {
+      // Windows saves a window flush with the left edge at x = -7.
+      const flush = WindowPlacement(ScreenRect(-7, 100, 900, 700));
+      expect(
+        startPlacement(saved: flush, initial: initial, displays: both, canPosition: true),
+        const StartPlacement(ScreenRect(-7, 100, 900, 700), setPosition: true, maximize: false),
+      );
+    });
+
+    test('a window snapped to half the screen, 7 px over the work area, is kept', () {
+      const half = WindowPlacement(ScreenRect(-7, 0, 974, 1047));
+      expect(
+        startPlacement(saved: half, initial: initial, displays: both, canPosition: true),
+        const StartPlacement(ScreenRect(-7, 0, 974, 1047), setPosition: true, maximize: false),
+      );
+      const right = WindowPlacement(ScreenRect(953, 0, 974, 1047));
+      expect(
+        startPlacement(saved: right, initial: initial, displays: const [primary], canPosition: true),
+        const StartPlacement(ScreenRect(953, 0, 974, 1047), setPosition: true, maximize: false),
+      );
+    });
+
+    test('a window beyond the frame tolerance is still clamped onto the display', () {
+      const left = WindowPlacement(ScreenRect(-20, 100, 900, 700));
+      expect(
+        startPlacement(saved: left, initial: initial, displays: const [primary], canPosition: true),
+        const StartPlacement(ScreenRect(0, 100, 900, 700), setPosition: true, maximize: false),
+      );
+      const tall = WindowPlacement(ScreenRect(100, 0, 900, 1060));
+      expect(
+        startPlacement(saved: tall, initial: initial, displays: const [primary], canPosition: true),
+        const StartPlacement(ScreenRect(100, 0, 900, 1040), setPosition: true, maximize: false),
+      );
+      // The top has no invisible frame: the title bar stays on the display.
+      const high = WindowPlacement(ScreenRect(100, -7, 900, 700));
+      expect(
+        startPlacement(saved: high, initial: initial, displays: const [primary], canPosition: true),
+        const StartPlacement(ScreenRect(100, 0, 900, 700), setPosition: true, maximize: false),
+      );
+    });
+
     test('without a known position (Wayland) only the size applies, kept within the primary display', () {
       const saved = WindowPlacement(ScreenRect(2000, 100, 2400, 800), maximized: true);
       expect(

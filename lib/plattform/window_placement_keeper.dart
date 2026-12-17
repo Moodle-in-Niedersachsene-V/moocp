@@ -33,12 +33,20 @@ enum PlacementStep { restore, listen, read, save }
 /// Keeps the place of [window]: [restore] once at start, [listen] for the
 /// changes, [flush] before closing, [dispose] at the end.
 class WindowPlacementKeeper {
-  WindowPlacementKeeper(this.window, {required this.saved, required this.save, required this.failed});
+  WindowPlacementKeeper(this.window, {required this.saved, required this.save, required this.failed}) {
+    _persisted = saved;
+  }
 
   final Window window;
 
-  /// The place remembered last; updated with each save.
+  /// The place remembered last; updated with each change, and set back to
+  /// the stored one when a save fails, so that the next change or [flush]
+  /// tries again.
   WindowPlacement? saved;
+
+  /// The place known to be stored: [saved] at the start, then the last save
+  /// that succeeded.
+  WindowPlacement? _persisted;
 
   /// Stores a new place (in the settings).
   final Future<void> Function(WindowPlacement placement) save;
@@ -122,7 +130,9 @@ class WindowPlacementKeeper {
         positionKnown: windowPositionKnown,
       );
     } catch (e) {
+      // Reading fails the same way after every move: say so once and stop.
       failed(PlacementStep.read, e);
+      dispose();
       return;
     }
     if (changed == null) return;
@@ -130,7 +140,11 @@ class WindowPlacementKeeper {
     saved = next;
     // One save after the other: the settings file is written as a whole.
     final before = _saving ?? Future<void>.value();
-    _saving = before.then((_) => save(next)).catchError((Object e) => failed(PlacementStep.save, e));
+    _saving = before.then((_) => save(next)).then<void>((_) => _persisted = next).catchError((Object e) {
+      // Not stored: forget it, unless a later change has replaced it already.
+      if (saved == next) saved = _persisted;
+      failed(PlacementStep.save, e);
+    });
   }
 
   void dispose() {

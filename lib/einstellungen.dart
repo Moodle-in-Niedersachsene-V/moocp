@@ -480,19 +480,35 @@ class Einstellungen {
   /// Wie [speichern], in eine andere Datei (für die Tests und [laden]).
   Future<void> speichernNach(File ziel) => _speichern(ziel);
 
+  /// The ending of the temporary file a save writes first ([_speichern]); a
+  /// leftover from a crash is never read, and the next save overwrites it.
+  static const _tempEndung = '.tmp';
+
   /// The save running last; the next one waits for it.
   Future<void> _lastSave = Future<void>.value();
 
-  /// Writes one save after the other, never two at once: both would truncate
-  /// the file and write from its start, and a shorter content written over a
-  /// longer one would leave the tail of the longer behind as broken JSON. The
-  /// window place (windowPlacement) is saved often, alongside every other
-  /// save.
+  /// Writes one save after the other, never two at once. The content goes to
+  /// a temporary file next to [ziel] first and replaces it by a rename, so a
+  /// crash or power cut during the write leaves the old file whole instead of
+  /// broken JSON (which [laden] would replace by the defaults, losing the
+  /// profiles, plugin consents and approval level). The window place
+  /// (windowPlacement) is saved after every move, alongside every other save.
   Future<void> _speichern(File ziel) {
     final save = _lastSave.catchError((Object _) {}).then((_) async {
       await ziel.parent.create(recursive: true);
-      await ziel.writeAsString(const JsonEncoder.withIndent('  ').convert(zuJson()));
-      dateiRechteSetzen(ziel);
+      final temp = File('${ziel.path}$_tempEndung');
+      try {
+        await temp.writeAsString(const JsonEncoder.withIndent('  ').convert(zuJson()), flush: true);
+        dateiRechteSetzen(temp);
+        await temp.rename(ziel.path);
+      } catch (_) {
+        try {
+          if (await temp.exists()) await temp.delete();
+        } catch (_) {
+          // The first error is the one to report; a leftover is replaced by the next save.
+        }
+        rethrow;
+      }
     });
     _lastSave = save;
     return save;

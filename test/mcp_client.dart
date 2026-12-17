@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/mcp/kanal.dart';
 import 'package:moocp/mcp/mcp_dienst.dart';
 
+import 'hilfen/notbremse.dart';
+
 /// Ein MCP-Client wie eine Brücke: Er verbindet sich über den Kanal des
 /// laufenden Servers, dessen Profil [port] hat (die Nummer des Profils dient
 /// nur noch dazu, den Server zu finden), und spricht zeilenweises JSON-RPC.
@@ -89,12 +91,20 @@ class McpTestClient {
     String number,
     bool Function(String) ready,
   ) async {
+    // Asks until the status is reached, not a fixed number of times: under
+    // load the background run gets there late (#502). Only the emergency
+    // brake ends the wait.
+    final uhr = Stopwatch()..start();
     var result = '';
-    for (var i = 0; i < 100; i++) {
+    var runden = 0;
+    while (true) {
+      runden++;
       result = await tool(toolName, {'id': number});
       if (ready(result)) return result;
+      if (uhr.elapsed >= notbremse) break;
       await Future<void>.delayed(const Duration(milliseconds: 20));
     }
+    printOnFailure('Asked $toolName $runden times in ${uhr.elapsedMilliseconds} ms');
     fail('Status wurde nicht erreicht: $result');
   }
 }

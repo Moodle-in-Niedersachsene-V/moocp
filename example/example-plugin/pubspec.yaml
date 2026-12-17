@@ -14,4 +14,4 @@ environment:
 # jede Lizenz haben darf; eine GPL-Abhängigkeit nähme ihm das. mcp_dart ist dasselbe Paket, das moocp für MCP benutzt;
 # pubspec.lock hält die Versionen fest.
 dependencies:
-  mcp_dart: ^2.4.2
+  mcp_dart: ^2.4.5

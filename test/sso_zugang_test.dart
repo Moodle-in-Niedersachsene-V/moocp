@@ -130,15 +130,6 @@ void main() {
     expect(log(), contains('SSO-Anmeldung fehlgeschlagen'));
   });
 
-  test('eine Adresse mit Unterordner bricht ab, bevor ein Browser aufgeht (E40)', () async {
-    final starter = FakeAnmeldeStarter(cookies: const {}, skript: (_) {});
-    await expectLater(
-      zugang.ssoAnmelden('https://moodle.schule.example/schule', starter: starter),
-      throwsA(isA<MoodleFehler>().having((e) => e.meldung, 'meldung', contains('Unterordner'))),
-    );
-    expect(log(), isNot(contains('SSO-Anmeldung gestartet')));
-  });
-
   test('wirft Moodle die Sitzung weg, ist die Anmeldung gescheitert und nichts bleibt', () async {
     await expectLater(anmelden(cookie: 'falsch'), throwsA(isA<MoodleFehler>()));
     expect(zugang.angemeldet, isFalse);

@@ -45,6 +45,7 @@ class EinrichtungDialog extends StatefulWidget {
     this.embedded = false,
     this.onChecked,
     this.onBusy,
+    this.onChecking,
     super.key,
   });
 
@@ -83,6 +84,10 @@ class EinrichtungDialog extends StatefulWidget {
   /// Embedded only: true while „Installieren“ writes into the tools, so the
   /// settings neither close nor change the category meanwhile.
   final ValueChanged<bool>? onBusy;
+
+  /// Embedded: called when a check starts, with a future that completes after
+  /// [onChecked] has had its result. The settings wait for it before closing.
+  final ValueChanged<Future<void>>? onChecking;
 
   @override
   State<EinrichtungDialog> createState() => _EinrichtungDialogState();
@@ -133,14 +138,22 @@ class _EinrichtungDialogState extends State<EinrichtungDialog> {
 
   void _protokoll(Art art, String text) => widget.protokoll.eintrag(art, 'KI-Werkzeuge einrichten: $text');
 
-  Future<Einrichtungsstand?> _neuPruefen() async {
+  Future<Einrichtungsstand?> _neuPruefen() {
+    final pruefung = _pruefen();
+    widget.onChecking?.call(pruefung);
+    return pruefung;
+  }
+
+  /// [onChecked] gets the result even when the panel is gone by then (the
+  /// teacher switched to another category): the settings must know it.
+  Future<Einrichtungsstand?> _pruefen() async {
     Einrichtungsstand? neu;
     try {
       neu = await widget.pruefen();
     } catch (x, st) {
       _protokoll(Art.fehler, 'Prüfung fehlgeschlagen: ${fehlerBeschreibung(x, st)}');
     }
-    if (mounted) widget.onChecked?.call(neu);
+    widget.onChecked?.call(neu);
     return neu;
   }
 

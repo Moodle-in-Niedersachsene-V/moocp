@@ -757,11 +757,16 @@ class PluginsBereich extends StatefulWidget {
     this.dateiWaehlen,
     this.archivSystem,
     this.archivArch,
+    this.onChanged,
     super.key,
   });
 
   final Plugins plugins;
   final List<Profil> profile;
+
+  /// Called whenever the list changes (a decision, an installation, a plugin
+  /// that failed), so the settings can update the count beside „Plugins“.
+  final VoidCallback? onChanged;
 
   /// Das in moocp gerade gewählte Instanzprofil, für das ein Klick auf eine
   /// Aktion gilt (E42); ohne Angabe das erste Profil in [profile].
@@ -812,6 +817,14 @@ class _PluginsBereichState extends State<PluginsBereich> {
 
   Profil? get _gewaehltesProfil =>
       widget.aktuellesProfil ?? (widget.profile.isNotEmpty ? widget.profile.first : null);
+
+  /// Every change of the list rebuilds through here, so this is where the
+  /// settings learn of it.
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    widget.onChanged?.call();
+  }
 
   @override
   void initState() {

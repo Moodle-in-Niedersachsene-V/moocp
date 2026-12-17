@@ -1,6 +1,7 @@
 // The settings as a full-screen page with categories (#478): list and details,
 // the narrow window, the back arrow, the category kept for the run of the app,
 // the embedded „KI-Werkzeuge“ and „Offene Sperren“.
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -43,6 +44,7 @@ void main() {
     bool loeschen = false,
     List<Profil> profile = const [],
     ValueListenable<bool>? beschaeftigt,
+    bool settle = true,
   }) async {
     final ergebnis = ValueNotifier<EinstellungenErgebnis?>(null);
     await tester.pumpWidget(MaterialApp(
@@ -72,7 +74,8 @@ void main() {
       ),
     ));
     await tester.tap(find.text('öffnen'));
-    await tester.pumpAndSettle();
+    // A running check animates its progress bar, which never settles.
+    settle ? await tester.pumpAndSettle() : await tester.pump(const Duration(milliseconds: 500));
     return ergebnis;
   }
 
@@ -268,8 +271,25 @@ void main() {
       await tester.pumpAndSettle();
       // The opening ran outside the fake clock (file access); so does its end.
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pumpAndSettle();
       expect(find.byType(EinstellungenDialog), findsNothing);
       expect(ergebnis!.value, EinstellungenErgebnis.einrichten, reason: 'the caller shows the dialog of the start');
+    });
+
+    testWidgets('closing while a check runs waits for it, so a lost last tool is not missed', (tester) async {
+      await groesse(tester, 1200);
+      final pruefung = Completer<Einrichtungsstand>();
+      final ergebnis = await oeffnen(tester, pruefen: () => pruefung.future, settle: false);
+      expect(find.text('Prüfe Verbindung und Skills …'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('einstellungen-zurueck')));
+      await tester.pump();
+      expect(find.byType(EinstellungenDialog), findsOneWidget, reason: 'the check has not answered yet');
+
+      pruefung.complete(Einrichtungsstand(werkzeuge: const [], skills: const []));
+      await tester.pumpAndSettle();
+      expect(find.byType(EinstellungenDialog), findsNothing);
+      expect(ergebnis.value, EinstellungenErgebnis.einrichten);
     });
   });
 }

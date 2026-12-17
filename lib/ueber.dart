@@ -47,7 +47,7 @@ String versionText(PackageInfo info) {
 /// [versionText]); so steht sie im Protokoll und geht in die Update-Prüfung.
 String versionOhneBuild(PackageInfo info) => info.version.replaceFirst('-nightly.', '.');
 
-/// Lizenz und Rechteinhaber, in „Über moocp“ und auf der Lizenzseite.
+/// Licence and rights holder, in „Über moocp“ and on the licence page.
 const ueberRechtshinweis = '© 2026 Tobias Steinmann\nGNU AGPLv3 oder später';
 
 /// The category „Über moocp“ of the settings: name, version (selectable, to

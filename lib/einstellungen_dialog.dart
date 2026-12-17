@@ -246,11 +246,45 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
   /// Narrow window: whether the details of [_gewaehlt] are shown instead of the list.
   late bool _detailOffen = widget.initialCategory != null;
 
-  /// The last check in „KI-Werkzeuge“, if it ran.
+  /// The last check in „KI-Werkzeuge“, if it ran, and the one still running.
   Einrichtungsstand? _einrichtung;
   bool _einrichtungGeprueft = false;
+  Future<void>? _pruefung;
+  bool _schliesst = false;
+
+  /// The open locks, counted once and after each lift rather than at every
+  /// build: counting reads the folder of write records.
+  late int _sperrenZahl = _sperrenZaehlen();
 
   bool get _gesperrt => _sucht || _richtetEin;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.laufendePlugins?.aenderungen.addListener(_pluginsGeaendert);
+  }
+
+  @override
+  void dispose() {
+    widget.laufendePlugins?.aenderungen.removeListener(_pluginsGeaendert);
+    super.dispose();
+  }
+
+  void _pluginsGeaendert() {
+    if (mounted) setState(() {});
+  }
+
+  int _sperrenZaehlen() {
+    final moodle = widget.moodle;
+    if (moodle == null) return 0;
+    try {
+      return offeneSperren(moodle).length;
+    } catch (e) {
+      // Without a count the list still opens; the category shows the locks.
+      widget.protokoll.eintrag(Art.fehler, 'Offene Sperren nicht gezählt (${e.runtimeType})');
+      return 0;
+    }
+  }
 
   SettingsCategory _anfang() {
     final da = {for (final k in _kategorien()) k.art};
@@ -280,12 +314,20 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
     _schliessen(EinstellungenErgebnis.fertig);
   }
 
-  void _schliessen(EinstellungenErgebnis ergebnis) {
+  /// Closes the settings. A check still running in „KI-Werkzeuge“ is awaited
+  /// first: if it finds no tool set up, the app must not go on without one
+  /// (E13), so every result but „Beenden“ becomes [EinstellungenErgebnis.einrichten].
+  Future<void> _schliessen(EinstellungenErgebnis ergebnis) async {
+    if (_schliesst) return;
+    _schliesst = true;
+    final laufend = _pruefung;
+    if (laufend != null) await laufend;
+    if (!mounted) return;
     final e = _einrichtung;
     final ohneWerkzeug = _einrichtungGeprueft && e != null && !e.bereit;
     Navigator.pop(
       context,
-      ergebnis == EinstellungenErgebnis.fertig && ohneWerkzeug ? EinstellungenErgebnis.einrichten : ergebnis,
+      ohneWerkzeug && ergebnis != EinstellungenErgebnis.beenden ? EinstellungenErgebnis.einrichten : ergebnis,
     );
   }
 
@@ -371,7 +413,7 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
     final plugins = widget.plugins;
     final moodle = widget.moodle;
     final e = widget.einstellungen;
-    final sperren = moodle == null ? 0 : offeneSperren(moodle).length;
+    final sperren = _sperrenZahl;
     final unentschieden = plugins?.offene.length ?? 0;
     final ausgefallen = plugins == null
         ? 0
@@ -422,6 +464,7 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
         servername: widget.servername,
         embedded: true,
         onBusy: (an) => setState(() => _richtetEin = an),
+        onChecking: (pruefung) => _pruefung = pruefung,
         onChecked: (stand) {
           _einrichtung = stand;
           _einrichtungGeprueft = true;
@@ -438,12 +481,14 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
         protokoll: widget.protokoll,
         imBrowserOeffnen: widget.imBrowserOeffnen,
         pluginsOrdner: widget.pluginsOrdner,
+        // The count beside „Plugins“ follows the list.
+        onChanged: _pluginsGeaendert,
       );
 
   Widget _sperren(BuildContext context) => SperrenBereich(
         moodle: widget.moodle!,
         // The badge in the list counts the locks.
-        onChanged: () => setState(() {}),
+        onChanged: () => setState(() => _sperrenZahl = _sperrenZaehlen()),
       );
 
   Widget _updates(BuildContext context) {
@@ -652,7 +697,9 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final schmal = constraints.maxWidth < einstellungenSchmal;
-        final detailZeigen = schmal && _detailOffen;
+        // While an installation or update search runs, the details stay, so
+        // narrowing the window does not take the panel away.
+        final detailZeigen = schmal && (_detailOffen || _gesperrt);
         return Dialog.fullscreen(
           child: PopScope(
             // Escape and the system's back go through [_zurueck].

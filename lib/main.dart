@@ -1186,8 +1186,8 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   /// this page.
   final _beschaeftigtMelder = ValueNotifier<bool>(false);
 
-  /// Der Dialog „Einstellungen" über das Zahnrad in der Titelzeile; das
-  /// i-Symbol öffnet ihn auf „Über moocp“ ([kategorie]).
+  /// The settings, from the gear in the title bar; the i-icon opens them on
+  /// „Über moocp“ ([kategorie]).
   Future<void> _einstellungenZeigen({SettingsCategory? kategorie}) async {
     final ergebnis = await showDialog<EinstellungenErgebnis>(
       context: context,
@@ -2040,6 +2040,8 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     _adresse.dispose();
     _benutzer.dispose();
     _passwort.dispose();
+    _einstellungenZuletzt.dispose();
+    _beschaeftigtMelder.dispose();
     super.dispose();
   }
 

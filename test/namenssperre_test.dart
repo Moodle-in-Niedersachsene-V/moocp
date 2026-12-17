@@ -267,7 +267,10 @@ void main() {
       expect(s.treffer(text), isNull);
       expect(s.treffer('$text ${wort(12345)}'), wort(12345));
       uhr.stop();
-      expect(uhr.elapsed, lessThan(const Duration(seconds: 5)));
+      // A generous bound against a regression to work per name and position
+      // (20 000 names × 1 MB would take far longer), not a measurement of
+      // speed: under load a tight bound fails on a correct app (#486).
+      expect(uhr.elapsed, lessThan(const Duration(seconds: 20)));
     });
   });
 }

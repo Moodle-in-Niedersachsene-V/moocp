@@ -16,6 +16,8 @@ import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 
+import 'hilfen/notbremse.dart';
+
 class _Doppel {
   late HttpServer _server;
   final Set<String> _angemeldet = {};
@@ -445,9 +447,14 @@ void main() {
         ordner: ordner, arbeitsordner: arbeitsordner.path);
     await aufFreigabe();
 
-    // Ohne Sperre während der Freigabe kommt das Lesen sofort durch.
-    await formularLesen(zugang, Formularziel.aktivitaet(101), arbeitsordner.path)
-        .timeout(const Duration(seconds: 10));
+    // Ohne Sperre während der Freigabe kommt das Lesen durch. Die Freigabe
+    // bleibt offen (Frist 30 min); hinge das Lesen an der Sperre, hielte es
+    // die Notbremse an (#486).
+    await bisEreignis(
+      formularLesen(zugang, Formularziel.aktivitaet(101), arbeitsordner.path),
+      was: 'Reading the folder while the approval is open',
+      diagnose: () => 'open approval: ${freigaben.aktuell?.titel}',
+    );
 
     freigaben.entscheiden(true);
     final text = await ergebnis;
@@ -488,8 +495,11 @@ void main() {
         ordner: ordner, arbeitsordner: arbeitsordner.path);
     await aufFreigabe();
 
-    await formularLesen(zugang, Formularziel.aktivitaet(102), arbeitsordner.path)
-        .timeout(const Duration(seconds: 10));
+    await bisEreignis(
+      formularLesen(zugang, Formularziel.aktivitaet(102), arbeitsordner.path),
+      was: 'Reading a folder of the batch while the approval is open',
+      diagnose: () => 'open approval: ${freigaben.aktuell?.titel}',
+    );
 
     freigaben.entscheiden(false);
     await ergebnis;
@@ -574,8 +584,11 @@ void main() {
       final ergebnis = aendernMitAusnahme(ordner);
       await aufCodewarnung();
       var gesperrt = true;
-      await ordnerSperre(ordnerSchluessel(ziel, arbeitsordner.path), () async => gesperrt = false)
-          .timeout(const Duration(seconds: 5));
+      await bisEreignis(
+        ordnerSperre(ordnerSchluessel(ziel, arbeitsordner.path), () async => gesperrt = false),
+        was: 'Taking the folder lock while the code warning is open',
+        diagnose: () => 'open: ${freigaben.aktuell?.titel}',
+      );
       expect(gesperrt, isFalse);
       freigaben.entscheiden(false);
       await expectLater(ergebnis, throwsA(isA<MoodleFehler>()));

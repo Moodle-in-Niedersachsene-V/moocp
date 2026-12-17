@@ -20,6 +20,7 @@ import 'package:moocp/profil.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 
+import 'hilfen/notbremse.dart';
 import 'mcp_client.dart';
 
 enum _Bild { antwortet, traege, haengt, bricht, unbekannt }
@@ -348,9 +349,15 @@ void main() {
       }
       expect(extern.abgebrochenVonApp, 1, reason: 'Die App schließt die Anfrage an Moodle, statt auf die Frist zu warten');
 
-      // Ein erneutes Lesen desselben Ordners wartet nicht hinter dem abgebrochenen.
+      // Ein erneutes Lesen desselben Ordners wartet nicht hinter dem
+      // abgebrochenen. Hinge es dahinter, endete es erst mit der Antwortfrist
+      // von 30 s; die Notbremse liegt darunter (#486).
       extern.ab = null;
-      final antwort = await lesen().timeout(const Duration(seconds: 5));
+      final antwort = await bisEreignis(
+        lesen(),
+        was: 'Reading the same folder again after the abort',
+        diagnose: () => protokoll.eintraege.map((e) => e.text).join('\n'),
+      );
       expect(antwort, isNot(contains('NICHT gelesen')));
       expect(File(p.join(ordner.path, 'cm-101', 'dateien', 'bild5.png')).existsSync(), isTrue);
     });

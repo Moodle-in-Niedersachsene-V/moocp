@@ -32,6 +32,7 @@ import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 
 import 'hilfen/beispiel_plugin.dart';
+import 'hilfen/notbremse.dart';
 
 class _TestKontext implements AufrufKontext {
   _TestKontext(
@@ -300,7 +301,9 @@ void main() {
             schluessel: schluessel,
             kurzname: 'koll',
             vergeben: const {},
-            frist: const Duration(seconds: 5),
+            // The start limit is not under test here, only an emergency
+            // brake: the test expects the name collision (#486).
+            frist: notbremse,
             aktionen: const [
               PluginAktion(kennung: 'abgleich', text: 'Abgleichen', fuerKi: true),
             ],
@@ -348,7 +351,9 @@ void main() {
             schluessel: schluessel,
             kurzname: 'koll',
             vergeben: const {'koll_abgleich'},
-            frist: const Duration(seconds: 5),
+            // The start limit is not under test here, only an emergency
+            // brake: the test expects the name collision (#486).
+            frist: notbremse,
             aktionen: const [
               PluginAktion(kennung: 'abgleich', text: 'Abgleichen', fuerKi: true),
             ],
@@ -951,7 +956,12 @@ void main() {
             abbruch: abbruch.future,
           ),
         );
-        await gestartet.future.timeout(const Duration(seconds: 5));
+        await bisEreignis(
+          gestartet.future,
+          was: 'The plugin receiving the action',
+          frueherAusgang: aufrufFuture.then((t) => 'the call answered: $t'),
+          diagnose: () => protokoll.eintraege.map((e) => e.text).join('\n'),
+        );
         abbruch.complete();
         await expectLater(
           aufrufFuture,

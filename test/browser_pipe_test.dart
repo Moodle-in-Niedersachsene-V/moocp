@@ -25,6 +25,8 @@ import 'package:moocp/plattform/privater_ordner.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 
+import 'hilfen/notbremse.dart';
+
 List<int> rahmen(Map<String, Object?> m) => [...utf8.encode(jsonEncode(m)), 0];
 
 void main() {
@@ -755,16 +757,18 @@ void main() {
     test(
       'Browser, der nicht startet: der Kanal endet sofort, nichts hängt',
       () async {
-        final st = UnixBrowserStarter(
-          oeffnenGrenze: const Duration(seconds: 5),
-        );
+        // The shell opens both pipes before exec fails, so the channel ends
+        // without the app's limit for opening; it stays at its default and
+        // is only the app's emergency path here (#486).
+        final st = UnixBrowserStarter();
         final profil = await st.profilAnlegen(ordner.path);
-        final proz = await st
-            .starten(p.join(ordner.path, 'gibt-es-nicht'), const [], profil)
-            .timeout(const Duration(seconds: 10));
-        await proz.eingang.drain<void>().timeout(const Duration(seconds: 5));
+        final proz = await bisEreignis(
+          st.starten(p.join(ordner.path, 'gibt-es-nicht'), const [], profil),
+          was: 'The start of a browser that does not exist returning',
+        );
+        await bisEreignis(proz.eingang.drain<void>(), was: 'The channel from the browser ending');
         expect(
-          await proz.beendet.timeout(const Duration(seconds: 5)),
+          await bisEreignis(proz.beendet, was: 'The shell ending'),
           isNonZero,
         );
         await proz.beenden();

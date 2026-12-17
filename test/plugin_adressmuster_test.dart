@@ -106,7 +106,10 @@ void main() {
       final pfad = '/${'a' * 400}';
       final uhr = Stopwatch()..start();
       expect(Adressmuster.parsen(muster).passt(pfad), isFalse);
-      expect(uhr.elapsedMilliseconds, lessThan(2000));
+      // A generous bound against backtracking without end (it would take far
+      // longer), not a measurement of speed: under load a tight bound fails
+      // on a correct app (#486).
+      expect(uhr.elapsed, lessThan(const Duration(seconds: 20)));
     });
   });
 

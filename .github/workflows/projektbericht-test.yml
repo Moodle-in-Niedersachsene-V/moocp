@@ -1,0 +1,80 @@
+# Test: Projektbericht mit einem offenen Modell direkt auf dem Runner. Nicht zum Mergen.
+name: Projektbericht (Test Ollama)
+
+on:
+  push:
+    branches: [ci/409-projektbericht-ollama-test]
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+jobs:
+  report:
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ['qwen3:4b-instruct', 'gemma3:4b', 'qwen3:8b']
+    name: ${{ matrix.model }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Projektdaten sammeln
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python tool/ci_bericht.py collect --repo "$GITHUB_REPOSITORY" --days 3 \
+            --prompt-out /tmp/input.md --fallback-out /tmp/fallback.md --force
+
+      - name: Modell laden
+        env:
+          MODEL: ${{ matrix.model }}
+        run: |
+          docker run -d --name ollama -p 127.0.0.1:11434:11434 ollama/ollama
+          for i in $(seq 30); do curl -sf localhost:11434 && break; sleep 2; done
+          docker exec ollama ollama pull "$MODEL"
+
+      - name: Bericht schreiben lassen
+        env:
+          MODEL: ${{ matrix.model }}
+        run: |
+          python - <<'PY'
+          import json, os, re, time, urllib.request
+          model = os.environ["MODEL"]
+          body = {
+              "model": model, "stream": False,
+              "messages": [
+                  {"role": "system", "content": open(".github/prompts/projektbericht.md").read()},
+                  {"role": "user", "content": open("/tmp/input.md").read()},
+              ],
+              "options": {"num_ctx": 32768, "temperature": 0.2, "num_predict": 4000},
+          }
+          if model == "qwen3:8b":
+              body["think"] = False
+          start = time.time()
+          req = urllib.request.Request("http://127.0.0.1:11434/api/chat", json.dumps(body).encode(),
+                                       {"Content-Type": "application/json"})
+          r = json.load(urllib.request.urlopen(req, timeout=5000))
+          text = re.sub(r"<think>.*?</think>", "", r["message"]["content"], flags=re.S).strip()
+          head = f"> Testlauf mit `{model}`, {(time.time()-start)/60:.1f} Minuten, {r.get('prompt_eval_count')} Eingabe-Tokens, Ende: {r.get('done_reason')}\n\n"
+          os.makedirs("out", exist_ok=True)
+          open("out/projektbericht.md", "w").write(head + text + "\n")
+          open(os.environ["GITHUB_STEP_SUMMARY"], "a").write(head + text + "\n")
+          PY
+          echo "SLUG=${MODEL//:/-}" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bericht-${{ env.SLUG }}
+          path: out/projektbericht.md
+          if-no-files-found: error

@@ -303,10 +303,12 @@ MoodleLogo? moodleLogoIn(String html, Instanzadresse instance) {
   return compact;
 }
 
-/// The Moodle logo [address] stands for, if it is a core logo of [instance]
-/// in original resolution (as in a CSS snippet moocp made); null otherwise.
-MoodleLogo? moodleLogoOf(Uri address, Instanzadresse instance) {
-  final path = instance.relativImInhalt(address.toString());
+/// The Moodle logo the raw [address] (as it stands in a CSS snippet moocp
+/// made) stands for, if it is a core logo of [instance] in original
+/// resolution; null otherwise. Raw text, never a parsed [Uri]: parsing would
+/// normalise the encoding.
+MoodleLogo? moodleLogoOf(String address, Instanzadresse instance) {
+  final path = instance.relativImInhalt(address);
   if (path == null || !RegExp(moodleLogoPattern).hasMatch(path)) return null;
   return _original(path);
 }

@@ -240,8 +240,8 @@ class PrintPreparationInput extends ChangeNotifier {
   /// The Moodle logo the stylesheet of [state] carries, if it is one of
   /// [instance] in original resolution.
   static MoodleLogo? _moodleLogoInCss(PrintPreparationState state, Instanzadresse? instance) {
-    final logo = state.css?.logo;
-    return logo is LogoUrl && instance != null ? moodleLogoOf(logo.uri, instance) : null;
+    final text = state.css?.logoText;
+    return text != null && instance != null ? moodleLogoOf(text, instance) : null;
   }
 
   /// Takes up what the instance says: the Moodle logo every time (the login

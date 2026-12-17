@@ -79,18 +79,16 @@ void main() {
   group('moodleLogoOf', () {
     test('an address in the stylesheet is a Moodle logo only at 0x0 on this instance', () {
       expect(
-        moodleLogoOf(
-          Uri.parse('https://moodle.schule.example/moodle/pluginfile.php/1/core_admin/logocompact/0x0/3/a.png'),
-          _subfolder,
-        )?.area,
+        moodleLogoOf('https://moodle.schule.example/moodle/pluginfile.php/1/core_admin/logocompact/0x0/3/a.png', _subfolder)
+            ?.area,
         MoodleLogoArea.logocompact,
       );
       expect(
-        moodleLogoOf(Uri.parse('https://moodle.schule.example/pluginfile.php/1/core_admin/logo/0x200/3/a.png'), _instance),
+        moodleLogoOf('https://moodle.schule.example/pluginfile.php/1/core_admin/logo/0x200/3/a.png', _instance),
         isNull,
       );
       expect(
-        moodleLogoOf(Uri.parse('https://www.schule.example/logo.png'), _instance),
+        moodleLogoOf('https://www.schule.example/logo.png', _instance),
         isNull,
       );
     });

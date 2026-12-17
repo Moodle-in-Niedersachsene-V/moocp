@@ -302,6 +302,7 @@ class McpDienst implements AufrufKontext {
     } finally {
       await server.close();
       await hin.close();
+      await zurueck.close();
     }
   }
 

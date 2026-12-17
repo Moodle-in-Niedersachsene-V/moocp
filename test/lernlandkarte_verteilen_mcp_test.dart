@@ -258,7 +258,7 @@ class _Moodle {
         ),
       );
     }
-    return GZipEncoder().encodeBytes(TarEncoder().encodeBytes(a));
+    return const GZipEncoder().encodeBytes(TarEncoder().encodeBytes(a));
   }
 
   Object zustand(int kurs) => {
@@ -355,12 +355,12 @@ class _Moodle {
       if (path == '/login/index.php') {
         if (r.method == 'POST' ||
             r.uri.queryParameters.containsKey('testsession')) {
-          r.response.redirect(
+          unawaited(r.response.redirect(
             Uri.parse(
               r.method == 'POST' ? '$basispfad/login/index.php?testsession=1' : '$basispfad/my/',
             ),
             status: 303,
-          );
+          ));
           await r.response.close();
           return;
         }
@@ -469,10 +469,10 @@ class _Moodle {
         }
       } else if (path == '/backup/restorefile.php') {
         if (r.method == 'POST') {
-          r.response.redirect(
+          unawaited(r.response.redirect(
             Uri.parse('$basispfad/backup/restore.php?contextid=55&filename=abc'),
             status: 303,
-          );
+          ));
           await r.response.close();
           return;
         }
@@ -566,10 +566,10 @@ class _Moodle {
             kartenSendungen++;
             if (kartenSpeichern == 'sitzungAbgelaufen') {
               // Die Sitzung ist beim Speichern weg: Moodle schickt zur Anmeldung.
-              r.response.redirect(
+              unawaited(r.response.redirect(
                 Uri.parse('$basispfad/login/index.php'),
                 status: 303,
-              );
+              ));
               await r.response.close();
               return;
             }
@@ -589,10 +589,10 @@ class _Moodle {
               return;
             }
             if (kartenSpeichern == 'ohneWirkung') {
-              r.response.redirect(
+              unawaited(r.response.redirect(
                 Uri.parse('$basispfad/course/modedit.php?update=${f['update']}'),
                 status: 303,
-              );
+              ));
               await r.response.close();
               return;
             }
@@ -643,10 +643,10 @@ class _Moodle {
             }
             kartenSpeicherungen++;
           }
-          r.response.redirect(
+          unawaited(r.response.redirect(
             Uri.parse('$basispfad/course/modedit.php?update=${x.cmid}'),
             status: 303,
-          );
+          ));
           await r.response.close();
           return;
         }
@@ -847,7 +847,7 @@ void _tests(String basispfad) {
 
   tearDown(() async {
     await dienst.stoppen();
-    client.schliessen();
+    await client.schliessen();
     await moodle.server.close(force: true);
     ordner.deleteSync(recursive: true);
   });
@@ -1065,7 +1065,7 @@ void _tests(String basispfad) {
   test('Neustart verwirft alte Kandidatenbelege', () async {
     final kontext = await zielkontext(kandidaten: [moodle.seiteB.cmid]);
     await dienst.stoppen();
-    client.schliessen();
+    await client.schliessen();
     await dienstStarten();
     final ergebnis = await kandidatSetzen(kontext, moodle.seiteB.cmid);
     expect(ergebnis, contains('Zielkontext fehlt'));
@@ -1342,7 +1342,7 @@ void _tests(String basispfad) {
 
     // Nach einem Neustart der App: derselbe Schutz aus der gespeicherten Datei.
     await dienst.stoppen();
-    client.schliessen();
+    await client.schliessen();
     await dienstStarten();
     final nachNeustart = await client.tool('uebertragen', auftrag());
     expect(nachNeustart, contains('schon einmal übertragen'));
@@ -1376,7 +1376,7 @@ void _tests(String basispfad) {
       }
     });
     await dienst.stoppen();
-    client.schliessen();
+    await client.schliessen();
     await dienstStarten();
     moodle.backupVariation++;
 
@@ -1702,7 +1702,7 @@ void _tests(String basispfad) {
   });
   test('gebundener Testbetrieb verteilt nur eigene ZZ-Proben und übernimmt ihre belegten Kopien für Folgeaktionen', () async {
     await dienst.stoppen();
-    client.schliessen();
+    await client.schliessen();
     testbindung = true;
     normaleFreigabe = false;
     freigaben.stufe = Bestaetigungen.alle;
@@ -2045,7 +2045,7 @@ void _tests(String basispfad) {
       );
     } finally {
       await dienst2.stoppen();
-      client2.schliessen();
+      await client2.schliessen();
     }
   });
 
@@ -2215,7 +2215,7 @@ void _tests(String basispfad) {
 
     test('SSO-Sitzung beim Senden abgelaufen: ein Senden, Bitte um neue Anmeldung, keine Sperre', () async {
       await dienst.stoppen();
-      client.schliessen();
+      await client.schliessen();
       zugang = MoodleZugang.fuerTestOhneAnmeldung(
         Protokoll(),
         moodle.basis,

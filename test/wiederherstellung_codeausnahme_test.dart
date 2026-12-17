@@ -26,7 +26,7 @@ Uint8List _mbz({String? seite}) {
   add('files.xml', '<files></files>');
   add('activities/page_7/page.xml',
       seite ?? '<activity><page><content>&lt;p&gt;Hallo&lt;/p&gt;&lt;script&gt;geheimerCode()&lt;/script&gt;</content></page></activity>');
-  return Uint8List.fromList(GZipEncoder().encodeBytes(TarEncoder().encodeBytes(archiv)));
+  return Uint8List.fromList(const GZipEncoder().encodeBytes(TarEncoder().encodeBytes(archiv)));
 }
 
 /// Zählt jeden Zugriff auf Moodle.

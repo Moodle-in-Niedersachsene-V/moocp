@@ -93,12 +93,12 @@ class TestMoodle {
       if (r.uri.path == '/login/index.php') {
         if (r.method == 'POST' ||
             r.uri.queryParameters.containsKey('testsession')) {
-          r.response.redirect(
+          unawaited(r.response.redirect(
             Uri.parse(
               r.method == 'POST' ? '/login/index.php?testsession=1' : '/my/',
             ),
             status: 303,
-          );
+          ));
           await r.response.close();
           return;
         }
@@ -225,10 +225,10 @@ class TestMoodle {
               hintergrundBytes =
                   hintergrundBytesNachSpeichern ?? hintergrundBytes;
             }
-            r.response.redirect(
+            unawaited(r.response.redirect(
               Uri.parse('/course/modedit.php?update=71'),
               status: 303,
-            );
+            ));
             await r.response.close();
             return;
           }
@@ -264,10 +264,10 @@ class TestMoodle {
               gruppenFelderAnzeigen = gruppenFelderNachSpeichern!;
             }
           }
-          r.response.redirect(
+          unawaited(r.response.redirect(
             Uri.parse('/mod/page/view.php?id=70'),
             status: 303,
-          );
+          ));
           await r.response.close();
           return;
         }
@@ -414,7 +414,7 @@ void main() {
     );
   });
   tearDown(() async {
-    client.schliessen();
+    await client.schliessen();
     await dienst.stoppen();
     moodle.abmelden();
     await extern.server.close(force: true);
@@ -1639,7 +1639,7 @@ void main() {
         isNot(contains('ZZ Probe')),
       );
       expect(freigaben.testfreigaben, 0);
-      client.schliessen();
+      await client.schliessen();
       await verworfen;
     },
   );

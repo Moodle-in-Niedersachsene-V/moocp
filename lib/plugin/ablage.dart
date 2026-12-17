@@ -24,6 +24,7 @@
 // in Protokollzeilen und Antworten an die KI ohne Rückfrage durch
 // [geheimnisPlatzhalter].
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -207,7 +208,7 @@ class PluginAblage {
     try {
       return await ergebnis;
     } finally {
-      if (identical(_vorgaenge[kurzname], fertig)) _vorgaenge.remove(kurzname);
+      if (identical(_vorgaenge[kurzname], fertig)) unawaited(_vorgaenge.remove(kurzname));
     }
   }
 

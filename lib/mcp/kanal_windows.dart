@@ -640,7 +640,7 @@ class _PipeVerbindung implements KanalVerbindung {
         leserPort.close();
         v._leserEnde = true;
         calloc.free(v._stopp);
-        if (!v._eingang.isClosed) unawaited(v._eingang.close());
+        v._eingangSchliessen();
         v._beenden();
         if (v._schreiberEnde) v._handleSchliessen();
       }
@@ -658,6 +658,11 @@ class _PipeVerbindung implements KanalVerbindung {
     } else {
       stderr.writeln(fehler.text);
     }
+  }
+
+  /// Beendet den Eingangsstrom, sobald der Leser sein Ende gemeldet hat.
+  void _eingangSchliessen() {
+    if (!_eingang.isClosed) unawaited(_eingang.close());
   }
 
   @override

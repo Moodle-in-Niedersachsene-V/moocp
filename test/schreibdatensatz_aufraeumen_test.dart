@@ -1,5 +1,6 @@
 // E37: Abgeschlossene Schreibvorgänge liegen nicht länger als nötig; offene
 // bleiben immer, weil sie sperren.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -24,7 +25,7 @@ void main() {
     server.listen((r) async {
       final id = r.cookies.where((c) => c.name == 'MoodleSession').map((c) => c.value).firstOrNull;
       Future<void> umleiten(String ziel) async {
-        r.response.redirect(Uri.parse(ziel), status: HttpStatus.seeOther);
+        unawaited(r.response.redirect(Uri.parse(ziel), status: HttpStatus.seeOther));
         await r.response.close();
       }
       if (r.method == 'POST') {

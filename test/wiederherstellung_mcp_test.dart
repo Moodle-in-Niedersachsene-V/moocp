@@ -26,7 +26,7 @@ List<int> _mbzBytes(Map<String, String> dateien) {
   for (final e in dateien.entries) {
     archive.addFile(ArchiveFile.bytes(e.key, utf8.encode(e.value)));
   }
-  return GZipEncoder().encodeBytes(TarEncoder().encodeBytes(archive));
+  return const GZipEncoder().encodeBytes(TarEncoder().encodeBytes(archive));
 }
 
 /// Eine gültige Sicherung ohne Nutzerdaten, wie der Download der Attrappe sie liefert.
@@ -131,7 +131,7 @@ class _Moodle {
       String answer;
       if (path == '/login/index.php') {
         if (r.method == 'POST' || r.uri.queryParameters.containsKey('testsession')) {
-          r.response.redirect(Uri.parse('$basispfad${r.method == 'POST' ? '/login/index.php?testsession=1' : '/my/'}'), status: 303);
+          unawaited(r.response.redirect(Uri.parse('$basispfad${r.method == 'POST' ? '/login/index.php?testsession=1' : '/my/'}'), status: 303));
           await r.response.close();
           return;
         }
@@ -252,7 +252,7 @@ class _Moodle {
       } else if (path == '/backup/restorefile.php') {
         if (r.method == 'POST') {
           writes++;
-          r.response.redirect(Uri.parse('/backup/restore.php?contextid=55&filename=abc'), status: 303);
+          unawaited(r.response.redirect(Uri.parse('/backup/restore.php?contextid=55&filename=abc'), status: 303));
           await r.response.close();
           return;
         }
@@ -381,7 +381,7 @@ void main() {
     if (frist == kurzeFristDauer) return;
     frist = kurzeFristDauer;
     await service.stoppen();
-    client.schliessen();
+    await client.schliessen();
     await startService();
   }
 
@@ -405,7 +405,7 @@ void main() {
       archive.addFile(ArchiveFile.bytes(e.key, utf8.encode(e.value)));
     }
     File(p.join(folder.path, 'test.mbz'))
-        .writeAsBytesSync(GZipEncoder().encodeBytes(TarEncoder().encodeBytes(archive)));
+        .writeAsBytesSync(const GZipEncoder().encodeBytes(TarEncoder().encodeBytes(archive)));
     alsEigeneSicherung(folder, 'test.mbz');
   }
 
@@ -433,7 +433,7 @@ void main() {
       archive.addFile(ArchiveFile.bytes(e.key, utf8.encode(e.value)));
     }
     File(p.join(folder.path, 'test.mbz'))
-        .writeAsBytesSync(GZipEncoder().encodeBytes(TarEncoder().encodeBytes(archive)));
+        .writeAsBytesSync(const GZipEncoder().encodeBytes(TarEncoder().encodeBytes(archive)));
     alsEigeneSicherung(folder, 'test.mbz');
   }
 
@@ -461,7 +461,7 @@ void main() {
   tearDown(() async {
     external.hold?.complete();
     await service.stoppen();
-    client.schliessen();
+    await client.schliessen();
     await external.server.close(force: true);
     // Unter Windows kann ein Hintergrundlauf (Übertragung, Statusabfrage) eine
     // Datei im Ordner noch kurz offen halten, wenn der Test schon fertig ist;
@@ -615,7 +615,7 @@ void main() {
     external.hold = null;
     await client.waitStatus('wiederherstellung_status', number, (t) => t.contains('Moodle meldet einen Fehler'));
     await service.stoppen();
-    client.schliessen();
+    await client.schliessen();
     profile = profile.copyWith(name: 'Nachher');
     await startService();
     final duplicate = await client.tool('wiederherstellen_datei', arguments);
@@ -630,7 +630,7 @@ void main() {
       final gestartet = await client.tool('wiederherstellen_datei', {...arguments, 'sichtbarkeit': wahl});
       final nummer = RegExp(r'Nummer ([a-z0-9]+)').firstMatch(gestartet)!.group(1)!;
       await service.stoppen();
-      client.schliessen();
+      await client.schliessen();
       await startService();
       external.completed = true;
       external.progress = {'progress': 1, 'status': 1000};
@@ -676,7 +676,7 @@ void main() {
     final gestartet = await client.tool('wiederherstellen_datei', arguments);
     final nummer = RegExp(r'Nummer ([a-z0-9]+)').firstMatch(gestartet)!.group(1)!;
     await service.stoppen();
-    client.schliessen();
+    await client.schliessen();
     final datei = File(p.join(folder.path, 'vorgaenge.json'));
     final alt = (jsonDecode(await datei.readAsString()) as List).cast<Map>();
     for (final v in alt) { v.remove('sichtbarkeit'); }
@@ -864,7 +864,7 @@ void main() {
     final started = await client.tool('wiederherstellen_datei', arguments);
     final number = RegExp(r'Nummer ([a-z0-9]+)').firstMatch(started)!.group(1)!;
     await service.stoppen();
-    client.schliessen();
+    await client.schliessen();
     profile = Profil(
       kennung: 'anderes',
       name: 'Anderes Profil',
@@ -889,7 +889,7 @@ void main() {
     final started = await client.tool('wiederherstellen_datei', arguments);
     final number = RegExp(r'Nummer ([a-z0-9]+)').firstMatch(started)!.group(1)!;
     await service.stoppen();
-    client.schliessen();
+    await client.schliessen();
     await startService();
     external.progress = {'progress': 1, 'status': 1000};
     external.completed = true;
@@ -1097,7 +1097,7 @@ void main() {
     external.hold = null;
     await client.waitStatus('sicherung_status', number, (t) => t.contains('Unklar'));
     await service.stoppen();
-    client.schliessen();
+    await client.schliessen();
     await startService();
     external.progress = {'progress': 1, 'status': 1000};
     external.hold = Completer<void>();
@@ -1452,7 +1452,7 @@ void main() {
     expect(overview, contains('unklar'));
     expect(overview, contains('wiederherstellung_status $number'));
     await service.stoppen();
-    client.schliessen();
+    await client.schliessen();
     await startService();
     final duplicate = await client.tool('wiederherstellen_datei', arguments);
     expect(duplicate, contains(number));
@@ -1472,7 +1472,7 @@ void main() {
         });
         final backupId = RegExp(r'Nummer ([a-z0-9]+)').firstMatch(backed)!.group(1)!;
         await service.stoppen();
-        client.schliessen();
+        await client.schliessen();
         final target = otherInstallationPath ? external : _Moodle();
         if (!otherInstallationPath) {
           await target.start();
@@ -1512,7 +1512,7 @@ void main() {
         external.progress = {'progress': 1, 'status': 1000};
         if (restart) {
           await service.stoppen();
-          client.schliessen();
+          await client.schliessen();
           await startService();
         } else {
           external.hold!.complete();
@@ -1790,7 +1790,7 @@ void main() {
       final gestartet = await client.tool('wiederherstellen_datei', ersetzen);
       final nummer = RegExp(r'Nummer ([a-z0-9]+)').firstMatch(gestartet)!.group(1)!;
       await service.stoppen();
-      client.schliessen();
+      await client.schliessen();
       final datei = File(p.join(folder.path, 'vorgaenge.json'));
       final liste = (jsonDecode(await datei.readAsString()) as List).cast<Map>();
       for (final v in liste) {
@@ -1812,7 +1812,7 @@ void main() {
       final gestartet = await client.tool('wiederherstellen_datei', ersetzen);
       final nummer = RegExp(r'Nummer ([a-z0-9]+)').firstMatch(gestartet)!.group(1)!;
       await service.stoppen();
-      client.schliessen();
+      await client.schliessen();
       await startService();
       external.completed = true;
       external.progress = {'progress': 1, 'status': 1000};

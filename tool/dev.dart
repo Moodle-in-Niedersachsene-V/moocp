@@ -74,7 +74,7 @@ Future<void> main(List<String> args) async {
   p.stderr.transform(utf8.decoder).listen((s) => schreib('ERR $s'));
   unawaited(p.exitCode.then((c) async {
     schreib('flutter run beendet ($c)');
-    await log.flush();
+    await log.close();
     exit(0);
   }));
 

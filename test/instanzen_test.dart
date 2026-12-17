@@ -5,6 +5,7 @@
 // Geprüft wird: Anfragen landen bei der Instanz, zu der sie gehören, und der
 // Ablauf der Sitzung bei A berührt B nicht (eigene Cookies, eigene Anmeldung).
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -72,7 +73,7 @@ class _FakeMoodle {
   }
 
   Future<void> _umleiten(HttpRequest r, String ziel) async {
-    r.response.redirect(Uri.parse(ziel), status: HttpStatus.seeOther);
+    unawaited(r.response.redirect(Uri.parse(ziel), status: HttpStatus.seeOther));
     await r.response.close();
   }
 

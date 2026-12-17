@@ -75,7 +75,7 @@ class _Moodle {
     }
 
     Future<void> umleiten(String ziel) async {
-      r.response.redirect(Uri.parse(ziel), status: HttpStatus.seeOther);
+      unawaited(r.response.redirect(Uri.parse(ziel), status: HttpStatus.seeOther));
       await r.response.close();
     }
 
@@ -224,7 +224,7 @@ void main() {
   });
 
   tearDown(() async {
-    client.schliessen();
+    await client.schliessen();
     await dienst.stoppen();
     moodle.abmelden();
     await extern.stoppen();

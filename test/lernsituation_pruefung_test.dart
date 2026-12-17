@@ -1556,7 +1556,7 @@ void main() {
     });
 
     tearDown(() async {
-      client.schliessen();
+      await client.schliessen();
       await dienst.stoppen();
       ao.deleteSync(recursive: true);
     });

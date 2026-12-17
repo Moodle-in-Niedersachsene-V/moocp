@@ -48,6 +48,9 @@ class Einzelstart {
     // dem Mac 103; die kleinere Grenze gilt für beide. Ein längerer Pfad ließe bind() immer scheitern; dann lieber
     // ohne Sperre starten (siehe unten) als jedes Mal eine Datei zu löschen.
     if (utf8.encode(pfad).length > 103) return Einzelstart._(null, const Stream.empty());
+    // Never closed on purpose: the stream is the app-lifetime channel for focus requests
+    // from second starts (see [fokus]); the process end releases it.
+    // ignore: close_sinks
     final kanal = StreamController<void>();
     for (var versuch = 0; versuch < 3; versuch++) {
       try {

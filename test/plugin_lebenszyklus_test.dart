@@ -113,7 +113,10 @@ class _FakeProzess implements Process {
   final bool beendenBeiStdin;
   bool stdinGeschlossen = false;
   bool getoetet = false;
+  // Closed by the code under test through `stdin.close()`, which triggers onDone above.
+  // ignore: close_sinks
   final _stdinController = StreamController<List<int>>();
+  // ignore: close_sinks
   late final IOSink _stdinSink = IOSink(_stdinController.sink);
   final _exit = Completer<int>();
 

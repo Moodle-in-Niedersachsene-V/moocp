@@ -38,7 +38,7 @@ class GruppenMoodle {
       final raw = post ? Uri(query: body).query.split('&') : <String>[];
       String seite(String t) => '<script>M.cfg = {"sesskey":"sk"};</script>$t';
       Future<void> umleiten(String ziel) async {
-        r.response.redirect(Uri.parse(ziel), status: 303);
+        unawaited(r.response.redirect(Uri.parse(ziel), status: 303));
         await r.response.close();
       }
 

@@ -20,7 +20,7 @@ Uint8List _mbz(Map<String, String> dateien, {List<ArchiveFile> binaer = const []
     archive.addFile(ArchiveFile.bytes(e.key, utf8.encode(e.value)));
   }
   binaer.forEach(archive.addFile);
-  return Uint8List.fromList(GZipEncoder().encodeBytes(TarEncoder().encodeBytes(archive)));
+  return Uint8List.fromList(const GZipEncoder().encodeBytes(TarEncoder().encodeBytes(archive)));
 }
 
 String _backup({String aktivitaeten = '<activity><modulename>page</modulename><title>ZZ Seite</title></activity>', String einstellungen = ''}) =>

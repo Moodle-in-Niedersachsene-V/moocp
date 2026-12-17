@@ -135,7 +135,7 @@ void main() {
 
   tearDown(() async {
     for (final c in clients) {
-      c.schliessen();
+      await c.schliessen();
     }
     clients.clear();
     for (final d in dienste) {
@@ -1813,7 +1813,7 @@ Future<void> main(List<String> a) async {
     test('nur Text geht weiter; andere Inhalte nennt die Antwort, ein Fehler des Plugins wird ein Werkzeugfehler', () async {
       final fremd = await _fremderServer(['beispiel_bild', 'beispiel_fehler'], werkzeug: (args, extra) async {
         if (args['fehler'] == true) {
-          return CallToolResult(content: [const TextContent(text: 'Geht nicht.')], isError: true);
+          return const CallToolResult(content: [TextContent(text: 'Geht nicht.')], isError: true);
         }
         return CallToolResult.fromContent([
           const TextContent(text: 'Hier ist ein Bild.'),

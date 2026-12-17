@@ -148,7 +148,7 @@ void main() {
 
   tearDown(() async {
     for (final c in clients) {
-      c.schliessen();
+      await c.schliessen();
     }
     clients.clear();
     for (final d in dienste) {
@@ -472,7 +472,7 @@ void main() {
       await client.notification('notifications/cancelled', {'requestId': client.id, 'reason': 'Testabbruch'});
 
       await aufruf.abbruch.timeout(const Duration(seconds: 10));
-      client.schliessen();
+      await client.schliessen();
       await verworfen;
     });
 
@@ -529,7 +529,7 @@ void main() {
       expect(texte, contains('Die KI wartet nicht mehr -- nicht gespeichert'));
       expect(texte, contains('probe_frage: abgelehnt'));
       expect(freigaben.aktuell, isNull);
-      client.schliessen();
+      await client.schliessen();
       await verworfen;
     });
   });

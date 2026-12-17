@@ -3,6 +3,7 @@
 // Sperre wird vor dem Schreiben geprüft, dass der Ordner derselbe ist und
 // Moodle noch den gelesenen Stand zeigt (E17). Moodle ist ein lokales
 // Test-Doppel auf 127.0.0.1, der Arbeitsordner ein Temp-Verzeichnis.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -144,7 +145,7 @@ class _Doppel {
   }
 
   Future<void> _umleiten(HttpRequest r, String ziel) async {
-    r.response.redirect(Uri.parse(ziel), status: HttpStatus.seeOther);
+    unawaited(r.response.redirect(Uri.parse(ziel), status: HttpStatus.seeOther));
     await r.response.close();
   }
 

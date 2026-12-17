@@ -105,7 +105,7 @@ QuellTexte quelltexteAus(Uint8List mbz, {required String modul, required String 
   if (felder == null) return luecke('Texte dieser Art werden nicht verglichen');
   final Map<String, Uint8List> dateien;
   try {
-    final tar = TarDecoder().decodeBytes(GZipDecoder().decodeBytes(mbz));
+    final tar = TarDecoder().decodeBytes(const GZipDecoder().decodeBytes(mbz));
     dateien = {
       for (final f in tar.files)
         if (f.isFile) f.name: Uint8List.fromList(f.content as List<int>),

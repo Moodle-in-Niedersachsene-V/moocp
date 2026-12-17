@@ -302,7 +302,7 @@ void _ausSicherungLegen(Uint8List mbz, String quelle, ReparaturPlan plan) {
   if (fehlend.isEmpty) return;
   final Map<String, List<int>> inhalte;
   try {
-    final tar = TarDecoder().decodeBytes(GZipDecoder().decodeBytes(mbz));
+    final tar = TarDecoder().decodeBytes(const GZipDecoder().decodeBytes(mbz));
     inhalte = {
       for (final f in tar.files)
         if (f.isFile) f.name.replaceFirst(RegExp(r'^\./'), ''): f.content as List<int>,

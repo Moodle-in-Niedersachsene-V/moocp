@@ -31,7 +31,7 @@ Uint8List _mbz(String code) {
     'activities/page_7/page.xml',
     '<activity><page><content>&lt;p&gt;Hallo&lt;/p&gt;&lt;script&gt;$code()&lt;/script&gt;</content></page></activity>',
   );
-  return Uint8List.fromList(GZipEncoder().encodeBytes(TarEncoder().encodeBytes(archiv)));
+  return Uint8List.fromList(const GZipEncoder().encodeBytes(TarEncoder().encodeBytes(archiv)));
 }
 
 class _Moodle extends MoodleZugang {

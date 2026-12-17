@@ -150,7 +150,7 @@ class _SicherungsZugang extends _Zugang {
     final beschreibung = utf8.encode('<moodle_backup><information><format>moodle2</format>'
         '<type>activity</type></information></moodle_backup>');
     final archiv = Archive()..addFile(ArchiveFile.bytes('moodle_backup.xml', beschreibung));
-    final bytes = GZipEncoder().encodeBytes(TarEncoder().encodeBytes(archiv));
+    final bytes = const GZipEncoder().encodeBytes(TarEncoder().encodeBytes(archiv));
     await ziel.writeAsBytes(bytes);
     return bytes.length;
   }

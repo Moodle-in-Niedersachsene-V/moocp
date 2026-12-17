@@ -442,7 +442,7 @@ class Freigaben extends ChangeNotifier {
     // Die Frist hängt an einem eigenen Timer, nicht am Warten auf die Antwort:
     // So läuft sie sicher ab, auch wenn niemand den Dialog sieht.
     final uhr = Timer(frist, () => _verfallen(a, 'Frist abgelaufen'));
-    abbruch?.signal.then((_) => _verfallen(a, 'Die KI wartet nicht mehr'));
+    unawaited(abbruch?.signal.then((_) => _verfallen(a, 'Die KI wartet nicht mehr')));
     if (_aktuell == null) {
       _oeffnen(a);
     } else {

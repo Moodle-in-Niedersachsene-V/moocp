@@ -707,7 +707,7 @@ class LaufendePlugins implements WerkzeugQuelle {
       await _prozessBeenden(prozess, beendet, frist: beendenFrist);
       rethrow;
     } finally {
-      _imStart.remove(prozess);
+      unawaited(_imStart.remove(prozess));
     }
   }
 

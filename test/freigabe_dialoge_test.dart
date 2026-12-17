@@ -228,7 +228,7 @@ void main() {
       final alt = Freigaben(Protokoll());
       final neu = Freigaben(Protokoll());
       await tester.pumpWidget(_fenster(alt));
-      alt.anfragen(_anfrage('Altes Profil'));
+      unawaited(alt.anfragen(_anfrage('Altes Profil')));
       await tester.pumpAndSettle();
       expect(find.text('Altes Profil'), findsOneWidget);
 
@@ -236,7 +236,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Altes Profil'), findsNothing);
       alt.entscheiden(false);
-      neu.anfragen(_anfrage('Neues Profil'));
+      unawaited(neu.anfragen(_anfrage('Neues Profil')));
       await tester.pumpAndSettle();
 
       expect(find.text('Neues Profil'), findsOneWidget);

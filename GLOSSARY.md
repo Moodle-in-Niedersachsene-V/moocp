@@ -2,7 +2,7 @@
 
 Begriffe für die Arbeit an Moodle-Kursen sowie deren Sicherung und Wiederherstellung.
 
-Jeder Begriff nennt unter _Englisch_ das Wort, das in Issues, Pull Requests, Commits und im Code gilt; dort wird englisch geschrieben ([CONTRIBUTING.md](CONTRIBUTING.md)).
+Jeder Begriff nennt unter _Englisch_ das Wort, das in Issues, Pull Requests und Commits gilt; dort wird englisch geschrieben ([CONTRIBUTING.md](CONTRIBUTING.md)).
 
 - [Sprache](#sprache)
 - [Werkzeuge, Freigabe und Einrichtung](#werkzeuge-freigabe-und-einrichtung)

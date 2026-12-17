@@ -20,7 +20,7 @@ Wie Fenster und Dialoge der App aufgebaut sind und sich bedienen lassen. Erst di
 - **Sofortige Rückmeldung:** Jede Aktion hat eine sichtbare Antwort. Lange Vorgänge zeigen ihren Fortschritt und laufen im Hintergrund, ohne anderes zu blockieren. Abbrechen bietet die Oberfläche nur an, wo der Vorgang wirklich anhält; ein Schreibvorgang, der Moodle schon erreicht hat, lässt sich nicht zurückholen, sein Ausgang ist dann unklar (E37).
 - **Jeden Zustand gestalten:** erster Start (mit einem Weg zum Anfang), Laden, Fehler, ohne Verbindung, leer, sehr viele Einträge.
 - **Keine Eingaben verlieren:** Was die Lehrkraft eingegeben hat, bleibt beim Wechsel zwischen Bereichen und nach einer Fehlermeldung erhalten.
-- **Einheitlich:** Dasselbe heißt gleich, steht an derselben Stelle und verhält sich gleich.
+- **Einheitlich:** Dasselbe steht an derselben Stelle und verhält sich gleich.
 - **Keine Technik zeigen, die niemand braucht:** keine internen Bezeichner, Nummern oder technischen Zustände in der Oberfläche. Was eine ADR einen Dialog zeigen lässt, bleibt, etwa der Quelltext vorher und nachher in einer Freigabe (E4), Adressen und Felder einer Zusatzadresse (E36) oder die Fundstellen einer Codewarnung (E43); ebenso das Protokoll (A4) und die Version zum Kopieren.
 
 ## Tastatur und Maus

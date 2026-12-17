@@ -5,9 +5,7 @@ Regeln für Dart, Flutter und die Struktur dieser App. Sie gelten für neue und 
 ## Allgemein
 
 - **Fachliches getrennt von Oberfläche und Moodle-Anfragen:** Was etwas entscheidet (prüfen, vergleichen, auswählen, zusammenstellen), steht in Klassen ohne Flutter und ohne eigene Anfragen an Moodle. Widgets zeigen Zustand an und reichen Eingaben weiter; der Moodle-Zugang holt und schickt. So lässt sich das Entscheidende ohne Oberfläche und ohne Instanz testen.
-- **Kein auskommentierter Code, keine Änderungsnotizen** in Kommentaren („jetzt mit …“, „behoben …“, „früher …“). Der Verlauf steht in den Commits.
 - **Was von außen kommt, wird an der Grenze geprüft:** Antworten von Moodle, gelesene Dateien, gespeicherte Einstellungen und Profile, Antworten von Plugins. Die Stelle, die es liest, prüft Form und Pflichtangaben; dahinter rechnet der Code mit geprüften Werten.
-- **Nichts umformatieren, was die Änderung nicht berührt:** Eine Datei wird nicht als Ganzes neu formatiert oder umsortiert. Der Bestand folgt `dart format` nicht; eine Umformatierung im Vorbeigehen machte den Diff unlesbar.
 
 ## Tests
 

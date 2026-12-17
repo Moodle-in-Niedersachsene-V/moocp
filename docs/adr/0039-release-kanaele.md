@@ -4,7 +4,7 @@ Status: gilt. Ergänzt E12 (wie eine Version entsteht), E19 (Update-Prüfung) un
 
 ## Entscheidung
 
-Es gibt zwei Kanäle: **Stabil** und **Nightly**. Wer Neues früh ausprobieren will, wählt in der App „Testversionen (Nightly)“; alle anderen bleiben auf „Stabil“. Damit tragen die Tester die Prüfung im Betrieb, und die Maintainer können ausliefern, ohne einander bei jedem Pull Request aufzuhalten. Die Sorgfalt geht dabei nicht verloren, sie liegt an anderer Stelle: im Review nach dem Merge, in der Schranke vor jeder stabilen Version und in den Pfaden, die immer vor dem Merge geprüft werden.
+Es gibt zwei Kanäle: **Stabil** und **Nightly**. Wer Neues früh ausprobieren will, wählt in der App „Testversionen (Nightly)“; alle anderen bleiben auf „Stabil“. Damit tragen die Tester die Prüfung im Betrieb, und die Maintainer können ausliefern, ohne einander bei jedem Pull Request aufzuhalten. Die Sorgfalt geht dabei nicht verloren, sie liegt an anderer Stelle: im Review nach dem Merge, in der Bewährung bei Testern und in der gemeinsamen Freigabe stabiler Versionen.
 
 ### Woher eine Nightly kommt
 
@@ -18,7 +18,6 @@ Ein Maintainer wählt eine veröffentlichte Nightly – nicht zwingend die letzt
 
 - die Nightly ist mindestens 14 Tage veröffentlicht (bei zwei Maintainern und in den Ferien kommt in kürzerer Zeit zu wenig Rückmeldung);
 - kein offenes Issue mit den Labels `nightly` und `bug` betrifft diese oder eine frühere Nightly;
-- jeder Pull Request bis zu diesem Commit trägt das Label `post-reviewed`;
 - der andere Maintainer bestätigt im GitHub-Environment `stable`, dass er die Nightly selbst lange genug benutzt hat; wer den Lauf gestartet hat, kann ihn dort nicht selbst bestätigen. Eine stabile Version braucht so immer beide.
 
 Danach wird die Version Tag `v<Version>` und Release wie in E12, und `main` springt auf die nächste Nebenversion; was nach dem gewählten Commit gemergt wurde, gehört zu ihr.
@@ -33,7 +32,7 @@ Jeder Pull Request gehört zu einer von drei Arten (nach Rouan Wilsenach, „Shi
 
 Ein Issue, ein Pull Request: Kleine Pull Requests lassen sich nach dem Merge einzeln ansehen, ein großer Sammel-PR macht daraus das Riesen-Review, das diese Regel vermeiden soll. Ein KI-Review läuft an jedem Pull Request mit; was davon übernommen wird, entscheidet ein Mensch. Wer unsicher ist, ob etwas vorher besprochen werden sollte, fragt vor dem Merge, bei Eile per Telefon; den PR eines Dritten merged ein Maintainer erst nach seinem Ja.
 
-**Kern-Dateien statt Ask (geändert 2026-12-14, #407).** Bis dahin war jeder Pfad in `.github/CODEOWNERS` „Ask“, auch Regeldokumente; Pull Requests warteten tagelang, einer wegen einer einzigen Pfadzeile. moocp speichert außer dem Passwort fast nichts, fast jede Änderung lässt sich zurücknehmen. Nicht zurücknehmen lässt sich, was ein Fehler bei Testern anrichtet: Schülerdaten bei der KI, Gelöschtes in echten Kursen, ein Passwort an der falschen Stelle, ein Updater, der sich selbst aussperrt. Deshalb zählt der Review vor der Nightly, nicht vor dem Merge: `.github/CODEOWNERS` nennt nur noch die Kern-Dateien (Sperr- und Positivliste, Elemente, Freigabe, Zugangsdaten, Update, Installer, dazu die Schranke selbst), und der Release-Workflow veröffentlicht keine Nightly, solange ein seit der letzten Nightly gemergter PR, der eine davon ändert, kein `post-reviewed` trägt. Er liest dafür die geänderten Dateien, kein Label; das Label `kern` setzt ein eigener Workflow nur zur Übersicht. So sind Datenschutz und Freigaben (A1, A3) in jeder Nightly so geschützt wie in einer stabilen Version.
+**Kern-Dateien als Hinweis.** `.github/CODEOWNERS` nennt die Kern-Dateien für Datenschutz, Freigaben, Zugangsdaten, Update, Installer und Release-Workflow. Der Prüflauf `Checks` setzt an PRs aus dem gemeinsamen Repository das Label `kern` zur Übersicht; an Fork-PRs setzt es ein Maintainer. Der Projektbericht nennt gemergte Kern-PRs ohne `post-reviewed` weiterhin, auch wenn sie bereits veröffentlicht wurden: Tritt ein Fehler auf, hilft die Information, gezielt nachzuprüfen. Post-Reviews bleiben sinnvoll, haben aber keine Frist vor einem Release und sperren weder Nightly noch stabile Versionen. Eine Nightly ist bewusst weniger geprüft; für die stabile Freigabe zählen die Bewährung im Betrieb, offene Fehler und die Bestätigung des anderen Maintainers.
 
 ### Hotfix: einen Fehler der stabilen Version beheben
 
@@ -70,10 +69,10 @@ Probleme mit einer Nightly melden Tester über die Issue-Vorlage „Problem in e
 - **Ein eigener Zweig `nightly` neben `main`:** Er läuft auseinander, Korrekturen müssten in beide Richtungen, und der Pull Request von `nightly` nach `main` wäre bei jeder Version ein Riesen-Review über alles, was Tester ohnehin schon hatten.
 - **Pflicht-Review vor jedem Merge, wie bisher:** Zwei Maintainer halten sich gegenseitig auf, und wer warten muss, sammelt mehrere Issues in einem großen Pull Request – das Gegenteil dessen, was ein Review leisten kann.
 - **Ask in GitHub erzwingen (Review der Code-Owner verpflichtend):** Die Absprache findet ohnehin statt, oft am selben Tisch; der Klick in GitHub hielte nur auf. Er bleibt der Rückweg, falls Absprachen verloren gehen.
-- **Ask vor dem Merge für alle Kern- und Regeldateien (bis 2026-12-14):** hielt Pull Requests tagelang auf, obwohl der Schaden erst bei Testern entsteht; die Schranke vor der Nightly schützt genauso.
-- **Die Schranke nur am Label `kern`:** Scheitert der Label-Lauf, käme ein Kern-PR ungeprüft in die Nightly.
+- **Ask vor dem Merge für alle Kern-Dateien:** hält die Entwicklung auf. Die gemeinsame Zustimmung bleibt für Hotfixes und Änderungen an den Regeln der Zusammenarbeit nötig.
+- **Post-Reviews als Release-Sperre:** Sie halten Veröffentlichungen auf und machen aus der Nachprüfung eine Fristaufgabe. Ihr Nutzen als Hinweis und gezielte Prüfung bleibt ohne diese Sperre erhalten.
 - **Gar kein Review mehr, nur Tester:** Tester finden Fehler im Verhalten, nicht nachlassende Qualität im Code; ohne zweiten Blick zerfiele der Code nach und nach.
-- **Ein Review des ganzen Unterschieds vor jeder stabilen Version:** bei einigen hunderttausend Zeichen nicht in vertretbarer Zeit zu leisten; die Schranke verlangt stattdessen, dass jeder kleine Pull Request schon reviewt ist.
+- **Ein Review des ganzen Unterschieds vor jeder stabilen Version:** bei einigen hunderttausend Zeichen nicht in vertretbarer Zeit zu leisten; kleine Pull Requests lassen sich unabhängig vom Release nachprüfen.
 - **Ein eigener Hotfix-Kanal:** Eine Korrektur für Nightly-Nutzer ist eine Nightly von Hand, eine für stabile Nutzer eine Fehlerversion aus dem Release-Zweig; ein dritter Kanal brächte nichts.
 - **Die stabile Version immer aus der letzten Nightly:** Dann dürfte bis zur Veröffentlichung nichts Neues nach `main`.
 - **Rückkehr nur, bis die stabile Version die Nightly überholt:** Wer in einer kaputten Nightly arbeiten muss, wäre bis dahin aufgeschmissen.

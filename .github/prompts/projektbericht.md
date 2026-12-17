@@ -9,7 +9,7 @@ Du schreibst den regelmäßigen, öffentlichen Projektbericht für das Repositor
 ## Pflichtstruktur (genau diese 4 Abschnitte in dieser Reihenfolge)
 
 1. **## 1. Handlungsbedarf zuerst**
-   - Gemergte `kern`-PRs ohne `post-reviewed` (sperren die nächste Nightly nach `CONTRIBUTING.md`) – wenn vorhanden, prominent hervorheben.
+   - Gemergte Kern-PRs ohne `post-reviewed` als Information nennen: noch nicht nachgeprüft, bei Fehlern zur Eingrenzung heranziehen. Sie sperren weder Nightly noch Stable.
    - Offene Ask-PRs (Hotfixes, Regeländerungen) und offene PRs Dritter.
    - Offene `discussion`-Issues (älteste bzw. wichtigste zuerst).
    - Wenn es in einem Punkt nichts gibt, kurz „keine“ schreiben.

@@ -41,6 +41,7 @@ class FakeGitHub:
         self.check_runs = {}
         self.pulls = []      # {'number', 'merged_at', 'merge_commit_sha', 'labels'}
         self.files = {}      # PR-Nummer -> geänderte Pfade
+        self.reachable = [MAIN_SHA, OLD_SHA]
 
     def add_nightly(self, tag, sha, release=True):
         self.tags[tag] = sha
@@ -49,6 +50,8 @@ class FakeGitHub:
 
     def __call__(self, *args):
         self.commands.append(args)
+        if args[:2] == ('git', 'rev-list'):
+            return '\n'.join(self.reachable)
         if args[:2] == ('gh', 'api'):
             return self.api(args[2])
         if args[:3] == ('gh', 'label', 'list'):
@@ -148,7 +151,7 @@ class PlanTest(unittest.TestCase):
 
     def plan(self, **values):
         date = values.pop('date', '20261124')
-        return ci_release.plan(env(**values), date, str(self.pubspec), str(self.codeowners))
+        return ci_release.plan(env(**values), date, str(self.pubspec))
 
     # --- Tag und laufende Nummer ---------------------------------------------
 
@@ -220,7 +223,7 @@ class PlanTest(unittest.TestCase):
         result = self.plan(publish=False)
         self.assertEqual((result['build'], result['publish']), ('true', 'false'))
 
-    # --- Kern-PRs vor der Nightly (CONTRIBUTING „Review and merge“) ----------
+    # --- Post-Reviews als Information ---------------------------------------
 
     def merged(self, number, files, labels=(), sha=None):
         sha = sha or f'{number:040d}'
@@ -233,51 +236,29 @@ class PlanTest(unittest.TestCase):
         self.github.add_nightly('v0.13.0-nightly.20261120.1', OLD_SHA)
         self.github.compare[(OLD_SHA, MAIN_SHA)] = {'status': 'ahead', 'commits': [{'sha': s} for s in shas]}
 
-    def test_core_pr_since_last_nightly_needs_post_review(self):
+    def test_core_prs_without_post_review_do_not_block_nightly(self):
         core = self.merged(21, ['lib/moodle/sperrliste.dart'])
-        folder = self.merged(22, ['lib/update/pruefen.dart'])
-        pattern = self.merged(23, ['skills/moodle/KERN.md'])
-        other = self.merged(24, ['lib/moodle/schreibvorgang.dart', 'README.md'])
-        self.since_last_nightly(core, folder, pattern, other)
-        with self.assertRaisesRegex(ci_release.ReleaseError, 'post-reviewed') as caught:
-            self.plan()
-        self.assertIn('#21, #22, #23', str(caught.exception))
-        self.assertNotIn('#24', str(caught.exception))
-        for pr in self.github.pulls:
-            pr['labels'] = [{'name': 'post-reviewed'}]
+        self.since_last_nightly(core)
         self.assertEqual(self.plan()['publish'], 'true')
 
-    def test_moving_a_core_file_away_counts_as_core(self):
-        moved = self.merged(25, [{'filename': 'lib/moodle/alt.dart', 'previous_filename': 'lib/moodle/sperrliste.dart'}])
-        self.since_last_nightly(moved)
-        with self.assertRaisesRegex(ci_release.ReleaseError, '#25'):
-            self.plan()
-
-    def test_without_any_nightly_every_merged_core_pr_counts(self):
-        self.github.compare[(OLD_SHA, MAIN_SHA)] = {'status': 'ahead'}
-        self.merged(26, ['lib/update/pruefen.dart'], sha=OLD_SHA)
-        with self.assertRaisesRegex(ci_release.ReleaseError, '#26'):
-            self.plan()
-
-    def test_patterns_the_gate_cannot_read_stop_the_nightly(self):
-        for pattern in ['*.dart', '/lib/**/x.dart']:
-            self.codeowners.write_text(f'{pattern} @a\n', encoding='utf-8')
-            with self.subTest(pattern), self.assertRaisesRegex(ci_release.ReleaseError, 'versteht'):
-                self.plan()
-
-    def test_core_pr_already_in_the_last_nightly_does_not_block(self):
-        self.merged(21, ['lib/moodle/sperrliste.dart'], sha=OLD_SHA)
-        self.since_last_nightly()
-        self.assertEqual(self.plan()['publish'], 'true')
-
-    def test_a_dry_run_skips_the_core_gate(self):
-        self.since_last_nightly(self.merged(21, ['lib/moodle/sperrliste.dart']))
-        self.assertEqual(self.plan(publish=False)['publish'], 'false')
-
-    def test_without_codeowners_no_nightly_is_published(self):
+    def test_nightly_does_not_read_review_metadata(self):
         self.codeowners.unlink()
-        with self.assertRaisesRegex(ci_release.ReleaseError, 'CODEOWNERS'):
-            self.plan()
+        with patch.object(ci_release, 'unreviewed_core_prs', side_effect=AssertionError('review lookup')):
+            self.assertEqual(self.plan()['publish'], 'true')
+
+    def test_unreviewed_core_prs_remain_visible_after_a_nightly(self):
+        self.merged(21, ['lib/moodle/sperrliste.dart'], sha=OLD_SHA)
+        self.merged(22, ['README.md'], sha=OLD_SHA)
+        self.merged(23, ['lib/update/pruefen.dart'], labels=['post-reviewed'], sha=OLD_SHA)
+        self.merged(24, [{'filename': 'lib/moodle/alt.dart',
+                          'previous_filename': 'lib/moodle/sperrliste.dart'}], sha=OLD_SHA)
+        self.since_last_nightly()
+        self.github.compare[(OLD_SHA, MAIN_SHA)] = {'status': 'ahead'}
+        self.merged(25, ['lib/update/pruefen.dart'])  # nicht im gewählten Stand
+        self.assertEqual(ci_release.unreviewed_core_prs(REPO, MAIN_SHA, self.codeowners), ['#21', '#24'])
+        self.assertEqual(self.github.commands.count(('git', 'rev-list', MAIN_SHA)), 1)
+        self.assertFalse(any(c[:2] == ('gh', 'api') and '/compare/' in c[2]
+                             for c in self.github.commands))
 
     def test_pubspec_must_have_plain_version(self):
         for pubspec in ['0.13', '0.13.0-nightly.1+1', 'x']:

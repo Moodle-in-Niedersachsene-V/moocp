@@ -50,6 +50,7 @@ import 'mcp/werkzeugquelle.dart';
 import 'plattform/kindprozess.dart';
 import 'plattform/plattform.dart' show benutzerordner;
 import 'plattform/privater_ordner.dart' show PrivaterOrdnerFehler;
+import 'plattform/window_placement_keeper.dart';
 import 'plattform/zwischenablage.dart';
 import 'plugin/dialoge.dart';
 import 'plugin/downloads.dart';
@@ -660,7 +661,7 @@ class Hauptseite extends StatefulWidget {
   State<Hauptseite> createState() => _HauptseiteState();
 }
 
-class _HauptseiteState extends State<Hauptseite> {
+class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   late final List<Instanz> _instanzen = [
     Instanz(widget.moodle, widget.freigaben, widget.dienst),
     ...widget.weitere,
@@ -792,6 +793,10 @@ class _HauptseiteState extends State<Hauptseite> {
   /// Die Anmeldung von _fensterEreignis am Fenster, zum Abmelden.
   ListenerId? _fensterAbo;
 
+  /// Restores the window to its last place and remembers each change; set
+  /// once the window is known (_fensterAnmelden).
+  WindowPlacementKeeper? _placementKeeper;
+
   /// Das zuletzt begonnene Speichern der Anmeldedaten; _beenden wartet
   /// darauf, bevor das Fenster schließt.
   Future<void>? _anmeldedatenSpeichern;
@@ -826,6 +831,7 @@ class _HauptseiteState extends State<Hauptseite> {
     _adressFokus.addListener(() {
       if (!_adressFokus.hasFocus) _erkennen();
     });
+    WidgetsBinding.instance.addObserver(this);
     _fensterAnmelden();
     for (final i in _instanzen) {
       _ssoHaken(i);
@@ -849,16 +855,54 @@ class _HauptseiteState extends State<Hauptseite> {
     });
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _fensterAnmelden(spaet: true);
+  }
+
   /// Meldet _fensterEreignis am Fenster an, sobald es bekannt ist (siehe
-  /// _appFenster). Läuft beim Aufbau und noch einmal vor jedem Zugriff auf das
-  /// Fenster, falls die App beim Start nicht vorn war.
-  void _fensterAnmelden() {
+  /// _appFenster). Läuft beim Aufbau und, falls die App beim Start nicht vorn
+  /// war, noch einmal, wenn sie aktiv wird (didChangeAppLifecycleState). Das
+  /// ist dann [spaet]: Das Fenster ist schon in Gebrauch und springt nicht
+  /// mehr an seine gemerkte Stelle.
+  void _fensterAnmelden({bool spaet = false}) {
     if (_fensterAbo != null) return;
     try {
-      _fensterAbo = _appFenster()?.addListener(_fensterEreignis);
+      final fenster = _appFenster();
+      _fensterAbo = fenster?.addListener(_fensterEreignis);
+      if (fenster != null) _placementStart(fenster, restore: !spaet);
     } catch (_) {
       // Ohne Fensterzugriff bleibt das Schließen, wie das Fenster es vorgibt.
     }
+  }
+
+  /// Starts remembering the place of the window, the first time the window
+  /// is known, and with [restore] gives it its last place first. That is at
+  /// start; if the app was not in front then (_appFenster), the window is
+  /// only known once the app becomes active, and without [restore]: a window
+  /// that is already in use would jump.
+  void _placementStart(Window fenster, {required bool restore}) {
+    if (_placementKeeper != null) return;
+    final keeper = WindowPlacementKeeper(
+      fenster,
+      saved: widget.einstellungen.windowPlacement,
+      save: (placement) {
+        widget.einstellungen.windowPlacement = placement;
+        return widget.einstellungen.speichern();
+      },
+      failed: (step, error) => widget.protokoll.eintrag(
+        Art.fehler,
+        switch (step) {
+          PlacementStep.restore => 'Fensterlage nicht wiederhergestellt: ${fehlerBeschreibung(error)}',
+          PlacementStep.listen || PlacementStep.read =>
+            'Fensterlage nicht gelesen, sie wird nicht gemerkt: ${fehlerBeschreibung(error)}',
+          PlacementStep.save => 'Fensterlage nicht gespeichert: ${fehlerBeschreibung(error)}',
+        },
+      ),
+    );
+    _placementKeeper = keeper;
+    if (restore) keeper.restore();
+    keeper.listen();
   }
 
   /// Eine zweite Anmeldung hat die App gestartet: Das Fenster kommt aus dem
@@ -1621,6 +1665,12 @@ class _HauptseiteState extends State<Hauptseite> {
       } catch (_) {
         // Der Fehler steht schon bei der Anmeldung; hier zählt nur das Warten.
       }
+      try {
+        // A move just before closing is still waiting for its save.
+        await _placementKeeper?.flush().timeout(const Duration(seconds: 2));
+      } catch (_) {
+        // A failed save is already in the log; here only the waiting counts.
+      }
       _schliessen = true;
       _appFenster()?.close();
     }
@@ -1960,12 +2010,14 @@ class _HauptseiteState extends State<Hauptseite> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _ssoAbbrechen();
     for (final i in _pluginProfilHoerer.keys.toList()) {
       _pluginProfilHakenEntfernen(i);
     }
     final abo = _fensterAbo;
     if (abo != null) _appFenster()?.removeListener(abo);
+    _placementKeeper?.dispose();
     widget.protokoll.removeListener(_aktualisieren);
     _fokusAbo?.cancel();
     _adressFokus.dispose();

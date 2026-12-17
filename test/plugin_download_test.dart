@@ -460,27 +460,29 @@ void main() {
       final a = await imLauf();
       // Moodle sends the headers and half the file, then holds the rest: the
       // download has opened its part file and waits in the middle of the
-      // delivery. The waits stay below the test's own 30 s timeout, so that
-      // their diagnosis is printed.
-      moodle.haltenKoerper = Completer<void>();
+      // delivery. Both waits together stay below the test's own 30 s
+      // timeout, so that their diagnosis is printed.
+      final halten = moodle.haltenKoerper = Completer<void>();
       final offen = laden(a.token, '/mod/beispiel/export.php?id=501&warten=koerper');
       String inhalt() => '${_dateien(ordnerDerDownloads())}; log: ${zeilen()}';
       await bisWahr(
         () => _dateien(ordnerDerDownloads()).any((d) => d.endsWith('.teil')),
         was: 'the download has opened its part file',
-        frist: const Duration(seconds: 20),
+        frist: const Duration(seconds: 12),
         diagnose: inhalt,
       );
       expect((await beenden(a.token)).status, 200);
       final r = await offen;
       expect(r.status, 409);
       expect(r.json.containsKey('datei'), isFalse);
-      // Was Moodle danach noch liefert, landet nicht im Ordner: The download
-      // stops at the next chunk, closes its part file and removes it. Until
-      // then only the part file may be there, never the finished file. On
-      // Windows the run cannot delete the part file while it is open, so an
-      // empty folder means the download has let go of it.
-      moodle.haltenKoerper!.complete();
+      // What Moodle still delivers afterwards does not end up in the folder:
+      // The download stops at the next chunk, closes its part file and
+      // removes it. Until then only the part file may be there, never the
+      // finished file. On Windows the run cannot delete the part file while
+      // it is open, so an empty folder means the download has let go of it.
+      // On macOS and Linux the run unlinks the open part file at once; there
+      // this wait only shows that no finished file appears.
+      halten.complete();
       moodle.haltenKoerper = null;
       await bisWahr(
         () {
@@ -489,7 +491,7 @@ void main() {
           return dateien.isEmpty;
         },
         was: 'the download has closed and removed its part file',
-        frist: const Duration(seconds: 20),
+        frist: const Duration(seconds: 12),
         diagnose: inhalt,
       );
     });

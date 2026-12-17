@@ -446,6 +446,29 @@ void _tests(String basispfad) {
       expect(teil().existsSync(), isFalse);
     });
 
+    test('a file that cannot be stored is not reported as a broken connection, and no path is named', () async {
+      final fehltOrdner = p.join(ordner.path, 'fehlt');
+      final ziel = File(p.join(fehltOrdner, 'sicherung.mbz'));
+      Object? fehler;
+      try {
+        await zugang.herunterladen(pfad, ziel);
+      } catch (e) {
+        fehler = e;
+      }
+      expect(fehler, isA<DownloadNotSaved>());
+      expect(fehler, isNot(isA<MoodleNichtErreichbar>()));
+      final meldung = (fehler! as MoodleFehler).meldung;
+      expect(meldung, startsWith('Die Datei ließ sich nicht speichern ('));
+      expect(meldung, contains('An Moodle oder der Verbindung liegt es nicht'));
+      expect(meldung, isNot(contains(ordner.path)));
+      expect(meldung, isNot(contains('sicherung.mbz')));
+      expect(zeilen(), [
+        'moodle: GET /pluginfile.php/55/user/backup/1/download.mbz?forcedownload=1 → 200',
+        matches(r'^fehler: GET /pluginfile\.php/55/user/backup/1/download\.mbz: Datei nicht gespeichert \(\w+Exception\)$'),
+      ]);
+      expect(Directory(fehltOrdner).existsSync(), isFalse);
+    });
+
     test('die Sperrliste gilt auch hier: Zeile wie bei jeder Anfrage, kein Eintrag im Ziel, keine Anfrage', () async {
       Object? fehler;
       try {

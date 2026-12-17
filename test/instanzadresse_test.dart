@@ -363,6 +363,33 @@ void main() {
     });
   });
 
+  group('inputProblem', () {
+    test('a valid address has no problem', () {
+      expect(Instanzadresse.inputProblem(_h), isNull);
+      expect(Instanzadresse.inputProblem(' $_h/schule/ '), isNull);
+    });
+
+    test('an empty field asks for the address with an example', () {
+      for (final eingabe in ['', '   ']) {
+        expect(
+          Instanzadresse.inputProblem(eingabe),
+          'Bitte die Moodle-Adresse eintragen, wie sie im Browser steht, zum Beispiel https://moodle.schule.example.',
+        );
+      }
+    });
+
+    test('without https it says the address must begin with https', () {
+      for (final eingabe in ['moodle.schule.example', 'http://moodle.schule.example']) {
+        expect(Instanzadresse.inputProblem(eingabe), 'Die Moodle-Adresse muss mit https:// beginnen.');
+      }
+    });
+
+    test('with https but not an instance address it says the address is invalid', () {
+      expect(Instanzadresse.inputProblem('https://e.mustermann@moodle.schule.example'),
+          startsWith('Die Moodle-Adresse ist ungültig.'));
+    });
+  });
+
   group('relativ', () {
     test('eigene Adressen werden Moodle-Pfade, Pfad und Query roh', () {
       final faelle = <(Instanzadresse, String), String>{

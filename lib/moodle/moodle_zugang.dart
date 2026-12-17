@@ -91,6 +91,30 @@ class DownloadZuGross extends MoodleFehler {
             'Eine kleinere Auswahl sichern.');
 }
 
+/// A download reached the app but could not be stored on this computer: the
+/// folder is missing, the disk is full, rights are missing or the file is
+/// locked. Moodle and the connection are fine, so retrying only helps once
+/// the cause on this computer is gone.
+///
+/// The message carries the operating system's text and the exception type,
+/// never [FileSystemException.message] or [FileSystemException.path]: Dart
+/// puts paths into both, and the path of the downloads folder must not reach
+/// the AI, a plugin or the log.
+class DownloadNotSaved extends MoodleFehler {
+  DownloadNotSaved(FileSystemException e)
+    : super(
+        'Die Datei ließ sich nicht speichern (${_reason(e)}). An Moodle oder der Verbindung liegt es nicht; '
+        'ein neuer Versuch hilft erst, wenn der Ordner da ist, genug Platz frei ist, die Rechte reichen und '
+        'die Datei nicht gesperrt ist. Nichts übernommen.',
+      );
+
+  static String _reason(FileSystemException e) {
+    // Windows ends its text with a full stop and a line break.
+    final os = (e.osError?.message ?? '').replaceFirst(RegExp(r'[.\s]+$'), '').trim();
+    return os.isEmpty ? '${e.runtimeType}' : '$os; ${e.runtimeType}';
+  }
+}
+
 /// Eine Anfrage, die vor dem Senden abgewiesen wurde: fremder Rechner,
 /// Sperrliste, Positivliste oder eine Regel des [Aufrufer]. Moodle hat sie nie
 /// gesehen; ein neuer Versuch hilft nicht.
@@ -2308,14 +2332,7 @@ class MoodleZugang {
     String? erwarteteInstanzadresse,
   }) async {
     final b = Instanzadresse.ausEingabe(adresse);
-    if (b == null) {
-      throw MoodleFehler(
-        RegExp(r'^\s*https://', caseSensitive: false).hasMatch(adresse)
-            ? 'Die Moodle-Adresse ist ungültig. Sie so eingeben, wie Moodle sie im Browser zeigt, '
-                'zum Beispiel https://moodle.schule.example.'
-            : 'Die Moodle-Adresse muss mit https:// beginnen.',
-      );
-    }
+    if (b == null) throw MoodleFehler(Instanzadresse.inputProblem(adresse)!);
     // Ohne Angaben gar nicht erst fragen: Jeder Fehlversuch zählt bei Moodle
     // gegen die Kontosperre -- und eine bestehende Sitzung ginge verloren.
     if (benutzer.trim().isEmpty || passwort.isEmpty) {
@@ -2359,9 +2376,7 @@ class MoodleZugang {
   /// Ordner bricht ab, statt eine andere Instanz an der Wurzel zu fragen (E40).
   static Instanzadresse _ssoWurzel(String adresse) {
     final b = Instanzadresse.ausEingabe(adresse);
-    if (b == null) {
-      throw MoodleFehler('Die Moodle-Adresse muss mit https:// beginnen und so aussehen, wie Moodle sie im Browser zeigt.');
-    }
+    if (b == null) throw MoodleFehler(Instanzadresse.inputProblem(adresse)!);
     if (b.basispfad.isNotEmpty && b.basispfad != '/login' && !b.basispfad.startsWith('/login/')) {
       throw MoodleFehler(
         'Die Anmeldung im Browser unterstützt moocp für Moodle in einem Unterordner noch nicht. '
@@ -3351,7 +3366,7 @@ class MoodleZugang {
     final client = HttpClient()
       ..userAgent = 'moocp (lokal)'
       ..connectionTimeout = verbindungsgrenze;
-    IOSink? senke;
+    RandomAccessFile? senke;
     var fertig = false;
     // Die Adresse der Anfrage, die gerade läuft, und ihr Moodle-Pfad; nach
     // einer Umleitung das Ziel.
@@ -3398,13 +3413,17 @@ class MoodleZugang {
         );
       }
       if (erwartet > maxBytes) throw DownloadZuGross(maxBytes);
-      senke = teil.openWrite();
+      // Opened and written with await, not through an IOSink: an IOSink
+      // opens the file in the background, and a failure there (folder gone,
+      // no rights) surfaced as an uncaught error beside the one close()
+      // reports. Here every failure reaches the FileSystemException branch.
+      senke = await teil.open(mode: FileMode.writeOnly);
       var gelesen = 0;
       await for (final d in res.timeout(_antwortgrenze)) {
         if (abgebrochen) throw MoodleFehler('Abgebrochen; nichts übernommen.');
         gelesen += d.length;
         if (gelesen > maxBytes) throw DownloadZuGross(maxBytes);
-        senke.add(d);
+        await senke.writeFrom(d);
       }
       final s = senke;
       senke = null;
@@ -3429,6 +3448,15 @@ class MoodleZugang {
       throw MoodleNichtErreichbar(
         'Moodle antwortet nicht (${startPfad.path}). Später noch einmal versuchen.',
       );
+    } on FileSystemException catch (e) {
+      // Writing the part file or renaming it failed on this computer. Before
+      // the IOException branch: that one would blame Moodle and suggest a
+      // retry. Only the type goes into the log, no path (downloads folder).
+      protokoll.eintrag(
+        Art.fehler,
+        'GET ${aufrufer.pfadImProtokoll(aktuellPfad)}: Datei nicht gespeichert (${e.runtimeType})',
+      );
+      throw DownloadNotSaved(e);
     } on IOException catch (e) {
       protokoll.eintrag(
         Art.fehler,
@@ -3442,7 +3470,16 @@ class MoodleZugang {
       try {
         await senke?.close();
       } catch (_) {}
-      if (!fertig && await teil.exists()) await teil.delete();
+      // A failure here (a locked part file on Windows) must not replace the
+      // error that ended the download; it is logged, and that error stays.
+      try {
+        if (!fertig && await teil.exists()) await teil.delete();
+      } on FileSystemException catch (e) {
+        protokoll.eintrag(
+          Art.fehler,
+          'GET ${aufrufer.pfadImProtokoll(aktuellPfad)}: unvollständige Datei nicht gelöscht (${e.runtimeType})',
+        );
+      }
     }
   }
 

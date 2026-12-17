@@ -39,6 +39,7 @@ import 'mcp/bruecke.dart' show profilAusArgumenten;
 import 'mcp/kanal.dart';
 import 'mcp/mcp_dienst.dart';
 import 'moodle/anmeldeseite.dart';
+import 'moodle/instanzadresse.dart';
 import 'moodle/instanzen.dart';
 import 'moodle/lernsituation_pruefung.dart' show schucuVorlagenDateien, schucuVorlagenOrdner;
 import 'moodle/moodle_zugang.dart';
@@ -698,6 +699,14 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   bool _beschaeftigt = false;
   String? _meldung;
 
+  /// What is missing or wrong in the address, user name and password fields,
+  /// shown at the field itself ([_checkLoginFields]); null when nothing is.
+  String? _addressError;
+  String? _userError;
+  String? _passwordError;
+  final _userFocus = FocusNode();
+  final _passwordFocus = FocusNode();
+
   /// Haken „Anmeldedaten speichern" (anmeldedaten.dart).
   bool _merken = false;
 
@@ -829,7 +838,9 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     _adressFokus.addListener(() {
-      if (!_adressFokus.hasFocus) _erkennen();
+      if (_adressFokus.hasFocus) return;
+      if (mounted) _markAddress();
+      _erkennen();
     });
     WidgetsBinding.instance.addObserver(this);
     _fensterAnmelden();
@@ -1806,6 +1817,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
       _passwortGehoertZu = null;
       _passwortInstanzadresse = null;
       _meldung = null;
+      _clearFieldErrors();
       _merken = false;
       _wartet = _aktiv;
     });
@@ -1983,6 +1995,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     setState(() {
       _adresse.text = _profil.adresse;
       _meldung = null;
+      _clearFieldErrors();
     });
     if (hinzugefuegt && _eingerichtet) {
       if (await _einrichtungPruefen(immer: true) && mounted) {
@@ -2021,6 +2034,8 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     widget.protokoll.removeListener(_aktualisieren);
     _fokusAbo?.cancel();
     _adressFokus.dispose();
+    _userFocus.dispose();
+    _passwordFocus.dispose();
     _adresse.dispose();
     _benutzer.dispose();
     _passwort.dispose();
@@ -2040,6 +2055,73 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     return true;
   }
 
+  /// Checks the fields of a login the teacher starts herself, before anything
+  /// is saved or sent, and shows each problem at its field; the first such
+  /// field gets the focus. Nothing has reached Moodle then, so the password
+  /// stays in its field and the profile keeps its saved address (E7: a failed
+  /// login changes nothing). [password]: the login with user name and
+  /// password; without it only the address counts (login in the browser).
+  bool _checkLoginFields({required bool password}) {
+    final addressError = Instanzadresse.inputProblem(_adresse.text);
+    final userError = password && _benutzer.text.trim().isEmpty ? 'Bitte den Benutzernamen eintragen.' : null;
+    final passwordError = password && _passwort.text.isEmpty ? 'Bitte das Passwort eintragen.' : null;
+    setState(() {
+      _addressChecked = true;
+      _addressError = addressError;
+      _userError = userError;
+      _passwordError = passwordError;
+    });
+    final firstWrong = addressError != null
+        ? _adressFokus
+        : userError != null
+        ? _userFocus
+        : passwordError != null
+        ? _passwordFocus
+        : null;
+    firstWrong?.requestFocus();
+    return firstWrong == null;
+  }
+
+  /// Once set, the address field is checked while the teacher types
+  /// ([_markAddress]); until then typing shows no error.
+  bool _addressChecked = false;
+
+  /// A filled-in address that is not valid keeps both login buttons disabled:
+  /// the field says why, in red, from the first time the teacher leaves it,
+  /// presses Enter or tries to log in, and from then on while she types. An
+  /// empty field only shows its hint.
+  void _markAddress() {
+    final empty = _adresse.text.trim().isEmpty;
+    setState(() {
+      // Leaving an empty field does not turn the first character red.
+      _addressChecked = _addressChecked || !empty;
+      _addressError = empty ? null : Instanzadresse.inputProblem(_adresse.text);
+    });
+  }
+
+  /// Whether the address field holds an address a login can go to.
+  bool get _addressUsable => Instanzadresse.inputProblem(_adresse.text) == null;
+
+  /// Whether "Anmelden" (and Enter in the password field) makes sense now:
+  /// nothing else running, not logged in, and address, user name and password
+  /// filled in.
+  bool get _passwordLoginPossible =>
+      _eingerichtet &&
+      !_beschaeftigt &&
+      !_wartetHier &&
+      !_rememberWriting &&
+      !_moodle.angemeldet &&
+      _addressUsable &&
+      _benutzer.text.trim().isNotEmpty &&
+      _passwort.text.isNotEmpty;
+
+  void _clearFieldErrors() {
+    _addressChecked = false;
+    _addressError = null;
+    _userError = null;
+    _passwordError = null;
+  }
+
   /// [gespeichert]: Die Anmeldung kommt vom Start oder von einem Profilwechsel
   /// und nutzt gespeicherte Zugangsdaten, nicht eine Eingabe der Lehrkraft:
   /// Auftrag und Instanzadresse stammen aus demselben Ladevorgang, kein Wert
@@ -2051,6 +2133,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   Future<void> _anmelden({({AnmeldeAuftrag auftrag, String? instanzadresse})? gespeichert}) async {
     if (_beschaeftigt) return;
     if (gespeichert == null && (_wartetHier || _rememberWriting)) return;
+    if (gespeichert == null && !_checkLoginFields(password: true)) return;
     if (gespeichert == null && _fremdesPasswortEntfernen()) {
       setState(() => _meldung = 'Die Moodle-Adresse wurde geändert; das gespeicherte Passwort gilt dafür nicht. Bitte das Passwort eingeben.');
       return;
@@ -2372,6 +2455,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   /// Anbieters. Nichts wird gespeichert.
   Future<void> _ssoAnmelden() async {
     if (_beschaeftigt || _moodle.angemeldet) return;
+    if (!_checkLoginFields(password: false)) return;
     final instanz = _aktiv;
     final moodle = instanz.moodle;
     final profil = _profil;
@@ -2512,6 +2596,9 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
       _profilSetzen(altesProfil.mitAnmeldeart(art), instanz);
       setState(() {
         _meldung = null;
+        // The address stays as it is, and so does its mark: both ways need it.
+        _userError = null;
+        _passwordError = null;
         if (art == Anmeldeart.sso) {
           _passwort.clear();
           _benutzer.clear();
@@ -2734,14 +2821,24 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
                   TextField(
                     controller: _adresse,
                     focusNode: _adressFokus,
+                    onSubmitted: (_) => _markAddress(),
                     onChanged: (_) {
                       _erkannt = null;
-                      if (_fremdesPasswortEntfernen()) setState(() {});
+                      _fremdesPasswortEntfernen();
+                      // Also enables or disables the login buttons.
+                      if (_addressChecked) {
+                        _markAddress();
+                      } else {
+                        setState(() {});
+                      }
                     },
                     enabled: !_beschaeftigt && !_wartetHier && !_moodle.angemeldet,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'Moodle-Adresse',
-                      hintText: 'https://…',
+                      hintText: 'https://moodle.schule.example',
+                      helperText: _adresse.text.trim().isEmpty ? 'Die Adresse, wie sie im Browser steht' : null,
+                      errorText: _addressError,
+                      errorMaxLines: 3,
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -2754,41 +2851,47 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
                     anmeldungAufrechterhalten: _profil.anmeldungAufrechterhalten,
                     aufWechsel: _anmeldeartWechseln,
                     aufAufrechterhalten: _aufrechterhaltenAendern,
-                    aufBrowserAnmelden: _eingerichtet ? _ssoAnmelden : null,
+                    aufBrowserAnmelden: _eingerichtet && _addressUsable ? _ssoAnmelden : null,
                     aufAbbrechen: _ssoAbbruch == null ? null : _ssoAbbrechen,
                     passwortTeil: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                   TextField(
                     controller: _benutzer,
+                    focusNode: _userFocus,
                     enabled: !_wartetHier,
                     onChanged: (_) {
+                      // Also enables or disables „Anmelden“.
+                      setState(() => _userError = null);
                       // Das geladene Passwort gehört zum geladenen Benutzernamen.
                       if (_passwortGehoertZu == null) return;
                       _passwort.clear();
                       _passwortGehoertZu = null;
                       _passwortInstanzadresse = null;
                     },
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'Benutzername',
+                      errorText: _userError,
                     ),
                   ),
                   TextField(
                     controller: _passwort,
+                    focusNode: _passwordFocus,
                     enabled: !_wartetHier,
                     obscureText: true,
                     // Was die Lehrkraft selbst tippt, gehört ihr, nicht dem Speicher.
                     onChanged: (_) {
                       _passwortGehoertZu = null;
                       _passwortInstanzadresse = null;
+                      // Also enables or disables „Anmelden“.
+                      setState(() => _passwordError = null);
                     },
-                    decoration: const InputDecoration(labelText: 'Passwort'),
+                    decoration: InputDecoration(labelText: 'Passwort', errorText: _passwordError),
                     onSubmitted: (_) {
-                      if (_eingerichtet &&
-                          !_beschaeftigt &&
-                          !_wartetHier &&
-                          !_moodle.angemeldet) {
+                      if (_passwordLoginPossible) {
                         _anmelden();
+                      } else {
+                        _markAddress();
                       }
                     },
                   ),
@@ -2820,9 +2923,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
                       ),
                       FilledButton(
                         // Erst nach „KI-Werkzeuge einrichten" (_starten).
-                        onPressed: !_eingerichtet || _beschaeftigt || _wartetHier || _rememberWriting || angemeldet
-                            ? null
-                            : _anmelden,
+                        onPressed: _passwordLoginPossible ? _anmelden : null,
                         child: Text(_beschaeftigt || _wartetHier ? 'Melde an …' : 'Anmelden'),
                       ),
                     ],

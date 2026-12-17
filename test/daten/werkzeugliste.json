@@ -20,7 +20,7 @@
     "tools": [
       {
         "name": "status",
-        "description": "Zeigt, ob die App bei Moodle angemeldet ist, welche Moodle-Instanz sie bedient, ob die Instanz die Druckaufbereitung „Aufgabenblatt-Druck\" hat, wohin gelesene Inhalte kommen und wie viele Bestätigungen die Lehrkraft vor Änderungen will. Nachsehen, bevor du Freigaben ankündigst.",
+        "description": "Zeigt, ob die App bei Moodle angemeldet ist, welche Moodle-Instanz sie bedient, ob und in welcher Version die Druckaufbereitung auf der Instanz eingerichtet ist, wohin gelesene Inhalte kommen und wie viele Bestätigungen die Lehrkraft vor Änderungen will. Nachsehen, bevor du Freigaben ankündigst.",
         "inputSchema": {
           "type": "object",
           "properties": {}
@@ -2695,6 +2695,83 @@
           "title": "Bewertungsschema setzen",
           "readOnlyHint": false,
           "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "forum_thema_anlegen",
+        "description": "Veröffentlicht ein neues Thema (etwa eine Ankündigung) in einem vorhandenen Forum ohne Gruppenmodus. Sichtbares Schreiben und mögliche Mails: Freigabe ab „mittel“. Kein Sofortversand. Lädt keine Themenliste; neue IDs werden nicht ermittelt. Speicherinhalt, Darstellung und Mailversand nicht geprüft, verified: false auch bei bestätigter Weiterleitung. Nicht deshalb wiederholen; bei unklarem Ausgang sperrt E37 weitere Beiträge in diesem Forum.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "cmid": {
+              "description": "Aktivität: cmid, die Zahl hinter mod/<typ>/view.php?id= (oder aus kurs_uebersicht)",
+              "type": "integer"
+            },
+            "name": {
+              "description": "Der Name, wie er jetzt in Moodle steht (aus kurs_uebersicht). Passt er nicht zur Nummer, bricht das Werkzeug ab, bevor etwas geschieht.",
+              "type": "string"
+            },
+            "betreff": {
+              "description": "Betreff des eigenen Beitrags",
+              "type": "string"
+            },
+            "datei": {
+              "description": "HTML-Datei im Arbeitsordner; id und href mit Sprungmarken bleiben beim Senden erhalten",
+              "type": "string"
+            }
+          },
+          "required": [
+            "cmid",
+            "name",
+            "betreff",
+            "datei"
+          ]
+        },
+        "annotations": {
+          "title": "Forumsthema anlegen",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "forum_antworten",
+        "description": "Veröffentlicht eine Antwort auf den Beitragslink, den die Lehrkraft nennt. Erfordert discuss.php?d=…#p…; die Diskussions-ID allein genügt nicht. Liest weder fremde Beiträge noch Kurs/Forum des Ziels. Freigabe zeigt den genauen Link und warnt vor Mails. Auch auf einen privaten Zielbeitrag wird öffentlich geantwortet; für private Rückmeldungen nicht verwenden. Kein Sofortversand. Liefert nur eigene Beitrags-ID, URL und Inhaltsvergleich der Schreibantwort; keine unabhängige Rückleseprobe, verified: false. Nicht deshalb wiederholen; unklarer Ausgang sperrt E37.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "permalink": {
+              "description": "Vollständiger Beitragslink dieser Instanz von der Lehrkraft: https://moodle.schule.example/mod/forum/discuss.php?d=7#p19",
+              "type": "string"
+            },
+            "betreff": {
+              "description": "Betreff des eigenen Beitrags",
+              "type": "string"
+            },
+            "datei": {
+              "description": "HTML-Datei im Arbeitsordner; id und href mit Sprungmarken bleiben beim Senden erhalten",
+              "type": "string"
+            }
+          },
+          "required": [
+            "permalink",
+            "betreff",
+            "datei"
+          ]
+        },
+        "annotations": {
+          "title": "Auf Forumsbeitrag antworten",
+          "readOnlyHint": false,
+          "destructiveHint": false,
           "idempotentHint": false,
           "openWorldHint": false
         },

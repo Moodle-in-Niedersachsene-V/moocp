@@ -52,7 +52,7 @@
 //     sein Aussehen also, wenn die Administration die Caches leert. Bindet
 //     das Theme fremde Schriften ein (auf der Testinstanz Google Fonts per
 //     @import), sperrt die Policy sie im Element: keine Anfrage.
-//   - Gedruckt ersetzt die Druckaufbereitung „Aufgabenblatt-Druck" den Rahmen
+//   - Gedruckt ersetzt die Druckaufbereitung (E44) den Rahmen
 //     durch „[Eingebetteter Inhalt – nur online verfügbar]".
 //
 // Nicht in Fragen und Wikis: In einer Frage gibt es STACK mit JSXGraph; ein

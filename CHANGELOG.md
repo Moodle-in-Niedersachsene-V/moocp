@@ -7,10 +7,12 @@
 - Anmeldung: Wer ein Passwort gespeichert hat, gibt es nach dem Update einmal neu ein; es gilt danach nur für genau diese Moodle-Instanz samt Pfad.
 
 ### 🚀 Neu
+- Foren: Neue Themen und Antworten auf einen angegebenen Beitragslink veröffentlichen, ohne fremde Beiträge zu lesen; Inhalt und Mailversand bleiben ohne unabhängige Rückleseprobe nicht geprüft.
 - Moodle-Instanzen: Moodle in einem Unterordner wird unterstützt, mit Benutzername und Passwort und mit der Anmeldung im Browser (außer wenn die Anmeldeseite dort sofort weiterleitet, etwa zu einem Anbieter).
 - Neu: Anmeldung über die Moodle-Seite im eigenen Browser für Konten, die es nur über einen Anbieter gibt (etwa IServ, Bildungscloud oder OpenID Connect): moocp schlägt sie vor, hält die Anmeldung auf Wunsch aufrecht, warnt vor dem Ablauf und bittet danach um die neue Anmeldung; „Abmelden“ beendet die Sitzung auch in Moodle.
 - Interaktive Elemente, Code in Texten, Fragen, Wikis, Wiederherstellen und Plugins: Code ohne Abschottung (etwa ein Element mit Vollbild oder Herunterladen) lässt sich nach Ihrer Zustimmung in einem roten Warnfenster für einen einzelnen Vorgang schreiben.
 - Wiki: Seiten mit Bildern und Dateien lassen sich schreiben; ersetzt eine Seite eine Datei, die andere Seiten einbinden, fragt moocp vorher. Rahmen (etwa Videos oder interaktive Elemente) entfernt Moodle in Wikiseiten, moocp weist sie ab; die Rückleseprobe meldet jetzt auch Bilder und Dateien, die Moodle weglässt.
+- Druckaufbereitung: moocp bringt die Vorlage für ausgedruckte Moodle-Seiten (Kopf mit Kurs, Titel und Logo, Fuß mit Schule, Seite und Datum) mit, prüft nach der Anmeldung, ob und in welcher Version sie auf Ihrer Moodle-Instanz eingerichtet ist, und erzeugt in den Einstellungen die Snippets für die Moodle-Administration – mit Schulname, Logo und Schriften.
 - Fenster: moocp öffnet sich in der Größe und an der Stelle, an der es zuletzt geschlossen wurde.
 - Fortschrittslisten: Fälligkeitsdaten werden mitgelesen und lassen sich beim Anlegen und Ändern setzen oder entfernen; ganze Blöcke lassen sich samt ihren eingerückten Einträgen in einem Schritt verschieben, ohne den Lernfortschritt zu verlieren.
 

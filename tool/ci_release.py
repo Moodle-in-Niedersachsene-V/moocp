@@ -426,14 +426,16 @@ def plan(env, today_value=None, pubspec='pubspec.yaml'):
         commit = api(f'repos/{repo}/commits/{tag_ref}') or {}
         if commit.get('sha') != sha:
             raise ReleaseError(f'Der Tag {tag_ref} zeigt nicht auf den gebauten Commit {sha}.')
+        result['tag'] = tag_ref
+
+    if exception or (channel == 'stable' and not nightly_tag and (publish or (official and STABLE_TAG.fullmatch(tag_ref)))):
         latest = api(f'repos/{repo}/releases/latest')
         latest_tag = latest.get('tag_name') if isinstance(latest, dict) else None
         latest_version = STABLE_TAG.fullmatch(latest_tag) if isinstance(latest_tag, str) else None
         if (not latest_version or latest.get('draft') is not False or latest.get('prerelease') is not False):
             raise ReleaseError('Die aktuelle stabile Version konnte nicht verlässlich ermittelt werden.')
         if tuple(map(int, base.split('.'))) <= tuple(map(int, latest_version.group(1).split('.'))):
-            raise ReleaseError(f'Der Hotfix {base} muss neuer als die aktuelle stabile Version {latest_tag} sein.')
-        result['tag'] = tag_ref
+            raise ReleaseError(f'Die Version {base} muss neuer als die aktuelle stabile Version {latest_tag} sein.')
 
     if channel == 'stable' and (nightly_tag or exception):
         environment = api(f'repos/{repo}/environments/stable') or {}
@@ -734,6 +736,7 @@ def main(argv=None):
             if result['stable_exception'] == 'true' and os.environ.get('GITHUB_STEP_SUMMARY'):
                 with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as handle:
                     handle.write(f"### Stable-Ausnahme zur Bestätigung\n\nCommit: `{result['sha']}`\n\n"
+                                 f"Zielversion: `{result['version']}` · Tag: `{result['tag']}`\n\n"
                                  f"Begründung: {result['exception_reason']}\n\n"
                                  "Der andere Maintainer muss diesem Stand im Environment stable zustimmen.\n")
             write_output(result)

@@ -272,6 +272,28 @@ class DirectStableTest(StableFixture):
         self.assertIn('build=false', output.read_text().splitlines())
         self.assertIn(self.values['exception_reason'], summary.read_text())
         self.assertIn(MAIN_SHA, summary.read_text())
+        self.assertIn('Zielversion: `0.15.0` · Tag: `v0.15.0`', summary.read_text())
+
+    def test_exception_refuses_current_or_older_version_and_untrusted_latest(self):
+        for latest in [
+                {'tag_name': 'v0.15.0', 'draft': False, 'prerelease': False},
+                {'tag_name': 'v0.16.0', 'draft': False, 'prerelease': False},
+                None, {}, {'tag_name': 'invalid', 'draft': False, 'prerelease': False},
+                {'tag_name': 'v0.13.0', 'draft': True, 'prerelease': False},
+                {'tag_name': 'v0.13.0', 'draft': False, 'prerelease': True},
+                {'tag_name': 'v0.13.0'}]:
+            with self.subTest(latest=latest):
+                self.github.latest = latest
+                with self.assertRaises(ci_release.ReleaseError):
+                    self.direct_plan()
+
+    def test_publish_rechecks_latest_before_creating_a_tag(self):
+        self.direct_plan()
+        self.github.latest['tag_name'] = 'v0.16.0'
+        with self.assertRaisesRegex(ci_release.ReleaseError, 'neuer als'):
+            self.direct_publish()
+        self.assertNotIn('v0.15.0', self.github.tags)
+        self.assertFalse(any(c[:3] == ('gh', 'release', 'create') for c in self.github.commands))
 
     def test_merged_pr_head_with_green_checks_cannot_replace_a_main_push(self):
         self.github.compare[(MAIN_SHA, 'main')] = {'status': 'ahead'}

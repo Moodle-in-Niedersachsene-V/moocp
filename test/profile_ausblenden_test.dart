@@ -434,17 +434,22 @@ void main() {
       await tester.tap(find.byIcon(Icons.settings_outlined));
       await tester.pumpAndSettle();
       expect(find.text('Einstellungen'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('kategorie-instances')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('add-profile')), findsOneWidget);
       expect(find.byKey(const Key('delete-profile')), findsNothing, reason: 'eines bleibt immer');
 
-      await tester.tap(find.text('Verbindung und Skills prüfen'));
+      await tester.tap(find.byKey(const Key('kategorie-aiTools')));
       await tester.pumpAndSettle();
-      expect(find.text('KI-Werkzeuge einrichten'), findsOneWidget);
+      expect(find.textContaining('Verbindung zur App und die Skills'), findsOneWidget);
       expect(find.textContaining('(moodle)'), findsNothing);
     });
 
     testWidgets('die Einstellungen bieten unten eine weitere Instanz an; sie führt zum Profil-Dialog', (tester) async {
       final a = await starten(tester, [standard]);
       await tester.tap(find.byIcon(Icons.settings_outlined));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('kategorie-instances')));
       await tester.pumpAndSettle();
       expect(find.text('Weitere Moodle-Instanz verbinden …'), findsOneWidget);
 
@@ -486,6 +491,8 @@ void main() {
 
       await tester.tap(find.byIcon(Icons.settings_outlined));
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('kategorie-instances')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('add-profile')));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('profile-name')), 'Moodle Test');
@@ -511,7 +518,7 @@ void main() {
       kanal.abgelegt.clear();
       await tester.tap(find.byIcon(Icons.settings_outlined));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Plugins ansehen und ändern …'));
+      await tester.tap(find.byKey(const Key('kategorie-plugins')));
       await tester.pumpAndSettle();
 
       await tester.tap(find.widgetWithText(CheckboxListTile, 'Moodle Test (moodle-test)'));
@@ -539,6 +546,9 @@ void main() {
       await tester.tap(find.byIcon(Icons.settings_outlined));
       await tester.pumpAndSettle();
       expect(find.text('Einstellungen — Moodle (moodle)'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('kategorie-instances')));
+      await tester.pumpAndSettle();
+      expect(find.text('Moodle Test (moodle-test)'), findsOneWidget, reason: 'ab zwei Profilen die Liste der Instanzen');
       expect(find.byKey(const Key('delete-profile')), findsNothing,
           reason: 'das Standardprofil bleibt: Brücke und Eintrag „moodle" hängen daran');
     });
@@ -559,6 +569,8 @@ void main() {
       await tester.tap(find.text('Moodle Test (moodle-test)').last);
       await tester.pumpAndSettle();
       await tester.tap(find.byIcon(Icons.settings_outlined));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('kategorie-instances')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('delete-profile')), findsOneWidget);
     });
@@ -1930,7 +1942,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Einstellungen'), findsOneWidget);
       expect(find.text('Plugins'), findsNothing);
-      expect(find.text('Plugins ansehen und ändern …'), findsNothing);
+      expect(find.byKey(const Key('kategorie-plugins')), findsNothing);
     });
 
     testWidgets('ein Plugin ohne Entscheidung: Der Dialog kommt vor der Einrichtung, die Zustimmung wird gespeichert',
@@ -2005,7 +2017,7 @@ void main() {
       await tester.tap(find.byIcon(Icons.settings_outlined));
       await tester.pumpAndSettle();
       expect(find.text('Plugins'), findsOneWidget);
-      await tester.tap(find.text('Plugins ansehen und ändern …'));
+      await tester.tap(find.byKey(const Key('kategorie-plugins')));
       await tester.pumpAndSettle();
 
       expect(find.text('Beispiel-Plugin'), findsOneWidget);
@@ -2019,7 +2031,7 @@ void main() {
           plugins: [_pluginEintrag()], entscheidungen: {'beispiel': _zugestimmt({Profil.standardKennung})});
       await tester.tap(find.byIcon(Icons.settings_outlined));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Plugins ansehen und ändern …'));
+      await tester.tap(find.byKey(const Key('kategorie-plugins')));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Zustimmung ändern …'));
@@ -2044,7 +2056,7 @@ void main() {
           plugins: [_pluginEintrag()], entscheidungen: {'beispiel': _zugestimmt({Profil.standardKennung, 'k2'})});
       await tester.tap(find.byIcon(Icons.settings_outlined));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Plugins ansehen und ändern …'));
+      await tester.tap(find.byKey(const Key('kategorie-plugins')));
       await tester.pumpAndSettle();
 
       final zwei = find.widgetWithText(CheckboxListTile, 'Moodle Test (moodle-test)');
@@ -2070,7 +2082,7 @@ void main() {
           plugins: [_pluginEintrag()], entscheidungen: {'beispiel': _zugestimmt(const {}, ja: false)});
       await tester.tap(find.byIcon(Icons.settings_outlined));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Plugins ansehen und ändern …'));
+      await tester.tap(find.byKey(const Key('kategorie-plugins')));
       await tester.pumpAndSettle();
       expect(find.text('Abgelehnt'), findsOneWidget);
       expect(find.byType(CheckboxListTile), findsNothing);
@@ -2081,7 +2093,7 @@ void main() {
       await starten(tester, [standard], plugins: [_pluginEintrag(fehler: 'Die Beschreibungsdatei plugin.json fehlt.')]);
       await tester.tap(find.byIcon(Icons.settings_outlined));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Plugins ansehen und ändern …'));
+      await tester.tap(find.byKey(const Key('kategorie-plugins')));
       await tester.pumpAndSettle();
       expect(find.text('Wird nicht geladen'), findsOneWidget);
       expect(find.text('Die Beschreibungsdatei plugin.json fehlt.'), findsOneWidget);
@@ -2095,7 +2107,7 @@ void main() {
           entscheidungen: {'beispiel': _zugestimmt({Profil.standardKennung})});
       await tester.tap(find.byIcon(Icons.settings_outlined));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Plugins ansehen und ändern …'));
+      await tester.tap(find.byKey(const Key('kategorie-plugins')));
       await tester.pumpAndSettle();
 
       final schalter = find.byKey(const Key('plugin-update-beispiel'));
@@ -2115,7 +2127,7 @@ void main() {
           plugins: [_pluginEintrag()], entscheidungen: {'beispiel': _zugestimmt({Profil.standardKennung})});
       await tester.tap(find.byIcon(Icons.settings_outlined));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Plugins ansehen und ändern …'));
+      await tester.tap(find.byKey(const Key('kategorie-plugins')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('plugin-update-beispiel')), findsNothing);
     });

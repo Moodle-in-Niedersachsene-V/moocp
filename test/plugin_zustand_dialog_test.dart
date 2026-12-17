@@ -59,7 +59,7 @@ Future<(PluginEintrag, Plugins)> _pluginsMit(
 }
 
 void main() {
-  group('PluginsDialog und Problem-Bericht (Widget-Tests)', () {
+  group('PluginsBereich und Problem-Bericht (Widget-Tests)', () {
     late Directory tmp;
 
     setUp(() {
@@ -84,7 +84,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: PluginsDialog(
+            body: PluginsBereich(
               plugins: plugins,
               profile: [_profil()],
               laufende: laufende,
@@ -122,7 +122,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: PluginsDialog(
+            body: PluginsBereich(
               plugins: plugins,
               profile: [_profil()],
               laufende: laufende,
@@ -172,7 +172,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: PluginsDialog(
+            body: PluginsBereich(
               plugins: plugins,
               profile: [_profil()],
               laufende: laufende,
@@ -208,7 +208,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: PluginsDialog(
+            body: PluginsBereich(
               plugins: plugins,
               profile: [_profil()],
               laufende: laufende,

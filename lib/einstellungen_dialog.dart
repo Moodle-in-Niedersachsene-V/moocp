@@ -1,13 +1,14 @@
 // Der Dialog „Einstellungen": was sich dauerhaft einstellen lässt, ohne
 // Anmeldedaten -- die stehen auf der Hauptseite.
 //
-// Vier Abschnitte: die Update-Prüfung (update/update.dart), der Weg zum
-// Dialog „KI-Werkzeuge einrichten", die Plugins (nur, wenn es welche gibt)
-// und, ganz unten und unauffällig, das Verbinden einer weiteren
-// Moodle-Instanz (E32). Wer nur eine hat -- fast jeder --, braucht den letzten
-// nie und sieht von Profilen sonst nichts.
+// A full-screen page: the categories on the left, the details of the chosen one
+// on the right (one after the other in a narrow window). Each category is an
+// entry in [_EinstellungenDialogState._kategorien]; a new one is a new entry
+// there with its title, icon, one-line summary and the widget for the right
+// side. Everything saves at once, as before; dialogs that decide something
+// (Nightly-Hinweis, „Plugin zulassen“, „MCP-Profil löschen?“ and the like)
+// stay dialogs above the page.
 //
-// Die Dialoge zu Plugins stehen in plugin_verwaltung.dart.
 // Der Zugangsschlüssel steht hier bewusst nicht: Eingetragen wird er nur von der App selbst (E13), und jede Anzeige
 // wäre ein weiterer Weg, ihn aus Versehen weiterzugeben. Wer ihn braucht,
 // findet ihn in der README.
@@ -15,13 +16,24 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'einrichtung.dart' as einrichtung show mcpName;
+import 'einrichtung.dart';
+import 'einrichtung_dialog.dart';
 import 'einstellungen.dart';
+import 'moodle/moodle_zugang.dart';
+import 'moodle/schreibdatensatz.dart';
 import 'nur_maus.dart';
+import 'plugin/ablage.dart';
+import 'plugin/laufende_plugins.dart';
 import 'plugin/plugins.dart';
+import 'plugin_verwaltung.dart';
 import 'profil.dart';
 import 'protokoll.dart';
+import 'sperren_dialog.dart';
+import 'ueber.dart';
 import 'update/update.dart';
 import 'update/update_kanal.dart';
 import 'update/update_dialoge.dart';
@@ -30,8 +42,8 @@ enum EinstellungenErgebnis {
   /// Nichts weiter zu tun.
   fertig,
 
-  /// Die Lehrkraft will zu „KI-Werkzeuge einrichten"; der Aufrufer öffnet ihn,
-  /// damit nicht zwei Dialoge übereinanderliegen.
+  /// The settings closed while no AI tool is set up: the caller shows the
+  /// dialog „KI-Werkzeuge einrichten“ as at the start (E13).
   einrichten,
 
   /// Ein Update wird installiert: Die App muss sich jetzt beenden.
@@ -43,14 +55,24 @@ enum EinstellungenErgebnis {
   /// Eine weitere Moodle-Instanz verbinden: Der Aufrufer öffnet den
   /// Profil-Dialog.
   profilHinzufuegen,
-
-  /// Die Plugins ansehen und ändern: Der Aufrufer öffnet [PluginsDialog].
-  plugins,
-
-  /// Offene Sperren nach unklaren Schreibvorgängen ansehen und aufheben: Der
-  /// Aufrufer öffnet den Dialog (sperren_dialog.dart, E37).
-  sperren,
 }
+
+/// The categories of the settings, in the order of the list.
+enum SettingsCategory {
+  aiTools('KI-Werkzeuge', Icons.smart_toy_outlined),
+  plugins('Plugins', Icons.extension_outlined),
+  locks('Offene Sperren', Icons.lock_outline),
+  updates('Updates', Icons.system_update_alt),
+  instances('Moodle-Instanzen', Icons.dns_outlined),
+  about('Über moocp', Icons.info_outline);
+
+  const SettingsCategory(this.title, this.icon);
+  final String title;
+  final IconData icon;
+}
+
+/// Below this width the list and the details come one after the other.
+const einstellungenSchmal = 720.0;
 
 /// Einmaliger Hinweis vor dem Wechsel zu weniger geprüften Versionen (E39).
 class NightlyHinweisDialog extends StatelessWidget {
@@ -110,6 +132,17 @@ class EinstellungenDialog extends StatefulWidget {
     this.weitereInstanzMoeglich = false,
     this.plugins,
     this.profile = const [],
+    this.aktuellesProfil,
+    this.laufendePlugins,
+    this.pluginAblage,
+    this.pluginsOrdner,
+    this.moodle,
+    this.einrichtungPruefen,
+    this.servername = einrichtung.mcpName,
+    this.onEinrichtungGeprueft,
+    this.beschaeftigt,
+    this.lastCategory,
+    this.initialCategory,
     super.key,
   });
 
@@ -145,19 +178,158 @@ class EinstellungenDialog extends StatefulWidget {
   /// Ob die App eine weitere Instanz anlegen kann (der Aufrufer weiß es).
   final bool weitereInstanzMoeglich;
 
-  /// Die beim Start gefundenen Plugins; null oder leer, solange es keine gibt.
-  /// Dann fehlt der Abschnitt „Plugins" ganz.
+  /// Die beim Start gefundenen Plugins; null, solange es keine gibt. Dann
+  /// fehlt die Kategorie „Plugins" ganz.
   final Plugins? plugins;
 
   /// Die Instanzprofile: Erst ab zwei ist von Profilen die Rede (E32).
   final List<Profil> profile;
 
+  /// The chosen profile: marked in the list of instances, and the one a click
+  /// on a plugin's button is for.
+  final Profil? aktuellesProfil;
+
+  /// For the category „Plugins“: the running plugins, their storage and the
+  /// folder „Plugin aus Datei installieren …“ writes to.
+  final LaufendePlugins? laufendePlugins;
+  final PluginAblage? pluginAblage;
+  final Directory? pluginsOrdner;
+
+  /// The Moodle access of the chosen profile, for „Offene Sperren“; without it
+  /// the category is missing.
+  final MoodleZugang? moodle;
+
+  /// The same check as at the start, for „KI-Werkzeuge“; without it the
+  /// category is missing. [servername] is the profile's entry in every tool.
+  final Future<Einrichtungsstand> Function()? einrichtungPruefen;
+  final String servername;
+
+  /// Called after every check in „KI-Werkzeuge“ (null: the check failed).
+  final ValueChanged<Einrichtungsstand?>? onEinrichtungGeprueft;
+
+  /// Whether a sign-in is running: then no profile can be added or deleted.
+  final ValueListenable<bool>? beschaeftigt;
+
+  /// The category chosen last, kept by the caller for the run of the app.
+  final ValueNotifier<SettingsCategory?>? lastCategory;
+
+  /// Opens on this category, before [lastCategory].
+  final SettingsCategory? initialCategory;
+
   @override
   State<EinstellungenDialog> createState() => _EinstellungenDialogState();
 }
 
+/// One entry of the list: what the left side shows, and the right side.
+class _Kategorie {
+  const _Kategorie(this.art, {required this.zusammenfassung, this.offen = 0, required this.inhalt});
+
+  final SettingsCategory art;
+
+  /// One line under the title in the list.
+  final String zusammenfassung;
+
+  /// How many points need attention (plugins not decided or failed, open
+  /// locks); shown as a badge.
+  final int offen;
+  final WidgetBuilder inhalt;
+}
+
 class _EinstellungenDialogState extends State<EinstellungenDialog> {
+  static final _nieBeschaeftigt = ValueNotifier(false);
   bool _sucht = false;
+
+  /// An installation in „KI-Werkzeuge“ runs: as with [_sucht], the page stays.
+  bool _richtetEin = false;
+  late SettingsCategory _gewaehlt = _anfang();
+
+  /// Narrow window: whether the details of [_gewaehlt] are shown instead of the list.
+  late bool _detailOffen = widget.initialCategory != null;
+
+  /// The last check in „KI-Werkzeuge“, if it ran, and the one still running.
+  Einrichtungsstand? _einrichtung;
+  bool _einrichtungGeprueft = false;
+  Future<void>? _pruefung;
+  bool _schliesst = false;
+
+  /// The open locks, counted once and after each lift rather than at every
+  /// build: counting reads the folder of write records.
+  late int _sperrenZahl = _sperrenZaehlen();
+
+  bool get _gesperrt => _sucht || _richtetEin;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.laufendePlugins?.aenderungen.addListener(_pluginsGeaendert);
+  }
+
+  @override
+  void dispose() {
+    widget.laufendePlugins?.aenderungen.removeListener(_pluginsGeaendert);
+    super.dispose();
+  }
+
+  void _pluginsGeaendert() {
+    if (mounted) setState(() {});
+  }
+
+  int _sperrenZaehlen() {
+    final moodle = widget.moodle;
+    if (moodle == null) return 0;
+    try {
+      return offeneSperren(moodle).length;
+    } catch (e) {
+      // Without a count the list still opens; the category shows the locks.
+      widget.protokoll.eintrag(Art.fehler, 'Offene Sperren nicht gezählt (${e.runtimeType})');
+      return 0;
+    }
+  }
+
+  SettingsCategory _anfang() {
+    final da = {for (final k in _kategorien()) k.art};
+    for (final k in [widget.initialCategory, widget.lastCategory?.value]) {
+      if (k != null && da.contains(k)) return k;
+    }
+    return _kategorien().first.art;
+  }
+
+  void _waehlen(SettingsCategory k) {
+    if (_gesperrt) return;
+    widget.lastCategory?.value = k;
+    setState(() {
+      _gewaehlt = k;
+      _detailOffen = true;
+    });
+  }
+
+  /// The back arrow and Escape: in a narrow window from the details to the
+  /// list first, then out of the settings.
+  void _zurueck({required bool schmal}) {
+    if (_gesperrt) return;
+    if (schmal && _detailOffen) {
+      setState(() => _detailOffen = false);
+      return;
+    }
+    _schliessen(EinstellungenErgebnis.fertig);
+  }
+
+  /// Closes the settings. A check still running in „KI-Werkzeuge“ is awaited
+  /// first: if it finds no tool set up, the app must not go on without one
+  /// (E13), so every result but „Beenden“ becomes [EinstellungenErgebnis.einrichten].
+  Future<void> _schliessen(EinstellungenErgebnis ergebnis) async {
+    if (_schliesst) return;
+    _schliesst = true;
+    final laufend = _pruefung;
+    if (laufend != null) await laufend;
+    if (!mounted) return;
+    final e = _einrichtung;
+    final ohneWerkzeug = _einrichtungGeprueft && e != null && !e.bereit;
+    Navigator.pop(
+      context,
+      ohneWerkzeug && ergebnis != EinstellungenErgebnis.beenden ? EinstellungenErgebnis.einrichten : ergebnis,
+    );
+  }
 
   Future<void> _umschalten(bool an) async {
     setState(() => widget.einstellungen.updatePruefen = an);
@@ -235,219 +407,330 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
     if (beenden) Navigator.pop(context, EinstellungenErgebnis.beenden);
   }
 
-  @override
-  Widget build(BuildContext context) {
+  /// The list, in its order. A category is in it only when the caller gave
+  /// what it needs.
+  List<_Kategorie> _kategorien() {
+    final plugins = widget.plugins;
+    final moodle = widget.moodle;
+    final e = widget.einstellungen;
+    final sperren = _sperrenZahl;
+    final unentschieden = plugins?.offene.length ?? 0;
+    final ausgefallen = plugins == null
+        ? 0
+        : plugins.eintraege.where((p) => widget.laufendePlugins?.ausgefallen(p) ?? false).length;
+    return [
+      if (widget.einrichtungPruefen != null)
+        _Kategorie(SettingsCategory.aiTools, zusammenfassung: 'Verbindung und Skills', inhalt: _kiWerkzeuge),
+      if (plugins != null)
+        _Kategorie(
+          SettingsCategory.plugins,
+          zusammenfassung: [
+            switch (plugins.staende.length) { 0 => 'Keine installiert', 1 => '1 Plugin', final n => '$n Plugins' },
+            if (unentschieden > 0) '$unentschieden nicht entschieden',
+            if (ausgefallen > 0) '$ausgefallen ausgefallen',
+          ].join(' · '),
+          offen: unentschieden + ausgefallen,
+          inhalt: _plugins,
+        ),
+      if (moodle != null)
+        _Kategorie(
+          SettingsCategory.locks,
+          zusammenfassung: switch (sperren) { 0 => 'Keine', 1 => '1 Objekt gesperrt', final n => '$n Objekte gesperrt' },
+          offen: sperren,
+          inhalt: _sperren,
+        ),
+      _Kategorie(
+        SettingsCategory.updates,
+        zusammenfassung: !widget.updateMoeglich
+            ? 'Diese Version sucht nicht'
+            : '${e.updateKanal.text} · ${e.updateZuletzt == null ? 'noch nicht gesucht' : 'zuletzt am ${e.updateZuletzt}'}',
+        inhalt: _updates,
+      ),
+      if (widget.weitereInstanzMoeglich || widget.profilLoeschenMoeglich)
+        _Kategorie(
+          SettingsCategory.instances,
+          zusammenfassung: widget.profile.length > 1 ? '${widget.profile.length} Instanzen' : 'Weitere Instanz verbinden',
+          inhalt: _instanzen,
+        ),
+      _Kategorie(SettingsCategory.about, zusammenfassung: 'Version, Lizenzen', inhalt: (_) => const UeberBereich()),
+    ];
+  }
+
+  Widget _kiWerkzeuge(BuildContext context) => EinrichtungDialog(
+        stand: null,
+        pruefen: widget.einrichtungPruefen!,
+        einstellungen: widget.einstellungen,
+        protokoll: widget.protokoll,
+        servername: widget.servername,
+        embedded: true,
+        onBusy: (an) => setState(() => _richtetEin = an),
+        onChecking: (pruefung) => _pruefung = pruefung,
+        onChecked: (stand) {
+          _einrichtung = stand;
+          _einrichtungGeprueft = true;
+          widget.onEinrichtungGeprueft?.call(stand);
+        },
+      );
+
+  Widget _plugins(BuildContext context) => PluginsBereich(
+        plugins: widget.plugins!,
+        profile: widget.profile,
+        aktuellesProfil: widget.aktuellesProfil,
+        laufende: widget.laufendePlugins,
+        ablage: widget.pluginAblage,
+        protokoll: widget.protokoll,
+        imBrowserOeffnen: widget.imBrowserOeffnen,
+        pluginsOrdner: widget.pluginsOrdner,
+        // The count beside „Plugins“ follows the list.
+        onChanged: _pluginsGeaendert,
+      );
+
+  Widget _sperren(BuildContext context) => SperrenBereich(
+        moodle: widget.moodle!,
+        // The badge in the list counts the locks.
+        onChanged: () => setState(() => _sperrenZahl = _sperrenZaehlen()),
+      );
+
+  Widget _updates(BuildContext context) {
     final klein = Theme.of(context).textTheme.bodySmall;
     final e = widget.einstellungen;
-    final an = e.updatePruefen == true;
-    return AlertDialog(
-      title: Text(widget.profilname == null
-          ? 'Einstellungen'
-          : 'Einstellungen — ${widget.profilname} (${widget.mcpName})'),
-      content: SizedBox(
-        width: 560,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+    if (!widget.updateMoeglich) {
+      return Text(
+        Platform.isWindows
+            ? 'Diese Version kann sich nicht selbst aktualisieren: Sie läuft nicht aus '
+                  'dem Installationsverzeichnis, oder die Prüfung ist über die Kommandozeile '
+                  'abgeschaltet ($keinUpdateSchalter).'
+            : 'Diese Version sucht nicht nach Updates: Sie ist nicht aus einem der Pakete '
+                  'installiert (auf dem Mac: nicht aus „Programme“ gestartet), oder die '
+                  'Prüfung ist über die Kommandozeile abgeschaltet ($keinUpdateSchalter).',
+        style: klein,
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Update-Kanal'),
+        SizedBox(
+          width: 360,
+          child: DropdownButton<UpdateKanal>(
+            value: e.updateKanal,
+            isExpanded: true,
+            items: [
+              for (final kanal in UpdateKanal.values) DropdownMenuItem(value: kanal, child: Text(kanal.text)),
+            ],
+            onChanged: _sucht ? null : _kanalWechseln,
+          ),
+        ),
+        CheckboxListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          value: e.updatePruefen == true,
+          onChanged: _sucht ? null : (v) => _umschalten(v ?? false),
+          title: const Text('Einmal täglich bei GitHub nach einer neuen Version sehen'),
+          subtitle: Text(
+            'GitHub erfährt dabei Ihre IP-Adresse und den Zeitpunkt. Nichts aus Moodle wird übertragen.',
+            style: klein,
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(
+            e.updateZuletzt == null
+                ? 'Noch nicht gesucht. Sie verwenden moocp ${widget.eigene}.'
+                : 'Zuletzt gesucht am ${e.updateZuletzt}. Sie verwenden moocp ${widget.eigene}.',
+            style: klein,
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: [
-              Text('Updates', style: Theme.of(context).textTheme.titleSmall),
-              if (!widget.updateMoeglich)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    Platform.isWindows
-                        ? 'Diese Version kann sich nicht selbst aktualisieren: Sie läuft nicht aus '
-                              'dem Installationsverzeichnis, oder die Prüfung ist über die Kommandozeile '
-                              'abgeschaltet ($keinUpdateSchalter).'
-                        : 'Diese Version sucht nicht nach Updates: Sie ist nicht aus einem der Pakete '
-                              'installiert (auf dem Mac: nicht aus „Programme“ gestartet), oder die '
-                              'Prüfung ist über die Kommandozeile abgeschaltet ($keinUpdateSchalter).',
-                    style: klein,
-                  ),
-                )
-              else ...[
-                const Text('Update-Kanal'),
-                DropdownButton<UpdateKanal>(
-                  value: e.updateKanal,
-                  isExpanded: true,
-                  items: [
-                    for (final kanal in UpdateKanal.values)
-                      DropdownMenuItem(value: kanal, child: Text(kanal.text)),
-                  ],
-                  onChanged: _sucht ? null : _kanalWechseln,
-                ),
-                CheckboxListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  controlAffinity: ListTileControlAffinity.leading,
-                  value: an,
-                  onChanged: _sucht ? null : (v) => _umschalten(v ?? false),
-                  title: const Text(
-                    'Einmal täglich bei GitHub nach einer neuen Version sehen',
-                  ),
-                  subtitle: Text(
-                    'GitHub erfährt dabei Ihre IP-Adresse und den Zeitpunkt. Nichts aus '
-                    'Moodle wird übertragen.',
-                    style: klein,
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(
-                    e.updateZuletzt == null
-                        ? 'Noch nicht gesucht. Sie verwenden moocp ${widget.eigene}.'
-                        : 'Zuletzt gesucht am ${e.updateZuletzt}. Sie verwenden moocp ${widget.eigene}.',
-                    style: klein,
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: OutlinedButton(
-                    onPressed: _sucht ? null : _suchen,
-                    child: Text(
-                      _sucht ? 'Sucht …' : 'Jetzt nach Updates suchen',
-                    ),
-                  ),
-                ),
-                if (e.updateKanal == UpdateKanal.stabil && istNightly(widget.eigene))
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: OutlinedButton(
-                      onPressed: _sucht ? null : () => _suchen(rueckkehrStabil: true),
-                      child: const Text('Stabile Version erneut suchen'),
-                    ),
-                  ),
-              ],
-              const Divider(height: 32),
-              Text(
-                'KI-Werkzeuge',
-                style: Theme.of(context).textTheme.titleSmall,
+              OutlinedButton(
+                onPressed: _sucht ? null : _suchen,
+                child: Text(_sucht ? 'Sucht …' : 'Jetzt nach Updates suchen'),
               ),
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  'Claude Code, Codex (ChatGPT-App oder CLI), LM Studio und Antigravity brauchen die Verbindung zu dieser App und '
-                  'die Skills in der Version, die zu ihr gehört. Dort wählen Sie auch, welche '
-                  'davon eingerichtet werden.',
-                  style: klein,
+              if (e.updateKanal == UpdateKanal.stabil && istNightly(widget.eigene))
+                OutlinedButton(
+                  onPressed: _sucht ? null : () => _suchen(rueckkehrStabil: true),
+                  child: const Text('Stabile Version erneut suchen'),
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: OutlinedButton(
-                  onPressed: _sucht
-                      ? null
-                      : () => Navigator.pop(
-                          context,
-                          EinstellungenErgebnis.einrichten,
-                        ),
-                  child: const Text('Verbindung und Skills prüfen'),
-                ),
-              ),
-              const Divider(height: 32),
-              Text('Offene Sperren', style: Theme.of(context).textTheme.titleSmall),
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  'Blieb nach einer Änderung unklar, ob Moodle sie gespeichert hat, ändert moocp dasselbe '
-                  'Objekt nicht noch einmal. Hier heben Sie eine solche Sperre auf, wenn Sie in Moodle '
-                  'nachgesehen haben.',
-                  style: klein,
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: OutlinedButton(
-                  key: const Key('sperren'),
-                  onPressed: _sucht ? null : () => Navigator.pop(context, EinstellungenErgebnis.sperren),
-                  child: const Text('Offene Sperren ansehen …'),
-                ),
-              ),
-              if (widget.plugins != null) ...[
-                const Divider(height: 32),
-                Text('Plugins', style: Theme.of(context).textTheme.titleSmall),
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    widget.plugins!.eintraege.isEmpty
-                        ? 'Zusätzliche Erweiterungen aus eigenen Projekten. Hier können Sie ein Plugin aus einer '
-                              'Archivdatei installieren.'
-                        : 'moocp hat Plugins gefunden: zusätzliche Erweiterungen aus eigenen Projekten. Hier sehen '
-                              'Sie, welchen Sie zugestimmt haben'
-                              '${widget.profile.length > 1 ? ', und schalten sie je Moodle-Instanz ein oder aus' : ''}.',
-                    style: klein,
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: OutlinedButton(
-                    key: const Key('plugins'),
-                    onPressed: _sucht
-                        ? null
-                        : () => Navigator.pop(context, EinstellungenErgebnis.plugins),
-                    child: const Text('Plugins ansehen und ändern …'),
-                  ),
-                ),
-              ],
-              if (widget.weitereInstanzMoeglich || widget.profilLoeschenMoeglich) ...[
-                const Divider(height: 32),
-                Text(
-                  'Mehrere Moodle-Instanzen',
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
-                if (widget.weitereInstanzMoeglich) ...[
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(
-                      'Nur nötig, wenn Sie mit mehr als einer Moodle-Instanz arbeiten, etwa einer '
-                      'Test- neben der Produktivinstanz. Jede bekommt eine eigene Anmeldung, '
-                      'Freigabestufe und einen eigenen MCP-Server.',
-                      style: klein,
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: OutlinedButton(
-                      key: const Key('add-profile'),
-                      onPressed: _sucht
-                          ? null
-                          : () => Navigator.pop(
-                              context,
-                              EinstellungenErgebnis.profilHinzufuegen,
-                            ),
-                      child: const Text('Weitere Moodle-Instanz verbinden …'),
-                    ),
-                  ),
-                ],
-                if (widget.profilLoeschenMoeglich)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: OutlinedButton.icon(
-                      key: const Key('delete-profile'),
-                      onPressed: _sucht
-                          ? null
-                          : () => Navigator.pop(
-                              context,
-                              EinstellungenErgebnis.profilLoeschen,
-                            ),
-                      icon: const Icon(Icons.delete_outline),
-                      label: const Text('MCP-Profil löschen'),
-                    ),
-                  ),
-              ],
             ],
           ),
         ),
-      ),
-      actions: [
-        FilledButton(
-          onPressed: _sucht
-              ? null
-              : () => Navigator.pop(context, EinstellungenErgebnis.fertig),
-          child: const Text('Schließen'),
-        ),
       ],
+    );
+  }
+
+  Widget _instanzen(BuildContext context) {
+    final theme = Theme.of(context);
+    final klein = theme.textTheme.bodySmall;
+    final mehrere = widget.profile.length > 1;
+    return ValueListenableBuilder<bool>(
+      valueListenable: widget.beschaeftigt ?? _nieBeschaeftigt,
+      builder: (context, beschaeftigt, _) {
+        final gesperrt = beschaeftigt || _gesperrt;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Nur nötig, wenn Sie mit mehr als einer Moodle-Instanz arbeiten, etwa einer '
+              'Test- neben der Produktivinstanz. Jede bekommt eine eigene Anmeldung, '
+              'Freigabestufe und einen eigenen MCP-Server.',
+              style: klein,
+            ),
+            // Names of profiles only from two on (E32).
+            if (mehrere) ...[
+              const SizedBox(height: 12),
+              for (final p in widget.profile)
+                ListTile(
+                  key: Key('instanz-${p.kennung}'),
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.dns_outlined),
+                  title: Text('${p.name} (${p.mcpName})'),
+                  subtitle: Text(p.adresse),
+                  trailing: p.kennung == widget.aktuellesProfil?.kennung ? const Chip(label: Text('gewählt')) : null,
+                ),
+              Text(
+                'Gewählt und bearbeitet wird ein Profil im Hauptfenster.',
+                style: klein,
+              ),
+            ],
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (widget.weitereInstanzMoeglich)
+                  OutlinedButton.icon(
+                    key: const Key('add-profile'),
+                    onPressed: gesperrt ? null : () => _schliessen(EinstellungenErgebnis.profilHinzufuegen),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Weitere Moodle-Instanz verbinden …'),
+                  ),
+                if (widget.profilLoeschenMoeglich)
+                  OutlinedButton.icon(
+                    key: const Key('delete-profile'),
+                    onPressed: gesperrt ? null : () => _schliessen(EinstellungenErgebnis.profilLoeschen),
+                    icon: const Icon(Icons.delete_outline),
+                    label: const Text('MCP-Profil löschen'),
+                  ),
+              ],
+            ),
+            if (beschaeftigt)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text('Während einer Anmeldung lässt sich kein Profil hinzufügen oder löschen.', style: klein),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _liste(List<_Kategorie> kategorien, {required bool schmal}) {
+    final theme = Theme.of(context);
+    return ListView(
+      padding: const EdgeInsets.all(12),
+      children: [
+        for (final k in kategorien) ...[
+          if (k.art == SettingsCategory.instances) const Divider(indent: 16, endIndent: 16),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 2),
+            child: ListTile(
+              key: Key('kategorie-${k.art.name}'),
+              shape: const StadiumBorder(),
+              selected: !schmal && k.art == _gewaehlt,
+              selectedTileColor: theme.colorScheme.secondaryContainer,
+              selectedColor: theme.colorScheme.onSecondaryContainer,
+              enabled: !_gesperrt || k.art == _gewaehlt,
+              leading: Icon(k.art.icon),
+              title: Text(k.art.title, style: const TextStyle(fontWeight: FontWeight.w600)),
+              subtitle: Text(k.zusammenfassung, maxLines: 1, overflow: TextOverflow.ellipsis),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (k.offen > 0) Badge(label: Text('${k.offen}')),
+                  if (schmal) const Icon(Icons.chevron_right),
+                ],
+              ),
+              onTap: () => _waehlen(k.art),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _detail(_Kategorie k) => ListView(
+        key: PageStorageKey('einstellungen-${k.art.name}'),
+        padding: const EdgeInsets.fromLTRB(32, 24, 32, 48),
+        children: [
+          Align(
+            alignment: Alignment.topLeft,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 760),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(k.art.title, style: Theme.of(context).textTheme.headlineSmall),
+                  const SizedBox(height: 12),
+                  // A new state for each category: the waiting time of
+                  // „Offene Sperren“ starts again, and a check runs afresh.
+                  KeyedSubtree(key: ValueKey(k.art), child: Builder(builder: k.inhalt)),
+                ],
+              ),
+            ),
+          ),
+        ],
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final kategorien = _kategorien();
+    final gewaehlt = kategorien.firstWhere((k) => k.art == _gewaehlt, orElse: () => kategorien.first);
+    final titel = widget.profilname == null
+        ? 'Einstellungen'
+        : 'Einstellungen — ${widget.profilname} (${widget.mcpName})';
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final schmal = constraints.maxWidth < einstellungenSchmal;
+        // While an installation or update search runs, the details stay, so
+        // narrowing the window does not take the panel away.
+        final detailZeigen = schmal && (_detailOffen || _gesperrt);
+        return Dialog.fullscreen(
+          child: PopScope(
+            // Escape and the system's back go through [_zurueck].
+            canPop: false,
+            onPopInvokedWithResult: (didPop, _) {
+              if (!didPop) _zurueck(schmal: schmal);
+            },
+            child: Scaffold(
+              appBar: AppBar(
+                leading: IconButton(
+                  key: const Key('einstellungen-zurueck'),
+                  icon: const Icon(Icons.arrow_back),
+                  tooltip: 'Zurück',
+                  onPressed: _gesperrt ? null : () => _zurueck(schmal: schmal),
+                ),
+                title: Text(detailZeigen ? gewaehlt.art.title : titel),
+              ),
+              body: schmal
+                  ? (detailZeigen ? _detail(gewaehlt) : _liste(kategorien, schmal: true))
+                  : Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SizedBox(width: 300, child: _liste(kategorien, schmal: false)),
+                        const VerticalDivider(width: 1),
+                        Expanded(child: _detail(gewaehlt)),
+                      ],
+                    ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

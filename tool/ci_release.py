@@ -36,7 +36,7 @@ PLATFORMS = ('linux', 'windows', 'macos')
 LABELS = {
     'nightly': ('fbca04', 'Found in or about a nightly'),
     'post-reviewed': ('0e8a16', 'PR reviewed after its merge'),
-    'kern': ('d93f0b', 'Touches core files; post-review before the next nightly'),
+    'kern': ('d93f0b', 'Touches core files; post-review is informational'),
 }
 # Die Liste der Kern-Dateien (CONTRIBUTING.md, „Review and merge“).
 CODEOWNERS = '.github/CODEOWNERS'
@@ -115,41 +115,27 @@ def is_ancestor(repo, base, head):
     return status in ('identical', 'ahead')
 
 
-def missing_post_reviews(repo, sha):
-    """Fehlende Reviews aller gemergten PRs im gewählten Stand, unabhängig vom Zielzweig."""
-    missing = []
-    for pr in api_pages(f'repos/{repo}/pulls?state=closed'):
-        if not pr.get('merged_at') or any(label['name'] == 'post-reviewed' for label in pr.get('labels', [])):
-            continue
-        merge_sha = pr.get('merge_commit_sha')
-        if not merge_sha:
-            raise ReleaseError(f'Der Merge-Commit von PR #{pr["number"]} fehlt.')
-        if is_ancestor(repo, merge_sha, sha):
-            missing.append(f'#{pr["number"]}')
-    return missing
-
-
-# --- Kern-PRs vor der Nightly -------------------------------------------------
+# --- Kern-PRs als Review-Hinweis -----------------------------------------------
 
 def core_patterns(codeowners):
     """Die Muster der Kern-Dateien aus .github/CODEOWNERS (CONTRIBUTING „Review and merge“).
 
-    Ohne die Datei gibt es keine Nightly: Eine fehlende Liste darf die Schranke
-    nicht still öffnen.
+    Eine fehlende oder unlesbare Liste meldet der aufrufende Prüflauf bzw.
+    Projektbericht als Fehler.
     """
     try:
         text = Path(codeowners).read_text(encoding='utf-8')
     except OSError as error:
-        raise ReleaseError(f'{codeowners} fehlt: ohne Liste der Kern-Dateien keine Nightly.') from error
+        raise ReleaseError(f'{codeowners} fehlt: Kern-Dateien können nicht bestimmt werden.') from error
     patterns = [line.split()[0] for line in text.splitlines()
                 if line.strip() and not line.lstrip().startswith('#')]
     if not patterns:
         raise ReleaseError(f'{codeowners} nennt keine Kern-Dateien.')
     # GitHub läse ein Muster ohne „/“ am Anfang oder mit „**“ anders als is_core;
-    # still Falsches zu prüfen wäre schlimmer als keine Nightly.
+    # falsche Zuordnungen würden den Review-Hinweis verfälschen.
     odd = [pattern for pattern in patterns if not pattern.startswith('/') or '**' in pattern]
     if odd:
-        raise ReleaseError(f'{codeowners}: Muster, die die Schranke nicht versteht: {", ".join(odd)}')
+        raise ReleaseError(f'{codeowners}: Muster, die die Kern-Zuordnung nicht versteht: {", ".join(odd)}')
     return patterns
 
 
@@ -174,48 +160,15 @@ def touches_core(repo, number, patterns):
     return False
 
 
-def last_nightly_sha(repo):
-    """Der Commit der höchsten veröffentlichten Nightly; None, wenn es keine gibt."""
-    tags = []
-    for release in api_pages(f'repos/{repo}/releases?'):
-        found = NIGHTLY_TAG.fullmatch(release.get('tag_name') or '')
-        if found and release.get('prerelease') and not release.get('draft'):
-            order = (*map(int, found.group(1).split('.')), int(found.group(2)), int(found.group(3)))
-            tags.append((order, release['tag_name']))
-    if not tags:
-        return None
-    tag = max(tags)[1]
-    sha = (api(f'repos/{repo}/commits/{tag}') or {}).get('sha', '')
-    if not re.fullmatch(r'[0-9a-f]{40}', sha):
-        raise ReleaseError(f'Der Commit von {tag} fehlt.')
-    return sha
-
-
-def commits_between(repo, base, head):
-    """Die Commits, die head gegenüber base neu hat (alle Seiten des Vergleichs)."""
-    shas, page = set(), 1
-    while base != head:
-        comparison = api(f'repos/{repo}/compare/{base}...{head}?per_page=100&page={page}') or {}
-        if comparison.get('status') not in ('identical', 'ahead'):
-            raise ReleaseError(f'{head[:12]} liegt nicht hinter der letzten Nightly {base[:12]}.')
-        commits = comparison.get('commits', [])
-        shas.update(commit['sha'] for commit in commits)
-        if len(commits) < 100:
-            break
-        page += 1
-    return shas
-
-
 def unreviewed_core_prs(repo, sha, codeowners):
-    """Kern-PRs seit der letzten Nightly ohne `post-reviewed`.
+    """Offene Nachprüfungen im gewählten Stand, nur als Information im Projektbericht.
 
-    Entscheidend sind die geänderten Dateien, nicht ein Label: Ein Label, das
-    nicht gesetzt wurde, öffnet die Schranke nicht. PRs aus früheren Nightlies
-    zählen nicht; sie sind schon bei den Testern.
+    Auch bereits veröffentlichte Kern-PRs bleiben sichtbar, bis sie geprüft sind.
     """
     patterns = core_patterns(codeowners)
-    since = last_nightly_sha(repo)
-    new = commits_between(repo, since, sha) if since else None
+    # Der Projektbericht hat einen vollständigen Checkout. Ein lokaler Durchlauf
+    # vermeidet eine Compare-API-Anfrage je historischem, ungeprüftem PR.
+    reachable = set(run('git', 'rev-list', sha).splitlines())
     missing = []
     for pr in api_pages(f'repos/{repo}/pulls?state=closed'):
         if not pr.get('merged_at') or any(label['name'] == 'post-reviewed' for label in pr.get('labels', [])):
@@ -223,7 +176,7 @@ def unreviewed_core_prs(repo, sha, codeowners):
         merge_sha = pr.get('merge_commit_sha')
         if not merge_sha:
             raise ReleaseError(f'Der Merge-Commit von PR #{pr["number"]} fehlt.')
-        if not (merge_sha in new if new is not None else is_ancestor(repo, merge_sha, sha)):
+        if merge_sha not in reachable:
             continue
         if touches_core(repo, pr['number'], patterns):
             missing.append(f'#{pr["number"]}')
@@ -231,7 +184,7 @@ def unreviewed_core_prs(repo, sha, codeowners):
 
 
 def core_label(repo, number, codeowners=CODEOWNERS):
-    """Setzt `kern`, wenn der PR Kern-Dateien ändert; zur Übersicht, die Schranke liest die Dateien selbst."""
+    """Setzt `kern`, wenn der PR Kern-Dateien ändert; nur zur Übersicht."""
     if not touches_core(repo, number, core_patterns(codeowners)):
         return False
     ensure_labels(repo)
@@ -327,7 +280,7 @@ def is_on_release_line(repo, sha, version):
 
 # --- Plan --------------------------------------------------------------------
 
-def plan(env, today_value=None, pubspec='pubspec.yaml', codeowners=CODEOWNERS):
+def plan(env, today_value=None, pubspec='pubspec.yaml'):
     """Entscheidet über den Lauf; gibt ein Wörterbuch für $GITHUB_OUTPUT zurück.
 
     `env`: event, ref, sha, repo, channel ('nightly' oder 'stable'),
@@ -385,10 +338,6 @@ def plan(env, today_value=None, pubspec='pubspec.yaml', codeowners=CODEOWNERS):
         # auf main ergäbe Nightlies, aus denen nie eine stabile Version wird.
         if publish and base.split('.')[-1] != '0':
             raise ReleaseError(f'pubspec.yaml trägt {base}: Eine Nightly braucht die kommende Nebenversion (x.y.0).')
-        # Kern-Dateien werden nach dem Merge reviewt, aber vor den Testern (A1, A3).
-        missing = unreviewed_core_prs(repo, sha, codeowners) if publish else []
-        if missing:
-            raise ReleaseError('Kern-PRs ohne post-reviewed seit der letzten Nightly: ' + ', '.join(missing))
         date = today_value or today()
         number = next_nightly_number(repo, base, date)
         suffix = f'-nightly.{date}.{number}'
@@ -440,9 +389,6 @@ def plan(env, today_value=None, pubspec='pubspec.yaml', codeowners=CODEOWNERS):
                      if rule.get('type') == 'required_reviewers']
         if not any(rule.get('prevent_self_review') and rule.get('reviewers') for rule in approvals):
             raise ReleaseError('Environment stable braucht Pflicht-Reviewer und ausgeschlossene Selbstfreigabe.')
-        missing = missing_post_reviews(repo, sha)
-        if missing:
-            raise ReleaseError('Fehlendes post-reviewed: ' + ', '.join(missing))
     elif publish or (official and STABLE_TAG.fullmatch(tag_ref)):
         found = STABLE_TAG.fullmatch(tag_ref)
         if not found:

@@ -122,7 +122,7 @@ def collect_report_data(repo, days, now=None, head_sha=None, codeowners=ci_relea
     since = now - timedelta(days=days)
     since_iso = since.strftime('%Y-%m-%dT%H:%M:%SZ')
 
-    # 1. Kern-PRs ohne post-reviewed seit letzter Nightly (gleiche Schranke wie ci_release.py).
+    # 1. Kern-PRs ohne post-reviewed im aktuellen Stand, nur als Information.
     sha = head_sha or run('git', 'rev-parse', 'HEAD').strip()
     unreviewed_core = []
     try:
@@ -284,7 +284,7 @@ def render_fallback_markdown(data, fallback_note=False):
     lines.append('')
     core = act['unreviewed_core_prs']
     if core:
-        lines.append(f'- **Kern-PRs ohne `post-reviewed` (Nightly-Blocker):** {", ".join(core)}')
+        lines.append(f'- **Kern-PRs ohne `post-reviewed` (Information, keine Release-Sperre):** {", ".join(core)}')
     else:
         lines.append('- **Kern-PRs ohne `post-reviewed`:** keine')
 

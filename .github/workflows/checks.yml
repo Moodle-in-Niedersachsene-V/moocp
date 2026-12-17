@@ -21,7 +21,7 @@ jobs:
   label:
     name: kern label
     # Fork-PRs haben hier keine Schreibrechte; ihr Kern-Label wird manuell gesetzt.
-    # Die Nightly-Schranke prüft unabhängig davon immer die geänderten Dateien.
+    # Offene Post-Reviews bleiben Hinweise und sperren keine Veröffentlichung.
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       contents: read

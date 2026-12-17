@@ -216,7 +216,7 @@
 
 
 /* ==========================================================================
-   4. Seitencontainer für den Aufgabenblatt-Druck
+   4. Seitencontainer für den Druck als Arbeitsblatt
 
    WICHTIG: Diese Regeln stehen absichtlich AUSSERHALB von @media print.
    Das JS baut die Seiten auf und misst dabei, wie viel Inhalt auf ein

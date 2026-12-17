@@ -4,7 +4,7 @@ Status: gilt, ergänzt durch [E44](0044-druckaufbereitung-mitliefern.md) (moocp 
 
 ## Entscheidung
 
-Ob eine Instanz die Druckaufbereitung „Aufgabenblatt-Druck“ hat (Skript unter „Zusätzliches HTML“, CSS im Theme), sieht die App beim Anmelden am Quelltext der Anmeldeseite, ohne eigene Anfrage; `status` meldet es, und der Skill `moodle` richtet sich danach (`references/drucken.md`). Das Wissen darüber steht anonymisiert im Skill und bleibt ungenutzt, wo es die Druckaufbereitung nicht gibt.
+Ob eine Instanz die Druckaufbereitung hat (Skript unter „Zusätzliches HTML“, CSS im Theme), sieht die App beim Anmelden am Quelltext der Anmeldeseite, ohne eigene Anfrage; `status` meldet es, und der Skill `moodle` richtet sich danach (`references/drucken.md`). Das Wissen darüber steht anonymisiert im Skill und bleibt ungenutzt, wo es die Druckaufbereitung nicht gibt.
 
 ## Verworfen
 

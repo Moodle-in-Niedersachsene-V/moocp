@@ -1,6 +1,6 @@
 # Druckaufbereitung: Vorlage pflegen
 
-Für Entwickler. Die Entscheidung dahinter steht in [E44](adr/0044-druckaufbereitung-mitliefern.md), das Erkennen in [E16](adr/0016-druckaufbereitung-erkennen.md). Die Nutzung für die Administration (Snippets erzeugen und einfügen) steht in der [README](../README.md), Teil „Druckaufbereitung einrichten“.
+Für Entwickler. Die Entscheidung dahinter steht in [E44](adr/0044-druckaufbereitung-mitliefern.md), das Erkennen in [E16](adr/0016-druckaufbereitung-erkennen.md). Die Nutzung für die Administration (Snippets erzeugen, Schriften wählen, einfügen) steht in der [README](../README.md), Teil „Druckaufbereitung einrichten“.
 
 Die Druckaufbereitung lässt ausgedruckte Moodle-Seiten wie ein Arbeitsblatt aussehen: oben Kurs, Titel und Logo, unten Schule, „Seite x/y“ und Datum, Umbrüche an sinnvollen Stellen. Sie besteht aus einem Skript (Moodle-Feld „Zusätzliches HTML“) und einem Stylesheet (Theme). moocp liefert beide als Vorlage mit und erzeugt daraus die Snippets für eine Schule.
 
@@ -10,6 +10,7 @@ Die Druckaufbereitung lässt ausgedruckte Moodle-Seiten wie ein Arbeitsblatt aus
 - [Dateien und Bau](#dateien-und-bau)
 - [Die Version erhöhen](#die-version-erhöhen)
 - [Funktionsweise](#funktionsweise)
+- [Schriften](#schriften)
 - [Fallstricke](#fallstricke)
 - [Prüfen](#prüfen)
 - [Zurückgestellt: Vorlagenwahl](#zurückgestellt-vorlagenwahl)
@@ -22,7 +23,7 @@ Die Druckaufbereitung lässt ausgedruckte Moodle-Seiten wie ein Arbeitsblatt aus
   3. **Es ist schön.** Die Vorlage, gefüllte Blätter, keine Lücken.
 
   Wo 3 nicht zu erreichen ist, gilt 2; wo 2 nicht zu erreichen ist, bleibt 1 unverhandelbar. Lieber ein Blatt mehr, ein schlichterer Umbruch oder ein Hinweis vor dem Druck als ein Satz, der auf dem Papier fehlt. Ein stiller Verlust ist der einzige unentschuldbare Fehler: Man merkt ihn erst mit dem Stapel im Klassenraum.
-- **Keine externen Ressourcen.** Kein CDN, keine nachgeladenen Bibliotheken, keine Schriften von fremden Servern; alles läuft lokal im Browser. An einer Schule wäre alles andere ein Datenschutzproblem (A1, A11). Das Logo einer Schule ist die einzige Ausnahme, und sie setzt die Administration bewusst (E44).
+- **Keine externen Ressourcen.** Kein CDN, keine nachgeladenen Bibliotheken, keine Schriften von fremden Servern und keine eingebundenen Schriften; alles läuft lokal im Browser. An einer Schule wäre alles andere ein Datenschutzproblem (A1, A11). Das Logo einer Schule ist die einzige Ausnahme, und sie setzt die Administration bewusst (E44).
 - **Die erzeugten Dateien sind ASCII.** Moodles Eingabefelder können die Kodierung sonst zerlegen. In der Vorlage stehen Umlaute und ß im JavaScript als `\u00DF`, im CSS als `\0000DF`. Der Test `test/print_preparation_templates_test.dart` prüft es.
 - **Das Verhalten ändert nur, wer es messen kann.** Die Vorlage ist Bestand mit deutschen Bezeichnern und Kommentaren; neue Zeilen sind Englisch (documentation.md, Regel 6).
 
@@ -35,7 +36,10 @@ Die Druckaufbereitung lässt ausgedruckte Moodle-Seiten wie ein Arbeitsblatt aus
 | `assets/druckaufbereitung/druckaufbereitung.js`, `.css` | Erzeugt, ohne Kommentare und Einrückung; als Asset in der App. **Nicht von Hand ändern.** |
 | `lib/print_preparation/source_strip.dart` | Der Zerleger, der die Kommentare entfernt (`stripJs`, `stripCss`). |
 | `lib/print_preparation/version.dart` | `printPreparationVersion`, die Version, die diese moocp mitbringt. |
-| `lib/print_preparation/state.dart`, `snippets.dart`, `logo.dart` | Zustand lesen, Snippets erzeugen, Logo prüfen. |
+| `lib/print_preparation/state.dart`, `snippets.dart`, `logo.dart`, `fonts.dart` | Zustand lesen (`scriptFindingIn`, `cssFindingIn`, `evaluate`, `logLine`, `noticeKey`), Snippets erzeugen (`htmlSnippet`, `cssSnippet`), Logo prüfen (`checkLogoFile`, `checkLogoUrl`), Schriftketten bauen und prüfen (`buildFontChain`, `fontChainError`). |
+| `lib/plattform/schriften.dart` | Naht zu den Schriften dieses Rechners (`installierteSchriften`), ohne Paket; im Test ersetzbar. |
+| `lib/print_preparation_section.dart`, `lib/print_preparation_notice.dart` | Die Kategorie „Druckaufbereitung“ der Einstellungen und der Hinweis nach der Anmeldung. |
+| `lib/moodle/moodle_zugang.dart` | Die Prüfung nach der Anmeldung: `druckaufbereitungPruefen`, `druckaufbereitungStand`, die Positivlistenregel `themeStylesheetMuster`. |
 | `tool/print_preparation_build.dart` | Bau der erzeugten Dateien und der Testseiten. |
 | `tool/print_preparation_testserver.dart` | Lokaler Server für die Testseiten. |
 | `test/druckaufbereitung/hochkant.html`, `quer.html`, `umbruch.html` | Testseiten: bilden die Moodle-Struktur nach, Skript und Stylesheet eingebettet. |
@@ -64,7 +68,7 @@ Der Zerleger behält Zeilenumbrüche (Semikolon-Einfügung von JavaScript) und v
 4. Den Fingerabdruck der neuen erzeugten Dateien in `fingerprints` in `test/print_preparation_templates_test.dart` eintragen (Schlüssel lückenlos 1 bis n). Der Test nennt ihn, wenn er nicht passt: „Vorlage geändert: Version erhöhen und Fingerabdruck eintragen“. Alte Einträge bleiben stehen.
 5. `CHANGELOG.md`, falls eine Lehrkraft die Änderung merkt.
 
-Nicht erhöht wird für Schulname, Logo und die zwei Schalter: Das sind Werte des Snippets, nicht der Vorlage. Die Formatzeilen (`var AB_VERSION = n;`, `--ab-version: n;`, die Marken BEGINN und ENDE, die Platzhalter) ändern sich nie; E44 sagt sie allen zu, die schon ein Snippet eingefügt haben.
+Nicht erhöht wird für Schulname, Logo, Schriften und die zwei Schalter: Das sind Werte des Snippets, nicht der Vorlage. Die Formatzeilen (`var AB_VERSION = n;`, `--ab-version: n;`, die Marken BEGINN und ENDE, die Platzhalter, die zwei Schriftzeilen) ändern sich nie; E44 sagt sie allen zu, die schon ein Snippet eingefügt haben.
 
 ## Funktionsweise
 
@@ -73,13 +77,24 @@ Das Skript baut beim Drucken einen Container `#ab-print-root` mit echten Seiten 
 - **Auslöser:** das Druckersymbol in `#usernavigation` (wo es das Element gibt; im Quiz-Layout `pagelayout-secure` nicht), abgefangenes Strg+P und `beforeprint` für den Druck aus dem Browsermenü und „Als PDF speichern“.
 - **Querformat:** Eine Seite mit einem leeren `<div class="ab-quer"></div>` im Inhalt. Der Marker gilt für die ganze Seite; `@page` lässt sich nicht über eine Klasse umschalten, also hängt das Skript ein Stylesheet mit `size: A4 landscape` ein und räumt es wieder weg. Die Seitenhöhe steht nirgends als Zahl, das Skript misst sie.
 - **Ausrichtung erfragen:** Ist `AUSRICHTUNG_FRAGEN` an, fragen Druckersymbol und Strg+P vor dem Aufbau nach Hochkant oder Quer, vorgeschlagen ist die Angabe der Seite. Im Druckdialog des Browsers wäre es zu spät: Die Blattmaße stehen dann schon im CSS.
-- **Kopfzeile:** Thema ist der Kurs, ergänzt um den Abschnitt, wenn er etwas Neues beiträgt (`THEMA_MIT_ABSCHNITT`); erkannt am Linkziel im Breadcrumb (`/course/view.php`, `/course/section.php`), nicht an der Position. Titel ist die `h1`. Rechts steht das Logo (`--ab-logo`). Fußzeile: Schulname (`SCHULE`), „Seite x/y“, Druckdatum.
+- **Kopfzeile:** Thema ist der Kurs, ergänzt um den Abschnitt, wenn er etwas Neues beiträgt (`THEMA_MIT_ABSCHNITT`); erkannt am Linkziel im Breadcrumb (`/course/view.php`, `/course/section.php`), nicht an der Position. Titel ist die `h1`. Rechts steht das Logo (`--ab-logo`). Fußzeile: Schulname (`SCHULE`), „Seite x/y“, Druckdatum. Die Schriften kommen aus `--ab-font-body` (Text, auch Kopf- und Fußzeile über `--ab-font-meta`) und `--ab-font-head` (Überschriften).
 - **Zeilenweises Trennen:** Ein Absatz, Listenpunkt oder eine Tabellenzeile, die höher ist als ein Blatt, wird wie in einer Textverarbeitung umbrochen. Wo die Zeilen liegen, sagt der Browser: Ein `Range` vom Textanfang bis zum n-ten Zeichen endet unten an der Zeile, in der er aufhört; per Halbierungssuche findet das Skript die größte Zeichenzahl, die noch passt. Mindestens zwei Zeilen bleiben stehen; die Fortsetzung trägt `ab-fortsetzung` und ist kein neuer Listenpunkt; eine Tabellenzeile wird zellenweise an derselben Höhe getrennt, vorher werden die Spaltenbreiten festgeschrieben.
 - **Was sich nicht umbrechen lässt, wird verkleinert:** Bilder und eingebettete SVG-Zeichnungen (`--ab-bildhoehe`); eine SVG ist unteilbar.
 - **Hausklassen für Inhalte:** `ab-loesungsplatz` (Schreiblinie) und `ab-loesungsplatz-2` (Karofeld, 2 cm, 0,5-cm-Kästchen), immer als leeres `div`, nie `span` (der Editor entfernt leere `span`) und nie mit Text darin; `ab-nur-drucken` (am Bildschirm unsichtbar, im Blatt sichtbar, mit `d-none d-print-block` als Rückfall ohne die Druckaufbereitung) und `ab-nicht-drucken`.
 - **Medien:** Video, Audio und `iframe`/`object`/`embed` ersetzt das Skript durch einen kursiven Hinweis.
 - **„Buch drucken“:** Moodle gibt für das Layout `embedded` das „Zusätzliche HTML“ nie aus; dort läuft das Skript also nicht. Deshalb fängt es auf der Buchseite den Klick auf „Buch drucken“ und „Kapitel drucken“ ab, holt die Druckseite per `fetch` vom selben Server, wartet auf die Bilder und baut die Kapitel auf. Schlägt etwas fehl, öffnet es Moodles eigene Druckseite.
 - **Ohne Skript** greift ein schlichter Druck aus dem Stylesheet (Abschnitt 2 des Druckblocks, jede Regel mit `body:not(.ab-printing)`), der Moodle-Reste ausblendet; er bildet die Vorlage bewusst nicht nach und kann ersatzlos gelöscht werden.
+
+## Schriften
+
+Die Vorlage hat zwei Werte, `--ab-font-body` und `--ab-font-head`; die Schrift von Kopf- und Fußzeile ist kein eigener Wert, die Vorlage setzt `--ab-font-meta: var(--ab-font-body);`. Beide Zeilen stehen mit Platzhaltern (`__FONT_BODY__`, `__FONT_HEAD__`, je einmal) in der Quelle; der Wert steht erst im Snippet.
+
+- **Keine eingebundenen Schriften.** Weder Daten-URI noch Webfont noch ein fremder Server. Eine Schrift muss auf dem druckenden Rechner installiert sein, sonst nimmt der Browser die Ersatzschrift der Kette. Jede Kette endet in einer allgemeinen Familie (`sans-serif`, `serif`) oder im Theme-Ausdruck.
+- **Vorgabe** ist die Schrift des Moodle-Themes, `themeFontChain` in `lib/print_preparation/fonts.dart` (`var(--bs-body-font-family, var(--font-family-sans-serif, sans-serif))`: Bootstrap 5 und 4). Ob sie auf einer Instanz die richtige Schrift trifft, ist nicht gemessen. Die Futura-Kette (`futuraChain`) ist ein Vorschlag.
+- **Die Kette ist Eingabe in ein Stylesheet** und deshalb streng geprüft (`fontChainError`): Schriftnamen in `"…"` oder `'…'` aus Buchstaben, Ziffern, Leerzeichen und `- _ .`, allgemeine Familien, Kommas und genau der Theme-Ausdruck; höchstens 400 Zeichen; `;`, `{`, `}`, `<`, `>`, `\`, `url(`, `//`, `/*` und Zeilenumbrüche sind verboten. `cssSnippet` prüft noch einmal und schreibt Nicht-ASCII als `\00XXXX`. Wer eine Regel lockert, bedenkt SCSS: ein `//` oder `;` verschluckt oder beendet mehr als die Zeile.
+- **Die Kette baut `buildFontChain`:** der Name in Anführungszeichen, eine maßgleiche Ersatzschrift, wo bekannt (`fontSuggestions`: Arial, Calibri, Cambria, Times New Roman, Helvetica, Courier New und einige mehr), dann die allgemeine Familie; bei einer unbekannten Schrift entscheidet die Wahl „mit“ oder „ohne Serifen“.
+- **Die Schriften des Rechners** liefert `installierteSchriften` in `lib/plattform/schriften.dart`: `reg query` auf die Schriftenschlüssel von HKLM und HKCU unter Windows, `system_profiler SPFontsDataType -json` auf dem Mac, `fc-list : family` unter Linux, jeweils über `kindprozess.dart`. Das Lesen der Ausgabe sind reine Funktionen, die der Test mit festen Beispielen prüft. Scheitert die Frage, ist die Liste leer.
+- **Rücklesen:** `cssFindingIn` liest beide Werte, tolerant gegen den Minifier (ohne Leerzeichen, andere Anführungszeichen). Ein altes Stylesheet mit der Futura-Kette wird so zurückgelesen.
 
 ## Fallstricke
 

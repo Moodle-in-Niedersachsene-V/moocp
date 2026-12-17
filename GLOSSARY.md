@@ -331,8 +331,13 @@ _Englisch_: restore visibility choice
 _Code_: `WiederherstellungsSichtbarkeit`
 
 **Druckaufbereitung**
-Eine Funktion einer Moodle-Instanz, die Aufgabenblätter zum Drucken aufbereitet. Ob sie vorhanden ist, erkennt die App, sie wird nicht eingestellt.
+Die Funktion einer Moodle-Instanz, die eine ausgedruckte Moodle-Seite wie ein Arbeitsblatt aussehen lässt: oben Kurs, Titel und Logo, unten Schule, Seitenzahl und Datum. Sie besteht aus einem Skript und einem Stylesheet, die die Moodle-Administration einträgt. moocp liefert die Vorlage mit, prüft nach der Anmeldung, in welcher Version sie auf der Instanz eingerichtet ist, und erzeugt die Snippets; selbst schreibt es nie in Moodle.
 _Englisch_: print preparation
+_Code_: `PrintPreparation`
+
+**Snippet**
+Ein fertiger Textbaustein, den die Moodle-Administration kopiert und in ein Feld von Moodle einfügt. Die Druckaufbereitung hat zwei: das HTML-Snippet (Skript, kommt unter „Zusätzliches HTML“) und das CSS-Snippet (Stylesheet, kommt ins Theme). moocp erzeugt sie in den Einstellungen aus der Vorlage, dem Schulnamen, dem Logo und den Schriften.
+_Englisch_: snippet
 
 **SchuCu**
 Das „Schulische Curriculum Berufsbildende Schulen“, eine Leitlinie für die BBS. Die SchuCu-Tabelle einer Lernsituation stützt sich darauf und weist ihre Fachbezüge aus. Das Gymnasium und die IGS haben ihr eigenes schulinternes Curriculum, das hier nicht gemeint ist.

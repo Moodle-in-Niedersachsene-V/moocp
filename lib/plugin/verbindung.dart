@@ -214,7 +214,9 @@ class PluginVerbindung {
   /// lebt noch). Danach, bei verletzten Namensregeln ([werkzeugnamenPruefen],
   /// [aktionsnamenPruefen]) oder bei einer unbrauchbaren Werkzeugliste wirft
   /// es [PluginFehler]. [adresse] ist die Adresse der App für Plugins, die beim
-  /// initialize mitgeht ([vertragBeimInitialize]).
+  /// initialize mitgeht ([vertragBeimInitialize]). Die [frist] misst
+  /// [timer] (die Vorgabe ist die Uhr des Rechners); ein Test lässt sie damit
+  /// ablaufen, ohne zu warten (#474).
   static Future<PluginVerbindung> verbinden({
     required int port,
     required String schluessel,
@@ -226,14 +228,55 @@ class PluginVerbindung {
     List<PluginAktion> aktionen = const [],
     String? pluginName,
     bool werkzeugeErlaubt = true,
+    Zeitgeber timer = Timer.new,
   }) async {
-    final ende = DateTime.now().add(frist);
     final zeitGrund = PluginStartFehler(
       'Das Plugin hat nicht binnen ${frist.inSeconds} Sekunden auf die Verbindung geantwortet.',
     );
+    final abgelaufen = Completer<void>();
+    final uhr = timer(frist, () {
+      if (!abgelaufen.isCompleted) abgelaufen.complete();
+    });
+    try {
+      return await _verbindenBisFrist(
+        port: port,
+        schluessel: schluessel,
+        kurzname: kurzname,
+        vergeben: vergeben,
+        weiter: weiter,
+        adresse: adresse,
+        aktionen: aktionen,
+        pluginName: pluginName,
+        werkzeugeErlaubt: werkzeugeErlaubt,
+        abgelaufen: abgelaufen,
+        zeitGrund: zeitGrund,
+      );
+    } finally {
+      uhr.cancel();
+    }
+  }
+
+  /// [f], solange die Frist nicht [abgelaufen] ist; danach eine
+  /// [TimeoutException]. Ein Fehler von [f] nach Ablauf geht verloren
+  /// ([Future.any]); aufgeräumt wird beim Aufrufer.
+  static Future<T> _vorFrist<T>(Future<T> f, Completer<void> abgelaufen) =>
+      Future.any([f, abgelaufen.future.then<T>((_) => throw TimeoutException(null))]);
+
+  static Future<PluginVerbindung> _verbindenBisFrist({
+    required int port,
+    required String schluessel,
+    required String kurzname,
+    required Set<String> vergeben,
+    required bool Function()? weiter,
+    required Uri? adresse,
+    required List<PluginAktion> aktionen,
+    required String? pluginName,
+    required bool werkzeugeErlaubt,
+    required Completer<void> abgelaufen,
+    required PluginStartFehler zeitGrund,
+  }) async {
     while (true) {
-      final rest = ende.difference(DateTime.now());
-      if (rest <= Duration.zero) throw zeitGrund;
+      if (abgelaufen.isCompleted) throw zeitGrund;
       if (weiter != null && !weiter()) {
         throw const PluginStartFehler('Das Programm des Plugins hat sich beim Start beendet.');
       }
@@ -265,23 +308,19 @@ class PluginVerbindung {
         ),
       );
       try {
-        await client.connect(transport).timeout(rest);
+        await _vorFrist(client.connect(transport), abgelaufen);
       } catch (_) {
         // Lauscht das Plugin noch nicht, oder antwortet es nicht: nach einer
-        // kurzen Pause wieder. Was es genau war, sagt nichts über das Plugin,
-        // das die Lehrkraft lesen könnte.
+        // kurzen Pause wieder, längstens bis zur Frist. Was es genau war, sagt
+        // nichts über das Plugin, das die Lehrkraft lesen könnte.
         await _schliessen(client, transport);
-        if (DateTime.now().add(const Duration(milliseconds: 100)).isAfter(ende)) {
-          throw zeitGrund;
-        }
-        await Future<void>.delayed(const Duration(milliseconds: 100));
+        await Future.any([Future<void>.delayed(const Duration(milliseconds: 100)), abgelaufen.future]);
         continue;
       }
       try {
-        final gelesen = await _werkzeugeLesen(client, werkzeugeErlaubt: werkzeugeErlaubt).timeout(
-          ende.difference(DateTime.now()) > Duration.zero
-              ? ende.difference(DateTime.now())
-              : Duration.zero,
+        final gelesen = await _vorFrist(
+          _werkzeugeLesen(client, werkzeugeErlaubt: werkzeugeErlaubt),
+          abgelaufen,
         );
         final werkzeuge = gelesen.werkzeuge;
         if (!werkzeugeErlaubt && werkzeuge.isNotEmpty) {

@@ -57,11 +57,15 @@ class FakeZeit {
     jetzt = ziel;
   }
 
-  /// Wartet in echter Zeit, bis [bedingung] gilt (höchstens fünf Sekunden).
+  /// Wartet in echter Zeit, bis [bedingung] gilt. Die 30 Sekunden sind nur
+  /// eine Notbremse: Unter Last kommen Antworten über Loopback-Sockets spät
+  /// (#474).
   static Future<void> bis(bool Function() bedingung) async {
-    final ende = DateTime.now().add(const Duration(seconds: 5));
+    final seit = Stopwatch()..start();
     while (!bedingung()) {
-      if (DateTime.now().isAfter(ende)) throw StateError('Bedingung nicht eingetreten');
+      if (seit.elapsed > const Duration(seconds: 30)) {
+        throw StateError('Bedingung nach ${seit.elapsedMilliseconds} ms nicht eingetreten');
+      }
       await Future<void>.delayed(const Duration(milliseconds: 5));
     }
   }

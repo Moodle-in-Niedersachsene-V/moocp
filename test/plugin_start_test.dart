@@ -34,6 +34,7 @@ import 'package:moocp/testzugang.dart';
 import 'package:path/path.dart' as p;
 
 import 'hilfen/beispiel_plugin.dart';
+import 'hilfen/downloads.dart';
 import 'hilfen/plugin_adresse.dart' show anAdresse;
 import 'hilfen/zugang.dart';
 import 'mcp_client.dart';
@@ -648,7 +649,7 @@ void main() {
       addTearDown(() => moodle.server.close(force: true));
       final zugang = await MoodleZugang.fuerTest(protokoll, moodle.basis, benutzer: 'e.mustermann', passwort: 'geheim');
       moodle.angefragt.clear();
-      final (downloads, _) = PluginDownloads.einrichten(basis: p.join(wurzel.path, 'temp'));
+      final (downloads, _) = testDownloads(p.join(wurzel.path, 'temp'));
       final profil = beispielProfil('standard', 'moodle', await freierPort());
       final arbeitsordner = Directory(p.join(wurzel.path, 'arbeitsordner'))..createSync();
       final l = await starten(
@@ -881,7 +882,7 @@ void main() {
       final moodle = PluginTestMoodle();
       await moodle.starten();
       addTearDown(() => moodle.server.close(force: true));
-      final (downloads, _) = PluginDownloads.einrichten(basis: p.join(wurzel.path, 'temp'));
+      final (downloads, _) = testDownloads(p.join(wurzel.path, 'temp'));
       final eins = beispielProfil('standard', 'moodle', await freierPort());
       final l = await starten(await beispielAngenommen([eins]), mit: LaufendePlugins(protokoll, downloads: downloads));
       final freigaben = fragendeFreigaben()..stufe = Bestaetigungen.keine;
@@ -923,7 +924,7 @@ void main() {
     });
 
     test('Datenschutzwarnung: Name, Pfad des Plugins und Ordner für Downloads in einer Antwort sind eine Warnung; „trotzdem senden“ gilt nur für diese Antwort', () async {
-      final (downloads, _) = PluginDownloads.einrichten(basis: p.join(wurzel.path, 'temp'));
+      final (downloads, _) = testDownloads(p.join(wurzel.path, 'temp'));
       final eins = beispielProfil('standard', 'moodle', await freierPort());
       final l = await starten(await beispielAngenommen([eins]), mit: LaufendePlugins(protokoll, downloads: downloads));
       final a = await verbinden(eins, l);

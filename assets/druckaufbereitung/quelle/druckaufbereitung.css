@@ -12,9 +12,9 @@
      und links, 0,4 pt in hellem Grau; background-size macht sie 0,5 cm groß.
      SVG statt CSS-Verlauf, weil die Kachel im PDF ein Vektor bleibt. */
   --ab-karo: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='50' height='50' viewBox='0 0 50 50'%3E%3Cpath d='M0 .7H50M.7 0V50' fill='none' stroke='%23c0c0c0' stroke-width='1.4'/%3E%3C/svg%3E");
-  --ab-font-body: "Futura Bk BT", "Futura", "Century Gothic", "Questrial", "Trebuchet MS", sans-serif;
-  --ab-font-head: "Futura Lt BT", "Futura", "Century Gothic", "Questrial", "Trebuchet MS", sans-serif;
-  --ab-font-meta: "Liberation Sans", Arial, sans-serif;
+  --ab-font-body: __FONT_BODY__;
+  --ab-font-head: __FONT_HEAD__;
+  --ab-font-meta: var(--ab-font-body);
 }
 
 @media print {

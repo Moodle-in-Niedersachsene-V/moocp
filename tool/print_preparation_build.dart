@@ -19,6 +19,7 @@
 
 import 'dart:io';
 
+import 'package:moocp/print_preparation/fonts.dart';
 import 'package:moocp/print_preparation/source_strip.dart';
 
 /// School name used on the test pages. It carries a non-ASCII dash and
@@ -104,7 +105,14 @@ Map<String, String> buildAll(Directory root) {
   _requireAscii('druckaufbereitung.css', css);
 
   final testJs = _fillJs(js);
-  final testCss = _replaceOnce(css, '__LOGO__', testLogoUrl);
+  var testCss = _replaceOnce(css, '__LOGO__', testLogoUrl);
+  // The test pages print with the Futura chain, as they always did.
+  testCss = _replaceOnce(testCss, '__FONT_BODY__', futuraChain);
+  testCss = _replaceOnce(
+    testCss,
+    '__FONT_HEAD__',
+    futuraChain.replaceFirst('Futura Bk BT', 'Futura Lt BT'),
+  );
 
   final files = <String, String>{
     '$_assetDir/druckaufbereitung.js': js,

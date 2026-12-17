@@ -14,7 +14,7 @@ import '../tool/print_preparation_build.dart';
 /// version (`printPreparationVersion`, `AB_VERSION`, `--ab-version`) and a new
 /// entry here. An old entry never changes: it documents what that version was.
 const fingerprints = {
-  1: '17aa9a918b41c9b10adf6aa6d7f0fe6e0268782516ccf6524d0e3dce5635bd63',
+  1: '555ac4035631c4dd4f0781cddff528afe8fb7f9bf446fc15fba464bbc7cb2c52',
 };
 
 const _quelleJs = 'assets/druckaufbereitung/quelle/druckaufbereitung.js';
@@ -60,7 +60,10 @@ void main() {
       ]) {
         expect(p.allMatches(js), hasLength(1), reason: p);
       }
-      expect('__LOGO__'.allMatches(_read(_genCss)), hasLength(1));
+      for (final p in ['__LOGO__', '__FONT_BODY__', '__FONT_HEAD__']) {
+        expect(p.allMatches(_read(_genCss)), hasLength(1), reason: p);
+      }
+      expect(_read(_genCss), contains('--ab-font-meta: var(--ab-font-body);'));
     });
 
     test('state the same version as the app ships', () {

@@ -15,6 +15,8 @@
 
 import 'dart:convert';
 
+import 'fonts.dart';
+
 /// The logo the print header shows: a file that goes into the CSS as a data
 /// URI, or an https address the browser loads when printing.
 sealed class Logo {
@@ -52,6 +54,8 @@ class PrintPreparationValues {
     required this.courseWithSection,
     required this.askOrientation,
     required this.logo,
+    this.bodyFont = themeFontChain,
+    this.headFont = themeFontChain,
   });
 
   /// Stands bottom left on every sheet; at most [maxSchoolName] characters.
@@ -63,6 +67,11 @@ class PrintPreparationValues {
   /// Asks portrait or landscape before printing.
   final bool askOrientation;
   final Logo logo;
+
+  /// The font chains (fonts.dart) for the text and the headings; they go into
+  /// the CSS snippet. Default: the font of the Moodle theme.
+  final String bodyFont;
+  final String headFont;
 }
 
 /// The longest school name that still fits the footer.
@@ -73,24 +82,31 @@ const int maxSchoolName = 80;
 const String htmlPlacementPath =
     'Website-Administration > Darstellung > Zusätzliches HTML > Vor dem Schließen des BODY-Tags';
 
-const String _placementEnd = 'Bisherigen Bereich von BEGINN bis ENDE ersetzen, sonst ans Ende anhängen; '
+const String _placementEnd =
+    'Bisherigen Bereich von BEGINN bis ENDE ersetzen, sonst ans Ende anhängen; '
     'speichern. moocp erkennt die neue Version bei der nächsten Anmeldung oder mit „Erneut prüfen“.';
 
 /// Where to put the HTML snippet, in words for the administration.
 String htmlPlacementHint() => 'In Moodle: $htmlPlacementPath. $_placementEnd';
 
-final RegExp _stylesheetTheme = RegExp(r'/theme/styles\.php/([a-z][a-z0-9_]*)/');
+final RegExp _stylesheetTheme = RegExp(
+  r'/theme/styles\.php/([a-z][a-z0-9_]*)/',
+);
 
 /// Where to put the CSS snippet, depending on the theme the login page uses
 /// ([stylesheetPath] is the path of its stylesheet, `/theme/styles.php/<theme>/…`).
 String cssPlacementHint(String? stylesheetPath) {
-  final theme = stylesheetPath == null ? null : _stylesheetTheme.firstMatch(stylesheetPath)?.group(1);
+  final theme = stylesheetPath == null
+      ? null
+      : _stylesheetTheme.firstMatch(stylesheetPath)?.group(1);
   final String where;
   if (theme == 'boost' || theme == 'classic') {
     final name = theme == 'boost' ? 'Boost' : 'Classic';
-    where = 'Website-Administration > Darstellung > Designs > $name > Erweiterte Einstellungen > Raw SCSS';
+    where =
+        'Website-Administration > Darstellung > Designs > $name > Erweiterte Einstellungen > Raw SCSS';
   } else if (theme != null) {
-    where = 'das Feld für eigenes SCSS/CSS in den Einstellungen des Themes „$theme“';
+    where =
+        'das Feld für eigenes SCSS/CSS in den Einstellungen des Themes „$theme“';
   } else {
     where = 'das Feld für eigenes SCSS/CSS in den Einstellungen des Themes, das diese Moodle-Instanz verwendet';
   }
@@ -105,28 +121,47 @@ final RegExp _versionInCss = RegExp(r'--ab-version\s*:\s*(\d+)');
 int _templateVersion(RegExp pattern, String template, String what) {
   final matches = pattern.allMatches(template).toList();
   if (matches.length != 1) {
-    throw StateError('Template $what: expected exactly one version line, found ${matches.length}');
+    throw StateError(
+      'Template $what: expected exactly one version line, found ${matches.length}',
+    );
   }
   return int.parse(matches.single.group(1)!);
 }
 
 /// Replaces the one line [pattern] matches; anything but one match is an
 /// error, since the snippet would silently lack the value.
-String _replaceOnce(String template, RegExp pattern, String replacement, String what) {
+String _replaceOnce(
+  String template,
+  RegExp pattern,
+  String replacement,
+  String what,
+) {
   final count = pattern.allMatches(template).length;
-  if (count != 1) throw StateError('Template line "$what": expected exactly one, found $count');
+  if (count != 1) {
+    throw StateError(
+      'Template line "$what": expected exactly one, found $count',
+    );
+  }
   return template.replaceFirstMapped(pattern, (_) => replacement);
 }
 
-String _hex(int value, int digits) => value.toRadixString(16).padLeft(digits, '0');
+String _hex(int value, int digits) =>
+    value.toRadixString(16).padLeft(digits, '0');
 
 /// A JavaScript string content: printable ASCII stays except `"`, `\` and `<`
 /// (which could end the script); everything else becomes `\uXXXX`.
 String escapeJsString(String text) {
   final out = StringBuffer();
   for (final unit in text.codeUnits) {
-    final plain = unit >= 0x20 && unit <= 0x7E && unit != 0x22 && unit != 0x5C && unit != 0x3C;
-    out.write(plain ? String.fromCharCode(unit) : '\\u${_hex(unit, 4).toUpperCase()}');
+    final plain =
+        unit >= 0x20 &&
+        unit <= 0x7E &&
+        unit != 0x22 &&
+        unit != 0x5C &&
+        unit != 0x3C;
+    out.write(
+      plain ? String.fromCharCode(unit) : '\\u${_hex(unit, 4).toUpperCase()}',
+    );
   }
   return out.toString();
 }
@@ -161,27 +196,82 @@ String htmlSnippet(String jsTemplate, PrintPreparationValues values) {
   }
   final version = _templateVersion(_versionInJs, jsTemplate, 'JS');
   var js = jsTemplate.replaceAll('\r\n', '\n').trim();
-  js = _replaceOnce(js, RegExp(r'var SCHULE\s*=\s*"__SCHULE__"\s*;'), 'var SCHULE = "${escapeJsString(name)}";', 'SCHULE');
-  js = _replaceOnce(js, RegExp(r'var THEMA_MIT_ABSCHNITT\s*=\s*[^;]*;'),
-      'var THEMA_MIT_ABSCHNITT = ${values.courseWithSection};', 'THEMA_MIT_ABSCHNITT');
-  js = _replaceOnce(js, RegExp(r'var AUSRICHTUNG_FRAGEN\s*=\s*[^;]*;'),
-      'var AUSRICHTUNG_FRAGEN = ${values.askOrientation};', 'AUSRICHTUNG_FRAGEN');
+  js = _replaceOnce(
+    js,
+    RegExp(r'var SCHULE\s*=\s*"__SCHULE__"\s*;'),
+    'var SCHULE = "${escapeJsString(name)}";',
+    'SCHULE',
+  );
+  js = _replaceOnce(
+    js,
+    RegExp(r'var THEMA_MIT_ABSCHNITT\s*=\s*[^;]*;'),
+    'var THEMA_MIT_ABSCHNITT = ${values.courseWithSection};',
+    'THEMA_MIT_ABSCHNITT',
+  );
+  js = _replaceOnce(
+    js,
+    RegExp(r'var AUSRICHTUNG_FRAGEN\s*=\s*[^;]*;'),
+    'var AUSRICHTUNG_FRAGEN = ${values.askOrientation};',
+    'AUSRICHTUNG_FRAGEN',
+  );
   return '<!-- BEGINN moocp-Druckaufbereitung, Version $version - alles bis ENDE ersetzen -->\n'
       '<script>\n$js\n</script>\n'
       '<!-- ENDE moocp-Druckaufbereitung, Version $version -->\n';
 }
 
-/// The CSS snippet: [cssTemplate] with [logo], between the begin and end mark.
-/// Throws [ArgumentError] for a URL logo that is not https, [StateError] if
-/// the template lacks its logo or version line.
-String cssSnippet(String cssTemplate, Logo logo) {
-  if (logo is LogoUrl && (logo.uri.scheme != 'https' || logo.uri.host.isEmpty)) {
+/// A font chain as CSS: validated, non-ASCII characters of the names as
+/// `\00XXXX` escapes (the snippet stays ASCII). Throws [ArgumentError].
+String _fontChainCss(String chain, String what) {
+  final error = fontChainError(chain);
+  if (error != null) throw ArgumentError('$what: $error');
+  final out = StringBuffer();
+  for (final rune in chain.runes) {
+    if (rune > 0x7E) {
+      out.write('\\${_hex(rune, 6)}');
+    } else {
+      out.writeCharCode(rune);
+    }
+  }
+  return out.toString();
+}
+
+/// The CSS snippet: [cssTemplate] with [logo] and the font chains [bodyFont]
+/// and [headFont], between the begin and end mark.
+/// Throws [ArgumentError] for a URL logo that is not https or a font chain
+/// that [fontChainError] rejects, [StateError] if the template lacks its
+/// logo, font or version line.
+String cssSnippet(
+  String cssTemplate,
+  Logo logo, {
+  String bodyFont = themeFontChain,
+  String headFont = themeFontChain,
+}) {
+  if (logo is LogoUrl &&
+      (logo.uri.scheme != 'https' || logo.uri.host.isEmpty)) {
     throw ArgumentError('Die Logo-Adresse muss mit https:// beginnen.');
   }
+  final body = _fontChainCss(bodyFont, 'Schrift für den Text');
+  final head = _fontChainCss(headFont, 'Schrift für die Überschriften');
   final version = _templateVersion(_versionInCss, cssTemplate, 'CSS');
   var css = cssTemplate.replaceAll('\r\n', '\n').trim();
-  css = _replaceOnce(css, RegExp(r'--ab-logo\s*:\s*url\(\s*"__LOGO__"\s*\)'),
-      '--ab-logo: url("${escapeCssString(logo.cssValue)}")', '--ab-logo');
+  css = _replaceOnce(
+    css,
+    RegExp(r'--ab-logo\s*:\s*url\(\s*"__LOGO__"\s*\)'),
+    '--ab-logo: url("${escapeCssString(logo.cssValue)}")',
+    '--ab-logo',
+  );
+  css = _replaceOnce(
+    css,
+    RegExp(r'--ab-font-body\s*:\s*__FONT_BODY__\s*;'),
+    '--ab-font-body: $body;',
+    '--ab-font-body',
+  );
+  css = _replaceOnce(
+    css,
+    RegExp(r'--ab-font-head\s*:\s*__FONT_HEAD__\s*;'),
+    '--ab-font-head: $head;',
+    '--ab-font-head',
+  );
   return '/* BEGINN moocp-Druckaufbereitung, Version $version - alles bis ENDE ersetzen */\n'
       '$css\n'
       '/* ENDE moocp-Druckaufbereitung, Version $version */\n';

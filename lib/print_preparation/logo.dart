@@ -21,7 +21,12 @@ const int logoMinHeightPx = 200;
 /// The verdict on a logo file: [logo] is set when the file is usable, [error]
 /// when it is refused; [warnings] are hints on a usable file.
 class LogoCheck {
-  const LogoCheck({this.logo, this.error, this.warnings = const [], this.heightPx});
+  const LogoCheck({
+    this.logo,
+    this.error,
+    this.warnings = const [],
+    this.heightPx,
+  });
   final LogoFile? logo;
   final String? error;
   final List<String> warnings;
@@ -46,8 +51,10 @@ LogoCheck checkLogoFile(List<int> bytes) {
   if (bytes.isEmpty) return const LogoCheck(error: 'Die Datei ist leer.');
   if (bytes.length > logoMaxBytes) {
     return LogoCheck(
-        error: 'Die Datei ist mit ${_kb(bytes.length)} zu groß (höchstens ${_kb(logoMaxBytes)}). '
-            'Bitte ein kleineres Logo wählen.');
+      error:
+          'Die Datei ist mit ${_kb(bytes.length)} zu groß (höchstens ${_kb(logoMaxBytes)}). '
+          'Bitte ein kleineres Logo wählen.',
+    );
   }
   final String mime;
   int? height;
@@ -64,23 +71,39 @@ LogoCheck checkLogoFile(List<int> bytes) {
   }
   final warnings = <String>[];
   if (bytes.length >= logoWarnBytes) {
-    warnings.add('Die Datei ist ${_kb(bytes.length)} groß. Sie steht im Stylesheet von Moodle und wird mit '
-        'jeder Seite geladen; besser sind höchstens ${_kb(logoWarnBytes)}.');
+    warnings.add(
+      'Die Datei ist ${_kb(bytes.length)} groß. Sie steht im Stylesheet von Moodle und wird mit '
+      'jeder Seite geladen; besser sind höchstens ${_kb(logoWarnBytes)}.',
+    );
   }
   if (height != null && height < logoMinHeightPx) {
-    warnings.add('Das Bild ist nur $height Pixel hoch. Gedruckt ist das Logo etwa 1,7 cm hoch; für einen '
-        'scharfen Druck braucht es etwa $logoMinHeightPx Pixel Höhe.');
+    warnings.add(
+      'Das Bild ist nur $height Pixel hoch. Gedruckt ist das Logo etwa 1,7 cm hoch; für einen '
+      'scharfen Druck braucht es etwa $logoMinHeightPx Pixel Höhe.',
+    );
   }
-  return LogoCheck(logo: LogoFile(mime, List.unmodifiable(bytes)), warnings: warnings, heightPx: height);
+  return LogoCheck(
+    logo: LogoFile(mime, List.unmodifiable(bytes)),
+    warnings: warnings,
+    heightPx: height,
+  );
 }
 
 bool _isPng(List<int> b) =>
-    b.length >= 8 && b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47;
+    b.length >= 8 &&
+    b[0] == 0x89 &&
+    b[1] == 0x50 &&
+    b[2] == 0x4E &&
+    b[3] == 0x47;
 
-bool _isJpeg(List<int> b) => b.length >= 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF;
+bool _isJpeg(List<int> b) =>
+    b.length >= 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF;
 
 bool _isSvg(List<int> b) {
-  final head = utf8.decode(b.length > 4096 ? b.sublist(0, 4096) : b, allowMalformed: true);
+  final head = utf8.decode(
+    b.length > 4096 ? b.sublist(0, 4096) : b,
+    allowMalformed: true,
+  );
   return head.toLowerCase().contains('<svg');
 }
 
@@ -103,12 +126,19 @@ int? _jpegHeight(List<int> b) {
       i++;
       continue;
     }
-    if (marker == 0xD8 || (marker >= 0xD0 && marker <= 0xD7) || marker == 0x01) {
+    if (marker == 0xD8 ||
+        (marker >= 0xD0 && marker <= 0xD7) ||
+        marker == 0x01) {
       i += 2;
       continue;
     }
     final length = (b[i + 2] << 8) | b[i + 3];
-    final isFrame = marker >= 0xC0 && marker <= 0xCF && marker != 0xC4 && marker != 0xC8 && marker != 0xCC;
+    final isFrame =
+        marker >= 0xC0 &&
+        marker <= 0xCF &&
+        marker != 0xC4 &&
+        marker != 0xC8 &&
+        marker != 0xCC;
     if (isFrame) return i + 8 < b.length ? (b[i + 5] << 8) | b[i + 6] : null;
     if (marker == 0xDA) return null;
     i += 2 + length;
@@ -118,7 +148,12 @@ int? _jpegHeight(List<int> b) {
 
 /// The verdict on a logo address: [logo] is set when it is usable.
 class UrlCheck {
-  const UrlCheck({this.logo, this.error, this.external = false, this.privacyWarning});
+  const UrlCheck({
+    this.logo,
+    this.error,
+    this.external = false,
+    this.privacyWarning,
+  });
   final LogoUrl? logo;
   final String? error;
 
@@ -137,9 +172,15 @@ class UrlCheck {
 /// whether the address lies on the Moodle instance itself.
 UrlCheck checkLogoUrl(String text, Instanzadresse? instanz) {
   final value = text.trim();
-  if (value.isEmpty) return const UrlCheck(error: 'Bitte eine Adresse eintragen.');
-  if (RegExp(r'\s').hasMatch(value) || value.contains('"') || value.contains(r'\')) {
-    return const UrlCheck(error: 'Die Adresse darf keine Leerzeichen, Anführungszeichen oder Rückstriche enthalten.');
+  if (value.isEmpty) {
+    return const UrlCheck(error: 'Bitte eine Adresse eintragen.');
+  }
+  if (RegExp(r'\s').hasMatch(value) ||
+      value.contains('"') ||
+      value.contains(r'\')) {
+    return const UrlCheck(
+      error: 'Die Adresse darf keine Leerzeichen, Anführungszeichen oder Rückstriche enthalten.',
+    );
   }
   if (!RegExp(r'^https://', caseSensitive: false).hasMatch(value)) {
     return const UrlCheck(error: 'Die Adresse muss mit https:// beginnen.');
@@ -150,10 +191,17 @@ UrlCheck checkLogoUrl(String text, Instanzadresse? instanz) {
   } on FormatException {
     return const UrlCheck(error: 'Die Adresse ist ungültig.');
   }
-  if (uri.host.isEmpty) return const UrlCheck(error: 'In der Adresse fehlt der Rechnername.');
-  final authority = RegExp(r'^https://([^/?#]*)', caseSensitive: false).firstMatch(value)!.group(1)!;
+  if (uri.host.isEmpty) {
+    return const UrlCheck(error: 'In der Adresse fehlt der Rechnername.');
+  }
+  final authority = RegExp(
+    r'^https://([^/?#]*)',
+    caseSensitive: false,
+  ).firstMatch(value)!.group(1)!;
   if (uri.userInfo.isNotEmpty || authority.contains('@')) {
-    return const UrlCheck(error: 'Die Adresse darf keine Benutzerkennung enthalten.');
+    return const UrlCheck(
+      error: 'Die Adresse darf keine Benutzerkennung enthalten.',
+    );
   }
   final external = instanz?.relativImInhalt(value) == null;
   return UrlCheck(
@@ -161,8 +209,8 @@ UrlCheck checkLogoUrl(String text, Instanzadresse? instanz) {
     external: external,
     privacyWarning: external
         ? 'Beim Drucken lädt jeder Browser das Logo von ${uri.host}. Dabei erfährt dieser Server die '
-            'IP-Adresse der druckenden Person. Prüfen Sie, ob das in der Datenschutzerklärung Ihrer Schule '
-            'steht. moocp selbst lädt das Logo nicht.'
+              'IP-Adresse der druckenden Person. Prüfen Sie, ob das in der Datenschutzerklärung Ihrer Schule '
+              'steht. moocp selbst lädt das Logo nicht.'
         : null,
   );
 }

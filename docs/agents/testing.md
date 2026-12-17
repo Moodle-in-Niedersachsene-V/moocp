@@ -10,6 +10,15 @@ Die Grundregeln zum Testen stehen in A10 der [CLAUDE.md](../../CLAUDE.md) (Testk
 - **Nach einem Neustart der App** im Hintergrund auf den MCP-Server warten (Eintrag „MCP-Server läuft auf …“ im Protokoll, unter Windows `%APPDATA%\moocp\protokoll.log`, unter macOS `~/Library/Application Support/moocp/protokoll.log`, unter Linux `~/.config/moocp/protokoll.log`; er startet nach der Anmeldung), nicht um Bescheid bitten. Dasselbe beim Warten auf eine Freigabe. Geduldig: bis 30 Minuten, im Hintergrund, nicht nach wenigen Minuten aufgeben.
 - **Bauen nur auf Auftrag, dann mit Test:** `flutter build` (auch Debug, auch macOS) nur, wenn die Person am Rechner den Bau ausdrücklich verlangt oder ein Issue einen Bau vorsieht, der getestet wird; danach starten und prüfen (A10) und den Befund melden. Ohne solchen Auftrag vorher fragen. Release-Bau und Installer (`create_installer.bat`) brauchen einen eigenen, ausdrücklichen Auftrag.
 
+## Tests warten auf Ereignisse
+
+Tests warten wann immer möglich auf Ereignisse, nicht auf Zeitablauf. Zeitablauf macht Tests auf langsamen Rechnern und in der CI unzuverlässig.
+
+- **Frist nur als Notbremse:** Eine Frist im Test ist eine großzügige Sicherung (`notbremse`, Richtwert 20 s, unter der Grenze von 30 s je Test). Endet der erwartete Vorgang vorher anders, schlägt der Test sofort mit dem wirklichen Ausgang fehl; läuft die Frist ab, liefert `printOnFailure` eine Diagnose.
+- **Frist der App selbst:** Prüft ein Test eine Frist der App, lässt er die Uhr nicht laufen. Die App bekommt den Zeitgeber übergeben (Vorgabe: echter `Timer`, Verhalten unverändert), und der Test löst die Frist selbst aus, sobald der erwartete Zustand erreicht ist.
+- **Keine festen Pump-Zahlen oder Wartezeiten** (`Future.delayed`, `pump(Duration)` bei echter Ein- und Ausgabe) als Ersatz für das Warten auf das Ergebnis.
+- **Hilfen:** `test/hilfen/echte_ein_ausgabe.dart` (`bisErfuellt`, `bisGefunden`, `bisWahr`, `ordnerLoeschen`), `test/hilfen/notbremse.dart` (`notbremse`, `bisEreignis`), `test/hilfen/fake_zeit.dart` (`FakeZeit`).
+
 ## Testzugang Testinstanz
 
 - Welche Instanzen und Testkurse zum Testen freigegeben sind und wo die Zugangsdatei des Lehrkraft-Kontos (Teacher-Edit) liegt, steht nur auf dem jeweiligen Rechner: in der nicht eingecheckten `CLAUDE.local.md` oder einer Datei, auf die sie verweist (A11). Vor Live-Messungen dort nachsehen; echte Kursnummern, Instanzangaben und lokale Pfade bleiben außerhalb des öffentlichen Repositorys.

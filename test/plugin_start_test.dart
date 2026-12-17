@@ -4,6 +4,15 @@
 // Seite. Wo kein echter Prozess nötig ist (Namensregeln, Abbruch), steht ein
 // kleiner MCP-Server im Test an seiner Stelle. Alles in Temp-Ordnern, nie im
 // Einstellungsordner der App.
+//
+// Unter Last (mehrere Suiten nebeneinander, ein voller CI-Runner) dauern
+// Start und Ende eines Prozesses lange. Die Tests warten deshalb auf das
+// Ereignis, nicht eine feste Zeit; Fristen der App laufen über den Zeitgeber
+// der Diagnose (hilfen/plugin_diagnose.dart), und jede Frist im Test ist nur
+// eine Notbremse (#474).
+@Timeout(Duration(minutes: 3))
+library;
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -36,6 +45,7 @@ import 'package:path/path.dart' as p;
 import 'hilfen/beispiel_plugin.dart';
 import 'hilfen/downloads.dart';
 import 'hilfen/plugin_adresse.dart' show anAdresse;
+import 'hilfen/plugin_diagnose.dart';
 import 'hilfen/zugang.dart';
 import 'mcp_client.dart';
 import 'plugin_moodle_test.dart' show PluginTestMoodle, exportGroesse, lehrkraftImDoppel, sitzungsCookie;
@@ -59,9 +69,11 @@ Future<int> _protokollzeile(Uri adresse, String schluessel, String text) async {
 }
 
 /// Alle Nachkommen von [pid] (nur Windows), sobald einer davon [name] heißt;
-/// höchstens etwa zehn Sekunden lang gesucht.
-Future<List<int>> _nachkommen(int pid, String name) async {
-  for (var i = 0; i < 50; i++) {
+/// höchstens eine Minute lang gesucht: Unter Last braucht schon jede Abfrage
+/// eine Weile (#474).
+Future<List<int>> _nachkommen(int pid, String name, PluginDiagnose diag) async {
+  final seit = Stopwatch()..start();
+  while (seit.elapsed < const Duration(minutes: 1)) {
     final r = await Process.run('powershell', [
       '-NoProfile',
       '-NonInteractive',
@@ -76,10 +88,12 @@ Future<List<int>> _nachkommen(int pid, String name) async {
         if (z.trim().isNotEmpty) z.trim(),
     ];
     if (zeilen.any((z) => z.toLowerCase().endsWith(' ${name.toLowerCase()}'))) {
+      diag.notiz('Nachkommen von $pid nach ${seit.elapsedMilliseconds} ms: ${zeilen.join(', ')}');
       return [for (final z in zeilen) int.parse(z.split(' ').first)];
     }
     await Future<void>.delayed(const Duration(milliseconds: 100));
   }
+  diag.notiz('NOTBREMSE: kein $name unter den Nachkommen von $pid nach ${seit.elapsedMilliseconds} ms');
   return const [];
 }
 
@@ -111,9 +125,14 @@ void main() {
   final dienste = <McpDienst>[];
   final clients = <McpTestClient>[];
 
+  /// Was beim Fehlschlag eines Tests die Ursache zeigen soll (#474); grüne
+  /// Läufe geben nichts aus.
+  late PluginDiagnose diag;
+
   setUp(() {
     wurzel = Directory.systemTemp.createTempSync('moocp_plugins_');
     protokoll = Protokoll();
+    diag = PluginDiagnose(protokoll);
     warnungen.clear();
     warnantwort = () => false;
   });
@@ -147,6 +166,9 @@ void main() {
       await l.beenden();
     }
     laufende.clear();
+    // Erst nach dem Beenden: Dann zeigt die Diagnose auch, welcher Prozess
+    // nicht geendet hat.
+    await diag.ausgeben();
     await ordnerLoeschen(wurzel);
   });
 
@@ -168,8 +190,29 @@ void main() {
     return plugins;
   }
 
+  /// Laufende Plugins wie in der App, mit dem Starter und dem Zeitgeber der
+  /// Diagnose: Die [startfrist] misst nicht die Uhr des Rechners; ein Versuch,
+  /// den der Starter mit `fristSofort` beobachtet, läuft sofort ab, jeder
+  /// andere erst nach der Notbremse von zwei Minuten (#474).
+  LaufendePlugins laufendePlugins({
+    ProzessStarter? starter,
+    Duration startfrist = const Duration(seconds: 20),
+    Duration neustartFrist = const Duration(minutes: 1),
+    Duration notbremse = const Duration(minutes: 2),
+    PluginDialoge? dialoge,
+    PluginDownloads? downloads,
+  }) => LaufendePlugins(
+    protokoll,
+    starter: starter ?? diag.starter,
+    startfrist: startfrist,
+    neustartFrist: neustartFrist,
+    timer: diag.zeitgeber(startfrist: startfrist, notbremse: notbremse),
+    dialoge: dialoge,
+    downloads: downloads,
+  );
+
   Future<LaufendePlugins> starten(Plugins plugins, {LaufendePlugins? mit}) async {
-    final l = mit ?? LaufendePlugins(protokoll);
+    final l = mit ?? laufendePlugins();
     laufende.add(l);
     await l.starten(plugins, eingebaut: eingebaut);
     return l;
@@ -306,7 +349,7 @@ void main() {
       freigaben.addListener(() {
         if (freigaben.aktuell?.offen == true) scheduleMicrotask(() => freigaben.entscheiden(ja));
       });
-      final l = await starten(await beispielAngenommen([profil]), mit: LaufendePlugins(protokoll, dialoge: dialoge));
+      final l = await starten(await beispielAngenommen([profil]), mit: laufendePlugins(dialoge: dialoge));
       final client = await verbinden(profil, l, freigaben: freigaben);
 
       expect(await client.tool('beispiel_auswahl', {'mehrfach': true}), 'Gewählt: Rot, Blau');
@@ -529,7 +572,7 @@ void main() {
           ],
         }),
       );
-      final l = await starten(await beispielAngenommen([profil]), mit: LaufendePlugins(protokoll, dialoge: dialoge));
+      final l = await starten(await beispielAngenommen([profil]), mit: laufendePlugins(dialoge: dialoge));
       final client = await verbinden(profil, l, moodle: zugang, testzugang: testzugang);
 
       expect(
@@ -654,7 +697,7 @@ void main() {
       final arbeitsordner = Directory(p.join(wurzel.path, 'arbeitsordner'))..createSync();
       final l = await starten(
         await beispielAngenommen([profil]),
-        mit: LaufendePlugins(protokoll, downloads: downloads),
+        mit: laufendePlugins(downloads: downloads),
       );
       final client = await verbinden(profil, l, moodle: zugang, arbeitsordner: arbeitsordner.path);
 
@@ -869,7 +912,7 @@ void main() {
       final warnung = Datenschutzwarnung(plugin: 'Beispiel', werkzeug: 'beispiel_echo', funde: const []);
 
       final aus = dienste.last.datenschutzwarnung(warnung: warnung, abbruch: abbruch.future, aufrufer: 'Plugin „Beispiel“');
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await diag.warten('die Datenschutzwarnung ist offen', () => freigaben.aktuell != null);
       expect(freigaben.aktuell?.datenschutz, same(warnung));
       abbruch.complete();
 
@@ -884,7 +927,7 @@ void main() {
       addTearDown(() => moodle.server.close(force: true));
       final (downloads, _) = testDownloads(p.join(wurzel.path, 'temp'));
       final eins = beispielProfil('standard', 'moodle', await freierPort());
-      final l = await starten(await beispielAngenommen([eins]), mit: LaufendePlugins(protokoll, downloads: downloads));
+      final l = await starten(await beispielAngenommen([eins]), mit: laufendePlugins(downloads: downloads));
       final freigaben = fragendeFreigaben()..stufe = Bestaetigungen.keine;
       final a = await verbinden(eins, l, freigaben: freigaben);
       await a.call('tools/call', {'name': 'beispiel_namen', 'arguments': <String, Object?>{}});
@@ -926,7 +969,7 @@ void main() {
     test('Datenschutzwarnung: Name, Pfad des Plugins und Ordner für Downloads in einer Antwort sind eine Warnung; „trotzdem senden“ gilt nur für diese Antwort', () async {
       final (downloads, _) = testDownloads(p.join(wurzel.path, 'temp'));
       final eins = beispielProfil('standard', 'moodle', await freierPort());
-      final l = await starten(await beispielAngenommen([eins]), mit: LaufendePlugins(protokoll, downloads: downloads));
+      final l = await starten(await beispielAngenommen([eins]), mit: laufendePlugins(downloads: downloads));
       final a = await verbinden(eins, l);
       await a.call('tools/call', {'name': 'beispiel_namen', 'arguments': <String, Object?>{}});
       await a.call('tools/call', {'name': 'beispiel_pfade', 'arguments': <String, Object?>{}});
@@ -1004,11 +1047,13 @@ void main() {
     test('es nimmt keine Anfrage ohne seinen Schlüssel an', () async {
       final profil = beispielProfil('standard', 'moodle', await freierPort());
       int? port;
-      final l = LaufendePlugins(
-        protokoll,
-        starter: (programm, argumente, {required umgebung, required arbeitsordner}) {
+      final l = laufendePlugins(
+        starter: (programm, argumente, {required umgebung, required arbeitsordner}) async {
           port = int.parse(argumente[argumente.indexOf('--port') + 1]);
-          return Process.start(programm, argumente, environment: umgebung, workingDirectory: arbeitsordner);
+          return diag.beobachten(
+            await Process.start(programm, argumente, environment: umgebung, workingDirectory: arbeitsordner),
+            'Plugin',
+          );
         },
       );
       final plugins = await beispielAngenommen([profil]);
@@ -1046,11 +1091,13 @@ void main() {
       final profil = beispielProfil('standard', 'moodle', await freierPort());
       late Process prozess;
       late String schluessel;
-      final l = LaufendePlugins(
-        protokoll,
+      final l = laufendePlugins(
         starter: (programm, argumente, {required umgebung, required arbeitsordner}) async {
           schluessel = umgebung[schluesselVariable]!;
-          return prozess = await Process.start(programm, argumente, environment: umgebung, workingDirectory: arbeitsordner);
+          return prozess = diag.beobachten(
+            await Process.start(programm, argumente, environment: umgebung, workingDirectory: arbeitsordner),
+            'Plugin',
+          );
         },
       );
       await starten(await beispielAngenommen([profil]), mit: l);
@@ -1073,17 +1120,18 @@ void main() {
     test('nach dem Beenden läuft kein Plugin-Prozess mehr', () async {
       final profil = beispielProfil('standard', 'moodle', await freierPort());
       late Process prozess;
-      final l = LaufendePlugins(
-        protokoll,
-        starter: (programm, argumente, {required umgebung, required arbeitsordner}) async =>
-            prozess = await Process.start(programm, argumente, environment: umgebung, workingDirectory: arbeitsordner),
+      final l = laufendePlugins(
+        starter: (programm, argumente, {required umgebung, required arbeitsordner}) async => prozess = diag.beobachten(
+          await Process.start(programm, argumente, environment: umgebung, workingDirectory: arbeitsordner),
+          'Plugin',
+        ),
       );
       await starten(await beispielAngenommen([profil]), mit: l);
       expect(await prozessLaeuft(prozess.pid), isTrue);
 
       await l.beenden();
 
-      expect(await prozessLaeuft(prozess.pid), isFalse);
+      expect(await diag.prozessEndet(prozess.pid), isTrue);
       expect([for (final e in protokoll.eintraege) e.text], contains('Plugin „Beispiel“ 1.0.0 beendet'));
     });
 
@@ -1102,10 +1150,14 @@ void main() {
           '  await Future<void>.delayed(const Duration(minutes: 5));\n'
           '}\n',
         );
-      final l = LaufendePlugins(
-        protokoll,
+      final l = laufendePlugins(
+        // Der Test prüft das Beenden, nicht die Frist: Bis das ping gefunden
+        // ist, darf die Startfrist nicht ablaufen, sonst startete schon der
+        // zweite Versuch (#474). Die Frist steht nur als Notbremse da.
+        notbremse: const Duration(minutes: 10),
         starter: (programm, argumente, {required umgebung, required arbeitsordner}) async {
-          final prozess = await Process.start(dartDesSdk(), [warten.path]);
+          expect(gestartet.isCompleted, isFalse, reason: 'nur ein Startversuch');
+          final prozess = diag.beobachten(await Process.start(dartDesSdk(), [warten.path]), 'wartet, startet ping');
           gestartet.complete(prozess);
           return prozess;
         },
@@ -1113,15 +1165,17 @@ void main() {
       laufende.add(l);
       final start = l.starten(plugins, eingebaut: eingebaut);
       final prozess = await gestartet.future;
-      final kinder = Platform.isWindows ? await _nachkommen(prozess.pid, 'PING.EXE') : const <int>[];
+      final kinder = Platform.isWindows ? await _nachkommen(prozess.pid, 'PING.EXE', diag) : const <int>[];
       if (Platform.isWindows) expect(kinder, isNotEmpty);
 
       await l.beenden();
-      await start.timeout(const Duration(seconds: 10));
+      diag.notiz('beenden fertig');
+      await start;
+      diag.notiz('starten fertig');
 
-      expect(await prozessLaeuft(prozess.pid), isFalse);
+      expect(await diag.prozessEndet(prozess.pid), isTrue);
       for (final k in kinder) {
-        expect(await prozessLaeuft(k), isFalse, reason: 'Kindprozess $k');
+        expect(await diag.prozessEndet(k), isTrue, reason: 'Kindprozess $k');
       }
       expect(l.laeuft(plugins.eintraege.single), isFalse);
     });
@@ -1131,11 +1185,10 @@ void main() {
       final plugins = await beispielAngenommen([profil]);
       var gestartet = false;
       File(p.join(plugins.eintraege.single.pfad, 'beispiel.exe')).writeAsBytesSync([1, 2, 3], mode: FileMode.append);
-      final l = LaufendePlugins(
-        protokoll,
-        starter: (programm, argumente, {required umgebung, required arbeitsordner}) {
+      final l = laufendePlugins(
+        starter: (programm, argumente, {required umgebung, required arbeitsordner}) async {
           gestartet = true;
-          return Process.start(programm, argumente, environment: umgebung);
+          return diag.beobachten(await Process.start(programm, argumente, environment: umgebung), 'Plugin');
         },
       );
 
@@ -1155,11 +1208,12 @@ void main() {
       // wartet.
       final warten = File(p.join(wurzel.path, 'warten.dart'))
         ..writeAsStringSync('Future<void> main() => Future<void>.delayed(const Duration(minutes: 5));\n');
-      final l = LaufendePlugins(
-        protokoll,
+      final l = laufendePlugins(
         startfrist: const Duration(seconds: 2),
+        // Jeder Versuch hängt: Die Frist läuft im Zeitgeber der Diagnose sofort
+        // ab, nicht nach zwei Sekunden an der Uhr (#474).
         starter: (programm, argumente, {required umgebung, required arbeitsordner}) async {
-          final prozess = await Process.start(dartDesSdk(), [warten.path]);
+          final prozess = diag.beobachten(await Process.start(dartDesSdk(), [warten.path]), 'hängt', fristSofort: true);
           prozesse.add(prozess);
           return prozess;
         },
@@ -1175,7 +1229,7 @@ void main() {
       expect(l.startfehler(e), contains('nicht binnen 2 Sekunden'));
       expect(l.werkzeuge(profil), isEmpty, reason: 'es hat nie Werkzeuge genannt');
       for (final prozess in prozesse) {
-        expect(await prozessLaeuft(prozess.pid), isFalse);
+        expect(await diag.prozessEndet(prozess.pid), isTrue);
       }
       final zeilen = [for (final z in protokoll.eintraege) z.text];
       expect(
@@ -1191,13 +1245,17 @@ void main() {
       final warten = File(p.join(wurzel.path, 'warten.dart'))
         ..writeAsStringSync('Future<void> main() => Future<void>.delayed(const Duration(minutes: 5));\n');
       final prozesse = <Process>[];
-      final l = LaufendePlugins(
-        protokoll,
+      final l = laufendePlugins(
         startfrist: const Duration(seconds: 2),
+        // Der erste Versuch hängt, und seine Frist läuft sofort ab; der zweite
+        // ist das Beispiel und hat bis zur Notbremse Zeit (#474).
         starter: (programm, argumente, {required umgebung, required arbeitsordner}) async {
           final prozess = prozesse.isEmpty
-              ? await Process.start(dartDesSdk(), [warten.path])
-              : await Process.start(programm, argumente, environment: umgebung, workingDirectory: arbeitsordner);
+              ? diag.beobachten(await Process.start(dartDesSdk(), [warten.path]), 'hängt', fristSofort: true)
+              : diag.beobachten(
+                  await Process.start(programm, argumente, environment: umgebung, workingDirectory: arbeitsordner),
+                  'Plugin',
+                );
           prozesse.add(prozess);
           return prozess;
         },
@@ -1206,7 +1264,7 @@ void main() {
       await starten(plugins, mit: l);
       final e = plugins.eintraege.single;
       expect(l.laeuft(e), isTrue);
-      expect(await prozessLaeuft(prozesse.first.pid), isFalse);
+      expect(await diag.prozessEndet(prozesse.first.pid), isTrue);
       final client = await verbinden(profil, l);
       expect(await client.tool('beispiel_echo', {'text': 'a'}), startsWith('Echo: a'));
 
@@ -1227,13 +1285,14 @@ void main() {
     gestartet(Profil profil, {Duration neustartFrist = const Duration(minutes: 1)}) async {
       final prozesse = <Process>[];
       final starts = <String>[];
-      final l = LaufendePlugins(
-        protokoll,
-        startfrist: const Duration(seconds: 10),
+      final l = laufendePlugins(
         neustartFrist: neustartFrist,
         starter: (programm, argumente, {required umgebung, required arbeitsordner}) async {
           starts.add('${argumente.last} ${umgebung[schluesselVariable]}');
-          final prozess = await Process.start(programm, argumente, environment: umgebung, workingDirectory: arbeitsordner);
+          final prozess = diag.beobachten(
+            await Process.start(programm, argumente, environment: umgebung, workingDirectory: arbeitsordner),
+            'Plugin',
+          );
           prozesse.add(prozess);
           return prozess;
         },
@@ -1276,7 +1335,9 @@ void main() {
       uhr.stop();
 
       absturzMeldung(r);
-      expect(uhr.elapsed, lessThan(const Duration(seconds: 5)), reason: 'sofort, nicht erst nach einem Zeitlimit');
+      // Die Zeitgrenze des Aufrufs (fünf Minuten) hat ihn nicht beendet; wie
+      // schnell der Rechner gerade ist, zählt nicht (#474).
+      expect(uhr.elapsed, lessThan(zeitgrenzeVorgabe ~/ 2), reason: 'sofort, nicht erst nach der Zeitgrenze');
       // Ein neuer Aufruf wartet auf den Neustart und geht dann durch.
       expect(await g.client.tool('beispiel_echo', {'text': 'wieder'}), startsWith('Echo: wieder'));
       expect(g.laufende.laeuft(g.plugins.eintraege.single), isTrue);
@@ -1285,7 +1346,7 @@ void main() {
       expect(g.starts.toSet(), hasLength(2), reason: 'neuer Port und neuer Schlüssel');
       expect(g.starts[0].split(' ').first, isNot(g.starts[1].split(' ').first));
       expect(g.starts[0].split(' ').last, isNot(g.starts[1].split(' ').last));
-      expect(await prozessLaeuft(g.prozesse.first.pid), isFalse);
+      expect(await diag.prozessEndet(g.prozesse.first.pid), isTrue);
       final zeilen = [for (final z in protokoll.eintraege) z.text];
       expect(zeilen, contains('Plugin „Beispiel“ 1.0.0 unerwartet beendet (Exit-Code 3)'));
       expect(zeilen, contains('Plugin „Beispiel“ 1.0.0 neu gestartet (${beispielWerkzeuge.length} Werkzeuge)'));
@@ -1298,13 +1359,14 @@ void main() {
       final profil = beispielProfil('standard', 'moodle', await freierPort());
       final weiter = Completer<void>();
       var n = 0;
-      final l = LaufendePlugins(
-        protokoll,
-        startfrist: const Duration(seconds: 10),
+      final l = laufendePlugins(
         starter: (programm, argumente, {required umgebung, required arbeitsordner}) async {
           // Der Neustart wartet, bis der Test nachgesehen hat.
           if (n++ == 1) await weiter.future;
-          return Process.start(programm, argumente, environment: umgebung, workingDirectory: arbeitsordner);
+          return diag.beobachten(
+            await Process.start(programm, argumente, environment: umgebung, workingDirectory: arbeitsordner),
+            'Plugin',
+          );
         },
       );
       final plugins = await beispielAngenommen([profil]);
@@ -1314,9 +1376,7 @@ void main() {
       expect(pluginLaufHinweis(l, e), isNull, reason: 'es läuft');
 
       absturzMeldung(await absturz(client));
-      for (var i = 0; i < 50 && !l.startetNeu(e); i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-      }
+      await diag.warten('der Neustart beginnt', () => l.startetNeu(e));
 
       expect(l.startetNeu(e), isTrue);
       final hinweis = pluginLaufHinweis(l, e)!;
@@ -1384,7 +1444,7 @@ void main() {
       expect(await werkzeugnamen(neu), containsAll(['beispiel_echo', 'beispiel_absturz']));
       ausfallMeldung(await neu.call('tools/call', {'name': 'beispiel_echo', 'arguments': {'text': 'x'}}));
       for (final prozess in g.prozesse) {
-        expect(await prozessLaeuft(prozess.pid), isFalse);
+        expect(await diag.prozessEndet(prozess.pid), isTrue);
       }
       final zeilen = [for (final z in protokoll.eintraege) z.text];
       expect(zeilen.where((z) => z == 'Plugin „Beispiel“ 1.0.0 unerwartet beendet (Exit-Code 3)'), hasLength(2));
@@ -1441,13 +1501,17 @@ void main() {
       final warten = File(p.join(wurzel.path, 'warten.dart'))
         ..writeAsStringSync('Future<void> main() => Future<void>.delayed(const Duration(minutes: 5));\n');
       final prozesse = <Process>[];
-      final l = LaufendePlugins(
-        protokoll,
+      final l = laufendePlugins(
         startfrist: const Duration(seconds: 2),
+        // Ein hängender Versuch läuft im Zeitgeber der Diagnose sofort ab, ein
+        // Start des Beispiels hat bis zur Notbremse Zeit (#474).
         starter: (programm, argumente, {required umgebung, required arbeitsordner}) async {
           final prozess = haengt.contains(prozesse.length)
-              ? await Process.start(dartDesSdk(), [warten.path])
-              : await Process.start(programm, argumente, environment: umgebung, workingDirectory: arbeitsordner);
+              ? diag.beobachten(await Process.start(dartDesSdk(), [warten.path]), 'hängt', fristSofort: true)
+              : diag.beobachten(
+                  await Process.start(programm, argumente, environment: umgebung, workingDirectory: arbeitsordner),
+                  'Plugin',
+                );
           prozesse.add(prozess);
           return prozess;
         },
@@ -1470,7 +1534,7 @@ void main() {
       expect(g.laufende.laeuft(e), isTrue);
       expect(g.laufende.ausgefalleneNamen, isEmpty);
       expect(g.prozesse, hasLength(3));
-      expect(await prozessLaeuft(g.prozesse[1].pid), isFalse, reason: 'der hängende Versuch ist beendet');
+      expect(await diag.prozessEndet(g.prozesse[1].pid), isTrue, reason: 'der hängende Versuch ist beendet');
       final zeilen = [for (final z in protokoll.eintraege) z.text];
       expect(
         zeilen,
@@ -1491,7 +1555,7 @@ void main() {
       expect(g.laufende.ausgefallen(e), isTrue);
       expect(g.laufende.startfehler(e), contains('nicht binnen 2 Sekunden'));
       for (final prozess in g.prozesse) {
-        expect(await prozessLaeuft(prozess.pid), isFalse);
+        expect(await diag.prozessEndet(prozess.pid), isTrue);
       }
     });
 
@@ -1564,17 +1628,23 @@ Future<void> main(List<String> a) async {
 ''');
       final pakete = File(p.join('.dart_tool', 'package_config.json')).absolute.path;
       final prozesse = <Process>[];
-      final l = LaufendePlugins(
-        protokoll,
+      final l = laufendePlugins(
         // Der Neustart übersetzt ein Skript samt mcp_dart in einer frischen
         // Dart-VM; unter Emulation (Windows auf ARM) dauert das 10 bis 25 s und
         // lag nahe an der Startfrist von 20 s und am Testlimit von 30 s.
-        // Der Test prüft den Erfolgsweg, eine längere Frist verdeckt nichts.
-        startfrist: const Duration(seconds: 90),
+        // Der Test prüft den Erfolgsweg, eine längere Frist verdeckt nichts;
+        // die Frist ist wie überall hier nur eine Notbremse (#474).
+        notbremse: const Duration(minutes: 2),
         starter: (programm, argumente, {required umgebung, required arbeitsordner}) async {
           final prozess = prozesse.isEmpty
-              ? await Process.start(programm, argumente, environment: umgebung, workingDirectory: arbeitsordner)
-              : await Process.start(dartDesSdk(), ['--packages=$pakete', skript.path, ...argumente], environment: umgebung);
+              ? diag.beobachten(
+                  await Process.start(programm, argumente, environment: umgebung, workingDirectory: arbeitsordner),
+                  'Plugin',
+                )
+              : diag.beobachten(
+                  await Process.start(dartDesSdk(), ['--packages=$pakete', skript.path, ...argumente], environment: umgebung),
+                  'kleiner MCP-Server',
+                );
           prozesse.add(prozess);
           return prozess;
         },
@@ -1593,9 +1663,8 @@ Future<void> main(List<String> a) async {
       expect(text(danach), 'ok');
       final zeilen = [for (final z in protokoll.eintraege) z.text];
       expect(zeilen.where((z) => z.contains('Werkzeugliste gesperrt')), isEmpty);
-      for (final prozess in prozesse) {
-        expect(await prozessLaeuft(prozess.pid), prozess == prozesse.last);
-      }
+      expect(await diag.prozessEndet(prozesse.first.pid), isTrue);
+      expect(await prozessLaeuft(prozesse.last.pid), isTrue);
     }, timeout: const Timeout(Duration(minutes: 3)));
 
     test('das reguläre Beenden ist kein Absturz: kein Neustart, keine Anzeige', () async {
@@ -1603,7 +1672,10 @@ Future<void> main(List<String> a) async {
       final g = await gestartet(profil);
 
       await g.laufende.beenden();
-      await Future<void>.delayed(const Duration(milliseconds: 500));
+      // Bis das Ende des Prozesses bei der App angekommen ist, nicht eine
+      // feste Zeit (#474); danach ein Durchlauf der Ereignisschleife.
+      await g.prozesse.single.exitCode;
+      await Future<void>.delayed(Duration.zero);
 
       expect(g.starts, hasLength(1));
       expect(g.laufende.ausgefalleneNamen, isEmpty);
@@ -1614,10 +1686,24 @@ Future<void> main(List<String> a) async {
   });
 
   group('Die Werkzeugliste für die Brücke', () {
-    /// Ob ein Prozess dieses Programms läuft (nur Windows).
+    /// Ob ein Prozess dieses Programms aus dem Plugin-Ordner dieses Tests
+    /// läuft (nur Windows). Nur aus diesem Ordner: Andere Testdateien und
+    /// Suiten starten daneben ihr eigenes beispiel.exe (#474).
     Future<bool> programmLaeuft(String name) async {
-      final r = await Process.run('tasklist', ['/FI', 'IMAGENAME eq $name', '/NH']);
-      return '${r.stdout}'.toLowerCase().contains(name.toLowerCase());
+      final r = await Process.run('powershell', [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        'Get-CimInstance Win32_Process -Filter "Name=\'$name\'" | ForEach-Object { "\$(\$_.ProcessId)|\$(\$_.ExecutablePath)" }',
+      ]);
+      final ordner = p.canonicalize(wurzel.resolveSymbolicLinksSync());
+      final alle = [
+        for (final z in LineSplitter.split('${r.stdout}'))
+          if (z.contains('|')) (pid: z.split('|').first.trim(), pfad: z.substring(z.indexOf('|') + 1).trim()),
+      ];
+      final eigene = [for (final a in alle) if (a.pfad.isNotEmpty && p.isWithin(ordner, p.canonicalize(a.pfad))) a];
+      diag.notiz('$name: ${alle.length} auf dem Rechner, aus diesem Test: ${[for (final e in eigene) 'PID ${e.pid} ${e.pfad}']}');
+      return eigene.isNotEmpty;
     }
 
     test('nach dem Start ist die Liste gemerkt; --werkzeugliste nennt sie wie der Server, ohne ein Plugin zu starten', () async {
@@ -1742,7 +1828,7 @@ Future<void> main(List<String> a) async {
           schluessel: 'k',
           kurzname: 'beispiel',
           vergeben: eingebaut,
-          frist: const Duration(seconds: 5),
+          frist: const Duration(seconds: 30),
         ),
         throwsA(
           isA<Object>()
@@ -1756,10 +1842,11 @@ Future<void> main(List<String> a) async {
       final profil = beispielProfil('standard', 'moodle', await freierPort());
       final plugins = await beispielAngenommen([profil]);
       late Process prozess;
-      final l = LaufendePlugins(
-        protokoll,
-        starter: (programm, argumente, {required umgebung, required arbeitsordner}) async =>
-            prozess = await Process.start(programm, argumente, environment: umgebung, workingDirectory: arbeitsordner),
+      final l = laufendePlugins(
+        starter: (programm, argumente, {required umgebung, required arbeitsordner}) async => prozess = diag.beobachten(
+          await Process.start(programm, argumente, environment: umgebung, workingDirectory: arbeitsordner),
+          'Plugin',
+        ),
       );
       laufende.add(l);
 
@@ -1769,7 +1856,7 @@ Future<void> main(List<String> a) async {
       expect(l.startfehler(plugins.eintraege.single), contains('schon gibt'));
       expect(l.startfehler(plugins.eintraege.single), isNot(contains('beispiel_echo')));
       expect(l.werkzeuge(profil), isEmpty);
-      expect(await prozessLaeuft(prozess.pid), isFalse);
+      expect(await diag.prozessEndet(prozess.pid), isTrue);
     });
   });
 
@@ -1789,7 +1876,7 @@ Future<void> main(List<String> a) async {
         schluessel: 'k',
         kurzname: 'beispiel',
         vergeben: const {},
-        frist: const Duration(seconds: 5),
+        frist: const Duration(seconds: 30),
       );
       addTearDown(v.schliessen);
       final abbruch = Completer<void>();
@@ -1803,11 +1890,11 @@ Future<void> main(List<String> a) async {
           abbruch: abbruch.future,
         ),
       );
-      await angekommen.future.timeout(const Duration(seconds: 5));
+      await angekommen.future.timeout(const Duration(seconds: 30));
       abbruch.complete();
 
       await expectLater(aufruf, throwsA(isA<MoodleFehler>()));
-      await abgebrochen.future.timeout(const Duration(seconds: 5));
+      await abgebrochen.future.timeout(const Duration(seconds: 30));
       expect(abgebrochen.isCompleted, isTrue);
     });
 
@@ -1827,7 +1914,7 @@ Future<void> main(List<String> a) async {
         schluessel: 'k',
         kurzname: 'beispiel',
         vergeben: const {},
-        frist: const Duration(seconds: 5),
+        frist: const Duration(seconds: 30),
       );
       addTearDown(v.schliessen);
       WerkzeugAufruf aufruf(String name, Map<String, dynamic> args) => WerkzeugAufruf(

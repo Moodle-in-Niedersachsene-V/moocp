@@ -150,6 +150,13 @@ void main() {
   });
 
   tearDown(() async {
+    // Nur wenn der Test scheitert: wo die vorgestellte Uhr stand und was das
+    // Doppel gesehen hat (#474).
+    printOnFailure(
+      'Diagnose (#474): vorgestellte Zeit ${zeit.jetzt}, gestellte Timer ${zeit.gestellt}, '
+      'offen bis ${[for (final t in zeit.timer) t.faellig]}, restFragen $restFragen, touch $touch, '
+      'Anfragen $anfragen',
+    );
     zugang.abmelden(stillschweigend: true);
     for (final s in gehalten) {
       s.destroy();
@@ -169,6 +176,11 @@ void main() {
   /// Stellt die Zeit vor; Moodles Restzeit läuft mit.
   Future<void> vor(Duration d) => zeit.vor(d);
 
+  /// Wartet, bis der Wächter seinen nächsten Timer gestellt hat. Vorher fragt
+  /// er Moodle über einen echten Socket; unter Last kommt die Antwort spät,
+  /// und eine vorgestellte Zeit ohne gestellten Timer ginge leer durch (#474).
+  Future<void> waechterWartet() => FakeZeit.bis(() => zeit.timer.isNotEmpty);
+
   /// Moodle beendet die Sitzung (Ablauf, Standby des Rechners).
   void sitzungVerloren() => gueltig = 'MoodleSessionx=weg';
 
@@ -176,7 +188,7 @@ void main() {
     test('mit Haken: Moodles Restzeit fragen und zehn Minuten vor Ablauf verlängern', () async {
       zugang.ssoAufrechterhalten = true;
       await anmelden();
-      await zeit.vor(Duration.zero);
+      await waechterWartet();
       expect(restFragen, 1);
       expect(zeit.gestellt.last, const Duration(hours: 7, minutes: 50));
       expect(touch, 0);
@@ -190,6 +202,7 @@ void main() {
     test('die Anfragen sind nur die beiden Sitzungsdienste, mit leeren Argumenten (A4)', () async {
       zugang.ssoAufrechterhalten = true;
       await anmelden();
+      await waechterWartet();
       await vor(const Duration(hours: 7, minutes: 50));
       await FakeZeit.bis(() => touch == 1);
       final dienste = anfragen.where((a) => a.contains('service.php'));
@@ -204,6 +217,7 @@ void main() {
         return false;
       };
       await anmelden();
+      await waechterWartet();
       await vor(const Duration(hours: 7, minutes: 50));
       await FakeZeit.bis(() => warnungen.isNotEmpty);
       expect(warnungen.single, const Duration(minutes: 10));
@@ -219,8 +233,10 @@ void main() {
       await anmelden();
       // Die Lehrkraft arbeitet nicht: Beim zweiten Fragen ist nur die Zeit
       // vergangen, und die Warnung kommt.
+      await waechterWartet();
       await vor(const Duration(hours: 7, minutes: 50));
       await FakeZeit.bis(() => warnungen.isNotEmpty);
+      await waechterWartet();
       await vor(const Duration(minutes: 10));
       await FakeZeit.bis(() => !zugang.angemeldet);
     });
@@ -228,6 +244,7 @@ void main() {
     test('„Weiterarbeiten“ verlängert die Sitzung', () async {
       zugang.ssoWarnung = (r, abbruch) async => true;
       await anmelden();
+      await waechterWartet();
       await vor(const Duration(hours: 7, minutes: 50));
       await FakeZeit.bis(() => touch == 1);
     });
@@ -245,7 +262,7 @@ void main() {
     test('Abmelden beendet den Wächter', () async {
       zugang.ssoAufrechterhalten = true;
       await anmelden();
-      await zeit.vor(Duration.zero);
+      await waechterWartet();
       zugang.abmelden();
       expect(zeit.timer, isEmpty);
       final vorher = anfragen.length;
@@ -276,7 +293,7 @@ void main() {
         return erledigt;
       };
       await anmelden();
-      await zeit.vor(Duration.zero);
+      await waechterWartet();
       sitzungVerloren();
       await vor(const Duration(hours: 7, minutes: 50));
       await FakeZeit.bis(() => hinweise.isNotEmpty);
@@ -294,10 +311,11 @@ void main() {
       };
       zugang.ssoWarnung = (r, a) async => false;
       await anmelden();
-      await zeit.vor(Duration.zero);
+      await waechterWartet();
       await vor(const Duration(hours: 7, minutes: 50));
       await FakeZeit.bis(() => zugang.ssoAufrechterhalten || restFragen >= 2);
       ablauf = zeit.jetzt; // Moodle sagt: keine Restzeit mehr
+      await waechterWartet();
       await vor(const Duration(minutes: 10));
       await FakeZeit.bis(() => hinweise.isNotEmpty);
     });
@@ -463,7 +481,7 @@ void main() {
         return e;
       };
       await anmelden();
-      await zeit.vor(Duration.zero);
+      await waechterWartet();
       dienstAlsUmleitung = true;
       await vor(const Duration(hours: 7, minutes: 50));
       await FakeZeit.bis(() => n == 1);
@@ -480,7 +498,7 @@ void main() {
         return e;
       };
       await anmelden();
-      await zeit.vor(Duration.zero);
+      await waechterWartet();
       touchAbgelaufen = true;
       await vor(const Duration(hours: 7, minutes: 50));
       await FakeZeit.bis(() => n == 1);
@@ -511,7 +529,7 @@ void main() {
       gueltig = 'MoodleSessionx=neu';
       await anmelden(cookie: 'neu');
       await lesen;
-      await zeit.vor(Duration.zero);
+      await waechterWartet();
       expect(zeit.gestellt.last, const Duration(hours: 7, minutes: 50));
     });
 

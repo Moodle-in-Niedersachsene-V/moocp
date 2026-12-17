@@ -135,14 +135,16 @@ void main() {
     int id,
     String methode, [
     Map<String, Object?>? params,
-  ]) async {
+  ]) {
+    // Listening before sending: the answer is the event the test waits for
+    // (#496); only the emergency brake ends the wait.
+    final antwort = b.antworten.firstWhere((n) => n['id'] == id);
     b.ein.add(utf8.encode(zeile({'jsonrpc': '2.0', 'id': id, 'method': methode, 'params': ?params})));
-    for (var i = 0; i < 400; i++) {
-      final r = b.aus.where((n) => n['id'] == id);
-      if (r.isNotEmpty) return r.first;
-      await Future<void>.delayed(const Duration(milliseconds: 25));
-    }
-    fail('keine Antwort auf $methode');
+    return bisEreignis(
+      antwort,
+      was: 'The answer to $methode ($id)',
+      diagnose: () => 'answers: ${b.aus}\nLog:\n${protokoll.eintraege.map((e) => e.text).join('\n')}',
+    );
   }
 
   /// Waits until [quelle] starts the call [id] of [b]; fails at once with the

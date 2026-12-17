@@ -29,6 +29,7 @@ import 'package:path/path.dart' as p;
 
 import 'hilfen/beispiel_plugin.dart';
 import 'hilfen/downloads.dart';
+import 'hilfen/echte_ein_ausgabe.dart' show bisWahr;
 import 'hilfen/plugin_adresse.dart';
 import 'plugin_moodle_test.dart';
 
@@ -434,10 +435,11 @@ void main() {
         {'titel': 'Hinweis', 'text': 'Läuft'},
         sitzung: token,
       );
-      for (var i = 0; i < 20 && dialoge.aktuell == null; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 20));
-      }
-      expect(dialoge.aktuell, isNotNull);
+      await bisWahr(
+        () => dialoge.aktuell != null,
+        was: 'The dialog of the session being open',
+        diagnose: () => 'waiting: ${dialoge.wartend}',
+      );
 
       await adresse.beenden();
       expect(dialoge.aktuell, isNull);
@@ -916,9 +918,11 @@ void main() {
         throwsA(isA<MoodleFehler>()),
       );
       // Auf Neustart mit neuem Schlüssel warten
-      for (var i = 0; i < 100 && (letzterSchluessel == schluessel1 || !laufende.laeuft(eintrag)); i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 50));
-      }
+      await bisWahr(
+        () => letzterSchluessel != schluessel1 && laufende.laeuft(eintrag),
+        was: 'The plugin restarting with a new key',
+        diagnose: () => 'new key: ${letzterSchluessel != schluessel1}; running: ${laufende.laeuft(eintrag)}',
+      );
       final schluessel2 = letzterSchluessel!;
       expect(schluessel2, isNot(schluessel1));
 

@@ -20,6 +20,7 @@ import 'package:moocp/profil.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 
+import 'hilfen/echte_ein_ausgabe.dart' show bisWahr;
 import 'hilfen/notbremse.dart';
 import 'mcp_client.dart';
 
@@ -338,15 +339,19 @@ void main() {
         'arguments': {'cmid': 101},
       });
       unawaited(laufend.then((_) {}, onError: (_) {}));
-      for (var i = 0; i < 200 && extern.haengend == 0; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 25));
-      }
+      await bisWahr(
+        () => extern.haengend > 0,
+        was: 'The reading waiting for the hanging image',
+        diagnose: () => protokoll.eintraege.map((e) => e.text).join('\n'),
+      );
       expect(extern.haengend, 1, reason: 'Das Lesen wartet auf das hängende Bild');
 
       await client.notification('notifications/cancelled', {'requestId': nummer, 'reason': 'Zeitlimit'});
-      for (var i = 0; i < 200 && extern.abgebrochenVonApp == 0; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 25));
-      }
+      await bisWahr(
+        () => extern.abgebrochenVonApp > 0,
+        was: 'The app closing the request to Moodle after the abort',
+        diagnose: () => protokoll.eintraege.map((e) => e.text).join('\n'),
+      );
       expect(extern.abgebrochenVonApp, 1, reason: 'Die App schließt die Anfrage an Moodle, statt auf die Frist zu warten');
 
       // Ein erneutes Lesen desselben Ordners wartet nicht hinter dem

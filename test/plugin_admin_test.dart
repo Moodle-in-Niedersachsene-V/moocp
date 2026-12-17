@@ -40,6 +40,7 @@ import 'package:moocp/testschalter.dart';
 import 'package:moocp/testzugang.dart';
 import 'package:path/path.dart' as p;
 
+import 'hilfen/freigabe_warten.dart';
 import 'hilfen/plugin_adresse.dart';
 import 'plugin_moodle_test.dart' show PluginTestMoodle;
 
@@ -479,11 +480,12 @@ void main() {
         token: a.token,
       );
 
-      for (var i = 0; i < 40 && freigaben.aktuell == null; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-      }
-      expect(freigaben.aktuell, isNotNull, reason: 'Auf Stufe „keine“ muss für Adminbereich trotzdem gefragt werden');
-      expect(freigaben.aktuell!.ab, Bestaetigungen.keine);
+      final gefragt = await bisFreigabe(
+        freigaben,
+        was: 'The approval for the admin area, asked even on level „keine“',
+        vorgang: antwortFuture,
+      );
+      expect(gefragt.ab, Bestaetigungen.keine);
       freigaben.entscheiden(true);
 
       final r = await antwortFuture;
@@ -567,10 +569,11 @@ void main() {
         schluessel: 'schluessel-admin',
         token: a.token,
       );
-      for (var i = 0; i < 40 && freigaben.aktuell == null; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-      }
-      expect(freigaben.aktuell, isNotNull, reason: 'Admin-POST braucht Dialog auch im laufenden Testkurs-Lauf');
+      await bisFreigabe(
+        freigaben,
+        was: 'The dialog for an admin POST, also in a run in the test course',
+        vorgang: adminFuture,
+      );
       freigaben.entscheiden(true);
 
       final adminFreigabe = await adminFuture;

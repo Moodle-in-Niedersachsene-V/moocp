@@ -16,6 +16,7 @@ import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 
+import 'hilfen/freigabe_warten.dart';
 import 'hilfen/notbremse.dart';
 
 class _Doppel {
@@ -196,12 +197,7 @@ void main() {
     return 'cm-101';
   }
 
-  Future<void> aufFreigabe() async {
-    for (var i = 0; i < 200 && freigaben.aktuell == null; i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 25));
-    }
-    expect(freigaben.aktuell, isNotNull, reason: 'Die Freigabe wurde nicht gefragt');
-  }
+  Future<void> aufFreigabe() => bisFreigabe(freigaben, was: 'The approval request of the write');
 
   test('Verbindungsabbruch nach POST meldet unklar und sperrt Wiederholung', () async {
     final ordner = await geaendertStarten();
@@ -550,12 +546,8 @@ void main() {
   group('Codewarnung bei aendern', () {
     const grund = 'Das Element braucht Vollbild für den Schaltungseditor.';
 
-    Future<void> aufCodewarnung() async {
-      for (var i = 0; i < 200 && freigaben.aktuell?.codewarnung == null; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 25));
-      }
-      expect(freigaben.aktuell?.codewarnung, isNotNull, reason: 'Die Codewarnung wurde nicht gestellt');
-    }
+    Future<void> aufCodewarnung() =>
+        bisFreigabe(freigaben, was: 'The code warning', passt: (a) => a.codewarnung != null);
 
     Future<String> mitCode() async {
       final ordner = await geaendertStarten();

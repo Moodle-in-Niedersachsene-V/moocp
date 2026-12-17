@@ -146,9 +146,12 @@ void main() {
   });
   tearDown(() => wurzel.deleteSync(recursive: true));
 
-  /// Wartet, bis die Pipe weg ist (die letzte Instanz schließt asynchron).
+  /// Wartet, bis die Pipe weg ist (die letzte Instanz schließt asynchron),
+  /// for that event, not a number of attempts; only the emergency brake ends
+  /// the wait (#502).
   Future<void> bisNichtDa(String name) async {
-    for (var i = 0; i < 100; i++) {
+    final seit = Stopwatch()..start();
+    while (seit.elapsed < notbremse) {
       try {
         await (await kanal.verbinden(name)).schliessen();
       } on KanalNichtDa {
@@ -156,7 +159,7 @@ void main() {
       }
       await Future<void>.delayed(const Duration(milliseconds: 50));
     }
-    fail('der Kanal $name ist nach 5 s noch da');
+    fail('der Kanal $name ist nach ${seit.elapsedMilliseconds} ms noch da');
   }
 
   test('eine Verbindung trägt Zeilen in beide Richtungen', () async {

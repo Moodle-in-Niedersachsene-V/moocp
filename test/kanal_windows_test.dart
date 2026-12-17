@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/mcp/kanal.dart';
 import 'package:moocp/mcp/kanal_windows.dart';
 
+import 'hilfen/echte_ein_ausgabe.dart' show bisWahr;
 import 'hilfen/notbremse.dart';
 
 /// Ein roher Client ohne die Prüfungen der Brücke: öffnet die Pipe wie
@@ -26,16 +27,18 @@ class _Roh {
   int letzterStatus = 0;
 
   /// Öffnet die Pipe; -1 bei einem Fehler (etwa „beschäftigt“, wenn gerade
-  /// keine Instanz frei ist: dann kurz warten und noch einmal).
+  /// keine Instanz frei ist: dann kurz warten und noch einmal). Waits for a
+  /// free instance, not for a number of attempts: under load the app offers
+  /// the next one late (#502). Only the emergency brake ends the wait.
   Future<int> oeffnen(String pipe) async {
-    for (var i = 0; i < 100; i++) {
+    final uhr = Stopwatch()..start();
+    while (true) {
       final r = ntPipeOeffnen(pipe, mitIdentifikation: false);
       letzterStatus = r.status;
       if (r.handle != -1) return r.handle;
-      if (!ntPipeBelegt(r.status)) return -1;
+      if (!ntPipeBelegt(r.status) || uhr.elapsed >= notbremse) return -1;
       await Future<void>.delayed(const Duration(milliseconds: 20));
     }
-    return -1;
   }
 
   void schliessen(int h) => _close(h);
@@ -130,12 +133,11 @@ void main() {
     });
 
     /// Wartet, bis die App [n] Verbindungen angenommen hat.
-    Future<void> bisAngenommen(int n) async {
-      for (var i = 0; i < 200 && angenommen.length < n; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 25));
-      }
-      expect(angenommen.length, greaterThanOrEqualTo(n), reason: 'die App hat die Verbindung nicht angenommen');
-    }
+    Future<void> bisAngenommen(int n) => bisWahr(
+      () => angenommen.length >= n,
+      was: 'The app accepting $n connection(s)',
+      diagnose: () => 'accepted: ${angenommen.length}',
+    );
 
     test('schließt der Client, endet der Eingang der Verbindung (kein Hängen im Lesen)', () async {
       final roh = _Roh();
@@ -184,8 +186,10 @@ void main() {
         await v.schliessen();
       }
       roh.schliessen(h);
-      // Danach gibt es die Pipe nicht mehr.
-      for (var i = 0; i < 100; i++) {
+      // Danach gibt es die Pipe nicht mehr; the last instance closes
+      // asynchronously, so the test waits for that, up to the emergency brake.
+      final seit = Stopwatch()..start();
+      while (seit.elapsed < notbremse) {
         try {
           await (await WindowsKanal().verbinden(name)).schliessen();
         } on KanalNichtDa {
@@ -193,7 +197,7 @@ void main() {
         }
         await Future<void>.delayed(const Duration(milliseconds: 50));
       }
-      fail('die Pipe ist nach dem Schließen noch da');
+      fail('die Pipe ist nach dem Schließen noch da (${seit.elapsedMilliseconds} ms)');
     });
   });
 }

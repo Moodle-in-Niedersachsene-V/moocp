@@ -1696,12 +1696,15 @@ Future<void> main(List<String> a) async {
         '-Command',
         'Get-CimInstance Win32_Process -Filter "Name=\'$name\'" | ForEach-Object { "\$(\$_.ProcessId)|\$(\$_.ExecutablePath)" }',
       ]);
-      final ordner = p.canonicalize(wurzel.resolveSymbolicLinksSync());
+      // Am eindeutigen Namen des Temp-Ordners erkannt, nicht am ganzen Pfad:
+      // Windows nennt denselben Ordner je nach Weg unter verschiedenen
+      // Laufwerken (etwa ein umgeleitetes Benutzerprofil).
+      final marke = '${p.basename(wurzel.path)}${p.separator}plugins${p.separator}'.toLowerCase();
       final alle = [
         for (final z in LineSplitter.split('${r.stdout}'))
           if (z.contains('|')) (pid: z.split('|').first.trim(), pfad: z.substring(z.indexOf('|') + 1).trim()),
       ];
-      final eigene = [for (final a in alle) if (a.pfad.isNotEmpty && p.isWithin(ordner, p.canonicalize(a.pfad))) a];
+      final eigene = [for (final a in alle) if (a.pfad.toLowerCase().contains(marke)) a];
       diag.notiz('$name: ${alle.length} auf dem Rechner, aus diesem Test: ${[for (final e in eigene) 'PID ${e.pid} ${e.pfad}']}');
       return [for (final e in eigene) int.parse(e.pid)];
     }

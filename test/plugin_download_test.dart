@@ -29,6 +29,7 @@ import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 
 import 'hilfen/basispfad.dart';
+import 'hilfen/downloads.dart';
 import 'hilfen/plugin_adresse.dart';
 import 'plugin_moodle_test.dart';
 
@@ -123,7 +124,7 @@ void main() {
     await zugang.sesskey();
     protokoll.leeren();
     moodle.angefragt.clear();
-    (downloads, _) = PluginDownloads.einrichten(basis: p.join(wurzel.path, 'temp'));
+    (downloads, _) = testDownloads(p.join(wurzel.path, 'temp'));
     adresse = await AppAdresse.starten(Protokoll(), downloads: downloads);
     adresse.pluginAnmelden('beispiel', 'Beispiel', _schluessel, zusatzadressen: _zusatzadressen);
     adresse.pluginAnmelden('zweites', 'Zweites', _zweiterSchluessel, zusatzadressen: _zusatzadressen);
@@ -187,12 +188,14 @@ void main() {
   group('Der Ordner', () {
     test('liegt außerhalb des Arbeitsordners und wird beim Einrichten (Start) geleert', () {
       final basis = (Directory(p.join(wurzel.path, 'start'))..createSync()).path;
-      // Unter Linux liegt der Ordner im privaten Grundordner (privater_ordner.dart).
-      final (erster, _) = PluginDownloads.einrichten(basis: basis);
+      // On Linux, testDownloads (umgebung: const {}) puts the folder in a private base folder of the test's own,
+      // <basis>/moocp-<uid>/moocp_plugin_downloads, not in the machine's $XDG_RUNTIME_DIR/moocp.
+      // The real location is covered by test/privater_ordner_test.dart.
+      final (erster, _) = testDownloads(basis);
       final alt = File(p.join(erster.wurzel, 'beispiel', 'A', '1.csv'))
         ..createSync(recursive: true)
         ..writeAsStringSync('vom letzten Lauf');
-      final (d, geblieben) = PluginDownloads.einrichten(basis: basis);
+      final (d, geblieben) = testDownloads(basis);
       expect(geblieben, 0);
       expect(alt.existsSync(), isFalse);
       expect(Directory(d.wurzel).existsSync(), isTrue);

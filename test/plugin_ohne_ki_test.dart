@@ -38,6 +38,7 @@ import 'package:moocp/testschalter.dart';
 import 'package:path/path.dart' as p;
 
 import 'hilfen/beispiel_plugin.dart';
+import 'hilfen/downloads.dart';
 import 'hilfen/plugin_adresse.dart';
 import 'plugin_moodle_test.dart';
 
@@ -242,7 +243,7 @@ void main() {
     setUp(() async {
       temp = Directory.systemTemp.createTempSync('moocp_ohne_ki_');
       final arbeitsordner = Directory(p.join(temp.path, 'arbeit'))..createSync();
-      downloads = PluginDownloads.einrichten(basis: p.join(temp.path, 'dl')).$1;
+      downloads = testDownloads(p.join(temp.path, 'dl')).$1;
       ablage = PluginAblage(
         datenWurzel: p.join(temp.path, 'daten'),
         einstellungenWurzel: p.join(temp.path, 'einstellungen'),

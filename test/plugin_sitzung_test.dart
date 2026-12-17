@@ -28,6 +28,7 @@ import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 
 import 'hilfen/beispiel_plugin.dart';
+import 'hilfen/downloads.dart';
 import 'hilfen/plugin_adresse.dart';
 import 'plugin_moodle_test.dart';
 
@@ -191,7 +192,7 @@ void main() {
     ];
 
     dialoge = PluginDialoge();
-    final (dl, _) = PluginDownloads.einrichten(basis: wurzel.path);
+    final (dl, _) = testDownloads(wurzel.path);
     downloads = dl;
     adresse = await AppAdresse.starten(
       protokoll,

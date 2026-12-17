@@ -7,6 +7,7 @@
 // c8c61bba1266a1f4126b71adefc371612d379dd4 (mod_form.php und activityselector.mustache):
 // https://github.com/bycs-lp/mod_learningmap/tree/c8c61bba1266a1f4126b71adefc371612d379dd4
 // Eigenständig aufgebautes HTML mit Musterdaten, kein Plugin-Code und kein Live-Dump.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -126,7 +127,7 @@ class _Doppel {
   }
 
   Future<void> _umleiten(HttpRequest r, String ziel) async {
-    r.response.redirect(Uri.parse(ziel), status: HttpStatus.seeOther);
+    unawaited(r.response.redirect(Uri.parse(ziel), status: HttpStatus.seeOther));
     await r.response.close();
   }
 

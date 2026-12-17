@@ -44,7 +44,7 @@ class _Moodle {
       String antwort;
       if (path == '/login/index.php') {
         if (r.method == 'POST' || r.uri.queryParameters.containsKey('testsession')) {
-          r.response.redirect(Uri.parse(r.method == 'POST' ? '/login/index.php?testsession=1' : '/my/'), status: 303);
+          unawaited(r.response.redirect(Uri.parse(r.method == 'POST' ? '/login/index.php?testsession=1' : '/my/'), status: 303));
           await r.response.close();
           return;
         }
@@ -84,7 +84,7 @@ class _Moodle {
           (await r.response.detachSocket(writeHeaders: false)).destroy();
           return;
         }
-        r.response.redirect(Uri.parse('/backup/restorefile.php?contextid=55'), status: 303);
+        unawaited(r.response.redirect(Uri.parse('/backup/restorefile.php?contextid=55'), status: 303));
         await r.response.close();
         return;
       } else if (path == '/repository/draftfiles_ajax.php' && r.uri.queryParameters['action'] == 'delete') {

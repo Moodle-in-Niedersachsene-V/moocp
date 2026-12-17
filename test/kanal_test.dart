@@ -279,6 +279,7 @@ void main() {
         // Die App hat schon geschlossen -- umso besser.
       }
       final ende = await s.toList().timeout(const Duration(seconds: 5)).catchError((_) => <Uint8List>[]); // die App schließt
+      s.destroy();
       expect(ende, isEmpty, reason: 'keine Antwort');
       expect(angenommen, isEmpty);
       expect(gruende, hasLength(1));
@@ -298,6 +299,7 @@ void main() {
         0,
       );
       await s.toList().timeout(const Duration(seconds: 5));
+      s.destroy();
       expect(gruende, hasLength(1));
       expect(angenommen, isEmpty);
     });

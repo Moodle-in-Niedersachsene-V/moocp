@@ -1,6 +1,7 @@
 // Tests für Ticket #439 (E42): Neue Zustimmung nur bei geänderten Rechten,
 // Übernahme geprüfter Updates mit Hinweis, manuelle Änderungen und
 // Ablage-Hinweis beim Wechsel von „ohne Weg zur KI“ auf „mit Weg zur KI“.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -734,10 +735,10 @@ void main() {
 
       PluginGepruefteInstallation? ergebnis;
       var fertig = false;
-      starten().then((e) {
+      unawaited(starten().then((e) {
         ergebnis = e;
         fertig = true;
-      });
+      }));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Herunterladen und installieren'));
       await _wartenAufBedingung(tester, () => fertig);
@@ -758,10 +759,10 @@ void main() {
 
       PluginGepruefteInstallation? ergebnis;
       var fertig = false;
-      starten().then((e) {
+      unawaited(starten().then((e) {
         ergebnis = e;
         fertig = true;
-      });
+      }));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Jetzt nicht'));
       await tester.pumpAndSettle();
@@ -777,10 +778,10 @@ void main() {
 
       PluginGepruefteInstallation? ergebnis;
       var fertig = false;
-      starten().then((e) {
+      unawaited(starten().then((e) {
         ergebnis = e;
         fertig = true;
-      });
+      }));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Herunterladen und installieren'));
       await tester.pumpAndSettle();

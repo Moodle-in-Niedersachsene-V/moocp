@@ -27,7 +27,7 @@ Uint8List _mbz(Map<String, List<int>> dateien) {
   final archiv = Archive();
   dateien.forEach((name, inhalt) => archiv.addFile(ArchiveFile.bytes(name, inhalt)));
   final tar = TarEncoder().encodeBytes(archiv);
-  return Uint8List.fromList(GZipEncoder().encodeBytes(tar));
+  return Uint8List.fromList(const GZipEncoder().encodeBytes(tar));
 }
 
 Antwort _antwort(int status, List<int> bytes) =>

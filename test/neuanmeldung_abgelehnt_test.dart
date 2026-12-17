@@ -3,6 +3,7 @@
 // der das Profil gehört: Sie verwirft das gespeicherte Passwort, sonst
 // versuchte der nächste Start es wieder (E7, #284). Nicht gemeldet wird, was
 // kein abgelehntes Passwort ist, etwa ein Schutzdienst vor Moodle.
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -27,7 +28,7 @@ void main() {
     moodle.listen((req) async {
       await req.drain<void>();
       Future<void> umleiten(String ziel) async {
-        req.response.redirect(Uri.parse(ziel), status: HttpStatus.seeOther);
+        unawaited(req.response.redirect(Uri.parse(ziel), status: HttpStatus.seeOther));
         await req.response.close();
       }
 

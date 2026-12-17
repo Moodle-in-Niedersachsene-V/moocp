@@ -116,7 +116,7 @@ class _Doppel {
   }
 
   Future<void> _umleiten(HttpRequest r, String ziel) async {
-    r.response.redirect(Uri.parse(ziel), status: HttpStatus.seeOther);
+    unawaited(r.response.redirect(Uri.parse(ziel), status: HttpStatus.seeOther));
     await r.response.close();
   }
 

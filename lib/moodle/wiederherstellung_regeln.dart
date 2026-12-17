@@ -554,7 +554,7 @@ List<CodeBefund> _codeImArchiv(Map<String, Uint8List> dateien) {
   try {
     fdoc = XmlDocument.parse(utf8.decode(filesXml, allowMalformed: true));
   } on XmlException {
-    aus.add(CodeBefund(CodeRegel.ungeprueft, 'files.xml: nicht lesbar, Dateien nicht auf Code geprüft'));
+    aus.add(const CodeBefund(CodeRegel.ungeprueft, 'files.xml: nicht lesbar, Dateien nicht auf Code geprüft'));
     return aus;
   }
   final namenJeHash = <String, Set<String>>{};

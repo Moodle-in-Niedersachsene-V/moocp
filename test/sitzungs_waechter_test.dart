@@ -168,7 +168,7 @@ void main() {
     await zeit.vor(Duration.zero);
     await vor(const Duration(hours: 7, minutes: 50));
     var zu = false;
-    quelle.warnAbbruch!.then((_) => zu = true);
+    unawaited(quelle.warnAbbruch!.then((_) => zu = true));
     await vor(const Duration(minutes: 10));
     expect(zu, isTrue);
   });

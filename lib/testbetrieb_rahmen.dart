@@ -22,9 +22,9 @@ class TestbetriebRahmen extends StatelessWidget {
       decoration: BoxDecoration(border: Border.all(color: _rot, width: 4)),
       child: Column(
         children: [
-          Material(
+          const Material(
             color: _rot,
-            child: const SizedBox(
+            child: SizedBox(
               width: double.infinity,
               child: Padding(
                 padding: EdgeInsets.symmetric(vertical: 4, horizontal: 8),

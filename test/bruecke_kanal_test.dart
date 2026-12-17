@@ -99,6 +99,8 @@ void main() {
     KanalOrt? ort,
   }) {
     final aus = <Map>[];
+    // Closed by the callers of this helper (every test ends with `await b.ein.close()`).
+    // ignore: close_sinks
     final ein = StreamController<List<int>>();
     final b = Bruecke(
       verbinden: () => (ort ?? kanal).verbinden(name),
@@ -236,6 +238,7 @@ void main() {
       // schon geschlossen
     }
     final bekommen = await s.toList().timeout(const Duration(seconds: 5)).catchError((_) => <Uint8List>[]);
+    s.destroy();
     expect(bekommen, isEmpty, reason: 'weder eine Antwort noch ein Wort über Werkzeuge');
     expect(protokoll.eintraege.where((e) => e.text.contains('MCP-Verbindung abgewiesen')), isNotEmpty);
     expect(protokoll.eintraege.map((e) => e.text), isNot(contains(startsWith('KI-Werkzeug verbunden'))));

@@ -59,7 +59,7 @@ void main() {
 
   tearDown(() async {
     await dienst.stoppen();
-    client.schliessen();
+    await client.schliessen();
     await moodle.stoppen();
     for (final d in [ordner, sicherungen]) {
       if (d.existsSync()) d.deleteSync(recursive: true);

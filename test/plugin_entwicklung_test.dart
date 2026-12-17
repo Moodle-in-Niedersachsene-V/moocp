@@ -180,7 +180,7 @@ void main() {
 
     tearDown(() async {
       for (final c in clients) {
-        c.schliessen();
+        await c.schliessen();
       }
       clients.clear();
       for (final d in dienste) {
@@ -582,9 +582,9 @@ Future<Future<void> Function()> _sperrServer(int port, {String beschreibung = 'P
         inputSchema: JsonSchema.object(properties: {'fall': JsonSchema.string(), 'text': JsonSchema.string()}),
         callback: (args, extra) async => switch (args['fall']) {
           'fehler' => CallToolResult(content: [TextContent(text: '${args['text']}')], isError: true),
-          'struktur' => CallToolResult(
-            content: [const TextContent(text: 'Ohne Namen.')],
-            structuredContent: const {'wer': 'Erika Mustermann'},
+          'struktur' => const CallToolResult(
+            content: [TextContent(text: 'Ohne Namen.')],
+            structuredContent: {'wer': 'Erika Mustermann'},
           ),
           'andere' => CallToolResult.fromContent([
             const TextContent(text: 'Ohne Namen.'),

@@ -146,7 +146,7 @@ List<QuellDatei>? quelldateienAus(Uint8List mbz, {required String modul, require
 List<QuellDateiOrt>? quelldateienMitOrt(Uint8List mbz, {required String modul, required String titel}) {
   final Map<String, Uint8List> dateien;
   try {
-    final tar = TarDecoder().decodeBytes(GZipDecoder().decodeBytes(mbz));
+    final tar = TarDecoder().decodeBytes(const GZipDecoder().decodeBytes(mbz));
     dateien = {
       for (final f in tar.files)
         if (f.isFile) f.name: Uint8List.fromList(f.content as List<int>),

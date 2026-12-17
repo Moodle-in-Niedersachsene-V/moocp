@@ -139,7 +139,7 @@ void main() {
       await weitereProfileAnmelden(
         [a, b, c, d],
         sichtbar: a,
-        laden: (p) async => Anmeldedaten(true, 'lehrkraft', 'passwort'),
+        laden: (p) async => const Anmeldedaten(true, 'lehrkraft', 'passwort'),
         passwortVerwerfen: (p) async => verworfen.add(p.kennung),
         anmelden: (i, adresse, benutzer, passwort, wurzel) async {
           final k = i.dienst.profil.kennung;

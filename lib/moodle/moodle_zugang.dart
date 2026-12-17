@@ -1194,13 +1194,13 @@ class MoodleZugang {
       'Sicherungsdatei',
       parameter: (q) => q.length == 1 && q['forcedownload'] == '1',
     ),
-    Erlaubt(
+    const Erlaubt(
       'GET',
       r'^/draftfile\.php/\d+/user/draft/\d+/.+',
       'Datei im Entwurfsbereich',
       lesend: true,
     ),
-    Erlaubt('GET', r'^/pluginfile\.php/\d+/.+', 'Datei im Kurs', lesend: true),
+    const Erlaubt('GET', r'^/pluginfile\.php/\d+/.+', 'Datei im Kurs', lesend: true),
     Erlaubt(
       'POST',
       r'^/lib/ajax/service\.php$',

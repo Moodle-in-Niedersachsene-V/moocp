@@ -24,6 +24,7 @@
 // in Protokollzeilen und Antworten an die KI ohne Rückfrage durch
 // [geheimnisPlatzhalter].
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -207,7 +208,9 @@ class PluginAblage {
     try {
       return await ergebnis;
     } finally {
-      if (identical(_vorgaenge[kurzname], fertig)) _vorgaenge.remove(kurzname);
+      // Only drops the bookkeeping entry. Do not await the removed future here:
+      // inside `finally` that would wait for the queued job.
+      if (identical(_vorgaenge[kurzname], fertig)) unawaited(_vorgaenge.remove(kurzname));
     }
   }
 

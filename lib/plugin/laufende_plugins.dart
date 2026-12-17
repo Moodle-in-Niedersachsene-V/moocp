@@ -707,7 +707,8 @@ class LaufendePlugins implements WerkzeugQuelle {
       await _prozessBeenden(prozess, beendet, frist: beendenFrist);
       rethrow;
     } finally {
-      _imStart.remove(prozess);
+      // Only drops the bookkeeping entry. Do not await the removed future here: inside `finally` that would wait for the queued process exit.
+      unawaited(_imStart.remove(prozess));
     }
   }
 

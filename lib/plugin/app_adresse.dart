@@ -866,6 +866,9 @@ class AppAdresse {
     }
     final bytes = BytesBuilder(copy: false);
     final fertig = Completer<bool>();
+    // Absichtlich nie abgebrochen: Ein Abbruch schlösse die Verbindung, bevor die
+    // 413-Antwort hinausgeht (siehe Doku oben); sonst endet es über onDone/onError.
+    // ignore: cancel_subscriptions
     late final StreamSubscription<List<int>> abo;
     abo = r.listen(
       (teil) {

@@ -400,7 +400,7 @@ void main() {
       titel: 'Bitte selbst in Moodle speichern',
       punkte: const ['Frage „Muster" (Frage 34, Kurs 12)', 'Der Schutzdienst hat das Speichern angehalten.'],
       vergleich: [
-        Zeile(ZeilenArt.ausgelassen, '──── questiontext ────'),
+        const Zeile(ZeilenArt.ausgelassen, '──── questiontext ────'),
         for (var i = 1; i <= 30; i++) Zeile(i.isEven ? ZeilenArt.neu : ZeilenArt.weg, '<p>Zeile $i</p>'),
       ],
       kopieren: const [('questiontext', '<p>Neu</p>'), ('generalfeedback', '<p>Rückmeldung</p>')],
@@ -483,7 +483,7 @@ void main() {
     final antwort = f.anfragen(FreigabeAnfrage(
       titel: 'Moodle zeigt den neuen Stand noch nicht',
       punkte: const [],
-      vergleich: [Zeile(ZeilenArt.neu, '<p>Neu</p>')],
+      vergleich: [const Zeile(ZeilenArt.neu, '<p>Neu</p>')],
       kopieren: const [('questiontext', '<p>Neu</p>')],
       schritteVerlangt: false,
       knopf: 'Noch einmal prüfen',
@@ -510,7 +510,7 @@ void main() {
     final antwort = f.anfragen(FreigabeAnfrage(
       titel: 'Bitte selbst in Moodle speichern',
       punkte: const [],
-      vergleich: [Zeile(ZeilenArt.neu, '<p>Neu</p>')],
+      vergleich: [const Zeile(ZeilenArt.neu, '<p>Neu</p>')],
       kopieren: const [('questiontext', '<p>Neu</p>')],
       knopf: 'Im Browser gespeichert',
       ab: Bestaetigungen.keine,
@@ -570,7 +570,8 @@ void main() {
     // Der Dialog kommt nach vorn, während die Lehrkraft woanders schreibt.
     final f = Freigaben(Protokoll());
     var entschieden = false;
-    final antwort = f.anfragen(anfrage())..then((_) => entschieden = true);
+    final antwort = f.anfragen(anfrage());
+    unawaited(antwort.then((_) => entschieden = true));
     await tester.pumpWidget(MaterialApp(
       home: Builder(
         builder: (context) => Scaffold(

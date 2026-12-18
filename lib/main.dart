@@ -1378,13 +1378,25 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
       _ssoHaken(leer);
       _neuanmeldungHaken(leer);
       _pluginProfilHaken(leer);
+      _printNoticeHook(leer);
     }
     widget.protokoll.profilnamenZeigen = _mehrere;
     _profilIndex = index < _instanzen.length ? index : _instanzen.length - 1;
     final eintraegeRest = await _werkzeugEintraegeEntfernen(profil);
     if (!mounted) return;
+    // Die Liste des Ersatzprofils entsteht nach dem Entfernen der alten.
+    if (letztes) _listeAblegen();
     setState(() {
       _loadAddress(_profil.adresse);
+      // Zugangsdaten und Erkennung gehören zum gelöschten Profil.
+      _erkennungNr++;
+      _erkannt = null;
+      _erkennt = false;
+      _benutzer.clear();
+      _passwort.clear();
+      _passwortGehoertZu = null;
+      _passwortInstanzadresse = null;
+      _merken = false;
       _meldung = eintraegeRest.isEmpty
           ? LoginMessage.success('Profil „${profil.name}“ gelöscht.')
           : LoginMessage.warning('Profil „${profil.name}“ gelöscht. Nicht entfernt, bitte von Hand austragen: '

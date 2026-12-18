@@ -524,6 +524,7 @@ class MoocpApp extends StatelessWidget {
     this.entwicklungVorbereiten,
     this.fokus,
     this.werkzeuglisteOrt = const WerkzeuglisteOrt(),
+    this.profilWerkzeuge,
     super.key,
   });
   final Einstellungen einstellungen;
@@ -576,6 +577,10 @@ class MoocpApp extends StatelessWidget {
   /// Wohin die Werkzeugliste für die Brücke kommt; Tests setzen eigene Orte.
   final WerkzeuglisteOrt werkzeuglisteOrt;
 
+  /// Die KI-Werkzeuge, aus denen ein gelöschtes Profil ausgetragen wird; null:
+  /// alle des Systems. Tests geben eine leere Liste.
+  final List<KiWerkzeug>? profilWerkzeuge;
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
@@ -613,6 +618,7 @@ class MoocpApp extends StatelessWidget {
         entwicklungVorbereiten: entwicklungVorbereiten,
         fokus: fokus,
         werkzeuglisteOrt: werkzeuglisteOrt,
+        profilWerkzeuge: profilWerkzeuge,
       ),
     );
   }
@@ -637,6 +643,7 @@ class Hauptseite extends StatefulWidget {
     this.entwicklungVorbereiten,
     this.fokus,
     this.werkzeuglisteOrt = const WerkzeuglisteOrt(),
+    this.profilWerkzeuge,
     super.key,
   });
   final Einstellungen einstellungen;
@@ -658,6 +665,10 @@ class Hauptseite extends StatefulWidget {
 
   /// Wohin die Werkzeugliste für die Brücke kommt; Tests setzen eigene Orte.
   final WerkzeuglisteOrt werkzeuglisteOrt;
+
+  /// Die KI-Werkzeuge, aus denen ein gelöschtes Profil ausgetragen wird; null:
+  /// alle des Systems. Tests geben eine leere Liste.
+  final List<KiWerkzeug>? profilWerkzeuge;
 
   @override
   State<Hauptseite> createState() => _HauptseiteState();
@@ -1234,9 +1245,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
         sitzungLaeuft: _dienst.laeuft,
         profilname: _profilnameAnzeige,
         mcpName: _mehrere ? _profil.mcpName : null,
-        // Das Standardprofil bleibt: An ihm hängen der Eintrag „moodle" in den
-        // KI-Werkzeugen und `--werkzeugliste` der Brücke (E21).
-        profilLoeschenMoeglich: _mehrere && !_profil.istStandard,
+        profilLoeschenMoeglich: widget.instanzErstellen != null || _mehrere,
         weitereInstanzMoeglich: widget.instanzErstellen != null,
         plugins: _plugins,
         profile: _alleProfile,
@@ -1274,12 +1283,11 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   }
 
   Future<void> _profilLoeschen() async {
-    if (_beschaeftigt ||
-        widget.einstellungen.profile.length < 2 ||
-        _profil.istStandard) {
-      return;
-    }
+    // Das letzte Profil lässt sich löschen, wenn die App ein leeres neues
+    // anlegen kann; sonst bliebe sie ohne Instanz (E32).
+    if (_beschaeftigt || (!_mehrere && widget.instanzErstellen == null)) return;
     final profil = _profil;
+    final letztes = !_mehrere;
     final bestaetigt = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -1288,7 +1296,8 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
           '„${profil.name}“ (${profil.mcpName}) wird aus moocp entfernt. '
           'Die Moodle-Anmeldung und gespeicherte Anmeldedaten dieses Profils werden gelöscht. '
           'Der Eintrag „${profil.mcpName}“ wird auch aus Claude Code, Codex (ChatGPT-App oder CLI), LM Studio und Antigravity entfernt, '
-          'soweit er dort steht.',
+          'soweit er dort steht.'
+          '${letztes ? ' Danach ist moocp wie frisch eingerichtet: ohne Profil, bis Sie eine Moodle-Adresse eintragen.' : ''}',
         ),
         actions: [
           TextButton(
@@ -1312,6 +1321,8 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     final neueProfile = alteProfile
         .where((p) => p.kennung != profil.kennung)
         .toList();
+    // Ohne gespeichertes Profil (Erststart) gibt es in der Datei nichts zu
+    // entfernen; das Profil auf dem Bildschirm steht nur im Speicher.
     // Das gelöschte Profil fällt auch aus den Plugin-Zustimmungen: Die
     // Zustimmung bleibt, das Plugin ist dort nur nicht mehr eingeschaltet.
     final altePlugins = widget.einstellungen.plugins;
@@ -1359,6 +1370,15 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
       );
     }
     _instanzen.removeAt(index);
+    if (letztes) {
+      // Ohne Profil startet die App wie beim ersten Mal: ein leeres Profil
+      // `moodle`, noch nicht gespeichert (E32).
+      final leer = widget.instanzErstellen!(Profil.migriert(''));
+      _instanzen.add(leer);
+      _ssoHaken(leer);
+      _neuanmeldungHaken(leer);
+      _pluginProfilHaken(leer);
+    }
     widget.protokoll.profilnamenZeigen = _mehrere;
     _profilIndex = index < _instanzen.length ? index : _instanzen.length - 1;
     final eintraegeRest = await _werkzeugEintraegeEntfernen(profil);
@@ -1380,6 +1400,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
       final rest = await profilEintragEntfernen(
         umgebung: Platform.environment,
         name: profil.mcpName,
+        werkzeuge: widget.profilWerkzeuge,
       );
       widget.protokoll.eintrag(
         rest.isEmpty ? Art.info : Art.fehler,
@@ -1961,11 +1982,17 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
         widget.einstellungen.profile.any((p) => p.port == port)) {
       port++;
     }
-    final geaendert = await showDialog<Profil>(
+    final ergebnis = await showDialog<Object>(
       context: context,
       builder: (_) => ProfileDialog(profil: aktuell, port: port),
     );
-    if (geaendert == null || !mounted) return;
+    if (!mounted) return;
+    if (ergebnis == ProfileDialog.loeschen) {
+      await _profilLoeschen();
+      return;
+    }
+    if (ergebnis is! Profil) return;
+    final geaendert = ergebnis;
     final profile = widget.einstellungen.profile.isEmpty
         ? <Profil>[_profil]
         : List<Profil>.of(widget.einstellungen.profile);
@@ -2923,10 +2950,12 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                // Nur mit mehreren Profilen; eine weitere Instanz verbindet man
-                // über die Einstellungen (einstellungen_dialog.dart).
-                if (_mehrere)
-                  _karte('Moodle-Profil', [
+                // Die Auswahl gibt es nur mit mehreren Profilen; eine weitere
+                // Instanz verbindet man über die Einstellungen
+                // (einstellungen_dialog.dart). Bearbeiten und Löschen gibt es
+                // auch mit einem Profil.
+                _karte('Moodle-Profil', [
+                  if (_mehrere)
                     DropdownButtonFormField<int>(
                       initialValue: _profilIndex,
                       isExpanded: true,
@@ -2944,9 +2973,10 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
                               if (i != null) _profilWaehlen(i);
                             },
                     ),
-                    Wrap(
-                      spacing: 8,
-                      children: [
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      if (_mehrere)
                         OutlinedButton.icon(
                           onPressed:
                               _beschaeftigt || widget.instanzErstellen == null
@@ -2955,16 +2985,16 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
                           icon: const Icon(Icons.add),
                           label: const Text('Profil hinzufügen'),
                         ),
-                        OutlinedButton.icon(
-                          onPressed: _beschaeftigt
-                              ? null
-                              : () => _profilBearbeiten(),
-                          icon: const Icon(Icons.edit_outlined),
-                          label: const Text('Profil bearbeiten'),
-                        ),
-                      ],
-                    ),
-                  ]),
+                      OutlinedButton.icon(
+                        onPressed: _beschaeftigt
+                            ? null
+                            : () => _profilBearbeiten(),
+                        icon: const Icon(Icons.edit_outlined),
+                        label: const Text('Profil bearbeiten'),
+                      ),
+                    ],
+                  ),
+                ]),
                 _karte('Moodle-Anmeldung', [
                   if (_meldung case final message?)
                     Padding(

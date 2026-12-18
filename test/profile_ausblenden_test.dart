@@ -371,6 +371,7 @@ void main() {
       instanzen.first.freigaben,
       const Arbeitsordner('arbeitsordner'),
       weitere: instanzen.sublist(1),
+      profilWerkzeuge: const [],
       instanzErstellen: (neu) => _instanz(einstellungen, protokoll, neu),
       einrichtungsstand: () {
         ablauf?.add('einrichtung');
@@ -409,13 +410,12 @@ void main() {
   final test = _profil('k2', 'Moodle Test', 'moodle-test', 47812);
 
   group('Ein Profil: die App sieht aus wie vor den Profilen', () {
-    testWidgets('keine Profilkarte, kein Profilname in der Titelzeile, keine Auswahl', (tester) async {
+    testWidgets('keine Auswahl, kein Profilname in der Titelzeile; Bearbeiten gibt es', (tester) async {
       await starten(tester, [standard]);
 
       expect(find.text('moocp'), findsOneWidget, reason: 'die Titelzeile heißt nur moocp');
-      expect(find.textContaining('Moodle-Profil'), findsNothing);
       expect(find.text('Profil hinzufügen'), findsNothing);
-      expect(find.text('Profil bearbeiten'), findsNothing);
+      expect(find.text('Profil bearbeiten'), findsOneWidget);
       expect(find.byType(DropdownButtonFormField<int>), findsNothing);
       expect(find.textContaining('(moodle)'), findsNothing);
       expect(find.text('MCP startet nach der Anmeldung'), findsOneWidget);
@@ -443,7 +443,7 @@ void main() {
       await tester.tap(find.byKey(const Key('kategorie-instances')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('add-profile')), findsOneWidget);
-      expect(find.byKey(const Key('delete-profile')), findsNothing, reason: 'eines bleibt immer');
+      expect(find.byKey(const Key('delete-profile')), findsOneWidget, reason: 'auch das einzige Profil lässt sich löschen');
 
       await tester.tap(find.byKey(const Key('kategorie-aiTools')));
       await tester.pumpAndSettle();
@@ -555,8 +555,7 @@ void main() {
       await tester.tap(find.byKey(const Key('kategorie-instances')));
       await tester.pumpAndSettle();
       expect(find.text('Moodle Test (moodle-test)'), findsOneWidget, reason: 'ab zwei Profilen die Liste der Instanzen');
-      expect(find.byKey(const Key('delete-profile')), findsNothing,
-          reason: 'das Standardprofil bleibt: Brücke und Eintrag „moodle" hängen daran');
+      expect(find.byKey(const Key('delete-profile')), findsOneWidget, reason: 'auch das Standardprofil lässt sich löschen');
     });
 
     testWidgets('die Auswahl wechselt den Titel', (tester) async {
@@ -579,6 +578,56 @@ void main() {
       await tester.tap(find.byKey(const Key('kategorie-instances')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('delete-profile')), findsOneWidget);
+    });
+  });
+
+  group('Profil löschen im Dialog „Moodle-Profil bearbeiten“ (#524)', () {
+    Future<void> loeschenWaehlen(WidgetTester tester) async {
+      await tester.tap(find.text('Profil bearbeiten'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('profile-delete')));
+      await tester.pumpAndSettle();
+      expect(find.text('MCP-Profil löschen?'), findsOneWidget, reason: 'zweite Sicherung');
+    }
+
+    testWidgets('ein weiteres Profil: Abbrechen löscht nichts, Bestätigen löscht', (tester) async {
+      final a = await starten(tester, [standard, test]);
+      await tester.tap(find.byType(DropdownButtonFormField<int>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Moodle Test (moodle-test)').last);
+      await tester.pumpAndSettle();
+
+      await loeschenWaehlen(tester);
+      await tester.tap(find.text('Abbrechen'));
+      await tester.pumpAndSettle();
+      expect(a.einstellungen.profile, hasLength(2));
+
+      await loeschenWaehlen(tester);
+      await tester.tap(find.text('Profil löschen').last);
+      await tester.pumpAndSettle();
+      expect(a.einstellungen.profile.map((x) => x.kennung), [Profil.standardKennung]);
+    });
+
+    testWidgets('das Standardprofil lässt sich löschen, das andere bleibt', (tester) async {
+      final a = await starten(tester, [standard, test]);
+
+      await loeschenWaehlen(tester);
+      await tester.tap(find.text('Profil löschen').last);
+      await tester.pumpAndSettle();
+      expect(a.einstellungen.profile.map((x) => x.kennung), ['k2']);
+      expect(find.text('Profil bearbeiten'), findsOneWidget);
+      expect(find.byType(DropdownButtonFormField<int>), findsNothing, reason: 'ein Profil: keine Auswahl');
+    });
+
+    testWidgets('das einzige Profil lässt sich löschen: danach wie frisch eingerichtet', (tester) async {
+      final a = await starten(tester, [standard]);
+
+      await loeschenWaehlen(tester);
+      await tester.tap(find.text('Profil löschen').last);
+      await tester.pumpAndSettle();
+      expect(a.einstellungen.profile, isEmpty);
+      expect(find.text('Moodle-Anmeldung'), findsOneWidget, reason: 'die App läuft weiter, mit leerem Profil');
+      expect(find.text('Profil bearbeiten'), findsOneWidget);
     });
   });
 

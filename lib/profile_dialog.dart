@@ -10,6 +10,10 @@ class ProfileDialog extends StatefulWidget {
   final Profil? profil;
   final int port;
 
+  /// Das Ergebnis, wenn die Lehrkraft im Dialog „Profil löschen“ wählt (nur beim
+  /// Bearbeiten). Gelöscht wird erst nach der Bestätigung des Aufrufers.
+  static const loeschen = #profilLoeschen;
+
   @override
   State<ProfileDialog> createState() => _ProfileDialogState();
 }
@@ -141,6 +145,13 @@ class _ProfileDialogState extends State<ProfileDialog> {
       ),
     ),
     actions: [
+      if (widget.profil != null)
+        TextButton(
+          key: const Key('profile-delete'),
+          style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
+          onPressed: () => Navigator.pop(context, ProfileDialog.loeschen),
+          child: const Text('Profil löschen'),
+        ),
       TextButton(
         onPressed: () => Navigator.pop(context),
         child: const Text('Abbrechen'),

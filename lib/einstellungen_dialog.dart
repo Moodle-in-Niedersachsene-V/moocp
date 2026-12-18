@@ -180,8 +180,7 @@ class EinstellungenDialog extends StatefulWidget {
   final String? profilname;
   final String? mcpName;
 
-  /// Ob es mehr als ein Profil gibt, also eines zu löschen ist (eines bleibt
-  /// immer).
+  /// Ob sich das gewählte Profil löschen lässt (jedes, auch das einzige, #524).
   final bool profilLoeschenMoeglich;
 
   /// Ob die App eine weitere Instanz anlegen kann (der Aufrufer weiß es).

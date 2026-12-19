@@ -9,6 +9,7 @@ import 'dart:typed_data';
 
 import '../plattform/browser_start.dart';
 import 'browser_entscheidung.dart';
+import 'netzsperre.dart';
 
 /// Was ein Adapter kann. Die Abläufe entscheiden danach, nie nach dem Namen
 /// des Browsers.
@@ -64,6 +65,13 @@ abstract interface class BrowserAdapter {
 
   /// Erfüllt sich, wenn der Steuerkanal endet.
   Future<void> get verbindungBeendet;
+
+  /// Schließt, was am Abfangen vorbeigeht und die Startschalter nicht schon
+  /// schließen (WebRTC), und prüft über [sperre], dass die Netzanfragen des
+  /// Browsers den gesperrten Proxy der App erreichen. Scheitert die Prüfung,
+  /// scheitert der Aufruf binnen [grenze], ohne etwas von Moodle zu laden (fail
+  /// closed). Nur für Bildschirmfotos.
+  Future<void> netzAbriegeln(Netzsperre sperre, {required Duration grenze});
 
   /// Hält ab jetzt jede Anfrage des Browsers an, auch die abgeschotteter
   /// Rahmen ([BrowserFaehigkeiten.abgeschotteteRahmen]), und gibt sie an

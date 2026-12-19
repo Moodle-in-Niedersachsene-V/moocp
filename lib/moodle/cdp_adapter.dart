@@ -22,6 +22,7 @@ import 'browser_adapter.dart';
 import 'browser_entscheidung.dart';
 import 'cdp_pipe.dart';
 import 'moodle_zugang.dart' show MoodleFehler;
+import 'netzsperre.dart';
 
 class CdpAdapter implements BrowserAdapter {
   CdpAdapter(BrowserProzess prozess) : _pipe = CdpPipe(prozess.eingang, prozess.senden);
@@ -94,6 +95,60 @@ class CdpAdapter implements BrowserAdapter {
         throw MoodleFehler('$name zeigt keine Seite.');
       }
       await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+  }
+
+  /// Entfernt WebRTC aus jedem Dokument der Seite und ihrer Rahmen, auch der
+  /// abgeschotteten in eigenem Prozess (sie hängen sich als eigenes Ziel an und
+  /// laufen erst weiter, wenn das Skript dort steht). Chrome schickt STUN trotz
+  /// `--force-webrtc-ip-handling-policy` am Proxy vorbei (gemessen). In Workern
+  /// gibt es RTCPeerConnection nicht. Danach prüft [sperre], dass der Proxy
+  /// wirkt.
+  @override
+  Future<void> netzAbriegeln(Netzsperre sperre, {required Duration grenze}) async {
+    _abos.add(
+      _pipe.alleEreignisse.listen((e) {
+        if (e['method'] == 'Target.attachedToTarget') unawaited(_ziel(e['params'] as Map?));
+      }),
+    );
+    await _seite.senden('Page.addScriptToEvaluateOnNewDocument', {'source': _webrtcEntfernen});
+    await _seite.senden('Target.setAutoAttach', _autoAnhaengen);
+    await sperre.pruefen(navigieren, grenze: grenze);
+  }
+
+  static const _autoAnhaengen = {'autoAttach': true, 'waitForDebuggerOnStart': true, 'flatten': true};
+
+  static const _webrtcEntfernen = '''
+for (const n of ['RTCPeerConnection', 'webkitRTCPeerConnection']) {
+  try {
+    delete globalThis[n];
+    Object.defineProperty(globalThis, n, {value: undefined, configurable: false, writable: false});
+  } catch (e) {}
+}''';
+
+  /// Ein neues Ziel (Rahmen, Worker), das auf den Steuerkanal wartet: Skript
+  /// einsetzen, seine eigenen Unterziele anhängen und es weiterlaufen lassen,
+  /// auch wenn etwas davon scheitert.
+  Future<void> _ziel(Map? p) async {
+    final id = p?['sessionId'];
+    if (id is! String) return;
+    final s = _pipe.sitzung(id);
+    final art = (p?['targetInfo'] as Map?)?['type'];
+    try {
+      if (art == 'iframe' || art == 'page') {
+        await s.senden('Page.addScriptToEvaluateOnNewDocument', {'source': _webrtcEntfernen});
+      }
+      await s.senden('Target.setAutoAttach', _autoAnhaengen);
+    } catch (_) {
+      // Das Ziel ist schon weg oder kennt den Befehl nicht; es läuft trotzdem weiter.
+    } finally {
+      if (p?['waitingForDebugger'] == true) {
+        try {
+          await s.senden('Runtime.runIfWaitingForDebugger');
+        } catch (_) {
+          // Das Ziel ist schon weg.
+        }
+      }
     }
   }
 

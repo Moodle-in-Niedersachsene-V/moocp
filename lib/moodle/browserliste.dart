@@ -34,6 +34,7 @@
 // zu, und die Lehrkraft sieht jedes Bild, bevor es weitergeht.
 
 import 'dart:convert';
+import 'dart:io' show InternetAddress;
 
 import 'instanzadresse.dart';
 import 'sperrliste.dart';
@@ -168,6 +169,20 @@ String? mathjaxQuelle(String html) {
   final i = adresse.toLowerCase().indexOf('mathjax');
   final ende = adresse.indexOf('/', i);
   return ende < 0 ? null : adresse.substring(0, ende + 1);
+}
+
+/// Das Ziel (`rechner:port`), zu dem die App dem Browser eines Bildschirmfotos
+/// einen Tunnel öffnet, damit er MathJax laden kann ([quelle] aus
+/// [mathjaxQuelle]): nur ein Rechnername aus Buchstaben, Ziffern, Punkt und
+/// Bindestrich, nie eine Adresse oder ein Muster. null: keins.
+String? mathjaxZiel(String? quelle) {
+  final u = quelle == null ? null : Uri.tryParse(quelle);
+  final host = u?.host.toLowerCase();
+  if (u == null || host == null || host.length > 253 || host.contains('..')) return null;
+  // Ein Rechnername, nie eine Adresse oder der eigene Rechner.
+  if (InternetAddress.tryParse(host) != null || host == 'localhost' || host.endsWith('.localhost')) return null;
+  if (!RegExp(r'^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$').hasMatch(host)) return null;
+  return '$host:${u.hasPort ? u.port : 443}';
 }
 
 /// Der Grund, wenn eine Anfrage an Moodle nur nicht auf der Liste steht.

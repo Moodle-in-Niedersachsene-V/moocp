@@ -330,7 +330,12 @@ Future<Aufnahme> aufnehmen({
   );
   return browser.nutzen(() async {
     if (druck) browser.druckPruefen();
-    final anfragen = Aufnahmeentscheider(instanz: basis, holen: holen, seite: pfad);
+    final anfragen = Aufnahmeentscheider(
+      instanz: basis,
+      holen: holen,
+      seite: pfad,
+      mathjaxErlauben: browser.direktErlauben,
+    );
     final a = Aufnahme(anfragen, browser.name);
     await browser.fensterSetzen(aufnahmeBreite, aufnahmeHoehe);
     await browser.anfragenHalten(anfragen);

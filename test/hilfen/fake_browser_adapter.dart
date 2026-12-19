@@ -9,6 +9,7 @@ import 'package:moocp/moodle/browser_adapter.dart';
 import 'package:moocp/moodle/browser_entscheidung.dart';
 import 'package:moocp/moodle/gesteuerter_browser.dart';
 import 'package:moocp/moodle/moodle_zugang.dart' show MoodleFehler;
+import 'package:moocp/moodle/netzsperre.dart';
 import 'package:moocp/plattform/browser_art.dart';
 import 'package:moocp/plattform/browser_start.dart';
 import 'package:path/path.dart' as p;
@@ -115,6 +116,9 @@ class FakeAdapter implements BrowserAdapter {
 
   @override
   Future<void> get verbindungBeendet => verbindung.future;
+
+  @override
+  Future<void> netzAbriegeln(Netzsperre sperre, {required Duration grenze}) async {}
 
   @override
   Future<void> anfragenHalten(void Function(GehalteneAnfrage g) abnehmer) async {

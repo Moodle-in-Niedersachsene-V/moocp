@@ -28,6 +28,7 @@ import 'browser_adapter.dart';
 import 'browser_entscheidung.dart';
 import 'cdp_adapter.dart';
 import 'moodle_zugang.dart' show MoodleAbgebrochen, MoodleFehler;
+import 'netzsperre.dart';
 
 /// Ein gewählter Browser: seine Art und der Pfad seines Programms. [name] ist,
 /// was Meldungen nennen (Vorgabe: der Name der Art).
@@ -76,7 +77,7 @@ BrowserAdapter adapterFuer(BrowserArt art, BrowserProzess prozess) => switch (ar
 
 /// Ein laufender Browser der App.
 class GesteuerterBrowser {
-  GesteuerterBrowser._(this.name, this._programm, this._profil, this._protokoll, this._hartBeenden);
+  GesteuerterBrowser._(this.name, this._programm, this._profil, this._protokoll, this._hartBeenden, this._netz);
 
   /// Der Name, den Meldungen nennen.
   final String name;
@@ -84,6 +85,10 @@ class GesteuerterBrowser {
   final Directory _profil;
   final Protokoll _protokoll;
   final Future<int> Function(Directory profil, String programm) _hartBeenden;
+
+  /// Der gesperrte Proxy eines Bildschirmfotos (netzsperre.dart); null bei der
+  /// Anmeldung.
+  final Netzsperre? _netz;
   BrowserProzess? _prozess;
   BrowserAdapter? _adapter;
   var _abgebrochen = false;
@@ -121,10 +126,12 @@ class GesteuerterBrowser {
     }
     final gewaehlt = wahl ?? await browserWaehlen(suche ?? browserSuche, wozu: wozu);
     final st = starter ?? browserStarter;
+    final netz = zweck == BrowserZweck.aufnahme ? await Netzsperre.oeffnen(protokoll) : null;
     final Directory profil;
     try {
       profil = await st.profilAnlegen(arbeitsordner);
     } on BrowserStartFehler catch (x) {
+      await netz?.schliessen();
       // Ein Profil ohne private Rechte wird nie benutzt.
       throw MoodleFehler(
         'Das Profil des Browsers ließ sich nicht anlegen: ${x.meldung}',
@@ -136,12 +143,18 @@ class GesteuerterBrowser {
       profil,
       protokoll,
       hartBeenden ?? plattformProzesse.prozesseBeenden,
+      netz,
     );
     try {
       final BrowserProzess prozess;
       try {
         prozess = b._prozess = await st.starten(gewaehlt.programm, [
-          ...gewaehlt.art.schalter(zweck, profil: profil.path, ohneFenster: ohneFenster),
+          ...gewaehlt.art.schalter(
+            zweck,
+            profil: profil.path,
+            ohneFenster: ohneFenster,
+            proxy: netz?.proxyAdresse,
+          ),
           ...zusatzSchalter,
         ], profil);
       } on BrowserStartFehler catch (x) {
@@ -158,6 +171,7 @@ class GesteuerterBrowser {
         );
       }
       await a.verbinden(gewaehlt.name, anlaufgrenze);
+      if (netz != null) await a.netzAbriegeln(netz, grenze: anlaufgrenze);
       return b;
     } catch (x) {
       await b.schliessen();
@@ -241,6 +255,10 @@ class GesteuerterBrowser {
       _zuletzt = DateTime.now();
     }
   }
+
+  /// Öffnet dem Browser des Bildschirmfotos einen Tunnel zu [ziel]
+  /// (`rechner:port`), über den gesperrten Proxy der App (netzsperre.dart).
+  void direktErlauben(String ziel) => _netz?.erlauben(ziel);
 
   Future<void> fensterSetzen(int breite, int hoehe) => _a.fensterSetzen(breite, hoehe);
 
@@ -346,6 +364,7 @@ class GesteuerterBrowser {
         // Unten kommt das Profil dran.
       }
     }
+    await _netz?.schliessen();
     if (await _profilLoeschen(10)) return;
     final n = await _hartBeenden(_profil, _programm);
     if (n != 0) {

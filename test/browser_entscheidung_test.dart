@@ -35,9 +35,15 @@ _Zeile _z(
   String? befund,
 }) => (name: name, methode: methode, adresse: adresse, art: art, rumpf: rumpf, erwartet: erwartet, befund: befund);
 
-Aufnahmeentscheider _entscheider(String basis, List<String> geholt, {Antwort? antwort}) => Aufnahmeentscheider(
+Aufnahmeentscheider _entscheider(
+  String basis,
+  List<String> geholt, {
+  Antwort? antwort,
+  void Function(String)? mathjaxErlauben,
+}) => Aufnahmeentscheider(
   instanz: Instanzadresse.ausEingabe(basis)!,
   seite: _seite,
+  mathjaxErlauben: mathjaxErlauben,
   holen: (methode, adresse, {required seiten, rumpf, dokument = false}) async {
     geholt.add('$methode $adresse');
     return antwort ??
@@ -108,6 +114,21 @@ void main() {
     expect(danach.zeilen.single.text, contains('Browser direkt: GET cdn.example/npm/mathjax@3.2.2/es5/tex.js'));
     expect(e.direkt, 1);
     expect(e.ueberApp, 1);
+  });
+
+  test('MathJax: Der Tunnel der App wird geöffnet, bevor die Seite beim Browser ankommt', () async {
+    final erlaubt = <String>[];
+    final e = _entscheider(_basis, [], mathjaxErlauben: erlaubt.add);
+    final r = await e.entscheiden(
+      const BrowserAnfrage(methode: 'GET', adresse: '$_basis$_seite', art: RessourcenArt.dokument),
+    );
+    expect(r, isA<Beantworten>());
+    expect(erlaubt, ['cdn.example:443']);
+    // Nur die erste Seite sagt es; später ändert sich nichts.
+    await e.entscheiden(
+      const BrowserAnfrage(methode: 'GET', adresse: '$_basis$_seite', art: RessourcenArt.dokument),
+    );
+    expect(erlaubt, hasLength(1));
   });
 
   test('Datenschutz steht als Sperre im Protokoll, ohne Werte; Nebensachen nur als Hinweis', () async {

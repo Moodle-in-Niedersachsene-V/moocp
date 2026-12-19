@@ -124,6 +124,7 @@ class CollectiveSummary {
     final topIndex = keys.indexOf(top);
     final topOp = topIndex < 0 ? null : operations[topIndex];
     final topSet = topIndex < 0 ? '' : sets[topIndex];
+    numbered = fieldNamesHaveNumbers([for (final o in operations) ...o.fields]);
     count = operations.length;
     addressCount = addresses.length;
     fieldSetCount = sets.toSet().length;
@@ -144,6 +145,10 @@ class CollectiveSummary {
   late final int addressCount;
   late final int fieldSetCount;
 
+  /// Whether a field name carries a number, so the line says that numbers are
+  /// not counted in the comparison.
+  late final bool numbered;
+
   /// Per operation: null if it has the most frequent combination, otherwise
   /// what differs ("Adresse", "Felder" or "Adresse und Felder").
   late final List<String?> deviations;
@@ -156,6 +161,7 @@ class CollectiveSummary {
     final k = addressCount == 1 ? '1 Adresse' : '$addressCount verschiedenen Adressen';
     final m = fieldSetCount == 1 ? '1 Feldsatz' : '$fieldSetCount verschiedenen Feldsätzen';
     final a = deviatingCount;
+    final note = numbered ? ' (Nummern in Feldnamen nicht mitgezählt)' : '';
     final tail = count == 1
         ? ''
         : a == 0
@@ -163,7 +169,7 @@ class CollectiveSummary {
         : a == 1
         ? '; 1 weicht vom häufigsten ab'
         : '; $a weichen vom häufigsten ab';
-    return '$n an $k, mit $m$tail';
+    return '$n an $k, mit $m$note$tail';
   }
 }
 

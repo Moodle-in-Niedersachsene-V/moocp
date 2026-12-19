@@ -1,10 +1,10 @@
 // The shape of a form field name, for comparing field sets of the operations
 // of a collective approval (E45): Moodle forms often carry a running number in
-// their field names (`q5605:1_-comment`, `q5606:1_-comment`), so every
+// their field names (`feld12_wert`, `feld13_wert`), so every
 // operation would have a field set of its own.
 
 /// [name] with every run of ASCII digits replaced by `#`
-/// (`q5605:1_-comment` and `q5606:2_-comment` both become `q#:#_-comment`).
+/// (`feld12_wert` and `feld13_wert` both become `feld#_wert`).
 ///
 /// Only decimal digit runs count: no hex runs, no other running parts, so what
 /// is the same shape is decided by one fixed rule of moocp and never by the

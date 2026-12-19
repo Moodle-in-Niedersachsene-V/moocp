@@ -800,7 +800,8 @@ void main() {
       a.kontext.gefragt.clear();
       final zuviel = await collect(a.token, [...operations(names), operation(998, felder: {'noch_eins': 'x'})]);
       expect(zuviel.status, 400);
-      expect(zuviel.json['fehler'], contains('höchstens $collectiveFieldShapesMax'));
+      expect(zuviel.json['fehler'], contains('Zu viele verschiedene Formen von Feldnamen: höchstens $collectiveFieldShapesMax'));
+      expect(zuviel.json['fehler'], contains('feld12_wert und feld13_wert'));
       expect(a.kontext.gefragt, isEmpty);
     });
 
@@ -808,18 +809,18 @@ void main() {
       final a = aufruf();
       final f = await collect(a.token, [
         for (var i = 1; i <= 200; i++)
-          operation(i, felder: {'q${5600 + i}:1_-comment': 'x', 'q${5600 + i}:1_-mark': 'y'}, zeile: 'Eintrag $i'),
+          operation(i, felder: {'feld${12 + i}_wert': 'x', 'eintrag[$i][text]': 'y'}, zeile: 'Eintrag $i'),
       ]);
       expect(f.status, 200, reason: '${f.json}');
       expect(ids(f), hasLength(200));
       final punkte = a.kontext.gefragt.single.punkte;
-      expect(punkte, contains('Formularfelder (nur die Namen): q#:#_-comment, q#:#_-mark'));
+      expect(punkte, contains('Formularfelder (nur die Namen): feld#_wert, eintrag[#][text]'));
       expect(punkte, contains('In den Feldnamen oben # steht für eine Zahl.'));
       // The rows show the real names, never the shape.
       final rows = a.kontext.operationsGefragt.single;
-      expect(rows.first.fields, ['q5601:1_-comment', 'q5601:1_-mark']);
-      expect(rows.last.fields, ['q5800:1_-comment', 'q5800:1_-mark']);
-      expect(CollectiveSummary(rows).line, '200 Vorgänge an 1 Adresse, mit 1 Feldsatz; keiner weicht vom häufigsten ab');
+      expect(rows.first.fields, ['feld13_wert', 'eintrag[1][text]']);
+      expect(rows.last.fields, ['feld212_wert', 'eintrag[200][text]']);
+      expect(CollectiveSummary(rows).line, '200 Vorgänge an 1 Adresse, mit 1 Feldsatz (Nummern in Feldnamen nicht mitgezählt); keiner weicht vom häufigsten ab');
     });
 
     test('a real # or backslash in a name is written escaped, so no shape is taken for another', () async {
@@ -852,21 +853,21 @@ void main() {
       ]);
       expect(zuviel.status, 400);
       expect(zuviel.json['fehler'], startsWith('Vorgang 3: '));
-      expect(zuviel.json['fehler'], contains('höchstens $collectiveFieldsPerOperationMax'));
+      expect(zuviel.json['fehler'], contains('Zu viele verschiedene Feldnamen: höchstens $collectiveFieldsPerOperationMax'));
       expect(a.kontext.gefragt, isEmpty);
     });
 
     test('an operation with an extra field or a differently shaped name differs, though all numbers differ', () async {
       final a = aufruf();
       await collect(a.token, [
-        for (var i = 1; i <= 5; i++) operation(i, felder: {'q$i:1_-comment': 'x'}),
-        operation(6, felder: {'q6:1_-comment': 'x', 'delete': '1'}),
-        operation(7, felder: {'r7:1_-comment': 'x'}),
-        operation(8, felder: {'q8:1_-comment': 'x', 'q8:2_-comment': 'x'}),
+        for (var i = 1; i <= 5; i++) operation(i, felder: {'feld${i}_wert': 'x'}),
+        operation(6, felder: {'feld6_wert': 'x', 'delete': '1'}),
+        operation(7, felder: {'eintrag7_wert': 'x'}),
+        operation(8, felder: {'feld8_wert': 'x', 'feld88_wert': 'x'}),
       ]);
       final summary = CollectiveSummary(a.kontext.operationsGefragt.single);
       expect(summary.deviations, [null, null, null, null, null, 'Felder', 'Felder', 'Felder']);
-      expect(summary.line, '8 Vorgänge an 1 Adresse, mit 4 verschiedenen Feldsätzen; 3 weichen vom häufigsten ab');
+      expect(summary.line, '8 Vorgänge an 1 Adresse, mit 4 verschiedenen Feldsätzen (Nummern in Feldnamen nicht mitgezählt); 3 weichen vom häufigsten ab');
     });
 
     test('each id writes only its operation, once, in any order', () async {

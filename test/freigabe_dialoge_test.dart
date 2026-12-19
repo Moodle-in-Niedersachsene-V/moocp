@@ -958,7 +958,7 @@ void main() {
       testWidgets(
         'collective approval: rows with 100 long field names each show the real names and do not overflow, at ${(scale * 100).round()} %',
         (tester) async {
-          List<String> names(int i) => [for (var j = 0; j < 100; j++) 'q${5600 + i}:$j' '_feld_mit_langem_namen'];
+          List<String> names(int i) => [for (var j = 0; j < 100; j++) 'feld${12 + i}_${j}_wert_mit_langem_namen'];
           await collective(
             tester,
             operations: [
@@ -966,13 +966,13 @@ void main() {
             ],
             punkte: [
               'Diese Freigabe gilt für 20 Schreibvorgänge; jeder steht mit Adresse und Feldern fest.',
-              'Formularfelder (nur die Namen): q#:#_feld_mit_langem_namen',
+              'Formularfelder (nur die Namen): feld#_#_wert_mit_langem_namen',
               'In den Feldnamen oben # steht für eine Zahl.',
               facts.last,
             ],
             scale: scale,
             check: () async {
-              expect(find.text('moocp: 20 Vorgänge an 1 Adresse, mit 1 Feldsatz; keiner weicht vom häufigsten ab'), findsOneWidget);
+              expect(find.text('moocp: 20 Vorgänge an 1 Adresse, mit 1 Feldsatz (Nummern in Feldnamen nicht mitgezählt); keiner weicht vom häufigsten ab'), findsOneWidget);
               expect(find.text('moocp: Felder: ${names(1).join(', ')}'), findsOneWidget);
               expect(find.text('•  In den Feldnamen oben # steht für eine Zahl.'), findsOneWidget);
               expect(find.textContaining('weicht ab'), findsNothing);

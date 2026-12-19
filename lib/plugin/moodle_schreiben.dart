@@ -214,7 +214,7 @@ List<String> zusatzFreigabePunkte(Uri uri, Felder felder, Zusatzadresse zusatzad
 /// dialog (E45).
 const collectiveFieldShapesMax = 100;
 
-/// Upper limit of distinct form field names in one operation of a collective
+/// Upper limit of distinct form field names (repeats do not count) in one operation of a collective
 /// approval: its row names them all, uncut, and stays readable (E45).
 const collectiveFieldsPerOperationMax = 100;
 

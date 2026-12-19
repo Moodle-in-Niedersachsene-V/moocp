@@ -1858,8 +1858,8 @@ class AppAdresse {
         return rejected(
           HttpStatus.badRequest,
           nr,
-          'Zu viele Felder: höchstens $collectiveFieldsPerOperationMax in einem Vorgang einer Sammelfreigabe, '
-          'es sind $fieldCount. moocp kürzt nichts.',
+          'Zu viele verschiedene Feldnamen: höchstens $collectiveFieldsPerOperationMax in einem Vorgang einer '
+          'Sammelfreigabe, es sind $fieldCount. moocp kürzt nichts.',
         );
       }
       final code = _codeFindings(g.felder);
@@ -1882,12 +1882,12 @@ class AppAdresse {
     }
     final fieldShapes = {for (final g in checked) ...g.felder.map((f) => fieldNameShape(f.key))};
     if (fieldShapes.length > collectiveFieldShapesMax) {
-      a._protokollzeile(plugin, protokoll, 'Sammelfreigabe abgewiesen (zu viele Feldnamen)');
+      a._protokollzeile(plugin, protokoll, 'Sammelfreigabe abgewiesen (zu viele Formen von Feldnamen)');
       return _fehler(
         HttpStatus.badRequest,
-        'Zu viele verschiedene Feldnamen: höchstens $collectiveFieldShapesMax über alle Vorgänge, es sind '
-        '${fieldShapes.length}. Eine laufende Nummer in einem Feldnamen zählt dabei nicht mit (q5605:1 und '
-        'q5606:2 sind derselbe Feldname). moocp kürzt nichts; das Plugin teilt die Vorgänge auf mehrere '
+        'Zu viele verschiedene Formen von Feldnamen: höchstens $collectiveFieldShapesMax über alle Vorgänge, es '
+        'sind ${fieldShapes.length}. Zwei Namen, die sich nur in Zahlen unterscheiden (feld12_wert und '
+        'feld13_wert), haben dieselbe Form. moocp kürzt nichts; das Plugin teilt die Vorgänge auf mehrere '
         'Sammelfreigaben auf.',
       );
     }

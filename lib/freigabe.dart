@@ -27,6 +27,7 @@ import 'dart:collection';
 import 'package:flutter/foundation.dart';
 
 import 'moodle/zeilenvergleich.dart';
+import 'plugin/feldform.dart';
 import 'codewarnung.dart' show Codewarnung;
 import 'datenschutzwarnung.dart' show Datenschutzwarnung;
 import 'protokoll.dart';
@@ -97,20 +98,21 @@ typedef ApprovalOperation = ({String address, List<String> fields, String line})
 /// What moocp itself works out over the operations of a collective approval,
 /// so the teacher sees at the top how uniform the list is and which rows
 /// differ. An operation "differs" when its combination of address (script with
-/// parameter names) and set of field names is not the most frequent one; on a
-/// tie the combination that appears first counts as the most frequent.
+/// parameter names) and field set is not the most frequent one; on a tie the
+/// combination that appears first counts as the most frequent. The field set
+/// is compared by the shapes of the names ([fieldNameShape]: running numbers
+/// do not count) as a sorted list, not a set: an operation with one more
+/// field of an already known shape is another field set.
 class CollectiveSummary {
   CollectiveSummary(List<ApprovalOperation> operations) {
+    final sets = [for (final o in operations) ([for (final f in o.fields) fieldNameShape(f)]..sort()).join('\u0000')];
     final order = <String>[];
     final counts = <String, int>{};
     final keys = <String>[];
     final addresses = <String>{};
-    final fieldSets = <String>{};
-    for (final o in operations) {
-      final set = ([...o.fields]..sort()).join('\u0000');
+    for (final (i, o) in operations.indexed) {
       addresses.add(o.address);
-      fieldSets.add(set);
-      final key = '${o.address}\u0001$set';
+      final key = '${o.address}\u0001${sets[i]}';
       keys.add(key);
       if (!counts.containsKey(key)) order.add(key);
       counts[key] = (counts[key] ?? 0) + 1;
@@ -119,16 +121,17 @@ class CollectiveSummary {
     for (final k in order) {
       if (counts[k]! > counts[top]!) top = k;
     }
-    final topOp = keys.isEmpty ? null : operations[keys.indexOf(top)];
-    final topSet = topOp == null ? '' : ([...topOp.fields]..sort()).join('\u0000');
+    final topIndex = keys.indexOf(top);
+    final topOp = topIndex < 0 ? null : operations[topIndex];
+    final topSet = topIndex < 0 ? '' : sets[topIndex];
     count = operations.length;
     addressCount = addresses.length;
-    fieldSetCount = fieldSets.length;
+    fieldSetCount = sets.toSet().length;
     deviations = [
       for (final (i, o) in operations.indexed)
         if (keys[i] == top)
           null
-        else if (o.address != topOp!.address && ([...o.fields]..sort()).join('\u0000') != topSet)
+        else if (o.address != topOp!.address && sets[i] != topSet)
           'Adresse und Felder'
         else if (o.address != topOp.address)
           'Adresse'

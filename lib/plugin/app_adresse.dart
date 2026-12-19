@@ -95,6 +95,7 @@ import 'ablage.dart';
 import 'adressmuster.dart' show adminSettingsGesperrt, istAdminPfad;
 import 'beschreibung.dart' show Zusatzadresse, ZugriffsArt;
 import 'dialoge.dart';
+import 'feldform.dart' show fieldNameShape;
 import 'downloads.dart';
 import 'klartext.dart';
 import 'lauf.dart';
@@ -1779,8 +1780,10 @@ class AppAdresse {
   /// check before the dialog.
   ///
   /// Stricter than the single approval, by decision: at most
-  /// [collectiveOperationsMax] operations and [collectiveFieldNamesMax]
-  /// distinct field names, `zeile` one visible line of at most
+  /// [collectiveOperationsMax] operations, [collectiveFieldShapesMax] distinct
+  /// shapes of field names over all of them (running numbers in a name do not
+  /// count, [fieldNameShape]) and [collectiveFieldsPerOperationMax] fields in
+  /// one operation, `zeile` one visible line of at most
   /// [collectiveLineMax] characters, all rejected and never cut off, and no
   /// code exception: an operation with code in its form values fails the whole
   /// request (whoever needs `code_ausnahme` uses the single approval). Title
@@ -1850,6 +1853,15 @@ class AppAdresse {
       final r = _zusatzPruefen(a, plugin, aufruf, o.cast<String, Object?>());
       if (r case final _Antwort error) return rejected(error.status, nr, error.json['fehler'] as String);
       final g = r as _Geprueft;
+      final fieldCount = {...g.felder.map((f) => f.key)}.length;
+      if (fieldCount > collectiveFieldsPerOperationMax) {
+        return rejected(
+          HttpStatus.badRequest,
+          nr,
+          'Zu viele Felder: höchstens $collectiveFieldsPerOperationMax in einem Vorgang einer Sammelfreigabe, '
+          'es sind $fieldCount. moocp kürzt nichts.',
+        );
+      }
       final code = _codeFindings(g.felder);
       if (code.isNotEmpty) {
         return rejected(
@@ -1868,13 +1880,15 @@ class AppAdresse {
         line: einzeilig(line, collectiveLineMax),
       ));
     }
-    final fieldNames = {for (final g in checked) ...g.felder.map((f) => f.key)};
-    if (fieldNames.length > collectiveFieldNamesMax) {
+    final fieldShapes = {for (final g in checked) ...g.felder.map((f) => fieldNameShape(f.key))};
+    if (fieldShapes.length > collectiveFieldShapesMax) {
       a._protokollzeile(plugin, protokoll, 'Sammelfreigabe abgewiesen (zu viele Feldnamen)');
       return _fehler(
         HttpStatus.badRequest,
-        'Zu viele verschiedene Feldnamen: höchstens $collectiveFieldNamesMax über alle Vorgänge, es sind '
-        '${fieldNames.length}. moocp kürzt nichts; das Plugin teilt die Vorgänge auf mehrere Sammelfreigaben auf.',
+        'Zu viele verschiedene Feldnamen: höchstens $collectiveFieldShapesMax über alle Vorgänge, es sind '
+        '${fieldShapes.length}. Eine laufende Nummer in einem Feldnamen zählt dabei nicht mit (q5605:1 und '
+        'q5606:2 sind derselbe Feldname). moocp kürzt nichts; das Plugin teilt die Vorgänge auf mehrere '
+        'Sammelfreigaben auf.',
       );
     }
     final istAdmin = checked.any((g) => istAdminPfad(g.uri.path) || g.zusatzadresse.istAdmin);

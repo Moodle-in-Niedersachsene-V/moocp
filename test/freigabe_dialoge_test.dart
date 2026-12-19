@@ -954,6 +954,36 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    for (final scale in [1.0, 1.25, 2.0]) {
+      testWidgets(
+        'collective approval: rows with 100 long field names each show the real names and do not overflow, at ${(scale * 100).round()} %',
+        (tester) async {
+          List<String> names(int i) => [for (var j = 0; j < 100; j++) 'q${5600 + i}:$j' '_feld_mit_langem_namen'];
+          await collective(
+            tester,
+            operations: [
+              for (var i = 1; i <= 20; i++) (address: address, fields: names(i), line: 'Eintrag $i speichern'),
+            ],
+            punkte: [
+              'Diese Freigabe gilt für 20 Schreibvorgänge; jeder steht mit Adresse und Feldern fest.',
+              'Formularfelder (nur die Namen): q#:#_feld_mit_langem_namen',
+              'In den Feldnamen oben # steht für eine Zahl.',
+              facts.last,
+            ],
+            scale: scale,
+            check: () async {
+              expect(find.text('moocp: 20 Vorgänge an 1 Adresse, mit 1 Feldsatz; keiner weicht vom häufigsten ab'), findsOneWidget);
+              expect(find.text('moocp: Felder: ${names(1).join(', ')}'), findsOneWidget);
+              expect(find.text('•  In den Feldnamen oben # steht für eine Zahl.'), findsOneWidget);
+              expect(find.textContaining('weicht ab'), findsNothing);
+              expect(tester.takeException(), isNull);
+            },
+          );
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+
     testWidgets('collective approval with exactly one operation: singular wording, button active without scrolling', (tester) async {
       await collective(
         tester,

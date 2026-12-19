@@ -88,6 +88,7 @@ import 'package:crypto/crypto.dart';
 import '../moodle/moodle_zugang.dart';
 import 'adressmuster.dart';
 import 'beschreibung.dart';
+import 'feldform.dart';
 import 'klartext.dart';
 import 'lauf.dart';
 import 'moodle_lesen.dart';
@@ -207,35 +208,52 @@ List<String> zusatzFreigabePunkte(Uri uri, Felder felder, Zusatzadresse zusatzad
   _valuesNote,
 ];
 
-/// Upper limit of distinct form field names over all operations of a
-/// collective approval. The dialog names every one of them and cuts none off,
-/// so a request with more is rejected before the dialog (E45).
-const collectiveFieldNamesMax = 100;
+/// Upper limit of distinct shapes of form field names ([fieldNameShape]) over
+/// all operations of a collective approval. The dialog names every one of
+/// them and cuts none off, so a request with more is rejected before the
+/// dialog (E45).
+const collectiveFieldShapesMax = 100;
+
+/// Upper limit of distinct form field names in one operation of a collective
+/// approval: its row names them all, uncut, and stays readable (E45).
+const collectiveFieldsPerOperationMax = 100;
 
 /// What the dialog of a collective approval shows besides the title, the
 /// summary and the operations list, summarised over all [operations]: each
-/// distinct address up to the script name with the parameter names once, all
-/// distinct form field names once, uncut, and the reason of each Zusatzadresse
-/// involved once, never values.
+/// distinct address up to the script name with the parameter names once, the
+/// shapes of the form field names once each, uncut ([fieldNameShape]: a
+/// running number in a name is `#`, so a hundred numbered fields are one line,
+/// and a real `#` or `\` is written escaped, so a shape cannot be mistaken
+/// for another), and the reason of each Zusatzadresse involved once, never
+/// values. The rows show the real names; only this summary shows shapes.
 List<String> collectiveApprovalFacts(List<({Uri uri, Felder felder, Zusatzadresse zusatzadresse})> operations) {
   final addresses = <String>{};
   final fieldNames = <String>{};
+  final fieldShapes = <String>{};
   // Per Zusatzadresse (the same instance from the description file) the script
   // path of the first operation that matches it, so the teacher can tell
   // which address a reason belongs to.
   final reasons = <Zusatzadresse, String>{};
   for (final o in operations) {
     addresses.add(skriptAdresse(o.uri));
-    fieldNames.addAll(o.felder.map((f) => f.key));
+    for (final f in o.felder) {
+      fieldNames.add(f.key);
+      fieldShapes.add(fieldNameShape(f.key));
+    }
     reasons.putIfAbsent(o.zusatzadresse, () => skriptPfad(o.uri));
   }
   final count = operations.length;
+  final shapeNote = [
+    if (fieldNamesHaveNumbers(fieldNames)) '# steht für eine Zahl',
+    if (fieldNamesNeedEscapes(fieldNames)) 'ein wirkliches # oder \\ steht als \\# oder \\\\',
+  ];
   return [
     if (operations.any((o) => istAdminPfad(o.uri.path) || o.zusatzadresse.istAdmin)) _adminWarning,
     'Diese Freigabe gilt für ${count == 1 ? '1 Schreibvorgang' : '$count Schreibvorgänge'}; '
         '${count == 1 ? 'er steht' : 'jeder steht'} mit Adresse und Feldern fest.',
     for (final a in addresses) 'Schreibt in Moodle über eine Zusatzadresse des Plugins: POST $a',
-    fieldNames.isEmpty ? 'Formularfelder: keine' : 'Formularfelder (nur die Namen): ${fieldNames.join(', ')}',
+    fieldShapes.isEmpty ? 'Formularfelder: keine' : 'Formularfelder (nur die Namen): ${fieldShapes.join(', ')}',
+    if (shapeNote.isNotEmpty) 'In den Feldnamen oben ${shapeNote.join('; ')}.',
     for (final MapEntry(key: z, value: path) in reasons.entries)
       'Grund der Zusatzadresse zu $path aus der Beschreibungsdatei, dem Sie bei der Zustimmung zum Plugin '
           'zugestimmt haben: ${einzeilig(z.grund, 300)}',

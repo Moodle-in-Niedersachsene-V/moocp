@@ -21,6 +21,7 @@ import 'package:moocp/moodle/sperrliste.dart';
 import 'package:moocp/plugin/adressmuster.dart';
 import 'package:moocp/plugin/app_adresse.dart';
 import 'package:moocp/plugin/beschreibung.dart';
+import 'package:moocp/plugin/feldform.dart';
 import 'package:moocp/plugin/moodle_schreiben.dart';
 import 'package:moocp/profil.dart';
 import 'package:moocp/protokoll.dart';
@@ -778,30 +779,94 @@ void main() {
       expect(g.punkte.first, 'Diese Freigabe gilt für 1 Schreibvorgang; er steht mit Adresse und Feldern fest.');
     });
 
-    test('field names of all operations are named once and never cut off; more than the limit is rejected', () async {
+    test('shapes of field names are named once and never cut off; more than the limit is rejected', () async {
       final a = aufruf();
-      final names = [for (var i = 0; i < collectiveFieldNamesMax; i++) 'feld_mit_langem_namen_${i.toString().padLeft(3, '0')}'];
-      final f = await collect(a.token, [
+      final names = [for (var i = 0; i < collectiveFieldShapesMax; i++) 'feld_mit_langem_namen_${String.fromCharCode(97 + i % 26)}${'x' * (i ~/ 26)}'];
+      List<Object?> operations(List<String> names) => [
         for (var i = 0; i < names.length; i += 10)
           operation(i, felder: {for (final n in names.skip(i).take(10)) n: 'x'}),
+      ];
+      final f = await collect(a.token, [
+        ...operations(names),
         // The same names again do not count twice.
         operation(999, felder: {names.first: 'y', names.last: 'y'}),
       ]);
-      expect(f.status, 200);
+      expect(f.status, 200, reason: '${f.json}');
       final line = a.kontext.gefragt.single.punkte.firstWhere((p) => p.startsWith('Formularfelder'));
       expect(line.length, greaterThan(600));
       expect(line, isNot(contains('…')));
       expect(line, 'Formularfelder (nur die Namen): ${names.join(', ')}');
 
       a.kontext.gefragt.clear();
+      final zuviel = await collect(a.token, [...operations(names), operation(998, felder: {'noch_eins': 'x'})]);
+      expect(zuviel.status, 400);
+      expect(zuviel.json['fehler'], contains('höchstens $collectiveFieldShapesMax'));
+      expect(a.kontext.gefragt, isEmpty);
+    });
+
+    test('field names that differ only in digit runs are one shape: 200 operations pass and the facts name the shape once', () async {
+      final a = aufruf();
+      final f = await collect(a.token, [
+        for (var i = 1; i <= 200; i++)
+          operation(i, felder: {'q${5600 + i}:1_-comment': 'x', 'q${5600 + i}:1_-mark': 'y'}, zeile: 'Eintrag $i'),
+      ]);
+      expect(f.status, 200, reason: '${f.json}');
+      expect(ids(f), hasLength(200));
+      final punkte = a.kontext.gefragt.single.punkte;
+      expect(punkte, contains('Formularfelder (nur die Namen): q#:#_-comment, q#:#_-mark'));
+      expect(punkte, contains('In den Feldnamen oben # steht für eine Zahl.'));
+      // The rows show the real names, never the shape.
+      final rows = a.kontext.operationsGefragt.single;
+      expect(rows.first.fields, ['q5601:1_-comment', 'q5601:1_-mark']);
+      expect(rows.last.fields, ['q5800:1_-comment', 'q5800:1_-mark']);
+      expect(CollectiveSummary(rows).line, '200 Vorgänge an 1 Adresse, mit 1 Feldsatz; keiner weicht vom häufigsten ab');
+    });
+
+    test('a real # or backslash in a name is written escaped, so no shape is taken for another', () async {
+      final a = aufruf();
+      await collect(a.token, [
+        operation(1, felder: {'a#1': 'x', r'b\2': 'x'}),
+      ]);
+      final punkte = a.kontext.gefragt.single.punkte;
+      // "a#1" has a real # and a number; "a1" only a number.
+      expect(punkte, contains(r'Formularfelder (nur die Namen): a\##, b\\#'));
+      expect(punkte, contains(r'In den Feldnamen oben # steht für eine Zahl; ein wirkliches # oder \ steht als \# oder \\.'));
+      expect(fieldNameShape('a#1'), isNot(fieldNameShape('a11')));
+      expect(fieldNameShape('a#'), isNot(fieldNameShape('a1')));
+      expect(fieldNameShape('a1'), 'a#');
+      expect(fieldNameShape('a#'), r'a\#');
+    });
+
+    test('at most 100 fields in one operation; more is rejected with its place before any dialog', () async {
+      final a = aufruf();
+      Map<String, String> fields(int n) => {for (var i = 0; i < n; i++) 'feld_$i': 'x'};
+      final ok = await collect(a.token, [operation(1, felder: fields(collectiveFieldsPerOperationMax))]);
+      expect(ok.status, 200, reason: '${ok.json}');
+      expect(a.kontext.operationsGefragt.last.single.fields, hasLength(100));
+
+      a.kontext.gefragt.clear();
       final zuviel = await collect(a.token, [
-        for (var i = 0; i < names.length; i += 10)
-          operation(i, felder: {for (final n in names.skip(i).take(10)) n: 'x'}),
-        operation(998, felder: {'noch_eins': 'x'}),
+        operation(1),
+        operation(2),
+        operation(3, felder: fields(collectiveFieldsPerOperationMax + 1)),
       ]);
       expect(zuviel.status, 400);
-      expect(zuviel.json['fehler'], contains('höchstens $collectiveFieldNamesMax'));
+      expect(zuviel.json['fehler'], startsWith('Vorgang 3: '));
+      expect(zuviel.json['fehler'], contains('höchstens $collectiveFieldsPerOperationMax'));
       expect(a.kontext.gefragt, isEmpty);
+    });
+
+    test('an operation with an extra field or a differently shaped name differs, though all numbers differ', () async {
+      final a = aufruf();
+      await collect(a.token, [
+        for (var i = 1; i <= 5; i++) operation(i, felder: {'q$i:1_-comment': 'x'}),
+        operation(6, felder: {'q6:1_-comment': 'x', 'delete': '1'}),
+        operation(7, felder: {'r7:1_-comment': 'x'}),
+        operation(8, felder: {'q8:1_-comment': 'x', 'q8:2_-comment': 'x'}),
+      ]);
+      final summary = CollectiveSummary(a.kontext.operationsGefragt.single);
+      expect(summary.deviations, [null, null, null, null, null, 'Felder', 'Felder', 'Felder']);
+      expect(summary.line, '8 Vorgänge an 1 Adresse, mit 4 verschiedenen Feldsätzen; 3 weichen vom häufigsten ab');
     });
 
     test('each id writes only its operation, once, in any order', () async {

@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/einstellungen.dart';
 import 'package:moocp/einstellungen_ort.dart';
+import 'package:moocp/plattform/kindprozess.dart';
 import 'package:path/path.dart' as p;
 
 void main() {
@@ -54,5 +55,15 @@ void main() {
       ),
     );
     expect(() => pluginsOrdner, throwsStateError);
+  });
+
+  test('Kindprozesse erben die umgeleiteten Orte, nicht den Schlüssel', () {
+    final u = kindUmgebung(dazu: const {'ANDERES': 'x'});
+    final ersatz = umgebungFuerOrte!;
+    for (final name in ['HOME', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'APPDATA']) {
+      expect(u[name], ersatz[name], reason: name);
+    }
+    expect(u['ANDERES'], 'x');
+    expect(u.containsKey(schluesselVariable), isFalse);
   });
 }

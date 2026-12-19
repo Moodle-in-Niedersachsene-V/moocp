@@ -3,15 +3,22 @@
 // einstellungen.dart selbst hängt über freigabe.dart an Flutter.
 import 'dart:io';
 
+import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 
 const standardPort = 47811;
+
+Map<String, String>? _umgebungFuerOrte;
 
 /// Die Umgebung, aus der die Orte unten abgeleitet werden. Nur die gemeinsame
 /// Testkonfiguration setzt sie (test/flutter_test_config.dart), damit kein Test
 /// in den echten Einstellungsordner der Person am Rechner schreibt. Sie gilt
 /// auch für die Umgebung, die Kindprozesse erben (plattform/kindprozess.dart).
-Map<String, String>? umgebungFuerOrte;
+Map<String, String>? get umgebungFuerOrte => _umgebungFuerOrte;
+
+/// Nur Testcode setzt sie; die App nie.
+@visibleForTesting
+set umgebungFuerOrte(Map<String, String>? umgebung) => _umgebungFuerOrte = umgebung;
 
 Map<String, String> get _umgebung {
   final ersatz = umgebungFuerOrte;

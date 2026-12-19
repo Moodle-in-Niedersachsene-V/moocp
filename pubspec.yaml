@@ -47,6 +47,9 @@ dependencies:
   mcp_dart: ^2.4.5
   http: ^1.7.0
   html: ^0.15.8
+  # Für @visibleForTesting in Dateien, die kein Flutter laden dürfen
+  # (einstellungen_ort.dart); ohnehin vom Flutter-SDK festgelegt.
+  meta: ^1.15.0
   path: ^1.9.1
   window_manager: ^0.7.2
   shared_preferences: ^2.5.6

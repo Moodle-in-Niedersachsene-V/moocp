@@ -51,11 +51,15 @@ class _PipesMitPraefix extends KanalOrt {
 Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   testbetriebFuerTestsSetzen(true);
   // Kein Test schreibt in den echten Einstellungsordner (Einstellungen,
-  // Notizen, Sicherungen, Protokoll, Plugin-Ordner): Alle Orte, die die App
-  // aus dem System ableitet, liegen für diese Datei in einem eigenen
-  // Temp-Ordner, für Windows, Linux und macOS zugleich. Wer sie in einem Test
-  // zurücksetzt, ohne einen eigenen Ordner zu geben, bekommt einen Fehler
-  // (einstellungen_ort.dart).
+  // Notizen, Sicherungen, Protokoll, Plugin-Ordner): HOME, XDG_CONFIG_HOME,
+  // XDG_DATA_HOME, XDG_CACHE_HOME und APPDATA liegen für diese Datei in einem
+  // eigenen Temp-Ordner; der laute Fehler bei einem Zugriff auf den echten Ort
+  // greift in den Gettern von einstellungen_ort.dart. Nicht umgeleitet sind
+  // der Laufzeitordner (XDG_RUNTIME_DIR), Aufrufe, die Platform.environment
+  // selbst übergeben, und unter Windows LOCALAPPDATA und USERPROFILE: Ein Test,
+  // der dorthin schreibt, sorgt selbst für einen eigenen Ordner. Wer die
+  // Umleitung in einem Test zurücksetzt, ohne einen eigenen Ordner zu geben,
+  // bekommt einen Fehler.
   final ortWurzel = Directory.systemTemp.createTempSync('moocp_orte_');
   umgebungFuerOrte = {
     'HOME': ortWurzel.path,
@@ -84,11 +88,17 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   await testMain();
   // Nach den Tests der Datei: Der Lauf beginnt erst, wenn dies hier zurückkehrt.
   tearDownAll(() {
+    // Je Ordner ein eigenes try: Scheitert der erste, bleibt der zweite nicht
+    // mit Testeinstellungen liegen.
     try {
       kanalWurzel?.deleteSync(recursive: true);
-      ortWurzel.deleteSync(recursive: true);
     } on FileSystemException {
       // Ein Test hat den Ordner schon entfernt oder hält ihn noch offen.
+    }
+    try {
+      ortWurzel.deleteSync(recursive: true);
+    } on FileSystemException {
+      // Wie oben.
     }
   });
 }

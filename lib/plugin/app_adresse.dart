@@ -80,8 +80,8 @@ import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 
-import '../freigabe.dart' show Bestaetigungen, Freigaben, testfreigabeHinweis;
-import '../codewarnung.dart' show Codewarnung;
+import '../freigabe.dart' show ApprovalOperation, Bestaetigungen, Freigaben, testfreigabeHinweis;
+import '../codewarnung.dart' show CodeBefund, Codewarnung;
 import '../mcp/werkzeugquelle.dart';
 import '../moodle/codeausnahme.dart';
 import '../moodle/elemente.dart' show codeImTextBefunde, codeMeldung;
@@ -129,6 +129,7 @@ const pfadFreigabe = '/v1/freigabe';
 const pfadMoodleLesen = '/v1/moodle/lesen';
 const pfadMoodleDatei = '/v1/moodle/datei';
 const pfadZusatzFreigabe = '/v1/moodle/zusatz/freigabe';
+const pathCollectiveApproval = '/v1/moodle/zusatz/sammelfreigabe';
 const pfadZusatzSchreiben = '/v1/moodle/zusatz/schreiben';
 const pfadLaufBeginnen = '/v1/moodle/lauf/beginnen';
 const pfadLaufBeenden = '/v1/moodle/lauf/beenden';
@@ -147,6 +148,17 @@ const pfadZustand = '/v1/zustand';
 /// Höchstens so viele Namen nimmt /v1/namen in einer Anfrage: genug für alle
 /// Teilnehmenden einer großen Schule auf einmal.
 const namenJeAnfrageHoechstens = 5000;
+
+/// A collective approval (/v1/moodle/zusatz/sammelfreigabe) takes at most this
+/// many operations per request: the teacher reads every line, and a list
+/// beyond a few hundred lines is read by nobody. More is rejected, never cut
+/// off.
+const collectiveOperationsMax = 200;
+
+/// Longest line of one operation in a collective approval, in characters.
+/// Rejected above, never shortened: a cut line could say something else than
+/// the operation does.
+const collectiveLineMax = 200;
 
 /// Höchstlänge eines Namens in Zeichen: Ein Name ist kein Text.
 const nameHoechstens = 200;
@@ -425,6 +437,9 @@ _Antwort _fehler(int status, String text) => (status: status, json: {'fehler': t
 
 /// Eine geprüfte Anfrage zum Schreiben über eine Zusatzadresse.
 typedef _Geprueft = ({Uri uri, Felder felder, Zusatzadresse zusatzadresse});
+
+/// The checked head of an approval request: title, summary, level.
+typedef _ApprovalHead = ({String titel, String zusammenfassung, Bestaetigungen ab});
 
 /// Die Adresse der App für Plugins: der Server, die angemeldeten Plugins mit
 /// ihren Schlüsseln und die laufenden Aufrufe mit ihren Token.
@@ -971,6 +986,7 @@ class AppAdresse {
     pfadMoodleLesen: const _Funktion(mitAufruf: true, ausfuehren: _moodleLesen),
     pfadMoodleDatei: const _Funktion(mitAufruf: true, ausfuehren: _moodleDatei),
     pfadZusatzFreigabe: const _Funktion(mitAufruf: true, ausfuehren: _zusatzFreigabeAnfragen),
+    pathCollectiveApproval: const _Funktion(mitAufruf: true, ausfuehren: _collectiveApprovalRequest),
     pfadZusatzSchreiben: const _Funktion(mitAufruf: true, ausfuehren: _zusatzSchreiben),
     pfadLaufBeginnen: const _Funktion(mitAufruf: true, ausfuehren: _laufBeginnen),
     pfadLaufBeenden: const _Funktion(mitAufruf: true, ausfuehren: _laufBeenden),
@@ -1567,27 +1583,18 @@ class AppAdresse {
   ) async {
     final geprueft = _zusatzPruefen(a, plugin, aufruf!, daten);
     if (geprueft case final _Antwort fehler) return fehler;
-    final (:uri, :felder, :zusatzadresse) = geprueft as _Geprueft;
-    final t = daten['titel'];
-    final z = daten['zusammenfassung'];
-    final titel = t is String ? einzeilig(t, dialogTitelHoechstens) : '';
-    final zusammenfassung = z is String ? mehrzeilig(z, dialogTextHoechstens) : '';
-    if (titel.isEmpty) return _fehler(HttpStatus.badRequest, 'titel fehlt: eine Zeile Text als Überschrift.');
-    if (zusammenfassung.isEmpty) {
-      return _fehler(HttpStatus.badRequest, 'zusammenfassung fehlt: was geschrieben werden soll, als Text.');
-    }
-    final abAnfrage = _abAus(daten);
-    if (abAnfrage == null || abAnfrage == Bestaetigungen.alle) return _fehler(HttpStatus.badRequest, _abZusatzFehler);
+    final operation = geprueft as _Geprueft;
+    final (:uri, :felder, :zusatzadresse) = operation;
+    final head = _approvalHead(daten);
+    if (head case final _Antwort headError) return headError;
+    final (:titel, :zusammenfassung, ab: abAnfrage) = head as _ApprovalHead;
     final istAdmin = istAdminPfad(uri.path) || zusatzadresse.istAdmin;
     // Adminbereich: immer fragen, auf jeder Stufe und auch im Testbetrieb nie
     // automatisch freigeben (E42).
     final ab = istAdmin ? Bestaetigungen.keine : abAnfrage;
     // Code in den Formularwerten (E43): Das Plugin sendet sie ungeprüft an
     // Moodle, also prüft moocp sie hier auf dieselben Regeln wie jeden Text.
-    final code = codeImTextBefunde(
-      {for (final (i, f) in felder.indexed) '$i': f.value},
-      ort: (k) => 'Feld ${felder[int.parse(k)].key}',
-    );
+    final code = _codeFindings(felder);
     // Ist code_ausnahme gesetzt, wird die Begründung vorab geprüft, wie bei den
     // Werkzeugen, auch wenn sie ohne Befund nichts bewirkt.
     String? begruendung;
@@ -1643,12 +1650,7 @@ class AppAdresse {
       // Testbetrieb freigeben. Die Felder zählen mit, weil Moodle sie vor den
       // Parametern der Adresse liest. Im Adminbereich gibt der Testbetrieb
       // nie automatisch frei.
-      final lauf = istAdmin
-          ? null
-          : switch (aufruf.laufend) {
-              final l? when laufBindungVerletzt(l, uri, felder: felder) == null => l,
-              _ => null,
-            };
+      final lauf = _testRunFor(aufruf, istAdmin, [operation]);
       Future<PluginFreigabeAusgang> fragen() => aufruf.kontext.pluginFreigabe(
         titel: titel,
         zusammenfassung: zusammenfassung,
@@ -1662,20 +1664,13 @@ class AppAdresse {
         laufKurs: lauf?.kurs,
       );
       final ausgang = await (aufruf.uhr?.waehrendPause(fragen) ?? fragen());
-      // Mit „ab: keine“ lässt keine Stufe die Frage aus. Käme doch
-      // `ohneFrage`, gälte das nicht als Freigabe. Die automatische Freigabe
-      // des Testbetriebs gilt nur, solange der Lauf läuft, in dem sie kam,
-      // und nie für Adressen im Adminbereich.
-      final automatisch = !istAdmin && ausgang == PluginFreigabeAusgang.automatisch && lauf != null && !lauf.vorbei;
-      final ohneFrage = ausgang == PluginFreigabeAusgang.ohneFrage && ab != Bestaetigungen.keine;
-      final erteilt = (ausgang == PluginFreigabeAusgang.freigegeben || ohneFrage || automatisch) && !aufruf.vorbei;
-      final (wort, ausgangText) = switch (ausgang) {
-        _ when erteilt && automatisch => ('im Testbetrieb automatisch erteilt', 'freigegeben'),
-        _ when erteilt && ohneFrage => ('ohne Frage erteilt', 'freigegeben'),
-        _ when erteilt => ('erteilt', 'freigegeben'),
-        PluginFreigabeAusgang.abgelehnt => ('abgelehnt', 'abgelehnt'),
-        _ => ('abgebrochen', 'abgebrochen'),
-      };
+      final (:erteilt, :automatisch, :ohneFrage, :wort, :ausgangText) = _approvalOutcome(
+        ausgang,
+        ab: ab,
+        istAdmin: istAdmin,
+        lauf: lauf,
+        aufruf: aufruf,
+      );
       a._protokollzeile(
         plugin,
         aufruf.kontext.protokoll,
@@ -1697,6 +1692,243 @@ class AppAdresse {
           'kennung': kennung,
           if (ohneFrage) 'ohneFrage': true,
           if (codeausnahme) 'code_ausnahme': true,
+          if (automatisch) ...{'testbetrieb': true, 'hinweis': testfreigabeHinweis},
+        },
+      );
+    });
+  }
+
+  /// The head of an approval request for writing through a Zusatzadresse, the
+  /// same for the single and the collective approval: title and summary as
+  /// plain text, and `ab` (never "alle": a plugin may only make moocp ask
+  /// more). Returns the three values or the error answer.
+  static Object _approvalHead(Map<String, Object?> daten) {
+    final t = daten['titel'];
+    final z = daten['zusammenfassung'];
+    final titel = t is String ? einzeilig(t, dialogTitelHoechstens) : '';
+    final zusammenfassung = z is String ? mehrzeilig(z, dialogTextHoechstens) : '';
+    if (titel.isEmpty) return _fehler(HttpStatus.badRequest, 'titel fehlt: eine Zeile Text als Überschrift.');
+    if (zusammenfassung.isEmpty) {
+      return _fehler(HttpStatus.badRequest, 'zusammenfassung fehlt: was geschrieben werden soll, als Text.');
+    }
+    final ab = _abAus(daten);
+    if (ab == null || ab == Bestaetigungen.alle) return _fehler(HttpStatus.badRequest, _abZusatzFehler);
+    return (titel: titel, zusammenfassung: zusammenfassung, ab: ab);
+  }
+
+  /// Code in the form values (E43): the plugin sends them to Moodle unchecked,
+  /// so moocp checks them with the same rules as any text, for the single and
+  /// the collective approval alike.
+  static List<CodeBefund> _codeFindings(Felder felder) => codeImTextBefunde(
+    {for (final (i, f) in felder.indexed) '$i': f.value},
+    ort: (k) => 'Feld ${felder[int.parse(k)].key}',
+  );
+
+  /// The run the test mode may approve for: only outside the admin area and
+  /// only if the run's course and activity fit the address and the form fields
+  /// of every one of [vorgaenge], so a collective approval is approved
+  /// automatically only if the test mode would approve each operation alone.
+  static Lauf? _testRunFor(_Aufruf aufruf, bool istAdmin, Iterable<_Geprueft> vorgaenge) {
+    final lauf = aufruf.laufend;
+    if (istAdmin || lauf == null) return null;
+    return vorgaenge.every((v) => laufBindungVerletzt(lauf, v.uri, felder: v.felder) == null) ? lauf : null;
+  }
+
+  /// What an outcome of the approval means, for the single and the collective
+  /// approval alike. With "ab: keine" no level skips the question, so an
+  /// `ohneFrage` that arrives anyway is no approval. The automatic approval of
+  /// the test mode holds only while the run in which it came is running, and
+  /// never for the admin area.
+  static ({bool erteilt, bool automatisch, bool ohneFrage, String wort, String ausgangText}) _approvalOutcome(
+    PluginFreigabeAusgang ausgang, {
+    required Bestaetigungen ab,
+    required bool istAdmin,
+    required Lauf? lauf,
+    required _Aufruf aufruf,
+  }) {
+    final automatisch = !istAdmin && ausgang == PluginFreigabeAusgang.automatisch && lauf != null && !lauf.vorbei;
+    final ohneFrage = ausgang == PluginFreigabeAusgang.ohneFrage && ab != Bestaetigungen.keine;
+    final erteilt = (ausgang == PluginFreigabeAusgang.freigegeben || ohneFrage || automatisch) && !aufruf.vorbei;
+    final (wort, ausgangText) = switch (ausgang) {
+      _ when erteilt && automatisch => ('im Testbetrieb automatisch erteilt', 'freigegeben'),
+      _ when erteilt && ohneFrage => ('ohne Frage erteilt', 'freigegeben'),
+      _ when erteilt => ('erteilt', 'freigegeben'),
+      PluginFreigabeAusgang.abgelehnt => ('abgelehnt', 'abgelehnt'),
+      _ => ('abgebrochen', 'abgebrochen'),
+    };
+    return (erteilt: erteilt, automatisch: automatisch, ohneFrage: ohneFrage, wort: wort, ausgangText: ausgangText);
+  }
+
+  /// `POST /v1/moodle/zusatz/sammelfreigabe` with `{"titel": …,
+  /// "zusammenfassung": …, "ab": …, "vorgaenge": [{"methode": "POST", "pfad":
+  /// "/…?…", "felder": […], "zeile": …}, …]}`: step 1 for several writes
+  /// through Zusatzadressen in a single dialog (E45). On approval the answer
+  /// is `{"ausgang": "freigegeben", "kennungen": […]}`, one id per operation
+  /// in the order of the request (plus `"ohneFrage": true` as in
+  /// [_zusatzFreigabeAnfragen]), otherwise `{"ausgang": "abgelehnt" |
+  /// "abgebrochen"}` without ids.
+  ///
+  /// Each operation goes through the very same checks as a single approval
+  /// ([_zusatzPruefen], [_codeFindings]) before any dialog; the first one that
+  /// fails rejects the whole request and names its 1-based place in the list
+  /// ("Vorgang 3: …"). Nothing is approved in advance: every id is bound
+  /// exactly like a single one (path character by character, sum over the
+  /// fields of its own operation) and is spent by `/zusatz/schreiben`. The
+  /// binding to the course and activity of a run is, as with the single
+  /// approval, a condition of the test mode's automatic approval only, not a
+  /// check before the dialog.
+  ///
+  /// Stricter than the single approval, by decision: at most
+  /// [collectiveOperationsMax] operations and [collectiveFieldNamesMax]
+  /// distinct field names, `zeile` one visible line of at most
+  /// [collectiveLineMax] characters, all rejected and never cut off, and no
+  /// code exception: an operation with code in its form values fails the whole
+  /// request (whoever needs `code_ausnahme` uses the single approval). Title
+  /// and summary are treated as in the single approval.
+  static Future<_Antwort> _collectiveApprovalRequest(
+    AppAdresse a,
+    _Plugin plugin,
+    _Aufruf? aufruf,
+    Map<String, Object?> daten,
+  ) async {
+    final protokoll = aufruf!.kontext.protokoll;
+    final moodle = aufruf.kontext.moodle;
+    if (!moodle.anmeldungBesteht || moodle.basis == null) return _nichtAngemeldet();
+    final head = _approvalHead(daten);
+    if (head case final _Antwort headError) return headError;
+    final (:titel, :zusammenfassung, ab: requestedAb) = head as _ApprovalHead;
+    final raw = daten['vorgaenge'];
+    if (raw is! List || raw.isEmpty) {
+      return _fehler(HttpStatus.badRequest, 'vorgaenge fehlt: eine Liste mit mindestens einem Schreibvorgang.');
+    }
+    if (raw.length > collectiveOperationsMax) {
+      return _fehler(
+        HttpStatus.badRequest,
+        'Zu viele Vorgänge: höchstens $collectiveOperationsMax in einer Sammelfreigabe, es sind ${raw.length}. '
+        'moocp kürzt nichts; das Plugin teilt sie auf mehrere Sammelfreigaben auf.',
+      );
+    }
+    _Antwort rejected(int status, int nr, String text) {
+      a._protokollzeile(plugin, protokoll, 'Sammelfreigabe abgewiesen (Vorgang $nr)');
+      return _fehler(status, 'Vorgang $nr: $text');
+    }
+
+    final checked = <_Geprueft>[];
+    final operations = <ApprovalOperation>[];
+    for (final (i, o) in raw.indexed) {
+      final nr = i + 1;
+      if (o is! Map) {
+        return rejected(HttpStatus.badRequest, nr, 'Ein Vorgang ist ein Objekt mit methode, pfad, felder und zeile.');
+      }
+      final line = o['zeile'];
+      if (line is! String || lacksVisibleCharacter(line)) {
+        return rejected(HttpStatus.badRequest, nr, 'zeile fehlt: eine Zeile Text, die sagt, was dieser Vorgang tut.');
+      }
+      final length = line.runes.length;
+      if (length > collectiveLineMax) {
+        return rejected(
+          HttpStatus.badRequest,
+          nr,
+          'zeile ist zu lang: höchstens $collectiveLineMax Zeichen, es sind $length. moocp kürzt nichts.',
+        );
+      }
+      if (hasForbiddenCharacters(line)) {
+        return rejected(
+          HttpStatus.badRequest,
+          nr,
+          'zeile ist eine einzelne Zeile ohne Zeilenwechsel, Steuer-, Format- und Trennzeichen, ohne leer '
+          'aussehende Zeichen und mit höchstens zwei Akzentzeichen hintereinander.',
+        );
+      }
+      if (mimicsMoocpLabel(line)) {
+        return rejected(
+          HttpStatus.badRequest,
+          nr,
+          'zeile darf nicht „moocp:“ enthalten: Mit diesem Wort kennzeichnet moocp, was es selbst ermittelt hat.',
+        );
+      }
+      final r = _zusatzPruefen(a, plugin, aufruf, o.cast<String, Object?>());
+      if (r case final _Antwort error) return rejected(error.status, nr, error.json['fehler'] as String);
+      final g = r as _Geprueft;
+      final code = _codeFindings(g.felder);
+      if (code.isNotEmpty) {
+        return rejected(
+          HttpStatus.forbidden,
+          nr,
+          'Abgelehnt, nichts gesendet: Code ohne Abschottung in den Formularfeldern.\n'
+          '${codeMeldung(code)}\n'
+          'Eine Sammelfreigabe kennt keine Codeausnahme (code_ausnahme wird nicht gelesen); ein Vorgang mit Code '
+          'geht nur einzeln über $pfadZusatzFreigabe.',
+        );
+      }
+      checked.add(g);
+      operations.add((
+        address: 'POST ${skriptAdresse(g.uri)}',
+        fields: [...{...g.felder.map((f) => f.key)}],
+        line: einzeilig(line, collectiveLineMax),
+      ));
+    }
+    final fieldNames = {for (final g in checked) ...g.felder.map((f) => f.key)};
+    if (fieldNames.length > collectiveFieldNamesMax) {
+      a._protokollzeile(plugin, protokoll, 'Sammelfreigabe abgewiesen (zu viele Feldnamen)');
+      return _fehler(
+        HttpStatus.badRequest,
+        'Zu viele verschiedene Feldnamen: höchstens $collectiveFieldNamesMax über alle Vorgänge, es sind '
+        '${fieldNames.length}. moocp kürzt nichts; das Plugin teilt die Vorgänge auf mehrere Sammelfreigaben auf.',
+      );
+    }
+    final istAdmin = checked.any((g) => istAdminPfad(g.uri.path) || g.zusatzadresse.istAdmin);
+    // Adminbereich: immer fragen, auf jeder Stufe und auch im Testbetrieb nie
+    // automatisch freigeben (E42), schon wenn nur ein Vorgang dort liegt.
+    final ab = istAdmin ? Bestaetigungen.keine : requestedAb;
+    final count = checked.length;
+    final countText = count == 1 ? '1 Vorgang' : '$count Vorgänge';
+    return _einzeln(a, plugin, aufruf, () async {
+      final lauf = _testRunFor(aufruf, istAdmin, checked);
+      Future<PluginFreigabeAusgang> fragen() => aufruf.kontext.pluginFreigabe(
+        titel: titel,
+        zusammenfassung: zusammenfassung,
+        ab: ab,
+        abbruch: aufruf.ende,
+        aufrufer: plugin.aufrufer,
+        punkte: collectiveApprovalFacts(checked),
+        operations: operations,
+        protokolltitel: istAdmin
+            ? 'Schreiben im Adminbereich über Zusatzadressen eines Plugins ($countText)'
+            : 'Schreiben über Zusatzadressen eines Plugins ($countText)',
+        laufKurs: lauf?.kurs,
+      );
+      final ausgang = await (aufruf.uhr?.waehrendPause(fragen) ?? fragen());
+      final (:erteilt, :automatisch, :ohneFrage, :wort, :ausgangText) = _approvalOutcome(
+        ausgang,
+        ab: ab,
+        istAdmin: istAdmin,
+        lauf: lauf,
+        aufruf: aufruf,
+      );
+      a._protokollzeile(
+        plugin,
+        protokoll,
+        'Sammelfreigabe zum Schreiben über Zusatzadressen ($countText) -- $wort',
+      );
+      if (!erteilt) return (status: HttpStatus.ok, json: <String, Object?>{'ausgang': ausgangText});
+      final ids = <String>[];
+      for (final (i, g) in checked.indexed) {
+        final id = aufrufToken();
+        aufruf.kennungen[id] = (
+          pfad: (raw[i] as Map)['pfad'] as String,
+          summe: felderSumme(g.felder),
+          testlauf: automatisch ? lauf : null,
+          ohneFrage: ohneFrage,
+        );
+        ids.add(id);
+      }
+      return (
+        status: HttpStatus.ok,
+        json: <String, Object?>{
+          'ausgang': ausgangText,
+          'kennungen': ids,
+          if (ohneFrage) 'ohneFrage': true,
           if (automatisch) ...{'testbetrieb': true, 'hinweis': testfreigabeHinweis},
         },
       );
@@ -1738,7 +1970,8 @@ class AppAdresse {
       return _fehler(
         HttpStatus.forbidden,
         'Abgelehnt: Ohne gültige Kennung schreibt moocp nicht über eine Zusatzadresse. '
-        'Erst $pfadZusatzFreigabe; die Kennung daraus gilt einmal und nur in ${aufruf.art.dativ}. Nichts gesendet.',
+        'Erst $pfadZusatzFreigabe oder $pathCollectiveApproval; die Kennung daraus gilt einmal und nur in '
+        '${aufruf.art.dativ}. Nichts gesendet.',
       );
     }
     final geprueft = _zusatzPruefen(a, plugin, aufruf, daten);

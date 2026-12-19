@@ -87,6 +87,7 @@ class _AdminTestKontext implements AufrufKontext {
     required Future<void> abbruch,
     required String aufrufer,
     List<String> punkte = const [],
+    List<ApprovalOperation> operations = const [],
     String? protokolltitel,
     int? laufKurs,
   }) async {
@@ -360,6 +361,83 @@ void main() {
         expect(kontext.angefragtPunkte!.first, contains('Adminbereich'));
         a.angemeldet.ende();
       }
+    });
+
+    test('collective approval: one operation in the admin area forces ab: keine, no run, with a warning', () async {
+      for (final gewuenscht in [null, 'mittel']) {
+        final kontext = _AdminTestKontext(zugang, wurzel.path);
+        final a = aufruf(kontext);
+        final r = await anAdresse(
+          app.adresse,
+          pathCollectiveApproval,
+          {
+            'titel': 'Einstellungen speichern',
+            'zusammenfassung': 'Setzt den Namen und speichert eine Notiz.',
+            'ab': ?gewuenscht,
+            'vorgaenge': [
+              {
+                'methode': 'POST',
+                'pfad': '/mod/beispiel/speichern.php?id=7',
+                'felder': <Object?>[],
+                'zeile': 'Notiz speichern',
+              },
+              {
+                'methode': 'POST',
+                'pfad': '/admin/settings.php?section=frontpagesettings',
+                'felder': [
+                  {'name': 's__fullname', 'wert': 'Schule'},
+                ],
+                'zeile': 'Namen der Instanz setzen',
+              },
+            ],
+          },
+          schluessel: 'schluessel-admin',
+          token: a.token,
+        );
+        expect(r.status, 200, reason: 'ab=$gewuenscht');
+        expect(r.json['ausgang'], 'freigegeben', reason: 'ab=$gewuenscht');
+        expect((r.json['kennungen'] as List), hasLength(2), reason: 'ab=$gewuenscht');
+        expect(r.json['ohneFrage'], isNull, reason: 'ab=$gewuenscht');
+        expect(r.json['testbetrieb'], isNull, reason: 'ab=$gewuenscht');
+        expect(kontext.angefragtAb, Bestaetigungen.keine, reason: 'ab=$gewuenscht');
+        expect(kontext.angefragtLaufKurs, isNull, reason: 'ab=$gewuenscht');
+        expect(kontext.angefragtPunkte!.first, contains('Adminbereich'));
+        expect(kontext.angefragtProtokolltitel, contains('Adminbereich'));
+        a.angemeldet.ende();
+      }
+    });
+
+    test('collective approval: a blocked admin section fails the whole request and names the place', () async {
+      final kontext = _AdminTestKontext(zugang, wurzel.path);
+      final a = aufruf(kontext);
+      final r = await anAdresse(
+        app.adresse,
+        pathCollectiveApproval,
+        {
+          'titel': 'T',
+          'zusammenfassung': 'Z',
+          'vorgaenge': [
+            {
+              'methode': 'POST',
+              'pfad': '/mod/beispiel/speichern.php?id=7',
+              'felder': <Object?>[],
+              'zeile': 'Notiz speichern',
+            },
+            {
+              'methode': 'POST',
+              'pfad': '/admin/settings.php?section=authsettingldap',
+              'felder': <Object?>[],
+              'zeile': 'Anmeldung ändern',
+            },
+          ],
+        },
+        schluessel: 'schluessel-admin',
+        token: a.token,
+      );
+      expect(r.status, 403);
+      expect(r.json['fehler'], startsWith('Vorgang 2: '));
+      expect(kontext.angefragtAb, isNull);
+      a.angemeldet.ende();
     });
 
     test('POST /admin/settings.php lehnt fehlende oder gesperrte section in Query oder Feldern ohne Dialog ab', () async {

@@ -89,6 +89,81 @@ class FreigabeLinkGruppe {
   final bool warnung;
 }
 
+/// One write operation of a collective approval: [address] and [fields] (the
+/// distinct form field names of exactly this operation, in the order sent) as
+/// moocp worked them out, [line] as the plugin wrote it.
+typedef ApprovalOperation = ({String address, List<String> fields, String line});
+
+/// What moocp itself works out over the operations of a collective approval,
+/// so the teacher sees at the top how uniform the list is and which rows
+/// differ. An operation "differs" when its combination of address (script with
+/// parameter names) and set of field names is not the most frequent one; on a
+/// tie the combination that appears first counts as the most frequent.
+class CollectiveSummary {
+  CollectiveSummary(List<ApprovalOperation> operations) {
+    final order = <String>[];
+    final counts = <String, int>{};
+    final keys = <String>[];
+    final addresses = <String>{};
+    final fieldSets = <String>{};
+    for (final o in operations) {
+      final set = ([...o.fields]..sort()).join('\u0000');
+      addresses.add(o.address);
+      fieldSets.add(set);
+      final key = '${o.address}\u0001$set';
+      keys.add(key);
+      if (!counts.containsKey(key)) order.add(key);
+      counts[key] = (counts[key] ?? 0) + 1;
+    }
+    var top = order.isEmpty ? '' : order.first;
+    for (final k in order) {
+      if (counts[k]! > counts[top]!) top = k;
+    }
+    final topOp = keys.isEmpty ? null : operations[keys.indexOf(top)];
+    final topSet = topOp == null ? '' : ([...topOp.fields]..sort()).join('\u0000');
+    count = operations.length;
+    addressCount = addresses.length;
+    fieldSetCount = fieldSets.length;
+    deviations = [
+      for (final (i, o) in operations.indexed)
+        if (keys[i] == top)
+          null
+        else if (o.address != topOp!.address && ([...o.fields]..sort()).join('\u0000') != topSet)
+          'Adresse und Felder'
+        else if (o.address != topOp.address)
+          'Adresse'
+        else
+          'Felder',
+    ];
+  }
+
+  late final int count;
+  late final int addressCount;
+  late final int fieldSetCount;
+
+  /// Per operation: null if it has the most frequent combination, otherwise
+  /// what differs ("Adresse", "Felder" or "Adresse und Felder").
+  late final List<String?> deviations;
+
+  int get deviatingCount => deviations.where((d) => d != null).length;
+
+  /// The line at the top of the dialog.
+  String get line {
+    final n = count == 1 ? '1 Vorgang' : '$count Vorgänge';
+    final k = addressCount == 1 ? '1 Adresse' : '$addressCount verschiedenen Adressen';
+    final m = fieldSetCount == 1 ? '1 Feldsatz' : '$fieldSetCount verschiedenen Feldsätzen';
+    final a = deviatingCount;
+    final tail = count == 1
+        ? ''
+        : a == 0
+        ? '; keiner weicht vom häufigsten ab'
+        : a == 1
+        ? '; 1 weicht vom häufigsten ab'
+        : '; $a weichen vom häufigsten ab';
+    return '$n an $k, mit $m$tail';
+  }
+}
+
 class FreigabeAnfrage {
   FreigabeAnfrage({
     required this.titel,
@@ -109,6 +184,7 @@ class FreigabeAnfrage {
     this.bildschirmfoto = false,
     this.zusatzSchreiben = false,
     this.vomPlugin,
+    this.operations = const [],
     this.protokolltitel,
     this.datenschutz,
     this.codewarnung,
@@ -148,6 +224,15 @@ class FreigabeAnfrage {
   /// ihn als solchen gekennzeichnet, denn moocp hat ihn nicht geprüft; null
   /// bei jeder Freigabe der App selbst.
   final String? vomPlugin;
+
+  /// The operations of a collective approval of a plugin
+  /// (app_adresse.dart), one per write operation. The line is written by the
+  /// plugin: same kind of text as [vomPlugin] (plain, checked, limited;
+  /// klartext.dart), so the dialog marks it as unchecked. The address
+  /// (method and script path with parameter names, no values) is what moocp
+  /// itself found out for that operation; the dialog shows it next to the
+  /// line and marks it as moocp's. Empty for every other approval.
+  final List<ApprovalOperation> operations;
 
   /// Wie die Anfrage im Protokoll heißt, wenn nicht wie [titel]: Den Titel
   /// einer Freigabe, um die ein Plugin bittet, bestimmt das Plugin, und der

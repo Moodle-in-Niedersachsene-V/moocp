@@ -77,6 +77,7 @@ class _Kontext implements AufrufKontext {
     required Future<void> abbruch,
     required String aufrufer,
     List<String> punkte = const [],
+    List<ApprovalOperation> operations = const [],
     String? protokolltitel,
     int? laufKurs,
   }) async => PluginFreigabeAusgang.freigegeben;

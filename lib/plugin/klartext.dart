@@ -26,6 +26,42 @@ String _gekuerzt(String t, int hoechstens) {
   return '${String.fromCharCodes(zeichen.take(hoechstens - 1))}…';
 }
 
+/// Categories that never belong in the one visible line of a collective
+/// approval: format characters (direction marks, zero width, soft hyphen,
+/// joiners), controls (also tab and line breaks), private use, unassigned,
+/// surrogates and the line and paragraph separators. Emoji sequences with a
+/// zero width joiner (Cf) are rejected on purpose; a variation selector
+/// (U+FE0F, a mark) is fine.
+final _forbiddenCategories = RegExp(r'[\p{Cf}\p{Cc}\p{Co}\p{Cn}\p{Cs}\p{Zl}\p{Zp}]', unicode: true);
+
+/// Letters and symbols that are no format characters but render as blank:
+/// Hangul fillers (U+115F, U+1160, U+3164, U+FFA0) and the Braille blank
+/// (U+2800). The only entries that are not covered by a category.
+final _blankLookalikes = RegExp('[\u115f\u1160\u3164\uffa0\u2800]');
+
+/// A run of more than two combining marks (stacked "zalgo" marks).
+final _markRun = RegExp(r'\p{M}{3,}', unicode: true);
+
+final _visible = RegExp(r'[\p{L}\p{N}\p{P}\p{S}]', unicode: true);
+
+/// What mimics the label of moocp in a line of the plugin ("moocp:", in any
+/// case, also with white space before the colon).
+final _moocpLabel = RegExp(r'moocp\s*[:\uff1a]', caseSensitive: false);
+
+/// Whether [text] contains a character that does not belong in the one
+/// visible line of a collective approval (see [_forbiddenCategories],
+/// [_blankLookalikes], more than two combining marks in a row). Where a text
+/// belongs in a dialog only as it is, the caller rejects it with this instead
+/// of cleaning it; [einzeilig] keeps its behaviour for every other caller.
+bool hasForbiddenCharacters(String text) =>
+    _forbiddenCategories.hasMatch(text) || _blankLookalikes.hasMatch(text) || _markRun.hasMatch(text);
+
+/// Whether [text] has no letter, digit, punctuation or symbol at all.
+bool lacksVisibleCharacter(String text) => !_visible.hasMatch(text);
+
+/// Whether [text] contains the label "moocp:" (see [_moocpLabel]).
+bool mimicsMoocpLabel(String text) => _moocpLabel.hasMatch(text);
+
 /// Bringt einen Text von außen auf eine Zeile: Steuerzeichen, Zeilen- und
 /// Absatztrenner und Richtungszeichen werden zu Leerzeichen, Leerraum fällt
 /// zusammen, und was über [hoechstens] Zeichen hinausgeht, endet mit „…“. So

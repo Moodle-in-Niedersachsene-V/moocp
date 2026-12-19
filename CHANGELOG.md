@@ -14,6 +14,7 @@
 - Wiki: Seiten mit Bildern und Dateien lassen sich schreiben; ersetzt eine Seite eine Datei, die andere Seiten einbinden, fragt moocp vorher. Rahmen (etwa Videos oder interaktive Elemente) entfernt Moodle in Wikiseiten, moocp weist sie ab; die Rückleseprobe meldet jetzt auch Bilder und Dateien, die Moodle weglässt.
 - Druckaufbereitung: moocp bringt die Vorlage für ausgedruckte Moodle-Seiten (Kopf mit Kurs, Titel und Logo, Fuß mit Schule, Seite und Datum) mit, prüft nach der Anmeldung, ob und in welcher Version sie auf Ihrer Moodle-Instanz eingerichtet ist, und erzeugt in den Einstellungen die Snippets für die Moodle-Administration – mit Schulname, Logo (auch das Logo der Moodle-Seite in Originalauflösung) und Schriften.
 - Fenster: moocp öffnet sich in der Größe und an der Stelle, an der es zuletzt geschlossen wurde.
+- Plugins: Ein Plugin kann viele gleichartige Schreibvorgänge in einer einzigen Freigabe vorlegen, mit einer Zeile je Vorgang zum Durchlesen, statt Sie je Vorgang einzeln zu fragen.
 - Fortschrittslisten: Fälligkeitsdaten werden mitgelesen und lassen sich beim Anlegen und Ändern setzen oder entfernen; ganze Blöcke lassen sich samt ihren eingerückten Einträgen in einem Schritt verschieben, ohne den Lernfortschritt zu verlieren.
 
 ### 🔒 Sicherheit und Datenschutz

@@ -197,17 +197,58 @@ const inhaltNurImLauf =
 /// passenden Zusatzadresse aus der Beschreibungsdatei, dem die Lehrkraft mit
 /// dem Plugin zugestimmt hat. Das Plugin als Aufrufer zeigt der Dialog selbst.
 List<String> zusatzFreigabePunkte(Uri uri, Felder felder, Zusatzadresse zusatzadresse) => [
-  if (istAdminPfad(uri.path) || zusatzadresse.istAdmin)
-    'Achtung – Adminbereich: Diese Adresse liegt im Adminbereich (/admin/) und betrifft die ganze Moodle-Instanz, '
-        'nicht nur einen einzelnen Kurs.',
+  if (istAdminPfad(uri.path) || zusatzadresse.istAdmin) _adminWarning,
   'Schreibt in Moodle über eine Zusatzadresse des Plugins: POST ${skriptAdresse(uri)}',
   felder.isEmpty
       ? 'Formularfelder: keine'
       : 'Formularfelder (nur die Namen): ${einzeilig(felder.map((f) => f.key).toSet().join(', '), 600)}',
   'Grund dieser Zusatzadresse aus der Beschreibungsdatei, dem Sie bei der Zustimmung zum Plugin zugestimmt '
       'haben: ${einzeilig(zusatzadresse.grund, 300)}',
-  'moocp prüft die Formularwerte nur auf Code ohne Abschottung, sonst nicht, und liest nicht zurück; das tut das Plugin.',
+  _valuesNote,
 ];
+
+/// Upper limit of distinct form field names over all operations of a
+/// collective approval. The dialog names every one of them and cuts none off,
+/// so a request with more is rejected before the dialog (E45).
+const collectiveFieldNamesMax = 100;
+
+/// What the dialog of a collective approval shows besides the title, the
+/// summary and the operations list, summarised over all [operations]: each
+/// distinct address up to the script name with the parameter names once, all
+/// distinct form field names once, uncut, and the reason of each Zusatzadresse
+/// involved once, never values.
+List<String> collectiveApprovalFacts(List<({Uri uri, Felder felder, Zusatzadresse zusatzadresse})> operations) {
+  final addresses = <String>{};
+  final fieldNames = <String>{};
+  // Per Zusatzadresse (the same instance from the description file) the script
+  // path of the first operation that matches it, so the teacher can tell
+  // which address a reason belongs to.
+  final reasons = <Zusatzadresse, String>{};
+  for (final o in operations) {
+    addresses.add(skriptAdresse(o.uri));
+    fieldNames.addAll(o.felder.map((f) => f.key));
+    reasons.putIfAbsent(o.zusatzadresse, () => skriptPfad(o.uri));
+  }
+  final count = operations.length;
+  return [
+    if (operations.any((o) => istAdminPfad(o.uri.path) || o.zusatzadresse.istAdmin)) _adminWarning,
+    'Diese Freigabe gilt für ${count == 1 ? '1 Schreibvorgang' : '$count Schreibvorgänge'}; '
+        '${count == 1 ? 'er steht' : 'jeder steht'} mit Adresse und Feldern fest.',
+    for (final a in addresses) 'Schreibt in Moodle über eine Zusatzadresse des Plugins: POST $a',
+    fieldNames.isEmpty ? 'Formularfelder: keine' : 'Formularfelder (nur die Namen): ${fieldNames.join(', ')}',
+    for (final MapEntry(key: z, value: path) in reasons.entries)
+      'Grund der Zusatzadresse zu $path aus der Beschreibungsdatei, dem Sie bei der Zustimmung zum Plugin '
+          'zugestimmt haben: ${einzeilig(z.grund, 300)}',
+    _valuesNote,
+  ];
+}
+
+const _adminWarning =
+    'Achtung – Adminbereich: Diese Adresse liegt im Adminbereich (/admin/) und betrifft die ganze Moodle-Instanz, '
+    'nicht nur einen einzelnen Kurs.';
+
+const _valuesNote =
+    'moocp prüft die Formularwerte nur auf Code ohne Abschottung, sonst nicht, und liest nicht zurück; das tut das Plugin.';
 
 /// Was moocp vor die Antwort eines Werkzeugs eines Plugins an die KI setzt,
 /// wenn das Plugin in diesem Aufruf [anzahl] Schreibvorgänge über eine

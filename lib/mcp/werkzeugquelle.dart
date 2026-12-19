@@ -10,7 +10,7 @@
 import 'dart:convert';
 import 'dart:math';
 
-import '../freigabe.dart' show Bestaetigungen;
+import '../freigabe.dart' show ApprovalOperation, Bestaetigungen;
 import '../moodle/moodle_zugang.dart' show MoodleZugang;
 import '../codewarnung.dart' show Codewarnung;
 import '../datenschutzwarnung.dart' show DatenschutzAusgang, Datenschutzwarnung;
@@ -148,6 +148,11 @@ abstract interface class AufrufKontext {
   /// [abbruch], verfällt sie. [punkte] sind Zeilen, die moocp selbst dazusetzt
   /// (beim Schreiben über eine Zusatzadresse: Adresse, Feldnamen, Grund);
   /// [protokolltitel] ersetzt den Namen der Anfrage im Protokoll.
+  /// [operations] of a collective approval (E45): per write operation the
+  /// address and field names as moocp worked them out and the line of the
+  /// plugin (already checked). The dialog shows them as a scrollable list and
+  /// marks the line as the plugin's; "Freigeben" waits until the list has been
+  /// scrolled to its end.
   ///
   /// Der Testbetrieb gibt sie nie automatisch frei, mit einer Ausnahme (E35):
   /// [laufKurs] ist der Kurs, den die App beim Beginn des Laufs selbst
@@ -162,6 +167,7 @@ abstract interface class AufrufKontext {
     required Future<void> abbruch,
     required String aufrufer,
     List<String> punkte = const [],
+    List<ApprovalOperation> operations = const [],
     String? protokolltitel,
     int? laufKurs,
   });

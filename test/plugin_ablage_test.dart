@@ -14,7 +14,7 @@ import 'package:moocp/datenschutzwarnung.dart' show DatenschutzAusgang, Datensch
 import 'package:moocp/einstellungen.dart';
 import 'package:moocp/plugin_verwaltung.dart' show vorhandeneKurznamenFuerAblage;
 import 'package:moocp/einstellungen_ort.dart';
-import 'package:moocp/freigabe.dart' show Bestaetigungen;
+import 'package:moocp/freigabe.dart' show ApprovalOperation, Bestaetigungen;
 import 'package:moocp/mcp/werkzeugquelle.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/plattform/linux_schluesselbund.dart';
@@ -81,6 +81,7 @@ class _TestKontext implements AufrufKontext {
     required Future<void> abbruch,
     required String aufrufer,
     List<String> punkte = const [],
+    List<ApprovalOperation> operations = const [],
     String? protokolltitel,
     int? laufKurs,
   }) async => PluginFreigabeAusgang.abgelehnt;

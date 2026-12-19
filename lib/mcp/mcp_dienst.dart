@@ -515,9 +515,21 @@ class McpDienst implements AufrufKontext {
     required Future<void> abbruch,
     required String aufrufer,
     List<String> punkte = const [],
+    List<ApprovalOperation> operations = const [],
     String? protokolltitel,
     int? laufKurs,
-  }) => _pluginFreigabe(titel, zusammenfassung, ab, abbruch, aufrufer, null, punkte, protokolltitel, laufKurs);
+  }) => _pluginFreigabe(
+    titel,
+    zusammenfassung,
+    ab,
+    abbruch,
+    aufrufer,
+    null,
+    punkte,
+    operations,
+    protokolltitel,
+    laufKurs,
+  );
 
   @override
   Future<DatenschutzAusgang> datenschutzwarnung({
@@ -622,6 +634,7 @@ class McpDienst implements AufrufKontext {
     String aufrufer,
     AufrufZaehler? zaehler,
     List<String> punkte,
+    List<ApprovalOperation> operations,
     String? protokolltitel,
     int? laufKurs,
   ) async {
@@ -635,6 +648,7 @@ class McpDienst implements AufrufKontext {
       ab: ab,
       zusatzSchreiben: laufKurs != null && ab != Bestaetigungen.keine,
       vomPlugin: zusammenfassung,
+      operations: operations,
       protokolltitel: protokolltitel ?? 'Freigabe eines Plugins',
     );
     final eigener = AufrufZaehler();
@@ -749,9 +763,21 @@ class _KontextImAufruf implements AufrufKontext {
     required Future<void> abbruch,
     required String aufrufer,
     List<String> punkte = const [],
+    List<ApprovalOperation> operations = const [],
     String? protokolltitel,
     int? laufKurs,
-  }) => _dienst._pluginFreigabe(titel, zusammenfassung, ab, abbruch, aufrufer, _zaehler, punkte, protokolltitel, laufKurs);
+  }) => _dienst._pluginFreigabe(
+    titel,
+    zusammenfassung,
+    ab,
+    abbruch,
+    aufrufer,
+    _zaehler,
+    punkte,
+    operations,
+    protokolltitel,
+    laufKurs,
+  );
 
   @override
   Future<DatenschutzAusgang> datenschutzwarnung({

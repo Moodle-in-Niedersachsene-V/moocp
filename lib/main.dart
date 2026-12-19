@@ -4083,7 +4083,7 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
-                          'moocp: ${CollectiveSummary(anfrage.operations).line}',
+                          'moocp: ${summary.line}',
                           style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
                       ),

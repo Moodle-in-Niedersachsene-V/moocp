@@ -80,7 +80,7 @@ Future<BrowserWahl> browserWaehlen(
           'Auf diesem Rechner legt die Verwaltung per Richtlinie den Proxy von '
               '${[for (final e in mitProxy.entries) '${e.key.anzeige} (${e.value})'].join(' und ')} fest; '
               'damit lässt sich die Netzsperre der App nicht sicherstellen',
-      ].join('. ')} -- ohne sie gibt es keine $wozu. '
+      ].join('. ')} -- ohne einen anderen Browser gibt es keine $wozu. '
       'Das entscheidet die Verwaltung des Rechners; die App umgeht es nicht.',
     );
   }

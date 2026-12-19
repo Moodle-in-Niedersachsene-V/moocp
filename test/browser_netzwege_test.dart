@@ -34,7 +34,10 @@ class _TestSeite implements AnfrageEntscheider {
     if (anfrage.adresse != _seite) return const Sperren();
     return Beantworten(
       status: 200,
-      kopfzeilen: [('Content-Type', 'text/html; charset=utf-8'), ('Link', kopf)],
+      kopfzeilen: [
+        ('Content-Type', 'text/html; charset=utf-8'),
+        ('Link', kopf),
+      ],
       inhalt: Uint8List.fromList(html.codeUnits),
     );
   }
@@ -113,7 +116,7 @@ void main() {
     () async {
       final BrowserWahl wahl;
       try {
-        wahl = await browserWaehlen(browserSuche, wozu: 'Test');
+        wahl = await browserWaehlen(browserSuche, wozu: 'Test', proxyRichtlinieSperrt: true);
       } on MoodleFehler {
         markTestSkipped('Kein Chrome, Chromium oder Edge installiert.');
         return;
@@ -162,7 +165,9 @@ try {
       final rtcRahmen = lan == null
           ? ''
           : "<iframe sandbox='allow-scripts' srcdoc=\"<script>try{const pc=new RTCPeerConnection({iceServers:[{urls:'stun:$lan:${stunRahmen!.port}'}]});pc.createDataChannel('x');pc.createOffer().then(o=>pc.setLocalDescription(o));}catch(e){}</script>\"></iframe>";
-      final seite = _TestSeite('<https://127.0.0.1:${vorab.port}>; rel=preconnect', '''
+      final seite = _TestSeite(
+        '<https://127.0.0.1:${vorab.port}>; rel=preconnect',
+        '''
 <!doctype html><html><head>
 <link rel="preconnect" href="https://127.0.0.1:${html.port}">
 <link rel="preconnect" href="https://127.0.0.1:${erlaubt.port}">
@@ -188,7 +193,8 @@ try {
 window.__fertig = false;
 setTimeout(() => { window.__fertig = true; }, 4000);
 </script>
-</body></html>''');
+</body></html>''',
+      );
 
       final netlog = '${ordner.path}/netlog.json';
       final protokoll = Protokoll();
@@ -272,7 +278,7 @@ void _rahmenTests() {
     () async {
       final BrowserWahl wahl;
       try {
-        wahl = await browserWaehlen(browserSuche, wozu: 'Test');
+        wahl = await browserWaehlen(browserSuche, wozu: 'Test', proxyRichtlinieSperrt: true);
       } on MoodleFehler {
         markTestSkipped('Kein Chrome, Chromium oder Edge installiert.');
         return;

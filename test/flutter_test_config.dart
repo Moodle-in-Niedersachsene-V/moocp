@@ -11,11 +11,13 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/anmeldedaten.dart';
+import 'package:moocp/einstellungen_ort.dart';
 import 'package:moocp/mcp/kanal.dart';
 import 'package:moocp/mcp/kanal_windows.dart';
 import 'package:moocp/plattform/linux_schluesselbund.dart';
 import 'package:moocp/testschalter.dart';
 import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Unter Windows gehört der Name einer Pipe dem ganzen Rechner: Zwei Testdateien
 /// mit demselben Profilnamen (`test`, `moodle`) oder eine laufende moocp würden
@@ -48,6 +50,25 @@ class _PipesMitPraefix extends KanalOrt {
 
 Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   testbetriebFuerTestsSetzen(true);
+  // Kein Test schreibt in den echten Einstellungsordner (Einstellungen,
+  // Notizen, Sicherungen, Protokoll, Plugin-Ordner): Alle Orte, die die App
+  // aus dem System ableitet, liegen für diese Datei in einem eigenen
+  // Temp-Ordner, für Windows, Linux und macOS zugleich. Wer sie in einem Test
+  // zurücksetzt, ohne einen eigenen Ordner zu geben, bekommt einen Fehler
+  // (einstellungen_ort.dart).
+  final ortWurzel = Directory.systemTemp.createTempSync('moocp_orte_');
+  umgebungFuerOrte = {
+    'HOME': ortWurzel.path,
+    'XDG_CONFIG_HOME': p.join(ortWurzel.path, 'config'),
+    'XDG_DATA_HOME': p.join(ortWurzel.path, 'data'),
+    'XDG_CACHE_HOME': p.join(ortWurzel.path, 'cache'),
+    'APPDATA': p.join(ortWurzel.path, 'appdata'),
+  };
+  // shared_preferences schriebe sonst in den Datenordner der echten App
+  // (unter Linux `$XDG_DATA_HOME/com.example.moocp`); der Speicher im
+  // Arbeitsspeicher entkoppelt das. Tests, die eigene Werte brauchen, rufen
+  // `setMockInitialValues` selbst auf.
+  SharedPreferences.setMockInitialValues({});
   // Die Tests ersetzen den sicheren Speicher durch einen Kanal; den Secret
   // Service von Linux gibt es auf dem Testrechner nicht (anmeldedaten.dart).
   Anmeldedaten.schluesselbundPruefer = () async => Schluesselbund.bereit;
@@ -65,6 +86,7 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   tearDownAll(() {
     try {
       kanalWurzel?.deleteSync(recursive: true);
+      ortWurzel.deleteSync(recursive: true);
     } on FileSystemException {
       // Ein Test hat den Ordner schon entfernt oder hält ihn noch offen.
     }

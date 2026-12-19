@@ -784,73 +784,145 @@ void main() {
       expect(await ausgang, PluginFreigabeAusgang.freigegeben);
     });
 
-    testWidgets('Sammelfreigabe: eine scrollbare Liste mit einer nummerierten Zeile je Vorgang, vom Plugin gekennzeichnet', (tester) async {
+    /// Asks for a collective approval of [operations] with [punkte] and answers
+    /// "Freigeben" in the dialog, at text scale [scale]; [check] runs while it is open.
+    Future<void> collective(
+      WidgetTester tester, {
+      required List<ApprovalOperation> operations,
+      required List<String> punkte,
+      required double scale,
+      required Future<void> Function() check,
+    }) async {
       tester.view.physicalSize = const Size(1366, 768);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       freigaben.stufe = Bestaetigungen.keine;
-      final zeilen = [for (var i = 1; i <= 60; i++) 'Notiz $i speichern'];
-      for (final skala in [1.0, 1.25, 2.0]) {
-        await tester.pumpWidget(
-          MaterialApp(
-            // Above the navigator, so the dialog route is scaled as well.
-            builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(skala)),
-              child: child!,
-            ),
-            home: FreigabeDialoge(
-              freigaben: freigaben,
-              nachVorn: (_) async {},
-              child: const Scaffold(body: Text('Hauptfenster')),
-            ),
+      await tester.pumpWidget(
+        MaterialApp(
+          // Above the navigator, so the dialog route is scaled as well.
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
+            child: child!,
           ),
-        );
-        final ausgang = dienst.pluginFreigabe(
-          titel: 'Notizen speichern?',
-          zusammenfassung: 'Speichert 60 Notizen.',
-          ab: Bestaetigungen.keine,
-          abbruch: Completer<void>().future,
-          aufrufer: 'Plugin „Beispiel“',
-          punkte: const [
-            'Diese Freigabe gilt für 60 Schreibvorgänge; jeder steht mit Adresse und Feldern fest.',
-            'Schreibt in Moodle über eine Zusatzadresse des Plugins: POST /mod/beispiel/speichern.php?id=…',
-            'Formularfelder (nur die Namen): notiz, farbe',
-            'moocp prüft die Formularwerte nur auf Code ohne Abschottung, sonst nicht, und liest nicht zurück; das tut das Plugin.',
+          home: FreigabeDialoge(
+            freigaben: freigaben,
+            nachVorn: (_) async {},
+            child: const Scaffold(body: Text('Hauptfenster')),
+          ),
+        ),
+      );
+      final ausgang = dienst.pluginFreigabe(
+        titel: 'Notizen speichern?',
+        zusammenfassung: 'Speichert die Notizen.',
+        ab: Bestaetigungen.keine,
+        abbruch: Completer<void>().future,
+        aufrufer: 'Plugin „Beispiel“',
+        punkte: punkte,
+        operations: operations,
+        protokolltitel: 'Schreiben über Zusatzadressen eines Plugins',
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: 'no overflow at ${(scale * 100).round()} %');
+      await check();
+      await tester.pump(Sperrzeit.dauerVorgabe);
+      expect(_knopfFrei(tester, 'Freigeben'), isTrue);
+      await tester.tap(find.text('Freigeben'));
+      await tester.pumpAndSettle();
+      expect(await ausgang, PluginFreigabeAusgang.freigegeben);
+    }
+
+    const facts = [
+      'Diese Freigabe gilt für 60 Schreibvorgänge; jeder steht mit Adresse und Feldern fest.',
+      'Schreibt in Moodle über eine Zusatzadresse des Plugins: POST /mod/beispiel/speichern.php?id=…',
+      'Formularfelder (nur die Namen): notiz, farbe',
+      'moocp prüft die Formularwerte nur auf Code ohne Abschottung, sonst nicht, und liest nicht zurück; das tut das Plugin.',
+    ];
+
+    for (final scale in [1.0, 1.25, 2.0]) {
+      testWidgets('collective approval: a scrollable numbered list, address of moocp and line of the plugin, at ${(scale * 100).round()} %', (tester) async {
+        await collective(
+          tester,
+          operations: [
+            for (var i = 1; i <= 60; i++) (address: 'POST /mod/beispiel/speichern.php?id=…', line: 'Notiz $i speichern'),
           ],
-          vorgaenge: zeilen,
-          protokolltitel: 'Schreiben über Zusatzadressen eines Plugins (60 Vorgänge)',
+          punkte: facts,
+          scale: scale,
+          check: () async {
+            expect(find.text('Notizen speichern?'), findsOneWidget);
+            expect(find.text('Speichert die Notizen.'), findsOneWidget);
+            expect(
+              find.textContaining('Die Zeilen der 60 Vorgänge stammen vom Plugin „Beispiel“; moocp hat sie nicht geprüft.'),
+              findsOneWidget,
+            );
+            // The number has its own column; address and line are labelled in words.
+            expect(find.text('1.'), findsOneWidget);
+            expect(find.text('moocp: POST /mod/beispiel/speichern.php?id=…'), findsWidgets);
+            expect(find.text('Plugin: Notiz 1 speichern'), findsOneWidget);
+            expect(find.text('Plugin: Notiz 60 speichern'), findsNothing, reason: 'the list scrolls');
+            expect(find.bySemanticsLabel('Liste der 60 Vorgänge'), findsOneWidget);
+            expect(find.text('•  Formularfelder (nur die Namen): notiz, farbe'), findsOneWidget);
+            // Both boxes show a scrollbar that stays visible.
+            final bars = tester.widgetList<Scrollbar>(find.byType(Scrollbar)).toList();
+            expect(bars.where((b) => b.thumbVisibility == true), hasLength(greaterThanOrEqualTo(2)));
+            await tester.dragUntilVisible(
+              find.text('Plugin: Notiz 60 speichern'),
+              find.byType(ListView),
+              const Offset(0, -200),
+            );
+            expect(find.text('Plugin: Notiz 60 speichern'), findsOneWidget);
+          },
         );
-        await tester.pumpAndSettle();
-        expect(tester.takeException(), isNull, reason: 'kein Überlauf bei ${(skala * 100).round()} %');
+      });
+    }
 
-        expect(find.text('Notizen speichern?'), findsOneWidget);
-        expect(find.text('Speichert 60 Notizen.'), findsOneWidget);
-        expect(
-          find.text('Die Zeilen der 60 Vorgänge stammen vom Plugin „Beispiel“; moocp hat sie nicht geprüft:'),
-          findsOneWidget,
-        );
-        expect(find.text('1.  Notiz 1 speichern'), findsOneWidget);
-        expect(find.text('60.  Notiz 60 speichern'), findsNothing, reason: 'die Liste scrollt');
-        expect(find.bySemanticsLabel('Liste der 60 Vorgänge'), findsOneWidget);
-        expect(find.text('•  Formularfelder (nur die Namen): notiz, farbe'), findsOneWidget);
-        expect(
-          find.text('•  Diese Freigabe gilt für 60 Schreibvorgänge; jeder steht mit Adresse und Feldern fest.'),
-          findsOneWidget,
-        );
+    testWidgets('collective approval: 200 lines of 200 characters and many addresses at 200 % do not overflow', (tester) async {
+      await collective(
+        tester,
+        operations: [
+          for (var i = 1; i <= 200; i++)
+            (address: 'POST /mod/beispiel/seite$i.php?id=…&seite=…', line: ('Zeile $i ' * 40).substring(0, 200)),
+        ],
+        punkte: [
+          'Diese Freigabe gilt für 200 Schreibvorgänge; jeder steht mit Adresse und Feldern fest.',
+          for (var i = 1; i <= 200; i++) 'Schreibt in Moodle über eine Zusatzadresse des Plugins: POST /mod/beispiel/seite$i.php?id=…&seite=…',
+          'Formularfelder (nur die Namen): ${[for (var i = 0; i < 100; i++) 'feld_mit_langem_namen_$i'].join(', ')}',
+          facts.last,
+        ],
+        scale: 2.0,
+        check: () async {
+          expect(find.text('1.'), findsOneWidget);
+          expect(find.bySemanticsLabel('Liste der 200 Vorgänge'), findsOneWidget);
+          for (var i = 0; i < 40 && find.text('200.').evaluate().isEmpty; i++) {
+            await tester.fling(find.byType(ListView), const Offset(0, -2000), 8000);
+            await tester.pumpAndSettle();
+          }
+          expect(find.text('200.'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    });
 
-        await tester.dragUntilVisible(
-          find.text('60.  Notiz 60 speichern'),
-          find.byType(ListView),
-          const Offset(0, -200),
-        );
-        expect(find.text('60.  Notiz 60 speichern'), findsOneWidget);
-
-        await tester.pump(Sperrzeit.dauerVorgabe);
-        expect(_knopfFrei(tester, 'Freigeben'), isTrue);
-        await tester.tap(find.text('Freigeben'));
-        await tester.pumpAndSettle();
-        expect(await ausgang, PluginFreigabeAusgang.freigegeben);
-      }
+    testWidgets('collective approval with exactly one operation: singular wording', (tester) async {
+      await collective(
+        tester,
+        operations: [(address: 'POST /mod/beispiel/speichern.php?id=…', line: 'Notiz speichern')],
+        punkte: const [
+          'Diese Freigabe gilt für 1 Schreibvorgang; er steht mit Adresse und Feldern fest.',
+          'Formularfelder (nur die Namen): notiz',
+        ],
+        scale: 1.0,
+        check: () async {
+          expect(
+            find.textContaining('Die Zeile des Vorgangs stammt vom Plugin „Beispiel“; moocp hat sie nicht geprüft.'),
+            findsOneWidget,
+          );
+          expect(find.textContaining('Die Zeilen der'), findsNothing);
+          expect(find.bySemanticsLabel('Liste mit 1 Vorgang'), findsOneWidget);
+          expect(find.text('1.'), findsOneWidget);
+          expect(find.text('Plugin: Notiz speichern'), findsOneWidget);
+          expect(find.text('•  Diese Freigabe gilt für 1 Schreibvorgang; er steht mit Adresse und Feldern fest.'), findsOneWidget);
+        },
+      );
     });
 
     testWidgets('Ablehnen', (tester) async {

@@ -26,11 +26,24 @@ String _gekuerzt(String t, int hoechstens) {
   return '${String.fromCharCodes(zeichen.take(hoechstens - 1))}…';
 }
 
+/// Characters that render as nothing or as blank space but are no whitespace
+/// for [einzeilig]: soft hyphen, Hangul fillers, Mongolian vowel separator,
+/// invisible math operators, Braille blank, Hangul filler and its halfwidth
+/// form.
+const _blankLookalikes = '\\u00ad\\u115f\\u1160\\u180e\\u2061-\\u2064\\u2800\\u3164\\uffa0';
+
 /// Whether [text] contains a control character, a line or paragraph break, a
-/// direction mark or a zero-width character. Where a text belongs in a dialog
-/// only as it is (the line of an operation in a collective approval), the
-/// caller rejects it with this instead of cleaning it.
-bool hasInvisibleOrLineBreak(String text) => RegExp('[$_unsichtbar\\n\\u2028\\u2029]').hasMatch(text);
+/// direction mark, a zero-width character or a blank lookalike. Where a text
+/// belongs in a dialog only as it is (the line of an operation in a collective
+/// approval), the caller rejects it with this instead of cleaning it.
+/// [einzeilig] keeps its behaviour for every other caller.
+bool hasInvisibleOrLineBreak(String text) =>
+    RegExp('[$_unsichtbar\\n\\u2028\\u2029$_blankLookalikes]').hasMatch(text);
+
+/// Whether [text] is empty once whitespace and the characters of
+/// [hasInvisibleOrLineBreak] are removed.
+bool looksEmpty(String text) =>
+    text.replaceAll(RegExp('[$_unsichtbar\\n\\u2028\\u2029$_blankLookalikes\\s]'), '').isEmpty;
 
 /// Bringt einen Text von außen auf eine Zeile: Steuerzeichen, Zeilen- und
 /// Absatztrenner und Richtungszeichen werden zu Leerzeichen, Leerraum fällt

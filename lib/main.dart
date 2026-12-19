@@ -3744,12 +3744,15 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
   final _kopiert = <String>{};
   final _abgehakt = <int>{};
 
-  /// Scrolls the lines of a collective approval (FreigabeAnfrage.vorgaenge).
-  final _vorgaengeScroll = ScrollController();
+  /// Scroll the operations list and the facts of moocp of a collective
+  /// approval (FreigabeAnfrage.operations).
+  final _operationsScroll = ScrollController();
+  final _factsScroll = ScrollController();
 
   @override
   void dispose() {
-    _vorgaengeScroll.dispose();
+    _operationsScroll.dispose();
+    _factsScroll.dispose();
     super.dispose();
   }
 
@@ -3826,7 +3829,7 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
         anfrage.vergleich.isNotEmpty ||
         anfrage.bilder.isNotEmpty ||
         anfrage.links.isNotEmpty ||
-        anfrage.vorgaenge.isNotEmpty;
+        anfrage.operations.isNotEmpty;
     final knoepfe = anfrage.uebergabe;
     // Ohne Zeilenvergleich und Bilder gehört der Platz den Verweisen: Punkte
     // und Verweise scrollen zusammen, die Bestätigung darunter bleibt stehen.
@@ -3919,15 +3922,29 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
         ],
       ),
     );
-    Widget punkteUndLinks() => SingleChildScrollView(
-      child: Column(
+    Widget punkteUndLinks() {
+      final inhalt = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (final p in anfrage.punkte) Text('•  $p'),
           for (final g in anfrage.links) linkGruppe(g),
         ],
-      ),
-    );
+      );
+      if (anfrage.operations.isEmpty) {
+        return SingleChildScrollView(child: inhalt);
+      }
+      // Collective approval: the facts of moocp are many lines in a small box,
+      // so the scrollbar stays visible and shows that there is more.
+      return Scrollbar(
+        controller: _factsScroll,
+        thumbVisibility: true,
+        child: SingleChildScrollView(
+          controller: _factsScroll,
+          padding: const EdgeInsets.only(right: 12),
+          child: inhalt,
+        ),
+      );
+    }
     // Die Haken zum Bestätigen; jeder bleibt anklickbar, solange der Bereich scrollt.
     // Material statt DecoratedBox: Ein Hintergrund zwischen Material und ListTile
     // verdeckte dessen Tintenwirkung (Flutter weist darauf hin).
@@ -4058,15 +4075,20 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
                 ),
                 const SizedBox(height: 8),
               ],
-              // Collective approval of a plugin: one line per write operation,
-              // numbered like the position named in an error, scrolling for
-              // itself so the summary and the facts of moocp below stay in view.
-              // The lines are text of the plugin, marked as unchecked like the
-              // summary above.
-              if (anfrage.vorgaenge.isNotEmpty) ...[
+              // Collective approval of a plugin (E45): one row per write
+              // operation, the number in a column of fixed width, then the
+              // address moocp worked out itself ("moocp: POST …") above the
+              // line of the plugin ("Plugin: …"), each labelled in words so it
+              // never rests on colour alone. The list scrolls for itself, so
+              // the summary and the facts of moocp below stay in view.
+              if (anfrage.operations.isNotEmpty) ...[
                 Text(
-                  'Die Zeilen der ${anfrage.vorgaenge.length} Vorgänge stammen vom '
-                  '${anfrage.aufrufer ?? 'Plugin'}; moocp hat sie nicht geprüft:',
+                  anfrage.operations.length == 1
+                      ? 'Die Zeile des Vorgangs stammt vom ${anfrage.aufrufer ?? 'Plugin'}; '
+                            'moocp hat sie nicht geprüft. Die Adresse davor hat moocp selbst ermittelt:'
+                      : 'Die Zeilen der ${anfrage.operations.length} Vorgänge stammen vom '
+                            '${anfrage.aufrufer ?? 'Plugin'}; moocp hat sie nicht geprüft. '
+                            'Die Adresse davor hat moocp selbst ermittelt:',
                   style: Theme.of(context).textTheme.titleSmall
                       ?.copyWith(fontWeight: FontWeight.bold),
                 ),
@@ -4074,21 +4096,56 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
                 Expanded(
                   flex: 2,
                   child: Semantics(
-                    label: 'Liste der ${anfrage.vorgaenge.length} Vorgänge',
+                    label: anfrage.operations.length == 1
+                        ? 'Liste mit 1 Vorgang'
+                        : 'Liste der ${anfrage.operations.length} Vorgänge',
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         border: Border.all(color: Colors.black26),
                       ),
                       child: Scrollbar(
-                        controller: _vorgaengeScroll,
+                        controller: _operationsScroll,
                         thumbVisibility: true,
                         child: ListView.builder(
-                          controller: _vorgaengeScroll,
+                          controller: _operationsScroll,
                           padding: const EdgeInsets.all(8),
-                          itemCount: anfrage.vorgaenge.length,
+                          itemCount: anfrage.operations.length,
                           itemBuilder: (_, i) => Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 2),
-                            child: Text('${i + 1}.  ${anfrage.vorgaenge[i]}'),
+                            padding: const EdgeInsets.symmetric(vertical: 3),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                SizedBox(
+                                  width: 44 * _schrift(context),
+                                  child: Text(
+                                    '${i + 1}.',
+                                    textAlign: TextAlign.right,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'moocp: ${anfrage.operations[i].address}',
+                                        style: const TextStyle(
+                                          fontFamily: 'Consolas',
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                      Text(
+                                        'Plugin: ${anfrage.operations[i].line}',
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -4097,7 +4154,8 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
                 ),
                 const SizedBox(height: 8),
               ],
-              // Bei einer Sammelfreigabe viele Punkte: Sie scrollen für sich,
+              // Bei einer Freigabe über viele Objekte (etwa mehrere Aktivitäten)
+              // viele Punkte: Sie scrollen für sich,
               // damit der Zeilenvergleich darunter sichtbar bleibt.
               if (bestaetigen && anfrage.links.isEmpty)
                 // Punkte, Moodles Text und alle Haken scrollen zusammen; die
@@ -4120,15 +4178,16 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
                 )
               else if (linksFuellen)
                 Expanded(child: punkteUndLinks())
+              else if (anfrage.operations.isNotEmpty)
+                // Takes what the list of operations leaves (a third of the
+                // room at most) and scrolls for itself; no fixed height, so
+                // nothing overflows at large text sizes.
+                Flexible(child: punkteUndLinks())
               else
                 ConstrainedBox(
                   constraints: BoxConstraints(
                     maxHeight: knoepfe
                         ? 72
-                        // The list of operations gets the room; the facts of
-                        // moocp scroll for themselves below it.
-                        : anfrage.vorgaenge.isNotEmpty
-                        ? 160
                         : gross
                         ? 200
                         : 180,

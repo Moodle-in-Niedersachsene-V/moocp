@@ -87,6 +87,11 @@ Der Dialog in der App, in dem die Lehrkraft einen Schreibvorgang in Moodle best�
 _Englisch_: approval
 _Nicht zu verwechseln mit_: Bestätigungen (die Einstellung, die bestimmt, wie oft der Dialog erscheint).
 
+**Sammelfreigabe (eines Plugins)**
+Eine einzige Freigabe, mit der ein Plugin mehrere Schreibvorgänge über Zusatzadressen vorlegt (`/v1/moodle/zusatz/sammelfreigabe`, [E45](docs/adr/0045-sammelfreigabe.md)): ein Dialog mit einer Zeile je Vorgang, aber je Vorgang eine eigene Kennung.
+_Englisch_: collective approval
+_Nicht zu verwechseln mit_: der Sammelfreigabe der eingebauten Werkzeuge, die einen Schreibvorgang über mehrere Objekte (etwa einen Abschnitt samt Unterabschnitten) auf einmal freigibt.
+
 **Bestätigungen**
 Das Feld in der Titelzeile der App, in dem die Lehrkraft die Stufe der Freigaben einstellt: „alle", „mittel" (Voreinstellung) oder „keine".
 _Englisch_: approval level

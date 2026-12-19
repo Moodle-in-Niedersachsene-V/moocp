@@ -87,7 +87,7 @@ class _AdminTestKontext implements AufrufKontext {
     required Future<void> abbruch,
     required String aufrufer,
     List<String> punkte = const [],
-    List<String> vorgaenge = const [],
+    List<ApprovalOperation> operations = const [],
     String? protokolltitel,
     int? laufKurs,
   }) async {
@@ -363,13 +363,13 @@ void main() {
       }
     });
 
-    test('Sammelfreigabe: schon ein Vorgang im Adminbereich erzwingt ab: keine, ohne Lauf und mit Warnung', () async {
+    test('collective approval: one operation in the admin area forces ab: keine, no run, with a warning', () async {
       for (final gewuenscht in [null, 'mittel']) {
         final kontext = _AdminTestKontext(zugang, wurzel.path);
         final a = aufruf(kontext);
         final r = await anAdresse(
           app.adresse,
-          pfadZusatzSammelfreigabe,
+          pathCollectiveApproval,
           {
             'titel': 'Einstellungen speichern',
             'zusammenfassung': 'Setzt den Namen und speichert eine Notiz.',
@@ -407,12 +407,12 @@ void main() {
       }
     });
 
-    test('Sammelfreigabe: ein gesperrter Abschnitt im Adminbereich lässt die ganze Anfrage scheitern und nennt die Stelle', () async {
+    test('collective approval: a blocked admin section fails the whole request and names the place', () async {
       final kontext = _AdminTestKontext(zugang, wurzel.path);
       final a = aufruf(kontext);
       final r = await anAdresse(
         app.adresse,
-        pfadZusatzSammelfreigabe,
+        pathCollectiveApproval,
         {
           'titel': 'T',
           'zusammenfassung': 'Z',

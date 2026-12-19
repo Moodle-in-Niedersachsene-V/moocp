@@ -45,6 +45,7 @@ const _schluessel = 'schluessel-des-beispiels-0123456789abcdefghijkl';
 final _zusatzadressen = [
   Zusatzadresse(Adressmuster.parsen('/mod/beispiel/speichern.php'), ZugriffsArt.schreiben, 'Speichert die Notiz.'),
   Zusatzadresse(Adressmuster.parsen('/mod/beispiel/bericht.php'), ZugriffsArt.lesen, 'Liest den Bericht.'),
+  Zusatzadresse(Adressmuster.parsen('/admin/settings.php'), ZugriffsArt.schreiben, 'Ändert eine Einstellung.'),
 ];
 
 Future<({int status, Map json})> _post(Uri adresse, String pfad, Map<String, Object?> daten, {String? token}) async {
@@ -262,29 +263,29 @@ void main() {
       expect(posts(), isEmpty);
     });
 
-    Future<({int status, Map json})> sammelfreigabe(String token, List<Map<String, Object?>> vorgaenge) => _post(
+    Future<({int status, Map json})> collectiveApproval(String token, List<Map<String, Object?>> operations) => _post(
       adresse.adresse,
-      pfadZusatzSammelfreigabe,
+      pathCollectiveApproval,
       {
         'titel': 'Notizen speichern?',
         'zusammenfassung': 'Speichert die Notizen.',
-        'vorgaenge': [for (final v in vorgaenge) {...v, 'zeile': 'Notiz speichern'}],
+        'vorgaenge': [for (final v in operations) {...v, 'zeile': 'Notiz speichern'}],
       },
       token: token,
     );
 
-    test('Sammelfreigabe in einem Lauf im gebundenen Testkurs: automatisch freigegeben, jede Kennung nur im Lauf', () async {
+    test('collective approval in a run in the bound test course: approved automatically, every id only in that run', () async {
       final a = aufruf(dienst(zugang));
       expect((await laufBeginnen(a.token, 501)).json, {'kurs': 12});
 
-      final f = await sammelfreigabe(a.token, [anfrage(501), anfrage(501, notiz: 'Anders')]);
+      final f = await collectiveApproval(a.token, [anfrage(501), anfrage(501, notiz: 'Anders')]);
 
       expect(f.status, 200);
       expect(f.json['ausgang'], 'freigegeben');
       expect(f.json['testbetrieb'], isTrue);
       expect(f.json['hinweis'], testfreigabeHinweis);
-      final kennungen = (f.json['kennungen'] as List).cast<String>();
-      expect(kennungen, hasLength(2));
+      final ids = (f.json['kennungen'] as List).cast<String>();
+      expect(ids, hasLength(2));
       expect(gezeigt, isEmpty);
       expect(freigaben.testfreigaben, 1);
       expect(
@@ -295,38 +296,59 @@ void main() {
         ),
       );
 
-      expect((await schreiben(a.token, anfrage(501, notiz: 'Anders'), kennungen[1])).status, 200);
+      expect((await schreiben(a.token, anfrage(501, notiz: 'Anders'), ids[1])).status, 200);
       expect(posts(), ['POST /mod/beispiel/speichern.php?id=501']);
       expect(a.angemeldet.zusatzTestSchreibvorgaenge, 1);
 
       // Mit dem Ende des Laufs gilt die andere Kennung nicht mehr.
       await _post(adresse.adresse, pfadLaufBeenden, {}, token: a.token);
-      expect((await schreiben(a.token, anfrage(501), kennungen[0])).status, 403);
+      expect((await schreiben(a.token, anfrage(501), ids[0])).status, 403);
       expect(posts(), hasLength(1));
     });
 
-    test('Sammelfreigabe: passt ein Vorgang nicht zum Lauf, fragt die Lehrkraft', () async {
+    test('collective approval: if one operation does not fit the run, the teacher is asked', () async {
       final a = aufruf(dienst(zugang));
       await laufBeginnen(a.token, 501);
 
-      final f = await sammelfreigabe(a.token, [anfrage(501), anfrage(502)]);
+      final f = await collectiveApproval(a.token, [anfrage(501), anfrage(502)]);
 
       expect(f.json, {'ausgang': 'abgelehnt'});
       expect(gezeigt, hasLength(1));
-      expect(gezeigt.single.vorgaenge, ['Notiz speichern', 'Notiz speichern']);
+      expect([for (final o in gezeigt.single.operations) o.line], ['Notiz speichern', 'Notiz speichern']);
       expect(freigaben.testfreigaben, 0);
       expect(posts(), isEmpty);
     });
 
-    test('Sammelfreigabe außerhalb eines Laufs und mit ab „keine“: der Dialog', () async {
+    test('collective approval with one operation in the admin area: the dialog on every level, no automatic approval', () async {
       final a = aufruf(dienst(zugang));
-      expect((await sammelfreigabe(a.token, [anfrage(501)])).json, {'ausgang': 'abgelehnt'});
+      await laufBeginnen(a.token, 501);
+
+      final f = await collectiveApproval(a.token, [
+        anfrage(501),
+        {
+          'methode': 'POST',
+          'pfad': '/admin/settings.php?section=frontpagesettings',
+          'felder': <Object?>[],
+        },
+      ]);
+
+      expect(f.json, {'ausgang': 'abgelehnt'});
+      expect(gezeigt, hasLength(1));
+      expect(gezeigt.single.ab, Bestaetigungen.keine);
+      expect(gezeigt.single.punkte.first, contains('Adminbereich'));
+      expect(freigaben.testfreigaben, 0);
+      expect(posts(), isEmpty);
+    });
+
+    test('collective approval outside a run and with ab "keine": the dialog', () async {
+      final a = aufruf(dienst(zugang));
+      expect((await collectiveApproval(a.token, [anfrage(501)])).json, {'ausgang': 'abgelehnt'});
       expect(gezeigt, hasLength(1));
 
       await laufBeginnen(a.token, 501);
       final f = await _post(
         adresse.adresse,
-        pfadZusatzSammelfreigabe,
+        pathCollectiveApproval,
         {
           'titel': 'T',
           'zusammenfassung': 'Z',

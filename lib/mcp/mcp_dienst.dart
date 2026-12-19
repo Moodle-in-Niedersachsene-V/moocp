@@ -515,7 +515,7 @@ class McpDienst implements AufrufKontext {
     required Future<void> abbruch,
     required String aufrufer,
     List<String> punkte = const [],
-    List<String> vorgaenge = const [],
+    List<ApprovalOperation> operations = const [],
     String? protokolltitel,
     int? laufKurs,
   }) => _pluginFreigabe(
@@ -526,7 +526,7 @@ class McpDienst implements AufrufKontext {
     aufrufer,
     null,
     punkte,
-    vorgaenge,
+    operations,
     protokolltitel,
     laufKurs,
   );
@@ -634,7 +634,7 @@ class McpDienst implements AufrufKontext {
     String aufrufer,
     AufrufZaehler? zaehler,
     List<String> punkte,
-    List<String> vorgaenge,
+    List<ApprovalOperation> operations,
     String? protokolltitel,
     int? laufKurs,
   ) async {
@@ -648,7 +648,7 @@ class McpDienst implements AufrufKontext {
       ab: ab,
       zusatzSchreiben: laufKurs != null && ab != Bestaetigungen.keine,
       vomPlugin: zusammenfassung,
-      vorgaenge: vorgaenge,
+      operations: operations,
       protokolltitel: protokolltitel ?? 'Freigabe eines Plugins',
     );
     final eigener = AufrufZaehler();
@@ -763,7 +763,7 @@ class _KontextImAufruf implements AufrufKontext {
     required Future<void> abbruch,
     required String aufrufer,
     List<String> punkte = const [],
-    List<String> vorgaenge = const [],
+    List<ApprovalOperation> operations = const [],
     String? protokolltitel,
     int? laufKurs,
   }) => _dienst._pluginFreigabe(
@@ -774,7 +774,7 @@ class _KontextImAufruf implements AufrufKontext {
     aufrufer,
     _zaehler,
     punkte,
-    vorgaenge,
+    operations,
     protokolltitel,
     laufKurs,
   );

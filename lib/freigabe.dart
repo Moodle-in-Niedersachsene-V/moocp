@@ -89,6 +89,10 @@ class FreigabeLinkGruppe {
   final bool warnung;
 }
 
+/// One write operation of a collective approval: [address] as moocp worked it
+/// out, [line] as the plugin wrote it.
+typedef ApprovalOperation = ({String address, String line});
+
 class FreigabeAnfrage {
   FreigabeAnfrage({
     required this.titel,
@@ -109,7 +113,7 @@ class FreigabeAnfrage {
     this.bildschirmfoto = false,
     this.zusatzSchreiben = false,
     this.vomPlugin,
-    this.vorgaenge = const [],
+    this.operations = const [],
     this.protokolltitel,
     this.datenschutz,
     this.codewarnung,
@@ -150,11 +154,14 @@ class FreigabeAnfrage {
   /// bei jeder Freigabe der App selbst.
   final String? vomPlugin;
 
-  /// The lines of a collective approval of a plugin (app_adresse.dart): one
-  /// line per write operation, written by the plugin. Same kind of text as
-  /// [vomPlugin] (plain, checked, limited; klartext.dart), so the dialog marks
-  /// them as unchecked the same way; empty for every other approval.
-  final List<String> vorgaenge;
+  /// The operations of a collective approval of a plugin
+  /// (app_adresse.dart), one per write operation. The line is written by the
+  /// plugin: same kind of text as [vomPlugin] (plain, checked, limited;
+  /// klartext.dart), so the dialog marks it as unchecked. The address
+  /// (method and script path with parameter names, no values) is what moocp
+  /// itself found out for that operation; the dialog shows it next to the
+  /// line and marks it as moocp's. Empty for every other approval.
+  final List<ApprovalOperation> operations;
 
   /// Wie die Anfrage im Protokoll heißt, wenn nicht wie [titel]: Den Titel
   /// einer Freigabe, um die ein Plugin bittet, bestimmt das Plugin, und der

@@ -19,6 +19,17 @@ class McpTestClient {
   KanalVerbindung? _verbindung;
   final _antworten = <Object?, Completer<Map>>{};
 
+  /// Die Benachrichtigungen des Servers, in der Reihenfolge, wie sie kamen.
+  final benachrichtigungen = <Map>[];
+  final _wartend = <String, Completer<Map>>{};
+
+  /// Wie oft der Server [methode] gemeldet hat.
+  int gemeldet(String methode) => benachrichtigungen.where((n) => n['method'] == methode).length;
+
+  /// Wartet auf die nächste Benachrichtigung [methode], die nach diesem Aufruf
+  /// kommt.
+  Future<Map> naechste(String methode) => (_wartend[methode] ??= Completer<Map>()).future.timeout(notbremse);
+
   Future<KanalVerbindung> _offen() async {
     final bestehend = _verbindung;
     if (bestehend != null) return bestehend;
@@ -27,7 +38,14 @@ class McpTestClient {
     final v = await standardKanalOrt.verbinden(name);
     v.eingang.transform(utf8.decoder).transform(const LineSplitter()).listen((zeile) {
       final n = jsonDecode(zeile);
-      if (n is Map) _antworten.remove(n['id'])?.complete(n);
+      if (n is! Map) return;
+      if (n['id'] == null && n['method'] is String) {
+        benachrichtigungen.add(n);
+        final wartend = _wartend.remove(n['method']);
+        if (wartend != null && !wartend.isCompleted) wartend.complete(n);
+      } else {
+        _antworten.remove(n['id'])?.complete(n);
+      }
     }, onDone: _abreissen);
     return _verbindung = v;
   }
@@ -67,13 +85,15 @@ class McpTestClient {
     return decoded['result'] as Map;
   }
 
-  Future<void> initialize() async {
-    await call('initialize', {
+  /// Meldet sich an und liefert die Antwort auf initialize.
+  Future<Map> initialize() async {
+    final antwort = await call('initialize', {
       'protocolVersion': '2025-06-18',
       'capabilities': <String, Object?>{},
       'clientInfo': {'name': 'contract-test', 'version': '1'},
     });
     await notification('notifications/initialized');
+    return antwort;
   }
 
   Future<void> notification(String method, [Map<String, Object?>? params]) async {

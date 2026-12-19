@@ -277,6 +277,15 @@ class Bruecke {
   KanalVerbindung? _kanal;
   Completer<void>? _angemeldet;
 
+  /// Ob der Client schon eine Werkzeugliste von der Brücke bekommen hat, aus
+  /// der App oder aus der Werkzeugliste.
+  bool _listeGeliefert = false;
+
+  /// Die Verbindung, deren Werkzeuge der Client schon kennt oder gemeldet
+  /// bekommen hat. Eine neue Verbindung (die App lief nicht, als der Client
+  /// seine Liste las, oder wurde neu gestartet) kann andere Werkzeuge haben.
+  KanalVerbindung? _listeBekanntVon;
+
   /// Die initialize-Anfrage des Clients: Mit ihr meldet sich die Brücke bei
   /// der App an, sobald sie eine Sitzung braucht.
   Map<String, dynamic>? _anmeldung;
@@ -370,6 +379,7 @@ class Bruecke {
     if (id == null) return;
     final vonDerApp = await _appNachListeFragen(params).timeout(listenFrist, onTimeout: () => null);
     if (vonDerApp == null) return _ausDerListe(id, initialize: false);
+    _listeGeliefert = true;
     ausgabe(jsonEncode({'jsonrpc': '2.0', 'id': id, 'result': vonDerApp}));
   }
 
@@ -379,6 +389,8 @@ class Bruecke {
   Future<Map?> _appNachListeFragen(Object? params) async {
     if (_kanal == null) await _verbinden(starten: false);
     if (_kanal == null) return null;
+    // Der Client bekommt gleich die Liste dieser Verbindung.
+    _listeBekanntVon = _kanal;
     final nummer = '$_listenNummer${_listenZaehler++}';
     final frage = _listenFragen[nummer] = Completer<Map?>();
     _senden(jsonEncode({'jsonrpc': '2.0', 'id': nummer, 'method': 'tools/list', 'params': ?params}));
@@ -401,6 +413,7 @@ class Bruecke {
       ergebnis = {...l.initialize, 'protocolVersion': l.version(params is Map ? params['protocolVersion'] : null)};
     } else {
       ergebnis = l.tools;
+      _listeGeliefert = true;
     }
     ausgabe(jsonEncode({'jsonrpc': '2.0', 'id': id, 'result': ergebnis}));
   }
@@ -427,6 +440,7 @@ class Bruecke {
     // senden und nicht antworten -- der Client will keine Antwort mehr.
     if (_abgebrochen.contains(id)) return;
     if (grund == null && _kanal != null) {
+      _neueVerbindungMelden();
       final erledigt = _ausstehend[id] = Completer<void>();
       _senden(zeile);
       // Bis die Antwort da ist: Endet stdin, bevor sie kommt, soll sie noch
@@ -451,6 +465,19 @@ class Bruecke {
     } else {
       _fehler(id, -32000, text);
     }
+  }
+
+  /// Hat der Client seine Werkzeugliste von der Brücke, bevor es diese
+  /// Verbindung zur App gab (die App lief noch nicht oder wurde neu
+  /// gestartet), sagt ihm die Brücke einmal, dass sich die Liste geändert
+  /// haben kann: Die App kennt erst jetzt die Werkzeuge ihrer Plugins. Ein
+  /// Client, der das nicht auswertet, liest die Liste weiter nur beim
+  /// Verbinden.
+  void _neueVerbindungMelden() {
+    final k = _kanal;
+    if (identical(_listeBekanntVon, k)) return;
+    _listeBekanntVon = k;
+    if (_listeGeliefert) ausgabe(jsonEncode({'jsonrpc': '2.0', 'method': 'notifications/tools/list_changed'}));
   }
 
   /// Meldet die Brücke bei der App an, mit der initialize-Anfrage des

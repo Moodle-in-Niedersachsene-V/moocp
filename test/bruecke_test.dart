@@ -90,6 +90,13 @@ class Attrappe {
     return brueckenSeite;
   }
 
+  /// Die App meldet allen Verbindungen etwas ohne Anfrage.
+  void melden(Map<String, Object?> benachrichtigung) {
+    for (final s in _seiten) {
+      _senden(s, benachrichtigung);
+    }
+  }
+
   /// Beendet die App: Alle Verbindungen enden.
   void beenden() {
     laeuft = false;
@@ -239,6 +246,12 @@ void main() {
       expect(aus.map((n) => n['id']), [1, 3, 2]);
     });
 
+    test('eine Meldung der App über geänderte Werkzeuge kommt beim Client an', () async {
+      final meldung = {'jsonrpc': '2.0', 'method': 'notifications/tools/list_changed'};
+      final aus = await laufen([anmelden(1), initialisiert, anfrage(2, 'tools/list'), () => app.melden(meldung)]);
+      expect(aus.where((n) => n['method'] == 'notifications/tools/list_changed'), [meldung]);
+    });
+
     test('ping beantwortet die Brücke selbst', () async {
       final aus = await laufen([anmelden(1), anfrage(2, 'ping')]);
       expect(aus.last, {'jsonrpc': '2.0', 'id': 2, 'result': {}});
@@ -269,6 +282,21 @@ void main() {
       expect(aus.last['result'], 'tools/call');
       expect(methoden().map((m) => m.first), ['initialize', 'initialize'], reason: 'neu angemeldet');
       expect(methoden().last, ['initialize', 'notifications/initialized', 'tools/call']);
+    });
+
+    test('App neu gestartet, nachdem der Client die Liste las: er erfährt einmal, dass sich die Liste ändern kann', () async {
+      final aus = await laufen([
+        anmelden(1),
+        initialisiert,
+        anfrage(2, 'tools/list'),
+        () {
+          app.beenden();
+          app.laeuft = true;
+        },
+        anfrage(3, 'tools/call'),
+        anfrage(4, 'tools/call'),
+      ]);
+      expect([for (final n in aus) n['id'] ?? n['method']], [1, 2, 'notifications/tools/list_changed', 3, 4]);
     });
 
     test('App endet mitten im Aufruf: Fehlerantwort, der Aufruf wird nie wiederholt', () async {
@@ -409,6 +437,21 @@ void main() {
       expect(geholt, 2, reason: 'je Anfrage frisch von der exe, durchgereicht');
     });
 
+    test('Liste aus der Werkzeugliste, App startet danach: der Client erfährt einmal, dass sich die Liste ändern kann', () async {
+      final r = await laufen([
+        anmelden(1),
+        initialisiert,
+        anfrage(2, 'tools/list'),
+        () => app.laeuft = true,
+        anfrage(3, 'tools/call'),
+        anfrage(4, 'tools/call'),
+      ]);
+      final meldungen = [for (var i = 0; i < r.length; i++) if (r[i]['method'] == 'notifications/tools/list_changed') i];
+      expect(meldungen, hasLength(1));
+      expect(r[meldungen.single + 1]['id'], 3, reason: 'vor der ersten Antwort, die die App gab');
+      expect(r[meldungen.single].containsKey('params'), isFalse);
+    });
+
     test('eine Version, die die App nicht kann: ihre erste', () async {
       final r = await laufen([anmelden(1, version: '2099-01-01')]);
       expect(r.single['result']['protocolVersion'], '2025-11-25');
@@ -462,7 +505,11 @@ void main() {
         },
       );
 
-      expect(r.map((n) => n['id']), [1, 2, 3], reason: 'die Liste kommt, bevor die App läuft');
+      expect(
+        [for (final n in r) n['id'] ?? n['method']],
+        [1, 2, 'notifications/tools/list_changed', 3],
+        reason: 'die Liste kommt, bevor die App läuft; die Meldung, sobald die App da ist',
+      );
       expect(r.firstWhere((n) => n['id'] == 2)['result']['tools'], [
         {'name': 'status'},
         echo,

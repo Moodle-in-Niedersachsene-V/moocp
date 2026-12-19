@@ -16,6 +16,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show Listenable;
 import 'package:mcp_dart/mcp_dart.dart';
 import 'package:path/path.dart' as p;
 
@@ -70,6 +71,7 @@ class McpDienst implements AufrufKontext {
     this.fragenSicherungsOrdner,
     this.fragetypNotizGeliefert,
     this.kanal,
+    this.werkzeugAenderung,
     this.version = 'unbekannt',
   });
 
@@ -116,6 +118,14 @@ class McpDienst implements AufrufKontext {
   /// Quellen; die eingebauten Werkzeuge bleiben fester Code und laufen nicht
   /// darüber.
   final List<WerkzeugQuelle> werkzeugquellen;
+
+  /// Meldet, dass sich die Werkzeuge der [werkzeugquellen] geändert haben
+  /// könnten (ein Plugin verbunden, getrennt, ein- oder ausgeschaltet). Der
+  /// Server liest dann die Quellen neu und sagt jedem verbundenen Client
+  /// `notifications/tools/list_changed`, wenn die Liste dieser Sitzung sich
+  /// wirklich ändert; ohne Änderung schweigt er. Ohne Angabe bleibt die Liste
+  /// einer Sitzung, wie sie beim Verbinden war.
+  final Listenable? werkzeugAenderung;
 
   /// Lädt die CD-Vorlagen der SchuCu-Tabelle für lernsituation_pruefen,
   /// Schulform -> HTML (lernsituation_pruefung.dart, schucuVorlagenDateien).
@@ -169,7 +179,7 @@ class McpDienst implements AufrufKontext {
 
   KanalLauscher? _lauscher;
   StreamSubscription<KanalVerbindung>? _annahme;
-  final _sitzungen = <({McpServer server, KanalVerbindung verbindung})>{};
+  final _sitzungen = <_Sitzung>{};
 
   /// Ob der Server lauscht.
   bool get laeuft => _lauscher != null;
@@ -195,6 +205,7 @@ class McpDienst implements AufrufKontext {
     );
     _lauscher = l;
     _laufendeNamen[profil.port] = name;
+    werkzeugAenderung?.addListener(_werkzeugeAbgleichen);
     _annahme = l.verbindungen.listen(
       _verbindungAufnehmen,
       // Der Kanal kann nicht weiter lauschen (Windows: keine neue Pipe-Instanz):
@@ -213,9 +224,11 @@ class McpDienst implements AufrufKontext {
   /// bricht das laufende Aufrufe ab -- ein offener Freigabedialog schließt
   /// sich (E4).
   Future<void> _verbindungAufnehmen(KanalVerbindung v) async {
-    final server = _erzeugen();
+    final quellen = _Quellenstand();
+    final server = _erzeugen(quellenstand: quellen);
     final aus = StreamController<List<int>>();
-    final eintrag = (server: server, verbindung: v);
+    final transport = _SitzungsTransport(stream: v.eingang, sink: aus.sink);
+    final eintrag = _Sitzung(server, v, transport, quellen);
     _sitzungen.add(eintrag);
     aus.stream.listen(v.senden);
     server.server.onclose = () {
@@ -224,7 +237,7 @@ class McpDienst implements AufrufKontext {
       unawaited(v.schliessen());
     };
     try {
-      await server.connect(IOStreamTransport(stream: v.eingang, sink: aus.sink));
+      await server.connect(transport);
     } catch (_) {
       _sitzungen.remove(eintrag);
       unawaited(aus.close());
@@ -313,6 +326,7 @@ class McpDienst implements AufrufKontext {
   }
 
   Future<void> stoppen() async {
+    werkzeugAenderung?.removeListener(_werkzeugeAbgleichen);
     _kartenKontexte.leeren();
     _testbetrieb.beenden();
     _laufendeNamen.remove(profil.port);
@@ -406,11 +420,15 @@ class McpDienst implements AufrufKontext {
   /// [werkzeugquellen]. Ohne [protokollieren] für die Werkzeugliste: Die App
   /// fragt sich dort selbst, das ist keine Verbindung eines KI-Werkzeugs.
   /// Ein Werkzeugname, der zweimal vorkommt, bricht ab und nennt den Namen.
-  McpServer _erzeugen({bool protokollieren = true, bool mitQuellen = true}) {
+  McpServer _erzeugen({bool protokollieren = true, bool mitQuellen = true, _Quellenstand? quellenstand}) {
     final server = McpServer(
       Implementation(name: 'moocp', version: version),
       options: const McpServerOptions(protocol: _protokoll),
     );
+    // Jeder Client erfährt im initialize, dass der Server Änderungen der
+    // Werkzeugliste meldet; ein Client, der das nicht auswertet, liest die
+    // Liste weiter nur beim Verbinden.
+    server.server.registerCapabilities(const ServerCapabilities(tools: ServerCapabilitiesTools(listChanged: true)));
     // Wer sich verbindet, nennt beim initialize Namen und Version. Das steht
     // im Protokoll und in status: Mit mehreren möglichen KI-Werkzeugen
     // (einrichtung.dart) ist es der einzige Weg, hinterher zu wissen, welches
@@ -422,30 +440,81 @@ class McpDienst implements AufrufKontext {
       );
     }
     _eingebauteWerkzeuge(server);
-    for (final quelle in mitQuellen ? werkzeugquellen : const <WerkzeugQuelle>[]) {
-      for (final werkzeug in quelle.werkzeuge(profil)) {
-        _aufrufe.registrierenBeschrieben(
-          server,
-          werkzeug,
-          // Das Profil zum Zeitpunkt des Aufrufs: Die Oberfläche tauscht es
-          // beim Bearbeiten aus.
-          ausfuehren: (a, abbruch) => quelle.aufrufen(
-            WerkzeugAufruf(
-              name: werkzeug.name,
-              args: a,
-              profil: profil,
-              token: aufrufToken(),
-              abbruch: abbruch,
-              // Mit dem Zähler dieses Aufrufs: Lässt die Stufe eine Freigabe
-              // aus, um die das Plugin bittet, erfährt die KI es in der
-              // Antwort auf genau diesen Aufruf.
-              kontext: _KontextImAufruf(this, Freigaben.zaehlerImAufruf),
-            ),
-          ),
-        );
-      }
-    }
+    if (mitQuellen) _quellenRegistrieren(server, quellenstand ?? _Quellenstand());
     return server;
+  }
+
+  /// Hängt die Werkzeuge der [werkzeugquellen] in [server] ein und merkt sich
+  /// in [stand], was eingehängt ist, damit [_sitzungAbgleichen] es später
+  /// wieder herausnehmen kann.
+  void _quellenRegistrieren(McpServer server, _Quellenstand stand) {
+    final alle = [
+      for (final quelle in werkzeugquellen)
+        for (final werkzeug in quelle.werkzeuge(profil)) (quelle: quelle, werkzeug: werkzeug),
+    ];
+    for (final (:quelle, :werkzeug) in alle) {
+      final tool = _aufrufe.registrierenBeschrieben(
+        server,
+        werkzeug,
+        // Das Profil zum Zeitpunkt des Aufrufs: Die Oberfläche tauscht es
+        // beim Bearbeiten aus.
+        ausfuehren: (a, abbruch) => quelle.aufrufen(
+          WerkzeugAufruf(
+            name: werkzeug.name,
+            args: a,
+            profil: profil,
+            token: aufrufToken(),
+            abbruch: abbruch,
+            // Mit dem Zähler dieses Aufrufs: Lässt die Stufe eine Freigabe
+            // aus, um die das Plugin bittet, erfährt die KI es in der
+            // Antwort auf genau diesen Aufruf.
+            kontext: _KontextImAufruf(this, Freigaben.zaehlerImAufruf),
+          ),
+        ),
+      );
+      stand.tools.add((name: werkzeug.name, tool: tool));
+    }
+    stand.signatur = _signatur([for (final a in alle) a.werkzeug]);
+  }
+
+  /// Ein Fingerabdruck der Werkzeuge: gleich, wenn ein Client dieselbe Liste
+  /// läse. Keine Namen oder Inhalte gehen irgendwohin; er wird nur verglichen.
+  static String _signatur(List<WerkzeugBeschreibung> liste) => jsonEncode([
+    for (final w in liste) [w.name, w.titel, w.beschreibung, w.eingabeSchema, w.nurLesen, w.zerstoerend],
+  ]);
+
+  void _werkzeugeAbgleichen() {
+    for (final s in [..._sitzungen]) {
+      _sitzungAbgleichen(s);
+    }
+  }
+
+  /// Bringt die Werkzeuge der Quellen in [s] auf den Stand, den eine neue
+  /// Sitzung bekäme: alle heraus, alle neu in der Reihenfolge der Quellen. Der
+  /// Client bekommt eine Meldung je Änderung, nicht je Werkzeug, und keine,
+  /// solange er sich nicht initialisiert hat (dann liest er die neue Liste
+  /// ohnehin) oder sich nichts ändert. Ein offener Werkzeugaufruf bleibt
+  /// unberührt: Er läuft mit seiner Hülle weiter.
+  void _sitzungAbgleichen(_Sitzung s) {
+    final stand = s.quellen;
+    final neueListe = [for (final q in werkzeugquellen) ...q.werkzeuge(profil)];
+    if (_signatur(neueListe) == stand.signatur) return;
+    try {
+      for (final (:name, :tool) in stand.tools) {
+        _aufrufe.abmelden(s.server, name, tool);
+      }
+      stand.tools.clear();
+      _quellenRegistrieren(s.server, stand);
+    } on StateError catch (e) {
+      protokoll.eintrag(Art.fehler, 'Werkzeuge der Plugins in einer Sitzung nicht aktualisiert: ${e.message}');
+    }
+    if (s.server.server.getClientVersion() != null) {
+      unawaited(
+        s.transport.listeMelden().catchError(
+          (Object e) => protokoll.eintrag(Art.fehler, 'Änderung der Werkzeuge nicht gemeldet (${e.runtimeType})'),
+        ),
+      );
+    }
   }
 
   /// Ein eingebautes Werkzeug für ein Plugin (plugin/app_adresse.dart): über
@@ -795,4 +864,37 @@ class _KontextImAufruf implements AufrufKontext {
 
   @override
   String? get testDialogantworten => _dienst.testDialogantworten;
+}
+
+/// Eine MCP-Sitzung: ihr Server, ihre Verbindung und die Werkzeuge der
+/// Quellen, die gerade darin stehen.
+class _Sitzung {
+  _Sitzung(this.server, this.verbindung, this.transport, this.quellen);
+
+  final McpServer server;
+  final KanalVerbindung verbindung;
+  final _SitzungsTransport transport;
+  final _Quellenstand quellen;
+}
+
+/// Was von den Werkzeugen der Quellen in einer Sitzung eingehängt ist.
+class _Quellenstand {
+  final tools = <({String name, RegisteredTool tool})>[];
+  String signatur = '';
+}
+
+/// Der Transport einer Sitzung. mcp_dart meldet `tools/list_changed` bei jedem
+/// einzelnen Werkzeug, das es ein- oder aushängt, und schickt die Meldung erst
+/// nach dem Aufruf ab; er lässt sie darum nie durch. Gesendet wird nur
+/// [listeMelden], einmal je Änderung der Liste.
+class _SitzungsTransport extends IOStreamTransport {
+  _SitzungsTransport({required super.stream, required super.sink});
+
+  @override
+  Future<void> send(JsonRpcMessage message, {int? relatedRequestId}) async {
+    if (message is JsonRpcNotification && message.method == Method.notificationsToolsListChanged) return;
+    return super.send(message, relatedRequestId: relatedRequestId);
+  }
+
+  Future<void> listeMelden() => super.send(const JsonRpcToolListChangedNotification());
 }

@@ -233,6 +233,7 @@ class WerkzeugAufrufe {
           '${zaehler.testfreigaben > 0 ? '\n$testfreigabeHinweis' : ''}'
           '${(ausnahme?.erteilt ?? 0) > 0 ? '\n\nCodeausnahme: Die Lehrkraft hat in der App für diesen Aufruf zugestimmt '
               '(${ausnahme!.befunde} ${ausnahme!.befunde == 1 ? 'Befund' : 'Befunde'}). Sie gilt nur für diesen Vorgang.' : ''}';
+      freigaben.laufendeAufrufe++;
       try {
         final String text;
         try {
@@ -280,6 +281,8 @@ class WerkzeugAufrufe {
         final b = fehlerBeschreibung(x, st);
         protokoll.eintrag(Art.fehler, ohneWegZurKi ? '$name: Fehler' : '$name: $b');
         return _fehler('Unerwarteter Fehler: $b${anhang()}');
+      } finally {
+        freigaben.laufendeAufrufe--;
       }
     }
 

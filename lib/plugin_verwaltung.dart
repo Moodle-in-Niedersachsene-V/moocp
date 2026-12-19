@@ -735,6 +735,40 @@ Future<EntwicklungsPlugin?> entwicklungSchritt(
   };
 }
 
+/// Ob ein zugestimmtes Plugin erst mit dem nächsten Start von moocp läuft: Es
+/// läuft nicht, startet nicht gerade neu und hat keinen Startfehler -- genau
+/// dann steht auf der Karte „läuft ab dem nächsten Start“ (#539).
+bool pluginWartetAufStart(LaufendePlugins laufende, PluginEintrag e) =>
+    !laufende.laeuft(e) && !laufende.startetNeu(e) && laufende.startfehler(e) == null;
+
+/// Fragt, ob moocp jetzt neu starten soll, damit ein frisch zugestimmtes
+/// Plugin läuft (#539). „Später“ und das Schließen ändern nichts.
+Future<bool> pluginNeustartFragen(BuildContext context) async {
+  final ja = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: const Text('moocp neu starten?'),
+      content: const SizedBox(
+        width: 460,
+        child: Text('Das Plugin wird erst nach einem Neustart von moocp aktiv. Jetzt neu starten?'),
+      ),
+      actions: [
+        TextButton(
+          key: const Key('plugin-neustart-spaeter'),
+          onPressed: () => Navigator.pop(c, false),
+          child: const Text('Später'),
+        ),
+        FilledButton(
+          key: const Key('plugin-neustart-jetzt'),
+          onPressed: () => Navigator.pop(c, true),
+          child: const Text('Jetzt neu starten'),
+        ),
+      ],
+    ),
+  );
+  return ja == true;
+}
+
 /// Die Kategorie „Plugins“ der Einstellungen: je gefundenem Plugin der Stand,
 /// gemeldeter Zustand (E42), Profile (wenn es mehrere gibt, E32) und nach
 /// einem Ausfall der Knopf „Neu starten“. Die Zustimmung ändern führt in
@@ -757,8 +791,14 @@ class PluginsBereich extends StatefulWidget {
     this.archivSystem,
     this.archivArch,
     this.onChanged,
+    this.appNeustarten,
     super.key,
   });
+
+  /// Startet moocp neu, damit ein Plugin läuft, das erst mit dem nächsten
+  /// Start läuft (#539); fragt bei laufender Arbeit selbst nach. Ohne Angabe
+  /// gibt es weder die Frage noch den Knopf.
+  final Future<void> Function()? appNeustarten;
 
   final Plugins plugins;
   final List<Profil> profile;
@@ -897,6 +937,18 @@ class _PluginsBereichState extends State<PluginsBereich> {
       protokoll: widget.protokoll,
     );
     if (mounted) setState(() {});
+    await _neustartAnbieten(stand.eintrag);
+  }
+
+  /// Nach einer Zustimmung: Läuft das Plugin erst nach einem Neustart, fragt
+  /// moocp, ob jetzt neu gestartet werden soll (#539).
+  Future<void> _neustartAnbieten(PluginEintrag e) async {
+    final neustart = widget.appNeustarten;
+    final laufende = widget.laufende;
+    if (neustart == null || laufende == null || !mounted) return;
+    if (widget.plugins.stand(e).zustand != PluginZustand.zugestimmt) return;
+    if (!pluginWartetAufStart(laufende, e)) return;
+    if (await pluginNeustartFragen(context)) await neustart();
   }
 
   Future<void> _ausDateiInstallieren() async {
@@ -1280,6 +1332,16 @@ class _PluginsBereichState extends State<PluginsBereich> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(h.text, style: h.fehler ? TextStyle(color: theme.colorScheme.error) : klein),
+                      if (widget.appNeustarten != null && pluginWartetAufStart(laufende, e))
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: OutlinedButton.icon(
+                            key: Key('plugin-app-neustarten-${e.ordner}'),
+                            icon: const Icon(Icons.restart_alt, size: 18),
+                            label: const Text('moocp neu starten'),
+                            onPressed: () => widget.appNeustarten!(),
+                          ),
+                        ),
                       if (laufende.ausgefallen(e))
                         Padding(
                           padding: const EdgeInsets.only(top: 6),

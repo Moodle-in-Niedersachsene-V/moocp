@@ -49,6 +49,7 @@ import 'moodle/zeilenvergleich.dart';
 import 'nur_maus.dart';
 import 'mcp/werkzeugquelle.dart';
 import 'plattform/kindprozess.dart';
+import 'plattform/neustart.dart';
 import 'plattform/plattform.dart' show benutzerordner;
 import 'plattform/privater_ordner.dart' show PrivaterOrdnerFehler;
 import 'plattform/window_placement_keeper.dart';
@@ -1251,6 +1252,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
         profile: _alleProfile,
         aktuellesProfil: _profil,
         laufendePlugins: widget.laufendePlugins,
+        appNeustarten: _appNeustarten,
         pluginAblage: widget.laufendePlugins?.ablage,
         pluginsOrdner: Directory(pluginsOrdner),
         moodle: _moodle,
@@ -1280,6 +1282,49 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
       case null:
         break;
     }
+  }
+
+  /// Startet moocp neu, etwa damit ein frisch zugestimmtes Plugin läuft (#539):
+  /// Das Hilfsprogramm wartet auf das Ende dieser App und startet sie dann
+  /// (plattform/neustart.dart); beendet wird auf dem regulären Weg
+  /// (_beenden: Plugins zu, Arbeitsordner geleert). Läuft gerade Arbeit oder
+  /// wartet eine Freigabe, fragt die App vorher noch einmal.
+  Future<void> _appNeustarten() async {
+    if (_beendet) return;
+    final wartet = _beschaeftigt || _wartetHier || _instanzen.any((i) => i.freigaben.aktuell != null || i.freigaben.laufendeAufrufe > 0);
+    if (wartet) {
+      final ja = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Trotzdem neu starten?'),
+          content: const SizedBox(
+            width: 460,
+            child: Text(
+              'moocp arbeitet gerade, oder eine Freigabe wartet auf Ihre Antwort. '
+              'Ein Neustart bricht das ab.',
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Abbrechen')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Trotzdem neu starten')),
+          ],
+        ),
+      );
+      if (ja != true || !mounted || _beendet) return;
+    }
+    try {
+      await appNeustartVorbereiten();
+    } catch (e) {
+      widget.protokoll.eintrag(Art.fehler, 'Neustart nicht gestartet (${e.runtimeType})');
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(content: Text('moocp ließ sich nicht neu starten. Bitte beenden und selbst starten.')),
+        );
+      }
+      return;
+    }
+    widget.protokoll.eintrag(Art.info, 'moocp wird neu gestartet');
+    await _beenden();
   }
 
   Future<void> _profilLoeschen() async {

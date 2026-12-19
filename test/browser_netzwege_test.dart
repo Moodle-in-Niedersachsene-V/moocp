@@ -4,7 +4,7 @@
 // versucht, auf allen bekannten Wegen eigene Empfänger auf diesem Rechner zu
 // erreichen. Jede Verbindung an einem Empfänger ist ein Fehler.
 //
-// Läuft nur unter Linux und nur mit einem installierten Chrome, Chromium oder
+// Läuft unter Linux und macOS und nur mit einem installierten Chrome, Chromium oder
 // Edge; sonst wird übersprungen.
 import 'dart:convert';
 import 'dart:io';
@@ -237,7 +237,7 @@ setTimeout(() => { window.__fertig = true; }, 4000);
       // Die Seite selbst kam durch die App.
       expect(seite.gesehen, contains(_seite));
     },
-    skip: Platform.isLinux ? false : 'Gemessen wird unter Linux',
+    skip: Platform.isLinux || Platform.isMacOS ? false : 'Gemessen wird unter Linux und macOS',
     timeout: const Timeout(Duration(minutes: 2)),
   );
 }

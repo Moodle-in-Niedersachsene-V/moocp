@@ -23,11 +23,33 @@ abstract interface class BrowserSuche {
   /// Ob die Verwaltung des Rechners die Fernsteuerung der Art abgeschaltet
   /// hat ([BrowserArt.richtlinie]). Fehlt die Richtlinie, ist sie erlaubt.
   Future<bool> fernsteuerungVerboten(BrowserArt art);
+
+  /// Der Name der ersten Richtlinie aus [proxyRichtlinien], die die Verwaltung
+  /// für die Art gesetzt hat (mit jedem Wert), oder null.
+  Future<String?> proxyRichtlinie(BrowserArt art);
+}
+
+/// Wie die Suche ein Systemprogramm (reg, defaults) aufruft; für Tests
+/// austauschbar.
+typedef Ausfuehren = Future<ProcessResult> Function(String programm, List<String> argumente);
+
+/// Der erste Name aus [proxyRichtlinien], der in [text] als eigener Eintrag
+/// vorkommt: [muster] baut den Ausdruck für einen Namen.
+String? _ersterProxyName(String text, String Function(String name) muster) {
+  for (final name in proxyRichtlinien) {
+    if (RegExp(muster(name), multiLine: true, caseSensitive: false).hasMatch(text)) return name;
+  }
+  return null;
 }
 
 /// Windows: Browser über die Registrierung (App Paths) und die üblichen
 /// Programmordner; Richtlinien in der Registry.
 class WindowsBrowserSuche implements BrowserSuche {
+  /// [ausfuehren] ist für Tests austauschbar.
+  WindowsBrowserSuche({Ausfuehren? ausfuehren}) : _ausfuehren = ausfuehren ?? prozessAusfuehren;
+
+  final Ausfuehren _ausfuehren;
+
   @override
   List<BrowserArt> get arten => [
     for (final a in BrowserArt.values)
@@ -52,11 +74,24 @@ class WindowsBrowserSuche implements BrowserSuche {
     }
     return false;
   }
+
+  /// Alle Werte des Richtlinienschlüssels in einer Abfrage, HKLM und HKCU.
+  @override
+  Future<String?> proxyRichtlinie(BrowserArt art) async {
+    final ort = art.windows;
+    if (ort == null) return null;
+    for (final wurzel in ['HKLM', 'HKCU']) {
+      final t = await _reg(['$wurzel\\${ort.richtlinien}'], _ausfuehren);
+      final name = _ersterProxyName(t, (n) => '^\\s+$n\\s+REG_');
+      if (name != null) return name;
+    }
+    return null;
+  }
 }
 
-Future<String> _reg(List<String> argumente) async {
+Future<String> _reg(List<String> argumente, [Ausfuehren ausfuehren = prozessAusfuehren]) async {
   try {
-    return '${(await prozessAusfuehren('reg', ['query', ...argumente])).stdout}';
+    return '${(await ausfuehren('reg', ['query', ...argumente])).stdout}';
   } on ProcessException {
     return '';
   }
@@ -83,6 +118,11 @@ Future<String?> _finden(String exe, List<String> ordner) async {
 /// macOS: Browser im Programmbündel in /Applications oder im Benutzerordner;
 /// Richtlinien über die verwalteten Einstellungen.
 class MacBrowserSuche implements BrowserSuche {
+  /// [ausfuehren] ist für Tests austauschbar.
+  MacBrowserSuche({Ausfuehren? ausfuehren}) : _ausfuehren = ausfuehren ?? prozessAusfuehren;
+
+  final Ausfuehren _ausfuehren;
+
   @override
   List<BrowserArt> get arten => [
     for (final a in BrowserArt.values)
@@ -106,23 +146,43 @@ class MacBrowserSuche implements BrowserSuche {
   /// Fernsteuerung erlaubt, wie unter Windows ohne Schlüssel.
   @override
   Future<bool> fernsteuerungVerboten(BrowserArt art) async {
-    final domaene = art.mac?.domaene;
-    if (domaene == null) return false;
-    final benutzer = Platform.environment['USER'];
-    final orte = [
-      p.join('/Library/Managed Preferences', domaene),
-      if (benutzer != null && benutzer.isNotEmpty)
-        p.join('/Library/Managed Preferences', benutzer, domaene),
-    ];
-    for (final ort in orte) {
+    for (final ort in _verwaltet(art)) {
       try {
-        final r = await prozessAusfuehren('defaults', ['read', ort, art.richtlinie]);
+        final r = await _ausfuehren('defaults', ['read', ort, art.richtlinie]);
         if (r.exitCode == 0 && '${r.stdout}'.trim() == '0') return true;
       } on ProcessException {
         // Ohne defaults gibt es keine Richtlinie zu lesen.
       }
     }
     return false;
+  }
+
+  /// Die verwalteten Einstellungen der Art, für alle und für den Benutzer, als
+  /// Liste der Einträge (`defaults read` ohne Schlüssel).
+  @override
+  Future<String?> proxyRichtlinie(BrowserArt art) async {
+    for (final ort in _verwaltet(art)) {
+      try {
+        final r = await _ausfuehren('defaults', ['read', ort]);
+        if (r.exitCode != 0) continue;
+        final name = _ersterProxyName('${r.stdout}', (n) => '^\\s*"?$n"?\\s*=');
+        if (name != null) return name;
+      } on ProcessException {
+        // Ohne defaults gibt es keine Richtlinie zu lesen.
+      }
+    }
+    return null;
+  }
+
+  /// Die Orte der verwalteten Einstellungen der Art (Profil oder MDM).
+  List<String> _verwaltet(BrowserArt art) {
+    final domaene = art.mac?.domaene;
+    if (domaene == null) return const [];
+    final benutzer = Platform.environment['USER'];
+    return [
+      p.join('/Library/Managed Preferences', domaene),
+      if (benutzer != null && benutzer.isNotEmpty) p.join('/Library/Managed Preferences', benutzer, domaene),
+    ];
   }
 }
 
@@ -173,24 +233,48 @@ class LinuxBrowserSuche implements BrowserSuche {
   /// ist sie erlaubt, wie unter Windows ohne Schlüssel.
   @override
   Future<bool> fernsteuerungVerboten(BrowserArt art) async {
-    for (final o in _richtlinien ?? art.linux?.richtlinien ?? const <String>[]) {
-      final d = Directory(o);
-      if (!d.existsSync()) continue;
+    await for (final text in _richtlinienDateien(art)) {
       try {
-        for (final datei in d.listSync().whereType<File>().where(
-          (f) => f.path.endsWith('.json'),
-        )) {
-          final inhalt = jsonDecode(await datei.readAsString());
-          if (inhalt is Map && inhalt[art.richtlinie] == false) {
-            return true;
-          }
-        }
-      } on FileSystemException {
-        // Nicht lesbar: dann gibt es für uns keine Richtlinie zu sehen.
+        final inhalt = jsonDecode(text);
+        if (inhalt is Map && inhalt[art.richtlinie] == false) return true;
       } on FormatException {
         // Kein gültiges JSON: Der Browser liest sie auch nicht.
       }
     }
     return false;
+  }
+
+  /// Gilt jeder Schlüssel aus [proxyRichtlinien], mit jedem Wert. Gesucht wird
+  /// im Text: Chromium liest auch JSON mit Komma am Ende oder Kommentaren, das
+  /// `jsonDecode` verwirft, und der Name in Anführungszeichen genügt, um den
+  /// Browser nicht zu benutzen (im Zweifel gesperrt).
+  @override
+  Future<String?> proxyRichtlinie(BrowserArt art) async {
+    await for (final text in _richtlinienDateien(art)) {
+      for (final name in proxyRichtlinien) {
+        if (text.contains('"$name"')) return name;
+      }
+    }
+    return null;
+  }
+
+  /// Der Text jeder lesbaren Datei in den Richtlinienordnern der Art, ohne
+  /// Endungsfilter: Chromium liest jede Datei des Ordners.
+  Stream<String> _richtlinienDateien(BrowserArt art) async* {
+    for (final o in _richtlinien ?? art.linux?.richtlinien ?? const <String>[]) {
+      final d = Directory(o);
+      if (!d.existsSync()) continue;
+      try {
+        for (final datei in d.listSync().whereType<File>()) {
+          try {
+            yield await datei.readAsString();
+          } on FileSystemException {
+            // Nicht lesbar: dann gibt es für uns keine Richtlinie zu sehen.
+          }
+        }
+      } on FileSystemException {
+        // Ordner nicht lesbar.
+      }
+    }
   }
 }

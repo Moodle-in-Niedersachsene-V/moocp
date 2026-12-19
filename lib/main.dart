@@ -3782,109 +3782,6 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
     );
   }
 
-  /// [child] scrolling as a whole when [scroll], else as it is.
-  static Widget _scrollIf(bool scroll, Widget child) =>
-      scroll ? SingleChildScrollView(child: child) : child;
-
-  /// A part of the content column: with [scroll] (the column is unbounded)
-  /// [height] tall at most, else it takes the room it is given ([flexible]
-  /// shrinks to its content, otherwise it fills its share of [flex]).
-  static Widget _roomFor(
-    bool scroll,
-    double height,
-    Widget child, {
-    bool flexible = false,
-    int flex = 1,
-  }) {
-    if (scroll) {
-      return flexible
-          ? ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: height),
-              child: child,
-            )
-          : SizedBox(height: height, child: child);
-    }
-    return flexible
-        ? Flexible(flex: flex, child: child)
-        : Expanded(flex: flex, child: child);
-  }
-
-  /// One row of the list of a collective approval (see build).
-  Widget _operationRow(BuildContext context, int i, CollectiveSummary summary) {
-    final o = anfrage.operations[i];
-    final deviation = summary.deviations[i];
-    final bold = const TextStyle(
-      fontFamily: 'Consolas',
-      fontWeight: FontWeight.bold,
-    );
-    return Semantics(
-      container: true,
-      child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 3),
-        padding: const EdgeInsets.all(4),
-        decoration: deviation == null
-            ? null
-            : BoxDecoration(
-                color: Colors.orange.withValues(alpha: 0.18),
-                border: Border.all(color: Colors.orange.shade800, width: 1.5),
-              ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              width: 44 * _schrift(context),
-              child: Text(
-                '${i + 1}.',
-                textAlign: TextAlign.right,
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (deviation != null)
-                    Semantics(
-                      container: true,
-                      label:
-                          'Vorgang ${i + 1} weicht vom häufigsten ab: $deviation',
-                      excludeSemantics: true,
-                      child: Row(
-                        children: [
-                          const Icon(Icons.warning_amber, size: 16),
-                          const SizedBox(width: 4),
-                          Flexible(
-                            child: Text(
-                              'weicht ab ($deviation)',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  Text('moocp: ${o.address}', style: bold),
-                  Text(
-                    'moocp: Felder: ${o.fields.isEmpty ? 'keine' : o.fields.join(', ')}',
-                    style: bold,
-                  ),
-                  Container(
-                    margin: const EdgeInsets.only(left: 16, top: 2),
-                    padding: const EdgeInsets.all(4),
-                    color: Colors.black12,
-                    child: Text('Plugin: ${o.line}'),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   bool get _ordnerFrei =>
       !anfrage.schritteVerlangt || anfrage.oeffnen == null || _geoeffnet;
   double _schrift(BuildContext context) => MediaQuery.textScalerOf(context).scale(1);
@@ -4168,7 +4065,7 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
           // A collective approval has more parts than a large text size and a
           // small window leave room for: its content scrolls as a whole, and
           // the list of operations and the facts keep a fixed height inside.
-          child: _scrollIf(
+          child: _ScrollIf(
             scrollAll,
             Column(
             mainAxisSize: scrollAll ? MainAxisSize.min : MainAxisSize.max,
@@ -4219,7 +4116,7 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
                       ?.copyWith(fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 4),
-                _roomFor(
+                _RoomFor(
                   scrollAll,
                   140,
                   DecoratedBox(
@@ -4254,7 +4151,7 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
                       ?.copyWith(fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 4),
-                _roomFor(
+                _RoomFor(
                   scrollAll,
                   300,
                   flex: 2,
@@ -4284,7 +4181,7 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
                               padding: const EdgeInsets.all(8),
                               itemCount: anfrage.operations.length,
                               itemBuilder: (_, i) =>
-                                  _operationRow(context, i, summary),
+                                  _OperationRow(anfrage.operations[i], i, summary),
                             ),
                           ),
                         ),
@@ -4322,7 +4219,7 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
                 // Takes what the list of operations leaves (a third of the
                 // room at most) and scrolls for itself; no fixed height, so
                 // nothing overflows at large text sizes.
-                _roomFor(scrollAll, 140, punkteUndLinks(), flexible: true)
+                _RoomFor(scrollAll, 140, punkteUndLinks(), flexible: true)
               else
                 ConstrainedBox(
                   constraints: BoxConstraints(
@@ -4756,4 +4653,131 @@ class _ProtokollAnsichtState extends State<ProtokollAnsicht> {
 class _NichtGesendet implements Exception {
   const _NichtGesendet({required this.abgelehnt});
   final bool abgelehnt;
+}
+
+/// [child] scrolling as a whole when [scroll], else as it is.
+class _ScrollIf extends StatelessWidget {
+  const _ScrollIf(this.scroll, this.child);
+  final bool scroll;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      scroll ? SingleChildScrollView(child: child) : child;
+}
+
+  /// A part of the content column: with [scroll] (the column is unbounded)
+  /// [height] tall at most, else it takes the room it is given ([flexible]
+  /// shrinks to its content, otherwise it fills its share of [flex]).
+class _RoomFor extends StatelessWidget {
+  const _RoomFor(
+    this.scroll,
+    this.height,
+    this.child, {
+    this.flexible = false,
+    this.flex = 1,
+  });
+  final bool scroll;
+  final double height;
+  final Widget child;
+  final bool flexible;
+  final int flex;
+
+  @override
+  Widget build(BuildContext context) {
+    if (scroll) {
+      return flexible
+          ? ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: height),
+              child: child,
+            )
+          : SizedBox(height: height, child: child);
+    }
+    return flexible
+        ? Flexible(flex: flex, child: child)
+        : Expanded(flex: flex, child: child);
+  }
+}
+
+  /// One row of the list of a collective approval (see build).
+class _OperationRow extends StatelessWidget {
+  const _OperationRow(this.o, this.i, this.summary);
+  final ApprovalOperation o;
+  final int i;
+  final CollectiveSummary summary;
+
+  @override
+  Widget build(BuildContext context) {
+    final deviation = summary.deviations[i];
+    final bold = const TextStyle(
+      fontFamily: 'Consolas',
+      fontWeight: FontWeight.bold,
+    );
+    return Semantics(
+      container: true,
+      child: Container(
+        margin: const EdgeInsets.symmetric(vertical: 3),
+        padding: const EdgeInsets.all(4),
+        decoration: deviation == null
+            ? null
+            : BoxDecoration(
+                color: Colors.orange.withValues(alpha: 0.18),
+                border: Border.all(color: Colors.orange.shade800, width: 1.5),
+              ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 44 * MediaQuery.textScalerOf(context).scale(1),
+              child: Text(
+                '${i + 1}.',
+                textAlign: TextAlign.right,
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (deviation != null)
+                    Semantics(
+                      container: true,
+                      label:
+                          'Vorgang ${i + 1} weicht vom häufigsten ab: $deviation',
+                      excludeSemantics: true,
+                      child: Row(
+                        children: [
+                          const Icon(Icons.warning_amber, size: 16),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              'weicht ab ($deviation)',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  Text('moocp: ${o.address}', style: bold),
+                  Text(
+                    'moocp: Felder: ${o.fields.isEmpty ? 'keine' : o.fields.join(', ')}',
+                    style: bold,
+                  ),
+                  Container(
+                    margin: const EdgeInsets.only(left: 16, top: 2),
+                    padding: const EdgeInsets.all(4),
+                    color: Colors.black12,
+                    child: Text('Plugin: ${o.line}'),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

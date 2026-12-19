@@ -611,7 +611,6 @@ class LaufendePlugins implements WerkzeugQuelle {
             Art.info,
             'Plugin ${laufend.name} gestartet (${laufend.verbindung.werkzeuge.length} Werkzeuge)',
           );
-          _protokoll.eintrag(Art.info, neueWerkzeugeHinweis);
           await plugins.werkzeugeMerken(e, laufend.verbindung.werkzeuge);
         } on PluginStartFehler catch (f) {
           if (_beendet) return;
@@ -852,7 +851,6 @@ class LaufendePlugins implements WerkzeugQuelle {
     _seitNeustart[e.ordner] = Stopwatch()..start();
     _einsetzen(l);
     _protokoll.eintrag(Art.info, 'Plugin ${l.name} neu gestartet (${l.verbindung.werkzeuge.length} Werkzeuge)');
-    _protokoll.eintrag(Art.info, neueWerkzeugeHinweis);
     try {
       await _plugins?.werkzeugeMerken(e, l.verbindung.werkzeuge);
     } catch (x) {

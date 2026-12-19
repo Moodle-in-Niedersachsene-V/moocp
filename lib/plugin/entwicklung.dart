@@ -136,11 +136,6 @@ EntwicklungsPlugin entwicklungVorbereiten(String ordner, Map<String, String> umg
   return EntwicklungsPlugin(schluessel, ordner: pfad, beschreibung: beschreibung, port: port);
 }
 
-/// Der Satz im Protokoll nach einem verbundenen Plugin: moocp meldet geänderte
-/// Werkzeuge den KI-Werkzeugen, aber nicht jedes liest die Liste daraufhin neu.
-const neueWerkzeugeHinweis =
-    'Eine schon laufende Sitzung im KI-Werkzeug zeigt neue Werkzeuge je nach KI-Werkzeug erst nach dem Neuverbinden.';
-
 /// Ein angehängtes Entwicklungs-Plugin: die Verbindung, die zuletzt bekannten
 /// Werkzeuge und das Wiederverbinden. Eine Werkzeugquelle ist es nicht selbst;
 /// laufende_plugins.dart bietet seine Werkzeuge neben denen der gestarteten
@@ -300,7 +295,6 @@ class AngehaengtesPlugin {
           ? 'Entwicklungs-Plugin $_name wieder verbunden ($anzahl)'
           : 'Entwicklungs-Plugin $_name verbunden ($anzahl)',
     );
-    _protokoll.eintrag(Art.info, neueWerkzeugeHinweis);
     _jeVerbunden = true;
     beiWerkzeugen?.call();
   }

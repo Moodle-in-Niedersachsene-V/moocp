@@ -484,9 +484,13 @@ class McpDienst implements AufrufKontext {
   ]);
 
   void _werkzeugeAbgleichen() {
+    var gemeldet = false;
     for (final s in [..._sitzungen]) {
-      _sitzungAbgleichen(s);
+      if (_sitzungAbgleichen(s)) gemeldet = true;
     }
+    // Einmal je Änderung und nur, wenn eine Sitzung davon erfuhr: Ohne
+    // verbundene Sitzung gibt es nichts, was sie nicht zeigen könnte.
+    if (gemeldet) protokoll.eintrag(Art.info, neueWerkzeugeHinweis);
   }
 
   /// Bringt die Werkzeuge der Quellen in [s] auf den Stand, den eine neue
@@ -494,11 +498,12 @@ class McpDienst implements AufrufKontext {
   /// Client bekommt eine Meldung je Änderung, nicht je Werkzeug, und keine,
   /// solange er sich nicht initialisiert hat (dann liest er die neue Liste
   /// ohnehin) oder sich nichts ändert. Ein offener Werkzeugaufruf bleibt
-  /// unberührt: Er läuft mit seiner Hülle weiter.
-  void _sitzungAbgleichen(_Sitzung s) {
+  /// unberührt: Er läuft mit seiner Hülle weiter. Liefert, ob dem Client eine
+  /// Meldung geschickt wurde.
+  bool _sitzungAbgleichen(_Sitzung s) {
     final stand = s.quellen;
     final neueListe = [for (final q in werkzeugquellen) ...q.werkzeuge(profil)];
-    if (_signatur(neueListe) == stand.signatur) return;
+    if (_signatur(neueListe) == stand.signatur) return false;
     try {
       for (final (:name, :tool) in stand.tools) {
         _aufrufe.abmelden(s.server, name, tool);
@@ -508,13 +513,13 @@ class McpDienst implements AufrufKontext {
     } on StateError catch (e) {
       protokoll.eintrag(Art.fehler, 'Werkzeuge der Plugins in einer Sitzung nicht aktualisiert: ${e.message}');
     }
-    if (s.server.server.getClientVersion() != null) {
-      unawaited(
-        s.transport.listeMelden().catchError(
-          (Object e) => protokoll.eintrag(Art.fehler, 'Änderung der Werkzeuge nicht gemeldet (${e.runtimeType})'),
-        ),
-      );
-    }
+    if (s.server.server.getClientVersion() == null) return false;
+    unawaited(
+      s.transport.listeMelden().catchError(
+        (Object e) => protokoll.eintrag(Art.fehler, 'Änderung der Werkzeuge nicht gemeldet (${e.runtimeType})'),
+      ),
+    );
+    return true;
   }
 
   /// Ein eingebautes Werkzeug für ein Plugin (plugin/app_adresse.dart): über
@@ -865,6 +870,12 @@ class _KontextImAufruf implements AufrufKontext {
   @override
   String? get testDialogantworten => _dienst.testDialogantworten;
 }
+
+/// Der Satz im Protokoll, wenn moocp einer laufenden Sitzung geänderte
+/// Werkzeuge gemeldet hat: Nicht jedes KI-Werkzeug liest die Liste daraufhin
+/// neu.
+const neueWerkzeugeHinweis =
+    'Eine schon laufende Sitzung im KI-Werkzeug zeigt neue Werkzeuge je nach KI-Werkzeug erst nach dem Neuverbinden.';
 
 /// Eine MCP-Sitzung: ihr Server, ihre Verbindung und die Werkzeuge der
 /// Quellen, die gerade darin stehen.

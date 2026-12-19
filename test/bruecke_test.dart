@@ -452,6 +452,26 @@ void main() {
       expect(r[meldungen.single].containsKey('params'), isFalse);
     });
 
+    test('Liste aus der Werkzeugliste, weil die App zu spät antwortet: die Meldung beim ersten Aufruf bleibt fällig', () async {
+      app.laeuft = true;
+      app.listeBraucht = const Duration(milliseconds: 300);
+      final r = await laufen(
+        [
+          anmelden(1),
+          initialisiert,
+          anfrage(2, 'tools/list'),
+          anfrage(9, 'ping'),
+          anfrage(10, 'ping'),
+          anfrage(11, 'ping'),
+          anfrage(12, 'ping'),
+          anfrage(3, 'tools/call'),
+        ],
+        listenFrist: const Duration(milliseconds: 50),
+      );
+      expect([for (final n in r) n['id'] ?? n['method']].where((x) => x is! int || x < 9), [1, 2, 'notifications/tools/list_changed', 3]);
+      expect(r.firstWhere((n) => n['id'] == 2)['result'], werkzeugliste().tools, reason: 'die statische Liste');
+    });
+
     test('eine Version, die die App nicht kann: ihre erste', () async {
       final r = await laufen([anmelden(1, version: '2099-01-01')]);
       expect(r.single['result']['protocolVersion'], '2025-11-25');

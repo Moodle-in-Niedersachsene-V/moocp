@@ -377,24 +377,29 @@ class Bruecke {
   /// Werkzeugliste. Gestartet wird die App dafür nicht.
   Future<void> _toolsList(Object? id, Object? params) async {
     if (id == null) return;
-    final vonDerApp = await _appNachListeFragen(params).timeout(listenFrist, onTimeout: () => null);
+    final antwort = await _appNachListeFragen(params).timeout(listenFrist, onTimeout: () => null);
+    final vonDerApp = antwort?.liste;
     if (vonDerApp == null) return _ausDerListe(id, initialize: false);
     _listeGeliefert = true;
+    // Erst jetzt kennt der Client die Liste dieser Verbindung: Kam die Antwort
+    // nicht rechtzeitig, bekam er die statische Liste, und die Meldung beim
+    // ersten Aufruf bleibt fällig.
+    _listeBekanntVon = antwort!.kanal;
     ausgabe(jsonEncode({'jsonrpc': '2.0', 'id': id, 'result': vonDerApp}));
   }
 
   /// Das Ergebnis von tools/list der App; null, wenn sie nicht lauscht, der
   /// Kanal nicht sicher ist (dann geht nichts hinaus), die Verbindung endet oder
   /// sie einen Fehler antwortet.
-  Future<Map?> _appNachListeFragen(Object? params) async {
+  Future<({Map liste, KanalVerbindung kanal})?> _appNachListeFragen(Object? params) async {
     if (_kanal == null) await _verbinden(starten: false);
-    if (_kanal == null) return null;
-    // Der Client bekommt gleich die Liste dieser Verbindung.
-    _listeBekanntVon = _kanal;
+    final kanal = _kanal;
+    if (kanal == null) return null;
     final nummer = '$_listenNummer${_listenZaehler++}';
     final frage = _listenFragen[nummer] = Completer<Map?>();
     _senden(jsonEncode({'jsonrpc': '2.0', 'id': nummer, 'method': 'tools/list', 'params': ?params}));
-    return frage.future;
+    final liste = await frage.future;
+    return liste == null ? null : (liste: liste, kanal: kanal);
   }
 
   /// initialize, und tools/list ohne die App: die Antwort, die `moocp.exe

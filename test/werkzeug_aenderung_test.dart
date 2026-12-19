@@ -2,6 +2,7 @@
 // bekommt er `notifications/tools/list_changed`, je Änderung eine, und das
 // folgende tools/list nennt die aktuelle Liste: dieselbe, die eine neue
 // Sitzung bekäme.
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -11,6 +12,7 @@ import 'package:moocp/freigabe.dart';
 import 'package:moocp/mcp/mcp_dienst.dart';
 import 'package:moocp/mcp/werkzeugquelle.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
+import 'package:moocp/plugin/laufende_plugins.dart';
 import 'package:moocp/profil.dart';
 import 'package:moocp/protokoll.dart';
 
@@ -36,8 +38,17 @@ class _Quelle implements WerkzeugQuelle {
       ),
   ];
 
+  /// Die Werkzeuge, die aufgerufen wurden.
+  final aufgerufen = <String>[];
+
+  /// Hält einen Aufruf, bis es sich erfüllt; ohne Angabe antwortet er gleich.
+  Completer<String>? halten;
+
   @override
-  Future<String> aufrufen(WerkzeugAufruf aufruf) async => 'ok';
+  Future<String> aufrufen(WerkzeugAufruf aufruf) async {
+    aufgerufen.add(aufruf.name);
+    return halten?.future ?? 'ok';
+  }
 }
 
 void main() {
@@ -171,7 +182,7 @@ void main() {
     expect(await namenDerListe(a), contains('probe_eins'));
   });
 
-  test('Ein Werkzeugaufruf, der läuft, bleibt von der Änderung unberührt', () async {
+  test('Nach einer Änderung antwortet ein Werkzeug, das geblieben ist, wie zuvor', () async {
     final quelle = _Quelle()..namen['a'] = ['probe_eins'];
     final aenderung = _Aenderung();
     final (c, _) = await verbinden(quelle, aenderung, 'a');
@@ -182,5 +193,97 @@ void main() {
     await meldung;
 
     expect(await c.tool('probe_eins', const {}), 'ok');
+  });
+
+  test('Ein Werkzeugaufruf, der gerade läuft, bleibt von der Änderung unberührt und antwortet seinem Aufrufer', () async {
+    final quelle = _Quelle()
+      ..namen['a'] = ['probe_eins']
+      ..halten = Completer<String>();
+    final aenderung = _Aenderung();
+    final (c, port) = await verbinden(quelle, aenderung, 'a');
+    final anderer = McpTestClient(port);
+    clients.add(anderer);
+    await anderer.initialize();
+
+    final antwort = c.tool('probe_eins', const {});
+    while (quelle.aufgerufen.isEmpty) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    final meldung = c.naechste(_meldung);
+    quelle.namen['a'] = ['probe_eins', 'probe_zwei'];
+    aenderung.melden();
+    await meldung;
+    quelle.halten!.complete('fertig');
+
+    expect(await antwort, 'fertig');
+    expect(await namenDerListe(anderer), contains('probe_zwei'));
+  });
+
+  test('Ein Werkzeug fällt weg: sein Aufruf bekommt einen JSON-RPC-Fehler und erreicht die Quelle nicht', () async {
+    final quelle = _Quelle()..namen['a'] = ['probe_eins', 'probe_zwei'];
+    final aenderung = _Aenderung();
+    final (c, _) = await verbinden(quelle, aenderung, 'a');
+
+    final meldung = c.naechste(_meldung);
+    quelle.namen['a'] = ['probe_zwei'];
+    aenderung.melden();
+    await meldung;
+
+    final r = await c.call('tools/call', {'name': 'probe_eins', 'arguments': const <String, Object?>{}}, -32602);
+    expect(r['message'], contains('probe_eins'));
+    expect(quelle.aufgerufen, isEmpty);
+    expect(await c.tool('probe_zwei', const {}), 'ok');
+  });
+
+  group('Hinweis im Protokoll', () {
+    int hinweise() => protokoll.eintraege.where((e) => e.text == neueWerkzeugeHinweis).length;
+
+    test('Ohne verbundene Sitzung kein Hinweis', () async {
+      final quelle = _Quelle();
+      final aenderung = _Aenderung();
+      final (c, _) = await verbinden(quelle, aenderung, 'a');
+      await c.schliessen();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      quelle.namen['a'] = ['probe_eins'];
+      aenderung.melden();
+
+      expect(hinweise(), 0);
+    });
+
+    test('Mit Sitzung genau ein Hinweis je Änderung, auch bei mehreren Sitzungen; keiner ohne Änderung', () async {
+      final quelle = _Quelle();
+      final aenderung = _Aenderung();
+      final (c, port) = await verbinden(quelle, aenderung, 'a');
+      final zweite = McpTestClient(port);
+      clients.add(zweite);
+      await zweite.initialize();
+
+      aenderung.melden();
+      expect(hinweise(), 0, reason: 'nichts hat sich geändert');
+
+      final meldung = c.naechste(_meldung);
+      final meldungZwei = zweite.naechste(_meldung);
+      quelle.namen['a'] = ['probe_eins'];
+      aenderung.melden();
+      await meldung;
+      await meldungZwei;
+      expect(hinweise(), 1);
+
+      quelle.namen['a'] = [];
+      aenderung.melden();
+      expect(hinweise(), 2);
+    });
+
+    test('Ein- oder Ausschalten eines Plugins im Profil stößt den Abgleich an', () async {
+      final laufende = LaufendePlugins(protokoll);
+      addTearDown(laufende.beenden);
+      var gemeldet = 0;
+      laufende.werkzeugAenderung.addListener(() => gemeldet++);
+
+      laufende.sitzungenAbgleichen();
+
+      expect(gemeldet, 1);
+    });
   });
 }

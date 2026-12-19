@@ -140,6 +140,7 @@ class EinstellungenDialog extends StatefulWidget {
     this.profile = const [],
     this.aktuellesProfil,
     this.laufendePlugins,
+    this.appNeustarten,
     this.pluginAblage,
     this.pluginsOrdner,
     this.moodle,
@@ -200,6 +201,9 @@ class EinstellungenDialog extends StatefulWidget {
   /// For the category „Plugins“: the running plugins, their storage and the
   /// folder „Plugin aus Datei installieren …“ writes to.
   final LaufendePlugins? laufendePlugins;
+
+  /// Startet moocp neu (Plugin „läuft ab dem nächsten Start“, #539).
+  final Future<void> Function()? appNeustarten;
   final PluginAblage? pluginAblage;
   final Directory? pluginsOrdner;
 
@@ -544,6 +548,7 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
         profile: widget.profile,
         aktuellesProfil: widget.aktuellesProfil,
         laufende: widget.laufendePlugins,
+        appNeustarten: widget.appNeustarten,
         ablage: widget.pluginAblage,
         protokoll: widget.protokoll,
         imBrowserOeffnen: widget.imBrowserOeffnen,

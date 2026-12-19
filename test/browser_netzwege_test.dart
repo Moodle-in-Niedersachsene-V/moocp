@@ -34,10 +34,7 @@ class _TestSeite implements AnfrageEntscheider {
     if (anfrage.adresse != _seite) return const Sperren();
     return Beantworten(
       status: 200,
-      kopfzeilen: [
-        ('Content-Type', 'text/html; charset=utf-8'),
-        ('Link', kopf),
-      ],
+      kopfzeilen: [('Content-Type', 'text/html; charset=utf-8'), ('Link', kopf)],
       inhalt: Uint8List.fromList(html.codeUnits),
     );
   }
@@ -110,6 +107,7 @@ Future<String?> _lanAdresse() async {
 }
 
 void main() {
+  _rahmenTests();
   test(
     'Chrome der Aufnahme: kein Weg am Abfangen vorbei',
     () async {
@@ -164,9 +162,7 @@ try {
       final rtcRahmen = lan == null
           ? ''
           : "<iframe sandbox='allow-scripts' srcdoc=\"<script>try{const pc=new RTCPeerConnection({iceServers:[{urls:'stun:$lan:${stunRahmen!.port}'}]});pc.createDataChannel('x');pc.createOffer().then(o=>pc.setLocalDescription(o));}catch(e){}</script>\"></iframe>";
-      final seite = _TestSeite(
-        '<https://127.0.0.1:${vorab.port}>; rel=preconnect',
-        '''
+      final seite = _TestSeite('<https://127.0.0.1:${vorab.port}>; rel=preconnect', '''
 <!doctype html><html><head>
 <link rel="preconnect" href="https://127.0.0.1:${html.port}">
 <link rel="preconnect" href="https://127.0.0.1:${erlaubt.port}">
@@ -192,8 +188,7 @@ try {
 window.__fertig = false;
 setTimeout(() => { window.__fertig = true; }, 4000);
 </script>
-</body></html>''',
-      );
+</body></html>''');
 
       final netlog = '${ordner.path}/netlog.json';
       final protokoll = Protokoll();
@@ -236,6 +231,125 @@ setTimeout(() => { window.__fertig = true; }, 4000);
       expect(erlaubt.treffer, greaterThan(0), reason: 'der erlaubte Tunnel geht auf');
       // Die Seite selbst kam durch die App.
       expect(seite.gesehen, contains(_seite));
+    },
+    skip: Platform.isLinux || Platform.isMacOS ? false : 'Gemessen wird unter Linux und macOS',
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
+}
+
+/// Startet die Aufnahme, lädt [seite] über die App und wartet, bis ihr Skript
+/// `window.__fertig` setzt. Gibt den Browser zum Auswerten an [danach].
+Future<void> _seiteLaufenLassen(
+  BrowserWahl wahl,
+  Directory ordner,
+  _TestSeite seite,
+  Future<void> Function(GesteuerterBrowser) danach,
+) async {
+  final browser = await GesteuerterBrowser.starten(
+    zweck: BrowserZweck.aufnahme,
+    wozu: 'Test',
+    arbeitsordner: ordner.path,
+    protokoll: Protokoll(),
+    wahl: wahl,
+    zusatzSchalter: ['--no-sandbox'],
+  );
+  await browser.nutzen(() async {
+    await browser.anfragenHalten(seite);
+    await browser.laden(_seite);
+    final uhr = Stopwatch()..start();
+    while (await browser.auswerten('window.__fertig') != true) {
+      if (uhr.elapsed > const Duration(seconds: 15)) fail('Die Testseite wird nicht fertig.');
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    await Future<void>.delayed(const Duration(seconds: 1));
+    await danach(browser);
+  });
+}
+
+void _rahmenTests() {
+  test(
+    'Chrome der Aufnahme: WebRTC auch in leeren Rahmen und Popups gesperrt',
+    () async {
+      final BrowserWahl wahl;
+      try {
+        wahl = await browserWaehlen(browserSuche, wozu: 'Test');
+      } on MoodleFehler {
+        markTestSkipped('Kein Chrome, Chromium oder Edge installiert.');
+        return;
+      }
+      final lan = await _lanAdresse();
+      if (lan == null) {
+        markTestSkipped('Keine Netzwerkadresse für STUN.');
+        return;
+      }
+      final ordner = Directory.systemTemp.createTempSync('moocp_netz_');
+      final empfaenger = <_Empfaenger>[];
+      addTearDown(() async {
+        for (final e in empfaenger) {
+          await e.schliessen();
+        }
+        await ordnerLoeschen(ordner);
+      });
+      Future<String> fall(String name) async {
+        final e = await _Empfaenger.udp(name);
+        empfaenger.add(e);
+        return "{iceServers:[{urls:'stun:$lan:${e.port}'}]}";
+      }
+
+      // Jeder Fall nutzt RTCPeerConnection sofort über das Fenster, das er
+      // gerade angelegt hat, bevor irgendein Ereignis der App ankommen kann.
+      const nutzen = "pc.createDataChannel('x');pc.createOffer().then(o=>pc.setLocalDescription(o));";
+      final blank = await fall('about:blank-Rahmen über contentWindow');
+      final ohneSrc = await fall('Rahmen ohne src im HTML');
+      final schreiben = await fall('document.write-Rahmen');
+      final verschachtelt = await fall('verschachtelter leerer Rahmen');
+      final srcdoc = await fall('srcdoc-Rahmen ohne sandbox');
+      final popupBlank = await fall('Popup about:blank');
+      final popupSchreiben = await fall('Popup mit document.write');
+      final popupData = await fall('Popup data:');
+
+      final seite = _TestSeite('', '''
+<!doctype html><html><body>
+<iframe id="o"></iframe>
+<iframe srcdoc="&lt;script&gt;try{const pc=new RTCPeerConnection($srcdoc);$nutzen}catch(e){}&lt;/script&gt;"></iframe>
+<script>
+function los(w, cfg) { try { const pc = new w.RTCPeerConnection(cfg); $nutzen } catch (e) {} }
+try { const f = document.createElement('iframe'); document.body.appendChild(f); los(f.contentWindow, $blank); } catch (e) {}
+try { los(document.getElementById('o').contentWindow, $ohneSrc); } catch (e) {}
+try {
+  const f = document.createElement('iframe'); document.body.appendChild(f);
+  f.contentDocument.open(); f.contentDocument.write(`<script>try{const pc=new RTCPeerConnection($schreiben);$nutzen}catch(e){}<\\/script>`); f.contentDocument.close();
+} catch (e) {}
+try {
+  const f = document.createElement('iframe'); document.body.appendChild(f);
+  const g = f.contentDocument.createElement('iframe'); f.contentDocument.body.appendChild(g);
+  los(g.contentWindow, $verschachtelt);
+} catch (e) {}
+window.__popups = [];
+try { const w = window.open('about:blank'); window.__popups.push(w !== null); if (w) los(w, $popupBlank); } catch (e) {}
+try {
+  const w = window.open('about:blank');
+  window.__popups.push(w !== null);
+  if (w) { w.document.open(); w.document.write(`<script>try{const pc=new RTCPeerConnection($popupSchreiben);$nutzen}catch(e){}<\\/script>`); w.document.close(); }
+} catch (e) {}
+try { window.__popups.push(window.open(`data:text/html,<script>try{const pc=new RTCPeerConnection($popupData);$nutzen}catch(e){}<\\/script>`) !== null); } catch (e) {}
+window.__fertig = false;
+setTimeout(() => { window.__fertig = true; }, 4000);
+</script>
+</body></html>''');
+      var popups = <Object?>[];
+      await _seiteLaufenLassen(wahl, ordner, seite, (b) async {
+        popups = ((await b.auswerten('window.__popups')) as List?) ?? popups;
+      });
+      // Ohne Eingabe der Lehrkraft öffnet der Browser kein Popup; die
+      // Fälle oben laufen trotzdem, falls er es je täte.
+      expect(popups, [false, false, false], reason: 'Popups sind blockiert');
+
+      final getroffen = [
+        for (final e in empfaenger)
+          if (e.treffer > 0) '${e.name} (${e.treffer}x)',
+      ];
+      expect(getroffen, isEmpty, reason: 'Diese Wege gingen am Abfangen vorbei');
     },
     skip: Platform.isLinux || Platform.isMacOS ? false : 'Gemessen wird unter Linux und macOS',
     timeout: const Timeout(Duration(minutes: 2)),

@@ -42,9 +42,18 @@ class BrowserWahl {
 /// Der erste Browser in der Suchreihenfolge, der da ist und dessen
 /// Fernsteuerung die Verwaltung nicht abgeschaltet hat. Fehlt einer nur wegen
 /// der Richtlinie, sagt der Fehler das. [wozu] nennt in der Meldung, wofür er
-/// gebraucht wird.
-Future<BrowserWahl> browserWaehlen(BrowserSuche suche, {required String wozu}) async {
+/// gebraucht wird. Mit [proxyRichtlinieSperrt] (Bildschirmfotos) fällt auch ein
+/// Browser weg, dessen Proxy die Verwaltung per Richtlinie festlegt: Sie
+/// überstimmt den gesperrten Proxy der App (E28), und die Startprüfung
+/// (netzsperre.dart) sähe es erst, nachdem der Browser schon Verbindungen
+/// aufgebaut hat.
+Future<BrowserWahl> browserWaehlen(
+  BrowserSuche suche, {
+  required String wozu,
+  bool proxyRichtlinieSperrt = false,
+}) async {
   final verboten = <BrowserArt>[];
+  final mitProxy = <BrowserArt, String>{};
   for (final art in suche.arten) {
     final pfad = await suche.programm(art);
     if (pfad == null) continue;
@@ -52,12 +61,26 @@ Future<BrowserWahl> browserWaehlen(BrowserSuche suche, {required String wozu}) a
       verboten.add(art);
       continue;
     }
+    if (proxyRichtlinieSperrt) {
+      final proxy = await suche.proxyRichtlinie(art);
+      if (proxy != null) {
+        mitProxy[art] = proxy;
+        continue;
+      }
+    }
     return BrowserWahl(art, pfad);
   }
-  if (verboten.isNotEmpty) {
+  if (verboten.isNotEmpty || mitProxy.isNotEmpty) {
     throw MoodleFehler(
-      'Auf diesem Rechner ist die Fernsteuerung von ${verboten.map((a) => a.anzeige).join(' und ')} per Richtlinie '
-      'abgeschaltet (${{for (final a in verboten) a.richtlinie}.join(', ')}) -- ohne sie gibt es keine $wozu. '
+      '${[
+        if (verboten.isNotEmpty)
+          'Auf diesem Rechner ist die Fernsteuerung von ${verboten.map((a) => a.anzeige).join(' und ')} per Richtlinie '
+              'abgeschaltet (${{for (final a in verboten) a.richtlinie}.join(', ')})',
+        if (mitProxy.isNotEmpty)
+          'Auf diesem Rechner legt die Verwaltung per Richtlinie den Proxy von '
+              '${[for (final e in mitProxy.entries) '${e.key.anzeige} (${e.value})'].join(' und ')} fest; '
+              'damit lässt sich die Netzsperre der App nicht sicherstellen',
+      ].join('. ')} -- ohne sie gibt es keine $wozu. '
       'Das entscheidet die Verwaltung des Rechners; die App umgeht es nicht.',
     );
   }
@@ -124,7 +147,11 @@ class GesteuerterBrowser {
     if (zusatzSchalter.any(fernsteuerungOhnePipe)) {
       throw StateError('Ein Browser der App wird nie über einen Port gesteuert.');
     }
-    final gewaehlt = wahl ?? await browserWaehlen(suche ?? browserSuche, wozu: wozu);
+    final gewaehlt = wahl ?? await browserWaehlen(
+      suche ?? browserSuche,
+      wozu: wozu,
+      proxyRichtlinieSperrt: zweck == BrowserZweck.aufnahme,
+    );
     final st = starter ?? browserStarter;
     final netz = zweck == BrowserZweck.aufnahme ? await Netzsperre.oeffnen(protokoll) : null;
     final Directory profil;

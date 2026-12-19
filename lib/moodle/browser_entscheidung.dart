@@ -144,7 +144,14 @@ class Aufnahmeentscheider implements AnfrageEntscheider {
     required this.instanz,
     required this.holen,
     required String seite,
+    this.mathjaxErlauben,
   }) : _seiten = {seite};
+
+  /// Wird gerufen, sobald die Seite verrät, wo MathJax liegt, mit dem Ziel
+  /// (`rechner:port`, [mathjaxZiel]): Der Browser darf es dann über die App
+  /// erreichen (netzsperre.dart). Vor der Antwort auf die Seite, also vor der
+  /// ersten Anfrage nach MathJax.
+  final void Function(String ziel)? mathjaxErlauben;
 
   final Instanzadresse instanz;
   final BrowserHolen holen;
@@ -225,7 +232,11 @@ class Aufnahmeentscheider implements AnfrageEntscheider {
         );
         ueberApp++;
         if (dokument) {
-          _mathjax ??= mathjaxQuelle(r.text);
+          if (_mathjax == null) {
+            _mathjax = mathjaxQuelle(r.text);
+            final ziel = mathjaxZiel(_mathjax);
+            if (ziel != null) mathjaxErlauben?.call(ziel);
+          }
           // Die Fragenvorschau leitet auf sich selbst mit previewid um.
           final ziel = r.ort == null ? null : r.moodlePfadVon(r.ort!);
           if (ziel != null) _seiten.add(ziel);

@@ -119,10 +119,17 @@ enum BrowserArt {
   /// about:blank: Die Steuerung steht, bevor eine Seite geladen wird.
   /// [ohneFenster] gilt nur für die Anmeldung und nur im Integrationstest; ein
   /// Bildschirmfoto hat nie ein Fenster.
+  ///
+  /// Ein Bildschirmfoto braucht [proxy], die Adresse des gesperrten Proxys der
+  /// App (netzsperre.dart): Alles, was der Browser am Abfangen vorbei aufbauen
+  /// will, landet dort und wird abgewiesen (E28); nur was die App erlaubt, geht
+  /// weiter (MathJax, netzsperre.dart). Die Anmeldung nimmt ihn nicht: Dort
+  /// lädt die Lehrkraft echte Seiten (E41).
   List<String> schalter(
     BrowserZweck zweck, {
     required String profil,
     bool ohneFenster = false,
+    String? proxy,
   }) => switch (protokoll) {
     BrowserProtokoll.cdp => [
       if (zweck == BrowserZweck.aufnahme || ohneFenster) '--headless=new',
@@ -135,11 +142,12 @@ enum BrowserArt {
       '--disable-default-apps',
       '--disable-component-update',
       ...switch (zweck) {
-        BrowserZweck.aufnahme => const [
+        BrowserZweck.aufnahme => [
           '--disable-background-networking',
           '--mute-audio',
           '--hide-scrollbars',
           '--window-size=$aufnahmeBreite,$aufnahmeHoehe',
+          ..._netzSchalter(proxy),
         ],
         BrowserZweck.anmeldung => const [
           '--password-store=basic',
@@ -149,4 +157,27 @@ enum BrowserArt {
       'about:blank',
     ],
   };
+}
+
+/// Die Schalter, die den Browser eines Bildschirmfotos vom Netz abschneiden:
+/// ein Proxy, der nichts weiterleitet (auch nicht zu 127.0.0.1: `<-loopback>`
+/// nimmt die Ausnahme für diesen Rechner zurück), keine Namensauflösung im
+/// Browser (Namen löst der Proxy der App auf, wenn er etwas erlaubt), kein DNS
+/// über HTTPS an einen Dritten, kein UDP außerhalb des Proxys für WebRTC und
+/// keine abgeschotteten Rahmen in eigenem Prozess (`IsolateSandboxedIframes`:
+/// Deren Skript startet, bevor die App ihnen WebRTC nehmen kann,
+/// cdp_adapter.dart). Ohne [proxy] gibt es keine Aufnahme.
+List<String> _netzSchalter(String? proxy) {
+  if (proxy == null) {
+    throw ArgumentError('Ein Bildschirmfoto braucht den gesperrten Proxy der App (E28).');
+  }
+  return [
+    '--proxy-server=$proxy',
+    '--proxy-bypass-list=<-loopback>',
+    '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
+    '--disable-features=DnsOverHttps,IsolateSandboxedIframes',
+    // Auch ein Rechnername ist eine Anfrage (DNS), selbst wenn die Verbindung am
+    // Proxy endet und der Name dort nichts nützt.
+    '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
+  ];
 }

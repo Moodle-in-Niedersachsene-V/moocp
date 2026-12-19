@@ -208,7 +208,7 @@ void main() {
   });
 
   test('keine Schalterliste kennt einen Port, alle die Pipe', () {
-    final a = BrowserArt.edge.schalter(BrowserZweck.aufnahme, profil: '/x/profil');
+    final a = BrowserArt.edge.schalter(BrowserZweck.aufnahme, profil: '/x/profil', proxy: 'http://127.0.0.1:1');
     expect(a.where((x) => x.contains('remote-debugging-port')), isEmpty);
     expect(a, contains('--remote-debugging-pipe'));
     expect(a.last, 'about:blank');
@@ -349,6 +349,26 @@ void main() {
         ),
       );
       expect(geholt, isEmpty);
+      expect(st.prozess!.log, isNot(contains('Page.navigate')));
+      expect(st.prozess!.log, isNot(contains('Fetch.enable')));
+      aufgeraeumt(st);
+    });
+
+    test('Browser hält sich nicht an den Proxy (etwa eine Richtlinie): Abbruch vor jeder Seite, aufgeräumt', () async {
+      final st = FakeStarter(ordner, proxyIgnoriert: true);
+      final geholt = <String>[];
+      await expectLater(
+        lauf(st, geholt: geholt, anlauf: const Duration(milliseconds: 500)),
+        throwsA(
+          isA<MoodleFehler>().having(
+            (e) => '$e',
+            'Text',
+            allOf(contains('nicht über den gesperrten Weg der App'), contains('nichts von Moodle geladen')),
+          ),
+        ),
+      );
+      expect(geholt, isEmpty);
+      expect(st.prozess!.log, contains('Netzprüfung'));
       expect(st.prozess!.log, isNot(contains('Page.navigate')));
       expect(st.prozess!.log, isNot(contains('Fetch.enable')));
       aufgeraeumt(st);
@@ -857,8 +877,13 @@ class FakeStarter implements BrowserStarter {
     this.auswertenFehler = false,
     this.haengtBeimLaden = false,
     this.schliesstNicht = false,
+    this.proxyIgnoriert = false,
     this.weitere = const [],
   });
+
+  /// Der Browser hält sich nicht an den Proxy der Schalter, wie unter einer
+  /// Richtlinie der Verwaltung: Die Prüfung der App kommt nie an.
+  final bool proxyIgnoriert;
 
   /// Weitere Anfragen, die die Seite nach dem Dokument stellt: Adresse und
   /// resourceType.
@@ -923,7 +948,9 @@ class FakeProzess implements BrowserProzess {
   void _behandeln(Map<String, dynamic> m) {
     final id = m['id'], methode = '${m['method']}';
     final s = m['sessionId'] as String?;
-    log.add(methode);
+    final netzpruefung = methode == 'Page.navigate' &&
+        '${(m['params'] as Map?)?['url']}'.contains('moocp-pruefung-');
+    log.add(netzpruefung ? 'Netzprüfung' : methode);
     sitzungVon[methode] = s;
     if (v.stumm) return;
     void ok([Map<String, Object?> r = const {}]) =>
@@ -940,6 +967,11 @@ class FakeProzess implements BrowserProzess {
         ok({'sessionId': 'S1'});
       case 'Page.navigate':
         ok();
+        if (netzpruefung) {
+          // Wie ein Browser mit Proxy: Die Anfrage geht an den Proxy der Schalter.
+          if (!v.proxyIgnoriert) unawaited(_anProxy('${p['url']}'));
+          return;
+        }
         if (v.haengtBeimLaden) return;
         _an({
           'method': 'Fetch.requestPaused',
@@ -999,6 +1031,17 @@ class FakeProzess implements BrowserProzess {
       default:
         ok();
     }
+  }
+
+  Future<void> _anProxy(String url) async {
+    final port = int.parse(
+      RegExp(r'--proxy-server=http://127\.0\.0\.1:(\d+)').firstMatch(v.argumente.join(' '))!.group(1)!,
+    );
+    final c = await Socket.connect('127.0.0.1', port);
+    c.write('GET $url HTTP/1.1\r\nHost: ${Uri.parse(url).host}\r\n\r\n');
+    await c.flush();
+    await c.drain<void>().catchError((_) {});
+    c.destroy();
   }
 
   void _beenden() {

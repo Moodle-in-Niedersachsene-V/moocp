@@ -23,7 +23,7 @@ void main() {
     final st = UnixBrowserStarter();
     final profil = await st.profilAnlegen(ordner.path);
     final proz = await st.starten(browser!, [
-      ...BrowserArt.chrome.schalter(BrowserZweck.aufnahme, profil: profil.path),
+      ...BrowserArt.chrome.schalter(BrowserZweck.aufnahme, profil: profil.path, proxy: 'http://127.0.0.1:1'),
       '--no-sandbox', // Der Test läuft eventuell als Container-Benutzer.
     ], profil);
     try {

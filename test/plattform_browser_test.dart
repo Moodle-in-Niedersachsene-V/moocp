@@ -99,7 +99,7 @@ void main() {
     for (final art in BrowserArt.values) {
       for (final zweck in BrowserZweck.values) {
         test('${art.name}, ${zweck.name}: Pipe, Wegwerf-Profil, nie ein Port, zuletzt about:blank', () {
-          final a = art.schalter(zweck, profil: '/x/profil');
+          final a = art.schalter(zweck, profil: '/x/profil', proxy: 'http://127.0.0.1:1');
           expect(a, contains('--remote-debugging-pipe'));
           expect(a, contains('--user-data-dir=/x/profil'));
           expect(a.where((x) => x.startsWith('--remote-debugging-port') || x.startsWith('--remote-debugging-address')), isEmpty);
@@ -108,6 +108,23 @@ void main() {
         });
       }
     }
+
+    test('Bildschirmfoto: nur der gesperrte Proxy der App, kein DNS, kein WebRTC-UDP, die Anmeldung unverändert', () {
+      for (final art in BrowserArt.values) {
+        final a = art.schalter(BrowserZweck.aufnahme, profil: '/x/profil', proxy: 'http://127.0.0.1:4711');
+        expect(a, contains('--proxy-server=http://127.0.0.1:4711'));
+        expect(a, contains('--proxy-bypass-list=<-loopback>'), reason: 'auch 127.0.0.1 geht an den Proxy');
+        expect(a, contains('--force-webrtc-ip-handling-policy=disable_non_proxied_udp'));
+        expect(a, contains('--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'));
+        expect(a.where((x) => x.startsWith('--disable-features=')).single, contains('DnsOverHttps'));
+        final anmeldung = art.schalter(BrowserZweck.anmeldung, profil: '/x/profil', proxy: 'http://127.0.0.1:4711');
+        expect(anmeldung.where((x) => x.contains('proxy') || x.contains('resolver') || x.contains('webrtc')), isEmpty);
+      }
+    });
+
+    test('ein Bildschirmfoto ohne gesperrten Proxy gibt es nicht', () {
+      expect(() => BrowserArt.chrome.schalter(BrowserZweck.aufnahme, profil: '/x/profil'), throwsArgumentError);
+    });
 
     test('ohne Fenster gibt es die Anmeldung nur auf Wunsch', () {
       expect(

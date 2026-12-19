@@ -265,6 +265,23 @@ void _regeln() {
     expect(mathjaxQuelle('<p>keine Formeln</p>'), isNull);
   });
 
+  test('MathJax-Tunnel: nur ein Rechnername mit Port, nie eine Adresse oder der eigene Rechner', () {
+    expect(mathjaxZiel('https://cdn.jsdelivr.net/npm/mathjax@3.2.2/'), 'cdn.jsdelivr.net:443');
+    expect(mathjaxZiel('https://CDN.Schule.example:8443/mathjax/'), 'cdn.schule.example:8443');
+    expect(mathjaxZiel(null), isNull);
+    for (final schlecht in [
+      'https://127.0.0.1/mathjax/',
+      'https://192.168.1.5/mathjax/',
+      'https://[::1]/mathjax/',
+      'https://localhost/mathjax/',
+      'https://intern.localhost/mathjax/',
+      'https:///mathjax/',
+      'https://a..b/mathjax/',
+    ]) {
+      expect(mathjaxZiel(schlecht), isNull, reason: schlecht);
+    }
+  });
+
   test('Nur https auf der eigenen Instanz', () {
     expect(
       weg('GET', 'http${_w.substring('https'.length)}/theme/styles.php/boost/1/all'),

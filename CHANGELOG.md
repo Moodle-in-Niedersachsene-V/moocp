@@ -17,6 +17,7 @@
 - Fortschrittslisten: Fälligkeitsdaten werden mitgelesen und lassen sich beim Anlegen und Ändern setzen oder entfernen; ganze Blöcke lassen sich samt ihren eingerückten Einträgen in einem Schritt verschieben, ohne den Lernfortschritt zu verlieren.
 
 ### 🔒 Sicherheit und Datenschutz
+- Bildschirmfotos: Der Browser erreicht nur noch die App. Verbindungen, die er am Abfangen der Anfragen vorbei aufbauen wollte (etwa zur Vorbereitung, aus fremden Rahmen, per WebSocket oder WebRTC), und sein Hintergrundverkehr enden an einem gesperrten Proxy der App und stehen im Protokoll; Rechnernamen löst er nicht mehr auf. Nur MathJax läuft über einen Tunnel der App. Vor jedem Bild prüft die App, dass der Browser den Proxy benutzt, sonst gibt es kein Bild.
 - Dateien im Quelltext: Ein Dateiname mit Pfad (etwa `..%2F..%2Fx`) lässt keine Datei von außerhalb des Ordners dateien/ mehr einlesen und hochladen; moocp bricht vorher ab. Beim Lesen aus Moodle und beim Reparieren aus einer Sicherung speichert moocp Dateien mit solchen Namen nicht mehr außerhalb des Arbeitsordners.
 - Plugins: Code ohne Abschottung, den ein Plugin über eine Zusatzadresse in ein Formular schreiben will, sendet moocp nur noch nach Ihrer Zustimmung.
 - Plugins: Schreibt ein Plugin über eine seiner Zusatzadressen in Moodle, fragt moocp auf den Stufen „mittel“ und „alle“ immer; ein Plugin kann die Frage nicht mehr auf „alle“ verschieben.

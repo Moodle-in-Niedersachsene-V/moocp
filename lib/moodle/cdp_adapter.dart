@@ -22,6 +22,7 @@ import 'browser_adapter.dart';
 import 'browser_entscheidung.dart';
 import 'cdp_pipe.dart';
 import 'moodle_zugang.dart' show MoodleFehler;
+import 'netzsperre.dart';
 
 class CdpAdapter implements BrowserAdapter {
   CdpAdapter(BrowserProzess prozess) : _pipe = CdpPipe(prozess.eingang, prozess.senden);
@@ -97,6 +98,83 @@ class CdpAdapter implements BrowserAdapter {
     }
   }
 
+  /// Entfernt WebRTC aus jedem Dokument der Seite und ihrer Rahmen, auch der
+  /// abgeschotteten in eigenem Prozess (sie hängen sich als eigenes Ziel an und
+  /// laufen erst weiter, wenn das Skript dort steht). Chrome schickt STUN trotz
+  /// `--force-webrtc-ip-handling-policy` am Proxy vorbei (gemessen). In Workern
+  /// gibt es RTCPeerConnection nicht. Danach prüft [sperre], dass der Proxy
+  /// wirkt.
+  @override
+  Future<void> netzAbriegeln(Netzsperre sperre, {required Duration grenze}) async {
+    _abos.add(
+      _pipe.alleEreignisse.listen((e) {
+        if (e['method'] == 'Target.attachedToTarget') unawaited(_ziel(e['params'] as Map?));
+      }),
+    );
+    await _seite.senden('Page.addScriptToEvaluateOnNewDocument', {'source': _webrtcEntfernen});
+    await _seite.senden('Target.setAutoAttach', _autoAnhaengen);
+    await sperre.pruefen(navigieren, grenze: grenze);
+  }
+
+  static const _autoAnhaengen = {'autoAttach': true, 'waitForDebuggerOnStart': true, 'flatten': true};
+
+  static const _webrtcEntfernen = '''
+for (const n of ['RTCPeerConnection', 'webkitRTCPeerConnection']) {
+  try {
+    delete globalThis[n];
+    Object.defineProperty(globalThis, n, {value: undefined, configurable: false, writable: false});
+  } catch (e) {}
+}''';
+
+  /// Ein neues Ziel (Rahmen, Worker), das auf den Steuerkanal wartet: Skript
+  /// einsetzen, seine eigenen Unterziele anhängen und es weiterlaufen lassen,
+  /// auch wenn etwas davon scheitert.
+  Future<void> _ziel(Map? p) async {
+    final id = p?['sessionId'];
+    if (id is! String) return;
+    final s = _pipe.sitzung(id);
+    final art = (p?['targetInfo'] as Map?)?['type'];
+    var gesichert = true;
+    try {
+      if (art == 'iframe' || art == 'page') {
+        try {
+          await s.senden('Page.addScriptToEvaluateOnNewDocument', {'source': _webrtcEntfernen});
+        } catch (_) {
+          gesichert = false;
+        }
+      }
+      try {
+        await s.senden('Target.setAutoAttach', _autoAnhaengen);
+      } catch (_) {
+        // Ein Ziel ohne Unterziele (Worker) kennt den Befehl nicht.
+      }
+    } finally {
+      if (!gesichert) {
+        // Fail closed: Ein Rahmen ohne den Eingriff läuft nie weiter, und die
+        // Aufnahme bricht ab.
+        _netzLuecke = true;
+      } else if (p?['waitingForDebugger'] == true) {
+        try {
+          await s.senden('Runtime.runIfWaitingForDebugger');
+        } catch (_) {
+          // Das Ziel ist schon weg.
+        }
+      }
+    }
+  }
+
+  /// Ein Rahmen ließ sich nicht absichern: Navigieren, Auswerten und Aufnehmen
+  /// scheitern ab da.
+  var _netzLuecke = false;
+
+  void _luecke() {
+    if (_netzLuecke) {
+      throw MoodleFehler(
+        'Ein Rahmen der Seite ließ sich nicht vom Netz abschneiden -- kein Bildschirmfoto. Es wurde nichts aufgenommen.',
+      );
+    }
+  }
+
   @override
   Future<void> anfragenHalten(void Function(GehalteneAnfrage g) abnehmer) async {
     _abos.add(
@@ -165,13 +243,17 @@ class CdpAdapter implements BrowserAdapter {
       _seite.senden('Page.addScriptToEvaluateOnNewDocument', {'source': skript});
 
   @override
-  Future<void> navigieren(String adresse) => _seite.senden('Page.navigate', {'url': adresse});
+  Future<void> navigieren(String adresse) {
+    _luecke();
+    return _seite.senden('Page.navigate', {'url': adresse});
+  }
 
   @override
   Stream<void> get seiteGeladen => _geladen.stream;
 
   @override
   Future<Object?> auswerten(String js) async {
+    _luecke();
     final r = await _seite.senden('Runtime.evaluate', {
       'expression': js,
       'awaitPromise': true,
@@ -185,6 +267,7 @@ class CdpAdapter implements BrowserAdapter {
 
   @override
   Future<Uint8List> aufnehmen(Ausschnitt a) async {
+    _luecke();
     final r = await _seite.senden('Page.captureScreenshot', {
       'format': 'png',
       'captureBeyondViewport': true,

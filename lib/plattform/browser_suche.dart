@@ -233,39 +233,47 @@ class LinuxBrowserSuche implements BrowserSuche {
   /// ist sie erlaubt, wie unter Windows ohne Schlüssel.
   @override
   Future<bool> fernsteuerungVerboten(BrowserArt art) async {
-    await for (final inhalt in _richtlinienDateien(art)) {
-      if (inhalt[art.richtlinie] == false) return true;
+    await for (final text in _richtlinienDateien(art)) {
+      try {
+        final inhalt = jsonDecode(text);
+        if (inhalt is Map && inhalt[art.richtlinie] == false) return true;
+      } on FormatException {
+        // Kein gültiges JSON: Der Browser liest sie auch nicht.
+      }
     }
     return false;
   }
 
-  /// Gilt jeder Schlüssel aus [proxyRichtlinien], mit jedem Wert.
+  /// Gilt jeder Schlüssel aus [proxyRichtlinien], mit jedem Wert. Gesucht wird
+  /// im Text: Chromium liest auch JSON mit Komma am Ende oder Kommentaren, das
+  /// `jsonDecode` verwirft, und der Name in Anführungszeichen genügt, um den
+  /// Browser nicht zu benutzen (im Zweifel gesperrt).
   @override
   Future<String?> proxyRichtlinie(BrowserArt art) async {
-    await for (final inhalt in _richtlinienDateien(art)) {
+    await for (final text in _richtlinienDateien(art)) {
       for (final name in proxyRichtlinien) {
-        if (inhalt.containsKey(name)) return name;
+        if (text.contains('"$name"')) return name;
       }
     }
     return null;
   }
 
-  /// Der Inhalt jeder lesbaren JSON-Datei in den Richtlinienordnern der Art.
-  Stream<Map<dynamic, dynamic>> _richtlinienDateien(BrowserArt art) async* {
+  /// Der Text jeder lesbaren Datei in den Richtlinienordnern der Art, ohne
+  /// Endungsfilter: Chromium liest jede Datei des Ordners.
+  Stream<String> _richtlinienDateien(BrowserArt art) async* {
     for (final o in _richtlinien ?? art.linux?.richtlinien ?? const <String>[]) {
       final d = Directory(o);
       if (!d.existsSync()) continue;
       try {
-        for (final datei in d.listSync().whereType<File>().where((f) => f.path.endsWith('.json'))) {
+        for (final datei in d.listSync().whereType<File>()) {
           try {
-            final inhalt = jsonDecode(await datei.readAsString());
-            if (inhalt is Map) yield inhalt;
-          } on FormatException {
-            // Kein gültiges JSON: Der Browser liest sie auch nicht.
+            yield await datei.readAsString();
+          } on FileSystemException {
+            // Nicht lesbar: dann gibt es für uns keine Richtlinie zu sehen.
           }
         }
       } on FileSystemException {
-        // Nicht lesbar: dann gibt es für uns keine Richtlinie zu sehen.
+        // Ordner nicht lesbar.
       }
     }
   }

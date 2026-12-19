@@ -144,6 +144,12 @@ void main() {
       }
     });
 
+    test('auch JSON mit Komma am Ende und Dateien ohne Endung .json gelten (Chromium liest sie)', () async {
+      final ordner = Directory(p.join(tmp.path, 'managed'))..createSync(recursive: true);
+      File(p.join(ordner.path, 'proxy.conf')).writeAsStringSync('{"ProxyMode": "direct",}');
+      expect(await LinuxBrowserSuche(pfad: const [], richtlinien: [ordner.path]).proxyRichtlinie(BrowserArt.chrome), 'ProxyMode');
+    });
+
     test('andere Richtlinien und kaputtes JSON zählen nicht; ohne Ordner null', () async {
       expect(await frage({'RemoteDebuggingAllowed': true, 'HomepageLocation': 'x'}), isNull);
       File(p.join(tmp.path, 'managed', 'b.json')).writeAsStringSync('{kaputt');

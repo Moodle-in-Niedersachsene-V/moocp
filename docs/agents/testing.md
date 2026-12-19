@@ -10,6 +10,10 @@ Die Grundregeln zum Testen stehen in A10 der [CLAUDE.md](../../CLAUDE.md) (Testk
 - **Nach einem Neustart der App** im Hintergrund auf den MCP-Server warten (Eintrag „MCP-Server läuft auf …“ im Protokoll, unter Windows `%APPDATA%\moocp\protokoll.log`, unter macOS `~/Library/Application Support/moocp/protokoll.log`, unter Linux `~/.config/moocp/protokoll.log`; er startet nach der Anmeldung), nicht um Bescheid bitten. Dasselbe beim Warten auf eine Freigabe. Geduldig: bis 30 Minuten, im Hintergrund, nicht nach wenigen Minuten aufgeben.
 - **Bauen nur auf Auftrag, dann mit Test:** `flutter build` (auch Debug, auch macOS) nur, wenn die Person am Rechner den Bau ausdrücklich verlangt oder ein Issue einen Bau vorsieht, der getestet wird; danach starten und prüfen (A10) und den Befund melden. Ohne solchen Auftrag vorher fragen. Release-Bau und Installer (`create_installer.bat`) brauchen einen eigenen, ausdrücklichen Auftrag.
 
+## Tests schreiben nie in die echten Ordner
+
+`test/flutter_test_config.dart` lenkt für jede Testdatei alle Orte, die die App aus dem System ableitet (Einstellungen, Sicherungen, Notizen, Protokoll, Plugin-Ordner, Datenordner von `shared_preferences`, die Umgebung gestarteter Kindprozesse wie eines Browsers), in einen eigenen Temp-Ordner (`umgebungFuerOrte` in `lib/einstellungen_ort.dart`) und räumt ihn danach auf. Ein Test, der die Umleitung zurücksetzt, ohne einen eigenen Ordner zu geben, scheitert mit einer Meldung. Neuer Code, der einen Ort aus dem System ableitet, geht über diese Umgebung (`einstellungen_ort.dart`, `kindUmgebung`), nie direkt über `Platform.environment`; `test/testordner_trennung_test.dart` prüft die Trennung. Auf einem Rechner, auf dem moocp produktiv läuft, schützt das dessen Einstellungen.
+
 ## Tests warten auf Ereignisse
 
 Tests warten wann immer möglich auf Ereignisse, nicht auf Zeitablauf. Zeitablauf macht Tests auf langsamen Rechnern und in der CI unzuverlässig.

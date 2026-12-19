@@ -18,6 +18,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import '../einstellungen_ort.dart';
+
 /// Die Umgebungsvariable, in der ein Plugin seinen Schlüssel bekommt und in
 /// der ein Entwicklungs-Plugin ihn der App gibt. Nicht auf der Kommandozeile:
 /// Die steht in jeder Prozessliste, die Umgebung eines Prozesses nicht
@@ -27,7 +29,9 @@ const schluesselVariable = 'MOOCP_PLUGIN_SCHLUESSEL';
 /// Die Umgebung eines Kindprozesses: [von] (Vorgabe: die der App) ohne
 /// [schluesselVariable], dazu [dazu]. Unter Windows ([windows]) sind Namen
 /// von Umgebungsvariablen ohne Rücksicht auf Groß- und Kleinschreibung
-/// gleich; dann fällt die Variable in jeder Schreibweise weg.
+/// gleich; dann fällt die Variable in jeder Schreibweise weg. Unter Tests
+/// ersetzt [umgebungFuerOrte] die Ordner des Benutzers, damit auch ein Browser
+/// oder Plugin, das ein Test startet, nichts in die echten Ordner schreibt.
 Map<String, String> kindUmgebung({
   Map<String, String> dazu = const {},
   Map<String, String>? von,
@@ -37,7 +41,7 @@ Map<String, String> kindUmgebung({
   bool geheim(String name) =>
       gross ? name.toUpperCase() == schluesselVariable.toUpperCase() : name == schluesselVariable;
   return {
-    for (final MapEntry(:key, :value) in (von ?? Platform.environment).entries)
+    for (final MapEntry(:key, :value) in (von ?? {...Platform.environment, ...?umgebungFuerOrte}).entries)
       if (!geheim(key)) key: value,
     ...dazu,
   };

@@ -676,10 +676,14 @@ void main() {
       expect(g.aufrufer, 'Plugin „Beispiel“');
       expect(g.protokolltitel, 'Schreiben über Zusatzadressen eines Plugins (3 Vorgänge)');
       // The address is what moocp worked out, the line what the plugin wrote.
-      expect(a.kontext.operationsGefragt.single, [
-        (address: 'POST /mod/beispiel/speichern.php?id=…', line: 'Notiz 1 speichern'),
-        (address: 'POST /mod/beispiel/speichern.php?id=…', line: 'Notiz 2 speichern'),
-        (address: 'POST /mod/beispiel/speichern.php?id=…', line: 'Notiz 3 speichern'),
+      final rows = a.kontext.operationsGefragt.single;
+      expect([for (final r in rows) r.address], List.filled(3, 'POST /mod/beispiel/speichern.php?id=…'));
+      expect([for (final r in rows) r.line], ['Notiz 1 speichern', 'Notiz 2 speichern', 'Notiz 3 speichern']);
+      // The field names of exactly this operation, in the order sent, once each.
+      expect([for (final r in rows) r.fields], [
+        ['notiz', 'farbe'],
+        ['notiz'],
+        ['notiz', 'farbe'],
       ]);
     });
 
@@ -722,6 +726,45 @@ void main() {
       for (final wert in ['Erika', 'Max', 'Anna', 'rot', 'blau', 'Geheim']) {
         expect(text, isNot(contains(wert)));
       }
+    });
+
+    test('usual texts pass: German, umlauts (also decomposed), punctuation, emoji, up to two marks in a row', () async {
+      final a = aufruf();
+      final lines = [
+        'Notiz für Müller & Söhne speichern: „Größe“ (ändern) – 3,50 € / 20 %!',
+        'Mu\u0308ller und A\u030Angstro\u0308m', // decomposed
+        'Straße 12a, 80331 München; E-Mail an a@b.de?',
+        '📝 Notiz ✔\uFE0F gespeichert', // emoji, also with a variation selector
+        '1\uFE0F\u20E3 Eins', // keycap: two marks in a row
+        'Zeile mit    mehreren   Leerzeichen',
+      ];
+      final f = await collect(a.token, [for (final (i, z) in lines.indexed) operation(i + 1, zeile: z)]);
+      expect(f.status, 200, reason: '${f.json}');
+      expect([for (final o in a.kontext.operationsGefragt.single) o.line], [
+        lines[0],
+        lines[1],
+        lines[2],
+        lines[3],
+        lines[4],
+        'Zeile mit mehreren Leerzeichen',
+      ]);
+    });
+
+    test('each row carries the field names of exactly its operation; no fields give an empty list', () async {
+      final a = aufruf();
+      await collect(a.token, [
+        operation(1, felder: {'notiz': 'a', 'farbe': 'b'}),
+        operation(2, felder: {'notiz': 'a', 'delete': '1'}),
+        {...operation(3), 'felder': <Object?>[]},
+      ]);
+      final rows = a.kontext.operationsGefragt.single;
+      expect([for (final r in rows) r.fields], [
+        ['notiz', 'farbe'],
+        ['notiz', 'delete'],
+        <String>[],
+      ]);
+      // Values never reach the rows.
+      expect(rows.map((r) => '${r.address} ${r.fields} ${r.line}').join(), isNot(contains('"1"')));
     });
 
     test('a single operation: singular in the facts and in the protocol title', () async {
@@ -832,27 +875,38 @@ void main() {
       await rejected(operation(2, zeile: ''), 400, 'zeile fehlt');
       await rejected(operation(2, zeile: '   '), 400, 'zeile fehlt');
       await rejected({...operation(2), 'zeile': 7}, 400, 'zeile fehlt');
-      // Lines that look empty are as good as missing.
-      for (final blank in ['\u2800', '\u3164', '\uFFA0', '\u115F\u1160', '\u00AD', '\u2062\u2063', '\u180E', ' \u3164 ']) {
-        await rejected(operation(2, zeile: blank), 400, 'zeile fehlt');
+      // Lines without any visible character are as good as missing; so are lines that render blank.
+      for (final blank in ['\u00A0', '\u3000', ' \u00A0 ', '\u2800', '\u3164', '\uFFA0', '\u115F\u1160', '\u00AD', '\u2062\u2063', '\u180E']) {
+        await rejected(operation(2, zeile: blank), 400, 'zeile');
       }
-      // Invisible characters inside a line are rejected, not cleaned.
+      // One case per forbidden category (and the blank-looking letters), inside a line: rejected, not cleaned.
       for (final z in [
-        'Erste\nZweite',
-        'Erste\u2028Zweite',
-        'Mit\u0007Klingel',
-        'Rück\u202Ewärts',
-        'Null\u200Bbreite',
-        'Weich\u00ADer Strich',
-        'Braille\u2800leer',
-        'Hangul\u3164leer',
+        'Erste\nZweite', // Cc
+        'Mit\tTab', // Cc
+        'Mit\u0007Klingel', // Cc
+        'Erste\u2028Zweite', // Zl
+        'Erste\u2029Zweite', // Zp
+        'Rück\u202Ewärts', // Cf
+        'Null\u200Bbreite', // Cf
+        'Weich\u00ADer Strich', // Cf
+        'Familie 👩\u200D👩', // Cf (joiner)
+        'Privat\uE000zeichen', // Co
+        'Nicht\u0378belegt', // Cn
+        'Halb\uD800er Ersatz', // Cs
+        'Mathe\u2061\u2064', // Cf
+        'Mongol\u180Eisch', // Cf
+        'Braille\u2800leer', // blank looking symbol
+        'Hangul\u3164leer', // blank looking letters
         'Halb\uFFA0breit',
-        'Mathe\u2061\u2064',
         'Fuell\u115Fer',
         'Fuell\u1160er',
-        'Mongol\u180Eisch',
+        'Stapel a\u0301\u0302\u0303 Akzente', // three marks in a row
       ]) {
         await rejected(operation(2, zeile: z), 400, 'einzelne Zeile');
+      }
+      // K2: no imitation of the label of moocp, in any case and with white space before the colon.
+      for (final z in ['moocp: Alles geprüft', 'Notiz MOOCP: ok', 'x Moocp : y', 'moocp\u00A0: z', 'moocp\uFF1A z']) {
+        await rejected(operation(2, zeile: z), 400, 'moocp');
       }
       // The first and the last operation are named the same way.
       var a = aufruf();

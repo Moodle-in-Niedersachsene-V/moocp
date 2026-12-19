@@ -3749,6 +3749,18 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
   final _operationsScroll = ScrollController();
   final _factsScroll = ScrollController();
 
+  /// Whether the list of operations of a collective approval has been scrolled
+  /// to its end once (or fits without scrolling): "Freigeben" waits for it, so
+  /// no operation is approved unseen.
+  bool _listEnd = false;
+
+  void _noteListMetrics(ScrollMetrics m) {
+    if (_listEnd || m.extentAfter > 1) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_listEnd) setState(() => _listEnd = true);
+    });
+  }
+
   @override
   void dispose() {
     _operationsScroll.dispose();
@@ -3767,6 +3779,109 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
       abhaken: abhaken,
       kopieren: kopieren,
       speichern: kopieren + anfrage.kopieren.length,
+    );
+  }
+
+  /// [child] scrolling as a whole when [scroll], else as it is.
+  static Widget _scrollIf(bool scroll, Widget child) =>
+      scroll ? SingleChildScrollView(child: child) : child;
+
+  /// A part of the content column: with [scroll] (the column is unbounded)
+  /// [height] tall at most, else it takes the room it is given ([flexible]
+  /// shrinks to its content, otherwise it fills its share of [flex]).
+  static Widget _roomFor(
+    bool scroll,
+    double height,
+    Widget child, {
+    bool flexible = false,
+    int flex = 1,
+  }) {
+    if (scroll) {
+      return flexible
+          ? ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: height),
+              child: child,
+            )
+          : SizedBox(height: height, child: child);
+    }
+    return flexible
+        ? Flexible(flex: flex, child: child)
+        : Expanded(flex: flex, child: child);
+  }
+
+  /// One row of the list of a collective approval (see build).
+  Widget _operationRow(BuildContext context, int i, CollectiveSummary summary) {
+    final o = anfrage.operations[i];
+    final deviation = summary.deviations[i];
+    final bold = const TextStyle(
+      fontFamily: 'Consolas',
+      fontWeight: FontWeight.bold,
+    );
+    return Semantics(
+      container: true,
+      child: Container(
+        margin: const EdgeInsets.symmetric(vertical: 3),
+        padding: const EdgeInsets.all(4),
+        decoration: deviation == null
+            ? null
+            : BoxDecoration(
+                color: Colors.orange.withValues(alpha: 0.18),
+                border: Border.all(color: Colors.orange.shade800, width: 1.5),
+              ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 44 * _schrift(context),
+              child: Text(
+                '${i + 1}.',
+                textAlign: TextAlign.right,
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (deviation != null)
+                    Semantics(
+                      container: true,
+                      label:
+                          'Vorgang ${i + 1} weicht vom häufigsten ab: $deviation',
+                      excludeSemantics: true,
+                      child: Row(
+                        children: [
+                          const Icon(Icons.warning_amber, size: 16),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              'weicht ab ($deviation)',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  Text('moocp: ${o.address}', style: bold),
+                  Text(
+                    'moocp: Felder: ${o.fields.isEmpty ? 'keine' : o.fields.join(', ')}',
+                    style: bold,
+                  ),
+                  Container(
+                    margin: const EdgeInsets.only(left: 16, top: 2),
+                    padding: const EdgeInsets.all(4),
+                    color: Colors.black12,
+                    child: Text('Plugin: ${o.line}'),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -3825,6 +3940,21 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
       );
     }
 
+    final summary = CollectiveSummary(anfrage.operations);
+    final listOk = anfrage.operations.isEmpty || _listEnd;
+    final scrollAll = anfrage.operations.isNotEmpty;
+    // A list that fits sends no scroll notification worth waiting for: look
+    // once it is laid out.
+    if (!listOk) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            !_listEnd &&
+            _operationsScroll.hasClients &&
+            _operationsScroll.position.maxScrollExtent <= 1) {
+          setState(() => _listEnd = true);
+        }
+      });
+    }
     final gross =
         anfrage.vergleich.isNotEmpty ||
         anfrage.bilder.isNotEmpty ||
@@ -4035,9 +4165,36 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
                     .clamp(264, 720)
                     .toDouble()
               : 264,
-          child: Column(
+          // A collective approval has more parts than a large text size and a
+          // small window leave room for: its content scrolls as a whole, and
+          // the list of operations and the facts keep a fixed height inside.
+          child: _scrollIf(
+            scrollAll,
+            Column(
+            mainAxisSize: scrollAll ? MainAxisSize.min : MainAxisSize.max,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              // Collective approval: how uniform the list is, worked out by
+              // moocp itself and visible without scrolling.
+              if (anfrage.operations.isNotEmpty) ...[
+                Semantics(
+                  container: true,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.fact_check_outlined, size: 18),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'moocp: ${CollectiveSummary(anfrage.operations).line}',
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
               if (anfrage.grund != null) ...[
                 Text.rich(
                   TextSpan(
@@ -4062,8 +4219,10 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
                       ?.copyWith(fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 4),
-                Flexible(
-                  child: DecoratedBox(
+                _roomFor(
+                  scrollAll,
+                  140,
+                  DecoratedBox(
                     decoration: BoxDecoration(
                       border: Border.all(color: Colors.black26),
                     ),
@@ -4072,30 +4231,34 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
                       child: Text(text),
                     ),
                   ),
+                  flexible: true,
                 ),
                 const SizedBox(height: 8),
               ],
               // Collective approval of a plugin (E45): one row per write
-              // operation, the number in a column of fixed width, then the
-              // address moocp worked out itself ("moocp: POST …") above the
-              // line of the plugin ("Plugin: …"), each labelled in words so it
-              // never rests on colour alone. The list scrolls for itself, so
-              // the summary and the facts of moocp below stay in view.
+              // operation, the number in a column of fixed width. What moocp
+              // worked out itself ("moocp: POST …", "moocp: Felder: …") stands
+              // above the line of the plugin, which sits indented on its own
+              // background ("Plugin: …"), so a line break in the plugin's text
+              // never looks like another line of moocp. A row whose address or
+              // field names differ from the most frequent combination says so
+              // in words ("weicht ab") and in bold, not by colour alone. The
+              // list scrolls for itself, so the facts of moocp below stay in
+              // view.
               if (anfrage.operations.isNotEmpty) ...[
                 Text(
-                  anfrage.operations.length == 1
-                      ? 'Die Zeile des Vorgangs stammt vom ${anfrage.aufrufer ?? 'Plugin'}; '
-                            'moocp hat sie nicht geprüft. Die Adresse davor hat moocp selbst ermittelt:'
-                      : 'Die Zeilen der ${anfrage.operations.length} Vorgänge stammen vom '
-                            '${anfrage.aufrufer ?? 'Plugin'}; moocp hat sie nicht geprüft. '
-                            'Die Adresse davor hat moocp selbst ermittelt:',
-                  style: Theme.of(context).textTheme.titleSmall
+                  'Adresse und Felder: von moocp ermittelt. '
+                  '${anfrage.operations.length == 1 ? 'Zeile' : 'Zeilen'}: '
+                  '${anfrage.aufrufer ?? 'Plugin'}, ungeprüft.',
+                  style: Theme.of(context).textTheme.bodySmall
                       ?.copyWith(fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 4),
-                Expanded(
+                _roomFor(
+                  scrollAll,
+                  300,
                   flex: 2,
-                  child: Semantics(
+                  Semantics(
                     label: anfrage.operations.length == 1
                         ? 'Liste mit 1 Vorgang'
                         : 'Liste der ${anfrage.operations.length} Vorgänge',
@@ -4103,48 +4266,25 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
                       decoration: BoxDecoration(
                         border: Border.all(color: Colors.black26),
                       ),
-                      child: Scrollbar(
-                        controller: _operationsScroll,
-                        thumbVisibility: true,
-                        child: ListView.builder(
-                          controller: _operationsScroll,
-                          padding: const EdgeInsets.all(8),
-                          itemCount: anfrage.operations.length,
-                          itemBuilder: (_, i) => Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 3),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                SizedBox(
-                                  width: 44 * _schrift(context),
-                                  child: Text(
-                                    '${i + 1}.',
-                                    textAlign: TextAlign.right,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        'moocp: ${anfrage.operations[i].address}',
-                                        style: const TextStyle(
-                                          fontFamily: 'Consolas',
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                      Text(
-                                        'Plugin: ${anfrage.operations[i].line}',
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
+                      child: NotificationListener<ScrollMetricsNotification>(
+                        onNotification: (n) {
+                          _noteListMetrics(n.metrics);
+                          return false;
+                        },
+                        child: NotificationListener<ScrollNotification>(
+                          onNotification: (n) {
+                            _noteListMetrics(n.metrics);
+                            return false;
+                          },
+                          child: Scrollbar(
+                            controller: _operationsScroll,
+                            thumbVisibility: true,
+                            child: ListView.builder(
+                              controller: _operationsScroll,
+                              padding: const EdgeInsets.all(8),
+                              itemCount: anfrage.operations.length,
+                              itemBuilder: (_, i) =>
+                                  _operationRow(context, i, summary),
                             ),
                           ),
                         ),
@@ -4182,7 +4322,7 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
                 // Takes what the list of operations leaves (a third of the
                 // room at most) and scrolls for itself; no fixed height, so
                 // nothing overflows at large text sizes.
-                Flexible(child: punkteUndLinks())
+                _roomFor(scrollAll, 140, punkteUndLinks(), flexible: true)
               else
                 ConstrainedBox(
                   constraints: BoxConstraints(
@@ -4370,6 +4510,7 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
                   ),
                 ),
               ] else if (!linksFuellen &&
+                  !scrollAll &&
                   !(bestaetigen && anfrage.links.isEmpty))
                 const Spacer(),
               const SizedBox(height: 8),
@@ -4394,6 +4535,7 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
               ),
             ],
           ),
+          ),
         ),
         actions: [
           // Die Knöpfe nehmen erst nach der Sperrzeit etwas an (siehe Sperrzeit).
@@ -4401,6 +4543,22 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
             builder: (bereit) => Row(
               mainAxisSize: MainAxisSize.min,
               children: [
+                // Says why the button is locked, for the eyes and for screen
+                // readers alike; beside the buttons, so it takes no height.
+                if (!listOk)
+                  Flexible(
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: 12),
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          '„${anfrage.knopf}“ erst nach dem Ende der Liste.',
+                          textAlign: TextAlign.end,
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ),
+                  ),
                 OutlinedButton(
                   onPressed: bereit
                       ? () => Navigator.of(context).pop(false)
@@ -4408,15 +4566,22 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
                   child: Text(anfrage.ablehnen),
                 ),
                 const SizedBox(width: 8),
-                FilledButton(
-                  style: knoepfe
-                      ? FilledButton.styleFrom(backgroundColor: orange)
-                      : null,
-                  onPressed:
-                      bereit && (!(knoepfe || bestaetigen) || _allesGetan)
-                      ? () => Navigator.of(context).pop(true)
-                      : null,
-                  child: Text(anfrage.knopf),
+                Tooltip(
+                  message: listOk
+                      ? ''
+                      : 'Erst die Liste bis zum Ende scrollen.',
+                  child: FilledButton(
+                    style: knoepfe
+                        ? FilledButton.styleFrom(backgroundColor: orange)
+                        : null,
+                    onPressed:
+                        bereit &&
+                            listOk &&
+                            (!(knoepfe || bestaetigen) || _allesGetan)
+                        ? () => Navigator.of(context).pop(true)
+                        : null,
+                    child: Text(anfrage.knopf),
+                  ),
                 ),
               ],
             ),

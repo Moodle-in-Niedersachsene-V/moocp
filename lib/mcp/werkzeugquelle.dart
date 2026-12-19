@@ -148,10 +148,11 @@ abstract interface class AufrufKontext {
   /// [abbruch], verfällt sie. [punkte] sind Zeilen, die moocp selbst dazusetzt
   /// (beim Schreiben über eine Zusatzadresse: Adresse, Feldnamen, Grund);
   /// [protokolltitel] ersetzt den Namen der Anfrage im Protokoll.
-  /// [operations] sind bei einer Sammelfreigabe (E45) die Schreibvorgänge, je
-  /// mit der Adresse, die moocp selbst ermittelt hat, und der Zeile des Plugins
-  /// (schon geprüft); der Dialog zeigt sie als scrollbare Liste, die Zeile als
-  /// vom Plugin gekennzeichnet.
+  /// [operations] of a collective approval (E45): per write operation the
+  /// address and field names as moocp worked them out and the line of the
+  /// plugin (already checked). The dialog shows them as a scrollable list and
+  /// marks the line as the plugin's; "Freigeben" waits until the list has been
+  /// scrolled to its end.
   ///
   /// Der Testbetrieb gibt sie nie automatisch frei, mit einer Ausnahme (E35):
   /// [laufKurs] ist der Kurs, den die App beim Beginn des Laufs selbst

@@ -295,6 +295,30 @@ void main() {
       expect(danach2.status, HttpStatus.forbidden);
     });
 
+    test('ids of a collective approval in a plugin session expire with the session', () async {
+      final start = await _anfrage(adresse.adresse, pfadSitzungBeginnen, {'profil': 'moodle'});
+      final token = start.json['token'] as String;
+      final operation = {
+        'methode': 'POST',
+        'pfad': '/mod/beispiel/speichern.php?id=7',
+        'felder': [
+          {'name': 'notiz', 'wert': 'Hallo'},
+        ],
+      };
+      final f = await _anfrage(adresse.adresse, pathCollectiveApproval, {
+        'titel': 'Speichern?',
+        'zusammenfassung': 'Speichert.',
+        'vorgaenge': [
+          {...operation, 'zeile': 'Notiz speichern'},
+        ],
+      }, sitzung: token);
+      expect(f.status, HttpStatus.ok, reason: '${f.json}');
+      final id = (f.json['kennungen'] as List).single as String;
+      await _anfrage(adresse.adresse, pfadSitzungBeenden, const {}, sitzung: token);
+      final danach = await _anfrage(adresse.adresse, pfadZusatzSchreiben, {...operation, 'kennung': id}, sitzung: token);
+      expect(danach.status, HttpStatus.forbidden);
+    });
+
     test('Köpfe Moocp-Sitzung und Moocp-Aufruf sind getrennt und schließen sich gegenseitig aus', () async {
       final start = await _anfrage(adresse.adresse, pfadSitzungBeginnen, {'profil': 'moodle'});
       final sitzung = start.json['token'] as String;

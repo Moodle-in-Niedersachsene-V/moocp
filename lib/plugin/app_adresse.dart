@@ -1583,11 +1583,11 @@ class AppAdresse {
   ) async {
     final geprueft = _zusatzPruefen(a, plugin, aufruf!, daten);
     if (geprueft case final _Antwort fehler) return fehler;
-    final vorgang = geprueft as _Geprueft;
-    final (:uri, :felder, :zusatzadresse) = vorgang;
-    final kopf = _approvalHead(daten);
-    if (kopf case final _Antwort kopfFehler) return kopfFehler;
-    final (:titel, :zusammenfassung, ab: abAnfrage) = kopf as _ApprovalHead;
+    final operation = geprueft as _Geprueft;
+    final (:uri, :felder, :zusatzadresse) = operation;
+    final head = _approvalHead(daten);
+    if (head case final _Antwort headError) return headError;
+    final (:titel, :zusammenfassung, ab: abAnfrage) = head as _ApprovalHead;
     final istAdmin = istAdminPfad(uri.path) || zusatzadresse.istAdmin;
     // Adminbereich: immer fragen, auf jeder Stufe und auch im Testbetrieb nie
     // automatisch freigeben (E42).
@@ -1650,7 +1650,7 @@ class AppAdresse {
       // Testbetrieb freigeben. Die Felder zählen mit, weil Moodle sie vor den
       // Parametern der Adresse liest. Im Adminbereich gibt der Testbetrieb
       // nie automatisch frei.
-      final lauf = _testRunFor(aufruf, istAdmin, [vorgang]);
+      final lauf = _testRunFor(aufruf, istAdmin, [operation]);
       Future<PluginFreigabeAusgang> fragen() => aufruf.kontext.pluginFreigabe(
         titel: titel,
         zusammenfassung: zusammenfassung,
@@ -1759,14 +1759,14 @@ class AppAdresse {
     return (erteilt: erteilt, automatisch: automatisch, ohneFrage: ohneFrage, wort: wort, ausgangText: ausgangText);
   }
 
-  /// `POST /v1/moodle/zusatz/sammelfreigabe` `{"titel": …, "zusammenfassung":
-  /// …, "ab": …, "vorgaenge": [{"methode": "POST", "pfad": "/…?…", "felder":
-  /// […], "zeile": …}, …]}`: Schritt 1 für mehrere Schreibvorgänge über
-  /// Zusatzadressen in einem einzigen Dialog (E45). Antwort bei Freigabe
-  /// `{"ausgang": "freigegeben", "kennungen": […]}`, eine Kennung je Vorgang
-  /// in der Reihenfolge der Anfrage (dazu `"ohneFrage": true` wie bei
-  /// [_zusatzFreigabeAnfragen]), sonst `{"ausgang": "abgelehnt" |
-  /// "abgebrochen"}` ohne Kennungen.
+  /// `POST /v1/moodle/zusatz/sammelfreigabe` with `{"titel": …,
+  /// "zusammenfassung": …, "ab": …, "vorgaenge": [{"methode": "POST", "pfad":
+  /// "/…?…", "felder": […], "zeile": …}, …]}`: step 1 for several writes
+  /// through Zusatzadressen in a single dialog (E45). On approval the answer
+  /// is `{"ausgang": "freigegeben", "kennungen": […]}`, one id per operation
+  /// in the order of the request (plus `"ohneFrage": true` as in
+  /// [_zusatzFreigabeAnfragen]), otherwise `{"ausgang": "abgelehnt" |
+  /// "abgebrochen"}` without ids.
   ///
   /// Each operation goes through the very same checks as a single approval
   /// ([_zusatzPruefen], [_codeFindings]) before any dialog; the first one that
@@ -1821,7 +1821,7 @@ class AppAdresse {
         return rejected(HttpStatus.badRequest, nr, 'Ein Vorgang ist ein Objekt mit methode, pfad, felder und zeile.');
       }
       final line = o['zeile'];
-      if (line is! String || looksEmpty(line)) {
+      if (line is! String || lacksVisibleCharacter(line)) {
         return rejected(HttpStatus.badRequest, nr, 'zeile fehlt: eine Zeile Text, die sagt, was dieser Vorgang tut.');
       }
       final length = line.runes.length;
@@ -1832,12 +1832,19 @@ class AppAdresse {
           'zeile ist zu lang: höchstens $collectiveLineMax Zeichen, es sind $length. moocp kürzt nichts.',
         );
       }
-      if (hasInvisibleOrLineBreak(line)) {
+      if (hasForbiddenCharacters(line)) {
         return rejected(
           HttpStatus.badRequest,
           nr,
-          'zeile ist eine einzelne Zeile ohne Zeilenwechsel, Steuerzeichen und unsichtbare oder leer aussehende '
-          'Zeichen.',
+          'zeile ist eine einzelne Zeile ohne Zeilenwechsel, Steuer-, Format- und Trennzeichen, ohne leer '
+          'aussehende Zeichen und mit höchstens zwei Akzentzeichen hintereinander.',
+        );
+      }
+      if (mimicsMoocpLabel(line)) {
+        return rejected(
+          HttpStatus.badRequest,
+          nr,
+          'zeile darf nicht „moocp:“ enthalten: Mit diesem Wort kennzeichnet moocp, was es selbst ermittelt hat.',
         );
       }
       final r = _zusatzPruefen(a, plugin, aufruf, o.cast<String, Object?>());
@@ -1855,7 +1862,11 @@ class AppAdresse {
         );
       }
       checked.add(g);
-      operations.add((address: 'POST ${skriptAdresse(g.uri)}', line: einzeilig(line, collectiveLineMax)));
+      operations.add((
+        address: 'POST ${skriptAdresse(g.uri)}',
+        fields: [...{...g.felder.map((f) => f.key)}],
+        line: einzeilig(line, collectiveLineMax),
+      ));
     }
     final fieldNames = {for (final g in checked) ...g.felder.map((f) => f.key)};
     if (fieldNames.length > collectiveFieldNamesMax) {

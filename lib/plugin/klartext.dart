@@ -26,24 +26,41 @@ String _gekuerzt(String t, int hoechstens) {
   return '${String.fromCharCodes(zeichen.take(hoechstens - 1))}…';
 }
 
-/// Characters that render as nothing or as blank space but are no whitespace
-/// for [einzeilig]: soft hyphen, Hangul fillers, Mongolian vowel separator,
-/// invisible math operators, Braille blank, Hangul filler and its halfwidth
-/// form.
-const _blankLookalikes = '\\u00ad\\u115f\\u1160\\u180e\\u2061-\\u2064\\u2800\\u3164\\uffa0';
+/// Categories that never belong in the one visible line of a collective
+/// approval: format characters (direction marks, zero width, soft hyphen,
+/// joiners), controls (also tab and line breaks), private use, unassigned,
+/// surrogates and the line and paragraph separators. Emoji sequences with a
+/// zero width joiner (Cf) are rejected on purpose; a variation selector
+/// (U+FE0F, a mark) is fine.
+final _forbiddenCategories = RegExp(r'[\p{Cf}\p{Cc}\p{Co}\p{Cn}\p{Cs}\p{Zl}\p{Zp}]', unicode: true);
 
-/// Whether [text] contains a control character, a line or paragraph break, a
-/// direction mark, a zero-width character or a blank lookalike. Where a text
-/// belongs in a dialog only as it is (the line of an operation in a collective
-/// approval), the caller rejects it with this instead of cleaning it.
-/// [einzeilig] keeps its behaviour for every other caller.
-bool hasInvisibleOrLineBreak(String text) =>
-    RegExp('[$_unsichtbar\\n\\u2028\\u2029$_blankLookalikes]').hasMatch(text);
+/// Letters and symbols that are no format characters but render as blank:
+/// Hangul fillers (U+115F, U+1160, U+3164, U+FFA0) and the Braille blank
+/// (U+2800). The only entries that are not covered by a category.
+final _blankLookalikes = RegExp('[\u115f\u1160\u3164\uffa0\u2800]');
 
-/// Whether [text] is empty once whitespace and the characters of
-/// [hasInvisibleOrLineBreak] are removed.
-bool looksEmpty(String text) =>
-    text.replaceAll(RegExp('[$_unsichtbar\\n\\u2028\\u2029$_blankLookalikes\\s]'), '').isEmpty;
+/// A run of more than two combining marks (stacked "zalgo" marks).
+final _markRun = RegExp(r'\p{M}{3,}', unicode: true);
+
+final _visible = RegExp(r'[\p{L}\p{N}\p{P}\p{S}]', unicode: true);
+
+/// What mimics the label of moocp in a line of the plugin ("moocp:", in any
+/// case, also with white space before the colon).
+final _moocpLabel = RegExp(r'moocp\s*[:\uff1a]', caseSensitive: false);
+
+/// Whether [text] contains a character that does not belong in the one
+/// visible line of a collective approval (see [_forbiddenCategories],
+/// [_blankLookalikes], more than two combining marks in a row). Where a text
+/// belongs in a dialog only as it is, the caller rejects it with this instead
+/// of cleaning it; [einzeilig] keeps its behaviour for every other caller.
+bool hasForbiddenCharacters(String text) =>
+    _forbiddenCategories.hasMatch(text) || _blankLookalikes.hasMatch(text) || _markRun.hasMatch(text);
+
+/// Whether [text] has no letter, digit, punctuation or symbol at all.
+bool lacksVisibleCharacter(String text) => !_visible.hasMatch(text);
+
+/// Whether [text] contains the label "moocp:" (see [_moocpLabel]).
+bool mimicsMoocpLabel(String text) => _moocpLabel.hasMatch(text);
 
 /// Bringt einen Text von außen auf eine Zeile: Steuerzeichen, Zeilen- und
 /// Absatztrenner und Richtungszeichen werden zu Leerzeichen, Leerraum fällt

@@ -11,11 +11,13 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/anmeldedaten.dart';
+import 'package:moocp/einstellungen_ort.dart';
 import 'package:moocp/mcp/kanal.dart';
 import 'package:moocp/mcp/kanal_windows.dart';
 import 'package:moocp/plattform/linux_schluesselbund.dart';
 import 'package:moocp/testschalter.dart';
 import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Unter Windows gehört der Name einer Pipe dem ganzen Rechner: Zwei Testdateien
 /// mit demselben Profilnamen (`test`, `moodle`) oder eine laufende moocp würden
@@ -48,6 +50,29 @@ class _PipesMitPraefix extends KanalOrt {
 
 Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   testbetriebFuerTestsSetzen(true);
+  // Kein Test schreibt in den echten Einstellungsordner (Einstellungen,
+  // Notizen, Sicherungen, Protokoll, Plugin-Ordner): HOME, XDG_CONFIG_HOME,
+  // XDG_DATA_HOME, XDG_CACHE_HOME und APPDATA liegen für diese Datei in einem
+  // eigenen Temp-Ordner; der laute Fehler bei einem Zugriff auf den echten Ort
+  // greift in den Gettern von einstellungen_ort.dart. Nicht umgeleitet sind
+  // der Laufzeitordner (XDG_RUNTIME_DIR), Aufrufe, die Platform.environment
+  // selbst übergeben, und unter Windows LOCALAPPDATA und USERPROFILE: Ein Test,
+  // der dorthin schreibt, sorgt selbst für einen eigenen Ordner. Wer die
+  // Umleitung in einem Test zurücksetzt, ohne einen eigenen Ordner zu geben,
+  // bekommt einen Fehler.
+  final ortWurzel = Directory.systemTemp.createTempSync('moocp_orte_');
+  umgebungFuerOrte = {
+    'HOME': ortWurzel.path,
+    'XDG_CONFIG_HOME': p.join(ortWurzel.path, 'config'),
+    'XDG_DATA_HOME': p.join(ortWurzel.path, 'data'),
+    'XDG_CACHE_HOME': p.join(ortWurzel.path, 'cache'),
+    'APPDATA': p.join(ortWurzel.path, 'appdata'),
+  };
+  // shared_preferences schriebe sonst in den Datenordner der echten App
+  // (unter Linux `$XDG_DATA_HOME/com.example.moocp`); der Speicher im
+  // Arbeitsspeicher entkoppelt das. Tests, die eigene Werte brauchen, rufen
+  // `setMockInitialValues` selbst auf.
+  SharedPreferences.setMockInitialValues({});
   // Die Tests ersetzen den sicheren Speicher durch einen Kanal; den Secret
   // Service von Linux gibt es auf dem Testrechner nicht (anmeldedaten.dart).
   Anmeldedaten.schluesselbundPruefer = () async => Schluesselbund.bereit;
@@ -63,10 +88,17 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   await testMain();
   // Nach den Tests der Datei: Der Lauf beginnt erst, wenn dies hier zurückkehrt.
   tearDownAll(() {
+    // Je Ordner ein eigenes try: Scheitert der erste, bleibt der zweite nicht
+    // mit Testeinstellungen liegen.
     try {
       kanalWurzel?.deleteSync(recursive: true);
     } on FileSystemException {
       // Ein Test hat den Ordner schon entfernt oder hält ihn noch offen.
+    }
+    try {
+      ortWurzel.deleteSync(recursive: true);
+    } on FileSystemException {
+      // Wie oben.
     }
   });
 }

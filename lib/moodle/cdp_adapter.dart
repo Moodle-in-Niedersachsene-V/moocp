@@ -134,21 +134,44 @@ for (const n of ['RTCPeerConnection', 'webkitRTCPeerConnection']) {
     if (id is! String) return;
     final s = _pipe.sitzung(id);
     final art = (p?['targetInfo'] as Map?)?['type'];
+    var gesichert = true;
     try {
       if (art == 'iframe' || art == 'page') {
-        await s.senden('Page.addScriptToEvaluateOnNewDocument', {'source': _webrtcEntfernen});
+        try {
+          await s.senden('Page.addScriptToEvaluateOnNewDocument', {'source': _webrtcEntfernen});
+        } catch (_) {
+          gesichert = false;
+        }
       }
-      await s.senden('Target.setAutoAttach', _autoAnhaengen);
-    } catch (_) {
-      // Das Ziel ist schon weg oder kennt den Befehl nicht; es läuft trotzdem weiter.
+      try {
+        await s.senden('Target.setAutoAttach', _autoAnhaengen);
+      } catch (_) {
+        // Ein Ziel ohne Unterziele (Worker) kennt den Befehl nicht.
+      }
     } finally {
-      if (p?['waitingForDebugger'] == true) {
+      if (!gesichert) {
+        // Fail closed: Ein Rahmen ohne den Eingriff läuft nie weiter, und die
+        // Aufnahme bricht ab.
+        _netzLuecke = true;
+      } else if (p?['waitingForDebugger'] == true) {
         try {
           await s.senden('Runtime.runIfWaitingForDebugger');
         } catch (_) {
           // Das Ziel ist schon weg.
         }
       }
+    }
+  }
+
+  /// Ein Rahmen ließ sich nicht absichern: Navigieren, Auswerten und Aufnehmen
+  /// scheitern ab da.
+  var _netzLuecke = false;
+
+  void _luecke() {
+    if (_netzLuecke) {
+      throw MoodleFehler(
+        'Ein Rahmen der Seite ließ sich nicht vom Netz abschneiden -- kein Bildschirmfoto. Es wurde nichts aufgenommen.',
+      );
     }
   }
 
@@ -220,13 +243,17 @@ for (const n of ['RTCPeerConnection', 'webkitRTCPeerConnection']) {
       _seite.senden('Page.addScriptToEvaluateOnNewDocument', {'source': skript});
 
   @override
-  Future<void> navigieren(String adresse) => _seite.senden('Page.navigate', {'url': adresse});
+  Future<void> navigieren(String adresse) {
+    _luecke();
+    return _seite.senden('Page.navigate', {'url': adresse});
+  }
 
   @override
   Stream<void> get seiteGeladen => _geladen.stream;
 
   @override
   Future<Object?> auswerten(String js) async {
+    _luecke();
     final r = await _seite.senden('Runtime.evaluate', {
       'expression': js,
       'awaitPromise': true,
@@ -240,6 +267,7 @@ for (const n of ['RTCPeerConnection', 'webkitRTCPeerConnection']) {
 
   @override
   Future<Uint8List> aufnehmen(Ausschnitt a) async {
+    _luecke();
     final r = await _seite.senden('Page.captureScreenshot', {
       'format': 'png',
       'captureBeyondViewport': true,

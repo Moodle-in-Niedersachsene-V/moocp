@@ -71,7 +71,11 @@ class Netzsperre {
   final _erlaubt = <String>{};
   var _tunnel = 0;
 
+  final _sockets = <Socket>{};
+
   void _annehmen(Socket c) {
+    _sockets.add(c);
+    unawaited(c.done.then((_) => _sockets.remove(c), onError: (Object _) => _sockets.remove(c)));
     var kopf = '';
     var fertig = false;
     late final StreamSubscription<List<int>> abo;
@@ -122,10 +126,18 @@ class Netzsperre {
     try {
       gegenseite = await Socket.connect(ziel.substring(0, i), port!, timeout: const Duration(seconds: 15));
     } catch (_) {
-      c.add(utf8.encode('HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n'));
+      if (!_zu) c.add(utf8.encode('HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n'));
       c.destroy();
       return;
     }
+    if (_zu) {
+      // Der Browser ist inzwischen weg.
+      gegenseite.destroy();
+      c.destroy();
+      return;
+    }
+    _sockets.add(gegenseite);
+    unawaited(gegenseite.done.then((_) => _sockets.remove(gegenseite), onError: (Object _) => _sockets.remove(gegenseite)));
     if (_tunnel++ < einzelneEintraege) {
       _protokoll.eintrag(Art.moodle, 'Browser direkt: Tunnel zu $ziel durch die App (MathJax)');
     }
@@ -204,6 +216,9 @@ class Netzsperre {
         Art.gesperrt,
         'Browser: insgesamt $_abgewiesen Verbindungen am Abfangen vorbei abgewiesen.',
       );
+    }
+    for (final x in [..._sockets]) {
+      x.destroy();
     }
     await _ziele.close();
     await _server.close();

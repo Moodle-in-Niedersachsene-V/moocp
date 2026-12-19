@@ -216,6 +216,26 @@ void main() {
       expect(args!.join(' '), isNot(contains('Programme')));
     });
 
+    test('Das Hilfsprogramm startet die Datei erst, nachdem der Prozess zu Ende ist', () async {
+      if (Platform.isWindows) return;
+      final ordner = Directory.systemTemp.createTempSync('moocp_neustart_hilfe_');
+      addTearDown(() => ordner.deleteSync(recursive: true));
+      final marke = File(p.join(ordner.path, 'gestartet'));
+      final skript = File(p.join(ordner.path, 'start.sh'))
+        ..writeAsStringSync('#!/bin/sh\ndate +%s%N > "${marke.path}"\n')
+        ..createSync();
+      Process.runSync('chmod', ['+x', skript.path]);
+      final alt = await Process.start('sleep', ['1']);
+      await appNeustartVorbereiten(prozess: alt.pid, programm: skript.path, windows: false);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(marke.existsSync(), isFalse, reason: 'der alte Prozess läuft noch');
+      await alt.exitCode;
+      for (var i = 0; i < 50 && !marke.existsSync(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      expect(marke.existsSync(), isTrue, reason: 'nach dem Ende startet die Datei');
+    });
+
     test('Das AppImage startet sich über seinen eigenen Pfad, sonst die laufende Datei', () {
       expect(
         neustartProgramm(umgebung: {'APPIMAGE': '/home/x/moocp.AppImage'}, laufend: '/tmp/.mount_x/moocp', linux: true),

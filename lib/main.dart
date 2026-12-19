@@ -1291,7 +1291,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   /// wartet eine Freigabe, fragt die App vorher noch einmal.
   Future<void> _appNeustarten() async {
     if (_beendet) return;
-    final wartet = _beschaeftigt || _wartetHier || _instanzen.any((i) => i.freigaben.aktuell != null);
+    final wartet = _beschaeftigt || _wartetHier || _instanzen.any((i) => i.freigaben.aktuell != null || i.freigaben.laufendeAufrufe > 0);
     if (wartet) {
       final ja = await showDialog<bool>(
         context: context,

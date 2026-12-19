@@ -419,6 +419,10 @@ class Freigaben extends ChangeNotifier {
   /// Rückfrage an, die nie kommt.
   int ausgelassen = 0;
 
+  /// Wie viele Werkzeugaufrufe gerade laufen, gleich ob sie auf eine Freigabe
+  /// warten (WerkzeugAufrufe). Die App fragt vor einem Neustart danach (#539).
+  int laufendeAufrufe = 0;
+
   FreigabeAnfrage? _aktuell;
   FreigabeAnfrage? get aktuell => _aktuell;
 

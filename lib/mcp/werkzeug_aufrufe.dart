@@ -81,7 +81,7 @@ class WerkzeugAufrufe {
   /// [registrieren]. Ein Schema, das kein Objekt beschreibt, bricht ab -- die
   /// Eingabe eines MCP-Werkzeugs ist immer ein Objekt. [ausfuehren] bekommt
   /// neben den Argumenten, was sich erfüllt, wenn der Client abbricht.
-  void registrierenBeschrieben(
+  RegisteredTool registrierenBeschrieben(
     McpServer server,
     WerkzeugBeschreibung werkzeug, {
     required Future<String> Function(Map<String, dynamic> a, Future<void> abbruch) ausfuehren,
@@ -99,7 +99,7 @@ class WerkzeugAufrufe {
         'Das Eingabeschema des Werkzeugs „${werkzeug.name}" beschreibt kein Objekt.',
       );
     }
-    _anmelden(
+    return _anmelden(
       server,
       werkzeug.name,
       titel: werkzeug.titel,
@@ -110,6 +110,17 @@ class WerkzeugAufrufe {
       zerstoerend: werkzeug.zerstoerend,
       ausfuehren: ausfuehren,
     );
+  }
+
+  /// Nimmt das Werkzeug [name] von [server] wieder heraus, samt seiner Hülle,
+  /// und gibt den Namen frei; [tool] ist, was [registrierenBeschrieben]
+  /// geliefert hat. mcp_dart meldet das jedem verbundenen Client
+  /// (`tools/list_changed`); wer das bündeln will, fängt es am Transport ab
+  /// (McpDienst).
+  void abmelden(McpServer server, String name, RegisteredTool tool) {
+    tool.remove();
+    _namen[server]?.remove(name);
+    _huellen[server]?.remove(name);
   }
 
   /// Die Namen, die je Server schon vergeben sind. mcp_dart wiese einen
@@ -162,7 +173,7 @@ class WerkzeugAufrufe {
   /// Fehlerantwort. [registrieren] und [registrierenBeschrieben] führen
   /// beide hierher; was sich daran ändert, ändert sich für alle Werkzeuge.
   /// Auch [direktAufrufen] läuft durch sie.
-  void _anmelden(
+  RegisteredTool _anmelden(
     McpServer server,
     String name, {
     required String? titel,
@@ -287,7 +298,7 @@ class WerkzeugAufrufe {
     }
 
     (_huellen[server] ??= {})[name] = (schema: eingabeSchema, huelle: huelle);
-    server.registerTool(
+    return server.registerTool(
       name,
       description: beschreibung,
       inputSchema: eingabeSchema,

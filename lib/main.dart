@@ -305,6 +305,7 @@ Instanz _instanzFuer(
       ordner,
       profil: pr,
       werkzeugquellen: _werkzeugquellen(plugins),
+      werkzeugAenderung: plugins.werkzeugAenderung,
       version: version,
       schucuVorlagen: _schucuVorlagen,
       fragetypNotizGeliefert: _fragetypNotizGeliefert,

@@ -85,7 +85,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
-import 'package:flutter/foundation.dart' show Listenable;
+import 'package:flutter/foundation.dart' show ChangeNotifier, Listenable;
 
 import '../mcp/werkzeugquelle.dart';
 import '../moodle/moodle_zugang.dart' show MoodleFehler, MoodleZugang;
@@ -214,6 +214,7 @@ class LaufendePlugins implements WerkzeugQuelle {
   }) : _profileQuelle = profile,
        _jetzt = jetzt ?? DateTime.now,
        _timer = timer ?? Timer.new {
+    zustaende.addListener(_werkzeugeMelden);
     for (final f in downloads?.pfadformen ?? const <String>{}) {
       pruefung.pfadSperren(f);
     }
@@ -246,6 +247,19 @@ class LaufendePlugins implements WerkzeugQuelle {
   /// Benachrichtigt die Oberfläche bei Änderungen an Zustand, Absturz oder
   /// Neustart eines Plugins.
   Listenable get aenderungen => zustaende;
+
+  final _werkzeugAenderung = _WerkzeugAenderung();
+
+  /// Meldet jedes Mal, wenn sich die Werkzeuge ändern könnten, die [werkzeuge]
+  /// nennt: ein Plugin gestartet, abgestürzt, neu gestartet, ausgefallen,
+  /// beendet, in einem Profil ein- oder ausgeschaltet, ein Entwicklungs-Plugin
+  /// verbunden. Es meldet lieber einmal zu viel als zu wenig; wer zuhört
+  /// (McpDienst.werkzeugAenderung), vergleicht die Listen selbst.
+  Listenable get werkzeugAenderung => _werkzeugAenderung;
+
+  void _werkzeugeMelden() {
+    if (!_beendet) _werkzeugAenderung.melden();
+  }
 
   /// Der aktuelle Zustand von [e] (App-seitig gesetzt oder vom laufenden
   /// Plugin über `/v1/zustand` gemeldet); null ohne Meldung.
@@ -306,6 +320,7 @@ class LaufendePlugins implements WerkzeugQuelle {
   /// angemeldet ist oder in dem das Plugin ausgeschaltet wurde, und meldet
   /// betroffenen laufenden Plugins `notifications/moocp/profil` (`ausgeschaltet`).
   void sitzungenAbgleichen() {
+    _werkzeugeMelden();
     _offen?.sitzungenAbgleichen();
     final quelle = _profileQuelle;
     final nachKennung = quelle == null
@@ -537,6 +552,7 @@ class LaufendePlugins implements WerkzeugQuelle {
       intervall: entwicklungsIntervall,
       versuchsfrist: entwicklungsFrist,
       adresse: adresse,
+      beiWerkzeugen: _werkzeugeMelden,
     );
     _angehaengt = a;
     await a.starten();
@@ -797,8 +813,8 @@ class LaufendePlugins implements WerkzeugQuelle {
   }
 
   /// Der Neustart nach einem Absturz. Liefert das Plugin danach andere
-  /// Werkzeuge, gelten sie ab der nächsten Sitzung eines KI-Werkzeugs (der
-  /// MCP-Server fragt die Liste je Sitzung); die Namensregeln gelten neu.
+  /// Werkzeuge, melden die MCP-Server es den verbundenen KI-Werkzeugen
+  /// ([werkzeugAenderung]); die Namensregeln gelten neu.
   Future<void> _neustarten(PluginEintrag e, List<WerkzeugBeschreibung> vorher) async {
     // Erst nach einem Schritt, damit _abgestuerzt den Neustart eingetragen
     // hat, bevor er ihn wieder austrägt.
@@ -1395,6 +1411,7 @@ class LaufendePlugins implements WerkzeugQuelle {
     _fehler.remove(e.ordner);
     _ausgefallen.remove(e.ordner);
     _seitNeustart.remove(e.ordner);
+    _werkzeugeMelden();
     if (l == null) return;
     if (e.beschreibung case final b?) _offen?.pluginAbmelden(b.kurzname, l.schluessel);
     await l.verbindung.endeMelden();
@@ -1492,4 +1509,8 @@ class LaufendePlugins implements WerkzeugQuelle {
     final zufall = Random.secure();
     return base64Url.encode([for (var i = 0; i < 32; i++) zufall.nextInt(256)]).replaceAll('=', '');
   }
+}
+
+class _WerkzeugAenderung extends ChangeNotifier {
+  void melden() => notifyListeners();
 }

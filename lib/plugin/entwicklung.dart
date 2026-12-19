@@ -148,6 +148,7 @@ class AngehaengtesPlugin {
     this.intervall = const Duration(seconds: 3),
     this.versuchsfrist = const Duration(seconds: 2),
     this.adresse,
+    this.beiWerkzeugen,
   }) {
     // Derselbe Schlüssel wie für die Verbindung, solange die App läuft: Auch
     // ein neu gestartetes Plugin bekommt ihn von seinem Entwickler wieder.
@@ -162,6 +163,9 @@ class AngehaengtesPlugin {
 
   final EntwicklungsPlugin plugin;
   final Protokoll _protokoll;
+
+  /// Wird gerufen, wenn eine Verbindung neue Werkzeuge gebracht hat.
+  final void Function()? beiWerkzeugen;
 
   /// Die Adresse der App für Plugins (app_adresse.dart); sie geht bei jeder
   /// Verbindung an das Plugin.
@@ -292,6 +296,7 @@ class AngehaengtesPlugin {
           : 'Entwicklungs-Plugin $_name verbunden ($anzahl)',
     );
     _jeVerbunden = true;
+    beiWerkzeugen?.call();
   }
 
   void _verloren(PluginVerbindung v) {

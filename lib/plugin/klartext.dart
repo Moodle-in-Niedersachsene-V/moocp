@@ -26,6 +26,12 @@ String _gekuerzt(String t, int hoechstens) {
   return '${String.fromCharCodes(zeichen.take(hoechstens - 1))}…';
 }
 
+/// Whether [text] contains a control character, a line or paragraph break, a
+/// direction mark or a zero-width character. Where a text belongs in a dialog
+/// only as it is (the line of an operation in a collective approval), the
+/// caller rejects it with this instead of cleaning it.
+bool hasInvisibleOrLineBreak(String text) => RegExp('[$_unsichtbar\\n\\u2028\\u2029]').hasMatch(text);
+
 /// Bringt einen Text von außen auf eine Zeile: Steuerzeichen, Zeilen- und
 /// Absatztrenner und Richtungszeichen werden zu Leerzeichen, Leerraum fällt
 /// zusammen, und was über [hoechstens] Zeichen hinausgeht, endet mit „…“. So

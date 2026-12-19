@@ -148,6 +148,9 @@ abstract interface class AufrufKontext {
   /// [abbruch], verfällt sie. [punkte] sind Zeilen, die moocp selbst dazusetzt
   /// (beim Schreiben über eine Zusatzadresse: Adresse, Feldnamen, Grund);
   /// [protokolltitel] ersetzt den Namen der Anfrage im Protokoll.
+  /// [vorgaenge] sind bei einer Sammelfreigabe die Zeilen des Plugins, eine je
+  /// Schreibvorgang (schon geprüft); der Dialog zeigt sie als scrollbare
+  /// Liste, als vom Plugin gekennzeichnet.
   ///
   /// Der Testbetrieb gibt sie nie automatisch frei, mit einer Ausnahme (E35):
   /// [laufKurs] ist der Kurs, den die App beim Beginn des Laufs selbst
@@ -162,6 +165,7 @@ abstract interface class AufrufKontext {
     required Future<void> abbruch,
     required String aufrufer,
     List<String> punkte = const [],
+    List<String> vorgaenge = const [],
     String? protokolltitel,
     int? laufKurs,
   });

@@ -784,6 +784,75 @@ void main() {
       expect(await ausgang, PluginFreigabeAusgang.freigegeben);
     });
 
+    testWidgets('Sammelfreigabe: eine scrollbare Liste mit einer nummerierten Zeile je Vorgang, vom Plugin gekennzeichnet', (tester) async {
+      tester.view.physicalSize = const Size(1366, 768);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      freigaben.stufe = Bestaetigungen.keine;
+      final zeilen = [for (var i = 1; i <= 60; i++) 'Notiz $i speichern'];
+      for (final skala in [1.0, 1.25, 2.0]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            // Above the navigator, so the dialog route is scaled as well.
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(skala)),
+              child: child!,
+            ),
+            home: FreigabeDialoge(
+              freigaben: freigaben,
+              nachVorn: (_) async {},
+              child: const Scaffold(body: Text('Hauptfenster')),
+            ),
+          ),
+        );
+        final ausgang = dienst.pluginFreigabe(
+          titel: 'Notizen speichern?',
+          zusammenfassung: 'Speichert 60 Notizen.',
+          ab: Bestaetigungen.keine,
+          abbruch: Completer<void>().future,
+          aufrufer: 'Plugin „Beispiel“',
+          punkte: const [
+            'Diese Freigabe gilt für 60 Schreibvorgänge; jeder steht mit Adresse und Feldern fest.',
+            'Schreibt in Moodle über eine Zusatzadresse des Plugins: POST /mod/beispiel/speichern.php?id=…',
+            'Formularfelder (nur die Namen): notiz, farbe',
+            'moocp prüft die Formularwerte nur auf Code ohne Abschottung, sonst nicht, und liest nicht zurück; das tut das Plugin.',
+          ],
+          vorgaenge: zeilen,
+          protokolltitel: 'Schreiben über Zusatzadressen eines Plugins (60 Vorgänge)',
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: 'kein Überlauf bei ${(skala * 100).round()} %');
+
+        expect(find.text('Notizen speichern?'), findsOneWidget);
+        expect(find.text('Speichert 60 Notizen.'), findsOneWidget);
+        expect(
+          find.text('Die Zeilen der 60 Vorgänge stammen vom Plugin „Beispiel“; moocp hat sie nicht geprüft:'),
+          findsOneWidget,
+        );
+        expect(find.text('1.  Notiz 1 speichern'), findsOneWidget);
+        expect(find.text('60.  Notiz 60 speichern'), findsNothing, reason: 'die Liste scrollt');
+        expect(find.bySemanticsLabel('Liste der 60 Vorgänge'), findsOneWidget);
+        expect(find.text('•  Formularfelder (nur die Namen): notiz, farbe'), findsOneWidget);
+        expect(
+          find.text('•  Diese Freigabe gilt für 60 Schreibvorgänge; jeder steht mit Adresse und Feldern fest.'),
+          findsOneWidget,
+        );
+
+        await tester.dragUntilVisible(
+          find.text('60.  Notiz 60 speichern'),
+          find.byType(ListView),
+          const Offset(0, -200),
+        );
+        expect(find.text('60.  Notiz 60 speichern'), findsOneWidget);
+
+        await tester.pump(Sperrzeit.dauerVorgabe);
+        expect(_knopfFrei(tester, 'Freigeben'), isTrue);
+        await tester.tap(find.text('Freigeben'));
+        await tester.pumpAndSettle();
+        expect(await ausgang, PluginFreigabeAusgang.freigegeben);
+      }
+    });
+
     testWidgets('Ablehnen', (tester) async {
       await tester.pumpWidget(_fenster(freigaben));
       final ausgang = bitten();

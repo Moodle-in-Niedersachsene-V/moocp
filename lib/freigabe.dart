@@ -109,6 +109,7 @@ class FreigabeAnfrage {
     this.bildschirmfoto = false,
     this.zusatzSchreiben = false,
     this.vomPlugin,
+    this.vorgaenge = const [],
     this.protokolltitel,
     this.datenschutz,
     this.codewarnung,
@@ -148,6 +149,12 @@ class FreigabeAnfrage {
   /// ihn als solchen gekennzeichnet, denn moocp hat ihn nicht geprüft; null
   /// bei jeder Freigabe der App selbst.
   final String? vomPlugin;
+
+  /// The lines of a collective approval of a plugin (app_adresse.dart): one
+  /// line per write operation, written by the plugin. Same kind of text as
+  /// [vomPlugin] (plain, checked, limited; klartext.dart), so the dialog marks
+  /// them as unchecked the same way; empty for every other approval.
+  final List<String> vorgaenge;
 
   /// Wie die Anfrage im Protokoll heißt, wenn nicht wie [titel]: Den Titel
   /// einer Freigabe, um die ein Plugin bittet, bestimmt das Plugin, und der

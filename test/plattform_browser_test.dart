@@ -20,6 +20,9 @@ class _Fake implements BrowserSuche {
 
   @override
   Future<bool> fernsteuerungVerboten(BrowserArt art) async => verboten.contains(art);
+
+  @override
+  Future<String?> proxyRichtlinie(BrowserArt art) async => null;
 }
 
 Future<(BrowserArt, String)> waehlen(BrowserSuche s) async {

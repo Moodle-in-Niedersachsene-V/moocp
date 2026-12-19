@@ -38,6 +38,21 @@ typedef MacOrt = ({String app, String domaene});
 /// verwalteten Richtlinien.
 typedef LinuxOrt = ({List<String> namen, List<String> richtlinien});
 
+/// Die Richtlinien der Verwaltung, die den Proxy eines Browsers festlegen
+/// (Chrome, Edge, Chromium). Sie überstimmen die Schalter der App, auch nur
+/// für einzelne Adressen (PAC); ob der Proxy vom Schalter kommt, sagt die
+/// Startprüfung (netzsperre.dart) erst nach dem Start, und der Browser baut
+/// davor schon Verbindungen auf. Darum gilt jede dieser Richtlinien, mit jedem
+/// Wert, als Grund, kein Bildschirmfoto zu machen (E28).
+const proxyRichtlinien = [
+  'ProxySettings',
+  'ProxyMode',
+  'ProxyServer',
+  'ProxyPacUrl',
+  'ProxyBypassList',
+  'ProxyServerMode',
+];
+
 /// Ob [schalter] die Fernsteuerung anders öffnet als über die Pipe (ein Port
 /// oder seine Adresse). Ein Port erreichte jedes Konto des Rechners (E18);
 /// solche Schalter nimmt die App über keinen Weg an, auch nicht im Test.

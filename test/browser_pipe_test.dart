@@ -295,6 +295,11 @@ void main() {
       await expectLater(lauf(st), throwsA(isA<MoodleFehler>()));
     });
 
+    test('Popup, das erst bei der Aufnahme aufgeht und sich nicht schließen lässt: kein Bild', () async {
+      final st = FakeStarter(ordner, popupBeimAufnehmen: true, schliessenScheitert: true);
+      await expectLater(lauf(st), throwsA(isA<MoodleFehler>()));
+    });
+
     test('Das Skript der Seite sperrt auch window.open', () async {
       final st = FakeStarter(ordner);
       await lauf(st);
@@ -904,6 +909,7 @@ class FakeStarter implements BrowserStarter {
     this.weitere = const [],
     this.popupOeffnet = false,
     this.schliessenScheitert = false,
+    this.popupBeimAufnehmen = false,
   });
 
   /// Der Browser öffnet ein Popup (eine Richtlinie erlaubt es der Seite ohne
@@ -912,6 +918,9 @@ class FakeStarter implements BrowserStarter {
 
   /// Der Browser lehnt das Schließen des Popups ab.
   final bool schliessenScheitert;
+
+  /// Das Popup geht erst auf, während die Seite aufgenommen wird.
+  final bool popupBeimAufnehmen;
 
   /// Der Browser hält sich nicht an den Proxy der Schalter, wie unter einer
   /// Richtlinie der Verwaltung: Die Prüfung der App kommt nie an.
@@ -1097,6 +1106,16 @@ class FakeProzess implements BrowserProzess {
           'result': {'value': wert},
         });
       case 'Page.captureScreenshot':
+        if (v.popupBeimAufnehmen) {
+          _an({
+            'method': 'Target.attachedToTarget',
+            'params': {
+              'sessionId': 'P2',
+              'targetInfo': {'type': 'page', 'targetId': 'T3'},
+              'waitingForDebugger': true,
+            },
+          });
+        }
         ok({
           'data': base64Encode([137, 80, 78, 71]),
         });

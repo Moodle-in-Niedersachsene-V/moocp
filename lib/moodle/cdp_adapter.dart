@@ -318,6 +318,8 @@ try {
       'captureBeyondViewport': true,
       'clip': {'x': a.x, 'y': a.y, 'width': a.breite, 'height': a.hoehe, 'scale': 1},
     });
+    // Ein Fenster, das während der Aufnahme aufging, muss zu sein, sonst gibt es das Bild nicht.
+    await _luecke();
     return base64Decode('${r['data']}');
   }
 

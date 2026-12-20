@@ -108,13 +108,34 @@ class CdpAdapter implements BrowserAdapter {
   Future<void> netzAbriegeln(Netzsperre sperre, {required Duration grenze}) async {
     _abos.add(
       _pipe.alleEreignisse.listen((e) {
-        if (e['method'] == 'Target.attachedToTarget') unawaited(_ziel(e['params'] as Map?));
+        if (e['method'] != 'Target.attachedToTarget') return;
+        // Ohne Sitzung kommt das Ziel vom Browser selbst (ein neues Fenster),
+        // mit Sitzung von der Seite oder einem Rahmen (Rahmen, Worker).
+        final f = e['sessionId'] == null ? _fenster(e['params'] as Map?) : _ziel(e['params'] as Map?);
+        _offen.add(f);
+        unawaited(f.whenComplete(() => _offen.remove(f)));
       }),
     );
     await _seite.senden('Page.addScriptToEvaluateOnNewDocument', {'source': _webrtcEntfernen});
     await _seite.senden('Target.setAutoAttach', _autoAnhaengen);
+    // Ein Popup ist kein Unterziel der Seite: Eine Richtlinie (Popups erlaubt)
+    // lässt ein Skript der Seite eines ohne Eingabe öffnen, und es liefe ohne
+    // das Skript oben (gemessen unter Windows und Linux). Darum auch auf der
+    // Ebene des Browsers anhängen; neue Fenster werden angehalten und
+    // geschlossen ([_fenster]).
+    await _pipe.senden('Target.setAutoAttach', _fensterAnhaengen);
     await sperre.pruefen(navigieren, grenze: grenze);
   }
+
+  static const _fensterAnhaengen = {
+    'autoAttach': true,
+    'waitForDebuggerOnStart': true,
+    'flatten': true,
+    'filter': [
+      {'type': 'page'},
+      {'exclude': true},
+    ],
+  };
 
   static const _autoAnhaengen = {'autoAttach': true, 'waitForDebuggerOnStart': true, 'flatten': true};
 
@@ -124,7 +145,28 @@ for (const n of ['RTCPeerConnection', 'webkitRTCPeerConnection']) {
     delete globalThis[n];
     Object.defineProperty(globalThis, n, {value: undefined, configurable: false, writable: false});
   } catch (e) {}
-}''';
+}
+try {
+  Object.defineProperty(globalThis, 'open', {value: () => null, configurable: false, writable: false});
+} catch (e) {}''';
+
+  /// Neue Fenster, die die App noch nicht kennt (Popups): angehalten, bevor sie
+  /// etwas ausführen, und geschlossen, ohne weiterzulaufen. Die eigene Seite
+  /// meldet sich beim Anhängen auf Browserebene ein zweites Mal; sie bleibt.
+  /// Lässt sich ein Fenster nicht schließen, bricht die Aufnahme ab.
+  Future<void> _fenster(Map? p) async {
+    final info = p?['targetInfo'] as Map?;
+    final id = info?['targetId'];
+    if (info?['type'] != 'page' || id is! String || id == _zielId) return;
+    try {
+      await _pipe.senden('Target.closeTarget', {'targetId': id});
+    } catch (_) {
+      _netzLuecke = true;
+    }
+  }
+
+  /// Ziele, die noch gesichert werden; vor jedem Zugriff auf die Seite fertig.
+  final _offen = <Future<void>>{};
 
   /// Ein neues Ziel (Rahmen, Worker), das auf den Steuerkanal wartet: Skript
   /// einsetzen, seine eigenen Unterziele anhängen und es weiterlaufen lassen,
@@ -167,7 +209,10 @@ for (const n of ['RTCPeerConnection', 'webkitRTCPeerConnection']) {
   /// scheitern ab da.
   var _netzLuecke = false;
 
-  void _luecke() {
+  Future<void> _luecke() async {
+    while (_offen.isNotEmpty) {
+      await Future.wait(_offen.toList());
+    }
     if (_netzLuecke) {
       throw MoodleFehler(
         'Ein Rahmen der Seite ließ sich nicht vom Netz abschneiden -- kein Bildschirmfoto. Es wurde nichts aufgenommen.',
@@ -243,9 +288,9 @@ for (const n of ['RTCPeerConnection', 'webkitRTCPeerConnection']) {
       _seite.senden('Page.addScriptToEvaluateOnNewDocument', {'source': skript});
 
   @override
-  Future<void> navigieren(String adresse) {
-    _luecke();
-    return _seite.senden('Page.navigate', {'url': adresse});
+  Future<void> navigieren(String adresse) async {
+    await _luecke();
+    await _seite.senden('Page.navigate', {'url': adresse});
   }
 
   @override
@@ -253,7 +298,7 @@ for (const n of ['RTCPeerConnection', 'webkitRTCPeerConnection']) {
 
   @override
   Future<Object?> auswerten(String js) async {
-    _luecke();
+    await _luecke();
     final r = await _seite.senden('Runtime.evaluate', {
       'expression': js,
       'awaitPromise': true,
@@ -267,7 +312,7 @@ for (const n of ['RTCPeerConnection', 'webkitRTCPeerConnection']) {
 
   @override
   Future<Uint8List> aufnehmen(Ausschnitt a) async {
-    _luecke();
+    await _luecke();
     final r = await _seite.senden('Page.captureScreenshot', {
       'format': 'png',
       'captureBeyondViewport': true,

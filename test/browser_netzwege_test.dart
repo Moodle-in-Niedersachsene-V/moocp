@@ -249,15 +249,16 @@ Future<void> _seiteLaufenLassen(
   BrowserWahl wahl,
   Directory ordner,
   _TestSeite seite,
-  Future<void> Function(GesteuerterBrowser) danach,
-) async {
+  Future<void> Function(GesteuerterBrowser) danach, {
+  List<String> schalter = const [],
+}) async {
   final browser = await GesteuerterBrowser.starten(
     zweck: BrowserZweck.aufnahme,
     wozu: 'Test',
     arbeitsordner: ordner.path,
     protokoll: Protokoll(),
     wahl: wahl,
-    zusatzSchalter: ['--no-sandbox'],
+    zusatzSchalter: ['--no-sandbox', ...schalter],
   );
   await browser.nutzen(() async {
     await browser.anfragenHalten(seite);
@@ -273,8 +274,13 @@ Future<void> _seiteLaufenLassen(
 }
 
 void _rahmenTests() {
+  // Mit Richtlinie (Popups erlaubt, an Schulen üblich) öffnet der Browser sie
+  // ohne Eingabe; --disable-popup-blocking stellt das nach.
+  for (final popupsErlaubt in [false, true])
+  // ignore: curly_braces_in_flow_control_structures
   test(
-    'Chrome der Aufnahme: WebRTC auch in leeren Rahmen und Popups gesperrt',
+    'Chrome der Aufnahme: WebRTC auch in leeren Rahmen und Popups gesperrt'
+    '${popupsErlaubt ? ' (Popups erlaubt)' : ''}',
     () async {
       final BrowserWahl wahl;
       try {
@@ -346,10 +352,11 @@ setTimeout(() => { window.__fertig = true; }, 4000);
       var popups = <Object?>[];
       await _seiteLaufenLassen(wahl, ordner, seite, (b) async {
         popups = ((await b.auswerten('window.__popups')) as List?) ?? popups;
-      });
-      // Ohne Eingabe der Lehrkraft öffnet der Browser kein Popup; die
-      // Fälle oben laufen trotzdem, falls er es je täte.
-      expect(popups, [false, false, false], reason: 'Popups sind blockiert');
+      }, schalter: [if (popupsErlaubt) '--disable-popup-blocking']);
+      // Ohne Richtlinie öffnet der Browser ohne Eingabe kein Popup; mit ihr
+      // sperrt die App window.open (und schließt jedes Fenster, das sich
+      // anders öffnete): Das Skript bekommt nie ein Fenster.
+      expect(popups, [false, false, false], reason: 'kein Popup erreicht das Skript');
 
       final getroffen = [
         for (final e in empfaenger)

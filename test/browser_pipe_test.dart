@@ -280,6 +280,34 @@ void main() {
       expect(st.prozess!.beendet_, isTrue, reason: 'Browser beendet');
     }
 
+    test('Popup ohne Eingabe (Richtlinie erlaubt es): wird geschlossen, bevor es etwas ausführt', () async {
+      final st = FakeStarter(ordner, popupOeffnet: true);
+      final a = await lauf(st);
+      expect(a.bilder, hasLength(1));
+      expect(st.prozess!.geschlossen, ['T2'], reason: 'nur das Popup, nie die eigene Seite');
+      expect(st.prozess!.fortgesetzt, isNot(contains('P1')), reason: 'das Popup läuft nie weiter');
+      expect(st.prozess!.sitzungVon['Target.closeTarget'], isNull, reason: 'Befehl an den Browser');
+      expect(st.prozess!.log.indexOf('Target.closeTarget'), lessThan(st.prozess!.log.indexOf('Page.navigate')));
+    });
+
+    test('Popup, das sich nicht schließen lässt: keine Aufnahme', () async {
+      final st = FakeStarter(ordner, popupOeffnet: true, schliessenScheitert: true);
+      await expectLater(lauf(st), throwsA(isA<MoodleFehler>()));
+    });
+
+    test('Popup, das erst bei der Aufnahme aufgeht und sich nicht schließen lässt: kein Bild', () async {
+      final st = FakeStarter(ordner, popupBeimAufnehmen: true, schliessenScheitert: true);
+      await expectLater(lauf(st), throwsA(isA<MoodleFehler>()));
+    });
+
+    test('Das Skript der Seite sperrt auch window.open', () async {
+      final st = FakeStarter(ordner);
+      await lauf(st);
+      final skript = st.prozess!.seitenSkripte['S1']!.join('\n');
+      expect(skript, contains('RTCPeerConnection'));
+      expect(skript, contains("'open'"));
+    });
+
     test('Erfolg: Pipe vor jeder Seite, Anfragen über die App, Fremdes gesperrt, danach aufgeräumt', () async {
       final st = FakeStarter(ordner);
       final geholt = <String>[];
@@ -879,7 +907,20 @@ class FakeStarter implements BrowserStarter {
     this.schliesstNicht = false,
     this.proxyIgnoriert = false,
     this.weitere = const [],
+    this.popupOeffnet = false,
+    this.schliessenScheitert = false,
+    this.popupBeimAufnehmen = false,
   });
+
+  /// Der Browser öffnet ein Popup (eine Richtlinie erlaubt es der Seite ohne
+  /// Eingabe): Er meldet es dem Steuerkanal des Browsers als neues Ziel.
+  final bool popupOeffnet;
+
+  /// Der Browser lehnt das Schließen des Popups ab.
+  final bool schliessenScheitert;
+
+  /// Das Popup geht erst auf, während die Seite aufgenommen wird.
+  final bool popupBeimAufnehmen;
 
   /// Der Browser hält sich nicht an den Proxy der Schalter, wie unter einer
   /// Richtlinie der Verwaltung: Die Prüfung der App kommt nie an.
@@ -918,6 +959,12 @@ class FakeProzess implements BrowserProzess {
   final _exit = Completer<int>();
   final log = <String>[];
   final sitzungVon = <String, String?>{};
+
+  /// Ziele, die die App geschlossen hat, Sitzungen, die sie laufen ließ, und
+  /// die Skripte, die sie je Sitzung einsetzte.
+  final geschlossen = <String>[];
+  final fortgesetzt = <String?>[];
+  final seitenSkripte = <String?, List<String>>{};
   var beendet_ = false;
   var _puffer = <int>[];
 
@@ -965,6 +1012,43 @@ class FakeProzess implements BrowserProzess {
         });
       case 'Target.attachToTarget':
         ok({'sessionId': 'S1'});
+      case 'Target.setAutoAttach':
+        ok();
+        if (s == null && v.popupOeffnet) {
+          // Die eigene Seite hängt sich neu an, das Popup wartet auf die App.
+          _an({
+            'method': 'Target.attachedToTarget',
+            'params': {
+              'sessionId': 'S9',
+              'targetInfo': {'type': 'page', 'targetId': 'T1'},
+              'waitingForDebugger': false,
+            },
+          });
+          _an({
+            'method': 'Target.attachedToTarget',
+            'params': {
+              'sessionId': 'P1',
+              'targetInfo': {'type': 'page', 'targetId': 'T2'},
+              'waitingForDebugger': true,
+            },
+          });
+        }
+      case 'Page.addScriptToEvaluateOnNewDocument':
+        (seitenSkripte[s] ??= []).add('${p['source']}');
+        ok();
+      case 'Runtime.runIfWaitingForDebugger':
+        fortgesetzt.add(s);
+        ok();
+      case 'Target.closeTarget':
+        if (v.schliessenScheitert) {
+          _an({
+            'id': id,
+            'error': {'code': -32000, 'message': 'no'},
+          });
+          return;
+        }
+        geschlossen.add('${p['targetId']}');
+        ok({'success': true});
       case 'Page.navigate':
         ok();
         if (netzpruefung) {
@@ -1022,6 +1106,16 @@ class FakeProzess implements BrowserProzess {
           'result': {'value': wert},
         });
       case 'Page.captureScreenshot':
+        if (v.popupBeimAufnehmen) {
+          _an({
+            'method': 'Target.attachedToTarget',
+            'params': {
+              'sessionId': 'P2',
+              'targetInfo': {'type': 'page', 'targetId': 'T3'},
+              'waitingForDebugger': true,
+            },
+          });
+        }
         ok({
           'data': base64Encode([137, 80, 78, 71]),
         });

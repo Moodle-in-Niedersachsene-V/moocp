@@ -125,6 +125,20 @@ void main() {
       }
     });
 
+    test('Bildschirmfoto unter macOS: kein Schlüsselbund; sonst und in der Anmeldung unverändert (#544)', () {
+      for (final art in BrowserArt.values) {
+        List<String> a(BrowserZweck z, bool mac) =>
+            art.schalter(z, profil: '/x/profil', proxy: 'http://127.0.0.1:1', macos: mac);
+        expect(a(BrowserZweck.aufnahme, true), containsAll(['--use-mock-keychain', '--password-store=basic']));
+        final ohne = a(BrowserZweck.aufnahme, false);
+        expect(ohne, isNot(contains('--use-mock-keychain')));
+        expect(ohne, isNot(contains('--password-store=basic')));
+        expect(a(BrowserZweck.anmeldung, true), isNot(contains('--use-mock-keychain')));
+        expect(a(BrowserZweck.anmeldung, true), contains('--password-store=basic'));
+        expect(a(BrowserZweck.anmeldung, false), a(BrowserZweck.anmeldung, true));
+      }
+    });
+
     test('ein Bildschirmfoto ohne gesperrten Proxy gibt es nicht', () {
       expect(() => BrowserArt.chrome.schalter(BrowserZweck.aufnahme, profil: '/x/profil'), throwsArgumentError);
     });

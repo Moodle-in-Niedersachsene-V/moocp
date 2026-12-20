@@ -4,6 +4,8 @@
 // browser_suche.dart, wie die App ein Protokoll spricht, in seinem Adapter
 // (lib/moodle/cdp_adapter.dart).
 
+import 'dart:io' show Platform;
+
 /// Wie die App einen Browser fernsteuert. Je Protokoll gibt es einen Adapter
 /// (lib/moodle/browser_adapter.dart).
 enum BrowserProtokoll {
@@ -140,11 +142,17 @@ enum BrowserArt {
   /// will, landet dort und wird abgewiesen (E28); nur was die App erlaubt, geht
   /// weiter (MathJax, netzsperre.dart). Die Anmeldung nimmt ihn nicht: Dort
   /// lädt die Lehrkraft echte Seiten (E41).
+  ///
+  /// [macos] (Vorgabe: dieses System) ergänzt für das Bildschirmfoto den
+  /// Schalter gegen die Schlüsselbund-Abfrage „Safe Storage“: Das Wegwerf-Profil
+  /// speichert nichts, die Abfrage hielte nur den Start auf (#544). Auf Linux
+  /// und Windows bleiben die Schalter unverändert.
   List<String> schalter(
     BrowserZweck zweck, {
     required String profil,
     bool ohneFenster = false,
     String? proxy,
+    bool? macos,
   }) => switch (protokoll) {
     BrowserProtokoll.cdp => [
       if (zweck == BrowserZweck.aufnahme || ohneFenster) '--headless=new',
@@ -160,6 +168,7 @@ enum BrowserArt {
         BrowserZweck.aufnahme => [
           '--disable-background-networking',
           '--mute-audio',
+          if (macos ?? Platform.isMacOS) ...['--use-mock-keychain', '--password-store=basic'],
           '--hide-scrollbars',
           '--window-size=$aufnahmeBreite,$aufnahmeHoehe',
           ..._netzSchalter(proxy),

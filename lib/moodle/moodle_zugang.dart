@@ -2144,7 +2144,7 @@ class MoodleZugang {
     );
   }
 
-  /// Die wwwroot der Instanz (E40). Vor der ersten Anmeldung nur, was die
+  /// Die Instanzadresse (E40). Vor der ersten Anmeldung nur, was die
   /// Lehrkraft eingegeben hat; [_wurzelBestaetigt] sagt, ob Moodle sie in
   /// `M.cfg` bestätigt hat ([_anmeldeseiteErmitteln]).
   Instanzadresse? _instanz;
@@ -2229,7 +2229,7 @@ class MoodleZugang {
   /// einzige Weg, http zu erlauben; die Prüfung vor dem Senden lässt http nur
   /// für genau diese Adresse und diesen Port zu ([Instanzadresse.relativ]).
   /// [basis] darf einen Basispfad tragen. Mit [wwwrootErmitteln] bestätigt die
-  /// Anmeldung die wwwroot wie [anmelden] über `M.cfg`; ohne gilt [basis] als
+  /// Anmeldung die Instanzadresse wie [anmelden] über `M.cfg`; ohne gilt [basis] als
   /// bestätigt. [erwarteteInstanzadresse] wie bei [anmelden], hier auch mit http.
   ///
   /// Ohne den Bauschalter des Testbetriebs (testschalter.dart) wirft die Methode,
@@ -2347,11 +2347,11 @@ class MoodleZugang {
   /// Die SSO-Sitzung ist abgelaufen, die Neuanmeldung steht aus.
   bool get ssoAbgelaufen => _ssoErneuerung != null;
 
-  /// Die wwwroot (Schema, Rechner, Port, Basispfad), sobald Moodle sie
+  /// Die Instanzadresse (Schema, Rechner, Port, Basispfad), sobald Moodle sie
   /// bestätigt hat; vorher null. Ohne Basispfad dieselbe Uri wie ohne E40.
   Uri? get basis => _wurzelBestaetigt ? _instanz?.wurzel : null;
 
-  /// Die bestätigte wwwroot als [Instanzadresse], zum Bilden und Abbilden von
+  /// Die bestätigte Instanzadresse als [Instanzadresse], zum Bilden und Abbilden von
   /// Adressen; vorher null.
   Instanzadresse? get instanz => _wurzelBestaetigt ? _instanz : null;
 

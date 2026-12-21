@@ -1,6 +1,6 @@
-// Die Adresse einer Moodle-Instanz: ihre wwwroot (E40).
+// Die Adresse einer Moodle-Instanz (E40); Moodle nennt sie in `M.cfg.wwwroot`.
 //
-// Moodle liegt nicht immer auf der Wurzel seines Rechners; die wwwroot kann
+// Moodle liegt nicht immer auf der Wurzel seines Rechners; die Instanzadresse kann
 // einen Basispfad tragen (https://moodle.schule.example/schule). Innerhalb der
 // App bleibt jeder Pfad ein Moodle-Pfad („/login/index.php“), so wie Moodle
 // seine Skripte nennt; Sperrliste, Positivliste, Browserliste und die
@@ -167,7 +167,7 @@ class Instanzadresse {
     return Instanzadresse._(schema, rp.host, rp.port, pfad);
   }
 
-  /// Die wwwroot als Uri: Schema, Rechner, Port nur, wenn er nicht der übliche
+  /// Die Instanzadresse als Uri: Schema, Rechner, Port nur, wenn er nicht der übliche
   /// ist, und Basispfad. Ohne Basispfad genau die Uri der App ohne Basispfad.
   Uri get wurzel => Uri(
         scheme: schema,
@@ -176,7 +176,7 @@ class Instanzadresse {
         path: basispfad,
       );
 
-  /// Für Meldungen an die Lehrkraft: die wwwroot als Text.
+  /// Für Meldungen an die Lehrkraft: die Instanzadresse als Text.
   String get anzeige => wurzel.toString();
 
   /// Schema, Rechner und Port ohne Basispfad, für Adressen ab der Wurzel des
@@ -185,7 +185,7 @@ class Instanzadresse {
 
   /// Die Adresse als Text, die für einen Moodle-Pfad (`/login/index.php?x=1`)
   /// hinausgeht: der Basispfad davor, sonst nichts verändert. Ein Pfad ohne
-  /// „/“ am Anfang zählt ebenfalls ab der wwwroot. Eine ganze Adresse (mit
+  /// „/“ am Anfang zählt ebenfalls ab der Instanzadresse. Eine ganze Adresse (mit
   /// Schema) bleibt, wie sie ist; über sie entscheidet die Prüfung vor dem
   /// Senden ([relativ]) wie über jede andere. Auch „..“ im Moodle-Pfad bleibt
   /// stehen. Deshalb muss jedes Ergebnis roh durch [relativ], bevor es
@@ -247,7 +247,7 @@ class Instanzadresse {
     }
   }
 
-  /// Ob [eingabe] in dieser wwwroot liegt: gleiches Schema, gleicher Rechner
+  /// Ob [eingabe] in dieser Instanzadresse liegt: gleiches Schema, gleicher Rechner
   /// und Port, und ihr Pfad ist der Basispfad oder liegt darunter
   /// (`/schule/login` liegt in `/schule`, `/schule2` nicht).
   bool umfasst(Instanzadresse eingabe) =>

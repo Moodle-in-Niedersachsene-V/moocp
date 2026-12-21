@@ -39,6 +39,11 @@ class WikiDoppel extends MoodleDoppel {
   /// Ob Lernende das Wiki sehen.
   bool sichtbar;
 
+  /// Wiki mit festem Format (Format festlegen = ja): Schon der GET auf
+  /// `create.php?action=new` legt die Seite an und leitet auf `edit.php`
+  /// weiter; ein Erstellformular gibt es nicht.
+  bool festesFormat = false;
+
   WikiDoppel({super.basispfad, this.sichtbar = true}) {
     seiten['/course/modedit.php'] = (_) => _einstellungen();
     seiten['/mod/wiki/view.php'] = (q) => q['pageid'] == null ? _start() : _ansicht(int.parse(q['pageid']!));
@@ -61,6 +66,11 @@ class WikiDoppel extends MoodleDoppel {
     formulare['/mod/wiki/edit.php'] = SeitenFormular(
         (q, f) => aendern(int.parse(q['pageid']!), html: _speichern(f['newcontent_editor[text]']!.single)),
         ziel: (q) => '/mod/wiki/view.php?pageid=${q['pageid']}');
+    schreibseiten['/mod/wiki/create.php'] = SchreibSeite(
+        (q) => wikiseiten[_naechste++] = (titel: q['title']!, html: ''),
+        // Das Ziel steht fest, bevor angelegt wird.
+        ziel: (_) => '/mod/wiki/edit.php?pageid=$_naechste',
+        wenn: (q) => festesFormat && q['action'] == 'new');
     schreibseiten['/mod/wiki/admin.php'] = SchreibSeite((q) => wikiseiten.remove(int.parse(q['delete']!)));
   }
 

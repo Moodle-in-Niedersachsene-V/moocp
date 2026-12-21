@@ -32,6 +32,7 @@ void main() {
       group('wikiseite_schreiben, vorhandene Seite', _ueberschreiben);
       group('wikiseite_schreiben, neue Seite', _anlegen);
       group('wikiseite_schreiben, Dateien', _dateien);
+      group('wikiseite_schreiben, Wiki mit festem Format', _festesFormat);
     });
   }
 }
@@ -421,6 +422,64 @@ void _anlegen() {
     final a = await _stand.mitFreigabe('wikiseite_schreiben', await _schreibauftrag('ZZ Neu'), ja: true);
     erwarteStatusJeAktion(a.antwort, [AktionsStatus.ausgefuehrt, AktionsStatus.unklar]);
     expect(_stand.sperren, hasLength(1));
+  });
+}
+
+/// Wiki mit festem Format: Moodle legt die Seite schon beim GET auf
+/// create.php an und leitet auf das Bearbeitungsformular weiter (#287).
+void _festesFormat() {
+  setUp(() => _doppel.festesFormat = true);
+  bool anlegenGelesen() => _doppel.gelesenNach(0).any((z) => z.contains('/mod/wiki/create.php'));
+  bool istAnlegen(String z) => z.startsWith('/mod/wiki/create.php') && z.contains('action=new');
+
+  test('Neue Seite: angelegt (Weiterleitung auf edit.php), Inhalt gespeichert, verified', () async {
+    final a = await _stand.mitFreigabe('wikiseite_schreiben', await _schreibauftrag('ZZ Neu'), ja: true);
+    expect(a.antwort, contains('verified: true'), reason: a.antwort);
+    expect(_doppel.schreibversuche, hasLength(2));
+    expect(istAnlegen(_doppel.schreibversuche.first), isTrue);
+    expect(_doppel.schreibversuche.last, '/mod/wiki/edit.php?pageid=3');
+    expect(_doppel.wikiseiten[3], (titel: 'ZZ Neu', html: _neuerInhalt));
+    erwarteStatusJeAktion(a.antwort, [AktionsStatus.ausgefuehrt, AktionsStatus.ausgefuehrt]);
+    expect(_stand.sperren, isEmpty);
+  });
+
+  test('Abgelehnte Freigabe: create.php wird nicht angefragt, keine Seite entsteht', () async {
+    final a = await _stand.mitFreigabe('wikiseite_schreiben', await _schreibauftrag('ZZ Neu'), ja: false);
+    expect(a.anfrage.titel, 'Wikiseite anlegen?');
+    expect(_doppel.schreibversuche, isEmpty);
+    expect(anlegenGelesen(), isFalse);
+    expect(_doppel.wikiseiten.keys, [startseite, zweiteSeite]);
+    expect(_stand.sperren, isEmpty);
+  });
+
+  test('Speichern scheitert nach dem Anlegen: Seite genannt, Inhalt nicht geschrieben, keine Wiederholung', () async {
+    _doppel.ablehnenAb = 2;
+    final a = await _stand.mitFreigabe('wikiseite_schreiben', await _schreibauftrag('ZZ Neu'), ja: true);
+    expect(a.antwort, contains('verified: false'));
+    // Die Seite ist da (Aktion 1 ausgeführt, pageid genannt); ihr Inhalt ist
+    // nicht der geschriebene.
+    expect(a.antwort, contains('(pageid 3)'));
+    expect(a.antwort, contains('Der Inhalt der Seite 3 ist nicht der geschriebene'));
+    expect(a.antwort, isNot(contains('Kein Erstellformular')));
+    expect(_doppel.schreibversuche, hasLength(2));
+    erwarteStatusJeAktion(a.antwort, [AktionsStatus.ausgefuehrt, AktionsStatus.gescheitert]);
+    expect(_stand.sperren, isEmpty);
+  });
+
+  test('Vorhandene Seite überschreiben läuft über edit.php, nicht über create.php', () async {
+    final a = await _stand.mitFreigabe('wikiseite_schreiben', await _schreibauftrag('ZZ Zwei'), ja: true);
+    expect(a.antwort, contains('verified: true'));
+    expect(_doppel.schreibversuche, ['/mod/wiki/edit.php?pageid=2']);
+    expect(anlegenGelesen(), isFalse);
+    expect(_doppel.wikiseiten[zweiteSeite]!.html, _neuerInhalt);
+  });
+
+  test('Erste Seite eines leeren Wikis: wie bisher über das Formular der Startansicht', () async {
+    final args = await _schreibauftrag('ZZ Start');
+    _doppel.wikiseiten.clear();
+    final a = await _stand.mitFreigabe('wikiseite_schreiben', args, ja: true);
+    expect(a.antwort, contains('verified: true'), reason: a.antwort);
+    expect(anlegenGelesen(), isFalse);
   });
 }
 

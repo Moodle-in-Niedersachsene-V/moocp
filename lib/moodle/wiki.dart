@@ -19,6 +19,8 @@
 //   view.php?pageid=<n>      eine Seite; Inhalt in .generalbox .no-overflow
 //   map.php?pageid&option=5  Seitenliste
 //   create.php?swid&title&action=new -> Formular -> edit.php?pageid
+//                            (festes Format: schon der GET legt die Seite an und
+//                            leitet auf edit.php weiter, ohne Formular; #287)
 //   edit.php?pageid=<n>      Bearbeitungsformular; der Speichern-Knopf heißt
 //                            editoption und trägt den LOKALISIERTEN Text
 //   admin.php?…&delete=<n>   löscht SOFORT, ohne Rückfrage
@@ -640,7 +642,17 @@ Future<String> wikiseiteSchreiben(MoodleZugang moodle, Freigaben freigaben,
             : '/mod/wiki/create.php?swid=${w.swid}&title=${Uri.encodeQueryComponent(name)}&action=new');
         final d = html_parser.parse(r.text);
         final form = d.querySelectorAll('form').where((f) => f.querySelector('[name="pagetitle"]') != null).firstOrNull;
-        if (form == null) throw MoodleFehler('Kein Erstellformular -- fehlt das Recht, Seiten anzulegen?');
+        if (form == null) {
+          // Festes Format: Moodle legt die Seite schon beim GET an und leitet
+          // auf das Bearbeitungsformular weiter (#287). Das ist hier der
+          // Anlegeschritt; die Nummer steht in der Weiterleitung, der Inhalt
+          // folgt im Speichern. Ein GET davor gibt es nie: Diese Aktion läuft
+          // erst nach der Freigabe.
+          final id = r.pfad.split('?').first == '/mod/wiki/edit.php' ? _pageid(r.pfad) : null;
+          if (id == null) throw MoodleFehler('Kein Erstellformular -- fehlt das Recht, Seiten anzulegen?');
+          neu = id;
+          return () async {};
+        }
         final f = formularFelder(form);
         setze(f, 'pagetitle', name);
         // Bei festgelegtem Format fehlt die Auswahl; dann gilt das Standardformat.

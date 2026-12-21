@@ -37,6 +37,7 @@ import 'package:moocp/main.dart';
 import 'package:moocp/mcp/bruecke.dart' show werkzeuglisteFuerStart;
 import 'package:moocp/mcp/kanal.dart';
 import 'package:moocp/mcp/mcp_dienst.dart';
+import 'package:moocp/moodle/anmeldeseite.dart';
 import 'package:moocp/moodle/instanzadresse.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/plugin/adressmuster.dart';
@@ -54,6 +55,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 // ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
+import 'hilfen/anmeldeseiten.dart';
 import 'hilfen/echte_ein_ausgabe.dart';
 import 'hilfen/nur_maus.dart';
 
@@ -2746,6 +2748,8 @@ void main() {
     });
   });
 
+
+  _adresseHinweisTests(starten, standard, test);
 }
 
 class _Antwort {
@@ -2806,4 +2810,341 @@ class _BindingNotRemoved extends InMemorySharedPreferencesStore {
 
   @override
   Future<bool> remove(String key) async => key == binding ? false : super.remove(key);
+}
+
+/// Ein Zugang, dessen Erkennung der Anmeldeseite der Test steuert: Er fragt
+/// nie ein Netz, sondern gibt zurück oder wirft, was [erkennung] festlegt.
+class _ErkennungsZugang extends _Zugang {
+  _ErkennungsZugang(super.protokoll, this.erkennung, {super.ablehnen});
+  Future<Anmeldeseite> Function(String adresse) erkennung;
+  final gefragt = <String>[];
+
+  /// Das Doppel meldet nicht wirklich an: Es merkt sich nur den Erfolg.
+  bool _an = false;
+
+  @override
+  bool get angemeldet => _an;
+
+  @override
+  Future<void> anmelden(String adresse, String benutzer, String passwort, {String? erwarteteInstanzadresse}) async {
+    await super.anmelden(adresse, benutzer, passwort, erwarteteInstanzadresse: erwarteteInstanzadresse);
+    _an = true;
+  }
+
+  @override
+  Future<Anmeldeseite> anmeldeseiteErkennen(String adresse) {
+    gefragt.add(adresse);
+    return erkennung(adresse);
+  }
+}
+
+void _adresseHinweisTests(
+  Future<_Aufbau> Function(
+    WidgetTester,
+    List<Profil>, {
+    Map<int, _Zugang Function(Protokoll ansicht)> zugaenge,
+  })
+  starten,
+  Profil standard,
+  Profil test,
+) {
+  group('Hinweis unter dem Adressfeld, wenn dort kein Moodle antwortet', () {
+    const keine =
+        'Unter dieser Adresse antwortet kein Moodle. Die Adresse der Moodle-Startseite eingeben, so wie der '
+        'Browser sie zeigt (ohne Seite dahinter wie /my).';
+    const umleitung =
+        'Moodle leitet unter dieser Adresse auf eine andere Seite um. Die Adresse so eingeben, wie Moodle '
+        'sie im Browser zeigt.';
+    final hinweis = find.byKey(const Key('adresse-hinweis'));
+    final adresse = find.widgetWithText(TextField, 'Moodle-Adresse');
+    final anmelden = find.widgetWithText(FilledButton, 'Anmelden');
+
+    // Die Fehler, die anmeldeseiteLesen wirft.
+    AnmeldeseiteFehler fehler(AnmeldeseiteProblem art, [int status = 404]) =>
+        switch (art) {
+          AnmeldeseiteProblem.nichtGefunden => AnmeldeseiteFehler(
+            art,
+            'Die Anmeldeseite antwortet mit Status 404.',
+          ),
+          AnmeldeseiteProblem.weiterleitung => AnmeldeseiteFehler(
+            art,
+            'Die Anmeldeseite leitet innerhalb von Moodle weiter (Status 302).',
+          ),
+          AnmeldeseiteProblem.andere => AnmeldeseiteFehler(
+            art,
+            'Die Anmeldeseite antwortet mit Status $status.',
+          ),
+        };
+
+    Future<_ErkennungsZugang> start(
+      WidgetTester tester,
+      Future<Anmeldeseite> Function(String) erkennung,
+    ) async {
+      late _ErkennungsZugang z;
+      await starten(
+        tester,
+        [standard],
+        zugaenge: {0: (ansicht) => z = _ErkennungsZugang(ansicht, erkennung)},
+      );
+      // Schon der Start fragt einmal, mit der gespeicherten Adresse.
+      z.gefragt.clear();
+      return z;
+    }
+
+    /// Wie die Lehrkraft: Adresse tippen, das Feld verlassen (Fokus weg).
+    Future<void> eingeben(WidgetTester tester, String text) async {
+      await tester.enterText(adresse, text);
+      await tester.pump();
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+    }
+
+    Anmeldeseite seite() => Anmeldeseite.ausText(
+      Uri.parse('$wurzel/login/index.php'),
+      seiteOhneSso(),
+    );
+
+    testWidgets('404: Hinweis mit eigenem Text, „Anmelden“ bleibt bedienbar', (
+      tester,
+    ) async {
+      await start(
+        tester,
+        (_) async => throw fehler(AnmeldeseiteProblem.nichtGefunden),
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Benutzername'),
+        'e.mustermann',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Passwort'),
+        'geheim',
+      );
+      await eingeben(tester, 'https://moodle.schule.example/my/');
+
+      expect(hinweis, findsOneWidget);
+      expect(
+        find.descendant(of: hinweis, matching: find.text(keine)),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Status 404'),
+        findsNothing,
+        reason: 'der Text des Fehlers geht nur ins Protokoll',
+      );
+      expect(
+        tester
+            .widget<LoginMessageBanner>(
+              find.descendant(
+                of: hinweis,
+                matching: find.byType(LoginMessageBanner),
+              ),
+            )
+            .message
+            .kind,
+        LoginMessageKind.warning,
+      );
+      expect(
+        tester.getTopLeft(hinweis).dy,
+        greaterThan(tester.getBottomLeft(adresse).dy - 1),
+        reason: 'direkt unter dem Adressfeld',
+      );
+      expect(
+        tester.widget<FilledButton>(anmelden).onPressed,
+        isNotNull,
+        reason: 'der Hinweis sperrt die Anmeldung nicht',
+      );
+    });
+
+    testWidgets('Weiterleitung innerhalb von Moodle: Hinweis', (tester) async {
+      await start(
+        tester,
+        (_) async => throw fehler(AnmeldeseiteProblem.weiterleitung),
+      );
+      await eingeben(tester, 'https://alias.schule.example');
+      expect(
+        find.descendant(of: hinweis, matching: find.text(umleitung)),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('geänderte Adresse nimmt den Hinweis weg', (tester) async {
+      await start(
+        tester,
+        (_) async => throw fehler(AnmeldeseiteProblem.nichtGefunden),
+      );
+      await eingeben(tester, 'https://moodle.schule.example/my/');
+      expect(hinweis, findsOneWidget);
+
+      await tester.enterText(adresse, 'https://moodle.schule.example');
+      await tester.pump();
+      expect(hinweis, findsNothing);
+    });
+
+    testWidgets(
+      'eine neue Erkennung nimmt den Hinweis weg, gelingt sie, bleibt er weg',
+      (tester) async {
+        final z = await start(
+          tester,
+          (a) async => a.endsWith('/my/')
+              ? throw fehler(AnmeldeseiteProblem.nichtGefunden)
+              : seite(),
+        );
+        await eingeben(tester, 'https://moodle.schule.example/my/');
+        expect(hinweis, findsOneWidget);
+
+        await eingeben(tester, 'https://moodle.schule.example');
+        expect(z.gefragt, hasLength(2));
+        expect(hinweis, findsNothing);
+      },
+    );
+
+    testWidgets(
+      'Serverfehler, Netz, Schutzdienst, nicht angemeldet: kein Hinweis',
+      (tester) async {
+        final fehlerListe = <Object>[
+          fehler(AnmeldeseiteProblem.andere, 503),
+          fehler(AnmeldeseiteProblem.andere, 429),
+          fehler(AnmeldeseiteProblem.andere, 500),
+          MoodleNichtErreichbar('Moodle ist nicht erreichbar.'),
+          SchutzPruefung(),
+          NichtAngemeldet(),
+          const SocketException('weg'),
+          StateError('anders'),
+        ];
+        var i = 0;
+        final z = await start(tester, (_) async => throw fehlerListe[i]);
+        for (; i < fehlerListe.length; i++) {
+          await eingeben(tester, 'https://moodle$i.schule.example');
+          expect(
+            hinweis,
+            findsNothing,
+            reason: '${fehlerListe[i].runtimeType} #$i',
+          );
+        }
+        expect(z.gefragt, hasLength(fehlerListe.length));
+      },
+    );
+
+    testWidgets('erfolgreiche Erkennung: kein Hinweis', (tester) async {
+      await start(tester, (_) async => seite());
+      await eingeben(tester, 'https://moodle.schule.example');
+      expect(hinweis, findsNothing);
+    });
+
+    testWidgets('ein Ergebnis zu einer früheren Adresse zeigt keinen Hinweis', (
+      tester,
+    ) async {
+      final offen = Completer<Anmeldeseite>();
+      final z = await start(tester, (_) => offen.future);
+      await eingeben(tester, 'https://moodle.schule.example/my/');
+      expect(z.gefragt, hasLength(1));
+      await tester.enterText(adresse, 'https://moodle.schule.example');
+      await tester.pump();
+      offen.completeError(fehler(AnmeldeseiteProblem.nichtGefunden));
+      await tester.pumpAndSettle();
+      expect(hinweis, findsNothing);
+    });
+
+    testWidgets(
+      'ein Adressfehler am Feld: keine Erkennung, kein zweiter Hinweis',
+      (tester) async {
+        final z = await start(
+          tester,
+          (_) async => throw fehler(AnmeldeseiteProblem.nichtGefunden),
+        );
+        await eingeben(tester, 'http://moodle.schule.example');
+        expect(
+          find.text('Die Moodle-Adresse muss mit https:// beginnen.'),
+          findsOneWidget,
+        );
+        expect(z.gefragt, isEmpty);
+        expect(hinweis, findsNothing);
+
+        // Auch eine Adresse, die zuerst gültig war und dann ungültig wird.
+        await eingeben(tester, 'https://moodle.schule.example/my/');
+        expect(hinweis, findsOneWidget);
+        await eingeben(tester, 'https://e.mustermann@moodle.schule.example');
+        expect(hinweis, findsNothing);
+      },
+    );
+
+    testWidgets('nach der Anmeldung ist der Hinweis weg', (tester) async {
+      await start(
+        tester,
+        (_) async => throw fehler(AnmeldeseiteProblem.nichtGefunden),
+      );
+      await eingeben(tester, 'https://moodle.schule.example/my/');
+      expect(hinweis, findsOneWidget);
+
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Benutzername'),
+        'e.mustermann',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Passwort'),
+        'geheim',
+      );
+      await tester.pump();
+      await tester.ensureVisible(anmelden);
+      await tester.pumpAndSettle();
+      await tester.tap(anmelden);
+      await tester.pumpAndSettle();
+      expect(find.text('Angemeldet.'), findsOneWidget);
+      expect(hinweis, findsNothing);
+    });
+
+    testWidgets('mit dem Klick auf „Anmelden“ ist der Hinweis weg, eine späte Erkennung bringt ihn nicht zurück', (tester) async {
+      final offen = Completer<Anmeldeseite>();
+      late _ErkennungsZugang z;
+      await starten(tester, [standard], zugaenge: {
+        0: (ansicht) => z = _ErkennungsZugang(ansicht, (a) {
+              if (a.endsWith('/my/')) return Future<Anmeldeseite>.error(fehler(AnmeldeseiteProblem.nichtGefunden));
+              return a.endsWith('/my/x') ? offen.future : Future.value(seite());
+            }, ablehnen: true),
+      });
+      await eingeben(tester, 'https://moodle.schule.example/my/');
+      expect(hinweis, findsOneWidget);
+      // Eine zweite Erkennung läuft noch, wenn die Lehrkraft anmeldet.
+      await eingeben(tester, 'https://moodle.schule.example/my/x');
+      expect(z.gefragt, hasLength(3), reason: 'Start, erste Adresse, zweite Adresse (läuft noch)');
+
+      await tester.enterText(find.widgetWithText(TextField, 'Benutzername'), 'e.mustermann');
+      await tester.enterText(find.widgetWithText(TextField, 'Passwort'), 'geheim');
+      await tester.pump();
+      await tester.ensureVisible(anmelden);
+      await tester.pumpAndSettle();
+      await tester.tap(anmelden);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Anmeldung fehlgeschlagen'), findsOneWidget);
+      expect(hinweis, findsNothing);
+
+      offen.completeError(fehler(AnmeldeseiteProblem.nichtGefunden));
+      await tester.pumpAndSettle();
+      expect(hinweis, findsNothing);
+    });
+
+    testWidgets('ein anderes Profil zeigt den Hinweis des alten nicht', (
+      tester,
+    ) async {
+      Future<Anmeldeseite> erkennung(String a) async => a.contains('/my/')
+          ? throw fehler(AnmeldeseiteProblem.nichtGefunden)
+          : seite();
+      await starten(
+        tester,
+        [standard, test],
+        zugaenge: {
+          0: (ansicht) => _ErkennungsZugang(ansicht, erkennung),
+          1: (ansicht) => _ErkennungsZugang(ansicht, erkennung),
+        },
+      );
+      await eingeben(tester, 'https://moodle.schule.example/my/');
+      expect(hinweis, findsOneWidget);
+
+      await tester.tap(find.byType(DropdownButtonFormField<int>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Moodle Test (moodle-test)').last);
+      await tester.pumpAndSettle();
+      expect(hinweis, findsNothing);
+    });
+  });
 }

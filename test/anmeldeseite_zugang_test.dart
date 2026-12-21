@@ -126,6 +126,54 @@ void main() {
     );
   });
 
+  group('die Art des Fehlers sagt, was an der Adresse ist (Hinweis unter dem Adressfeld)', () {
+    Future<void> erwarte(AnmeldeseiteProblem art) => expectLater(
+          MoodleZugang.fuerTestOhneAnmeldung(Protokoll(), basis).anmeldeseiteLesen(),
+          throwsA(isA<AnmeldeseiteFehler>().having((e) => e.problem, 'problem', art)),
+        );
+
+    test('404: nichtGefunden', () async {
+      await starten((req) async => req.response.statusCode = HttpStatus.notFound);
+      await erwarte(AnmeldeseiteProblem.nichtGefunden);
+    });
+
+    for (final status in [429, 500, 503]) {
+      test('$status: andere (sagt nichts über die Adresse)', () async {
+        await starten((req) async => req.response.statusCode = status);
+        await erwarte(AnmeldeseiteProblem.andere);
+      });
+    }
+
+    test('Umleitung innerhalb von Moodle: weiterleitung', () async {
+      await starten((req) async {
+        req.response
+          ..statusCode = HttpStatus.found
+          ..headers.set('location', '/my/');
+      });
+      await erwarte(AnmeldeseiteProblem.weiterleitung);
+    });
+
+    test('200 mit einer fremden Seite (kein Formular, kein Anbieter, kein M.cfg): nichtGefunden', () async {
+      await starten((req) async {
+        req.response
+          ..headers.contentType = ContentType.html
+          ..write('<html><body><h1>Willkommen</h1></body></html>');
+      });
+      await erwarte(AnmeldeseiteProblem.nichtGefunden);
+    });
+
+    test('200 mit einer Moodle-Seite, die nichts Erkanntes anbietet: keine Behauptung', () async {
+      await starten((req) async {
+        req.response
+          ..headers.contentType = ContentType.html
+          ..write('<html><head><script>M.cfg = {"wwwroot":"$wurzel"};</script></head><body>Anmelden</body></html>');
+      });
+      final s = await MoodleZugang.fuerTestOhneAnmeldung(Protokoll(), basis).anmeldeseiteLesen();
+      expect(s.hatFormular, isFalse);
+      expect(s.bietetSso, isFalse);
+    });
+  });
+
   passwortAnmeldung();
 
   test('anmeldeseitePruefen verlangt eine https-Adresse', () async {

@@ -813,6 +813,11 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   /// (E41); null, solange nichts erkannt ist. Dient nur dem Vorschlag der
   /// Anmeldeart: Die App öffnet nie einen erkannten Knopf.
   Anmeldeseite? _erkannt;
+
+  /// Antwortet unter der Adresse kein Moodle, sagt die Erkennung es unter dem
+  /// Adressfeld; sie sperrt die Anmeldung nicht. Netz und Schutzdienst gehören
+  /// nicht dazu: Sie sagen nichts über die Adresse.
+  String? _adressHinweis;
   bool _erkennt = false;
 
   /// Zählt die Erkennungen: Ein Ergebnis zählt nur, wenn es die letzte ist
@@ -1443,10 +1448,8 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     if (letztes) _listeAblegen();
     setState(() {
       _loadAddress(_profil.adresse);
-      // Zugangsdaten und Erkennung gehören zum gelöschten Profil.
-      _erkennungNr++;
-      _erkannt = null;
-      _erkennt = false;
+      // Zugangsdaten gehören zum gelöschten Profil, die Erkennung auch
+      // (_loadAddress verwirft sie).
       _benutzer.clear();
       _passwort.clear();
       _passwortGehoertZu = null;
@@ -1931,11 +1934,6 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   Future<({AnmeldeAuftrag auftrag, String? instanzadresse})?> _profilLaden(int index, int nr) async {
     setState(() {
       _profilIndex = index;
-      // Eine noch laufende Erkennung gehört zum alten Profil: ihr Ergebnis
-      // wird verworfen (_erkennen).
-      _erkennungNr++;
-      _erkannt = null;
-      _erkennt = false;
       _loadAddress(_profil.adresse);
       _benutzer.clear();
       _passwort.clear();
@@ -2263,7 +2261,17 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   /// stored address that is not valid (an old profile with http://) is red at
   /// once, so the disabled login buttons show their reason (#483). Call inside
   /// setState.
+  void _erkennungVerwerfen() {
+    _erkennungNr++;
+    _adressHinweis = null;
+    _erkennt = false;
+  }
+
   void _loadAddress(String address) {
+    // Erkennung und Hinweis gehören zur alten Adresse; eine noch laufende
+    // Erkennung wird verworfen (_erkennen).
+    _erkennungVerwerfen();
+    _erkannt = null;
     _adresse.text = address;
     _clearFieldErrors();
     _markLoadedAddress();
@@ -2319,6 +2327,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     setState(() {
       _beschaeftigt = true;
       _meldung = null;
+      _erkennungVerwerfen();
     });
     var feldLeeren = true;
     var gesendet = false;
@@ -2706,6 +2715,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     setState(() {
       _beschaeftigt = true;
       _meldung = const LoginMessage.progress('Der Browser ist offen. Dort den Knopf Ihres Anbieters klicken und anmelden.');
+      _erkennungVerwerfen();
     });
     try {
       final profile = widget.einstellungen.profile.isEmpty
@@ -2794,25 +2804,37 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   Future<void> _erkennen() async {
     final adresse = _adresse.text.trim();
     final uri = Uri.tryParse(adresse);
-    if (_moodle.angemeldet || _beschaeftigt || uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+    if (_moodle.angemeldet || _beschaeftigt || _addressError != null || uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
       return;
     }
     final instanz = _aktiv;
     final nr = ++_erkennungNr;
-    setState(() => _erkennt = true);
+    setState(() {
+      _erkennt = true;
+      _adressHinweis = null;
+    });
     Anmeldeseite? gefunden;
+    String? hinweis;
     try {
       // Eigener Zugang, nicht der des Profils: Eine gleichzeitige Anmeldung
       // behält ihre Sitzung.
-      gefunden = await MoodleZugang.anmeldeseitePruefen(instanz.dienst.protokoll, adresse);
+      gefunden = await instanz.moodle.anmeldeseiteErkennen(adresse);
+    } on MoodleFehler catch (e) {
+      instanz.dienst.protokoll.eintrag(Art.info, 'Anmeldeseite nicht geprüft (${e.runtimeType})');
+      // Nur 404 und Weiterleitung sagen etwas über die Adresse; Netz, Schutzdienst
+      // und Serverfehler (429, 500, 503) nicht. Der Text des Fehlers geht nur
+      // ins Protokoll, der Hinweis ist ein eigener, gleichbleibender Satz.
+      if (e is AnmeldeseiteFehler) hinweis = e.problem.hinweis;
     } catch (e) {
       instanz.dienst.protokoll.eintrag(Art.info, 'Anmeldeseite nicht geprüft (${e.runtimeType})');
     }
     // Ein späteres Ergebnis (anderes Profil, andere Adresse, neuere Prüfung) hat Vorrang.
     if (!mounted || nr != _erkennungNr) return;
+    final gilt = identical(_aktiv, instanz) && _adresse.text.trim() == adresse && !_moodle.angemeldet;
     setState(() {
       _erkennt = false;
-      _erkannt = identical(_aktiv, instanz) && _adresse.text.trim() == adresse ? gefunden : null;
+      _erkannt = gilt ? gefunden : null;
+      _adressHinweis = gilt ? hinweis : null;
     });
   }
 
@@ -3078,6 +3100,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
                     onSubmitted: (_) => _markAddress(),
                     onChanged: (_) {
                       _erkannt = null;
+                      _adressHinweis = null;
                       if (_fremdesPasswortEntfernen()) _passwordHint = _otherAddressHint;
                       // Also enables or disables the login buttons.
                       if (_addressChecked) {
@@ -3095,6 +3118,12 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
                       errorMaxLines: 3,
                     ),
                   ),
+                  if (_adressHinweis case final hinweis? when _addressError == null && !angemeldet)
+                    Padding(
+                      key: const Key('adresse-hinweis'),
+                      padding: const EdgeInsets.only(top: 8),
+                      child: LoginMessageBanner(message: LoginMessage.warning(hinweis)),
+                    ),
                   const SizedBox(height: 8),
                   AnmeldeartBereich(
                     art: _profil.anmeldeart,

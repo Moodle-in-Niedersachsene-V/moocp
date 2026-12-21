@@ -113,6 +113,13 @@ void main() {
       expect(claudeFinden({'HOME': heim, 'PATH': ''}), p.join(heim, '.local', 'bin', 'claude'));
     });
 
+    test('fehlendes Claude Code nennt Suchorte und nächsten Schritt', () {
+      final claude = ClaudeCode({'HOME': heim, 'PATH': ''});
+      expect(claude.hindernis, contains('.local/bin'));
+      expect(claude.hindernis, contains('installieren'));
+      expect(claude.suchbericht.join(), contains('.npm-global'));
+    });
+
     test('codex im PATH ohne Endung', () {
       programm(p.join(tmp.path, 'bin', 'codex'));
       final codex = CodexCli({'HOME': heim, 'PATH': p.join(tmp.path, 'bin')});

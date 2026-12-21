@@ -1582,7 +1582,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
       if (k is ClaudeCode && !k.bedienbar && k.suchbericht.isNotEmpty) {
         widget.protokoll.eintrag(
           Art.info,
-          'Claude Code: claude.exe nicht gefunden; ${k.suchbericht.join('; ')}',
+          'Claude Code: ${Platform.isWindows ? 'claude.exe' : 'claude'} nicht gefunden; ${k.suchbericht.join('; ')}',
         );
       }
     }

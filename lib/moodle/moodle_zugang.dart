@@ -2140,13 +2140,13 @@ class MoodleZugang {
     );
   }
 
-  /// Die Instanzadresse (E40). Bei der Anmeldung mit Passwort die eingegebene,
-  /// bereinigte Adresse ([Instanzadresse.ausAnmeldung]); [_wurzelBestaetigt]
-  /// sagt, ob die Anmeldeseite unter ihr geprüft ist ([_anmeldeseiteFuerPasswort]).
-  /// Bei der SSO-Anmeldung bestätigt Moodle sie in `M.cfg`
-  /// ([_anmeldeseiteErmitteln], [_ssoPruefen]).
+  /// Die Instanzadresse (E40): die eingegebene, bereinigte Adresse
+  /// ([Instanzadresse.ausAnmeldung]), bei der Anmeldung mit Passwort wie im
+  /// Browser. [_anmeldeseiteGeprueft] sagt, ob die Anmeldeseite unter ihr
+  /// geprüft ist: mit Passwort vor dem Senden ([_anmeldeseiteFuerPasswort]), im
+  /// Browser an der übernommenen Sitzung ([_ssoPruefen]).
   Instanzadresse? _instanz;
-  bool _wurzelBestaetigt = false;
+  bool _anmeldeseiteGeprueft = false;
 
   /// Die Instanzadresse, zu der ein gespeichertes Passwort gehört
   /// (anmeldedaten.dart, [anmelden]); null bei einem eingetippten. Ist die
@@ -2256,7 +2256,7 @@ class MoodleZugang {
     if (langsamAb != null) z._langsamAb = langsamAb;
     if (antwortTimer != null) z._antwortTimer = antwortTimer;
     z._instanz = instanz;
-    z._wurzelBestaetigt = !anmeldeseitePruefen;
+    z._anmeldeseiteGeprueft = !anmeldeseitePruefen;
     z._erwarteteInstanzadresse = erwarteteInstanzadresse == null
         ? null
         : Instanzadresse.ausEingabe(erwarteteInstanzadresse, http: true) ??
@@ -2277,7 +2277,7 @@ class MoodleZugang {
     return MoodleZugang(protokoll, schreibvorgaengeOrdner: schreibvorgaengeOrdner ?? p.join(Directory.systemTemp.path, 'moocp-test-schreibvorgaenge', 'ohne-anmeldung'))
       .._testInstanz = true
       .._instanz = Instanzadresse.ausEingabe('$basis', http: true)!
-      .._wurzelBestaetigt = true;
+      .._anmeldeseiteGeprueft = true;
   }
 
   /// Der sesskey der Sitzung, mitgelesen aus jeder HTML-Antwort (M.cfg).
@@ -2344,11 +2344,11 @@ class MoodleZugang {
 
   /// Die Instanzadresse (Schema, Rechner, Port, Basispfad), sobald die
   /// Anmeldeseite unter ihr geprüft ist; vorher null. Ohne Basispfad dieselbe Uri wie ohne E40.
-  Uri? get basis => _wurzelBestaetigt ? _instanz?.wurzel : null;
+  Uri? get basis => _anmeldeseiteGeprueft ? _instanz?.wurzel : null;
 
   /// Die Instanzadresse (nach der Prüfung der Anmeldeseite) als [Instanzadresse], zum Bilden und Abbilden von
   /// Adressen; vorher null.
-  Instanzadresse? get instanz => _wurzelBestaetigt ? _instanz : null;
+  Instanzadresse? get instanz => _anmeldeseiteGeprueft ? _instanz : null;
 
   /// What the login page shows of the print preparation script (E44); null
   /// before the login.
@@ -2510,7 +2510,7 @@ class MoodleZugang {
     // Wer jetzt mit Passwort anmeldet, beendet das Warten auf eine SSO-Anmeldung.
     if (_ssoErneuerung != null) abmelden(stillschweigend: true);
     _instanz = b;
-    _wurzelBestaetigt = false;
+    _anmeldeseiteGeprueft = false;
     _erwarteteInstanzadresse = erwartet;
     _benutzer = benutzer.trim();
     _passwort = passwort;
@@ -2548,38 +2548,21 @@ class MoodleZugang {
   }
 
   static Future<Anmeldeseite> _anmeldeseitePruefen(Protokoll protokoll, String adresse, {required bool http}) async {
-    final z = MoodleZugang(protokoll).._instanz = await _ssoInstanz(protokoll, adresse, http: http);
-    return z.anmeldeseiteLesen();
+    final z = MoodleZugang(protokoll).._instanz = _ssoInstanz(adresse, http: http);
+    return await z.anmeldeseiteLesen();
   }
 
   /// Die Instanz zu [adresse] für jeden Weg der SSO-Anmeldung (E41): die
-  /// Anmeldung im Browser ([ssoAnmelden], auch die erneute nach Ablauf der
-  /// Sitzung) und das Erkennen der Anbieter-Knöpfe ([anmeldeseitePruefen]).
-  /// An der Wurzel des Rechners (eine Seite unter `/login` darf mit eingegeben
-  /// sein) ohne Anfrage wie bisher; die wwwroot bestätigt dort [_ssoPruefen].
-  /// Mit einem Ordner bestätigt Moodle die wwwroot vorher (wie früher bei der
-  /// Passwort-Anmeldung, jetzt nur noch hier: [_anmeldeseiteErmitteln], Kandidaten und
-  /// `M.cfg.wwwroot`, ohne Passwort), über einen eigenen, danach verworfenen
-  /// Zugang. Leitet die Anmeldeseite unter einem Ordner sofort zu einem
-  /// Anbieter weiter, fehlt `M.cfg`: Dann bricht es ab, bevor ein Browser
-  /// startet (#197).
-  static Future<Instanzadresse> _ssoInstanz(Protokoll protokoll, String adresse, {required bool http}) async {
-    final b = Instanzadresse.ausEingabe(adresse, http: http);
-    if (b == null) {
-      throw MoodleFehler(
+  /// Anmeldung im Browser ([ssoAnmelden]) und das Erkennen der Anbieter-Knöpfe
+  /// ([anmeldeseitePruefen]). Wie bei der Passwort-Anmeldung ist es die
+  /// eingegebene, bereinigte Adresse ([Instanzadresse.ausAnmeldung]); Moodle
+  /// wird dafür nicht gefragt (E40).
+  static Instanzadresse _ssoInstanz(String adresse, {required bool http}) =>
+      Instanzadresse.ausAnmeldung(adresse, http: http) ??
+      (throw MoodleFehler(
         Instanzadresse.inputProblem(adresse) ??
             'Die Moodle-Adresse muss mit https:// beginnen und so aussehen, wie Moodle sie im Browser zeigt.',
-      );
-    }
-    if (b.basispfad.isEmpty || b.basispfad == '/login' || b.basispfad.startsWith('/login/')) {
-      return Instanzadresse.ausEingabe('${b.wurzel.replace(path: '')}', http: http)!;
-    }
-    final z = MoodleZugang(protokoll)
-      .._testInstanz = http
-      .._instanz = b;
-    await z._anmeldeseiteErmitteln();
-    return z._instanz!;
-  }
+      ));
 
   /// Die Anmeldeseite, wenn [r] statt ihrer eine Umleitung ist; sonst null. Das
   /// Ziel dient nur der Einordnung und der Meldung, gefragt wird es nie.
@@ -2644,41 +2627,22 @@ class MoodleZugang {
     required AnmeldeBrowserStarter starter,
     Future<void>? abbruch,
   }) async {
-    final neu = await _ssoInstanzAbbrechbar(adresse, abbruch, http: false);
-    _ssoBindungPruefen(adresse, neu);
-    // Eine andere Instanz als die, auf deren Anmeldung Aufrufe warten: Diese
-    // Aufrufe warten nicht länger auf sie.
-    if (_ssoErneuerung != null && neu != _instanz) abmelden(stillschweigend: true);
-    if (neu != _instanz) _wurzelBestaetigt = false;
-    _instanz = neu;
+    _ssoInstanzSetzen(_ssoInstanz(adresse, http: false));
     await _ssoDurchfuehren(starter, abbruch);
-    _ssoZuletzt = (adresse: adresse, instanz: neu);
   }
 
-  /// Welche Instanz Moodle zur eingegebenen Adresse bei der letzten gelungenen
-  /// Anmeldung im Browser bestätigt hat, solange die App läuft.
-  ({String adresse, Instanzadresse instanz})? _ssoZuletzt;
-
-  /// Bestätigt Moodle zur selben Adresse jetzt eine andere Instanz (etwa weil
-  /// der Ordner der bisherigen vorübergehend 404 liefert und die Suche einen
-  /// Ordner höher ein anderes Moodle findet), bricht die Anmeldung ab, bevor
-  /// ein Browser startet. Ohne Passwort gibt es keine gespeicherte Instanz,
-  /// an die sie sonst gebunden wäre (E40, #197).
-  void _ssoBindungPruefen(String adresse, Instanzadresse neu) {
-    final z = _ssoZuletzt;
-    if (z != null && z.adresse == adresse && z.instanz != neu) {
-      protokoll.eintrag(Art.anmeldung, 'Anmeldung im Browser abgelehnt: Moodle bestätigt zur selben Adresse eine andere Instanz');
-      throw MoodleFehler(
-        'Unter dieser Adresse bestätigt Moodle jetzt eine andere Moodle-Instanz (${neu.anzeige}) als bei der '
-        'letzten Anmeldung (${z.instanz.anzeige}). Aus Sicherheitsgründen wird nicht angemeldet; es wurde kein '
-        'Browser geöffnet. Bitte die Adresse im Profil prüfen.',
-      );
-    }
+  /// Setzt die Instanz der SSO-Anmeldung. Eine andere als die, auf deren
+  /// Anmeldung Aufrufe warten: Diese Aufrufe warten nicht länger auf sie.
+  void _ssoInstanzSetzen(Instanzadresse neu) {
+    if (neu == _instanz) return;
+    if (_ssoErneuerung != null) abmelden(stillschweigend: true);
+    _anmeldeseiteGeprueft = false;
+    _instanz = neu;
   }
 
   /// Wie [ssoAnmelden] gegen die Testinstanz von [fuerTestOhneAnmeldung]. Mit
-  /// [adresse] wie [ssoAnmelden] samt Bestätigung der Instanz ([_ssoInstanz]),
-  /// hier mit http; ohne gilt die Instanz des Testzugangs.
+  /// [adresse] wie [ssoAnmelden] ([_ssoInstanz]), hier mit http; ohne gilt die
+  /// Instanz des Testzugangs.
   @visibleForTesting
   Future<void> ssoAnmeldenFuerTest({
     required AnmeldeBrowserStarter starter,
@@ -2689,35 +2653,12 @@ class MoodleZugang {
     if (!_testInstanz || _instanz == null) {
       throw StateError('Nur für den Testzugang.');
     }
-    if (adresse != null) {
-      final neu = await _ssoInstanzAbbrechbar(adresse, abbruch, http: true);
-      _ssoBindungPruefen(adresse, neu);
-      if (neu != _instanz) _wurzelBestaetigt = false;
-      _instanz = neu;
-    }
+    if (adresse != null) _ssoInstanzSetzen(_ssoInstanz(adresse, http: true));
     await _ssoDurchfuehren(starter, abbruch, frist: frist);
-    if (adresse != null) _ssoZuletzt = (adresse: adresse, instanz: _instanz!);
   }
 
   @visibleForTesting
   void sesskeyVergessenFuerTest() => _sesskey = null;
-
-  /// [_ssoInstanz], abbrechbar: Bricht die Lehrkraft ab, während Moodle die
-  /// Instanz noch bestätigt, startet kein Browser (#197). Die Bestätigung
-  /// läuft auf einem eigenen Zugang und wird dann nur noch verworfen.
-  Future<Instanzadresse> _ssoInstanzAbbrechbar(String adresse, Future<void>? abbruch, {required bool http}) async {
-    final bestaetigung = _ssoInstanz(protokoll, adresse, http: http);
-    if (abbruch == null) return bestaetigung;
-    try {
-      return await Future.any([
-        bestaetigung,
-        abbruch.then<Instanzadresse>((_) => throw SsoAbgebrochen(SsoAbbruchGrund.inDerApp)),
-      ]);
-    } on SsoAbgebrochen catch (e) {
-      protokoll.eintrag(Art.anmeldung, 'SSO-Anmeldung abgebrochen (${e.grund.text})');
-      rethrow;
-    }
-  }
 
   Future<void> _ssoDurchfuehren(
     AnmeldeBrowserStarter starter,
@@ -2809,10 +2750,7 @@ class MoodleZugang {
         'dabei bis auf eine Seite von Moodle warten.',
       );
     }
-    // Die wwwroot bestätigt Moodle auf derselben Seite (E40): Ohne Passwort
-    // geschieht das hier, bevor die Sitzung gilt.
-    if (_gemeldeteWurzel(r, _instanz!) != _instanz) throw MoodleFehler(_wwwrootPasstNicht);
-    _wurzelBestaetigt = true;
+    _anmeldeseiteGeprueft = true;
     _printScript = scriptFindingIn(r.text);
     _moodleLogo = moodleLogoIn(r.text, _instanz!);
     _themeStylesheet = themeStylesheetIn(html_parser.parse(r.text), _instanz!);
@@ -2910,7 +2848,7 @@ class MoodleZugang {
     // 1. Anmeldeseite: setzt das Sitzungs-Cookie und liefert den logintoken.
     //    Beim ersten Mal prüft sie auch, dass unter der Instanzadresse eine
     //    Moodle-Anmeldeseite antwortet (_anmeldeseiteFuerPasswort).
-    final erstmals = !_wurzelBestaetigt;
+    final erstmals = !_anmeldeseiteGeprueft;
     final Antwort seite;
     try {
       seite = erstmals
@@ -2927,7 +2865,7 @@ class MoodleZugang {
     final erkannt = _alsWeiterleitung(seite) ?? Anmeldeseite.ausText(seite.adresse, seite.text);
     if (erstmals) {
       if (!erkannt.hatFormular && !erkannt.bietetSso) _keineAnmeldeseiteMelden('weder Formular noch Anbieter');
-      _wurzelBestaetigt = true;
+      _anmeldeseiteGeprueft = true;
     }
     final doc = html_parser.parse(seite.text);
     final token = doc
@@ -3099,100 +3037,6 @@ class MoodleZugang {
     protokoll.eintrag(Art.anmeldung, 'Anmeldung mit Passwort nicht möglich: keine Anmeldeseite unter der Instanzadresse ($grund)');
     throw MoodleFehler(_keineAnmeldeseite);
   }
-
-  /// Die Anmeldeseite beim Erkennen der Instanz für die SSO-Anmeldung, und mit
-  /// ihr die wwwroot (E40, E41). Die Lehrkraft gibt die Adresse ein, wie sie sie
-  /// kennt -- mit oder ohne Ordner, oft mit `/login` oder einer Seite dahinter.
-  /// Gefragt wird ohne Zugangsdaten: zuerst unter der eingegebenen Adresse, dann
-  /// unter jedem übergeordneten Ordner bis zu einem Ordner (nie die Wurzel des
-  /// Rechners), und nur nach einem 404 weiter -- jede andere Antwort hält an,
-  /// damit eine gestörte Instanz in einem Ordner nie zu einer anderen auf
-  /// demselben Rechner führt. Moodle nennt seine wwwroot in `M.cfg`
-  /// ([wwwrootIn]); sie gilt nur, wenn Schema, Rechner und Port zur Eingabe
-  /// passen und der eingegebene Pfad gleich ihrem Basispfad ist oder darunter
-  /// liegt ([Instanzadresse.umfasst]). Antwortete die Seite unter einem
-  /// tieferen Ordner (PHP reicht `…/login/index.php/login/index.php` an
-  /// dasselbe Skript), wird sie unter der gemeldeten wwwroot noch einmal
-  /// gelesen und muss dieselbe nennen. Fehlt `M.cfg`, ist sie mehrdeutig oder
-  /// passt sie nicht, bricht es ab -- als [MoodleFehler]. Leitet die
-  /// Anmeldeseite unter einem Ordner sofort weiter (etwa zu einem Anbieter),
-  /// lehnt es ab. Nur für [_ssoInstanz]; die Anmeldung mit Passwort liest die
-  /// Instanzadresse nicht aus Moodle ([_anmeldeseiteFuerPasswort]).
-  Future<Antwort> _anmeldeseiteErmitteln() async {
-    final eingabe = _instanz!;
-    try {
-      for (final kandidat in eingabe.kandidaten()) {
-        // Die Suche fragt nie die Wurzel des Rechners: Dort kann ein anderes
-        // Moodle liegen, und ohne Passwort gibt es keine gespeicherte
-        // Instanz, an die die Anmeldung gebunden wäre (#197).
-        if (kandidat.basispfad.isEmpty) throw MoodleFehler(_ssoKeineWurzel);
-        _instanz = kandidat;
-        var seite = await _roh('GET', _adresse('/login/index.php'));
-        if (seite.status == 404) continue;
-        // Unter einem Ordner bestätigt nur eine Anmeldeseite mit M.cfg die
-        // Instanz; jede sofortige Weiterleitung (zu einem Anbieter, auch auf
-        // demselben Rechner) lässt sich nicht bestätigen.
-        if (_alsWeiterleitung(seite) != null) {
-          protokoll.eintrag(Art.anmeldung, 'Anmeldung im Browser nicht möglich: die Anmeldeseite im Unterordner leitet sofort weiter');
-          throw MoodleFehler(_ssoUnterordnerUmleitung);
-        }
-        final gemeldet = _gemeldeteWurzel(seite, eingabe);
-        if (gemeldet.basispfad.isEmpty) throw MoodleFehler(_ssoKeineWurzel);
-        if (gemeldet != kandidat) {
-          _instanz = gemeldet;
-          _cookies.clear();
-          seite = await _roh('GET', _adresse('/login/index.php'));
-          if (_gemeldeteWurzel(seite, eingabe) != gemeldet) throw MoodleFehler(_wwwrootPasstNicht);
-        }
-        _wurzelBestaetigt = true;
-        if (gemeldet != eingabe) {
-          protokoll.eintrag(Art.anmeldung, 'Moodle-Adresse von Moodle bestätigt: ${gemeldet.anzeige}');
-        }
-        return seite;
-      }
-      throw MoodleFehler(_keineAnmeldeseite);
-    } catch (_) {
-      _instanz = eingabe;
-      _cookies.clear();
-      rethrow;
-    }
-  }
-
-  Instanzadresse? _wwwrootDerSeite(Antwort seite) {
-    final roh = seite.status == 200 && seite.inhaltstyp == 'text/html' ? wwwrootIn(seite.text) : null;
-    return roh == null ? null : Instanzadresse.ausEingabe(roh, http: _testInstanz);
-  }
-
-  /// Die wwwroot, die [seite] in `M.cfg` nennt, wenn sie zu [eingabe] passt;
-  /// sonst bricht die Anmeldung ab. Eine Antwort ohne Moodle-Anmeldeseite
-  /// (Status nicht 200, nicht HTML, `M.cfg` fehlt, ist mehrdeutig oder der
-  /// Wert nicht lesbar) ebenso.
-  Instanzadresse _gemeldeteWurzel(Antwort seite, Instanzadresse eingabe) {
-    final gemeldet = _wwwrootDerSeite(seite);
-    if (gemeldet == null) {
-      throw MoodleFehler(
-        'Unter dieser Adresse ist keine Moodle-Anmeldeseite zu erkennen (HTTP ${seite.status}). '
-        'Die Adresse im Profil prüfen; sie so eingeben, wie Moodle sie im Browser zeigt.',
-      );
-    }
-    if (!gemeldet.umfasst(eingabe)) throw MoodleFehler(_wwwrootPasstNicht);
-    return gemeldet;
-  }
-
-  static const _ssoUnterordnerUmleitung =
-      'Die Anmeldeseite dieses Moodle in einem Unterordner leitet sofort weiter, etwa zu einem Anbieter. '
-      'So kann moocp nicht prüfen, dass die Adresse zu diesem Moodle gehört; die Anmeldung im Browser '
-      'ist hier deshalb nicht möglich. Es wurde kein Browser geöffnet.';
-
-  static const _ssoKeineWurzel =
-      'Unter dieser Adresse antwortet kein Moodle in einem Unterordner. Für die Anmeldung im Browser '
-      'fragt moocp dann nicht die Wurzel des Rechners, weil dort ein anderes Moodle liegen kann. Bitte die '
-      'Adresse der Moodle-Startseite eingeben. Es wurde kein Browser geöffnet.';
-
-  static const _wwwrootPasstNicht =
-      'Moodle nennt als eigene Adresse eine andere als die eingegebene (anderer Rechner, Port, '
-      'Ordner oder kein https). Aus Sicherheitsgründen wird nicht angemeldet. Die Adresse im Profil '
-      'so eingeben, wie Moodle sie im Browser zeigt.';
 
   static const _andereInstanzadresse =
       'Die Moodle-Adresse des Profils ist eine andere als die, zu der das gespeicherte Passwort gehört. '

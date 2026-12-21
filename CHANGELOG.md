@@ -94,6 +94,7 @@
 - STACK: Kommen weniger Varianten dazu als verlangt oder nicht die verlangte, gilt das nicht mehr als bestätigt.
 - Tests: Abweichende Punkte oder Seitenaufteilungen werden nicht mehr als bestätigt gemeldet.
 - Wiki: Eine Löschung gilt erst nach Prüfung der Seitenliste als bestätigt. Eine eindeutige Ablehnung durch Moodle sperrt das Wiki nicht.
+- Wiki: Neue Seiten in einem Wiki mit festem Format werden angelegt, statt „Kein Erstellformular“ zu melden; die Seite entsteht erst nach Ihrer Freigabe.
 - Fragensammlungen: Weist Moodle das Umbenennen oder Verschieben einer Kategorie ab, oder wurde es gar nicht erst abgeschickt, bleibt die Kategorie nicht mehr gesperrt.
 - Fragen verschieben und Rundlaufprobe: Weist Moodle das Verschieben einer Frage oder das Entwurf-Speichern eindeutig ab (etwa fehlende Rechte oder abgelaufene Anmeldung), bleibt die Frage nicht mehr gesperrt.
 - Sperren: Nach dem Aufheben einer Sperre meldet der Status nicht mehr fälschlich „nicht gespeichert“.

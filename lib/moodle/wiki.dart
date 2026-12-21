@@ -47,6 +47,7 @@ import 'formeln.dart';
 import 'formular.dart';
 import 'formular_lesen.dart';
 import 'formular_schreiben.dart';
+import 'instanzadresse.dart';
 import 'kurs.dart';
 import 'lokale_datei.dart';
 import 'moodle_zugang.dart';
@@ -68,9 +69,6 @@ class WikiSeite {
 }
 
 final RegExp _ablagePfad = RegExp(r'^/pluginfile\.php/(\d+)/mod_wiki/attachments/(\d+)/[^?#]+');
-
-/// Wo in einer Adresse die Ablage eines Wikis steht: Kontext und swid.
-final RegExp _ablageStelle = RegExp(r'/pluginfile\.php/(\d+)/mod_wiki/attachments/(\d+)/');
 
 /// Die Dateien der Wiki-Ablage, die [box] (der Inhalt einer Ansicht) einbindet:
 /// Name -> Moodle-Pfad, aufgelöst gegen die Antwort [r] (E40). Adressen
@@ -429,16 +427,17 @@ Set<String> _ablageKontexte(Wiki w) => {
 /// einem der [kontexte]),
 /// [fremde] sind Namen -> Adresse von Dateien anderswo. Fremde bleiben, wie sie
 /// sind: kein Hochladen, kein Vergleich.
-_Dateibezuege _dateiBezuege(String html, {int? swid, Set<String> kontexte = const {}}) {
+_Dateibezuege _dateiBezuege(String html, Instanzadresse? instanz, {int? swid, Set<String> kontexte = const {}}) {
   final eigene = <String>{};
   final fremde = <String, String>{};
   for (final m in attrMuster.allMatches(html)) {
     final namen = eingebunden(m.group(0)!);
     if (namen.isEmpty) continue;
     final wert = m.group(3)!.replaceAll('&amp;', '&');
-    final stelle = _ablageStelle.firstMatch(wert);
+    final pfad = instanz?.relativImInhalt(wert);
+    final stelle = pfad == null ? null : _ablagePfad.firstMatch(pfad);
     final eigen = wert.startsWith('@@PLUGINFILE@@/') ||
-        wert.contains('/draftfile.php/') ||
+        (pfad != null && pfad.contains('/draftfile.php/')) ||
         (stelle != null &&
             swid != null && stelle.group(2) == '$swid' &&
             (kontexte.isEmpty || kontexte.contains(stelle.group(1))));
@@ -519,7 +518,7 @@ Future<String> wikiseiteSchreiben(MoodleZugang moodle, Freigaben freigaben,
       inhalt = html;
     }
     final html = inhalt!;
-    final bezuege = _dateiBezuege(html, swid: w.swid, kontexte: _ablageKontexte(w));
+    final bezuege = _dateiBezuege(html, moodle.instanz, swid: w.swid, kontexte: _ablageKontexte(w));
     final doppelt = [for (final n in bezuege.fremde.keys) if (bezuege.eigene.contains(n)) n];
     if (doppelt.isNotEmpty) {
       throw MoodleFehler('Abgebrochen, nichts geschrieben: ${doppelt.map((n) => '„$n“').join(', ')} ist zugleich eine eigene '

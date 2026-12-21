@@ -538,6 +538,23 @@ void _dateien() {
   group('Dateien anderer Aktivitäten', () {
     String fremd() => '${_doppel.basis}/pluginfile.php/66/mod_folder/content/0/x.pdf';
 
+    test('Gleiche Ablagenummern auf fremder Instanz bleiben unverändert', () async {
+      final basis = _doppel.basis;
+      for (final ursprung in [
+        basis.replace(host: 'andere.example').toString(),
+        basis.replace(port: basis.port + 1).toString(),
+        '${basis.origin}/andere',
+      ]) {
+        final link = '$ursprung/pluginfile.php/55/mod_wiki/attachments/5/fremd.pdf';
+        final html = '<p><a href="$link">Datei</a></p>';
+        final args = await _mitDateien('ZZ Zwei', html, {});
+        final a = await _stand.mitFreigabe('wikiseite_schreiben', args, ja: true);
+        expect(a.antwort, contains('verified: true'));
+        expect(_doppel.wikiseiten[zweiteSeite]!.html, html);
+        expect(_doppel.hochgeladen, isEmpty);
+      }
+    });
+
     test('Ein Link auf eine fremde Datei: nicht eingeordnet, nicht hochgeladen, bleibt unverändert, verified', () async {
       final html = '<p>ZZ <a href="${fremd()}">x.pdf</a></p>';
       final args = await _mitDateien('ZZ Zwei', html, {});

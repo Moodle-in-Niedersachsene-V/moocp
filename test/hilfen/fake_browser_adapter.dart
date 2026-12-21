@@ -88,6 +88,9 @@ class FakeAdapter implements BrowserAdapter {
   final List<BrowserCookie> cookieListe;
   final String? navigationBeimOeffnen;
 
+  /// Höhe der ganzen Seite, wie der Browser sie meldet.
+  int seitenhoehe = 400;
+
   /// Die Antworten auf die Messung des Inhaltsbereichs der Reihe nach; ist die
   /// Liste leer, gilt immer dieselbe Lage.
   final List<String> _messungen;
@@ -165,6 +168,7 @@ class FakeAdapter implements BrowserAdapter {
   Future<Object?> auswerten(String js) async {
     if (verbindung.isCompleted) throw MoodleFehler('Browser: Verbindung beendet.');
     if (js.contains('__moocpFehler || []')) return '[]';
+    if (js.contains('scrollHeight')) return '$seitenhoehe';
     if (js.contains('filter_mathjaxloader_equation')) return '{"huellen":0,"gesetzt":0,"text":0}';
     if (_messungen.length > 1) return _messungen.removeAt(0);
     if (_messungen.length == 1) return _messungen.single;

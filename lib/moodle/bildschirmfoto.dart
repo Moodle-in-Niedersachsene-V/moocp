@@ -378,6 +378,13 @@ Future<Aufnahme> aufnehmen({
       }
       // Ohne Druckaufbereitung: der Inhalt mit den Druck-Stylesheets.
     }
+    // Das Fenster so hoch wie die Seite (soweit es geht): Dann braucht die
+    // Aufnahme keine Fläche über den Sichtbereich hinaus, deren Umschalten das
+    // Layout mancher Themes verschiebt (#34).
+    final seitenhoehe = int.tryParse(await _text(browser, 'String(Math.ceil(document.documentElement.scrollHeight))'));
+    if (seitenhoehe != null && seitenhoehe > aufnahmeHoehe) {
+      await browser.fensterSetzen(aufnahmeBreite, math.min(seitenhoehe, _hoechsteFensterhoehe));
+    }
     // Der Inhalt verschiebt sich, solange die Seite ihr Layout noch ändert
     // (Schriften, Seitenleisten, Übergänge): Gemessen wird erst, wenn zwei
     // Messungen hintereinander dasselbe ergeben, und nach der Aufnahme noch
@@ -428,6 +435,10 @@ Future<Aufnahme> aufnehmen({
 /// Wie oft eine Aufnahme wiederholt wird, wenn sich die Lage des Inhalts
 /// während der Aufnahme ändert.
 const int _aufnahmeVersuche = 3;
+
+/// Höchste Fensterhöhe, die für die Aufnahme gesetzt wird; darüber hinaus
+/// nimmt der Browser über den Sichtbereich hinaus auf.
+const int _hoechsteFensterhoehe = 8000;
 
 /// Abstand zwischen zwei Messungen, bis das Layout steht, und wie viele es
 /// höchstens gibt.

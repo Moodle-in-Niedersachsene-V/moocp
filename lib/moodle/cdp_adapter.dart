@@ -276,12 +276,20 @@ try {
   }
 
   @override
-  Future<void> fensterSetzen(int breite, int hoehe) => _seite.senden('Emulation.setDeviceMetricsOverride', {
-    'width': breite,
-    'height': hoehe,
-    'deviceScaleFactor': 1,
-    'mobile': false,
-  });
+  Future<void> fensterSetzen(int breite, int hoehe) {
+    _fensterHoehe = hoehe;
+    return _seite.senden('Emulation.setDeviceMetricsOverride', {
+      'width': breite,
+      'height': hoehe,
+      'deviceScaleFactor': 1,
+      'mobile': false,
+    });
+  }
+
+  /// Höhe des Fensters; liegt ein Ausschnitt ganz darin, braucht die Aufnahme
+  /// keine Fläche über den Sichtbereich hinaus (die ändert bei manchen Themes
+  /// das Layout, #34).
+  int _fensterHoehe = 0;
 
   @override
   Future<void> vorJederSeite(String skript) =>
@@ -315,7 +323,7 @@ try {
     await _luecke();
     final r = await _seite.senden('Page.captureScreenshot', {
       'format': 'png',
-      'captureBeyondViewport': true,
+      'captureBeyondViewport': a.y < 0 || a.y + a.hoehe > _fensterHoehe,
       'clip': {'x': a.x, 'y': a.y, 'width': a.breite, 'height': a.hoehe, 'scale': 1},
     });
     // Ein Fenster, das während der Aufnahme aufging, muss zu sein, sonst gibt es das Bild nicht.

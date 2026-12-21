@@ -333,7 +333,7 @@ Future<void> _startversuch(
 /// mit Haken ([merken]) und nicht bei einer automatischen Anmeldung mit
 /// gespeicherten Daten ([gespeichert]: sie stehen schon da, und ein Fehler des
 /// Speichers soll sie nicht kosten). [anmelden] liefert die Instanzadresse,
-/// die Moodle bei dieser Anmeldung bestätigt hat, als Text
+/// mit der diese Anmeldung gelang, als Text
 /// (MoodleZugang.instanz); zu ihr wird das Passwort gespeichert. Scheitert die
 /// Anmeldung, wirft es, und nichts wird gespeichert: Ein Fehlversuch setzt und
 /// ersetzt nie Gespeichertes. Liefert das Speichern als Funktion, damit der

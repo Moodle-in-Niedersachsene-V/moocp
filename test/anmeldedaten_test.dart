@@ -595,7 +595,7 @@ void main() {
     test('neues Speichern ersetzt die Instanzadresse', () async {
       await gespeichertBei(schule, 'alt');
       await gespeichertBei(wurzel, 'neu');
-      expect((await ladenFuer(schule)).passwort, 'neu', reason: '/schule liegt unter der Wurzel-Instanzadresse');
+      expect((await ladenFuer(schule)).passwort, isNull, reason: '/schule ist nicht die Wurzel-Instanzadresse');
       expect((await ladenFuer(wurzel)).passwort, 'neu');
       await gespeichertBei(schule2, 'neuer');
       expect((await ladenFuer(wurzel)).passwort, isNull);
@@ -709,11 +709,17 @@ void main() {
       expect((await ladenFuer(wurzel, kennung: 'profil-2')).merken, isFalse);
     });
 
-    test('passtZu: gleiches Schema, gleicher Rechner und Port, Pfad am oder unter dem Basispfad', () {
+    test('passtZu: gleiche Instanzadresse nach dem Bereinigen (/login, /login/index.php), nie eine tiefere oder andere', () {
       expect(Anmeldedaten.passtZu(schule, schule), isTrue);
-      expect(Anmeldedaten.passtZu(schule, '$schule/my/'), isTrue);
-      expect(Anmeldedaten.passtZu(wurzel, '$schule/my/'), isTrue);
+      expect(Anmeldedaten.passtZu(schule, '$schule/'), isTrue);
+      expect(Anmeldedaten.passtZu(schule, '$schule/login'), isTrue);
+      expect(Anmeldedaten.passtZu(schule, '$schule/login/index.php'), isTrue);
+      expect(Anmeldedaten.passtZu(wurzel, '$wurzel/login/index.php'), isTrue);
+      expect(Anmeldedaten.passtZu(schule, '$schule/my/'), isFalse);
+      expect(Anmeldedaten.passtZu(wurzel, '$schule/my/'), isFalse);
+      expect(Anmeldedaten.passtZu(wurzel, schule), isFalse);
       expect(Anmeldedaten.passtZu(schule, schule2), isFalse);
+      expect(Anmeldedaten.passtZu(schule2, schule), isFalse);
       expect(Anmeldedaten.passtZu(schule, wurzel), isFalse);
       expect(Anmeldedaten.passtZu(schule, 'https://moodle.schule.example:8443/schule'), isFalse);
       expect(Anmeldedaten.passtZu('unsinn', schule), isFalse);

@@ -112,10 +112,10 @@ Eine angebundene Moodle-Instanz mit eigenem Anzeigenamen, Instanzadresse, MCP-Se
 _Englisch_: instance profile
 
 **Instanzadresse**
-Die Basis-URI einer Moodle-Instanz im Sinn von RFC 3986: Schema (`https`), Authority (Rechner und Port, ohne Benutzerkennung) und Pfad, etwa `https://moodle.schule.example/schule`. Der Pfad gehört immer dazu; liegt Moodle auf der Wurzel des Rechners, ist er leer (`https://moodle.schule.example`). Query und Fragment gibt es nicht. Jedes Instanzprofil hat genau eine; Moodle bestätigt sie beim Anmelden selbst (siehe wwwroot). Was nicht unter ihr liegt, ist fremd, auch auf demselben Rechner. Ein gespeichertes Passwort gehört zu genau einer Instanzadresse und geht nur dorthin.
+Die Basis-URI einer Moodle-Instanz im Sinn von RFC 3986: Schema (`https`), Authority (Rechner und Port, ohne Benutzerkennung) und Pfad, etwa `https://moodle.schule.example/schule`. Der Pfad gehört immer dazu; liegt Moodle auf der Wurzel des Rechners, ist er leer (`https://moodle.schule.example`). Query und Fragment gibt es nicht. Jedes Instanzprofil hat genau eine; bei der Anmeldung mit Passwort ist es die eingegebene Adresse ohne ein `/login` oder `/login/index.php` am Ende, die Anmeldung über die Moodle-Seite übernimmt sie vorerst noch aus der wwwroot. Was nicht unter ihr liegt, ist fremd, auch auf demselben Rechner. Ein gespeichertes Passwort gehört zu genau einer Instanzadresse und geht nur dorthin.
 _Englisch_: instance address (base URI: scheme, authority, path)
 _Vermeiden_: Herkunft, Bindung; wwwroot für die Adresse eines Profils
-_Nicht zu verwechseln mit_: der eingegebenen Adresse eines Instanzprofils (sie kann auf eine Seite unter der Instanzadresse zeigen).
+_Nicht zu verwechseln mit_: der eingegebenen Adresse eines Instanzprofils (sie kann auf eine Seite unter der Instanzadresse zeigen, und die App liest sie bei der Anmeldung nur um die festen Anmeldeadressen bereinigt).
 
 **Basispfad**
 Der Pfad der Instanzadresse, etwa `/schule`; leer, wenn Moodle auf der Wurzel liegt. Er ist ein gewöhnlicher Bestandteil der Basis-URI, kein Sonderfall. Er steht nur vor den Adressen, die hinausgehen, nie in einer Regel der Listen.
@@ -128,7 +128,7 @@ _Englisch_: Moodle path
 _Nicht zu verwechseln mit_: Instanzadresse (mit Schema, Authority und Basispfad).
 
 **wwwroot**
-Moodles Konfigurationswert `$CFG->wwwroot`, in der Anmeldeseite als `M.cfg.wwwroot`. Aus ihm übernimmt die App beim Anmelden die Instanzadresse. Im Projekt nur für diesen Wert verwenden.
+Moodles Konfigurationswert `$CFG->wwwroot`, in der Anmeldeseite als `M.cfg.wwwroot`. Aus ihm übernimmt die App bei der Anmeldung über die Moodle-Seite die Instanzadresse; bei der Anmeldung mit Passwort liest sie ihn nicht. Im Projekt nur für diesen Wert verwenden.
 _Nicht zu verwechseln mit_: `$CFG->dirroot` (der Pfad auf der Festplatte des Servers). `wwwroot` ist die Webadresse der Instanz.
 _Englisch_: wwwroot
 

@@ -48,7 +48,9 @@ String versionText(PackageInfo info) {
 String versionOhneBuild(PackageInfo info) => info.version.replaceFirst('-nightly.', '.');
 
 /// Licence and rights holder, in „Über moocp“ and on the licence page.
-const ueberRechtshinweis = '© 2026 Tobias Steinmann\nGNU AGPLv3 oder später';
+const ueberRechtshinweis =
+    '© 2026 Moodle in Niedersachsen e. V., Tobias Steinmann, Matthias Grünwald und weitere Mitwirkende\n'
+    'GNU AGPLv3 oder später';
 
 /// The category „Über moocp“ of the settings: name, version (selectable, to
 /// copy it into a report), licence and „Lizenzen ansehen“.

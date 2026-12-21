@@ -11,4 +11,4 @@ PRODUCT_NAME = moocp
 PRODUCT_BUNDLE_IDENTIFIER = com.example.moocp
 
 // The copyright displayed in application information
-PRODUCT_COPYRIGHT = Copyright © 2026 com.example. All rights reserved.
+PRODUCT_COPYRIGHT = Copyright © 2026 Moodle in Niedersachsen e. V., Tobias Steinmann, Matthias Grünwald und weitere Mitwirkende. GNU AGPLv3 oder später.

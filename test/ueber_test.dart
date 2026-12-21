@@ -18,6 +18,12 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.byWidgetPredicate((w) => w is SelectableText && w.data == 'Version 1.2.3+4'), findsOneWidget);
+    expect(
+      find.textContaining(
+        '© 2026 Moodle in Niedersachsen e. V., Tobias Steinmann, Matthias Grünwald und weitere Mitwirkende',
+      ),
+      findsOneWidget,
+    );
     expect(find.textContaining('GNU AGPLv3 oder später'), findsOneWidget);
 
     await tester.tap(find.text('Lizenzen ansehen'));

@@ -47,6 +47,7 @@
 - Anmeldung: Ein von Moodle abgelehntes gespeichertes Passwort geht nicht noch einmal hinaus, auch nicht beim Profilwechsel kurz nach dem Start, nach „Anmelden“ im Anschluss an „nicht erreichbar“ oder nach einer abgelehnten Neuanmeldung im Hintergrund; ein Profilwechsel während der Anmeldung beim Start sendet keine fremden Eingaben mehr an dieses Moodle.
 
 ### 🔧 Verbesserungen
+- Über moocp: Copyright- und Lizenzhinweis auf Moodle in Niedersachsen e. V., die Hauptbetreuer und weitere Mitwirkende aktualisiert.
 - Anmeldung mit Passwort: Antwortet Moodle vorübergehend mit einem Serverfehler oder zu vielen Anfragen (429, 5xx), meldet moocp die Störung mit Statusnummer statt „unter dieser Adresse antwortet kein Moodle“.
 - Moodle-Profile: „Profil löschen“ (rot, mit Rückfrage) steht jetzt im Dialog „Profil bearbeiten“; jedes Profil lässt sich löschen, auch das erste und das einzige, und „Profil bearbeiten“ gibt es auch mit nur einem Profil.
 - Einstellungen: öffnen sich als ganze Seite mit den Kategorien links und ihrem Inhalt rechts; KI-Werkzeuge, Plugins und offene Sperren stehen direkt dort statt in eigenen Dialogen, eine Zahl zeigt, was auf Sie wartet, und „Über moocp“ ist eine der Kategorien.

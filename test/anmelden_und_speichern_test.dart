@@ -138,7 +138,7 @@ void main() {
     final nachher = await anmeldenUndSpeichern(
       anmelden: () async {
         final z = await MoodleZugang.fuerTest(Protokoll(), basis,
-            benutzer: 'e.mustermann', passwort: passwort, anmeldeseitePruefen: true, erwarteteInstanzadresse: erwartet);
+            benutzer: 'e.mustermann', passwort: passwort, anmeldeseiteVorPruefen: true, erwarteteInstanzadresse: erwartet);
         return z.instanz!.anzeige;
       },
       merken: true,
@@ -200,7 +200,7 @@ void main() {
       final z = await MoodleZugang.fuerTest(
         Protokoll(), Uri.parse(basis),
         benutzer: daten.benutzer!, passwort: daten.passwort!,
-        anmeldeseitePruefen: true, erwarteteInstanzadresse: basis,
+        anmeldeseiteVorPruefen: true, erwarteteInstanzadresse: basis,
       );
       const kurs = '/course/modedit.php?update=34';
       m.sitzungAbgelaufen = true;
@@ -245,7 +245,7 @@ void main() {
           final vorher = m.passwoerter;
           await expectLater(
             MoodleZugang.fuerTest(Protokoll(), Uri.parse('${m.rechner}$basispfad'),
-                benutzer: 'e.mustermann', passwort: 'richtig', anmeldeseitePruefen: true),
+                benutzer: 'e.mustermann', passwort: 'richtig', anmeldeseiteVorPruefen: true),
             throwsA(isA<MoodleAnmeldungAbgelehnt>()),
             reason: ziel,
           );
@@ -279,7 +279,7 @@ void main() {
             anmelden: (i, a, benutzer, passwort, instanzadresse) async {
               gesendet.add('$passwort|$instanzadresse');
               await MoodleZugang.fuerTest(Protokoll(), Uri.parse('${m.rechner}$basispfad'),
-                  benutzer: benutzer, passwort: passwort, anmeldeseitePruefen: true);
+                  benutzer: benutzer, passwort: passwort, anmeldeseiteVorPruefen: true);
             },
           );
           expect(gesendet, ['richtig|$adresse'], reason: ziel);
@@ -309,7 +309,7 @@ void main() {
           final vorher = m.passwoerter;
           await expectLater(
             MoodleZugang.fuerTest(Protokoll(), Uri.parse('${m.rechner}$basispfad'),
-                benutzer: 'e.mustermann', passwort: 'richtig', anmeldeseitePruefen: true),
+                benutzer: 'e.mustermann', passwort: 'richtig', anmeldeseiteVorPruefen: true),
             throwsA(isA<MoodleAnmeldungAbgelehnt>()),
             reason: ziel,
           );
@@ -337,7 +337,7 @@ void main() {
             sichtbar: sichtbar,
             anmelden: (i, a, benutzer, passwort, instanzadresse) => MoodleZugang.fuerTest(
                 Protokoll(), Uri.parse('${m.rechner}$basispfad'),
-                benutzer: benutzer, passwort: passwort, anmeldeseitePruefen: true),
+                benutzer: benutzer, passwort: passwort, anmeldeseiteVorPruefen: true),
           );
           final danach = await Anmeldedaten.laden(kennung: 'p', adresse: adresse);
           expect(danach.passwort, isNull, reason: 'verworfen: $ziel');

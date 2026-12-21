@@ -110,7 +110,7 @@ void main() {
         Uri.parse('${m.herkunft}$eingabe'),
         benutzer: 'e.mustermann',
         passwort: 'geheim',
-        anmeldeseitePruefen: true,
+        anmeldeseiteVorPruefen: true,
       );
 
   /// Wie [anmelden], mit einem Passwort aus dem Speicher, das zur
@@ -121,7 +121,7 @@ void main() {
         Uri.parse('${m.herkunft}$eingabe'),
         benutzer: 'e.mustermann',
         passwort: 'geheim',
-        anmeldeseitePruefen: true,
+        anmeldeseiteVorPruefen: true,
         erwarteteInstanzadresse: '${m.herkunft}$gespeichert',
       );
 
@@ -367,7 +367,7 @@ void main() {
           Uri.parse('${m.herkunft}/schule'),
           benutzer: 'e.mustermann',
           passwort: 'geheim',
-          anmeldeseitePruefen: true,
+          anmeldeseiteVorPruefen: true,
           erwarteteInstanzadresse: 'http://127.0.0.1:${m.server.port + 1}/schule',
         );
         fail('Die Anmeldung hätte scheitern müssen.');

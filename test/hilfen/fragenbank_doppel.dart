@@ -110,6 +110,10 @@ class FragenbankDoppel {
 
   /// Wird aufgerufen, kurz bevor ein Platz in einen Test eingefügt wird.
   void Function()? beiPlatzEinfuegen;
+  int? platzEinfuegenStatus;
+  bool platzEinfuegenOhneAntwort = false;
+  int? platzEinfuegenOhneAntwortAb;
+  int platzEinfuegenVersuche = 0;
 
   /// Legt einen Test an: Eintrag der Kursstruktur und Plätze (Frage, Seite, Punkte).
   void legeTestAn(int cmid, String name, List<(DoppelEintrag, int, double)> plaetze) {
@@ -403,6 +407,13 @@ class FragenbankDoppel {
       final cmid = int.tryParse(r.uri.queryParameters['cmid'] ?? '');
       final plaetze = testPlaetze[cmid];
       if (plaetze != null && r.uri.queryParameters.containsKey('addquestion')) {
+        platzEinfuegenVersuche++;
+        if (platzEinfuegenStatus case final status?) return _text(r, 'rejected', status: status);
+        if (platzEinfuegenOhneAntwort || platzEinfuegenVersuche == platzEinfuegenOhneAntwortAb) {
+          final socket = await r.response.detachSocket();
+          socket.destroy();
+          return;
+        }
         beiPlatzEinfuegen?.call();
         final seite = int.tryParse(r.uri.queryParameters['addonpage'] ?? '') ?? 0;
         final letzte = plaetze.fold<int>(1, (m, x) => x.seite > m ? x.seite : m);

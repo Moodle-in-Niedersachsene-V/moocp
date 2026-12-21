@@ -9,6 +9,8 @@ import 'package:moocp/moodle/fragen_xml.dart';
 import 'package:moocp/moodle/frage_ersetzen.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
+import 'package:moocp/moodle/formular_lesen.dart';
+import 'package:moocp/moodle/schreibdatensatz.dart';
 import 'package:path/path.dart' as p;
 
 import 'hilfen/freigabe_warten.dart';
@@ -68,6 +70,24 @@ void main() {
       sicherungen.existsSync() ? sicherungen.listSync(recursive: true).whereType<File>().toList() : <File>[];
 
   int? neueId() => moodle.eintraege.where((e) => e.versionen.isNotEmpty && e.neueste.name == 'ZZ Neu').firstOrNull?.neueste.id;
+
+  test('A locked quiz prevents the import and replacement', () async {
+    Schreibdatensatz(zugang, Formularziel.inhalt(40)).beginnen({}, {});
+    final bericht = await los(loeschen: false);
+    expect(bericht, contains('aendern_status'));
+    expect(neueId(), isNull);
+    expect(moodle.testPlaetze[40]!.first.frage, alt.neueste.id);
+  });
+
+  test('A quiz changed during approval prevents the import', () async {
+    final f = los(loeschen: true);
+    await aufFreigabe();
+    moodle.testPlaetze[40]!.first.punkte = 9;
+    freigaben.entscheiden(true);
+    await expectLater(f, throwsA(isA<MoodleFehler>()));
+    expect(neueId(), isNull);
+    expect(moodle.testPlaetze[40]!.first.frage, alt.neueste.id);
+  });
 
   test('Auf jeder Stufe: Freigabe mit Haken, Sicherung der alten Frage vor dem Löschen, Platz getauscht, alte Frage gelöscht',
       () async {

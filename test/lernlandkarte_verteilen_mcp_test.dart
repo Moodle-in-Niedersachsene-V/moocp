@@ -367,7 +367,7 @@ class _Moodle {
         }
         r.response.cookies.add(Cookie('MoodleSession', 'test'));
         antwort = r.cookies.isNotEmpty
-            ? 'Sie sind bereits angemeldet.<script>M.cfg = {"wwwroot":"$basis","sesskey":"$_sk","userId":42,"courseId":12,"contextid":"55"};</script>'
+            ? 'Sie sind bereits angemeldet.<script>M.cfg = {"sesskey":"$_sk","userId":42,"courseId":12,"contextid":"55"};</script>'
             : '<form><input name="logintoken" value="tok"></form>';
       } else if (path == '/my/' || path == '/course/view.php') {
         antwort = seite('<p>ZZ Kurs</p>');

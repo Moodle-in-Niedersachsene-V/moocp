@@ -1,4 +1,4 @@
-// Die wwwroot einer Instanz und die Grenze zwischen Moodle-Pfaden und Adressen
+// Die Instanzadresse und die Grenze zwischen Moodle-Pfaden und Adressen
 // (E40, lib/moodle/instanzadresse.dart). Jede eingehende Adresse, die nicht zu
 // dieser Instanz gehört, ist fremd: andere Herkunft, ein Pfad neben dem
 // Basispfad oder ein Pfad, den ein Server anders lesen könnte als die App.
@@ -229,10 +229,6 @@ final Map<(String, String, String), ({int soll, String grund})> _adressbauAusnah
     soll: 1,
     grund: 'Cookie-Abfrage für den Pfad der Instanz; Moodle setzt das Sitzungscookie auf den Pfad der wwwroot (#197)'
   ),
-  ('moodle_zugang.dart', 'replace-pfad', "b.wurzel.replace(path: '')"): (
-    soll: 1,
-    grund: 'SSO: absichtlich die Wurzel des Rechners (E41)'
-  ),
   ('moodle_zugang.dart', 'resolve', 'r.adresse.resolve(ort)'): (soll: 1, grund: 'SSO, nur Einordnung (#197)'),
   ('moodle_zugang.dart', 'host-vergleich', "basis.host != '127.0.0.1'"): (
     soll: 2,
@@ -347,20 +343,6 @@ void main() {
         expect(Instanzadresse.ausEingabe(s), isNull);
       });
     }
-
-    test('der Wert aus M.cfg nach denselben Regeln', () {
-      String? cfg(String wert) => wwwrootIn('<script>M.cfg = {"wwwroot":"$wert","sesskey":"x"};</script>');
-      expect(Instanzadresse.ausEingabe(cfg(r'https:\/\/moodle.schule.example\/schule')!), schule);
-      for (final w in [
-        r'https:\/\/moodle.schule.example\/schule\/..\/andere',
-        r'https:\/\/moodle.schule.example\/schule\/.',
-        r'https:\/\/moodle.schule.example\/%2e%2e',
-        r'https:\/\/a@moodle.schule.example\/schule',
-        r'https:\/\/@moodle.schule.example\/schule',
-      ]) {
-        expect(Instanzadresse.ausEingabe(cfg(w)!), isNull, reason: w);
-      }
-    });
   });
 
   group('inputProblem', () {
@@ -679,137 +661,8 @@ void main() {
           'http://127.0.0.1:8080/schule');
     });
 
-    test('ausEingabe bleibt, wie sie ist: Der Wert aus Moodle und eine gespeicherte Adresse werden nie gekürzt', () {
+    test('ausEingabe bleibt, wie sie ist: Eine gespeicherte Adresse wird nie gekürzt', () {
       expect(_i('$_h/schule/login').basispfad, '/schule/login');
-    });
-  });
-
-  test('kandidaten: die Eingabe, dann jeder Ordner darüber bis zur Wurzel', () {
-    expect(_i('$_h/schule/login/index.php').kandidaten().map((k) => k.basispfad).toList(),
-        ['/schule/login/index.php', '/schule/login', '/schule', '']);
-    expect(wurzel.kandidaten().map((k) => k.basispfad).toList(), ['']);
-  });
-
-  test('umfasst: gleiche Herkunft und Pfad am oder unter dem Basispfad', () {
-    expect(schule.umfasst(_i('$_h/schule')), isTrue);
-    expect(schule.umfasst(_i('$_h/schule/login')), isTrue);
-    expect(schule.umfasst(_i('$_h/schule2')), isFalse);
-    expect(schule.umfasst(wurzel), isFalse);
-    expect(schule.umfasst(_i('$_h:8443/schule')), isFalse);
-    expect(schule.umfasst(_i('https://fremd.example/schule')), isFalse);
-    expect(wurzel.umfasst(schule), isTrue);
-    expect(_i('$_h/schule2').umfasst(schule), isFalse);
-  });
-
-  group('wwwrootIn', () {
-    const echt = r'<script>M.cfg = {"wwwroot":"https:\/\/moodle.schule.example\/schule","sesskey":"x",'
-        r'"themerev":"1","js":{"a":"}"}};</script>';
-    String block(String inhalt) => '<script>M.cfg = {$inhalt};</script>';
-
-    test('liest M.cfg, wie Moodle es schreibt, mit maskierten Schrägstrichen', () {
-      expect(wwwrootIn('<html><head>$echt</head><body><p>Anmelden</p></body></html>'), '$_h/schule');
-      expect(wwwrootIn('<SCRIPT type="text/javascript">\n//<![CDATA[\nM.cfg = {"wwwroot":"https:\\/\\/x.example"};\n//]]>\n</SCRIPT>'),
-          'https://x.example');
-    });
-
-    test('gefälschtes früheres oder späteres Vorkommen in einem Skript: mehrdeutig, null', () {
-      const falschCfg = r'<script>M.cfg = {"wwwroot":"https:\/\/moodle.schule.example"};</script>';
-      const falschWert = r'<script>var x = {"wwwroot":"https:\/\/moodle.schule.example"};</script>';
-      for (final html in [
-        '$falschCfg$echt',
-        '$echt$falschCfg',
-        '$falschWert$echt',
-        '$echt$falschWert',
-        // Die Angabe außerhalb des Blocks, aber in einem Skript.
-        r'<script>var a = {"wwwroot":"https:\/\/moodle.schule.example\/schule"}; M.cfg = {"sesskey":"x"};</script>',
-      ]) {
-        expect(wwwrootIn(html), isNull, reason: html);
-      }
-    });
-
-    test('doppelte Schlüssel im Block, auch erst nach Dekodierung: null', () {
-      for (final inhalt in [
-        r'"wwwroot":"https:\/\/moodle.schule.example\/schule","wwwroot":"https:\/\/moodle.schule.example"',
-        r'"wwwroot":"https:\/\/moodle.schule.example\/schule","\u0077wwroot":"https:\/\/moodle.schule.example"',
-        r'"\u0077wwroot":"https:\/\/moodle.schule.example","wwwroot":"https:\/\/moodle.schule.example\/schule"',
-        r'"wwwroot":"https:\/\/moodle.schule.example\/schule","sesskey":"a","sesskey":"b"',
-        r'"wwwroot":"https:\/\/moodle.schule.example\/schule","s\u0065sskey":"a","sesskey":"b"',
-        r'"wwwroot":"https:\/\/moodle.schule.example\/schule","js":{"a":1,"a":2}',
-        r'"wwwroot":"https:\/\/moodle.schule.example\/schule","l":[{"a":1,"\u0061":2}]',
-      ]) {
-        expect(wwwrootIn(block(inhalt)), isNull, reason: inhalt);
-      }
-      // Gleiche Schlüssel in verschiedenen Objekten sind keine Doppelung.
-      expect(wwwrootIn(block(r'"wwwroot":"https:\/\/x.example","js":{"sesskey":1},"l":[{"a":1},{"a":2}],"sesskey":"y"')),
-          'https://x.example');
-    });
-
-    test('ein maskierter Schlüssel „wwwroot“ gilt nie, auch allein nicht', () {
-      expect(wwwrootIn(block(r'"\u0077wwroot":"https:\/\/x.example"')), isNull);
-      expect(wwwrootIn(block(r'"ww\u0077root":"https:\/\/x.example","sesskey":"x"')), isNull);
-      // Unmaskiert gilt derselbe Block.
-      expect(wwwrootIn(block(r'"wwwroot":"https:\/\/x.example","sesskey":"x"')), 'https://x.example');
-    });
-
-    test('nur in Skripten: Text der Seite außerhalb davon ist kein Treffer', () {
-      const textCfg = r'<p>M.cfg = {"wwwroot":"https:\/\/moodle.schule.example"};</p>';
-      const textWert = r'<p>{"wwwroot":"https:\/\/moodle.schule.example"}</p>';
-      for (final html in ['$textCfg$echt', '$echt$textCfg', '$textWert$echt', '$echt$textWert']) {
-        expect(wwwrootIn(html), '$_h/schule', reason: html);
-      }
-      expect(wwwrootIn(textCfg), isNull);
-      expect(wwwrootIn('<p>$textCfg</p><script>var a = 1;</script>'), isNull);
-    });
-
-    // Die Erkennung ist kein HTML- oder JS-Leser. Jedes weitere Vorkommen
-    // neben dem echten Block macht die Seite mehrdeutig: null.
-    test('Grenzen der Mustererkennung: weiteres Vorkommen neben dem echten Block, null', () {
-      const fremd = r'{"wwwroot":"https:\/\/moodle.schule.example"}';
-      final faelle = <String, String>{
-        'M.cfg in einem JS-Kommentar //': '<script>// M.cfg = $fremd;\nvar a = 1;</script>$echt',
-        'M.cfg in einem JS-Kommentar /* */': '$echt<script>/* M.cfg = $fremd; */</script>',
-        '"wwwroot" nur in einer JS-Zeichenkette': "<script>var s = '$fremd';</script>$echt",
-        '<script> in einem HTML-Kommentar': '<!-- <script>M.cfg = $fremd;</script> -->$echt',
-        '<script> und M.cfg in einer textarea': '$echt<textarea><script>M.cfg = $fremd;</script></textarea>',
-        // Wie im Browser endet das Skript am ersten „</script>“, auch mitten in
-        // einer Zeichenkette; der echte Block dahinter ist kein Skript mehr.
-        '"</script>" in einer JS-Zeichenkette':
-            r'<script>var s = "</script>"; M.cfg = {"wwwroot":"https:\/\/moodle.schule.example\/schule"};</script>',
-      };
-      faelle.forEach((name, html) => expect(wwwrootIn(html), isNull, reason: name));
-    });
-
-    test('„>“ in einem Attributwert des Skript-Tags: der Rest des Tags gilt als Inhalt', () {
-      // Das Muster endet am ersten „>“. Der Rest des Attributs steht dann vor
-      // dem Block im Inhalt und stört nicht; deterministisch, kein Absturz.
-      const html = r'<script data-x="a>b">M.cfg = {"wwwroot":"https:\/\/moodle.schule.example\/schule"};</script>';
-      expect(wwwrootIn(html), '$_h/schule');
-      // Steht im Rest ein weiteres Vorkommen, ist die Seite mehrdeutig.
-      expect(wwwrootIn(r"""<script data-x='>"wwwroot":1'>M.cfg = {"wwwroot":"https:\/\/x.example"};</script>"""),
-          isNull);
-    });
-
-    test('tiefe Verschachtelung im Block: kein Absturz, deterministisch', () {
-      for (final tiefe in [200, 2000]) {
-        final html = '<script>M.cfg = {"wwwroot":"https://x.example","n":'
-            '${'{"a":[' * tiefe}1${']}' * tiefe}};</script>';
-        final eins = wwwrootIn(html);
-        expect(eins, 'https://x.example', reason: '$tiefe');
-        expect(wwwrootIn(html), eins, reason: '$tiefe');
-        // Mit einer Doppelung ganz innen: null.
-        final doppelt = html.replaceFirst('1]}', '1,{"b":1,"b":2}]}');
-        expect(wwwrootIn(doppelt), isNull, reason: '$tiefe');
-      }
-    });
-
-    test('fehlendes oder kaputtes M.cfg: null', () {
-      expect(wwwrootIn('<html><form><input name="logintoken"></form></html>'), isNull);
-      expect(wwwrootIn(r'<script>M.cfg = {"wwwroot":"\u12"};</script>'), isNull);
-      expect(wwwrootIn('<script>M.cfg = {"wwwroot":""};</script>'), isNull);
-      expect(wwwrootIn('<script>M.cfg = {"wwwroot":42};</script>'), isNull);
-      expect(wwwrootIn('<script>M.cfg = {"wwwroot":"https://x"'), isNull);
-      // Der Block endet mit dem Skript, nicht dahinter.
-      expect(wwwrootIn('<script>M.cfg = {"wwwroot":"https://x"</script><script>}</script>'), isNull);
     });
   });
 

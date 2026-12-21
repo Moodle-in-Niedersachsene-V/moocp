@@ -3065,8 +3065,15 @@ class MoodleZugang {
       protokoll.eintrag(Art.anmeldung, 'Anmeldung mit Passwort nicht möglich: die Anmeldeseite leitet auf eine andere Adresse um');
       throw MoodleFehler(_anmeldeseiteLeitetUm);
     }
-    if (seite.status != 200 || seite.inhaltstyp != 'text/html') {
+    if (seite.status == 429 || (seite.status >= 500 && seite.status < 600)) {
+      protokoll.eintrag(Art.anmeldung, 'Anmeldung mit Passwort nicht möglich: Anmeldeseite antwortet mit Status ${seite.status}');
+      throw MoodleFehler(_moodleAntwortetNichtRichtig(seite.status));
+    }
+    if (seite.status != 200) {
       _keineAnmeldeseiteMelden('Status ${seite.status}');
+    }
+    if (seite.inhaltstyp != 'text/html') {
+      _keineAnmeldeseiteMelden('kein HTML');
     }
     return seite;
   }
@@ -3075,6 +3082,9 @@ class MoodleZugang {
     protokoll.eintrag(Art.anmeldung, 'Anmeldung mit Passwort nicht möglich: keine Anmeldeseite unter der Instanzadresse ($grund)');
     throw MoodleFehler(_keineAnmeldeseite);
   }
+
+  static String _moodleAntwortetNichtRichtig(int status) =>
+      'Moodle antwortet gerade nicht richtig (Status $status). Später noch einmal versuchen; die Adresse ist vermutlich in Ordnung.';
 
   static const _andereInstanzadresse =
       'Die Moodle-Adresse des Profils ist eine andere als die, zu der das gespeicherte Passwort gehört. '

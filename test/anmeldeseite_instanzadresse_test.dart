@@ -23,6 +23,7 @@ class _Moodle {
   late final HttpServer server;
   String? wwwroot;
   String? stoerung;
+  int? loginStatus;
   String? loginUmleitung;
   ContentType? loginTyp;
   String? loginText;
@@ -74,6 +75,11 @@ class _Moodle {
       return r.redirect(Uri.parse('$basispfad/my/'), status: 303);
     }
     if (loginUmleitung != null) return r.redirect(Uri.parse(loginUmleitung!), status: 302);
+    if (loginStatus != null) {
+      r.statusCode = loginStatus!;
+      r.write('Fehler $loginStatus');
+      return r.close();
+    }
     r.headers.contentType = loginTyp ?? ContentType.html;
     r.write(loginText ??
         '<html><script>M.cfg = {"wwwroot":"${wwwroot!.replaceAll('/', r'\/')}","sesskey":"abc"};</script>'
@@ -119,9 +125,9 @@ void main() {
         erwarteteInstanzadresse: '${m.herkunft}$gespeichert',
       );
 
-  Future<String> abgelehnt(_Moodle m, String eingabe) async {
+  Future<String> abgelehnt(_Moodle m, String eingabe, {Protokoll? protokoll}) async {
     try {
-      await anmelden(m, eingabe);
+      await anmelden(m, eingabe, protokoll: protokoll);
     } on MoodleFehler catch (e) {
       expect(m.passwoerter, 0, reason: 'Das Passwort darf nicht gesendet sein.');
       return e.meldung;
@@ -213,8 +219,33 @@ void main() {
 
     test('ein Fehler unter dem Ordner führt nicht zu einem Moodle auf der Wurzel', () async {
       final m = await moodleUnter('')..stoerung = '/schule/';
-      expect(await abgelehnt(m, '/schule'), contains('antwortet kein Moodle'));
+      expect(await abgelehnt(m, '/schule'), contains('antwortet gerade nicht richtig (Status 500)'));
       expect(m.angefragt, ['GET /schule/login/index.php']);
+    });
+
+    test('Serverfehler und 429: eigene Meldung mit Statusnummer, kein Passwort', () async {
+      for (final status in [429, 500, 503]) {
+        final m = await moodleUnter('/schule')..loginStatus = status;
+        final p = Protokoll();
+        final meldung = await abgelehnt(m, '/schule', protokoll: p);
+        expect(
+          meldung,
+          'Moodle antwortet gerade nicht richtig (Status $status). Später noch einmal versuchen; die Adresse ist vermutlich in Ordnung.',
+          reason: 'Status $status',
+        );
+        expect(meldung, isNot(contains('antwortet kein Moodle')), reason: 'Status $status');
+        expect(m.angefragt, ['GET /schule/login/index.php'], reason: 'Status $status');
+        expect(p.eintraege.map((e) => e.text).join('\n'), contains('Status $status'), reason: 'Status $status');
+      }
+    });
+
+    test('andere Nicht-200-Status (404, 410) melden weiter „antwortet kein Moodle“ mit Status im Protokoll', () async {
+      for (final status in [404, 410]) {
+        final m = await moodleUnter('/schule')..loginStatus = status;
+        final p = Protokoll();
+        expect(await abgelehnt(m, '/schule', protokoll: p), contains('antwortet kein Moodle'), reason: 'Status $status');
+        expect(p.eintraege.map((e) => e.text).join('\n'), contains('(Status $status)'), reason: 'Status $status');
+      }
     });
 
     test('Status 200, aber keine Anmeldeseite: kein Formular, kein SSO; oder kein HTML', () async {
@@ -223,7 +254,11 @@ void main() {
       final b = await moodleUnter('/schule')
         ..loginTyp = ContentType.json
         ..loginText = '{"form":"username password logintoken"}';
-      expect(await abgelehnt(b, '/schule'), contains('antwortet kein Moodle'));
+      final p = Protokoll();
+      expect(await abgelehnt(b, '/schule', protokoll: p), contains('antwortet kein Moodle'));
+      final texte = p.eintraege.map((e) => e.text).join('\n');
+      expect(texte, contains('(kein HTML)'));
+      expect(texte, isNot(contains('(Status 200)')));
     });
 
     test('Weiterleitung auf einen anderen Rechner, Port oder ein anderes Schema: eigene Meldung, kein Passwort', () async {

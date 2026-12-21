@@ -31,12 +31,14 @@ class Testzugang {
   /// Was ein Testprofil mit der Adresse eines Profils vergleicht: die
   /// Instanzadresse (Schema, Rechner, Port und Basispfad, E40), damit ein
   /// Testprofil für /schule nie zu einer Instanz unter /schule2 oder an der
-  /// Wurzel desselben Rechners passt (A10, E31). Roh als Text gelesen ([Instanzadresse.ausEingabe], http
-  /// erlaubt); null bei Benutzerkennung, Query, Fragment und bei einem Pfad,
-  /// der kein schlichter Ordnerpfad ist. Ein „/“ am Ende zählt nicht.
+  /// Wurzel desselben Rechners passt (A10, E31). Wie bei der Anmeldung roh als
+  /// Text gelesen und um `/login` bzw. `/login/index.php` am Ende bereinigt
+  /// ([Instanzadresse.ausAnmeldung], http erlaubt); null bei Benutzerkennung,
+  /// Query, Fragment und bei einem Pfad, der kein schlichter Ordnerpfad ist.
+  /// Ein „/“ am Ende zählt nicht.
   static String? adresseSchluessel(String adresse) {
     if (adresse.contains('?') || adresse.contains('#')) return null;
-    return Instanzadresse.ausEingabe(adresse, http: true)?.anzeige;
+    return Instanzadresse.ausAnmeldung(adresse, http: true)?.anzeige;
   }
 
   static Testzugang? fuer(Profil profil) {

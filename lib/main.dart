@@ -2802,6 +2802,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   /// verlässt (nicht bei jedem Tastendruck), und merkt sich, was sie anbietet.
   /// Ein Fehler (nicht erreichbar, keine Seite) heißt nur: kein Vorschlag.
   Future<void> _erkennen() async {
+    if (!mounted) return;
     final adresse = _adresse.text.trim();
     final uri = Uri.tryParse(adresse);
     if (_moodle.angemeldet || _beschaeftigt || _addressError != null || uri == null || uri.scheme != 'https' || uri.host.isEmpty) {

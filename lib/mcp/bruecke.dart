@@ -85,6 +85,8 @@ Future<int> brueckeStarten(List<String> argumente) async {
       ausgabe: stdout.writeln,
       listeHolen: () => werkzeuglisteFuerStart(exe, profil),
       appStarten: () => moocpStarten(exe),
+      appLaeuft: () => appLaeuft(standardKanalOrt),
+      profilName: profil,
     );
   }
   await bruecke.laufen(stdin);
@@ -224,6 +226,8 @@ class Bruecke {
     required this.ausgabe,
     required this.listeHolen,
     required this.appStarten,
+    this.appLaeuft,
+    this.profilName = standardProfilName,
     // Kürzer als das Zeitlimit des Clients (einrichtung.dart): Die KI soll den Hinweis
     // „moocp ist noch nicht bereit" bekommen, nicht nur eine Zeitüberschreitung.
     this.aufAppWarten = const Duration(minutes: 5),
@@ -249,6 +253,16 @@ class Bruecke {
 
   /// Startet moocp; false, wenn das nicht ging.
   final Future<bool> Function() appStarten;
+
+  /// Ob die App läuft, unabhängig vom Server dieses Profils (kanal.dart,
+  /// appLaeuft). Läuft sie, aber nicht dieses Profil, antwortet die Brücke
+  /// sofort, dass es nicht angemeldet ist, statt auf einen Zustand zu warten,
+  /// der ohne die Lehrkraft nicht eintritt (#526). Ohne Angabe wartet sie
+  /// immer.
+  final Future<bool> Function()? appLaeuft;
+
+  /// Der technische Name des Profils (`--profil`), für die Meldung.
+  final String profilName;
 
   /// Wie lange ein Werkzeugaufruf nach dem Start der App auf ihren
   /// MCP-Server wartet. Der läuft erst nach der Anmeldung (E13): mit
@@ -522,6 +536,9 @@ class Bruecke {
         if (!starten) return _laeuftNicht;
         if (!gestartet) {
           gestartet = true;
+          if (await (appLaeuft?.call() ?? Future.value(false))) {
+            return 'Profil $profilName ist nicht angemeldet. In moocp bei diesem Profil anmelden, dann noch einmal versuchen.';
+          }
           if (!await appStarten()) {
             return 'moocp läuft nicht und ließ sich nicht starten: die App starten und bei Moodle anmelden.';
           }

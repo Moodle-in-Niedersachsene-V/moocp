@@ -112,6 +112,20 @@ void main() {
     expect(k.saved, stored.single);
   });
 
+  testWidgets(
+    'flush retries a failed delayed save without another window event',
+    (tester) async {
+      final k = keeper()..listen();
+      saveFails = true;
+      window.move(300);
+      await tester.pump(saveDelay);
+      expect(failures.map((f) => f.$1), [PlacementStep.save]);
+      saveFails = false;
+      await k.flush();
+      expect(stored, [const WindowPlacement(ScreenRect(300, 100, 900, 700))]);
+    },
+  );
+
   test('after a failed save the place from the last good save stays the reference', () async {
     const first = WindowPlacement(ScreenRect(100, 100, 900, 700));
     final k = keeper(saved: first)..listen();

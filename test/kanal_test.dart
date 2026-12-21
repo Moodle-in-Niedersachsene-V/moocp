@@ -175,6 +175,17 @@ void main() {
     await c.schliessen();
   });
 
+  test('Anwesenheit der App: nur solange sie lauscht, ohne dass ein Profil laufen muss (#526)', () async {
+    expect(await appLaeuft(kanal, name: n(appKanalName)), isFalse);
+    final l = await appPraesenzAnbieten(kanal, name: n(appKanalName));
+    expect(await appLaeuft(kanal, name: n(appKanalName)), isTrue);
+    // Der Kanal eines Profils ist davon unberührt.
+    await expectLater(kanal.verbinden(n('moodle')), throwsA(isA<KanalNichtDa>()));
+    await l.schliessen();
+    await bisNichtDa(n(appKanalName));
+    expect(await appLaeuft(kanal, name: n(appKanalName)), isFalse);
+  });
+
   test('der Ordner ist 0700, der Socket 0600', () async {
     final l = await kanal.lauschen('moodle');
     addTearDown(l.schliessen);

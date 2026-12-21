@@ -129,6 +129,7 @@ _Nicht zu verwechseln mit_: Instanzadresse (mit Schema, Authority und Basispfad)
 
 **wwwroot**
 Moodles Konfigurationswert `$CFG->wwwroot`, in der Anmeldeseite als `M.cfg.wwwroot`. Aus ihm übernimmt die App beim Anmelden die Instanzadresse. Im Projekt nur für diesen Wert verwenden.
+_Nicht zu verwechseln mit_: `$CFG->dirroot` (der Pfad auf der Festplatte des Servers). `wwwroot` ist die Webadresse der Instanz.
 _Englisch_: wwwroot
 
 **Arbeitsordner**

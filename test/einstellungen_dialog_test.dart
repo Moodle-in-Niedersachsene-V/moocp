@@ -27,6 +27,21 @@ class _Speicher extends Einstellungen {
   Future<void> speichern() async => gespeichert++;
 }
 
+class _WartenderCodex extends CodexCli {
+  _WartenderCodex(super.umgebung);
+  final installation = Completer<String?>();
+  int aufrufe = 0;
+  bool eingerichtet = false;
+
+  @override
+  bool get bedienbar => true;
+  @override
+  Future<String?> eintragen({String name = 'moodle'}) {
+    aufrufe++;
+    return installation.future;
+  }
+}
+
 void main() {
   Future<void> groesse(WidgetTester tester, double breite) async {
     tester.view.devicePixelRatio = 1;
@@ -248,6 +263,36 @@ void main() {
           abgewaehlt: e.werkzeugeAbgewaehlt,
           gefunden: [CodexCli(env)],
         );
+
+    testWidgets('installation survives resizing in both directions', (tester) async {
+      await groesse(tester, 1200);
+      final werkzeug = _WartenderCodex(env);
+      var pruefungen = 0;
+      Future<Einrichtungsstand> pruefen() async {
+        pruefungen++;
+        return Einrichtungsstand(skills: const [], werkzeuge: [
+          Werkzeugstand(werkzeug: werkzeug, gewaehlt: true,
+            verbindung: werkzeug.eingerichtet ? Verbindung.aktuell : Verbindung.fehlt,
+            skills: const [], stand: const {}, entfernen: const {}),
+        ]);
+      }
+      await oeffnen(tester, pruefen: pruefen, anfang: SettingsCategory.aiTools);
+      await tester.tap(find.byKey(const Key('einrichtung-installieren')));
+      await tester.pump();
+      expect(werkzeug.aufrufe, 1);
+      await groesse(tester, 600);
+      await tester.pump();
+      await groesse(tester, 1200);
+      await tester.pump();
+      expect(pruefungen, 1);
+      expect(tester.widget<FilledButton>(find.byKey(const Key('einrichtung-installieren'))).onPressed, isNull);
+      werkzeug.eingerichtet = true;
+      werkzeug.installation.complete(null);
+      await tester.pumpAndSettle();
+      expect(werkzeug.aufrufe, 1);
+      expect(pruefungen, 2);
+      expect(find.textContaining('eingetragen'), findsWidgets);
+    });
 
     testWidgets('the setup is checked in place, without „Beenden“ and „Weiter“', (tester) async {
       await groesse(tester, 1200);

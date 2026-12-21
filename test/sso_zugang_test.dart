@@ -27,7 +27,7 @@ void main() {
   late String seite;
   String vorlage() =>
       '<html><body>Sie sind bereits angemeldet.<script>'
-      'M.cfg = {"wwwroot":"$basis","sesskey":"abc123","userId":42};</script></body></html>';
+      'M.cfg = {"sesskey":"abc123","userId":42};</script></body></html>';
   const formular =
       '<html><input name="logintoken" value="t"><script>M.cfg = {"sesskey":"gast","userId":0};</script></html>';
 
@@ -140,13 +140,6 @@ void main() {
     expect(log(), isNot(contains('gut')));
     expect(log(), isNot(contains('abc123')));
     expect(log(), isNot(contains('MoodleSession')));
-  });
-
-  test('nennt Moodle eine andere Adresse als die eingegebene, gilt die Sitzung nicht (E40)', () async {
-    seite = seite.replaceFirst('$basis', 'https://andere.schule.example');
-    await expectLater(anmelden(), throwsA(isA<MoodleFehler>()));
-    expect(zugang.angemeldet, isFalse);
-    expect(log(), contains('SSO-Anmeldung fehlgeschlagen'));
   });
 
   test('wirft Moodle die Sitzung weg, ist die Anmeldung gescheitert und nichts bleibt', () async {

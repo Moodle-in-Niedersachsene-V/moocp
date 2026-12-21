@@ -41,7 +41,7 @@ void main() {
   late String seite;
   String vorlage() =>
       '<html><body>Sie sind bereits angemeldet.<script>'
-      'M.cfg = {"wwwroot":"$basis","sesskey":"abc123","userId":42};</script></body></html>';
+      'M.cfg = {"sesskey":"abc123","userId":42};</script></body></html>';
   const formular =
       '<html><input name="logintoken" value="t"><script>M.cfg = {"sesskey":"gast","userId":0};</script></html>';
 

@@ -1,4 +1,4 @@
-// Die Adresse einer Moodle-Instanz (E40). Bei der Anmeldung mit Passwort ist es die eingegebene, bereinigte Adresse; Moodles `M.cfg.wwwroot` liest vorerst nur die SSO-Anmeldung.
+// Die Adresse einer Moodle-Instanz (E40): bei jeder Anmeldung, mit Passwort wie im Browser (E41), die eingegebene, bereinigte Adresse. Moodles `M.cfg.wwwroot` liest die App nicht.
 //
 // Moodle liegt nicht immer auf der Wurzel seines Rechners; die Instanzadresse kann
 // einen Basispfad tragen (https://moodle.schule.example/schule). Innerhalb der
@@ -27,8 +27,6 @@
 // Ohne Basispfad ist [wurzel] genau die Uri, die die App ohne Basispfad
 // benutzt, bis in die Zeichenkette, aus der dauerhafte Prüfsummen gebildet
 // werden (E37).
-
-import 'dart:convert';
 
 import 'normalform.dart';
 
@@ -146,8 +144,7 @@ class Instanzadresse {
         : 'Die Moodle-Adresse muss mit https:// beginnen.';
   }
 
-  /// Liest eine Adresse, wie die Lehrkraft sie eingibt oder Moodle sie in
-  /// `M.cfg.wwwroot` nennt. Query und Fragment zählen nicht, ein „/“ am Ende
+  /// Liest eine Adresse, wie die Lehrkraft sie eingibt oder wie sie gespeichert ist. Query und Fragment zählen nicht, ein „/“ am Ende
   /// auch nicht. Null – keine Instanz –, wenn das Schema nicht https ist
   /// ([http] lässt für die Testinstanz auch http zu), der Rechner fehlt oder
   /// mit einem Punkt endet, eine Benutzerkennung dasteht (auch eine leere)
@@ -172,8 +169,8 @@ class Instanzadresse {
   /// am Ende ab, genau eine, einmal: `/login/index.php`, sonst `/login` (nur als
   /// letztes Segment). Eine Adresse, die so schon bereinigt ist, bleibt, wie sie
   /// ist. Alles andere gilt als Basispfad, auch eine Seite wie `/my`: Die App
-  /// rät keinen Ordner (E40). Nur für diese Eingabe; Moodles wwwroot und eine
-  /// gespeicherte Instanzadresse liest [ausEingabe] unverändert.
+  /// rät keinen Ordner (E40). Nur für diese Eingabe; eine gespeicherte
+  /// Instanzadresse liest [ausEingabe] unverändert.
   static Instanzadresse? ausAnmeldung(String eingabe, {bool http = false}) {
     final i = ausEingabe(eingabe, http: http);
     if (i == null) return null;
@@ -255,27 +252,6 @@ class Instanzadresse {
     return null;
   }
 
-  /// Die Kandidaten für die wwwroot zu dieser eingegebenen Adresse: sie selbst,
-  /// dann jeder übergeordnete Ordner bis zur Wurzel des Rechners. Welcher es
-  /// ist, sagt Moodle selbst (`M.cfg.wwwroot`).
-  Iterable<Instanzadresse> kandidaten() sync* {
-    var pfad = basispfad;
-    while (true) {
-      yield Instanzadresse._(schema, host, port, pfad);
-      if (pfad.isEmpty) return;
-      pfad = pfad.substring(0, pfad.lastIndexOf('/'));
-    }
-  }
-
-  /// Ob [eingabe] in dieser Instanzadresse liegt: gleiches Schema, gleicher Rechner
-  /// und Port, und ihr Pfad ist der Basispfad oder liegt darunter
-  /// (`/schule/login` liegt in `/schule`, `/schule2` nicht).
-  bool umfasst(Instanzadresse eingabe) =>
-      eingabe.schema == schema &&
-      eingabe.host == host &&
-      eingabe.port == port &&
-      (basispfad.isEmpty || eingabe.basispfad == basispfad || eingabe.basispfad.startsWith('$basispfad/'));
-
   @override
   bool operator ==(Object other) =>
       other is Instanzadresse &&
@@ -289,127 +265,4 @@ class Instanzadresse {
 
   @override
   String toString() => anzeige;
-}
-
-final RegExp _skript = RegExp(r'<script\b[^>]*>(.*?)</script\s*>', caseSensitive: false, dotAll: true);
-final RegExp _mcfg = RegExp(r'M\.cfg\s*=\s*\{');
-final RegExp _wwwrootSchluessel = RegExp(r'"wwwroot"\s*:');
-
-/// Die wwwroot, die eine Moodle-Seite in `M.cfg` nennt
-/// (`<script>M.cfg = {"wwwroot":"https:\/\/…",…};</script>`), oder null.
-/// Mehrdeutig heißt abgelehnt:
-///
-///  - Gezählt wird nur im Inhalt von `<script>`-Elementen; Text der Seite
-///    außerhalb davon ist kein Treffer und zählt nicht mit.
-///  - Es gibt genau einen Block `M.cfg = {…}` und in allen Skripten genau eine
-///    Angabe `"wwwroot":`, und die steht in diesem Block. Ein früheres oder
-///    späteres zweites Vorkommen kann so die Bestätigung nicht täuschen.
-///  - Der Block wird als JSON gelesen (Moodle schreibt ihn mit json_encode),
-///    nicht per Muster herausgeschnitten. Weil jsonDecode doppelte Schlüssel
-///    stillschweigend mit dem letzten Wert überschreibt, liest
-///    [_schluesselEindeutig] die Schlüssel selbst: Jeder doppelte Schlüssel
-///    nach Dekodierung, in jedem Objekt des Blocks, macht ihn ungültig – auch
-///    „\u0077wwroot“ neben „wwwroot“.
-///  - Ein Schlüssel, der dekodiert „wwwroot“ ergibt, muss auch roh so
-///    dastehen. Ein maskierter wie „\u0077wwroot“ gilt nie, auch allein nicht:
-///    json_encode maskiert keine ASCII-Buchstaben, Moodle schreibt ihn so
-///    also nie, und die Zählung der rohen Angabe sähe ihn nicht.
-///
-/// Den Wert liest danach [Instanzadresse.ausEingabe] nach denselben Regeln wie
-/// eine Eingabe.
-///
-/// Bedrohungsmodell: Die Erkennung beruht auf Mustern, sie ist kein Leser für
-/// HTML oder JavaScript. Steht neben dem echten Block ein weiteres Vorkommen
-/// (HTML-Kommentar, `<textarea>`, JS-Kommentar oder JS-Zeichenkette), ist die
-/// Seite mehrdeutig, und das Ergebnis ist null. Für eine Seite ganz ohne echten
-/// Block gibt es keine Garantie: Wer sie ausliefert, beherrscht ohnehin die
-/// eingegebene Adresse. Deshalb wird der Wert beim Anschließen zusätzlich mit
-/// der Eingabe abgeglichen (E40).
-String? wwwrootIn(String html) {
-  final skripte = _skript.allMatches(html).map((m) => m[1]!).toList();
-  final bloecke = [
-    for (final s in skripte)
-      for (final m in _mcfg.allMatches(s)) (skript: s, anfang: m.end - 1),
-  ];
-  if (bloecke.length != 1) return null;
-  final angaben = skripte.fold<int>(0, (n, s) => n + _wwwrootSchluessel.allMatches(s).length);
-  if (angaben != 1) return null;
-  final block = bloecke.single;
-  final ende = _objektEnde(block.skript, block.anfang);
-  if (ende == null) return null;
-  final text = block.skript.substring(block.anfang, ende);
-  if (_wwwrootSchluessel.allMatches(text).length != 1) return null;
-  final Object? cfg;
-  try {
-    cfg = jsonDecode(text);
-  } on FormatException {
-    return null;
-  }
-  if (cfg is! Map || !_schluesselEindeutig(text)) return null;
-  final wert = cfg['wwwroot'];
-  return wert is String && wert.isNotEmpty ? wert : null;
-}
-
-/// Das Ende (exklusiv) des JSON-Objekts, das bei [anfang] mit „{“ beginnt;
-/// Klammern in Zeichenketten zählen nicht. Null, wenn es nicht endet.
-int? _objektEnde(String text, int anfang) {
-  var tiefe = 0;
-  var inText = false;
-  for (var i = anfang; i < text.length; i++) {
-    final c = text[i];
-    if (inText) {
-      if (c == r'\') {
-        i++;
-      } else if (c == '"') {
-        inText = false;
-      }
-    } else if (c == '"') {
-      inText = true;
-    } else if (c == '{') {
-      tiefe++;
-    } else if (c == '}') {
-      tiefe--;
-      if (tiefe == 0) return i + 1;
-    }
-  }
-  return null;
-}
-
-/// Ob in jedem Objekt des (gültigen) JSON-Texts [json] jeder Schlüssel nach
-/// Dekodierung nur einmal vorkommt und ein Schlüssel „wwwroot“ roh
-/// unmaskiert dasteht. Ein Schlüssel ist eine Zeichenkette in einem Objekt,
-/// auf die ein „:“ folgt; der Text ist schon von jsonDecode als gültig
-/// bestätigt.
-bool _schluesselEindeutig(String json) {
-  final stapel = <Set<String>?>[]; // je Ebene: Schlüssel des Objekts, null bei Liste
-  var i = 0;
-  while (i < json.length) {
-    final c = json[i];
-    if (c == '{') {
-      stapel.add(<String>{});
-    } else if (c == '[') {
-      stapel.add(null);
-    } else if (c == '}' || c == ']') {
-      stapel.removeLast();
-    } else if (c == '"') {
-      var j = i + 1;
-      while (json[j] != '"') {
-        j += json[j] == r'\' ? 2 : 1;
-      }
-      final roh = json.substring(i + 1, j);
-      var k = j + 1;
-      while (k < json.length && ' \t\r\n'.contains(json[k])) {
-        k++;
-      }
-      final schluessel = stapel.isNotEmpty ? stapel.last : null;
-      if (k < json.length && json[k] == ':' && schluessel != null) {
-        final name = jsonDecode('"$roh"') as String;
-        if (!schluessel.add(name)) return false;
-        if (name == 'wwwroot' && roh != 'wwwroot') return false;
-      }
-      i = j;
-    }
-    i++;
-  }
-  return true;
 }

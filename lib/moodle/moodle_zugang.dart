@@ -3388,6 +3388,7 @@ class MoodleZugang {
       await _neuAnmelden();
       final neu = _sesskey;
       if (neu != null) return neu;
+      _ssoAbgelaufenMelden(_ssoAblaufGrund);
       throw MoodleFehler('Sitzung abgelaufen, in moocp neu anmelden');
     }
     for (var versuch = 0; versuch < 2; versuch++) {
@@ -3401,12 +3402,15 @@ class MoodleZugang {
           try {
             await _neuAnmelden();
             continue;
-          } catch (_) {
-            _angemeldet = false;
+          } on MoodleNichtErreichbar {
+            rethrow;
+          } on _InstanzadresseUnbestaetigt {
+            rethrow;
+          } on MoodleFehler {
             throw MoodleFehler('Sitzung abgelaufen, in moocp neu anmelden');
           }
         }
-        _angemeldet = false;
+        abmelden(stillschweigend: true);
         throw MoodleFehler('Sitzung abgelaufen, in moocp neu anmelden');
       }
       final s = _sesskey;

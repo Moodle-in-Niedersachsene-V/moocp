@@ -18,6 +18,7 @@ void main() {
   var schutzBeiPost = false;
   var formulare = 0;
   String? loginUmleitung;
+  var immerFormular = false;
 
   setUp(() async {
     eingeloggt = false;
@@ -25,6 +26,7 @@ void main() {
     schutzBeiPost = false;
     formulare = 0;
     loginUmleitung = null;
+    immerFormular = false;
     moodle = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     basis = Uri.parse('http://127.0.0.1:${moodle.port}');
     moodle.listen((req) async {
@@ -60,7 +62,7 @@ void main() {
         }
         req.response
           ..headers.contentType = ContentType.html
-          ..write(eingeloggt ? '<html><script>M.cfg = {"sesskey":"sk","userId":1};</script></html>' : '<html><input name="logintoken" value="t"></html>');
+          ..write(eingeloggt && !immerFormular ? '<html><script>M.cfg = {"sesskey":"sk","userId":1};</script></html>' : '<html><input name="logintoken" value="t"></html>');
         return req.response.close();
       }
       if (!eingeloggt) return umleiten('/login/index.php');
@@ -145,6 +147,31 @@ void main() {
     expect(fehler.toString(), contains('Sitzung abgelaufen, in moocp neu anmelden'));
     expect(formulare, 2);
     expect(z.angemeldet, isFalse);
+    await expectLater(z.sesskey(), throwsA(isA<NichtAngemeldet>()));
+    expect(formulare, 2);
+  });
+
+  test('sesskey: Schutzdienst bei Neuanmeldung erhält den Anmeldestatus', () async {
+    final z = await MoodleZugang.fuerTest(Protokoll(), basis, benutzer: 'e.mustermann', passwort: 'geheim');
+    eingeloggt = false;
+    schutzBeiPost = true;
+    loginUmleitung = '/login/index.php?expired=1';
+    z.sesskeyVergessenFuerTest();
+    await expectLater(z.sesskey(), throwsA(isA<MoodleNichtErreichbar>()));
+    expect(z.angemeldet, isTrue);
+  });
+
+  test('sesskey: nach erneutem Anmeldeformular kein weiterer Versuch', () async {
+    final z = await MoodleZugang.fuerTest(Protokoll(), basis, benutzer: 'e.mustermann', passwort: 'geheim');
+    eingeloggt = false;
+    immerFormular = true;
+    loginUmleitung = '/login/index.php?expired=1';
+    z.sesskeyVergessenFuerTest();
+    await expectLater(z.sesskey(), throwsA(isA<MoodleFehler>()));
+    expect(formulare, 2);
+    expect(z.angemeldet, isFalse);
+    await expectLater(z.sesskey(), throwsA(isA<NichtAngemeldet>()));
+    expect(formulare, 2);
   });
 
 }

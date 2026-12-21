@@ -68,6 +68,7 @@
 ### 🐛 Fehlerbehebungen
 - KI-Werkzeuge: Läuft moocp schon, ein Profil ist aber nicht angemeldet (etwa nach einem Neustart bei der Anmeldung im Browser), antwortet die Brücke sofort „Profil … ist nicht angemeldet“, statt fünf Minuten still zu warten; `status` hängt dann ebenfalls nicht mehr.
 - Bildschirmfotos unter macOS: Chrome fragt nicht mehr nach dem Schlüsselbund („Chrome Safe Storage“); die Aufnahme braucht ihn nicht und startet ohne Wartezeit.
+- Bildschirmfotos: Die App wartet, bis das Layout der Seite steht, und prüft nach der Aufnahme, dass der Inhalt nicht verrutscht ist; sonst gibt es keinen abgeschnittenen Ausschnitt mehr (Textanfänge links fehlten).
 - Sicherungen und Plugins: Lässt sich eine heruntergeladene Datei nicht speichern (etwa weil der Ordner fehlt, die Platte voll ist oder Rechte fehlen), sagt moocp das, statt einen Abbruch der Verbindung zu Moodle zu melden.
 - Lernsituationen: Die SchuCu-Tabelle sieht auf jeder Moodle-Instanz gleich aus, auch ohne zusätzliches CSS für ihre Klassen.
 - Anmeldung: Lehnt Moodle das gespeicherte Passwort ab und lässt es sich nicht löschen (etwa bei gesperrtem Schlüsselbund), sendet die App es auch nach einem Neustart nicht wieder; die Zuordnung zur Instanzadresse wird zuerst entfernt. Lässt sich gar nichts entfernen, sagt das Fenster das, auch für Profile im Hintergrund.

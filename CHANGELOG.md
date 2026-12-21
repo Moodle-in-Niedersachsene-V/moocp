@@ -7,6 +7,11 @@
 - Anmeldung: Wer ein Passwort gespeichert hat, gibt es nach dem Update einmal neu ein; es gilt danach nur für genau diese Moodle-Instanz samt Pfad.
 
 ### 🚀 Neu
+- Protokoll: Große oder langsame Anfragen an Moodle nennen Dauer sowie gesendete und empfangene Byte; bricht eine Verbindung oder die Zeitgrenze einen Vorgang ab, nennt die Meldung, ob die Zeitgrenze der App oder Netz und Moodle-Server abgebrochen haben, oder dass die Schicht nicht ermittelbar ist.
+- Linux: Wird Claude Code nicht gefunden, nennt die Einrichtung die Suchorte und empfiehlt die Installation der CLI.
+- Wiki: Links auf Dateien anderer Moodle-Instanzen bleiben auch bei gleichen Ablagenummern erhalten.
+- Wiki: Fremde Dateilinks bleiben beim Hochladen erhalten; die Rückleseprobe erkennt veränderte Zieladressen.
+- Anmeldung: Teilweise Erkennung abgelaufener Sitzungen bei Weiterleitung zur Anmeldeseite.
 - Plugins: Kommen Werkzeuge eines Plugins dazu oder fallen weg, erfährt das eine laufende Sitzung in Claude Code von selbst; in anderen KI-Werkzeugen sehen Sie sie nach dem Neuverbinden.
 - Foren: Neue Themen und Antworten auf einen angegebenen Beitragslink veröffentlichen, ohne fremde Beiträge zu lesen; Inhalt und Mailversand bleiben ohne unabhängige Rückleseprobe nicht geprüft.
 - Moodle-Instanzen: Moodle in einem Unterordner wird unterstützt, mit Benutzername und Passwort und mit der Anmeldung im Browser (außer wenn die Anmeldeseite dort sofort weiterleitet, etwa zu einem Anbieter).
@@ -20,6 +25,7 @@
 - Fortschrittslisten: Fälligkeitsdaten werden mitgelesen und lassen sich beim Anlegen und Ändern setzen oder entfernen; ganze Blöcke lassen sich samt ihren eingerückten Einträgen in einem Schritt verschieben, ohne den Lernfortschritt zu verlieren.
 
 ### 🔒 Sicherheit und Datenschutz
+- Fragen ersetzen: Gesperrte Tests verhindern das Ersetzen; bei unklarem Ausgang eines Platztauschs bleibt der betroffene Test gesperrt.
 - Bildschirmfotos: Der Browser erreicht nur noch die App. Verbindungen, die er am Abfangen der Anfragen vorbei aufbauen wollte (etwa zur Vorbereitung, aus fremden Rahmen, per WebSocket oder WebRTC), und sein Hintergrundverkehr enden an einem gesperrten Proxy der App und stehen im Protokoll; Rechnernamen löst er nicht mehr auf. Popups, die eine Richtlinie der Schule erlaubt, schließt moocp sofort, bevor ihre Seite etwas ausführt. Nur MathJax läuft über einen Tunnel der App. Vor jedem Bild prüft die App, dass der Browser den Proxy benutzt, sonst gibt es kein Bild. Legt die Verwaltung des Rechners per Richtlinie einen Proxy für den Browser fest, nimmt moocp diesen Browser für Bildschirmfotos nicht und nennt Browser und Richtlinie in der Meldung.
 - Dateien im Quelltext: Ein Dateiname mit Pfad (etwa `..%2F..%2Fx`) lässt keine Datei von außerhalb des Ordners dateien/ mehr einlesen und hochladen; moocp bricht vorher ab. Beim Lesen aus Moodle und beim Reparieren aus einer Sicherung speichert moocp Dateien mit solchen Namen nicht mehr außerhalb des Arbeitsordners.
 - Plugins: Code ohne Abschottung, den ein Plugin über eine Zusatzadresse in ein Formular schreiben will, sendet moocp nur noch nach Ihrer Zustimmung.
@@ -58,6 +64,7 @@
 - Sicherungen: Bricht die Sicherung eines ganzen Kurses ab, weil Moodle andere Aktivitäten zur Auswahl stellt als die Kursübersicht, nennt die Meldung die abweichenden Aktivitäten.
 
 ### 🐛 Fehlerbehebungen
+- KI-Werkzeuge: Läuft moocp schon, ein Profil ist aber nicht angemeldet (etwa nach einem Neustart bei der Anmeldung im Browser), antwortet die Brücke sofort „Profil … ist nicht angemeldet“, statt fünf Minuten still zu warten; `status` hängt dann ebenfalls nicht mehr.
 - Bildschirmfotos unter macOS: Chrome fragt nicht mehr nach dem Schlüsselbund („Chrome Safe Storage“); die Aufnahme braucht ihn nicht und startet ohne Wartezeit.
 - Sicherungen und Plugins: Lässt sich eine heruntergeladene Datei nicht speichern (etwa weil der Ordner fehlt, die Platte voll ist oder Rechte fehlen), sagt moocp das, statt einen Abbruch der Verbindung zu Moodle zu melden.
 - Lernsituationen: Die SchuCu-Tabelle sieht auf jeder Moodle-Instanz gleich aus, auch ohne zusätzliches CSS für ihre Klassen.

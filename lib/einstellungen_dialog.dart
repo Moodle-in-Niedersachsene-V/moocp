@@ -262,6 +262,7 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
 
   /// An installation in „KI-Werkzeuge“ runs: as with [_sucht], the page stays.
   bool _richtetEin = false;
+  final _einrichtungKey = GlobalKey();
   late SettingsCategory _gewaehlt = _anfang();
 
   /// Narrow window: whether the details of [_gewaehlt] are shown instead of the list.
@@ -528,13 +529,17 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
   }
 
   Widget _kiWerkzeuge(BuildContext context) => EinrichtungDialog(
+        key: _einrichtungKey,
         stand: null,
         pruefen: widget.einrichtungPruefen!,
         einstellungen: widget.einstellungen,
         protokoll: widget.protokoll,
         servername: widget.servername,
         embedded: true,
-        onBusy: (an) => setState(() => _richtetEin = an),
+        onBusy: (an) => setState(() {
+          _richtetEin = an;
+          if (an) _detailOffen = true;
+        }),
         onChecking: (pruefung) => _pruefung = pruefung,
         onChecked: (stand) {
           _einrichtung = stand;

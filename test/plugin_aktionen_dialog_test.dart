@@ -1,4 +1,5 @@
 // Widget-Tests für Aktionen in PluginsBereich und PluginZustimmungDialog (#430, #102).
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -73,6 +74,29 @@ class _DialogTestKontext implements AufrufKontext {
 
   @override
   String? get testDialogantworten => null;
+}
+
+
+/// Hält [aktionAusfuehren] an, bis der Test den Completer beendet (#506).
+class _AngehalteneAktionen extends LaufendePlugins {
+  _AngehalteneAktionen() : super(Protokoll());
+
+  final abschluss = Completer<PluginAktionErgebnis>();
+  int aufrufe = 0;
+
+  @override
+  bool laeuft(PluginEintrag e) => true;
+
+  @override
+  Future<PluginAktionErgebnis> aktionAusfuehren(
+    PluginEintrag e,
+    String kennung, {
+    required Profil profil,
+    AufrufKontext? kontext,
+  }) {
+    aufrufe++;
+    return abschluss.future;
+  }
 }
 
 PluginEintrag _eintrag({
@@ -254,6 +278,67 @@ void main() {
       final knopf = find.byKey(const Key('plugin-aktion-beispiel-fenster'));
       expect((tester.widget(knopf) as FilledButton).onPressed, isNull);
       expect(find.textContaining('Schule'), findsWidgets);
+    });
+
+    test('pluginBeenden verwirft die Aktionsmeldung (#506)', () async {
+      final eintrag = _eintrag(
+        aktionen: const [PluginAktion(kennung: 'einstellungen', text: 'Einstellungen …')],
+      );
+      final laufende = LaufendePlugins(Protokoll());
+      await laufende.aktionStarten(eintrag, 'einstellungen', profil: _profil('standard', 'Moodle'));
+      expect(laufende.aktionsMeldung(eintrag)?.ok, isFalse);
+
+      await laufende.pluginBeenden(eintrag);
+      expect(laufende.aktionsMeldung(eintrag), isNull);
+    });
+
+    testWidgets('laufende Aktion und Ergebnis überstehen den Wechsel der Kategorie (#506)', (tester) async {
+      final eintrag = _eintrag(
+        aktionen: const [PluginAktion(kennung: 'einstellungen', text: 'Einstellungen …')],
+      );
+      final plugins = (await tester.runAsync(() => _pluginsMit(tmp, eintrag)))!;
+      final profil = _profil('standard', 'Moodle');
+      final laufende = _AngehalteneAktionen();
+      final knopf = find.byKey(const Key('plugin-aktion-beispiel-einstellungen'));
+      final kategorie = ValueNotifier(true);
+      addTearDown(kategorie.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ValueListenableBuilder<bool>(
+              valueListenable: kategorie,
+              builder: (_, zeigen, _) => zeigen
+                  ? PluginsBereich(
+                      plugins: plugins,
+                      profile: [profil],
+                      aktuellesProfil: profil,
+                      laufende: laufende,
+                    )
+                  : const Text('Updates'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(knopf);
+      await tester.pump();
+      expect(laufende.aufrufe, 1);
+      expect((tester.widget(knopf) as OutlinedButton).onPressed, isNull);
+
+      // „Updates“ und zurück zu „Plugins“: neuer State.
+      kategorie.value = false;
+      await tester.pump();
+      kategorie.value = true;
+      await tester.pump();
+      expect((tester.widget(knopf) as OutlinedButton).onPressed, isNull, reason: 'Aktion läuft noch');
+      expect(laufende.aufrufe, 1);
+
+      laufende.abschluss.complete(const PluginAktionErgebnis(ok: true, text: 'Fertig gemeldet.'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Fertig gemeldet.'), findsOneWidget);
+      expect((tester.widget(knopf) as OutlinedButton).onPressed, isNotNull);
+      expect(laufende.aufrufe, 1);
     });
 
     testWidgets(

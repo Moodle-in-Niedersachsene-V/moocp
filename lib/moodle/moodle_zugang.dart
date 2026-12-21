@@ -3388,14 +3388,30 @@ class MoodleZugang {
       await _neuAnmelden();
       final neu = _sesskey;
       if (neu != null) return neu;
-      throw MoodleFehler('Der sesskey der Sitzung ist nicht zu ermitteln.');
+      _ssoAbgelaufenMelden(_ssoAblaufGrund);
+      throw MoodleFehler('Sitzung abgelaufen, in moocp neu anmelden');
     }
     for (var versuch = 0; versuch < 2; versuch++) {
       final r = await _roh('GET', _adresse('/login/index.php'));
-      if (r.text.contains('name="logintoken"')) {
-        // Nicht (mehr) angemeldet: Die Seite zeigt das Anmeldeformular.
-        await _neuAnmelden();
-        continue;
+      final ziel = _umleitung(r);
+      if (ziel != null && !_istAnmeldeseite(ziel)) {
+        throw MoodleFehler('Der sesskey der Sitzung ist nicht zu ermitteln (Weiterleitung auf ${Uri.parse(ziel).path}).');
+      }
+      if (ziel != null || r.text.contains('name="logintoken"')) {
+        if (versuch == 0) {
+          try {
+            await _neuAnmelden();
+            continue;
+          } on MoodleNichtErreichbar {
+            rethrow;
+          } on _InstanzadresseUnbestaetigt {
+            rethrow;
+          } on MoodleFehler {
+            throw MoodleFehler('Sitzung abgelaufen, in moocp neu anmelden');
+          }
+        }
+        abmelden(stillschweigend: true);
+        throw MoodleFehler('Sitzung abgelaufen, in moocp neu anmelden');
       }
       final s = _sesskey;
       if (s != null) return s;
@@ -3910,6 +3926,20 @@ class MoodleZugang {
     throw AnfrageGesperrt(aufrufer.ablehnmeldung(methode, uri));
   }
 
+  /// Ab dieser Größe von gesendeter oder empfangener Nutzlast nennt das
+  /// Protokoll Dauer und Größen (#89); kleine, schnelle Anfragen bleiben eine
+  /// kurze Zeile. Nur Zahlen, nie Inhalte (A4).
+  static const int nutzlastAb = 100 * 1024;
+
+  /// Der Zusatz zur Protokollzeile mit Dauer sowie gesendeten und empfangenen
+  /// Byte, wenn die Anfrage langsam war oder eine Nutzlast ab [nutzlastAb]
+  /// hatte; sonst leer.
+  String _nutzlastHinweis(Duration dauer, int gesendet, int empfangen) {
+    final langsam = dauer >= _langsamAb;
+    if (!langsam && gesendet < nutzlastAb && empfangen < nutzlastAb) return '';
+    return ' (${langsam ? 'langsam: ' : ''}${dauer.inMilliseconds} ms, gesendet $gesendet Byte, empfangen $empfangen Byte)';
+  }
+
   /// Trägt eine gestellte Anfrage ins Protokoll ein, für jede Anfrage
   /// dieselbe -- auch für den Download: die Zeile des [aufrufer], der Status
   /// und, was ein Schutzdienst dazu sagt ([hinweis]).
@@ -4002,6 +4032,7 @@ class MoodleZugang {
     final dauer = Stopwatch()..start();
     var phase = 'Verbindung';
     var empfangen = 0;
+    var gesendet = 0;
     final dienst = pfad.queryParameters['info'];
     final schreibt = rumpf != null
         ? schreibendeDienste.contains(dienst)
@@ -4021,8 +4052,15 @@ class MoodleZugang {
       protokoll.eintrag(Art.info, '$methode ${aufrufer!.pfadImProtokoll(pfad)}: abgebrochen, niemand wartet mehr auf die Antwort (Phase $phase, ${dauer.elapsedMilliseconds} ms)');
       return MoodleAbgebrochen();
     }
-    MoodleNichtErreichbar transportFehler(String grund) {
-      final diagnose = '$grund (Phase $phase, ${dauer.elapsedMilliseconds} ms, $empfangen Bytes)';
+    // [schicht] nennt, wer abgebrochen hat, soweit der Fehler es belegt. Drei
+    // Schichten können einen langen Vorgang beenden: die Zeitgrenze dieser App
+    // je Anfrage ([_antwortgrenze], 2 min), Moodle oder das Netz dazwischen
+    // und das Zeitlimit des KI-Werkzeugs für den ganzen Aufruf
+    // ([clientZeitlimit] in einrichtung.dart, 65 min). Das Letzte sieht die App
+    // nicht; kommt ein Fehler von hier, war es nicht dieses Limit. Ohne Beleg
+    // steht „Schicht nicht ermittelbar“ da (#89).
+    MoodleNichtErreichbar transportFehler(String grund, {String schicht = 'Schicht nicht ermittelbar'}) {
+      final diagnose = '$grund ($schicht; Phase $phase, ${dauer.elapsedMilliseconds} ms, gesendet $gesendet Byte, empfangen $empfangen Byte)';
       protokoll.eintrag(Art.fehler, '$methode ${aufrufer!.pfadImProtokoll(pfad)}: $diagnose');
       return MoodleNichtErreichbar('$diagnose. ${schreibt
           ? 'Ausgang unklar: Moodle kann bereits gespeichert haben. Nicht blind wiederholen; den Vorgang beziehungsweise Speicherstand lesend prüfen.'
@@ -4061,6 +4099,7 @@ class MoodleZugang {
         zeile('--$grenze--');
         final body = b.takeBytes();
         req.contentLength = body.length;
+        gesendet = body.length;
         req.add(body);
       } else if (rumpf != null) {
         final body = utf8.encode(rumpf);
@@ -4070,6 +4109,7 @@ class MoodleZugang {
           charset: 'utf-8',
         );
         req.contentLength = body.length;
+        gesendet = body.length;
         req.add(body);
       } else if (formular != null) {
         final body = utf8.encode(
@@ -4086,6 +4126,7 @@ class MoodleZugang {
           charset: 'utf-8',
         );
         req.contentLength = body.length;
+        gesendet = body.length;
         req.add(body);
       }
       phase = 'Senden/Antwortkopf';
@@ -4163,7 +4204,7 @@ class MoodleZugang {
         anhang: anhang,
         browser: browser,
         hinweis:
-            '${dauer.elapsed >= _langsamAb ? ' (langsam: ${dauer.elapsedMilliseconds} ms, $empfangen Byte)' : ''}${switch (schutz) {
+            '${_nutzlastHinweis(dauer.elapsed, gesendet, empfangen)}${switch (schutz) {
               Schutz.pruefung => ' (Schutzdienst: Prüfung verlangt',
               Schutz.sperre => ' (Schutzdienst: abgewiesen',
               null => '',
@@ -4180,14 +4221,29 @@ class MoodleZugang {
       rethrow;
     } on SocketException {
       if (abgebrochen) throw abbruchFehler();
-      throw transportFehler('Verbindung abgebrochen (SocketException)');
+      // In der Phase „Verbindung“ wurde nichts getrennt: Sie kam nie zustande
+      // (verweigert, Name nicht aufgelöst, Netz weg).
+      throw transportFehler(
+        'Verbindung abgebrochen (SocketException)',
+        schicht: phase == 'Verbindung'
+            ? 'Schicht: Verbindung nicht aufgebaut (Netz oder Moodle-Server)'
+            : 'Schicht: Netz oder Moodle-Server, die Verbindung wurde getrennt',
+      );
     } on TimeoutException {
       if (abgebrochen) throw abbruchFehler();
-      throw transportFehler('Keine Antwort innerhalb der Zeitgrenze (${_antwortgrenze.inSeconds} s)');
+      throw transportFehler(
+        'Keine Antwort innerhalb der Zeitgrenze (${_antwortgrenze.inSeconds} s)',
+        schicht: 'Schicht: Zeitgrenze der App je Anfrage, Moodle oder das Netz antwortete nicht rechtzeitig',
+      );
     } on IOException catch (e) {
       if (abgebrochen) throw abbruchFehler();
       // Nur der Typ: Betriebssystemmeldungen können Instanzadressen enthalten.
-      throw transportFehler('Verbindung abgebrochen (${e.runtimeType})');
+      // Eine Gegenseite, die mitten in der Antwort schließt (HttpException),
+      // ist Netz oder Moodle-Server; bei anderen Fehlern bleibt es offen.
+      throw transportFehler(
+        'Verbindung abgebrochen (${e.runtimeType})',
+        schicht: e is HttpException ? 'Schicht: Netz oder Moodle-Server, die Verbindung wurde getrennt' : 'Schicht nicht ermittelbar',
+      );
     } finally {
       client.close(force: true);
     }

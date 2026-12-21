@@ -47,6 +47,7 @@ import 'formeln.dart';
 import 'formular.dart';
 import 'formular_lesen.dart';
 import 'formular_schreiben.dart';
+import 'instanzadresse.dart';
 import 'kurs.dart';
 import 'lokale_datei.dart';
 import 'moodle_zugang.dart';
@@ -68,9 +69,6 @@ class WikiSeite {
 }
 
 final RegExp _ablagePfad = RegExp(r'^/pluginfile\.php/(\d+)/mod_wiki/attachments/(\d+)/[^?#]+');
-
-/// Wo in einer Adresse die Ablage eines Wikis steht: Kontext und swid.
-final RegExp _ablageStelle = RegExp(r'/pluginfile\.php/(\d+)/mod_wiki/attachments/(\d+)/');
 
 /// Die Dateien der Wiki-Ablage, die [box] (der Inhalt einer Ansicht) einbindet:
 /// Name -> Moodle-Pfad, aufgelöst gegen die Antwort [r] (E40). Adressen
@@ -371,7 +369,8 @@ String _formularziel(Antwort r, dom.Element form, String standard) {
 /// geprüfte Bytes); [ersetzen]: davon die, die es dort schon gibt; [bleiben]:
 /// Dateien, die der Text einbindet und die unverändert in der Ablage liegen.
 Future<Future<bool> Function()> _speichernVorbereiten(MoodleZugang moodle, int pageid, String html,
-    {Map<String, List<int>> hoch = const {}, Set<String> ersetzen = const {}, Set<String> bleiben = const {}}) async {
+    {Map<String, List<int>> hoch = const {}, Set<String> ersetzen = const {}, Set<String> bleiben = const {},
+    Set<String> fremde = const {}}) async {
   final r = await moodle.lesen('/mod/wiki/edit.php?pageid=$pageid');
   final d = html_parser.parse(r.text);
   final form = d.querySelectorAll('form').where((f) => f.querySelector('[name="version"]') != null).firstOrNull;
@@ -384,7 +383,7 @@ Future<Future<bool> Function()> _speichernVorbereiten(MoodleZugang moodle, int p
     // Der Entwurfsbereich des Editors führt alle Dateien der Ablage; was
     // hochgeladen wird, kommt dazu, und beim Speichern wird er die Ablage.
     await feldSetzen(moodle, Formular(form, f, ziel, Seitenangaben.aus(r.text), const {}, r), 'newcontent_editor', html,
-        ersetzen, dateien: hoch, bleiben: bleiben);
+        ersetzen, dateien: hoch, bleiben: bleiben, unveraenderteNamen: fremde);
   }
   setze(f, 'newcontent_editor[format]', '1');
   final knopf = form.querySelector('#save') ??
@@ -429,16 +428,17 @@ Set<String> _ablageKontexte(Wiki w) => {
 /// einem der [kontexte]),
 /// [fremde] sind Namen -> Adresse von Dateien anderswo. Fremde bleiben, wie sie
 /// sind: kein Hochladen, kein Vergleich.
-_Dateibezuege _dateiBezuege(String html, {int? swid, Set<String> kontexte = const {}}) {
+_Dateibezuege _dateiBezuege(String html, Instanzadresse? instanz, {int? swid, Set<String> kontexte = const {}}) {
   final eigene = <String>{};
   final fremde = <String, String>{};
   for (final m in attrMuster.allMatches(html)) {
     final namen = eingebunden(m.group(0)!);
     if (namen.isEmpty) continue;
     final wert = m.group(3)!.replaceAll('&amp;', '&');
-    final stelle = _ablageStelle.firstMatch(wert);
+    final pfad = instanz?.relativImInhalt(wert);
+    final stelle = pfad == null ? null : _ablagePfad.firstMatch(pfad);
     final eigen = wert.startsWith('@@PLUGINFILE@@/') ||
-        wert.contains('/draftfile.php/') ||
+        (pfad != null && pfad.contains('/draftfile.php/')) ||
         (stelle != null &&
             swid != null && stelle.group(2) == '$swid' &&
             (kontexte.isEmpty || kontexte.contains(stelle.group(1))));
@@ -519,7 +519,7 @@ Future<String> wikiseiteSchreiben(MoodleZugang moodle, Freigaben freigaben,
       inhalt = html;
     }
     final html = inhalt!;
-    final bezuege = _dateiBezuege(html, swid: w.swid, kontexte: _ablageKontexte(w));
+    final bezuege = _dateiBezuege(html, moodle.instanz, swid: w.swid, kontexte: _ablageKontexte(w));
     final doppelt = [for (final n in bezuege.fremde.keys) if (bezuege.eigene.contains(n)) n];
     if (doppelt.isNotEmpty) {
       throw MoodleFehler('Abgebrochen, nichts geschrieben: ${doppelt.map((n) => '„$n“').join(', ')} ist zugleich eine eigene '
@@ -665,7 +665,8 @@ Future<String> wikiseiteSchreiben(MoodleZugang moodle, Freigaben freigaben,
         final senden = await _speichernVorbereiten(moodle, id, inhalt!,
             hoch: {for (final d in s.dateien) if (d.hochladen) d.name: d.lokal!},
             ersetzen: {for (final d in s.dateien) if (d.art == _DateiArt.ersetzt) d.name},
-            bleiben: {for (final d in s.dateien) if (!d.hochladen) d.name, ...s.fremde.keys});
+            bleiben: {for (final d in s.dateien) if (!d.hochladen) d.name, ...s.fremde.keys},
+            fremde: s.fremde.keys.toSet());
         return () async {
           final angenommen = await senden();
           // Nach dem Anlegen gilt dieser Schritt ohne Umleitung als gescheitert;
@@ -703,9 +704,15 @@ Future<String> wikiseiteSchreiben(MoodleZugang moodle, Freigaben freigaben,
       pruefen: (s) async {
         Future<Rueckprobe> inhaltPruefen(int id) async {
           final ansicht = await _ansichtsInhalt(moodle, id, swid: s.wiki.swid);
+          final fremdeSoll = [for (final m in attrMuster.allMatches(inhalt!))
+            if (eingebunden(m.group(0)!).any(s.fremde.containsKey)) m.group(3)!.replaceAll('&amp;', '&')];
+          final attributeIst = [for (final m in attrMuster.allMatches(ansicht.html)) m.group(3)!.replaceAll('&amp;', '&')];
           final abweichungen = [
             if (_norm(ansicht.html) != _norm(inhalt!)) 'Der Inhalt der Seite $id ist nicht der geschriebene',
             ..._medienAbweichungen(inhalt!, ansicht.html),
+            for (final wert in fremdeSoll.toSet())
+              if (fremdeSoll.where((x) => x == wert).length > attributeIst.where((x) => x == wert).length)
+                'Der fremde Dateiverweis $wert ist in der Ansicht verändert oder fehlt',
           ];
           // Jede eingebundene Datei muss die Ansicht auch zeigen, und jede
           // hochgeladene dieselben Bytes liefern: Moodle meldet Erfolge, die

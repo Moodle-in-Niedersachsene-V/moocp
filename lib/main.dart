@@ -178,6 +178,15 @@ Future<void> main(List<String> argumente) async {
   // Die Brücke erreicht die App über den Kanal des Kontos und liest die
   // Werkzeugliste aus einer Datei darin, solange die App nicht läuft
   // (mcp/kanal.dart); unter Windows fragt sie die exe.
+  // Zeigt der Brücke, dass die App läuft, auch wenn kein Profil angemeldet ist:
+  // Dann antwortet sie sofort „nicht angemeldet“, statt fünf Minuten zu warten
+  // (#526). Ein Fehler hier ändert nichts am Start.
+  unawaited(
+    appPraesenzAnbieten(standardKanalOrt).then<void>(
+      (_) {},
+      onError: (Object e) => protokoll.eintrag(Art.fehler, 'Anwesenheit der App nicht angezeigt (${e.runtimeType})'),
+    ),
+  );
   unawaited(werkzeuglisteAblegen(protokoll, einstellungen.profile.isEmpty ? [Profil.migriert('')] : einstellungen.profile));
   // Je Instanzprofil ein Zugang, eine Freigabe und ein MCP-Server mit eigenem
   // Endpunkt und Servernamen (E31). Das erste Profil ist das Hauptprofil, dessen
@@ -1574,7 +1583,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
       );
     }
     if (!mounted) return false;
-    // Wer Claude Code benutzt, dessen claude.exe aber nicht gefunden wird:
+    // Wer Claude Code benutzt, dessen Programmdatei aber nicht gefunden wird:
     // Wo gesucht und was verworfen wurde, zeigt eine geänderte Ablage von
     // Claude Desktop ohne Diagnoseskript.
     for (final w in stand?.werkzeuge ?? const <Werkzeugstand>[]) {
@@ -1582,7 +1591,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
       if (k is ClaudeCode && !k.bedienbar && k.suchbericht.isNotEmpty) {
         widget.protokoll.eintrag(
           Art.info,
-          'Claude Code: claude.exe nicht gefunden; ${k.suchbericht.join('; ')}',
+          'Claude Code: ${Platform.isWindows ? 'claude.exe' : 'claude'} nicht gefunden; ${k.suchbericht.join('; ')}',
         );
       }
     }

@@ -851,8 +851,6 @@ class PluginsBereich extends StatefulWidget {
 
 class _PluginsBereichState extends State<PluginsBereich> {
   Timer? _ablaufTimer;
-  final _laufendeAktionen = <String>{};
-  final _aktionsMeldungen = <String, PluginAktionErgebnis>{};
 
   Profil? get _gewaehltesProfil =>
       widget.aktuellesProfil ?? (widget.profile.isNotEmpty ? widget.profile.first : null);
@@ -1134,25 +1132,8 @@ class _PluginsBereichState extends State<PluginsBereich> {
     return null;
   }
 
-  Future<void> _aktionKlicken(PluginEintrag e, PluginAktion aktion, Profil profil) async {
-    final laufende = widget.laufende;
-    if (laufende == null) return;
-    final schluessel = '${e.ordner}:${aktion.kennung}';
-    if (!_laufendeAktionen.add(schluessel)) return;
-    setState(() => _aktionsMeldungen.remove(e.ordner));
-    try {
-      final ergebnis = await laufende.aktionAusfuehren(e, aktion.kennung, profil: profil);
-      if (!mounted) return;
-      setState(() {
-        if (!ergebnis.ok || ergebnis.text.isNotEmpty) {
-          _aktionsMeldungen[e.ordner] = ergebnis;
-        }
-      });
-    } finally {
-      _laufendeAktionen.remove(schluessel);
-      if (mounted) setState(() {});
-    }
-  }
+  Future<void> _aktionKlicken(PluginEintrag e, PluginAktion aktion, Profil profil) async =>
+      widget.laufende?.aktionStarten(e, aktion.kennung, profil: profil);
 
   Widget _aktionenLeiste(PluginStand s, ThemeData theme) {
     final e = s.eintrag;
@@ -1162,12 +1143,11 @@ class _PluginsBereichState extends State<PluginsBereich> {
     final sperrgrund = _aktionsSperrgrund(s, widget.laufende, profil);
     final fenster = aktionen.where((a) => a.istFenster).firstOrNull;
     final weitere = [for (final a in aktionen) if (!a.istFenster) a];
-    final meldung = _aktionsMeldungen[e.ordner];
+    final meldung = widget.laufende?.aktionsMeldung(e);
     final klein = theme.textTheme.bodySmall;
 
     Widget knopf(PluginAktion a, {required bool haupt}) {
-      final schluessel = '${e.ordner}:${a.kennung}';
-      final laeuftGerade = _laufendeAktionen.contains(schluessel);
+      final laeuftGerade = widget.laufende?.aktionLaeuft(e, a.kennung) ?? false;
       final k = Key('plugin-aktion-${e.ordner}-${a.kennung}');
       final klick = sperrgrund != null || laeuftGerade || profil == null
           ? null

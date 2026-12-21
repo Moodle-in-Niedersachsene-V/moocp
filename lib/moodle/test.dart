@@ -430,11 +430,13 @@ Future<(TestAufbau, KursAktivitaet)> testMitNamen(MoodleZugang moodle, int cmid,
 /// den alten entfernen. Die Punkte kommen vom alten Platz, nicht von der
 /// neuen Frage -- sie sind das, was der Test bisher gezählt hat.
 /// Gibt den neuen Stand, eine Zeile Bericht und ob alles stimmt.
-Future<(TestAufbau, String, bool)> platzErsetzen(MoodleZugang moodle, TestAufbau t, Platz alt, int neu) async {
+Future<(TestAufbau, String, bool)> platzErsetzen(MoodleZugang moodle, TestAufbau t, Platz alt, int neu,
+    {String? sesskey, void Function()? teilweise}) async {
   final cmid = t.cmid;
   final stelle = t.plaetze.indexWhere((x) => x.slotid == alt.slotid);
-  final s = await moodle.sesskey();
-  await moodle.aufrufen('/mod/quiz/edit.php?cmid=$cmid&addquestion=$neu&addonpage=${alt.seite ?? 0}&sesskey=$s');
+  final s = sesskey ?? await moodle.sesskey();
+  _antwortPruefen(await moodle.aufrufen('/mod/quiz/edit.php?cmid=$cmid&addquestion=$neu&addonpage=${alt.seite ?? 0}&sesskey=$s'));
+  teilweise?.call();
   var n = await testLesen(moodle, cmid);
   final vorher = {for (final x in t.plaetze) x.slotid};
   final dazu = n.plaetze.where((x) => !vorher.contains(x.slotid)).toList();
@@ -752,6 +754,9 @@ Map<String, String> _freigabeStand(_Teststand s) {
     ]),
   };
 }
+
+Map<String, String> testFreigabeStand(TestAufbau test, KursAktivitaet aktivitaet) =>
+    _freigabeStand((test: test, aktivitaet: aktivitaet));
 
 Future<String> testAendern(MoodleZugang moodle, Freigaben freigaben,
     {required int cmid, required String name, required List<Map<String, Object?>> aktionen}) async {

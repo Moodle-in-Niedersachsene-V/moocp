@@ -268,6 +268,18 @@ void _tests(String basispfad) {
       expect(zeilen(), ['schreiben: POST /repository/repository_ajax.php?action=upload (bild.png) → 200']);
     });
 
+    test('große Nutzlast: die Zeile nennt Dauer sowie gesendete und empfangene Byte, nur als Zahlen (#89)', () async {
+      await zugang.hochladen(
+        '/repository/repository_ajax.php?action=upload',
+        [const MapEntry('itemid', '1')],
+        Anhang('repo_upload_file', 'gross.png', List<int>.filled(150 * 1024, 9), 'image/png'),
+      );
+      expect(
+        zeilen().single,
+        matches(r'^schreiben: POST /repository/repository_ajax\.php\?action=upload \(gross\.png\) → 200 \(\d+ ms, gesendet 15\d{4} Byte, empfangen \d+ Byte\)$'),
+      );
+    });
+
     test('ein Schutzdienst: die Zeile nennt Prüfung oder Abweisung und, wenn da, die Ray-ID', () async {
       await expectLater(zugang.lesen('/course/modedit.php?update=35'), throwsA(isA<SchutzPruefung>()));
       await expectLater(zugang.lesen('/course/modedit.php?update=36'), throwsA(isA<SchutzPruefung>()));
@@ -281,7 +293,7 @@ void _tests(String basispfad) {
       await moodle.server.close(force: true);
       await expectLater(zugang.lesen('/course/modedit.php?update=34'), throwsA(isA<MoodleNichtErreichbar>()));
       expect(zeilen(), hasLength(1));
-      expect(zeilen().single, matches(r'^fehler: GET /course/modedit\.php: Verbindung abgebrochen \(SocketException\) \(Phase Verbindung, \d+ ms, 0 Bytes\)$'));
+      expect(zeilen().single, matches(r'^fehler: GET /course/modedit\.php: Verbindung abgebrochen \(SocketException\) \(Schicht: Verbindung nicht aufgebaut \(Netz oder Moodle-Server\); Phase Verbindung, \d+ ms, gesendet 0 Byte, empfangen 0 Byte\)$'));
     });
   });
 

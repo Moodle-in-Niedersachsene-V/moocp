@@ -107,14 +107,12 @@ class WindowPlacementKeeper {
     }
   }
 
-  /// Saves a change that is still waiting for [saveDelay], and waits for a
-  /// running save. Called before the window closes.
+  /// Waits for a running save and saves any remaining change before closing.
   Future<void> flush() async {
     final timer = _timer;
-    if (timer != null && timer.isActive) {
-      timer.cancel();
-      _record();
-    }
+    timer?.cancel();
+    await _saving;
+    if (timer != null) _record();
     await _saving;
   }
 
@@ -149,6 +147,7 @@ class WindowPlacementKeeper {
 
   void dispose() {
     _timer?.cancel();
+    _timer = null;
     final listener = _listener;
     _listener = null;
     if (listener == null) return;

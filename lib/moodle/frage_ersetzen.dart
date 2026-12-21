@@ -35,6 +35,9 @@ import 'kurs.dart';
 import 'moodle_zugang.dart';
 import 'rundlaufprobe.dart';
 import 'test.dart';
+import 'formular_lesen.dart' show Formularziel;
+import 'schreibdatensatz.dart';
+import 'schreiben.dart';
 
 /// Leert die Sachnummer [idnummer] in den Fragen des XML (nicht in
 /// Kategorien, die eine eigene tragen können).
@@ -68,6 +71,10 @@ Future<String> frageErsetzen(
         'geht mit fragen_importieren und fragen_loeschen.');
   }
   if ({for (final (c, _) in tests) c}.length != tests.length) throw MoodleFehler('Ein Test ist doppelt genannt.');
+  for (final (cmid, _) in tests) {
+    final record = Schreibdatensatz(moodle, Formularziel.inhalt(cmid));
+    if (record.offen) return record.hinweis;
+  }
   final altGeprueft = (await loeschenPruefen(moodle, sammlung, [(frage, name)])).single;
   final alt = altGeprueft.frage;
 
@@ -169,6 +176,15 @@ Future<String> frageErsetzen(
   var loeschenVersucht = false;
   try {
 
+    for (final (t, c, _) in plaene) {
+      final (fresh, activity) = await testMitNamen(moodle, t.cmid, c.name);
+      if (!schreibStandGleich(testFreigabeStand(t, c), testFreigabeStand(fresh, activity))) {
+        throw MoodleFehler('Seit der Freigabe hat sich Test „${c.name}“ geändert. Nichts geändert.');
+      }
+      final record = Schreibdatensatz(moodle, Formularziel.inhalt(t.cmid));
+      if (record.offen) return record.hinweis;
+    }
+
     // --- Ausführen ---------------------------------------------------------
     final b = StringBuffer();
     final i = await importAusfuehren(moodle, sammlung, k, p.basename(pfad), xml, 1);
@@ -199,14 +215,51 @@ Future<String> frageErsetzen(
     b.writeln('\nPlätze:');
     for (final (t0, c, plaetze) in plaene) {
       var t = t0;
-      for (final x in plaetze) {
-        final (t1, zeile, gut) = await platzErsetzen(moodle, t, x, neueId);
-        t = t1;
-        b.writeln('  Test „${c.name}": $zeile');
-        if (!gut) {
-          return '$b\nAbgebrochen nach diesem Platz: Die übrigen Tests sind unverändert, die alte Frage ist nicht '
-              'gelöscht. verified: false\n\n${t.text()}';
-        }
+      final deviations = <String>[];
+      final Schreibergebnis result;
+      try {
+        result = await schreibvorgangNachFreigabe(
+          moodle,
+          Schreibauftrag<(TestAufbau, KursAktivitaet)>(
+            ziel: Formularziel.inhalt(t0.cmid),
+            name: NameGeprueft(genannt: c.name, inMoodle: (s) => s.$2.name, was: 'cmid ${t0.cmid}'),
+            lesen: () => testMitNamen(moodle, t0.cmid, c.name),
+            stand: (s) => testFreigabeStand(s.$1, s.$2),
+            zielstand: (_) => {'frage': '$neueId'},
+            anfrage: (_) async => throw StateError('Already approved'),
+            aktionen: (s) {
+              t = s.$1;
+              return [for (final x in plaetze) (() {
+                late Schreibaktion action;
+                action = Schreibaktion('Platz ${x.slotid} ersetzen', () async {
+                  if (deviations.isNotEmpty) throw MoodleFehler('Der vorherige Platz wurde nicht wie geplant ersetzt.');
+                  final key = await moodle.sesskey();
+                  return () async {
+                    final (next, line, ok) = await platzErsetzen(moodle, t, x, neueId,
+                        sesskey: key, teilweise: () => action.teilweise = true);
+                    t = next;
+                    b.writeln('  Test „${c.name}": $line');
+                    if (!ok) deviations.add(line);
+                  };
+                });
+                return action;
+              })()];
+            },
+            pruefen: (_) async {
+              t = await testLesen(moodle, t0.cmid);
+              return Rueckprobe(abweichungen: deviations);
+            },
+            meldung: (_, _) => 'Test „${c.name}“ zurückgelesen.',
+          ),
+          freigegeben: testFreigabeStand(t0, c),
+        );
+      } on MoodleFehler catch (error) {
+        final detail = error is SchreibfehlerMitBericht ? (error as SchreibfehlerMitBericht).bericht.text : error.meldung;
+        return '$b\nTest „${c.name}“: $detail '
+            'Weitere Plätze und die alte Frage bleiben unverändert. verified: false';
+      }
+      if (!result.verified) {
+        return '$b\n${result.text}\nAbgebrochen: Weitere Plätze und die alte Frage bleiben unverändert. verified: false';
       }
       final f = t.befunde();
       if (f.isNotEmpty) b.writeln('  Befunde zu „${c.name}": ${f.join(' ')}');

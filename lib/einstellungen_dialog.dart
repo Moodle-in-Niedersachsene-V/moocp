@@ -536,7 +536,10 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
         protokoll: widget.protokoll,
         servername: widget.servername,
         embedded: true,
-        onBusy: (an) => setState(() => _richtetEin = an),
+        onBusy: (an) => setState(() {
+          _richtetEin = an;
+          if (an) _detailOffen = true;
+        }),
         onChecking: (pruefung) => _pruefung = pruefung,
         onChecked: (stand) {
           _einrichtung = stand;

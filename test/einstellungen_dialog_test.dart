@@ -276,14 +276,13 @@ void main() {
             skills: const [], stand: const {}, entfernen: const {}),
         ]);
       }
-      await oeffnen(tester, pruefen: pruefen, anfang: SettingsCategory.aiTools);
+      await oeffnen(tester, pruefen: pruefen);
       await tester.tap(find.byKey(const Key('einrichtung-installieren')));
       await tester.pump();
       expect(werkzeug.aufrufe, 1);
       await groesse(tester, 600);
       await tester.pump();
-      await groesse(tester, 1200);
-      await tester.pump();
+      expect(find.byKey(const Key('einrichtung-installieren')), findsOneWidget);
       expect(pruefungen, 1);
       expect(tester.widget<FilledButton>(find.byKey(const Key('einrichtung-installieren'))).onPressed, isNull);
       werkzeug.eingerichtet = true;
@@ -291,6 +290,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(werkzeug.aufrufe, 1);
       expect(pruefungen, 2);
+      expect(find.textContaining('eingetragen'), findsWidgets);
+      await groesse(tester, 1200);
+      await tester.pumpAndSettle();
       expect(find.textContaining('eingetragen'), findsWidgets);
     });
 

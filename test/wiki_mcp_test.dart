@@ -538,6 +538,42 @@ void _dateien() {
   group('Dateien anderer Aktivitäten', () {
     String fremd() => '${_doppel.basis}/pluginfile.php/66/mod_folder/content/0/x.pdf';
 
+    test('Fremdlink mit altem Dateinamen bleibt beim Bild-Upload erhalten', () async {
+      _doppel.dateien['x.pdf'] = [1];
+      _doppel.aendern(zweiteSeite, html: '<a href="@@PLUGINFILE@@/x.pdf">alt</a>');
+      final html = '<a href="${fremd()}">neu</a><img src="@@PLUGINFILE@@/bild.png" alt="Bild">';
+      final args = await _mitDateien('ZZ Zwei', html, {'bild.png': [1, 2, 3]});
+      final a = await _stand.mitFreigabe('wikiseite_schreiben', args, ja: true);
+      expect(a.antwort, contains('verified: true'));
+      expect(_doppel.wikiseiten[zweiteSeite]!.html, contains(fremd()));
+    });
+
+    test('Veränderter Fremdlink wird bei der Rückleseprobe erkannt', () async {
+      _doppel.fremdlinkUmbiegen = true;
+      final html = '<a href="${fremd()}">neu</a><img src="@@PLUGINFILE@@/bild.png" alt="Bild">';
+      final args = await _mitDateien('ZZ Zwei', html, {'bild.png': [1, 2, 3]});
+      final a = await _stand.mitFreigabe('wikiseite_schreiben', args, ja: true);
+      expect(a.antwort, contains('verified: false'));
+      expect(a.antwort, contains('fremde Dateiverweis'));
+    });
+
+    test('Gleiche Ablagenummern auf fremder Instanz bleiben unverändert', () async {
+      final basis = _doppel.basis;
+      for (final ursprung in [
+        basis.replace(host: 'andere.example').toString(),
+        basis.replace(port: basis.port + 1).toString(),
+        '${basis.origin}/andere',
+      ]) {
+        final link = '$ursprung/pluginfile.php/55/mod_wiki/attachments/5/fremd.pdf';
+        final html = '<p><a href="$link">Datei</a></p>';
+        final args = await _mitDateien('ZZ Zwei', html, {});
+        final a = await _stand.mitFreigabe('wikiseite_schreiben', args, ja: true);
+        expect(a.antwort, contains('verified: true'));
+        expect(_doppel.wikiseiten[zweiteSeite]!.html, html);
+        expect(_doppel.hochgeladen, isEmpty);
+      }
+    });
+
     test('Ein Link auf eine fremde Datei: nicht eingeordnet, nicht hochgeladen, bleibt unverändert, verified', () async {
       final html = '<p>ZZ <a href="${fremd()}">x.pdf</a></p>';
       final args = await _mitDateien('ZZ Zwei', html, {});

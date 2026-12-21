@@ -33,6 +33,9 @@ class WikiDoppel extends MoodleDoppel {
   /// Tags, die die Ansicht wegläßt (Moodle entfernt, was der Filter nicht kennt).
   final ansichtOhne = <String>{};
 
+  /// Simuliert eine von Moodle veränderte Zieladresse.
+  bool fremdlinkUmbiegen = false;
+
   /// Ob Lernende das Wiki sehen.
   bool sichtbar;
 
@@ -67,6 +70,9 @@ class WikiDoppel extends MoodleDoppel {
     dateien
       ..clear()
       ..addAll(_entwurf);
+    if (fremdlinkUmbiegen) {
+      text = text.replaceAll('$basis/pluginfile.php/66/mod_folder/content/0/x.pdf', '@@PLUGINFILE@@/x.pdf');
+    }
     return text.replaceAllMapped(RegExp(r'''(?:https?://[^/"']+)?[^"'\s]*?/draftfile\.php/\d+/user/draft/\d+/([^"'\s]+)'''),
         (m) => '@@PLUGINFILE@@/${m[1]}');
   }
@@ -186,7 +192,7 @@ class WikiDoppel extends MoodleDoppel {
       '<input type="hidden" name="sesskey" value="${MoodleDoppel.sesskey}">'
       '<input type="hidden" name="version" value="1">'
       '<input type="hidden" name="newcontent_editor[itemid]" value="77">'
-      '<textarea name="newcontent_editor[text]">${const HtmlEscape().convert(wikiseiten[id]?.html ?? '')}</textarea>'
+      '<textarea name="newcontent_editor[text]">${const HtmlEscape().convert((wikiseiten[id]?.html ?? '').replaceAll('@@PLUGINFILE@@/', '$basis/draftfile.php/55/user/draft/77/'))}</textarea>'
       '<input type="hidden" name="newcontent_editor[format]" value="1">'
       '<input type="submit" id="save" name="editoption" value="Speichern"></form>';
 }

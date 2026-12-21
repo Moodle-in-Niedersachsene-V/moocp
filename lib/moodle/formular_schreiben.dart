@@ -483,6 +483,7 @@ Future<String> feldSetzen(
   required Map<String, List<int>> dateien,
   bool leer = false,
   Set<String> bleiben = const {},
+  Set<String> unveraenderteNamen = const {},
 }) async {
   final itemid = wertIn(f.felder, '$feld[itemid]');
   if (itemid == null) {
@@ -517,6 +518,7 @@ Future<String> feldSetzen(
   final neu = html.replaceAllMapped(attrMuster, (m) {
     final wert = m.group(3)!.replaceAll('&amp;', '&');
     if (!_istDatei(wert)) return m.group(0)!;
+    if (unveraenderteNamen.contains(dateiname(wert))) return m.group(0)!;
     final ziel = adresse[dateiname(wert)];
     return ziel == null
         ? m.group(0)!

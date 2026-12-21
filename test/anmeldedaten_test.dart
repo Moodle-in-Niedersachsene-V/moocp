@@ -92,6 +92,9 @@ void main() {
     for (final a in [
       'https://moodle.schule.example/schule',
       'https://moodle.schule.example/schule/',
+      'https://moodle.schule.example/schule/login',
+      'https://moodle.schule.example/schule/login/',
+      'https://moodle.schule.example/schule/login/index.php',
       'HTTPS://MOODLE.SCHULE.EXAMPLE:443/schule',
     ]) {
       expect(Anmeldedaten.testzugangZuordnungPasst(mit(a), zuordnung), isTrue, reason: a);
@@ -101,7 +104,7 @@ void main() {
       'https://moodle.schule.example/',
       'https://moodle.schule.example/schule2',
       'https://moodle.schule.example/schul',
-      'https://moodle.schule.example/schule/login',
+      'https://moodle.schule.example/schule/my',
       'https://moodle.schule.example/Schule',
       'https://moodle.schule.example:8443/schule',
       'http://moodle.schule.example/schule',
@@ -113,13 +116,25 @@ void main() {
     ]) {
       expect(Anmeldedaten.testzugangZuordnungPasst(mit(a), zuordnung), isFalse, reason: a);
     }
-    // Umgekehrt: ein Testprofil an der Wurzel passt nicht zu /schule.
+    // Umgekehrt: ein Testprofil an der Wurzel passt nicht zu /schule, wohl aber zu /login.
     const wurzel = <String, ({String datei, String adresse})>{
       'testprofil': (datei: 'testzugang.env', adresse: 'https://moodle.schule.example'),
     };
     expect(Anmeldedaten.testzugangZuordnungPasst(mit('https://moodle.schule.example/schule'), wurzel), isFalse);
-    // Der Schlüssel selbst: die Instanzadresse samt Basispfad.
+    expect(Anmeldedaten.testzugangZuordnungPasst(mit('https://moodle.schule.example/login'), wurzel), isTrue);
+    // Auch Testzugang.passt gleicht /login und /login/index.php wie die Anmeldung ab.
+    const testzugang = Testzugang(
+      kennung: 'testprofil',
+      datei: 'testzugang.env',
+      adresse: 'https://moodle.schule.example/schule/login',
+    );
+    expect(testzugang.passt(mit('https://moodle.schule.example/schule')), isTrue);
+    expect(testzugang.passt(mit('https://moodle.schule.example/schule/login/index.php')), isTrue);
+    expect(testzugang.passt(mit('https://moodle.schule.example/schule/my')), isFalse);
+    // Der Schlüssel selbst: die Instanzadresse samt Basispfad, ohne /login am Ende.
     expect(Testzugang.adresseSchluessel('https://Moodle.Schule.Example:443/schule/'), 'https://moodle.schule.example/schule');
+    expect(Testzugang.adresseSchluessel('https://moodle.schule.example/schule/login'), 'https://moodle.schule.example/schule');
+    expect(Testzugang.adresseSchluessel('https://moodle.schule.example/schule/login/index.php'), 'https://moodle.schule.example/schule');
     expect(Testzugang.adresseSchluessel('http://127.0.0.1:8080/schule'), 'http://127.0.0.1:8080/schule');
     expect(Testzugang.adresseSchluessel('https://moodle.schule.example/schule?x'), isNull);
   });

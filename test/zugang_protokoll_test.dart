@@ -530,7 +530,7 @@ void _tests(String basispfad) {
   });
 
   group('absolute Adressen durch den Zugang (E40)', () {
-    /// Die wwwroot des Doppels als Text, mit Basispfad.
+    /// Die Instanzadresse des Doppels als Text, mit Basispfad.
     String w() => '${moodle.basis}';
 
     Future<String> gesperrt(Future<Object?> anfrage) async {
@@ -573,7 +573,7 @@ void _tests(String basispfad) {
       expect(moodle.angefragt, isEmpty);
     });
 
-    test('außerhalb der wwwroot: anderer Ordner, Port, Schema, Benutzerkennung, Pfad nicht in Normalform', () async {
+    test('außerhalb der Instanzadresse: anderer Ordner, Port, Schema, Benutzerkennung, Pfad nicht in Normalform', () async {
       final h = moodle.herkunft;
       final port = moodle.server.port;
       for (final a in [

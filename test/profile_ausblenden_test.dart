@@ -3146,5 +3146,16 @@ void _adresseHinweisTests(
       await tester.pumpAndSettle();
       expect(hinweis, findsNothing);
     });
+
+    testWidgets('Schließen während Fokus im Adressfeld wirft keinen Fehler nach dispose', (
+      tester,
+    ) async {
+      final z = await start(tester, (_) async => seite());
+      await tester.tap(adresse);
+      await tester.pump();
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      expect(z.gefragt, isEmpty);
+    });
   });
 }

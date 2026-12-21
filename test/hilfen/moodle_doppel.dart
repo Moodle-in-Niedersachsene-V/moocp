@@ -128,7 +128,7 @@ class MoodleFehlerAntwort implements Exception {
 class MoodleDoppel {
   MoodleDoppel({this.basispfad = ''});
 
-  /// Der Basispfad der wwwroot, leer für ein Moodle auf der Wurzel.
+  /// Der Basispfad der Instanzadresse, leer für ein Moodle auf der Wurzel.
   final String basispfad;
 
   static const benutzer = 'e.mustermann';
@@ -205,7 +205,7 @@ class MoodleDoppel {
   /// Moodle meldet Erfolg, ändert aber nichts.
   bool schreibenOhneWirkung = false;
 
-  /// Die wwwroot des Doppels.
+  /// Die Instanzadresse des Doppels.
   Uri get basis => Uri.parse('http://127.0.0.1:${_server.port}$basispfad');
 
   Future<void> starten() async {

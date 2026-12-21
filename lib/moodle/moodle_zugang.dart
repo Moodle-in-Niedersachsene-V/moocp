@@ -2251,7 +2251,7 @@ class MoodleZugang {
   /// einzige Weg, http zu erlauben; die Prüfung vor dem Senden lässt http nur
   /// für genau diese Adresse und diesen Port zu ([Instanzadresse.relativ]).
   /// [basis] darf einen Basispfad tragen und wird wie bei [anmelden] bereinigt.
-  /// Mit [anmeldeseitePruefen] prüft die Anmeldung die Anmeldeseite wie
+  /// Mit [anmeldeseiteVorPruefen] prüft die Anmeldung die Anmeldeseite wie
   /// [anmelden] ([_anmeldeseiteFuerPasswort]); ohne gilt sie als geprüft.
   /// [erwarteteInstanzadresse] wie bei [anmelden], hier auch mit http.
   ///
@@ -2268,7 +2268,7 @@ class MoodleZugang {
     Duration? antwortfrist,
     Duration? langsamAb,
     Timer Function(Duration dauer, void Function() ausloesen)? antwortTimer,
-    bool anmeldeseitePruefen = false,
+    bool anmeldeseiteVorPruefen = false,
     String? erwarteteInstanzadresse,
   }) async {
     if (!testbetriebAktiv) throw StateError('Testzugang nur im Testbau verfügbar.');
@@ -2283,7 +2283,7 @@ class MoodleZugang {
     if (langsamAb != null) z._langsamAb = langsamAb;
     if (antwortTimer != null) z._antwortTimer = antwortTimer;
     z._instanz = instanz;
-    z._anmeldeseiteGeprueft = !anmeldeseitePruefen;
+    z._anmeldeseiteGeprueft = !anmeldeseiteVorPruefen;
     z._erwarteteInstanzadresse = erwarteteInstanzadresse == null
         ? null
         : Instanzadresse.ausEingabe(erwarteteInstanzadresse, http: true) ??
@@ -3065,8 +3065,15 @@ class MoodleZugang {
       protokoll.eintrag(Art.anmeldung, 'Anmeldung mit Passwort nicht möglich: die Anmeldeseite leitet auf eine andere Adresse um');
       throw MoodleFehler(_anmeldeseiteLeitetUm);
     }
-    if (seite.status != 200 || seite.inhaltstyp != 'text/html') {
+    if (seite.status == 429 || (seite.status >= 500 && seite.status < 600)) {
+      protokoll.eintrag(Art.anmeldung, 'Anmeldung mit Passwort nicht möglich: Anmeldeseite antwortet mit Status ${seite.status}');
+      throw MoodleFehler(_moodleAntwortetNichtRichtig(seite.status));
+    }
+    if (seite.status != 200) {
       _keineAnmeldeseiteMelden('Status ${seite.status}');
+    }
+    if (seite.inhaltstyp != 'text/html') {
+      _keineAnmeldeseiteMelden('kein HTML');
     }
     return seite;
   }
@@ -3075,6 +3082,9 @@ class MoodleZugang {
     protokoll.eintrag(Art.anmeldung, 'Anmeldung mit Passwort nicht möglich: keine Anmeldeseite unter der Instanzadresse ($grund)');
     throw MoodleFehler(_keineAnmeldeseite);
   }
+
+  static String _moodleAntwortetNichtRichtig(int status) =>
+      'Moodle antwortet gerade nicht richtig (Status $status). Später noch einmal versuchen; die Adresse ist vermutlich in Ordnung.';
 
   static const _andereInstanzadresse =
       'Die Moodle-Adresse des Profils ist eine andere als die, zu der das gespeicherte Passwort gehört. '

@@ -404,7 +404,8 @@ Future<Aufnahme> aufnehmen({
       if (danach == null || !_gleicheLage(b, danach)) {
         if (versuch < _aufnahmeVersuche) continue;
         throw MoodleFehler(
-          'Die Seite hat ihr Layout während der Aufnahme verändert -- kein Bild. Später noch einmal versuchen.',
+          'Die Seite hat ihr Layout während der Aufnahme verändert -- kein Bild. Später noch einmal versuchen. '
+          '(Lage vorher ${_lage(b)}, nachher ${danach == null ? 'nicht mehr zu finden' : _lage(danach)})',
         );
       }
       final zerschnitten = [
@@ -435,6 +436,8 @@ const int _hoechstensMessungen = 20;
 
 Future<Map?> _messen(GesteuerterBrowser browser, (String, String?) inhalt) async =>
     jsonDecode(await _text(browser, _bereich(inhalt))) as Map?;
+
+String _lage(Map m) => ['x', 'y', 'w', 'h'].map((k) => '$k=${(m[k] as num).round()}').join(' ');
 
 bool _gleicheLage(Map a, Map b) =>
     ['x', 'y', 'w', 'h'].every((k) => ((a[k] as num) - (b[k] as num)).abs() < 1);

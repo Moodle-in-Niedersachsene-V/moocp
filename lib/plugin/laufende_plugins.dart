@@ -1438,6 +1438,7 @@ class LaufendePlugins implements WerkzeugQuelle {
     _fehler.remove(e.ordner);
     _ausgefallen.remove(e.ordner);
     _seitNeustart.remove(e.ordner);
+    if (_aktionsMeldungen.remove(e.ordner) != null) _aktionenAenderung.melden();
     _werkzeugeMelden();
     if (l == null) return;
     if (e.beschreibung case final b?) _offen?.pluginAbmelden(b.kurzname, l.schluessel);
@@ -1460,6 +1461,7 @@ class LaufendePlugins implements WerkzeugQuelle {
     final alle = _laufend.values.toList();
     _laufend.clear();
     _aktiveProfileJePlugin.clear();
+    _aktionsMeldungen.clear();
     zustaende.allePluginMeldungenEntfernen();
     await Future.wait([
       ?_angehaengt?.beenden(),

@@ -2178,7 +2178,7 @@ class MoodleZugang {
   /// Oberfläche, der das Profil gehört, verwirft dann das gespeicherte Passwort,
   /// wenn es noch genau dieses ist (Anmeldedaten.passwortVerwerfenWennGleich):
   /// Sonst versuchte der nächste Start es wieder. Bekommt den gesendeten
-  /// Benutzernamen, das Passwort und die bestätigte Instanzadresse
+  /// Benutzernamen, das Passwort und die Instanzadresse
   /// ([Instanzadresse.anzeige]); nichts davon geht ins Protokoll.
   Future<void> Function(String benutzer, String passwort, String instanzadresse)? neuanmeldungAbgelehnt;
 
@@ -2346,7 +2346,7 @@ class MoodleZugang {
   /// Anmeldeseite unter ihr geprüft ist; vorher null. Ohne Basispfad dieselbe Uri wie ohne E40.
   Uri? get basis => _wurzelBestaetigt ? _instanz?.wurzel : null;
 
-  /// Die bestätigte Instanzadresse als [Instanzadresse], zum Bilden und Abbilden von
+  /// Die Instanzadresse (nach der Prüfung der Anmeldeseite) als [Instanzadresse], zum Bilden und Abbilden von
   /// Adressen; vorher null.
   Instanzadresse? get instanz => _wurzelBestaetigt ? _instanz : null;
 
@@ -2552,8 +2552,8 @@ class MoodleZugang {
   /// Sitzung) und das Erkennen der Anbieter-Knöpfe ([anmeldeseitePruefen]).
   /// An der Wurzel des Rechners (eine Seite unter `/login` darf mit eingegeben
   /// sein) ohne Anfrage wie bisher; die wwwroot bestätigt dort [_ssoPruefen].
-  /// Mit einem Ordner bestätigt Moodle die wwwroot vorher wie bei der
-  /// Passwort-Anmeldung ([_anmeldeseiteErmitteln]: Kandidaten und
+  /// Mit einem Ordner bestätigt Moodle die wwwroot vorher (wie früher bei der
+  /// Passwort-Anmeldung, jetzt nur noch hier: [_anmeldeseiteErmitteln], Kandidaten und
   /// `M.cfg.wwwroot`, ohne Passwort), über einen eigenen, danach verworfenen
   /// Zugang. Leitet die Anmeldeseite unter einem Ordner sofort zu einem
   /// Anbieter weiter, fehlt `M.cfg`: Dann bricht es ab, bevor ein Browser

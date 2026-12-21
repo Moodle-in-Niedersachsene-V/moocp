@@ -293,7 +293,7 @@ void _tests(String basispfad) {
       await moodle.server.close(force: true);
       await expectLater(zugang.lesen('/course/modedit.php?update=34'), throwsA(isA<MoodleNichtErreichbar>()));
       expect(zeilen(), hasLength(1));
-      expect(zeilen().single, matches(r'^fehler: GET /course/modedit\.php: Verbindung abgebrochen \(SocketException\) \(Schicht: Netz oder Moodle-Server, die Verbindung wurde getrennt; Phase Verbindung, \d+ ms, gesendet 0 Byte, empfangen 0 Byte\)$'));
+      expect(zeilen().single, matches(r'^fehler: GET /course/modedit\.php: Verbindung abgebrochen \(SocketException\) \(Schicht: Verbindung nicht aufgebaut \(Netz oder Moodle-Server\); Phase Verbindung, \d+ ms, gesendet 0 Byte, empfangen 0 Byte\)$'));
     });
   });
 

@@ -3926,20 +3926,23 @@ class MoodleZugang {
     throw AnfrageGesperrt(aufrufer.ablehnmeldung(methode, uri));
   }
 
-  /// Trägt eine gestellte Anfrage ins Protokoll ein, für jede Anfrage
-  /// dieselbe -- auch für den Download: die Zeile des [aufrufer], der Status
-  /// und, was ein Schutzdienst dazu sagt ([hinweis]).
   /// Ab dieser Größe von gesendeter oder empfangener Nutzlast nennt das
   /// Protokoll Dauer und Größen (#89); kleine, schnelle Anfragen bleiben eine
   /// kurze Zeile. Nur Zahlen, nie Inhalte (A4).
   static const int nutzlastAb = 100 * 1024;
 
+  /// Der Zusatz zur Protokollzeile mit Dauer sowie gesendeten und empfangenen
+  /// Byte, wenn die Anfrage langsam war oder eine Nutzlast ab [nutzlastAb]
+  /// hatte; sonst leer.
   String _nutzlastHinweis(Duration dauer, int gesendet, int empfangen) {
     final langsam = dauer >= _langsamAb;
     if (!langsam && gesendet < nutzlastAb && empfangen < nutzlastAb) return '';
     return ' (${langsam ? 'langsam: ' : ''}${dauer.inMilliseconds} ms, gesendet $gesendet Byte, empfangen $empfangen Byte)';
   }
 
+  /// Trägt eine gestellte Anfrage ins Protokoll ein, für jede Anfrage
+  /// dieselbe -- auch für den Download: die Zeile des [aufrufer], der Status
+  /// und, was ein Schutzdienst dazu sagt ([hinweis]).
   void _protokolliere(
     Aufrufer aufrufer,
     Art art,
@@ -4218,7 +4221,14 @@ class MoodleZugang {
       rethrow;
     } on SocketException {
       if (abgebrochen) throw abbruchFehler();
-      throw transportFehler('Verbindung abgebrochen (SocketException)', schicht: 'Schicht: Netz oder Moodle-Server, die Verbindung wurde getrennt');
+      // In der Phase „Verbindung“ wurde nichts getrennt: Sie kam nie zustande
+      // (verweigert, Name nicht aufgelöst, Netz weg).
+      throw transportFehler(
+        'Verbindung abgebrochen (SocketException)',
+        schicht: phase == 'Verbindung'
+            ? 'Schicht: Verbindung nicht aufgebaut (Netz oder Moodle-Server)'
+            : 'Schicht: Netz oder Moodle-Server, die Verbindung wurde getrennt',
+      );
     } on TimeoutException {
       if (abgebrochen) throw abbruchFehler();
       throw transportFehler(

@@ -318,6 +318,7 @@ void main() {
       }
       final antwort = await bisEreignis(laufend, was: 'The answer after the second hanging image', diagnose: zustand);
       expect(antwort, contains('Keine Antwort innerhalb der Zeitgrenze'));
+      expect(antwort, contains('Schicht: Zeitgrenze der App je Anfrage'));
       expect(antwort, contains('Moodle nicht erreichbar'));
       expect(antwort, isNot(contains('NICHT gelesen')));
       // Bild 0 antwortet, Bild 1 und 2 hängen: Die zweite Datei in Folge ohne
@@ -333,6 +334,7 @@ void main() {
       extern.anfragen.clear();
       final antwort = await lesen();
       expect(antwort, contains('Verbindung abgebrochen'));
+      expect(antwort, contains('Schicht: Netz oder Moodle-Server'));
       expect(antwort, contains('Phase Antwortinhalt'));
       expect(extern.bildanfragen, hasLength(4));
       expect(bildOrdnerVorhanden(), isFalse);
@@ -406,7 +408,7 @@ void main() {
       ];
       expect(langsam, hasLength(1));
       expect(langsam.single, contains('GET /draftfile.php/'));
-      expect(langsam.single, matches(RegExp('\\(langsam: \\d+ ms, ${_Moodle.groessen[1]} Byte\\)')));
+      expect(langsam.single, matches(RegExp('\\(langsam: \\d+ ms, gesendet 0 Byte, empfangen ${_Moodle.groessen[1]} Byte\\)')));
     });
   });
 }

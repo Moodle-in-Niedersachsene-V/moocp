@@ -7,6 +7,7 @@
 - Anmeldung: Wer ein Passwort gespeichert hat, gibt es nach dem Update einmal neu ein; es gilt danach nur für genau diese Moodle-Instanz samt Pfad.
 
 ### 🚀 Neu
+- Protokoll: Große oder langsame Anfragen an Moodle nennen Dauer sowie gesendete und empfangene Byte; bricht eine Verbindung oder die Zeitgrenze einen Vorgang ab, nennt die Meldung, ob die Zeitgrenze der App oder Netz und Moodle-Server abgebrochen haben, oder dass die Schicht nicht ermittelbar ist.
 - Wiki: Links auf Dateien anderer Moodle-Instanzen bleiben auch bei gleichen Ablagenummern erhalten.
 - Wiki: Fremde Dateilinks bleiben beim Hochladen erhalten; die Rückleseprobe erkennt veränderte Zieladressen.
 - Anmeldung: Teilweise Erkennung abgelaufener Sitzungen bei Weiterleitung zur Anmeldeseite.

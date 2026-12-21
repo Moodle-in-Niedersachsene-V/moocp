@@ -1583,7 +1583,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
       );
     }
     if (!mounted) return false;
-    // Wer Claude Code benutzt, dessen claude.exe aber nicht gefunden wird:
+    // Wer Claude Code benutzt, dessen Programmdatei aber nicht gefunden wird:
     // Wo gesucht und was verworfen wurde, zeigt eine geänderte Ablage von
     // Claude Desktop ohne Diagnoseskript.
     for (final w in stand?.werkzeuge ?? const <Werkzeugstand>[]) {
@@ -1591,7 +1591,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
       if (k is ClaudeCode && !k.bedienbar && k.suchbericht.isNotEmpty) {
         widget.protokoll.eintrag(
           Art.info,
-          'Claude Code: claude.exe nicht gefunden; ${k.suchbericht.join('; ')}',
+          'Claude Code: ${Platform.isWindows ? 'claude.exe' : 'claude'} nicht gefunden; ${k.suchbericht.join('; ')}',
         );
       }
     }

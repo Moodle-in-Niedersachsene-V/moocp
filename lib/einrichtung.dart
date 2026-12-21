@@ -323,7 +323,11 @@ String? claudeFinden(Map<String, String> umgebung, {List<String>? bericht}) {
   final breit = _besteVersion(_breiteSuche(wurzeln), gut);
   if (breit != null) return breit;
   bericht?.addAll([
-    'durchsucht: ${{...orte, ...wurzeln, ?macDesktop}.join('; ')}${orte.isEmpty && macDesktop == null ? '' : '; dazu Suchpfad, .local/bin und VS Code'}',
+    // Nur Linux (E24): die tatsächlich durchsuchten Programmordner nennen.
+    if (Platform.isLinux)
+      'durchsucht: ${{..._pfad(umgebung), if (heim != null) p.join(heim, '.local', 'bin'), ..._unixVerzeichnisse(heim)}.join('; ')}'
+    else
+      'durchsucht: ${{...orte, ...wurzeln, ?macDesktop}.join('; ')}${orte.isEmpty && macDesktop == null ? '' : '; dazu Suchpfad, .local/bin und VS Code'}',
     if (verworfen.isNotEmpty) 'verworfen, keine Signatur von Anthropic: ${verworfen.join('; ')}',
   ]);
   return null;
@@ -497,6 +501,10 @@ class ClaudeCode extends KiWerkzeug {
   @override
   String? get hindernis => bedienbar
       ? null
+      // Nur Linux (E24): hier wird die CLI statt Claude Desktop installiert.
+      : Platform.isLinux
+      ? 'Claude Code nicht gefunden. Gesucht wurde im PATH und unter ~/.local/bin, ~/.npm-global/bin, '
+          '~/.bun/bin sowie in den Systemordnern. Claude Code CLI installieren und danach „Nochmal prüfen“.'
       : 'Claude Code nicht gefunden. Claude Desktop installieren und dort einmal den Bereich '
           '„Code" öffnen, danach „Nochmal prüfen".';
 

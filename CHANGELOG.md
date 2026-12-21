@@ -61,6 +61,7 @@
 - Sicherungen: Bricht die Sicherung eines ganzen Kurses ab, weil Moodle andere Aktivitäten zur Auswahl stellt als die Kursübersicht, nennt die Meldung die abweichenden Aktivitäten.
 
 ### 🐛 Fehlerbehebungen
+- KI-Werkzeuge: Läuft moocp schon, ein Profil ist aber nicht angemeldet (etwa nach einem Neustart bei der Anmeldung im Browser), antwortet die Brücke sofort „Profil … ist nicht angemeldet“, statt fünf Minuten still zu warten; `status` hängt dann ebenfalls nicht mehr.
 - Bildschirmfotos unter macOS: Chrome fragt nicht mehr nach dem Schlüsselbund („Chrome Safe Storage“); die Aufnahme braucht ihn nicht und startet ohne Wartezeit.
 - Sicherungen und Plugins: Lässt sich eine heruntergeladene Datei nicht speichern (etwa weil der Ordner fehlt, die Platte voll ist oder Rechte fehlen), sagt moocp das, statt einen Abbruch der Verbindung zu Moodle zu melden.
 - Lernsituationen: Die SchuCu-Tabelle sieht auf jeder Moodle-Instanz gleich aus, auch ohne zusätzliches CSS für ihre Klassen.

@@ -4,6 +4,7 @@
 
 import 'dart:async';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/plattform/window_placement_keeper.dart';
 import 'package:moocp/window_placement.dart';
@@ -110,6 +111,20 @@ void main() {
     await k.flush();
     expect(stored, [const WindowPlacement(ScreenRect(300, 100, 900, 700))]);
     expect(k.saved, stored.single);
+  });
+
+  test('flush retries a failed delayed save without another window event', () {
+    fakeAsync((clock) {
+      final k = keeper()..listen();
+      saveFails = true;
+      window.move(300);
+      clock.elapse(saveDelay);
+      expect(failures.map((f) => f.$1), [PlacementStep.save]);
+      saveFails = false;
+      unawaited(k.flush());
+      clock.flushMicrotasks();
+      expect(stored, [const WindowPlacement(ScreenRect(300, 100, 900, 700))]);
+    });
   });
 
   test('after a failed save the place from the last good save stays the reference', () async {

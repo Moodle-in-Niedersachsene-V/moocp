@@ -129,7 +129,8 @@ class AnfrageGesperrt extends MoodleFehler {
 /// anmelden. Nichts wurde gesendet.
 /// Was das Lesen der Anmeldeseite über die Adresse sagt ([AnmeldeseiteFehler]).
 enum AnmeldeseiteProblem {
-  /// Die Anmeldeseite antwortet mit 404: unter der Adresse liegt kein Moodle.
+  /// Die Anmeldeseite antwortet mit 404 oder ist die Seite eines anderen
+  /// Servers: unter der Adresse liegt kein Moodle.
   nichtGefunden('Unter dieser Adresse antwortet kein Moodle. Die Adresse der Moodle-Startseite eingeben, so wie der '
       'Browser sie zeigt (ohne Seite dahinter wie /my).'),
 
@@ -2630,6 +2631,11 @@ class MoodleZugang {
       }
     } else if (r.status == 200) {
       seite = Anmeldeseite.ausText(r.adresse, r.text);
+      // Jede Moodle-Seite trägt `M.cfg`; eine Antwort ohne Formular, ohne
+      // Anbieter und ohne `M.cfg` ist die Seite eines anderen Servers.
+      if (!seite.hatFormular && !seite.bietetSso && !r.text.contains('M.cfg')) {
+        throw AnmeldeseiteFehler(AnmeldeseiteProblem.nichtGefunden, 'Die Antwort ist keine Moodle-Anmeldeseite.');
+      }
     } else {
       throw AnmeldeseiteFehler(
         r.status == 404 ? AnmeldeseiteProblem.nichtGefunden : AnmeldeseiteProblem.andere,

@@ -2261,13 +2261,17 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   /// stored address that is not valid (an old profile with http://) is red at
   /// once, so the disabled login buttons show their reason (#483). Call inside
   /// setState.
+  void _erkennungVerwerfen() {
+    _erkennungNr++;
+    _adressHinweis = null;
+    _erkennt = false;
+  }
+
   void _loadAddress(String address) {
     // Erkennung und Hinweis gehören zur alten Adresse; eine noch laufende
     // Erkennung wird verworfen (_erkennen).
-    _erkennungNr++;
+    _erkennungVerwerfen();
     _erkannt = null;
-    _adressHinweis = null;
-    _erkennt = false;
     _adresse.text = address;
     _clearFieldErrors();
     _markLoadedAddress();
@@ -2323,6 +2327,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     setState(() {
       _beschaeftigt = true;
       _meldung = null;
+      _erkennungVerwerfen();
     });
     var feldLeeren = true;
     var gesendet = false;
@@ -2710,6 +2715,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     setState(() {
       _beschaeftigt = true;
       _meldung = const LoginMessage.progress('Der Browser ist offen. Dort den Knopf Ihres Anbieters klicken und anmelden.');
+      _erkennungVerwerfen();
     });
     try {
       final profile = widget.einstellungen.profile.isEmpty
@@ -2824,7 +2830,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     }
     // Ein späteres Ergebnis (anderes Profil, andere Adresse, neuere Prüfung) hat Vorrang.
     if (!mounted || nr != _erkennungNr) return;
-    final gilt = identical(_aktiv, instanz) && _adresse.text.trim() == adresse;
+    final gilt = identical(_aktiv, instanz) && _adresse.text.trim() == adresse && !_moodle.angemeldet;
     setState(() {
       _erkennt = false;
       _erkannt = gilt ? gefunden : null;

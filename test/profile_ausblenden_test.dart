@@ -2815,7 +2815,7 @@ class _BindingNotRemoved extends InMemorySharedPreferencesStore {
 /// Ein Zugang, dessen Erkennung der Anmeldeseite der Test steuert: Er fragt
 /// nie ein Netz, sondern gibt zurück oder wirft, was [erkennung] festlegt.
 class _ErkennungsZugang extends _Zugang {
-  _ErkennungsZugang(super.protokoll, this.erkennung);
+  _ErkennungsZugang(super.protokoll, this.erkennung, {super.ablehnen});
   Future<Anmeldeseite> Function(String adresse) erkennung;
   final gefragt = <String>[];
 
@@ -3090,6 +3090,36 @@ void _adresseHinweisTests(
       await tester.tap(anmelden);
       await tester.pumpAndSettle();
       expect(find.text('Angemeldet.'), findsOneWidget);
+      expect(hinweis, findsNothing);
+    });
+
+    testWidgets('mit dem Klick auf „Anmelden“ ist der Hinweis weg, eine späte Erkennung bringt ihn nicht zurück', (tester) async {
+      final offen = Completer<Anmeldeseite>();
+      late _ErkennungsZugang z;
+      await starten(tester, [standard], zugaenge: {
+        0: (ansicht) => z = _ErkennungsZugang(ansicht, (a) {
+              if (a.endsWith('/my/')) return Future<Anmeldeseite>.error(fehler(AnmeldeseiteProblem.nichtGefunden));
+              return a.endsWith('/my/x') ? offen.future : Future.value(seite());
+            }, ablehnen: true),
+      });
+      await eingeben(tester, 'https://moodle.schule.example/my/');
+      expect(hinweis, findsOneWidget);
+      // Eine zweite Erkennung läuft noch, wenn die Lehrkraft anmeldet.
+      await eingeben(tester, 'https://moodle.schule.example/my/x');
+      expect(z.gefragt, hasLength(3), reason: 'Start, erste Adresse, zweite Adresse (läuft noch)');
+
+      await tester.enterText(find.widgetWithText(TextField, 'Benutzername'), 'e.mustermann');
+      await tester.enterText(find.widgetWithText(TextField, 'Passwort'), 'geheim');
+      await tester.pump();
+      await tester.ensureVisible(anmelden);
+      await tester.pumpAndSettle();
+      await tester.tap(anmelden);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Anmeldung fehlgeschlagen'), findsOneWidget);
+      expect(hinweis, findsNothing);
+
+      offen.completeError(fehler(AnmeldeseiteProblem.nichtGefunden));
+      await tester.pumpAndSettle();
       expect(hinweis, findsNothing);
     });
 

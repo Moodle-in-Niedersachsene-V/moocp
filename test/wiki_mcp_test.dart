@@ -474,6 +474,16 @@ void _festesFormat() {
     expect(_doppel.wikiseiten[zweiteSeite]!.html, _neuerInhalt);
   });
 
+  test('Moodle liefert eine vorhandene Seite statt einer neuen: nichts wird überschrieben', () async {
+    _doppel.vorhandeneSeiteLiefern = zweiteSeite;
+    final vorher = _doppel.wikiseiten[zweiteSeite]!.html;
+    final a = await _stand.mitFreigabe('wikiseite_schreiben', await _schreibauftrag('ZZ Neu'), ja: true);
+    expect(a.antwort, contains('verified: false'), reason: a.antwort);
+    expect(a.antwort, contains('nichts überschrieben'));
+    expect(_doppel.schreibversuche, hasLength(1));
+    expect(_doppel.wikiseiten[zweiteSeite]!.html, vorher);
+  });
+
   test('Erste Seite eines leeren Wikis: wie bisher über das Formular der Startansicht', () async {
     final args = await _schreibauftrag('ZZ Start');
     _doppel.wikiseiten.clear();

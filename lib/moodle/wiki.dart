@@ -650,6 +650,12 @@ Future<String> wikiseiteSchreiben(MoodleZugang moodle, Freigaben freigaben,
           // erst nach der Freigabe.
           final id = r.pfad.split('?').first == '/mod/wiki/edit.php' ? _pageid(r.pfad) : null;
           if (id == null) throw MoodleFehler('Kein Erstellformular -- fehlt das Recht, Seiten anzulegen?');
+          // Gab es die Nummer schon, hat Moodle eine vorhandene Seite
+          // zurückgegeben (etwa Titel, die sich nur in der Schreibweise
+          // unterscheiden): nichts überschreiben.
+          if (s.wiki.seiten.any((x) => x.id == id)) {
+            throw MoodleFehler('Moodle hat eine vorhandene Seite statt einer neuen geliefert -- es wurde nichts überschrieben.');
+          }
           neu = id;
           return () async {};
         }

@@ -44,6 +44,10 @@ class WikiDoppel extends MoodleDoppel {
   /// weiter; ein Erstellformular gibt es nicht.
   bool festesFormat = false;
 
+  /// Moodle liefert beim Anlegen eine vorhandene Seite statt einer neuen (etwa
+  /// bei Titeln, die sich nur in der Schreibweise unterscheiden).
+  int? vorhandeneSeiteLiefern;
+
   WikiDoppel({super.basispfad, this.sichtbar = true}) {
     seiten['/course/modedit.php'] = (_) => _einstellungen();
     seiten['/mod/wiki/view.php'] = (q) => q['pageid'] == null ? _start() : _ansicht(int.parse(q['pageid']!));
@@ -67,9 +71,11 @@ class WikiDoppel extends MoodleDoppel {
         (q, f) => aendern(int.parse(q['pageid']!), html: _speichern(f['newcontent_editor[text]']!.single)),
         ziel: (q) => '/mod/wiki/view.php?pageid=${q['pageid']}');
     schreibseiten['/mod/wiki/create.php'] = SchreibSeite(
-        (q) => wikiseiten[_naechste++] = (titel: q['title']!, html: ''),
+        (q) {
+          if (vorhandeneSeiteLiefern == null) wikiseiten[_naechste++] = (titel: q['title']!, html: '');
+        },
         // Das Ziel steht fest, bevor angelegt wird.
-        ziel: (_) => '/mod/wiki/edit.php?pageid=$_naechste',
+        ziel: (_) => '/mod/wiki/edit.php?pageid=${vorhandeneSeiteLiefern ?? _naechste}',
         wenn: (q) => festesFormat && q['action'] == 'new');
     schreibseiten['/mod/wiki/admin.php'] = SchreibSeite((q) => wikiseiten.remove(int.parse(q['delete']!)));
   }

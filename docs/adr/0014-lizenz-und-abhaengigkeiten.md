@@ -4,7 +4,7 @@ Status: gilt.
 
 ## Entscheidung
 
-Die App steht unter der GNU Affero General Public License, Version 3 oder später (`LICENSE.md`, Tobias Steinmann), mit einer zusätzlichen Erlaubnis nach Abschnitt 7: Plugins (E35), also eigene Programme, die nur über die Plugin-Schnittstelle mit moocp sprechen, dürfen unter jeder Lizenz stehen. Das Beispiel-Plugin steht unter MIT (`example/example-plugin/LICENSE`).
+Die App steht unter der GNU Affero General Public License, Version 3 oder später (`LICENSE.md`, Moodle in Niedersachsen e. V., Tobias Steinmann, Matthias Grünwald und weitere Mitwirkende), mit einer zusätzlichen Erlaubnis nach Abschnitt 7: Plugins (E35), also eigene Programme, die nur über die Plugin-Schnittstelle mit moocp sprechen, dürfen unter jeder Lizenz stehen. Das Beispiel-Plugin steht unter MIT (`example/example-plugin/LICENSE`).
 
 Jedes Paket, auch jedes indirekte in `pubspec.lock`, braucht eine Lizenz, die mit der AGPLv3 verträglich ist – vor dem Hinzufügen die LICENSE-Datei im Pub-Cache ansehen. Verträglich sind die freizügigen (MIT, BSD, Apache 2.0) und GPLv3, LGPLv3 und AGPLv3; nicht verträglich ist „GPLv2 only“. Die Pakete des Beispiel-Plugins brauchen eine freizügige Lizenz, sonst wäre es keine Vorlage für Plugins unter beliebiger Lizenz. Die Pflicht, die Hinweise mit der App weiterzugeben, erfüllt Flutters Lizenzseite im Dialog „Über“.
 

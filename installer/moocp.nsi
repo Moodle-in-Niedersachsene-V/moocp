@@ -28,7 +28,7 @@ SetCompressor /SOLID lzma
 ; Die Brücke für KI-Werkzeuge, die MCP nur über stdio sprechen
 ; (lib/mcp/bruecke.dart); gebaut von windows/bruecke.cmake.
 !define BRUECKE "moocp-bruecke.exe"
-!define HERAUSGEBER "Tobias Steinmann"
+!define HERAUSGEBER "Moodle in Niedersachsen e. V."
 !define QUELLE "..\build\windows\x64\runner\Release"
 ; Der Eintrag unter „Installierte Apps". Der Name bleibt über alle Versionen
 ; gleich, damit eine neue Version die alte ersetzt.
@@ -121,7 +121,7 @@ VIAddVersionKey /LANG=${LANG_GERMAN} "ProductVersion" "${VERSION}"
 VIAddVersionKey /LANG=${LANG_GERMAN} "FileVersion" "${VERSION}"
 VIAddVersionKey /LANG=${LANG_GERMAN} "FileDescription" "Installer für ${NAME}"
 VIAddVersionKey /LANG=${LANG_GERMAN} "CompanyName" "${HERAUSGEBER}"
-VIAddVersionKey /LANG=${LANG_GERMAN} "LegalCopyright" "© 2026 ${HERAUSGEBER}, AGPLv3"
+VIAddVersionKey /LANG=${LANG_GERMAN} "LegalCopyright" "© 2026 ${HERAUSGEBER}, Tobias Steinmann, Matthias Grünwald und weitere Mitwirkende, AGPLv3"
 
 ;--------------------------------
 ; Aufruf durch die App (Update)

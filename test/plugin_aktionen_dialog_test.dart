@@ -280,6 +280,18 @@ void main() {
       expect(find.textContaining('Schule'), findsWidgets);
     });
 
+    test('pluginBeenden verwirft die Aktionsmeldung (#506)', () async {
+      final eintrag = _eintrag(
+        aktionen: const [PluginAktion(kennung: 'einstellungen', text: 'Einstellungen …')],
+      );
+      final laufende = LaufendePlugins(Protokoll());
+      await laufende.aktionStarten(eintrag, 'einstellungen', profil: _profil('standard', 'Moodle'));
+      expect(laufende.aktionsMeldung(eintrag)?.ok, isFalse);
+
+      await laufende.pluginBeenden(eintrag);
+      expect(laufende.aktionsMeldung(eintrag), isNull);
+    });
+
     testWidgets('laufende Aktion und Ergebnis überstehen den Wechsel der Kategorie (#506)', (tester) async {
       final eintrag = _eintrag(
         aktionen: const [PluginAktion(kennung: 'einstellungen', text: 'Einstellungen …')],
@@ -289,6 +301,7 @@ void main() {
       final laufende = _AngehalteneAktionen();
       final knopf = find.byKey(const Key('plugin-aktion-beispiel-einstellungen'));
       final kategorie = ValueNotifier(true);
+      addTearDown(kategorie.dispose);
 
       await tester.pumpWidget(
         MaterialApp(

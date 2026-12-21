@@ -3,7 +3,7 @@
 // dahinter anmeldenUndSpeichern wie in main.dart, danach der Speicher. Der
 // Zugang kommt über dieselbe Naht wie in den übrigen Tests
 // (MoodleZugang.fuerTest); die https-Pflicht von anmelden bleibt unberührt.
-// Darum bestätigt das Doppel eine http-Instanzadresse, zu der nie ein lesbares
+// Darum hat das Doppel eine http-Instanzadresse, zu der nie ein lesbares
 // Passwort gespeichert würde: Der Test prüft nur, dass nach einem Fehlversuch
 // gar nichts gespeichert wird. Die Gegenprobe zeigt, dass derselbe Weg nach
 // einer gelungenen Anmeldung speichert, der Test also einen Fehler im Ablauf
@@ -92,7 +92,8 @@ class _Moodle {
     r.headers.contentType = ContentType.html;
     final cfg = cfgErsatz ?? '<script>M.cfg = {"wwwroot":"$wwwroot","sesskey":"abc"};</script>';
     r.write('<html>$cfg'
-        '<form><input name="logintoken" value="t"></form></html>');
+        '<form><input name="username"><input type="password" name="password">'
+        '<input name="logintoken" value="t"></form></html>');
     return r.close();
   }
 }
@@ -129,7 +130,7 @@ void main() {
     };
   }
 
-  /// Wie main.dart: anmelden über den Zugang, die bestätigte Instanzadresse
+  /// Wie main.dart: anmelden über den Zugang, die Instanzadresse
   /// als Text zurück, mit Haken speichern.
   Future<void> versuch(_Moodle m, String adresse, String passwort, {String? erwartet, bool erreichbar = true}) async {
     final basis = Uri.parse('${m.rechner}${m.basispfad}');
@@ -137,7 +138,7 @@ void main() {
     final nachher = await anmeldenUndSpeichern(
       anmelden: () async {
         final z = await MoodleZugang.fuerTest(Protokoll(), basis,
-            benutzer: 'e.mustermann', passwort: passwort, wwwrootErmitteln: true, erwarteteInstanzadresse: erwartet);
+            benutzer: 'e.mustermann', passwort: passwort, anmeldeseitePruefen: true, erwarteteInstanzadresse: erwartet);
         return z.instanz!.anzeige;
       },
       merken: true,
@@ -155,7 +156,7 @@ void main() {
     ('unter /schule', '/schule', 'https://moodle.schule.example/schule'),
   ]) {
     /// Die drei Arten, an denen eine Anmeldung scheitert: Moodle lehnt das
-    /// Passwort ab, Moodle bestätigt eine andere Instanzadresse als die
+    /// Passwort ab, die Instanzadresse des Profils ist eine andere als die
     /// gespeicherte,
     /// Moodle ist nicht erreichbar.
     Future<void> alleFehlversuche(Future<void> Function(String grund) danach) async {
@@ -191,7 +192,7 @@ void main() {
       });
     });
 
-    test('$name: stille Neuanmeldung prüft die Instanzadresse vor dem Passwort-POST', () async {
+    test('$name: stille Neuanmeldung sendet das gespeicherte Passwort an die gleiche Instanzadresse, ohne M.cfg zu lesen', () async {
       final m = await moodleUnter(basispfad);
       await Anmeldedaten.speichern('e.mustermann', 'richtig', adresse: adresse, instanzadresse: adresse);
       final daten = await Anmeldedaten.laden(adresse: adresse);
@@ -199,28 +200,20 @@ void main() {
       final z = await MoodleZugang.fuerTest(
         Protokoll(), Uri.parse(basis),
         benutzer: daten.benutzer!, passwort: daten.passwort!,
-        wwwrootErmitteln: true, erwarteteInstanzadresse: basis,
+        anmeldeseitePruefen: true, erwarteteInstanzadresse: basis,
       );
       const kurs = '/course/modedit.php?update=34';
       m.sitzungAbgelaufen = true;
-      for (final cfg in [
-        '<script>M.cfg = {"wwwroot":"${m.rechner}${basispfad.isEmpty ? '/schule' : ''}"};</script>',
-        '<script>M.cfg = {"wwwroot":"$basis","wwwroot":"$basis"};</script>',
-        '',
-      ]) {
-        m.cfgErsatz = cfg;
-        await expectLater(
-          z.lesen(kurs),
-          throwsA(isA<MoodleFehler>().having(
-            (e) => e.meldung, 'Meldung', contains('Das Passwort wurde nicht gesendet'),
-          )),
-        );
-        expect(m.passwoerter, 1);
-        expect((await Anmeldedaten.laden(adresse: adresse)).passwort, 'richtig');
-      }
-      m.cfgErsatz = null;
+      // Die Anmeldeseite nennt eine andere wwwroot oder gar keine: ohne
+      // Bedeutung, die Instanzadresse ist die des Profils.
+      m.cfgErsatz = '<script>M.cfg = {"wwwroot":"${m.rechner}${basispfad.isEmpty ? '/schule' : ''}"};</script>';
       expect((await z.lesen(kurs)).text, contains('Kurs'));
       expect(m.passwoerter, 2);
+      m.sitzungAbgelaufen = true;
+      m.cfgErsatz = '';
+      expect((await z.lesen(kurs)).text, contains('Kurs'));
+      expect(m.passwoerter, 3);
+      expect((await Anmeldedaten.laden(adresse: adresse)).passwort, 'richtig');
     });
 
     test('$name: Gegenprobe – derselbe Weg speichert nach einer gelungenen Anmeldung', () async {
@@ -252,7 +245,7 @@ void main() {
           final vorher = m.passwoerter;
           await expectLater(
             MoodleZugang.fuerTest(Protokoll(), Uri.parse('${m.rechner}$basispfad'),
-                benutzer: 'e.mustermann', passwort: 'richtig', wwwrootErmitteln: true),
+                benutzer: 'e.mustermann', passwort: 'richtig', anmeldeseitePruefen: true),
             throwsA(isA<MoodleAnmeldungAbgelehnt>()),
             reason: ziel,
           );
@@ -279,14 +272,14 @@ void main() {
           // Wie der Start (weitereProfileAnmelden), nur der Zugang selbst über
           // die Naht des Tests: Das Doppel spricht http, die gespeicherte
           // Instanzadresse ist https. Sie kommt an; geprüft wird sie in
-          // wwwroot_ermitteln_test.dart.
+          // anmeldeseite_instanzadresse_test.dart.
           await weitereProfileAnmelden(
             [sichtbar, instanz('p')],
             sichtbar: sichtbar,
             anmelden: (i, a, benutzer, passwort, instanzadresse) async {
               gesendet.add('$passwort|$instanzadresse');
               await MoodleZugang.fuerTest(Protokoll(), Uri.parse('${m.rechner}$basispfad'),
-                  benutzer: benutzer, passwort: passwort, wwwrootErmitteln: true);
+                  benutzer: benutzer, passwort: passwort, anmeldeseitePruefen: true);
             },
           );
           expect(gesendet, ['richtig|$adresse'], reason: ziel);
@@ -316,7 +309,7 @@ void main() {
           final vorher = m.passwoerter;
           await expectLater(
             MoodleZugang.fuerTest(Protokoll(), Uri.parse('${m.rechner}$basispfad'),
-                benutzer: 'e.mustermann', passwort: 'richtig', wwwrootErmitteln: true),
+                benutzer: 'e.mustermann', passwort: 'richtig', anmeldeseitePruefen: true),
             throwsA(isA<MoodleAnmeldungAbgelehnt>()),
             reason: ziel,
           );
@@ -344,7 +337,7 @@ void main() {
             sichtbar: sichtbar,
             anmelden: (i, a, benutzer, passwort, instanzadresse) => MoodleZugang.fuerTest(
                 Protokoll(), Uri.parse('${m.rechner}$basispfad'),
-                benutzer: benutzer, passwort: passwort, wwwrootErmitteln: true),
+                benutzer: benutzer, passwort: passwort, anmeldeseitePruefen: true),
           );
           final danach = await Anmeldedaten.laden(kennung: 'p', adresse: adresse);
           expect(danach.passwort, isNull, reason: 'verworfen: $ziel');

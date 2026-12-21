@@ -19,14 +19,13 @@
 // Benutzername und Passwort sofort entfernt.
 //
 // Instanzadresse (E7, E40): Mit den Zugangsdaten steht je Profil die
-// Instanzadresse, die Moodle bei der gelungenen Anmeldung bestätigt hat
-// (Schema, Rechner, Port und Basispfad; Instanzadresse.anzeige, an der Wurzel
-// ohne Pfad). Ein Format für alle Profile, mit und ohne Basispfad. Das
-// gespeicherte Passwort wird nur gelesen, wenn die Adresse des Profils heute
-// unter dieser Instanzadresse liegt ([passtZu]); sonst bleibt es im Speicher,
-// geht an niemanden, und die Lehrkraft meldet sich von Hand an. Gesendet wird
-// es nur, wenn Moodle beim Anmelden genau diese Instanzadresse bestätigt
-// (MoodleZugang.anmelden, `erwarteteInstanzadresse`). Gespeichert wird sie nur
+// Instanzadresse, mit der die Anmeldung gelungen ist (Schema, Rechner, Port
+// und Basispfad; Instanzadresse.anzeige, an der Wurzel ohne Pfad). Ein Format
+// für alle Profile, mit und ohne Basispfad. Das gespeicherte Passwort wird nur
+// gelesen, wenn die Instanzadresse des Profils heute gleich dieser ist
+// ([passtZu]); sonst bleibt es im Speicher, geht an niemanden, und die
+// Lehrkraft meldet sich von Hand an. Gesendet wird es nur, wenn die Instanzadresse
+// beim Anmelden gleich ist (MoodleZugang.anmelden, `erwarteteInstanzadresse`). Gespeichert wird sie nur
 // nach einer erfolgreichen Anmeldung ([speichern]); eine fehlgeschlagene
 // ändert nichts. Sie hängt an der Profilkennung, ein Umbenennen ändert sie
 // nicht.
@@ -69,15 +68,15 @@ class Anmeldedaten {
   static const _altesPasswort = 'moodle.passwort';
 
   /// Ob ein Passwort, das zur Instanzadresse [instanzadresse] gehört, für die
-  /// Adresse [adresse] eines Profils gelesen werden darf: gleiches Schema,
-  /// gleicher Rechner und Port, und der Pfad der Adresse ist der Basispfad
-  /// oder liegt darunter (`/schule/login` unter `/schule`, nie `/schule2`;
-  /// [Instanzadresse.umfasst]). Beides roh als Text gelesen. Gesendet wird
-  /// es trotzdem nur, wenn Moodle genau [instanzadresse] bestätigt.
+  /// Adresse [adresse] eines Profils gelesen werden darf: Die Instanzadresse
+  /// der Adresse (wie bei der Anmeldung, [Instanzadresse.ausAnmeldung]: ein
+  /// `/login` oder `/login/index.php` am Ende fällt weg) ist gleich
+  /// [instanzadresse] – Schema, Rechner, Port und Pfad. `/schule/my` ist nicht
+  /// `/schule`, `/schule2` auch nicht. Beides roh als Text gelesen.
   static bool passtZu(String instanzadresse, String adresse) {
     final w = Instanzadresse.ausEingabe(instanzadresse);
-    final a = Instanzadresse.ausEingabe(adresse);
-    return w != null && a != null && w.umfasst(a);
+    final a = Instanzadresse.ausAnmeldung(adresse);
+    return w != null && a != null && w == a;
   }
 
   /// Fester Text für die Lehrkraft, wenn gespeicherte Zugangsdaten nicht zur
@@ -182,7 +181,7 @@ class Anmeldedaten {
 
   /// Die Instanzadresse, zu der das gelesene [passwort] gehört, als Text
   /// ([Instanzadresse.anzeige]). Die Anmeldung sendet das Passwort nur, wenn
-  /// Moodle genau sie bestätigt (MoodleZugang.anmelden,
+  /// die Instanzadresse des Profils gleich ist (MoodleZugang.anmelden,
   /// `erwarteteInstanzadresse`). Null ohne gelesenes Passwort und beim
   /// Testzugang aus einer Datei: Dort gilt die Zuordnung des Testzugangs
   /// (testzugang.dart).
@@ -347,7 +346,7 @@ class Anmeldedaten {
 
   /// Nach erfolgreicher Anmeldung, nur mit gesetztem Haken
   /// (anmeldung.dart, [anmeldenUndSpeichern]). [instanzadresse]: die
-  /// Instanzadresse, die Moodle bei dieser Anmeldung bestätigt hat, als Text
+  /// Instanzadresse, mit der diese Anmeldung gelang, als Text
   /// (MoodleZugang.instanz). [adresse]: die Adresse des Profils, nur für die
   /// Zuordnung des Testzugangs. Ist [instanzadresse] keine https-Adresse einer
   /// Instanz, wird sie nicht gespeichert, und das Passwort lässt sich nie lesen.

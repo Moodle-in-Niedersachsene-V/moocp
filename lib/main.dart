@@ -823,14 +823,14 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   /// Die Adresse (als Text), zu der das Passwort im Feld aus dem Speicher
   /// gehört: seine Instanzadresse, beim Testzugang aus einer Datei die Adresse
   /// des Profils (anmeldedaten.dart, E40); null, wenn die Lehrkraft es selbst
-  /// getippt hat oder das Feld leer ist. Liegt die Adresse im Feld nicht mehr
-  /// darunter ([Anmeldedaten.passtZu]), geht das geladene Passwort nicht mit:
+  /// getippt hat oder das Feld leer ist. Ergibt die Adresse im Feld nicht mehr
+  /// dieselbe Instanzadresse ([Anmeldedaten.passtZu]), geht das geladene Passwort nicht mit:
   /// Es gehört zu der alten Instanz.
   String? _passwortGehoertZu;
 
   /// Die Instanzadresse des Passworts im Feld
-  /// ([Anmeldedaten.instanzadresse]): Die Anmeldung sendet es nur, wenn Moodle
-  /// genau sie bestätigt (MoodleZugang.anmelden, `erwarteteInstanzadresse`).
+  /// ([Anmeldedaten.instanzadresse]): Die Anmeldung sendet es nur, wenn die
+  /// Instanzadresse des Profils gleich ist (MoodleZugang.anmelden, `erwarteteInstanzadresse`).
   /// Null bei einem getippten Passwort und beim Testzugang aus einer Datei
   /// (dort gilt die Zuordnung des Testzugangs).
   String? _passwortInstanzadresse;
@@ -2336,7 +2336,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
       await widget.einstellungen.speichern();
       dienst.profil = profil.copyWith(adresse: adresse);
       // Gespeichert wird nur nach Erfolg und mit Haken, zu der
-      // Instanzadresse, die Moodle eben bestätigt hat (anmeldenUndSpeichern).
+      // Instanzadresse, mit der die Anmeldung eben gelang (anmeldenUndSpeichern).
       // Eine automatische Anmeldung gelang mit dem Gespeicherten: Es gibt
       // nichts neu zu speichern, und ein Fehler des Speichers soll es nicht
       // kosten.

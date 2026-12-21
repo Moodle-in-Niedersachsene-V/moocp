@@ -12,6 +12,7 @@
 - Wiki: Links auf Dateien anderer Moodle-Instanzen bleiben auch bei gleichen Ablagenummern erhalten.
 - Wiki: Fremde Dateilinks bleiben beim Hochladen erhalten; die Rückleseprobe erkennt veränderte Zieladressen.
 - Anmeldung: Teilweise Erkennung abgelaufener Sitzungen bei Weiterleitung zur Anmeldeseite.
+- Anmeldung mit Passwort: moocp schneidet ein `/login` oder `/login/index.php` am Ende der Adresse beim Anmelden selbst ab und rät keinen Ordner mehr (eine Adresse mit anderer Seite dahinter wie `/my` oder einer Kursseite wird nicht erkannt: die Adresse der Startseite eingeben); unter einer falsch geschriebenen oder weiterleitenden Adresse (etwa ein Alias) meldet es klar, dass dort kein Moodle antwortet, und die Adresse so einzugeben ist, wie Moodle sie im Browser zeigt. Ein gespeichertes Passwort gilt nur bei gleicher Adresse.
 - Plugins: Kommen Werkzeuge eines Plugins dazu oder fallen weg, erfährt das eine laufende Sitzung in Claude Code von selbst; in anderen KI-Werkzeugen sehen Sie sie nach dem Neuverbinden.
 - Foren: Neue Themen und Antworten auf einen angegebenen Beitragslink veröffentlichen, ohne fremde Beiträge zu lesen; Inhalt und Mailversand bleiben ohne unabhängige Rückleseprobe nicht geprüft.
 - Moodle-Instanzen: Moodle in einem Unterordner wird unterstützt, mit Benutzername und Passwort und mit der Anmeldung im Browser (außer wenn die Anmeldeseite dort sofort weiterleitet, etwa zu einem Anbieter).

@@ -1,4 +1,4 @@
-// Die Adresse einer Moodle-Instanz (E40); Moodle nennt sie in `M.cfg.wwwroot`.
+// Die Adresse einer Moodle-Instanz (E40). Bei der Anmeldung mit Passwort ist es die eingegebene, bereinigte Adresse; Moodles `M.cfg.wwwroot` liest vorerst nur die SSO-Anmeldung.
 //
 // Moodle liegt nicht immer auf der Wurzel seines Rechners; die Instanzadresse kann
 // einen Basispfad tragen (https://moodle.schule.example/schule). Innerhalb der
@@ -166,6 +166,26 @@ class Instanzadresse {
     if (pfad.isNotEmpty && !pfad.substring(1).split('/').every(_ordner.hasMatch)) return null;
     return Instanzadresse._(schema, rp.host, rp.port, pfad);
   }
+
+  /// Liest die Adresse, die die Lehrkraft für die Anmeldung mit Passwort
+  /// eingibt: wie [ausEingabe], dazu schneidet es Moodles feste Anmeldeadressen
+  /// am Ende ab, genau eine, einmal: `/login/index.php`, sonst `/login` (nur als
+  /// letztes Segment). Eine Adresse, die so schon bereinigt ist, bleibt, wie sie
+  /// ist. Alles andere gilt als Basispfad, auch eine Seite wie `/my`: Die App
+  /// rät keinen Ordner (E40). Nur für diese Eingabe; Moodles wwwroot und eine
+  /// gespeicherte Instanzadresse liest [ausEingabe] unverändert.
+  static Instanzadresse? ausAnmeldung(String eingabe, {bool http = false}) {
+    final i = ausEingabe(eingabe, http: http);
+    if (i == null) return null;
+    for (final ende in _anmeldeEndungen) {
+      if (i.basispfad.endsWith(ende)) {
+        return Instanzadresse._(i.schema, i.host, i.port, i.basispfad.substring(0, i.basispfad.length - ende.length));
+      }
+    }
+    return i;
+  }
+
+  static const _anmeldeEndungen = ['/login/index.php', '/login'];
 
   /// Die Instanzadresse als Uri: Schema, Rechner, Port nur, wenn er nicht der übliche
   /// ist, und Basispfad. Ohne Basispfad genau die Uri der App ohne Basispfad.

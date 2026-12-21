@@ -625,6 +625,65 @@ void main() {
     });
   });
 
+  group('ausAnmeldung: Moodles feste Anmeldeadressen am Ende abschneiden', () {
+    Instanzadresse? a(String s) => Instanzadresse.ausAnmeldung(s);
+
+    test('/login/index.php und /login, mit und ohne Basispfad, mit „/“ am Ende', () {
+      final faelle = <String, Instanzadresse>{
+        '$_h/login/index.php': wurzel,
+        '$_h/login/index.php/': wurzel,
+        '$_h/login': wurzel,
+        '$_h/login/': wurzel,
+        '$_h/login?x=1#a': wurzel,
+        '$_h/schule/login/index.php': schule,
+        '$_h/schule/login': schule,
+        '$_h/schule/login/': schule,
+        '$_h/schule/login/index.php?x=1': schule,
+        '$_h/a/b/login': _i('$_h/a/b'),
+      };
+      faelle.forEach((s, erwartet) => expect(a(s), erwartet, reason: s));
+    });
+
+    test('nur einmal: eine bereinigte Adresse wird nicht noch einmal gekürzt', () {
+      expect(a('$_h/login/login')?.basispfad, '/login');
+      expect(a('$_h/schule/login/login')?.basispfad, '/schule/login');
+      expect(a('$_h/login/index.php/login')?.basispfad, '/login/index.php');
+      // Die Bereinigung ist keine Schleife: das Ergebnis bleibt, wie es ist.
+      final einmal = a('$_h/schule/login/index.php')!;
+      expect(a(einmal.anzeige), einmal);
+    });
+
+    test('nur am Ende, nur als ganzes Segment', () {
+      expect(a('$_h/login/schule')?.basispfad, '/login/schule');
+      expect(a('$_h/schule/login/kurs')?.basispfad, '/schule/login/kurs');
+      expect(a('$_h/schule/mylogin')?.basispfad, '/schule/mylogin');
+      expect(a('$_h/schule/login2')?.basispfad, '/schule/login2');
+      expect(a('$_h/schule/login/index.php5')?.basispfad, '/schule/login/index.php5');
+      expect(a('$_h/schule/my')?.basispfad, '/schule/my');
+    });
+
+    test('alles andere gilt unverändert als Basispfad, die übrige Prüfung bleibt', () {
+      expect(a('$_h/schule'), schule);
+      expect(a(_h), wurzel);
+      for (final s in [
+        'http://moodle.schule.example/schule/login',
+        'https://e.mustermann@moodle.schule.example/login',
+        '$_h/schule/../login',
+        '$_h/schule/%2e%2e/login',
+        '$_h//login',
+        'moodle.schule.example/login',
+      ]) {
+        expect(a(s), isNull, reason: s);
+      }
+      expect(Instanzadresse.ausAnmeldung('http://127.0.0.1:8080/schule/login', http: true)?.anzeige,
+          'http://127.0.0.1:8080/schule');
+    });
+
+    test('ausEingabe bleibt, wie sie ist: Der Wert aus Moodle und eine gespeicherte Adresse werden nie gekürzt', () {
+      expect(_i('$_h/schule/login').basispfad, '/schule/login');
+    });
+  });
+
   test('kandidaten: die Eingabe, dann jeder Ordner darüber bis zur Wurzel', () {
     expect(_i('$_h/schule/login/index.php').kandidaten().map((k) => k.basispfad).toList(),
         ['/schule/login/index.php', '/schule/login', '/schule', '']);

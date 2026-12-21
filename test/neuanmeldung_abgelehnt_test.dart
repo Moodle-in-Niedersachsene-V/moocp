@@ -17,12 +17,14 @@ void main() {
   var passwortGilt = true;
   var schutzBeiPost = false;
   var formulare = 0;
+  String? loginUmleitung;
 
   setUp(() async {
     eingeloggt = false;
     passwortGilt = true;
     schutzBeiPost = false;
     formulare = 0;
+    loginUmleitung = null;
     moodle = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     basis = Uri.parse('http://127.0.0.1:${moodle.port}');
     moodle.listen((req) async {
@@ -51,9 +53,14 @@ void main() {
         return umleiten('/my/');
       }
       if (req.uri.path == '/login/index.php') {
+        if (loginUmleitung != null && !eingeloggt) {
+          final ziel = loginUmleitung!;
+          loginUmleitung = null;
+          return umleiten(ziel);
+        }
         req.response
           ..headers.contentType = ContentType.html
-          ..write('<html><input name="logintoken" value="t"></html>');
+          ..write(eingeloggt ? '<html><script>M.cfg = {"sesskey":"sk","userId":1};</script></html>' : '<html><input name="logintoken" value="t"></html>');
         return req.response.close();
       }
       if (!eingeloggt) return umleiten('/login/index.php');
@@ -107,4 +114,37 @@ void main() {
     expect(aufrufe, 0);
     expect(z.angemeldet, isTrue, reason: 'die Zugangsdaten bleiben');
   });
+  test('sesskey: Weiterleitung zur Anmeldung erneuert die Sitzung genau einmal', () async {
+    final z = await MoodleZugang.fuerTest(Protokoll(), basis, benutzer: 'e.mustermann', passwort: 'geheim');
+    eingeloggt = false;
+    loginUmleitung = '/login/index.php?expired=1';
+    z.sesskeyVergessenFuerTest();
+    expect(await z.sesskey(), 'sk');
+    expect(formulare, 2);
+    expect(z.angemeldet, isTrue);
+  });
+
+  test('sesskey: unbekanntes Weiterleitungsziel löst keine Neuanmeldung aus', () async {
+    final z = await MoodleZugang.fuerTest(Protokoll(), basis, benutzer: 'e.mustermann', passwort: 'geheim');
+    eingeloggt = false;
+    loginUmleitung = '/unknown.php?secret=hidden';
+    z.sesskeyVergessenFuerTest();
+    final fehler = await z.sesskey().then<Object?>((_) => null, onError: (Object e) => e);
+    expect(fehler.toString(), contains('/unknown.php'));
+    expect(fehler.toString(), isNot(contains('secret')));
+    expect(formulare, 1);
+  });
+
+  test('sesskey: fehlgeschlagene Neuanmeldung meldet die abgelaufene Sitzung', () async {
+    final z = await MoodleZugang.fuerTest(Protokoll(), basis, benutzer: 'e.mustermann', passwort: 'geheim');
+    eingeloggt = false;
+    passwortGilt = false;
+    loginUmleitung = '/login/index.php?expired=1';
+    z.sesskeyVergessenFuerTest();
+    final fehler = await z.sesskey().then<Object?>((_) => null, onError: (Object e) => e);
+    expect(fehler.toString(), contains('Sitzung abgelaufen, in moocp neu anmelden'));
+    expect(formulare, 2);
+    expect(z.angemeldet, isFalse);
+  });
+
 }

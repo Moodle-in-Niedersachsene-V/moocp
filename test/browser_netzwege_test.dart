@@ -246,7 +246,7 @@ setTimeout(() => { window.__fertig = true; }, 4000);
       expect(
         erlaubt.treffer,
         greaterThan(0),
-        reason: 'der erlaubte Tunnel geht auf; Protokoll: ${[for (final e in protokoll.eintraege) e.text].join(' | ')}',
+        reason: 'der erlaubte Tunnel geht auf (Ziel 127.0.0.1:${erlaubt.port}, Browser ${wahl.name}); Protokoll: ${[for (final e in protokoll.eintraege) e.text].join(' | ')}',
       );
       // Die Seite selbst kam durch die App.
       expect(seite.gesehen, contains(_seite));

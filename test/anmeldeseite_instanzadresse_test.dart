@@ -13,7 +13,7 @@ import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/protokoll.dart';
 
 /// Ein Moodle unter [basispfad] auf 127.0.0.1. Seine Anmeldeseite nennt in
-/// `M.cfg` [wwwroot] (die App liest den Wert beim Anmelden mit Passwort nicht
+/// `M.cfg` [wwwroot] (die App liest den Wert beim Anmelden nicht
 /// mehr). Anfragen außerhalb des Basispfads bekommen 404; [stoerung] lässt
 /// Anfragen unter einem Pfad mit 500 scheitern; [loginUmleitung] lässt die
 /// Anmeldeseite umleiten, [loginTyp] und [loginText] ersetzen ihre Antwort.

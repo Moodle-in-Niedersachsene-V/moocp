@@ -34,7 +34,7 @@ class SsoAbgebrochen extends MoodleFehler {
   final SsoAbbruchGrund grund;
 }
 
-/// Der Basispfad der Instanz [basis] (ihre wwwroot): leer an der Wurzel des
+/// Der Basispfad der Instanz [basis] (ihre Instanzadresse): leer an der Wurzel des
 /// Rechners, sonst ohne Schrägstrich am Ende (`/schule`).
 String _basispfad(Uri basis) =>
     basis.path.endsWith('/') ? basis.path.substring(0, basis.path.length - 1) : basis.path;

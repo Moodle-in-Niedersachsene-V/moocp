@@ -237,7 +237,7 @@ bool unbekannterPlatzhalter(String normalisiert) => _restToken.hasMatch(normalis
 }
 
 /// Die Adresse der Zielinstanz für [vergleicheTexte] ([textNormalisiert]): die
-/// bestätigte wwwroot samt Unterordner ([MoodleZugang.basis]), nicht nur Schema
+/// bestätigte Instanzadresse samt Unterordner ([MoodleZugang.basis]), nicht nur Schema
 /// und Rechner. Sonst bliebe bei Moodle unter einem Unterordner der Ordner vor
 /// jedem eigenen Verweis stehen, und jeder Text mit Bild oder Datei wiche
 /// scheinbar von der Quelle ab (#355).

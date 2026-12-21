@@ -201,7 +201,7 @@ bool veraendertBild(String grund, String? art) =>
 
 /// Entscheidet über eine Anfrage des Browsers. [adresse]: die Adresse, wie
 /// der Browser sie nennt, als Text. [dokument]: eine Seite, keine Datei in
-/// ihr. [instanz]: die wwwroot der Sitzung (E40); [adresse] geht roh an
+/// ihr. [instanz]: die Instanzadresse der Sitzung (E40); [adresse] geht roh an
 /// [Instanzadresse.relativ], und jede Regel unten sieht nur den Moodle-Pfad
 /// ohne Basispfad. Was nicht zur Instanz gehört (anderer Rechner, Port oder
 /// Ordner, Benutzerkennung, Pfad nicht in Normalform), ist fremd; immer

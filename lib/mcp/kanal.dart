@@ -109,6 +109,29 @@ abstract class KanalOrt {
   Future<void> listeEntfernen(String name) async {}
 }
 
+/// Der Name des Endpunkts, an dem die App zeigt, dass sie läuft, unabhängig
+/// davon, ob ein Profil angemeldet ist (#526). Er trägt keine MCP-Sitzung: Jede
+/// Verbindung wird sofort geschlossen.
+const appKanalName = 'moocp-app';
+
+/// Die App lauscht am Endpunkt [name], damit die Brücke erkennt, dass sie
+/// läuft, auch wenn der Server eines Profils (noch) nicht läuft.
+Future<KanalLauscher> appPraesenzAnbieten(KanalOrt ort, {String name = appKanalName}) async {
+  final l = await ort.lauschen(name);
+  l.verbindungen.listen((v) => unawaited(v.schliessen()), onError: (Object _) {});
+  return l;
+}
+
+/// Ob die App läuft: ob jemand am Endpunkt [name] lauscht und ihn bestanden hat.
+Future<bool> appLaeuft(KanalOrt ort, {String name = appKanalName}) async {
+  try {
+    await (await ort.verbinden(name)).schliessen();
+    return true;
+  } on KanalFehler {
+    return false;
+  }
+}
+
 /// Der Kanal dieses Systems. Austauschbar für die Tests, die die App nicht
 /// neben einer laufenden App im Konto des Entwicklers lauschen lassen.
 KanalOrt standardKanalOrt = Platform.isWindows ? WindowsKanal() : UnixKanal();

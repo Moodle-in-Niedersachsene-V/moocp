@@ -3388,14 +3388,30 @@ class MoodleZugang {
       await _neuAnmelden();
       final neu = _sesskey;
       if (neu != null) return neu;
-      throw MoodleFehler('Der sesskey der Sitzung ist nicht zu ermitteln.');
+      _ssoAbgelaufenMelden(_ssoAblaufGrund);
+      throw MoodleFehler('Sitzung abgelaufen, in moocp neu anmelden');
     }
     for (var versuch = 0; versuch < 2; versuch++) {
       final r = await _roh('GET', _adresse('/login/index.php'));
-      if (r.text.contains('name="logintoken"')) {
-        // Nicht (mehr) angemeldet: Die Seite zeigt das Anmeldeformular.
-        await _neuAnmelden();
-        continue;
+      final ziel = _umleitung(r);
+      if (ziel != null && !_istAnmeldeseite(ziel)) {
+        throw MoodleFehler('Der sesskey der Sitzung ist nicht zu ermitteln (Weiterleitung auf ${Uri.parse(ziel).path}).');
+      }
+      if (ziel != null || r.text.contains('name="logintoken"')) {
+        if (versuch == 0) {
+          try {
+            await _neuAnmelden();
+            continue;
+          } on MoodleNichtErreichbar {
+            rethrow;
+          } on _InstanzadresseUnbestaetigt {
+            rethrow;
+          } on MoodleFehler {
+            throw MoodleFehler('Sitzung abgelaufen, in moocp neu anmelden');
+          }
+        }
+        abmelden(stillschweigend: true);
+        throw MoodleFehler('Sitzung abgelaufen, in moocp neu anmelden');
       }
       final s = _sesskey;
       if (s != null) return s;

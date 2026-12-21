@@ -178,6 +178,7 @@ void main() {
     List<Object> eingaben, {
     Future<Werkzeugliste?> Function()? listeHolen,
     Future<bool> Function()? appStarten,
+    Future<bool> Function()? appLaeuft,
     Duration aufAppWarten = const Duration(seconds: 5),
     Duration listenFrist = const Duration(seconds: 5),
     Duration anmeldeFrist = const Duration(seconds: 30),
@@ -188,6 +189,8 @@ void main() {
       verbinden: app.verbinden,
       listeHolen: listeHolen ?? () async => werkzeugliste(),
       appStarten: appStarten ?? () async => fail('die App darf hier nicht starten'),
+      appLaeuft: appLaeuft,
+      profilName: 'moodle-test',
       aufAppWarten: aufAppWarten,
       listenFrist: listenFrist,
       anmeldeFrist: anmeldeFrist,
@@ -569,6 +572,38 @@ void main() {
       );
       expect(r.last['id'], 2);
       expect(r.last['result']['isError'], isTrue);
+      expect(r.last['result']['content'].single['text'], contains('noch nicht bereit'));
+    });
+
+    test('die App läuft, das Profil nicht angemeldet: sofortige Antwort, kein Start, kein Warten (#526)', () async {
+      final uhr = Stopwatch()..start();
+      final r = await laufen(
+        [anmelden(1), anfrage(2, 'tools/call', {'name': 'status'})],
+        appLaeuft: () async => true,
+        aufAppWarten: const Duration(seconds: 30),
+      );
+      expect(uhr.elapsed, lessThan(const Duration(seconds: 5)));
+      expect(r.last['id'], 2);
+      expect(r.last['result']['isError'], isTrue);
+      expect(
+        r.last['result']['content'].single['text'],
+        'Profil moodle-test ist nicht angemeldet. In moocp bei diesem Profil anmelden, dann noch einmal versuchen.',
+      );
+      expect(app.verbindungen, isEmpty);
+    });
+
+    test('die App läuft nicht: sie wird gestartet und abgewartet wie bisher', () async {
+      var gestartet = 0;
+      final r = await laufen(
+        [anmelden(1), anfrage(2, 'tools/call')],
+        appLaeuft: () async => false,
+        appStarten: () async {
+          gestartet++;
+          return true;
+        },
+        aufAppWarten: const Duration(milliseconds: 400),
+      );
+      expect(gestartet, 1);
       expect(r.last['result']['content'].single['text'], contains('noch nicht bereit'));
     });
 

@@ -246,7 +246,34 @@ class LaufendePlugins implements WerkzeugQuelle {
 
   /// Benachrichtigt die Oberfläche bei Änderungen an Zustand, Absturz oder
   /// Neustart eines Plugins.
-  Listenable get aenderungen => zustaende;
+  late final Listenable aenderungen = Listenable.merge([zustaende, _aktionenAenderung]);
+
+  final _aktionenAenderung = _WerkzeugAenderung();
+  final _laufendeAktionen = <String>{};
+  final _aktionsMeldungen = <String, PluginAktionErgebnis>{};
+
+  /// Ob die Aktion [kennung] von [e] gerade läuft. Der Stand liegt hier statt
+  /// in der Oberfläche, damit er einen Wechsel der Kategorie übersteht (#506).
+  bool aktionLaeuft(PluginEintrag e, String kennung) => _laufendeAktionen.contains('${e.ordner}:$kennung');
+
+  /// Das letzte Ergebnis einer Aktion von [e] (nur mit Text oder Fehler).
+  PluginAktionErgebnis? aktionsMeldung(PluginEintrag e) => _aktionsMeldungen[e.ordner];
+
+  /// Löst die Aktion auf Klick aus: höchstens einmal zugleich je Aktion, mit
+  /// Ergebnis in [aktionsMeldung]; Änderungen kommen über [aenderungen].
+  Future<void> aktionStarten(PluginEintrag e, String kennung, {required Profil profil}) async {
+    final schluessel = '${e.ordner}:$kennung';
+    if (!_laufendeAktionen.add(schluessel)) return;
+    _aktionsMeldungen.remove(e.ordner);
+    _aktionenAenderung.melden();
+    try {
+      final ergebnis = await aktionAusfuehren(e, kennung, profil: profil);
+      if (!ergebnis.ok || ergebnis.text.isNotEmpty) _aktionsMeldungen[e.ordner] = ergebnis;
+    } finally {
+      _laufendeAktionen.remove(schluessel);
+      _aktionenAenderung.melden();
+    }
+  }
 
   final _werkzeugAenderung = _WerkzeugAenderung();
 

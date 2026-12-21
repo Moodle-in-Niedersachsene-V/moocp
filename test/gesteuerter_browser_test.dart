@@ -78,6 +78,29 @@ void main() {
       aufgeraeumt(a);
     });
 
+    String lage(num x) => '{"x":$x,"y":0,"w":100,"h":50,"sperren":[]}';
+
+    test('Layout bewegt sich noch: erst die ruhige Lage wird aufgenommen (#34)', () async {
+      final a = FakeAdapter(messungen: [lage(0), lage(40), lage(40), lage(40)]);
+      expect((await lauf(a)).bilder, hasLength(1));
+      expect(a.log.where((z) => z == 'aufnehmen'), hasLength(1));
+    });
+
+    test('Lage ändert sich während der Aufnahme: neuer Versuch, dann ein gültiges Bild (#34)', () async {
+      final a = FakeAdapter(messungen: [lage(0), lage(0), lage(40), lage(40), lage(40), lage(40)]);
+      final r = await lauf(a);
+      expect(r.bilder, hasLength(1));
+      expect(a.log.where((z) => z == 'aufnehmen'), hasLength(2));
+    });
+
+    test('Lage ändert sich bei jedem Versuch: kein Bild statt eines verschobenen (#34)', () async {
+      final a = FakeAdapter(messungen: [
+        for (var i = 0; i < 3; i++) ...[lage(i * 100), lage(i * 100), lage(i * 100 + 50)],
+      ]);
+      await expectLater(lauf(a), throwsA(isA<MoodleFehler>().having((e) => '$e', 'Text', contains('Layout'))));
+      aufgeraeumt(a);
+    });
+
     test('unbekannter Inhalt wird gesperrt und nie an die App gegeben', () async {
       final a = FakeAdapter(anfragen: const [
         BrowserAnfrage(

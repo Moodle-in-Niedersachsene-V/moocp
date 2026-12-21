@@ -65,7 +65,8 @@ class FakeAdapter implements BrowserAdapter {
     this.anfragen = const [],
     this.cookieListe = const [],
     this.navigationBeimOeffnen,
-  });
+    List<String> messungen = const [],
+  }) : _messungen = [...messungen];
 
   @override
   final BrowserFaehigkeiten faehigkeiten;
@@ -86,6 +87,10 @@ class FakeAdapter implements BrowserAdapter {
   final List<BrowserAnfrage> anfragen;
   final List<BrowserCookie> cookieListe;
   final String? navigationBeimOeffnen;
+
+  /// Die Antworten auf die Messung des Inhaltsbereichs der Reihe nach; ist die
+  /// Liste leer, gilt immer dieselbe Lage.
+  final List<String> _messungen;
 
   /// Worum der Adapter gebeten wurde, der Reihe nach.
   final log = <String>[];
@@ -161,6 +166,8 @@ class FakeAdapter implements BrowserAdapter {
     if (verbindung.isCompleted) throw MoodleFehler('Browser: Verbindung beendet.');
     if (js.contains('__moocpFehler || []')) return '[]';
     if (js.contains('filter_mathjaxloader_equation')) return '{"huellen":0,"gesetzt":0,"text":0}';
+    if (_messungen.length > 1) return _messungen.removeAt(0);
+    if (_messungen.length == 1) return _messungen.single;
     return '{"x":0,"y":0,"w":100,"h":50,"sperren":[]}';
   }
 

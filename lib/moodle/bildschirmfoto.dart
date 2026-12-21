@@ -378,42 +378,80 @@ Future<Aufnahme> aufnehmen({
       }
       // Ohne Druckaufbereitung: der Inhalt mit den Druck-Stylesheets.
     }
-    final b = jsonDecode(await _text(browser, _bereich(inhalt))) as Map?;
-    if (b == null) {
-      throw MoodleFehler(
-        'Der Inhalt (${inhalt.$1}) ist auf der Seite nicht zu finden -- kein Bild.',
-      );
-    }
-    final x = (b['x'] as num).floorToDouble(),
-        y = (b['y'] as num).floorToDouble();
-    final w = (b['w'] as num).ceilToDouble(),
-        h = (b['h'] as num).ceilToDouble();
-    if (w < 1 || h < 1) throw MoodleFehler('Der Inhalt ist leer.');
-    final teile = teilen(h, [
-      for (final s in (b['sperren'] as List? ?? const []).cast<List>())
-        ((s[0] as num).toDouble(), (s[1] as num).toDouble()),
-    ]);
-    if (teile.length > _hoechstensTeile) {
-      throw MoodleFehler(
-        'Die Seite ist zu lang für Bildschirmfotos (${h.toInt()} Pixel, mehr als '
-        '$_hoechstensTeile Teile).',
-      );
-    }
-    final zerschnitten = [
-      for (var i = 0; i < teile.length; i++)
-        if (teile[i].zerschnitten) i + 1,
-    ];
-    a.ausschnitt =
-        '${druck ? 'wie gedruckt (ohne Druckaufbereitung), ' : 'wie am Bildschirm, '}nur der Inhalt, '
-        '${w.toInt()} × ${h.toInt()} Pixel'
-        '${teile.length < 2 ? '' : ', in ${teile.length} Teilen, geteilt zwischen Zeilen und Elementen'}'
-        '${zerschnitten.isEmpty ? '' : '; Teil ${zerschnitten.join(', ')} endet mitten in einem Element, das '
-                  'höher ist als ein Bild, und der nächste wiederholt ${_ueberlappung.toInt()} Pixel davon'}';
-    for (final t in teile) {
-      a.bilder.add(await browser.aufnehmen((x: x, y: y + t.oben, breite: w, hoehe: t.hoehe)));
+    // Der Inhalt verschiebt sich, solange die Seite ihr Layout noch ändert
+    // (Schriften, Seitenleisten, Übergänge): Gemessen wird erst, wenn zwei
+    // Messungen hintereinander dasselbe ergeben, und nach der Aufnahme noch
+    // einmal. Weicht die Lage dann ab, gilt das Bild nicht (#34).
+    for (var versuch = 1;; versuch++) {
+      final b = await _ruhigMessen(browser, inhalt);
+      final x = (b['x'] as num).floorToDouble(), y = (b['y'] as num).floorToDouble();
+      final w = (b['w'] as num).ceilToDouble(), h = (b['h'] as num).ceilToDouble();
+      if (w < 1 || h < 1) throw MoodleFehler('Der Inhalt ist leer.');
+      final teile = teilen(h, [
+        for (final s in (b['sperren'] as List? ?? const []).cast<List>())
+          ((s[0] as num).toDouble(), (s[1] as num).toDouble()),
+      ]);
+      if (teile.length > _hoechstensTeile) {
+        throw MoodleFehler(
+          'Die Seite ist zu lang für Bildschirmfotos (${h.toInt()} Pixel, mehr als '
+          '$_hoechstensTeile Teile).',
+        );
+      }
+      final bilder = <Uint8List>[
+        for (final t in teile) await browser.aufnehmen((x: x, y: y + t.oben, breite: w, hoehe: t.hoehe)),
+      ];
+      final danach = await _messen(browser, inhalt);
+      if (danach == null || !_gleicheLage(b, danach)) {
+        if (versuch < _aufnahmeVersuche) continue;
+        throw MoodleFehler(
+          'Die Seite hat ihr Layout während der Aufnahme verändert -- kein Bild. Später noch einmal versuchen.',
+        );
+      }
+      final zerschnitten = [
+        for (var i = 0; i < teile.length; i++)
+          if (teile[i].zerschnitten) i + 1,
+      ];
+      a.ausschnitt =
+          '${druck ? 'wie gedruckt (ohne Druckaufbereitung), ' : 'wie am Bildschirm, '}nur der Inhalt, '
+          '${w.toInt()} × ${h.toInt()} Pixel'
+          '${teile.length < 2 ? '' : ', in ${teile.length} Teilen, geteilt zwischen Zeilen und Elementen'}'
+          '${zerschnitten.isEmpty ? '' : '; Teil ${zerschnitten.join(', ')} endet mitten in einem Element, das '
+                    'höher ist als ein Bild, und der nächste wiederholt ${_ueberlappung.toInt()} Pixel davon'}';
+      a.bilder.addAll(bilder);
+      break;
     }
     return a;
   });
+}
+
+/// Wie oft eine Aufnahme wiederholt wird, wenn sich die Lage des Inhalts
+/// während der Aufnahme ändert.
+const int _aufnahmeVersuche = 3;
+
+/// Abstand zwischen zwei Messungen, bis das Layout steht, und wie viele es
+/// höchstens gibt.
+const Duration _messabstand = Duration(milliseconds: 150);
+const int _hoechstensMessungen = 20;
+
+Future<Map?> _messen(GesteuerterBrowser browser, (String, String?) inhalt) async =>
+    jsonDecode(await _text(browser, _bereich(inhalt))) as Map?;
+
+bool _gleicheLage(Map a, Map b) =>
+    ['x', 'y', 'w', 'h'].every((k) => ((a[k] as num) - (b[k] as num)).abs() < 1);
+
+/// Misst, bis zwei Messungen hintereinander dieselbe Lage ergeben.
+Future<Map> _ruhigMessen(GesteuerterBrowser browser, (String, String?) inhalt) async {
+  var vorher = await _messen(browser, inhalt);
+  for (var i = 0; i < _hoechstensMessungen; i++) {
+    if (vorher == null) {
+      throw MoodleFehler('Der Inhalt (${inhalt.$1}) ist auf der Seite nicht zu finden -- kein Bild.');
+    }
+    await Future<void>.delayed(_messabstand);
+    final jetzt = await _messen(browser, inhalt);
+    if (jetzt != null && _gleicheLage(vorher, jetzt)) return jetzt;
+    vorher = jetzt;
+  }
+  throw MoodleFehler('Die Seite kommt nicht zur Ruhe (ihr Layout ändert sich laufend) -- kein Bild.');
 }
 
 Future<String> _text(GesteuerterBrowser browser, String js) async => '${await browser.auswerten(js)}';

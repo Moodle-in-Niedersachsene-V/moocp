@@ -2535,6 +2535,11 @@ class MoodleZugang {
   static Future<Anmeldeseite> anmeldeseitePruefen(Protokoll protokoll, String adresse) =>
       _anmeldeseitePruefen(protokoll, adresse, http: false);
 
+  /// Das Erkennen der Anmeldeseite für das Adressfeld des Anmeldefensters:
+  /// [anmeldeseitePruefen] mit eigenem Zugang, nie mit der Sitzung dieses
+  /// Zugangs. Eine Methode, damit ein Test-Doppel sie ersetzen kann.
+  Future<Anmeldeseite> anmeldeseiteErkennen(String adresse) => anmeldeseitePruefen(protokoll, adresse);
+
   /// Wie [anmeldeseitePruefen] gegen eine Testinstanz auf http://127.0.0.1.
   @visibleForTesting
   static Future<Anmeldeseite> anmeldeseitePruefenFuerTest(Protokoll protokoll, String adresse) {

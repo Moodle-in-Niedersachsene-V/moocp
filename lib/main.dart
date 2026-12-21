@@ -813,6 +813,11 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   /// (E41); null, solange nichts erkannt ist. Dient nur dem Vorschlag der
   /// Anmeldeart: Die App öffnet nie einen erkannten Knopf.
   Anmeldeseite? _erkannt;
+
+  /// Antwortet unter der Adresse kein Moodle, sagt die Erkennung es unter dem
+  /// Adressfeld; sie sperrt die Anmeldung nicht. Netz und Schutzdienst gehören
+  /// nicht dazu: Sie sagen nichts über die Adresse.
+  String? _adressHinweis;
   bool _erkennt = false;
 
   /// Zählt die Erkennungen: Ein Ergebnis zählt nur, wenn es die letzte ist
@@ -1446,6 +1451,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
       // Zugangsdaten und Erkennung gehören zum gelöschten Profil.
       _erkennungNr++;
       _erkannt = null;
+      _adressHinweis = null;
       _erkennt = false;
       _benutzer.clear();
       _passwort.clear();
@@ -1935,6 +1941,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
       // wird verworfen (_erkennen).
       _erkennungNr++;
       _erkannt = null;
+      _adressHinweis = null;
       _erkennt = false;
       _loadAddress(_profil.adresse);
       _benutzer.clear();
@@ -2799,20 +2806,31 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     }
     final instanz = _aktiv;
     final nr = ++_erkennungNr;
-    setState(() => _erkennt = true);
+    setState(() {
+      _erkennt = true;
+      _adressHinweis = null;
+    });
     Anmeldeseite? gefunden;
+    String? hinweis;
     try {
       // Eigener Zugang, nicht der des Profils: Eine gleichzeitige Anmeldung
       // behält ihre Sitzung.
-      gefunden = await MoodleZugang.anmeldeseitePruefen(instanz.dienst.protokoll, adresse);
+      gefunden = await instanz.moodle.anmeldeseiteErkennen(adresse);
+    } on MoodleFehler catch (e) {
+      instanz.dienst.protokoll.eintrag(Art.info, 'Anmeldeseite nicht geprüft (${e.runtimeType})');
+      // Der Text des Fehlers sagt, was an der Adresse zu tun ist. Nicht
+      // erreichbar und Schutzdienst liegen an der Verbindung, nicht an der Adresse.
+      if (e is! MoodleNichtErreichbar && e is! SchutzPruefung && e is! NichtAngemeldet) hinweis = e.meldung;
     } catch (e) {
       instanz.dienst.protokoll.eintrag(Art.info, 'Anmeldeseite nicht geprüft (${e.runtimeType})');
     }
     // Ein späteres Ergebnis (anderes Profil, andere Adresse, neuere Prüfung) hat Vorrang.
     if (!mounted || nr != _erkennungNr) return;
+    final gilt = identical(_aktiv, instanz) && _adresse.text.trim() == adresse;
     setState(() {
       _erkennt = false;
-      _erkannt = identical(_aktiv, instanz) && _adresse.text.trim() == adresse ? gefunden : null;
+      _erkannt = gilt ? gefunden : null;
+      _adressHinweis = gilt ? hinweis : null;
     });
   }
 
@@ -3078,6 +3096,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
                     onSubmitted: (_) => _markAddress(),
                     onChanged: (_) {
                       _erkannt = null;
+                      _adressHinweis = null;
                       if (_fremdesPasswortEntfernen()) _passwordHint = _otherAddressHint;
                       // Also enables or disables the login buttons.
                       if (_addressChecked) {
@@ -3095,6 +3114,12 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
                       errorMaxLines: 3,
                     ),
                   ),
+                  if (_adressHinweis case final hinweis?)
+                    Padding(
+                      key: const Key('adresse-hinweis'),
+                      padding: const EdgeInsets.only(top: 8),
+                      child: LoginMessageBanner(message: LoginMessage.warning(hinweis)),
+                    ),
                   const SizedBox(height: 8),
                   AnmeldeartBereich(
                     art: _profil.anmeldeart,

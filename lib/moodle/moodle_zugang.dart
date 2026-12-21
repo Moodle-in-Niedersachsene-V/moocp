@@ -125,8 +125,6 @@ class AnfrageGesperrt extends MoodleFehler {
   AnfrageGesperrt(super.meldung);
 }
 
-/// Der Zugang ist nicht angemeldet: Die Lehrkraft muss sich in der App
-/// anmelden. Nichts wurde gesendet.
 /// Was das Lesen der Anmeldeseite über die Adresse sagt ([AnmeldeseiteFehler]).
 enum AnmeldeseiteProblem {
   /// Die Anmeldeseite antwortet mit 404 oder ist die Seite eines anderen
@@ -154,6 +152,8 @@ class AnmeldeseiteFehler extends MoodleFehler {
   final AnmeldeseiteProblem problem;
 }
 
+/// Der Zugang ist nicht angemeldet: Die Lehrkraft muss sich in der App
+/// anmelden. Nichts wurde gesendet.
 class NichtAngemeldet extends MoodleFehler {
   NichtAngemeldet() : super('Nicht angemeldet. Bitte in der App anmelden.');
 }

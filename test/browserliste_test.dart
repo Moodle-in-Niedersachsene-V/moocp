@@ -13,7 +13,7 @@ import 'hilfen/basispfad.dart';
 /// unter beiden gleich entscheiden.
 late Instanzadresse _instanz;
 
-/// Die wwwroot der laufenden Gruppe als Text.
+/// Die Instanzadresse der laufenden Gruppe als Text.
 String get _w => _instanz.anzeige;
 
 /// [seiten]: ohne Angabe die angefragte Adresse selbst -- dann zählt nur,
@@ -433,12 +433,12 @@ void _regeln() {
   });
 }
 
-/// Moodle unter /schule (E40): Was der Browser außerhalb der wwwroot anfragt,
+/// Moodle unter /schule (E40): Was der Browser außerhalb der Instanzadresse anfragt,
 /// ist nicht Moodle, auch auf demselben Rechner; die Regeln sehen nur den
 /// Moodle-Pfad, auch eine verankerte Regel der Sperrliste greift unter dem
 /// Basispfad.
 void _ausserhalb() {
-  test('außerhalb der wwwroot: gesperrt, auch als Seite und auch, wenn die Regel dort erlaubte', () {
+  test('außerhalb der Instanzadresse: gesperrt, auch als Seite und auch, wenn die Regel dort erlaubte', () {
     for (final a in [
       'https://moodle.schule.example/theme/styles.php/boost/1/all',
       'https://moodle.schule.example/schule2/theme/styles.php/boost/1/all',

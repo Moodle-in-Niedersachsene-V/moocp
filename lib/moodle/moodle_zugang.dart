@@ -127,6 +127,32 @@ class AnfrageGesperrt extends MoodleFehler {
 
 /// Der Zugang ist nicht angemeldet: Die Lehrkraft muss sich in der App
 /// anmelden. Nichts wurde gesendet.
+/// Was das Lesen der Anmeldeseite über die Adresse sagt ([AnmeldeseiteFehler]).
+enum AnmeldeseiteProblem {
+  /// Die Anmeldeseite antwortet mit 404: unter der Adresse liegt kein Moodle.
+  nichtGefunden('Unter dieser Adresse antwortet kein Moodle. Die Adresse der Moodle-Startseite eingeben, so wie der '
+      'Browser sie zeigt (ohne Seite dahinter wie /my).'),
+
+  /// Die Anmeldeseite leitet auf eine andere Seite innerhalb von Moodle um.
+  weiterleitung('Moodle leitet unter dieser Adresse auf eine andere Seite um. Die Adresse so eingeben, wie Moodle sie '
+      'im Browser zeigt.'),
+
+  /// Jede andere Antwort (etwa 429, 500, 503): sagt nichts über die Adresse.
+  andere(null);
+
+  const AnmeldeseiteProblem(this.hinweis);
+
+  /// Der Satz für die Lehrkraft unter dem Adressfeld; null: keiner.
+  final String? hinweis;
+}
+
+/// Ein [MoodleFehler] beim Lesen der Anmeldeseite, mit der Art, an der das
+/// Adressfeld erkennt, ob es der Lehrkraft etwas sagen soll (nie am Text).
+class AnmeldeseiteFehler extends MoodleFehler {
+  AnmeldeseiteFehler(this.problem, super.meldung);
+  final AnmeldeseiteProblem problem;
+}
+
 class NichtAngemeldet extends MoodleFehler {
   NichtAngemeldet() : super('Nicht angemeldet. Bitte in der App anmelden.');
 }
@@ -2597,12 +2623,18 @@ class MoodleZugang {
     if (umgeleitet != null) {
       seite = umgeleitet;
       if (!seite.leitetAufSsoWeiter) {
-        throw MoodleFehler('Die Anmeldeseite leitet innerhalb von Moodle weiter (Status ${r.status}); die Anmeldeart ist so nicht zu erkennen.');
+        throw AnmeldeseiteFehler(
+          AnmeldeseiteProblem.weiterleitung,
+          'Die Anmeldeseite leitet innerhalb von Moodle weiter (Status ${r.status}); die Anmeldeart ist so nicht zu erkennen.',
+        );
       }
     } else if (r.status == 200) {
       seite = Anmeldeseite.ausText(r.adresse, r.text);
     } else {
-      throw MoodleFehler('Die Anmeldeseite antwortet mit Status ${r.status}.');
+      throw AnmeldeseiteFehler(
+        r.status == 404 ? AnmeldeseiteProblem.nichtGefunden : AnmeldeseiteProblem.andere,
+        'Die Anmeldeseite antwortet mit Status ${r.status}.',
+      );
     }
     // Nur Arten und Zahl: Namen und Adressen der Anbieter gehören nicht ins
     // Protokoll (A4).

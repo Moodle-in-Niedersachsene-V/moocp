@@ -1448,11 +1448,8 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     if (letztes) _listeAblegen();
     setState(() {
       _loadAddress(_profil.adresse);
-      // Zugangsdaten und Erkennung gehören zum gelöschten Profil.
-      _erkennungNr++;
-      _erkannt = null;
-      _adressHinweis = null;
-      _erkennt = false;
+      // Zugangsdaten gehören zum gelöschten Profil, die Erkennung auch
+      // (_loadAddress verwirft sie).
       _benutzer.clear();
       _passwort.clear();
       _passwortGehoertZu = null;
@@ -1937,12 +1934,6 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   Future<({AnmeldeAuftrag auftrag, String? instanzadresse})?> _profilLaden(int index, int nr) async {
     setState(() {
       _profilIndex = index;
-      // Eine noch laufende Erkennung gehört zum alten Profil: ihr Ergebnis
-      // wird verworfen (_erkennen).
-      _erkennungNr++;
-      _erkannt = null;
-      _adressHinweis = null;
-      _erkennt = false;
       _loadAddress(_profil.adresse);
       _benutzer.clear();
       _passwort.clear();
@@ -2271,6 +2262,12 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   /// once, so the disabled login buttons show their reason (#483). Call inside
   /// setState.
   void _loadAddress(String address) {
+    // Erkennung und Hinweis gehören zur alten Adresse; eine noch laufende
+    // Erkennung wird verworfen (_erkennen).
+    _erkennungNr++;
+    _erkannt = null;
+    _adressHinweis = null;
+    _erkennt = false;
     _adresse.text = address;
     _clearFieldErrors();
     _markLoadedAddress();
@@ -2801,7 +2798,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   Future<void> _erkennen() async {
     final adresse = _adresse.text.trim();
     final uri = Uri.tryParse(adresse);
-    if (_moodle.angemeldet || _beschaeftigt || uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+    if (_moodle.angemeldet || _beschaeftigt || _addressError != null || uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
       return;
     }
     final instanz = _aktiv;
@@ -2818,9 +2815,10 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
       gefunden = await instanz.moodle.anmeldeseiteErkennen(adresse);
     } on MoodleFehler catch (e) {
       instanz.dienst.protokoll.eintrag(Art.info, 'Anmeldeseite nicht geprüft (${e.runtimeType})');
-      // Der Text des Fehlers sagt, was an der Adresse zu tun ist. Nicht
-      // erreichbar und Schutzdienst liegen an der Verbindung, nicht an der Adresse.
-      if (e is! MoodleNichtErreichbar && e is! SchutzPruefung && e is! NichtAngemeldet) hinweis = e.meldung;
+      // Nur 404 und Weiterleitung sagen etwas über die Adresse; Netz, Schutzdienst
+      // und Serverfehler (429, 500, 503) nicht. Der Text des Fehlers geht nur
+      // ins Protokoll, der Hinweis ist ein eigener, gleichbleibender Satz.
+      if (e is AnmeldeseiteFehler) hinweis = e.problem.hinweis;
     } catch (e) {
       instanz.dienst.protokoll.eintrag(Art.info, 'Anmeldeseite nicht geprüft (${e.runtimeType})');
     }
@@ -3114,7 +3112,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
                       errorMaxLines: 3,
                     ),
                   ),
-                  if (_adressHinweis case final hinweis?)
+                  if (_adressHinweis case final hinweis? when _addressError == null && !angemeldet)
                     Padding(
                       key: const Key('adresse-hinweis'),
                       padding: const EdgeInsets.only(top: 8),

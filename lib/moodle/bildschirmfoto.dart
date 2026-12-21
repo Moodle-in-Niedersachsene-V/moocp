@@ -389,11 +389,25 @@ Future<Aufnahme> aufnehmen({
     // (Schriften, Seitenleisten, Übergänge): Gemessen wird erst, wenn zwei
     // Messungen hintereinander dasselbe ergeben, und nach der Aufnahme noch
     // einmal. Weicht die Lage dann ab, gilt das Bild nicht (#34).
+    var fensterHoehe = math.min(math.max(aufnahmeHoehe, seitenhoehe ?? 0), _hoechsteFensterhoehe);
     for (var versuch = 1;; versuch++) {
-      final b = await _ruhigMessen(browser, inhalt);
-      final x = (b['x'] as num).floorToDouble(), y = (b['y'] as num).floorToDouble();
-      final w = (b['w'] as num).ceilToDouble(), h = (b['h'] as num).ceilToDouble();
+      var b = await _ruhigMessen(browser, inhalt);
+      var x = (b['x'] as num).floorToDouble(), y = (b['y'] as num).floorToDouble();
+      var w = (b['w'] as num).ceilToDouble(), h = (b['h'] as num).ceilToDouble();
       if (w < 1 || h < 1) throw MoodleFehler('Der Inhalt ist leer.');
+      // Scrollt die Seite in einem inneren Kasten (scrollHeight des Dokuments
+      // ist dann nur die Fensterhöhe), zeigt erst die Lage des Inhalts, wie
+      // hoch das Fenster sein muss.
+      final noetig = (y + h).ceil();
+      if (noetig > fensterHoehe && noetig <= _hoechsteFensterhoehe) {
+        fensterHoehe = noetig;
+        await browser.fensterSetzen(aufnahmeBreite, fensterHoehe);
+        b = await _ruhigMessen(browser, inhalt);
+        x = (b['x'] as num).floorToDouble();
+        y = (b['y'] as num).floorToDouble();
+        w = (b['w'] as num).ceilToDouble();
+        h = (b['h'] as num).ceilToDouble();
+      }
       final teile = teilen(h, [
         for (final s in (b['sperren'] as List? ?? const []).cast<List>())
           ((s[0] as num).toDouble(), (s[1] as num).toDouble()),

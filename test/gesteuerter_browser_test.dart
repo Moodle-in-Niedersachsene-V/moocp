@@ -84,6 +84,12 @@ void main() {
       expect(a.log.where((z) => z.startsWith('fenster')), ['fenster 1280x900', 'fenster 1280x2500']);
     });
 
+    test('Seite scrollt in einem Kasten: das Fenster wächst nach der Lage des Inhalts (#34)', () async {
+      final a = FakeAdapter(messungen: ['{"x":0,"y":800,"w":100,"h":500,"sperren":[]}']);
+      await lauf(a);
+      expect(a.log.where((z) => z.startsWith('fenster')), ['fenster 1280x900', 'fenster 1280x1300']);
+    });
+
     String lage(num x) => '{"x":$x,"y":0,"w":100,"h":50,"sperren":[]}';
 
     test('Layout bewegt sich noch: erst die ruhige Lage wird aufgenommen (#34)', () async {

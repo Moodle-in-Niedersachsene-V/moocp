@@ -238,7 +238,16 @@ setTimeout(() => { window.__fertig = true; }, 4000);
       // gesperrten Proxy endet. Das NetLog des Browsers nennt jede Anfrage an
       // seinen Namensauflöser.
       expect(_aufgeloest(netlog), isEmpty, reason: 'Diese Namen löste der Browser auf');
-      expect(erlaubt.treffer, greaterThan(0), reason: 'der erlaubte Tunnel geht auf');
+      // Der Tunnel kann unter Last später aufgehen als die Seite fertig ist.
+      final tunnelUhr = Stopwatch()..start();
+      while (erlaubt.treffer == 0 && tunnelUhr.elapsed < const Duration(seconds: 15)) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      expect(
+        erlaubt.treffer,
+        greaterThan(0),
+        reason: 'der erlaubte Tunnel geht auf; Protokoll: ${[for (final e in protokoll.eintraege) e.text].join(' | ')}',
+      );
       // Die Seite selbst kam durch die App.
       expect(seite.gesehen, contains(_seite));
     },

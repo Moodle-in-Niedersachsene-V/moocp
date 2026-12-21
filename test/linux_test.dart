@@ -114,6 +114,8 @@ void main() {
     });
 
     test('fehlendes Claude Code nennt Suchorte und nächsten Schritt', () {
+      festeProgrammOrdner = [p.join(heim, '.npm-global', 'bin')];
+      addTearDown(() => festeProgrammOrdner = null);
       final claude = ClaudeCode({'HOME': heim, 'PATH': ''});
       expect(claude.hindernis, contains('.local/bin'));
       expect(claude.hindernis, contains('installieren'));

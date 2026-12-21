@@ -1583,7 +1583,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
       );
     }
     if (!mounted) return false;
-    // Wer Claude Code benutzt, dessen claude.exe aber nicht gefunden wird:
+    // Wer Claude Code benutzt, dessen Programmdatei aber nicht gefunden wird:
     // Wo gesucht und was verworfen wurde, zeigt eine geänderte Ablage von
     // Claude Desktop ohne Diagnoseskript.
     for (final w in stand?.werkzeuge ?? const <Werkzeugstand>[]) {

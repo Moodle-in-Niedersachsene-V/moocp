@@ -323,6 +323,7 @@ String? claudeFinden(Map<String, String> umgebung, {List<String>? bericht}) {
   final breit = _besteVersion(_breiteSuche(wurzeln), gut);
   if (breit != null) return breit;
   bericht?.addAll([
+    // Nur Linux (E24): die tatsächlich durchsuchten Programmordner nennen.
     if (Platform.isLinux)
       'durchsucht: ${{..._pfad(umgebung), if (heim != null) p.join(heim, '.local', 'bin'), ..._unixVerzeichnisse(heim)}.join('; ')}'
     else
@@ -500,6 +501,7 @@ class ClaudeCode extends KiWerkzeug {
   @override
   String? get hindernis => bedienbar
       ? null
+      // Nur Linux (E24): hier wird die CLI statt Claude Desktop installiert.
       : Platform.isLinux
       ? 'Claude Code nicht gefunden. Gesucht wurde im PATH und unter ~/.local/bin, ~/.npm-global/bin, '
           '~/.bun/bin sowie in den Systemordnern. Claude Code CLI installieren und danach „Nochmal prüfen“.'

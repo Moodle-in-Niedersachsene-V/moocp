@@ -1496,11 +1496,25 @@ List<String> uebrigeFelderAbweichung(Felder vorher, Felder nachher) {
 
 // Die Gruppenlisten werden von JavaScript aus diesen Hidden-Feldern aufgebaut.
 // Weder selectedGroups noch availableGroups sind die gespeicherte Auswahl.
-Map<String, String> _wahlgruppen(Felder felder) => {
-  for (final e in felder)
-    if (e.key == 'serializedselectedgroups' ||
-        RegExp(r'^group_\d+_limit$').hasMatch(e.key)) e.key: e.value,
-};
+// Verglichen werden die Auswahl ohne ihre Reihenfolge (Moodle gibt sie nicht
+// in der gesendeten zurück) und die Limits der ausgewählten Gruppen.
+Map<String, String> _wahlgruppen(Felder felder) {
+  final auswahl = wertIn(felder, 'serializedselectedgroups');
+  if (auswahl == null) return const {};
+  final ids = auswahl.split(';').where((id) => id.isNotEmpty).toList()..sort();
+  return {
+    'serializedselectedgroups': ids.join(';'),
+    for (final id in ids) 'group_${id}_limit': wertIn(felder, 'group_${id}_limit') ?? '',
+  };
+}
+
+/// Ob [feld] zu dem gehört, was `gruppenauswahl` oder `gruppenlimits` setzen.
+/// Die Gruppenwahl-Probe prüft es exakt.
+bool _istWahlfeld(String feld, Map<String, Object?> einstellungen) {
+  final auswahl = einstellungen.containsKey(gruppenauswahlSchluessel);
+  return (auswahl && feld == 'serializedselectedgroups') ||
+      ((auswahl || einstellungen.containsKey(gruppenlimitsSchluessel)) && RegExp(r'^group_\d+_limit$').hasMatch(feld));
+}
 
 bool _gleicheWahlgruppen(Felder a, Felder b) =>
     _gleicheWerte(_wahlgruppen(a), _wahlgruppen(b));
@@ -1508,13 +1522,20 @@ bool _gleicheWahlgruppen(Felder a, Felder b) =>
 bool _gleicheWerte(Map<String, String> a, Map<String, String> b) =>
     a.length == b.length && a.entries.every((e) => b[e.key] == e.value);
 
-/// Was beim Setzen von Gruppenlimits nicht offensichtlich ist.
+/// Was beim Setzen von Gruppenauswahl und Gruppenlimits nicht offensichtlich ist.
 String? _limitHinweis(String? modul, Map<String, Object?> einstellungen, Felder nachher) {
   final wert = einstellungen[gruppenlimitsSchluessel];
-  if (modul != 'choicegroup' || wert == null) return null;
-  final werte = wert is Map ? wert.values : [wert];
+  final auswahl = einstellungen.containsKey(gruppenauswahlSchluessel);
+  if (modul != 'choicegroup' || (wert == null && !auswahl)) return null;
+  final werte = [
+    if (wert is Map) ...wert.values else ?wert,
+    // Bei neuer Auswahl mit Begrenzung zählt jede gewählte Gruppe.
+    if (auswahl && wertIn(nachher, 'limitanswers') == '1')
+      for (final e in _wahlgruppen(nachher).entries)
+        if (e.key != 'serializedselectedgroups') e.value,
+  ];
   final hinweise = [
-    if (wertIn(nachher, 'limitanswers') != '1')
+    if (wert != null && wertIn(nachher, 'limitanswers') != '1')
       'Hinweis: Die Limits wirken erst, wenn „limitanswers“ auf „Aktivieren“ steht.',
     if (werte.any((w) => int.tryParse('$w'.trim()) == 0))
       'Hinweis: Limit 0 heißt, in diese Gruppe kann sich niemand eintragen.',
@@ -1601,7 +1622,8 @@ void _pruefeStand(
     final unzulaessig = einstellungen.where((k) => !erlaubt.contains(k)).toList();
     if (unzulaessig.isNotEmpty || bereiche.isNotEmpty) {
       throw MoodleFehler('${typName(f.modul)}: Nur Beschreibung und normale Optionen; '
-          'Gruppenauswahl, Bilder und Dateien können nicht geändert werden. '
+          '${f.modul == 'choicegroup' ? 'die Gruppenauswahl geht nur über die Einstellung gruppenauswahl, ' : 'Gruppenauswahl, '}'
+          'Bilder und Dateien können nicht geändert werden. '
           'Nicht unterstützt: ${unzulaessig.join(', ')}. Nichts gespeichert.');
     }
     if (f.modul == 'choicegroup' && !_gleicheWahlgruppen(werte, f.felder)) {
@@ -2024,6 +2046,13 @@ Future<Aenderung?> _vorbereiten(
   }
   final limitHinweis = _limitHinweis(vorab.modul, einstellungen, probeFelder);
   if (limitHinweis != null) einzelheiten.add(limitHinweis);
+  if (einstellungen.containsKey(gruppenauswahlSchluessel)) {
+    final weg = abgewaehlteGruppen(vorab.form, probeFelder);
+    if (weg.isNotEmpty) {
+      einzelheiten.add('Aus der Auswahl fallen: ${weg.join(', ')} -- dort nicht mehr wählbar; '
+          'die Gruppen selbst bleiben im Kurs.');
+    }
+  }
   if (neuSpeichern &&
       zuSchreiben.isEmpty &&
       bereiche.isEmpty &&
@@ -2180,7 +2209,7 @@ Future<(Formular, List<Gesetzt>)> _formularFuerAenderungPruefen(
     throw MoodleFehler('${typName(a.vorab.modul)}: Die freigegebene Gruppenwahl hat sich seit der Freigabe geändert. Nichts gespeichert; neu lesen und planen.');
   }
   if (a.vorab.modul == 'choicegroup' && !_gleicheWerte(a.wahlSoll, _wahlgruppen(f.felder))) {
-    throw MoodleFehler('Gruppenwahl: Die freigegebenen Gruppenlimits passen nicht mehr zu den Gruppen. Nichts gespeichert; neu lesen und planen.');
+    throw MoodleFehler('Gruppenwahl: Die freigegebene Gruppenauswahl mit ihren Limits passt nicht mehr zu den Gruppen. Nichts gespeichert; neu lesen und planen.');
   }
   return (f, gesetzt);
 }
@@ -2272,9 +2301,8 @@ Future<Probe> _rueckleseProbe(
             .where((k) =>
                 !a.einstellungen.keys.any((e) => k == e || k.startsWith('$e[')) &&
                 !a.zuSchreiben.any((e) => k.startsWith('$e[')) &&
-                // Gesetzte Limits prüft die Gruppenwahl-Probe unten exakt.
-                !(a.einstellungen.containsKey(gruppenlimitsSchluessel) &&
-                    RegExp(r'^group_\d+_limit$').hasMatch(k)))
+                // Gesetzte Auswahl und Limits prüft die Gruppenwahl-Probe unten exakt.
+                !_istWahlfeld(k, a.einstellungen))
             .toList();
     probe.pruefe(
         g.modul == a.vorab.modul && g.kurs == a.vorab.kurs,
@@ -2288,7 +2316,9 @@ Future<Probe> _rueckleseProbe(
     probe.pruefe(
         rueckForm != null &&
             _gleicheWerte(a.wahlSoll, _wahlgruppen(formularFelder(rueckForm))),
-        a.einstellungen.containsKey(gruppenlimitsSchluessel)
+        a.einstellungen.containsKey(gruppenauswahlSchluessel)
+            ? 'Gruppenauswahl und Gruppenlimits wie verlangt'
+            : a.einstellungen.containsKey(gruppenlimitsSchluessel)
             ? 'Gruppenauswahl unverändert, Gruppenlimits wie verlangt'
             : 'Gruppenauswahl und Gruppenlimits unverändert');
   }

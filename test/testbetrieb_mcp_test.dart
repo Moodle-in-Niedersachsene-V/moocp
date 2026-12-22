@@ -39,6 +39,8 @@ class TestMoodle {
   String ausgewaehlteGruppen = ';41;42';
   String gruppenLimit = '3';
   String gruppenLimitB = '0';
+  String gruppenLimitC = '';
+  String? auswahlNachSpeichern;
   bool limitsIgnorieren = false;
   bool gruppenNachSpeichernAendern = false;
   String projektGruppierung = '8';
@@ -248,10 +250,16 @@ class TestMoodle {
             }
           }
           if (modul == 'choicegroup') {
-            ausgewaehlteGruppen = gruppenNachSpeichernAendern ? ';41' : f['serializedselectedgroups']!;
+            ausgewaehlteGruppen = gruppenNachSpeichernAendern ? ';41' : auswahlNachSpeichern ?? f['serializedselectedgroups']!;
             if (!limitsIgnorieren) {
               gruppenLimit = f['group_41_limit']!;
               gruppenLimitB = f['group_42_limit']!;
+              gruppenLimitC = f['group_43_limit']!;
+              // Wie Moodle: Für nicht gewählte Gruppen steht danach kein Limit mehr da.
+              final gewaehlt = ausgewaehlteGruppen.split(';');
+              if (!gewaehlt.contains('41')) gruppenLimit = '';
+              if (!gewaehlt.contains('42')) gruppenLimitB = '';
+              if (!gewaehlt.contains('43')) gruppenLimitC = '';
             }
           }
           formularSpeicherungen++;
@@ -317,7 +325,7 @@ class TestMoodle {
           <select name="visible"><option value="0" selected>Verborgen</option><option value="1">Sichtbar</option></select>
           <div class="fitem row d-none"><label class="col-form-label">Voraussetzungen als JSON</label><div class="felement" data-fieldtype="textarea"><textarea name="availabilityconditionsjson">${const HtmlEscape().convert(voraussetzung)}</textarea></div></div>
           ${const {'choicegroup', 'lightboxgallery'}.contains(modul) ? '<div class="fitem row"><label class="col-form-label">Änderung</label><div class="felement" data-fieldtype="select"><select name="${modul == 'choicegroup' ? 'allowupdate' : 'captionfull'}"><option value="0" ${erlaubteAenderung == '0' ? 'selected' : ''}>Nein</option><option value="1" ${erlaubteAenderung == '1' ? 'selected' : ''}>Ja</option></select></div></div>' : ''}
-          ${modul == 'choicegroup' ? '<div class="fitem row"><label class="col-form-label">Antworten begrenzen</label><div class="felement" data-fieldtype="select"><select name="limitanswers"><option value="0" ${limitAktiv == '0' ? 'selected' : ''}>Deaktivieren</option><option value="1" ${limitAktiv == '1' ? 'selected' : ''}>Aktivieren</option></select></div></div><div class="fitem row"><label class="col-form-label">Allgemeines Limit</label><div class="felement" data-fieldtype="text"><input type="text" name="generallimitation" value="0"></div></div><input type="hidden" name="serializedselectedgroups" value="$ausgewaehlteGruppen"><input type="hidden" name="group_41_limit" value="$gruppenLimit"><input type="hidden" name="group_42_limit" value="$gruppenLimitB"><select name="availableGroups" multiple><option value="41">ZZ Gruppe A</option><option value="42">ZZ Gruppe B</option></select><select name="selectedGroups" multiple></select>' : ''}
+          ${modul == 'choicegroup' ? '<div class="fitem row"><label class="col-form-label">Antworten begrenzen</label><div class="felement" data-fieldtype="select"><select name="limitanswers"><option value="0" ${limitAktiv == '0' ? 'selected' : ''}>Deaktivieren</option><option value="1" ${limitAktiv == '1' ? 'selected' : ''}>Aktivieren</option></select></div></div><div class="fitem row"><label class="col-form-label">Allgemeines Limit</label><div class="felement" data-fieldtype="text"><input type="text" name="generallimitation" value="0"></div></div><input type="hidden" name="serializedselectedgroups" value="$ausgewaehlteGruppen"><input type="hidden" name="group_41_limit" value="$gruppenLimit"><input type="hidden" name="group_42_limit" value="$gruppenLimitB"><input type="hidden" name="group_43_limit" value="$gruppenLimitC"><select name="availableGroups" multiple><option value="41" class="grouping">ZZ Gruppierung</option><option value="41" class="group nested">&nbsp;&nbsp;&nbsp;&nbsp;ZZ Gruppe A</option><option value="42" class="group toplevel">ZZ Gruppe B</option><option value="43" class="group toplevel">ZZ Gruppe C</option></select><select name="selectedGroups" multiple></select>' : ''}
           <textarea name="${const {'choicegroup', 'lightboxgallery'}.contains(modul) ? 'introeditor' : 'page'}[text]">${const HtmlEscape().convert(inhalt)}</textarea>
           <input name="${const {'choicegroup', 'lightboxgallery'}.contains(modul) ? 'introeditor' : 'page'}[format]" value="1"><input name="${const {'choicegroup', 'lightboxgallery'}.contains(modul) ? 'introeditor' : 'page'}[itemid]" value="9">
           <input type="submit" name="submitbutton" value="Speichern"></form>''',
@@ -695,13 +703,13 @@ void main() {
     expect(text, contains('Gruppenauswahl und Gruppenlimits unverändert'));
   });
 
-  test('Gruppenwahl: Gruppenauswahl ändern wird vor dem Schreiben abgelehnt', () async {
+  test('Gruppenwahl: Das rohe Auswahlfeld zu setzen wird vor dem Schreiben abgelehnt', () async {
     extern.modul = 'choicegroup';
     extern.vorhanden = true;
     await starten();
     await client.tool('aktivitaet_lesen', {'cmid': 70});
     final text = await client.tool('aendern', {'ordner': 'cm-70', 'einstellungen': {'serializedselectedgroups': ';41'}});
-    expect(text, contains('Gruppenauswahl, Bilder und Dateien können nicht geändert werden'));
+    expect(text, contains('nur über die Einstellung gruppenauswahl'));
     expect(extern.formularSpeicherungen, 0);
   });
 
@@ -789,6 +797,93 @@ void main() {
   test('Gruppenwahl: nicht übernommenes Gruppenlimit ist nicht verifiziert', () async {
     extern.limitsIgnorieren = true;
     final text = await limitsSetzen({'ZZ Gruppe B': 2});
+    expect(text, contains('verified: false'), reason: text);
+  });
+
+  // Eine in einen anderen Kurs kopierte Gruppenwahl: dort ist nichts ausgewählt.
+  Future<String> auswahlSetzen(Map<String, Object> einstellungen, {String vorher = '', Bestaetigungen stufe = Bestaetigungen.keine}) async {
+    extern.modul = 'choicegroup';
+    extern.vorhanden = true;
+    extern.ausgewaehlteGruppen = vorher;
+    if (vorher.isEmpty) extern.gruppenLimit = extern.gruppenLimitB = '';
+    freigaben.stufe = stufe;
+    await starten(kurse: stufe == Bestaetigungen.keine ? const {12} : const {});
+    await client.tool('aktivitaet_lesen', {'cmid': 70});
+    return client.tool('aendern', {'ordner': 'cm-70', 'einstellungen': einstellungen});
+  }
+
+  test('Gruppenwahl kopieren: Auswahl nach Namen, Limits je Gruppe und Begrenzung in einem Auftrag', () async {
+    final text = await auswahlSetzen({
+      'gruppenlimits': {'ZZ Gruppe A': 2, 'ZZ Gruppe C': 5},
+      'gruppenauswahl': ['ZZ Gruppe C', 'zz gruppe a'],
+      'limitanswers': 'Aktivieren',
+    });
+    expect(text, contains('verified: true'), reason: text);
+    expect(extern.ausgewaehlteGruppen, ';41;43');
+    expect(extern.gruppenLimit, '2');
+    expect(extern.gruppenLimitC, '5');
+    expect(extern.limitAktiv, '1');
+  });
+
+  test('Gruppenwahl lesen: Auswahl und Begrenzung stehen in der Zusammenfassung', () async {
+    extern.modul = 'choicegroup';
+    extern.vorhanden = true;
+    await starten();
+    final gelesen = await client.tool('aktivitaet_lesen', {'cmid': 70});
+    expect(gelesen, contains('Gruppenauswahl: ZZ Gruppe A · ZZ Gruppe B'), reason: gelesen);
+    expect(gelesen, contains('Antworten begrenzen'), reason: gelesen);
+  });
+
+  test('Gruppenwahl kopieren: fehlende Gruppen werden alle genannt, nichts wird gespeichert', () async {
+    final text = await auswahlSetzen({'gruppenauswahl': ['ZZ Gruppe A', 'ZZ Gruppe X', 'ZZ Gruppe Y']});
+    expect(text, contains('ZZ Gruppe X, ZZ Gruppe Y'), reason: text);
+    expect(text, contains('Rückfrage an die Lehrkraft'), reason: text);
+    expect(text, contains('Nichts gespeichert'), reason: text);
+    expect(extern.formularSpeicherungen, 0);
+  });
+
+  test('Gruppenwahl: Die Gruppierungsüberschrift der Auswahlliste ist keine Gruppe', () async {
+    final text = await auswahlSetzen({'gruppenauswahl': ['ZZ Gruppierung']});
+    expect(text, contains('Nichts gespeichert'), reason: text);
+    expect(extern.formularSpeicherungen, 0);
+  });
+
+  for (final falsch in <Object>[<String>[], 'ZZ Gruppe A', ['ZZ Gruppe A', 'ZZ Gruppe A']]) {
+    test('Gruppenwahl: ungültige Gruppenauswahl $falsch schreibt nichts', () async {
+      final text = await auswahlSetzen({'gruppenauswahl': falsch});
+      expect(text, contains('Nichts gespeichert'), reason: text);
+      expect(extern.formularSpeicherungen, 0);
+    });
+  }
+
+  test('Gruppenwahl: Die Freigabe nennt Gruppen, die aus der Auswahl fallen', () async {
+    extern.gruppenLimitB = '4';
+    final aufruf = auswahlSetzen({'gruppenauswahl': ['ZZ Gruppe A']}, vorher: ';41;42', stufe: Bestaetigungen.mittel);
+    await untilApproval(aufruf);
+    expect(freigaben.aktuell!.punkte.join('\n'), contains('Aus der Auswahl fallen: ZZ Gruppe B'));
+    freigaben.entscheiden(true);
+    final text = await aufruf;
+    expect(text, contains('verified: true'), reason: text);
+    expect(extern.ausgewaehlteGruppen, ';41');
+    expect(extern.gruppenLimit, '3');
+  });
+
+  test('Gruppenwahl: neu gewählte Gruppe ohne Limit wird bei Begrenzung benannt', () async {
+    final text = await auswahlSetzen({'gruppenauswahl': ['ZZ Gruppe A'], 'limitanswers': 'Aktivieren'});
+    expect(text, contains('verified: true'), reason: text);
+    expect(text, contains('niemand eintragen'), reason: text);
+    expect(extern.gruppenLimit, '0');
+  });
+
+  test('Gruppenwahl: andere Reihenfolge beim Zurücklesen ist kein Fehler', () async {
+    extern.auswahlNachSpeichern = ';43;41';
+    final text = await auswahlSetzen({'gruppenauswahl': ['ZZ Gruppe A', 'ZZ Gruppe C']});
+    expect(text, contains('verified: true'), reason: text);
+  });
+
+  test('Gruppenwahl: nicht übernommene Gruppenauswahl ist nicht verifiziert', () async {
+    extern.auswahlNachSpeichern = ';41';
+    final text = await auswahlSetzen({'gruppenauswahl': ['ZZ Gruppe A', 'ZZ Gruppe C']});
     expect(text, contains('verified: false'), reason: text);
   });
 

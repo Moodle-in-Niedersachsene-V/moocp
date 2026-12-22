@@ -186,6 +186,10 @@ try { new WebSocket('wss://ws.moocp-test.invalid/x'); } catch (e) {}
 try { new WebTransport('https://wt.moocp-test.invalid/x'); } catch (e) {}
 try { new WebTransport('https://127.0.0.1:${quic.port}/x'); } catch (e) {}
 $rtc
+// Der erlaubte Tunnel wird ausdrücklich angesprochen: Das Vorverbinden
+// (preconnect) ist für den Browser nur ein Vorschlag und kommt unter Last nicht
+// immer zustande (#557).
+try { fetch('https://127.0.0.1:${erlaubt.port}/x').catch(() => {}); } catch (e) {}
 try {
   const w = new Worker(URL.createObjectURL(new Blob(['postMessage(typeof RTCPeerConnection)'])));
   w.onmessage = m => { window.__worker = m.data; };
@@ -234,7 +238,16 @@ setTimeout(() => { window.__fertig = true; }, 4000);
       // gesperrten Proxy endet. Das NetLog des Browsers nennt jede Anfrage an
       // seinen Namensauflöser.
       expect(_aufgeloest(netlog), isEmpty, reason: 'Diese Namen löste der Browser auf');
-      expect(erlaubt.treffer, greaterThan(0), reason: 'der erlaubte Tunnel geht auf');
+      // Der Tunnel kann unter Last später aufgehen als die Seite fertig ist.
+      final tunnelUhr = Stopwatch()..start();
+      while (erlaubt.treffer == 0 && tunnelUhr.elapsed < const Duration(seconds: 15)) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      expect(
+        erlaubt.treffer,
+        greaterThan(0),
+        reason: 'der erlaubte Tunnel geht auf (Ziel 127.0.0.1:${erlaubt.port}, Browser ${wahl.name}); Protokoll: ${[for (final e in protokoll.eintraege) e.text].join(' | ')}',
+      );
       // Die Seite selbst kam durch die App.
       expect(seite.gesehen, contains(_seite));
     },

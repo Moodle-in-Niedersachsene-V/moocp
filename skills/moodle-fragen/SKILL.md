@@ -30,6 +30,7 @@ diesen.
 | Fragen löschen | `fragen_lesen`, dann `fragen_loeschen` |
 | STACK | `stack_cas`, `stack_testen`, `stack_varianten` |
 | Tests | `test_lesen`, `test_aendern`; anlegen und Einstellungen über `aktivitaet_anlegen`, `aktivitaet_lesen`, `aendern` |
+| Textfilter | `kurs_filter`, `filter_setzen` |
 | Ansehen | `bildschirmfoto` (eine Frage in der Vorschau) |
 | Konventionen | `kurs_hinweise`, `claude_schreiben` — die Konventionen des Kurses lesen und aufschreiben |
 
@@ -179,6 +180,17 @@ Was du gerade selbst verborgen angelegt hast, ist dabei noch nichts Bestehendes:
 
 **Wie viele Bestätigungen kommen, stellt die Lehrkraft in der App ein**, und `status` nennt die Stufe. Sieh dort nach, bevor du Freigaben ankündigst: Bei „alle" kommt eine vor jedem Schreibvorgang, auch vor verborgen Angelegtem, Kopien und importierten Fragen — dann gehört in den Plan, wie viele Fenster das werden (eines je Werkzeugaufruf; was ein Aufruf zusammen erledigt, bündelt die App). Bei „keine" entfallen Schreibfreigaben; Bildschirmfotos, fachliche Karten-Zuordnungen, das Löschen von Fragen und von Fragensammlungen und das Ersetzen eines Kursinhalts beim Wiederherstellen brauchen weiterhin eine Entscheidung in der App. Kündige nur die tatsächlich erforderlichen Dialoge an, und sag nach der Arbeit, was geschrieben wurde, statt auf eine Bestätigung zu verweisen. Die Stufe gehört allein der Lehrkraft: Schlag nie vor, sie zu senken, auch nicht, wenn viele Freigaben anstehen. Beim Plan ändert sie nichts — der kommt immer.
 <!-- >>> gemeinsam/plan.md -->
+
+<!-- <<< gemeinsam/textfilter.md - von build.py erzeugt, hier nicht bearbeiten -->
+## Textfilter: Glossar-Verlinkung und Formeln
+
+Moodle entscheidet je Kurs und je Aktivität, welche Textfilter wirken. `kurs_filter` liest sie (mit `cmid` für eine Aktivität), `filter_setzen` setzt je Filter an, aus oder standard. Beides ist eine fachliche Entscheidung der Lehrkraft und gehört in den Plan: Beim Anlegen setzt du nie von dir aus etwas, und nie stillschweigend.
+
+- **Glossar-Verlinkung** (Filter `glossary`, nur wenn der Kurs ein Glossar hat und `kurs_filter` den Filter anbietet): Der Plan fragt einmal je Kurs, ob sie dort der Regelfall sein soll — dann setzt du sie im Kurs. Braucht eine einzelne Seite es anders (etwa die, die einen Begriff erst einführt), nennt der Plan sie dort. Plant ihr Seiten und Tests, steht bei jeder, ob die Verlinkung an ist. **Bei Tests ist sie standardmäßig aus**: Sie verriete die Lösung. Ist sie im Kurs an, schlägst du für den Test `aus` vor. Ob der Filter eines Tests auch auf die Fragentexte wirkt, ist nicht gemessen — sag das.
+- **Formeln** (Filter `mathjaxloader`): Meldet `kurs_filter`, dass MathJax dort aus ist, fragt der Plan, ob er eingeschaltet werden soll. Steht die Formel nur in einer Aktivität, dann nur für diese (mit `cmid`); steht sie auf der Kursseite (Textfeld, Abschnittstext), dann im Kurs.
+- **Abgeschaltete Filter** fehlen in der Liste: Die Website hat sie aus, das ändert nur eine Administratorin oder ein Administrator. Darf das Konto die Filter nicht sehen oder setzen, ist das eine Lücke, die du meldest.
+- Kurs und Aktivität, mehr nicht: Website, Kursbereich und Fragensammlungen setzt die App nicht. Eigene Einstellungen eines Filters (etwa am Glossar selbst) bleiben, wie sie sind.
+<!-- >>> gemeinsam/textfilter.md -->
 
 <!-- <<< gemeinsam/ueberarbeiten.md - von build.py erzeugt, hier nicht bearbeiten -->
 ## Bestehendes überarbeiten: direkt oder an einer Kopie

@@ -2245,12 +2245,16 @@
       },
       {
         "name": "kurs_filter",
-        "description": "Zeigt, welche Textfilter in einem Kurs an sind, und vor allem, ob Moodle dort Formeln setzt (MathJax). Vor dem ersten Schreiben von LaTeX-Formeln in einem Kurs aufrufen; ist MathJax aus, sagt die Antwort, wo die Lehrkraft ihn einschaltet. Nur lesen.",
+        "description": "Zeigt, welche Textfilter in einem Kurs oder (mit cmid) in einer Aktivität an, aus oder auf Standard stehen, und vor allem, ob Moodle dort Formeln setzt (MathJax). Vor dem ersten Schreiben von LaTeX-Formeln in einem Kurs aufrufen; ist MathJax aus, sagt die Antwort, wo die Lehrkraft ihn einschaltet, oder: filter_setzen, nach Rückfrage. Filter, die die Website abgeschaltet hat, fehlen in der Liste; nur ein Administrator kann sie einschalten. Nur lesen.",
         "inputSchema": {
           "type": "object",
           "properties": {
             "kurs": {
               "description": "Kurs-ID, die Zahl hinter course/view.php?id=",
+              "type": "integer"
+            },
+            "cmid": {
+              "description": "Optional: die Aktivität, deren Filter gelesen werden (cmid aus kurs_uebersicht). Ohne cmid der Kurs.",
               "type": "integer"
             }
           },
@@ -2259,9 +2263,65 @@
           ]
         },
         "annotations": {
-          "title": "Textfilter des Kurses",
+          "title": "Textfilter des Kurses oder einer Aktivität",
           "readOnlyHint": true,
           "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "filter_setzen",
+        "description": "Stellt Textfilter (etwa Glossar-Verlinkung, MathJax) im Kurs oder in einzelnen Aktivitäten auf an, aus oder standard (= vom Kurs bzw. der Website übernommen). Ein Eintrag je Filter und Kontext: cmid und name der Aktivität (wie in kurs_uebersicht); ohne cmid gilt der Kurs. Vorher kurs_filter aufrufen: es nennt die Kennungen der Filter. Alles nach EINER Freigabe in der App, danach Rückleseprobe (verified). Nichts wird gesetzt, wenn ein Filter im Kontext nicht angeboten wird (die Website hat ihn abgeschaltet: nur ein Administrator kann ihn einschalten) oder ein Name nicht passt. Ein Filter im Kurs gilt für alle Aktivitäten darin, auch auf der Kursseite. Nur an, aus, standard: Einstellungen, die ein Filter selbst anbietet, setzt das Werkzeug nicht. Ob die Lehrkraft Filter setzen darf, entscheidet Moodle (Recht moodle/filter:manage); fehlt es, nennt die Antwort das.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "kurs": {
+              "description": "Kurs-ID, die Zahl hinter course/view.php?id=",
+              "type": "integer"
+            },
+            "eintraege": {
+              "description": "Die Wünsche; ein Aufruf darf Kurs und mehrere Aktivitäten desselben Kurses enthalten",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "cmid": {
+                    "description": "Die Aktivität; weglassen für den Kurs",
+                    "type": "integer"
+                  },
+                  "name": {
+                    "description": "Name der Aktivität in Moodle; Pflicht mit cmid",
+                    "type": "string"
+                  },
+                  "filter": {
+                    "description": "Kennung des Filters aus kurs_filter, etwa glossary oder mathjaxloader",
+                    "type": "string"
+                  },
+                  "zustand": {
+                    "description": "an, aus oder standard",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "filter",
+                  "zustand"
+                ]
+              }
+            }
+          },
+          "required": [
+            "kurs",
+            "eintraege"
+          ]
+        },
+        "annotations": {
+          "title": "Textfilter setzen",
+          "readOnlyHint": false,
+          "destructiveHint": true,
           "idempotentHint": false,
           "openWorldHint": false
         },

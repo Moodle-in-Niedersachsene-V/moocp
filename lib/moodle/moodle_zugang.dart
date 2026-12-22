@@ -844,6 +844,12 @@ class MoodleZugang {
   /// im Speicher und je Sitzung, wie [ohneLinkVorherVerborgen].
   final Map<int, Set<int>> unterkapitelVorherVerborgen = {};
 
+  /// Die Kontextnummern, deren Filter `filter_setzen` schreiben darf: nur die
+  /// eines Kurses oder einer Aktivität, die kursfilter.dart selbst aus Moodle
+  /// ermittelt hat (M.cfg.contextid). Kursbereich, Website und der Kontext einer
+  /// Fragensammlung kommen nie hinein. Nur im Speicher und je Sitzung.
+  final Set<String> filterKontexte = {};
+
   static const _restzeitDienst = 'core_session_time_remaining';
 
   /// Moodle-AJAX-Dienste, die aufgerufen werden dürfen, mit einer Prüfung
@@ -1045,9 +1051,28 @@ class MoodleZugang {
     Erlaubt(
       'GET',
       r'^/filter/manage\.php$',
-      'Filtereinstellungen eines Kurses (kurs_filter)',
+      'Filtereinstellungen eines Kurses oder einer Aktivität (kurs_filter)',
       parameter: (q) => q.length == 1 && _zahl(q['contextid']),
       lesend: true,
+    ),
+    // Schreiben nur, was das Formular der Seite sendet: Kontext, sesskey, je
+    // Filter ein Wert (1 an, -1 aus, 0 Standard) und der Knopf savechanges
+    // (filter_setzen). Kein `filter=` (die Seite mit den Einstellungen eines
+    // einzelnen Filters), kein `return`.
+    Erlaubt(
+      'POST',
+      r'^/filter/manage\.php$',
+      'Textfilter eines Kurses oder einer Aktivität setzen (filter_setzen)',
+      parameter: (q) => q.isEmpty,
+      formular: (f) =>
+          filterKontexte.contains(wertIn(f, 'contextid')) &&
+          _gesetzt(wertIn(f, 'sesskey')) &&
+          wertIn(f, 'savechanges') != null &&
+          f.every(
+            (e) =>
+                const {'contextid', 'sesskey', 'savechanges'}.contains(e.key) ||
+                (RegExp(r'^[a-z][a-z0-9_]{0,60}$').hasMatch(e.key) && const {'1', '0', '-1'}.contains(e.value)),
+          ),
     ),
     // Fragen und Tests: nie die Fragenübersicht (question/edit.php) -- sie
     // zeigt „Erstellt von" mit Klarnamen.
@@ -2881,6 +2906,7 @@ class MoodleZugang {
     selbstAngelegt.clear();
     ohneLinkVorherVerborgen.clear();
     unterkapitelVorherVerborgen.clear();
+    filterKontexte.clear();
     _benutzer = null;
     _passwort = null;
     _erwarteteInstanzadresse = null;

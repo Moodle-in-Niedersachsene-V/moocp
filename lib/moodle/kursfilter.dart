@@ -44,6 +44,7 @@ import 'formular_lesen.dart';
 import 'formular_schreiben.dart';
 import 'kurs.dart';
 import 'moodle_zugang.dart';
+import 'schreibdatensatz.dart';
 import 'schreiben.dart';
 import 'zeilenvergleich.dart';
 
@@ -113,21 +114,24 @@ String? _name(Element s) {
 
 /// Was die Filter für Formeln bedeuten -- der Satz, nach dem sich die Skills
 /// richten (references/html.md, „Formeln").
-String formelBefund(List<Textfilter> filter) {
+String formelBefund(List<Textfilter> filter, {bool aktivitaet = false}) {
+  final wo = aktivitaet ? 'in dieser Aktivität' : 'in diesem Kurs';
+  final weg = aktivitaet ? 'Aktivität → Mehr → Filter' : 'Kurs → Mehr → Filter';
+  final anfang = aktivitaet ? 'Formeln in dieser Aktivität' : 'Formeln';
   final m = filter.where((f) => f.kennung == mathjax).firstOrNull;
   if (m == null) {
-    return 'Formeln: NEIN. MathJax ist auf dieser Instanz in der Website-Administration abgeschaltet; die '
+    return '$anfang: NEIN. MathJax ist auf dieser Instanz in der Website-Administration abgeschaltet; die '
         'Lehrkraft kann das nicht ändern. Keine LaTeX-Formeln schreiben, als Lücke melden.';
   }
   if (m.an == null) {
-    return 'Formeln: UNBEKANNT. Der Zustand von MathJax ist auf der Seite nicht zu erkennen. Keine '
-        'LaTeX-Formeln schreiben, bevor die Lehrkraft nachgesehen hat (Kurs → Mehr → Filter).';
+    return '$anfang: UNBEKANNT. Der Zustand von MathJax ist auf der Seite nicht zu erkennen. Keine '
+        'LaTeX-Formeln schreiben, bevor die Lehrkraft nachgesehen hat ($weg).';
   }
   if (m.an == false) {
-    return 'Formeln: NEIN, MathJax ist in diesem Kurs aus. Die Lehrkraft schaltet ihn selbst ein: Kurs → Mehr '
-        '→ Filter → „${m.name}" auf „An", speichern. Danach kurs_filter erneut aufrufen.';
+    return '$anfang: NEIN, MathJax ist $wo aus. Die Lehrkraft schaltet ihn selbst ein: $weg → „${m.name}" auf '
+        '„An", speichern; oder, nach Rückfrage, filter_setzen. Danach kurs_filter erneut aufrufen.';
   }
-  return 'Formeln: JA, MathJax ist in diesem Kurs an. LaTeX mit \\( … \\) im Text und \\[ … \\] abgesetzt '
+  return '$anfang: JA, MathJax ist $wo an. LaTeX mit \\( … \\) im Text und \\[ … \\] abgesetzt '
       'wird gesetzt (references/html.md, „Formeln").';
 }
 
@@ -152,9 +156,10 @@ String _zeigen(Textfilter f) => f.wert == '0' ? 'Standard (${f.an == null ? 'unb
 
 /// Die Nummer des Kontexts: bei einer Aktivität aus ihrem Bearbeitungsformular
 /// (M.cfg.contextid), beim Kurs aus der Abschnittsseite -- die Kontextnummer
-/// liefert kein Dienst, den die App schon nutzt.
-Future<String> filterKontext(MoodleZugang moodle, int kurs, {int? cmid}) async {
-  final k = await kursLesen(moodle, kurs);
+/// liefert kein Dienst, den die App schon nutzt. Trägt sie in
+/// [MoodleZugang.filterKontexte] ein: Nur dorthin darf filter_setzen schreiben.
+Future<String> filterKontext(MoodleZugang moodle, int kurs, {int? cmid, KursStruktur? struktur}) async {
+  final k = struktur ?? await kursLesen(moodle, kurs);
   if (cmid != null) {
     if (k.nachCmid[cmid] == null) throw MoodleFehler('cmid $cmid gibt es in Kurs $kurs nicht (kurs_uebersicht).');
     final seite = await moodle.lesen('/course/modedit.php?update=$cmid');
@@ -163,12 +168,14 @@ Future<String> filterKontext(MoodleZugang moodle, int kurs, {int? cmid}) async {
       throw MoodleFehler('Die Kontextnummer von Aktivität $cmid ist nicht zu lesen (HTTP ${seite.status}). '
           'Darf diese Sitzung die Aktivität bearbeiten?');
     }
+    moodle.filterKontexte.add(kontext);
     return kontext;
   }
   if (k.abschnitte.isEmpty) throw MoodleFehler('Kurs $kurs hat keinen Abschnitt.');
   final abschnitt = await moodle.lesen('/course/editsection.php?id=${k.abschnitte.first.id}');
   final kontext = Seitenangaben.aus(abschnitt.text).kontext;
   if (kontext == null) throw MoodleFehler('Die Kontextnummer von Kurs $kurs ist nicht zu lesen.');
+  moodle.filterKontexte.add(kontext);
   return kontext;
 }
 
@@ -178,7 +185,8 @@ Future<Filterseite> filterSeiteLesen(MoodleZugang moodle, String kontext, String
   final filter = filterAuswerten(seite.text);
   if (filter.isEmpty) {
     throw MoodleFehler('Die Filtereinstellungen von $was sind nicht lesbar (HTTP ${seite.status}). '
-        'Darf diese Sitzung sie sehen (Mehr → Filter)? $_nurAdmin');
+        'Darf diese Sitzung sie sehen (Mehr → Filter; Recht moodle/filter:manage)? Fehlt das Recht, ist das eine '
+        'Lücke: die Lehrkraft erledigt es in Moodle oder lässt es, keinen Umweg suchen. $_nurAdmin');
   }
   final doc = html_parser.parse(seite.text);
   final form = (doc.querySelector('#region-main') ?? doc.documentElement!)
@@ -189,17 +197,22 @@ Future<Filterseite> filterSeiteLesen(MoodleZugang moodle, String kontext, String
 }
 
 Future<String> kursFilter(MoodleZugang moodle, int kurs, {int? cmid}) async {
-  final kontext = await filterKontext(moodle, kurs, cmid: cmid);
-  final was = cmid == null ? 'Kurs $kurs' : 'Aktivität $cmid (Kurs $kurs)';
-  final filter = (await filterSeiteLesen(moodle, kontext, was)).filter;
+  final k = await kursLesen(moodle, kurs);
+  Future<List<Textfilter>> lesen(int? c) async {
+    final kontext = await filterKontext(moodle, kurs, cmid: c, struktur: k);
+    final was = c == null ? 'Kurs $kurs' : 'Aktivität $c (Kurs $kurs)';
+    return (await filterSeiteLesen(moodle, kontext, was)).filter;
+  }
+
+  final filter = await lesen(cmid);
   final zeilen = [for (final f in filter) '  ${f.name} [${f.kennung}]: ${f.zustand}'].join('\n');
   if (cmid == null) {
     return 'Textfilter in Kurs $kurs (Filtereinstellungen des Kurses; „Standard" = vom Kursbereich bzw. der '
         'Website übernommen):\n$zeilen\n${formelBefund(filter)}\n$_nurAdmin';
   }
   return 'Textfilter in Aktivität $cmid von Kurs $kurs („Standard" = vom Kurs bzw. der Website übernommen; '
-      'gesetzt wird mit filter_setzen):\n$zeilen\n'
-      '${formelBefund(filter).replaceFirst('Formeln:', 'Formeln in dieser Aktivität:')}\n$_nurAdmin';
+      'gesetzt wird mit filter_setzen):\n$zeilen\n${formelBefund(await lesen(null))}\n'
+      '${formelBefund(filter, aktivitaet: true)}\n$_nurAdmin';
 }
 
 // ---------------------------------------------------------------------------
@@ -218,65 +231,64 @@ class FilterWunsch {
   String get wert => switch (zustand) { 'an' => '1', 'aus' => '-1', _ => '0' };
 }
 
+/// Ein Kontext (Kurs oder Aktivität) mit seiner gelesenen Seite und den Wünschen dafür.
 class _FilterZiel {
-  _FilterZiel(this.cmid, this.name, this.was, this.seite);
+  _FilterZiel(this.cmid, this.was, this.seite, this.wuensche);
   final int? cmid;
-  final String? name;
   final String was;
   final Filterseite seite;
-}
-
-class _FilterStand {
-  _FilterStand(this.ziele, this.wuensche);
-  final List<_FilterZiel> ziele;
   final List<FilterWunsch> wuensche;
 
-  List<FilterWunsch> fuer(_FilterZiel z) => [for (final w in wuensche) if (w.cmid == z.cmid) w];
+  String get kurz => cmid == null ? 'Kurs' : 'cmid $cmid';
 
-  /// Die Wünsche eines Ziels, die etwas ändern.
-  List<(FilterWunsch, Textfilter)> aenderungen(_FilterZiel z) => [
-        for (final w in fuer(z))
-          if (z.seite.filter.firstWhere((f) => f.kennung == w.filter).wert != w.wert)
-            (w, z.seite.filter.firstWhere((f) => f.kennung == w.filter)),
-      ];
+  /// Die Wünsche, die etwas ändern.
+  late final List<(FilterWunsch, Textfilter)> aenderungen = [
+    for (final w in wuensche)
+      if (seite.filter.firstWhere((f) => f.kennung == w.filter).wert != w.wert)
+        (w, seite.filter.firstWhere((f) => f.kennung == w.filter)),
+  ];
 
-  bool get nichtsZuAendern => ziele.every((z) => aenderungen(z).isEmpty);
+  Map<String, String> stand({bool geplant = false}) => {
+        'kontext ${seite.kontext}': [
+          for (final f in seite.filter)
+            '${f.kennung}=${(geplant ? wuensche.where((w) => w.filter == f.kennung).firstOrNull?.wert : null) ?? f.wert}',
+        ].join('\n'),
+      };
 }
 
-Future<_FilterStand> _filterStand(MoodleZugang moodle, int kurs, List<FilterWunsch> wuensche) async {
-  final k = await kursLesen(moodle, kurs);
-  final ziele = <_FilterZiel>[];
-  for (final cmid in {for (final w in wuensche) w.cmid}) {
-    final String was;
-    String? name;
-    if (cmid == null) {
-      was = await kursBezeichnung(moodle, kurs);
-    } else {
-      final c = k.nachCmid[cmid];
-      if (c == null) throw MoodleFehler('cmid $cmid gibt es in Kurs $kurs nicht (kurs_uebersicht).');
-      final genannt = wuensche.firstWhere((w) => w.cmid == cmid).name;
+/// Liest einen Kontext und prüft vorab alles, was sich vor dem Schreiben prüfen lässt: die Aktivität gehört zum
+/// Kurs, ihr Name stimmt, jeder Filter wird dort angeboten.
+Future<_FilterZiel> _filterZiel(
+    MoodleZugang moodle, int kurs, KursStruktur k, int? cmid, List<FilterWunsch> wuensche) async {
+  final String was;
+  if (cmid == null) {
+    was = await kursBezeichnung(moodle, kurs);
+  } else {
+    final c = k.nachCmid[cmid];
+    if (c == null) throw MoodleFehler('cmid $cmid gibt es in Kurs $kurs nicht (kurs_uebersicht).');
+    for (final w in wuensche) {
+      final genannt = w.name;
       if (genannt == null || genannt.trim().isEmpty) {
         throw MoodleFehler('Zu cmid $cmid fehlt der Name der Aktivität, wie er in Moodle steht (kurs_uebersicht).');
       }
       nameBestaetigen(genannt, c.name, 'cmid $cmid');
-      name = c.name;
-      was = '${typName(c.modul)} „${c.name}"';
     }
-    final kontext = await filterKontext(moodle, kurs, cmid: cmid);
-    final seite = await filterSeiteLesen(moodle, kontext, cmid == null ? 'Kurs $kurs' : 'cmid $cmid');
-    ziele.add(_FilterZiel(cmid, name, was, seite));
+    was = '${typName(c.modul)} „${c.name}"';
   }
+  final kontext = await filterKontext(moodle, kurs, cmid: cmid, struktur: k);
+  final seite = await filterSeiteLesen(moodle, kontext, cmid == null ? 'Kurs $kurs' : 'cmid $cmid');
   for (final w in wuensche) {
-    final z = ziele.firstWhere((z) => z.cmid == w.cmid);
-    if (!z.seite.filter.any((f) => f.kennung == w.filter)) {
-      throw MoodleFehler('Der Filter „${w.filter}" wird in ${z.was} nicht angeboten. Angeboten: '
-          '${z.seite.filter.map((f) => f.kennung).join(', ')}. $_nurAdmin Nichts geändert.');
+    if (!seite.filter.any((f) => f.kennung == w.filter)) {
+      throw MoodleFehler('Der Filter „${w.filter}" wird in $was nicht angeboten. Angeboten: '
+          '${seite.filter.map((f) => f.kennung).join(', ')}. $_nurAdmin Nichts geändert.');
     }
   }
-  return _FilterStand(ziele, wuensche);
+  return _FilterZiel(cmid, was, seite, wuensche);
 }
 
-/// Setzt Textfilter im Kurs und in Aktivitäten (an, aus, Standard), mit einer Freigabe für den ganzen Aufruf.
+/// Setzt Textfilter im Kurs und in Aktivitäten (an, aus, Standard), mit einer Freigabe für den ganzen Aufruf. Danach
+/// je Kontext ein eigener Schreibvorgang: Ein abgelehnter oder abweichender Kontext wird gemeldet, die übrigen
+/// laufen weiter; nur nach unklarem Ausgang hält die App an.
 Future<String> filterSetzen(MoodleZugang moodle, Freigaben freigaben,
     {required int kurs, required List<FilterWunsch> wuensche}) async {
   if (wuensche.isEmpty) throw MoodleFehler('Keine Einträge angegeben.');
@@ -289,97 +301,121 @@ Future<String> filterSetzen(MoodleZugang moodle, Freigaben freigaben,
       throw MoodleFehler('Der Filter „${w.filter}" steht für ${w.cmid == null ? 'den Kurs' : 'cmid ${w.cmid}'} mehrfach.');
     }
   }
-  var schonGelesen = await _filterStand(moodle, kurs, wuensche);
-  if (schonGelesen.nichtsZuAendern) {
+  final k = await kursLesen(moodle, kurs);
+  List<FilterWunsch> fuer(int? cmid) => [for (final w in wuensche) if (w.cmid == cmid) w];
+  final ziele = [
+    for (final cmid in {for (final w in wuensche) w.cmid}) await _filterZiel(moodle, kurs, k, cmid, fuer(cmid)),
+  ];
+  final zuAendern = <_FilterZiel>[];
+  final gesperrt = <String>[];
+  for (final z in ziele) {
+    if (z.aenderungen.isEmpty) continue;
+    final datensatz = Schreibdatensatz(moodle, Formularziel.filter(kurs, z.cmid));
+    if (datensatz.offen) {
+      gesperrt.add('${z.was}: ${datensatz.hinweis}');
+    } else {
+      zuAendern.add(z);
+    }
+  }
+  if (zuAendern.isEmpty) {
+    if (gesperrt.isNotEmpty) return gesperrt.join('\n');
     return 'Nichts geändert: Alle genannten Filter stehen schon so (${[
       for (final w in wuensche) '${w.cmid == null ? 'Kurs' : 'cmid ${w.cmid}'} ${w.filter}: ${w.zustand}'
     ].join(', ')}).';
   }
-  _FilterStand? gelesen = schonGelesen;
 
-  final ergebnis = await schreibvorgang<_FilterStand>(
-    moodle,
-    freigaben,
-    Schreibauftrag<_FilterStand>(
-      ziel: Formularziel.filter(kurs),
-      name: const OhneNamenspruefung('Mehrere Kontexte; _filterStand prüft jeden Namen beim Lesen.'),
-      lesen: () async {
-        final s = gelesen ?? await _filterStand(moodle, kurs, wuensche);
-        gelesen = null;
-        return s;
-      },
-      stand: (s) => {
-        for (final z in s.ziele)
-          'kontext ${z.seite.kontext}': [for (final f in z.seite.filter) '${f.kennung}=${f.wert}'].join('\n'),
-      },
-      zielstand: (s) => {
-        for (final z in s.ziele)
-          'kontext ${z.seite.kontext}': [
-            for (final f in z.seite.filter)
-              '${f.kennung}=${s.fuer(z).where((w) => w.filter == f.kennung).firstOrNull?.wert ?? f.wert}',
-          ].join('\n'),
-      },
-      anfrage: (s) async => FreigabeAnfrage(
-        titel: 'Textfilter ändern?',
-        punkte: [
-          for (final z in s.ziele)
-            if (s.aenderungen(z).isNotEmpty)
-              '${z.was}${z.cmid == null ? '' : ' in ${await kursBezeichnung(moodle, kurs)}'}: '
-                  '${[for (final (w, f) in s.aenderungen(z)) '${f.name} ${_wertText(f)} → ${w.zustand}'].join('; ')}',
-          'Wirkt für alle, die ${s.ziele.any((z) => z.cmid == null) ? 'den Kurs' : 'die Aktivität'} sehen '
-              '(auch Lernende); jederzeit umkehrbar, es wird nichts gelöscht.',
+  final kursName = await kursBezeichnung(moodle, kurs);
+  final ja = await freigaben.anfragen(FreigabeAnfrage(
+    titel: 'Textfilter ändern?',
+    punkte: [
+      for (final z in zuAendern)
+        '${z.was}${z.cmid == null ? '' : ' in $kursName'}: '
+            '${[for (final (w, f) in z.aenderungen) '${f.name} ${_wertText(f)} → ${w.zustand}'].join('; ')}',
+      'Wirkt für alle, die ${zuAendern.any((z) => z.cmid == null) ? 'den Kurs' : 'die Aktivität'} sehen '
+          '(auch Lernende); jederzeit umkehrbar, es wird nichts gelöscht.',
+    ],
+    vergleich: [
+      for (final z in zuAendern)
+        for (final (w, f) in z.aenderungen) ...[
+          Zeile(ZeilenArt.weg, '${z.kurz} · ${f.name}: ${_zeigen(f)}'),
+          Zeile(ZeilenArt.neu, '${z.kurz} · ${f.name}: ${w.zustand}'),
         ],
-        vergleich: [
-          for (final z in s.ziele)
-            for (final (w, f) in s.aenderungen(z)) ...[
-              Zeile(ZeilenArt.weg, '${z.cmid == null ? 'Kurs' : 'cmid ${z.cmid}'} · ${f.name}: ${_zeigen(f)}'),
-              Zeile(ZeilenArt.neu, '${z.cmid == null ? 'Kurs' : 'cmid ${z.cmid}'} · ${f.name}: ${w.zustand}'),
-            ],
-        ],
-        knopf: 'Filter setzen',
-        ohneEntscheidung: 'wird nichts geändert',
-        ab: await fuellenAb(moodle, kurs, [for (final z in s.ziele) z.cmid]),
-      ),
-      aktionen: (s) => [
-        for (final z in s.ziele)
-          if (s.aenderungen(z).isNotEmpty)
-            Schreibaktion('Textfilter in ${z.was} setzen', () async {
-              // Frisch lesen: sesskey und aktuelle Werte der übrigen Filter.
-              final f = await filterSeiteLesen(moodle, z.seite.kontext, z.was);
-              final felder = [...f.felder];
-              for (final (w, _) in s.aenderungen(z)) {
-                setze(felder, w.filter, w.wert);
-              }
-              felder.add(const MapEntry('savechanges', '1'));
-              return () async {
-                final a = await moodle.senden('/filter/manage.php', felder);
-                if (moodle.umleitungsziel(a) != null) return;
-                throw FormularAbgelehnt(formularAbgelehnt(a.status, const []));
-              };
-            }),
+    ],
+    knopf: 'Filter setzen',
+    ohneEntscheidung: 'wird nichts geändert',
+    ab: await fuellenAb(moodle, kurs, [for (final z in zuAendern) z.cmid]),
+  ));
+  if (!ja) return nichtAusgefuehrt;
+
+  final berichte = <String>[...gesperrt];
+  var angehalten = false;
+  var verifiziert = 0;
+  for (final z in zuAendern) {
+    if (angehalten) {
+      berichte.add('${z.was}: nicht versucht.');
+      continue;
+    }
+    try {
+      final ergebnis = await schreibvorgangNachFreigabe<_FilterZiel>(
+        moodle,
+        _filterAuftrag(moodle, kurs, k, z),
+        freigegeben: z.stand(),
+      );
+      berichte.add('${z.was}: ${ergebnis.text}');
+      if (ergebnis.verified) verifiziert++;
+      angehalten = ergebnis.sperrhinweis != null;
+    } on MoodleFehler catch (x) {
+      // Anmeldung weg oder Schutzdienst: Ist noch nichts geschrieben, gehört der typisierte Fehler dem Aufrufer.
+      final weiter = fehlerfolge(x) == Fehlerfolge.weiterreichen;
+      if (weiter && verifiziert == 0 && berichte.length == gesperrt.length) rethrow;
+      berichte.add('${z.was}: ${x.meldung}');
+      angehalten = weiter;
+    }
+  }
+  return [
+    ...berichte,
+    if (zuAendern.length > 1) 'Gesamt: $verifiziert von ${zuAendern.length} Kontexten verified.',
+    'Welcher Zustand danach wirkt, zeigt kurs_filter (mit cmid für eine Aktivität).',
+  ].join('\n');
+}
+
+Schreibauftrag<_FilterZiel> _filterAuftrag(MoodleZugang moodle, int kurs, KursStruktur k, _FilterZiel geplant) =>
+    Schreibauftrag<_FilterZiel>(
+      ziel: Formularziel.filter(kurs, geplant.cmid),
+      name: const OhneNamenspruefung('_filterZiel prüft den Namen bei jedem Lesen.'),
+      lesen: () async => _filterZiel(moodle, kurs, await kursLesen(moodle, kurs), geplant.cmid, geplant.wuensche),
+      stand: (z) => z.stand(),
+      zielstand: (z) => z.stand(geplant: true),
+      anfrage: (_) => throw StateError('Gemeinsame Freigabe bereits erteilt.'),
+      aktionen: (z) => [
+        Schreibaktion('Textfilter in ${z.was} setzen', () async {
+          // Frisch lesen: sesskey und aktuelle Werte der übrigen Filter.
+          final f = await filterSeiteLesen(moodle, z.seite.kontext, z.was);
+          final felder = [...f.felder];
+          for (final (w, _) in z.aenderungen) {
+            setze(felder, w.filter, w.wert);
+          }
+          felder.add(const MapEntry('savechanges', '1'));
+          return () async {
+            final a = await moodle.senden('/filter/manage.php', felder);
+            if (moodle.umleitungsziel(a) != null) return;
+            throw FormularAbgelehnt(formularAbgelehnt(a.status, const []));
+          };
+        }),
       ],
-      pruefen: (s) async {
+      pruefen: (z) async {
+        final jetzt = await filterSeiteLesen(moodle, z.seite.kontext, z.was);
         final abweichungen = <String>[];
-        for (final z in s.ziele) {
-          final jetzt = await filterSeiteLesen(moodle, z.seite.kontext, z.was);
-          for (final w in s.fuer(z)) {
-            final f = jetzt.filter.where((f) => f.kennung == w.filter).firstOrNull;
-            if (f == null) {
-              abweichungen.add('${z.was}: „${w.filter}" wird nach dem Speichern nicht mehr angeboten');
-            } else if (f.wert != w.wert) {
-              abweichungen.add('${z.was}: „${f.name}" steht auf ${_wertText(f)}, gewünscht ${w.zustand}');
-            }
+        for (final w in z.wuensche) {
+          final f = jetzt.filter.where((f) => f.kennung == w.filter).firstOrNull;
+          if (f == null) {
+            abweichungen.add('„${w.filter}" wird nach dem Speichern nicht mehr angeboten');
+          } else if (f.wert != w.wert) {
+            abweichungen.add('„${f.name}" steht auf ${_wertText(f)}, gewünscht ${w.zustand}');
           }
         }
         return Rueckprobe(abweichungen: abweichungen);
       },
-      meldung: (s, wieGeplant) => '${wieGeplant ? 'Gesetzt' : 'NICHT wie gewünscht gesetzt'}: ${[
-        for (final z in s.ziele)
-          if (s.aenderungen(z).isNotEmpty)
-            '${z.was}: ${[for (final (w, f) in s.aenderungen(z)) '${f.name} → ${w.zustand}'].join(', ')}',
-      ].join('; ')}.',
-      nachsatz: (s) => 'Welcher Zustand danach wirkt, zeigt kurs_filter (mit cmid für eine Aktivität).',
-    ),
-  );
-  return ergebnis.text;
-}
+      meldung: (z, wieGeplant) => '${wieGeplant ? 'Gesetzt' : 'NICHT wie gewünscht gesetzt'}: '
+          '${[for (final (w, f) in z.aenderungen) '${f.name} → ${w.zustand}'].join(', ')}.',
+    );

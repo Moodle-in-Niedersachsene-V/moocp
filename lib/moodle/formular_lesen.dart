@@ -112,9 +112,9 @@ class Formularziel {
   /// Forum replies lock the parent post without reading its contents.
   factory Formularziel.forumAntwort(int post) => Formularziel(Zielart.forumAntwort, post);
 
-  /// Die Textfilter eines Kurses und seiner Aktivitäten (filter_setzen). Je Kurs, weil ein Aufruf mehrere Kontexte
-  /// desselben Kurses betreffen kann.
-  factory Formularziel.filter(int kurs) => Formularziel(Zielart.filter, kurs);
+  /// Die Textfilter eines Kurses oder ([cmid]) einer Aktivität darin (filter_setzen). Je Kontext, damit ein
+  /// unklarer Ausgang nur diesen sperrt.
+  factory Formularziel.filter(int kurs, [int? cmid]) => Formularziel(Zielart.filter, kurs, cmid: cmid);
 
   /// Ob sich der Stand über [formularLesen] unter [adresse] zurücklesen lässt.
   bool get hatFormular => switch (art) {
@@ -140,7 +140,7 @@ class Formularziel {
     Zielart.stackVarianten => 'stack-varianten:cmid=$cmid&questionid=$id',
     Zielart.kurs => 'kurs:course=$id',
     Zielart.forumAntwort => 'forum-antwort:post=$id',
-    Zielart.filter => 'filter:course=$id',
+    Zielart.filter => cmid == null ? 'filter:course=$id' : 'filter:course=$id&cmid=$cmid',
   };
 
   /// Unterordner im Arbeitsordner.
@@ -155,7 +155,7 @@ class Formularziel {
     Zielart.stackVarianten => 'stack-varianten-$id',
     Zielart.kurs => 'kurs-$id',
     Zielart.forumAntwort => 'forum-antwort-$id',
-    Zielart.filter => 'filter-$id',
+    Zielart.filter => cmid == null ? 'filter-$id' : 'filter-$id-$cmid',
   };
 
   String get bezeichnung => switch (art) {
@@ -169,7 +169,7 @@ class Formularziel {
     Zielart.stackVarianten => 'STACK-Varianten der Frage $id (Sammlung cmid $cmid)',
     Zielart.kurs => 'Kurs $id',
     Zielart.forumAntwort => 'Antwort auf Forumsbeitrag $id',
-    Zielart.filter => 'Textfilter in Kurs $id',
+    Zielart.filter => cmid == null ? 'Textfilter in Kurs $id' : 'Textfilter in Aktivität $cmid (Kurs $id)',
   };
 
   Map<String, Object?> toJson() => {

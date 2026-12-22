@@ -3,6 +3,7 @@
 // Schreiben.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/freigabe.dart';
+import 'package:moocp/moodle/moodle_zugang.dart';
 
 import 'hilfen/basispfad.dart';
 import 'hilfen/filter_doppel.dart';
@@ -46,7 +47,15 @@ void _faelle(String basispfad) {
       final a = await stand.ohneFreigabe('kurs_filter', {'kurs': MoodleDoppel.kurs, 'cmid': seiteCmid});
       expect(a, contains('Textfilter in Aktivität $seiteCmid'));
       expect(a, contains('Glossar [glossary]: aus\n'));
+      expect(a, contains('Formeln: JA, MathJax ist in diesem Kurs an'));
       expect(a, contains('Formeln in dieser Aktivität: JA'));
+    });
+
+    test('Aktivität: MathJax nur dort aus', () async {
+      doppel.werte[seiteKontext]!['mathjaxloader'] = -1;
+      final a = await stand.ohneFreigabe('kurs_filter', {'kurs': MoodleDoppel.kurs, 'cmid': seiteCmid});
+      expect(a, contains('Formeln: JA'));
+      expect(a, contains('Formeln in dieser Aktivität: NEIN, MathJax ist in dieser Aktivität aus'));
     });
 
     test('Aktivität, die es im Kurs nicht gibt', () async {
@@ -126,11 +135,50 @@ void _faelle(String basispfad) {
     });
 
     test('Moodle meldet Erfolg ohne Wirkung: verified false mit der Abweichung', () async {
-      doppel.speichernOhneWirkung = true;
+      doppel.ohneWirkung.add(seiteKontext);
       final a = await stand.mitFreigabe('filter_setzen', eintraege([seite('glossary', 'an')]), ja: true);
       expect(a.antwort, contains('verified: false'));
       expect(a.antwort, contains('Glossar'));
       expect(a.antwort, contains('gewünscht an'));
+    });
+
+    test('Abweichender Kontext wird einzeln gemeldet, der andere läuft weiter', () async {
+      doppel.ohneWirkung.add(kursKontext);
+      final a = await stand.mitFreigabe(
+        'filter_setzen',
+        eintraege([kurs('glossary', 'an'), seite('mathjaxloader', 'aus')]),
+        ja: true,
+      );
+      expect(a.antwort, contains('verified: false'));
+      expect(a.antwort, contains('verified: true'));
+      expect(a.antwort, contains('Gesamt: 1 von 2'));
+      expect(doppel.werte[seiteKontext]!['mathjaxloader'], -1);
+    });
+
+    test('Abgelehnter Kontext: der andere wird trotzdem versucht', () async {
+      doppel.ablehnenAb = 1;
+      final a = await stand.mitFreigabe(
+        'filter_setzen',
+        eintraege([kurs('glossary', 'an'), seite('mathjaxloader', 'aus')]),
+        ja: true,
+      );
+      expect(doppel.schreibversuche, [_speichern, _speichern]);
+      expect(a.antwort, contains('Gesamt: 0 von 2'));
+      expect(stand.sperren, isEmpty);
+    });
+
+    test('Kontextnummer, die nicht zum Kurs gehört: die Positivliste sperrt das Schreiben', () async {
+      await stand.ohneFreigabe('kurs_filter', {'kurs': MoodleDoppel.kurs, 'cmid': seiteCmid});
+      await expectLater(
+        stand.zugang.senden('/filter/manage.php', [
+          const MapEntry('contextid', '1'),
+          const MapEntry('sesskey', MoodleDoppel.sesskey),
+          const MapEntry('glossary', '1'),
+          const MapEntry('savechanges', '1'),
+        ]),
+        throwsA(isA<AnfrageGesperrt>()),
+      );
+      expect(doppel.schreibversuche, isEmpty);
     });
 
     group('Abbruch vor dem Schreiben', () {

@@ -19,8 +19,8 @@ class FilterDoppel extends MoodleDoppel {
   /// Filter, die die Website abgeschaltet hat: sie fehlen in der Liste.
   final abgeschaltet = <String>{};
 
-  /// Moodle meldet Erfolg, speichert aber nichts.
-  bool speichernOhneWirkung = false;
+  /// Kontexte, deren Speichern Moodle mit Erfolg meldet, aber nicht ausführt.
+  final ohneWirkung = <String>{};
 
   FilterDoppel({super.basispfad}) {
     aktivitaet(seiteCmid, 'page', seiteName);
@@ -28,8 +28,8 @@ class FilterDoppel extends MoodleDoppel {
     seiten['/course/editsection.php'] = (_) => '';
     seiten['/filter/manage.php'] = (q) => _seite(q['contextid']!);
     formulare['/filter/manage.php'] = SeitenFormular((query, f) {
-      if (speichernOhneWirkung) return;
       final kontext = f['contextid']!.single;
+      if (ohneWirkung.contains(kontext)) return;
       for (final e in f.entries) {
         if (!namen.containsKey(e.key)) continue;
         werte[kontext]![e.key] = int.parse(e.value.single);

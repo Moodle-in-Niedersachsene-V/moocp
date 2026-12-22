@@ -838,6 +838,12 @@ class MoodleZugang {
   /// Zustand zu kennen, und sagt das.
   final Set<int> ohneLinkVorherVerborgen = {};
 
+  /// Die Kontextnummern, deren Filter `filter_setzen` schreiben darf: nur die
+  /// eines Kurses oder einer Aktivität, die kursfilter.dart selbst aus Moodle
+  /// ermittelt hat (M.cfg.contextid). Kursbereich, Website und der Kontext einer
+  /// Fragensammlung kommen nie hinein. Nur im Speicher und je Sitzung.
+  final Set<String> filterKontexte = {};
+
   static const _restzeitDienst = 'core_session_time_remaining';
 
   /// Moodle-AJAX-Dienste, die aufgerufen werden dürfen, mit einer Prüfung
@@ -1053,7 +1059,7 @@ class MoodleZugang {
       'Textfilter eines Kurses oder einer Aktivität setzen (filter_setzen)',
       parameter: (q) => q.isEmpty,
       formular: (f) =>
-          _zahl(wertIn(f, 'contextid')) &&
+          filterKontexte.contains(wertIn(f, 'contextid')) &&
           _gesetzt(wertIn(f, 'sesskey')) &&
           wertIn(f, 'savechanges') != null &&
           f.every(
@@ -2854,6 +2860,7 @@ class MoodleZugang {
     _lehrkraft.clear();
     selbstAngelegt.clear();
     ohneLinkVorherVerborgen.clear();
+    filterKontexte.clear();
     _benutzer = null;
     _passwort = null;
     _erwarteteInstanzadresse = null;

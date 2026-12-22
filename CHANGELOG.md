@@ -2,6 +2,9 @@
 
 ## 0.16.0
 
+### 🚀 Neu
+- Textfilter lassen sich je Kurs und je Aktivität lesen und auf an, aus oder Standard setzen (etwa die Glossar-Verlinkung auf einer Seite an und im Test aus), mit Freigabe und Rückleseprobe.
+
 ### 🐛 Fehlerbehebungen
 - Moodle im Unterordner: `status` nennt die vollständige Adresse der Moodle-Instanz samt Unterordner (bisher nur den Rechnernamen); Links auf Aktivitäten, die die KI daraus baut, führen damit zur richtigen Seite, und moocp erkennt sie beim Lesen als Verweis auf die Aktivität.
 

@@ -74,6 +74,7 @@ const _eingebaut = [
   'kurs_hinweise',
   'claude_schreiben',
   'kurs_filter',
+  'filter_setzen',
   'gruppierungen_lesen',
   'gruppierung_anlegen',
   'bildschirmfoto',

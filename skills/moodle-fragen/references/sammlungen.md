@@ -106,7 +106,7 @@ Zufallsplatz zieht, verkleinert dessen Auswahl.
 Eine Kategorie selbst umbenennen oder verschieben geht mit `kategorie_aendern`
 (Abschnitt „Umbenennen und verschieben“ oben).
 
-**Leere Kategorie löschen** (`kategorie_loeschen(kurs, sammlung, kategorie: <id>, name: "<jetziger Name>")`): Erst der Plan im Chat — welche Kategorie, und dass sie leer ist (`fragen_lesen`: Fragenzahl 0, keine Unterkategorien); die Lehrkraft sagt Ja, die App fragt zusätzlich. Das Werkzeug bricht bei der obersten Kategorie, bei Unterkategorien und bei Fragen ab; Fragen erst mit `fragen_verschieben` wegbringen oder mit `fragen_loeschen` löschen. Verborgene, nicht mehr benutzte Fragen kann `fragen_lesen` nicht zeigen; Moodle räumt sie beim Löschen selbst ab, die Antwort nennt das „nicht geprüft“.
+**Leere Kategorie löschen** (`kategorie_loeschen(kurs, sammlung, kategorie: <id>, name: "<jetziger Name>")`): Erst der Plan im Chat — welche Kategorie, und dass sie leer ist (`fragen_lesen`: Fragenzahl 0, keine Unterkategorien); die Lehrkraft sagt Ja, die App fragt zusätzlich. Das Werkzeug bricht bei der obersten Kategorie, bei Unterkategorien und bei Fragen ab; Fragen erst mit `fragen_verschieben` wegbringen oder mit `fragen_loeschen` löschen. Verborgene Fragen und Entwürfe zählen auch: Die App sichert die Sammlung vor dem Löschen ohne Nutzerdaten und bricht ab, wenn darin eine Frage steht (sie nennt Zahl und Namen) oder wenn sich das nicht sicher feststellen lässt. Die Kopie dieser Prüfsicherung bleibt im Sicherungsbereich in Moodle; die Antwort nennt den Namen für `sicherung_loeschen`.
 
 **Kein Ausweg ist Export-und-Neuimport für bestehende Fragen**, die schon in
 Tests stecken: Dabei entstehen neue Fragen mit neuen ids. Tests, die auf die

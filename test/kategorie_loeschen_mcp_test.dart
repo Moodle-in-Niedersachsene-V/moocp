@@ -2,6 +2,10 @@
 // Kategorien, Namensprüfung, Stand-Prüfung, Rückleseprobe, unklarer Ausgang.
 // Das Doppel folgt dem Quelltext von Moodle 5.1 (category.php); auf einer
 // Instanz ist das Löschen nicht gemessen.
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/freigabe.dart';
 
@@ -23,7 +27,116 @@ class _LoeschDoppel extends MoodleDoppel {
   final Map<int, int> verborgenBenutzt = {5: 1};
   final Map<int, int> verborgenUnbenutzt = {};
 
+  // --- Die Sicherung der Sammlung ohne Nutzerdaten -------------------------
+  /// Was questions.xml je Kategorie führt: Name und Status jeder Frage.
+  final Map<int, List<({String name, String status})>> inSicherung = {};
+
+  /// Moodle meldet einen Fehler bei der Sicherung.
+  bool sicherungScheitert = false;
+
+  /// Die heruntergeladene Datei ist abgeschnitten.
+  bool archivKaputt = false;
+
+  /// Kategorien, die questions.xml auslässt.
+  final Set<int> fehltInSicherung = {};
+
+  /// questions.xml fehlt ganz.
+  bool ohneFragenXml = false;
+
+  /// Was während der Sicherung geschieht.
+  void Function()? beimSichern;
+
+  /// Wie oft Schritt 4 gestartet wurde und wie viele Löschversuche davor lagen.
+  int sicherungen = 0;
+
+  /// Alles, was die App in der Sicherung an Personen nie nennen darf.
+  static const person = '4711';
+
+  List<int> _archiv() {
+    final xml = StringBuffer('<question_categories>');
+    for (final id in kategorien.keys.where((k) => !fehltInSicherung.contains(k))) {
+      xml.write('<question_category id="$id"><name>${kategorien[id]}</name><contextid>55</contextid>'
+          '<question_bank_entries>');
+      for (final (n, f) in (inSicherung[id] ?? const []).indexed) {
+        xml.write('<question_bank_entry id="$id$n"><questioncategoryid>$id</questioncategoryid>'
+            '<ownerid>$person</ownerid><question_version><question_versions id="$id$n">'
+            '<version>1</version><status>${f.status}</status><questions><question id="$id$n">'
+            '<parent>0</parent><name>${f.name}</name><createdby>$person</createdby>'
+            '<modifiedby>$person</modifiedby></question></questions>'
+            '</question_versions></question_version></question_bank_entry>');
+      }
+      xml.write('</question_bank_entries></question_category>');
+    }
+    xml.write('</question_categories>');
+    final archiv = Archive();
+    void datei(String name, String text) => archiv.addFile(ArchiveFile.bytes(name, utf8.encode(text)));
+    datei('moodle_backup.xml',
+        '<moodle_backup><information><format>moodle2</format><type>activity</type></information></moodle_backup>');
+    if (!ohneFragenXml) datei('questions.xml', xml.toString());
+    final bytes = const GZipEncoder().encodeBytes(TarEncoder().encodeBytes(archiv));
+    return archivKaputt ? bytes.sublist(0, bytes.length ~/ 2) : bytes;
+  }
+
+  String _seiteMit(String felder) => '<script>M.cfg = {"sesskey":"${MoodleDoppel.sesskey}","courseId":12,"contextid":"55"};'
+      '</script><form class="mform" action="$basis/backup/backup.php" method="post">$felder</form>';
+
+  String _sicherungsFormular(String marke, Map<String, String> felder) => _seiteMit(
+      {'sesskey': MoodleDoppel.sesskey, '_qf__backup_${marke}_form': '1', ...felder}
+          .entries
+          .map((e) => '<input type="hidden" name="${e.key}" value="${e.value}">')
+          .join());
+
+  @override
+  Future<bool> sonderAnfrage(HttpRequest r, String pfad, Map<String, String> query) async {
+    const datei = '/pluginfile.php/55/user/backup/1/pruefung.mbz';
+    Future<bool> html(String text) async {
+      r.response
+        ..headers.contentType = ContentType.html
+        ..write(text);
+      await r.response.close();
+      return true;
+    }
+
+    if (pfad == '/backup/backup.php') {
+      if (r.method == 'GET') {
+        return html(_sicherungsFormular('initial', {'stage': '1', 'setting_root_users': '1'}));
+      }
+      final f = Uri.splitQueryString(await utf8.decoder.bind(r).join());
+      switch (f['stage']) {
+        case '1':
+          return html(_sicherungsFormular('schema',
+              {'stage': '2', 'setting_root_users': '0', 'setting_activity_qbank_${_sammlung}_included': '1'}));
+        case '2':
+          return html(_sicherungsFormular('confirmation', {
+            'stage': '4',
+            'backup': 'b' * 32,
+            'setting_root_filename': 'pruefung.mbz',
+            'setting_root_users': '0',
+            'setting_activity_qbank_${_sammlung}_included': '1',
+          }));
+        default:
+          sicherungen++;
+          beimSichern?.call();
+          return html('Gestartet');
+      }
+    }
+    if (pfad == '/backup/restorefile.php') {
+      return html('<a href="$basis$datei?forcedownload=1">pruefung.mbz</a>');
+    }
+    if (pfad == datei) {
+      final bytes = _archiv();
+      r.response.contentLength = bytes.length;
+      r.response.add(bytes);
+      await r.response.close();
+      return true;
+    }
+    return false;
+  }
+
   _LoeschDoppel({super.basispfad}) {
+    lesedienste['core_backup_get_async_backup_progress'] = (_) => [
+          {'backupid': 'b' * 32, 'progress': 1, 'status': sicherungScheitert ? 900 : 1000},
+        ];
     seiten['/question/banks.php'] = (_) =>
         '<div id="region-main"><a href="$basis/mod/qbank/view.php?id=$_sammlung">ZZ Bank</a></div>';
     seiten['/question/bank/importquestions/import.php'] = (_) =>
@@ -83,6 +196,16 @@ void _faelle(String basispfad) {
   });
   tearDown(() => stand.stoppen());
 
+  /// Sicherungsdateien, die auf dem Rechner liegen geblieben sind.
+  List<String> pruefdateien() {
+    final ordner = Directory(stand.sicherungsOrdnerMbz);
+    if (!ordner.existsSync()) return const [];
+    return [
+      for (final f in ordner.listSync(recursive: true))
+        if (f.path.endsWith('.mbz') || f.path.endsWith('.teil')) f.path,
+    ];
+  }
+
   Map<String, Object?> args(int id, [String? name]) =>
       {'kurs': MoodleDoppel.kurs, 'sammlung': _sammlung, 'kategorie': id, 'name': name ?? doppel.kategorien[id]};
 
@@ -108,7 +231,11 @@ void _faelle(String basispfad) {
     final a = await stand.mitFreigabe('kategorie_loeschen', args(1), ja: true);
     expect(a.antwort, contains('Gelöscht: Kategorie „ZZ Leer" (id 1)'));
     expect(a.antwort, contains('verified: true'));
-    expect(a.antwort, contains('verborgene Fragen'));
+    expect(a.antwort, isNot(contains('Nicht geprüft')));
+    expect(a.antwort, contains('sicherung_loeschen'));
+    expect(a.antwort, contains('pruefung.mbz'));
+    expect(doppel.sicherungen, 1);
+    expect(pruefdateien(), isEmpty);
     expect(doppel.kategorien.keys, [2, 3, 4, 5]);
     expect(doppel.schreibversuche, hasLength(1));
     expect(stand.sperren, isEmpty);
@@ -209,11 +336,76 @@ void _faelle(String basispfad) {
     expect(doppel.schreibversuche, hasLength(1));
   });
 
-  test('Verborgene, unbenutzte Fragen räumt Moodle selbst weg: die Antwort nennt es „nicht geprüft"', () async {
-    doppel.verborgenUnbenutzt[1] = 1;
-    final a = await stand.mitFreigabe('kategorie_loeschen', args(1), ja: true);
-    expect(a.antwort, contains('verified: true'));
-    expect(a.antwort, contains('Nicht geprüft'));
-    expect(doppel.verborgenUnbenutzt, isEmpty);
+  group('Sicherung der Sammlung vor dem Senden', () {
+    Future<String> abgebrochen({bool kopie = true}) async {
+      final a = await stand.mitFreigabe('kategorie_loeschen', args(1), ja: true);
+      expect(a.antwort, contains('Abgebrochen, nichts gelöscht'));
+      expect(doppel.schreibversuche, isEmpty, reason: 'keine Löschanfrage');
+      expect(doppel.kategorien, contains(1));
+      expect(stand.sperren, isEmpty);
+      expect(pruefdateien(), isEmpty, reason: 'die Prüfsicherung ist entfernt');
+      expect(a.antwort, isNot(contains(_LoeschDoppel.person)));
+      if (kopie) expect(a.antwort, contains('sicherung_loeschen'));
+      return a.antwort;
+    }
+
+    test('nur eine verborgene, unbenutzte Frage: Abbruch mit Zahl, Name und Weg in Moodle', () async {
+      doppel.verborgenUnbenutzt[1] = 1;
+      doppel.inSicherung[1] = [(name: 'ZZ Alt', status: 'hidden')];
+      final antwort = await abgebrochen();
+      expect(antwort, contains('1 Frage'));
+      expect(antwort, contains('„ZZ Alt" (verborgen)'));
+      expect(antwort, contains('wiederherstellen'));
+      expect(doppel.verborgenUnbenutzt, {1: 1}, reason: 'Moodle hat nichts abgeräumt');
+    });
+
+    test('auf der Stufe „keine" ebenso', () async {
+      stand.freigaben.stufe = Bestaetigungen.keine;
+      doppel.inSicherung[1] = [(name: 'ZZ Alt', status: 'hidden')];
+      final antwort = await stand.ohneFreigabe('kategorie_loeschen', args(1));
+      expect(antwort, contains('„ZZ Alt" (verborgen)'));
+      expect(doppel.schreibversuche, isEmpty);
+    });
+
+    test('Entwurfsfrage', () async {
+      doppel.inSicherung[1] = [(name: 'ZZ Neu', status: 'draft'), (name: 'ZZ Alt', status: 'hidden')];
+      final antwort = await abgebrochen();
+      expect(antwort, contains('2 Fragen'));
+      expect(antwort, contains('„ZZ Neu" (Entwurf)'));
+    });
+
+    test('Moodle meldet einen Fehler bei der Sicherung', () async {
+      doppel.sicherungScheitert = true;
+      expect(await abgebrochen(kopie: false), contains('Sicherung'));
+    });
+
+    test('Nach der Prüfung lädt sicherung_status die Datei nicht erneut', () async {
+      doppel.sicherungScheitert = true;
+      await abgebrochen(kopie: false);
+      final liste = await stand.ohneFreigabe('sicherung_status', const {});
+      expect(liste, contains('Prüfsicherung'));
+      expect(liste, isNot(contains('Folgeaufruf')));
+      expect(pruefdateien(), isEmpty);
+    });
+
+    test('abgeschnittene Datei', () async {
+      doppel.archivKaputt = true;
+      await abgebrochen(kopie: false);
+    });
+
+    test('questions.xml fehlt', () async {
+      doppel.ohneFragenXml = true;
+      expect(await abgebrochen(), contains('questions.xml'));
+    });
+
+    test('die Kategorie fehlt in questions.xml', () async {
+      doppel.fehltInSicherung.add(1);
+      expect(await abgebrochen(), contains('nennt die Kategorie nicht'));
+    });
+
+    test('während der Sicherung gefüllt', () async {
+      doppel.beimSichern = () => doppel.fragen[1] = 1;
+      expect(await abgebrochen(), contains('während der Sicherung'));
+    });
   });
 }

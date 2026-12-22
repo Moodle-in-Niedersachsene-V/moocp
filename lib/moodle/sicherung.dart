@@ -32,6 +32,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:html/dom.dart' as dom;
@@ -561,34 +562,15 @@ void _nutzerdatenPflicht(Felder f) {
   if (fehler != null) throw MoodleFehler('Abgebrochen, nichts gesichert: $fehler');
 }
 
-/// Sichert eine Aktivität. Gibt den Ergebnistext zurück; wartet höchstens auf
-/// Freigabe und Sicherung. Danach läuft nichts mehr ohne den Vorgang in
-/// [vorgaenge] -- sicherung_status nimmt ihn wieder auf.
-Future<String> aktivitaetSichern(
-  MoodleZugang moodle,
-  Freigaben freigaben,
-  Vorgaenge vorgaenge, {
-  required int kurs,
-  required int cmid,
-  required String name,
-  String? zielOrdner,
-  void Function(String vorgangId)? beiVorgang,
-}) async {
-  final ziel = zielOrdnerPruefen(zielOrdner);
-  if (ziel == null) {
-    throw MoodleFehler('ziel_ordner ist ungültig: nur Ordnernamen relativ zum Sicherungsordner, ohne „..", '
-        'ohne Laufwerk und ohne Sonderzeichen.');
-  }
-  final k = await kursLesen(moodle, kurs);
-  // Eine Fragensammlung steht nicht in der Kursstruktur; erst dann die Sammlungen lesen.
-  final a = k.nachCmid.containsKey(cmid)
-      ? sicherbareAktivitaeten(k, const [])[cmid]
-      : sicherbareAktivitaeten(k, await fragensammlungenLesen(moodle, kurs))[cmid];
-  if (a == null) {
-    throw MoodleFehler('cmid $cmid gibt es in Kurs $kurs nicht. Nummer prüfen (kurs_uebersicht, fragensammlungen).');
-  }
-  nameBestaetigen(name, a.name, 'cmid $cmid');
-
+/// Schritte 1 und 2 für genau eine Aktivität, ohne Nutzerdaten, bis zur
+/// geprüften Bestätigungsseite. Gestartet ist danach noch nichts.
+Future<
+    ({
+      ({String aktion, Felder felder, Seitenangaben seite}) s4,
+      String backupid,
+      int kontext,
+      String dateiname,
+    })> _aktivitaetBestellen(MoodleZugang moodle, {required int kurs, required int cmid}) async {
   // Schritt 1: Nutzerdaten aus, weiter.
   final f1 = await formularHolen(moodle, '/backup/backup.php?id=$kurs&cm=$cmid');
   if (schrittVon(f1.felder) != '1') {
@@ -622,6 +604,76 @@ Future<String> aktivitaetSichern(
   if (backupid == null || backupid.isEmpty || kontext == null || dateiname == null) {
     throw MoodleFehler('Moodle nennt auf der Bestätigungsseite Nummer, Kontext oder Dateinamen nicht. Nichts gestartet.');
   }
+  return (s4: s4, backupid: backupid, kontext: kontext, dateiname: dateiname);
+}
+
+/// Eine Sicherung nur zum Nachsehen (kategorie_loeschen): die Aktivität ohne
+/// Nutzerdaten, ohne eigene Freigabe -- sie ändert im Kurs nichts und gehört zur
+/// Freigabe des Werkzeugs. Gibt das geprüfte Archiv zurück; die Datei auf dem
+/// Rechner ist danach in jedem Fall wieder weg. Moodle behält seine Kopie im
+/// Sicherungsbereich; der Vorgang [id] steht in [vorgaenge], damit
+/// sicherung_loeschen sie löschen kann. Wirft, wenn kein vollständiges, geprüftes
+/// Archiv zustande kommt.
+Future<({Uint8List archiv, String id, String dateiname})> pruefSicherung(
+  MoodleZugang moodle,
+  Vorgaenge vorgaenge, {
+  required int kurs,
+  required int cmid,
+}) async {
+  final (:s4, :backupid, :kontext, :dateiname) = await _aktivitaetBestellen(moodle, kurs: kurs, cmid: cmid);
+  await Directory(vorgaenge.ordner).create(recursive: true);
+  final datei = await freierName(vorgaenge.ordner, sicherungsName('pruefung', cmid, DateTime.now()));
+  final vg = await vorgaenge.neu(kurs: kurs, cmid: cmid, datei: datei);
+  final ziel = File(p.join(vorgaenge.ordner, datei));
+  _laufend.add(vg.id);
+  try {
+    await vorgaenge.aktualisieren(vg,
+        stand: SicherungStand.laufend, backupid: backupid, kontext: kontext, dateiname: dateiname);
+    await moodle.senden(s4.aktion, [...s4.felder, const MapEntry('submitbutton', 'Weiter')]);
+    final text = await _warten(moodle, vorgaenge, vg, gesamt: const Duration(minutes: 3));
+    if (vg.stand != SicherungStand.fertig || !vg.verified) throw MoodleFehler(text);
+    return (archiv: await ziel.readAsBytes(), id: vg.id, dateiname: dateiname);
+  } finally {
+    _laufend.remove(vg.id);
+    for (final f in [ziel, File('${ziel.path}.teil')]) {
+      if (await f.exists()) await f.delete();
+    }
+    // Kein offener Vorgang: sicherung_status lüde die Datei sonst wieder auf den Rechner.
+    await vorgaenge.aktualisieren(vg,
+        stand: vg.stand == SicherungStand.fertig ? null : SicherungStand.fehlgeschlagen,
+        text: 'Prüfsicherung für kategorie_loeschen; die Datei auf dem Rechner ist entfernt.');
+  }
+}
+
+/// Sichert eine Aktivität. Gibt den Ergebnistext zurück; wartet höchstens auf
+/// Freigabe und Sicherung. Danach läuft nichts mehr ohne den Vorgang in
+/// [vorgaenge] -- sicherung_status nimmt ihn wieder auf.
+Future<String> aktivitaetSichern(
+  MoodleZugang moodle,
+  Freigaben freigaben,
+  Vorgaenge vorgaenge, {
+  required int kurs,
+  required int cmid,
+  required String name,
+  String? zielOrdner,
+  void Function(String vorgangId)? beiVorgang,
+}) async {
+  final ziel = zielOrdnerPruefen(zielOrdner);
+  if (ziel == null) {
+    throw MoodleFehler('ziel_ordner ist ungültig: nur Ordnernamen relativ zum Sicherungsordner, ohne „..", '
+        'ohne Laufwerk und ohne Sonderzeichen.');
+  }
+  final k = await kursLesen(moodle, kurs);
+  // Eine Fragensammlung steht nicht in der Kursstruktur; erst dann die Sammlungen lesen.
+  final a = k.nachCmid.containsKey(cmid)
+      ? sicherbareAktivitaeten(k, const [])[cmid]
+      : sicherbareAktivitaeten(k, await fragensammlungenLesen(moodle, kurs))[cmid];
+  if (a == null) {
+    throw MoodleFehler('cmid $cmid gibt es in Kurs $kurs nicht. Nummer prüfen (kurs_uebersicht, fragensammlungen).');
+  }
+  nameBestaetigen(name, a.name, 'cmid $cmid');
+
+  final (:s4, :backupid, :kontext, :dateiname) = await _aktivitaetBestellen(moodle, kurs: kurs, cmid: cmid);
 
   // Name der Datei: Modul, cmid und Zeit. Kein Kurs-, Personen- oder Aktivitätsname.
   final ordner = p.join(vorgaenge.ordner, ziel);

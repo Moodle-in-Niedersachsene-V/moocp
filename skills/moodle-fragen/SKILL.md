@@ -99,8 +99,8 @@ App das bewusst nicht kann.
   lässt (etwa eine verborgene), wird deshalb nicht gelöscht. Steckt eine Frage
   in einem Test, verbirgt Moodle sie nur; die Antwort sagt das je Frage, und
   dann gehört in deinen Bericht, in welchem Test sie noch steckt, falls
-  bekannt. Dasselbe gilt für `frage_ersetzen` mit `loeschen: true`. Leere
-  Kategorien löscht die App nicht — das erledigt die Lehrkraft in Moodle.
+  bekannt. Dasselbe gilt für `frage_ersetzen` mit `loeschen: true`. Eine
+  Kategorie löscht nur `kategorie_loeschen`, und nur eine ganz leere.
 - **Eine ganze Fragensammlung löschen** (`loeschen` mit ihrer cmid) nimmt alle
   Kategorien und Fragen mit und gilt deshalb wie das Löschen von Fragen: Liste
   vorher im Chat jede Kategorie mit Fragenzahl und die Tests auf, in denen

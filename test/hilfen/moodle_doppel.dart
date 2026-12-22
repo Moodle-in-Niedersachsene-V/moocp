@@ -148,6 +148,18 @@ class MoodleDoppel {
 
   final seiten = <String, String Function(Map<String, String> query)>{};
 
+  /// Die Namen der Teilnehmenden des Kurses (`/user/index.php`), die moocp nur
+  /// liest, um Gruppennamen zurückzuhalten (#569); null: Die Seite antwortet
+  /// mit einem Fehler.
+  List<String>? teilnehmende = ['Erika Mustermann'];
+
+  String _teilnehmendenseite() {
+    final liste = teilnehmende;
+    if (liste == null) throw const _Fehler('ZZ keine Teilnehmenden');
+    return '<p data-region="participant-count">${liste.length} Teilnehmer/innen gefunden</p>'
+        '<table id="participants"><tbody>${[for (final (i, n) in liste.indexed) '<tr><th><a href="/user/view.php?id=${100 + i}&amp;course=$kurs">$n</a></th></tr>'].join()}</tbody></table>';
+  }
+
   /// Additional HTML on the login page, logged in or not (for instance a
   /// `<link rel="stylesheet">` and the script of the print preparation).
   String loginPageExtra = '';
@@ -357,7 +369,7 @@ class MoodleDoppel {
         _lesen(pfad);
         final cmid = int.tryParse(query['update'] ?? '');
         if (pfad == '/course/modedit.php' && aktivitaeten.containsKey(cmid)) return await _html(r, _modedit(cmid!), kontext: modeditKontext[cmid]);
-        final seite = seiten[pfad];
+        final seite = seiten[pfad] ?? (pfad == '/user/index.php' ? (_) => _teilnehmendenseite() : null);
         if (seite != null) {
           pageHeaders[pfad]?.forEach(r.response.headers.set);
           return await _html(r, seite(query));

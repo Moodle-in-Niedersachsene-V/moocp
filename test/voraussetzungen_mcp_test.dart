@@ -137,6 +137,56 @@ void _faelle(String basispfad) {
     });
   });
 
+  group('Namen der Teilnehmenden in Gruppennamen (#569)', () {
+    Future<String> lesen() =>
+        stand.ohneFreigabe('voraussetzungen_lesen', {'kurs': MoodleDoppel.kurs, 'cmid': seiteCmid});
+
+    test('Bedingung und Angebot zeigen bei einem Treffer nur die Nummer', () async {
+      doppel.teilnehmende = ['Bea ZZ Muster', 'Ina Gruppierung'];
+      doppel.voraussetzungen = jsonEncode({
+        'op': '&',
+        'c': [
+          {'type': 'group', 'id': 2},
+          {'type': 'grouping', 'id': 10},
+        ],
+        'showc': [true, true],
+      });
+      final text = await lesen();
+      expect(text, contains('1 Gruppe: Gruppe Nr. 2 (Name zurückgehalten)'));
+      expect(text, contains('2 Gruppierung: Gruppierung Nr. 10 (Name zurückgehalten)'));
+      expect(text, contains('Gruppen: Gruppe Nr. 1 (Name zurückgehalten), Gruppe Nr. 2 (Name zurückgehalten)'));
+      expect(text, contains('Gruppierungen: Gruppierung Nr. 10 (Name zurückgehalten)'));
+      expect(text, isNot(matches(RegExp('ZZ Gruppe|ZZ Gruppierung|Muster|Bea|Ina'))));
+    });
+
+    test('Teilnehmende nicht lesbar: alle Namen zurückgehalten', () async {
+      doppel.teilnehmende = null;
+      final text = await lesen();
+      expect(text, isNot(matches(RegExp('ZZ Gruppe|ZZ Gruppierung'))));
+      expect(text, contains('Gruppe Nr. 1 (Name zurückgehalten)'));
+    });
+
+    test('die Fehlermeldung zu einer unbekannten Gruppe nennt keine Treffer', () async {
+      doppel.teilnehmende = ['Bea Gruppe'];
+      final a = await stand.ohneFreigabe('voraussetzungen_setzen', auftrag([
+        {'aktion': 'hinzufuegen', 'bedingung': {'art': 'gruppe', 'gruppe': 99}},
+      ]));
+      expect(a, contains('Möglich: Gruppe Nr. 1 (Name zurückgehalten)'));
+      expect(a, isNot(contains('ZZ Gruppe')));
+      expect(doppel.schreibversuche, isEmpty);
+    });
+
+    test('Setzen nach Nummer: Dialog nennt den Namen, die Antwort nicht', () async {
+      doppel.teilnehmende = ['Bea Gruppe'];
+      final a = await stand.mitFreigabe('voraussetzungen_setzen', auftrag([
+        {'aktion': 'hinzufuegen', 'bedingung': {'art': 'gruppe', 'gruppe': 1}},
+      ]), ja: true);
+      expect(a.anfrage.punkte.join('\n'), contains('ZZ Gruppe A (Nr. 1)'));
+      expect(a.antwort, contains('Gruppe Nr. 1 (Name zurückgehalten)'));
+      expect(a.antwort, isNot(contains('ZZ Gruppe')));
+    });
+  });
+
   group('voraussetzungen_setzen', () {
     test('Abgelehnte Freigabe: nichts wird geschrieben', () async {
       final a = await stand.mitFreigabe('voraussetzungen_setzen', auftrag([gruppeA()]), ja: false);

@@ -82,6 +82,9 @@ class TestMoodle {
     return jsonEncode(daten);
   }
 
+  /// No participants: no group name matches.
+  static const teilnehmendenseite = '<p data-region="participant-count">0 Teilnehmer/innen gefunden</p>';
+
   String seite(String text) =>
       '<script>M.cfg = {"sesskey":"sk","courseId":12,"contextid":"55"};</script>'
       '${globaleSuche ? '<form $suchformularAttribute><input type="hidden" name="context" value="55"><input name="q"><button type="submit">Suchen</button></form>' : ''}$text';
@@ -329,6 +332,9 @@ class TestMoodle {
         r.response.add(hintergrundBytes);
         await r.response.close();
         return;
+      } else if (r.uri.path == '/user/index.php') {
+        // Read only to withhold group names (#569).
+        antwort = seite(teilnehmendenseite);
       } else if (r.uri.path == '/mod/page/view.php') {
         antwort = seite(
           '<p>Außerhalb des Inhalts</p><main id="region-main"><div class="generalbox center">$inhalt</div></main>',

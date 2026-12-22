@@ -204,7 +204,9 @@ eigene Werkzeuge (nächster Abschnitt), kein rohes JSON.
    ihrer **Stelle** (`1`, `2.1`), und was das Formular dieser Instanz anbietet:
    die Arten, die Nummern und Namen von Gruppen, Gruppierungen, Bewertungen und
    Aktivitäten mit Abschluss, die Profilfelder. Gruppennamen können Namen von
-   Lernenden enthalten; nicht weitergeben.
+   Lernenden enthalten; nicht weitergeben. Steht „Name zurückgehalten“ statt
+   eines Namens, nimm die Nummer (auch für `groupingid`) und rate den Namen
+   nicht; braucht die Lehrkraft ihn, sieht sie ihn in Moodle.
 2. `voraussetzungen_setzen` mit `operationen`, der Reihe nach: `hinzufuegen`,
    `aendern` (die ganze neue Bedingung), `entfernen`, `verknuepfung` (und, oder,
    nicht_und, nicht_oder) und `anzeige` (grau = ausgegraut mit Hinweis,

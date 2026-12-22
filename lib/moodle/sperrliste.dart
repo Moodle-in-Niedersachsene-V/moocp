@@ -39,7 +39,7 @@ final RegExp _sicherungDatei = RegExp(r'^/pluginfile\.php/\d+/user/backup/(?:\d+
 final RegExp _personenRegel = RegExp(r'/user/(view|profile|index|files|editadvanced)\.php');
 
 /// Die Teilnehmendenseite eines Kurses, genau in der Form, in der die App
-/// selbst sie für die Datenschutzprüfung liest (E36): Kursnummer, Seitengröße 5000
+/// selbst sie für die Datenschutzprüfung liest (E36, E33): Kursnummer, Seitengröße 5000
 /// (Moodles „alle zeigen“), der Filter nach Anfangsbuchstaben leer. Nur
 /// diese Adresse und nur für diesen einen Aufrufer (moodle_zugang.dart,
 /// `MoodleZugang.teilnehmendenseiteLesen`); für die eingebauten Werkzeuge,

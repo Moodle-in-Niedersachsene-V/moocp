@@ -17,7 +17,7 @@ void gruppierungenRegistrieren(WerkzeugBereich bereich) {
         'Moodles interner Nummer (Nr.) -- die Nummer braucht eine Voraussetzung nach Gruppe. Nur Namen und Nummern, '
         'nie Mitglieder oder ihre Zahl; das Freitextfeld „Gruppen-ID" wird nie gelesen. '
         'Gruppen und Gruppierungen werden bei Sicherung und Wiederherstellung nicht mitgenommen; im Quellkurs '
-        'zeigt dieses Werkzeug, was im Zielkurs gebraucht wird. Gruppennamen können Namen von Lernenden enthalten; nicht weitergeben. Eine Aktivität zeigt ihre Gruppierung mit Name und Nummer in '
+        'zeigt dieses Werkzeug, was im Zielkurs gebraucht wird. Trägt ein Gruppen- oder Gruppierungsname einen Namensteil von Teilnehmenden, steht nur die Nummer da („Name zurückgehalten“); sie genügt zum Arbeiten. Übrige Namen nicht weitergeben. Eine Aktivität zeigt ihre Gruppierung mit Name und Nummer in '
         'aktivitaet_lesen (Einstellung groupingid, bei Aufgaben auch teamsubmissiongroupingid). Nur lesen.',
     parameter: {'kurs': kursSchema},
     pflicht: ['kurs'],

@@ -14,6 +14,7 @@ import 'dart:convert';
 
 import 'package:html/parser.dart' as html_parser;
 
+import 'gruppen_ausgabe.dart';
 import 'moodle_zugang.dart';
 
 /// One condition type of the form: `completion`, `date`, `grade`, `group`,
@@ -43,6 +44,10 @@ class Voraussetzungsangebot {
   Voraussetzungsangebot(this.arten);
 
   final Map<String, Voraussetzungsart> arten;
+
+  /// Which group and grouping names may be shown to the AI (#569); withholds
+  /// all of them until the caller has read the participants.
+  GruppenNamen gruppenNamen = GruppenNamen.unbekannt;
 
   /// The types of Moodle's core; everything else comes from a plugin.
   static const kern = {'completion', 'date', 'grade', 'group', 'grouping', 'profile'};

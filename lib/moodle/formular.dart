@@ -268,7 +268,8 @@ String _zeilenwert(_Zeile z, dom.Element form) {
 /// demselben Namen) sind so nicht zu unterscheiden; gemeldet, nicht aufgelöst.
 List<dom.Element> _gleichnamigeOptionen(dom.Element select, String text) => [
       for (final o in select.querySelectorAll('option'))
-        if (_gleich(_text(o), text)) o
+        // A withheld group name (#569) matches as shown and as in Moodle.
+        if (_gleich(_text(o), text) || _gleich(optionsName(o), text)) o
     ];
 
 bool _mehrdeutig(List<dom.Element> treffer) =>
@@ -280,7 +281,7 @@ bool _mehrdeutig(List<dom.Element> treffer) =>
 List<dom.Element> _eindeutigeTreffer(dom.Element select, String text) {
   final nachText = _gleichnamigeOptionen(select, text);
   if (!_mehrdeutig(nachText)) return nachText;
-  final exakt = nachText.where((o) => _text(o) == text.trim()).toList();
+  final exakt = nachText.where((o) => _text(o) == text.trim() || optionsName(o) == text.trim()).toList();
   return exakt.length == 1 ? exakt : nachText;
 }
 
@@ -325,7 +326,7 @@ List<Einstellung> einstellungenLesen(dom.Element form) => [
 /// eines unklaren Ausgangs (E37) sie wie jede andere behandeln.
 const String gruppenlimitsSchluessel = 'gruppenlimits';
 
-typedef _Wahlgruppe = ({String id, String name, String limit});
+typedef _Wahlgruppe = ({String id, String name, String echt, String limit});
 
 /// Ausgewählt ist, was in `serializedselectedgroups` steht; die Namen stehen in
 /// der Liste aller Gruppen (`availableGroups`). Die Liste `selectedGroups`
@@ -334,18 +335,18 @@ List<_Wahlgruppe> _wahlgruppen(dom.Element form) {
   String? wert(String name) => form.querySelector('input[name="$name"]')?.attributes['value'];
   final auswahl = wert('serializedselectedgroups');
   if (auswahl == null) return const [];
-  final namen = {
-    for (final o in form.querySelectorAll('select[name="availableGroups"] option'))
-      o.attributes['value']: _text(o),
+  final optionen = {
+    for (final o in form.querySelectorAll('select[name="availableGroups"] option')) o.attributes['value']: o,
   };
   return [
     for (final id in auswahl.split(';'))
-      if (namen[id] case final name?) (id: id, name: name, limit: wert('group_${id}_limit') ?? ''),
+      if (optionen[id] case final o?)
+        (id: id, name: _text(o), echt: optionsName(o), limit: wert('group_${id}_limit') ?? ''),
   ];
 }
 
 String _limitText(List<_Wahlgruppe> gruppen) =>
-    gruppen.map((g) => '${gruppenNameAusgeben(g.name)}: ${g.limit.isEmpty ? 'ohne Wert' : g.limit}').join(' · ');
+    gruppen.map((g) => '${g.name}: ${g.limit.isEmpty ? 'ohne Wert' : g.limit}').join(' · ');
 
 /// [wert]: eine Zahl für alle ausgewählten Gruppen oder {Gruppenname: Zahl}.
 Gesetzt _gruppenlimitsSetzen(dom.Element form, Felder f, Object? wert) {
@@ -364,11 +365,11 @@ Gesetzt _gruppenlimitsSetzen(dom.Element form, Felder f, Object? wert) {
   final neu = <String, String>{};
   if (wert is Map) {
     for (final e in wert.entries) {
-      final treffer = gruppen.where((g) => _gleich(g.name, '${e.key}')).toList();
+      final treffer = gruppen.where((g) => _gleich(g.name, '${e.key}') || _gleich(g.echt, '${e.key}')).toList();
       if (treffer.length != 1) {
         throw MoodleFehler('Gruppenlimits: „${e.key}" '
             '${treffer.isEmpty ? 'ist keine ausgewählte Gruppe' : 'ist mehrfach vorhanden'} '
-            '(ausgewählt: ${gruppen.map((g) => gruppenNameAusgeben(g.name)).join(', ')}). Nichts gespeichert.');
+            '(ausgewählt: ${gruppen.map((g) => g.name).join(', ')}). Nichts gespeichert.');
       }
       if (neu.containsKey(treffer.single.id)) {
         throw MoodleFehler('Gruppenlimits: „${e.key}" ist doppelt angegeben. Nichts gespeichert.');
@@ -386,7 +387,7 @@ Gesetzt _gruppenlimitsSetzen(dom.Element form, Felder f, Object? wert) {
     setze(f, 'group_${e.key}_limit', e.value);
   }
   final nachher = _limitText([
-    for (final g in gruppen) (id: g.id, name: g.name, limit: neu[g.id] ?? g.limit),
+    for (final g in gruppen) (id: g.id, name: g.name, echt: g.echt, limit: neu[g.id] ?? g.limit),
   ]);
   return Gesetzt(gruppenlimitsSchluessel, 'Gruppenlimits', _limitText(gruppen), nachher, [nachher]);
 }

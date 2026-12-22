@@ -17,8 +17,8 @@ void voraussetzungenRegistrieren(WerkzeugBereich bereich) {
         'mit Namen und Nummern, und jede Bedingung mit ihrer Stelle (1, 2.1 …), die voraussetzungen_setzen '
         'braucht. Dazu, was das Formular anbietet: die Bedingungsarten dieser Moodle-Instanz (auch aus Plugins) '
         'und die Nummern und Namen, die sie brauchen -- Gruppen, Gruppierungen, Bewertungen, Aktivitäten mit '
-        'Abschluss, Profilfelder. Nie Mitglieder oder Werte von Personen; Gruppennamen können Namen von '
-        'Lernenden enthalten, nicht weitergeben. Nur lesen.',
+        'Abschluss, Profilfelder. Nie Mitglieder oder Werte von Personen; Namen von Gruppen und '
+        'Gruppierungen mit Namensteilen von Teilnehmenden hält die App zurück (nur Nummer). Nur lesen.',
     parameter: {'kurs': kursSchema, 'cmid': cmidSchema, 'abschnitt_id': abschnittIdSchema},
     pflicht: ['kurs'],
     nurLesen: true,

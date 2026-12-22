@@ -1013,8 +1013,9 @@ class MoodleZugang {
           !f.any((e) => const {'delete', 'prune', 'posttomygroups'}.contains(e.key)),
     ),
     // ---- Datenschutzprüfung (E36): die Namen der Teilnehmenden eines Kurses, nur
-    // für die App selbst, wenn ein Plugin einen Lauf beginnt
-    // (plugin/lauf.dart). Genau diese vier Parameter: die Kursnummer, die
+    // für die App selbst, wenn ein Plugin einen Lauf beginnt oder Gruppennamen
+    // an die KI gehen (moodle/gruppen_ausgabe.dart)
+    // (teilnehmende.dart). Genau diese vier Parameter: die Kursnummer, die
     // Seitengröße, mit der Moodle alle zeigt, und der Filter nach
     // Anfangsbuchstaben leer. Kein anderer Aufrufer bekommt diese Regel.
     Erlaubt(
@@ -2301,7 +2302,7 @@ class MoodleZugang {
   /// nach Anfangsbuchstaben. Nur diese eine Adresse; jedes Umleitungsziel
   /// prüft derselbe Aufrufer, und was nicht genau diese Adresse ist, sperrt
   /// er. Der Inhalt trägt die Namen von Personen: Er geht nur an die Auswertung
-  /// in plugin/lauf.dart, die daraus die Namen der Datenschutzprüfung macht, und in
+  /// in teilnehmende.dart, die daraus die Namen der Prüfungen macht, und in
   /// kein Protokoll, keine Datei, keine Antwort.
   Future<Antwort> teilnehmendenseiteLesen(int kurs) async {
     _pruefeAngemeldet();

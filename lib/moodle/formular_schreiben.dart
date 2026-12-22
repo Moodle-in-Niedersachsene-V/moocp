@@ -46,6 +46,7 @@ import 'formeln.dart';
 import 'formular.dart';
 import 'formular_lesen.dart';
 import 'fragen.dart';
+import 'gruppen_ausgabe.dart';
 import 'gruppierung.dart';
 import 'instanzadresse.dart';
 import 'kurs.dart';
@@ -380,6 +381,8 @@ Future<Formular> formularHolen(
       'Ziel, und darf das in moocp angemeldete Konto es bearbeiten? $kontoHinweis',
     );
   }
+  // Group names leave only through gruppen_ausgabe (#569).
+  await gruppennamenImFormular(moodle, form, Seitenangaben.aus(r.text).kurs);
   return _formular(r, form);
 }
 

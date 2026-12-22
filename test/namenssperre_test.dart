@@ -1,4 +1,4 @@
-// Die Regel der Datenschutzprüfung gegen Namen (E36, lib/plugin/namenssperre.dart):
+// Die Regel der Datenschutzprüfung gegen Namen (E36, lib/namenssperre.dart):
 // Namensteile, ganze Wörter, kurze Namen, Groß- und Kleinschreibung, Umlaute
 // und Akzente in beide Richtungen, Doppelnamen, Satzzeichen, Zeilenwechsel,
 // Namen in JSON, HTML und Pfaden, einfach kodierte Namen (Unicode-Escapes,
@@ -6,7 +6,7 @@
 // Namen. Alle Namen sind erfunden. Unsichtbare Zeichen stehen nur
 // als Escape im Quelltext, nie wörtlich.
 import 'package:flutter_test/flutter_test.dart';
-import 'package:moocp/plugin/namenssperre.dart';
+import 'package:moocp/namenssperre.dart';
 
 Namenssperre _sperre(List<String> namen) => Namenssperre()..hinzufuegen(namen);
 

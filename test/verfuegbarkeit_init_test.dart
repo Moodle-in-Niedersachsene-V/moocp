@@ -28,6 +28,11 @@ void main() {
     expect(a.unbekannteArten, ['zusatz']);
   });
 
+  test('HTML-Entities in den Namen (format_string) werden dekodiert', () {
+    final a = voraussetzungsangebotLesen(_seite.replaceFirst('Gruppe {A}', 'ZZ A &amp; B'))!;
+    expect(a.gruppen, [(id: 4, name: 'ZZ A & B')]);
+  });
+
   test('eine Seite ohne den Aufruf oder mit kaputtem Inhalt ergibt null', () {
     expect(voraussetzungsangebotLesen('<html>nichts</html>'), isNull);
     expect(voraussetzungsangebotLesen('M.core_availability.form.init({"group": [1,'), isNull);

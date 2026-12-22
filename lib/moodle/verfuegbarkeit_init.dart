@@ -12,6 +12,8 @@
 
 import 'dart:convert';
 
+import 'package:html/parser.dart' as html_parser;
+
 import 'moodle_zugang.dart';
 
 /// One condition type of the form: `completion`, `date`, `grade`, `group`,
@@ -50,9 +52,11 @@ class Voraussetzungsangebot {
       if (!kern.contains(a)) a,
   ];
 
+  /// The names arrive as `format_string` output, so with HTML entities.
   List<Nummernname> _nummern(String art) => [
     for (final e in arten[art]?.liste ?? const <Map<String, Object?>>[])
-      if (int.tryParse('${e['id']}') case final id? when e['name'] != null) (id: id, name: '${e['name']}'),
+      if (int.tryParse('${e['id']}') case final id? when e['name'] != null)
+        (id: id, name: html_parser.parseFragment('${e['name']}').text ?? ''),
   ];
 
   /// All groups of the course with Moodle's internal number (never the free text field "Gruppen-ID").

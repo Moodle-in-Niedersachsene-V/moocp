@@ -85,7 +85,7 @@ Future<int> brueckeStarten(List<String> argumente) async {
       ausgabe: stdout.writeln,
       listeHolen: () => werkzeuglisteFuerStart(exe, profil),
       appStarten: () => moocpStarten(exe),
-      appLaeuft: () => appLaeuft(standardKanalOrt),
+      appLaeuft: () => appLaeuft(standardKanalOrt, profil: profil),
       profilName: profil,
     );
   }

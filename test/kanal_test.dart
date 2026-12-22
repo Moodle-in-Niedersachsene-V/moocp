@@ -186,6 +186,23 @@ void main() {
     expect(await appLaeuft(kanal, name: n(appKanalName)), isFalse);
   });
 
+  test('Anwesenheit der App: das angefragte Profil kommt bei der App an, sonst nichts (#526)', () async {
+    final gemeldet = <String>[];
+    final l = await appPraesenzAnbieten(kanal, name: n(appKanalName), nichtAngemeldet: gemeldet.add);
+    addTearDown(l.schliessen);
+    expect(await appLaeuft(kanal, name: n(appKanalName), profil: 'moodle-test'), isTrue);
+    expect(await appLaeuft(kanal, name: n(appKanalName)), isTrue);
+    // Ein Name, aus dem sich kein Endpunkt bilden ließe, wird nicht gesendet.
+    expect(await appLaeuft(kanal, name: n(appKanalName), profil: '../x'), isTrue);
+    final c = await kanal.verbinden(n(appKanalName));
+    c.senden(utf8.encode('Unsinn\n'));
+    await c.schliessen();
+    for (var i = 0; i < 50 && gemeldet.isEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    expect(gemeldet, ['moodle-test']);
+  });
+
   test('der Ordner ist 0700, der Socket 0600', () async {
     final l = await kanal.lauschen('moodle');
     addTearDown(l.schliessen);

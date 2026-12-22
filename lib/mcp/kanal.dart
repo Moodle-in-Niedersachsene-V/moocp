@@ -24,6 +24,7 @@
 // Ohne Flutter: Die Brücke (mcp/bruecke.dart) bindet diese Datei ein.
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -115,17 +116,53 @@ abstract class KanalOrt {
 const appKanalName = 'moocp-app';
 
 /// Die App lauscht am Endpunkt [name], damit die Brücke erkennt, dass sie
-/// läuft, auch wenn der Server eines Profils (noch) nicht läuft.
-Future<KanalLauscher> appPraesenzAnbieten(KanalOrt ort, {String name = appKanalName}) async {
+/// läuft, auch wenn der Server eines Profils (noch) nicht läuft. Nennt die
+/// Brücke dabei das Profil, das ein KI-Werkzeug angefragt hat ([appLaeuft]),
+/// erfährt es [nichtAngemeldet], damit die App es der Lehrkraft zeigen kann.
+Future<KanalLauscher> appPraesenzAnbieten(
+  KanalOrt ort, {
+  String name = appKanalName,
+  void Function(String profil)? nichtAngemeldet,
+}) async {
   final l = await ort.lauschen(name);
-  l.verbindungen.listen((v) => unawaited(v.schliessen()), onError: (Object _) {});
+  l.verbindungen.listen((v) {
+    final profil = nichtAngemeldet == null ? Future<String?>.value(null) : _angefragtesProfil(v);
+    unawaited(
+      profil.then<void>((p) {
+        if (p != null) nichtAngemeldet!(p);
+      }, onError: (Object _) {}).whenComplete(() => v.schliessen().then<void>((_) {}, onError: (Object _) {})),
+    );
+  }, onError: (Object _) {});
   return l;
 }
 
-/// Ob die App läuft: ob jemand am Endpunkt [name] lauscht und ihn bestanden hat.
-Future<bool> appLaeuft(KanalOrt ort, {String name = appKanalName}) async {
+/// Das Profil, das die Brücke in ihrer einen Zeile nennt; null bei allem
+/// anderen (keine Zeile, zu lang, kein gültiger Profilname).
+Future<String?> _angefragtesProfil(KanalVerbindung v) async {
+  final zeile = StringBuffer();
   try {
-    await (await ort.verbinden(name)).schliessen();
+    await for (final teil in v.eingang.timeout(const Duration(seconds: 2))) {
+      zeile.write(utf8.decode(teil, allowMalformed: true));
+      if (zeile.length > 200 || zeile.toString().contains('\n')) break;
+    }
+  } on TimeoutException {
+    return null;
+  }
+  const vorsatz = 'nicht-angemeldet ';
+  final text = zeile.toString().split('\n').first;
+  if (!text.startsWith(vorsatz)) return null;
+  final profil = text.substring(vorsatz.length);
+  return kanalNameGueltig(profil) ? profil : null;
+}
+
+/// Ob die App läuft: ob jemand am Endpunkt [name] lauscht und ihn bestanden hat.
+/// Mit [profil] sagt die Brücke der App, für welches Profil ein KI-Werkzeug
+/// gerade eine Antwort braucht, das nicht angemeldet ist.
+Future<bool> appLaeuft(KanalOrt ort, {String name = appKanalName, String? profil}) async {
+  try {
+    final v = await ort.verbinden(name);
+    if (profil != null && kanalNameGueltig(profil)) v.senden(utf8.encode('nicht-angemeldet $profil\n'));
+    await v.schliessen();
     return true;
   } on KanalFehler {
     return false;

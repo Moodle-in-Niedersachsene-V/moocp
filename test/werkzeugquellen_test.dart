@@ -52,6 +52,7 @@ const _eingebaut = [
   'buchkapitel_anlegen',
   'buchkapitel_loeschen',
   'buchkapitel_verschieben',
+  'buchkapitel_sichtbarkeit_setzen',
   'buch_ordnen',
   'fragensammlungen',
   'fragetypen',

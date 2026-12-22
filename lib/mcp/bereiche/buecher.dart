@@ -28,7 +28,7 @@ void buecherRegistrieren(WerkzeugBereich bereich) {
     'buch_lesen',
     titel: 'Buch lesen',
     beschreibung:
-        'Liest alle Kapitel eines Buchs: die Reihenfolge mit Ebene und id, und jedes Kapitel '
+        'Liest alle Kapitel eines Buchs, auch verborgene (gekennzeichnet): Reihenfolge, Ebene und id, und jedes Kapitel '
         'vollständig wie aktivitaet_lesen in buch-<cmid>/kapitel-<id>/ (content_editor.html, dateien/, '
         'einstellungen.json), mit Übersicht je Kapitel. Ein Kapitel ändern: dort bearbeiten, dann '
         'aendern(ordner des Kapitels). Nur lesen.',
@@ -137,6 +137,35 @@ void buecherRegistrieren(WerkzeugBereich bereich) {
       schritte: zahlOder(a, 'schritte') ?? 1,
       elternwechselOk: a['elternwechsel_ok'] == true,
       zuHauptkapitelOk: a['zu_hauptkapitel_ok'] == true,
+    ),
+  );
+
+  aufrufe.registrieren(
+    server,
+    'buchkapitel_sichtbarkeit_setzen',
+    titel: 'Buchkapitel verbergen oder zeigen',
+    beschreibung:
+        'Macht ein Kapitel für Lernende sichtbar oder verbirgt es, nur nach Freigabe in der App. '
+        'Liest zuerst und ändert nur, wenn der Zustand abweicht; liest danach zurück (verified). Ein '
+        'Kapitel nimmt seine Unterkapitel mit, die Freigabe nennt sie. Beim Zeigen verbirgt die App '
+        'wieder, was beim Verbergen schon einzeln verborgen war -- nur, wenn sie das Kapitel selbst '
+        'verborgen hat (solange sie läuft); sonst werden alle sichtbar, und die Freigabe sagt das. Ein '
+        'Unterkapitel unter einem verborgenen Kapitel lässt sich nicht zeigen.',
+    parameter: {
+      'cmid': buchCmid,
+      'kapitel_id': kapitelId,
+      'titel': kapitelTitel,
+      'sichtbar': JsonSchema.boolean(description: 'true = sichtbar, false = verborgen'),
+    },
+    pflicht: ['cmid', 'kapitel_id', 'titel', 'sichtbar'],
+    zerstoerend: true,
+    ausfuehren: (a) => buchkapitelSichtbarkeitSetzen(
+      moodle,
+      freigaben,
+      cmid: zahl(a, 'cmid'),
+      kapitelId: zahl(a, 'kapitel_id'),
+      titel: text(a, 'titel'),
+      sichtbar: a['sichtbar'] == true,
     ),
   );
 

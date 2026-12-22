@@ -12,6 +12,7 @@ jedes Kapitel vollständig wie `aktivitaet_lesen` nach
 | Ziel | Werkzeug |
 |---|---|
 | Kapitel anlegen | `buchkapitel_anlegen(cmid, titel, nach_kapitel_id?, unterkapitel?, ordner?)` — Inhalt in `content_editor.html` |
+| verbergen oder zeigen | `buchkapitel_sichtbarkeit_setzen(cmid, kapitel_id, titel, sichtbar)` — ein Hauptkapitel nimmt seine Unterkapitel mit |
 | Hauptkapitel ordnen | `buch_ordnen(cmid, reihenfolge)` — nur Hauptkapitel, Unterkapitel wandern mit; geprüft wird Reihenfolge **und** Hierarchie |
 | ein Kapitel schrittweise | `buchkapitel_verschieben(cmid, kapitel_id, titel, richtung, schritte?)` |
 | löschen | `buchkapitel_loeschen(cmid, kapitel_id, titel)` — ein Hauptkapitel nimmt seine Unterkapitel mit |
@@ -25,11 +26,15 @@ passieren würde. `elternwechsel_ok` bzw. `zu_hauptkapitel_ok` setzt du erst,
 wenn der Nutzer das ausdrücklich will — die Strukturänderung sieht man dem Buch
 später nicht mehr an.
 
-Hat das Buch verborgene Kapitel, brechen Anlegen, Löschen, Verschieben und
-Ordnen vor dem Schreiben ab: Die Positionen lassen sich dann nicht verlässlich
-lesen. Das ist eine **Lücke** — Anlegen, Verschieben und Ordnen macht die
-Lehrkraft in Moodle selbst (im Buch den Bearbeitungsmodus einschalten,
-Inhaltsverzeichnis); beim Löschen bleibt nur, es zu lassen.
+**Verborgene Kapitel** kennzeichnet `buch_lesen` mit „(verborgen)“; Anlegen,
+Verschieben, Ordnen und Löschen gehen auch dann. Unter einem verborgenen
+Hauptkapitel hält Moodle jedes Unterkapitel verborgen — auch eines, das du dort
+anlegst oder dorthin verschiebst. Ein solches Unterkapitel lässt sich nicht
+allein zeigen. Beim Zeigen eines Hauptkapitels verbirgt die App wieder, was
+davor schon einzeln verborgen war, aber nur, wenn sie das Kapitel selbst
+verborgen hat und seitdem läuft. Sonst werden alle Unterkapitel sichtbar, und
+die Freigabe sagt das: Frag dann vorher die Lehrkraft, welche verborgen bleiben
+sollen (etwa Lösungen), und verbirg sie direkt danach einzeln.
 
 Ist das Buch für Lernende sichtbar, erscheint ein neues Kapitel sofort; die App
 fragt dann vorher. Moodle verlangt in jedem Kapitel Inhalt (gemessen), auch in

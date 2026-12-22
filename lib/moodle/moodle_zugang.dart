@@ -1039,9 +1039,28 @@ class MoodleZugang {
     Erlaubt(
       'GET',
       r'^/filter/manage\.php$',
-      'Filtereinstellungen eines Kurses (kurs_filter)',
+      'Filtereinstellungen eines Kurses oder einer Aktivität (kurs_filter)',
       parameter: (q) => q.length == 1 && _zahl(q['contextid']),
       lesend: true,
+    ),
+    // Schreiben nur, was das Formular der Seite sendet: Kontext, sesskey, je
+    // Filter ein Wert (1 an, -1 aus, 0 Standard) und der Knopf savechanges
+    // (filter_setzen). Kein `filter=` (die Seite mit den Einstellungen eines
+    // einzelnen Filters), kein `return`.
+    Erlaubt(
+      'POST',
+      r'^/filter/manage\.php$',
+      'Textfilter eines Kurses oder einer Aktivität setzen (filter_setzen)',
+      parameter: (q) => q.isEmpty,
+      formular: (f) =>
+          _zahl(wertIn(f, 'contextid')) &&
+          _gesetzt(wertIn(f, 'sesskey')) &&
+          wertIn(f, 'savechanges') != null &&
+          f.every(
+            (e) =>
+                const {'contextid', 'sesskey', 'savechanges'}.contains(e.key) ||
+                (RegExp(r'^[a-z][a-z0-9_]{0,60}$').hasMatch(e.key) && const {'1', '0', '-1'}.contains(e.value)),
+          ),
     ),
     // Fragen und Tests: nie die Fragenübersicht (question/edit.php) -- sie
     // zeigt „Erstellt von" mit Klarnamen.

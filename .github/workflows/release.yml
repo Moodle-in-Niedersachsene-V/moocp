@@ -440,14 +440,16 @@ jobs:
           python "$RUNNER_TEMP/ci_release.py" notes --base-version "$BASE_VERSION" --out notes.md --require
           python "$RUNNER_TEMP/ci_release.py" publish --sha "$SOURCE_SHA" --nightly-tag "$NIGHTLY_TAG" --stable-exception "$STABLE_EXCEPTION" --exception-reason "$EXCEPTION_REASON" --channel stable --tag "$TAG" --version "$VERSION" --notes-file notes.md --dir assets
 
-  # Separat wiederholbar, falls nach erfolgreichem Release nur der PR scheitert.
+  # Separat wiederholbar, falls nach erfolgreichem Release nur der Zweig oder das
+  # Issue scheitert. Der Workflow darf keine PRs öffnen (Organisationseinstellung):
+  # Er schiebt den Zweig und öffnet ein Issue, den PR öffnet ein Maintainer.
   bump-main:
     needs: [plan, publish-stable]
     if: needs.plan.outputs.publish == 'true' && (needs.plan.outputs.nightly_tag != '' || needs.plan.outputs.stable_exception == 'true')
     runs-on: ubuntu-24.04
     permissions:
       contents: write
-      pull-requests: write
+      issues: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -457,14 +459,12 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: main
-          # Ein App-Token ermöglicht Checks am erzeugten PR. Ohne Token muss
-          # der Maintainer den PR selbst schließen und wieder öffnen, damit Checks starten.
-          token: ${{ secrets.RELEASE_PR_TOKEN || github.token }}
+          token: ${{ github.token }}
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
-      - name: Prepare next minor version on main through a PR
+      - name: Prepare the next minor version on a branch and open an issue
         env:
-          GH_TOKEN: ${{ secrets.RELEASE_PR_TOKEN || github.token }}
+          GH_TOKEN: ${{ github.token }}
           RELEASED: ${{ needs.plan.outputs.base_version }}
         run: python "$RUNNER_TEMP/ci_release.py" bump-pr --released "$RELEASED"

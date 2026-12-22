@@ -12,7 +12,8 @@ App braucht es nicht. Die YAML-Datei ruft es nur auf:
   notes          Schreibt den Abschnitt der Version aus CHANGELOG.md.
   check-assets   Prüft, dass ein Bau die erwarteten Pakete geliefert hat.
   publish        Legt Tag und Release an und hängt die Pakete an.
-  bump-pr        Öffnet nach stabiler Freigabe den PR für die nächste Nebenversion.
+  bump-pr        Legt nach stabiler Freigabe den Zweig für die nächste Nebenversion an
+                 und öffnet ein Issue, damit ein Maintainer den PR selbst öffnet.
   core-label     Setzt an einem PR mit Kern-Dateien das Label `kern` (Checks).
 
 Veröffentlicht wird nur aus dem offiziellen Repository: eine Nightly aus
@@ -604,7 +605,12 @@ def next_minor(version):
 
 
 def open_bump_pr(repo, released):
-    """Bereitet main nach der Veröffentlichung per eigenem PR auf die nächste Nightly vor.
+    """Bereitet main nach der Veröffentlichung auf die nächste Nightly vor.
+
+    Der Workflow darf in diesem Repository keine PRs öffnen (Organisations-
+    einstellung). Er schiebt deshalb nur den Zweig und öffnet ein Issue mit dem
+    fertigen Link; den PR öffnet ein Maintainer selbst. Das Issue löst die
+    Benachrichtigung aus. Gibt die Adresse des Issues zurück.
 
     Läuft nur in einem frischen Runner-Checkout mit Schreibberechtigung. Der
     aktuelle main bleibt die Basis, damit neuere Arbeit nicht verloren geht.
@@ -621,37 +627,42 @@ def open_bump_pr(repo, released):
         return f'main steht bereits auf {current}; kein Versions-PR nötig.'
     if current != released:
         raise ReleaseError(f'main trägt {current}, erwartet war {released}; Versions-PR bitte klären.')
-    existing = json.loads(run('gh', 'pr', 'list', '--repo', repo, '--base', 'main',
-                              '--head', branch, '--state', 'open', '--json', 'url'))
+    title = f'Nach Stable {released}: PR für {upcoming} öffnen'
+    existing = json.loads(run('gh', 'issue', 'list', '--repo', repo, '--state', 'open',
+                              '--search', f'"{title}" in:title', '--json', 'url,title'))
+    existing = [i for i in existing if i['title'] == title]
     if existing:
         return existing[0]['url']
-    body = (f'## Summary\n\nPrepare main for {upcoming} nightlies after stable {released}.\n\n'
-            f'```text\npubspec.yaml → {upcoming}+1\nCHANGELOG.md → empty {upcoming} section\n```\n\n'
-            '## Evidence\n\nPreserves the current main tree; regular PR checks must pass before merge.\n\n'
-            '## Merge Danger\n\n**Door:** two-way\n\n**Blast Radius:** release\n')
-    create_pr = ('gh', 'pr', 'create', '--repo', repo, '--base', 'main', '--head', branch,
-                 '--title', f'Prepare {upcoming} nightlies', '--body', body)
-    # Ein Lauf kann nach dem Push, aber vor der PR-Erzeugung abbrechen.
-    # Wiederholen öffnet dann nur den PR; kein Force-Push, kein zweiter Commit.
-    if run('git', 'ls-remote', '--heads', 'origin', f'refs/heads/{branch}').strip():
-        return run(*create_pr).strip()
-    run('git', 'switch', '--create', branch, 'FETCH_HEAD')
-    changelog = Path('CHANGELOG.md')
-    text = changelog.read_bytes().decode('utf-8')
-    first = re.search(r'^## ', text, re.MULTILINE)
-    if not first:
-        raise ReleaseError('CHANGELOG.md enthält keine Versionsabschnitte.')
-    set_pubspec_version(upcoming, 1)
-    if not re.search(rf'^## {re.escape(upcoming)}\s*$', text, re.MULTILINE):
-        newline = '\r\n' if '\r\n' in text else '\n'
-        text = text[:first.start()] + f'## {upcoming}{newline}{newline}' + text[first.start():]
-        changelog.write_bytes(text.encode('utf-8'))
-    run('git', 'config', 'user.name', 'github-actions[bot]')
-    run('git', 'config', 'user.email', '41898282+github-actions[bot]@users.noreply.github.com')
-    run('git', 'add', '--', 'pubspec.yaml', 'CHANGELOG.md')
-    run('git', 'commit', '-m', f'Prepare {upcoming} nightlies')
-    run('git', 'push', 'origin', f'HEAD:{branch}')
-    return run(*create_pr).strip()
+    # Ein Lauf kann nach dem Push, aber vor dem Issue abbrechen. Wiederholen
+    # öffnet dann nur das Issue; kein Force-Push, kein zweiter Commit.
+    if not run('git', 'ls-remote', '--heads', 'origin', f'refs/heads/{branch}').strip():
+        run('git', 'switch', '--create', branch, 'FETCH_HEAD')
+        changelog = Path('CHANGELOG.md')
+        text = changelog.read_bytes().decode('utf-8')
+        first = re.search(r'^## ', text, re.MULTILINE)
+        if not first:
+            raise ReleaseError('CHANGELOG.md enthält keine Versionsabschnitte.')
+        set_pubspec_version(upcoming, 1)
+        if not re.search(rf'^## {re.escape(upcoming)}\s*$', text, re.MULTILINE):
+            newline = '\r\n' if '\r\n' in text else '\n'
+            text = text[:first.start()] + f'## {upcoming}{newline}{newline}' + text[first.start():]
+            changelog.write_bytes(text.encode('utf-8'))
+        run('git', 'config', 'user.name', 'github-actions[bot]')
+        run('git', 'config', 'user.email', '41898282+github-actions[bot]@users.noreply.github.com')
+        run('git', 'add', '--', 'pubspec.yaml', 'CHANGELOG.md')
+        run('git', 'commit', '-m', f'Prepare {upcoming} nightlies')
+        run('git', 'push', 'origin', f'HEAD:{branch}')
+    body = (f'Die stabile Version {released} ist veröffentlicht. Der Zweig `{branch}` hebt `main` '
+            f'auf {upcoming} und legt einen leeren Changelog-Abschnitt an.\n\n'
+            f'**Zu tun:** [PR öffnen](https://github.com/{repo}/compare/main...{branch}?expand=1) '
+            f'(Titel „Prepare {upcoming} nightlies“, Kind: Ship), Checks abwarten, mergen. '
+            f'Danach dieses Issue schließen.\n\n'
+            'Der Workflow darf in diesem Repository keine Pull Requests öffnen; deshalb macht das ein Maintainer.\n')
+    create = ['gh', 'issue', 'create', '--repo', repo, '--title', title, '--body', body]
+    actor = os.environ.get('GITHUB_ACTOR', '')
+    if actor and not actor.endswith('[bot]'):
+        create += ['--assignee', actor]
+    return run(*create).strip()
 
 
 # --- Kommandozeile -------------------------------------------------------------

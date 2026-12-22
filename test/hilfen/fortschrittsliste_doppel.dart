@@ -293,7 +293,7 @@ class FortschrittslisteDoppel extends MoodleDoppel {
         final wechsel = e.zustand == 'optional' ? 'makeheading' : (e.zustand == 'pflicht' && !aus ? 'makeoptional' : null);
         final bild = '<img src="$basis/theme/image.php/boost/mod_checklist/1/$symbol" alt="" />';
         var li = '<li><span>${sicht == 'moodle' ? '' : '<input type="checkbox" name="items[${e.id}]" value="${e.id}" />'}</span>'
-            '${wechsel == null ? bild : '${link(e.id, wechsel).replaceFirst('>x</a>', '>$bild</a>')}'}'
+            '${wechsel == null ? bild : link(e.id, wechsel).replaceFirst('>x</a>', '>$bild</a>')}'
             '<label for="item${e.id}" class="itemauto${e.zustand == 'ueberschrift' && !aus ? ' itemheading' : ''}">${maske.convert(e.text)}</label>'
             '${sicht == 'moodle' ? '' : link(e.id, 'deleteitem').replaceFirst('>x</a>', '><i class="icon fa ${aus ? 'fa-eye-slash' : 'fa-eye'}"></i></a>')}'
             '${link(e.id, 'startadditem')}'

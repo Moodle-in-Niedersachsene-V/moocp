@@ -133,7 +133,7 @@ void _faelle(String basispfad) {
             '[[{"id":1,"name":"ZZ Gruppe A","visibility":0},{"id":2,"name":"ZZ Gruppe C","visibility":0}]],"0"]});});</script>';
       };
       final antwort = await stand.ohneFreigabe('gruppierungen_lesen', {'kurs': MoodleDoppel.kurs});
-      expect(antwort, contains('Gruppierungen in Kurs ${MoodleDoppel.kurs} „ZZ Kurs": 0'));
+      expect(antwort, contains('Gruppierungen in Kurs ${MoodleDoppel.kurs} „ZZ Testkurs": 0'));
       expect(antwort, contains('Gruppen ohne Gruppierung: $gruppeA (Nr. 1), $gruppeC (Nr. 2)'));
       expect(abfrage, containsPair('add', 'page'));
     });

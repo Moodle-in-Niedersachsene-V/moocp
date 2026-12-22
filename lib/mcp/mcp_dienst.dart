@@ -781,7 +781,7 @@ class McpDienst implements AufrufKontext {
 
     buecherRegistrieren(bereich);
 
-    fragenRegistrieren(bereich, notizen: () => _notizen, nachweis: _nachweis);
+    fragenRegistrieren(bereich, notizen: () => _notizen, nachweis: _nachweis, vorgaenge: vorgaenge);
 
     konventionenRegistrieren(bereich);
     gruppierungenRegistrieren(bereich);

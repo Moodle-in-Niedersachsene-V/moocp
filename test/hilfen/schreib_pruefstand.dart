@@ -102,6 +102,7 @@ class SchreibPruefstand {
       '${ordner.path}/arbeit',
       profil: profil,
       fragenSicherungsOrdner: '${ordner.path}/sicherungen',
+      sicherungsordner: '${ordner.path}/mbz',
     );
     await dienst.starten();
     final client = McpTestClient(port);
@@ -172,6 +173,9 @@ class SchreibPruefstand {
 
   /// Ordner für XML-Sicherungen vor dem Löschen von Fragen.
   String get sicherungsOrdner => '${_ordner.path}/sicherungen';
+
+  /// Ordner für die Sicherungen (.mbz) der App.
+  String get sicherungsOrdnerMbz => '${_ordner.path}/mbz';
 
   /// Die Zeilen des Protokolls der Art [art].
   List<String> zeilen(Art art) => [for (final e in protokoll.eintraege) if (e.art == art) e.text];

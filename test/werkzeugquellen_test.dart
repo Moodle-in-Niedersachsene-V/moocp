@@ -64,6 +64,7 @@ const _eingebaut = [
   'fragetyp_notiz_schreiben',
   'kategorie_anlegen',
   'kategorie_aendern',
+  'kategorie_loeschen',
   'fragen_loeschen',
   'fragen_verschieben',
   'frage_ersetzen',

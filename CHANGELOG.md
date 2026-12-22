@@ -3,6 +3,7 @@
 ## 0.16.0
 
 ### 🚀 Neu
+- Fragenkategorien: Die KI kann eine leere Kategorie löschen (`kategorie_loeschen`), nach Ihrer Freigabe; mit Fragen (auch verborgenen oder Entwürfen) oder Unterkategorien darin bricht das Werkzeug ab. Dafür sichert die App die Sammlung vorher ohne Nutzerdaten.
 - Fortschrittslisten: Aus Kursaktivitäten übernommene Einträge liest die KI jetzt mit (bisher fehlten sie); sie lassen sich aus der Liste aus- und einblenden, auch mehrere auf einmal, und als Pflicht oder optional setzen, ohne die Aktivität im Kurs oder die automatische Abschlussverknüpfung anzufassen.
 - `gruppierungen_lesen` nennt zu jeder Gruppe Moodles interne Nummer, auch zu Gruppen ohne Gruppierung. `aktivitaet_lesen` zeigt die eingestellte Gruppierung einer Aktivität (bei Aufgaben auch die der Gruppenabgabe) mit Name und Nummer. Mitglieder, ihre Zahl und das Freitextfeld „Gruppen-ID“ bleiben ungelesen.
 - Bücher: Einzelne Kapitel verbergen und zeigen; verborgene Kapitel erscheinen beim Lesen, und Anlegen, Verschieben, Ordnen und Löschen gehen auch in Büchern mit verborgenen Kapiteln.

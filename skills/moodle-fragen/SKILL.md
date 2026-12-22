@@ -21,7 +21,7 @@ diesen.
 | Wofür | Werkzeuge |
 |---|---|
 | Sammlungen | `fragensammlungen`, `fragetypen`; anlegen über `aktivitaet_anlegen` (Typ `qbank`) |
-| Kategorien | `kategorie_anlegen` — die Gliederung *innerhalb* einer Sammlung; `kategorie_aendern` benennt um und verschiebt (auch mit Unterkategorien in eine andere Sammlung) |
+| Kategorien | `kategorie_anlegen` — die Gliederung *innerhalb* einer Sammlung; `kategorie_aendern` benennt um und verschiebt (auch mit Unterkategorien in eine andere Sammlung); `kategorie_loeschen` löscht eine *leere* Kategorie |
 | Fragen lesen | `fragen_lesen`, `frage_lesen` |
 | Fragen anlegen | `fragetyp_notiz_lesen`, dann `fragen_importieren`, dazu die Bauhilfen `stack_xml`, `coderunner_xml` |
 | Fragen ändern | `fragen_lesen`, XML bearbeiten, `fragen_version_importieren` (neue Version, Verlauf bleibt); kleine Änderungen auch `frage_lesen`, dann `aendern`; Typwechsel und Instanzen ohne das Plugin: `frage_ersetzen` |
@@ -100,8 +100,8 @@ App das bewusst nicht kann.
   lässt (etwa eine verborgene), wird deshalb nicht gelöscht. Steckt eine Frage
   in einem Test, verbirgt Moodle sie nur; die Antwort sagt das je Frage, und
   dann gehört in deinen Bericht, in welchem Test sie noch steckt, falls
-  bekannt. Dasselbe gilt für `frage_ersetzen` mit `loeschen: true`. Leere
-  Kategorien löscht die App nicht — das erledigt die Lehrkraft in Moodle.
+  bekannt. Dasselbe gilt für `frage_ersetzen` mit `loeschen: true`. Eine
+  Kategorie löscht nur `kategorie_loeschen`, und nur eine ganz leere.
 - **Eine ganze Fragensammlung löschen** (`loeschen` mit ihrer cmid) nimmt alle
   Kategorien und Fragen mit und gilt deshalb wie das Löschen von Fragen: Liste
   vorher im Chat jede Kategorie mit Fragenzahl und die Tests auf, in denen

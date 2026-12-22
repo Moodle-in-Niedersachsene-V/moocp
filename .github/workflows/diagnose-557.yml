@@ -1,0 +1,36 @@
+name: Diagnose 557 (temporär)
+on:
+  push:
+    branches: ['fix/557-diagnose']
+jobs:
+  allein:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/flutter-setup
+      - name: Test allein, 12 Läufe
+        run: |
+          fehl=0
+          for i in $(seq 1 12); do
+            echo "=== Lauf $i"
+            flutter test test/browser_netzwege_test.dart --reporter expanded 2>&1 | grep -E "\+[0-9]+.*(All tests passed|Some tests failed)|der erlaubte Tunnel|Expected|Actual" | cut -c1-1500 || true
+            [ "${PIPESTATUS[0]}" = 0 ] || fehl=$((fehl+1))
+          done
+          echo "FEHLGESCHLAGEN: $fehl von 12"
+  mit-last:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/flutter-setup
+      - name: Ganze Suite, 2 Läufe
+        run: |
+          for i in 1 2; do
+            echo "=== Lauf $i"
+            flutter test --concurrency 2 --reporter expanded 2>&1 | grep -E "kein Weg am Abfangen vorbei \[E\]|der erlaubte Tunnel|Some tests failed|All tests passed" | cut -c1-1500 || true
+          done

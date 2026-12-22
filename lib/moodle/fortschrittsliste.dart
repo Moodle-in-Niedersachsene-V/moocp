@@ -91,8 +91,8 @@ class Eintrag {
   /// Die Nummer der Aktivität (cmid), soweit der Link sie nennt.
   final int? aktivitaet;
 
-  Eintrag mitSicht(String neu) => Eintrag(id, text, zustand, tiefe, link, faellig, neuesFenster, hatKurslink,
-      hatGruppierung, uebernommen, neu, aktivitaet);
+  Eintrag mit({String? zustand, String? sicht}) => Eintrag(id, text, zustand ?? this.zustand, tiefe, link, faellig,
+      neuesFenster, hatKurslink, hatGruppierung, uebernommen, sicht ?? this.sicht, aktivitaet);
 }
 
 const sichtSichtbar = 'sichtbar';
@@ -632,12 +632,19 @@ void _uebernommenPruefen(Eintrag e, String art) {
   final name = 'Eintrag ${e.id} („${e.text}")';
   switch (art) {
     case 'pflicht' || 'optional':
+      if (e.sicht == sichtDurchMoodle) {
+        throw MoodleFehler('$name ist ausgeblendet, weil die Aktivität in Moodle verborgen ist; '
+            'daran ändert moocp hier nichts.');
+      }
+      if (e.zustand == '?') {
+        throw MoodleFehler('Bei $name ließ sich nicht erkennen, ob er Pflicht oder optional ist.');
+      }
       if (e.zustand == art) return;
       if (e.zustand == 'ueberschrift') {
         throw MoodleFehler('$name ist eine Überschrift aus dem Kurs und bleibt eine Überschrift.');
       }
       if (e.zustand == 'pflicht' && e.sicht != sichtSichtbar) {
-        throw MoodleFehler('$name ist ausgeblendet oder in Moodle verborgen; Moodle bietet dort keinen Wechsel an. '
+        throw MoodleFehler('$name ist ausgeblendet; Moodle bietet dort keinen Wechsel an. '
             'Erst einblenden (art einblenden), dann optional setzen.');
       }
     case 'loeschen':
@@ -657,7 +664,8 @@ typedef _SichtPlan = ({
 });
 
 /// Plant ausblenden oder einblenden gebündelt: Moodle schaltet je Nummer um, und
-/// eine Überschrift nimmt die Einträge bis zur nächsten Überschrift mit. Es wird
+/// eine Überschrift nimmt die Einträge bis zur nächsten Überschrift mit. Steht sie
+/// schon im Ziel, werden ihre abweichenden Einträge einzeln gesendet. Es wird
 /// nur gesendet, was vom Ziel abweicht -- in der Reihenfolge der Liste, wie
 /// Moodle sie abarbeitet --, und der erwartete Stand jedes Eintrags nachgerechnet.
 _SichtPlan _sichtPlanen(List<Eintrag> l, Map<String, Object?> a) {
@@ -686,15 +694,18 @@ _SichtPlan _sichtPlanen(List<Eintrag> l, Map<String, Object?> a) {
   final soll = {for (final e in l) e.id: e.sicht ?? ''};
   final senden = <int>[];
   for (final e in l.where(gewaehlt.contains)) {
-    if (soll[e.id] == ziel) continue;
-    soll[e.id] = ziel;
-    senden.add(e.id);
+    final umschalten = soll[e.id] != ziel;
+    if (umschalten) {
+      soll[e.id] = ziel;
+      senden.add(e.id);
+    }
     if (e.zustand != 'ueberschrift') continue;
     for (final x in l.skipWhile((y) => y != e).skip(1)) {
       if (x.zustand == 'ueberschrift') break;
-      if (!x.uebernommen) continue;
-      if (ausblenden && soll[x.id] == sichtSichtbar) soll[x.id] = sichtAusgeblendet;
-      if (!ausblenden && soll[x.id] == sichtAusgeblendet) soll[x.id] = sichtSichtbar;
+      if (!x.uebernommen || soll[x.id] != (ausblenden ? sichtSichtbar : sichtAusgeblendet)) continue;
+      soll[x.id] = ziel;
+      // Ohne Umschalten der Überschrift nimmt Moodle nichts mit.
+      if (!umschalten) senden.add(x.id);
     }
   }
   final mitbetroffen = [
@@ -706,8 +717,25 @@ _SichtPlan _sichtPlanen(List<Eintrag> l, Map<String, Object?> a) {
 
 /// Der Stand der Liste, den ein Plan erwartet.
 List<Eintrag> _sichtErwartet(List<Eintrag> l, _SichtPlan plan) => [
-      for (final e in l) e.uebernommen ? e.mitSicht(plan.soll[e.id] ?? e.sicht ?? sichtUnbekannt) : e,
+      for (final e in l) e.uebernommen ? e.mit(sicht: plan.soll[e.id] ?? e.sicht ?? sichtUnbekannt) : e,
     ];
+
+/// Der Stand, den die folgende Aktion desselben Aufrufs vorfindet -- soweit er
+/// Freigabetext und Vorprüfungen berührt: Sichtbarkeit, Art und Löschen.
+List<Eintrag> _vorschau(List<Eintrag> l, Map<String, Object?> a) {
+  bool ziel(Eintrag e) => '${e.id}' == '${a['eintrag']}';
+  return switch (a['art']) {
+    'ausblenden' || 'einblenden' => _sichtErwartet(l, _sichtPlanen(l, a)),
+    final String art when art == 'pflicht' || art == 'optional' || art == 'ueberschrift' => [
+        for (final e in l) ziel(e) ? e.mit(zustand: art) : e,
+      ],
+    'loeschen' => [
+        for (final e in l)
+          if (!ziel(e)) e,
+      ],
+    _ => l,
+  };
+}
 
 String _sichtPunkt(List<Eintrag> l, Map<String, Object?> a) {
   final plan = _sichtPlanen(l, a);
@@ -1138,19 +1166,21 @@ Future<String> fortschrittslisteAendern(MoodleZugang moodle, Freigaben freigaben
           }
         }
         final geloescht = <int>{};
+        var vorschau = s.eintraege;
         Eintrag zielPruefen(Object? id) {
           final e = vorhanden(s.eintraege, id);
           if (geloescht.contains(e.id)) {
             throw MoodleFehler('Eintrag ${e.id} wird bereits durch eine frühere Aktion im selben Aufruf gelöscht.');
           }
-          return e;
+          return vorhanden(vorschau, id);
         }
 
         final punkte = <String>[
           'Fortschrittsliste „${s.einstellungen.name}" (cmid $cmid'
               '${kurs == null ? '' : ', ${await kursBezeichnung(moodle, kurs)}'})',
-          for (final a in aktionen)
-            switch (a['art']) {
+        ];
+        for (final a in aktionen) {
+          punkte.add(switch (a['art']) {
               'neu' => () {
                   final d = a.containsKey('faellig') ? _faelligPruefen(a['faellig']) : null;
                   final z = _neuerZustand(a);
@@ -1161,7 +1191,7 @@ Future<String> fortschrittslisteAendern(MoodleZugang moodle, Freigaben freigaben
                       '${z == null ? '' : ' ($z)'}';
                 }(),
               'aendern' => _aendernPunkt(zielPruefen(a['eintrag']), a),
-              'ausblenden' || 'einblenden' => _sichtPunkt(s.eintraege, a),
+              'ausblenden' || 'einblenden' => _sichtPunkt(vorschau, a),
               'block_verschieben' => () {
                   if (s.hatAutomatische) {
                     throw MoodleFehler(
@@ -1186,8 +1216,9 @@ Future<String> fortschrittslisteAendern(MoodleZugang moodle, Freigaben freigaben
                 }(),
               _ => throw MoodleFehler(
                   'Unbekannte Aktion „${a['art']}". Möglich: neu, aendern, block_verschieben, ausblenden, einblenden, ${listenAktionen.keys.join(", ")}.'),
-            },
-        ];
+          });
+          vorschau = _vorschau(vorschau, a);
+        }
         return FreigabeAnfrage(
             titel: 'Fortschrittsliste ändern?',
             punkte: punkte,

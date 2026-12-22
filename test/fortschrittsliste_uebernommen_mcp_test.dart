@@ -114,6 +114,39 @@ void _faelle(String basispfad) {
     expect(doppel.schreibversuche, [_seite]);
   });
 
+  for (final (art, start, ziel) in [
+    ('einblenden', 'sichtbar', 'sichtbar'),
+    ('ausblenden', 'ausgeblendet', 'ausgeblendet'),
+  ]) {
+    test('Überschrift schon im Ziel: $art nimmt abweichende Einträge trotzdem mit', () async {
+      final anders = start == 'sichtbar' ? 'ausgeblendet' : 'sichtbar';
+      doppel.uebernommen.addAll({10: start, 11: anders, 12: start});
+      final a = await mit([
+        {'art': art, 'eintraege': [10]},
+      ]);
+      expect(a.anfrage.punkte.join('\n'), contains('Mitbetroffen, weil eine Überschrift ihre Einträge mitnimmt: „ZZ Aufgabe 1"'));
+      expect(a.antwort, contains('verified: true'));
+      expect([sicht(10), sicht(11), sicht(12)], [ziel, ziel, ziel]);
+      expect(doppel.schreibversuche, [_seite]);
+    });
+  }
+
+  test('Freigabe rechnet mit dem Stand nach den vorherigen Aktionen', () async {
+    doppel.uebernommen[11] = 'ausgeblendet';
+    final a = await mit([
+      {'art': 'einblenden', 'eintraege': [11]},
+      {'art': 'optional', 'eintrag': 11},
+      {'art': 'einblenden', 'eintraege': [10]},
+      {'art': 'ausblenden', 'eintraege': [11, 12]},
+    ]);
+    // Aktion 3 ist wirklich schon so, Aktion 4 schaltet um.
+    expect(a.anfrage.punkte[3], contains('Schon so'));
+    expect(a.anfrage.punkte.last, isNot(contains('Schon so')));
+    expect(a.antwort, contains('verified: true'));
+    expect(doppel.eintrag(11).zustand, 'optional');
+    expect([sicht(11), sicht(12)], ['ausgeblendet', 'ausgeblendet']);
+  });
+
   test('Pflicht und optional bei übernommenen Einträgen; schon so wird nicht gesendet', () async {
     final a = await mit([
       {'art': 'optional', 'eintrag': 11},
@@ -165,6 +198,17 @@ void _faelle(String basispfad) {
     test('Überschrift bleibt Überschrift', () => abgewiesen([
           {'art': 'optional', 'eintrag': 10},
         ], contains('bleibt eine Überschrift')));
+
+    test('in Moodle verborgen: auch pflicht und optional abgewiesen', () async {
+      for (final zustand in ['pflicht', 'optional']) {
+        doppel.aendern(15, zustand: zustand);
+        for (final art in ['pflicht', 'optional']) {
+          await abgewiesen([
+            {'art': art, 'eintrag': 15},
+          ], allOf(contains('in Moodle verborgen'), isNot(contains('Erst einblenden'))));
+        }
+      }
+    });
 
     test('ausgeblendeter Pflichteintrag: erst einblenden', () async {
       doppel.uebernommen[11] = 'ausgeblendet';

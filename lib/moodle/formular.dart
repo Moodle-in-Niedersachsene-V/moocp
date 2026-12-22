@@ -16,6 +16,7 @@
 
 import 'package:html/dom.dart' as dom;
 
+import 'gruppen_ausgabe.dart';
 import 'moodle_zugang.dart';
 
 // ---------------------------------------------------------------------------
@@ -340,7 +341,7 @@ List<_Wahlgruppe> _wahlgruppen(dom.Element form) {
 }
 
 String _limitText(List<_Wahlgruppe> gruppen) =>
-    gruppen.map((g) => '${g.name}: ${g.limit.isEmpty ? 'ohne Wert' : g.limit}').join(' · ');
+    gruppen.map((g) => '${gruppenNameAusgeben(g.name)}: ${g.limit.isEmpty ? 'ohne Wert' : g.limit}').join(' · ');
 
 /// [wert]: eine Zahl für alle ausgewählten Gruppen oder {Gruppenname: Zahl}.
 Gesetzt _gruppenlimitsSetzen(dom.Element form, Felder f, Object? wert) {
@@ -363,7 +364,7 @@ Gesetzt _gruppenlimitsSetzen(dom.Element form, Felder f, Object? wert) {
       if (treffer.length != 1) {
         throw MoodleFehler('Gruppenlimits: „${e.key}" '
             '${treffer.isEmpty ? 'ist keine ausgewählte Gruppe' : 'ist mehrfach vorhanden'} '
-            '(ausgewählt: ${gruppen.map((g) => g.name).join(', ')}). Nichts gespeichert.');
+            '(ausgewählt: ${gruppen.map((g) => gruppenNameAusgeben(g.name)).join(', ')}). Nichts gespeichert.');
       }
       if (neu.containsKey(treffer.single.id)) {
         throw MoodleFehler('Gruppenlimits: „${e.key}" ist doppelt angegeben. Nichts gespeichert.');

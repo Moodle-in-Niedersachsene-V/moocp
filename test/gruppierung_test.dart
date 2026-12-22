@@ -23,6 +23,9 @@ class GruppenMoodle {
   var gruppenAngelegt = 0;
   var gruppierungenAngelegt = 0;
   var zuordnungen = 0;
+
+  /// Der Inhalt von `M.core_availability.form.init` im Formular einer neuen Aktivität.
+  String? angebot;
   /// Moodle hängt die Mitgliederzahl an den Namen (nicht auf jeder Seite).
   var mitZahl = false;
   Uri get basis => Uri.parse('http://127.0.0.1:${server.port}');
@@ -121,6 +124,8 @@ class GruppenMoodle {
             '<select name="addselect[]" multiple>${[for (final g in gruppen.keys.where((g) => !drin.contains(g))) '<option value="$g">${_name(g)}</option>'].join()}</select>'
             '<input name="add" type="submit" value="Hinzufügen"><input name="remove" type="submit" value="Entfernen"></form>',
           );
+        case '/course/modedit.php' when angebot != null:
+          antwort = seite('<script>M.core_availability.form.init($angebot);</script>');
         default:
           antwort = seite('ZZ Kurs');
       }
@@ -215,6 +220,18 @@ void main() {
     expect(text, isNot(contains('idnumber')));
     expect(text, contains('Kurs 12 „ZZ Kurs"'));
     expect(extern.gruppierungen, hasLength(1));
+  });
+
+  test('Ohne Gruppierung kommen die Gruppen aus den Voraussetzungen, mit dekodierten Namen', () async {
+    extern.gruppierungen.clear();
+    extern.angebot = '{"group":["availability_group",true,[[{"id":4,"name":"ZZ A &amp; B"}]],"0"]}';
+    expect(await gruppierungenLesenText(moodle, 12), contains('Gruppen ohne Gruppierung: ZZ A & B (Nr. 4)'));
+  });
+
+  test('Ohne die Gruppen-Voraussetzung sind die Gruppen unbekannt, nicht „keine"', () async {
+    extern.gruppierungen.clear();
+    extern.angebot = '{"date":["availability_date",true,[],"0"]}';
+    expect(await gruppierungenLesenText(moodle, 12), contains('Gruppen ohne Gruppierung: nicht zu lesen.'));
   });
 
   for (final mitZahl in [false, true]) {

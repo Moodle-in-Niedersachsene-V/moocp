@@ -175,7 +175,8 @@ Future<List<Gruppe>?> _ohneGruppierung(
   List<Gruppe>? alle,
 ) async {
   final angebot = alle == null ? await voraussetzungsangebotDesKurses(moodle, kurs) : null;
-  if (alle == null && angebot == null) return null;
+  // Without availability_group the offer lists no groups at all: unknown, not "none".
+  if (alle == null && !(angebot?.arten.containsKey('group') ?? false)) return null;
   final alleGruppen = alle ?? [for (final g in angebot!.gruppen) (id: g.id, name: g.name)];
   bool drin(Gruppe g) =>
       gruppierungen.any((gr) => gr.mitNummern.any((x) => g.id != null ? x.id == g.id : x.name == g.name));

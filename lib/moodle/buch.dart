@@ -121,9 +121,10 @@ Future<(dom.Document, List<_Eintrag>)> _ansicht(MoodleZugang moodle, int cmid, [
     throw MoodleFehler('Das Inhaltsverzeichnis des Buchs cmid $cmid ließ sich nicht lesen (HTTP ${r.status}).');
   }
   final nummeriert = verzeichnis.classes.contains('book_toc_numbered');
+  // Moodle verlinkt im Verzeichnis relativ („view.php?…“): Es zählt der Dateiname.
   int? parameter(dom.Element? a, String datei, String name) {
     final ziel = Uri.tryParse(a?.attributes['href'] ?? '');
-    if (ziel == null || !ziel.path.endsWith(datei)) return null;
+    if (ziel == null || ziel.pathSegments.lastOrNull != datei) return null;
     return int.tryParse(ziel.queryParameters[name] ?? '');
   }
 
@@ -142,10 +143,10 @@ Future<(dom.Document, List<_Eintrag>)> _ansicht(MoodleZugang moodle, int cmid, [
     var text = titel.text.replaceAll(RegExp(r'\s+'), ' ').trim();
     if (nummeriert) text = text.replaceFirst(RegExp(r'^((\d+|x)\.)+\s*'), '');
     eintraege.add((
-      id: parameter(titel, '/view.php', 'chapterid') ??
+      id: parameter(titel, 'view.php', 'chapterid') ??
           kasten
               ?.querySelectorAll('a')
-              .map((a) => parameter(a, '/edit.php', 'id'))
+              .map((a) => parameter(a, 'edit.php', 'id'))
               .nonNulls
               .firstOrNull,
       titel: text,
@@ -961,7 +962,8 @@ Future<String> buchkapitelSichtbarkeitSetzen(MoodleZugang moodle, Freigaben frei
   /// Die Unterkapitel, die nach dem Zeigen wieder verborgen werden; null, wenn
   /// die App nicht weiß, welche einzeln verborgen waren.
   Set<int>? gemerkt() => moodle.unterkapitelVorherVerborgen[kapitelId];
-  Set<int> wieder(_Sichtstand s) => {for (final k in s.mit) if (gemerkt()?.contains(k.id) == true) k.id};
+  Set<int> wieder(_Sichtstand s) =>
+      {for (final k in s.mit) if (sichtbar && gemerkt()?.contains(k.id) == true) k.id};
 
   List<Kapitel> geplant(_Sichtstand s) {
     final mit = {for (final k in s.mit) k.id};

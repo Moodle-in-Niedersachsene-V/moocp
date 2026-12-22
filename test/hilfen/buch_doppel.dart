@@ -39,6 +39,9 @@ class BuchDoppel extends MoodleDoppel {
   /// Die Sitzung steht im Bearbeitungsmodus: Das Verzeichnis trägt je Zeile
   /// Knöpfe, und verborgene Titel sind in ein <span> gefasst.
   bool bearbeitungsmodus = false;
+
+  /// Moodle links the table of contents relatively; true serves absolute links.
+  bool absoluteLinks = false;
   void Function()? beiAbgelehntemAnlegen;
 
   static BuchKapitel neuesKapitel(int id, String titel, {bool unter = false}) =>
@@ -118,6 +121,7 @@ class BuchDoppel extends MoodleDoppel {
   String _ansichtsseite(Map<String, String> q) {
     _erzwingen();
     const maske = HtmlEscape();
+    final pfad = absoluteLinks ? '$basis/mod/book/' : '';
     final wunsch = int.tryParse(q['chapterid'] ?? '') ?? 0;
     final liste = [
       for (final k in kapitel)
@@ -142,15 +146,15 @@ class BuchDoppel extends MoodleDoppel {
       final klasse = verborgen ? 'dimmed_text' : '';
       var eintrag = k.id == gezeigt.id
           ? '<strong class="$klasse">$titel</strong>'
-          : '<a class="$klasse" href="$basis/mod/book/view.php?id=$buchCmid&amp;chapterid=${k.id}">$titel</a>';
+          : '<a class="$klasse" href="${pfad}view.php?id=$buchCmid&amp;chapterid=${k.id}">$titel</a>';
       if (bearbeitungsmodus) {
         final innen = verborgen ? '<span class="dimmed_text">$titel</span>' : titel;
         final zeile = k.id == gezeigt.id
             ? '<strong class="text-truncate">$innen</strong>'
-            : '<a class="text-truncate" href="$basis/mod/book/view.php?id=$buchCmid&amp;chapterid=${k.id}">$innen</a>';
+            : '<a class="text-truncate" href="${pfad}view.php?id=$buchCmid&amp;chapterid=${k.id}">$innen</a>';
         eintrag = '<div class="d-flex">$zeile<div class="action-list">'
-            '<a href="$basis/mod/book/edit.php?cmid=$buchCmid&amp;id=${k.id}">ZZ</a>'
-            '<a href="$basis/mod/book/edit.php?cmid=$buchCmid&amp;pagenum=1&amp;subchapter=0">ZZ</a></div></div>';
+            '<a href="${pfad}edit.php?cmid=$buchCmid&amp;id=${k.id}">ZZ</a>'
+            '<a href="${pfad}edit.php?cmid=$buchCmid&amp;pagenum=1&amp;subchapter=0">ZZ</a></div></div>';
       }
       if (!k.unter) {
         if (offen) toc.write('</ul></li>');

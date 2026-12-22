@@ -643,6 +643,14 @@ void _lesen() {
     expect(antwort, contains('3. ZZ Zwei [id 13]'));
   });
 
+  for (final edit in [false, true]) {
+    test('reads absolute links in the table of contents (edit mode: $edit)', () async {
+      _doppel.absoluteLinks = true;
+      _doppel.bearbeitungsmodus = edit;
+      expect(await lesen(), contains('3. ZZ Zwei [id 13]'));
+    });
+  }
+
   test('an empty book', () async {
     _doppel.kapitel.clear();
     expect(await lesen(), contains('0 Kapitel'));
@@ -697,6 +705,15 @@ void _sichtbarkeit() {
     expect(a.antwort, contains('verified: true'));
     expect(_doppel.verborgeneKapitel, {12});
     expect(_doppel.schreibversuche, [schritt(11), schritt(11), schritt(12)]);
+  });
+
+  test('hiding again after showing by hand announces no re-hiding', () async {
+    _doppel.verborgeneKapitel.add(12);
+    await _stand.mitFreigabe(werkzeug, auftrag(11, 'ZZ Eins', false), ja: true);
+    _doppel.umschalten(11);
+    final a = await _stand.mitFreigabe(werkzeug, auftrag(11, 'ZZ Eins', false), ja: true);
+    expect(a.anfrage.punkte.join(' '), isNot(contains('wieder verborgen')));
+    expect(a.antwort, contains('verified: true'));
   });
 
   test('showing a chapter hidden by hand shows all subchapters and says so', () async {

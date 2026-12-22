@@ -114,6 +114,37 @@ void _faelle(String basispfad) {
     });
   });
 
+  group('gruppierungen_lesen: Moodles interne Nummern (#116)', () {
+    test('nennt die Nummer jeder Gruppe, auch der Gruppen ohne Gruppierung, und kein Freitextfeld', () async {
+      final antwort = await stand.ohneFreigabe('gruppierungen_lesen', {'kurs': MoodleDoppel.kurs});
+      expect(antwort, contains('„$altName" (id $altId): $gruppeC (Nr. 2)'));
+      expect(antwort, contains('Gruppen ohne Gruppierung: $gruppeA (Nr. 1)'));
+      expect(antwort, isNot(contains('idnumber')));
+      expect(antwort, isNot(contains('Mitglieder: ')));
+      expect(doppel.schreibversuche, isEmpty);
+    });
+
+    test('ohne jede Gruppierung kommen die Gruppen aus dem Angebot der Voraussetzungen', () async {
+      doppel.gruppierungen.clear();
+      Map<String, String>? abfrage;
+      doppel.seiten['/course/modedit.php'] = (q) {
+        abfrage = q;
+        return '<script>Y.use("x",function(){M.core_availability.form.init({"group":["availability_group",true,'
+            '[[{"id":1,"name":"ZZ Gruppe A","visibility":0},{"id":2,"name":"ZZ Gruppe C","visibility":0}]],"0"]});});</script>';
+      };
+      final antwort = await stand.ohneFreigabe('gruppierungen_lesen', {'kurs': MoodleDoppel.kurs});
+      expect(antwort, contains('Gruppierungen in Kurs ${MoodleDoppel.kurs} „ZZ Testkurs": 0'));
+      expect(antwort, contains('Gruppen ohne Gruppierung: $gruppeA (Nr. 1), $gruppeC (Nr. 2)'));
+      expect(abfrage, containsPair('add', 'page'));
+    });
+
+    test('ohne Gruppierung und ohne Angebot: nicht zu lesen, nicht geraten', () async {
+      doppel.gruppierungen.clear();
+      final antwort = await stand.ohneFreigabe('gruppierungen_lesen', {'kurs': MoodleDoppel.kurs});
+      expect(antwort, contains('Gruppen ohne Gruppierung: nicht zu lesen.'));
+    });
+  });
+
   test('Beim Senden abgelehnt: keine Sperre, keine Wiederholung', () async {
     doppel.ablehnenAb = 1;
     final a = await stand.mitFreigabe('gruppierung_anlegen', auftrag(), ja: true);

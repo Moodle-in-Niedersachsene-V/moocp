@@ -376,7 +376,7 @@ class FormularGelesen {
       }
     }
     b.write(uebersichtText(auswertungen, dateiinfo));
-    final zeigen = [...?wichtigeEinstellungen[modul], gruppenlimitsSchluessel, ...immerZeigen];
+    final zeigen = [...?wichtigeEinstellungen[modul], gruppenlimitsSchluessel, ...gruppierungsSchluessel, ...immerZeigen];
     final wichtig = [
       for (final k in zeigen) ...einstellungen.where((e) => e.schluessel == k),
     ];
@@ -385,7 +385,7 @@ class FormularGelesen {
         '\nEinstellungen (${einstellungen.length}, alle in einstellungen.json):',
       );
       for (final e in wichtig) {
-        b.writeln('  ${e.label}: ${e.wert}');
+        b.writeln(e.zeile);
       }
     }
     for (final d in bereiche) {

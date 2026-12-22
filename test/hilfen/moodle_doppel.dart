@@ -167,6 +167,9 @@ class MoodleDoppel {
   /// Eintrag die der Kursseiten.
   final modeditKontext = <int, String>{};
 
+  /// Weiterer Inhalt des Bearbeitungsformulars (modedit.php) je cmid, innerhalb des Formulars.
+  final modeditZusatz = <int, String Function()>{};
+
   /// cmid -> (Modul, Name); Grundlage von modedit.php und der Kursstruktur.
   final aktivitaeten = <int, ({String modul, String name, bool sichtbar})>{};
 
@@ -402,7 +405,7 @@ class MoodleDoppel {
           'course': '$kurs',
           'update': '$cmid',
           'name': a.name,
-        })}</form>';
+        })}${modeditZusatz[cmid]?.call() ?? ''}</form>';
   }
 
   Future<void> _dienst(HttpRequest r) async {

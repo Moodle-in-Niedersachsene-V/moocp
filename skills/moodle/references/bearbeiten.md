@@ -203,9 +203,31 @@ Frageverhalten — stehen im Skill `moodle-fragen`, `references/tests.md`.
 ### Überall
 
 `visible` (über `sichtbarkeit_setzen`), `cmidnumber`, `groupmode`,
-Voraussetzungen und Abschlussverfolgung. Voraussetzungen stehen als JSON in
-einem verborgenen Feld; setze sie nur, wenn der Nutzer sie ausdrücklich
-vorgibt, und sag, was du gesetzt hast.
+Voraussetzungen und Abschlussverfolgung. Voraussetzungen setzt du nur, wenn der
+Nutzer sie ausdrücklich vorgibt, und sagst, was du gesetzt hast. Dafür gibt es
+eigene Werkzeuge (nächster Abschnitt), kein rohes JSON.
+
+### Voraussetzungen („Zugriff einschränken")
+
+1. `voraussetzungen_lesen` (Aktivität: `cmid`, Abschnitt: `abschnitt_id`): zeigt die Bedingungen in Worten, jede mit
+   ihrer **Stelle** (`1`, `2.1`), und was das Formular dieser Instanz anbietet:
+   die Arten, die Nummern und Namen von Gruppen, Gruppierungen, Bewertungen und
+   Aktivitäten mit Abschluss, die Profilfelder. Gruppennamen können Namen von
+   Lernenden enthalten; nicht weitergeben.
+2. `voraussetzungen_setzen` mit `operationen`, der Reihe nach: `hinzufuegen`,
+   `aendern` (die ganze neue Bedingung), `entfernen`, `verknuepfung` (und, oder,
+   nicht_und, nicht_oder) und `anzeige` (grau = ausgegraut mit Hinweis,
+   verborgen = ganz unsichtbar). Namen aus dem Angebot genügen; ist einer nicht
+   eindeutig, nimm die Nummer. Was du nicht nennst, bleibt, auch Bedingungen
+   aus Plugins. Eine Bedingung „irgendeine Gruppe" ist `gruppe` ohne Angabe.
+3. Die Anzeige gilt bei UND und NICHT ODER je Bedingung (nur oberste Ebene), bei
+   ODER und NICHT UND für alle zugleich. Wechselst du die Verknüpfung und die
+   bisherigen Anzeigen sind verschieden, verlangt die App eine Angabe.
+4. Ein Datum braucht eine Zeitzone (`2026-12-24T08:00:00+01:00`) oder eine
+   Unix-Zeit; die App rät sie nicht. Bei Bewertungen sind Mindest- und
+   Höchstwert Prozentwerte (0 bis 100), keine Punkte.
+5. Bestätige `verified`, statt die Änderung zu behaupten; die Antwort zeigt den
+   zurückgelesenen Baum.
 
 ## HTML
 

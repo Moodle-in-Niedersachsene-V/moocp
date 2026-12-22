@@ -17,9 +17,9 @@
 ;   als Archiv. Jedes Release braucht deshalb je System
 ;   <kurzname>_<system>_<arch>_<version>.zip samt .zip.sha256 (README des
 ;   Beispiel-Plugins).
-; - Er läuft sichtbar und ohne Parameter durch, denn so startet moocp ihn
-;   beim Update, und er kommt mit laufender moocp zurecht: moocp wartet
-;   dann auf sein Ende, und das Plugin läuft zu diesem Zeitpunkt nicht
+; - Er läuft sichtbar und ohne Parameter durch, wenn der Benutzer ihn von
+;   Hand startet; moocp startet ihn nie und wartet nicht auf ihn. Er kommt
+;   mit laufender moocp zurecht, aber das Plugin darf dabei nicht laufen
 ;   (PluginBeendet).
 ; - Er beendet nie einen Prozess, weder moocp noch das Plugin.
 ; - Er ersetzt den Plugin-Ordner ganz, damit die Prüfsumme der Zustimmung

@@ -111,7 +111,8 @@ Das fachliche Wissen – wie Testfragen Können prüfen statt Auswendiggelerntes
 - **Bewertungsraster** (Rubrik, Bewertungsrichtlinie) einer Aufgabe festlegen, samt Optionen – etwa ob Lernende das Raster schon vor der Bewertung sehen.
 - **Fragen anlegen und ändern**, auch STACK-Fragen mit Rückmeldebaum und CodeRunner-Programmieraufgaben – die App prüft sie danach selbst. STACK-Fragen bekommen auf Wunsch Zeichnungen (JSXGraph), die mit den Zufallswerten mitgehen, oder in denen die Lernenden einen Punkt an die richtige Stelle ziehen.
 - **Tests zusammenstellen**: Fragen und Zufallsfragen einfügen, Punkte,
-  Reihenfolge, Seiten, Fragen mischen, Beste Bewertung angleichen.
+  Reihenfolge, Seiten und einzelne Seitenumbrüche, Testabschnitte, Bedingung zur
+  vorigen Frage, Fragen mischen, Beste Bewertung angleichen.
 - **Verschieben, sichtbar schalten, löschen.**
 - **Interaktive Elemente** in Seiten einbauen: kleine Anwendungen zum Ausprobieren und Üben – ein Regler, an dem man sieht, was sich ändert, eine Aufgabe, die bei jedem Klick neu gewürfelt wird und sofort antwortet. Ohne Bewertung, und gespeichert wird nichts. Die KI schlägt eins vor, wo es an einer Stelle mehr bringt als Text und Bild; jedes läuft abgeschottet vom Rest von Moodle.
 - **Vorschlagen, was sich wofür anbietet**: neben Textseite und Aufgabe auch Board, Kanban-Board, Wiki, Fortschrittsliste oder ein Übungstest – am Gerät, auf Papier oder gemischt, etwa ein Schritt im Computerraum in einem Kurs, der sonst auf Papier läuft, oder ein Blatt, das die Lernenden abfotografieren und in der Aufgabe abgeben. Entscheiden tun Sie.
@@ -131,7 +132,7 @@ Die Aktivitäten in dieser Tabelle kann die KI lesen, anlegen und ändern – Te
 | Link | `url` | |
 | Unterabschnitt | `subsection` | mit allem, was darin liegt, sichtbar schalten |
 | Buch | `book` | Kapitel anlegen, ändern, verschieben, verbergen, zeigen, löschen |
-| Test | `quiz` | Fragen und Zufallsfragen einfügen, eine Frage gegen eine neue tauschen; Punkte, Reihenfolge, Seiten, Fragen mischen, Beste Bewertung; Gesamtfeedback in beliebig vielen Stufen mit Grenzen in Prozent oder Punkten |
+| Test | `quiz` | Fragen und Zufallsfragen einfügen, eine Frage gegen eine neue tauschen; Punkte, Reihenfolge, Seiten und Seitenumbrüche, Testabschnitte, Bedingung zur vorigen Frage, Fragen mischen, Beste Bewertung; Gesamtfeedback in beliebig vielen Stufen mit Grenzen in Prozent oder Punkten |
 | Fragensammlung | `qbank` | Kategorien anlegen; Fragen siehe unten. Moodle legt sie immer im allgemeinen Abschnitt an; verbergen, verschieben und duplizieren gehen bei ihr nicht |
 | Fortschrittsliste\* | `checklist` | Einträge anlegen, ändern, ordnen, einrücken, löschen; aus Kursaktivitäten übernommene Einträge lesen, aus- und einblenden, als Pflicht oder optional setzen |
 | Wiki | `wiki` | Seiten mit Bildern und Dateien schreiben, Seiten löschen – nur gemeinsame Wikis ohne Gruppenmodus; kein interaktives Element und kein Video-Rahmen, Moodle entfernt Rahmen in Wikiseiten |
@@ -453,7 +454,7 @@ Eine Ausnahme: Was die KI gerade selbst verborgen angelegt hat, ist noch nichts 
 | `forum_thema_anlegen` | Veröffentlicht Betreff und HTML in einem vorhandenen Forum ohne Gruppenmodus; lädt keine Themenliste und ermittelt keine neuen IDs. | **ja** |
 | `forum_antworten` | Antwortet auf Ihren vollständigen Beitragslink (`discuss.php?d=…#p…`), ohne den fremden Beitrag zu lesen. | **ja** |
 | `bewertungsschema_setzen` | Schreibt die Rubrik oder Bewertungsrichtlinie einer Aufgabe, mit Vorher-nachher-Vergleich. | **ja**, außer bei gerade verborgen Angelegtem |
-| `test_aendern` | Ändert die Zusammenstellung eines Tests: Fragen und Zufallsfragen einfügen, entfernen, Punkte, Reihenfolge, Seiten, Beste Bewertung, Fragen mischen. | **ja**, außer bei gerade verborgen Angelegtem |
+| `test_aendern` | Ändert die Zusammenstellung eines Tests: Fragen und Zufallsfragen einfügen, entfernen, Punkte, Reihenfolge, Seiten und einzelne Seitenumbrüche, Testabschnitte anlegen, umbenennen und löschen, Bedingung zur vorigen Frage, Beste Bewertung, Fragen mischen. | **ja**, außer bei gerade verborgen Angelegtem |
 | `test_ueberschreibung_setzen` | Legt für eine Gruppe eine Überschreibung eines Tests an oder ändert sie (etwa mehr Zeit). Nie für einzelne Personen; die macht die Lehrkraft in Moodle. Ein Kennwort steht nie im Protokoll. | **ja**, außer bei gerade verborgen Angelegtem |
 | `test_ueberschreibung_loeschen` | Entfernt die Überschreibung einer Gruppe in einem Test; danach gelten für sie die Testeinstellungen. | **ja** |
 | `stack_varianten` | Ohne Angaben nur die eingesetzten Varianten einer STACK-Frage zeigen; mit `anzahl` oder `seed` Varianten einsetzen. | **ja**, wenn es etwas einsetzt |
@@ -540,7 +541,7 @@ Dazu entfernt die App beim Lesen von Formularen Felder wie Autor, Ersteller, Nam
   - Kursstruktur: Abschnitt anlegen, verbergen, zeigen, verschieben, löschen, duplizieren; Aktivität verbergen, zeigen, „verfügbar ohne Link“ setzen, verschieben, ein- und ausrücken, löschen, duplizieren – nur diese Aktionen;
   - eine leere Fragenkategorie löschen (`GET /question/bank/managecategories/category.php` mit `cmid`, `delete` und `sesskey`, sonst nichts);
   - Fragen als XML importieren und exportieren, eine Frage als neue Version aus XML über das Plugin „Import question as new version“ einspielen (nie mit der Option, Warnungen zu übergehen, nie mit zusammengeführten Schlagwörtern), Fragen speichern (immer als neue Version, nie als Kopie), löschen – auch eine einzelne Version, und zwar nur die Probeversion der Rundlaufprobe oder eine Version, die der Aufruf selbst angelegt hat (mit Rückfrage und Bestätigung von Moodle) –, Fragenkategorien anlegen, Fragenkategorien umbenennen und mit ihren Unterkategorien unter eine andere Kategorie desselben Kurses verschieben (über das Formular der Kategorie und den Moodle-Dienst, den die Verwaltungsoberfläche dafür aufruft), Fragen mit allen Versionen in eine andere Kategorie desselben Kurses verschieben (über den Moodle-Dienst, den der Browser dafür aufruft, genau eine Frage je Aufruf); STACK-Varianten einsetzen und Ausdrücke im Notizblock rechnen;
-  - Tests: Fragen und Zufallsfragen einfügen, entfernen, Punkte, Reihenfolge, Seiten, Beste Bewertung, Fragen mischen;
+  - Tests: Fragen und Zufallsfragen einfügen, entfernen, Punkte, Reihenfolge, Seiten und Seitenumbrüche, Testabschnitte, Bedingung zur vorigen Frage, Beste Bewertung, Fragen mischen;
   - Gruppenüberschreibungen eines Tests anlegen, speichern und löschen – nie für einzelne Personen, nie mit einer Nutzernummer im Formular;
   - Einträge einer Fortschrittsliste anlegen, ändern, löschen, verschieben, einrücken, übernommene Einträge aus- und einblenden;
   - Wikiseiten anlegen, speichern, löschen – nur in gemeinsamen Wikis;

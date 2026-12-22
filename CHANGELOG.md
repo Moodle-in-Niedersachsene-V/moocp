@@ -11,6 +11,7 @@
 - Bücher: Einzelne Kapitel verbergen und zeigen; verborgene Kapitel erscheinen beim Lesen, und Anlegen, Verschieben, Ordnen und Löschen gehen auch in Büchern mit verborgenen Kapiteln.
 - Textfilter lassen sich je Kurs und je Aktivität lesen und auf an, aus oder Standard setzen (etwa die Glossar-Verlinkung auf einer Seite an und im Test aus), mit Freigabe und Rückleseprobe.
 - Tests: Das Gesamtfeedback lässt sich in beliebig vielen Stufen lesen, anlegen und ändern, mit Grenzen in Prozent oder Punkten.
+- Tests: Einzelne Seitenumbrüche setzen und entfernen, Testabschnitte anlegen, umbenennen und löschen sowie festlegen, dass eine Frage erst nach der vorigen beantwortbar ist, mit Freigabe und Rückleseprobe.
 - Tests: Überschreibungen für Gruppen lassen sich lesen, anlegen, ändern und löschen (etwa mehr Zeit oder eigene Zeiten für eine Gruppe), mit Freigabe und Rückleseprobe. Überschreibungen für einzelne Personen bleiben aus Datenschutzgründen gesperrt.
 
 ### 🐛 Fehlerbehebungen

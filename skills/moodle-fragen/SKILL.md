@@ -1096,8 +1096,13 @@ danach zurückgelesen:
 | `entfernen` | `platz` (slotid) — die Frage bleibt in der Sammlung |
 | `punkte` | `platz`, `wert` |
 | `verschieben` | `platz`, `hinter` (slotid, 0 = an den Anfang), `seite?` |
-| `reihenfolge` | `plaetze` (alle slotids), `seiten_egal?` |
+| `reihenfolge` | `plaetze` (alle slotids), `seiten_egal?`; nur bei einem Testabschnitt |
 | `seiten` | `pro_seite` (0 = alles auf einer Seite) |
+| `seitenumbruch` | `platz` (Umbruch **hinter** diesem Platz), `an` (true/false) |
+| `abschnitt_anlegen` | `seite` (ab 2), `name` |
+| `abschnitt_umbenennen` | `abschnitt`, `name` (jetzige Überschrift), `neuer_name` |
+| `abschnitt_loeschen` | `abschnitt`, `name` |
+| `bedingung` | `platz`, `an` (erst nach der vorigen Frage beantwortbar) |
 | `beste_bewertung` | `wert` oder `"summe"` |
 | `mischen` | `an` (true/false), `abschnitt?` (Testabschnitt, nötig bei mehreren) |
 

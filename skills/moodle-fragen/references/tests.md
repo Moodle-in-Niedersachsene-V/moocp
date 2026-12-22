@@ -26,7 +26,7 @@ Zeilen: Seite · slotid · Typ · „Name" · Punkte · questionid
   S.1 · 2912 · truefalse · „ZZ Ja/Nein" · 1 P. · 14961
   S.2 · 2913 · random · „Zufällig (ZZ Probekategorie)" · 2 P.
   S.2 · 2914 · stack · „ZZ Ohm" · 2 P. · 14962
-Fragen mischen: aus (Testabschnitt 812)
+Fragen mischen: aus (Testabschnitt 812), ab Seite 1
 Befunde:
   - …
 ```
@@ -97,7 +97,8 @@ entfernt wird (Name aus `test_lesen`).
 
 `verschieben {platz, hinter, seite?}` — `hinter` ist die slotid des Vorgängers,
 `0` heißt „ganz nach vorn". `reihenfolge {plaetze}` stellt eine komplette
-Wunschreihenfolge her (alle slotids, jede genau einmal).
+Wunschreihenfolge her (alle slotids, jede genau einmal); bei mehreren
+Testabschnitten geht nur `verschieben`.
 
 **Die Seitenaufteilung ist der Haken dabei.** Drei gemessene Tatsachen:
 
@@ -117,6 +118,33 @@ vorhandenen Plätze neu; die Testeinstellung „Neue Seite" (`questionsperpage`)
 bleibt unberührt — **die Einstellung und die tatsächliche Aufteilung sind zwei
 verschiedene Dinge** und widersprechen sich problemlos. Wer auch die Einstellung
 ändern will, nimmt `aendern` am Test.
+
+### Einzelne Seitenumbrüche
+
+`seitenumbruch {platz, an}` setzt oder entfernt den Umbruch **hinter** dem Platz;
+die übrige Aufteilung bleibt. Nicht hinter der letzten Frage, nicht entfernbar vor
+einem Testabschnitt (er beginnt immer auf einer neuen Seite), nicht bei Versuchen.
+
+### Testabschnitte
+
+Gliederungsüberschriften **im Test**, nicht Kursabschnitte. `test_lesen` nennt je
+Abschnitt Nummer, Überschrift, Mischen und erste Seite.
+
+- `abschnitt_anlegen {seite, name}`: beginnt am Anfang der Seite, ab Seite 2. Soll
+  er mitten auf einer Seite beginnen, zuerst `seitenumbruch` davor, im selben Aufruf.
+- `abschnitt_umbenennen {abschnitt, name, neuer_name}`: `name` ist die jetzige
+  Überschrift (ohne Überschrift `""`).
+- `abschnitt_loeschen {abschnitt, name}`: nur die Überschrift geht, die Fragen
+  bleiben und gehören zum Abschnitt davor; sein „Fragen mischen" entfällt. Der
+  erste Abschnitt ist nicht löschbar.
+
+### Bedingung zur vorigen Frage
+
+`bedingung {platz, an}`: Die Frage ist erst beantwortbar, wenn die vorige
+abgeschlossen ist. Wirkt nur, wenn die vorige Frage **während** des Versuchs
+abschließbar ist (Frageverhalten mit sofortiger Rückmeldung oder mehreren
+Versuchen, freie Navigation, ihr Testabschnitt nicht gemischt); sonst bricht die
+App ab. Das Frageverhalten ist eine Testeinstellung (`aendern`).
 
 ### Fragen mischen — und was es nicht ist
 

@@ -1735,6 +1735,13 @@ class MoodleZugang {
     Erlaubt(
       'GET',
       r'^/mod/quiz/edit\.php$',
+      'Test: Testabschnitt anlegen',
+      parameter: (q) =>
+          q.length == 3 && _zahl(q['cmid']) && _zahl(q['addsectionatpage']) && _gesetzt(q['sesskey']),
+    ),
+    Erlaubt(
+      'GET',
+      r'^/mod/quiz/edit\.php$',
       'Frage in einen Test einfügen',
       parameter: (q) =>
           q.length == 4 &&
@@ -1760,7 +1767,7 @@ class MoodleZugang {
     Erlaubt(
       'POST',
       r'^/mod/quiz/edit_rest\.php$',
-      'Test: Punkte, Reihenfolge, Platz entfernen, Fragen mischen',
+      'Test: Punkte, Reihenfolge, Platz entfernen, Fragen mischen, Seitenumbruch, Testabschnitte, Bedingung',
       parameter: (q) => q.isEmpty,
       formular: (f) {
         final k = f.map((e) => e.key).toSet();
@@ -1777,21 +1784,30 @@ class MoodleZugang {
                 'previousid',
                 'page',
                 'newshuffle', //
+                'value', 'newheading',
                 'sesskey', 'courseid', 'quizid',
               }.contains,
             ) &&
             _zahl(wertIn(f, 'id')) &&
             _zahl(wertIn(f, 'quizid')) &&
             _gesetzt(wertIn(f, 'sesskey')) &&
+            // value und newheading nur beim jeweils eigenen Feld.
+            k.contains('value') == (feld == 'updatepagebreak' || feld == 'updatedependency') &&
+            k.contains('newheading') == (feld == 'updatesectiontitle') &&
+            k.contains('newshuffle') == (feld == 'updateshufflequestions') &&
             ((klasse == 'resource' &&
-                    !k.contains('newshuffle') &&
                     ((aktion == null &&
-                            (feld == 'updatemaxmark' || feld == 'move')) ||
+                            (feld == 'updatemaxmark' ||
+                                feld == 'move' ||
+                                feld == 'updatepagebreak' && const {'1', '2'}.contains(wertIn(f, 'value')) ||
+                                feld == 'updatedependency' && const {'0', '1'}.contains(wertIn(f, 'value')))) ||
                         (aktion == 'DELETE' && feld == null))) ||
                 (klasse == 'section' &&
-                    aktion == null &&
-                    feld == 'updateshufflequestions' &&
-                    const {'0', '1'}.contains(wertIn(f, 'newshuffle'))));
+                    ((aktion == null &&
+                            (feld == 'updatesectiontitle' ||
+                                feld == 'updateshufflequestions' &&
+                                    const {'0', '1'}.contains(wertIn(f, 'newshuffle')))) ||
+                        (aktion == 'DELETE' && feld == null))));
       },
     ),
     // Das Formular der Testseite: mehrere zufällige oder genau eine

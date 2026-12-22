@@ -25,6 +25,18 @@
 //     Kästchen je Testabschnitt auf edit.php (input#shuffle-<abschnitt>,
 //     data-action="shuffle_questions"); gespeichert wird über edit_rest.php
 //     mit class=section, field=updateshufflequestions, newshuffle. Vorgabe aus.
+//   - Seitenumbruch: edit_rest.php, field=updatepagebreak, id = der Platz HINTER
+//     dem Umbruch, value 1 verbindet, 2 trennt. Moodle verschiebt dabei alle
+//     folgenden Plätze um eine Seite, auch wenn der Stand schon so war: Nur
+//     senden, wenn sich etwas ändert.
+//   - Testabschnitte: anlegen über edit.php?addsectionatpage=S (GET mit sesskey,
+//     Moodle vergibt eine Vorgabe-Überschrift), Überschrift über edit_rest.php
+//     (class=section, field=updatesectiontitle, newheading), löschen mit
+//     action=DELETE. Ein Testabschnitt beginnt immer am Seitenanfang, der erste
+//     lässt sich nicht löschen.
+//   - Bedingung zur vorigen Frage: field=updatedependency, value 0/1. Moodle
+//     zeigt den Knopf auch, wo die Bedingung nicht wirken kann (Klasse
+//     question_dependency_cannot_depend), und bei Versuchen gar nicht.
 // Hat der Test schon Versuche, verschiebt jede Änderung an Fragen und Punkten
 // bestehende Bewertungen -- die Freigabe sagt das.
 
@@ -42,7 +54,13 @@ import 'schreiben.dart';
 
 class Platz {
   Platz(this.slotid, this.frage, this.typ, this.name, this.punkte, this.seite,
-      {this.bankCmid, this.bankName, this.zufallBankCmid, this.festeVersion = false, this.bankOhneLink = false});
+      {this.bankCmid,
+      this.bankName,
+      this.zufallBankCmid,
+      this.festeVersion = false,
+      this.bankOhneLink = false,
+      this.bedingung,
+      this.bedingungMoeglich = false});
   final int slotid;
   final int? frage;
   final String? typ;
@@ -66,16 +84,23 @@ class Platz {
 
   /// Der Platz hängt an einer festen Version (Auswahl ungleich „Immer die neueste").
   final bool festeVersion;
+  /// „Erst nach der vorigen Frage" (`requireprevious`); null: nicht lesbar
+  /// (Moodle zeigt den Knopf nur, solange der Test änderbar ist).
+  final bool? bedingung;
+
+  /// Ob die Bedingung hier überhaupt wirken kann.
+  final bool bedingungMoeglich;
   bool get zufall => typ == 'random';
 }
 
-/// Ein Testabschnitt (nicht der Kursabschnitt): Überschrift und ob seine
-/// Fragen gemischt werden.
+/// Ein Testabschnitt (nicht der Kursabschnitt): Überschrift, ob seine
+/// Fragen gemischt werden, und seine Plätze (slotids).
 class TestAbschnitt {
-  TestAbschnitt(this.id, this.name, this.mischen);
+  TestAbschnitt(this.id, this.name, this.mischen, [this.plaetze = const []]);
   final int id;
   final String name;
   final bool mischen;
+  final List<int> plaetze;
 }
 
 class TestAufbau {
@@ -94,6 +119,11 @@ class TestAufbau {
   /// Die Fragensammlungen des Kurses (`banks.php`), um geteilte Banken dem
   /// Kurs zuzuordnen; null: nicht gelesen oder nicht lesbar.
   Map<int, Fragensammlung>? kursBanken;
+
+  String _abSeite(TestAbschnitt a) {
+    final seite = plaetze.where((p) => a.plaetze.contains(p.slotid)).firstOrNull?.seite;
+    return seite == null ? '' : ', ab Seite $seite';
+  }
 
   /// Fragen je Seite, wenn gleichmäßig (jede Seite außer der letzten gleich
   /// viele, die letzte höchstens so viele); sonst null.
@@ -128,12 +158,12 @@ class TestAufbau {
         'Zeilen: Seite · slotid · Typ · „Name" · Punkte · questionid\n');
     for (final x in plaetze) {
       b.writeln('  S.${x.seite ?? '?'} · ${x.slotid} · ${x.typ ?? '?'} · „${x.name}" · ${_z(x.punkte)} P.'
-          '${x.frage == null ? '' : ' · ${x.frage}'}');
+          '${x.frage == null ? '' : ' · ${x.frage}'}${x.bedingung == true ? ' · erst nach der vorigen Frage' : ''}');
     }
     if (kursBanken != null) b.writeln('Herkunft: ${herkunftText()}');
     for (final a in abschnitte) {
       b.writeln('Fragen mischen: ${a.mischen ? 'an' : 'aus'} (Testabschnitt ${a.id}'
-          '${a.name.isEmpty ? '' : ' „${a.name}"'})');
+          '${a.name.isEmpty ? '' : ' „${a.name}"'})${_abSeite(a)}');
     }
     final f = befunde();
     if (f.isNotEmpty) b.writeln('Befunde:\n${f.map((x) => '  - $x').join('\n')}');
@@ -219,6 +249,8 @@ extension TestHerkunft on TestAufbau {
   }
 }
 
+String _glatt(String s) => s.replaceAll(RegExp(r'\s+'), ' ').trim();
+
 String _z(double? x) => x == null ? '?' : (x == x.roundToDouble() ? x.toInt().toString() : x.toString());
 
 double? _zahl(String? s) {
@@ -262,7 +294,14 @@ TestAufbau testAuswerten(int cmid, String seite) {
         bankName: (badge ?? abzeichen)?.text.replaceAll(RegExp(r'\s+'), ' ').trim(),
         bankOhneLink: abzeichen != null && badge == null,
         zufallBankCmid: int.tryParse(zufallUrl?.queryParameters['cmid'] ?? ''),
-        festeVersion: version != null && version != '0'));
+        festeVersion: version != null && version != '0',
+        bedingung: switch (li.querySelector('.question_dependency_wrapper [data-action]')?.attributes['data-action']) {
+          'removedependency' => true,
+          'adddependency' => false,
+          _ => null,
+        },
+        bedingungMoeglich:
+            li.querySelector('.question_dependency_wrapper:not(.question_dependency_cannot_depend)') != null));
   }
   final text = (d.body?.text ?? '').replaceAll(RegExp(r'\s+'), ' ');
   final summe = _zahl(RegExp(r'(Summe der Punkte|Total of marks):\s*([\d.,]+)').firstMatch(text)?.group(2));
@@ -281,8 +320,15 @@ TestAufbau testAuswerten(int cmid, String seite) {
     while (li != null && li.localName != 'li') {
       li = li.parent;
     }
-    final name = li?.attributes['data-sectionname'] ?? li?.querySelector('.instancesection')?.text ?? '';
-    abschnitte.add(TestAbschnitt(id, name.replaceAll(RegExp(r'\s+'), ' ').trim(), k.attributes.containsKey('checked')));
+    final kopf = li?.querySelector('.instancesection');
+    // Ohne Überschrift setzt Moodle einen unsichtbaren Ersatztext ein.
+    final name = kopf?.classes.contains('visually-hidden') == true
+        ? ''
+        : li?.attributes['data-sectionname'] ?? kopf?.text ?? '';
+    abschnitte.add(TestAbschnitt(id, _glatt(name), k.attributes.containsKey('checked'), [
+      for (final p in li?.querySelectorAll('li.slot') ?? const [])
+        ?int.tryParse(p.id.replaceFirst('slot-', '')),
+    ]));
   }
   return TestAufbau(cmid, quizid, Seitenangaben.aus(seite).kurs, plaetze, hoechste == 0 ? 1 : hoechste, summe, beste,
       versuche, abschnitte);
@@ -385,9 +431,17 @@ String _aktionText(Map a, TestAufbau t) {
     'reihenfolge' => 'Reihenfolge: ${(a['plaetze'] as List).map(platz).join(', ')}',
     'seiten' => 'Seiten neu aufteilen: ${a['pro_seite'] == 0 ? 'alles auf eine Seite' : '${a['pro_seite']} je Seite'}',
     'beste_bewertung' => 'Beste Bewertung: ${a['wert'] == 'summe' ? 'Summe der Fragenpunkte (${_z(t.summe)})' : a['wert']}',
+    'seitenumbruch' => 'Seitenumbruch hinter ${platz(a['platz'])} ${a['an'] == true ? 'setzen' : 'entfernen'}',
+    'abschnitt_anlegen' => 'Testabschnitt „${a['name']}" ab Seite ${a['seite']} anlegen',
+    'abschnitt_umbenennen' =>
+      'Testabschnitt ${a['abschnitt']} „${a['name']}" umbenennen in „${a['neuer_name']}"',
+    'abschnitt_loeschen' =>
+      'Testabschnitt ${a['abschnitt']} „${a['name']}" löschen (die Fragen bleiben, sein „Fragen mischen" entfällt)',
+    'bedingung' => '${platz(a['platz'])}: ${a['an'] == true ? 'erst nach der vorigen Frage beantwortbar' : 'Bedingung zur vorigen Frage aufheben'}',
     'mischen' => 'Fragen mischen: ${a['an'] == true ? 'an' : 'aus'} (Testabschnitt ${_testabschnitt(a, t).id})',
     _ => throw MoodleFehler('Unbekannte Aktion „${a['art']}". Möglich: frage_hinzufuegen, zufall_hinzufuegen, '
-        'entfernen, punkte, verschieben, reihenfolge, seiten, beste_bewertung, mischen.'),
+        'entfernen, punkte, verschieben, reihenfolge, seiten, seitenumbruch, abschnitt_anlegen, abschnitt_umbenennen, '
+        'abschnitt_loeschen, bedingung, beste_bewertung, mischen.'),
   };
 }
 
@@ -403,6 +457,80 @@ TestAbschnitt _testabschnitt(Map a, TestAufbau t) {
   }
   return t.abschnitte.where((x) => x.id == id).firstOrNull ??
       (throw MoodleFehler('Testabschnitt $id gibt es nicht; vorhanden: ${t.abschnitte.map((x) => x.id).join(', ')}.'));
+}
+
+const _aufteilungsArten = {'seitenumbruch', 'abschnitt_anlegen', 'abschnitt_umbenennen', 'abschnitt_loeschen', 'bedingung'};
+
+TestAbschnitt _genannterAbschnitt(Map a, TestAufbau t) {
+  final id = (a['abschnitt'] as num?)?.toInt();
+  final x = t.abschnitte.where((x) => x.id == id).firstOrNull ??
+      (throw MoodleFehler('Testabschnitt $id gibt es nicht; vorhanden: ${t.abschnitte.map((x) => x.id).join(', ')}.'));
+  final name = a['name'];
+  if (name is! String || _glatt(name) != x.name) {
+    throw MoodleFehler('Abgebrochen, nichts geändert: Testabschnitt $id heißt „${x.name}", nicht „${name ?? ''}" '
+        '(name aus test_lesen, ohne Überschrift leer).');
+  }
+  return x;
+}
+
+void _ueberschriftPruefen(Object? name) {
+  if (name is! String || _glatt(name).isEmpty) throw MoodleFehler('Die Überschrift fehlt: name bzw. neuer_name angeben.');
+  // PARAM_TEXT: Moodle nähme HTML still heraus.
+  if (name.contains('<')) throw MoodleFehler('Eine Überschrift darf kein „<" enthalten.');
+}
+
+/// Was an Seitenumbrüchen, Testabschnitten und Bedingungen am Stand [t]
+/// scheitern kann; vor der Freigabe und noch einmal vor dem Schreiben.
+void _aufteilungPruefen(Map a, TestAufbau t) {
+  int stelle() {
+    final i = t.plaetze.indexWhere((x) => '${x.slotid}' == '${a['platz']}');
+    if (i < 0) throw MoodleFehler('Abgebrochen, nichts geändert: Platz ${a['platz']} gibt es im Test nicht (mehr).');
+    return i;
+  }
+
+  void ohneVersuche() {
+    if (t.hatVersuche) throw MoodleFehler('Zu diesem Test gibt es Versuche: Moodle lässt das nicht mehr ändern.');
+  }
+
+  switch (a['art']) {
+    case 'seitenumbruch':
+      ohneVersuche();
+      final i = stelle();
+      if (i == t.plaetze.length - 1) throw MoodleFehler('Hinter der letzten Frage gibt es keinen Seitenumbruch.');
+      final naechster = t.plaetze[i + 1].slotid;
+      if (a['an'] == false && t.abschnitte.any((x) => x.plaetze.firstOrNull == naechster)) {
+        throw MoodleFehler('Dahinter beginnt ein Testabschnitt; er beginnt immer auf einer neuen Seite.');
+      }
+    case 'abschnitt_anlegen':
+      ohneVersuche();
+      final seite = (a['seite'] as num?)?.toInt() ?? 0;
+      if (seite < 2 || seite > t.seiten) {
+        throw MoodleFehler('Ein Testabschnitt lässt sich nicht auf Seite $seite anlegen: möglich ab Seite 2 bis '
+            '${t.seiten} (Seite 1 gehört zum ersten; sonst zuerst seitenumbruch setzen).');
+      }
+      final ab = t.plaetze.where((x) => x.seite == seite).firstOrNull?.slotid;
+      if (t.abschnitte.any((x) => x.plaetze.firstOrNull == ab)) {
+        throw MoodleFehler('Auf Seite $seite beginnt schon ein Testabschnitt.');
+      }
+    case 'abschnitt_umbenennen':
+      _genannterAbschnitt(a, t);
+    case 'abschnitt_loeschen':
+      if (_genannterAbschnitt(a, t).id == t.abschnitte.first.id) {
+        throw MoodleFehler('Den ersten Testabschnitt kann Moodle nicht löschen (umbenennen geht).');
+      }
+    case 'bedingung':
+      final i = stelle();
+      if (i == 0) throw MoodleFehler('Die erste Frage hat keine vorige Frage.');
+      final x = t.plaetze[i];
+      if (x.bedingung == null) {
+        throw MoodleFehler('Moodle zeigt für Platz ${x.slotid} keine Bedingung (etwa weil es schon Versuche gibt).');
+      }
+      if (a['an'] == true && !x.bedingungMoeglich) {
+        throw MoodleFehler('Die Bedingung wirkt hier nicht: Die vorige Frage lässt sich nicht während des Versuchs '
+            'abschließen (nötig: Frageverhalten mit sofortiger Rückmeldung, freie Navigation, im Testabschnitt '
+            'der vorigen Frage nicht gemischt).');
+      }
+  }
 }
 
 Future<(TestAufbau, KursAktivitaet)> _testMitAktivitaet(MoodleZugang moodle, int cmid) async {
@@ -655,7 +783,13 @@ Schreibaktion _schritt(_Lauf lauf, Map<String, Object?> a, String beschreibung) 
         senden = () async {
           await _seiten(moodle, cmid, n);
           lauf.offen = (t) {
-            final erwartet = n == 0 ? 1 : (t.plaetze.length / n).ceil();
+            // Jeder Testabschnitt beginnt eine neue Seite (quiz_repaginate_questions).
+            final anfaenge = {for (final x in t.abschnitte.skip(1)) x.plaetze.firstOrNull};
+            var erwartet = 1, auf = 0;
+            for (final x in t.plaetze) {
+              if (auf > 0 && (anfaenge.contains(x.slotid) || (n > 0 && auf == n))) (erwartet, auf) = (erwartet + 1, 0);
+              auf++;
+            }
             final ok = t.seiten == erwartet;
             lauf.vermerken(ok, 'Seitenzahl', 'Seiten: ${t.seiten} (erwartet $erwartet)${ok ? '' : ' -- ABWEICHEND'}');
           };
@@ -673,6 +807,85 @@ Schreibaktion _schritt(_Lauf lauf, Map<String, Object?> a, String beschreibung) 
           lauf.offen = (t) {
             final ok = t.beste != null && (t.beste! - w).abs() < 0.005;
             lauf.vermerken(ok, 'Beste Bewertung', 'Beste Bewertung: ${_z(t.beste)} (${ok ? 'ok' : 'ABWEICHEND'})');
+          };
+        };
+      case 'seitenumbruch':
+        _aufteilungPruefen(a, vorher);
+        final i = vorher.plaetze.indexWhere((x) => '${x.slotid}' == '${a['platz']}');
+        final davor = vorher.plaetze[i], dahinter = vorher.plaetze[i + 1];
+        final an = a['an'] == true;
+        final schonSo = (davor.seite != dahinter.seite) == an;
+        senden = () async {
+          if (!schonSo) {
+            await _rest(moodle, vorher,
+                {'class': 'resource', 'field': 'updatepagebreak', 'id': '${dahinter.slotid}', 'value': an ? '2' : '1'});
+          }
+          lauf.offen = (t) {
+            final seite = {for (final x in t.plaetze) x.slotid: x.seite};
+            final um = schonSo ? 0 : (an ? 1 : -1);
+            final ok = t.plaetze.length == vorher.plaetze.length &&
+                vorher.plaetze.indexed.every((x) => seite[x.$2.slotid] == x.$2.seite! + (x.$1 > i ? um : 0));
+            lauf.vermerken(ok, 'Seitenumbruch hinter Platz ${davor.slotid}',
+                'Seitenumbruch hinter Platz ${davor.slotid}: ${an ? 'gesetzt' : 'entfernt'}'
+                    '${schonSo ? ' (war schon so)' : ''}${ok ? '' : ' -- ABWEICHEND'}');
+          };
+        };
+      case 'abschnitt_anlegen':
+        _aufteilungPruefen(a, vorher);
+        final seite = (a['seite'] as num).toInt();
+        final ueberschrift = _glatt(a['name'] as String);
+        senden = () async {
+          _antwortPruefen(await moodle.aufrufen('/mod/quiz/edit.php?cmid=$cmid&addsectionatpage=$seite&sesskey=$sk'));
+          schritt.teilweise = true;
+          final ab = vorher.plaetze.firstWhere((x) => x.seite == seite).slotid;
+          List<TestAbschnitt> neue(TestAufbau t) =>
+              [for (final x in t.abschnitte) if (!vorher.abschnitte.any((v) => v.id == x.id)) x];
+          lauf.offen = (t) {
+            final neu = neue(t);
+            final ok = neu.length == 1 && neu.single.name == ueberschrift && neu.single.plaetze.firstOrNull == ab;
+            lauf.vermerken(ok, 'Testabschnitt „$ueberschrift"',
+                'Testabschnitt „$ueberschrift" ab Seite $seite: ${ok ? 'angelegt (${neu.single.id})' : 'NICHT wie verlangt'}');
+          };
+          final neu = neue(await testLesen(moodle, cmid));
+          if (neu.length == 1) {
+            await _rest(moodle, vorher,
+                {'class': 'section', 'field': 'updatesectiontitle', 'id': '${neu.single.id}', 'newheading': ueberschrift});
+          }
+        };
+      case 'abschnitt_umbenennen':
+        _aufteilungPruefen(a, vorher);
+        final id = _genannterAbschnitt(a, vorher).id;
+        final ueberschrift = _glatt(a['neuer_name'] as String);
+        senden = () async {
+          await _rest(moodle, vorher,
+              {'class': 'section', 'field': 'updatesectiontitle', 'id': '$id', 'newheading': ueberschrift});
+          lauf.offen = (t) {
+            final ok = t.abschnitte.where((x) => x.id == id).firstOrNull?.name == ueberschrift;
+            lauf.vermerken(ok, 'Überschrift von Testabschnitt $id',
+                'Testabschnitt $id heißt „$ueberschrift": ${ok ? 'ja' : 'NEIN'}');
+          };
+        };
+      case 'abschnitt_loeschen':
+        _aufteilungPruefen(a, vorher);
+        final id = _genannterAbschnitt(a, vorher).id;
+        senden = () async {
+          await _rest(moodle, vorher, {'class': 'section', 'action': 'DELETE', 'id': '$id'});
+          lauf.offen = (t) {
+            final ok = !t.abschnitte.any((x) => x.id == id) && t.plaetze.length == vorher.plaetze.length;
+            lauf.vermerken(ok, 'Testabschnitt $id gelöscht', 'Testabschnitt $id gelöscht: ${ok ? 'ja' : 'NEIN'}');
+          };
+        };
+      case 'bedingung':
+        _aufteilungPruefen(a, vorher);
+        final platz = '${a['platz']}';
+        final an = a['an'] == true;
+        senden = () async {
+          await _rest(moodle, vorher,
+              {'class': 'resource', 'field': 'updatedependency', 'id': platz, 'value': an ? '1' : '0'});
+          lauf.offen = (t) {
+            final ok = t.plaetze.where((x) => '${x.slotid}' == platz).firstOrNull?.bedingung == an;
+            lauf.vermerken(ok, 'Bedingung von Platz $platz',
+                'Platz $platz ${an ? 'erst nach der vorigen Frage' : 'ohne Bedingung'}: ${ok ? 'ja' : 'NEIN'}');
           };
         };
       case 'mischen':
@@ -717,8 +930,13 @@ void _plaetzePruefen(List<Map<String, Object?>> aktionen, TestAufbau t) {
 
   for (final a in aktionen) {
     switch (a['art']) {
-      case 'punkte':
+      case 'punkte' || 'seitenumbruch' || 'bedingung':
         pruefen(a['platz']);
+        if (a['art'] != 'punkte' && a['an'] is! bool) throw MoodleFehler('${a['art']} braucht an: true oder false.');
+      case 'abschnitt_anlegen':
+        _ueberschriftPruefen(a['name']);
+      case 'abschnitt_umbenennen':
+        _ueberschriftPruefen(a['neuer_name']);
       case 'entfernen':
         pruefen(a['platz']);
         da.remove('${a['platz']}');
@@ -726,6 +944,10 @@ void _plaetzePruefen(List<Map<String, Object?>> aktionen, TestAufbau t) {
         pruefen(a['platz']);
         if (a['hinter'] != null && a['hinter'] != 0) pruefen(a['hinter']);
       case 'reihenfolge':
+        // Zug um Zug nach vorn verschöbe die Überschriften mit.
+        if (t.abschnitte.length > 1) {
+          throw MoodleFehler('reihenfolge geht nicht bei mehreren Testabschnitten; Plätze einzeln verschieben.');
+        }
         final ids = [for (final x in a['plaetze'] as List) '$x'];
         if (ids.length != da.length || !ids.toSet().containsAll(da)) {
           throw MoodleFehler('reihenfolge muss jeden Platz des Tests genau einmal enthalten (slotids aus test_lesen).');
@@ -747,10 +969,10 @@ Map<String, String> _freigabeStand(_Teststand s) {
     'test': jsonEncode([t.kurs, t.quizid, t.seiten, t.summe, t.beste, t.hatVersuche]),
     'plaetze': jsonEncode([
       for (final x in t.plaetze)
-        [x.slotid, x.frage, x.typ, x.name, x.punkte, x.seite, x.festeVersion, x.bankCmid, x.zufallBankCmid],
+        [x.slotid, x.frage, x.typ, x.name, x.punkte, x.seite, x.festeVersion, x.bankCmid, x.zufallBankCmid, x.bedingung],
     ]),
     'abschnitte': jsonEncode([
-      for (final x in t.abschnitte) [x.id, x.name, x.mischen],
+      for (final x in t.abschnitte) [x.id, x.name, x.mischen, x.plaetze],
     ]),
   };
 }
@@ -779,6 +1001,12 @@ Future<String> testAendern(MoodleZugang moodle, Freigaben freigaben,
         if (aktionen.isEmpty) throw MoodleFehler('Keine aktionen angegeben.');
         final beschreibung = [for (final a in aktionen) _aktionText(a, t)];
         _plaetzePruefen(aktionen, t);
+        // Nur solange keine frühere Aktion die Aufteilung ändert; danach prüft
+        // der Schritt am frischen Stand.
+        for (final a in aktionen) {
+          if (_aufteilungsArten.contains(a['art'])) _aufteilungPruefen(a, t);
+          if (!const {'punkte', 'beste_bewertung', 'mischen'}.contains(a['art'])) break;
+        }
         return FreigabeAnfrage(
           titel: 'Test ändern?',
           ab: await fuellenAb(moodle, t.kurs, [cmid]),

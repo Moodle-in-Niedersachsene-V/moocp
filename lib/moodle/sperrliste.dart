@@ -18,7 +18,7 @@
 // Bewertungsübersicht mit allen Namen.
 
 /// Die Regel, die den ganzen Notenbereich sperrt. Sie steht einzeln da, weil
-/// genau sie -- und nur sie -- eine Ausnahme hat ([bewertungsschema]).
+/// sie -- und nur sie -- zwei Ausnahmen hat ([_bewertungsschema], [_letterSteps]).
 final RegExp _notenRegel = RegExp(r'/grade/');
 
 /// Alle Dateien unter user/ (Profilbild, private Dateien, Sicherungen).
@@ -125,6 +125,15 @@ final List<RegExp> _bewertungsschema = [
   RegExp(r'/grade/grading/form/[a-z_]+/edit\.php'),
 ];
 
+/// The letter steps of a course ("Notenstufen", #568): only the form with which
+/// the app reads and saves them. Checked in the Moodle source
+/// (grade/edit/letter, MOODLE_501_STABLE): the page loads only the steps of the
+/// context, nothing about persons. Exactly this form, anchored: without
+/// `edit=1`, with further parameters and every other page under /grade/ stays
+/// blocked. Which context it may name (only a course the app determined) is
+/// checked by the allowlist (moodle_zugang.dart).
+final RegExp _letterSteps = RegExp(r'^/grade/edit/letter/index\.php\?id=[1-9]\d*&edit=1$');
+
 /// Die Regel, die [uri] sperrt, oder null. Nur Pfad und Query zählen.
 String? sperrregel(Uri uri) => _sperrregel(uri, namenssperre: false);
 
@@ -137,11 +146,11 @@ String? sperrregelFuerNamenssperre(Uri uri) => _sperrregel(uri, namenssperre: tr
 
 String? _sperrregel(Uri uri, {required bool namenssperre}) {
   final u = uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path;
-  final schema = _bewertungsschema.any((r) => r.hasMatch(u));
+  final einrichtung = _bewertungsschema.any((r) => r.hasMatch(u)) || _letterSteps.hasMatch(u);
   final sicherung = _sicherungDatei.hasMatch(u);
   final teilnehmende = namenssperre && _teilnehmendenseite.hasMatch(u);
   for (final r in _gesperrt) {
-    if (schema && identical(r, _notenRegel)) continue;
+    if (einrichtung && identical(r, _notenRegel)) continue;
     if (sicherung && identical(r, _nutzerDateien)) continue;
     if (teilnehmende && identical(r, _personenRegel)) continue;
     if (r.hasMatch(u)) return r.pattern;

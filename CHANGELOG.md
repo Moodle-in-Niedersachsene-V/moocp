@@ -11,6 +11,7 @@
 - Bücher: Einzelne Kapitel verbergen und zeigen; verborgene Kapitel erscheinen beim Lesen, und Anlegen, Verschieben, Ordnen und Löschen gehen auch in Büchern mit verborgenen Kapiteln.
 - Textfilter lassen sich je Kurs und je Aktivität lesen und auf an, aus oder Standard setzen (etwa die Glossar-Verlinkung auf einer Seite an und im Test aus), mit Freigabe und Rückleseprobe.
 - Tests: Das Gesamtfeedback lässt sich in beliebig vielen Stufen lesen, anlegen und ändern, mit Grenzen in Prozent oder Punkten.
+- Notenstufen: Die KI liest die Notenstufen eines Kurses und legt sie nach Ihrer Freigabe fest, oder kehrt zum Standard der Website zurück.
 
 ### 🐛 Fehlerbehebungen
 - KI-Werkzeuge: Fragt ein KI-Werkzeug ein Profil an, das nicht angemeldet ist, zeigt moocp einen Hinweis im Fenster, bei welchem Profil die Anmeldung fehlt (bisher erfuhr das nur die KI).

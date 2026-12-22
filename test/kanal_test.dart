@@ -188,7 +188,15 @@ void main() {
 
   test('Anwesenheit der App: das angefragte Profil kommt bei der App an, sonst nichts (#526)', () async {
     final gemeldet = <String>[];
-    final l = await appPraesenzAnbieten(kanal, name: n(appKanalName), nichtAngemeldet: gemeldet.add);
+    final schlussmarke = Completer<void>();
+    final l = await appPraesenzAnbieten(
+      kanal,
+      name: n(appKanalName),
+      nichtAngemeldet: (profil) {
+        gemeldet.add(profil);
+        if (profil == 'schluss') schlussmarke.complete();
+      },
+    );
     addTearDown(l.schliessen);
     expect(await appLaeuft(kanal, name: n(appKanalName), profil: 'moodle-test'), isTrue);
     expect(await appLaeuft(kanal, name: n(appKanalName)), isTrue);
@@ -197,10 +205,11 @@ void main() {
     final c = await kanal.verbinden(n(appKanalName));
     c.senden(utf8.encode('Unsinn\n'));
     await c.schliessen();
-    for (var i = 0; i < 50 && gemeldet.isEmpty; i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-    }
-    expect(gemeldet, ['moodle-test']);
+    // Die Schlussmarke geht zuletzt raus: Ist sie da, ist auch alles davor
+    // ausgewertet, und dazwischen kam nichts an.
+    expect(await appLaeuft(kanal, name: n(appKanalName), profil: 'schluss'), isTrue);
+    await bisEreignis(schlussmarke.future, was: 'die Schlussmarke bei der App');
+    expect(gemeldet, ['moodle-test', 'schluss']);
   });
 
   test('der Ordner ist 0700, der Socket 0600', () async {

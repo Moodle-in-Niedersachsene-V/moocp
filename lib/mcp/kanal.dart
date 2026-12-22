@@ -61,7 +61,8 @@ class KanalUnsicher extends KanalFehler {
   KanalUnsicher(super.text);
 }
 
-/// Eine aufgebaute Verbindung: nur zeilenweises JSON-RPC.
+/// Eine aufgebaute Verbindung. Am Endpunkt eines Profils trägt sie zeilenweises
+/// JSON-RPC, am Endpunkt [appKanalName] höchstens die eine Zeile der Brücke.
 abstract interface class KanalVerbindung {
   /// Was die Gegenseite sendet; einmal abonnierbar.
   Stream<List<int>> get eingang;
@@ -112,7 +113,8 @@ abstract class KanalOrt {
 
 /// Der Name des Endpunkts, an dem die App zeigt, dass sie läuft, unabhängig
 /// davon, ob ein Profil angemeldet ist (#526). Er trägt keine MCP-Sitzung: Jede
-/// Verbindung wird sofort geschlossen.
+/// Verbindung wird geschlossen, mit `nichtAngemeldet` erst nach einer Zeile der
+/// Brücke, ihrem Ende oder 2 s ohne Daten.
 const appKanalName = 'moocp-app';
 
 /// Die App lauscht am Endpunkt [name], damit die Brücke erkennt, dass sie

@@ -101,10 +101,6 @@ Window? _appFenster() {
 
 Window? _fenster;
 
-/// Die technischen Namen der Profile, die ein KI-Werkzeug angefragt hat, ohne
-/// dass sie angemeldet sind (#526). Die Hauptseite zeigt es der Lehrkraft.
-final nichtAngemeldetAnfragen = StreamController<String>.broadcast();
-
 Future<void> main(List<String> argumente) async {
   // Keine Ausgabe auf die Konsole, von niemandem: debugPrint schweigt -- auch
   // in Paketen, deren Fehlertexte Inhalte enthalten können (etwa der sichere
@@ -907,7 +903,6 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
       () => [for (final i in _instanzen) (profil: i.dienst.profil, kontext: i.dienst)],
     );
     widget.protokoll.addListener(_aktualisieren);
-    _anfrageAbo = nichtAngemeldetAnfragen.stream.listen(_nichtAngemeldetAngefragt);
     _fokusAbo = widget.fokus?.listen((_) => _fensterZeigen());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _fensterAnmelden();
@@ -1082,7 +1077,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     if (_praesenzAngeboten) return;
     _praesenzAngeboten = true;
     unawaited(
-      appPraesenzAnbieten(standardKanalOrt, nichtAngemeldet: nichtAngemeldetAnfragen.add).then<void>(
+      appPraesenzAnbieten(standardKanalOrt, nichtAngemeldet: _nichtAngemeldetAngefragt).then<void>(
         (_) {},
         onError: (Object e) => widget.protokoll.eintrag(Art.fehler, 'Anwesenheit der App nicht angezeigt (${e.runtimeType})'),
       ),
@@ -1361,13 +1356,14 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     await _beenden();
   }
 
-  StreamSubscription<String>? _anfrageAbo;
   final _angefragt = <String, DateTime>{};
 
   /// Ein KI-Werkzeug hat ein Profil angefragt, das nicht angemeldet ist (die
   /// Brücke hat es sofort abgewiesen): Die Lehrkraft erfährt es, statt zu
   /// raten, warum nichts passiert (#526). Je Profil höchstens einmal je Minute.
   void _nichtAngemeldetAngefragt(String mcpName) {
+    // Der Endpunkt lauscht länger, als die Seite lebt.
+    if (!mounted) return;
     final jetzt = DateTime.now();
     final zuletzt = _angefragt[mcpName];
     if (zuletzt != null && jetzt.difference(zuletzt) < const Duration(minutes: 1)) return;
@@ -1381,7 +1377,6 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     if (instanz != null && instanz.moodle.angemeldet) return;
     final name = instanz == null ? mcpName : _profilFuer(instanz).name;
     widget.protokoll.eintrag(Art.info, 'Ein KI-Werkzeug hat das nicht angemeldete Profil $name angefragt');
-    if (!mounted) return;
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
       SnackBar(
         duration: const Duration(seconds: 15),
@@ -2200,7 +2195,6 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _anfrageAbo?.cancel();
     _ssoAbbrechen();
     for (final i in _pluginProfilHoerer.keys.toList()) {
       _pluginProfilHakenEntfernen(i);

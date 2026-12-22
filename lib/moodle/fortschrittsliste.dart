@@ -20,9 +20,19 @@
 // edit.php beantwortet jede Aktion mit derselben Seite, ob sie gewirkt hat oder
 // nicht (mod_checklist, process_edit_actions): Ob Moodle etwas getan hat, sagt
 // nur die Liste danach.
+//
+// Aus Kursaktivitäten übernommene Einträge (autopopulate, #143): Quelltext von
+// mod_checklist (renderer.php, locallib.php), auf der Instanz nicht gemessen.
+// Sie haben keinen edititem-Link; ihre Nummer steht in jeder Zeile im Link
+// action=startadditem, das <label> trägt die Klasse itemauto. Ausblenden und
+// Einblenden ist ein Umschalter (deleteitem, für mehrere showhideitems); eine
+// ausgeblendete Überschrift schaltet alle Einträge bis zur nächsten
+// Überschrift mit. Pflicht und optional wechselt bei ihnen ebenfalls je Aufruf.
+// Einträge, deren Aktivität in Moodle verborgen ist, haben keinen Umschalter.
 
 import 'dart:convert';
 
+import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 
 import '../freigabe.dart';
@@ -43,6 +53,9 @@ class Eintrag {
     this.neuesFenster = false,
     this.hatKurslink = false,
     this.hatGruppierung = false,
+    this.uebernommen = false,
+    this.sicht,
+    this.aktivitaet,
   ]);
   final int id;
   final String text;
@@ -66,7 +79,26 @@ class Eintrag {
   /// Gruppierung (`groupingid`, sichtbar als `.checklist-groupingname`); wird
   /// beim Ändern abgelehnt, damit sie nicht zurückgesetzt wird.
   final bool hatGruppierung;
+
+  /// Aus einer Kursaktivität übernommen (Klasse `itemauto` am `<label>`).
+  final bool uebernommen;
+
+  /// Nur bei übernommenen Einträgen: [sichtSichtbar], [sichtAusgeblendet]
+  /// (von Hand in der Liste), [sichtDurchMoodle] (die Aktivität ist in Moodle
+  /// verborgen) oder [sichtUnbekannt] (das Symbol ließ sich nicht deuten).
+  final String? sicht;
+
+  /// Die Nummer der Aktivität (cmid), soweit der Link sie nennt.
+  final int? aktivitaet;
+
+  Eintrag mit({String? zustand, String? sicht}) => Eintrag(id, text, zustand ?? this.zustand, tiefe, link, faellig,
+      neuesFenster, hatKurslink, hatGruppierung, uebernommen, sicht ?? this.sicht, aktivitaet);
 }
+
+const sichtSichtbar = 'sichtbar';
+const sichtAusgeblendet = 'ausgeblendet';
+const sichtDurchMoodle = 'durch_moodle_verborgen';
+const sichtUnbekannt = 'unbekannt';
 
 /// Aktionen, die Moodle als Link anbietet (gemessen), mit ihrem Namen im Werkzeug.
 const Map<String, String> listenAktionen = {
@@ -284,42 +316,78 @@ Future<({List<Eintrag> eintraege, bool hatAutomatische})> _listeLesen(MoodleZuga
   // Eine Fehlerseite hat keine Einträge und läse sich sonst als leere Liste --
   // nach einem Löschen also als Erfolg.
   if (r.status != 200) throw MoodleFehler('Die Fortschrittsliste cmid $cmid ließ sich nicht lesen (HTTP ${r.status}).');
-  return (eintraege: eintraegeAuswerten(r.text), hatAutomatische: hatAutomatischeEintraege(r.text));
+  final eintraege = eintraegeAuswerten(r.text);
+  return (eintraege: eintraege, hatAutomatische: eintraege.any((e) => e.uebernommen));
 }
 
 Future<List<Eintrag>> eintraegeLesen(MoodleZugang moodle, int cmid) async => (await _listeLesen(moodle, cmid)).eintraege;
 
-/// Erkennt automatisch übernommene Kursaktivitäten (autopopulate) auf edit.php:
-/// Sie erscheinen als `<li>` in `ol.checklist-extendedit`, tragen aber keinen
-/// `action=edititem`-Link (und sind nicht das Eingabeformular `li.checklist-edititem`).
-bool hatAutomatischeEintraege(String seite) {
-  final d = html_parser.parse(seite);
-  final liste = d.querySelector('ol.checklist-extendedit');
-  if (liste == null) return false;
-  for (final li in liste.querySelectorAll('li')) {
-    if (li.classes.contains('checklist-edititem')) continue;
-    if (li.querySelector('a[href*="action=edititem"]') == null) return true;
+/// Ob die Liste Einträge hat, die aus Kursaktivitäten übernommen sind
+/// (autopopulate).
+bool hatAutomatischeEintraege(String seite) => eintraegeAuswerten(seite).any((e) => e.uebernommen);
+
+bool _inListe(dom.Element z) {
+  for (var e = z.parent; e != null; e = e.parent) {
+    if (e.localName == 'ol' && e.classes.contains('checklist')) return true;
   }
   return false;
 }
 
-/// Die Einträge aus der Seite edit.php.
+final _zeilenLink = 'a[href*="action=edititem"], a[href*="action=startadditem"]';
+final _aktivitaetMuster = RegExp(r'/mod/[a-z0-9_]+/view\.php\?id=(\d+)');
+
+/// Die Sichtbarkeit eines übernommenen Eintrags am Symbol des Umschalters
+/// (Font Awesome: `fa-eye` zeigt „ausblenden", `fa-eye-slash` zeigt
+/// „einblenden"; ältere Themes `t/hide` und `t/show`). Ohne Umschalter ist die
+/// Aktivität in Moodle verborgen.
+String _sichtAblesen(dom.Element z) {
+  final umschalter = z.querySelector('a[href*="action=deleteitem"]');
+  if (umschalter == null) return sichtDurchMoodle;
+  final symbol = umschalter.innerHtml;
+  if (symbol.contains('fa-eye-slash') || symbol.contains('t/show')) return sichtAusgeblendet;
+  if (symbol.contains('fa-eye') || symbol.contains('t/hide')) return sichtSichtbar;
+  return sichtUnbekannt;
+}
+
+/// Pflicht, optional oder Überschrift: meist am angebotenen Wechsel. Ohne
+/// Wechsel (Überschrift, ausgeblendeter Pflichteintrag) am Kästchen davor.
+String _zustandAblesen(dom.Element z, List<String?> aktionen) {
+  if (aktionen.contains('makeoptional')) return 'pflicht';
+  if (aktionen.contains('makeheading')) return 'optional';
+  if (aktionen.contains('makerequired')) return 'ueberschrift';
+  if (z.querySelector('label.itemheading') != null) return 'ueberschrift';
+  final symbol = z.querySelector('img')?.attributes['src'] ?? '';
+  if (symbol.contains('no_box')) return 'ueberschrift';
+  if (symbol.contains('tick_box')) return 'pflicht';
+  if (symbol.contains('empty_box')) return 'optional';
+  return '?';
+}
+
+/// Die Einträge aus der Seite edit.php, eigene und aus Aktivitäten übernommene.
+/// Eine Zeile, deren Nummer sich nicht lesen lässt, bricht ab: Eine Liste, der
+/// Einträge fehlen, soll nicht als vollständig gelten.
 List<Eintrag> eintraegeAuswerten(String seite) {
   final d = html_parser.parse(seite);
   final aus = <Eintrag>[];
-  for (final a in d.querySelectorAll('a[href*="action=edititem"]')) {
-    final zeile = a.parent?.localName == 'li' ? a.parent! : (a.parent?.parent ?? a.parent!);
-    var li = a.parent;
-    while (li != null && li.localName != 'li') {
-      li = li.parent;
+  for (final z in d.querySelectorAll('li')) {
+    if (z.classes.contains('checklist-edititem')) continue;
+    final nummer = z.querySelector(_zeilenLink);
+    if (nummer == null) {
+      if (z.querySelector('label') != null && _inListe(z)) {
+        throw MoodleFehler('Die Fortschrittsliste ließ sich nicht vollständig lesen: Bei einem Eintrag fehlt die Nummer.');
+      }
+      continue;
     }
-    final z = li ?? zeile;
-    final eigen = Uri.parse(a.attributes['href'] ?? '').queryParameters;
+    final eigen = Uri.parse(nummer.attributes['href'] ?? '').queryParameters;
+    final id = int.tryParse(eigen['itemid'] ?? '');
+    if (id == null) throw MoodleFehler('Die Fortschrittsliste ließ sich nicht vollständig lesen: Eine Nummer ist keine Zahl.');
     final aktionen = [
       for (final x in z.querySelectorAll('a[href*="action="]')) Uri.parse(x.attributes['href'] ?? '').queryParameters['action']
     ];
     // Der Text steht im <label>; li.text nähme die Aktionslinks mit.
-    final text = (z.querySelector('label')?.text ?? z.text).replaceAll(RegExp(r'\s+'), ' ').trim();
+    final beschriftung = z.querySelectorAll('label').where((l) => l.text.trim().isNotEmpty).firstOrNull;
+    final text = (beschriftung?.text ?? z.text).replaceAll(RegExp(r'\s+'), ' ').trim();
+    final uebernommen = beschriftung?.classes.contains('itemauto') ?? false;
     final linkEl = z
         .querySelectorAll('a[href]')
         .where((x) => !RegExp(r'[?&]action=').hasMatch(x.attributes['href'] ?? ''))
@@ -343,21 +411,18 @@ List<Eintrag> eintraegeAuswerten(String seite) {
       if (e.localName == 'ol' && e.classes.contains('checklist')) tiefe++;
     }
     aus.add(Eintrag(
-      int.parse(eigen['itemid'] ?? '0'),
+      id,
       text,
-      aktionen.contains('makeoptional')
-          ? 'pflicht'
-          : aktionen.contains('makeheading')
-              ? 'optional'
-              : aktionen.contains('makerequired')
-                  ? 'ueberschrift'
-                  : '?',
+      _zustandAblesen(z, aktionen),
       tiefe,
       link,
       faellig,
       neuesFenster,
       hatKurslink,
       hatGruppierung,
+      uebernommen,
+      uebernommen ? _sichtAblesen(z) : null,
+      uebernommen && link != null ? int.tryParse(_aktivitaetMuster.firstMatch(link)?.group(1) ?? '') : null,
     ));
   }
   return aus;
@@ -400,24 +465,39 @@ String? _neuerZustand(Map<String, Object?> a) {
   return z;
 }
 
+String _herkunft(Eintrag e) {
+  if (!e.uebernommen) return '';
+  final zustand = switch (e.sicht) {
+    sichtAusgeblendet => ', ausgeblendet',
+    sichtDurchMoodle => ', durch Moodle verborgen (Aktivität in Moodle verborgen)',
+    sichtUnbekannt => ', Sichtbarkeit nicht erkennbar',
+    _ => '',
+  };
+  return ' übernommen${e.aktivitaet == null ? '' : ' (Aktivität ${e.aktivitaet})'}$zustand';
+}
+
 String _liste(List<Eintrag> l) => l.isEmpty
     ? '  (keine Einträge)'
     : [
         for (final e in l)
-          '  ${'  ' * e.tiefe}${e.id} „${e.text}" [${e.zustand}]'
+          '  ${'  ' * e.tiefe}${e.id} „${e.text}" [${e.zustand}]${_herkunft(e)}'
               '${e.faellig == null ? '' : ' (fällig ${e.faellig})'}'
               '${e.link == null ? '' : ' -> ${e.link}'}',
       ].join('\n');
 
 Future<String> fortschrittslisteLesen(MoodleZugang moodle, int cmid) async {
   final l = await eintraegeLesen(moodle, cmid);
-  return 'Fortschrittsliste cmid $cmid: ${l.length} Einträge (id „Text" [Zustand] (fällig Datum) -> Link)\n${_liste(l)}\n'
-      'Nur die Einträge; wer abgehakt hat, liest die App nicht.';
+  final uebernommen = l.where((e) => e.uebernommen).length;
+  return 'Fortschrittsliste cmid $cmid: ${l.length} Einträge'
+      '${uebernommen == 0 ? '' : ', davon $uebernommen aus Kursaktivitäten übernommen'} '
+      '(id „Text" [Zustand] übernommen (Aktivität cmid), ausgeblendet (fällig Datum) -> Link)\n${_liste(l)}\n'
+      'Nur die Einträge und ihr Zustand; wer abgehakt hat, liest die App nicht.';
 }
 
 /// Alles an der Liste, was sich vergleichen lässt, samt Reihenfolge.
 String _abbild(List<Eintrag> l) => jsonEncode([
-      for (final e in l) [e.id, e.text, e.zustand, e.tiefe, e.link, e.faellig, e.neuesFenster, e.hatKurslink, e.hatGruppierung]
+      for (final e in l)
+        [e.id, e.text, e.zustand, e.tiefe, e.link, e.faellig, e.neuesFenster, e.hatKurslink, e.hatGruppierung, e.uebernommen, e.sicht, e.aktivitaet]
     ]);
 
 /// Sendet genau eine Anfrage und liest die Liste danach. Scheitert das Lesen,
@@ -544,7 +624,135 @@ _BlockZug _blockPlanen(List<Eintrag> l, Map<String, Object?> a) {
   return (blockIds: blockIds, richtung: richtung, schritte: schritte, sollIds: sollIds);
 }
 
+/// Was sich an einem aus einer Aktivität übernommenen Eintrag ändern lässt:
+/// ausblenden, einblenden, pflicht, optional. Alles andere weist Moodle ab oder
+/// würde die Verknüpfung zur Aktivität lösen.
+void _uebernommenPruefen(Eintrag e, String art) {
+  if (!e.uebernommen) return;
+  final name = 'Eintrag ${e.id} („${e.text}")';
+  switch (art) {
+    case 'pflicht' || 'optional':
+      if (e.sicht == sichtDurchMoodle) {
+        throw MoodleFehler('$name ist ausgeblendet, weil die Aktivität in Moodle verborgen ist; '
+            'daran ändert moocp hier nichts.');
+      }
+      if (e.zustand == '?') {
+        throw MoodleFehler('Bei $name ließ sich nicht erkennen, ob er Pflicht oder optional ist.');
+      }
+      if (e.zustand == art) return;
+      if (e.zustand == 'ueberschrift') {
+        throw MoodleFehler('$name ist eine Überschrift aus dem Kurs und bleibt eine Überschrift.');
+      }
+      if (e.zustand == 'pflicht' && e.sicht != sichtSichtbar) {
+        throw MoodleFehler('$name ist ausgeblendet; Moodle bietet dort keinen Wechsel an. '
+            'Erst einblenden (art einblenden), dann optional setzen.');
+      }
+    case 'loeschen':
+      throw MoodleFehler('$name stammt aus einer Kursaktivität und lässt sich nicht löschen. '
+          'Aus der Liste nehmen geht mit art ausblenden; die Aktivität im Kurs bleibt dabei unverändert.');
+    default:
+      throw MoodleFehler('$name stammt aus einer Kursaktivität. Für solche Einträge gibt es nur ausblenden, '
+          'einblenden, pflicht und optional.');
+  }
+}
+
+typedef _SichtPlan = ({
+  List<int> senden,
+  Map<int, String> soll,
+  List<Eintrag> gewaehlt,
+  List<Eintrag> mitbetroffen,
+});
+
+/// Plant ausblenden oder einblenden gebündelt: Moodle schaltet je Nummer um, und
+/// eine Überschrift nimmt die Einträge bis zur nächsten Überschrift mit. Steht sie
+/// schon im Ziel, werden ihre abweichenden Einträge einzeln gesendet. Es wird
+/// nur gesendet, was vom Ziel abweicht -- in der Reihenfolge der Liste, wie
+/// Moodle sie abarbeitet --, und der erwartete Stand jedes Eintrags nachgerechnet.
+_SichtPlan _sichtPlanen(List<Eintrag> l, Map<String, Object?> a) {
+  final ausblenden = a['art'] == 'ausblenden';
+  final roh = a['eintraege'] ?? a['eintrag'];
+  final nummern = roh is List ? roh : [roh];
+  if (roh == null || nummern.isEmpty) throw MoodleFehler('${a['art']} braucht eintraege: die Nummern der Einträge.');
+  final gewaehlt = <Eintrag>[];
+  for (final n in nummern) {
+    final e = l.where((x) => '${x.id}' == '$n').firstOrNull ?? (throw MoodleFehler('Eintrag $n gibt es nicht.'));
+    if (gewaehlt.contains(e)) continue;
+    if (!e.uebernommen) {
+      throw MoodleFehler('Eintrag ${e.id} („${e.text}") ist ein eigener Eintrag der Liste; '
+          'ausblenden gibt es nur für Einträge aus Kursaktivitäten. Eigene Einträge löscht art loeschen.');
+    }
+    if (e.sicht == sichtDurchMoodle) {
+      throw MoodleFehler('Eintrag ${e.id} („${e.text}") ist ausgeblendet, weil die Aktivität in Moodle verborgen ist; '
+          'daran ändert moocp hier nichts.');
+    }
+    if (e.sicht == sichtUnbekannt) {
+      throw MoodleFehler('Bei Eintrag ${e.id} („${e.text}") ließ sich nicht erkennen, ob er ausgeblendet ist.');
+    }
+    gewaehlt.add(e);
+  }
+  final ziel = ausblenden ? sichtAusgeblendet : sichtSichtbar;
+  final soll = {for (final e in l) e.id: e.sicht ?? ''};
+  final senden = <int>[];
+  for (final e in l.where(gewaehlt.contains)) {
+    final umschalten = soll[e.id] != ziel;
+    if (umschalten) {
+      soll[e.id] = ziel;
+      senden.add(e.id);
+    }
+    if (e.zustand != 'ueberschrift') continue;
+    for (final x in l.skipWhile((y) => y != e).skip(1)) {
+      if (x.zustand == 'ueberschrift') break;
+      if (!x.uebernommen || soll[x.id] != (ausblenden ? sichtSichtbar : sichtAusgeblendet)) continue;
+      soll[x.id] = ziel;
+      // Ohne Umschalten der Überschrift nimmt Moodle nichts mit.
+      if (!umschalten) senden.add(x.id);
+    }
+  }
+  final mitbetroffen = [
+    for (final e in l)
+      if (e.uebernommen && soll[e.id] != e.sicht && !gewaehlt.contains(e)) e,
+  ];
+  return (senden: senden, soll: soll, gewaehlt: gewaehlt, mitbetroffen: mitbetroffen);
+}
+
+/// Der Stand der Liste, den ein Plan erwartet.
+List<Eintrag> _sichtErwartet(List<Eintrag> l, _SichtPlan plan) => [
+      for (final e in l) e.uebernommen ? e.mit(sicht: plan.soll[e.id] ?? e.sicht ?? sichtUnbekannt) : e,
+    ];
+
+/// Der Stand, den die folgende Aktion desselben Aufrufs vorfindet -- soweit er
+/// Freigabetext und Vorprüfungen berührt: Sichtbarkeit, Art und Löschen.
+List<Eintrag> _vorschau(List<Eintrag> l, Map<String, Object?> a) {
+  bool ziel(Eintrag e) => '${e.id}' == '${a['eintrag']}';
+  return switch (a['art']) {
+    'ausblenden' || 'einblenden' => _sichtErwartet(l, _sichtPlanen(l, a)),
+    final String art when art == 'pflicht' || art == 'optional' || art == 'ueberschrift' => [
+        for (final e in l) ziel(e) ? e.mit(zustand: art) : e,
+      ],
+    'loeschen' => [
+        for (final e in l)
+          if (!ziel(e)) e,
+      ],
+    _ => l,
+  };
+}
+
+String _sichtPunkt(List<Eintrag> l, Map<String, Object?> a) {
+  final plan = _sichtPlanen(l, a);
+  final ausblenden = a['art'] == 'ausblenden';
+  String namen(Iterable<Eintrag> es) => es.map((e) => '„${e.text}"').join(', ');
+  return [
+    '${ausblenden ? 'Aus der Liste ausblenden' : 'In der Liste einblenden'}: ${namen(plan.gewaehlt)} '
+        '(die Aktivitäten im Kurs und ihre Abschlussverknüpfung bleiben unverändert)',
+    if (plan.mitbetroffen.isNotEmpty)
+      'Mitbetroffen, weil eine Überschrift ihre Einträge mitnimmt: ${namen(plan.mitbetroffen)}',
+    if (plan.senden.isEmpty) 'Schon so: nichts zu ändern',
+    'Moodle berechnet danach die Wertung der Liste neu',
+  ].join('\n  ');
+}
+
 void _aenderbarPruefen(Eintrag alt) {
+  _uebernommenPruefen(alt, 'aendern');
   if (alt.hatKurslink || alt.hatGruppierung) {
     throw MoodleFehler(
       'Eintrag ${alt.id} („${alt.text}") hat eine Kursverknüpfung oder Gruppierung; '
@@ -752,6 +960,44 @@ Future<String> fortschrittslisteAendern(MoodleZugang moodle, Freigaben freigaben
             nach,
           );
         };
+      case 'ausblenden' || 'einblenden':
+        final plan = _sichtPlanen(jetzt, a);
+        final ausblenden = a['art'] == 'ausblenden';
+        return () async {
+          if (plan.senden.isEmpty) {
+            zeilen.add('${a['art']}: schon so, nichts gesendet');
+            offen[i] = null;
+            return;
+          }
+          // Ein Aufruf für alle: Moodle schaltet je Nummer um (showhideitems).
+          final (antwort, nach) = await _sendenUndLesen(
+              moodle,
+              cmid,
+              () => moodle.senden('/mod/checklist/edit.php', [
+                    MapEntry('id', '$cmid'),
+                    MapEntry('sesskey', s),
+                    for (final id in plan.senden) MapEntry('items[$id]', '$id'),
+                    const MapEntry('showhideitems', '1'),
+                  ]));
+          final erwartet = _sichtErwartet(jetzt, plan);
+          final abweichungen = <String>[
+            for (final e in nach)
+              if (e.uebernommen && plan.soll[e.id] != null && e.sicht != plan.soll[e.id])
+                'Eintrag ${e.id} („${e.text}"): ${e.sicht} statt ${plan.soll[e.id]}',
+          ];
+          final ok = abweichungen.isEmpty && _abbild(nach) == _abbild(erwartet);
+          final umfang = '${plan.senden.length} ${plan.senden.length == 1 ? 'Eintrag' : 'Einträge'}'
+              '${plan.mitbetroffen.isEmpty ? '' : ', mitbetroffen ${plan.mitbetroffen.length}'}';
+          urteil(
+            ok,
+            ok
+                ? '${ausblenden ? 'ausgeblendet' : 'eingeblendet'}: $umfang'
+                : '${a['art']} NICHT wie gewünscht (${abweichungen.isEmpty ? 'die Liste weicht sonst ab' : abweichungen.join('; ')})',
+            antwort,
+            jetzt,
+            nach,
+          );
+        };
       case 'block_verschieben':
         if (gelesen.hatAutomatische) {
           throw MoodleFehler(
@@ -838,7 +1084,17 @@ Future<String> fortschrittslisteAendern(MoodleZugang moodle, Freigaben freigaben
         };
       default:
         final art = '${a['art']}';
-        final id = vorhanden(jetzt, a['eintrag']).id;
+        final ziel = vorhanden(jetzt, a['eintrag']);
+        final id = ziel.id;
+        _uebernommenPruefen(ziel, art);
+        // Bei übernommenen Einträgen wechselt Moodle bei jedem Aufruf: nur senden,
+        // wenn der Eintrag noch nicht im Zielzustand ist.
+        if (ziel.uebernommen && ziel.zustand == art) {
+          return () async {
+            zeilen.add('$art $id: schon so, nichts gesendet');
+            offen[i] = null;
+          };
+        }
         return () async {
           final (antwort, nach) = await _sendenUndLesen(moodle, cmid, () => aktionslink(id, art));
           final r = listenaktionPruefen(art, id, jetzt, nach);
@@ -910,19 +1166,21 @@ Future<String> fortschrittslisteAendern(MoodleZugang moodle, Freigaben freigaben
           }
         }
         final geloescht = <int>{};
+        var vorschau = s.eintraege;
         Eintrag zielPruefen(Object? id) {
           final e = vorhanden(s.eintraege, id);
           if (geloescht.contains(e.id)) {
             throw MoodleFehler('Eintrag ${e.id} wird bereits durch eine frühere Aktion im selben Aufruf gelöscht.');
           }
-          return e;
+          return vorhanden(vorschau, id);
         }
 
         final punkte = <String>[
           'Fortschrittsliste „${s.einstellungen.name}" (cmid $cmid'
               '${kurs == null ? '' : ', ${await kursBezeichnung(moodle, kurs)}'})',
-          for (final a in aktionen)
-            switch (a['art']) {
+        ];
+        for (final a in aktionen) {
+          punkte.add(switch (a['art']) {
               'neu' => () {
                   final d = a.containsKey('faellig') ? _faelligPruefen(a['faellig']) : null;
                   final z = _neuerZustand(a);
@@ -933,6 +1191,7 @@ Future<String> fortschrittslisteAendern(MoodleZugang moodle, Freigaben freigaben
                       '${z == null ? '' : ' ($z)'}';
                 }(),
               'aendern' => _aendernPunkt(zielPruefen(a['eintrag']), a),
+              'ausblenden' || 'einblenden' => _sichtPunkt(vorschau, a),
               'block_verschieben' => () {
                   if (s.hatAutomatische) {
                     throw MoodleFehler(
@@ -949,19 +1208,25 @@ Future<String> fortschrittslisteAendern(MoodleZugang moodle, Freigaben freigaben
                 }(),
               final String art when listenAktionen.containsKey(art) => () {
                   final e = zielPruefen(a['eintrag']);
+                  _uebernommenPruefen(e, art);
                   if (art == 'loeschen') geloescht.add(e.id);
-                  return '$art: „${e.text}"';
+                  return e.uebernommen
+                      ? '$art: „${e.text}" (aus einer Kursaktivität übernommen; Moodle berechnet danach die Wertung der Liste neu)'
+                      : '$art: „${e.text}"';
                 }(),
               _ => throw MoodleFehler(
-                  'Unbekannte Aktion „${a['art']}". Möglich: neu, aendern, block_verschieben, ${listenAktionen.keys.join(", ")}.'),
-            },
-        ];
+                  'Unbekannte Aktion „${a['art']}". Möglich: neu, aendern, block_verschieben, ausblenden, einblenden, ${listenAktionen.keys.join(", ")}.'),
+          });
+          vorschau = _vorschau(vorschau, a);
+        }
         return FreigabeAnfrage(
             titel: 'Fortschrittsliste ändern?',
             punkte: punkte,
             vergleich: const [],
             knopf: 'Ändern',
-            ab: blockAnzahl > 0 ? Bestaetigungen.mittel : await fuellenAb(moodle, kurs, [cmid]));
+            ab: blockAnzahl > 0 || aktionen.any((a) => a['art'] == 'ausblenden' || a['art'] == 'einblenden')
+                ? Bestaetigungen.mittel
+                : await fuellenAb(moodle, kurs, [cmid]));
       },
       aktionen: (s) => [
         for (final (i, a) in aktionen.indexed)

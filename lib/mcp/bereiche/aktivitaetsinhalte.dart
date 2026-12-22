@@ -27,7 +27,8 @@ void aktivitaetsinhalteRegistrieren(WerkzeugBereich bereich) {
     titel: 'Fortschrittsliste lesen',
     beschreibung:
         'Liest die Einträge einer Fortschrittsliste (id, Text, Pflicht/optional/Überschrift, Tiefe, Fälligkeitsdatum, '
-        'Link) -- nie, wer abgehakt hat. Nur lesen.',
+        'Link), auch die aus Kursaktivitäten übernommenen (mit der Nummer der Aktivität und ob sie ausgeblendet '
+        'sind) -- nie, wer abgehakt hat. Nur lesen.',
     parameter: {'cmid': cmidDer},
     pflicht: ['cmid'],
     nurLesen: true,
@@ -43,7 +44,10 @@ void aktivitaetsinhalteRegistrieren(WerkzeugBereich bereich) {
         'aktionen, je {art, …}: neu {text, link?, tiefe?, zustand? (pflicht, optional, ueberschrift), faellig? '
         '(JJJJ-MM-TT)}; aendern {eintrag, text?, link? ("" entfernt), faellig? (JJJJ-MM-TT, "" entfernt, weggelassen '
         'behält)}; block_verschieben {eintrag, vor? | nach?} (Eintrag samt tiefer eingerückten Einträgen); loeschen, '
-        'hoch, runter, einruecken, ausruecken, pflicht, optional, ueberschrift {eintrag}.',
+        'hoch, runter, einruecken, ausruecken, pflicht, optional, ueberschrift {eintrag}. Aus Kursaktivitäten '
+        'übernommene Einträge: ausblenden und einblenden {eintraege: [Nummern]} (gebündelt; nimmt sie nur aus der '
+        'Liste, die Aktivität bleibt; eine Überschrift nimmt ihre Einträge mit), pflicht und optional; löschen, '
+        'ändern und verschieben geht bei ihnen nicht.',
     parameter: {'cmid': cmidDer, 'name': nameSchema, 'aktionen': aktionenSchema},
     pflicht: ['cmid', 'name', 'aktionen'],
     zerstoerend: true,

@@ -52,6 +52,8 @@ const _namen = {
   'password': 'Kennwort',
 };
 
+bool _leer(String w) => w.isEmpty || w == 'aus';
+
 String _zwei(int n) => '$n'.padLeft(2, '0');
 
 String _dauer(int sekunden) => sekunden <= 0
@@ -344,6 +346,23 @@ Future<String> gruppenueberschreibungSetzen(
         if (s.formular == null || standard == null) {
           throw MoodleFehler('Moodle zeigt das Formular der Gruppenüberschreibung nicht (dem Konto fehlt das Recht, '
               'oder der Kurs hat keine wählbare Gruppe). Nichts geändert.');
+        }
+        // Bis Moodle 5.0 verwirft override_manager::clear_unused_values leere
+        // und 0-Werte außer bei den Versuchen: Die Gruppe erbt dann die
+        // Testeinstellung. Ab 5.1 gilt das noch beim Kennwort; die Version
+        // der Instanz kennt die App hier nicht.
+        final geerbt = [
+          for (final k in neu.keys)
+            if (k != 'attempts' &&
+                _leer(neu[k]!) &&
+                !_leer(standard.werte[k]!) &&
+                neu[k] != s.formular!.werte[k])
+              _namen[k]!,
+        ];
+        if (geerbt.isNotEmpty) {
+          throw MoodleFehler('${geerbt.join(', ')}: „aus" bzw. kein Kennwort lässt sich für die Gruppe nicht setzen, '
+              'weil der Test dort einen Wert hat; Moodle verwirft den leeren Wert, und die Gruppe erbt die '
+              'Testeinstellung. Einen Wert angeben oder die Lehrkraft in Moodle entscheiden lassen. Nichts geändert.');
         }
         final danach = ziel(s);
         if (_schluessel.every((k) => danach[k] == standard.werte[k])) {

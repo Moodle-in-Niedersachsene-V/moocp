@@ -192,6 +192,11 @@ Zeitbegrenzung in Minuten.
   anlegen und sie selbst zuordnen.
 - Moodle speichert nur, was von der Testeinstellung abweicht; ein Wert gleich
   der Testeinstellung entfernt die Abweichung.
+- **„Keine" geht nicht gegen eine Testeinstellung:** Hat der Test eine
+  Öffnungs- oder Schließzeit, eine Zeitbegrenzung oder ein Kennwort, lässt
+  sich das für eine Gruppe nicht abschalten (`aus`, 0 Minuten, leeres
+  Kennwort bricht ab). Stattdessen einen großzügigen Wert vorschlagen, etwa
+  mehr Minuten oder eine spätere Schließzeit. `attempts: 0` (unbegrenzt) geht.
 - Gruppennamen können Namen von Lernenden sein: nicht in Inhalte übernehmen.
 
 ## Testeinstellungen

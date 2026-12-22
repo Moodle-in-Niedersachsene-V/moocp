@@ -138,6 +138,34 @@ void _faelle(String basispfad) {
     expect(doppel.schreibversuche, isEmpty);
   });
 
+  test('„aus" oder leeres Kennwort gegen eine Testeinstellung mit Wert: Abbruch vor der Freigabe', () async {
+    doppel.test = (
+      timeopen: '2027-01-10 08:00',
+      timeclose: '2027-01-20 18:00',
+      timelimit: 3600,
+      attempts: 1,
+      password: kennwort,
+    );
+    for (final werte in <Map<String, Object?>>[
+      {'timeopen': 'aus'},
+      {'timeclose': 'aus'},
+      {'timelimit': 0},
+      {'password': ''},
+    ]) {
+      final antwort = await stand.ohneFreigabe('test_ueberschreibung_setzen', setzen('3', {...werte, 'attempts': 3}));
+      expect(antwort, contains('erbt'), reason: '$werte');
+    }
+    expect(doppel.schreibversuche, isEmpty);
+    protokollOhne(kennwort);
+  });
+
+  test('„aus" bei einer Testeinstellung ohne Wert und unbegrenzte Versuche gehen', () async {
+    final a = await stand.mitFreigabe(
+        'test_ueberschreibung_setzen', setzen('3', {'timeopen': 'aus', 'timelimit': 90, 'attempts': 0}), ja: true);
+    expect(a.antwort, contains('verified: true'));
+    expect(doppel.ueberschreibungen.values.single.werte, {'timelimit': 5400, 'attempts': 0});
+  });
+
   test('Ohne Werte oder mit unbrauchbaren Werten: Abbruch vor der Freigabe', () async {
     for (final werte in <Map<String, Object?>>[
       {},

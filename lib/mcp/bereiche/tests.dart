@@ -95,7 +95,8 @@ void testsRegistrieren(WerkzeugBereich bereich) {
     beschreibung:
         'Legt für eine GRUPPE eine Überschreibung eines Tests an oder ändert sie, etwa mehr Zeit: nach Freigabe, '
         'danach zurückgelesen. Nur die angegebenen Werte ändern sich; ein Wert gleich der Testeinstellung '
-        'entfernt die Abweichung. Überschreibungen für einzelne Personen gibt es nicht (Datenschutz); die macht '
+        'entfernt die Abweichung. „aus", 0 Minuten und ein leeres Kennwort gehen nur, wenn der Test dort selbst '
+        'keinen Wert hat (sonst erbte die Gruppe die Testeinstellung). Überschreibungen für einzelne Personen gibt es nicht (Datenschutz); die macht '
         'die Lehrkraft in Moodle.',
     parameter: {
       'cmid': cmid,

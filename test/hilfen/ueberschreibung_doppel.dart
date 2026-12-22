@@ -67,7 +67,9 @@ class UeberschreibungDoppel extends QuizDoppel {
       'attempts': test.attempts,
       'password': test.password,
     };
-    neu.removeWhere((k, v) => v == standard[k]);
+    // Wie override_manager::clear_unused_values bis Moodle 5.0: leer, 0 und
+    // „aus" werden verworfen (die Gruppe erbt), nur bei den Versuchen zählt 0.
+    neu.removeWhere((k, v) => v == standard[k] || k != 'attempts' && (v == 'aus' || v == 0 || v == ''));
     final gruppe = id == null ? int.parse(f['groupid']!) : ueberschreibungen[id]!.gruppe;
     ueberschreibungen[id ?? _naechsteUeberschreibung++] = (gruppe: gruppe, werte: neu);
   }

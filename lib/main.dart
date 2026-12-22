@@ -178,15 +178,6 @@ Future<void> main(List<String> argumente) async {
   // Die Brücke erreicht die App über den Kanal des Kontos und liest die
   // Werkzeugliste aus einer Datei darin, solange die App nicht läuft
   // (mcp/kanal.dart); unter Windows fragt sie die exe.
-  // Zeigt der Brücke, dass die App läuft, auch wenn kein Profil angemeldet ist:
-  // Dann antwortet sie sofort „nicht angemeldet“, statt fünf Minuten zu warten
-  // (#526). Ein Fehler hier ändert nichts am Start.
-  unawaited(
-    appPraesenzAnbieten(standardKanalOrt).then<void>(
-      (_) {},
-      onError: (Object e) => protokoll.eintrag(Art.fehler, 'Anwesenheit der App nicht angezeigt (${e.runtimeType})'),
-    ),
-  );
   unawaited(werkzeuglisteAblegen(protokoll, einstellungen.profile.isEmpty ? [Profil.migriert('')] : einstellungen.profile));
   // Je Instanzprofil ein Zugang, eine Freigabe und ein MCP-Server mit eigenem
   // Endpunkt und Servernamen (E31). Das erste Profil ist das Hauptprofil, dessen
@@ -1053,7 +1044,11 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     _retryPrintNotices();
     // Danach die übrigen Profile, ohne die Felder im Fenster anzufassen: Auch
     // sie sind nach dem Start angemeldet, und ihr MCP-Server läuft.
-    if (!mounted || _instanzen.length < 2) return;
+    if (!mounted) return;
+    if (_instanzen.length < 2) {
+      _praesenzAnbieten();
+      return;
+    }
     await weitereProfileAnmelden(
       [..._instanzen],
       sichtbar: _aktiv,
@@ -1067,7 +1062,26 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
       discardFailed: (instanz, error) => _discardFailed[instanz] = error,
     );
     await _mcpStarten();
+    _praesenzAnbieten();
     if (mounted) setState(() {});
+  }
+
+  bool _praesenzAngeboten = false;
+
+  /// Zeigt der Brücke, dass die App läuft, auch wenn ein Profil nicht angemeldet
+  /// ist: Dann antwortet sie sofort „nicht angemeldet“, statt fünf Minuten zu
+  /// warten (#526). Erst nach den automatischen Anmeldungen beim Start: Vorher
+  /// wäre ein Profil, das sich gerade anmeldet, fälschlich als nicht angemeldet
+  /// gemeldet. Ein Fehler hier ändert nichts am Start.
+  void _praesenzAnbieten() {
+    if (_praesenzAngeboten) return;
+    _praesenzAngeboten = true;
+    unawaited(
+      appPraesenzAnbieten(standardKanalOrt, nichtAngemeldet: _nichtAngemeldetAngefragt).then<void>(
+        (_) {},
+        onError: (Object e) => widget.protokoll.eintrag(Art.fehler, 'Anwesenheit der App nicht angezeigt (${e.runtimeType})'),
+      ),
+    );
   }
 
   /// Das Update der App beim Start. Liefert true, wenn ein Installer läuft und
@@ -1340,6 +1354,35 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     }
     widget.protokoll.eintrag(Art.info, 'moocp wird neu gestartet');
     await _beenden();
+  }
+
+  final _angefragt = <String, DateTime>{};
+
+  /// Ein KI-Werkzeug hat ein Profil angefragt, das nicht angemeldet ist (die
+  /// Brücke hat es sofort abgewiesen): Die Lehrkraft erfährt es, statt zu
+  /// raten, warum nichts passiert (#526). Je Profil höchstens einmal je Minute.
+  void _nichtAngemeldetAngefragt(String mcpName) {
+    // Der Endpunkt lauscht länger, als die Seite lebt.
+    if (!mounted) return;
+    final jetzt = DateTime.now();
+    final zuletzt = _angefragt[mcpName];
+    if (zuletzt != null && jetzt.difference(zuletzt) < const Duration(minutes: 1)) return;
+    _angefragt[mcpName] = jetzt;
+    Instanz? instanz;
+    for (final i in _instanzen) {
+      if (i.dienst.profil.mcpName == mcpName) instanz = i;
+    }
+    // Ein angemeldetes Profil hat einen Server und wird nie abgewiesen; eine
+    // Meldung dazu kommt von einem Rennen beim Start und ist hier überholt.
+    if (instanz != null && instanz.moodle.angemeldet) return;
+    final name = instanz == null ? mcpName : _profilFuer(instanz).name;
+    widget.protokoll.eintrag(Art.info, 'Ein KI-Werkzeug hat das nicht angemeldete Profil $name angefragt');
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 15),
+        content: Text('Ein KI-Werkzeug braucht das Profil „$name“, es ist nicht angemeldet. Bitte in moocp bei diesem Profil anmelden.'),
+      ),
+    );
   }
 
   Future<void> _profilLoeschen() async {

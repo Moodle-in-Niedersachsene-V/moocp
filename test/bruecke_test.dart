@@ -592,6 +592,18 @@ void main() {
       expect(app.verbindungen, isEmpty);
     });
 
+    test('die App zeigt sich erst nach dem Start: die Brücke wartet, statt sofort „nicht angemeldet“ zu sagen (#526)', () async {
+      var fragen = 0;
+      final r = await laufen(
+        [anmelden(1), anfrage(2, 'tools/call', {'name': 'status'})],
+        appLaeuft: () async => ++fragen > 2,
+        appStarten: () async => true,
+        aufAppWarten: const Duration(seconds: 30),
+      );
+      expect(fragen, 3, reason: 'mehrmals gefragt, nicht nur beim ersten Versuch');
+      expect(r.last['result']['content'].single['text'], contains('ist nicht angemeldet'));
+    });
+
     test('die App läuft nicht: sie wird gestartet und abgewartet wie bisher', () async {
       var gestartet = 0;
       final r = await laufen(

@@ -3007,7 +3007,7 @@
       },
       {
         "name": "test_lesen",
-        "description": "Liest die Zusammenstellung eines Tests (nie Ergebnisse): Plätze mit Seite, slotid, Typ, Name, Punkten und questionid, Summe der Punkte, Beste Bewertung, Fragen je Seite, ob die Fragen gemischt werden (je Testabschnitt), und Befunde (Beste Bewertung ungleich Summe, Fragen mit 0 Punkten, von Hand gesetzte Seiten, schon Versuche) und die Herkunft der Fragen (ohne Abzeichen: Bank eines Tests, vermutlich der eigenen; sonst geteilte Fragensammlung, in der Bankliste des Kurses oder nicht). Einstellungen des Tests: aktivitaet_lesen. Nur lesen.",
+        "description": "Liest die Zusammenstellung eines Tests (nie Ergebnisse): Plätze mit Seite, slotid, Typ, Name, Punkten und questionid, Summe der Punkte, Beste Bewertung, Fragen je Seite, ob die Fragen gemischt werden (je Testabschnitt, mit Überschrift und erster Seite), ob eine Frage erst nach der vorigen beantwortbar ist, und Befunde (Beste Bewertung ungleich Summe, Fragen mit 0 Punkten, von Hand gesetzte Seiten, schon Versuche) und die Herkunft der Fragen (ohne Abzeichen: Bank eines Tests, vermutlich der eigenen; sonst geteilte Fragensammlung, in der Bankliste des Kurses oder nicht). Einstellungen des Tests: aktivitaet_lesen. Nur lesen.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -3033,7 +3033,7 @@
       },
       {
         "name": "test_aendern",
-        "description": "Ändert die Zusammenstellung eines Tests, alle Aktionen nach EINER Freigabe, danach zurückgelesen. aktionen, je {art, …}: frage_hinzufuegen {frage, seite?}; zufall_hinzufuegen {kategorie (id), anzahl, unterkategorien?, seite?}; entfernen {platz}; punkte {platz, wert}; verschieben {platz, hinter (slotid, 0 = an den Anfang), seite?}; reihenfolge {plaetze: alle slotids, seiten_egal?}; seiten {pro_seite (0 = eine Seite)}; beste_bewertung {wert oder \"summe\"}; mischen {an (true/false), abschnitt? (Testabschnitt aus test_lesen, nötig bei mehreren)}. Umsortieren stellt eine gleichmäßige Seitenaufteilung wieder her; von Hand gesetzte Umbrüche gehen dabei verloren (nur mit seiten_egal).",
+        "description": "Ändert die Zusammenstellung eines Tests, alle Aktionen nach EINER Freigabe, danach zurückgelesen. aktionen, je {art, …}: frage_hinzufuegen {frage, seite?}; zufall_hinzufuegen {kategorie (id), anzahl, unterkategorien?, seite?}; entfernen {platz}; punkte {platz, wert}; verschieben {platz, hinter (slotid, 0 = an den Anfang), seite?}; reihenfolge {plaetze: alle slotids, seiten_egal?; nur bei EINEM Testabschnitt}; seiten {pro_seite (0 = eine Seite)}; seitenumbruch {platz (Umbruch HINTER diesem Platz), an (true/false)}; abschnitt_anlegen {seite (ab 2, Testabschnitte beginnen am Seitenanfang), name}; abschnitt_umbenennen {abschnitt, name (jetzige Überschrift, ohne: leer), neuer_name}; abschnitt_loeschen {abschnitt, name} (Fragen bleiben, der erste ist nicht löschbar); bedingung {platz, an} (erst nach der vorigen Frage beantwortbar); beste_bewertung {wert oder \"summe\"}; mischen {an (true/false), abschnitt? (Testabschnitt aus test_lesen, nötig bei mehreren)}. Umsortieren stellt eine gleichmäßige Seitenaufteilung wieder her; von Hand gesetzte Umbrüche gehen dabei verloren (nur mit seiten_egal).",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -3062,6 +3062,124 @@
         },
         "annotations": {
           "title": "Test ändern",
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "test_ueberschreibungen_lesen",
+        "description": "Liest die Überschreibungen eines Tests für GRUPPEN: je Gruppe die abweichenden und die geltenden Werte (Zeiten, Zeitbegrenzung, Versuche, Kennwort), die Testeinstellungen und die Gruppen zur Wahl. Überschreibungen für einzelne Personen liest die App nicht (Datenschutz). Nur lesen.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "cmid": {
+              "description": "cmid des Tests, die Zahl hinter mod/quiz/view.php?id=",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "cmid"
+          ]
+        },
+        "annotations": {
+          "title": "Gruppenüberschreibungen eines Tests lesen",
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "test_ueberschreibung_setzen",
+        "description": "Legt für eine GRUPPE eine Überschreibung eines Tests an oder ändert sie, etwa mehr Zeit: nach Freigabe, danach zurückgelesen. Nur die angegebenen Werte ändern sich; ein Wert gleich der Testeinstellung entfernt die Abweichung. „aus\", 0 Minuten und ein leeres Kennwort gehen nur, wenn der Test dort selbst keinen Wert hat (sonst erbte die Gruppe die Testeinstellung). Überschreibungen für einzelne Personen gibt es nicht (Datenschutz); die macht die Lehrkraft in Moodle.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "cmid": {
+              "description": "cmid des Tests, die Zahl hinter mod/quiz/view.php?id=",
+              "type": "integer"
+            },
+            "name": {
+              "description": "Der Name, wie er jetzt in Moodle steht (aus kurs_uebersicht). Passt er nicht zur Nummer, bricht das Werkzeug ab, bevor etwas geschieht.",
+              "type": "string"
+            },
+            "gruppe": {
+              "description": "Gruppe: genauer Name oder Nummer (aus test_ueberschreibungen_lesen oder gruppierungen_lesen). Nie eine einzelne Person.",
+              "type": "string"
+            },
+            "timeopen": {
+              "description": "Test öffnet: „JJJJ-MM-TT SS:MM\" oder „aus\"",
+              "type": "string"
+            },
+            "timeclose": {
+              "description": "Test schließt: „JJJJ-MM-TT SS:MM\" oder „aus\"",
+              "type": "string"
+            },
+            "timelimit": {
+              "description": "Zeitbegrenzung in Minuten, 0 = keine",
+              "type": "integer"
+            },
+            "attempts": {
+              "description": "Erlaubte Versuche 1 bis 10, 0 = unbegrenzt",
+              "type": "integer"
+            },
+            "password": {
+              "description": "Kennwort des Tests für die Gruppe, leer = keins",
+              "type": "string"
+            }
+          },
+          "required": [
+            "cmid",
+            "name",
+            "gruppe"
+          ]
+        },
+        "annotations": {
+          "title": "Gruppenüberschreibung eines Tests setzen",
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "test_ueberschreibung_loeschen",
+        "description": "Entfernt die Überschreibung einer GRUPPE in einem Test, nach Freigabe; danach gelten für die Gruppe wieder die Testeinstellungen. Überschreibungen für einzelne Personen fasst die App nicht an.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "cmid": {
+              "description": "cmid des Tests, die Zahl hinter mod/quiz/view.php?id=",
+              "type": "integer"
+            },
+            "name": {
+              "description": "Der Name, wie er jetzt in Moodle steht (aus kurs_uebersicht). Passt er nicht zur Nummer, bricht das Werkzeug ab, bevor etwas geschieht.",
+              "type": "string"
+            },
+            "gruppe": {
+              "description": "Gruppe: genauer Name oder Nummer (aus test_ueberschreibungen_lesen oder gruppierungen_lesen). Nie eine einzelne Person.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "cmid",
+            "name",
+            "gruppe"
+          ]
+        },
+        "annotations": {
+          "title": "Gruppenüberschreibung eines Tests löschen",
           "readOnlyHint": false,
           "destructiveHint": true,
           "idempotentHint": false,

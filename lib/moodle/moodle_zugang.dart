@@ -53,6 +53,7 @@ import 'browserliste.dart';
 import 'instanzadresse.dart';
 import 'sicherung_regeln.dart';
 import 'wiederherstellung_regeln.dart';
+import 'gruppenueberschreibung_liste.dart';
 import 'sperrliste.dart';
 import 'sitzungs_waechter.dart';
 import 'sso_anmeldung.dart';
@@ -354,6 +355,7 @@ class Erlaubt {
     this.lesend = false,
     this.nurNamenssperre = false,
     this.nurVoraussetzungen = false,
+    this.nurGruppenueberschreibung = false,
   });
   final String methode;
   final String pfad;
@@ -371,6 +373,11 @@ class Erlaubt {
   /// ([MoodleZugang.voraussetzungenSpeichern]). [MoodleZugang.erlaubt] kennt sie
   /// nicht: Für `aendern` bleiben die Aktivitätsarten beschränkt.
   final bool nurVoraussetzungen;
+
+  /// Ob die Regel nur für den einen Aufrufer gilt, mit dem eine bestehende
+  /// Gruppenüberschreibung eines Tests geändert oder gelöscht wird
+  /// ([Gruppenueberschreibung]). [MoodleZugang.erlaubt] kennt sie nicht.
+  final bool nurGruppenueberschreibung;
 
   /// Ob die Regel eine Seite oder Datei nur liest: ein GET, das Inhalt oder
   /// Einstellungen zeigt, ohne in Moodle etwas zu ändern, und nicht nur als
@@ -575,6 +582,45 @@ class _Voraussetzungen extends _EingebauteWerkzeuge {
       rumpf == null && anhang == null && _zugang.erlaubtFuerVoraussetzungen(methode, uri, formular);
 }
 
+/// Eine Gruppenüberschreibung eines Tests, die die App selbst in der
+/// Gruppenliste gefunden hat (#567). Nur dafür lässt der Zugang das Formular
+/// mit `id=` und das Löschen durch: An der Adresse ist nicht zu erkennen, ob
+/// eine Nummer zu einer Gruppe oder zu einer Person gehört, und die Seite zu
+/// einer Person nennt ihren Namen. Der Konstruktor ist privat, damit keine
+/// Nummer von außen (etwa von der KI) eine solche Überschreibung werden kann.
+class Gruppenueberschreibung {
+  Gruppenueberschreibung._(this.cmid, GruppenListenZeile z)
+      : id = z.id,
+        gruppe = z.gruppe,
+        gruppenName = z.name,
+        werte = z.werte;
+
+  final int cmid;
+  final int id;
+  final int gruppe;
+  final String gruppenName;
+
+  /// Die überschriebenen Einstellungen, wie die Liste sie zeigt.
+  final List<(String, String)> werte;
+}
+
+/// Die eingebauten Werkzeuge für genau eine [Gruppenueberschreibung]: die
+/// Überschreibungsregel der Sperrliste lässt ihr Formular und das Löschen
+/// durch, die Positivliste hat dafür eigene Regeln
+/// ([Erlaubt.nurGruppenueberschreibung]).
+class _EineGruppenueberschreibung extends _EingebauteWerkzeuge {
+  _EineGruppenueberschreibung(super.zugang, this.id);
+
+  final int id;
+
+  @override
+  String? gesperrtDurch(Uri uri) => sperrregelFuerGruppenueberschreibung(uri, id);
+
+  @override
+  bool erlaubt(String methode, Uri uri, Felder? formular, String? rumpf, Anhang? anhang) =>
+      rumpf == null && anhang == null && _zugang.erlaubtFuerGruppenueberschreibung(methode, uri, formular, id);
+}
+
 /// Die App selbst, wenn sie für die Datenschutzprüfung die Namen der Teilnehmenden
 /// eines Kurses liest (E36, [MoodleZugang.teilnehmendenseiteLesen]). Nur
 /// dieser Aufrufer kommt an der Sperrliste vorbei zur Teilnehmendenseite, und
@@ -693,6 +739,15 @@ class MoodleZugang {
     'mod_kanban_add_card',
     'mod_kanban_delete_card', 'mod_kanban_move_card',
   };
+
+  /// Das Formular einer Gruppenüberschreibung (#567). Die Angaben, um wen und
+  /// was es geht (`cmid`, `id`, `action`), stehen nur in der Adresse, nie im
+  /// Formular, und ein `userid` gibt es nie.
+  static bool _gruppenueberschreibungsFormular(Felder f) =>
+      wertIn(f, '_qf__mod_quiz_form_edit_override_form') == '1' &&
+      _gesetzt(wertIn(f, 'sesskey')) &&
+      !f.any((e) => const {'userid', 'cmid', 'id', 'action', 'reset', 'resetbutton'}.contains(e.key)) &&
+      (wertIn(f, 'groupid') == null || _nummer(wertIn(f, 'groupid')));
 
   /// Das versteckte Feld `id` eines Moodle-Formulars: leer oder 0 heißt, das
   /// Objekt wird neu angelegt; jede andere Nummer ändert ein bestehendes.
@@ -1050,6 +1105,41 @@ class MoodleZugang {
             wertIn(f, 'availabilityconditionsjson') != null;
       },
       nurVoraussetzungen: true,
+    ),
+    // ---- Gruppenüberschreibungen beim Test (#567). Nur der Gruppenmodus:
+    // Liste und neues Formular nennen Gruppen, keine Personen (am
+    // Moodle-Quelltext geprüft). Was eine Nummer braucht, gilt nur für die
+    // Überschreibungen, die die Gruppenliste genannt hat.
+    Erlaubt(
+      'GET', r'^/mod/quiz/overrides\.php$', 'Test: Liste der Gruppenüberschreibungen',
+      parameter: (q) => q.length == 2 && _nummer(q['cmid']) && q['mode'] == 'group',
+    ),
+    Erlaubt(
+      'GET', r'^/mod/quiz/overrideedit\.php$', 'Test: Formular für eine neue Gruppenüberschreibung',
+      parameter: (q) => q.length == 2 && _nummer(q['cmid']) && q['action'] == 'addgroup',
+    ),
+    Erlaubt(
+      'POST', r'^/mod/quiz/overrideedit\.php$', 'Test: neue Gruppenüberschreibung speichern',
+      parameter: (q) => q.length == 2 && _nummer(q['cmid']) && q['action'] == 'addgroup',
+      formular: (f) => _gruppenueberschreibungsFormular(f) && _nummer(wertIn(f, 'groupid')),
+    ),
+    Erlaubt(
+      'GET', r'^/mod/quiz/overrideedit\.php$', 'Test: Formular einer Gruppenüberschreibung',
+      parameter: (q) => q.length == 1 && _nummer(q['id']),
+      nurGruppenueberschreibung: true,
+    ),
+    Erlaubt(
+      'POST', r'^/mod/quiz/overrideedit\.php$', 'Test: Gruppenüberschreibung speichern',
+      parameter: (q) => q.length == 1 && _nummer(q['id']),
+      formular: _gruppenueberschreibungsFormular,
+      nurGruppenueberschreibung: true,
+    ),
+    Erlaubt(
+      'POST', r'^/mod/quiz/overridedelete\.php$', 'Test: Gruppenüberschreibung löschen',
+      parameter: (q) => q.isEmpty,
+      formular: (f) =>
+          f.length == 3 && _nummer(wertIn(f, 'id')) && wertIn(f, 'confirm') == '1' && _gesetzt(wertIn(f, 'sesskey')),
+      nurGruppenueberschreibung: true,
     ),
     // ---- Anmelden
     Erlaubt(
@@ -1645,6 +1735,13 @@ class MoodleZugang {
     Erlaubt(
       'GET',
       r'^/mod/quiz/edit\.php$',
+      'Test: Testabschnitt anlegen',
+      parameter: (q) =>
+          q.length == 3 && _zahl(q['cmid']) && _zahl(q['addsectionatpage']) && _gesetzt(q['sesskey']),
+    ),
+    Erlaubt(
+      'GET',
+      r'^/mod/quiz/edit\.php$',
       'Frage in einen Test einfügen',
       parameter: (q) =>
           q.length == 4 &&
@@ -1670,7 +1767,7 @@ class MoodleZugang {
     Erlaubt(
       'POST',
       r'^/mod/quiz/edit_rest\.php$',
-      'Test: Punkte, Reihenfolge, Platz entfernen, Fragen mischen',
+      'Test: Punkte, Reihenfolge, Platz entfernen, Fragen mischen, Seitenumbruch, Testabschnitte, Bedingung',
       parameter: (q) => q.isEmpty,
       formular: (f) {
         final k = f.map((e) => e.key).toSet();
@@ -1687,21 +1784,30 @@ class MoodleZugang {
                 'previousid',
                 'page',
                 'newshuffle', //
+                'value', 'newheading',
                 'sesskey', 'courseid', 'quizid',
               }.contains,
             ) &&
             _zahl(wertIn(f, 'id')) &&
             _zahl(wertIn(f, 'quizid')) &&
             _gesetzt(wertIn(f, 'sesskey')) &&
+            // value und newheading nur beim jeweils eigenen Feld.
+            k.contains('value') == (feld == 'updatepagebreak' || feld == 'updatedependency') &&
+            k.contains('newheading') == (feld == 'updatesectiontitle') &&
+            k.contains('newshuffle') == (feld == 'updateshufflequestions') &&
             ((klasse == 'resource' &&
-                    !k.contains('newshuffle') &&
                     ((aktion == null &&
-                            (feld == 'updatemaxmark' || feld == 'move')) ||
+                            (feld == 'updatemaxmark' ||
+                                feld == 'move' ||
+                                feld == 'updatepagebreak' && const {'1', '2'}.contains(wertIn(f, 'value')) ||
+                                feld == 'updatedependency' && const {'0', '1'}.contains(wertIn(f, 'value')))) ||
                         (aktion == 'DELETE' && feld == null))) ||
                 (klasse == 'section' &&
-                    aktion == null &&
-                    feld == 'updateshufflequestions' &&
-                    const {'0', '1'}.contains(wertIn(f, 'newshuffle'))));
+                    ((aktion == null &&
+                            (feld == 'updatesectiontitle' ||
+                                feld == 'updateshufflequestions' &&
+                                    const {'0', '1'}.contains(wertIn(f, 'newshuffle')))) ||
+                        (aktion == 'DELETE' && feld == null))));
       },
     ),
     // Das Formular der Testseite: mehrere zufällige oder genau eine
@@ -2219,7 +2325,7 @@ class MoodleZugang {
     Anhang? anhang,
   ]) {
     for (final e in positivliste) {
-      if (e.nurNamenssperre || e.nurVoraussetzungen) continue;
+      if (e.nurNamenssperre || e.nurVoraussetzungen || e.nurGruppenueberschreibung) continue;
       if (e.methode != methode || !RegExp(e.pfad).hasMatch(uri.path)) continue;
       if (e.parameter != null && !e.parameter!(uri.queryParameters)) continue;
       if (e.formular != null && (formular == null || !e.formular!(formular))) {
@@ -2240,7 +2346,7 @@ class MoodleZugang {
   /// Schreibvorgängen.
   bool erlaubtZumLesen(Uri uri) {
     for (final e in positivliste) {
-      if (e.nurNamenssperre || !e.lesend || e.methode != 'GET' || !RegExp(e.pfad).hasMatch(uri.path)) continue;
+      if (e.nurNamenssperre || e.nurGruppenueberschreibung || !e.lesend || e.methode != 'GET' || !RegExp(e.pfad).hasMatch(uri.path)) continue;
       if (e.formular != null || e.anhang != null || e.inhalt != null) continue;
       if (e.parameter != null && !e.parameter!(uri.queryParameters)) continue;
       return true;
@@ -2270,6 +2376,51 @@ class MoodleZugang {
     await _pruefeSitzungNachSchreiben(r);
     return r;
   }
+
+  /// Ob eine Regel für die eine Gruppenüberschreibung [id]
+  /// ([Erlaubt.nurGruppenueberschreibung]) diese Anfrage erlaubt: die Nummer in
+  /// der Adresse oder, beim Löschen, im Formular muss [id] sein. Nur deren
+  /// Aufrufer fragt das.
+  bool erlaubtFuerGruppenueberschreibung(String methode, Uri uri, Felder? formular, int id) {
+    final nummer = uri.hasQuery ? uri.queryParameters['id'] : (formular == null ? null : wertIn(formular, 'id'));
+    if (nummer != '$id' || uri.query.split('&').length > 1) return false;
+    return positivliste.any((e) =>
+        e.nurGruppenueberschreibung &&
+        e.methode == methode &&
+        RegExp(e.pfad).hasMatch(uri.path) &&
+        e.parameter!(uri.queryParameters) &&
+        (e.formular == null ? formular == null : formular != null && e.formular!(formular)));
+  }
+
+  /// Die Gruppenüberschreibungen des Tests [cmid], aus der Liste im
+  /// Gruppenmodus (#567). Nur diese lassen sich ändern und löschen.
+  Future<List<Gruppenueberschreibung>> gruppenueberschreibungenLesen(int cmid) async {
+    final r = await lesen('/mod/quiz/overrides.php?cmid=$cmid&mode=group');
+    if (r.status != HttpStatus.ok) throw KeinZugriff('die Überschreibungen des Tests cmid $cmid', r.status);
+    try {
+      return [for (final z in gruppenListeAus(r.text)) Gruppenueberschreibung._(cmid, z)];
+    } on FormatException catch (e) {
+      throw MoodleFehler('Überschreibungen von cmid $cmid nicht gelesen: ${e.message}');
+    }
+  }
+
+  /// Das Formular einer Gruppenüberschreibung.
+  Future<Antwort> gruppenueberschreibungFormular(Gruppenueberschreibung u) => lesenAls(
+      _EineGruppenueberschreibung(this, u.id), Uri.parse('/mod/quiz/overrideedit.php?id=${u.id}'));
+
+  /// Speichert das Formular einer Gruppenüberschreibung; folgt wie [senden]
+  /// keiner Umleitung.
+  Future<Antwort> gruppenueberschreibungSpeichern(Gruppenueberschreibung u, Felder formular) => sendenAls(
+      _EineGruppenueberschreibung(this, u.id), Uri.parse('/mod/quiz/overrideedit.php?id=${u.id}'), formular);
+
+  /// Löscht eine Gruppenüberschreibung: die Bestätigung selbst, ohne Moodles
+  /// Rückfrageseite. Folgt keiner Umleitung.
+  Future<Antwort> gruppenueberschreibungLoeschen(Gruppenueberschreibung u, String sesskey) => sendenAls(
+      _EineGruppenueberschreibung(this, u.id), Uri.parse('/mod/quiz/overridedelete.php'), [
+        MapEntry('id', '${u.id}'),
+        const MapEntry('confirm', '1'),
+        MapEntry('sesskey', sesskey),
+      ]);
 
   /// Ob die Regel für die Datenschutzprüfung ([Erlaubt.nurNamenssperre]) ein GET
   /// auf [uri] erlaubt. Nur der Aufrufer der Datenschutzprüfung fragt das.

@@ -19,6 +19,7 @@ import 'package:html/dom.dart' as dom;
 import 'gruppen_ausgabe.dart';
 import 'moodle_zugang.dart';
 import 'overall_feedback.dart';
+import 'seb.dart';
 
 // ---------------------------------------------------------------------------
 // Felder wie ein Browser
@@ -644,6 +645,7 @@ List<Gesetzt> einstellungenSetzen(dom.Element form, Felder f, Map<String, Object
     }
     final z = zeilen[a.key];
     if (z == null) {
+      if (a.key.startsWith('seb_')) throw MoodleFehler(sebFehltText(a.key));
       throw MoodleFehler('Einstellung „${a.key}" gibt es in diesem Formular nicht. '
           'Schlüssel stehen in einstellungen.json.');
     }
@@ -676,6 +678,8 @@ List<Gesetzt> einstellungenSetzen(dom.Element form, Felder f, Map<String, Object
       aus.add(Gesetzt(z.schluessel, z.label, vorher, teile.join(' · '), teile));
     }
   }
+  // Erst wenn alles gesetzt ist: Modus und abhängige Felder kommen oft zusammen.
+  sebPruefen(f, aenderungen.keys);
   return aus;
 }
 

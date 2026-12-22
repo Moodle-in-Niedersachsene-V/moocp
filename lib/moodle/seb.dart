@@ -45,7 +45,8 @@ void sebPruefen(Felder f, Iterable<String> gesetzt) {
     final regel = _regeln[feld];
     if (regel == null) continue;
     final (modi, schalter) = regel;
-    final modus = wertIn(f, _modusFeld) ?? '0';
+    final modus = wertIn(f, _modusFeld);
+    if (modus == null) throw MoodleFehler(sebFehltText(feld));
     if (!modi.contains(modus)) {
       throw MoodleFehler('$feld wirkt nur, wenn $_modusFeld ${modi.map((m) => '$m (${_modusText[m]})').join(' oder ')} '
           'ist, nicht $modus. Nichts gespeichert; $_modusFeld im selben Aufruf setzen oder das Feld weglassen.');
@@ -55,6 +56,13 @@ void sebPruefen(Felder f, Iterable<String> gesetzt) {
     }
   }
 }
+
+/// Ob Moodle beim Speichern die hochgeladene Konfigurationsdatei löscht: Der
+/// Modus wechselt von 3 weg, und im Dateibereich liegt eine.
+bool sebDateiEntfaellt(Felder vorher, Felder nachher, Map<String, Map<String, Object?>> bereiche) =>
+    wertIn(vorher, _modusFeld) == '3' &&
+    wertIn(nachher, _modusFeld) != '3' &&
+    ((bereiche[_konfigurationsdatei]?['list'] as List?)?.isNotEmpty ?? false);
 
 /// Meldung für ein SEB-Feld, das im Formular keine Eingabe hat.
 String sebFehltText(String feld) => 'Einstellung „$feld" lässt sich in diesem Formular nicht setzen. Die Felder des '

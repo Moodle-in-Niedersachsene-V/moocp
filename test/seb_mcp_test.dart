@@ -188,6 +188,42 @@ void _faelle(String basispfad) {
     await abgewiesen({'seb_requiresafeexambrowser': 1}, 'Versuche');
   });
 
+  group('Weg von Modus 3 mit hochgeladener Datei', () {
+    setUp(() {
+      doppel.werte['seb_requiresafeexambrowser'] = '3';
+      doppel.datei = ('zz.seb', '<plist>ZZ</plist>');
+    });
+
+    for (final modus in [0, 1]) {
+      test('nach $modus: die Freigabe nennt die Löschung der Datei', () async {
+        final a = await stand.mitFreigabe(
+            'aendern', {'ordner': await ordner(), 'einstellungen': {'seb_requiresafeexambrowser': modus}}, ja: true);
+        expect(a.anfrage.punkte.join('\n'), contains('.seb-Datei wird von Moodle entfernt'));
+        expect(a.antwort, contains('verified: true'));
+        expect(doppel.datei, isNull);
+      });
+
+      test('nach $modus: die lokale Datei dabei zu löschen ist erlaubt', () async {
+        final o = await ordner();
+        File('$o/bereiche/filemanager_sebconfigfile/zz.seb').deleteSync();
+        final antwort = await aendern({'seb_requiresafeexambrowser': modus}, in_: o);
+        expect(antwort, contains('verified: true'));
+        expect(doppel.datei, isNull);
+      });
+    }
+
+    test('im Modus 3 bleibt die Freigabe ohne den Hinweis', () async {
+      final a = await stand.mitFreigabe(
+          'aendern', {'ordner': await ordner(), 'einstellungen': {'seb_showsebdownloadlink': 0}}, ja: true);
+      expect(a.anfrage.punkte.join('\n'), isNot(contains('entfernt')));
+    });
+  });
+
+  test('Fehlt die Modusauswahl im Formular, nennt die Meldung die Gründe', () async {
+    doppel.werte.remove('seb_requiresafeexambrowser');
+    await abgewiesen({'seb_showtime': 0}, 'lässt sich in diesem Formular nicht setzen');
+  });
+
   group('Konfigurationsdatei', () {
     Future<String> mitDatei() async {
       final o = await ordner();

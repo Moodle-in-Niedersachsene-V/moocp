@@ -1977,7 +1977,8 @@ Future<Aenderung?> _vorbereiten(
   gruppierungPruefen(vorab.form, einstellungen['groupingid'], vorab.kurs);
   final probeFelder = [...vorab.felder];
   final probeSetzen = einstellungenSetzen(vorab.form, probeFelder, einstellungen);
-  sebPruefen(probeFelder, [for (final b in bereiche) b.feld]);
+  // Nur Hochladen braucht den passenden Modus; lokales Aufräumen ist erlaubt.
+  sebPruefen(probeFelder, [for (final b in bereiche) if (b.neu.isNotEmpty || b.geaendert.isNotEmpty) b.feld]);
   if (boundaryCount != null) {
     final dropped = [
       for (final e in alt.entries)
@@ -2031,6 +2032,9 @@ Future<Aenderung?> _vorbereiten(
     einzelheiten.add(
       'Nicht mehr eingebunden (bleiben in Moodle gespeichert): ${nichtMehr.join(", ")}',
     );
+  }
+  if (sebDateiEntfaellt(vorab.felder, probeFelder, vorab.bereiche)) {
+    einzelheiten.add('Die hochgeladene .seb-Datei wird von Moodle entfernt (nur im Modus 3 bleibt sie).');
   }
   for (final b in bereiche) {
     einzelheiten.add('Dateibereich ${b.feld}: ${b.beschreibung()}');

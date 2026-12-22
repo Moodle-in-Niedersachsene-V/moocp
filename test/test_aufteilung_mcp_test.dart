@@ -228,7 +228,7 @@ void _faelle(String basispfad) {
       expect(doppel.plaetze, hasLength(1));
     });
 
-    test('erst im selben Aufruf allein im Abschnitt: kein Schreiben, keine Sperre', () async {
+    test('erst durch Schritt 1 allein im Abschnitt: Abschnitt angelegt, Entfernen abgewiesen, keine Sperre', () async {
       final antwort = await ausfuehren([
         {'art': 'abschnitt_anlegen', 'seite': 2, 'name': 'ZZ Neu'},
         {'art': 'entfernen', 'platz': 2},
@@ -238,7 +238,7 @@ void _faelle(String basispfad) {
       expect(stand.sperren, isEmpty);
     });
 
-    test('reihenfolge nach abschnitt_anlegen wird im Schritt abgewiesen', () async {
+    test('reihenfolge nach abschnitt_anlegen: Abschnitt angelegt, Umsortieren abgewiesen, keine Sperre', () async {
       final antwort = await ausfuehren([
         {'art': 'abschnitt_anlegen', 'seite': 2, 'name': 'ZZ Neu'},
         {'art': 'reihenfolge', 'plaetze': [2, 1]},

@@ -41,6 +41,68 @@ void _faelle(String basispfad) {
 
   Object? gespeichert() => doppel.voraussetzungen.isEmpty ? null : jsonDecode(doppel.voraussetzungen);
 
+  Map<String, Object?> fuer(int cmid, String name) =>
+      {'kurs': MoodleDoppel.kurs, 'cmid': cmid, 'name': name, 'operationen': [gruppeA()]};
+
+  String vorgangsnummer(String antwort) => RegExp(r'aendern_status\(vorgang: "([^"]+)"').firstMatch(antwort)!.group(1)!;
+
+  group('andere Ziele und Arten', () {
+    test('Forum: Voraussetzungen lassen sich speichern, übrige Werte bleiben', () async {
+      final a = await stand.mitFreigabe('voraussetzungen_setzen', fuer(forumCmid, 'ZZ Forum'), ja: true);
+      expect(a.antwort, contains('verified: true'));
+      expect(doppel.schreibversuche, [_speichern]);
+      expect(doppel.weitere, 'ZZ Wert');
+    });
+
+    test('Abschnitt über abschnitt_id', () async {
+      final a = await stand.mitFreigabe('voraussetzungen_setzen', {
+        'kurs': MoodleDoppel.kurs,
+        'abschnitt_id': abschnittId,
+        'name': abschnittName,
+        'operationen': [gruppeA()],
+      }, ja: true);
+      expect(a.antwort, contains('verified: true'));
+      expect(doppel.schreibversuche, ['/course/editsection.php']);
+    });
+
+    test('Verlorene Felder: verified false', () async {
+      doppel.speichernVerliert = true;
+      final a = await stand.mitFreigabe('voraussetzungen_setzen', fuer(forumCmid, 'ZZ Forum'), ja: true);
+      expect(a.antwort, contains('verified: false'));
+      expect(a.antwort, contains('weitere'));
+    });
+
+    test('Gruppenwahl: verlorene Gruppenauswahl ist kein verified', () async {
+      doppel.speichernVerliert = true;
+      final a = await stand.mitFreigabe('voraussetzungen_setzen', fuer(wahlCmid, 'ZZ Wahl'), ja: true);
+      expect(a.antwort, contains('verified: false'));
+      expect(a.antwort, contains('Gruppenauswahl'));
+    });
+
+    test('selbst verborgen angelegt: auf Stufe mittel keine Freigabe (E20)', () async {
+      stand.zugang.selbstAngelegt.add(seiteCmid);
+      final antwort = await stand.ohneFreigabe('voraussetzungen_setzen', auftrag([gruppeA()]));
+      expect(antwort, contains('verified: true'));
+    });
+
+    for (final angekommen in [true, false]) {
+      test('aendern_status nach unklarem Ausgang, ${angekommen ? 'angekommen' : 'nicht angekommen'}', () async {
+        doppel.ohneAntwortAb = 1;
+        doppel.ohneAntwortWendetAn = angekommen;
+        final a = await stand.mitFreigabe('voraussetzungen_setzen', auftrag([gruppeA()]), ja: true);
+        final status = await stand.ohneFreigabe('aendern_status', {'vorgang': vorgangsnummer(a.antwort)});
+        if (angekommen) {
+          expect(status, contains('verified: true'));
+          expect(stand.sperren, isEmpty);
+        } else {
+          expect(status, contains('Ausgangsstand unverändert'));
+          expect(stand.sperren, hasLength(1));
+        }
+        expect(doppel.schreibversuche, hasLength(1));
+      });
+    }
+  });
+
   group('voraussetzungen_lesen', () {
     test('zeigt keine Voraussetzungen und das Angebot mit Nummern und Namen', () async {
       final text = await stand.ohneFreigabe('voraussetzungen_lesen', {'kurs': MoodleDoppel.kurs, 'cmid': seiteCmid});
@@ -178,6 +240,28 @@ void _faelle(String basispfad) {
       expect((gespeichert()! as Map).containsKey('showc'), isFalse);
     });
 
+    test('verknuepfung ohne Wechsel der Anzeigeart wendet anzeige an', () async {
+      doppel.voraussetzungen = jsonEncode({
+        'op': '&',
+        'c': [
+          {'type': 'group', 'id': 1},
+        ],
+        'showc': [true],
+      });
+      final a = await stand.mitFreigabe('voraussetzungen_setzen', auftrag([
+        {'aktion': 'verknuepfung', 'op': 'nicht_oder', 'anzeige': 'verborgen'},
+      ]), ja: true);
+      expect(a.antwort, contains('verified: true'));
+      expect((gespeichert()! as Map)['showc'], [false]);
+    });
+
+    test('Bewertung wird in Prozent genannt', () async {
+      final a = await stand.mitFreigabe('voraussetzungen_setzen', auftrag([
+        {'aktion': 'hinzufuegen', 'bedingung': {'art': 'bewertung', 'bewertung': 31, 'min': 50}},
+      ]), ja: true);
+      expect(a.antwort, contains('mindestens 50 %'));
+    });
+
     test('Alles entfernen: keine Voraussetzungen', () async {
       doppel.voraussetzungen = jsonEncode({
         'op': '&',
@@ -217,6 +301,34 @@ void _faelle(String basispfad) {
         return antwort;
       }
 
+      test('anzeige an einer Untermenge', () async {
+        doppel.voraussetzungen = jsonEncode({
+          'op': '&',
+          'c': [
+            {'op': '|', 'c': [{'type': 'group', 'id': 1}]},
+          ],
+          'showc': [true],
+        });
+        expect(await fehler([{'aktion': 'verknuepfung', 'nr': '1', 'op': 'und', 'anzeige': 'verborgen'}]),
+            contains('obersten Ebene'));
+      });
+      test('Bewertung außerhalb von 0 bis 100 Prozent', () async {
+        expect(
+          await fehler([
+            {'aktion': 'hinzufuegen', 'bedingung': {'art': 'bewertung', 'bewertung': 31, 'min': 150}},
+          ]),
+          contains('Prozentwerte'),
+        );
+      });
+      test('vorige Aktivität nur, wenn das Formular sie anbietet', () async {
+        doppel.angebot = {...doppel.angebot, 'completion': ['availability_completion', true, [<Object?>[]], '0']};
+        expect(
+          await fehler([
+            {'aktion': 'hinzufuegen', 'bedingung': {'art': 'abschluss', 'aktivitaet': 'vorige'}},
+          ]),
+          contains('Nr. -1 gibt es hier nicht'),
+        );
+      });
       test('falscher Name', () async => expect(await fehler([gruppeA()], name: 'ZZ Anders'), contains('ZZ Anders')));
       test('unbekannte Gruppe nennt die möglichen', () async {
         final a = await fehler([

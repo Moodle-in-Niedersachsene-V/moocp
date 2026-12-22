@@ -215,8 +215,8 @@ eigene Werkzeuge (nächster Abschnitt), kein rohes JSON.
    ODER und NICHT UND für alle zugleich. Wechselst du die Verknüpfung und die
    bisherigen Anzeigen sind verschieden, verlangt die App eine Angabe.
 4. Ein Datum braucht eine Zeitzone (`2026-12-24T08:00:00+01:00`) oder eine
-   Unix-Zeit; die App rät sie nicht. Bei Bewertungen gelten Mindest- und
-   Höchstwert in der Einheit des Bewertungselements.
+   Unix-Zeit; die App rät sie nicht. Bei Bewertungen sind Mindest- und
+   Höchstwert Prozentwerte (0 bis 100), keine Punkte.
 5. Bestätige `verified`, statt die Änderung zu behaupten; die Antwort zeigt den
    zurückgelesenen Baum.
 

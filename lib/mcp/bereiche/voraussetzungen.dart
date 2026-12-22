@@ -45,7 +45,7 @@ void voraussetzungenRegistrieren(WerkzeugBereich bereich) {
         'anzeige (grau = ausgegraut mit Hinweis, verborgen = ganz unsichtbar)}. bedingung, je {art, …}: '
         'abschluss {aktivitaet (Nummer, Name oder "vorige"), zustand (abgeschlossen | nicht_abgeschlossen | bestanden | '
         'nicht_bestanden)}; datum {richtung (ab | bis), zeit (Unix-Zeit oder ISO 8601 mit Zeitzone, etwa '
-        '2026-12-24T08:00:00+01:00)}; bewertung {bewertung (Nummer oder Name), min?, max?}; gruppe {gruppe? (Nummer '
+        '2026-12-24T08:00:00+01:00)}; bewertung {bewertung (Nummer oder Name), min?, max? (Prozent 0 bis 100, keine Punkte)}; gruppe {gruppe? (Nummer '
         'oder Name, ohne = irgendeine Gruppe)}; gruppierung {gruppierung (Nummer oder Name)}; profil {feld (Name oder '
         'Schlüssel), operator (isequalto | contains | doesnotcontain | startswith | endswith | isempty | isnotempty), '
         'wert?}; Arten aus Plugins nur als {roh: {type, …}}. Ein Name, der nicht eindeutig ist, bricht vor dem Schreiben ab. '

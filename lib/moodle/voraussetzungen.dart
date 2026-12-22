@@ -23,6 +23,7 @@ import 'formular_schreiben.dart';
 import 'gruppen_ausgabe.dart';
 import 'kurs.dart';
 import 'moodle_zugang.dart';
+import 'schreibdatensatz.dart' show schreibPruefsumme;
 import 'schreiben.dart';
 import 'verfuegbarkeit_init.dart';
 
@@ -32,6 +33,10 @@ import 'verfuegbarkeit_init.dart';
 typedef Baum = Map<String, dynamic>;
 
 const _feld = 'availabilityconditionsjson';
+
+/// Under this key the write record (E37) keeps the tree, so that `aendern_status`
+/// can check it.
+const voraussetzungenStandSchluessel = 'voraussetzungen:baum';
 
 /// How the operators read in the tool (and in plain text).
 const Map<String, String> _verknuepfungen = {
@@ -125,7 +130,7 @@ String bedingungText(Map b, Voraussetzungsangebot? a) {
     case 'grade':
       final id = b['id'] is num ? (b['id'] as num).toInt() : null;
       return 'Bewertung: ${_mitNummer(_name(a?.bewertungen ?? const [], id), id)}'
-          '${b['min'] == null ? '' : ', mindestens ${b['min']}'}${b['max'] == null ? '' : ', unter ${b['max']}'}';
+          '${b['min'] == null ? '' : ', mindestens ${b['min']} %'}${b['max'] == null ? '' : ', unter ${b['max']} %'}';
     case 'group':
       if (b['id'] == null) return 'Gruppe: irgendeine Gruppe';
       final id = (b['id'] as num).toInt();
@@ -213,7 +218,8 @@ String _norm(String s) => s.replaceAll(RegExp(r'\s+'), ' ').trim().toLowerCase()
 /// A number or a name to the number in [liste]. A name that fits several
 /// entries, or none, stops the tool before it writes.
 int _nummer(Object? wert, List<Nummernname> liste, String was) {
-  final moegliche = liste.map((e) => '${e.name} (Nr. ${e.id})').join(', ');
+  // Group names leave only through gruppen_ausgabe (#569).
+  final moegliche = liste.map((e) => was == 'gruppe' ? gruppeMitNummer(e.name, e.id) : '${e.name} (Nr. ${e.id})').join(', ');
   final n = wert is num ? wert.toInt() : int.tryParse('$wert'.trim());
   if (n != null) {
     if (liste.any((e) => e.id == n)) return n;
@@ -259,7 +265,8 @@ Map<String, dynamic> _bedingung(Map<String, Object?> b, Voraussetzungsangebot? a
   switch (art) {
     case 'completion':
       final liste = a.abschlussAktivitaeten;
-      final akt = '${b['aktivitaet']}'.trim().toLowerCase() == 'vorige' ? -1 : _nummer(b['aktivitaet'], liste, 'aktivitaet');
+      // "vorige" is -1; the form offers it only where there is a previous activity.
+      final akt = _nummer('${b['aktivitaet']}'.trim().toLowerCase() == 'vorige' ? -1 : b['aktivitaet'], liste, 'aktivitaet');
       final zustand = switch (_norm('${b['zustand'] ?? 'abgeschlossen'}').replaceAll('_', ' ')) {
         'nicht abgeschlossen' || '0' => 0,
         'abgeschlossen' || '1' => 1,
@@ -288,6 +295,9 @@ Map<String, dynamic> _bedingung(Map<String, Object?> b, Voraussetzungsangebot? a
 
       final min = zahl('min');
       final max = zahl('max');
+      for (final n in [min, max]) {
+        if (n != null && (n < 0 || n > 100)) throw MoodleFehler('min und max sind Prozentwerte von 0 bis 100.');
+      }
       if (min != null && max != null && min >= max) throw MoodleFehler('min muss kleiner als max sein.');
       return {
         'type': 'grade',
@@ -386,8 +396,19 @@ String _operator(Object? w) {
 void _verknuepfungSetzen(Baum menge, String op, {required bool wurzel, Object? anzeige}) {
   final vorher = '${menge['op']}';
   menge['op'] = op;
-  if (!wurzel) return;
-  if (_proBedingung(vorher) == _proBedingung(op)) return;
+  if (!wurzel) {
+    if (anzeige != null) throw MoodleFehler(_nurObersteEbene);
+    return;
+  }
+  if (_proBedingung(vorher) == _proBedingung(op)) {
+    if (anzeige == null) return;
+    if (_proBedingung(op)) {
+      menge['showc'] = List<bool>.filled((menge['c'] as List).length, _grau(anzeige));
+    } else {
+      menge['show'] = _grau(anzeige);
+    }
+    return;
+  }
   final kinder = (menge['c'] as List).length;
   if (_proBedingung(op)) {
     final show = menge['show'] != false;
@@ -414,10 +435,12 @@ void _einfuegen(Baum menge, Object kind, {required bool wurzel, Object? anzeige}
   if (wurzel && _proBedingung('${menge['op']}')) {
     ((menge['showc'] ??= <Object?>[]) as List).add(_grau(anzeige));
   } else if (anzeige != null) {
-    throw MoodleFehler('anzeige gilt nur für Bedingungen auf der obersten Ebene mit UND oder NICHT ODER; '
-        'bei ODER und NICHT UND für alle zugleich (aktion anzeige ohne nr).');
+    throw MoodleFehler(_nurObersteEbene);
   }
 }
+
+const _nurObersteEbene = 'anzeige gilt nur für Bedingungen auf der obersten Ebene mit UND oder NICHT ODER; '
+    'bei ODER und NICHT UND für alle zugleich (aktion anzeige ohne nr).';
 
 /// Applies [operationen] to a copy of [vorher]; nothing else of the tree changes.
 Baum operationenAnwenden(Baum vorher, List<Map<String, Object?>> operationen, Voraussetzungsangebot? a) {
@@ -550,6 +573,13 @@ class _NichtsZuAendern implements Exception {
   final String antwort;
 }
 
+/// The stand `aendern_status` compares after an unclear outcome, in the form
+/// [voraussetzungenSetzen] keeps it.
+Future<Map<String, String>> voraussetzungenStand(MoodleZugang moodle, Formularziel ziel) async {
+  final f = await formularHolen(moodle, ziel.adresse, mitFeld: _feld);
+  return {voraussetzungenStandSchluessel: schreibPruefsumme(baumKanon(baumLesen(wertIn(f.felder, _feld) ?? '')))};
+}
+
 /// `voraussetzungen_setzen`: changes single conditions, everything else stays.
 Future<String> voraussetzungenSetzen(
   MoodleZugang moodle,
@@ -568,6 +598,8 @@ Future<String> voraussetzungenSetzen(
   Baum? danach;
   String? gelesenJson;
   Voraussetzungsangebot? angebotDanach;
+  // The form as it was sent, without the change: the read-back compares against it.
+  Felder unveraendert = [];
 
   try {
     final ergebnis = await schreibvorgang<_Stand>(
@@ -581,8 +613,8 @@ Future<String> voraussetzungenSetzen(
           was: cmid != null ? 'cmid $cmid' : 'Abschnitt id $abschnittId',
         ),
         lesen: () => _lesen(moodle, kurs, cmid, abschnittId),
-        stand: (s) => {'name': s.cm?.name ?? s.abschnitt!.titel, 'voraussetzungen': baumKanon(s.baum)},
-        zielstand: (s) => {'voraussetzungen': baumKanon(danach = neu(s))},
+        stand: (s) => {voraussetzungenStandSchluessel: baumKanon(s.baum)},
+        zielstand: (s) => {voraussetzungenStandSchluessel: baumKanon(danach = neu(s))},
         anfrage: (s) async {
           final geplant = danach = neu(s);
           if (baumKanon(geplant) == baumKanon(s.baum)) {
@@ -590,12 +622,13 @@ Future<String> voraussetzungenSetzen(
           }
           return FreigabeAnfrage(
             titel: 'Voraussetzungen ändern?',
+            ab: await fuellenAb(moodle, kurs, [cmid]),
             punkte: [
               '${_wasText(s)} in ${await kursBezeichnung(moodle, kurs)}',
               'Bisher: ${baumText(s.baum, s.angebot)}',
               'Danach: ${baumText(geplant, s.angebot)}',
               if (_hatBewertung(geplant))
-                'Bei einer Bewertung gelten Mindest- und Höchstwert in der Einheit des Bewertungselements; Moodle prüft sie nicht gegen den Höchstwert.',
+                'Mindest- und Höchstwert einer Bewertung sind Prozentwerte (0 bis 100 %), keine Punkte.',
               'Bedingungen, die nicht genannt sind, bleiben unverändert.',
             ],
             vergleich: const [],
@@ -606,9 +639,11 @@ Future<String> voraussetzungenSetzen(
           Schreibaktion('Voraussetzungen von ${_wasText(s)} speichern', () async {
             // Fresh form: sesskey and the rest as Moodle shows it now.
             final f = await formularHolen(moodle, ziel.adresse, mitFeld: _feld);
+            unveraendert = [...f.felder];
             setze(f.felder, _feld, jsonEncode(danach ?? neu(s)));
             return () async {
-              await absenden(moodle, f);
+              // Activities: every type (#566); sections go the usual way.
+              await absenden(moodle, f, senden: cmid != null ? moodle.voraussetzungenSpeichern : null);
             };
           }),
         ],
@@ -618,10 +653,19 @@ Future<String> voraussetzungenSetzen(
           angebotDanach = voraussetzungsangebotLesen(f.antwort.text);
           final erwartet = baumKanon(danach!);
           final gelesen = baumKanon(baumLesen(gelesenJson!));
+          // The whole form was sent: everything else must still be there (E33).
+          final verloren = [
+            ...uebrigeFelderAbweichung(unveraendert, f.felder).where((k) => k != _feld),
+            for (final k in MoodleZugang.gruppenFelder)
+              if (wertIn(unveraendert, k) != wertIn(f.felder, k)) k,
+          ];
           return Rueckprobe(
             abweichungen: [
               if (gelesen != erwartet)
                 'Die Voraussetzungen in Moodle weichen vom Gewollten ab: ${baumText(baumLesen(gelesenJson!), angebotDanach ?? s.angebot)}',
+              if (verloren.isNotEmpty) 'Andere Einstellungen haben sich beim Speichern geändert: ${verloren.join(', ')}.',
+              if (s.cm?.modul == 'choicegroup' && !gleicheWahlgruppen(unveraendert, f.felder))
+                'Gruppenauswahl oder Gruppenlimits der Gruppenwahl haben sich beim Speichern geändert.',
             ],
           );
         },

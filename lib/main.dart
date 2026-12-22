@@ -182,15 +182,6 @@ Future<void> main(List<String> argumente) async {
   // Die Brücke erreicht die App über den Kanal des Kontos und liest die
   // Werkzeugliste aus einer Datei darin, solange die App nicht läuft
   // (mcp/kanal.dart); unter Windows fragt sie die exe.
-  // Zeigt der Brücke, dass die App läuft, auch wenn kein Profil angemeldet ist:
-  // Dann antwortet sie sofort „nicht angemeldet“, statt fünf Minuten zu warten
-  // (#526). Ein Fehler hier ändert nichts am Start.
-  unawaited(
-    appPraesenzAnbieten(standardKanalOrt, nichtAngemeldet: nichtAngemeldetAnfragen.add).then<void>(
-      (_) {},
-      onError: (Object e) => protokoll.eintrag(Art.fehler, 'Anwesenheit der App nicht angezeigt (${e.runtimeType})'),
-    ),
-  );
   unawaited(werkzeuglisteAblegen(protokoll, einstellungen.profile.isEmpty ? [Profil.migriert('')] : einstellungen.profile));
   // Je Instanzprofil ein Zugang, eine Freigabe und ein MCP-Server mit eigenem
   // Endpunkt und Servernamen (E31). Das erste Profil ist das Hauptprofil, dessen
@@ -1058,7 +1049,11 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     _retryPrintNotices();
     // Danach die übrigen Profile, ohne die Felder im Fenster anzufassen: Auch
     // sie sind nach dem Start angemeldet, und ihr MCP-Server läuft.
-    if (!mounted || _instanzen.length < 2) return;
+    if (!mounted) return;
+    if (_instanzen.length < 2) {
+      _praesenzAnbieten();
+      return;
+    }
     await weitereProfileAnmelden(
       [..._instanzen],
       sichtbar: _aktiv,
@@ -1072,7 +1067,26 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
       discardFailed: (instanz, error) => _discardFailed[instanz] = error,
     );
     await _mcpStarten();
+    _praesenzAnbieten();
     if (mounted) setState(() {});
+  }
+
+  bool _praesenzAngeboten = false;
+
+  /// Zeigt der Brücke, dass die App läuft, auch wenn ein Profil nicht angemeldet
+  /// ist: Dann antwortet sie sofort „nicht angemeldet“, statt fünf Minuten zu
+  /// warten (#526). Erst nach den automatischen Anmeldungen beim Start: Vorher
+  /// wäre ein Profil, das sich gerade anmeldet, fälschlich als nicht angemeldet
+  /// gemeldet. Ein Fehler hier ändert nichts am Start.
+  void _praesenzAnbieten() {
+    if (_praesenzAngeboten) return;
+    _praesenzAngeboten = true;
+    unawaited(
+      appPraesenzAnbieten(standardKanalOrt, nichtAngemeldet: nichtAngemeldetAnfragen.add).then<void>(
+        (_) {},
+        onError: (Object e) => widget.protokoll.eintrag(Art.fehler, 'Anwesenheit der App nicht angezeigt (${e.runtimeType})'),
+      ),
+    );
   }
 
   /// Das Update der App beim Start. Liefert true, wenn ein Installer läuft und

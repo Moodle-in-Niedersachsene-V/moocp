@@ -257,8 +257,9 @@ class Bruecke {
   /// Ob die App läuft, unabhängig vom Server dieses Profils (kanal.dart,
   /// appLaeuft). Läuft sie, aber nicht dieses Profil, antwortet die Brücke
   /// sofort, dass es nicht angemeldet ist, statt auf einen Zustand zu warten,
-  /// der ohne die Lehrkraft nicht eintritt (#526). Ohne Angabe wartet sie
-  /// immer.
+  /// der ohne die Lehrkraft nicht eintritt (#526). Die Brücke fragt bei jedem
+  /// Versuch neu: Die App zeigt ihre Anwesenheit erst nach den automatischen
+  /// Anmeldungen beim Start. Ohne Angabe wartet sie immer.
   final Future<bool> Function()? appLaeuft;
 
   /// Der technische Name des Profils (`--profil`), für die Meldung.
@@ -534,11 +535,14 @@ class Bruecke {
         v = await verbinden();
       } on KanalNichtDa {
         if (!starten) return _laeuftNicht;
+        // Bei jedem Versuch: Die App zeigt ihre Anwesenheit erst, wenn die
+        // automatischen Anmeldungen beim Start durch sind; bis dahin meldet
+        // sich ein Profil mit gespeichertem Passwort noch von selbst.
+        if (await (appLaeuft?.call() ?? Future.value(false))) {
+          return 'Profil $profilName ist nicht angemeldet. In moocp bei diesem Profil anmelden, dann noch einmal versuchen.';
+        }
         if (!gestartet) {
           gestartet = true;
-          if (await (appLaeuft?.call() ?? Future.value(false))) {
-            return 'Profil $profilName ist nicht angemeldet. In moocp bei diesem Profil anmelden, dann noch einmal versuchen.';
-          }
           if (!await appStarten()) {
             return 'moocp läuft nicht und ließ sich nicht starten: die App starten und bei Moodle anmelden.';
           }

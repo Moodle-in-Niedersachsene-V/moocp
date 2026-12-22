@@ -70,7 +70,9 @@ void statusLesenRegistrieren(
     ausfuehren: (a) async =>
         'Angemeldet: ${moodle.anmeldungBesteht ? "ja" : "nein -- bitte in der App anmelden"}\n'
         'Profil: ${bereich.profil.name} (${bereich.profil.mcpName})\n'
-        'Moodle: ${moodle.basis?.host ?? bereich.profil.adresse}\n'
+        // The whole instance address with scheme, port and base path: the
+        // skills build absolute links to activities from this line (#561).
+        'Moodle: ${moodle.basis ?? bereich.profil.adresse}\n'
         // Ruft ein Plugin `status` auf, hängt kein KI-Werkzeug an diesem
         // Server (eingebautAufrufen); dann ist das Plugin die Verbindung.
         'Verbunden über: ${Freigaben.aufruferImAufruf ?? clientName(server)}\n'

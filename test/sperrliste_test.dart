@@ -256,6 +256,30 @@ void main() {
       });
     }
 
+    test('Voraussetzungen an jeder Aktivität nur für ihren eigenen Aufrufer, nur bestehend (#566)', () {
+      List<MapEntry<String, String>> felder({String modul = 'forum', String? update = '7', String? add, bool feld = true}) => [
+        const MapEntry('course', '12'),
+        MapEntry('modulename', modul),
+        MapEntry('_qf__mod_${modul}_mod_form', '1'),
+        if (update != null) MapEntry('update', update),
+        if (add != null) MapEntry('add', add),
+        if (feld) const MapEntry('availabilityconditionsjson', ''),
+      ];
+      bool eigen(List<MapEntry<String, String>> f) => z.erlaubtFuerVoraussetzungen('POST', speichern, f);
+
+      expect(z.erlaubt('POST', speichern, felder()), isFalse, reason: 'aendern bleibt beschränkt');
+      expect(eigen(felder()), isTrue);
+      expect(eigen(felder(add: '0')), isTrue);
+      expect(eigen(felder(add: 'forum')), isFalse, reason: 'kein Anlegen');
+      expect(eigen(felder(update: null)), isFalse);
+      expect(eigen(felder(update: '0')), isFalse);
+      expect(eigen(felder(feld: false)), isFalse);
+      expect(eigen(felder(modul: '../x')), isFalse);
+      expect(eigen(felder()..removeWhere((e) => e.key.startsWith('_qf__'))), isFalse);
+      expect(z.erlaubtFuerVoraussetzungen('POST', Uri.parse('https://m.example/course/mod.php'), felder()), isFalse);
+      expect(z.erlaubtFuerVoraussetzungen('GET', speichern, felder()), isFalse);
+    });
+
     test('Einrücken und Ausrücken: genau die beiden gemessenen Aktionen', () {
       final dienst = z.dienste['core_courseformat_update_course']!;
       for (final a in ['cm_moveright', 'cm_moveleft']) {

@@ -353,6 +353,7 @@ class Erlaubt {
     this.anhang,
     this.lesend = false,
     this.nurNamenssperre = false,
+    this.nurVoraussetzungen = false,
   });
   final String methode;
   final String pfad;
@@ -364,6 +365,12 @@ class Erlaubt {
   /// ([MoodleZugang.erlaubt]) und für Plugins ([MoodleZugang.erlaubtZumLesen])
   /// gibt es eine solche Regel nicht.
   final bool nurNamenssperre;
+
+  /// Ob die Regel nur für den einen Aufrufer gilt, mit dem `voraussetzungen_setzen`
+  /// das Formular einer bestehenden Aktivität speichert
+  /// ([MoodleZugang.voraussetzungenSpeichern]). [MoodleZugang.erlaubt] kennt sie
+  /// nicht: Für `aendern` bleiben die Aktivitätsarten beschränkt.
+  final bool nurVoraussetzungen;
 
   /// Ob die Regel eine Seite oder Datei nur liest: ein GET, das Inhalt oder
   /// Einstellungen zeigt, ohne in Moodle etwas zu ändern, und nicht nur als
@@ -554,6 +561,18 @@ class _EingebauteWerkzeuge extends Aufrufer {
   String anfragezeile(String methode, Uri uri, Anhang? anhang) =>
       '$methode ${uri.path}${MoodleZugang.querySicher(uri)}'
       '${anhang != null ? " (${anhang.dateiname})" : ""}';
+}
+
+/// `voraussetzungen_setzen`: dieselben Listen und Protokollzeilen wie
+/// [_EingebauteWerkzeuge], dazu die Regel für das Speichern der Voraussetzungen
+/// an jeder Aktivität. Privat, damit niemand sonst ihn benutzt.
+class _Voraussetzungen extends _EingebauteWerkzeuge {
+  _Voraussetzungen(super.zugang);
+
+  @override
+  bool erlaubt(String methode, Uri uri, Felder? formular, String? rumpf, Anhang? anhang) =>
+      super.erlaubt(methode, uri, formular, rumpf, anhang) ||
+      rumpf == null && anhang == null && _zugang.erlaubtFuerVoraussetzungen(methode, uri, formular);
 }
 
 /// Die App selbst, wenn sie für die Datenschutzprüfung die Namen der Teilnehmenden
@@ -1009,6 +1028,26 @@ class MoodleZugang {
           q['tifirst'] == '' &&
           q['tilast'] == '',
       nurNamenssperre: true,
+    ),
+    // ---- Voraussetzungen (#566): an jeder Aktivität, nur für
+    // voraussetzungen_setzen. Nur eine bestehende Aktivität (update, kein add)
+    // mit dem Feld der Voraussetzungen; dass alle übrigen Werte die des
+    // frischen Formulars sind, prüft das Werkzeug vor und nach dem Speichern.
+    Erlaubt(
+      'POST',
+      r'^/course/modedit\.php$',
+      'Voraussetzungen einer bestehenden Aktivität speichern',
+      parameter: (q) => q.isEmpty,
+      formular: (f) {
+        final modul = wertIn(f, 'modulename') ?? '';
+        return RegExp(r'^[a-z][a-z0-9_]*$').hasMatch(modul) &&
+            wertIn(f, '_qf__mod_${modul}_mod_form') != null &&
+            _zahl(wertIn(f, 'course')) &&
+            _nummer(wertIn(f, 'update')) &&
+            const {null, '', '0'}.contains(wertIn(f, 'add')) &&
+            wertIn(f, 'availabilityconditionsjson') != null;
+      },
+      nurVoraussetzungen: true,
     ),
     // ---- Anmelden
     Erlaubt(
@@ -2178,7 +2217,7 @@ class MoodleZugang {
     Anhang? anhang,
   ]) {
     for (final e in positivliste) {
-      if (e.nurNamenssperre) continue;
+      if (e.nurNamenssperre || e.nurVoraussetzungen) continue;
       if (e.methode != methode || !RegExp(e.pfad).hasMatch(uri.path)) continue;
       if (e.parameter != null && !e.parameter!(uri.queryParameters)) continue;
       if (e.formular != null && (formular == null || !e.formular!(formular))) {
@@ -2205,6 +2244,29 @@ class MoodleZugang {
       return true;
     }
     return false;
+  }
+
+  /// Ob die Regel für `voraussetzungen_setzen` ([Erlaubt.nurVoraussetzungen])
+  /// dieses Speichern erlaubt. Nur dessen Aufrufer fragt das.
+  bool erlaubtFuerVoraussetzungen(String methode, Uri uri, Felder? formular) {
+    if (formular == null || uri.hasQuery) return false;
+    return positivliste.any((e) =>
+        e.nurVoraussetzungen &&
+        e.methode == methode &&
+        RegExp(e.pfad).hasMatch(uri.path) &&
+        e.formular!(formular));
+  }
+
+  late final Aufrufer _voraussetzungen = _Voraussetzungen(this);
+
+  /// Speichert wie [senden] das Formular einer Aktivität für
+  /// `voraussetzungen_setzen`: auch für Arten, deren übrige Einstellungen die App
+  /// nicht ändert.
+  Future<Antwort> voraussetzungenSpeichern(String pfad, Felder formular) async {
+    _pruefeAngemeldet();
+    final r = await _roh('POST', _adresse(pfad), formular: formular, aufrufer: _voraussetzungen);
+    await _pruefeSitzungNachSchreiben(r);
+    return r;
   }
 
   /// Ob die Regel für die Datenschutzprüfung ([Erlaubt.nurNamenssperre]) ein GET

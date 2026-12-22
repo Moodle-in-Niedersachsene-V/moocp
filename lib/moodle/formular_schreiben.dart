@@ -55,6 +55,7 @@ import 'lokale_datei.dart';
 import 'moodle_zugang.dart';
 import 'overall_feedback.dart';
 import 'schreiben.dart';
+import 'voraussetzungen.dart' show voraussetzungenStand, voraussetzungenStandSchluessel;
 import 'stack_skripte.dart';
 import 'schreibdatensatz.dart';
 export 'schreibdatensatz.dart' show normalisiert;
@@ -708,6 +709,7 @@ Future<Antwort> absenden(
   Formular f, {
   List<String> knoepfe = const ['submitbutton2', 'submitbutton'],
   String? pruefformular,
+  Future<Antwort> Function(String pfad, Felder felder)? senden,
 }) async {
   final felder = [...f.felder];
   final knopf = knoepfe
@@ -724,7 +726,7 @@ Future<Antwort> absenden(
       MapEntry(knopf.attributes['name']!, knopf.attributes['value'] ?? ''),
     );
   }
-  final antwort = await moodle.senden(f.aktion, felder);
+  final antwort = await (senden ?? moodle.senden)(f.aktion, felder);
   if (moodle.umleitungsziel(antwort) != null) return antwort;
   final d = html_parser.parse(antwort.text);
   if (pruefformular != null && antwort.status != 403) {
@@ -1478,10 +1480,13 @@ List<String> uebrigeFelderAbweichung(Felder vorher, Felder nachher) {
       k.startsWith('mform_isexpanded') ||
       k.contains('[itemid]') ||
       RegExp(r'\[(day|month|year|hour|minute)\]$').hasMatch(k);
+  // Bilder im Editortext zeigen auf den Entwurfsbereich, der bei jedem Laden
+  // eine neue Nummer bekommt.
+  final entwurf = RegExp(r'draftfile\.php/\d+/user/draft/\d+/');
   Map<String, List<String>> gruppiert(Felder f) {
     final m = <String, List<String>>{};
     for (final e in f) {
-      if (!fluechtig(e.key)) (m[e.key] ??= []).add(e.value);
+      if (!fluechtig(e.key)) (m[e.key] ??= []).add(e.value.replaceAll(entwurf, 'draftfile.php/'));
     }
     return m;
   }
@@ -1502,7 +1507,8 @@ Map<String, String> _wahlgruppen(Felder felder) => {
         RegExp(r'^group_\d+_limit$').hasMatch(e.key)) e.key: e.value,
 };
 
-bool _gleicheWahlgruppen(Felder a, Felder b) =>
+/// Ob zwei Formulare einer Gruppenwahl dieselbe Gruppenauswahl samt Limits tragen.
+bool gleicheWahlgruppen(Felder a, Felder b) =>
     _gleicheWerte(_wahlgruppen(a), _wahlgruppen(b));
 
 bool _gleicheWerte(Map<String, String> a, Map<String, String> b) =>
@@ -1604,7 +1610,7 @@ void _pruefeStand(
           'Gruppenauswahl, Bilder und Dateien können nicht geändert werden. '
           'Nicht unterstützt: ${unzulaessig.join(', ')}. Nichts gespeichert.');
     }
-    if (f.modul == 'choicegroup' && !_gleicheWahlgruppen(werte, f.felder)) {
+    if (f.modul == 'choicegroup' && !gleicheWahlgruppen(werte, f.felder)) {
       throw MoodleFehler('Gruppenauswahl oder Gruppenlimits seit dem Lesen geändert. Nichts gespeichert; neu lesen.');
     }
   }
@@ -2745,11 +2751,14 @@ Future<String> aendernStatus(
       if (ziel.art == Zielart.frage) {
         return ungeklaert('Neue Fragenversion nicht sicher zuordenbar; durch die Lehrkraft prüfen lassen.');
       }
-      final temp = await Directory(arbeitsordner)
-          .createTemp('.aendern-status-');
+      // voraussetzungen_setzen hält nur den Baum fest, nicht den ganzen Stand:
+      // Dafür braucht es keinen gelesenen Ordner.
+      final nurBaum = j.nachher.containsKey(voraussetzungenStandSchluessel);
+      final temp = nurBaum ? null : await Directory(arbeitsordner).createTemp('.aendern-status-');
       try {
-        final g = await formularLesen(moodle, ziel, temp.path);
-        final aktuell = schreibStand(p.join(g.ordner, '.stand'));
+        final aktuell = temp == null
+            ? await voraussetzungenStand(moodle, ziel)
+            : schreibStand(p.join((await formularLesen(moodle, ziel, temp.path)).ordner, '.stand'));
         final vorher = j.vorher;
         final nachher = j.nachher;
         final gleichVorher = schreibStandGleich(aktuell, vorher);
@@ -2763,7 +2772,7 @@ Future<String> aendernStatus(
       } on MoodleFehler catch (e) {
         return ungeklaert('Status nicht lesbar: ${e.meldung}');
       } finally {
-        await temp.delete(recursive: true);
+        await temp?.delete(recursive: true);
       }
     }),
   );

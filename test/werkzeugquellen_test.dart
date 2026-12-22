@@ -79,6 +79,8 @@ const _eingebaut = [
   'filter_setzen',
   'gruppierungen_lesen',
   'gruppierung_anlegen',
+  'voraussetzungen_lesen',
+  'voraussetzungen_setzen',
   'bildschirmfoto',
   'fortschrittsliste_lesen',
   'fortschrittsliste_aendern',

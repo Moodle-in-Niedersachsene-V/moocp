@@ -21,7 +21,7 @@ diesen.
 | Wofür | Werkzeuge |
 |---|---|
 | Sammlungen | `fragensammlungen`, `fragetypen`; anlegen über `aktivitaet_anlegen` (Typ `qbank`) |
-| Kategorien | `kategorie_anlegen` — die Gliederung *innerhalb* einer Sammlung; `kategorie_aendern` benennt um und verschiebt (auch mit Unterkategorien in eine andere Sammlung) |
+| Kategorien | `kategorie_anlegen` — die Gliederung *innerhalb* einer Sammlung; `kategorie_aendern` benennt um und verschiebt (auch mit Unterkategorien in eine andere Sammlung); `kategorie_loeschen` löscht eine *leere* Kategorie |
 | Fragen lesen | `fragen_lesen`, `frage_lesen` |
 | Fragen anlegen | `fragetyp_notiz_lesen`, dann `fragen_importieren`, dazu die Bauhilfen `stack_xml`, `coderunner_xml` |
 | Fragen ändern | `fragen_lesen`, XML bearbeiten, `fragen_version_importieren` (neue Version, Verlauf bleibt); kleine Änderungen auch `frage_lesen`, dann `aendern`; Typwechsel und Instanzen ohne das Plugin: `frage_ersetzen` |

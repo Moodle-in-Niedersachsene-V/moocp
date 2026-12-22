@@ -541,3 +541,147 @@ Future<String> kategorieAendern(MoodleZugang moodle, Freigaben freigaben,
   );
   return ergebnis.text;
 }
+
+// ---------------------------------------------------------------------------
+// kategorie_loeschen (#391): nur eine leere Kategorie, nie mit Umzug von Fragen
+// ---------------------------------------------------------------------------
+//
+// Nach dem Quelltext von Moodle 5.1 (question/bank/managecategories/category.php,
+// core_question\category_manager), auf der Instanz nicht gemessen:
+//  - Die Anfrage ist ein GET `category.php?cmid=<Sammlung>&delete=<id>&sesskey=…`;
+//    Moodle löscht und leitet um (ohne Umleitung zu folgen: moodle.aufrufen).
+//  - Enthält die Kategorie Fragen (jeder Status), zeigt Moodle stattdessen das
+//    Formular zum Umziehen der Fragen. Es wird nie abgesendet.
+//  - Vor jeder Prüfung räumt Moodle bei dieser Anfrage die Fragen der Kategorie
+//    weg, die verborgen (in einem Test benutzt und gelöscht) oder Zufallsplätze
+//    sind, soweit sie nirgends mehr benutzt werden. Die Kategorieliste zählt
+//    verborgene Fragen nicht, die Fragenübersicht liest die App nicht (A1):
+//    Verborgene Fragen lassen sich vorher nicht erkennen. Die Freigabe nennt es,
+//    die Antwort führt es als „nicht geprüft".
+//  - Unterkategorien setzt Moodle eine Ebene höher; die App löscht nur Kategorien
+//    ohne sie. Die einzige oberste Kategorie einer Sammlung lässt Moodle nicht
+//    löschen; die App meldet es vorher.
+
+/// Die Gründe, aus denen eine Kategorie nicht gelöscht wird; leer: sie ist leer.
+void _loeschenPruefen(_Baum b, String bank) {
+  final k = b.wurzel;
+  if (k.tiefe == 0 && b.alle.where((x) => x.tiefe == 0).length == 1) {
+    throw MoodleFehler('Abgebrochen, nichts gelöscht: „${k.name}" ist die einzige oberste Kategorie der Sammlung „$bank". '
+        'Moodle lässt sie nicht löschen, die Sammlung bliebe ohne Kategorie. Zuerst eine andere Kategorie anlegen '
+        '(kategorie_anlegen), oder die ganze Sammlung löschen (loeschen).');
+  }
+  final unter = b.teil.skip(1).toList();
+  final gruende = <String>[
+    if (unter.isNotEmpty)
+      'Unterkategorien: ${unter.map((x) => '„${x.name}" (id ${x.id})').join(', ')}. Sie zuerst löschen (von unten nach '
+          'oben, wenn sie leer sind) oder mit kategorie_aendern verschieben',
+    if (k.anzahl > 0)
+      '${k.anzahl} ${k.anzahl == 1 ? 'Frage' : 'Fragen'}. Sie zuerst mit fragen_verschieben verschieben oder mit '
+          'fragen_loeschen löschen; dieses Werkzeug verschiebt nie selbst',
+  ];
+  if (gruende.isNotEmpty) {
+    throw MoodleFehler('Abgebrochen, nichts gelöscht: Kategorie „${k.name}" (id ${k.id}) ist nicht leer. ${gruende.join('. ')}.');
+  }
+}
+
+typedef _LoeschStand = ({_Baum baum, List<Fragensammlung> banken});
+
+Future<String> kategorieLoeschen(MoodleZugang moodle, Freigaben freigaben,
+    {required int kurs, required int sammlung, required int kategorie, required String name}) async {
+  Object? sendeFehler;
+  var sendenBegonnen = false;
+  String bank(_LoeschStand s) => s.banken.firstWhere((b) => b.cmid == sammlung).name;
+
+  final ergebnis = await schreibvorgang(
+    moodle,
+    freigaben,
+    Schreibauftrag<_LoeschStand>(
+      ziel: Formularziel.kategorie(sammlung, kategorie),
+      name: NameGeprueft(genannt: name, inMoodle: (s) => s.baum.wurzel.name, was: 'Kategorie $kategorie'),
+      lesen: () async {
+        final banken = await fragensammlungenLesen(moodle, kurs);
+        if (!banken.any((b) => b.cmid == sammlung)) {
+          throw MoodleFehler('Abgebrochen, nichts gelöscht: Die Sammlung (cmid $sammlung) gehört nicht zu Kurs $kurs. '
+              'Die Sammlungen mit fragensammlungen nachsehen.');
+        }
+        final kats = await kategorienLesen(moodle, sammlung);
+        final i = kats.indexWhere((k) => k.id == kategorie);
+        if (i < 0) {
+          throw MoodleFehler('Abgebrochen, nichts gelöscht: Kategorie $kategorie gibt es in Sammlung $sammlung nicht. '
+              'Vorhanden:\n${kats.map((k) => '  ${k.id} „${k.name}" (${k.anzahl})').join('\n')}');
+        }
+        return (baum: _Baum(kats, i), banken: banken);
+      },
+      // Die ganze Liste: Wird die Kategorie nach der Freigabe gefüllt oder
+      // bekommt sie Unterkategorien, ändert sich der Stand, und nichts wird gelöscht.
+      stand: (s) => {'kats': [for (final x in s.baum.alle) '${x.id}/${x.name}/${x.anzahl}/${x.tiefe}'].join('\n')},
+      zielstand: (s) => {
+            'kats': [for (final x in s.baum.alle) if (x.id != kategorie) '${x.id}/${x.name}/${x.anzahl}/${x.tiefe}'].join('\n'),
+          },
+      anfrage: (s) async {
+        _loeschenPruefen(s.baum, bank(s));
+        return FreigabeAnfrage(
+          titel: 'Leere Fragenkategorie löschen?',
+          punkte: [
+            'Kategorie „${s.baum.wurzel.name}" (id $kategorie) in Sammlung „${bank(s)}" (cmid $sammlung)',
+            'Lage: ${_pfad(s.baum.alle, s.baum.eltern, bank(s))}',
+            'Sie ist leer: keine Fragen, keine Unterkategorien. Es werden keine Fragen verschoben oder gelöscht.',
+            'Verborgene Fragen (in einem Test benutzt und gelöscht) zählt Moodle nicht mit und räumt sie beim Löschen '
+                'weg, soweit sie nirgends mehr benutzt werden; werden sie noch benutzt, löscht Moodle nicht.',
+          ],
+          vergleich: const [],
+          knopf: 'Löschen',
+        );
+      },
+      aktionen: (s) => [
+        Schreibaktion('Kategorie „${s.baum.wurzel.name}" löschen', () async {
+          _loeschenPruefen(s.baum, bank(s));
+          final sk = await moodle.sesskey();
+          return () async {
+            sendenBegonnen = true;
+            try {
+              final r = await moodle.aufrufen(
+                  '/question/bank/managecategories/category.php?cmid=$sammlung&delete=$kategorie&sesskey=$sk');
+              if (r.status == 403) throw FormularAbgelehnt('Moodle hat das Löschen der Kategorie nicht erlaubt (HTTP 403).');
+              if (r.status >= 400) throw MoodleFehler('Moodle antwortete beim Löschen mit HTTP ${r.status}.');
+              // Statt zu löschen zeigt Moodle das Formular zum Umziehen der Fragen: Es wird nicht abgesendet.
+              if (r.status == 200 && r.text.contains('question_move_form')) {
+                throw FormularAbgelehnt('Moodle zeigte das Formular zum Umziehen der Fragen statt zu löschen: Die Kategorie '
+                    'enthält noch Fragen (etwa verborgene, die in einem Test benutzt werden). Das Formular wurde nicht '
+                    'abgesendet, nichts gelöscht.');
+              }
+            } catch (x) {
+              sendeFehler = x;
+              rethrow;
+            }
+          };
+        }),
+      ],
+      pruefen: (s) async {
+        final danach = await kategorienLesen(moodle, sammlung);
+        final abweichungen = <String>[
+          if (danach.any((x) => x.id == kategorie)) 'Die Kategorie steht noch in Sammlung $sammlung.',
+        ];
+        String form(Iterable<Kategorie> l) => [for (final x in l) '${x.id}/${x.name}/${x.anzahl}/${x.tiefe}'].join('\n');
+        if (form(danach.where((x) => x.id != kategorie)) != form(s.baum.alle.where((x) => x.id != kategorie))) {
+          abweichungen.add('Die übrigen Kategorien oder ihre Fragenzahlen weichen ab (jetzt: '
+              '${danach.map((x) => '„${x.name}" (${x.anzahl})').join(', ')}).');
+        }
+        return Rueckprobe(
+          abweichungen: abweichungen,
+          nichtGeprueft: const ['ob die Kategorie verborgene Fragen enthielt (Moodle zählt sie nicht und räumt unbenutzte weg)'],
+        );
+      },
+      meldung: (s, wieGeplant) {
+        final k = s.baum.wurzel;
+        if (!sendenBegonnen) return 'Abgebrochen, nichts gelöscht: Kategorie „${k.name}" (id ${k.id}).';
+        if (wieGeplant && sendeFehler == null) return 'Gelöscht: Kategorie „${k.name}" (id ${k.id}) in Sammlung ${bank(s)}.';
+        final unklar = sendeFehler != null && fehlerfolge(sendeFehler!) == Fehlerfolge.offenHalten;
+        return unklar
+            ? 'Ausgang unklar: Kategorie „${k.name}" (id ${k.id}).'
+            : 'NICHT gelöscht: Kategorie „${k.name}" (id ${k.id}).';
+      },
+    ),
+  );
+  return ergebnis.text;
+}

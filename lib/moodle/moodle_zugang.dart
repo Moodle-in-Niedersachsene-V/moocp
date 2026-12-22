@@ -1527,6 +1527,19 @@ class MoodleZugang {
           wertIn(f, 'mergetagsbutton') == null &&
           _gesetzt(wertIn(f, 'sesskey')),
     ),
+    // Leere Fragenkategorie löschen (fragen_kategorie.dart, kategorieLoeschen):
+    // Moodle löscht und leitet um; enthält die Kategorie Fragen, zeigt es das
+    // Formular zum Umziehen, das die App nie absendet.
+    Erlaubt(
+      'GET',
+      r'^/question/bank/managecategories/category\.php$',
+      'Fragenkategorie löschen: leere Kategorie',
+      parameter: (q) =>
+          q.length == 3 &&
+          _zahl(q['cmid']) &&
+          _nummer(q['delete']) &&
+          _gesetzt(q['sesskey']),
+    ),
     // Fragen löschen (fragen.dart, fragenLoeschen). Ohne confirm zeigt
     // delete.php nur die Rückfrage und ändert nichts; bestätigt wird mit
     // deren Formular, so wie Moodle es ausgibt -- je nach Moodle als

@@ -338,6 +338,36 @@ void fragenRegistrieren(
 
   aufrufe.registrieren(
     server,
+    'kategorie_loeschen',
+    titel: 'Leere Fragenkategorie löschen',
+    beschreibung:
+        'Löscht eine LEERE Fragenkategorie. Enthält sie Fragen oder Unterkategorien, bricht das Werkzeug ab, bevor '
+        'etwas geschieht, und nennt, was zu tun ist (fragen_verschieben, fragen_loeschen, kategorie_aendern); es '
+        'verschiebt nie selbst. Ebenso, wenn es die einzige oberste Kategorie der Sammlung ist (Moodle lässt sie '
+        'nicht löschen). Die Kategorie wird mit Sammlung, id und ihrem jetzigen Namen genannt (fragen_lesen); passt '
+        'der Name nicht, bricht es ab. Die App fragt in einem Dialog (Stufe „mittel“ und „alle“; auf „keine“ nicht, '
+        'weil keine Inhalte verloren gehen). verified nur, wenn die Kategorie danach fehlt und die übrigen unverändert '
+        'sind. Verborgene Fragen (in einem Test benutzt und gelöscht) erkennt die App vorher nicht: „nicht geprüft“.',
+    parameter: {
+      'kurs': kursSchema,
+      'sammlung': sammlung,
+      'kategorie': JsonSchema.integer(description: 'id der Kategorie (aus fragen_lesen)'),
+      'name': JsonSchema.string(description: 'Der jetzige Name der Kategorie, wie er in Moodle steht'),
+    },
+    zerstoerend: true,
+    pflicht: ['kurs', 'sammlung', 'kategorie', 'name'],
+    ausfuehren: (a) => kategorieLoeschen(
+      moodle,
+      freigaben,
+      kurs: zahl(a, 'kurs'),
+      sammlung: zahl(a, 'sammlung'),
+      kategorie: zahl(a, 'kategorie'),
+      name: text(a, 'name'),
+    ),
+  );
+
+  aufrufe.registrieren(
+    server,
     'fragen_loeschen',
     titel: 'Fragen löschen',
     beschreibung:

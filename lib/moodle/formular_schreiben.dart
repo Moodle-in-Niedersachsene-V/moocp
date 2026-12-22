@@ -1787,6 +1787,9 @@ Future<Aenderung?> _vorbereiten(
       for (final e in lokal.entries)
         if (normalisiert(alt[e.key] ?? '') != normalisiert(e.value)) e.key: e.value,
     }, boundaryCount);
+    // Files of dropped ranges may still lie in the folder; their images must
+    // not count as part of this change.
+    lokal.removeWhere((k, _) => (overallFeedbackRange(k) ?? 0) > boundaryCount!);
     for (var i = 0; i <= boundaryCount; i++) {
       alt.putIfAbsent('feedbacktext[$i]', () => '');
     }

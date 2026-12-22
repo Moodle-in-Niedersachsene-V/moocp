@@ -39,6 +39,9 @@ class _QuizDoppel extends MoodleDoppel {
 
   /// Does Moodle save on the "add fields" button (redirect instead of form)?
   bool buttonSaves = false;
+
+  /// Answers the "add fields" button with HTTP 500.
+  bool buttonFails = false;
   int get saves => posts.where((p) => !p.containsKey('boundary_add_fields')).length;
 
   @override
@@ -80,7 +83,9 @@ class _QuizDoppel extends MoodleDoppel {
     posts.add(f);
     final button = f.containsKey('boundary_add_fields');
     schreibversuche.add(button ? 'Knopf' : 'Speichern');
-    if (button && !buttonSaves) {
+    if (button && buttonFails) {
+      r.response.statusCode = HttpStatus.internalServerError;
+    } else if (button && !buttonSaves) {
       r.response
         ..statusCode = HttpStatus.ok
         ..headers.contentType = ContentType.html
@@ -300,6 +305,23 @@ void _cases() {
     expect(letzte['feedbacktext[2][text]'], anyOf(isNull, ['']));
   });
 
+  test('changing: removes a range with an image whose file stays in the folder', () async {
+    _doppel.ranges = [
+      (boundary: '80%', text: '<p>ZZ a</p>'),
+      (boundary: '50%', text: '<p>ZZ b</p>'),
+      (boundary: '', text: '<p><img src="${_doppel.basis}/draftfile.php/5/user/draft/502/zz.png" alt="ZZ"></p>'),
+    ];
+    final folder = _folderFrom(await _read());
+    expect(File('$folder/dateien/zz.png').existsSync(), isTrue);
+    final a = await _stand.mitFreigabe('aendern', {
+      'ordner': folder,
+      'einstellungen': {'gesamtfeedback_grenzen': ['60%']},
+    }, ja: true);
+    expect(a.antwort, contains('verified: true'), reason: a.antwort);
+    expect(_doppel.uploads, isEmpty);
+    expect(_stand.sperren, isEmpty);
+  });
+
   test('changing: edits one text without touching boundaries', () async {
     _doppel.ranges = [(boundary: '50%', text: '<p>ZZ a</p>'), (boundary: '', text: '<p>ZZ b</p>')];
     final folder = _folderFrom(await _read());
@@ -352,6 +374,20 @@ void _cases() {
     final a = await _stand.mitFreigabe('aendern', args, ja: true);
     expect(a.antwort, allOf(contains('gespeichert'), contains('aendern_status'), isNot(contains('verified: true'))));
     expect(_doppel.posts, hasLength(1));
+    expect(_stand.sperren, hasLength(1));
+    expect(await _stand.ohneFreigabe('aendern', args), contains('aendern_status'));
+    expect(_doppel.posts, hasLength(1));
+  });
+
+  test('button answers HTTP 500: unclear, locked, not repeated (E37)', () async {
+    final folder = _folderFrom(await _read());
+    _doppel.buttonFails = true;
+    final args = {
+      'ordner': folder,
+      'einstellungen': {'gesamtfeedback_grenzen': ['80%', '60%']},
+    };
+    final a = await _stand.mitFreigabe('aendern', args, ja: true);
+    expect(a.antwort, allOf(contains('HTTP 500'), contains('aendern_status'), isNot(contains('verified: true'))));
     expect(_stand.sperren, hasLength(1));
     expect(await _stand.ohneFreigabe('aendern', args), contains('aendern_status'));
     expect(_doppel.posts, hasLength(1));

@@ -1714,6 +1714,29 @@ class MoodleZugang {
       },
     ),
     Erlaubt(
+      'POST',
+      r'^/mod/checklist/edit\.php$',
+      'Fortschrittsliste: übernommene Einträge aus- oder einblenden',
+      parameter: (q) => q.isEmpty,
+      formular: (f) {
+        final eintraege = f.where((e) => e.key.startsWith('items['));
+        return _zahl(wertIn(f, 'id')) &&
+            _gesetzt(wertIn(f, 'sesskey')) &&
+            wertIn(f, 'showhideitems') == '1' &&
+            eintraege.isNotEmpty &&
+            eintraege.every(
+              (e) =>
+                  RegExp(r'^items\[\d+\]$').hasMatch(e.key) &&
+                  e.value == e.key.substring(6, e.key.length - 1),
+            ) &&
+            f.every(
+              (e) =>
+                  e.key.startsWith('items[') ||
+                  const {'id', 'sesskey', 'showhideitems'}.contains(e.key),
+            );
+      },
+    ),
+    Erlaubt(
       'GET',
       r'^/mod/checklist/edit\.php$',
       'Fortschrittsliste: Eintrag bearbeiten, löschen, verschieben, einrücken, Art',

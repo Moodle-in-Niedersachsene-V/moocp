@@ -46,7 +46,11 @@ Häkchen sind Personendaten** — die App liest nur die Einträge, nie, wer was
 abgehakt hat.
 
 `fortschrittsliste_lesen(cmid)` liefert je Eintrag id, Text, Zustand
-(Pflicht, optional, Überschrift), Einrückung, Fälligkeitsdatum und Link.
+(Pflicht, optional, Überschrift), Einrückung, Fälligkeitsdatum und Link. Mit
+`autopopulate` stehen auch die aus Kursaktivitäten **übernommenen** Einträge
+darin, erkennbar an „übernommen" samt Nummer der Aktivität; „ausgeblendet"
+heißt: nicht mehr in der Liste, „durch Moodle verborgen": die Aktivität ist im
+Kurs verborgen (daran ändert sich hier nichts).
 `fortschrittsliste_aendern(cmid, name, aktionen)` führt alle Aktionen nach
 **einer** Freigabe aus:
 
@@ -57,12 +61,24 @@ abgehakt hat.
 | `block_verschieben` | `eintrag`, genau eines von `vor` oder `nach` (verschiebt den Eintrag samt allen unmittelbar folgenden tiefer eingerückten Einträgen; `nach` setzt hinter den gesamten Zielblock; nicht kombinierbar mit weiteren Strukturänderungen im selben Aufruf und nicht bei `autopopulate`) |
 | `loeschen`, `hoch`, `runter`, `einruecken`, `ausruecken` | `eintrag` |
 | `pflicht`, `optional`, `ueberschrift` | `eintrag` |
+| `ausblenden`, `einblenden` | `eintraege` (Liste von Nummern; nur übernommene Einträge, gebündelt in einem Aufruf) |
 
 **Ändern statt löschen und neu anlegen** — der Eintrag behält seine id und
 damit alles, was daran hängt. **Löschen fragt in Moodle nicht nach**; die
 Freigabe der App ist die einzige Rückfrage. Moodle nimmt beim Anlegen jede
 Einrückung, auch einen Sprung von 0 auf 5 — mehr als eine Stufe unter dem
 Vorgänger ergibt eine Liste, die niemand lesen kann.
+
+**Übernommene Einträge** lassen sich nicht löschen, ändern oder verschieben:
+Zum Verkleinern einer Liste auf einen Arbeitsumfang `ausblenden` — die
+Aktivität im Kurs und ihre automatische Abschlussverknüpfung bleiben, nur die
+Liste zeigt den Eintrag nicht mehr (`einblenden` macht es rückgängig). Eine
+ausgeblendete oder eingeblendete Überschrift nimmt alle Einträge bis zur
+nächsten Überschrift mit; die Freigabe nennt sie. `pflicht` und `optional`
+gehen auch bei übernommenen Einträgen, bei Überschriften und ausgeblendeten
+Pflicht-Einträgen nicht (erst einblenden). Eigene Einträge der Liste bleiben
+davon unberührt und selbst abhakbar. Moodle berechnet danach die Wertung der
+Liste neu; die Freigabe sagt es.
 
 Die Einstellungen der Aktivität (über `aktivitaet_lesen`/`aendern`) stehen in
 `references/bearbeiten.md`. `autopopulate` zieht Kursaktivitäten automatisch in

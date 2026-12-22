@@ -9,6 +9,20 @@ String _eintrag(int id, String text, List<String> aktionen, {String? due, bool u
     '${due == null ? '' : '<span class="${ueberfaellig ? 'checklist-itemoverdue' : 'checklist-itemdue'}"> $due</span>'}'
     '</li>';
 
+String _uebernommen(int id, String text, int? cmid,
+        {bool ausgeblendet = false, bool durchMoodle = false, String art = 'tick_box_wechsel'}) {
+  final basis = '/mod/checklist/edit.php?id=7&sesskey=x&itemid=$id&action=';
+  final wechsel = art == 'tick_box_wechsel' ? 'makeoptional' : (art == 'makeheading' ? 'makeheading' : null);
+  final symbol = art == 'no_box' || art == 'tick_box' ? art : 'tick_box';
+  final bild = '<img src="/theme/image.php/boost/mod_checklist/1/$symbol" alt="" />';
+  return '<li><span><input type="checkbox" name="items[$id]" value="$id" /></span>'
+      '${wechsel == null ? bild : '<a href="$basis$wechsel">$bild</a>'}'
+      '<label for="item$id" class="itemauto${art == 'no_box' ? ' itemheading' : ''}">$text</label>'
+      '${durchMoodle ? '' : '<a href="${basis}deleteitem"><i class="icon fa ${ausgeblendet ? 'fa-eye-slash' : 'fa-eye'}"></i></a>'}'
+      '<a href="${basis}startadditem">+</a>'
+      '${cmid == null ? '' : '<a href="/mod/page/view.php?id=$cmid">Link</a>'}</li>';
+}
+
 void main() {
   // Aufbau wie gemessen: das äußerste <ol> trägt checklist-extendedit, jede
   // Einrückstufe ist ein weiteres <ol class="checklist"> darin.
@@ -63,8 +77,35 @@ void main() {
 
     final mitAuto = '<ol class="checklist checklist-extendedit">'
         '${_eintrag(1, 'ZZ Manuell', ['makeoptional'])}'
-        '<li><label class="itemauto">ZZ Kursaktivität</label></li></ol>';
+        '${_uebernommen(2, 'ZZ Kursaktivität', 4101)}</ol>';
     expect(hatAutomatischeEintraege(mitAuto), isTrue);
+  });
+
+  test('Übernommene Einträge: Nummer aus startadditem, Aktivität, Sichtbarkeit, Art', () {
+    final html = '<ol class="checklist checklist-extendedit">'
+        '${_eintrag(1, 'ZZ Eigen', ['makeoptional'])}'
+        '${_uebernommen(2, 'ZZ Sichtbar', 4101)}'
+        '${_uebernommen(3, 'ZZ Weg', 4102, ausgeblendet: true, art: 'makeheading')}'
+        '${_uebernommen(4, 'ZZ Moodle', 4103, durchMoodle: true)}'
+        '${_uebernommen(5, 'ZZ Thema', null, art: 'no_box')}'
+        '${_uebernommen(6, 'ZZ Weg Pflicht', 4104, ausgeblendet: true, art: 'tick_box')}'
+        '</ol>';
+    final l = eintraegeAuswerten(html);
+    expect([for (final e in l) '${e.id}:${e.uebernommen}:${e.sicht}:${e.aktivitaet}:${e.zustand}'], [
+      '1:false:null:null:pflicht',
+      '2:true:sichtbar:4101:pflicht',
+      '3:true:ausgeblendet:4102:optional',
+      '4:true:durch_moodle_verborgen:4103:pflicht',
+      '5:true:sichtbar:null:ueberschrift',
+      '6:true:ausgeblendet:4104:pflicht',
+    ]);
+  });
+
+  test('Eine Zeile ohne Nummer bricht ab, statt eine unvollständige Liste zu zeigen', () {
+    final html = '<ol class="checklist checklist-extendedit">'
+        '${_eintrag(1, 'ZZ Eigen', ['makeoptional'])}'
+        '<li><label class="itemauto">ZZ Ohne Nummer</label></li></ol>';
+    expect(() => eintraegeAuswerten(html), throwsA(isA<MoodleFehler>()));
   });
 
   test('eintraegeAuswerten erkennt target=_blank, Kursverknüpfung und Gruppierung', () {

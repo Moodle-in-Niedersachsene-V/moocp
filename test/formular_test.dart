@@ -372,4 +372,40 @@ void main() {
       expect(text, contains('Ziel (ziel)'));
     });
   });
+
+  group('Gruppierung mit Name und Nummer (#116)', () {
+    String auswahl(String name, String label, String gewaehlt) =>
+        '<div id="fitem_id_$name" class="mb-3 row fitem"><div class="col-md-3 col-form-label"><label for="id_$name">$label</label></div>'
+        '<div class="col-md-9 felement" data-fieldtype="select"><select name="$name" id="id_$name">'
+        '<option value="0"${gewaehlt == '0' ? ' selected' : ''}>Keine</option>'
+        '<option value="216"${gewaehlt == '216' ? ' selected' : ''}>Expertengruppierung</option>'
+        '<option value="218"${gewaehlt == '218' ? ' selected' : ''}>Teams</option></select></div></div>';
+
+    List<Einstellung> lesen(String gruppierung, String team) => einstellungenLesen(
+      html_parser
+          .parse('<form class="mform">${auswahl('groupingid', 'Gruppierung', gruppierung)}'
+              '${auswahl('teamsubmissiongroupingid', 'Berücksichtigte Gruppierung', team)}</form>')
+          .querySelector('form')!,
+    );
+
+    test('die gewählte Gruppierung steht mit Nummer in Zeile und JSON, auch bei der Gruppenabgabe', () {
+      final e = lesen('216', '218');
+      expect(e.map((x) => x.zeile), ['  Gruppierung: Expertengruppierung (Nr. 216)', '  Berücksichtigte Gruppierung: Teams (Nr. 218)']);
+      expect(e.first.toJson()['nummer'], 216);
+      // Schlüssel der Prüfsumme und der Rückleseprobe bleiben der Text.
+      expect(e.first.wert, 'Expertengruppierung');
+      expect(e.first.auswahlwert, isNull);
+    });
+
+    test('„Keine" (0) hat keine Nummer', () {
+      final e = lesen('0', '0');
+      expect(e.map((x) => x.zeile), ['  Gruppierung: Keine', '  Berücksichtigte Gruppierung: Keine']);
+      expect(e.first.toJson().containsKey('nummer'), isFalse);
+    });
+
+    test('andere Auswahlfelder bekommen keine Nummer', () {
+      final form = html_parser.parse('<form class="mform">${auswahl('groupmode', 'Gruppenmodus', '216')}</form>').querySelector('form')!;
+      expect(einstellungenLesen(form).single.nummer, isNull);
+    });
+  });
 }

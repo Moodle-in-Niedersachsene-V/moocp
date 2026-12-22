@@ -79,7 +79,8 @@ void setze(Felder f, String name, String wert) {
 // ---------------------------------------------------------------------------
 
 class Einstellung {
-  Einstellung(this.schluessel, this.label, this.wert, {this.verborgen = false, this.optionen, this.auswahlwert});
+  Einstellung(this.schluessel, this.label, this.wert,
+      {this.verborgen = false, this.optionen, this.auswahlwert, this.nummer});
 
   /// Name der Zeile im Formular, etwa duedate, submissionplugins, visible.
   final String schluessel;
@@ -91,9 +92,30 @@ class Einstellung {
   final List<Map<String, Object>>? optionen;
   final String? auswahlwert;
 
+  /// Moodles Nummer der gewählten Gruppierung (nur bei [gruppierungsSchluessel]).
+  final int? nummer;
+
   Map<String, Object?> toJson() =>
       {'schluessel': schluessel, 'label': label, 'wert': wert, if (verborgen) 'verborgen': true,
-        if (optionen != null) 'optionen': optionen, if (auswahlwert != null) 'auswahlwert': auswahlwert};
+        if (optionen != null) 'optionen': optionen, if (auswahlwert != null) 'auswahlwert': auswahlwert,
+        if (nummer != null) 'nummer': nummer};
+
+  /// Die Zeile für die Übersicht; eine Gruppierung mit ihrer Nummer.
+  String get zeile => '  $label: $wert${nummer == null ? '' : ' (Nr. $nummer)'}';
+}
+
+/// Die Einstellungen, die eine Gruppierung wählen: die der Aktivität und, bei
+/// Aufgaben, die der Gruppenabgabe („Berücksichtigte Gruppierung").
+const List<String> gruppierungsSchluessel = ['groupingid', 'teamsubmissiongroupingid'];
+
+/// Die Nummer der gewählten Option einer Gruppierungsauswahl; null bei „keine" (0).
+int? _gruppierungsNummer(_Zeile z) {
+  if (!gruppierungsSchluessel.contains(z.schluessel) || z.steuer.length != 1 || z.steuer.single.localName != 'select') {
+    return null;
+  }
+  final gewaehlt = z.steuer.single.querySelectorAll('option').where((o) => o.attributes.containsKey('selected')).lastOrNull;
+  final n = int.tryParse(gewaehlt?.attributes['value'] ?? '');
+  return n == null || n == 0 ? null : n;
 }
 
 class _Zeile {
@@ -277,6 +299,7 @@ List<String> mehrdeutigeAuswahlfelder(dom.Element form) => [
 List<Einstellung> einstellungenLesen(dom.Element form) => [
       for (final z in _zeilen(form))
         Einstellung(z.schluessel, z.label, _zeilenwert(z, form), verborgen: z.verborgen,
+          nummer: _gruppierungsNummer(z),
           auswahlwert: z.typ != 'radio' ? null : z.steuer.where((s) => s.attributes.containsKey('checked'))
               .map((s) => s.attributes['value'] ?? 'on').firstOrNull,
           optionen: z.typ != 'radio' ? null : [for (final s in z.steuer) {

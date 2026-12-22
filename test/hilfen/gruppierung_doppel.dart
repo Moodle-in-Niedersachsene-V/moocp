@@ -36,7 +36,7 @@ class GruppierungDoppel extends MoodleDoppel {
     seiten['/group/assign.php'] = (q) {
       final drin = gruppierungen[int.parse(q['id']!)]!.gruppen;
       String auswahl(String name, Iterable<int> ids) =>
-          '<select name="$name" multiple>${[for (final g in ids) '<option value="$g">${gruppen[g]}</option>'].join()}</select>';
+          '<select name="$name" multiple>${[for (final g in ids) '<option value="$g." title="${gruppen[g]}">${gruppen[g]}</option>'].join()}</select>';
       return '<form id="assignform" method="post" action="">'
           '<input type="hidden" name="sesskey" value="${MoodleDoppel.sesskey}">'
           '${auswahl('removeselect[]', drin)}${auswahl('addselect[]', gruppen.keys.where((g) => !drin.contains(g)))}'
@@ -44,7 +44,7 @@ class GruppierungDoppel extends MoodleDoppel {
     };
     // assign.php leitet nach dem Zuordnen nicht um, sondern zeigt die Seite neu.
     formulare['/group/assign.php'] = SeitenFormular(
-        (q, f) => gruppierungen[int.parse(q['id']!)]!.gruppen.addAll(f['addselect[]']!.map(int.parse)),
+        (q, f) => gruppierungen[int.parse(q['id']!)]!.gruppen.addAll(f['addselect[]']!.map((v) => int.parse(v.replaceAll('.', '')))),
         zeigtSeite: true);
   }
 

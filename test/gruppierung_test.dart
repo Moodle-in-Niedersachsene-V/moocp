@@ -210,7 +210,9 @@ void main() {
     expect(gs.single.name, 'ZZ Alt');
     expect(gs.single.gruppen, ['ZZ Gruppe C']);
     final text = await gruppierungenLesenText(moodle, 12);
-    expect(text, contains('„ZZ Alt" (id 10): ZZ Gruppe C'));
+    expect(text, contains('„ZZ Alt" (id 10): ZZ Gruppe C (Nr. 2)'));
+    expect(text, contains('Gruppen ohne Gruppierung: ZZ Gruppe A (Nr. 1)'));
+    expect(text, isNot(contains('idnumber')));
     expect(text, contains('Kurs 12 „ZZ Kurs"'));
     expect(extern.gruppierungen, hasLength(1));
   });

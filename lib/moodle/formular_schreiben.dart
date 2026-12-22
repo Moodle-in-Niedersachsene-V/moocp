@@ -797,11 +797,10 @@ Future<Probe> zuruecklesen(
 }
 
 String wichtigeText(FormularGelesen g) {
-  final zeigen = [...?wichtigeEinstellungen[g.modul], ...immerZeigen];
+  final zeigen = [...?wichtigeEinstellungen[g.modul], ...gruppierungsSchluessel, ...immerZeigen];
   return [
     for (final k in zeigen)
-      for (final e in g.einstellungen.where((e) => e.schluessel == k))
-        '  ${e.label}: ${e.wert}',
+      for (final e in g.einstellungen.where((e) => e.schluessel == k)) e.zeile,
   ].join('\n');
 }
 

@@ -1,7 +1,10 @@
 // Gruppierungen eines Kurses: lesen, anlegen, Gruppen zuordnen (E33).
 //
-// Gelesen werden nur Namen. Die Gruppierung steht in ihrem Formular
-// (grouping.php), die Gruppen darin auf der Zuordnungsseite (assign.php).
+// Gelesen werden nur Namen und Moodles interne Nummern (nie das Freitextfeld
+// „Gruppen-ID"). Die Gruppierung steht in ihrem Formular (grouping.php), die
+// Gruppen darin auf der Zuordnungsseite (assign.php); dort stehen auch die
+// Gruppen ohne Gruppierung zur Wahl. Gibt es im Kurs keine Gruppierung,
+// kommen die Gruppen aus dem Angebot der Voraussetzungen (verfuegbarkeit_init).
 // Die Seiten index, members und overview zeigen Mitglieder und bleiben
 // gesperrt (A1); diese Datei braucht sie nicht.
 //
@@ -22,17 +25,24 @@ import 'package:html/parser.dart' as html_parser;
 
 import '../freigabe.dart';
 import 'formular.dart';
+import 'gruppen_ausgabe.dart';
 import 'formular_lesen.dart';
 import 'formular_schreiben.dart';
 import 'kurs.dart';
 import 'moodle_zugang.dart';
 import 'schreiben.dart';
+import 'verfuegbarkeit_init.dart';
+
+/// Eine Gruppe mit Moodles interner Nummer; null, wenn die Seite keine zeigt.
+typedef Gruppe = ({int? id, String name});
 
 class Gruppierung {
-  Gruppierung(this.id, this.name, this.gruppen);
+  Gruppierung(this.id, this.name, this.mitNummern);
   final int id;
   final String name;
-  final List<String> gruppen;
+  final List<Gruppe> mitNummern;
+
+  List<String> get gruppen => [for (final g in mitNummern) g.name];
 }
 
 /// Eine Gruppierung, die im Kurs fehlt. Kein stilles Abbrechen: Die Meldung
@@ -115,17 +125,32 @@ Future<(dom.Element, Antwort)> _zuordnung(MoodleZugang moodle, int gruppierung) 
   return (_formular(r.text, '#assignform'), r);
 }
 
-/// Alle Gruppierungen des Kurses mit ihren Gruppen (nur Namen).
-Future<List<Gruppierung>> gruppierungenLesen(MoodleZugang moodle, int kurs) async {
+/// Moodle schreibt die Nummer in den Wert der Option mit einem Punkt dahinter („5.").
+int? _gruppenNummer(String wert) => int.tryParse(wert.replaceFirst(RegExp(r'\.$'), ''));
+
+List<Gruppe> _gruppen(dom.Element form, String auswahl) => [
+  for (final o in _optionen(form, auswahl)) (id: _gruppenNummer(o.$1), name: o.$2),
+];
+
+/// Die Gruppierungen und, von der ersten Zuordnungsseite, alle Gruppen des
+/// Kurses (null ohne Gruppierung).
+Future<({List<Gruppierung> gruppierungen, List<Gruppe>? alle})> _lesen(MoodleZugang moodle, int kurs) async {
   final aus = <Gruppierung>[];
+  List<Gruppe>? alle;
   for (final id in await gruppierungsIds(moodle, kurs)) {
     final f = _formular((await moodle.lesen('/group/grouping.php?id=$id')).text, 'form.mform');
     final name = formularFelder(f).where((e) => e.key == 'name').map((e) => e.value).firstOrNull ?? '';
     final (zuordnung, _) = await _zuordnung(moodle, id);
-    aus.add(Gruppierung(id, name.trim(), [for (final o in _optionen(zuordnung, 'removeselect[]')) o.$2]));
+    final drin = _gruppen(zuordnung, 'removeselect[]');
+    alle ??= [...drin, ..._gruppen(zuordnung, 'addselect[]')];
+    aus.add(Gruppierung(id, name.trim(), drin));
   }
-  return aus;
+  return (gruppierungen: aus, alle: alle);
 }
+
+/// Alle Gruppierungen des Kurses mit ihren Gruppen.
+Future<List<Gruppierung>> gruppierungenLesen(MoodleZugang moodle, int kurs) async =>
+    (await _lesen(moodle, kurs)).gruppierungen;
 
 /// Die Gruppen, die es im Kurs gibt -- soweit sich das ohne die gesperrte
 /// Gruppenübersicht feststellen lässt: Auf der Zuordnungsseite jeder
@@ -140,18 +165,53 @@ Future<List<String>?> kursGruppen(MoodleZugang moodle, List<Gruppierung> vorhand
   ];
 }
 
-String gruppierungenText(int kurs, String kursname, List<Gruppierung> gs) {
+/// Die Gruppen, die in keiner Gruppierung stehen. Hat der Kurs keine
+/// Gruppierung, kommen alle Gruppen aus dem Angebot der Voraussetzungen; ist
+/// auch das nicht zu lesen, ist es unbekannt (null).
+Future<List<Gruppe>?> _ohneGruppierung(
+  MoodleZugang moodle,
+  int kurs,
+  List<Gruppierung> gruppierungen,
+  List<Gruppe>? alle,
+) async {
+  final angebot = alle == null ? await voraussetzungsangebotDesKurses(moodle, kurs) : null;
+  if (alle == null && angebot == null) return null;
+  final alleGruppen = alle ?? [for (final g in angebot!.gruppen) (id: g.id, name: g.name)];
+  bool drin(Gruppe g) =>
+      gruppierungen.any((gr) => gr.mitNummern.any((x) => g.id != null ? x.id == g.id : x.name == g.name));
+  return [
+    for (final g in alleGruppen)
+      if (!drin(g)) g,
+  ];
+}
+
+String _gruppenListe(Iterable<Gruppe> gs) => gs.map((g) => gruppeMitNummer(g.name, g.id)).join(', ');
+
+String gruppierungenText(int kurs, String kursname, List<Gruppierung> gs, {List<Gruppe>? ohneGruppierung}) {
   final b = StringBuffer()..writeln('Gruppierungen in $kursname: ${gs.length}');
   for (final g in gs) {
-    b.writeln('  „${g.name}" (id ${g.id}): ${g.gruppen.isEmpty ? 'keine Gruppen' : g.gruppen.join(', ')}');
+    b.writeln('  „${g.name}" (id ${g.id}): ${g.mitNummern.isEmpty ? 'keine Gruppen' : _gruppenListe(g.mitNummern)}');
   }
-  b.write('Nur Namen; Mitglieder liest die App nicht. Gruppennamen können Namen von Lernenden enthalten: '
-      'nicht an Dritte weitergeben und nicht in erzeugte Inhalte übernehmen.');
+  b.writeln(switch (ohneGruppierung) {
+    null => 'Gruppen ohne Gruppierung: nicht zu lesen.',
+    [] => 'Gruppen ohne Gruppierung: keine.',
+    final o => 'Gruppen ohne Gruppierung: ${_gruppenListe(o)}',
+  });
+  b.write('Nur Namen und Moodles interne Nummern (Nr.), für Voraussetzungen und Einstellungen; das Freitextfeld '
+      '„Gruppen-ID" liest die App nicht. Mitglieder und ihre Zahl liest die App nicht. Gruppennamen können Namen '
+      'von Lernenden enthalten: nicht an Dritte weitergeben und nicht in erzeugte Inhalte übernehmen.');
   return b.toString();
 }
 
-Future<String> gruppierungenLesenText(MoodleZugang moodle, int kurs) async =>
-    gruppierungenText(kurs, await kursBezeichnung(moodle, kurs), await gruppierungenLesen(moodle, kurs));
+Future<String> gruppierungenLesenText(MoodleZugang moodle, int kurs) async {
+  final gelesen = await _lesen(moodle, kurs);
+  return gruppierungenText(
+    kurs,
+    await kursBezeichnung(moodle, kurs),
+    gelesen.gruppierungen,
+    ohneGruppierung: await _ohneGruppierung(moodle, kurs, gelesen.gruppierungen, gelesen.alle),
+  );
+}
 
 /// Die Meldungen an den Feldern eines erneut gezeigten Formulars; leer, wenn
 /// die Seite das abgesendete Formular (erkannt an [marke]) nicht zeigt. Nur so
@@ -240,7 +300,7 @@ Future<String> gruppierungAnlegen(
   final vorab = await _stand(moodle, kurs, wunsch, namen);
   if (vorab.bestehende case final b? when vorab.zuordnen.isEmpty) {
     return 'Unverändert: Die Gruppierung „${b.name}" (id ${b.id}) gibt es in Kurs $kurs schon, '
-        'mit ${namen.isEmpty ? 'allen gewünschten' : 'diesen'} Gruppen: ${b.gruppen.join(', ')}. verified: true';
+        'mit ${namen.isEmpty ? 'allen gewünschten' : 'diesen'} Gruppen: ${b.gruppen.map(gruppenNameAusgeben).join(', ')}. verified: true';
   }
 
   _Stand? schonGelesen = vorab;
@@ -373,8 +433,8 @@ Future<String> gruppierungAnlegen(
       meldung: (s, wieGeplant) =>
           '${!wieGeplant ? 'NICHT vollständig angelegt' : s.bestehende == null ? 'Angelegt' : 'Ergänzt'}: '
           'Gruppierung „$wunsch"${id == null ? '' : ' (id $id)'} in Kurs $kurs '
-          'mit Gruppen: ${danach == null || danach!.gruppen.isEmpty ? 'keine' : danach!.gruppen.join(', ')}.'
-          '${angelegt.isEmpty ? '' : ' Neu angelegte Gruppen: ${angelegt.join(', ')}.'}',
+          'mit Gruppen: ${danach == null || danach!.gruppen.isEmpty ? 'keine' : danach!.gruppen.map(gruppenNameAusgeben).join(', ')}.'
+          '${angelegt.isEmpty ? '' : ' Neu angelegte Gruppen: ${angelegt.map(gruppenNameAusgeben).join(', ')}.'}',
     ),
   );
   return ergebnis.text;

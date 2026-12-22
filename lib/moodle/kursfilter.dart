@@ -399,7 +399,9 @@ Schreibauftrag<_FilterZiel> _filterAuftrag(MoodleZugang moodle, int kurs, KursSt
           return () async {
             final a = await moodle.senden('/filter/manage.php', felder);
             if (moodle.umleitungsziel(a) != null) return;
-            throw FormularAbgelehnt(formularAbgelehnt(a.status, const []));
+            // Ab HTTP 500 kann das Speichern noch laufen: Ausgang unklar (E37).
+            final meldung = formularAbgelehnt(a.status, const []);
+            throw a.status >= 500 ? MoodleFehler(meldung) : FormularAbgelehnt(meldung);
           };
         }),
       ],

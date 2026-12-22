@@ -167,6 +167,21 @@ void _faelle(String basispfad) {
       expect(stand.sperren, isEmpty);
     });
 
+    test('HTTP 500 beim Speichern: Ausgang unklar, Sperre, die übrigen nicht versucht', () async {
+      doppel.ablehnenAb = 1;
+      doppel.ablehnenSeitenStatus = 500;
+      final a = await stand.mitFreigabe(
+        'filter_setzen',
+        eintraege([kurs('glossary', 'an'), seite('mathjaxloader', 'aus')]),
+        ja: true,
+      );
+      expect(doppel.schreibversuche, [_speichern]);
+      expect(a.antwort, contains('HTTP 500'));
+      expect(a.antwort, contains('nicht versucht'));
+      expect(a.antwort, contains('Gesamt: 0 von 2'));
+      expect(stand.sperren, hasLength(1));
+    });
+
     test('Kontextnummer, die nicht zum Kurs gehört: die Positivliste sperrt das Schreiben', () async {
       await stand.ohneFreigabe('kurs_filter', {'kurs': MoodleDoppel.kurs, 'cmid': seiteCmid});
       await expectLater(

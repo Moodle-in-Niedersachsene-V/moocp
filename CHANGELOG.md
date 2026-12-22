@@ -3,6 +3,7 @@
 ## 0.16.0
 
 ### 🐛 Fehlerbehebungen
+- KI-Werkzeuge: Fragt ein KI-Werkzeug ein Profil an, das nicht angemeldet ist, zeigt moocp einen Hinweis im Fenster, bei welchem Profil die Anmeldung fehlt (bisher erfuhr das nur die KI).
 - Moodle im Unterordner: `status` nennt die vollständige Adresse der Moodle-Instanz samt Unterordner (bisher nur den Rechnernamen); Links auf Aktivitäten, die die KI daraus baut, führen damit zur richtigen Seite, und moocp erkennt sie beim Lesen als Verweis auf die Aktivität.
 
 ## 0.15.0

@@ -17,9 +17,9 @@
 ;   als Archiv. Jedes Release braucht deshalb je System
 ;   <kurzname>_<system>_<arch>_<version>.zip samt .zip.sha256 (README des
 ;   Beispiel-Plugins).
-; - Er läuft sichtbar und ohne Parameter durch, denn so startet moocp ihn
-;   beim Update, und er kommt mit laufender moocp zurecht: moocp wartet
-;   dann auf sein Ende, und das Plugin läuft zu diesem Zeitpunkt nicht
+; - Er läuft sichtbar und ohne Parameter durch, wenn der Benutzer ihn von
+;   Hand startet; moocp startet ihn nie und wartet nicht auf ihn. Er kommt
+;   mit laufender moocp zurecht, aber das Plugin darf dabei nicht laufen
 ;   (PluginBeendet).
 ; - Er beendet nie einen Prozess, weder moocp noch das Plugin.
 ; - Er ersetzt den Plugin-Ordner ganz, damit die Prüfsumme der Zustimmung
@@ -89,8 +89,8 @@ RequestExecutionLevel user
 ;
 ; Wenige Seiten: Willkommen mit dem Hinweis auf die Zustimmung, Installieren,
 ; Fertig. Keine Seite zur Wahl des Ordners, denn moocp lädt nur von
-; PLUGINORDNER, und am Ende kein „moocp starten“: Beim Update läuft moocp
-; schon und wartet auf diesen Installer.
+; PLUGINORDNER, und am Ende kein „moocp starten“: moocp kann dabei schon
+; laufen.
 
 !define MUI_ABORTWARNING
 
@@ -150,8 +150,7 @@ FunctionEnd
 ; Gemeinsam für Installieren und Deinstallieren
 
 ; Läuft das Plugin, ist sein Programm gesperrt: Öffnen zum Schreiben
-; scheitert. Das sollte nicht vorkommen, denn moocp startet den Installer
-; beim Update, bevor es das Plugin startet, und von Hand installiert man
+; scheitert. Das sollte nicht vorkommen, denn von Hand installiert man
 ; meist ohne laufende moocp. Läuft es doch (moocp ist offen, oder ein
 ; Entwickler hat es gestartet), nicht beenden, sondern darum bitten, moocp
 ; zu schließen: moocp beendet seine Plugins selbst, und nur beim regulären

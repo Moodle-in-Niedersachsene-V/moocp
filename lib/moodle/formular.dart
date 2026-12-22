@@ -17,6 +17,7 @@
 import 'package:html/dom.dart' as dom;
 
 import 'moodle_zugang.dart';
+import 'overall_feedback.dart';
 
 // ---------------------------------------------------------------------------
 // Felder wie ein Browser
@@ -130,6 +131,8 @@ List<_Zeile> _zeilen(dom.Element form) {
           e
     ];
     if (steuer.isEmpty) continue;
+    // The boundaries of the overall feedback are one setting together.
+    if (steuer.every((s) => isBoundaryField(s.attributes['name']!))) continue;
     // Moodle kann jede Option als eigene fitem-Zeile rendern; der Name bindet die Gruppe.
     if (steuer.every(_istRadio) && steuer.map((s) => s.attributes['name']).toSet().length == 1) {
       final name = steuer.first.attributes['name']!;
@@ -283,6 +286,7 @@ List<Einstellung> einstellungenLesen(dom.Element form) => [
             'wert': s.attributes['value'] ?? 'on', 'label': _radioLabel(s, form),
             if (s.attributes.containsKey('disabled')) 'deaktiviert': true,
           }]),
+      if (hasOverallFeedback(form)) readOverallFeedback(formularFelder(form)),
       if (_wahlgruppen(form) case final gruppen when gruppen.isNotEmpty)
         Einstellung(gruppenlimitsSchluessel, 'Gruppenlimits', _limitText(gruppen)),
     ];
@@ -524,6 +528,10 @@ List<Gesetzt> einstellungenSetzen(dom.Element form, Felder f, Map<String, Object
   for (final a in aenderungen.entries) {
     if (a.key == gruppenlimitsSchluessel) {
       aus.add(_gruppenlimitsSetzen(form, f, a.value));
+      continue;
+    }
+    if (a.key == overallFeedbackKey) {
+      aus.add(setOverallFeedback(form, f, a.value));
       continue;
     }
     final z = zeilen[a.key];

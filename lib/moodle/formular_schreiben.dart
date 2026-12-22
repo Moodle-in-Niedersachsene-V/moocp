@@ -53,6 +53,7 @@ import 'kurs_aendern.dart' show einrueckungPruefen, kursAktion;
 import 'lernlandkarte_entwurf.dart';
 import 'lokale_datei.dart';
 import 'moodle_zugang.dart';
+import 'overall_feedback.dart';
 import 'schreiben.dart';
 import 'stack_skripte.dart';
 import 'schreibdatensatz.dart';
@@ -378,6 +379,10 @@ Future<Formular> formularHolen(
       'Ziel, und darf das in moocp angemeldete Konto es bearbeiten? $kontoHinweis',
     );
   }
+  return _formular(r, form);
+}
+
+Formular _formular(Antwort r, dom.Element form) {
   final felder = formularFelder(form);
   final action = form.attributes['action'];
   // Ohne action: der Pfad der Antwort ohne Query, schon ein Moodle-Pfad.
@@ -394,6 +399,91 @@ Future<Formular> formularHolen(
     },
     r,
   );
+}
+
+/// Moodle did not answer a request for further fields with the form as
+/// expected: whether it saved is unclear (E37).
+class UnclearFieldRequest extends MoodleFehler {
+  UnclearFieldRequest(super.meldung);
+}
+
+/// The buttons with which Moodle saves or cancels.
+const _saveButtons = {'submitbutton', 'submitbutton2', 'cancel'};
+
+/// Gets further fields into a form without saving (Moodle's `repeat_elements`):
+/// presses [button] until the hidden [counter] is at least [atLeast] and returns
+/// the form as read again. The values of the form go along unchanged, a save
+/// button never.
+///
+/// Moodle's HTML does not mark such buttons as harmless, so the caller names
+/// button and counter. A redirect means Moodle saved after all; like any other
+/// unclear outcome it calls [onUnclear] and throws [UnclearFieldRequest].
+/// [onUnclear] locks according to E37 and returns the hint about that
+/// operation. Nothing is repeated.
+Future<Formular> requestMoreFields(
+  MoodleZugang moodle,
+  Formular form, {
+  required String button,
+  required String counter,
+  required int atLeast,
+  required String Function() onUnclear,
+}) async {
+  if (_saveButtons.contains(button)) {
+    throw MoodleFehler('„$button" speichert das Formular und fordert keine Felder an. Nichts gesendet.');
+  }
+  int count(Formular f) =>
+      int.tryParse(wertIn(f.felder, counter) ?? '') ??
+      (throw MoodleFehler('Dem Formular fehlt der Zähler $counter. Nichts gespeichert.'));
+  var current = form;
+  while (count(current) < atLeast) {
+    final element = current.form.querySelector('input[name="$button"], button[name="$button"]');
+    if (element == null) {
+      throw MoodleFehler('Dem Formular fehlt der Knopf $button für weitere Felder. Nichts gespeichert.');
+    }
+    Never unclear(String what) {
+      final hint = onUnclear();
+      throw UnclearFieldRequest('Beim Anfordern weiterer Felder $what. Ausgang unklar.\n$hint');
+    }
+
+    final Antwort r;
+    try {
+      r = await moodle.senden(current.aktion, [...current.felder, MapEntry(button, element.attributes['value'] ?? '')]);
+    } catch (e) {
+      if (fehlerfolge(e) != Fehlerfolge.offenHalten) rethrow;
+      unclear('kam keine Antwort (${e is MoodleFehler ? e.meldung : e.runtimeType})');
+    }
+    if (r.status >= 300 && r.status < 400) unclear('hat Moodle weitergeleitet, also doch gespeichert');
+    if (r.status >= 500) unclear('antwortete Moodle mit HTTP ${r.status}');
+    final answerForm = r.status == 200 ? hauptformular(html_parser.parse(r.text)) : null;
+    if (answerForm == null) {
+      throw MoodleFehler('Moodle liefert nach dem Knopf $button kein Formular (HTTP ${r.status}). '
+          'Nichts gespeichert.');
+    }
+    final next = _formular(r, answerForm);
+    if (count(next) <= count(current)) {
+      throw MoodleFehler('Der Knopf $button liefert keine weiteren Felder. Nichts gespeichert.');
+    }
+    current = next;
+  }
+  return current;
+}
+
+/// A form with enough ranges for the overall-feedback boundaries requested in
+/// [settings]. They are checked first, before any request.
+Future<Formular> _withOverallFeedbackFields(
+  MoodleZugang moodle,
+  Formular form,
+  Map<String, Object?> settings, {
+  required String Function() onUnclear,
+}) async {
+  if (!settings.containsKey(overallFeedbackKey)) return form;
+  final value = settings[overallFeedbackKey];
+  setOverallFeedback(form.form, [...form.felder], value);
+  return requestMoreFields(moodle, form,
+      button: overallFeedbackButton,
+      counter: overallFeedbackCounter,
+      atLeast: overallFeedbackBoundaries(value).length,
+      onUnclear: onUnclear);
 }
 
 /// Lädt eine Datei in einen Entwurfsbereich, wie der Dateiauswahl-Dialog es
@@ -987,6 +1077,12 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
       );
     }
   }
+  if (typ == 'quiz') {
+    final count = einstellungen.containsKey(overallFeedbackKey)
+        ? overallFeedbackBoundaries(einstellungen[overallFeedbackKey]).length
+        : 0;
+    checkOverallFeedbackTexts(inhalt.felder, count);
+  }
   final pflicht = pflichtfeld[typ];
   if (pflicht != null && (inhalt.felder[pflicht] ?? '').trim().isEmpty) {
     throw MoodleFehler(
@@ -1021,11 +1117,14 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
     return (struktur: struktur, abschnitt: abschnitt, vorher: vorher);
   }
 
+  // An unclear request for further fields locks like the save itself (E37).
+  var lockUnclear = () => '';
+
   Future<Formular> vorbereitenFormular(
     KursAbschnitt abschnitt,
     Map<String, String> felder,
   ) async {
-    final f = await formularHolen(
+    var f = await formularHolen(
       moodle,
       '/course/modedit.php?add=$typ&type=&course=$kurs'
       '&section=${istSammlung ? 0 : abschnitt.nummer}&return=0&sr=0',
@@ -1050,6 +1149,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
         'ihrem Kursabschnitt, Sichtbarkeit oder Hintergrundbild; nichts angelegt.',
       );
     }
+    f = await _withOverallFeedbackFields(moodle, f, einstellungen, onUnclear: lockUnclear);
     final (neuGeschrieben, neuGesetzt) = await formularFuellen(
       moodle,
       f,
@@ -1135,7 +1235,19 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
       },
       aktionen: (s) => [
         Schreibaktion('${typName(typ)} „$name" anlegen', () async {
-          var aktuell = await vorbereitenMitNeuanmeldung(s.abschnitt, inhalt.felder);
+          lockUnclear = () {
+            // The new activity has no state yet that aendern_status could compare.
+            final datensatz = Schreibdatensatz(moodle, Formularziel.kurs(kurs));
+            if (!datensatz.offen) datensatz.beginnen(const {}, const {});
+            return datensatz.hinweis;
+          };
+          Formular aktuell;
+          try {
+            aktuell = await vorbereitenMitNeuanmeldung(s.abschnitt, inhalt.felder);
+          } on UnclearFieldRequest catch (e) {
+            sendeFehler = e;
+            rethrow;
+          }
           return () async {
             var erneutAngemeldet = false;
             try {
@@ -1153,6 +1265,8 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
                       s.abschnitt,
                       angehalten == null ? inhalt.felder : platzhalterFelder(inhalt.felder),
                     );
+                  } on UnclearFieldRequest {
+                    rethrow;
                   } catch (_) {
                     Error.throwWithStackTrace(abgelaufen, stack);
                   }
@@ -1162,6 +1276,8 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
                   // Neuholen, bleibt die Schutzmeldung die Ursache.
                   try {
                     aktuell = await vorbereitenFormular(s.abschnitt, platzhalterFelder(inhalt.felder));
+                  } on UnclearFieldRequest {
+                    rethrow;
                   } catch (_) {
                     Error.throwWithStackTrace(x, stack);
                   }
@@ -1663,6 +1779,18 @@ Future<Aenderung?> _vorbereiten(
   }
   final lokal = felderIn(quelle);
   final alt = felderIn(stand);
+  // Overall feedback: new ranges have no field yet, dropped ones lose their text.
+  int? boundaryCount;
+  if (einstellungen.containsKey(overallFeedbackKey) && alt.containsKey('feedbacktext[0]')) {
+    boundaryCount = overallFeedbackBoundaries(einstellungen[overallFeedbackKey]).length;
+    checkOverallFeedbackTexts({
+      for (final e in lokal.entries)
+        if (normalisiert(alt[e.key] ?? '') != normalisiert(e.value)) e.key: e.value,
+    }, boundaryCount);
+    for (var i = 0; i <= boundaryCount; i++) {
+      alt.putIfAbsent('feedbacktext[$i]', () => '');
+    }
+  }
   final unbekannt = lokal.keys.where((k) => !alt.containsKey(k)).toList();
   if (unbekannt.isNotEmpty) {
     throw MoodleFehler(
@@ -1808,6 +1936,7 @@ Future<Aenderung?> _vorbereiten(
   // FEATURE_GROUPINGS), bleibt der Wert null statt '' -- alle drei Prüfstellen
   // vergleichen so einheitlich gegen wertIn, und ein neu auftauchendes oder
   // verschwindendes Feld bricht weiter sicher ab.
+  String? droppedRangesHint;
   final gruppenStand = <String, String?>{
     if (MoodleZugang.nurGruppenModule.contains(vorab.modul) || vorab.modul == 'choicegroup')
       for (final k in MoodleZugang.gruppenFelder) k: wertIn(vorab.felder, k),
@@ -1815,6 +1944,15 @@ Future<Aenderung?> _vorbereiten(
   gruppierungPruefen(vorab.form, einstellungen['groupingid'], vorab.kurs);
   final probeFelder = [...vorab.felder];
   final probeSetzen = einstellungenSetzen(vorab.form, probeFelder, einstellungen);
+  if (boundaryCount != null) {
+    final dropped = [
+      for (final e in alt.entries)
+        if (overallFeedbackRange(e.key) case final i? when i > boundaryCount && e.value.trim().isNotEmpty) i + 1,
+    ]..sort();
+    if (dropped.isNotEmpty) {
+      droppedRangesHint = 'Gesamtfeedback: Stufe ${dropped.join(', ')} entfällt samt Text.';
+    }
+  }
   final gruppenWahl = <String, String?>{
     if (MoodleZugang.nurGruppenModule.contains(vorab.modul) || vorab.modul == 'choicegroup')
       for (final k in MoodleZugang.gruppenFelder) k: wertIn(probeFelder, k),
@@ -1824,7 +1962,7 @@ Future<Aenderung?> _vorbereiten(
   final wo = kurs == null ? '' : ', ${await kursBezeichnung(moodle, kurs)}';
 
   final vergleich = <Zeile>[];
-  final einzelheiten = <String>[];
+  final einzelheiten = <String>[?droppedRangesHint];
   for (final k in zuSchreiben) {
     final v = zeilenVergleich(normalisiert(alt[k]!), normalisiert(lokal[k]!));
     einzelheiten.add(
@@ -2026,8 +2164,13 @@ Future<(Formular, List<Gesetzt>)> _formularFuerAenderungPruefen(
 ) async {
   // Vor dem Formular: Hält ein Schutzdienst dessen Abruf an, ist vor der Übergabe geprüft.
   await _pruefeNeuesteVersion(moodle, a.ziel, a.vorab);
-  final f = await formularHolen(moodle, a.ziel.adresse);
+  var f = await formularHolen(moodle, a.ziel.adresse);
   _pruefeAenderungsStand(f, a);
+  f = await _withOverallFeedbackFields(moodle, f, a.einstellungen, onUnclear: () {
+    final datensatz = Schreibdatensatz(moodle, a.ziel);
+    if (!datensatz.offen) datensatz.beginnen(schreibStand(a.stand), _nachherStand(a, const {}, a.gesetzt));
+    return datensatz.hinweis;
+  });
   final gesetzt = einstellungenSetzen(f.form, f.felder, a.einstellungen);
   // Nach der Mutation: der Name ist jetzt auf eine ID aufgelöst; passt sie nicht zur geplanten, wird nichts gespeichert.
   if (a.gruppenWahl.entries.any((e) => wertIn(f.felder, e.key) != e.value)) {
@@ -2061,6 +2204,13 @@ Map<String, String> _nachherStand(
   }
   for (final e in gesetzt) {
     nachher['einstellung:${e.schluessel}'] = schreibPruefsumme(e.auswahlwert ?? e.nachher);
+  }
+  if (a.einstellungen.containsKey(overallFeedbackKey)) {
+    final count = overallFeedbackBoundaries(a.einstellungen[overallFeedbackKey]).length;
+    nachher.removeWhere((k, _) => (overallFeedbackRange(k.replaceAll(RegExp(r'^text:|\.html$'), '')) ?? 0) > count);
+    for (var i = 0; i <= count; i++) {
+      nachher.putIfAbsent('text:feedbacktext[$i].html', () => schreibPruefsumme(''));
+    }
   }
   return nachher;
 }
@@ -2721,6 +2871,8 @@ Schreibauftrag<Aenderung> _aenderungAuftrag(
               // die Sitzungsmeldung weiterreichen, keine Sperre (E37).
               try {
                 f = await fuellen(a, null);
+              } on UnclearFieldRequest {
+                rethrow;
               } catch (_) {
                 Error.throwWithStackTrace(abgelaufen, stack);
               }

@@ -101,25 +101,6 @@ List<String> _aufgeloest(String datei, {Set<String> erlaubt = const {'127.0.0.1'
   return namen;
 }
 
-/// Was das NetLog zu [port] festhält (nur zur Fehlersuche, #557): Ereignistyp,
-/// Phase und Fehlercode je Eintrag, dessen Parameter den Port nennen.
-String _netlogZu(String datei, int port) {
-  try {
-    final log = jsonDecode(File(datei).readAsStringSync()) as Map<String, dynamic>;
-    final typen = {for (final e in (log['constants']['logEventTypes'] as Map).entries) e.value: e.key};
-    final treffer = <String>[];
-    for (final e in (log['events'] as List).cast<Map<String, dynamic>>()) {
-      final params = jsonEncode(e['params']);
-      if (!params.contains(':$port')) continue;
-      final fehler = (e['params'] as Map?)?['net_error'];
-      treffer.add('${typen[e['type']]}/${e['phase']}${fehler == null ? '' : '/$fehler'}');
-    }
-    return treffer.isEmpty ? 'kein Eintrag' : treffer.take(12).join(', ');
-  } catch (e) {
-    return 'nicht lesbar ($e)';
-  }
-}
-
 Future<String?> _lanAdresse() async {
   for (final i in await NetworkInterface.list(type: InternetAddressType.IPv4)) {
     for (final a in i.addresses) {
@@ -274,7 +255,7 @@ setTimeout(() => { window.__fertig = true; }, 4000);
       expect(
         erlaubt.treffer,
         greaterThan(0),
-        reason: 'der erlaubte Tunnel geht auf (Ziel 127.0.0.1:${erlaubt.port}, Browser ${wahl.name}); fetch: $fetchErgebnis; NetLog zum Ziel: ${_netlogZu(netlog, erlaubt.port)}; Protokoll: ${[for (final e in protokoll.eintraege) e.text].join(' | ')}',
+        reason: 'der erlaubte Tunnel geht auf (Ziel 127.0.0.1:${erlaubt.port}, Browser ${wahl.name}); fetch: $fetchErgebnis; Protokoll: ${[for (final e in protokoll.eintraege) e.text].join(' | ')}',
       );
       // Die Seite selbst kam durch die App.
       expect(seite.gesehen, contains(startAdresse));

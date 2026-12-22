@@ -58,6 +58,7 @@ import 'schreiben.dart';
 import 'voraussetzungen.dart' show voraussetzungenStand, voraussetzungenStandSchluessel;
 import 'stack_skripte.dart';
 import 'schreibdatensatz.dart';
+import 'seb.dart';
 export 'schreibdatensatz.dart' show normalisiert;
 import 'zeilenvergleich.dart';
 
@@ -961,6 +962,7 @@ Future<(Map<String, String>, List<Gesetzt>)> formularFuellen(
   gruppierungPruefen(f.form, einstellungen['groupingid'], f.kurs);
   final gesetzt = einstellungenSetzen(f.form, f.felder, einstellungen);
   if (name != null) nameSetzen(f.form, f.felder, name);
+  sebPruefen(f.felder, bereiche.keys);
   final geschrieben = <String, String>{};
   for (final e in felder.entries) {
     if (!f.editoren.contains(e.key)) {
@@ -1975,6 +1977,7 @@ Future<Aenderung?> _vorbereiten(
   gruppierungPruefen(vorab.form, einstellungen['groupingid'], vorab.kurs);
   final probeFelder = [...vorab.felder];
   final probeSetzen = einstellungenSetzen(vorab.form, probeFelder, einstellungen);
+  sebPruefen(probeFelder, [for (final b in bereiche) b.feld]);
   if (boundaryCount != null) {
     final dropped = [
       for (final e in alt.entries)

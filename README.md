@@ -132,7 +132,7 @@ Die Aktivitäten in dieser Tabelle kann die KI lesen, anlegen und ändern – Te
 | Link | `url` | |
 | Unterabschnitt | `subsection` | mit allem, was darin liegt, sichtbar schalten |
 | Buch | `book` | Kapitel anlegen, ändern, verschieben, verbergen, zeigen, löschen |
-| Test | `quiz` | Fragen und Zufallsfragen einfügen, eine Frage gegen eine neue tauschen; Punkte, Reihenfolge, Seiten und Seitenumbrüche, Testabschnitte, Bedingung zur vorigen Frage, Fragen mischen, Beste Bewertung; Gesamtfeedback in beliebig vielen Stufen mit Grenzen in Prozent oder Punkten |
+| Test | `quiz` | Fragen und Zufallsfragen einfügen, eine Frage gegen eine neue tauschen; Punkte, Reihenfolge, Seiten und Seitenumbrüche, Testabschnitte, Bedingung zur vorigen Frage, Fragen mischen, Beste Bewertung; Gesamtfeedback in beliebig vielen Stufen mit Grenzen in Prozent oder Punkten; Safe Exam Browser samt Konfigurationsdatei, soweit die Instanz ihn anbietet |
 | Fragensammlung | `qbank` | Kategorien anlegen; Fragen siehe unten. Moodle legt sie immer im allgemeinen Abschnitt an; verbergen, verschieben und duplizieren gehen bei ihr nicht |
 | Fortschrittsliste\* | `checklist` | Einträge anlegen, ändern, ordnen, einrücken, löschen; aus Kursaktivitäten übernommene Einträge lesen, aus- und einblenden, als Pflicht oder optional setzen |
 | Wiki | `wiki` | Seiten mit Bildern und Dateien schreiben, Seiten löschen – nur gemeinsame Wikis ohne Gruppenmodus; kein interaktives Element und kein Video-Rahmen, Moodle entfernt Rahmen in Wikiseiten |

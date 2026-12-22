@@ -254,10 +254,34 @@ Die Werte stehen in `einstellungen.json` so, wie Moodle sie anzeigt; genau so
 schreibst du sie zurück. Passt ein Wert nicht, nennt die App die
 Möglichkeiten.
 
-Ist das Plugin **Safe Exam Browser** installiert, stehen seine Einstellungen
-(`seb_requiresafeexambrowser` …) in `einstellungen.json`. Für echte Klausuren
-ist das die Einstellung, nach der gefragt wird — sie gehört in die Hand des
-Nutzers, nicht in eine Automatik.
+### Safe Exam Browser
+
+Bietet die Instanz ihn an, stehen seine Einstellungen (`seb_…`) in
+`einstellungen.json` und lassen sich über `aktivitaet_anlegen` und `aendern`
+setzen. Für echte Klausuren wird danach gefragt; ob und wie er verlangt wird,
+entscheidet die Lehrkraft, nicht du.
+
+Zuerst der Modus `seb_requiresafeexambrowser`; die abhängigen Felder wirken nur
+in ihm (im selben Aufruf setzen ist möglich, sonst bricht die App ab):
+
+| Modus | Felder |
+|---|---|
+| 0 nein | keine |
+| 1 manuell | `seb_showsebdownloadlink`, `seb_linkquitseb`, `seb_userconfirmquit`, `seb_allowuserquitseb` (dann `seb_quitpassword`), `seb_allowreloadinexam`, `seb_showsebtaskbar` (dann `seb_showreloadbutton`, `seb_showtime`, `seb_showkeyboardlayout`, `seb_showwificontrol`), `seb_enableaudiocontrol` (dann `seb_muteonstartup`), `seb_allowcapturecamera`, `seb_allowcapturemicrophone`, `seb_allowspellchecking`, `seb_activateurlfiltering` (dann `seb_filterembeddedcontent`, `seb_expressionsallowed`, `seb_regexallowed`, `seb_expressionsblocked`, `seb_regexblocked`) |
+| 2 Vorlage | `seb_templateid`, `seb_showsebdownloadlink`, `seb_allowuserquitseb`, `seb_quitpassword` |
+| 3 Konfigurationsdatei | die Datei, `seb_showsebdownloadlink`, `seb_allowedbrowserexamkeys` |
+| 4 Client-Konfiguration | `seb_showsebdownloadlink`, `seb_allowedbrowserexamkeys` |
+
+- **Welche Modi es gibt**, hängt von Rechten und Vorlagen der Instanz ab; die App
+  nennt die möglichen Werte, wenn einer nicht passt.
+- **Konfigurationsdatei:** die `.seb`-Datei nach
+  `bereiche/filemanager_sebconfigfile/` im Ordner legen (höchstens eine, eine
+  vorhandene vorher entfernen), Modus 3 setzen. Ein anderer Modus löscht sie in
+  Moodle.
+- **Verlangt die Instanz bei SEB ein Testkennwort**, setze `quizpassword` mit.
+- **Hat der Test Versuche**, sind alle SEB-Felder gesperrt.
+- **Kennwörter** (`quizpassword`, `seb_quitpassword`) stehen nicht im Protokoll,
+  aber in `einstellungen.json` und in der Freigabe.
 
 Zwei Einstellungen mit besonderer Wirkung:
 

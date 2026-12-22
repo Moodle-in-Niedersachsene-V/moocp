@@ -3,6 +3,7 @@
 ## 0.16.0
 
 ### 🚀 Neu
+- Voraussetzungen („Zugriff einschränken“) lassen sich über moocp so frei einstellen wie im Browser: `voraussetzungen_lesen` zeigt sie in Worten samt dem, was die Instanz anbietet (Arten, Gruppen, Gruppierungen, Bewertungen, Profilfelder), `voraussetzungen_setzen` fügt einzelne Bedingungen hinzu, ändert oder entfernt sie, stellt UND, ODER, NICHT und die Anzeige ein, für Aktivitäten und Abschnitte. Vorhandene und unbekannte Bedingungen bleiben erhalten.
 - `gruppierungen_lesen` nennt zu jeder Gruppe Moodles interne Nummer, auch zu Gruppen ohne Gruppierung. `aktivitaet_lesen` zeigt die eingestellte Gruppierung einer Aktivität (bei Aufgaben auch die der Gruppenabgabe) mit Name und Nummer. Mitglieder, ihre Zahl und das Freitextfeld „Gruppen-ID“ bleiben ungelesen.
 
 ### 🐛 Fehlerbehebungen

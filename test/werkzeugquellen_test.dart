@@ -76,6 +76,8 @@ const _eingebaut = [
   'kurs_filter',
   'gruppierungen_lesen',
   'gruppierung_anlegen',
+  'voraussetzungen_lesen',
+  'voraussetzungen_setzen',
   'bildschirmfoto',
   'fortschrittsliste_lesen',
   'fortschrittsliste_aendern',

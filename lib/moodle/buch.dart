@@ -1,14 +1,25 @@
 // Bücher (mod_book): Werkzeuge buch_lesen, buchkapitel_anlegen,
-// buchkapitel_loeschen, buchkapitel_verschieben, buch_ordnen. Ein Kapitel
+// buchkapitel_loeschen, buchkapitel_verschieben, buch_ordnen,
+// buchkapitel_sichtbarkeit_setzen. Ein Kapitel
 // ändert das allgemeine aendern (formular_schreiben.dart), denn jedes
 // Kapitel hat ein eigenes Bearbeitungsformular (/mod/book/edit.php).
 //
-// Die Kapitelliste kommt aus der Druckansicht (/mod/book/tool/print/): Sie
-// zeigt sichtbare Kapitel mit ihrer chapterid auf einer Seite. Die normale
-// Ansichtsseite verlinkt das gerade angezeigte Kapitel nicht, seine id fehlt
-// dort. Unterkapitel erkennt man an der Überschriftenebene (Kapitel h2,
-// Unterkapitel h3), nicht an der Nummerierung -- die lässt sich am Buch
-// abschalten.
+// Die Kapitelliste kommt aus dem Inhaltsverzeichnis der Ansichtsseite
+// (/mod/book/view.php): Wer verborgene Kapitel sehen darf, findet dort alle,
+// verborgene mit der Klasse dimmed_text. Das gerade gezeigte Kapitel ist nicht
+// verlinkt; seine id liefert ein zweiter Abruf mit einem anderen Kapitel. Im
+// Bearbeitungsmodus trägt jede Zeile zusätzlich Links mit der id. Ebene ist die
+// Verschachtelung der Liste, die Nummern davor stehen nur beim Buch mit
+// Nummerierung. Die Druckansicht (/mod/book/tool/print/) liefert den Inhalt der
+// sichtbaren Kapitel; verborgene lässt sie aus.
+//
+// Verbergen und Zeigen (/mod/book/show.php) schaltet nur um: Es wird erst
+// gelesen und nur bei Abweichung gesendet. Ein Hauptkapitel gibt allen seinen
+// Unterkapiteln denselben Zustand, und unter einem verborgenen Hauptkapitel
+// hält Moodle jedes Unterkapitel verborgen (book_preload_chapters) -- auch
+// eines, das dorthin verschoben oder dort angelegt wird. Welche Unterkapitel
+// vorher einzeln verborgen waren, weiß danach nur noch die App, wenn sie das
+// Hauptkapitel selbst verborgen hat (MoodleZugang.unterkapitelVorherVerborgen).
 //
 // Umsortieren (/mod/book/move.php, ein Schritt hoch oder runter), gemessen:
 //   Hauptkapitel  bewegt sich als BLOCK mit seinen Unterkapiteln und springt
@@ -26,12 +37,12 @@
 // mit einer Umleitung auf die Buchseite und löscht nichts. Ein Hauptkapitel
 // nimmt seine Unterkapitel mit.
 //
-// Die Druckansicht lässt verborgene Kapitel aus; Positionen aus ihr allein
-// wären dann falsch. Alle vier schreibenden Werkzeuge belegen deshalb vor dem
-// Schreiben und bei der Rückleseprobe, dass die Liste vollständig ist
-// (_vollstaendigeKapitel), und brechen sonst ab.
+// Fehlt einem Konto das Recht auf verborgene Kapitel, wäre die Liste kürzer als
+// das Buch und jede Position falsch. Alle schreibenden Werkzeuge belegen deshalb
+// vor dem Schreiben und bei der Rückleseprobe an den Formularen, dass die Liste
+// vollständig ist (_vollstaendigeKapitel), und brechen sonst ab.
 //
-// Die vier schreibenden Werkzeuge laufen durch den Schreibvorgang
+// Die schreibenden Werkzeuge laufen durch den Schreibvorgang
 // (schreiben.dart); die Sperre nach unklarem Ausgang (E37) gilt je Buch. Von
 // den beiden Aufrufen per Link (delete.php, move.php) belegt nur HTTP 403 eine
 // Ablehnung. Eine Fehlermeldung in einer Seite mit HTTP 200 belegt nichts; den
@@ -54,20 +65,135 @@ import 'moodle_zugang.dart';
 import 'schreiben.dart';
 
 class Kapitel {
-  Kapitel(this.id, this.titel, this.unterkapitel, [this.html = '']);
+  Kapitel(this.id, this.titel, this.unterkapitel, {this.html = '', this.verborgen = false});
   final int id;
   final String titel;
   final bool unterkapitel;
 
-  /// Der Kasten des Kapitels aus der Druckansicht, samt Überschrift.
+  /// Der Kasten des Kapitels, samt Überschrift. Bei verborgenen Kapiteln leer,
+  /// solange niemand den Inhalt braucht (die Druckansicht lässt sie aus).
   final String html;
+  final bool verborgen;
 
-  Map<String, Object?> toJson() => {'id': id, 'titel': titel, 'unterkapitel': unterkapitel};
+  Kapitel mit({bool? unterkapitel, String? html, bool? verborgen}) => Kapitel(id, titel,
+      unterkapitel ?? this.unterkapitel,
+      html: html ?? this.html, verborgen: verborgen ?? this.verborgen);
+
+  Map<String, Object?> toJson() =>
+      {'id': id, 'titel': titel, 'unterkapitel': unterkapitel, 'verborgen': verborgen};
 }
 
-/// Die Kapitel eines Buchs, in ihrer Reihenfolge.
-Future<List<Kapitel>> kapitelLesen(MoodleZugang moodle, int cmid) async =>
-    _kapitelAus(await _druckansicht(moodle, cmid));
+/// Alle Kapitel eines Buchs, auch verborgene, in ihrer Reihenfolge. [bekannt]
+/// ist eine Kapitel-id, die der Aufrufer schon nennt: Hat das Buch nur ein
+/// Kapitel, belegt der Abruf damit, welches es ist.
+Future<List<Kapitel>> kapitelLesen(MoodleZugang moodle, int cmid, {int? bekannt}) async {
+  final druck = await _druckansicht(moodle, cmid);
+  final gedruckt = {for (final k in _kapitelAus(druck)) k.id: k};
+  if (gedruckt.isEmpty) {
+    // Eine Seite ohne Kapitel zählt nur dann, wenn sie sich als Druckansicht zu
+    // erkennen gibt. Sonst hieße jede andere Seite mit HTTP 200 „alles gelöscht".
+    if (druck.querySelector('.book_title') == null) {
+      throw MoodleFehler('Die Kapitel des Buchs cmid $cmid ließen sich nicht lesen.');
+    }
+    // Ein leeres Buch hat keine Ansichtsseite; ein Buch nur mit verborgenen
+    // Kapiteln hat ein Kapitel an der ersten Stelle.
+    if (!await _belegt(moodle, cmid, 1)) return [];
+  }
+  return [
+    for (final e in await _verzeichnis(moodle, cmid, gedruckt.keys, bekannt))
+      Kapitel(
+        e.id,
+        switch (gedruckt[e.id]?.titel) { final String t when t.isNotEmpty => t, _ => e.titel },
+        e.unterkapitel,
+        html: gedruckt[e.id]?.html ?? '',
+        verborgen: e.verborgen,
+      ),
+  ];
+}
+
+typedef _Eintrag = ({int? id, String titel, bool unterkapitel, bool verborgen});
+
+Future<(dom.Document, List<_Eintrag>)> _ansicht(MoodleZugang moodle, int cmid, [int? kapitel]) async {
+  final r = await moodle.lesen('/mod/book/view.php?id=$cmid${kapitel == null ? '' : '&chapterid=$kapitel'}');
+  final d = html_parser.parse(r.text);
+  final verzeichnis = d.querySelector('.book_toc');
+  if (r.status != 200 || verzeichnis == null) {
+    throw MoodleFehler('Das Inhaltsverzeichnis des Buchs cmid $cmid ließ sich nicht lesen (HTTP ${r.status}).');
+  }
+  final nummeriert = verzeichnis.classes.contains('book_toc_numbered');
+  int? parameter(dom.Element? a, String datei, String name) {
+    final ziel = Uri.tryParse(a?.attributes['href'] ?? '');
+    if (ziel == null || !ziel.path.endsWith(datei)) return null;
+    return int.tryParse(ziel.queryParameters[name] ?? '');
+  }
+
+  final eintraege = <_Eintrag>[];
+  for (final li in verzeichnis.querySelectorAll('li')) {
+    // Der Titel: ein Link oder (beim gezeigten Kapitel) <strong>, im
+    // Bearbeitungsmodus in einem Kasten neben den Knöpfen.
+    bool titelArt(dom.Element e) => e.localName == 'a' || e.localName == 'strong';
+    final kasten = li.children.where((e) => e.localName == 'div').firstOrNull;
+    final titel = li.children.where(titelArt).firstOrNull ?? kasten?.children.where(titelArt).firstOrNull;
+    if (titel == null) continue;
+    var unter = false;
+    for (var eltern = li.parent; eltern != null && eltern != verzeichnis; eltern = eltern.parent) {
+      if (eltern.localName == 'li') unter = true;
+    }
+    var text = titel.text.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (nummeriert) text = text.replaceFirst(RegExp(r'^((\d+|x)\.)+\s*'), '');
+    eintraege.add((
+      id: parameter(titel, '/view.php', 'chapterid') ??
+          kasten
+              ?.querySelectorAll('a')
+              .map((a) => parameter(a, '/edit.php', 'id'))
+              .nonNulls
+              .firstOrNull,
+      titel: text,
+      unterkapitel: unter,
+      verborgen: titel.classes.contains('dimmed_text') || titel.querySelector('.dimmed_text') != null,
+    ));
+  }
+  return (d, eintraege);
+}
+
+/// Das Inhaltsverzeichnis mit allen ids.
+Future<List<({int id, String titel, bool unterkapitel, bool verborgen})>> _verzeichnis(
+    MoodleZugang moodle, int cmid, Iterable<int> gedruckt, int? bekannt) async {
+  var (seite, eintraege) = await _ansicht(moodle, cmid);
+  var offen = eintraege.indexWhere((e) => e.id == null);
+  int? gezeigt;
+  if (offen >= 0) {
+    final anderes = eintraege.map((e) => e.id).nonNulls.firstOrNull;
+    if (anderes != null) {
+      // Zeigt Moodle ein anderes Kapitel, ist das erste verlinkt.
+      final (_, zweite) = await _ansicht(moodle, cmid, anderes);
+      if (zweite.length == eintraege.length) gezeigt = zweite[offen].id;
+    } else if (eintraege.length == 1) {
+      // Nur ein Kapitel: der Link „Dieses Kapitel drucken", sonst die
+      // Druckansicht, sonst die genannte id (Moodle weist eine fremde ab).
+      final drucken = {
+        for (final a in seite.querySelectorAll('a[href*="/mod/book/tool/print/"]'))
+          int.tryParse(Uri.tryParse(a.attributes['href'] ?? '')?.queryParameters['chapterid'] ?? ''),
+      }.nonNulls;
+      gezeigt = drucken.singleOrNull ?? gedruckt.singleOrNull;
+      if (gezeigt == null && bekannt != null) {
+        await _ansicht(moodle, cmid, bekannt);
+        gezeigt = bekannt;
+      }
+    }
+  }
+  return [
+    for (final (i, e) in eintraege.indexed)
+      (
+        id: e.id ??
+            (i == offen ? gezeigt : null) ??
+            (throw MoodleFehler('Im Inhaltsverzeichnis des Buchs cmid $cmid ließ sich nicht jede Kapitelnummer lesen.')),
+        titel: e.titel,
+        unterkapitel: e.unterkapitel,
+        verborgen: e.verborgen,
+      ),
+  ];
+}
 
 Future<dom.Document> _druckansicht(MoodleZugang moodle, int cmid) async {
   final r = await moodle.lesen('/mod/book/tool/print/index.php?id=$cmid');
@@ -76,18 +202,6 @@ Future<dom.Document> _druckansicht(MoodleZugang moodle, int cmid) async {
         'Ohne sie fehlen die Kapitelnummern; sie kann von der Administration abgeschaltet sein.');
   }
   return html_parser.parse(r.text);
-}
-
-/// Eine Seite ohne Kapitel zählt nur als leeres Buch,
-/// wenn sie sich als Druckansicht zu erkennen gibt. Sonst hieße jede andere
-/// Seite mit HTTP 200 „alles gelöscht".
-Future<List<Kapitel>> _kapitelZuruecklesen(MoodleZugang moodle, int cmid) async {
-  final d = await _druckansicht(moodle, cmid);
-  final kapitel = _kapitelAus(d);
-  if (kapitel.isEmpty && d.querySelector('.book_title') == null) {
-    throw MoodleFehler('Die Kapitel des Buchs cmid $cmid ließen sich nicht lesen.');
-  }
-  return kapitel;
 }
 
 List<Kapitel> _kapitelAus(dom.Document d) {
@@ -105,53 +219,89 @@ List<Kapitel> _kapitelAus(dom.Document d) {
           // Die vorangestellte Nummer („1.2.") gehört nicht zum Titel.
           (h?.text ?? '').replaceAll(RegExp(r'\s+'), ' ').trim().replaceFirst(RegExp(r'^(\d+\.)+\s*'), ''),
           h != null && int.parse(h.localName!.substring(1)) > oben,
-          el.innerHtml,
+          html: el.innerHtml,
         )
   ];
 }
 
-String _liste(List<Kapitel> k) =>
-    [for (final (i, x) in k.indexed) '${i + 1}. ${x.unterkapitel ? '  ' : ''}${x.titel} [id ${x.id}]'].join('\n');
+String _liste(List<Kapitel> k) => [
+      for (final (i, x) in k.indexed)
+        '${i + 1}. ${x.unterkapitel ? '  ' : ''}${x.titel} [id ${x.id}]${x.verborgen ? ' (verborgen)' : ''}'
+    ].join('\n');
 
 const _buchformular = '_qf__book_chapter_edit_form';
 
-/// Die Druckansicht lässt verborgene Kapitel aus. Vor jedem Schreiben belegen die
-/// tatsächlichen Seitennummern, dass es keine Lücke gibt. Beim Einfügen zeigt
-/// Moodle in „details" den Vorgänger an, wenn diese Seitennummer belegt ist
-/// (mod/book/edit.php und edit_form.php). So fällt auch ein verborgenes
-/// Kapitel nach dem letzten gedruckten auf.
-Future<List<Kapitel>> _vollstaendigeKapitel(MoodleZugang moodle, int cmid) async {
-  final kapitel = await _kapitelZuruecklesen(moodle, cmid);
-  Never unvollstaendig() => throw MoodleFehler(
-      'Die vollständige Kapitelliste des Buchs cmid $cmid ließ sich nicht belegen. '
-      'Die Druckansicht kann verborgene Kapitel auslassen.');
-
-  Future<Formular> holen(String query, int seite, int id) async {
-    final f = await formularHolen(moodle, '/mod/book/edit.php?cmid=$cmid&$query', mitFeld: _buchformular);
-    final formularId = wertIn(f.felder, 'id');
-    if (wertIn(f.felder, 'cmid') != '$cmid' ||
-        wertIn(f.felder, 'pagenum') != '$seite' ||
-        (id == 0 ? !const {'', '0'}.contains(formularId) : formularId != '$id')) {
-      unvollstaendig();
-    }
-    return f;
+Future<Formular> _kapitelFormular(
+    MoodleZugang moodle, int cmid, String query, int seite, int id, Never Function() unvollstaendig) async {
+  final f = await formularHolen(moodle, '/mod/book/edit.php?cmid=$cmid&$query', mitFeld: _buchformular);
+  final formularId = wertIn(f.felder, 'id');
+  if (wertIn(f.felder, 'cmid') != '$cmid' ||
+      wertIn(f.felder, 'pagenum') != '$seite' ||
+      (id == 0 ? !const {'', '0'}.contains(formularId) : formularId != '$id')) {
+    unvollstaendig();
   }
+  return f;
+}
+
+Never _unvollstaendig(int cmid) => throw MoodleFehler(
+    'Die vollständige Kapitelliste des Buchs cmid $cmid ließ sich nicht belegen. '
+    'Das Inhaltsverzeichnis kann verborgene Kapitel auslassen.');
+
+/// Ob an der Stelle [seite] ein Kapitel steht: Beim Einfügen dahinter zeigt
+/// Moodle in „details" den Vorgänger an, wenn diese Seitennummer belegt ist
+/// (mod/book/edit.php und edit_form.php).
+Future<bool> _belegt(MoodleZugang moodle, int cmid, int seite) async {
+  final f = await _kapitelFormular(
+      moodle, cmid, 'pagenum=$seite', seite + 1, 0, () => _unvollstaendig(cmid));
+  return f.form.querySelector('#fitem_id_details, [data-name="details"]') != null;
+}
+
+/// Vor jedem Schreiben belegen die tatsächlichen Seitennummern, dass die Liste
+/// keine Lücke hat und hinten nichts fehlt.
+Future<List<Kapitel>> _vollstaendigeKapitel(MoodleZugang moodle, int cmid, {int? bekannt}) async {
+  final kapitel = await kapitelLesen(moodle, cmid, bekannt: bekannt);
+  Never unvollstaendig() => _unvollstaendig(cmid);
 
   final vollstaendig = <Kapitel>[];
   for (final (i, k) in kapitel.indexed) {
-    final f = await holen('id=${k.id}', i + 1, k.id);
+    final f = await _kapitelFormular(moodle, cmid, 'id=${k.id}', i + 1, k.id, unvollstaendig);
     final unter = f.felder.where((e) => e.key == 'subchapter').lastOrNull?.value;
     if (i > 0 && unter != '0' && unter != '1') unvollstaendig();
-    vollstaendig.add(Kapitel(k.id, k.titel.isEmpty ? f.name : k.titel, i > 0 && unter == '1', k.html));
+    vollstaendig.add(Kapitel(k.id, k.titel.isEmpty ? f.name : k.titel, i > 0 && unter == '1',
+        html: k.html, verborgen: k.verborgen));
   }
-  Future<bool> belegt(int seite) async {
-    final f = await holen('pagenum=$seite', seite + 1, 0);
-    return f.form.querySelector('#fitem_id_details, [data-name="details"]') != null;
-  }
-
-  if (kapitel.isNotEmpty && !await belegt(kapitel.length)) unvollstaendig();
-  if (await belegt(kapitel.length + 1)) unvollstaendig();
+  if (kapitel.isNotEmpty && !await _belegt(moodle, cmid, kapitel.length)) unvollstaendig();
+  if (await _belegt(moodle, cmid, kapitel.length + 1)) unvollstaendig();
   return vollstaendig;
+}
+
+/// Unter einem verborgenen Hauptkapitel ist jedes Unterkapitel verborgen, und
+/// Moodle speichert das bei jedem Laden.
+List<Kapitel> _erzwungen(List<Kapitel> liste) {
+  var haupt = false;
+  return [
+    for (final k in liste)
+      if (!k.unterkapitel)
+        () {
+          haupt = k.verborgen;
+          return k;
+        }()
+      else if (haupt)
+        k.mit(verborgen: true)
+      else
+        k
+  ];
+}
+
+/// Die Unterkapitel des Kapitels [k]; leer bei einem Unterkapitel.
+List<Kapitel> _unterkapitelVon(List<Kapitel> liste, Kapitel k) {
+  final aus = <Kapitel>[];
+  if (!k.unterkapitel) {
+    for (var j = liste.indexWhere((x) => x.id == k.id) + 1; j < liste.length && liste[j].unterkapitel; j++) {
+      aus.add(liste[j]);
+    }
+  }
+  return aus;
 }
 
 // ---------------------------------------------------------------------------
@@ -186,7 +336,10 @@ Future<String> buchLesen(MoodleZugang moodle, int cmid, String arbeitsordner) as
 /// Reihenfolge, Titel und Ebenen eines Buchs im Klartext, für den Vergleich
 /// nach der Freigabe.
 String _gliederung(List<Kapitel> k) =>
-    [for (final x in k) '${x.id} ${x.unterkapitel ? 'unter' : 'haupt'} ${x.titel}'].join('\n');
+    [
+      for (final x in k)
+        '${x.id} ${x.unterkapitel ? 'unter' : 'haupt'}${x.verborgen ? ' verborgen' : ''} ${x.titel}'
+    ].join('\n');
 
 Kapitel _kapitel(List<Kapitel> liste, int id) =>
     liste.where((k) => k.id == id).firstOrNull ??
@@ -235,6 +388,10 @@ Future<String> buchkapitelAnlegen(MoodleZugang moodle, Freigaben freigaben,
   late (Map<String, String>, List<Gesetzt>) geschrieben;
   SchutzPruefung? angehalten;
   int? angelegteId;
+
+  // Ein Unterkapitel unter einem verborgenen Kapitel verbirgt Moodle selbst.
+  bool wirdVerborgen(_Anlegestand s) =>
+      unterkapitel && s.kapitel.take(s.pagenum).where((k) => !k.unterkapitel).lastOrNull?.verborgen == true;
   Kapitel? neu;
   var stelle = -1;
   var gleich = '';
@@ -343,14 +500,17 @@ Future<String> buchkapitelAnlegen(MoodleZugang moodle, Freigaben freigaben,
         // Ein neues Kapitel in einem Buch, das Lernende sehen, ist sofort
         // sichtbar: Dann fragt die App ab „mittel", sonst erst bei „alle".
         final buch = s.buch;
-        final sofort = buch != null && buch.sichtbarkeit != Sichtbarkeit.verborgen;
+        final verborgen = wirdVerborgen(s);
+        final sofort = !verborgen && buch != null && buch.sichtbarkeit != Sichtbarkeit.verborgen;
         final wo = 'Buch „${s.name}" (cmid $cmid'
             '${s.kurs == null ? '' : ', ${await kursBezeichnung(moodle, s.kurs!)}'})';
         return FreigabeAnfrage(
           titel: sofort ? 'Kapitel in sichtbarem Buch anlegen?' : 'Buchkapitel anlegen?',
           punkte: [
             '$art „$titel" im $wo',
-            sofort
+            verborgen
+                ? 'Es steht unter einem verborgenen Kapitel und ist deshalb selbst verborgen.'
+                : sofort
                 ? 'Das Buch ist für Lernende ${buch.sichtbarkeit.text} -- das Kapitel erscheint SOFORT.'
                 : buch == null
                     ? 'Ob das Buch für Lernende sichtbar ist, ließ sich nicht ermitteln.'
@@ -392,6 +552,7 @@ Future<String> buchkapitelAnlegen(MoodleZugang moodle, Freigaben freigaben,
         stelle = liste.indexWhere((x) => x.id == k.id);
         probe.pruefe(stelle == s.pagenum, 'Position (erwartet ${s.pagenum + 1}, ist ${stelle + 1})');
         probe.pruefe(k.unterkapitel == unterkapitel, 'Ebene (${k.unterkapitel ? "Unterkapitel" : "Kapitel"})');
+        probe.pruefe(k.verborgen == wirdVerborgen(s), 'Sichtbarkeit (${k.verborgen ? "verborgen" : "sichtbar"})');
         gleich = '${probe.gleich} von ${probe.gesamt} Prüfungen gleich.';
         gelesenNach = g.ordner;
         return Rueckprobe(abweichungen: probe.abweichend);
@@ -431,13 +592,17 @@ Future<String> buchkapitelLoeschen(MoodleZugang moodle, Freigaben freigaben,
   Future<_Loeschstand> lesen() async {
     final kapitel = await _vollstaendigeKapitel(moodle, cmid);
     final k = _kapitel(kapitel, kapitelId);
-    final mit = <Kapitel>[];
-    if (!k.unterkapitel) {
-      for (var j = kapitel.indexOf(k) + 1; j < kapitel.length && kapitel[j].unterkapitel; j++) {
-        mit.add(kapitel[j]);
-      }
+    // Den Inhalt verborgener Kapitel zeigt nur die Ansichtsseite.
+    Future<Kapitel> mitInhalt(Kapitel x) async {
+      if (!x.verborgen) return x;
+      final (seite, _) = await _ansicht(moodle, cmid, x.id);
+      final box = seite.querySelector('#mod_book-chapter');
+      if (box == null) throw MoodleFehler('Der Inhalt des verborgenen Kapitels „${x.titel}" ließ sich nicht lesen.');
+      return x.mit(html: box.innerHtml);
     }
-    return (kapitel: kapitel, ziel: k, mit: mit);
+
+    final mit = [for (final x in _unterkapitelVon(kapitel, k)) await mitInhalt(x)];
+    return (kapitel: kapitel, ziel: await mitInhalt(k), mit: mit);
   }
 
   List<Kapitel>? nachher;
@@ -454,7 +619,7 @@ Future<String> buchkapitelLoeschen(MoodleZugang moodle, Freigaben freigaben,
         for (final k in [s.ziel, ...s.mit]) 'inhalt:${k.id}': vergleichbaresHtml(k.html),
       },
       zielstand: (s) => {
-        'kapitel': _gliederung([for (final k in s.kapitel) if (k.id != kapitelId && !s.mit.contains(k)) k]),
+        'kapitel': _gliederung([for (final k in s.kapitel) if (k.id != kapitelId && !s.mit.any((m) => m.id == k.id)) k]),
       },
       anfrage: (s) async => FreigabeAnfrage(
         titel: 'Buchkapitel endgültig löschen?',
@@ -525,8 +690,8 @@ List<Kapitel> _nachSchritt(List<Kapitel> liste, int id, bool hoch) {
       ..removeAt(i)
       ..insert(ziel, k);
     final erstes = aus.first;
-    if (erstes.unterkapitel) aus[0] = Kapitel(erstes.id, erstes.titel, false, erstes.html);
-    return aus;
+    if (erstes.unterkapitel) aus[0] = erstes.mit(unterkapitel: false);
+    return _erzwungen(aus);
   }
   final ende = blockende(i);
   if (hoch ? i == 0 : ende == aus.length) return aus;
@@ -620,6 +785,9 @@ Future<String> buchkapitelVerschieben(MoodleZugang moodle, Freigaben freigaben,
         return FreigabeAnfrage(
           titel: 'Buchkapitel verschieben?',
           punkte: [
+            for (final x in geplant(s.kapitel))
+              if (x.verborgen && !_kapitel(s.kapitel, x.id).verborgen)
+                '„${x.titel}" wird dabei verborgen: Es steht dann unter einem verborgenen Kapitel.',
             '${k.unterkapitel ? 'Unterkapitel' : 'Kapitel'} „${k.titel}" im Buch cmid $cmid',
             '$schritte Schritt(e) ${hoch ? 'nach oben' : 'nach unten'}'
                 '${k.unterkapitel ? '' : ' -- als Block mit seinen Unterkapiteln'}',
@@ -638,7 +806,7 @@ Future<String> buchkapitelVerschieben(MoodleZugang moodle, Freigaben freigaben,
           if (_gliederung(soll) == _gliederung(s.kapitel))
             '„${s.ziel.titel}" steht schon ganz ${hoch ? 'oben' : 'unten'}, nichts zu bewegen'
           else if (_gliederung(liste) != _gliederung(soll))
-            'Reihenfolge oder Ebenen sind nicht wie angekündigt (Stelle: erwartet '
+            'Reihenfolge, Ebenen oder Sichtbarkeit sind nicht wie angekündigt (Stelle: erwartet '
                 '${soll.indexWhere((x) => x.id == kapitelId) + 1}, ist ${an + 1})',
         ]);
       },
@@ -739,14 +907,162 @@ Future<String> buchOrdnen(MoodleZugang moodle, Freigaben freigaben,
         final reihenfolgeOk = _koepfe(liste).join(',') == reihenfolge.join(',');
         final alt = _hierarchie(s), neu = _hierarchie(liste);
         final hierarchieOk = _koepfe(s).every((id) => alt[id] == neu[id]);
+        final verborgen = {for (final k in s) if (k.verborgen) k.id};
+        final sichtbarkeitOk = liste.every((k) => k.verborgen == verborgen.contains(k.id));
         befund = 'Reihenfolge stimmt: $reihenfolgeOk; an jedem Hauptkapitel hängt noch dasselbe: $hierarchieOk.';
         return Rueckprobe(abweichungen: [
           if (!reihenfolgeOk) 'Die Hauptkapitel stehen nicht in der gewünschten Reihenfolge',
           if (!hierarchieOk) 'An mindestens einem Hauptkapitel hängen andere Unterkapitel',
+          if (!sichtbarkeitOk) 'An mindestens einem Kapitel hat sich die Sichtbarkeit geändert',
         ]);
       },
       meldung: (_, wieGeplant) =>
           '${wieGeplant ? 'Neu geordnet in $anzahl Schritt(en).' : 'Nicht wie geplant geordnet.'} $befund',
+      nachsatz: (_) => nachher == null ? null : _liste(nachher!),
+    ),
+  );
+  return ergebnis.text;
+}
+
+// ---------------------------------------------------------------------------
+// buchkapitel_sichtbarkeit_setzen
+// ---------------------------------------------------------------------------
+
+typedef _Sichtstand = ({List<Kapitel> kapitel, Kapitel ziel, List<Kapitel> mit});
+
+Future<String> buchkapitelSichtbarkeitSetzen(MoodleZugang moodle, Freigaben freigaben,
+    {required int cmid, required int kapitelId, required String titel, required bool sichtbar}) async {
+  final zustand = sichtbar ? 'sichtbar' : 'verborgen';
+  String schon(Kapitel k) => 'Kapitel „${k.titel}" ist schon $zustand -- nichts geändert.';
+
+  Future<_Sichtstand> lesen() async {
+    final kapitel = await _vollstaendigeKapitel(moodle, cmid, bekannt: kapitelId);
+    final k = _kapitel(kapitel, kapitelId);
+    return (kapitel: kapitel, ziel: k, mit: _unterkapitelVon(kapitel, k));
+  }
+
+  /// Moodle hält ein Unterkapitel unter einem verborgenen Kapitel verborgen.
+  void moeglich(_Sichtstand s) {
+    if (!sichtbar || !s.ziel.unterkapitel) return;
+    final eltern = _elternVon(s.kapitel, s.kapitel.indexOf(s.ziel));
+    if (eltern != null && eltern.verborgen) {
+      throw MoodleFehler('Abgebrochen: „${s.ziel.titel}" steht unter dem verborgenen Kapitel „${eltern.titel}" '
+          '(id ${eltern.id}) und bleibt in Moodle verborgen, solange das so ist. Zuerst das Kapitel zeigen.');
+    }
+  }
+
+  // Ist nichts zu tun, gibt es weder Freigabe noch Schreibvorgang.
+  final jetzt = await lesen();
+  if (jetzt.ziel.titel == titel) {
+    if (jetzt.ziel.verborgen != sichtbar) return schon(jetzt.ziel);
+    moeglich(jetzt);
+  }
+
+  /// Die Unterkapitel, die nach dem Zeigen wieder verborgen werden; null, wenn
+  /// die App nicht weiß, welche einzeln verborgen waren.
+  Set<int>? gemerkt() => moodle.unterkapitelVorherVerborgen[kapitelId];
+  Set<int> wieder(_Sichtstand s) => {for (final k in s.mit) if (gemerkt()?.contains(k.id) == true) k.id};
+
+  List<Kapitel> geplant(_Sichtstand s) {
+    final mit = {for (final k in s.mit) k.id};
+    final erneut = wieder(s);
+    return [
+      for (final k in s.kapitel)
+        if (k.id == kapitelId)
+          k.mit(verborgen: !sichtbar)
+        else if (mit.contains(k.id))
+          k.mit(verborgen: !sichtbar || erneut.contains(k.id))
+        else
+          k
+    ];
+  }
+
+  Schreibaktion umschalten(Kapitel k, {bool? nurWennSichtbar}) => Schreibaktion(
+        '„${k.titel}" (id ${k.id}) ${nurWennSichtbar == true || !sichtbar ? 'verbergen' : 'zeigen'}',
+        () async {
+          // show.php schaltet nur um: Vor dem erneuten Verbergen frisch lesen.
+          if (nurWennSichtbar == true && _kapitel(await kapitelLesen(moodle, cmid), k.id).verborgen) {
+            return () async {};
+          }
+          final sk = await moodle.sesskey();
+          return () => _aufrufen(moodle, '/mod/book/show.php?id=$cmid&chapterid=${k.id}&sesskey=$sk',
+              'Umschalten der Sichtbarkeit');
+        },
+      );
+
+  String namen(Iterable<Kapitel> k) => k.map((x) => '„${x.titel}"').join(', ');
+
+  List<Kapitel>? nachher;
+  Set<int>? vorherVerborgen;
+  final ergebnis = await schreibvorgang(
+    moodle,
+    freigaben,
+    Schreibauftrag<_Sichtstand>(
+      ziel: Formularziel.inhalt(cmid),
+      name: NameGeprueft(genannt: titel, inMoodle: (s) => s.ziel.titel, was: 'Kapitel $kapitelId'),
+      lesen: lesen,
+      stand: (s) => {
+        'kapitel': _gliederung(s.kapitel),
+        'gemerkt': '${(wieder(s).toList()..sort())} ${gemerkt() != null}',
+      },
+      zielstand: (s) => {'kapitel': _gliederung(geplant(s))},
+      anfrage: (s) async {
+        if (s.ziel.verborgen != sichtbar) throw MoodleFehler(schon(s.ziel));
+        moeglich(s);
+        final erneut = wieder(s);
+        return FreigabeAnfrage(
+          titel: sichtbar ? 'Buchkapitel sichtbar machen?' : 'Buchkapitel verbergen?',
+          punkte: [
+            '${s.ziel.unterkapitel ? 'Unterkapitel' : 'Kapitel'} „${s.ziel.titel}" im Buch cmid $cmid '
+                '${sichtbar ? 'für Lernende sichtbar machen' : 'vor Lernenden verbergen'}',
+            if (s.mit.isNotEmpty && !sichtbar)
+              'Mit seinen Unterkapiteln: ${namen(s.mit)}',
+            if (s.mit.isNotEmpty && sichtbar) 'Moodle zeigt dabei alle seine Unterkapitel: ${namen(s.mit)}',
+            if (erneut.isNotEmpty)
+              'Vorher einzeln verborgen und danach wieder verborgen: ${namen(s.mit.where((k) => erneut.contains(k.id)))}',
+            if (s.mit.isNotEmpty && sichtbar && gemerkt() == null)
+              'Welche davon vorher einzeln verborgen waren, ist nicht bekannt (die App hat das Kapitel nicht '
+                  'selbst verborgen): Alle werden sichtbar.',
+          ],
+          vergleich: const [],
+          knopf: sichtbar ? 'Sichtbar machen' : 'Verbergen',
+        );
+      },
+      aktionen: (s) {
+        vorherVerborgen = {for (final k in s.mit) if (k.verborgen) k.id};
+        final erneut = wieder(s);
+        return [
+          umschalten(s.ziel),
+          for (final k in s.mit)
+            if (erneut.contains(k.id)) umschalten(k, nurWennSichtbar: true),
+        ];
+      },
+      pruefen: (s) async {
+        final liste = await _vollstaendigeKapitel(moodle, cmid, bekannt: kapitelId);
+        nachher = liste;
+        final soll = geplant(s);
+        final ok = _gliederung(liste) == _gliederung(soll);
+        // Gemerkt wird erst, was belegt verborgen ist.
+        if (ok && !s.ziel.unterkapitel) {
+          if (sichtbar) {
+            moodle.unterkapitelVorherVerborgen.remove(kapitelId);
+          } else if (vorherVerborgen case final Set<int> v) {
+            moodle.unterkapitelVorherVerborgen[kapitelId] = v;
+          }
+        }
+        return Rueckprobe(abweichungen: [
+          if (!ok)
+            for (final k in soll)
+              if (liste.where((x) => x.id == k.id).firstOrNull?.verborgen != k.verborgen)
+                '„${k.titel}" ist nicht ${k.verborgen ? 'verborgen' : 'sichtbar'}',
+          if (!ok && _gliederung([for (final k in liste) k.mit(verborgen: false)]) !=
+              _gliederung([for (final k in soll) k.mit(verborgen: false)]))
+            'Reihenfolge, Ebenen oder Titel haben sich geändert',
+        ]);
+      },
+      meldung: (s, wieGeplant) => '${wieGeplant ? '' : 'NICHT wie geplant: '}„${s.ziel.titel}" '
+          '${sichtbar ? 'sichtbar gemacht' : 'verborgen'}'
+          '${s.mit.isEmpty ? '' : ', mit ${s.mit.length} Unterkapitel(n)'}.',
       nachsatz: (_) => nachher == null ? null : _liste(nachher!),
     ),
   );

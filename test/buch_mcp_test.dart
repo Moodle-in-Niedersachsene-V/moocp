@@ -38,6 +38,8 @@ void main() {
       group('buchkapitel_loeschen', _loeschen);
       group('buchkapitel_verschieben', _verschieben);
       group('buch_ordnen', _ordnen);
+      group('buch_lesen', _lesen);
+      group('buchkapitel_sichtbarkeit_setzen', _sichtbarkeit);
     });
   }
 }
@@ -322,35 +324,34 @@ void _anlegen() {
             () => _doppel.umbenennenKapitel(13, 'ZZ Von Hand')));
   });
 
-  _verborgeneKapitel('buchkapitel_anlegen', auftrag);
+  _verborgeneKapitel('buchkapitel_anlegen', auftrag, [..._ausgang, 100]);
 }
 
-/// Die Druckansicht lässt verborgene Kapitel aus, die Positionen aus ihr
-/// stimmen dann nicht: Abbruch, bevor gefragt oder geschrieben wird.
-void _verborgeneKapitel(String werkzeug, Map<String, Object?> auftrag) {
+/// Verborgene Kapitel stehen im Inhaltsverzeichnis: Die Positionen bleiben
+/// belegt. [nachher] sind die Kapitel danach, wenn [id] verborgen ist.
+void _verborgeneKapitel(String werkzeug, Map<String, Object?> auftrag, List<int> nachher) {
   for (final id in [12, 15]) {
-    test('Verborgenes Kapitel $id: nichts wird gefragt oder geschrieben', () async {
+    test('works with hidden chapter $id', () async {
       _doppel.verborgeneKapitel.add(id);
-      final antwort = await _stand.ohneFreigabe(werkzeug, auftrag);
-      expect(antwort, contains('vollständige Kapitelliste'));
-      expect(_doppel.schreibversuche, isEmpty);
+      final a = await _stand.mitFreigabe(werkzeug, auftrag, ja: true);
+      expect(a.antwort, contains('verified: true'));
+      expect(_doppel.ids, nachher);
+      expect(_doppel.verborgeneKapitel, {id});
       expect(_stand.sperren, isEmpty);
     });
   }
 
+  test('table of contents without hidden chapters: nothing asked or written', () async {
+    _doppel.verborgeneKapitel.add(12);
+    _doppel.verzeichnisOhneVerborgene = true;
+    final antwort = await _stand.ohneFreigabe(werkzeug, auftrag);
+    expect(antwort, contains('vollständige Kapitelliste'));
+    expect(_doppel.schreibversuche, isEmpty);
+    expect(_stand.sperren, isEmpty);
+  });
+
   test('Kapitel während der Freigabe verborgen: Abbruch vor dem Schreiben',
       () => _abbruch(werkzeug, auftrag, () => _doppel.verborgeneKapitel.add(12)));
-
-  test('Kapitel beim Schreiben verborgen: nicht verified', () async {
-    final liste = _doppel.seiten[_druckansicht]!;
-    _doppel.seiten[_druckansicht] = (q) {
-      if (_doppel.schreibversuche.isNotEmpty) _doppel.verborgeneKapitel.add(12);
-      return liste(q);
-    };
-    final a = await _stand.mitFreigabe(werkzeug, auftrag, ja: true);
-    expect(_doppel.schreibversuche, isNotEmpty);
-    expect(a.antwort, isNot(contains('verified: true')));
-  });
 }
 
 void _loeschen() {
@@ -398,18 +399,21 @@ void _loeschen() {
   });
 
   for (final amEnde in [false, true]) {
-    test('Verborgenes Unterkapitel ${amEnde ? 'am Buchende' : 'vor dem nächsten Hauptkapitel'} verhindert Löschen',
+    test('deletes a hidden subchapter with its chapter (${amEnde ? 'end of book' : 'before next chapter'})',
         () async {
       if (amEnde) _doppel.kapitel.removeRange(2, _doppel.kapitel.length);
       _doppel.verborgeneKapitel.add(12);
-      final vorher = _doppel.ids;
-      final antwort = await _stand.ohneFreigabe('buchkapitel_loeschen', auftrag);
-      expect(antwort, contains('vollständige Kapitelliste'));
-      expect(_doppel.schreibversuche, isEmpty);
-      expect(_doppel.ids, vorher);
-      expect(_stand.sperren, isEmpty);
+      final a = await _stand.mitFreigabe('buchkapitel_loeschen', auftrag, ja: true);
+      expect(a.anfrage.punkte.join(' '), contains('ZZ Eins a'));
+      expect(a.antwort, contains('verified: true'));
+      expect(_doppel.ids, amEnde ? <int>[] : [13, 14, 15]);
     });
   }
+
+  test('content of a hidden chapter changed during approval: nothing written', () async {
+    _doppel.verborgeneKapitel.add(12);
+    await _abbruch('buchkapitel_loeschen', auftrag, () => _doppel.inhaltAendern(12, '<p>ZZ von Hand</p>'));
+  });
 
   group('Stand während der Freigabe geändert: Abbruch vor dem Schreiben', () {
     test('Inhalt des Kapitels geändert',
@@ -505,7 +509,7 @@ void _verschieben() {
     expect(_stand.sperren, hasLength(1));
   });
 
-  _verborgeneKapitel('buchkapitel_verschieben', auftrag);
+  _verborgeneKapitel('buchkapitel_verschieben', auftrag, [13, 11, 12, 14, 15]);
 }
 
 /// Jede der [anzahl] Zeilen „Aktion `n`: …" in [antwort] nennt [titel].
@@ -592,5 +596,150 @@ void _ordnen() {
     expect(_stand.sperren, hasLength(1));
   });
 
-  _verborgeneKapitel('buch_ordnen', auftrag);
+  _verborgeneKapitel('buch_ordnen', auftrag, [13, 11, 12, 14, 15]);
+}
+
+void _lesen() {
+  Future<String> lesen() => _stand.ohneFreigabe('buch_lesen', {'cmid': buchCmid});
+
+  test('lists all chapters and marks hidden ones', () async {
+    _doppel.verborgeneKapitel.addAll([13, 12]);
+    final antwort = await lesen();
+    expect(antwort, contains('5 Kapitel'));
+    expect(antwort, contains('1. ZZ Eins [id 11]'));
+    expect(antwort, contains('2.   ZZ Eins a [id 12] (verborgen)'));
+    expect(antwort, contains('3. ZZ Zwei [id 13] (verborgen)'));
+    final ordner = RegExp(r'gelesen nach (.+?buch-\d+)').firstMatch(antwort)![1]!;
+    final json = jsonDecode(File('$ordner/kapitel.json').readAsStringSync()) as List;
+    expect([for (final k in json) (k as Map)['verborgen']], [false, true, true, false, false]);
+    expect(File('$ordner/kapitel-13/content_editor.html').existsSync(), isTrue);
+  });
+
+  test('a hidden first chapter keeps its id', () async {
+    _doppel.verborgeneKapitel.add(11);
+    expect(await lesen(), contains('1. ZZ Eins [id 11] (verborgen)'));
+  });
+
+  test('a single hidden chapter keeps its id', () async {
+    _doppel.kapitel.removeRange(1, _doppel.kapitel.length);
+    _doppel.verborgeneKapitel.add(11);
+    expect(await lesen(), contains('1. ZZ Eins [id 11] (verborgen)'));
+  });
+
+  test('numbering is not part of the title', () async {
+    _doppel.nummeriert = true;
+    _doppel.verborgeneKapitel.add(12);
+    final antwort = await lesen();
+    expect(antwort, contains('ZZ Eins a [id 12] (verborgen)'));
+    expect(antwort, isNot(contains('x. ZZ')));
+  });
+
+  test('reads the table of contents in edit mode', () async {
+    _doppel.bearbeitungsmodus = true;
+    _doppel.verborgeneKapitel.add(11);
+    final antwort = await lesen();
+    expect(antwort, contains('1. ZZ Eins [id 11] (verborgen)'));
+    expect(antwort, contains('2.   ZZ Eins a [id 12] (verborgen)'));
+    expect(antwort, contains('3. ZZ Zwei [id 13]'));
+  });
+
+  test('an empty book', () async {
+    _doppel.kapitel.clear();
+    expect(await lesen(), contains('0 Kapitel'));
+  });
+}
+
+void _sichtbarkeit() {
+  const werkzeug = 'buchkapitel_sichtbarkeit_setzen';
+  Map<String, Object?> auftrag(int id, String titel, bool sichtbar) =>
+      {'cmid': buchCmid, 'kapitel_id': id, 'titel': titel, 'sichtbar': sichtbar};
+  String schritt(int id) => '/mod/book/show.php?id=104&chapterid=$id&sesskey=sk23';
+
+  _gemeinsam(
+    werkzeug: werkzeug,
+    auftrag: auftrag(13, 'ZZ Zwei', false),
+    frage: 'Buchkapitel verbergen?',
+    schreiben: [schritt(13)],
+    nachher: _ausgang,
+  );
+
+  test('hides a single chapter', () async {
+    final a = await _stand.mitFreigabe(werkzeug, auftrag(12, 'ZZ Eins a', false), ja: true);
+    expect(a.antwort, contains('verified: true'));
+    expect(_doppel.verborgeneKapitel, {12});
+  });
+
+  test('target state already reached: neither approval nor write', () async {
+    _doppel.verborgeneKapitel.add(13);
+    for (final (id, titel, sichtbar) in [(13, 'ZZ Zwei', false), (14, 'ZZ Drei', true)]) {
+      final antwort = await _stand.ohneFreigabe(werkzeug, auftrag(id, titel, sichtbar));
+      expect(antwort, contains('nichts geändert'));
+    }
+    expect(_doppel.schreibversuche, isEmpty);
+  });
+
+  test('wrong title: nothing asked or written', () => _falscherTitel(werkzeug, auftrag(13, 'ZZ Zwei', false)));
+
+  test('hiding a chapter names its subchapters and hides them', () async {
+    final a = await _stand.mitFreigabe(werkzeug, auftrag(11, 'ZZ Eins', false), ja: true);
+    expect(a.anfrage.punkte.join(' '), contains('„ZZ Eins a"'));
+    expect(a.antwort, contains('verified: true'));
+    expect(_doppel.verborgeneKapitel, {11, 12});
+    expect(_doppel.schreibversuche, [schritt(11)]);
+  });
+
+  test('showing a chapter hides subchapters again that were hidden before', () async {
+    _doppel.kapitel.insert(2, BuchDoppel.neuesKapitel(16, 'ZZ Eins b', unter: true));
+    _doppel.verborgeneKapitel.add(12);
+    await _stand.mitFreigabe(werkzeug, auftrag(11, 'ZZ Eins', false), ja: true);
+    final a = await _stand.mitFreigabe(werkzeug, auftrag(11, 'ZZ Eins', true), ja: true);
+    expect(a.anfrage.punkte.join(' '), allOf(contains('„ZZ Eins a"'), contains('„ZZ Eins b"')));
+    expect(a.antwort, contains('verified: true'));
+    expect(_doppel.verborgeneKapitel, {12});
+    expect(_doppel.schreibversuche, [schritt(11), schritt(11), schritt(12)]);
+  });
+
+  test('showing a chapter hidden by hand shows all subchapters and says so', () async {
+    _doppel.verborgeneKapitel.addAll([11, 12]);
+    final a = await _stand.mitFreigabe(werkzeug, auftrag(11, 'ZZ Eins', true), ja: true);
+    expect(a.anfrage.punkte.join(' '), contains('nicht bekannt'));
+    expect(a.antwort, contains('verified: true'));
+    expect(_doppel.verborgeneKapitel, isEmpty);
+  });
+
+  test('moving a subchapter below a hidden chapter hides it and says so', () async {
+    _doppel.verborgeneKapitel.add(13);
+    final a = await _stand.mitFreigabe(
+        'buchkapitel_verschieben',
+        {'cmid': buchCmid, 'kapitel_id': 12, 'titel': 'ZZ Eins a', 'richtung': 'runter', 'elternwechsel_ok': true},
+        ja: true);
+    expect(a.anfrage.punkte.join(' '), contains('wird dabei verborgen'));
+    expect(a.antwort, contains('verified: true'));
+    expect(_doppel.verborgeneKapitel, {12, 13});
+  });
+
+  test('a new subchapter below a hidden chapter is hidden', () async {
+    _doppel.verborgeneKapitel.add(13);
+    final antwort = await _stand.ohneFreigabe(
+        'buchkapitel_anlegen', {'cmid': buchCmid, 'titel': 'ZZ Neu', 'nach_kapitel_id': 13, 'unterkapitel': true});
+    expect(antwort, contains('verified: true'));
+    expect(_doppel.verborgeneKapitel, {13, 100});
+  });
+
+  test('a subchapter cannot be shown below a hidden chapter', () async {
+    _doppel.verborgeneKapitel.add(11);
+    final antwort = await _stand.ohneFreigabe(werkzeug, auftrag(12, 'ZZ Eins a', true));
+    expect(antwort, contains('„ZZ Eins"'));
+    expect(_doppel.schreibversuche, isEmpty);
+  });
+
+  test('somebody else switches during approval: nothing written', () async {
+    await _abbruch(werkzeug, auftrag(13, 'ZZ Zwei', false), () => _doppel.verborgeneKapitel.add(13));
+  });
+
+  test('asks from „mittel" even in a hidden book, like sichtbarkeit_setzen', () async {
+    _doppel.aktivitaet(buchCmid, 'book', buchName);
+    final a = await _stand.mitFreigabe(werkzeug, auftrag(13, 'ZZ Zwei', false), ja: true);
+    expect(a.anfrage.ab, Bestaetigungen.mittel);
+  });
 }

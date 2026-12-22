@@ -1194,7 +1194,7 @@
       },
       {
         "name": "buch_lesen",
-        "description": "Liest alle Kapitel eines Buchs: die Reihenfolge mit Ebene und id, und jedes Kapitel vollständig wie aktivitaet_lesen in buch-<cmid>/kapitel-<id>/ (content_editor.html, dateien/, einstellungen.json), mit Übersicht je Kapitel. Ein Kapitel ändern: dort bearbeiten, dann aendern(ordner des Kapitels). Nur lesen.",
+        "description": "Liest alle Kapitel eines Buchs, auch verborgene (gekennzeichnet): Reihenfolge, Ebene und id, und jedes Kapitel vollständig wie aktivitaet_lesen in buch-<cmid>/kapitel-<id>/ (content_editor.html, dateien/, einstellungen.json), mit Übersicht je Kapitel. Ein Kapitel ändern: dort bearbeiten, dann aendern(ordner des Kapitels). Nur lesen.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -1349,6 +1349,47 @@
         },
         "annotations": {
           "title": "Buchkapitel verschieben",
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "buchkapitel_sichtbarkeit_setzen",
+        "description": "Macht ein Kapitel für Lernende sichtbar oder verbirgt es, nur nach Freigabe in der App. Liest zuerst und ändert nur, wenn der Zustand abweicht; liest danach zurück (verified). Ein Kapitel nimmt seine Unterkapitel mit, die Freigabe nennt sie. Beim Zeigen verbirgt die App wieder, was beim Verbergen schon einzeln verborgen war -- nur, wenn sie das Kapitel selbst verborgen hat (solange sie läuft); sonst werden alle sichtbar, und die Freigabe sagt das. Ein Unterkapitel unter einem verborgenen Kapitel lässt sich nicht zeigen.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "cmid": {
+              "description": "cmid des Buchs, die Zahl hinter mod/book/view.php?id=",
+              "type": "integer"
+            },
+            "kapitel_id": {
+              "description": "id des Kapitels (aus buch_lesen, „[id …]\")",
+              "type": "integer"
+            },
+            "titel": {
+              "description": "Der Titel des Kapitels, wie er jetzt dasteht (aus buch_lesen). Passt er nicht zur id, bricht das Werkzeug ab, bevor etwas geschieht.",
+              "type": "string"
+            },
+            "sichtbar": {
+              "description": "true = sichtbar, false = verborgen",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "cmid",
+            "kapitel_id",
+            "titel",
+            "sichtbar"
+          ]
+        },
+        "annotations": {
+          "title": "Buchkapitel verbergen oder zeigen",
           "readOnlyHint": false,
           "destructiveHint": true,
           "idempotentHint": false,

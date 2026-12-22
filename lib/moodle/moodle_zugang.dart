@@ -838,6 +838,12 @@ class MoodleZugang {
   /// Zustand zu kennen, und sagt das.
   final Set<int> ohneLinkVorherVerborgen = {};
 
+  /// Je Buchkapitel, das `buchkapitel_sichtbarkeit_setzen` verborgen hat, die
+  /// Unterkapitel, die davor schon einzeln verborgen waren. Moodle kennt das
+  /// danach nicht mehr; beim nächsten Zeigen verbirgt die App sie wieder. Nur
+  /// im Speicher und je Sitzung, wie [ohneLinkVorherVerborgen].
+  final Map<int, Set<int>> unterkapitelVorherVerborgen = {};
+
   static const _restzeitDienst = 'core_session_time_remaining';
 
   /// Moodle-AJAX-Dienste, die aufgerufen werden dürfen, mit einer Prüfung
@@ -1181,6 +1187,16 @@ class MoodleZugang {
       r'^/mod/book/tool/print/index\.php$',
       'Buch: alle Kapitel mit chapterid',
       parameter: (q) => q.length == 1 && _zahl(q['id']),
+      lesend: true,
+    ),
+    Erlaubt(
+      'GET',
+      r'^/mod/book/view\.php$',
+      'Buch: Inhaltsverzeichnis und Kapitel',
+      parameter: (q) =>
+          _nurSchluessel(q, {'id', 'chapterid'}) &&
+          _zahl(q['id']) &&
+          (q['chapterid'] == null || _zahl(q['chapterid'])),
       lesend: true,
     ),
     Erlaubt(
@@ -1865,6 +1881,12 @@ class MoodleZugang {
           _zahl(q['chapterid']) &&
           (q['up'] == '0' || q['up'] == '1') &&
           _gesetzt(q['sesskey']),
+    ),
+    Erlaubt(
+      'GET',
+      r'^/mod/book/show\.php$',
+      'Buchkapitel verbergen oder zeigen',
+      parameter: (q) => q.length == 3 && _zahl(q['id']) && _zahl(q['chapterid']) && _gesetzt(q['sesskey']),
     ),
     // Upload einer Datei in den Entwurfsbereich. Eine .mbz-Datei geht nur über
     // die Regel darunter. Die Regel kann nicht sehen, wohin hochgeladen wird; dass
@@ -2835,6 +2857,7 @@ class MoodleZugang {
     _lehrkraft.clear();
     selbstAngelegt.clear();
     ohneLinkVorherVerborgen.clear();
+    unterkapitelVorherVerborgen.clear();
     _benutzer = null;
     _passwort = null;
     _erwarteteInstanzadresse = null;

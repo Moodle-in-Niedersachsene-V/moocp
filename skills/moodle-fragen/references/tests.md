@@ -217,3 +217,27 @@ Zwei Einstellungen mit besonderer Wirkung:
 - **Fragen mischen** zusammen mit Zufallsfragen ergibt sehr unterschiedliche
   Testexemplare — gewollt bei Klausuren, störend, wenn Aufgaben aufeinander
   aufbauen.
+
+## Gesamtfeedback in Stufen
+
+Moodle zeigt nach dem Versuch den Text der erreichten Stufe. Damit lässt sich
+ein Lernpfad direkt am Test führen: bestanden → Link zum nächsten Schritt,
+nicht bestanden → Link zurück oder zu einer Zusatzaufgabe. Ein anderer Einsatz
+mit Grund ist willkommen.
+
+- **Lesen:** `aktivitaet_lesen` nennt die Grenzen in `einstellungen.json` unter
+  `gesamtfeedback_grenzen` („80% · 50%" oder „keine") und legt je Stufe eine
+  Datei an: `feedbacktext[0].html` ist die beste, die letzte die unterste.
+- **Ändern:** Grenzen als Liste von oben nach unten setzen, in Prozent
+  (`["80%", "50%"]`) oder in Punkten (`[8, 5]`); Moodle zeigt danach immer
+  Prozent. Zu n Grenzen gehören n + 1 Texte; neue Stufen sind neue Dateien im
+  gelesenen Ordner.
+- **Beim Anlegen** geht dasselbe: `aktivitaet_anlegen(…, typ: "quiz", ordner,
+  einstellungen: {"gesamtfeedback_grenzen": […]})`.
+- **Die Dateien gehören zur Position, nicht zum Text.** Wer eine Stufe mitten
+  herausnimmt oder einschiebt, schreibt die Texte aller Stufen darunter neu.
+  Entfallen Stufen am Ende, nennt die Freigabe sie.
+- Jede Grenze liegt über 0 und unter der Bestbewertung, jede kleiner als die
+  darüber. Ohne Bestbewertung gibt es nur eine Stufe.
+- Links auf Aktivitäten mit Voraussetzungen sind **nicht geprüft**: ob der Link
+  für Lernende wie erwartet funktioniert, prüft die Lehrkraft vor dem Einsatz.

@@ -381,14 +381,14 @@ class DirectStableTest(StableFixture):
 
 
 class BumpTest(unittest.TestCase):
-    def test_retry_validates_fetched_main_before_opening_pr(self):
+    def test_retry_validates_fetched_main_before_opening_issue(self):
         for current in ['0.14.0', '0.15.0', '0.13.1', '0.12.0']:
             with self.subTest(current=current):
                 commands = []
 
                 def github_git(*args):
                     commands.append(args)
-                    if args[:3] == ('gh', 'pr', 'list'):
+                    if args[:3] == ('gh', 'issue', 'list'):
                         return '[]'
                     if args[:2] == ('git', 'ls-remote'):
                         return MAIN_SHA + '\trefs/heads/release/bump-0.14.0\n'
@@ -396,8 +396,8 @@ class BumpTest(unittest.TestCase):
                         return ''
                     if args[:2] == ('git', 'show'):
                         return f'version: {current}+1\n'
-                    if args[:3] == ('gh', 'pr', 'create'):
-                        return 'https://github.com/example/moocp/pull/42'
+                    if args[:3] == ('gh', 'issue', 'create'):
+                        return 'https://github.com/example/moocp/issues/42'
                     raise AssertionError(args)
 
                 with patch.object(ci_release, 'run', side_effect=github_git):
@@ -406,20 +406,38 @@ class BumpTest(unittest.TestCase):
                     else:
                         with self.assertRaisesRegex(ci_release.ReleaseError, 'main trägt.*erwartet war'):
                             ci_release.open_bump_pr(REPO, '0.13.0')
-                self.assertFalse(any(c[:3] == ('gh', 'pr', 'create') or
+                self.assertFalse(any(c[:3] == ('gh', 'issue', 'create') or
                                      c[:2] in [('git', 'push'), ('git', 'commit'), ('git', 'switch')]
                                      for c in commands))
+
+    def test_existing_open_issue_is_reused(self):
+        commands = []
+        title = 'Nach Stable 0.13.0: PR für 0.14.0 öffnen'
+
+        def github_git(*args):
+            commands.append(args)
+            if args[:3] == ('gh', 'issue', 'list'):
+                return json.dumps([{'url': 'https://github.com/example/moocp/issues/7', 'title': title}])
+            if args[:3] == ('git', 'fetch', 'origin'):
+                return ''
+            if args[:2] == ('git', 'show'):
+                return 'version: 0.13.0+25\n'
+            raise AssertionError(args)
+
+        with patch.object(ci_release, 'run', side_effect=github_git):
+            self.assertTrue(ci_release.open_bump_pr(REPO, '0.13.0').endswith('/issues/7'))
+        self.assertFalse(any(c[:3] == ('gh', 'issue', 'create') for c in commands))
 
     def test_next_minor_uses_numeric_components_and_resets_patch(self):
         self.assertEqual(ci_release.next_minor('0.9.4'), '0.10.0')
         self.assertEqual(ci_release.next_minor('2.99.0'), '2.100.0')
 
-    def test_retry_after_branch_push_opens_pr_without_rewriting_branch(self):
+    def test_retry_after_branch_push_opens_issue_without_rewriting_branch(self):
         commands = []
 
         def github_git(*args):
             commands.append(args)
-            if args[:3] == ('gh', 'pr', 'list'):
+            if args[:3] == ('gh', 'issue', 'list'):
                 return '[]'
             if args[:2] == ('git', 'ls-remote'):
                 return MAIN_SHA + '\trefs/heads/release/bump-0.14.0\n'
@@ -427,8 +445,8 @@ class BumpTest(unittest.TestCase):
                 return ''
             if args[:2] == ('git', 'show'):
                 return 'version: 0.13.0+25\n'
-            if args[:3] == ('gh', 'pr', 'create'):
-                return 'https://github.com/example/moocp/pull/42'
+            if args[:3] == ('gh', 'issue', 'create'):
+                return 'https://github.com/example/moocp/issues/42'
             raise AssertionError(args)
 
         with patch.object(ci_release, 'run', side_effect=github_git):
@@ -436,15 +454,15 @@ class BumpTest(unittest.TestCase):
         self.assertFalse(any(c[:2] in [('git', 'push'), ('git', 'commit'), ('git', 'switch')]
                              for c in commands))
 
-    def test_release_opens_next_minor_pr_from_current_main_preserving_new_changes(self):
+    def test_release_pushes_next_minor_branch_from_current_main_and_opens_issue(self):
         commands = []
 
         def github_git(*args):
             commands.append(args)
-            if args[:3] == ('gh', 'pr', 'list'):
+            if args[:3] == ('gh', 'issue', 'list'):
                 return '[]'
-            if args[:3] == ('gh', 'pr', 'create'):
-                return 'https://github.com/example/moocp/pull/42'
+            if args[:3] == ('gh', 'issue', 'create'):
+                return 'https://github.com/example/moocp/issues/42'
             if args[:2] == ('git', 'show'):
                 return 'name: moocp\nversion: 0.13.0+25\n# main work\n'
             return ''
@@ -460,8 +478,10 @@ class BumpTest(unittest.TestCase):
             # Der PR besteht die Prüfung am echten Changelog ohne Handarbeit.
             self.assertTrue(ci_release.has_changelog_heading('0.14.0', 'CHANGELOG.md'))
             self.assertTrue(url.endswith('/42'))
-        create = next(c for c in commands if c[:3] == ('gh', 'pr', 'create'))
-        self.assertEqual(create[create.index('--base') + 1], 'main')
+        create = next(c for c in commands if c[:3] == ('gh', 'issue', 'create'))
+        self.assertIn('Nach Stable 0.13.0: PR für 0.14.0 öffnen', create)
+        self.assertIn('compare/main...release/bump-0.14.0', create[create.index('--body') + 1])
+        self.assertFalse(any(c[:3] == ('gh', 'pr', 'create') for c in commands))
         push = next(c for c in commands if c[:2] == ('git', 'push'))
         self.assertIn('HEAD:release/bump-0.14.0', push)
         self.assertNotIn('--force', push)

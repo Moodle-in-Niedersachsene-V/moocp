@@ -24,7 +24,7 @@ Im Regelfall wählt ein Maintainer eine veröffentlichte Nightly – nicht zwing
 
 Die Versionsnummer allein bindet keinen Quellstand: Eine `0.15.0` darf zunächst als Nightly erscheinen und später aus demselben oder einem neueren geprüften `main`-Stand als Stable `0.15.0` freigegeben werden. Für den neueren Stand gilt entweder wieder der reguläre Nightly-Weg oder die gemeinsame Ausnahme.
 
-Auf beiden Wegen wird die Version Tag `v<Version>` und Release wie in E12, und `main` springt auf die nächste Nebenversion; was nach dem gewählten Commit gemergt wurde, gehört zu ihr.
+Auf beiden Wegen wird die Version Tag `v<Version>` und Release wie in E12, und `main` springt auf die nächste Nebenversion (der Workflow schiebt den Zweig und öffnet ein Issue, den PR öffnet ein Maintainer, weil die Organisation PRs aus Actions verbietet); was nach dem gewählten Commit gemergt wurde, gehört zu ihr.
 
 ### Reviews: Ship, Show, Ask
 

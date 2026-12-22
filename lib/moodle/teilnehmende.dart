@@ -202,6 +202,3 @@ String _nameIn(dom.Element link) {
 }
 
 String _einzeilig(String s) => s.replaceAll(RegExp(r'\s+'), ' ').trim();
-
-/// Die Parameter, die als Kursnummer gelten, als Aktivitätsnummer und als
-/// Kontext, nach [_parametername].

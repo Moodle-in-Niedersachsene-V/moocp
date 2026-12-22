@@ -4,6 +4,8 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moocp/moodle/formular.dart';
+import 'package:moocp/moodle/formular_schreiben.dart';
 import 'package:path/path.dart' as p;
 
 import 'hilfen/moodle_doppel.dart';
@@ -114,6 +116,28 @@ void main() {
         'aendern', {'ordner': 'cm-$_seite', 'einstellungen': {'groupingid': 'ZZ Fehlt'}});
     expect(a, contains('Gruppierung Nr. 10 (Name zurückgehalten), ZZ Alt'));
     expect(a, isNot(contains('ZZ Muster')));
+  });
+
+  test('nachgeladene Felder halten Treffer ebenso zurück', () async {
+    gruppierung = '10';
+    doppel.modeditZusatz[_seite] =
+        () => '${gruppierungen()}<input type="hidden" name="repeats" value="1"><input type="submit" name="mehr" value="+">';
+    doppel.formulare['/course/modedit.php'] = SeitenFormular((_, _) {}, zeigtSeite: true);
+    doppel.seiten['/course/modedit.php'] = (_) => '<form class="mform" method="post" action="${doppel.basis}/course/modedit.php">'
+        '${gruppierungen()}<input type="hidden" name="repeats" value="2"></form>';
+    final form = await formularHolen(stand.zugang, '/course/modedit.php?update=$_seite');
+    final neu = await requestMoreFields(stand.zugang, form,
+        button: 'mehr', counter: 'repeats', atLeast: 2, onUnclear: () => '');
+    expect(einstellungenLesen(neu.form).map((e) => e.wert).join(' '), 'Gruppierung Nr. 10 (Name zurückgehalten)');
+  });
+
+  test('die gespeicherte Formularkopie behält an Gruppenoptionen keine weiteren Attribute', () async {
+    doppel.modeditZusatz[_seite] = () => zeile('groupingid', '<select name="groupingid">'
+        '<option value="10" title="ZZ Muster" label="ZZ Muster" data-name="ZZ Muster" class="x" selected>ZZ Muster</option>'
+        '<option value="11" title="Erika">ZZ Alt</option></select>');
+    final (_, dateien) = await lesen(_seite);
+    expect(dateien, contains('class="x"'));
+    expect(dateien, isNot(matches(RegExp('ZZ Muster|Erika'))));
   });
 
   test('keine Teilnehmendennamen im Protokoll', () async {

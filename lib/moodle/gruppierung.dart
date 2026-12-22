@@ -209,7 +209,7 @@ String gruppierungenText(
   });
   b.write('Nur Namen und Moodles interne Nummern (Nr.), für Voraussetzungen und Einstellungen; das Freitextfeld '
       '„Gruppen-ID" liest die App nicht. Mitglieder und ihre Zahl liest die App nicht. '
-      '${namen.geprueft ? 'Namen, die einen Namensteil von Teilnehmenden tragen, hält die App zurück; die Nummer bleibt nutzbar. '
+      '${gs.isEmpty && (ohneGruppierung?.isEmpty ?? true) ? '' : namen.geprueft ? 'Namen, die einen Namensteil von Teilnehmenden tragen, hält die App zurück; die Nummer bleibt nutzbar. '
               'Was sie nicht erkennt, nicht an Dritte weitergeben und nicht in erzeugte Inhalte übernehmen.' : 'Die Teilnehmenden ließen sich nicht sicher lesen: Alle Namen sind zurückgehalten, die Nummern bleiben nutzbar.'}');
   return b.toString();
 }
@@ -217,11 +217,13 @@ String gruppierungenText(
 Future<String> gruppierungenLesenText(MoodleZugang moodle, int kurs) async {
   final gelesen = await _lesen(moodle, kurs);
   final ohne = await _ohneGruppierung(moodle, kurs, gelesen.gruppierungen, gelesen.alle);
+  // Without any name to show, the participants are not read (E33).
+  final ohneNamen = gelesen.gruppierungen.isEmpty && (ohne?.isEmpty ?? true);
   return gruppierungenText(
     kurs,
     await kursBezeichnung(moodle, kurs),
     gelesen.gruppierungen,
-    namen: await GruppenNamen.laden(moodle, kurs),
+    namen: ohneNamen ? GruppenNamen.unbekannt : await GruppenNamen.laden(moodle, kurs),
     ohneGruppierung: ohne,
   );
 }
@@ -309,6 +311,11 @@ Future<String> gruppierungAnlegen(
   for (final g in gruppen.map((g) => g.trim())) {
     if (g.isEmpty) throw MoodleFehler('Ein Gruppenname ist leer.');
     if (!namen.any((n) => n.toLowerCase() == g.toLowerCase())) namen.add(g);
+  }
+  if ([wunsch, ...namen].any((n) => n.toLowerCase().contains(nameZurueckgehalten.toLowerCase()))) {
+    throw MoodleFehler('„$nameZurueckgehalten" steht für einen Namen, den die App nicht zeigt, und ist selbst '
+        'kein Name. Nichts angelegt. Eine vorhandene Gruppierung wird über ihre Nummer verwendet (groupingid); '
+        'den echten Namen kennt die Lehrkraft.');
   }
   final vorab = await _stand(moodle, kurs, wunsch, namen);
   if (vorab.bestehende case final b? when vorab.zuordnen.isEmpty) {

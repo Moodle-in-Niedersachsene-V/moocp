@@ -14,7 +14,8 @@ import '../namenssperre.dart';
 import 'moodle_zugang.dart';
 import 'teilnehmende.dart';
 
-const _zurueck = '(Name zurückgehalten)';
+/// What stands in place of a withheld name; never a name to create.
+const nameZurueckgehalten = '(Name zurückgehalten)';
 
 /// The selects of a form whose options are group or grouping names, with the
 /// word for their replacement.
@@ -57,8 +58,13 @@ Future<void> gruppennamenImFormular(MoodleZugang moodle, dom.Element form, int? 
 
 /// Removes the real names from a copy of a form that is written to a file.
 void echteNamenEntfernen(dom.Element form) {
-  for (final o in form.querySelectorAll('option')) {
-    o.attributes.remove(_echt);
+  for (final s in form.querySelectorAll('select')) {
+    if (!_auswahlfelder.containsKey(s.attributes['name'])) continue;
+    // Besides the text, attributes such as title, label or data-* may carry the
+    // name; keep only those without free text, hit or not.
+    for (final o in s.querySelectorAll('option')) {
+      o.attributes.removeWhere((k, _) => !const {'value', 'selected', 'disabled', 'class'}.contains('$k'));
+    }
   }
   // Moodle puts the offer of the access restrictions, with all group names,
   // into a script; it belongs to the page, not to the saved form.
@@ -95,7 +101,7 @@ class GruppenNamen {
 
   bool zurueckhalten(String name) => _sperre == null || _sperre.treffer(name) != null;
 
-  static String _ersatz(String art, int? id) => id == null ? '$art $_zurueck' : '$art Nr. $id $_zurueck';
+  static String _ersatz(String art, int? id) => id == null ? '$art $nameZurueckgehalten' : '$art Nr. $id $nameZurueckgehalten';
 
   /// A group name as it may be shown to the AI.
   String gruppe(String name, int? id) => zurueckhalten(name) ? _ersatz('Gruppe', id) : name;

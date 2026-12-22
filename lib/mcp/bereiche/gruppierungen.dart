@@ -36,7 +36,8 @@ void gruppierungenRegistrieren(WerkzeugBereich bereich) {
         'genau dieser Rückfrage ab. Die Gruppen der Quelle zeigt gruppierungen_lesen im Quellkurs. '
         'Gibt es die Gruppierung schon, ergänzt das Werkzeug nur fehlende Gruppen -- es entfernt und benennt nichts um --, '
         'so lässt sich ein abgebrochener Aufruf wiederholen. Danach groupingid mit aendern setzen. '
-        'Nach Freigabe in der App; zurückgelesen wird die Gruppierung mit ihren Gruppen (verified).',
+        'Nach Freigabe in der App; zurückgelesen wird die Gruppierung mit ihren Gruppen (verified). '
+        'Namen mit „(Name zurückgehalten)" sind Platzhalter und werden abgelehnt.',
     parameter: {
       'kurs': kursSchema,
       'name': JsonSchema.string(description: 'Name der Gruppierung, genau wie in der Quelle'),

@@ -2398,7 +2398,7 @@
       },
       {
         "name": "gruppierung_anlegen",
-        "description": "Legt in einem Kurs eine neue Gruppierung an, legt die genannten Gruppen an, soweit es sie im Kurs noch nicht gibt, und ordnet sie der Gruppierung zu. Ohne Mitglieder. Erst aufrufen, wenn die Lehrkraft gefragt wurde und zugestimmt hat -- aendern bricht bei einer fehlenden Gruppierung mit genau dieser Rückfrage ab. Die Gruppen der Quelle zeigt gruppierungen_lesen im Quellkurs. Gibt es die Gruppierung schon, ergänzt das Werkzeug nur fehlende Gruppen -- es entfernt und benennt nichts um --, so lässt sich ein abgebrochener Aufruf wiederholen. Danach groupingid mit aendern setzen. Nach Freigabe in der App; zurückgelesen wird die Gruppierung mit ihren Gruppen (verified).",
+        "description": "Legt in einem Kurs eine neue Gruppierung an, legt die genannten Gruppen an, soweit es sie im Kurs noch nicht gibt, und ordnet sie der Gruppierung zu. Ohne Mitglieder. Erst aufrufen, wenn die Lehrkraft gefragt wurde und zugestimmt hat -- aendern bricht bei einer fehlenden Gruppierung mit genau dieser Rückfrage ab. Die Gruppen der Quelle zeigt gruppierungen_lesen im Quellkurs. Gibt es die Gruppierung schon, ergänzt das Werkzeug nur fehlende Gruppen -- es entfernt und benennt nichts um --, so lässt sich ein abgebrochener Aufruf wiederholen. Danach groupingid mit aendern setzen. Nach Freigabe in der App; zurückgelesen wird die Gruppierung mit ihren Gruppen (verified). Namen mit „(Name zurückgehalten)\" sind Platzhalter und werden abgelehnt.",
         "inputSchema": {
           "type": "object",
           "properties": {

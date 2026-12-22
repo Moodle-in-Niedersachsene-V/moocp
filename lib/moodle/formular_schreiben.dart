@@ -463,6 +463,8 @@ Future<Formular> requestMoreFields(
       throw MoodleFehler('Moodle liefert nach dem Knopf $button kein Formular (HTTP ${r.status}). '
           'Nichts gespeichert.');
     }
+    // Group names leave only through gruppen_ausgabe (#569).
+    await gruppennamenImFormular(moodle, answerForm, Seitenangaben.aus(r.text).kurs);
     final next = _formular(r, answerForm);
     if (count(next) <= count(current)) {
       throw MoodleFehler('Der Knopf $button liefert keine weiteren Felder. Nichts gespeichert.');

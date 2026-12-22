@@ -29,6 +29,7 @@ class GruppenMoodle {
   /// Die Teilnehmenden des Kurses; [teilnehmendeFehler]: Die Seite antwortet mit 500.
   var teilnehmende = <TeilnehmendeImDoppel>[...teilnehmendeKurs12];
   var teilnehmendeFehler = false;
+  var teilnehmendeGelesen = 0;
 
   /// Der Inhalt von `M.core_availability.form.init` im Formular einer neuen Aktivität.
   String? angebot;
@@ -75,6 +76,7 @@ class GruppenMoodle {
             },
           ]);
         case '/user/index.php':
+          teilnehmendeGelesen++;
           if (teilnehmendeFehler) r.response.statusCode = 500;
           antwort = teilnehmendenseiteImDoppel(12, teilnehmende);
         case '/group/groupings.php':
@@ -197,6 +199,32 @@ void main() {
       final text = await gruppierungAnlegen(moodle, freigaben, kurs: 12, name: 'ZZ Alt', gruppen: ['ZZ Team Lieschen']);
       expect(text, contains('verified: true'), reason: text);
       expect(text, contains('mit Gruppen: ZZ Gruppe C, Gruppe Nr. 3 (Name zurückgehalten).'));
+    });
+
+    test('ein Kurs ohne Gruppierungen und Gruppen liest keine Teilnehmenden', () async {
+      extern.gruppierungen.clear();
+      extern.gruppen.clear();
+      extern.angebot = '{"group":["availability_group",true,[[]],"0"]}';
+      final text = await gruppierungenLesenText(moodle, 12);
+      expect(text, contains('Gruppen ohne Gruppierung: keine.'));
+      expect(text, isNot(contains('nicht sicher lesen')));
+      expect(extern.teilnehmendeGelesen, 0);
+    });
+
+    test('gruppierung_anlegen lehnt den Platzhalter als Namen ab, vor jeder Freigabe', () async {
+      var gefragt = false;
+      freigaben.addListener(() => gefragt = true);
+      for (final (name, gruppen) in [
+        ('Gruppierung Nr. 11 (Name zurückgehalten)', <String>[]),
+        ('ZZ Neu', ['Gruppe Nr. 3 (name zurückgehalten)']),
+      ]) {
+        await expectLater(
+          gruppierungAnlegen(moodle, freigaben, kurs: 12, name: name, gruppen: gruppen),
+          throwsA(isA<MoodleFehler>().having((e) => e.meldung, 'meldung', contains('Nichts angelegt'))),
+        );
+      }
+      expect(gefragt, isFalse);
+      expect(extern.gruppierungenAngelegt + extern.gruppenAngelegt + extern.zuordnungen, 0);
     });
 
     test('auch die Antwort „Unverändert“ hält Treffer zurück', () async {

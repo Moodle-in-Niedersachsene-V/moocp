@@ -321,10 +321,11 @@ TestAufbau testAuswerten(int cmid, String seite) {
       li = li.parent;
     }
     final kopf = li?.querySelector('.instancesection');
-    // Ohne Überschrift setzt Moodle einen unsichtbaren Ersatztext ein.
-    final name = kopf?.classes.contains('visually-hidden') == true
+    // Ohne Überschrift setzt Moodle einen unsichtbaren Ersatztext ein (4.5: sr-only).
+    // Nicht data-sectionname: Dort ist & doppelt maskiert.
+    final name = kopf == null || kopf.classes.contains('visually-hidden') || kopf.classes.contains('sr-only')
         ? ''
-        : li?.attributes['data-sectionname'] ?? kopf?.text ?? '';
+        : kopf.text;
     abschnitte.add(TestAbschnitt(id, _glatt(name), k.attributes.containsKey('checked'), [
       for (final p in li?.querySelectorAll('li.slot') ?? const [])
         ?int.tryParse(p.id.replaceFirst('slot-', '')),
@@ -704,6 +705,7 @@ Schreibaktion _schritt(_Lauf lauf, Map<String, Object?> a, String beschreibung) 
         };
       case 'entfernen':
         final platz = '${a['platz']}';
+        _nichtEinzige(vorher.abschnitte.map((x) => x.plaetze), platz);
         senden = () async {
           await _rest(moodle, vorher, {'class': 'resource', 'action': 'DELETE', 'id': platz});
           lauf.offen = (t) {
@@ -727,6 +729,7 @@ Schreibaktion _schritt(_Lauf lauf, Map<String, Object?> a, String beschreibung) 
         };
       case 'verschieben':
         final platz = (a['platz'] as num).toInt();
+        _nichtEinzige(vorher.abschnitte.map((x) => x.plaetze), platz);
         final hinter = (a['hinter'] as num?)?.toInt() ?? 0;
         var seite = (a['seite'] as num?)?.toInt() ??
             (hinter == 0 ? 1 : vorher.plaetze.where((x) => x.slotid == hinter).firstOrNull?.seite ?? 1);
@@ -750,6 +753,7 @@ Schreibaktion _schritt(_Lauf lauf, Map<String, Object?> a, String beschreibung) 
           };
         };
       case 'reihenfolge':
+        if (vorher.abschnitte.length > 1) throw MoodleFehler(_mehrereAbschnitte);
         final plaetze = [for (final x in a['plaetze'] as List) (x as num).toInt()];
         senden = () async {
           var wieder = '';
@@ -915,6 +919,18 @@ Schreibaktion _schritt(_Lauf lauf, Map<String, Object?> a, String beschreibung) 
   return schritt;
 }
 
+const _mehrereAbschnitte = 'reihenfolge geht nicht bei mehreren Testabschnitten; Plätze einzeln verschieben.';
+
+/// Moodle wirft beim Entfernen oder Verschieben der einzigen Frage eines
+/// Testabschnitts („You cannot remove the last slot in a section") -- als
+/// AJAX-Fehler wäre das ein unklarer Ausgang (E37).
+void _nichtEinzige(Iterable<Iterable<Object>> abschnitte, Object? platz) {
+  if (abschnitte.length > 1 && abschnitte.any((x) => x.length == 1 && '${x.single}' == '$platz')) {
+    throw MoodleFehler('Abgebrochen: Platz $platz ist die einzige Frage seines Testabschnitts; Moodle lässt sie weder '
+        'entfernen noch verschieben. Zuerst abschnitt_loeschen (beim ersten Abschnitt den folgenden).');
+  }
+}
+
 /// Prüft vor Freigabe und erstem Schreiben, dass jede genannte Platznummer im
 /// Test steht und nicht von einer früheren Aktion desselben Aufrufs entfernt
 /// wird: edit_rest.php antwortet auf eine unbekannte mit einem AJAX-Fehler, und
@@ -928,6 +944,9 @@ void _plaetzePruefen(List<Map<String, Object?>> aktionen, TestAufbau t) {
     }
   }
 
+  // Die Testabschnitte, wie die früheren Aktionen sie hinterlassen.
+  final abschnitte = [for (final x in t.abschnitte) {for (final id in x.plaetze) '$id'}];
+
   for (final a in aktionen) {
     switch (a['art']) {
       case 'punkte' || 'seitenumbruch' || 'bedingung':
@@ -937,16 +956,32 @@ void _plaetzePruefen(List<Map<String, Object?>> aktionen, TestAufbau t) {
         _ueberschriftPruefen(a['name']);
       case 'abschnitt_umbenennen':
         _ueberschriftPruefen(a['neuer_name']);
+      case 'abschnitt_loeschen':
+        final i = t.abschnitte.indexWhere((x) => x.id == (a['abschnitt'] as num?)?.toInt());
+        if (i > 0 && i < abschnitte.length) {
+          abschnitte[i - 1].addAll(abschnitte[i]);
+          abschnitte[i].clear();
+        }
       case 'entfernen':
         pruefen(a['platz']);
+        _nichtEinzige(abschnitte.where((x) => x.isNotEmpty), a['platz']);
         da.remove('${a['platz']}');
+        for (final x in abschnitte) {
+          x.remove('${a['platz']}');
+        }
       case 'verschieben':
         pruefen(a['platz']);
         if (a['hinter'] != null && a['hinter'] != 0) pruefen(a['hinter']);
+        _nichtEinzige(abschnitte.where((x) => x.isNotEmpty), a['platz']);
+        final ziel = abschnitte.where((x) => x.contains('${a['hinter']}')).firstOrNull ?? abschnitte.firstOrNull;
+        for (final x in abschnitte) {
+          x.remove('${a['platz']}');
+        }
+        ziel?.add('${a['platz']}');
       case 'reihenfolge':
         // Zug um Zug nach vorn verschöbe die Überschriften mit.
         if (t.abschnitte.length > 1) {
-          throw MoodleFehler('reihenfolge geht nicht bei mehreren Testabschnitten; Plätze einzeln verschieben.');
+          throw MoodleFehler(_mehrereAbschnitte);
         }
         final ids = [for (final x in a['plaetze'] as List) '$x'];
         if (ids.length != da.length || !ids.toSet().containsAll(da)) {

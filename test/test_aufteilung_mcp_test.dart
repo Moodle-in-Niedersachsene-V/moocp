@@ -92,6 +92,17 @@ void _faelle(String basispfad) {
     expect(text, isNot(contains('· 501 · erst nach')));
   });
 
+  test('Überschriften: & bleibt &, ohne Überschrift leer (sr-only wie visually-hidden)', () async {
+    zweiterAbschnitt();
+    doppel.abschnitte.last = (id: 6, name: 'A & B', mischen: false, ab: 2);
+    for (final klasse in ['visually-hidden', 'sr-only']) {
+      doppel.versteckt = klasse;
+      final text = await lesen();
+      expect(text, contains('(Testabschnitt 5), ab Seite 1'), reason: klasse);
+      expect(text, contains('(Testabschnitt 6 „A & B"), ab Seite 2'), reason: klasse);
+    }
+  });
+
   group('Seitenumbruch', () {
     test('entfernen und wieder setzen, zurückgelesen', () async {
       var antwort = await ausfuehren([
@@ -199,6 +210,42 @@ void _faelle(String basispfad) {
       ]);
       expect(antwort, contains('verified: true'));
       expect(doppel.plaetze.map((x) => x.seite), [1, 2]);
+    });
+
+    test('die einzige Frage eines Testabschnitts: weder entfernen noch verschieben', () async {
+      zweiterAbschnitt();
+      await abgewiesen({'art': 'entfernen', 'platz': 2}, 'einzige Frage');
+      await abgewiesen({'art': 'verschieben', 'platz': 1, 'hinter': 2}, 'einzige Frage');
+    });
+
+    test('nach abschnitt_loeschen ist die Frage wieder entfernbar', () async {
+      zweiterAbschnitt();
+      final antwort = await ausfuehren([
+        {'art': 'abschnitt_loeschen', 'abschnitt': 6, 'name': 'ZZ Teil 2'},
+        {'art': 'entfernen', 'platz': 2},
+      ]);
+      expect(antwort, contains('verified: true'));
+      expect(doppel.plaetze, hasLength(1));
+    });
+
+    test('erst im selben Aufruf allein im Abschnitt: kein Schreiben, keine Sperre', () async {
+      final antwort = await ausfuehren([
+        {'art': 'abschnitt_anlegen', 'seite': 2, 'name': 'ZZ Neu'},
+        {'art': 'entfernen', 'platz': 2},
+      ]);
+      expect(antwort, contains('einzige Frage'));
+      expect(doppel.plaetze, hasLength(2));
+      expect(stand.sperren, isEmpty);
+    });
+
+    test('reihenfolge nach abschnitt_anlegen wird im Schritt abgewiesen', () async {
+      final antwort = await ausfuehren([
+        {'art': 'abschnitt_anlegen', 'seite': 2, 'name': 'ZZ Neu'},
+        {'art': 'reihenfolge', 'plaetze': [2, 1]},
+      ]);
+      expect(antwort, contains('mehreren Testabschnitten'));
+      expect(doppel.plaetze.map((x) => x.id), [1, 2]);
+      expect(stand.sperren, isEmpty);
     });
 
     test('Umbruch und Abschnitt in einem Aufruf', () async {

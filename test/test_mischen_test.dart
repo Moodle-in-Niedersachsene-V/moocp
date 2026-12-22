@@ -13,6 +13,7 @@ void main() {
 <ul><li class="pagenumber" id="page-1">Seite 1</li>
 <li class="activity slot qtype_truefalse" id="slot-501"><span class="activityname">ZZ Ja/Nein</span><span class="instancemaxmark">1,00</span></li></ul></li>
 <li id="section-375" class="section main clearfix" data-sectionname="Teil B">
+<span class="instancesection">Teil B</span>
 <input type="checkbox" id="shuffle-375" value="1" data-action="shuffle_questions" class="cm-edit-action" checked="checked">
 </li></ul><p>Summe der Punkte: 1,00</p><input name="maxgrade" value="1,00"></body></html>''';
     final t = testAuswerten(15449, seite);

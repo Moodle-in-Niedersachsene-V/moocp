@@ -29,6 +29,9 @@ class QuizDoppel extends MoodleDoppel {
   /// Ob eine Frage schon während des Versuchs abgeschlossen werden kann.
   bool sofortAbschliessbar = true;
   bool hatVersuche = false;
+
+  /// Moodle 4.5 versteckt die fehlende Überschrift mit `sr-only` statt `visually-hidden`.
+  String versteckt = 'visually-hidden';
   int _naechste = 100;
   int _naechsterAbschnitt = testAbschnitt + 1;
 
@@ -162,8 +165,10 @@ class QuizDoppel extends MoodleDoppel {
     for (final (i, x) in plaetze.indexed) {
       for (final a in abschnitte.where((a) => a.ab == i + 1)) {
         if (i > 0) liste.write('</ul></li>');
-        liste.write('<li class="section" id="section-${a.id}" data-sectionname="${a.name.isEmpty ? 'Abschnitt ohne Titel' : a.name}">'
-            '<span class="instancesection${a.name.isEmpty ? ' visually-hidden' : ''}">${a.name}</span>'
+        // Wie Moodle: data-sectionname maskiert die schon maskierte Überschrift ein zweites Mal.
+        final name = (a.name.isEmpty ? 'Abschnitt ohne Titel' : a.name).replaceAll('&', '&amp;');
+        liste.write('<li class="section" id="section-${a.id}" data-sectionname="${name.replaceAll('&', '&amp;')}">'
+            '<span class="instancesection${a.name.isEmpty ? ' $versteckt' : ''}">$name</span>'
             '<input type="checkbox" data-action="shuffle_questions" id="shuffle-${a.id}"${a.mischen ? ' checked' : ''}><ul>');
       }
       if (x.seite != seite) liste.write('<li class="pagenumber" id="page-${seite = x.seite}"></li>');

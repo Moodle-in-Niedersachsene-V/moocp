@@ -30,6 +30,7 @@ diesen.
 | Fragen löschen | `fragen_lesen`, dann `fragen_loeschen` |
 | STACK | `stack_cas`, `stack_testen`, `stack_varianten` |
 | Tests | `test_lesen`, `test_aendern`; anlegen und Einstellungen über `aktivitaet_anlegen`, `aktivitaet_lesen`, `aendern` |
+| Überschreibungen für Gruppen | `test_ueberschreibungen_lesen`, `test_ueberschreibung_setzen`, `test_ueberschreibung_loeschen` |
 | Textfilter | `kurs_filter`, `filter_setzen` |
 | Ansehen | `bildschirmfoto` (eine Frage in der Vorschau) |
 | Konventionen | `kurs_hinweise`, `claude_schreiben` — die Konventionen des Kurses lesen und aufschreiben |
@@ -47,7 +48,8 @@ Schülerinnen und Schüler. Die App fragt deshalb gar nicht erst an:
 | `/mod/quiz/report.php` | Ergebnisse, Bewertungen, Antworten je Person |
 | `/mod/quiz/review.php` | ein einzelner Versuch mit allen Antworten |
 | `/mod/quiz/attempt.php`, `summary.php` | laufender Versuch |
-| `/mod/quiz/comment.php`, `overrides.php` | Kommentare, Abweichungen für einzelne Personen |
+| `/mod/quiz/comment.php` | Kommentare |
+| `/mod/quiz/overrides.php` und Unterseiten, Nutzermodus | Überschreibungen für einzelne Personen (Gruppen siehe „Tests zusammenstellen“) |
 | `/grade/…`, `/user/…`, `/report/…` | Noten, Nutzerprofile, Logdaten |
 | `/question/bank/comment/` | Fragenkommentare mit Verfassernamen |
 | `/question/type/stack/questiontestreport.php` | STACK „Antworten analysieren" — echte Abgaben |

@@ -177,6 +177,23 @@ Die Zahl der Versuche ist eine Aggregatgröße und als Warnung erlaubt. **Wer**
 geschrieben hat und **wie** — das ist tabu; die App fragt die Ergebnisseiten
 gar nicht erst an.
 
+## Überschreibungen für Gruppen
+
+Mehr Zeit, andere Zeiten, mehr Versuche oder ein eigenes Kennwort für eine
+**Gruppe**: `test_ueberschreibungen_lesen(cmid)` zeigt, was es gibt und welche
+Gruppen zur Wahl stehen; `test_ueberschreibung_setzen` legt an oder ändert
+(nur die angegebenen Werte), `test_ueberschreibung_loeschen` entfernt.
+Zeitbegrenzung in Minuten.
+
+- **Für einzelne Personen geht das nicht** (Datenschutz): Frag nicht nach
+  Namen oder Nutzernummern, nimm auch keine entgegen. Die Lehrkraft macht es
+  in Moodle: Test → „Überschreibungen" → „Nutzerüberschreibungen". Braucht eine
+  Person etwa mehr Zeit, kann die Lehrkraft stattdessen in Moodle eine Gruppe
+  anlegen und sie selbst zuordnen.
+- Moodle speichert nur, was von der Testeinstellung abweicht; ein Wert gleich
+  der Testeinstellung entfernt die Abweichung.
+- Gruppennamen können Namen von Lernenden sein: nicht in Inhalte übernehmen.
+
 ## Testeinstellungen
 
 `aktivitaet_lesen(cmid)` legt alle rund 160 Einstellungen nach

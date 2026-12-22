@@ -37,8 +37,28 @@ const mussSperren = [
   '/mod/quiz/attempt.php?attempt=88',
   '/mod/quiz/summary.php?attempt=88',
   '/mod/quiz/startattempt.php?cmid=5001',
+  // Überschreibungen: offen sind nur die Gruppenliste und das Formular für eine
+  // neue Gruppenüberschreibung beim Test (#567); alles andere bleibt gesperrt.
   '/mod/quiz/overrides.php?cmid=5001&mode=user',
+  '/mod/quiz/overrides.php?cmid=5001',
+  '/mod/quiz/overrides.php?mode=group',
+  '/mod/quiz/overrides.php?cmid=5001&mode=group&userid=45',
+  '/mod/quiz/overrides.php?cmid=5001&mode=user&mode=group',
+  '/mod/quiz/overrides.php?cmid=5001&mode=groupx',
   '/mod/quiz/overrideedit.php?cmid=5001',
+  '/mod/quiz/overrideedit.php?cmid=5001&action=adduser',
+  '/mod/quiz/overrideedit.php?cmid=5001&action=addgroup&userid=45',
+  '/mod/quiz/overrideedit.php?id=7',
+  '/mod/quiz/overrideedit.php?id=7&action=duplicate',
+  '/mod/quiz/overrideedit.php?action=addgroup&id=7',
+  '/mod/quiz/overrideedit.php',
+  '/mod/quiz/overridedelete.php?id=7',
+  '/mod/quiz/overridedelete.php?id=7&sesskey=abc',
+  '/mod/quiz/overridedelete.php',
+  '/mod/assign/overrides.php?cmid=5001&mode=group',
+  '/mod/assign/overrideedit.php?cmid=5001&action=addgroup',
+  '/mod/assign/overridedelete.php?id=7',
+  '/mod/lesson/overrides.php?cmid=5001&mode=group',
   '/mod/quiz/processattempt.php?attempt=88',
   '/mod/quiz/reviewquestion.php?attempt=88&slot=1',
   '/mod/feedback/show_entries.php?id=5',
@@ -99,6 +119,9 @@ const mussDurchlassen = [
   '/mod/kanban/view.php?id=5014',
   '/mod/assign/view.php?id=5013',
   '/mod/quiz/edit.php?cmid=5001',
+  // Gruppenüberschreibungen beim Test: Liste und Formular für eine neue (#567).
+  '/mod/quiz/overrides.php?cmid=5001&mode=group',
+  '/mod/quiz/overrideedit.php?cmid=5001&action=addgroup',
   '/question/edit.php?cmid=5002&cat=11,12',
   '/question/bank/editquestion/question.php?cmid=5002&id=5003',
   '/question/type/stack/questiontestrun.php?questionid=5004&cmid=5002',
@@ -113,6 +136,8 @@ const mussDurchlassen = [
 /// Was die Werkzeuge der App anfragen. Nichts davon darf gesperrt sein, und
 /// die Positivliste muss es durchlassen.
 const werkzeugGet = [
+  '/mod/quiz/overrides.php?cmid=15731&mode=group',
+  '/mod/quiz/overrideedit.php?cmid=15731&action=addgroup',
   '/login/index.php',
   '/login/index.php?testsession=5',
   '/login/logout.php?sesskey=abc123',
@@ -553,5 +578,95 @@ void main() {
     ]) {
       expect(z.erlaubt('GET', Uri.parse('https://m.example$a')), isFalse, reason: a);
     }
+  });
+
+  group('Gruppenüberschreibungen beim Test (#567)', () {
+    final z = MoodleZugang(Protokoll());
+    Uri u(String a) => Uri.parse('https://m.example$a');
+
+    test('Liste und neues Gruppenformular: nur für die eingebauten Werkzeuge, nie für Plugins', () {
+      for (final a in [
+        '/mod/quiz/overrides.php?cmid=5001&mode=group',
+        '/mod/quiz/overrideedit.php?cmid=5001&action=addgroup',
+      ]) {
+        expect(gesperrt(u(a)), isFalse, reason: a);
+        expect(z.erlaubt('GET', u(a)), isTrue, reason: a);
+        expect(z.erlaubtZumLesen(u(a)), isFalse, reason: a);
+      }
+    });
+
+    test('Ändern und Löschen: Sperrliste und Positivliste der Werkzeuge bleiben zu', () {
+      for (final a in [
+        '/mod/quiz/overrideedit.php?id=7',
+        '/mod/quiz/overridedelete.php',
+      ]) {
+        expect(gesperrt(u(a)), isTrue, reason: a);
+        expect(z.erlaubt('GET', u(a)), isFalse, reason: a);
+      }
+    });
+
+    test('Ändern und Löschen nur für die Nummer, die die App in der Gruppenliste gefunden hat', () {
+      expect(sperrregelFuerGruppenueberschreibung(u('/mod/quiz/overrideedit.php?id=7'), 7), isNull);
+      expect(sperrregelFuerGruppenueberschreibung(u('/mod/quiz/overridedelete.php'), 7), isNull);
+      for (final a in [
+        '/mod/quiz/overrideedit.php?id=8',
+        '/mod/quiz/overrideedit.php?id=70',
+        '/mod/quiz/overrideedit.php?id=7&action=duplicate',
+        '/mod/quiz/overrideedit.php?id=7&userid=45',
+        '/mod/quiz/overridedelete.php?id=7',
+        '/mod/quiz/overrides.php?cmid=5001&mode=user',
+        '/mod/assign/overrideedit.php?id=7',
+        '/user/view.php?id=45',
+      ]) {
+        expect(sperrregelFuerGruppenueberschreibung(u(a), 7), isNotNull, reason: a);
+      }
+    });
+
+    test('Speichern: nur Gruppenfelder, nie ein userid; Nummern nur in der Adresse', () {
+      final ziel = u('/mod/quiz/overrideedit.php?cmid=5001&action=addgroup');
+      const gut = [
+        MapEntry('_qf__mod_quiz_form_edit_override_form', '1'),
+        MapEntry('sesskey', 'abc'),
+        MapEntry('groupid', '3'),
+        MapEntry('submitbutton', 'Speichern'),
+      ];
+      expect(z.erlaubt('POST', ziel, gut), isTrue);
+      for (final feld in const [
+        MapEntry('userid', '45'),
+        MapEntry('id', '7'),
+        MapEntry('cmid', '5002'),
+        MapEntry('action', 'adduser'),
+        MapEntry('reset', '1'),
+      ]) {
+        expect(z.erlaubt('POST', ziel, [...gut, feld]), isFalse, reason: feld.key);
+      }
+      expect(z.erlaubt('POST', ziel, [
+        for (final e in gut) e.key == 'groupid' ? const MapEntry('groupid', '0') : e,
+      ]), isFalse);
+      expect(z.erlaubt('POST', ziel, [
+        for (final e in gut)
+          if (e.key != 'groupid') e,
+      ]), isFalse);
+      expect(z.erlaubt('POST', u('/mod/quiz/overrideedit.php?cmid=5001&action=adduser'), gut), isFalse);
+      expect(z.erlaubt('POST', u('/mod/quiz/overrideedit.php?id=7'), gut), isFalse,
+          reason: 'bestehende nur über die Gruppenliste');
+    });
+
+    test('Die Regel je Nummer: auch die Positivliste prüft die Nummer', () {
+      const formular = [
+        MapEntry('_qf__mod_quiz_form_edit_override_form', '1'),
+        MapEntry('sesskey', 'abc'),
+      ];
+      final ziel = u('/mod/quiz/overrideedit.php?id=7');
+      expect(z.erlaubtFuerGruppenueberschreibung('GET', ziel, null, 7), isTrue);
+      expect(z.erlaubtFuerGruppenueberschreibung('POST', ziel, formular, 7), isTrue);
+      expect(z.erlaubtFuerGruppenueberschreibung('GET', ziel, null, 8), isFalse);
+      expect(z.erlaubtFuerGruppenueberschreibung('POST', ziel, [...formular, const MapEntry('userid', '45')], 7), isFalse);
+      final loeschen = u('/mod/quiz/overridedelete.php');
+      const bestaetigung = [MapEntry('id', '7'), MapEntry('confirm', '1'), MapEntry('sesskey', 'abc')];
+      expect(z.erlaubtFuerGruppenueberschreibung('POST', loeschen, bestaetigung, 7), isTrue);
+      expect(z.erlaubtFuerGruppenueberschreibung('POST', loeschen, bestaetigung, 8), isFalse);
+      expect(z.erlaubtFuerGruppenueberschreibung('GET', u('/mod/quiz/overridedelete.php?id=7'), null, 7), isFalse);
+    });
   });
 }

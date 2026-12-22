@@ -387,6 +387,7 @@ Gelesenes legt die App im Arbeitsordner ab, an die KI geht eine Übersicht. Lese
 | `kanban_lesen` | Spalten und Karten des gemeinsamen Kanban-Boards, ohne Ersteller und Zuweisungen. | – |
 | `bewertungsschema_lesen` | Die Definition einer Rubrik oder Bewertungsrichtlinie – nie eine Bewertung. | – |
 | `test_lesen` | Die Zusammenstellung eines Tests (Plätze, Punkte, Fragen) und woher die Fragen kommen: ohne Abzeichen aus der Bank eines Tests (vermutlich der eigenen) oder aus einer geteilten Fragensammlung, und ob diese in der Bankliste des Kurses steht – nie Ergebnisse. | – |
+| `test_ueberschreibungen_lesen` | Die Überschreibungen eines Tests für **Gruppen** (abweichende und geltende Zeiten, Zeitbegrenzung, Versuche, Kennwort), die Testeinstellungen und die Gruppen zur Wahl; Überschreibungen für einzelne Personen liest die App nicht. Gruppennamen können Namen von Lernenden enthalten. | – |
 | `fragensammlungen` | Die Fragensammlungen eines Kurses. | – |
 | `fragetypen` | Welche Fragetypen die App anlegen kann, dazu STACK-Version und CodeRunner-Prototypen der Instanz. | – |
 | `fragen_lesen` | Die Kategorien einer Sammlung und die Fragen einer Kategorie als Moodle-XML, ohne „Erstellt von". | – |
@@ -453,6 +454,8 @@ Eine Ausnahme: Was die KI gerade selbst verborgen angelegt hat, ist noch nichts 
 | `forum_antworten` | Antwortet auf Ihren vollständigen Beitragslink (`discuss.php?d=…#p…`), ohne den fremden Beitrag zu lesen. | **ja** |
 | `bewertungsschema_setzen` | Schreibt die Rubrik oder Bewertungsrichtlinie einer Aufgabe, mit Vorher-nachher-Vergleich. | **ja**, außer bei gerade verborgen Angelegtem |
 | `test_aendern` | Ändert die Zusammenstellung eines Tests: Fragen und Zufallsfragen einfügen, entfernen, Punkte, Reihenfolge, Seiten, Beste Bewertung, Fragen mischen. | **ja**, außer bei gerade verborgen Angelegtem |
+| `test_ueberschreibung_setzen` | Legt für eine Gruppe eine Überschreibung eines Tests an oder ändert sie (etwa mehr Zeit). Nie für einzelne Personen; die macht die Lehrkraft in Moodle. Ein Kennwort steht nie im Protokoll. | **ja**, außer bei gerade verborgen Angelegtem |
+| `test_ueberschreibung_loeschen` | Entfernt die Überschreibung einer Gruppe in einem Test; danach gelten für sie die Testeinstellungen. | **ja** |
 | `stack_varianten` | Ohne Angaben nur die eingesetzten Varianten einer STACK-Frage zeigen; mit `anzahl` oder `seed` Varianten einsetzen. | **ja**, wenn es etwas einsetzt |
 
 #### Ansehen
@@ -498,7 +501,7 @@ Jede Anfrage an Moodle – auch jedes Weiterleitungsziel – prüft die App zuer
 
 | Bereich | gesperrte Adressen |
 |---|---|
-| Noten, Bewertungen, Abgaben | `/grade/…` (der ganze Notenbereich), `/mod/assign/grader.php`, `/mod/assign/grade.php`, jede Adresse mit `action=grading`, `action=grader` oder `action=grade`, `/mod/<Modul>/report.php`, `/mod/<Modul>/submissions.php`, jede Adresse mit `studentid=` (Seiten zu einer einzelnen Person, etwa in Fortschrittslisten), `/mod/<Modul>/override.php`, `overrides.php`, `overrideedit.php`, `overridesedit.php` (Überschreibungen für einzelne Personen, etwa Sonderfristen) |
+| Noten, Bewertungen, Abgaben | `/grade/…` (der ganze Notenbereich), `/mod/assign/grader.php`, `/mod/assign/grade.php`, jede Adresse mit `action=grading`, `action=grader` oder `action=grade`, `/mod/<Modul>/report.php`, `/mod/<Modul>/submissions.php`, jede Adresse mit `studentid=` (Seiten zu einer einzelnen Person, etwa in Fortschrittslisten), `/mod/<Modul>/override.php`, `overrides.php`, `overrideedit.php`, `overridedelete.php` (Überschreibungen, etwa Sonderfristen: für einzelne Personen stehen dort Namen; die eine Ausnahme für Gruppen beim Test steht unten) |
 | Tests und Fragen | `/mod/quiz/review.php`, `attempt.php`, `summary.php`, `startattempt.php`, `processattempt.php`, `comment.php`, `reviewquestion.php` (Testversuche), `/question/bank/comment/…` (Kommentare zu Fragen), `/question/type/stack/questiontestreport.php` (Auswertung echter Antworten in STACK) |
 | Weitere Aktivitäten mit Personenbezug | `/mod/feedback/show_entries.php`, `/mod/feedback/analysis.php`, `/mod/choice/report.php`, `/mod/forum/user.php` |
 | Wiki | `/mod/wiki/history.php`, `diff.php`, `viewversion.php`, `comments.php`, `editcomments.php`, `lock.php`; `/mod/wiki/map.php` mit `option=1` oder `option=6`; `/mod/wiki/admin.php` mit `option=2`; jede Wiki-Adresse mit `uid=` ungleich 0 (persönliches Wiki) oder mit `groupanduser=` (Wiki nach Gruppen und Personen) |
@@ -508,9 +511,11 @@ Jede Anfrage an Moodle – auch jedes Weiterleitungsziel – prüft die App zuer
 
 Die Dateien einer Aktivität (Textseite, Verzeichnis …) unter `/pluginfile.php/<Kontext>/mod_page/…` und Ihr eigener Entwurfsbereich unter `/draftfile.php/…` sind nicht gesperrt.
 
-Die einzige Ausnahme für die Werkzeuge der KI: Die Definition von Bewertungsschemata (Rubrik, Bewertungsrichtlinie) einer Aufgabe liegt im Notenbereich und ist freigegeben, weil sie das Raster zeigt und keine Bewertung: `/grade/grading/manage.php`, `/grade/grading/pick.php` und `/grade/grading/form/<Methode>/edit.php`. Die Ausnahme hebt nur die Regel für den Notenbereich auf, alle anderen Regeln gelten weiter; ausgefüllte Raster (`/mod/assign/view.php` mit `action=grading`) bleiben gesperrt.
+Die erste Ausnahme für die Werkzeuge der KI: Die Definition von Bewertungsschemata (Rubrik, Bewertungsrichtlinie) einer Aufgabe liegt im Notenbereich und ist freigegeben, weil sie das Raster zeigt und keine Bewertung: `/grade/grading/manage.php`, `/grade/grading/pick.php` und `/grade/grading/form/<Methode>/edit.php`. Die Ausnahme hebt nur die Regel für den Notenbereich auf, alle anderen Regeln gelten weiter; ausgefüllte Raster (`/mod/assign/view.php` mit `action=grading`) bleiben gesperrt.
 
-Eine zweite Ausnahme gilt nicht für die Werkzeuge der KI und nicht für Plugins, sondern nur für moocp selbst, zu einem einzigen Zweck: Beginnt ein Plugin einen Lauf (siehe [Plugins](#plugins)), liest moocp die Teilnehmendenseite dieses Kurses, um die Namen der Teilnehmenden in Antworten des Plugins an die KI zu sperren. Erlaubt ist genau die eine Adresse `/user/index.php?id=<Kurs>&perpage=5000&tifirst=&tilast=` (alle Teilnehmenden auf einer Seite, ohne Filter nach Anfangsbuchstaben), über einen eigenen Weg im Code, an dem sonst nichts hängt ([lib/moodle/moodle_zugang.dart](lib/moodle/moodle_zugang.dart), `teilnehmendenseiteLesen`); jede andere Form dieser Adresse und jede andere Seite zu Personen bleiben gesperrt. Die Namen stehen nur im Arbeitsspeicher, in keinem Protokoll und keiner Datei, und gehen weder an die KI noch an das Plugin; im Protokoll stehen nur die Anfrage ohne Werte und die Zahl der geladenen Namen.
+Die zweite Ausnahme gilt den **Gruppenüberschreibungen eines Tests** (etwa mehr Zeit für eine Gruppe): offen sind nur die Liste im Gruppenmodus (`/mod/quiz/overrides.php?cmid=<Nr>&mode=group`) und das Formular für eine neue Gruppenüberschreibung (`/mod/quiz/overrideedit.php?cmid=<Nr>&action=addgroup`); beide nennen Gruppen, keine Personen (am Moodle-Quelltext geprüft). Das Formular einer bestehenden (`overrideedit.php?id=<Nr>`) und das Löschen (`overridedelete.php`) erreicht die App nur für Nummern, die sie selbst in der Gruppenliste gefunden hat, denn an der Nummer ist nicht zu erkennen, ob sie zu einer Gruppe oder zu einer Person gehört; die Rückfrageseite beim Löschen ruft sie nie auf. Überschreibungen für einzelne Personen, andere Module und alle anderen Formen dieser Adressen bleiben gesperrt. Für Plugins gilt die Ausnahme nicht.
+
+Eine weitere Ausnahme gilt nicht für die Werkzeuge der KI und nicht für Plugins, sondern nur für moocp selbst, zu einem einzigen Zweck: Beginnt ein Plugin einen Lauf (siehe [Plugins](#plugins)), liest moocp die Teilnehmendenseite dieses Kurses, um die Namen der Teilnehmenden in Antworten des Plugins an die KI zu sperren. Erlaubt ist genau die eine Adresse `/user/index.php?id=<Kurs>&perpage=5000&tifirst=&tilast=` (alle Teilnehmenden auf einer Seite, ohne Filter nach Anfangsbuchstaben), über einen eigenen Weg im Code, an dem sonst nichts hängt ([lib/moodle/moodle_zugang.dart](lib/moodle/moodle_zugang.dart), `teilnehmendenseiteLesen`); jede andere Form dieser Adresse und jede andere Seite zu Personen bleiben gesperrt. Die Namen stehen nur im Arbeitsspeicher, in keinem Protokoll und keiner Datei, und gehen weder an die KI noch an das Plugin; im Protokoll stehen nur die Anfrage ohne Werte und die Zahl der geladenen Namen.
 
 Dazu entfernt die App beim Lesen von Formularen Felder wie Autor, Ersteller, Name, E-Mail und Benutzername aus eingebetteten Daten.
 
@@ -524,7 +529,7 @@ Dazu entfernt die App beim Lesen von Formularen Felder wie Autor, Ersteller, Nam
   - die Filtereinstellungen eines Kurses oder einer Aktivität;
   - Fragensammlungen, Import- und Exportformular, eine einzelne Frage als XML und die Vorschau einer Frage (für die Rundlaufprobe) – nie die Fragenübersicht und nie den Verlauf einer Frage, denn sie zeigen „Erstellt von";
   - die eine Seite des Plugins „Import question as new version“ zu einer bestimmten Frage (`/question/bank/importasversion/import.php`), nur für `fragen_version_importieren`;
-  - die Zusammenstellung eines Tests, STACK-Fragetests und der CAS-Notizblock;
+  - die Zusammenstellung eines Tests, die Gruppenüberschreibungen eines Tests (nur Gruppenmodus, siehe oben), STACK-Fragetests und der CAS-Notizblock;
   - Einträge einer Fortschrittsliste, Seiten und Seitenliste gemeinsamer Wikis, Board, Kanban, die Definition von Bewertungsschemata, alle Kapitel eines Buchs (Druckansicht und Ansichtsseite mit Inhaltsverzeichnis);
   - Dateien im Kurs (nach der Sperrliste) und im eigenen Entwurfsbereich;
   - Sicherungs- und Wiederherstellungsassistent sowie Fortschritt eigener Sicherungs- und Wiederherstellungsvorgänge;
@@ -536,6 +541,7 @@ Dazu entfernt die App beim Lesen von Formularen Felder wie Autor, Ersteller, Nam
   - eine leere Fragenkategorie löschen (`GET /question/bank/managecategories/category.php` mit `cmid`, `delete` und `sesskey`, sonst nichts);
   - Fragen als XML importieren und exportieren, eine Frage als neue Version aus XML über das Plugin „Import question as new version“ einspielen (nie mit der Option, Warnungen zu übergehen, nie mit zusammengeführten Schlagwörtern), Fragen speichern (immer als neue Version, nie als Kopie), löschen – auch eine einzelne Version, und zwar nur die Probeversion der Rundlaufprobe oder eine Version, die der Aufruf selbst angelegt hat (mit Rückfrage und Bestätigung von Moodle) –, Fragenkategorien anlegen, Fragenkategorien umbenennen und mit ihren Unterkategorien unter eine andere Kategorie desselben Kurses verschieben (über das Formular der Kategorie und den Moodle-Dienst, den die Verwaltungsoberfläche dafür aufruft), Fragen mit allen Versionen in eine andere Kategorie desselben Kurses verschieben (über den Moodle-Dienst, den der Browser dafür aufruft, genau eine Frage je Aufruf); STACK-Varianten einsetzen und Ausdrücke im Notizblock rechnen;
   - Tests: Fragen und Zufallsfragen einfügen, entfernen, Punkte, Reihenfolge, Seiten, Beste Bewertung, Fragen mischen;
+  - Gruppenüberschreibungen eines Tests anlegen, speichern und löschen – nie für einzelne Personen, nie mit einer Nutzernummer im Formular;
   - Einträge einer Fortschrittsliste anlegen, ändern, löschen, verschieben, einrücken, übernommene Einträge aus- und einblenden;
   - Wikiseiten anlegen, speichern, löschen – nur in gemeinsamen Wikis;
   - neue Forumsthemen über `mod/forum/post.php` absenden (keine Antwort-, Bearbeitungs- oder Löschaktion, kein Sofortversand) und über den Moodle-AJAX-Dienst `mod_forum_add_discussion_post` auf eine ausdrücklich angegebene Beitrags-ID antworten; keine lesenden Forendienste;
@@ -705,7 +711,7 @@ skills/  (Wissen: Didaktik, Regeln,        moocp (Flutter, Windows)
 | `lib/mcp/bereiche/lernlandkarten.dart` | die Werkzeuge für Lernlandkarten (`lernlandkarte_zielkontext`, `lernlandkarte_verknuepfungen_setzen`) |
 | `lib/mcp/bereiche/sicherung_wiederherstellung.dart` | die Werkzeuge für Sicherung, Wiederherstellung und Anhangsreparatur |
 | `lib/mcp/bereiche/status_lesen.dart` | die Werkzeuge für Status und Lesen (`status`, `meine_kurse`, `kurs_uebersicht`, `aktivitaet_lesen`) |
-| `lib/mcp/bereiche/tests.dart` | die Werkzeuge für Tests (`test_lesen`, `test_aendern`) |
+| `lib/mcp/bereiche/tests.dart` | die Werkzeuge für Tests (`test_lesen`, `test_aendern`, `test_ueberschreibungen_lesen`, `test_ueberschreibung_setzen`, `test_ueberschreibung_loeschen`) |
 | `lib/mcp/bereiche/uebertragen.dart` | das Werkzeug für die Übertragung in einem Auftrag (`uebertragen`): Beschreibung, Parameter, Lesen der Argumente |
 | `lib/mcp/bruecke.dart`, `bin/moocp_bruecke.dart` | die Brücke `moocp-bruecke` für alle KI-Werkzeuge (siehe Architektur), gebaut von `windows/bruecke.cmake`, `linux/bruecke.cmake` und `tool/mac_bau.sh` |
 | `lib/mcp/kanal.dart`, `lib/mcp/kanal_windows.dart`, `lib/plattform/datei_rechte.dart` | der Kanal zwischen Brücke und App: Unix-Socket in einem privaten Ordner (Linux, Mac) oder Named Pipe nur für das eigene Konto (Windows), Prüfung der Gegenseite auf beiden Seiten |

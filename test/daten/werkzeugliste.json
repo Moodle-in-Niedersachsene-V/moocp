@@ -3070,6 +3070,124 @@
         "execution": {
           "taskSupport": "forbidden"
         }
+      },
+      {
+        "name": "test_ueberschreibungen_lesen",
+        "description": "Liest die Überschreibungen eines Tests für GRUPPEN: je Gruppe die abweichenden und die geltenden Werte (Zeiten, Zeitbegrenzung, Versuche, Kennwort), die Testeinstellungen und die Gruppen zur Wahl. Überschreibungen für einzelne Personen liest die App nicht (Datenschutz). Nur lesen.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "cmid": {
+              "description": "cmid des Tests, die Zahl hinter mod/quiz/view.php?id=",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "cmid"
+          ]
+        },
+        "annotations": {
+          "title": "Gruppenüberschreibungen eines Tests lesen",
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "test_ueberschreibung_setzen",
+        "description": "Legt für eine GRUPPE eine Überschreibung eines Tests an oder ändert sie, etwa mehr Zeit: nach Freigabe, danach zurückgelesen. Nur die angegebenen Werte ändern sich; ein Wert gleich der Testeinstellung entfernt die Abweichung. Überschreibungen für einzelne Personen gibt es nicht (Datenschutz); die macht die Lehrkraft in Moodle.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "cmid": {
+              "description": "cmid des Tests, die Zahl hinter mod/quiz/view.php?id=",
+              "type": "integer"
+            },
+            "name": {
+              "description": "Der Name, wie er jetzt in Moodle steht (aus kurs_uebersicht). Passt er nicht zur Nummer, bricht das Werkzeug ab, bevor etwas geschieht.",
+              "type": "string"
+            },
+            "gruppe": {
+              "description": "Gruppe: genauer Name oder Nummer (aus test_ueberschreibungen_lesen oder gruppierungen_lesen). Nie eine einzelne Person.",
+              "type": "string"
+            },
+            "timeopen": {
+              "description": "Test öffnet: „JJJJ-MM-TT SS:MM\" oder „aus\"",
+              "type": "string"
+            },
+            "timeclose": {
+              "description": "Test schließt: „JJJJ-MM-TT SS:MM\" oder „aus\"",
+              "type": "string"
+            },
+            "timelimit": {
+              "description": "Zeitbegrenzung in Minuten, 0 = keine",
+              "type": "integer"
+            },
+            "attempts": {
+              "description": "Erlaubte Versuche 1 bis 10, 0 = unbegrenzt",
+              "type": "integer"
+            },
+            "password": {
+              "description": "Kennwort des Tests für die Gruppe, leer = keins",
+              "type": "string"
+            }
+          },
+          "required": [
+            "cmid",
+            "name",
+            "gruppe"
+          ]
+        },
+        "annotations": {
+          "title": "Gruppenüberschreibung eines Tests setzen",
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "test_ueberschreibung_loeschen",
+        "description": "Entfernt die Überschreibung einer GRUPPE in einem Test, nach Freigabe; danach gelten für die Gruppe wieder die Testeinstellungen. Überschreibungen für einzelne Personen fasst die App nicht an.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "cmid": {
+              "description": "cmid des Tests, die Zahl hinter mod/quiz/view.php?id=",
+              "type": "integer"
+            },
+            "name": {
+              "description": "Der Name, wie er jetzt in Moodle steht (aus kurs_uebersicht). Passt er nicht zur Nummer, bricht das Werkzeug ab, bevor etwas geschieht.",
+              "type": "string"
+            },
+            "gruppe": {
+              "description": "Gruppe: genauer Name oder Nummer (aus test_ueberschreibungen_lesen oder gruppierungen_lesen). Nie eine einzelne Person.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "cmid",
+            "name",
+            "gruppe"
+          ]
+        },
+        "annotations": {
+          "title": "Gruppenüberschreibung eines Tests löschen",
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
       }
     ]
   }

@@ -18,7 +18,10 @@ const _ziel2 = {'kurs': 23, 'name': 'ZZ Ziel zwei'};
 const _angebot = {
   '0': 'Keine',
   '22': 'ZZ Bereich / ZZ Ziel (zz-ziel)',
-  '23': 'ZZ Bereich / ZZ Ziel zwei (zz-ziel2) (verborgen)',
+  '23': 'ZZ Bereich / ZZ Ziel zwei (zz-ziel2) *verborgen*',
+  '24': 'ZZ Bereich / ZZ Mathe (11a) (kurz)',
+  '25': 'ZZ Bereich / ZZ Physik (ph (a)) *verborgen*',
+  '26': 'ZZ Solo (solo)',
 };
 
 class _UnterkursDoppel extends MoodleDoppel {
@@ -113,7 +116,20 @@ void _faelle(String basispfad) {
     expect(antwort, contains('ZZ Ziel zwei'));
   });
 
+  for (final (fall, ziel) in [
+    ('Klammern im Kursnamen', {'kurs': 24, 'name': 'ZZ Mathe (11a)'}),
+    ('verborgener Kurs mit Klammern im Kurznamen', {'kurs': 25, 'name': 'ZZ Physik'}),
+    ('ohne Kursbereich', {'kurs': 26, 'name': 'ZZ Solo'}),
+  ]) {
+    test('der Name passt: $fall', () async {
+      final antwort = await stand.ohneFreigabe('aktivitaet_anlegen', anlegen(ziel));
+      expect(antwort, contains('verified: true'));
+    });
+  }
+
   for (final (fall, ziel, grund) in [
+    ('Name nur Anfang vor einer Klammer', {'kurs': 24, 'name': 'ZZ Mathe'}, 'passt nicht'),
+    ('Name nur Ende', {'kurs': 22, 'name': 'Ziel'}, 'passt nicht'),
     ('ohne Zielkurs', null, 'refcourse'),
     ('nur ein Name', 'ZZ Ziel', 'Kursnummer und Kursname'),
     ('nur eine Nummer', 22, 'Kursnummer und Kursname'),

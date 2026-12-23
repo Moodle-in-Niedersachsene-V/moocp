@@ -113,6 +113,20 @@ class _Moodle {
     '<form class="mform" action="$path" method="post">${{'sesskey': 'sk', ...fields}.entries.map((e) => '<input type="hidden" name="${e.key}" value="${e.value}">').join()}$extra</form>',
   );
 
+  /// How the backup's first page offers course badges: `none`, `checkbox`
+  /// (unchecked, as with an instance default of off) or `locked`.
+  String badgeOffer = 'none';
+
+  /// The badge value the app sent with step 1; Moodle carries it to the confirmation.
+  String? badgeSent;
+
+  String get _badgeField => switch (badgeOffer) {
+    'checkbox' => '<input type="hidden" name="setting_root_badges" value="0">'
+        '<input type="checkbox" name="setting_root_badges" value="1">',
+    'locked' => '<input type="hidden" name="setting_root_badges" value="0">',
+    _ => '',
+  };
+
   String get _keepFelder {
     String feld(String name, {bool gesperrt = false}) => keepAngebot == 'nurCheckbox'
         ? '<input type="checkbox" name="$name" value="1">'
@@ -220,13 +234,15 @@ class _Moodle {
         if (r.method == 'GET') {
           // Wie auf der Testinstanz gemessen: Für eine Lehrkraft mit dem Recht, Nutzerdaten zu
           // sichern, ist „Nutzerdaten" vorab angekreuzt. Die App muss es selbst ausschalten.
-          answer = form({'stage': '1', '_qf__backup_initial_form': '1', 'setting_root_users': '1'}, path: path);
+          answer = form({'stage': '1', '_qf__backup_initial_form': '1', 'setting_root_users': '1'},
+              path: path, extra: _badgeField);
         } else {
           final f = Uri.splitQueryString(body);
           if (f['stage'] == '1' && f['setting_root_users'] != '0') {
             throw StateError('Schritt 1 ohne setting_root_users=0 gesendet: ${f['setting_root_users']}');
           }
           if (f['stage'] == '1') {
+            badgeSent = f['setting_root_badges'];
             answer = form({
               'stage': '2',
               '_qf__backup_schema_form': '1',
@@ -247,6 +263,7 @@ class _Moodle {
               'backup': restore,
               'setting_root_filename': 'download.mbz',
               'setting_root_users': '0',
+              'setting_root_badges': ?badgeSent,
               'setting_section_section_1_included': wahl('setting_section_section_1_included'),
               // Die Fragensammlung aus /question/banks.php: Die Auswahlseite führt sie
               // in ihrem Abschnitt, die Kursstruktur nicht.
@@ -1161,6 +1178,39 @@ void main() {
       expect(external.backupWahl?['setting_section_section_1_included'], '0');
       expect(external.backupStarts, 0);
     });
+
+    final backupCalls = <String, Map<String, Object?>>{
+      'sichern_aktivitaet': {'kurs': 12, 'cmid': 31, 'name': 'ZZ Bank'},
+      'sichern_auswahl': {
+        'kurs': 12,
+        'name_des_kurses': 'ZZ Kurs',
+        'aktivitaeten': [
+          {'cmid': 31, 'name': 'ZZ Bank'},
+        ],
+        'ganzer_kurs': false,
+      },
+    };
+    for (final MapEntry(key: tool, value: arguments) in backupCalls.entries) {
+      test('$tool switches course badges on and the approval says so', () async {
+        external.badgeOffer = 'checkbox';
+        await client.tool(tool, arguments);
+        expect(external.badgeSent, '1');
+        expect(freigaben.single, contains('Kursbadges kommen mit'));
+      });
+
+      test('$tool leaves a locked badge setting alone and promises no badges', () async {
+        external.badgeOffer = 'locked';
+        await client.tool(tool, arguments);
+        expect(external.badgeSent, '0');
+        expect(freigaben.single, contains('Kursbadges sind in dieser Sicherung nicht dabei'));
+      });
+
+      test('$tool adds no badge field Moodle does not offer', () async {
+        await client.tool(tool, arguments);
+        expect(external.badgeSent, isNull);
+        expect(freigaben.single, contains('Kursbadges sind in dieser Sicherung nicht dabei'));
+      });
+    }
 
     for (final werkzeug in ['sichern_aktivitaet', 'sichern_auswahl']) {
       test('$werkzeug: ein falscher Name der Sammlung bricht ab, bevor die Sicherung beginnt', () async {

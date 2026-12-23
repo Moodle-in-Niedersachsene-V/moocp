@@ -546,10 +546,11 @@ Future<String> freierName(String ordner, String basis) async {
 /// Was die Freigabe über die Nutzerdaten sagt: nur, was die App tut. Dass die Datei frei
 /// von Nutzerdaten ist, steht erst im Ergebnis, nach der Prüfung der heruntergeladenen
 /// Datei, und auch dort mit dem, was die Prüfung nicht sieht.
-final List<String> _nutzerdatenPunkte = [
+List<String> _nutzerdatenPunkte(Felder confirmation) => [
   'Die App wählt in Moodle „ohne Nutzerdaten" (keine Teilnehmenden, Abgaben, Bewertungen) und prüft die Datei '
       'nach dem Herunterladen darauf. Im Kurs ändert sich nichts.',
   sicherungAusgeschaltet,
+  courseBadgesNote(confirmation),
   archivAutorenHinweis,
 ];
 
@@ -560,6 +561,18 @@ final List<String> _nutzerdatenPunkte = [
 void _nutzerdatenPflicht(Felder f) {
   final fehler = nutzerdatenPflichtFehler(f);
   if (fehler != null) throw MoodleFehler('Abgebrochen, nichts gesichert: $fehler');
+}
+
+/// The fields of step 1: user data off and, where the page offers an editable
+/// checkbox, course badges on -- the site default may leave them off. A locked
+/// setting has no such checkbox and stays as Moodle sends it.
+Felder _firstStepFields(Formular page) {
+  final fields = nutzerdatenAus(page.felder);
+  final offersBadges = page.form
+      .querySelectorAll('input[type="checkbox"][name="setting_root_badges"]')
+      .any((e) => !e.attributes.containsKey('disabled'));
+  if (offersBadges) setze(fields, 'setting_root_badges', '1');
+  return fields;
 }
 
 /// Schritte 1 und 2 für genau eine Aktivität, ohne Nutzerdaten, bis zur
@@ -578,7 +591,7 @@ Future<
   }
   // Geprüft wird, was gesendet wird: Moodle kreuzt „Nutzerdaten" für eine Lehrkraft mit dem
   // Recht dazu vorab an (gemessen); erst nutzerdatenAus schaltet es aus.
-  final senden1 = nutzerdatenAus(f1.felder);
+  final senden1 = _firstStepFields(f1);
   _nutzerdatenPflicht(senden1);
   final r2 = await moodle.senden(f1.aktion, [...senden1, const MapEntry('submitbutton', 'Weiter')]);
   final s2 = seiteVon(r2);
@@ -689,7 +702,7 @@ Future<String> aktivitaetSichern(
       dateiname: dateiname,
       punkte: [
         'Sicherung der Aktivität „${a.name}" (cmid $cmid, $kursText)',
-        ..._nutzerdatenPunkte,
+        ..._nutzerdatenPunkte(s4.felder),
         gruppierungsHinweis,
         'Datei: Sicherungsordner der App${ziel.isEmpty ? '' : '/$ziel'}, Name $dateiName',
       ]);
@@ -847,7 +860,7 @@ Future<String> auswahlSichern(
   }
   // Geprüft wird, was gesendet wird: Moodle kreuzt „Nutzerdaten" für eine Lehrkraft mit dem
   // Recht dazu vorab an (gemessen); erst nutzerdatenAus schaltet es aus.
-  final senden1 = nutzerdatenAus(f1.felder);
+  final senden1 = _firstStepFields(f1);
   _nutzerdatenPflicht(senden1);
   final r2 = await moodle.senden(f1.aktion, [...senden1, const MapEntry('submitbutton', 'Weiter')]);
   final s2 = seiteVon(r2);
@@ -929,7 +942,7 @@ Future<String> auswahlSichern(
                   'wird als Rahmen mitgesichert, ohne seine übrigen Aktivitäten',
         'Aktivitäten ($anzahl): ${ausgewaehlt.map((a) => '„${a.name}"').join(', ')}',
         if (art != AuswahlArt.ganzerKurs) 'Nicht enthalten: alle übrigen Abschnitte und Aktivitäten des Kurses',
-        ..._nutzerdatenPunkte,
+        ..._nutzerdatenPunkte(s4.felder),
         gruppierungsHinweis,
         for (final l in luecken) 'Nicht mitgesichert, weil ohne Nutzerdaten: $l',
         'Datei: Sicherungsordner der App${ziel.isEmpty ? '' : '/$ziel'}, Name $dateiName',

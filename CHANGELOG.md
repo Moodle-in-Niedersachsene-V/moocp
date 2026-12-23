@@ -37,6 +37,7 @@
 - Planungsgespräch: Vor Vorschlägen für einen neuen Kurs, eine neue Lernsituation oder einen größeren Umbau klärt die KI kurz die offenen Punkte, auf „grill mich“ gründlich; Ziel, Gründe und Begriffe bleiben auf Wunsch im Kurs stehen.
 
 ### 🐛 Fehlerbehebungen
+- Linux: Wird moocp aus einem anderen AppImage heraus gestartet, hält es sich nicht mehr selbst für ein AppImage; die KI-Werkzeuge zeigen auf die richtige Brücke.
 - Lernsituationen: Die Prüfung meldet das Verzeichnis „CLAUDE“ eines Abschnitts nicht mehr als nicht genannte Aktivität.
 - `status` wartet nicht mehr minutenlang: Die KI bekommt sofort, wie es um jedes Profil steht (angemeldet, wartet auf Anmeldung, wartet auf Dialog).
 - Datenschutz: `aktivitaet_lesen`, `abschnitt_lesen` und `aendern` geben die Vergleichswerte persönlicher Profilfelder in Voraussetzungen (etwa eine E-Mail-Adresse) nicht mehr an die KI; `aendern` lässt einen verborgenen Wert in Moodle unverändert.

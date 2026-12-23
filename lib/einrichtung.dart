@@ -38,6 +38,7 @@ import 'package:path/path.dart' as p;
 import 'einstellungen_ort.dart';
 import 'plattform/datei_rechte.dart';
 import 'plattform/kindprozess.dart';
+import 'plattform/neustart.dart' show eigenesAppImage;
 import 'plattform/signatur_mac.dart';
 import 'plattform/signatur_windows.dart';
 
@@ -1603,8 +1604,9 @@ final brueckeExe = Platform.isWindows ? 'moocp-bruecke.exe' : 'moocp-bruecke';
 
 /// Ob die App aus einem AppImage läuft (Linux): Das Programm liegt dann in
 /// einem Einhängepunkt, den es nur für die Dauer des Laufs gibt.
+// An APPIMAGE inherited from another program does not count ([eigenesAppImage]).
 bool imAppImage([Map<String, String>? umgebung]) =>
-    Platform.isLinux && (_v(umgebung ?? Platform.environment, 'APPIMAGE') != null);
+    Platform.isLinux && eigenesAppImage(umgebung ?? Platform.environment, Platform.resolvedExecutable) != null;
 
 /// Wohin die Einträge der KI-Werkzeuge zeigen: auf die Brücke neben der
 /// laufenden App. Läuft die App aus einem AppImage, gäbe es diesen Pfad nach dem

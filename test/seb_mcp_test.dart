@@ -168,6 +168,20 @@ void _faelle(String basispfad) {
     }
   });
 
+  test('Kennwort inzwischen geändert: weder Meldung noch Protokoll nennen die Werte (A4)', () async {
+    const neu = 'Zz-Anders-8!';
+    doppel.werte['seb_requiresafeexambrowser'] = '1';
+    doppel.werte['seb_quitpassword'] = _kennwort;
+    final o = await ordner();
+    doppel.werte['seb_quitpassword'] = neu;
+    final antwort = await stand.ohneFreigabe('aendern', {'ordner': o, 'einstellungen': {'seb_quitpassword': 'Zz-Dritt-9!'}});
+    expect(antwort, contains('Einstellung seb_quitpassword wurde in Moodle seit dem Lesen geändert.'));
+    final alles = [antwort, for (final art in Art.values) ...stand.zeilen(art)].join('\n');
+    expect(alles, isNot(contains(_kennwort)));
+    expect(alles, isNot(contains(neu)));
+    expect(doppel.posts, isEmpty);
+  });
+
   group('Werte, die Moodle im gewählten SEB-Modus nicht verwendet, werden abgewiesen', () {
     test('ohne SEB', () => abgewiesen({'seb_quitpassword': _kennwort}, 'seb_requiresafeexambrowser'));
     test('Prüfungsschlüssel beim manuellen Einrichten', () async {

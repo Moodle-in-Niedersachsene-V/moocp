@@ -1685,14 +1685,18 @@ void _pruefeStand(
     };
     for (final k in einstellungen) {
       if (alt.containsKey(k) && alt[k] != jetzt[k]) {
+        // The message reaches the log: never with a password (A4).
+        final werte = kennwortSchluessel.hasMatch(k) ? '' : ' („${alt[k]}" -> „${jetzt[k]}")';
         throw MoodleFehler(
-          'Einstellung $k wurde in Moodle seit dem Lesen geändert '
-          '(„${alt[k]}" -> „${jetzt[k]}"). $hinweis',
+          'Einstellung $k wurde in Moodle seit dem Lesen geändert$werte. $hinweis',
         );
       }
     }
   }
 }
+
+/// Keys of settings whose values never appear in the log or a message.
+final kennwortSchluessel = RegExp('password|passwort|kennwort', caseSensitive: false);
 
 String _was(Formularziel z, Formular f) => switch (z.art) {
   Zielart.aktivitaet => typName(f.modul),

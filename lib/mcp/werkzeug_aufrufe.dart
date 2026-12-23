@@ -6,6 +6,7 @@ import 'package:mcp_dart/mcp_dart.dart';
 
 import '../freigabe.dart';
 import '../log.dart';
+import '../moodle/formular_schreiben.dart' show kennwortSchluessel;
 import '../moodle/codeausnahme.dart';
 import '../moodle/moodle_zugang.dart';
 import '../moodle/schreiben.dart';
@@ -384,7 +385,7 @@ class WerkzeugAufrufe {
 Object? ohneKennwoerter(Object? o) => switch (o) {
       Map() => <String, Object?>{
           for (final e in o.entries)
-            '${e.key}': RegExp('password|passwort|kennwort', caseSensitive: false).hasMatch('${e.key}')
+            '${e.key}': kennwortSchluessel.hasMatch('${e.key}')
                 ? '[Kennwort]'
                 : ohneKennwoerter(e.value),
         },

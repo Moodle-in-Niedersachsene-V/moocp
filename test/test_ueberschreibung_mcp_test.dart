@@ -197,6 +197,27 @@ void _faelle(String basispfad) {
     expect(doppel.schreibversuche, isEmpty);
   });
 
+  test('Gruppe mit Namensteil von Teilnehmenden: die KI sieht nur die Nummer, die Freigabe den Namen (#569)', () async {
+    doppel
+      ..teilnehmende = ['Erika Muster']
+      ..gruppen[3] = 'ZZ Erika';
+    vorhanden();
+    const platzhalter = 'Gruppe Nr. 3 (Name zurückgehalten)';
+    final gelesen = await stand.ohneFreigabe('test_ueberschreibungen_lesen', {'cmid': testCmid});
+    expect(gelesen, contains(platzhalter));
+    expect(gelesen, contains('ZZ Gruppe B'));
+    expect(gelesen, isNot(contains('Erika')));
+    final unbekannt = await stand.ohneFreigabe('test_ueberschreibung_setzen', setzen('ZZ Fehlt', {'attempts': 3}));
+    expect(unbekannt, contains(platzhalter));
+    expect(unbekannt, isNot(contains('Erika')));
+    final a = await stand.mitFreigabe('test_ueberschreibung_setzen', setzen('3', {'attempts': 3}), ja: true);
+    expect(a.anfrage.punkte.join('\n'), contains('ZZ Erika'));
+    expect(a.antwort, contains('verified: true'));
+    expect(a.antwort, contains(platzhalter));
+    expect(a.antwort, isNot(contains('Erika')));
+    protokollOhne('Erika');
+  });
+
   test('Zeigt Moodle Personen statt Gruppen, bricht alles ab, ohne Namen weiterzugeben', () async {
     doppel.seiten[UeberschreibungDoppel.uebersicht] = (_) =>
         '<div id="quizoverrides"><table><tbody><tr><td><a href="${doppel.basis}/user/view.php?id=45">'

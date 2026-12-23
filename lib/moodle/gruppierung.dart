@@ -76,7 +76,10 @@ void gruppierungPruefen(dom.Element form, Object? wunsch, int? kurs) {
   if (auswahl == null) return;
   final text = '$wunsch'.trim();
   final optionen = auswahl.querySelectorAll('option');
-  if (optionen.any((o) => optionPasst(_optionsText(o), text) || o.attributes['value'] == text)) return;
+  if (optionen.any((o) =>
+      optionPasst(_optionsText(o), text) || optionPasst(optionsName(o), text) || o.attributes['value'] == text)) {
+    return;
+  }
   throw GruppierungFehlt(text, kurs, [
     for (final o in optionen)
       if (o.attributes['value'] != '0') _optionsText(o),
@@ -186,31 +189,42 @@ Future<List<Gruppe>?> _ohneGruppierung(
   ];
 }
 
-String _gruppenListe(Iterable<Gruppe> gs) => gs.map((g) => gruppeMitNummer(g.name, g.id)).join(', ');
-
-String gruppierungenText(int kurs, String kursname, List<Gruppierung> gs, {List<Gruppe>? ohneGruppierung}) {
+String gruppierungenText(
+  int kurs,
+  String kursname,
+  List<Gruppierung> gs, {
+  required GruppenNamen namen,
+  List<Gruppe>? ohneGruppierung,
+}) {
+  String gruppenListe(Iterable<Gruppe> gs) => gs.map((g) => namen.gruppeMitNummer(g.name, g.id)).join(', ');
   final b = StringBuffer()..writeln('Gruppierungen in $kursname: ${gs.length}');
   for (final g in gs) {
-    b.writeln('  „${g.name}" (id ${g.id}): ${g.mitNummern.isEmpty ? 'keine Gruppen' : _gruppenListe(g.mitNummern)}');
+    final titel = namen.zurueckhalten(g.name) ? namen.gruppierung(g.name, g.id) : '„${g.name}" (id ${g.id})';
+    b.writeln('  $titel: ${g.mitNummern.isEmpty ? 'keine Gruppen' : gruppenListe(g.mitNummern)}');
   }
   b.writeln(switch (ohneGruppierung) {
     null => 'Gruppen ohne Gruppierung: nicht zu lesen.',
     [] => 'Gruppen ohne Gruppierung: keine.',
-    final o => 'Gruppen ohne Gruppierung: ${_gruppenListe(o)}',
+    final o => 'Gruppen ohne Gruppierung: ${gruppenListe(o)}',
   });
   b.write('Nur Namen und Moodles interne Nummern (Nr.), für Voraussetzungen und Einstellungen; das Freitextfeld '
-      '„Gruppen-ID" liest die App nicht. Mitglieder und ihre Zahl liest die App nicht. Gruppennamen können Namen '
-      'von Lernenden enthalten: nicht an Dritte weitergeben und nicht in erzeugte Inhalte übernehmen.');
+      '„Gruppen-ID" liest die App nicht. Mitglieder und ihre Zahl liest die App nicht. '
+      '${gs.isEmpty && (ohneGruppierung?.isEmpty ?? true) ? '' : namen.geprueft ? 'Namen, die einen Namensteil von Teilnehmenden tragen, hält die App zurück; die Nummer bleibt nutzbar. '
+              'Was sie nicht erkennt, nicht an Dritte weitergeben und nicht in erzeugte Inhalte übernehmen.' : 'Die Teilnehmenden ließen sich nicht sicher lesen: Alle Namen sind zurückgehalten, die Nummern bleiben nutzbar.'}');
   return b.toString();
 }
 
 Future<String> gruppierungenLesenText(MoodleZugang moodle, int kurs) async {
   final gelesen = await _lesen(moodle, kurs);
+  final ohne = await _ohneGruppierung(moodle, kurs, gelesen.gruppierungen, gelesen.alle);
+  // Without any name to show, the participants are not read (E33).
+  final ohneNamen = gelesen.gruppierungen.isEmpty && (ohne?.isEmpty ?? true);
   return gruppierungenText(
     kurs,
     await kursBezeichnung(moodle, kurs),
     gelesen.gruppierungen,
-    ohneGruppierung: await _ohneGruppierung(moodle, kurs, gelesen.gruppierungen, gelesen.alle),
+    namen: ohneNamen ? GruppenNamen.unbekannt : await GruppenNamen.laden(moodle, kurs),
+    ohneGruppierung: ohne,
   );
 }
 
@@ -298,16 +312,25 @@ Future<String> gruppierungAnlegen(
     if (g.isEmpty) throw MoodleFehler('Ein Gruppenname ist leer.');
     if (!namen.any((n) => n.toLowerCase() == g.toLowerCase())) namen.add(g);
   }
+  if ([wunsch, ...namen].any((n) => n.toLowerCase().contains(nameZurueckgehalten.toLowerCase()))) {
+    throw MoodleFehler('„$nameZurueckgehalten" steht für einen Namen, den die App nicht zeigt, und ist selbst '
+        'kein Name. Nichts angelegt. Eine vorhandene Gruppierung wird über ihre Nummer verwendet (groupingid); '
+        'den echten Namen kennt die Lehrkraft.');
+  }
   final vorab = await _stand(moodle, kurs, wunsch, namen);
   if (vorab.bestehende case final b? when vorab.zuordnen.isEmpty) {
-    return 'Unverändert: Die Gruppierung „${b.name}" (id ${b.id}) gibt es in Kurs $kurs schon, '
-        'mit ${namen.isEmpty ? 'allen gewünschten' : 'diesen'} Gruppen: ${b.gruppen.map(gruppenNameAusgeben).join(', ')}. verified: true';
+    final gn = await GruppenNamen.laden(moodle, kurs);
+    final titel = gn.zurueckhalten(b.name) ? gn.gruppierung(b.name, b.id) : '„${b.name}" (id ${b.id})';
+    return 'Unverändert: Die Gruppierung $titel gibt es in Kurs $kurs schon, '
+        'mit ${namen.isEmpty ? 'allen gewünschten' : 'diesen'} Gruppen: '
+        '${b.mitNummern.map((g) => gn.gruppe(g.name, g.id)).join(', ')}. verified: true';
   }
 
   _Stand? schonGelesen = vorab;
   int? id;
   final angelegt = <String>[];
   Gruppierung? danach;
+  GruppenNamen? namenNachher;
 
   bool heisstWunsch(Gruppierung g) => g.name.toLowerCase() == wunsch.toLowerCase();
 
@@ -420,6 +443,7 @@ Future<String> gruppierungAnlegen(
             if (id == null ? heisstWunsch(g) : g.id == id) g,
         ];
         danach = treffer.length == 1 ? treffer.single : null;
+        namenNachher = await GruppenNamen.laden(moodle, kurs);
         id ??= danach?.id;
         final fehlt = [
           for (final g in namen)
@@ -431,11 +455,18 @@ Future<String> gruppierungAnlegen(
           if (fehlt.isNotEmpty) 'In der Gruppierung fehlen: ${fehlt.join(', ')}',
         ]);
       },
-      meldung: (s, wieGeplant) =>
-          '${!wieGeplant ? 'NICHT vollständig angelegt' : s.bestehende == null ? 'Angelegt' : 'Ergänzt'}: '
-          'Gruppierung „$wunsch"${id == null ? '' : ' (id $id)'} in Kurs $kurs '
-          'mit Gruppen: ${danach == null || danach!.gruppen.isEmpty ? 'keine' : danach!.gruppen.map(gruppenNameAusgeben).join(', ')}.'
-          '${angelegt.isEmpty ? '' : ' Neu angelegte Gruppen: ${angelegt.map(gruppenNameAusgeben).join(', ')}.'}',
+      meldung: (s, wieGeplant) {
+        final gn = namenNachher!;
+        final titel = gn.zurueckhalten(wunsch)
+            ? gn.gruppierung(wunsch, id)
+            : 'Gruppierung „$wunsch"${id == null ? '' : ' (id $id)'}';
+        String gruppe(String name) => gn.gruppe(
+            name, danach?.mitNummern.where((g) => optionPasst(g.name, name)).firstOrNull?.id);
+        return '${!wieGeplant ? 'NICHT vollständig angelegt' : s.bestehende == null ? 'Angelegt' : 'Ergänzt'}: '
+            '$titel in Kurs $kurs '
+            'mit Gruppen: ${danach == null || danach!.gruppen.isEmpty ? 'keine' : danach!.mitNummern.map((g) => gn.gruppe(g.name, g.id)).join(', ')}.'
+            '${angelegt.isEmpty ? '' : ' Neu angelegte Gruppen: ${angelegt.map(gruppe).join(', ')}.'}';
+      },
     ),
   );
   return ergebnis.text;

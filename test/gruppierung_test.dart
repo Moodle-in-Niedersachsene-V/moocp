@@ -13,6 +13,8 @@ import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/moodle/sperrliste.dart';
 import 'package:moocp/protokoll.dart';
 
+import 'plugin_moodle_test.dart' show TeilnehmendeImDoppel, teilnehmendeKurs12, teilnehmendenseiteImDoppel;
+
 class GruppenMoodle {
   late HttpServer server;
   final gruppen = <int, String>{1: 'ZZ Gruppe A', 2: 'ZZ Gruppe C'};
@@ -23,6 +25,11 @@ class GruppenMoodle {
   var gruppenAngelegt = 0;
   var gruppierungenAngelegt = 0;
   var zuordnungen = 0;
+
+  /// Die Teilnehmenden des Kurses; [teilnehmendeFehler]: Die Seite antwortet mit 500.
+  var teilnehmende = <TeilnehmendeImDoppel>[...teilnehmendeKurs12];
+  var teilnehmendeFehler = false;
+  var teilnehmendeGelesen = 0;
 
   /// Der Inhalt von `M.core_availability.form.init` im Formular einer neuen Aktivität.
   String? angebot;
@@ -68,6 +75,10 @@ class GruppenMoodle {
               },
             },
           ]);
+        case '/user/index.php':
+          teilnehmendeGelesen++;
+          if (teilnehmendeFehler) r.response.statusCode = 500;
+          antwort = teilnehmendenseiteImDoppel(12, teilnehmende);
         case '/group/groupings.php':
           antwort = seite(
             '<a href="/group/grouping.php?courseid=12">Neu</a>'
@@ -158,6 +169,71 @@ void main() {
       if (freigaben.aktuell != null) scheduleMicrotask(() => freigaben.entscheiden(ja));
     });
   }
+
+  group('Namen der Teilnehmenden (#569)', () {
+    void namensgleiche() {
+      extern.gruppen[3] = 'ZZ Team Lieschen';
+      extern.gruppierungen[11] = (name: 'ZZ Mustermann', gruppen: {3});
+    }
+
+    test('ein Treffer zeigt nur die Nummer, andere Namen bleiben', () async {
+      namensgleiche();
+      final text = await gruppierungenLesenText(moodle, 12);
+      expect(text, contains('Gruppierung Nr. 11 (Name zurückgehalten): Gruppe Nr. 3 (Name zurückgehalten)'));
+      expect(text, contains('„ZZ Alt" (id 10): ZZ Gruppe C (Nr. 2)'));
+      expect(text, contains('Gruppen ohne Gruppierung: ZZ Gruppe A (Nr. 1)'));
+      expect(text, isNot(matches(RegExp('Lieschen|Mustermann|Erika'))));
+    });
+
+    test('lassen sich die Teilnehmenden nicht lesen, werden alle Namen zurückgehalten', () async {
+      extern.teilnehmendeFehler = true;
+      final text = await gruppierungenLesenText(moodle, 12);
+      expect(text, contains('Gruppierung Nr. 10 (Name zurückgehalten): Gruppe Nr. 2 (Name zurückgehalten)'));
+      expect(text, contains('Teilnehmenden ließen sich nicht sicher lesen'));
+      expect(text, isNot(matches(RegExp('ZZ Gruppe|ZZ Alt'))));
+    });
+
+    test('die Antwort von gruppierung_anlegen hält Treffer zurück; Dialog der Lehrkraft nennt sie', () async {
+      namensgleiche();
+      entscheide(true);
+      final text = await gruppierungAnlegen(moodle, freigaben, kurs: 12, name: 'ZZ Alt', gruppen: ['ZZ Team Lieschen']);
+      expect(text, contains('verified: true'), reason: text);
+      expect(text, contains('mit Gruppen: ZZ Gruppe C, Gruppe Nr. 3 (Name zurückgehalten).'));
+    });
+
+    test('ein Kurs ohne Gruppierungen und Gruppen liest keine Teilnehmenden', () async {
+      extern.gruppierungen.clear();
+      extern.gruppen.clear();
+      extern.angebot = '{"group":["availability_group",true,[[]],"0"]}';
+      final text = await gruppierungenLesenText(moodle, 12);
+      expect(text, contains('Gruppen ohne Gruppierung: keine.'));
+      expect(text, isNot(contains('nicht sicher lesen')));
+      expect(extern.teilnehmendeGelesen, 0);
+    });
+
+    test('gruppierung_anlegen lehnt den Platzhalter als Namen ab, vor jeder Freigabe', () async {
+      var gefragt = false;
+      freigaben.addListener(() => gefragt = true);
+      for (final (name, gruppen) in [
+        ('Gruppierung Nr. 11 (Name zurückgehalten)', <String>[]),
+        ('ZZ Neu', ['Gruppe Nr. 3 (name zurückgehalten)']),
+      ]) {
+        await expectLater(
+          gruppierungAnlegen(moodle, freigaben, kurs: 12, name: name, gruppen: gruppen),
+          throwsA(isA<MoodleFehler>().having((e) => e.meldung, 'meldung', contains('Nichts angelegt'))),
+        );
+      }
+      expect(gefragt, isFalse);
+      expect(extern.gruppierungenAngelegt + extern.gruppenAngelegt + extern.zuordnungen, 0);
+    });
+
+    test('auch die Antwort „Unverändert“ hält Treffer zurück', () async {
+      namensgleiche();
+      final text = await gruppierungAnlegen(moodle, freigaben, kurs: 12, name: 'ZZ Mustermann');
+      expect(text, startsWith('Unverändert'));
+      expect(text, isNot(matches(RegExp('Lieschen|Mustermann'))));
+    });
+  });
 
   group('Positivliste', () {
     final z = MoodleZugang(Protokoll());

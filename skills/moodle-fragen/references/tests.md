@@ -225,7 +225,7 @@ Zeitbegrenzung in Minuten.
   sich das für eine Gruppe nicht abschalten (`aus`, 0 Minuten, leeres
   Kennwort bricht ab). Stattdessen einen großzügigen Wert vorschlagen, etwa
   mehr Minuten oder eine spätere Schließzeit. `attempts: 0` (unbegrenzt) geht.
-- Gruppennamen können Namen von Lernenden sein: nicht in Inhalte übernehmen.
+- Gruppennamen können Namen von Lernenden sein: nicht in Inhalte übernehmen. Steht statt des Namens „(Name zurückgehalten)“, die Gruppe mit ihrer Nummer angeben.
 
 ## Testeinstellungen
 

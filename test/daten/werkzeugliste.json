@@ -2372,7 +2372,7 @@
       },
       {
         "name": "gruppierungen_lesen",
-        "description": "Zeigt die Gruppierungen eines Kurses mit den Gruppen darin und die Gruppen ohne Gruppierung, je Gruppe mit Moodles interner Nummer (Nr.) -- die Nummer braucht eine Voraussetzung nach Gruppe. Nur Namen und Nummern, nie Mitglieder oder ihre Zahl; das Freitextfeld „Gruppen-ID\" wird nie gelesen. Gruppen und Gruppierungen werden bei Sicherung und Wiederherstellung nicht mitgenommen; im Quellkurs zeigt dieses Werkzeug, was im Zielkurs gebraucht wird. Gruppennamen können Namen von Lernenden enthalten; nicht weitergeben. Eine Aktivität zeigt ihre Gruppierung mit Name und Nummer in aktivitaet_lesen (Einstellung groupingid, bei Aufgaben auch teamsubmissiongroupingid). Nur lesen.",
+        "description": "Zeigt die Gruppierungen eines Kurses mit den Gruppen darin und die Gruppen ohne Gruppierung, je Gruppe mit Moodles interner Nummer (Nr.) -- die Nummer braucht eine Voraussetzung nach Gruppe. Nur Namen und Nummern, nie Mitglieder oder ihre Zahl; das Freitextfeld „Gruppen-ID\" wird nie gelesen. Gruppen und Gruppierungen werden bei Sicherung und Wiederherstellung nicht mitgenommen; im Quellkurs zeigt dieses Werkzeug, was im Zielkurs gebraucht wird. Trägt ein Gruppen- oder Gruppierungsname einen Namensteil von Teilnehmenden, steht nur die Nummer da („Name zurückgehalten“); sie genügt zum Arbeiten. Übrige Namen nicht weitergeben. Eine Aktivität zeigt ihre Gruppierung mit Name und Nummer in aktivitaet_lesen (Einstellung groupingid, bei Aufgaben auch teamsubmissiongroupingid). Nur lesen.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -2398,7 +2398,7 @@
       },
       {
         "name": "gruppierung_anlegen",
-        "description": "Legt in einem Kurs eine neue Gruppierung an, legt die genannten Gruppen an, soweit es sie im Kurs noch nicht gibt, und ordnet sie der Gruppierung zu. Ohne Mitglieder. Erst aufrufen, wenn die Lehrkraft gefragt wurde und zugestimmt hat -- aendern bricht bei einer fehlenden Gruppierung mit genau dieser Rückfrage ab. Die Gruppen der Quelle zeigt gruppierungen_lesen im Quellkurs. Gibt es die Gruppierung schon, ergänzt das Werkzeug nur fehlende Gruppen -- es entfernt und benennt nichts um --, so lässt sich ein abgebrochener Aufruf wiederholen. Danach groupingid mit aendern setzen. Nach Freigabe in der App; zurückgelesen wird die Gruppierung mit ihren Gruppen (verified).",
+        "description": "Legt in einem Kurs eine neue Gruppierung an, legt die genannten Gruppen an, soweit es sie im Kurs noch nicht gibt, und ordnet sie der Gruppierung zu. Ohne Mitglieder. Erst aufrufen, wenn die Lehrkraft gefragt wurde und zugestimmt hat -- aendern bricht bei einer fehlenden Gruppierung mit genau dieser Rückfrage ab. Die Gruppen der Quelle zeigt gruppierungen_lesen im Quellkurs. Gibt es die Gruppierung schon, ergänzt das Werkzeug nur fehlende Gruppen -- es entfernt und benennt nichts um --, so lässt sich ein abgebrochener Aufruf wiederholen. Danach groupingid mit aendern setzen. Nach Freigabe in der App; zurückgelesen wird die Gruppierung mit ihren Gruppen (verified). Namen mit „(Name zurückgehalten)\" sind Platzhalter und werden abgelehnt.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -2436,7 +2436,7 @@
       },
       {
         "name": "voraussetzungen_lesen",
-        "description": "Zeigt die Voraussetzungen („Zugriff einschränken\") einer Aktivität oder eines Abschnitts in Worten, mit Namen und Nummern, und jede Bedingung mit ihrer Stelle (1, 2.1 …), die voraussetzungen_setzen braucht. Dazu, was das Formular anbietet: die Bedingungsarten dieser Moodle-Instanz (auch aus Plugins) und die Nummern und Namen, die sie brauchen -- Gruppen, Gruppierungen, Bewertungen, Aktivitäten mit Abschluss, Profilfelder. Nie Mitglieder oder Werte von Personen; Gruppennamen können Namen von Lernenden enthalten, nicht weitergeben. Nur lesen.",
+        "description": "Zeigt die Voraussetzungen („Zugriff einschränken\") einer Aktivität oder eines Abschnitts in Worten, mit Namen und Nummern, und jede Bedingung mit ihrer Stelle (1, 2.1 …), die voraussetzungen_setzen braucht. Dazu, was das Formular anbietet: die Bedingungsarten dieser Moodle-Instanz (auch aus Plugins) und die Nummern und Namen, die sie brauchen -- Gruppen, Gruppierungen, Bewertungen, Aktivitäten mit Abschluss, Profilfelder. Nie Mitglieder oder Werte von Personen; Namen von Gruppen und Gruppierungen mit Namensteilen von Teilnehmenden hält die App zurück (nur Nummer). Nur lesen.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -3150,7 +3150,7 @@
       },
       {
         "name": "test_ueberschreibungen_lesen",
-        "description": "Liest die Überschreibungen eines Tests für GRUPPEN: je Gruppe die abweichenden und die geltenden Werte (Zeiten, Zeitbegrenzung, Versuche, Kennwort), die Testeinstellungen und die Gruppen zur Wahl. Überschreibungen für einzelne Personen liest die App nicht (Datenschutz). Nur lesen.",
+        "description": "Liest die Überschreibungen eines Tests für GRUPPEN: je Gruppe die abweichenden und die geltenden Werte (Zeiten, Zeitbegrenzung, Versuche, Kennwort), die Testeinstellungen und die Gruppen zur Wahl. Überschreibungen für einzelne Personen liest die App nicht (Datenschutz). Trägt ein Gruppenname einen Namensteil von Teilnehmenden, steht nur die Nummer da („Name zurückgehalten“). Nur lesen.",
         "inputSchema": {
           "type": "object",
           "properties": {

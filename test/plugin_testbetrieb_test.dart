@@ -1094,7 +1094,7 @@ void main() {
     });
 
     test('die Datenschutzprüfung kennt den Testbetrieb nicht', () {
-      for (final datei in ['lib/plugin/namenssperre.dart', 'lib/plugin/datenschutz.dart', 'lib/plugin/laufende_plugins.dart']) {
+      for (final datei in ['lib/namenssperre.dart', 'lib/plugin/datenschutz.dart', 'lib/plugin/laufende_plugins.dart']) {
         final text = File(datei).readAsStringSync();
         expect(text, isNot(contains(RegExp(r'testbetriebAktiv|Testzugang|imTest\('))), reason: datei);
       }

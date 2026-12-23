@@ -157,33 +157,41 @@ _Formular? _formularAus(Antwort r) {
 Future<_Formular?> _neuesFormular(MoodleZugang moodle, int cmid) async =>
     _formularAus(await moodle.lesen('/mod/quiz/overrideedit.php?cmid=$cmid&action=addgroup'));
 
-Future<_Formular> _bestehendes(MoodleZugang moodle, Gruppenueberschreibung u) async =>
+Future<_Formular> _bestehendes(MoodleZugang moodle, Gruppenueberschreibung u, GruppenNamen namen) async =>
     _formularAus(await moodle.gruppenueberschreibungFormular(u)) ??
-    (throw MoodleFehler('Moodle zeigt das Formular der Überschreibung von „${gruppenNameAusgeben(u.gruppenName)}" nicht.'));
+    (throw MoodleFehler('Moodle zeigt das Formular der Überschreibung von '
+        '„${namen.gruppe(u.gruppenName, u.gruppe)}" nicht.'));
 
 String _werteText(Werte w) => [for (final k in _schluessel) '$k: ${_zeige(k, w[k]!)}'].join(' · ');
 
-const _gruppennamenHinweis = 'Gruppennamen können Namen von Lernenden enthalten: nicht an Dritte weitergeben und '
-    'nicht in erzeugte Inhalte übernehmen.';
+const _gruppennamenHinweis = 'Trägt ein Gruppenname einen Namensteil von Teilnehmenden, steht nur die Nummer da '
+    '$nameZurueckgehalten; sie genügt zum Arbeiten. Übrige Namen nicht an Dritte weitergeben und nicht in erzeugte '
+    'Inhalte übernehmen.';
 
 Future<String> gruppenueberschreibungenText(MoodleZugang moodle, int cmid) async {
   // Weist cmid als Test aus, bevor seine Überschreibungen gelesen werden.
   final test = await testLesen(moodle, cmid);
   final liste = await moodle.gruppenueberschreibungenLesen(cmid);
   final neu = await _neuesFormular(moodle, cmid);
+  // Participants are only read if there is a name to show (#569).
+  final namen = liste.isEmpty && (neu?.gruppen.isEmpty ?? true)
+      ? GruppenNamen.unbekannt
+      : await GruppenNamen.laden(moodle, test.kurs);
   final b = StringBuffer(liste.isEmpty
       ? 'Test cmid $cmid: keine Gruppenüberschreibung.\n'
       : 'Test cmid $cmid: ${liste.length} Gruppenüberschreibung(en).\n');
   for (final u in liste) {
     b
-      ..writeln('  „${gruppenNameAusgeben(u.gruppenName)}" (Gruppe Nr. ${u.gruppe})')
+      ..writeln(namen.zurueckhalten(u.gruppenName)
+          ? '  ${namen.gruppe(u.gruppenName, u.gruppe)}'
+          : '  „${u.gruppenName}" (Gruppe Nr. ${u.gruppe})')
       ..writeln('    abweichend laut Moodle: ${u.werte.map((w) => '${w.$1}: ${w.$2}').join(' · ')}')
-      ..writeln('    gilt für die Gruppe: ${_werteText((await _bestehendes(moodle, u)).werte)}');
+      ..writeln('    gilt für die Gruppe: ${_werteText((await _bestehendes(moodle, u, namen)).werte)}');
   }
   if (neu != null) {
     b
       ..writeln('Testeinstellungen: ${_werteText(neu.werte)}')
-      ..writeln('Gruppen zur Wahl: ${neu.gruppen.isEmpty ? 'keine' : neu.gruppen.map((g) => gruppeMitNummer(g.$2, g.$1)).join(', ')}');
+      ..writeln('Gruppen zur Wahl: ${neu.gruppen.isEmpty ? 'keine' : neu.gruppen.map((g) => namen.gruppeMitNummer(g.$2, g.$1)).join(', ')}');
   } else {
     b.writeln('Gruppen zur Wahl: nicht zu lesen (der Kurs hat keine Gruppen, oder dem Konto fehlt das Recht).');
   }
@@ -200,18 +208,20 @@ typedef _Stand = ({
   List<Gruppenueberschreibung> liste,
   int gruppe,
   String gruppenName,
+  GruppenNamen namen,
   Gruppenueberschreibung? bestehende,
   _Formular? standard,
   _Formular? formular,
 });
 
-/// Die gemeinte Gruppe: ihre Nummer oder ihr genauer Name, unter den Gruppen
-/// mit Überschreibung und denen zur Wahl.
-(int, String) _gruppe(Object wunsch, List<Gruppenueberschreibung> liste, _Formular? neu) {
-  final alle = {
-    for (final g in neu?.gruppen ?? const <(int, String)>[]) g.$1: g.$2,
-    for (final u in liste) u.gruppe: u.gruppenName,
-  };
+/// Die Gruppen mit Überschreibung und die zur Wahl: Nummer -> echter Name.
+Map<int, String> _alleGruppen(List<Gruppenueberschreibung> liste, _Formular? neu) => {
+      for (final g in neu?.gruppen ?? const <(int, String)>[]) g.$1: g.$2,
+      for (final u in liste) u.gruppe: u.gruppenName,
+    };
+
+/// Die gemeinte Gruppe unter [alle]: ihre Nummer oder ihr genauer Name.
+(int, String) _gruppe(Object wunsch, Map<int, String> alle, GruppenNamen namen) {
   final text = '$wunsch'.trim();
   final nummer = int.tryParse(text);
   var treffer = [
@@ -220,7 +230,7 @@ typedef _Stand = ({
   ];
   if (treffer.isEmpty && nummer != null && alle.containsKey(nummer)) treffer = [nummer];
   if (treffer.length == 1) return (treffer.single, alle[treffer.single]!);
-  final vorhanden = alle.entries.map((e) => gruppeMitNummer(e.value, e.key)).join(', ');
+  final vorhanden = alle.entries.map((e) => namen.gruppeMitNummer(e.value, e.key)).join(', ');
   throw MoodleFehler(treffer.length > 1
       ? 'Mehrere Gruppen heißen „$text": die Nummer angeben ($vorhanden). Nichts geändert.'
       : '„$text" ist keine Gruppe dieses Tests (vorhanden: ${vorhanden.isEmpty ? 'keine' : vorhanden}). '
@@ -231,7 +241,9 @@ Future<_Stand> _stand(MoodleZugang moodle, int cmid, String name, Object wunsch)
   final (test, aktivitaet) = await testMitNamen(moodle, cmid, name);
   final liste = await moodle.gruppenueberschreibungenLesen(cmid);
   final neu = await _neuesFormular(moodle, cmid);
-  final (gruppe, gruppenName) = _gruppe(wunsch, liste, neu);
+  final alle = _alleGruppen(liste, neu);
+  final namen = alle.isEmpty ? GruppenNamen.unbekannt : await GruppenNamen.laden(moodle, test.kurs);
+  final (gruppe, gruppenName) = _gruppe(wunsch, alle, namen);
   final treffer = liste.where((u) => u.gruppe == gruppe).toList();
   if (treffer.length > 1) throw MoodleFehler('Die Gruppe hat mehrere Überschreibungen. Nichts geändert.');
   final bestehende = treffer.firstOrNull;
@@ -241,9 +253,10 @@ Future<_Stand> _stand(MoodleZugang moodle, int cmid, String name, Object wunsch)
     liste: liste,
     gruppe: gruppe,
     gruppenName: gruppenName,
+    namen: namen,
     bestehende: bestehende,
     standard: neu,
-    formular: bestehende == null ? neu : await _bestehendes(moodle, bestehende),
+    formular: bestehende == null ? neu : await _bestehendes(moodle, bestehende, namen),
   );
 }
 
@@ -370,7 +383,7 @@ Future<String> gruppenueberschreibungSetzen(
               'Nichts geändert.${s.bestehende == null ? '' : ' Zum Entfernen: test_ueberschreibung_loeschen.'}');
         }
         if (s.bestehende != null && neu.keys.every((k) => neu[k] == s.formular!.werte[k])) {
-          throw _Unveraendert(s.gruppenName);
+          throw _Unveraendert(s.namen.gruppe(s.gruppenName, s.gruppe));
         }
         return s;
       },
@@ -389,7 +402,7 @@ Future<String> gruppenueberschreibungSetzen(
         ab: await fuellenAb(moodle, s.test.kurs, [cmid]),
       ),
       aktionen: (s) => [
-        Schreibaktion('Überschreibung der Gruppe „${gruppenNameAusgeben(s.gruppenName)}" speichern', () async {
+        Schreibaktion('Überschreibung der Gruppe „${s.namen.gruppe(s.gruppenName, s.gruppe)}" speichern', () async {
           final felder = _felderMit(s.formular!, neu);
           final was = 'die Überschreibung';
           if (s.bestehende case final u?) {
@@ -407,7 +420,7 @@ Future<String> gruppenueberschreibungSetzen(
             treffer.isEmpty ? 'Die Gruppe hat keine Überschreibung' : 'Die Gruppe hat ${treffer.length} Überschreibungen',
           ]);
         }
-        final ist = (await _bestehendes(moodle, treffer.single)).werte;
+        final ist = (await _bestehendes(moodle, treffer.single, s.namen)).werte;
         final soll = ziel(s);
         return Rueckprobe(abweichungen: [
           for (final k in _schluessel)
@@ -417,18 +430,20 @@ Future<String> gruppenueberschreibungSetzen(
       },
       meldung: (s, wieGeplant) =>
           '${!wieGeplant ? 'NICHT wie geplant gespeichert' : s.bestehende == null ? 'Angelegt' : 'Geändert'}: '
-          'Überschreibung der Gruppe „${gruppenNameAusgeben(s.gruppenName)}" im Test „${s.aktivitaet.name}" (cmid $cmid).',
+          'Überschreibung der Gruppe „${s.namen.gruppe(s.gruppenName, s.gruppe)}" im Test „${s.aktivitaet.name}" (cmid $cmid).',
   );
   try {
     return (await schreibvorgang(moodle, freigaben, auftrag)).text;
   } on _Unveraendert catch (e) {
-    return 'Unverändert: Für die Gruppe „${gruppenNameAusgeben(e.gruppenName)}" gilt das schon; nichts geschrieben.';
+    return 'Unverändert: Für die Gruppe „${e.anzeige}" gilt das schon; nichts geschrieben.';
   }
 }
 
 class _Unveraendert implements Exception {
-  _Unveraendert(this.gruppenName);
-  final String gruppenName;
+  _Unveraendert(this.anzeige);
+
+  /// The group name as the answer may show it (#569).
+  final String anzeige;
 }
 
 /// Entfernt die Überschreibung von [gruppe]; für sie gelten danach wieder die
@@ -449,7 +464,7 @@ Future<String> gruppenueberschreibungLoeschen(
       lesen: () async {
         final s = await _stand(moodle, cmid, name, gruppe);
         if (s.bestehende == null) {
-          throw MoodleFehler('Die Gruppe „${gruppenNameAusgeben(s.gruppenName)}" hat in diesem Test keine '
+          throw MoodleFehler('Die Gruppe „${s.namen.gruppe(s.gruppenName, s.gruppe)}" hat in diesem Test keine '
               'Überschreibung. Nichts geändert.');
         }
         return s;
@@ -469,7 +484,7 @@ Future<String> gruppenueberschreibungLoeschen(
         ab: Bestaetigungen.mittel,
       ),
       aktionen: (s) => [
-        Schreibaktion('Überschreibung der Gruppe „${gruppenNameAusgeben(s.gruppenName)}" löschen', () async {
+        Schreibaktion('Überschreibung der Gruppe „${s.namen.gruppe(s.gruppenName, s.gruppe)}" löschen', () async {
           final sesskey = await moodle.sesskey();
           return () async => _antwortPruefen(
               moodle, await moodle.gruppenueberschreibungLoeschen(s.bestehende!, sesskey), 'das Löschen');
@@ -480,7 +495,7 @@ Future<String> gruppenueberschreibungLoeschen(
           'Die Gruppe hat noch eine Überschreibung',
       ]),
       meldung: (s, wieGeplant) => '${wieGeplant ? 'Gelöscht' : 'NICHT gelöscht'}: Überschreibung der Gruppe '
-          '„${gruppenNameAusgeben(s.gruppenName)}" im Test „${s.aktivitaet.name}" (cmid $cmid).',
+          '„${s.namen.gruppe(s.gruppenName, s.gruppe)}" im Test „${s.aktivitaet.name}" (cmid $cmid).',
     ),
   );
   return ergebnis.text;

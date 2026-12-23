@@ -86,7 +86,8 @@ void testsRegistrieren(WerkzeugBereich bereich) {
     beschreibung:
         'Liest die Überschreibungen eines Tests für GRUPPEN: je Gruppe die abweichenden und die geltenden Werte '
         '(Zeiten, Zeitbegrenzung, Versuche, Kennwort), die Testeinstellungen und die Gruppen zur Wahl. '
-        'Überschreibungen für einzelne Personen liest die App nicht (Datenschutz). Nur lesen.',
+        'Überschreibungen für einzelne Personen liest die App nicht (Datenschutz). Trägt ein Gruppenname einen '
+        'Namensteil von Teilnehmenden, steht nur die Nummer da („Name zurückgehalten“). Nur lesen.',
     parameter: {'cmid': cmid},
     pflicht: ['cmid'],
     nurLesen: true,

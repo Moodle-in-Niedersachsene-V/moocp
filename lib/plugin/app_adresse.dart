@@ -102,7 +102,7 @@ import 'lauf.dart';
 import 'moodle_lesen.dart';
 import 'moodle_schreiben.dart';
 import 'datenschutz.dart';
-import 'namenssperre.dart' show Namenssperre, texteIn;
+import '../namenssperre.dart' show Namenssperre, texteIn;
 import 'testantworten.dart';
 import 'zeitgrenze.dart';
 import 'zustand.dart';

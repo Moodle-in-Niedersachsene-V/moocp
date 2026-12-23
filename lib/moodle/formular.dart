@@ -104,8 +104,10 @@ class Einstellung {
         if (optionen != null) 'optionen': optionen, if (auswahlwert != null) 'auswahlwert': auswahlwert,
         if (nummer != null) 'nummer': nummer};
 
-  /// Die Zeile für die Übersicht; eine Gruppierung mit ihrer Nummer.
-  String get zeile => '  $label: $wert${nummer == null ? '' : ' (Nr. $nummer)'}';
+  /// Die Zeile für die Übersicht; eine Gruppierung mit ihrer Nummer, außer ein
+  /// zurückgehaltener Name (#569) nennt sie schon.
+  String get zeile =>
+      '  $label: $wert${nummer == null || wert.contains('Nr. $nummer $nameZurueckgehalten') ? '' : ' (Nr. $nummer)'}';
 }
 
 /// Die Einstellungen, die eine Gruppierung wählen: die der Aktivität und, bei
@@ -271,7 +273,8 @@ String _zeilenwert(_Zeile z, dom.Element form) {
 /// demselben Namen) sind so nicht zu unterscheiden; gemeldet, nicht aufgelöst.
 List<dom.Element> _gleichnamigeOptionen(dom.Element select, String text) => [
       for (final o in select.querySelectorAll('option'))
-        if (_gleich(_text(o), text)) o
+        // A withheld group name (#569) matches as shown and as in Moodle.
+        if (_gleich(_text(o), text) || _gleich(optionsName(o), text)) o
     ];
 
 bool _mehrdeutig(List<dom.Element> treffer) =>
@@ -283,7 +286,7 @@ bool _mehrdeutig(List<dom.Element> treffer) =>
 List<dom.Element> _eindeutigeTreffer(dom.Element select, String text) {
   final nachText = _gleichnamigeOptionen(select, text);
   if (!_mehrdeutig(nachText)) return nachText;
-  final exakt = nachText.where((o) => _text(o) == text.trim()).toList();
+  final exakt = nachText.where((o) => _text(o) == text.trim() || optionsName(o) == text.trim()).toList();
   return exakt.length == 1 ? exakt : nachText;
 }
 
@@ -332,7 +335,7 @@ List<Einstellung> einstellungenLesen(dom.Element form) => [
 const String gruppenauswahlSchluessel = 'gruppenauswahl';
 const String gruppenlimitsSchluessel = 'gruppenlimits';
 
-typedef _Wahlgruppe = ({String id, String name, String limit, bool gewaehlt});
+typedef _Wahlgruppe = ({String id, String name, String echt, String limit, bool gewaehlt});
 
 /// Alle Gruppen des Kurses in der Reihenfolge der Liste `availableGroups`; die
 /// Überschriften der Gruppierungen darin sind keine Gruppen. Ausgewählt ist,
@@ -348,22 +351,22 @@ List<_Wahlgruppe>? _wahlgruppen(dom.Element form, [Felder? f]) {
   final gewaehlt = auswahl.split(';').toSet();
   final namen = {
     for (final o in form.querySelectorAll('select[name="availableGroups"] option'))
-      if (!o.classes.contains('grouping')) o.attributes['value'] ?? '': _text(o),
+      if (!o.classes.contains('grouping')) o.attributes['value'] ?? '': o,
   };
   return [
     for (final e in namen.entries)
-      (id: e.key, name: e.value, limit: wert('group_${e.key}_limit') ?? '', gewaehlt: gewaehlt.contains(e.key)),
+      (id: e.key, name: _text(e.value), echt: optionsName(e.value), limit: wert('group_${e.key}_limit') ?? '', gewaehlt: gewaehlt.contains(e.key)),
   ];
 }
 
 String _auswahlText(Iterable<_Wahlgruppe> gruppen) {
-  final namen = [for (final g in gruppen) if (g.gewaehlt) gruppenNameAusgeben(g.name)];
+  final namen = [for (final g in gruppen) if (g.gewaehlt) g.name];
   return namen.isEmpty ? 'keine' : namen.join(' · ');
 }
 
 String _limitText(Iterable<_Wahlgruppe> gruppen) => [
       for (final g in gruppen)
-        if (g.gewaehlt) '${gruppenNameAusgeben(g.name)}: ${g.limit.isEmpty ? 'ohne Wert' : g.limit}',
+        if (g.gewaehlt) '${g.name}: ${g.limit.isEmpty ? 'ohne Wert' : g.limit}',
     ].join(' · ');
 
 /// [wert]: die Namen aller Gruppen, die danach ausgewählt sein sollen. Fehlt
@@ -381,7 +384,8 @@ Gesetzt _gruppenauswahlSetzen(dom.Element form, Felder f, Object? wert) {
   final ids = <String>{};
   final fehlend = <String>[];
   for (final name in wert) {
-    final treffer = gruppen.where((g) => _gleich(g.name, '$name')).toList();
+    // A withheld group name (#569) matches as shown and as in Moodle.
+    final treffer = gruppen.where((g) => _gleich(g.name, '$name') || _gleich(g.echt, '$name')).toList();
     if (treffer.isEmpty) {
       fehlend.add('$name');
     } else if (treffer.length > 1) {
@@ -391,16 +395,16 @@ Gesetzt _gruppenauswahlSetzen(dom.Element form, Felder f, Object? wert) {
     }
   }
   if (fehlend.isNotEmpty) {
-    final vorhanden = [for (final g in gruppen) gruppenNameAusgeben(g.name)];
+    final vorhanden = [for (final g in gruppen) g.name];
     throw MoodleFehler('Rückfrage an die Lehrkraft, bevor es weitergeht: Diese Gruppen gibt es im Kurs nicht: '
-        '${fehlend.map(gruppenNameAusgeben).join(', ')} '
+        '${fehlend.join(', ')} '
         '(vorhanden: ${vorhanden.isEmpty ? 'keine' : vorhanden.join(', ')}). Nichts gespeichert. '
         'Frage, ob sie angelegt werden sollen. Nach dem Ja: in Moodle von Hand, oder mit gruppierung_anlegen '
         '(legt Gruppen nur zusammen mit einer Gruppierung an), danach diesen Aufruf wiederholen.');
   }
   final danach = [
     for (final g in gruppen)
-      (id: g.id, name: g.name, gewaehlt: ids.contains(g.id),
+      (id: g.id, name: g.name, echt: g.echt, gewaehlt: ids.contains(g.id),
           // Wie Moodle speichert: eine neu gewählte Gruppe ohne Angabe hat 0.
           limit: ids.contains(g.id) && g.limit.isEmpty ? '0' : g.limit),
   ];
@@ -420,7 +424,7 @@ List<String> abgewaehlteGruppen(dom.Element form, Felder nachher) {
   };
   return [
     for (final g in _wahlgruppen(form) ?? const <_Wahlgruppe>[])
-      if (g.gewaehlt && !bleiben.contains(g.id)) gruppenNameAusgeben(g.name),
+      if (g.gewaehlt && !bleiben.contains(g.id)) g.name,
   ];
 }
 
@@ -442,11 +446,11 @@ Gesetzt _gruppenlimitsSetzen(dom.Element form, Felder f, Object? wert) {
   final neu = <String, String>{};
   if (wert is Map) {
     for (final e in wert.entries) {
-      final treffer = gruppen.where((g) => _gleich(g.name, '${e.key}')).toList();
+      final treffer = gruppen.where((g) => _gleich(g.name, '${e.key}') || _gleich(g.echt, '${e.key}')).toList();
       if (treffer.length != 1) {
         throw MoodleFehler('Gruppenlimits: „${e.key}" '
             '${treffer.isEmpty ? 'ist keine ausgewählte Gruppe' : 'ist mehrfach vorhanden'} '
-            '(ausgewählt: ${gruppen.map((g) => gruppenNameAusgeben(g.name)).join(', ')}). Nichts gespeichert.');
+            '(ausgewählt: ${gruppen.map((g) => g.name).join(', ')}). Nichts gespeichert.');
       }
       if (neu.containsKey(treffer.single.id)) {
         throw MoodleFehler('Gruppenlimits: „${e.key}" ist doppelt angegeben. Nichts gespeichert.');
@@ -464,7 +468,7 @@ Gesetzt _gruppenlimitsSetzen(dom.Element form, Felder f, Object? wert) {
     setze(f, 'group_${e.key}_limit', e.value);
   }
   final nachher = _limitText([
-    for (final g in gruppen) (id: g.id, name: g.name, gewaehlt: true, limit: neu[g.id] ?? g.limit),
+    for (final g in gruppen) (id: g.id, name: g.name, echt: g.echt, gewaehlt: true, limit: neu[g.id] ?? g.limit),
   ]);
   return Gesetzt(gruppenlimitsSchluessel, 'Gruppenlimits', _limitText(gruppen), nachher, [nachher]);
 }

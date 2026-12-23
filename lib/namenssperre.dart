@@ -6,7 +6,8 @@
 // trotzdem an die KI geht (datenschutz.dart); eine Protokollzeile erscheint
 // nur als Platzhalter. Hier steht die Regel selbst, ohne Flutter und ohne Ein-
 // und Ausgabe; wo geprüft wird, steht in datenschutz.dart (Antworten,
-// Pfade), laufende_plugins.dart und app_adresse.dart.
+// Pfade), laufende_plugins.dart, app_adresse.dart und, für Gruppennamen,
+// moodle/gruppen_ausgabe.dart.
 //
 // Die Regel ist bewusst einfach; Tippfehler, Dateiformate und alles Weitere
 // fängt das Plugin ab, und falsche Treffer kosten die Lehrkraft nur einen
@@ -64,7 +65,7 @@
 // Antwort. Darum hat keine Klasse hier ein toString, das sie nennt, und es gibt
 // keinen Weg, sie auszulesen oder zu entfernen.
 
-import '../datenschutzwarnung.dart' show Herkunft;
+import 'datenschutzwarnung.dart' show Herkunft;
 
 /// Ein Wort im Sinn der Sperre (siehe oben).
 final _wort = RegExp(r'[\p{L}\p{N}\p{M}\p{Cf}]+', unicode: true);

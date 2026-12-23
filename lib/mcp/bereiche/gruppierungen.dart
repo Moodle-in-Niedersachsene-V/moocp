@@ -17,7 +17,7 @@ void gruppierungenRegistrieren(WerkzeugBereich bereich) {
         'Moodles interner Nummer (Nr.) -- die Nummer braucht eine Voraussetzung nach Gruppe. Nur Namen und Nummern, '
         'nie Mitglieder oder ihre Zahl; das Freitextfeld „Gruppen-ID" wird nie gelesen. '
         'Gruppen und Gruppierungen werden bei Sicherung und Wiederherstellung nicht mitgenommen; im Quellkurs '
-        'zeigt dieses Werkzeug, was im Zielkurs gebraucht wird. Gruppennamen können Namen von Lernenden enthalten; nicht weitergeben. Eine Aktivität zeigt ihre Gruppierung mit Name und Nummer in '
+        'zeigt dieses Werkzeug, was im Zielkurs gebraucht wird. Trägt ein Gruppen- oder Gruppierungsname einen Namensteil von Teilnehmenden, steht nur die Nummer da („Name zurückgehalten“); sie genügt zum Arbeiten. Übrige Namen nicht weitergeben. Eine Aktivität zeigt ihre Gruppierung mit Name und Nummer in '
         'aktivitaet_lesen (Einstellung groupingid, bei Aufgaben auch teamsubmissiongroupingid). Nur lesen.',
     parameter: {'kurs': kursSchema},
     pflicht: ['kurs'],
@@ -36,7 +36,8 @@ void gruppierungenRegistrieren(WerkzeugBereich bereich) {
         'genau dieser Rückfrage ab. Die Gruppen der Quelle zeigt gruppierungen_lesen im Quellkurs. '
         'Gibt es die Gruppierung schon, ergänzt das Werkzeug nur fehlende Gruppen -- es entfernt und benennt nichts um --, '
         'so lässt sich ein abgebrochener Aufruf wiederholen. Danach groupingid mit aendern setzen. '
-        'Nach Freigabe in der App; zurückgelesen wird die Gruppierung mit ihren Gruppen (verified).',
+        'Nach Freigabe in der App; zurückgelesen wird die Gruppierung mit ihren Gruppen (verified). '
+        'Namen mit „(Name zurückgehalten)" sind Platzhalter und werden abgelehnt.',
     parameter: {
       'kurs': kursSchema,
       'name': JsonSchema.string(description: 'Name der Gruppierung, genau wie in der Quelle'),

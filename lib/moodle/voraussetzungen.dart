@@ -116,6 +116,16 @@ const _operatoren = {
   'isnotempty': 'ist nicht leer',
 };
 
+/// A group or grouping as the answer names it. [klar]: real names, only for the
+/// teacher's approval dialog; otherwise through gruppen_ausgabe (#569).
+String _gruppeText(Voraussetzungsangebot? a, Nummernname e, {bool klar = false}) =>
+    klar ? '${e.name} (Nr. ${e.id})' : (a?.gruppenNamen ?? GruppenNamen.unbekannt).gruppeMitNummer(e.name, e.id);
+
+String _gruppierungText(Voraussetzungsangebot? a, Nummernname e, {bool klar = false}) {
+  final namen = a?.gruppenNamen ?? GruppenNamen.unbekannt;
+  return !klar && namen.zurueckhalten(e.name) ? namen.gruppierung(e.name, e.id) : _mitNummer(e.name, e.id);
+}
+
 /// One condition in words, with the numbers a later change needs. A type that
 /// is not known stays as it is. Values of personal profile fields are hidden
 /// unless [klar] (the approval the teacher sees).
@@ -136,11 +146,13 @@ String bedingungText(Map b, Voraussetzungsangebot? a, {bool klar = false}) {
     case 'group':
       if (b['id'] == null) return 'Gruppe: irgendeine Gruppe';
       final id = (b['id'] as num).toInt();
-      return 'Gruppe: ${gruppeMitNummer(_name(a?.gruppen ?? const [], id), id)}';
+      final name = _name(a?.gruppen ?? const [], id);
+      return 'Gruppe: ${name.isEmpty ? 'Nr. $id' : _gruppeText(a, (id: id, name: name), klar: klar)}';
     case 'grouping':
       if (b['activity'] == true) return 'Gruppierung: die der Aktivität';
       final id = b['id'] is num ? (b['id'] as num).toInt() : null;
-      return 'Gruppierung: ${_mitNummer(_name(a?.gruppierungen ?? const [], id), id)}';
+      final name = _name(a?.gruppierungen ?? const [], id);
+      return 'Gruppierung: ${name.isEmpty || id == null ? 'Nr. $id' : _gruppierungText(a, (id: id, name: name), klar: klar)}';
     case 'profile':
       final p = a?.profilfelder;
       final schluessel = '${b['sf'] ?? b['cf']}';
@@ -194,8 +206,8 @@ String angebotText(Voraussetzungsangebot? a) {
   if (a == null) {
     return 'Angebot: Die Seite nennt keine Bedingungsarten (Voraussetzungen auf dieser Instanz abgeschaltet?).';
   }
-  String liste(List<Nummernname> l, {bool gruppe = false}) =>
-      l.isEmpty ? 'keine' : l.map((e) => gruppe ? gruppeMitNummer(e.name, e.id) : _mitNummer(e.name, e.id)).join(', ');
+  String liste(List<Nummernname> l, [String Function(Nummernname)? text]) =>
+      l.isEmpty ? 'keine' : l.map(text ?? (e) => _mitNummer(e.name, e.id)).join(', ');
   final arten = [
     for (final e in a.arten.values) '${e.art}${e.angeboten ? '' : ' (hier nicht anbietbar)'}',
   ].join(', ');
@@ -204,8 +216,8 @@ String angebotText(Voraussetzungsangebot? a) {
       f.isEmpty ? 'keine' : f.map((x) => '${x.name} (${x.schluessel})').join(', ');
   return [
     'Angebotene Arten: $arten',
-    if (a.arten.containsKey('group')) 'Gruppen: ${liste(a.gruppen, gruppe: true)}',
-    if (a.arten.containsKey('grouping')) 'Gruppierungen: ${liste(a.gruppierungen)}',
+    if (a.arten.containsKey('group')) 'Gruppen: ${liste(a.gruppen, (e) => _gruppeText(a, e))}',
+    if (a.arten.containsKey('grouping')) 'Gruppierungen: ${liste(a.gruppierungen, (e) => _gruppierungText(a, e))}',
     if (a.arten.containsKey('grade')) 'Bewertungen: ${liste(a.bewertungen)}',
     if (a.arten.containsKey('completion')) 'Aktivitäten mit Abschluss: ${liste(a.abschlussAktivitaeten)}',
     if (a.arten.containsKey('profile'))
@@ -223,9 +235,8 @@ String _norm(String s) => s.replaceAll(RegExp(r'\s+'), ' ').trim().toLowerCase()
 
 /// A number or a name to the number in [liste]. A name that fits several
 /// entries, or none, stops the tool before it writes.
-int _nummer(Object? wert, List<Nummernname> liste, String was) {
-  // Group names leave only through gruppen_ausgabe (#569).
-  final moegliche = liste.map((e) => was == 'gruppe' ? gruppeMitNummer(e.name, e.id) : '${e.name} (Nr. ${e.id})').join(', ');
+int _nummer(Object? wert, List<Nummernname> liste, String was, [String Function(Nummernname)? text]) {
+  final moegliche = liste.map(text ?? (e) => '${e.name} (Nr. ${e.id})').join(', ');
   final n = wert is num ? wert.toInt() : int.tryParse('$wert'.trim());
   if (n != null) {
     if (liste.any((e) => e.id == n)) return n;
@@ -312,9 +323,15 @@ Map<String, dynamic> _bedingung(Map<String, Object?> b, Voraussetzungsangebot? a
         'max': ?max,
       };
     case 'group':
-      return {'type': 'group', if (b['gruppe'] != null) 'id': _nummer(b['gruppe'], a.gruppen, 'gruppe')};
+      return {
+        'type': 'group',
+        if (b['gruppe'] != null) 'id': _nummer(b['gruppe'], a.gruppen, 'gruppe', (e) => _gruppeText(a, e)),
+      };
     case 'grouping':
-      return {'type': 'grouping', 'id': _nummer(b['gruppierung'], a.gruppierungen, 'gruppierung')};
+      return {
+        'type': 'grouping',
+        'id': _nummer(b['gruppierung'], a.gruppierungen, 'gruppierung', (e) => _gruppierungText(a, e)),
+      };
     case 'profile':
       final op = '${b['operator'] ?? ''}'.toLowerCase();
       if (!_operatoren.containsKey(op)) {
@@ -558,13 +575,17 @@ Future<_Stand> _lesen(MoodleZugang moodle, int kurs, int? cmid, int? abschnittId
   final ziel = cmid != null ? Formularziel.aktivitaet(cmid) : Formularziel.abschnitt(abschnittId!);
   final f = await formularHolen(moodle, ziel.adresse, mitFeld: _feld);
   final json = wertIn(f.felder, _feld) ?? '';
+  final angebot = voraussetzungsangebotLesen(f.antwort.text);
+  if (angebot != null && (angebot.gruppen.isNotEmpty || angebot.gruppierungen.isNotEmpty)) {
+    angebot.gruppenNamen = await GruppenNamen.laden(moodle, kurs);
+  }
   return (
     kurs: k,
     cm: cm,
     abschnitt: abschnitt,
     baum: baumLesen(json),
     json: json,
-    angebot: voraussetzungsangebotLesen(f.antwort.text),
+    angebot: angebot,
   );
 }
 
@@ -657,6 +678,10 @@ Future<String> voraussetzungenSetzen(
           final f = await formularHolen(moodle, ziel.adresse, mitFeld: _feld);
           gelesenJson = wertIn(f.felder, _feld) ?? '';
           angebotDanach = voraussetzungsangebotLesen(f.antwort.text);
+          if (angebotDanach case final neuesAngebot?
+              when neuesAngebot.gruppen.isNotEmpty || neuesAngebot.gruppierungen.isNotEmpty) {
+            neuesAngebot.gruppenNamen = await GruppenNamen.laden(moodle, kurs);
+          }
           final erwartet = baumKanon(danach!);
           final gelesen = baumKanon(baumLesen(gelesenJson!));
           // The whole form was sent: everything else must still be there (E33).

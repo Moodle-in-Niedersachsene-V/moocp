@@ -1230,25 +1230,25 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
         wo = istSammlung
             ? '${await kursBezeichnung(moodle, kurs)}, allgemeiner Abschnitt'
             : '${await kursBezeichnung(moodle, kurs)}, Abschnitt „${s.abschnitt.titel}"';
-        // A wrong target course stops here, before anyone is asked.
+        // Both checks need the empty form. A wrong target course stops here,
+        // before anyone is asked.
         String? targetCourse;
-        if (typ == 'subcourse') {
+        var anonymous = false;
+        if (typ == 'subcourse' || typ == 'questionnaire') {
           final probe = await formularHolen(
               moodle, '/course/modedit.php?add=$typ&type=&course=$kurs&section=${s.abschnitt.nummer}&return=0&sr=0');
           final probeFields = [...probe.felder];
-          einstellungenSetzen(probe.form, probeFields, {targetCourseKey: einstellungen[targetCourseKey]});
-          targetCourse = targetCourseText(probe.form, probeFields);
+          if (typ == 'subcourse') {
+            einstellungenSetzen(probe.form, probeFields, {targetCourseKey: einstellungen[targetCourseKey]});
+            targetCourse = targetCourseText(probe.form, probeFields);
+          } else {
+            // Decide by the form value: `einstellungen` also takes the label.
+            einstellungenSetzen(probe.form, probeFields, einstellungen);
+            anonymous = wertIn(probeFields, 'respondenttype') == 'anonymous';
+          }
         }
         // Sichtbar anlegen fragt ab „mittel", verborgen anlegen erst bei „alle":
         // Verborgenes sieht niemand außer der Lehrkraft (A3).
-        // Decide by the form value: `einstellungen` also takes the label.
-        var anonymous = false;
-        if (typ == 'questionnaire') {
-          final f = await formularHolen(moodle,
-              '/course/modedit.php?add=$typ&type=&course=$kurs&section=${s.abschnitt.nummer}&return=0&sr=0');
-          einstellungenSetzen(f.form, f.felder, einstellungen);
-          anonymous = wertIn(f.felder, 'respondenttype') == 'anonymous';
-        }
         return FreigabeAnfrage(
           testziel: Testziel(kurse: [kurs]),
           titel: sichtbar ? 'Sichtbar anlegen?' : 'Verborgen anlegen?',

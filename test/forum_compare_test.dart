@@ -70,4 +70,11 @@ void main() {
     expect(_diff('<p>a $smiley</p>', '<p>a $smiley</p>'), isEmpty);
     expect(_diff('<p>a $smiley</p>', '<p>b $smiley</p>'), ['Text']);
   });
+
+  test('an HTML-escaped subject from the service is the same subject', () {
+    expect(_diff('<p>a</p>', '<p>a</p>', subject: 'A & "B" \'C\'', storedSubject: 'A &amp; &quot;B&quot; &#039;C&#039;'), isEmpty);
+    // Entities are resolved once, tags are not stripped.
+    expect(_diff('<p>a</p>', '<p>a</p>', subject: '<b>A</b>', storedSubject: 'A'), ['Betreff']);
+    expect(_diff('<p>a</p>', '<p>a</p>', subject: 'A &lt; B', storedSubject: 'A &amp;lt; B'), ['Betreff']);
+  });
 }

@@ -4,6 +4,11 @@
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 
+/// A subject as text. The service answers it HTML-escaped (measured), so both
+/// sides resolve entities once; tags stay what they are.
+String forumSubject(String subject) =>
+    (html_parser.parseFragment(subject.replaceAll('<', '&lt;')).text ?? '').trim();
+
 /// Empty when the post is as it was sent, null when it cannot be judged.
 /// [subject] and [html] are Moodle's.
 List<String>? forumDifferences({
@@ -18,7 +23,7 @@ List<String>? forumDifferences({
   // Moodle shows a text smiley as an image, and which text it stood for is not
   // known: text and additions then prove nothing, what got lost still does.
   if (stored.smileys > sent.smileys) body.removeWhere((k) => k == 'Text' || k == _added || k == _structure);
-  final result = [if (sentSubject.trim() != subject.trim()) 'Betreff', ...body];
+  final result = [if (forumSubject(sentSubject) != forumSubject(subject)) 'Betreff', ...body];
   return result.isEmpty && stored.smileys > sent.smileys ? null : result;
 }
 

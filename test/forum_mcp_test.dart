@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -52,7 +53,7 @@ class _Forum extends MoodleDoppel {
               'userposts': [
                 post(40, null, 'ZZ Bericht', '<p>older post with the same subject</p>'),
                 if (topic case final t?)
-                  post(41, null, t['subject'] ?? '', stored(t['message[text]'] ?? '')),
+                  post(41, null, served(t['subject'] ?? ''), stored(t['message[text]'] ?? '')),
                 if (topic != null && twice) post(42, null, topic?['subject'] ?? '', ''),
               ],
               'parentposts': [post(19, null, 'DO NOT DISCLOSE', 'DO NOT DISCLOSE')],
@@ -84,6 +85,8 @@ class _Forum extends MoodleDoppel {
   Map<String, Object?>? reply;
   bool altered = false;
   bool twice = false;
+  bool escapedSubjects = false;
+  String served(String subject) => escapedSubjects ? const HtmlEscape().convert(subject) : subject;
   final postReads = <Map<String, Object?>>[];
   String Function(String sent) stored = (sent) => '<span class="filter_mathjaxloader_equation">$sent</span>';
 }
@@ -215,6 +218,13 @@ void main() {
     final response = await stand.ohneFreigabe('forum_thema_anlegen', topicArgs());
     expect(response, allOf(contains('verified: false'), contains('nicht geprüft'), isNot(contains('weicht ab'))));
     expect(stand.sperren, isEmpty);
+  });
+
+  test('a new topic is found although the service escapes the subject', () async {
+    await start(level: Bestaetigungen.keine);
+    forum.escapedSubjects = true;
+    final response = await stand.ohneFreigabe('forum_thema_anlegen', {...topicArgs(), 'betreff': 'ZZ A & "B"'});
+    expect(response, allOf(contains('verified: true'), contains('stimmt')));
   });
 
   for (final failing in [true, false]) {

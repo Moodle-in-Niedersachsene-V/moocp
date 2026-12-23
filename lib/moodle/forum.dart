@@ -246,7 +246,7 @@ Future<String> createForumTopic(
         final posts = known == null ? null : await _ownPosts(moodle, cmid);
         final created = [
           for (final post in posts ?? const <_OwnPost>[])
-            if (known != null && !known.contains(post.id) && !post.isReply && post.subject.trim() == subject.trim())
+            if (known != null && !known.contains(post.id) && !post.isReply && forumSubject(post.subject) == forumSubject(subject))
               post,
         ];
         if (created.length != 1) return const Rueckprobe.antwort(nichtGeprueft: _unread);

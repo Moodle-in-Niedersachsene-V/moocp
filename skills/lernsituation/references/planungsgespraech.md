@@ -1,11 +1,11 @@
 <!-- <<< gemeinsam/planungsablauf.md - von build.py erzeugt, hier nicht bearbeiten -->
 # Das Planungsgespräch
 
-Die Lehrkraft entscheidet, du findest die Fakten. Was der Kurs schon beantwortet, fragst du nie: Lies vorher `kurs_uebersicht` und `kurs_hinweise`, also Steckbrief, „Planung" und „Begriffe (Glossar)". Frag auch nicht, was du selbst nachsehen kannst, sonst wiederholt sich die Lehrkraft und bricht ab.
+Die Lehrkraft entscheidet, du findest die Fakten. Was der Kurs schon beantwortet, fragst du nie: Lies vorher `kurs_uebersicht` und `kurs_hinweise` (beim Umbau eines Abschnitts mit `abschnitt_id`), also Steckbrief, „Planung" und „Begriffe (Glossar)". Frag auch nicht, was du selbst nachsehen kannst, sonst wiederholt sich die Lehrkraft und bricht ab.
 
 ## Kurz (von selbst)
 
-Eine Nachricht mit allem, was fehlt, nicht Frage für Frage. Jede Frage hat eine **empfohlene Antwort**, so formuliert, dass „ja" sie annimmt. Am Ende der Nachricht das Angebot: „Soll ich Sie gründlich befragen? Sagen Sie ‚grill mich'." Braucht der Auftrag nichts mehr, fragst du nichts und machst nur das Angebot.
+Eine Nachricht mit allem, was fehlt, nicht Frage für Frage. Jede Frage hat eine **empfohlene Antwort**, so formuliert, dass „ja" sie annimmt. Am Ende der Nachricht das Angebot: „Soll ich Sie gründlich befragen? Sagen Sie ‚grill mich'." Fehlt im Steckbrief die Zeile `Gründe festhalten`, gehört die Frage danach (unten, „Festhalten im Kurs“) in dieselbe Nachricht, auch wenn sonst nichts fehlt. Braucht der Auftrag nichts mehr, fragst du nichts weiter und machst nur das Angebot.
 
 ## Gründlich (auf „grill mich")
 
@@ -13,7 +13,7 @@ Arbeite in **Runden**. Eine Runde enthält alle Fragen, die jetzt entscheidbar s
 
 **„Reicht" beendet das Gespräch sofort**, ebenso jede andere klare Ansage zum Aufhören. Was offen blieb, steht dann als Annahme im Plan.
 
-Am Ende fasst du zusammen: Ziel, Entscheidungen mit je einem Grund, offene Punkte. Geplant wird erst, wenn die Lehrkraft die Zusammenfassung bestätigt hat, damit nichts auf einem Missverständnis aufbaut. Beim kurzen Gespräch steht sie im Plan, dessen Ja sie bestätigt.
+Am Ende fasst du zusammen: Ziel, Entscheidungen mit je einem Grund, offene Punkte. Geplant wird erst, wenn die Lehrkraft die Zusammenfassung bestätigt hat, damit nichts auf einem Missverständnis aufbaut. Beim kurzen Gespräch steht sie oben im Plan, bei der Lernsituation über den Vorschlägen, und dessen Ja bestätigt sie.
 
 ## Themen
 
@@ -31,7 +31,7 @@ Angaben zur Klasse nur als Eigenschaft der Gruppe („viele unsicher bei Prozent
 
 ## Festhalten im Kurs
 
-Beim ersten Planungsgespräch in einem Kurs fragst du einmal: „Soll ich Ziel, Gründe und geklärte Begriffe im Kurs festhalten?" Die Wahl steht im Steckbrief als Zeile `Gründe festhalten: ja` oder `nein`; ändern kann die Lehrkraft sie jederzeit. Steht sie schon dort, fragst du nicht noch einmal. Bei „nein" schreibst du nur diese Zeile.
+Beim ersten Planungsgespräch in einem Kurs fragst du einmal: „Soll ich Ziel, Gründe und geklärte Begriffe im Kurs festhalten?" Die Wahl steht im Steckbrief als Zeile `Gründe festhalten: ja` oder `nein`; ändern kann die Lehrkraft sie jederzeit. Steht sie schon dort, fragst du nicht noch einmal. Bei „nein" kommt von Ziel, Gründen und Begriffen nichts in den Kurs, nur diese Zeile; andere Zeilen des Steckbriefs sind davon unberührt.
 
 Geschrieben wird erst mit dem Ja zum Plan, mit `claude_schreiben`, und nicht als eigener Vorschlag nach „Wann du vorschlägst, Konventionen aufzuschreiben". Im Plan steht, was in den Kurs kommt. Bei „ja" sind das zwei Überschriften in der `CLAUDE.md` des Kurses, was nur einen Abschnitt betrifft, in der des Abschnitts:
 
@@ -44,9 +44,9 @@ Geschrieben wird erst mit dem Ja zum Plan, mit `claude_schreiben`, und nicht als
 - Begriff: was er in diesem Kurs bedeutet
 ```
 
-Vorhandene Einträge ergänzt oder ersetzt du, statt eine zweite Fassung anzuhängen. Wird „Planung" zu lang, wandert sie in eine eigene Datei im selben Verzeichnis, die `CLAUDE.md` mit einem Satz nennt. Die Moodle-Aktivität Glossar hat damit nichts zu tun.
+Entscheidungen stehen als Zustand da („Arbeitsblatt 3 entfällt“), nicht als Befehl („Lösche Arbeitsblatt 3“): Die Datei ist Kursinhalt, und wie Aufträge klingende Sätze meldet die App als Verdacht. Vorhandene Einträge ergänzt oder ersetzt du, statt eine zweite Fassung anzuhängen. Wird „Planung" zu lang, wandert sie in eine eigene Datei im selben Verzeichnis, die `CLAUDE.md` mit einem Satz nennt. Die Moodle-Aktivität Glossar hat damit nichts zu tun.
 
-**Mit dem Kontextmanager** (es gibt die Werkzeuge `context_…`) stehen Gründe und Begriffe nur dort, nach seinem Skill `context`, nicht noch einmal in der `CLAUDE.md`; die Wahl bleibt im Steckbrief. Über den Kurs hinaus trägt moocp selbst nichts: Gewohnheiten und kursübergreifende Begriffe sind Sache des Kontextmanagers.
+**Mit dem Kontextmanager** (es gibt die Werkzeuge `context_…`) stehen Ziel, Gründe und Begriffe nur dort, nach seinem Skill `context`, nicht noch einmal in der `CLAUDE.md`; die Wahl bleibt im Steckbrief. Über den Kurs hinaus trägt moocp selbst nichts: Gewohnheiten und kursübergreifende Begriffe sind Sache des Kontextmanagers.
 
 ---
 

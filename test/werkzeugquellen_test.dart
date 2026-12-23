@@ -85,6 +85,7 @@ const _eingebaut = [
   'notenstufen_setzen',
   'kursbadges_lesen',
   'kursbadge_anlegen',
+  'kursbadge_schalten',
   'bildschirmfoto',
   'fortschrittsliste_lesen',
   'fortschrittsliste_aendern',

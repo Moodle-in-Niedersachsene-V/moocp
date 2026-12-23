@@ -202,7 +202,9 @@ String? sperrregelFuerGruppenueberschreibung(Uri uri, int id) => _sperrregel(uri
 /// overview of a course and, with [badge], the pages of exactly that badge. A
 /// badge number does not say whether the badge belongs to a course or to the
 /// site; [badge] may therefore only come from the overview of a course
-/// (moodle_zugang.dart, `CourseBadge`). With [newBadgeCourse] the form for a
+/// (moodle_zugang.dart, `CourseBadge`). The services that switch a badge on and
+/// off (#589) run over lib/ajax/service.php, which no rule here blocks; which
+/// badge they may name, the allowlist checks. With [newBadgeCourse] the form for a
 /// new badge of that course is open too (#585).
 String? sperrregelFuerKursbadge(Uri uri, {int? badge, int? newBadgeCourse}) =>
     _sperrregel(uri, namenssperre: false, courseBadges: true, badgeId: badge, newBadgeCourse: newBadgeCourse);

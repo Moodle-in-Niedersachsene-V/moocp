@@ -341,9 +341,11 @@ class MeinKurs {
 final Map<int, String> _kursnamen = {};
 
 /// Die eigenen Kurse, wie im Block „Meine Kurse": nur Nummer und Namen.
-Future<List<MeinKurs>> meineKurse(MoodleZugang moodle) async {
-  final roh = await moodle.dienst('core_course_get_enrolled_courses_by_timeline_classification',
-      {'classification': 'all', 'limit': 0, 'offset': 0, 'sort': 'fullname'});
+Future<List<MeinKurs>> meineKurse(MoodleZugang moodle, {bool probe = false}) async {
+  const args = <String, Object?>{'classification': 'all', 'limit': 0, 'offset': 0, 'sort': 'fullname'};
+  final roh = probe
+      ? await moodle.probeCourses(args)
+      : await moodle.dienst('core_course_get_enrolled_courses_by_timeline_classification', args);
   final liste = (roh is Map ? roh['courses'] : null) as List? ?? const [];
   final aus = [
     for (final k in liste)
@@ -357,12 +359,14 @@ Future<List<MeinKurs>> meineKurse(MoodleZugang moodle) async {
 }
 
 /// Die zuletzt besuchten eigenen Kurse, neueste zuerst.
-Future<List<MeinKurs>> zuletztBesucht(MoodleZugang moodle, {int anzahl = 5}) async {
-  if (moodle.eigeneId == null) {
+Future<List<MeinKurs>> zuletztBesucht(MoodleZugang moodle, {int anzahl = 5, bool probe = false}) async {
+  if (!probe && moodle.eigeneId == null) {
     await moodle.eigeneIdErmitteln();
   }
-  final roh = await moodle.dienst('core_course_get_recent_courses',
-      {'userid': moodle.eigeneId, 'limit': anzahl.clamp(1, 20), 'offset': 0, 'sort': 'timeaccess desc'});
+  final args = <String, Object?>{'limit': anzahl.clamp(1, 20), 'offset': 0, 'sort': 'timeaccess desc'};
+  final roh = probe
+      ? await moodle.probeRecentCourses(args)
+      : await moodle.dienst('core_course_get_recent_courses', {'userid': moodle.eigeneId, ...args});
   return [
     for (final k in (roh as List? ?? const []))
       if (k is Map && _ganz(k['id']) != null)

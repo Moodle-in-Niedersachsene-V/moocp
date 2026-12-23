@@ -83,13 +83,14 @@ class SchreibPruefstand {
   final Directory _ordner;
 
   /// Startet das Doppel [doppel] und die App davor.
-  static Future<SchreibPruefstand> starten(MoodleDoppel doppel, {Bestaetigungen stufe = Bestaetigungen.mittel}) async {
+  static Future<SchreibPruefstand> starten(MoodleDoppel doppel,
+      {Bestaetigungen stufe = Bestaetigungen.mittel, Duration? angebotsFrist, String mcpName = 'test'}) async {
     await doppel.starten();
     final ordner = Directory.systemTemp.createTempSync('schreib-pruefstand-');
     final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     final port = socket.port;
     await socket.close();
-    final profil = Profil(kennung: 'stabil', name: 'Test', adresse: doppel.basis.toString(), port: port, mcpName: 'test');
+    final profil = Profil(kennung: 'stabil', name: 'Test', adresse: doppel.basis.toString(), port: port, mcpName: mcpName);
     final protokoll = Protokoll();
     final freigaben = Freigaben(protokoll, stufe: stufe);
     final zugang = await MoodleZugang.fuerTest(protokoll, doppel.basis,
@@ -103,6 +104,7 @@ class SchreibPruefstand {
       profil: profil,
       fragenSicherungsOrdner: '${ordner.path}/sicherungen',
       sicherungsordner: '${ordner.path}/mbz',
+      angebotsFrist: angebotsFrist ?? const Duration(seconds: 30),
     );
     await dienst.starten();
     final client = McpTestClient(port);

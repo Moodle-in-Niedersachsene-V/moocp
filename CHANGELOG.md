@@ -3,6 +3,7 @@
 ## 0.16.0
 
 ### 🚀 Neu
+- Die KI bietet nur noch an, was Ihre Moodle-Instanz kann: Fehlende Aktivitäten (etwa Board oder Lernlandkarte) und abgeschaltete Badges oder Abschlussverfolgung stellt moocp nach der Anmeldung fest; die zugehörigen Werkzeuge verschwinden, und `kurs_uebersicht` und `status` nennen, was fehlt. Die Skills schlagen es nicht vor. Nach dem Update „KI-Werkzeuge einrichten“ bestätigen.
 - Plugins finden, ansehen und installieren: Die Einstellungen zeigen unter „Plugins“ die installierten Plugins und das Angebot des Marketplace nebeneinander, mit Suche und Zielgruppe. Vor dem Einschalten fragt moocp wie bisher um Ihre Zustimmung.
 - Einstellungen: Das Menü links lässt sich ein- und ausklappen; bei „Plugins“ klappt es beim ersten Mal von selbst ein.
 - KI-Werkzeuge einrichten: zwei Schritte ohne Scrollen (erst die Werkzeuge, dann Skills und Plugins); ein Klick richtet alle Instanzprofile auf einmal ein, und ein abgewählter Skill verschwindet aus allen KI-Werkzeugen.

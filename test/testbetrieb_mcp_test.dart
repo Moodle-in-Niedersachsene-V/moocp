@@ -183,6 +183,7 @@ class TestMoodle {
             }
             return <String, Object?>{};
           }(),
+          'core_course_get_course_content_items' => {'content_items': []},
           _ => throw StateError('Unerwarteter Moodle-Dienst'),
         };
         antwort = jsonEncode([

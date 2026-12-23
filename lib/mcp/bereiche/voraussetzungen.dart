@@ -7,6 +7,11 @@ import '../werkzeug_bereich.dart';
 /// Meldet `voraussetzungen_lesen` und `voraussetzungen_setzen` an.
 void voraussetzungenRegistrieren(WerkzeugBereich bereich) {
   final WerkzeugBereich(:server, :aufrufe, :moodle, :freigaben) = bereich;
+  // Without completion tracking on the instance (E47) there is no such condition.
+  final completionCondition = bereich.offer.completionOff
+      ? ''
+      : 'abschluss {aktivitaet (Nummer, Name oder "vorige"), zustand (abgeschlossen | nicht_abgeschlossen | bestanden | '
+          'nicht_bestanden)}; ';
 
   aufrufe.registrieren(
     server,
@@ -43,8 +48,7 @@ void voraussetzungenRegistrieren(WerkzeugBereich bereich) {
         'neue Bedingung); entfernen {nr}; verknuepfung {nr? (Menge, sonst oberste Ebene), op (und | oder | nicht_und | '
         'nicht_oder), anzeige?}; anzeige {nr? (Bedingung der obersten Ebene bei und/nicht_oder, sonst ohne nr für alle), '
         'anzeige (grau = ausgegraut mit Hinweis, verborgen = ganz unsichtbar)}. bedingung, je {art, …}: '
-        'abschluss {aktivitaet (Nummer, Name oder "vorige"), zustand (abgeschlossen | nicht_abgeschlossen | bestanden | '
-        'nicht_bestanden)}; datum {richtung (ab | bis), zeit (Unix-Zeit oder ISO 8601 mit Zeitzone, etwa '
+        '${completionCondition}datum {richtung (ab | bis), zeit (Unix-Zeit oder ISO 8601 mit Zeitzone, etwa '
         '2026-12-24T08:00:00+01:00)}; bewertung {bewertung (Nummer oder Name), min?, max? (Prozent 0 bis 100, keine Punkte)}; gruppe {gruppe? (Nummer '
         'oder Name, ohne = irgendeine Gruppe)}; gruppierung {gruppierung (Nummer oder Name)}; profil {feld (Name oder '
         'Schlüssel), operator (isequalto | contains | doesnotcontain | startswith | endswith | isempty | isnotempty), '

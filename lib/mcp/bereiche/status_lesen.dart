@@ -49,10 +49,12 @@ String _printPreparationLine(bool loggedIn, PrintPreparationState? state) {
 
 /// Meldet `status`, `meine_kurse`, `kurs_uebersicht` und `aktivitaet_lesen` an.
 /// [clientName] nennt Name und Version des Clients, der mit dem Server
-/// verbunden ist, für `status`.
+/// verbunden ist, für `status`. [exclusionNote] is what the instance does not
+/// offer (E47); `status` and `kurs_uebersicht` carry it.
 void statusLesenRegistrieren(
   WerkzeugBereich bereich, {
   required String Function(McpServer server) clientName,
+  required Future<String?> Function() exclusionNote,
 }) {
   final WerkzeugBereich(:server, :aufrufe, :moodle, :freigaben) = bereich;
   final ao = bereich.arbeitsordner;
@@ -67,8 +69,9 @@ void statusLesenRegistrieren(
         'gelesene Inhalte kommen und wie viele Bestätigungen die Lehrkraft vor Änderungen '
         'will. Nachsehen, bevor du Freigaben ankündigst.',
     nurLesen: true,
-    ausfuehren: (a) async =>
-        'Angemeldet: ${moodle.anmeldungBesteht ? "ja" : "nein -- bitte in der App anmelden"}\n'
+    ausfuehren: (a) async {
+      final excluded = await exclusionNote();
+      return 'Angemeldet: ${moodle.anmeldungBesteht ? "ja" : "nein -- bitte in der App anmelden"}\n'
         'Profil: ${bereich.profil.name} (${bereich.profil.mcpName})\n'
         // The whole instance address with scheme, port and base path: the
         // skills build absolute links to activities from this line (#561).
@@ -84,7 +87,9 @@ void statusLesenRegistrieren(
         'Die App darf, was die angemeldete Lehrkraft in Moodle darf.\n'
         'Bestätigungen: ${freigaben.stufe.text} -- ${_stufenText[freigaben.stufe]}\n'
         'Die Stufe stellt allein die Lehrkraft in der App ein. Richte dich danach, wenn du '
-        'Freigaben ankündigst, und schlage nie vor, sie zu senken.',
+        'Freigaben ankündigst, und schlage nie vor, sie zu senken.'
+        '${excluded == null ? '' : '\n$excluded'}';
+    },
   );
 
   aufrufe.registrieren(
@@ -143,6 +148,7 @@ void statusLesenRegistrieren(
       final hinweise = await claudeMitreiten(moodle, k);
       return [
         k.text(kursname: await kursname(moodle, kurs)),
+        ?await exclusionNote(),
         '(Die Antwort von Moodle unverändert: ${datei.path})',
         if (hinweise.isNotEmpty) hinweise,
       ].join('\n');

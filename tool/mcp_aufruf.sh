@@ -8,6 +8,11 @@
 #   bash tool/mcp_aufruf.sh kurs_uebersicht '{"kurs":43}'
 #   bash tool/mcp_aufruf.sh kurs_uebersicht '{}' moodle-test
 #
+# Unter Linux erreicht MOOCP_INSTANZ die zweite Instanz neben der normalen App
+# (tool/linux_start.sh); mit gesetzten MOOCP_TESTZUGANG*-Variablen gilt wie dort
+# „test“. Dann zählt nur eine Brücke, die Instanzen kennt (Marke
+# „instanzfaehig“ daneben): Eine ältere erreichte die normale App.
+#
 # Schreibende Werkzeuge warten auf die Freigabe in der App (bis 30 Minuten);
 # deshalb ohne Zeitgrenze.
 #
@@ -32,7 +37,16 @@ case "$(uname)" in
     D="${XDG_CONFIG_HOME:-$HOME/.config}/moocp"
     BRUECKEN=("$WURZEL/build/linux/x64/debug/bundle/moocp-bruecke"
       "$WURZEL/build/linux/x64/release/bundle/moocp-bruecke"
-      "$HOME/.local/opt/moocp/moocp-bruecke") ;;
+      "$HOME/.local/opt/moocp/moocp-bruecke")
+    INSTANZ="${MOOCP_INSTANZ:-}"
+    [ -n "$INSTANZ" ] || [ -z "${MOOCP_TESTZUGANG_PROFILE:-}${MOOCP_TESTZUGANG:-}${MOOCP_TESTZUGANG_ADRESSE:-}" ] || INSTANZ=test
+    if [ -n "$INSTANZ" ]; then
+      [[ "$INSTANZ" =~ ^[a-z0-9][a-z0-9-]{0,15}$ ]] || { echo "MOOCP_INSTANZ ist kein gültiger Name." >&2; exit 2; }
+      export MOOCP_INSTANZ="$INSTANZ"
+      D="$D-$INSTANZ"
+      BRUECKEN=("${BRUECKEN[@]:0:2}")
+      [ -z "${MOOCP_BUNDLE:-}" ] || BRUECKEN=("$MOOCP_BUNDLE/moocp-bruecke")
+    fi ;;
   *)
     D="$(cygpath -u "$APPDATA")/moocp"
     BRUECKEN=("$WURZEL/build/windows/x64/runner/Debug/moocp-bruecke.exe"
@@ -73,6 +87,10 @@ if [ -z "$BRUECKE" ]; then
 fi
 if [ -z "$BRUECKE" ] || [ ! -x "$BRUECKE" ]; then
   echo "Transportfehler: Die Brücke moocp-bruecke fehlt -- erst bauen (tool/neustart.sh) oder MOOCP_BRUECKE setzen." >&2
+  exit 3
+fi
+if [ -n "${INSTANZ:-}" ] && [ ! -e "$(dirname "$BRUECKE")/instanzfaehig" ]; then
+  echo "Transportfehler: Diese Brücke kennt keine zweite Instanz; erst neu bauen." >&2
   exit 3
 fi
 ANF="$TMPD"/anfrage.json

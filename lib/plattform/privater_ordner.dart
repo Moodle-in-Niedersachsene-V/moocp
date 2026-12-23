@@ -36,6 +36,8 @@ import 'dart:io';
 import 'package:ffi/ffi.dart';
 import 'package:path/path.dart' as p;
 
+import '../einstellungen_ort.dart';
+
 import 'datei_rechte.dart' show statProgramm;
 import 'kindprozess.dart';
 
@@ -210,9 +212,12 @@ String privaterOrdnerAnlegen(
 /// über Neustarts der App stabil (E5), solange die Sitzung dieselbe bleibt.
 String privatesBasisPfad({Map<String, String>? umgebung, String? temp, PrivatSystem? system}) {
   final s = system ?? UnixPrivatSystem();
-  final x = (umgebung ?? Platform.environment)['XDG_RUNTIME_DIR'];
-  if (x != null && p.isAbsolute(x) && _privat(s.angabe(x), s.uid)) return p.join(x, 'moocp');
-  return p.join(temp ?? Directory.systemTemp.path, 'moocp-${s.uid}');
+  final env = umgebung ?? Platform.environment;
+  final instanz = instanzName(env, linux: Platform.isLinux);
+  final zusatz = instanz == null ? '' : '-$instanz';
+  final x = env['XDG_RUNTIME_DIR'];
+  if (x != null && p.isAbsolute(x) && _privat(s.angabe(x), s.uid)) return p.join(x, 'moocp$zusatz');
+  return p.join(temp ?? Directory.systemTemp.path, 'moocp-${s.uid}$zusatz');
 }
 
 /// Legt den privaten Grundordner an und prüft ihn ([privatesBasisPfad]).

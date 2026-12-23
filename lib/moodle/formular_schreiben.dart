@@ -1790,6 +1790,9 @@ class Aenderung {
 
   String get stand => p.join(quelle, '.stand');
 
+  /// Die Namen der Dateien, die aus Dateibereichen verschwinden (Testziel).
+  List<String> get entfernteDateien => [for (final b in bereiche) for (final k in b.weg) p.url.basename(k)];
+
   /// Die Aktivität, die sich ändert -- bei einem Buchkapitel das Buch; null
   /// bei Abschnitt und Frage. Danach richtet sich, ob die Änderung noch der
   /// Arbeitssitzung gehört ([fuellenAb]).
@@ -3094,7 +3097,7 @@ Future<(String, bool)> aendernMitErgebnis(
           return a;
         },
         anfrage: (a) async => FreigabeAnfrage(
-            testziel: Testziel(kurse: [a.vorab.kurs]),
+            testziel: Testziel(kurse: [a.vorab.kurs], loescht: a.entfernteDateien),
           titel: 'Änderung speichern?',
           punkte: [a.kopf(), ...a.einzelheiten, 'Alles andere bleibt, wie es ist.'],
           vergleich: a.vergleich,
@@ -3275,7 +3278,7 @@ Future<String> aendernMehrere(
 
   final ja = await freigaben.anfragen(
     FreigabeAnfrage(
-      testziel: Testziel(kurse: kurse),
+      testziel: Testziel(kurse: kurse, loescht: [for (final a in alle) ...a.entfernteDateien]),
       ab: await fuellenAb(moodle, kurse.single, [for (final a in alle) a.cmid]),
       titel: titel ?? '${alle.length} Änderungen speichern?',
       knopf: 'Alle speichern',

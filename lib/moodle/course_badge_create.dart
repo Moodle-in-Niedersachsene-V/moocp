@@ -453,6 +453,7 @@ Future<String> createCourseBadges(
   final CriterionNames names = (activities: activities, badges: {for (final b in existing) b.id: b.name}, roles: {});
   final courseName = await kursBezeichnung(moodle, course);
   final approved = await freigaben.anfragen(FreigabeAnfrage(
+    testziel: Testziel(kurse: [course]),
     titel: wanted.length == 1 ? 'Kursbadge anlegen?' : '${wanted.length} Kursbadges anlegen?',
     punkte: [
       courseName,

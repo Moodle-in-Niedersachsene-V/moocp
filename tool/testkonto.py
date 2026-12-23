@@ -23,7 +23,8 @@ steps.json is a list of objects, each with exactly one action:
 Before every action: bound instance, no admin area, the page belongs to the
 bound course, and the course short name still starts with "moocp-test".
 That only test accounts are enrolled is up to the person who maintains the
-binding file.
+binding file; that account and its rights on the test instance are what bounds
+a click in the end, the guards here only catch mistakes.
 
 Needs the Python package playwright and an installed Chrome.
 """
@@ -93,8 +94,20 @@ def account(files, role):
     return user, password
 
 
-def check_step(step, page_text):
-    """The action of a step. Deleting needs a ZZ object that is on the page."""
+def foreign_course(url, body, course):
+    """Whether a request names another course than the bound one."""
+    values = parse_qs(urlsplit(url).query)
+    if body and "=" in body:
+        for key, more in parse_qs(body).items():
+            values.setdefault(key, []).extend(more)
+    named = [v for key in ("course", "courseid") for v in values.get(key, [])]
+    if urlsplit(url).path.endswith("/course/view.php"):
+        named += values.get("id", [])
+    return any(v != str(course) for v in named)
+
+
+def check_step(step, context):
+    """The action of a step. Deleting needs a ZZ object named where the click is."""
     names = [a for a in ACTIONS if a in step]
     if len(names) != 1:
         raise Refused("a step has exactly one action")
@@ -102,8 +115,8 @@ def check_step(step, page_text):
     if name == "click":
         deletes = step.get("deletes")
         if deletes is not None:
-            if not deletes.startswith("ZZ") or deletes not in page_text:
-                raise Refused("only ZZ objects named on the page are deleted")
+            if not deletes.startswith("ZZ") or deletes not in context:
+                raise Refused("only ZZ objects named next to the click are deleted")
     return name
 
 
@@ -145,7 +158,12 @@ class Run:
         self.check_short_name()
         if "goto" not in step:
             self.check_page()
-        name = check_step(step, self.page.inner_text("body") if "click" in step else "")
+        # The row, card or dialog of the element; a confirmation page has none.
+        near = self.page.locator(step["click"]).evaluate(
+            "e => (e.closest('tr, li, .card, .modal, [role=dialog]')"
+            " || e.closest('[role=main]') || e.parentElement).innerText"
+        ) if "click" in step else ""
+        name = check_step(step, near)
         value = step[name]
         if name == "goto":
             self.page.goto(target(self.base, value))
@@ -154,7 +172,8 @@ class Run:
             label = " ".join(
                 filter(None, [element.inner_text(), element.get_attribute("aria-label"),
                               element.get_attribute("title"), element.get_attribute("href"),
-                              element.get_attribute("value")])
+                              element.get_attribute("value"),
+                              element.evaluate("e => e.form ? e.form.action : ''"), self.page.url])
             )
             if DELETION.search(label) and "deletes" not in step:
                 raise Refused('this click deletes; name the object in "deletes"')
@@ -199,9 +218,8 @@ def main(argv=None):
 
                 def route(r):
                     request = r.request
-                    same = urlsplit(request.url).netloc == urlsplit(base).netloc
-                    blocked = not same or (
-                        request.is_navigation_request() and not address_allowed(request.url, base))
+                    blocked = not address_allowed(request.url, base) or foreign_course(
+                        request.url, request.post_data, a.kurs)
                     r.abort() if blocked else r.continue_()
 
                 c.route("**/*", route)

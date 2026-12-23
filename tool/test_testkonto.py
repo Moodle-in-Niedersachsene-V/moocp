@@ -33,6 +33,13 @@ class Guards(unittest.TestCase):
         self.assertTrue(t.in_course("path-mod course-12 context-9", 12))
         self.assertFalse(t.in_course("course-123", 12))
 
+    def test_requests_naming_another_course(self):
+        self.assertFalse(t.foreign_course(BASE + "/course/view.php?id=12", None, 12))
+        self.assertTrue(t.foreign_course(BASE + "/course/view.php?id=13", None, 12))
+        self.assertTrue(t.foreign_course(BASE + "/badges/index.php?courseid=13", None, 12))
+        self.assertTrue(t.foreign_course(BASE + "/course/modedit.php", "course=13&name=x", 12))
+        self.assertFalse(t.foreign_course(BASE + "/lib/ajax/service.php", '[{"a":1}]', 12))
+
     def test_only_bound_courses(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "binding.json")

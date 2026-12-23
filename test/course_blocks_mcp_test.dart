@@ -169,6 +169,59 @@ void _cases(String basispfad) {
     });
   });
 
+  group('editing mode of the session', () {
+    test('parallel calls do not switch it off under each other', () async {
+      moodle.blocks[70] = block(title: 'ZZ Weg');
+      final answers = await Future.wait([
+        for (var i = 0; i < 4; i++) stand.client.tool('kursblock_lesen', {'kurs': _course}),
+      ]);
+      for (final a in answers) {
+        expect(a, contains('Titel: „ZZ Weg"'));
+      }
+      // One call after the other: never switched on or off twice in a row.
+      expect(moodle.toggles, [for (var i = 0; i < 4; i++) ...[true, false]]);
+      expect(moodle.editing, isFalse);
+    });
+
+    test('off while the approval is open', () async {
+      bool? whileAsking;
+      final a = await stand.mitFreigabe('kursblock_setzen', set('hinzufuegen'),
+          ja: true, waehrenddessen: () => whileAsking = moodle.editing);
+      expect(whileAsking, isFalse);
+      expect(a.antwort, contains('verified: true'));
+    });
+
+    test('switched off during the approval: still written', () async {
+      moodle.editing = true;
+      final a = await stand.mitFreigabe('kursblock_setzen', set('hinzufuegen'),
+          ja: true, waehrenddessen: () => moodle.editing = false);
+      expect(a.antwort, contains('verified: true'));
+      expect(moodle.blocks, hasLength(1));
+      expect(stand.sperren, isEmpty);
+    });
+
+    test('a hidden block is really gone when the answer says so', () async {
+      moodle.editing = true;
+      moodle.blocks[70] = block()..['bui_visible'] = '0';
+      final a = await stand.mitFreigabe(
+          'kursblock_entfernen', {'kurs': _course, 'block': 'completion_progress', 'blockid': 70, 'titel': ''},
+          ja: true, waehrenddessen: () => moodle.editing = false);
+      expect(a.antwort, contains('verified: true'));
+      expect(moodle.blocks, isEmpty);
+    });
+  });
+
+  test('a setting the site does not offer is left out when adding, and named', () async {
+    moodle.forcedIcons = true;
+    final a = await stand.mitFreigabe('kursblock_setzen', set('hinzufuegen', more: {'symbole': true, 'prozent': true}),
+        ja: true);
+    expect(a.antwort, contains('verified: true'));
+    expect(a.antwort, contains('Symbole im Balken'));
+    expect(a.antwort, contains('nicht an'));
+    expect(moodle.blocks.values.single['config_showpercentage'], '1');
+    expect(stand.sperren, isEmpty);
+  });
+
   test('a block number the app did not find is not on the allowlist', () async {
     final url = stand.zugang.erlaubt(
         'GET',

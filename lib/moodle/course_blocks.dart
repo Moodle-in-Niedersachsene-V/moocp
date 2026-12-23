@@ -140,26 +140,55 @@ Future<_Page> _page(MoodleZugang moodle, int course) async {
   );
 }
 
-/// Runs [action] with editing on and switches it off again if it was off.
-Future<T> _whileEditing<T>(MoodleZugang moodle, int course, Future<T> Function(_Page page) action) async {
-  var page = await _page(moodle, course);
-  if (page.editing) return action(page);
-  Future<void> edit(int on) async => moodle.aufrufen(_address(course, '&edit=$on&sesskey=${await moodle.sesskey()}'));
-  await edit(1);
+/// The editing mode belongs to the whole Moodle session, so the steps that need
+/// it run one after the other.
+const _editingLock = 'kursblock-bearbeitungsmodus';
+
+/// Runs one step with editing on and switches it off again if it was off. Never
+/// around an approval (the teacher may take long, and the session may be renewed
+/// meanwhile) and never nested: the lock is not reentrant.
+Future<T> _whileEditing<T>(MoodleZugang moodle, int course, Future<T> Function(_Page page) step) =>
+    ordnerSperre(_editingLock, () async {
+      var page = await _page(moodle, course);
+      if (page.editing) return step(page);
+      Future<void> edit(int on) async =>
+          moodle.aufrufen(_address(course, '&edit=$on&sesskey=${await moodle.sesskey()}'));
+      await edit(1);
+      try {
+        page = await _page(moodle, course);
+        if (!page.editing) {
+          throw MoodleFehler('Der Bearbeitungsmodus lässt sich in Kurs $course nicht einschalten. Darf dieses Konto '
+              'den Kurs bearbeiten?');
+        }
+        return await step(page);
+      } finally {
+        try {
+          await edit(0);
+        } on MoodleFehler {
+          // Only the display preference of the app's session stays on; the
+          // result or error of the step matters more.
+        }
+      }
+    });
+
+/// Sends one write with editing on. If that cannot be switched on, nothing was
+/// sent, so there is no unclear outcome (E37).
+Future<void> _sendWhileEditing(MoodleZugang moodle, int course, Future<void> Function() send) async {
+  var sending = false;
   try {
-    page = await _page(moodle, course);
-    if (!page.editing) {
-      throw MoodleFehler('Der Bearbeitungsmodus lässt sich in Kurs $course nicht einschalten. Darf dieses Konto den '
-          'Kurs bearbeiten?');
-    }
-    return await action(page);
-  } finally {
-    try {
-      await edit(0);
-    } on MoodleFehler {
-      // Only the display preference of the app's session stays on; the result
-      // or error of the action matters more.
-    }
+    await _whileEditing(moodle, course, (_) {
+      sending = true;
+      return send();
+    });
+  } on SitzungAbgelaufen {
+    rethrow;
+  } on SsoSitzungAbgelaufen {
+    rethrow;
+  } on SchutzPruefung {
+    rethrow;
+  } on MoodleFehler catch (e) {
+    if (sending) rethrow;
+    throw FormularAbgelehnt(e.meldung);
   }
 }
 
@@ -200,36 +229,40 @@ Future<Felder> _form(MoodleZugang moodle, int course, int block) async {
   return formularFelder(element);
 }
 
-/// Saves the settings form of [block] with [wanted] instead of its values.
-Future<Future<void> Function()> _save(MoodleZugang moodle, int course, int block, Map<String, String> wanted) async {
+/// The fields that save the settings form of [block] with [wanted] instead of
+/// its values, and the settings of [wanted] the form does not offer.
+Future<({Felder fields, List<String> missing})> _newFields(
+    MoodleZugang moodle, int course, int block, Map<String, String> wanted) async {
   final fields = await _form(moodle, course, block);
+  final missing = [for (final key in wanted.keys) if (wertIn(fields, key) == null) key];
   for (final MapEntry(:key, :value) in wanted.entries) {
-    if (wertIn(fields, key) == null) throw MoodleFehler('Diese Instanz bietet „$key" im Formular nicht an.');
-    setze(fields, key, value);
+    if (!missing.contains(key)) setze(fields, key, value);
   }
   fields.add(const MapEntry('submitbutton', '1'));
-  return () async {
-    final response = await moodle.senden(_editAddress(course, block), fields);
-    if (moodle.umleitungsziel(response) != null) return;
-    final shownAgain = html_parser.parse(response.text).querySelector('input[name="$_marker"]') != null;
-    final message = 'Moodle hat die Einstellungen nicht angenommen (HTTP ${response.status}).';
-    // Only the form shown again and a refusal by a filter prove that nothing
-    // was saved (E37).
-    throw response.status == 403 || (response.status == 200 && shownAgain)
-        ? FormularAbgelehnt(message)
-        : MoodleFehler(message);
-  };
+  return (fields: fields, missing: missing);
 }
 
+Future<void> _save(MoodleZugang moodle, int course, int block, Felder fields) =>
+    _sendWhileEditing(moodle, course, () async {
+      // The session may have been renewed since the form was read.
+      setze(fields, 'sesskey', await moodle.sesskey());
+      final response = await moodle.senden(_editAddress(course, block), fields);
+      if (moodle.umleitungsziel(response) != null) return;
+      final shownAgain = html_parser.parse(response.text).querySelector('input[name="$_marker"]') != null;
+      final message = 'Moodle hat die Einstellungen nicht angenommen (HTTP ${response.status}).';
+      // Only the form shown again and a refusal by a filter prove that nothing
+      // was saved (E37).
+      throw response.status == 403 || (response.status == 200 && shownAgain)
+          ? FormularAbgelehnt(message)
+          : MoodleFehler(message);
+    });
+
 /// An action Moodle offers as a link with the session key.
-Future<Future<void> Function()> _link(MoodleZugang moodle, int course, String parameters) async {
-  final key = await moodle.sesskey();
-  return () async {
-    final response = await moodle.aufrufen(_address(course, '&sesskey=$key$parameters'));
-    if (moodle.umleitungsziel(response) != null) return;
-    throw MoodleFehler('Moodle hat die Aktion nicht bestätigt (HTTP ${response.status}).');
-  };
-}
+Future<void> _link(MoodleZugang moodle, int course, String parameters) => _sendWhileEditing(moodle, course, () async {
+      final response = await moodle.aufrufen(_address(course, '&sesskey=${await moodle.sesskey()}$parameters'));
+      if (moodle.umleitungsziel(response) != null) return;
+      throw MoodleFehler('Moodle hat die Aktion nicht bestätigt (HTTP ${response.status}).');
+    });
 
 List<String> _deviations(Map<String, String> wanted, Map<String, String> now) => [
       for (final MapEntry(:key, :value) in wanted.entries)
@@ -267,133 +300,166 @@ Future<String> setCourseBlock(MoodleZugang moodle, Freigaben freigaben,
   };
 }
 
-Future<String> _add(MoodleZugang moodle, Freigaben freigaben, int course, Map<String, String> given) =>
-    _whileEditing(moodle, course, (page) async {
-      if (page.blocks.isNotEmpty) {
-        return 'Nichts geändert: „$_label" ist schon im Kurs (Block ${page.blocks.join(', ')}). Kein zweiter Block; '
-            'zum Ändern kursblock_setzen mit aktion einstellen.';
-      }
-      if (!await _addable(moodle, page)) return _notAddable;
-      final wanted = {'config_orderby': 'orderbycourse', 'bui_pagetypepattern': '*', ...given};
-      final completionOff = await _completion(moodle, course) == false;
-      final courseName = await kursBezeichnung(moodle, course);
-      Future<int?> added() async => (await _page(moodle, course)).blocks.where((b) => !page.blocks.contains(b)).firstOrNull;
+Future<String> _add(MoodleZugang moodle, Freigaben freigaben, int course, Map<String, String> given) async {
+  final before = await _whileEditing(moodle, course, (page) async => page);
+  if (before.blocks.isNotEmpty) {
+    return 'Nichts geändert: „$_label" ist schon im Kurs (Block ${before.blocks.join(', ')}). Kein zweiter Block; '
+        'zum Ändern kursblock_setzen mit aktion einstellen.';
+  }
+  if (!await _addable(moodle, before)) return _notAddable;
+  final wanted = {'config_orderby': 'orderbycourse', 'bui_pagetypepattern': '*', ...given};
+  final completionOff = await _completion(moodle, course) == false;
+  final courseName = await kursBezeichnung(moodle, course);
+  int? added(List<int> blocks) => blocks.where((b) => !before.blocks.contains(b)).firstOrNull;
+  var missing = const <String>[];
 
-      final result = await schreibvorgang(
-        moodle,
-        freigaben,
-        Schreibauftrag<List<int>>(
-          ziel: Formularziel.kursblock(course),
-          name: const OhneNamenspruefung('Der Block entsteht erst.'),
-          lesen: () async => (await _page(moodle, course)).blocks,
-          stand: (blocks) => {'bloecke': blocks.join(',')},
-          zielstand: (_) => {'bloecke': 'neu'},
-          anfrage: (_) async => FreigabeAnfrage(
-            testziel: Testziel(kurse: [course]),
-            titel: 'Block „$_label" hinzufügen?',
-            punkte: [
-              courseName,
-              'Lernende sehen den Block sofort.',
-              ..._describe(wanted).split('\n'),
-              if (completionOff) _completionOff,
-            ],
-            vergleich: const [],
-            knopf: 'Block hinzufügen',
-            ohneEntscheidung: 'wird nichts geändert',
-            ab: Bestaetigungen.mittel,
-          ),
-          aktionen: (_) => [
-            Schreibaktion('Block „$_label" in Kurs $course hinzufügen',
-                () => _link(moodle, course, '&bui_addblock=$_type')),
-            Schreibaktion('Block einstellen', () async {
-              final block = await added();
-              if (block == null) throw MoodleFehler('Der neue Block steht nicht im Kurs.');
-              return _save(moodle, course, block, wanted);
-            }),
-          ],
-          pruefen: (_) async {
-            final block = await added();
-            if (block == null) return const Rueckprobe(abweichungen: ['Der Block steht nicht im Kurs.']);
-            return Rueckprobe(abweichungen: _deviations(wanted, _values(await _form(moodle, course, block))));
-          },
-          meldung: (_, asPlanned) => asPlanned ? 'Block hinzugefügt.' : 'Nicht wie geplant gespeichert.',
-          nachsatz: (_) => completionOff ? _completionOff : null,
-        ),
-      );
-      return result.text;
-    });
+  final result = await schreibvorgang(
+    moodle,
+    freigaben,
+    Schreibauftrag<List<int>>(
+      ziel: Formularziel.kursblock(course),
+      name: const OhneNamenspruefung('Der Block entsteht erst.'),
+      lesen: () => _whileEditing(moodle, course, (page) async => page.blocks),
+      stand: (blocks) => {'bloecke': blocks.join(',')},
+      zielstand: (_) => {'bloecke': 'neu'},
+      anfrage: (_) async => FreigabeAnfrage(
+        testziel: Testziel(kurse: [course]),
+        titel: 'Block „$_label" hinzufügen?',
+        punkte: [
+          courseName,
+          'Lernende sehen den Block sofort.',
+          ..._describe(wanted).split('\n'),
+          if (completionOff) _completionOff,
+        ],
+        vergleich: const [],
+        knopf: 'Block hinzufügen',
+        ohneEntscheidung: 'wird nichts geändert',
+        ab: Bestaetigungen.mittel,
+      ),
+      aktionen: (_) => [
+        Schreibaktion('Block „$_label" in Kurs $course hinzufügen',
+            () async => () => _link(moodle, course, '&bui_addblock=$_type')),
+        Schreibaktion('Block einstellen', () async {
+          final (block, form) = await _whileEditing(moodle, course, (page) async {
+            final block = added(page.blocks);
+            if (block == null) throw MoodleFehler('Der neue Block steht nicht im Kurs.');
+            return (block, await _newFields(moodle, course, block, wanted));
+          });
+          missing = form.missing;
+          return () => _save(moodle, course, block, form.fields);
+        }),
+      ],
+      pruefen: (_) => _whileEditing(moodle, course, (page) async {
+        final block = added(page.blocks);
+        if (block == null) return const Rueckprobe(abweichungen: ['Der Block steht nicht im Kurs.']);
+        final offered = {
+          for (final e in wanted.entries)
+            if (!missing.contains(e.key)) e.key: e.value,
+        };
+        return Rueckprobe(abweichungen: _deviations(offered, _values(await _form(moodle, course, block))));
+      }),
+      meldung: (_, asPlanned) => asPlanned ? 'Block hinzugefügt.' : 'Nicht wie geplant gespeichert.',
+      nachsatz: (_) {
+        final notes = [
+          if (missing.isNotEmpty)
+            'Diese Instanz bietet nicht an, deshalb ausgelassen: ${[
+              for (final s in _settings.values)
+                if (missing.contains(s.field)) s.label,
+            ].join(', ')}.',
+          if (completionOff) _completionOff,
+        ];
+        return notes.isEmpty ? null : notes.join('\n');
+      },
+    ),
+  );
+  return result.text;
+}
 
 Future<String> _configure(
-        MoodleZugang moodle, Freigaben freigaben, int course, int block, Map<String, String> wanted) =>
-    _whileEditing(moodle, course, (page) async {
-      if (!page.blocks.contains(block)) throw MoodleFehler(_missing(block));
-      if (wanted.isEmpty) throw MoodleFehler('Nichts angegeben, was eingestellt werden soll.');
-      Future<Map<String, String>> read() async => _values(await _form(moodle, course, block));
-      if (_deviations(wanted, await read()).isEmpty) return 'Nichts geändert: Der Block steht schon so.';
-      final courseName = await kursBezeichnung(moodle, course);
+    MoodleZugang moodle, Freigaben freigaben, int course, int block, Map<String, String> wanted) async {
+  Future<Map<String, String>> read() => _whileEditing(moodle, course, (page) async {
+        if (!page.blocks.contains(block)) throw MoodleFehler(_missing(block));
+        return _values(await _form(moodle, course, block));
+      });
+  final current = await read();
+  if (wanted.isEmpty) throw MoodleFehler('Nichts angegeben, was eingestellt werden soll.');
+  if (_deviations(wanted, current).isEmpty) return 'Nichts geändert: Der Block steht schon so.';
+  final courseName = await kursBezeichnung(moodle, course);
 
-      final result = await schreibvorgang(
-        moodle,
-        freigaben,
-        Schreibauftrag<Map<String, String>>(
-          ziel: Formularziel.kursblock(course),
-          name: const OhneNamenspruefung('Die Blocknummer stammt aus dem Kurs; geändert werden nur Einstellungen.'),
-          lesen: read,
-          stand: (values) => values,
-          zielstand: (values) => {...values, ...wanted},
-          anfrage: (values) async => FreigabeAnfrage(
-            testziel: Testziel(kurse: [course]),
-            titel: 'Block „$_label" ändern?',
-            punkte: [courseName, 'Lernende sehen die Änderung sofort.'],
-            vergleich: zeilenVergleich(_describe(values), _describe({...values, ...wanted})).zeilen,
-            knopf: 'Block ändern',
-            ohneEntscheidung: 'wird nichts geändert',
-            ab: Bestaetigungen.mittel,
-          ),
-          aktionen: (_) => [
-            Schreibaktion('Block $block in Kurs $course einstellen', () => _save(moodle, course, block, wanted)),
-          ],
-          pruefen: (_) async => Rueckprobe(abweichungen: _deviations(wanted, await read())),
-          meldung: (_, asPlanned) => asPlanned ? 'Gespeichert.' : 'Nicht wie geplant gespeichert.',
-        ),
-      );
-      return result.text;
-    });
+  final result = await schreibvorgang(
+    moodle,
+    freigaben,
+    Schreibauftrag<Map<String, String>>(
+      ziel: Formularziel.kursblock(course),
+      name: const OhneNamenspruefung('Die Blocknummer stammt aus dem Kurs; geändert werden nur Einstellungen.'),
+      lesen: read,
+      stand: (values) => values,
+      zielstand: (values) => {...values, ...wanted},
+      anfrage: (values) async => FreigabeAnfrage(
+        testziel: Testziel(kurse: [course]),
+        titel: 'Block „$_label" ändern?',
+        punkte: [courseName, 'Lernende sehen die Änderung sofort.'],
+        vergleich: zeilenVergleich(_describe(values), _describe({...values, ...wanted})).zeilen,
+        knopf: 'Block ändern',
+        ohneEntscheidung: 'wird nichts geändert',
+        ab: Bestaetigungen.mittel,
+      ),
+      aktionen: (_) => [
+        Schreibaktion('Block $block in Kurs $course einstellen', () async {
+          final form = await _whileEditing(moodle, course, (_) => _newFields(moodle, course, block, wanted));
+          if (form.missing.isNotEmpty) {
+            throw MoodleFehler('Diese Instanz bietet „${form.missing.join(', ')}" im Formular nicht an.');
+          }
+          return () => _save(moodle, course, block, form.fields);
+        }),
+      ],
+      pruefen: (_) async => Rueckprobe(abweichungen: _deviations(wanted, await read())),
+      meldung: (_, asPlanned) => asPlanned ? 'Gespeichert.' : 'Nicht wie geplant gespeichert.',
+    ),
+  );
+  return result.text;
+}
 
 Future<String> removeCourseBlock(MoodleZugang moodle, Freigaben freigaben,
-        {required int course, required int block, required String title}) =>
-    _whileEditing(moodle, course, (page) async {
-      if (!page.blocks.contains(block)) throw MoodleFehler(_missing(block));
-      final courseName = await kursBezeichnung(moodle, course);
+    {required int course, required int block, required String title}) async {
+  Future<Map<String, String>> read() => _whileEditing(moodle, course, (page) async {
+        if (!page.blocks.contains(block)) throw MoodleFehler(_missing(block));
+        return _values(await _form(moodle, course, block));
+      });
+  await read();
+  final courseName = await kursBezeichnung(moodle, course);
 
-      final result = await schreibvorgang(
-        moodle,
-        freigaben,
-        Schreibauftrag<Map<String, String>>(
-          ziel: Formularziel.kursblock(course),
-          name: NameGeprueft(
-              genannt: title, inMoodle: (values) => values['config_progressTitle'] ?? '', was: 'Block $block'),
-          lesen: () async => _values(await _form(moodle, course, block)),
-          stand: (values) => values,
-          zielstand: (_) => {'bloecke': 'entfernt'},
-          anfrage: (values) async => FreigabeAnfrage(
-            testziel: Testziel(kurse: [course], loescht: [values['config_progressTitle'] ?? '']),
-            titel: 'Block „$_label" entfernen?',
-            punkte: [courseName, ..._describe(values).split('\n'), 'Seine Einstellungen gehen verloren.'],
-            vergleich: const [],
-            knopf: 'Block entfernen',
-            ohneEntscheidung: 'wird nichts geändert',
-            ab: Bestaetigungen.mittel,
-          ),
-          aktionen: (_) => [
-            Schreibaktion('Block $block in Kurs $course entfernen',
-                () => _link(moodle, course, '&bui_deleteid=$block&bui_confirm=1')),
-          ],
-          pruefen: (_) async => Rueckprobe(abweichungen: [
-            if ((await _page(moodle, course)).blocks.contains(block)) 'Der Block steht noch im Kurs.',
-          ]),
-          meldung: (_, asPlanned) => asPlanned ? 'Block entfernt.' : 'Der Block ist nicht entfernt.',
-        ),
-      );
-      return result.text;
-    });
+  final result = await schreibvorgang(
+    moodle,
+    freigaben,
+    Schreibauftrag<Map<String, String>>(
+      ziel: Formularziel.kursblock(course),
+      name: NameGeprueft(genannt: title, inMoodle: (values) => values['config_progressTitle'] ?? '', was: 'Block $block'),
+      lesen: read,
+      stand: (values) => values,
+      zielstand: (_) => {'bloecke': 'entfernt'},
+      anfrage: (values) async => FreigabeAnfrage(
+        testziel: Testziel(kurse: [course], loescht: [values['config_progressTitle'] ?? '']),
+        titel: 'Block „$_label" entfernen?',
+        punkte: [courseName, ..._describe(values).split('\n'), 'Seine Einstellungen gehen verloren.'],
+        vergleich: const [],
+        knopf: 'Block entfernen',
+        ohneEntscheidung: 'wird nichts geändert',
+        ab: Bestaetigungen.mittel,
+      ),
+      aktionen: (_) => [
+        Schreibaktion('Block $block in Kurs $course entfernen',
+            () async => () => _link(moodle, course, '&bui_deleteid=$block&bui_confirm=1')),
+      ],
+      // Read with editing on: without it a hidden block is not on the page.
+      pruefen: (_) => _whileEditing(
+          moodle,
+          course,
+          (page) async => Rueckprobe(abweichungen: [
+                if (page.blocks.contains(block)) 'Der Block steht noch im Kurs.',
+              ])),
+      meldung: (_, asPlanned) => asPlanned ? 'Block entfernt.' : 'Der Block ist nicht entfernt.',
+    ),
+  );
+  return result.text;
+}

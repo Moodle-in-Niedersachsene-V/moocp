@@ -37,6 +37,12 @@ class CourseBlockDouble extends MoodleDoppel {
   bool completion = true;
   bool editing = false;
 
+  /// Every switch of the editing mode, in order.
+  final toggles = <bool>[];
+
+  /// The site forces icons in the bar (forceiconsinbar): the form has no field.
+  bool forcedIcons = false;
+
   /// Fields of the last save.
   Map<String, List<String>> submitted = {};
 
@@ -60,6 +66,7 @@ class CourseBlockDouble extends MoodleDoppel {
   Future<bool> sonderAnfrage(HttpRequest r, String pfad, Map<String, String> query) async {
     if (pfad != coursePath || !query.containsKey('edit')) return false;
     editing = query['edit'] == '1';
+    toggles.add(editing);
     r.response
       ..statusCode = HttpStatus.seeOther
       ..headers.set(HttpHeaders.locationHeader, '$basis$coursePath?id=${query['id']}');
@@ -122,6 +129,7 @@ class CourseBlockDouble extends MoodleDoppel {
         '${hidden('_qf__block_completion_progress_edit_form', '1')}${hidden('mform_isexpanded_id_configheader', '1')}'
         '${[
           for (final e in options.entries)
+            if (!(forcedIcons && e.key == 'config_progressBarIcons'))
             '<select name="${e.key}">${[
               for (final o in e.value)
                 '<option value="$o"${v[e.key] == o ? ' selected' : ''}>${o == 'group-7' ? blockGroup : o}</option>',

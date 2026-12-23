@@ -1669,12 +1669,12 @@ class MoodleZugang {
     ),
     // Befragung (#26): nur die Fragenübersicht, die Formulare der gemessenen
     // Typen und die Löschbestätigung (sie zeigt, ob es Antworten gibt).
+    // Nicht `lesend`: Ein Plugin bekäme die Zahl der Antworten sonst ungefiltert.
     const Erlaubt(
       'GET',
       r'^/mod/questionnaire/questions\.php$',
       'Befragung: die Fragen',
       parameter: _befragungLesend,
-      lesend: true,
     ),
     Erlaubt(
       'POST',

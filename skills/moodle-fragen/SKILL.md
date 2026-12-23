@@ -72,6 +72,7 @@ App das bewusst nicht kann.
 ## Bevor du etwas veränderst
 
 - **Anlegen** von Fragen, Kategorien, Sammlungen und Tests: erst der Plan, dann ein Ja, dann die Arbeit (Abschnitt „Erst der Plan, dann das Schreiben"). Der Auftrag „erstelle einen Test zu Thema X mit 8 Fragen" ist der Anlass für den Plan, nicht die Freigabe — Typ, Punkte, AFB, Kategorie und Formulierung stehen im Plan, weil sie die Lehrkraft entscheidet.
+- **Vor jedem Schreiben von Fragen** prüfst du, ob sich Antworten und Rückmeldungen widersprechen (etwa eine falsche Antwort mit „Richtig!“), und nennst die Fundstellen im Plan, ohne selbst etwas umzudeuten.
 - **Ändern bestehender Fragen**: erst lesen, dann ändern. Eine Frage, die schon
   in einem Test benutzt wird, ändert sich für alle Tests mit.
 - **Fragen verschieben** (`fragen_verschieben`): erst der Plan im Chat — welche

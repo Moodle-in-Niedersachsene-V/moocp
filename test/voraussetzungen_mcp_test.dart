@@ -2,6 +2,7 @@
 // Moodle-Doppel (#566): Freigabe abgelehnt, erfolgreich, Stand geändert,
 // unklarer Ausgang -- und was das Werkzeug an der Bedingung selbst prüft.
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/moodle/verfuegbarkeit_init.dart';
@@ -310,6 +311,141 @@ void _faelle(String basispfad) {
       final gelesen = await stand.ohneFreigabe('voraussetzungen_lesen', {'kurs': MoodleDoppel.kurs, 'cmid': seiteCmid});
       expect(gelesen, contains('Wert gesetzt, nicht gezeigt'));
       expect(gelesen, isNot(contains(wert)));
+    });
+
+    group('aktivitaet_lesen, abschnitt_lesen und aendern zeigen den Wert nicht (A1, #579)', () {
+      const wert = 'e.mustermann@schule.example';
+      const anderer = 'erika.mustermann@schule.example';
+      String baum(String v, {String feld = 'email'}) => jsonEncode({
+        'op': '&',
+        'c': [
+          {'type': 'profile', 'op': 'isequalto', 'sf': feld, 'v': v},
+        ],
+        'showc': [true],
+      });
+
+      String ordnerAus(String antwort) => RegExp(r'^Ordner: (.+)$', multiLine: true).firstMatch(antwort)!.group(1)!;
+
+      Future<String> lesen() => stand.ohneFreigabe('aktivitaet_lesen', {'cmid': seiteCmid});
+
+      /// Alles, was im gelesenen Ordner liegt: Die KI kann jede Datei öffnen.
+      String ordnerInhalt(String ordner) => [
+        for (final f in Directory(ordner).listSync(recursive: true).whereType<File>()) f.readAsStringSync(),
+      ].join('\n');
+
+      /// Die Voraussetzungen, wie die KI sie in einstellungen.json liest.
+      String gelesenerBaum(String ordner) =>
+          (jsonDecode(File('$ordner/einstellungen.json').readAsStringSync()) as List)
+              .firstWhere((e) => e['schluessel'] == 'availabilityconditionsjson')['wert'] as String;
+
+      Map<String, Object?> aendern(String ordner, String json) =>
+          {'ordner': ordner, 'einstellungen': {'availabilityconditionsjson': json}};
+
+      setUp(() => doppel.voraussetzungen = baum(wert));
+
+      test('Übersicht, einstellungen.json und der Ordner nennen ihn nicht', () async {
+        final antwort = await lesen();
+        expect(antwort, contains('Wert gesetzt, nicht gezeigt'));
+        expect(antwort, isNot(contains(wert)));
+        expect(ordnerInhalt(ordnerAus(antwort)), isNot(contains(wert)));
+      });
+
+      test('abschnitt_lesen ebenso', () async {
+        final antwort = await stand.ohneFreigabe('abschnitt_lesen', {'abschnitt_id': abschnittId});
+        expect(antwort, contains('Wert gesetzt, nicht gezeigt'));
+        expect(antwort, isNot(contains(wert)));
+        expect(ordnerInhalt(ordnerAus(antwort)), isNot(contains(wert)));
+      });
+
+      test('Felder ohne Personenbezug bleiben lesbar', () async {
+        doppel.voraussetzungen = baum('ZZ 10a', feld: 'institution');
+        expect(await lesen(), contains('ZZ 10a'));
+      });
+
+      test('aendern mit dem maskierten Baum: Der Wert bleibt in Moodle erhalten, verified', () async {
+        final ordner = ordnerAus(await lesen());
+        final neu = jsonDecode(gelesenerBaum(ordner)) as Map;
+        neu['showc'] = [false];
+        final a = await stand.mitFreigabe('aendern', aendern(ordner, jsonEncode(neu)), ja: true);
+        expect(a.antwort, contains('verified: true'));
+        expect(a.antwort, isNot(contains(wert)));
+        expect(jsonDecode(doppel.voraussetzungen), jsonDecode(baum(wert).replaceFirst('[true]', '[false]')));
+        expect(a.anfrage.punkte.join('\n'), contains(wert));
+        expect(ordnerInhalt(ordner), isNot(contains(wert)));
+      });
+
+      test('aendern: Nur der verborgene Wert in Moodle geändert -> nichts überschrieben', () async {
+        final ordner = ordnerAus(await lesen());
+        final maskiert = gelesenerBaum(ordner);
+        doppel.voraussetzungen = baum(anderer);
+        final antwort = await stand.ohneFreigabe('aendern', aendern(ordner, maskiert.replaceFirst('[true]', '[false]')));
+        expect(antwort, contains('wurde in Moodle seit dem Lesen geändert'));
+        expect(antwort, isNot(contains(wert)));
+        expect(antwort, isNot(contains(anderer)));
+        expect(doppel.schreibversuche, isEmpty);
+      });
+
+      test('aendern: Moodle speichert einen anderen Wert -> verified false', () async {
+        final ordner = ordnerAus(await lesen());
+        final maskiert = gelesenerBaum(ordner);
+        doppel.speichertAnders = (gesendet) => gesendet.replaceFirst(wert, anderer);
+        final a = await stand.mitFreigabe('aendern', aendern(ordner, maskiert.replaceFirst('[true]', '[false]')), ja: true);
+        expect(a.antwort, contains('verified: false'));
+        expect(a.antwort, isNot(contains(wert)));
+        expect(a.antwort, isNot(contains(anderer)));
+      });
+
+      test('aendern mit kaputtem JSON samt Marke speichert nichts', () async {
+        final ordner = ordnerAus(await lesen());
+        final kaputt = gelesenerBaum(ordner).replaceFirst('}', '');
+        final antwort = await stand.ohneFreigabe('aendern', aendern(ordner, kaputt));
+        expect(antwort, contains('kein gültiges JSON'));
+        expect(antwort, contains('Nichts gespeichert'));
+        expect(antwort, isNot(contains(wert)));
+        expect(doppel.schreibversuche, isEmpty);
+      });
+
+      test('Verschachtelte Menge: Wert verborgen und beim Zurückschreiben erhalten', () async {
+        doppel.voraussetzungen = jsonEncode({
+          'op': '&',
+          'c': [
+            {'op': '|', 'c': [jsonDecode(baum(wert))['c'][0]]},
+          ],
+          'showc': [true],
+        });
+        final vorher = doppel.voraussetzungen;
+        final antwort = await lesen();
+        expect(antwort, contains('Wert gesetzt, nicht gezeigt'));
+        expect(antwort, isNot(contains(wert)));
+        final ordner = ordnerAus(antwort);
+        expect(ordnerInhalt(ordner), isNot(contains(wert)));
+        final neu = gelesenerBaum(ordner).replaceFirst('[true]', '[false]');
+        final a = await stand.mitFreigabe('aendern', aendern(ordner, neu), ja: true);
+        expect(a.antwort, contains('verified: true'));
+        expect(a.antwort, isNot(contains(wert)));
+        expect(jsonDecode(doppel.voraussetzungen), jsonDecode(vorher.replaceFirst('[true]', '[false]')));
+      });
+
+      test('Die Marke lässt sich nicht in ein lesbares Feld verschieben', () async {
+        final ordner = ordnerAus(await lesen());
+        final antwort = await stand.ohneFreigabe(
+          'aendern',
+          aendern(ordner, gelesenerBaum(ordner).replaceFirst('"email"', '"institution"')),
+        );
+        expect(antwort, contains('Nichts gespeichert'));
+        expect(antwort, isNot(contains(wert)));
+        expect(doppel.schreibversuche, isEmpty);
+      });
+
+      test('aendern_status nach unklarem Ausgang bestätigt den Stand', () async {
+        final ordner = ordnerAus(await lesen());
+        doppel.ohneAntwortAb = 1;
+        doppel.ohneAntwortWendetAn = true;
+        final neu = gelesenerBaum(ordner).replaceFirst('[true]', '[false]');
+        final a = await stand.mitFreigabe('aendern', aendern(ordner, neu), ja: true);
+        final status = await stand.ohneFreigabe('aendern_status', {'vorgang': vorgangsnummer(a.antwort)});
+        expect(status, contains('verified: true'));
+      });
     });
 
     test('Bewertung wird in Prozent genannt', () async {

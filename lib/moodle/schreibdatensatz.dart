@@ -11,6 +11,7 @@ import 'package:path/path.dart' as p;
 import '../protokoll.dart';
 import 'formular_lesen.dart';
 import 'moodle_zugang.dart';
+import 'profilfeld_werte.dart';
 
 /// [aufgehoben]: Die Lehrkraft hat die Sperre nach einem unklaren Ausgang in der
 /// App selbst gelöst ([sperreAufheben]). Das heißt nicht „gespeichert" oder
@@ -257,7 +258,7 @@ Map<String, String> schreibStand(String stand) {
   final einstellungen = File(p.join(stand, 'einstellungen.json'));
   for (final e in jsonDecode(einstellungen.readAsStringSync()) as List) {
     result['einstellung:${e['schluessel']}'] = schreibPruefsumme(
-      '${e['auswahlwert'] ?? e['wert']}',
+      ohneMarken('${e['auswahlwert'] ?? e['wert']}'),
     );
   }
   return result;

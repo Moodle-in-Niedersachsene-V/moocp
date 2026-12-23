@@ -54,6 +54,7 @@ import 'kurs.dart';
 import 'lernlandkarte.dart';
 import 'lokale_datei.dart';
 import 'moodle_zugang.dart';
+import 'profilfeld_werte.dart';
 import 'sperrliste.dart';
 import 'stack_skripte.dart' show ohneJsxgraphCode;
 
@@ -281,8 +282,13 @@ class FormularGelesen {
     this.lernlandkarteZielstatus = const {},
     this.editorFormate = const {},
     this.mehrdeutigeAuswahl = const [],
+    this.werte = const [],
   });
   final Formularziel ziel;
+
+  /// Die Formularwerte roh, nur im Speicher für die Rückleseprobe: In
+  /// `.stand/formular.html` sind persönliche Werte verborgen (A1).
+  final List<MapEntry<String, String>> werte;
   final List<Einstellung> einstellungen;
   final List<Dateibereich> bereiche;
   final int? kurs;
@@ -891,6 +897,9 @@ Future<FormularGelesen> _formularInStandLesen(
   for (final e in kopie.querySelectorAll('input[name="sesskey"]')) {
     e.attributes['value'] = '…';
   }
+  for (final e in kopie.querySelectorAll('textarea[name="availabilityconditionsjson"]')) {
+    e.text = profilwerteVerbergen(e.text);
+  }
   await File(p.join(ziel0.path, '.stand', 'formular.html'))
       .writeAsString(kopie.outerHtml, encoding: utf8);
   final bereicheRoh = dateibereiche(r.text);
@@ -1082,6 +1091,7 @@ Future<FormularGelesen> _formularInStandLesen(
     lernlandkarteZielstatus: lernlandkarteZielstatus,
     editorFormate: editorFormate,
     mehrdeutigeAuswahl: mehrdeutigeAuswahlfelder(form),
+    werte: formularFelder(form),
   );
   await File(p.join(ziel0.path, 'uebersicht.json')).writeAsString(
     const JsonEncoder.withIndent('  ').convert({

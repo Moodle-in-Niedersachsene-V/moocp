@@ -128,12 +128,12 @@ Future<List<PluginEintrag>> pluginsFinden(Directory ordner, {Set<int> angeboten 
       final programmPfad = programm == null ? null : p.join(pfad, programm);
       if (programmPfad != null &&
           FileSystemEntity.typeSync(programmPfad, followLinks: false) == FileSystemEntityType.notFound) {
-        ergebnis.add(fehler('Das Programm, das „programm“ nennt, fehlt im Plugin-Ordner.'));
+        ergebnis.add(fehler('Das Programm, das „program“ nennt, fehlt im Plugin-Ordner.'));
         continue;
       }
       final geprueft = await pluginPruefsummeUndVerknuepfungen(Directory(pfad));
       if (programmPfad != null && !File(programmPfad).existsSync()) {
-        ergebnis.add(fehler('Das Programm, das „programm“ nennt, fehlt im Plugin-Ordner.'));
+        ergebnis.add(fehler('Das Programm, das „program“ nennt, fehlt im Plugin-Ordner.'));
         continue;
       }
       kurznamen[beschreibung.kurzname] = name;
@@ -313,6 +313,16 @@ class Plugins {
     if (identical(neu, _vermerke)) return;
     _vermerke?.removeListener(_gemeldet);
     _vermerke = neu?..addListener(_gemeldet);
+  }
+
+  /// Woher die Updates von [e] kommen: seine `updateSources`, sonst das
+  /// Repository, unter dem der Marketplace seinen Kurznamen führt (E46).
+  List<String> updateQuellen(PluginEintrag e) {
+    final b = e.beschreibung;
+    if (b == null) return const [];
+    if (b.updateQuellen.isNotEmpty) return b.updateQuellen;
+    final repository = _vermerke?.repository(b.kurzname);
+    return repository == null ? const [] : [repository];
   }
 
   /// Der Grund, wenn der Stand von [e] zurückgerufen ist.

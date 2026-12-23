@@ -181,6 +181,26 @@ class PluginBeschreibung {
   /// App der KI selbst mit einem festen Satz).
   bool get hatWegZurKi => werkzeuge || aktionen.any((a) => a.fuerKi && !a.istFenster);
 
+  /// Dieselbe Beschreibung mit anderen [updateQuellen].
+  PluginBeschreibung mitUpdateQuellen(List<String> quellen) => PluginBeschreibung(
+    name: name,
+    kurzname: kurzname,
+    version: version,
+    schnittstelle: schnittstelle,
+    herkunft: herkunft,
+    programm: programm,
+    argumente: argumente,
+    kurzbeschreibung: kurzbeschreibung,
+    bild: bild,
+    werkzeuge: werkzeuge,
+    aktionen: aktionen,
+    updateQuellen: quellen,
+    zusatzadressen: zusatzadressen,
+    skills: skills,
+    wahlSkills: wahlSkills,
+    entwicklungsPort: entwicklungsPort,
+  );
+
   /// Liest den Text der Datei. Eine Byte-Order-Mark am Anfang, wie sie
   /// Editoren unter Windows schreiben, stört nicht.
   static PluginBeschreibung ausText(String text) {

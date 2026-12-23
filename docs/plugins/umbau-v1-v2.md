@@ -14,7 +14,7 @@ Ein Plugin der Version 1 läuft in moocp mit Version 2 nicht. Alles, was Version
    - Sonst `ohneFrage` in der Antwort beachten. Die Kennung braucht es in beiden Fällen.
    - Zurücklesen bleibt Sache des Plugins; ohne Dialog ist es die einzige Kontrolle.
 3. **Zeitgrenzen:** Dauert ein Werkzeug länger als 5 Minuten, seine Zeitgrenze in `_meta` `moocp/zeitgrenze` angeben, bei einer Aktion in `timeout` (höchstens 60 Minuten). Längeres in mehrere Aufrufe teilen oder in eine Plugin-Sitzung legen.
-4. **Ausliefern:** Je System ein Archiv mit `.sha256` in jedes Release ([Namensschema](schnittstelle-v2.md#installation-marketplace-und-updates): `<kurzname>_<system>_<arch>_<version>.moocp`, dazu `plugin.json` einzeln). Die Update-Suche von moocp findet nur diese Archive. Ein eigener Installer ist kein unterstützter Weg mehr. Zum Übergang von `.zip` siehe [Ein Programm anbieten](schnittstelle-v2.md#ein-programm-anbieten).
+4. **Ausliefern:** Je System ein Archiv mit `.sha256` in jedes Release ([Namensschema](schnittstelle-v2.md#installation-marketplace-und-updates): `<kurzname>_<system>_<arch>_<version>.moocp`, dazu `plugin.json` einzeln). Die Update-Suche von moocp findet nur diese Archive. Ein eigener Installer ist kein unterstützter Weg mehr. Zum Übergang von `.zip` siehe [Ein Programm anbieten](schnittstelle-v2.md#ein-programm-anbieten): Ältere moocp-Versionen (Schnittstelle 2) erwarten auch die alten deutschen Feldnamen, ein Archiv für Schnittstelle 3 funktioniert dort also auch als `.zip` nicht.
 5. **Lebenszyklus:** Eigene Fenster bei `notifications/moocp/ende` schließen, bei `notifications/moocp/profil` die des betroffenen Profils; weiter enden, wenn die Standardeingabe endet.
 
 ## Möglich und oft einfacher

@@ -63,6 +63,24 @@ void main() {
     }
   });
 
+  test('without program the schema and the parser demand a skill and refuse process fields', () {
+    final then = schema['then']! as Map<String, Object?>;
+    final forbidden = (then['properties']! as Map<String, Object?>).keys.toSet();
+    expect(forbidden, {'tools', 'actions', 'additionalAddresses', 'arguments', 'developmentPort'});
+    expect([for (final rule in then['anyOf']! as List) ((rule as Map)['required'] as List).single], [
+      'skills',
+      'optionalSkills',
+    ]);
+    for (final field in forbidden) {
+      final json = {...skillExample, field: example[field] ?? ['--x']};
+      expect(() => PluginBeschreibung.ausJson(json), throwsA(isA<PluginFehler>()), reason: field);
+    }
+    final noSkill = {...skillExample}
+      ..remove('skills')
+      ..remove('optionalSkills');
+    expect(() => PluginBeschreibung.ausJson(noSkill), throwsA(isA<PluginFehler>()));
+  });
+
   test('the schema names the interface version of the app', () {
     expect((properties['apiVersion']! as Map)['const'], schnittstellenVersion);
   });

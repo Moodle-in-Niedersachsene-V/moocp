@@ -38,6 +38,14 @@ class PluginVermerke extends ChangeNotifier {
   final File _datei;
   Map<String, MarketplaceEintrag> _eintraege;
 
+  /// Die zuletzt gelesene Liste; der Marketplace setzt das.
+  MarketplaceListe? Function()? liste;
+
+  /// Das Repository, unter dem die Liste den Kurznamen führt, sonst das des
+  /// gemerkten Vermerks; null, wenn keines bekannt ist.
+  String? repository(String kurzname) =>
+      liste?.call()?.eintrag(kurzname)?.repository ?? _eintraege[kurzname]?.repository;
+
   /// Der Grund, wenn diese Version des Plugins zurückgerufen ist.
   String? rueckruf(String kurzname, String version) => _eintraege[kurzname]?.rueckrufFuer(version)?.grund;
 

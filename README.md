@@ -1027,7 +1027,7 @@ an, die neue Version zu installieren.
 
 Ein Plugin kommt aus einem eigenen Projekt und wird zusätzlich zu moocp installiert: mit eigenem Programm, eigenen Werkzeugen und Skills, oder ohne Programm, nur mit Skills. Sein Programm läuft nie im Prozess der App. Dieser Abschnitt nennt, was ein Plugin in seinem Ordner mitbringt und wie die App es findet, prüft und ihm zustimmen lässt. Alles hier Genannte liest die App, ohne Code des Plugins auszuführen.
 
-Beschrieben ist hier Version 2 der Plugin-Schnittstelle, aus der Sicht der App: was sie tut und prüft. Die Beschreibung für Plugin-Entwickler mit Kontexten, Nachrichten, Aktionen, Ablage, Zeitgrenzen und dem Format der Archive steht in [docs/plugins/schnittstelle-v2.md](docs/plugins/schnittstelle-v2.md), der Weg von Version 1 im [Umbau-Leitfaden](docs/plugins/umbau-v1-v2.md), die Entscheidungen in [E42](docs/adr/0042-plugin-schnittstelle-version-2.md).
+Beschrieben ist hier Version 3 der Plugin-Schnittstelle, aus der Sicht der App: was sie tut und prüft. Die Beschreibung für Plugin-Entwickler mit Kontexten, Nachrichten, Aktionen, Ablage, Zeitgrenzen und dem Format der Archive steht in [docs/plugins/schnittstelle-v2.md](docs/plugins/schnittstelle-v2.md), der Weg von Version 1 im [Umbau-Leitfaden](docs/plugins/umbau-v1-v2.md), die Entscheidungen in [E42](docs/adr/0042-plugin-schnittstelle-version-2.md).
 
 #### Ordner
 

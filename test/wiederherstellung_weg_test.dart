@@ -162,7 +162,10 @@ void main() {
       expect(get('https://m.example/course/edit.php'), isTrue);
       expect(get('https://m.example/course/edit.php?category=3'), isTrue);
       expect(get('https://m.example/course/edit.php?category=x'), isFalse);
-      expect(get('https://m.example/course/edit.php?id=42'), isFalse);
+      // With just the id the app reads the course settings form (E47).
+      expect(get('https://m.example/course/edit.php?id=42'), isTrue);
+      expect(get('https://m.example/course/edit.php?id=x'), isFalse);
+      expect(get('https://m.example/course/edit.php?id=42&category=3'), isFalse);
       expect(get('https://m.example/course/management.php?categoryid=3'), isTrue);
       expect(get('https://m.example/course/management.php?categoryid=x'), isFalse);
       expect(get('https://m.example/course/management.php?categoryid=3&search=x'), isFalse);

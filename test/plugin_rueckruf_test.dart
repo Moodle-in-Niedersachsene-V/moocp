@@ -115,8 +115,8 @@ void main() {
     return ordner.parent;
   }
 
-  Future<Plugins> zugestimmt({String version = '1.0.0'}) async {
-    final plugins = await Plugins.laden(einstellungen, protokoll, pluginOrdner(beispielBeschreibung(version: version)));
+  Future<Plugins> zugestimmt([Map<String, Object?>? beschreibung]) async {
+    final plugins = await Plugins.laden(einstellungen, protokoll, pluginOrdner(beschreibung ?? beispielBeschreibung()));
     plugins.vermerke = PluginVermerke.laden(datei);
     await plugins.entscheiden(plugins.eintraege.single, zugestimmt: true, profile: {'standard'});
     return plugins;
@@ -405,6 +405,22 @@ void main() {
       };
       await pruefen(plugins);
       expect(dialoge.ablauf, ['rueckruf Lücke.', 'angebot 1.1.0', 'angebot 1.1.0']);
+    });
+
+    test('ohne eigene updateSources kommt das Update aus dem Repository der Liste', () async {
+      release();
+      final plugins = await zugestimmt({...beispielBeschreibung()}..remove('updateSources'));
+      final e = plugins.eintraege.single;
+      expect(e.beschreibung!.updateQuellen, isEmpty);
+      await pruefen(plugins);
+      expect(dialoge.ablauf, isEmpty);
+      expect(plugins.updateQuellen(e), isEmpty);
+
+      plugins.vermerke!.liste = () => _liste([_eintrag()]);
+      einstellungen.pluginUpdates = {};
+      expect(plugins.updateQuellen(e), ['beispiel-org/moocp-beispiel']);
+      await pruefen(plugins);
+      expect(dialoge.ablauf, ['angebot 1.1.0']);
     });
 
     test('eine zurückgerufene neue Version wird nicht angeboten', () async {

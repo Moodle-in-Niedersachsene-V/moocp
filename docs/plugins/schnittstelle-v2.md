@@ -308,7 +308,7 @@ Vorlage: [`example/example-plugin/`](../../example/example-plugin/).
 3. Je System ein Plugin-Ordner und daraus ein Archiv `<kurzname>_<system>_<arch>_<version>.moocp` (läuft das Programm überall, genügt ein Archiv `<kurzname>_<version>.moocp`); `paket.sh` und `paket.ps1` der Vorlage zeigen es. Braucht das Programm eine Laufzeit (etwa Node oder Python), nennt `program` sie im Plugin-Ordner und `arguments` das Skript.
 4. Archive, `.sha256` und `plugin.json` an ein GitHub-Release hängen; Tag `v<version>`.
 
-**Übergang von `.zip`:** Schon installierte moocp-Versionen suchen `.zip`. Ein Plugin mit Nutzern liefert deshalb für eine Version beide Dateien: dasselbe Archiv als `.zip` und als `.moocp`, je mit eigener `.sha256`.
+**Übergang von `.zip`:** Schon installierte moocp-Versionen suchen `.zip`. Ein Plugin mit Nutzern liefert deshalb für eine Version beide Dateien: dasselbe Archiv als `.zip` und als `.moocp`, je mit eigener `.sha256`. Das geht nur, solange das Plugin bei Schnittstelle 2 bleibt: Versionen von moocp mit Schnittstelle 2 erwarten neben `.zip` auch die alten deutschen Feldnamen in `plugin.json`, ein Archiv für Schnittstelle 3 funktioniert dort also auch als `.zip` nicht. Wer auf Schnittstelle 3 und `.moocp` umsteigt, weist seine Nutzer auf das Update von moocp hin (oder liefert zusätzlich eine eigene Version für Schnittstelle 2 als `.zip`).
 
 ## Grenzen
 

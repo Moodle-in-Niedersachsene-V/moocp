@@ -325,7 +325,7 @@ class PluginVerbindung {
         final werkzeuge = gelesen.werkzeuge;
         if (!werkzeugeErlaubt && werkzeuge.isNotEmpty) {
           throw const PluginFehler(
-            'Das Plugin meldet Werkzeuge für die KI, obwohl in der Beschreibungsdatei „werkzeuge“ nicht auf true steht. '
+            'Das Plugin meldet Werkzeuge für die KI, obwohl in der Beschreibungsdatei „tools“ nicht auf true steht. '
             'moocp lädt es deshalb nicht.',
           );
         }

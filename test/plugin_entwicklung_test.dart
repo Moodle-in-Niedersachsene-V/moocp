@@ -112,7 +112,7 @@ void main() {
       expect(() => entwicklungVorbereiten(leer.path, umgebung), grund('plugin.json fehlt'));
       File(p.join(leer.path, 'plugin.json')).writeAsStringSync('{kaputt');
       expect(() => entwicklungVorbereiten(leer.path, umgebung), grund('keine gültige JSON-Datei'));
-      expect(() => entwicklungVorbereiten(ordner(manifest(port: null)), umgebung), grund('entwicklungsPort'));
+      expect(() => entwicklungVorbereiten(ordner(manifest(port: null)), umgebung), grund('developmentPort'));
     });
 
     test('dieselben Regeln wie für ein installiertes Plugin: gesperrte Bereiche, Länge des Kurznamens', () {

@@ -443,7 +443,7 @@ Future<PluginArchivInstallation> pluginAusArchivInstallieren(
     final programmPfad = programm == null ? null : p.join(zwischen.path, programm);
     if (programmPfad != null &&
         FileSystemEntity.typeSync(programmPfad, followLinks: false) == FileSystemEntityType.notFound) {
-      throw const PluginArchivFehler('Das Programm, das „programm“ nennt, fehlt im Archiv.');
+      throw const PluginArchivFehler('Das Programm, das „program“ nennt, fehlt im Archiv.');
     }
 
     final pruefUmgebung = verknuepfungsUmgebung ??
@@ -464,7 +464,7 @@ Future<PluginArchivInstallation> pluginAusArchivInstallieren(
       throw PluginArchivFehler('Die entpackten Dateien lassen sich nicht prüfen (${e.runtimeType}).');
     }
     if (programmPfad != null && !File(programmPfad).existsSync()) {
-      throw const PluginArchivFehler('Das Programm, das „programm“ nennt, fehlt im Archiv.');
+      throw const PluginArchivFehler('Das Programm, das „program“ nennt, fehlt im Archiv.');
     }
 
     // Zielordner `plugins/` prüfen: kein anderer Ordner mit demselben Kurznamen,

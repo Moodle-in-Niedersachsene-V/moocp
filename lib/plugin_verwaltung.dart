@@ -1644,7 +1644,7 @@ class _PluginsBereichState extends State<PluginsBereich> {
     final kannSuchen = widget.einstellungen != null &&
         widget.updatefaehig &&
         widget.plugins.zugestimmtFuerStand(e) &&
-        (e.beschreibung?.updateQuellen.isNotEmpty ?? false);
+        widget.plugins.updateQuellen(e).isNotEmpty;
     return [
       if (rueckruf != null) ...[
         Text(
@@ -1699,7 +1699,8 @@ class _PluginsBereichState extends State<PluginsBereich> {
       PluginZustand.nichtGeladen => ('Wird nicht geladen', theme.colorScheme.error),
       PluginZustand.zurueckgerufen => ('Zurückgerufen', theme.colorScheme.error),
     };
-    final repository = angebot?.eintrag.repository ?? e.beschreibung?.updateQuellen.firstOrNull;
+    final quellen = widget.plugins.updateQuellen(e);
+    final repository = angebot?.eintrag.repository ?? quellen.firstOrNull;
     final update = s.zustand == PluginZustand.zurueckgerufen ? null : _funde[e.ordner]?.neu;
     return Padding(
       padding: const EdgeInsets.only(bottom: 20),
@@ -1800,7 +1801,7 @@ class _PluginsBereichState extends State<PluginsBereich> {
                 ],
               ),
           },
-          if (e.beschreibung?.updateQuellen.isNotEmpty ?? false) ...[
+          if (quellen.isNotEmpty) ...[
             const SizedBox(height: 8),
             Row(
               children: [
@@ -1821,7 +1822,7 @@ class _PluginsBereichState extends State<PluginsBereich> {
             Text(
               'Gesucht wird nur, solange Sie dem Plugin zugestimmt haben, und von selbst nur, wenn moocp täglich '
               'nach Updates sucht (Einstellungen, „Updates“). „automatisch“ installiert ohne Rückfrage; ändern '
-              'sich die Rechte, fragt moocp. Gefragt wird bei GitHub: ${e.beschreibung!.updateQuellen.join(', ')}.',
+              'sich die Rechte, fragt moocp. Gefragt wird bei GitHub: ${quellen.join(', ')}.',
               style: klein,
             ),
           ],

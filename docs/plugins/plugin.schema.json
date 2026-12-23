@@ -57,6 +57,23 @@
     },
     "developmentPort": { "type": ["integer", "null"], "minimum": 1, "maximum": 65535 }
   },
+  "if": {
+    "anyOf": [{ "not": { "required": ["program"] } }, { "properties": { "program": { "type": "null" } } }]
+  },
+  "then": {
+    "$comment": "Ohne program: nur Skills, und mindestens einer.",
+    "anyOf": [
+      { "required": ["skills"], "properties": { "skills": { "type": "array", "minItems": 1 } } },
+      { "required": ["optionalSkills"], "properties": { "optionalSkills": { "type": "object", "minProperties": 1 } } }
+    ],
+    "properties": {
+      "tools": { "enum": [false, null] },
+      "actions": { "type": ["array", "null"], "maxItems": 0 },
+      "additionalAddresses": { "type": ["array", "null"], "maxItems": 0 },
+      "arguments": { "type": ["array", "null"], "maxItems": 0 },
+      "developmentPort": { "type": "null" }
+    }
+  },
   "$defs": {
     "text": { "type": "string", "pattern": "\\S" }
   }

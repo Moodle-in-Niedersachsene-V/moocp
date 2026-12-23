@@ -69,7 +69,8 @@ import 'schnittstelle.dart';
 String pluginUpdateName(PluginBeschreibung b) => 'Plugin „${b.name}“, Update';
 
 /// Die Prüfung für ein Plugin: die Prüfung von moocp mit den Repositorys aus
-/// seiner Beschreibungsdatei, den Archivnamen (archiv.dart) samt `.sha256`
+/// seiner Beschreibungsdatei (ohne sie mit dem aus dem Marketplace,
+/// Plugins.updateQuellen), den Archivnamen (archiv.dart) samt `.sha256`
 /// (E42, E46) und
 /// eigenen Dateinamen im Temp-Verzeichnis. Nur für die Systeme, auf denen
 /// [pluginUpdateMoeglich] gilt.
@@ -120,7 +121,7 @@ String? pluginUpdateAusgelassen(
   if (!updatefaehig) return 'moocp sucht hier keine Updates von Plugins.';
   if (!manuell && einstellungen.updatePruefen != true) return 'Die tägliche Suche nach Updates ist ausgeschaltet.';
   if (!plugins.zugestimmtFuerStand(e)) return 'Dem jetzigen Stand des Plugins ist nicht zugestimmt.';
-  if (b.updateQuellen.isEmpty) return 'Das Plugin nennt keine Update-Quellen.';
+  if (plugins.updateQuellen(e).isEmpty) return 'Das Plugin nennt keine Update-Quellen.';
   // Nach einem Rückruf ist der Klick das Ja, auch bei „nicht suchen“: Sonst
   // käme niemand an die Version, die wieder läuft.
   if (plugins.updateStufe(e) == PluginUpdateStufe.nichtSuchen && !(manuell && plugins.rueckrufGrund(e) != null)) {
@@ -187,7 +188,7 @@ Future<PluginUpdatePruefung?> pluginUpdatePruefen(
   } catch (x) {
     protokoll.eintrag(Art.fehler, 'Einstellungen nicht gespeichert (${x.runtimeType})');
   }
-  final update = erzeugen(b, protokoll);
+  final update = erzeugen(b.mitUpdateQuellen(plugins.updateQuellen(e)), protokoll);
   try {
     final neu = await update.pruefen(b.version);
     if (neu != null && plugins.vermerke?.rueckruf(b.kurzname, neu.version) != null) {

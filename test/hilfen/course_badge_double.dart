@@ -5,6 +5,7 @@
 // The pages carry bait that must never leave the app: numbers of recipients,
 // links to recipients and to an issued badge, and the issuer fields.
 import 'dart:convert';
+import 'dart:io';
 
 import 'moodle_doppel.dart';
 
@@ -30,6 +31,11 @@ class DoubleBadge {
     this.criteria = 'Alle abschließen: <ul><li><b>"Test - ZZ LK"</b></li></ul>',
     this.frozen = false,
     this.expiry = '1',
+    this.day = '3',
+    this.month = '7',
+    this.year = '2027',
+    this.number = '30',
+    this.unit = '86400',
   });
   final int id;
   String name;
@@ -44,13 +50,143 @@ class DoubleBadge {
 
   /// The checked radio of the editable form: 0 never, 1 fixed date, 2 relative.
   String expiry;
+  String day, month, year, number, unit;
+
+  /// The stored criterion "activity completion": cmids, agg 1 (all) or 2 (any),
+  /// the date (year, month, day) and its description as HTML.
+  List<int>? activities;
+  String aggregation = '2';
+  List<String>? by;
+  String criterionDescription = '';
 }
 
 class CourseBadgeDouble extends MoodleDoppel {
   CourseBadgeDouble({super.basispfad}) {
     seiten['/badges/index.php'] = (q) => _overview(int.tryParse(q['page'] ?? '') ?? 0);
-    seiten['/badges/edit.php'] = (q) => q['action'] == 'message' ? _message(_badge(q['id'])) : _settings(_badge(q['id']));
+    seiten['/badges/edit.php'] = (q) => switch (q['action']) {
+          'new' => _newForm(),
+          'message' => _message(_badge(q['id'])),
+          _ => _settings(_badge(q['id'])),
+        };
     seiten['/badges/criteria.php'] = (q) => _criteria(_badge(q['id']));
+    seiten['/badges/criteria_settings.php'] = (q) => _criterionForm(_badge(q['badgeid']), stored: q['edit'] == '1');
+    // The double computes the redirect before it saves, so it names the id the
+    // save is going to use.
+    formulare['/badges/edit.php'] =
+        SeitenFormular((q, fields) => _create(fields), ziel: (_) => '/badges/criteria.php?id=$nextId');
+    formulare['/badges/criteria_settings.php'] = SeitenFormular((q, fields) => _saveCriterion(_badge(q['badgeid']), fields),
+        ziel: (q) => '/badges/criteria.php?id=${q['badgeid']}');
+  }
+
+  int nextId = 41;
+
+  /// Activities with completion tracking: only these are offered as criteria.
+  final completionActivities = <int>{};
+
+  /// Names Moodle refuses, with the form shown again.
+  final rejectedNames = <String>{};
+
+  /// The fields of each sent new-badge form and each uploaded file.
+  final created = <Map<String, List<String>>>[];
+  final uploads = <({String itemid, String name, int length})>[];
+
+  @override
+  Future<bool> sonderAnfrage(HttpRequest r, String pfad, Map<String, String> query) async {
+    if (pfad != '/repository/repository_ajax.php') return false;
+    final body = latin1.decode(await r.fold<List<int>>([], (a, b) => a..addAll(b)));
+    String part(String name) => RegExp('name="$name"\r\n\r\n([^\r]*)').firstMatch(body)![1]!;
+    final file = RegExp(r'filename="[^"]+"[^\r\n]*\r\n(?:[^\r\n]+\r\n)*\r\n([\s\S]*?)\r\n--').firstMatch(body)![1]!;
+    uploads.add((itemid: part('itemid'), name: part('title'), length: file.length));
+    r.response
+      ..headers.contentType = ContentType.json
+      ..write(jsonEncode({'url': '$basis/draftfile.php/5/user/draft/${part('itemid')}/${part('title')}'}));
+    await r.response.close();
+    return true;
+  }
+
+  String _hidden(String name, String value) => '<input type="hidden" name="$name" value="${_escape.convert(value)}">';
+
+  String _newForm({String error = ''}) {
+    if (errorCode case final code?) {
+      throw SeitenFehler(errorStatus,
+          '<div class="box errorbox" data-rel="fatalerror"><a href="https://docs.moodle.org/501/en/error/$code">x</a></div>');
+    }
+    return '<div id="region-main"><form class="mform" action="$basis/badges/edit.php" method="post">'
+        '${_hidden('courseid', '$course')}'
+        '${_row('name', '<input type="text" name="name" value="">$error')}'
+        '<input type="text" name="version" value="">'
+        '<select name="language"><option value="de" selected="selected">Deutsch</option></select>'
+        '<textarea name="description"></textarea>'
+        '<input type="hidden" name="image" value="777">'
+        '<input type="text" name="imagecaption" value="">'
+        '${_row('issuername', '<input type="text" name="issuername" value="ZZ Issuer Person">')}'
+        '<input type="text" name="issuercontact" value="issuer@example.org">'
+        '<input type="hidden" name="issuerurl" value="https://issuer.example">'
+        '<input type="radio" name="expiry" value="0" checked="checked"><input type="radio" name="expiry" value="1">'
+        '<input type="radio" name="expiry" value="2">'
+        '<input type="text" name="expireperiod[number]" value=""><select name="expireperiod[timeunit]">'
+        '<option value="86400" selected="selected">Tage</option></select>'
+        '<select name="expiredate[day]"><option value="1" selected="selected">1</option></select>'
+        '<select name="expiredate[month]"><option value="1" selected="selected">Januar</option></select>'
+        '<select name="expiredate[year]"><option value="2030" selected="selected">2030</option></select>'
+        '${_hidden('action', 'new')}${_hidden('courseid', '$course')}${_hidden('sesskey', MoodleDoppel.sesskey)}'
+        '${_hidden('_qf__core_badges_form_badge', '1')}'
+        '<input type="submit" name="submitbutton" value="Badge anlegen"><input type="submit" name="cancel" value="x">'
+        '</form><script>var repo = [{"id":"4","name":"Datei hochladen","type":"upload"}];</script></div>';
+  }
+
+  /// The course of the pages: the double has only one.
+  int course = MoodleDoppel.kurs;
+
+  void _create(Map<String, List<String>> fields) {
+    String one(String n) => fields[n]!.last;
+    final name = one('name');
+    if (rejectedNames.contains(name)) {
+      throw MoodleFehlerAntwort(200, _newForm(error: '<div class="invalid-feedback">ZZ Name abgelehnt</div>'));
+    }
+    created.add(fields);
+    badges.add(DoubleBadge(nextId++, name,
+        description: one('description'),
+        criteria: '',
+        expiry: one('expiry'),
+        day: one('expiredate[day]'),
+        month: one('expiredate[month]'),
+        year: one('expiredate[year]'),
+        number: one('expireperiod[number]'),
+        unit: one('expireperiod[timeunit]')));
+  }
+
+  String _criterionForm(DoubleBadge b, {required bool stored}) {
+    final activities = [
+      for (final cmid in completionActivities)
+        '${_hidden('module_$cmid', '0')}<input type="checkbox" name="module_$cmid" value="$cmid"'
+            '${stored && (b.activities?.contains(cmid) ?? false) ? ' checked="checked"' : ''}>'
+            '<select name="bydate_$cmid[day]"><option value="${b.by?[2] ?? '1'}" selected="selected">d</option></select>'
+            '<select name="bydate_$cmid[month]"><option value="${b.by?[1] ?? '1'}" selected="selected">m</option></select>'
+            '<select name="bydate_$cmid[year]"><option value="${b.by?[0] ?? '2030'}" selected="selected">y</option></select>'
+            '<input type="checkbox" name="bydate_$cmid[enabled]" value="1"${stored && b.by != null ? ' checked="checked"' : ''}>',
+    ].join();
+    final agg = stored ? b.aggregation : '2';
+    return '<div id="region-main"><form class="mform" method="post">$activities'
+        '${[for (final v in ['1', '2']) '<input type="radio" name="agg" value="$v"${v == agg ? ' checked="checked"' : ''}>'].join()}'
+        '<textarea name="description[text]">${stored ? _escape.convert(b.criterionDescription) : ''}</textarea>'
+        '<input type="hidden" name="description[format]" value="1">'
+        '${_hidden('sesskey', MoodleDoppel.sesskey)}${_hidden('_qf__edit_criteria_form', '1')}'
+        '<input type="submit" name="submitbutton" value="Speichern"></form></div>';
+  }
+
+  void _saveCriterion(DoubleBadge b, Map<String, List<String>> fields) {
+    b.activities = [
+      for (final cmid in completionActivities)
+        if (fields['module_$cmid']?.last == '$cmid') cmid,
+    ];
+    b.aggregation = fields['agg']!.last;
+    final first = b.activities!.first;
+    b.by = fields['bydate_$first[enabled]'] == null
+        ? null
+        : [for (final p in ['year', 'month', 'day']) fields['bydate_$first[$p]']!.last];
+    b.criterionDescription = fields['description[text]']?.last ?? '';
+    b.criteria = 'Alle abschließen: <ul><li>ZZ</li></ul>';
   }
 
   final badges = <DoubleBadge>[];
@@ -119,11 +255,12 @@ class CourseBadgeDouble extends MoodleDoppel {
                 for (final v in ['0', '1', '2'])
                   '<input type="radio" name="expiry" value="$v"${v == b.expiry ? ' checked="checked"' : ''}>',
               ].join()}'
-            '<input type="text" name="expireperiod[number]" value="30">'
-            '<select name="expireperiod[timeunit]"><option value="86400" selected="selected">Tage</option></select>'
-            '<select name="expiredate[day]"><option value="3" selected="selected">3</option></select>'
-            '<select name="expiredate[month]"><option value="7" selected="selected">Juli</option></select>'
-            '<select name="expiredate[year]"><option value="2027" selected="selected">2027</option></select>';
+            '<input type="text" name="expireperiod[number]" value="${b.number}">'
+            '<select name="expireperiod[timeunit]"><option value="${b.unit}" selected="selected">Tage</option></select>'
+            '<select name="expiredate[day]"><option value="${b.day}" selected="selected">${b.day}</option></select>'
+            '<select name="expiredate[month]"><option value="${b.month}" selected="selected">'
+            '${b.month == '7' ? 'Juli' : b.month}</option></select>'
+            '<select name="expiredate[year]"><option value="${b.year}" selected="selected">${b.year}</option></select>';
     return '<div id="region-main">${_navigation(b)}<form>'
         '<input type="hidden" name="id" value="${b.id}">'
         '${text('name', b.name)}'

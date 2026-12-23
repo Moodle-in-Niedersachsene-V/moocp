@@ -1,12 +1,13 @@
-// The tool for course badges ("Kursbadges", #584).
+// The tools for course badges ("Kursbadges", #584, #585).
 import 'package:mcp_dart/mcp_dart.dart';
 
+import '../../moodle/course_badge_create.dart';
 import '../../moodle/course_badges.dart';
 import '../werkzeug_bereich.dart';
 
-/// Registers `kursbadges_lesen`.
+/// Registers `kursbadges_lesen` and `kursbadge_anlegen`.
 void registerCourseBadges(WerkzeugBereich bereich) {
-  final WerkzeugBereich(:server, :aufrufe, :moodle) = bereich;
+  final WerkzeugBereich(:server, :aufrufe, :moodle, :freigaben, :arbeitsordner) = bereich;
 
   aufrufe.registrieren(
     server,
@@ -24,5 +25,60 @@ void registerCourseBadges(WerkzeugBereich bereich) {
     pflicht: ['kurs'],
     nurLesen: true,
     ausfuehren: (a) => readCourseBadgesText(moodle, zahl(a, 'kurs'), badge: zahlOder(a, 'badge')),
+  );
+
+  aufrufe.registrieren(
+    server,
+    'kursbadge_anlegen',
+    titel: 'Kursbadges anlegen',
+    beschreibung:
+        'Legt Badges eines Kurses an, einen oder mehrere gleichartige in einem Aufruf (etwa je Abschnittstest einen), '
+        'ausgeschaltet. Je Badge Name, Beschreibung, Bild aus dem Arbeitsordner (PNG, JPG oder GIF, höchstens 256 KB), '
+        'Ablauf und auf Wunsch das Kriterium Aktivitätsabschluss. Die Angaben zur ausstellenden Stelle kommen aus den '
+        'Vorgaben der Instanz. Eine Freigabe je Aufruf, nur auf der Stufe „alle“. Rückleseprobe je Badge (verified); das '
+        'Bild wird nicht zurückgelesen (nicht geprüft). Bei Teilfehlern nennt die Antwort jeden Badge einzeln. Nach '
+        'unklarem Ausgang nicht wiederholen, sondern mit kursbadges_lesen nachsehen.',
+    parameter: {
+      'kurs': kursSchema,
+      'badges': JsonSchema.array(
+        description: 'Die neuen Badges, 1 bis $maxBadgesPerCall',
+        items: JsonSchema.object(
+          properties: {
+            'name': JsonSchema.string(description: 'Name des Badges'),
+            'beschreibung': JsonSchema.string(description: 'Beschreibung als reiner Text'),
+            'bild': JsonSchema.string(description: 'Bilddatei im Arbeitsordner (PNG, JPG, GIF; höchstens 256 KB)'),
+            'ablauf': JsonSchema.object(
+              description: 'Ohne Angabe: läuft nie ab',
+              properties: {
+                'art': JsonSchema.string(enumValues: ['nie', 'fest', 'relativ']),
+                'datum': JsonSchema.string(description: 'bei fest: JJJJ-MM-TT, in der Zukunft'),
+                'dauer': JsonSchema.integer(description: 'bei relativ: Anzahl ab der Verleihung'),
+                'einheit': JsonSchema.string(enumValues: ['minuten', 'stunden', 'tage', 'wochen']),
+              },
+              required: ['art'],
+            ),
+            'aktivitaetsabschluss': JsonSchema.object(
+              description: 'Kriterium: Abschluss von Aktivitäten mit Abschlussverfolgung; ohne Angabe kein Kriterium',
+              properties: {
+                'aktivitaeten': JsonSchema.array(items: cmidSchema, description: 'cmids aus kurs_uebersicht'),
+                'verknuepfung': JsonSchema.string(enumValues: ['alle', 'eines'], description: 'Vorgabe: alle'),
+                'frist': JsonSchema.string(description: 'Optional: abzuschließen bis JJJJ-MM-TT'),
+                'beschreibung': JsonSchema.string(description: 'Optional: Text zum Kriterium'),
+              },
+              required: ['aktivitaeten'],
+            ),
+          },
+          required: ['name', 'beschreibung', 'bild'],
+        ),
+      ),
+    },
+    pflicht: ['kurs', 'badges'],
+    ausfuehren: (a) => createCourseBadges(
+      moodle,
+      freigaben,
+      course: zahl(a, 'kurs'),
+      badges: objekte(a['badges'], 'badges'),
+      workFolder: arbeitsordner,
+    ),
   );
 }

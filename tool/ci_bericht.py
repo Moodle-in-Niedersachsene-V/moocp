@@ -87,6 +87,8 @@ def pending_ask_reviews(repo):
     maintainers = {'matthiasgruenwald': 'Matthias', 'topse': 'Tobias'}
     pending = []
     for pr in api_pages(f'repos/{repo}/pulls?state=closed&sort=updated&direction=desc'):
+        if pr.get('updated_at') and pr['updated_at'] < review_start:
+            break
         if (not pr.get('merged_at') or pr['merged_at'] < review_start
                 or 'post-reviewed' in label_names(pr) or not is_ask_pr(pr)):
             continue

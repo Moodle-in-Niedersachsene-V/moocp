@@ -44,7 +44,7 @@ Der Testbetrieb läuft wie auf dem Mac aus einem Debug-Bau: `bash tool/linux_bau
 **Zweite Instanz neben der normalen App** ([E27](../adr/0027-einzelstart-mac.md)). Mit gesetzten `MOOCP_TESTZUGANG*`-Variablen startet `tool/linux_start.sh` den Testbau mit `MOOCP_INSTANZ=test` (ein anderer Name lässt sich setzen). Die normale, angemeldete moocp läuft weiter; nicht beenden.
 
 - Einstellungen und Protokoll liegen in `~/.config/moocp-test`, Arbeitsordner und MCP-Kanal in `$XDG_RUNTIME_DIR/moocp-test`. Ohne Testbetrieb ist der Ordner `~/.config/moocp`.
-- Beim Start legt das Skript die in `MOOCP_TESTZUGANG_PROFILE` gebundenen Profile in den Einstellungen der Instanz an, aus den normalen Einstellungen oder aus der Bindung, ohne Freigabestufe. Vorhandene bleiben. Die Einzelzuordnung `MOOCP_TESTZUGANG` legt nichts an.
+- Beim Start legt das Skript die durch die Variablen gebundenen Profile in den Einstellungen der Instanz an, aus den normalen Einstellungen oder aus der Bindung, ohne Freigabestufe. Vorhandene bleiben.
 - Die Instanz richtet keine Skills und MCP-Einträge ein, speichert keine Anmeldung, benutzt den Schlüsselbund nicht (Geheimnisse von Plugins fehlen dort) und aktualisiert sich nicht. Plugins der normalen App sind dort nicht installiert.
 - Werkzeuge der Instanz ruft `MOOCP_INSTANZ=test bash tool/mcp_aufruf.sh <werkzeug> '<json>' [mcp-name]` auf. Die angebundenen KI-Werkzeuge erreichen weiter die normale App.
 - Statt selbst zu bauen: den entpackten Debug-Bau aus GitHub Actions mit `MOOCP_BUNDLE=<ordner>` an `tool/linux_start.sh` und `tool/mcp_aufruf.sh` übergeben.

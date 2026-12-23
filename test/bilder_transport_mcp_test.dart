@@ -93,7 +93,8 @@ class _Moodle {
         return umleiten('/login/index.php?testsession=1');
       }
       if (r.uri.queryParameters.containsKey('testsession')) return umleiten(ein ? '/my/' : '/login/index.php');
-      r.response.cookies.add(Cookie('MoodleSession', 's${sitzungen++}'));
+      // Like Moodle: a logged-in session keeps its cookie on the login page.
+      if (!ein) r.response.cookies.add(Cookie('MoodleSession', 's${sitzungen++}'));
       return seite('<form><input name="logintoken" value="tok"></form>');
     }
     if (!ein) return umleiten('/login/index.php');

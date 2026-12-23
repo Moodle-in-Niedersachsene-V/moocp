@@ -38,6 +38,10 @@ const pluginDialogantwortenDatei = 'plugin-dialoge.json';
 /// bei jeder Warnung neu aus der Datei gelesen.
 const datenschutzAntwortArt = 'datenschutz';
 
+/// So beginnt der Kurzname jedes Kurses, in dem der Testbetrieb ohne Klicks
+/// antwortet, zusätzlich zur Bindung an Profil, Adresse und Kursnummer.
+const testkursKurzname = 'moocp-test';
+
 /// Wie der Testbetrieb die Datenschutzwarnung zur Antwort des Werkzeugs
 /// [werkzeug] des Plugins [kurzname] beantwortet (E20): „senden“ nur mit
 /// einem passenden Eintrag in [datei], der es sagt. Ohne Datei, ohne passenden
@@ -155,6 +159,32 @@ class Testbetrieb {
   /// Lauf frei, dessen Kurs die App selbst ermittelt hat (E35, McpDienst).
   bool gebundenerTestkurs(Profil profil, Testzugang? zugang, int kurs) =>
       _bindungPasst(profil, zugang) && zugang!.kurse.contains(kurs);
+
+  /// Ob der Testbetrieb ohne Klicks [a] beantworten darf (E20): Alles, was die
+  /// Anfrage anfasst, liegt in gebundenen Testkursen, deren Kurzname mit
+  /// [testkursKurzname] beginnt, und gelöscht wird nur, was mit „ZZ“ beginnt.
+  /// Kurs und Kurzname liest die App dafür frisch.
+  Future<bool> ohneKlicks(Profil profil, Testzugang? zugang, FreigabeAnfrage a) async {
+    final z = a.testziel;
+    if (!_aktiv || z == null || zugang == null || !_bindungPasst(profil, zugang)) return false;
+    if (a.bildschirmfoto && !zugang.bilder) return false;
+    if (!z.loescht.every((n) => n.startsWith('ZZ'))) return false;
+    if (z.kurse.contains(null) || z.cmids.contains(null)) return false;
+    try {
+      final kurse = z.kurse.cast<int>().toSet();
+      for (final cmid in z.cmids.cast<int>().toSet()) {
+        final f = await formularHolen(moodle, '/course/modedit.php?update=$cmid');
+        final kurs = f.kurs;
+        if (kurs == null) return false;
+        kurse.add(kurs);
+      }
+      if (kurse.isEmpty || !zugang.kurse.containsAll(kurse)) return false;
+      final namen = {for (final k in await meineKurse(moodle)) k.id: k.kurzname};
+      return kurse.every((k) => namen[k]?.startsWith(testkursKurzname) ?? false) && _bindungPasst(profil, zugang);
+    } on MoodleFehler {
+      return false;
+    }
+  }
 
   /// Die Datei mit vorbereiteten Antworten auf Dialoge eines Plugins
   /// ([pluginDialogantwortenDatei]) neben der Zugangsdatei des gebundenen

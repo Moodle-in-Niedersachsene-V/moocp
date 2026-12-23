@@ -271,7 +271,7 @@ PluginEintrag _pluginEintrag({
   List<Zusatzadresse> adressen = const [],
   List<String> quellen = const [],
   String? fehler,
-  int schnittstelle = 2,
+  int schnittstelle = 3,
 }) {
   if (fehler != null) return PluginEintrag(ordner: ordner, pfad: 'plugins/$ordner', fehler: fehler);
   final urteil = schnittstelleUrteil(schnittstelle);
@@ -320,7 +320,7 @@ EntwicklungsPlugin _entwicklungsPlugin({List<Zusatzadresse> adressen = const []}
         name: 'Beispiel-Plugin',
         kurzname: 'beispiel',
         version: '1.0',
-        schnittstelle: 2,
+        schnittstelle: 3,
         programm: 'beispiel.exe',
         herkunft: 'Beispiel-Projekt',
         zusatzadressen: adressen,
@@ -2236,7 +2236,7 @@ void main() {
 
     testWidgets('passt die Schnittstelle nicht, sagt es ein Dialog vor der Zustimmung; das Plugin bleibt aus', (tester) async {
       final ablauf = <String>[];
-      final a = await starten(tester, [standard], plugins: [_pluginEintrag(schnittstelle: 3)], ablauf: ablauf);
+      final a = await starten(tester, [standard], plugins: [_pluginEintrag(schnittstelle: 4)], ablauf: ablauf);
       expect(find.text('Plugin „Beispiel-Plugin“ bleibt aus'), findsOneWidget);
       expect(find.descendant(of: find.byType(AlertDialog), matching: find.textContaining('moocp ist zu alt')),
           findsOneWidget);
@@ -2259,7 +2259,7 @@ void main() {
           of: find.byType(AlertDialog),
           matching: find.textContaining(
             'Das Plugin ist zu alt für diese Version von moocp: Es braucht die Plugin-Schnittstelle in Version 1, '
-            'moocp bietet 2. Der Autor muss das Plugin auf Schnittstellenversion 2 umbauen.',
+            'moocp bietet 3. Der Autor muss das Plugin auf Schnittstellenversion 3 umbauen.',
           ),
         ),
         findsOneWidget,

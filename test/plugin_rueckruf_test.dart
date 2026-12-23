@@ -29,10 +29,10 @@ MarketplaceListe _liste(List<Map<String, Object?>> eintraege) =>
     MarketplaceListe.ausText(jsonEncode({'format': 1, 'plugins': eintraege}));
 
 Map<String, Object?> _eintrag({List<Object?>? rueckrufe, String? eingestellt}) => {
-  'kurzname': 'beispiel',
+  'shortName': 'beispiel',
   'repository': 'beispiel-org/moocp-beispiel',
-  'rueckrufe': ?rueckrufe,
-  if (eingestellt != null) 'eingestellt': {'grund': eingestellt},
+  'recalls': ?rueckrufe,
+  if (eingestellt != null) 'discontinued': {'reason': eingestellt},
 };
 
 /// Merkt, was gefragt wurde; installiert und deinstalliert nichts.
@@ -125,7 +125,7 @@ void main() {
   group('Vermerke', () {
     test('ein Rückruf gilt für die genannten Versionen und überdauert den Neustart', () async {
       final v = PluginVermerke.laden(datei);
-      await v.uebernehmen(_liste([_eintrag(rueckrufe: [{'versionen': ['1.0.0'], 'grund': 'Lücke.'}])]));
+      await v.uebernehmen(_liste([_eintrag(rueckrufe: [{'versions': ['1.0.0'], 'reason': 'Lücke.'}])]));
       final neu = PluginVermerke.laden(datei);
       expect(neu.rueckruf('beispiel', '1.0.0'), 'Lücke.');
       expect(neu.rueckruf('beispiel', '1.0.1'), isNull);
@@ -133,7 +133,7 @@ void main() {
 
     test('ein fehlender Eintrag, eine leere oder kaputte Liste heben nichts auf', () async {
       final v = PluginVermerke.laden(datei);
-      await v.uebernehmen(_liste([_eintrag(rueckrufe: [{'grund': 'Schadcode.'}], eingestellt: 'Ende.')]));
+      await v.uebernehmen(_liste([_eintrag(rueckrufe: [{'reason': 'Schadcode.'}], eingestellt: 'Ende.')]));
       await v.uebernehmen(_liste([]));
       expect(v.rueckruf('beispiel', '9.9.9'), 'Schadcode.');
       expect(v.eingestellt('beispiel'), 'Ende.');
@@ -142,7 +142,7 @@ void main() {
 
     test('steht der Eintrag ohne Vermerk in der Liste, ist er aufgehoben', () async {
       final v = PluginVermerke.laden(datei);
-      await v.uebernehmen(_liste([_eintrag(rueckrufe: [{'grund': 'Irrtum.'}])]));
+      await v.uebernehmen(_liste([_eintrag(rueckrufe: [{'reason': 'Irrtum.'}])]));
       await v.uebernehmen(_liste([_eintrag()]));
       expect(v.rueckruf('beispiel', '1.0.0'), isNull);
       expect(PluginVermerke.laden(datei).rueckruf('beispiel', '1.0.0'), isNull);
@@ -158,7 +158,7 @@ void main() {
       final v = PluginVermerke.laden(datei);
       final gelesen = <String?>[];
       v.addListener(() => gelesen.add(PluginVermerke.laden(datei).rueckruf('beispiel', '1.0.0')));
-      await v.uebernehmen(_liste([_eintrag(rueckrufe: [{'grund': 'Lücke.'}])]));
+      await v.uebernehmen(_liste([_eintrag(rueckrufe: [{'reason': 'Lücke.'}])]));
       expect(gelesen, ['Lücke.']);
     });
   });
@@ -168,7 +168,7 @@ void main() {
       final plugins = await zugestimmt();
       final e = plugins.eintraege.single;
       expect(plugins.aktivIn('standard'), isNotEmpty);
-      await plugins.vermerke!.uebernehmen(_liste([_eintrag(rueckrufe: [{'grund': 'Lücke.'}])]));
+      await plugins.vermerke!.uebernehmen(_liste([_eintrag(rueckrufe: [{'reason': 'Lücke.'}])]));
       expect(plugins.stand(e).zustand, PluginZustand.zurueckgerufen);
       expect(plugins.aktivIn('standard'), isEmpty);
       expect(plugins.offene, isEmpty);
@@ -185,20 +185,20 @@ void main() {
     test('ein Plugin aus einer Datei ohne Zustimmung ist ebenso zurückgerufen', () async {
       final plugins = await Plugins.laden(einstellungen, protokoll, pluginOrdner(beispielBeschreibung()));
       plugins.vermerke = PluginVermerke.laden(datei);
-      await plugins.vermerke!.uebernehmen(_liste([_eintrag(rueckrufe: [{'grund': 'Lücke.'}])]));
+      await plugins.vermerke!.uebernehmen(_liste([_eintrag(rueckrufe: [{'reason': 'Lücke.'}])]));
       expect(plugins.stand(plugins.eintraege.single).zustand, PluginZustand.zurueckgerufen);
       expect(plugins.offene, isEmpty);
     });
   });
 
   group('Durchsetzung', () {
-    final rueckruf = _liste([_eintrag(rueckrufe: [{'grund': 'Lücke.'}])]);
+    final rueckruf = _liste([_eintrag(rueckrufe: [{'reason': 'Lücke.'}])]);
 
     test('Laufendes endet, nichts startet neu, Werkzeuge und Skills fallen weg', () async {
       final ordner = pluginOrdner({
         ...beispielBeschreibung(),
-        'werkzeuge': true,
-        'programm': 'start.sh',
+        'tools': true,
+        'program': 'start.sh',
         'skills': ['beispiel'],
       });
       File(p.join(ordner.path, 'beispiel', 'start.sh')).writeAsStringSync('');
@@ -285,7 +285,7 @@ void main() {
 
     test('einmal am Tag, ohne Ja zur Update-Suche, nur die Liste', () async {
       expect(einstellungen.updatePruefen, isNull);
-      github.liste([_eintrag(rueckrufe: [{'grund': 'Lücke.'}])]);
+      github.liste([_eintrag(rueckrufe: [{'reason': 'Lücke.'}])]);
       final m = markt();
       await marketplaceBeimStart(m, einstellungen, jetzt: tag);
       await marketplaceBeimStart(m, einstellungen, jetzt: tag.add(const Duration(hours: 5)));
@@ -296,7 +296,7 @@ void main() {
     });
 
     test('ohne Verbindung oder mit kaputter Liste gilt der gemerkte Rückruf weiter', () async {
-      github.liste([_eintrag(rueckrufe: [{'grund': 'Lücke.'}])]);
+      github.liste([_eintrag(rueckrufe: [{'reason': 'Lücke.'}])]);
       await marketplaceBeimStart(markt(), einstellungen, jetzt: tag);
       github.offline = true;
       final ohne = markt();
@@ -326,7 +326,7 @@ void main() {
     /// GitHub hat Version 1.1.0, mit [werkzeuge] und damit mehr Rechten.
     void release({bool werkzeuge = false}) {
       const repo = 'beispiel-org/moocp-beispiel';
-      final neu = {...beispielBeschreibung(version: '1.1.0'), if (werkzeuge) 'werkzeuge': true, if (werkzeuge) 'programm': 'start.sh'};
+      final neu = {...beispielBeschreibung(version: '1.1.0'), if (werkzeuge) 'tools': true, if (werkzeuge) 'program': 'start.sh'};
       final archiv = pluginArchivBytes(neu, programm: werkzeuge);
       const datei = 'beispiel_1.1.0.moocp';
       String adresse(String name) => 'https://github.com/$repo/releases/download/v1.1.0/$name';
@@ -396,7 +396,7 @@ void main() {
       release();
       final plugins = await zugestimmt();
       await plugins.updateStufeSetzen(plugins.eintraege.single, PluginUpdateStufe.automatisch);
-      await plugins.vermerke!.uebernehmen(_liste([_eintrag(rueckrufe: [{'versionen': ['1.0.0'], 'grund': 'Lücke.'}])]));
+      await plugins.vermerke!.uebernehmen(_liste([_eintrag(rueckrufe: [{'versions': ['1.0.0'], 'reason': 'Lücke.'}])]));
       await pruefen(plugins);
       expect(dialoge.ablauf, ['rueckruf Lücke.', 'angebot 1.1.0']);
       expect(version(), '1.0.0');
@@ -410,7 +410,7 @@ void main() {
     test('eine zurückgerufene neue Version wird nicht angeboten', () async {
       release();
       final plugins = await zugestimmt();
-      await plugins.vermerke!.uebernehmen(_liste([_eintrag(rueckrufe: [{'versionen': ['1.1.0'], 'grund': 'Lücke.'}])]));
+      await plugins.vermerke!.uebernehmen(_liste([_eintrag(rueckrufe: [{'versions': ['1.1.0'], 'reason': 'Lücke.'}])]));
       await pruefen(plugins);
       expect(dialoge.ablauf, isEmpty);
     });

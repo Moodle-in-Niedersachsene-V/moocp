@@ -36,7 +36,7 @@ void main() {
 
   void eins({List<Map<String, Object?>> weitere = const [], Map<String, Object?> extra = const {}}) {
     github.liste([
-      {'kurzname': 'beispiel', 'repository': repo, ...extra},
+      {'shortName': 'beispiel', 'repository': repo, ...extra},
       ...weitere,
     ]);
     github.plugin(repo, beispielBeschreibung(beschreibung: 'Tut etwas.', bild: 'bild.png'),
@@ -95,8 +95,8 @@ void main() {
 
   test('ein Plugin ohne lesbare Angaben fehlt allein, auch mit fremdem Kurznamen', () async {
     eins(weitere: [
-      {'kurzname': 'fehlt', 'repository': 'beispiel-org/moocp-fehlt'},
-      {'kurzname': 'anders', 'repository': 'beispiel-org/moocp-anders'},
+      {'shortName': 'fehlt', 'repository': 'beispiel-org/moocp-fehlt'},
+      {'shortName': 'anders', 'repository': 'beispiel-org/moocp-anders'},
     ]);
     github.plugin('beispiel-org/moocp-anders', beispielBeschreibung(kurzname: 'sonst'));
     final m = markt();
@@ -107,8 +107,8 @@ void main() {
 
   test('„eingestellt“ und ganz Zurückgerufenes wird nicht angeboten', () async {
     for (final extra in [
-      {'eingestellt': {'grund': 'Ende.'}},
-      {'rueckrufe': [{'grund': 'Gefahr.'}]},
+      {'discontinued': {'reason': 'Ende.'}},
+      {'recalls': [{'reason': 'Gefahr.'}]},
     ]) {
       eins(extra: extra);
       final m = markt();
@@ -118,13 +118,13 @@ void main() {
   });
 
   test('eine zurückgerufene neueste Version oder neuere Schnittstelle lässt sich nicht installieren', () async {
-    eins(extra: {'rueckrufe': [{'versionen': ['1.0.0'], 'grund': 'Gefahr.'}]});
+    eins(extra: {'recalls': [{'versions': ['1.0.0'], 'reason': 'Gefahr.'}]});
     var m = markt();
     await m.laden();
     expect(m.angebote.single.nichtInstallierbar, contains('Gefahr.'));
 
     eins();
-    github.plugin(repo, {...beispielBeschreibung(), 'schnittstelle': 99});
+    github.plugin(repo, {...beispielBeschreibung(), 'apiVersion': 99});
     m = markt();
     await m.laden();
     expect(m.angebote.single.nichtInstallierbar, isNotNull);

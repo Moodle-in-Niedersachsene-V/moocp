@@ -495,6 +495,7 @@ Future<String> bewertungsschemaSetzen(MoodleZugang moodle, Freigaben freigaben,
         final f0 = s.einstellungen;
         final m = s.schema.methode;
         return FreigabeAnfrage(
+          testziel: Testziel(kurse: [f0.kurs]),
           titel: 'Bewertungsschema ändern?',
           ab: await fuellenAb(moodle, f0.kurs, [cmid]),
           punkte: [

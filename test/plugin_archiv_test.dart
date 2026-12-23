@@ -14,15 +14,15 @@ Map<String, Object?> _manifest({
   String name = 'Beispiel',
   String kurzname = 'beispiel',
   String version = '2.0.0',
-  int schnittstelle = 2,
+  int schnittstelle = 3,
   String programm = 'beispiel.sh',
 }) => {
   'name': name,
-  'kurzname': kurzname,
+  'shortName': kurzname,
   'version': version,
-  'schnittstelle': schnittstelle,
-  'programm': programm,
-  'herkunft': 'Beispiel-Projekt',
+  'apiVersion': schnittstelle,
+  'program': programm,
+  'publisher': 'Beispiel-Projekt',
 };
 
 ArchiveFile _datei(String name, String inhalt, {int mode = 0x1a4}) {
@@ -544,7 +544,7 @@ void main() {
 
     group('ohne Programm', () {
       Map<String, Object?> nurSkill() => {
-        ..._manifest()..remove('programm'),
+        ..._manifest()..remove('program'),
         'skills': ['beispiel'],
       };
 

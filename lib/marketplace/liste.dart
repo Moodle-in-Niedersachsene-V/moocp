@@ -76,13 +76,13 @@ class MarketplaceListe {
 
   static MarketplaceEintrag? _eintrag(Object? w) {
     if (w is! Map) return null;
-    final kurzname = w['kurzname'];
+    final kurzname = w['shortName'];
     final repository = w['repository'];
     if (kurzname is! String || !_kurzname.hasMatch(kurzname)) return null;
     if (repository is! String || !herkunftGueltig(repository)) return null;
-    final gruppen = w['zielgruppen'];
-    final eingestellt = w['eingestellt'];
-    final rueckrufe = w['rueckrufe'];
+    final gruppen = w['audiences'];
+    final eingestellt = w['discontinued'];
+    final rueckrufe = w['recalls'];
     return MarketplaceEintrag(
       kurzname: kurzname,
       repository: repository,
@@ -93,11 +93,11 @@ class MarketplaceListe {
           for (final r in rueckrufe.whereType<Map>())
             // Ein Rückruf mit unbrauchbaren Versionen gilt lieber nicht für
             // das ganze Plugin.
-            if (r['versionen'] == null || r['versionen'] is List)
-              if (r['versionen'] == null || (r['versionen'] as List).whereType<String>().isNotEmpty)
+            if (r['versions'] == null || r['versions'] is List)
+              if (r['versions'] == null || (r['versions'] as List).whereType<String>().isNotEmpty)
                 Rueckruf(
                   grund: _grund(r),
-                  versionen: (r['versionen'] as List?)?.whereType<String>().toList() ?? const [],
+                  versionen: (r['versions'] as List?)?.whereType<String>().toList() ?? const [],
                 ),
       ],
     );
@@ -106,7 +106,7 @@ class MarketplaceListe {
   /// Ohne Steuerzeichen und gekürzt: Der Text kommt von außen und steht in der
   /// Oberfläche.
   static String _grund(Map j) {
-    final g = j['grund'];
+    final g = j['reason'];
     if (g is! String) return 'Ohne Angabe eines Grundes.';
     final t = g.replaceAll(RegExp(r'[\x00-\x1F\x7F-\x9F\u200B-\u200F\u2028-\u202E\u2066-\u2069]'), ' ').trim();
     return t.length > 500 ? '${t.substring(0, 500)} …' : t;

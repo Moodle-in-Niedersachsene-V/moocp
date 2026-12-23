@@ -1,7 +1,7 @@
 // Zeitgrenzen für Aufrufe und Aktionen von Plugins (Schnittstelle v2, E42, #436).
 //
 // Jedes Werkzeug (`_meta["moocp/zeitgrenze"]` in `tools/list`) und jede Aktion
-// (`zeitgrenze` in `plugin.json`) hat eine Zeitgrenze in Sekunden: ohne Angabe
+// (`timeout` in `plugin.json`) hat eine Zeitgrenze in Sekunden: ohne Angabe
 // 5 Minuten (300 s), höchstens 60 Minuten (3600 s; größere Werte gelten als
 // 3600). Die Zeit, in der eine Freigabe, eine Datenschutzwarnung oder ein
 // Dialog des Plugins auf die Lehrkraft wartet, zählt nicht mit ([AufrufUhr]).

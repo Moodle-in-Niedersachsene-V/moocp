@@ -9,7 +9,7 @@
 # 1. einen zufälligen Schlüssel erzeugen und in die Umgebungsvariable
 #    MOOCP_PLUGIN_SCHLUESSEL legen -- nie auf die Kommandozeile, dort stünde
 #    er in jeder Prozessliste. Plugin und moocp erben ihn von hier;
-# 2. das Plugin auf dem Port aus `entwicklungsPort` in plugin.json starten
+# 2. das Plugin auf dem Port aus `developmentPort` in plugin.json starten
 #    (`--port <Zahl>`), hier aus dem Quelltext mit `dart run`, sonst im
 #    Debugger; `--entwicklung` hält das Beispiel am Leben, auch wenn seine
 #    Standardeingabe endet;
@@ -47,9 +47,9 @@ if (-not (Test-Path -LiteralPath $Moocp -PathType Leaf)) {
     Write-Error "moocp ist nicht zu finden: $Moocp (Parameter -Moocp)"
 }
 $beschreibung = Get-Content -LiteralPath (Join-Path $ordner 'plugin.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-$port = [int]$beschreibung.entwicklungsPort
+$port = [int]$beschreibung.developmentPort
 if ($port -lt 1) {
-    Write-Error 'plugin.json nennt keinen entwicklungsPort.'
+    Write-Error 'plugin.json nennt keinen developmentPort.'
 }
 
 # 32 Bytes aus dem sicheren Zufall, Base64url ohne Auffüllung -- wie moocp

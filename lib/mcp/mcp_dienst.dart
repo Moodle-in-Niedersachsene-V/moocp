@@ -216,6 +216,8 @@ class McpDienst implements AufrufKontext {
   Future<void> starten() async {
     if (_lauscher != null) return;
     _testbetrieb.beginnen();
+    freigaben.ohneKlicks =
+        (a) => _testbetrieb.ohneKlicks(profil, testzugang ?? Testzugang.fuer(profil), a);
     final name = profil.mcpName;
     final l = await (kanal ?? standardKanalOrt).lauschen(
       name,
@@ -356,6 +358,7 @@ class McpDienst implements AufrufKontext {
     _forgetOffer();
     _kartenKontexte.leeren();
     _testbetrieb.beenden();
+    freigaben.ohneKlicks = null;
     _laufendeNamen.remove(profil.port);
     await _annahme?.cancel();
     _annahme = null;

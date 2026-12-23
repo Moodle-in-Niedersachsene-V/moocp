@@ -21,6 +21,9 @@ enum Schluesselbund {
   /// nicht: Ohne Prüfung bliebe es bei der Gefahr, dass libsecret die ganze
   /// App anhält.
   unbekannt,
+
+  /// Zweite Instanz (MOOCP_INSTANZ): Sie benutzt den Bund nicht.
+  testinstanz,
 }
 
 /// Der Schlüsselbund ist nicht benutzbar. Die Meldung ist fester Text ohne
@@ -42,6 +45,7 @@ class SchluesselbundFehler implements Exception {
       'Der Zustand des Schlüsselbunds lässt sich nicht prüfen, weil gdbus fehlt (Paket libglib2.0-bin). '
           'Die App benutzt ihn dann nicht; das Passwort bleibt ungespeichert.',
     Schluesselbund.bereit => 'Der Schlüsselbund ist bereit.',
+    Schluesselbund.testinstanz => 'Diese Testinstanz benutzt den Schlüsselbund nicht.',
   };
 
   @override

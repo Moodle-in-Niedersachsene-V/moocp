@@ -143,6 +143,7 @@ Future<String> createForumTopic(
       },
       zielstand: (_) => {'subject': subject, 'message': content},
       anfrage: (s) async => FreigabeAnfrage(
+          testziel: Testziel(cmids: [cmid]),
         titel: 'Forumsthema veröffentlichen?',
         punkte: [
           'Forum „${s.settings.name}“ (cmid $cmid), ${s.location}',

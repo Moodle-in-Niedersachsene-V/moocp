@@ -2,8 +2,14 @@
 # Startet die gebaute App (Debug-Bau aus tool/linux_bau.sh) neu und wartet auf
 # alle gebundenen Testprofile, wie tool/mac_start.sh auf dem Mac. Nötig ist eine
 # grafische Sitzung (DISPLAY oder WAYLAND_DISPLAY).
+#
+# Mit Testbetrieb läuft die App als zweite Instanz neben der normalen
+# (MOOCP_INSTANZ, Vorgabe „test“): eigene Einstellungen, Protokoll,
+# Arbeitsordner und MCP-Kanal, keine KI-Werkzeuge, kein Schlüsselbund. Beendet
+# wird nur, was dieses Skript selbst so gestartet hätte, nie die normale App.
+# MOOCP_BUNDLE nennt einen anderen Bau, etwa den entpackten aus GitHub Actions.
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-BUNDLE="$REPO/build/linux/x64/debug/bundle"
+BUNDLE="${MOOCP_BUNDLE:-$REPO/build/linux/x64/debug/bundle}"
 L="${XDG_CONFIG_HOME:-$HOME/.config}/moocp/protokoll.log"
 testbetrieb=nein
 for name in MOOCP_TESTZUGANG_PROFILE MOOCP_TESTZUGANG MOOCP_TESTZUGANG_ADRESSE; do
@@ -16,8 +22,41 @@ if [[ "$testbetrieb" == ja && ! -e "$BUNDLE/testbetrieb" ]]; then
   echo 'START-FEHLT: Der Bau hat keinen Testbetrieb. Erst mit denselben Variablen bash tool/linux_bau.sh ausführen.'
   exit 2
 fi
-# Nur die eigenen Prozesse beenden, nicht die anderer Benutzer.
-pkill -u "$(id -u)" -x moocp; sleep 1
+INSTANZ="${MOOCP_INSTANZ:-}"
+[[ -n "$INSTANZ" || "$testbetrieb" == nein ]] || INSTANZ=test
+C="${XDG_CONFIG_HOME:-$HOME/.config}"
+if [[ -n "$INSTANZ" ]]; then
+  [[ "$INSTANZ" =~ ^[a-z0-9][a-z0-9-]{0,15}$ ]] || { echo 'START-FEHLT: MOOCP_INSTANZ ist kein gültiger Name.'; exit 2; }
+  if [[ ! -e "$BUNDLE/instanzfaehig" ]]; then
+    echo 'START-FEHLT: Der Bau kennt keine zweite Instanz; erst neu bauen.'
+    exit 2
+  fi
+  export MOOCP_INSTANZ="$INSTANZ"
+  L="$C/moocp-$INSTANZ/protokoll.log"
+  python3 "$REPO/tool/testinstanz_einstellungen.py" "$C/moocp/einstellungen.json" "$C/moocp-$INSTANZ/einstellungen.json" || exit 2
+fi
+# Nur die eigene Instanz beenden: ein eigener Prozess „moocp“ mit genau dieser
+# MOOCP_INSTANZ; ohne Instanz nur dieser Bau selbst.
+eigene() {
+  local d pid
+  for d in /proc/[0-9]*; do
+    pid=${d#/proc/}
+    [[ -O "$d" && "$(cat "$d/comm" 2>/dev/null)" == moocp ]] || continue
+    if [[ -n "$INSTANZ" ]]; then
+      grep -zxqF "MOOCP_INSTANZ=$INSTANZ" "$d/environ" 2>/dev/null && echo "$pid"
+    else
+      local exe
+      exe=$(readlink "$d/exe" 2>/dev/null)
+      [[ "${exe% (deleted)}" == "$(readlink -f "$BUNDLE")/moocp" ]] &&
+        ! grep -zq '^MOOCP_INSTANZ=.' "$d/environ" 2>/dev/null && echo "$pid"
+    fi
+  done
+}
+alte=$(eigene)
+if [[ -n "$alte" ]]; then
+  kill $alte 2>/dev/null
+  for i in $(seq 1 20); do [[ -z "$(eigene)" ]] && break; sleep 0.5; done
+fi
 N=0
 [[ ! -f "$L" ]] || N=$(wc -l < "$L")
 erwartet=$(python3 -c 'import json,os; p=json.loads(os.environ.get("MOOCP_TESTZUGANG_PROFILE") or "{}"); print("\n".join(p))') || exit 2

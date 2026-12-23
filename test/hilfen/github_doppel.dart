@@ -36,10 +36,10 @@ class GitHubDoppel extends HttpOverrides {
   void plugin(String repository, Map<String, Object?> beschreibung, {List<int>? bild, List<int>? archiv}) {
     String adresse(String datei) => '${neuesteReleaseDatei(repository, datei)}';
     antworten[adresse('plugin.json')] = jsonEncode(beschreibung);
-    final name = beschreibung['bild'];
+    final name = beschreibung['image'];
     if (bild != null && name is String) antworten[adresse(name)] = bild;
     if (archiv != null) {
-      final datei = '${beschreibung['kurzname']}_${beschreibung['version']}.moocp';
+      final datei = '${beschreibung['shortName']}_${beschreibung['version']}.moocp';
       antworten[adresse(datei)] = archiv;
       antworten[adresse('$datei.sha256')] = '${sha256.convert(archiv)}  $datei\n';
     }
@@ -65,14 +65,14 @@ Map<String, Object?> beispielBeschreibung({
   String? bild,
 }) => {
   'name': name,
-  'kurzname': kurzname,
+  'shortName': kurzname,
   'version': version,
-  'schnittstelle': 2,
-  'herkunft': 'Muster-Verein (erfunden)',
+  'apiVersion': 3,
+  'publisher': 'Muster-Verein (erfunden)',
   'skills': ['$kurzname-hilfe'],
-  'beschreibung': ?beschreibung,
-  'bild': ?bild,
-  'updateQuellen': ['beispiel-org/moocp-$kurzname'],
+  'description': ?beschreibung,
+  'image': ?bild,
+  'updateSources': ['beispiel-org/moocp-$kurzname'],
 };
 
 /// Ein gültiges PNG mit einem Pixel.

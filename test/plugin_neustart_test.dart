@@ -62,11 +62,11 @@ class _LaufendeFake extends Fake implements LaufendePlugins {
 File _archiv(Directory ordner) {
   final manifest = {
     'name': 'Neustart-Plugin',
-    'kurzname': 'neustartplg',
+    'shortName': 'neustartplg',
     'version': '1.0.0',
-    'schnittstelle': 2,
-    'programm': 'start.sh',
-    'herkunft': 'Test-Autor',
+    'apiVersion': 3,
+    'program': 'start.sh',
+    'publisher': 'Test-Autor',
   };
   final archiv = Archive()
     ..addFile(ArchiveFile.bytes('plugin.json', utf8.encode(jsonEncode(manifest))))

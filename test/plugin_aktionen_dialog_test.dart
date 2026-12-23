@@ -109,7 +109,7 @@ PluginEintrag _eintrag({
     name: 'Beispiel-Plugin',
     kurzname: 'beispiel',
     version: '2.0.0',
-    schnittstelle: 2,
+    schnittstelle: 3,
     programm: 'beispiel',
     herkunft: 'Beispiel-Herkunft',
     aktionen: aktionen,
@@ -364,7 +364,7 @@ void main() {
             File(exe).copySync(p.join(ordner.path, programmName));
             final manifest =
                 jsonDecode(File(p.join(beispielOrdner, 'plugin.json')).readAsStringSync()) as Map<String, dynamic>;
-            manifest['programm'] = programmName;
+            manifest['program'] = programmName;
             File(p.join(ordner.path, 'plugin.json')).writeAsStringSync(jsonEncode(manifest));
 
             plugins = await Plugins.laden(einstellungen, protokoll, Directory(p.join(bau.path, 'plugins')));

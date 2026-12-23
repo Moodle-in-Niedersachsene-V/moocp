@@ -11,13 +11,13 @@ void main() {
   test('liest Pflichtangaben, Zielgruppen, „eingestellt“ und Rückrufe; Unbekanntes wird überlesen', () {
     final l = MarketplaceListe.ausText(_liste([
       {
-        'kurzname': 'beispiel',
+        'shortName': 'beispiel',
         'repository': 'beispiel-org/moocp-beispiel',
-        'zielgruppen': ['Sek I', 'BBS', 'Unsinn', 7],
-        'eingestellt': {'grund': 'Wird nicht mehr gepflegt.'},
-        'rueckrufe': [
-          {'versionen': ['1.0.0'], 'grund': 'Sicherheitslücke.'},
-          {'grund': 'Alles.'},
+        'audiences': ['Sek I', 'BBS', 'Unsinn', 7],
+        'discontinued': {'reason': 'Wird nicht mehr gepflegt.'},
+        'recalls': [
+          {'versions': ['1.0.0'], 'reason': 'Sicherheitslücke.'},
+          {'reason': 'Alles.'},
         ],
         'neuesFeld': true,
       },
@@ -35,12 +35,12 @@ void main() {
 
   test('ein unbrauchbarer Eintrag fällt allein weg, ein doppelter Kurzname auch', () {
     final l = MarketplaceListe.ausText(_liste([
-      {'kurzname': 'gut', 'repository': 'beispiel-org/gut'},
-      {'kurzname': 'Schlecht', 'repository': 'beispiel-org/x'},
-      {'kurzname': 'boese', 'repository': 'x/y/../../../users/z'},
+      {'shortName': 'gut', 'repository': 'beispiel-org/gut'},
+      {'shortName': 'Schlecht', 'repository': 'beispiel-org/x'},
+      {'shortName': 'boese', 'repository': 'x/y/../../../users/z'},
       {'repository': 'beispiel-org/ohne'},
       'Text',
-      {'kurzname': 'gut', 'repository': 'beispiel-org/zweiter'},
+      {'shortName': 'gut', 'repository': 'beispiel-org/zweiter'},
     ]));
     expect(l.eintraege.map((e) => e.repository), ['beispiel-org/gut']);
     expect(l.eintraege.single.zielgruppen, isEmpty);

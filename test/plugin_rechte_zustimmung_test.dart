@@ -69,14 +69,14 @@ Map<String, Object?> _manifest({
   List<Map<String, Object?>>? aktionen,
 }) => {
   'name': name,
-  'kurzname': kurzname,
+  'shortName': kurzname,
   'version': version,
-  'schnittstelle': 2,
-  'programm': 'start.sh',
-  'herkunft': 'Test-Autor',
-  'werkzeuge': werkzeuge,
-  'zusatzadressen': ?zusatzadressen,
-  'aktionen': ?aktionen,
+  'apiVersion': 3,
+  'program': 'start.sh',
+  'publisher': 'Test-Autor',
+  'tools': werkzeuge,
+  'additionalAddresses': ?zusatzadressen,
+  'actions': ?aktionen,
 };
 
 Directory _pluginAnlegen(
@@ -146,11 +146,11 @@ void main() {
           version: '1.0.0',
           werkzeuge: true,
           zusatzadressen: [
-            {'muster': '/mod/beispiel/bericht.php', 'art': 'lesen', 'grund': 'Alter Grund.'},
+            {'pattern': '/mod/beispiel/bericht.php', 'access': 'lesen', 'reason': 'Alter Grund.'},
           ],
           aktionen: [
-            {'kennung': 'fenster', 'text': 'Alt', 'fuerKi': true},
-            {'kennung': 'einstellungen', 'text': 'Einstellungen', 'fuerKi': false},
+            {'id': 'fenster', 'text': 'Alt', 'forAi': true},
+            {'id': 'einstellungen', 'text': 'Einstellungen', 'forAi': false},
           ],
         ),
       );
@@ -160,12 +160,12 @@ void main() {
           version: '2.0.0',
           werkzeuge: true,
           zusatzadressen: [
-            {'muster': '/mod/beispiel/bericht.php', 'art': 'lesen', 'grund': 'Völlig neuer Grund.'},
+            {'pattern': '/mod/beispiel/bericht.php', 'access': 'lesen', 'reason': 'Völlig neuer Grund.'},
           ],
           aktionen: [
-            {'kennung': 'fenster', 'text': 'Neuer Titel', 'fuerKi': true, 'zeitgrenze': 600},
-            {'kennung': 'einstellungen', 'text': 'Optionen', 'fuerKi': false},
-            {'kennung': 'lokal', 'text': 'Nur Klick', 'fuerKi': false},
+            {'id': 'fenster', 'text': 'Neuer Titel', 'forAi': true, 'timeout': 600},
+            {'id': 'einstellungen', 'text': 'Optionen', 'forAi': false},
+            {'id': 'lokal', 'text': 'Nur Klick', 'forAi': false},
           ],
         ),
       );
@@ -177,11 +177,11 @@ void main() {
         _manifest(
           werkzeuge: false,
           zusatzadressen: [
-            {'muster': '/mod/beispiel/a.php', 'art': 'lesen', 'grund': 'Liest A.'},
+            {'pattern': '/mod/beispiel/a.php', 'access': 'lesen', 'reason': 'Liest A.'},
           ],
           aktionen: [
-            {'kennung': 'fenster', 'text': 'Öffnen', 'fuerKi': true},
-            {'kennung': 'sync', 'text': 'Abgleich', 'fuerKi': false},
+            {'id': 'fenster', 'text': 'Öffnen', 'forAi': true},
+            {'id': 'sync', 'text': 'Abgleich', 'forAi': false},
           ],
         ),
       );
@@ -192,11 +192,11 @@ void main() {
           aus(
             _manifest(
               zusatzadressen: [
-                {'muster': '/mod/beispiel/a.php', 'art': 'lesen', 'grund': 'Liest A.'},
-                {'muster': '/mod/beispiel/b.php', 'art': 'lesen', 'grund': 'Liest B.'},
+                {'pattern': '/mod/beispiel/a.php', 'access': 'lesen', 'reason': 'Liest A.'},
+                {'pattern': '/mod/beispiel/b.php', 'access': 'lesen', 'reason': 'Liest B.'},
               ],
               aktionen: [
-                {'kennung': 'fenster', 'text': 'Öffnen', 'fuerKi': true},
+                {'id': 'fenster', 'text': 'Öffnen', 'forAi': true},
               ],
             ),
           ),
@@ -210,10 +210,10 @@ void main() {
           aus(
             _manifest(
               zusatzadressen: [
-                {'muster': '/mod/beispiel/neu.php', 'art': 'lesen', 'grund': 'Liest A.'},
+                {'pattern': '/mod/beispiel/neu.php', 'access': 'lesen', 'reason': 'Liest A.'},
               ],
               aktionen: [
-                {'kennung': 'fenster', 'text': 'Öffnen', 'fuerKi': true},
+                {'id': 'fenster', 'text': 'Öffnen', 'forAi': true},
               ],
             ),
           ),
@@ -227,10 +227,10 @@ void main() {
           aus(
             _manifest(
               zusatzadressen: [
-                {'muster': '/mod/beispiel/a.php', 'art': 'schreiben', 'grund': 'Schreibt A.'},
+                {'pattern': '/mod/beispiel/a.php', 'access': 'schreiben', 'reason': 'Schreibt A.'},
               ],
               aktionen: [
-                {'kennung': 'fenster', 'text': 'Öffnen', 'fuerKi': true},
+                {'id': 'fenster', 'text': 'Öffnen', 'forAi': true},
               ],
             ),
           ),
@@ -245,10 +245,10 @@ void main() {
             _manifest(
               werkzeuge: true,
               zusatzadressen: [
-                {'muster': '/mod/beispiel/a.php', 'art': 'lesen', 'grund': 'Liest A.'},
+                {'pattern': '/mod/beispiel/a.php', 'access': 'lesen', 'reason': 'Liest A.'},
               ],
               aktionen: [
-                {'kennung': 'fenster', 'text': 'Öffnen', 'fuerKi': true},
+                {'id': 'fenster', 'text': 'Öffnen', 'forAi': true},
               ],
             ),
           ),
@@ -262,11 +262,11 @@ void main() {
           aus(
             _manifest(
               zusatzadressen: [
-                {'muster': '/mod/beispiel/a.php', 'art': 'lesen', 'grund': 'Liest A.'},
+                {'pattern': '/mod/beispiel/a.php', 'access': 'lesen', 'reason': 'Liest A.'},
               ],
               aktionen: [
-                {'kennung': 'fenster', 'text': 'Öffnen', 'fuerKi': true},
-                {'kennung': 'sync', 'text': 'Abgleich', 'fuerKi': true},
+                {'id': 'fenster', 'text': 'Öffnen', 'forAi': true},
+                {'id': 'sync', 'text': 'Abgleich', 'forAi': true},
               ],
             ),
           ),
@@ -280,11 +280,11 @@ void main() {
         _manifest(
           werkzeuge: true,
           zusatzadressen: [
-            {'muster': '/mod/beispiel/a.php', 'art': 'lesen', 'grund': 'Liest A.'},
-            {'muster': '/mod/beispiel/b.php', 'art': 'schreiben', 'grund': 'Schreibt B.'},
+            {'pattern': '/mod/beispiel/a.php', 'access': 'lesen', 'reason': 'Liest A.'},
+            {'pattern': '/mod/beispiel/b.php', 'access': 'schreiben', 'reason': 'Schreibt B.'},
           ],
           aktionen: [
-            {'kennung': 'abgleich', 'text': 'Abgleich', 'fuerKi': true},
+            {'id': 'abgleich', 'text': 'Abgleich', 'forAi': true},
           ],
         ),
       );
@@ -295,10 +295,10 @@ void main() {
             _manifest(
               werkzeuge: true,
               zusatzadressen: [
-                {'muster': '/mod/beispiel/a.php', 'art': 'lesen', 'grund': 'Liest A.'},
+                {'pattern': '/mod/beispiel/a.php', 'access': 'lesen', 'reason': 'Liest A.'},
               ],
               aktionen: [
-                {'kennung': 'abgleich', 'text': 'Abgleich', 'fuerKi': true},
+                {'id': 'abgleich', 'text': 'Abgleich', 'forAi': true},
               ],
             ),
           ),
@@ -312,11 +312,11 @@ void main() {
             _manifest(
               werkzeuge: false,
               zusatzadressen: [
-                {'muster': '/mod/beispiel/a.php', 'art': 'lesen', 'grund': 'Liest A.'},
-                {'muster': '/mod/beispiel/b.php', 'art': 'schreiben', 'grund': 'Schreibt B.'},
+                {'pattern': '/mod/beispiel/a.php', 'access': 'lesen', 'reason': 'Liest A.'},
+                {'pattern': '/mod/beispiel/b.php', 'access': 'schreiben', 'reason': 'Schreibt B.'},
               ],
               aktionen: [
-                {'kennung': 'abgleich', 'text': 'Abgleich', 'fuerKi': true},
+                {'id': 'abgleich', 'text': 'Abgleich', 'forAi': true},
               ],
             ),
           ),
@@ -327,10 +327,10 @@ void main() {
 
     test('jeder Wechsel zwischen „mit“ und „ohne Weg zur KI“ gilt als Rechteänderung', () {
       final adressen = [
-        {'muster': '/mod/beispiel/a.php', 'art': 'lesen', 'grund': 'Liest A.'},
+        {'pattern': '/mod/beispiel/a.php', 'access': 'lesen', 'reason': 'Liest A.'},
       ];
-      final fenster = {'kennung': 'fenster', 'text': 'Öffnen', 'fuerKi': true};
-      final abgleich = {'kennung': 'abgleich', 'text': 'Abgleich', 'fuerKi': true};
+      final fenster = {'id': 'fenster', 'text': 'Öffnen', 'forAi': true};
+      final abgleich = {'id': 'abgleich', 'text': 'Abgleich', 'forAi': true};
       final ohne = aus(_manifest(werkzeuge: false, zusatzadressen: adressen, aktionen: [fenster]));
       final mitWerkzeugen = aus(_manifest(werkzeuge: true, zusatzadressen: adressen, aktionen: [fenster]));
       final mitAktion = aus(_manifest(werkzeuge: false, zusatzadressen: adressen, aktionen: [fenster, abgleich]));
@@ -346,10 +346,10 @@ void main() {
         _manifest(
           werkzeuge: true,
           zusatzadressen: [
-            {'muster': '/mod/beispiel/a.php', 'art': 'lesen', 'grund': 'A'},
+            {'pattern': '/mod/beispiel/a.php', 'access': 'lesen', 'reason': 'A'},
           ],
           aktionen: [
-            {'kennung': 'abgleich', 'text': 'Abgleich', 'fuerKi': true},
+            {'id': 'abgleich', 'text': 'Abgleich', 'forAi': true},
           ],
         ),
       );
@@ -390,7 +390,7 @@ void main() {
         _manifest(
           version: '1.0.0',
           zusatzadressen: [
-            {'muster': '/mod/beispiel/a.php', 'art': 'lesen', 'grund': 'Alter Grund.'},
+            {'pattern': '/mod/beispiel/a.php', 'access': 'lesen', 'reason': 'Alter Grund.'},
           ],
         ),
       );
@@ -406,7 +406,7 @@ void main() {
         _manifest(
           version: '1.1.0',
           zusatzadressen: [
-            {'muster': '/mod/beispiel/a.php', 'art': 'lesen', 'grund': 'Geänderter Grund.'},
+            {'pattern': '/mod/beispiel/a.php', 'access': 'lesen', 'reason': 'Geänderter Grund.'},
           ],
         ),
         programmInhalt: '#!/bin/sh\necho v1.1\n',
@@ -430,8 +430,8 @@ void main() {
         _manifest(
           version: '1.0.0',
           zusatzadressen: [
-            {'muster': '/mod/beispiel/a.php', 'art': 'lesen', 'grund': 'A'},
-            {'muster': '/mod/beispiel/b.php', 'art': 'schreiben', 'grund': 'B'},
+            {'pattern': '/mod/beispiel/a.php', 'access': 'lesen', 'reason': 'A'},
+            {'pattern': '/mod/beispiel/b.php', 'access': 'schreiben', 'reason': 'B'},
           ],
         ),
       );
@@ -447,7 +447,7 @@ void main() {
         _manifest(
           version: '1.1.0',
           zusatzadressen: [
-            {'muster': '/mod/beispiel/a.php', 'art': 'lesen', 'grund': 'A'},
+            {'pattern': '/mod/beispiel/a.php', 'access': 'lesen', 'reason': 'A'},
           ],
         ),
       );
@@ -465,8 +465,8 @@ void main() {
         _manifest(
           version: '1.2.0',
           zusatzadressen: [
-            {'muster': '/mod/beispiel/a.php', 'art': 'lesen', 'grund': 'A'},
-            {'muster': '/mod/beispiel/b.php', 'art': 'schreiben', 'grund': 'B'},
+            {'pattern': '/mod/beispiel/a.php', 'access': 'lesen', 'reason': 'A'},
+            {'pattern': '/mod/beispiel/b.php', 'access': 'schreiben', 'reason': 'B'},
           ],
         ),
       );
@@ -536,7 +536,7 @@ void main() {
 
     test('geänderte Update-Quellen verlangen eine neue Zustimmung', () async {
       Map<String, Object?> mit(String version, List<String> quellen) =>
-          {..._manifest(version: version), 'updateQuellen': quellen};
+          {..._manifest(version: version), 'updateSources': quellen};
       _pluginAnlegen(pluginsDir, 'beispiel', mit('1.0.0', ['beispiel-org/a']));
       final einstellungen = _EinstellungenOhneDatei();
       final protokoll = Protokoll();
@@ -590,7 +590,7 @@ void main() {
           kurzname: 'dateiplg',
           version: '1.0.0',
           zusatzadressen: [
-            {'muster': '/mod/beispiel/a.php', 'art': 'lesen', 'grund': 'Alt'},
+            {'pattern': '/mod/beispiel/a.php', 'access': 'lesen', 'reason': 'Alt'},
           ],
         ),
       );
@@ -610,7 +610,7 @@ void main() {
           kurzname: 'dateiplg',
           version: '1.1.0',
           zusatzadressen: [
-            {'muster': '/mod/beispiel/a.php', 'art': 'lesen', 'grund': 'Neu begründet'},
+            {'pattern': '/mod/beispiel/a.php', 'access': 'lesen', 'reason': 'Neu begründet'},
           ],
         ),
       );

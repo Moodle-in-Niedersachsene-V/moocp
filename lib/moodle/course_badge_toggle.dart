@@ -69,6 +69,7 @@ Future<String> switchCourseBadge(
       stand: (s) => {'name': s.badge.name, 'aktiv': '${s.badge.active}', 'kriterien': s.criteria},
       zielstand: (s) => {'name': s.badge.name, 'aktiv': '$active', 'kriterien': s.criteria},
       anfrage: (s) async => FreigabeAnfrage(
+          testziel: Testziel(kurse: [course]),
         titel: active ? 'Kursbadge einschalten?' : 'Kursbadge ausschalten?',
         punkte: [
           courseName,

@@ -1,6 +1,6 @@
 # Beispiel-Plugin „Merkblatt“: nur ein Skill
 
-Eine Vorlage für ein Plugin ohne Programm: `plugin.json` ohne `programm` und ein Skill unter `skills/`. moocp startet nichts, es richtet den Skill in den KI-Werkzeugen ein. Ein Plugin mit Programm zeigt [../example-plugin/](../example-plugin/README.md).
+Eine Vorlage für ein Plugin ohne Programm: `plugin.json` ohne `program` und ein Skill unter `skills/`. moocp startet nichts, es richtet den Skill in den KI-Werkzeugen ein. Ein Plugin mit Programm zeigt [../example-plugin/](../example-plugin/README.md).
 
 ## Release
 

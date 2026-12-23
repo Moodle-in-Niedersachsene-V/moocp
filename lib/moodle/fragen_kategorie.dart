@@ -424,6 +424,7 @@ Future<String> kategorieAendern(MoodleZugang moodle, Freigaben freigaben,
         final nach = _pfad(p.zielKats, p.zielEltern, p.bank(p.zielSammlung));
         final teil = p.baum.teil.skip(1).toList();
         return FreigabeAnfrage(
+          testziel: Testziel(cmids: [sammlung, p.zielSammlung]),
           titel: p.verschieben
               ? (p.neuerName == null ? 'Kategorie verschieben?' : 'Kategorie verschieben und umbenennen?')
               : 'Kategorie umbenennen?',
@@ -712,6 +713,7 @@ Future<String> kategorieLoeschen(MoodleZugang moodle, Freigaben freigaben, Vorga
       anfrage: (s) async {
         _loeschenPruefen(s.baum, bank(s));
         return FreigabeAnfrage(
+          testziel: Testziel(cmids: [sammlung], loescht: [s.baum.wurzel.name]),
           titel: 'Leere Fragenkategorie löschen?',
           punkte: [
             'Kategorie „${s.baum.wurzel.name}" (id $kategorie) in Sammlung „${bank(s)}" (cmid $sammlung)',

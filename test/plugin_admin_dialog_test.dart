@@ -10,12 +10,12 @@ import 'package:moocp/profil.dart';
 
 PluginBeschreibung _beschreibung(List<Map<String, Object?>> zusatzadressen) => PluginBeschreibung.ausJson({
   'name': 'Admin-Werkzeug',
-  'kurzname': 'adminwerk',
+  'shortName': 'adminwerk',
   'version': '2.0.0',
-  'schnittstelle': 2,
-  'programm': 'adminwerk.exe',
-  'herkunft': 'Beispiel-Projekt',
-  'zusatzadressen': zusatzadressen,
+  'apiVersion': 3,
+  'program': 'adminwerk.exe',
+  'publisher': 'Beispiel-Projekt',
+  'additionalAddresses': zusatzadressen,
 });
 
 void main() {
@@ -40,8 +40,8 @@ void main() {
         home: Scaffold(
           body: PluginZustimmungDialog(
             eintrag: eintragMit([
-              {'muster': '/admin/settings.php', 'art': 'schreiben', 'grund': 'Ändert eine Einstellung.'},
-              {'muster': '/mod/beispiel/view.php', 'art': 'lesen', 'grund': 'Liest eine Aktivität.'},
+              {'pattern': '/admin/settings.php', 'access': 'schreiben', 'reason': 'Ändert eine Einstellung.'},
+              {'pattern': '/mod/beispiel/view.php', 'access': 'lesen', 'reason': 'Liest eine Aktivität.'},
             ]),
             profile: [profil],
           ),
@@ -60,7 +60,7 @@ void main() {
         home: Scaffold(
           body: PluginZustimmungDialog(
             eintrag: eintragMit([
-              {'muster': '/mod/beispiel/view.php', 'art': 'lesen', 'grund': 'Liest eine Aktivität.'},
+              {'pattern': '/mod/beispiel/view.php', 'access': 'lesen', 'reason': 'Liest eine Aktivität.'},
             ]),
             profile: [profil],
           ),
@@ -77,7 +77,7 @@ void main() {
       'geheim',
       ordner: '/tmp/adminwerk',
       beschreibung: _beschreibung([
-        {'muster': '/admin/plugins.php', 'art': 'lesen', 'grund': 'Liest Plugins.'},
+        {'pattern': '/admin/plugins.php', 'access': 'lesen', 'reason': 'Liest Plugins.'},
       ]),
       port: 48123,
     );

@@ -74,12 +74,12 @@ class PluginVermerke extends ChangeNotifier {
     'plugins': [
       for (final e in eintraege)
         {
-          'kurzname': e.kurzname,
+          'shortName': e.kurzname,
           'repository': e.repository,
-          if (e.eingestellt != null) 'eingestellt': {'grund': e.eingestellt},
+          if (e.eingestellt != null) 'discontinued': {'reason': e.eingestellt},
           if (e.rueckrufe.isNotEmpty)
-            'rueckrufe': [
-              for (final r in e.rueckrufe) {if (r.versionen.isNotEmpty) 'versionen': r.versionen, 'grund': r.grund},
+            'recalls': [
+              for (final r in e.rueckrufe) {if (r.versionen.isNotEmpty) 'versions': r.versionen, 'reason': r.grund},
             ],
         },
     ],

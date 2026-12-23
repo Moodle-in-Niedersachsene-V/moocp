@@ -1286,8 +1286,12 @@ class Antigravity extends KiWerkzeug {
 }
 
 /// Alle Werkzeuge, in der Reihenfolge, in der sie im Dialog stehen.
-List<KiWerkzeug> alleWerkzeuge(Map<String, String> umgebung) =>
-    [ClaudeCode(umgebung), CodexCli(umgebung), LmStudio(umgebung), Antigravity(umgebung)];
+///
+/// Leer in einer zweiten Instanz (MOOCP_INSTANZ): Sie richtet nichts ein und
+/// trägt nichts aus, sonst träfe sie die Einträge der normalen App.
+List<KiWerkzeug> alleWerkzeuge(Map<String, String> umgebung) => instanzName(umgebung, linux: Platform.isLinux) != null
+    ? const []
+    : [ClaudeCode(umgebung), CodexCli(umgebung), LmStudio(umgebung), Antigravity(umgebung)];
 
 /// Ob [befehl] die Brücke von moocp ist: eine vorhandene Datei dieses Namens.
 /// Welche, ist gleich -- installierte App und eigener Bau teilen Einstellungen

@@ -12,7 +12,7 @@ ORDNER="$(cd "$(dirname "$0")" && pwd)"
 ZIEL="${1:-$ORDNER/release}"
 
 feld() { sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" "$ORDNER/plugin.json" | head -n 1; }
-KURZNAME="$(feld kurzname)"
+KURZNAME="$(feld shortName)"
 VERSION="$(feld version)"
 NAME="${KURZNAME:?}_${VERSION:?}.moocp"
 

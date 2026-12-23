@@ -17,7 +17,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $beschreibung = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'plugin.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-$name = '{0}_{1}.moocp' -f $beschreibung.kurzname, $beschreibung.version
+$name = '{0}_{1}.moocp' -f $beschreibung.shortName, $beschreibung.version
 
 $Ziel = (New-Item -ItemType Directory -Force -Path $Ziel).FullName
 # Compress-Archive kennt nur die Endung .zip.

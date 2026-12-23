@@ -25,10 +25,10 @@ const _skill = '---\nname: merkblatt\ndescription: Ein erfundener Skill.\n---\n\
 
 Map<String, Object?> _nurSkill({String version = '1.0.0'}) => {
   'name': 'Merkblatt',
-  'kurzname': 'merkblatt',
+  'shortName': 'merkblatt',
   'version': version,
-  'schnittstelle': 2,
-  'herkunft': 'Beispiel-Projekt',
+  'apiVersion': 3,
+  'publisher': 'Beispiel-Projekt',
   'skills': ['merkblatt'],
 };
 
@@ -120,7 +120,7 @@ void main() {
       expect(alt.programm, isFalse);
       expect(PluginRechte.ausJson(alt.toJson())!.programm, isFalse);
 
-      _pluginOrdner(pluginsDir, {..._nurSkill(version: '2.0.0'), 'programm': 'start.sh'});
+      _pluginOrdner(pluginsDir, {..._nurSkill(version: '2.0.0'), 'program': 'start.sh'});
       File(p.join(e.pfad, 'start.sh')).writeAsStringSync('#!/bin/sh\n');
       final neu = (await plugins.neuLaden(pluginsDir, ordner: e.ordner))!;
       final rechte = PluginRechte.ausBeschreibung(neu.beschreibung!);

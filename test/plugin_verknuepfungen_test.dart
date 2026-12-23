@@ -21,11 +21,11 @@ import 'hilfen/beispiel_plugin.dart';
 
 Map<String, Object?> _manifest({String version = '1.0.0', String kurzname = 'beispiel', String programm = 'beispiel.exe'}) => {
   'name': 'Beispiel',
-  'kurzname': kurzname,
+  'shortName': kurzname,
   'version': version,
-  'schnittstelle': 2,
-  'programm': programm,
-  'herkunft': 'Beispiel-Projekt',
+  'apiVersion': 3,
+  'program': programm,
+  'publisher': 'Beispiel-Projekt',
 };
 
 Directory _plugin(

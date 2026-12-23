@@ -32,7 +32,7 @@ bash example/example-plugin/paket.sh [<Zielordner>]
 powershell -ExecutionPolicy Bypass -File example\example-plugin\paket.ps1 [-Ziel <Zielordner>]
 ```
 
-Jedes Skript baut nur für das System, auf dem es läuft; ein Release für mehrere Systeme sammelt die Archive aller. `plugin.json` ist überall dieselbe und nennt ein `programm`, dessen Name auf jedem System passt (hier `beispiel.exe`). Installiert wird die `.moocp`-Datei in moocp mit „Plugin aus Datei installieren“. Ein eigener Installer ist kein unterstützter Weg mehr.
+Jedes Skript baut nur für das System, auf dem es läuft; ein Release für mehrere Systeme sammelt die Archive aller. `plugin.json` ist überall dieselbe und nennt ein `program`, dessen Name auf jedem System passt (hier `beispiel.exe`). Installiert wird die `.moocp`-Datei in moocp mit „Plugin aus Datei installieren“. Ein eigener Installer ist kein unterstützter Weg mehr.
 
 Schon installierte Versionen von moocp suchen `.zip`. Ein Plugin mit Nutzern liefert deshalb für eine Version beide Dateien: die `.moocp` und dasselbe Archiv als `.zip` samt `.zip.sha256`.
 

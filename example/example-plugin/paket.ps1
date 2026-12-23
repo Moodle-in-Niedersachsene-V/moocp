@@ -18,15 +18,15 @@ $ErrorActionPreference = 'Stop'
 
 $beschreibung = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'plugin.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'x64' }
-$name = '{0}_windows_{1}_{2}.moocp' -f $beschreibung.kurzname, $arch, $beschreibung.version
+$name = '{0}_windows_{1}_{2}.moocp' -f $beschreibung.shortName, $arch, $beschreibung.version
 
 $Ziel = (New-Item -ItemType Directory -Force -Path $Ziel).FullName
 $bau = Join-Path ([IO.Path]::GetTempPath()) ('moocp-paket-' + [guid]::NewGuid())
 try {
-    & (Join-Path $PSScriptRoot 'bauen.ps1') -Ziel (Join-Path $bau $beschreibung.kurzname) -Dart $Dart
+    & (Join-Path $PSScriptRoot 'bauen.ps1') -Ziel (Join-Path $bau $beschreibung.shortName) -Dart $Dart
     # Compress-Archive kennt nur die Endung .zip.
     $zip = Join-Path $bau 'archiv.zip'
-    Compress-Archive -Path (Join-Path $bau "$($beschreibung.kurzname)\*") -DestinationPath $zip
+    Compress-Archive -Path (Join-Path $bau "$($beschreibung.shortName)\*") -DestinationPath $zip
     Move-Item -LiteralPath $zip -Destination (Join-Path $Ziel $name) -Force
 }
 finally {

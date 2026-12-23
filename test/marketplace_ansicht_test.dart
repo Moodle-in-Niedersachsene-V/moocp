@@ -84,11 +84,11 @@ void main() {
   void angebot() {
     github.liste([
       {
-        'kurzname': 'beispiel',
+        'shortName': 'beispiel',
         'repository': _repo,
-        'zielgruppen': ['BBS'],
+        'audiences': ['BBS'],
       },
-      {'kurzname': 'zweites', 'repository': _zweites},
+      {'shortName': 'zweites', 'repository': _zweites},
     ]);
     final eins = beispielBeschreibung(beschreibung: 'Ordnet erfundene Zettel.', bild: 'bild.png');
     github.plugin(_repo, eins, bild: einPixelPng, archiv: pluginArchivBytes(eins));
@@ -305,7 +305,7 @@ void main() {
   void mitUpdate(String kurzname, {bool kaputt = false, bool programm = true}) {
     Map<String, Object?> stand(String version) => {
       ...beispielBeschreibung(kurzname: kurzname, name: 'Muster-$kurzname', version: version),
-      if (programm) 'programm': 'start.sh',
+      if (programm) 'program': 'start.sh',
     };
     final ordner = Directory(p.join(pluginsDir.path, kurzname))..createSync();
     File(p.join(ordner.path, 'plugin.json')).writeAsStringSync(jsonEncode(stand('1.0.0')));
@@ -423,10 +423,10 @@ void main() {
   testWidgets('zurückgerufen: braucht Aufmerksamkeit mit Grund; Update nur mit Klick, auch bei „automatisch“', (tester) async {
     github.liste([
       {
-        'kurzname': 'anna',
+        'shortName': 'anna',
         'repository': 'beispiel-org/moocp-anna',
-        'rueckrufe': [
-          {'versionen': ['1.0.0'], 'grund': 'Erfundene Lücke.'},
+        'recalls': [
+          {'versions': ['1.0.0'], 'reason': 'Erfundene Lücke.'},
         ],
       },
     ]);
@@ -474,12 +474,12 @@ void main() {
   testWidgets('eingestellt: Hinweis mit Grund und Frage zum Deinstallieren; im Angebot nur Installiertes', (tester) async {
     angebot();
     github.liste([
-      {'kurzname': 'beispiel', 'repository': _repo, 'eingestellt': {'grund': 'Erfundenes Ende.'}},
+      {'shortName': 'beispiel', 'repository': _repo, 'discontinued': {'reason': 'Erfundenes Ende.'}},
       {
-        'kurzname': 'zweites',
+        'shortName': 'zweites',
         'repository': _zweites,
-        'rueckrufe': [
-          {'versionen': ['1.0.0'], 'grund': 'Erfundene Lücke.'},
+        'recalls': [
+          {'versions': ['1.0.0'], 'reason': 'Erfundene Lücke.'},
         ],
       },
     ]);

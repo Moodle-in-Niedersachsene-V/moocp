@@ -236,7 +236,9 @@ Future<void> main(List<String> argumente) async {
   );
   // Reste früherer Updates im Temp-Verzeichnis; der Installer, der die App
   // gerade neu gestartet hat, läuft noch und bleibt bis zum nächsten Start.
-  resteWegraeumen();
+  // Eine zweite Instanz (MOOCP_INSTANZ) räumt nicht: Der Temp-Bereich ist mit
+  // der normalen App geteilt, die dort gerade ein Update bereitliegen haben kann.
+  if (!zweiteInstanz) resteWegraeumen();
   // Gestartet wird der MCP-Server erst, wenn die App eingerichtet und
   // angemeldet ist (_HauptseiteState._mcpStarten).
   final haupt = instanzen.first;
@@ -250,8 +252,9 @@ Future<void> main(List<String> argumente) async {
       arbeitsordner,
       weitere: instanzen.sublist(1),
       instanzErstellen: instanzErstellen,
-      updatefaehig: updateMoeglich(argumente, Platform.environment),
-      updatePaket: updatePaket(argumente, Platform.environment),
+      // Eine zweite Instanz (MOOCP_INSTANZ) aktualisiert die App nicht.
+      updatefaehig: !zweiteInstanz && updateMoeglich(argumente, Platform.environment),
+      updatePaket: zweiteInstanz ? null : updatePaket(argumente, Platform.environment),
       pluginUpdatefaehig: pluginUpdateMoeglich(argumente),
       marketplaceTaeglich: !argumente.contains(keinUpdateSchalter),
       pluginsLaden: () =>
@@ -593,7 +596,11 @@ class MoocpApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: testbetriebAktiv ? '$appName – DEBUG TESTBETRIEB' : appName,
+      title: testbetriebAktiv
+          ? '$appName – DEBUG TESTBETRIEB'
+          : zweiteInstanz
+          ? '$appName – TESTINSTANZ'
+          : appName,
       debugShowCheckedModeBanner: false,
       // Über allen Seiten und Dialogen: im Testbetrieb der rote Hinweis.
       builder: (context, kind) => TestbetriebRahmen(kind: kind ?? const SizedBox.shrink()),
@@ -1315,7 +1322,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
         marketplace: _marketplace,
         pluginUpdatefaehig: widget.pluginUpdatefaehig,
         moodle: _moodle,
-        einrichtungPruefen: _einrichtungsstand,
+        einrichtungPruefen: zweiteInstanz ? null : _einrichtungsstand,
         onEinrichtungGeprueft: (stand) {
           // As after the dialog: what the teacher has seen does not open it
           // again at the next start.
@@ -1648,6 +1655,10 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   /// immer ([immer]); ohne Einrichtung läuft die App nicht
   /// (einrichtung_dialog.dart). Liefert, ob die App eingerichtet ist.
   Future<bool> _einrichtungPruefen({bool immer = false}) async {
+    if (zweiteInstanz) {
+      widget.protokoll.eintrag(Art.info, 'Testinstanz: KI-Werkzeuge werden nicht eingerichtet');
+      return true;
+    }
     Einrichtungsstand? stand;
     try {
       stand = await _einrichtungsstand();

@@ -19,11 +19,11 @@ Directory _pluginOrdner(Directory plugins, Map<String, Object?> manifest) {
   File(p.join(ordner.path, 'plugin.json')).writeAsStringSync(
     jsonEncode({
       'name': 'Laufzeit',
-      'kurzname': 'laufzeit',
+      'shortName': 'laufzeit',
       'version': '1.0.0',
-      'schnittstelle': 2,
-      'werkzeuge': true,
-      'herkunft': 'Beispiel-Projekt',
+      'apiVersion': 3,
+      'tools': true,
+      'publisher': 'Beispiel-Projekt',
       ...manifest,
     }),
   );
@@ -136,8 +136,8 @@ void main() {
   group('argumente', () {
     test('stehen in ihrer Reihenfolge vor --port <Port>', () async {
       final ordner = _pluginOrdner(pluginsDir, {
-        'programm': 'laufzeit',
-        'argumente': ['app/server.js', '--leise'],
+        'program': 'laufzeit',
+        'arguments': ['app/server.js', '--leise'],
       });
       File(p.join(ordner.path, 'laufzeit')).writeAsStringSync('x');
       final (plugins, _) = await zugestimmt();
@@ -161,8 +161,8 @@ void main() {
       'ein Plugin in Python startet über argumente und antwortet',
       () async {
         final ordner = _pluginOrdner(pluginsDir, {
-          'programm': 'python',
-          'argumente': ['server.py', '--gruss', 'hallo welt'],
+          'program': 'python',
+          'arguments': ['server.py', '--gruss', 'hallo welt'],
         });
         File(p.join(ordner.path, 'python')).writeAsStringSync('#!/bin/sh\nexec $python "\$@"\n');
         Process.runSync('chmod', ['+x', p.join(ordner.path, 'python')]);

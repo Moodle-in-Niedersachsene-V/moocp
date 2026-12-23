@@ -106,7 +106,7 @@ Future<String> switchCourseBadge(
         awardedAfter = after.awarded;
         return Rueckprobe(
           abweichungen: [
-            if (after.active != active) 'Status: ${after.status}',
+            if (after.archived || after.active != active) 'Status: ${after.status}',
           ],
           nichtGeprueft: [if (active) 'Benachrichtigungen an Lernende'],
         );

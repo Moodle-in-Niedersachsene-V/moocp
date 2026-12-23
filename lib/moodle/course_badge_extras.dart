@@ -451,6 +451,7 @@ Schreibaktion _removeAction(MoodleZugang moodle, String description, String scri
       return () async {
         final response = await send();
         if (moodle.umleitungsziel(response)?.path.endsWith(script) ?? false) return;
+        if (response.status == 403) throw FormularAbgelehnt('Moodle hat das Entfernen nicht erlaubt (HTTP 403).');
         throw MoodleFehler('Moodle antwortete beim Entfernen mit HTTP ${response.status}. Der Schreibausgang ist unklar.');
       };
     });

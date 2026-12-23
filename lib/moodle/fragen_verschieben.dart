@@ -162,6 +162,7 @@ Future<String> fragenVerschieben(MoodleZugang moodle, Freigaben freigaben,
   String bank(int cmid) => p.banken.firstWhere((b) => b.cmid == cmid).name;
 
   final ja = await freigaben.anfragen(FreigabeAnfrage(
+    testziel: Testziel(cmids: [sammlung, zielSammlung]),
     titel: fragen.length == 1 ? 'Frage verschieben?' : '${fragen.length} Fragen verschieben?',
     punkte: [
       'Von: Sammlung „${bank(sammlung)}" (cmid $sammlung)',

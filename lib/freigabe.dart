@@ -175,6 +175,7 @@ class CollectiveSummary {
 
 class FreigabeAnfrage {
   FreigabeAnfrage({
+    this.testziel,
     required this.titel,
     required this.punkte,
     required this.vergleich,
@@ -339,6 +340,9 @@ class FreigabeAnfrage {
   String? get aufrufer => _aufrufer;
   String? _aufrufer;
 
+  /// Was die Anfrage anfasst (Testbetrieb ohne Klicks); null heißt „fragen“.
+  final Testziel? testziel;
+
   final Completer<bool> _antwort = Completer<bool>();
   bool get offen => !_antwort.isCompleted;
 
@@ -347,6 +351,22 @@ class FreigabeAnfrage {
   /// erteilt, aber auch nicht abgelehnt.
   bool get verfallen => _verfallen;
   bool _verfallen = false;
+}
+
+/// Was eine Anfrage anfasst. Nur der Testbetrieb ohne Klicks (E20) liest das:
+/// Ohne diese Angabe, oder wenn sich darin etwas keinem Testkurs zuordnen
+/// lässt, fragt die App wie sonst.
+class Testziel {
+  const Testziel({this.kurse = const [], this.cmids = const [], this.loescht = const []});
+
+  /// Die betroffenen Kurse; ein null heißt „unbekannt“.
+  final Iterable<int?> kurse;
+
+  /// Aktivitäten, deren Kurs die App erst ermitteln muss.
+  final Iterable<int?> cmids;
+
+  /// Die Namen dessen, was gelöscht wird.
+  final Iterable<String> loescht;
 }
 
 /// Der Satz, mit dem eine Antwort sagt, dass der Testbetrieb freigegeben hat:
@@ -388,6 +408,10 @@ class Freigaben extends ChangeNotifier {
       {this.frist = fristVorgabe, this.stufe = Bestaetigungen.vorgabe, this._timer = Timer.new});
 
   static const _testfreigabe = #begrenzteTestfreigabe;
+
+  /// Ob der Testbetrieb ohne Klicks [a] beantworten darf; setzt der
+  /// MCP-Dienst, solange er läuft. Gefragt wird nur mit dem Bauschalter.
+  Future<bool> Function(FreigabeAnfrage a)? ohneKlicks;
   int testfreigaben = 0;
 
   /// Nur der gebundene Testablauf darf seine eigenen Anfragen automatisch freigeben,
@@ -513,6 +537,19 @@ class Freigaben extends ChangeNotifier {
       return true;
     }
     if (abgebrochen()) return false;
+    // Testbetrieb ohne Klicks: auch „immer fragen", nie eine Übergabe (dort
+    // muss jemand im Browser arbeiten) und nie die Datenschutzwarnung (A1).
+    if (testbetriebOhneKlicks && ohneKlicks != null && a.testziel != null && !a.uebergabe && a.datenschutz == null) {
+      final erlaubt = await ohneKlicks!(a);
+      if (abgebrochen()) return false;
+      if (erlaubt) {
+        testfreigaben++;
+        abbruch?.zaehler?.testfreigaben++;
+        protokoll.eintrag(Art.schreiben, 'Testbetrieb ohne Klicks, automatisch freigegeben: $titel');
+        a._antwort.complete(true);
+        return true;
+      }
+    }
     // Testbetrieb: Automatisch freigegeben wird nur, was nicht „immer fragen"
     // ist. Eine Anfrage mit `ab: keine` (Übergabe-Bitte, fachliche Zuordnung,
     // Wiederholung) geht wie im Normalbetrieb an die Lehrkraft; Ausnahmen

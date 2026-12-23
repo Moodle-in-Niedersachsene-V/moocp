@@ -455,6 +455,7 @@ Future<String> _claudeAnAnfang(
       anfrage: (s) async {
         final ziel = s.liste.first;
         return FreigabeAnfrage(
+          testziel: Testziel(kurse: [kurs]),
           titel: 'Verschieben?',
           punkte: [
             'Verzeichnis „${s.aktivitaet.name}“ in ${await kursBezeichnung(moodle, kurs)}',

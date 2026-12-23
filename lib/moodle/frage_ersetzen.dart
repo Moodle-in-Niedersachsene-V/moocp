@@ -132,6 +132,7 @@ Future<String> frageErsetzen(
   final bool ja;
   try {
     ja = await freigaben.anfragen(FreigabeAnfrage(
+    testziel: Testziel(cmids: [sammlung, for (final (t, _, _) in plaene) t.cmid], loescht: [if (loeschen) alt.name]),
     titel: 'Frage ersetzen?',
     punkte: [
       'Fragensammlung cmid $sammlung, Kategorie „${k.name}"',

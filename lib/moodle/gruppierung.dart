@@ -418,6 +418,7 @@ Future<String> gruppierungAnlegen(
         'gruppen': [...?s.bestehende?.gruppen.map(_ohneZahl), ...s.zuordnen].join('\n'),
       },
       anfrage: (s) async => FreigabeAnfrage(
+          testziel: Testziel(kurse: [kurs]),
         titel: s.bestehende == null ? 'Gruppierung anlegen?' : 'Gruppen einer Gruppierung ergänzen?',
         punkte: [
           '${s.bestehende == null ? 'Gruppierung' : 'Bestehende Gruppierung'} „$wunsch" in ${await kursBezeichnung(moodle, kurs)}',

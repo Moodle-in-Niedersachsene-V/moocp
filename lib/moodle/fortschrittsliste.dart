@@ -1220,6 +1220,7 @@ Future<String> fortschrittslisteAendern(MoodleZugang moodle, Freigaben freigaben
           vorschau = _vorschau(vorschau, a);
         }
         return FreigabeAnfrage(
+          testziel: Testziel(kurse: [kurs], loescht: [for (final id in geloescht) vorhanden(s.eintraege, id).text]),
             titel: 'Fortschrittsliste ändern?',
             punkte: punkte,
             vergleich: const [],

@@ -605,6 +605,7 @@ Future<String> wikiseiteSchreiben(MoodleZugang moodle, Freigaben freigaben,
     if (vorhanden != null) {
       final v = zeilenVergleich(vorhanden.text, (html_parser.parseFragment(html).text ?? '').replaceAll(RegExp(r'\s+'), ' ').trim());
       return FreigabeAnfrage(
+        testziel: Testziel(kurse: [kurs]),
         titel: 'Wikiseite überschreiben?',
         ab: ersetzt ? Bestaetigungen.mittel : await fuellenAb(moodle, kurs, [cmid]),
         punkte: [
@@ -619,6 +620,7 @@ Future<String> wikiseiteSchreiben(MoodleZugang moodle, Freigaben freigaben,
     // Sichtbares Wiki: Die Seite erscheint sofort, Freigabe ab „mittel“. In
     // einem verborgenen Wiki sieht sie niemand -- Freigabe erst bei „alle“.
     return FreigabeAnfrage(
+      testziel: Testziel(kurse: [kurs]),
       titel: 'Wikiseite anlegen?',
       punkte: [
         'Neue Seite „$name“ in $wo',
@@ -815,6 +817,7 @@ Future<String> wikiseiteLoeschen(MoodleZugang moodle, Freigaben freigaben,
           throw MoodleFehler('Die Startseite wird nicht gelöscht -- ohne sie ist das Wiki leer.');
         }
         return FreigabeAnfrage(
+          testziel: Testziel(cmids: [cmid], loescht: [s.seite.titel]),
           titel: 'Wikiseite endgültig löschen?',
           punkte: [
             'Seite „${s.seite.titel}“ im Wiki cmid $cmid (${s.seite.text.length} Zeichen)',

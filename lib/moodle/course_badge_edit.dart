@@ -491,6 +491,7 @@ Future<String> editCourseBadge(
       anfrage: (s) async {
         final (before, after) = _comparison(s, changes, activities);
         return FreigabeAnfrage(
+          testziel: Testziel(kurse: [course]),
           titel: 'Kursbadge ändern?',
           punkte: [
             courseName,
@@ -558,6 +559,7 @@ Future<String> copyCourseBadge(
       stand: (b) => {'badge': '${b.name}\n${b.status}\n${b.inactive}\n${b.awarded}\n${b.criteria}'},
       zielstand: (b) => {'badge': 'copy of ${b.id}'},
       anfrage: (b) async => FreigabeAnfrage(
+          testziel: Testziel(kurse: [course]),
         titel: 'Kursbadge kopieren?',
         punkte: [
           courseName,

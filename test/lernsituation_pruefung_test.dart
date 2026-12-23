@@ -368,10 +368,11 @@ void Function(String) _eineWeitere(
   int nr, {
   Map<String, String> dateien = const {},
   Map<String, Object?> extra = const {},
+  String? typ,
 }) {
-  final (o, typ, name, d, e) = _alleWeiteren[nr];
+  final (o, art, name, d, e) = _alleWeiteren[nr];
   return (ordner) => _weitere(ordner, [
-    (o, typ, name, {...d, ...dateien}, {...e, ...extra}),
+    (o, typ ?? art, name, {...d, ...dateien}, {...e, ...extra}),
   ]);
 }
 
@@ -1024,6 +1025,7 @@ final List<_Fall> _faelle = [
     ),
     r'Link ohne Adresse',
   ),
+  ('Unterkurs ohne Zielkurs', _eineWeitere(6, typ: 'subcourse'), r'Unterkurs ohne Zielkurs'),
   (
     'Skript im Text',
     _r(_ab1, '<p>Erkläre in je einem Satz', '<script>los()</script>\n<p>Erkläre in je einem Satz'),
@@ -1456,6 +1458,28 @@ void main() {
           final e = moodlePruefen(ao, _abschnitt, vorlagen: _vorlagen);
           expect(e.code, soll, reason: e.ausgabe);
           expect(e.ausgabe, matches(RegExp(erwartet)), reason: e.ausgabe);
+        } finally {
+          t.deleteSync(recursive: true);
+        }
+      });
+    }
+  });
+
+  group('the CLAUDE directory of a section', () {
+    for (final (type, code) in [('folder', 0), ('board', 1)]) {
+      test('a $type named CLAUDE: exit $code', () {
+        final t = _tmp();
+        try {
+          final entwurf = p.join(t.path, 'entwurf'), ao = p.join(t.path, 'arbeitsordner');
+          _kopiere(_beispiel, entwurf);
+          _nachMoodle(entwurf, ao);
+          final datei = File(p.join(ao, 'kurs-$_kurs.json'));
+          final kurs = jsonDecode(datei.readAsStringSync()) as Map<String, dynamic>;
+          (kurs['cm'] as List).add({'id': 999, 'name': 'CLAUDE', 'module': type, 'visible': 0});
+          ((kurs['section'] as List).first['cmlist'] as List).add(999);
+          datei.writeAsStringSync(jsonEncode(kurs));
+          final e = moodlePruefen(ao, _abschnitt, vorlagen: _vorlagen);
+          expect(e.code, code, reason: e.ausgabe);
         } finally {
           t.deleteSync(recursive: true);
         }

@@ -12,6 +12,8 @@
 
 import 'dart:io';
 
+import 'package:path/path.dart' as p;
+
 import 'kindprozess.dart';
 
 /// Wie das Hilfsprogramm gestartet wird; Tests setzen ein Double ein, damit nie
@@ -30,6 +32,15 @@ Future<Process> _starten(
   Map<String, String> dazu = const {},
 }) => prozessStarten(programm, argumente, modus: modus, dazu: dazu);
 
+/// Das AppImage, aus dem [programm] läuft, sonst null. APPIMAGE allein genügt
+/// nicht: Es erbt auch, was aus einem fremden AppImage gestartet wird; die App
+/// selbst läuft dann nicht aus dessen Einhängeort (APPDIR).
+String? eigenesAppImage(Map<String, String> umgebung, String programm) {
+  final datei = umgebung['APPIMAGE'], ordner = umgebung['APPDIR'];
+  if (datei == null || datei.isEmpty || ordner == null || ordner.isEmpty) return null;
+  return p.posix.isWithin(ordner, programm) ? datei : null;
+}
+
 /// Die Datei, die moocp neu startet: beim AppImage dessen eigener Pfad (die
 /// laufende Datei liegt in einem Einhängeort, der mit dem Ende verschwindet),
 /// sonst die laufende ausführbare Datei.
@@ -39,11 +50,8 @@ String neustartProgramm({
   bool? linux,
 }) {
   final env = umgebung ?? Platform.environment;
-  final appImage = env['APPIMAGE'];
-  if ((linux ?? Platform.isLinux) && appImage != null && appImage.isNotEmpty) {
-    return appImage;
-  }
-  return laufend ?? Platform.resolvedExecutable;
+  final exe = laufend ?? Platform.resolvedExecutable;
+  return (linux ?? Platform.isLinux) ? eigenesAppImage(env, exe) ?? exe : exe;
 }
 
 /// Startet das Hilfsprogramm, das auf das Ende von Prozess [prozess] (Vorgabe: dieser) wartet (höchstens

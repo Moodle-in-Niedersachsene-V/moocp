@@ -7,6 +7,9 @@
 
 ### 🚀 Neu
 - Forenbeiträge: Nach einem neuen Thema liest moocp Ihren eigenen Beitrag zurück und meldet, ob Betreff und Text so gespeichert sind oder was abweicht (etwa verlorene Sprungmarken); die KI erhält keine Forumsinhalte. Antworten werden weiterhin nicht zurückgelesen.
+- Unterkurse (`mod_subcourse`) anlegen und ändern: Den Zielkurs nennt die KI mit Nummer und Name, die Freigabe zeigt ihn. Ist der bisherige Zielkurs nicht mehr wählbar, ändert moocp nichts.
+- Fortschrittsbalken: Ist auf Ihrer Moodle-Instanz der Block „Abschlussfortschritt“ installiert, fügt die KI ihn in einen Kurs ein, zeigt ihn auf allen Seiten des Kurses, stellt ihn ein und entfernt ihn wieder. Was er über Lernende anzeigt, liest sie nicht.
+- Linux: moocp aktualisiert sich nach einem Klick selbst (Installer und AppImage ohne weitere Rückfrage, das Debian-Paket mit der Passwortabfrage des Systems); installiert wird nur mit passender Prüfsumme.
 - Die KI bietet nur noch an, was Ihre Moodle-Instanz kann: Fehlende Aktivitäten (etwa Board oder Lernlandkarte) und abgeschaltete Badges oder Abschlussverfolgung stellt moocp nach der Anmeldung fest; die zugehörigen Werkzeuge verschwinden, und `kurs_uebersicht` und `status` nennen, was fehlt. Die Skills schlagen es nicht vor. Nach dem Update „KI-Werkzeuge einrichten“ bestätigen.
 - Plugins finden, ansehen und installieren: Die Einstellungen zeigen unter „Plugins“ die installierten Plugins und das Angebot des Marketplace nebeneinander, mit Suche und Zielgruppe. Vor dem Einschalten fragt moocp wie bisher um Ihre Zustimmung.
 - Plugins aktuell halten: Je Plugin wählen Sie „benachrichtigen“ (Vorgabe), „automatisch“ (installiert ohne Klick, fragt aber immer bei geänderten Rechten) oder „nicht suchen“; eine abgeschaltete Suche bleibt abgeschaltet.
@@ -29,8 +32,11 @@
 - Tests: Einzelne Seitenumbrüche setzen und entfernen, Testabschnitte anlegen, umbenennen und löschen sowie festlegen, dass eine Frage erst nach der vorigen beantwortbar ist, mit Freigabe und Rückleseprobe.
 - Tests: Safe Exam Browser: Werte, die im gewählten Modus ohne Wirkung wären, und eine Konfigurationsdatei außerhalb ihres Modus weist moocp jetzt ab, statt Erfolg zu melden; bei gesperrten Feldern (etwa nach Versuchen) sagt die Meldung, warum.
 - Tests: Überschreibungen für Gruppen lassen sich lesen, anlegen, ändern und löschen (etwa mehr Zeit oder eigene Zeiten für eine Gruppe), mit Freigabe und Rückleseprobe. Überschreibungen für einzelne Personen bleiben aus Datenschutzgründen gesperrt.
+- Planungsgespräch: Vor Vorschlägen für einen neuen Kurs, eine neue Lernsituation oder einen größeren Umbau klärt die KI kurz die offenen Punkte, auf „grill mich“ gründlich; Ziel, Gründe und Begriffe bleiben auf Wunsch im Kurs stehen.
+- Fragen: Widersprechen sich Antworten und Rückmeldungen (etwa eine falsche Antwort mit „Richtig!“), nennt die KI die Stellen vor dem Schreiben im Plan.
 
 ### 🐛 Fehlerbehebungen
+- Lernsituationen: Die Prüfung meldet das Verzeichnis „CLAUDE“ eines Abschnitts nicht mehr als nicht genannte Aktivität.
 - `status` wartet nicht mehr minutenlang: Die KI bekommt sofort, wie es um jedes Profil steht (angemeldet, wartet auf Anmeldung, wartet auf Dialog).
 - Datenschutz: `aktivitaet_lesen`, `abschnitt_lesen` und `aendern` geben die Vergleichswerte persönlicher Profilfelder in Voraussetzungen (etwa eine E-Mail-Adresse) nicht mehr an die KI; `aendern` lässt einen verborgenen Wert in Moodle unverändert.
 - Protokoll: Kennwörter eines Tests (auch das zum Beenden des Safe Exam Browsers), die die KI mitgibt, stehen nicht mehr in der Aufrufzeile des Protokolls.

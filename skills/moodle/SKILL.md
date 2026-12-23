@@ -1,6 +1,6 @@
 ---
 name: moodle
-description: "Moodle-Kurse mit moocp lesen und bearbeiten: Textfelder, Textseiten, Aufgaben, Verzeichnisse, Dateien, Links, Unterabschnitte, Bücher, Fortschrittslisten, Wikis, Boards und Kanban-Boards anlegen, ändern, verschieben, verbergen, löschen; Forenbeiträge und Ankündigungen schreiben; Bilder und Zeichnungen einbinden; Bewertungsraster und Notenstufen festlegen; Kursbadges verwalten. Immer verwenden bei Moodle-URLs (course/view.php, mod/assign, mod/page, mod/wiki, mod/forum, mod/board, mod/kanban, mod/learningmap, modedit.php) oder wenn von Moodle, einem Kurs, einer Lernsituation, einem Kapitel, Abschnitt, Unterabschnitt, einer Aufgabe, einem Arbeitsauftrag, Textfeld, einer Textseite oder einem Verzeichnis die Rede ist, auch ohne das Wort Moodle. Auch Blätter aus PDF, ODT oder DOCX nach Moodle übernehmen. Didaktische Entwürfe macht der Skill lernsituation, Tests und Fragen der Skill moodle-fragen. Nicht verwenden für Serveradministration, Plugin-Entwicklung, Noten, Bewertungen einzelner Lernender oder Abgaben."
+description: "Moodle-Kurse mit moocp lesen und bearbeiten: Textfelder, Textseiten, Aufgaben, Verzeichnisse, Dateien, Links, Unterabschnitte, Bücher, Fortschrittslisten, Wikis, Boards und Kanban-Boards anlegen, ändern, verschieben, verbergen, löschen; Forenbeiträge und Ankündigungen schreiben; Bilder und Zeichnungen einbinden; Bewertungsraster und Notenstufen festlegen; Kursbadges verwalten; Kurse planen (Planungsgespräch, „grill mich“). Immer verwenden bei Moodle-URLs (course/view.php, mod/assign, mod/page, mod/wiki, mod/forum, mod/board, mod/kanban, mod/learningmap, modedit.php) oder wenn von Moodle, Kurs, Lernsituation, Kapitel, Abschnitt, Unterabschnitt, Aufgabe, Arbeitsauftrag, Textfeld, Textseite oder Verzeichnis die Rede ist, auch ohne das Wort Moodle. Auch Blätter aus PDF, ODT oder DOCX übernehmen. Didaktische Entwürfe macht der Skill lernsituation, Tests und Fragen der Skill moodle-fragen. Nicht verwenden für Serveradministration, Plugin-Entwicklung, Noten, Bewertungen einzelner Lernender oder Abgaben."
 ---
 
 # Moodle-Kurse über die App bearbeiten
@@ -19,11 +19,11 @@ Moodle-Instanz hat einen eigenen Server mit eigenem Präfix (etwa
 | Wofür | Werkzeuge |
 |---|---|
 | Lage | `status`, `meine_kurse`, `kurs_uebersicht`, `kurs_hinweise`, `kurs_filter` |
-| Lesen | `aktivitaet_lesen`, `abschnitt_lesen`, `buch_lesen`, `wiki_lesen`, `fortschrittsliste_lesen`, `board_lesen`, `kanban_lesen`, `bewertungsschema_lesen`, `voraussetzungen_lesen`, `notenstufen_lesen`, `kursbadges_lesen` |
+| Lesen | `aktivitaet_lesen`, `abschnitt_lesen`, `buch_lesen`, `wiki_lesen`, `fortschrittsliste_lesen`, `board_lesen`, `kanban_lesen`, `bewertungsschema_lesen`, `voraussetzungen_lesen`, `notenstufen_lesen`, `kursblock_lesen`, `kursbadges_lesen` |
 | Anlegen | `aktivitaet_anlegen`, `abschnitt_anlegen`, `buchkapitel_anlegen`, `wikiseite_schreiben`, `kursbadge_anlegen`, `kursbadge_kopieren` |
 | Forumsschreiben | `forum_thema_anlegen`, `forum_antworten` – keine fremden Beiträge lesen |
-| Ändern | `aendern`, `aendern_mehrere`, `kursbadge_aendern`, `kursbadge_schalten`, `kursbadge_extras_aendern`, `kursbadge_archivieren`, `links_setzen`, `claude_schreiben`, `fortschrittsliste_aendern`, `board_aendern`, `kanban_aendern`, `bewertungsschema_setzen`, `notenstufen_setzen`, `voraussetzungen_setzen`, `filter_setzen`, `buch_ordnen`, `buchkapitel_verschieben`, `buchkapitel_sichtbarkeit_setzen` |
-| Kursrahmen | `sichtbarkeit_setzen`, `verschieben`, `duplizieren`, `loeschen`, `buchkapitel_loeschen`, `wikiseite_loeschen`, `kursbadge_loeschen` |
+| Ändern | `aendern`, `aendern_mehrere`, `kursbadge_aendern`, `kursbadge_schalten`, `kursbadge_extras_aendern`, `kursbadge_archivieren`, `links_setzen`, `claude_schreiben`, `fortschrittsliste_aendern`, `board_aendern`, `kanban_aendern`, `bewertungsschema_setzen`, `notenstufen_setzen`, `kursblock_setzen`, `voraussetzungen_setzen`, `filter_setzen`, `buch_ordnen`, `buchkapitel_verschieben`, `buchkapitel_sichtbarkeit_setzen` |
+| Kursrahmen | `sichtbarkeit_setzen`, `verschieben`, `duplizieren`, `loeschen`, `buchkapitel_loeschen`, `wikiseite_loeschen`, `kursblock_entfernen`, `kursbadge_loeschen` |
 | Sichern | `sichern_aktivitaet`, `sichern_auswahl`, `sicherung_status`, `sicherung_loeschen` |
 | Wiederherstellen | `wiederherstellen_datei`, `wiederherstellung_status`, `anhaenge_reparieren` |
 | Übertragung | `uebertragen` |
@@ -120,6 +120,12 @@ Nicht jede Moodle-Instanz hat alles: Manche Aktivitäten sind nicht installiert,
 
 Was auf dieser Liste steht, schlägst du nie vor und erwähnst es nicht von dir aus — auch nicht als „leider nicht möglich“. Die Lehrkraft kann daran nichts ändern, und ein Vorschlag, der nicht geht, kostet sie Zeit. Das gilt auch für die Anregungen zu den Aktivitäten und für Entwürfe: Plane den Schritt mit etwas, das es gibt. Fragt die Lehrkraft ausdrücklich danach, sagst du, dass es das in Moodle gibt, diese Instanz es aber nicht anbietet, und schlägst bei Bedarf vor, was hier denselben Zweck erfüllt.
 <!-- >>> gemeinsam/angebot.md -->
+
+<!-- <<< gemeinsam/planungsgespraech.md - von build.py erzeugt, hier nicht bearbeiten -->
+## Planungsgespräch („Grilling") vor den Vorschlägen
+
+Bei einem **neuen Kurs**, einer **neuen Lernsituation** und vor einem **größeren Umbau** klärst du erst, was die Lehrkraft erreichen will, und schlägst dann vor. Von selbst ist das Gespräch kurz: eine Runde mit den Lücken, mit empfohlenen Antworten und dem Angebot, gründlich befragt zu werden. Auf **„grill mich"** (oder „befrage mich gründlich") wird es gründlich, in mehreren Runden, bis die Lehrkraft „reicht" sagt oder nichts mehr offen ist. Bei einer Einzeländerung oder einem einzelnen Test gibt es keins, damit kleine Aufträge klein bleiben. **Lies vor jedem Planungsgespräch `references/planungsgespraech.md`** — dort stehen Ablauf, Themen und was davon im Kurs festgehalten wird.
+<!-- >>> gemeinsam/planungsgespraech.md -->
 
 <!-- <<< gemeinsam/plan.md - von build.py erzeugt, hier nicht bearbeiten -->
 ## Erst der Plan, dann das Schreiben
@@ -651,7 +657,8 @@ Rechenaufgaben **variierende Zahlenwerte**. Nenne alle drei und verweise auf
 Textseite (`page`), Textfeld (`label`), Aufgabe (`assign`), Verzeichnis
 (`folder`), Datei (`resource`), Link (`url`), Unterabschnitt (`subsection`),
 Buch (`book`), Test (`quiz`), Fragensammlung (`qbank`), Fortschrittsliste
-(`checklist`), Wiki (`wiki`), Board (`board`), Kanban-Board (`kanban`) und
+(`checklist`), Wiki (`wiki`), Board (`board`), Kanban-Board (`kanban`), Unterkurs
+(`subcourse`, Zielkurs mit Nummer und Name, `references/bearbeiten.md`) und
 Lernlandkarte (`learningmap`), die du anlegst und deren Ziele du setzt, deren
 Karte du aber nicht bearbeitest (`references/lernlandkarte.md`).
 
@@ -866,6 +873,7 @@ Diese Typen haben eigene Werkzeuge, weil ihr Inhalt nicht im Formular steht. **L
 | Kursbadge archivieren | `kursbadge_archivieren` | Für verliehene Badges, die nicht mehr verliehen werden sollen; die Verleihungen bleiben. Im Plan sagen: Moodle hat keinen Knopf zurück, korrigieren geht nur mit einer Kopie ohne die bisherigen Verleihungen (auch auf der Stufe „keine“ sagen) |
 | Kursbadge löschen | `kursbadge_loeschen` | Nur ausgeschaltete, nie verliehene Badges, unwiderruflich; die App fragt auf jeder Stufe. Sonst ausschalten oder archivieren. Verleihungen nimmt niemand weg, auch nicht auf Wunsch über diesen Weg: Es gibt keinen |
 | Notenstufen eines Kurses | `notenstufen_lesen`, `notenstufen_setzen` | Einrichtung des Kurses: `stufen` ersetzt alle Stufen, `standard` kehrt zum Standard der Website zurück; im Plan stehen alle Stufen mit ihrer Grenze in Prozent |
+| Fortschrittsbalken (Block „Abschlussfortschritt“) | `kursblock_lesen`, `kursblock_setzen`, `kursblock_entfernen` | Erst lesen: Ist er nicht installiert, sag das und such keinen Umweg. Ist die Abschlussverfolgung im Kurs aus, sag es vor dem Plan. Im Plan: Lernende sehen den Block sofort; Vorgabe auf allen Seiten des Kurses und in Kursreihenfolge. Ist er schon da, wird er eingestellt, nicht noch einmal eingefügt. Er zählt nur Aktivitäten mit Abschlussverfolgung. Was er anzeigt, liest du nie, auch nicht per Bildschirmfoto oder Übersicht |
 | Voraussetzungen („Zugriff einschränken“) einer Aktivität oder eines Abschnitts | `voraussetzungen_lesen`, `voraussetzungen_setzen` | einzelne Bedingungen statt ganzem JSON; Namen und Nummern aus dem Formular; nie Mitglieder (`references/bearbeiten.md`) |
 | Gruppierungen und Gruppen eines Kurses | `gruppierungen_lesen` (Namen und Nummern, auch der Gruppen ohne Gruppierung), `gruppierung_anlegen`; zugeordnet wird mit `aendern` (`groupingid`) | nur Namen und Nummern, nie Mitglieder; „Name zurückgehalten“ heißt: Der Name ähnelt dem einer Person im Kurs, arbeite mit der Nummer, rate ihn nicht und gib den Platzhalter nie als Namen an (auch nicht an `gruppierung_anlegen`); fehlt eine Gruppierung, fragst du die Lehrkraft (`references/bearbeiten.md`) |
 

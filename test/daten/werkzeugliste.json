@@ -415,7 +415,7 @@
       },
       {
         "name": "aktivitaet_anlegen",
-        "description": "Legt eine Aktivität an: page (Textseite), label (Textfeld), assign (Aufgabe), folder (Verzeichnis), subsection (Unterabschnitt), book (Buch), quiz (Test), qbank (Fragensammlung), checklist (Fortschrittsliste), wiki (Wiki), board (Board), kanban (Kanban-Board), url (Link), resource (Datei). Inhalt aus einem Ordner im Arbeitsordner (optional; Textseite und Textfeld brauchen ihn): <feld>.html (Textseite: page.html; sonst introeditor.html für die Beschreibung, Aufgabe zusätzlich activityeditor.html für die Arbeitsanweisungen), eingebundene Bilder in dateien/ als src=\"@@PLUGINFILE@@/<name>\" (interaktive Elemente als <iframe sandbox=\"allow-scripts\" src=\"@@PLUGINFILE@@/<name>.html\">, ihren Kopf setzt die App), Dateibereiche in bereiche/<feld>/ (Verzeichnis: bereiche/files/, Aufgabe: bereiche/introattachments/, Datei: bereiche/files/). Eine Fragensammlung (qbank) legt Moodle immer im allgemeinen Abschnitt an, einerlei welcher angegeben ist. Einstellungen wie Fristen als Parameter (Schlüssel: nach dem Anlegen in einstellungen.json; Pflichtangaben eines Typs meldet Moodle). Legt verborgen an; sichtbar nur nach Freigabe in der App. Mit einrueckung (0 oder 1) rückt es die neue Aktivität direkt danach ein (ohne eigene Freigabe). Test mit mehreren Stufen Gesamtfeedback: einstellungen {\"gesamtfeedback_grenzen\": [\"80%\", \"50%\"]} und im Ordner feedbacktext[0].html bis feedbacktext[2].html (siehe aendern). Lernlandkarten werden aus dem nativen Formular angelegt. Ein Ordner kann dafür zusätzlich lernlandkarte.json mit orte (id p1–p64, x 0–1000, y 0–560, optional titel) und wege (von/nach) enthalten; SVG und placestore erzeugt die App, Ziele bleiben leer. Das Hintergrundbild liegt in bereiche/backgroundfile/. Ortsziele ändert lernlandkarte_verknuepfungen_setzen nach Freigabe. Liest danach Name, Kurs, Sichtbarkeit und Kartendaten zurück.",
+        "description": "Legt eine Aktivität an: page (Textseite), label (Textfeld), assign (Aufgabe), folder (Verzeichnis), subsection (Unterabschnitt), book (Buch), quiz (Test), qbank (Fragensammlung), checklist (Fortschrittsliste), wiki (Wiki), board (Board), kanban (Kanban-Board), url (Link), resource (Datei), subcourse (Unterkurs). Inhalt aus einem Ordner im Arbeitsordner (optional; Textseite und Textfeld brauchen ihn): <feld>.html (Textseite: page.html; sonst introeditor.html für die Beschreibung, Aufgabe zusätzlich activityeditor.html für die Arbeitsanweisungen), eingebundene Bilder in dateien/ als src=\"@@PLUGINFILE@@/<name>\" (interaktive Elemente als <iframe sandbox=\"allow-scripts\" src=\"@@PLUGINFILE@@/<name>.html\">, ihren Kopf setzt die App), Dateibereiche in bereiche/<feld>/ (Verzeichnis: bereiche/files/, Aufgabe: bereiche/introattachments/, Datei: bereiche/files/). Eine Fragensammlung (qbank) legt Moodle immer im allgemeinen Abschnitt an, einerlei welcher angegeben ist. Ein Unterkurs (subcourse) verlangt seinen Zielkurs als einstellungen {\"refcourse\": {\"kurs\": 12, \"name\": \"Kursname\"}}, Nummer und Name wie in meine_kurse. Einstellungen wie Fristen als Parameter (Schlüssel: nach dem Anlegen in einstellungen.json; Pflichtangaben eines Typs meldet Moodle). Legt verborgen an; sichtbar nur nach Freigabe in der App. Mit einrueckung (0 oder 1) rückt es die neue Aktivität direkt danach ein (ohne eigene Freigabe). Test mit mehreren Stufen Gesamtfeedback: einstellungen {\"gesamtfeedback_grenzen\": [\"80%\", \"50%\"]} und im Ordner feedbacktext[0].html bis feedbacktext[2].html (siehe aendern). Lernlandkarten werden aus dem nativen Formular angelegt. Ein Ordner kann dafür zusätzlich lernlandkarte.json mit orte (id p1–p64, x 0–1000, y 0–560, optional titel) und wege (von/nach) enthalten; SVG und placestore erzeugt die App, Ziele bleiben leer. Das Hintergrundbild liegt in bereiche/backgroundfile/. Ortsziele ändert lernlandkarte_verknuepfungen_setzen nach Freigabe. Liest danach Name, Kurs, Sichtbarkeit und Kartendaten zurück.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -445,6 +445,7 @@
                 "kanban",
                 "url",
                 "resource",
+                "subcourse",
                 "learningmap"
               ]
             },
@@ -3352,6 +3353,159 @@
         },
         "annotations": {
           "title": "Kursbadge löschen",
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "kursblock_lesen",
+        "description": "Sagt, ob der Block „Abschlussfortschritt“ (Fortschrittsbalken) im Kurs ist, mit Nummer und Einstellungen, ob er sich hinzufügen lässt und ob die Abschlussverfolgung im Kurs an ist. Nie, was der Block anzeigt, und nichts zu einzelnen Personen. Nur lesen.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "kurs": {
+              "description": "Kurs-ID, die Zahl hinter course/view.php?id=",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kurs"
+          ]
+        },
+        "annotations": {
+          "title": "Kursblock lesen",
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "kursblock_setzen",
+        "description": "Fügt den Block „Abschlussfortschritt“ in einen Kurs ein (aktion hinzufuegen; Vorgabe: auf allen Seiten des Kurses, Reihenfolge wie im Kurs) oder ändert seine Einstellungen (aktion einstellen, mit blockid; nur das Angegebene ändert sich), nach Freigabe in der App und mit Rückleseprobe (verified). Lernende sehen den Block sofort. Ist die Abschlussverfolgung im Kurs aus (kursblock_lesen), vorher sagen.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "kurs": {
+              "description": "Kurs-ID, die Zahl hinter course/view.php?id=",
+              "type": "integer"
+            },
+            "block": {
+              "description": "Art des Blocks: completion_progress (Abschlussfortschritt)",
+              "type": "string",
+              "enum": [
+                "completion_progress"
+              ]
+            },
+            "aktion": {
+              "type": "string",
+              "enum": [
+                "hinzufuegen",
+                "einstellen"
+              ]
+            },
+            "blockid": {
+              "description": "Nummer des Blocks aus kursblock_lesen",
+              "type": "integer"
+            },
+            "titel": {
+              "description": "Überschrift des Blocks; leer: die Vorgabe von Moodle",
+              "type": "string"
+            },
+            "reihenfolge": {
+              "description": "wie im Kurs oder nach „Erinnerung in der Zeitleiste“",
+              "type": "string",
+              "enum": [
+                "kurs",
+                "termin"
+              ]
+            },
+            "lange_balken": {
+              "type": "string",
+              "enum": [
+                "skaliert",
+                "scrollen",
+                "umbruch"
+              ]
+            },
+            "symbole": {
+              "description": "Symbole im Balken",
+              "type": "boolean"
+            },
+            "prozent": {
+              "description": "Prozentanzeige für Lernende",
+              "type": "boolean"
+            },
+            "erscheint": {
+              "description": "alle_seiten: Kurs und Aktivitäten; kursseiten: ohne Aktivitäten; kursseite: nur die Kursseite",
+              "type": "string",
+              "enum": [
+                "alle_seiten",
+                "kursseiten",
+                "kursseite"
+              ]
+            }
+          },
+          "required": [
+            "kurs",
+            "block",
+            "aktion"
+          ]
+        },
+        "annotations": {
+          "title": "Kursblock hinzufügen oder einstellen",
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "kursblock_entfernen",
+        "description": "Entfernt den Block „Abschlussfortschritt“ aus einem Kurs, nach Freigabe in der App und mit Rückleseprobe (verified). Seine Einstellungen gehen verloren.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "kurs": {
+              "description": "Kurs-ID, die Zahl hinter course/view.php?id=",
+              "type": "integer"
+            },
+            "block": {
+              "description": "Art des Blocks: completion_progress (Abschlussfortschritt)",
+              "type": "string",
+              "enum": [
+                "completion_progress"
+              ]
+            },
+            "blockid": {
+              "description": "Nummer des Blocks aus kursblock_lesen",
+              "type": "integer"
+            },
+            "titel": {
+              "description": "Der eigene Titel des Blocks, wie kursblock_lesen ihn nennt; ohne eigenen Titel leer",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kurs",
+            "block",
+            "blockid",
+            "titel"
+          ]
+        },
+        "annotations": {
+          "title": "Kursblock entfernen",
           "readOnlyHint": false,
           "destructiveHint": true,
           "idempotentHint": false,

@@ -927,7 +927,7 @@ class MoodleZugang {
     'book',
     'quiz',
     'qbank', //
-    'checklist', 'wiki', 'board', 'kanban', 'url', 'resource',
+    'checklist', 'wiki', 'board', 'kanban', 'url', 'resource', 'subcourse',
   };
 
   /// Nur bestehende Formulare: kein Anlegen und keine Dateiverwaltung.
@@ -1037,6 +1037,22 @@ class MoodleZugang {
   /// category never get in. In memory only, per session.
   final Set<String> letterContexts = {};
 
+  /// Completion progress blocks course_blocks.dart found on the course page.
+  /// Only their settings form and their removal are open. In memory only, per
+  /// session.
+  final Set<({int course, int block})> courseBlocks = {};
+
+  bool _foundBlock(Map<String, String> q, String key) =>
+      courseBlocks.contains((course: int.tryParse(q['id'] ?? ''), block: int.tryParse(q[key] ?? '')));
+
+  static final _blockFormField = RegExp(
+    r'^(blockid|blockname|blockregion|pagehash|sesskey|_qf__block_completion_progress_edit_form|'
+    r'mform_(isexpanded|showmore)_id_\w+|_qf__force_multiselect_submission|'
+    r'config_(orderby|longbars|progressBarIcons|showpercentage|progressTitle|activitiesincluded|group)|'
+    r'config_selectactivities(\[\])?|bui_(pagetypepattern|subpagepattern|contexts|defaultregion|defaultweight|visible|region|weight)|'
+    r'submitbutton)$',
+  );
+
   static const _restzeitDienst = 'core_session_time_remaining';
 
   static const _ownPostsService = 'mod_forum_get_discussion_posts_by_userid';
@@ -1069,6 +1085,14 @@ class MoodleZugang {
     // eigenen Sitzung; Moodles Seiten senden sie mit leeren Argumenten.
     _restzeitDienst: (a) => a.isEmpty,
     'core_session_touch': (a) => a.isEmpty,
+    // Which blocks the account may add to a course page: names of block kinds.
+    'core_block_fetch_addable_blocks': (a) =>
+        a.length == 5 &&
+        a['pagecontextid'] is int &&
+        RegExp(r'^course-view-[a-z0-9_]+$').hasMatch('${a['pagetype']}') &&
+        a['pagelayout'] == 'course' &&
+        a['subpage'] == '' &&
+        a['pagehash'] == '',
     // Kursstruktur: Abschnitte und Aktivitäten mit Name, Typ, Sichtbarkeit.
     'core_courseformat_get_state': (a) => _nur(a, {'courseid'}),
     // Kursstruktur ändern, nur mit den gemessenen Aktionen.
@@ -2459,6 +2483,47 @@ class MoodleZugang {
       'Kurs ansehen (Gegenlesen, Kontext; UNGEMESSEN)',
       parameter: (q) => _nurSchluessel(q, {'id'}) && _zahl(q['id']),
     ),
+    // Course blocks (course_blocks.dart, #216): editing on and off for the
+    // app's session, adding a completion progress block, and for a block found
+    // on the course page its settings form and its removal.
+    Erlaubt(
+      'GET',
+      r'^/course/view\.php$',
+      'Kursblock: Bearbeiten ein- oder ausschalten',
+      parameter: (q) =>
+          q.length == 3 && _zahl(q['id']) && const {'0', '1'}.contains(q['edit']) && _gesetzt(q['sesskey']),
+    ),
+    Erlaubt(
+      'GET',
+      r'^/course/view\.php$',
+      'Kursblock „Abschlussfortschritt“ hinzufügen',
+      parameter: (q) =>
+          q.length == 3 && _zahl(q['id']) && q['bui_addblock'] == 'completion_progress' && _gesetzt(q['sesskey']),
+    ),
+    Erlaubt(
+      'GET',
+      r'^/course/view\.php$',
+      'Kursblock: Einstellungsformular lesen',
+      parameter: (q) => q.length == 3 && _foundBlock(q, 'bui_editid') && _gesetzt(q['sesskey']),
+    ),
+    Erlaubt(
+      'POST',
+      r'^/course/view\.php$',
+      'Kursblock: Einstellungen speichern',
+      parameter: (q) => q.length == 2 && _foundBlock(q, 'bui_editid'),
+      formular: (f) =>
+          f.every((e) => _blockFormField.hasMatch(e.key)) &&
+          wertIn(f, 'blockname') == 'completion_progress' &&
+          wertIn(f, '_qf__block_completion_progress_edit_form') == '1' &&
+          _gesetzt(wertIn(f, 'sesskey')),
+    ),
+    Erlaubt(
+      'GET',
+      r'^/course/view\.php$',
+      'Kursblock entfernen',
+      parameter: (q) =>
+          q.length == 4 && _foundBlock(q, 'bui_deleteid') && q['bui_confirm'] == '1' && _gesetzt(q['sesskey']),
+    ),
     // Nur diese Felder: Marke, Sitzung, Draft-Itemid und ggf. der Absendeknopf und die Kurs-ID.
     // Jedes andere Feld lehnt die Regel ab (UNGEMESSEN: Feldnamen).
     Erlaubt(
@@ -3833,6 +3898,7 @@ class MoodleZugang {
     unterkapitelVorherVerborgen.clear();
     filterKontexte.clear();
     letterContexts.clear();
+    courseBlocks.clear();
     _benutzer = null;
     _passwort = null;
     _erwarteteInstanzadresse = null;

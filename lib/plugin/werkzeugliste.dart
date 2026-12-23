@@ -81,7 +81,7 @@ Future<Map<String, dynamic>> werkzeuglisteFuerBruecke({
         pluginsOrdner: plugins(),
         eingebaut: await dienst(const []).eingebauteWerkzeugnamen(),
         profilKennung: profil.kennung,
-        vermerke: PluginVermerke.neben(einstellungen()),
+        vermerke: PluginVermerke.neben(einstellungen(), protokoll),
       );
       if (werkzeuge.isNotEmpty) {
         return await dienst([GemerkteWerkzeuge(profil.kennung, werkzeuge)]).werkzeugliste();

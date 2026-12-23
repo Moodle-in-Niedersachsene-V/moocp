@@ -652,7 +652,9 @@ class PluginPruefDialogeUi implements PluginPruefDialoge {
         e,
         titel: 'Plugin „${e.anzeigename}“ wurde zurückgerufen',
         text: 'Grund: $grund\n\nDiese Version startet nicht. In den Einstellungen unter „Plugins“ können Sie '
-            'auf eine neue Version aktualisieren oder das Plugin deinstallieren.',
+            'auf eine neue Version aktualisieren oder das Plugin deinstallieren.'
+            '${_mitSkills(e) ? '\n\nSeine Skills bietet moocp nicht mehr an. In KI-Werkzeugen bereits eingerichtete '
+                      'entfernen Sie unter „KI-Werkzeuge einrichten“.' : ''}',
         bleiben: 'Schließen',
       );
 
@@ -663,6 +665,11 @@ class PluginPruefDialogeUi implements PluginPruefDialoge {
         text: 'Grund: $grund\n\nEs wird nicht mehr angeboten, läuft aber weiter. Möchten Sie es deinstallieren?',
         bleiben: 'Behalten',
       );
+
+  bool _mitSkills(PluginEintrag e) {
+    final b = e.beschreibung;
+    return b != null && (b.skills.isNotEmpty || b.wahlSkills.isNotEmpty);
+  }
 
   Future<bool> _vermerk(PluginEintrag e, {required String titel, required String text, required String bleiben}) async {
     if (!context.mounted) return false;

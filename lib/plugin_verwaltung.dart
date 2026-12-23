@@ -1285,6 +1285,8 @@ class _PluginsBereichState extends State<PluginsBereich> {
     if (!mounted) return;
     final fehler = <String>[];
     var geprueft = 0;
+    // Zurückgerufene, für die es keine andere Version gibt.
+    final ohneErsatz = <String>[];
     for (final e in nur == null ? [...widget.plugins.eintraege] : [nur]) {
       final p = await pluginUpdatePruefen(
         widget.plugins,
@@ -1300,7 +1302,11 @@ class _PluginsBereichState extends State<PluginsBereich> {
       geprueft++;
       _updates.remove(e.ordner);
       if (p.neu != null) _updates[e.ordner] = p;
-      if (p.fehler != null) fehler.add('„${e.anzeigename}“: ${p.fehler}');
+      if (p.fehler != null) {
+        fehler.add('„${e.anzeigename}“: ${p.fehler}');
+      } else if (widget.plugins.rueckrufGrund(e) != null && !_funde.containsKey(e.ordner)) {
+        ohneErsatz.add('„${e.anzeigename}“: Keine nicht zurückgerufene Version gefunden.');
+      }
       if (!mounted) return;
     }
     final automatisch = [
@@ -1313,7 +1319,8 @@ class _PluginsBereichState extends State<PluginsBereich> {
     final meldung = [
       if (_funde.isNotEmpty) _funde.length == 1 ? 'Ein Update gefunden.' : '${_funde.length} Updates gefunden.'
       else if (geprueft == 0) 'Kein Plugin, für das sich suchen lässt (Zustimmung und Update-Quelle nötig).'
-      else if (fehler.isEmpty) 'Alle Plugins sind aktuell.',
+      else if (fehler.isEmpty && ohneErsatz.isEmpty) 'Alle Plugins sind aktuell.',
+      ...ohneErsatz,
       ...fehler,
     ].join(' ');
     setState(() {
@@ -1693,7 +1700,7 @@ class _PluginsBereichState extends State<PluginsBereich> {
       PluginZustand.zurueckgerufen => ('Zurückgerufen', theme.colorScheme.error),
     };
     final repository = angebot?.eintrag.repository ?? e.beschreibung?.updateQuellen.firstOrNull;
-    final update = _updates[e.ordner]?.neu;
+    final update = s.zustand == PluginZustand.zurueckgerufen ? null : _funde[e.ordner]?.neu;
     return Padding(
       padding: const EdgeInsets.only(bottom: 20),
       child: Column(
@@ -1805,7 +1812,9 @@ class _PluginsBereichState extends State<PluginsBereich> {
                     for (final stufe in PluginUpdateStufe.values)
                       DropdownMenuItem(value: stufe, child: Text(stufe.text)),
                   ],
-                  onChanged: (stufe) => stufe == null ? null : _stufeSetzen(e, stufe),
+                  onChanged: (stufe) {
+                    if (stufe != null) unawaited(_stufeSetzen(e, stufe));
+                  },
                 ),
               ],
             ),

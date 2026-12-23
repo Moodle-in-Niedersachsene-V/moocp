@@ -1,17 +1,23 @@
 // Update-Stufen, Rückruf, „eingestellt“ und der tägliche Abruf der Liste
 // (E46), gegen ein nachgestelltes GitHub. Alle Angaben erfunden.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mcp_dart/mcp_dart.dart';
 import 'package:moocp/einstellungen.dart';
 import 'package:moocp/marketplace/liste.dart';
 import 'package:moocp/marketplace/marketplace.dart';
 import 'package:moocp/marketplace/vermerke.dart';
 import 'package:moocp/plugin/entscheidung.dart';
+import 'package:moocp/plugin/laufende_plugins.dart';
+import 'package:moocp/plattform/kindprozess.dart';
 import 'package:moocp/plugin/plugin_update.dart';
 import 'package:moocp/plugin/plugins.dart';
+import 'package:moocp/plugin/skills.dart';
+import 'package:moocp/plugin/werkzeugliste.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:moocp/update/updateliste.dart';
 import 'package:path/path.dart' as p;
@@ -56,6 +62,37 @@ class _Dialoge implements PluginPruefDialoge {
     ablauf.add('eingestellt $grund');
     return false;
   }
+}
+
+/// Ein Programm, das mit dem Ende seiner Standardeingabe endet.
+class _Prozess implements Process {
+  _Prozess() {
+    _eingabe.stream.listen((_) {}, onDone: () => kill());
+  }
+
+  // Closed by the code under test through `stdin.close()`.
+  // ignore: close_sinks
+  final _eingabe = StreamController<List<int>>();
+  // ignore: close_sinks
+  late final IOSink _stdin = IOSink(_eingabe.sink);
+  final _ende = Completer<int>();
+
+  @override
+  Future<int> get exitCode => _ende.future;
+  @override
+  bool kill([ProcessSignal signal = ProcessSignal.sigterm]) {
+    if (!_ende.isCompleted) _ende.complete(0);
+    return true;
+  }
+
+  @override
+  int get pid => 999999;
+  @override
+  IOSink get stdin => _stdin;
+  @override
+  Stream<List<int>> get stdout => const Stream.empty();
+  @override
+  Stream<List<int>> get stderr => const Stream.empty();
 }
 
 void main() {
@@ -111,9 +148,18 @@ void main() {
       expect(PluginVermerke.laden(datei).rueckruf('beispiel', '1.0.0'), isNull);
     });
 
-    test('eine kaputte Datei gilt als keine', () {
+    test('eine kaputte Datei gilt als keine und steht im Protokoll', () {
       datei.writeAsStringSync('{');
-      expect(PluginVermerke.laden(datei).rueckruf('beispiel', '1.0.0'), isNull);
+      expect(PluginVermerke.laden(datei, protokoll).rueckruf('beispiel', '1.0.0'), isNull);
+      expect(protokoll.eintraege.map((z) => z.text).join(), contains('Rückrufe nicht lesbar'));
+    });
+
+    test('beim Melden steht der neue Stand schon in der Datei', () async {
+      final v = PluginVermerke.laden(datei);
+      final gelesen = <String?>[];
+      v.addListener(() => gelesen.add(PluginVermerke.laden(datei).rueckruf('beispiel', '1.0.0')));
+      await v.uebernehmen(_liste([_eintrag(rueckrufe: [{'grund': 'Lücke.'}])]));
+      expect(gelesen, ['Lücke.']);
     });
   });
 
@@ -142,6 +188,85 @@ void main() {
       await plugins.vermerke!.uebernehmen(_liste([_eintrag(rueckrufe: [{'grund': 'Lücke.'}])]));
       expect(plugins.stand(plugins.eintraege.single).zustand, PluginZustand.zurueckgerufen);
       expect(plugins.offene, isEmpty);
+    });
+  });
+
+  group('Durchsetzung', () {
+    final rueckruf = _liste([_eintrag(rueckrufe: [{'grund': 'Lücke.'}])]);
+
+    test('Laufendes endet, nichts startet neu, Werkzeuge und Skills fallen weg', () async {
+      final ordner = pluginOrdner({
+        ...beispielBeschreibung(),
+        'werkzeuge': true,
+        'programm': 'start.sh',
+        'skills': ['beispiel'],
+      });
+      File(p.join(ordner.path, 'beispiel', 'start.sh')).writeAsStringSync('');
+      File(p.join(ordner.path, 'beispiel', 'skills', 'beispiel', 'SKILL.md'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync('---\nname: beispiel\ndescription: Erfundener Skill.\n---\n\nText.\n');
+      final plugins = await Plugins.laden(einstellungen, protokoll, ordner);
+      plugins.vermerke = PluginVermerke.laden(datei);
+      final e = plugins.eintraege.single;
+      await plugins.entscheiden(e, zugestimmt: true, profile: {'standard'});
+
+      final server = <StreamableMcpServer>[];
+      var starts = 0;
+      Future<Process> starter(String programm, List<String> argumente,
+          {required Map<String, String> umgebung, required String arbeitsordner}) async {
+        starts++;
+        final schluessel = umgebung[schluesselVariable]!;
+        final s = StreamableMcpServer(
+          serverFactory: (_) => McpServer(const Implementation(name: 'beispiel', version: '1.0.0'))
+            ..registerTool(
+              'beispiel_echo',
+              description: 'Erfunden',
+              inputSchema: JsonSchema.object(properties: {}),
+              callback: (args, extra) async => CallToolResult.fromContent([const TextContent(text: 'ok')]),
+            ),
+          host: '127.0.0.1',
+          port: int.parse(argumente[argumente.indexOf('--port') + 1]),
+          path: '/mcp',
+          enableJsonResponse: true,
+          allowedHosts: const {'127.0.0.1', 'localhost'},
+          authenticator: (req) => req.headers.value(HttpHeaders.authorizationHeader) == 'Bearer $schluessel',
+        );
+        await s.start();
+        server.add(s);
+        return _Prozess();
+      }
+
+      addTearDown(() async {
+        for (final s in server) {
+          await s.stop();
+        }
+      });
+      final laufende = LaufendePlugins(protokoll, starter: starter, beendenFrist: const Duration(milliseconds: 200));
+      addTearDown(laufende.beenden);
+      await laufende.starten(plugins, eingebaut: {});
+      expect(laufende.laeuft(e), isTrue);
+
+      final einstellungsDatei = File(p.join(wurzel.path, 'einstellungen.json'))
+        ..writeAsStringSync(jsonEncode(einstellungen.zuJson()));
+      Future<String> liste() async => jsonEncode(
+        await werkzeuglisteFuerBruecke(einstellungen: () => einstellungsDatei, plugins: () => ordner),
+      );
+      expect(await liste(), contains('beispiel_echo'));
+      expect((await pluginSkillsLesen(plugins, appNamen: {})).pakete, hasLength(1));
+
+      await plugins.vermerke!.uebernehmen(rueckruf);
+      for (var i = 0; i < 100 && laufende.laeuft(e); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(laufende.laeuft(e), isFalse);
+      expect(await laufende.neustarten(e), isFalse);
+      expect(await liste(), isNot(contains('beispiel_echo')));
+      expect((await pluginSkillsLesen(plugins, appNamen: {})).pakete, isEmpty);
+
+      final neu = LaufendePlugins(protokoll, starter: starter);
+      addTearDown(neu.beenden);
+      await neu.starten(plugins, eingebaut: {});
+      expect(starts, 1);
     });
   });
 

@@ -77,7 +77,7 @@ class Marketplace extends ChangeNotifier {
   final File _cache;
 
   /// Rückrufe und „eingestellt“, neben der gemerkten Liste.
-  late final PluginVermerke vermerke = PluginVermerke.neben(_cache);
+  late final PluginVermerke vermerke = PluginVermerke.neben(_cache, protokoll);
   final String? system;
   final String? arch;
 

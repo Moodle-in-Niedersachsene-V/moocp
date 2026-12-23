@@ -1,6 +1,6 @@
 # E42 Plugin-Schnittstelle Version 2
 
-Status: gilt (2026-12-16), ab Schnittstellenversion 2; Anmeldebrowser und Marketplace sind noch nicht gebaut. Installation, Marketplace und Updates je Plugin: [E46](0046-plugin-marketplace.md). Ändert [E35](0035-plugins.md), [E36](0036-zugang-von-plugins-zu-moodle.md) und [E20](0020-freigabestufen.md) dort, wo diese ADR es sagt; alles andere aus ihnen gilt weiter. Die technische Beschreibung für Plugin-Entwickler steht in `docs/plugins/`.
+Status: gilt (2026-12-16), ab Schnittstellenversion 2; der Anmeldebrowser ist noch nicht gebaut. Installation, Marketplace und Updates je Plugin: [E46](0046-plugin-marketplace.md). Ändert [E35](0035-plugins.md), [E36](0036-zugang-von-plugins-zu-moodle.md) und [E20](0020-freigabestufen.md) dort, wo diese ADR es sagt; alles andere aus ihnen gilt weiter. Die technische Beschreibung für Plugin-Entwickler steht in `docs/plugins/`.
 
 ## Entscheidung
 

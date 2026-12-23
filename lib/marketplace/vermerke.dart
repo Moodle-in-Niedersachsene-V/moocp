@@ -9,6 +9,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
+import '../protokoll.dart';
 import 'liste.dart';
 
 /// Der Name der Datei im Einstellungsordner.
@@ -17,19 +18,22 @@ const pluginVermerkeDatei = 'marketplace-vermerke.json';
 class PluginVermerke extends ChangeNotifier {
   PluginVermerke._(this._datei, this._eintraege);
 
-  /// Liest den gemerkten Stand; eine fehlende oder kaputte Datei ist keiner.
-  factory PluginVermerke.laden(File datei) {
+  /// Liest den gemerkten Stand; eine fehlende oder kaputte Datei ist keiner,
+  /// die kaputte steht im [protokoll].
+  factory PluginVermerke.laden(File datei, [Protokoll? protokoll]) {
     var eintraege = <MarketplaceEintrag>[];
     try {
       if (datei.existsSync()) eintraege = MarketplaceListe.ausText(datei.readAsStringSync()).eintraege;
-    } catch (_) {
+    } catch (e) {
       // Der nächste Abruf der Liste schreibt sie neu.
+      protokoll?.eintrag(Art.fehler, 'Marketplace: gemerkte Rückrufe nicht lesbar (${e.runtimeType})');
     }
     return PluginVermerke._(datei, {for (final e in eintraege) e.kurzname: e});
   }
 
   /// Die Vermerke neben der Datei [nachbar] im selben Ordner.
-  factory PluginVermerke.neben(File nachbar) => PluginVermerke.laden(File(p.join(nachbar.parent.path, pluginVermerkeDatei)));
+  factory PluginVermerke.neben(File nachbar, [Protokoll? protokoll]) =>
+      PluginVermerke.laden(File(p.join(nachbar.parent.path, pluginVermerkeDatei)), protokoll);
 
   final File _datei;
   Map<String, MarketplaceEintrag> _eintraege;
@@ -54,11 +58,15 @@ class PluginVermerke extends ChangeNotifier {
     final text = _text(neu.values);
     if (text == _text(_eintraege.values)) return;
     _eintraege = neu;
-    notifyListeners();
-    await _datei.parent.create(recursive: true);
-    final temp = File('${_datei.path}.tmp');
-    await temp.writeAsString(text, flush: true);
-    await temp.rename(_datei.path);
+    // Erst schreiben, dann melden: Die Liste für die Brücke liest die Datei.
+    try {
+      await _datei.parent.create(recursive: true);
+      final temp = File('${_datei.path}.tmp');
+      await temp.writeAsString(text, flush: true);
+      await temp.rename(_datei.path);
+    } finally {
+      notifyListeners();
+    }
   }
 
   static String _text(Iterable<MarketplaceEintrag> eintraege) => jsonEncode({

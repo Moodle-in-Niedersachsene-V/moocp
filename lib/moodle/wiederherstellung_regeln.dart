@@ -10,6 +10,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:archive/archive.dart' show getCrc32;
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:xml/xml.dart';
@@ -261,6 +262,16 @@ Future<ArchivBefund> archivPruefen(
     return nein('Die Sicherung ist beschädigt (gzip).');
   }
   final tar = out.takeBytes();
+
+  // The last eight bytes of a gzip file name the CRC-32 and the length of its
+  // content (RFC 1952). The decoder above does not report a file that ends
+  // early; without this check a download cut short behind a proper end of the
+  // HTTP response could pass as a whole backup (#595).
+  final trailer = ByteData.sublistView(bytes, bytes.length - 8);
+  if (trailer.getUint32(4, Endian.little) != (tar.length & 0xffffffff) ||
+      trailer.getUint32(0, Endian.little) != getCrc32(tar)) {
+    return nein('Die Sicherung ist abgeschnitten oder beschädigt (Prüfsumme am Ende der Datei).');
+  }
 
   // Tar Feld für Feld.
   final dateien = <String, Uint8List>{};

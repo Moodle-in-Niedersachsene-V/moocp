@@ -3852,14 +3852,17 @@ class MoodleZugang {
     return r;
   }
 
-  /// Lädt eine Sicherungsdatei (Pfad mit `?forcedownload=1`) als Stream nach
-  /// [ziel]. Geschrieben wird zuerst nach `<ziel>.teil`; erst wenn die Größe
-  /// mit der angekündigten übereinstimmt, wird umbenannt. Bei jedem Fehler
-  /// verschwindet der Teil. Eine vorhandene Datei wird nie überschrieben.
-  /// Gibt die Zahl der Bytes zurück. Mehr als [maxBytes] lädt sie nicht: Die angekündigte
-  /// Größe wird vorher geprüft, und beim Laden zählt jedes Stück mit, damit eine
-  /// Datei, die mehr liefert als angekündigt, den Speicherplatz nicht füllt
-  /// ([DownloadZuGross]).
+  /// Downloads a backup file (path with `?forcedownload=1`) as a stream to
+  /// [ziel]. It is written to `<ziel>.teil` first and renamed only when the
+  /// response has ended properly: with an announced size, the bytes received
+  /// must match it; without one, the file is taken only from a chunked
+  /// response, whose end mark shows that the connection was not cut off. That
+  /// does not prove that the server sent the whole file; the caller checks the
+  /// archive (`archivPruefen`). On every error the part file is removed. An
+  /// existing file is never overwritten. Returns the number of bytes. It loads
+  /// no more than [maxBytes]: an announced size is checked before loading, and
+  /// every piece counts while loading, so that a file delivering more than
+  /// announced cannot fill the disk ([DownloadZuGross]).
   ///
   Future<int> herunterladen(String pfadMitQuery, File ziel, {int maxBytes = archivGrenzeStandard}) async {
     _pruefeAngemeldet();
@@ -3962,8 +3965,11 @@ class MoodleZugang {
         );
       }
       final erwartet = res.contentLength;
-      if (erwartet < 0 && groesseNoetig) {
-        // Ohne angekündigte Größe gibt es keine Prüfung; dann wird nichts übernommen.
+      // A chunked body carries its own end mark, and dart:io reports a
+      // connection that closes before it: a connection that was cut off is
+      // noticed without an announced size (#595). Without a size and without
+      // an end mark nothing shows where the file ends; then nothing is taken.
+      if (erwartet < 0 && groesseNoetig && !res.headers.chunkedTransferEncoding) {
         throw MoodleFehler(
           'Moodle nennt die Größe der Datei nicht; nicht übernommen.',
         );

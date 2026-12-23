@@ -19,6 +19,11 @@ Die Art einer Aktivität, etwa Textseite, Aufgabe oder Test.
 _Englisch_: activity type
 _Vermeiden_: Aktivitätstyp
 
+**Unterkurs**:
+Eine Aktivität, die von einem Kurs in einen anderen, eigenständigen Kurs führt, den Zielkurs.
+_Englisch_: subcourse
+_Nicht zu verwechseln mit_: Unterabschnitt (ein Abschnitt innerhalb eines Abschnitts desselben Kurses).
+
 **Gruppierung**:
 Eine benannte Zusammenstellung von Gruppen eines Kurses. Eine Aktivität kann auf eine Gruppierung beschränkt sein. Sicherungen ohne Nutzerdaten enthalten weder Gruppen noch Gruppierungen; die App liest nur Namen, nie Mitglieder.
 _Englisch_: grouping
@@ -362,7 +367,7 @@ _Englisch_: draft
 _Nicht zu verwechseln mit_: Entwurfsbereich (der Moodle-Ablageort für Dateien eines Felds).
 
 **Planungsgespräch**
-Die Befragung der Lehrkraft vor den Vorschlägen für einen Kurs, eine Lernsituation oder einen größeren Umbau, auch „Grilling“ genannt: von selbst kurz, auf „grill mich“ gründlich.
+Das Gespräch mit der Lehrkraft vor den Vorschlägen für einen Kurs, eine Lernsituation oder einen größeren Umbau, auch „Grilling“ genannt: von selbst kurz, auf „grill mich“ gründlich.
 _Englisch_: planning interview (grilling)
 _Nicht zu verwechseln mit_: Plan (der Vorschlag vor dem Schreiben, dem die Lehrkraft zustimmt).
 

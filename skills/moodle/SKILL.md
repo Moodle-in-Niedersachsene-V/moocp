@@ -789,7 +789,7 @@ Der Skill `lernsituation` entwirft, der Skill `moodle` bringt den Entwurf in den
 | Zeichnung (SVG) | Bild im Entwurfsbereich der Seite, die es einbindet | mit der Seite |
 | Handlungsprodukt | Abgabe der Aufgabe (assign) | ja |
 | Leistungsfeststellung mit Test | Test (quiz) — Skill `moodle-fragen` | ja |
-| Weitere Lernträger: Sammeln und Vergleichen, Planen in Arbeitspaketen, gemeinsames Produkt, Prüfliste oder Laufzettel, Üben, Material zum Weiterarbeiten | Board, Kanban-Board, Wiki, Fortschrittsliste, Befragung, Test, Verzeichnis, Datei, Link — Name ohne Kennung, er sagt, wozu die Aktivität da ist | ja |
+| Weitere Lernträger: Sammeln und Vergleichen, Planen in Arbeitspaketen, gemeinsames Produkt, Prüfliste oder Laufzettel, Üben, Material zum Weiterarbeiten | Board, Kanban-Board, Wiki, Fortschrittsliste, Befragung, Test, Verzeichnis, Datei, Link, Unterkurs — Name ohne Kennung, er sagt, wozu die Aktivität da ist | ja |
 | Lernweg durch die Aktivitäten des Abschnitts: Stationen, Pflicht und Wahl, Verzweigung | Lernlandkarte (learningmap) — Name ohne Kennung; jeder Ort verweist auf eine andere Aktivität des Abschnitts und wird erst verknüpft, wenn alle stehen | ja |
 | Quellen und fremde Inhalte | Abschnitt am Ende der Lehrerhandreichung | verborgen |
 

@@ -80,6 +80,29 @@ def is_ask_pr(pr):
     return bool(ASK_PATTERN.search(pr.get('body') or ''))
 
 
+def pending_ask_reviews(repo):
+    """Collect merged Ask PRs across all dates, until human post-review."""
+    # Earlier Ask PRs required agreement before merge.
+    review_start = '2026-12-23T00:00:00Z'
+    maintainers = {'matthiasgruenwald': 'Matthias', 'topse': 'Tobias'}
+    pending = []
+    for pr in api_pages(f'repos/{repo}/pulls?state=closed&sort=updated&direction=desc'):
+        if pr.get('updated_at') and pr['updated_at'] < review_start:
+            break
+        if (not pr.get('merged_at') or pr['merged_at'] < review_start
+                or 'post-reviewed' in label_names(pr) or not is_ask_pr(pr)):
+            continue
+        author = (pr.get('user') or {}).get('login', '')
+        reviewers = [name for login, name in maintainers.items() if login != author.lower()]
+        url = f'https://github.com/{repo}/pull/{pr["number"]}'
+        pending.append({
+            'number': pr['number'], 'title': pr['title'], 'author': author,
+            'reviewers': reviewers, 'url': url, 'diff_url': url + '/files',
+            'merged_at': pr['merged_at'],
+        })
+    return sorted(pending, key=lambda pr: pr['merged_at'])
+
+
 def is_third_party_pr(pr):
     """Erkennt PRs von Personen außerhalb der Maintainer/Collaborators."""
     assoc = (pr.get('author_association') or '').upper()
@@ -245,6 +268,7 @@ def collect_report_data(repo, days, now=None, head_sha=None, codeowners=ci_relea
         'action_needed': {
             'unreviewed_core_prs': unreviewed_core,
             'ask_prs': ask_prs,
+            'pending_ask_reviews': pending_ask_reviews(repo),
             'third_party_prs': third_party_prs,
             'discussions': discussions,
         },
@@ -287,6 +311,13 @@ def render_fallback_markdown(data, fallback_note=False):
         lines.append(f'- **Kern-PRs ohne `post-reviewed` (Information, keine Release-Sperre):** {", ".join(core)}')
     else:
         lines.append('- **Kern-PRs ohne `post-reviewed`:** keine')
+
+    for name in ('Tobias', 'Matthias'):
+        pending = [pr for pr in act.get('pending_ask_reviews', []) if name in pr['reviewers']]
+        if pending:
+            lines.append(f'### Ask-PRs, die {name} dringend prüfen muss')
+            for pr in pending:
+                lines.append(f"- [#{pr['number']}: {pr['title']}]({pr['diff_url']}) – prüfen, bei Bedarf besprechen oder rückgängig machen.")
 
     if act['ask_prs']:
         items = ', '.join(f"#{p['number']} ({p['title']} – @{p['author']})" for p in act['ask_prs'])

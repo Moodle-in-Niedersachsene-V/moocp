@@ -60,6 +60,26 @@ class FakeBackend:
 
 
 class ReportCollectorTest(unittest.TestCase):
+    def test_pending_ask_reviews_survive_window_and_disappear_after_review(self):
+        fake = FakeBackend()
+        def pr(number, author, **extra):
+            return dict(number=number, title='Rule change', user={'login': author},
+                        body='**Kind: Ask**', merged_at='2026-01-01T10:00:00Z', **extra)
+        fake.closed_pulls = [pr(1, 'matthiasgruenwald'), pr(2, 'topse'),
+                             pr(3, 'topse', labels=[{'name': 'post-reviewed'}]),
+                             dict(number=4, title='Closed', body='**Kind: Ask**'),
+                             pr(5, 'external')]
+        with patch.object(ci_bericht, 'run', fake), \
+             patch.object(ci_bericht.ci_release, 'unreviewed_core_prs', return_value=[]):
+            data = ci_bericht.collect_report_data(ci_bericht.OFFICIAL_REPO, days=1, now=NOW)
+        pending = data['action_needed']['pending_ask_reviews']
+        self.assertEqual([p['number'] for p in pending], [1, 2, 5])
+        self.assertEqual(pending[0]['reviewers'], ['Tobias'])
+        self.assertEqual(pending[1]['reviewers'], ['Matthias'])
+        self.assertEqual(pending[2]['reviewers'], ['Matthias', 'Tobias'])
+        self.assertTrue(pending[0]['diff_url'].endswith('/pull/1/files'))
+        self.assertIn('Tobias dringend prüfen muss', ci_bericht.render_fallback_markdown(data))
+
     def test_empty_window_sets_has_activity_false(self):
         fake = FakeBackend()
         with patch.object(ci_bericht, 'run', fake), \

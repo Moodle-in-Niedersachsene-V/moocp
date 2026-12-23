@@ -175,6 +175,13 @@ void main() {
     await c.schliessen();
   });
 
+  test('die App nennt den Stand je Profil; ohne sie gibt es keinen (#526)', () async {
+    expect(await appStand(kanal, name: n(appStandName)), isNull);
+    final l = await appStandAnbieten(kanal, () => 'Stand je Profil:\n- Schule (moodle): angemeldet', name: n(appStandName));
+    expect(await appStand(kanal, name: n(appStandName)), 'Stand je Profil:\n- Schule (moodle): angemeldet');
+    await l.schliessen();
+  });
+
   test('Anwesenheit der App: nur solange sie lauscht, ohne dass ein Profil laufen muss (#526)', () async {
     expect(await appLaeuft(kanal, name: n(appKanalName)), isFalse);
     final l = await appPraesenzAnbieten(kanal, name: n(appKanalName));

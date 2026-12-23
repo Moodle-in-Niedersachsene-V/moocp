@@ -398,6 +398,9 @@ class McpDienst implements AufrufKontext {
     });
   }
 
+  /// Der Stand je Profil für `status` (#526); setzt das Fenster der App.
+  String Function()? profilStaende;
+
   /// The exclusion list for `kurs_uebersicht` and `status`. A probe that takes
   /// longer than [angebotsFrist] does not hold them up: then there is none yet.
   Future<String?> _exclusionNote() async {
@@ -827,7 +830,7 @@ class McpDienst implements AufrufKontext {
       instanzBasis: () => moodle.anmeldungBesteht ? moodle.basis : null,
     );
 
-    statusLesenRegistrieren(bereich, clientName: _client, exclusionNote: _exclusionNote);
+    statusLesenRegistrieren(bereich, clientName: _client, exclusionNote: _exclusionNote, profilStaende: () => profilStaende?.call());
 
     lernlandkartenRegistrieren(bereich, _kartenKontexte);
 

@@ -179,6 +179,7 @@ void main() {
     Future<Werkzeugliste?> Function()? listeHolen,
     Future<bool> Function()? appStarten,
     Future<bool> Function()? appLaeuft,
+    Future<String?> Function()? appStand,
     Duration aufAppWarten = const Duration(seconds: 5),
     Duration listenFrist = const Duration(seconds: 5),
     Duration anmeldeFrist = const Duration(seconds: 30),
@@ -190,6 +191,7 @@ void main() {
       listeHolen: listeHolen ?? () async => werkzeugliste(),
       appStarten: appStarten ?? () async => fail('die App darf hier nicht starten'),
       appLaeuft: appLaeuft,
+      appStand: appStand,
       profilName: 'moodle-test',
       aufAppWarten: aufAppWarten,
       listenFrist: listenFrist,
@@ -602,6 +604,33 @@ void main() {
       );
       expect(fragen, 3, reason: 'mehrmals gefragt, nicht nur beim ersten Versuch');
       expect(r.last['result']['content'].single['text'], contains('ist nicht angemeldet'));
+    });
+
+    test('status ohne Server des Profils: sofort der Stand je Profil, kein Warten (#526)', () async {
+      final r = await laufen(
+        [anmelden(1), anfrage(2, 'tools/call', {'name': 'status'})],
+        appLaeuft: () async => true,
+        appStand: () async => 'Stand je Profil:\n- Schule (moodle-test): wartet auf Anmeldung',
+        aufAppWarten: const Duration(minutes: 5),
+      );
+      expect(r.last['result']['isError'], isFalse);
+      expect(r.last['result']['content'].single['text'], contains('wartet auf Anmeldung'));
+      expect(app.verbindungen, isEmpty);
+    });
+
+    test('status, die App läuft nicht: sie wird gestartet, aber nicht abgewartet (#526)', () async {
+      var gestartet = 0;
+      final r = await laufen(
+        [anmelden(1), anfrage(2, 'tools/call', {'name': 'status'})],
+        appStand: () async => null,
+        appStarten: () async {
+          gestartet++;
+          return true;
+        },
+        aufAppWarten: const Duration(minutes: 5),
+      );
+      expect(gestartet, 1);
+      expect(r.last['result']['content'].single['text'], contains('wird gestartet'));
     });
 
     test('die App läuft nicht: sie wird gestartet und abgewartet wie bisher', () async {

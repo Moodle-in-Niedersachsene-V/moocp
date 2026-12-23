@@ -157,6 +157,52 @@ Future<String?> _angefragtesProfil(KanalVerbindung v) async {
   return kanalNameGueltig(profil) ? profil : null;
 }
 
+/// Der Name des Endpunkts, an dem die App den Stand je Profil nennt, schon
+/// während des Starts (#526). Ein eigener neben [appKanalName]: Jenen öffnet die
+/// App erst nach den automatischen Anmeldungen, und eine noch offene ältere
+/// Brücke liest ihn als „nicht angemeldet“.
+const appStandName = 'moocp-stand';
+
+/// Die App beantwortet jede Verbindung am Endpunkt [name] mit [stand], als eine
+/// Zeile, und schließt, sobald die Brücke geschlossen hat.
+Future<KanalLauscher> appStandAnbieten(KanalOrt ort, String Function() stand, {String name = appStandName}) async {
+  final l = await ort.lauschen(name);
+  l.verbindungen.listen((v) async {
+    try {
+      v.senden(utf8.encode('${jsonEncode(stand())}\n'));
+      // Erst die Brücke schließen lassen: Eine Named Pipe verwürfe beim
+      // Trennen, was sie noch nicht gelesen hat.
+      await v.eingang.drain<void>().timeout(const Duration(seconds: 2));
+    } catch (_) {
+      // Die Brücke ist weg oder schließt nicht.
+    } finally {
+      await v.schliessen().then<void>((_) {}, onError: (Object _) {});
+    }
+  }, onError: (Object _) {});
+  return l;
+}
+
+/// Der Stand je Profil, wie ihn die laufende App nennt; null, wenn sie nicht
+/// läuft oder nicht rechtzeitig antwortet.
+Future<String?> appStand(KanalOrt ort, {String name = appStandName}) async {
+  try {
+    final v = await ort.verbinden(name);
+    try {
+      final zeile = await utf8.decoder
+          .bind(v.eingang)
+          .transform(const LineSplitter())
+          .first
+          .timeout(const Duration(seconds: 2));
+      final stand = jsonDecode(zeile);
+      return stand is String ? stand : null;
+    } finally {
+      await v.schliessen();
+    }
+  } catch (_) {
+    return null;
+  }
+}
+
 /// Ob die App läuft: ob jemand am Endpunkt [name] lauscht und ihn bestanden hat.
 /// Mit [profil] sagt die Brücke der App, für welches Profil ein KI-Werkzeug
 /// gerade eine Antwort braucht, das nicht angemeldet ist.

@@ -395,6 +395,37 @@ void _faelle(String basispfad) {
         expect(a.antwort, isNot(contains(anderer)));
       });
 
+      test('aendern mit kaputtem JSON samt Marke speichert nichts', () async {
+        final ordner = ordnerAus(await lesen());
+        final kaputt = gelesenerBaum(ordner).replaceFirst('}', '');
+        final antwort = await stand.ohneFreigabe('aendern', aendern(ordner, kaputt));
+        expect(antwort, contains('kein gültiges JSON'));
+        expect(antwort, contains('Nichts gespeichert'));
+        expect(antwort, isNot(contains(wert)));
+        expect(doppel.schreibversuche, isEmpty);
+      });
+
+      test('Verschachtelte Menge: Wert verborgen und beim Zurückschreiben erhalten', () async {
+        doppel.voraussetzungen = jsonEncode({
+          'op': '&',
+          'c': [
+            {'op': '|', 'c': [jsonDecode(baum(wert))['c'][0]]},
+          ],
+          'showc': [true],
+        });
+        final vorher = doppel.voraussetzungen;
+        final antwort = await lesen();
+        expect(antwort, contains('Wert gesetzt, nicht gezeigt'));
+        expect(antwort, isNot(contains(wert)));
+        final ordner = ordnerAus(antwort);
+        expect(ordnerInhalt(ordner), isNot(contains(wert)));
+        final neu = gelesenerBaum(ordner).replaceFirst('[true]', '[false]');
+        final a = await stand.mitFreigabe('aendern', aendern(ordner, neu), ja: true);
+        expect(a.antwort, contains('verified: true'));
+        expect(a.antwort, isNot(contains(wert)));
+        expect(jsonDecode(doppel.voraussetzungen), jsonDecode(vorher.replaceFirst('[true]', '[false]')));
+      });
+
       test('Die Marke lässt sich nicht in ein lesbares Feld verschieben', () async {
         final ordner = ordnerAus(await lesen());
         final antwort = await stand.ohneFreigabe(

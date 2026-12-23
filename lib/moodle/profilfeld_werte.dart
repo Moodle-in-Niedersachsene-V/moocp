@@ -80,6 +80,9 @@ String profilwerteEinsetzen(String neu, String aktuell) {
     if (istPersoenlicherProfilwert(b)) werte[_markeFuer(b)] = b['v'];
   });
   final baum = _baum(neu);
+  if (baum is! Map) {
+    throw MoodleFehler('Voraussetzungen: Die Angabe ist kein gültiges JSON. Nichts gespeichert.');
+  }
   _bedingungen(baum, (b) {
     final v = b['v'];
     if (v is! String || !v.startsWith(verborgenerWert)) return;

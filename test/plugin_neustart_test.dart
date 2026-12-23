@@ -240,7 +240,8 @@ void main() {
 
     test('Das AppImage startet sich über seinen eigenen Pfad, sonst die laufende Datei', () {
       expect(
-        neustartProgramm(umgebung: {'APPIMAGE': '/home/x/moocp.AppImage'}, laufend: '/tmp/.mount_x/moocp', linux: true),
+        neustartProgramm(
+            umgebung: {'APPIMAGE': '/home/x/moocp.AppImage', 'APPDIR': '/tmp/.mount_x'}, laufend: '/tmp/.mount_x/moocp', linux: true),
         '/home/x/moocp.AppImage',
       );
       expect(neustartProgramm(umgebung: {}, laufend: '/opt/moocp/moocp', linux: true), '/opt/moocp/moocp');

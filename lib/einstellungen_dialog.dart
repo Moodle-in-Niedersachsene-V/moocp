@@ -39,6 +39,7 @@ import 'profil.dart';
 import 'protokoll.dart';
 import 'sperren_dialog.dart';
 import 'ueber.dart';
+import 'update/selbst_update.dart';
 import 'update/update.dart';
 import 'update/update_kanal.dart';
 import 'update/update_dialoge.dart';
@@ -130,6 +131,7 @@ class EinstellungenDialog extends StatefulWidget {
     required this.eigene,
     required this.updateMoeglich,
     this.updatePaket,
+    this.selbstUpdate,
     this.imBrowserOeffnen,
     required this.sitzungLaeuft,
     this.profilname,
@@ -171,6 +173,9 @@ class EinstellungenDialog extends StatefulWidget {
   /// Mac und Linux: das Paket, aus dem die App stammt; dann sagt die Suche
   /// nur Bescheid und öffnet die Datei mit [imBrowserOeffnen].
   final UpdatePaket? updatePaket;
+
+  /// Linux: wie sich die App selbst ersetzt (update/selbst_update.dart).
+  final SelbstUpdate? selbstUpdate;
   final Future<void> Function(Uri adresse)? imBrowserOeffnen;
 
   /// Ob der MCP-Server läuft; dann hängt womöglich eine Sitzung eines KI-Werkzeugs
@@ -484,6 +489,7 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
       rueckkehrStabil: rueckkehrStabil,
       sitzungLaeuft: widget.sitzungLaeuft,
       paket: widget.updatePaket,
+      selbst: widget.selbstUpdate,
       imBrowserOeffnen: widget.imBrowserOeffnen,
     );
     if (!mounted) return;

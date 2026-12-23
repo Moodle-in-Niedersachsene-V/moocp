@@ -22,6 +22,27 @@ const mussSperren = [
   '/grade/grading/index.php?areaid=424',
   '/grade/grading/manage.php?contextid=11591&action=grading',
   '/grade/grading/form/rubric/edit.php?areaid=424&action=grader&userid=45',
+  // Letter steps (#568): only the one address the app needs is open.
+  '/grade/edit/letter/index.php',
+  '/grade/edit/letter/index.php?id=51',
+  '/grade/edit/letter/index.php?id=0&edit=1',
+  '/grade/edit/letter/index.php?edit=1&id=51',
+  '/grade/edit/letter/index.php?id=51&edit=1&userid=45',
+  '/grade/edit/letter/index.php?id=51&edit=1&action=grading',
+  '/grade/edit/letter/edit_form.php?id=51&edit=1',
+  '/grade/edit/letter/index.php/grade/report/user/index.php?id=51&edit=1',
+  '/grade/report/user/index.php?id=43',
+  '/grade/report/overview/index.php?id=43',
+  '/grade/report/singleview/index.php?id=43&item=user',
+  '/grade/report/history/index.php?id=43',
+  '/grade/export/txt/index.php?id=43',
+  '/grade/import/csv/index.php?id=43',
+  '/grade/edit/tree/grade.php?courseid=43&userid=45',
+  '/grade/edit/tree/action.php?id=43',
+  '/grade/edit/settings/index.php?id=43',
+  '/grade/edit/scale/index.php?id=43',
+  '/grade/edit/outcome/index.php?id=43',
+  '/grade/index.php?id=43',
   '/user/view.php?id=105&course=43',
   '/user/profile.php?id=105',
   '/user/index.php?id=43',
@@ -130,6 +151,8 @@ const mussDurchlassen = [
   '/grade/grading/form/rubric/edit.php?areaid=424',
   '/grade/grading/form/guide/edit.php?areaid=424',
   '/grade/grading/pick.php?targetid=424',
+  // Letter steps of a course (#568): setup, nothing about persons
+  '/grade/edit/letter/index.php?id=51&edit=1',
   '/mod/book/tool/print/index.php?id=2047',
 ];
 
@@ -232,6 +255,44 @@ void main() {
     }
     expect(z.erlaubt('POST', u('/theme/styles.php/boost/1700000000_1/all')), isFalse);
     expect(z.erlaubt('GET', u('/schule/theme/styles.php/boost/1700000000_1/all')), isFalse);
+  });
+
+  test('letter steps (#568): only course contexts the app determined itself, only the form', () {
+    final z = MoodleZugang(Protokoll());
+    Uri u(String a) => Uri.parse('https://m.example$a');
+    const seite = '/grade/edit/letter/index.php?id=51&edit=1';
+    List<MapEntry<String, String>> felder({String id = '51', List<MapEntry<String, String>> mehr = const []}) => [
+          MapEntry('id', id),
+          const MapEntry('sesskey', 'abc'),
+          const MapEntry('_qf__edit_letter_form', '1'),
+          const MapEntry('mform_isexpanded_id_gradeletters', '1'),
+          const MapEntry('gradeentrycount', '2'),
+          const MapEntry('override', '1'),
+          const MapEntry('gradeletter[0]', 'A'),
+          const MapEntry('gradeboundary[0]', '90'),
+          const MapEntry('gradeletter[1]', 'B'),
+          const MapEntry('gradeboundary[1]', '0'),
+          const MapEntry('submitbutton', '1'),
+          ...mehr,
+        ];
+    expect(z.erlaubt('GET', u(seite)), isFalse, reason: 'context not determined');
+    expect(z.erlaubt('POST', u(seite), felder()), isFalse, reason: 'context not determined');
+
+    z.letterContexts.add('51');
+    expect(z.erlaubt('GET', u(seite)), isTrue);
+    expect(z.erlaubt('POST', u(seite), felder()), isTrue);
+    expect(z.erlaubtZumLesen(u(seite)), isFalse, reason: 'no reading for plugins');
+
+    for (final a in [
+      '/grade/edit/letter/index.php?id=1&edit=1',
+      '/grade/edit/letter/index.php?id=51',
+      '/grade/edit/letter/index.php?id=51&edit=1&action=x',
+    ]) {
+      expect(z.erlaubt('GET', u(a)), isFalse, reason: a);
+    }
+    expect(z.erlaubt('POST', u(seite), felder(id: '1')), isFalse);
+    expect(z.erlaubt('POST', u(seite), felder(mehr: const [MapEntry('userid', '45')])), isFalse);
+    expect(z.erlaubt('POST', u(seite), felder()..removeWhere((e) => e.key == '_qf__edit_letter_form')), isFalse);
   });
 
   test('Die Fragenübersicht und der Verlauf einer Frage bleiben ungelesen (Namen, A1); das Plugin hat nur seine eine Seite', () {

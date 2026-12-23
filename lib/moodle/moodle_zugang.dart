@@ -926,6 +926,12 @@ class MoodleZugang {
   /// Fragensammlung kommen nie hinein. Nur im Speicher und je Sitzung.
   final Set<String> filterKontexte = {};
 
+  /// Context numbers of courses whose letter steps `notenstufen_lesen` and
+  /// `notenstufen_setzen` may read and save: only those letter_steps.dart took
+  /// from Moodle itself (M.cfg.contextid of a section). Website and course
+  /// category never get in. In memory only, per session.
+  final Set<String> letterContexts = {};
+
   static const _restzeitDienst = 'core_session_time_remaining';
 
   /// Moodle-AJAX-Dienste, die aufgerufen werden dürfen, mit einer Prüfung
@@ -1031,6 +1037,14 @@ class MoodleZugang {
     r'mod_kanban\form\edit_card_form',
     r'mod_kanban\form\edit_column_form',
   };
+
+  bool _isLetterForm(Map<String, String> q) =>
+      q.length == 2 && letterContexts.contains(q['id']) && q['edit'] == '1';
+
+  static final _letterFormField = RegExp(
+    r'^(id|sesskey|_qf__edit_letter_form|mform_isexpanded_id_gradeletters|gradeentrycount|override|submitbutton|'
+    r'(gradeletter|gradeboundary)\[\d+\])$',
+  );
 
   static bool _nur(Map a, Set<String> schluessel) =>
       a.keys.every(schluessel.contains);
@@ -1204,6 +1218,25 @@ class MoodleZugang {
                 const {'contextid', 'sesskey', 'savechanges'}.contains(e.key) ||
                 (RegExp(r'^[a-z][a-z0-9_]{0,60}$').hasMatch(e.key) && const {'1', '0', '-1'}.contains(e.value)),
           ),
+    ),
+    // Letter steps of a course (#568): only the form, only for a course the app
+    // determined itself ([letterContexts]).
+    Erlaubt(
+      'GET',
+      r'^/grade/edit/letter/index\.php$',
+      'Notenstufen eines Kurses: Formular lesen',
+      parameter: (q) => _isLetterForm(q),
+    ),
+    Erlaubt(
+      'POST',
+      r'^/grade/edit/letter/index\.php$',
+      'Notenstufen eines Kurses speichern (notenstufen_setzen)',
+      parameter: _isLetterForm,
+      formular: (f) =>
+          letterContexts.contains(wertIn(f, 'id')) &&
+          _gesetzt(wertIn(f, 'sesskey')) &&
+          wertIn(f, '_qf__edit_letter_form') == '1' &&
+          f.every((e) => _letterFormField.hasMatch(e.key)),
     ),
     // Fragen und Tests: nie die Fragenübersicht (question/edit.php) -- sie
     // zeigt „Erstellt von" mit Klarnamen.
@@ -3135,6 +3168,7 @@ class MoodleZugang {
     ohneLinkVorherVerborgen.clear();
     unterkapitelVorherVerborgen.clear();
     filterKontexte.clear();
+    letterContexts.clear();
     _benutzer = null;
     _passwort = null;
     _erwarteteInstanzadresse = null;

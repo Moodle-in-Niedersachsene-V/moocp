@@ -58,11 +58,11 @@ import 'sperrliste.dart';
 import 'stack_skripte.dart' show ohneJsxgraphCode;
 
 /// Welche Art Objekt ein [Formularziel] benennt. [inhalt], [gruppierungen],
-/// [stackVarianten] und [kurs] haben kein Formular, das sich zurücklesen ließe:
+/// [stackVarianten], [kurs] und [notenstufen] haben kein Formular, das sich zurücklesen ließe:
 /// Sie sind nur Kennungen für die Sperre eines Schreibvorgangs (E37). Eine ältere
 /// Version kennt sie nicht und übergeht solche Datensätze als beschädigt, die
 /// Sperre wirkt und erscheint dort also nicht (nach E39 hinnehmbar).
-enum Zielart { aktivitaet, abschnitt, buchkapitel, frage, kategorie, inhalt, gruppierungen, stackVarianten, kurs, forumAntwort, filter }
+enum Zielart { aktivitaet, abschnitt, buchkapitel, frage, kategorie, inhalt, gruppierungen, stackVarianten, kurs, forumAntwort, filter, notenstufen }
 
 /// Ein Moodle-Formular, das die App lesen und zurückschreiben kann, oder ein
 /// anderes Objekt, an dem ein Schreibvorgang steht.
@@ -116,10 +116,13 @@ class Formularziel {
   /// unklarer Ausgang nur diesen sperrt.
   factory Formularziel.filter(int kurs, [int? cmid]) => Formularziel(Zielart.filter, kurs, cmid: cmid);
 
+  /// The letter steps of a course (notenstufen_setzen).
+  factory Formularziel.notenstufen(int kurs) => Formularziel(Zielart.notenstufen, kurs);
+
   /// Ob sich der Stand über [formularLesen] unter [adresse] zurücklesen lässt.
   bool get hatFormular => switch (art) {
     Zielart.aktivitaet || Zielart.abschnitt || Zielart.buchkapitel || Zielart.frage || Zielart.kategorie => true,
-    Zielart.inhalt || Zielart.gruppierungen || Zielart.stackVarianten || Zielart.kurs || Zielart.forumAntwort || Zielart.filter => false,
+    Zielart.inhalt || Zielart.gruppierungen || Zielart.stackVarianten || Zielart.kurs || Zielart.forumAntwort || Zielart.filter || Zielart.notenstufen => false,
   };
 
   /// Wo das Formular abgerufen wird; ohne [hatFormular] nur eine Kennung.
@@ -141,6 +144,7 @@ class Formularziel {
     Zielart.kurs => 'kurs:course=$id',
     Zielart.forumAntwort => 'forum-antwort:post=$id',
     Zielart.filter => cmid == null ? 'filter:course=$id' : 'filter:course=$id&cmid=$cmid',
+    Zielart.notenstufen => 'notenstufen:course=$id',
   };
 
   /// Unterordner im Arbeitsordner.
@@ -156,6 +160,7 @@ class Formularziel {
     Zielart.kurs => 'kurs-$id',
     Zielart.forumAntwort => 'forum-antwort-$id',
     Zielart.filter => cmid == null ? 'filter-$id' : 'filter-$id-$cmid',
+    Zielart.notenstufen => 'notenstufen-$id',
   };
 
   String get bezeichnung => switch (art) {
@@ -170,6 +175,7 @@ class Formularziel {
     Zielart.kurs => 'Kurs $id',
     Zielart.forumAntwort => 'Antwort auf Forumsbeitrag $id',
     Zielart.filter => cmid == null ? 'Textfilter in Kurs $id' : 'Textfilter in Aktivität $cmid (Kurs $id)',
+    Zielart.notenstufen => 'Notenstufen in Kurs $id',
   };
 
   Map<String, Object?> toJson() => {

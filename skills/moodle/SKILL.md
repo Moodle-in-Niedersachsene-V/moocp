@@ -1,6 +1,6 @@
 ---
 name: moodle
-description: "Moodle-Kurse mit moocp lesen und bearbeiten: Textfelder, Textseiten, Aufgaben, Verzeichnisse, Dateien, Links, Unterabschnitte, Bücher, Fortschrittslisten, Wikis, Boards und Kanban-Boards anlegen, ändern, verschieben, verbergen, löschen; Forenbeiträge und Ankündigungen schreiben; Bilder und Zeichnungen einbinden; Bewertungsraster festlegen. Immer verwenden bei Moodle-URLs (course/view.php, mod/assign, mod/page, mod/wiki, mod/forum, mod/board, mod/kanban, mod/learningmap, modedit.php) oder wenn von Moodle, einem Kurs, einer Lernsituation, einem Kapitel, Abschnitt, Unterabschnitt, einer Aufgabe, einem Arbeitsauftrag, Textfeld, einer Textseite oder einem Verzeichnis die Rede ist, auch ohne das Wort Moodle. Auch Blätter aus PDF, ODT oder DOCX nach Moodle übernehmen. Didaktische Entwürfe macht der Skill lernsituation, Tests und Fragen der Skill moodle-fragen. Nicht verwenden für Serveradministration, Plugin-Entwicklung, Noten, Bewertungen einzelner Lernender oder Abgaben."
+description: "Moodle-Kurse mit moocp lesen und bearbeiten: Textfelder, Textseiten, Aufgaben, Verzeichnisse, Dateien, Links, Unterabschnitte, Bücher, Fortschrittslisten, Wikis, Boards und Kanban-Boards anlegen, ändern, verschieben, verbergen, löschen; Forenbeiträge und Ankündigungen schreiben; Bilder und Zeichnungen einbinden; Bewertungsraster und Notenstufen festlegen. Immer verwenden bei Moodle-URLs (course/view.php, mod/assign, mod/page, mod/wiki, mod/forum, mod/board, mod/kanban, mod/learningmap, modedit.php) oder wenn von Moodle, einem Kurs, einer Lernsituation, einem Kapitel, Abschnitt, Unterabschnitt, einer Aufgabe, einem Arbeitsauftrag, Textfeld, einer Textseite oder einem Verzeichnis die Rede ist, auch ohne das Wort Moodle. Auch Blätter aus PDF, ODT oder DOCX nach Moodle übernehmen. Didaktische Entwürfe macht der Skill lernsituation, Tests und Fragen der Skill moodle-fragen. Nicht verwenden für Serveradministration, Plugin-Entwicklung, Noten, Bewertungen einzelner Lernender oder Abgaben."
 ---
 
 # Moodle-Kurse über die App bearbeiten
@@ -19,10 +19,10 @@ Moodle-Instanz hat einen eigenen Server mit eigenem Präfix (etwa
 | Wofür | Werkzeuge |
 |---|---|
 | Lage | `status`, `meine_kurse`, `kurs_uebersicht`, `kurs_hinweise`, `kurs_filter` |
-| Lesen | `aktivitaet_lesen`, `abschnitt_lesen`, `buch_lesen`, `wiki_lesen`, `fortschrittsliste_lesen`, `board_lesen`, `kanban_lesen`, `bewertungsschema_lesen`, `voraussetzungen_lesen` |
+| Lesen | `aktivitaet_lesen`, `abschnitt_lesen`, `buch_lesen`, `wiki_lesen`, `fortschrittsliste_lesen`, `board_lesen`, `kanban_lesen`, `bewertungsschema_lesen`, `voraussetzungen_lesen`, `notenstufen_lesen` |
 | Anlegen | `aktivitaet_anlegen`, `abschnitt_anlegen`, `buchkapitel_anlegen`, `wikiseite_schreiben` |
 | Forumsschreiben | `forum_thema_anlegen`, `forum_antworten` – keine fremden Beiträge lesen |
-| Ändern | `aendern`, `aendern_mehrere`, `links_setzen`, `claude_schreiben`, `fortschrittsliste_aendern`, `board_aendern`, `kanban_aendern`, `bewertungsschema_setzen`, `voraussetzungen_setzen`, `filter_setzen`, `buch_ordnen`, `buchkapitel_verschieben`, `buchkapitel_sichtbarkeit_setzen` |
+| Ändern | `aendern`, `aendern_mehrere`, `links_setzen`, `claude_schreiben`, `fortschrittsliste_aendern`, `board_aendern`, `kanban_aendern`, `bewertungsschema_setzen`, `notenstufen_setzen`, `voraussetzungen_setzen`, `filter_setzen`, `buch_ordnen`, `buchkapitel_verschieben`, `buchkapitel_sichtbarkeit_setzen` |
 | Kursrahmen | `sichtbarkeit_setzen`, `verschieben`, `duplizieren`, `loeschen`, `buchkapitel_loeschen`, `wikiseite_loeschen` |
 | Sichern | `sichern_aktivitaet`, `sichern_auswahl`, `sicherung_status`, `sicherung_loeschen` |
 | Wiederherstellen | `wiederherstellen_datei`, `wiederherstellung_status`, `anhaenge_reparieren` |
@@ -847,6 +847,7 @@ Diese Typen haben eigene Werkzeuge, weil ihr Inhalt nicht im Formular steht. **L
 | Board | `board_lesen`, `board_aendern` | Spalten und **eigene** Notizen; Notizen anderer werden nur gezählt |
 | Kanban | `kanban_lesen`, `kanban_aendern` | nur das Kursboard, ohne Ersteller und Zuweisung |
 | Bewertungsschema einer Aufgabe | `bewertungsschema_lesen`, `bewertungsschema_setzen` | nur die Definition, nie ausgefüllte Raster |
+| Notenstufen eines Kurses | `notenstufen_lesen`, `notenstufen_setzen` | Einrichtung des Kurses: `stufen` ersetzt alle Stufen, `standard` kehrt zum Standard der Website zurück; im Plan stehen alle Stufen mit ihrer Grenze in Prozent |
 | Voraussetzungen („Zugriff einschränken“) einer Aktivität oder eines Abschnitts | `voraussetzungen_lesen`, `voraussetzungen_setzen` | einzelne Bedingungen statt ganzem JSON; Namen und Nummern aus dem Formular; nie Mitglieder (`references/bearbeiten.md`) |
 | Gruppierungen und Gruppen eines Kurses | `gruppierungen_lesen` (Namen und Nummern, auch der Gruppen ohne Gruppierung), `gruppierung_anlegen`; zugeordnet wird mit `aendern` (`groupingid`) | nur Namen und Nummern, nie Mitglieder; fehlt eine Gruppierung, fragst du die Lehrkraft (`references/bearbeiten.md`) |
 

@@ -70,7 +70,8 @@ class _Progress {
 // Arguments
 // ---------------------------------------------------------------------------
 
-DateTime badgeDateArgument(Object? raw, String what) {
+/// A date given as `JJJJ-MM-TT`.
+DateTime badgeDate(Object? raw, String what) {
   final text = '${raw ?? ''}'.trim();
   final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(text);
   if (m != null) {
@@ -85,7 +86,7 @@ String _isoDate(DateTime d) =>
 
 /// Moodle takes a date as its midnight and refuses one that has passed.
 DateTime _futureDate(Object? raw, String what) {
-  final d = badgeDateArgument(raw, what);
+  final d = badgeDate(raw, what);
   if (!d.isAfter(DateTime.now())) throw MoodleFehler('$what: Das Datum muss in der Zukunft liegen.');
   return d;
 }
@@ -155,7 +156,7 @@ Future<_Badge> _badgeOf(Map<String, Object?> raw, int index, int course, String 
   final given = '${raw['bild'] ?? ''}'.trim();
   if (given.isEmpty) throw MoodleFehler('$what „$name“: bild fehlt (Datei im Arbeitsordner).');
   final image = await badgeImageArgument(given, workFolder, '$what „$name“');
-  final criteria = criteriaArguments(raw, '$what „$name“', course: course, date: badgeDateArgument);
+  final criteria = criteriaArguments(raw, '$what „$name“', course: course, date: badgeDate);
   if (criteria.overallAll != null && criteria.criteria.length < 2) {
     throw MoodleFehler('$what „$name“: gesamt_verknuepfung braucht mindestens zwei Kriterien.');
   }

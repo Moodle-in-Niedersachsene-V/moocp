@@ -129,7 +129,7 @@ Future<_Changes> _changesOf(Map<String, Object?> a, int course, String workFolde
     image: image.isEmpty ? null : await badgeImageArgument(image, workFolder, what),
     expiry: a['ablauf'] == null ? null : badgeExpiryArgument(a['ablauf'], what),
     message: _messageOf(a['benachrichtigung']),
-    criteria: criteriaArguments(a, what, course: course, date: badgeDateArgument),
+    criteria: criteriaArguments(a, what, course: course, date: badgeDate),
     remove: {
       for (final MapEntry(key: type, value: name) in criterionArgumentNames.entries)
         if (a['${name}_entfernen'] == true) type,

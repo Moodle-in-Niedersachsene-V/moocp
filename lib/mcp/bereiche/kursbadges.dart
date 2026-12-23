@@ -1,8 +1,9 @@
-// The tools for course badges ("Kursbadges", #584, #585, #586, #589).
+// The tools for course badges ("Kursbadges", #584, #585, #586, #588, #589).
 import 'package:mcp_dart/mcp_dart.dart';
 
 import '../../moodle/course_badge_create.dart';
 import '../../moodle/course_badge_edit.dart';
+import '../../moodle/course_badge_extras.dart';
 import '../../moodle/course_badge_toggle.dart';
 import '../../moodle/course_badges.dart';
 import '../../moodle/moodle_zugang.dart';
@@ -75,7 +76,8 @@ Map<String, JsonSchema> _criteriaSchemas(String activity, {required String overa
     };
 
 /// Registers `kursbadges_lesen`, `kursbadge_anlegen`, `kursbadge_aendern`,
-/// `kursbadge_kopieren` and `kursbadge_schalten`.
+/// `kursbadge_kopieren`, `kursbadge_schalten` and
+/// `kursbadge_extras_aendern`.
 void registerCourseBadges(WerkzeugBereich bereich) {
   final WerkzeugBereich(:server, :aufrufe, :moodle, :freigaben, :arbeitsordner) = bereich;
 
@@ -86,8 +88,9 @@ void registerCourseBadges(WerkzeugBereich bereich) {
     beschreibung:
         'Liest die Badges eines Kurses: ohne badge die Liste mit Nummer, Name, Status, Kriterien in Kurzform und '
         'schon_verliehen (ja oder nein). Mit badge ein einzelner Badge, zusätzlich mit Beschreibung, Ablauf, '
-        'ausführlichen Kriterien und Benachrichtigung. Keine Zahlen oder Namen zu Verleihungen, keine Angaben zur '
-        'ausstellenden Stelle; Website-Badges nicht. Nur lesen.',
+        'ausführlichen Kriterien, Benachrichtigung, Empfehlung, Ausrichtungen (mit Nummer) und verwandten Badges. '
+        'Keine Zahlen oder Namen zu Verleihungen, keine Angaben zur ausstellenden Stelle des Badges; '
+        'Website-Badges nicht. Nur lesen.',
     parameter: {
       'kurs': kursSchema,
       'badge': JsonSchema.integer(description: 'Nummer eines Badges aus der Liste desselben Kurses; ohne: alle'),
@@ -249,6 +252,76 @@ void registerCourseBadges(WerkzeugBereich bereich) {
           : a['aktiv'] == false
               ? false
               : throw MoodleFehler('aktiv muss true oder false sein.'),
+    ),
+  );
+
+  aufrufe.registrieren(
+    server,
+    'kursbadge_extras_aendern',
+    titel: 'Kursbadge: Empfehlung, Ausrichtung, verwandte Badges',
+    beschreibung:
+        'Trägt bei einem ausgeschalteten, nicht gesperrten Badge eines Kurses die Empfehlung ein oder ändert sie, fügt '
+        'Ausrichtungen hinzu, ändert oder entfernt sie, und verknüpft oder löst verwandte Badges desselben Kurses (keine '
+        'Website-Badges und keine Badges anderer Kurse). Alle Werte kommen aus dem Auftrag der Lehrkraft, nichts wird '
+        'erraten. Eine Empfehlung kann Moodle nicht entfernen. Namensprüfung, Stand-Prüfung, eine Freigabe je Aufruf '
+        '(auf „mittel“ und „alle“), Rückleseprobe (verified). Nach unklarem Ausgang nicht wiederholen, sondern mit '
+        'kursbadges_lesen nachsehen.',
+    parameter: {
+      'kurs': kursSchema,
+      'badge': JsonSchema.integer(description: 'Nummer des Badges aus kursbadges_lesen'),
+      'name': JsonSchema.string(
+        description: 'Der Name, wie ihn kursbadges_lesen jetzt nennt. Passt er nicht zur Nummer, geschieht nichts.',
+      ),
+      'empfehlung': JsonSchema.object(
+        description: 'Eintragen (alle außer kommentar Pflicht) oder ändern (nur Genanntes)',
+        properties: {
+          'name': JsonSchema.string(description: 'Wer empfiehlt'),
+          'email': JsonSchema.string(description: 'E-Mail-Adresse der empfehlenden Stelle'),
+          'url': JsonSchema.string(description: 'Webseite der empfehlenden Stelle (http/https)'),
+          'datum': JsonSchema.string(description: 'Datum der Empfehlung, JJJJ-MM-TT'),
+          'nachweis_url': JsonSchema.string(description: 'Moodles „Claim ID“: Adresse zum Nachweis (http/https)'),
+          'kommentar': JsonSchema.string(description: 'Optional; leerer Text entfernt ihn'),
+        },
+      ),
+      'ausrichtungen': JsonSchema.array(
+        description: 'Änderungen an Ausrichtungen',
+        items: JsonSchema.object(
+          properties: {
+            'aktion': JsonSchema.string(enumValues: ['hinzufuegen', 'aendern', 'entfernen']),
+            'id': JsonSchema.integer(description: 'bei aendern und entfernen: Nummer aus kursbadges_lesen'),
+            'bisheriger_name': JsonSchema.string(description: 'bei aendern und entfernen: der jetzige Name'),
+            'name': JsonSchema.string(description: 'Name des Ziels'),
+            'url': JsonSchema.string(description: 'Adresse des Ziels (http/https)'),
+            'rahmen': JsonSchema.string(description: 'Rahmen (Framework)'),
+            'code': JsonSchema.string(description: 'Zielcode'),
+            'beschreibung': JsonSchema.string(description: 'Reiner Text'),
+          },
+          required: ['aktion'],
+        ),
+      ),
+      'verwandte_hinzufuegen': JsonSchema.array(
+        description: 'Nummern von Badges desselben Kurses',
+        items: JsonSchema.integer(),
+      ),
+      'verwandte_entfernen': JsonSchema.array(
+        description: 'Verwandtschaften lösen (der Badge selbst bleibt)',
+        items: JsonSchema.object(
+          properties: {
+            'badge': JsonSchema.integer(description: 'Nummer des verwandten Badges'),
+            'name': JsonSchema.string(description: 'sein jetziger Name'),
+          },
+          required: ['badge', 'name'],
+        ),
+      ),
+    },
+    pflicht: ['kurs', 'badge', 'name'],
+    ausfuehren: (a) => changeCourseBadgeExtras(
+      moodle,
+      freigaben,
+      course: zahl(a, 'kurs'),
+      badge: zahl(a, 'badge'),
+      name: text(a, 'name'),
+      args: a,
     ),
   );
 }

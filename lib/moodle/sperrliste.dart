@@ -86,6 +86,21 @@ List<String> _courseBadgePages(int badge) => [
       ],
     ];
 
+/// The pages of the extras of one badge (#588): endorsement, alignments and
+/// related badges, their forms and the two links that remove an entry. A related
+/// badge can only be removed if it is one of [related].
+List<RegExp> _courseBadgeExtraPages(int badge, Set<int> related) => [
+      RegExp('^/badges/endorsement\\.php\\?id=$badge\$'),
+      RegExp('^/badges/alignment\\.php\\?id=$badge'
+          r'(&action=add(&alignmentid=0)?|&action=edit&alignmentid=[1-9]\d{0,9})?$'),
+      RegExp('^/badges/alignment_action\\.php\\?id=$badge'
+          r'&alignmentid=[1-9]\d{0,9}&action=remove&sesskey=[A-Za-z0-9]+$'),
+      RegExp('^/badges/related\\.php\\?id=$badge(&action=add)?\$'),
+      if (related.isNotEmpty)
+        RegExp('^/badges/related_action\\.php\\?badgeid=$badge&relatedid=(${related.join('|')})'
+            r'&action=remove&sesskey=[A-Za-z0-9]+$'),
+    ];
+
 /// The writing addresses of one badge that carry the sesskey: removing a
 /// criterion (#586), how its criteria combine (#587) and copying it. Exactly
 /// these parameters in this order; no other action of action.php (no delete, no
@@ -226,12 +241,15 @@ String? sperrregelFuerGruppenueberschreibung(Uri uri, int id) => _sperrregel(uri
 /// (moodle_zugang.dart, `CourseBadge`). The services that switch a badge on and
 /// off (#589) run over lib/ajax/service.php, which no rule here blocks; which
 /// badge they may name, the allowlist checks. With [newBadgeCourse] the form for a
-/// new badge of that course is open too (#585).
-String? sperrregelFuerKursbadge(Uri uri, {int? badge, int? newBadgeCourse}) =>
-    _sperrregel(uri, namenssperre: false, courseBadges: true, badgeId: badge, newBadgeCourse: newBadgeCourse);
+/// new badge of that course is open too (#585). The extras of [badge] (#588) come
+/// with it; [related] are the other badges of the same course whose relation to
+/// [badge] may be removed.
+String? sperrregelFuerKursbadge(Uri uri, {int? badge, int? newBadgeCourse, Set<int> related = const {}}) =>
+    _sperrregel(uri,
+        namenssperre: false, courseBadges: true, badgeId: badge, newBadgeCourse: newBadgeCourse, related: related);
 
 String? _sperrregel(Uri uri,
-    {required bool namenssperre, int? gruppenId, bool courseBadges = false, int? badgeId, int? newBadgeCourse}) {
+    {required bool namenssperre, int? gruppenId, bool courseBadges = false, int? badgeId, int? newBadgeCourse, Set<int> related = const {}}) {
   final u = uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path;
   final einrichtung = _bewertungsschema.any((r) => r.hasMatch(u)) || _letterSteps.hasMatch(u);
   final sicherung = _sicherungDatei.hasMatch(u);
@@ -241,7 +259,9 @@ String? _sperrregel(Uri uri,
   final badge = courseBadges &&
       (_courseBadgeOverview.hasMatch(u) ||
           badgeId != null &&
-              (_courseBadgePages(badgeId).contains(u) || _courseBadgeActions(badgeId).any((r) => r.hasMatch(u))) ||
+              (_courseBadgePages(badgeId).contains(u) ||
+                  _courseBadgeActions(badgeId).any((r) => r.hasMatch(u)) ||
+                  _courseBadgeExtraPages(badgeId, related).any((r) => r.hasMatch(u))) ||
           newBadgeCourse != null && _newCourseBadgePages(newBadgeCourse).contains(u));
   for (final r in _gesperrt) {
     if (badge && identical(r, _badgeRule)) continue;

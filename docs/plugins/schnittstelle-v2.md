@@ -1,6 +1,6 @@
 # Plugin-Schnittstelle Version 2
 
-> Was noch nicht gebaut ist, ist als **offen** markiert: der [Anmeldebrowser](#anmeldebrowser-offen) und der [Plugin-Katalog](#installation-katalog-und-updates).
+> Was noch nicht gebaut ist, ist als **offen** markiert: der [Anmeldebrowser](#anmeldebrowser-offen) und der [Marketplace](#installation-marketplace-und-updates).
 
 Für Plugin-Entwickler. Wer ein Plugin von Version 1 umbaut, liest zuerst den [Umbau-Leitfaden](umbau-v1-v2.md). Fachwörter: [GLOSSARY.md](../../GLOSSARY.md). Die Entscheidungen dahinter: [E42](../adr/0042-plugin-schnittstelle-version-2.md).
 
@@ -19,7 +19,7 @@ Für Plugin-Entwickler. Wer ein Plugin von Version 1 umbaut, liest zuerst den [U
 - [Zeitgrenzen](#zeitgrenzen)
 - [Zustand eines Plugins](#zustand-eines-plugins)
 - [Anmeldebrowser (offen)](#anmeldebrowser-offen)
-- [Installation, Katalog und Updates](#installation-katalog-und-updates)
+- [Installation, Marketplace und Updates](#installation-marketplace-und-updates)
 - [Grenzen](#grenzen)
 
 ## Grundsatz
@@ -251,7 +251,7 @@ Braucht ein Plugin eine Sitzung bei einem fremden Dienst mit Anmeldung über ein
 
 **Offen:** Nicht gebaut; moocp kennt weder das Feld noch den Pfad. Vorgeschlagen ist in der Beschreibungsdatei `anmeldung: [{"rechner": "dienst.example", "ziel": "/start", "grund": "…"}]`; `/v1/anmeldebrowser` `{"rechner": "dienst.example"}` → `{"cookies": [...]}` oder „abgebrochen“.
 
-## Installation, Katalog und Updates
+## Installation, Marketplace und Updates
 
 **Archiv.** Ein Plugin erscheint je System als Archiv mit fester Benennung, daneben seine Prüfsumme:
 
@@ -263,13 +263,19 @@ Braucht ein Plugin eine Sitzung bei einem fremden Dienst mit Anmeldung über ein
 
 **Installationswege:**
 
-1. Aus dem Katalog, per Knopf in moocp (**offen**, siehe unten).
+1. Aus dem Marketplace, per Knopf in moocp (**offen**, siehe unten).
 2. „Plugin aus Datei installieren“ in moocp, mit demselben Benennungsschema.
 3. Ein eigener Installer, wie in Version 1.
 
-Die Zustimmung nennt die Herkunft: Katalog, Datei oder eigener Installer. „Geprüft“ steht dort nie: Der Katalog prüft eine Version, nicht jede, und für jedes Plugin steht sein Autor ein. Jeder Weg endet in der Zustimmung der Lehrkraft.
+Die Zustimmung nennt die Herkunft: Marketplace, Datei oder eigener Installer. „Geprüft“ steht dort nie: Vor der Aufnahme wird eine Version angesehen, nicht jede, und für jedes Plugin steht sein Autor ein. Jeder Weg endet in der Zustimmung der Lehrkraft.
 
-**Plugin-Katalog (offen, nicht gebaut).** Er ist eine Liste mit Verweisen in einem eigenen Repository. Aufgenommen wird nach menschlicher Prüfung; Updates werden nicht erneut geprüft. Wird ein Plugin aus dem Katalog genommen, schaltet moocp es bei der nächsten Abfrage aus und sagt, warum; die Lehrkraft kann es bewusst wieder einschalten, dann mit der Herkunft „Datei“. Die Aufnahmeregeln gehören in ein eigenes Katalog-Repository, das es noch nicht gibt ([#350](https://github.com/Moodle-in-Niedersachsene-V/moocp/issues/350)); Format und Regeln sind nicht Teil dieser Beschreibung; dazu gehören eindeutige Kurznamen und als Empfehlung der Repository-Name `moocp-<kurzname>`.
+**Marketplace (offen, nicht gebaut).** Entschieden in [E46](../adr/0046-plugin-marketplace.md), Umsetzung in [#350](https://github.com/Moodle-in-Niedersachsene-V/moocp/issues/350). Für Autoren ändert sich damit:
+
+- Die Archive heißen `<kurzname>_<system>_<arch>_<version>.moocp` (innen weiter ein Zip, daneben `.sha256`).
+- `plugin.json` liegt zusätzlich einzeln im Release; dazu kommen eine Kurzbeschreibung und wahlweise ein Bild.
+- `programm` wird freiwillig, Startargumente kommen dazu.
+- Ein eigener Installer ist kein unterstützter Weg mehr.
+- Aufnahme und Format der Liste stehen im Repository `Moodle-in-Niedersachsene-V/moocp-plugins`; als Name des eigenen Repositorys wird `moocp-<kurzname>` empfohlen.
 
 **Updates.** Die Releases der `updateQuellen` tragen dieselben Archive wie oben (`<kurzname>_<system>_<arch>_<version>.zip` samt `<…>.zip.sha256`); die Version kommt wie bisher aus dem Tag. Eine neue Zustimmung braucht ein über moocp mit geprüfter Prüfsumme installiertes Update nur, wenn sich Rechte erweitern oder ändern: die Zusatzadressen (`muster` oder `art`, auch ein neuer Eintrag; nicht allein der `grund`), ob es Werkzeuge für die KI hat (`werkzeuge`), die Aktionen mit `fuerKi: true` (deren Kennung) oder die `updateQuellen` (jede Änderung; sonst könnte ein Update die Quelle aller künftigen Updates umbiegen). Auch jeder Wechsel zwischen „mit Weg zur KI“ und „ohne Weg zur KI“ ist eine Rechteänderung, ebenso wenn dafür nur `werkzeuge` oder die letzte Aktion mit `fuerKi` (außer `fenster`) wegfällt: Ohne Weg zur KI darf ein Plugin in Moodle mehr (Lesen über Zusatzadressen ohne Lauf, Adminbereich). Bleiben die Rechte gleich oder fallen Rechte weg, ohne dass der Weg zur KI wechselt, übernimmt moocp das Update ohne neue Zustimmung und weist die Lehrkraft darauf hin (bei fehlenden gespeicherten Rechten aus einer älteren Zustimmung fragt moocp einmal neu). Wechselt ein Plugin ohne Weg zur KI auf einen Weg zur KI (z. B. `werkzeuge: true`) und liegt bereits eine Ablage (Datenordner, Einstellungen oder Geheimnisse) vor, weist die neue Zustimmung darauf hin und bietet an, die Ablage zu löschen (Kontrollkästchen, Vorgabe aus). Ein geprüftes Update ist nur das aus einer der `updateQuellen` geladene, und nur, wenn dem Stand vor dem Einsetzen zugestimmt war und der neue Stand genau das geprüfte Archiv ist. Ändern sich Dateien auf anderem Weg („Plugin aus Datei installieren“ – die `.sha256` daneben kann jeder erzeugen –, eigener Installer, Austausch von Hand), fragt moocp neu, wie in Version 1.
 

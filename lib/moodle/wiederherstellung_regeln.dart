@@ -223,7 +223,9 @@ String archivPruefbericht(List<String> ungeprueft) =>
     'Datenbanken, Wikis, Aufgaben, Tests, Auswahl, Feedback, Lektionen, Workshops, Chats, Journalen, H5P-Aktivitäten '
     'und SCORM. Nicht geprüft: '
     '${ungeprueft.isEmpty ? '' : 'Eingaben von Lernenden in ${ungeprueft.join(', ')}; '}'
-    'alles, was Moodle in anderen Dateien ablegt, als die App kennt. $archivAutorenHinweis';
+    'alles, was Moodle in anderen Dateien ablegt, als die App kennt. Verleihungen von Hand bei Kursbadges '
+    'nimmt die Prüfung an; sie können Nummern von Personen enthalten, die die App nicht ausliest. '
+    '$archivAutorenHinweis';
 
 /// Prüft eine Sicherungsdatei vollständig, bevor sie hochgeladen wird -- und
 /// nach dem Herunterladen, bevor die App sie als geprüft meldet.
@@ -403,6 +405,9 @@ String archivCodeGrund(List<String> code) =>
 /// Rest folgt den Elementnamen aus dem Quelltext von Moodle (UNGEMESSEN): Jeder
 /// Eintrag in diesen Dateien gehört dort zu einer Person, und ohne `users` legt
 /// Moodle sie leer an.
+///
+/// In badges.xml, manual awards (`manual_award` with `recipientid` and `issuerid`)
+/// are deliberately accepted: Moodle drops awards whose people are not in the file.
 ///
 /// Bewusst nicht dabei, weil sie auch Kennungen der Lehrkraft tragen: files.xml,
 /// questions.xml, calendar.xml und contentbank.xml ([archivAutorenHinweis]).

@@ -4,6 +4,7 @@
 
 ### 🚀 Neu
 - Datenschutz: Trägt der Name einer Gruppe oder Gruppierung einen Namensteil von Teilnehmenden des Kurses, bekommt die KI nur noch die Nummer mit „Name zurückgehalten“. Dafür liest moocp die Teilnehmendenliste selbst; die KI bekommt sie nie zu sehen. Lässt sie sich nicht lesen, werden alle Gruppennamen zurückgehalten.
+- Sicherung und Wiederherstellung: Kursbadges kommen mit, auch Sicherungen mit Verleihungen von Hand werden angenommen.
 - Fragenkategorien: Die KI kann eine leere Kategorie löschen (`kategorie_loeschen`), nach Ihrer Freigabe; mit Fragen (auch verborgenen oder Entwürfen) oder Unterkategorien darin bricht das Werkzeug ab. Dafür sichert die App die Sammlung vorher ohne Nutzerdaten.
 - Fortschrittslisten: Aus Kursaktivitäten übernommene Einträge liest die KI jetzt mit (bisher fehlten sie); sie lassen sich aus der Liste aus- und einblenden, auch mehrere auf einmal, und als Pflicht oder optional setzen, ohne die Aktivität im Kurs oder die automatische Abschlussverknüpfung anzufassen.
 - Voraussetzungen („Zugriff einschränken“) lassen sich über moocp so frei einstellen wie im Browser: `voraussetzungen_lesen` zeigt sie in Worten samt dem, was die Instanz anbietet (Arten, Gruppen, Gruppierungen, Bewertungen, Profilfelder), `voraussetzungen_setzen` fügt einzelne Bedingungen hinzu, ändert oder entfernt sie, stellt UND, ODER, NICHT und die Anzeige ein, für Aktivitäten und Abschnitte. Vorhandene und unbekannte Bedingungen bleiben erhalten.

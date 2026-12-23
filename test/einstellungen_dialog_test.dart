@@ -42,6 +42,12 @@ class _WartenderCodex extends CodexCli {
   }
 }
 
+/// „Installieren“ steht im zweiten Schritt von „KI-Werkzeuge“.
+Future<void> schritt2(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('einrichtung-weiter')));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   Future<void> groesse(WidgetTester tester, double breite) async {
     tester.view.devicePixelRatio = 1;
@@ -257,7 +263,6 @@ void main() {
 
     Future<Einrichtungsstand> Function() pruefenMit(Einstellungen e) => () => einrichtungPruefen(
           umgebung: env,
-          name: 'moodle',
           skills: const [],
           wahlSkills: const {},
           abgewaehlt: e.werkzeugeAbgewaehlt,
@@ -272,11 +277,15 @@ void main() {
         pruefungen++;
         return Einrichtungsstand(skills: const [], werkzeuge: [
           Werkzeugstand(werkzeug: werkzeug, gewaehlt: true,
-            verbindung: werkzeug.eingerichtet ? Verbindung.aktuell : Verbindung.fehlt,
+            verbindungen: [
+              Profilverbindung(const Einrichtungsprofil('Moodle', 'moodle'),
+                  werkzeug.eingerichtet ? Verbindung.aktuell : Verbindung.fehlt),
+            ],
             skills: const [], stand: const {}, entfernen: const {}),
         ]);
       }
       await oeffnen(tester, pruefen: pruefen);
+      await schritt2(tester);
       await tester.tap(find.byKey(const Key('einrichtung-installieren')));
       await tester.pump();
       expect(werkzeug.aufrufe, 1);
@@ -304,8 +313,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Codex (ChatGPT-App oder CLI)'), findsOneWidget);
       expect(find.text('Beenden'), findsNothing);
-      expect(find.text('Weiter'), findsNothing);
       expect(find.text('Nochmal prüfen'), findsOneWidget);
+      await schritt2(tester);
+      expect(find.text('Weiter'), findsNothing, reason: 'nothing to close here');
+      expect(find.text('Zurück'), findsOneWidget);
       final knopf = tester.widget<FilledButton>(find.byKey(const Key('einrichtung-installieren')));
       expect(knopf.onPressed, isNotNull, reason: 'a ticked tool needs the connection');
     });
@@ -316,6 +327,7 @@ void main() {
       final ergebnis = await tester.runAsync(() => oeffnen(tester, einstellungen: e, pruefen: pruefenMit(e)));
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
       await tester.pumpAndSettle();
+      await schritt2(tester);
       final knopf = tester.widget<FilledButton>(find.byKey(const Key('einrichtung-installieren')));
       expect(knopf.onPressed, isNull);
       expect(find.textContaining('Mindestens ein KI-Werkzeug muss eingerichtet bleiben'), findsOneWidget);

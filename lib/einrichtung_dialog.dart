@@ -1,6 +1,10 @@
 // Der Dialog „KI-Werkzeuge einrichten": zeigt je gefundenem KI-Werkzeug, was
 // an Verbindung und Skills nicht zu dieser App passt, und schreibt erst nach
-// dem Klick auf „Installieren".
+// dem Klick auf „Installieren". Zwei Schritte, damit jeder ohne Scrollen ins
+// Fenster passt: erst die KI-Werkzeuge mit den Verbindungen, dann die Skills
+// (auch die der Plugins). Ein Klick richtet alle Instanzprofile ein: die
+// Skills einmal je Werkzeug, den MCP-Eintrag je Profil. Scheitert ein Profil,
+// laufen die übrigen weiter, und der Fehler steht bei ihm.
 //
 // Die App läuft nur, wenn mindestens ein Werkzeug eingerichtet ist. Wer das
 // nicht kann oder will, beendet sie hier; einen Zustand „die App läuft, aber
@@ -18,7 +22,7 @@
 //
 // Die App öffnet den Dialog beim Start, wenn etwas nicht passt. Derselbe
 // Inhalt steht in den Einstellungen unter „KI-Werkzeuge“ ([EinrichtungDialog.embedded]);
-// dort ohne „Beenden“ und „Weiter“: Wer die Einstellungen ohne eingerichtetes
+// dort ohne „Beenden“ und ohne ein abschließendes „Weiter“: Wer die Einstellungen ohne eingerichtetes
 // Werkzeug schließt, bekommt diesen Dialog wie beim Start.
 //
 // Rückgabe: true, wenn mindestens ein Werkzeug eingerichtet ist; sonst
@@ -40,8 +44,6 @@ class EinrichtungDialog extends StatefulWidget {
     required this.pruefen,
     required this.einstellungen,
     required this.protokoll,
-    this.servername = mcpName,
-    this.profilname,
     this.embedded = false,
     this.onChecked,
     this.onBusy,
@@ -61,18 +63,9 @@ class EinrichtungDialog extends StatefulWidget {
   final Einstellungen einstellungen;
   final Protokoll protokoll;
 
-  /// Servername des Profils, für das die Einrichtung gilt (E31): So heißt der
-  /// Eintrag in jedem KI-Werkzeug, und diesen Namen bekommt die Brücke als
-  /// Profil.
-  final String servername;
-
-  /// Der Anzeigename des Profils, nur mit mehreren Profilen; sonst null, und
-  /// der Titel nennt weder Profil noch Servername -- wer eine Instanz hat,
-  /// muss davon nichts wissen.
-  final String? profilname;
-
   /// Inside the settings instead of a dialog: no title, no „Beenden“ and no
-  /// „Weiter“, only „Nochmal prüfen“ and „Installieren“/„Aktualisieren“. The
+  /// closing „Weiter“, only the steps, „Nochmal prüfen“ and
+  /// „Installieren“/„Aktualisieren“. The
   /// latter stays off while no tool is ticked, so the panel never removes the
   /// last set-up tool on its own (E13).
   final bool embedded;
@@ -102,8 +95,14 @@ class _EinrichtungDialogState extends State<EinrichtungDialog> {
   bool _installiert = false;
 
   /// Ergebnis je Zeile nach dem letzten Installieren; steht dort statt des
-  /// Stands. Schlüssel: `<werkzeug>/verbindung` und `<werkzeug>/skills`.
+  /// Stands. Schlüssel: `<werkzeug>/verbindung/<MCP-Name>` und
+  /// `<werkzeug>/skills`.
   Map<String, String> _ergebnis = {};
+
+  /// Der gezeigte Schritt: 0 KI-Werkzeuge, 1 Skills und Plugins. Steht sonst
+  /// alles und erscheint der Dialog nur wegen eines unbrauchbaren Skill-Pakets,
+  /// beginnt er dort, wo es genannt ist.
+  late int _schritt = _s != null && _s!.skillFehlerNeu && !_s!.brauchtEinrichtung ? 1 : 0;
 
   /// Alles erledigt: Nur noch „Weiter". Ein unbrauchbares Skill-Paket eines
   /// Plugins öffnet den Dialog zwar beim Start, hält aber nichts auf: Steht
@@ -215,17 +214,23 @@ class _EinrichtungDialogState extends State<EinrichtungDialog> {
       if (!ws.brauchtEtwas) continue;
       final w = ws.werkzeug;
       final soll = ws.gewaehlt;
-      // Die Verbindung: eintragen, wenn gewählt, sonst austragen -- beides
-      // nur, wenn das Werkzeug es zulässt (Claude Code ohne claude.exe nicht).
-      if (soll ? w.bedienbar && !ws.verbunden : ws.austragbar && ws.verbindung != Verbindung.fehlt) {
+      // Die Verbindung je Profil: eintragen, wenn gewählt, sonst austragen --
+      // beides nur, wenn das Werkzeug es zulässt (Claude Code ohne claude.exe
+      // nicht). Was bei einem Profil scheitert, hält die anderen nicht auf.
+      for (final v in ws.verbindungen) {
+        final noetig = soll
+            ? w.bedienbar && v.verbindung != Verbindung.aktuell
+            : ws.austragbar && v.verbindung != Verbindung.fehlt;
+        if (!noetig) continue;
+        final schluessel = _verbindungSchluessel(w, v.profil);
         try {
           final f = soll
-              ? await w.eintragen(name: widget.servername)
-              : await w.austragen(name: widget.servername);
-          if (f != null) fehler['${w.id}/verbindung'] = f;
+              ? await w.eintragen(name: v.profil.mcpName)
+              : await w.austragen(name: v.profil.mcpName);
+          if (f != null) fehler[schluessel] = f;
         } catch (x, st) {
-          fehler['${w.id}/verbindung'] = 'Fehler (${x.runtimeType})';
-          _protokoll(Art.fehler, '${w.name}, Verbindung: ${fehlerBeschreibung(x, st)}');
+          fehler[schluessel] = 'Fehler (${x.runtimeType})';
+          _protokoll(Art.fehler, '${w.name}, Verbindung ${v.profil.mcpName}: ${fehlerBeschreibung(x, st)}');
         }
       }
       final rest = <String>[];
@@ -259,18 +264,22 @@ class _EinrichtungDialogState extends State<EinrichtungDialog> {
         final w = vorher.werkzeug;
         final jetzt = neu.werkzeuge.where((x) => x.werkzeug.id == w.id).firstOrNull;
         if (jetzt == null) continue;
-        final vk = '${w.id}/verbindung';
         final verbindungSoll = vorher.gewaehlt ? Verbindung.aktuell : Verbindung.fehlt;
-        // Nur, was die App versucht hat; was von Hand geht, steht als Hinweis
-        // in der Zeile.
-        if (vorher.verbindung != verbindungSoll && (vorher.gewaehlt ? w.bedienbar : vorher.austragbar)) {
-          if (jetzt.verbindung == verbindungSoll) {
+        for (final v in vorher.verbindungen) {
+          // Nur, was die App versucht hat; was von Hand geht, steht als Hinweis
+          // in der Zeile.
+          if (v.verbindung == verbindungSoll || !(vorher.gewaehlt ? w.bedienbar : vorher.austragbar)) continue;
+          final nachher = jetzt.verbindungen.where((x) => x.profil.mcpName == v.profil.mcpName).firstOrNull;
+          if (nachher == null) continue;
+          final vk = _verbindungSchluessel(w, v.profil);
+          final wo = '${w.name}${s.profile.length > 1 ? ', ${v.profil.anzeige}' : ''}: Verbindung';
+          if (nachher.verbindung == verbindungSoll) {
             ergebnis[vk] = vorher.gewaehlt ? 'eingetragen' : 'ausgetragen';
-            _protokoll(Art.info, '${w.name}: Verbindung ${ergebnis[vk]}');
+            _protokoll(Art.info, '$wo ${ergebnis[vk]}');
           } else {
             final f = fehler[vk] ?? w.hindernis;
             ergebnis[vk] = 'nicht angekommen${f == null ? '' : ' ($f)'}';
-            _protokoll(Art.fehler, '${w.name}: Verbindung ${ergebnis[vk]}');
+            _protokoll(Art.fehler, '$wo ${ergebnis[vk]}');
           }
         }
         final sk = '${w.id}/skills';
@@ -318,14 +327,40 @@ class _EinrichtungDialogState extends State<EinrichtungDialog> {
     });
   }
 
-  String _verbindungText(Werkzeugstand ws) {
-    final w = ws.werkzeug;
+  String _verbindungSchluessel(KiWerkzeug w, Einrichtungsprofil profil) => '${w.id}/verbindung/${profil.mcpName}';
+
+  String _verbindungText(Werkzeugstand ws, Profilverbindung v) {
     if (!ws.gewaehlt) {
-      if (ws.verbindung == Verbindung.fehlt) return 'nicht eingetragen';
+      if (v.verbindung == Verbindung.fehlt) return 'nicht eingetragen';
       if (ws.austragbar) return 'wird ausgetragen';
       return 'eingetragen, lässt sich nicht austragen';
     }
-    return w.verbindungText(ws.verbindung, kanalUmstellen: ws.kanalUmstellen);
+    return ws.werkzeug.verbindungText(v.verbindung, kanalUmstellen: v.kanalUmstellen);
+  }
+
+  /// Die Zeilen zur Verbindung eines Werkzeugs: Profile mit demselben Stand
+  /// stehen zusammen in einer, so bleibt es auch bei mehreren Profilen kurz.
+  List<_Status> _verbindungen(Werkzeugstand ws) {
+    final gruppen = <(String, bool, bool, bool), List<String>>{};
+    for (final v in ws.verbindungen) {
+      final schluessel = _verbindungSchluessel(ws.werkzeug, v.profil);
+      final aktuell = v.verbindung == (ws.gewaehlt ? Verbindung.aktuell : Verbindung.fehlt);
+      final gescheitert = !aktuell && _ergebnis.containsKey(schluessel);
+      final ergebnis = _ergebnis[schluessel];
+      gruppen
+          .putIfAbsent((ergebnis ?? _verbindungText(ws, v), aktuell, gescheitert, ergebnis != null), () => [])
+          .add(v.profil.anzeige);
+    }
+    return [
+      for (final MapEntry(key: (text, aktuell, gescheitert, neu), value: profile) in gruppen.entries)
+        _Status(
+          vorne: (_s?.profile.length ?? 0) > 1 ? '${profile.join(', ')}:' : 'Verbindung:',
+          text: text,
+          aktuell: aktuell,
+          gescheitert: gescheitert,
+          ergebnis: neu,
+        ),
+    ];
   }
 
   /// Ein Satz für alle Skills eines Werkzeugs: welche fehlen, welche
@@ -346,36 +381,14 @@ class _EinrichtungDialogState extends State<EinrichtungDialog> {
 
   bool _skillsAktuell(Werkzeugstand ws) => ws.skills.every((x) => ws.stand[x.name]!.aktuell) && ws.entfernen.isEmpty;
 
-  Widget _zeile(String titel, String schluessel, bool aktuell, String stand) {
-    final gescheitert = !aktuell && _ergebnis.containsKey(schluessel);
-    return ListTile(
-      dense: true,
-      contentPadding: const EdgeInsets.only(left: 40),
-      leading: Icon(
-        aktuell
-            ? Icons.check_circle
-            : gescheitert
-                ? Icons.error_outline
-                : Icons.radio_button_unchecked,
-        color: aktuell
-            ? Colors.green
-            : gescheitert
-                ? Theme.of(context).colorScheme.error
-                : null,
-      ),
-      title: Text(titel),
-      subtitle: Text(_ergebnis[schluessel] ?? stand),
-    );
-  }
-
-  /// Ein Werkzeug: Haken mit Name und wohin die Inhalte gehen, darunter
-  /// Verbindung und Skills.
+  /// Schritt 1: Haken mit Name und wohin die Inhalte gehen, darunter die
+  /// Verbindung.
   List<Widget> _werkzeug(Werkzeugstand ws) {
     final w = ws.werkzeug;
-    final skillNamen = ws.skills.map((x) => x.name).join(', ');
     return [
       CheckboxListTile(
         dense: true,
+        visualDensity: const VisualDensity(horizontal: -2, vertical: -4),
         contentPadding: EdgeInsets.zero,
         controlAffinity: ListTileControlAffinity.leading,
         value: ws.gewaehlt,
@@ -386,12 +399,28 @@ class _EinrichtungDialogState extends State<EinrichtungDialog> {
           Text(w.wirkt),
         ]),
       ),
-      _zeile('Verbindung', '${w.id}/verbindung', ws.gewaehlt ? ws.verbunden : ws.verbindung == Verbindung.fehlt,
-          _verbindungText(ws)),
-      _zeile(ws.gewaehlt ? 'Skills ($skillNamen)' : 'Skills', '${w.id}/skills', _skillsAktuell(ws), _skillText(ws)),
+      for (final zeile in _verbindungen(ws)) Padding(padding: const EdgeInsets.only(left: 40), child: zeile),
       if (ws.brauchtEtwas && w.hindernis != null)
         Padding(padding: const EdgeInsets.only(left: 40), child: _hinweis(w.hindernis!)),
       if (w.hinweis != null) Padding(padding: const EdgeInsets.only(left: 40), child: _hinweis(w.hinweis!)),
+    ];
+  }
+
+  /// Schritt 2: je Werkzeug eine Zeile für seine Skills, dazu, was das letzte
+  /// Installieren an den Verbindungen getan hat oder nicht -- geklickt wird
+  /// hier.
+  List<Widget> _skills(Werkzeugstand ws) {
+    final aktuell = _skillsAktuell(ws);
+    final schluessel = '${ws.werkzeug.id}/skills';
+    return [
+      _Status(
+        vorne: '${ws.werkzeug.name}:',
+        text: _ergebnis[schluessel] ?? _skillText(ws),
+        aktuell: aktuell,
+        gescheitert: !aktuell && _ergebnis.containsKey(schluessel),
+      ),
+      for (final zeile in _verbindungen(ws))
+        if (zeile.ergebnis) Padding(padding: const EdgeInsets.only(left: 26), child: zeile),
     ];
   }
 
@@ -427,6 +456,7 @@ class _EinrichtungDialogState extends State<EinrichtungDialog> {
           '„Beenden" schließt die App.';
     }
     if (!_fertig) {
+      if (_bereit && _schritt == 0) return 'Noch nicht alles erledigt. Weiter geht es im nächsten Schritt.';
       return _bereit
           ? 'Noch nicht alles erledigt. Mit „Weiter" arbeitet die App mit dem, was eingerichtet ist; '
               'den Rest holen Sie später über die Einstellungen nach.'
@@ -457,97 +487,218 @@ class _EinrichtungDialogState extends State<EinrichtungDialog> {
         : 'Verbindung und Skills sind aktuell.';
   }
 
-  /// The buttons inside the settings: always „Nochmal prüfen“, and
+  /// Ob es die zwei Schritte gibt: Ohne gefundenes Werkzeug ist nichts zu
+  /// wählen.
+  bool get _zweiSchritte => _s != null && _s!.werkzeuge.isNotEmpty;
+
+  void _schrittWaehlen(int schritt) => setState(() => _schritt = schritt);
+
+  Widget _zurueck() => TextButton(
+        key: const Key('einrichtung-zurueck'),
+        onPressed: _laeuft ? null : () => _schrittWaehlen(0),
+        child: const Text('Zurück'),
+      );
+
+  Widget _weiterZumZweiten() => FilledButton(
+        key: const Key('einrichtung-weiter'),
+        onPressed: _laeuft ? null : () => _schrittWaehlen(1),
+        child: const Text('Weiter'),
+      );
+
+  /// „Installieren“; steht schon etwas von der App in einem KI-Werkzeug,
+  /// „Aktualisieren“; nach einem Fehlschlag „Nochmal versuchen“.
+  String _installierenText(Einrichtungsstand? s) {
+    if (_ergebnis.isNotEmpty && !_fertig) return 'Nochmal versuchen';
+    return s != null && s.schonEingerichtet ? 'Aktualisieren' : 'Installieren';
+  }
+
+  /// The buttons inside the settings: the steps, always „Nochmal prüfen“, and
   /// „Installieren“/„Aktualisieren“ only when it has something to do and a
   /// tool is ticked.
   List<Widget> _knoepfeEingebettet(Einrichtungsstand? s) {
     final einrichtbar = s != null && s.einrichtbar && _einesGewaehlt;
+    final pruefen =
+        OutlinedButton(onPressed: _laeuft ? null : _nochmalPruefen, child: const Text('Nochmal prüfen'));
+    if (!_zweiSchritte) return [pruefen];
+    if (_schritt == 0) return [pruefen, _weiterZumZweiten()];
     return [
-      OutlinedButton(onPressed: _laeuft ? null : _nochmalPruefen, child: const Text('Nochmal prüfen')),
+      _zurueck(),
+      pruefen,
       FilledButton(
         key: const Key('einrichtung-installieren'),
         onPressed: _laeuft || !einrichtbar ? null : _installieren,
-        child: Text(_ergebnis.isNotEmpty && !_fertig
-            ? 'Nochmal versuchen'
-            : (s != null && s.schonEingerichtet ? 'Aktualisieren' : 'Installieren')),
+        child: Text(_installierenText(s)),
       ),
+    ];
+  }
+
+  /// Die Knöpfe des Dialogs. „Weiter“ führt vom ersten zum zweiten Schritt und
+  /// von dort, wenn die App laufen kann, aus dem Dialog.
+  List<Widget> _knoepfeDialog(Einrichtungsstand? s) {
+    final beenden =
+        TextButton(onPressed: _laeuft ? null : () => Navigator.pop(context, false), child: const Text('Beenden'));
+    if (!_zweiSchritte) {
+      return [beenden, FilledButton(onPressed: _laeuft ? null : _nochmalPruefen, child: const Text('Nochmal prüfen'))];
+    }
+    final einrichtbar = s != null && s.einrichtbar;
+    void schliessen() => Navigator.pop(context, true);
+    if (_schritt == 0) {
+      return [
+        if (!_fertig) beenden,
+        if (!_fertig && !einrichtbar)
+          OutlinedButton(onPressed: _laeuft ? null : _nochmalPruefen, child: const Text('Nochmal prüfen')),
+        _weiterZumZweiten(),
+      ];
+    }
+    if (_fertig) return [_zurueck(), FilledButton(onPressed: schliessen, child: const Text('Weiter'))];
+    return [
+      beenden,
+      _zurueck(),
+      if (_bereit) OutlinedButton(onPressed: _laeuft ? null : schliessen, child: const Text('Weiter')),
+      FilledButton(
+        key: const Key('einrichtung-installieren'),
+        onPressed: _laeuft ? null : (einrichtbar ? _installieren : _nochmalPruefen),
+        child: Text(einrichtbar ? _installierenText(s) : 'Nochmal prüfen'),
+      ),
+    ];
+  }
+
+  List<Widget> _ersterSchritt(Einrichtungsstand s) => [
+        Text(s.profile.length > 1
+            ? 'Jedes Werkzeug mit Haken bekommt die Verbindung zur App für alle Moodle-Profile: '
+                '${s.profile.map((x) => x.anzeige).join(', ')}. Eines genügt.'
+            : 'Jedes Werkzeug mit Haken bekommt die Verbindung zur App; eines genügt.'),
+        for (final ws in s.werkzeuge) ..._werkzeug(ws),
+      ];
+
+  List<Widget> _zweiterSchritt(Einrichtungsstand s) {
+    final namen = s.werkzeuge.any((w) => w.gewaehlt) ? s.gewollt.map((x) => x.name).join(', ') : '';
+    final wahl = [
+      for (final paket in s.skills)
+        if (s.wahlSkills.containsKey(paket.name)) paket,
+    ];
+    return [
+      const Text('Jedes Werkzeug mit Haken bekommt die Skills in der Version, die zu dieser App gehört.'),
+      const SizedBox(height: 8),
+      Text(namen.isEmpty ? 'Skills' : 'Skills ($namen)', style: Theme.of(context).textTheme.titleSmall),
+      for (final ws in s.werkzeuge) ..._skills(ws),
+      // Das Wählbare für sich, damit es nicht wie ein Pflichtteil aussieht.
+      if (wahl.isNotEmpty) ...[
+        const Divider(height: 16),
+        Text('Wählbare Skills', style: Theme.of(context).textTheme.titleSmall),
+        for (final paket in wahl) _wahlZeile(s, paket),
+      ],
+      // Skills von Plugins, die nicht installiert werden: Sie halten nichts
+      // auf, die Lehrkraft soll aber wissen, dass sie fehlen.
+      for (final f in s.skillFehler) _hinweis(f),
     ];
   }
 
   @override
   Widget build(BuildContext context) {
     final s = _s;
-    final List<Widget> knoepfe;
-    if (widget.embedded) {
-      knoepfe = _knoepfeEingebettet(s);
-    } else if (_fertig) {
-      knoepfe = [FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Weiter'))];
-    } else {
-      final einrichtbar = s != null && s.einrichtbar;
-      knoepfe = [
-        TextButton(onPressed: _laeuft ? null : () => Navigator.pop(context, false), child: const Text('Beenden')),
-        if (_bereit)
-          OutlinedButton(onPressed: _laeuft ? null : () => Navigator.pop(context, true), child: const Text('Weiter')),
-        FilledButton(
-          onPressed: _laeuft ? null : (einrichtbar ? _installieren : _nochmalPruefen),
-          child: Text(!einrichtbar
-              ? 'Nochmal prüfen'
-              : _ergebnis.isEmpty
-                  // Beim ersten Einrichten „Installieren"; steht schon etwas
-                  // von der App in einem KI-Werkzeug, „Aktualisieren".
-                  ? (s.schonEingerichtet ? 'Aktualisieren' : 'Installieren')
-                  : 'Nochmal versuchen'),
-        ),
-      ];
-    }
     final inhalt = Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Damit ein KI-Werkzeug mit dieser App arbeiten kann, braucht es die Verbindung zur '
-                'App und die Skills in der Version, die zu dieser App gehört. Eingerichtet wird jedes '
-                'Werkzeug mit Haken; eines genügt.'),
-            const SizedBox(height: 8),
-            if (s != null) ...[
-              for (final ws in s.werkzeuge) ..._werkzeug(ws),
-              if (s.werkzeuge.isEmpty)
-                _hinweis('Gesucht wurde nach Claude Code (auch in Claude Desktop), Codex (ChatGPT-App oder CLI), LM Studio und Antigravity. '
-                    'Eines davon installieren und einmal starten, danach „Nochmal prüfen".'),
-              // Das Wählbare für sich, damit es nicht wie ein Pflichtteil aussieht.
-              if (s.werkzeuge.isNotEmpty && s.skills.any((x) => s.wahlSkills.containsKey(x.name))) ...[
-                const Divider(height: 24),
-                Text('Wählbare Skills', style: Theme.of(context).textTheme.titleSmall),
-                for (final paket in s.skills)
-                  if (s.wahlSkills.containsKey(paket.name)) _wahlZeile(s, paket),
-              ],
-              // Skills von Plugins, die nicht installiert werden: Sie halten
-              // nichts auf, die Lehrkraft soll aber wissen, dass sie fehlen.
-              for (final f in s.skillFehler) _hinweis(f),
-            ],
-            if (s == null && !_laeuft) _hinweis('Die Prüfung ist fehlgeschlagen; Einzelheiten stehen im Protokoll.'),
-            if (_laeuft) const Padding(padding: EdgeInsets.only(top: 12), child: LinearProgressIndicator()),
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: Text(_schluss, style: Theme.of(context).textTheme.titleSmall),
-            ),
-            // Im Abschluss noch einmal, wo es wirkt, damit niemand im
-            // normalen Chat nach moocp sucht.
-            if (_fertig && s != null)
-              for (final ws in s.werkzeuge)
-                if (ws.gewaehlt && !widget.embedded) Text('${ws.werkzeug.name}: ${ws.werkzeug.wirkt}'),
-            if (widget.embedded)
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: Wrap(spacing: 8, runSpacing: 8, children: knoepfe),
-              ),
-          ]);
+      if (s != null && _zweiSchritte) ...[
+        SegmentedButton<int>(
+          segments: const [
+            ButtonSegment(value: 0, label: Text('1 · KI-Werkzeuge')),
+            ButtonSegment(value: 1, label: Text('2 · Skills und Plugins')),
+          ],
+          selected: {_schritt},
+          showSelectedIcon: false,
+          onSelectionChanged: _laeuft ? null : (wahl) => _schrittWaehlen(wahl.single),
+        ),
+        const SizedBox(height: 8),
+        ...(_schritt == 0 ? _ersterSchritt(s) : _zweiterSchritt(s)),
+      ] else if (s != null)
+        _hinweis('Gesucht wurde nach Claude Code (auch in Claude Desktop), Codex (ChatGPT-App oder CLI), LM Studio '
+            'und Antigravity. Eines davon installieren und einmal starten, danach „Nochmal prüfen".'),
+      if (s == null && !_laeuft) _hinweis('Die Prüfung ist fehlgeschlagen; Einzelheiten stehen im Protokoll.'),
+      if (_laeuft) const Padding(padding: EdgeInsets.only(top: 8), child: LinearProgressIndicator()),
+      Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Text(_schluss, style: Theme.of(context).textTheme.titleSmall),
+      ),
+      // Im Abschluss noch einmal, wo es wirkt, damit niemand im normalen Chat
+      // nach moocp sucht.
+      if (s != null && _fertig && _schritt == 1 && !widget.embedded)
+        for (final ws in s.werkzeuge)
+          if (ws.gewaehlt) Text('${ws.werkzeug.name}: ${ws.werkzeug.wirkt}'),
+      if (widget.embedded)
+        Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Wrap(spacing: 8, runSpacing: 8, children: _knoepfeEingebettet(s)),
+        ),
+    ]);
     if (widget.embedded) return inhalt;
     return AlertDialog(
-      title: Text(widget.profilname == null
-          ? 'KI-Werkzeuge einrichten'
-          : '${widget.profilname} (${widget.servername}) — KI-Werkzeuge einrichten'),
+      title: const Text('KI-Werkzeuge einrichten'),
+      // Weniger Rand als üblich: Vier Werkzeuge sollen in ein Fenster von 720 Pixeln Höhe passen.
+      insetPadding: const EdgeInsets.symmetric(horizontal: 40, vertical: 8),
+      titlePadding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+      contentPadding: const EdgeInsets.fromLTRB(24, 12, 24, 8),
+      actionsPadding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
       content: SizedBox(
-        width: 560,
+        width: 720,
+        // Jeder Schritt passt ins Fenster; gescrollt wird nur, wenn jemand es
+        // sehr klein zieht oder Plugins viele Skills mitbringen.
         child: SingleChildScrollView(child: inhalt),
       ),
-      actions: knoepfe,
+      actions: _knoepfeDialog(s),
+    );
+  }
+}
+
+/// Eine kompakte Zeile zum Stand: Zeichen, wofür, wie es steht.
+class _Status extends StatelessWidget {
+  const _Status({
+    required this.vorne,
+    required this.text,
+    required this.aktuell,
+    required this.gescheitert,
+    this.ergebnis = false,
+  });
+
+  final String vorne;
+  final String text;
+  final bool aktuell;
+  final bool gescheitert;
+
+  /// Ob der Text das Ergebnis des letzten Installierens ist.
+  final bool ergebnis;
+
+  @override
+  Widget build(BuildContext context) {
+    final thema = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 1),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Icon(
+          aktuell
+              ? Icons.check_circle
+              : gescheitert
+                  ? Icons.error_outline
+                  : Icons.radio_button_unchecked,
+          size: 18,
+          color: aktuell
+              ? Colors.green
+              : gescheitert
+                  ? thema.colorScheme.error
+                  : null,
+          semanticLabel: aktuell
+              ? 'erledigt'
+              : gescheitert
+                  ? 'Fehler'
+                  : 'offen',
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Wrap(spacing: 4, children: [
+            Text(vorne, style: thema.textTheme.bodySmall),
+            Text(text, style: thema.textTheme.bodySmall),
+          ]),
+        ),
+      ]),
     );
   }
 }

@@ -3,6 +3,7 @@
 ## 0.16.0
 
 ### 🚀 Neu
+- KI-Werkzeuge einrichten: zwei Schritte ohne Scrollen (erst die Werkzeuge, dann Skills und Plugins); ein Klick richtet alle Instanzprofile auf einmal ein, und ein abgewählter Skill verschwindet aus allen KI-Werkzeugen.
 - Datenschutz: Trägt der Name einer Gruppe oder Gruppierung einen Namensteil von Teilnehmenden des Kurses, bekommt die KI nur noch die Nummer mit „Name zurückgehalten“. Dafür liest moocp die Teilnehmendenliste selbst; die KI bekommt sie nie zu sehen. Lässt sie sich nicht lesen, werden alle Gruppennamen zurückgehalten.
 - Fragenkategorien: Die KI kann eine leere Kategorie löschen (`kategorie_loeschen`), nach Ihrer Freigabe; mit Fragen (auch verborgenen oder Entwürfen) oder Unterkategorien darin bricht das Werkzeug ab. Dafür sichert die App die Sammlung vorher ohne Nutzerdaten.
 - Fortschrittslisten: Aus Kursaktivitäten übernommene Einträge liest die KI jetzt mit (bisher fehlten sie); sie lassen sich aus der Liste aus- und einblenden, auch mehrere auf einmal, und als Pflicht oder optional setzen, ohne die Aktivität im Kurs oder die automatische Abschlussverknüpfung anzufassen.

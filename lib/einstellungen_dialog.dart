@@ -20,7 +20,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_ui/material_ui.dart';
 
-import 'einrichtung.dart' as einrichtung show mcpName;
 import 'einrichtung.dart';
 import 'einrichtung_dialog.dart';
 import 'einstellungen.dart';
@@ -145,7 +144,6 @@ class EinstellungenDialog extends StatefulWidget {
     this.pluginsOrdner,
     this.moodle,
     this.einrichtungPruefen,
-    this.servername = einrichtung.mcpName,
     this.onEinrichtungGeprueft,
     this.beschaeftigt,
     this.lastCategory,
@@ -212,9 +210,8 @@ class EinstellungenDialog extends StatefulWidget {
   final MoodleZugang? moodle;
 
   /// The same check as at the start, for „KI-Werkzeuge“; without it the
-  /// category is missing. [servername] is the profile's entry in every tool.
+  /// category is missing.
   final Future<Einrichtungsstand> Function()? einrichtungPruefen;
-  final String servername;
 
   /// Called after every check in „KI-Werkzeuge“ (null: the check failed).
   final ValueChanged<Einrichtungsstand?>? onEinrichtungGeprueft;
@@ -534,7 +531,6 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
         pruefen: widget.einrichtungPruefen!,
         einstellungen: widget.einstellungen,
         protokoll: widget.protokoll,
-        servername: widget.servername,
         embedded: true,
         onBusy: (an) => setState(() {
           _richtetEin = an;

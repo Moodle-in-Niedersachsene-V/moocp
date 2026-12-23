@@ -75,6 +75,13 @@ WerkzeuglisteOrt _tempListe() {
 
 /// Was der Dialog „KI-Werkzeuge einrichten“ nach erfolgreichem
 /// „Aktualisieren“ sagt.
+/// Der Dialog „KI-Werkzeuge einrichten“ hat zwei Schritte; Skills und
+/// „Installieren“ stehen im zweiten.
+Future<void> _zumZweitenSchritt(WidgetTester tester) async {
+  await tester.tap(find.widgetWithText(FilledButton, 'Weiter'));
+  await tester.pumpAndSettle();
+}
+
 const _eingerichtetText = 'Eingerichtet. Im KI-Werkzeug eine neue Sitzung starten, damit die Änderungen wirken.';
 
 /// Wartet, bis der Kanal die Liste für [mcpName] abgelegt hat: Die Liste
@@ -228,13 +235,16 @@ Instanz _instanz(Einstellungen e, Protokoll protokoll, Profil profil,
   return Instanz(zugang, freigaben, McpDienst(e, zugang, ansicht, freigaben, 'arbeitsordner', profil: profil));
 }
 
+/// Die Profile, für die die App zuletzt die Einrichtung geprüft hat.
+List<Einrichtungsprofil> _geprueft = const [];
+
 /// Alles eingerichtet: Die echte Prüfung sähe auf dem Rechner nach.
 Future<Einrichtungsstand> _eingerichtet() async => Einrichtungsstand(
       werkzeuge: [
         Werkzeugstand(
           werkzeug: ClaudeCode(const {}),
           gewaehlt: true,
-          verbindung: Verbindung.aktuell,
+          verbindungen: [Profilverbindung(const Einrichtungsprofil('Moodle', 'moodle'), Verbindung.aktuell)],
           skills: const [],
           stand: const {},
           entfernen: const {},
@@ -375,7 +385,8 @@ void main() {
       weitere: instanzen.sublist(1),
       profilWerkzeuge: const [],
       instanzErstellen: (neu) => _instanz(einstellungen, protokoll, neu),
-      einrichtungsstand: () {
+      einrichtungsstand: (profile) {
+        _geprueft = profile;
         ablauf?.add('einrichtung');
         return _eingerichtet();
       },
@@ -410,6 +421,12 @@ void main() {
 
   final standard = _profil(Profil.standardKennung, 'Moodle', 'moodle', 47811);
   final test = _profil('k2', 'Moodle Test', 'moodle-test', 47812);
+
+  testWidgets('die Einrichtung prüft alle Instanzprofile, auch nie angemeldete (#53)', (tester) async {
+    await starten(tester, [standard, test]);
+
+    expect(_geprueft.map((pr) => (pr.name, pr.mcpName)), [('Moodle', 'moodle'), ('Moodle Test', 'moodle-test')]);
+  });
 
   group('Ein Profil: die App sieht aus wie vor den Profilen', () {
     testWidgets('keine Auswahl, kein Profilname in der Titelzeile; Bearbeiten gibt es', (tester) async {
@@ -449,7 +466,7 @@ void main() {
 
       await tester.tap(find.byKey(const Key('kategorie-aiTools')));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Verbindung zur App und die Skills'), findsOneWidget);
+      expect(find.textContaining('bekommt die Verbindung zur App'), findsOneWidget);
       expect(find.textContaining('(moodle)'), findsNothing);
     });
 
@@ -1572,13 +1589,13 @@ void main() {
 
       Future<Einrichtungsstand> pruefen() => einrichtungPruefen(
             umgebung: env,
-            name: 'moodle-test',
+            profile: const [Einrichtungsprofil('Moodle Test', 'moodle-test')],
             skills: const [],
             wahlSkills: const {},
             gefunden: [codex],
           );
       final stand = await pruefen();
-      expect(stand.werkzeuge.single.verbindung, Verbindung.veraltet);
+      expect(stand.werkzeuge.single.verbindungen.single.verbindung, Verbindung.veraltet);
 
       await tester.pumpWidget(MaterialApp(
         home: EinrichtungDialog(
@@ -1586,11 +1603,10 @@ void main() {
           pruefen: pruefen,
           einstellungen: Einstellungen(),
           protokoll: Protokoll(),
-          servername: 'moodle-test',
-          profilname: 'Moodle Test',
         ),
       ));
-      expect(find.text('Moodle Test (moodle-test) — KI-Werkzeuge einrichten'), findsOneWidget);
+      expect(find.text('KI-Werkzeuge einrichten'), findsOneWidget);
+      await _zumZweitenSchritt(tester);
       await tester.tap(find.text('Aktualisieren'));
       await bisGefunden(tester, find.text(_eingerichtetText));
       await tester.pumpAndSettle();
@@ -1601,7 +1617,7 @@ void main() {
       expect(toml, contains("args = ['--profil', 'moodle-test']"));
       expect(toml, isNot(contains('Bearer')));
       expect(toml, isNot(contains('127.0.0.1')));
-      expect((await pruefen()).werkzeuge.single.verbindung, Verbindung.aktuell);
+      expect((await pruefen()).werkzeuge.single.verbindungen.single.verbindung, Verbindung.aktuell);
     });
   });
 
@@ -1668,6 +1684,7 @@ void main() {
       const text = 'Wirkt in Codex und in Codex-Sitzungen der ChatGPT-App, nicht im normalen Chat der App.';
       expect(find.text(text), findsOneWidget, reason: 'unter dem Namen des Werkzeugs');
       expect(find.text('Verbindung und Skills sind aktuell.'), findsOneWidget);
+      await _zumZweitenSchritt(tester);
       expect(find.text('Codex (ChatGPT-App oder CLI): $text'), findsOneWidget, reason: 'und im Abschluss');
       expect(ClaudeCode(const {}).wirkt,
           'Wirkt in Claude Code und im Reiter „Code“ von Claude Desktop, nicht im normalen Chat.');
@@ -1678,6 +1695,7 @@ void main() {
     testWidgets('nur der wählbare Skill hat einen Haken mit seiner Beschreibung, vorgegeben aus', (tester) async {
       await aufbauen(tester);
       await zeigen(tester);
+      await _zumZweitenSchritt(tester);
 
       expect(find.text('Wählbare Skills'), findsOneWidget);
       expect(find.text(beschreibung), findsOneWidget);
@@ -1700,6 +1718,7 @@ void main() {
       codex = CodexCli(env);
       einstellungen = _EinstellungenOhneDatei();
       await zeigen(tester);
+      await _zumZweitenSchritt(tester);
 
       expect(find.text('Installieren'), findsOneWidget);
       expect(find.text('Aktualisieren'), findsNothing);
@@ -1709,6 +1728,7 @@ void main() {
         (tester) async {
       await aufbauen(tester);
       await zeigen(tester);
+      await _zumZweitenSchritt(tester);
 
       await tester.tap(haken);
       await abwarten(tester, find.text('nicht installiert: lernsituation'));
@@ -1768,6 +1788,7 @@ void main() {
         ),
       ));
 
+      await _zumZweitenSchritt(tester);
       final pluginHaken = find.widgetWithText(CheckboxListTile, 'Skill beispiel-vorlage (Plugin „Beispiel“)');
       expect(pluginHaken, findsOneWidget);
       expect(find.text('Eine Vorlage zum Ausprobieren.'), findsOneWidget);

@@ -1154,7 +1154,7 @@ void main() {
     test('Ohne claude.exe einrichtbar sind nur die Skills', () async {
       datei('heim/.claude/skills/fremd/SKILL.md'); // Claude Code wird benutzt
       var s = await pruefen();
-      expect(s.werkzeuge.single.verbindung, Verbindung.fehlt);
+      expect(s.werkzeuge.single.verbindungen.single.verbindung, Verbindung.fehlt);
       expect(s.einrichtbar, isTrue, reason: 'die Skills gehen auch ohne claude.exe');
       expect(s.werkzeuge.single.werkzeug.hindernis, isNotNull);
       skillInstallieren(paket, skills('.claude', 'moodle'));
@@ -1240,7 +1240,7 @@ void main() {
 
       var s = await pruefen(abgewaehlt: {'lmstudio'});
       var w = s.werkzeuge.firstWhere((x) => x.werkzeug.id == 'lmstudio');
-      expect(w.verbindung, Verbindung.aktuell);
+      expect(w.verbindungen.single.verbindung, Verbindung.aktuell);
       expect((w.brauchtEtwas, w.machbar), (true, true));
       skillEntfernen(skills('.lmstudio', 'moodle'));
       expect(await w.werkzeug.austragen(), isNull);

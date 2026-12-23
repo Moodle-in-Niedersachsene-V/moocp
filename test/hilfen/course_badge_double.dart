@@ -21,6 +21,10 @@ const bait = [
   'recipients.php',
 ];
 
+/// [text] without the random operation number of a write (64 hex digits),
+/// which would contain one of the [bait] numbers by chance now and then.
+String withoutOperationNumber(String text) => text.replaceAll(RegExp('[0-9a-f]{64}'), '');
+
 class DoubleBadge {
   DoubleBadge(
     this.id,

@@ -45,8 +45,8 @@ void _cases(String basispfad) {
   void expectNothingPrivate(String answer) {
     final log = [for (final a in Art.values) ...stand.zeilen(a)].join('\n');
     for (final b in bait) {
-      expect(answer, isNot(contains(b)), reason: 'answer');
-      expect(log, isNot(contains(b)), reason: 'log');
+      expect(withoutOperationNumber(answer), isNot(contains(b)), reason: 'answer');
+      expect(withoutOperationNumber(log), isNot(contains(b)), reason: 'log');
     }
   }
 

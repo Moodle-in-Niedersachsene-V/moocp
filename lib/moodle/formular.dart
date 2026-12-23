@@ -20,6 +20,7 @@ import 'gruppen_ausgabe.dart';
 import 'moodle_zugang.dart';
 import 'overall_feedback.dart';
 import 'seb.dart';
+import 'profilfeld_werte.dart';
 
 // ---------------------------------------------------------------------------
 // Felder wie ein Browser
@@ -241,11 +242,12 @@ String _datum(List<dom.Element> steuer) {
   return h == null ? d : '$d ${zwei(h)}:${zwei(teil('minute'))}';
 }
 
-/// Voraussetzungs-JSON, wie die App es zeigt. Ein leerer Baum ist „keine":
-/// Moodle speichert ihn als leeres Feld.
+/// Voraussetzungs-JSON, wie die App es der KI zeigt: ohne die Werte
+/// persönlicher Profilfelder (A1). Ein leerer Baum ist „keine": Moodle
+/// speichert ihn als leeres Feld.
 String _voraussetzungen(String json) {
   final j = json.trim();
-  return j.isEmpty || RegExp(r'"c"\s*:\s*\[\s*\]').hasMatch(j) ? 'keine' : j;
+  return j.isEmpty || RegExp(r'"c"\s*:\s*\[\s*\]').hasMatch(j) ? 'keine' : profilwerteVerbergen(j);
 }
 
 String _zeilenwert(_Zeile z, dom.Element form) {
@@ -474,7 +476,7 @@ Gesetzt _gruppenlimitsSetzen(dom.Element form, Felder f, Object? wert) {
 /// Eine gesetzte Einstellung: was vorher dastand, was jetzt, und woran die
 /// Rückleseprobe erkennt, dass es angekommen ist.
 class Gesetzt {
-  Gesetzt(this.schluessel, this.label, this.vorher, this.nachher, this.erwartet, {this.auswahlwert});
+  Gesetzt(this.schluessel, this.label, this.vorher, this.nachher, this.erwartet, {this.auswahlwert, this.klar});
   final String schluessel;
   final String label;
   final String vorher;
@@ -483,6 +485,13 @@ class Gesetzt {
   /// Teiltexte, die der zurückgelesene Wert enthalten muss.
   final List<String> erwartet;
   final String? auswahlwert;
+
+  /// Vorher und nachher mit verborgenen Werten, nur für die Lehrkraft in der
+  /// App, nie für die KI (A1); null, wenn nichts verborgen ist.
+  final ({String vorher, String nachher})? klar;
+
+  /// Die Zeile der Freigabe.
+  String get freigabe => '$label: ${_zeige(klar?.vorher ?? vorher)} → ${_zeige(klar?.nachher ?? nachher)}';
 
   /// So steht es in der Freigabe: ein leerer Wert als „(leer)", sonst sähe
   /// die Lehrkraft hinter dem Pfeil nichts und wüsste nicht, ob etwas fehlt.
@@ -655,10 +664,20 @@ List<Gesetzt> einstellungenSetzen(dom.Element form, Felder f, Map<String, Object
       aus.add(Gesetzt(z.schluessel, z.label, vorher, n, [n]));
     } else if (z.steuer.length == 1 || z.typ == 'radio') {
       var n = steuerSetzen(form, f, z.steuer.first, a.value, z.label);
+      ({String vorher, String nachher})? klar;
       // Verglichen wird, was beim Zurücklesen dasteht -- sonst schlüge das
       // Entfernen immer fehl, und ein ignoriertes bestünde.
-      if (z.schluessel == 'availabilityconditionsjson') n = _voraussetzungen(n);
-      aus.add(Gesetzt(z.schluessel, z.label, vorher, n, [n],
+      if (z.schluessel == 'availabilityconditionsjson') {
+        final feld = z.steuer.single.attributes['name']!;
+        final aktuell = z.steuer.single.text;
+        final gesendet = profilwerteEinsetzen(n, aktuell);
+        setze(f, feld, gesendet);
+        n = _voraussetzungen(gesendet);
+        if (n.contains(verborgenerWert) || vorher.contains(verborgenerWert)) {
+          klar = (vorher: aktuell.trim(), nachher: gesendet);
+        }
+      }
+      aus.add(Gesetzt(z.schluessel, z.label, vorher, n, [n], klar: klar,
           auswahlwert: z.typ == 'radio' ? f.lastWhere((e) => e.key == z.schluessel).value : null));
     } else {
       final werte = a.value;

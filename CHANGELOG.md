@@ -16,6 +16,7 @@
 - Tests: Überschreibungen für Gruppen lassen sich lesen, anlegen, ändern und löschen (etwa mehr Zeit oder eigene Zeiten für eine Gruppe), mit Freigabe und Rückleseprobe. Überschreibungen für einzelne Personen bleiben aus Datenschutzgründen gesperrt.
 
 ### 🐛 Fehlerbehebungen
+- Datenschutz: `aktivitaet_lesen`, `abschnitt_lesen` und `aendern` geben die Vergleichswerte persönlicher Profilfelder in Voraussetzungen (etwa eine E-Mail-Adresse) nicht mehr an die KI; `aendern` lässt einen verborgenen Wert in Moodle unverändert.
 - Protokoll: Kennwörter eines Tests (auch das zum Beenden des Safe Exam Browsers), die die KI mitgibt, stehen nicht mehr in der Aufrufzeile des Protokolls.
 - KI-Werkzeuge: Fragt ein KI-Werkzeug ein Profil an, das nicht angemeldet ist, zeigt moocp einen Hinweis im Fenster, bei welchem Profil die Anmeldung fehlt (bisher erfuhr das nur die KI).
 - Moodle im Unterordner: `status` nennt die vollständige Adresse der Moodle-Instanz samt Unterordner (bisher nur den Rechnernamen); Links auf Aktivitäten, die die KI daraus baut, führen damit zur richtigen Seite, und moocp erkennt sie beim Lesen als Verweis auf die Aktivität.

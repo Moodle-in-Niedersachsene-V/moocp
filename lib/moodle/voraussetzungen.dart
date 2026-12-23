@@ -23,6 +23,7 @@ import 'formular_schreiben.dart';
 import 'gruppen_ausgabe.dart';
 import 'kurs.dart';
 import 'moodle_zugang.dart';
+import 'profilfeld_werte.dart';
 import 'schreibdatensatz.dart' show schreibPruefsumme;
 import 'schreiben.dart';
 import 'verfuegbarkeit_init.dart';
@@ -115,12 +116,6 @@ const _operatoren = {
   'isnotempty': 'ist nicht leer',
 };
 
-/// Standard profile fields whose compared value is personal data (A1).
-const _persoenlicheProfilfelder = {
-  'email', 'firstname', 'lastname', 'middlename', 'alternatename', 'firstnamephonetic', 'lastnamephonetic',
-  'username', 'idnumber', 'phone1', 'phone2', 'address', 'city', 'skype', 'yahoo', 'aim', 'msn', 'icq',
-};
-
 /// One condition in words, with the numbers a later change needs. A type that
 /// is not known stays as it is. Values of personal profile fields are hidden
 /// unless [klar] (the approval the teacher sees).
@@ -154,8 +149,8 @@ String bedingungText(Map b, Voraussetzungsangebot? a, {bool klar = false}) {
       return 'Profilfeld ${anzeige == null ? '„$schluessel"' : '„$anzeige" ($schluessel)'} '
           '${_operatoren[b['op']] ?? b['op']}${b['v'] == null
               ? ''
-              : !klar && _persoenlicheProfilfelder.contains('${b['sf']}')
-              ? ' (Wert gesetzt, nicht gezeigt)'
+              : !klar && istPersoenlicherProfilwert(b)
+              ? ' ($verborgenerWert)'
               : ' „${b['v']}"'}';
     default:
       return 'Art „$typ" (dieser moocp unbekannt, bleibt unverändert): ${jsonEncode(b)}';

@@ -399,8 +399,9 @@ Map<String, PluginUpdateStand> pluginUpdatesAus(Object? j) {
 /// nie. Ohne gespeicherten Eintrag (z. B. Installation durch einen eigenen
 /// Installer oder manuelles Ablegen) gilt [eigenerInstaller].
 enum PluginInstallationsherkunft {
-  /// Aus dem Plugin-Katalog installiert (#350).
-  katalog('katalog', 'Katalog'),
+  /// Aus dem Marketplace installiert (E46). Der gespeicherte Wert heißt aus
+  /// früheren Versionen „katalog“.
+  katalog('katalog', 'Marketplace'),
 
   /// Über „Plugin aus Datei installieren“ installiert (#438).
   datei('datei', 'Datei'),

@@ -103,22 +103,25 @@ bool pluginUpdateMoeglich(List<String> argumente, {bool? unterstuetzt}) =>
     (unterstuetzt ?? aktuellesPluginSystem() != null) && !argumente.contains(keinUpdateSchalter);
 
 /// Warum für [e] jetzt nicht nach einem Update gesucht wird; null: es wird
-/// gesucht. [updatefaehig] ist [pluginUpdateMoeglich].
+/// gesucht. [updatefaehig] ist [pluginUpdateMoeglich]. [manuell]: Der Klick
+/// auf „Nach Updates suchen“ ist das Ja zu genau dieser Suche, auch ohne die
+/// tägliche und am selben Tag noch einmal.
 String? pluginUpdateAusgelassen(
   Plugins plugins,
   PluginEintrag e,
   Einstellungen einstellungen, {
   required bool updatefaehig,
   required DateTime jetzt,
+  bool manuell = false,
 }) {
   final b = e.beschreibung;
   if (b == null) return 'Das Plugin wird nicht geladen.';
   if (!updatefaehig) return 'moocp sucht hier keine Updates von Plugins.';
-  if (einstellungen.updatePruefen != true) return 'Die tägliche Suche nach Updates ist ausgeschaltet.';
+  if (!manuell && einstellungen.updatePruefen != true) return 'Die tägliche Suche nach Updates ist ausgeschaltet.';
   if (!plugins.zugestimmtFuerStand(e)) return 'Dem jetzigen Stand des Plugins ist nicht zugestimmt.';
   if (b.updateQuellen.isEmpty) return 'Das Plugin nennt keine Update-Quellen.';
   if (!plugins.updateEingeschaltet(e)) return 'Die Suche nach Updates ist für dieses Plugin ausgeschaltet.';
-  if (einstellungen.pluginUpdates[e.ordner]?.zuletzt == tagesdatum(jetzt)) return 'Heute schon gesucht.';
+  if (!manuell && einstellungen.pluginUpdates[e.ordner]?.zuletzt == tagesdatum(jetzt)) return 'Heute schon gesucht.';
   return null;
 }
 
@@ -165,8 +168,10 @@ Future<PluginUpdatePruefung?> pluginUpdatePruefen(
   required bool updatefaehig,
   required DateTime jetzt,
   Update Function(PluginBeschreibung b, Protokoll protokoll) erzeugen = pluginUpdate,
+  bool manuell = false,
 }) async {
-  if (pluginUpdateAusgelassen(plugins, e, einstellungen, updatefaehig: updatefaehig, jetzt: jetzt) != null) {
+  if (pluginUpdateAusgelassen(plugins, e, einstellungen, updatefaehig: updatefaehig, jetzt: jetzt, manuell: manuell) !=
+      null) {
     return null;
   }
   final b = e.beschreibung!;
@@ -209,6 +214,7 @@ Future<PluginArchivInstallation> pluginArchivUpdateAusfuehren(
   required Directory pluginsOrdner,
   String? system,
   String? arch,
+  Future<void> Function()? vorEinsetzen,
 }) async {
   final b = eintrag.beschreibung!;
   final name = pluginUpdateName(b);
@@ -219,6 +225,7 @@ Future<PluginArchivInstallation> pluginArchivUpdateAusfuehren(
       zielOrdnerName: eintrag.ordner,
       system: system,
       arch: arch,
+      vorEinsetzen: vorEinsetzen == null ? null : (_) => vorEinsetzen(),
     );
     protokoll.eintrag(Art.info, '$name: Version $version aus Archiv installiert');
     return ergebnis;

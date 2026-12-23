@@ -407,10 +407,14 @@ void main() {
           expect(find.text('Das Plugin ist im Profil „Schule“ ausgeschaltet.'), findsOneWidget);
 
           // Jetzt im gewählten zweiten Profil p2 per Checkbox einschalten -> Knöpfe aktiv und Klick löst für p2 aus.
+          await tester.ensureVisible(find.text('Schule (schule)'));
+          await tester.pump();
           await tester.tap(find.text('Schule (schule)'));
           await tester.pumpAndSettle();
           expect((tester.widget(einstellungenKnopf) as OutlinedButton).onPressed, isNotNull);
 
+          await tester.ensureVisible(einstellungenKnopf);
+          await tester.pump();
           await tester.tap(einstellungenKnopf);
           // Auf die Meldung warten, nicht auf die Protokollzeile: Das Plugin
           // schreibt die Zeile, bevor es antwortet, und die Antwort kommt über

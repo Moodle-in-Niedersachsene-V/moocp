@@ -12,7 +12,7 @@ Entschieden wird an einer Stelle, `Freigaben.anfragen`: Jede Anfrage nennt mit `
 
 | Gruppe | Freigabe |
 |---|---|
-| Löscht | das Ersetzen eines Kurses beim Wiederherstellen (unten); das Löschen von Fragen (`fragen_loeschen` und `frage_ersetzen` mit Löschen der alten Frage; jede Frage einzeln abgehakt, vorher eine XML-Sicherung ihrer aktuellen Version unter `fragen-sicherungen/<Profil>` im Einstellungsordner, [E9](0009-fragen-und-tests.md)); das Löschen einer ganzen Fragensammlung durch `loeschen` (ein Haken je Kategorie, vorher XML-Sicherung) |
+| Löscht | das Ersetzen eines Kurses beim Wiederherstellen (unten); das Löschen von Fragen (`fragen_loeschen` und `frage_ersetzen` mit Löschen der alten Frage; jede Frage einzeln abgehakt, vorher eine XML-Sicherung ihrer aktuellen Version unter `fragen-sicherungen/<Profil>` im Einstellungsordner, [E9](0009-fragen-und-tests.md)); das Löschen einer ganzen Fragensammlung durch `loeschen` (ein Haken je Kategorie, vorher XML-Sicherung); das Löschen eines Kursbadges (`kursbadge_loeschen`, unten) |
 | Unumkehrbar oder unklar | eine fremde Sicherungsdatei und die Rückfrage vor einer Wiederholung einer Wiederherstellung ([E29](0029-sicherungen-und-verzweigung.md)); das Ersetzen einer abweichenden Datei bei der Anhangsreparatur (die App kann nicht wissen, ob die Lehrkraft sie nach der Wiederherstellung absichtlich geändert hat, [E17](0017-moodle-ist-massgeblich.md)); die Frage, eine Sperre nach unklarem Schreibausgang aufzuheben ([E37](0037-unklarer-schreibausgang.md)) |
 | Daten an die KI | die Freigabe je Bildschirmfoto ([E18](0018-bildschirmfotos.md)); die Datenschutzwarnung ([E36](0036-zugang-von-plugins-zu-moodle.md)) |
 | Code | die Codewarnung, wenn ein Werkzeug oder Plugin eine Codeausnahme anfordert ([E43](0043-codeausnahme-im-einzelfall.md)); der Testbetrieb erteilt sie nie |
@@ -45,6 +45,10 @@ Die Wege `aktueller_kurs_ersetzen` und `anderer_kurs_ersetzen` leeren den Zielku
 - **Der Stand.** Die Freigabe darf 30 Minuten offen sein. Nach ihr liest die App den Kurs noch einmal und bricht ab, wenn sich die Liste geändert hat (dazugekommen, entfernt, umbenannt); freigegeben ist, was die Lehrkraft sah.
 - **Einschreibungen und Gruppen bleiben.** Beim Ersetzen setzt die App die Moodle-Einstellungen „Aktuelle Rollen und Einschreibungen behalten“ und „Aktuelle Gruppen und Gruppierungen behalten“ (`keep_roles_and_enrolments`, `keep_groups_and_groupings`) auf Ja. Bietet das Formular sie nicht an, auch nur eine nicht, bricht das Werkzeug vor dem Löschen ab; stillschweigend weiterzumachen leerte den Kurs samt Einschreibungen. Der Freigabetext sagt nur, was die App einstellt, und dass sie sonst abbricht.
 - **Die Rückleseprobe.** Nach dem Lauf darf keine der vorher gelisteten Aktivitäten mehr im Kurs sein; sonst nennt die Antwort die Abweichung, und `verified` ist false. Fehlt die Liste (ein Vorgang ohne gespeicherten Stand), steht „nicht geprüft“. Ob Einschreibungen und Gruppen blieben, prüft die App nicht: Das wäre eine Teilnehmendenliste (A1). Die Antwort sagt es.
+
+### Kursbadge löschen: Freigabe auf jeder Stufe
+
+`kursbadge_loeschen` fragt mit `ab: keine`: Moodle löscht den Badge mit Kriterien, Bild und Benachrichtigung unwiderruflich. Gelöscht wird nur ein ausgeschalteter, nicht archivierter und nie verliehener Badge ([E48](0048-kursbadges.md)). Der Testbetrieb gibt die Anfrage nicht automatisch frei. `kursbadge_archivieren` fragt ab „mittel“.
 
 ### Fachliche Zuordnung von Kartenorten
 

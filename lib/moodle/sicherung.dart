@@ -40,6 +40,7 @@ import 'package:html/parser.dart' as html_parser;
 import 'package:path/path.dart' as p;
 
 import '../freigabe.dart';
+import 'backup_badge_stripper.dart';
 import 'formular.dart';
 import 'formular_lesen.dart';
 import 'formular_schreiben.dart';
@@ -94,6 +95,7 @@ class Vorgang {
     this.herkunftEigen = false,
     this.sichtbarkeit = WiederherstellungsSichtbarkeit.verborgen,
     this.loeschend = false,
+    this.courseBadges = false,
     this.pruefsumme,
   }) : aktualisiert = aktualisiert ?? begonnen;
 
@@ -168,6 +170,10 @@ class Vorgang {
   /// spätere Statusabfrage (nach einem Neustart) die Rückleseprobe führt.
   bool loeschend;
 
+  /// The restored file carries course badges. Their state is not read back, so
+  /// the result says so, also in a status check after a restart.
+  bool courseBadges;
+
   Map<String, Object?> zuJson() => {
         'id': id,
         'kurs': kurs,
@@ -200,6 +206,7 @@ class Vorgang {
         'herkunft_eigen': herkunftEigen,
         'sichtbarkeit': sichtbarkeit.wert,
         'loeschend': loeschend,
+        'course_badges': courseBadges,
         'pruefsumme': pruefsumme,
         'quiz_quellen': quizQuellen?.map((titel, fragen) => MapEntry(titel, [
               for (final f in fragen) {'name': f.name, 'sachnummer': f.sachnummer, 'zufall': f.zufall, 'lokal': f.lokal},
@@ -259,6 +266,7 @@ class Vorgang {
       herkunftEigen: o['herkunft_eigen'] == true,
       sichtbarkeit: WiederherstellungsSichtbarkeit.aus(o['sichtbarkeit'] as String? ?? 'verborgen'),
       loeschend: o['loeschend'] == true,
+      courseBadges: o['course_badges'] == true,
       pruefsumme: o['pruefsumme'] as String?,
       quizQuellen: _quizQuellenAus(o['quiz_quellen']),
     );
@@ -404,6 +412,7 @@ class Vorgaenge {
     // Lehrkraft immer ausdrücklich (WiederherstellungsSichtbarkeit.aus).
     WiederherstellungsSichtbarkeit sichtbarkeit = WiederherstellungsSichtbarkeit.wieQuelle,
     bool loeschend = false,
+    bool courseBadges = false,
   }) async {
     final v = await neu(kurs: kurs, cmid: 0, datei: datei);
     v.wiederherstellung = WiederherstellungStand.anstehend;
@@ -414,6 +423,7 @@ class Vorgaenge {
     v.herkunftEigen = herkunftEigen;
     v.sichtbarkeit = sichtbarkeit;
     v.loeschend = loeschend;
+    v.courseBadges = courseBadges;
     await _speichern(v);
     return v;
   }
@@ -546,10 +556,11 @@ Future<String> freierName(String ordner, String basis) async {
 /// Was die Freigabe über die Nutzerdaten sagt: nur, was die App tut. Dass die Datei frei
 /// von Nutzerdaten ist, steht erst im Ergebnis, nach der Prüfung der heruntergeladenen
 /// Datei, und auch dort mit dem, was die Prüfung nicht sieht.
-final List<String> _nutzerdatenPunkte = [
+List<String> _nutzerdatenPunkte(Felder confirmation) => [
   'Die App wählt in Moodle „ohne Nutzerdaten" (keine Teilnehmenden, Abgaben, Bewertungen) und prüft die Datei '
       'nach dem Herunterladen darauf. Im Kurs ändert sich nichts.',
   sicherungAusgeschaltet,
+  courseBadgesNote(confirmation),
   archivAutorenHinweis,
 ];
 
@@ -560,6 +571,14 @@ final List<String> _nutzerdatenPunkte = [
 void _nutzerdatenPflicht(Felder f) {
   final fehler = nutzerdatenPflichtFehler(f);
   if (fehler != null) throw MoodleFehler('Abgebrochen, nichts gesichert: $fehler');
+}
+
+/// The fields of step 1: user data off, course badges on only for a whole course
+/// ([setCourseBadges]).
+Felder _firstStepFields(Formular page, {bool courseBadges = false}) {
+  final fields = nutzerdatenAus(page.felder);
+  setCourseBadges(page.form, fields, on: courseBadges);
+  return fields;
 }
 
 /// Schritte 1 und 2 für genau eine Aktivität, ohne Nutzerdaten, bis zur
@@ -578,7 +597,7 @@ Future<
   }
   // Geprüft wird, was gesendet wird: Moodle kreuzt „Nutzerdaten" für eine Lehrkraft mit dem
   // Recht dazu vorab an (gemessen); erst nutzerdatenAus schaltet es aus.
-  final senden1 = nutzerdatenAus(f1.felder);
+  final senden1 = _firstStepFields(f1);
   _nutzerdatenPflicht(senden1);
   final r2 = await moodle.senden(f1.aktion, [...senden1, const MapEntry('submitbutton', 'Weiter')]);
   final s2 = seiteVon(r2);
@@ -689,7 +708,7 @@ Future<String> aktivitaetSichern(
       dateiname: dateiname,
       punkte: [
         'Sicherung der Aktivität „${a.name}" (cmid $cmid, $kursText)',
-        ..._nutzerdatenPunkte,
+        ..._nutzerdatenPunkte(s4.felder),
         gruppierungsHinweis,
         'Datei: Sicherungsordner der App${ziel.isEmpty ? '' : '/$ziel'}, Name $dateiName',
       ]);
@@ -848,7 +867,10 @@ Future<String> auswahlSichern(
   }
   // Geprüft wird, was gesendet wird: Moodle kreuzt „Nutzerdaten" für eine Lehrkraft mit dem
   // Recht dazu vorab an (gemessen); erst nutzerdatenAus schaltet es aus.
-  final senden1 = nutzerdatenAus(f1.felder);
+  // Badges gehen nur mit, wenn keine Aktivität fehlt: Ihre Kriterien verlieren
+  // sonst die abgewählten Aktivitäten.
+  final senden1 = _firstStepFields(f1,
+      courseBadges: ganzerKurs && (!nurGenannte || genannteCmids.containsAll(teile.keys)));
   _nutzerdatenPflicht(senden1);
   final r2 = await moodle.senden(f1.aktion, [...senden1, const MapEntry('submitbutton', 'Weiter')]);
   final s2 = seiteVon(r2);
@@ -930,7 +952,7 @@ Future<String> auswahlSichern(
                   'wird als Rahmen mitgesichert, ohne seine übrigen Aktivitäten',
         'Aktivitäten ($anzahl): ${ausgewaehlt.map((a) => '„${a.name}"').join(', ')}',
         if (art != AuswahlArt.ganzerKurs) 'Nicht enthalten: alle übrigen Abschnitte und Aktivitäten des Kurses',
-        ..._nutzerdatenPunkte,
+        ..._nutzerdatenPunkte(s4.felder),
         gruppierungsHinweis,
         for (final l in luecken) 'Nicht mitgesichert, weil ohne Nutzerdaten: $l',
         'Datei: Sicherungsordner der App${ziel.isEmpty ? '' : '/$ziel'}, Name $dateiName',
@@ -1023,7 +1045,7 @@ Future<String> _warten(
           stand: SicherungStand.unklar, bytes: bytes, verified: false, text: 'Die Größe der Datei stimmt nach dem Speichern nicht.');
       return 'Unklar (Nummer ${vg.id}): Die Größe der Datei stimmt nicht. verified: false';
     }
-    return await _geladenePruefen(vorgaenge, vg, ziel, bytes);
+    return await _geladenePruefen(vorgaenge, vg, ziel);
   } on _Verworfen catch (v) {
     throw MoodleFehler(v.meldung);
   } on DownloadZuGross catch (e) {
@@ -1052,6 +1074,32 @@ class _Verworfen implements Exception {
   final String meldung;
 }
 
+const _awardsRemoved = 'Verleihungen von Hand wurden aus der Datei entfernt.';
+const _awardsKept = 'Die Verleihungen von Hand bei Kursbadges ließen sich nicht entfernen; die Datei ist '
+    'unverändert und kann Nummern der beteiligten Personen enthalten.';
+
+/// Removes manual badge awards from the downloaded [file] (E29). Returns what the result says
+/// about it, or null if there were none. On failure the file stays as downloaded.
+Future<String?> _removeManualAwards(File file) async {
+  final temp = File('${file.path}.tmp');
+  try {
+    final stripped = await stripManualAwards(await file.readAsBytes());
+    if (stripped == null) return null;
+    await temp.writeAsBytes(stripped, flush: true);
+    await temp.rename(file.path);
+    return _awardsRemoved;
+  } on BadgeStripFailed {
+    return _awardsKept;
+  } on FileSystemException {
+    try {
+      if (await temp.exists()) await temp.delete();
+    } on FileSystemException {
+      // The leftover is no .mbz and is never taken for a backup.
+    }
+    return _awardsKept;
+  }
+}
+
 /// Prüft die heruntergeladene Datei mit `archivPruefen`, bevor `verified` gemeldet wird.
 /// Die Freigabe hat „ohne Nutzerdaten" nur zugesagt, was die App wählt; ob Moodle es hielt,
 /// zeigt erst die Datei. Fand die Prüfung Nutzerdaten, wird die Datei gelöscht: Sie
@@ -1059,8 +1107,11 @@ class _Verworfen implements Exception {
 /// könnte. Besteht die Prüfung aus einem anderen Grund nicht (etwa ein beschädigtes
 /// Archiv), bleibt die Datei liegen, gilt aber nicht als geprüft; `uebertragen` nimmt
 /// sie dann nicht (der Stand ist nicht „fertig").
-Future<String> _geladenePruefen(Vorgaenge vorgaenge, Vorgang vg, File ziel, int bytes) async {
+Future<String> _geladenePruefen(Vorgaenge vorgaenge, Vorgang vg, File ziel) async {
+  // Before the check and the checksum, so that the cleaned file counts as the app's own.
+  final awards = await _removeManualAwards(ziel);
   final inhalt = await ziel.readAsBytes();
+  final bytes = inhalt.length;
   // Code im Archiv lehnt hier nichts ab: Die Sicherung legt nichts an. Der Hinweis unten sagt,
   // dass das Wiederherstellen das Archiv abweisen würde.
   final befund = await archivPruefen(inhalt, codeAblehnen: false);
@@ -1088,10 +1139,11 @@ Future<String> _geladenePruefen(Vorgaenge vorgaenge, Vorgang vg, File ziel, int 
       bytes: bytes,
       verified: true,
       pruefsumme: sha256.convert(inhalt).toString(),
-      text: '');
+      text: awards == _awardsKept ? _awardsKept : '');
   return [
     'Gesichert: ${vg.datei} ($bytes Bytes, Nummer ${vg.id}). verified: true',
     if (vg.dateiname != null) 'Name der Datei in Moodle (für sicherung_loeschen): ${vg.dateiname}',
+    ?awards,
     archivPruefbericht(befund.ungeprueft),
     if (befund.code.isNotEmpty)
       'Achtung: Die Datei enthält Code im Text oder in Dateien (${befund.code.length} '

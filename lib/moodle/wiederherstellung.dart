@@ -254,6 +254,9 @@ Future<String> wiederherstellen(
       wiederholungsBefund = await _wiederholungsStand(moodle, vorgaenge, alt);
     }
 
+    // Course badges go only into a course as part of a whole-course backup.
+    final courseBadges = befund.courseBadges && befund.typ == 'course';
+
     // 5. Freigabe in der App, vor jedem Schreiben (beim neuen Kurs vor dem Platzhalter).
     final aktivitaeten = [
       for (final a in befund.aktivitaeten) '„${a.titel}" (${a.modul})',
@@ -296,6 +299,7 @@ Future<String> wiederherstellen(
           'Im Kurs „$kursName" werden vorhandene Inhalte gelöscht, bevor die Datei wieder hineinkommt. '
               '${loeschListe.isEmpty ? 'Die App sieht im Kurs keine Aktivitäten.' : 'Die Liste unten nennt jede Aktivität, die die App sieht (${loeschListe.length}); gelöscht wird der gesamte Inhalt des Kurses.'}',
         if (aktivitaeten.isNotEmpty) 'Angelegt werden: ${aktivitaeten.join(', ')}',
+        if (courseBadges) 'Kursbadges der Sicherung werden mit wiederhergestellt, ausgeschaltet, soweit Moodle sie anbietet.',
         // Die Herkunftsrisiken müssen vor dem Start sichtbar sein.
         ...herkunft.zeilen,
         sichtbarkeit.freigabe,
@@ -371,7 +375,8 @@ Future<String> wiederherstellen(
         quizQuellen: quellen,
         sichtbarkeit: sichtbarkeit,
         loeschend: zielweg.loescht,
-        herkunftEigen: herkunft.eigen);
+        herkunftEigen: herkunft.eigen,
+        courseBadges: courseBadges);
     _laufendeWiederherstellungen.add(vg.id);
     // Die Nummer geht nur an den Aufrufer, damit er das Ergebnis je Ziel
     // zuordnen kann (uebertragen). Ohne Rückruf unverändert.
@@ -390,6 +395,7 @@ Future<String> wiederherstellen(
           wiederherstellungAktivitaeten: befund.aktivitaeten,
           quizQuellen: quellen,
           herkunftEigen: herkunft.eigen,
+          wholeCourse: befund.typ == 'course',
           vorherText: vorherText,
           name: p.basename(datei));
     } finally {
@@ -477,6 +483,7 @@ Future<String> _ausfuehren(
   required List<ArchivAktivitaet> wiederherstellungAktivitaeten,
   Map<String, List<QuizFrage>>? quizQuellen,
   bool herkunftEigen = false,
+  required bool wholeCourse,
   required String vorherText,
   required String name,
 }) async {
@@ -561,6 +568,8 @@ Future<String> _ausfuehren(
     // sonst samt ihnen (Vorgabe: nicht behalten). Fehlt eines der Felder, geht es nicht weiter:
     // Der Abbruch geschieht hier, vor dem Start, im Kurs ist noch nichts gelöscht.
     final einstellungen = [...s4.felder];
+    // Only a whole course takes course badges along; a single activity does not.
+    setCourseBadges(html_parser.parse(a4.text).documentElement!, einstellungen, on: wholeCourse);
     final behalten = <String>[];
     if (zielweg.loescht) {
       final felder = behaltenFelder(a4);
@@ -900,6 +909,9 @@ List<FreigabeLinkGruppe> loeschGruppenBauen(Instanzadresse instanz, List<LoeschA
   ];
 }
 
+const _courseBadgesUnchecked = 'Kursbadges nicht geprüft: Die App liest nicht zurück, ob Moodle sie '
+    'angelegt und ausgeschaltet hat; verified gilt nicht für sie.';
+
 /// Fragt den Hintergrundauftrag ab. Dann liest sie den Kurs zurück. Bei neuer_kurs
 /// ist die Kursnummer unbekannt (UNGEMESSEN): dann wird nicht gegengelesen.
 /// Stillstand wird bei jeder Beobachtung geprüft, auch innerhalb desselben Aufrufs.
@@ -986,10 +998,12 @@ Future<String> _warten(
     if (kurs == null) {
       await _uebergang(vorgaenge, vg, WiederherstellungStand.fertig,
           text: 'Neuer Kurs: Die Kursnummer ist nicht bekannt (UNGEMESSEN); Aktivitäten nicht gegengelesen. '
-              'Im Kursverzeichnis prüfen und ob der Kurs verborgen ist.',
+              'Im Kursverzeichnis prüfen und ob der Kurs verborgen ist.'
+              '${vg.courseBadges ? ' $_courseBadgesUnchecked' : ''}',
           verified: false);
       return 'Neuer Kurs angelegt (Nummer ${vg.id}). Die Kursnummer ist nicht bekannt; Kurs bitte in Moodle prüfen '
-          '(nicht verifiziert).${sichtbarGesetzt ? ' Verborgen gesetzt, sofern das Formular es bot.' : ''}';
+          '(nicht verifiziert).${sichtbarGesetzt ? ' Verborgen gesetzt, sofern das Formular es bot.' : ''}'
+          '${vg.courseBadges ? ' $_courseBadgesUnchecked' : ''}';
     }
     await vorgaenge.aktualisieren(vg, text: 'Phase: Zielkurs und Dateien gegenlesen.');
     return await _gegenlesen(moodle, vorgaenge, vg, kurs: kurs, vorherCmids: vorherCmids,
@@ -1247,6 +1261,7 @@ Future<String> _gegenlesen(
     if (anhang != null) anhang.text,
     if (texte != null) texte.text,
     'Einstellungen der Aktivitäten sind nicht gegengeprüft (Prüflücke); verified gilt nicht für sie.',
+    if (vg.courseBadges) _courseBadgesUnchecked,
     for (final v in vergleiche) v.text,
     ...herkunft,
     if (!herkunftOk) 'Fragenherkunft nicht bestätigt: Die Fragen sind nicht eindeutig als quizlokal nachgewiesen. '

@@ -16,7 +16,7 @@ import '../werkzeug_bereich.dart';
 /// Was die eingestellte Stufe für die Werkzeuge bedeutet, für `status`.
 const _stufenText = {
   Bestaetigungen.keine:
-      'Schreibfreigaben entfallen. Fachliche Karten-Zuordnungen, das Löschen von Fragen und von Fragensammlungen und das Ersetzen eines '
+      'Schreibfreigaben entfallen. Fachliche Karten-Zuordnungen, das Löschen von Fragen, Fragensammlungen und Kursbadges und das Ersetzen eines '
       'Kurses durch eine Wiederherstellung (löscht alle Inhalte) brauchen weiterhin eine menschliche '
       'Entscheidung in der App. '
       'Die Freigabe je Bildschirmfoto bleibt davon unberührt.',

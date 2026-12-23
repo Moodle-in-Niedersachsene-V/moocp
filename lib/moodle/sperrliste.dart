@@ -53,6 +53,83 @@ final RegExp _teilnehmendenseite = RegExp(r'^/user/index\.php\?id=[1-9]\d{0,9}&p
 /// Namen.
 final RegExp _ueberschreibungsRegel = RegExp(r'/mod/[a-z0-9]+/override(s|edit|delete)?\.php');
 
+/// The rule for badge pages. It stands alone because it -- and only it -- has
+/// a narrow exception for course badges (#584, ADR 0048), and only for the one
+/// caller that reads them ([sperrregelFuerKursbadge]). Recipients, awarding,
+/// own badges, issued badges, backpacks and site badges stay blocked.
+final RegExp _badgeRule = RegExp(r'/badges/');
+
+/// The overview of a course's badges (type=2), with the page number of the
+/// report. The front page course (id 1) is left out: its badges are not course
+/// badges.
+final RegExp _courseBadgeOverview =
+    RegExp(r'^/badges/index\.php\?type=2&id=(?!1(?:&|$))[1-9]\d{0,9}(&page=[1-9]\d{0,3})?$');
+
+/// The criterion types the app sets (#587): 1 activity completion, 2 manual
+/// award by role, 4 course completion, 7 other badges. Competencies (9) and
+/// every other type stay blocked.
+const courseBadgeCriterionTypes = {1, 2, 4, 7};
+
+/// The pages of one badge that name only its number: settings, message,
+/// criteria and the criteria of [courseBadgeCriterionTypes] (with `edit=1` the
+/// stored one, #585), and the address the two edit forms submit to, which puts
+/// the number into the body (#586). Which number is allowed is decided by the
+/// caller.
+List<String> _courseBadgePages(int badge) => [
+      '/badges/edit.php?id=$badge&action=badge',
+      '/badges/edit.php?id=$badge&action=message',
+      '/badges/edit.php',
+      '/badges/criteria.php?id=$badge',
+      for (final type in courseBadgeCriterionTypes) ...[
+        '/badges/criteria_settings.php?badgeid=$badge&type=$type',
+        '/badges/criteria_settings.php?badgeid=$badge&type=$type&edit=1',
+      ],
+    ];
+
+/// The pages of the extras of one badge (#588): endorsement, alignments and
+/// related badges, their forms and the two links that remove an entry. A related
+/// badge can only be removed if it is one of [related].
+List<RegExp> _courseBadgeExtraPages(int badge, Set<int> related) => [
+      RegExp('^/badges/endorsement\\.php\\?id=$badge\$'),
+      RegExp('^/badges/alignment\\.php\\?id=$badge'
+          r'(&action=add(&alignmentid=0)?|&action=edit&alignmentid=[1-9]\d{0,9})?$'),
+      RegExp('^/badges/alignment_action\\.php\\?id=$badge'
+          r'&alignmentid=[1-9]\d{0,9}&action=remove&sesskey=[A-Za-z0-9]+$'),
+      RegExp('^/badges/related\\.php\\?id=$badge(&action=add)?\$'),
+      if (related.isNotEmpty)
+        RegExp('^/badges/related_action\\.php\\?badgeid=$badge&relatedid=(${related.join('|')})'
+            r'&action=remove&sesskey=[A-Za-z0-9]+$'),
+    ];
+
+/// The writing addresses of one badge that carry the sesskey: removing a
+/// criterion (#586), how its criteria combine (#587) and copying it. Exactly
+/// these parameters in this order; no other action of action.php (no delete, no
+/// award) is ever open.
+List<RegExp> _courseBadgeActions(int badge) => [
+      RegExp('^/badges/criteria_action\\.php\\?badgeid=$badge&delete=1&type=[${courseBadgeCriterionTypes.join()}]'
+          '&confirm=1&sesskey=[A-Za-z0-9]+\$'),
+      RegExp('^/badges/criteria\\.php\\?id=$badge&sesskey=[A-Za-z0-9]+&update=[12]\$'),
+      RegExp('^/badges/action\\.php\\?id=$badge&copy=1&sesskey=[A-Za-z0-9]+\$'),
+    ];
+
+/// The form for a new badge of the course [course] (#585) and the address the
+/// form submits to (Moodle puts the course into the body). Course 0 and the
+/// front page course 1 mean a site badge and are never open.
+List<String> _newCourseBadgePages(int course) =>
+    course < 2 ? const [] : ['/badges/edit.php?courseid=$course&action=new', '/badges/edit.php'];
+
+/// Removing a badge in one of two ways (#590): archiving or deleting it.
+enum BadgeRemovalAction { archive, delete }
+
+/// [course] is the course the app found the badge in.
+typedef BadgeRemoval = ({BadgeRemovalAction action, int course});
+
+/// The request of the overview that archives or deletes exactly the badge
+/// [badge] of the course: with `confirm=1` and the session key, in the order the
+/// app sends it. Without `confirm` Moodle would only show the question.
+RegExp _courseBadgeRemoval(BadgeRemoval r, int badge) => RegExp(
+    '^/badges/index\\.php\\?type=2&id=${r.course}&${r.action.name}=$badge&confirm=1&sesskey=[A-Za-z0-9]+\$');
+
 /// Die zwei Seiten zu Gruppenüberschreibungen beim Test, die ohne Weiteres
 /// offen sind (geprüft am Moodle-Quelltext: nur Gruppennamen): die Liste im
 /// Gruppenmodus und das Formular für eine neue Gruppenüberschreibung.
@@ -102,7 +179,7 @@ final List<RegExp> _gesperrt = [
   _personenRegel,
   RegExp(r'/course/user\.php'),
   RegExp(r'/message/'),
-  RegExp(r'/badges/'),
+  _badgeRule,
   // Protokolle und Berichte
   RegExp(r'/report/'),
   // Einschreibung, Gruppen, Serververwaltung
@@ -168,14 +245,52 @@ String? sperrregelFuerNamenssperre(Uri uri) => _sperrregel(uri, namenssperre: tr
 /// (moodle_zugang.dart, `Gruppenueberschreibung`).
 String? sperrregelFuerGruppenueberschreibung(Uri uri, int id) => _sperrregel(uri, namenssperre: false, gruppenId: id);
 
-String? _sperrregel(Uri uri, {required bool namenssperre, int? gruppenId}) {
+/// The rule that blocks [uri] for the one caller that reads course badges
+/// (#584): like [sperrregel], except that the badge rule lets through the
+/// overview of a course and, with [badge], the pages of exactly that badge. A
+/// badge number does not say whether the badge belongs to a course or to the
+/// site; [badge] may therefore only come from the overview of a course
+/// (moodle_zugang.dart, `CourseBadge`). The services that switch a badge on and
+/// off (#589) run over lib/ajax/service.php, which no rule here blocks; which
+/// badge they may name, the allowlist checks. With [newBadgeCourse] the form for a
+/// new badge of that course is open too (#585). The extras of [badge] (#588) come
+/// with it; [related] are the other badges of the same course whose relation to
+/// [badge] may be removed. With [removal] the one request that archives or
+/// deletes [badge] is open (#590).
+String? sperrregelFuerKursbadge(Uri uri,
+        {int? badge, int? newBadgeCourse, Set<int> related = const {}, BadgeRemoval? removal}) =>
+    _sperrregel(uri,
+        namenssperre: false,
+        courseBadges: true,
+        badgeId: badge,
+        newBadgeCourse: newBadgeCourse,
+        related: related,
+        removal: removal);
+
+String? _sperrregel(Uri uri,
+    {required bool namenssperre,
+    int? gruppenId,
+    bool courseBadges = false,
+    int? badgeId,
+    int? newBadgeCourse,
+    Set<int> related = const {},
+    BadgeRemoval? removal}) {
   final u = uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path;
   final einrichtung = _bewertungsschema.any((r) => r.hasMatch(u)) || _letterSteps.hasMatch(u);
   final sicherung = _sicherungDatei.hasMatch(u);
   final teilnehmende = namenssperre && _teilnehmendenseite.hasMatch(u);
   final gruppe = _gruppenUeberschreibungen.any((r) => r.hasMatch(u)) ||
       gruppenId != null && (u == '/mod/quiz/overrideedit.php?id=$gruppenId' || u == '/mod/quiz/overridedelete.php');
+  final badge = courseBadges &&
+      (_courseBadgeOverview.hasMatch(u) ||
+          badgeId != null &&
+              (_courseBadgePages(badgeId).contains(u) ||
+                  _courseBadgeActions(badgeId).any((r) => r.hasMatch(u)) ||
+                  _courseBadgeExtraPages(badgeId, related).any((r) => r.hasMatch(u)) ||
+                  removal != null && removal.course > 1 && _courseBadgeRemoval(removal, badgeId).hasMatch(u)) ||
+          newBadgeCourse != null && _newCourseBadgePages(newBadgeCourse).contains(u));
   for (final r in _gesperrt) {
+    if (badge && identical(r, _badgeRule)) continue;
     if (gruppe && identical(r, _ueberschreibungsRegel)) continue;
     if (einrichtung && identical(r, _notenRegel)) continue;
     if (sicherung && identical(r, _nutzerDateien)) continue;

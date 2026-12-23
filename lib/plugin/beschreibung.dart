@@ -104,8 +104,11 @@ class PluginBeschreibung {
     required this.kurzname,
     required this.version,
     required this.schnittstelle,
-    required this.programm,
     required this.herkunft,
+    this.programm,
+    this.argumente = const [],
+    this.kurzbeschreibung,
+    this.bild,
     this.werkzeuge = false,
     this.aktionen = const [],
     this.updateQuellen = const [],
@@ -128,7 +131,21 @@ class PluginBeschreibung {
 
   /// Das Programm, relativ zum Plugin-Ordner, so geschrieben, wie es in der
   /// Datei steht (mit „/" oder „\"); es liegt sicher innerhalb des Ordners.
-  final String programm;
+  /// Null bei einem Plugin ohne Programm (E46): moocp startet dann nichts, und
+  /// das Plugin besteht nur aus Skills.
+  final String? programm;
+
+  /// Startargumente für [programm], vor `--port <Port>`; leer ohne die Angabe.
+  /// Damit bringt ein Plugin seine Laufzeit mit, etwa Node oder Python.
+  final List<String> argumente;
+
+  /// Die Kurzbeschreibung für den Marketplace (Feld `beschreibung`); null ohne
+  /// die Angabe.
+  final String? kurzbeschreibung;
+
+  /// Der Dateiname eines Bildes im Release für den Marketplace; null ohne die
+  /// Angabe.
+  final String? bild;
 
   /// Wer das Plugin herausgibt; steht im Dialog der Zustimmung.
   final String herkunft;
@@ -198,12 +215,19 @@ class PluginBeschreibung {
     if (skills.any(wahlSkills.containsKey)) {
       throw const PluginFehler('Ein Skill steht in „skills“ und in „wahlSkills“; er ist entweder immer dabei oder wählbar.');
     }
-    return PluginBeschreibung(
+    final programm = json['programm'] == null ? null : _programm(_pflichtText(json, 'programm'));
+    final argumente = _argumente(json['argumente']);
+    final b = PluginBeschreibung(
       name: _pflichtText(json, 'name', hoechstens: nameHoechstens),
       kurzname: kurzname,
       version: _pflichtText(json, 'version', hoechstens: versionHoechstens),
       schnittstelle: _schnittstelle(json['schnittstelle']),
-      programm: _programm(_pflichtText(json, 'programm')),
+      programm: programm,
+      argumente: argumente,
+      kurzbeschreibung: json['beschreibung'] == null
+          ? null
+          : _pflichtText(json, 'beschreibung', hoechstens: beschreibungHoechstens),
+      bild: _bild(json),
       herkunft: _pflichtText(json, 'herkunft', hoechstens: herkunftHoechstens),
       werkzeuge: _bool(json['werkzeuge'], 'werkzeuge'),
       aktionen: _aktionen(json['aktionen'], kurzname),
@@ -212,6 +236,28 @@ class PluginBeschreibung {
       skills: skills,
       wahlSkills: wahlSkills,
       entwicklungsPort: _port(json['entwicklungsPort']),
+    );
+    if (programm == null) _ohneProgrammPruefen(b);
+    return b;
+  }
+}
+
+/// Was einen laufenden Prozess braucht, gibt es ohne `programm` nicht; und ein
+/// Plugin ohne Programm, das auch keinen Skill bringt, täte nichts.
+void _ohneProgrammPruefen(PluginBeschreibung b) {
+  final felder = {
+    'werkzeuge': b.werkzeuge,
+    'aktionen': b.aktionen.isNotEmpty,
+    'zusatzadressen': b.zusatzadressen.isNotEmpty,
+    'argumente': b.argumente.isNotEmpty,
+    'entwicklungsPort': b.entwicklungsPort != null,
+  };
+  for (final MapEntry(key: feld, value: gesetzt) in felder.entries) {
+    if (gesetzt) throw PluginFehler('Das Feld „$feld“ gibt es nur zusammen mit „programm“.');
+  }
+  if (b.skills.isEmpty && b.wahlSkills.isEmpty) {
+    throw const PluginFehler(
+      'Ohne „programm“ braucht ein Plugin mindestens einen Skill („skills“ oder „wahlSkills“).',
     );
   }
 }
@@ -226,6 +272,13 @@ const int herkunftHoechstens = 100;
 /// Für den Grund einer Zusatzadresse und die Beschreibung eines wählbaren
 /// Skills.
 const int beschreibungHoechstens = 300;
+
+/// Höchstzahl und Höchstlänge der Startargumente (Feld `argumente`).
+const int argumenteHoechstens = 20;
+const int argumentHoechstens = 200;
+
+/// Höchstlänge des Dateinamens im Feld `bild`.
+const int bildnameHoechstens = 100;
 
 /// Höchstlänge des Anzeigetexts einer Aktion (E42).
 const int aktionTextHoechstens = 60;
@@ -286,6 +339,38 @@ String _programm(String p) {
   if (segmente.contains('..')) throw const PluginFehler(regel);
   if (segmente.every((s) => s.isEmpty || s == '.')) throw const PluginFehler(regel);
   return p;
+}
+
+List<String> _argumente(Object? w) {
+  if (w == null) return const [];
+  const regel =
+      'Das Feld „argumente“ ist eine Liste von höchstens $argumenteHoechstens Texten, keiner leer, länger als '
+      '$argumentHoechstens Zeichen oder mit Steuerzeichen.';
+  if (w is! List || w.length > argumenteHoechstens) throw const PluginFehler(regel);
+  final ergebnis = <String>[];
+  for (final a in w) {
+    if (a is! String || a.trim().isEmpty || a.length > argumentHoechstens || _hatSteuerzeichen(a)) {
+      throw const PluginFehler(regel);
+    }
+    ergebnis.add(a);
+  }
+  return ergebnis;
+}
+
+/// Nur ein Name, wie er als Datei im Release steht: Buchstaben, Ziffern, „.“,
+/// „_“ und „-“ (andere Zeichen benennt GitHub beim Hochladen um), ohne Pfad.
+final RegExp _bildname = RegExp(r'^[A-Za-z0-9_-][A-Za-z0-9._-]*\.(png|jpe?g|webp)$', caseSensitive: false);
+
+String? _bild(Map j) {
+  if (j['bild'] == null) return null;
+  final name = _pflichtText(j, 'bild', hoechstens: bildnameHoechstens);
+  if (!_bildname.hasMatch(name) || name.contains('..')) {
+    throw const PluginFehler(
+      'Das Feld „bild“ nennt einen einfachen Dateinamen aus Buchstaben, Ziffern, „.“, „_“ und „-“ mit der '
+      'Endung .png, .jpg, .jpeg oder .webp.',
+    );
+  }
+  return name;
 }
 
 List<String> _updateQuellen(Object? w) {

@@ -57,41 +57,58 @@ File _zipSchreiben(
 void main() {
   group('Archiv-Namensschema', () {
     test('gültige Archivnamen werden zerlegt und erzeugt', () {
-      final a = PluginArchivName.ausDateiname('beispiel_linux_x64_2.0.0.zip');
+      final a = PluginArchivName.ausDateiname('beispiel_linux_x64_2.0.0.moocp');
       expect(a, isNotNull);
       expect(a!.kurzname, 'beispiel');
       expect(a.system, 'linux');
       expect(a.arch, 'x64');
       expect(a.version, '2.0.0');
-      expect(pluginArchivName('beispiel', 'linux', 'x64', '2.0.0'), 'beispiel_linux_x64_2.0.0.zip');
+      expect(pluginArchivName('beispiel', 'linux', 'x64', '2.0.0'), 'beispiel_linux_x64_2.0.0.moocp');
 
-      final b = PluginArchivName.ausDateiname('p1_macos_arm64_0.15.0-nightly.20261215.1.zip');
+      final b = PluginArchivName.ausDateiname('p1_macos_arm64_0.15.0-nightly.20261215.1.moocp');
       expect(b, isNotNull);
       expect(b!.kurzname, 'p1');
       expect(b.system, 'macos');
       expect(b.arch, 'arm64');
       expect(b.version, '0.15.0-nightly.20261215.1');
 
-      final c = PluginArchivName.ausDateiname('abc_windows_x64_1.0.zip');
+      final c = PluginArchivName.ausDateiname('abc_windows_x64_1.0.moocp');
       expect(c, isNotNull);
       expect(c!.system, 'windows');
     });
 
     test('ungültige Archivnamen werden abgelehnt', () {
       for (final schlecht in [
-        'beispiel.zip',
+        'beispiel.moocp',
         'beispiel_linux_x64_2.0.0.tar.gz',
-        'Beispiel_linux_x64_2.0.0.zip',
-        '1plugin_linux_x64_2.0.0.zip',
-        'zuuuulangerkurzname_linux_x64_2.0.0.zip',
-        'beispiel_freebsd_x64_2.0.0.zip',
-        'beispiel_linux_x86_2.0.0.zip',
-        'beispiel_linux_x64_.zip',
-        'beispiel_linux_x64_2.0 0.zip',
-        '../beispiel_linux_x64_2.0.0.zip',
+        'Beispiel_linux_x64_2.0.0.moocp',
+        '1plugin_linux_x64_2.0.0.moocp',
+        'zuuuulangerkurzname_linux_x64_2.0.0.moocp',
+        'beispiel_freebsd_x64_2.0.0.moocp',
+        'beispiel_linux_x86_2.0.0.moocp',
+        'beispiel_linux_x64_.moocp',
+        'beispiel_alle_.moocp',
+        'beispiel_2.0.0.moocp',
+        'beispiel_linux_x64_2.0 0.moocp',
+        '../beispiel_linux_x64_2.0.0.moocp',
       ]) {
         expect(PluginArchivName.ausDateiname(schlecht), isNull, reason: schlecht);
       }
+    });
+
+    test('ein Archiv für alle Systeme heißt <kurzname>_alle_<version>.moocp', () {
+      final a = PluginArchivName.ausDateiname('beispiel_alle_2.0.0.moocp');
+      expect(a, isNotNull);
+      expect(a!.kurzname, 'beispiel');
+      expect(a.system, 'alle');
+      expect(a.arch, isNull);
+      expect(a.fuerAlleSysteme, isTrue);
+      expect(a.version, '2.0.0');
+      expect(pluginArchivNameAlle('beispiel', '2.0.0'), 'beispiel_alle_2.0.0.moocp');
+    });
+
+    test('die alte Endung .zip gilt nicht mehr', () {
+      expect(PluginArchivName.ausDateiname('beispiel_linux_x64_2.0.0.zip'), isNull);
     });
 
     test('aktuelles System und Architektur werden erkannt', () {
@@ -108,14 +125,14 @@ void main() {
     tearDown(() => temp.deleteSync(recursive: true));
 
     test('gültige .sha256 wird akzeptiert (auch mit CRLF und Großbuchstaben)', () async {
-      final zip = _zipSchreiben(temp, 'beispiel_linux_x64_2.0.0.zip', [_datei('a.txt', 'hi')], mitSha256: false);
+      final zip = _zipSchreiben(temp, 'beispiel_linux_x64_2.0.0.moocp', [_datei('a.txt', 'hi')], mitSha256: false);
       final digest = sha256.convert(zip.readAsBytesSync()).toString().toUpperCase();
-      File('${zip.path}.sha256').writeAsStringSync('$digest  beispiel_linux_x64_2.0.0.zip\r\n');
+      File('${zip.path}.sha256').writeAsStringSync('$digest  beispiel_linux_x64_2.0.0.moocp\r\n');
       await expectLater(archivPruefsummePruefen(zip), completes);
     });
 
     test('fehlende .sha256 bricht ab', () async {
-      final zip = _zipSchreiben(temp, 'beispiel_linux_x64_2.0.0.zip', [_datei('a.txt', 'hi')], mitSha256: false);
+      final zip = _zipSchreiben(temp, 'beispiel_linux_x64_2.0.0.moocp', [_datei('a.txt', 'hi')], mitSha256: false);
       await expectLater(
         archivPruefsummePruefen(zip),
         throwsA(isA<PluginArchivFehler>().having((e) => e.grund, 'grund', contains('.sha256'))),
@@ -125,9 +142,9 @@ void main() {
     test('falsche Prüfsumme bricht ab', () async {
       final zip = _zipSchreiben(
         temp,
-        'beispiel_linux_x64_2.0.0.zip',
+        'beispiel_linux_x64_2.0.0.moocp',
         [_datei('a.txt', 'hi')],
-        sha256Inhalt: '${'0' * 64}  beispiel_linux_x64_2.0.0.zip\n',
+        sha256Inhalt: '${'0' * 64}  beispiel_linux_x64_2.0.0.moocp\n',
       );
       await expectLater(
         archivPruefsummePruefen(zip),
@@ -136,13 +153,13 @@ void main() {
     });
 
     test('falscher Dateiname oder falsches Trennzeichen in .sha256 bricht ab', () async {
-      final zip = _zipSchreiben(temp, 'beispiel_linux_x64_2.0.0.zip', [_datei('a.txt', 'hi')], mitSha256: false);
+      final zip = _zipSchreiben(temp, 'beispiel_linux_x64_2.0.0.moocp', [_datei('a.txt', 'hi')], mitSha256: false);
       final digest = sha256.convert(zip.readAsBytesSync()).toString();
-      File('${zip.path}.sha256').writeAsStringSync('$digest  anderer_linux_x64_2.0.0.zip\n');
+      File('${zip.path}.sha256').writeAsStringSync('$digest  anderer_linux_x64_2.0.0.moocp\n');
       await expectLater(archivPruefsummePruefen(zip), throwsA(isA<PluginArchivFehler>()));
 
       // Nur ein Leerzeichen statt zwei
-      File('${zip.path}.sha256').writeAsStringSync('$digest beispiel_linux_x64_2.0.0.zip\n');
+      File('${zip.path}.sha256').writeAsStringSync('$digest beispiel_linux_x64_2.0.0.moocp\n');
       await expectLater(archivPruefsummePruefen(zip), throwsA(isA<PluginArchivFehler>()));
     });
   });
@@ -166,7 +183,7 @@ void main() {
     }
 
     test('installiert gültiges Archiv mit Ausführungsrechten und relativem Symlink', () async {
-      final zip = _zipSchreiben(downloadOrdner, 'beispiel_linux_x64_2.0.0.zip', [
+      final zip = _zipSchreiben(downloadOrdner, 'beispiel_linux_x64_2.0.0.moocp', [
         _datei('plugin.json', jsonEncode(_manifest())),
         _datei('beispiel.sh', '#!/bin/sh\necho ok\n', mode: 0x1ed), // 0755
         _datei('daten/ziel.txt', 'inhalt', mode: 0x1a4), // 0644
@@ -208,7 +225,7 @@ void main() {
     }, skip: Platform.isWindows ? 'Linux-Installation mit Datei-Symlink; den Windows-Weg prüfen die Junction-Tests' : false);
 
     test('falsches System oder falsche Architektur bricht ab, nichts bleibt liegen', () async {
-      final zip = _zipSchreiben(downloadOrdner, 'beispiel_macos_arm64_2.0.0.zip', [
+      final zip = _zipSchreiben(downloadOrdner, 'beispiel_macos_arm64_2.0.0.moocp', [
         _datei('plugin.json', jsonEncode(_manifest())),
         _datei('beispiel.sh', 'ok', mode: 0x1ed),
       ]);
@@ -224,9 +241,9 @@ void main() {
     test('falsche Prüfsumme bricht ab, nichts bleibt liegen', () async {
       final zip = _zipSchreiben(
         downloadOrdner,
-        'beispiel_linux_x64_2.0.0.zip',
+        'beispiel_linux_x64_2.0.0.moocp',
         [_datei('plugin.json', jsonEncode(_manifest())), _datei('beispiel.sh', 'ok')],
-        sha256Inhalt: '${'a' * 64}  beispiel_linux_x64_2.0.0.zip\n',
+        sha256Inhalt: '${'a' * 64}  beispiel_linux_x64_2.0.0.moocp\n',
       );
 
       await expectLater(
@@ -238,7 +255,7 @@ void main() {
     });
 
     test('Zip-Slip mit ../ wird abgelehnt, nichts bleibt liegen', () async {
-      final zip = _zipSchreiben(downloadOrdner, 'beispiel_linux_x64_2.0.0.zip', [
+      final zip = _zipSchreiben(downloadOrdner, 'beispiel_linux_x64_2.0.0.moocp', [
         _datei('plugin.json', jsonEncode(_manifest())),
         _datei('beispiel.sh', 'ok'),
         _datei('../ausbruch.txt', 'boese'),
@@ -255,7 +272,7 @@ void main() {
     });
 
     test('Zip-Slip mit absolutem Pfad wird abgelehnt', () async {
-      final zip = _zipSchreiben(downloadOrdner, 'beispiel_linux_x64_2.0.0.zip', [
+      final zip = _zipSchreiben(downloadOrdner, 'beispiel_linux_x64_2.0.0.moocp', [
         _datei('plugin.json', jsonEncode(_manifest())),
         _datei('beispiel.sh', 'ok'),
         _datei('/tmp/ausbruch.txt', 'boese'),
@@ -271,7 +288,7 @@ void main() {
 
     test('Symlink mit absolutem Ziel oder Ziel außerhalb des Ordners wird abgelehnt', () async {
       for (final ziel in ['/etc/passwd', '../aussen.txt', 'daten/../../aussen.txt']) {
-        final zip = _zipSchreiben(downloadOrdner, 'beispiel_linux_x64_2.0.0.zip', [
+        final zip = _zipSchreiben(downloadOrdner, 'beispiel_linux_x64_2.0.0.moocp', [
           _datei('plugin.json', jsonEncode(_manifest())),
           _datei('beispiel.sh', 'ok'),
           _symlink('boese', ziel),
@@ -288,7 +305,7 @@ void main() {
     });
 
     test('gebrochener Symlink im Archiv wird abgelehnt', () async {
-      final zip = _zipSchreiben(downloadOrdner, 'beispiel_linux_x64_2.0.0.zip', [
+      final zip = _zipSchreiben(downloadOrdner, 'beispiel_linux_x64_2.0.0.moocp', [
         _datei('plugin.json', jsonEncode(_manifest())),
         _datei('beispiel.sh', 'ok'),
         _symlink('kaputt', 'fehlt.txt'),
@@ -303,7 +320,7 @@ void main() {
     });
 
     test('Schreiben durch einen Symlink-Ordner im Archiv wird abgelehnt', () async {
-      final zip = _zipSchreiben(downloadOrdner, 'beispiel_linux_x64_2.0.0.zip', [
+      final zip = _zipSchreiben(downloadOrdner, 'beispiel_linux_x64_2.0.0.moocp', [
         _datei('plugin.json', jsonEncode(_manifest())),
         _datei('beispiel.sh', 'ok'),
         _datei('echt/a.txt', 'ok'),
@@ -320,7 +337,7 @@ void main() {
     });
 
     test('Symlink auf Datei unter Windows wird beim Entpacken abgelehnt', () async {
-      final zip = _zipSchreiben(downloadOrdner, 'beispiel_windows_x64_2.0.0.zip', [
+      final zip = _zipSchreiben(downloadOrdner, 'beispiel_windows_x64_2.0.0.moocp', [
         _datei('plugin.json', jsonEncode(_manifest(programm: 'beispiel.exe'))),
         _datei('beispiel.exe', 'ok'),
         _symlink('verweis.txt', 'plugin.json'),
@@ -335,7 +352,7 @@ void main() {
     });
 
     test('Symlink auf Verzeichnis unter Windows wird erst am Zielort als Junction mit absolutem Ziel angelegt', () async {
-      final zip = _zipSchreiben(downloadOrdner, 'beispiel_windows_x64_2.0.0.zip', [
+      final zip = _zipSchreiben(downloadOrdner, 'beispiel_windows_x64_2.0.0.moocp', [
         _datei('plugin.json', jsonEncode(_manifest(programm: 'beispiel.exe'))),
         _datei('beispiel.exe', 'ok'),
         _datei('echt/inhalt.txt', 'hallo'),
@@ -373,7 +390,7 @@ void main() {
     });
 
     test('case-insensitiver Symlink-Ausbruch (A -> Link, a/datei) wird abgelehnt', () async {
-      final zip = _zipSchreiben(downloadOrdner, 'beispiel_linux_x64_2.0.0.zip', [
+      final zip = _zipSchreiben(downloadOrdner, 'beispiel_linux_x64_2.0.0.moocp', [
         _datei('plugin.json', jsonEncode(_manifest())),
         _datei('beispiel.sh', 'ok'),
         _datei('echt/a.txt', 'ok'),
@@ -404,7 +421,7 @@ void main() {
 
     test('doppelte Einträge im Archiv (identisch und case-insensitiv) werden abgelehnt', () async {
       // 1. Case-insensitives Duplikat
-      final zipCase = _zipSchreiben(downloadOrdner, 'beispiel_linux_x64_2.0.0.zip', [
+      final zipCase = _zipSchreiben(downloadOrdner, 'beispiel_linux_x64_2.0.0.moocp', [
         _datei('plugin.json', jsonEncode(_manifest())),
         _datei('beispiel.sh', 'ok'),
         _datei('Daten.txt', 'eins'),
@@ -423,9 +440,9 @@ void main() {
       enc.add(_datei('beispiel.sh', 'ok'));
       enc.endEncode();
       final dupBytes = rawOut.getBytes();
-      final dupZip = File(p.join(downloadOrdner.path, 'beispiel_linux_x64_2.0.0.zip'))..writeAsBytesSync(dupBytes);
+      final dupZip = File(p.join(downloadOrdner.path, 'beispiel_linux_x64_2.0.0.moocp'))..writeAsBytesSync(dupBytes);
       final dupDigest = sha256.convert(dupBytes).toString();
-      File('${dupZip.path}.sha256').writeAsStringSync('$dupDigest  beispiel_linux_x64_2.0.0.zip\n');
+      File('${dupZip.path}.sha256').writeAsStringSync('$dupDigest  beispiel_linux_x64_2.0.0.moocp\n');
 
       await expectLater(
         pluginAusArchivInstallieren(dupZip, pluginsOrdner: pluginsOrdner, system: 'linux', arch: 'x64'),
@@ -440,7 +457,7 @@ void main() {
       File(p.join(fremd.path, 'plugin.json')).writeAsStringSync(jsonEncode(_manifest(kurzname: 'anderes')));
       File(p.join(fremd.path, 'marker.txt')).writeAsStringSync('bleibt');
 
-      final zip = _zipSchreiben(downloadOrdner, 'beispiel_linux_x64_2.0.0.zip', [
+      final zip = _zipSchreiben(downloadOrdner, 'beispiel_linux_x64_2.0.0.moocp', [
         _datei('plugin.json', jsonEncode(_manifest(kurzname: 'beispiel'))),
         _datei('beispiel.sh', 'ok', mode: 0x1ed),
       ]);
@@ -469,7 +486,7 @@ void main() {
     });
 
     test('plugin.json muss an der Wurzel liegen und zum Kurznamen passen', () async {
-      final falschWurzel = _zipSchreiben(downloadOrdner, 'beispiel_linux_x64_2.0.0.zip', [
+      final falschWurzel = _zipSchreiben(downloadOrdner, 'beispiel_linux_x64_2.0.0.moocp', [
         _datei('beispiel/plugin.json', jsonEncode(_manifest())),
         _datei('beispiel/beispiel.sh', 'ok'),
       ]);
@@ -478,7 +495,7 @@ void main() {
         throwsA(isA<PluginArchivFehler>().having((e) => e.grund, 'grund', contains('plugin.json'))),
       );
 
-      final falschKurzname = _zipSchreiben(downloadOrdner, 'beispiel_linux_x64_2.0.0.zip', [
+      final falschKurzname = _zipSchreiben(downloadOrdner, 'beispiel_linux_x64_2.0.0.moocp', [
         _datei('plugin.json', jsonEncode(_manifest(kurzname: 'anderes'))),
         _datei('beispiel.sh', 'ok'),
       ]);
@@ -491,7 +508,7 @@ void main() {
     });
 
     test('Update ersetzt bestehenden Plugin-Ordner atomar; bei Fehler bleibt alter Stand erhalten', () async {
-      final v1 = _zipSchreiben(downloadOrdner, 'beispiel_linux_x64_2.0.0.zip', [
+      final v1 = _zipSchreiben(downloadOrdner, 'beispiel_linux_x64_2.0.0.moocp', [
         _datei('plugin.json', jsonEncode(_manifest(version: '2.0.0'))),
         _datei('beispiel.sh', 'v1', mode: 0x1ed),
         _datei('alt.txt', 'nur in v1'),
@@ -500,7 +517,7 @@ void main() {
       expect(File(p.join(pluginsOrdner.path, 'beispiel', 'alt.txt')).existsSync(), isTrue);
 
       // Fehlerhaftes Update lässt v1 unberührt
-      final kaputt = _zipSchreiben(downloadOrdner, 'beispiel_linux_x64_2.1.0.zip', [
+      final kaputt = _zipSchreiben(downloadOrdner, 'beispiel_linux_x64_2.1.0.moocp', [
         _datei('plugin.json', jsonEncode(_manifest(version: '2.1.0'))),
         _datei('beispiel.sh', 'v2'),
         _datei('../ausbruch.txt', 'boese'),
@@ -512,7 +529,7 @@ void main() {
       expect(File(p.join(pluginsOrdner.path, 'beispiel', 'alt.txt')).existsSync(), isTrue);
 
       // Gültiges Update ersetzt v1 vollständig
-      final v2 = _zipSchreiben(downloadOrdner, 'beispiel_linux_x64_2.1.0.zip', [
+      final v2 = _zipSchreiben(downloadOrdner, 'beispiel_linux_x64_2.1.0.moocp', [
         _datei('plugin.json', jsonEncode(_manifest(version: '2.1.0'))),
         _datei('beispiel.sh', 'v2', mode: 0x1ed),
         _datei('neu.txt', 'nur in v2'),
@@ -522,6 +539,46 @@ void main() {
       expect(File(p.join(pluginsOrdner.path, 'beispiel', 'alt.txt')).existsSync(), isFalse);
       expect(File(p.join(pluginsOrdner.path, 'beispiel', 'neu.txt')).existsSync(), isTrue);
       expect(keineStagingReste(), isTrue);
+    });
+
+    group('ohne Programm', () {
+      Map<String, Object?> nurSkill() => {
+        ..._manifest()..remove('programm'),
+        'skills': ['beispiel'],
+      };
+
+      test('ein Archiv für alle Systeme installiert sich auf jedem System, ohne Programm', () async {
+        final zip = _zipSchreiben(downloadOrdner, 'beispiel_alle_2.0.0.moocp', [
+          _datei('plugin.json', jsonEncode(nurSkill())),
+          _datei('skills/beispiel/SKILL.md', 'x'),
+        ]);
+        for (final (system, arch) in [('linux', 'x64'), ('windows', 'arm64'), ('macos', 'arm64')]) {
+          final ziel = Directory(p.join(wurzel.path, system))..createSync();
+          final r = await pluginAusArchivInstallieren(zip, pluginsOrdner: ziel, system: system, arch: arch);
+          expect(r.beschreibung.programm, isNull);
+        }
+      });
+
+      test('ein Archiv je System darf auch ohne Programm sein', () async {
+        final zip = _zipSchreiben(downloadOrdner, 'beispiel_linux_x64_2.0.0.moocp', [
+          _datei('plugin.json', jsonEncode(nurSkill())),
+          _datei('skills/beispiel/SKILL.md', 'x'),
+        ]);
+        await pluginAusArchivInstallieren(zip, pluginsOrdner: pluginsOrdner, system: 'linux', arch: 'x64');
+        expect((await pluginsFinden(pluginsOrdner)).single.fehler, isNull);
+      });
+
+      test('ein Programm gehört nicht in ein Archiv für alle Systeme', () async {
+        final zip = _zipSchreiben(downloadOrdner, 'beispiel_alle_2.0.0.moocp', [
+          _datei('plugin.json', jsonEncode(_manifest())),
+          _datei('beispiel.sh', 'ok'),
+        ]);
+        await expectLater(
+          pluginAusArchivInstallieren(zip, pluginsOrdner: pluginsOrdner, system: 'linux', arch: 'x64'),
+          throwsA(isA<PluginArchivFehler>().having((e) => e.grund, 'grund', contains('ohne Programm'))),
+        );
+        expect(pluginsOrdner.listSync(), isEmpty);
+      });
     });
   });
 }

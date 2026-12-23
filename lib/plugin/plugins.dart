@@ -74,8 +74,14 @@ class PluginEintrag {
   String get anzeigename => beschreibung?.name ?? ordner;
 
   /// Der Pfad des Programms, das ein Start ausführen würde; null, wenn das
-  /// Plugin nicht lädt.
-  String? get programmPfad => beschreibung == null ? null : p.join(pfad, beschreibung!.programm);
+  /// Plugin nicht lädt oder keines hat ([ohneProgramm]).
+  String? get programmPfad => switch (beschreibung?.programm) {
+    final String programm => p.join(pfad, programm),
+    null => null,
+  };
+
+  /// Ob das Plugin nur aus Skills besteht: moocp startet nichts.
+  bool get ohneProgramm => beschreibung != null && beschreibung!.programm == null;
 }
 
 /// Sucht die Plugins in [ordner] (`plugins/` des Einstellungsordners): jeder
@@ -117,13 +123,15 @@ Future<List<PluginEintrag>> pluginsFinden(Directory ordner, {Set<int> angeboten 
         ergebnis.add(fehler('Der Kurzname gehört schon zum Plugin im Ordner „$vorher“.'));
         continue;
       }
-      final programmPfad = p.join(pfad, beschreibung.programm);
-      if (FileSystemEntity.typeSync(programmPfad, followLinks: false) == FileSystemEntityType.notFound) {
+      final programm = beschreibung.programm;
+      final programmPfad = programm == null ? null : p.join(pfad, programm);
+      if (programmPfad != null &&
+          FileSystemEntity.typeSync(programmPfad, followLinks: false) == FileSystemEntityType.notFound) {
         ergebnis.add(fehler('Das Programm, das „programm“ nennt, fehlt im Plugin-Ordner.'));
         continue;
       }
       final geprueft = await pluginPruefsummeUndVerknuepfungen(Directory(pfad));
-      if (!File(programmPfad).existsSync()) {
+      if (programmPfad != null && !File(programmPfad).existsSync()) {
         ergebnis.add(fehler('Das Programm, das „programm“ nennt, fehlt im Plugin-Ordner.'));
         continue;
       }

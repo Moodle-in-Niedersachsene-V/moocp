@@ -6,6 +6,7 @@
   "werkzeuge": true,
   "programm": "beispiel.exe",
   "herkunft": "Beispiel-Plugin aus dem Repository von moocp",
+  "beschreibung": "Vorlage für Plugin-Autoren: zeigt je Werkzeug einen Weg der Schnittstelle.",
   "updateQuellen": [],
   "zusatzadressen": [
     {

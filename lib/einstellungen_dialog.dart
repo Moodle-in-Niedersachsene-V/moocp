@@ -554,6 +554,9 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
         aktuellesProfil: widget.aktuellesProfil,
         laufende: widget.laufendePlugins,
         appNeustarten: widget.appNeustarten,
+        skillsEinrichten: widget.einrichtungPruefen == null
+            ? null
+            : () => unawaited(_schliessen(EinstellungenErgebnis.einrichten)),
         ablage: widget.pluginAblage,
         protokoll: widget.protokoll,
         imBrowserOeffnen: widget.imBrowserOeffnen,

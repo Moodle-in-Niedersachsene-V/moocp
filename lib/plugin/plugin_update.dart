@@ -29,8 +29,9 @@
 // (updateliste.dart), dieselbe eigene Verbindung ohne Sitzung, jede Anfrage
 // im Protokoll; ein späteres Repository nur, wenn das frühere kein Release
 // hat. Erwartet wird im Release das Archiv
-// `<kurzname>_<system>_<arch>_<version>.zip` samt `.zip.sha256`; ein
-// Setup-Installer ist kein Weg für Updates. Installiert wird erst nach dem
+// `<kurzname>_<system>_<arch>_<version>.moocp` oder, für ein Plugin ohne
+// Programm, `<kurzname>_alle_<version>.moocp`, je samt `.moocp.sha256` (E46);
+// ein Setup-Installer ist kein Weg für Updates. Installiert wird erst nach dem
 // ausdrücklichen Ja der Lehrkraft und nach geprüfter Prüfsumme. Eine neue
 // Zustimmung braucht ein solches Update nur, wenn sich Rechte erweitern oder
 // ändern (Zusatzadressen, Werkzeuge für die KI, Aktionen für die KI,
@@ -67,8 +68,8 @@ import 'schnittstelle.dart';
 String pluginUpdateName(PluginBeschreibung b) => 'Plugin „${b.name}“, Update';
 
 /// Die Prüfung für ein Plugin: die Prüfung von moocp mit den Repositorys aus
-/// seiner Beschreibungsdatei, dem Archivschema
-/// `<kurzname>_<system>_<arch>_<version>.zip` samt `.sha256` (E42, #438) und
+/// seiner Beschreibungsdatei, den Archivnamen (archiv.dart) samt `.sha256`
+/// (E42, E46) und
 /// eigenen Dateinamen im Temp-Verzeichnis. Nur für die Systeme, auf denen
 /// [pluginUpdateMoeglich] gilt.
 Update pluginUpdate(
@@ -83,7 +84,10 @@ Update pluginUpdate(
   return Update(
     protokoll,
     quellen: b.updateQuellen,
-    archivName: (v) => pluginArchivName(b.kurzname, ziel.system, ziel.arch, v),
+    archivNamen: (v) => [
+      pluginArchivName(b.kurzname, ziel.system, ziel.arch, v),
+      pluginArchivNameAlle(b.kurzname, v),
+    ],
     dateiPraefix: '${pluginDateiPraefix}_${b.kurzname}_update',
     protokollName: pluginUpdateName(b),
   );

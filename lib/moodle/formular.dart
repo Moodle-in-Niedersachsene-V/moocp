@@ -310,7 +310,10 @@ List<Einstellung> einstellungenLesen(dom.Element form) => [
       for (final z in _zeilen(form))
         Einstellung(z.schluessel, z.label, _zeilenwert(z, form), verborgen: z.verborgen,
           nummer: _gruppierungsNummer(z),
-          auswahlwert: z.typ != 'radio' ? null : z.steuer.where((s) => s.attributes.containsKey('checked'))
+          // Two courses can carry the same text: the target course also by number.
+          auswahlwert: z.schluessel == zielkursSchluessel
+              ? formularFelder(form).where((f) => f.key == zielkursSchluessel).lastOrNull?.value
+              : z.typ != 'radio' ? null : z.steuer.where((s) => s.attributes.containsKey('checked'))
               .map((s) => s.attributes['value'] ?? 'on').firstOrNull,
           optionen: z.typ != 'radio' ? null : [for (final s in z.steuer) {
             'wert': s.attributes['value'] ?? 'on', 'label': _radioLabel(s, form),
@@ -652,6 +655,10 @@ List<Gesetzt> einstellungenSetzen(dom.Element form, Felder f, Map<String, Object
       aus.add(_gruppenlimitsSetzen(form, f, a.value));
       continue;
     }
+    if (a.key == zielkursSchluessel && zeilen[a.key] != null) {
+      aus.add(_zielkursSetzen(form, f, zeilen[a.key]!, a.value));
+      continue;
+    }
     if (a.key == overallFeedbackKey) {
       aus.add(setOverallFeedback(form, f, a.value));
       continue;
@@ -706,6 +713,67 @@ List<Gesetzt> einstellungenSetzen(dom.Element form, Felder f, Map<String, Object
   return aus;
 }
 
+/// The course a subcourse (mod_subcourse) takes its grades from.
+const String zielkursSchluessel = 'refcourse';
+
+/// Sets the target course of a subcourse. [wert] names its number and its name;
+/// both must meet in one choice the form offers. Never a silent choice, never
+/// the own course, never none (#212).
+Gesetzt _zielkursSetzen(dom.Element form, Felder f, _Zeile z, Object? wert) {
+  final nummer = wert is Map ? int.tryParse('${wert['kurs']}') : null;
+  final name = wert is Map ? wert['name'] : null;
+  if (nummer == null || name is! String || name.trim().isEmpty) {
+    throw MoodleFehler('${z.label} (refcourse): Kursnummer und Kursname verlangt, als '
+        '{"kurs": 12, "name": "Kursname"}. Nichts gespeichert.');
+  }
+  if ('$nummer' == f.where((e) => e.key == 'course').lastOrNull?.value) {
+    throw MoodleFehler('${z.label}: Kurs $nummer ist der eigene Kurs. Nichts gespeichert.');
+  }
+  final select = z.steuer.single;
+  final option = nummer <= 0
+      ? null
+      : select.querySelectorAll('option').where((o) => o.attributes['value'] == '$nummer').firstOrNull;
+  if (option == null) {
+    throw MoodleFehler('${z.label}: Kurs $nummer steht in diesem Formular nicht zur Auswahl '
+        '(nicht vorhanden oder nicht erlaubt). Nichts gespeichert.');
+  }
+  // Moodle offers „Category / full name (short name)", hidden courses with a suffix.
+  String glatt(String s) => s.replaceAll(RegExp(r'\s+'), ' ').trim().toLowerCase();
+  if (!glatt(_text(option)).contains(glatt('/ $name ('))) {
+    throw MoodleFehler('${z.label}: Der Name „$name" passt nicht zu Kurs $nummer, der hier „${_text(option)}" '
+        'heißt. Nichts gespeichert.');
+  }
+  final vorher = steuerWert(select);
+  setze(f, select.attributes['name']!, '$nummer');
+  return Gesetzt(z.schluessel, z.label, vorher, _text(option), [_text(option)], auswahlwert: '$nummer');
+}
+
+/// The chosen target course in [f] as an approval shows it; null if the form
+/// offers no such choice.
+String? zielkursText(dom.Element form, Felder f) {
+  final nummer = f.where((e) => e.key == zielkursSchluessel).lastOrNull?.value;
+  final option = form
+      .querySelectorAll('select[name="$zielkursSchluessel"] option')
+      .where((o) => o.attributes['value'] == nummer)
+      .firstOrNull;
+  return option == null ? null : '${_text(option)} (Kursnummer $nummer)';
+}
+
+/// Why a subcourse form must not be saved with the values [f], or null.
+String? zielkursSperre(dom.Element form, Felder f) {
+  String? wert(String k) => f.where((e) => e.key == k).lastOrNull?.value;
+  if (form.querySelector('[name="refcoursecurrent"]') != null) {
+    return 'Unterkurs: Der bisherige Zielkurs ist nicht mehr wählbar. moocp ändert diesen Unterkurs nicht, '
+        'damit der Zielkurs nicht still wechselt; die Lehrkraft ändert ihn in Moodle. Nichts gespeichert.';
+  }
+  final nummer = int.tryParse(wert(zielkursSchluessel) ?? '') ?? 0;
+  if (nummer <= 0 || '$nummer' == wert('course')) {
+    return 'Unterkurs: Es ist kein Zielkurs gewählt; den verlangt die Einstellung refcourse als '
+        '{"kurs": Kursnummer, "name": "Kursname"}. Nichts gespeichert.';
+  }
+  return null;
+}
+
 /// Welche Einstellungen die Übersicht zeigt; der Rest steht in
 /// einstellungen.json.
 const Map<String, List<String>> wichtigeEinstellungen = {
@@ -720,6 +788,7 @@ const Map<String, List<String>> wichtigeEinstellungen = {
     'teamsubmission',
   ],
   'choicegroup': ['limitanswers'],
+  'subcourse': [zielkursSchluessel, 'fetchpercentage', 'instantredirect', 'blankwindow'],
 };
 
 const List<String> immerZeigen = ['visible', 'availabilityconditionsjson'];

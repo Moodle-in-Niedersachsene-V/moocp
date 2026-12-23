@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Legt in den Einstellungen der zweiten Instanz die Profile an, die
-MOOCP_TESTZUGANG_PROFILE bindet (tool/linux_start.sh).
+"""Legt in den Einstellungen der zweiten Instanz die Profile an, die die
+Variablen des Testbetriebs binden (tool/linux_start.sh).
 
     python3 tool/testinstanz_einstellungen.py <normale einstellungen.json> <einstellungen.json der Instanz>
 
@@ -40,9 +40,18 @@ def ergaenzen(normal, instanz, bindungen):
     return {**instanz, "profile": profile}
 
 
+def bindungen_aus(umgebung):
+    """Wie lib/testzugang.dart: MOOCP_TESTZUGANG mit Adresse bindet „standard“."""
+    bindungen = json.loads(umgebung.get("MOOCP_TESTZUGANG_PROFILE") or "{}")
+    datei, adresse = umgebung.get("MOOCP_TESTZUGANG"), umgebung.get("MOOCP_TESTZUGANG_ADRESSE")
+    if datei and adresse:
+        bindungen.setdefault("standard", {"file": datei, "address": adresse})
+    return bindungen
+
+
 def main():
     normal_pfad, ziel = sys.argv[1], sys.argv[2]
-    bindungen = json.loads(os.environ.get("MOOCP_TESTZUGANG_PROFILE") or "{}")
+    bindungen = bindungen_aus(os.environ)
     if not bindungen:
         return
     alt = profile_aus(ziel)

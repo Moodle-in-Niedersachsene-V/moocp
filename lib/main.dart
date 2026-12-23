@@ -235,7 +235,9 @@ Future<void> main(List<String> argumente) async {
   );
   // Reste früherer Updates im Temp-Verzeichnis; der Installer, der die App
   // gerade neu gestartet hat, läuft noch und bleibt bis zum nächsten Start.
-  resteWegraeumen();
+  // Eine zweite Instanz (MOOCP_INSTANZ) räumt nicht: Der Temp-Bereich ist mit
+  // der normalen App geteilt, die dort gerade ein Update bereitliegen haben kann.
+  if (!zweiteInstanz) resteWegraeumen();
   // Gestartet wird der MCP-Server erst, wenn die App eingerichtet und
   // angemeldet ist (_HauptseiteState._mcpStarten).
   final haupt = instanzen.first;

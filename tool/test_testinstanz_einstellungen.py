@@ -2,7 +2,7 @@
 
 import unittest
 
-from testinstanz_einstellungen import ergaenzen
+from testinstanz_einstellungen import bindungen_aus, ergaenzen
 
 
 class ErgaenzenTest(unittest.TestCase):
@@ -24,6 +24,11 @@ class ErgaenzenTest(unittest.TestCase):
         self.assertNotIn("bestaetigungen", profile[0])
         self.assertEqual(profile[1]["adresse"], "https://zweite.schule.example")
         self.assertEqual(profile[1]["mcpName"], "test-k2")
+
+    def test_single_binding_is_the_default_profile(self):
+        umgebung = {"MOOCP_TESTZUGANG": "/x", "MOOCP_TESTZUGANG_ADRESSE": "https://moodle.schule.example"}
+
+        self.assertEqual(list(bindungen_aus(umgebung)), ["standard"])
 
     def test_keeps_existing_profiles(self):
         instanz = {"profile": [{"kennung": "standard", "name": "Eigen"}], "plugins": {"a": 1}}

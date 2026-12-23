@@ -15,6 +15,22 @@ const mussSperren = [
   '/blocks/completion_progress/overview.php?instanceid=7&courseid=12',
   '/blocks/completion_progress/overview.php',
   '/lib/ajax/service.php?sesskey=x&info=block_completion_progress_get_blockinstance_data',
+  // Befragung (#26): offen ist nur die Fragenübersicht; alles andere der
+  // Aktivität kann Antworten, Antwortende oder Antwortstände zeigen.
+  '/mod/questionnaire/view.php?id=7',
+  '/mod/questionnaire/report.php?instance=7',
+  '/mod/questionnaire/myreport.php?instance=7&user=45',
+  '/mod/questionnaire/show_nonrespondents.php?id=7',
+  '/mod/questionnaire/complete.php?id=7',
+  '/mod/questionnaire/print.php?rid=1',
+  '/mod/questionnaire/preview.php?id=7',
+  '/mod/questionnaire/feedback.php?id=7',
+  '/mod/questionnaire/grade.php?id=7',
+  '/mod/questionnaire/index.php?id=43',
+  '/mod/questionnaire/export.php?id=7',
+  '/mod/questionnaire/qsettings.php?id=7',
+  '/mod/questionnaire/fbsections.php?id=7',
+  '/pluginfile.php/12/mod_questionnaire/response_file/3/blatt.pdf',
   '/mod/assign/view.php?id=123&action=grading',
   '/mod/assign/view.php?id=123&action=grader&userid=45',
   '/mod/assign/grader.php?id=123',
@@ -130,6 +146,10 @@ const mussSperren = [
 
 const mussDurchlassen = [
   '/blocks/completion_progress/css.php?v=1',
+  '/mod/questionnaire/questions.php?id=7',
+  '/mod/questionnaire/questions.php?id=7&action=question&qid=3',
+  '/mod/questionnaire/questions.php?id=7&action=confirmdelquestion&qid=3',
+  '/pluginfile.php/12/mod_questionnaire/question/3/bild.png',
   // Moodles Sitzungsdienste für die SSO-Sitzung (E41)
   '/lib/ajax/service.php?sesskey=abc&info=core_session_time_remaining&nosessionupdate=true',
   '/lib/ajax/service.php?sesskey=abc&info=core_session_touch',
@@ -165,6 +185,11 @@ const mussDurchlassen = [
 /// Was die Werkzeuge der App anfragen. Nichts davon darf gesperrt sein, und
 /// die Positivliste muss es durchlassen.
 const werkzeugGet = [
+  '/mod/questionnaire/questions.php?id=7',
+  '/mod/questionnaire/questions.php?id=7&action=question&qid=3',
+  '/mod/questionnaire/questions.php?id=7&action=question&typeid=4',
+  '/mod/questionnaire/questions.php?id=7&action=confirmdelquestion&qid=3',
+  '/mod/questionnaire/questions.php?id=7&lasttypeid=1&lastrequired=y',
   '/mod/quiz/overrides.php?cmid=15731&mode=group',
   '/mod/quiz/overrideedit.php?cmid=15731&action=addgroup',
   '/login/index.php',
@@ -192,6 +217,24 @@ const werkzeugGet = [
 ];
 
 void main() {
+  test('Befragung (#26): Endgültiges Löschen, Vorlagen und Kopien bleiben zu', () {
+    final z = MoodleZugang(Protokoll());
+    final ziel = Uri.parse('https://m.example/mod/questionnaire/questions.php');
+    for (final f in [
+      'delpermanentlyq=3&id=7&sesskey=x',
+      'restoreq=3&id=7&sesskey=x',
+      'togglerequired=3&id=7&sesskey=x',
+      '_qf__mod_questionnaire_edit_question_form=1&action=question&id=7&qid=3&typeid=1&sesskey=x&makecopy=1',
+    ]) {
+      final felder = [for (final e in Uri.splitQueryString(f).entries) MapEntry(e.key, e.value)];
+      expect(z.erlaubt('POST', ziel, felder), isFalse, reason: f);
+    }
+    for (final q in ['id=7&action=question&typeid=12', 'id=7&action=confirmdelpermanentlyq&qid=3',
+        'id=7&delq=3&sesskey=x', 'id=7&action=question&typeid=99']) {
+      expect(z.erlaubt('GET', ziel.replace(query: q)), isFalse, reason: q);
+    }
+  });
+
   test('Sperrliste sperrt, was Personendaten zeigt', () {
     final durch = [
       for (final a in mussSperren)

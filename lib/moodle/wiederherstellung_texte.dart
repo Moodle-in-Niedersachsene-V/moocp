@@ -9,11 +9,11 @@
 //   page      intro -> introeditor, content -> page
 //   label     intro -> introeditor
 //   assign    intro -> introeditor, activity -> activityeditor
-//   folder, url, resource, quiz, qbank, wiki, board, kanban, checklist, subsection
+//   folder, url, resource, quiz, qbank, wiki, board, kanban, checklist, questionnaire, subsection
 //             intro -> introeditor
 // Prüflücke bleibt, was nicht in einem Editorfeld des Formulars der Aktivität steht:
 //   book      Kapitel (eigene Bearbeitungsseiten)
-//   wiki      Wikiseiten;  board: Karten;  kanban: Karten;  checklist: Listenpunkte
+//   wiki      Wikiseiten;  board: Karten;  kanban: Karten;  checklist: Listenpunkte;  questionnaire: Fragen
 //   quiz      Fragetexte (der Fragenvergleich prüft nur Anzahl und Namen)
 // Einstellungen werden hier nie verglichen; der Bericht nennt das ausdrücklich.
 //
@@ -55,6 +55,7 @@ const Map<String, List<_Feld>> _felder = {
   'board': [_beschreibung],
   'kanban': [_beschreibung],
   'checklist': [_beschreibung],
+  'questionnaire': [_beschreibung],
   'subsection': [_beschreibung],
   'book': [_beschreibung],
 };
@@ -66,6 +67,7 @@ const Map<String, String> _ungelesen = {
   'board': 'Karten',
   'kanban': 'Karten',
   'checklist': 'Listenpunkte',
+  'questionnaire': 'Fragen',
 };
 
 /// Ergebnis für alle Aktivitäten zusammen.

@@ -336,6 +336,11 @@ _Vermeiden_: Lerndatei (klingt nach Lernenden)
 Eine Moodle-Aktivität mit Einträgen, die man abhaken kann. Die App liest nur die Einträge, nie, wer sie abgehakt hat.
 _Englisch_: checklist
 
+**Befragung**
+Eine Moodle-Aktivität mit Fragen für Rückmeldung zum Unterricht und Organisatorisches. Die App liest nur die Fragen, nie Antworten.
+_Englisch_: questionnaire
+_Nicht zu verwechseln mit_: Test.
+
 **Board**
 Eine Moodle-Aktivität mit Spalten und eigenen Notizen, die jede Person für sich führt. Nicht im Einzelnutzermodus.
 _Englisch_: board

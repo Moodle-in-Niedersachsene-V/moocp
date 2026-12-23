@@ -70,10 +70,12 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:xml/xml.dart';
 
+import 'befragung.dart' show befragungEntwurfPruefen;
 import 'elemente.dart';
 import 'formeln.dart';
 import 'kurshinweise.dart';
 import 'lernsituation_html.dart';
+import 'moodle_zugang.dart' show MoodleFehler;
 
 const _ustd = 45;
 
@@ -1345,7 +1347,7 @@ const _manifest = 'lernsituation.json';
 /// genau diese Nennung ein Link (links_setzen). Was im Ordner liegt, prüft
 /// _weitereAktivitaet.
 const weitereTypen = {
-  'board', 'kanban', 'checklist', 'wiki', 'quiz', 'folder', 'resource', 'url', 'learningmap', 'subcourse',
+  'board', 'kanban', 'checklist', 'wiki', 'quiz', 'folder', 'resource', 'url', 'learningmap', 'subcourse', 'questionnaire',
 };
 // Dieselben Anführungszeichen sucht links_setzen (links.dart).
 const _zitiertMuster = r'[„“"»]([^„“”"«»\n]+?)[“”"«]';
@@ -2371,6 +2373,18 @@ class _EntwurfLeser {
             befund(wo, 'kanban.json: eine Karte ohne "titel"');
           }
         }
+      }
+    } else if (typ == 'questionnaire') {
+      final j = jsonIn(d, 'befragung.json', wo);
+      if (j != null && (j is! List || j.isEmpty || j.any((x) => x is! Map))) {
+        befund(wo, 'befragung.json braucht eine Liste von Fragen');
+      } else if (j is List) {
+        try {
+          befragungEntwurfPruefen([for (final x in j) (x as Map).cast<String, Object?>()]);
+        } on MoodleFehler catch (x) {
+          befund(wo, 'befragung.json: ${x.meldung}');
+        }
+        texte.addAll([for (final x in j) _str((x as Map)['text'])]);
       }
     } else if (typ == 'checklist') {
       final j = jsonIn(d, 'eintraege.json', wo);

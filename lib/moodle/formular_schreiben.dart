@@ -81,6 +81,7 @@ String typName(String? typ) => switch (typ) {
   'quiz' => 'Test',
   'qbank' => 'Fragensammlung',
   'checklist' => 'Fortschrittsliste',
+  'questionnaire' => 'Befragung',
   'wiki' => 'Wiki',
   'learningmap' => 'Lernlandkarte',
   'board' => 'Board',
@@ -1107,6 +1108,9 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
     );
   }
 
+  // Neue Befragungen sind anonym, wenn der Auftrag nichts anderes sagt (A1).
+  if (typ == 'questionnaire') einstellungen = {'respondenttype': 'anonymous', ...einstellungen};
+
   final istSammlung = typ == 'qbank';
   var wo = 'Kurs $kurs';
   Map<String, String> geschrieben = const {};
@@ -1237,6 +1241,14 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
         }
         // Sichtbar anlegen fragt ab „mittel", verborgen anlegen erst bei „alle":
         // Verborgenes sieht niemand außer der Lehrkraft (A3).
+        // Am Formularwert entscheiden: `einstellungen` nimmt auch die Beschriftung.
+        var anonym = false;
+        if (typ == 'questionnaire') {
+          final f = await formularHolen(moodle,
+              '/course/modedit.php?add=$typ&type=&course=$kurs&section=${s.abschnitt.nummer}&return=0&sr=0');
+          einstellungenSetzen(f.form, f.felder, einstellungen);
+          anonym = wertIn(f.felder, 'respondenttype') == 'anonymous';
+        }
         return FreigabeAnfrage(
           testziel: Testziel(kurse: [kurs]),
           titel: sichtbar ? 'Sichtbar anlegen?' : 'Verborgen anlegen?',
@@ -1250,6 +1262,10 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
             if (zielkurs != null) 'Zielkurs: $zielkurs',
             for (final e in einstellungen.entries)
               if (e.key != zielkursSchluessel || zielkurs == null) 'Einstellung ${e.key}: ${e.value}',
+            if (typ == 'questionnaire')
+              anonym
+                  ? 'Antworten anonym (respondenttype: anonymous).'
+                  : 'Antworten NICHT anonym: Bei jeder Antwort steht, von wem sie ist.',
             if (einrueckung != null) 'Einrückung: Stufe $einrueckung (gehört zum Anlegen)',
             if (kartenVorlage != null)
               'Kartenvorlage: ${(kartenVorlage['orte'] as List).length} Orte, '

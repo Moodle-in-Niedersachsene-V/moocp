@@ -1,15 +1,16 @@
 // Die Werkzeuge für Inhalte einzelner Aktivitäten: Fortschrittsliste, Wiki,
-// Board, Kanban und Bewertungsschema lesen und ändern.
+// Board, Kanban, Befragung und Bewertungsschema lesen und ändern.
 import 'package:mcp_dart/mcp_dart.dart';
 
+import '../../moodle/befragung.dart';
 import '../../moodle/bewertung.dart';
 import '../../moodle/board.dart';
 import '../../moodle/fortschrittsliste.dart';
 import '../../moodle/wiki.dart';
 import '../werkzeug_bereich.dart';
 
-/// Meldet die Werkzeuge für Fortschrittsliste, Wiki, Board, Kanban und
-/// Bewertungsschema an.
+/// Meldet die Werkzeuge für Fortschrittsliste, Wiki, Board, Kanban, Befragung
+/// und Bewertungsschema an.
 void aktivitaetsinhalteRegistrieren(WerkzeugBereich bereich) {
   final WerkzeugBereich(:server, :aufrufe, :moodle, :freigaben) = bereich;
   final ao = bereich.arbeitsordner;
@@ -186,6 +187,43 @@ void aktivitaetsinhalteRegistrieren(WerkzeugBereich bereich) {
     pflicht: ['cmid', 'name', 'aktionen'],
     zerstoerend: true,
     ausfuehren: (a) => kanbanAendern(
+      moodle,
+      freigaben,
+      cmid: zahl(a, 'cmid'),
+      name: text(a, 'name'),
+      aktionen: objekte(a['aktionen'], 'aktionen'),
+    ),
+  );
+
+  aufrufe.registrieren(
+    server,
+    'befragung_lesen',
+    titel: 'Befragung lesen',
+    beschreibung: 'Liest die Fragen einer Befragung (questionnaire): id, Typ, Text, Pflicht, Optionen und Bedingungen -- '
+        'nie Antworten, Antwortende, Auswertungen oder deren Zahl. Nur lesen.',
+    parameter: {'cmid': cmidDer},
+    pflicht: ['cmid'],
+    nurLesen: true,
+    ausfuehren: (a) => befragungLesen(moodle, zahl(a, 'cmid')),
+  );
+
+  aufrufe.registrieren(
+    server,
+    'befragung_aendern',
+    titel: 'Befragung ändern',
+    beschreibung:
+        'Ändert die Fragen einer Befragung nach EINER Freigabe (Einstellungen: aendern). aktionen, je {art, …}: '
+        'frage_neu {typ, text, pflicht?, kurzname?, …} (ans Ende); frage_aendern {frage, …} (Typ bleibt); loeschen '
+        '{frage} (in den Löschbereich); ordnen {reihenfolge: [alle ids]} (allein). typ und Zusatzangaben: ja_nein; '
+        'text {breite?, max_zeichen?}; absatz {zeilen? 5…40}; auswahl_eine {optionen}; auswahl_mehrere {optionen, '
+        'mindestens?, hoechstens?}; dropdown {optionen}; skala {optionen (Aussagen), stufen? oder beschriftungen}; '
+        'zahl {stellen?, nachkommastellen?}; datum; zwischentext; seitenumbruch. text ist Text oder HTML. Gibt es '
+        'schon Antworten, legt die App nur neue Fragen an: nichts ändern, ordnen, löschen. Bedingte Fragen werden '
+        'nicht geändert.',
+    parameter: {'cmid': cmidDer, 'name': nameSchema, 'aktionen': aktionenSchema},
+    pflicht: ['cmid', 'name', 'aktionen'],
+    zerstoerend: true,
+    ausfuehren: (a) => befragungAendern(
       moodle,
       freigaben,
       cmid: zahl(a, 'cmid'),

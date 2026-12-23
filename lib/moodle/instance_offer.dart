@@ -61,6 +61,7 @@ const _toolsByModule = {
   'board': ['board_lesen', 'board_aendern'],
   'kanban': ['kanban_lesen', 'kanban_aendern'],
   'checklist': ['fortschrittsliste_lesen', 'fortschrittsliste_aendern'],
+  'questionnaire': ['befragung_lesen', 'befragung_aendern'],
   'book': [
     'buch_lesen',
     'buch_ordnen',

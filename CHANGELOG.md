@@ -6,6 +6,7 @@
 - Plugins: Die Beschreibungsdatei `plugin.json` hat jetzt englische Feldnamen (Schnittstellenversion 3). Ein Plugin für eine frühere Version läuft erst wieder, wenn Sie eine neue Version davon installieren.
 
 ### 🚀 Neu
+- Forenbeiträge: Nach einem neuen Thema liest moocp Ihren eigenen Beitrag zurück und meldet, ob Betreff und Text so gespeichert sind oder was abweicht (etwa verlorene Sprungmarken); die KI erhält keine Forumsinhalte. Antworten werden weiterhin nicht zurückgelesen.
 - Die KI bietet nur noch an, was Ihre Moodle-Instanz kann: Fehlende Aktivitäten (etwa Board oder Lernlandkarte) und abgeschaltete Badges oder Abschlussverfolgung stellt moocp nach der Anmeldung fest; die zugehörigen Werkzeuge verschwinden, und `kurs_uebersicht` und `status` nennen, was fehlt. Die Skills schlagen es nicht vor. Nach dem Update „KI-Werkzeuge einrichten“ bestätigen.
 - Plugins finden, ansehen und installieren: Die Einstellungen zeigen unter „Plugins“ die installierten Plugins und das Angebot des Marketplace nebeneinander, mit Suche und Zielgruppe. Vor dem Einschalten fragt moocp wie bisher um Ihre Zustimmung.
 - Plugins aktuell halten: Je Plugin wählen Sie „benachrichtigen“ (Vorgabe), „automatisch“ (installiert ohne Klick, fragt aber immer bei geänderten Rechten) oder „nicht suchen“; eine abgeschaltete Suche bleibt abgeschaltet.

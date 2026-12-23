@@ -1039,11 +1039,27 @@ class MoodleZugang {
 
   static const _restzeitDienst = 'core_session_time_remaining';
 
+  static const _ownPostsService = 'mod_forum_get_discussion_posts_by_userid';
+
+  /// The only fields of a post that leave [_dienst].
+  static const _postFields = ['id', 'discussionid', 'parentid', 'subject', 'message', 'messageformat'];
+
+  static Map<String, Object?> _postOnly(Map<Object?, Object?> post) =>
+      {for (final key in _postFields) key: post[key]};
+
   /// Moodle-AJAX-Dienste, die aufgerufen werden dürfen, mit einer Prüfung
   /// ihrer Argumente. Keiner liefert Daten anderer Personen.
   Map<String, bool Function(Map a)> get dienste => {
+    // The own posts of one forum, to read back a new topic (A3). The answer
+    // also carries parent posts and names; [_dienst] drops them.
+    _ownPostsService: (a) =>
+        a.length == 2 &&
+        _eigeneId != null &&
+        a['userid'] == _eigeneId &&
+        a['cmid'] is int &&
+        (a['cmid'] as int) > 0,
     // Reply only to an explicitly supplied parent. No subscriptions, private
-    // replies, attachments or immediate mail; never a forum reading service.
+    // replies, attachments or immediate mail; no other forum reading service.
     'mod_forum_add_discussion_post': (a) =>
         a.length == 5 &&
         a['postid'] is int && (a['postid'] as int) > 0 &&
@@ -4431,12 +4447,22 @@ class MoodleZugang {
           final post = data is Map ? data['post'] : null;
           return <String, Object?>{
             'postid': data is Map ? data['postid'] : null,
-            if (post is Map)
-              'post': <String, Object?>{
-                for (final key in const ['id', 'discussionid', 'parentid', 'subject', 'message', 'messageformat'])
-                  key: post[key],
-              },
+            if (post is Map) 'post': _postOnly(post),
           };
+        }
+        if (name == _ownPostsService) {
+          // Keep the own posts only, before anything else sees the answer.
+          final data = eintrag['data'];
+          final discussions = data is Map ? data['discussions'] : null;
+          if (discussions is! List) throw MoodleFehler('$name: unerwartete Antwort.');
+          final own = <Map<String, Object?>>[];
+          for (final discussion in discussions) {
+            final posts = discussion is Map ? discussion['posts'] : null;
+            final mine = posts is Map ? posts['userposts'] : null;
+            if (mine is! List) throw MoodleFehler('$name: unerwartete Antwort.');
+            own.addAll([for (final post in mine) if (post is Map) _postOnly(post)]);
+          }
+          return own;
         }
         if (_badgeServices.contains(name)) {
           // The answer names the number of awards (and messages with numbers):

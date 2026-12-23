@@ -101,6 +101,7 @@ Das fachliche Wissen – wie Testfragen Können prüfen statt Auswendiggelerntes
   Gliederung, Bilder mit Alternativtext, Verweise mit dem Titel des Ziels und
   Hinweise auf typische Schwächen (fehlender Alternativtext, „hier"-Links,
   Bilder von fremden Servern, Word-Reste, leere Absätze …).
+- **Planungsgespräch**: Vor einem neuen Kurs, einer neuen Lernsituation oder einem größeren Umbau klärt die KI Ziel, Stand der Klasse und Schwerpunkt – kurz von selbst, gründlich mit „grill mich“. Auf Wunsch hält sie Ziel, Gründe und Begriffe im Kurs fest.
 - **Anlegen und überarbeiten**: Abschnitte und die Aktivitäten aus der [Übersicht unten](#unterstützte-aktivitäten-und-fragetypen) – mit Bildern, selbst gezeichneten Skizzen, Anhängen, Fristen und Punkten. Neues ist erst einmal verborgen. Vor dem Überarbeiten fragt die KI, ob direkt geändert oder an einer Kopie gearbeitet werden soll; eine Kopie kommt ohne Verweise auf das Original aus, das bleibt, bis Sie es löschen.
 - **Vorhandene Arbeits- und Informationsblätter übernehmen** (PDF, ODT,
   DOCX): Übernommen wird, was etwas bedeutet – Überschrift, Merkkasten,

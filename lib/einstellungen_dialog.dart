@@ -131,7 +131,7 @@ class EinstellungenDialog extends StatefulWidget {
     required this.eigene,
     required this.updateMoeglich,
     this.updatePaket,
-    this.selbstUpdate,
+    this.selfUpdate,
     this.imBrowserOeffnen,
     required this.sitzungLaeuft,
     this.profilname,
@@ -175,7 +175,7 @@ class EinstellungenDialog extends StatefulWidget {
   final UpdatePaket? updatePaket;
 
   /// Linux: wie sich die App selbst ersetzt (update/selbst_update.dart).
-  final SelbstUpdate? selbstUpdate;
+  final SelfUpdate? selfUpdate;
   final Future<void> Function(Uri adresse)? imBrowserOeffnen;
 
   /// Ob der MCP-Server läuft; dann hängt womöglich eine Sitzung eines KI-Werkzeugs
@@ -489,7 +489,7 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
       rueckkehrStabil: rueckkehrStabil,
       sitzungLaeuft: widget.sitzungLaeuft,
       paket: widget.updatePaket,
-      selbst: widget.selbstUpdate,
+      selfUpdate: widget.selfUpdate,
       imBrowserOeffnen: widget.imBrowserOeffnen,
     );
     if (!mounted) return;

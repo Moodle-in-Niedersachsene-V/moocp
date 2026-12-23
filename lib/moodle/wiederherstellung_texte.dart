@@ -9,8 +9,8 @@
 //   page      intro -> introeditor, content -> page
 //   label     intro -> introeditor
 //   assign    intro -> introeditor, activity -> activityeditor
-//   folder, url, resource, quiz, qbank, wiki, board, kanban, checklist, questionnaire, subsection
-//             intro -> introeditor
+//   folder, url, resource, quiz, qbank, wiki, board, kanban, checklist, questionnaire, subsection,
+//   subcourse intro -> introeditor
 // Prüflücke bleibt, was nicht in einem Editorfeld des Formulars der Aktivität steht:
 //   book      Kapitel (eigene Bearbeitungsseiten)
 //   wiki      Wikiseiten;  board: Karten;  kanban: Karten;  checklist: Listenpunkte;  questionnaire: Fragen
@@ -57,6 +57,7 @@ const Map<String, List<_Feld>> _felder = {
   'checklist': [_beschreibung],
   'questionnaire': [_beschreibung],
   'subsection': [_beschreibung],
+  'subcourse': [_beschreibung],
   'book': [_beschreibung],
 };
 

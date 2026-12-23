@@ -39,6 +39,7 @@ class InstanceOffer {
         for (final MapEntry(:key, :value) in _toolsByModule.entries)
           if (missingModules.contains(key)) ...value,
         if (badgesOff) ..._badgeTools,
+        if (completionOff) ..._courseBlockTools,
       };
 
   /// The exclusion list as `kurs_uebersicht` and `status` give it to the AI,
@@ -80,6 +81,9 @@ const _toolsByModule = {
     'test_ueberschreibung_loeschen',
   ],
 };
+
+/// The only block so far shows completion progress.
+const _courseBlockTools = ['kursblock_lesen', 'kursblock_setzen', 'kursblock_entfernen'];
 
 const _badgeTools = [
   'kursbadges_lesen',

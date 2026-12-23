@@ -119,7 +119,7 @@ Future<void> main(List<String> argumente) async {
   if (argumente.contains(versionSchalter)) exit(await _version());
   // Läuft gerade die Installation eines Updates (Linux, .run), endet diese App
   // sofort und ohne Spuren; das Hilfsskript startet moocp danach selbst.
-  if (Platform.isLinux && SelbstUpdate.helferLaeuft()) exit(0);
+  if (Platform.isLinux && SelfUpdate.helperRunning()) exit(0);
   lizenzAnmelden();
   // Die fertige Windows-App hat keine Konsole; print ginge dort ins Leere und
   // Windows meldet „Das Handle ist ungültig". Ausgabe also nur mit Konsole
@@ -246,7 +246,7 @@ Future<void> main(List<String> argumente) async {
   // Mac und Linux: aus welchem Paket die App stammt, und unter Linux, wie sie
   // sich damit selbst ersetzt (E24). Eine zweite Instanz tut beides nicht.
   final paket = zweiteInstanz ? null : updatePaket(argumente, Platform.environment);
-  final selbstUpdate = SelbstUpdate.fuer(paket)?..aufraeumen();
+  final selfUpdate = SelfUpdate.forPackage(paket)?..cleanUp();
   // Gestartet wird der MCP-Server erst, wenn die App eingerichtet und
   // angemeldet ist (_HauptseiteState._mcpStarten).
   final haupt = instanzen.first;
@@ -263,7 +263,7 @@ Future<void> main(List<String> argumente) async {
       // Eine zweite Instanz (MOOCP_INSTANZ) aktualisiert die App nicht.
       updatefaehig: !zweiteInstanz && updateMoeglich(argumente, Platform.environment),
       updatePaket: paket,
-      selbstUpdate: selbstUpdate,
+      selfUpdate: selfUpdate,
       pluginUpdatefaehig: pluginUpdateMoeglich(argumente),
       marketplaceTaeglich: !argumente.contains(keinUpdateSchalter),
       pluginsLaden: () =>
@@ -534,7 +534,7 @@ class MoocpApp extends StatelessWidget {
     this.einrichtungsstand,
     this.updatefaehig = false,
     this.updatePaket,
-    this.selbstUpdate,
+    this.selfUpdate,
     this.pluginUpdatefaehig = false,
     this.marketplaceTaeglich = false,
     this.pluginsLaden,
@@ -589,7 +589,7 @@ class MoocpApp extends StatelessWidget {
   final UpdatePaket? updatePaket;
 
   /// Linux: wie sich die App selbst ersetzt (update/selbst_update.dart).
-  final SelbstUpdate? selbstUpdate;
+  final SelfUpdate? selfUpdate;
 
   /// Ersatz für die Prüfung der Einrichtung, nur für die README-Bilder
   /// (tool/bilder_test.dart): Die echte Prüfung sähe auf dem Rechner nach,
@@ -641,7 +641,7 @@ class MoocpApp extends StatelessWidget {
         einrichtungsstand: einrichtungsstand,
         updatefaehig: updatefaehig,
         updatePaket: updatePaket,
-        selbstUpdate: selbstUpdate,
+        selfUpdate: selfUpdate,
         pluginUpdatefaehig: pluginUpdatefaehig,
         marketplaceTaeglich: marketplaceTaeglich,
         pluginsLaden: pluginsLaden,
@@ -668,7 +668,7 @@ class Hauptseite extends StatefulWidget {
     this.einrichtungsstand,
     this.updatefaehig = false,
     this.updatePaket,
-    this.selbstUpdate,
+    this.selfUpdate,
     this.pluginUpdatefaehig = false,
     this.marketplaceTaeglich = false,
     this.pluginsLaden,
@@ -697,7 +697,7 @@ class Hauptseite extends StatefulWidget {
   final Future<Einrichtungsstand> Function(List<Einrichtungsprofil> profile)? einrichtungsstand;
   final bool updatefaehig;
   final UpdatePaket? updatePaket;
-  final SelbstUpdate? selbstUpdate;
+  final SelfUpdate? selfUpdate;
   final Future<Plugins> Function()? pluginsLaden;
   final Stream<void>? fokus;
 
@@ -1159,9 +1159,9 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     final verfehlt = await updateStandMelden(widget.einstellungen, _version, widget.protokoll);
     if (!mounted || (!widget.updatefaehig && widget.updatePaket == null)) return false;
     // Linux: Die Installation lief ohne Fenster; hier erfährt es die Lehrkraft.
-    if (verfehlt != null && widget.selbstUpdate != null) {
+    if (verfehlt != null && widget.selfUpdate != null) {
       await updateNichtInstalliert(context,
-          version: verfehlt, eigene: _version, sicherung: widget.selbstUpdate!.sicherung());
+          version: verfehlt, eigene: _version, sicherung: widget.selfUpdate!.backup());
       if (!mounted) return false;
     }
     return updateSchritt(
@@ -1170,7 +1170,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
       protokoll: widget.protokoll,
       eigene: _version,
       paket: widget.updatePaket,
-      selbst: widget.selbstUpdate,
+      selfUpdate: widget.selfUpdate,
       imBrowserOeffnen: imBrowserOeffnen,
     );
   }
@@ -1360,7 +1360,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
         eigene: _version,
         updateMoeglich: widget.updatefaehig || widget.updatePaket != null,
         updatePaket: widget.updatePaket,
-        selbstUpdate: widget.selbstUpdate,
+        selfUpdate: widget.selfUpdate,
         imBrowserOeffnen: imBrowserOeffnen,
         sitzungLaeuft: _dienst.laeuft,
         profilname: _profilnameAnzeige,
@@ -2647,7 +2647,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
         occasion: occasion,
         agreedOnce: agreed,
         paket: widget.updatePaket,
-        selbst: widget.selbstUpdate,
+        selfUpdate: widget.selfUpdate,
         imBrowserOeffnen: imBrowserOeffnen,
       );
       if (beenden && mounted) await _beenden();

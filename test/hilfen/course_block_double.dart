@@ -35,6 +35,10 @@ class CourseBlockDouble extends MoodleDoppel {
 
   bool addable = true;
   bool completion = true;
+
+  /// Completion tracking of the whole site is off: the course form only holds a
+  /// hidden field.
+  bool completionOffOnSite = false;
   bool editing = false;
 
   /// Every switch of the editing mode, in order.
@@ -140,7 +144,9 @@ class CourseBlockDouble extends MoodleDoppel {
         '<input type="submit" name="cancel" value="Abbrechen"></form>';
   }
 
-  String _courseForm() => '<form><select name="enablecompletion">'
+  String _courseForm() => completionOffOnSite
+      ? '<form><input type="hidden" name="enablecompletion" value="0"></form>'
+      : '<form><select name="enablecompletion">'
       '<option value="0"${completion ? '' : ' selected'}>Nein</option>'
       '<option value="1"${completion ? ' selected' : ''}>Ja</option></select></form>';
 }

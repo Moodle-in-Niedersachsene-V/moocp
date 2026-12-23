@@ -574,6 +574,21 @@ void main() {
       expect(r.befunde.single, contains('Kapitel nicht verglichen'));
     });
 
+    test('the description of a subcourse is compared', () {
+      final mbz = _mbz({
+        'moodle_backup.xml': utf8.encode('<moodle_backup><activities>'
+            '<activity><modulename>subcourse</modulename><title>U</title><directory>activities/subcourse_1</directory></activity>'
+            '</activities></moodle_backup>'),
+        'activities/subcourse_1/subcourse.xml': utf8.encode('<activity><subcourse><intro>x</intro></subcourse></activity>'),
+      });
+      final q = quelltexteAus(mbz, modul: 'subcourse', titel: 'U');
+      expect(q.luecke, isNull);
+      final same = vergleicheTexte(modul: 'subcourse', titel: 'U', quelle: q, ziel: {'introeditor[text]': 'x'});
+      expect(same.befunde, isEmpty);
+      final other = vergleicheTexte(modul: 'subcourse', titel: 'U', quelle: q, ziel: {'introeditor[text]': 'y'});
+      expect(other.abweichend, isTrue);
+    });
+
     test('Ziel unter einem Unterordner: Verweise auf die eigene Instanz sind keine Abweichung (#355)', () {
       final q = QuellTexte({'introeditor[text]': '<p><img src="@@PLUGINFILE@@/bild.png"></p>'},
           wwwroot: 'https://alt.schule.example/kurse');

@@ -1,21 +1,21 @@
-// Befragung (mod_questionnaire): die Werkzeuge befragung_lesen und
-// befragung_aendern. Nur die FRAGEN -- Antworten, Antwortende, Auswertungen
-// und auch ihre Zahl liest die App nie (A1, Sperrliste): Von der Aktivität ist
-// nur questions.php offen.
+// Questionnaire (mod_questionnaire): the tools befragung_lesen and
+// befragung_aendern. Only the QUESTIONS -- the app never reads responses,
+// respondents, reports or even their number (A1, block list): of the activity
+// only questions.php is open.
 //
-// Gemessen auf der Testinstanz (mod_questionnaire 5.3.3, Moodle 5.1,
-// 23.12.2026) und am Quelltext:
-// - Die Fragenübersicht ist `questions.php?id=<cmid>`; die Art einer Frage
-//   steht nur in ihrem Bearbeitungsformular (typeid).
-// - Ob es Antworten gibt, zeigt die Löschbestätigung einer Frage
-//   (action=confirmdelquestion, ein GET ohne Wirkung): Sie hat dann im Kasten
-//   `.warning.centerpara` einen zweiten Absatz. Die Zahl darin liest die App
-//   nur als „es gibt welche" und gibt sie nie weiter. Nur bei anonymen
-//   Befragungen sperrt zusätzlich das Einstellungsformular den Antworttyp
+// Measured on the test instance (mod_questionnaire 5.3.3, Moodle 5.1,
+// 23.12.2026) and in the source code:
+// - The list of questions is `questions.php?id=<cmid>`; the type of a question
+//   is only in its edit form (typeid).
+// - Whether there are responses shows the delete confirmation of a question
+//   (action=confirmdelquestion, a GET without effect): its box
+//   `.warning.centerpara` then has a second paragraph. The app reads the number
+//   in it only as „there are some" and never passes it on. Only for anonymous
+//   questionnaires the settings form additionally locks the respondent type
 //   (cannotchangerespondenttype).
-// - Ein Speichern ohne die Bedingungsfelder löscht die Bedingung; das
-//   Formular einer bedingten Frage wählt sie nicht einmal vor. Bedingte Fragen
-//   werden darum nicht geändert.
+// - Saving without the dependency fields deletes the dependency; the form of a
+//   dependent question does not even preselect it. Dependent questions are
+//   therefore not changed.
 import 'dart:convert';
 
 import 'package:html/dom.dart' as dom;
@@ -32,163 +32,164 @@ import 'kurs.dart';
 import 'moodle_zugang.dart';
 import 'schreiben.dart';
 
-const _pfad = '/mod/questionnaire/questions.php';
-const _seitenumbruch = 99;
+const _path = '/mod/questionnaire/questions.php';
+const _pageBreak = 99;
 
-typedef _Art = ({int typ, Map<String, String> zahlen, bool optionen});
+typedef _Kind = ({int typeId, Map<String, String> numbers, bool hasOptions});
 
-/// Die Fragetypen, die die App anlegt und ändert, mit den Feldern ihrer Zahlen.
-/// Andere (Schieberegler, Datei) sind nicht gemessen.
-const Map<String, _Art> _arten = {
-  'ja_nein': (typ: 1, zahlen: {}, optionen: false),
-  'text': (typ: 2, zahlen: {'breite': 'length', 'max_zeichen': 'precise'}, optionen: false),
-  'absatz': (typ: 3, zahlen: {'zeilen': 'length'}, optionen: false),
-  'auswahl_eine': (typ: 4, zahlen: {}, optionen: true),
-  'auswahl_mehrere': (typ: 5, zahlen: {'mindestens': 'length', 'hoechstens': 'precise'}, optionen: true),
-  'dropdown': (typ: 6, zahlen: {}, optionen: true),
-  'skala': (typ: 8, zahlen: {'stufen': 'length'}, optionen: true),
-  'datum': (typ: 9, zahlen: {}, optionen: false),
-  'zahl': (typ: 10, zahlen: {'stellen': 'length', 'nachkommastellen': 'precise'}, optionen: false),
-  'zwischentext': (typ: 100, zahlen: {}, optionen: false),
-  'seitenumbruch': (typ: _seitenumbruch, zahlen: {}, optionen: false),
+/// The question types the app creates and changes, with the form fields of
+/// their numbers. Others (slider, file) are not measured.
+const Map<String, _Kind> _kinds = {
+  'ja_nein': (typeId: 1, numbers: {}, hasOptions: false),
+  'text': (typeId: 2, numbers: {'breite': 'length', 'max_zeichen': 'precise'}, hasOptions: false),
+  'absatz': (typeId: 3, numbers: {'zeilen': 'length'}, hasOptions: false),
+  'auswahl_eine': (typeId: 4, numbers: {}, hasOptions: true),
+  'auswahl_mehrere': (typeId: 5, numbers: {'mindestens': 'length', 'hoechstens': 'precise'}, hasOptions: true),
+  'dropdown': (typeId: 6, numbers: {}, hasOptions: true),
+  'skala': (typeId: 8, numbers: {'stufen': 'length'}, hasOptions: true),
+  'datum': (typeId: 9, numbers: {}, hasOptions: false),
+  'zahl': (typeId: 10, numbers: {'stellen': 'length', 'nachkommastellen': 'precise'}, hasOptions: false),
+  'zwischentext': (typeId: 100, numbers: {}, hasOptions: false),
+  'seitenumbruch': (typeId: _pageBreak, numbers: {}, hasOptions: false),
 };
 
-String? _artName(int typ) => _arten.entries.where((e) => e.value.typ == typ).firstOrNull?.key;
+String? _kindName(int typeId) => _kinds.entries.where((e) => e.value.typeId == typeId).firstOrNull?.key;
 
-/// Eine Frage, wie sie jetzt in Moodle steht. [werte] mit denselben Schlüsseln
-/// wie die Parameter eines Auftrags.
-class _Frage {
-  _Frage(this.id, this.typ, this.bedingung, this.werte);
+/// A question as it stands in Moodle now. [values] has the same keys as the
+/// parameters of a request.
+class _Question {
+  _Question(this.id, this.typeId, this.dependency, this.values);
   final int id;
-  final int typ;
+  final int typeId;
 
-  /// Text der Abhängigkeit in der Übersicht, oder null.
-  final String? bedingung;
-  final Map<String, Object?> werte;
+  /// Text of the dependency in the list, or null.
+  final String? dependency;
+  final Map<String, Object?> values;
 
-  bool get seitenumbruch => typ == _seitenumbruch;
-  String get art => _artName(typ) ?? 'nicht unterstützt (Typ $typ)';
-  String get text => '${werte['text'] ?? ''}';
-  String get name => seitenumbruch ? 'Seitenumbruch' : '„${_kurz(text)}"';
+  bool get isPageBreak => typeId == _pageBreak;
+  String get kind => _kindName(typeId) ?? 'nicht unterstützt (Typ $typeId)';
+  String get text => '${values['text'] ?? ''}';
+  String get label => isPageBreak ? 'Seitenumbruch' : '„${_short(text)}"';
 }
 
-typedef _Stand = ({Formular einstellungen, List<_Frage> fragen, Map<int, List<String>> abhaengige});
+typedef _State = ({Formular settings, List<_Question> questions, Map<int, List<String>> dependents});
 
-String _klar(String html) => nameNormal(html_parser.parseFragment(html).text ?? '');
-String _kurz(String html) {
-  final t = _klar(html);
+String _plain(String html) => nameNormal(html_parser.parseFragment(html).text ?? '');
+String _short(String html) {
+  final t = _plain(html);
   return t.length <= 80 ? t : '${t.substring(0, 80)} …';
 }
 
-final _entwurf = RegExp(r'''https?://[^"'\s]*?/draftfile\.php/\d+/user/draft/\d+/''');
+final _draftUrl = RegExp(r'''https?://[^"'\s]*?/draftfile\.php/\d+/user/draft/\d+/''');
 
-/// Entwurfsadressen wechseln bei jedem Abruf; so bleibt der Text vergleichbar.
-String _ohneEntwurf(String html) => html.replaceAll(_entwurf, '@@PLUGINFILE@@/').trim();
+/// Draft addresses change with every request; this keeps the text comparable.
+String _withoutDraft(String html) => html.replaceAll(_draftUrl, '@@PLUGINFILE@@/').trim();
 
-/// Der Text, wie er sich vergleichen lässt (Moodle darf Umbrüche ändern).
-String _textStand(Object? html) =>
-    vergleichbaresHtml(_ohneEntwurf('${html ?? ''}')).replaceAll(RegExp(r'\s+'), ' ').trim();
+/// The text in a comparable form (Moodle may change line breaks).
+String _comparableText(Object? html) =>
+    vergleichbaresHtml(_withoutDraft('${html ?? ''}')).replaceAll(RegExp(r'\s+'), ' ').trim();
 
-List<String> _zeilen(String? s) => [
-      for (final z in const LineSplitter().convert(s ?? ''))
-        if (z.trim().isNotEmpty) z.trim()
+List<String> _lines(String? s) => [
+      for (final line in const LineSplitter().convert(s ?? ''))
+        if (line.trim().isNotEmpty) line.trim()
     ];
 
-Future<dom.Document> _seite(MoodleZugang moodle, String adresse) async {
-  final r = await moodle.lesen(adresse);
+Future<dom.Document> _page(MoodleZugang moodle, String address) async {
+  final r = await moodle.lesen(address);
   if (r.status != 200) {
     throw MoodleFehler('Moodle liefert für die Befragung HTTP ${r.status}. $kontoHinweis');
   }
   return html_parser.parse(r.text);
 }
 
-/// Das Bearbeitungsformular einer Frage (oder einer neuen eines Typs).
-Future<dom.Element> _formular(MoodleZugang moodle, int cmid, String frage) async {
-  final doc = await _seite(moodle, '$_pfad?id=$cmid&action=question&$frage');
+/// The edit form of a question (or of a new one of a type).
+Future<dom.Element> _form(MoodleZugang moodle, int cmid, String question) async {
+  final doc = await _page(moodle, '$_path?id=$cmid&action=question&$question');
   final form = doc.querySelectorAll('form.mform').where((f) => f.querySelector('input[name="qid"]') != null).firstOrNull;
   if (form == null) throw MoodleFehler('Moodle zeigt kein Bearbeitungsformular für die Frage.');
   return form;
 }
 
-Map<String, String> _felder(dom.Element form) =>
+Map<String, String> _fields(dom.Element form) =>
     {for (final e in formularFelder(form)) e.key: e.value};
 
-Map<String, Object?> _werte(int typ, Map<String, String> f) {
-  final art = _arten[_artName(typ)];
+Map<String, Object?> _values(int typeId, Map<String, String> f) {
+  final kind = _kinds[_kindName(typeId)];
   return {
-    'text': _ohneEntwurf(f['content[text]'] ?? ''),
+    'text': _withoutDraft(f['content[text]'] ?? ''),
     'kurzname': f['name'] ?? '',
     if (f.containsKey('required')) 'pflicht': f['required'] == 'y',
-    if (art != null) ...{
-      for (final z in art.zahlen.entries) z.key: int.tryParse(f[z.value] ?? '') ?? f[z.value],
-      if (art.optionen) 'optionen': _zeilen(f['allchoices']),
-      if (typ == 8) 'beschriftungen': [for (final z in _zeilen(f['allnameddegrees'])) z.replaceFirst(RegExp(r'^\d+='), '')],
+    if (kind != null) ...{
+      for (final n in kind.numbers.entries) n.key: int.tryParse(f[n.value] ?? '') ?? f[n.value],
+      if (kind.hasOptions) 'optionen': _lines(f['allchoices']),
+      if (typeId == 8)
+        'beschriftungen': [for (final line in _lines(f['allnameddegrees'])) line.replaceFirst(RegExp(r'^\d+='), '')],
     },
   };
 }
 
-/// Die Fragen in ihrer Reihenfolge, ohne den Löschbereich.
-Future<List<_Frage>> _fragen(MoodleZugang moodle, int cmid) async {
-  final doc = await _seite(moodle, '$_pfad?id=$cmid');
-  final uebersicht = doc.querySelector('.mod_questionnaire_question_manager');
-  // Ohne die Übersicht läse sich eine andere Seite als leere Befragung.
-  if (uebersicht == null) {
+/// The questions in their order, without the recycle bin.
+Future<List<_Question>> _questions(MoodleZugang moodle, int cmid) async {
+  final doc = await _page(moodle, '$_path?id=$cmid');
+  final list = doc.querySelector('.mod_questionnaire_question_manager');
+  // Without the list, another page would read as an empty questionnaire.
+  if (list == null) {
     throw MoodleFehler('cmid $cmid zeigt keine Fragenübersicht. Ist es eine Befragung, und darf das Konto sie bearbeiten?');
   }
-  final aus = <_Frage>[];
-  for (final li in uebersicht.querySelectorAll('ul[data-region="question-list"] li[data-question-id]')) {
+  final out = <_Question>[];
+  for (final li in list.querySelectorAll('ul[data-region="question-list"] li[data-question-id]')) {
     final id = int.tryParse(li.attributes['data-question-id'] ?? '');
     if (id == null) throw MoodleFehler('Die Fragenübersicht ließ sich nicht vollständig lesen.');
     if (li.classes.contains('qn-pagebreak-row')) {
-      aus.add(_Frage(id, _seitenumbruch, null, const {}));
+      out.add(_Question(id, _pageBreak, null, const {}));
       continue;
     }
-    final bedingt = li.classes.contains('qn-indent') || li.querySelector('.qn-dependency') != null;
-    final form = await _formular(moodle, cmid, 'qid=$id');
-    final felder = _felder(form);
-    final typ = int.tryParse(felder['typeid'] ?? '');
-    if (typ == null || felder['qid'] != '$id') {
+    final dependent = li.classes.contains('qn-indent') || li.querySelector('.qn-dependency') != null;
+    final form = await _form(moodle, cmid, 'qid=$id');
+    final fields = _fields(form);
+    final typeId = int.tryParse(fields['typeid'] ?? '');
+    if (typeId == null || fields['qid'] != '$id') {
       throw MoodleFehler('Das Formular der Frage $id passt nicht zur Frage; nichts geändert.');
     }
-    final bedingung = bedingt ? nameNormal(li.querySelector('.qn-dependency')?.text ?? 'vorhanden') : null;
-    aus.add(_Frage(id, typ, bedingung, _werte(typ, felder)));
+    final dependency = dependent ? nameNormal(li.querySelector('.qn-dependency')?.text ?? 'vorhanden') : null;
+    out.add(_Question(id, typeId, dependency, _values(typeId, fields)));
   }
-  return aus;
+  return out;
 }
 
-const _unsicher = 'Ob es zu dieser Befragung schon Antworten gibt, ließ sich nicht sicher feststellen. '
+const _unsure = 'Ob es zu dieser Befragung schon Antworten gibt, ließ sich nicht sicher feststellen. '
     'Nichts geändert.';
-const _hatAntworten = 'Abgebrochen, nichts geändert: Zu dieser Befragung gibt es schon Antworten. Dann ändert, '
+const _hasResponses = 'Abgebrochen, nichts geändert: Zu dieser Befragung gibt es schon Antworten. Dann ändert, '
     'ordnet und löscht moocp keine Fragen, damit keine Antwort verloren geht (A1: gelesen werden sie nicht). '
     'Neue Fragen lassen sich anlegen; für eine geänderte Befragung die Aktivität duplizieren.';
 
-/// Bricht ab, wenn es Antworten gibt oder sich das nicht feststellen lässt, und
-/// gibt zurück, welche Fragen an anderen hängen (Frage → Nennung der Bedingten).
-Future<Map<int, List<String>>> _ohneAntworten(
-    MoodleZugang moodle, int cmid, Formular einstellungen, List<_Frage> fragen) async {
-  final gesperrt = wertIn(einstellungen.felder, 'cannotchangerespondenttype');
-  if (gesperrt == '1') throw MoodleFehler(_hatAntworten);
-  if (gesperrt == null) throw MoodleFehler(_unsicher);
-  final abhaengige = <int, List<String>>{};
-  for (final f in fragen) {
-    if (f.seitenumbruch) continue;
-    final doc = await _seite(moodle, '$_pfad?id=$cmid&action=confirmdelquestion&qid=${f.id}');
-    final kasten = doc.querySelectorAll('.warning.centerpara');
-    final ja = doc.querySelector('input[name="delq"][value="${f.id}"]');
-    final absaetze = kasten.length == 1 ? kasten.single.querySelectorAll('p').length : 0;
-    if (ja == null || absaetze == 0) throw MoodleFehler(_unsicher);
-    if (absaetze > 1) throw MoodleFehler(_hatAntworten);
+/// Aborts if there are responses or if that cannot be told, and returns which
+/// questions have others depending on them (question → names of those).
+Future<Map<int, List<String>>> _requireNoResponses(
+    MoodleZugang moodle, int cmid, Formular settings, List<_Question> questions) async {
+  final locked = wertIn(settings.felder, 'cannotchangerespondenttype');
+  if (locked == '1') throw MoodleFehler(_hasResponses);
+  if (locked == null) throw MoodleFehler(_unsure);
+  final dependents = <int, List<String>>{};
+  for (final q in questions) {
+    if (q.isPageBreak) continue;
+    final doc = await _page(moodle, '$_path?id=$cmid&action=confirmdelquestion&qid=${q.id}');
+    final box = doc.querySelectorAll('.warning.centerpara');
+    final yes = doc.querySelector('input[name="delq"][value="${q.id}"]');
+    final paragraphs = box.length == 1 ? box.single.querySelectorAll('p').length : 0;
+    if (yes == null || paragraphs == 0) throw MoodleFehler(_unsure);
+    if (paragraphs > 1) throw MoodleFehler(_hasResponses);
     if (doc.querySelectorAll('.warning').length > 1) {
-      final container = doc.querySelectorAll('.qn-container').skip(1);
-      abhaengige[f.id] = [
-        for (final c in container) nameNormal(c.children.firstOrNull?.text ?? c.text)
+      final containers = doc.querySelectorAll('.qn-container').skip(1);
+      dependents[q.id] = [
+        for (final c in containers) nameNormal(c.children.firstOrNull?.text ?? c.text)
       ];
     }
   }
-  return abhaengige;
+  return dependents;
 }
 
-Future<Formular> _einstellungen(MoodleZugang moodle, int cmid) async {
+Future<Formular> _settings(MoodleZugang moodle, int cmid) async {
   final f = await formularHolen(moodle, '/course/modedit.php?update=$cmid');
   if (f.modul != 'questionnaire') {
     throw MoodleFehler('cmid $cmid ist keine Befragung. Nichts geändert.');
@@ -196,216 +197,222 @@ Future<Formular> _einstellungen(MoodleZugang moodle, int cmid) async {
   return f;
 }
 
-String _zeile(int stelle, _Frage f) {
-  if (f.seitenumbruch) return '$stelle. [id ${f.id}] seitenumbruch';
-  final w = f.werte;
+String _line(int position, _Question q) {
+  if (q.isPageBreak) return '$position. [id ${q.id}] seitenumbruch';
+  final values = q.values;
   return [
-    '$stelle. [id ${f.id}] ${f.art}'
-        '${w['pflicht'] == true ? ', Pflicht' : ''}'
-        '${'${w['kurzname']}'.isEmpty ? '' : ', kurzname ${w['kurzname']}'}',
-    '   text: ${f.text}',
-    for (final e in w.entries)
+    '$position. [id ${q.id}] ${q.kind}'
+        '${values['pflicht'] == true ? ', Pflicht' : ''}'
+        '${'${values['kurzname']}'.isEmpty ? '' : ', kurzname ${values['kurzname']}'}',
+    '   text: ${q.text}',
+    for (final e in values.entries)
       if (!const {'text', 'kurzname', 'pflicht'}.contains(e.key) && !(e.value is List && (e.value as List).isEmpty))
         '   ${e.key}: ${e.value is List ? (e.value as List).join(' | ') : e.value}',
-    if (f.bedingung != null) '   bedingung (nicht änderbar): ${f.bedingung}',
+    if (q.dependency != null) '   bedingung (nicht änderbar): ${q.dependency}',
   ].join('\n');
 }
 
-String _liste(List<_Frage> l) =>
-    l.isEmpty ? '  (noch keine Fragen)' : [for (final (i, f) in l.indexed) _zeile(i + 1, f)].join('\n');
+String _list(List<_Question> l) =>
+    l.isEmpty ? '  (noch keine Fragen)' : [for (final (i, q) in l.indexed) _line(i + 1, q)].join('\n');
 
-Future<String> befragungLesen(MoodleZugang moodle, int cmid) async {
-  final einstellungen = await _einstellungen(moodle, cmid);
-  final fragen = await _fragen(moodle, cmid);
-  return 'Befragung „${einstellungen.name}" (cmid $cmid): ${fragen.length} Einträge\n${_liste(fragen)}\n'
+Future<String> readQuestionnaire(MoodleZugang moodle, int cmid) async {
+  final settings = await _settings(moodle, cmid);
+  final questions = await _questions(moodle, cmid);
+  return 'Befragung „${settings.name}" (cmid $cmid): ${questions.length} Einträge\n${_list(questions)}\n'
       'Nur die Fragen; Antworten liest die App nie.';
 }
 
-// ---- Auftrag ---------------------------------------------------------------
+// ---- Request ---------------------------------------------------------------
 
-const _allgemein = {'art', 'frage', 'typ', 'text', 'pflicht', 'kurzname'};
+const _common = {'art', 'frage', 'typ', 'text', 'pflicht', 'kurzname'};
 
-/// Prüft eine Aktion gegen den Typ und gibt die Werte zurück, die sie setzt.
-Map<String, Object?> _setzt(String art, _Art t, Map<String, Object?> a, {required bool neu}) {
-  final erlaubt = {
+/// Checks an action against the type and returns the values it sets.
+Map<String, Object?> _changedValues(String action, _Kind kind, Map<String, Object?> a, {required bool isNew}) {
+  final allowed = {
     'art',
-    if (neu) 'typ' else 'frage',
-    if (t.typ != _seitenumbruch) ...['text', 'kurzname'],
-    if (t.typ != _seitenumbruch && t.typ != 100) 'pflicht',
-    ...t.zahlen.keys,
-    if (t.optionen) 'optionen',
-    if (t.typ == 8) 'beschriftungen',
+    if (isNew) 'typ' else 'frage',
+    if (kind.typeId != _pageBreak) ...['text', 'kurzname'],
+    if (kind.typeId != _pageBreak && kind.typeId != 100) 'pflicht',
+    ...kind.numbers.keys,
+    if (kind.hasOptions) 'optionen',
+    if (kind.typeId == 8) 'beschriftungen',
   };
-  final fremd = a.keys.where((k) => !erlaubt.contains(k)).toList();
-  if (fremd.isNotEmpty) {
-    throw MoodleFehler('$art: ${fremd.join(', ')} gibt es hier nicht. Möglich: ${erlaubt.join(', ')}.');
+  final unknown = a.keys.where((k) => !allowed.contains(k)).toList();
+  if (unknown.isNotEmpty) {
+    throw MoodleFehler('$action: ${unknown.join(', ')} gibt es hier nicht. Möglich: ${allowed.join(', ')}.');
   }
-  final aus = <String, Object?>{};
+  final out = <String, Object?>{};
   for (final k in a.keys) {
-    if (_allgemein.contains(k) && !const {'text', 'pflicht', 'kurzname'}.contains(k)) continue;
+    if (_common.contains(k) && !const {'text', 'pflicht', 'kurzname'}.contains(k)) continue;
     final w = a[k];
     switch (k) {
       case 'pflicht':
-        if (w is! bool) throw MoodleFehler('$art: pflicht ist true oder false.');
-        aus[k] = w;
+        if (w is! bool) throw MoodleFehler('$action: pflicht ist true oder false.');
+        out[k] = w;
       case 'text':
         final s = '$w'.trim();
-        if (s.isEmpty) throw MoodleFehler('$art: text darf nicht leer sein.');
-        aus[k] = s.startsWith('<') ? s : '<p>${const HtmlEscape(HtmlEscapeMode.element).convert(s)}</p>';
+        if (s.isEmpty) throw MoodleFehler('$action: text darf nicht leer sein.');
+        out[k] = s.startsWith('<') ? s : '<p>${const HtmlEscape(HtmlEscapeMode.element).convert(s)}</p>';
       case 'kurzname':
         final s = '$w'.trim();
-        if (s.length > 30) throw MoodleFehler('$art: kurzname hat höchstens 30 Zeichen.');
-        aus[k] = s;
+        if (s.length > 30) throw MoodleFehler('$action: kurzname hat höchstens 30 Zeichen.');
+        out[k] = s;
       case 'optionen' || 'beschriftungen':
         final l = w is List ? [for (final x in w) '$x'.trim()] : null;
         if (l == null || l.isEmpty || l.any((x) => x.isEmpty || x.contains('\n'))) {
-          throw MoodleFehler('$art: $k ist eine Liste nicht leerer Texte ohne Zeilenumbruch.');
+          throw MoodleFehler('$action: $k ist eine Liste nicht leerer Texte ohne Zeilenumbruch.');
         }
-        if (k == 'optionen' && t.typ == 8 && l.any((x) => RegExp(r'^\d{1,3}=').hasMatch(x))) {
-          throw MoodleFehler('$art: Bei einer Skala beginnt eine Zeile nicht mit „Zahl="; dafür gibt es beschriftungen.');
+        if (k == 'optionen' && kind.typeId == 8 && l.any((x) => RegExp(r'^\d{1,3}=').hasMatch(x))) {
+          throw MoodleFehler('$action: Bei einer Skala beginnt eine Zeile nicht mit „Zahl="; dafür gibt es beschriftungen.');
         }
-        aus[k] = l;
+        out[k] = l;
       default:
         final n = w is int ? w : int.tryParse('$w');
-        if (n == null || n < 0) throw MoodleFehler('$art: $k ist eine ganze Zahl ab 0.');
-        aus[k] = n;
+        if (n == null || n < 0) throw MoodleFehler('$action: $k ist eine ganze Zahl ab 0.');
+        out[k] = n;
     }
   }
-  if (aus['beschriftungen'] case final List b) {
-    if (aus['stufen'] case final s? when s != b.length) {
-      throw MoodleFehler('$art: stufen und die Zahl der beschriftungen widersprechen sich.');
+  if (out['beschriftungen'] case final List b) {
+    if (out['stufen'] case final s? when s != b.length) {
+      throw MoodleFehler('$action: stufen und die Zahl der beschriftungen widersprechen sich.');
     }
-    aus['stufen'] = b.length;
+    out['stufen'] = b.length;
   }
-  if (t.typ == 8 && aus['stufen'] != null && (aus['stufen'] as int) < 2) {
-    throw MoodleFehler('$art: Eine Skala braucht mindestens 2 Stufen.');
+  if (kind.typeId == 8 && out['stufen'] != null && (out['stufen'] as int) < 2) {
+    throw MoodleFehler('$action: Eine Skala braucht mindestens 2 Stufen.');
   }
-  if (aus['zeilen'] case final int z when z < 5 || z > 40 || z % 5 != 0) {
-    throw MoodleFehler('$art: zeilen ist 5, 10, 15 … 40.');
+  if (out['zeilen'] case final int z when z < 5 || z > 40 || z % 5 != 0) {
+    throw MoodleFehler('$action: zeilen ist 5, 10, 15 … 40.');
   }
-  return aus;
+  return out;
 }
 
-/// Eine geprüfte Aktion mit dem Stand, den sie erwartet.
-typedef _Schritt = ({String art, _Frage? frage, _Art? typ, Map<String, Object?> werte, List<int> reihenfolge});
+/// A checked action with the state it expects.
+typedef _Step = ({String action, _Question? question, _Kind? kind, Map<String, Object?> values, List<int> order});
 
-List<_Schritt> _planen(List<_Frage> fragen, List<Map<String, Object?>> aktionen,
-    [Map<int, List<String>> abhaengige = const {}]) {
-  final aus = <_Schritt>[];
-  final weg = <int>{};
-  _Frage finde(Object? id) {
-    final f = fragen.where((x) => '${x.id}' == '$id').firstOrNull;
-    if (f == null || weg.contains(f.id)) throw MoodleFehler('Die Frage $id gibt es nicht (befragung_lesen).');
-    return f;
+List<_Step> _plan(List<_Question> questions, List<Map<String, Object?>> actions,
+    [Map<int, List<String>> dependents = const {}]) {
+  final out = <_Step>[];
+  final gone = <int>{};
+  _Question find(Object? id) {
+    final q = questions.where((x) => '${x.id}' == '$id').firstOrNull;
+    if (q == null || gone.contains(q.id)) throw MoodleFehler('Die Frage $id gibt es nicht (befragung_lesen).');
+    return q;
   }
 
-  for (final a in aktionen) {
-    final art = '${a['art']}';
-    switch (art) {
+  for (final a in actions) {
+    final action = '${a['art']}';
+    switch (action) {
       case 'frage_neu':
-        final t = _arten['${a['typ']}'];
-        if (t == null) throw MoodleFehler('typ „${a['typ']}" unterstützt die App nicht. Möglich: ${_arten.keys.join(', ')}.');
-        final werte = _setzt(art, t, a, neu: true);
-        if (t.typ == _seitenumbruch) {
-          final letzte = aus.where((s) => s.art == 'frage_neu').lastOrNull?.typ?.typ ?? fragen.lastOrNull?.typ;
-          if (letzte == null || letzte == _seitenumbruch) {
+        final kind = _kinds['${a['typ']}'];
+        if (kind == null) {
+          throw MoodleFehler('typ „${a['typ']}" unterstützt die App nicht. Möglich: ${_kinds.keys.join(', ')}.');
+        }
+        final values = _changedValues(action, kind, a, isNew: true);
+        if (kind.typeId == _pageBreak) {
+          final last = out.where((s) => s.action == 'frage_neu').lastOrNull?.kind?.typeId ?? questions.lastOrNull?.typeId;
+          if (last == null || last == _pageBreak) {
             throw MoodleFehler('Ein Seitenumbruch steht nur hinter einer Frage.');
           }
-        } else if (werte['text'] == null) {
+        } else if (values['text'] == null) {
           throw MoodleFehler('frage_neu braucht text.');
         }
-        if (t.optionen && werte['optionen'] == null) throw MoodleFehler('frage_neu (${a['typ']}) braucht optionen.');
-        if (t.typ == 8 && werte['stufen'] == null) throw MoodleFehler('frage_neu (skala) braucht stufen oder beschriftungen.');
-        aus.add((art: art, frage: null, typ: t, werte: werte, reihenfolge: const []));
+        if (kind.hasOptions && values['optionen'] == null) {
+          throw MoodleFehler('frage_neu (${a['typ']}) braucht optionen.');
+        }
+        if (kind.typeId == 8 && values['stufen'] == null) {
+          throw MoodleFehler('frage_neu (skala) braucht stufen oder beschriftungen.');
+        }
+        out.add((action: action, question: null, kind: kind, values: values, order: const []));
       case 'frage_aendern':
-        final f = finde(a['frage']);
-        final t = _arten[_artName(f.typ)];
-        if (t == null || f.seitenumbruch) throw MoodleFehler('${f.art} lässt sich nicht ändern.');
-        if (f.bedingung != null) {
-          throw MoodleFehler('Frage ${f.id} hat eine Bedingung (${f.bedingung}). Beim Speichern ginge sie verloren; '
+        final q = find(a['frage']);
+        final kind = _kinds[_kindName(q.typeId)];
+        if (kind == null || q.isPageBreak) throw MoodleFehler('${q.kind} lässt sich nicht ändern.');
+        if (q.dependency != null) {
+          throw MoodleFehler('Frage ${q.id} hat eine Bedingung (${q.dependency}). Beim Speichern ginge sie verloren; '
               'diese Frage ändert die Lehrkraft in Moodle.');
         }
-        final werte = _setzt(art, t, a, neu: false);
-        if (werte.isEmpty) throw MoodleFehler('frage_aendern nennt nichts, was sich ändern soll.');
-        // Moodle schreibt Optionen nach ihrer Stelle um; die Bedingungen zeigten
-        // dann still auf andere.
-        if (werte.containsKey('optionen') && abhaengige[f.id] != null) {
-          throw MoodleFehler('Von Frage ${f.id} hängen andere ab (${abhaengige[f.id]!.join(', ')}). Ihre Optionen '
+        final values = _changedValues(action, kind, a, isNew: false);
+        if (values.isEmpty) throw MoodleFehler('frage_aendern nennt nichts, was sich ändern soll.');
+        // Moodle rewrites options by their position; the dependencies would
+        // then silently point to other ones.
+        if (values.containsKey('optionen') && dependents[q.id] != null) {
+          throw MoodleFehler('Von Frage ${q.id} hängen andere ab (${dependents[q.id]!.join(', ')}). Ihre Optionen '
               'ändert die Lehrkraft in Moodle.');
         }
-        aus.add((art: art, frage: f, typ: t, werte: werte, reihenfolge: const []));
+        out.add((action: action, question: q, kind: kind, values: values, order: const []));
       case 'loeschen':
-        final f = finde(a['frage']);
-        weg.add(f.id);
-        aus.add((art: art, frage: f, typ: null, werte: const {}, reihenfolge: const []));
+        final q = find(a['frage']);
+        gone.add(q.id);
+        out.add((action: action, question: q, kind: null, values: const {}, order: const []));
       case 'ordnen':
-        if (aktionen.length != 1) throw MoodleFehler('ordnen steht allein in einem Aufruf.');
+        if (actions.length != 1) throw MoodleFehler('ordnen steht allein in einem Aufruf.');
         final r = a['reihenfolge'];
         final ids = r is List ? [for (final x in r) int.tryParse('$x') ?? -1] : <int>[];
-        final da = [for (final f in fragen) f.id];
-        if (ids.length != da.length || ids.toSet().length != da.length || !ids.toSet().containsAll(da)) {
-          throw MoodleFehler('reihenfolge nennt jede id genau einmal: ${da.join(', ')}.');
+        final existing = [for (final q in questions) q.id];
+        if (ids.length != existing.length || ids.toSet().length != existing.length || !ids.toSet().containsAll(existing)) {
+          throw MoodleFehler('reihenfolge nennt jede id genau einmal: ${existing.join(', ')}.');
         }
-        if (fragen.any((f) => f.id == ids.first && f.seitenumbruch)) {
+        if (questions.any((q) => q.id == ids.first && q.isPageBreak)) {
           throw MoodleFehler('Die Befragung kann nicht mit einem Seitenumbruch beginnen.');
         }
-        aus.add((art: art, frage: null, typ: null, werte: const {}, reihenfolge: ids));
+        out.add((action: action, question: null, kind: null, values: const {}, order: ids));
       default:
-        throw MoodleFehler('art „$art" gibt es nicht. Möglich: frage_neu, frage_aendern, loeschen, ordnen.');
+        throw MoodleFehler('art „$action" gibt es nicht. Möglich: frage_neu, frage_aendern, loeschen, ordnen.');
     }
   }
-  return aus;
+  return out;
 }
 
-/// Prüft die Fragen eines Entwurfs (befragung.json) wie einen Auftrag aus
-/// lauter frage_neu (lernsituation_pruefen).
-void befragungEntwurfPruefen(List<Map<String, Object?>> fragen) =>
-    _planen(const [], [for (final f in fragen) {...f, 'art': 'frage_neu'}]);
+/// Checks the questions of a draft (befragung.json) like a request made of
+/// nothing but frage_neu (lernsituation_pruefen).
+void checkQuestionnaireDraft(List<Map<String, Object?>> questions) =>
+    _plan(const [], [for (final q in questions) {...q, 'art': 'frage_neu'}]);
 
-/// Code im Text weist die App ab (A8), auch wenn Moodle ihn annähme.
-void _textPruefen(String neu, String alt) {
-  final bisher = skriptstellen(alt).toSet();
-  if (skriptstellen(neu).any((s) => !bisher.contains(s))) {
+/// The app refuses code in the text (A8), even where Moodle would accept it.
+void _checkText(String newText, String oldText) {
+  final before = skriptstellen(oldText).toSet();
+  if (skriptstellen(newText).any((s) => !before.contains(s))) {
     throw MoodleFehler('Der Fragentext enthält Code; den nimmt die App hier nicht an. Nichts geändert.');
   }
-  formelnPruefen({'text': neu});
+  formelnPruefen({'text': newText});
 }
 
-String _punkt(_Schritt s, List<_Frage> fragen, Map<int, List<String>> abhaengige) {
-  switch (s.art) {
+String _describe(_Step s, List<_Question> questions, Map<int, List<String>> dependents) {
+  switch (s.action) {
     case 'frage_neu':
-      if (s.typ!.typ == _seitenumbruch) return 'Neuer Seitenumbruch am Ende';
-      return 'Neue Frage (${_artName(s.typ!.typ)}${s.werte['pflicht'] == true ? ', Pflicht' : ''}): '
-          '„${_kurz('${s.werte['text']}')}"';
+      if (s.kind!.typeId == _pageBreak) return 'Neuer Seitenumbruch am Ende';
+      return 'Neue Frage (${_kindName(s.kind!.typeId)}${s.values['pflicht'] == true ? ', Pflicht' : ''}): '
+          '„${_short('${s.values['text']}')}"';
     case 'frage_aendern':
-      final teile = [
-        for (final e in s.werte.entries)
-          e.key == 'text' ? 'wird „${_kurz('${e.value}')}"' : '${e.key}: ${e.value}',
+      final parts = [
+        for (final e in s.values.entries)
+          e.key == 'text' ? 'wird „${_short('${e.value}')}"' : '${e.key}: ${e.value}',
       ];
-      return 'Frage ${s.frage!.name} ändern: ${teile.join(', ')}';
+      return 'Frage ${s.question!.label} ändern: ${parts.join(', ')}';
     case 'loeschen':
-      final b = abhaengige[s.frage!.id];
-      return '${s.frage!.seitenumbruch ? 'Seitenumbruch' : 'Frage ${s.frage!.name}'} löschen'
-          '${s.frage!.seitenumbruch ? '' : ' (in den Löschbereich der Befragung)'}'
+      final b = dependents[s.question!.id];
+      return '${s.question!.isPageBreak ? 'Seitenumbruch' : 'Frage ${s.question!.label}'} löschen'
+          '${s.question!.isPageBreak ? '' : ' (in den Löschbereich der Befragung)'}'
           '${b == null ? '' : '; dabei verlieren diese Fragen ihre Bedingung: ${b.join(', ')}'}';
     default:
-      final namen = [for (final id in s.reihenfolge) fragen.firstWhere((f) => f.id == id).name];
-      return 'Neue Reihenfolge: ${namen.join(', ')}';
+      final labels = [for (final id in s.order) questions.firstWhere((q) => q.id == id).label];
+      return 'Neue Reihenfolge: ${labels.join(', ')}';
   }
 }
 
-void _setzeFelder(Felder f, _Art t, Map<String, Object?> werte, {required String alterText}) {
-  for (final e in werte.entries) {
+void _applyValues(Felder f, _Kind kind, Map<String, Object?> values, {required String oldText}) {
+  for (final e in values.entries) {
     switch (e.key) {
       case 'text':
-        // Vorhandene Bilder im Text behalten ihre Entwurfsadresse.
-        final vorsatz = _entwurf.firstMatch(alterText)?.group(0);
-        var neu = '${e.value}';
-        if (neu.contains('@@PLUGINFILE@@/')) {
-          if (vorsatz == null) throw MoodleFehler('Neue Dateien im Fragentext lädt die App nicht hoch.');
-          neu = neu.replaceAll('@@PLUGINFILE@@/', vorsatz);
+        // Existing images in the text keep their draft address.
+        final prefix = _draftUrl.firstMatch(oldText)?.group(0);
+        var newText = '${e.value}';
+        if (newText.contains('@@PLUGINFILE@@/')) {
+          if (prefix == null) throw MoodleFehler('Neue Dateien im Fragentext lädt die App nicht hoch.');
+          newText = newText.replaceAll('@@PLUGINFILE@@/', prefix);
         }
-        setze(f, 'content[text]', neu);
+        setze(f, 'content[text]', newText);
       case 'kurzname':
         setze(f, 'name', '${e.value}');
       case 'pflicht':
@@ -415,60 +422,60 @@ void _setzeFelder(Felder f, _Art t, Map<String, Object?> werte, {required String
       case 'beschriftungen':
         setze(f, 'allnameddegrees', [for (final (i, b) in (e.value as List).indexed) '${i + 1}=$b'].join('\n'));
       default:
-        setze(f, t.zahlen[e.key]!, '${e.value}');
+        setze(f, kind.numbers[e.key]!, '${e.value}');
     }
   }
 }
 
-/// Holt das Formular frisch, setzt die Werte und gibt das Senden zurück.
-Future<Future<void> Function()> _speichern(MoodleZugang moodle, int cmid, _Schritt s) async {
-  final neu = s.art == 'frage_neu';
-  final form = await _formular(moodle, cmid, neu ? 'typeid=${s.typ!.typ}' : 'qid=${s.frage!.id}');
-  final felder = formularFelder(form);
-  final alt = wertIn(felder, 'content[text]') ?? '';
-  _setzeFelder(felder, s.typ!, s.werte, alterText: alt);
-  _textPruefen(wertIn(felder, 'content[text]') ?? '', alt);
-  final knopf = form.querySelector('input[name="submitbutton"]')?.attributes['value'] ?? '';
+/// Fetches the form afresh, sets the values and returns the sending.
+Future<Future<void> Function()> _save(MoodleZugang moodle, int cmid, _Step s) async {
+  final isNew = s.action == 'frage_neu';
+  final form = await _form(moodle, cmid, isNew ? 'typeid=${s.kind!.typeId}' : 'qid=${s.question!.id}');
+  final fields = formularFelder(form);
+  final oldText = wertIn(fields, 'content[text]') ?? '';
+  _applyValues(fields, s.kind!, s.values, oldText: oldText);
+  _checkText(wertIn(fields, 'content[text]') ?? '', oldText);
+  final button = form.querySelector('input[name="submitbutton"]')?.attributes['value'] ?? '';
   return () async {
-    final r = await moodle.senden(_pfad, [...felder, MapEntry('submitbutton', knopf)]);
-    // Zeigt Moodle das Formular erneut, wurde nichts gespeichert.
+    final r = await moodle.senden(_path, [...fields, MapEntry('submitbutton', button)]);
+    // If Moodle shows the form again, nothing was saved.
     if (r.status == 200 &&
         html_parser.parse(r.text).querySelector('input[name="_qf__mod_questionnaire_edit_question_form"]') != null) {
       throw FormularAbgelehnt('Moodle hat die Frage nicht angenommen.');
     }
-    // Nach dem Speichern leitet Moodle um.
+    // After saving, Moodle redirects.
     if (r.status != 200 && r.status != 303) {
       throw MoodleFehler('Moodle antwortete beim Speichern mit HTTP ${r.status}.');
     }
   };
 }
 
-Future<Future<void> Function()> _schritt(MoodleZugang moodle, int cmid, _Schritt s) async {
-  Future<Future<void> Function()> senden(String adresse, Felder felder) async => () async {
-        final r = await moodle.senden(adresse, felder);
+Future<Future<void> Function()> _prepare(MoodleZugang moodle, int cmid, _Step s) async {
+  Future<Future<void> Function()> send(String address, Felder fields) async => () async {
+        final r = await moodle.senden(address, fields);
         if (r.status != 200 && r.status != 303) {
           throw MoodleFehler('Moodle antwortete beim Ändern mit HTTP ${r.status}.');
         }
       };
-  switch (s.art) {
-    case 'frage_neu' when s.typ!.typ == _seitenumbruch:
+  switch (s.action) {
+    case 'frage_neu' when s.kind!.typeId == _pageBreak:
       final sesskey = await moodle.sesskey();
-      return senden('$_pfad?id=$cmid', [
+      return send('$_path?id=$cmid', [
         MapEntry('sesskey', sesskey),
         const MapEntry('lastrequired', ''),
-        const MapEntry('typeid', '$_seitenumbruch'),
+        const MapEntry('typeid', '$_pageBreak'),
         const MapEntry('addqbutton', '1'),
       ]);
     case 'frage_neu' || 'frage_aendern':
-      return _speichern(moodle, cmid, s);
+      return _save(moodle, cmid, s);
     case 'loeschen':
       final sesskey = await moodle.sesskey();
-      return senden(_pfad, [MapEntry('id', '$cmid'), MapEntry('sesskey', sesskey), MapEntry('delq', '${s.frage!.id}')]);
+      return send(_path, [MapEntry('id', '$cmid'), MapEntry('sesskey', sesskey), MapEntry('delq', '${s.question!.id}')]);
     default:
       return () async {
         try {
           await dienstSchreiben(
-              moodle, 'mod_questionnaire_question_reorder', {'cmid': cmid, 'itemorder': s.reihenfolge.join(',')});
+              moodle, 'mod_questionnaire_question_reorder', {'cmid': cmid, 'itemorder': s.order.join(',')});
         } on MoodleFehler catch (x) {
           if (!const {'reorderdependency', 'reordermismatch', 'reorderpagebreakfirst'}.contains(x.dienstFehlercode)) {
             rethrow;
@@ -479,150 +486,150 @@ Future<Future<void> Function()> _schritt(MoodleZugang moodle, int cmid, _Schritt
   }
 }
 
-bool _gleich(Object? gelesen, Object? soll, String schluessel) => switch (schluessel) {
-      'text' => _textStand(gelesen) == _textStand(soll),
-      _ => jsonEncode(gelesen) == jsonEncode(soll),
+bool _same(Object? actual, Object? expected, String key) => switch (key) {
+      'text' => _comparableText(actual) == _comparableText(expected),
+      _ => jsonEncode(actual) == jsonEncode(expected),
     };
 
-/// Vergleicht den zurückgelesenen Stand mit dem Geplanten: jede Aktion und
-/// jede Frage, die keine betraf. Von Seitenumbrüchen zählt nur, was der Auftrag
-/// nennt; Moodle setzt und entfernt sie auch selbst.
-List<String> _abweichungen(List<_Frage> vorher, List<_Schritt> plan, List<_Frage> nachher) {
-  final aus = <String>[];
-  final soll = {for (final f in vorher) f.id: Map<String, Object?>.of(f.werte)};
-  var reihenfolge = [for (final f in vorher) f.id];
-  final neue = <_Schritt>[];
+/// Compares the state read back with the planned one: every action and every
+/// question none of them touched. Of page breaks only what the request names
+/// counts; Moodle also adds and removes them on its own.
+List<String> _deviations(List<_Question> before, List<_Step> plan, List<_Question> after) {
+  final out = <String>[];
+  final expected = {for (final q in before) q.id: Map<String, Object?>.of(q.values)};
+  var order = [for (final q in before) q.id];
+  final added = <_Step>[];
   for (final s in plan) {
-    switch (s.art) {
+    switch (s.action) {
       case 'frage_neu':
-        neue.add(s);
+        added.add(s);
       case 'frage_aendern':
-        soll[s.frage!.id]!.addAll(s.werte);
+        expected[s.question!.id]!.addAll(s.values);
       case 'loeschen':
-        soll.remove(s.frage!.id);
-        reihenfolge.remove(s.frage!.id);
-        if (nachher.any((f) => f.id == s.frage!.id)) aus.add('Frage ${s.frage!.id} ist noch da');
+        expected.remove(s.question!.id);
+        order.remove(s.question!.id);
+        if (after.any((q) => q.id == s.question!.id)) out.add('Frage ${s.question!.id} ist noch da');
       default:
-        reihenfolge = s.reihenfolge;
+        order = s.order;
     }
   }
-  final jetzt = {for (final f in nachher) f.id: f};
-  for (final e in soll.entries) {
-    final alt = vorher.firstWhere((f) => f.id == e.key);
-    final f = jetzt[e.key];
-    if (f == null) {
-      if (!alt.seitenumbruch) aus.add('Frage ${e.key} fehlt');
+  final now = {for (final q in after) q.id: q};
+  for (final e in expected.entries) {
+    final old = before.firstWhere((q) => q.id == e.key);
+    final q = now[e.key];
+    if (q == null) {
+      if (!old.isPageBreak) out.add('Frage ${e.key} fehlt');
       continue;
     }
-    if (f.typ != alt.typ) aus.add('Frage ${e.key}: Typ ist jetzt ${f.art}');
-    if ((f.bedingung == null) != (alt.bedingung == null) && !plan.any((s) => s.art == 'loeschen')) {
-      aus.add('Frage ${e.key}: die Bedingung hat sich geändert');
+    if (q.typeId != old.typeId) out.add('Frage ${e.key}: Typ ist jetzt ${q.kind}');
+    if ((q.dependency == null) != (old.dependency == null) && !plan.any((s) => s.action == 'loeschen')) {
+      out.add('Frage ${e.key}: die Bedingung hat sich geändert');
     }
     for (final w in e.value.entries) {
-      if (!_gleich(f.werte[w.key], w.value, w.key)) aus.add('Frage ${e.key}: ${w.key} ist „${f.werte[w.key]}"');
+      if (!_same(q.values[w.key], w.value, w.key)) out.add('Frage ${e.key}: ${w.key} ist „${q.values[w.key]}"');
     }
   }
-  List<int> fragenFolge(Iterable<int> ids) =>
-      [for (final id in ids) if (jetzt[id]?.seitenumbruch == false && soll.containsKey(id)) id];
-  final ist = [for (final f in nachher) f.id];
-  // Beim Ordnen zählen auch die Umbrüche: Moodle entfernt doppelte und den
-  // letzten.
-  final ordnen = plan.any((s) => s.art == 'ordnen');
-  if (ordnen) {
-    for (final f in vorher) {
-      if (f.seitenumbruch && !ist.contains(f.id)) aus.add('Seitenumbruch ${f.id} hat Moodle entfernt');
+  List<int> questionOrder(Iterable<int> ids) =>
+      [for (final id in ids) if (now[id]?.isPageBreak == false && expected.containsKey(id)) id];
+  final actual = [for (final q in after) q.id];
+  // When reordering, the page breaks count too: Moodle removes double ones and
+  // the last one.
+  final reorders = plan.any((s) => s.action == 'ordnen');
+  if (reorders) {
+    for (final q in before) {
+      if (q.isPageBreak && !actual.contains(q.id)) out.add('Seitenumbruch ${q.id} hat Moodle entfernt');
     }
-    for (final f in nachher) {
-      if (f.seitenumbruch && !vorher.any((v) => v.id == f.id)) aus.add('Seitenumbruch ${f.id} hat Moodle ergänzt');
+    for (final q in after) {
+      if (q.isPageBreak && !before.any((v) => v.id == q.id)) out.add('Seitenumbruch ${q.id} hat Moodle ergänzt');
     }
   }
-  if (ordnen
-      ? jsonEncode(reihenfolge) != jsonEncode(ist)
-      : jsonEncode(fragenFolge(reihenfolge)) != jsonEncode(fragenFolge(ist))) {
-    aus.add('Die Reihenfolge ist jetzt ${ist.join(', ')}');
+  if (reorders
+      ? jsonEncode(order) != jsonEncode(actual)
+      : jsonEncode(questionOrder(order)) != jsonEncode(questionOrder(actual))) {
+    out.add('Die Reihenfolge ist jetzt ${actual.join(', ')}');
   }
-  final dazu = [for (final f in nachher) if (!vorher.any((v) => v.id == f.id)) f];
-  final frei = [...dazu];
-  for (final s in neue) {
-    final f = frei.where((x) => x.typ == s.typ!.typ).firstOrNull;
-    if (f == null) {
-      aus.add('Die neue Frage (${_artName(s.typ!.typ)}) ist nicht da');
+  final extra = [for (final q in after) if (!before.any((v) => v.id == q.id)) q];
+  final free = [...extra];
+  for (final s in added) {
+    final q = free.where((x) => x.typeId == s.kind!.typeId).firstOrNull;
+    if (q == null) {
+      out.add('Die neue Frage (${_kindName(s.kind!.typeId)}) ist nicht da');
       continue;
     }
-    frei.remove(f);
-    for (final w in s.werte.entries) {
-      if (!_gleich(f.werte[w.key], w.value, w.key)) aus.add('Neue Frage ${f.id}: ${w.key} ist „${f.werte[w.key]}"');
+    free.remove(q);
+    for (final w in s.values.entries) {
+      if (!_same(q.values[w.key], w.value, w.key)) out.add('Neue Frage ${q.id}: ${w.key} ist „${q.values[w.key]}"');
     }
   }
-  return aus;
+  return out;
 }
 
-Future<String> befragungAendern(MoodleZugang moodle, Freigaben freigaben,
-    {required int cmid, required String name, required List<Map<String, Object?>> aktionen}) async {
-  if (aktionen.isEmpty) throw MoodleFehler('Keine Aktion genannt -- nichts geändert.');
-  final bestehendes = aktionen.any((a) => a['art'] != 'frage_neu');
-  List<_Frage>? nachher;
-  List<_Schritt> plan(_Stand s) => _planen(s.fragen, aktionen, s.abhaengige);
-  final ergebnis = await schreibvorgang(
+Future<String> changeQuestionnaire(MoodleZugang moodle, Freigaben approvals,
+    {required int cmid, required String name, required List<Map<String, Object?>> actions}) async {
+  if (actions.isEmpty) throw MoodleFehler('Keine Aktion genannt -- nichts geändert.');
+  final touchesExisting = actions.any((a) => a['art'] != 'frage_neu');
+  List<_Question>? after;
+  List<_Step> planFor(_State s) => _plan(s.questions, actions, s.dependents);
+  final result = await schreibvorgang(
     moodle,
-    freigaben,
-    Schreibauftrag<_Stand>(
+    approvals,
+    Schreibauftrag<_State>(
       ziel: Formularziel.inhalt(cmid),
-      name: NameGeprueft(genannt: name, inMoodle: (s) => s.einstellungen.name, was: 'cmid $cmid'),
+      name: NameGeprueft(genannt: name, inMoodle: (s) => s.settings.name, was: 'cmid $cmid'),
       lesen: () async {
-        final einstellungen = await _einstellungen(moodle, cmid);
-        final fragen = await _fragen(moodle, cmid);
-        // Läuft vor der Freigabe und noch einmal direkt vor dem Schreiben.
-        final abhaengige = bestehendes
-            ? await _ohneAntworten(moodle, cmid, einstellungen, fragen)
+        final settings = await _settings(moodle, cmid);
+        final questions = await _questions(moodle, cmid);
+        // Runs before the approval and once more right before writing.
+        final dependents = touchesExisting
+            ? await _requireNoResponses(moodle, cmid, settings, questions)
             : const <int, List<String>>{};
-        return (einstellungen: einstellungen, fragen: fragen, abhaengige: abhaengige);
+        return (settings: settings, questions: questions, dependents: dependents);
       },
       stand: (s) => {
         'fragen': jsonEncode([
-          for (final f in s.fragen) [f.id, f.typ, f.bedingung, f.werte]
+          for (final q in s.questions) [q.id, q.typeId, q.dependency, q.values]
         ]),
-        'abhaengige': jsonEncode({for (final e in s.abhaengige.entries) '${e.key}': e.value}),
+        'abhaengige': jsonEncode({for (final e in s.dependents.entries) '${e.key}': e.value}),
       },
-      zielstand: (_) => {'aktionen': jsonEncode(aktionen)},
+      zielstand: (_) => {'aktionen': jsonEncode(actions)},
       anfrage: (s) async {
-        final schritte = plan(s);
-        for (final x in schritte) {
-          if (x.werte['text'] case final String t) _textPruefen(t, x.frage?.text ?? '');
+        final steps = planFor(s);
+        for (final x in steps) {
+          if (x.values['text'] case final String t) _checkText(t, x.question?.text ?? '');
         }
-        final f0 = s.einstellungen;
+        final form = s.settings;
         return FreigabeAnfrage(
-          testziel: Testziel(kurse: [f0.kurs], loescht: [
-            for (final x in schritte)
-              if (x.art == 'loeschen') x.frage!.seitenumbruch ? 'Seitenumbruch' : _klar(x.frage!.text),
+          testziel: Testziel(kurse: [form.kurs], loescht: [
+            for (final x in steps)
+              if (x.action == 'loeschen') x.question!.isPageBreak ? 'Seitenumbruch' : _plain(x.question!.text),
           ]),
           titel: 'Befragung ändern?',
           punkte: [
-            'Befragung „${f0.name}" (cmid $cmid${f0.kurs == null ? '' : ', ${await kursBezeichnung(moodle, f0.kurs!)}'})',
-            for (final x in schritte) _punkt(x, s.fragen, s.abhaengige),
+            'Befragung „${form.name}" (cmid $cmid${form.kurs == null ? '' : ', ${await kursBezeichnung(moodle, form.kurs!)}'})',
+            for (final x in steps) _describe(x, s.questions, s.dependents),
           ],
           vergleich: const [],
           knopf: 'Ändern',
-          ab: await fuellenAb(moodle, f0.kurs, [cmid]),
+          ab: await fuellenAb(moodle, form.kurs, [cmid]),
         );
       },
       aktionen: (s) => [
-        for (final x in plan(s))
-          Schreibaktion(_punkt(x, s.fragen, s.abhaengige), () async {
-            // Ein Stapel dauert; vor jedem Löschen noch einmal nach Antworten sehen.
-            if (x.art == 'loeschen') {
-              await _ohneAntworten(moodle, cmid, await _einstellungen(moodle, cmid), await _fragen(moodle, cmid));
+        for (final x in planFor(s))
+          Schreibaktion(_describe(x, s.questions, s.dependents), () async {
+            // A batch takes a while; look for responses again before each deletion.
+            if (x.action == 'loeschen') {
+              await _requireNoResponses(moodle, cmid, await _settings(moodle, cmid), await _questions(moodle, cmid));
             }
-            return _schritt(moodle, cmid, x);
+            return _prepare(moodle, cmid, x);
           }),
       ],
       pruefen: (s) async {
-        final gelesen = nachher = await _fragen(moodle, cmid);
-        return Rueckprobe(abweichungen: _abweichungen(s.fragen, plan(s), gelesen));
+        final readBack = after = await _questions(moodle, cmid);
+        return Rueckprobe(abweichungen: _deviations(s.questions, planFor(s), readBack));
       },
       meldung: (_, ok) => ok ? 'Befragung geändert.' : 'Befragung nicht wie geplant geändert.',
-      nachsatz: (_) => nachher == null ? null : 'Jetzt:\n${_liste(nachher!)}',
+      nachsatz: (_) => after == null ? null : 'Jetzt:\n${_list(after!)}',
     ),
   );
-  return ergebnis.text;
+  return result.text;
 }

@@ -53,11 +53,11 @@ class UpdateOccasion {
 /// Fragen (einmalig), prüfen und anbieten. Rückgabe: true, wenn ein
 /// Installer gestartet wurde -- dann beendet der Aufrufer die App.
 ///
-/// Mit [paket] (Mac, Linux, update.dart: updatePaket) und ohne [selbst] bietet
+/// Mit [paket] (Mac, Linux, update.dart: updatePaket) und ohne [selfUpdate] bietet
 /// die App nichts zum Installieren an, sondern sagt nur Bescheid: „Update
 /// herunterladen" öffnet die Datei des Pakets mit [imBrowserOeffnen], und die
 /// Lehrkraft spielt sie ein wie bei der Installation. Dann ist die Rückgabe
-/// immer false. Mit [selbst] (Linux) lädt und installiert sie nach einem Klick;
+/// immer false. Mit [selfUpdate] (Linux) lädt und installiert sie nach einem Klick;
 /// Rückgabe true, wenn die App sich dafür beenden muss.
 ///
 /// [manuell] ist der Weg über „Jetzt nach Updates suchen" in den
@@ -83,7 +83,7 @@ Future<bool> updateSchritt(
   UpdateOccasion? occasion,
   bool agreedOnce = false,
   UpdatePaket? paket,
-  SelbstUpdate? selbst,
+  SelfUpdate? selfUpdate,
   Future<void> Function(Uri adresse)? imBrowserOeffnen,
 }) async {
   if (rueckkehrStabil && einstellungen.updatePruefen != true) {
@@ -125,7 +125,7 @@ Future<bool> updateSchritt(
   einstellungen.updateZuletzt = tagesdatum(jetzt);
   await _speichern(einstellungen, protokoll);
 
-  final update = Update(protokoll, paket: paket, ablage: selbst?.ablage, kanal: einstellungen.updateKanal,
+  final update = Update(protokoll, paket: paket, ablage: selfUpdate?.downloadFolder, kanal: einstellungen.updateKanal,
       etags: einstellungen.updateEtags, seiten: einstellungen.updateSeiten);
   NeueVersion? neu;
   String? fehler;
@@ -186,7 +186,7 @@ Future<bool> updateSchritt(
     }
     return false;
   }
-  if (selbst != null) {
+  if (selfUpdate != null) {
     var imBrowser = false;
     final los = await showDialog<bool>(
       context: context,
@@ -196,11 +196,11 @@ Future<bool> updateSchritt(
         titel: 'Version ${neu.version} ist verfügbar',
         reason: occasion?.reason,
         einleitung: 'Sie verwenden moocp $eigene.',
-        hinweis: '${_selbstHinweis(selbst.paket)} ${wasErhaltenBleibt(neu.version)}',
+        hinweis: '${_selbstHinweis(selfUpdate.package)} ${wasErhaltenBleibt(neu.version)}',
         update: update,
         protokoll: protokoll,
         sitzungLaeuft: sitzungLaeuft,
-        installerLaeuft: selbst.paket == UpdatePaket.deb
+        installerLaeuft: selfUpdate.package == UpdatePaket.deb
             ? 'Installiert … Das System fragt nach dem Passwort.'
             : 'Installiert …',
         fehlerText: 'Das Update ließ sich nicht installieren',
@@ -210,7 +210,7 @@ Future<bool> updateSchritt(
           await einstellungen.speichern();
           var endet = false;
           try {
-            imBrowser = await selbst.installieren(datei) == SelbstUpdateErgebnis.browser;
+            imBrowser = await selfUpdate.install(datei) == SelfUpdateResult.browser;
             endet = !imBrowser;
           } finally {
             if (!endet) {

@@ -204,7 +204,7 @@ void aktivitaetsinhalteRegistrieren(WerkzeugBereich bereich) {
     parameter: {'cmid': cmidDer},
     pflicht: ['cmid'],
     nurLesen: true,
-    ausfuehren: (a) => befragungLesen(moodle, zahl(a, 'cmid')),
+    ausfuehren: (a) => readQuestionnaire(moodle, zahl(a, 'cmid')),
   );
 
   aufrufe.registrieren(
@@ -223,12 +223,12 @@ void aktivitaetsinhalteRegistrieren(WerkzeugBereich bereich) {
     parameter: {'cmid': cmidDer, 'name': nameSchema, 'aktionen': aktionenSchema},
     pflicht: ['cmid', 'name', 'aktionen'],
     zerstoerend: true,
-    ausfuehren: (a) => befragungAendern(
+    ausfuehren: (a) => changeQuestionnaire(
       moodle,
       freigaben,
       cmid: zahl(a, 'cmid'),
       name: text(a, 'name'),
-      aktionen: objekte(a['aktionen'], 'aktionen'),
+      actions: objekte(a['aktionen'], 'aktionen'),
     ),
   );
 

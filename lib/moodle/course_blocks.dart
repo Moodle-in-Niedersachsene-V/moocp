@@ -38,6 +38,9 @@ const _notAddable = 'Der Block „$_label" (Plugin block_completion_progress) is
 const _completionOff = 'Die Abschlussverfolgung ist im Kurs ausgeschaltet: Der Block zeigt Lernenden keinen '
     'Fortschritt, bis die Lehrkraft sie in den Kurseinstellungen einschaltet.';
 
+const _completionOffOnSite = 'Die Abschlussverfolgung ist auf dieser Moodle-Instanz abgeschaltet: Der Block zeigt '
+    'Lernenden keinen Fortschritt.';
+
 /// Argument of the tools -> field of the form, label and the values it takes.
 /// An empty map of values means free text.
 const _settings = <String, ({String field, String label, Map<Object, String> values})>{
@@ -204,14 +207,24 @@ Future<bool> _addable(MoodleZugang moodle, _Page page) async {
   return answer.any((b) => b is Map && b['name'] == _type);
 }
 
-/// Whether completion tracking is on in the course; null if not readable.
-Future<bool?> _completion(MoodleZugang moodle, int course) async {
+enum _Completion { on, off, offOnSite, unknown }
+
+/// Completion tracking as the course settings form shows it.
+Future<_Completion> _completion(MoodleZugang moodle, int course) async {
   final document = html_parser.parse((await moodle.lesen('/course/edit.php?id=$course')).text);
   // Hidden field: completion tracking is off for the whole site.
-  if (document.querySelector('input[type="hidden"][name="enablecompletion"]') != null) return false;
+  if (document.querySelector('input[type="hidden"][name="enablecompletion"]') != null) return _Completion.offOnSite;
   final selected = document.querySelector('select[name="enablecompletion"] option[selected]');
-  return selected == null ? null : selected.attributes['value'] == '1';
+  if (selected == null) return _Completion.unknown;
+  return selected.attributes['value'] == '1' ? _Completion.on : _Completion.off;
 }
+
+/// What to say if the block will show no progress; null otherwise.
+String? _completionNote(_Completion completion) => switch (completion) {
+      _Completion.off => _completionOff,
+      _Completion.offOnSite => _completionOffOnSite,
+      _Completion.on || _Completion.unknown => null,
+    };
 
 String _editAddress(int course, int block) => _address(course, '&bui_editid=$block');
 
@@ -275,7 +288,12 @@ Future<String> readCourseBlocks(MoodleZugang moodle, int course) => _whileEditin
       final completion = await _completion(moodle, course);
       final out = [
         await kursBezeichnung(moodle, course),
-        'Abschlussverfolgung im Kurs: ${switch (completion) { true => 'an', false => 'aus', null => 'nicht geprüft' }}',
+        switch (completion) {
+          _Completion.on => 'Abschlussverfolgung im Kurs: an',
+          _Completion.off => 'Abschlussverfolgung im Kurs: aus',
+          _Completion.offOnSite => _completionOffOnSite,
+          _Completion.unknown => 'Abschlussverfolgung im Kurs: nicht geprüft',
+        },
       ];
       if (page.blocks.isEmpty) {
         out.add(await _addable(moodle, page)
@@ -308,7 +326,7 @@ Future<String> _add(MoodleZugang moodle, Freigaben freigaben, int course, Map<St
   }
   if (!await _addable(moodle, before)) return _notAddable;
   final wanted = {'config_orderby': 'orderbycourse', 'bui_pagetypepattern': '*', ...given};
-  final completionOff = await _completion(moodle, course) == false;
+  final completionNote = _completionNote(await _completion(moodle, course));
   final courseName = await kursBezeichnung(moodle, course);
   int? added(List<int> blocks) => blocks.where((b) => !before.blocks.contains(b)).firstOrNull;
   var missing = const <String>[];
@@ -329,7 +347,7 @@ Future<String> _add(MoodleZugang moodle, Freigaben freigaben, int course, Map<St
           courseName,
           'Lernende sehen den Block sofort.',
           ..._describe(wanted).split('\n'),
-          if (completionOff) _completionOff,
+          ?completionNote,
         ],
         vergleich: const [],
         knopf: 'Block hinzufügen',
@@ -366,7 +384,7 @@ Future<String> _add(MoodleZugang moodle, Freigaben freigaben, int course, Map<St
               for (final s in _settings.values)
                 if (missing.contains(s.field)) s.label,
             ].join(', ')}.',
-          if (completionOff) _completionOff,
+          ?completionNote,
         ];
         return notes.isEmpty ? null : notes.join('\n');
       },

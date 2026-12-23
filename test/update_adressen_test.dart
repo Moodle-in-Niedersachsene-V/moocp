@@ -565,10 +565,10 @@ void main() {
         final heim = Directory.systemTemp.createTempSync('moocp_selbst_dialog_');
         addTearDown(() => heim.deleteSync(recursive: true));
         final gestartet = <String>[];
-        final selbst = SelbstUpdate.fuer(UpdatePaket.run,
+        final selbst = SelfUpdate.forPackage(UpdatePaket.run,
             linux: true,
-            programm: '${heim.path}/opt/moocp',
-            umgebung: {'XDG_RUNTIME_DIR': heim.path},
+            program: '${heim.path}/opt/moocp',
+            environment: {'XDG_RUNTIME_DIR': heim.path},
             starter: (programm, argumente, {modus = ProcessStartMode.normal, dazu = const {}}) async {
           gestartet.add(programm);
           return _Prozess();
@@ -577,7 +577,7 @@ void main() {
         await tester.pumpWidget(const MaterialApp(home: Scaffold()));
         final ergebnis = updateSchritt(tester.element(find.byType(Scaffold)),
             einstellungen: e, protokoll: Protokoll(), eigene: '0.11.0',
-            paket: UpdatePaket.run, selbst: selbst);
+            paket: UpdatePaket.run, selfUpdate: selbst);
         await tester.pumpAndSettle();
         expect(gestartet, isEmpty);
         expect(github.gefragt, [_verein]);

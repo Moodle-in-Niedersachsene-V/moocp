@@ -40,6 +40,10 @@ List<int> zip(Map<String, String> dateien) {
   return ZipEncoder().encodeBytes(a);
 }
 
+/// The environment of an AppImage the running program comes from.
+Map<String, String> _ownAppImage(String file) =>
+    {'APPIMAGE': file, 'APPDIR': p.dirname(Platform.resolvedExecutable)};
+
 void main() {
   // Die Dateien hier sind leer und unsigniert; die echte Signaturprüfung
   // (vonAnthropic) braucht eine echte claude.exe und wird von Hand geprüft.
@@ -847,8 +851,14 @@ void main() {
       expect(brueckenOrt(umgebung: const {}), p.join(p.dirname(Platform.resolvedExecutable), brueckeExe));
     });
 
+    test('an APPIMAGE inherited from another program is not an own AppImage', () {
+      final foreign = {'APPIMAGE': '/home/erika/other.AppImage', 'APPDIR': '/tmp/.mount_other'};
+      expect(imAppImage(foreign), isFalse);
+      expect(brueckenOrt(umgebung: foreign), p.join(p.dirname(Platform.resolvedExecutable), brueckeExe));
+    });
+
     test('im AppImage zeigt der Eintrag auf eine Kopie im Einstellungsordner, nicht in den Einhängepunkt', () {
-      final u = {'APPIMAGE': '/home/erika/moocp.AppImage'};
+      final u = _ownAppImage('/home/erika/moocp.AppImage');
       expect(imAppImage(u), Platform.isLinux);
       if (!Platform.isLinux) return;
       expect(brueckenOrt(umgebung: u, einstellungen: '/e/moocp'), p.join('/e/moocp', 'bruecke', brueckeExe));
@@ -860,7 +870,7 @@ void main() {
       final quelle = datei('mount/usr/bin/$brueckeExe', 'neu');
       final ziel = p.join(tmp.path, 'einstellungen', 'bruecke', brueckeExe);
       datei('einstellungen/bruecke/$brueckeExe', 'alt');
-      expect(brueckeBereitstellen(ziel, umgebung: {'APPIMAGE': '/home/erika/moocp.AppImage'}, quelle: quelle.path), isNull);
+      expect(brueckeBereitstellen(ziel, umgebung: _ownAppImage('/home/erika/moocp.AppImage'), quelle: quelle.path), isNull);
       final hinweis = File(p.join(p.dirname(ziel), appImageHinweis));
       expect(hinweis.readAsStringSync(), '/home/erika/moocp.AppImage');
       expect(FileStat.statSync(hinweis.path).mode & 0x1ff, 0x180);
@@ -872,7 +882,7 @@ void main() {
     test('Größe und Inhalt der Kopie entscheiden, nicht ihr Vorhandensein', () {
       if (!Platform.isLinux) return;
       festeBruecke = null;
-      final u = {'APPIMAGE': '/x.AppImage'};
+      final u = _ownAppImage('/x.AppImage');
       final einst = p.join(tmp.path, 'einstellungen');
       final ziel = brueckenOrt(umgebung: u, einstellungen: einst);
       final quelle = datei('mount/usr/bin/$brueckeExe', 'neue Brücke');
@@ -892,7 +902,7 @@ void main() {
     test('ein anderer Ort des AppImage macht den Eintrag veraltet, auch bei gleicher Brücke', () {
       if (!Platform.isLinux) return;
       festeBruecke = null;
-      final u = {'APPIMAGE': '/neu/moocp-2.AppImage'};
+      final u = _ownAppImage('/neu/moocp-2.AppImage');
       final einst = p.join(tmp.path, 'einstellungen');
       final ziel = brueckenOrt(umgebung: u, einstellungen: einst);
       final quelle = datei('mount/usr/bin/$brueckeExe', 'dieselbe Brücke');
@@ -909,7 +919,7 @@ void main() {
     test('der Start im AppImage schreibt den Hinweis neu, ohne die Brücke zu kopieren', () {
       if (!Platform.isLinux) return;
       festeBruecke = null;
-      final u = {'APPIMAGE': '/neu/moocp-2.AppImage'};
+      final u = _ownAppImage('/neu/moocp-2.AppImage');
       final einst = p.join(tmp.path, 'einstellungen');
       final ziel = brueckenOrt(umgebung: u, einstellungen: einst);
       // Ohne Kopie der Brücke gibt es nichts, worauf der Hinweis zeigen könnte.
@@ -953,7 +963,7 @@ void main() {
       festeBruecke = null;
       final ziel = p.join(tmp.path, 'einstellungen', 'bruecke', brueckeExe);
       expect(
-        brueckeBereitstellen(ziel, umgebung: {'APPIMAGE': 'x'}, quelle: p.join(tmp.path, 'weg')),
+        brueckeBereitstellen(ziel, umgebung: _ownAppImage('x'), quelle: p.join(tmp.path, 'weg')),
         contains('$brueckeExe fehlt'),
       );
     });

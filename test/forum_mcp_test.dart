@@ -187,6 +187,8 @@ void main() {
             contains('${forum.basis}/mod/forum/discuss.php?d=7#p51'),
           ),
         );
+        expect(result.antwort, contains('Nicht geprüft: unabhängige Rückleseprobe, Darstellung, Mailversand'));
+        expect(result.antwort, isNot(contains('nichts nachbessern')));
         expect(result.antwort, isNot(contains('DO NOT DISCLOSE')));
         expect(forum.lesezugriffe, isEmpty);
         expect(stand.sperren, isEmpty);
@@ -204,6 +206,14 @@ void main() {
     );
     expect(response, isNot(contains('DO NOT DISCLOSE')));
     expect(forum.schreibversuche, hasLength(1));
+    expect(stand.sperren, isEmpty);
+  });
+
+  test('a smiley shown as an image leaves a new topic "nicht geprüft"', () async {
+    await start(level: Bestaetigungen.keine);
+    forum.stored = (sent) => '$sent<img class="icon emoticon" alt="smile" src="x">';
+    final response = await stand.ohneFreigabe('forum_thema_anlegen', topicArgs());
+    expect(response, allOf(contains('verified: false'), contains('nicht geprüft'), isNot(contains('weicht ab'))));
     expect(stand.sperren, isEmpty);
   });
 
@@ -292,7 +302,11 @@ void main() {
       final response = await stand.ohneFreigabe('forum_antworten', replyArgs());
       expect(
         response,
-        allOf(contains('Schreibantwort: weicht ab'), contains('verified: false')),
+        allOf(
+          contains('Schreibantwort: weicht ab'),
+          contains('verified: false'),
+          contains('nichts nachbessern, nicht erneut posten'),
+        ),
       );
       expect(stand.sperren, isEmpty);
     },

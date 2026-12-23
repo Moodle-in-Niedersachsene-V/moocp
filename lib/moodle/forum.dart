@@ -256,6 +256,7 @@ Future<String> createForumTopic(
           subject: created.single.subject,
           html: created.single.message,
         );
+        if (differences == null) return const Rueckprobe.antwort(nichtGeprueft: _unread);
         checked = true;
         differs = differences.isNotEmpty;
         return Rueckprobe(
@@ -306,7 +307,7 @@ Future<String> replyToForumPost(
   ).replace(fragment: 'p$parent');
   final content = await _content(file, workingFolder);
   int? created;
-  var differences = <String>[];
+  List<String>? differences;
   final result = await schreibvorgang(
     moodle,
     approvals,
@@ -380,17 +381,17 @@ Future<String> replyToForumPost(
             created = id;
             final storedSubject = post['subject'];
             final message = post['message'];
-            differences = storedSubject is String && message is String
-                ? [
-                    ...forumDifferences(
-                      sentSubject: subject,
-                      sentHtml: content,
-                      subject: storedSubject,
-                      html: message,
-                    ),
-                    if (post['messageformat'] != 1) 'Textformat',
-                  ]
-                : ['Inhalt fehlt in der Schreibantwort'];
+            if (storedSubject is! String || message is! String) {
+              differences = ['Inhalt fehlt in der Schreibantwort'];
+              return;
+            }
+            final found = forumDifferences(
+              sentSubject: subject,
+              sentHtml: content,
+              subject: storedSubject,
+              html: message,
+            );
+            differences = post['messageformat'] == 1 ? found : [...?found, 'Textformat'];
           };
         }),
       ],
@@ -400,14 +401,22 @@ Future<String> replyToForumPost(
             'Kein bestätigter Schreibausgang; nicht erneut posten.',
           );
         }
-        return const Rueckprobe.antwort(nichtGeprueft: _unread);
+        return const Rueckprobe.antwort(
+          nichtGeprueft: ['unabhängige Rückleseprobe, Darstellung, Mailversand'],
+        );
       },
       meldung: (_, _) =>
           'Moodle hat die Forumsantwort mit Beitrags-ID $created beantwortet. '
           'Eigener Inhalt in der Schreibantwort: '
-          '${differences.isEmpty ? 'stimmt' : 'weicht ab (${differences.join('; ')})'}. '
+          '${switch (differences) {
+            null => 'nicht geprüft',
+            [] => 'stimmt',
+            final kinds => 'weicht ab (${kinds.join('; ')})',
+          }}. '
           'URL: ${Uri.parse(instance.absolut('/mod/forum/discuss.php?d=$discussion')).replace(fragment: 'p$created')}',
-      nachsatz: (_) => 'Keine unabhängige Rückleseprobe. Nicht allein wegen verified: false wiederholen.',
+      nachsatz: (_) => differences?.isNotEmpty ?? false
+          ? 'Die Lehrkraft prüft den Beitrag im Forum; nichts nachbessern, nicht erneut posten.'
+          : 'Keine unabhängige Rückleseprobe. Nicht allein wegen verified: false wiederholen.',
     ),
   );
   return result.text;

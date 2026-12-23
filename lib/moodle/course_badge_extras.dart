@@ -17,7 +17,7 @@ import 'dart:io';
 import 'package:html/dom.dart' as dom;
 
 import '../freigabe.dart';
-import 'course_badge_forms.dart';
+import 'course_badge_create.dart';
 import 'course_badge_pages.dart';
 import 'formular.dart';
 import 'formular_lesen.dart';
@@ -388,7 +388,7 @@ void _redirected(MoodleZugang moodle, Antwort response, String script, String ma
     Set<String> fields) {
   final target = moodle.umleitungsziel(response);
   if (target != null && target.path.endsWith(script)) return;
-  refusedBadgeForm(response, marker, what, fields);
+  badgeFormRefused(response, marker, what, fields);
 }
 
 Schreibaktion _endorsementAction(MoodleZugang moodle, CourseBadge badge, BadgeEndorsement? stored, BadgeEndorsement e) =>
@@ -417,7 +417,7 @@ Schreibaktion _endorsementAction(MoodleZugang moodle, CourseBadge badge, BadgeEn
         final response = await moodle.saveCourseBadgeEndorsement(badge, fields);
         final shown = response.status == HttpStatus.ok ? badgeFormWith(response.text, marker) : null;
         if (shown != null && shown.querySelector('.has-danger') == null) return;
-        refusedBadgeForm(response, marker, 'die Empfehlung',
+        badgeFormRefused(response, marker, 'die Empfehlung',
             const {'issuername', 'issueremail', 'issuerurl', 'dateissued', 'claimid', 'claimcomment'});
       };
     });
@@ -541,7 +541,7 @@ Future<String> changeCourseBadgeExtras(
     final extras = await readBadgeExtras(moodle, current);
     if (!extras.editable) {
       throw MoodleFehler('Badge „${current.name}“ ist gesperrt (er wurde schon verliehen). Moodle lässt seine '
-          'Extras nicht mehr ändern; zum Korrigieren den Badge in Moodle kopieren.');
+          'Extras nicht mehr ändern; zum Korrigieren den Badge mit kursbadge_kopieren kopieren.');
     }
     final state = (badge: current, course: all, extras: extras);
     _check(state, changes);

@@ -1,14 +1,42 @@
-// The tools for course badges ("Kursbadges", #584, #585, #588, #589).
+// The tools for course badges ("Kursbadges", #584, #585, #586, #588, #589).
 import 'package:mcp_dart/mcp_dart.dart';
 
 import '../../moodle/course_badge_create.dart';
+import '../../moodle/course_badge_edit.dart';
 import '../../moodle/course_badge_extras.dart';
 import '../../moodle/course_badge_toggle.dart';
 import '../../moodle/course_badges.dart';
 import '../../moodle/moodle_zugang.dart';
 import '../werkzeug_bereich.dart';
 
-/// Registers `kursbadges_lesen`, `kursbadge_anlegen`, `kursbadge_schalten` and
+const _badgeSchema = 'Nummer des Badges aus kursbadges_lesen desselben Kurses';
+const _nameSchema = 'Der Name, wie er jetzt in Moodle steht (aus kursbadges_lesen). Passt er nicht zur Nummer, bricht das '
+    'Werkzeug ab, bevor etwas geschieht.';
+
+JsonSchema _expirySchema(String description) => JsonSchema.object(
+      description: description,
+      properties: {
+        'art': JsonSchema.string(enumValues: ['nie', 'fest', 'relativ']),
+        'datum': JsonSchema.string(description: 'bei fest: JJJJ-MM-TT, in der Zukunft'),
+        'dauer': JsonSchema.integer(description: 'bei relativ: Anzahl ab der Verleihung'),
+        'einheit': JsonSchema.string(enumValues: ['minuten', 'stunden', 'tage', 'wochen']),
+      },
+      required: ['art'],
+    );
+
+JsonSchema _criterionSchema(String description) => JsonSchema.object(
+      description: description,
+      properties: {
+        'aktivitaeten': JsonSchema.array(items: cmidSchema, description: 'cmids aus kurs_uebersicht'),
+        'verknuepfung': JsonSchema.string(enumValues: ['alle', 'eines'], description: 'Vorgabe: alle'),
+        'frist': JsonSchema.string(description: 'Optional: abzuschließen bis JJJJ-MM-TT'),
+        'beschreibung': JsonSchema.string(description: 'Optional: Text zum Kriterium'),
+      },
+      required: ['aktivitaeten'],
+    );
+
+/// Registers `kursbadges_lesen`, `kursbadge_anlegen`, `kursbadge_aendern`,
+/// `kursbadge_kopieren`, `kursbadge_schalten` and
 /// `kursbadge_extras_aendern`.
 void registerCourseBadges(WerkzeugBereich bereich) {
   final WerkzeugBereich(:server, :aufrufe, :moodle, :freigaben, :arbeitsordner) = bereich;
@@ -52,26 +80,9 @@ void registerCourseBadges(WerkzeugBereich bereich) {
             'name': JsonSchema.string(description: 'Name des Badges'),
             'beschreibung': JsonSchema.string(description: 'Beschreibung als reiner Text'),
             'bild': JsonSchema.string(description: 'Bilddatei im Arbeitsordner (PNG, JPG, GIF; höchstens 256 KB)'),
-            'ablauf': JsonSchema.object(
-              description: 'Ohne Angabe: läuft nie ab',
-              properties: {
-                'art': JsonSchema.string(enumValues: ['nie', 'fest', 'relativ']),
-                'datum': JsonSchema.string(description: 'bei fest: JJJJ-MM-TT, in der Zukunft'),
-                'dauer': JsonSchema.integer(description: 'bei relativ: Anzahl ab der Verleihung'),
-                'einheit': JsonSchema.string(enumValues: ['minuten', 'stunden', 'tage', 'wochen']),
-              },
-              required: ['art'],
-            ),
-            'aktivitaetsabschluss': JsonSchema.object(
-              description: 'Kriterium: Abschluss von Aktivitäten mit Abschlussverfolgung; ohne Angabe kein Kriterium',
-              properties: {
-                'aktivitaeten': JsonSchema.array(items: cmidSchema, description: 'cmids aus kurs_uebersicht'),
-                'verknuepfung': JsonSchema.string(enumValues: ['alle', 'eines'], description: 'Vorgabe: alle'),
-                'frist': JsonSchema.string(description: 'Optional: abzuschließen bis JJJJ-MM-TT'),
-                'beschreibung': JsonSchema.string(description: 'Optional: Text zum Kriterium'),
-              },
-              required: ['aktivitaeten'],
-            ),
+            'ablauf': _expirySchema('Ohne Angabe: läuft nie ab'),
+            'aktivitaetsabschluss': _criterionSchema(
+                'Kriterium: Abschluss von Aktivitäten mit Abschlussverfolgung; ohne Angabe kein Kriterium'),
           },
           required: ['name', 'beschreibung', 'bild'],
         ),
@@ -84,6 +95,80 @@ void registerCourseBadges(WerkzeugBereich bereich) {
       course: zahl(a, 'kurs'),
       badges: objekte(a['badges'], 'badges'),
       workFolder: arbeitsordner,
+    ),
+  );
+
+  aufrufe.registrieren(
+    server,
+    'kursbadge_aendern',
+    titel: 'Kursbadge ändern',
+    beschreibung:
+        'Ändert einen ausgeschalteten, nie verliehenen Badge eines Kurses: Name, Beschreibung, Bild (aus dem '
+        'Arbeitsordner), Ablauf, Benachrichtigung und das Kriterium Aktivitätsabschluss (ändern, hinzufügen oder '
+        'entfernen). Nur Angegebenes ändert sich; das Kriterium wird als Ganzes ersetzt. Aktive oder gesperrte Badges '
+        'bleiben unverändert, die Antwort nennt den Weg (ausschalten oder kursbadge_kopieren). name ist der Name, wie '
+        'er jetzt in Moodle steht. Freigabe auf den Stufen „mittel“ und „alle“; hat sich der Badge seit dem Lesen '
+        'geändert, wird nichts geschrieben. Rückleseprobe (verified); das Bild wird nicht zurückgelesen (nicht '
+        'geprüft). Die Angaben zur ausstellenden Stelle bleiben, wie sie sind.',
+    parameter: {
+      'kurs': kursSchema,
+      'badge': JsonSchema.integer(description: _badgeSchema),
+      'name': JsonSchema.string(description: _nameSchema),
+      'neuer_name': JsonSchema.string(description: 'Neuer Name des Badges'),
+      'beschreibung': JsonSchema.string(description: 'Neue Beschreibung als reiner Text'),
+      'bild': JsonSchema.string(description: 'Neue Bilddatei im Arbeitsordner (PNG, JPG, GIF; höchstens 256 KB)'),
+      'ablauf': _expirySchema('Neuer Ablauf'),
+      'benachrichtigung': JsonSchema.object(
+        description: 'Nachricht an Empfänger und Häufigkeit der Nachricht an den Ersteller; nur Angegebenes ändert sich',
+        properties: {
+          'betreff': JsonSchema.string(),
+          'text': JsonSchema.string(description: 'Nachricht als reiner Text, Leerzeilen trennen Absätze'),
+          'html': JsonSchema.string(
+              description: 'Statt text, für Links: die Nachricht als HTML; Platzhalter wie %badgename% bleiben'),
+          'anhang': JsonSchema.boolean(description: 'Badge als Anhang, soweit die Instanz es anbietet'),
+          'haeufigkeit': JsonSchema.string(
+              enumValues: ['nie', 'immer', 'taeglich', 'woechentlich', 'monatlich'],
+              description: 'Benachrichtigung an den Ersteller'),
+        },
+      ),
+      'aktivitaetsabschluss': _criterionSchema('Kriterium Aktivitätsabschluss neu festlegen'),
+      'aktivitaetsabschluss_entfernen': JsonSchema.boolean(description: 'true = das Kriterium entfernen'),
+    },
+    pflicht: ['kurs', 'badge', 'name'],
+    zerstoerend: true,
+    ausfuehren: (a) => editCourseBadge(
+      moodle,
+      freigaben,
+      course: zahl(a, 'kurs'),
+      badge: zahl(a, 'badge'),
+      name: text(a, 'name'),
+      arguments: a,
+      workFolder: arbeitsordner,
+    ),
+  );
+
+  aufrufe.registrieren(
+    server,
+    'kursbadge_kopieren',
+    titel: 'Kursbadge kopieren',
+    beschreibung:
+        'Kopiert einen Badge eines Kurses, etwa um einen gesperrten (schon verliehenen) zu korrigieren: Es entsteht ein '
+        'neuer, ausgeschalteter Badge ohne Verleihungen mit den Angaben und Kriterien des alten; der alte bleibt. '
+        'Danach kursbadge_aendern auf die Kopie. name ist der Name, wie er jetzt in Moodle steht. Freigabe nur auf der '
+        'Stufe „alle“. Rückleseprobe (verified). Nach unklarem Ausgang nicht wiederholen, sondern mit '
+        'kursbadges_lesen nachsehen.',
+    parameter: {
+      'kurs': kursSchema,
+      'badge': JsonSchema.integer(description: _badgeSchema),
+      'name': JsonSchema.string(description: _nameSchema),
+    },
+    pflicht: ['kurs', 'badge', 'name'],
+    ausfuehren: (a) => copyCourseBadge(
+      moodle,
+      freigaben,
+      course: zahl(a, 'kurs'),
+      badge: zahl(a, 'badge'),
+      name: text(a, 'name'),
     ),
   );
 

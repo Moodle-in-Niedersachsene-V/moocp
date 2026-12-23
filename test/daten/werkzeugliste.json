@@ -2744,6 +2744,193 @@
         }
       },
       {
+        "name": "kursbadge_aendern",
+        "description": "Ändert einen ausgeschalteten, nie verliehenen Badge eines Kurses: Name, Beschreibung, Bild (aus dem Arbeitsordner), Ablauf, Benachrichtigung und das Kriterium Aktivitätsabschluss (ändern, hinzufügen oder entfernen). Nur Angegebenes ändert sich; das Kriterium wird als Ganzes ersetzt. Aktive oder gesperrte Badges bleiben unverändert, die Antwort nennt den Weg (ausschalten oder kursbadge_kopieren). name ist der Name, wie er jetzt in Moodle steht. Freigabe auf den Stufen „mittel“ und „alle“; hat sich der Badge seit dem Lesen geändert, wird nichts geschrieben. Rückleseprobe (verified); das Bild wird nicht zurückgelesen (nicht geprüft). Die Angaben zur ausstellenden Stelle bleiben, wie sie sind.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "kurs": {
+              "description": "Kurs-ID, die Zahl hinter course/view.php?id=",
+              "type": "integer"
+            },
+            "badge": {
+              "description": "Nummer des Badges aus kursbadges_lesen desselben Kurses",
+              "type": "integer"
+            },
+            "name": {
+              "description": "Der Name, wie er jetzt in Moodle steht (aus kursbadges_lesen). Passt er nicht zur Nummer, bricht das Werkzeug ab, bevor etwas geschieht.",
+              "type": "string"
+            },
+            "neuer_name": {
+              "description": "Neuer Name des Badges",
+              "type": "string"
+            },
+            "beschreibung": {
+              "description": "Neue Beschreibung als reiner Text",
+              "type": "string"
+            },
+            "bild": {
+              "description": "Neue Bilddatei im Arbeitsordner (PNG, JPG, GIF; höchstens 256 KB)",
+              "type": "string"
+            },
+            "ablauf": {
+              "description": "Neuer Ablauf",
+              "type": "object",
+              "properties": {
+                "art": {
+                  "type": "string",
+                  "enum": [
+                    "nie",
+                    "fest",
+                    "relativ"
+                  ]
+                },
+                "datum": {
+                  "description": "bei fest: JJJJ-MM-TT, in der Zukunft",
+                  "type": "string"
+                },
+                "dauer": {
+                  "description": "bei relativ: Anzahl ab der Verleihung",
+                  "type": "integer"
+                },
+                "einheit": {
+                  "type": "string",
+                  "enum": [
+                    "minuten",
+                    "stunden",
+                    "tage",
+                    "wochen"
+                  ]
+                }
+              },
+              "required": [
+                "art"
+              ]
+            },
+            "benachrichtigung": {
+              "description": "Nachricht an Empfänger und Häufigkeit der Nachricht an den Ersteller; nur Angegebenes ändert sich",
+              "type": "object",
+              "properties": {
+                "betreff": {
+                  "type": "string"
+                },
+                "text": {
+                  "description": "Nachricht als reiner Text, Leerzeilen trennen Absätze",
+                  "type": "string"
+                },
+                "html": {
+                  "description": "Statt text, für Links: die Nachricht als HTML; Platzhalter wie %badgename% bleiben",
+                  "type": "string"
+                },
+                "anhang": {
+                  "description": "Badge als Anhang, soweit die Instanz es anbietet",
+                  "type": "boolean"
+                },
+                "haeufigkeit": {
+                  "description": "Benachrichtigung an den Ersteller",
+                  "type": "string",
+                  "enum": [
+                    "nie",
+                    "immer",
+                    "taeglich",
+                    "woechentlich",
+                    "monatlich"
+                  ]
+                }
+              }
+            },
+            "aktivitaetsabschluss": {
+              "description": "Kriterium Aktivitätsabschluss neu festlegen",
+              "type": "object",
+              "properties": {
+                "aktivitaeten": {
+                  "description": "cmids aus kurs_uebersicht",
+                  "type": "array",
+                  "items": {
+                    "description": "Aktivität: cmid, die Zahl hinter mod/<typ>/view.php?id= (oder aus kurs_uebersicht)",
+                    "type": "integer"
+                  }
+                },
+                "verknuepfung": {
+                  "description": "Vorgabe: alle",
+                  "type": "string",
+                  "enum": [
+                    "alle",
+                    "eines"
+                  ]
+                },
+                "frist": {
+                  "description": "Optional: abzuschließen bis JJJJ-MM-TT",
+                  "type": "string"
+                },
+                "beschreibung": {
+                  "description": "Optional: Text zum Kriterium",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "aktivitaeten"
+              ]
+            },
+            "aktivitaetsabschluss_entfernen": {
+              "description": "true = das Kriterium entfernen",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "kurs",
+            "badge",
+            "name"
+          ]
+        },
+        "annotations": {
+          "title": "Kursbadge ändern",
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "kursbadge_kopieren",
+        "description": "Kopiert einen Badge eines Kurses, etwa um einen gesperrten (schon verliehenen) zu korrigieren: Es entsteht ein neuer, ausgeschalteter Badge ohne Verleihungen mit den Angaben und Kriterien des alten; der alte bleibt. Danach kursbadge_aendern auf die Kopie. name ist der Name, wie er jetzt in Moodle steht. Freigabe nur auf der Stufe „alle“. Rückleseprobe (verified). Nach unklarem Ausgang nicht wiederholen, sondern mit kursbadges_lesen nachsehen.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "kurs": {
+              "description": "Kurs-ID, die Zahl hinter course/view.php?id=",
+              "type": "integer"
+            },
+            "badge": {
+              "description": "Nummer des Badges aus kursbadges_lesen desselben Kurses",
+              "type": "integer"
+            },
+            "name": {
+              "description": "Der Name, wie er jetzt in Moodle steht (aus kursbadges_lesen). Passt er nicht zur Nummer, bricht das Werkzeug ab, bevor etwas geschieht.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kurs",
+            "badge",
+            "name"
+          ]
+        },
+        "annotations": {
+          "title": "Kursbadge kopieren",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
         "name": "kursbadge_schalten",
         "description": "Schaltet einen Badge eines Kurses ein (aktiv: true) oder aus (aktiv: false). Beim Einschalten verleiht Moodle sofort an alle Lernenden, die die Kriterien schon erfüllen, und kann sie benachrichtigen; beim Ausschalten bleiben bisherige Verleihungen. Ein Badge ohne Kriterium wird nicht eingeschaltet, ein archivierter nicht geschaltet. Namensprüfung, Freigabe auf „mittel“ und „alle“, Rückleseprobe (verified). Die Antwort nennt schon_verliehen (ja oder nein), nie eine Zahl.",
         "inputSchema": {

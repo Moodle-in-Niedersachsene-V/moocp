@@ -68,7 +68,8 @@ class _Progress {
 // Arguments
 // ---------------------------------------------------------------------------
 
-DateTime _date(Object? raw, String what) {
+/// A date given as `JJJJ-MM-TT`.
+DateTime badgeDate(Object? raw, String what) {
   final text = '${raw ?? ''}'.trim();
   final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(text);
   if (m != null) {
@@ -83,7 +84,7 @@ String _isoDate(DateTime d) =>
 
 /// Moodle takes a date as its midnight and refuses one that has passed.
 DateTime _futureDate(Object? raw, String what) {
-  final d = _date(raw, what);
+  final d = badgeDate(raw, what);
   if (!d.isAfter(DateTime.now())) throw MoodleFehler('$what: Das Datum muss in der Zukunft liegen.');
   return d;
 }
@@ -125,7 +126,7 @@ ActivityCriterion? activityCriterionArgument(Object? raw, String what) {
   return (
     activities: {for (final c in list) (c as num).toInt()}.toList(),
     all: method == 'alle',
-    by: o['frist'] == null ? null : _date(o['frist'], '$what, aktivitaetsabschluss.frist'),
+    by: o['frist'] == null ? null : badgeDate(o['frist'], '$what, aktivitaetsabschluss.frist'),
     description: '${o['beschreibung'] ?? ''}'.trim(),
   );
 }

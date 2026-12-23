@@ -447,6 +447,67 @@ void main() {
       });
     }
 
+    const extras = [
+      '/badges/endorsement.php?id=31',
+      '/badges/alignment.php?id=31',
+      '/badges/alignment.php?id=31&action=add',
+      '/badges/alignment.php?id=31&action=add&alignmentid=0',
+      '/badges/alignment.php?id=31&action=edit&alignmentid=5',
+      '/badges/alignment_action.php?id=31&alignmentid=5&action=remove&sesskey=abc123',
+      '/badges/related.php?id=31',
+      '/badges/related.php?id=31&action=add',
+      '/badges/related_action.php?badgeid=31&relatedid=32&action=remove&sesskey=abc123',
+    ];
+
+    test('the extras open only for the badge and its related badges of the course (#588)', () {
+      for (final a in extras) {
+        expect(gesperrt(u(a)), isTrue, reason: a);
+        expect(sperrregelFuerKursbadge(u(a), badge: 31, related: const {32}), isNull, reason: a);
+        expect(sperrregelFuerKursbadge(u(a), badge: 33, related: const {32}), isNotNull, reason: a);
+        expect(sperrregelFuerKursbadge(u(a)), isNotNull, reason: a);
+      }
+      for (final a in [
+        '/badges/related_action.php?badgeid=31&relatedid=90&action=remove&sesskey=abc123',
+        '/badges/related_action.php?badgeid=31&relatedid=32&action=add&sesskey=abc123',
+        '/badges/related.php?id=31&action=add&userid=45',
+        '/badges/alignment.php?id=31&action=add&alignmentid=5',
+        '/badges/alignment_action.php?id=31&alignmentid=5&action=remove',
+        '/badges/endorsement.php?id=31&msg=x',
+      ]) {
+        expect(sperrregelFuerKursbadge(u(a), badge: 31, related: const {32}), isNotNull, reason: a);
+      }
+      expect(
+          sperrregelFuerKursbadge(u(extras.last), badge: 31), isNotNull, reason: 'no related badge of the course');
+    });
+
+    test('the allowlist of the extras: no foreign badge in address or form (#588)', () {
+      final z = MoodleZugang(Protokoll());
+      bool may(String method, String a, {Felder? form, Set<int> related = const {32}}) =>
+          z.erlaubtFuerKursbadge(method, u(a), badge: 31, related: related, formular: form);
+      for (final a in extras.where((a) => !a.contains('alignmentid=0'))) {
+        expect(may('GET', a), isTrue, reason: a);
+        expect(z.erlaubt('GET', u(a)), isFalse, reason: a);
+        expect(z.erlaubtZumLesen(u(a)), isFalse, reason: a);
+        expect(PluginAufrufer(z, 'zz').gesperrtDurch(u(a)), isNotNull, reason: a);
+      }
+      Felder form(String marker, List<MapEntry<String, String>> more) =>
+          [MapEntry(marker, '1'), const MapEntry('sesskey', 's'), ...more];
+      const related = '/badges/related.php?id=31&action=add';
+      const marker = '_qf__core_badges_form_related';
+      expect(may('POST', related, form: form(marker, const [MapEntry('relatedbadgeids[]', '32')])), isTrue);
+      expect(may('POST', related, form: form(marker, const [MapEntry('relatedbadgeids[]', '90')])), isFalse);
+      expect(may('POST', related, form: form(marker, const [])), isFalse);
+      expect(
+          may('POST', related,
+              form: form(marker, const [MapEntry('relatedbadgeids[]', '32'), MapEntry('relatedbadgeids', '90')])),
+          isFalse);
+      const endorsement = '/badges/endorsement.php?id=31';
+      expect(may('POST', endorsement, form: form('_qf__endorsement_form', const [])), isTrue);
+      expect(may('POST', endorsement, form: form('_qf__endorsement_form', const [MapEntry('id', '32')])), isFalse);
+      expect(may('POST', '/badges/alignment.php?id=31&action=add&alignmentid=0',
+          form: form('_qf__alignment_form', const [MapEntry('alignmentid', '5')])), isFalse);
+    });
+
     test('plugins do not get them from the allowlist of the app', () {
       final z = MoodleZugang(Protokoll());
       for (final a in open) {

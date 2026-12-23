@@ -69,6 +69,12 @@ class DoubleBadge {
   String body = '<p>Du hast den Badge %badgename%.</p>';
   bool attachment = false;
   String notification = '1';
+
+  /// The extras (#588): the stored endorsement (form fields), the alignments by
+  /// number and the related badges.
+  Map<String, String>? endorsement;
+  final alignments = <int, Map<String, String>>{};
+  final related = <int>{};
 }
 
 class CourseBadgeDouble extends MoodleDoppel {
@@ -103,8 +109,158 @@ class CourseBadgeDouble extends MoodleDoppel {
         SchreibSeite((q) => _copy(_badge(q['id'])), ziel: (_) => '/badges/edit.php?id=$nextId&action=badge');
     formulare['/badges/criteria_settings.php'] = SeitenFormular((q, fields) => _saveCriterion(_badge(q['badgeid']), fields),
         ziel: (q) => '/badges/criteria.php?id=${q['badgeid']}');
+    _extraPages();
     schreibdienste['core_badges_enable_badges'] = (args) => _switch(args, enable: true);
     schreibdienste['core_badges_disable_badges'] = (args) => _switch(args, enable: false);
+  }
+
+  // ---- Extras (#588): endorsement.php, alignment.php, related.php and the two
+  // action links, built like MOODLE_501_STABLE.
+
+  /// Badges of the site that the related form offers too.
+  final siteBadges = <int, String>{};
+
+  int nextAlignment = 501;
+
+  /// The fields of each sent extras form, by page.
+  final extrasSent = <(String, Map<String, List<String>>)>[];
+
+  /// Moodle freezes the extras of an active or locked badge.
+  bool _editable(DoubleBadge b) => b.inactive && !b.frozen;
+
+  void _extraPages() {
+    seiten['/badges/endorsement.php'] = (q) => _endorsement(_badge(q['id']));
+    formulare['/badges/endorsement.php'] = SeitenFormular(zeigtSeite: true, (q, fields) {
+      extrasSent.add(('endorsement', fields));
+      final b = _badge(q['id']);
+      if (rejectedNames.contains(fields['issuername']!.last)) {
+        throw MoodleFehlerAntwort(200, _endorsement(b, error: 'ZZ E-Mail ungültig'));
+      }
+      b.endorsement = {
+        for (final k in ['issuername', 'issueremail', 'issuerurl', 'claimid', 'claimcomment',
+            'dateissued[day]', 'dateissued[month]', 'dateissued[year]', 'dateissued[hour]', 'dateissued[minute]'])
+          k: fields[k]!.last,
+      };
+    });
+    seiten['/badges/alignment.php'] = (q) => q['action'] == null
+        ? _alignments(_badge(q['id']))
+        : _alignmentForm(_badge(q['id']), int.tryParse(q['alignmentid'] ?? ''));
+    formulare['/badges/alignment.php'] = SeitenFormular((q, fields) {
+      extrasSent.add(('alignment', fields));
+      final b = _badge(q['id']);
+      final id = int.parse(q['alignmentid']!);
+      b.alignments[id == 0 ? nextAlignment++ : id] = {
+        for (final k in ['targetname', 'targeturl', 'targetframework', 'targetcode', 'targetdescription'])
+          k: fields[k]!.last,
+      };
+    }, ziel: (q) => '/badges/alignment.php?id=${q['id']}');
+    schreibseiten['/badges/alignment_action.php'] = SchreibSeite(
+        (q) => _badge(q['id']).alignments.remove(int.parse(q['alignmentid']!)),
+        ziel: (q) => '/badges/alignment.php?id=${q['id']}');
+    seiten['/badges/related.php'] =
+        (q) => q['action'] == 'add' ? _relatedForm(_badge(q['id'])) : _relatedList(_badge(q['id']));
+    formulare['/badges/related.php'] = SeitenFormular((q, fields) {
+      extrasSent.add(('related', fields));
+      final b = _badge(q['id']);
+      for (final id in fields['relatedbadgeids[]']!.map(int.parse)) {
+        _relate(b, id);
+      }
+    }, ziel: (q) => '/badges/related.php?id=${q['id']}');
+    schreibseiten['/badges/related_action.php'] = SchreibSeite((q) {
+      final b = _badge(q['badgeid']);
+      final other = int.parse(q['relatedid']!);
+      b.related.remove(other);
+      badges.where((o) => o.id == other).firstOrNull?.related.remove(b.id);
+    }, ziel: (q) => '/badges/related.php?id=${q['badgeid']}');
+  }
+
+  void _relate(DoubleBadge b, int other) {
+    b.related.add(other);
+    badges.where((o) => o.id == other).firstOrNull?.related.add(b.id);
+  }
+
+  /// Relates two badges as if it had been done in Moodle.
+  void relate(int a, int b) => _relate(_badge('$a'), b);
+
+  String _input(DoubleBadge b, String name, String value) => _editable(b)
+      ? _row(name, '<input type="text" name="$name" value="${_escape.convert(value)}">')
+      : _row(name, '<div class="form-control-static">${_escape.convert(value)}</div>', type: 'static');
+
+  String _area(DoubleBadge b, String name, String value) => _editable(b)
+      ? _row(name, '<textarea name="$name">${_escape.convert(value)}</textarea>')
+      : _input(b, name, value);
+
+  String _formTail(DoubleBadge b, String marker) => _editable(b)
+      ? '${_hidden('sesskey', MoodleDoppel.sesskey)}${_hidden(marker, '1')}'
+          '<input type="submit" name="submitbutton" value="Änderungen speichern">'
+          '<input type="submit" name="cancel" value="Abbrechen">'
+      : _hidden('sesskey', MoodleDoppel.sesskey);
+
+  String _endorsement(DoubleBadge b, {String error = ''}) {
+    final e = b.endorsement ?? const {};
+    final date = {'day': '9', 'month': '9', 'year': '2026', 'hour': '9', 'minute': '41'};
+    final selects = [
+      for (final part in date.entries)
+        '<select name="dateissued[${part.key}]"><option value="${e['dateissued[${part.key}]'] ?? part.value}" '
+            'selected="selected">x</option></select>',
+    ].join();
+    return '<div id="region-main">${_navigation(b)}<form class="mform" method="post">'
+        '${error.isEmpty ? _input(b, 'issuername', e['issuername'] ?? '') : '<div id="fitem_id_issuername" class="fitem has-danger"><input type="text" name="issuername" value=""><div class="invalid-feedback" id="id_error_issuername">$error</div></div>'}'
+        '${_input(b, 'issueremail', e['issueremail'] ?? '')}'
+        '${_input(b, 'issuerurl', e['issuerurl'] ?? '')}'
+        '${_editable(b) ? _row('dateissued', selects) : _row('dateissued', '${e['dateissued[day]'] ?? '9'}.9.2026', type: 'static')}'
+        '${_input(b, 'claimid', e['claimid'] ?? '')}'
+        '${_area(b, 'claimcomment', e['claimcomment'] ?? '')}'
+        '${_formTail(b, '_qf__core_badges_form_endorsement')}</form></div>';
+  }
+
+  String _alignments(DoubleBadge b) {
+    final url = '$basis/badges';
+    return '<div id="region-main">${_navigation(b)}'
+        '${b.alignments.isEmpty ? '<div class="alert alert-info">Keine Ausrichtung</div>' : '<table class="generaltable">'
+            '${[
+              for (final a in b.alignments.entries)
+                '<tr><td><a href="alignment.php?id=${b.id}&amp;alignmentid=${a.key}">${_escape.convert(a.value['targetname']!)}</a></td>'
+                    '<td><a href="${_escape.convert(a.value['targeturl']!)}">x</a></td>'
+                    '<td>${_editable(b) ? '<a href="$url/alignment_action.php?id=${b.id}&amp;alignmentid=${a.key}&amp;sesskey=${MoodleDoppel.sesskey}&amp;action=remove">x</a>' : ''}</td></tr>',
+            ].join()}</table>'}</div>';
+  }
+
+  String _alignmentForm(DoubleBadge b, int? id) {
+    final a = b.alignments[id] ?? const {};
+    return '<div id="region-main">${_navigation(b)}<form class="mform" method="post">'
+        '${_input(b, 'targetname', a['targetname'] ?? '')}'
+        '${_input(b, 'targeturl', a['targeturl'] ?? '')}'
+        '${_input(b, 'targetframework', a['targetframework'] ?? '')}'
+        '${_input(b, 'targetcode', a['targetcode'] ?? '')}'
+        '${_area(b, 'targetdescription', a['targetdescription'] ?? '')}'
+        '${_formTail(b, '_qf__core_badges_form_alignment')}</form></div>';
+  }
+
+  String _nameOf(int id) => siteBadges[id] ?? _badge('$id').name;
+
+  String _relatedList(DoubleBadge b) => '<div id="region-main">${_navigation(b)}'
+      '${b.related.isEmpty ? '<div class="alert alert-info">Keine verwandten Badges</div>' : '<table class="generaltable">'
+          '<tr><th>Name</th><th>Version</th><th>Sprache</th><th>Typ</th></tr>'
+          '${[
+            for (final id in b.related)
+              '<tr><td><a href="$basis/badges/overview.php?id=$id"><img src="x.png" alt=""> <span>${_escape.convert(_nameOf(id))}</span></a></td>'
+                  '<td>1.0</td><td>Deutsch</td><td>${siteBadges.containsKey(id) ? 'Website-Badge' : 'Kursbadge'}</td>'
+                  '<td>${_editable(b) ? '<a href="$basis/badges/related_action.php?badgeid=${b.id}&amp;relatedid=$id&amp;sesskey=${MoodleDoppel.sesskey}&amp;action=remove">x</a>' : ''}</td></tr>',
+          ].join()}</table>'}</div>';
+
+  String _relatedForm(DoubleBadge b) {
+    final options = {
+      for (final o in badges)
+        if (o.id != b.id && !b.related.contains(o.id)) o.id: o.name,
+      for (final s in siteBadges.entries)
+        if (!b.related.contains(s.key)) s.key: s.value,
+    };
+    return '<div id="region-main">${_navigation(b)}<form class="mform" method="post">'
+        '${_hidden('relatedbadgeids', '_qf__force_multiselect_submission')}'
+        '<select name="relatedbadgeids[]" multiple="multiple"${options.isEmpty ? ' disabled="disabled"' : ''}>'
+        '${[for (final o in options.entries) '<option value="${o.key}">${_escape.convert(o.value)}</option>'].join()}'
+        '</select>${_formTail(b, '_qf__core_badges_form_related')}</form></div>';
   }
 
   /// The warning code the switching services answer with instead of switching.

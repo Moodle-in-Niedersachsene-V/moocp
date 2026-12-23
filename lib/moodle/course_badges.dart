@@ -26,7 +26,7 @@ String _indent(String text, String by) => text.split('\n').join('\n$by');
 String _status(CourseBadge b) {
   final flags = [
     b.archived ? 'archiviert' : (b.inactive ? 'inaktiv' : 'aktiv'),
-    if (RegExp('gesperrt|locked', caseSensitive: false).hasMatch(b.status)) 'gesperrt',
+    if (b.locked) 'gesperrt',
   ];
   return '${b.status} (${flags.join(', ')})';
 }

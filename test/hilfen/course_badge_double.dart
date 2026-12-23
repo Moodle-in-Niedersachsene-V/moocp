@@ -124,9 +124,18 @@ class CourseBadgeDouble extends MoodleDoppel {
   /// The archive and delete requests of the overview, as action and badge id.
   final removed = <String>[];
 
+  /// Instead of archiving or deleting: a Moodle error page.
+  ({int status, String code})? removalError;
+
   /// Like badges/index.php with confirm=1: deleting also takes the awards away.
   void _remove(Map<String, String> q) {
     if (q['confirm'] != '1' || q['sesskey'] != MoodleDoppel.sesskey) throw const SeitenFehler(403, 'ZZ sesskey');
+    if (removalError case final error?) {
+      throw SeitenFehler(
+          error.status,
+          '<div class="box errorbox" data-rel="fatalerror">'
+          '<a href="https://docs.moodle.org/501/en/error/${error.code}">x</a></div>');
+    }
     final action = q.containsKey('delete') ? 'delete' : 'archive';
     final b = _badge(q[action]);
     removed.add('$action ${b.id}');

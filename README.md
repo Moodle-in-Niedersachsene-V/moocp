@@ -547,7 +547,7 @@ Dazu entfernt die App beim Lesen von Formularen Felder wie Autor, Ersteller, Nam
   - die Bearbeitungsformulare von Aktivitäten, Abschnitten, Buchkapiteln und Fragen;
   - die Filtereinstellungen eines Kurses oder einer Aktivität;
   - das Formular der Notenstufen eines Kurses, nur für eine selbst ermittelte Kontextnummer;
-  - für Kursbadges (nur die Werkzeuge für Kursbadges) die Übersicht eines Kurses, das Formular für einen neuen Badge und Einstellungen, Benachrichtigung, Kriterien und das Kriterium Aktivitätsabschluss eines dort gefundenen Badges;
+  - für Kursbadges (nur die Werkzeuge für Kursbadges) die Übersicht eines Kurses, das Formular für einen neuen Badge und Einstellungen, Benachrichtigung, Kriterien und das Kriterium Aktivitätsabschluss sowie Empfehlung, Ausrichtungen und verwandte Badges eines dort gefundenen Badges;
   - Fragensammlungen, Import- und Exportformular, eine einzelne Frage als XML und die Vorschau einer Frage (für die Rundlaufprobe) – nie die Fragenübersicht und nie den Verlauf einer Frage, denn sie zeigen „Erstellt von";
   - die eine Seite des Plugins „Import question as new version“ zu einer bestimmten Frage (`/question/bank/importasversion/import.php`), nur für `fragen_version_importieren`;
   - die Zusammenstellung eines Tests, die Gruppenüberschreibungen eines Tests (nur Gruppenmodus, siehe oben), STACK-Fragetests und der CAS-Notizblock;

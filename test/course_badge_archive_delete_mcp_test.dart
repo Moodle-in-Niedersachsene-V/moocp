@@ -3,6 +3,7 @@
 // the read-back, and awards that are never removed.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/freigabe.dart';
+import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/protokoll.dart';
 
 import 'hilfen/basispfad.dart';
@@ -28,6 +29,7 @@ void _cases(String basispfad) {
       DoubleBadge(33, 'ZZ Badge verliehen', awarded: true),
       DoubleBadge(34, 'ZZ Badge alt', status: 'Archiviert', inactive: false),
       DoubleBadge(35, 'ZZ Badge unlesbar', recipientsUnreadable: true),
+      DoubleBadge(36, 'ZZ Badge gesperrt', status: 'Nicht verfügbar, gesperrt'),
     ]);
     stand = await SchreibPruefstand.starten(doppel, stufe: level);
   }
@@ -154,6 +156,7 @@ void _cases(String basispfad) {
       (33, 'ZZ Badge verliehen', ['schon verliehen', 'kursbadge_archivieren']),
       (34, 'ZZ Badge alt', ['archiviert']),
       (35, 'ZZ Badge unlesbar', ['nicht lesbar', 'kursbadge_archivieren']),
+      (36, 'ZZ Badge gesperrt', ['gesperrt', 'kursbadge_archivieren']),
     ]) {
       test('refuses $name before the approval', () async {
         await restart(Bestaetigungen.keine);
@@ -197,7 +200,38 @@ void _cases(String basispfad) {
     });
   });
 
+  test('the access layer itself refuses to delete anything but a deletable badge', () async {
+    final badges = {for (final b in await stand.zugang.readCourseBadges(MoodleDoppel.kurs)) b.id: b};
+    for (final id in [32, 33, 34, 35, 36]) {
+      await expectLater(stand.zugang.deleteCourseBadge(badges[id]!), throwsA(isA<MoodleFehler>()), reason: '$id');
+    }
+    expect(doppel.removed, isEmpty);
+    expect(doppel.schreibversuche, isEmpty);
+    expect(badges[31]!.deletable, isTrue);
+  });
+
   for (final tool in ['kursbadge_archivieren', 'kursbadge_loeschen']) {
+    group('$tool: Moodle answers with an error page', () {
+      for (final status in [403, 404]) {
+        test('a missing right ($status) is a refusal: nothing stored, no lock', () async {
+          doppel.removalError = (status: status, code: 'moodle/nopermissions');
+          final r = await stand.mitFreigabe(tool, args(31, 'ZZ Badge aus'), ja: true);
+          expect(r.antwort, contains('fehlt das Recht'));
+          expect(r.antwort, isNot(contains('unklar')));
+          expect(stand.sperren, isEmpty);
+        });
+      }
+
+      for (final status in [500, 503, 200]) {
+        test('any other error ($status) leaves the outcome unclear and locks', () async {
+          doppel.removalError = (status: status, code: 'moodle/dmlwriteexception');
+          final r = await stand.mitFreigabe(tool, args(31, 'ZZ Badge aus'), ja: true);
+          expect(r.antwort, contains('unklar'), reason: r.antwort);
+          expect(stand.sperren, isNotEmpty);
+        });
+      }
+    });
+
     group('$tool checks the badge', () {
       test('the name must be the one Moodle shows', () async {
         expect(await refused(tool, 31, 'ZZ anderer Name'), contains('ZZ Badge aus'));

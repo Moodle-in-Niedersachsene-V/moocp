@@ -32,14 +32,17 @@ Map<String, String> _stateOf(CourseBadge b) => {
       'verliehen': '${b.awarded}',
     };
 
-/// Sends the request with [send]. Only an error page that names a missing right
-/// proves that Moodle stored nothing; anything else is judged by reading back.
+/// Sends the request with [send]. Moodle answers a done removal with a
+/// redirect. A missing right or switched off badges are checked before anything
+/// is stored; every other answer leaves the outcome unclear (E37).
 Future<void> _sendRemoval(Future<Antwort> Function() send) async {
   final r = await send();
   if (r.status >= 300 && r.status < 400) return;
-  if (r.text.contains('/error/nopermissions')) {
+  const refusals = {'nopermissions', 'badgesdisabled', 'coursebadgesdisabled'};
+  if (r.status < 500 && (r.status == 403 || moodleErrorCodes(r.text).any(refusals.contains))) {
     throw FormularAbgelehnt(badgeAccessProblem(r.status, r.text) ?? 'Moodle hat die Aktion abgelehnt.');
   }
+  throw MoodleFehler('Moodle hat nicht wie erwartet geantwortet (HTTP ${r.status}).');
 }
 
 /// The badge in the fresh overview, or null if it is gone.
@@ -110,6 +113,7 @@ MoodleFehler _notDeletable(CourseBadge b) {
         'Verleihungen weg. Stattdessen mit kursbadge_archivieren archivieren.',
     _ when b.awarded == null =>
       'Ob er verliehen wurde, ist nicht lesbar. Stattdessen mit kursbadge_archivieren archivieren.',
+    _ when b.locked => 'Er ist gesperrt. Stattdessen mit kursbadge_archivieren archivieren.',
     _ => 'Er ist eingeschaltet. Erst mit kursbadge_schalten ausschalten oder mit kursbadge_archivieren '
         'archivieren.',
   };

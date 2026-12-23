@@ -667,10 +667,13 @@ final class CourseBadge {
   /// Whether Moodle shows the badge as switched on.
   bool get active => !archived && !inactive;
 
+  /// Whether Moodle marks the badge as locked (it has been issued).
+  bool get locked => RegExp('gesperrt|locked', caseSensitive: false).hasMatch(status);
+
   /// Only such a badge may be deleted (#590): Moodle's deletion takes the
   /// awards of an issued badge away from the learners. An unreadable award state
   /// counts as issued.
-  bool get deletable => inactive && !archived && awarded == false;
+  bool get deletable => inactive && !archived && !locked && awarded == false;
 }
 
 /// The pages of course badges: the overview, for [badge] the pages of that

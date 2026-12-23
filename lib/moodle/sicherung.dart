@@ -563,15 +563,10 @@ void _nutzerdatenPflicht(Felder f) {
   if (fehler != null) throw MoodleFehler('Abgebrochen, nichts gesichert: $fehler');
 }
 
-/// The fields of step 1: user data off and, where the page offers an editable
-/// checkbox, course badges on -- the site default may leave them off. A locked
-/// setting has no such checkbox and stays as Moodle sends it.
+/// The fields of step 1: user data off, course badges on ([switchCourseBadgesOn]).
 Felder _firstStepFields(Formular page) {
   final fields = nutzerdatenAus(page.felder);
-  final offersBadges = page.form
-      .querySelectorAll('input[type="checkbox"][name="setting_root_badges"]')
-      .any((e) => !e.attributes.containsKey('disabled'));
-  if (offersBadges) setze(fields, 'setting_root_badges', '1');
+  switchCourseBadgesOn(page.form, fields);
   return fields;
 }
 

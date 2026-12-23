@@ -323,7 +323,7 @@ void main() {
       final b = await archivPruefen(_mbz({'moodle_backup.xml': _backup(), 'badges.xml': badges}));
       expect(b.ok, isTrue, reason: b.grund);
       expect(b.nutzerdaten, isFalse);
-      expect(archivPruefbericht(b.ungeprueft), contains('Hand-Verleihungen'));
+      expect(archivPruefbericht(b.ungeprueft), contains('Verleihungen von Hand'));
     });
 
     test('manual awards do not excuse other user data', () async {

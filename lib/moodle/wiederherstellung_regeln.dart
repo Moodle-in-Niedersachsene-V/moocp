@@ -223,7 +223,7 @@ String archivPruefbericht(List<String> ungeprueft) =>
     'Datenbanken, Wikis, Aufgaben, Tests, Auswahl, Feedback, Lektionen, Workshops, Chats, Journalen, H5P-Aktivitäten '
     'und SCORM. Nicht geprüft: '
     '${ungeprueft.isEmpty ? '' : 'Eingaben von Lernenden in ${ungeprueft.join(', ')}; '}'
-    'alles, was Moodle in anderen Dateien ablegt, als die App kennt. Hand-Verleihungen von Kursbadges '
+    'alles, was Moodle in anderen Dateien ablegt, als die App kennt. Verleihungen von Hand bei Kursbadges '
     'nimmt die Prüfung an; sie können Nummern von Personen enthalten, die die App nicht ausliest. '
     '$archivAutorenHinweis';
 

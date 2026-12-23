@@ -8,6 +8,7 @@
 // steht auf dem geprüften Konto bereits im Formular. Alles andere hier ist
 // UNGEMESSEN und ist im Code als solches markiert.
 
+import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 
 /// Die Nutzerdaten-Optionen der Sicherung. Alle aus, sonst fällt die Sicherung
@@ -49,6 +50,20 @@ const Set<String> nutzerdatenOptionen = {
 /// Lehrkraft wären (Termine, Gruppen).
 const sicherungAusgeschaltet = 'Ausgeschaltet, auch wo es nur Inhalte der Lehrkraft wären: Kalendereinträge, '
     'Kommentare, Gruppen, Rollenzuordnungen, Aktivitätsabschluss, Protokolle und Bewertungsverläufe.';
+
+/// Switches course badges on in [fields] where [page] offers an editable checkbox
+/// for them, for backup (first page) and restore (settings page) alike: the site
+/// default may leave them off. A locked or missing setting stays as it is.
+void switchCourseBadgesOn(dom.Element page, List<MapEntry<String, String>> fields) {
+  const name = 'setting_root_badges';
+  final offered = page
+      .querySelectorAll('input[type="checkbox"][name="$name"]')
+      .any((e) => !e.attributes.containsKey('disabled'));
+  if (!offered) return;
+  const on = MapEntry(name, '1');
+  final last = fields.lastIndexWhere((e) => e.key == name);
+  last < 0 ? fields.add(on) : fields[last] = on;
+}
 
 /// What the approval says about course badges, read from the confirmation page
 /// ([confirmation]): Moodle does not offer them for every backup.

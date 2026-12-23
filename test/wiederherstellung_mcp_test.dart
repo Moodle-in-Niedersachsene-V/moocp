@@ -113,7 +113,7 @@ class _Moodle {
     '<form class="mform" action="$path" method="post">${{'sesskey': 'sk', ...fields}.entries.map((e) => '<input type="hidden" name="${e.key}" value="${e.value}">').join()}$extra</form>',
   );
 
-  /// How the backup's first page offers course badges: `none`, `checkbox`
+  /// How the backup's first page and the restore settings page offer course badges: `none`, `checkbox`
   /// (unchecked, as with an instance default of off) or `locked`.
   String badgeOffer = 'none';
 
@@ -123,7 +123,8 @@ class _Moodle {
   String get _badgeField => switch (badgeOffer) {
     'checkbox' => '<input type="hidden" name="setting_root_badges" value="0">'
         '<input type="checkbox" name="setting_root_badges" value="1">',
-    'locked' => '<input type="hidden" name="setting_root_badges" value="0">',
+    'locked' => '<input type="hidden" name="setting_root_badges" value="0">'
+        '<input type="checkbox" name="setting_root_badges" value="1" disabled>',
     _ => '',
   };
 
@@ -328,7 +329,7 @@ class _Moodle {
             answer = form({'_qf__restore_schema_form': '1', 'stage': '8', 'restore': restore});
           } else if (f.containsKey('target')) {
             gewaehlterWeg = f['target'];
-            answer = form({'_qf__restore_settings_form': '1', 'stage': '4', 'restore': restore}, extra: _keepFelder);
+            answer = form({'_qf__restore_settings_form': '1', 'stage': '4', 'restore': restore}, extra: '$_keepFelder$_badgeField');
           } else {
             // Alle fünf Wege wie im Kurskontext (gemessen); die App nimmt das Formular mit ihrem target.
             answer = [
@@ -1888,6 +1889,21 @@ void main() {
       expect(external.einstellungsFormular!['setting_root_keep_roles_and_enrolments'], '0');
       expect(external.einstellungsFormular!['setting_root_keep_groups_and_groupings'], '0');
     });
+
+    for (final (offer, sent, description) in [
+      ('checkbox', '1', 'switches an unchecked course badge setting on'),
+      ('locked', '0', 'leaves a locked course badge setting alone'),
+      ('none', null, 'adds no course badge field Moodle does not offer'),
+    ]) {
+      test('restoring $description', () async {
+        external.badgeOffer = offer;
+        approvals.stufe = Bestaetigungen.mittel;
+        antworten();
+        final result = await client.tool('wiederherstellen_datei', arguments);
+        expect(result, contains('Wiederhergestellt'), reason: result);
+        expect(external.einstellungsFormular!['setting_root_badges'], sent);
+      });
+    }
 
     test('Übertragung mit Ersetzen: Zusammenfassung und Zielfreigabe fragen auf Stufe keine, nur die zweite hat die Liste', () async {
       approvals.stufe = Bestaetigungen.keine;

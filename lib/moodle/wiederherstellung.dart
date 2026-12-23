@@ -560,6 +560,7 @@ Future<String> _ausfuehren(
     // sonst samt ihnen (Vorgabe: nicht behalten). Fehlt eines der Felder, geht es nicht weiter:
     // Der Abbruch geschieht hier, vor dem Start, im Kurs ist noch nichts gelöscht.
     final einstellungen = [...s4.felder];
+    switchCourseBadgesOn(html_parser.parse(a4.text).documentElement!, einstellungen);
     final behalten = <String>[];
     if (zielweg.loescht) {
       final felder = behaltenFelder(a4);

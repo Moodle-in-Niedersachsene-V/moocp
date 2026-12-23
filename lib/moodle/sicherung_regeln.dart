@@ -8,6 +8,7 @@
 // steht auf dem geprüften Konto bereits im Formular. Alles andere hier ist
 // UNGEMESSEN und ist im Code als solches markiert.
 
+import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 
 /// Die Nutzerdaten-Optionen der Sicherung. Alle aus, sonst fällt die Sicherung
@@ -19,7 +20,7 @@ import 'package:html/parser.dart' as html_parser;
 /// ist das erlaubt, solange keine Option eingeschaltet ist ([nutzerdatenPflichtFehler]).
 ///
 /// Was auf der Liste steht und warum:
-///   - users, enrolments, groups, userscompletion, logs, grade_histories, badges:
+///   - users, enrolments, groups, userscompletion, logs, grade_histories:
 ///     Personen und ihre Spuren (so seit der ersten Fassung).
 ///   - role_assignments: Rollenzuordnungen sind Zuordnungen von Personen.
 ///   - comments: Kommentare tragen die Kennung ihres Verfassers; Lernende können
@@ -37,16 +38,41 @@ import 'package:html/parser.dart' as html_parser;
 /// (Rechte von Rollen, keine Personen) und `contentbankcontent` (Inhalte der
 /// Lehrkraft). Ihr Fehlen hier ist keine Zusage, dass sie nie Namen tragen: Die
 /// Prüfung des Archivs nennt, was sie nicht prüft (`archivAutorenHinweis`).
+/// Course badges (`badges`) are deliberately not listed: they are course content
+/// and travel with a backup of the whole course ([setCourseBadges], [courseBadgesNote]).
 const Set<String> nutzerdatenOptionen = {
-  'users', 'enrolments', 'groups', 'userscompletion', 'logs', 'grade_histories', 'badges',
+  'users', 'enrolments', 'groups', 'userscompletion', 'logs', 'grade_histories',
   'role_assignments', 'comments', 'calendarevents', 'anonymize',
 };
 
 /// Was die Freigabe der Sicherung über die ausgeschalteten Optionen sagt: Es
 /// sind genau die von [nutzerdatenOptionen], auch dort, wo sie nur Inhalte der
-/// Lehrkraft wären (Termine, Gruppen, Abzeichen).
+/// Lehrkraft wären (Termine, Gruppen).
 const sicherungAusgeschaltet = 'Ausgeschaltet, auch wo es nur Inhalte der Lehrkraft wären: Kalendereinträge, '
-    'Kommentare, Abzeichen, Gruppen, Rollenzuordnungen, Aktivitätsabschluss, Protokolle und Bewertungsverläufe.';
+    'Kommentare, Gruppen, Rollenzuordnungen, Aktivitätsabschluss, Protokolle und Bewertungsverläufe.';
+
+/// Switches course badges in [fields] on or off where [page] offers an editable
+/// checkbox for them, for backup (first page) and restore (settings page) alike.
+/// Only a whole course takes them along: the site default may leave them off for
+/// it, or on for a part of the course. A locked or missing setting stays as it is.
+void setCourseBadges(dom.Element page, List<MapEntry<String, String>> fields, {required bool on}) {
+  const name = 'setting_root_badges';
+  final offered = page
+      .querySelectorAll('input[type="checkbox"][name="$name"]')
+      .any((e) => !e.attributes.containsKey('disabled'));
+  if (!offered) return;
+  final value = MapEntry(name, on ? '1' : '0');
+  final last = fields.lastIndexWhere((e) => e.key == name);
+  last < 0 ? fields.add(value) : fields[last] = value;
+}
+
+/// What the approval says about course badges, read from the confirmation page
+/// ([confirmation]): Moodle does not offer them for every backup.
+String courseBadgesNote(List<MapEntry<String, String>> confirmation) =>
+    letzteWerte(confirmation)['setting_root_badges'] == '1'
+        ? 'Kursbadges kommen mit. Verleihungen von Hand entfernt die App nach dem Herunterladen aus der '
+            'Datei; gelingt das nicht, sagt es die Antwort.'
+        : 'Kursbadges sind in dieser Sicherung nicht dabei.';
 
 const gruppierungsHinweis = 'Gruppen werden nicht mitgesichert. Die Zuordnung zu einer Gruppierung '
     'im Zielkurs ist nicht garantiert und wird nicht gegengeprüft. Vorhandene Gruppen und der '

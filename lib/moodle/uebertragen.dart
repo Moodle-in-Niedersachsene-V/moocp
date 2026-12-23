@@ -226,6 +226,8 @@ Future<String> uebertragen(
   // Ohne datei zuerst auf dieser Instanz sichern. Die Datei gilt nur, wenn der Vorgang fertig ist.
   final String datei;
   String? sicherungNummer;
+  // What the own backup says about itself, such as awards it could not remove.
+  var sicherungHinweis = '';
   if (angegeben != null) {
     datei = angegeben;
   } else {
@@ -254,13 +256,14 @@ Future<String> uebertragen(
     }
     datei = sv.datei;
     sicherungNummer = id;
+    if (sv.text.isNotEmpty) sicherungHinweis = '${sv.text}\n';
     await sicherungMerken(sv);
   }
 
   final nachSicherung = await quellAbweichungWennKarten();
   if (nachSicherung != null) {
     return 'Die Quellauswahl wurde seit dem Erfassen geändert. $nachSicherung Die Sicherung wurde erstellt, '
-        'aber nichts übertragen; neu lesen und planen.';
+        'aber nichts übertragen; neu lesen und planen.\n$sicherungHinweis';
   }
   var archivHatKarten = false;
 
@@ -476,7 +479,7 @@ Future<String> uebertragen(
   }
   var kopf = sicherungNummer == null
       ? ''
-      : 'Quelle gesichert: Nummer $sicherungNummer, Datei $datei.\n';
+      : 'Quelle gesichert: Nummer $sicherungNummer, Datei $datei.\n$sicherungHinweis';
   if (angegeben != null && archivHatKarten) {
     kopf +=
         'Hinweis: Das Archiv enthält Lernlandkarten. Mit datei werden sie nicht neu verknüpft '

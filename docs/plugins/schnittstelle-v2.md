@@ -271,7 +271,7 @@ Die Zustimmung nennt die Herkunft: Marketplace, Datei oder eigener Installer. �
 
 **Marketplace (offen, nicht gebaut).** Entschieden in [E46](../adr/0046-plugin-marketplace.md), Umsetzung in [#350](https://github.com/Moodle-in-Niedersachsene-V/moocp/issues/350). Für Autoren ändert sich damit:
 
-- Die Archive heißen `<kurzname>_<system>_<arch>_<version>.moocp` (innen weiter ein Zip, daneben `.sha256`).
+- Die Archive enden auf `.moocp` (innen weiter ein Zip, daneben `.sha256`). Läuft der Inhalt auf allen Systemen (kein Programm oder eines, das überall läuft, etwa in Node oder Python), genügt ein Archiv `<kurzname>_<version>.moocp`; sonst je System eines, `<kurzname>_<system>_<arch>_<version>.moocp`. moocp nimmt das für das eigene System, sonst das für alle.
 - `plugin.json` liegt zusätzlich einzeln im Release; dazu kommen eine Kurzbeschreibung und wahlweise ein Bild.
 - `programm` wird freiwillig, Startargumente kommen dazu.
 - Ein eigener Installer ist kein unterstützter Weg mehr.

@@ -612,6 +612,10 @@ class CourseBadgeDouble extends MoodleDoppel {
 
   final badges = <DoubleBadge>[];
 
+  /// A filter saved in Moodle: the overview shows it on its filter button and
+  /// leaves out the badges with these names.
+  Set<String>? filteredOut;
+
   /// Badges a page of the overview shows.
   int perPage = 30;
 
@@ -633,10 +637,13 @@ class CourseBadgeDouble extends MoodleDoppel {
           '<div class="box errorbox alert alert-danger" data-rel="fatalerror"><p class="errormessage">ZZ Fehler</p>'
           '<p><a href="https://docs.moodle.org/501/en/error/$code">Mehr Informationen</a></p></div>');
     }
-    final pages = (badges.length + perPage - 1) ~/ perPage;
-    final shown = badges.skip(page * perPage).take(perPage);
+    final listed = [for (final b in badges) if (!(filteredOut?.contains(b.name) ?? false)) b];
+    final pages = (listed.length + perPage - 1) ~/ perPage;
+    final shown = listed.skip(page * perPage).take(perPage);
     final url = '$basis/badges';
     return '<div id="region-main"><div data-region="core_reportbuilder/report">'
+        '<button type="button"><span data-region="filter-button-label">'
+        '${filteredOut == null ? 'Filter' : 'Filter (1)'}</span></button>'
         '<table class="reportbuilder-table"><tbody>'
         '${[
           for (final b in shown)

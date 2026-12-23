@@ -14,8 +14,9 @@ import 'package:html/parser.dart' as html_parser;
 typedef BadgeRow = ({int id, String name, String status, bool inactive, String criteria, bool? awarded});
 
 /// One page of the badge overview of a course; [lastPage] is the highest page
-/// number its pagination names (0 without pagination).
-typedef BadgeOverview = ({List<BadgeRow> rows, int lastPage});
+/// number its pagination names (0 without pagination). [filtered]: a filter the
+/// account saved in Moodle is active, so badges may be missing.
+typedef BadgeOverview = ({List<BadgeRow> rows, int lastPage, bool filtered});
 
 /// The settings of a badge that leave the app.
 typedef BadgeSettings = ({String name, String version, String description, String caption, String language, String expiry});
@@ -123,7 +124,10 @@ BadgeOverview parseBadgeOverview(String html, {required int course}) {
     final page = int.tryParse(q['page'] ?? '');
     if (page != null && page > lastPage) lastPage = page;
   }
-  return (rows: rows, lastPage: lastPage);
+  // The filter button reads "Filters (2)" with filters applied and "Filters"
+  // without, in every language (core_reportbuilder/local/filters/area).
+  final label = doc.querySelector('[data-region="filter-button-label"]')?.text ?? '';
+  return (rows: rows, lastPage: lastPage, filtered: label.contains(RegExp(r'\d')));
 }
 
 /// The control [name] of a form, but never a hidden one.

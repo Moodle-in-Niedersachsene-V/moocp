@@ -359,6 +359,14 @@ void _cases(String basispfad) {
       expect(a, contains('schon verliehen'));
     });
 
+    test('a copy that a saved filter hides is reported as copied', () async {
+      doppel.filteredOut = {'Kopie von ZZ Badge'};
+      final answer = await copy();
+      expect(answer, contains('kopiert (ID 41), aber die Kopie ist in der Übersicht nicht auffindbar'));
+      expect(answer, contains('verified: false'));
+      expect(answer, isNot(contains('nicht kopiert')));
+    });
+
     test('Moodle reports success but copies nothing: not verified', () async {
       doppel.schreibenOhneWirkung = true;
       expect(await copy(), contains('verified: false'));

@@ -54,7 +54,7 @@ final RegExp _teilnehmendenseite = RegExp(r'^/user/index\.php\?id=[1-9]\d{0,9}&p
 final RegExp _ueberschreibungsRegel = RegExp(r'/mod/[a-z0-9]+/override(s|edit|delete)?\.php');
 
 /// The rule for badge pages. It stands alone because it -- and only it -- has
-/// a narrow exception for course badges (#584, ADR 0046), and only for the one
+/// a narrow exception for course badges (#584, ADR 0048), and only for the one
 /// caller that reads them ([sperrregelFuerKursbadge]). Recipients, awarding,
 /// own badges, issued badges, backpacks and site badges stay blocked.
 final RegExp _badgeRule = RegExp(r'/badges/');

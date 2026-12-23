@@ -48,7 +48,7 @@ Die Wege `aktueller_kurs_ersetzen` und `anderer_kurs_ersetzen` leeren den Zielku
 
 ### Kursbadge löschen: Freigabe auf jeder Stufe
 
-`kursbadge_loeschen` fragt mit `ab: keine`: Moodle löscht den Badge mit Kriterien, Bild und Benachrichtigung unwiderruflich. Gelöscht wird nur ein ausgeschalteter, nicht archivierter und nie verliehener Badge ([E46](0046-kursbadges.md)). Der Testbetrieb gibt die Anfrage nicht automatisch frei. `kursbadge_archivieren` fragt ab „mittel“.
+`kursbadge_loeschen` fragt mit `ab: keine`: Moodle löscht den Badge mit Kriterien, Bild und Benachrichtigung unwiderruflich. Gelöscht wird nur ein ausgeschalteter, nicht archivierter und nie verliehener Badge ([E48](0048-kursbadges.md)). Der Testbetrieb gibt die Anfrage nicht automatisch frei. `kursbadge_archivieren` fragt ab „mittel“.
 
 ### Fachliche Zuordnung von Kartenorten
 

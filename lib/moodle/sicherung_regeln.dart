@@ -39,7 +39,7 @@ import 'package:html/parser.dart' as html_parser;
 /// Lehrkraft). Ihr Fehlen hier ist keine Zusage, dass sie nie Namen tragen: Die
 /// Prüfung des Archivs nennt, was sie nicht prüft (`archivAutorenHinweis`).
 /// Course badges (`badges`) are deliberately not listed: they are course content
-/// and travel with the backup ([courseBadgesNote]).
+/// and travel with a backup of the whole course ([setCourseBadges], [courseBadgesNote]).
 const Set<String> nutzerdatenOptionen = {
   'users', 'enrolments', 'groups', 'userscompletion', 'logs', 'grade_histories',
   'role_assignments', 'comments', 'calendarevents', 'anonymize',
@@ -51,18 +51,19 @@ const Set<String> nutzerdatenOptionen = {
 const sicherungAusgeschaltet = 'Ausgeschaltet, auch wo es nur Inhalte der Lehrkraft wären: Kalendereinträge, '
     'Kommentare, Gruppen, Rollenzuordnungen, Aktivitätsabschluss, Protokolle und Bewertungsverläufe.';
 
-/// Switches course badges on in [fields] where [page] offers an editable checkbox
-/// for them, for backup (first page) and restore (settings page) alike: the site
-/// default may leave them off. A locked or missing setting stays as it is.
-void switchCourseBadgesOn(dom.Element page, List<MapEntry<String, String>> fields) {
+/// Switches course badges in [fields] on or off where [page] offers an editable
+/// checkbox for them, for backup (first page) and restore (settings page) alike.
+/// Only a whole course takes them along: the site default may leave them off for
+/// it, or on for a part of the course. A locked or missing setting stays as it is.
+void setCourseBadges(dom.Element page, List<MapEntry<String, String>> fields, {required bool on}) {
   const name = 'setting_root_badges';
   final offered = page
       .querySelectorAll('input[type="checkbox"][name="$name"]')
       .any((e) => !e.attributes.containsKey('disabled'));
   if (!offered) return;
-  const on = MapEntry(name, '1');
+  final value = MapEntry(name, on ? '1' : '0');
   final last = fields.lastIndexWhere((e) => e.key == name);
-  last < 0 ? fields.add(on) : fields[last] = on;
+  last < 0 ? fields.add(value) : fields[last] = value;
 }
 
 /// What the approval says about course badges, read from the confirmation page

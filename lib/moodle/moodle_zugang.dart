@@ -630,7 +630,7 @@ class _EineGruppenueberschreibung extends _EingebauteWerkzeuge {
 }
 
 /// A badge of a course that the app found itself in the badge overview of that
-/// course (#584, ADR 0046). The pages of a badge name only its number, and a
+/// course (#584, ADR 0048). The pages of a badge name only its number, and a
 /// number does not say whether the badge belongs to this course or to the site.
 /// The constructor is private, so no number from outside (for instance from the
 /// AI) can become a course badge.
@@ -1280,7 +1280,7 @@ class MoodleZugang {
           f.length == 3 && _nummer(wertIn(f, 'id')) && wertIn(f, 'confirm') == '1' && _gesetzt(wertIn(f, 'sesskey')),
       nurGruppenueberschreibung: true,
     ),
-    // ---- Course badges (#584, #585, ADR 0046), only for the caller for course
+    // ---- Course badges (#584, #585, ADR 0048), only for the caller for course
     // badges (moodle_zugang.dart, `CourseBadge`).
     Erlaubt(
       'GET', r'^/badges/index\.php$', 'Kursbadges: Übersicht eines Kurses',
@@ -2793,8 +2793,6 @@ class MoodleZugang {
   /// A course other than the front page.
   static bool _istKursnummer(String? s) => _nummer(s) && int.parse(s!) > 1;
 
-  /// The form of a new course badge: exactly one course, the action "new" and
-  /// no badge number, which would edit an existing badge instead.
   /// The settings or message form of an existing badge (#586): one `action`,
   /// the marker of its form and no button that leaves the form.
   static bool _editBadgeForm(Felder f) {
@@ -2805,6 +2803,8 @@ class MoodleZugang {
         !f.any((e) => e.key == 'cancel');
   }
 
+  /// The form of a new course badge: exactly one course, the action "new" and
+  /// no badge number, which would edit an existing badge instead.
   static bool _newBadgeForm(Felder f) =>
       _marke(f, RegExp(r'^_qf__core_badges_form_badge$')) &&
       _gesetzt(wertIn(f, 'sesskey')) &&
@@ -2842,7 +2842,11 @@ class MoodleZugang {
 
   /// The badges of the course [course], from its badge overview (all pages of
   /// the report). Only these can be read further.
-  Future<List<CourseBadge>> readCourseBadges(int course) async {
+  Future<List<CourseBadge>> readCourseBadges(int course) async => (await readCourseBadgeList(course)).badges;
+
+  /// [readCourseBadges], and whether a saved filter may hide badges.
+  Future<({List<CourseBadge> badges, bool filtered})> readCourseBadgeList(int course) async {
+    var filtered = false;
     final badges = <int, CourseBadge>{};
     var last = 0;
     for (var page = 0; page <= last; page++) {
@@ -2860,13 +2864,14 @@ class MoodleZugang {
       } on FormatException catch (e) {
         throw MoodleFehler('Die Badges von Kurs $course sind nicht zu lesen: ${e.message}');
       }
+      filtered = filtered || overview.filtered;
       for (final row in overview.rows) {
         badges[row.id] = CourseBadge._(course, row);
       }
       if (overview.lastPage > last) last = overview.lastPage;
       if (last > _badgePagesAtMost) throw MoodleFehler('Zu viele Seiten mit Badges in Kurs $course.');
     }
-    return [...badges.values];
+    return (badges: [...badges.values], filtered: filtered);
   }
 
   /// Switches the course badge on or off (#589, Moodle's services of the

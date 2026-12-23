@@ -165,6 +165,7 @@ class ArchivBefund {
     this.quizTitel = const {},
     this.codeBefunde = const [],
     this.ungeprueft = const [],
+    this.courseBadges = false,
   });
   final String? grund;
 
@@ -200,6 +201,9 @@ class ArchivBefund {
   /// Die Aktivitätsarten im Archiv, deren Dateiaufbau die Prüfung nicht kennt und die Eingaben
   /// von Lernenden tragen können: Für sie sagt die Prüfung nichts ([archivUngepruefteArten]).
   final List<String> ungeprueft;
+
+  /// The archive holds course badges (`badges.xml` with at least one `badge`).
+  final bool courseBadges;
 
   bool get ok => grund == null;
 }
@@ -386,8 +390,13 @@ Future<ArchivBefund> archivPruefen(
     quizTitel: quizTitel,
     codeBefunde: code,
     ungeprueft: ungeprueft,
+    courseBadges: dateien.entries.any((e) => !e.key.startsWith('files/') &&
+        _basisname(e.key) == 'badges.xml' &&
+        _badgeElement.hasMatch(utf8.decode(e.value, allowMalformed: true))),
   );
 }
+
+final RegExp _badgeElement = RegExp(r'<badge[\s>]');
 
 /// Der Grund, aus dem ein Archiv mit Code abgelehnt wird ([code] sind die Zeilen
 /// der Befunde, nie Text aus dem Archiv, E11). Eine Stelle für die Prüfung und

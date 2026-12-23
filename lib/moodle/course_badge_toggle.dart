@@ -1,4 +1,4 @@
-// Tool kursbadge_schalten (#589, ADR 0046): switches a course badge on or off.
+// Tool kursbadge_schalten (#589, ADR 0048): switches a course badge on or off.
 //
 // Moodle's own overview does that with the services core_badges_enable_badges
 // and core_badges_disable_badges (checked in the Moodle source, MOODLE_405_STABLE
@@ -23,7 +23,7 @@ Future<CourseBadge> _courseBadge(MoodleZugang moodle, int course, int id) async 
   final badge = await courseBadgeOfCourse(moodle, course, id);
   if (badge.archived) {
     throw MoodleFehler('Badge „${badge.name}“ ist archiviert und kann nicht mehr ein- oder ausgeschaltet werden. '
-        'Zum Weiterverwenden den Badge in Moodle kopieren; die Kopie ist ein neuer, ausgeschalteter Badge.');
+        'Zum Weiterverwenden den Badge mit kursbadge_kopieren kopieren; die Kopie ist ein neuer, ausgeschalteter Badge.');
   }
   return badge;
 }

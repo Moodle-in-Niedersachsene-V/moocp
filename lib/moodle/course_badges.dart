@@ -1,5 +1,5 @@
 // Tool kursbadges_lesen: the badges of a course, with status, criteria and
-// "issued: yes or no" (#584, ADR 0046).
+// "issued: yes or no" (#584, ADR 0048).
 //
 // Every badge read here comes from the badge overview of the course
 // (MoodleZugang.readCourseBadges); its pages are only reachable through that
@@ -50,15 +50,21 @@ Future<BadgeSettings> _settings(MoodleZugang moodle, CourseBadge b) async {
   return _parsed(() => parseBadgeSettings(page.text), b.id);
 }
 
+/// What the tools say when a filter saved in Moodle may hide badges.
+const badgeFilterHint = 'Hinweis: In Moodle ist ein Filter auf der Badge-Liste dieses Kurses aktiv; die Liste kann '
+    'unvollständig sein. Die Lehrkraft kann ihn in Moodle auf der Badge-Seite zurücksetzen.';
+
 /// The badge [id] of the course [course] as its overview shows it now; throws
 /// if the course has no such badge.
-Future<CourseBadge> courseBadgeOfCourse(MoodleZugang moodle, int course, int id) async =>
-    _pick(await moodle.readCourseBadges(course), course, id);
+Future<CourseBadge> courseBadgeOfCourse(MoodleZugang moodle, int course, int id) async {
+  final list = await moodle.readCourseBadgeList(course);
+  return _pick(list.badges, course, id, filtered: list.filtered);
+}
 
-CourseBadge _pick(List<CourseBadge> badges, int course, int id) =>
+CourseBadge _pick(List<CourseBadge> badges, int course, int id, {required bool filtered}) =>
     badges.where((b) => b.id == id).firstOrNull ??
     (throw MoodleFehler('Badge $id ist kein Badge von Kurs $course. Die Liste zeigt ihn nicht; '
-        'kursbadges_lesen ohne badge nennt die Badges des Kurses.'));
+        'kursbadges_lesen ohne badge nennt die Badges des Kurses.${filtered ? ' $badgeFilterHint' : ''}'));
 
 /// All badges of the course [kurs] as its overview shows them, or, with
 /// [badge], that one in detail. Only the detail reads the pages of the badge: a
@@ -67,11 +73,15 @@ Future<String> readCourseBadgesText(MoodleZugang moodle, int kurs, {int? badge})
   if (kurs < 2) {
     throw MoodleFehler('Kursbadges gibt es nur in Kursen; Website-Badges liest die App nicht.');
   }
-  final badges = await moodle.readCourseBadges(kurs);
+  final (:badges, :filtered) = await moodle.readCourseBadgeList(kurs);
   final course = await kursBezeichnung(moodle, kurs);
   if (badge == null) {
-    if (badges.isEmpty) return '$course hat keine Kursbadges.';
-    final lines = ['Kursbadges in $course: ${badges.length}'];
+    if (badges.isEmpty) {
+      return filtered
+          ? '$course zeigt keine Kursbadges. $badgeFilterHint'
+          : '$course hat keine Kursbadges.';
+    }
+    final lines = ['Kursbadges in $course: ${badges.length}', if (filtered) badgeFilterHint];
     for (final b in badges) {
       lines.addAll([
         ..._overviewLines(b),
@@ -80,7 +90,7 @@ Future<String> readCourseBadgesText(MoodleZugang moodle, int kurs, {int? badge})
     }
     return lines.join('\n');
   }
-  final b = _pick(badges, kurs, badge);
+  final b = _pick(badges, kurs, badge, filtered: filtered);
   final settings = await _settings(moodle, b);
   final criteriaPage = await moodle.courseBadgeCriteria(b);
   final criteria = parseBadgeCriteria(criteriaPage.text);
@@ -89,6 +99,7 @@ Future<String> readCourseBadgesText(MoodleZugang moodle, int kurs, {int? badge})
   final extras = await readBadgeExtras(moodle, b);
   return [
     'Kursbadge in $course',
+    if (filtered) badgeFilterHint,
     ..._overviewLines(b),
     if (settings.description.isNotEmpty) '  Beschreibung: ${_indent(settings.description, '    ')}',
     '  Ablauf: ${settings.expiry}',

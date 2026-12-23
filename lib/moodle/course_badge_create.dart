@@ -1,4 +1,4 @@
-// Tool kursbadge_anlegen (#585, ADR 0046): new course badges, switched off, one
+// Tool kursbadge_anlegen (#585, ADR 0048): new course badges, switched off, one
 // or many in one call with one approval.
 //
 // Moodle's form is badges/edit.php?courseid=<course>&action=new (checked in the
@@ -61,6 +61,10 @@ class _Badge {
 /// The progress of one badge while it is written.
 class _Progress {
   int? id;
+
+  /// Moodle named the new badge, but the overview does not show it: a filter
+  /// saved in Moodle may hide it.
+  bool notListed = false;
 
   /// The criteria as their forms took them.
   final criteria = <CriterionSpec>[];
@@ -267,7 +271,7 @@ Future<Future<void> Function()> _prepareCriterion(MoodleZugang moodle, int cours
   final id = progress.id;
   final badges = await moodle.readCourseBadges(course);
   final created = badges.where((b) => b.id == id).firstOrNull;
-  if (created == null) throw MoodleFehler('Der neue Badge steht nicht in der Liste des Kurses.');
+  if (created == null) throw MoodleFehler(_notListed);
   final page = await moodle.courseBadgeCriterionForm(created, criterion.type);
   final form = criterionForm(page.text, criterion.type);
   final CriterionSpec bound;
@@ -282,6 +286,9 @@ Future<Future<void> Function()> _prepareCriterion(MoodleZugang moodle, int cours
       others: badges,
       refused: (r) => badgeFormRefused(r, criterionFormMarker, 'das Kriterium', criterionFields));
 }
+
+const _notListed = 'Der neue Badge steht nicht in der Übersicht des Kurses (möglicherweise ist in Moodle ein '
+    'Filter auf der Badge-Liste aktiv).';
 
 const criterionFields = {'description', 'methodgr', 'agg', 'badge_badges'};
 
@@ -314,7 +321,11 @@ Future<Rueckprobe> _readBack(
     if (fresh.length == 1) progress.id = fresh.single;
   }
   final created = badges.where((b) => b.id == progress.id).firstOrNull;
-  if (created == null) return const Rueckprobe(abweichungen: ['nicht angelegt']);
+  if (created == null) {
+    if (progress.id == null) return const Rueckprobe(abweichungen: ['nicht angelegt']);
+    progress.notListed = true;
+    return const Rueckprobe(abweichungen: ['in der Übersicht nicht auffindbar']);
+  }
   final page = await moodle.courseBadgeSettings(created);
   final BadgeSettings settings;
   try {
@@ -387,13 +398,16 @@ Schreibauftrag<Set<int>> _order(
       if (badge.criteria.overallAll case final all?)
         Schreibaktion('Gesamt-Verknüpfung für „${badge.name}“ setzen', () async {
           final created = await _courseBadge(moodle, course, progress.id);
-          if (created == null) throw MoodleFehler('Der neue Badge steht nicht in der Liste des Kurses.');
+          if (created == null) throw MoodleFehler(_notListed);
           return prepareOverall(moodle, created, all);
         }),
     ],
     pruefen: (_) => _readBack(moodle, course, badge, before, progress),
     meldung: (_, asPlanned) => progress.id == null
         ? 'Badge „${badge.name}“ nicht angelegt.'
+        : progress.notListed
+        ? 'Badge „${badge.name}“ angelegt (ID ${progress.id}), aber in der Übersicht nicht auffindbar '
+            '(möglicherweise ist in Moodle ein Filter auf der Badge-Liste aktiv). Nicht erneut anlegen.'
         : 'Badge „${badge.name}“ (ID ${progress.id}) angelegt, ausgeschaltet'
             '${asPlanned ? '' : ', aber nicht wie verlangt'}.',
   );
@@ -473,6 +487,8 @@ Future<String> createCourseBadges(
       blocks.add('$head${id()}:\n${result.text}');
       if (result.sperrhinweis != null || result.aktionen.contains(Aktionsstatus.unklar)) {
         stopped = 'Nach einem unklaren Ausgang legt die App nichts weiter an.';
+      } else if (progress.notListed) {
+        stopped = 'Solange die Übersicht neue Badges nicht zeigt, legt die App nichts weiter an.';
       }
     } on MoodleFehler catch (e) {
       final report = e is SchreibfehlerMitBericht ? '\n${(e as SchreibfehlerMitBericht).bericht.text}' : '';

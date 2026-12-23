@@ -1,4 +1,4 @@
-// Tools kursbadge_aendern and kursbadge_kopieren (#586, #587, ADR 0046): the
+// Tools kursbadge_aendern and kursbadge_kopieren (#586, #587, ADR 0048): the
 // settings, message and criteria of one badge, and a copy of a badge to correct
 // a locked one.
 //
@@ -18,6 +18,7 @@ import '../freigabe.dart';
 import 'course_badge_create.dart';
 import 'course_badge_criteria.dart';
 import 'course_badge_pages.dart';
+import 'course_badges.dart';
 import 'formular.dart';
 import 'formular_lesen.dart';
 import 'formular_schreiben.dart';
@@ -536,11 +537,11 @@ Future<String> copyCourseBadge(
   _courseOnly(course);
   Set<int> before = const {};
   Future<CourseBadge> read() async {
-    final badges = await moodle.readCourseBadges(course);
+    final (:badges, :filtered) = await moodle.readCourseBadgeList(course);
     before = {for (final b in badges) b.id};
     return badges.where((b) => b.id == badge).firstOrNull ??
         (throw MoodleFehler('Badge $badge ist kein Badge von Kurs $course. kursbadges_lesen nennt die Badges des '
-            'Kurses.'));
+            'Kurses.${filtered ? ' $badgeFilterHint' : ''}'));
   }
 
   int? copyId;
@@ -590,7 +591,11 @@ Future<String> copyCourseBadge(
             ? (fresh.length == 1 ? fresh.single : null)
             : fresh.where((b) => b.id == copyId).firstOrNull;
         copy = found;
-        if (found == null) return const Rueckprobe(abweichungen: ['kein neuer Badge im Kurs']);
+        if (found == null) {
+          return Rueckprobe(abweichungen: [
+            copyId == null ? 'kein neuer Badge im Kurs' : 'die Kopie (ID $copyId) steht nicht in der Übersicht',
+          ]);
+        }
         return Rueckprobe(
           abweichungen: [
             if (!found.inactive) 'Kopie ist nicht ausgeschaltet',
@@ -602,9 +607,13 @@ Future<String> copyCourseBadge(
         );
       },
       meldung: (source, asPlanned) => copy == null
-          ? 'Badge „${source.name}“ nicht kopiert.'
+          ? copyId == null
+              ? 'Badge „${source.name}“ nicht kopiert.'
+              : 'Badge „${source.name}“ kopiert (ID $copyId), aber die Kopie ist in der Übersicht nicht auffindbar '
+                  '(möglicherweise ist in Moodle ein Filter auf der Badge-Liste aktiv). Nicht erneut kopieren.'
           : 'Badge „${source.name}“ kopiert: neuer Badge „${copy!.name}“ (ID ${copy!.id})'
-              '${asPlanned ? ', ausgeschaltet, noch nie verliehen' : ', aber nicht wie erwartet'}.',
+              '${asPlanned ? ', ausgeschaltet, noch nie verliehen' : ', aber nicht wie erwartet'}. '
+              'Empfehlung, Ausrichtungen und verwandte Badges kopiert Moodle nicht mit.',
     ),
   );
   return result.text;

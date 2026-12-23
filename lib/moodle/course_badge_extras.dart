@@ -1,5 +1,5 @@
 // Tool kursbadge_extras_aendern and the extras part of kursbadges_lesen (#588,
-// ADR 0046): the endorsement, the alignments and the related badges of a course
+// ADR 0048): the endorsement, the alignments and the related badges of a course
 // badge.
 //
 // Pages badges/endorsement.php, alignment.php, alignment_action.php, related.php

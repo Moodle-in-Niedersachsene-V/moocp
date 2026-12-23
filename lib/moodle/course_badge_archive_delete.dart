@@ -1,4 +1,4 @@
-// Tools kursbadge_archivieren and kursbadge_loeschen (#590, ADR 0046).
+// Tools kursbadge_archivieren and kursbadge_loeschen (#590, ADR 0048).
 //
 // Both use the two requests of Moodle's badge overview (badges/index.php with
 // archive=… or delete=…, confirm=1; checked in the Moodle source,

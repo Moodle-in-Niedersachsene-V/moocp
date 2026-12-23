@@ -1194,11 +1194,11 @@ void main() {
       },
     };
     for (final MapEntry(key: tool, value: arguments) in backupCalls.entries) {
-      test('$tool switches course badges on and the approval says so', () async {
+      test('$tool switches course badges off for a part of the course', () async {
         external.badgeOffer = 'checkbox';
         await client.tool(tool, arguments);
-        expect(external.badgeSent, '1');
-        expect(freigaben.single, contains('Kursbadges kommen mit'));
+        expect(external.badgeSent, '0');
+        expect(freigaben.single, contains('Kursbadges sind in dieser Sicherung nicht dabei'));
       });
 
       test('$tool leaves a locked badge setting alone and promises no badges', () async {
@@ -1214,6 +1214,13 @@ void main() {
         expect(freigaben.single, contains('Kursbadges sind in dieser Sicherung nicht dabei'));
       });
     }
+
+    test('sichern_auswahl switches course badges on for the whole course and the approval says so', () async {
+      external.badgeOffer = 'checkbox';
+      await client.tool('sichern_auswahl', {'kurs': 12, 'name_des_kurses': 'ZZ Kurs', 'ganzer_kurs': true});
+      expect(external.badgeSent, '1');
+      expect(freigaben.single, contains('Kursbadges kommen mit'));
+    });
 
     for (final werkzeug in ['sichern_aktivitaet', 'sichern_auswahl']) {
       test('$werkzeug: ein falscher Name der Sammlung bricht ab, bevor die Sicherung beginnt', () async {
@@ -1975,18 +1982,60 @@ void main() {
       expect(external.einstellungsFormular!['setting_root_keep_groups_and_groupings'], '0');
     });
 
+    /// A backup of a whole course in `test.mbz`, as the app's own, with [badges] as `badges.xml`.
+    void writeCourseArchive({String? badges}) {
+      File(p.join(folder.path, 'test.mbz'))
+          .writeAsBytesSync(_mbzBytes({..._kursArchiv, 'course/badges.xml': ?badges}));
+      alsEigeneSicherung(folder, 'test.mbz');
+    }
+
     for (final (offer, sent, description) in [
-      ('checkbox', '1', 'switches an unchecked course badge setting on'),
+      ('checkbox', '1', 'switches an unchecked course badge setting on for a whole course'),
       ('locked', '0', 'leaves a locked course badge setting alone'),
       ('none', null, 'adds no course badge field Moodle does not offer'),
     ]) {
       test('restoring $description', () async {
+        writeCourseArchive();
         external.badgeOffer = offer;
         approvals.stufe = Bestaetigungen.mittel;
         antworten();
         final result = await client.tool('wiederherstellen_datei', arguments);
         expect(result, contains('Wiederhergestellt'), reason: result);
         expect(external.einstellungsFormular!['setting_root_badges'], sent);
+      });
+    }
+
+    test('restoring a single activity switches course badges off', () async {
+      external.badgeOffer = 'checkbox';
+      approvals.stufe = Bestaetigungen.mittel;
+      antworten();
+      final result = await client.tool('wiederherstellen_datei', arguments);
+      expect(result, contains('Wiederhergestellt'), reason: result);
+      expect(external.einstellungsFormular!['setting_root_badges'], '0');
+    });
+
+    for (final (badges, mentioned) in [
+      ('<badges><badge id="1"><name>ZZ Badge</name></badge></badges>', true),
+      ('<badges></badges>', false),
+    ]) {
+      test('restoring a course ${mentioned ? 'with' : 'without'} course badges '
+          '${mentioned ? 'names them and says they are not read back' : 'does not mention them'}', () async {
+        writeCourseArchive(badges: badges);
+        external.badgeOffer = 'checkbox';
+        external.completeOnStart = true;
+        external.progress = {'progress': 1, 'status': 1000};
+        approvals.stufe = Bestaetigungen.mittel;
+        final asked = <String>[];
+        approvals.addListener(() {
+          final a = approvals.aktuell;
+          if (a == null) return;
+          asked.add(a.punkte.join('\n'));
+          scheduleMicrotask(() => approvals.entscheiden(true));
+        });
+        final result = await client.tool('wiederherstellen_datei', arguments);
+        expect(result, contains('Wiederhergestellt'), reason: result);
+        expect(asked.single.contains('Kursbadges der Sicherung werden mit wiederhergestellt, ausgeschaltet'), mentioned);
+        expect(result.contains('Kursbadges nicht geprüft'), mentioned);
       });
     }
 

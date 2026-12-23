@@ -95,6 +95,7 @@ class Vorgang {
     this.herkunftEigen = false,
     this.sichtbarkeit = WiederherstellungsSichtbarkeit.verborgen,
     this.loeschend = false,
+    this.courseBadges = false,
     this.pruefsumme,
   }) : aktualisiert = aktualisiert ?? begonnen;
 
@@ -169,6 +170,10 @@ class Vorgang {
   /// spätere Statusabfrage (nach einem Neustart) die Rückleseprobe führt.
   bool loeschend;
 
+  /// The restored file carries course badges. Their state is not read back, so
+  /// the result says so, also in a status check after a restart.
+  bool courseBadges;
+
   Map<String, Object?> zuJson() => {
         'id': id,
         'kurs': kurs,
@@ -201,6 +206,7 @@ class Vorgang {
         'herkunft_eigen': herkunftEigen,
         'sichtbarkeit': sichtbarkeit.wert,
         'loeschend': loeschend,
+        'course_badges': courseBadges,
         'pruefsumme': pruefsumme,
         'quiz_quellen': quizQuellen?.map((titel, fragen) => MapEntry(titel, [
               for (final f in fragen) {'name': f.name, 'sachnummer': f.sachnummer, 'zufall': f.zufall, 'lokal': f.lokal},
@@ -260,6 +266,7 @@ class Vorgang {
       herkunftEigen: o['herkunft_eigen'] == true,
       sichtbarkeit: WiederherstellungsSichtbarkeit.aus(o['sichtbarkeit'] as String? ?? 'verborgen'),
       loeschend: o['loeschend'] == true,
+      courseBadges: o['course_badges'] == true,
       pruefsumme: o['pruefsumme'] as String?,
       quizQuellen: _quizQuellenAus(o['quiz_quellen']),
     );
@@ -405,6 +412,7 @@ class Vorgaenge {
     // Lehrkraft immer ausdrücklich (WiederherstellungsSichtbarkeit.aus).
     WiederherstellungsSichtbarkeit sichtbarkeit = WiederherstellungsSichtbarkeit.wieQuelle,
     bool loeschend = false,
+    bool courseBadges = false,
   }) async {
     final v = await neu(kurs: kurs, cmid: 0, datei: datei);
     v.wiederherstellung = WiederherstellungStand.anstehend;
@@ -415,6 +423,7 @@ class Vorgaenge {
     v.herkunftEigen = herkunftEigen;
     v.sichtbarkeit = sichtbarkeit;
     v.loeschend = loeschend;
+    v.courseBadges = courseBadges;
     await _speichern(v);
     return v;
   }
@@ -564,10 +573,11 @@ void _nutzerdatenPflicht(Felder f) {
   if (fehler != null) throw MoodleFehler('Abgebrochen, nichts gesichert: $fehler');
 }
 
-/// The fields of step 1: user data off, course badges on ([switchCourseBadgesOn]).
-Felder _firstStepFields(Formular page) {
+/// The fields of step 1: user data off, course badges on only for a whole course
+/// ([setCourseBadges]).
+Felder _firstStepFields(Formular page, {bool courseBadges = false}) {
   final fields = nutzerdatenAus(page.felder);
-  switchCourseBadgesOn(page.form, fields);
+  setCourseBadges(page.form, fields, on: courseBadges);
   return fields;
 }
 
@@ -856,7 +866,7 @@ Future<String> auswahlSichern(
   }
   // Geprüft wird, was gesendet wird: Moodle kreuzt „Nutzerdaten" für eine Lehrkraft mit dem
   // Recht dazu vorab an (gemessen); erst nutzerdatenAus schaltet es aus.
-  final senden1 = _firstStepFields(f1);
+  final senden1 = _firstStepFields(f1, courseBadges: ganzerKurs);
   _nutzerdatenPflicht(senden1);
   final r2 = await moodle.senden(f1.aktion, [...senden1, const MapEntry('submitbutton', 'Weiter')]);
   final s2 = seiteVon(r2);

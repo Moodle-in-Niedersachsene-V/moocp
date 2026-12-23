@@ -388,7 +388,7 @@ void main() {
     expect(gesperrt(u), isTrue);
   });
 
-  group('course badges (#584, ADR 0046): open for their own caller only', () {
+  group('course badges (#584, ADR 0048): open for their own caller only', () {
     Uri u(String a) => Uri.parse('https://m.example$a');
     const open = [
       '/badges/index.php?type=2&id=43',

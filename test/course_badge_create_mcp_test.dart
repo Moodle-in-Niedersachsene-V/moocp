@@ -156,11 +156,25 @@ void _cases(String basispfad) {
     expect(doppel.schreibversuche, hasLength(1));
   });
 
+  test('a new badge that a saved filter hides is reported as created, and nothing more is created', () async {
+    doppel.filteredOut = {'ZZ Eins'};
+    final a = await create([
+      badge('ZZ Eins', {'aktivitaetsabschluss': {'aktivitaeten': [101]}}),
+      badge('ZZ Zwei'),
+    ]);
+    expect(a, contains('Badge „ZZ Eins“ angelegt (ID 41), aber in der Übersicht nicht auffindbar'));
+    expect(a, contains('Filter auf der Badge-Liste aktiv'));
+    expect(a, contains('Badge 2 von 2 „ZZ Zwei“: nicht versucht.'));
+    expect(a, isNot(contains('nicht angelegt')));
+    expect(doppel.badges.map((b) => b.name), ['ZZ Eins']);
+  });
+
   test('Moodle reports success but saves nothing: not verified', () async {
     doppel.schreibenOhneWirkung = true;
     final a = await create([badge('ZZ Badge')]);
     expect(a, contains('verified: false'));
-    expect(a, contains('nicht angelegt'));
+    // Moodle named an id, so the badge is not claimed to be missing (it may only be hidden).
+    expect(a, contains('in der Übersicht nicht auffindbar'));
   });
 
   group('refused before anything is written', () {

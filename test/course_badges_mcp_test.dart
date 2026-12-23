@@ -70,6 +70,20 @@ void _cases(String basispfad) {
     expectNothingPrivate(a);
   });
 
+  test('a filter saved in Moodle is named, in the list and the single view', () async {
+    expect(await read(), isNot(contains('Filter auf der Badge-Liste')));
+    doppel.filteredOut = {'ZZ Badge zwei'};
+    final list = await read();
+    expect(list, contains('Filter auf der Badge-Liste dieses Kurses aktiv'));
+    expect(list, isNot(contains('ZZ Badge zwei')));
+    expect(await read(31), contains('Filter auf der Badge-Liste dieses Kurses aktiv'));
+    expect(await read(32), contains('Filter auf der Badge-Liste dieses Kurses aktiv'));
+    doppel.filteredOut = {'ZZ Badge eins', 'ZZ Badge zwei'};
+    final empty = await read();
+    expect(empty, contains('zeigt keine Kursbadges'));
+    expect(empty, contains('Filter auf der Badge-Liste'));
+  });
+
   test('list: all pages of the overview', () async {
     doppel.perPage = 1;
     final a = await read();

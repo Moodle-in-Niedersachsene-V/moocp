@@ -205,6 +205,7 @@ void registerCourseBadges(WerkzeugBereich bereich) {
     beschreibung:
         'Kopiert einen Badge eines Kurses, etwa um einen gesperrten (schon verliehenen) zu korrigieren: Es entsteht ein '
         'neuer, ausgeschalteter Badge ohne Verleihungen mit den Angaben und Kriterien des alten; der alte bleibt. '
+        'Empfehlung, Ausrichtungen und verwandte Badges kopiert Moodle nicht mit. '
         'Danach kursbadge_aendern auf die Kopie. name ist der Name, wie er jetzt in Moodle steht. Freigabe nur auf der '
         'Stufe „alle“. Rückleseprobe (verified). Nach unklarem Ausgang nicht wiederholen, sondern mit '
         'kursbadges_lesen nachsehen.',

@@ -666,7 +666,7 @@ Future<String> voraussetzungenSetzen(
           final gelesen = baumKanon(baumLesen(gelesenJson!));
           // The whole form was sent: everything else must still be there (E33).
           final verloren = [
-            ...uebrigeFelderAbweichung(unveraendert, f.felder).where((k) => k != _feld),
+            ...uebrigeFelderAbweichung(unveraendert, f.felder, bereiche: f.bereiche.keys.toSet()).where((k) => k != _feld),
             for (final k in MoodleZugang.gruppenFelder)
               if (wertIn(unveraendert, k) != wertIn(f.felder, k)) k,
           ];

@@ -1473,11 +1473,15 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
 /// Die Namen der Felder, deren Werte sich zwischen zwei Lesungen desselben
 /// Formulars unterscheiden -- ohne die Gruppenfelder und ohne das, was Moodle
 /// bei jedem Laden neu vergibt (Sitzung, Entwurfsnummern, aufgeklappte
-/// Bereiche) oder bei ausgeschalteten Datumsfeldern mit der Uhrzeit füllt.
-List<String> uebrigeFelderAbweichung(Felder vorher, Felder nachher) {
+/// Bereiche), beim Speichern selbst hochzählt (`revision`) oder bei
+/// ausgeschalteten Datumsfeldern mit der Uhrzeit füllt. [bereiche] sind die
+/// Dateibereiche des Formulars: Ihr Feld trägt nur die Entwurfsnummer.
+List<String> uebrigeFelderAbweichung(Felder vorher, Felder nachher, {Set<String> bereiche = const {}}) {
   bool fluechtig(String k) =>
       MoodleZugang.gruppenFelder.contains(k) ||
       k == 'sesskey' ||
+      k == 'revision' ||
+      bereiche.contains(k) ||
       k.startsWith('_qf__') ||
       k.startsWith('mform_isexpanded') ||
       k.contains('[itemid]') ||
@@ -2287,6 +2291,7 @@ Future<Probe> _rueckleseProbe(
   if (a.ziel.art == Zielart.frage && erwarteNeueVersion) {
     probe.pruefe(neueId != null, 'neue Version der Frage (lastchanged fehlt)');
   }
+  final bereichsfelder = a.vorab.bereiche.keys.toSet();
   if (a.gruppenWahl.isNotEmpty) {
     final rueckForm = _gespeichertesFormular(p.join(g.ordner, '.stand'));
     final rueckWerte = rueckForm == null ? <MapEntry<String, String>>[] : formularFelder(rueckForm);
@@ -2302,7 +2307,7 @@ Future<Probe> _rueckleseProbe(
     }
     // Alles andere muss unverändert sein; gesetzte Voraussetzungen prüft die Probe oben.
     final anders = MoodleZugang.nurGruppenModule.contains(a.vorab.modul)
-        ? uebrigeFelderAbweichung(a.vorab.felder, rueckWerte)
+        ? uebrigeFelderAbweichung(a.vorab.felder, rueckWerte, bereiche: bereichsfelder)
             .where((k) => !a.einstellungen.containsKey(k))
             .toList()
         : <String>[];
@@ -2314,7 +2319,7 @@ Future<Probe> _rueckleseProbe(
     final rueckForm = _gespeichertesFormular(p.join(g.ordner, '.stand'));
     final anders = rueckForm == null
         ? ['Formular fehlt']
-        : uebrigeFelderAbweichung(a.vorab.felder, formularFelder(rueckForm))
+        : uebrigeFelderAbweichung(a.vorab.felder, formularFelder(rueckForm), bereiche: bereichsfelder)
             .where((k) =>
                 !a.einstellungen.keys.any((e) => k == e || k.startsWith('$e[')) &&
                 !a.zuSchreiben.any((e) => k.startsWith('$e[')) &&

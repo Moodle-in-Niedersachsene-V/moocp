@@ -94,7 +94,10 @@ class UeberschreibungDoppel extends QuizDoppel {
         zeilen.write('</tr>');
       }
     }
-    return '<div id="quizoverrides">'
+    // Wie url_select oben auf der Seite: ein Formular mit derselben id.
+    return '<form method="post" action="$basis/course/jumpto.php" id="quizoverrides">'
+        '<select name="jump"><option>Gruppenänderungen</option></select></form>'
+        '<div id="quizoverrides">'
         '${ueberschreibungen.isEmpty ? '<div class="alert">Keine</div>' : '<table><tbody>$zeilen</tbody></table>'}</div>';
   }
 

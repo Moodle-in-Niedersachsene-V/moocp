@@ -54,6 +54,17 @@ void _faelle(String basispfad) {
       expect(doppel.weitere, 'ZZ Wert');
     });
 
+    for (final (cmid, name, was) in [
+      (seiteCmid, seiteName, 'Textseite mit hochgezähltem revision'),
+      (aufgabeCmid, 'ZZ Aufgabe', 'Aufgabe mit neuer Entwurfsnummer in introattachments'),
+    ]) {
+      test('$was: verified', () async {
+        final a = await stand.mitFreigabe('voraussetzungen_setzen', fuer(cmid, name), ja: true);
+        expect(a.antwort, contains('verified: true'));
+        expect(doppel.schreibversuche, [_speichern]);
+      });
+    }
+
     test('Abschnitt über abschnitt_id', () async {
       final a = await stand.mitFreigabe('voraussetzungen_setzen', {
         'kurs': MoodleDoppel.kurs,

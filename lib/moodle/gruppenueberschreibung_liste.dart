@@ -16,7 +16,9 @@ Uri? _ziel(dom.Element a) => Uri.tryParse(a.attributes['href'] ?? '');
 /// verweist, zählen: Zeigte Moodle doch die Liste der Personen, bricht es ab,
 /// ohne etwas daraus zu übernehmen. Wirft [FormatException] mit dem Grund.
 List<GruppenListenZeile> gruppenListeAus(String html) {
-  final bereich = html_parser.parse(html).querySelector('#quizoverrides');
+  // Nur das div: Die Auswahl „Nutzer-/Gruppenüberschreibungen" darüber ist ein
+  // Formular mit derselben id (url_select in overrides_actions).
+  final bereich = html_parser.parse(html).querySelector('div#quizoverrides');
   if (bereich == null) throw const FormatException('Die Seite zeigt keine Liste der Überschreibungen.');
   if (bereich.querySelectorAll('a[href]').any((a) => _ziel(a)?.path.endsWith('/user/view.php') ?? false)) {
     throw const FormatException('Die Seite zeigt Personen statt Gruppen; nichts übernommen.');

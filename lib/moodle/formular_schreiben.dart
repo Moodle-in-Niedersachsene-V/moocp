@@ -1224,6 +1224,14 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
             : '${await kursBezeichnung(moodle, kurs)}, Abschnitt „${s.abschnitt.titel}"';
         // Sichtbar anlegen fragt ab „mittel", verborgen anlegen erst bei „alle":
         // Verborgenes sieht niemand außer der Lehrkraft (A3).
+        // Am Formularwert entscheiden: `einstellungen` nimmt auch die Beschriftung.
+        var anonym = false;
+        if (typ == 'questionnaire') {
+          final f = await formularHolen(moodle,
+              '/course/modedit.php?add=$typ&type=&course=$kurs&section=${s.abschnitt.nummer}&return=0&sr=0');
+          einstellungenSetzen(f.form, f.felder, einstellungen);
+          anonym = wertIn(f.felder, 'respondenttype') == 'anonymous';
+        }
         return FreigabeAnfrage(
           testziel: Testziel(kurse: [kurs]),
           titel: sichtbar ? 'Sichtbar anlegen?' : 'Verborgen anlegen?',
@@ -1237,7 +1245,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
             for (final e in einstellungen.entries)
               'Einstellung ${e.key}: ${e.value}',
             if (typ == 'questionnaire')
-              einstellungen['respondenttype'] == 'anonymous'
+              anonym
                   ? 'Antworten anonym (respondenttype: anonymous).'
                   : 'Antworten NICHT anonym: Bei jeder Antwort steht, von wem sie ist.',
             if (einrueckung != null) 'Einrückung: Stufe $einrueckung (gehört zum Anlegen)',

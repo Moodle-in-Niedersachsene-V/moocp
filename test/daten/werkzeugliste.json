@@ -3363,6 +3363,159 @@
         }
       },
       {
+        "name": "kursblock_lesen",
+        "description": "Sagt, ob der Block „Abschlussfortschritt“ (Fortschrittsbalken) im Kurs ist, mit Nummer und Einstellungen, ob er sich hinzufügen lässt und ob die Abschlussverfolgung im Kurs an ist. Nie, was der Block anzeigt, und nichts zu einzelnen Personen. Nur lesen.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "kurs": {
+              "description": "Kurs-ID, die Zahl hinter course/view.php?id=",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kurs"
+          ]
+        },
+        "annotations": {
+          "title": "Kursblock lesen",
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "kursblock_setzen",
+        "description": "Fügt den Block „Abschlussfortschritt“ in einen Kurs ein (aktion hinzufuegen; Vorgabe: auf allen Seiten des Kurses, Reihenfolge wie im Kurs) oder ändert seine Einstellungen (aktion einstellen, mit blockid; nur das Angegebene ändert sich), nach Freigabe in der App und mit Rückleseprobe (verified). Lernende sehen den Block sofort. Ist die Abschlussverfolgung im Kurs aus (kursblock_lesen), vorher sagen.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "kurs": {
+              "description": "Kurs-ID, die Zahl hinter course/view.php?id=",
+              "type": "integer"
+            },
+            "block": {
+              "description": "Art des Blocks: completion_progress (Abschlussfortschritt)",
+              "type": "string",
+              "enum": [
+                "completion_progress"
+              ]
+            },
+            "aktion": {
+              "type": "string",
+              "enum": [
+                "hinzufuegen",
+                "einstellen"
+              ]
+            },
+            "blockid": {
+              "description": "Nummer des Blocks aus kursblock_lesen",
+              "type": "integer"
+            },
+            "titel": {
+              "description": "Überschrift des Blocks; leer: die Vorgabe von Moodle",
+              "type": "string"
+            },
+            "reihenfolge": {
+              "description": "wie im Kurs oder nach „Erinnerung in der Zeitleiste“",
+              "type": "string",
+              "enum": [
+                "kurs",
+                "termin"
+              ]
+            },
+            "lange_balken": {
+              "type": "string",
+              "enum": [
+                "skaliert",
+                "scrollen",
+                "umbruch"
+              ]
+            },
+            "symbole": {
+              "description": "Symbole im Balken",
+              "type": "boolean"
+            },
+            "prozent": {
+              "description": "Prozentanzeige für Lernende",
+              "type": "boolean"
+            },
+            "erscheint": {
+              "description": "alle_seiten: Kurs und Aktivitäten; kursseiten: ohne Aktivitäten; kursseite: nur die Kursseite",
+              "type": "string",
+              "enum": [
+                "alle_seiten",
+                "kursseiten",
+                "kursseite"
+              ]
+            }
+          },
+          "required": [
+            "kurs",
+            "block",
+            "aktion"
+          ]
+        },
+        "annotations": {
+          "title": "Kursblock hinzufügen oder einstellen",
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "kursblock_entfernen",
+        "description": "Entfernt den Block „Abschlussfortschritt“ aus einem Kurs, nach Freigabe in der App und mit Rückleseprobe (verified). Seine Einstellungen gehen verloren.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "kurs": {
+              "description": "Kurs-ID, die Zahl hinter course/view.php?id=",
+              "type": "integer"
+            },
+            "block": {
+              "description": "Art des Blocks: completion_progress (Abschlussfortschritt)",
+              "type": "string",
+              "enum": [
+                "completion_progress"
+              ]
+            },
+            "blockid": {
+              "description": "Nummer des Blocks aus kursblock_lesen",
+              "type": "integer"
+            },
+            "titel": {
+              "description": "Der eigene Titel des Blocks, wie kursblock_lesen ihn nennt; ohne eigenen Titel leer",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kurs",
+            "block",
+            "blockid",
+            "titel"
+          ]
+        },
+        "annotations": {
+          "title": "Kursblock entfernen",
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
         "name": "bildschirmfoto",
         "description": "Zeigt, wie eine Seite im Browser aussieht, um Geschriebenes zu prüfen: gesetzte Formeln, Umbruch im Druck, eine Frage in der Vorschau (auch eine JSXGraph-Zeichnung, im Ausgangszustand), interaktive Elemente im Ausgangszustand samt ihren Skriptfehlern. Nie zum Lesen von Inhalten (dafür die Lesewerkzeuge) und Lernlandkarten im Kartenbereich; diese nur am Bildschirm, nicht für den Druck. Nicht routinemäßig -- jedes Bild ist ein Klick der Lehrkraft. Bild nur vom Inhalt selbst, lange Seiten in Teilen. Die Lehrkraft sieht jedes Bild mit dem grund in der App und gibt es frei; ohne Freigabe wird es verworfen. Entweder cmid (Textseite, Buch mit optional kapitel, gemeinsames Wiki mit optional wikiseite), Lernlandkarte oder frage mit sammlung (Fragenvorschau). Bei Lernlandkarten ist cmid die Aktivitätsnummer. Nebenwirkungen wie beim Ansehen: Moodle protokolliert den Aufruf unter dem eigenen Konto, und die Fragenvorschau legt einen Vorschauversuch an.",
         "inputSchema": {

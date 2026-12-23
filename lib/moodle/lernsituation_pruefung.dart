@@ -72,6 +72,7 @@ import 'package:xml/xml.dart';
 
 import 'elemente.dart';
 import 'formeln.dart';
+import 'kurshinweise.dart';
 import 'lernsituation_html.dart';
 
 const _ustd = 45;
@@ -2687,6 +2688,8 @@ _Moodle? _liesMoodle(_Dateien fs, String ao, int abschnittId) {
   for (final (cmid, modul, name, erreichbar) in cms) {
     final wo = '„$name" (cm $cmid)';
     if (modul == 'subsection') continue;
+    // The course conventions are not part of the learning situation.
+    if (modul == 'folder' && heisstClaude(name)) continue;
     if (weitereTypen.contains(modul)) {
       // Ihr Inhalt steht nicht im Formular; geprüft wird, dass die
       // Handreichung sie nennt und jede Nennung ein Link ist.

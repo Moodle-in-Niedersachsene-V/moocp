@@ -82,10 +82,13 @@ def is_ask_pr(pr):
 
 def pending_ask_reviews(repo):
     """Collect merged Ask PRs across all dates, until human post-review."""
+    # Earlier Ask PRs required agreement before merge.
+    review_start = '2026-12-23T00:00:00Z'
     maintainers = {'matthiasgruenwald': 'Matthias', 'topse': 'Tobias'}
     pending = []
     for pr in api_pages(f'repos/{repo}/pulls?state=closed&sort=updated&direction=desc'):
-        if not pr.get('merged_at') or 'post-reviewed' in label_names(pr) or not is_ask_pr(pr):
+        if (not pr.get('merged_at') or pr['merged_at'] < review_start
+                or 'post-reviewed' in label_names(pr) or not is_ask_pr(pr)):
             continue
         author = (pr.get('user') or {}).get('login', '')
         reviewers = [name for login, name in maintainers.items() if login != author.lower()]

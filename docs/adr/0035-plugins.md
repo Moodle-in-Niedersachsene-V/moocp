@@ -1,6 +1,6 @@
 # E35 Plugins als eigene Programme
 
-Status: gilt. Fasst „Keine nachgeladene Logik“ aus E25 neu; der Zugang eines Plugins zu Moodle steht in E36. [E42](0042-plugin-schnittstelle-version-2.md) ändert mit Schnittstellenversion 2 die Abschnitte „Verbindung“ (Handeln ohne Aufruf der KI), „Zustimmung“ (neu nur bei geänderten Rechten), „Ort und Beschreibungsdatei“ (Verknüpfungen, Datenordner), „Installer“, „Schnittstellenversion und Updates“ und „Fehler“.
+Status: gilt. Fasst „Keine nachgeladene Logik“ aus E25 neu; der Zugang eines Plugins zu Moodle steht in E36. [E42](0042-plugin-schnittstelle-version-2.md) ändert mit Schnittstellenversion 2 die Abschnitte „Verbindung“ (Handeln ohne Aufruf der KI), „Zustimmung“ (neu nur bei geänderten Rechten), „Ort und Beschreibungsdatei“ (Verknüpfungen, Datenordner), „Installer“, „Schnittstellenversion und Updates“ und „Fehler“. [E46](0046-plugin-marketplace.md) ersetzt den Abschnitt „Installer“, macht das Programm freiwillig und erlaubt je Plugin Updates ohne Klick.
 
 ## Entscheidung
 

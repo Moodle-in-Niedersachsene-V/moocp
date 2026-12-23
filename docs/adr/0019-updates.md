@@ -1,6 +1,6 @@
 # E19 Updates nur nach ausdrücklichem Ja, und nur von GitHub
 
-Status: gilt, ergänzt durch [E44](0044-druckaufbereitung-mitliefern.md): Findet moocp eine Druckaufbereitung, die neuer ist als die mitgelieferte, ist das ein Anlass für eine Suche; sie läuft nur mit dem Ja zum Nachsehen (täglich an, oder „Jetzt suchen“ für diese eine Suche). Kanäle und Rückkehr zur stabilen Version: [E39](0039-release-kanaele.md).
+Status: gilt, ergänzt durch [E44](0044-druckaufbereitung-mitliefern.md): Findet moocp eine Druckaufbereitung, die neuer ist als die mitgelieferte, ist das ein Anlass für eine Suche; sie läuft nur mit dem Ja zum Nachsehen (täglich an, oder „Jetzt suchen“ für diese eine Suche). Kanäle und Rückkehr zur stabilen Version: [E39](0039-release-kanaele.md). Für Plugins gilt [E46](0046-plugin-marketplace.md): Updates ohne Klick, wenn die Lehrkraft es je Plugin so einstellt, und die Liste des Marketplace auch ohne Ja zur täglichen Suche, sobald ein Plugin installiert ist.
 
 ## Entscheidung
 

@@ -455,4 +455,110 @@ void main() {
       }
     });
   });
+
+  group('Ohne Programm (E46)', () {
+    Map<String, Object?> nurSkill() => _ohne(_mit(_minimal(), 'skills', ['beispiel']), 'program');
+
+    test('programm ist freiwillig; fehlt es oder ist es null, gibt es kein Programm und keinen Weg zur KI', () {
+      for (final j in [nurSkill(), _mit(nurSkill(), 'program', null)]) {
+        final b = PluginBeschreibung.ausJson(j);
+        expect(b.programm, isNull);
+        expect(b.hatWegZurKi, isFalse);
+      }
+      final wahl = _ohne(_mit(_minimal(), 'optionalSkills', {'beispiel': 'Ein Skill.'}), 'program');
+      expect(PluginBeschreibung.ausJson(wahl).programm, isNull);
+    });
+
+    test('ein leeres programm ist ein Fehler, nicht „kein Programm“', () {
+      expect(_grund(_mit(nurSkill(), 'program', ' ')), contains('„program“'));
+    });
+
+    test('ohne Programm braucht es mindestens einen Skill', () {
+      expect(_grund(_ohne(_minimal(), 'program')), allOf(contains('„program“'), contains('Skill')));
+    });
+
+    test('was einen laufenden Prozess braucht, gibt es ohne Programm nicht', () {
+      for (final (feld, wert) in <(String, Object)>[
+        ('tools', true),
+        ('actions', [
+          {'id': 'fenster', 'text': 'Öffnen'},
+        ]),
+        ('additionalAddresses', [
+          {'pattern': '/mod/beispiel/view.php', 'access': 'lesen', 'reason': 'Liest.'},
+        ]),
+        ('arguments', ['server.js']),
+        ('developmentPort', 47900),
+      ]) {
+        expect(_grund(_mit(nurSkill(), feld, wert)), allOf(contains('„$feld“'), contains('„program“')), reason: feld);
+      }
+      expect(_grund(_mit(_mit(nurSkill(), 'tools', false), 'actions', <Object>[])), isNull);
+    });
+  });
+
+  group('arguments', () {
+    test('Vorgabe leer; Reihenfolge und Schreibweise bleiben', () {
+      expect(PluginBeschreibung.ausJson(_minimal()).argumente, isEmpty);
+      final b = PluginBeschreibung.ausJson(_mit(_minimal(), 'arguments', ['app/server.js', '--leise', ' x ']));
+      expect(b.argumente, ['app/server.js', '--leise', ' x ']);
+    });
+
+    test('nur eine Liste nicht leerer Texte ohne Steuerzeichen, begrenzt in Zahl und Länge', () {
+      for (final falsch in <Object>[
+        'server.js',
+        [1],
+        [''],
+        ['   '],
+        ['a\nb'],
+        ['a\u0000'],
+        ['x' * (argumentHoechstens + 1)],
+        List.filled(argumenteHoechstens + 1, 'x'),
+      ]) {
+        expect(_grund(_mit(_minimal(), 'arguments', falsch)), contains('„arguments“'), reason: '$falsch');
+      }
+      expect(_grund(_mit(_minimal(), 'arguments', List.filled(argumenteHoechstens, 'x' * argumentHoechstens))), isNull);
+    });
+  });
+
+  group('beschreibung und bild (Marketplace)', () {
+    test('beide freiwillig', () {
+      final b = PluginBeschreibung.ausJson(_minimal());
+      expect(b.kurzbeschreibung, isNull);
+      expect(b.bild, isNull);
+      final mit = PluginBeschreibung.ausJson(
+        _mit(_mit(_minimal(), 'description', ' Erklärt das Beispiel. '), 'image', 'vorschau-1.PNG'),
+      );
+      expect(mit.kurzbeschreibung, 'Erklärt das Beispiel.');
+      expect(mit.bild, 'vorschau-1.PNG');
+    });
+
+    test('beschreibung: Text bis 300 Zeichen ohne Steuerzeichen', () {
+      for (final falsch in <Object>[1, '', 'a\u202Eb', 'x' * 301]) {
+        expect(_grund(_mit(_minimal(), 'description', falsch)), contains('„description“'), reason: '$falsch');
+      }
+      expect(_grund(_mit(_minimal(), 'description', 'x' * 300)), isNull);
+    });
+
+    test('bild: einfacher Dateiname eines Bildes, höchstens 100 Zeichen', () {
+      for (final falsch in <Object>[
+        1,
+        '',
+        '.png',
+        '../bild.png',
+        'a..png',
+        'ordner/bild.png',
+        r'ordner\bild.png',
+        'c:bild.png',
+        'bild.svg',
+        'bild.png.exe',
+        'mein bild.png',
+        '${'x' * 97}.png',
+      ]) {
+        expect(_grund(_mit(_minimal(), 'image', falsch)), contains('„image“'), reason: '$falsch');
+      }
+      for (final gut in ['a.png', 'a.jpg', 'a.jpeg', 'a.webp', '${'x' * 96}.png']) {
+        expect(_grund(_mit(_minimal(), 'image', gut)), isNull, reason: gut);
+      }
+    });
+  });
+
 }

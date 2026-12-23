@@ -1,6 +1,6 @@
 # Plugin-Schnittstelle Version 3
 
-> Was noch nicht gebaut ist, ist als **offen** markiert: der [Anmeldebrowser](#anmeldebrowser-offen) und der [Marketplace](#installation-marketplace-und-updates).
+> Was noch nicht gebaut ist, ist als **offen** markiert: der [Anmeldebrowser](#anmeldebrowser-offen).
 
 Für Plugin-Entwickler. Wer ein Plugin von Version 1 umbaut, liest zuerst den [Umbau-Leitfaden](umbau-v1-v2.md). Fachwörter: [GLOSSARY.md](../../GLOSSARY.md). Die Entscheidungen dahinter: [E42](../adr/0042-plugin-schnittstelle-version-2.md).
 
@@ -20,13 +20,15 @@ Für Plugin-Entwickler. Wer ein Plugin von Version 1 umbaut, liest zuerst den [U
 - [Zustand eines Plugins](#zustand-eines-plugins)
 - [Anmeldebrowser (offen)](#anmeldebrowser-offen)
 - [Installation, Marketplace und Updates](#installation-marketplace-und-updates)
+- [Nur einen Skill anbieten](#nur-einen-skill-anbieten)
+- [Ein Programm anbieten](#ein-programm-anbieten)
 - [Grenzen](#grenzen)
 
 ## Grundsatz
 
 Die Schnittstelle setzt technische Grenzen: was ein Plugin über moocp erreicht und was die KI erfährt. Sie schreibt nicht vor, wie ein Plugin arbeitet oder wie seine Oberfläche aussieht. moocp nimmt Plugins Arbeit ab (Ablage, Geheimnisspeicher, Knöpfe, Installation), ohne eigene Lösungen zu verbieten.
 
-Ein Plugin bleibt ein eigenes Programm neben der App, in jeder Sprache. Es bekommt nie Sitzungscookie, Passwort oder `sesskey`; jede Anfrage an Moodle stellt moocp und protokolliert sie.
+Ein Plugin bleibt ein eigenes Programm neben der App, in jeder Sprache, oder bringt [ohne Programm nur Skills](#nur-einen-skill-anbieten) mit. Es bekommt nie Sitzungscookie, Passwort oder `sesskey`; jede Anfrage an Moodle stellt moocp und protokolliert sie.
 
 Version 3 ist nicht abwärtskompatibel: Die Felder der `plugin.json` heißen englisch, und ein Plugin für eine frühere Version läuft nicht. Umzubenennen ist: `kurzname` → `shortName`, `schnittstelle` → `apiVersion`, `programm` → `program`, `herkunft` → `publisher`, `werkzeuge` → `tools`, `aktionen` → `actions`, `kennung` → `id`, `fuerKi` → `forAi`, `zeitgrenze` → `timeout`, `updateQuellen` → `updateSources`, `zusatzadressen` → `additionalAddresses`, `muster` → `pattern`, `art` → `access`, `grund` → `reason`, `wahlSkills` → `optionalSkills`, `entwicklungsPort` → `developmentPort`. Werte bleiben, wie sie sind, ebenso die Nachrichten zwischen Plugin und moocp.
 
@@ -53,7 +55,10 @@ Die formalen Regeln stehen auch als JSON Schema in [plugin.schema.json](plugin.s
 | `shortName` | ja | Kleinbuchstaben und Ziffern, beginnt mit einem Buchstaben, höchstens 12 Zeichen. |
 | `version` | ja | Version des Plugins, höchstens 30 Zeichen. |
 | `apiVersion` | ja | `3`. |
-| `program` | ja | Programm relativ zum Plugin-Ordner. |
+| `program` | nein | Programm relativ zum Plugin-Ordner. Fehlt es oder ist es `null`, startet moocp nichts; dann braucht das Plugin [mindestens einen Skill](#nur-einen-skill-anbieten). |
+| `arguments` | nein | Liste von Startargumenten vor `--port <Port>`, nur mit `program`; höchstens 20, je 1 bis 200 Zeichen. |
+| `description` | nein | Kurzbeschreibung für den Marketplace, höchstens 300 Zeichen. |
+| `image` | nein | Dateiname eines Bildes für den Marketplace, ohne Pfad: `.png`, `.jpg`, `.jpeg` oder `.webp`, höchstens 100 Zeichen aus Buchstaben, Ziffern, `.`, `_` und `-`. |
 | `publisher` | ja | Wer das Plugin herausgibt, höchstens 100 Zeichen; ungeprüft. |
 | `updateSources` | nein | GitHub-Repositorys `Besitzer/Name` in fester Reihenfolge. |
 | `additionalAddresses` | nein | Liste von `{ "pattern", "access": "lesen" \| "schreiben", "reason" }`. |
@@ -255,31 +260,55 @@ Braucht ein Plugin eine Sitzung bei einem fremden Dienst mit Anmeldung über ein
 
 ## Installation, Marketplace und Updates
 
-**Archiv.** Ein Plugin erscheint je System als Archiv mit fester Benennung, daneben seine Prüfsumme:
+**Archiv.** Ein Plugin erscheint als Archiv mit fester Benennung, daneben seine Prüfsumme. Die Datei endet auf `.moocp` und ist innen ein Zip:
 
-- `<kurzname>_<system>_<arch>_<version>.zip` und `<…>.zip.sha256`; `system` ist `windows`, `macos` oder `linux`, `arch` ist `x64` oder `arm64`.
+- **Läuft der Inhalt auf allen Systemen** (kein Programm oder eines, das überall läuft, etwa in Node oder Python), genügt ein Archiv: `<kurzname>_<version>.moocp` und `<…>.moocp.sha256`. Die Version beginnt dann mit einer Ziffer.
+- **Sonst je System eines:** `<kurzname>_<system>_<arch>_<version>.moocp` und `<…>.moocp.sha256`; `system` ist `windows`, `macos` oder `linux`, `arch` ist `x64` oder `arm64`.
+- moocp nimmt das Archiv für das eigene System, sonst das für alle.
 - `plugin.json` liegt an der Wurzel des Archivs. Die `.sha256` hat die Form `<64 Hexziffern>  <Dateiname>`.
+- Die Version im Namen besteht aus Buchstaben, Ziffern, `.`, `_` und `-`, höchstens 30 Zeichen.
 - moocp erhält beim Entpacken Ausführungsrechte und Verknüpfungen und lehnt Einträge ab, die aus dem Ordner führen. Relative Verknüpfungen im Archiv legt moocp unter macOS und Linux als symbolische Links an; unter Windows legt moocp Verknüpfungen, deren Ziel ein Ordner im Plugin-Ordner ist, als Junction an (Verknüpfungen auf Dateien lehnt moocp unter Windows ab).
+
+**Release.** Jedes Release enthält die Archive mit ihren `.sha256` und zusätzlich einmal `plugin.json` als einzelne Datei.
 
 **Verknüpfungen** im Plugin-Ordner sind erlaubt, wenn ihr Ziel im Ordner liegt: unter macOS und Linux symbolische Links, unter Windows Junctions (Verknüpfungen auf Ordner ohne Adminrechte). Symbolische Links müssen relativ sein; absolute Ziele lehnt moocp ab. Symbolische Links unter Windows sind nicht erlaubt; sie brauchen Adminrechte oder den Entwicklermodus. So lässt sich etwa ein App-Bundle unter macOS unverändert ausliefern. Die Prüfsumme erfasst jede Verknüpfung über ihr Ziel. moocp prüft bei der Zustimmung und vor jedem Start, dass jede Verknüpfung in den Ordner zeigt. Führt eine hinaus, ist ihr Ziel verschwunden oder ein anderes als bei der Zustimmung, startet moocp das Plugin nicht und meldet den Zustand `problem` mit dem Grund; es weicht nicht still auf etwas anderes aus.
 
 **Installationswege:**
 
-1. Aus dem Marketplace, per Knopf in moocp (**offen**, siehe unten).
+1. Aus dem Marketplace, per Knopf in moocp.
 2. „Plugin aus Datei installieren“ in moocp, mit demselben Benennungsschema.
-3. Ein eigener Installer, wie in Version 1.
+
+Ein eigener Installer ist kein unterstützter Weg mehr. Was trotzdem von Hand oder durch ein Programm im Plugin-Ordner landet, lädt moocp weiter und fragt neu; die Zustimmung nennt dann „eigener Installer“.
 
 Die Zustimmung nennt die Herkunft: Marketplace, Datei oder eigener Installer. „Geprüft“ steht dort nie: Vor der Aufnahme wird eine Version angesehen, nicht jede, und für jedes Plugin steht sein Autor ein. Jeder Weg endet in der Zustimmung der Lehrkraft.
 
-**Marketplace (offen, nicht gebaut).** Entschieden in [E46](../adr/0046-plugin-marketplace.md), Umsetzung in [#350](https://github.com/Moodle-in-Niedersachsene-V/moocp/issues/350). Für Autoren ändert sich damit:
+**Marketplace.** Entschieden in [E46](../adr/0046-plugin-marketplace.md). Aufnahme und Format der Liste stehen im Repository `Moodle-in-Niedersachsene-V/moocp-plugins`; als Name des eigenen Repositorys wird `moocp-<kurzname>` empfohlen. Angeboten wird die neueste Version aus `releases/latest/download/`.
 
-- Die Archive enden auf `.moocp` (innen weiter ein Zip, daneben `.sha256`). Läuft der Inhalt auf allen Systemen (kein Programm oder eines, das überall läuft, etwa in Node oder Python), genügt ein Archiv `<kurzname>_<version>.moocp`; sonst je System eines, `<kurzname>_<system>_<arch>_<version>.moocp`. moocp nimmt das für das eigene System, sonst das für alle.
-- `plugin.json` liegt zusätzlich einzeln im Release; dazu kommen eine Kurzbeschreibung und wahlweise ein Bild.
-- `program` wird freiwillig, Startargumente kommen dazu.
-- Ein eigener Installer ist kein unterstützter Weg mehr.
-- Aufnahme und Format der Liste stehen im Repository `Moodle-in-Niedersachsene-V/moocp-plugins`; als Name des eigenen Repositorys wird `moocp-<kurzname>` empfohlen.
+**Rückruf und „eingestellt“.** Ein Rückruf in der Liste gilt je Kurzname, gleich woher das Plugin kommt: moocp startet Zurückgerufenes nicht und bietet seine Skills nicht an; `plugin.json` muss dafür nichts tun. Eine nicht zurückgerufene Version aus den `updateSources` installiert die Lehrkraft mit einem Klick. „Eingestellt“ lässt das Plugin weiterlaufen und nennt den Grund.
 
-**Updates.** Die Releases der `updateSources` tragen dieselben Archive wie oben (`<kurzname>_<system>_<arch>_<version>.zip` samt `<…>.zip.sha256`); die Version kommt wie bisher aus dem Tag. Eine neue Zustimmung braucht ein über moocp mit geprüfter Prüfsumme installiertes Update nur, wenn sich Rechte erweitern oder ändern: die Zusatzadressen (`pattern` oder `access`, auch ein neuer Eintrag; nicht allein der `reason`), ob es Werkzeuge für die KI hat (`tools`), die Aktionen mit `forAi: true` (deren Kennung) oder die `updateSources` (jede Änderung; sonst könnte ein Update die Quelle aller künftigen Updates umbiegen). Auch jeder Wechsel zwischen „mit Weg zur KI“ und „ohne Weg zur KI“ ist eine Rechteänderung, ebenso wenn dafür nur `tools` oder die letzte Aktion mit `forAi` (außer `fenster`) wegfällt: Ohne Weg zur KI darf ein Plugin in Moodle mehr (Lesen über Zusatzadressen ohne Lauf, Adminbereich). Bleiben die Rechte gleich oder fallen Rechte weg, ohne dass der Weg zur KI wechselt, übernimmt moocp das Update ohne neue Zustimmung und weist die Lehrkraft darauf hin (bei fehlenden gespeicherten Rechten aus einer älteren Zustimmung fragt moocp einmal neu). Wechselt ein Plugin ohne Weg zur KI auf einen Weg zur KI (z. B. `tools: true`) und liegt bereits eine Ablage (Datenordner, Einstellungen oder Geheimnisse) vor, weist die neue Zustimmung darauf hin und bietet an, die Ablage zu löschen (Kontrollkästchen, Vorgabe aus). Ein geprüftes Update ist nur das aus einer der `updateSources` geladene, und nur, wenn dem Stand vor dem Einsetzen zugestimmt war und der neue Stand genau das geprüfte Archiv ist. Ändern sich Dateien auf anderem Weg („Plugin aus Datei installieren“ – die `.sha256` daneben kann jeder erzeugen –, eigener Installer, Austausch von Hand), fragt moocp neu, wie in Version 1.
+**Updates.** Die Lehrkraft wählt je Plugin „benachrichtigen“ (Vorgabe), „automatisch“ (ohne Klick, sofern sich die Rechte nicht ändern) oder „nicht suchen“. Die Releases der `updateSources` tragen dieselben Archive wie oben (`<kurzname>_<system>_<arch>_<version>.moocp` oder `<kurzname>_<version>.moocp`, je samt `.sha256`; gibt es beide, nimmt moocp das für das System); die Version kommt wie bisher aus dem Tag. Eine neue Zustimmung braucht ein über moocp mit geprüfter Prüfsumme installiertes Update nur, wenn sich Rechte erweitern oder ändern: ob ein Programm dazukommt, die Zusatzadressen (`pattern` oder `access`, auch ein neuer Eintrag; nicht allein der `reason`), ob es Werkzeuge für die KI hat (`tools`), die Aktionen mit `forAi: true` (deren Kennung) oder die `updateSources` (jede Änderung; sonst könnte ein Update die Quelle aller künftigen Updates umbiegen). Auch jeder Wechsel zwischen „mit Weg zur KI“ und „ohne Weg zur KI“ ist eine Rechteänderung, ebenso wenn dafür nur `tools` oder die letzte Aktion mit `forAi` (außer `fenster`) wegfällt: Ohne Weg zur KI darf ein Plugin in Moodle mehr (Lesen über Zusatzadressen ohne Lauf, Adminbereich). Bleiben die Rechte gleich oder fallen Rechte weg, ohne dass der Weg zur KI wechselt, übernimmt moocp das Update ohne neue Zustimmung und weist die Lehrkraft darauf hin (bei fehlenden gespeicherten Rechten aus einer älteren Zustimmung fragt moocp einmal neu). Wechselt ein Plugin ohne Weg zur KI auf einen Weg zur KI (z. B. `tools: true`) und liegt bereits eine Ablage (Datenordner, Einstellungen oder Geheimnisse) vor, weist die neue Zustimmung darauf hin und bietet an, die Ablage zu löschen (Kontrollkästchen, Vorgabe aus). Ein geprüftes Update ist nur das aus einer der `updateSources` geladene, und nur, wenn dem Stand vor dem Einsetzen zugestimmt war und der neue Stand genau das geprüfte Archiv ist. Ändern sich Dateien auf anderem Weg („Plugin aus Datei installieren“ – die `.sha256` daneben kann jeder erzeugen –, eigener Installer, Austausch von Hand), fragt moocp neu, wie in Version 1.
+
+## Nur einen Skill anbieten
+
+Ein Plugin ohne `program` bringt nur Skills mit: moocp startet nichts, und es gibt keinen Weg zur KI außer den Skills. Vorlage: [`example/example-skill-plugin/`](../../example/example-skill-plugin/).
+
+1. `plugin.json` mit `name`, `shortName`, `version`, `apiVersion: 3`, `publisher` und mindestens einem Eintrag in `skills` oder `optionalSkills`; wahlweise `description`, `image`, `updateSources`. `tools`, `actions`, `additionalAddresses`, `arguments` und `developmentPort` gibt es ohne `program` nicht; moocp lädt das Plugin dann nicht.
+2. Je Skill ein Ordner `skills/<name>/` mit `SKILL.md`. Der Name ist der Kurzname oder beginnt mit `<kurzname>-`.
+3. `paket.sh` (macOS, Linux) oder `paket.ps1` (Windows) aus der Vorlage baut `<kurzname>_<version>.moocp`, die `.sha256` und `plugin.json`.
+4. Die drei Dateien an ein GitHub-Release hängen; Tag `v<version>`.
+
+Nach der Zustimmung bietet moocp an, die Skills in den KI-Werkzeugen einzurichten; beim Deinstallieren bietet es an, sie wieder zu entfernen.
+
+## Ein Programm anbieten
+
+Vorlage: [`example/example-plugin/`](../../example/example-plugin/).
+
+1. `plugin.json` mit den Pflichtfeldern und `program`; wahlweise `arguments`, `tools`, `actions`, `additionalAddresses`, Skills.
+2. Das Programm spricht die Schnittstelle dieser Datei: Start mit `--port`, Schlüssel aus der Umgebung, MCP unter `/mcp`.
+3. Je System ein Plugin-Ordner und daraus ein Archiv `<kurzname>_<system>_<arch>_<version>.moocp` (läuft das Programm überall, genügt ein Archiv `<kurzname>_<version>.moocp`); `paket.sh` und `paket.ps1` der Vorlage zeigen es. Braucht das Programm eine Laufzeit (etwa Node oder Python), nennt `program` sie im Plugin-Ordner und `arguments` das Skript.
+4. Archive, `.sha256` und `plugin.json` an ein GitHub-Release hängen; Tag `v<version>`.
+
+**Übergang von `.zip`:** Schon installierte moocp-Versionen suchen `.zip`. Ein Plugin mit Nutzern liefert deshalb für eine Version beide Dateien: dasselbe Archiv als `.zip` und als `.moocp`, je mit eigener `.sha256`. Das geht nur, solange das Plugin bei Schnittstelle 2 bleibt: Versionen von moocp mit Schnittstelle 2 erwarten neben `.zip` auch die alten deutschen Feldnamen in `plugin.json`, ein Archiv für Schnittstelle 3 funktioniert dort also auch als `.zip` nicht. Wer auf Schnittstelle 3 und `.moocp` umsteigt, weist seine Nutzer auf das Update von moocp hin (oder liefert zusätzlich eine eigene Version für Schnittstelle 2 als `.zip`).
 
 ## Grenzen
 

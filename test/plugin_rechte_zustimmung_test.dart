@@ -604,7 +604,7 @@ void main() {
 
       final zip = _archivBauen(
         downloadsDir,
-        'dateiplg_linux_x64_1.1.0.zip',
+        'dateiplg_linux_x64_1.1.0.moocp',
         _manifest(
           name: 'Datei-Plugin',
           kurzname: 'dateiplg',
@@ -631,6 +631,8 @@ void main() {
         ),
       );
 
+      await tester.tap(find.byKey(const Key('plugins-menue')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('plugin-aus-datei-installieren')));
       final zustand = _zustand(protokoll, plugins);
       await _bisErgebnis(tester, zustand);
@@ -656,7 +658,7 @@ void main() {
 
       final zip = _archivBauen(
         downloadsDir,
-        'dateiplg_linux_x64_2.0.0.zip',
+        'dateiplg_linux_x64_2.0.0.moocp',
         _manifest(name: 'Datei-Plugin', kurzname: 'dateiplg', version: '2.0.0', werkzeuge: true),
       );
 
@@ -676,6 +678,8 @@ void main() {
         ),
       );
 
+      await tester.tap(find.byKey(const Key('plugins-menue')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('plugin-aus-datei-installieren')));
       final zustand = _zustand(protokoll, plugins);
       await _bisErgebnis(tester, zustand);

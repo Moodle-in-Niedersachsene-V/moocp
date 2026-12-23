@@ -1069,6 +1069,9 @@ class MoodleZugang {
     // Die eigenen Kurse (wie im Block „Meine Kurse") -- Name und Nummer.
     'core_course_get_enrolled_courses_by_timeline_classification': (a) =>
         _nur(a, {'classification', 'limit', 'offset', 'sort'}),
+    // The activity chooser of a course: which activities the account may add
+    // there, for the instance offer (E47). No data about people.
+    'core_course_get_course_content_items': (a) => _nur(a, {'courseid'}) && a['courseid'] is int,
     // Die eigenen zuletzt besuchten Kurse, nur mit der eigenen userid.
     'core_course_get_recent_courses': (a) =>
         _nur(a, {'userid', 'limit', 'offset', 'sort'}) &&
@@ -2549,6 +2552,14 @@ class MoodleZugang {
           _nurSchluessel(q, {'category'}) &&
           (q['category'] == null || _zahl(q['category'])),
     ),
+    // The settings form of a course, only to see whether completion tracking
+    // is on for the site (instance offer, E47). Read by the app alone.
+    Erlaubt(
+      'GET',
+      r'^/course/edit\.php$',
+      'Kursformular lesen (Abschlussverfolgung der Instanz)',
+      parameter: (q) => q.length == 1 && _zahl(q['id']),
+    ),
     // Kursverwaltung der Kategorie (Kontext der Kategorie; UNGEMESSEN).
     Erlaubt(
       'GET',
@@ -2918,6 +2929,11 @@ class MoodleZugang {
     await _pruefeSitzungNachSchreiben(r);
     return r;
   }
+
+  /// The badge overview of [course] as Moodle answers it, error page included:
+  /// the instance offer reads in it whether badges are switched off (E47).
+  Future<Antwort> courseBadgeOverviewPage(int course) =>
+      probeRead(Uri.parse('/badges/index.php?type=2&id=$course'), caller: _CourseBadgeCaller(this));
 
   /// The settings form of a course badge (also as text if Moodle freezes it).
   Future<Antwort> courseBadgeSettings(CourseBadge b) => _badgePage(_CourseBadgeCaller(this, badge: b.id),
@@ -4315,6 +4331,44 @@ class MoodleZugang {
   /// (der Wächter der SSO-Sitzung will den Ablauf erfahren, nicht warten).
   Future<Object?> dienst(String name, Map<String, Object?> args, {Future<void>? abbruch}) =>
       _dienst(name, args, abbruch: abbruch);
+
+  // The requests that find out what the instance offers (E47) run beside the
+  // teacher's work. None of them logs in again, ends the session or repeats:
+  // whatever goes wrong only means "unknown".
+
+  /// The own courses, for [meineKurse] during that search.
+  Future<Object?> probeCourses(Map<String, Object?> args) =>
+      _probeService('core_course_get_enrolled_courses_by_timeline_classification', args);
+
+  /// The courses visited last, for [zuletztBesucht] during that search.
+  Future<Object?> probeRecentCourses(Map<String, Object?> args) async {
+    _pruefeAngemeldet();
+    if (_eigeneId == null && !_sso) await _roh('GET', _adresse('/login/index.php'));
+    if (_eigeneId == null) throw MoodleFehler('core_course_get_recent_courses: ohne eigene Nummer.');
+    return _probeService('core_course_get_recent_courses', {'userid': _eigeneId, ...args});
+  }
+
+  /// A service during that search. [sesskey] would log in again, or log out,
+  /// if the login page shows no session, so the key is fetched here.
+  Future<Object?> _probeService(String name, Map<String, Object?> args) async {
+    _pruefeAngemeldet();
+    if (_sesskey == null && !_sso) await _roh('GET', _adresse('/login/index.php'));
+    if (_sesskey == null) throw MoodleFehler('$name: ohne sesskey.');
+    return _dienst(name, args, wiederanmelden: false);
+  }
+
+  /// Reads [uri] for [caller] during that search; the login page is an error.
+  Future<Antwort> probeRead(Uri uri, {Aufrufer? caller}) async {
+    _pruefeAngemeldet();
+    final r = await _mitUmleitungen(_ausUri(uri), caller ?? _werkzeuge, null, null);
+    if (_istAnmeldeseite(r.pfad)) throw MoodleFehler('Sitzung abgelaufen.');
+    return r;
+  }
+
+  /// The activity chooser of [course] (E47). Without a new login: a course
+  /// that refuses the account must not end or renew the session.
+  Future<Object?> contentItems(int course) =>
+      _probeService('core_course_get_course_content_items', {'courseid': course});
 
   Future<Object?> _dienst(
     String name,

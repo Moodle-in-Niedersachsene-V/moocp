@@ -103,6 +103,12 @@ class _Dialoge implements PluginPruefDialoge {
 
   @override
   Future<void> adressenWeg(PluginUpdatePruefung p) async => ablauf.add('adressen weg ${p.eintrag.ordner}');
+
+  @override
+  Future<bool> rueckruf(PluginEintrag e, String grund) async => false;
+
+  @override
+  Future<bool> eingestellt(PluginEintrag e, String grund) async => false;
 }
 
 /// Ein Installer, der nie gestartet wird: Er hält fest, wie er aufgerufen
@@ -245,9 +251,9 @@ void main() {
 
     test('der Schalter je Plugin schaltet ab, gespeichert und über eine neue Zustimmung hinaus', () async {
       final e = plugins.eintraege.single;
-      expect(plugins.updateEingeschaltet(e), isTrue);
-      await plugins.updateSchalten(e, false);
-      expect(plugins.updateEingeschaltet(e), isFalse);
+      expect(plugins.updateStufe(e), PluginUpdateStufe.benachrichtigen);
+      await plugins.updateStufeSetzen(e, PluginUpdateStufe.nichtSuchen);
+      expect(plugins.updateStufe(e), PluginUpdateStufe.nichtSuchen);
       expect(grund(), isNotNull);
       expect(einstellungen.zuJson()['pluginUpdates'], {'beispiel': {'aus': true}});
 
@@ -255,9 +261,9 @@ void main() {
       File(p.join(wurzel.path, 'beispiel', 'plugin.json')).writeAsStringSync(jsonEncode(_manifest(version: '1.1.0')));
       plugins = await Plugins.laden(einstellungen, Protokoll(), wurzel);
       await plugins.entscheiden(plugins.eintraege.single, zugestimmt: true, profile: {'standard'});
-      expect(plugins.updateEingeschaltet(plugins.eintraege.single), isFalse);
+      expect(plugins.updateStufe(plugins.eintraege.single), PluginUpdateStufe.nichtSuchen);
 
-      await plugins.updateSchalten(plugins.eintraege.single, true);
+      await plugins.updateStufeSetzen(plugins.eintraege.single, PluginUpdateStufe.benachrichtigen);
       expect(grund(), isNull);
     });
 
@@ -277,15 +283,15 @@ void main() {
 
     test('Tag und Schalter überstehen das Speichern und Laden der Einstellungen', () {
       einstellungen.pluginUpdates = {
-        'a': const PluginUpdateStand(aus: true),
+        'a': const PluginUpdateStand(stufe: PluginUpdateStufe.nichtSuchen),
         'b': const PluginUpdateStand(zuletzt: '2026-11-13'),
       };
       final gelesen = Einstellungen.aus(jsonDecode(jsonEncode(einstellungen.zuJson())) as Map<String, dynamic>,
           Einstellungen());
-      expect(gelesen.pluginUpdates['a']?.aus, isTrue);
-      expect(gelesen.pluginUpdates['b']?.aus, isFalse);
+      expect(gelesen.pluginUpdates['a']?.stufe, PluginUpdateStufe.nichtSuchen);
+      expect(gelesen.pluginUpdates['b']?.stufe, PluginUpdateStufe.benachrichtigen);
       expect(gelesen.pluginUpdates['b']?.zuletzt, '2026-11-13');
-      expect(pluginUpdatesAus({'x': 'kaputt', 'y': {'aus': 'ja'}})['y']?.aus, isFalse);
+      expect(pluginUpdatesAus({'x': 'kaputt', 'y': {'aus': 'ja'}})['y']?.stufe, PluginUpdateStufe.benachrichtigen);
     });
   });
 
@@ -296,10 +302,10 @@ void main() {
       expect(versionVergleich(versionAusTag('v0.9.9')!, '1.0.0'), -1);
     });
 
-    test('das Update-Archiv heißt <kurzname>_<system>_<arch>_<Version>.zip, die Datei im Temp-Verzeichnis nicht wie die von moocp', () {
+    test('das Update-Archiv heißt <kurzname>_<system>_<arch>_<Version>.moocp oder <kurzname>_<Version>.moocp, die Datei im Temp-Verzeichnis nicht wie die von moocp', () {
       final b = PluginBeschreibung.ausJson(_manifest(kurzname: 'update'));
       final u = pluginUpdate(b, Protokoll(), system: 'linux', arch: 'x64');
-      expect(u.archivName?.call('1.2.0'), 'update_linux_x64_1.2.0.zip');
+      expect(u.archivNamen?.call('1.2.0'), ['update_linux_x64_1.2.0.moocp', 'update_1.2.0.moocp']);
       expect(u.quellen, ['beispiel-org/beispiel-plugin']);
       final datei = p.basename(installerDatei('1.2.0', praefix: u.dateiPraefix).path);
       expect(datei, 'moocp_plugin_update_update_1.2.0.exe');
@@ -319,9 +325,9 @@ void main() {
         ..addFile(ArchiveFile.bytes('plugin.json', utf8.encode(jsonEncode(_manifest(version: '2.0.0')))))
         ..addFile(ArchiveFile.bytes('plugin.exe', utf8.encode('v2'))..mode = 0x1ed);
       final bytes = ZipEncoder().encode(archiv);
-      final zipDatei = File(p.join(tempUpdate.path, 'beispiel_linux_x64_2.0.0.zip'))..writeAsBytesSync(bytes);
+      final zipDatei = File(p.join(tempUpdate.path, 'beispiel_linux_x64_2.0.0.moocp'))..writeAsBytesSync(bytes);
       final digest = sha256.convert(bytes).toString();
-      File('${zipDatei.path}.sha256').writeAsStringSync('$digest  beispiel_linux_x64_2.0.0.zip\n');
+      File('${zipDatei.path}.sha256').writeAsStringSync('$digest  beispiel_linux_x64_2.0.0.moocp\n');
 
       final protokoll = Protokoll();
       final ergebnis = await pluginArchivUpdateAusfuehren(
@@ -587,8 +593,8 @@ void main() {
       expect(plugins.stand(plugins.eintraege.single).zustand, PluginZustand.zugestimmt);
 
       // Fehlerhaftes Archiv (falsche Prüfsumme) wirft UpdateFehler, nie „Installer ließ sich nicht starten“
-      final kaputt = File(p.join(wurzel.path, 'beispiel_linux_x64_1.1.0.zip'))..writeAsStringSync('kaputt');
-      File('${kaputt.path}.sha256').writeAsStringSync('${'0' * 64}  beispiel_linux_x64_1.1.0.zip\n');
+      final kaputt = File(p.join(wurzel.path, 'beispiel_linux_x64_1.1.0.moocp'))..writeAsStringSync('kaputt');
+      File('${kaputt.path}.sha256').writeAsStringSync('${'0' * 64}  beispiel_linux_x64_1.1.0.moocp\n');
       await expectLater(
         pluginArchivUpdateAusfuehren(
           kaputt,
@@ -608,9 +614,9 @@ void main() {
         ..addFile(ArchiveFile.bytes('plugin.json', utf8.encode(jsonEncode(_manifest(version: '1.1.0')))))
         ..addFile(ArchiveFile.bytes('plugin.exe', utf8.encode('Programm 1.1.0'))..mode = 0x1ed);
       final bytes = ZipEncoder().encode(archiv);
-      final zip = File(p.join(wurzel.path, 'beispiel_linux_x64_1.1.0.zip'))..writeAsBytesSync(bytes);
+      final zip = File(p.join(wurzel.path, 'beispiel_linux_x64_1.1.0.moocp'))..writeAsBytesSync(bytes);
       final digest = sha256.convert(bytes).toString();
-      File('${zip.path}.sha256').writeAsStringSync('$digest  beispiel_linux_x64_1.1.0.zip\n');
+      File('${zip.path}.sha256').writeAsStringSync('$digest  beispiel_linux_x64_1.1.0.moocp\n');
 
       await pluginArchivUpdateAusfuehren(
         zip,

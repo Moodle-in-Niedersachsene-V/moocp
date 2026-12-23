@@ -9,8 +9,8 @@
 // eingeschaltet ist: Das Einschalten im Dialog „Plugins“ wirkt für Aufrufe
 // sofort, und dafür muss es schon laufen.
 //
-// Start: ein freier Port auf 127.0.0.1 als Kommandozeilenparameter
-// (`--port <Zahl>`), ein bei jedem Start neu erzeugter Schlüssel in der
+// Start: die `argumente` aus der Beschreibungsdatei, dann ein freier Port auf
+// 127.0.0.1 als Kommandozeilenparameter (`--port <Zahl>`), ein bei jedem Start neu erzeugter Schlüssel in der
 // Umgebung des Prozesses (verbindung.dart, schluesselVariable), nie auf der
 // Kommandozeile. Gemessen unter Windows (test/plugin_start_test.dart): Die
 // Kommandozeile des Plugin-Prozesses, wie Win32_Process sie jedem Programm
@@ -366,6 +366,8 @@ class LaufendePlugins implements WerkzeugQuelle {
         }
       }
       _aktiveProfileJePlugin[ordner] = Set<String>.from(jetztAktiv);
+      // Ein Rückruf, der während des Laufs bekannt wird, beendet das Plugin.
+      if (_plugins?.rueckrufGrund(l.eintrag) != null) unawaited(pluginBeenden(l.eintrag));
     }
   }
 
@@ -621,7 +623,8 @@ class LaufendePlugins implements WerkzeugQuelle {
         _protokoll.eintrag(Art.fehler, 'Plugin „${e.anzeigename}“ nicht gestartet: $grund');
         continue;
       }
-      if (stand.zustand != PluginZustand.zugestimmt || _bekannt(e.ordner)) continue;
+      // Ein Plugin ohne Programm (E46) besteht nur aus Skills: nichts zu starten.
+      if (stand.zustand != PluginZustand.zugestimmt || e.ohneProgramm || _bekannt(e.ordner)) continue;
       if (_angehaengt case final a? when a.plugin.kurzname == e.beschreibung!.kurzname) {
         const grund = 'In diesem Lauf ist ein Entwicklungs-Plugin mit demselben Kurznamen angehängt.';
         _fehler[e.ordner] = grund;
@@ -663,6 +666,8 @@ class LaufendePlugins implements WerkzeugQuelle {
 
   Future<_Laufend> _starten(PluginEintrag e) async {
     final b = e.beschreibung!;
+    // Der Rückruf vor jedem Start, auch vor einem Neustart (E46).
+    if (_plugins?.rueckrufGrund(e) case final grund?) throw PluginFehler('Zurückgerufen: $grund');
     // Die Schnittstelle vor jedem Start, auch vor einem Neustart
     // (schnittstelle.dart). Ein unpassendes Plugin lädt schon beim Suchen
     // nicht (plugins.dart); diese Prüfung hält das fest, gleich woher der
@@ -714,7 +719,7 @@ class LaufendePlugins implements WerkzeugQuelle {
     try {
       prozess = await starter(
         e.programmPfad!,
-        ['--port', '$port'],
+        [...b.argumente, '--port', '$port'],
         umgebung: {schluesselVariable: schluessel},
         arbeitsordner: e.pfad,
       );

@@ -437,7 +437,8 @@ class MoodleDoppel {
         antwort = _dynamisch(args);
       } else if (lesedienste[name] case final lesen?) {
         _lesen(name);
-        antwort = lesen(args);
+        final gelesen = lesen(args);
+        antwort = gelesen is Future ? await gelesen : gelesen;
       } else if (schreibdienste[name] case final schreiben?) {
         Object? ergebnis;
         if (!_schreiben(name, () => ergebnis = schreiben(args))) throw _Fehler('ZZ abgelehnt', ablehnenCode);

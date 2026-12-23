@@ -75,6 +75,16 @@ WerkzeuglisteOrt _tempListe() {
 
 /// Was der Dialog „KI-Werkzeuge einrichten“ nach erfolgreichem
 /// „Aktualisieren“ sagt.
+/// Der Dialog „KI-Werkzeuge einrichten“ hat zwei Schritte; Skills und
+/// „Installieren“ stehen im zweiten. Fehlt nur etwas an den Skills, beginnt
+/// der Dialog schon dort.
+Future<void> _zumZweitenSchritt(WidgetTester tester) async {
+  final weiter = find.byKey(const Key('einrichtung-weiter'));
+  if (weiter.evaluate().isEmpty) return;
+  await tester.tap(weiter);
+  await tester.pumpAndSettle();
+}
+
 const _eingerichtetText = 'Eingerichtet. Im KI-Werkzeug eine neue Sitzung starten, damit die Änderungen wirken.';
 
 /// Wartet, bis der Kanal die Liste für [mcpName] abgelegt hat: Die Liste
@@ -228,13 +238,16 @@ Instanz _instanz(Einstellungen e, Protokoll protokoll, Profil profil,
   return Instanz(zugang, freigaben, McpDienst(e, zugang, ansicht, freigaben, 'arbeitsordner', profil: profil));
 }
 
+/// Die Profile, für die die App zuletzt die Einrichtung geprüft hat.
+List<Einrichtungsprofil> _geprueft = const [];
+
 /// Alles eingerichtet: Die echte Prüfung sähe auf dem Rechner nach.
 Future<Einrichtungsstand> _eingerichtet() async => Einrichtungsstand(
       werkzeuge: [
         Werkzeugstand(
           werkzeug: ClaudeCode(const {}),
           gewaehlt: true,
-          verbindung: Verbindung.aktuell,
+          verbindungen: [Profilverbindung(const Einrichtungsprofil('Moodle', 'moodle'), Verbindung.aktuell)],
           skills: const [],
           stand: const {},
           entfernen: const {},
@@ -319,6 +332,10 @@ EntwicklungsPlugin _entwicklungsPlugin({List<Zusatzadresse> adressen = const []}
 PluginEntscheidung _zugestimmt(Set<String> profile, {bool ja = true}) =>
     PluginEntscheidung(version: '1.0', pruefsumme: 'summe-1.0', zugestimmt: ja, profile: profile);
 
+/// Unter „Plugins“ steht der Name auch in der Liste; gemeint sind die
+/// Einzelheiten rechts.
+Finder _inEinzelheiten(Finder was) => find.descendant(of: find.byKey(const Key('plugin-details')), matching: was);
+
 void main() {
   late Directory brueckenOrdner;
   setUp(() {
@@ -375,7 +392,8 @@ void main() {
       weitere: instanzen.sublist(1),
       profilWerkzeuge: const [],
       instanzErstellen: (neu) => _instanz(einstellungen, protokoll, neu),
-      einrichtungsstand: () {
+      einrichtungsstand: (profile) {
+        _geprueft = profile;
         ablauf?.add('einrichtung');
         return _eingerichtet();
       },
@@ -410,6 +428,12 @@ void main() {
 
   final standard = _profil(Profil.standardKennung, 'Moodle', 'moodle', 47811);
   final test = _profil('k2', 'Moodle Test', 'moodle-test', 47812);
+
+  testWidgets('die Einrichtung prüft alle Instanzprofile, auch nie angemeldete', (tester) async {
+    await starten(tester, [standard, test]);
+
+    expect(_geprueft.map((pr) => (pr.name, pr.mcpName)), [('Moodle', 'moodle'), ('Moodle Test', 'moodle-test')]);
+  });
 
   group('Ein Profil: die App sieht aus wie vor den Profilen', () {
     testWidgets('keine Auswahl, kein Profilname in der Titelzeile; Bearbeiten gibt es', (tester) async {
@@ -449,7 +473,7 @@ void main() {
 
       await tester.tap(find.byKey(const Key('kategorie-aiTools')));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Verbindung zur App und die Skills'), findsOneWidget);
+      expect(find.textContaining('bekommt die Verbindung zur App'), findsOneWidget);
       expect(find.textContaining('(moodle)'), findsNothing);
     });
 
@@ -1572,13 +1596,13 @@ void main() {
 
       Future<Einrichtungsstand> pruefen() => einrichtungPruefen(
             umgebung: env,
-            name: 'moodle-test',
+            profile: const [Einrichtungsprofil('Moodle Test', 'moodle-test')],
             skills: const [],
             wahlSkills: const {},
             gefunden: [codex],
           );
       final stand = await pruefen();
-      expect(stand.werkzeuge.single.verbindung, Verbindung.veraltet);
+      expect(stand.werkzeuge.single.verbindungen.single.verbindung, Verbindung.veraltet);
 
       await tester.pumpWidget(MaterialApp(
         home: EinrichtungDialog(
@@ -1586,11 +1610,10 @@ void main() {
           pruefen: pruefen,
           einstellungen: Einstellungen(),
           protokoll: Protokoll(),
-          servername: 'moodle-test',
-          profilname: 'Moodle Test',
         ),
       ));
-      expect(find.text('Moodle Test (moodle-test) — KI-Werkzeuge einrichten'), findsOneWidget);
+      expect(find.text('KI-Werkzeuge einrichten'), findsOneWidget);
+      await _zumZweitenSchritt(tester);
       await tester.tap(find.text('Aktualisieren'));
       await bisGefunden(tester, find.text(_eingerichtetText));
       await tester.pumpAndSettle();
@@ -1601,7 +1624,7 @@ void main() {
       expect(toml, contains("args = ['--profil', 'moodle-test']"));
       expect(toml, isNot(contains('Bearer')));
       expect(toml, isNot(contains('127.0.0.1')));
-      expect((await pruefen()).werkzeuge.single.verbindung, Verbindung.aktuell);
+      expect((await pruefen()).werkzeuge.single.verbindungen.single.verbindung, Verbindung.aktuell);
     });
   });
 
@@ -1668,6 +1691,7 @@ void main() {
       const text = 'Wirkt in Codex und in Codex-Sitzungen der ChatGPT-App, nicht im normalen Chat der App.';
       expect(find.text(text), findsOneWidget, reason: 'unter dem Namen des Werkzeugs');
       expect(find.text('Verbindung und Skills sind aktuell.'), findsOneWidget);
+      await _zumZweitenSchritt(tester);
       expect(find.text('Codex (ChatGPT-App oder CLI): $text'), findsOneWidget, reason: 'und im Abschluss');
       expect(ClaudeCode(const {}).wirkt,
           'Wirkt in Claude Code und im Reiter „Code“ von Claude Desktop, nicht im normalen Chat.');
@@ -1678,6 +1702,7 @@ void main() {
     testWidgets('nur der wählbare Skill hat einen Haken mit seiner Beschreibung, vorgegeben aus', (tester) async {
       await aufbauen(tester);
       await zeigen(tester);
+      await _zumZweitenSchritt(tester);
 
       expect(find.text('Wählbare Skills'), findsOneWidget);
       expect(find.text(beschreibung), findsOneWidget);
@@ -1700,6 +1725,7 @@ void main() {
       codex = CodexCli(env);
       einstellungen = _EinstellungenOhneDatei();
       await zeigen(tester);
+      await _zumZweitenSchritt(tester);
 
       expect(find.text('Installieren'), findsOneWidget);
       expect(find.text('Aktualisieren'), findsNothing);
@@ -1709,6 +1735,7 @@ void main() {
         (tester) async {
       await aufbauen(tester);
       await zeigen(tester);
+      await _zumZweitenSchritt(tester);
 
       await tester.tap(haken);
       await abwarten(tester, find.text('nicht installiert: lernsituation'));
@@ -1768,6 +1795,7 @@ void main() {
         ),
       ));
 
+      await _zumZweitenSchritt(tester);
       final pluginHaken = find.widgetWithText(CheckboxListTile, 'Skill beispiel-vorlage (Plugin „Beispiel“)');
       expect(pluginHaken, findsOneWidget);
       expect(find.text('Eine Vorlage zum Ausprobieren.'), findsOneWidget);
@@ -2090,8 +2118,8 @@ void main() {
       await tester.tap(find.byKey(const Key('kategorie-plugins')));
       await tester.pumpAndSettle();
 
-      expect(find.text('Beispiel-Plugin'), findsOneWidget);
-      expect(find.text('Version 1.0'), findsOneWidget);
+      expect(_inEinzelheiten(find.text('Beispiel-Plugin')), findsOneWidget);
+      expect(_inEinzelheiten(find.text('Version 1.0')), findsOneWidget);
       expect(find.text('Zugestimmt'), findsOneWidget);
       expect(find.byType(CheckboxListTile), findsNothing, reason: 'mit einem Profil gibt es keine Auswahl');
     });
@@ -2165,13 +2193,13 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('kategorie-plugins')));
       await tester.pumpAndSettle();
-      expect(find.text('Wird nicht geladen'), findsOneWidget);
+      expect(_inEinzelheiten(find.text('Wird nicht geladen')), findsOneWidget);
       expect(find.text('Die Beschreibungsdatei plugin.json fehlt.'), findsOneWidget);
       expect(find.text('Zustimmung ändern …'), findsNothing);
       expect(find.text('Entscheiden …'), findsNothing);
     });
 
-    testWidgets('je Plugin lässt sich die Update-Prüfung abschalten, gespeichert in den Einstellungen', (tester) async {
+    testWidgets('je Plugin lässt sich die Update-Stufe wählen, gespeichert in den Einstellungen', (tester) async {
       final a = await starten(tester, [standard],
           plugins: [_pluginEintrag(quellen: ['beispiel-org/beispiel-plugin'])],
           entscheidungen: {'beispiel': _zugestimmt({Profil.standardKennung})});
@@ -2180,16 +2208,20 @@ void main() {
       await tester.tap(find.byKey(const Key('kategorie-plugins')));
       await tester.pumpAndSettle();
 
-      final schalter = find.byKey(const Key('plugin-update-beispiel'));
-      expect(tester.widget<CheckboxListTile>(schalter).value, isTrue, reason: 'vorgegeben ist an');
+      final schalter = find.byKey(const Key('plugin-update-stufe-beispiel'));
+      PluginUpdateStufe? stufe() => tester.widget<DropdownButton<PluginUpdateStufe>>(schalter).value;
+      expect(stufe(), PluginUpdateStufe.benachrichtigen, reason: 'Vorgabe');
       expect(find.textContaining('beispiel-org/beispiel-plugin'), findsOneWidget);
       final vorher = a.einstellungen.gespeichert;
+      await tester.ensureVisible(schalter);
       await tester.tap(schalter);
       await tester.pumpAndSettle();
-      expect(tester.widget<CheckboxListTile>(schalter).value, isFalse);
-      expect(a.einstellungen.pluginUpdates['beispiel']?.aus, isTrue);
+      await tester.tap(find.text('nicht suchen').last);
+      await tester.pumpAndSettle();
+      expect(stufe(), PluginUpdateStufe.nichtSuchen);
+      expect(a.einstellungen.pluginUpdates['beispiel']?.stufe, PluginUpdateStufe.nichtSuchen);
       expect(a.einstellungen.gespeichert, vorher + 1);
-      expect(find.text('Plugin zulassen'), findsNothing, reason: 'der Schalter fragt nicht nach der Zustimmung');
+      expect(find.text('Plugin zulassen'), findsNothing, reason: 'die Stufe fragt nicht nach der Zustimmung');
     });
 
     testWidgets('ohne Update-Quellen gibt es keinen Schalter', (tester) async {
@@ -2199,7 +2231,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('kategorie-plugins')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('plugin-update-beispiel')), findsNothing);
+      expect(find.byKey(const Key('plugin-update-stufe-beispiel')), findsNothing);
     });
 
     testWidgets('passt die Schnittstelle nicht, sagt es ein Dialog vor der Zustimmung; das Plugin bleibt aus', (tester) async {

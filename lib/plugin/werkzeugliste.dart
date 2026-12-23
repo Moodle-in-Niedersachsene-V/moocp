@@ -31,6 +31,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import '../marketplace/vermerke.dart';
 import '../einstellungen.dart';
 import '../freigabe.dart';
 import '../mcp/mcp_dienst.dart';
@@ -80,6 +81,7 @@ Future<Map<String, dynamic>> werkzeuglisteFuerBruecke({
         pluginsOrdner: plugins(),
         eingebaut: await dienst(const []).eingebauteWerkzeugnamen(),
         profilKennung: profil.kennung,
+        vermerke: PluginVermerke.neben(einstellungen(), protokoll),
       );
       if (werkzeuge.isNotEmpty) {
         return await dienst([GemerkteWerkzeuge(profil.kennung, werkzeuge)]).werkzeugliste();
@@ -139,6 +141,7 @@ Future<List<WerkzeugBeschreibung>> gemerkteWerkzeuge({
   required Directory pluginsOrdner,
   required Set<String> eingebaut,
   required String profilKennung,
+  PluginVermerke? vermerke,
 }) async {
   // Dieselbe Suche und derselbe Stand der Zustimmung wie beim Start der App:
   // Was sie als zugestimmt und im Profil eingeschaltet nennt, gilt auch hier.
@@ -148,7 +151,7 @@ Future<List<WerkzeugBeschreibung>> gemerkteWerkzeuge({
   } on FileSystemException {
     return const [];
   }
-  final plugins = Plugins(Einstellungen(plugins: entscheidungen), Protokoll(), eintraege);
+  final plugins = Plugins(Einstellungen(plugins: entscheidungen), Protokoll(), eintraege)..vermerke = vermerke;
   final vergeben = {...eingebaut};
   final ergebnis = <WerkzeugBeschreibung>[];
   for (final stand in plugins.aktivIn(profilKennung)) {

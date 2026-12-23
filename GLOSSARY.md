@@ -201,7 +201,7 @@ _Englisch_: tool
 _Nicht zu verwechseln mit_: Skill.
 
 **Plugin**
-Eine zusätzlich installierbare Erweiterung der App aus einem eigenen Projekt, die eigene Werkzeuge und Skills mitbringt. Die App nutzt ein Plugin erst, nachdem die Lehrkraft genau diesem Stand zugestimmt hat (Zustimmung).
+Eine zusätzlich installierbare Erweiterung der App aus einem eigenen Projekt, die eigene Werkzeuge und Skills mitbringt, mit eigenem Programm oder ohne (dann nur Skills). Die App nutzt ein Plugin erst, nachdem die Lehrkraft genau diesem Stand zugestimmt hat (Zustimmung).
 _Englisch_: plugin
 _Nicht zu verwechseln mit_: Moodle-Plugin (eine Erweiterung der Moodle-Instanz; die App setzt keines voraus).
 _Vermeiden_: internes Plugin, Modul als Bezeichnung für Teile der App selbst; „Plugin“ allein, wo auch ein Moodle-Plugin gemeint sein kann (dann „moocp-Plugin“ oder „Moodle-Plugin“)

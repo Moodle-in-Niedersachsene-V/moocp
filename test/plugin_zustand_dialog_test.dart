@@ -133,9 +133,15 @@ void main() {
         ),
       );
 
-      expect(find.textContaining('Problem'), findsOneWidget);
+      // „Problem“ steht auch in der Liste links; gemeint sind die Einzelheiten.
+      expect(
+        find.descendant(of: find.byKey(const Key('plugin-details')), matching: find.textContaining('Problem')),
+        findsOneWidget,
+      );
       expect(find.text('Fremder Dienst antwortet mit 503.'), findsOneWidget);
 
+      await tester.ensureVisible(find.byKey(const Key('plugin-zustand-beispiel')));
+      await tester.pump();
       await tester.tap(find.byKey(const Key('plugin-zustand-beispiel')));
       await tester.pumpAndSettle();
 
@@ -181,6 +187,8 @@ void main() {
         ),
       );
 
+      await tester.ensureVisible(find.byKey(const Key('plugin-zustand-beispiel')));
+      await tester.pump();
       await tester.tap(find.byKey(const Key('plugin-zustand-beispiel')));
       await tester.pumpAndSettle();
 

@@ -8,6 +8,10 @@
 // mit einer unterschriebenen Adresse; ohne Prüfung des Ziels wäre die Liste
 // wertlos.
 //
+// Der Marketplace (lib/marketplace) fragt über dieselbe Liste: die Liste aus
+// [marketplaceHerkunft] und je Eintrag nur Release-Downloads aus dessen
+// Repository ([neuesteReleaseDatei]).
+//
 // Mehr als diese Liste gibt es nicht: keine Einstellung für eine andere
 // Herkunft, kein Herunterladen beliebiger Adressen. Was hier nicht steht,
 // fragt die App nicht an. Und was hier steht, bekommt nichts von Moodle zu
@@ -28,6 +32,36 @@
 /// einzige dieser Adressen übernähme, könnte mit einer hohen Versionsnummer
 /// ein Update unterschieben.
 const List<String> herkuenfte = ['Moodle-in-Niedersachsene-V/moocp', 'topse/moocp'];
+
+/// Das Repository des Marketplace (E46) und seine eine Datei.
+const String marketplaceHerkunft = 'Moodle-in-Niedersachsene-V/moocp-plugins';
+const String marketplaceListenDatei = 'moocp-plugins.json';
+
+/// Ein Dateiname im Release: ohne Pfad, ohne „?“ und „#“.
+final RegExp _releaseDateiMuster = RegExp(r'^[A-Za-z0-9_-][A-Za-z0-9._-]{0,120}$');
+
+/// Die Datei [datei] aus dem neuesten Release von [herkunft], als
+/// Release-Download ohne die GitHub-API: Sie zählt nicht in deren Grenze je
+/// Rechneradresse, die sich eine ganze Schule teilt (E46). Wirft
+/// [ArgumentError] bei einer ungültigen Herkunft oder einem Namen mit Pfad.
+Uri neuesteReleaseDatei(String herkunft, String datei) {
+  if (!herkunftGueltig(herkunft)) {
+    throw ArgumentError.value(herkunft, 'herkunft', 'kein Repository der Form Besitzer/Name');
+  }
+  if (!_releaseDateiMuster.hasMatch(datei) || datei.contains('..')) {
+    throw ArgumentError.value(datei, 'datei', 'kein einfacher Dateiname');
+  }
+  return Uri.parse('https://github.com/$herkunft/releases/latest/download/$datei');
+}
+
+/// Die README eines Repositorys, zum Öffnen im Browser der Lehrkraft; die App
+/// selbst fragt sie nie an. Wirft [ArgumentError] bei einer ungültigen Herkunft.
+Uri readmeAdresse(String herkunft) {
+  if (!herkunftGueltig(herkunft)) {
+    throw ArgumentError.value(herkunft, 'herkunft', 'kein Repository der Form Besitzer/Name');
+  }
+  return Uri.parse('https://github.com/$herkunft#readme');
+}
 
 /// Ein Repository bei GitHub, wie es als Herkunft zulässig ist: schlicht
 /// „Besitzer/Name“. Der Besitzer besteht aus Buchstaben, Ziffern und Bindestrichen
@@ -84,7 +118,8 @@ String? updateGesperrt(Uri uri, {required bool download, List<String> quellen = 
         : 'keine erlaubte Release-Abfrage';
   }
   if (uri.host == 'github.com') {
-    return gueltige.any((h) => uri.path.startsWith('/$h/releases/download/'))
+    return gueltige.any((h) =>
+            uri.path.startsWith('/$h/releases/download/') || uri.path.startsWith('/$h/releases/latest/download/'))
         ? null
         : 'kein Download eines Releases aus den hinterlegten Repositorys';
   }

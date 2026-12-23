@@ -3,13 +3,21 @@
   "title": "plugin.json eines moocp-Plugins",
   "description": "Die formalen Regeln der Beschreibungsdatei. Was sich so nicht ausdrücken lässt (Muster der Zusatzadressen, vorhandene Dateien, Zeichen in Texten), prüft erst moocp. Unbekannte Felder überliest moocp.",
   "type": "object",
-  "required": ["name", "shortName", "version", "apiVersion", "program", "publisher"],
+  "required": ["name", "shortName", "version", "apiVersion", "publisher"],
   "properties": {
     "name": { "$ref": "#/$defs/text", "maxLength": 60, "description": "Anzeigename" },
     "shortName": { "type": "string", "pattern": "^[a-z][a-z0-9]{0,11}$", "description": "Kurzname; jedes Werkzeug beginnt damit" },
     "version": { "$ref": "#/$defs/text", "maxLength": 30 },
     "apiVersion": { "const": 3, "description": "Version der Plugin-Schnittstelle" },
-    "program": { "$ref": "#/$defs/text", "description": "Programm, relativ zum Plugin-Ordner" },
+    "program": { "type": ["string", "null"], "pattern": "\\S", "description": "Programm, relativ zum Plugin-Ordner; ohne es bringt das Plugin nur Skills mit" },
+    "arguments": {
+      "type": ["array", "null"],
+      "maxItems": 20,
+      "items": { "$ref": "#/$defs/text", "maxLength": 200 },
+      "description": "Startargumente vor --port, nur mit program"
+    },
+    "description": { "type": ["string", "null"], "pattern": "\\S", "maxLength": 300, "description": "Kurzbeschreibung für den Marketplace" },
+    "image": { "type": ["string", "null"], "pattern": "\\S", "maxLength": 100, "description": "Bild im Release für den Marketplace, nur der Dateiname" },
     "publisher": { "$ref": "#/$defs/text", "maxLength": 100, "description": "Wer das Plugin herausgibt" },
     "tools": { "type": ["boolean", "null"], "description": "true, wenn das Plugin Werkzeuge für die KI meldet" },
     "actions": {
@@ -48,6 +56,23 @@
       "additionalProperties": { "$ref": "#/$defs/text", "maxLength": 300 }
     },
     "developmentPort": { "type": ["integer", "null"], "minimum": 1, "maximum": 65535 }
+  },
+  "if": {
+    "anyOf": [{ "not": { "required": ["program"] } }, { "properties": { "program": { "type": "null" } } }]
+  },
+  "then": {
+    "$comment": "Ohne program: nur Skills, und mindestens einer.",
+    "anyOf": [
+      { "required": ["skills"], "properties": { "skills": { "type": "array", "minItems": 1 } } },
+      { "required": ["optionalSkills"], "properties": { "optionalSkills": { "type": "object", "minProperties": 1 } } }
+    ],
+    "properties": {
+      "tools": { "enum": [false, null] },
+      "actions": { "type": ["array", "null"], "maxItems": 0 },
+      "additionalAddresses": { "type": ["array", "null"], "maxItems": 0 },
+      "arguments": { "type": ["array", "null"], "maxItems": 0 },
+      "developmentPort": { "type": "null" }
+    }
   },
   "$defs": {
     "text": { "type": "string", "pattern": "\\S" }

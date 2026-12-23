@@ -1751,17 +1751,38 @@ Future<bool> _eintragDa(KiWerkzeug w, [String name = mcpName]) async {
 // Alles zusammen
 // ---------------------------------------------------------------------------
 
+/// Ein Instanzprofil, wie die Einrichtung es braucht: der Anzeigename für den
+/// Dialog und der technische Name, unter dem sein Eintrag in jedem KI-Werkzeug
+/// steht und den die Brücke als Profil bekommt (E31).
+class Einrichtungsprofil {
+  const Einrichtungsprofil(this.name, this.mcpName);
+  final String name;
+  final String mcpName;
+
+  /// „Moodle Test (moodle-test)“.
+  String get anzeige => '$name ($mcpName)';
+}
+
+/// Der Stand des MCP-Eintrags eines Profils in einem Werkzeug.
+class Profilverbindung {
+  Profilverbindung(this.profil, this.verbindung, {this.kanalUmstellen = false});
+  final Einrichtungsprofil profil;
+  final Verbindung verbindung;
+
+  /// Ob ein veralteter Eintrag noch auf dem alten, ungeschützten Kanal liegt.
+  final bool kanalUmstellen;
+}
+
 /// Der Stand eines Werkzeugs: was dort fehlt und was „Installieren" dort tun
 /// würde.
 class Werkzeugstand {
   Werkzeugstand({
     required this.werkzeug,
     required this.gewaehlt,
-    required this.verbindung,
+    required this.verbindungen,
     required this.skills,
     required this.stand,
     required this.entfernen,
-    this.kanalUmstellen = false,
   });
 
   final KiWerkzeug werkzeug;
@@ -1769,10 +1790,8 @@ class Werkzeugstand {
   /// Ob die Lehrkraft dieses Werkzeug eingerichtet haben will.
   final bool gewaehlt;
 
-  final Verbindung verbindung;
-
-  /// Ob ein veralteter Eintrag noch auf dem alten, ungeschützten Kanal liegt.
-  final bool kanalUmstellen;
+  /// Der MCP-Eintrag je Instanzprofil, in der Reihenfolge der Profile.
+  final List<Profilverbindung> verbindungen;
 
   /// Die Skills, die hier installiert sein sollen.
   final List<SkillPaket> skills;
@@ -1785,11 +1804,25 @@ class Werkzeugstand {
   /// (`verwaist` in [einrichtungPruefen]).
   final Set<String> entfernen;
 
-  bool get verbunden => verbindung == Verbindung.aktuell;
+  /// Ob die Einträge aller Profile stimmen.
+  bool get verbunden => verbindungen.every((v) => v.verbindung == Verbindung.aktuell);
 
-  /// Ob hier alles steht, was es braucht -- die Bedingung dafür, dass die
-  /// App überhaupt läuft (eines reicht).
-  bool get fertig => gewaehlt && verbunden && skills.every((s) => stand[s.name]!.aktuell) && entfernen.isEmpty;
+  /// Ob in diesem Werkzeug ein Eintrag irgendeines Profils steht.
+  bool get eingetragen => verbindungen.any((v) => v.verbindung != Verbindung.fehlt);
+
+  bool get _skillsStehen => skills.every((s) => stand[s.name]!.aktuell) && entfernen.isEmpty;
+
+  /// Ob hier mit der App gearbeitet werden kann: die Skills der App aktuell
+  /// und mindestens ein Profil verbunden. Skills von Plugins (noch nicht
+  /// installiert oder zu entfernen) sperren nicht, sie bleiben zu erledigen
+  /// ([fertig]). Das ist die Bedingung dafür, dass die App
+  /// überhaupt läuft (ein Werkzeug reicht) -- ein Profil, dessen Eintrag
+  /// scheitert, sperrt die übrigen nicht aus.
+  bool get nutzbar => gewaehlt && verbindungen.any((v) => v.verbindung == Verbindung.aktuell) &&
+      skills.every((s) => s.herkunft == SkillHerkunft.plugin || stand[s.name]!.aktuell);
+
+  /// Ob hier alles steht, was es braucht, für jedes Profil.
+  bool get fertig => gewaehlt && verbunden && _skillsStehen;
 
   /// Ob die App einen Eintrag in diesem Werkzeug selbst entfernen kann
   /// (Claude Code nur mit claude.exe).
@@ -1801,12 +1834,12 @@ class Werkzeugstand {
   /// erledigen. Der Dialog sagt trotzdem, was von Hand zu tun ist.
   bool get brauchtEtwas => gewaehlt
       ? !fertig
-      : (verbindung != Verbindung.fehlt && austragbar) || entfernen.isNotEmpty;
+      : (eingetragen && austragbar) || entfernen.isNotEmpty;
 
   /// Ob „Installieren" hier etwas bewirken kann: die Verbindung, wenn die
   /// App sie selbst einträgt, die Skills immer.
   bool get machbar =>
-      (gewaehlt ? !verbunden && werkzeug.bedienbar : verbindung != Verbindung.fehlt && austragbar) ||
+      (gewaehlt ? !verbunden && werkzeug.bedienbar : eingetragen && austragbar) ||
       skills.any((s) => !stand[s.name]!.aktuell) ||
       entfernen.isNotEmpty;
 }
@@ -1815,6 +1848,7 @@ class Einrichtungsstand {
   Einrichtungsstand({
     required this.werkzeuge,
     required this.skills,
+    this.profile = const [],
     this.wahlSkills = const {},
     this.gewaehlt = const {},
     this.skillFehler = const [],
@@ -1837,6 +1871,9 @@ class Einrichtungsstand {
 
   /// Alle Skills, die die Einrichtung kennt ([skillPaketeFinden]).
   final List<SkillPaket> skills;
+
+  /// Die Instanzprofile, für die geprüft wurde.
+  final List<Einrichtungsprofil> profile;
 
   /// Die wählbaren Skills mit dem Satz, der im Dialog dabeisteht; alle anderen
   /// in [skills] sind immer dabei.
@@ -1861,12 +1898,12 @@ class Einrichtungsstand {
   /// gewählten.
   List<SkillPaket> get gewollt => _gewollt(skills, wahlSkills, gewaehlt);
 
-  /// Ob mindestens ein Werkzeug fertig eingerichtet ist. Nur dann läuft die
+  /// Ob mindestens ein Werkzeug nutzbar ist ([Werkzeugstand.nutzbar]). Nur dann läuft die
   /// App (einrichtung_dialog.dart): Für Claude, Codex und LM Studio
   /// zusammen gilt, was E13 für Claude Code allein sagte -- einen Zustand
   /// „die App läuft, aber kein KI-Werkzeug kann mit ihr arbeiten" gibt es
   /// nicht.
-  bool get bereit => werkzeuge.any((w) => w.fertig);
+  bool get bereit => werkzeuge.any((w) => w.nutzbar);
 
   /// Ob an Verbindung oder Skills noch etwas zu tun ist.
   bool get brauchtEinrichtung => !bereit || werkzeuge.any((w) => w.brauchtEtwas);
@@ -1884,7 +1921,7 @@ class Einrichtungsstand {
   /// im Dialog „Aktualisieren" statt „Installieren" -- er bringt auf Stand
   /// oder entfernt, statt zum ersten Mal einzurichten.
   bool get schonEingerichtet => werkzeuge.any(
-        (w) => w.verbindung != Verbindung.fehlt || w.stand.values.any((s) => !s.ordnerFehlt),
+        (w) => w.eingetragen || w.stand.values.any((s) => !s.ordnerFehlt),
       );
 }
 
@@ -1893,7 +1930,8 @@ class Einrichtungsstand {
 List<SkillPaket> _gewollt(List<SkillPaket> skills, Map<String, String> wahlSkills, Set<String> gewaehlt) =>
     [for (final s in skills) if (!wahlSkills.containsKey(s.name) || gewaehlt.contains(s.name)) s];
 
-/// Prüft jedes gefundene KI-Werkzeug. [skills] sind alle Skills, die es gibt
+/// Prüft jedes gefundene KI-Werkzeug: den Eintrag jedes Profils in [profile]
+/// und die Skills, die für alle Profile gemeinsam sind (E32). [skills] sind alle Skills, die es gibt
 /// ([skillPaketeFinden] und die der Plugins); [wahlSkills] die darunter
 /// wählbaren mit dem Satz für den Dialog, [gewaehlt] die davon gewählten. Ein
 /// Skill, der nicht in [wahlSkills] steht, ist immer gewollt.
@@ -1921,7 +1959,7 @@ List<SkillPaket> _gewollt(List<SkillPaket> skills, Map<String, String> wahlSkill
 /// Dialog wie ein neues unbrauchbares Paket.
 Future<Einrichtungsstand> einrichtungPruefen({
   required Map<String, String> umgebung,
-  String name = mcpName,
+  List<Einrichtungsprofil> profile = const [Einrichtungsprofil('Moodle', mcpName)],
   required List<SkillPaket> skills,
   required Map<String, String> wahlSkills,
   Set<String> abgewaehlt = const {},
@@ -1977,8 +2015,10 @@ Future<Einrichtungsstand> einrichtungPruefen({
       Werkzeugstand(
         werkzeug: w,
         gewaehlt: gewaehlteWerkzeuge.contains(w.id),
-        verbindung: w.verbindung(name: name),
-        kanalUmstellen: w.kanalVeraltet(name: name),
+        verbindungen: [
+          for (final pr in profile)
+            Profilverbindung(pr, w.verbindung(name: pr.mcpName), kanalUmstellen: w.kanalVeraltet(name: pr.mcpName)),
+        ],
         skills: gewaehlteWerkzeuge.contains(w.id) ? [for (final s in gewollt) if (!fremdHier.contains(s.name)) s] : const [],
         stand: stand,
         entfernen: {
@@ -2004,6 +2044,7 @@ Future<Einrichtungsstand> einrichtungPruefen({
   return Einrichtungsstand(
     werkzeuge: werkzeuge,
     skills: skills,
+    profile: profile,
     wahlSkills: wahlSkills,
     gewaehlt: gewaehlt,
     skillFehler: [...skillFehler, ...konflikte],

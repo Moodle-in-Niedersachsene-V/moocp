@@ -111,7 +111,7 @@ Future<bool> updateSchritt(
         Art.info,
         ja == true
             ? 'Update-Prüfung eingeschaltet: einmal täglich bei GitHub'
-            : 'Update-Prüfung ausgeschaltet: keine Anfrage an GitHub');
+            : 'Update-Prüfung ausgeschaltet');
   }
   // „Jetzt nach Updates suchen" ist für sich eine Zustimmung: Es sucht
   // auch, wenn die tägliche Suche aus ist, aber nur dieses eine Mal.
@@ -296,6 +296,9 @@ class UpdateFrageDialog extends StatelessWidget {
               'GitHub erfährt dabei Ihre IP-Adresse und den Zeitpunkt. Nichts aus Moodle wird übertragen, '
               'kein Benutzername, kein Passwort: Die Prüfung hat ihre eigene Verbindung, ohne '
               'Ihre Moodle-Sitzung.'),
+          const SizedBox(height: 12),
+          const Text('Unabhängig davon sieht moocp bei installierten Plugins einmal täglich nach, ob der '
+              'Marketplace eines zurückgerufen oder eingestellt hat.'),
           const SizedBox(height: 12),
           Text(
               'Ohne Prüfung bleibt alles, wie es ist; neue Versionen finden Sie dann selbst '
@@ -614,7 +617,13 @@ class PluginPruefDialogeUi implements PluginPruefDialoge {
     required this.protokoll,
     required this.eigene,
     this.pluginsOrdner,
+    this.deinstallieren,
   });
+
+  /// Deinstalliert ein Plugin aus einem Hinweis beim Start, mit Rückfrage
+  /// (plugin_verwaltung.dart, pluginDeinstallieren); ohne Angabe fehlt der
+  /// Knopf.
+  final Future<bool> Function(PluginEintrag e)? deinstallieren;
 
   final BuildContext context;
   final Einstellungen einstellungen;
@@ -636,6 +645,49 @@ class PluginPruefDialogeUi implements PluginPruefDialoge {
       builder: (_) => PluginSchnittstelleDialog(eintrag: e, moocpUpdate: moocpUpdate, pruefung: pruefung),
     );
     return ja == true;
+  }
+
+  @override
+  Future<bool> rueckruf(PluginEintrag e, String grund) => _vermerk(
+        e,
+        titel: 'Plugin „${e.anzeigename}“ wurde zurückgerufen',
+        text: 'Grund: $grund\n\nDiese Version startet nicht. In den Einstellungen unter „Plugins“ können Sie '
+            'auf eine neue Version aktualisieren oder das Plugin deinstallieren.'
+            '${_mitSkills(e) ? '\n\nSeine Skills bietet moocp nicht mehr an. In KI-Werkzeugen bereits eingerichtete '
+                      'entfernen Sie unter „KI-Werkzeuge einrichten“.' : ''}',
+        bleiben: 'Schließen',
+      );
+
+  @override
+  Future<bool> eingestellt(PluginEintrag e, String grund) => _vermerk(
+        e,
+        titel: 'Plugin „${e.anzeigename}“ ist eingestellt',
+        text: 'Grund: $grund\n\nEs wird nicht mehr angeboten, läuft aber weiter. Möchten Sie es deinstallieren?',
+        bleiben: 'Behalten',
+      );
+
+  bool _mitSkills(PluginEintrag e) {
+    final b = e.beschreibung;
+    return b != null && (b.skills.isNotEmpty || b.wahlSkills.isNotEmpty);
+  }
+
+  Future<bool> _vermerk(PluginEintrag e, {required String titel, required String text, required String bleiben}) async {
+    if (!context.mounted) return false;
+    final weg = deinstallieren;
+    final ja = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (c) => AlertDialog(
+        title: Text(titel),
+        content: SizedBox(width: 520, child: SingleChildScrollView(child: Text(text))),
+        actions: [
+          if (weg != null) TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Deinstallieren …')),
+          FilledButton(onPressed: () => Navigator.pop(c, false), child: Text(bleiben)),
+        ],
+      ),
+    );
+    if (ja != true || weg == null || !context.mounted) return false;
+    return weg(e);
   }
 
   @override

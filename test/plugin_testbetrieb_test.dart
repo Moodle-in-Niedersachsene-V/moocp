@@ -535,6 +535,7 @@ void main() {
         await d.stoppen();
       });
       await client.initialize();
+      moodle.angefragt.clear(); // the search for what the instance offers (E47)
 
       final text = await client.tool('beispiel_test', const {});
 

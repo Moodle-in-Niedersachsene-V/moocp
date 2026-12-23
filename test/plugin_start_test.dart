@@ -387,6 +387,7 @@ void main() {
       final profil = beispielProfil('standard', 'moodle', await freierPort());
       final l = await starten(await beispielAngenommen([profil]));
       final client = await verbinden(profil, l, moodle: zugang);
+      moodle.angefragt.clear(); // the search for what the instance offers (E47)
 
       final gelesen = await client.tool('beispiel_moodle_lesen', {'kurs': 12});
       final gesperrt = await client.tool('beispiel_moodle_gesperrt', {});
@@ -415,6 +416,7 @@ void main() {
       final l = await starten(await beispielAngenommen([profil]));
       final ordner = Directory(p.join(wurzel.path, 'arbeitsordner'))..createSync();
       final client = await verbinden(profil, l, arbeitsordner: ordner.path, moodle: zugang);
+      moodle.angefragt.clear(); // the search for what the instance offers (E47)
 
       final geladen = await client.tool('beispiel_moodle_datei', {'pfad': '/pluginfile.php/55/mod_folder/content/0/blatt.pdf'});
       final gesperrt = await client.call('tools/call', {
@@ -451,6 +453,7 @@ void main() {
       final profil = beispielProfil('standard', 'moodle', await freierPort());
       final l = await starten(await beispielAngenommen([profil]));
       final client = await verbinden(profil, l, moodle: zugang, freigaben: freigaben);
+      moodle.angefragt.clear(); // the search for what the instance offers (E47)
 
       // Ohne Lauf: geschrieben, aber den Inhalt der Seite danach bekommt das
       // Plugin nicht und kann nicht nachsehen.
@@ -617,6 +620,7 @@ void main() {
       );
       final l = await starten(await beispielAngenommen([profil]));
       final client = await verbinden(profil, l, moodle: zugang, freigaben: freigaben, testzugang: testzugang);
+      moodle.angefragt.clear(); // the search for what the instance offers (E47)
 
       final text = await client.tool('beispiel_moodle_schreiben', {'id': 501, 'notiz': 'Hallo', 'lauf': true});
 
@@ -647,6 +651,7 @@ void main() {
       final profil = beispielProfil('standard', 'moodle', await freierPort());
       final l = await starten(await beispielAngenommen([profil]));
       final client = await verbinden(profil, l, moodle: zugang);
+      moodle.angefragt.clear(); // the search for what the instance offers (E47)
 
       final lauf = await client.tool('beispiel_lauf', {'cmid': 501});
 

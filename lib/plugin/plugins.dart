@@ -16,6 +16,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../einstellungen.dart';
+import '../marketplace/vermerke.dart';
 import '../mcp/werkzeugquelle.dart';
 import '../protokoll.dart';
 import 'beschreibung.dart';
@@ -74,8 +75,14 @@ class PluginEintrag {
   String get anzeigename => beschreibung?.name ?? ordner;
 
   /// Der Pfad des Programms, das ein Start ausführen würde; null, wenn das
-  /// Plugin nicht lädt.
-  String? get programmPfad => beschreibung == null ? null : p.join(pfad, beschreibung!.programm);
+  /// Plugin nicht lädt oder keines hat ([ohneProgramm]).
+  String? get programmPfad => switch (beschreibung?.programm) {
+    final String programm => p.join(pfad, programm),
+    null => null,
+  };
+
+  /// Ob das Plugin nur aus Skills besteht: moocp startet nichts.
+  bool get ohneProgramm => beschreibung != null && beschreibung!.programm == null;
 }
 
 /// Sucht die Plugins in [ordner] (`plugins/` des Einstellungsordners): jeder
@@ -117,14 +124,16 @@ Future<List<PluginEintrag>> pluginsFinden(Directory ordner, {Set<int> angeboten 
         ergebnis.add(fehler('Der Kurzname gehört schon zum Plugin im Ordner „$vorher“.'));
         continue;
       }
-      final programmPfad = p.join(pfad, beschreibung.programm);
-      if (FileSystemEntity.typeSync(programmPfad, followLinks: false) == FileSystemEntityType.notFound) {
-        ergebnis.add(fehler('Das Programm, das „programm“ nennt, fehlt im Plugin-Ordner.'));
+      final programm = beschreibung.programm;
+      final programmPfad = programm == null ? null : p.join(pfad, programm);
+      if (programmPfad != null &&
+          FileSystemEntity.typeSync(programmPfad, followLinks: false) == FileSystemEntityType.notFound) {
+        ergebnis.add(fehler('Das Programm, das „program“ nennt, fehlt im Plugin-Ordner.'));
         continue;
       }
       final geprueft = await pluginPruefsummeUndVerknuepfungen(Directory(pfad));
-      if (!File(programmPfad).existsSync()) {
-        ergebnis.add(fehler('Das Programm, das „programm“ nennt, fehlt im Plugin-Ordner.'));
+      if (programmPfad != null && !File(programmPfad).existsSync()) {
+        ergebnis.add(fehler('Das Programm, das „program“ nennt, fehlt im Plugin-Ordner.'));
         continue;
       }
       kurznamen[beschreibung.kurzname] = name;
@@ -181,6 +190,10 @@ enum PluginZustand {
 
   /// Lädt nicht ([PluginEintrag.fehler]); es wird nicht gefragt.
   nichtGeladen,
+
+  /// Vom Marketplace zurückgerufen (E46): startet nicht, gleich woher es kommt
+  /// und ob ihm zugestimmt ist; es wird nicht gefragt.
+  zurueckgerufen,
 }
 
 /// Ergebnis beim Versuch, ein geprüftes Update (Archiv mit geprüfter
@@ -202,7 +215,10 @@ enum PluginUpdateUebernahme {
 /// #439): die Prüfsumme des Plugin-Ordners unmittelbar vor dem Einsetzen (null,
 /// wenn sie sich nicht bilden ließ) und die des eingesetzten Archivs.
 class PluginGepruefteInstallation {
-  const PluginGepruefteInstallation({required this.vorher, required this.nachher});
+  const PluginGepruefteInstallation({required this.vorher, required this.nachher, this.automatisch = false});
+
+  /// Ohne Klick der Lehrkraft installiert (E46).
+  final bool automatisch;
 
   final String? vorher;
   final String nachher;
@@ -210,14 +226,15 @@ class PluginGepruefteInstallation {
 
 /// Hinweis für die Lehrkraft nach einem geprüften Update ohne neue Zustimmung
 /// (E42, #439).
-String pluginUpdateHinweisText(PluginEintrag e, PluginUpdateUebernahme uebernahme) {
+String pluginUpdateHinweisText(PluginEintrag e, PluginUpdateUebernahme uebernahme, {bool automatisch = false}) {
   final name = e.anzeigename;
   final version = e.beschreibung?.version ?? '';
+  final wurde = automatisch ? 'wurde automatisch' : 'wurde';
   return switch (uebernahme) {
     PluginUpdateUebernahme.verringert =>
-      '„$name“ wurde auf Version $version aktualisiert; es verlangt weniger Rechte als bisher.',
+      '„$name“ $wurde auf Version $version aktualisiert; es verlangt weniger Rechte als bisher.',
     PluginUpdateUebernahme.unveraendert =>
-      '„$name“ wurde auf Version $version aktualisiert; die Rechte sind gleich geblieben.',
+      '„$name“ $wurde auf Version $version aktualisiert; die Rechte sind gleich geblieben.',
     PluginUpdateUebernahme.neueZustimmungNoetig => '',
   };
 }
@@ -286,9 +303,44 @@ class Plugins {
   /// geordnet.
   final List<PluginEintrag> eintraege;
 
+  PluginVermerke? _vermerke;
+
+  /// Rückrufe und „eingestellt“ aus dem Marketplace; ändern sie sich, meldet
+  /// das wie eine Entscheidung.
+  PluginVermerke? get vermerke => _vermerke;
+
+  set vermerke(PluginVermerke? neu) {
+    if (identical(neu, _vermerke)) return;
+    _vermerke?.removeListener(_gemeldet);
+    _vermerke = neu?..addListener(_gemeldet);
+  }
+
+  /// Woher die Updates von [e] kommen: seine `updateSources`, sonst das
+  /// Repository, unter dem der Marketplace seinen Kurznamen führt (E46).
+  List<String> updateQuellen(PluginEintrag e) {
+    final b = e.beschreibung;
+    if (b == null) return const [];
+    if (b.updateQuellen.isNotEmpty) return b.updateQuellen;
+    final repository = _vermerke?.repository(b.kurzname);
+    return repository == null ? const [] : [repository];
+  }
+
+  /// Der Grund, wenn der Stand von [e] zurückgerufen ist.
+  String? rueckrufGrund(PluginEintrag e) {
+    final b = e.beschreibung;
+    return b == null ? null : _vermerke?.rueckruf(b.kurzname, b.version);
+  }
+
+  /// Der Grund, wenn [e] nicht mehr angeboten wird.
+  String? eingestelltGrund(PluginEintrag e) {
+    final b = e.beschreibung;
+    return b == null ? null : _vermerke?.eingestellt(b.kurzname);
+  }
+
   PluginStand stand(PluginEintrag e) {
     final summe = e.pruefsumme;
     final b = e.beschreibung;
+    if (rueckrufGrund(e) != null) return PluginStand(e, PluginZustand.zurueckgerufen, const {});
     if (!e.ladbar || summe == null || b == null) return PluginStand(e, PluginZustand.nichtGeladen, const {});
     final entscheidung = _einstellungen.plugins[e.ordner];
     if (entscheidung == null || !entscheidung.gilt(b.version, summe)) {
@@ -320,8 +372,9 @@ class Plugins {
     return b != null && summe != null && entscheidung != null && entscheidung.zugestimmt && entscheidung.gilt(b.version, summe);
   }
 
-  /// Ob die Update-Prüfung für [e] eingeschaltet ist (Dialog „Plugins“).
-  bool updateEingeschaltet(PluginEintrag e) => !(_einstellungen.pluginUpdates[e.ordner]?.aus ?? false);
+  /// Die Update-Stufe von [e] (E46).
+  PluginUpdateStufe updateStufe(PluginEintrag e) =>
+      _einstellungen.pluginUpdates[e.ordner]?.stufe ?? PluginUpdateStufe.benachrichtigen;
 
   /// Über welchen Weg [e] installiert wurde (E42, #438). Ohne gespeicherten
   /// Eintrag gilt „Eigener Installer“.
@@ -347,16 +400,20 @@ class Plugins {
     return eintraege.where((e) => e.ordner == ordner).firstOrNull;
   }
 
-  /// Schaltet die Update-Prüfung für [e] ein oder aus und speichert.
-  Future<void> updateSchalten(PluginEintrag e, bool an) async {
-    if (updateEingeschaltet(e) == an) return;
+  /// Setzt die Update-Stufe von [e] und speichert.
+  Future<void> updateStufeSetzen(PluginEintrag e, PluginUpdateStufe stufe) async {
+    if (updateStufe(e) == stufe) return;
     final alt = _einstellungen.pluginUpdates[e.ordner] ?? const PluginUpdateStand();
-    _einstellungen.pluginUpdates = {..._einstellungen.pluginUpdates, e.ordner: alt.mit(aus: !an)};
-    _protokoll.eintrag(
-      Art.info,
-      'Plugin im Ordner „${e.ordner}“: Update-Prüfung ${an ? 'eingeschaltet' : 'ausgeschaltet'}',
-    );
-    await _speichern('Update-Prüfung eines Plugins');
+    _einstellungen.pluginUpdates = {..._einstellungen.pluginUpdates, e.ordner: alt.mit(stufe: stufe)};
+    _protokoll.eintrag(Art.info, 'Plugin im Ordner „${e.ordner}“: Updates „${stufe.text}“');
+    await _speichern('Update-Stufe eines Plugins');
+  }
+
+  /// Die Rechte, denen im Ordner [ordner] zugestimmt ist; null ohne
+  /// Zustimmung oder ohne gespeicherte Rechte.
+  PluginRechte? zugestimmteRechte(String ordner) {
+    final entscheidung = _einstellungen.plugins[ordner];
+    return entscheidung != null && entscheidung.zugestimmt ? entscheidung.rechte : null;
   }
 
   /// Ob die Plugins nach dem Laden eine Abweichung zur früheren Zustimmung

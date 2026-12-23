@@ -28,6 +28,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
@@ -51,8 +52,11 @@ const String keinUpdateSchalter = '--kein-update';
 const Duration abfragegrenze = Duration(seconds: 10);
 
 class UpdateFehler implements Exception {
-  UpdateFehler(this.meldung);
+  UpdateFehler(this.meldung, {this.status});
   final String meldung;
+
+  /// Der Status von GitHub, wenn die Antwort der Fehler war.
+  final int? status;
   @override
   String toString() => meldung;
 }
@@ -328,7 +332,7 @@ class Update {
     Map<String, String>? etags,
     Map<String, String>? seiten,
     this.paket,
-    this.archivName,
+    this.archivNamen,
   }) : etags = etags ?? {},
        seiten = seiten ?? {};
 
@@ -340,10 +344,11 @@ class Update {
   final String protokollName;
   final UpdatePaket? paket;
 
-  /// Dateiname eines Plugin-Archivs im Release für eine Version
-  /// (`<kurzname>_<system>_<arch>_<version>.zip`, E42, #438). Wenn gesetzt,
-  /// sucht [pruefen] genau dieses Archiv samt `<name>.sha256`.
-  final String Function(String version)? archivName;
+  /// Die Dateinamen, unter denen ein Plugin-Archiv einer Version im Release
+  /// liegen kann, in der Reihenfolge des Vorrangs (E46: erst das für dieses
+  /// System, dann das für alle). Wenn gesetzt, sucht [pruefen] das erste
+  /// davon samt `<name>.sha256`.
+  final List<String> Function(String version)? archivNamen;
   final UpdateKanal kanal;
 
   /// Gespeicherte ETags je Adresse, nach einer gültigen Antwort aktualisiert.
@@ -434,12 +439,23 @@ class Update {
         return null;
       }
       final anhaenge = (j['assets'] as List?) ?? const [];
-      final gesuchtArchiv = archivName;
-      if (gesuchtArchiv != null) {
-        final name = gesuchtArchiv(dateiVersion);
-        final anhang = anhaenge.whereType<Map<String, dynamic>>().where((a) => a['name'] == name).firstOrNull;
-        if (anhang == null) {
-          protokoll.eintrag(Art.info, '$protokollName: Version $version hat kein Archiv $name für dieses System');
+      final gesuchteArchive = archivNamen;
+      if (gesuchteArchive != null) {
+        final namen = gesuchteArchive(dateiVersion);
+        String? name;
+        Map<String, dynamic>? anhang;
+        for (final n in namen) {
+          anhang = anhaenge.whereType<Map<String, dynamic>>().where((a) => a['name'] == n).firstOrNull;
+          if (anhang != null) {
+            name = n;
+            break;
+          }
+        }
+        if (anhang == null || name == null) {
+          protokoll.eintrag(
+            Art.info,
+            '$protokollName: Version $version hat kein Archiv ${namen.join(' oder ')} für dieses System',
+          );
           gueltig = true;
           return null;
         }
@@ -610,6 +626,29 @@ class Update {
     return null;
   }
 
+  /// Liest eine kleine Datei eines Release-Downloads in den Speicher (der
+  /// Marketplace: Liste, `plugin.json`, Bild), mit derselben Positivliste und
+  /// demselben Protokoll. Was größer als [maxBytes] ist, wird verworfen.
+  Future<Uint8List> dateiLesen(Uri adresse, {required int maxBytes}) async {
+    final klient = _neuerKlient();
+    try {
+      final antwort = await _holen(adresse, klient, download: true);
+      final inhalt = BytesBuilder(copy: false);
+      await for (final stueck in antwort.timeout(grenze)) {
+        inhalt.add(stueck);
+        if (inhalt.length > maxBytes) throw UpdateFehler('Die Datei ist größer als erlaubt.');
+      }
+      return inhalt.takeBytes();
+    } on UpdateFehler {
+      rethrow;
+    } catch (e, st) {
+      throw _fehler('Download', e, st);
+    } finally {
+      klient.close();
+      _klient = null;
+    }
+  }
+
   /// Holt den Installer oder das Plugin-Archiv (samt `.sha256`) ins
   /// Temp-Verzeichnis und gibt die Datei zurück. [fortschritt] bekommt
   /// geladene und (soweit bekannt) gesamte Byte.
@@ -754,7 +793,7 @@ class Update {
         // Schule teilen sich alle eine). Kein Fehler der App.
         throw UpdateFehler(antwort.statusCode == 403 || antwort.statusCode == 429
             ? 'GitHub nimmt gerade keine Anfragen an (${antwort.statusCode}).'
-            : 'GitHub antwortet mit ${antwort.statusCode}.');
+            : 'GitHub antwortet mit ${antwort.statusCode}.', status: antwort.statusCode);
       }
       return antwort;
     }

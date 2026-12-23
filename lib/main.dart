@@ -27,6 +27,7 @@ import 'einrichtung.dart';
 import 'einrichtung_dialog.dart';
 import 'einstellungen.dart';
 import 'einstellungen_dialog.dart';
+import 'marketplace/marketplace.dart';
 import 'plugin_verwaltung.dart';
 import 'einstellungen_ort.dart';
 import 'codewarnung_dialog.dart';
@@ -255,6 +256,7 @@ Future<void> main(List<String> argumente) async {
       updatefaehig: !zweiteInstanz && updateMoeglich(argumente, Platform.environment),
       updatePaket: zweiteInstanz ? null : updatePaket(argumente, Platform.environment),
       pluginUpdatefaehig: pluginUpdateMoeglich(argumente),
+      marketplaceTaeglich: !argumente.contains(keinUpdateSchalter),
       pluginsLaden: () =>
           Plugins.laden(einstellungen, protokoll, Directory(pluginsOrdner)),
       laufendePlugins: laufendePlugins,
@@ -524,6 +526,7 @@ class MoocpApp extends StatelessWidget {
     this.updatefaehig = false,
     this.updatePaket,
     this.pluginUpdatefaehig = false,
+    this.marketplaceTaeglich = false,
     this.pluginsLaden,
     this.laufendePlugins,
     this.entwicklungVorbereiten,
@@ -543,6 +546,10 @@ class MoocpApp extends StatelessWidget {
   /// (plugin/plugin_update.dart, pluginUpdateMoeglich): unabhängig davon, ob
   /// sich moocp selbst ersetzen kann.
   final bool pluginUpdatefaehig;
+
+  /// Ob bei installierten Plugins die Liste des Marketplace beim Start geholt
+  /// wird (E46): ohne `--kein-update`.
+  final bool marketplaceTaeglich;
 
   /// Mit `--plugin-entwicklung` gesetzt: liest Beschreibungsdatei und
   /// Schlüssel des Entwicklungs-Plugins (plugin/entwicklung.dart) und wirft
@@ -574,7 +581,7 @@ class MoocpApp extends StatelessWidget {
   /// Ersatz für die Prüfung der Einrichtung, nur für die README-Bilder
   /// (tool/bilder_test.dart): Die echte Prüfung sähe auf dem Rechner nach,
   /// und ihr Dialog zeigte den echten Pfad zur claude.exe im Bild.
-  final Future<Einrichtungsstand> Function()? einrichtungsstand;
+  final Future<Einrichtungsstand> Function(List<Einrichtungsprofil> profile)? einrichtungsstand;
 
   /// Wenn eine zweite Anmeldung das Fenster verlangt (einzelstart.dart).
   final Stream<void>? fokus;
@@ -622,6 +629,7 @@ class MoocpApp extends StatelessWidget {
         updatefaehig: updatefaehig,
         updatePaket: updatePaket,
         pluginUpdatefaehig: pluginUpdatefaehig,
+        marketplaceTaeglich: marketplaceTaeglich,
         pluginsLaden: pluginsLaden,
         laufendePlugins: laufendePlugins,
         entwicklungVorbereiten: entwicklungVorbereiten,
@@ -647,6 +655,7 @@ class Hauptseite extends StatefulWidget {
     this.updatefaehig = false,
     this.updatePaket,
     this.pluginUpdatefaehig = false,
+    this.marketplaceTaeglich = false,
     this.pluginsLaden,
     this.laufendePlugins,
     this.entwicklungVorbereiten,
@@ -662,11 +671,15 @@ class Hauptseite extends StatefulWidget {
   final Freigaben freigaben;
   final Arbeitsordner arbeitsordner;
   final bool pluginUpdatefaehig;
+
+  /// Ob bei installierten Plugins die Liste des Marketplace beim Start geholt
+  /// wird (E46): ohne `--kein-update`.
+  final bool marketplaceTaeglich;
   final LaufendePlugins? laufendePlugins;
   final EntwicklungsPlugin Function()? entwicklungVorbereiten;
   final List<Instanz> weitere;
   final Instanz Function(Profil profil)? instanzErstellen;
-  final Future<Einrichtungsstand> Function()? einrichtungsstand;
+  final Future<Einrichtungsstand> Function(List<Einrichtungsprofil> profile)? einrichtungsstand;
   final bool updatefaehig;
   final UpdatePaket? updatePaket;
   final Future<Plugins> Function()? pluginsLaden;
@@ -1124,6 +1137,8 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
         // Ein- und Ausschalten und Zustimmen ändert die Werkzeuge, die die
         // Brücke anbietet (E35, E21).
         geladen.geaendert = _listeAblegen;
+        // Ein bekannter Rückruf gilt ohne Verbindung und mit --kein-update.
+        geladen.vermerke = _marketplace.vermerke;
         return geladen;
       } catch (e) {
         widget.protokoll.eintrag(
@@ -1136,6 +1151,9 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
 
     final plugins = _plugins = await lesen();
     if (plugins == null || plugins.eintraege.isEmpty || !mounted) return false;
+    // Vor der Update-Suche und vor jedem Start: Rückrufe.
+    if (widget.marketplaceTaeglich) await marketplaceBeimStart(_marketplace, widget.einstellungen);
+    if (!mounted) return false;
     Future<PluginPruefErgebnis> pruefen(Plugins p, {Set<String>? nur}) =>
         pluginsPruefen(
           plugins: p,
@@ -1149,6 +1167,13 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
             einstellungen: widget.einstellungen,
             protokoll: widget.protokoll,
             eigene: _version,
+            deinstallieren: (e) => pluginDeinstallieren(
+              context,
+              plugins: p,
+              e: e,
+              ablage: widget.laufendePlugins?.ablage,
+              protokoll: widget.protokoll,
+            ),
           ),
           nur: nur,
           weiter: () => mounted,
@@ -1266,6 +1291,9 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   /// this page.
   final _beschaeftigtMelder = ValueNotifier<bool>(false);
 
+  /// Das Angebot an Plugins (E46), einmal je Lauf.
+  late final _marketplace = Marketplace(widget.protokoll);
+
   /// The settings, from the gear in the title bar; the i-icon opens them on
   /// „Über moocp“ ([kategorie]).
   Future<void> _einstellungenZeigen({SettingsCategory? kategorie}) async {
@@ -1291,9 +1319,10 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
         appNeustarten: _appNeustarten,
         pluginAblage: widget.laufendePlugins?.ablage,
         pluginsOrdner: Directory(pluginsOrdner),
+        marketplace: _marketplace,
+        pluginUpdatefaehig: widget.pluginUpdatefaehig,
         moodle: _moodle,
         einrichtungPruefen: zweiteInstanz ? null : _einrichtungsstand,
-        servername: _dienst.profil.mcpName,
         onEinrichtungGeprueft: (stand) {
           // As after the dialog: what the teacher has seen does not open it
           // again at the next start.
@@ -1673,8 +1702,6 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
         pruefen: _einrichtungsstand,
         einstellungen: widget.einstellungen,
         protokoll: widget.protokoll,
-        servername: _dienst.profil.mcpName,
-        profilname: _profilnameAnzeige,
       ),
     );
     if (bereit != true) {
@@ -1720,7 +1747,9 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   /// sie sie entfernen kann, wenn das Plugin fort ist, und bei der
   /// Deinstallation.
   Future<Einrichtungsstand> _einrichtungsstand() async {
-    if (widget.einrichtungsstand != null) return widget.einrichtungsstand!();
+    // Alle Instanzprofile, auch die noch nie angemeldeten.
+    final profile = [for (final pr in _alleProfile) Einrichtungsprofil(pr.name, pr.mcpName)];
+    if (widget.einrichtungsstand != null) return widget.einrichtungsstand!(profile);
     final e = widget.einstellungen;
     final app = await _skillPakete();
     final appNamen = {for (final s in app) s.name};
@@ -1740,7 +1769,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     final wahl = {...appWahlSkills, ...plugins.wahlSkills};
     final stand = await einrichtungPruefen(
       umgebung: Platform.environment,
-      name: _dienst.profil.mcpName,
+      profile: profile,
       skills: [...app, ...plugins.pakete],
       wahlSkills: wahl,
       abgewaehlt: e.werkzeugeAbgewaehlt,

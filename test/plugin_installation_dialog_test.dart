@@ -133,7 +133,7 @@ void main() {
         'program': 'start.sh',
         'publisher': 'Test-Autor',
       };
-      final zip = _archivBauen(downloadsDir, 'dateiplg_linux_x64_2.0.0.zip', [
+      final zip = _archivBauen(downloadsDir, 'dateiplg_linux_x64_2.0.0.moocp', [
         ArchiveFile.bytes('plugin.json', utf8.encode(jsonEncode(manifest))),
         ArchiveFile.bytes('start.sh', utf8.encode('#!/bin/sh\n'))..mode = 0x1ed,
       ]);
@@ -160,6 +160,8 @@ void main() {
 
       expect(find.text('Es sind noch keine Plugins installiert.'), findsOneWidget);
       final zustand = _zustand(protokoll, plugins, einstellungen, pluginsDir);
+      await tester.tap(find.byKey(const Key('plugins-menue')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('plugin-aus-datei-installieren')));
       await _bisErgebnis(tester, diagnose: zustand);
       expect(find.text('Plugin nicht installiert'), findsNothing, reason: zustand());
@@ -207,12 +209,12 @@ void main() {
       };
       final zip = _archivBauen(
         downloadsDir,
-        'kaputt_linux_x64_2.0.0.zip',
+        'kaputt_linux_x64_2.0.0.moocp',
         [
           ArchiveFile.bytes('plugin.json', utf8.encode(jsonEncode(manifest))),
           ArchiveFile.bytes('start.sh', utf8.encode('#!/bin/sh\n')),
         ],
-        sha256Inhalt: '${'0' * 64}  kaputt_linux_x64_2.0.0.zip\n',
+        sha256Inhalt: '${'0' * 64}  kaputt_linux_x64_2.0.0.moocp\n',
       );
 
       final einstellungen = _EinstellungenOhneDatei();
@@ -235,6 +237,8 @@ void main() {
         ),
       );
 
+      await tester.tap(find.byKey(const Key('plugins-menue')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('plugin-aus-datei-installieren')));
       await _bisErgebnis(tester, diagnose: _zustand(protokoll, plugins, einstellungen, pluginsDir));
 
@@ -300,12 +304,12 @@ void main() {
       // 1. Falsche Prüfsumme -> laufendes Plugin wird NICHT beendet
       final kaputt = _archivBauen(
         downloadsDir,
-        'laufend_linux_x64_2.1.0.zip',
+        'laufend_linux_x64_2.1.0.moocp',
         [
           ArchiveFile.bytes('plugin.json', utf8.encode(jsonEncode({...manifestV1, 'version': '2.1.0'}))),
           ArchiveFile.bytes('start.sh', utf8.encode('#!/bin/sh\n')),
         ],
-        sha256Inhalt: '${'0' * 64}  laufend_linux_x64_2.1.0.zip\n',
+        sha256Inhalt: '${'0' * 64}  laufend_linux_x64_2.1.0.moocp\n',
       );
       File? ausgewaehlt = kaputt;
 
@@ -327,6 +331,8 @@ void main() {
       );
 
       final zustand = _zustand(protokoll, plugins, einstellungen, pluginsDir);
+      await tester.tap(find.byKey(const Key('plugins-menue')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('plugin-aus-datei-installieren')));
       await _bisErgebnis(tester, diagnose: zustand);
       expect(find.text('Plugin nicht installiert'), findsOneWidget, reason: zustand());
@@ -335,10 +341,12 @@ void main() {
       await tester.pumpAndSettle();
 
       // 2. Gültiges Archiv -> laufendes Plugin wird direkt vor dem Einsetzen beendet
-      ausgewaehlt = _archivBauen(downloadsDir, 'laufend_linux_x64_2.1.0.zip', [
+      ausgewaehlt = _archivBauen(downloadsDir, 'laufend_linux_x64_2.1.0.moocp', [
         ArchiveFile.bytes('plugin.json', utf8.encode(jsonEncode({...manifestV1, 'version': '2.1.0'}))),
         ArchiveFile.bytes('start.sh', utf8.encode('#!/bin/sh\n'))..mode = 0x1ed,
       ]);
+      await tester.tap(find.byKey(const Key('plugins-menue')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('plugin-aus-datei-installieren')));
       await _bisErgebnis(tester, diagnose: zustand);
       expect(find.text('Plugin zulassen'), findsOneWidget, reason: zustand());

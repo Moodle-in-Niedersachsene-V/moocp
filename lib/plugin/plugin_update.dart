@@ -29,8 +29,9 @@
 // (updateliste.dart), dieselbe eigene Verbindung ohne Sitzung, jede Anfrage
 // im Protokoll; ein späteres Repository nur, wenn das frühere kein Release
 // hat. Erwartet wird im Release das Archiv
-// `<kurzname>_<system>_<arch>_<version>.zip` samt `.zip.sha256`; ein
-// Setup-Installer ist kein Weg für Updates. Installiert wird erst nach dem
+// `<kurzname>_<system>_<arch>_<version>.moocp` sonst
+// `<kurzname>_<version>.moocp` für alle Systeme, je samt `.moocp.sha256` (E46);
+// ein Setup-Installer ist kein Weg für Updates. Installiert wird erst nach dem
 // ausdrücklichen Ja der Lehrkraft und nach geprüfter Prüfsumme. Eine neue
 // Zustimmung braucht ein solches Update nur, wenn sich Rechte erweitern oder
 // ändern (Zusatzadressen, Werkzeuge für die KI, Aktionen für die KI,
@@ -52,7 +53,7 @@
 
 import 'dart:io';
 
-import 'package:path/path.dart' as p;
+import 'package:path/path.dart' as pfad;
 
 import '../einstellungen.dart';
 import '../protokoll.dart';
@@ -61,14 +62,16 @@ import 'archiv.dart';
 import 'beschreibung.dart';
 import 'entscheidung.dart';
 import 'plugins.dart';
+import 'pruefsumme.dart';
 import 'schnittstelle.dart';
 
 /// Womit jede Zeile der Update-Prüfung eines Plugins im Protokoll beginnt.
 String pluginUpdateName(PluginBeschreibung b) => 'Plugin „${b.name}“, Update';
 
 /// Die Prüfung für ein Plugin: die Prüfung von moocp mit den Repositorys aus
-/// seiner Beschreibungsdatei, dem Archivschema
-/// `<kurzname>_<system>_<arch>_<version>.zip` samt `.sha256` (E42, #438) und
+/// seiner Beschreibungsdatei (ohne sie mit dem aus dem Marketplace,
+/// Plugins.updateQuellen), den Archivnamen (archiv.dart) samt `.sha256`
+/// (E42, E46) und
 /// eigenen Dateinamen im Temp-Verzeichnis. Nur für die Systeme, auf denen
 /// [pluginUpdateMoeglich] gilt.
 Update pluginUpdate(
@@ -83,7 +86,10 @@ Update pluginUpdate(
   return Update(
     protokoll,
     quellen: b.updateQuellen,
-    archivName: (v) => pluginArchivName(b.kurzname, ziel.system, ziel.arch, v),
+    archivNamen: (v) => [
+      pluginArchivName(b.kurzname, ziel.system, ziel.arch, v),
+      pluginArchivNameAlle(b.kurzname, v),
+    ],
     dateiPraefix: '${pluginDateiPraefix}_${b.kurzname}_update',
     protokollName: pluginUpdateName(b),
   );
@@ -99,22 +105,29 @@ bool pluginUpdateMoeglich(List<String> argumente, {bool? unterstuetzt}) =>
     (unterstuetzt ?? aktuellesPluginSystem() != null) && !argumente.contains(keinUpdateSchalter);
 
 /// Warum für [e] jetzt nicht nach einem Update gesucht wird; null: es wird
-/// gesucht. [updatefaehig] ist [pluginUpdateMoeglich].
+/// gesucht. [updatefaehig] ist [pluginUpdateMoeglich]. [manuell]: Der Klick
+/// auf „Nach Updates suchen“ ist das Ja zu genau dieser Suche, auch ohne die
+/// tägliche und am selben Tag noch einmal.
 String? pluginUpdateAusgelassen(
   Plugins plugins,
   PluginEintrag e,
   Einstellungen einstellungen, {
   required bool updatefaehig,
   required DateTime jetzt,
+  bool manuell = false,
 }) {
   final b = e.beschreibung;
   if (b == null) return 'Das Plugin wird nicht geladen.';
   if (!updatefaehig) return 'moocp sucht hier keine Updates von Plugins.';
-  if (einstellungen.updatePruefen != true) return 'Die tägliche Suche nach Updates ist ausgeschaltet.';
+  if (!manuell && einstellungen.updatePruefen != true) return 'Die tägliche Suche nach Updates ist ausgeschaltet.';
   if (!plugins.zugestimmtFuerStand(e)) return 'Dem jetzigen Stand des Plugins ist nicht zugestimmt.';
-  if (b.updateQuellen.isEmpty) return 'Das Plugin nennt keine Update-Quellen.';
-  if (!plugins.updateEingeschaltet(e)) return 'Die Suche nach Updates ist für dieses Plugin ausgeschaltet.';
-  if (einstellungen.pluginUpdates[e.ordner]?.zuletzt == tagesdatum(jetzt)) return 'Heute schon gesucht.';
+  if (plugins.updateQuellen(e).isEmpty) return 'Das Plugin nennt keine Update-Quellen.';
+  // Nach einem Rückruf ist der Klick das Ja, auch bei „nicht suchen“: Sonst
+  // käme niemand an die Version, die wieder läuft.
+  if (plugins.updateStufe(e) == PluginUpdateStufe.nichtSuchen && !(manuell && plugins.rueckrufGrund(e) != null)) {
+    return 'Die Suche nach Updates ist für dieses Plugin ausgeschaltet.';
+  }
+  if (!manuell && einstellungen.pluginUpdates[e.ordner]?.zuletzt == tagesdatum(jetzt)) return 'Heute schon gesucht.';
   return null;
 }
 
@@ -161,8 +174,10 @@ Future<PluginUpdatePruefung?> pluginUpdatePruefen(
   required bool updatefaehig,
   required DateTime jetzt,
   Update Function(PluginBeschreibung b, Protokoll protokoll) erzeugen = pluginUpdate,
+  bool manuell = false,
 }) async {
-  if (pluginUpdateAusgelassen(plugins, e, einstellungen, updatefaehig: updatefaehig, jetzt: jetzt) != null) {
+  if (pluginUpdateAusgelassen(plugins, e, einstellungen, updatefaehig: updatefaehig, jetzt: jetzt, manuell: manuell) !=
+      null) {
     return null;
   }
   final b = e.beschreibung!;
@@ -173,9 +188,13 @@ Future<PluginUpdatePruefung?> pluginUpdatePruefen(
   } catch (x) {
     protokoll.eintrag(Art.fehler, 'Einstellungen nicht gespeichert (${x.runtimeType})');
   }
-  final update = erzeugen(b, protokoll);
+  final update = erzeugen(b.mitUpdateQuellen(plugins.updateQuellen(e)), protokoll);
   try {
     final neu = await update.pruefen(b.version);
+    if (neu != null && plugins.vermerke?.rueckruf(b.kurzname, neu.version) != null) {
+      protokoll.eintrag(Art.info, '${pluginUpdateName(b)}: Version ${neu.version} ist zurückgerufen');
+      return PluginUpdatePruefung(e, update);
+    }
     return PluginUpdatePruefung(e, update, neu: neu);
   } on UpdateAdressenWeg catch (x) {
     protokoll.eintrag(Art.fehler, pluginUpdateNichtMoeglich(b, x.meldung));
@@ -205,6 +224,8 @@ Future<PluginArchivInstallation> pluginArchivUpdateAusfuehren(
   required Directory pluginsOrdner,
   String? system,
   String? arch,
+  Future<void> Function()? vorEinsetzen,
+  void Function(PluginBeschreibung beschreibung)? pruefen,
 }) async {
   final b = eintrag.beschreibung!;
   final name = pluginUpdateName(b);
@@ -215,6 +236,8 @@ Future<PluginArchivInstallation> pluginArchivUpdateAusfuehren(
       zielOrdnerName: eintrag.ordner,
       system: system,
       arch: arch,
+      vorEinsetzen: vorEinsetzen == null ? null : (_) => vorEinsetzen(),
+      pruefen: pruefen,
     );
     protokoll.eintrag(Art.info, '$name: Version $version aus Archiv installiert');
     return ergebnis;
@@ -223,7 +246,7 @@ Future<PluginArchivInstallation> pluginArchivUpdateAusfuehren(
     throw UpdateFehler(e.grund);
   } finally {
     final eltern = archivDatei.parent;
-    final elternName = p.basename(eltern.path);
+    final elternName = pfad.basename(eltern.path);
     if (elternName.startsWith('${pluginDateiPraefix}_') && elternName.endsWith('_archiv')) {
       try {
         if (eltern.existsSync()) eltern.deleteSync(recursive: true);
@@ -232,6 +255,57 @@ Future<PluginArchivInstallation> pluginArchivUpdateAusfuehren(
       wegwerfen(archivDatei);
       wegwerfen(File('${archivDatei.path}.sha256'));
     }
+  }
+}
+
+/// Das neue Archiv verlangt andere oder mehr Rechte.
+class _RechteGeaendert implements Exception {}
+
+/// Lädt und installiert das gefundene Update [p] ohne Klick (Stufe
+/// „automatisch“, E46). Null: Die Rechte ändern sich, also fragt der Aufrufer;
+/// am Plugin ist dann nichts verändert. Wirft [UpdateFehler].
+Future<PluginGepruefteInstallation?> pluginAutomatischEinspielen(
+  Plugins plugins,
+  PluginUpdatePruefung p,
+  Protokoll protokoll, {
+  String? system,
+  String? arch,
+  Future<void> Function()? vorEinsetzen,
+}) async {
+  final e = p.eintrag;
+  final neu = p.neu!;
+  final alt = plugins.zugestimmteRechte(e.ordner);
+  if (alt == null) return null;
+  final datei = await p.update.herunterladen(neu, (_, _) {});
+  String? vorher;
+  try {
+    vorher = (await pluginPruefsummeUndVerknuepfungen(Directory(e.pfad))).summe;
+  } catch (_) {
+    // Ohne Prüfsumme des Stands davor fragt die Zustimmung neu.
+  }
+  try {
+    final ergebnis = await pluginArchivUpdateAusfuehren(
+      datei,
+      e,
+      neu.version,
+      protokoll,
+      pluginsOrdner: Directory(pfad.dirname(e.pfad)),
+      system: system,
+      arch: arch,
+      vorEinsetzen: vorEinsetzen,
+      pruefen: (b) {
+        if (alt.vergleichenMit(PluginRechte.ausBeschreibung(b)) == PluginRechteVergleich.erweitert) {
+          throw _RechteGeaendert();
+        }
+        if (plugins.vermerke?.rueckruf(b.kurzname, b.version) != null) {
+          throw PluginFehler('Die Version ${b.version} ist zurückgerufen.');
+        }
+      },
+    );
+    return PluginGepruefteInstallation(vorher: vorher, nachher: ergebnis.pruefsumme, automatisch: true);
+  } on _RechteGeaendert {
+    protokoll.eintrag(Art.info, '${pluginUpdateName(e.beschreibung!)}: Version ${neu.version} ändert Rechte, moocp fragt');
+    return null;
   }
 }
 
@@ -256,6 +330,14 @@ abstract class PluginPruefDialoge {
 
   /// GitHub kennt keines der Repositorys des Plugins mehr.
   Future<void> adressenWeg(PluginUpdatePruefung p);
+
+  /// [e] ist zurückgerufen und startet nicht. Rückgabe: true, wenn die
+  /// Lehrkraft es deinstalliert hat.
+  Future<bool> rueckruf(PluginEintrag e, String grund);
+
+  /// [e] wird nicht mehr angeboten, läuft aber weiter. Rückgabe: true, wenn
+  /// die Lehrkraft es deinstalliert hat.
+  Future<bool> eingestellt(PluginEintrag e, String grund);
 }
 
 /// Was die Prüfung beim Start ergab.
@@ -323,12 +405,60 @@ Future<PluginPruefErgebnis> pluginsPruefen({
     }
   }
 
-  for (final e in plugins.eintraege) {
+  // Ein Hinweis zu Rückruf oder „eingestellt“ erscheint einmal je Stand und
+  // Grund; danach steht er in den Einstellungen unter „Plugins“.
+  Future<bool> hinweis(PluginEintrag e, String art, String grund, Future<bool> Function() zeigen) async {
+    final s = [e.ordner, art, e.beschreibung?.version ?? '', grund].join('\n');
+    if (einstellungen.pluginHinweiseGesehen.contains(s)) return false;
+    final deinstalliert = await zeigen();
+    einstellungen.pluginHinweiseGesehen = {...einstellungen.pluginHinweiseGesehen, s};
+    try {
+      await einstellungen.speichern();
+    } catch (x) {
+      protokoll.eintrag(Art.fehler, 'Gesehener Hinweis zu einem Plugin nicht gespeichert (${x.runtimeType})');
+    }
+    return deinstalliert;
+  }
+
+  // Ein gefundenes Update: bei „automatisch“ ohne Klick, sonst, nach einem
+  // Rückruf und bei geänderten Rechten mit Frage.
+  Future<void> anbieten(PluginUpdatePruefung p) async {
+    final e = p.eintrag;
+    if (plugins.updateStufe(e) == PluginUpdateStufe.automatisch && plugins.rueckrufGrund(e) == null) {
+      try {
+        final installiert = await pluginAutomatischEinspielen(plugins, p, protokoll);
+        if (installiert != null) {
+          aktualisiert[e.ordner] = installiert;
+          return;
+        }
+      } on UpdateFehler catch (f) {
+        protokoll.eintrag(Art.fehler, pluginUpdateNichtMoeglich(e.beschreibung!, f.meldung));
+        return;
+      }
+    }
+    final installiert = await dialoge.angebot(p);
+    if (installiert != null) aktualisiert[e.ordner] = installiert;
+  }
+
+  // Eine Kopie: Wer im Hinweis deinstalliert, ändert die Liste.
+  for (final e in [...plugins.eintraege]) {
     if (!weiter()) break;
     if (nur != null && !nur.contains(e.ordner)) continue;
     final b = e.beschreibung;
     if (b == null) continue;
     try {
+      if (plugins.rueckrufGrund(e) case final grund?) {
+        protokoll.eintrag(Art.fehler, 'Plugin „${b.name}“ bleibt aus: zurückgerufen');
+        if (await hinweis(e, 'zurueckgerufen', grund, () => dialoge.rueckruf(e, grund))) continue;
+        if (!weiter()) break;
+        final p = await suchen(e);
+        if (p?.neu != null && weiter()) await anbieten(p!);
+        continue;
+      }
+      if (plugins.eingestelltGrund(e) case final grund?) {
+        if (await hinweis(e, 'eingestellt', grund, () => dialoge.eingestellt(e, grund))) continue;
+        if (!weiter()) break;
+      }
       switch (e.unpassend) {
         case SchnittstellenUrteil.moocpZuAlt:
           protokoll.eintrag(Art.fehler, 'Plugin „${b.name}“ bleibt aus: ${e.fehler}');
@@ -342,6 +472,10 @@ Future<PluginPruefErgebnis> pluginsPruefen({
           protokoll.eintrag(Art.fehler, 'Plugin „${b.name}“ bleibt aus: ${e.fehler}');
           final p = await suchen(e);
           if (!weiter()) break;
+          if (p?.neu != null && plugins.updateStufe(e) == PluginUpdateStufe.automatisch) {
+            await anbieten(p!);
+            break;
+          }
           // Mit einem Angebot erscheint er, wann immer die Suche eines findet.
           if (p?.neu == null && schonGesehen(e)) break;
           final ja = await dialoge.schnittstelle(e, pruefung: p);
@@ -358,8 +492,7 @@ Future<PluginPruefErgebnis> pluginsPruefen({
           final p = await suchen(e);
           if (p == null || !weiter()) continue;
           if (p.neu != null) {
-            final installiert = await dialoge.angebot(p);
-            if (installiert != null) aktualisiert[e.ordner] = installiert;
+            await anbieten(p);
           } else if (p.adressenWeg) {
             await dialoge.adressenWeg(p);
           }
@@ -405,7 +538,7 @@ Future<List<PluginUpdateHinweis>> pluginUpdatesUebernehmen(
         PluginUpdateHinweis(
           eintrag: eintrag,
           uebernahme: uebernahme,
-          text: pluginUpdateHinweisText(eintrag, uebernahme),
+          text: pluginUpdateHinweisText(eintrag, uebernahme, automatisch: installiert.automatisch),
         ),
       );
     }

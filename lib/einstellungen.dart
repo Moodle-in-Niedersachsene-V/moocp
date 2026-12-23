@@ -18,6 +18,7 @@ import 'dart:math';
 import 'einrichtung.dart' show werkzeugSkillGueltig;
 import 'einstellungen_ort.dart';
 import 'freigabe.dart';
+import 'marketplace/liste.dart' show zielgruppen;
 import 'plugin/entscheidung.dart';
 import 'plattform/datei_rechte.dart';
 import 'profil.dart';
@@ -33,9 +34,10 @@ class Einstellungen {
     'updateEtags', 'updateSeiten', 'updateKanal', 'nightlyHinweisGesehen', 'updateErwartet',
     'plugins', 'pluginUpdates', 'pluginHerkuenfte', 'pluginSkillOrdner',
     'fremdeSkillOrdner', 'skillFehlerGesehen', 'schnittstelleGesehen', 'printPreparationNoticesSeen', 'fensterlage',
+    'einstellungenMenueEingeklappt', 'marketplaceZielgruppe', 'marketplaceZuletzt', 'pluginHinweiseGesehen',
   };
   static const _pluginFelder = {'version', 'pruefsumme', 'zugestimmt', 'profile', 'werkzeuge', 'verknuepfungen', 'rechte'};
-  static const _updateFelder = {'aus', 'zuletzt'};
+  static const _updateFelder = {'aus', 'automatisch', 'zuletzt'};
 
   // Nur unbekannte Felder aufbewahren: bekannte, auch ungültige Werte dürfen
   // beim Speichern die validierten Werte oder deren Weglassen nicht überlagern.
@@ -243,6 +245,23 @@ class Einstellungen {
   /// fehlt, öffnet den Dialog beim Start; ein gesehener nicht noch einmal.
   Set<String> skillFehlerGesehen;
 
+  /// Ob das Menü links in den Einstellungen nur Symbole zeigt; null, solange
+  /// die Lehrkraft es nie gewählt hat (dann klappt es beim ersten Öffnen von
+  /// „Plugins“ ein). Ältere Versionen behalten das Feld als unbekanntes.
+  bool? einstellungenMenueEingeklappt;
+
+  /// Die im Marketplace gewählte Zielgruppe (marketplace/liste.dart); null:
+  /// alle.
+  String? marketplaceZielgruppe;
+
+  /// Tag des letzten Abrufs der Liste des Marketplace beim Start (E46), wie
+  /// [updateZuletzt].
+  String? marketplaceZuletzt;
+
+  /// Die Hinweise zu Rückruf und „eingestellt“, die die Lehrkraft beim Start
+  /// gesehen hat (plugin/plugin_update.dart); jeder erscheint einmal.
+  Set<String> pluginHinweiseGesehen = {};
+
   /// Where the app window was last, once for the whole app and not per
   /// profile: there is one window (E32). Null until the window has been
   /// moved, resized or maximized once (plattform/window_placement_keeper.dart).
@@ -412,6 +431,13 @@ class Einstellungen {
       printPreparationNoticesSeen: (j['printPreparationNoticesSeen'] as List?)?.whereType<String>().toSet() ?? const {},
       windowPlacement: WindowPlacement.fromJson(j['fensterlage']),
     );
+    final eingeklappt = j['einstellungenMenueEingeklappt'];
+    ergebnis.einstellungenMenueEingeklappt = eingeklappt is bool ? eingeklappt : null;
+    final gruppe = j['marketplaceZielgruppe'];
+    ergebnis.marketplaceZielgruppe = zielgruppen.contains(gruppe) ? gruppe as String : null;
+    final marktTag = j['marketplaceZuletzt'];
+    ergebnis.marketplaceZuletzt = marktTag is String ? marktTag : null;
+    ergebnis.pluginHinweiseGesehen = (j['pluginHinweiseGesehen'] as List?)?.whereType<String>().toSet() ?? {};
     if (!schluesselErneuern(j)) {
       ergebnis._platzhalter['' ] = j['schluessel'] as String;
       for (final e in (j['profile'] as List? ?? const [])) {
@@ -465,6 +491,10 @@ class Einstellungen {
         if (schnittstelleGesehen.isNotEmpty) 'schnittstelleGesehen': (schnittstelleGesehen.toList()..sort()),
         if (printPreparationNoticesSeen.isNotEmpty) 'printPreparationNoticesSeen': (printPreparationNoticesSeen.toList()..sort()),
         if (windowPlacement != null) 'fensterlage': windowPlacement?.toJson(),
+        if (einstellungenMenueEingeklappt != null) 'einstellungenMenueEingeklappt': einstellungenMenueEingeklappt,
+        if (marketplaceZielgruppe != null) 'marketplaceZielgruppe': marketplaceZielgruppe,
+        if (marketplaceZuletzt != null) 'marketplaceZuletzt': marketplaceZuletzt,
+        if (pluginHinweiseGesehen.isNotEmpty) 'pluginHinweiseGesehen': (pluginHinweiseGesehen.toList()..sort()),
       };
 
   /// Speichert die ausdrückliche Kanalwahl samt Hinweis und neuer Suchfrist.

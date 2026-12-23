@@ -1,0 +1,10 @@
+{
+  "name": "Merkblatt",
+  "shortName": "merkblatt",
+  "version": "1.0.0",
+  "apiVersion": 3,
+  "publisher": "Beispiel-Plugin aus dem Repository von moocp",
+  "description": "Vorlage für ein Plugin, das nur einen Skill anbietet.",
+  "skills": ["merkblatt"],
+  "updateSources": []
+}

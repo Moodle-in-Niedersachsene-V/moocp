@@ -58,13 +58,15 @@ enum PluginRechteVergleich {
 /// Die Rechte eines Plugins, die bei der Zustimmung festgehalten werden, um bei
 /// einem geprüften Update zu entscheiden, ob eine neue Zustimmung nötig ist
 /// (E42, #439): Zusatzadressen (Muster + Art, ohne `grund`), `werkzeuge`,
-/// Aktionen mit `fuerKi: true` (Kennungen) und `updateQuellen`.
+/// Aktionen mit `fuerKi: true` (Kennungen), `updateQuellen` und ob es ein
+/// Programm hat (E46).
 class PluginRechte {
   const PluginRechte({
     required this.werkzeuge,
     required this.zusatzadressen,
     required this.fuerKiAktionen,
     required this.updateQuellen,
+    this.programm = true,
   });
 
   factory PluginRechte.ausBeschreibung(PluginBeschreibung b) => PluginRechte(
@@ -77,6 +79,7 @@ class PluginRechte {
             if (a.fuerKi) a.kennung,
         }),
         updateQuellen: List.unmodifiable(b.updateQuellen),
+        programm: b.programm != null,
       );
 
   final bool werkzeuge;
@@ -86,6 +89,11 @@ class PluginRechte {
   /// In der Reihenfolge der Beschreibungsdatei. Jede Änderung zählt als
   /// erweitert: Sonst könnte ein Update die Quelle aller künftigen umbiegen.
   final List<String> updateQuellen;
+
+  /// Ob moocp ein Programm des Plugins startet. Kommt eines hinzu, läuft
+  /// erstmals Code: Das zählt als erweitert. Ein Eintrag ohne die Angabe
+  /// stammt aus der Zeit, in der jedes Plugin eines hatte.
+  final bool programm;
 
   /// Ob das Plugin mit diesen Rechten einen Weg zur KI hat (E42):
   /// `werkzeuge: true` oder mindestens eine Aktion mit `fuerKi: true` außer
@@ -101,10 +109,12 @@ class PluginRechte {
     final hatNeueAktion = neu.fuerKiAktionen.any((k) => !fuerKiAktionen.contains(k));
     final andereQuellen = jsonEncode(neu.updateQuellen) != jsonEncode(updateQuellen);
     final andererWegZurKi = neu.hatWegZurKi != hatWegZurKi;
-    if (hatNeueAdresse || hatNeueWerkzeuge || hatNeueAktion || andererWegZurKi || andereQuellen) {
+    final hatNeuesProgramm = neu.programm && !programm;
+    if (hatNeueAdresse || hatNeueWerkzeuge || hatNeueAktion || hatNeuesProgramm || andererWegZurKi || andereQuellen) {
       return PluginRechteVergleich.erweitert;
     }
     final gleich = neu.werkzeuge == werkzeuge &&
+        neu.programm == programm &&
         neu.zusatzadressen.length == zusatzadressen.length &&
         neu.fuerKiAktionen.length == fuerKiAktionen.length;
     return gleich ? PluginRechteVergleich.unveraendert : PluginRechteVergleich.verringert;
@@ -122,6 +132,7 @@ class PluginRechte {
       'zusatzadressen': [for (final z in adressen) z.toJson()],
       'fuerKiAktionen': aktionen,
       'updateQuellen': updateQuellen,
+      'programm': programm,
     };
   }
 
@@ -131,6 +142,8 @@ class PluginRechte {
     final adressenRoh = j['zusatzadressen'];
     final aktionenRoh = j['fuerKiAktionen'];
     final quellen = j['updateQuellen'];
+    final programm = j['programm'] ?? true;
+    if (programm is! bool) return null;
     if (werkzeuge is! bool || adressenRoh is! List || aktionenRoh is! List) return null;
     if (quellen is! List || quellen.any((q) => q is! String)) return null;
     final adressen = <ZusatzadresseRecht>{};
@@ -149,6 +162,7 @@ class PluginRechte {
       zusatzadressen: Set.unmodifiable(adressen),
       fuerKiAktionen: Set.unmodifiable(aktionen),
       updateQuellen: List.unmodifiable(quellen.cast<String>()),
+      programm: programm,
     );
   }
 }
@@ -336,37 +350,56 @@ Map<String, PluginEntscheidung> pluginEntscheidungenAus(Object? j) {
   return ergebnis;
 }
 
+/// Was moocp mit einem Update eines Plugins tut (E46).
+enum PluginUpdateStufe {
+  automatisch('automatisch'),
+  benachrichtigen('benachrichtigen'),
+  nichtSuchen('nicht suchen');
+
+  const PluginUpdateStufe(this.text);
+
+  final String text;
+}
+
 /// Die Update-Prüfung eines Plugins (plugin_update.dart), je Plugin-Ordner in
 /// den Einstellungen unter `pluginUpdates`. Anders als [PluginEntscheidung]
 /// hängt sie nicht an einem Stand: Wer die Prüfung für ein Plugin abschaltet,
 /// will das auch nach dessen nächstem Update noch, und der Tag der letzten
 /// Prüfung gilt für das Plugin, nicht für eine Version.
 class PluginUpdateStand {
-  const PluginUpdateStand({this.aus = false, this.zuletzt});
+  const PluginUpdateStand({this.stufe = PluginUpdateStufe.benachrichtigen, this.zuletzt});
 
-  /// Die Lehrkraft hat die Prüfung für dieses Plugin abgeschaltet (Dialog
-  /// „Plugins“).
-  final bool aus;
+  /// „nicht suchen“ steht als `aus` in der Datei, wie der frühere Haken: So
+  /// liest es auch eine ältere Version (E39).
+  final PluginUpdateStufe stufe;
 
   /// Tag der letzten Prüfung (`2026-10-03`), wie `updateZuletzt` für moocp:
   /// gesetzt auch nach einem Fehlversuch.
   final String? zuletzt;
 
-  PluginUpdateStand mit({bool? aus, String? zuletzt}) =>
-      PluginUpdateStand(aus: aus ?? this.aus, zuletzt: zuletzt ?? this.zuletzt);
+  PluginUpdateStand mit({PluginUpdateStufe? stufe, String? zuletzt}) =>
+      PluginUpdateStand(stufe: stufe ?? this.stufe, zuletzt: zuletzt ?? this.zuletzt);
 
   Map<String, Object?> toJson() => {
-        if (aus) 'aus': true,
+        if (stufe == PluginUpdateStufe.nichtSuchen) 'aus': true,
+        if (stufe == PluginUpdateStufe.automatisch) 'automatisch': true,
         if (zuletzt != null) 'zuletzt': zuletzt,
       };
 
-  /// Beschädigtes fällt auf die Vorgabe zurück: Prüfung an, noch nie geprüft.
-  /// Mehr als eine Anfrage an GitHub am Tag, die die Lehrkraft erlaubt hat,
-  /// kann daraus nicht werden.
+  /// Beschädigtes fällt auf die Vorgabe zurück: benachrichtigen, noch nie
+  /// geprüft. Mehr als eine Anfrage an GitHub am Tag, die die Lehrkraft erlaubt
+  /// hat, kann daraus nicht werden, und installiert wird nichts ungefragt.
   static PluginUpdateStand ausJson(Object? j) {
     if (j is! Map) return const PluginUpdateStand();
     final zuletzt = j['zuletzt'];
-    return PluginUpdateStand(aus: j['aus'] == true, zuletzt: zuletzt is String ? zuletzt : null);
+    return PluginUpdateStand(
+      stufe: j['aus'] == true
+          ? PluginUpdateStufe.nichtSuchen
+          : j['automatisch'] == true
+              ? PluginUpdateStufe.automatisch
+              : PluginUpdateStufe.benachrichtigen,
+      zuletzt: zuletzt is String ? zuletzt : null,
+    );
   }
 }
 
@@ -385,8 +418,9 @@ Map<String, PluginUpdateStand> pluginUpdatesAus(Object? j) {
 /// nie. Ohne gespeicherten Eintrag (z. B. Installation durch einen eigenen
 /// Installer oder manuelles Ablegen) gilt [eigenerInstaller].
 enum PluginInstallationsherkunft {
-  /// Aus dem Plugin-Katalog installiert (#350).
-  katalog('katalog', 'Katalog'),
+  /// Aus dem Marketplace installiert (E46). Der gespeicherte Wert heißt aus
+  /// früheren Versionen „katalog“.
+  katalog('katalog', 'Marketplace'),
 
   /// Über „Plugin aus Datei installieren“ installiert (#438).
   datei('datei', 'Datei'),

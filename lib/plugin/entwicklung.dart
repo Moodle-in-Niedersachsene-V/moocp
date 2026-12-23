@@ -124,7 +124,7 @@ EntwicklungsPlugin entwicklungVorbereiten(String ordner, Map<String, String> umg
   }
   final port = beschreibung.entwicklungsPort;
   if (port == null) {
-    throw const PluginFehler('Die Beschreibungsdatei nennt keinen Entwicklungsport (Feld „entwicklungsPort“).');
+    throw const PluginFehler('Die Beschreibungsdatei nennt keinen Entwicklungsport (Feld „developmentPort“).');
   }
   final schluessel = (umgebung[schluesselVariable] ?? '').trim();
   if (schluessel.isEmpty) {

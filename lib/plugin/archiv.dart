@@ -2,9 +2,11 @@
 // Entpacken in einen Zwischenordner mit anschließender Prüfung, bevor das
 // Plugin nach `plugins/` verschoben wird.
 //
-// Namensschema: `<kurzname>_<system>_<arch>_<version>.zip` mit
-// `<…>.zip.sha256` (`<64 Hexziffern>  <Dateiname>`). `plugin.json` liegt an der
-// Wurzel des Archivs.
+// Namensschema (E46): `<kurzname>_<system>_<arch>_<version>.moocp` je System
+// oder, wenn der Inhalt überall läuft (kein Programm oder ein überall
+// lauffähiges), `<kurzname>_<version>.moocp` für alle. Innen ein Zip, daneben `<…>.moocp.sha256`
+// (`<64 Hexziffern>  <Dateiname>`). `plugin.json` liegt an der Wurzel des
+// Archivs.
 //
 // Sicherheitsregeln:
 // - Keine Einträge außerhalb des Plugin-Ordners (Zip-Slip: `..`, absolute
@@ -77,17 +79,25 @@ PluginSystemZiel? aktuellesPluginSystem({Abi? abi}) => switch (abi ?? Abi.curren
       _ => null,
     };
 
-/// Erzeugt den Dateinamen eines Plugin-Archivs nach dem festen Schema:
-/// `<kurzname>_<system>_<arch>_<version>.zip`.
-String pluginArchivName(String kurzname, String system, String arch, String version) =>
-    '${kurzname}_${system}_${arch}_$version.zip';
+/// Die Endung der Plugin-Archive.
+const pluginArchivEndung = '.moocp';
 
+/// Erzeugt den Dateinamen eines Plugin-Archivs nach dem festen Schema:
+/// `<kurzname>_<system>_<arch>_<version>.moocp`.
+String pluginArchivName(String kurzname, String system, String arch, String version) =>
+    '${kurzname}_${system}_${arch}_$version$pluginArchivEndung';
+
+/// `<kurzname>_<version>.moocp`: ein Archiv für alle Systeme, wenn der Inhalt
+/// überall läuft (E46).
+String pluginArchivNameAlle(String kurzname, String version) => '${kurzname}_$version$pluginArchivEndung';
+
+// Die Version ohne System beginnt mit einer Ziffer: So ist ein Name mit
+// unvollständigem Systemteil (`x_windows_1.0.0`) kein Archiv für alle.
 final _archivNameMuster = RegExp(
-  r'^([a-z][a-z0-9]{0,11})_(windows|macos|linux)_(x64|arm64)_([A-Za-z0-9._-]{1,30})\.zip$',
+  r'^([a-z][a-z0-9]{0,11})_(?:(windows|macos|linux)_(x64|arm64)_([A-Za-z0-9._-]{1,30})|([0-9][A-Za-z0-9._-]{0,29}))\.moocp$',
 );
 
-/// Zerlegter Dateiname eines Plugin-Archivs nach dem Schema
-/// `<kurzname>_<system>_<arch>_<version>.zip`.
+/// Zerlegter Dateiname eines Plugin-Archivs nach den beiden Schemata oben.
 class PluginArchivName {
   const PluginArchivName({
     required this.kurzname,
@@ -98,10 +108,16 @@ class PluginArchivName {
   });
 
   final String kurzname;
-  final String system;
-  final String arch;
+
+  /// `windows`, `macos` oder `linux`; null bei einem Archiv für alle Systeme.
+  final String? system;
+
+  /// `x64` oder `arm64`; null bei einem Archiv für alle Systeme.
+  final String? arch;
   final String version;
   final String dateiname;
+
+  bool get fuerAlleSysteme => system == null;
 
   /// Zerlegt einen reinen Dateinamen (ohne Pfad). Gibt null zurück, wenn der
   /// Name nicht zum Schema passt.
@@ -109,12 +125,12 @@ class PluginArchivName {
     if (dateiname.contains('/') || dateiname.contains(r'\')) return null;
     final m = _archivNameMuster.firstMatch(dateiname);
     if (m == null) return null;
-    final version = m.group(4)!;
+    final version = (m.group(4) ?? m.group(5))!;
     if (version == '.' || version == '..') return null;
     return PluginArchivName(
       kurzname: m.group(1)!,
-      system: m.group(2)!,
-      arch: m.group(3)!,
+      system: m.group(2),
+      arch: m.group(3),
       version: version,
       dateiname: dateiname,
     );
@@ -284,8 +300,8 @@ class _GepruefterEintrag {
 
 /// Prüft und installiert ein Plugin-Archiv nach `<pluginsOrdner>/<ordner>`:
 ///
-/// 1. Archivname nach `<kurzname>_<system>_<arch>_<version>.zip` und passendes
-///    System/Architektur prüfen.
+/// 1. Archivname nach den Schemata oben und passendes System/Architektur
+///    prüfen (ein Archiv für alle Systeme passt überall).
 /// 2. `.sha256` daneben (oder [pruefsummeDatei]) prüfen.
 /// 3. ZIP dekodieren und alle Einträge vor dem Schreiben prüfen (Zip-Slip,
 ///    Doppelte, Verknüpfungen, Ausführungsrechte, Größe).
@@ -322,7 +338,7 @@ Future<PluginArchivInstallation> pluginAusArchivInstallieren(
   if (archivName == null) {
     throw PluginArchivFehler(
       'Der Dateiname „$dateiname“ entspricht nicht dem Schema '
-      '„<kurzname>_<system>_<arch>_<version>.zip“.',
+      '„<kurzname>_<system>_<arch>_<version>.moocp“ oder, für alle Systeme, „<kurzname>_<version>.moocp“.',
     );
   }
 
@@ -332,7 +348,7 @@ Future<PluginArchivInstallation> pluginAusArchivInstallieren(
   if (zielSystem == null) {
     throw const PluginArchivFehler('Dieses System oder diese Architektur wird für Plugin-Archive nicht unterstützt.');
   }
-  if (archivName.system != zielSystem.system || archivName.arch != zielSystem.arch) {
+  if (!archivName.fuerAlleSysteme && (archivName.system != zielSystem.system || archivName.arch != zielSystem.arch)) {
     throw PluginArchivFehler(
       'Das Archiv ist für ${archivName.system}/${archivName.arch}, '
       'dieses System ist jedoch ${zielSystem.anzeige}.',
@@ -420,8 +436,10 @@ Future<PluginArchivInstallation> pluginAusArchivInstallieren(
     if (urteil != SchnittstellenUrteil.passt) {
       throw PluginArchivFehler(schnittstelleGrund(urteil, beschreibung.schnittstelle, angeboten: angeboten));
     }
-    final programmPfad = p.join(zwischen.path, beschreibung.programm);
-    if (FileSystemEntity.typeSync(programmPfad, followLinks: false) == FileSystemEntityType.notFound) {
+    final programm = beschreibung.programm;
+    final programmPfad = programm == null ? null : p.join(zwischen.path, programm);
+    if (programmPfad != null &&
+        FileSystemEntity.typeSync(programmPfad, followLinks: false) == FileSystemEntityType.notFound) {
       throw const PluginArchivFehler('Das Programm, das „programm“ nennt, fehlt im Archiv.');
     }
 
@@ -442,7 +460,7 @@ Future<PluginArchivInstallation> pluginAusArchivInstallieren(
     } on FileSystemException catch (e) {
       throw PluginArchivFehler('Die entpackten Dateien lassen sich nicht prüfen (${e.runtimeType}).');
     }
-    if (!File(programmPfad).existsSync()) {
+    if (programmPfad != null && !File(programmPfad).existsSync()) {
       throw const PluginArchivFehler('Das Programm, das „programm“ nennt, fehlt im Archiv.');
     }
 

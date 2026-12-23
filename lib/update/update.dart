@@ -328,7 +328,7 @@ class Update {
     Map<String, String>? etags,
     Map<String, String>? seiten,
     this.paket,
-    this.archivName,
+    this.archivNamen,
   }) : etags = etags ?? {},
        seiten = seiten ?? {};
 
@@ -340,10 +340,11 @@ class Update {
   final String protokollName;
   final UpdatePaket? paket;
 
-  /// Dateiname eines Plugin-Archivs im Release für eine Version
-  /// (`<kurzname>_<system>_<arch>_<version>.zip`, E42, #438). Wenn gesetzt,
-  /// sucht [pruefen] genau dieses Archiv samt `<name>.sha256`.
-  final String Function(String version)? archivName;
+  /// Die Dateinamen, unter denen ein Plugin-Archiv einer Version im Release
+  /// liegen kann, in der Reihenfolge des Vorrangs (E46: erst das für dieses
+  /// System, dann das für alle). Wenn gesetzt, sucht [pruefen] das erste
+  /// davon samt `<name>.sha256`.
+  final List<String> Function(String version)? archivNamen;
   final UpdateKanal kanal;
 
   /// Gespeicherte ETags je Adresse, nach einer gültigen Antwort aktualisiert.
@@ -434,12 +435,23 @@ class Update {
         return null;
       }
       final anhaenge = (j['assets'] as List?) ?? const [];
-      final gesuchtArchiv = archivName;
-      if (gesuchtArchiv != null) {
-        final name = gesuchtArchiv(dateiVersion);
-        final anhang = anhaenge.whereType<Map<String, dynamic>>().where((a) => a['name'] == name).firstOrNull;
-        if (anhang == null) {
-          protokoll.eintrag(Art.info, '$protokollName: Version $version hat kein Archiv $name für dieses System');
+      final gesuchteArchive = archivNamen;
+      if (gesuchteArchive != null) {
+        final namen = gesuchteArchive(dateiVersion);
+        String? name;
+        Map<String, dynamic>? anhang;
+        for (final n in namen) {
+          anhang = anhaenge.whereType<Map<String, dynamic>>().where((a) => a['name'] == n).firstOrNull;
+          if (anhang != null) {
+            name = n;
+            break;
+          }
+        }
+        if (anhang == null || name == null) {
+          protokoll.eintrag(
+            Art.info,
+            '$protokollName: Version $version hat kein Archiv ${namen.join(' oder ')} für dieses System',
+          );
           gueltig = true;
           return null;
         }

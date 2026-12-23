@@ -10,7 +10,7 @@ Du schreibst den regelmäßigen, öffentlichen Projektbericht für das Repositor
 
 1. **## 1. Handlungsbedarf zuerst**
    - Gemergte Kern-PRs ohne `post-reviewed` als Information nennen: noch nicht nachgeprüft, bei Fehlern zur Eingrenzung heranziehen. Sie sperren weder Nightly noch Stable.
-   - Offene Ask-PRs (Hotfixes, Regeländerungen) und offene PRs Dritter.
+   - Gemergte Ask-PRs ohne `post-reviewed` aus `pending_ask_reviews`, unabhängig vom Berichtszeitraum: dringend nach zuständigem Maintainer gruppieren und direkt auf `diff_url` verlinken. Offene Ask-PRs sind keine wartenden Zustimmungsanfragen. Offene PRs Dritter gesondert aufführen.
    - Offene `discussion`-Issues (älteste bzw. wichtigste zuerst).
    - Wenn es in einem Punkt nichts gibt, kurz „keine“ schreiben.
 

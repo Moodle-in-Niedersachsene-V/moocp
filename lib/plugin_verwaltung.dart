@@ -125,6 +125,8 @@ class _PluginZustimmungDialogState extends State<PluginZustimmungDialog> {
                   // geprüft ist sie nicht.
                   Text('Herkunft laut Plugin: ${b.herkunft}'),
                   Text('Installiert über: ${widget.herkunft.anzeige}'),
+                  if (b.programm == null)
+                    const Text('Programm: keines. moocp startet nichts; das Plugin bringt nur Skills mit.'),
                   Text(b.werkzeuge ? 'Werkzeuge für die KI: ja.' : 'Werkzeuge für die KI: keine.'),
                   const SizedBox(height: 16),
                   _ZusatzadressenAbschnitt(b.zusatzadressen),
@@ -721,7 +723,8 @@ Future<EntwicklungsPlugin?> entwicklungSchritt(
 /// Während eines Neustarts nach einem Absturz läuft es nicht und hat keinen
 /// Startfehler -- das ist weder „ab dem nächsten Start“ noch ein Ausfall.
 ({String text, bool fehler})? pluginLaufHinweis(LaufendePlugins laufende, PluginEintrag e) {
-  if (laufende.laeuft(e)) return null;
+  // Ein Plugin ohne Programm läuft nie und wartet auf keinen Start.
+  if (e.ohneProgramm || laufende.laeuft(e)) return null;
   if (laufende.startetNeu(e)) {
     return (text: 'Das Plugin hat sich unerwartet beendet und wird gerade neu gestartet.', fehler: false);
   }
@@ -739,7 +742,7 @@ Future<EntwicklungsPlugin?> entwicklungSchritt(
 /// läuft nicht, startet nicht gerade neu und hat keinen Startfehler -- genau
 /// dann steht auf der Karte „läuft ab dem nächsten Start“ (#539).
 bool pluginWartetAufStart(LaufendePlugins laufende, PluginEintrag e) =>
-    !laufende.laeuft(e) && !laufende.startetNeu(e) && laufende.startfehler(e) == null;
+    !e.ohneProgramm && !laufende.laeuft(e) && !laufende.startetNeu(e) && laufende.startfehler(e) == null;
 
 /// Fragt, ob moocp jetzt neu starten soll, damit ein frisch zugestimmtes
 /// Plugin läuft (#539). „Später“ und das Schließen ändern nichts.
@@ -792,8 +795,14 @@ class PluginsBereich extends StatefulWidget {
     this.archivArch,
     this.onChanged,
     this.appNeustarten,
+    this.skillsEinrichten,
     super.key,
   });
+
+  /// Öffnet „KI-Werkzeuge einrichten“: nach der Zustimmung zu einem Plugin
+  /// ohne Programm (E46), dessen Skills sonst erst beim nächsten Start
+  /// angeboten würden.
+  final VoidCallback? skillsEinrichten;
 
   /// Startet moocp neu, damit ein Plugin läuft, das erst mit dem nächsten
   /// Start läuft (#539); fragt bei laufender Arbeit selbst nach. Ohne Angabe
@@ -935,6 +944,16 @@ class _PluginsBereichState extends State<PluginsBereich> {
       protokoll: widget.protokoll,
     );
     if (mounted) setState(() {});
+    if (!mounted) return;
+    final profile = widget.plugins.stand(stand.eintrag).profile;
+    // Dieselbe Zustimmung noch einmal bestätigt: an den Skills ändert sich nichts.
+    final unveraendert = stand.zustand == PluginZustand.zugestimmt &&
+        profile.length == stand.profile.length &&
+        profile.containsAll(stand.profile);
+    if (stand.eintrag.ohneProgramm && profile.isNotEmpty && !unveraendert) {
+      widget.skillsEinrichten?.call();
+      return;
+    }
     await _neustartAnbieten(stand.eintrag);
   }
 
@@ -959,10 +978,10 @@ class _PluginsBereichState extends State<PluginsBereich> {
             builder: (_) => const FilePickerDialog(
               title: 'Plugin aus Datei installieren',
               hint:
-                  'Wählen Sie das Plugin-Archiv (<kurzname>_<system>_<arch>_<version>.zip). '
-                  'Die zugehörige .sha256-Datei muss daneben liegen.',
-              fieldLabel: 'Archivdatei (.zip)',
-              extensions: ['.zip'],
+                  'Wählen Sie das Plugin-Archiv (.moocp). Die zugehörige Datei mit der Endung .moocp.sha256 '
+                  'muss daneben liegen.',
+              fieldLabel: 'Archivdatei (.moocp)',
+              extensions: ['.moocp'],
               confirmLabel: 'Installieren',
               // Any existing file was accepted here before, and the archive
               // check that follows says what is wrong with it.
@@ -1301,6 +1320,7 @@ class _PluginsBereichState extends State<PluginsBereich> {
             ],
             Text('Installiert über: ${widget.plugins.herkunft(e).anzeige}', style: klein),
             Text('Ordner: ${e.ordner}', style: klein),
+            if (e.ohneProgramm) Text('Ohne Programm: nur Skills.', style: klein),
             const SizedBox(height: 4),
             if (meldung != null) _zustandsAnzeige(e, meldung, theme),
             if (e.beschreibung?.aktionen.isNotEmpty ?? false) _aktionenLeiste(s, theme),

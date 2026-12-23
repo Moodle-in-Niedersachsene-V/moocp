@@ -296,10 +296,10 @@ void main() {
       expect(versionVergleich(versionAusTag('v0.9.9')!, '1.0.0'), -1);
     });
 
-    test('das Update-Archiv heißt <kurzname>_<system>_<arch>_<Version>.zip, die Datei im Temp-Verzeichnis nicht wie die von moocp', () {
+    test('das Update-Archiv heißt <kurzname>_<system>_<arch>_<Version>.moocp oder <kurzname>_<Version>.moocp, die Datei im Temp-Verzeichnis nicht wie die von moocp', () {
       final b = PluginBeschreibung.ausJson(_manifest(kurzname: 'update'));
       final u = pluginUpdate(b, Protokoll(), system: 'linux', arch: 'x64');
-      expect(u.archivName?.call('1.2.0'), 'update_linux_x64_1.2.0.zip');
+      expect(u.archivNamen?.call('1.2.0'), ['update_linux_x64_1.2.0.moocp', 'update_1.2.0.moocp']);
       expect(u.quellen, ['beispiel-org/beispiel-plugin']);
       final datei = p.basename(installerDatei('1.2.0', praefix: u.dateiPraefix).path);
       expect(datei, 'moocp_plugin_update_update_1.2.0.exe');
@@ -319,9 +319,9 @@ void main() {
         ..addFile(ArchiveFile.bytes('plugin.json', utf8.encode(jsonEncode(_manifest(version: '2.0.0')))))
         ..addFile(ArchiveFile.bytes('plugin.exe', utf8.encode('v2'))..mode = 0x1ed);
       final bytes = ZipEncoder().encode(archiv);
-      final zipDatei = File(p.join(tempUpdate.path, 'beispiel_linux_x64_2.0.0.zip'))..writeAsBytesSync(bytes);
+      final zipDatei = File(p.join(tempUpdate.path, 'beispiel_linux_x64_2.0.0.moocp'))..writeAsBytesSync(bytes);
       final digest = sha256.convert(bytes).toString();
-      File('${zipDatei.path}.sha256').writeAsStringSync('$digest  beispiel_linux_x64_2.0.0.zip\n');
+      File('${zipDatei.path}.sha256').writeAsStringSync('$digest  beispiel_linux_x64_2.0.0.moocp\n');
 
       final protokoll = Protokoll();
       final ergebnis = await pluginArchivUpdateAusfuehren(
@@ -587,8 +587,8 @@ void main() {
       expect(plugins.stand(plugins.eintraege.single).zustand, PluginZustand.zugestimmt);
 
       // Fehlerhaftes Archiv (falsche Prüfsumme) wirft UpdateFehler, nie „Installer ließ sich nicht starten“
-      final kaputt = File(p.join(wurzel.path, 'beispiel_linux_x64_1.1.0.zip'))..writeAsStringSync('kaputt');
-      File('${kaputt.path}.sha256').writeAsStringSync('${'0' * 64}  beispiel_linux_x64_1.1.0.zip\n');
+      final kaputt = File(p.join(wurzel.path, 'beispiel_linux_x64_1.1.0.moocp'))..writeAsStringSync('kaputt');
+      File('${kaputt.path}.sha256').writeAsStringSync('${'0' * 64}  beispiel_linux_x64_1.1.0.moocp\n');
       await expectLater(
         pluginArchivUpdateAusfuehren(
           kaputt,
@@ -608,9 +608,9 @@ void main() {
         ..addFile(ArchiveFile.bytes('plugin.json', utf8.encode(jsonEncode(_manifest(version: '1.1.0')))))
         ..addFile(ArchiveFile.bytes('plugin.exe', utf8.encode('Programm 1.1.0'))..mode = 0x1ed);
       final bytes = ZipEncoder().encode(archiv);
-      final zip = File(p.join(wurzel.path, 'beispiel_linux_x64_1.1.0.zip'))..writeAsBytesSync(bytes);
+      final zip = File(p.join(wurzel.path, 'beispiel_linux_x64_1.1.0.moocp'))..writeAsBytesSync(bytes);
       final digest = sha256.convert(bytes).toString();
-      File('${zip.path}.sha256').writeAsStringSync('$digest  beispiel_linux_x64_1.1.0.zip\n');
+      File('${zip.path}.sha256').writeAsStringSync('$digest  beispiel_linux_x64_1.1.0.moocp\n');
 
       await pluginArchivUpdateAusfuehren(
         zip,

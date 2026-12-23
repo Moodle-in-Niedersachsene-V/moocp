@@ -72,7 +72,7 @@ File _archiv(Directory ordner) {
     ..addFile(ArchiveFile.bytes('plugin.json', utf8.encode(jsonEncode(manifest))))
     ..addFile(ArchiveFile.bytes('start.sh', utf8.encode('#!/bin/sh\n'))..mode = 0x1ed);
   final bytes = ZipEncoder().encode(archiv);
-  const name = 'neustartplg_linux_x64_1.0.0.zip';
+  const name = 'neustartplg_linux_x64_1.0.0.moocp';
   final zip = File(p.join(ordner.path, name))..writeAsBytesSync(bytes);
   File('${zip.path}.sha256').writeAsStringSync('${sha256.convert(bytes)}  $name\n');
   return zip;

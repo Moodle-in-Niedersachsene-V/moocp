@@ -67,13 +67,25 @@ final RegExp _courseBadgeOverview =
 
 /// The pages of one badge that name only its number: settings, message,
 /// criteria and the criterion "activity completion" (type 1; with `edit=1` the
-/// stored one, #585). Which number is allowed is decided by the caller.
+/// stored one, #585), and the address the two edit forms submit to, which puts
+/// the number into the body (#586). Which number is allowed is decided by the
+/// caller.
 List<String> _courseBadgePages(int badge) => [
       '/badges/edit.php?id=$badge&action=badge',
       '/badges/edit.php?id=$badge&action=message',
+      '/badges/edit.php',
       '/badges/criteria.php?id=$badge',
       '/badges/criteria_settings.php?badgeid=$badge&type=1',
       '/badges/criteria_settings.php?badgeid=$badge&type=1&edit=1',
+    ];
+
+/// The two writing addresses of one badge that carry the sesskey (#586):
+/// removing its criterion "activity completion" and copying it. Exactly these
+/// parameters in this order; no other action of action.php (no delete, no
+/// award) is ever open.
+List<RegExp> _courseBadgeActions(int badge) => [
+      RegExp('^/badges/criteria_action\\.php\\?badgeid=$badge&delete=1&type=1&confirm=1&sesskey=[A-Za-z0-9]+\$'),
+      RegExp('^/badges/action\\.php\\?id=$badge&copy=1&sesskey=[A-Za-z0-9]+\$'),
     ];
 
 /// The form for a new badge of the course [course] (#585) and the address the
@@ -219,7 +231,8 @@ String? _sperrregel(Uri uri,
       gruppenId != null && (u == '/mod/quiz/overrideedit.php?id=$gruppenId' || u == '/mod/quiz/overridedelete.php');
   final badge = courseBadges &&
       (_courseBadgeOverview.hasMatch(u) ||
-          badgeId != null && _courseBadgePages(badgeId).contains(u) ||
+          badgeId != null &&
+              (_courseBadgePages(badgeId).contains(u) || _courseBadgeActions(badgeId).any((r) => r.hasMatch(u))) ||
           newBadgeCourse != null && _newCourseBadgePages(newBadgeCourse).contains(u));
   for (final r in _gesperrt) {
     if (badge && identical(r, _badgeRule)) continue;

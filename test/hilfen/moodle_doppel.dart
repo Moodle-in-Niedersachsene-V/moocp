@@ -86,10 +86,14 @@ class DynamischesFormular {
 /// Ablehnung, wenn Moodle dabei mehr zeigt als eine Meldung (etwa das Formular
 /// mit dem Fehler am Feld).
 class SeitenFormular {
-  SeitenFormular(this.speichern, {this.ziel = _startseite, this.zeigtSeite = false, this.abgelehnt});
+  SeitenFormular(this.speichern, {this.ziel = _startseite, this.zeigtSeite = false, this.zeigtSeiteWenn, this.abgelehnt});
   final void Function(Map<String, String> query, Map<String, List<String>> felder) speichern;
   final String Function(Map<String, String> query) ziel;
   final bool zeigtSeite;
+
+  /// Like [zeigtSeite], but only for these fields: one address whose forms
+  /// either redirect or show themselves again.
+  final bool Function(Map<String, List<String>> felder)? zeigtSeiteWenn;
   final String Function(Map<String, String> query)? abgelehnt;
 }
 
@@ -357,7 +361,9 @@ class MoodleDoppel {
       if (formular != null && r.method == 'POST') {
         final felder = Uri(query: await utf8.decoder.bind(r).join()).queryParametersAll;
         return await _seiteSchreiben(r, adresse, () => formular.speichern(query, felder), formular.ziel(query),
-            seite: formular.zeigtSeite ? () => seiten[pfad]!(query) : null,
+            seite: formular.zeigtSeite || (formular.zeigtSeiteWenn?.call(felder) ?? false)
+                ? () => seiten[pfad]!(query)
+                : null,
             abgelehnt: formular.abgelehnt == null ? null : () => formular.abgelehnt!(query));
       }
       if (r.method == 'GET') {

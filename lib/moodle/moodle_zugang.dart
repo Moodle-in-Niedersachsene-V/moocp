@@ -1287,8 +1287,31 @@ class MoodleZugang {
     ),
     Erlaubt(
       'POST', r'^/badges/criteria_settings\.php$', 'Kursbadge: Kriterium Aktivitätsabschluss speichern',
-      parameter: (q) => q.length == 2 && _nummer(q['badgeid']) && q['type'] == '1',
+      parameter: (q) =>
+          _nummer(q['badgeid']) && q['type'] == '1' && (q.length == 2 || q.length == 3 && q['edit'] == '1'),
       formular: _activityCriterionForm,
+      nurKursbadge: true,
+    ),
+    Erlaubt(
+      'POST', r'^/badges/edit\.php$', 'Kursbadge ändern',
+      parameter: (q) => q.isEmpty,
+      formular: _editBadgeForm,
+      nurKursbadge: true,
+    ),
+    Erlaubt(
+      'GET', r'^/badges/criteria_action\.php$', 'Kursbadge: Kriterium Aktivitätsabschluss entfernen',
+      parameter: (q) =>
+          q.length == 5 &&
+          _nummer(q['badgeid']) &&
+          q['delete'] == '1' &&
+          q['type'] == '1' &&
+          q['confirm'] == '1' &&
+          _gesetzt(q['sesskey']),
+      nurKursbadge: true,
+    ),
+    Erlaubt(
+      'GET', r'^/badges/action\.php$', 'Kursbadge kopieren',
+      parameter: (q) => q.length == 3 && _nummer(q['id']) && q['copy'] == '1' && _gesetzt(q['sesskey']),
       nurKursbadge: true,
     ),
     Erlaubt(
@@ -2584,12 +2607,19 @@ class MoodleZugang {
         break;
       case '/lib/ajax/service.php':
         if (badge == null || rumpf == null || _badgeServiceTarget(q, rumpf) != badge) return false;
-      case '/badges/criteria_settings.php':
+      case '/badges/criteria_settings.php' || '/badges/criteria_action.php':
         if (badge == null || q['badgeid'] != '$badge') return false;
       case '/badges/edit.php' when newBadgeCourse != null:
         // The course is in the address or, when saving, in the form.
         final courses = formular == null ? [q['courseid']] : [for (final f in formular) if (f.key == 'courseid') f.value];
         if (courses.isEmpty || courses.any((c) => c != '$newBadgeCourse')) return false;
+        // Never the form that saves an existing badge: action=new, no id.
+        if (formular != null && !_newBadgeForm(formular)) return false;
+      case '/badges/edit.php' when formular != null:
+        // Saving an existing badge: the number is in the form, never in the
+        // address (#586).
+        final ids = [for (final f in formular) if (f.key == 'id') f.value];
+        if (badge == null || uri.hasQuery || ids.isEmpty || ids.any((i) => i != '$badge')) return false;
       default:
         if (badge == null || q['id'] != '$badge') return false;
     }
@@ -2610,6 +2640,16 @@ class MoodleZugang {
 
   /// The form of a new course badge: exactly one course, the action "new" and
   /// no badge number, which would edit an existing badge instead.
+  /// The settings or message form of an existing badge (#586): one `action`,
+  /// the marker of its form and no button that leaves the form.
+  static bool _editBadgeForm(Felder f) {
+    final actions = {for (final e in f) if (e.key == 'action') e.value};
+    if (actions.length != 1 || !const {'badge', 'message'}.contains(actions.single)) return false;
+    return _marke(f, RegExp('^_qf__core_badges_form_${actions.single}\$')) &&
+        _gesetzt(wertIn(f, 'sesskey')) &&
+        !f.any((e) => e.key == 'cancel');
+  }
+
   static bool _newBadgeForm(Felder f) =>
       _marke(f, RegExp(r'^_qf__core_badges_form_badge$')) &&
       _gesetzt(wertIn(f, 'sesskey')) &&
@@ -2700,8 +2740,26 @@ class MoodleZugang {
       'das Kriterium Aktivitätsabschluss von Badge ${b.id}');
 
   /// Saves the criterion "activity completion"; follows no redirect.
-  Future<Antwort> saveCourseBadgeCriterion(CourseBadge b, Felder fields) => sendenAls(
-      _CourseBadgeCaller(this, badge: b.id), Uri.parse('/badges/criteria_settings.php?badgeid=${b.id}&type=1'), fields);
+  Future<Antwort> saveCourseBadgeCriterion(CourseBadge b, Felder fields, {bool stored = false}) => sendenAls(
+      _CourseBadgeCaller(this, badge: b.id),
+      Uri.parse('/badges/criteria_settings.php?badgeid=${b.id}&type=1${stored ? '&edit=1' : ''}'),
+      fields);
+
+  /// Submits the settings or message form of a badge (#586); follows no
+  /// redirect.
+  Future<Antwort> updateCourseBadge(CourseBadge b, String path, Felder fields) =>
+      sendenAls(_CourseBadgeCaller(this, badge: b.id), Uri.parse(path), fields);
+
+  /// Removes the criterion "activity completion" of a badge; follows no
+  /// redirect.
+  Future<Antwort> removeCourseBadgeCriterion(CourseBadge b, String sesskey) => aufrufenAls(
+      _CourseBadgeCaller(this, badge: b.id),
+      Uri.parse('/badges/criteria_action.php?badgeid=${b.id}&delete=1&type=1&confirm=1&sesskey=$sesskey'));
+
+  /// Lets Moodle copy a badge: the copy is switched off and not issued. Follows
+  /// no redirect; it names the copy.
+  Future<Antwort> copyCourseBadge(CourseBadge b, String sesskey) => aufrufenAls(
+      _CourseBadgeCaller(this, badge: b.id), Uri.parse('/badges/action.php?id=${b.id}&copy=1&sesskey=$sesskey'));
 
   Future<Antwort> _badgePage(Aufrufer caller, String path, String what) async {
     final Antwort r;
@@ -4130,6 +4188,14 @@ class MoodleZugang {
   Future<Antwort> aufrufen(String pfadMitQuery) async {
     _pruefeAngemeldet();
     final r = await _roh('GET', _adresse(pfadMitQuery));
+    await _pruefeSitzungNachSchreiben(r);
+    return r;
+  }
+
+  /// Wie [aufrufen], für [aufrufer]: Dessen Listen prüfen die Adresse.
+  Future<Antwort> aufrufenAls(Aufrufer aufrufer, Uri uri) async {
+    _pruefeAngemeldet();
+    final r = await _roh('GET', _ausUri(uri), aufrufer: aufrufer);
     await _pruefeSitzungNachSchreiben(r);
     return r;
   }

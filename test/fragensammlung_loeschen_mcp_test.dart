@@ -1,6 +1,6 @@
 // Das Löschen einer Fragensammlung durch den MCP-Dienst (E9, E20): Das Werkzeug `loeschen` bekommt den
 // dauerhaften Sicherungsordner des Dienstes, und `status` nennt auf der Stufe „keine" das Löschen von
-// Fragen und von Fragensammlungen unter dem, was weiter fragt. Nur Moodle ist ersetzt.
+// Fragen, Fragensammlungen und Kursbadges unter dem, was weiter fragt. Nur Moodle ist ersetzt.
 import 'dart:async';
 import 'dart:io';
 
@@ -101,8 +101,9 @@ void main() {
     expect(p.dirname(dateien.single.path), sicherungen.path);
   }, timeout: const Timeout(Duration(minutes: 2)));
 
-  test('status nennt auf Stufe „keine" das Löschen von Fragen und von Fragensammlungen', () async {
+  test('status nennt auf Stufe „keine" das Löschen von Fragen, Fragensammlungen und Kursbadges', () async {
     final text = await client.tool('status', {});
-    expect(text, allOf(contains('Löschen von Fragen und von Fragensammlungen'), contains('Bestätigungen:')));
+    expect(text,
+        allOf(contains('Löschen von Fragen, Fragensammlungen und Kursbadges'), contains('Bestätigungen:')));
   });
 }

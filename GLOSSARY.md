@@ -75,6 +75,11 @@ _Vermeiden_: Plugin als Bezeichnung für einen Textfilter
 Die Einrichtung eines Kurses, die Prozentbereichen Bezeichnungen zuordnet. Ein Kurs hat eigene Stufen oder übernimmt den Standard der Website.
 _Englisch_: grade letters
 
+**Kursbadge**:
+Eine Auszeichnung, die zu einem Kurs gehört, mit Kriterien, bei deren Erfüllung Moodle sie verleiht. Website-Badges gehören nicht dazu. Die App erfährt zu Verleihungen nur, ob es welche gab.
+_Englisch_: course badge
+_Vermeiden_: Abzeichen
+
 ## Werkzeuge, Freigabe und Einrichtung
 
 **MCP-Server**

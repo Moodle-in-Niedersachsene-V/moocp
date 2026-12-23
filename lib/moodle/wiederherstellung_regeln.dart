@@ -165,6 +165,7 @@ class ArchivBefund {
     this.quizTitel = const {},
     this.codeBefunde = const [],
     this.ungeprueft = const [],
+    this.courseBadges = false,
   });
   final String? grund;
 
@@ -201,6 +202,9 @@ class ArchivBefund {
   /// von Lernenden tragen können: Für sie sagt die Prüfung nichts ([archivUngepruefteArten]).
   final List<String> ungeprueft;
 
+  /// The archive holds course badges (`badges.xml` with at least one `badge`).
+  final bool courseBadges;
+
   bool get ok => grund == null;
 }
 
@@ -223,7 +227,9 @@ String archivPruefbericht(List<String> ungeprueft) =>
     'Datenbanken, Wikis, Aufgaben, Tests, Auswahl, Feedback, Lektionen, Workshops, Chats, Journalen, H5P-Aktivitäten '
     'und SCORM. Nicht geprüft: '
     '${ungeprueft.isEmpty ? '' : 'Eingaben von Lernenden in ${ungeprueft.join(', ')}; '}'
-    'alles, was Moodle in anderen Dateien ablegt, als die App kennt. $archivAutorenHinweis';
+    'alles, was Moodle in anderen Dateien ablegt, als die App kennt. Verleihungen von Hand bei Kursbadges '
+    'nimmt die Prüfung an; sie können Nummern von Personen enthalten, die die App nicht ausliest. '
+    '$archivAutorenHinweis';
 
 /// Prüft eine Sicherungsdatei vollständig, bevor sie hochgeladen wird -- und
 /// nach dem Herunterladen, bevor die App sie als geprüft meldet.
@@ -384,8 +390,13 @@ Future<ArchivBefund> archivPruefen(
     quizTitel: quizTitel,
     codeBefunde: code,
     ungeprueft: ungeprueft,
+    courseBadges: dateien.entries.any((e) => !e.key.startsWith('files/') &&
+        _basisname(e.key) == 'badges.xml' &&
+        _badgeElement.hasMatch(utf8.decode(e.value, allowMalformed: true))),
   );
 }
+
+final RegExp _badgeElement = RegExp(r'<badge[\s>]');
 
 /// Der Grund, aus dem ein Archiv mit Code abgelehnt wird ([code] sind die Zeilen
 /// der Befunde, nie Text aus dem Archiv, E11). Eine Stelle für die Prüfung und
@@ -403,6 +414,9 @@ String archivCodeGrund(List<String> code) =>
 /// Rest folgt den Elementnamen aus dem Quelltext von Moodle (UNGEMESSEN): Jeder
 /// Eintrag in diesen Dateien gehört dort zu einer Person, und ohne `users` legt
 /// Moodle sie leer an.
+///
+/// In badges.xml, manual awards (`manual_award` with `recipientid` and `issuerid`)
+/// are deliberately accepted: Moodle drops awards whose people are not in the file.
 ///
 /// Bewusst nicht dabei, weil sie auch Kennungen der Lehrkraft tragen: files.xml,
 /// questions.xml, calendar.xml und contentbank.xml ([archivAutorenHinweis]).

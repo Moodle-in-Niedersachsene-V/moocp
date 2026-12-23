@@ -75,6 +75,11 @@ _Vermeiden_: Plugin als Bezeichnung für einen Textfilter
 Die Einrichtung eines Kurses, die Prozentbereichen Bezeichnungen zuordnet. Ein Kurs hat eigene Stufen oder übernimmt den Standard der Website.
 _Englisch_: grade letters
 
+**Kursbadge**:
+Eine Auszeichnung, die zu einem Kurs gehört, mit Kriterien, bei deren Erfüllung Moodle sie verleiht. Website-Badges gehören nicht dazu. Die App erfährt zu Verleihungen nur, ob es welche gab.
+_Englisch_: course badge
+_Vermeiden_: Abzeichen
+
 ## Werkzeuge, Freigabe und Einrichtung
 
 **MCP-Server**
@@ -196,7 +201,7 @@ _Englisch_: tool
 _Nicht zu verwechseln mit_: Skill.
 
 **Plugin**
-Eine zusätzlich installierbare Erweiterung der App aus einem eigenen Projekt, die eigene Werkzeuge und Skills mitbringt. Die App nutzt ein Plugin erst, nachdem die Lehrkraft genau diesem Stand zugestimmt hat (Zustimmung).
+Eine zusätzlich installierbare Erweiterung der App aus einem eigenen Projekt, die eigene Werkzeuge und Skills mitbringt, mit eigenem Programm oder ohne (dann nur Skills). Die App nutzt ein Plugin erst, nachdem die Lehrkraft genau diesem Stand zugestimmt hat (Zustimmung).
 _Englisch_: plugin
 _Nicht zu verwechseln mit_: Moodle-Plugin (eine Erweiterung der Moodle-Instanz; die App setzt keines voraus).
 _Vermeiden_: internes Plugin, Modul als Bezeichnung für Teile der App selbst; „Plugin“ allein, wo auch ein Moodle-Plugin gemeint sein kann (dann „moocp-Plugin“ oder „Moodle-Plugin“)

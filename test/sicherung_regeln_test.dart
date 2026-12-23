@@ -82,6 +82,14 @@ void main() {
     expect(ohneNutzerdaten([e('setting_root_users', '0'), e('setting_root_users', '1')]), isFalse);
   });
 
+  test('course badges are not a user data option', () {
+    final page = [e('setting_root_users', '0'), e('setting_root_badges', '1')];
+    expect(ohneNutzerdaten(page), isTrue);
+    expect(nutzerdatenPflichtFehler(page), isNull);
+    expect(letzteWerte(nutzerdatenAus(page))['setting_root_badges'], '1');
+    expect(sicherungAusgeschaltet, isNot(contains('Abzeichen')));
+  });
+
   group('Fortschritt', () {
     test('Ende: progress 1 und status 1000', () {
       expect(bewerteFortschritt([{'backupid': '42', 'progress': 1, 'status': 1000}], '42'), SicherungStand.fertig);

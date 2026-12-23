@@ -306,6 +306,33 @@ void main() {
     });
   });
 
+  group('course badges', () {
+    const badges = '<badges><badge id="1"><name>ZZ Badge</name><usercreated>2</usercreated>'
+        '<manual_awards><manual_award id="1"><recipientid>5</recipientid><issuerid>2</issuerid></manual_award>'
+        '</manual_awards></badge></badges>';
+
+    test('an archive with the badge setting on and users off is accepted', () async {
+      final b = await archivPruefen(_mbz({
+        'moodle_backup.xml': _backup(einstellungen: '<setting><name>users</name><value>0</value></setting>'
+            '<setting><name>badges</name><value>1</value></setting>'),
+      }));
+      expect(b.ok, isTrue, reason: b.grund);
+    });
+
+    test('a foreign archive with manual awards is accepted', () async {
+      final b = await archivPruefen(_mbz({'moodle_backup.xml': _backup(), 'badges.xml': badges}));
+      expect(b.ok, isTrue, reason: b.grund);
+      expect(b.nutzerdaten, isFalse);
+      expect(archivPruefbericht(b.ungeprueft), contains('Verleihungen von Hand'));
+    });
+
+    test('manual awards do not excuse other user data', () async {
+      final b = await archivPruefen(_mbz({'moodle_backup.xml': _backup(), 'badges.xml': badges, 'users.xml': '<users/>'}));
+      expect(b.ok, isFalse);
+      expect(b.nutzerdaten, isTrue);
+    });
+  });
+
   group('Formularfelder der Sicherung', () {
     MapEntry<String, String> e(String k, String v) => MapEntry(k, v);
 

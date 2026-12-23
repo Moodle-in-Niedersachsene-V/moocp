@@ -4,6 +4,7 @@
 
 ### 🚀 Neu
 - KI-Werkzeuge einrichten: zwei Schritte ohne Scrollen (erst die Werkzeuge, dann Skills und Plugins); ein Klick richtet alle Instanzprofile auf einmal ein, und ein abgewählter Skill verschwindet aus allen KI-Werkzeugen.
+- Plugins: Die Archive heißen jetzt `.moocp` (statt `.zip`), und ein Plugin kann ohne eigenes Programm auskommen und nur Skills mitbringen. Ein eigener Installer eines Plugins wird nicht mehr unterstützt.
 - Datenschutz: Trägt der Name einer Gruppe oder Gruppierung einen Namensteil von Teilnehmenden des Kurses, bekommt die KI nur noch die Nummer mit „Name zurückgehalten“. Dafür liest moocp die Teilnehmendenliste selbst; die KI bekommt sie nie zu sehen. Lässt sie sich nicht lesen, werden alle Gruppennamen zurückgehalten.
 - Fragenkategorien: Die KI kann eine leere Kategorie löschen (`kategorie_loeschen`), nach Ihrer Freigabe; mit Fragen (auch verborgenen oder Entwürfen) oder Unterkategorien darin bricht das Werkzeug ab. Dafür sichert die App die Sammlung vorher ohne Nutzerdaten.
 - Fortschrittslisten: Aus Kursaktivitäten übernommene Einträge liest die KI jetzt mit (bisher fehlten sie); sie lassen sich aus der Liste aus- und einblenden, auch mehrere auf einmal, und als Pflicht oder optional setzen, ohne die Aktivität im Kurs oder die automatische Abschlussverknüpfung anzufassen.
@@ -13,6 +14,8 @@
 - Bücher: Einzelne Kapitel verbergen und zeigen; verborgene Kapitel erscheinen beim Lesen, und Anlegen, Verschieben, Ordnen und Löschen gehen auch in Büchern mit verborgenen Kapiteln.
 - Textfilter lassen sich je Kurs und je Aktivität lesen und auf an, aus oder Standard setzen (etwa die Glossar-Verlinkung auf einer Seite an und im Test aus), mit Freigabe und Rückleseprobe.
 - Tests: Das Gesamtfeedback lässt sich in beliebig vielen Stufen lesen, anlegen und ändern, mit Grenzen in Prozent oder Punkten.
+- Kursbadges: Die KI liest sie, legt sie an (auch viele auf einmal), ändert, kopiert, schaltet, archiviert und löscht sie nach Ihrer Freigabestufe (Löschen fragt immer) und schlägt Einsätze für den Unterricht vor. Wer welchen Badge hat, erfährt sie nicht; verliehen wird weiterhin nur in Moodle.
+- Sicherung und Wiederherstellung: Kursbadges kommen mit dem ganzen Kurs mit (nicht mit einzelnen Aktivitäten oder einer Auswahl), auch Sicherungen mit Verleihungen von Hand werden angenommen. Aus eigenen Sicherungen entfernt die App diese Verleihungen nach dem Herunterladen.
 - Notenstufen: Die KI liest die Notenstufen eines Kurses und legt sie nach Ihrer Freigabe fest, oder kehrt zum Standard der Website zurück.
 - Tests: Einzelne Seitenumbrüche setzen und entfernen, Testabschnitte anlegen, umbenennen und löschen sowie festlegen, dass eine Frage erst nach der vorigen beantwortbar ist, mit Freigabe und Rückleseprobe.
 - Tests: Safe Exam Browser: Werte, die im gewählten Modus ohne Wirkung wären, und eine Konfigurationsdatei außerhalb ihres Modus weist moocp jetzt ab, statt Erfolg zu melden; bei gesperrten Feldern (etwa nach Versuchen) sagt die Meldung, warum.

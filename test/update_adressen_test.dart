@@ -1050,6 +1050,31 @@ void main() {
       expect(github.gefragt, [releaseAbfrage(erste).toString()]);
     });
 
+    test('ohne Archiv für das System nimmt sie das für alle Systeme, sonst das für das System', () async {
+      final alle = pluginArchivNameAlle('beispiel', '1.1.0');
+      final nurAlle = _GitHub({releaseAbfrage(erste).toString(): _releaseMitArchiv(erste, '1.1.0', alle)});
+      final neu = await pruefenMit(nurAlle);
+      expect(neu?.dateiname, alle);
+      expect(neu?.pruefsummeDatei?.path, endsWith('/$alle.sha256'));
+
+      final beide = _GitHub({
+        releaseAbfrage(erste).toString(): _Soll(200,
+            text: jsonEncode({
+              'tag_name': 'v1.1.0',
+              'assets': [
+                for (final name in [alle, archiv('beispiel', '1.1.0')]) ...[
+                  for (final n in [name, '$name.sha256'])
+                    {'name': n, 'browser_download_url': 'https://github.com/$erste/releases/download/v1.1.0/$n'},
+                ],
+              ],
+            })),
+      });
+      expect((await pruefenMit(beide))?.dateiname, archiv('beispiel', '1.1.0'), reason: 'das für das System geht vor');
+
+      final zip = _GitHub({releaseAbfrage(erste).toString(): _releaseMitArchiv(erste, '1.1.0', 'beispiel_1.1.0.zip')});
+      expect(await pruefenMit(zip), isNull, reason: '.zip wird nicht mehr gesucht');
+    });
+
     test('das zweite nur ohne Release im ersten, nie die höchste Version über beide, nie die Repositorys von moocp', () async {
       final github = _GitHub({
         releaseAbfrage(erste).toString(): _releaseMitArchiv(erste, '1.1.0', archiv('beispiel', '1.1.0')),

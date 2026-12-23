@@ -58,13 +58,15 @@ enum PluginRechteVergleich {
 /// Die Rechte eines Plugins, die bei der Zustimmung festgehalten werden, um bei
 /// einem geprüften Update zu entscheiden, ob eine neue Zustimmung nötig ist
 /// (E42, #439): Zusatzadressen (Muster + Art, ohne `grund`), `werkzeuge`,
-/// Aktionen mit `fuerKi: true` (Kennungen) und `updateQuellen`.
+/// Aktionen mit `fuerKi: true` (Kennungen), `updateQuellen` und ob es ein
+/// Programm hat (E46).
 class PluginRechte {
   const PluginRechte({
     required this.werkzeuge,
     required this.zusatzadressen,
     required this.fuerKiAktionen,
     required this.updateQuellen,
+    this.programm = true,
   });
 
   factory PluginRechte.ausBeschreibung(PluginBeschreibung b) => PluginRechte(
@@ -77,6 +79,7 @@ class PluginRechte {
             if (a.fuerKi) a.kennung,
         }),
         updateQuellen: List.unmodifiable(b.updateQuellen),
+        programm: b.programm != null,
       );
 
   final bool werkzeuge;
@@ -86,6 +89,11 @@ class PluginRechte {
   /// In der Reihenfolge der Beschreibungsdatei. Jede Änderung zählt als
   /// erweitert: Sonst könnte ein Update die Quelle aller künftigen umbiegen.
   final List<String> updateQuellen;
+
+  /// Ob moocp ein Programm des Plugins startet. Kommt eines hinzu, läuft
+  /// erstmals Code: Das zählt als erweitert. Ein Eintrag ohne die Angabe
+  /// stammt aus der Zeit, in der jedes Plugin eines hatte.
+  final bool programm;
 
   /// Ob das Plugin mit diesen Rechten einen Weg zur KI hat (E42):
   /// `werkzeuge: true` oder mindestens eine Aktion mit `fuerKi: true` außer
@@ -101,10 +109,12 @@ class PluginRechte {
     final hatNeueAktion = neu.fuerKiAktionen.any((k) => !fuerKiAktionen.contains(k));
     final andereQuellen = jsonEncode(neu.updateQuellen) != jsonEncode(updateQuellen);
     final andererWegZurKi = neu.hatWegZurKi != hatWegZurKi;
-    if (hatNeueAdresse || hatNeueWerkzeuge || hatNeueAktion || andererWegZurKi || andereQuellen) {
+    final hatNeuesProgramm = neu.programm && !programm;
+    if (hatNeueAdresse || hatNeueWerkzeuge || hatNeueAktion || hatNeuesProgramm || andererWegZurKi || andereQuellen) {
       return PluginRechteVergleich.erweitert;
     }
     final gleich = neu.werkzeuge == werkzeuge &&
+        neu.programm == programm &&
         neu.zusatzadressen.length == zusatzadressen.length &&
         neu.fuerKiAktionen.length == fuerKiAktionen.length;
     return gleich ? PluginRechteVergleich.unveraendert : PluginRechteVergleich.verringert;
@@ -122,6 +132,7 @@ class PluginRechte {
       'zusatzadressen': [for (final z in adressen) z.toJson()],
       'fuerKiAktionen': aktionen,
       'updateQuellen': updateQuellen,
+      'programm': programm,
     };
   }
 
@@ -131,6 +142,8 @@ class PluginRechte {
     final adressenRoh = j['zusatzadressen'];
     final aktionenRoh = j['fuerKiAktionen'];
     final quellen = j['updateQuellen'];
+    final programm = j['programm'] ?? true;
+    if (programm is! bool) return null;
     if (werkzeuge is! bool || adressenRoh is! List || aktionenRoh is! List) return null;
     if (quellen is! List || quellen.any((q) => q is! String)) return null;
     final adressen = <ZusatzadresseRecht>{};
@@ -149,6 +162,7 @@ class PluginRechte {
       zusatzadressen: Set.unmodifiable(adressen),
       fuerKiAktionen: Set.unmodifiable(aktionen),
       updateQuellen: List.unmodifiable(quellen.cast<String>()),
+      programm: programm,
     );
   }
 }

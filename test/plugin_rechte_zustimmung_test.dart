@@ -604,7 +604,7 @@ void main() {
 
       final zip = _archivBauen(
         downloadsDir,
-        'dateiplg_linux_x64_1.1.0.zip',
+        'dateiplg_linux_x64_1.1.0.moocp',
         _manifest(
           name: 'Datei-Plugin',
           kurzname: 'dateiplg',
@@ -656,7 +656,7 @@ void main() {
 
       final zip = _archivBauen(
         downloadsDir,
-        'dateiplg_linux_x64_2.0.0.zip',
+        'dateiplg_linux_x64_2.0.0.moocp',
         _manifest(name: 'Datei-Plugin', kurzname: 'dateiplg', version: '2.0.0', werkzeuge: true),
       );
 

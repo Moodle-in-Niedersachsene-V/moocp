@@ -4,6 +4,8 @@ How we work on moocp. For architecture, building and testing see the developer h
 
 Issues and pull requests may be written in German or English. Commits, branch names, and labels stay in English. The README, the changelog, and all texts shown in the app stay German, because the users are German teachers.
 
+The daily project report follows the shared [report instructions](docs/projektbericht/auftrag.md) and [HTML template](docs/projektbericht/vorlage.html). Contributors can propose changes there through issues and pull requests; only scheduling, access and the forum destination are configured on the executing maintainer’s machine.
+
 ## Principles
 
 - An issue is assigned before anyone works on it, people and AI tools alike: assign it to yourself first, and never start on an issue assigned to someone else without talking to them and changing the assignment. This is how we avoid doing the same work twice.
@@ -74,12 +76,12 @@ Create a branch from an up-to-date `main`, named `<kind>/<issue-number>-<short-s
 
 ## Review and merge
 
-We follow **Ship / Show / Ask** (Rouan Wilsenach, martinfowler.com), with Ask kept for hotfixes and rule changes. moocp stores almost nothing besides the password, so nearly every change can be taken back; waiting for agreement before the merge only held PRs up (#407). Say the kind in the description.
+We follow **Ship / Show / Ask** (Rouan Wilsenach, martinfowler.com), with Ask kept for hotfixes and rule changes. moocp stores almost nothing besides the password, so nearly every change can be taken back; maintainers may merge Ask PRs themselves and request urgent post-review. Say the kind in the description.
 
 | Kind | When | Review |
 |---|---|---|
 | **Show** (default) | everything except Ask and Ship | Merge it yourself once `flutter analyze` and `flutter test` are green. The other maintainer reviews it afterwards and sets the label `post-reviewed`. Findings become a follow-up issue or PR. |
-| **Ask** | every hotfix (it reaches stable users without a nightly in between); every change to the collaboration rules (`CONTRIBUTING.md`, `.github/CODEOWNERS`, `CLAUDE.md`, `AGENTS.md`, `docs/agents/`) | Merge only after another code owner has reviewed the change and agreed, in person, by message or in a GitHub review. This is not enforced by a button in GitHub; whoever merges notes the agreement in the PR. |
+| **Ask** | every hotfix (it reaches stable users without a nightly in between); every change to the collaboration rules (`CONTRIBUTING.md`, `.github/CODEOWNERS`, `CLAUDE.md`, `AGENTS.md`, `docs/agents/`) | Either maintainer may merge after the required technical checks pass, without prior agreement from the other. The other maintainer urgently reviews afterwards and sets `post-reviewed`. The daily project report highlights pending Ask reviews in red in the cockpit, grouped by the maintainer who must review, with direct links to each diff. Reviewers discuss concerns or arrange a revert or follow-up PR. |
 | **Ship** | typos and wording only | none |
 
 - **When in doubt, ask first.** If a change might need a discussion before it reaches `main` (a new principle, something the other one is working on), ask the other maintainer before merging; if it is urgent, call. A PR from someone outside the maintainers needs the agreement of one maintainer before it is merged.
@@ -160,6 +162,6 @@ Stable users get 0.13.1. Nightly users already have the fix and are not offered 
 These settings carry the rules; change them only after agreeing with the other maintainer:
 
 - `main`: PR required, required status checks `flutter analyze` and `flutter test` (the job names of the `Checks` workflow, which runs on Linux for every PR and every push to `main`; rename a job only together with this rule), required approvals 0, review from code owners not required, no force-push, no deletion. Core files are guarded by the nightly gate instead of a review before the merge.
-- `release/*`: same, but one approval required.
+- `release/*`: same as `main`, including required approvals 0; urgent Ask post-review applies to hotfixes too.
 - Environment `stable`: required reviewer is the other maintainer; the person who started the run cannot approve it.
 - Workflows: `Checks` (`flutter analyze`, `flutter test`) runs automatically on every PR and every push to `main`, Linux only. Builds and tests on Windows and macOS run only on request or in the release workflow (a nightly builds all three platforms when `main` has new commits), never otherwise (their runners are scarce and slow): `python3 tool/ci_bau.py <platforms>` from a branch, the commit markers `[ci:linux]`, `[ci:windows]`, `[ci:macos]`, or "Run workflow" with `platform` and `task`. Details in the README (part 4, "Prüfen und Bauen mit GitHub Actions"). Workflows use pinned major versions of actions and `permissions: contents: read`; the only exception is the `kern label` job in `Checks`, which may write labels for PRs from this repository and checks out the PR base commit. Only repository writers can supply these PR branches; the checkout itself is not a security boundary. Fork PRs use manual labels; the nightly gate checks their changed files automatically as usual.

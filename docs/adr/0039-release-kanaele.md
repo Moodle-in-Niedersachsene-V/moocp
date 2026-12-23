@@ -72,7 +72,7 @@ Probleme mit einer Nightly melden Tester über die Issue-Vorlage „Problem in e
 - **Eine Nightly nach Zeitplan, jede Nacht bei neuen Commits:** Dann ginge jeder Stand von `main` zu den Testern, ohne dass jemand es entschieden hat, auch ein halb fertiger. Ein Zeitplan wäre eine eigene, spätere Entscheidung; der Name bleibt dafür offen.
 - **Ein eigener Zweig `nightly` neben `main`:** Er läuft auseinander, Korrekturen müssten in beide Richtungen, und der Pull Request von `nightly` nach `main` wäre bei jeder Version ein Riesen-Review über alles, was Tester ohnehin schon hatten.
 - **Pflicht-Review vor jedem Merge, wie bisher:** Zwei Maintainer halten sich gegenseitig auf, und wer warten muss, sammelt mehrere Issues in einem großen Pull Request – das Gegenteil dessen, was ein Review leisten kann.
-- **Ask in GitHub erzwingen (Review der Code-Owner verpflichtend):** Die Absprache findet ohnehin statt, oft am selben Tisch; der Klick in GitHub hielte nur auf. Er bleibt der Rückweg, falls Absprachen verloren gehen.
+- **Ask in GitHub erzwingen (Review der Code-Owner verpflichtend):** Beide Maintainer dürfen selbst mergen; ausstehende dringende Nachprüfungen werden stattdessen im Projektbericht sichtbar.
 - **Ask vor dem Merge für alle Kern-Dateien:** hält die Entwicklung auf. Hotfixes und Regeländerungen bleiben als Ask mit dringender Nachprüfung sichtbar.
 - **Post-Reviews als Release-Sperre:** Sie halten Veröffentlichungen auf und machen aus der Nachprüfung eine Fristaufgabe. Ihr Nutzen als Hinweis und gezielte Prüfung bleibt ohne diese Sperre erhalten.
 - **Gar kein Review mehr, nur Tester:** Tester finden Fehler im Verhalten, nicht nachlassende Qualität im Code; ohne zweiten Blick zerfiele der Code nach und nach.

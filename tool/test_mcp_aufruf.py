@@ -150,6 +150,23 @@ class McpAufrufTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Hallo", result.stdout)
 
+    @unittest.skipUnless(os.uname().sysname == "Linux", "zweite Instanz nur unter Linux")
+    def test_instance_reads_its_own_settings_and_refuses_an_old_bridge(self):
+        settings = self.home / "Library" / "Application Support" / "moocp-test"
+        settings.mkdir()
+        (settings / "einstellungen.json").write_text(
+            json.dumps({"profile": [{"name": "Probe", "mcpName": "probe", "kennung": "standard"}]}), encoding="utf-8"
+        )
+        env = {**self.environment, "MOOCP_INSTANZ": "test"}
+
+        result = self.call(environment=env)
+        self.assertEqual(result.returncode, 3, result.stderr)
+        self.assertEqual(self.bridge_args(), [])
+
+        (self.root / "instanzfaehig").touch()
+        result = self.call(environment=env)
+        self.assertEqual(self.bridge_args(), ["--profil", "probe"])
+
     def test_missing_bridge_returns_transport_error(self):
         env = {**self.environment, "MOOCP_BRUECKE": str(self.root / "gibt-es-nicht")}
         result = self.call(environment=env)

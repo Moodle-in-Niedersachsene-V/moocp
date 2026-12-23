@@ -86,6 +86,9 @@ class EinrichtungDialog extends StatefulWidget {
   State<EinrichtungDialog> createState() => _EinrichtungDialogState();
 }
 
+/// Schließt den Dialog im zweiten Schritt, ohne zu installieren.
+const _ohneInstallieren = 'Ohne Installieren weiter';
+
 class _EinrichtungDialogState extends State<EinrichtungDialog> {
   late Einrichtungsstand? _s = widget.stand;
   bool _laeuft = false;
@@ -99,10 +102,18 @@ class _EinrichtungDialogState extends State<EinrichtungDialog> {
   /// `<werkzeug>/skills`.
   Map<String, String> _ergebnis = {};
 
-  /// Der gezeigte Schritt: 0 KI-Werkzeuge, 1 Skills und Plugins. Steht sonst
-  /// alles und erscheint der Dialog nur wegen eines unbrauchbaren Skill-Pakets,
-  /// beginnt er dort, wo es genannt ist.
-  late int _schritt = _s != null && _s!.skillFehlerNeu && !_s!.brauchtEinrichtung ? 1 : 0;
+  /// Der gezeigte Schritt: 0 KI-Werkzeuge, 1 Skills und Plugins. Fehlt nur
+  /// etwas an den Skills, beginnt der Dialog dort.
+  late int _schritt = _nurSkills ? 1 : 0;
+
+  /// Die Verbindungen stimmen, gebraucht wird der Dialog trotzdem.
+  bool get _nurSkills {
+    final s = _s;
+    return s != null &&
+        s.brauchtEtwas &&
+        s.werkzeuge.any((w) => w.gewaehlt) &&
+        s.werkzeuge.every((w) => w.gewaehlt ? w.verbunden : !w.eingetragen);
+  }
 
   /// Alles erledigt: Nur noch „Weiter". Ein unbrauchbares Skill-Paket eines
   /// Plugins öffnet den Dialog zwar beim Start, hält aber nichts auf: Steht
@@ -458,7 +469,7 @@ class _EinrichtungDialogState extends State<EinrichtungDialog> {
     if (!_fertig) {
       if (_bereit && _schritt == 0) return 'Noch nicht alles erledigt. Weiter geht es im nächsten Schritt.';
       return _bereit
-          ? 'Noch nicht alles erledigt. Mit „Weiter" arbeitet die App mit dem, was eingerichtet ist; '
+          ? 'Noch nicht alles erledigt. Mit „$_ohneInstallieren" arbeitet die App mit dem, was eingerichtet ist; '
               'den Rest holen Sie später über die Einstellungen nach.'
           : 'Ohne ein eingerichtetes KI-Werkzeug kann niemand mit dieser App arbeiten. „Beenden" schließt die App.';
     }
@@ -532,8 +543,9 @@ class _EinrichtungDialogState extends State<EinrichtungDialog> {
     ];
   }
 
-  /// Die Knöpfe des Dialogs. „Weiter“ führt vom ersten zum zweiten Schritt und
-  /// von dort, wenn die App laufen kann, aus dem Dialog.
+  /// Die Knöpfe des Dialogs. „Weiter“ führt vom ersten zum zweiten Schritt. Aus
+  /// dem Dialog führt von dort, wenn die App laufen kann, [_ohneInstallieren];
+  /// ist alles erledigt, wieder „Weiter“.
   List<Widget> _knoepfeDialog(Einrichtungsstand? s) {
     final beenden =
         TextButton(onPressed: _laeuft ? null : () => Navigator.pop(context, false), child: const Text('Beenden'));
@@ -554,7 +566,7 @@ class _EinrichtungDialogState extends State<EinrichtungDialog> {
     return [
       beenden,
       _zurueck(),
-      if (_bereit) OutlinedButton(onPressed: _laeuft ? null : schliessen, child: const Text('Weiter')),
+      if (_bereit) OutlinedButton(onPressed: _laeuft ? null : schliessen, child: const Text(_ohneInstallieren)),
       FilledButton(
         key: const Key('einrichtung-installieren'),
         onPressed: _laeuft ? null : (einrichtbar ? _installieren : _nochmalPruefen),

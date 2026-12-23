@@ -1706,7 +1706,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   /// sie sie entfernen kann, wenn das Plugin fort ist, und bei der
   /// Deinstallation.
   Future<Einrichtungsstand> _einrichtungsstand() async {
-    // Alle Instanzprofile, auch die noch nie angemeldeten (#53).
+    // Alle Instanzprofile, auch die noch nie angemeldeten.
     final profile = [for (final pr in _alleProfile) Einrichtungsprofil(pr.name, pr.mcpName)];
     if (widget.einrichtungsstand != null) return widget.einrichtungsstand!(profile);
     final e = widget.einstellungen;

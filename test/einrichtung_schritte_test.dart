@@ -1,6 +1,6 @@
-// „KI-Werkzeuge einrichten“ in zwei Schritten (#601): alle Instanzprofile in
-// einem Durchgang (#53), Teilfehler je Profil, abgewählte wählbare Skills aus
-// allen KI-Werkzeugen (#56), Schrittwechsel ohne Scrollen.
+// „KI-Werkzeuge einrichten“ in zwei Schritten: alle Instanzprofile in
+// einem Durchgang, Teilfehler je Profil, abgewählte wählbare Skills aus
+// allen KI-Werkzeugen, Schrittwechsel ohne Scrollen.
 library;
 
 import 'dart:convert';
@@ -235,7 +235,8 @@ void main() {
     });
     await zeigen(tester, (e) => pruefen([codex, ag, claude], gewaehlt: e.wahlSkills ?? const {},
         abgewaehlt: e.werkzeugeAbgewaehlt), speicher: e);
-    await weiter(tester);
+    expect(find.byKey(const Key('einrichtung-zurueck')), findsOneWidget,
+        reason: 'es fehlt nur etwas an den Skills: Beginn im zweiten Schritt');
     await tester.tap(find.widgetWithText(CheckboxListTile, 'Skill lernsituation'));
     await bisGefunden(tester, find.textContaining('werden entfernt: lernsituation'));
     await tester.pumpAndSettle();
@@ -246,6 +247,45 @@ void main() {
       expect(skill(w, 'lernsituation').existsSync(), isFalse, reason: w.name);
     }
     expect(skill(codex, 'moodle').existsSync(), isTrue);
+  });
+
+  testWidgets('„Aktualisieren“ trägt bei einem abgewählten Werkzeug die Einträge aller Profile aus', (tester) async {
+    await groesse(tester);
+    final codex = CodexCli(env);
+    final ag = Antigravity(env);
+    await tester.runAsync(() async {
+      for (final w in <KiWerkzeug>[codex, ag]) {
+        for (final pr in _profile) {
+          await w.eintragen(name: pr.mcpName);
+        }
+        skillInstallieren(_moodle, skill(w, 'moodle'));
+      }
+    });
+    final e = _Speicher()..werkzeugeAbgewaehlt = {'codex'};
+    await zeigen(tester, (e) => pruefen([codex, ag], abgewaehlt: e.werkzeugeAbgewaehlt), speicher: e);
+    await weiter(tester);
+    await tester.tap(find.text('Aktualisieren'));
+    await bisGefunden(tester, find.text(_eingerichtetText));
+    await tester.pumpAndSettle();
+    for (final pr in _profile) {
+      expect(codex.verbindung(name: pr.mcpName), Verbindung.fehlt, reason: pr.mcpName);
+      expect(ag.verbindung(name: pr.mcpName), Verbindung.aktuell, reason: pr.mcpName);
+    }
+  });
+
+  testWidgets('„Ohne Installieren weiter“ schreibt nichts', (tester) async {
+    await groesse(tester);
+    final codex = CodexCli(env);
+    await tester.runAsync(() async {
+      await codex.eintragen(name: 'moodle');
+      skillInstallieren(_moodle, skill(codex, 'moodle'));
+    });
+    await zeigen(tester, (_) => pruefen([codex]));
+    await weiter(tester);
+    await tester.tap(find.text('Ohne Installieren weiter'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(codex.verbindung(name: 'moodle-test'), Verbindung.fehlt);
   });
 
   testWidgets('vier Werkzeuge und drei Profile: jeder Schritt ohne Scrollen, Wahl bleibt beim Wechsel', (tester) async {

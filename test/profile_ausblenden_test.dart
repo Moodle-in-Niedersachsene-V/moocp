@@ -76,9 +76,12 @@ WerkzeuglisteOrt _tempListe() {
 /// Was der Dialog „KI-Werkzeuge einrichten“ nach erfolgreichem
 /// „Aktualisieren“ sagt.
 /// Der Dialog „KI-Werkzeuge einrichten“ hat zwei Schritte; Skills und
-/// „Installieren“ stehen im zweiten.
+/// „Installieren“ stehen im zweiten. Fehlt nur etwas an den Skills, beginnt
+/// der Dialog schon dort.
 Future<void> _zumZweitenSchritt(WidgetTester tester) async {
-  await tester.tap(find.widgetWithText(FilledButton, 'Weiter'));
+  final weiter = find.byKey(const Key('einrichtung-weiter'));
+  if (weiter.evaluate().isEmpty) return;
+  await tester.tap(weiter);
   await tester.pumpAndSettle();
 }
 
@@ -422,7 +425,7 @@ void main() {
   final standard = _profil(Profil.standardKennung, 'Moodle', 'moodle', 47811);
   final test = _profil('k2', 'Moodle Test', 'moodle-test', 47812);
 
-  testWidgets('die Einrichtung prüft alle Instanzprofile, auch nie angemeldete (#53)', (tester) async {
+  testWidgets('die Einrichtung prüft alle Instanzprofile, auch nie angemeldete', (tester) async {
     await starten(tester, [standard, test]);
 
     expect(_geprueft.map((pr) => (pr.name, pr.mcpName)), [('Moodle', 'moodle'), ('Moodle Test', 'moodle-test')]);

@@ -127,17 +127,24 @@ class SystemGeheimnisSpeicher implements GeheimnisSpeicher {
     return vorgang();
   }
 
-  @override
-  Future<String?> lesen(String schluessel) =>
-      _zugriff<String?>(() => _innen != null ? _innen.lesen(schluessel) : _sicher.read(key: schluessel));
+  // Eine zweite Instanz (MOOCP_INSTANZ) fasst den Schlüsselbund nicht an: Der
+  // ganze Bestand liegt dort in einem Eintrag, den die normale App mitbenutzt.
+  bool get _gesperrt => _innen == null && zweiteInstanz;
 
   @override
-  Future<void> schreiben(String schluessel, String wert) =>
-      _zugriff(() => _innen != null ? _innen.schreiben(schluessel, wert) : _sicher.write(key: schluessel, value: wert));
+  Future<String?> lesen(String schluessel) async => _gesperrt
+      ? null
+      : await _zugriff<String?>(() => _innen != null ? _innen.lesen(schluessel) : _sicher.read(key: schluessel));
 
   @override
-  Future<void> loeschen(String schluessel) =>
-      _zugriff(() => _innen != null ? _innen.loeschen(schluessel) : _sicher.delete(key: schluessel));
+  Future<void> schreiben(String schluessel, String wert) async => _gesperrt
+      ? throw const SchluesselbundFehler(Schluesselbund.testinstanz)
+      : await _zugriff(() => _innen != null ? _innen.schreiben(schluessel, wert) : _sicher.write(key: schluessel, value: wert));
+
+  @override
+  Future<void> loeschen(String schluessel) async => _gesperrt
+      ? null
+      : await _zugriff(() => _innen != null ? _innen.loeschen(schluessel) : _sicher.delete(key: schluessel));
 }
 
 /// Welche abgelegten Reste für ein Plugin noch vorliegen.

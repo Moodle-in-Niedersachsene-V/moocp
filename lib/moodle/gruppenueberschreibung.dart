@@ -390,6 +390,7 @@ Future<String> gruppenueberschreibungSetzen(
       stand: _freigabeStand,
       zielstand: (s) => {'gruppe': '${s.gruppe}', 'werte': jsonEncode(ziel(s))},
       anfrage: (s) async => FreigabeAnfrage(
+          testziel: Testziel(kurse: [s.test.kurs]),
         titel: s.bestehende == null ? 'Gruppenüberschreibung anlegen?' : 'Gruppenüberschreibung ändern?',
         punkte: [
           '${await _testBezeichnung(moodle, s, cmid)}, Gruppe „${s.gruppenName}"',
@@ -472,6 +473,7 @@ Future<String> gruppenueberschreibungLoeschen(
       stand: _freigabeStand,
       zielstand: (s) => {'geloescht': '${s.bestehende!.id}'},
       anfrage: (s) async => FreigabeAnfrage(
+          testziel: Testziel(kurse: [s.test.kurs], loescht: [s.gruppenName]),
         titel: 'Gruppenüberschreibung löschen?',
         punkte: [
           '${await _testBezeichnung(moodle, s, cmid)}, Gruppe „${s.gruppenName}"',

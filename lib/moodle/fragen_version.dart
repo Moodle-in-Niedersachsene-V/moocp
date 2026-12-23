@@ -119,6 +119,7 @@ Future<String> fragenVersionImportieren(
     vergleich.addAll(zeilenVergleich(_ohneKommentare(alt.xml ?? ''), _ohneKommentare(z.element.toXmlString(pretty: true))).zeilen);
   }
   final ja = await freigaben.anfragen(FreigabeAnfrage(
+    testziel: Testziel(cmids: [sammlung]),
     titel: zuordnungen.length == 1 ? 'Neue Version einer Frage einspielen?' : '${zuordnungen.length} Fragen als neue Version einspielen?',
     punkte: [
       'In Kategorie „${k.name}" der Fragensammlung cmid $sammlung, aus ${p.basename(pfad)}:',

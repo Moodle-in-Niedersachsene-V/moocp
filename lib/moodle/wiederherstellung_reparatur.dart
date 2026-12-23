@@ -545,6 +545,7 @@ Future<String> _reparieren(
   final ueberschreibende = [for (final e in plan.eintraege) if (e.ueberschreibtInhalt) e];
   final ja = await freigaben.anfragen(
     FreigabeAnfrage(
+      testziel: Testziel(kurse: [kurs]),
       titel: 'Anhänge reparieren?',
       punkte: [
         a.kopf(),

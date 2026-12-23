@@ -326,6 +326,7 @@ Future<String> filterSetzen(MoodleZugang moodle, Freigaben freigaben,
 
   final kursName = await kursBezeichnung(moodle, kurs);
   final ja = await freigaben.anfragen(FreigabeAnfrage(
+    testziel: Testziel(kurse: [kurs]),
     titel: 'Textfilter ändern?',
     punkte: [
       for (final z in zuAendern)

@@ -10,6 +10,8 @@
 # (--dart-define=MOOCP_TESTBETRIEB=true, lib/testschalter.dart); neben dem Bau
 # liegt dann die Marke „testbetrieb". Ohne die Variablen entsteht ein Bau ohne
 # Testbetrieb, und die Marke fehlt. Ein Release-Bau hat den Testbetrieb nie.
+# MOOCP_TESTBETRIEB_OHNE_KLICKS=true baut zusätzlich den Testbetrieb ohne Klicks
+# (E20).
 #
 # Die Brücke für KI-Werkzeuge (bin/moocp_bruecke.dart, E21) kommt als
 # Contents/MacOS/moocp-bruecke in die App, wie moocp-bruecke.exe unter Windows
@@ -34,6 +36,9 @@ DEFINES=()
 if [[ "$MODUS" == debug && -n "${MOOCP_TESTZUGANG_PROFILE:-}${MOOCP_TESTZUGANG:-}${MOOCP_TESTZUGANG_ADRESSE:-}" ]]; then
   TESTBETRIEB=ja
   DEFINES=(--dart-define=MOOCP_TESTBETRIEB=true)
+  if [[ "${MOOCP_TESTBETRIEB_OHNE_KLICKS:-}" == true ]]; then
+    DEFINES+=(--dart-define=MOOCP_TESTBETRIEB_OHNE_KLICKS=true)
+  fi
 fi
 TMP=$(mktemp -d /tmp/moocp-bau.XXXXXX)
 trap 'rm -rf "$TMP"' EXIT

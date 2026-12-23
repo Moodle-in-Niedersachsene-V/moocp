@@ -648,6 +648,7 @@ Future<String> voraussetzungenSetzen(
             throw _NichtsZuAendern('Die Voraussetzungen von ${_wasText(s)} sind schon so -- nichts geändert.');
           }
           return FreigabeAnfrage(
+            testziel: Testziel(kurse: [kurs]),
             titel: 'Voraussetzungen ändern?',
             ab: await fuellenAb(moodle, kurs, [cmid]),
             punkte: [

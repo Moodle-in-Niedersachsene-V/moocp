@@ -12,6 +12,7 @@ import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/moodle/schreiben.dart';
 import 'package:moocp/profil.dart';
 import 'package:moocp/protokoll.dart';
+import 'package:moocp/testschalter.dart';
 import 'package:moocp/testzugang.dart';
 
 import 'mcp_client.dart';
@@ -28,6 +29,7 @@ class TestMoodle {
   Completer<void>? fortsetzen;
   String name = 'ZZ Probe';
   String modul = 'page';
+  String kurzname = 'ZZ';
   String gruppenmodus = '1';
   String gruppierung = '0';
   bool gruppenFelderAnzeigen = true;
@@ -128,7 +130,7 @@ class TestMoodle {
         final data = switch (call['methodname']) {
           'core_course_get_enrolled_courses_by_timeline_classification' => {
             'courses': [
-              {'id': 12, 'fullname': 'ZZ Kurs', 'shortname': 'ZZ'},
+              {'id': 12, 'fullname': 'ZZ Kurs', 'shortname': kurzname},
             ],
           },
           'core_courseformat_get_state' => {
@@ -498,6 +500,44 @@ void main() {
     moodle.abmelden();
     await extern.server.close(force: true);
     await ordner.delete(recursive: true);
+  });
+
+  group('Testbetrieb ohne Klicks', () {
+    setUp(() {
+      testbetriebOhneKlicksFuerTestsSetzen(true);
+      addTearDown(() => testbetriebOhneKlicksFuerTestsSetzen(false));
+      freigaben.stufe = Bestaetigungen.mittel;
+      extern.vorhanden = true;
+      extern.kurzname = 'moocp-test-1';
+    });
+
+    // Die Seite hat die App nicht selbst angelegt: Ohne den zweiten Schalter
+    // fragt das Löschen.
+    Future<String> loeschen() => client.tool('loeschen', {'kurs': 12, 'cmid': 70, 'name': extern.name});
+
+    test('gibt im Testkurs das Löschen einer ZZ-Probe frei und sagt es', () async {
+      await starten();
+      final text = await loeschen();
+      expect(text, contains('verified: true'));
+      expect(text, contains(testfreigabeHinweis));
+      expect(freigaben.testfreigaben, 1);
+      expect(freigaben.protokoll.eintraege.map((e) => e.text),
+          contains(startsWith('Testbetrieb ohne Klicks, automatisch freigegeben:')));
+    });
+
+    for (final (fall, vorbereiten, kurse) in <(String, void Function(), Set<int>)>[
+      ('der Kurzname nicht mit moocp-test beginnt', () => extern.kurzname = 'Mathe 7', {12}),
+      ('der Kurs nicht gebunden ist', () {}, {13}),
+      ('der Name nicht mit ZZ beginnt', () => extern.name = 'Klassenarbeit', {12}),
+      ('nur der erste Schalter gebaut ist', () => testbetriebOhneKlicksFuerTestsSetzen(false), {12}),
+    ]) {
+      test('fragt, wenn $fall', () async {
+        vorbereiten();
+        await starten(kurse: kurse);
+        expect(await loeschen(), contains(nichtAusgefuehrt));
+        expect(freigaben.testfreigaben, 0);
+      });
+    }
   });
 
   test('Anlegen mit Einrückung 0 verweigert Erfolg bei ignorierter Ausrückung', () async {

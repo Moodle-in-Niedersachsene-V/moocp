@@ -36,6 +36,25 @@ Map<String, String> get _umgebung {
   return Platform.environment;
 }
 
+/// Name einer zweiten Instanz neben der normalen App, nur unter Linux (#612):
+/// eigene Ordner für Einstellungen (`moocp-<name>`), Laufzeit und Kanal, keine
+/// KI-Werkzeuge, kein Schlüsselbund. Gelesen wird sie von App und Brücke.
+const instanzVariable = 'MOOCP_INSTANZ';
+
+/// Null ohne die Variable. Ein ungültiger Name ist ein Fehler und fällt nie
+/// auf die Ordner der normalen App zurück.
+String? instanzName(Map<String, String> umgebung, {required bool linux}) {
+  final name = umgebung[instanzVariable];
+  if (!linux || name == null || name.isEmpty) return null;
+  if (!RegExp(r'^[a-z0-9][a-z0-9-]{0,15}$').hasMatch(name)) {
+    throw StateError('$instanzVariable: erlaubt sind bis zu 16 Kleinbuchstaben, Ziffern und Bindestriche.');
+  }
+  return name;
+}
+
+/// Ob diese App eine zweite Instanz ist.
+bool get zweiteInstanz => instanzName(_umgebung, linux: Platform.isLinux) != null;
+
 /// `%APPDATA%\moocp` unter Windows, `~/Library/Application Support/moocp` auf
 /// dem Mac, `~/.config/moocp` unter Linux: Einstellungen und Protokoll.
 String get einstellungenOrdner => einstellungenOrdnerFuer(
@@ -65,13 +84,15 @@ String einstellungenOrdnerFuer(
     // XDG Base Directory: $XDG_CONFIG_HOME, wenn gesetzt und absolut (die
     // Spezifikation verlangt, ein relativer Wert wird ignoriert), sonst
     // ~/.config.
+    final instanz = instanzName(umgebung, linux: true);
+    final ordner = instanz == null ? 'moocp' : 'moocp-$instanz';
     final xdg = umgebung['XDG_CONFIG_HOME'];
-    if (xdg != null && p.posix.isAbsolute(xdg)) return p.join(xdg, 'moocp');
+    if (xdg != null && p.posix.isAbsolute(xdg)) return p.join(xdg, ordner);
     final heim = umgebung['HOME'];
     if (heim == null || !p.posix.isAbsolute(heim)) {
       throw StateError('Der absolute Benutzerordner (HOME) ist nicht gesetzt; die Einstellungen können nicht gespeichert werden.');
     }
-    return p.join(heim, '.config', 'moocp');
+    return p.join(heim, '.config', ordner);
   }
   final appdata = umgebung['APPDATA'];
   if (appdata == null || appdata.isEmpty) {

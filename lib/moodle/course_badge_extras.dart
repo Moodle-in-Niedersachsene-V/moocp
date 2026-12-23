@@ -560,6 +560,10 @@ Future<String> changeCourseBadgeExtras(
       stand: (s) => {'name': s.badge.name, ..._comparableOf(s.extras)},
       zielstand: (s) => {'name': s.badge.name, ..._expected(s, changes)},
       anfrage: (s) async => FreigabeAnfrage(
+          testziel: Testziel(
+          kurse: [course],
+          loescht: [for (final a in changes.alignments) if (a.kind == _Kind.remove) a.currentName ?? ''],
+        ),
         titel: 'Kursbadge ändern?',
         punkte: [courseName, 'Badge „${s.badge.name}“ (ID $badge)', ..._approvalLines(s, changes)],
         vergleich: const [],

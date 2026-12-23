@@ -4,6 +4,8 @@
 # für Lehrkräfte bestimmt; das Artefakt lebt drei Tage. Gebaut wird der gepushte
 # Commit eines Zweigs `ci/debug-*`; keine Tests (die laufen im Zweig selbst), keine
 # Zugangsdaten: Profile und Zugangsdateien kommen erst beim Start auf dem Rechner.
+# Ein Zweig `ci/debug-ohne-klicks-*` baut zusätzlich den Testbetrieb ohne Klicks
+# (--dart-define=MOOCP_TESTBETRIEB_OHNE_KLICKS=true, E20).
 name: Debug build (Linux, Testbetrieb)
 run-name: Debug build ${{ github.sha }}
 on:
@@ -39,7 +41,9 @@ jobs:
       - run: python skills/build.py
       - run: flutter pub get --enforce-lockfile
       - name: Debug build with test mode
-        run: flutter build linux --debug --dart-define=MOOCP_TESTBETRIEB=true
+        env:
+          OHNE_KLICKS: ${{ startsWith(github.ref_name, 'ci/debug-ohne-klicks-') }}
+        run: flutter build linux --debug --dart-define=MOOCP_TESTBETRIEB=true --dart-define=MOOCP_TESTBETRIEB_OHNE_KLICKS="$OHNE_KLICKS"
       - name: Archive
         run: |
           bundle=build/linux/x64/debug/bundle

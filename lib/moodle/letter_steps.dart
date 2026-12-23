@@ -181,6 +181,7 @@ Future<String> setLetterSteps(MoodleZugang moodle, Freigaben freigaben,
       stand: (l) => _state(l.own, l.steps),
       zielstand: (l) => _state(wanted != null, wanted ?? const []),
       anfrage: (l) async => FreigabeAnfrage(
+          testziel: Testziel(kurse: [kurs]),
         titel: 'Notenstufen ändern?',
         punkte: [
           courseName,

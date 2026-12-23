@@ -73,6 +73,7 @@ Future<String> archiveCourseBadge(
       stand: _stateOf,
       zielstand: (b) => {..._stateOf(b), 'archiviert': 'true', 'aktiv': 'false'},
       anfrage: (b) async => FreigabeAnfrage(
+          testziel: Testziel(kurse: [course], loescht: [b.name]),
         titel: 'Kursbadge archivieren?',
         punkte: [
           courseName,
@@ -149,6 +150,7 @@ Future<String> deleteCourseBadge(
       stand: _stateOf,
       zielstand: (b) => {'name': b.name, 'gelöscht': 'true'},
       anfrage: (b) async => FreigabeAnfrage(
+          testziel: Testziel(kurse: [course], loescht: [b.name]),
         titel: 'Kursbadge löschen?',
         punkte: [
           courseName,

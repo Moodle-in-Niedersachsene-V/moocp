@@ -569,6 +569,7 @@ Future<String> bildschirmfoto(
         kurs == null ? null : 'Kurs: ${await kursBezeichnung(moodle, kurs)}',
     freigaben: freigaben,
     wozu: wozu,
+    testziel: Testziel(kurse: [kurs]),
     seite: seite,
     adresse: adresse,
     druck: druck,
@@ -593,6 +594,7 @@ Future<String> aufnahmeAnbieten({
   required bool druck,
   required String name,
   required String arbeitsordner,
+  Testziel? testziel,
 }) async {
   final a = await aufnahme();
   final wo = [
@@ -605,6 +607,7 @@ Future<String> aufnahmeAnbieten({
   // tat, braucht sie nur, wenn es das Bild verfälschen kann.
   final ja = await freigaben.anfragen(
     FreigabeAnfrage(
+      testziel: testziel,
       titel: 'Bildschirmfoto an die KI geben?',
       grund: wozu,
       punkte: [

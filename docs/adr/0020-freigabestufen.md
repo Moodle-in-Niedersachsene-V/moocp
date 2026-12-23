@@ -64,6 +64,14 @@ Eine explizite Auswahl eigener Proben darf auch in gebundene Testkurse eingefüg
 
 Die persönliche Freigabe im normalen Betrieb bleibt bestehen. Ablauf und Nachweise stehen in der [Testanleitung](../agents/testing.md).
 
+### Testbetrieb ohne Klicks
+
+Unbeaufsichtigte Läufe scheiterten an allem, was auf jeder Stufe fragt. Ein zweiter Bauschalter, `--dart-define=MOOCP_TESTBETRIEB_OHNE_KLICKS=true` (wirkt nur zusammen mit dem ersten, nie im Release-Bau), lässt die App im Testkurs auch solche Anfragen selbst freigeben, auch `ab: keine`.
+
+**Testkurs** heißt: Instanz und Kursnummer stehen in der Testprofil-Bindung, die ein Mensch pflegt, der Kurzname beginnt mit `moocp-test` (die App liest ihn frisch), eingeschrieben sind nur Testkonten, die Daten sind erfunden. Die letzten beiden Bedingungen kann die App nicht prüfen, ohne Teilnehmende zu lesen (A1); für sie steht die Person, die die Bindung pflegt.
+
+Jede Anfrage nennt, was sie anfasst (`Testziel`: Kurse oder Aktivitäten, dazu die Namen dessen, was gelöscht wird). Freigegeben wird nur, wenn alles davon in Testkursen liegt und jedes Gelöschte mit `ZZ` beginnt. Ohne diese Angabe fragt die App wie sonst, eine neue Freigabe ist also nicht von selbst dabei. Weiterhin an die Lehrkraft gehen: die Datenschutzwarnung (A1), die Codewarnung (E43), Übergaben im Browser, die Dialoge der SSO-Sitzung, Forumsantworten (das Ziel ist ungelesen), das Anlegen eines neuen Kurses, das Löschen einer Sicherungsdatei, deren Name nicht mit `ZZ` beginnt, das Schreiben eines Plugins ohne Weg zur KI und alles zu Plugins außer dem, was schon der begrenzte Testbetrieb oben freigibt. Jede automatische Freigabe steht im Protokoll und in der Werkzeugantwort.
+
 ## Verworfen
 
 „keine“ beim Start auf „mittel“ zurückfallen zu lassen (das rote Feld und der Protokolleintrag sind die Sichtbarkeit, die es braucht), und die Stufe über MCP erreichbar zu machen.

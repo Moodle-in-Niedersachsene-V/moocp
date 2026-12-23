@@ -506,6 +506,7 @@ Future<String> buchkapitelAnlegen(MoodleZugang moodle, Freigaben freigaben,
         final wo = 'Buch „${s.name}" (cmid $cmid'
             '${s.kurs == null ? '' : ', ${await kursBezeichnung(moodle, s.kurs!)}'})';
         return FreigabeAnfrage(
+          testziel: Testziel(cmids: [cmid]),
           titel: sofort ? 'Kapitel in sichtbarem Buch anlegen?' : 'Buchkapitel anlegen?',
           punkte: [
             '$art „$titel" im $wo',
@@ -623,6 +624,7 @@ Future<String> buchkapitelLoeschen(MoodleZugang moodle, Freigaben freigaben,
         'kapitel': _gliederung([for (final k in s.kapitel) if (k.id != kapitelId && !s.mit.any((m) => m.id == k.id)) k]),
       },
       anfrage: (s) async => FreigabeAnfrage(
+          testziel: Testziel(cmids: [cmid], loescht: [s.ziel.titel, for (final x in s.mit) x.titel]),
         titel: 'Buchkapitel endgültig löschen?',
         punkte: [
           '${s.ziel.unterkapitel ? 'Unterkapitel' : 'Kapitel'} „${s.ziel.titel}" im Buch cmid $cmid',
@@ -784,6 +786,7 @@ Future<String> buchkapitelVerschieben(MoodleZugang moodle, Freigaben freigaben,
           }
         }
         return FreigabeAnfrage(
+          testziel: Testziel(cmids: [cmid]),
           titel: 'Buchkapitel verschieben?',
           punkte: [
             for (final x in geplant(s.kapitel))
@@ -887,6 +890,7 @@ Future<String> buchOrdnen(MoodleZugang moodle, Freigaben freigaben,
         }
         final titel = {for (final k in s) k.id: k.titel};
         return FreigabeAnfrage(
+          testziel: Testziel(cmids: [cmid]),
           titel: 'Buch neu ordnen?',
           punkte: [
             'Buch cmid $cmid, Hauptkapitel mit ihren Unterkapiteln',
@@ -1013,6 +1017,7 @@ Future<String> buchkapitelSichtbarkeitSetzen(MoodleZugang moodle, Freigaben frei
         moeglich(s);
         final erneut = wieder(s);
         return FreigabeAnfrage(
+          testziel: Testziel(cmids: [cmid]),
           titel: sichtbar ? 'Buchkapitel sichtbar machen?' : 'Buchkapitel verbergen?',
           punkte: [
             '${s.ziel.unterkapitel ? 'Unterkapitel' : 'Kapitel'} „${s.ziel.titel}" im Buch cmid $cmid '

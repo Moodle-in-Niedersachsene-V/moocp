@@ -230,6 +230,7 @@ Future<String> stackVarianten(MoodleZugang moodle, Freigaben freigaben,
         'varianten': '${_liste(v)}\n  zusätzlich ${seed != null ? 'Variante $seed' : '$anzahl zufällige'}',
       },
       anfrage: (_) async => FreigabeAnfrage(
+          testziel: Testziel(cmids: [sammlung]),
         titel: 'STACK-Varianten einsetzen?',
         punkte: [
           'Frage $frage (Sammlung cmid $sammlung): ${seed != null ? 'Variante $seed' : '$anzahl zufällige Variante(n)'}',

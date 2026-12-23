@@ -183,6 +183,7 @@ Future<String> sicherungLoeschen(
 
   // 2. Freigabe.
   final ja = await freigaben.anfragen(FreigabeAnfrage(
+    testziel: Testziel(kurse: [v.kurs], loescht: [dateiname]),
     titel: 'Sicherungsdatei in Moodle löschen?',
     punkte: [
       'Gelöscht wird genau eine Datei im persönlichen Sicherungsbereich in Moodle: $dateiname '

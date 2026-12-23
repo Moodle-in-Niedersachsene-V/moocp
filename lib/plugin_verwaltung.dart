@@ -802,6 +802,7 @@ class PluginsBereich extends StatefulWidget {
     this.archivSystem,
     this.archivArch,
     this.onChanged,
+    this.onBusy,
     this.appNeustarten,
     this.skillsEinrichten,
     this.marketplace,
@@ -841,6 +842,10 @@ class PluginsBereich extends StatefulWidget {
   /// Called whenever the list changes (a decision, an installation, a plugin
   /// that failed), so the settings can update the count beside „Plugins“.
   final VoidCallback? onChanged;
+
+  /// Ob gerade gesucht, geladen oder installiert wird; dann bleibt die Ansicht
+  /// stehen, damit nichts unbemerkt verfällt oder doppelt beginnt.
+  final ValueChanged<bool>? onBusy;
 
   /// Das in moocp gerade gewählte Instanzprofil, für das ein Klick auf eine
   /// Aktion gilt (E42); ohne Angabe das erste Profil in [profile].
@@ -910,6 +915,9 @@ class _PluginsBereichState extends State<PluginsBereich> {
   /// Was zuletzt geschah: Ergebnis der Suche oder eines Updates.
   String? _meldung;
 
+  /// Was [PluginsBereich.onBusy] zuletzt erfahren hat.
+  bool _beschaeftigt = false;
+
   String? get _zielgruppe => widget.einstellungen?.marketplaceZielgruppe ?? _zielgruppeOhneEinstellungen;
 
   Profil? get _gewaehltesProfil =>
@@ -920,6 +928,11 @@ class _PluginsBereichState extends State<PluginsBereich> {
   @override
   void setState(VoidCallback fn) {
     super.setState(fn);
+    final beschaeftigt = _sucht || _laeuft.isNotEmpty;
+    if (beschaeftigt != _beschaeftigt) {
+      _beschaeftigt = beschaeftigt;
+      widget.onBusy?.call(beschaeftigt);
+    }
     widget.onChanged?.call();
   }
 
@@ -980,7 +993,11 @@ class _PluginsBereichState extends State<PluginsBereich> {
     if (mounted) setState(() {});
   }
 
-  Future<void> _entscheiden(PluginStand stand) async {
+  /// Fragt die Zustimmung. Mit [folgen] schließen sich die Skills oder der
+  /// Neustart gleich an; ein Sammellauf erledigt das am Ende selbst
+  /// ([_nachZustimmungen]) und bekommt dafür zurück, ob Skills einzurichten
+  /// sind.
+  Future<bool> _entscheiden(PluginStand stand, {bool folgen = true}) async {
     final ablageHinweis = _ablageHinweisFuer(widget.plugins, stand.eintrag, widget.ablage);
     final antwort = await showDialog<PluginAntwort>(
       context: context,
@@ -993,7 +1010,7 @@ class _PluginsBereichState extends State<PluginsBereich> {
         ablageHinweis: ablageHinweis,
       ),
     );
-    if (antwort == null || !mounted) return;
+    if (antwort == null || !mounted) return false;
     await _antwortFesthalten(
       context,
       widget.plugins,
@@ -1004,17 +1021,18 @@ class _PluginsBereichState extends State<PluginsBereich> {
       protokoll: widget.protokoll,
     );
     if (mounted) setState(() {});
-    if (!mounted) return;
+    if (!mounted) return false;
     final profile = widget.plugins.stand(stand.eintrag).profile;
     // Dieselbe Zustimmung noch einmal bestätigt: an den Skills ändert sich nichts.
     final unveraendert = stand.zustand == PluginZustand.zugestimmt &&
         profile.length == stand.profile.length &&
         profile.containsAll(stand.profile);
     if (stand.eintrag.ohneProgramm && profile.isNotEmpty && !unveraendert) {
-      widget.skillsEinrichten?.call();
-      return;
+      if (folgen) widget.skillsEinrichten?.call();
+      return true;
     }
-    await _neustartAnbieten(stand.eintrag);
+    if (folgen) await _neustartAnbieten(stand.eintrag);
+    return false;
   }
 
   /// Nach einer Zustimmung: Läuft das Plugin erst nach einem Neustart, fragt
@@ -1048,8 +1066,14 @@ class _PluginsBereichState extends State<PluginsBereich> {
               enforceExtensions: false,
             ),
           );
-    if (datei == null || !mounted) return;
-    await _archivInstallieren(datei, PluginInstallationsherkunft.datei, woher: 'aus Datei');
+    if (datei == null || !mounted || !_laeuft.add('datei')) return;
+    setState(() {});
+    try {
+      await _archivInstallieren(datei, PluginInstallationsherkunft.datei, woher: 'aus Datei');
+    } finally {
+      _laeuft.remove('datei');
+      if (mounted) setState(() {});
+    }
   }
 
   Future<void> _installationsFehler(String grund) async {
@@ -1099,6 +1123,8 @@ class _PluginsBereichState extends State<PluginsBereich> {
       return;
     }
 
+    // Ein früher gefundenes Update gilt dem ersetzten Stand.
+    _updates.remove(ergebnis.ordner);
     await widget.plugins.herkunftSetzen(ergebnis.ordner, herkunft);
     final eintrag = await widget.plugins.neuLaden(zielOrdner, ordner: ergebnis.ordner);
     widget.protokoll?.eintrag(
@@ -1126,6 +1152,8 @@ class _PluginsBereichState extends State<PluginsBereich> {
       datei = await markt.herunterladen(a);
       if (mounted) {
         await _archivInstallieren(datei, PluginInstallationsherkunft.katalog, woher: 'aus dem Marketplace');
+      } else {
+        widget.protokoll?.eintrag(Art.info, 'Plugin aus dem Marketplace nicht installiert: Ansicht geschlossen');
       }
     } on UpdateFehler catch (e) {
       widget.protokoll?.eintrag(Art.fehler, 'Plugin aus dem Marketplace nicht installiert: ${e.meldung}');
@@ -1186,62 +1214,94 @@ class _PluginsBereichState extends State<PluginsBereich> {
     });
   }
 
-  /// Lädt und installiert das gefundene Update; gefragt wird nur, wenn sich die
-  /// Rechte ändern (E42).
-  Future<void> _updaten(String ordner) async {
-    final pruefung = _updates[ordner];
-    final neu = pruefung?.neu;
+  /// Lädt und installiert die gefundenen Updates von [ordner] nacheinander.
+  /// Erst danach wird gefragt: die Zustimmung, wo sich Rechte ändern (E42),
+  /// und höchstens ein Neustart. Was geschah, steht gesammelt in [_meldung].
+  Future<void> _updatesEinspielen(List<String> ordner) async {
     final zielOrdner = widget.pluginsOrdner;
-    final zeile = 'i:$ordner';
-    if (pruefung == null || neu == null || zielOrdner == null || !_laeuft.add(zeile)) return;
-    final e = pruefung.eintrag;
-    final protokoll = widget.protokoll ?? Protokoll();
+    if (zielOrdner == null || _laeuft.isNotEmpty || _sucht) return;
+    final zeilen = {for (final o in ordner) 'i:$o'};
+    _laeuft.addAll(zeilen);
     setState(() => _meldung = null);
+    final meldungen = <String>[];
+    final eingespielt = <PluginEintrag>[];
+    final fragen = <String>[];
     try {
-      final datei = await pruefung.update.herunterladen(neu, (_, _) {});
-      String? vorher;
-      try {
-        vorher = (await pluginPruefsummeUndVerknuepfungen(Directory(e.pfad))).summe;
-      } catch (_) {
-        // Ohne Prüfsumme des Stands davor fragt die Zustimmung neu.
+      for (final o in ordner) {
+        final pruefung = _updates[o];
+        final neu = pruefung?.neu;
+        if (pruefung == null || neu == null) continue;
+        final e = pruefung.eintrag;
+        final protokoll = widget.protokoll ?? Protokoll();
+        try {
+          final datei = await pruefung.update.herunterladen(neu, (_, _) {});
+          String? vorher;
+          try {
+            vorher = (await pluginPruefsummeUndVerknuepfungen(Directory(e.pfad))).summe;
+          } catch (_) {
+            // Ohne Prüfsumme des Stands davor fragt die Zustimmung neu.
+          }
+          final ergebnis = await pluginArchivUpdateAusfuehren(
+            datei,
+            e,
+            neu.version,
+            protokoll,
+            pluginsOrdner: zielOrdner,
+            system: widget.archivSystem,
+            arch: widget.archivArch,
+            vorEinsetzen: () async => widget.laufende?.pluginBeenden(e),
+          );
+          _updates.remove(o);
+          await widget.plugins.neuLaden(zielOrdner);
+          final hinweise = await pluginUpdatesUebernehmen(widget.plugins, {
+            o: PluginGepruefteInstallation(vorher: vorher, nachher: ergebnis.pruefsumme),
+          });
+          meldungen.addAll(hinweise.map((h) => h.text));
+          final eintrag = widget.plugins.eintraege.where((x) => x.ordner == o).firstOrNull;
+          if (eintrag == null) continue;
+          if (hinweise.isNotEmpty) {
+            eingespielt.add(eintrag);
+          } else if (eintrag.ladbar) {
+            fragen.add(o);
+          }
+        } on UpdateFehler catch (f) {
+          protokoll.eintrag(
+            Art.fehler,
+            '${pluginUpdateName(e.beschreibung!)}: Installation fehlgeschlagen (${f.meldung})',
+          );
+          meldungen.add('Update von „${e.anzeigename}“ nicht möglich: ${f.meldung}');
+        } catch (x) {
+          protokoll.eintrag(Art.fehler, '${pluginUpdateName(e.beschreibung!)}: Installation fehlgeschlagen (${x.runtimeType})');
+          meldungen.add('Update von „${e.anzeigename}“ nicht möglich (${x.runtimeType}).');
+        }
+        if (mounted) setState(() {});
       }
-      final ergebnis = await pluginArchivUpdateAusfuehren(
-        datei,
-        e,
-        neu.version,
-        protokoll,
-        pluginsOrdner: zielOrdner,
-        system: widget.archivSystem,
-        arch: widget.archivArch,
-        vorEinsetzen: () async => widget.laufende?.pluginBeenden(e),
-      );
-      _updates.remove(ordner);
-      await widget.plugins.neuLaden(zielOrdner);
-      final hinweise = await pluginUpdatesUebernehmen(widget.plugins, {
-        ordner: PluginGepruefteInstallation(vorher: vorher, nachher: ergebnis.pruefsumme),
-      });
       if (!mounted) return;
-      final eintrag = widget.plugins.eintraege.where((x) => x.ordner == ordner).firstOrNull;
-      if (hinweise.isNotEmpty) {
-        setState(() => _meldung = hinweise.first.text);
-        if (eintrag != null) await _neustartAnbieten(eintrag);
-      } else if (eintrag != null && eintrag.ladbar) {
-        await _entscheiden(widget.plugins.stand(eintrag));
+      setState(() => _meldung = meldungen.isEmpty ? null : meldungen.join('\n'));
+      var skills = false;
+      for (final o in fragen) {
+        final eintrag = widget.plugins.eintraege.where((x) => x.ordner == o).firstOrNull;
+        if (eintrag == null || !mounted) continue;
+        skills = await _entscheiden(widget.plugins.stand(eintrag), folgen: false) || skills;
+        eingespielt.add(eintrag);
       }
-    } on UpdateFehler catch (f) {
-      protokoll.eintrag(Art.fehler, '${pluginUpdateName(e.beschreibung!)}: Installation fehlgeschlagen (${f.meldung})');
-      if (mounted) setState(() => _meldung = 'Update von „${e.anzeigename}“ nicht möglich: ${f.meldung}');
+      await _nachZustimmungen(eingespielt, skills: skills);
     } finally {
-      _laeuft.remove(zeile);
+      _laeuft.removeAll(zeilen);
       if (mounted) setState(() {});
     }
   }
 
-  Future<void> _alleAktualisieren() async {
-    for (final ordner in [..._updates.keys]) {
-      if (!mounted) return;
-      await _updaten(ordner);
+  /// Ein Neustart für alle, die auf ihn warten, dann die Skills.
+  Future<void> _nachZustimmungen(List<PluginEintrag> eintraege, {required bool skills}) async {
+    final laufende = widget.laufende;
+    if (laufende != null && mounted) {
+      final wartend = eintraege
+          .where((e) => widget.plugins.stand(e).zustand == PluginZustand.zugestimmt && pluginWartetAufStart(laufende, e))
+          .firstOrNull;
+      if (wartend != null) await _neustartAnbieten(wartend);
     }
+    if (skills && mounted) widget.skillsEinrichten?.call();
   }
 
   Future<void> _zielgruppeWaehlen(String? z) async {
@@ -1299,6 +1359,7 @@ class _PluginsBereichState extends State<PluginsBereich> {
       }
       return;
     }
+    _updates.remove(e.ordner);
     if (ablage != null && kurzname != null) {
       if (antwort.datenLoeschen) {
         try {
@@ -1532,7 +1593,7 @@ class _PluginsBereichState extends State<PluginsBereich> {
                 label: Text('Auf Version ${update.version} aktualisieren'),
                 onPressed: _laeuft.contains('i:${e.ordner}') || widget.pluginsOrdner == null
                     ? null
-                    : () => _updaten(e.ordner),
+                    : () => unawaited(_updatesEinspielen([e.ordner])),
               ),
             ),
           ?_readmeKnopf(repository),
@@ -1648,7 +1709,7 @@ class _PluginsBereichState extends State<PluginsBereich> {
         key: const Key('plugin-readme'),
         icon: const Icon(Icons.open_in_new, size: 18),
         label: const Text('README öffnen'),
-        onPressed: () => oeffnen(readmeAdresse(repository)),
+        onPressed: () => unawaited(oeffnen(readmeAdresse(repository))),
       ),
     );
   }
@@ -1707,7 +1768,7 @@ class _PluginsBereichState extends State<PluginsBereich> {
               label: Text(_laeuft.contains(zeile) ? 'Wird geladen …' : 'Installieren'),
               onPressed: grund != null || widget.pluginsOrdner == null || _laeuft.contains(zeile)
                   ? null
-                  : () => _ausMarketplaceInstallieren(a),
+                  : () => unawaited(_ausMarketplaceInstallieren(a)),
             ),
           ],
         ),
@@ -1834,7 +1895,7 @@ class _PluginsBereichState extends State<PluginsBereich> {
           unterzeile: _installiertUnterzeile(s, problem: problem, update: update),
           auffaellig: auffaellig,
           update: update,
-          onUpdate: widget.pluginsOrdner == null ? null : () => _updaten(e.ordner),
+          onUpdate: widget.pluginsOrdner == null ? null : () => unawaited(_updatesEinspielen([e.ordner])),
           laeuft: _laeuft.contains('i:${e.ordner}'),
         ),
       );
@@ -1906,13 +1967,15 @@ class _PluginsBereichState extends State<PluginsBereich> {
           suche: _suche,
           onSuche: (_) => setState(() {}),
           zielgruppe: _zielgruppe,
-          onZielgruppe: _zielgruppeWaehlen,
+          onZielgruppe: (z) => unawaited(_zielgruppeWaehlen(z)),
           updates: _updates.length,
-          onAlleAktualisieren: _laeuft.isEmpty && widget.pluginsOrdner != null ? _alleAktualisieren : null,
+          onAlleAktualisieren: _laeuft.isEmpty && widget.pluginsOrdner != null
+              ? () => unawaited(_updatesEinspielen([..._updates.keys]))
+              : null,
           sucht: _sucht,
-          onSuchen: _updatesSuchen,
+          onSuchen: () => unawaited(_updatesSuchen()),
           suchenSperrgrund: _suchenSperrgrund,
-          onAusDatei: widget.pluginsOrdner == null ? null : _ausDateiInstallieren,
+          onAusDatei: widget.pluginsOrdner == null ? null : () => unawaited(_ausDateiInstallieren()),
         ),
         if (_meldung case final m?)
           Padding(

@@ -299,7 +299,14 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
   ValueListenable<PrintPreparationState?> get _printState =>
       widget.moodle?.printPreparationState ?? _noPrintState;
 
-  bool get _gesperrt => _sucht || _richtetEin;
+  /// Unter „Plugins“ wird gesucht, geladen oder installiert: wie bei [_sucht].
+  bool _pluginsBeschaeftigt = false;
+
+  /// Hält den Bereich samt laufender Arbeit auch über den Wechsel zwischen
+  /// breitem und schmalem Fenster.
+  final _pluginsKey = GlobalKey();
+
+  bool get _gesperrt => _sucht || _richtetEin || _pluginsBeschaeftigt;
 
   /// Die Suche unter „Plugins“; sie bleibt beim Wechsel der Kategorie.
   final _pluginSuche = TextEditingController();
@@ -592,6 +599,10 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
       );
 
   Widget _plugins(BuildContext context) => PluginsBereich(
+        key: _pluginsKey,
+        onBusy: (an) {
+          if (mounted) setState(() => _pluginsBeschaeftigt = an);
+        },
         plugins: widget.plugins!,
         profile: widget.profile,
         aktuellesProfil: widget.aktuellesProfil,

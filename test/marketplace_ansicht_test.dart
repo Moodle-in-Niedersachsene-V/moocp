@@ -1,5 +1,6 @@
 // Die Ansicht „Plugins“ in zwei Spalten und das einklappbare Menü der
 // Einstellungen (E46) gegen ein nachgestelltes GitHub. Alle Angaben erfunden.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -9,7 +10,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:moocp/einstellungen.dart';
 import 'package:moocp/einstellungen_dialog.dart';
 import 'package:moocp/marketplace/marketplace.dart';
+import 'package:moocp/nur_maus.dart';
 import 'package:moocp/plugin/entscheidung.dart';
+import 'package:moocp/plugin/laufende_plugins.dart';
+import 'package:moocp/plugin/zustand.dart';
 import 'package:moocp/plugin/plugins.dart';
 import 'package:moocp/plugin_verwaltung.dart';
 import 'package:moocp/profil.dart';
@@ -23,6 +27,26 @@ import 'hilfen/github_doppel.dart';
 
 const _repo = 'beispiel-org/moocp-beispiel';
 const _zweites = 'beispiel-org/moocp-zweites';
+
+/// Plugins, die erst nach einem Neustart laufen.
+class _Gestoppt extends Fake implements LaufendePlugins {
+  @override
+  Listenable get aenderungen => ChangeNotifier();
+  @override
+  bool laeuft(PluginEintrag e) => false;
+  @override
+  bool startetNeu(PluginEintrag e) => false;
+  @override
+  String? startfehler(PluginEintrag e) => null;
+  @override
+  bool ausgefallen(PluginEintrag e) => false;
+  @override
+  PluginZustandsmeldung? zustand(PluginEintrag e) => null;
+  @override
+  List<String> zuLangeWerkzeuge(PluginEintrag e, List<Profil> profile) => const [];
+  @override
+  Future<void> pluginBeenden(PluginEintrag e) async {}
+}
 
 void main() {
   final profil = Profil.migriert('https://moodle.schule.example');
@@ -85,7 +109,15 @@ void main() {
     return plugins;
   }
 
-  Future<void> zeigen(WidgetTester tester, Plugins plugins, {double breite = 1000, bool updatefaehig = false}) async {
+  Future<void> zeigen(
+    WidgetTester tester,
+    Plugins plugins, {
+    double breite = 1000,
+    bool updatefaehig = false,
+    LaufendePlugins? laufende,
+    Future<void> Function()? appNeustarten,
+    Future<File?> Function()? dateiWaehlen,
+  }) async {
     tester.view.physicalSize = Size(breite, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -103,6 +135,9 @@ void main() {
             archivSystem: 'linux',
             archivArch: 'x64',
             imBrowserOeffnen: (u) async => geoeffnet.add(u),
+            laufende: laufende,
+            appNeustarten: appNeustarten,
+            dateiWaehlen: dateiWaehlen,
           ),
         ),
       ),
@@ -265,7 +300,172 @@ void main() {
     expect(find.byKey(const Key('plugin-aus-datei-installieren')), findsOneWidget);
   });
 
+  /// Ein installiertes, zugestimmtes Plugin mit Programm in 1.0.0; GitHub hat
+  /// dazu 1.1.0, mit [kaputt] mit falscher Prüfsumme.
+  void mitUpdate(String kurzname, {bool kaputt = false, bool programm = true}) {
+    Map<String, Object?> stand(String version) => {
+      ...beispielBeschreibung(kurzname: kurzname, name: 'Muster-$kurzname', version: version),
+      if (programm) 'programm': 'start.sh',
+    };
+    final ordner = Directory(p.join(pluginsDir.path, kurzname))..createSync();
+    File(p.join(ordner.path, 'plugin.json')).writeAsStringSync(jsonEncode(stand('1.0.0')));
+    File(p.join(ordner.path, 'skills', '$kurzname-hilfe', 'SKILL.md'))
+      ..createSync(recursive: true)
+      ..writeAsStringSync('---\nname: $kurzname-hilfe\ndescription: Erfunden.\n---\n');
+    if (programm) {
+      final start = File(p.join(ordner.path, 'start.sh'))..writeAsStringSync('#!/bin/sh\n');
+      if (!Platform.isWindows) Process.runSync('chmod', ['+x', start.path]);
+    }
+    final archiv = pluginArchivBytes(stand('1.1.0'), programm: programm);
+    final repo = 'beispiel-org/moocp-$kurzname';
+    final datei = '${kurzname}_1.1.0.moocp';
+    String adresse(String name) => 'https://github.com/$repo/releases/download/v1.1.0/$name';
+    github.antworten['${releaseAbfrage(repo)}'] = jsonEncode({
+      'tag_name': 'v1.1.0',
+      'assets': [
+        {'name': datei, 'browser_download_url': adresse(datei), 'size': archiv.length},
+        {'name': '$datei.sha256', 'browser_download_url': adresse('$datei.sha256')},
+      ],
+    });
+    github.antworten[adresse(datei)] = archiv;
+    github.antworten[adresse('$datei.sha256')] = '${kaputt ? '0' * 64 : sha256.convert(archiv)}  $datei\n';
+  }
+
+  Future<Plugins> alleZugestimmt() async {
+    final plugins = await Plugins.laden(einstellungen, protokoll, pluginsDir);
+    for (final e in plugins.eintraege) {
+      await plugins.entscheiden(e, zugestimmt: true, profile: {profil.kennung});
+    }
+    return plugins;
+  }
+
+  Finder pfeil(String kurzname) => find.byKey(Key('plugin-update-pfeil-i:$kurzname'));
+
+  Future<void> suchen(WidgetTester tester, Finder ergebnis) async {
+    await tester.tap(find.byKey(const Key('plugins-updates-suchen')));
+    // Die Suche lädt auch die Liste neu; deren Fortschrittsbalken liefe sonst
+    // in `pumpAndSettle` weiter.
+    await bisErfuellt(
+      tester,
+      () => ergebnis.evaluate().isNotEmpty && markt.stand != MarketplaceStand.laedt,
+      was: 'Suche fertig',
+    );
+    await tester.pump();
+  }
+
+  testWidgets('„Alle aktualisieren“ sammelt Fehler und fragt am Ende einmal nach dem Neustart', (tester) async {
+    github.liste([]);
+    mitUpdate('anna', kaputt: true);
+    mitUpdate('berta');
+    mitUpdate('carla');
+    final plugins = (await tester.runAsync(alleZugestimmt))!;
+    var neustarts = 0;
+    await zeigen(
+      tester,
+      plugins,
+      updatefaehig: true,
+      laufende: _Gestoppt(),
+      appNeustarten: () async => neustarts++,
+    );
+    await suchen(tester, pfeil('carla'));
+    await tester.tap(find.byKey(const Key('plugins-alle-aktualisieren')));
+    await bisGefunden(tester, find.text('moocp neu starten?'), diagnose: () => '${protokoll.eintraege.map((e) => e.text).toList()}');
+    expect(
+      plugins.eintraege.map((e) => e.beschreibung!.version),
+      ['1.0.0', '1.1.0', '1.1.0'],
+      reason: 'erst alle, dann die Frage',
+    );
+    expect(
+      tester.widget<Text>(find.byKey(const Key('plugins-meldung'))).data,
+      contains('Update von „Muster-anna“ nicht möglich'),
+    );
+    await tester.tap(find.text('Später'));
+    await tester.pumpAndSettle();
+    expect(find.text('moocp neu starten?'), findsNothing);
+    expect(neustarts, 0);
+  });
+
+  testWidgets('nach dem Deinstallieren holt „Alle aktualisieren“ das Plugin nicht zurück', (tester) async {
+    github.liste([]);
+    mitUpdate('anna', programm: false);
+    final plugins = (await tester.runAsync(alleZugestimmt))!;
+    await zeigen(tester, plugins, updatefaehig: true);
+    await suchen(tester, pfeil('anna'));
+    await tester.ensureVisible(find.text('Deinstallieren …'));
+    await tester.pump();
+    await tester.tap(find.text('Deinstallieren …'));
+    await tester.pumpAndSettle();
+    await tester.pump(Sperrzeit.dauerVorgabe);
+    await tester.tap(find.widgetWithText(FilledButton, 'Deinstallieren'));
+    await bisErfuellt(tester, () => plugins.eintraege.isEmpty, was: 'deinstalliert');
+    await tester.pump();
+    final alle = tester.widget<ButtonStyleButton>(find.byKey(const Key('plugins-alle-aktualisieren')));
+    expect(alle.onPressed, isNull);
+  });
+
+  testWidgets('eine neuere Installation aus Datei verwirft den alten Fund', (tester) async {
+    github.liste([]);
+    mitUpdate('anna', programm: false);
+    final neuer = beispielBeschreibung(kurzname: 'anna', name: 'Muster-anna', version: '2.0.0');
+    final bytes = pluginArchivBytes(neuer);
+    final datei = File(p.join(wurzel.path, 'anna_2.0.0.moocp'))..writeAsBytesSync(bytes);
+    File('${datei.path}.sha256').writeAsStringSync('${sha256.convert(bytes)}  anna_2.0.0.moocp\n');
+    final plugins = (await tester.runAsync(alleZugestimmt))!;
+    await zeigen(tester, plugins, updatefaehig: true, dateiWaehlen: () async => datei);
+    await suchen(tester, pfeil('anna'));
+    await tester.tap(find.byKey(const Key('plugins-menue')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('plugin-aus-datei-installieren')));
+    await bisGefunden(tester, find.text('Plugin zulassen'));
+    expect(pfeil('anna'), findsNothing);
+  });
+
   group('Menü der Einstellungen', () {
+    testWidgets('während installiert wird, bleibt die Kategorie stehen', (tester) async {
+      angebot();
+      final halt = Completer<void>();
+      github.halten['${neuesteReleaseDatei(_repo, 'beispiel_linux_x64_1.0.0.moocp')}'] = halt;
+      tester.view.physicalSize = const Size(1200, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final plugins = (await tester.runAsync(() => Plugins.laden(einstellungen, protokoll, pluginsDir)))!;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EinstellungenDialog(
+            einstellungen: einstellungen,
+            protokoll: protokoll,
+            eigene: '0.16.0',
+            updateMoeglich: true,
+            sitzungLaeuft: false,
+            plugins: plugins,
+            pluginsOrdner: pluginsDir,
+            marketplace: markt,
+            initialCategory: SettingsCategory.plugins,
+          ),
+        ),
+      );
+      await bisGefunden(tester, zeile('m:beispiel'));
+      await tester.tap(zeile('m:beispiel'));
+      await tester.pump();
+      await tester.ensureVisible(find.byKey(const Key('plugin-installieren')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('plugin-installieren')));
+      await tester.pump();
+
+      await tester.tap(find.byKey(const Key('kategorie-about')), warnIfMissed: false);
+      await tester.pump();
+      expect(find.byKey(const Key('plugin-details')), findsOneWidget);
+      // Auch ein schmaleres Fenster baut den Bereich nicht neu auf.
+      tester.view.physicalSize = const Size(700, 900);
+      await tester.pump();
+      expect(find.text('Wird geladen …'), findsOneWidget);
+      tester.view.physicalSize = const Size(1200, 900);
+      await tester.pump();
+
+      halt.complete();
+      await bisGefunden(tester, find.text('Plugin zulassen'));
+    });
+
     Future<void> oeffnen(WidgetTester tester, {SettingsCategory? kategorie}) async {
       tester.view.physicalSize = const Size(1200, 900);
       tester.view.devicePixelRatio = 1;

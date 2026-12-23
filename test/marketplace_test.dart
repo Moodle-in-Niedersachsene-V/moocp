@@ -154,4 +154,29 @@ void main() {
       throwsA(isA<UpdateFehler>().having((e) => e.meldung, 'meldung', contains('dieses System'))),
     );
   });
+
+  test('ein fehlendes Bild wird bis zum nächsten Laden nicht noch einmal gefragt', () async {
+    eins();
+    github.antworten.remove('${neuesteReleaseDatei(repo, 'bild.png')}');
+    final m = markt();
+    await m.laden();
+    int anfragen() => github.gefragt.where((u) => u.endsWith('/bild.png')).length;
+    expect(await m.bild(m.angebote.single), isNull);
+    expect(await m.bild(m.angebote.single), isNull);
+    expect(anfragen(), 1);
+    await m.laden();
+    expect(await m.bild(m.angebote.single), isNull);
+    expect(anfragen(), 2);
+  });
+
+  test('dateiLesen verwirft, was größer als erlaubt ist', () async {
+    final adresse = neuesteReleaseDatei(repo, 'datei.bin');
+    github.antworten['$adresse'] = [1, 2, 3, 4];
+    Update update() => Update(protokoll, quellen: [repo]);
+    expect(await update().dateiLesen(adresse, maxBytes: 4), [1, 2, 3, 4]);
+    await expectLater(
+      update().dateiLesen(adresse, maxBytes: 3),
+      throwsA(isA<UpdateFehler>().having((e) => e.meldung, 'meldung', contains('größer'))),
+    );
+  });
 }

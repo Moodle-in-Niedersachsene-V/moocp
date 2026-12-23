@@ -10,7 +10,6 @@
 // Ein MCP-Werkzeug dafür gibt es nicht (E19, E46): Plugins sind Sache der
 // Lehrkraft. Diese Datei wird von nichts unter lib/mcp eingebunden.
 
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -109,6 +108,7 @@ class Marketplace extends ChangeNotifier {
 
   Future<void> _laden() async {
     stand = MarketplaceStand.laedt;
+    _bilder.clear();
     _melden();
     final String text;
     try {
@@ -141,7 +141,6 @@ class Marketplace extends ChangeNotifier {
     for (var i = 0; i < gefragt.length; i += 6) {
       gelesen.addAll(await Future.wait(gefragt.skip(i).take(6).map(_angebot)));
     }
-    _bilder.clear();
     _fertig(MarketplaceStand.geladen, gelesen.whereType<MarketplaceAngebot>().toList(),
         gelesen.where((a) => a == null).length);
   }
@@ -194,7 +193,7 @@ class Marketplace extends ChangeNotifier {
           maxBytes: _bildHoechstens,
         );
       } catch (_) {
-        unawaited(_bilder.remove(key));
+        // Bis zum nächsten [laden] gemerkt: Sonst fragte jedes Neuzeichnen wieder.
         return null;
       }
     }();

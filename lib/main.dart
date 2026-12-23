@@ -1260,11 +1260,11 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   /// this page.
   final _beschaeftigtMelder = ValueNotifier<bool>(false);
 
-  /// The settings, from the gear in the title bar; the i-icon opens them on
-  /// „Über moocp“ ([kategorie]).
   /// Das Angebot an Plugins (E46), einmal je Lauf.
   late final _marketplace = Marketplace(widget.protokoll);
 
+  /// The settings, from the gear in the title bar; the i-icon opens them on
+  /// „Über moocp“ ([kategorie]).
   Future<void> _einstellungenZeigen({SettingsCategory? kategorie}) async {
     final ergebnis = await showDialog<EinstellungenErgebnis>(
       context: context,

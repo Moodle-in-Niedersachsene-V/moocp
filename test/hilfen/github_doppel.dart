@@ -20,6 +20,9 @@ class GitHubDoppel extends HttpOverrides {
   /// Kein Netz: Jede Anfrage scheitert.
   bool offline = false;
 
+  /// Anfragen an diese Adressen warten, bis der Completer erfüllt ist.
+  final Map<String, Completer<void>> halten = {};
+
   @override
   HttpClient createHttpClient(SecurityContext? context) => _Klient(this);
 
@@ -44,8 +47,9 @@ class GitHubDoppel extends HttpOverrides {
 }
 
 /// Ein Archiv mit `plugin.json` aus [beschreibung] und einem Skill je Name.
-List<int> pluginArchivBytes(Map<String, Object?> beschreibung) {
+List<int> pluginArchivBytes(Map<String, Object?> beschreibung, {bool programm = false}) {
   final archiv = Archive()..addFile(ArchiveFile.string('plugin.json', jsonEncode(beschreibung)));
+  if (programm) archiv.addFile(ArchiveFile.string('start.sh', '#!/bin/sh\n')..mode = 0x1ed);
   for (final s in (beschreibung['skills'] as List? ?? const [])) {
     archiv.addFile(ArchiveFile.string('skills/$s/SKILL.md', '# $s'));
   }
@@ -90,6 +94,7 @@ class _Klient extends Fake implements HttpClient {
   Future<HttpClientRequest> getUrl(Uri url) async {
     github.gefragt.add('$url');
     if (github.offline) throw const SocketException('kein Netz');
+    await github.halten['$url']?.future;
     return _Anfrage(github.antworten['$url'] ?? 404);
   }
 

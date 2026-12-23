@@ -60,11 +60,11 @@ import 'sperrliste.dart';
 import 'stack_skripte.dart' show ohneJsxgraphCode;
 
 /// Welche Art Objekt ein [Formularziel] benennt. [inhalt], [gruppierungen],
-/// [stackVarianten], [kurs] und [notenstufen] haben kein Formular, das sich zurücklesen ließe:
+/// [stackVarianten], [kurs], [notenstufen] und [kursbadges] haben kein Formular, das sich zurücklesen ließe:
 /// Sie sind nur Kennungen für die Sperre eines Schreibvorgangs (E37). Eine ältere
 /// Version kennt sie nicht und übergeht solche Datensätze als beschädigt, die
 /// Sperre wirkt und erscheint dort also nicht (nach E39 hinnehmbar).
-enum Zielart { aktivitaet, abschnitt, buchkapitel, frage, kategorie, inhalt, gruppierungen, stackVarianten, kurs, forumAntwort, filter, notenstufen }
+enum Zielart { aktivitaet, abschnitt, buchkapitel, frage, kategorie, inhalt, gruppierungen, stackVarianten, kurs, forumAntwort, filter, notenstufen, kursbadges }
 
 /// Ein Moodle-Formular, das die App lesen und zurückschreiben kann, oder ein
 /// anderes Objekt, an dem ein Schreibvorgang steht.
@@ -121,10 +121,13 @@ class Formularziel {
   /// The letter steps of a course (notenstufen_setzen).
   factory Formularziel.notenstufen(int kurs) => Formularziel(Zielart.notenstufen, kurs);
 
+  /// The badges of a course (kursbadge_anlegen): a new badge has no number yet.
+  factory Formularziel.kursbadges(int kurs) => Formularziel(Zielart.kursbadges, kurs);
+
   /// Ob sich der Stand über [formularLesen] unter [adresse] zurücklesen lässt.
   bool get hatFormular => switch (art) {
     Zielart.aktivitaet || Zielart.abschnitt || Zielart.buchkapitel || Zielart.frage || Zielart.kategorie => true,
-    Zielart.inhalt || Zielart.gruppierungen || Zielart.stackVarianten || Zielart.kurs || Zielart.forumAntwort || Zielart.filter || Zielart.notenstufen => false,
+    Zielart.inhalt || Zielart.gruppierungen || Zielart.stackVarianten || Zielart.kurs || Zielart.forumAntwort || Zielart.filter || Zielart.notenstufen || Zielart.kursbadges => false,
   };
 
   /// Wo das Formular abgerufen wird; ohne [hatFormular] nur eine Kennung.
@@ -147,6 +150,7 @@ class Formularziel {
     Zielart.forumAntwort => 'forum-antwort:post=$id',
     Zielart.filter => cmid == null ? 'filter:course=$id' : 'filter:course=$id&cmid=$cmid',
     Zielart.notenstufen => 'notenstufen:course=$id',
+    Zielart.kursbadges => 'kursbadges:course=$id',
   };
 
   /// Unterordner im Arbeitsordner.
@@ -163,6 +167,7 @@ class Formularziel {
     Zielart.forumAntwort => 'forum-antwort-$id',
     Zielart.filter => cmid == null ? 'filter-$id' : 'filter-$id-$cmid',
     Zielart.notenstufen => 'notenstufen-$id',
+    Zielart.kursbadges => 'kursbadges-$id',
   };
 
   String get bezeichnung => switch (art) {
@@ -178,6 +183,7 @@ class Formularziel {
     Zielart.forumAntwort => 'Antwort auf Forumsbeitrag $id',
     Zielart.filter => cmid == null ? 'Textfilter in Kurs $id' : 'Textfilter in Aktivität $cmid (Kurs $id)',
     Zielart.notenstufen => 'Notenstufen in Kurs $id',
+    Zielart.kursbadges => 'Kursbadges in Kurs $id',
   };
 
   Map<String, Object?> toJson() => {

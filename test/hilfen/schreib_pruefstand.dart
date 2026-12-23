@@ -171,6 +171,9 @@ class SchreibPruefstand {
   /// Offene Sperren nach unklarem Schreibausgang (E37).
   List<OffeneSperre> get sperren => offeneSperren(zugang);
 
+  /// The work folder of the app.
+  String get workFolder => '${_ordner.path}/arbeit';
+
   /// Ordner für XML-Sicherungen vor dem Löschen von Fragen.
   String get sicherungsOrdner => '${_ordner.path}/sicherungen';
 

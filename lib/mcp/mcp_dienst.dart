@@ -34,6 +34,7 @@ import 'bereiche/buecher.dart';
 import 'bereiche/fragen.dart';
 import 'bereiche/foren.dart';
 import 'bereiche/gruppierungen.dart';
+import 'bereiche/voraussetzungen.dart';
 import 'bereiche/konventionen.dart';
 import 'bereiche/kurs_aenderungen.dart';
 import 'bereiche/lernlandkarten.dart';
@@ -781,10 +782,11 @@ class McpDienst implements AufrufKontext {
 
     buecherRegistrieren(bereich);
 
-    fragenRegistrieren(bereich, notizen: () => _notizen, nachweis: _nachweis);
+    fragenRegistrieren(bereich, notizen: () => _notizen, nachweis: _nachweis, vorgaenge: vorgaenge);
 
     konventionenRegistrieren(bereich);
     gruppierungenRegistrieren(bereich);
+    voraussetzungenRegistrieren(bereich);
     bildschirmfotoRegistrieren(bereich);
 
     aktivitaetsinhalteRegistrieren(bereich);

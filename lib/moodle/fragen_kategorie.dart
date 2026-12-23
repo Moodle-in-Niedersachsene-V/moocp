@@ -30,7 +30,12 @@
 //    Unterkategorien im Zielkontext prüft: die App prüft sie vorab selbst
 //    (nur lesbar über das Formular jeder Kategorie).
 
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:archive/archive.dart';
 import 'package:html/parser.dart' as html_parser;
+import 'package:xml/xml.dart';
 
 import '../freigabe.dart';
 import 'board.dart' show dienstSchreiben;
@@ -41,6 +46,7 @@ import 'fragen.dart';
 import 'kurs.dart';
 import 'moodle_zugang.dart';
 import 'schreiben.dart';
+import 'sicherung.dart';
 
 const _formMarke = '_qf__qbank_managecategories_form_question_category_edit_form';
 
@@ -536,6 +542,241 @@ Future<String> kategorieAendern(MoodleZugang moodle, Freigaben freigaben,
           return 'Ausgang unklar: Kategorie „${p.k.name}" (id ${p.k.id})${p.verschieben ? ' nach $nach' : ''}$alt.';
         }
         return 'Nicht wie freigegeben geändert: Kategorie „${p.endName}" (id ${p.k.id})${p.verschieben ? ' nach $nach' : ''}$alt.';
+      },
+    ),
+  );
+  return ergebnis.text;
+}
+
+// ---------------------------------------------------------------------------
+// kategorie_loeschen (#391): nur eine leere Kategorie, nie mit Umzug von Fragen
+// ---------------------------------------------------------------------------
+//
+// Nach dem Quelltext von Moodle 5.1 (question/bank/managecategories/category.php,
+// core_question\category_manager), auf der Instanz nicht gemessen:
+//  - Die Anfrage ist ein GET `category.php?cmid=<Sammlung>&delete=<id>&sesskey=…`;
+//    Moodle löscht und leitet um (ohne Umleitung zu folgen: moodle.aufrufen).
+//  - Enthält die Kategorie Fragen (jeder Status), zeigt Moodle stattdessen das
+//    Formular zum Umziehen der Fragen. Es wird nie abgesendet.
+//  - Vor jeder Prüfung räumt Moodle bei dieser Anfrage die Fragen der Kategorie
+//    weg, die verborgen (in einem Test benutzt und gelöscht) oder Zufallsplätze
+//    sind, soweit sie nirgends mehr benutzt werden. Eine verborgene Frage kann
+//    noch gebraucht werden, und die Kategorieliste zählt sie nicht. Darum sichert
+//    die App die Sammlung nach der Freigabe und unmittelbar vor dem Senden ohne
+//    Nutzerdaten und liest aus questions.xml je Frage der Kategorie nur Name und
+//    Status (A1: nie ownerid, createdby, modifiedby). Steht dort eine Frage,
+//    gleich welcher Status, oder lässt sich das nicht sicher sagen, wird nichts
+//    gesendet. Die Sicherung nimmt den Lauf nicht zurück, den Moodle erst beim
+//    Löschen macht: Was zwischen beidem dazukommt, sieht die App nicht.
+//  - Unterkategorien setzt Moodle eine Ebene höher; die App löscht nur Kategorien
+//    ohne sie. Die einzige oberste Kategorie einer Sammlung lässt Moodle nicht
+//    löschen; die App meldet es vorher.
+
+/// Die Gründe, aus denen eine Kategorie nicht gelöscht wird; leer: sie ist leer.
+void _loeschenPruefen(_Baum b, String bank) {
+  final k = b.wurzel;
+  if (k.tiefe == 0 && b.alle.where((x) => x.tiefe == 0).length == 1) {
+    throw MoodleFehler('Abgebrochen, nichts gelöscht: „${k.name}" ist die einzige oberste Kategorie der Sammlung „$bank". '
+        'Moodle lässt sie nicht löschen, die Sammlung bliebe ohne Kategorie. Zuerst eine andere Kategorie anlegen '
+        '(kategorie_anlegen), oder die ganze Sammlung löschen (loeschen).');
+  }
+  final unter = b.teil.skip(1).toList();
+  final gruende = <String>[
+    if (unter.isNotEmpty)
+      'Unterkategorien: ${unter.map((x) => '„${x.name}" (id ${x.id})').join(', ')}. Sie zuerst löschen (von unten nach '
+          'oben, wenn sie leer sind) oder mit kategorie_aendern verschieben',
+    if (k.anzahl > 0)
+      '${k.anzahl} ${k.anzahl == 1 ? 'Frage' : 'Fragen'}. Sie zuerst mit fragen_verschieben verschieben oder mit '
+          'fragen_loeschen löschen; dieses Werkzeug verschiebt nie selbst',
+  ];
+  if (gruende.isNotEmpty) {
+    throw MoodleFehler('Abgebrochen, nichts gelöscht: Kategorie „${k.name}" (id ${k.id}) ist nicht leer. ${gruende.join('. ')}.');
+  }
+}
+
+typedef _LoeschStand = ({_Baum baum, List<Fragensammlung> banken});
+
+/// Die Fragen, die [questionsXml] in Kategorie [kategorie] führt, jeder Status.
+/// Gelesen werden nur Kategorie, Fragenname und Status, nie Personenfelder (A1).
+/// Wirft, wenn die Datei die Kategorie nicht vollständig nennt.
+List<({String name, String status})> _fragenInSicherung(String questionsXml, int kategorie) {
+  const nichts = 'Abgebrochen, nichts gelöscht: ';
+  final XmlDocument doc;
+  try {
+    doc = XmlDocument.parse(questionsXml);
+  } on XmlException {
+    throw MoodleFehler('${nichts}questions.xml der Sicherung ist nicht lesbar.');
+  }
+  final treffer = doc.findAllElements('question_category').where((k) => k.getAttribute('id') == '$kategorie').toList();
+  if (treffer.length != 1 || treffer.single.getElement('question_bank_entries') == null) {
+    throw MoodleFehler('${nichts}Die Sicherung der Sammlung nennt die Kategorie nicht vollständig; ob Fragen darin '
+        'stehen, ist nicht sicher festzustellen.');
+  }
+  final eintraege = {
+    ...treffer.single.findAllElements('question_bank_entry'),
+    for (final e in doc.findAllElements('question_bank_entry'))
+      if (e.getElement('questioncategoryid')?.innerText.trim() == '$kategorie') e,
+  };
+  final alle = <({String name, String status, bool teil})>[];
+  for (final e in eintraege) {
+    var nummer = -1;
+    var name = '(ohne Namen)', status = '';
+    var teil = false;
+    for (final v in e.findAllElements('question_versions')) {
+      final n = int.tryParse(v.getElement('version')?.innerText.trim() ?? '') ?? 0;
+      if (n < nummer) continue;
+      nummer = n;
+      status = v.getElement('status')?.innerText.trim() ?? '';
+      final frage = v.findAllElements('question').firstOrNull;
+      name = frage?.getElement('name')?.innerText.trim() ?? name;
+      teil = (frage?.getElement('parent')?.innerText.trim() ?? '0') != '0';
+    }
+    alle.add((name: name, status: status, teil: teil));
+  }
+  // Teilfragen (Lückentext) nennt die Meldung nicht extra, außer es gibt nur sie.
+  final haupt = alle.where((f) => !f.teil);
+  return [for (final f in haupt.isEmpty ? alle : haupt) (name: f.name, status: f.status)];
+}
+
+/// Sichert die Sammlung und bricht ab, wenn in der Kategorie eine Frage steht.
+/// Gibt den Hinweis auf die Kopie zurück, die Moodle behält.
+Future<String> _keineFrageLautSicherung(MoodleZugang moodle, Vorgaenge vorgaenge,
+    {required int kurs, required int sammlung, required Kategorie k}) async {
+  final ({Uint8List archiv, String id, String dateiname}) s;
+  try {
+    s = await pruefSicherung(moodle, vorgaenge, kurs: kurs, cmid: sammlung);
+  } on MoodleFehler catch (x) {
+    throw MoodleFehler('Abgebrochen, nichts gelöscht: Die Sammlung ließ sich nicht sichern, ob verborgene Fragen in '
+        '„${k.name}" stehen, ist damit offen. ${x.meldung}');
+  }
+  final kopie = 'Die Prüfsicherung liegt noch im Sicherungsbereich in Moodle: ${s.dateiname} '
+      '(sicherung_loeschen ${s.id}).';
+  try {
+    final datei = TarDecoder()
+        .decodeBytes(const GZipDecoder().decodeBytes(s.archiv))
+        .files
+        .where((f) => f.name == 'questions.xml')
+        .firstOrNull;
+    if (datei == null) {
+      throw MoodleFehler('Abgebrochen, nichts gelöscht: In der Sicherung fehlt questions.xml.');
+    }
+    final fragen = _fragenInSicherung(utf8.decode(datei.content as List<int>, allowMalformed: true), k.id);
+    if (fragen.isNotEmpty) {
+      const wort = {'hidden': 'verborgen', 'draft': 'Entwurf', 'ready': 'bereit'};
+      throw MoodleFehler('Abgebrochen, nichts gelöscht: Kategorie „${k.name}" (id ${k.id}) ist nicht leer. Laut '
+          'Sicherung der Sammlung steht darin ${fragen.length} ${fragen.length == 1 ? 'Frage' : 'Fragen'}: '
+          '${fragen.map((f) => '„${f.name}" (${wort[f.status] ?? 'Status unbekannt'})').join(', ')}. Verborgene '
+          'Fragen zeigt die Fragensammlung in Moodle erst, wenn der Filter auch alte (verborgene) Fragen '
+          'einblendet; dort im Menü der Frage wiederherstellen und sie dann mit fragen_verschieben verschieben oder '
+          'mit fragen_loeschen löschen.');
+    }
+  } on MoodleFehler catch (x) {
+    throw MoodleFehler('${x.meldung} $kopie');
+  }
+  return kopie;
+}
+
+String _listenStand(Iterable<Kategorie> l) => [for (final x in l) '${x.id}/${x.name}/${x.anzahl}/${x.tiefe}'].join('\n');
+
+Future<String> kategorieLoeschen(MoodleZugang moodle, Freigaben freigaben, Vorgaenge vorgaenge,
+    {required int kurs, required int sammlung, required int kategorie, required String name}) async {
+  Object? sendeFehler;
+  var sendenBegonnen = false;
+  var kopie = '';
+  String bank(_LoeschStand s) => s.banken.firstWhere((b) => b.cmid == sammlung).name;
+
+  final ergebnis = await schreibvorgang(
+    moodle,
+    freigaben,
+    Schreibauftrag<_LoeschStand>(
+      ziel: Formularziel.kategorie(sammlung, kategorie),
+      name: NameGeprueft(genannt: name, inMoodle: (s) => s.baum.wurzel.name, was: 'Kategorie $kategorie'),
+      lesen: () async {
+        final banken = await fragensammlungenLesen(moodle, kurs);
+        if (!banken.any((b) => b.cmid == sammlung)) {
+          throw MoodleFehler('Abgebrochen, nichts gelöscht: Die Sammlung (cmid $sammlung) gehört nicht zu Kurs $kurs. '
+              'Die Sammlungen mit fragensammlungen nachsehen.');
+        }
+        final kats = await kategorienLesen(moodle, sammlung);
+        final i = kats.indexWhere((k) => k.id == kategorie);
+        if (i < 0) {
+          throw MoodleFehler('Abgebrochen, nichts gelöscht: Kategorie $kategorie gibt es in Sammlung $sammlung nicht. '
+              'Vorhanden:\n${kats.map((k) => '  ${k.id} „${k.name}" (${k.anzahl})').join('\n')}');
+        }
+        return (baum: _Baum(kats, i), banken: banken);
+      },
+      // Die ganze Liste: Wird die Kategorie nach der Freigabe gefüllt oder
+      // bekommt sie Unterkategorien, ändert sich der Stand, und nichts wird gelöscht.
+      stand: (s) => {'kats': _listenStand(s.baum.alle)},
+      zielstand: (s) => {'kats': _listenStand(s.baum.alle.where((x) => x.id != kategorie))},
+      anfrage: (s) async {
+        _loeschenPruefen(s.baum, bank(s));
+        return FreigabeAnfrage(
+          titel: 'Leere Fragenkategorie löschen?',
+          punkte: [
+            'Kategorie „${s.baum.wurzel.name}" (id $kategorie) in Sammlung „${bank(s)}" (cmid $sammlung)',
+            'Lage: ${_pfad(s.baum.alle, s.baum.eltern, bank(s))}',
+            'Sie ist leer: keine Fragen, keine Unterkategorien. Es werden keine Fragen verschoben oder gelöscht.',
+            'Vor dem Löschen sichert die App die Sammlung ohne Nutzerdaten und bricht ab, wenn darin eine Frage steht, '
+                'auch eine verborgene oder ein Entwurf. Die Kopie im Sicherungsbereich in Moodle bleibt '
+                '(sicherung_loeschen).',
+          ],
+          vergleich: const [],
+          knopf: 'Löschen',
+        );
+      },
+      aktionen: (s) => [
+        Schreibaktion('Kategorie „${s.baum.wurzel.name}" löschen', () async {
+          _loeschenPruefen(s.baum, bank(s));
+          kopie = await _keineFrageLautSicherung(moodle, vorgaenge, kurs: kurs, sammlung: sammlung, k: s.baum.wurzel);
+          // Die Sicherung dauert: Der Stand muss noch der freigegebene sein.
+          if (_listenStand(await kategorienLesen(moodle, sammlung)) != _listenStand(s.baum.alle)) {
+            throw MoodleFehler('Abgebrochen, nichts gelöscht: Die Kategorien der Sammlung haben sich während der '
+                'Sicherung geändert. Bitte neu lesen. $kopie');
+          }
+          final sk = await moodle.sesskey();
+          return () async {
+            sendenBegonnen = true;
+            try {
+              final r = await moodle.aufrufen(
+                  '/question/bank/managecategories/category.php?cmid=$sammlung&delete=$kategorie&sesskey=$sk');
+              if (r.status == 403) throw FormularAbgelehnt('Moodle hat das Löschen der Kategorie nicht erlaubt (HTTP 403).');
+              if (r.status >= 400) throw MoodleFehler('Moodle antwortete beim Löschen mit HTTP ${r.status}.');
+              // Statt zu löschen zeigt Moodle das Formular zum Umziehen der Fragen: Es wird nicht abgesendet.
+              if (r.status == 200 && r.text.contains('question_move_form')) {
+                throw FormularAbgelehnt('Moodle zeigte das Formular zum Umziehen der Fragen statt zu löschen: Die Kategorie '
+                    'enthält noch Fragen (etwa verborgene, die in einem Test benutzt werden). Das Formular wurde nicht '
+                    'abgesendet, nichts gelöscht.');
+              }
+            } catch (x) {
+              sendeFehler = x;
+              rethrow;
+            }
+          };
+        }),
+      ],
+      pruefen: (s) async {
+        final danach = await kategorienLesen(moodle, sammlung);
+        final abweichungen = <String>[
+          if (danach.any((x) => x.id == kategorie)) 'Die Kategorie steht noch in Sammlung $sammlung.',
+        ];
+        if (_listenStand(danach.where((x) => x.id != kategorie)) !=
+            _listenStand(s.baum.alle.where((x) => x.id != kategorie))) {
+          abweichungen.add('Die übrigen Kategorien oder ihre Fragenzahlen weichen ab (jetzt: '
+              '${danach.map((x) => '„${x.name}" (${x.anzahl})').join(', ')}).');
+        }
+        return Rueckprobe(abweichungen: abweichungen);
+      },
+      meldung: (s, wieGeplant) {
+        final k = s.baum.wurzel;
+        if (!sendenBegonnen) return 'Abgebrochen, nichts gelöscht: Kategorie „${k.name}" (id ${k.id}).';
+        if (wieGeplant && sendeFehler == null) {
+          return 'Gelöscht: Kategorie „${k.name}" (id ${k.id}) in Sammlung ${bank(s)}. $kopie';
+        }
+        final unklar = sendeFehler != null && fehlerfolge(sendeFehler!) == Fehlerfolge.offenHalten;
+        return unklar
+            ? 'Ausgang unklar: Kategorie „${k.name}" (id ${k.id}).'
+            : 'NICHT gelöscht: Kategorie „${k.name}" (id ${k.id}).';
       },
     ),
   );

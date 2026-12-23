@@ -66,6 +66,11 @@ _Englisch_: source course
 Ein Zielkurs, in dem bereitgestellte Unterrichtsinhalte mit einer Lerngruppe genutzt werden. Zu einem Quellkurs können mehrere Durchführungskurse auf derselben Zielinstanz gehören.
 _Englisch_: delivery course
 
+**Textfilter**:
+Moodles Umformung von Text beim Anzeigen, etwa Formelsatz (MathJax) oder Verlinkung von Glossarbegriffen. Je Kurs und je Aktivität steht ein Filter auf An, Aus oder Standard (von oben übernommen).
+_Englisch_: text filter
+_Vermeiden_: Plugin als Bezeichnung für einen Textfilter
+
 ## Werkzeuge, Freigabe und Einrichtung
 
 **MCP-Server**

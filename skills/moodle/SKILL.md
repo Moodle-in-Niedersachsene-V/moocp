@@ -19,10 +19,10 @@ Moodle-Instanz hat einen eigenen Server mit eigenem Präfix (etwa
 | Wofür | Werkzeuge |
 |---|---|
 | Lage | `status`, `meine_kurse`, `kurs_uebersicht`, `kurs_hinweise`, `kurs_filter` |
-| Lesen | `aktivitaet_lesen`, `abschnitt_lesen`, `buch_lesen`, `wiki_lesen`, `fortschrittsliste_lesen`, `board_lesen`, `kanban_lesen`, `bewertungsschema_lesen` |
+| Lesen | `aktivitaet_lesen`, `abschnitt_lesen`, `buch_lesen`, `wiki_lesen`, `fortschrittsliste_lesen`, `board_lesen`, `kanban_lesen`, `bewertungsschema_lesen`, `voraussetzungen_lesen` |
 | Anlegen | `aktivitaet_anlegen`, `abschnitt_anlegen`, `buchkapitel_anlegen`, `wikiseite_schreiben` |
 | Forumsschreiben | `forum_thema_anlegen`, `forum_antworten` – keine fremden Beiträge lesen |
-| Ändern | `aendern`, `aendern_mehrere`, `links_setzen`, `claude_schreiben`, `fortschrittsliste_aendern`, `board_aendern`, `kanban_aendern`, `bewertungsschema_setzen`, `buch_ordnen`, `buchkapitel_verschieben` |
+| Ändern | `aendern`, `aendern_mehrere`, `links_setzen`, `claude_schreiben`, `fortschrittsliste_aendern`, `board_aendern`, `kanban_aendern`, `bewertungsschema_setzen`, `voraussetzungen_setzen`, `filter_setzen`, `buch_ordnen`, `buchkapitel_verschieben`, `buchkapitel_sichtbarkeit_setzen` |
 | Kursrahmen | `sichtbarkeit_setzen`, `verschieben`, `duplizieren`, `loeschen`, `buchkapitel_loeschen`, `wikiseite_loeschen` |
 | Sichern | `sichern_aktivitaet`, `sichern_auswahl`, `sicherung_status`, `sicherung_loeschen` |
 | Wiederherstellen | `wiederherstellen_datei`, `wiederherstellung_status`, `anhaenge_reparieren` |
@@ -161,6 +161,17 @@ Was du gerade selbst verborgen angelegt hast, ist dabei noch nichts Bestehendes:
 
 **Wie viele Bestätigungen kommen, stellt die Lehrkraft in der App ein**, und `status` nennt die Stufe. Sieh dort nach, bevor du Freigaben ankündigst: Bei „alle" kommt eine vor jedem Schreibvorgang, auch vor verborgen Angelegtem, Kopien und importierten Fragen — dann gehört in den Plan, wie viele Fenster das werden (eines je Werkzeugaufruf; was ein Aufruf zusammen erledigt, bündelt die App). Bei „keine" entfallen Schreibfreigaben; Bildschirmfotos, fachliche Karten-Zuordnungen, das Löschen von Fragen und von Fragensammlungen und das Ersetzen eines Kursinhalts beim Wiederherstellen brauchen weiterhin eine Entscheidung in der App. Kündige nur die tatsächlich erforderlichen Dialoge an, und sag nach der Arbeit, was geschrieben wurde, statt auf eine Bestätigung zu verweisen. Die Stufe gehört allein der Lehrkraft: Schlag nie vor, sie zu senken, auch nicht, wenn viele Freigaben anstehen. Beim Plan ändert sie nichts — der kommt immer.
 <!-- >>> gemeinsam/plan.md -->
+
+<!-- <<< gemeinsam/textfilter.md - von build.py erzeugt, hier nicht bearbeiten -->
+## Textfilter: Glossar-Verlinkung und Formeln
+
+Moodle entscheidet je Kurs und je Aktivität, welche Textfilter wirken. `kurs_filter` liest sie (mit `cmid` für eine Aktivität), `filter_setzen` setzt je Filter an, aus oder standard. Beides ist eine fachliche Entscheidung der Lehrkraft und gehört in den Plan: Beim Anlegen setzt du nie von dir aus etwas, und nie stillschweigend.
+
+- **Glossar-Verlinkung** (Filter `glossary`, nur wenn der Kurs ein Glossar hat und `kurs_filter` den Filter anbietet): Der Plan fragt einmal je Kurs, ob sie dort der Regelfall sein soll — dann setzt du sie im Kurs. Braucht eine einzelne Seite es anders (etwa die, die einen Begriff erst einführt), nennt der Plan sie dort. Plant ihr Seiten und Tests, steht bei jeder, ob die Verlinkung an ist. **Bei Tests ist sie standardmäßig aus**: Sie verriete die Lösung. Ist sie im Kurs an, schlägst du für den Test `aus` vor. Ob der Filter eines Tests auch auf die Fragentexte wirkt, ist nicht gemessen — sag das.
+- **Formeln** (Filter `mathjaxloader`): Meldet `kurs_filter`, dass MathJax dort aus ist, fragt der Plan, ob er eingeschaltet werden soll. Steht die Formel nur in einer Aktivität, dann nur für diese (mit `cmid`); steht sie auf der Kursseite (Textfeld, Abschnittstext), dann im Kurs.
+- **Abgeschaltete Filter** fehlen in der Liste: Die Website hat sie aus, das ändert nur eine Administratorin oder ein Administrator. Darf das Konto die Filter nicht sehen oder setzen, ist das eine Lücke, die du meldest.
+- Kurs und Aktivität, mehr nicht: Website, Kursbereich und Fragensammlungen setzt die App nicht. Eigene Einstellungen eines Filters (etwa am Glossar selbst) bleiben, wie sie sind.
+<!-- >>> gemeinsam/textfilter.md -->
 
 <!-- <<< gemeinsam/ueberarbeiten.md - von build.py erzeugt, hier nicht bearbeiten -->
 ## Bestehendes überarbeiten: direkt oder an einer Kopie
@@ -830,13 +841,14 @@ Diese Typen haben eigene Werkzeuge, weil ihr Inhalt nicht im Formular steht. **L
 
 | Typ | Werkzeuge | Grenze |
 |---|---|---|
-| Buch | `buch_lesen`, `buchkapitel_anlegen`, `buch_ordnen`, `buchkapitel_verschieben`, `buchkapitel_loeschen`; ein Kapitel ändert `aendern` | Ein Schritt beim Verschieben bedeutet nicht bei jedem Kapitel dasselbe. |
+| Buch | `buch_lesen`, `buchkapitel_anlegen`, `buch_ordnen`, `buchkapitel_verschieben`, `buchkapitel_sichtbarkeit_setzen`, `buchkapitel_loeschen`; ein Kapitel ändert `aendern` | Ein Schritt beim Verschieben bedeutet nicht bei jedem Kapitel dasselbe. |
 | Fortschrittsliste | `fortschrittsliste_lesen`, `fortschrittsliste_aendern` | Die Einträge sind Kursinhalt, die Häkchen Personendaten. |
 | Wiki | `wiki_lesen`, `wikiseite_schreiben`, `wikiseite_loeschen` | nur das gemeinsame Wiki ohne Gruppen, nie wer welche Version schrieb; Bilder aus `dateien/` neben der Seitendatei, eine Ablage für alle Seiten (eindeutige Namen), kein `<iframe>` |
 | Board | `board_lesen`, `board_aendern` | Spalten und **eigene** Notizen; Notizen anderer werden nur gezählt |
 | Kanban | `kanban_lesen`, `kanban_aendern` | nur das Kursboard, ohne Ersteller und Zuweisung |
 | Bewertungsschema einer Aufgabe | `bewertungsschema_lesen`, `bewertungsschema_setzen` | nur die Definition, nie ausgefüllte Raster |
-| Gruppierungen eines Kurses | `gruppierungen_lesen`, `gruppierung_anlegen`; zugeordnet wird mit `aendern` (`groupingid`) | nur Namen, nie Mitglieder; fehlt eine Gruppierung, fragst du die Lehrkraft (`references/bearbeiten.md`) |
+| Voraussetzungen („Zugriff einschränken“) einer Aktivität oder eines Abschnitts | `voraussetzungen_lesen`, `voraussetzungen_setzen` | einzelne Bedingungen statt ganzem JSON; Namen und Nummern aus dem Formular; nie Mitglieder (`references/bearbeiten.md`) |
+| Gruppierungen und Gruppen eines Kurses | `gruppierungen_lesen` (Namen und Nummern, auch der Gruppen ohne Gruppierung), `gruppierung_anlegen`; zugeordnet wird mit `aendern` (`groupingid`) | nur Namen und Nummern, nie Mitglieder; fehlt eine Gruppierung, fragst du die Lehrkraft (`references/bearbeiten.md`) |
 
 **Ein Link auf eine Wikiseite** (`mod/wiki/view.php?pageid=…`) nennt nicht das Wiki: Die `pageid` ist keine cmid, und `wiki_lesen` braucht die cmid. Frag dann zuerst nach dem Link zum Wiki selbst (`mod/wiki/view.php?id=…`) — die Lehrkraft findet ihn, wenn sie im Kurs auf das Wiki klickt oder oben in der Navigationsleiste auf seinen Namen. Hat sie ihn nicht zur Hand, nennt dir der Kurs mit `kurs_uebersicht` seine Wikis. Danach liest `wiki_lesen` das ganze Wiki, und die genannte Seite liegt als `seite-<pageid>.html` im Arbeitsordner. Die App löst eine Seitennummer bewusst nicht selbst auf: Sie müsste dazu die Seite abrufen, bevor sie weiß, ob sie zu einem persönlichen Wiki gehört.
 

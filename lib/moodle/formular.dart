@@ -16,7 +16,10 @@
 
 import 'package:html/dom.dart' as dom;
 
+import 'gruppen_ausgabe.dart';
 import 'moodle_zugang.dart';
+import 'overall_feedback.dart';
+import 'seb.dart';
 
 // ---------------------------------------------------------------------------
 // Felder wie ein Browser
@@ -79,7 +82,8 @@ void setze(Felder f, String name, String wert) {
 // ---------------------------------------------------------------------------
 
 class Einstellung {
-  Einstellung(this.schluessel, this.label, this.wert, {this.verborgen = false, this.optionen, this.auswahlwert});
+  Einstellung(this.schluessel, this.label, this.wert,
+      {this.verborgen = false, this.optionen, this.auswahlwert, this.nummer});
 
   /// Name der Zeile im Formular, etwa duedate, submissionplugins, visible.
   final String schluessel;
@@ -91,9 +95,30 @@ class Einstellung {
   final List<Map<String, Object>>? optionen;
   final String? auswahlwert;
 
+  /// Moodles Nummer der gewählten Gruppierung (nur bei [gruppierungsSchluessel]).
+  final int? nummer;
+
   Map<String, Object?> toJson() =>
       {'schluessel': schluessel, 'label': label, 'wert': wert, if (verborgen) 'verborgen': true,
-        if (optionen != null) 'optionen': optionen, if (auswahlwert != null) 'auswahlwert': auswahlwert};
+        if (optionen != null) 'optionen': optionen, if (auswahlwert != null) 'auswahlwert': auswahlwert,
+        if (nummer != null) 'nummer': nummer};
+
+  /// Die Zeile für die Übersicht; eine Gruppierung mit ihrer Nummer.
+  String get zeile => '  $label: $wert${nummer == null ? '' : ' (Nr. $nummer)'}';
+}
+
+/// Die Einstellungen, die eine Gruppierung wählen: die der Aktivität und, bei
+/// Aufgaben, die der Gruppenabgabe („Berücksichtigte Gruppierung").
+const List<String> gruppierungsSchluessel = ['groupingid', 'teamsubmissiongroupingid'];
+
+/// Die Nummer der gewählten Option einer Gruppierungsauswahl; null bei „keine" (0).
+int? _gruppierungsNummer(_Zeile z) {
+  if (!gruppierungsSchluessel.contains(z.schluessel) || z.steuer.length != 1 || z.steuer.single.localName != 'select') {
+    return null;
+  }
+  final gewaehlt = z.steuer.single.querySelectorAll('option').where((o) => o.attributes.containsKey('selected')).lastOrNull;
+  final n = int.tryParse(gewaehlt?.attributes['value'] ?? '');
+  return n == null || n == 0 ? null : n;
 }
 
 class _Zeile {
@@ -130,6 +155,8 @@ List<_Zeile> _zeilen(dom.Element form) {
           e
     ];
     if (steuer.isEmpty) continue;
+    // The boundaries of the overall feedback are one setting together.
+    if (steuer.every((s) => isBoundaryField(s.attributes['name']!))) continue;
     // Moodle kann jede Option als eigene fitem-Zeile rendern; der Name bindet die Gruppe.
     if (steuer.every(_istRadio) && steuer.map((s) => s.attributes['name']).toSet().length == 1) {
       final name = steuer.first.attributes['name']!;
@@ -277,51 +304,128 @@ List<String> mehrdeutigeAuswahlfelder(dom.Element form) => [
 List<Einstellung> einstellungenLesen(dom.Element form) => [
       for (final z in _zeilen(form))
         Einstellung(z.schluessel, z.label, _zeilenwert(z, form), verborgen: z.verborgen,
+          nummer: _gruppierungsNummer(z),
           auswahlwert: z.typ != 'radio' ? null : z.steuer.where((s) => s.attributes.containsKey('checked'))
               .map((s) => s.attributes['value'] ?? 'on').firstOrNull,
           optionen: z.typ != 'radio' ? null : [for (final s in z.steuer) {
             'wert': s.attributes['value'] ?? 'on', 'label': _radioLabel(s, form),
             if (s.attributes.containsKey('disabled')) 'deaktiviert': true,
           }]),
-      if (_wahlgruppen(form) case final gruppen when gruppen.isNotEmpty)
-        Einstellung(gruppenlimitsSchluessel, 'Gruppenlimits', _limitText(gruppen)),
+      if (hasOverallFeedback(form)) readOverallFeedback(formularFelder(form)),
+      if (_wahlgruppen(form) case final gruppen?) ...[
+        Einstellung(gruppenauswahlSchluessel, 'Gruppenauswahl', _auswahlText(gruppen)),
+        if (gruppen.any((g) => g.gewaehlt))
+          Einstellung(gruppenlimitsSchluessel, 'Gruppenlimits', _limitText(gruppen)),
+      ],
     ];
 
 // ---------------------------------------------------------------------------
-// Gruppenwahl: Obergrenze je ausgewählter Gruppe
+// Gruppenwahl: ausgewählte Gruppen und Obergrenze je Gruppe
 // ---------------------------------------------------------------------------
 
-/// Kein Feld des Formulars, sondern die Zusammenfassung der versteckten Felder
-/// `group_<id>_limit` der ausgewählten Gruppen einer Gruppenwahl. Als
-/// Einstellung geführt, damit Lesen, Setzen, Rückleseprobe und die Prüfung
-/// eines unklaren Ausgangs (E37) sie wie jede andere behandeln.
+/// Keine Felder des Formulars, sondern die Zusammenfassung der versteckten
+/// Felder `serializedselectedgroups` und `group_<id>_limit` einer Gruppenwahl.
+/// Als Einstellungen geführt, damit Lesen, Setzen, Rückleseprobe und die
+/// Prüfung eines unklaren Ausgangs (E37) sie wie jede andere behandeln.
+const String gruppenauswahlSchluessel = 'gruppenauswahl';
 const String gruppenlimitsSchluessel = 'gruppenlimits';
 
-typedef _Wahlgruppe = ({String id, String name, String limit});
+typedef _Wahlgruppe = ({String id, String name, String limit, bool gewaehlt});
 
-/// Ausgewählt ist, was in `serializedselectedgroups` steht; die Namen stehen in
-/// der Liste aller Gruppen (`availableGroups`). Die Liste `selectedGroups`
-/// füllt erst JavaScript.
-List<_Wahlgruppe> _wahlgruppen(dom.Element form) {
-  String? wert(String name) => form.querySelector('input[name="$name"]')?.attributes['value'];
+/// Alle Gruppen des Kurses in der Reihenfolge der Liste `availableGroups`; die
+/// Überschriften der Gruppierungen darin sind keine Gruppen. Ausgewählt ist,
+/// was in `serializedselectedgroups` steht (die Liste `selectedGroups` füllt
+/// erst JavaScript). Werte aus [f], ohne [f] aus dem Formular selbst. null,
+/// wenn das Formular keine Gruppenwahl ist.
+List<_Wahlgruppe>? _wahlgruppen(dom.Element form, [Felder? f]) {
+  String? wert(String name) => f == null
+      ? form.querySelector('input[name="$name"]')?.attributes['value']
+      : f.where((e) => e.key == name).lastOrNull?.value;
   final auswahl = wert('serializedselectedgroups');
-  if (auswahl == null) return const [];
+  if (auswahl == null) return null;
+  final gewaehlt = auswahl.split(';').toSet();
   final namen = {
     for (final o in form.querySelectorAll('select[name="availableGroups"] option'))
-      o.attributes['value']: _text(o),
+      if (!o.classes.contains('grouping')) o.attributes['value'] ?? '': _text(o),
   };
   return [
-    for (final id in auswahl.split(';'))
-      if (namen[id] case final name?) (id: id, name: name, limit: wert('group_${id}_limit') ?? ''),
+    for (final e in namen.entries)
+      (id: e.key, name: e.value, limit: wert('group_${e.key}_limit') ?? '', gewaehlt: gewaehlt.contains(e.key)),
   ];
 }
 
-String _limitText(List<_Wahlgruppe> gruppen) =>
-    gruppen.map((g) => '${g.name}: ${g.limit.isEmpty ? 'ohne Wert' : g.limit}').join(' · ');
+String _auswahlText(Iterable<_Wahlgruppe> gruppen) {
+  final namen = [for (final g in gruppen) if (g.gewaehlt) gruppenNameAusgeben(g.name)];
+  return namen.isEmpty ? 'keine' : namen.join(' · ');
+}
+
+String _limitText(Iterable<_Wahlgruppe> gruppen) => [
+      for (final g in gruppen)
+        if (g.gewaehlt) '${gruppenNameAusgeben(g.name)}: ${g.limit.isEmpty ? 'ohne Wert' : g.limit}',
+    ].join(' · ');
+
+/// [wert]: die Namen aller Gruppen, die danach ausgewählt sein sollen. Fehlt
+/// eine davon im Kurs, wird nichts gespeichert und die Meldung nennt alle
+/// fehlenden: Gruppen legt die App hier nie selbst an (E33).
+Gesetzt _gruppenauswahlSetzen(dom.Element form, Felder f, Object? wert) {
+  final gruppen = _wahlgruppen(form, f);
+  if (gruppen == null) {
+    throw MoodleFehler('Gruppenauswahl: Dieses Formular ist keine Gruppenwahl. Nichts gespeichert.');
+  }
+  if (wert is! List || wert.isEmpty) {
+    throw MoodleFehler('Gruppenauswahl: Liste der Gruppennamen erwartet, mindestens einer, '
+        'etwa ["Gruppe A", "Gruppe B"]. Nichts gespeichert.');
+  }
+  final ids = <String>{};
+  final fehlend = <String>[];
+  for (final name in wert) {
+    final treffer = gruppen.where((g) => _gleich(g.name, '$name')).toList();
+    if (treffer.isEmpty) {
+      fehlend.add('$name');
+    } else if (treffer.length > 1) {
+      throw MoodleFehler('Gruppenauswahl: „$name" ist mehrfach vorhanden. Nichts gespeichert.');
+    } else if (!ids.add(treffer.single.id)) {
+      throw MoodleFehler('Gruppenauswahl: „$name" ist doppelt angegeben. Nichts gespeichert.');
+    }
+  }
+  if (fehlend.isNotEmpty) {
+    final vorhanden = [for (final g in gruppen) gruppenNameAusgeben(g.name)];
+    throw MoodleFehler('Rückfrage an die Lehrkraft, bevor es weitergeht: Diese Gruppen gibt es im Kurs nicht: '
+        '${fehlend.map(gruppenNameAusgeben).join(', ')} '
+        '(vorhanden: ${vorhanden.isEmpty ? 'keine' : vorhanden.join(', ')}). Nichts gespeichert. '
+        'Frage, ob sie angelegt werden sollen. Nach dem Ja: in Moodle von Hand, oder mit gruppierung_anlegen '
+        '(legt Gruppen nur zusammen mit einer Gruppierung an), danach diesen Aufruf wiederholen.');
+  }
+  final danach = [
+    for (final g in gruppen)
+      (id: g.id, name: g.name, gewaehlt: ids.contains(g.id),
+          // Wie Moodle speichert: eine neu gewählte Gruppe ohne Angabe hat 0.
+          limit: ids.contains(g.id) && g.limit.isEmpty ? '0' : g.limit),
+  ];
+  setze(f, 'serializedselectedgroups', [for (final g in danach) if (g.gewaehlt) ';${g.id}'].join());
+  for (final g in danach) {
+    if (g.gewaehlt) setze(f, 'group_${g.id}_limit', g.limit);
+  }
+  final nachher = _auswahlText(danach);
+  return Gesetzt(gruppenauswahlSchluessel, 'Gruppenauswahl', _auswahlText(gruppen), nachher, [nachher]);
+}
+
+/// Die Namen der Gruppen, die ausgewählt sind und nach [nachher] nicht mehr.
+List<String> abgewaehlteGruppen(dom.Element form, Felder nachher) {
+  final bleiben = {
+    for (final g in _wahlgruppen(form, nachher) ?? const <_Wahlgruppe>[])
+      if (g.gewaehlt) g.id,
+  };
+  return [
+    for (final g in _wahlgruppen(form) ?? const <_Wahlgruppe>[])
+      if (g.gewaehlt && !bleiben.contains(g.id)) gruppenNameAusgeben(g.name),
+  ];
+}
 
 /// [wert]: eine Zahl für alle ausgewählten Gruppen oder {Gruppenname: Zahl}.
 Gesetzt _gruppenlimitsSetzen(dom.Element form, Felder f, Object? wert) {
-  final gruppen = _wahlgruppen(form);
+  final alleGruppen = _wahlgruppen(form, f) ?? const <_Wahlgruppe>[];
+  final gruppen = [for (final g in alleGruppen) if (g.gewaehlt) g];
   if (gruppen.isEmpty) {
     throw MoodleFehler('Gruppenlimits: Dieses Formular hat keine ausgewählten Gruppen. Nichts gespeichert.');
   }
@@ -340,7 +444,7 @@ Gesetzt _gruppenlimitsSetzen(dom.Element form, Felder f, Object? wert) {
       if (treffer.length != 1) {
         throw MoodleFehler('Gruppenlimits: „${e.key}" '
             '${treffer.isEmpty ? 'ist keine ausgewählte Gruppe' : 'ist mehrfach vorhanden'} '
-            '(ausgewählt: ${gruppen.map((g) => g.name).join(', ')}). Nichts gespeichert.');
+            '(ausgewählt: ${gruppen.map((g) => gruppenNameAusgeben(g.name)).join(', ')}). Nichts gespeichert.');
       }
       if (neu.containsKey(treffer.single.id)) {
         throw MoodleFehler('Gruppenlimits: „${e.key}" ist doppelt angegeben. Nichts gespeichert.');
@@ -358,7 +462,7 @@ Gesetzt _gruppenlimitsSetzen(dom.Element form, Felder f, Object? wert) {
     setze(f, 'group_${e.key}_limit', e.value);
   }
   final nachher = _limitText([
-    for (final g in gruppen) (id: g.id, name: g.name, limit: neu[g.id] ?? g.limit),
+    for (final g in gruppen) (id: g.id, name: g.name, gewaehlt: true, limit: neu[g.id] ?? g.limit),
   ]);
   return Gesetzt(gruppenlimitsSchluessel, 'Gruppenlimits', _limitText(gruppen), nachher, [nachher]);
 }
@@ -521,13 +625,27 @@ String _setzeDatum(Felder f, _Zeile z, Object? wert) {
 List<Gesetzt> einstellungenSetzen(dom.Element form, Felder f, Map<String, Object?> aenderungen) {
   final zeilen = {for (final z in _zeilen(form)) z.schluessel: z};
   final aus = <Gesetzt>[];
-  for (final a in aenderungen.entries) {
+  // Die Auswahl zuerst: Die Limits gelten für die Gruppen, die danach gewählt sind.
+  final geordnet = [
+    ...aenderungen.entries.where((e) => e.key == gruppenauswahlSchluessel),
+    ...aenderungen.entries.where((e) => e.key != gruppenauswahlSchluessel),
+  ];
+  for (final a in geordnet) {
+    if (a.key == gruppenauswahlSchluessel) {
+      aus.add(_gruppenauswahlSetzen(form, f, a.value));
+      continue;
+    }
     if (a.key == gruppenlimitsSchluessel) {
       aus.add(_gruppenlimitsSetzen(form, f, a.value));
       continue;
     }
+    if (a.key == overallFeedbackKey) {
+      aus.add(setOverallFeedback(form, f, a.value));
+      continue;
+    }
     final z = zeilen[a.key];
     if (z == null) {
+      if (a.key.startsWith('seb_')) throw MoodleFehler(sebFehltText(a.key));
       throw MoodleFehler('Einstellung „${a.key}" gibt es in diesem Formular nicht. '
           'Schlüssel stehen in einstellungen.json.');
     }
@@ -560,6 +678,8 @@ List<Gesetzt> einstellungenSetzen(dom.Element form, Felder f, Map<String, Object
       aus.add(Gesetzt(z.schluessel, z.label, vorher, teile.join(' · '), teile));
     }
   }
+  // Erst wenn alles gesetzt ist: Modus und abhängige Felder kommen oft zusammen.
+  sebPruefen(f, aenderungen.keys);
   return aus;
 }
 
@@ -576,6 +696,7 @@ const Map<String, List<String>> wichtigeEinstellungen = {
     'grade',
     'teamsubmission',
   ],
+  'choicegroup': ['limitanswers'],
 };
 
 const List<String> immerZeigen = ['visible', 'availabilityconditionsjson'];

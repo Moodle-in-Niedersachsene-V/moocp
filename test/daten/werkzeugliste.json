@@ -248,7 +248,7 @@
       },
       {
         "name": "aendern",
-        "description": "Schreibt einen gelesenen Ordner zurück (Aktivität, Abschnitt, Buchkapitel, Frage -- der Ordner weiß, was er ist): geänderte <feld>.html, neue oder geänderte Dateien in dateien/ (neue Bilder als src=\"@@PLUGINFILE@@/<name>\", interaktive Elemente als <iframe sandbox=\"allow-scripts\" src=\"@@PLUGINFILE@@/<name>.html\">, ihren Kopf setzt die App), Dateibereiche in bereiche/<feld>/ (hinzufügen, ersetzen, entfernen) und Einstellungen als Parameter. Prüft zuerst, dass Moodle noch den Stand vom Lesen zeigt, zeigt der Lehrkraft in der App eine Änderungsübersicht mit Zeilenvergleich und schreibt nur nach ihrer Freigabe. Danach Rückleseprobe (verified). Bei Ausgang unklar nicht wiederholen, sondern aendern_status mit der Vorgangsnummer aufrufen. Sichtbarkeit: sichtbarkeit_setzen. Gruppenwahl und Bildergalerie: nur Beschreibungstext, gemessene normale Optionen und Voraussetzungen (availabilityconditionsjson) bestehender Aktivitäten; keine Gruppenauswahl, Bilder oder Dateien ändern, kein Anlegen. Obergrenzen der ausgewählten Gruppen einer Gruppenwahl: einstellungen {\"gruppenlimits\": {\"<Gruppenname>\": 2}} oder {\"gruppenlimits\": 2} für alle; nur auf ausdrücklichen Wunsch, 0 sperrt die Gruppe, wirksam mit limitanswers. Collabora: nur groupmode, groupingid und availabilityconditionsjson bestehender Aktivitäten, keine Texte, Dateien, anderen Einstellungen oder unverändertes Neuspeichern; Optionen frisch aus dem Formular lesen. Gibt es die gewünschte Gruppierung im Kurs nicht, bricht das Werkzeug mit einer Rückfrage ab (gruppierung_anlegen).",
+        "description": "Schreibt einen gelesenen Ordner zurück (Aktivität, Abschnitt, Buchkapitel, Frage -- der Ordner weiß, was er ist): geänderte <feld>.html, neue oder geänderte Dateien in dateien/ (neue Bilder als src=\"@@PLUGINFILE@@/<name>\", interaktive Elemente als <iframe sandbox=\"allow-scripts\" src=\"@@PLUGINFILE@@/<name>.html\">, ihren Kopf setzt die App), Dateibereiche in bereiche/<feld>/ (hinzufügen, ersetzen, entfernen) und Einstellungen als Parameter. Prüft zuerst, dass Moodle noch den Stand vom Lesen zeigt, zeigt der Lehrkraft in der App eine Änderungsübersicht mit Zeilenvergleich und schreibt nur nach ihrer Freigabe. Danach Rückleseprobe (verified). Bei Ausgang unklar nicht wiederholen, sondern aendern_status mit der Vorgangsnummer aufrufen. Sichtbarkeit: sichtbarkeit_setzen. Gruppenwahl und Bildergalerie: nur Beschreibungstext, gemessene normale Optionen und Voraussetzungen (availabilityconditionsjson) bestehender Aktivitäten; keine Bilder oder Dateien ändern, kein Anlegen. Gruppenwahl, nur auf ausdrücklichen Wunsch: einstellungen {\"gruppenauswahl\": [\"<Gruppenname>\", …]} setzt genau diese Gruppen (nur vorhandene; fehlt eine, wird nichts gespeichert), {\"gruppenlimits\": {\"<Gruppenname>\": 2}} oder {\"gruppenlimits\": 2} für alle ausgewählten setzt die Obergrenzen; 0 sperrt die Gruppe, wirksam mit limitanswers. Gesamtfeedback eines Tests: einstellungen {\"gesamtfeedback_grenzen\": [\"80%\", \"50%\"]} (Prozent) oder [8, 5] (Punkte), von oben nach unten; [] lässt nur eine Stufe. Zu n Grenzen gehören n+1 Texte feedbacktext[0].html bis feedbacktext[n].html (0 = beste Stufe), neue Dateien einfach anlegen. Collabora: nur groupmode, groupingid und availabilityconditionsjson bestehender Aktivitäten, keine Texte, Dateien, anderen Einstellungen oder unverändertes Neuspeichern; Optionen frisch aus dem Formular lesen. Gibt es die gewünschte Gruppierung im Kurs nicht, bricht das Werkzeug mit einer Rückfrage ab (gruppierung_anlegen).",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -415,7 +415,7 @@
       },
       {
         "name": "aktivitaet_anlegen",
-        "description": "Legt eine Aktivität an: page (Textseite), label (Textfeld), assign (Aufgabe), folder (Verzeichnis), subsection (Unterabschnitt), book (Buch), quiz (Test), qbank (Fragensammlung), checklist (Fortschrittsliste), wiki (Wiki), board (Board), kanban (Kanban-Board), url (Link), resource (Datei). Inhalt aus einem Ordner im Arbeitsordner (optional; Textseite und Textfeld brauchen ihn): <feld>.html (Textseite: page.html; sonst introeditor.html für die Beschreibung, Aufgabe zusätzlich activityeditor.html für die Arbeitsanweisungen), eingebundene Bilder in dateien/ als src=\"@@PLUGINFILE@@/<name>\" (interaktive Elemente als <iframe sandbox=\"allow-scripts\" src=\"@@PLUGINFILE@@/<name>.html\">, ihren Kopf setzt die App), Dateibereiche in bereiche/<feld>/ (Verzeichnis: bereiche/files/, Aufgabe: bereiche/introattachments/, Datei: bereiche/files/). Eine Fragensammlung (qbank) legt Moodle immer im allgemeinen Abschnitt an, einerlei welcher angegeben ist. Einstellungen wie Fristen als Parameter (Schlüssel: nach dem Anlegen in einstellungen.json; Pflichtangaben eines Typs meldet Moodle). Legt verborgen an; sichtbar nur nach Freigabe in der App. Mit einrueckung (0 oder 1) rückt es die neue Aktivität direkt danach ein (ohne eigene Freigabe). Lernlandkarten werden aus dem nativen Formular angelegt. Ein Ordner kann dafür zusätzlich lernlandkarte.json mit orte (id p1–p64, x 0–1000, y 0–560, optional titel) und wege (von/nach) enthalten; SVG und placestore erzeugt die App, Ziele bleiben leer. Das Hintergrundbild liegt in bereiche/backgroundfile/. Ortsziele ändert lernlandkarte_verknuepfungen_setzen nach Freigabe. Liest danach Name, Kurs, Sichtbarkeit und Kartendaten zurück.",
+        "description": "Legt eine Aktivität an: page (Textseite), label (Textfeld), assign (Aufgabe), folder (Verzeichnis), subsection (Unterabschnitt), book (Buch), quiz (Test), qbank (Fragensammlung), checklist (Fortschrittsliste), wiki (Wiki), board (Board), kanban (Kanban-Board), url (Link), resource (Datei). Inhalt aus einem Ordner im Arbeitsordner (optional; Textseite und Textfeld brauchen ihn): <feld>.html (Textseite: page.html; sonst introeditor.html für die Beschreibung, Aufgabe zusätzlich activityeditor.html für die Arbeitsanweisungen), eingebundene Bilder in dateien/ als src=\"@@PLUGINFILE@@/<name>\" (interaktive Elemente als <iframe sandbox=\"allow-scripts\" src=\"@@PLUGINFILE@@/<name>.html\">, ihren Kopf setzt die App), Dateibereiche in bereiche/<feld>/ (Verzeichnis: bereiche/files/, Aufgabe: bereiche/introattachments/, Datei: bereiche/files/). Eine Fragensammlung (qbank) legt Moodle immer im allgemeinen Abschnitt an, einerlei welcher angegeben ist. Einstellungen wie Fristen als Parameter (Schlüssel: nach dem Anlegen in einstellungen.json; Pflichtangaben eines Typs meldet Moodle). Legt verborgen an; sichtbar nur nach Freigabe in der App. Mit einrueckung (0 oder 1) rückt es die neue Aktivität direkt danach ein (ohne eigene Freigabe). Test mit mehreren Stufen Gesamtfeedback: einstellungen {\"gesamtfeedback_grenzen\": [\"80%\", \"50%\"]} und im Ordner feedbacktext[0].html bis feedbacktext[2].html (siehe aendern). Lernlandkarten werden aus dem nativen Formular angelegt. Ein Ordner kann dafür zusätzlich lernlandkarte.json mit orte (id p1–p64, x 0–1000, y 0–560, optional titel) und wege (von/nach) enthalten; SVG und placestore erzeugt die App, Ziele bleiben leer. Das Hintergrundbild liegt in bereiche/backgroundfile/. Ortsziele ändert lernlandkarte_verknuepfungen_setzen nach Freigabe. Liest danach Name, Kurs, Sichtbarkeit und Kartendaten zurück.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -1194,7 +1194,7 @@
       },
       {
         "name": "buch_lesen",
-        "description": "Liest alle Kapitel eines Buchs: die Reihenfolge mit Ebene und id, und jedes Kapitel vollständig wie aktivitaet_lesen in buch-<cmid>/kapitel-<id>/ (content_editor.html, dateien/, einstellungen.json), mit Übersicht je Kapitel. Ein Kapitel ändern: dort bearbeiten, dann aendern(ordner des Kapitels). Nur lesen.",
+        "description": "Liest alle Kapitel eines Buchs, auch verborgene (gekennzeichnet): Reihenfolge, Ebene und id, und jedes Kapitel vollständig wie aktivitaet_lesen in buch-<cmid>/kapitel-<id>/ (content_editor.html, dateien/, einstellungen.json), mit Übersicht je Kapitel. Ein Kapitel ändern: dort bearbeiten, dann aendern(ordner des Kapitels). Nur lesen.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -1349,6 +1349,47 @@
         },
         "annotations": {
           "title": "Buchkapitel verschieben",
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "buchkapitel_sichtbarkeit_setzen",
+        "description": "Macht ein Kapitel für Lernende sichtbar oder verbirgt es, nur nach Freigabe in der App. Liest zuerst und ändert nur, wenn der Zustand abweicht; liest danach zurück (verified). Ein Kapitel nimmt seine Unterkapitel mit, die Freigabe nennt sie. Beim Zeigen verbirgt die App wieder, was beim Verbergen schon einzeln verborgen war -- nur, wenn sie das Kapitel selbst verborgen hat (solange sie läuft); sonst werden alle sichtbar, und die Freigabe sagt das. Ein Unterkapitel unter einem verborgenen Kapitel lässt sich nicht zeigen.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "cmid": {
+              "description": "cmid des Buchs, die Zahl hinter mod/book/view.php?id=",
+              "type": "integer"
+            },
+            "kapitel_id": {
+              "description": "id des Kapitels (aus buch_lesen, „[id …]\")",
+              "type": "integer"
+            },
+            "titel": {
+              "description": "Der Titel des Kapitels, wie er jetzt dasteht (aus buch_lesen). Passt er nicht zur id, bricht das Werkzeug ab, bevor etwas geschieht.",
+              "type": "string"
+            },
+            "sichtbar": {
+              "description": "true = sichtbar, false = verborgen",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "cmid",
+            "kapitel_id",
+            "titel",
+            "sichtbar"
+          ]
+        },
+        "annotations": {
+          "title": "Buchkapitel verbergen oder zeigen",
           "readOnlyHint": false,
           "destructiveHint": true,
           "idempotentHint": false,
@@ -1749,6 +1790,47 @@
           "title": "Kategorie umbenennen oder verschieben",
           "readOnlyHint": false,
           "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "kategorie_loeschen",
+        "description": "Löscht eine LEERE Fragenkategorie. Enthält sie Fragen oder Unterkategorien, bricht das Werkzeug ab, bevor etwas geschieht, und nennt, was zu tun ist (fragen_verschieben, fragen_loeschen, kategorie_aendern); es verschiebt nie selbst. Ebenso, wenn es die einzige oberste Kategorie der Sammlung ist (Moodle lässt sie nicht löschen). Die Kategorie wird mit Sammlung, id und ihrem jetzigen Namen genannt (fragen_lesen); passt der Name nicht, bricht es ab. Die App fragt in einem Dialog (Stufe „mittel“ und „alle“; auf „keine“ nicht, weil keine Inhalte verloren gehen). Vor dem Löschen sichert die App die Sammlung ohne Nutzerdaten und bricht auf jeder Stufe ab, wenn darin eine Frage steht, auch eine verborgene oder ein Entwurf, oder wenn sich das nicht sicher feststellen lässt; die Kopie in Moodle bleibt (sicherung_loeschen). verified nur, wenn die Kategorie danach fehlt und die übrigen unverändert sind.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "kurs": {
+              "description": "Kurs-ID, die Zahl hinter course/view.php?id=",
+              "type": "integer"
+            },
+            "sammlung": {
+              "description": "cmid der Fragensammlung (aus fragensammlungen; in einer Adresse die Zahl hinter cmid= oder mod/qbank/view.php?id=)",
+              "type": "integer"
+            },
+            "kategorie": {
+              "description": "id der Kategorie (aus fragen_lesen)",
+              "type": "integer"
+            },
+            "name": {
+              "description": "Der jetzige Name der Kategorie, wie er in Moodle steht",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kurs",
+            "sammlung",
+            "kategorie",
+            "name"
+          ]
+        },
+        "annotations": {
+          "title": "Leere Fragenkategorie löschen",
+          "readOnlyHint": false,
+          "destructiveHint": true,
           "idempotentHint": false,
           "openWorldHint": false
         },
@@ -2204,12 +2286,16 @@
       },
       {
         "name": "kurs_filter",
-        "description": "Zeigt, welche Textfilter in einem Kurs an sind, und vor allem, ob Moodle dort Formeln setzt (MathJax). Vor dem ersten Schreiben von LaTeX-Formeln in einem Kurs aufrufen; ist MathJax aus, sagt die Antwort, wo die Lehrkraft ihn einschaltet. Nur lesen.",
+        "description": "Zeigt, welche Textfilter in einem Kurs oder (mit cmid) in einer Aktivität an, aus oder auf Standard stehen, und vor allem, ob Moodle dort Formeln setzt (MathJax). Vor dem ersten Schreiben von LaTeX-Formeln in einem Kurs aufrufen; ist MathJax aus, sagt die Antwort, wo die Lehrkraft ihn einschaltet, oder: filter_setzen, nach Rückfrage. Filter, die die Website abgeschaltet hat, fehlen in der Liste; nur ein Administrator kann sie einschalten. Nur lesen.",
         "inputSchema": {
           "type": "object",
           "properties": {
             "kurs": {
               "description": "Kurs-ID, die Zahl hinter course/view.php?id=",
+              "type": "integer"
+            },
+            "cmid": {
+              "description": "Optional: die Aktivität, deren Filter gelesen werden (cmid aus kurs_uebersicht). Ohne cmid der Kurs.",
               "type": "integer"
             }
           },
@@ -2218,7 +2304,7 @@
           ]
         },
         "annotations": {
-          "title": "Textfilter des Kurses",
+          "title": "Textfilter des Kurses oder einer Aktivität",
           "readOnlyHint": true,
           "destructiveHint": false,
           "idempotentHint": false,
@@ -2229,8 +2315,64 @@
         }
       },
       {
+        "name": "filter_setzen",
+        "description": "Stellt Textfilter (etwa Glossar-Verlinkung, MathJax) im Kurs oder in einzelnen Aktivitäten auf an, aus oder standard (= vom Kurs bzw. der Website übernommen). Ein Eintrag je Filter und Kontext: cmid und name der Aktivität (wie in kurs_uebersicht); ohne cmid gilt der Kurs. Vorher kurs_filter aufrufen: es nennt die Kennungen der Filter. Alles nach EINER Freigabe in der App, danach Rückleseprobe (verified). Nichts wird gesetzt, wenn ein Filter im Kontext nicht angeboten wird (die Website hat ihn abgeschaltet: nur ein Administrator kann ihn einschalten) oder ein Name nicht passt. Ein Filter im Kurs gilt für alle Aktivitäten darin, auch auf der Kursseite. Nur an, aus, standard: Einstellungen, die ein Filter selbst anbietet, setzt das Werkzeug nicht. Ob die Lehrkraft Filter setzen darf, entscheidet Moodle (Recht moodle/filter:manage); fehlt es, nennt die Antwort das.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "kurs": {
+              "description": "Kurs-ID, die Zahl hinter course/view.php?id=",
+              "type": "integer"
+            },
+            "eintraege": {
+              "description": "Die Wünsche; ein Aufruf darf Kurs und mehrere Aktivitäten desselben Kurses enthalten",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "cmid": {
+                    "description": "Die Aktivität; weglassen für den Kurs",
+                    "type": "integer"
+                  },
+                  "name": {
+                    "description": "Name der Aktivität in Moodle; Pflicht mit cmid",
+                    "type": "string"
+                  },
+                  "filter": {
+                    "description": "Kennung des Filters aus kurs_filter, etwa glossary oder mathjaxloader",
+                    "type": "string"
+                  },
+                  "zustand": {
+                    "description": "an, aus oder standard",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "filter",
+                  "zustand"
+                ]
+              }
+            }
+          },
+          "required": [
+            "kurs",
+            "eintraege"
+          ]
+        },
+        "annotations": {
+          "title": "Textfilter setzen",
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
         "name": "gruppierungen_lesen",
-        "description": "Zeigt die Gruppierungen eines Kurses mit den Namen ihrer Gruppen -- nur Namen, nie Mitglieder. Gruppen und Gruppierungen werden bei Sicherung und Wiederherstellung nicht mitgenommen; im Quellkurs zeigt dieses Werkzeug, was im Zielkurs gebraucht wird. Gruppennamen können Namen von Lernenden enthalten; nicht weitergeben. Eine Aktivität zeigt ihre Gruppierung in aktivitaet_lesen (Einstellung groupingid). Nur lesen.",
+        "description": "Zeigt die Gruppierungen eines Kurses mit den Gruppen darin und die Gruppen ohne Gruppierung, je Gruppe mit Moodles interner Nummer (Nr.) -- die Nummer braucht eine Voraussetzung nach Gruppe. Nur Namen und Nummern, nie Mitglieder oder ihre Zahl; das Freitextfeld „Gruppen-ID\" wird nie gelesen. Gruppen und Gruppierungen werden bei Sicherung und Wiederherstellung nicht mitgenommen; im Quellkurs zeigt dieses Werkzeug, was im Zielkurs gebraucht wird. Gruppennamen können Namen von Lernenden enthalten; nicht weitergeben. Eine Aktivität zeigt ihre Gruppierung mit Name und Nummer in aktivitaet_lesen (Einstellung groupingid, bei Aufgaben auch teamsubmissiongroupingid). Nur lesen.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -2293,6 +2435,88 @@
         }
       },
       {
+        "name": "voraussetzungen_lesen",
+        "description": "Zeigt die Voraussetzungen („Zugriff einschränken\") einer Aktivität oder eines Abschnitts in Worten, mit Namen und Nummern, und jede Bedingung mit ihrer Stelle (1, 2.1 …), die voraussetzungen_setzen braucht. Dazu, was das Formular anbietet: die Bedingungsarten dieser Moodle-Instanz (auch aus Plugins) und die Nummern und Namen, die sie brauchen -- Gruppen, Gruppierungen, Bewertungen, Aktivitäten mit Abschluss, Profilfelder. Nie Mitglieder oder Werte von Personen; Gruppennamen können Namen von Lernenden enthalten, nicht weitergeben. Nur lesen.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "kurs": {
+              "description": "Kurs-ID, die Zahl hinter course/view.php?id=",
+              "type": "integer"
+            },
+            "cmid": {
+              "description": "Aktivität: cmid, die Zahl hinter mod/<typ>/view.php?id= (oder aus kurs_uebersicht)",
+              "type": "integer"
+            },
+            "abschnitt_id": {
+              "description": "Abschnitt: seine id aus kurs_uebersicht („[id …]\"), nicht die Nummer",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kurs"
+          ]
+        },
+        "annotations": {
+          "title": "Voraussetzungen lesen",
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "voraussetzungen_setzen",
+        "description": "Ändert einzelne Voraussetzungen einer Aktivität oder eines Abschnitts, nach Freigabe in der App und mit Rückleseprobe (verified). Alles, was nicht genannt ist, bleibt: vorhandene Bedingungen und Bedingungen unbekannter Arten (Plugins). Erst voraussetzungen_lesen: Es nennt die Stellen und die angebotenen Arten. operationen, der Reihe nach, je {aktion, …}: hinzufuegen {bedingung, in? (Stelle einer Menge, sonst oberste Ebene), anzeige? (grau | verborgen)} oder {menge: {op}, in?}; aendern {nr, bedingung} (die ganze neue Bedingung); entfernen {nr}; verknuepfung {nr? (Menge, sonst oberste Ebene), op (und | oder | nicht_und | nicht_oder), anzeige?}; anzeige {nr? (Bedingung der obersten Ebene bei und/nicht_oder, sonst ohne nr für alle), anzeige (grau = ausgegraut mit Hinweis, verborgen = ganz unsichtbar)}. bedingung, je {art, …}: abschluss {aktivitaet (Nummer, Name oder \"vorige\"), zustand (abgeschlossen | nicht_abgeschlossen | bestanden | nicht_bestanden)}; datum {richtung (ab | bis), zeit (Unix-Zeit oder ISO 8601 mit Zeitzone, etwa 2026-12-24T08:00:00+01:00)}; bewertung {bewertung (Nummer oder Name), min?, max? (Prozent 0 bis 100, keine Punkte)}; gruppe {gruppe? (Nummer oder Name, ohne = irgendeine Gruppe)}; gruppierung {gruppierung (Nummer oder Name)}; profil {feld (Name oder Schlüssel), operator (isequalto | contains | doesnotcontain | startswith | endswith | isempty | isnotempty), wert?}; Arten aus Plugins nur als {roh: {type, …}}. Ein Name, der nicht eindeutig ist, bricht vor dem Schreiben ab. aendern mit rohem JSON bleibt möglich (availabilityconditionsjson), ersetzt aber den ganzen Baum.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "kurs": {
+              "description": "Kurs-ID, die Zahl hinter course/view.php?id=",
+              "type": "integer"
+            },
+            "cmid": {
+              "description": "Aktivität: cmid, die Zahl hinter mod/<typ>/view.php?id= (oder aus kurs_uebersicht)",
+              "type": "integer"
+            },
+            "abschnitt_id": {
+              "description": "Abschnitt: seine id aus kurs_uebersicht („[id …]\"), nicht die Nummer",
+              "type": "integer"
+            },
+            "name": {
+              "description": "Der Name, wie er jetzt in Moodle steht (aus kurs_uebersicht). Passt er nicht zur Nummer, bricht das Werkzeug ab, bevor etwas geschieht.",
+              "type": "string"
+            },
+            "operationen": {
+              "description": "Operationen, der Reihe nach",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          },
+          "required": [
+            "kurs",
+            "name",
+            "operationen"
+          ]
+        },
+        "annotations": {
+          "title": "Voraussetzungen ändern",
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
         "name": "bildschirmfoto",
         "description": "Zeigt, wie eine Seite im Browser aussieht, um Geschriebenes zu prüfen: gesetzte Formeln, Umbruch im Druck, eine Frage in der Vorschau (auch eine JSXGraph-Zeichnung, im Ausgangszustand), interaktive Elemente im Ausgangszustand samt ihren Skriptfehlern. Nie zum Lesen von Inhalten (dafür die Lesewerkzeuge) und Lernlandkarten im Kartenbereich; diese nur am Bildschirm, nicht für den Druck. Nicht routinemäßig -- jedes Bild ist ein Klick der Lehrkraft. Bild nur vom Inhalt selbst, lange Seiten in Teilen. Die Lehrkraft sieht jedes Bild mit dem grund in der App und gibt es frei; ohne Freigabe wird es verworfen. Entweder cmid (Textseite, Buch mit optional kapitel, gemeinsames Wiki mit optional wikiseite), Lernlandkarte oder frage mit sammlung (Fragenvorschau). Bei Lernlandkarten ist cmid die Aktivitätsnummer. Nebenwirkungen wie beim Ansehen: Moodle protokolliert den Aufruf unter dem eigenen Konto, und die Fragenvorschau legt einen Vorschauversuch an.",
         "inputSchema": {
@@ -2344,7 +2568,7 @@
       },
       {
         "name": "fortschrittsliste_lesen",
-        "description": "Liest die Einträge einer Fortschrittsliste (id, Text, Pflicht/optional/Überschrift, Tiefe, Fälligkeitsdatum, Link) -- nie, wer abgehakt hat. Nur lesen.",
+        "description": "Liest die Einträge einer Fortschrittsliste (id, Text, Pflicht/optional/Überschrift, Tiefe, Fälligkeitsdatum, Link), auch die aus Kursaktivitäten übernommenen (mit der Nummer der Aktivität und ob sie ausgeblendet sind) -- nie, wer abgehakt hat. Nur lesen.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -2370,7 +2594,7 @@
       },
       {
         "name": "fortschrittsliste_aendern",
-        "description": "Ändert Einträge nach EINER Freigabe (bestehende Einträge behalten ihre id und damit den Lernfortschritt). aktionen, je {art, …}: neu {text, link?, tiefe?, zustand? (pflicht, optional, ueberschrift), faellig? (JJJJ-MM-TT)}; aendern {eintrag, text?, link? (\"\" entfernt), faellig? (JJJJ-MM-TT, \"\" entfernt, weggelassen behält)}; block_verschieben {eintrag, vor? | nach?} (Eintrag samt tiefer eingerückten Einträgen); loeschen, hoch, runter, einruecken, ausruecken, pflicht, optional, ueberschrift {eintrag}.",
+        "description": "Ändert Einträge nach EINER Freigabe (bestehende Einträge behalten ihre id und damit den Lernfortschritt). aktionen, je {art, …}: neu {text, link?, tiefe?, zustand? (pflicht, optional, ueberschrift), faellig? (JJJJ-MM-TT)}; aendern {eintrag, text?, link? (\"\" entfernt), faellig? (JJJJ-MM-TT, \"\" entfernt, weggelassen behält)}; block_verschieben {eintrag, vor? | nach?} (Eintrag samt tiefer eingerückten Einträgen); loeschen, hoch, runter, einruecken, ausruecken, pflicht, optional, ueberschrift {eintrag}. Aus Kursaktivitäten übernommene Einträge: ausblenden und einblenden {eintraege: [Nummern]} (gebündelt; nimmt sie nur aus der Liste, die Aktivität bleibt; eine Überschrift nimmt ihre Einträge mit), pflicht und optional; löschen, ändern und verschieben geht bei ihnen nicht.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -2783,7 +3007,7 @@
       },
       {
         "name": "test_lesen",
-        "description": "Liest die Zusammenstellung eines Tests (nie Ergebnisse): Plätze mit Seite, slotid, Typ, Name, Punkten und questionid, Summe der Punkte, Beste Bewertung, Fragen je Seite, ob die Fragen gemischt werden (je Testabschnitt), und Befunde (Beste Bewertung ungleich Summe, Fragen mit 0 Punkten, von Hand gesetzte Seiten, schon Versuche) und die Herkunft der Fragen (ohne Abzeichen: Bank eines Tests, vermutlich der eigenen; sonst geteilte Fragensammlung, in der Bankliste des Kurses oder nicht). Einstellungen des Tests: aktivitaet_lesen. Nur lesen.",
+        "description": "Liest die Zusammenstellung eines Tests (nie Ergebnisse): Plätze mit Seite, slotid, Typ, Name, Punkten und questionid, Summe der Punkte, Beste Bewertung, Fragen je Seite, ob die Fragen gemischt werden (je Testabschnitt, mit Überschrift und erster Seite), ob eine Frage erst nach der vorigen beantwortbar ist, und Befunde (Beste Bewertung ungleich Summe, Fragen mit 0 Punkten, von Hand gesetzte Seiten, schon Versuche) und die Herkunft der Fragen (ohne Abzeichen: Bank eines Tests, vermutlich der eigenen; sonst geteilte Fragensammlung, in der Bankliste des Kurses oder nicht). Einstellungen des Tests: aktivitaet_lesen. Nur lesen.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -2809,7 +3033,7 @@
       },
       {
         "name": "test_aendern",
-        "description": "Ändert die Zusammenstellung eines Tests, alle Aktionen nach EINER Freigabe, danach zurückgelesen. aktionen, je {art, …}: frage_hinzufuegen {frage, seite?}; zufall_hinzufuegen {kategorie (id), anzahl, unterkategorien?, seite?}; entfernen {platz}; punkte {platz, wert}; verschieben {platz, hinter (slotid, 0 = an den Anfang), seite?}; reihenfolge {plaetze: alle slotids, seiten_egal?}; seiten {pro_seite (0 = eine Seite)}; beste_bewertung {wert oder \"summe\"}; mischen {an (true/false), abschnitt? (Testabschnitt aus test_lesen, nötig bei mehreren)}. Umsortieren stellt eine gleichmäßige Seitenaufteilung wieder her; von Hand gesetzte Umbrüche gehen dabei verloren (nur mit seiten_egal).",
+        "description": "Ändert die Zusammenstellung eines Tests, alle Aktionen nach EINER Freigabe, danach zurückgelesen. aktionen, je {art, …}: frage_hinzufuegen {frage, seite?}; zufall_hinzufuegen {kategorie (id), anzahl, unterkategorien?, seite?}; entfernen {platz}; punkte {platz, wert}; verschieben {platz, hinter (slotid, 0 = an den Anfang), seite?}; reihenfolge {plaetze: alle slotids, seiten_egal?; nur bei EINEM Testabschnitt}; seiten {pro_seite (0 = eine Seite)}; seitenumbruch {platz (Umbruch HINTER diesem Platz), an (true/false)}; abschnitt_anlegen {seite (ab 2, Testabschnitte beginnen am Seitenanfang), name}; abschnitt_umbenennen {abschnitt, name (jetzige Überschrift, ohne: leer), neuer_name}; abschnitt_loeschen {abschnitt, name} (Fragen bleiben, der erste ist nicht löschbar); bedingung {platz, an} (erst nach der vorigen Frage beantwortbar); beste_bewertung {wert oder \"summe\"}; mischen {an (true/false), abschnitt? (Testabschnitt aus test_lesen, nötig bei mehreren)}. Umsortieren stellt eine gleichmäßige Seitenaufteilung wieder her; von Hand gesetzte Umbrüche gehen dabei verloren (nur mit seiten_egal).",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -2838,6 +3062,124 @@
         },
         "annotations": {
           "title": "Test ändern",
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "test_ueberschreibungen_lesen",
+        "description": "Liest die Überschreibungen eines Tests für GRUPPEN: je Gruppe die abweichenden und die geltenden Werte (Zeiten, Zeitbegrenzung, Versuche, Kennwort), die Testeinstellungen und die Gruppen zur Wahl. Überschreibungen für einzelne Personen liest die App nicht (Datenschutz). Nur lesen.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "cmid": {
+              "description": "cmid des Tests, die Zahl hinter mod/quiz/view.php?id=",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "cmid"
+          ]
+        },
+        "annotations": {
+          "title": "Gruppenüberschreibungen eines Tests lesen",
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "test_ueberschreibung_setzen",
+        "description": "Legt für eine GRUPPE eine Überschreibung eines Tests an oder ändert sie, etwa mehr Zeit: nach Freigabe, danach zurückgelesen. Nur die angegebenen Werte ändern sich; ein Wert gleich der Testeinstellung entfernt die Abweichung. „aus\", 0 Minuten und ein leeres Kennwort gehen nur, wenn der Test dort selbst keinen Wert hat (sonst erbte die Gruppe die Testeinstellung). Überschreibungen für einzelne Personen gibt es nicht (Datenschutz); die macht die Lehrkraft in Moodle.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "cmid": {
+              "description": "cmid des Tests, die Zahl hinter mod/quiz/view.php?id=",
+              "type": "integer"
+            },
+            "name": {
+              "description": "Der Name, wie er jetzt in Moodle steht (aus kurs_uebersicht). Passt er nicht zur Nummer, bricht das Werkzeug ab, bevor etwas geschieht.",
+              "type": "string"
+            },
+            "gruppe": {
+              "description": "Gruppe: genauer Name oder Nummer (aus test_ueberschreibungen_lesen oder gruppierungen_lesen). Nie eine einzelne Person.",
+              "type": "string"
+            },
+            "timeopen": {
+              "description": "Test öffnet: „JJJJ-MM-TT SS:MM\" oder „aus\"",
+              "type": "string"
+            },
+            "timeclose": {
+              "description": "Test schließt: „JJJJ-MM-TT SS:MM\" oder „aus\"",
+              "type": "string"
+            },
+            "timelimit": {
+              "description": "Zeitbegrenzung in Minuten, 0 = keine",
+              "type": "integer"
+            },
+            "attempts": {
+              "description": "Erlaubte Versuche 1 bis 10, 0 = unbegrenzt",
+              "type": "integer"
+            },
+            "password": {
+              "description": "Kennwort des Tests für die Gruppe, leer = keins",
+              "type": "string"
+            }
+          },
+          "required": [
+            "cmid",
+            "name",
+            "gruppe"
+          ]
+        },
+        "annotations": {
+          "title": "Gruppenüberschreibung eines Tests setzen",
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "test_ueberschreibung_loeschen",
+        "description": "Entfernt die Überschreibung einer GRUPPE in einem Test, nach Freigabe; danach gelten für die Gruppe wieder die Testeinstellungen. Überschreibungen für einzelne Personen fasst die App nicht an.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "cmid": {
+              "description": "cmid des Tests, die Zahl hinter mod/quiz/view.php?id=",
+              "type": "integer"
+            },
+            "name": {
+              "description": "Der Name, wie er jetzt in Moodle steht (aus kurs_uebersicht). Passt er nicht zur Nummer, bricht das Werkzeug ab, bevor etwas geschieht.",
+              "type": "string"
+            },
+            "gruppe": {
+              "description": "Gruppe: genauer Name oder Nummer (aus test_ueberschreibungen_lesen oder gruppierungen_lesen). Nie eine einzelne Person.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "cmid",
+            "name",
+            "gruppe"
+          ]
+        },
+        "annotations": {
+          "title": "Gruppenüberschreibung eines Tests löschen",
           "readOnlyHint": false,
           "destructiveHint": true,
           "idempotentHint": false,

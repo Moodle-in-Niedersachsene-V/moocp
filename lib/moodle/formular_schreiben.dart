@@ -53,9 +53,12 @@ import 'kurs_aendern.dart' show einrueckungPruefen, kursAktion;
 import 'lernlandkarte_entwurf.dart';
 import 'lokale_datei.dart';
 import 'moodle_zugang.dart';
+import 'overall_feedback.dart';
 import 'schreiben.dart';
+import 'voraussetzungen.dart' show voraussetzungenStand, voraussetzungenStandSchluessel;
 import 'stack_skripte.dart';
 import 'schreibdatensatz.dart';
+import 'seb.dart';
 export 'schreibdatensatz.dart' show normalisiert;
 import 'zeilenvergleich.dart';
 
@@ -378,6 +381,10 @@ Future<Formular> formularHolen(
       'Ziel, und darf das in moocp angemeldete Konto es bearbeiten? $kontoHinweis',
     );
   }
+  return _formular(r, form);
+}
+
+Formular _formular(Antwort r, dom.Element form) {
   final felder = formularFelder(form);
   final action = form.attributes['action'];
   // Ohne action: der Pfad der Antwort ohne Query, schon ein Moodle-Pfad.
@@ -394,6 +401,91 @@ Future<Formular> formularHolen(
     },
     r,
   );
+}
+
+/// Moodle did not answer a request for further fields with the form as
+/// expected: whether it saved is unclear (E37).
+class UnclearFieldRequest extends MoodleFehler {
+  UnclearFieldRequest(super.meldung);
+}
+
+/// The buttons with which Moodle saves or cancels.
+const _saveButtons = {'submitbutton', 'submitbutton2', 'cancel'};
+
+/// Gets further fields into a form without saving (Moodle's `repeat_elements`):
+/// presses [button] until the hidden [counter] is at least [atLeast] and returns
+/// the form as read again. The values of the form go along unchanged, a save
+/// button never.
+///
+/// Moodle's HTML does not mark such buttons as harmless, so the caller names
+/// button and counter. A redirect means Moodle saved after all; like any other
+/// unclear outcome it calls [onUnclear] and throws [UnclearFieldRequest].
+/// [onUnclear] locks according to E37 and returns the hint about that
+/// operation. Nothing is repeated.
+Future<Formular> requestMoreFields(
+  MoodleZugang moodle,
+  Formular form, {
+  required String button,
+  required String counter,
+  required int atLeast,
+  required String Function() onUnclear,
+}) async {
+  if (_saveButtons.contains(button)) {
+    throw MoodleFehler('„$button" speichert das Formular und fordert keine Felder an. Nichts gesendet.');
+  }
+  int count(Formular f) =>
+      int.tryParse(wertIn(f.felder, counter) ?? '') ??
+      (throw MoodleFehler('Dem Formular fehlt der Zähler $counter. Nichts gespeichert.'));
+  var current = form;
+  while (count(current) < atLeast) {
+    final element = current.form.querySelector('input[name="$button"], button[name="$button"]');
+    if (element == null) {
+      throw MoodleFehler('Dem Formular fehlt der Knopf $button für weitere Felder. Nichts gespeichert.');
+    }
+    Never unclear(String what) {
+      final hint = onUnclear();
+      throw UnclearFieldRequest('Beim Anfordern weiterer Felder $what. Ausgang unklar.\n$hint');
+    }
+
+    final Antwort r;
+    try {
+      r = await moodle.senden(current.aktion, [...current.felder, MapEntry(button, element.attributes['value'] ?? '')]);
+    } catch (e) {
+      if (fehlerfolge(e) != Fehlerfolge.offenHalten) rethrow;
+      unclear('kam keine Antwort (${e is MoodleFehler ? e.meldung : e.runtimeType})');
+    }
+    if (r.status >= 300 && r.status < 400) unclear('hat Moodle weitergeleitet, also doch gespeichert');
+    if (r.status >= 500) unclear('antwortete Moodle mit HTTP ${r.status}');
+    final answerForm = r.status == 200 ? hauptformular(html_parser.parse(r.text)) : null;
+    if (answerForm == null) {
+      throw MoodleFehler('Moodle liefert nach dem Knopf $button kein Formular (HTTP ${r.status}). '
+          'Nichts gespeichert.');
+    }
+    final next = _formular(r, answerForm);
+    if (count(next) <= count(current)) {
+      throw MoodleFehler('Der Knopf $button liefert keine weiteren Felder. Nichts gespeichert.');
+    }
+    current = next;
+  }
+  return current;
+}
+
+/// A form with enough ranges for the overall-feedback boundaries requested in
+/// [settings]. They are checked first, before any request.
+Future<Formular> _withOverallFeedbackFields(
+  MoodleZugang moodle,
+  Formular form,
+  Map<String, Object?> settings, {
+  required String Function() onUnclear,
+}) async {
+  if (!settings.containsKey(overallFeedbackKey)) return form;
+  final value = settings[overallFeedbackKey];
+  setOverallFeedback(form.form, [...form.felder], value);
+  return requestMoreFields(moodle, form,
+      button: overallFeedbackButton,
+      counter: overallFeedbackCounter,
+      atLeast: overallFeedbackBoundaries(value).length,
+      onUnclear: onUnclear);
 }
 
 /// Lädt eine Datei in einen Entwurfsbereich, wie der Dateiauswahl-Dialog es
@@ -618,6 +710,7 @@ Future<Antwort> absenden(
   Formular f, {
   List<String> knoepfe = const ['submitbutton2', 'submitbutton'],
   String? pruefformular,
+  Future<Antwort> Function(String pfad, Felder felder)? senden,
 }) async {
   final felder = [...f.felder];
   final knopf = knoepfe
@@ -634,7 +727,7 @@ Future<Antwort> absenden(
       MapEntry(knopf.attributes['name']!, knopf.attributes['value'] ?? ''),
     );
   }
-  final antwort = await moodle.senden(f.aktion, felder);
+  final antwort = await (senden ?? moodle.senden)(f.aktion, felder);
   if (moodle.umleitungsziel(antwort) != null) return antwort;
   final d = html_parser.parse(antwort.text);
   if (pruefformular != null && antwort.status != 403) {
@@ -797,11 +890,10 @@ Future<Probe> zuruecklesen(
 }
 
 String wichtigeText(FormularGelesen g) {
-  final zeigen = [...?wichtigeEinstellungen[g.modul], ...immerZeigen];
+  final zeigen = [...?wichtigeEinstellungen[g.modul], ...gruppierungsSchluessel, ...immerZeigen];
   return [
     for (final k in zeigen)
-      for (final e in g.einstellungen.where((e) => e.schluessel == k))
-        '  ${e.label}: ${e.wert}',
+      for (final e in g.einstellungen.where((e) => e.schluessel == k)) e.zeile,
   ].join('\n');
 }
 
@@ -870,6 +962,7 @@ Future<(Map<String, String>, List<Gesetzt>)> formularFuellen(
   gruppierungPruefen(f.form, einstellungen['groupingid'], f.kurs);
   final gesetzt = einstellungenSetzen(f.form, f.felder, einstellungen);
   if (name != null) nameSetzen(f.form, f.felder, name);
+  sebPruefen(f.felder, bereiche.keys);
   final geschrieben = <String, String>{};
   for (final e in felder.entries) {
     if (!f.editoren.contains(e.key)) {
@@ -987,6 +1080,12 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
       );
     }
   }
+  if (typ == 'quiz') {
+    final count = einstellungen.containsKey(overallFeedbackKey)
+        ? overallFeedbackBoundaries(einstellungen[overallFeedbackKey]).length
+        : 0;
+    checkOverallFeedbackTexts(inhalt.felder, count);
+  }
   final pflicht = pflichtfeld[typ];
   if (pflicht != null && (inhalt.felder[pflicht] ?? '').trim().isEmpty) {
     throw MoodleFehler(
@@ -1021,11 +1120,14 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
     return (struktur: struktur, abschnitt: abschnitt, vorher: vorher);
   }
 
+  // An unclear request for further fields locks like the save itself (E37).
+  var lockUnclear = () => '';
+
   Future<Formular> vorbereitenFormular(
     KursAbschnitt abschnitt,
     Map<String, String> felder,
   ) async {
-    final f = await formularHolen(
+    var f = await formularHolen(
       moodle,
       '/course/modedit.php?add=$typ&type=&course=$kurs'
       '&section=${istSammlung ? 0 : abschnitt.nummer}&return=0&sr=0',
@@ -1050,6 +1152,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
         'ihrem Kursabschnitt, Sichtbarkeit oder Hintergrundbild; nichts angelegt.',
       );
     }
+    f = await _withOverallFeedbackFields(moodle, f, einstellungen, onUnclear: lockUnclear);
     final (neuGeschrieben, neuGesetzt) = await formularFuellen(
       moodle,
       f,
@@ -1135,7 +1238,19 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
       },
       aktionen: (s) => [
         Schreibaktion('${typName(typ)} „$name" anlegen', () async {
-          var aktuell = await vorbereitenMitNeuanmeldung(s.abschnitt, inhalt.felder);
+          lockUnclear = () {
+            // The new activity has no state yet that aendern_status could compare.
+            final datensatz = Schreibdatensatz(moodle, Formularziel.kurs(kurs));
+            if (!datensatz.offen) datensatz.beginnen(const {}, const {});
+            return datensatz.hinweis;
+          };
+          Formular aktuell;
+          try {
+            aktuell = await vorbereitenMitNeuanmeldung(s.abschnitt, inhalt.felder);
+          } on UnclearFieldRequest catch (e) {
+            sendeFehler = e;
+            rethrow;
+          }
           return () async {
             var erneutAngemeldet = false;
             try {
@@ -1153,6 +1268,8 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
                       s.abschnitt,
                       angehalten == null ? inhalt.felder : platzhalterFelder(inhalt.felder),
                     );
+                  } on UnclearFieldRequest {
+                    rethrow;
                   } catch (_) {
                     Error.throwWithStackTrace(abgelaufen, stack);
                   }
@@ -1162,6 +1279,8 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
                   // Neuholen, bleibt die Schutzmeldung die Ursache.
                   try {
                     aktuell = await vorbereitenFormular(s.abschnitt, platzhalterFelder(inhalt.felder));
+                  } on UnclearFieldRequest {
+                    rethrow;
                   } catch (_) {
                     Error.throwWithStackTrace(x, stack);
                   }
@@ -1354,19 +1473,26 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
 /// Die Namen der Felder, deren Werte sich zwischen zwei Lesungen desselben
 /// Formulars unterscheiden -- ohne die Gruppenfelder und ohne das, was Moodle
 /// bei jedem Laden neu vergibt (Sitzung, Entwurfsnummern, aufgeklappte
-/// Bereiche) oder bei ausgeschalteten Datumsfeldern mit der Uhrzeit füllt.
-List<String> uebrigeFelderAbweichung(Felder vorher, Felder nachher) {
+/// Bereiche), beim Speichern selbst hochzählt (`revision`) oder bei
+/// ausgeschalteten Datumsfeldern mit der Uhrzeit füllt. [bereiche] sind die
+/// Dateibereiche des Formulars: Ihr Feld trägt nur die Entwurfsnummer.
+List<String> uebrigeFelderAbweichung(Felder vorher, Felder nachher, {Set<String> bereiche = const {}}) {
   bool fluechtig(String k) =>
       MoodleZugang.gruppenFelder.contains(k) ||
       k == 'sesskey' ||
+      k == 'revision' ||
+      bereiche.contains(k) ||
       k.startsWith('_qf__') ||
       k.startsWith('mform_isexpanded') ||
       k.contains('[itemid]') ||
       RegExp(r'\[(day|month|year|hour|minute)\]$').hasMatch(k);
+  // Bilder im Editortext zeigen auf den Entwurfsbereich, der bei jedem Laden
+  // eine neue Nummer bekommt.
+  final entwurf = RegExp(r'draftfile\.php/\d+/user/draft/\d+/');
   Map<String, List<String>> gruppiert(Felder f) {
     final m = <String, List<String>>{};
     for (final e in f) {
-      if (!fluechtig(e.key)) (m[e.key] ??= []).add(e.value);
+      if (!fluechtig(e.key)) (m[e.key] ??= []).add(e.value.replaceAll(entwurf, 'draftfile.php/'));
     }
     return m;
   }
@@ -1381,25 +1507,47 @@ List<String> uebrigeFelderAbweichung(Felder vorher, Felder nachher) {
 
 // Die Gruppenlisten werden von JavaScript aus diesen Hidden-Feldern aufgebaut.
 // Weder selectedGroups noch availableGroups sind die gespeicherte Auswahl.
-Map<String, String> _wahlgruppen(Felder felder) => {
-  for (final e in felder)
-    if (e.key == 'serializedselectedgroups' ||
-        RegExp(r'^group_\d+_limit$').hasMatch(e.key)) e.key: e.value,
-};
+// Verglichen werden die Auswahl ohne ihre Reihenfolge (Moodle gibt sie nicht
+// in der gesendeten zurück) und die Limits der ausgewählten Gruppen.
+Map<String, String> _wahlgruppen(Felder felder) {
+  final auswahl = wertIn(felder, 'serializedselectedgroups');
+  if (auswahl == null) return const {};
+  final ids = auswahl.split(';').where((id) => id.isNotEmpty).toList()..sort();
+  return {
+    'serializedselectedgroups': ids.join(';'),
+    for (final id in ids) 'group_${id}_limit': wertIn(felder, 'group_${id}_limit') ?? '',
+  };
+}
 
-bool _gleicheWahlgruppen(Felder a, Felder b) =>
+/// Ob [feld] zu dem gehört, was `gruppenauswahl` oder `gruppenlimits` setzen.
+/// Die Gruppenwahl-Probe prüft es exakt.
+bool _istWahlfeld(String feld, Map<String, Object?> einstellungen) {
+  final auswahl = einstellungen.containsKey(gruppenauswahlSchluessel);
+  return (auswahl && feld == 'serializedselectedgroups') ||
+      ((auswahl || einstellungen.containsKey(gruppenlimitsSchluessel)) && RegExp(r'^group_\d+_limit$').hasMatch(feld));
+}
+
+/// Ob zwei Formulare einer Gruppenwahl dieselbe Gruppenauswahl samt Limits tragen.
+bool gleicheWahlgruppen(Felder a, Felder b) =>
     _gleicheWerte(_wahlgruppen(a), _wahlgruppen(b));
 
 bool _gleicheWerte(Map<String, String> a, Map<String, String> b) =>
     a.length == b.length && a.entries.every((e) => b[e.key] == e.value);
 
-/// Was beim Setzen von Gruppenlimits nicht offensichtlich ist.
+/// Was beim Setzen von Gruppenauswahl und Gruppenlimits nicht offensichtlich ist.
 String? _limitHinweis(String? modul, Map<String, Object?> einstellungen, Felder nachher) {
   final wert = einstellungen[gruppenlimitsSchluessel];
-  if (modul != 'choicegroup' || wert == null) return null;
-  final werte = wert is Map ? wert.values : [wert];
+  final auswahl = einstellungen.containsKey(gruppenauswahlSchluessel);
+  if (modul != 'choicegroup' || (wert == null && !auswahl)) return null;
+  final werte = [
+    if (wert is Map) ...wert.values else ?wert,
+    // Bei neuer Auswahl mit Begrenzung zählt jede gewählte Gruppe.
+    if (auswahl && wertIn(nachher, 'limitanswers') == '1')
+      for (final e in _wahlgruppen(nachher).entries)
+        if (e.key != 'serializedselectedgroups') e.value,
+  ];
   final hinweise = [
-    if (wertIn(nachher, 'limitanswers') != '1')
+    if (wert != null && wertIn(nachher, 'limitanswers') != '1')
       'Hinweis: Die Limits wirken erst, wenn „limitanswers“ auf „Aktivieren“ steht.',
     if (werte.any((w) => int.tryParse('$w'.trim()) == 0))
       'Hinweis: Limit 0 heißt, in diese Gruppe kann sich niemand eintragen.',
@@ -1486,10 +1634,11 @@ void _pruefeStand(
     final unzulaessig = einstellungen.where((k) => !erlaubt.contains(k)).toList();
     if (unzulaessig.isNotEmpty || bereiche.isNotEmpty) {
       throw MoodleFehler('${typName(f.modul)}: Nur Beschreibung und normale Optionen; '
-          'Gruppenauswahl, Bilder und Dateien können nicht geändert werden. '
+          '${f.modul == 'choicegroup' ? 'die Gruppenauswahl geht nur über die Einstellung gruppenauswahl, ' : 'Gruppenauswahl, '}'
+          'Bilder und Dateien können nicht geändert werden. '
           'Nicht unterstützt: ${unzulaessig.join(', ')}. Nichts gespeichert.');
     }
-    if (f.modul == 'choicegroup' && !_gleicheWahlgruppen(werte, f.felder)) {
+    if (f.modul == 'choicegroup' && !gleicheWahlgruppen(werte, f.felder)) {
       throw MoodleFehler('Gruppenauswahl oder Gruppenlimits seit dem Lesen geändert. Nichts gespeichert; neu lesen.');
     }
   }
@@ -1540,14 +1689,18 @@ void _pruefeStand(
     };
     for (final k in einstellungen) {
       if (alt.containsKey(k) && alt[k] != jetzt[k]) {
+        // The message reaches the log: never with a password (A4).
+        final werte = kennwortSchluessel.hasMatch(k) ? '' : ' („${alt[k]}" -> „${jetzt[k]}")';
         throw MoodleFehler(
-          'Einstellung $k wurde in Moodle seit dem Lesen geändert '
-          '(„${alt[k]}" -> „${jetzt[k]}"). $hinweis',
+          'Einstellung $k wurde in Moodle seit dem Lesen geändert$werte. $hinweis',
         );
       }
     }
   }
 }
+
+/// Keys of settings whose values never appear in the log or a message.
+final kennwortSchluessel = RegExp('password|passwort|kennwort', caseSensitive: false);
 
 String _was(Formularziel z, Formular f) => switch (z.art) {
   Zielart.aktivitaet => typName(f.modul),
@@ -1560,6 +1713,7 @@ String _was(Formularziel z, Formular f) => switch (z.art) {
   Zielart.stackVarianten => 'STACK-Varianten',
   Zielart.kurs => 'Kurs',
     Zielart.forumAntwort => 'Forumsantwort',
+    Zielart.filter => 'Textfilter',
 };
 
 /// Eine vorbereitete Änderung an einem gelesenen Ordner: gegen den Stand in
@@ -1633,7 +1787,7 @@ class Aenderung {
   int? get cmid => switch (ziel.art) {
     Zielart.aktivitaet || Zielart.inhalt => ziel.id,
     Zielart.buchkapitel => ziel.cmid,
-    Zielart.abschnitt || Zielart.frage || Zielart.kategorie || Zielart.gruppierungen || Zielart.stackVarianten || Zielart.kurs || Zielart.forumAntwort => null,
+    Zielart.abschnitt || Zielart.frage || Zielart.kategorie || Zielart.gruppierungen || Zielart.stackVarianten || Zielart.kurs || Zielart.forumAntwort || Zielart.filter => null,
   };
 
   String kopf({bool mitKurs = true}) =>
@@ -1663,6 +1817,21 @@ Future<Aenderung?> _vorbereiten(
   }
   final lokal = felderIn(quelle);
   final alt = felderIn(stand);
+  // Overall feedback: new ranges have no field yet, dropped ones lose their text.
+  int? boundaryCount;
+  if (einstellungen.containsKey(overallFeedbackKey) && alt.containsKey('feedbacktext[0]')) {
+    boundaryCount = overallFeedbackBoundaries(einstellungen[overallFeedbackKey]).length;
+    checkOverallFeedbackTexts({
+      for (final e in lokal.entries)
+        if (normalisiert(alt[e.key] ?? '') != normalisiert(e.value)) e.key: e.value,
+    }, boundaryCount);
+    // Files of dropped ranges may still lie in the folder; their images must
+    // not count as part of this change.
+    lokal.removeWhere((k, _) => (overallFeedbackRange(k) ?? 0) > boundaryCount!);
+    for (var i = 0; i <= boundaryCount; i++) {
+      alt.putIfAbsent('feedbacktext[$i]', () => '');
+    }
+  }
   final unbekannt = lokal.keys.where((k) => !alt.containsKey(k)).toList();
   if (unbekannt.isNotEmpty) {
     throw MoodleFehler(
@@ -1808,6 +1977,7 @@ Future<Aenderung?> _vorbereiten(
   // FEATURE_GROUPINGS), bleibt der Wert null statt '' -- alle drei Prüfstellen
   // vergleichen so einheitlich gegen wertIn, und ein neu auftauchendes oder
   // verschwindendes Feld bricht weiter sicher ab.
+  String? droppedRangesHint;
   final gruppenStand = <String, String?>{
     if (MoodleZugang.nurGruppenModule.contains(vorab.modul) || vorab.modul == 'choicegroup')
       for (final k in MoodleZugang.gruppenFelder) k: wertIn(vorab.felder, k),
@@ -1815,6 +1985,17 @@ Future<Aenderung?> _vorbereiten(
   gruppierungPruefen(vorab.form, einstellungen['groupingid'], vorab.kurs);
   final probeFelder = [...vorab.felder];
   final probeSetzen = einstellungenSetzen(vorab.form, probeFelder, einstellungen);
+  // Nur Hochladen braucht den passenden Modus; lokales Aufräumen ist erlaubt.
+  sebPruefen(probeFelder, [for (final b in bereiche) if (b.neu.isNotEmpty || b.geaendert.isNotEmpty) b.feld]);
+  if (boundaryCount != null) {
+    final dropped = [
+      for (final e in alt.entries)
+        if (overallFeedbackRange(e.key) case final i? when i > boundaryCount && e.value.trim().isNotEmpty) i + 1,
+    ]..sort();
+    if (dropped.isNotEmpty) {
+      droppedRangesHint = 'Gesamtfeedback: Stufe ${dropped.join(', ')} entfällt samt Text.';
+    }
+  }
   final gruppenWahl = <String, String?>{
     if (MoodleZugang.nurGruppenModule.contains(vorab.modul) || vorab.modul == 'choicegroup')
       for (final k in MoodleZugang.gruppenFelder) k: wertIn(probeFelder, k),
@@ -1824,7 +2005,7 @@ Future<Aenderung?> _vorbereiten(
   final wo = kurs == null ? '' : ', ${await kursBezeichnung(moodle, kurs)}';
 
   final vergleich = <Zeile>[];
-  final einzelheiten = <String>[];
+  final einzelheiten = <String>[?droppedRangesHint];
   for (final k in zuSchreiben) {
     final v = zeilenVergleich(normalisiert(alt[k]!), normalisiert(lokal[k]!));
     einzelheiten.add(
@@ -1860,6 +2041,9 @@ Future<Aenderung?> _vorbereiten(
       'Nicht mehr eingebunden (bleiben in Moodle gespeichert): ${nichtMehr.join(", ")}',
     );
   }
+  if (sebDateiEntfaellt(vorab.felder, probeFelder, vorab.bereiche)) {
+    einzelheiten.add('Die hochgeladene .seb-Datei wird von Moodle entfernt (nur im Modus 3 bleibt sie).');
+  }
   for (final b in bereiche) {
     einzelheiten.add('Dateibereich ${b.feld}: ${b.beschreibung()}');
     // Bei einer Textdatei zeigt die Freigabe auch, welche Zeilen sich ändern.
@@ -1883,6 +2067,13 @@ Future<Aenderung?> _vorbereiten(
   }
   final limitHinweis = _limitHinweis(vorab.modul, einstellungen, probeFelder);
   if (limitHinweis != null) einzelheiten.add(limitHinweis);
+  if (einstellungen.containsKey(gruppenauswahlSchluessel)) {
+    final weg = abgewaehlteGruppen(vorab.form, probeFelder);
+    if (weg.isNotEmpty) {
+      einzelheiten.add('Aus der Auswahl fallen: ${weg.join(', ')} -- dort nicht mehr wählbar; '
+          'die Gruppen selbst bleiben im Kurs.');
+    }
+  }
   if (neuSpeichern &&
       zuSchreiben.isEmpty &&
       bereiche.isEmpty &&
@@ -2026,15 +2217,20 @@ Future<(Formular, List<Gesetzt>)> _formularFuerAenderungPruefen(
 ) async {
   // Vor dem Formular: Hält ein Schutzdienst dessen Abruf an, ist vor der Übergabe geprüft.
   await _pruefeNeuesteVersion(moodle, a.ziel, a.vorab);
-  final f = await formularHolen(moodle, a.ziel.adresse);
+  var f = await formularHolen(moodle, a.ziel.adresse);
   _pruefeAenderungsStand(f, a);
+  f = await _withOverallFeedbackFields(moodle, f, a.einstellungen, onUnclear: () {
+    final datensatz = Schreibdatensatz(moodle, a.ziel);
+    if (!datensatz.offen) datensatz.beginnen(schreibStand(a.stand), _nachherStand(a, const {}, a.gesetzt));
+    return datensatz.hinweis;
+  });
   final gesetzt = einstellungenSetzen(f.form, f.felder, a.einstellungen);
   // Nach der Mutation: der Name ist jetzt auf eine ID aufgelöst; passt sie nicht zur geplanten, wird nichts gespeichert.
   if (a.gruppenWahl.entries.any((e) => wertIn(f.felder, e.key) != e.value)) {
     throw MoodleFehler('${typName(a.vorab.modul)}: Die freigegebene Gruppenwahl hat sich seit der Freigabe geändert. Nichts gespeichert; neu lesen und planen.');
   }
   if (a.vorab.modul == 'choicegroup' && !_gleicheWerte(a.wahlSoll, _wahlgruppen(f.felder))) {
-    throw MoodleFehler('Gruppenwahl: Die freigegebenen Gruppenlimits passen nicht mehr zu den Gruppen. Nichts gespeichert; neu lesen und planen.');
+    throw MoodleFehler('Gruppenwahl: Die freigegebene Gruppenauswahl mit ihren Limits passt nicht mehr zu den Gruppen. Nichts gespeichert; neu lesen und planen.');
   }
   return (f, gesetzt);
 }
@@ -2062,6 +2258,13 @@ Map<String, String> _nachherStand(
   for (final e in gesetzt) {
     nachher['einstellung:${e.schluessel}'] = schreibPruefsumme(e.auswahlwert ?? e.nachher);
   }
+  if (a.einstellungen.containsKey(overallFeedbackKey)) {
+    final count = overallFeedbackBoundaries(a.einstellungen[overallFeedbackKey]).length;
+    nachher.removeWhere((k, _) => (overallFeedbackRange(k.replaceAll(RegExp(r'^text:|\.html$'), '')) ?? 0) > count);
+    for (var i = 0; i <= count; i++) {
+      nachher.putIfAbsent('text:feedbacktext[$i].html', () => schreibPruefsumme(''));
+    }
+  }
   return nachher;
 }
 
@@ -2088,6 +2291,7 @@ Future<Probe> _rueckleseProbe(
   if (a.ziel.art == Zielart.frage && erwarteNeueVersion) {
     probe.pruefe(neueId != null, 'neue Version der Frage (lastchanged fehlt)');
   }
+  final bereichsfelder = a.vorab.bereiche.keys.toSet();
   if (a.gruppenWahl.isNotEmpty) {
     final rueckForm = _gespeichertesFormular(p.join(g.ordner, '.stand'));
     final rueckWerte = rueckForm == null ? <MapEntry<String, String>>[] : formularFelder(rueckForm);
@@ -2103,7 +2307,7 @@ Future<Probe> _rueckleseProbe(
     }
     // Alles andere muss unverändert sein; gesetzte Voraussetzungen prüft die Probe oben.
     final anders = MoodleZugang.nurGruppenModule.contains(a.vorab.modul)
-        ? uebrigeFelderAbweichung(a.vorab.felder, rueckWerte)
+        ? uebrigeFelderAbweichung(a.vorab.felder, rueckWerte, bereiche: bereichsfelder)
             .where((k) => !a.einstellungen.containsKey(k))
             .toList()
         : <String>[];
@@ -2115,13 +2319,12 @@ Future<Probe> _rueckleseProbe(
     final rueckForm = _gespeichertesFormular(p.join(g.ordner, '.stand'));
     final anders = rueckForm == null
         ? ['Formular fehlt']
-        : uebrigeFelderAbweichung(a.vorab.felder, formularFelder(rueckForm))
+        : uebrigeFelderAbweichung(a.vorab.felder, formularFelder(rueckForm), bereiche: bereichsfelder)
             .where((k) =>
                 !a.einstellungen.keys.any((e) => k == e || k.startsWith('$e[')) &&
                 !a.zuSchreiben.any((e) => k.startsWith('$e[')) &&
-                // Gesetzte Limits prüft die Gruppenwahl-Probe unten exakt.
-                !(a.einstellungen.containsKey(gruppenlimitsSchluessel) &&
-                    RegExp(r'^group_\d+_limit$').hasMatch(k)))
+                // Gesetzte Auswahl und Limits prüft die Gruppenwahl-Probe unten exakt.
+                !_istWahlfeld(k, a.einstellungen))
             .toList();
     probe.pruefe(
         g.modul == a.vorab.modul && g.kurs == a.vorab.kurs,
@@ -2135,7 +2338,9 @@ Future<Probe> _rueckleseProbe(
     probe.pruefe(
         rueckForm != null &&
             _gleicheWerte(a.wahlSoll, _wahlgruppen(formularFelder(rueckForm))),
-        a.einstellungen.containsKey(gruppenlimitsSchluessel)
+        a.einstellungen.containsKey(gruppenauswahlSchluessel)
+            ? 'Gruppenauswahl und Gruppenlimits wie verlangt'
+            : a.einstellungen.containsKey(gruppenlimitsSchluessel)
             ? 'Gruppenauswahl unverändert, Gruppenlimits wie verlangt'
             : 'Gruppenauswahl und Gruppenlimits unverändert');
   }
@@ -2592,11 +2797,14 @@ Future<String> aendernStatus(
       if (ziel.art == Zielart.frage) {
         return ungeklaert('Neue Fragenversion nicht sicher zuordenbar; durch die Lehrkraft prüfen lassen.');
       }
-      final temp = await Directory(arbeitsordner)
-          .createTemp('.aendern-status-');
+      // voraussetzungen_setzen hält nur den Baum fest, nicht den ganzen Stand:
+      // Dafür braucht es keinen gelesenen Ordner.
+      final nurBaum = j.nachher.containsKey(voraussetzungenStandSchluessel);
+      final temp = nurBaum ? null : await Directory(arbeitsordner).createTemp('.aendern-status-');
       try {
-        final g = await formularLesen(moodle, ziel, temp.path);
-        final aktuell = schreibStand(p.join(g.ordner, '.stand'));
+        final aktuell = temp == null
+            ? await voraussetzungenStand(moodle, ziel)
+            : schreibStand(p.join((await formularLesen(moodle, ziel, temp.path)).ordner, '.stand'));
         final vorher = j.vorher;
         final nachher = j.nachher;
         final gleichVorher = schreibStandGleich(aktuell, vorher);
@@ -2610,7 +2818,7 @@ Future<String> aendernStatus(
       } on MoodleFehler catch (e) {
         return ungeklaert('Status nicht lesbar: ${e.meldung}');
       } finally {
-        await temp.delete(recursive: true);
+        await temp?.delete(recursive: true);
       }
     }),
   );
@@ -2721,6 +2929,8 @@ Schreibauftrag<Aenderung> _aenderungAuftrag(
               // die Sitzungsmeldung weiterreichen, keine Sperre (E37).
               try {
                 f = await fuellen(a, null);
+              } on UnclearFieldRequest {
+                rethrow;
               } catch (_) {
                 Error.throwWithStackTrace(abgelaufen, stack);
               }
@@ -3037,7 +3247,7 @@ Future<String> aendernMehrere(
     Zielart.aktivitaet => oben(k.nachCmid[a.ziel.id]?.abschnittId),
     Zielart.abschnitt => oben(a.ziel.id),
     Zielart.buchkapitel => oben(k.nachCmid[a.ziel.cmid]?.abschnittId),
-    Zielart.frage || Zielart.kategorie || Zielart.inhalt || Zielart.gruppierungen || Zielart.stackVarianten || Zielart.kurs || Zielart.forumAntwort => null,
+    Zielart.frage || Zielart.kategorie || Zielart.inhalt || Zielart.gruppierungen || Zielart.stackVarianten || Zielart.kurs || Zielart.forumAntwort || Zielart.filter => null,
   };
   final abschnitte = {for (final a in alle) abschnittVon(a)};
   if (abschnitte.length != 1 || abschnitte.single == null) {

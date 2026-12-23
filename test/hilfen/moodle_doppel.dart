@@ -163,6 +163,13 @@ class MoodleDoppel {
   final jsonFormulare = <String, JsonFormular>{};
   final dynamischeFormulare = <String, DynamischesFormular>{};
 
+  /// cmid -> Kontextnummer im Bearbeitungsformular (M.cfg.contextid); ohne
+  /// Eintrag die der Kursseiten.
+  final modeditKontext = <int, String>{};
+
+  /// Weiterer Inhalt des Bearbeitungsformulars (modedit.php) je cmid, innerhalb des Formulars.
+  final modeditZusatz = <int, String Function()>{};
+
   /// cmid -> (Modul, Name); Grundlage von modedit.php und der Kursstruktur.
   final aktivitaeten = <int, ({String modul, String name, bool sichtbar})>{};
 
@@ -349,7 +356,7 @@ class MoodleDoppel {
         }
         _lesen(pfad);
         final cmid = int.tryParse(query['update'] ?? '');
-        if (pfad == '/course/modedit.php' && aktivitaeten.containsKey(cmid)) return await _html(r, _modedit(cmid!));
+        if (pfad == '/course/modedit.php' && aktivitaeten.containsKey(cmid)) return await _html(r, _modedit(cmid!), kontext: modeditKontext[cmid]);
         final seite = seiten[pfad];
         if (seite != null) {
           pageHeaders[pfad]?.forEach(r.response.headers.set);
@@ -398,7 +405,7 @@ class MoodleDoppel {
           'course': '$kurs',
           'update': '$cmid',
           'name': a.name,
-        })}</form>';
+        })}${modeditZusatz[cmid]?.call() ?? ''}</form>';
   }
 
   Future<void> _dienst(HttpRequest r) async {
@@ -476,7 +483,7 @@ class MoodleDoppel {
     await r.response.close();
   }
 
-  Future<void> _html(HttpRequest r, String body, {int status = HttpStatus.ok}) async {
+  Future<void> _html(HttpRequest r, String body, {int status = HttpStatus.ok, String? kontext}) async {
     final xml = body.startsWith('<?xml');
     r.response
       ..statusCode = status
@@ -484,7 +491,7 @@ class MoodleDoppel {
       ..write(xml
           ? body
           : '<html><body><script>M.cfg = {"sesskey":"$sesskey","userId":$eigeneId,"courseId":$kurs,'
-              '"contextid":"55"};</script>$body</body></html>');
+              '"contextid":"${kontext ?? '55'}"};</script>$body</body></html>');
     await r.response.close();
   }
 

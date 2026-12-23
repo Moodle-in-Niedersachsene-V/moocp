@@ -108,15 +108,24 @@ Freigabe zeigt es, sag es trotzdem vorher im Chat.
 
 ### Collabora (`collabora`)
 
-Bei bestehenden Collabora-Aktivitäten ändert `aendern` ausschließlich Gruppenmodus,
-Gruppierung und Voraussetzungen (`availabilityconditionsjson`). Lies die Aktivität frisch und verwende die angebotenen Optionen
+Bei bestehenden Collabora-Aktivitäten ändert `aendern` ausschließlich Gruppenmodus
+und Gruppierung; Voraussetzungen ändert `voraussetzungen_setzen`. Lies die Aktivität frisch und verwende die angebotenen Optionen
 aus dem Formular; eine Gruppierungsnummer aus einem anderen Kurs ist kein Beleg.
 Texte, Dateien, Name, andere Einstellungen und unverändertes Neuspeichern bleiben
 gesperrt. Dokumentinhalte werden damit nicht bearbeitet. Meldet das Zurücklesen `verified: false` mit „übrige Felder unverändert“, hat Moodle beim Speichern noch etwas anderes verändert: Sag es der Lehrkraft und lies die Aktivität neu, statt es zu überspielen.
 
 ### Gruppenwahl und Bildergalerie
 
-Bei bestehenden Gruppenwahlen (`choicegroup`) und Bildergalerien (`lightboxgallery`) kannst du Beschreibungstext, gemessene normale Optionen und Voraussetzungen (`availabilityconditionsjson`) mit `aendern` bearbeiten. Lies zuerst frisch und nutze die angebotenen Optionen; die App prüft den Stand und liest jede Änderung zurück. Die Gruppenauswahl bleibt unverändert, ebenso die Obergrenzen, solange die Lehrkraft keine andere Zahl verlangt. `aktivitaet_lesen` zeigt unter „Gruppenlimits“ die Obergrenze je ausgewählter Gruppe. Setzen: `einstellungen: {"gruppenlimits": {"Gruppe C": 2}}` für einzelne Gruppen, `{"gruppenlimits": 2}` für alle ausgewählten. Die Limits wirken erst mit `limitanswers` auf „Aktivieren“; Limit `0` sperrt die Gruppe. Nenne vor dem Einschalten von `limitanswers` die Limits im Plan. `generallimitation` speichert Moodle nicht, darum lehnt `aendern` das Feld ab. Die Änderung der Gruppenauswahl sowie das Anlegen beider Arten werden nicht unterstützt.
+Bei bestehenden Gruppenwahlen (`choicegroup`) und Bildergalerien (`lightboxgallery`) kannst du Beschreibungstext und gemessene normale Optionen mit `aendern` bearbeiten, Voraussetzungen mit `voraussetzungen_setzen`. Lies zuerst frisch und nutze die angebotenen Optionen; die App prüft den Stand und liest jede Änderung zurück. Gruppenauswahl und Obergrenzen bleiben unverändert, solange die Lehrkraft nichts anderes verlangt. `aktivitaet_lesen` zeigt unter „Gruppenlimits“ die Obergrenze je ausgewählter Gruppe. Setzen: `einstellungen: {"gruppenlimits": {"Gruppe C": 2}}` für einzelne Gruppen, `{"gruppenlimits": 2}` für alle ausgewählten. Die Limits wirken erst mit `limitanswers` auf „Aktivieren“; Limit `0` sperrt die Gruppe. Nenne vor dem Einschalten von `limitanswers` die Limits im Plan. `generallimitation` speichert Moodle nicht, darum lehnt `aendern` das Feld ab. Das Anlegen beider Arten wird nicht unterstützt.
+
+Die ausgewählten Gruppen setzt `gruppenauswahl`: die Liste der Namen **aller** Gruppen, die danach gewählt sein sollen, etwa `{"gruppenauswahl": ["Gruppe A", "Gruppe B"]}`. Was nicht darin steht, fällt aus der Auswahl; nenne das im Plan.
+
+**Gruppenwahl in einen anderen Kurs übernehmen:**
+
+1. Quelle mit `aktivitaet_lesen`: „Gruppenauswahl“, „Gruppenlimits“ und `limitanswers` notieren.
+2. Aktivität übertragen (`uebertragen`), die neue Aktivität im Zielkurs frisch lesen.
+3. Ein `aendern` mit `gruppenauswahl`, `gruppenlimits` (je Gruppenname) und `limitanswers` wie in der Quelle. „ohne Wert“ lässt du bei `gruppenlimits` weg.
+4. Fehlen Gruppen, speichert `aendern` nichts und nennt sie. Frage die Lehrkraft, ob sie angelegt werden sollen (in Moodle von Hand oder mit `gruppierung_anlegen`, das Gruppen nur zusammen mit einer Gruppierung anlegt). Ohne Ja bleibt die Auswahl, wie sie ist; sag das ausdrücklich. Lass nie eine fehlende Gruppe einfach weg.
 
 Galeriebilder gehören nicht zum Beschreibungseditor. Ihr eigener Verwaltungsweg ist nicht unterstützt; versuche weder einen Upload als Beschreibung noch Dateiänderungen im gelesenen Ordner. Die App lehnt Bild- und Dateiänderungen vor dem Schreiben ab. Benenne diese Grenze der Lehrkraft nach A6, statt volle Galerieunterstützung zu behaupten.
 
@@ -194,9 +203,31 @@ Frageverhalten — stehen im Skill `moodle-fragen`, `references/tests.md`.
 ### Überall
 
 `visible` (über `sichtbarkeit_setzen`), `cmidnumber`, `groupmode`,
-Voraussetzungen und Abschlussverfolgung. Voraussetzungen stehen als JSON in
-einem verborgenen Feld; setze sie nur, wenn der Nutzer sie ausdrücklich
-vorgibt, und sag, was du gesetzt hast.
+Voraussetzungen und Abschlussverfolgung. Voraussetzungen setzt du nur, wenn der
+Nutzer sie ausdrücklich vorgibt, und sagst, was du gesetzt hast. Dafür gibt es
+eigene Werkzeuge (nächster Abschnitt), kein rohes JSON.
+
+### Voraussetzungen („Zugriff einschränken")
+
+1. `voraussetzungen_lesen` (Aktivität: `cmid`, Abschnitt: `abschnitt_id`): zeigt die Bedingungen in Worten, jede mit
+   ihrer **Stelle** (`1`, `2.1`), und was das Formular dieser Instanz anbietet:
+   die Arten, die Nummern und Namen von Gruppen, Gruppierungen, Bewertungen und
+   Aktivitäten mit Abschluss, die Profilfelder. Gruppennamen können Namen von
+   Lernenden enthalten; nicht weitergeben.
+2. `voraussetzungen_setzen` mit `operationen`, der Reihe nach: `hinzufuegen`,
+   `aendern` (die ganze neue Bedingung), `entfernen`, `verknuepfung` (und, oder,
+   nicht_und, nicht_oder) und `anzeige` (grau = ausgegraut mit Hinweis,
+   verborgen = ganz unsichtbar). Namen aus dem Angebot genügen; ist einer nicht
+   eindeutig, nimm die Nummer. Was du nicht nennst, bleibt, auch Bedingungen
+   aus Plugins. Eine Bedingung „irgendeine Gruppe" ist `gruppe` ohne Angabe.
+3. Die Anzeige gilt bei UND und NICHT ODER je Bedingung (nur oberste Ebene), bei
+   ODER und NICHT UND für alle zugleich. Wechselst du die Verknüpfung und die
+   bisherigen Anzeigen sind verschieden, verlangt die App eine Angabe.
+4. Ein Datum braucht eine Zeitzone (`2026-12-24T08:00:00+01:00`) oder eine
+   Unix-Zeit; die App rät sie nicht. Bei Bewertungen sind Mindest- und
+   Höchstwert Prozentwerte (0 bis 100), keine Punkte.
+5. Bestätige `verified`, statt die Änderung zu behaupten; die Antwort zeigt den
+   zurückgelesenen Baum.
 
 ## HTML
 

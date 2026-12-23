@@ -70,6 +70,33 @@ class FortschrittslisteDoppel extends MoodleDoppel {
   /// Optionaler automatischer Eintrag (autopopulate, ohne edititem-Link).
   bool hatAutomatischenEintrag = false;
 
+  /// Aus Kursaktivitäten übernommene Einträge (autopopulate): Nummer -> Sichtbarkeit
+  /// (`sichtbar`, `ausgeblendet`, `moodle` = die Aktivität ist in Moodle verborgen).
+  /// Wie in mod_checklist wechseln deleteitem und showhideitems ihren Zustand,
+  /// und die Art wechselt bei jedem der drei Aufrufe zwischen Pflicht und optional.
+  final uebernommen = <int, String>{};
+
+  /// Legt einen übernommenen Eintrag an (hinter den vorhandenen).
+  void uebernommenAnlegen(int id, String text,
+      {String zustand = 'pflicht', String sicht = 'sichtbar', int tiefe = 0, int? cmid}) {
+    eintraege.add((id: id, text: text, zustand: zustand, tiefe: tiefe, link: cmid == null ? '' : '/mod/page/view.php?id=$cmid', faellig: null));
+    uebernommen[id] = sicht;
+  }
+
+  void _umschalten(int id) {
+    final alt = uebernommen[id];
+    if (alt == null || alt == 'moodle') return;
+    final neu = alt == 'sichtbar' ? 'ausgeblendet' : 'sichtbar';
+    uebernommen[id] = neu;
+    if (eintrag(id).zustand != 'ueberschrift') return;
+    for (final e in eintraege.skipWhile((x) => x.id != id).skip(1)) {
+      if (e.zustand == 'ueberschrift') break;
+      if (!uebernommen.containsKey(e.id)) continue;
+      if (neu == 'ausgeblendet' && uebernommen[e.id] == 'sichtbar') uebernommen[e.id] = 'ausgeblendet';
+      if (neu == 'sichtbar' && uebernommen[e.id] == 'ausgeblendet') uebernommen[e.id] = 'sichtbar';
+    }
+  }
+
   /// Sprache für die Datumsanzeige auf edit.php ('de' oder 'fr').
   String datumsSprache = 'de';
 
@@ -104,7 +131,11 @@ class FortschrittslisteDoppel extends MoodleDoppel {
         return schema == null ? 'http://$s' : s;
       }
 
-      if (wert('additem') != null) {
+      if (wert('showhideitems') != null) {
+        for (final e in felder.entries) {
+          if (e.key.startsWith('items[')) _umschalten(int.parse(e.value.last));
+        }
+      } else if (wert('additem') != null) {
         eintraege.add((
           id: _naechste++,
           text: wert('displaytext')!,
@@ -135,6 +166,15 @@ class FortschrittslisteDoppel extends MoodleDoppel {
       final id = int.parse(q['itemid']!);
       final i = _stelle(id);
       final e = eintraege[i];
+      if (uebernommen.containsKey(id)) {
+        switch (q['action']) {
+          case 'deleteitem':
+            _umschalten(id);
+          case 'makerequired' || 'makeoptional' || 'makeheading':
+            if (e.zustand != 'ueberschrift') aendern(id, zustand: e.zustand == 'pflicht' ? 'optional' : 'pflicht');
+        }
+        return;
+      }
       switch (q['action']) {
         case 'deleteitem':
           eintraege.removeAt(i);
@@ -242,6 +282,28 @@ class FortschrittslisteDoppel extends MoodleDoppel {
         }
         return li;
       }
+      if (uebernommen.containsKey(e.id)) {
+        final sicht = uebernommen[e.id]!;
+        final aus = sicht != 'sichtbar';
+        final symbol = switch (e.zustand) {
+          'pflicht' => 'tick_box',
+          'optional' => 'empty_box',
+          _ => 'no_box',
+        };
+        final wechsel = e.zustand == 'optional' ? 'makeheading' : (e.zustand == 'pflicht' && !aus ? 'makeoptional' : null);
+        final bild = '<img src="$basis/theme/image.php/boost/mod_checklist/1/$symbol" alt="" />';
+        var li = '<li><span>${sicht == 'moodle' ? '' : '<input type="checkbox" name="items[${e.id}]" value="${e.id}" />'}</span>'
+            '${wechsel == null ? bild : link(e.id, wechsel).replaceFirst('>x</a>', '>$bild</a>')}'
+            '<label for="item${e.id}" class="itemauto${e.zustand == 'ueberschrift' && !aus ? ' itemheading' : ''}">${maske.convert(e.text)}</label>'
+            '${sicht == 'moodle' ? '' : link(e.id, 'deleteitem').replaceFirst('>x</a>', '><i class="icon fa ${aus ? 'fa-eye-slash' : 'fa-eye'}"></i></a>')}'
+            '${link(e.id, 'startadditem')}'
+            '${e.link.isEmpty ? '' : '<a href="$basis${e.link}"><img src="$basis/theme/image.php/boost/mod_checklist/1/follow_link" alt="" /></a>'}'
+            '</li>';
+        for (var i = 0; i < e.tiefe; i++) {
+          li = '<ol class="checklist">$li</ol>';
+        }
+        return li;
+      }
       final wechsel = switch (e.zustand) {
         'pflicht' => 'makeoptional',
         'optional' => 'makeheading',
@@ -267,7 +329,8 @@ class FortschrittslisteDoppel extends MoodleDoppel {
 
     final auto = hatAutomatischenEintrag
         ? '<li><label class="itemauto">ZZ Auto-Aktivität</label>'
-            '<a href="$basis$_seite?id=$listeCmid&amp;sesskey=${MoodleDoppel.sesskey}&amp;itemid=999&amp;action=deleteitem">hide</a></li>'
+            '${link(999, 'startadditem')}'
+            '<a href="$basis$_seite?id=$listeCmid&amp;sesskey=${MoodleDoppel.sesskey}&amp;itemid=999&amp;action=deleteitem"><i class="icon fa fa-eye"></i></a></li>'
         : '';
     return '<ol class="checklist checklist-extendedit">${eintraege.map(zeile).join()}$auto</ol>';
   }

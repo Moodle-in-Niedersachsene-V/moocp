@@ -12,6 +12,7 @@ import '../../moodle/fragetyp_notizen.dart';
 import '../../moodle/kurs.dart';
 import '../../moodle/moodle_zugang.dart';
 import '../../moodle/rundlaufprobe.dart';
+import '../../moodle/sicherung.dart';
 import '../../moodle/stack.dart';
 import '../werkzeug_bereich.dart';
 
@@ -22,6 +23,7 @@ void fragenRegistrieren(
   WerkzeugBereich bereich, {
   required FragetypNotizen Function() notizen,
   required void Function(String typ, String xml, String? moodleVersion) nachweis,
+  required Vorgaenge vorgaenge,
 }) {
   final WerkzeugBereich(:server, :aufrufe, :moodle, :freigaben) = bereich;
   final ao = bereich.arbeitsordner;
@@ -333,6 +335,39 @@ void fragenRegistrieren(
       neuerName: a['neuer_name'] as String?,
       zielSammlung: a['ziel_sammlung'] == null ? null : zahl(a, 'ziel_sammlung'),
       zielEltern: a['ziel_eltern']?.toString(),
+    ),
+  );
+
+  aufrufe.registrieren(
+    server,
+    'kategorie_loeschen',
+    titel: 'Leere Fragenkategorie löschen',
+    beschreibung:
+        'Löscht eine LEERE Fragenkategorie. Enthält sie Fragen oder Unterkategorien, bricht das Werkzeug ab, bevor '
+        'etwas geschieht, und nennt, was zu tun ist (fragen_verschieben, fragen_loeschen, kategorie_aendern); es '
+        'verschiebt nie selbst. Ebenso, wenn es die einzige oberste Kategorie der Sammlung ist (Moodle lässt sie '
+        'nicht löschen). Die Kategorie wird mit Sammlung, id und ihrem jetzigen Namen genannt (fragen_lesen); passt '
+        'der Name nicht, bricht es ab. Die App fragt in einem Dialog (Stufe „mittel“ und „alle“; auf „keine“ nicht, '
+        'weil keine Inhalte verloren gehen). Vor dem Löschen sichert die App die Sammlung ohne Nutzerdaten und '
+        'bricht auf jeder Stufe ab, wenn darin eine Frage steht, auch eine verborgene oder ein Entwurf, oder wenn '
+        'sich das nicht sicher feststellen lässt; die Kopie in Moodle bleibt (sicherung_loeschen). verified nur, '
+        'wenn die Kategorie danach fehlt und die übrigen unverändert sind.',
+    parameter: {
+      'kurs': kursSchema,
+      'sammlung': sammlung,
+      'kategorie': JsonSchema.integer(description: 'id der Kategorie (aus fragen_lesen)'),
+      'name': JsonSchema.string(description: 'Der jetzige Name der Kategorie, wie er in Moodle steht'),
+    },
+    zerstoerend: true,
+    pflicht: ['kurs', 'sammlung', 'kategorie', 'name'],
+    ausfuehren: (a) => kategorieLoeschen(
+      moodle,
+      freigaben,
+      vorgaenge,
+      kurs: zahl(a, 'kurs'),
+      sammlung: zahl(a, 'sammlung'),
+      kategorie: zahl(a, 'kategorie'),
+      name: text(a, 'name'),
     ),
   );
 

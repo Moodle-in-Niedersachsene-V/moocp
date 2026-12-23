@@ -13,10 +13,12 @@ void gruppierungenRegistrieren(WerkzeugBereich bereich) {
     'gruppierungen_lesen',
     titel: 'Gruppierungen eines Kurses',
     beschreibung:
-        'Zeigt die Gruppierungen eines Kurses mit den Namen ihrer Gruppen -- nur Namen, nie Mitglieder. '
+        'Zeigt die Gruppierungen eines Kurses mit den Gruppen darin und die Gruppen ohne Gruppierung, je Gruppe mit '
+        'Moodles interner Nummer (Nr.) -- die Nummer braucht eine Voraussetzung nach Gruppe. Nur Namen und Nummern, '
+        'nie Mitglieder oder ihre Zahl; das Freitextfeld „Gruppen-ID" wird nie gelesen. '
         'Gruppen und Gruppierungen werden bei Sicherung und Wiederherstellung nicht mitgenommen; im Quellkurs '
-        'zeigt dieses Werkzeug, was im Zielkurs gebraucht wird. Gruppennamen können Namen von Lernenden enthalten; nicht weitergeben. Eine Aktivität zeigt ihre Gruppierung in '
-        'aktivitaet_lesen (Einstellung groupingid). Nur lesen.',
+        'zeigt dieses Werkzeug, was im Zielkurs gebraucht wird. Gruppennamen können Namen von Lernenden enthalten; nicht weitergeben. Eine Aktivität zeigt ihre Gruppierung mit Name und Nummer in '
+        'aktivitaet_lesen (Einstellung groupingid, bei Aufgaben auch teamsubmissiongroupingid). Nur lesen.',
     parameter: {'kurs': kursSchema},
     pflicht: ['kurs'],
     nurLesen: true,

@@ -27,6 +27,21 @@ class BuchDoppel extends MoodleDoppel {
   int _naechste = 100;
   final verborgeneKapitel = <int>{};
   bool fehlerNachAnlegen = false;
+
+  /// Nummerierung des Buchs „Nummern": Das Inhaltsverzeichnis stellt sie den
+  /// Titeln voran, verborgenen als „x.".
+  bool nummeriert = false;
+
+  /// Ein Konto ohne mod/book:viewhiddenchapters: Das Inhaltsverzeichnis lässt
+  /// verborgene Kapitel aus.
+  bool verzeichnisOhneVerborgene = false;
+
+  /// Die Sitzung steht im Bearbeitungsmodus: Das Verzeichnis trägt je Zeile
+  /// Knöpfe, und verborgene Titel sind in ein <span> gefasst.
+  bool bearbeitungsmodus = false;
+
+  /// Moodle links the table of contents relatively; true serves absolute links.
+  bool absoluteLinks = false;
   void Function()? beiAbgelehntemAnlegen;
 
   static BuchKapitel neuesKapitel(int id, String titel, {bool unter = false}) =>
@@ -36,7 +51,9 @@ class BuchDoppel extends MoodleDoppel {
     aktivitaet(buchCmid, 'book', buchName, sichtbar: sichtbar);
     // Wie die Druckansicht in Moodle (booktool_print): der Buchtitel, dann je
     // Kapitel Überschrift und Inhalt im selben Kasten.
-    seiten['/mod/book/tool/print/index.php'] = (_) => [
+    seiten['/mod/book/tool/print/index.php'] = (_) {
+      _erzwingen();
+      return [
           '<div class="book p-4"><div class="text-center pb-3 book_title"><h1>$buchName</h1></div>',
           for (final k in kapitel)
             if (!verborgeneKapitel.contains(k.id))
@@ -44,7 +61,8 @@ class BuchDoppel extends MoodleDoppel {
                   '${k.html}</div>',
           '</div>',
         ].join();
-    seiten['/mod/book/view.php'] = (_) => '<div id="region-main">ZZ Buchansicht</div>';
+    };
+    seiten['/mod/book/view.php'] = _ansichtsseite;
     seiten['/mod/book/edit.php'] = (q) => _formular(int.tryParse(q['id'] ?? ''), int.tryParse(q['pagenum'] ?? ''));
     formulare['/mod/book/edit.php'] = SeitenFormular((_, f) {
       kapitel.insert(int.parse(f['pagenum']!.single) - 1, (
@@ -53,6 +71,7 @@ class BuchDoppel extends MoodleDoppel {
         unter: f['subchapter']!.single == '1',
         html: fehlerNachAnlegen ? '' : f['content_editor[text]']!.single,
       ));
+      _erzwingen();
       if (fehlerNachAnlegen) throw const SeitenFehler(HttpStatus.notFound, 'ZZ Fehler nach dem Einfügen');
     },
         // Das Ziel steht fest, bevor gespeichert wird.
@@ -65,8 +84,92 @@ class BuchDoppel extends MoodleDoppel {
       final i = _stelle(int.parse(q['chapterid']!));
       kapitel.removeRange(i, kapitel[i].unter ? i + 1 : _blockende(i));
     }, ziel: (_) => _ansicht());
-    schreibseiten['/mod/book/move.php'] = SchreibSeite((q) => _verschieben(int.parse(q['chapterid']!), q['up'] == '1'),
+    schreibseiten['/mod/book/move.php'] = SchreibSeite((q) {
+      _erzwingen();
+      _verschieben(int.parse(q['chapterid']!), q['up'] == '1');
+      _erzwingen();
+    }, ziel: (q) => _ansicht(q['chapterid']));
+    schreibseiten['/mod/book/show.php'] = SchreibSeite((q) => umschalten(int.parse(q['chapterid']!)),
         ziel: (q) => _ansicht(q['chapterid']));
+  }
+
+  /// show.php: Umschalten; ein Hauptkapitel gibt seinen Unterkapiteln
+  /// denselben Zustand.
+  void umschalten(int id) {
+    _erzwingen();
+    final i = _stelle(id);
+    final verbergen = !verborgeneKapitel.contains(id);
+    final ids = [for (var j = i; j < (kapitel[i].unter ? i + 1 : _blockende(i)); j++) kapitel[j].id];
+    verbergen ? verborgeneKapitel.addAll(ids) : verborgeneKapitel.removeAll(ids);
+  }
+
+  /// book_preload_chapters: Unter einem verborgenen Hauptkapitel ist jedes
+  /// Unterkapitel verborgen, und Moodle speichert das.
+  void _erzwingen() {
+    var haupt = false;
+    for (final k in kapitel) {
+      if (!k.unter) {
+        haupt = verborgeneKapitel.contains(k.id);
+      } else if (haupt) {
+        verborgeneKapitel.add(k.id);
+      }
+    }
+  }
+
+  /// view.php mit dem Inhaltsverzeichnis einer Lehrkraft ohne
+  /// Bearbeitungsmodus: Das gezeigte Kapitel ist nicht verlinkt.
+  String _ansichtsseite(Map<String, String> q) {
+    _erzwingen();
+    const maske = HtmlEscape();
+    final pfad = absoluteLinks ? '$basis/mod/book/' : '';
+    final wunsch = int.tryParse(q['chapterid'] ?? '') ?? 0;
+    final liste = [
+      for (final k in kapitel)
+        if (!verzeichnisOhneVerborgene || !verborgeneKapitel.contains(k.id)) k
+    ];
+    final gezeigt = wunsch == 0 ? liste.firstOrNull : liste.where((k) => k.id == wunsch).firstOrNull;
+    if (gezeigt == null) throw const SeitenFehler(HttpStatus.notFound, 'ZZ errorchapter');
+    var haupt = 0, unter = 0;
+    final toc = StringBuffer('<div class="book_toc ${nummeriert ? 'book_toc_numbered' : 'book_toc_none'} clearfix"><ul>');
+    var offen = false;
+    for (final k in liste) {
+      final verborgen = verborgeneKapitel.contains(k.id);
+      var titel = maske.convert(k.titel);
+      if (nummeriert) {
+        if (!k.unter) {
+          unter = 0;
+          titel = '${verborgen ? 'x' : ++haupt}. $titel';
+        } else {
+          titel = '$haupt.${verborgen ? 'x' : ++unter}. $titel';
+        }
+      }
+      final klasse = verborgen ? 'dimmed_text' : '';
+      var eintrag = k.id == gezeigt.id
+          ? '<strong class="$klasse">$titel</strong>'
+          : '<a class="$klasse" href="${pfad}view.php?id=$buchCmid&amp;chapterid=${k.id}">$titel</a>';
+      if (bearbeitungsmodus) {
+        final innen = verborgen ? '<span class="dimmed_text">$titel</span>' : titel;
+        final zeile = k.id == gezeigt.id
+            ? '<strong class="text-truncate">$innen</strong>'
+            : '<a class="text-truncate" href="${pfad}view.php?id=$buchCmid&amp;chapterid=${k.id}">$innen</a>';
+        eintrag = '<div class="d-flex">$zeile<div class="action-list">'
+            '<a href="${pfad}edit.php?cmid=$buchCmid&amp;id=${k.id}">ZZ</a>'
+            '<a href="${pfad}edit.php?cmid=$buchCmid&amp;pagenum=1&amp;subchapter=0">ZZ</a></div></div>';
+      }
+      if (!k.unter) {
+        if (offen) toc.write('</ul></li>');
+        toc.write('<li>$eintrag<ul>');
+        offen = true;
+      } else {
+        toc.write('<li>$eintrag</li>');
+      }
+    }
+    if (offen) toc.write('</ul></li>');
+    toc.write('</ul></div>');
+    return '<div id="region-main"><div class="generalbox book_content" id="mod_book-chapter">'
+        '<h3>${maske.convert(gezeigt.titel)}</h3>${gezeigt.html}</div></div>'
+        '<a href="$basis/mod/book/tool/print/index.php?id=$buchCmid&amp;chapterid=${gezeigt.id}">ZZ Kapitel drucken</a>'
+        '<section class="block block_book_toc">${toc.toString().replaceAll('<ul></ul>', '')}</section>';
   }
 
   List<int> get ids => [for (final k in kapitel) k.id];

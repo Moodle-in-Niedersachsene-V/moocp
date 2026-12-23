@@ -52,6 +52,7 @@ const _eingebaut = [
   'buchkapitel_anlegen',
   'buchkapitel_loeschen',
   'buchkapitel_verschieben',
+  'buchkapitel_sichtbarkeit_setzen',
   'buch_ordnen',
   'fragensammlungen',
   'fragetypen',
@@ -63,6 +64,7 @@ const _eingebaut = [
   'fragetyp_notiz_schreiben',
   'kategorie_anlegen',
   'kategorie_aendern',
+  'kategorie_loeschen',
   'fragen_loeschen',
   'fragen_verschieben',
   'frage_ersetzen',
@@ -74,8 +76,11 @@ const _eingebaut = [
   'kurs_hinweise',
   'claude_schreiben',
   'kurs_filter',
+  'filter_setzen',
   'gruppierungen_lesen',
   'gruppierung_anlegen',
+  'voraussetzungen_lesen',
+  'voraussetzungen_setzen',
   'bildschirmfoto',
   'fortschrittsliste_lesen',
   'fortschrittsliste_aendern',
@@ -92,6 +97,9 @@ const _eingebaut = [
   'forum_antworten',
   'test_lesen',
   'test_aendern',
+  'test_ueberschreibungen_lesen',
+  'test_ueberschreibung_setzen',
+  'test_ueberschreibung_loeschen',
 ];
 
 /// Eine Quelle für Tests: ein Werkzeug je Beschreibung, aufgerufen wird

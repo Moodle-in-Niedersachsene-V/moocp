@@ -12,6 +12,7 @@ jedes Kapitel vollständig wie `aktivitaet_lesen` nach
 | Ziel | Werkzeug |
 |---|---|
 | Kapitel anlegen | `buchkapitel_anlegen(cmid, titel, nach_kapitel_id?, unterkapitel?, ordner?)` — Inhalt in `content_editor.html` |
+| verbergen oder zeigen | `buchkapitel_sichtbarkeit_setzen(cmid, kapitel_id, titel, sichtbar)` — ein Hauptkapitel nimmt seine Unterkapitel mit |
 | Hauptkapitel ordnen | `buch_ordnen(cmid, reihenfolge)` — nur Hauptkapitel, Unterkapitel wandern mit; geprüft wird Reihenfolge **und** Hierarchie |
 | ein Kapitel schrittweise | `buchkapitel_verschieben(cmid, kapitel_id, titel, richtung, schritte?)` |
 | löschen | `buchkapitel_loeschen(cmid, kapitel_id, titel)` — ein Hauptkapitel nimmt seine Unterkapitel mit |
@@ -25,11 +26,15 @@ passieren würde. `elternwechsel_ok` bzw. `zu_hauptkapitel_ok` setzt du erst,
 wenn der Nutzer das ausdrücklich will — die Strukturänderung sieht man dem Buch
 später nicht mehr an.
 
-Hat das Buch verborgene Kapitel, brechen Anlegen, Löschen, Verschieben und
-Ordnen vor dem Schreiben ab: Die Positionen lassen sich dann nicht verlässlich
-lesen. Das ist eine **Lücke** — Anlegen, Verschieben und Ordnen macht die
-Lehrkraft in Moodle selbst (im Buch den Bearbeitungsmodus einschalten,
-Inhaltsverzeichnis); beim Löschen bleibt nur, es zu lassen.
+**Verborgene Kapitel** kennzeichnet `buch_lesen` mit „(verborgen)“; Anlegen,
+Verschieben, Ordnen und Löschen gehen auch dann. Unter einem verborgenen
+Hauptkapitel hält Moodle jedes Unterkapitel verborgen — auch eines, das du dort
+anlegst oder dorthin verschiebst. Ein solches Unterkapitel lässt sich nicht
+allein zeigen. Beim Zeigen eines Hauptkapitels verbirgt die App wieder, was
+davor schon einzeln verborgen war, aber nur, wenn sie das Kapitel selbst
+verborgen hat und seitdem läuft. Sonst werden alle Unterkapitel sichtbar, und
+die Freigabe sagt das: Frag dann vorher die Lehrkraft, welche verborgen bleiben
+sollen (etwa Lösungen), und verbirg sie direkt danach einzeln.
 
 Ist das Buch für Lernende sichtbar, erscheint ein neues Kapitel sofort; die App
 fragt dann vorher. Moodle verlangt in jedem Kapitel Inhalt (gemessen), auch in
@@ -46,7 +51,11 @@ Häkchen sind Personendaten** — die App liest nur die Einträge, nie, wer was
 abgehakt hat.
 
 `fortschrittsliste_lesen(cmid)` liefert je Eintrag id, Text, Zustand
-(Pflicht, optional, Überschrift), Einrückung, Fälligkeitsdatum und Link.
+(Pflicht, optional, Überschrift), Einrückung, Fälligkeitsdatum und Link. Mit
+`autopopulate` stehen auch die aus Kursaktivitäten **übernommenen** Einträge
+darin, erkennbar an „übernommen" samt Nummer der Aktivität; „ausgeblendet"
+heißt: nicht mehr in der Liste, „durch Moodle verborgen": die Aktivität ist im
+Kurs verborgen (daran ändert sich hier nichts).
 `fortschrittsliste_aendern(cmid, name, aktionen)` führt alle Aktionen nach
 **einer** Freigabe aus:
 
@@ -57,12 +66,24 @@ abgehakt hat.
 | `block_verschieben` | `eintrag`, genau eines von `vor` oder `nach` (verschiebt den Eintrag samt allen unmittelbar folgenden tiefer eingerückten Einträgen; `nach` setzt hinter den gesamten Zielblock; nicht kombinierbar mit weiteren Strukturänderungen im selben Aufruf und nicht bei `autopopulate`) |
 | `loeschen`, `hoch`, `runter`, `einruecken`, `ausruecken` | `eintrag` |
 | `pflicht`, `optional`, `ueberschrift` | `eintrag` |
+| `ausblenden`, `einblenden` | `eintraege` (Liste von Nummern; nur übernommene Einträge, gebündelt in einem Aufruf) |
 
 **Ändern statt löschen und neu anlegen** — der Eintrag behält seine id und
 damit alles, was daran hängt. **Löschen fragt in Moodle nicht nach**; die
 Freigabe der App ist die einzige Rückfrage. Moodle nimmt beim Anlegen jede
 Einrückung, auch einen Sprung von 0 auf 5 — mehr als eine Stufe unter dem
 Vorgänger ergibt eine Liste, die niemand lesen kann.
+
+**Übernommene Einträge** lassen sich nicht löschen, ändern oder verschieben:
+Zum Verkleinern einer Liste auf einen Arbeitsumfang `ausblenden` — die
+Aktivität im Kurs und ihre automatische Abschlussverknüpfung bleiben, nur die
+Liste zeigt den Eintrag nicht mehr (`einblenden` macht es rückgängig). Eine
+ausgeblendete oder eingeblendete Überschrift nimmt alle Einträge bis zur
+nächsten Überschrift mit; die Freigabe nennt sie. `pflicht` und `optional`
+gehen auch bei übernommenen Einträgen, bei Überschriften und ausgeblendeten
+Pflicht-Einträgen nicht (erst einblenden). Eigene Einträge der Liste bleiben
+davon unberührt und selbst abhakbar. Moodle berechnet danach die Wertung der
+Liste neu; die Freigabe sagt es.
 
 Die Einstellungen der Aktivität (über `aktivitaet_lesen`/`aendern`) stehen in
 `references/bearbeiten.md`. `autopopulate` zieht Kursaktivitäten automatisch in

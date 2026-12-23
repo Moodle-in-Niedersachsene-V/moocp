@@ -72,9 +72,13 @@ void kursAenderungenRegistrieren(
         'mit der Vorgangsnummer aufrufen. Sichtbarkeit: sichtbarkeit_setzen. '
         'Gruppenwahl und Bildergalerie: nur Beschreibungstext, gemessene normale Optionen und Voraussetzungen '
         '(availabilityconditionsjson) bestehender Aktivitäten; '
-        'keine Gruppenauswahl, Bilder oder Dateien ändern, kein Anlegen. Obergrenzen der ausgewählten Gruppen einer '
-        'Gruppenwahl: einstellungen {"gruppenlimits": {"<Gruppenname>": 2}} oder {"gruppenlimits": 2} für alle; '
-        'nur auf ausdrücklichen Wunsch, 0 sperrt die Gruppe, wirksam mit limitanswers. '
+        'keine Bilder oder Dateien ändern, kein Anlegen. Gruppenwahl, nur auf ausdrücklichen Wunsch: einstellungen '
+        '{"gruppenauswahl": ["<Gruppenname>", …]} setzt genau diese Gruppen (nur vorhandene; fehlt eine, wird nichts '
+        'gespeichert), {"gruppenlimits": {"<Gruppenname>": 2}} oder {"gruppenlimits": 2} für alle ausgewählten setzt '
+        'die Obergrenzen; 0 sperrt die Gruppe, wirksam mit limitanswers. '
+        'Gesamtfeedback eines Tests: einstellungen {"gesamtfeedback_grenzen": ["80%", "50%"]} (Prozent) oder [8, 5] '
+        '(Punkte), von oben nach unten; [] lässt nur eine Stufe. Zu n Grenzen gehören n+1 Texte feedbacktext[0].html '
+        'bis feedbacktext[n].html (0 = beste Stufe), neue Dateien einfach anlegen. '
         '${MoodleZugang.nurGruppenModule.map(typName).join(", ")}: nur groupmode, groupingid '
         'und availabilityconditionsjson bestehender Aktivitäten, keine Texte, Dateien, anderen Einstellungen oder unverändertes '
         'Neuspeichern; Optionen frisch aus dem Formular lesen. Gibt es die gewünschte Gruppierung '
@@ -298,7 +302,7 @@ void kursAenderungenRegistrieren(
         'bereiche/files/). Eine Fragensammlung (qbank) legt Moodle immer im allgemeinen '
         'Abschnitt an, einerlei welcher angegeben ist. Einstellungen wie Fristen als Parameter (Schlüssel: nach dem '
         'Anlegen in einstellungen.json; Pflichtangaben eines Typs meldet Moodle). Legt '
-        'verborgen an; sichtbar nur nach Freigabe in der App. Mit einrueckung (0 oder 1) rückt es die neue Aktivität direkt danach ein (ohne eigene Freigabe). Lernlandkarten werden aus dem nativen Formular angelegt. Ein Ordner kann dafür zusätzlich lernlandkarte.json mit orte (id p1–p64, x 0–1000, y 0–560, optional titel) und wege (von/nach) enthalten; SVG und placestore erzeugt die App, Ziele bleiben leer. Das Hintergrundbild liegt in bereiche/backgroundfile/. Ortsziele ändert lernlandkarte_verknuepfungen_setzen nach Freigabe. Liest danach Name, Kurs, Sichtbarkeit und Kartendaten zurück.',
+        'verborgen an; sichtbar nur nach Freigabe in der App. Mit einrueckung (0 oder 1) rückt es die neue Aktivität direkt danach ein (ohne eigene Freigabe). Test mit mehreren Stufen Gesamtfeedback: einstellungen {"gesamtfeedback_grenzen": ["80%", "50%"]} und im Ordner feedbacktext[0].html bis feedbacktext[2].html (siehe aendern). Lernlandkarten werden aus dem nativen Formular angelegt. Ein Ordner kann dafür zusätzlich lernlandkarte.json mit orte (id p1–p64, x 0–1000, y 0–560, optional titel) und wege (von/nach) enthalten; SVG und placestore erzeugt die App, Ziele bleiben leer. Das Hintergrundbild liegt in bereiche/backgroundfile/. Ortsziele ändert lernlandkarte_verknuepfungen_setzen nach Freigabe. Liest danach Name, Kurs, Sichtbarkeit und Kartendaten zurück.',
     parameter: {
       'kurs': kursSchema,
       'abschnitt_id': JsonSchema.integer(

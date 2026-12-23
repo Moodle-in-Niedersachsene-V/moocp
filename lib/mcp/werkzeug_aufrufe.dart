@@ -6,6 +6,7 @@ import 'package:mcp_dart/mcp_dart.dart';
 
 import '../freigabe.dart';
 import '../log.dart';
+import '../moodle/formular_schreiben.dart' show kennwortSchluessel;
 import '../moodle/codeausnahme.dart';
 import '../moodle/moodle_zugang.dart';
 import '../moodle/schreiben.dart';
@@ -206,10 +207,11 @@ class WerkzeugAufrufe {
           '$name(…)${aufrufer == null ? '' : ' -- Aufrufer: $aufrufer'}',
         );
       } else {
-        // Die Begründung der Codeausnahme steht nicht im Protokoll (A4, E11).
-        final aufruf = jsonEncode(
+        // Die Begründung der Codeausnahme und Kennwörter stehen nicht im
+        // Protokoll (A4, E11).
+        final aufruf = jsonEncode(ohneKennwoerter(
           codeAusnahme && args['code_ausnahme'] != null ? {...args, 'code_ausnahme': '[Begründung]'} : args,
-        );
+        ));
         protokoll.eintrag(
           Art.werkzeug,
           '$name(${aufruf.length > 200 ? '${aufruf.substring(0, 199)}…' : aufruf})'
@@ -376,3 +378,17 @@ class WerkzeugAufrufe {
   CallToolResult _fehler(String text) =>
       CallToolResult(content: [TextContent(text: text)], isError: true);
 }
+
+/// Die Argumente eines Aufrufs fürs Protokoll: Werte unter Schlüsseln, die ein
+/// Kennwort benennen (`password`, `quizpassword`, `seb_quitpassword` auch in
+/// `einstellungen`), ersetzt (A4).
+Object? ohneKennwoerter(Object? o) => switch (o) {
+      Map() => <String, Object?>{
+          for (final e in o.entries)
+            '${e.key}': kennwortSchluessel.hasMatch('${e.key}')
+                ? '[Kennwort]'
+                : ohneKennwoerter(e.value),
+        },
+      List() => [for (final x in o) ohneKennwoerter(x)],
+      _ => o,
+    };

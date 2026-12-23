@@ -27,6 +27,7 @@ import 'einrichtung.dart';
 import 'einrichtung_dialog.dart';
 import 'einstellungen.dart';
 import 'einstellungen_dialog.dart';
+import 'marketplace/marketplace.dart';
 import 'plugin_verwaltung.dart';
 import 'einstellungen_ort.dart';
 import 'codewarnung_dialog.dart';
@@ -1261,6 +1262,9 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
 
   /// The settings, from the gear in the title bar; the i-icon opens them on
   /// „Über moocp“ ([kategorie]).
+  /// Das Angebot an Plugins (E46), einmal je Lauf.
+  late final _marketplace = Marketplace(widget.protokoll);
+
   Future<void> _einstellungenZeigen({SettingsCategory? kategorie}) async {
     final ergebnis = await showDialog<EinstellungenErgebnis>(
       context: context,
@@ -1284,6 +1288,8 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
         appNeustarten: _appNeustarten,
         pluginAblage: widget.laufendePlugins?.ablage,
         pluginsOrdner: Directory(pluginsOrdner),
+        marketplace: _marketplace,
+        pluginUpdatefaehig: widget.pluginUpdatefaehig,
         moodle: _moodle,
         einrichtungPruefen: _einrichtungsstand,
         servername: _dienst.profil.mcpName,

@@ -24,6 +24,7 @@ import 'einrichtung.dart' as einrichtung show mcpName;
 import 'einrichtung.dart';
 import 'einrichtung_dialog.dart';
 import 'einstellungen.dart';
+import 'marketplace/marketplace.dart';
 import 'moodle/moodle_zugang.dart';
 import 'moodle/schreibdatensatz.dart';
 import 'nur_maus.dart';
@@ -143,6 +144,8 @@ class EinstellungenDialog extends StatefulWidget {
     this.appNeustarten,
     this.pluginAblage,
     this.pluginsOrdner,
+    this.marketplace,
+    this.pluginUpdatefaehig = false,
     this.moodle,
     this.einrichtungPruefen,
     this.servername = einrichtung.mcpName,
@@ -207,6 +210,13 @@ class EinstellungenDialog extends StatefulWidget {
   final PluginAblage? pluginAblage;
   final Directory? pluginsOrdner;
 
+  /// Das Angebot an Plugins (E46); ohne es zeigt „Plugins“ nur die
+  /// installierten.
+  final Marketplace? marketplace;
+
+  /// Ob diese App Plugins aktualisieren kann (E42).
+  final bool pluginUpdatefaehig;
+
   /// The Moodle access of the chosen profile, for „Offene Sperren“; without it
   /// the category is missing.
   final MoodleZugang? moodle;
@@ -243,7 +253,7 @@ Future<String> _templateFromBundle(String asset) => rootBundle.loadString(asset)
 
 /// One entry of the list: what the left side shows, and the right side.
 class _Kategorie {
-  const _Kategorie(this.art, {required this.zusammenfassung, this.offen = 0, required this.inhalt});
+  const _Kategorie(this.art, {required this.zusammenfassung, this.offen = 0, required this.inhalt, this.vollflaeche = false});
 
   final SettingsCategory art;
 
@@ -254,6 +264,9 @@ class _Kategorie {
   /// locks); shown as a badge.
   final int offen;
   final WidgetBuilder inhalt;
+
+  /// Ob [inhalt] die ganze Fläche füllt und selbst rollt.
+  final bool vollflaeche;
 }
 
 class _EinstellungenDialogState extends State<EinstellungenDialog> {
@@ -288,12 +301,39 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
 
   bool get _gesperrt => _sucht || _richtetEin;
 
+  /// Die Suche unter „Plugins“; sie bleibt beim Wechsel der Kategorie.
+  final _pluginSuche = TextEditingController();
+
+  bool get _menueEingeklappt => widget.einstellungen.einstellungenMenueEingeklappt ?? false;
+
+  void _menueKlappen(bool ein) {
+    setState(() => widget.einstellungen.einstellungenMenueEingeklappt = ein);
+    unawaited(_menueSpeichern());
+  }
+
+  Future<void> _menueSpeichern() async {
+    try {
+      await widget.einstellungen.speichern();
+    } catch (e) {
+      widget.protokoll.eintrag(Art.fehler, 'Einstellungen nicht gespeichert (${e.runtimeType})');
+    }
+  }
+
+  /// Beim ersten Öffnen von „Plugins“ klappt das Menü ein, um Platz zu
+  /// schaffen; danach gilt, was die Lehrkraft wählt.
+  void _platzFuerPlugins() {
+    if (_gewaehlt != SettingsCategory.plugins || widget.einstellungen.einstellungenMenueEingeklappt != null) return;
+    widget.einstellungen.einstellungenMenueEingeklappt = true;
+    unawaited(_menueSpeichern());
+  }
+
   @override
   void initState() {
     super.initState();
     widget.laufendePlugins?.aenderungen.addListener(_pluginsGeaendert);
     // The summary and badge of „Druckaufbereitung“ follow the check.
     _printState.addListener(_printStateChanged);
+    _platzFuerPlugins();
   }
 
   @override
@@ -301,6 +341,7 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
     widget.laufendePlugins?.aenderungen.removeListener(_pluginsGeaendert);
     _printState.removeListener(_printStateChanged);
     _printInput.dispose();
+    _pluginSuche.dispose();
     super.dispose();
   }
 
@@ -338,6 +379,7 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
     setState(() {
       _gewaehlt = k;
       _detailOffen = true;
+      _platzFuerPlugins();
     });
   }
 
@@ -469,6 +511,7 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
           ].join(' · '),
           offen: unentschieden + ausgefallen,
           inhalt: _plugins,
+          vollflaeche: true,
         ),
       if (moodle != null)
         _Kategorie(
@@ -561,6 +604,10 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
         protokoll: widget.protokoll,
         imBrowserOeffnen: widget.imBrowserOeffnen,
         pluginsOrdner: widget.pluginsOrdner,
+        marketplace: widget.marketplace,
+        einstellungen: widget.einstellungen,
+        updatefaehig: widget.pluginUpdatefaehig,
+        suche: _pluginSuche,
         // The count beside „Plugins“ follows the list.
         onChanged: _pluginsGeaendert,
       );
@@ -744,7 +791,77 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
     );
   }
 
-  Widget _detail(_Kategorie k) => ListView(
+  /// Das eingeklappte Menü: nur Symbole, der Name als Tooltip und für den
+  /// Screenreader.
+  Widget _symbole(List<_Kategorie> kategorien) {
+    final theme = Theme.of(context);
+    return ListView(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      children: [
+        for (final k in kategorien) ...[
+          if (k.art == SettingsCategory.instances) const Divider(indent: 12, endIndent: 12),
+          Center(
+            child: IconButton(
+              key: Key('kategorie-${k.art.name}'),
+              tooltip: k.art.title,
+              isSelected: k.art == _gewaehlt,
+              style: k.art == _gewaehlt
+                  ? IconButton.styleFrom(
+                      backgroundColor: theme.colorScheme.secondaryContainer,
+                      foregroundColor: theme.colorScheme.onSecondaryContainer,
+                    )
+                  : null,
+              onPressed: _gesperrt && k.art != _gewaehlt ? null : () => _waehlen(k.art),
+              icon: Badge(
+                isLabelVisible: k.offen > 0,
+                label: Text('${k.offen}'),
+                child: Icon(k.art.icon, semanticLabel: k.art.title),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _menue(List<_Kategorie> kategorien) {
+    final ein = _menueEingeklappt;
+    return SizedBox(
+      width: ein ? 64 : 300,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 8, right: 8, left: 8),
+            child: Align(
+              alignment: ein ? Alignment.center : Alignment.centerRight,
+              child: IconButton(
+                key: const Key('einstellungen-menue-umschalten'),
+                tooltip: ein ? 'Menü ausklappen' : 'Menü einklappen',
+                icon: Icon(ein ? Icons.menu : Icons.menu_open),
+                onPressed: () => _menueKlappen(!ein),
+              ),
+            ),
+          ),
+          Expanded(child: ein ? _symbole(kategorien) : _liste(kategorien, schmal: false)),
+        ],
+      ),
+    );
+  }
+
+  Widget _ganzeFlaeche(_Kategorie k, {required bool schmal}) => Padding(
+        padding: schmal ? const EdgeInsets.fromLTRB(16, 12, 16, 8) : const EdgeInsets.fromLTRB(24, 16, 24, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(k.art.title, style: Theme.of(context).textTheme.headlineSmall),
+            const SizedBox(height: 12),
+            Expanded(child: KeyedSubtree(key: ValueKey(k.art), child: Builder(builder: k.inhalt))),
+          ],
+        ),
+      );
+
+  Widget _detail(_Kategorie k, {bool schmal = false}) => k.vollflaeche ? _ganzeFlaeche(k, schmal: schmal) : ListView(
         key: PageStorageKey('einstellungen-${k.art.name}'),
         padding: const EdgeInsets.fromLTRB(32, 24, 32, 48),
         children: [
@@ -798,11 +915,11 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
                 title: Text(detailZeigen ? gewaehlt.art.title : titel),
               ),
               body: schmal
-                  ? (detailZeigen ? _detail(gewaehlt) : _liste(kategorien, schmal: true))
+                  ? (detailZeigen ? _detail(gewaehlt, schmal: true) : _liste(kategorien, schmal: true))
                   : Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        SizedBox(width: 300, child: _liste(kategorien, schmal: false)),
+                        _menue(kategorien),
                         const VerticalDivider(width: 1),
                         Expanded(child: _detail(gewaehlt)),
                       ],

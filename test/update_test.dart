@@ -240,5 +240,17 @@ void main() {
       // updateliste.dart.
       expect(code.contains('quellen: b.updateQuellen'), isTrue);
     });
+
+    test('der Marketplace hat keine eigene Verbindung und nimmt nur feste Adressen (E46)', () {
+      final code = [
+        for (final f in Directory('lib/marketplace').listSync().whereType<File>()) ohneKommentare(f.path),
+        ohneKommentare('lib/marketplace_bereich.dart'),
+      ].join('\n');
+      for (final verboten in ['HttpClient', 'getUrl', 'Uri.parse', 'Uri.https', 'package:http', 'HttpOverrides']) {
+        expect(code.contains(verboten), isFalse, reason: verboten);
+      }
+      expect(code.toLowerCase().contains('cookie'), isFalse);
+      expect(code.contains('moodle_zugang'), isFalse);
+    });
   });
 }

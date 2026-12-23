@@ -28,6 +28,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
@@ -51,8 +52,11 @@ const String keinUpdateSchalter = '--kein-update';
 const Duration abfragegrenze = Duration(seconds: 10);
 
 class UpdateFehler implements Exception {
-  UpdateFehler(this.meldung);
+  UpdateFehler(this.meldung, {this.status});
   final String meldung;
+
+  /// Der Status von GitHub, wenn die Antwort der Fehler war.
+  final int? status;
   @override
   String toString() => meldung;
 }
@@ -622,6 +626,29 @@ class Update {
     return null;
   }
 
+  /// Liest eine kleine Datei eines Release-Downloads in den Speicher (der
+  /// Marketplace: Liste, `plugin.json`, Bild), mit derselben Positivliste und
+  /// demselben Protokoll. Was größer als [maxBytes] ist, wird verworfen.
+  Future<Uint8List> dateiLesen(Uri adresse, {required int maxBytes}) async {
+    final klient = _neuerKlient();
+    try {
+      final antwort = await _holen(adresse, klient, download: true);
+      final inhalt = BytesBuilder(copy: false);
+      await for (final stueck in antwort.timeout(grenze)) {
+        inhalt.add(stueck);
+        if (inhalt.length > maxBytes) throw UpdateFehler('Die Datei ist größer als erlaubt.');
+      }
+      return inhalt.takeBytes();
+    } on UpdateFehler {
+      rethrow;
+    } catch (e, st) {
+      throw _fehler('Download', e, st);
+    } finally {
+      klient.close();
+      _klient = null;
+    }
+  }
+
   /// Holt den Installer oder das Plugin-Archiv (samt `.sha256`) ins
   /// Temp-Verzeichnis und gibt die Datei zurück. [fortschritt] bekommt
   /// geladene und (soweit bekannt) gesamte Byte.
@@ -766,7 +793,7 @@ class Update {
         // Schule teilen sich alle eine). Kein Fehler der App.
         throw UpdateFehler(antwort.statusCode == 403 || antwort.statusCode == 429
             ? 'GitHub nimmt gerade keine Anfragen an (${antwort.statusCode}).'
-            : 'GitHub antwortet mit ${antwort.statusCode}.');
+            : 'GitHub antwortet mit ${antwort.statusCode}.', status: antwort.statusCode);
       }
       return antwort;
     }

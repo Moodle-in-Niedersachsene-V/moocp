@@ -160,6 +160,8 @@ void main() {
 
       expect(find.text('Es sind noch keine Plugins installiert.'), findsOneWidget);
       final zustand = _zustand(protokoll, plugins, einstellungen, pluginsDir);
+      await tester.tap(find.byKey(const Key('plugins-menue')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('plugin-aus-datei-installieren')));
       await _bisErgebnis(tester, diagnose: zustand);
       expect(find.text('Plugin nicht installiert'), findsNothing, reason: zustand());
@@ -235,6 +237,8 @@ void main() {
         ),
       );
 
+      await tester.tap(find.byKey(const Key('plugins-menue')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('plugin-aus-datei-installieren')));
       await _bisErgebnis(tester, diagnose: _zustand(protokoll, plugins, einstellungen, pluginsDir));
 
@@ -327,6 +331,8 @@ void main() {
       );
 
       final zustand = _zustand(protokoll, plugins, einstellungen, pluginsDir);
+      await tester.tap(find.byKey(const Key('plugins-menue')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('plugin-aus-datei-installieren')));
       await _bisErgebnis(tester, diagnose: zustand);
       expect(find.text('Plugin nicht installiert'), findsOneWidget, reason: zustand());
@@ -339,6 +345,8 @@ void main() {
         ArchiveFile.bytes('plugin.json', utf8.encode(jsonEncode({...manifestV1, 'version': '2.1.0'}))),
         ArchiveFile.bytes('start.sh', utf8.encode('#!/bin/sh\n'))..mode = 0x1ed,
       ]);
+      await tester.tap(find.byKey(const Key('plugins-menue')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('plugin-aus-datei-installieren')));
       await _bisErgebnis(tester, diagnose: zustand);
       expect(find.text('Plugin zulassen'), findsOneWidget, reason: zustand());

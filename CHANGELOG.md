@@ -3,6 +3,8 @@
 ## 0.16.0
 
 ### 🚀 Neu
+- Plugins finden, ansehen und installieren: Die Einstellungen zeigen unter „Plugins“ die installierten Plugins und das Angebot des Marketplace nebeneinander, mit Suche und Zielgruppe. Vor dem Einschalten fragt moocp wie bisher um Ihre Zustimmung.
+- Einstellungen: Das Menü links lässt sich ein- und ausklappen; bei „Plugins“ klappt es beim ersten Mal von selbst ein.
 - Plugins: Die Archive heißen jetzt `.moocp` (statt `.zip`), und ein Plugin kann ohne eigenes Programm auskommen und nur Skills mitbringen. Ein eigener Installer eines Plugins wird nicht mehr unterstützt.
 - Datenschutz: Trägt der Name einer Gruppe oder Gruppierung einen Namensteil von Teilnehmenden des Kurses, bekommt die KI nur noch die Nummer mit „Name zurückgehalten“. Dafür liest moocp die Teilnehmendenliste selbst; die KI bekommt sie nie zu sehen. Lässt sie sich nicht lesen, werden alle Gruppennamen zurückgehalten.
 - Fragenkategorien: Die KI kann eine leere Kategorie löschen (`kategorie_loeschen`), nach Ihrer Freigabe; mit Fragen (auch verborgenen oder Entwürfen) oder Unterkategorien darin bricht das Werkzeug ab. Dafür sichert die App die Sammlung vorher ohne Nutzerdaten.

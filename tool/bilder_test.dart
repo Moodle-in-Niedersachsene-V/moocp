@@ -131,11 +131,11 @@ void main() {
 
       // Alles eingerichtet: Die echte Prüfung sähe auf diesem Rechner nach, und
       // stünde dort etwas nicht, zeigte der Dialog den echten Pfad im Bild.
-      Future<Einrichtungsstand> eingerichtet() async => Einrichtungsstand(werkzeuge: [
+      Future<Einrichtungsstand> eingerichtet(List<Einrichtungsprofil> _) async => Einrichtungsstand(werkzeuge: [
             Werkzeugstand(
                 werkzeug: ClaudeCode(const {}),
                 gewaehlt: true,
-                verbindung: Verbindung.aktuell,
+                verbindungen: [Profilverbindung(const Einrichtungsprofil('Moodle', 'moodle'), Verbindung.aktuell)],
                 skills: const [],
                 stand: const {},
                 entfernen: const {}),

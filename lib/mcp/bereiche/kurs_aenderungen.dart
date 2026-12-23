@@ -23,7 +23,7 @@ void kursAenderungenRegistrieren(
   final WerkzeugBereich(:server, :aufrufe, :moodle, :freigaben, :arbeitsordner) =
       bereich;
   // Activities the instance does not offer drop out of the types (E47).
-  final missing = bereich.offer.modules;
+  final missing = bereich.offer.missingModules;
   final quizHint = missing.contains('quiz')
       ? ''
       : 'Test mit mehreren Stufen Gesamtfeedback: einstellungen {"gesamtfeedback_grenzen": ["80%", "50%"]} und im Ordner feedbacktext[0].html bis feedbacktext[2].html (siehe aendern). ';

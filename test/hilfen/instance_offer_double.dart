@@ -28,12 +28,21 @@ class InstanceOfferDouble extends CourseBadgeDouble {
         ]
       };
     };
-    seiten['/course/edit.php'] = (q) => courseEditPage();
+    lesedienste['core_course_get_recent_courses'] = (_) => [
+          for (final id in recent) {'id': id, 'fullname': 'ZZ Kurs $id', 'shortname': 'ZZ$id', 'visible': true}
+        ];
+    seiten['/course/edit.php'] = (q) {
+      pageCourses.add('edit ${q['id']}');
+      return courseEditPage();
+    };
     final overview = seiten['/badges/index.php']!;
-    seiten['/badges/index.php'] = (q) => badgesError == null
-        ? overview(q)
-        : '<div class="box errorbox" data-rel="fatalerror">'
-            '<a href="https://docs.moodle.org/501/en/error/badges/$badgesError">x</a></div>';
+    seiten['/badges/index.php'] = (q) {
+      pageCourses.add('badges ${q['id']}');
+      return badgesError == null
+          ? overview(q)
+          : '<div class="box errorbox" data-rel="fatalerror">'
+              '<a href="https://docs.moodle.org/501/en/error/badges/$badgesError">x</a></div>';
+    };
   }
 
   /// The second own course with editing rights.
@@ -45,6 +54,12 @@ class InstanceOfferDouble extends CourseBadgeDouble {
 
   /// The own courses of the account.
   List<int> courses = [MoodleDoppel.kurs, kursB];
+
+  /// The courses visited last, newest first.
+  List<int> recent = [];
+
+  /// The pages of one course the app opened, as `<page> <course>`.
+  final pageCourses = <String>[];
 
   /// The chooser answers only after this completes.
   Completer<void>? chooserGate;

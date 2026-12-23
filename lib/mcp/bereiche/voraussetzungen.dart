@@ -8,7 +8,7 @@ import '../werkzeug_bereich.dart';
 void voraussetzungenRegistrieren(WerkzeugBereich bereich) {
   final WerkzeugBereich(:server, :aufrufe, :moodle, :freigaben) = bereich;
   // Without completion tracking on the instance (E47) there is no such condition.
-  final completionCondition = bereich.offer.completion
+  final completionCondition = bereich.offer.completionOff
       ? ''
       : 'abschluss {aktivitaet (Nummer, Name oder "vorige"), zustand (abgeschlossen | nicht_abgeschlossen | bestanden | '
           'nicht_bestanden)}; ';

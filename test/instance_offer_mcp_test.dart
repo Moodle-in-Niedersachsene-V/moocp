@@ -161,6 +161,28 @@ void main() {
     expect(s.client.gemeldet('notifications/tools/list_changed'), 1);
   });
 
+  test('status does not wait for a slow probe', () async {
+    final d = InstanceOfferDouble(missing: {'board'})..chooserGate = Completer<void>();
+    final s = await start(d, offerWait: Duration.zero);
+    final status = await s.ohneFreigabe('status', {}).timeout(const Duration(seconds: 5));
+    d.chooserGate!.complete();
+    expect(status, isNot(contains('nicht verfügbar')));
+  });
+
+  test('course pages are opened in a course visited last, which Moodle then marks as visited', () async {
+    final d = InstanceOfferDouble()..recent = [InstanceOfferDouble.kursB];
+    final s = await start(d);
+    await s.ohneFreigabe('status', {});
+    expect(d.pageCourses, ['badges ${InstanceOfferDouble.kursB}', 'edit ${InstanceOfferDouble.kursB}']);
+  });
+
+  test('no course visited last with editing rights: another own course', () async {
+    final d = InstanceOfferDouble()..recent = [99];
+    final s = await start(d);
+    await s.ohneFreigabe('status', {});
+    expect(d.pageCourses, ['badges ${MoodleDoppel.kurs}', 'edit ${MoodleDoppel.kurs}']);
+  });
+
   test('only reads, and the badge page yields nothing about people', () async {
     final s = await start(InstanceOfferDouble()..badges.add(DoubleBadge(31, 'ZZ Badge', awarded: true)));
     await s.ohneFreigabe('status', {});

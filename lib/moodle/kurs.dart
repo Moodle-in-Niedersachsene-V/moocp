@@ -359,12 +359,14 @@ Future<List<MeinKurs>> meineKurse(MoodleZugang moodle, {bool probe = false}) asy
 }
 
 /// Die zuletzt besuchten eigenen Kurse, neueste zuerst.
-Future<List<MeinKurs>> zuletztBesucht(MoodleZugang moodle, {int anzahl = 5}) async {
-  if (moodle.eigeneId == null) {
+Future<List<MeinKurs>> zuletztBesucht(MoodleZugang moodle, {int anzahl = 5, bool probe = false}) async {
+  if (!probe && moodle.eigeneId == null) {
     await moodle.eigeneIdErmitteln();
   }
-  final roh = await moodle.dienst('core_course_get_recent_courses',
-      {'userid': moodle.eigeneId, 'limit': anzahl.clamp(1, 20), 'offset': 0, 'sort': 'timeaccess desc'});
+  final args = <String, Object?>{'limit': anzahl.clamp(1, 20), 'offset': 0, 'sort': 'timeaccess desc'};
+  final roh = probe
+      ? await moodle.probeRecentCourses(args)
+      : await moodle.dienst('core_course_get_recent_courses', {'userid': moodle.eigeneId, ...args});
   return [
     for (final k in (roh as List? ?? const []))
       if (k is Map && _ganz(k['id']) != null)

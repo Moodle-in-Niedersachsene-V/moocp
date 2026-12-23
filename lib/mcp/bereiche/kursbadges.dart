@@ -83,7 +83,7 @@ Map<String, JsonSchema> _criteriaSchemas(String activity, {required String overa
 /// `kursbadge_extras_aendern`, `kursbadge_archivieren` and `kursbadge_loeschen`.
 void registerCourseBadges(WerkzeugBereich bereich) {
   final WerkzeugBereich(:server, :aufrufe, :moodle, :freigaben, :arbeitsordner) = bereich;
-  final completion = !bereich.offer.completion;
+  final completion = !bereich.offer.completionOff;
   // The criteria as the descriptions name them.
   final completionCriteria = completion ? 'Aktivitätsabschluss, Kursabschluss, ' : '';
 

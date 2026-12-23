@@ -384,7 +384,10 @@ class McpDienst implements AufrufKontext {
   void _probeOffer() {
     _forgetOffer();
     final counter = _offerCounter;
-    _offerProbe = probeInstanceOffer(moodle).then((offer) {
+    _offerProbe = probeInstanceOffer(
+      moodle,
+      failed: (e) => protokoll.eintrag(Art.info, 'Angebot der Instanz nicht festgestellt (${e.runtimeType}).'),
+    ).then((offer) {
       if (counter != _offerCounter) return;
       _offer = offer;
       if (offer.note case final note?) protokoll.eintrag(Art.info, 'Angebot der Instanz: ${note.split('. ').first}.');
@@ -392,10 +395,10 @@ class McpDienst implements AufrufKontext {
     });
   }
 
-  /// The exclusion list for `kurs_uebersicht` and `status`, once the probe of
-  /// this login is done.
+  /// The exclusion list for `kurs_uebersicht` and `status`. A probe that takes
+  /// longer than [angebotsFrist] does not hold them up: then there is none yet.
   Future<String?> _exclusionNote() async {
-    await _offerProbe;
+    await _offerProbe?.timeout(angebotsFrist, onTimeout: () {});
     return _offer.note;
   }
 

@@ -2930,12 +2930,12 @@ class MoodleZugang {
     return r;
   }
 
-  /// The settings form of a course badge (also as text if Moodle freezes it).
   /// The badge overview of [course] as Moodle answers it, error page included:
   /// the instance offer reads in it whether badges are switched off (E47).
   Future<Antwort> courseBadgeOverviewPage(int course) =>
       probeRead(Uri.parse('/badges/index.php?type=2&id=$course'), caller: _CourseBadgeCaller(this));
 
+  /// The settings form of a course badge (also as text if Moodle freezes it).
   Future<Antwort> courseBadgeSettings(CourseBadge b) => _badgePage(_CourseBadgeCaller(this, badge: b.id),
       '/badges/edit.php?id=${b.id}&action=badge', 'den Badge ${b.id} (Einstellungen)');
 
@@ -4339,6 +4339,14 @@ class MoodleZugang {
   /// The own courses, for [meineKurse] during that search.
   Future<Object?> probeCourses(Map<String, Object?> args) =>
       _probeService('core_course_get_enrolled_courses_by_timeline_classification', args);
+
+  /// The courses visited last, for [zuletztBesucht] during that search.
+  Future<Object?> probeRecentCourses(Map<String, Object?> args) async {
+    _pruefeAngemeldet();
+    if (_eigeneId == null && !_sso) await _roh('GET', _adresse('/login/index.php'));
+    if (_eigeneId == null) throw MoodleFehler('core_course_get_recent_courses: ohne eigene Nummer.');
+    return _probeService('core_course_get_recent_courses', {'userid': _eigeneId, ...args});
+  }
 
   /// A service during that search. [sesskey] would log in again, or log out,
   /// if the login page shows no session, so the key is fetched here.

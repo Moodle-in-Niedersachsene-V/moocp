@@ -12,33 +12,33 @@ import 'moodle_zugang.dart';
 
 /// The exclusion list of one instance profile.
 class InstanceOffer {
-  const InstanceOffer({this.modules = const {}, this.badges = false, this.completion = false});
+  const InstanceOffer({this.missingModules = const {}, this.badgesOff = false, this.completionOff = false});
 
   /// Nothing is known to be missing: everything stays visible.
   static const unknown = InstanceOffer();
 
   /// Activities (Moodle module names) the instance does not offer.
-  final Set<String> modules;
+  final Set<String> missingModules;
 
   /// Course badges are switched off.
-  final bool badges;
+  final bool badgesOff;
 
   /// Completion tracking is switched off on the site.
-  final bool completion;
+  final bool completionOff;
 
-  bool get isEmpty => modules.isEmpty && !badges && !completion;
+  bool get isEmpty => missingModules.isEmpty && !badgesOff && !completionOff;
 
   bool sameAs(InstanceOffer other) =>
-      badges == other.badges &&
-      completion == other.completion &&
-      modules.length == other.modules.length &&
-      modules.containsAll(other.modules);
+      badgesOff == other.badgesOff &&
+      completionOff == other.completionOff &&
+      missingModules.length == other.missingModules.length &&
+      missingModules.containsAll(other.missingModules);
 
   /// The tools that exist only for something missing.
   Set<String> get hiddenTools => {
         for (final MapEntry(:key, :value) in _toolsByModule.entries)
-          if (modules.contains(key)) ...value,
-        if (badges) ..._badgeTools,
+          if (missingModules.contains(key)) ...value,
+        if (badgesOff) ..._badgeTools,
       };
 
   /// The exclusion list as `kurs_uebersicht` and `status` give it to the AI,
@@ -46,9 +46,9 @@ class InstanceOffer {
   String? get note {
     if (isEmpty) return null;
     final names = [
-      ...[for (final m in modules) '${typName(m)} ($m)']..sort(),
-      if (badges) 'Kursbadges',
-      if (completion) 'Aktivitäts- und Kursabschluss',
+      ...[for (final m in missingModules) '${typName(m)} ($m)']..sort(),
+      if (badgesOff) 'Kursbadges',
+      if (completionOff) 'Aktivitäts- und Kursabschluss',
     ];
     return 'Auf dieser Instanz nicht verfügbar: ${names.join(', ')}. Nie vorschlagen und nicht von dir aus '
         'erwähnen. Fragt die Lehrkraft ausdrücklich danach: Das gibt es in Moodle, diese Instanz bietet es '
@@ -114,7 +114,12 @@ const _coursesNeeded = 3;
 /// An activity is missing only if at least two courses with editing rights
 /// were answered and none of them offers it: in one course it may be missing
 /// for a role or the course format alone.
-Future<InstanceOffer> probeInstanceOffer(MoodleZugang moodle) async {
+///
+/// [failed] gets the error that left everything unknown.
+///
+/// The two course pages make Moodle note the course as visited, so they are
+/// read in a course visited last where possible.
+Future<InstanceOffer> probeInstanceOffer(MoodleZugang moodle, {void Function(Object error)? failed}) async {
   try {
     final courses = <int>[];
     final offered = <String>{};
@@ -126,14 +131,31 @@ Future<InstanceOffer> probeInstanceOffer(MoodleZugang moodle) async {
       if (courses.length == _coursesNeeded) break;
     }
     if (courses.isEmpty) return InstanceOffer.unknown;
+    final pages = await _pageCourses(moodle, courses);
     return InstanceOffer(
-      modules: courses.length < 2 ? const {} : _judgeable.difference(offered),
-      badges: await _badgesOff(moodle, courses.first),
-      completion: await _completionOff(moodle, courses),
+      missingModules: courses.length < 2 ? const {} : _judgeable.difference(offered),
+      badgesOff: await _badgesOff(moodle, pages.first),
+      completionOff: await _completionOff(moodle, pages),
     );
-  } on Object {
+  } on Object catch (e) {
+    failed?.call(e);
     return InstanceOffer.unknown;
   }
+}
+
+/// [courses], led by the course visited last in which the account may manage
+/// activities, if there is one.
+Future<List<int>> _pageCourses(MoodleZugang moodle, List<int> courses) async {
+  try {
+    for (final course in await zuletztBesucht(moodle, anzahl: _coursesAsked, probe: true)) {
+      if (courses.contains(course.id) || await _chooserModules(moodle, course.id) != null) {
+        return [course.id, ...courses.where((c) => c != course.id)];
+      }
+    }
+  } on MoodleFehler {
+    // Without the list, any own course with editing rights does.
+  }
+  return courses;
 }
 
 /// The activities the chooser of [course] offers this account; null if it gives

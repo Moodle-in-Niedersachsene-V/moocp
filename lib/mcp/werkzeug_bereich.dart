@@ -68,10 +68,10 @@ class WerkzeugBereich {
   /// Pfad des Arbeitsordners (arbeitsordner.dart).
   final String arbeitsordner;
 
-  /// So lange wartet ein Werkzeug auf einen langen Vorgang ([mitZeitlimit]).
   /// What the instance does not offer (E47): selectable values and texts
   /// leave it out.
   final InstanceOffer offer;
+  /// So lange wartet ein Werkzeug auf einen langen Vorgang ([mitZeitlimit]).
   final Duration antwortfrist;
 
   /// Stellt die [antwortfrist] ([mitZeitlimit]); die Vorgabe ist die Uhr des

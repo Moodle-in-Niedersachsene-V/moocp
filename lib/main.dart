@@ -1016,6 +1016,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   /// gleich ersetzt wird. Und weil der MCP-Server zuletzt startet, hängt zu
   /// diesem Zeitpunkt noch keine Sitzung eines KI-Werkzeugs an der App.
   Future<void> _starten() async {
+    _standAnbieten();
     // Eine Stufe, die Rückfragen abschaltet, soll nicht unbemerkt weitergelten:
     // Sie steht beim Start im Protokoll und dauerhaft rot in der Titelzeile.
     // Das gilt für jedes Profil, nicht nur für das sichtbare: Ein anderes, das
@@ -1084,6 +1085,36 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     await _mcpStarten();
     _praesenzAnbieten();
     if (mounted) setState(() {});
+  }
+
+  /// Zeigt der Brücke schon während des Starts, wie es um jedes Profil steht,
+  /// damit `status` nie warten muss (#526).
+  void _standAnbieten() {
+    unawaited(
+      appStandAnbieten(standardKanalOrt, _profilStaende).then<void>(
+        (_) {},
+        onError: (Object e) => widget.protokoll.eintrag(Art.fehler, 'Stand der Profile nicht angeboten (${e.runtimeType})'),
+      ),
+    );
+  }
+
+  /// Der Stand je Profil, für `status` (#526).
+  String _profilStaende() {
+    if (!mounted) return '';
+    // Beim Start hält jeder Dialog alles auf, was danach kommt.
+    final startDialog = !_eingerichtet && ModalRoute.of(context)?.isCurrent == false;
+    String stand(Instanz i) {
+      final dialog = startDialog || i.freigaben.aktuell != null;
+      if (i.moodle.anmeldungBesteht) return dialog ? 'angemeldet, wartet auf Dialog' : 'angemeldet';
+      if (dialog) return 'wartet auf Dialog';
+      if (_startVersuche.containsKey(i) || (identical(i, _aktiv) && _beschaeftigt)) return 'meldet sich gerade an';
+      return _eingerichtet ? 'wartet auf Anmeldung' : 'moocp startet noch';
+    }
+
+    return [
+      'Stand je Profil:',
+      for (final i in _instanzen) '- ${_profilFuer(i).name} (${i.dienst.profil.mcpName}): ${stand(i)}',
+    ].join('\n');
   }
 
   bool _praesenzAngeboten = false;
@@ -1642,6 +1673,9 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   /// Startet den MCP-Server, sobald die App eingerichtet und angemeldet ist
   /// (mcpServerStarten).
   Future<void> _mcpStarten() async {
+    for (final i in _instanzen) {
+      i.dienst.profilStaende = _profilStaende;
+    }
     await mcpServerStarten(
       [..._instanzen],
       eingerichtet: _eingerichtet,

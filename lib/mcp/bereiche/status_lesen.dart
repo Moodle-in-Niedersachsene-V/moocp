@@ -55,6 +55,7 @@ void statusLesenRegistrieren(
   WerkzeugBereich bereich, {
   required String Function(McpServer server) clientName,
   required Future<String?> Function() exclusionNote,
+  String? Function()? profilStaende,
 }) {
   final WerkzeugBereich(:server, :aufrufe, :moodle, :freigaben) = bereich;
   final ao = bereich.arbeitsordner;
@@ -71,6 +72,7 @@ void statusLesenRegistrieren(
     nurLesen: true,
     ausfuehren: (a) async {
       final excluded = await exclusionNote();
+      final staende = profilStaende?.call();
       return 'Angemeldet: ${moodle.anmeldungBesteht ? "ja" : "nein -- bitte in der App anmelden"}\n'
         'Profil: ${bereich.profil.name} (${bereich.profil.mcpName})\n'
         // The whole instance address with scheme, port and base path: the
@@ -88,7 +90,8 @@ void statusLesenRegistrieren(
         'Bestätigungen: ${freigaben.stufe.text} -- ${_stufenText[freigaben.stufe]}\n'
         'Die Stufe stellt allein die Lehrkraft in der App ein. Richte dich danach, wenn du '
         'Freigaben ankündigst, und schlage nie vor, sie zu senken.'
-        '${excluded == null ? '' : '\n$excluded'}';
+        '${excluded == null ? '' : '\n$excluded'}'
+        '${staende == null || staende.isEmpty ? '' : '\n$staende'}';
     },
   );
 

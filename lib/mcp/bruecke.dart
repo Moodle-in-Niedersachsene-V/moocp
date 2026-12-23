@@ -86,6 +86,7 @@ Future<int> brueckeStarten(List<String> argumente) async {
       listeHolen: () => werkzeuglisteFuerStart(exe, profil),
       appStarten: () => moocpStarten(exe),
       appLaeuft: () => appLaeuft(standardKanalOrt, profil: profil),
+      appStand: () => appStand(standardKanalOrt),
       profilName: profil,
     );
   }
@@ -227,6 +228,7 @@ class Bruecke {
     required this.listeHolen,
     required this.appStarten,
     this.appLaeuft,
+    this.appStand,
     this.profilName = standardProfilName,
     // Kürzer als das Zeitlimit des Clients (einrichtung.dart): Die KI soll den Hinweis
     // „moocp ist noch nicht bereit" bekommen, nicht nur eine Zeitüberschreitung.
@@ -261,6 +263,12 @@ class Bruecke {
   /// Versuch neu: Die App zeigt ihre Anwesenheit erst nach den automatischen
   /// Anmeldungen beim Start. Ohne Angabe wartet sie immer.
   final Future<bool> Function()? appLaeuft;
+
+  /// Der Stand je Profil, wie ihn die laufende App nennt (kanal.dart,
+  /// appStand). Damit antwortet die Brücke selbst auf `status`, wenn für dieses
+  /// Profil kein Server läuft: `status` wartet nie (#526). Ohne Angabe verhält
+  /// sich `status` wie jedes Werkzeug.
+  final Future<String?> Function()? appStand;
 
   /// Der technische Name des Profils (`--profil`), für die Meldung.
   final String profilName;
@@ -368,7 +376,11 @@ class Bruecke {
         // meldet sie sich beim Verbinden selbst als initialisiert.
         return;
       case String():
-        if (id != null) return _aufruf(zeile, id, werkzeug: methode == 'tools/call');
+        if (id != null) {
+          final params = n['params'];
+          final status = appStand != null && methode == 'tools/call' && params is Map && params['name'] == 'status';
+          return _aufruf(zeile, id, werkzeug: methode == 'tools/call', status: status);
+        }
         if (methode == 'notifications/cancelled') {
           final r = (n['params'] as Map?)?['requestId'];
           if (r != null && _offen.contains(r)) _abgebrochen.add(r);
@@ -441,10 +453,10 @@ class Bruecke {
   /// Alles andere braucht die App. Für einen Werkzeugaufruf startet die
   /// Brücke sie, wenn sie nicht läuft; scheitert das, bekommt das Modell
   /// den Grund als Ergebnis des Werkzeugs und kann ihn der Lehrkraft sagen.
-  Future<void> _aufruf(String zeile, Object id, {required bool werkzeug}) async {
+  Future<void> _aufruf(String zeile, Object id, {required bool werkzeug, bool status = false}) async {
     _offen.add(id);
     try {
-      await _aufrufen(zeile, id, werkzeug: werkzeug);
+      await (status ? _status(zeile, id) : _aufrufen(zeile, id, werkzeug: werkzeug));
     } finally {
       _offen.remove(id);
       _abgebrochen.remove(id);
@@ -459,33 +471,69 @@ class Bruecke {
     // Abgebrochen, während die Brücke auf die App wartete: nicht mehr
     // senden und nicht antworten -- der Client will keine Antwort mehr.
     if (_abgebrochen.contains(id)) return;
-    if (grund == null && _kanal != null) {
-      _neueVerbindungMelden();
-      final erledigt = _ausstehend[id] = Completer<void>();
-      _senden(zeile);
-      // Bis die Antwort da ist: Endet stdin, bevor sie kommt, soll sie noch
-      // hinausgehen, ehe die Brücke die Verbindung schließt.
-      await erledigt.future;
-      return;
-    }
+    if (grund == null && _kanal != null) return _anDieApp(zeile, id);
     final text = grund ?? _laeuftNicht;
     if (werkzeug) {
-      ausgabe(
-        jsonEncode({
-          'jsonrpc': '2.0',
-          'id': id,
-          'result': {
-            'content': [
-              {'type': 'text', 'text': text},
-            ],
-            'isError': true,
-          },
-        }),
-      );
+      _ergebnis(id, text, fehler: true);
     } else {
       _fehler(id, -32000, text);
     }
   }
+
+  Future<void> _anDieApp(String zeile, Object id) async {
+    _neueVerbindungMelden();
+    final erledigt = _ausstehend[id] = Completer<void>();
+    _senden(zeile);
+    // Bis die Antwort da ist: Endet stdin, bevor sie kommt, soll sie noch
+    // hinausgehen, ehe die Brücke die Verbindung schließt.
+    await erledigt.future;
+  }
+
+  /// `status` wartet nie (#526): Läuft der Server des Profils, antwortet er,
+  /// sonst die Brücke mit dem Stand, den die App nennt. Läuft die App nicht,
+  /// startet die Brücke sie, wartet aber nicht auf sie.
+  Future<void> _status(String zeile, Object id) async {
+    String? grund;
+    // Wartet schon ein anderer Aufruf auf die App, stellt `status` sich nicht an.
+    if (_kanal == null && _verbindet == null) {
+      grund = await _verbinden(starten: false).timeout(listenFrist, onTimeout: () => null);
+    }
+    if (_abgebrochen.contains(id)) return;
+    if (_kanal != null) return _anDieApp(zeile, id);
+    // Ein unsicherer Kanal: sagen, was ist, und nichts starten.
+    if (grund != null && grund != _laeuftNicht && grund != _abgerissen) {
+      return _ergebnis(id, grund, fehler: true);
+    }
+    final stand = await appStand!();
+    if (_abgebrochen.contains(id)) return;
+    if (stand != null) {
+      // Die App erfährt, welches Profil gebraucht wird, und zeigt es an.
+      await appLaeuft?.call();
+      return _ergebnis(
+        id,
+        'Angemeldet: nein oder noch nicht bereit (Profil $profilName).\n$stand\n'
+        'Bei „wartet auf …“ die Lehrkraft bitten, das in moocp zu erledigen, sonst in einigen '
+        'Sekunden status noch einmal aufrufen.',
+      );
+    }
+    if (!await appStarten()) {
+      return _ergebnis(id, 'moocp läuft nicht und ließ sich nicht starten: die App starten und bei Moodle anmelden.', fehler: true);
+    }
+    _ergebnis(id, 'Angemeldet: nein. moocp lief nicht und wird gestartet; in etwa 30 Sekunden status noch einmal aufrufen.');
+  }
+
+  void _ergebnis(Object id, String text, {bool fehler = false}) => ausgabe(
+    jsonEncode({
+      'jsonrpc': '2.0',
+      'id': id,
+      'result': {
+        'content': [
+          {'type': 'text', 'text': text},
+        ],
+        'isError': fehler,
+      },
+    }),
+  );
 
   /// Hat der Client seine Werkzeugliste von der Brücke, bevor es diese
   /// Verbindung zur App gab (die App lief noch nicht oder wurde neu

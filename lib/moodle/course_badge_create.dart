@@ -10,11 +10,11 @@
 
 import 'dart:io';
 
-import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 import 'package:path/path.dart' as p;
 
 import '../freigabe.dart';
+import 'course_badge_forms.dart';
 import 'course_badge_pages.dart';
 import 'formular.dart';
 import 'formular_lesen.dart';
@@ -68,22 +68,9 @@ class _Progress {
 // Arguments
 // ---------------------------------------------------------------------------
 
-DateTime _date(Object? raw, String what) {
-  final text = '${raw ?? ''}'.trim();
-  final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(text);
-  if (m != null) {
-    final d = DateTime(int.parse(m[1]!), int.parse(m[2]!), int.parse(m[3]!));
-    if (_isoDate(d) == text) return d;
-  }
-  throw MoodleFehler('$what: ein Datum in der Form JJJJ-MM-TT angeben.');
-}
-
-String _isoDate(DateTime d) =>
-    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
-
 /// Moodle takes a date as its midnight and refuses one that has passed.
 DateTime _futureDate(Object? raw, String what) {
-  final d = _date(raw, what);
+  final d = badgeDate(raw, what);
   if (!d.isAfter(DateTime.now())) throw MoodleFehler('$what: Das Datum muss in der Zukunft liegen.');
   return d;
 }
@@ -125,7 +112,7 @@ _Criterion? _criterionOf(Object? raw, String what) {
   return (
     activities: {for (final c in list) (c as num).toInt()}.toList(),
     all: method == 'alle',
-    by: o['frist'] == null ? null : _date(o['frist'], '$what, aktivitaetsabschluss.frist'),
+    by: o['frist'] == null ? null : badgeDate(o['frist'], '$what, aktivitaetsabschluss.frist'),
     description: '${o['beschreibung'] ?? ''}'.trim(),
   );
 }
@@ -159,56 +146,18 @@ Future<_Badge> _badgeOf(Map<String, Object?> raw, int index, String workFolder) 
 // The forms
 // ---------------------------------------------------------------------------
 
-dom.Element? _formWith(String html, String marker) => html_parser
-    .parse(html)
-    .querySelectorAll('form')
-    .where((f) => f.querySelector('input[name="$marker"]') != null)
-    .firstOrNull;
-
 const _badgeMarker = '_qf__core_badges_form_badge';
 const _criterionMarker = '_qf__edit_criteria_form';
 
 Future<Formular> _newBadgeForm(MoodleZugang moodle, int course) async {
   final page = await moodle.courseBadgeNewForm(course);
-  final form = _formWith(page.text, _badgeMarker);
+  final form = badgeFormWith(page.text, _badgeMarker);
   final details = Seitenangaben.aus(page.text);
   final action = form?.attributes['action'];
   if (form == null || action == null || details.kurs != course) {
     throw MoodleFehler('Moodle zeigt für Kurs $course kein Formular für einen neuen Badge.');
   }
   return Formular(form, formularFelder(form), aktionsPfad(page, action), details, const {}, page);
-}
-
-/// A Moodle form answered without redirect: throws [FormularAbgelehnt] only if
-/// the form came back with a field error (or a filter refused it), which proves
-/// nothing was saved (E37, as in `absenden`). Only errors of fields the caller
-/// set are quoted.
-Never _refused(Antwort response, String marker, String what, Set<String> fields) {
-  final form = response.status == 200 ? _formWith(response.text, marker) : null;
-  final rows = [
-    for (final row in form?.querySelectorAll('.fitem.has-danger') ?? const <dom.Element>[])
-      (
-        name: row.id.replaceFirst(RegExp(r'^f(item|group)_id_'), ''),
-        text: row.querySelector('.invalid-feedback[id^="id_error_"]')?.text.replaceAll(RegExp(r'\s+'), ' ').trim() ?? '',
-      ),
-  ].where((r) => r.text.isNotEmpty).toList();
-  if (response.status != 403 && rows.isEmpty) {
-    throw MoodleFehler('Moodle antwortete beim Speichern ($what) mit HTTP ${response.status}. Der Schreibausgang ist unklar.');
-  }
-  final errors = <String>{};
-  var other = false;
-  for (final row in rows) {
-    if (fields.contains(row.name)) {
-      errors.add('${row.name}: ${row.text}');
-    } else {
-      other = true;
-    }
-  }
-  throw FormularAbgelehnt([
-    'Moodle hat $what nicht angenommen (HTTP ${response.status}).',
-    ...errors,
-    if (other) 'Fehler in weiteren Feldern, etwa den Angaben der Instanz.',
-  ].join(' '));
 }
 
 /// The fields of the new-badge form with the values of [badge]; everything else,
@@ -259,7 +208,7 @@ Future<void> _createBadge(MoodleZugang moodle, int course, Formular form, Felder
   final response = await moodle.createCourseBadge(course, form.aktion, fields);
   final target = moodle.umleitungsziel(response);
   if (target == null) {
-    _refused(response, _badgeMarker, 'den Badge',
+    refusedBadgeForm(response, _badgeMarker, 'den Badge',
         const {'name', 'description', 'image', 'expirydategr', 'version', 'language', 'imagecaption'});
   }
   // Moodle goes on to the criteria page of the new badge, or its overview.
@@ -280,7 +229,7 @@ Future<Future<void> Function()> _prepareCriterion(MoodleZugang moodle, int cours
   final created = id == null ? null : await _courseBadge(moodle, course, id);
   if (created == null) throw MoodleFehler('Der neue Badge steht nicht in der Liste des Kurses.');
   final page = await moodle.courseBadgeCriterionForm(created);
-  final form = _formWith(page.text, _criterionMarker);
+  final form = badgeFormWith(page.text, _criterionMarker);
   if (form == null) {
     throw MoodleFehler('Moodle zeigt kein Formular für das Kriterium Aktivitätsabschluss. '
         'Ist die Abschlussverfolgung im Kurs eingeschaltet?');
@@ -298,7 +247,7 @@ Future<Future<void> Function()> _prepareCriterion(MoodleZugang moodle, int cours
     final response = await moodle.saveCourseBadgeCriterion(created, fields);
     final target = moodle.umleitungsziel(response);
     if (target != null && target.path.endsWith('/badges/criteria.php')) return;
-    _refused(response, _criterionMarker, 'das Kriterium', const {'description', 'methodgr', 'agg'});
+    refusedBadgeForm(response, _criterionMarker, 'das Kriterium', const {'description', 'methodgr', 'agg'});
   };
 }
 
@@ -315,7 +264,7 @@ Future<List<String>> _criterionDeviations(MoodleZugang moodle, CourseBadge creat
   final page = await moodle.courseBadgeCriteria(created);
   if (parseBadgeCriteria(page.text).isEmpty) return ['Kriterium fehlt'];
   final stored = await moodle.courseBadgeCriterionForm(created, stored: true);
-  final form = _formWith(stored.text, _criterionMarker);
+  final form = badgeFormWith(stored.text, _criterionMarker);
   if (form == null) throw MoodleFehler('Das gespeicherte Kriterium ist nicht zu lesen.');
   final fields = formularFelder(form);
   final ticked = {
@@ -388,7 +337,7 @@ Future<Rueckprobe> _readBack(
 
 String _approvalLine(_Badge b, Map<int, KursAktivitaet> activities) {
   final expiry = switch (b.expiry.kind) {
-    '1' => 'läuft ab am ${_isoDate(b.expiry.date!)}',
+    '1' => 'läuft ab am ${isoDate(b.expiry.date!)}',
     '2' => 'läuft ${b.expiry.number} '
         '${b.expiry.number == 1 ? _unitNames[b.expiry.unit]!.$1 : _unitNames[b.expiry.unit]!.$2} nach der Verleihung ab',
     _ => 'läuft nie ab',
@@ -402,7 +351,7 @@ String _approvalLine(_Badge b, Map<int, KursAktivitaet> activities) {
       'ohne Kriterium'
     else
       'Abschluss ${c.all ? 'aller' : 'einer'} von: ${c.activities.map((id) => '„${activities[id]!.name}“').join(', ')}'
-          '${c.by == null ? '' : ' bis ${_isoDate(c.by!)}'}',
+          '${c.by == null ? '' : ' bis ${isoDate(c.by!)}'}',
   ].join(' – ');
 }
 

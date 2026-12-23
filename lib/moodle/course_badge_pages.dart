@@ -235,3 +235,90 @@ BadgeExpiryFields? parseBadgeExpiryFields(String html) {
     unit: value('expireperiod[timeunit]'),
   );
 }
+
+/// The endorsement of a badge. [date] is `JJJJ-MM-TT`, or the text of the page
+/// if Moodle freezes the form.
+typedef BadgeEndorsement = ({String name, String email, String url, String date, String claimUrl, String comment});
+
+/// One alignment of a badge.
+typedef BadgeAlignment = ({String name, String url, String framework, String code, String description});
+
+/// One related badge of the related page; [type] is Moodle's word for course or
+/// site badge.
+typedef RelatedBadge = ({int id, String name, String type});
+
+/// The endorsement page: what is stored and whether Moodle lets it be edited (it
+/// freezes the extras of an active or locked badge).
+typedef EndorsementPage = ({BadgeEndorsement? endorsement, bool editable});
+
+String _selected(dom.Document doc, String name) {
+  final e = _control(doc, name);
+  return e?.querySelectorAll('option').where((o) => o.attributes.containsKey('selected')).firstOrNull?.attributes['value'] ??
+      '';
+}
+
+/// Parses `endorsement.php?id=…`.
+EndorsementPage parseBadgeEndorsement(String html) {
+  final doc = html_parser.parse(html);
+  final name = _field(doc, 'issuername');
+  if (name == null) throw const FormatException('Das Formular der Empfehlung fehlt.');
+  final editable = _control(doc, 'issuername') != null;
+  if (name.isEmpty) return (endorsement: null, editable: editable);
+  String date;
+  if (_control(doc, 'dateissued[day]') == null) {
+    date = _oneLine(doc.querySelector('#fitem_id_dateissued .felement, #fgroup_id_dateissued .felement')?.text);
+  } else {
+    String two(String part) => _selected(doc, 'dateissued[$part]').padLeft(2, '0');
+    date = '${_selected(doc, 'dateissued[year]')}-${two('month')}-${two('day')}';
+  }
+  return (
+    endorsement: (
+      name: name,
+      email: _field(doc, 'issueremail') ?? '',
+      url: _field(doc, 'issuerurl') ?? '',
+      date: date,
+      claimUrl: _field(doc, 'claimid') ?? '',
+      comment: _field(doc, 'claimcomment') ?? '',
+    ),
+    editable: editable,
+  );
+}
+
+/// The numbers of the alignments the page `alignment.php?id=[badge]` links to.
+List<int> parseBadgeAlignmentIds(String html, {required int badge}) {
+  final ids = <int>{};
+  for (final a in html_parser.parse(html).querySelectorAll('a[href]')) {
+    final q = _linkTo(a, 'alignment.php');
+    final id = int.tryParse(q?['alignmentid'] ?? '');
+    if (q != null && q['id'] == '$badge' && id != null && id > 0) ids.add(id);
+  }
+  return [...ids];
+}
+
+/// Parses the form of one alignment.
+BadgeAlignment parseBadgeAlignment(String html) {
+  final doc = html_parser.parse(html);
+  final name = _field(doc, 'targetname');
+  if (name == null) throw const FormatException('Das Formular der Ausrichtung fehlt.');
+  return (
+    name: name,
+    url: _field(doc, 'targeturl') ?? '',
+    framework: _field(doc, 'targetframework') ?? '',
+    code: _field(doc, 'targetcode') ?? '',
+    description: (_field(doc, 'targetdescription') ?? '').replaceAll('\r\n', '\n'),
+  );
+}
+
+/// The related badges the table of `related.php?id=[badge]` lists.
+List<RelatedBadge> parseRelatedBadges(String html, {required int badge}) {
+  final related = <int, RelatedBadge>{};
+  for (final tr in html_parser.parse(html).querySelectorAll('table tr')) {
+    final link = tr.querySelectorAll('a[href]').where((a) => _linkTo(a, 'overview.php') != null).firstOrNull;
+    if (link == null) continue;
+    final id = int.tryParse(_linkTo(link, 'overview.php')?['id'] ?? '');
+    if (id == null || id < 1 || id == badge) continue;
+    final cells = [for (final c in tr.children) if (c.localName == 'td' || c.localName == 'th') c];
+    related[id] = (id: id, name: _oneLine(link.text), type: cells.length > 3 ? _oneLine(cells[3].text) : '');
+  }
+  return [...related.values];
+}

@@ -680,10 +680,21 @@ final class CourseBadge {
 /// badge and the two services that switch it, and, for [newBadgeCourse], the
 /// form for a new badge of that course. Neither the general blocklist exception nor the general allowlist applies.
 class _CourseBadgeCaller extends _EingebauteWerkzeuge {
-  _CourseBadgeCaller(super.zugang, {this.badge, this.newBadgeCourse, this.related = const {}, this.removal});
+  _CourseBadgeCaller(super.zugang,
+      {this.badge,
+      this.course,
+      this.otherBadges = const {},
+      this.newBadgeCourse,
+      this.related = const {},
+      this.removal});
 
   final int? badge;
   final int? newBadgeCourse;
+
+  /// The course of [badge] and the badges of that course a criterion may name
+  /// (#587); only for saving a criterion.
+  final int? course;
+  final Set<int> otherBadges;
 
   /// Other badges of the course of [badge] whose relation this caller may add
   /// or remove (#588).
@@ -701,6 +712,8 @@ class _CourseBadgeCaller extends _EingebauteWerkzeuge {
       anhang == null &&
       _zugang.erlaubtFuerKursbadge(methode, uri,
           badge: badge,
+          course: course,
+          otherBadges: otherBadges,
           newBadgeCourse: newBadgeCourse,
           related: related,
           removal: removal,
@@ -1301,18 +1314,18 @@ class MoodleZugang {
       nurKursbadge: true,
     ),
     Erlaubt(
-      'GET', r'^/badges/criteria_settings\.php$', 'Kursbadge: Kriterium Aktivitätsabschluss lesen',
-      parameter: (q) =>
-          _nummer(q['badgeid']) && q['type'] == '1' && (q.length == 2 || q.length == 3 && q['edit'] == '1'),
+      'GET', r'^/badges/criteria_settings\.php$', 'Kursbadge: ein Kriterium lesen',
+      parameter: (q) => _criterionQuery(q, courseBadgeCriterionTypes),
       nurKursbadge: true,
     ),
-    Erlaubt(
-      'POST', r'^/badges/criteria_settings\.php$', 'Kursbadge: Kriterium Aktivitätsabschluss speichern',
-      parameter: (q) =>
-          _nummer(q['badgeid']) && q['type'] == '1' && (q.length == 2 || q.length == 3 && q['edit'] == '1'),
-      formular: _activityCriterionForm,
-      nurKursbadge: true,
-    ),
+    // One rule per type: a form is only saved to the address of its own type.
+    for (final type in courseBadgeCriterionTypes)
+      Erlaubt(
+        'POST', r'^/badges/criteria_settings\.php$', 'Kursbadge: ein Kriterium speichern',
+        parameter: (q) => _criterionQuery(q, {type}),
+        formular: (f) => _criterionForm(type, f),
+        nurKursbadge: true,
+      ),
     Erlaubt(
       'POST', r'^/badges/edit\.php$', 'Kursbadge ändern',
       parameter: (q) => q.isEmpty,
@@ -1320,14 +1333,20 @@ class MoodleZugang {
       nurKursbadge: true,
     ),
     Erlaubt(
-      'GET', r'^/badges/criteria_action\.php$', 'Kursbadge: Kriterium Aktivitätsabschluss entfernen',
+      'GET', r'^/badges/criteria_action\.php$', 'Kursbadge: ein Kriterium entfernen',
       parameter: (q) =>
           q.length == 5 &&
           _nummer(q['badgeid']) &&
           q['delete'] == '1' &&
-          q['type'] == '1' &&
+          courseBadgeCriterionTypes.any((t) => q['type'] == '$t') &&
           q['confirm'] == '1' &&
           _gesetzt(q['sesskey']),
+      nurKursbadge: true,
+    ),
+    Erlaubt(
+      'GET', r'^/badges/criteria\.php$', 'Kursbadge: Verknüpfung der Kriterien setzen',
+      parameter: (q) =>
+          q.length == 3 && _nummer(q['id']) && _gesetzt(q['sesskey']) && const {'1', '2'}.contains(q['update']),
       nurKursbadge: true,
     ),
     Erlaubt(
@@ -2691,6 +2710,8 @@ class MoodleZugang {
   /// course badges asks.
   bool erlaubtFuerKursbadge(String methode, Uri uri,
       {int? badge,
+      int? course,
+      Set<int> otherBadges = const {},
       int? newBadgeCourse,
       Set<int> related = const {},
       BadgeRemoval? removal,
@@ -2717,6 +2738,14 @@ class MoodleZugang {
         if (badge == null || rumpf == null || _badgeServiceTarget(q, rumpf) != badge) return false;
       case '/badges/criteria_settings.php' || '/badges/criteria_action.php':
         if (badge == null || q['badgeid'] != '$badge') return false;
+        // A criterion names only the course of the badge and badges the app
+        // found in that course (#587).
+        for (final f in formular ?? const <MapEntry<String, String>>[]) {
+          if (RegExp(r'^course_\d+$').hasMatch(f.key) && (f.key != 'course_$course' || f.value != '$course')) {
+            return false;
+          }
+          if (f.key == 'badge_badges[]' && !otherBadges.any((id) => f.value == '$id')) return false;
+        }
       case '/badges/related_action.php':
         if (badge == null || q['badgeid'] != '$badge' || !related.any((r) => q['relatedid'] == '$r')) return false;
       case '/badges/related.php' when formular != null:
@@ -2788,13 +2817,25 @@ class MoodleZugang {
       f.any((e) => e.key == 'courseid') &&
       f.any((e) => e.key == 'action');
 
-  /// The criterion "activity completion" with at least one activity. A field
-  /// that would override the address (Moodle reads the form first) is refused.
-  static bool _activityCriterionForm(Felder f) =>
+  /// The address of one criterion of a badge; with `edit=1` the stored one.
+  static bool _criterionQuery(Map<String, String> q, Set<int> types) =>
+      _nummer(q['badgeid']) &&
+      types.any((t) => q['type'] == '$t') &&
+      (q.length == 2 || q.length == 3 && q['edit'] == '1');
+
+  /// The form of a criterion of [type] with at least one choice. A field that
+  /// would override the address (Moodle reads the form first) is refused.
+  static bool _criterionForm(int type, Felder f) =>
       _marke(f, RegExp(r'^_qf__edit_criteria_form$')) &&
       _gesetzt(wertIn(f, 'sesskey')) &&
       !f.any((e) => const {'badgeid', 'type', 'edit', 'crit', 'addcourse', 'submitcourse', 'cancel'}.contains(e.key)) &&
-      f.any((e) => RegExp(r'^module_[1-9]\d*$').hasMatch(e.key) && e.value == e.key.substring(7));
+      f.any((e) => switch (type) {
+            1 => RegExp(r'^module_[1-9]\d*$').hasMatch(e.key) && e.value == e.key.substring(7),
+            2 => RegExp(r'^role_[1-9]\d*$').hasMatch(e.key) && e.value == e.key.substring(5),
+            4 => RegExp(r'^course_[1-9]\d*$').hasMatch(e.key) && e.value == e.key.substring(7),
+            7 => e.key == 'badge_badges[]' && _nummer(e.value),
+            _ => false,
+          });
 
   /// The most pages of the badge overview the app reads (30 badges a page).
   static const _badgePagesAtMost = 100;
@@ -2885,29 +2926,39 @@ class MoodleZugang {
   Future<Antwort> createCourseBadge(int course, String path, Felder fields) =>
       sendenAls(_CourseBadgeCaller(this, newBadgeCourse: course), Uri.parse(path), fields);
 
-  /// The form of the criterion "activity completion" of a badge; with [stored]
-  /// the one already saved.
-  Future<Antwort> courseBadgeCriterionForm(CourseBadge b, {bool stored = false}) => _badgePage(
+  /// The form of the criterion of [type] of a badge; with [stored] the one
+  /// already saved.
+  Future<Antwort> courseBadgeCriterionForm(CourseBadge b, int type, {bool stored = false}) => _badgePage(
       _CourseBadgeCaller(this, badge: b.id),
-      '/badges/criteria_settings.php?badgeid=${b.id}&type=1${stored ? '&edit=1' : ''}',
-      'das Kriterium Aktivitätsabschluss von Badge ${b.id}');
+      '/badges/criteria_settings.php?badgeid=${b.id}&type=$type${stored ? '&edit=1' : ''}',
+      'ein Kriterium von Badge ${b.id}');
 
-  /// Saves the criterion "activity completion"; follows no redirect.
-  Future<Antwort> saveCourseBadgeCriterion(CourseBadge b, Felder fields, {bool stored = false}) => sendenAls(
+  /// Saves the criterion of [type]; follows no redirect. [others] are the badges
+  /// the criterion "other badges" may name: only those of the same course.
+  Future<Antwort> saveCourseBadgeCriterion(CourseBadge b, int type, Felder fields,
+          {bool stored = false, List<CourseBadge> others = const []}) =>
+      sendenAls(
+          _CourseBadgeCaller(this, badge: b.id, course: b.course, otherBadges: {
+            for (final o in others)
+              if (o.course == b.course) o.id,
+          }),
+          Uri.parse('/badges/criteria_settings.php?badgeid=${b.id}&type=$type${stored ? '&edit=1' : ''}'),
+          fields);
+
+  /// Sets whether all or any of the criteria of a badge have to be met (#587).
+  Future<Antwort> setCourseBadgeAggregation(CourseBadge b, String sesskey, {required bool all}) => aufrufenAls(
       _CourseBadgeCaller(this, badge: b.id),
-      Uri.parse('/badges/criteria_settings.php?badgeid=${b.id}&type=1${stored ? '&edit=1' : ''}'),
-      fields);
+      Uri.parse('/badges/criteria.php?id=${b.id}&sesskey=$sesskey&update=${all ? 1 : 2}'));
 
   /// Submits the settings or message form of a badge (#586); follows no
   /// redirect.
   Future<Antwort> updateCourseBadge(CourseBadge b, String path, Felder fields) =>
       sendenAls(_CourseBadgeCaller(this, badge: b.id), Uri.parse(path), fields);
 
-  /// Removes the criterion "activity completion" of a badge; follows no
-  /// redirect.
-  Future<Antwort> removeCourseBadgeCriterion(CourseBadge b, String sesskey) => aufrufenAls(
+  /// Removes the criterion of [type] of a badge; follows no redirect.
+  Future<Antwort> removeCourseBadgeCriterion(CourseBadge b, int type, String sesskey) => aufrufenAls(
       _CourseBadgeCaller(this, badge: b.id),
-      Uri.parse('/badges/criteria_action.php?badgeid=${b.id}&delete=1&type=1&confirm=1&sesskey=$sesskey'));
+      Uri.parse('/badges/criteria_action.php?badgeid=${b.id}&delete=1&type=$type&confirm=1&sesskey=$sesskey'));
 
   /// Lets Moodle copy a badge: the copy is switched off and not issued. Follows
   /// no redirect; it names the copy.

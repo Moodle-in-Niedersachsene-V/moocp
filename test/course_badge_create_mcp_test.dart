@@ -137,7 +137,7 @@ void _cases(String basispfad) {
     expect(a, contains('Badge 3 von 4 „ZZ Ohne“ (ID 42):'));
     expect(a, contains('(ID 42) angelegt, ausgeschaltet, aber nicht wie verlangt. verified: false'));
     expect(a, contains('Abschlussverfolgung'));
-    expect(a, contains('Kriterium fehlt'));
+    expect(a, contains('Kriterium Aktivitätsabschluss fehlt'));
     expect(a, contains('Badge 4 von 4 „ZZ Vier“ (ID 43):'));
     expect(doppel.badges.map((b) => b.name), ['ZZ Eins', 'ZZ Ohne', 'ZZ Vier']);
     expect(stand.sperren, isEmpty);

@@ -65,8 +65,13 @@ final RegExp _badgeRule = RegExp(r'/badges/');
 final RegExp _courseBadgeOverview =
     RegExp(r'^/badges/index\.php\?type=2&id=(?!1(?:&|$))[1-9]\d{0,9}(&page=[1-9]\d{0,3})?$');
 
+/// The criterion types the app sets (#587): 1 activity completion, 2 manual
+/// award by role, 4 course completion, 7 other badges. Competencies (9) and
+/// every other type stay blocked.
+const courseBadgeCriterionTypes = {1, 2, 4, 7};
+
 /// The pages of one badge that name only its number: settings, message,
-/// criteria and the criterion "activity completion" (type 1; with `edit=1` the
+/// criteria and the criteria of [courseBadgeCriterionTypes] (with `edit=1` the
 /// stored one, #585), and the address the two edit forms submit to, which puts
 /// the number into the body (#586). Which number is allowed is decided by the
 /// caller.
@@ -75,8 +80,10 @@ List<String> _courseBadgePages(int badge) => [
       '/badges/edit.php?id=$badge&action=message',
       '/badges/edit.php',
       '/badges/criteria.php?id=$badge',
-      '/badges/criteria_settings.php?badgeid=$badge&type=1',
-      '/badges/criteria_settings.php?badgeid=$badge&type=1&edit=1',
+      for (final type in courseBadgeCriterionTypes) ...[
+        '/badges/criteria_settings.php?badgeid=$badge&type=$type',
+        '/badges/criteria_settings.php?badgeid=$badge&type=$type&edit=1',
+      ],
     ];
 
 /// The pages of the extras of one badge (#588): endorsement, alignments and
@@ -94,12 +101,14 @@ List<RegExp> _courseBadgeExtraPages(int badge, Set<int> related) => [
             r'&action=remove&sesskey=[A-Za-z0-9]+$'),
     ];
 
-/// The two writing addresses of one badge that carry the sesskey (#586):
-/// removing its criterion "activity completion" and copying it. Exactly these
-/// parameters in this order; no other action of action.php (no delete, no
+/// The writing addresses of one badge that carry the sesskey: removing a
+/// criterion (#586), how its criteria combine (#587) and copying it. Exactly
+/// these parameters in this order; no other action of action.php (no delete, no
 /// award) is ever open.
 List<RegExp> _courseBadgeActions(int badge) => [
-      RegExp('^/badges/criteria_action\\.php\\?badgeid=$badge&delete=1&type=1&confirm=1&sesskey=[A-Za-z0-9]+\$'),
+      RegExp('^/badges/criteria_action\\.php\\?badgeid=$badge&delete=1&type=[${courseBadgeCriterionTypes.join()}]'
+          '&confirm=1&sesskey=[A-Za-z0-9]+\$'),
+      RegExp('^/badges/criteria\\.php\\?id=$badge&sesskey=[A-Za-z0-9]+&update=[12]\$'),
       RegExp('^/badges/action\\.php\\?id=$badge&copy=1&sesskey=[A-Za-z0-9]+\$'),
     ];
 

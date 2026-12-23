@@ -1,9 +1,9 @@
 // Tool kursbadge_anlegen (#585, ADR 0046): new course badges, switched off, one
 // or many in one call with one approval.
 //
-// Moodle's form is badges/edit.php?courseid=<course>&action=new; the criterion
-// "activity completion" is badges/criteria_settings.php?type=1 (both checked in
-// the Moodle source, MOODLE_501_STABLE; not measured on an instance). The issuer
+// Moodle's form is badges/edit.php?courseid=<course>&action=new (checked in the
+// Moodle source, MOODLE_501_STABLE; not measured on an instance); the criteria
+// are in course_badge_criteria.dart. The issuer
 // fields of the form go back as the form brought them and are never read or
 // shown. The badge image is uploaded to the draft area of the form and never
 // read back.
@@ -15,6 +15,7 @@ import 'package:html/parser.dart' as html_parser;
 import 'package:path/path.dart' as p;
 
 import '../freigabe.dart';
+import 'course_badge_criteria.dart';
 import 'course_badge_pages.dart';
 import 'formular.dart';
 import 'formular_lesen.dart';
@@ -44,10 +45,8 @@ const _unitNames = {
 
 typedef BadgeExpiry = ({String kind, DateTime? date, int? number, String? unit});
 
-typedef ActivityCriterion = ({List<int> activities, bool all, DateTime? by, String description});
-
 class _Badge {
-  _Badge(this.name, this.description, this.imageName, this.image, this.extension, this.expiry, this.criterion);
+  _Badge(this.name, this.description, this.imageName, this.image, this.extension, this.expiry, this.criteria);
   final String name;
   final String description;
 
@@ -56,12 +55,15 @@ class _Badge {
   final List<int> image;
   final String extension;
   final BadgeExpiry expiry;
-  final ActivityCriterion? criterion;
+  final CriteriaArguments criteria;
 }
 
 /// The progress of one badge while it is written.
 class _Progress {
   int? id;
+
+  /// The criteria as their forms took them.
+  final criteria = <CriterionSpec>[];
 }
 
 // ---------------------------------------------------------------------------
@@ -114,23 +116,6 @@ BadgeExpiry badgeExpiryArgument(Object? raw, String what) {
   throw MoodleFehler('$what: ablauf.art ist nie, fest (mit datum) oder relativ (mit dauer und einheit).');
 }
 
-ActivityCriterion? activityCriterionArgument(Object? raw, String what) {
-  if (raw == null) return null;
-  final o = _object(raw, '$what, aktivitaetsabschluss');
-  final list = o['aktivitaeten'];
-  if (list is! List || list.isEmpty || list.any((c) => c is! num || c != c.toInt() || c < 1)) {
-    throw MoodleFehler('$what: aktivitaetsabschluss.aktivitaeten ist eine Liste von cmids (mindestens eine).');
-  }
-  final method = o['verknuepfung'] ?? 'alle';
-  if (method != 'alle' && method != 'eines') throw MoodleFehler('$what: verknuepfung ist alle oder eines.');
-  return (
-    activities: {for (final c in list) (c as num).toInt()}.toList(),
-    all: method == 'alle',
-    by: o['frist'] == null ? null : badgeDate(o['frist'], '$what, aktivitaetsabschluss.frist'),
-    description: '${o['beschreibung'] ?? ''}'.trim(),
-  );
-}
-
 /// A badge image from the work folder: its file name, bytes and type.
 typedef BadgeImage = ({String name, List<int> bytes, String extension});
 
@@ -164,16 +149,19 @@ String badgeDescriptionArgument(Object? raw, String what) {
   return description;
 }
 
-Future<_Badge> _badgeOf(Map<String, Object?> raw, int index, String workFolder) async {
+Future<_Badge> _badgeOf(Map<String, Object?> raw, int index, int course, String workFolder) async {
   final what = 'Badge ${index + 1}';
   final name = badgeNameArgument(raw['name'], what);
   final description = badgeDescriptionArgument(raw['beschreibung'], '$what „$name“');
   final given = '${raw['bild'] ?? ''}'.trim();
   if (given.isEmpty) throw MoodleFehler('$what „$name“: bild fehlt (Datei im Arbeitsordner).');
   final image = await badgeImageArgument(given, workFolder, '$what „$name“');
+  final criteria = criteriaArguments(raw, '$what „$name“', course: course, date: badgeDate);
+  if (criteria.overallAll != null && criteria.criteria.length < 2) {
+    throw MoodleFehler('$what „$name“: gesamt_verknuepfung braucht mindestens zwei Kriterien.');
+  }
   return _Badge(name, description, image.name, image.bytes, image.extension,
-      badgeExpiryArgument(raw['ablauf'], '$what „$name“'),
-      activityCriterionArgument(raw['aktivitaetsabschluss'], '$what „$name“'));
+      badgeExpiryArgument(raw['ablauf'], '$what „$name“'), criteria);
 }
 
 // ---------------------------------------------------------------------------
@@ -187,7 +175,6 @@ dom.Element? badgeFormWith(String html, String marker) => html_parser
     .firstOrNull;
 
 const badgeFormMarker = '_qf__core_badges_form_badge';
-const activityCriterionMarker = '_qf__edit_criteria_form';
 
 Future<Formular> _newBadgeForm(MoodleZugang moodle, int course) async {
   final page = await moodle.courseBadgeNewForm(course);
@@ -256,33 +243,6 @@ Felder _badgeFields(Felder read, _Badge badge) {
   return fields;
 }
 
-Felder activityCriterionFields(Felder read, ActivityCriterion c) {
-  // A stored criterion carries its own activities and dates: only the wanted
-  // ones remain.
-  final fields = [
-    for (final f in read)
-      if (!RegExp(r'^(module_\d+|bydate_\d+\[enabled\])$').hasMatch(f.key)) f,
-  ];
-  for (final cmid in c.activities) {
-    setze(fields, 'module_$cmid', '$cmid');
-    final prefix = 'bydate_$cmid';
-    if (c.by case final d?) {
-      setze(fields, '$prefix[day]', '${d.day}');
-      setze(fields, '$prefix[month]', '${d.month}');
-      setze(fields, '$prefix[year]', '${d.year}');
-      setze(fields, '$prefix[enabled]', '1');
-    }
-  }
-  setze(fields, 'agg', c.all ? '1' : '2');
-  if (c.description.isNotEmpty) {
-    setze(fields, 'description[text]', '<p>${_escaped(c.description)}</p>');
-  }
-  setze(fields, 'submitbutton', 'Speichern');
-  return fields;
-}
-
-String _escaped(String s) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-
 Future<void> _createBadge(MoodleZugang moodle, int course, Formular form, Felder fields, _Progress progress) async {
   final response = await moodle.createCourseBadge(course, form.aktion, fields);
   final target = moodle.umleitungsziel(response);
@@ -301,71 +261,36 @@ Future<void> _createBadge(MoodleZugang moodle, int course, Formular form, Felder
 Future<CourseBadge?> _courseBadge(MoodleZugang moodle, int course, int id) async =>
     (await moodle.readCourseBadges(course)).where((b) => b.id == id).firstOrNull;
 
-/// Reads the criterion form of the new badge [id] and returns the sending of it.
-Future<Future<void> Function()> _prepareCriterion(MoodleZugang moodle, int course, _Badge badge, _Progress progress) async {
-  final c = badge.criterion!;
+/// Reads the form of [criterion] of the new badge and returns the sending of it.
+Future<Future<void> Function()> _prepareCriterion(MoodleZugang moodle, int course, CriterionSpec criterion,
+    _Progress progress) async {
   final id = progress.id;
-  final created = id == null ? null : await _courseBadge(moodle, course, id);
+  final badges = await moodle.readCourseBadges(course);
+  final created = badges.where((b) => b.id == id).firstOrNull;
   if (created == null) throw MoodleFehler('Der neue Badge steht nicht in der Liste des Kurses.');
-  final page = await moodle.courseBadgeCriterionForm(created);
-  final form = badgeFormWith(page.text, activityCriterionMarker);
-  if (form == null) {
-    throw MoodleFehler('Moodle zeigt kein Formular für das Kriterium Aktivitätsabschluss. '
-        'Ist die Abschlussverfolgung im Kurs eingeschaltet?');
+  final page = await moodle.courseBadgeCriterionForm(created, criterion.type);
+  final form = criterionForm(page.text, criterion.type);
+  final CriterionSpec bound;
+  try {
+    bound = criterion.bind(form);
+  } on MoodleFehler catch (e) {
+    throw MoodleFehler('Kriterium nicht gespeichert: ${e.meldung}');
   }
-  final missing = [
-    for (final cmid in c.activities)
-      if (form.querySelector('input[type="checkbox"][name="module_$cmid"]') == null) cmid,
-  ];
-  if (missing.isNotEmpty) {
-    throw MoodleFehler('Kriterium nicht gespeichert: Ohne Abschlussverfolgung ist cmid ${missing.join(', ')} kein '
-        'mögliches Kriterium.');
-  }
-  final fields = activityCriterionFields(formularFelder(form), c);
-  return () async {
-    final response = await moodle.saveCourseBadgeCriterion(created, fields);
-    final target = moodle.umleitungsziel(response);
-    if (target != null && target.path.endsWith('/badges/criteria.php')) return;
-    badgeFormRefused(response, activityCriterionMarker, 'das Kriterium', const {'description', 'methodgr', 'agg'});
-  };
+  progress.criteria.add(bound);
+  return sendCriterion(moodle, created, bound.type, bound.fields(formularFelder(form)),
+      stored: false,
+      others: badges,
+      refused: (r) => badgeFormRefused(r, criterionFormMarker, 'das Kriterium', criterionFields));
 }
+
+const criterionFields = {'description', 'methodgr', 'agg', 'badge_badges'};
 
 // ---------------------------------------------------------------------------
 // Read-back
 // ---------------------------------------------------------------------------
 
-String _plain(String html) => (html_parser.parseFragment(html).text ?? '').trim();
-
 bool _sameDate(String day, String month, String year, DateTime d) =>
     day == '${d.day}' && month == '${d.month}' && year == '${d.year}';
-
-Future<List<String>> activityCriterionDeviations(MoodleZugang moodle, CourseBadge created, ActivityCriterion c) async {
-  final page = await moodle.courseBadgeCriteria(created);
-  if (!hasActivityCriterion(page.text)) return ['Kriterium fehlt'];
-  final stored = await moodle.courseBadgeCriterionForm(created, stored: true);
-  final form = badgeFormWith(stored.text, activityCriterionMarker);
-  if (form == null) throw MoodleFehler('Das gespeicherte Kriterium ist nicht zu lesen.');
-  final fields = formularFelder(form);
-  final ticked = {
-    for (final f in fields)
-      if (RegExp(r'^module_(\d+)$').firstMatch(f.key) case final m? when f.value == m[1]) int.parse(m[1]!),
-  };
-  return [
-    if (ticked.length != c.activities.length || !ticked.containsAll(c.activities))
-      'Aktivitäten im Kriterium: ${ticked.join(', ')}',
-    if (wertIn(fields, 'agg') != (c.all ? '1' : '2')) 'Verknüpfung nicht wie verlangt',
-    for (final cmid in c.activities)
-      if (!switch (c.by) {
-        null => wertIn(fields, 'bydate_$cmid[enabled]') != '1',
-        final d => wertIn(fields, 'bydate_$cmid[enabled]') == '1' &&
-            _sameDate(wertIn(fields, 'bydate_$cmid[day]') ?? '', wertIn(fields, 'bydate_$cmid[month]') ?? '',
-                wertIn(fields, 'bydate_$cmid[year]') ?? '', d),
-      })
-        'Frist bei cmid $cmid nicht wie verlangt',
-    if (c.description.isNotEmpty && _plain(wertIn(fields, 'description[text]') ?? '') != c.description)
-      'Beschreibung des Kriteriums nicht wie verlangt',
-  ];
-}
 
 /// Whether the stored expiry [e] is what [wanted] asks for. Moodle shows a
 /// duration in the largest unit that divides it (14 days are 2 weeks), so the
@@ -398,14 +323,16 @@ Future<Rueckprobe> _readBack(
     throw MoodleFehler('Badge ${created.id} ist nicht zu lesen: ${e.message}');
   }
   final expiryMatches = badgeExpiryMatches(parseBadgeExpiryFields(page.text), badge.expiry);
-  final criterion = badge.criterion;
+  // A criterion that was never sent counts as missing, with the names given.
+  final sent = {for (final c in progress.criteria) c.type: c};
+  final criteria = [for (final c in badge.criteria.criteria) sent[c.type] ?? c];
   return Rueckprobe(
     abweichungen: [
       if (nameNormal(settings.name) != nameNormal(badge.name)) 'Name: „${settings.name}“',
       if (!created.inactive) 'Badge ist nicht ausgeschaltet',
       if (settings.description.replaceAll('\r\n', '\n') != badge.description) 'Beschreibung nicht wie verlangt',
       if (!expiryMatches) 'Ablauf nicht wie verlangt',
-      if (criterion != null) ...await activityCriterionDeviations(moodle, created, criterion),
+      ...await criteriaDeviations(moodle, created, criteria, badge.criteria.overallAll),
     ],
     nichtGeprueft: const ['Bild (wird nicht zurückgelesen)'],
   );
@@ -415,13 +342,15 @@ Future<Rueckprobe> _readBack(
 // The call
 // ---------------------------------------------------------------------------
 
-String _approvalLine(_Badge b, Map<int, KursAktivitaet> activities) {
-  final c = b.criterion;
+String _approvalLine(_Badge b, CriterionNames names) {
+  final criteria = b.criteria.criteria;
   return [
     '„${b.name}“: ${b.description}',
     'Bild ${b.imageName}',
     badgeExpiryText(b.expiry),
-    if (c == null) 'ohne Kriterium' else activityCriterionText(c, activities),
+    if (criteria.isEmpty) 'ohne Kriterium',
+    for (final c in criteria) '${c.label}: ${c.words(names)}',
+    if (b.criteria.overallAll case final all?) 'Gesamt-Verknüpfung: ${overallWords(all)}',
   ].join(' – ');
 }
 
@@ -431,13 +360,6 @@ String badgeExpiryText(BadgeExpiry e) => switch (e.kind) {
           '${e.number == 1 ? _unitNames[e.unit]!.$1 : _unitNames[e.unit]!.$2} nach der Verleihung ab',
       _ => 'läuft nie ab',
     };
-
-/// The criterion in words; an activity the course no longer has keeps its
-/// number.
-String activityCriterionText(ActivityCriterion c, Map<int, KursAktivitaet> activities) =>
-    'Abschluss ${c.all ? 'aller' : 'einer'} von: '
-    '${c.activities.map((id) => activities[id] == null ? 'cmid $id' : '„${activities[id]!.name}“').join(', ')}'
-    '${c.by == null ? '' : ' bis ${_isoDate(c.by!)}'}';
 
 Schreibauftrag<Set<int>> _order(
     MoodleZugang moodle, int course, _Badge badge, _Progress progress, Formularziel target) {
@@ -459,9 +381,15 @@ Schreibauftrag<Set<int>> _order(
         final fields = _badgeFields(form.felder, badge);
         return () => _createBadge(moodle, course, form, fields, progress);
       }),
-      if (badge.criterion != null)
-        Schreibaktion('Kriterium Aktivitätsabschluss für „${badge.name}“ speichern',
-            () => _prepareCriterion(moodle, course, badge, progress)),
+      for (final c in badge.criteria.criteria)
+        Schreibaktion('Kriterium ${c.label} für „${badge.name}“ speichern',
+            () => _prepareCriterion(moodle, course, c, progress)),
+      if (badge.criteria.overallAll case final all?)
+        Schreibaktion('Gesamt-Verknüpfung für „${badge.name}“ setzen', () async {
+          final created = await _courseBadge(moodle, course, progress.id!);
+          if (created == null) throw MoodleFehler('Der neue Badge steht nicht in der Liste des Kurses.');
+          return prepareOverall(moodle, created, all);
+        }),
     ],
     pruefen: (_) => _readBack(moodle, course, badge, before, progress),
     meldung: (_, asPlanned) => progress.id == null
@@ -485,33 +413,37 @@ Future<String> createCourseBadges(
   if (badges.isEmpty || badges.length > maxBadgesPerCall) {
     throw MoodleFehler('badges: 1 bis $maxBadgesPerCall Badges je Aufruf.');
   }
-  final wanted = [for (final (i, raw) in badges.indexed) await _badgeOf(raw, i, workFolder)];
+  final wanted = [for (final (i, raw) in badges.indexed) await _badgeOf(raw, i, course, workFolder)];
   final target = Formularziel.kursbadges(course);
   final record = Schreibdatensatz(moodle, target);
   if (record.offen) return record.hinweis;
 
-  // Both before asking: rights, switched-off badges and unknown activities.
-  await moodle.readCourseBadges(course);
+  // All before asking: rights, switched-off badges, unknown activities and
+  // other badges that are not switched-on badges of this course.
+  final existing = await moodle.readCourseBadges(course);
   await _newBadgeForm(moodle, course);
+  final all = [for (final b in wanted) ...b.criteria.criteria];
+  checkOtherBadges(all, existing);
   final activities = <int, KursAktivitaet>{};
-  if (wanted.any((b) => b.criterion != null)) {
+  if (all.any((c) => c is ActivityCriterion)) {
     activities.addAll((await kursLesen(moodle, course)).nachCmid);
     final unknown = {
-      for (final b in wanted)
-        for (final id in b.criterion?.activities ?? const <int>[])
+      for (final c in all.whereType<ActivityCriterion>())
+        for (final id in c.activities)
           if (!activities.containsKey(id)) id,
     };
     if (unknown.isNotEmpty) {
       throw MoodleFehler('Nicht in Kurs $course: cmid ${unknown.join(', ')}. Nichts angelegt.');
     }
   }
+  final CriterionNames names = (activities: activities, badges: {for (final b in existing) b.id: b.name}, roles: {});
   final courseName = await kursBezeichnung(moodle, course);
   final approved = await freigaben.anfragen(FreigabeAnfrage(
     titel: wanted.length == 1 ? 'Kursbadge anlegen?' : '${wanted.length} Kursbadges anlegen?',
     punkte: [
       courseName,
       'Neue Badges sind ausgeschaltet. Die Angaben zur ausstellenden Stelle kommen aus den Vorgaben der Instanz.',
-      for (final b in wanted) _approvalLine(b, activities),
+      for (final b in wanted) _approvalLine(b, names),
     ],
     vergleich: const [],
     knopf: 'Anlegen',

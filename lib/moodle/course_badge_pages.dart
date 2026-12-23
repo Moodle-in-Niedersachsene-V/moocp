@@ -213,13 +213,28 @@ List<BadgeCriterion> parseBadgeCriteria(String html) {
   return criteria;
 }
 
-/// Whether the criteria page offers to remove a criterion "activity
-/// completion" (type 1). The link is only there while the badge can be changed
-/// and does not depend on the language.
-bool hasActivityCriterion(String html) => html_parser.parse(html).querySelectorAll('a[href]').any((a) {
-      final q = _linkTo(a, '/badges/criteria_action.php');
-      return q != null && q['type'] == '1' && q['delete'] != null;
-    });
+/// The types of the criteria of a badge, from the links that remove them. The
+/// links are only there while the badge can be changed and do not depend on the
+/// language.
+Set<int> storedCriterionTypes(String html) => {
+      for (final a in html_parser.parse(html).querySelectorAll('a[href]'))
+        if (_linkTo(a, '/badges/criteria_action.php') case final q? when q['delete'] != null)
+          ?int.tryParse(q['type'] ?? ''),
+    };
+
+/// Whether all (true) or any of the criteria have to be met. Moodle only offers
+/// the choice with at least two criteria of a badge that can be changed; null
+/// without it.
+bool? overallAggregation(String html) {
+  final value = html_parser
+      .parse(html)
+      .querySelector('select[name="update"]')
+      ?.querySelectorAll('option')
+      .where((o) => o.attributes.containsKey('selected'))
+      .firstOrNull
+      ?.attributes['value'];
+  return switch (value) { '1' => true, '2' => false, _ => null };
+}
 
 /// The visible text of a message, as [parseBadgeMessage] gives it.
 String badgeMessagePlain(String html) => _blockText(html_parser.parse(html).body!);

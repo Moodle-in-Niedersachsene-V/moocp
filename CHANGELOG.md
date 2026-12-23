@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.15.1
+
+### 🐛 Fehlerbehebungen
+- Moodle im Unterordner: `status` nennt die vollständige Adresse der Moodle-Instanz samt Unterordner (bisher nur den Rechnernamen); Links auf Aktivitäten, die die KI daraus baut, führen damit zur richtigen Seite, und moocp erkennt sie beim Lesen als Verweis auf die Aktivität.
+- Sicherungen: Führt Moodle eine Sicherung sofort statt im Hintergrund aus, erkennt moocp sie jetzt als fertig (bisher blieb sie bei 0 % stehen, und die Datei wurde nicht geholt); für die Wiederherstellung gilt dieselbe Regel. Eine Sicherung, die deshalb noch bei 0 % steht, schließt die nächste Statusabfrage ab, solange Moodle den Vorgang noch kennt und die Datei noch da ist.
+- Sicherungen: moocp holt eine Sicherungsdatei jetzt auch, wenn Moodle ihre Größe nicht vorab nennt und sie in Stücken überträgt (bisher: „Moodle nennt die Größe der Datei nicht; nicht übernommen.“, Sichern und Übertragen waren auf solchen Servern nicht möglich). Eine abgebrochene Verbindung wird weiterhin erkannt; zusätzlich prüft moocp jetzt die Prüfsumme am Ende jeder Sicherungsdatei, damit eine abgeschnittene Datei nicht als geprüft gilt.
+
 ## 0.15.0
 
 ### ⚠️ Nach dem Update beachten

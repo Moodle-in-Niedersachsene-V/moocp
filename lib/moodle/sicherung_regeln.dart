@@ -554,11 +554,13 @@ Map? _eintrag(Object? antwort, String backupid) {
 /// Liest den Eintrag der Sicherung [backupid] aus der Antwort von
 /// core_backup_get_async_backup_progress.
 ///
-/// UNGEMESSEN: die Form der Antwort. Angenommen wird eine Liste von Einträgen
-/// mit backupid, progress (0 bis 1) und status. Gemessen ist nur das Ende:
-/// progress=1 und status=1000. Ein Fehlerfeld (error oder errorcode) gilt als
-/// fehlgeschlagen. Alles andere, das nicht eindeutig läuft oder endet, ist
-/// unklar.
+/// The answer is a list of entries with backupid, progress (0 to 1) and status.
+/// Measured for backups (#594): run at once instead of in the background,
+/// status 1000 with progress 0 (Moodle 4.5 and 5.1); waiting for cron, 700 with 0;
+/// finished by cron, 1000 with 1 (both 4.5). So status 1000 alone means finished: Moodle
+/// moves the progress only in a background task. An error field (error or
+/// errorcode) counts as failed. Anything else that neither runs nor ends clearly
+/// is unclear.
 SicherungStand bewerteFortschritt(Object? antwort, String backupid) {
   final eintrag = _eintrag(antwort, backupid);
   if (eintrag == null) return SicherungStand.unklar;
@@ -566,7 +568,7 @@ SicherungStand bewerteFortschritt(Object? antwort, String backupid) {
   final p = eintrag['progress'];
   final s = eintrag['status'];
   if (s == 900) return SicherungStand.fehlgeschlagen;
-  if (p is num && s is num && p >= 1 && s == 1000) return SicherungStand.fertig;
+  if (s == 1000) return SicherungStand.fertig;
   if (p is num && p < 1) return SicherungStand.laufend;
   return SicherungStand.unklar;
 }

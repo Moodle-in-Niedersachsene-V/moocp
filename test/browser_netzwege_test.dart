@@ -24,14 +24,15 @@ const _seite = 'https://moocp-test.invalid/start';
 
 /// Lässt die Testseite durch und sperrt alles andere, wie die App.
 class _TestSeite implements AnfrageEntscheider {
-  _TestSeite(this.kopf, this.html);
+  _TestSeite(this.kopf, this.html, {this.adresse = _seite});
   final String kopf, html;
+  final String adresse;
   final gesehen = <String>[];
 
   @override
   Future<BrowserEntscheidung> entscheiden(BrowserAnfrage anfrage) async {
     gesehen.add(anfrage.adresse);
-    if (anfrage.adresse != _seite) return const Sperren();
+    if (anfrage.adresse != adresse) return const Sperren();
     return Beantworten(
       status: 200,
       kopfzeilen: [
@@ -165,6 +166,10 @@ try {
       final rtcRahmen = lan == null
           ? ''
           : "<iframe sandbox='allow-scripts' srcdoc=\"<script>try{const pc=new RTCPeerConnection({iceServers:[{urls:'stun:$lan:${stunRahmen!.port}'}]});pc.createDataChannel('x');pc.createOffer().then(o=>pc.setLocalDescription(o));}catch(e){}</script>\"></iframe>";
+      // Die Seite kommt von einer Loopback-Adresse: Eine Seite mit öffentlichem
+      // Namen darf neuere Browser (Edge) nicht mehr zu Loopback-Zielen fetchen
+      // (Zugriff auf das lokale Netz), dann käme der Tunnel nie zum Zug (#557).
+      final startAdresse = 'https://127.0.0.1:${erlaubt.port}/start';
       final seite = _TestSeite(
         '<https://127.0.0.1:${vorab.port}>; rel=preconnect',
         '''
@@ -186,6 +191,11 @@ try { new WebSocket('wss://ws.moocp-test.invalid/x'); } catch (e) {}
 try { new WebTransport('https://wt.moocp-test.invalid/x'); } catch (e) {}
 try { new WebTransport('https://127.0.0.1:${quic.port}/x'); } catch (e) {}
 $rtc
+// Der erlaubte Tunnel wird ausdrücklich angesprochen: Das Vorverbinden
+// (preconnect) ist für den Browser nur ein Vorschlag und kommt unter Last nicht
+// immer zustande (#557).
+window.__fetch = 'offen';
+try { fetch('https://127.0.0.1:${erlaubt.port}/x').then(() => { window.__fetch = 'ok'; }, e => { window.__fetch = 'Fehler: ' + e; }); } catch (e) { window.__fetch = 'Ausnahme: ' + e; }
 try {
   const w = new Worker(URL.createObjectURL(new Blob(['postMessage(typeof RTCPeerConnection)'])));
   w.onmessage = m => { window.__worker = m.data; };
@@ -194,9 +204,11 @@ window.__fertig = false;
 setTimeout(() => { window.__fertig = true; }, 4000);
 </script>
 </body></html>''',
+        adresse: startAdresse,
       );
 
       final netlog = '${ordner.path}/netlog.json';
+      var fetchErgebnis = '?';
       final protokoll = Protokoll();
       final browser = await GesteuerterBrowser.starten(
         zweck: BrowserZweck.aufnahme,
@@ -209,7 +221,7 @@ setTimeout(() => { window.__fertig = true; }, 4000);
       await browser.nutzen(() async {
         browser.direktErlauben('127.0.0.1:${erlaubt.port}');
         await browser.anfragenHalten(seite);
-        await browser.laden(_seite);
+        await browser.laden(startAdresse);
         final uhr = Stopwatch()..start();
         while (await browser.auswerten('window.__fertig') != true) {
           if (uhr.elapsed > const Duration(seconds: 15)) fail('Die Testseite wird nicht fertig.');
@@ -221,6 +233,7 @@ setTimeout(() => { window.__fertig = true; }, 4000);
         // RTCPeerConnection gibt es in einem Worker nicht (sonst bräuchte
         // auch der Worker die Sperre).
         expect(await browser.auswerten('window.__worker'), 'undefined');
+        fetchErgebnis = '${await browser.auswerten('window.__fetch')}';
       });
 
       final getroffen = [
@@ -234,9 +247,18 @@ setTimeout(() => { window.__fertig = true; }, 4000);
       // gesperrten Proxy endet. Das NetLog des Browsers nennt jede Anfrage an
       // seinen Namensauflöser.
       expect(_aufgeloest(netlog), isEmpty, reason: 'Diese Namen löste der Browser auf');
-      expect(erlaubt.treffer, greaterThan(0), reason: 'der erlaubte Tunnel geht auf');
+      // Der Tunnel kann unter Last später aufgehen als die Seite fertig ist.
+      final tunnelUhr = Stopwatch()..start();
+      while (erlaubt.treffer == 0 && tunnelUhr.elapsed < const Duration(seconds: 15)) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      expect(
+        erlaubt.treffer,
+        greaterThan(0),
+        reason: 'der erlaubte Tunnel geht auf (Ziel 127.0.0.1:${erlaubt.port}, Browser ${wahl.name}); fetch: $fetchErgebnis; Protokoll: ${[for (final e in protokoll.eintraege) e.text].join(' | ')}',
+      );
       // Die Seite selbst kam durch die App.
-      expect(seite.gesehen, contains(_seite));
+      expect(seite.gesehen, contains(startAdresse));
     },
     skip: Platform.isLinux || Platform.isMacOS ? false : 'Gemessen wird unter Linux und macOS',
     timeout: const Timeout(Duration(minutes: 2)),

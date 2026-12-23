@@ -77,12 +77,12 @@ Directory _plugin(
   File(p.join(d.path, 'plugin.json')).writeAsStringSync(
     jsonEncode({
       'name': 'Plugin $ordner',
-      'kurzname': kurzname,
+      'shortName': kurzname,
       'version': version,
-      'schnittstelle': 2,
-      'werkzeuge': werkzeuge,
-      'programm': 'plugin.exe',
-      'herkunft': 'Beispiel-Projekt',
+      'apiVersion': 3,
+      'tools': werkzeuge,
+      'program': 'plugin.exe',
+      'publisher': 'Beispiel-Projekt',
     }),
   );
   File(p.join(d.path, 'plugin.exe')).writeAsStringSync(programm);

@@ -23,7 +23,7 @@ PluginEintrag _eintrag({
     name: name,
     kurzname: kurzname,
     version: version,
-    schnittstelle: 2,
+    schnittstelle: 3,
     programm: 'beispiel',
     herkunft: 'Beispiel-Herkunft',
     updateQuellen: updateQuellen,

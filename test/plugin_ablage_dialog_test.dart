@@ -42,11 +42,11 @@ Directory _pluginAnlegen(Directory pluginsOrdner, String ordner, String kurzname
   File(p.join(dir.path, 'plugin.json')).writeAsStringSync('''
 {
   "name": "$name",
-  "kurzname": "$kurzname",
+  "shortName": "$kurzname",
   "version": "2.0.0",
-  "schnittstelle": 2,
-  "programm": "start.sh",
-  "herkunft": "Test"
+  "apiVersion": 3,
+  "program": "start.sh",
+  "publisher": "Test"
 }
 ''');
   File(p.join(dir.path, 'start.sh')).writeAsStringSync('#!/bin/sh\n');

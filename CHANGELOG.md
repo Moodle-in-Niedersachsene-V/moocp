@@ -2,6 +2,9 @@
 
 ## 0.16.0
 
+### ⚠️ Nach dem Update beachten
+- Plugins: Die Beschreibungsdatei `plugin.json` hat jetzt englische Feldnamen (Schnittstellenversion 3). Ein Plugin für eine frühere Version läuft erst wieder, wenn Sie eine neue Version davon installieren.
+
 ### 🚀 Neu
 - Datenschutz: Trägt der Name einer Gruppe oder Gruppierung einen Namensteil von Teilnehmenden des Kurses, bekommt die KI nur noch die Nummer mit „Name zurückgehalten“. Dafür liest moocp die Teilnehmendenliste selbst; die KI bekommt sie nie zu sehen. Lässt sie sich nicht lesen, werden alle Gruppennamen zurückgehalten.
 - Fragenkategorien: Die KI kann eine leere Kategorie löschen (`kategorie_loeschen`), nach Ihrer Freigabe; mit Fragen (auch verborgenen oder Entwürfen) oder Unterkategorien darin bricht das Werkzeug ab. Dafür sichert die App die Sammlung vorher ohne Nutzerdaten.

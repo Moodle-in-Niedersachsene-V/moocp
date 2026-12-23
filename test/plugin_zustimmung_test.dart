@@ -35,12 +35,12 @@ class _EinstellungenOhneDatei extends Einstellungen {
 
 Map<String, Object?> _manifest({String version = '1.0', String kurzname = 'beispiel', Object? zusatzadressen}) => {
       'name': 'Beispiel',
-      'kurzname': kurzname,
+      'shortName': kurzname,
       'version': version,
-      'schnittstelle': 2,
-      'programm': 'beispiel.exe',
-      'herkunft': 'Beispiel-Projekt',
-      'zusatzadressen': ?zusatzadressen,
+      'apiVersion': 3,
+      'program': 'beispiel.exe',
+      'publisher': 'Beispiel-Projekt',
+      'additionalAddresses': ?zusatzadressen,
     };
 
 /// Legt `<wurzel>/<ordner>` mit Beschreibungsdatei und Dateien an.
@@ -175,7 +175,7 @@ void main() {
       File(p.join(kaputt.path, 'plugin.json')).writeAsStringSync('geheimer Inhalt {');
       _plugin(plugins(), 'lang', manifest: _manifest(kurzname: 'abcdefghijklm'));
       _plugin(plugins(), 'gesperrt', manifest: _manifest(zusatzadressen: [
-        {'muster': '/admin/*', 'art': 'lesen', 'grund': 'Liest alles.'},
+        {'pattern': '/admin/*', 'access': 'lesen', 'reason': 'Liest alles.'},
       ]));
       final nach = {for (final e in await finden()) e.ordner: e};
       expect(nach.keys, containsAll(['leer', 'kaputt', 'lang', 'gesperrt']));
@@ -210,7 +210,7 @@ void main() {
     });
 
     test('ein Plugin mit Regelbruch blockiert den Kurznamen nicht', () async {
-      _plugin(plugins(), 'a-kaputt', manifest: {..._manifest(), 'schnittstelle': 'x'});
+      _plugin(plugins(), 'a-kaputt', manifest: {..._manifest(), 'apiVersion': 'x'});
       _plugin(plugins(), 'b-gut');
       final liste = await finden();
       expect(liste[0].ladbar, isFalse);
@@ -325,7 +325,7 @@ void main() {
       await aufbauen(gespeichert: {
         'kaputt': const PluginEntscheidung(version: '1.0', pruefsumme: 'abc', zugestimmt: true, profile: {'standard'}),
       });
-      final d = _plugin(Directory(p.join(wurzel.path, 'plugins')), 'kaputt', manifest: {..._manifest(), 'schnittstelle': 0});
+      final d = _plugin(Directory(p.join(wurzel.path, 'plugins')), 'kaputt', manifest: {..._manifest(), 'apiVersion': 0});
       final neu = Plugins(einstellungen, protokoll, await pluginsFinden(d.parent));
       final kaputt = neu.eintraege.firstWhere((e) => e.ordner == 'kaputt');
       expect(neu.stand(kaputt).zustand, PluginZustand.nichtGeladen);

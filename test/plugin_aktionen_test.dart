@@ -414,7 +414,7 @@ void main() {
             name: 'Fenster-Test',
             kurzname: 'fen',
             version: '2.0.0',
-            schnittstelle: 2,
+            schnittstelle: 3,
             programm: 'fen',
             herkunft: 'Test',
             werkzeuge: true,
@@ -483,7 +483,7 @@ void main() {
       File(exe).copySync(p.join(ordner.path, programmName));
       final manifest =
           jsonDecode(File(p.join(beispielOrdner, 'plugin.json')).readAsStringSync()) as Map<String, dynamic>;
-      manifest['programm'] = programmName;
+      manifest['program'] = programmName;
       File(p.join(ordner.path, 'plugin.json')).writeAsStringSync(jsonEncode(manifest));
 
       final protokoll = Protokoll();
@@ -710,7 +710,7 @@ void main() {
             name: 'Fenster-Kenn',
             kurzname: 'fenk',
             version: '2.0.0',
-            schnittstelle: 2,
+            schnittstelle: 3,
             programm: 'fenk',
             herkunft: 'Test',
             werkzeuge: true,
@@ -815,7 +815,7 @@ void main() {
             name: 'Geheim-Test',
             kurzname: 'geh',
             version: '2.0.0',
-            schnittstelle: 2,
+            schnittstelle: 3,
             programm: 'geh',
             herkunft: 'Test',
             werkzeuge: true,
@@ -916,7 +916,7 @@ void main() {
             name: 'Edge-Fenster',
             kurzname: 'edg',
             version: '2.0.0',
-            schnittstelle: 2,
+            schnittstelle: 3,
             programm: 'edg',
             herkunft: 'Test',
             werkzeuge: true,
@@ -984,7 +984,7 @@ void main() {
       File(exe).copySync(p.join(ordner.path, programmName));
       final manifest =
           jsonDecode(File(p.join(beispielOrdner, 'plugin.json')).readAsStringSync()) as Map<String, dynamic>;
-      manifest['programm'] = programmName;
+      manifest['program'] = programmName;
       File(p.join(ordner.path, 'plugin.json')).writeAsStringSync(jsonEncode(manifest));
 
       final protokoll = Protokoll();

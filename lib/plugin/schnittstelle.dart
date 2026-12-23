@@ -1,6 +1,6 @@
 // Welche Versionen der Plugin-Schnittstelle diese App bietet und ob ein Plugin
 // dazu passt (E35). Geurteilt wird allein nach der Zahl in der
-// Beschreibungsdatei (`schnittstelle`), ohne Code des Plugins auszuführen: beim
+// Beschreibungsdatei (`apiVersion`), ohne Code des Plugins auszuführen: beim
 // Suchen der Plugins (plugins.dart), also vor der Zustimmung, und noch einmal
 // unmittelbar vor jedem Start (laufende_plugins.dart); für ein
 // Entwicklungs-Plugin beim Lesen seiner Beschreibungsdatei (entwicklung.dart).
@@ -12,7 +12,7 @@
 
 /// Die Version der Plugin-Schnittstelle, die diese App beim initialize nennt
 /// (verbindung.dart).
-const int schnittstellenVersion = 2;
+const int schnittstellenVersion = 3;
 
 /// Alle Versionen, die diese App bietet. Heute genau eine; bietet eine spätere
 /// App eine neue Version und die alte noch eine Weile weiter, kommt sie hier

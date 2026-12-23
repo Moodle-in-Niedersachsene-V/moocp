@@ -10,13 +10,13 @@ import 'package:moocp/profil.dart';
 
 Map<String, Object?> _manifest({String kurzname = 'ohneki', required bool werkzeuge, int? entwicklungsPort}) => {
   'name': 'Test-Plugin',
-  'kurzname': kurzname,
+  'shortName': kurzname,
   'version': '2.0.0',
-  'schnittstelle': 2,
-  'programm': 'plugin.exe',
-  'herkunft': 'Test-Autor',
-  'werkzeuge': werkzeuge,
-  'entwicklungsPort': ?entwicklungsPort,
+  'apiVersion': 3,
+  'program': 'plugin.exe',
+  'publisher': 'Test-Autor',
+  'tools': werkzeuge,
+  'developmentPort': ?entwicklungsPort,
 };
 
 Profil _profil() => Profil(

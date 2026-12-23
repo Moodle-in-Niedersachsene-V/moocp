@@ -146,15 +146,15 @@ Map<String, Object?> _manifest({
   int? entwicklungsPort,
 }) => {
   'name': 'Ohne-KI-Plugin',
-  'kurzname': kurzname,
+  'shortName': kurzname,
   'version': '2.0.0',
-  'schnittstelle': 2,
-  'programm': 'plugin.exe',
-  'herkunft': 'Test-Autor',
-  'werkzeuge': ?werkzeuge,
-  'aktionen': ?aktionen,
+  'apiVersion': 3,
+  'program': 'plugin.exe',
+  'publisher': 'Test-Autor',
+  'tools': ?werkzeuge,
+  'actions': ?aktionen,
   'skills': ?skills,
-  'entwicklungsPort': ?entwicklungsPort,
+  'developmentPort': ?entwicklungsPort,
 };
 
 /// Startet einen kleinen lokalen MCP-Server für Verbindungstests (mit 0 oder
@@ -199,8 +199,8 @@ void main() {
         _manifest(
           werkzeuge: false,
           aktionen: [
-            {'kennung': 'fenster', 'text': 'Fenster öffnen', 'fuerKi': true},
-            {'kennung': 'einstellungen', 'text': 'Einstellungen'},
+            {'id': 'fenster', 'text': 'Fenster öffnen', 'forAi': true},
+            {'id': 'einstellungen', 'text': 'Einstellungen'},
           ],
         ),
       );
@@ -215,8 +215,8 @@ void main() {
         _manifest(
           werkzeuge: false,
           aktionen: [
-            {'kennung': 'fenster', 'text': 'Fenster öffnen', 'fuerKi': true},
-            {'kennung': 'abgleich', 'text': 'Jetzt abgleichen', 'fuerKi': true},
+            {'id': 'fenster', 'text': 'Fenster öffnen', 'forAi': true},
+            {'id': 'abgleich', 'text': 'Jetzt abgleichen', 'forAi': true},
           ],
         ),
       );
@@ -803,11 +803,11 @@ void main() {
       File(p.join(pluginOrdner.path, 'plugin.json')).writeAsStringSync(
         jsonEncode({
           'name': 'Beispiel ohne Flag',
-          'kurzname': 'beispiel',
+          'shortName': 'beispiel',
           'version': '2.0.0',
-          'schnittstelle': 2,
-          'programm': programm,
-          'herkunft': 'Test',
+          'apiVersion': 3,
+          'program': programm,
+          'publisher': 'Test',
         }),
       );
 

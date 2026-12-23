@@ -69,6 +69,23 @@ List<int> _xml(String s) => utf8.encode(s);
 
 Uint8List _mbz(List<List<int>> eintraege) => Uint8List.fromList(gzip.encode(_tar(eintraege)));
 
+/// A gzip file of stored (uncompressed) deflate blocks, one per part: cut
+/// behind a block, it still unpacks to exactly the parts before it.
+Uint8List _gzipStored(List<List<int>> parts) {
+  final content = [for (final part in parts) ...part];
+  final file = BytesBuilder()..add([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0xff]);
+  for (final (i, part) in parts.indexed) {
+    final n = part.length;
+    file
+      ..add([i == parts.length - 1 ? 1 : 0, n & 0xff, n >> 8, ~n & 0xff, (~n >> 8) & 0xff])
+      ..add(part);
+  }
+  // CRC-32 and length of the content, as gzip itself writes them.
+  final packed = gzip.encode(content);
+  file.add(packed.sublist(packed.length - 8));
+  return file.takeBytes();
+}
+
 Uint8List _gueltig({String nutzer = '0', String titel = 'ZZ Testseite'}) => _mbz([
       _eintrag('moodle_backup.xml', _xml(_sicherungXml(nutzer: nutzer, titel: titel))),
       _eintrag('activities/page_1/page.xml', _xml('<activity/>')),
@@ -119,6 +136,26 @@ void main() {
       final voll = _gueltig();
       final b = await archivPruefen(Uint8List.sublistView(voll, 0, voll.length ~/ 2));
       expect(b.ok, isFalse);
+    });
+
+    test('cut off behind a whole tar entry: refused, although everything that is left unpacks', () async {
+      final first = _eintrag('moodle_backup.xml', _xml(_sicherungXml()));
+      final rest = [..._eintrag('activities/page_1/page.xml', _xml('<activity/>')), ...List<int>.filled(1024, 0)];
+      final whole = _gzipStored([first, rest]);
+      final b = await archivPruefen(whole);
+      expect(b.ok, isTrue, reason: b.grund);
+      // gzip header (10 bytes), block header (5) and the first entry: the
+      // file ends behind moodle_backup.xml.
+      final cut = await archivPruefen(Uint8List.sublistView(whole, 0, 10 + 5 + first.length));
+      expect(cut.ok, isFalse);
+    });
+
+    test('the last bytes are missing: refused', () async {
+      final whole = _gueltig();
+      for (final missing in [1, 4, 8, 9]) {
+        final b = await archivPruefen(Uint8List.sublistView(whole, 0, whole.length - missing));
+        expect(b.ok, isFalse, reason: '$missing');
+      }
     });
 
     test('Pfad mit „..“ im Archiv wird abgelehnt', () async {

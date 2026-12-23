@@ -945,7 +945,12 @@ class _PluginsBereichState extends State<PluginsBereich> {
     );
     if (mounted) setState(() {});
     if (!mounted) return;
-    if (stand.eintrag.ohneProgramm && widget.plugins.stand(stand.eintrag).profile.isNotEmpty) {
+    final profile = widget.plugins.stand(stand.eintrag).profile;
+    // Dieselbe Zustimmung noch einmal bestätigt: an den Skills ändert sich nichts.
+    final unveraendert = stand.zustand == PluginZustand.zugestimmt &&
+        profile.length == stand.profile.length &&
+        profile.containsAll(stand.profile);
+    if (stand.eintrag.ohneProgramm && profile.isNotEmpty && !unveraendert) {
       widget.skillsEinrichten?.call();
       return;
     }

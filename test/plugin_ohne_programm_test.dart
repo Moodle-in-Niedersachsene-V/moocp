@@ -194,6 +194,14 @@ void main() {
       expect(find.text('Ohne Programm: nur Skills.'), findsOneWidget);
       expect(find.textContaining('nächsten Start'), findsNothing);
       expect(starter.aufrufe, isEmpty);
+
+      // Unverändert bestätigt: Die Einrichtung öffnet nicht noch einmal.
+      await tester.tap(find.text('Zustimmung ändern …'));
+      await tester.pumpAndSettle();
+      await tester.pump(Sperrzeit.dauerVorgabe);
+      await tester.tap(find.text('Zustimmen'));
+      await tester.pumpAndSettle();
+      expect(einrichten, 1);
     });
   });
 

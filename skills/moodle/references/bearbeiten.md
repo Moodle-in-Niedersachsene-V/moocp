@@ -108,15 +108,15 @@ Freigabe zeigt es, sag es trotzdem vorher im Chat.
 
 ### Collabora (`collabora`)
 
-Bei bestehenden Collabora-Aktivitäten ändert `aendern` ausschließlich Gruppenmodus,
-Gruppierung und Voraussetzungen (`availabilityconditionsjson`). Lies die Aktivität frisch und verwende die angebotenen Optionen
+Bei bestehenden Collabora-Aktivitäten ändert `aendern` ausschließlich Gruppenmodus
+und Gruppierung; Voraussetzungen ändert `voraussetzungen_setzen`. Lies die Aktivität frisch und verwende die angebotenen Optionen
 aus dem Formular; eine Gruppierungsnummer aus einem anderen Kurs ist kein Beleg.
 Texte, Dateien, Name, andere Einstellungen und unverändertes Neuspeichern bleiben
 gesperrt. Dokumentinhalte werden damit nicht bearbeitet. Meldet das Zurücklesen `verified: false` mit „übrige Felder unverändert“, hat Moodle beim Speichern noch etwas anderes verändert: Sag es der Lehrkraft und lies die Aktivität neu, statt es zu überspielen.
 
 ### Gruppenwahl und Bildergalerie
 
-Bei bestehenden Gruppenwahlen (`choicegroup`) und Bildergalerien (`lightboxgallery`) kannst du Beschreibungstext, gemessene normale Optionen und Voraussetzungen (`availabilityconditionsjson`) mit `aendern` bearbeiten. Lies zuerst frisch und nutze die angebotenen Optionen; die App prüft den Stand und liest jede Änderung zurück. Gruppenauswahl und Obergrenzen bleiben unverändert, solange die Lehrkraft nichts anderes verlangt. `aktivitaet_lesen` zeigt unter „Gruppenlimits“ die Obergrenze je ausgewählter Gruppe. Setzen: `einstellungen: {"gruppenlimits": {"Gruppe C": 2}}` für einzelne Gruppen, `{"gruppenlimits": 2}` für alle ausgewählten. Die Limits wirken erst mit `limitanswers` auf „Aktivieren“; Limit `0` sperrt die Gruppe. Nenne vor dem Einschalten von `limitanswers` die Limits im Plan. `generallimitation` speichert Moodle nicht, darum lehnt `aendern` das Feld ab. Das Anlegen beider Arten wird nicht unterstützt.
+Bei bestehenden Gruppenwahlen (`choicegroup`) und Bildergalerien (`lightboxgallery`) kannst du Beschreibungstext und gemessene normale Optionen mit `aendern` bearbeiten, Voraussetzungen mit `voraussetzungen_setzen`. Lies zuerst frisch und nutze die angebotenen Optionen; die App prüft den Stand und liest jede Änderung zurück. Gruppenauswahl und Obergrenzen bleiben unverändert, solange die Lehrkraft nichts anderes verlangt. `aktivitaet_lesen` zeigt unter „Gruppenlimits“ die Obergrenze je ausgewählter Gruppe. Setzen: `einstellungen: {"gruppenlimits": {"Gruppe C": 2}}` für einzelne Gruppen, `{"gruppenlimits": 2}` für alle ausgewählten. Die Limits wirken erst mit `limitanswers` auf „Aktivieren“; Limit `0` sperrt die Gruppe. Nenne vor dem Einschalten von `limitanswers` die Limits im Plan. `generallimitation` speichert Moodle nicht, darum lehnt `aendern` das Feld ab. Das Anlegen beider Arten wird nicht unterstützt.
 
 Die ausgewählten Gruppen setzt `gruppenauswahl`: die Liste der Namen **aller** Gruppen, die danach gewählt sein sollen, etwa `{"gruppenauswahl": ["Gruppe A", "Gruppe B"]}`. Was nicht darin steht, fällt aus der Auswahl; nenne das im Plan.
 

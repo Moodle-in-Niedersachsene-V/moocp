@@ -121,12 +121,21 @@ void _faelle(String basispfad) {
       expect(a.antwort, contains('Abweichend'));
     });
 
-    test('form shown again: rejected, no lock', () async {
-      doppel.ablehnenAb = 1;
-      doppel.ablehnenSeitenStatus = 403;
-      final a = await stand.mitFreigabe('notenstufen_setzen', setzen(stufen: _neu), ja: true);
-      expect(a.antwort, contains('nicht angenommen'));
-      expect(stand.sperren, isEmpty);
+    for (final (fall, status) in [('form shown again', 200), ('refused by a filter', 403)]) {
+      test('$fall: rejected, no lock', () async {
+        doppel.ablehnenAb = 1;
+        doppel.ablehnenSeitenStatus = status;
+        final a = await stand.mitFreigabe('notenstufen_setzen', setzen(stufen: _neu), ja: true);
+        expect(a.antwort, contains('nicht angenommen'));
+        expect(stand.sperren, isEmpty);
+      });
+    }
+
+    test('signing out forgets the course contexts', () async {
+      await stand.ohneFreigabe('notenstufen_lesen', {'kurs': MoodleDoppel.kurs});
+      expect(stand.zugang.letterContexts, {letterContext});
+      stand.zugang.abmelden();
+      expect(stand.zugang.letterContexts, isEmpty);
     });
 
     test('HTTP 500: outcome unclear, locked', () async {

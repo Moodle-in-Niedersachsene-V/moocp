@@ -99,6 +99,9 @@ const _eingebaut = [
   'forum_antworten',
   'test_lesen',
   'test_aendern',
+  'test_ueberschreibungen_lesen',
+  'test_ueberschreibung_setzen',
+  'test_ueberschreibung_loeschen',
 ];
 
 /// Eine Quelle für Tests: ein Werkzeug je Beschreibung, aufgerufen wird

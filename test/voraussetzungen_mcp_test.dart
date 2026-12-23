@@ -54,6 +54,17 @@ void _faelle(String basispfad) {
       expect(doppel.weitere, 'ZZ Wert');
     });
 
+    for (final (cmid, name, was) in [
+      (seiteCmid, seiteName, 'Textseite mit hochgezähltem revision'),
+      (aufgabeCmid, 'ZZ Aufgabe', 'Aufgabe mit neuer Entwurfsnummer in introattachments'),
+    ]) {
+      test('$was: verified', () async {
+        final a = await stand.mitFreigabe('voraussetzungen_setzen', fuer(cmid, name), ja: true);
+        expect(a.antwort, contains('verified: true'));
+        expect(doppel.schreibversuche, [_speichern]);
+      });
+    }
+
     test('Abschnitt über abschnitt_id', () async {
       final a = await stand.mitFreigabe('voraussetzungen_setzen', {
         'kurs': MoodleDoppel.kurs,
@@ -253,6 +264,52 @@ void _faelle(String basispfad) {
       ]), ja: true);
       expect(a.antwort, contains('verified: true'));
       expect((gespeichert()! as Map)['showc'], [false]);
+    });
+
+    test('verknuepfung, dann hinzufuegen im selben Aufruf', () async {
+      doppel.voraussetzungen = jsonEncode({
+        'op': '&',
+        'c': [
+          {'type': 'group', 'id': 1},
+        ],
+        'showc': [true],
+      });
+      final a = await stand.mitFreigabe('voraussetzungen_setzen', auftrag([
+        {'aktion': 'verknuepfung', 'op': 'nicht_oder', 'anzeige': 'verborgen'},
+        gruppeA(),
+      ]), ja: true);
+      expect(a.antwort, contains('verified: true'));
+      expect((gespeichert()! as Map)['showc'], [false, true]);
+    });
+
+    test('anzeige, dann entfernen im selben Aufruf', () async {
+      doppel.voraussetzungen = jsonEncode({
+        'op': '&',
+        'c': [
+          {'type': 'group', 'id': 1},
+          {'type': 'group', 'id': 2},
+        ],
+        'showc': [true, true],
+      });
+      final a = await stand.mitFreigabe('voraussetzungen_setzen', auftrag([
+        {'aktion': 'anzeige', 'anzeige': 'verborgen'},
+        {'aktion': 'entfernen', 'nr': '1'},
+      ]), ja: true);
+      expect(a.antwort, contains('verified: true'));
+      expect((gespeichert()! as Map)['showc'], [false]);
+    });
+
+    test('Werte persönlicher Profilfelder: in der Freigabe sichtbar, nie in der Antwort (A1)', () async {
+      const wert = 'e.mustermann@schule.example';
+      final a = await stand.mitFreigabe('voraussetzungen_setzen', auftrag([
+        {'aktion': 'hinzufuegen', 'bedingung': {'art': 'profil', 'feld': 'email', 'operator': 'isequalto', 'wert': wert}},
+      ]), ja: true);
+      expect(a.anfrage.punkte.join('\n'), contains(wert));
+      expect(a.antwort, contains('Wert gesetzt, nicht gezeigt'));
+      expect(a.antwort, isNot(contains(wert)));
+      final gelesen = await stand.ohneFreigabe('voraussetzungen_lesen', {'kurs': MoodleDoppel.kurs, 'cmid': seiteCmid});
+      expect(gelesen, contains('Wert gesetzt, nicht gezeigt'));
+      expect(gelesen, isNot(contains(wert)));
     });
 
     test('Bewertung wird in Prozent genannt', () async {

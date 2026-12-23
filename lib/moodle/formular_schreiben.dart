@@ -58,6 +58,7 @@ import 'schreiben.dart';
 import 'voraussetzungen.dart' show voraussetzungenStand, voraussetzungenStandSchluessel;
 import 'stack_skripte.dart';
 import 'schreibdatensatz.dart';
+import 'seb.dart';
 export 'schreibdatensatz.dart' show normalisiert;
 import 'zeilenvergleich.dart';
 
@@ -961,6 +962,7 @@ Future<(Map<String, String>, List<Gesetzt>)> formularFuellen(
   gruppierungPruefen(f.form, einstellungen['groupingid'], f.kurs);
   final gesetzt = einstellungenSetzen(f.form, f.felder, einstellungen);
   if (name != null) nameSetzen(f.form, f.felder, name);
+  sebPruefen(f.felder, bereiche.keys);
   final geschrieben = <String, String>{};
   for (final e in felder.entries) {
     if (!f.editoren.contains(e.key)) {
@@ -1471,11 +1473,15 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
 /// Die Namen der Felder, deren Werte sich zwischen zwei Lesungen desselben
 /// Formulars unterscheiden -- ohne die Gruppenfelder und ohne das, was Moodle
 /// bei jedem Laden neu vergibt (Sitzung, Entwurfsnummern, aufgeklappte
-/// Bereiche) oder bei ausgeschalteten Datumsfeldern mit der Uhrzeit füllt.
-List<String> uebrigeFelderAbweichung(Felder vorher, Felder nachher) {
+/// Bereiche), beim Speichern selbst hochzählt (`revision`) oder bei
+/// ausgeschalteten Datumsfeldern mit der Uhrzeit füllt. [bereiche] sind die
+/// Dateibereiche des Formulars: Ihr Feld trägt nur die Entwurfsnummer.
+List<String> uebrigeFelderAbweichung(Felder vorher, Felder nachher, {Set<String> bereiche = const {}}) {
   bool fluechtig(String k) =>
       MoodleZugang.gruppenFelder.contains(k) ||
       k == 'sesskey' ||
+      k == 'revision' ||
+      bereiche.contains(k) ||
       k.startsWith('_qf__') ||
       k.startsWith('mform_isexpanded') ||
       k.contains('[itemid]') ||
@@ -1683,14 +1689,18 @@ void _pruefeStand(
     };
     for (final k in einstellungen) {
       if (alt.containsKey(k) && alt[k] != jetzt[k]) {
+        // The message reaches the log: never with a password (A4).
+        final werte = kennwortSchluessel.hasMatch(k) ? '' : ' („${alt[k]}" -> „${jetzt[k]}")';
         throw MoodleFehler(
-          'Einstellung $k wurde in Moodle seit dem Lesen geändert '
-          '(„${alt[k]}" -> „${jetzt[k]}"). $hinweis',
+          'Einstellung $k wurde in Moodle seit dem Lesen geändert$werte. $hinweis',
         );
       }
     }
   }
 }
+
+/// Keys of settings whose values never appear in the log or a message.
+final kennwortSchluessel = RegExp('password|passwort|kennwort', caseSensitive: false);
 
 String _was(Formularziel z, Formular f) => switch (z.art) {
   Zielart.aktivitaet => typName(f.modul),
@@ -1976,6 +1986,8 @@ Future<Aenderung?> _vorbereiten(
   gruppierungPruefen(vorab.form, einstellungen['groupingid'], vorab.kurs);
   final probeFelder = [...vorab.felder];
   final probeSetzen = einstellungenSetzen(vorab.form, probeFelder, einstellungen);
+  // Nur Hochladen braucht den passenden Modus; lokales Aufräumen ist erlaubt.
+  sebPruefen(probeFelder, [for (final b in bereiche) if (b.neu.isNotEmpty || b.geaendert.isNotEmpty) b.feld]);
   if (boundaryCount != null) {
     final dropped = [
       for (final e in alt.entries)
@@ -2029,6 +2041,9 @@ Future<Aenderung?> _vorbereiten(
     einzelheiten.add(
       'Nicht mehr eingebunden (bleiben in Moodle gespeichert): ${nichtMehr.join(", ")}',
     );
+  }
+  if (sebDateiEntfaellt(vorab.felder, probeFelder, vorab.bereiche)) {
+    einzelheiten.add('Die hochgeladene .seb-Datei wird von Moodle entfernt (nur im Modus 3 bleibt sie).');
   }
   for (final b in bereiche) {
     einzelheiten.add('Dateibereich ${b.feld}: ${b.beschreibung()}');
@@ -2277,6 +2292,7 @@ Future<Probe> _rueckleseProbe(
   if (a.ziel.art == Zielart.frage && erwarteNeueVersion) {
     probe.pruefe(neueId != null, 'neue Version der Frage (lastchanged fehlt)');
   }
+  final bereichsfelder = a.vorab.bereiche.keys.toSet();
   if (a.gruppenWahl.isNotEmpty) {
     final rueckForm = _gespeichertesFormular(p.join(g.ordner, '.stand'));
     final rueckWerte = rueckForm == null ? <MapEntry<String, String>>[] : formularFelder(rueckForm);
@@ -2292,7 +2308,7 @@ Future<Probe> _rueckleseProbe(
     }
     // Alles andere muss unverändert sein; gesetzte Voraussetzungen prüft die Probe oben.
     final anders = MoodleZugang.nurGruppenModule.contains(a.vorab.modul)
-        ? uebrigeFelderAbweichung(a.vorab.felder, rueckWerte)
+        ? uebrigeFelderAbweichung(a.vorab.felder, rueckWerte, bereiche: bereichsfelder)
             .where((k) => !a.einstellungen.containsKey(k))
             .toList()
         : <String>[];
@@ -2304,7 +2320,7 @@ Future<Probe> _rueckleseProbe(
     final rueckForm = _gespeichertesFormular(p.join(g.ordner, '.stand'));
     final anders = rueckForm == null
         ? ['Formular fehlt']
-        : uebrigeFelderAbweichung(a.vorab.felder, formularFelder(rueckForm))
+        : uebrigeFelderAbweichung(a.vorab.felder, formularFelder(rueckForm), bereiche: bereichsfelder)
             .where((k) =>
                 !a.einstellungen.keys.any((e) => k == e || k.startsWith('$e[')) &&
                 !a.zuSchreiben.any((e) => k.startsWith('$e[')) &&

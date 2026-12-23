@@ -67,8 +67,13 @@ Future<String> _courseContext(MoodleZugang moodle, int kurs) async {
   final course = await kursLesen(moodle, kurs);
   if (course.abschnitte.isEmpty) throw MoodleFehler('Kurs $kurs hat keinen Abschnitt.');
   final page = await moodle.lesen('/course/editsection.php?id=${course.abschnitte.first.id}');
-  final context = Seitenangaben.aus(page.text).kontext;
-  if (context == null) throw MoodleFehler('Die Kontextnummer von Kurs $kurs ist nicht zu lesen.');
+  final details = Seitenangaben.aus(page.text);
+  final context = details.kontext;
+  // A page of another course (or of the front page) would name a context the
+  // allowlist must not admit (E3).
+  if (context == null || details.kurs != kurs) {
+    throw MoodleFehler('Die Kontextnummer von Kurs $kurs ist nicht zu lesen.');
+  }
   moodle.letterContexts.add(context);
   return context;
 }
@@ -99,7 +104,9 @@ Future<_Letters> _read(MoodleZugang moodle, String context) async {
     steps.add((name: name, from: from));
   }
   steps.sort((a, b) => b.from.compareTo(a.from));
-  return (own: wertIn(fields, 'override') != null, steps: steps, fields: fields);
+  // A hidden override=0 may precede the ticked checkbox.
+  final own = fields.any((f) => f.key == 'override' && f.value == '1');
+  return (own: own, steps: steps, fields: fields);
 }
 
 String _origin(bool own) => own ? 'eigene Stufen des Kurses' : 'Standard der Website (der Kurs übernimmt ihn)';

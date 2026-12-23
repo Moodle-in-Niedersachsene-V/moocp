@@ -11,7 +11,8 @@ class LetterStepsDouble extends MoodleDoppel {
   LetterStepsDouble({super.basispfad}) {
     seiten['/course/editsection.php'] = (_) => '';
     seiten[letterPath] = (_) => _formular();
-    formulare[letterPath] = SeitenFormular(_speichern, ziel: (q) => '$letterPath?id=${q['id']}');
+    formulare[letterPath] = SeitenFormular(_speichern,
+        ziel: (q) => '$letterPath?id=${q['id']}', abgelehnt: (_) => _formular());
   }
 
   /// Site default: boundary -> step.

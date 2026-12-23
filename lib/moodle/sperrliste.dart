@@ -46,6 +46,21 @@ final RegExp _personenRegel = RegExp(r'/user/(view|profile|index|files|editadvan
 /// für Plugins und für den Browser der Bildschirmfotos bleibt sie gesperrt.
 final RegExp _teilnehmendenseite = RegExp(r'^/user/index\.php\?id=[1-9]\d{0,9}&perpage=5000&tifirst=&tilast=$');
 
+/// Die Regel für Überschreibungen (je Modul `override.php`, `overrides.php`,
+/// `overrideedit.php`, `overridedelete.php`). Sie steht einzeln da, weil genau
+/// sie -- und nur sie -- eine enge Ausnahme für Gruppen beim Test hat (#567).
+/// Überschreibungen für einzelne Personen bleiben gesperrt: Die Seiten nennen
+/// Namen.
+final RegExp _ueberschreibungsRegel = RegExp(r'/mod/[a-z0-9]+/override(s|edit|delete)?\.php');
+
+/// Die zwei Seiten zu Gruppenüberschreibungen beim Test, die ohne Weiteres
+/// offen sind (geprüft am Moodle-Quelltext: nur Gruppennamen): die Liste im
+/// Gruppenmodus und das Formular für eine neue Gruppenüberschreibung.
+final List<RegExp> _gruppenUeberschreibungen = [
+  RegExp(r'^/mod/quiz/overrides\.php\?cmid=[1-9]\d{0,9}&mode=group$'),
+  RegExp(r'^/mod/quiz/overrideedit\.php\?cmid=[1-9]\d{0,9}&action=addgroup$'),
+];
+
 final List<RegExp> _gesperrt = [
   // Bewertungen, Abgaben, Versuche
   _notenRegel,
@@ -74,7 +89,7 @@ final List<RegExp> _gesperrt = [
   // mod_kanban: persönliche Boards und der Export mit Erstellern.
   RegExp(r'/mod/kanban/export\.php'),
   RegExp(r'/mod/kanban/.*[?&]userid=(?!0(&|$))\d'),
-  RegExp(r'/mod/[a-z0-9]+/overrides?(edit)?\.php'),
+  _ueberschreibungsRegel,
   RegExp(r'/mod/quiz/(review|attempt|summary|startattempt|processattempt|comment|reviewquestion)\.php'),
   RegExp(r'/mod/feedback/(show_entries|analysis)\.php'),
   RegExp(r'/mod/choice/report\.php'),
@@ -144,12 +159,24 @@ String? sperrregel(Uri uri) => _sperrregel(uri, namenssperre: false);
 /// und jede andere Adresse unter /user/ bleibt gesperrt.
 String? sperrregelFuerNamenssperre(Uri uri) => _sperrregel(uri, namenssperre: true);
 
-String? _sperrregel(Uri uri, {required bool namenssperre}) {
+/// Die Regel, die [uri] für den Aufrufer sperrt, der die bestehende
+/// Gruppenüberschreibung [id] eines Tests ändert oder löscht (#567): wie
+/// [sperrregel], nur dass die Überschreibungsregel das Formular genau dieser
+/// Nummer und die Löschadresse ohne Parameter durchlässt. An der Adresse allein
+/// ist nicht zu erkennen, ob eine Nummer zu einer Gruppe oder zu einer Person
+/// gehört; [id] darf deshalb nur aus der Gruppenliste stammen
+/// (moodle_zugang.dart, `Gruppenueberschreibung`).
+String? sperrregelFuerGruppenueberschreibung(Uri uri, int id) => _sperrregel(uri, namenssperre: false, gruppenId: id);
+
+String? _sperrregel(Uri uri, {required bool namenssperre, int? gruppenId}) {
   final u = uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path;
   final einrichtung = _bewertungsschema.any((r) => r.hasMatch(u)) || _letterSteps.hasMatch(u);
   final sicherung = _sicherungDatei.hasMatch(u);
   final teilnehmende = namenssperre && _teilnehmendenseite.hasMatch(u);
+  final gruppe = _gruppenUeberschreibungen.any((r) => r.hasMatch(u)) ||
+      gruppenId != null && (u == '/mod/quiz/overrideedit.php?id=$gruppenId' || u == '/mod/quiz/overridedelete.php');
   for (final r in _gesperrt) {
+    if (gruppe && identical(r, _ueberschreibungsRegel)) continue;
     if (einrichtung && identical(r, _notenRegel)) continue;
     if (sicherung && identical(r, _nutzerDateien)) continue;
     if (teilnehmende && identical(r, _personenRegel)) continue;

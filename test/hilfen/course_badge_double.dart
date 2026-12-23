@@ -58,6 +58,12 @@ class DoubleBadge {
   String aggregation = '2';
   List<String>? by;
   String criterionDescription = '';
+
+  /// The message form (#586).
+  String subject = 'Glückwunsch';
+  String body = '<p>Du hast den Badge %badgename%.</p>';
+  bool attachment = false;
+  String notification = '1';
 }
 
 class CourseBadgeDouble extends MoodleDoppel {
@@ -66,19 +72,84 @@ class CourseBadgeDouble extends MoodleDoppel {
     seiten['/badges/edit.php'] = (q) => switch (q['action']) {
           'new' => _newForm(),
           'message' => _message(_badge(q['id'])),
+          // Without an id: the page shown again after saving a form of a badge.
+          _ when q['id'] == null => _lastAction == 'message' ? _message(_badge(_lastSaved)) : _settings(_badge(_lastSaved)),
           _ => _settings(_badge(q['id'])),
         };
     seiten['/badges/criteria.php'] = (q) => _criteria(_badge(q['id']));
     seiten['/badges/criteria_settings.php'] = (q) => _criterionForm(_badge(q['badgeid']), stored: q['edit'] == '1');
     // The double computes the redirect before it saves, so it names the id the
     // save is going to use.
-    formulare['/badges/edit.php'] =
-        SeitenFormular((q, fields) => _create(fields), ziel: (_) => '/badges/criteria.php?id=$nextId');
+    formulare['/badges/edit.php'] = SeitenFormular(
+        (q, fields) => fields['id'] == null ? _create(fields) : _update(fields),
+        ziel: (_) => '/badges/criteria.php?id=$nextId',
+        zeigtSeiteWenn: (fields) {
+          if (fields['id'] == null) return false;
+          _lastSaved = fields['id']!.last;
+          _lastAction = fields['action']!.last;
+          return true;
+        });
+    schreibseiten['/badges/criteria_action.php'] = SchreibSeite(
+        (q) => _badge(q['badgeid'])
+          ..activities = null
+          ..criteria = '',
+        ziel: (q) => '/badges/criteria.php?id=${q['badgeid']}');
+    schreibseiten['/badges/action.php'] =
+        SchreibSeite((q) => _copy(_badge(q['id'])), ziel: (_) => '/badges/edit.php?id=$nextId&action=badge');
     formulare['/badges/criteria_settings.php'] = SeitenFormular((q, fields) => _saveCriterion(_badge(q['badgeid']), fields),
         ziel: (q) => '/badges/criteria.php?id=${q['badgeid']}');
   }
 
   int nextId = 41;
+
+  String? _lastSaved;
+  String? _lastAction;
+
+  /// The fields of each sent form of an existing badge.
+  final updated = <Map<String, List<String>>>[];
+
+  /// The copy comes out issued, as it never should.
+  bool copyIsIssued = false;
+
+  void _update(Map<String, List<String>> fields) {
+    String one(String n) => fields[n]!.last;
+    final b = _badge(one('id'));
+    if (one('action') == 'message') {
+      updated.add(fields);
+      b.subject = one('messagesubject');
+      b.body = one('message_editor[text]');
+      b.attachment = one('attachment') == '1';
+      b.notification = one('notification');
+      return;
+    }
+    if (rejectedNames.contains(one('name'))) {
+      throw MoodleFehlerAntwort(200, _settings(b, error: 'ZZ Name abgelehnt'));
+    }
+    updated.add(fields);
+    final (number, unit) = _durationOf(one('expireperiod[number]'), one('expireperiod[timeunit]'));
+    b
+      ..name = one('name')
+      ..description = one('description')
+      ..expiry = one('expiry');
+    if (b.expiry == '1') {
+      b
+        ..day = one('expiredate[day]')
+        ..month = one('expiredate[month]')
+        ..year = one('expiredate[year]');
+    }
+    if (b.expiry == '2') {
+      b
+        ..number = number
+        ..unit = unit;
+    }
+  }
+
+  void _copy(DoubleBadge b) {
+    badges.add(DoubleBadge(nextId, 'Kopie von ${b.name}',
+        description: b.description, awarded: copyIsIssued, criteria: b.criteria, expiry: b.expiry)
+      ..activities = b.activities == null ? null : [...b.activities!]);
+    nextId++;
+  }
 
   /// Activities with completion tracking: only these are offered as criteria.
   final completionActivities = <int>{};
@@ -259,7 +330,7 @@ class CourseBadgeDouble extends MoodleDoppel {
   String _navigation(DoubleBadge b) =>
       '<select><option value="$basis/badges/recipients.php?id=${b.id}">Empfänger/innen (4712)</option></select>';
 
-  String _settings(DoubleBadge b) {
+  String _settings(DoubleBadge b, {String error = ''}) {
     String text(String name, String value) => b.frozen
         ? _row(name, '<div class="form-control-static">${_escape.convert(value)}</div>', type: 'static')
         : _row(name, '<input type="text" name="$name" value="${_escape.convert(value)}">');
@@ -276,30 +347,49 @@ class CourseBadgeDouble extends MoodleDoppel {
             '<select name="expiredate[month]"><option value="${b.month}" selected="selected">'
             '${b.month == '7' ? 'Juli' : b.month}</option></select>'
             '<select name="expiredate[year]"><option value="${b.year}" selected="selected">${b.year}</option></select>';
-    return '<div id="region-main">${_navigation(b)}<form>'
-        '<input type="hidden" name="id" value="${b.id}">'
+    return '<div id="region-main">${_navigation(b)}<form class="mform" action="$basis/badges/edit.php" method="post">'
+        '${error.isEmpty ? '' : '<div id="fitem_id_name" class="row fitem has-danger"><div class="invalid-feedback" id="id_error_name">$error</div></div>'}'
+        '${_hidden('id', '${b.id}')}${_hidden('action', 'badge')}${_hidden('sesskey', MoodleDoppel.sesskey)}'
+        '${_hidden('_qf__core_badges_form_badge', '1')}'
         '${text('name', b.name)}'
         '${text('version', '1.0')}'
         '${b.frozen ? text('description', b.description) : _row('description', '<textarea name="description">${_escape.convert(b.description)}</textarea>')}'
+        '${b.frozen ? '' : '<input type="hidden" name="image" value="778">'}'
         '${text('imagecaption', 'Ein Stern')}'
         '${text('issuername', 'ZZ Issuer Person')}'
         '${text('issuercontact', 'issuer@example.org')}'
         '<input type="hidden" name="issuerurl" value="https://issuer.example">'
-        '$expiry</form></div>';
+        '$expiry<input type="submit" name="submitbutton" value="Speichern"></form>'
+        '<script>var repo = [{"id":"4","name":"Datei hochladen","type":"upload"}];</script></div>';
   }
 
-  String _message(DoubleBadge b) => '<div id="region-main">${_navigation(b)}<form>'
-      '${_row('messagesubject', '<input type="text" name="messagesubject" value="Glückwunsch">')}'
-      '<textarea name="message_editor[text]">&lt;p&gt;Du hast den Badge %badgename%.&lt;/p&gt;</textarea>'
-      '<input type="checkbox" name="attachment" value="1">'
-      '<select name="notification"><option value="0">Nie</option>'
-      '<option value="1" selected="selected">Bei jeder Verleihung</option></select>'
-      '</form></div>';
+  String _message(DoubleBadge b) => '<div id="region-main">${_navigation(b)}'
+      '<form class="mform" action="$basis/badges/edit.php" method="post">'
+      '${_hidden('id', '${b.id}')}${_hidden('action', 'message')}${_hidden('sesskey', MoodleDoppel.sesskey)}'
+      '${_hidden('_qf__core_badges_form_message', '1')}'
+      '${_row('messagesubject', '<input type="text" name="messagesubject" value="${_escape.convert(b.subject)}">')}'
+      '<textarea name="message_editor[text]">${_escape.convert(b.body)}</textarea>'
+      '<input type="hidden" name="message_editor[format]" value="1">'
+      '<input type="hidden" name="attachment" value="0">'
+      '<input type="checkbox" name="attachment" value="1"${b.attachment ? ' checked="checked"' : ''}>'
+      '<select name="notification">'
+      '${[
+        for (final (v, label) in [
+          ('0', 'Nie'),
+          ('1', 'Bei jeder Verleihung'),
+          ('2', 'Täglich'),
+          ('3', 'Wöchentlich'),
+          ('4', 'Monatlich'),
+        ])
+          '<option value="$v"${v == b.notification ? ' selected="selected"' : ''}>$label</option>',
+      ].join()}'
+      '</select></form></div>';
 
   String _criteria(DoubleBadge b) => '<div id="region-main">${_navigation(b)}'
       '<div class="box generalbox statusbox inactive">Dieser Badge ist nicht verfügbar.</div>'
       '${b.criteria.isEmpty ? '<div class="box">Noch keine Kriterien</div>' : '<div class="box generalbox">'
-          '<div class="box criteria-header"><a href="$basis/badges/criteria_action.php?badgeid=${b.id}&amp;delete=1">x</a></div>'
+          '${b.activities == null ? '' : '<div class="box criteria-header">'
+              '<a href="$basis/badges/criteria_action.php?badgeid=${b.id}&amp;delete=1&amp;type=1">x</a></div>'}'
           '<h3>Aktivitätsabschluss <a class="btn btn-link" role="button"><span class="sr-only">Hilfe</span></a></h3>'
           '<div class="box clearfix">Folgende Aktivität ist abzuschließen:</div>'
           '<div class="box clearfix"><ul><li><b>"Test - ZZ LK"</b></li></ul></div></div>'}'

@@ -189,7 +189,7 @@ BadgeMessage parseBadgeMessage(String html) {
   final body = doc.querySelector('textarea[name="message_editor[text]"]')?.text ?? '';
   return (
     subject: subject,
-    body: _blockText(html_parser.parse(body).body!),
+    body: badgeMessagePlain(body),
     notification: _field(doc, 'notification') ?? '',
     attachment: doc.querySelector('input[name="attachment"][type="checkbox"][checked]') != null,
   );
@@ -208,6 +208,17 @@ List<BadgeCriterion> parseBadgeCriteria(String html) {
   }
   return criteria;
 }
+
+/// Whether the criteria page offers to remove a criterion "activity
+/// completion" (type 1). The link is only there while the badge can be changed
+/// and does not depend on the language.
+bool hasActivityCriterion(String html) => html_parser.parse(html).querySelectorAll('a[href]').any((a) {
+      final q = _linkTo(a, '/badges/criteria_action.php');
+      return q != null && q['type'] == '1' && q['delete'] != null;
+    });
+
+/// The visible text of a message, as [parseBadgeMessage] gives it.
+String badgeMessagePlain(String html) => _blockText(html_parser.parse(html).body!);
 
 /// The expiry fields of the editable badge form, for the read-back (#585).
 typedef BadgeExpiryFields = ({String kind, String day, String month, String year, String number, String unit});

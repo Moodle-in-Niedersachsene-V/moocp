@@ -15,6 +15,7 @@
 - Tests: Das Gesamtfeedback lässt sich in beliebig vielen Stufen lesen, anlegen und ändern, mit Grenzen in Prozent oder Punkten.
 - Kursbadges: Die KI zeigt die Badges eines Kurses mit Status, Kriterien, Benachrichtigung und ob sie schon verliehen wurden (nur ja oder nein). Wer welchen Badge hat, erfährt sie nicht.
 - Kursbadges anlegen: Die KI legt ausgeschaltete Badges an, auch viele in einem Auftrag, mit Bild aus dem Arbeitsordner, Ablauf und Kriterium Aktivitätsabschluss; die Angaben zur ausstellenden Stelle kommen aus den Vorgaben der Instanz.
+- Kursbadges ändern und kopieren: Die KI ändert Name, Beschreibung, Bild, Ablauf, Benachrichtigung und das Kriterium Aktivitätsabschluss eines ausgeschalteten Badges nach Ihrer Freigabe und kopiert gesperrte (schon verliehene) Badges, damit sie sich korrigieren lassen; aktive oder gesperrte Badges ändert sie nicht.
 - Notenstufen: Die KI liest die Notenstufen eines Kurses und legt sie nach Ihrer Freigabe fest, oder kehrt zum Standard der Website zurück.
 - Tests: Einzelne Seitenumbrüche setzen und entfernen, Testabschnitte anlegen, umbenennen und löschen sowie festlegen, dass eine Frage erst nach der vorigen beantwortbar ist, mit Freigabe und Rückleseprobe.
 - Tests: Safe Exam Browser: Werte, die im gewählten Modus ohne Wirkung wären, und eine Konfigurationsdatei außerhalb ihres Modus weist moocp jetzt ab, statt Erfolg zu melden; bei gesperrten Feldern (etwa nach Versuchen) sagt die Meldung, warum.

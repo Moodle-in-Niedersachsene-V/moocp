@@ -81,6 +81,13 @@ class ReportCollectorTest(unittest.TestCase):
         self.assertTrue(pending[0]['diff_url'].endswith('/pull/1/files'))
         self.assertIn('Tobias dringend prüfen muss', ci_bericht.render_fallback_markdown(data))
 
+    def test_pending_reviews_stop_before_loading_historical_pages(self):
+        def pages(path):
+            yield {'updated_at': '2026-12-22T00:00:00Z'}
+            raise AssertionError('Historical pages must not be loaded')
+        with patch.object(ci_bericht, 'api_pages', pages):
+            self.assertEqual(ci_bericht.pending_ask_reviews(ci_bericht.OFFICIAL_REPO), [])
+
     def test_empty_window_sets_has_activity_false(self):
         fake = FakeBackend()
         with patch.object(ci_bericht, 'run', fake), \

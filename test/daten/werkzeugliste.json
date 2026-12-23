@@ -3114,6 +3114,78 @@
         }
       },
       {
+        "name": "kursbadge_archivieren",
+        "description": "Archiviert einen Badge eines Kurses: Er wird nicht mehr verliehen, bisherige Verleihungen bleiben. Moodle hat keinen Knopf zurück; korrigieren lässt sich nur mit einer Kopie ohne die bisherigen Verleihungen. Der Weg für schon verliehene Badges. Namensprüfung, Freigabe auf „mittel“ und „alle“, Rückleseprobe (verified). Ein schon archivierter Badge wird nur gemeldet.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "kurs": {
+              "description": "Kurs-ID, die Zahl hinter course/view.php?id=",
+              "type": "integer"
+            },
+            "badge": {
+              "description": "Nummer des Badges aus kursbadges_lesen",
+              "type": "integer"
+            },
+            "name": {
+              "description": "Der Name, wie ihn kursbadges_lesen jetzt nennt. Passt er nicht zur Nummer, geschieht nichts.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kurs",
+            "badge",
+            "name"
+          ]
+        },
+        "annotations": {
+          "title": "Kursbadge archivieren",
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "kursbadge_loeschen",
+        "description": "Löscht einen Badge eines Kurses unwiderruflich, aber nur, wenn er ausgeschaltet, nicht archiviert und nie verliehen ist; sonst bricht das Werkzeug ab, ohne etwas zu senden (dann ausschalten oder archivieren). Verleihungen werden nie entfernt. Namensprüfung, Freigabe auf jeder Stufe, auch „keine“, Rückleseprobe (verified).",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "kurs": {
+              "description": "Kurs-ID, die Zahl hinter course/view.php?id=",
+              "type": "integer"
+            },
+            "badge": {
+              "description": "Nummer des Badges aus kursbadges_lesen",
+              "type": "integer"
+            },
+            "name": {
+              "description": "Der Name, wie ihn kursbadges_lesen jetzt nennt. Passt er nicht zur Nummer, geschieht nichts.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kurs",
+            "badge",
+            "name"
+          ]
+        },
+        "annotations": {
+          "title": "Kursbadge löschen",
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
         "name": "bildschirmfoto",
         "description": "Zeigt, wie eine Seite im Browser aussieht, um Geschriebenes zu prüfen: gesetzte Formeln, Umbruch im Druck, eine Frage in der Vorschau (auch eine JSXGraph-Zeichnung, im Ausgangszustand), interaktive Elemente im Ausgangszustand samt ihren Skriptfehlern. Nie zum Lesen von Inhalten (dafür die Lesewerkzeuge) und Lernlandkarten im Kartenbereich; diese nur am Bildschirm, nicht für den Druck. Nicht routinemäßig -- jedes Bild ist ein Klick der Lehrkraft. Bild nur vom Inhalt selbst, lange Seiten in Teilen. Die Lehrkraft sieht jedes Bild mit dem grund in der App und gibt es frei; ohne Freigabe wird es verworfen. Entweder cmid (Textseite, Buch mit optional kapitel, gemeinsames Wiki mit optional wikiseite), Lernlandkarte oder frage mit sammlung (Fragenvorschau). Bei Lernlandkarten ist cmid die Aktivitätsnummer. Nebenwirkungen wie beim Ansehen: Moodle protokolliert den Aufruf unter dem eigenen Konto, und die Fragenvorschau legt einen Vorschauversuch an.",
         "inputSchema": {

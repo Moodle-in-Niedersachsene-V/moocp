@@ -33,6 +33,7 @@ class DoubleBadge {
     this.status = 'Nicht verfügbar',
     this.inactive = true,
     this.awarded = false,
+    this.recipientsUnreadable = false,
     this.criteria = 'Alle abschließen: <ul><li><b>"Test - ZZ LK"</b></li></ul>',
     this.frozen = false,
     this.expiry = '1',
@@ -48,6 +49,9 @@ class DoubleBadge {
   String status;
   bool inactive;
   bool awarded;
+
+  /// The recipients column holds no number.
+  bool recipientsUnreadable;
   String criteria;
 
   /// Active or locked: Moodle renders the settings form as text.
@@ -109,9 +113,38 @@ class CourseBadgeDouble extends MoodleDoppel {
         SchreibSeite((q) => _copy(_badge(q['id'])), ziel: (_) => '/badges/edit.php?id=$nextId&action=badge');
     formulare['/badges/criteria_settings.php'] = SeitenFormular((q, fields) => _saveCriterion(_badge(q['badgeid']), fields),
         ziel: (q) => '/badges/criteria.php?id=${q['badgeid']}');
+    schreibseiten['/badges/index.php'] = SchreibSeite(_remove,
+        wenn: (q) => q.containsKey('archive') || q.containsKey('delete'),
+        ziel: (q) => '/badges/index.php?type=2&id=${q['id']}');
     _extraPages();
     schreibdienste['core_badges_enable_badges'] = (args) => _switch(args, enable: true);
     schreibdienste['core_badges_disable_badges'] = (args) => _switch(args, enable: false);
+  }
+
+  /// The archive and delete requests of the overview, as action and badge id.
+  final removed = <String>[];
+
+  /// Instead of archiving or deleting: a Moodle error page.
+  ({int status, String code})? removalError;
+
+  /// Like badges/index.php with confirm=1: deleting also takes the awards away.
+  void _remove(Map<String, String> q) {
+    if (q['confirm'] != '1' || q['sesskey'] != MoodleDoppel.sesskey) throw const SeitenFehler(403, 'ZZ sesskey');
+    if (removalError case final error?) {
+      throw SeitenFehler(
+          error.status,
+          '<div class="box errorbox" data-rel="fatalerror">'
+          '<a href="https://docs.moodle.org/501/en/error/${error.code}">x</a></div>');
+    }
+    final action = q.containsKey('delete') ? 'delete' : 'archive';
+    final b = _badge(q[action]);
+    removed.add('$action ${b.id}');
+    if (action == 'delete') {
+      badges.remove(b);
+    } else {
+      b.status = 'Archiviert';
+      b.inactive = false;
+    }
   }
 
   // ---- Extras (#588): endorsement.php, alignment.php, related.php and the two
@@ -504,7 +537,7 @@ class CourseBadgeDouble extends MoodleDoppel {
                     '<td><img src="$basis/pluginfile.php/55/badges/badgeimage/${b.id}/f2" alt=""> '
                     '<a href="$url/overview.php?id=${b.id}">${_escape.convert(b.name)}</a></td>'
                     '<td>${b.status}</td><td>${b.criteria}</td>'
-                    '<td><a href="$url/recipients.php?id=${b.id}">${b.awarded ? '4711' : '0'}</a></td>'
+                    '<td><a href="$url/recipients.php?id=${b.id}">${b.recipientsUnreadable ? '-' : b.awarded ? '4711' : '0'}</a></td>'
                     '<td>${b.awarded ? '<a href="$url/badge.php?hash=abc4713hash">✓</a>' : ''}</td>'
                     '<td><a href="$url/edit.php?id=${b.id}&amp;action=badge">Bearbeiten</a>'
                     '<a href="$url/index.php?delete=${b.id}&amp;type=2&amp;id=12">Löschen</a></td></tr>',

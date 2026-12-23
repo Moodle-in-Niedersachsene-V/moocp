@@ -87,8 +87,9 @@ void main() {
         'beispiel_freebsd_x64_2.0.0.moocp',
         'beispiel_linux_x86_2.0.0.moocp',
         'beispiel_linux_x64_.moocp',
-        'beispiel_alle_.moocp',
-        'beispiel_2.0.0.moocp',
+        'beispiel_.moocp',
+        'beispiel_windows_2.0.0.moocp',
+        'beispiel_alle_2.0.0.moocp',
         'beispiel_linux_x64_2.0 0.moocp',
         '../beispiel_linux_x64_2.0.0.moocp',
       ]) {
@@ -96,15 +97,15 @@ void main() {
       }
     });
 
-    test('ein Archiv für alle Systeme heißt <kurzname>_alle_<version>.moocp', () {
-      final a = PluginArchivName.ausDateiname('beispiel_alle_2.0.0.moocp');
+    test('ein Archiv für alle Systeme heißt <kurzname>_<version>.moocp', () {
+      final a = PluginArchivName.ausDateiname('beispiel_2.0.0.moocp');
       expect(a, isNotNull);
       expect(a!.kurzname, 'beispiel');
-      expect(a.system, 'alle');
+      expect(a.system, isNull);
       expect(a.arch, isNull);
       expect(a.fuerAlleSysteme, isTrue);
       expect(a.version, '2.0.0');
-      expect(pluginArchivNameAlle('beispiel', '2.0.0'), 'beispiel_alle_2.0.0.moocp');
+      expect(pluginArchivNameAlle('beispiel', '2.0.0'), 'beispiel_2.0.0.moocp');
     });
 
     test('die alte Endung .zip gilt nicht mehr', () {
@@ -548,7 +549,7 @@ void main() {
       };
 
       test('ein Archiv für alle Systeme installiert sich auf jedem System, ohne Programm', () async {
-        final zip = _zipSchreiben(downloadOrdner, 'beispiel_alle_2.0.0.moocp', [
+        final zip = _zipSchreiben(downloadOrdner, 'beispiel_2.0.0.moocp', [
           _datei('plugin.json', jsonEncode(nurSkill())),
           _datei('skills/beispiel/SKILL.md', 'x'),
         ]);
@@ -568,16 +569,13 @@ void main() {
         expect((await pluginsFinden(pluginsOrdner)).single.fehler, isNull);
       });
 
-      test('ein Programm gehört nicht in ein Archiv für alle Systeme', () async {
-        final zip = _zipSchreiben(downloadOrdner, 'beispiel_alle_2.0.0.moocp', [
+      test('ein überall lauffähiges Programm darf auch ins Archiv für alle Systeme', () async {
+        final zip = _zipSchreiben(downloadOrdner, 'beispiel_2.0.0.moocp', [
           _datei('plugin.json', jsonEncode(_manifest())),
           _datei('beispiel.sh', 'ok'),
         ]);
-        await expectLater(
-          pluginAusArchivInstallieren(zip, pluginsOrdner: pluginsOrdner, system: 'linux', arch: 'x64'),
-          throwsA(isA<PluginArchivFehler>().having((e) => e.grund, 'grund', contains('ohne Programm'))),
-        );
-        expect(pluginsOrdner.listSync(), isEmpty);
+        final r = await pluginAusArchivInstallieren(zip, pluginsOrdner: pluginsOrdner, system: 'linux', arch: 'x64');
+        expect(r.beschreibung.programm, isNotNull);
       });
     });
   });

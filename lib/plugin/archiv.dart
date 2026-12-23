@@ -2,9 +2,9 @@
 // Entpacken in einen Zwischenordner mit anschließender Prüfung, bevor das
 // Plugin nach `plugins/` verschoben wird.
 //
-// Namensschema (E46): `<kurzname>_<system>_<arch>_<version>.moocp`, bei einem
-// Plugin ohne Programm auch `<kurzname>_alle_<version>.moocp` (ein Archiv für
-// alle Systeme). Innen ein Zip, daneben `<…>.moocp.sha256`
+// Namensschema (E46): `<kurzname>_<system>_<arch>_<version>.moocp` je System
+// oder, wenn der Inhalt überall läuft (kein Programm oder ein überall
+// lauffähiges), `<kurzname>_<version>.moocp` für alle. Innen ein Zip, daneben `<…>.moocp.sha256`
 // (`<64 Hexziffern>  <Dateiname>`). `plugin.json` liegt an der Wurzel des
 // Archivs.
 //
@@ -82,21 +82,19 @@ PluginSystemZiel? aktuellesPluginSystem({Abi? abi}) => switch (abi ?? Abi.curren
 /// Die Endung der Plugin-Archive.
 const pluginArchivEndung = '.moocp';
 
-/// Der Wert von `<system>` im Namen eines Archivs für alle Systeme.
-const archivAlleSysteme = 'alle';
-
 /// Erzeugt den Dateinamen eines Plugin-Archivs nach dem festen Schema:
 /// `<kurzname>_<system>_<arch>_<version>.moocp`.
 String pluginArchivName(String kurzname, String system, String arch, String version) =>
     '${kurzname}_${system}_${arch}_$version$pluginArchivEndung';
 
-/// `<kurzname>_alle_<version>.moocp`: ein Archiv für alle Systeme, nur für ein
-/// Plugin ohne Programm.
-String pluginArchivNameAlle(String kurzname, String version) =>
-    '${kurzname}_${archivAlleSysteme}_$version$pluginArchivEndung';
+/// `<kurzname>_<version>.moocp`: ein Archiv für alle Systeme, wenn der Inhalt
+/// überall läuft (E46).
+String pluginArchivNameAlle(String kurzname, String version) => '${kurzname}_$version$pluginArchivEndung';
 
+// Die Version ohne System beginnt mit einer Ziffer: So ist ein Name mit
+// unvollständigem Systemteil (`x_windows_1.0.0`) kein Archiv für alle.
 final _archivNameMuster = RegExp(
-  r'^([a-z][a-z0-9]{0,11})_(?:(windows|macos|linux)_(x64|arm64)|alle)_([A-Za-z0-9._-]{1,30})\.moocp$',
+  r'^([a-z][a-z0-9]{0,11})_(?:(windows|macos|linux)_(x64|arm64)_([A-Za-z0-9._-]{1,30})|([0-9][A-Za-z0-9._-]{0,29}))\.moocp$',
 );
 
 /// Zerlegter Dateiname eines Plugin-Archivs nach den beiden Schemata oben.
@@ -111,15 +109,15 @@ class PluginArchivName {
 
   final String kurzname;
 
-  /// `windows`, `macos`, `linux` oder [archivAlleSysteme].
-  final String system;
+  /// `windows`, `macos` oder `linux`; null bei einem Archiv für alle Systeme.
+  final String? system;
 
   /// `x64` oder `arm64`; null bei einem Archiv für alle Systeme.
   final String? arch;
   final String version;
   final String dateiname;
 
-  bool get fuerAlleSysteme => system == archivAlleSysteme;
+  bool get fuerAlleSysteme => system == null;
 
   /// Zerlegt einen reinen Dateinamen (ohne Pfad). Gibt null zurück, wenn der
   /// Name nicht zum Schema passt.
@@ -127,11 +125,11 @@ class PluginArchivName {
     if (dateiname.contains('/') || dateiname.contains(r'\')) return null;
     final m = _archivNameMuster.firstMatch(dateiname);
     if (m == null) return null;
-    final version = m.group(4)!;
+    final version = (m.group(4) ?? m.group(5))!;
     if (version == '.' || version == '..') return null;
     return PluginArchivName(
       kurzname: m.group(1)!,
-      system: m.group(2) ?? archivAlleSysteme,
+      system: m.group(2),
       arch: m.group(3),
       version: version,
       dateiname: dateiname,
@@ -340,7 +338,7 @@ Future<PluginArchivInstallation> pluginAusArchivInstallieren(
   if (archivName == null) {
     throw PluginArchivFehler(
       'Der Dateiname „$dateiname“ entspricht nicht dem Schema '
-      '„<kurzname>_<system>_<arch>_<version>.moocp“ oder, ohne Programm, „<kurzname>_alle_<version>.moocp“.',
+      '„<kurzname>_<system>_<arch>_<version>.moocp“ oder, für alle Systeme, „<kurzname>_<version>.moocp“.',
     );
   }
 
@@ -439,12 +437,6 @@ Future<PluginArchivInstallation> pluginAusArchivInstallieren(
       throw PluginArchivFehler(schnittstelleGrund(urteil, beschreibung.schnittstelle, angeboten: angeboten));
     }
     final programm = beschreibung.programm;
-    if (programm != null && archivName.fuerAlleSysteme) {
-      throw const PluginArchivFehler(
-        'Ein Archiv für alle Systeme („_alle_“) gibt es nur für ein Plugin ohne Programm; '
-        'mit Programm gehört System und Architektur in den Namen.',
-      );
-    }
     final programmPfad = programm == null ? null : p.join(zwischen.path, programm);
     if (programmPfad != null &&
         FileSystemEntity.typeSync(programmPfad, followLinks: false) == FileSystemEntityType.notFound) {

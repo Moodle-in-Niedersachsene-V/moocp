@@ -296,10 +296,10 @@ void main() {
       expect(versionVergleich(versionAusTag('v0.9.9')!, '1.0.0'), -1);
     });
 
-    test('das Update-Archiv heißt <kurzname>_<system>_<arch>_<Version>.moocp oder <kurzname>_alle_<Version>.moocp, die Datei im Temp-Verzeichnis nicht wie die von moocp', () {
+    test('das Update-Archiv heißt <kurzname>_<system>_<arch>_<Version>.moocp oder <kurzname>_<Version>.moocp, die Datei im Temp-Verzeichnis nicht wie die von moocp', () {
       final b = PluginBeschreibung.ausJson(_manifest(kurzname: 'update'));
       final u = pluginUpdate(b, Protokoll(), system: 'linux', arch: 'x64');
-      expect(u.archivNamen?.call('1.2.0'), ['update_linux_x64_1.2.0.moocp', 'update_alle_1.2.0.moocp']);
+      expect(u.archivNamen?.call('1.2.0'), ['update_linux_x64_1.2.0.moocp', 'update_1.2.0.moocp']);
       expect(u.quellen, ['beispiel-org/beispiel-plugin']);
       final datei = p.basename(installerDatei('1.2.0', praefix: u.dateiPraefix).path);
       expect(datei, 'moocp_plugin_update_update_1.2.0.exe');

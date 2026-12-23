@@ -1,5 +1,5 @@
 ﻿# Baut die Dateien für ein Release eines Plugins ohne Programm: das Archiv
-# <kurzname>_alle_<version>.moocp (eines für alle Systeme), seine Prüfsumme
+# <kurzname>_<version>.moocp (eines für alle Systeme), seine Prüfsumme
 # (.sha256) und plugin.json einzeln. Unter Linux und macOS tut paket.sh
 # dasselbe.
 #
@@ -17,7 +17,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $beschreibung = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'plugin.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-$name = '{0}_alle_{1}.moocp' -f $beschreibung.kurzname, $beschreibung.version
+$name = '{0}_{1}.moocp' -f $beschreibung.kurzname, $beschreibung.version
 
 $Ziel = (New-Item -ItemType Directory -Force -Path $Ziel).FullName
 # Compress-Archive kennt nur die Endung .zip.

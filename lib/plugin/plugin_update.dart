@@ -29,8 +29,8 @@
 // (updateliste.dart), dieselbe eigene Verbindung ohne Sitzung, jede Anfrage
 // im Protokoll; ein späteres Repository nur, wenn das frühere kein Release
 // hat. Erwartet wird im Release das Archiv
-// `<kurzname>_<system>_<arch>_<version>.moocp` oder, für ein Plugin ohne
-// Programm, `<kurzname>_alle_<version>.moocp`, je samt `.moocp.sha256` (E46);
+// `<kurzname>_<system>_<arch>_<version>.moocp` sonst
+// `<kurzname>_<version>.moocp` für alle Systeme, je samt `.moocp.sha256` (E46);
 // ein Setup-Installer ist kein Weg für Updates. Installiert wird erst nach dem
 // ausdrücklichen Ja der Lehrkraft und nach geprüfter Prüfsumme. Eine neue
 // Zustimmung braucht ein solches Update nur, wenn sich Rechte erweitern oder

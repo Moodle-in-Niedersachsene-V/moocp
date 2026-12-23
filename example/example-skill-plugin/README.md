@@ -6,7 +6,7 @@ Eine Vorlage für ein Plugin ohne Programm: `plugin.json` ohne `programm` und ei
 
 `paket.sh` (Linux, macOS) und `paket.ps1` (Windows) legen nach `release/`:
 
-- `<kurzname>_alle_<version>.moocp`, ein Archiv für alle Systeme (innen ein Zip),
+- `<kurzname>_<version>.moocp`, ein Archiv für alle Systeme (innen ein Zip),
 - dieselbe Datei mit `.sha256` dahinter,
 - `plugin.json` einzeln.
 

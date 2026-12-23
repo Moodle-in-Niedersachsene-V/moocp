@@ -145,7 +145,7 @@ void main() {
         ..addFile(ArchiveFile.bytes('plugin.json', utf8.encode(jsonEncode(_nurSkill()))))
         ..addFile(ArchiveFile.bytes('skills/merkblatt/SKILL.md', utf8.encode(_skill)));
       final bytes = ZipEncoder().encode(archiv);
-      const name = 'merkblatt_alle_1.0.0.moocp';
+      const name = 'merkblatt_1.0.0.moocp';
       final datei = File(p.join(wurzel.path, name))..writeAsBytesSync(bytes);
       File('${datei.path}.sha256').writeAsStringSync('${sha256.convert(bytes)}  $name\n');
 
@@ -207,7 +207,7 @@ void main() {
       expect(File(p.join(ziel, 'plugin.json')).existsSync(), isTrue);
 
       await pluginAusArchivInstallieren(
-        File(p.join(ziel, 'merkblatt_alle_1.0.0.moocp')),
+        File(p.join(ziel, 'merkblatt_1.0.0.moocp')),
         pluginsOrdner: pluginsDir,
       );
       final (plugins, e) = await zugestimmt();

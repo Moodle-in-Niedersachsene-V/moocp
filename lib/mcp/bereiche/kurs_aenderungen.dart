@@ -308,7 +308,7 @@ void kursAenderungenRegistrieren(
         'Dateibereiche in bereiche/<feld>/ '
         '(Verzeichnis: bereiche/files/, Aufgabe: bereiche/introattachments/, Datei: '
         'bereiche/files/). Eine Fragensammlung (qbank) legt Moodle immer im allgemeinen '
-        'Abschnitt an, einerlei welcher angegeben ist. Einstellungen wie Fristen als Parameter (Schlüssel: nach dem '
+        'Abschnitt an, einerlei welcher angegeben ist. ${missing.contains('subcourse') ? '' : 'Ein Unterkurs (subcourse) verlangt seinen Zielkurs als einstellungen {"refcourse": {"kurs": 12, "name": "Kursname"}}, Nummer und Name wie in meine_kurse. '}Einstellungen wie Fristen als Parameter (Schlüssel: nach dem '
         'Anlegen in einstellungen.json; Pflichtangaben eines Typs meldet Moodle). Legt '
         'verborgen an; sichtbar nur nach Freigabe in der App. '
         '${missing.contains('questionnaire') ? '' : 'Eine Befragung wird anonym angelegt (respondenttype: anonymous), wenn einstellungen nichts anderes sagt; Fragen: befragung_aendern. '}'

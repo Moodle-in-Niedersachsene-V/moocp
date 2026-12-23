@@ -24,8 +24,9 @@ void registerForumTools(WerkzeugBereich area) {
     beschreibung:
         'Veröffentlicht ein neues Thema (etwa eine Ankündigung) in einem vorhandenen Forum ohne Gruppenmodus. '
         'Sichtbares Schreiben und mögliche Mails: Freigabe ab „mittel“. Kein Sofortversand. '
-        'Lädt keine Themenliste; neue IDs werden nicht ermittelt. Speicherinhalt, Darstellung und Mailversand '
-        'nicht geprüft, verified: false auch bei bestätigter Weiterleitung. Nicht deshalb wiederholen; '
+        'Lädt keine Themenliste und nennt keine neuen IDs. Liest danach nur den eigenen Beitrag zurück und '
+        'meldet „stimmt“ (verified: true), „weicht ab“ (Art, ohne Inhalt) oder „nicht geprüft“; '
+        'Darstellung im Browser und Mailversand bleiben ungeprüft. Nichts wird nachgebessert. Nicht wiederholen; '
         'bei unklarem Ausgang sperrt E37 weitere Beiträge in diesem Forum.',
     parameter: {
       'cmid': cmidSchema,

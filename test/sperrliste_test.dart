@@ -12,6 +12,9 @@ import 'package:moocp/plugin/moodle_lesen.dart' show PluginAufrufer;
 import 'package:moocp/protokoll.dart';
 
 const mussSperren = [
+  '/blocks/completion_progress/overview.php?instanceid=7&courseid=12',
+  '/blocks/completion_progress/overview.php',
+  '/lib/ajax/service.php?sesskey=x&info=block_completion_progress_get_blockinstance_data',
   // Befragung (#26): offen ist nur die Fragenübersicht; alles andere der
   // Aktivität kann Antworten, Antwortende oder Antwortstände zeigen.
   '/mod/questionnaire/view.php?id=7',
@@ -142,6 +145,7 @@ const mussSperren = [
 ];
 
 const mussDurchlassen = [
+  '/blocks/completion_progress/css.php?v=1',
   '/mod/questionnaire/questions.php?id=7',
   '/mod/questionnaire/questions.php?id=7&action=question&qid=3',
   '/mod/questionnaire/questions.php?id=7&action=confirmdelquestion&qid=3',

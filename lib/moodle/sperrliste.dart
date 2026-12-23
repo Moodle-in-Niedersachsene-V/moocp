@@ -184,6 +184,11 @@ final List<RegExp> _gesperrt = [
   RegExp(r'/course/user\.php'),
   RegExp(r'/message/'),
   _badgeRule,
+  // Completion Progress (#216): the overview lists the learners with their
+  // progress, and the service returns the bar of a person. Only the block's
+  // stylesheet stays open.
+  RegExp(r'/blocks/completion_progress/(?!css\.php)'),
+  RegExp(r'[?&]info=block_completion_progress_'),
   // Protokolle und Berichte
   RegExp(r'/report/'),
   // Einschreibung, Gruppen, Serververwaltung

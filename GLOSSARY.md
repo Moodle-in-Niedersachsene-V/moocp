@@ -71,6 +71,10 @@ Moodles Umformung von Text beim Anzeigen, etwa Formelsatz (MathJax) oder Verlink
 _Englisch_: text filter
 _Vermeiden_: Plugin als Bezeichnung für einen Textfilter
 
+**Kursblock**:
+Ein Kasten neben den Inhalten eines Kurses, den Moodle oder ein Plugin füllt; er erscheint je nach Einstellung nur auf der Kursseite oder auf allen Seiten des Kurses. Die App kennt bisher nur den Block „Abschlussfortschritt“.
+_Englisch_: course block
+
 **Notenstufen**:
 Die Einrichtung eines Kurses, die Prozentbereichen Bezeichnungen zuordnet. Ein Kurs hat eigene Stufen oder übernimmt den Standard der Website.
 _Englisch_: grade letters
@@ -356,6 +360,11 @@ _Nicht zu verwechseln mit_: Abschnitt (der Moodle-Gliederungsteil des Kurses, oh
 Der Zwischenstand einer Lernsituation im Arbeitsordner, bevor sie in den Kurs übertragen ist. Maßgeblich ist danach, was in Moodle steht.
 _Englisch_: draft
 _Nicht zu verwechseln mit_: Entwurfsbereich (der Moodle-Ablageort für Dateien eines Felds).
+
+**Planungsgespräch**
+Die Befragung der Lehrkraft vor den Vorschlägen für einen Kurs, eine Lernsituation oder einen größeren Umbau, auch „Grilling“ genannt: von selbst kurz, auf „grill mich“ gründlich.
+_Englisch_: planning interview (grilling)
+_Nicht zu verwechseln mit_: Plan (der Vorschlag vor dem Schreiben, dem die Lehrkraft zustimmt).
 
 **Interaktives Element**
 Eine kleine HTML-Anwendung zum Ausprobieren oder Üben, die in einem abgeschotteten Rahmen eines Textes läuft. Keine Bewertung, kein Gedächtnis.

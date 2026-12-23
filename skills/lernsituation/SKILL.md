@@ -1,6 +1,6 @@
 ---
 name: lernsituation
-description: "Handlungsorientierte Lernsituationen für berufsbildende Schulen entwerfen und ausarbeiten, bis sie als Kursabschnitt in Moodle stehen: SchuCu-Tabelle nach Vorlage, Lehrerhandreichung mit Ablaufplan, Arbeitsblätter mit Lösungen, Informationsblätter, Zusatzblätter zur Binnendifferenzierung, Zeichnungen als SVG. Ebenso einen bestehenden Kursabschnitt beurteilen: Ist das eine Lernsituation oder eine Aufgabensammlung, und wie wird daraus eine — als Bericht mit Prioritäten. Verwenden, sobald eine Lernsituation, Unterrichtsreihe, Handlungssituation, ein Ablaufplan, Arbeitsblatt, Informationsblatt oder eine Lehrerhandreichung entworfen, überarbeitet oder beurteilt werden soll, auch bei Lernfeld, Lerngebiet, Modul, vollständige Handlung, Sozialform — für Ausbildungsberufe, Berufliches Gymnasium und allgemeinbildende Fächer an der BBS. Nicht verwenden, um einzelne Aktivitäten in Moodle anzulegen oder zu ändern (Skill moodle) oder für Tests und Fragen (Skill moodle-fragen)."
+description: "Handlungsorientierte Lernsituationen für berufsbildende Schulen entwerfen und ausarbeiten, bis sie als Kursabschnitt in Moodle stehen: SchuCu-Tabelle nach Vorlage, Lehrerhandreichung mit Ablaufplan, Arbeitsblätter mit Lösungen, Informationsblätter, Zusatzblätter zur Binnendifferenzierung, Zeichnungen als SVG. Ebenso einen bestehenden Kursabschnitt beurteilen: Ist das eine Lernsituation oder eine Aufgabensammlung, und wie wird daraus eine — als Bericht mit Prioritäten. Verwenden, sobald eine Lernsituation, Unterrichtsreihe, Handlungssituation, ein Ablaufplan, Arbeitsblatt, Informationsblatt oder eine Lehrerhandreichung entworfen, überarbeitet oder beurteilt werden soll, auch bei Lernfeld, Lerngebiet, Modul, vollständige Handlung, Sozialform — für Ausbildungsberufe, Berufliches Gymnasium und allgemeinbildende Fächer an der BBS. Auch bei „grill mich“ (Planungsgespräch). Nicht verwenden, um einzelne Aktivitäten in Moodle anzulegen oder zu ändern (Skill moodle) oder für Tests und Fragen (Skill moodle-fragen)."
 ---
 
 # Lernsituationen entwerfen
@@ -25,7 +25,7 @@ hat ihn **nicht**. Er fragt danach.
 
 | Schritt | Was passiert | Wer entscheidet |
 |---|---|---|
-| 1 | **Kurs und Eingaben prüfen** — Steckbrief lesen; fehlt etwas, eine gebündelte Rückfrage | Lehrkraft liefert |
+| 1 | **Kurs und Eingaben prüfen** — Steckbrief lesen; dann das Planungsgespräch | Lehrkraft liefert |
 | 2 | **Zwei bis drei Vorschläge** für die Lernsituation, kurz, mit Arbeitsweise, dazu der Ort im Kurs | Lehrkraft wählt |
 | 3 | **Ausarbeitung** als Entwurf im Arbeitsordner der App | Skill schreibt |
 | 4 | **Selbstprüfung** mit `lernsituation_pruefen` | Skill meldet Befunde |
@@ -60,7 +60,7 @@ jemand abschreibt.
 
 Ebenso, wenn vorhanden: die **Informationsquellen der Klasse** — Lehrbuch, Tabellenbuch, Software mit eingebauter Hilfe. Auf sie können die Blätter verweisen, statt jedes Wissen auf ein eigenes Infoblatt zu schreiben. Die Titel stehen im Steckbrief oder nennt die Lehrkraft, Kapitel und Seiten nennt sie; der Skill erfindet keine, aus demselben Grund wie beim Lehrplan.
 
-Fehlende Angaben werden in **einer** Nachricht erfragt, nicht in neun. Wo
+Fehlende Angaben gehören ins **Planungsgespräch** (Abschnitt „Planungsgespräch“ unten): Beim kurzen werden sie zusammen mit Ziel, Schwierigkeiten und Schwerpunkt in **einer** Nachricht erfragt, nicht in neun. Wo
 eine sinnvolle Annahme möglich ist, steht sie als Vorschlag dabei („Vorwissen:
 ich nehme an, IP-Adressierung sitzt — richtig?"). Was davon für den ganzen Kurs gilt — Schulform und Bildungsgang, Anrede, Vorlage, Arbeitsweise, Lehrbücher —, kommt mit dem Ja zu Schritt 2 in den Steckbrief; die Zeile dafür steht dort im Plan.
 
@@ -346,6 +346,12 @@ Nicht jede Moodle-Instanz hat alles: Manche Aktivitäten sind nicht installiert,
 
 Was auf dieser Liste steht, schlägst du nie vor und erwähnst es nicht von dir aus — auch nicht als „leider nicht möglich“. Die Lehrkraft kann daran nichts ändern, und ein Vorschlag, der nicht geht, kostet sie Zeit. Das gilt auch für die Anregungen zu den Aktivitäten und für Entwürfe: Plane den Schritt mit etwas, das es gibt. Fragt die Lehrkraft ausdrücklich danach, sagst du, dass es das in Moodle gibt, diese Instanz es aber nicht anbietet, und schlägst bei Bedarf vor, was hier denselben Zweck erfüllt.
 <!-- >>> gemeinsam/angebot.md -->
+
+<!-- <<< gemeinsam/planungsgespraech.md - von build.py erzeugt, hier nicht bearbeiten -->
+## Planungsgespräch („Grilling") vor den Vorschlägen
+
+Bei einem **neuen Kurs**, einer **neuen Lernsituation** und vor einem **größeren Umbau** klärst du erst, was die Lehrkraft erreichen will, und schlägst dann vor. Von selbst ist das Gespräch kurz: eine Runde mit den Lücken, mit empfohlenen Antworten und dem Angebot, gründlich befragt zu werden. Auf **„grill mich"** (oder „befrage mich gründlich") wird es gründlich, in mehreren Runden, bis die Lehrkraft „reicht" sagt oder nichts mehr offen ist. Bei einer Einzeländerung oder einem einzelnen Test gibt es keins, damit kleine Aufträge klein bleiben. **Lies vor jedem Planungsgespräch `references/planungsgespraech.md`** — dort stehen Ablauf, Themen und was davon im Kurs festgehalten wird.
+<!-- >>> gemeinsam/planungsgespraech.md -->
 
 <!-- <<< gemeinsam/plan.md - von build.py erzeugt, hier nicht bearbeiten -->
 ## Erst der Plan, dann das Schreiben

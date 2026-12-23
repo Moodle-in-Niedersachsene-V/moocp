@@ -40,6 +40,7 @@ import 'package:html/parser.dart' as html_parser;
 import 'package:path/path.dart' as p;
 
 import '../freigabe.dart';
+import 'backup_badge_stripper.dart';
 import 'formular.dart';
 import 'formular_lesen.dart';
 import 'formular_schreiben.dart';
@@ -1030,7 +1031,7 @@ Future<String> _warten(
           stand: SicherungStand.unklar, bytes: bytes, verified: false, text: 'Die Größe der Datei stimmt nach dem Speichern nicht.');
       return 'Unklar (Nummer ${vg.id}): Die Größe der Datei stimmt nicht. verified: false';
     }
-    return await _geladenePruefen(vorgaenge, vg, ziel, bytes);
+    return await _geladenePruefen(vorgaenge, vg, ziel);
   } on _Verworfen catch (v) {
     throw MoodleFehler(v.meldung);
   } on DownloadZuGross catch (e) {
@@ -1059,6 +1060,32 @@ class _Verworfen implements Exception {
   final String meldung;
 }
 
+const _awardsRemoved = 'Verleihungen von Hand wurden aus der Datei entfernt.';
+const _awardsKept = 'Die Verleihungen von Hand bei Kursbadges ließen sich nicht entfernen; die Datei ist '
+    'unverändert und kann Nummern der beteiligten Personen enthalten.';
+
+/// Removes manual badge awards from the downloaded [file] (E29). Returns what the result says
+/// about it, or null if there were none. On failure the file stays as downloaded.
+Future<String?> _removeManualAwards(File file) async {
+  final temp = File('${file.path}.tmp');
+  try {
+    final stripped = await stripManualAwards(await file.readAsBytes());
+    if (stripped == null) return null;
+    await temp.writeAsBytes(stripped, flush: true);
+    await temp.rename(file.path);
+    return _awardsRemoved;
+  } on BadgeStripFailed {
+    return _awardsKept;
+  } on FileSystemException {
+    try {
+      if (await temp.exists()) await temp.delete();
+    } on FileSystemException {
+      // The leftover is no .mbz and is never taken for a backup.
+    }
+    return _awardsKept;
+  }
+}
+
 /// Prüft die heruntergeladene Datei mit `archivPruefen`, bevor `verified` gemeldet wird.
 /// Die Freigabe hat „ohne Nutzerdaten" nur zugesagt, was die App wählt; ob Moodle es hielt,
 /// zeigt erst die Datei. Fand die Prüfung Nutzerdaten, wird die Datei gelöscht: Sie
@@ -1066,8 +1093,12 @@ class _Verworfen implements Exception {
 /// könnte. Besteht die Prüfung aus einem anderen Grund nicht (etwa ein beschädigtes
 /// Archiv), bleibt die Datei liegen, gilt aber nicht als geprüft; `uebertragen` nimmt
 /// sie dann nicht (der Stand ist nicht „fertig").
-Future<String> _geladenePruefen(Vorgaenge vorgaenge, Vorgang vg, File ziel, int bytes) async {
+Future<String> _geladenePruefen(Vorgaenge vorgaenge, Vorgang vg, File ziel) async {
+  // Before the check and the checksum, so that the cleaned file counts as the app's own.
+  final awards = await _removeManualAwards(ziel);
+  final awardsFailure = awards == _awardsKept ? ' $_awardsKept' : '';
   final inhalt = await ziel.readAsBytes();
+  final bytes = inhalt.length;
   // Code im Archiv lehnt hier nichts ab: Die Sicherung legt nichts an. Der Hinweis unten sagt,
   // dass das Wiederherstellen das Archiv abweisen würde.
   final befund = await archivPruefen(inhalt, codeAblehnen: false);
@@ -1085,20 +1116,21 @@ Future<String> _geladenePruefen(Vorgaenge vorgaenge, Vorgang vg, File ziel, int 
         stand: SicherungStand.fehlgeschlagen,
         bytes: bytes,
         verified: false,
-        text: 'Die Datei liegt im Sicherungsordner, ließ sich aber nicht prüfen.');
+        text: 'Die Datei liegt im Sicherungsordner, ließ sich aber nicht prüfen.$awardsFailure');
     return 'Nicht geprüft (Nummer ${vg.id}): Die Datei ${vg.datei} ist heruntergeladen ($bytes Bytes), aber '
         'die Prüfung auf Nutzerdaten lehnt sie ab: ${befund.grund} Sie gilt nicht als geprüft und wird nicht '
-        'weiterverwendet. verified: false';
+        'weiterverwendet. verified: false$awardsFailure';
   }
   await vorgaenge.aktualisieren(vg,
       stand: SicherungStand.fertig,
       bytes: bytes,
       verified: true,
       pruefsumme: sha256.convert(inhalt).toString(),
-      text: '');
+      text: awardsFailure.trim());
   return [
     'Gesichert: ${vg.datei} ($bytes Bytes, Nummer ${vg.id}). verified: true',
     if (vg.dateiname != null) 'Name der Datei in Moodle (für sicherung_loeschen): ${vg.dateiname}',
+    ?awards,
     archivPruefbericht(befund.ungeprueft),
     if (befund.code.isNotEmpty)
       'Achtung: Die Datei enthält Code im Text oder in Dateien (${befund.code.length} '

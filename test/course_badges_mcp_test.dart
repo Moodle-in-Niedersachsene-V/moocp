@@ -46,7 +46,7 @@ void _cases(String basispfad) {
         everyElement(isIn(['/badges/index.php', '/badges/edit.php', '/badges/criteria.php'])));
   }
 
-  test('list: id, name, description, status, expiry, criteria, issued yes or no', () async {
+  test('list: id, name, status, criteria, issued yes or no, from the overview alone', () async {
     final a = await read();
     expect(a, contains('Kursbadges in Kurs 12 „ZZ Testkurs": 2'));
     expect(a, contains('31 „ZZ Badge eins“'));
@@ -55,10 +55,11 @@ void _cases(String basispfad) {
     expect(a, contains('Status: Verfügbar (Kriterien gesperrt) (aktiv, gesperrt)'));
     expect(a, contains('schon_verliehen: nein'));
     expect(a, contains('schon_verliehen: ja'));
-    expect(a, contains('Beschreibung: Fixed description'));
-    expect(a, contains('Ablauf: fest bis 3 Juli 2027'));
-    expect(a, contains('Ablauf: wie Moodle es anzeigt: Nie: Dieser Badge läuft nie ab.'));
     expect(a, contains('"Test - ZZ LK"'));
+    expect(a, isNot(contains('Beschreibung:')));
+    expect(a, isNot(contains('Ablauf:')));
+    final asked = doppel.lesezugriffe.map((z) => z.was).where((w) => w.startsWith('/badges/'));
+    expect(asked, ['/badges/index.php'], reason: 'no page per badge');
     expectNothingPrivate(a);
   });
 
@@ -78,6 +79,8 @@ void _cases(String basispfad) {
   test('single view: settings, criteria and message', () async {
     final a = await read(31);
     expect(a, contains('31 „ZZ Badge eins“'));
+    expect(a, contains('Beschreibung: Fixed description'));
+    expect(a, contains('Ablauf: fest bis 3 Juli 2027'));
     expect(a, contains('Aktivitätsabschluss'));
     expect(a, contains('Folgende Aktivität ist abzuschließen:'));
     expect(a, contains('- "Test - ZZ LK"'));
@@ -93,7 +96,23 @@ void _cases(String basispfad) {
     final a = await read(32);
     expect(a, contains('Beschreibung: Fixed description'));
     expect(a, contains('schon_verliehen: ja'));
+    expect(a, contains('Ablauf: wie Moodle es anzeigt: Nie: Dieser Badge läuft nie ab.'));
     expectNothingPrivate(a);
+  });
+
+  test('expiry: never', () async {
+    doppel.badges.first.expiry = '0';
+    expect(await read(31), contains('Ablauf: läuft nie ab'));
+  });
+
+  test('expiry: relative to the day of issue', () async {
+    doppel.badges.first.expiry = '2';
+    expect(await read(31), contains('Ablauf: läuft ab 30 Tage nach der Verleihung'));
+  });
+
+  test('an archived badge is named archived even if Moodle greys it out', () async {
+    doppel.badges.first.status = 'Archiviert';
+    expect(await read(), contains('Status: Archiviert (archiviert)'));
   });
 
   test('a badge that the course does not list is never opened', () async {

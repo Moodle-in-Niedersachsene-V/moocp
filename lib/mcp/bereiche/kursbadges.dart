@@ -13,9 +13,10 @@ void registerCourseBadges(WerkzeugBereich bereich) {
     'kursbadges_lesen',
     titel: 'Kursbadges lesen',
     beschreibung:
-        'Liest die Badges eines Kurses: je Badge Nummer, Name, Beschreibung, Status, Ablauf, Kriterien und '
-        'schon_verliehen (ja oder nein). Mit badge ein einzelner Badge samt Kriterien und Benachrichtigung. Keine '
-        'Zahlen oder Namen zu Verleihungen, keine Angaben zur ausstellenden Stelle; Website-Badges nicht. Nur lesen.',
+        'Liest die Badges eines Kurses: ohne badge die Liste mit Nummer, Name, Status, Kriterien in Kurzform und '
+        'schon_verliehen (ja oder nein). Mit badge ein einzelner Badge, zusätzlich mit Beschreibung, Ablauf, '
+        'ausführlichen Kriterien und Benachrichtigung. Keine Zahlen oder Namen zu Verleihungen, keine Angaben zur '
+        'ausstellenden Stelle; Website-Badges nicht. Nur lesen.',
     parameter: {
       'kurs': kursSchema,
       'badge': JsonSchema.integer(description: 'Nummer eines Badges aus der Liste desselben Kurses; ohne: alle'),

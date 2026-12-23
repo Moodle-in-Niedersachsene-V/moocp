@@ -29,6 +29,7 @@ class DoubleBadge {
     this.awarded = false,
     this.criteria = 'Alle abschließen: <ul><li><b>"Test - ZZ LK"</b></li></ul>',
     this.frozen = false,
+    this.expiry = '1',
   });
   final int id;
   String name;
@@ -40,6 +41,9 @@ class DoubleBadge {
 
   /// Active or locked: Moodle renders the settings form as text.
   bool frozen;
+
+  /// The checked radio of the editable form: 0 never, 1 fixed date, 2 relative.
+  String expiry;
 }
 
 class CourseBadgeDouble extends MoodleDoppel {
@@ -111,7 +115,12 @@ class CourseBadgeDouble extends MoodleDoppel {
     final expiry = b.frozen
         ? '<div id="fgroup_id_expirydategr" class="row fitem"><div class="felement" data-fieldtype="group">'
             '(x) Nie: Dieser Badge läuft nie ab. ( ) Fester Zeitpunkt ( ) Relativ</div></div>'
-        : '<input type="radio" name="expiry" value="0"><input type="radio" name="expiry" value="1" checked="checked">'
+        : '${[
+                for (final v in ['0', '1', '2'])
+                  '<input type="radio" name="expiry" value="$v"${v == b.expiry ? ' checked="checked"' : ''}>',
+              ].join()}'
+            '<input type="text" name="expireperiod[number]" value="30">'
+            '<select name="expireperiod[timeunit]"><option value="86400" selected="selected">Tage</option></select>'
             '<select name="expiredate[day]"><option value="3" selected="selected">3</option></select>'
             '<select name="expiredate[month]"><option value="7" selected="selected">Juli</option></select>'
             '<select name="expiredate[year]"><option value="2027" selected="selected">2027</option></select>';

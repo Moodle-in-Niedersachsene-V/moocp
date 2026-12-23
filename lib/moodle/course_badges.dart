@@ -23,7 +23,7 @@ String _indent(String text, String by) => text.split('\n').join('\n$by');
 /// The status Moodle shows, plus what can be told independent of the wording of
 /// the account's language: Moodle greys out badges that are not available.
 String _status(CourseBadge b) {
-  final archived = !b.inactive && b.status.toLowerCase().contains('archiv');
+  final archived = b.status.toLowerCase().contains('archiv');
   final flags = [
     archived ? 'archiviert' : (b.inactive ? 'inaktiv' : 'aktiv'),
     if (RegExp('gesperrt|locked', caseSensitive: false).hasMatch(b.status)) 'gesperrt',
@@ -37,13 +37,11 @@ String _issued(bool? awarded) => switch (awarded) {
       null => 'nicht lesbar',
     };
 
-List<String> _overviewLines(CourseBadge b, BadgeSettings s, {required bool withCriteria}) => [
+/// What the overview of the course says about one badge.
+List<String> _overviewLines(CourseBadge b) => [
       'ID ${b.id} „${b.name}“',
       '  Status: ${_status(b)}',
       '  schon_verliehen: ${_issued(b.awarded)}',
-      if (s.description.isNotEmpty) '  Beschreibung: ${_indent(s.description, '    ')}',
-      '  Ablauf: ${s.expiry}',
-      if (withCriteria) '  Kriterien: ${b.criteria.isEmpty ? 'keine' : _indent(b.criteria, '    ')}',
     ];
 
 Future<BadgeSettings> _settings(MoodleZugang moodle, CourseBadge b) async {
@@ -51,7 +49,9 @@ Future<BadgeSettings> _settings(MoodleZugang moodle, CourseBadge b) async {
   return _parsed(() => parseBadgeSettings(page.text), b.id);
 }
 
-/// All badges of the course [kurs], or, with [badge], that one in detail.
+/// All badges of the course [kurs] as its overview shows them, or, with
+/// [badge], that one in detail. Only the detail reads the pages of the badge: a
+/// course can have well over a hundred badges.
 Future<String> readCourseBadgesText(MoodleZugang moodle, int kurs, {int? badge}) async {
   if (kurs < 2) {
     throw MoodleFehler('Kursbadges gibt es nur in Kursen; Website-Badges liest die App nicht.');
@@ -62,7 +62,10 @@ Future<String> readCourseBadgesText(MoodleZugang moodle, int kurs, {int? badge})
     if (badges.isEmpty) return '$course hat keine Kursbadges.';
     final lines = ['Kursbadges in $course: ${badges.length}'];
     for (final b in badges) {
-      lines.addAll(_overviewLines(b, await _settings(moodle, b), withCriteria: true));
+      lines.addAll([
+        ..._overviewLines(b),
+        '  Kriterien: ${b.criteria.isEmpty ? 'keine' : _indent(b.criteria, '    ')}',
+      ]);
     }
     return lines.join('\n');
   }
@@ -78,7 +81,9 @@ Future<String> readCourseBadgesText(MoodleZugang moodle, int kurs, {int? badge})
   final message = _parsed(() => parseBadgeMessage(messagePage.text), b.id);
   return [
     'Kursbadge in $course',
-    ..._overviewLines(b, settings, withCriteria: false),
+    ..._overviewLines(b),
+    if (settings.description.isNotEmpty) '  Beschreibung: ${_indent(settings.description, '    ')}',
+    '  Ablauf: ${settings.expiry}',
     if (settings.version.isNotEmpty) '  Version: ${settings.version}',
     if (settings.language.isNotEmpty) '  Sprache: ${settings.language}',
     if (settings.caption.isNotEmpty) '  Bildbeschreibung: ${settings.caption}',

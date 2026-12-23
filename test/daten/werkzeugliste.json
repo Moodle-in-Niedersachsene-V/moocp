@@ -2595,7 +2595,7 @@
       },
       {
         "name": "kursbadges_lesen",
-        "description": "Liest die Badges eines Kurses: je Badge Nummer, Name, Beschreibung, Status, Ablauf, Kriterien und schon_verliehen (ja oder nein). Mit badge ein einzelner Badge samt Kriterien und Benachrichtigung. Keine Zahlen oder Namen zu Verleihungen, keine Angaben zur ausstellenden Stelle; Website-Badges nicht. Nur lesen.",
+        "description": "Liest die Badges eines Kurses: ohne badge die Liste mit Nummer, Name, Status, Kriterien in Kurzform und schon_verliehen (ja oder nein). Mit badge ein einzelner Badge, zusätzlich mit Beschreibung, Ablauf, ausführlichen Kriterien und Benachrichtigung. Keine Zahlen oder Namen zu Verleihungen, keine Angaben zur ausstellenden Stelle; Website-Badges nicht. Nur lesen.",
         "inputSchema": {
           "type": "object",
           "properties": {

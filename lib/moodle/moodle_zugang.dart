@@ -634,7 +634,7 @@ class _EineGruppenueberschreibung extends _EingebauteWerkzeuge {
 /// number does not say whether the badge belongs to this course or to the site.
 /// The constructor is private, so no number from outside (for instance from the
 /// AI) can become a course badge.
-class CourseBadge {
+final class CourseBadge {
   CourseBadge._(this.course, BadgeRow row)
       : id = row.id,
         name = row.name,
@@ -2514,8 +2514,14 @@ class MoodleZugang {
     // queryParameters.
     if (uri.query.split('&').length != uri.queryParameters.length) return false;
     if (uri.path != '/badges/index.php' && (badge == null || uri.queryParameters['id'] != '$badge')) return false;
-    return positivliste.any((e) =>
-        e.nurKursbadge && e.methode == methode && RegExp(e.pfad).hasMatch(uri.path) && e.parameter!(uri.queryParameters));
+    return positivliste.any((e) {
+      final param = e.parameter;
+      return e.nurKursbadge &&
+          e.methode == methode &&
+          RegExp(e.pfad).hasMatch(uri.path) &&
+          param != null &&
+          param(uri.queryParameters);
+    });
   }
 
   /// The most pages of the badge overview the app reads (30 badges a page).

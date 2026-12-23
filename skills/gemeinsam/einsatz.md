@@ -41,7 +41,7 @@ Ein Wechsel kostet etwas, und das gehört in den Plan: Raum buchen, Geräte hole
 | Durchführen, Produkt | Aufgabe mit Abgabe; Wiki für ein gemeinsames Produkt; Kanban zum Steuern | Werkstück, Zeichnung, Plakat |
 | Kontrollieren | Fortschrittsliste als Prüfliste; Bewertungsraster, das vorher sichtbar ist | Prüfliste auf dem Blatt |
 | Präsentieren | Board als Galeriegang, jede Gruppe heftet ihr Ergebnis an | Plakate, Galeriegang |
-| Reflektieren, Rückmeldung | Board als Exit-Ticket | Ein-Satz-Rückmeldung, Zielscheibe |
+| Reflektieren, Rückmeldung | Board als Exit-Ticket; anonyme Befragung zum Unterricht | Ein-Satz-Rückmeldung, Zielscheibe |
 | Üben, Festigen | Test mit mehreren Versuchen und sofortiger Rückmeldung; ein interaktives Element, das Aufgaben würfelt und sofort antwortet | Übungsblatt mit Lösung zum Vergleich |
 | Selbst steuern | Fortschrittsliste als Laufzettel bei Stationenarbeit; Lernlandkarte als sichtbarer Lernweg; Unterabschnitte je Phase | Laufzettel |
 | Erreichtes sichtbar machen | Kursbadge je Meilenstein, etwa je Abschnittstest | Stempel auf dem Laufzettel; die Lehrkraft verleiht den Badge von Hand |
@@ -90,6 +90,10 @@ Wofür welcher Test und welcher Fragetyp taugt, steht im Skill `moodle-fragen` (
 ### Fortschrittsliste (`checklist`)
 
 **Bewährt für** Selbststeuerung: ein Laufzettel bei Stationenarbeit, eine Prüfliste für das eigene Produkt (Kontrollieren), eine Liste „Ich kann …" zur Selbsteinschätzung am Ende. **Denkbar auch** als Fahrplan einer längeren Lernsituation, an dem Lernende sehen, wo sie stehen. **Grenzen:** Die Häkchen sind Personendaten; die App liest nur die Einträge. Wer abhaken darf, stellt `teacheredit` ein. **Papier und Gerät:** Dieselbe Liste kann auf einem Blatt stehen; die Fortschrittsliste lohnt, wenn die Lehrkraft den Stand der Klasse in Moodle sehen will.
+
+### Befragung (`questionnaire`)
+
+**Bewährt für** Rückmeldung zum Unterricht (Tempo, Material, Zusammenarbeit) und für Organisatorisches: Termine, Wünsche, Gruppeninteressen, eine Abfrage vor einer Exkursion. Nie zur Leistungsmessung; dafür gibt es Aufgabe und Test. **Denkbar auch** als kurze Erhebung am Anfang einer Lernsituation, deren Ergebnis die Planung beeinflusst. **Grenzen:** Antworten sind Personendaten; die App liest sie nie, auch nicht ihre Zahl – ausgewertet wird in Moodle. Neu angelegt ist die Befragung anonym; wer Namen braucht, sagt das ausdrücklich. Ob Lernende die Ergebnisse sehen, stellt `respview` ein (Vorgabe: nach dem Ausfüllen). Sobald Antworten da sind, ändert, ordnet und löscht die App keine Fragen mehr. **Papier und Gerät:** Auf Papier ist es ein Rückmeldebogen; die Befragung lohnt, wenn die Antworten zusammengezählt werden sollen.
 
 ### Wiki (`wiki`)
 

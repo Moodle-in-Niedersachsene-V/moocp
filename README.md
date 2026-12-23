@@ -139,6 +139,7 @@ Die Aktivitäten in dieser Tabelle kann die KI lesen, anlegen und ändern – Te
 | Test | `quiz` | Fragen und Zufallsfragen einfügen, eine Frage gegen eine neue tauschen; Punkte, Reihenfolge, Seiten und Seitenumbrüche, Testabschnitte, Bedingung zur vorigen Frage, Fragen mischen, Beste Bewertung; Gesamtfeedback in beliebig vielen Stufen mit Grenzen in Prozent oder Punkten; Safe Exam Browser samt Konfigurationsdatei, soweit die Instanz ihn anbietet |
 | Fragensammlung | `qbank` | Kategorien anlegen; Fragen siehe unten. Moodle legt sie immer im allgemeinen Abschnitt an; verbergen, verschieben und duplizieren gehen bei ihr nicht |
 | Fortschrittsliste\* | `checklist` | Einträge anlegen, ändern, ordnen, einrücken, löschen; aus Kursaktivitäten übernommene Einträge lesen, aus- und einblenden, als Pflicht oder optional setzen |
+| Befragung | `questionnaire` | Fragen anlegen, ändern, ordnen, löschen (Ja/Nein, Text, Absatz, Auswahl, Dropdown, Skala, Zahl, Datum, Zwischentext, Seitenumbruch); neu angelegt anonym. Antworten liest die App nie; gibt es welche, kommen nur noch neue Fragen dazu |
 | Wiki | `wiki` | Seiten mit Bildern und Dateien schreiben, Seiten löschen – nur gemeinsame Wikis ohne Gruppenmodus; kein interaktives Element und kein Video-Rahmen, Moodle entfernt Rahmen in Wikiseiten |
 | Board\* | `board` | Spalten und eigene Notizen – nicht im Einzelnutzermodus |
 | Kanban-Board\* | `kanban` | Spalten und Karten des gemeinsamen Boards – keine persönlichen Boards |
@@ -397,6 +398,7 @@ Gelesenes legt die App im Arbeitsordner ab, an die KI geht eine Übersicht. Lese
 | `sicherung_status` | Zeigt den Stand einer Aktivitätssicherung (anstehend, laufend, fertig, fehlgeschlagen, unklar); laufende fragt Moodle nach. Ohne Nummer die letzten Sicherungen. Die Datei selbst wird nur beim Abschluss der Sicherung geholt, nicht hier. | – |
 | `wiki_lesen` | Alle Seiten eines gemeinsamen Wikis und ihr Verweisnetz – nie, wer was geschrieben hat. Persönliche Wikis und Wikis im Gruppenmodus gar nicht. | – |
 | `fortschrittsliste_lesen` | Die Einträge einer Fortschrittsliste samt Fälligkeitsdaten, auch die aus Kursaktivitäten übernommenen (mit Aktivität und ob sie ausgeblendet sind) – nie, wer abgehakt hat. | – |
+| `befragung_lesen` | Die Fragen einer Befragung (Typ, Text, Pflicht, Optionen, Bedingungen) – nie Antworten, Antwortende, Auswertungen oder deren Zahl. | – |
 | `board_lesen` | Die Spalten eines Boards; Notizen anderer werden nur gezählt. | – |
 | `kanban_lesen` | Spalten und Karten des gemeinsamen Kanban-Boards, ohne Ersteller und Zuweisungen. | – |
 | `bewertungsschema_lesen` | Die Definition einer Rubrik oder Bewertungsrichtlinie – nie eine Bewertung. | – |
@@ -471,6 +473,7 @@ Eine Ausnahme: Was die KI gerade selbst verborgen angelegt hat, ist noch nichts 
 | `fragen_verschieben` | Verschiebt Fragen mit allen Versionen in eine andere Kategorie desselben Kurses, auch in eine andere Fragensammlung (höchstens 50 je Aufruf); Tests behalten die Fragen. Vorher prüft die App Namen, Quelle und Ziel; ist die Sachnummer im Ziel schon vergeben, wird nichts verschoben. Die Antwort sagt je Frage, wo sie jetzt steht, und meldet `verified` nur, wenn jede im Ziel steht und ihre Sachnummer gleich blieb; ältere Versionen und die Verweise von Tests sind „nicht geprüft“. Zieht ein Zufallsplatz eines Tests aus der Quellkategorie, hat er danach weniger zur Auswahl. | **ja** |
 | `frage_ersetzen` | Tauscht eine Frage gegen eine neue aus einer XML-Datei: importiert sie in die Kategorie der alten, setzt sie in den genannten Tests auf den Platz der alten (dieselbe Seite, Stelle und Punkte) und löscht die alte auf Wunsch mit allen Versionen. Für Typwechsel oder Instanzen ohne Versionsimport-Plugin; der gemeinsame Verlauf geht verloren. Besteht die neue Frage ihre Prüfung nicht vollständig, kommt sie in keinen Test. Löscht der Aufruf die alte Frage, legt die App vorher eine XML-Sicherung von ihr an. | **ja**, eine für alles; **auf jeder Stufe**, wenn die alte Frage gelöscht wird; Codeausnahme: Codewarnung **auf jeder Stufe** |
 | `fortschrittsliste_aendern` | Legt Einträge an, auf Wunsch gleich als Überschrift, optional oder mit Fälligkeitsdatum; ändert Text, Link und Fälligkeitsdatum, löscht, ordnet (auch ganze Blöcke) und rückt sie ein. Übernommene Einträge blendet sie gebündelt aus und ein (eine Überschrift nimmt ihre Einträge mit, die Freigabe nennt sie) und setzt sie auf Pflicht oder optional; löschen, ändern und verschieben geht bei ihnen nicht. | **ja**, außer bei gerade verborgen Angelegtem; `block_verschieben`, Aus- und Einblenden immer |
+| `befragung_aendern` | Fragen einer Befragung anlegen, ändern, ordnen und löschen (in den Löschbereich). Gibt es schon Antworten oder lässt sich das nicht feststellen, legt sie nur neue an und bricht sonst ab. Bedingte Fragen ändert sie nicht; Vorlagen und endgültiges Löschen bietet sie nicht an. | **ja**, außer bei gerade verborgen Angelegtem; Löschen nennt den Fragentext |
 | `board_aendern` | Legt Spalten an, benennt sie um, verschiebt, sperrt und löscht sie (nur leere, außer es ist ausdrücklich verlangt); eigene Notizen. | **ja**, außer bei gerade verborgen Angelegtem |
 | `kanban_aendern` | Spalten und Karten des gemeinsamen Boards: anlegen, ändern, verschieben, löschen (nur leere Spalten, außer es ist ausdrücklich verlangt). | **ja**, außer bei gerade verborgen Angelegtem |
 | `wikiseite_loeschen` | Löscht eine Wikiseite, nie die Startseite. | **ja** |
@@ -531,7 +534,7 @@ Jede Anfrage an Moodle – auch jedes Weiterleitungsziel – prüft die App zuer
 |---|---|
 | Noten, Bewertungen, Abgaben | `/grade/…` (der ganze Notenbereich, bis auf die beiden Ausnahmen zum Notenbereich unten), `/mod/assign/grader.php`, `/mod/assign/grade.php`, jede Adresse mit `action=grading`, `action=grader` oder `action=grade`, `/mod/<Modul>/report.php`, `/mod/<Modul>/submissions.php`, jede Adresse mit `studentid=` (Seiten zu einer einzelnen Person, etwa in Fortschrittslisten), `/mod/<Modul>/override.php`, `overrides.php`, `overrideedit.php`, `overridedelete.php` (Überschreibungen, etwa Sonderfristen: für einzelne Personen stehen dort Namen; die eine Ausnahme für Gruppen beim Test steht unten) |
 | Tests und Fragen | `/mod/quiz/review.php`, `attempt.php`, `summary.php`, `startattempt.php`, `processattempt.php`, `comment.php`, `reviewquestion.php` (Testversuche), `/question/bank/comment/…` (Kommentare zu Fragen), `/question/type/stack/questiontestreport.php` (Auswertung echter Antworten in STACK) |
-| Weitere Aktivitäten mit Personenbezug | `/mod/feedback/show_entries.php`, `/mod/feedback/analysis.php`, `/mod/choice/report.php`, `/mod/forum/user.php` |
+| Weitere Aktivitäten mit Personenbezug | `/mod/questionnaire/…` außer `questions.php` (Ansicht, Ausfüllen, Auswertungen, Antworten), `/pluginfile.php/<Kontext>/mod_questionnaire/response_file/…`, `/mod/feedback/show_entries.php`, `/mod/feedback/analysis.php`, `/mod/choice/report.php`, `/mod/forum/user.php` |
 | Wiki | `/mod/wiki/history.php`, `diff.php`, `viewversion.php`, `comments.php`, `editcomments.php`, `lock.php`; `/mod/wiki/map.php` mit `option=1` oder `option=6`; `/mod/wiki/admin.php` mit `option=2`; jede Wiki-Adresse mit `uid=` ungleich 0 (persönliches Wiki) oder mit `groupanduser=` (Wiki nach Gruppen und Personen) |
 | Board und Kanban | `/mod/board/export.php`, `download_board.php`, `download_submissions.php`; `/mod/board/…` mit `ownerid=` ungleich 0 (Board einer Person); `/mod/kanban/export.php`; `/mod/kanban/…` mit `userid=` ungleich 0 |
 | Personen | `/user/view.php`, `profile.php`, `index.php`, `files.php`, `editadvanced.php`; `/course/user.php`; `/message/…`; `/badges/…` (bis auf die Ausnahme für Kursbadges unten); `/report/…`; `/enrol/…`; `/group/members.php`, `index.php`, `overview.php`; `/cohort/…`; `/admin/…` |
@@ -568,7 +571,7 @@ Dazu entfernt die App beim Lesen von Formularen Felder wie Autor, Ersteller, Nam
   - Fragensammlungen, Import- und Exportformular, eine einzelne Frage als XML und die Vorschau einer Frage (für die Rundlaufprobe) – nie die Fragenübersicht und nie den Verlauf einer Frage, denn sie zeigen „Erstellt von";
   - die eine Seite des Plugins „Import question as new version“ zu einer bestimmten Frage (`/question/bank/importasversion/import.php`), nur für `fragen_version_importieren`;
   - die Zusammenstellung eines Tests, die Gruppenüberschreibungen eines Tests (nur Gruppenmodus, siehe oben), STACK-Fragetests und der CAS-Notizblock;
-  - Einträge einer Fortschrittsliste, Seiten und Seitenliste gemeinsamer Wikis, Board, Kanban, die Definition von Bewertungsschemata, alle Kapitel eines Buchs (Druckansicht und Ansichtsseite mit Inhaltsverzeichnis);
+  - Einträge einer Fortschrittsliste, Seiten und Seitenliste gemeinsamer Wikis, Board, Kanban, die Fragenübersicht, Fragenformulare und Löschrückfrage einer Befragung, die Definition von Bewertungsschemata, alle Kapitel eines Buchs (Druckansicht und Ansichtsseite mit Inhaltsverzeichnis);
   - Dateien im Kurs (nach der Sperrliste) und im eigenen Entwurfsbereich;
   - Sicherungs- und Wiederherstellungsassistent sowie Fortschritt eigener Sicherungs- und Wiederherstellungsvorgänge;
   - einige Moodle-Dienste: Kursstruktur, eigene Kurse, die eigenen zuletzt besuchten Kurse (nur mit der eigenen Nutzer-ID), Inhalt des gemeinsamen Boards und des Kanban-Boards sowie Moodles eigene Sitzungsdienste (Restzeit abfragen, Sitzung verlängern; ohne Argumente).
@@ -586,6 +589,7 @@ Dazu entfernt die App beim Lesen von Formularen Felder wie Autor, Ersteller, Nam
   - Kursbadges schalten (nur `kursbadge_schalten`): `core_badges_enable_badges` oder `core_badges_disable_badges` mit genau einem Badge, den die App in der Übersicht des Kurses gefunden hat;
   - Kursbadges archivieren und löschen (nur `kursbadge_archivieren` und `kursbadge_loeschen`): die Übersicht mit `archive` bzw. `delete`, `confirm=1` und `sesskey` für genau einen dort gefundenen Badge, `delete` nur bei einem ausgeschalteten, nie verliehenen;
   - Einträge einer Fortschrittsliste anlegen, ändern, löschen, verschieben, einrücken, übernommene Einträge aus- und einblenden;
+  - Fragen einer Befragung speichern, in den Löschbereich verschieben, Seitenumbruch anlegen und umsortieren – nie Vorlagen übernehmen, nie endgültig löschen;
   - Wikiseiten anlegen, speichern, löschen – nur in gemeinsamen Wikis;
   - neue Forumsthemen über `mod/forum/post.php` absenden (keine Antwort-, Bearbeitungs- oder Löschaktion, kein Sofortversand) und über den Moodle-AJAX-Dienst `mod_forum_add_discussion_post` auf eine ausdrücklich angegebene Beitrags-ID antworten; als einziger lesender Forendienst `mod_forum_get_discussion_posts_by_userid`, nur mit der eigenen Nutzer-ID und einer cmid, für die Rückleseprobe neuer Themen;
   - Board: Spalten und eigene Notizen; Kanban: Spalten und Karten;
@@ -759,7 +763,7 @@ skills/  (Wissen: Didaktik, Regeln,        moocp (Flutter, Windows)
 | `lib/plattform/privater_ordner.dart` | Linux und Mac: Ordner, die nur dem Benutzer gehören (Anlegen mit Rechten 700, Prüfung mit `lstat`); Grundlage von Arbeitsordner und Ordner für Downloads der Plugins |
 | `lib/mcp/mcp_dienst.dart` | MCP-Server (Paket `mcp_dart`) über den Kanal des Kontos, Anmeldung, Testbetrieb und die Liste der Bereiche |
 | `lib/mcp/werkzeug_bereich.dart` | Was die Werkzeugbereiche teilen: ihr Kontext, die Prüfung der Argumente und gemeinsame Parameter |
-| `lib/mcp/bereiche/aktivitaetsinhalte.dart` | die Werkzeuge für Fortschrittsliste, Wiki, Board, Kanban und Bewertungsschema |
+| `lib/mcp/bereiche/aktivitaetsinhalte.dart` | die Werkzeuge für Fortschrittsliste, Wiki, Board, Kanban, Befragung und Bewertungsschema |
 | `lib/mcp/bereiche/bildschirmfoto.dart` | das Werkzeug für Bildschirmfotos (`bildschirmfoto`) |
 | `lib/mcp/bereiche/buecher.dart` | die Werkzeuge für Bücher und ihre Kapitel |
 | `lib/mcp/bereiche/fragen.dart` | die Werkzeuge für Fragen, Fragensammlungen, Fragetyp-Notizen, STACK und CodeRunner |
@@ -790,7 +794,7 @@ skills/  (Wissen: Didaktik, Regeln,        moocp (Flutter, Windows)
 | `lib/sperren_dialog.dart` | Die Kategorie „Offene Sperren“ der Einstellungen: Sperren nach unklarem Schreibausgang ansehen und aufheben (nur Maus, mit Wartezeit) |
 | `lib/moodle/fragen_verschieben.dart`, `fragen_kategorie.dart`, `fragen_sicherung.dart` | Fragen verschieben, Fragenkategorien umbenennen und verschieben, XML-Sicherung vor dem Löschen von Fragen |
 | `lib/moodle/test.dart` | Testzusammenstellung |
-| `lib/moodle/fortschrittsliste.dart`, `wiki.dart`, `board.dart`, `bewertung.dart` | Fortschrittsliste, Wiki, Board und Kanban, Bewertungsschemata |
+| `lib/moodle/fortschrittsliste.dart`, `befragung.dart`, `wiki.dart`, `board.dart`, `bewertung.dart` | Fortschrittsliste, Befragung, Wiki, Board und Kanban, Bewertungsschemata |
 | `lib/moodle/kurshinweise.dart` | das Verzeichnis `CLAUDE` je Kurs und je Abschnitt: Konventionen lesen und schreiben, mit Verdachtsprüfung |
 | `lib/moodle/kursfilter.dart` | Textfilter eines Kurses und seiner Aktivitäten: lesen (setzt er Formeln, MathJax?) und setzen |
 | `lib/moodle/formeln.dart` | Formelfehler im HTML; an ihnen bricht jedes Schreiben ab |

@@ -40,7 +40,7 @@ neu lesen und die Änderung am neuen Stand noch einmal anbringen.
 | `subcourse` Unterkurs | `introeditor.html` optional | — (Zielkurs als Einstellung `refcourse`) |
 | `subsection` Unterabschnitt | — (Beschreibung danach über `abschnitt_lesen`/`aendern`) | — |
 | `learningmap` Lernlandkarte | `lernlandkarte.json` mit Orten und Wegen (`references/lernlandkarte.md`); `introeditor.html` optional | `bereiche/backgroundfile/` — das Hintergrundbild (Pflicht) |
-| `book`, `quiz`, `qbank`, `checklist`, `wiki`, `board`, `kanban` | `introeditor.html` optional | — |
+| `book`, `quiz`, `qbank`, `checklist`, `questionnaire`, `wiki`, `board`, `kanban` | `introeditor.html` optional | — |
 
 Die häufigste Verwechslung: Der Inhalt einer Textseite gehört in `page.html`,
 nicht in `introeditor.html`. Bilder liegen immer in `dateien/` und stehen im
@@ -207,6 +207,18 @@ Nach dem Zielkurs fragen und ihn im Plan mit Nummer und Name nennen; nie selbst 
 | `duedatesoncalendar` | Fälligkeiten in den Kalender |
 | `emailoncomplete` | E-Mail bei Abschluss |
 | `maxgrade` | Beste Bewertung |
+
+### Befragung (`questionnaire`)
+
+| Schlüssel | Bedeutung |
+|---|---|
+| `respondenttype` | `anonymous` (Vorgabe der App beim Anlegen) oder `fullname` |
+| `qtype` | wie oft beantwortet werden darf |
+| `respview` | wann Lernende die Ergebnisse sehen |
+| `opendate`, `closedate` | Zeitraum |
+| `resume`, `navigate`, `autonum`, `progressbar` | Zwischenspeichern, Verzweigen, Nummerierung, Fortschrittsanzeige |
+
+Vorlagen (`create`) und `removeafter` setzt die App nicht. Die Fragen stehen nicht im Formular: `references/aktivitaeten.md`.
 
 ### Test (`quiz`)
 

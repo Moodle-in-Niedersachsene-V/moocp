@@ -838,6 +838,7 @@ class MoodleZugang {
     'mod_kanban_move_column',
     'mod_kanban_add_card',
     'mod_kanban_delete_card', 'mod_kanban_move_card',
+    'mod_questionnaire_question_reorder',
     ..._badgeServices,
   };
 
@@ -857,6 +858,35 @@ class MoodleZugang {
   /// Das versteckte Feld `id` eines Moodle-Formulars: leer oder 0 heißt, das
   /// Objekt wird neu angelegt; jede andere Nummer ändert ein bestehendes.
   static bool _neuesObjekt(String? id) => id != null && (id.isEmpty || id == '0');
+
+  /// Die Typen der Befragungsfragen, deren Formular gemessen ist (befragung.dart).
+  static const _befragungsTypen = {'1', '2', '3', '4', '5', '6', '8', '9', '10', '100'};
+
+  static bool _befragungLesend(Map<String, String> q) {
+    if (!_zahl(q['id'])) return false;
+    return switch (q['action']) {
+      null => q.length == 1 ||
+          // Ziel der Umleitung nach dem Speichern.
+          _nurSchluessel(q, {'id', 'lasttypeid', 'lastrequired'}),
+      'question' => q.length == 3 && (_zahl(q['qid']) || _befragungsTypen.contains(q['typeid'])),
+      'confirmdelquestion' => q.length == 3 && _zahl(q['qid']),
+      _ => false,
+    };
+  }
+
+  static final _befragungsFeld = RegExp(r'^(sesskey|id|qid|sid|typeid|action|_qf__mod_questionnaire_edit_question_form|'
+      r'mform_isexpanded_id_\w+|name|required|length|precise|content\[(text|format|itemid)\]|allchoices|'
+      r'allnameddegrees|num_choices|extradata|numdependencies_(and|or)|depend(questions|logic)_(and|or)\[\d+\]|'
+      r'submitbutton)$');
+
+  /// Nie makecopy, delq, togglerequired oder ein anderer Schalter, den
+  /// questions.php auch aus dem Formular liest.
+  static bool _befragungFrage(Felder f) =>
+      wertIn(f, '_qf__mod_questionnaire_edit_question_form') == '1' &&
+      wertIn(f, 'action') == 'question' &&
+      _zahl(wertIn(f, 'id')) &&
+      _befragungsTypen.contains(wertIn(f, 'typeid')) &&
+      f.every((e) => _befragungsFeld.hasMatch(e.key));
 
   static bool _nurSchluessel(Map<String, String> q, Set<String> erlaubt) =>
       q.keys.every(erlaubt.contains);
@@ -927,7 +957,7 @@ class MoodleZugang {
     'book',
     'quiz',
     'qbank', //
-    'checklist', 'wiki', 'board', 'kanban', 'url', 'resource', 'subcourse',
+    'checklist', 'wiki', 'board', 'kanban', 'url', 'resource', 'subcourse', 'questionnaire',
   };
 
   /// Nur bestehende Formulare: kein Anlegen und keine Dateiverwaltung.
@@ -1152,6 +1182,11 @@ class MoodleZugang {
     'mod_board_move_column': (a) => _nur(a, {'id', 'sortorder'}),
     'mod_board_lock_column': (a) => _nur(a, {'id', 'status'}),
     'mod_board_delete_note': (a) => _nur(a, {'id'}),
+    // Befragung: Fragen umsortieren (#26).
+    'mod_questionnaire_question_reorder': (a) =>
+        _nur(a, {'cmid', 'itemorder'}) &&
+        a['cmid'] is int &&
+        RegExp(r'^\d+(,\d+)*$').hasMatch('${a['itemorder']}'),
     // Kanban: das gemeinsame Kursboard.
     'mod_kanban_get_kanban_content_init': (a) =>
         _nur(a, {'cmid', 'boardid', 'timestamp'}),
@@ -1632,6 +1667,42 @@ class MoodleZugang {
           q.length == 2 && _zahl(q['questionid']) && _zahl(q['cmid']),
       lesend: true,
     ),
+    // Befragung (#26): nur die Fragenübersicht, die Formulare der gemessenen
+    // Typen und die Löschbestätigung (sie zeigt, ob es Antworten gibt).
+    const Erlaubt(
+      'GET',
+      r'^/mod/questionnaire/questions\.php$',
+      'Befragung: die Fragen',
+      parameter: _befragungLesend,
+      lesend: true,
+    ),
+    Erlaubt(
+      'POST',
+      r'^/mod/questionnaire/questions\.php$',
+      'Befragung: Frage speichern',
+      parameter: (q) => q.isEmpty,
+      formular: _befragungFrage,
+    ),
+    Erlaubt(
+      'POST',
+      r'^/mod/questionnaire/questions\.php$',
+      'Befragung: Frage in den Löschbereich verschieben',
+      parameter: (q) => q.isEmpty,
+      formular: (f) =>
+          f.length == 3 && _zahl(wertIn(f, 'id')) && _gesetzt(wertIn(f, 'sesskey')) && _zahl(wertIn(f, 'delq')),
+    ),
+    Erlaubt(
+      'POST',
+      r'^/mod/questionnaire/questions\.php$',
+      'Befragung: Seitenumbruch anlegen',
+      parameter: (q) => q.length == 1 && _zahl(q['id']),
+      formular: (f) =>
+          f.length == 4 &&
+          _gesetzt(wertIn(f, 'sesskey')) &&
+          wertIn(f, 'lastrequired') == '' &&
+          wertIn(f, 'typeid') == '99' &&
+          wertIn(f, 'addqbutton') == '1',
+    ),
     Erlaubt(
       'GET',
       r'^/mod/checklist/edit\.php$',
@@ -1860,6 +1931,8 @@ class MoodleZugang {
       parameter: (q) => q.isEmpty,
       formular: (f) {
         final modul = wertIn(f, 'modulename');
+        // Befragung: nie die Fragen einer Vorlage übernehmen (#26).
+        if (modul == 'questionnaire' && (wertIn(f, 'create') ?? 'new-0') != 'new-0') return false;
         return _zahl(wertIn(f, 'course')) &&
             (schreibbareModule.contains(modul) &&
                     wertIn(f, '_qf__mod_${modul}_mod_form') != null ||

@@ -166,6 +166,10 @@ final List<RegExp> _gesperrt = [
   // mod_kanban: persönliche Boards und der Export mit Erstellern.
   RegExp(r'/mod/kanban/export\.php'),
   RegExp(r'/mod/kanban/.*[?&]userid=(?!0(&|$))\d'),
+  // mod_questionnaire (#26): Offen ist allein die Fragenübersicht. view.php
+  // nennt Antwortstände, report, myreport, show_nonrespondents, print und
+  // complete Antworten und Antwortende; alles andere braucht niemand.
+  RegExp(r'/mod/questionnaire/(?!questions\.php(\?|$))'),
   _ueberschreibungsRegel,
   RegExp(r'/mod/quiz/(review|attempt|summary|startattempt|processattempt|comment|reviewquestion)\.php'),
   RegExp(r'/mod/feedback/(show_entries|analysis)\.php'),
@@ -200,6 +204,7 @@ final List<RegExp> _gesperrt = [
   _nutzerDateien, // Profilbild, private Dateien
   RegExp(r'^/pluginfile\.php/\d+/assign(submission|feedback)_'), // Abgaben, Feedback
   RegExp(r'^/pluginfile\.php/\d+/question/response_'), // Antworten im Test
+  RegExp(r'^/pluginfile\.php/\d+/mod_questionnaire/response_file/'), // Antworten einer Befragung
   RegExp(r'^/pluginfile\.php/\d+/mod_forum/(post|attachment)/'), // Forenbeiträge
   RegExp(r'^/pluginfile\.php/\d+/mod_workshop/(submission_|overallfeedback_)'),
   RegExp(r'^/pluginfile\.php/\d+/mod_data/content/'), // Datenbankeinträge

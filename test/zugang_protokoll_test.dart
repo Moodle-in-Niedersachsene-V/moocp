@@ -42,6 +42,11 @@ class _Moodle {
   var downloadTyp = 'application/octet-stream';
   var downloadBytes = List<int>.filled(2048, 7);
 
+  /// How the download is framed: `length` with Content-Length, `chunked`
+  /// without it in chunks, `chunkedCut` in chunks but closed before the end
+  /// mark, `untilClose` with neither, ended by closing the connection.
+  var downloadFraming = 'length';
+
   /// Der Location-Kopf, roh, mit dem `/start/x/datei.php` einmal umleitet;
   /// danach und unter jedem anderen Pfad unter `/start/` liefert es eine Datei.
   String? downloadOrt;
@@ -136,6 +141,26 @@ class _Moodle {
       case '/repository/repository_ajax.php':
         return json('{"id":1}');
       case '/pluginfile.php/55/user/backup/1/download.mbz':
+        if (downloadFraming == 'chunkedCut' || downloadFraming == 'untilClose') {
+          final cut = downloadFraming == 'chunkedCut';
+          final socket = await r.detachSocket(writeHeaders: false);
+          socket.add('HTTP/1.1 200 OK\r\ncontent-type: $downloadTyp\r\n'
+                  '${cut ? 'transfer-encoding: chunked' : 'connection: close'}\r\n\r\n${cut ? '400\r\n' : ''}'
+              .codeUnits);
+          socket.add(cut ? downloadBytes.sublist(0, 1024) : downloadBytes);
+          await socket.flush();
+          await socket.close();
+          socket.destroy();
+          return;
+        }
+        if (downloadFraming == 'chunked') {
+          // Without a content length dart:io sends the body in chunks.
+          r
+            ..statusCode = downloadStatus
+            ..headers.contentType = ContentType.parse(downloadTyp)
+            ..add(downloadBytes);
+          return r.close();
+        }
         r
           ..statusCode = downloadStatus
           ..headers.contentType = ContentType.parse(downloadTyp)
@@ -396,6 +421,34 @@ void _tests(String basispfad) {
       expect(await ziel().readAsBytes(), moodle.downloadBytes);
       expect(teil().existsSync(), isFalse);
       expect(moodle.angefragt, ['GET $pfad']);
+    });
+
+    test('in chunks without an announced size: the whole file is stored', () async {
+      moodle.downloadFraming = 'chunked';
+      final bytes = await zugang.herunterladen(pfad, ziel());
+      expect(bytes, 2048);
+      expect(await ziel().readAsBytes(), moodle.downloadBytes);
+      expect(teil().existsSync(), isFalse);
+    });
+
+    test('in chunks, but cut off before the end mark: reported as a broken connection, nothing is stored', () async {
+      moodle.downloadFraming = 'chunkedCut';
+      await expectLater(zugang.herunterladen(pfad, ziel()), throwsA(isA<MoodleNichtErreichbar>()));
+      expect(ziel().existsSync(), isFalse);
+      expect(teil().existsSync(), isFalse);
+    });
+
+    test('neither an announced size nor chunks: still refused, nothing is stored', () async {
+      moodle.downloadFraming = 'untilClose';
+      Object? fehler;
+      try {
+        await zugang.herunterladen(pfad, ziel());
+      } catch (e) {
+        fehler = e;
+      }
+      expect((fehler! as MoodleFehler).meldung, 'Moodle nennt die Größe der Datei nicht; nicht übernommen.');
+      expect(ziel().existsSync(), isFalse);
+      expect(teil().existsSync(), isFalse);
     });
 
     test('eine andere Antwort als 200: Zeile mit Status, Meldung, nichts bleibt liegen', () async {

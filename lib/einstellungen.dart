@@ -34,10 +34,10 @@ class Einstellungen {
     'updateEtags', 'updateSeiten', 'updateKanal', 'nightlyHinweisGesehen', 'updateErwartet',
     'plugins', 'pluginUpdates', 'pluginHerkuenfte', 'pluginSkillOrdner',
     'fremdeSkillOrdner', 'skillFehlerGesehen', 'schnittstelleGesehen', 'printPreparationNoticesSeen', 'fensterlage',
-    'einstellungenMenueEingeklappt', 'marketplaceZielgruppe',
+    'einstellungenMenueEingeklappt', 'marketplaceZielgruppe', 'marketplaceZuletzt', 'pluginHinweiseGesehen',
   };
   static const _pluginFelder = {'version', 'pruefsumme', 'zugestimmt', 'profile', 'werkzeuge', 'verknuepfungen', 'rechte'};
-  static const _updateFelder = {'aus', 'zuletzt'};
+  static const _updateFelder = {'aus', 'automatisch', 'zuletzt'};
 
   // Nur unbekannte Felder aufbewahren: bekannte, auch ungültige Werte dürfen
   // beim Speichern die validierten Werte oder deren Weglassen nicht überlagern.
@@ -254,6 +254,14 @@ class Einstellungen {
   /// alle.
   String? marketplaceZielgruppe;
 
+  /// Tag des letzten Abrufs der Liste des Marketplace beim Start (E46), wie
+  /// [updateZuletzt].
+  String? marketplaceZuletzt;
+
+  /// Die Hinweise zu Rückruf und „eingestellt“, die die Lehrkraft beim Start
+  /// gesehen hat (plugin/plugin_update.dart); jeder erscheint einmal.
+  Set<String> pluginHinweiseGesehen = {};
+
   /// Where the app window was last, once for the whole app and not per
   /// profile: there is one window (E32). Null until the window has been
   /// moved, resized or maximized once (plattform/window_placement_keeper.dart).
@@ -427,6 +435,9 @@ class Einstellungen {
     ergebnis.einstellungenMenueEingeklappt = eingeklappt is bool ? eingeklappt : null;
     final gruppe = j['marketplaceZielgruppe'];
     ergebnis.marketplaceZielgruppe = zielgruppen.contains(gruppe) ? gruppe as String : null;
+    final marktTag = j['marketplaceZuletzt'];
+    ergebnis.marketplaceZuletzt = marktTag is String ? marktTag : null;
+    ergebnis.pluginHinweiseGesehen = (j['pluginHinweiseGesehen'] as List?)?.whereType<String>().toSet() ?? {};
     if (!schluesselErneuern(j)) {
       ergebnis._platzhalter['' ] = j['schluessel'] as String;
       for (final e in (j['profile'] as List? ?? const [])) {
@@ -482,6 +493,8 @@ class Einstellungen {
         if (windowPlacement != null) 'fensterlage': windowPlacement?.toJson(),
         if (einstellungenMenueEingeklappt != null) 'einstellungenMenueEingeklappt': einstellungenMenueEingeklappt,
         if (marketplaceZielgruppe != null) 'marketplaceZielgruppe': marketplaceZielgruppe,
+        if (marketplaceZuletzt != null) 'marketplaceZuletzt': marketplaceZuletzt,
+        if (pluginHinweiseGesehen.isNotEmpty) 'pluginHinweiseGesehen': (pluginHinweiseGesehen.toList()..sort()),
       };
 
   /// Speichert die ausdrückliche Kanalwahl samt Hinweis und neuer Suchfrist.

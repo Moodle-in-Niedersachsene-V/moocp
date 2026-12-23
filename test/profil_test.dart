@@ -5,6 +5,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moocp/plugin/entscheidung.dart';
 import 'package:moocp/einstellungen.dart';
 import 'package:moocp/einstellungen_ort.dart';
 import 'package:moocp/freigabe.dart';
@@ -112,10 +113,10 @@ void main() {
         },
         'pluginUpdates': {'beispiel': {'aus': 'ungültig', 'neu': {'x': true}}},
       }, _standard());
-      expect(e.pluginUpdates['beispiel']!.aus, isFalse);
+      expect(e.pluginUpdates['beispiel']!.stufe, PluginUpdateStufe.benachrichtigen);
       expect(e.plugins.containsKey('ungueltig'), isFalse);
       e.plugins['beispiel'] = e.plugins['beispiel']!.mitProfilen({'standard'});
-      e.pluginUpdates['beispiel'] = e.pluginUpdates['beispiel']!.mit(aus: true);
+      e.pluginUpdates['beispiel'] = e.pluginUpdates['beispiel']!.mit(stufe: PluginUpdateStufe.nichtSuchen);
       final j = e.zuJson();
       expect((j['plugins'] as Map)['beispiel']['neu'], [1, null]);
       expect((j['pluginUpdates'] as Map)['beispiel'], {'aus': true, 'neu': {'x': true}});

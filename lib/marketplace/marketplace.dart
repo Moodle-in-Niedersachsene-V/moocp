@@ -16,6 +16,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
+import '../einstellungen.dart';
 import '../einstellungen_ort.dart';
 import '../plugin/archiv.dart';
 import '../plugin/beschreibung.dart';
@@ -24,6 +25,7 @@ import '../protokoll.dart';
 import '../update/update.dart';
 import '../update/updateliste.dart';
 import 'liste.dart';
+import 'vermerke.dart';
 
 enum MarketplaceStand {
   laedt,
@@ -73,6 +75,9 @@ class Marketplace extends ChangeNotifier {
 
   final Protokoll protokoll;
   final File _cache;
+
+  /// Rückrufe und „eingestellt“, neben der gemerkten Liste.
+  late final PluginVermerke vermerke = PluginVermerke.neben(_cache);
   final String? system;
   final String? arch;
 
@@ -106,10 +111,11 @@ class Marketplace extends ChangeNotifier {
   /// Holt Liste und Angaben. Ein Aufruf, während einer läuft, wartet auf den.
   Future<void> laden() => _laeuft ??= _laden().whenComplete(() => _laeuft = null);
 
-  Future<void> _laden() async {
-    stand = MarketplaceStand.laedt;
-    _bilder.clear();
-    _melden();
+  /// Holt nur die Liste und merkt sie samt Vermerken: für den täglichen Abruf
+  /// beim Start, der von den Plugins selbst nichts wissen will. Antwortet mit
+  /// [MarketplaceStand.geladen], wenn es gelungen ist oder es noch keine Liste
+  /// gibt.
+  Future<MarketplaceStand> listeHolen() async {
     final String text;
     try {
       final bytes = await _update().dateiLesen(
@@ -119,23 +125,35 @@ class Marketplace extends ChangeNotifier {
       text = utf8.decode(bytes);
     } on UpdateFehler catch (e) {
       // 404: Es gibt noch keine Liste, also noch kein Angebot.
-      _fertig(e.status == HttpStatus.notFound ? MarketplaceStand.geladen : MarketplaceStand.keineVerbindung);
-      return;
+      return e.status == HttpStatus.notFound ? MarketplaceStand.geladen : MarketplaceStand.keineVerbindung;
     } on FormatException {
-      _fertig(MarketplaceStand.unlesbar);
-      return;
+      return MarketplaceStand.unlesbar;
     }
     final MarketplaceListe neu;
     try {
       neu = MarketplaceListe.ausText(text);
     } on FormatException {
       protokoll.eintrag(Art.fehler, '$_protokollName: Die Liste lässt sich nicht lesen.');
-      _fertig(MarketplaceStand.unlesbar);
-      return;
+      return MarketplaceStand.unlesbar;
     }
     liste = neu;
     await _merken(text);
-    final gefragt = [for (final e in neu.eintraege) if (e.eingestellt == null && !e.ganzZurueckgerufen) e];
+    try {
+      await vermerke.uebernehmen(neu);
+    } catch (e) {
+      protokoll.eintrag(Art.fehler, '$_protokollName: Rückrufe nicht gemerkt (${e.runtimeType})');
+    }
+    return MarketplaceStand.geladen;
+  }
+
+  Future<void> _laden() async {
+    stand = MarketplaceStand.laedt;
+    _bilder.clear();
+    _melden();
+    final geholt = await listeHolen();
+    if (geholt != MarketplaceStand.geladen) return _fertig(geholt);
+    final eintraege = liste?.eintraege ?? const <MarketplaceEintrag>[];
+    final gefragt = [for (final e in eintraege) if (e.eingestellt == null && !e.ganzZurueckgerufen) e];
     final gelesen = <MarketplaceAngebot?>[];
     // In kleinen Gruppen: viele Plugins, ohne GitHub zu überrennen.
     for (var i = 0; i < gefragt.length; i += 6) {
@@ -250,4 +268,19 @@ class Marketplace extends ChangeNotifier {
     _zu = true;
     super.dispose();
   }
+}
+
+/// Der Abruf der Liste beim Start, sobald ein Plugin installiert ist: höchstens
+/// einmal am Tag, auch ohne Ja zur Update-Suche (E46); mit `--kein-update` ruft
+/// ihn niemand. Der Tag wird vorher gemerkt, auch wenn der Abruf scheitert.
+Future<void> marketplaceBeimStart(Marketplace markt, Einstellungen einstellungen, {DateTime? jetzt}) async {
+  final tag = tagesdatum(jetzt ?? DateTime.now());
+  if (einstellungen.marketplaceZuletzt == tag) return;
+  einstellungen.marketplaceZuletzt = tag;
+  try {
+    await einstellungen.speichern();
+  } catch (e) {
+    markt.protokoll.eintrag(Art.fehler, 'Einstellungen nicht gespeichert (${e.runtimeType})');
+  }
+  await markt.listeHolen();
 }

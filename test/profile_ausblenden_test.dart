@@ -2175,7 +2175,7 @@ void main() {
       expect(find.text('Entscheiden …'), findsNothing);
     });
 
-    testWidgets('je Plugin lässt sich die Update-Prüfung abschalten, gespeichert in den Einstellungen', (tester) async {
+    testWidgets('je Plugin lässt sich die Update-Stufe wählen, gespeichert in den Einstellungen', (tester) async {
       final a = await starten(tester, [standard],
           plugins: [_pluginEintrag(quellen: ['beispiel-org/beispiel-plugin'])],
           entscheidungen: {'beispiel': _zugestimmt({Profil.standardKennung})});
@@ -2184,16 +2184,20 @@ void main() {
       await tester.tap(find.byKey(const Key('kategorie-plugins')));
       await tester.pumpAndSettle();
 
-      final schalter = find.byKey(const Key('plugin-update-beispiel'));
-      expect(tester.widget<CheckboxListTile>(schalter).value, isTrue, reason: 'vorgegeben ist an');
+      final schalter = find.byKey(const Key('plugin-update-stufe-beispiel'));
+      PluginUpdateStufe? stufe() => tester.widget<DropdownButton<PluginUpdateStufe>>(schalter).value;
+      expect(stufe(), PluginUpdateStufe.benachrichtigen, reason: 'Vorgabe');
       expect(find.textContaining('beispiel-org/beispiel-plugin'), findsOneWidget);
       final vorher = a.einstellungen.gespeichert;
+      await tester.ensureVisible(schalter);
       await tester.tap(schalter);
       await tester.pumpAndSettle();
-      expect(tester.widget<CheckboxListTile>(schalter).value, isFalse);
-      expect(a.einstellungen.pluginUpdates['beispiel']?.aus, isTrue);
+      await tester.tap(find.text('nicht suchen').last);
+      await tester.pumpAndSettle();
+      expect(stufe(), PluginUpdateStufe.nichtSuchen);
+      expect(a.einstellungen.pluginUpdates['beispiel']?.stufe, PluginUpdateStufe.nichtSuchen);
       expect(a.einstellungen.gespeichert, vorher + 1);
-      expect(find.text('Plugin zulassen'), findsNothing, reason: 'der Schalter fragt nicht nach der Zustimmung');
+      expect(find.text('Plugin zulassen'), findsNothing, reason: 'die Stufe fragt nicht nach der Zustimmung');
     });
 
     testWidgets('ohne Update-Quellen gibt es keinen Schalter', (tester) async {
@@ -2203,7 +2207,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('kategorie-plugins')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('plugin-update-beispiel')), findsNothing);
+      expect(find.byKey(const Key('plugin-update-stufe-beispiel')), findsNothing);
     });
 
     testWidgets('passt die Schnittstelle nicht, sagt es ein Dialog vor der Zustimmung; das Plugin bleibt aus', (tester) async {

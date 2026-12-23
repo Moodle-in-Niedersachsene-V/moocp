@@ -420,6 +420,91 @@ void main() {
     expect(pfeil('anna'), findsNothing);
   });
 
+  testWidgets('zurückgerufen: braucht Aufmerksamkeit mit Grund; Update nur mit Klick, auch bei „automatisch“', (tester) async {
+    github.liste([
+      {
+        'kurzname': 'anna',
+        'repository': 'beispiel-org/moocp-anna',
+        'rueckrufe': [
+          {'versionen': ['1.0.0'], 'grund': 'Erfundene Lücke.'},
+        ],
+      },
+    ]);
+    mitUpdate('anna', programm: false);
+    final plugins = (await tester.runAsync(alleZugestimmt))!;
+    plugins.vermerke = markt.vermerke;
+    await tester.runAsync(() => plugins.updateStufeSetzen(plugins.eintraege.single, PluginUpdateStufe.automatisch));
+    await zeigen(tester, plugins, updatefaehig: true);
+
+    expect(find.text('Braucht Aufmerksamkeit'), findsOneWidget);
+    expect(inDetails(find.text('Zurückgerufen')), findsOneWidget);
+    expect(inDetails(find.textContaining('Erfundene Lücke.')), findsOneWidget);
+    expect(find.text('Zustimmung ändern …'), findsNothing);
+    await suchen(tester, find.byKey(const Key('plugin-rueckruf-aktualisieren')));
+    expect(plugins.eintraege.single.beschreibung!.version, '1.0.0', reason: 'ohne Klick nichts');
+
+    await tester.ensureVisible(find.byKey(const Key('plugin-rueckruf-aktualisieren')));
+    await tester.tap(find.byKey(const Key('plugin-rueckruf-aktualisieren')));
+    await bisErfuellt(
+      tester,
+      () => plugins.eintraege.single.beschreibung?.version == '1.1.0' &&
+          find.byKey(const Key('plugin-rueckruf')).evaluate().isEmpty,
+      was: 'Update eingesetzt',
+      diagnose: () => '${protokoll.eintraege.map((e) => e.text).toList()}',
+    );
+    expect(plugins.aktivIn(profil.kennung), isNotEmpty);
+  });
+
+  testWidgets('„Nach Updates suchen“ installiert bei „automatisch“ ohne Klick und sagt es', (tester) async {
+    github.liste([]);
+    mitUpdate('anna', programm: false);
+    final plugins = (await tester.runAsync(alleZugestimmt))!;
+    await tester.runAsync(() => plugins.updateStufeSetzen(plugins.eintraege.single, PluginUpdateStufe.automatisch));
+    await zeigen(tester, plugins, updatefaehig: true);
+    await tester.tap(find.byKey(const Key('plugins-updates-suchen')));
+    await bisErfuellt(
+      tester,
+      () => find.textContaining('wurde automatisch auf Version 1.1.0').evaluate().isNotEmpty,
+      was: 'automatisch installiert',
+      diagnose: () => '${protokoll.eintraege.map((e) => e.text).toList()}',
+    );
+    expect(plugins.eintraege.single.beschreibung!.version, '1.1.0');
+  });
+
+  testWidgets('eingestellt: Hinweis mit Grund und Frage zum Deinstallieren; im Angebot nur Installiertes', (tester) async {
+    angebot();
+    github.liste([
+      {'kurzname': 'beispiel', 'repository': _repo, 'eingestellt': {'grund': 'Erfundenes Ende.'}},
+      {
+        'kurzname': 'zweites',
+        'repository': _zweites,
+        'rueckrufe': [
+          {'versionen': ['1.0.0'], 'grund': 'Erfundene Lücke.'},
+        ],
+      },
+    ]);
+    final plugins = (await tester.runAsync(installiert))!;
+    plugins.vermerke = markt.vermerke;
+    await zeigen(tester, plugins);
+    expect(find.text('Braucht Aufmerksamkeit'), findsOneWidget);
+    expect(inDetails(find.textContaining('Erfundenes Ende.')), findsOneWidget);
+    expect(inDetails(find.textContaining('deinstallieren?')), findsOneWidget);
+    expect(zeile('m:zweites'), findsNothing, reason: 'zurückgerufen sieht nur, wer es installiert hat');
+  });
+
+  testWidgets('die Zustimmung nennt den täglichen Abruf bei GitHub', (tester) async {
+    github.liste([]);
+    mitUpdate('anna', programm: false);
+    final plugins = (await tester.runAsync(() => Plugins.laden(einstellungen, protokoll, pluginsDir)))!;
+    await zeigen(tester, plugins);
+    await tester.ensureVisible(find.text('Entscheiden …'));
+    await tester.tap(find.text('Entscheiden …'));
+    await tester.pumpAndSettle();
+    final text = find.textContaining('höchstens einmal täglich');
+    expect(text, findsOneWidget);
+    expect(tester.widget<Text>(text).data, allOf(contains('GitHub'), contains('IP-Adresse'), contains('Zeitpunkt')));
+  });
+
   group('Menü der Einstellungen', () {
     testWidgets('während installiert wird, bleibt die Kategorie stehen', (tester) async {
       angebot();

@@ -134,9 +134,9 @@ List<String> verdacht(String text) => [for (final (m, grund) in verdachtsmuster)
 
 final RegExp _claudeName = RegExp('^\\s*$claudeVerzeichnis\\s*\$', caseSensitive: false);
 
-bool _heisstClaude(String name) => _claudeName.hasMatch(name);
+bool heisstClaude(String name) => _claudeName.hasMatch(name);
 
-bool _istClaudeVerzeichnis(KursAktivitaet c) => c.modul == 'folder' && _heisstClaude(c.name);
+bool _istClaudeVerzeichnis(KursAktivitaet c) => c.modul == 'folder' && heisstClaude(c.name);
 
 /// Eine Ebene, auf der Konventionen gelten können: der Kurs (Verzeichnis im
 /// Abschnitt „Allgemeines") oder ein Abschnitt. [cmid] ist null, wenn es dort

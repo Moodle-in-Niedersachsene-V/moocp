@@ -1463,6 +1463,28 @@ void main() {
     }
   });
 
+  group('the CLAUDE directory of a section', () {
+    for (final (type, code) in [('folder', 0), ('board', 1)]) {
+      test('a $type named CLAUDE: exit $code', () {
+        final t = _tmp();
+        try {
+          final entwurf = p.join(t.path, 'entwurf'), ao = p.join(t.path, 'arbeitsordner');
+          _kopiere(_beispiel, entwurf);
+          _nachMoodle(entwurf, ao);
+          final datei = File(p.join(ao, 'kurs-$_kurs.json'));
+          final kurs = jsonDecode(datei.readAsStringSync()) as Map<String, dynamic>;
+          (kurs['cm'] as List).add({'id': 999, 'name': 'CLAUDE', 'module': type, 'visible': 0});
+          ((kurs['section'] as List).first['cmlist'] as List).add(999);
+          datei.writeAsStringSync(jsonEncode(kurs));
+          final e = moodlePruefen(ao, _abschnitt, vorlagen: _vorlagen);
+          expect(e.code, code, reason: e.ausgabe);
+        } finally {
+          t.deleteSync(recursive: true);
+        }
+      });
+    }
+  });
+
   group('Grenzen', () {
     test('ein Ordner außerhalb des Arbeitsordners gilt als nicht vorhanden', () {
       final t = _tmp();

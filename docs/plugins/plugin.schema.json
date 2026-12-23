@@ -11,27 +11,27 @@
     "apiVersion": { "const": 3, "description": "Version der Plugin-Schnittstelle" },
     "program": { "$ref": "#/$defs/text", "description": "Programm, relativ zum Plugin-Ordner" },
     "publisher": { "$ref": "#/$defs/text", "maxLength": 100, "description": "Wer das Plugin herausgibt" },
-    "tools": { "type": "boolean", "description": "true, wenn das Plugin Werkzeuge für die KI meldet" },
+    "tools": { "type": ["boolean", "null"], "description": "true, wenn das Plugin Werkzeuge für die KI meldet" },
     "actions": {
-      "type": "array",
+      "type": ["array", "null"],
       "items": {
         "type": "object",
         "required": ["id", "text"],
         "properties": {
           "id": { "type": "string", "pattern": "^[a-z0-9_]+$" },
           "text": { "$ref": "#/$defs/text", "maxLength": 60 },
-          "forAi": { "type": "boolean" },
-          "timeout": { "type": "integer", "minimum": 1, "description": "Sekunden" }
+          "forAi": { "type": ["boolean", "null"] },
+          "timeout": { "type": ["integer", "null"], "minimum": 1, "description": "Sekunden" }
         }
       }
     },
     "updateSources": {
-      "type": "array",
+      "type": ["array", "null"],
       "items": { "type": "string", "pattern": "^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$" },
       "description": "GitHub-Repositorys als Besitzer/Name"
     },
     "additionalAddresses": {
-      "type": "array",
+      "type": ["array", "null"],
       "items": {
         "type": "object",
         "required": ["pattern", "access", "reason"],
@@ -42,12 +42,12 @@
         }
       }
     },
-    "skills": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+    "skills": { "type": ["array", "null"], "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
     "optionalSkills": {
-      "type": "object",
+      "type": ["object", "null"],
       "additionalProperties": { "$ref": "#/$defs/text", "maxLength": 300 }
     },
-    "developmentPort": { "type": "integer", "minimum": 1, "maximum": 65535 }
+    "developmentPort": { "type": ["integer", "null"], "minimum": 1, "maximum": 65535 }
   },
   "$defs": {
     "text": { "type": "string", "pattern": "\\S" }

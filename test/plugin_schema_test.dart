@@ -29,6 +29,26 @@ void main() {
     }
   });
 
+  test('optional fields may be null, for the parser and for the schema', () {
+    final action = ((properties['actions']! as Map)['items'] as Map)['properties'] as Map<String, Object?>;
+    void expectNull(String field, Object? rule, Map<String, Object?> json) {
+      expect(() => PluginBeschreibung.ausJson(json), returnsNormally, reason: field);
+      expect((rule! as Map)['type'], contains('null'), reason: field);
+    }
+
+    for (final field in properties.keys.where((f) => !required.contains(f))) {
+      expectNull(field, properties[field], {...example, field: null});
+    }
+    for (final field in ['forAi', 'timeout']) {
+      expectNull(field, action[field], {
+        ...example,
+        'actions': [
+          {'id': 'sync', 'text': 'Sync', field: null},
+        ],
+      });
+    }
+  });
+
   test('the schema names the interface version of the app', () {
     expect((properties['apiVersion']! as Map)['const'], schnittstellenVersion);
   });

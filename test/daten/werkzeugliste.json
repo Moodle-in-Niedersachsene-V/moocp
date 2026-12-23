@@ -2595,7 +2595,7 @@
       },
       {
         "name": "kursbadges_lesen",
-        "description": "Liest die Badges eines Kurses: ohne badge die Liste mit Nummer, Name, Status, Kriterien in Kurzform und schon_verliehen (ja oder nein). Mit badge ein einzelner Badge, zusätzlich mit Beschreibung, Ablauf, ausführlichen Kriterien und Benachrichtigung. Keine Zahlen oder Namen zu Verleihungen, keine Angaben zur ausstellenden Stelle; Website-Badges nicht. Nur lesen.",
+        "description": "Liest die Badges eines Kurses: ohne badge die Liste mit Nummer, Name, Status, Kriterien in Kurzform und schon_verliehen (ja oder nein). Mit badge ein einzelner Badge, zusätzlich mit Beschreibung, Ablauf, ausführlichen Kriterien, Benachrichtigung, Empfehlung, Ausrichtungen (mit Nummer) und verwandten Badges. Keine Zahlen oder Namen zu Verleihungen, keine Angaben zur ausstellenden Stelle des Badges; Website-Badges nicht. Nur lesen.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -2744,6 +2744,193 @@
         }
       },
       {
+        "name": "kursbadge_aendern",
+        "description": "Ändert einen ausgeschalteten, nie verliehenen Badge eines Kurses: Name, Beschreibung, Bild (aus dem Arbeitsordner), Ablauf, Benachrichtigung und das Kriterium Aktivitätsabschluss (ändern, hinzufügen oder entfernen). Nur Angegebenes ändert sich; das Kriterium wird als Ganzes ersetzt. Aktive oder gesperrte Badges bleiben unverändert, die Antwort nennt den Weg (ausschalten oder kursbadge_kopieren). name ist der Name, wie er jetzt in Moodle steht. Freigabe auf den Stufen „mittel“ und „alle“; hat sich der Badge seit dem Lesen geändert, wird nichts geschrieben. Rückleseprobe (verified); das Bild wird nicht zurückgelesen (nicht geprüft). Die Angaben zur ausstellenden Stelle bleiben, wie sie sind.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "kurs": {
+              "description": "Kurs-ID, die Zahl hinter course/view.php?id=",
+              "type": "integer"
+            },
+            "badge": {
+              "description": "Nummer des Badges aus kursbadges_lesen desselben Kurses",
+              "type": "integer"
+            },
+            "name": {
+              "description": "Der Name, wie er jetzt in Moodle steht (aus kursbadges_lesen). Passt er nicht zur Nummer, bricht das Werkzeug ab, bevor etwas geschieht.",
+              "type": "string"
+            },
+            "neuer_name": {
+              "description": "Neuer Name des Badges",
+              "type": "string"
+            },
+            "beschreibung": {
+              "description": "Neue Beschreibung als reiner Text",
+              "type": "string"
+            },
+            "bild": {
+              "description": "Neue Bilddatei im Arbeitsordner (PNG, JPG, GIF; höchstens 256 KB)",
+              "type": "string"
+            },
+            "ablauf": {
+              "description": "Neuer Ablauf",
+              "type": "object",
+              "properties": {
+                "art": {
+                  "type": "string",
+                  "enum": [
+                    "nie",
+                    "fest",
+                    "relativ"
+                  ]
+                },
+                "datum": {
+                  "description": "bei fest: JJJJ-MM-TT, in der Zukunft",
+                  "type": "string"
+                },
+                "dauer": {
+                  "description": "bei relativ: Anzahl ab der Verleihung",
+                  "type": "integer"
+                },
+                "einheit": {
+                  "type": "string",
+                  "enum": [
+                    "minuten",
+                    "stunden",
+                    "tage",
+                    "wochen"
+                  ]
+                }
+              },
+              "required": [
+                "art"
+              ]
+            },
+            "benachrichtigung": {
+              "description": "Nachricht an Empfänger und Häufigkeit der Nachricht an den Ersteller; nur Angegebenes ändert sich",
+              "type": "object",
+              "properties": {
+                "betreff": {
+                  "type": "string"
+                },
+                "text": {
+                  "description": "Nachricht als reiner Text, Leerzeilen trennen Absätze",
+                  "type": "string"
+                },
+                "html": {
+                  "description": "Statt text, für Links: die Nachricht als HTML; Platzhalter wie %badgename% bleiben",
+                  "type": "string"
+                },
+                "anhang": {
+                  "description": "Badge als Anhang, soweit die Instanz es anbietet",
+                  "type": "boolean"
+                },
+                "haeufigkeit": {
+                  "description": "Benachrichtigung an den Ersteller",
+                  "type": "string",
+                  "enum": [
+                    "nie",
+                    "immer",
+                    "taeglich",
+                    "woechentlich",
+                    "monatlich"
+                  ]
+                }
+              }
+            },
+            "aktivitaetsabschluss": {
+              "description": "Kriterium Aktivitätsabschluss neu festlegen",
+              "type": "object",
+              "properties": {
+                "aktivitaeten": {
+                  "description": "cmids aus kurs_uebersicht",
+                  "type": "array",
+                  "items": {
+                    "description": "Aktivität: cmid, die Zahl hinter mod/<typ>/view.php?id= (oder aus kurs_uebersicht)",
+                    "type": "integer"
+                  }
+                },
+                "verknuepfung": {
+                  "description": "Vorgabe: alle",
+                  "type": "string",
+                  "enum": [
+                    "alle",
+                    "eines"
+                  ]
+                },
+                "frist": {
+                  "description": "Optional: abzuschließen bis JJJJ-MM-TT",
+                  "type": "string"
+                },
+                "beschreibung": {
+                  "description": "Optional: Text zum Kriterium",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "aktivitaeten"
+              ]
+            },
+            "aktivitaetsabschluss_entfernen": {
+              "description": "true = das Kriterium entfernen",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "kurs",
+            "badge",
+            "name"
+          ]
+        },
+        "annotations": {
+          "title": "Kursbadge ändern",
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "kursbadge_kopieren",
+        "description": "Kopiert einen Badge eines Kurses, etwa um einen gesperrten (schon verliehenen) zu korrigieren: Es entsteht ein neuer, ausgeschalteter Badge ohne Verleihungen mit den Angaben und Kriterien des alten; der alte bleibt. Danach kursbadge_aendern auf die Kopie. name ist der Name, wie er jetzt in Moodle steht. Freigabe nur auf der Stufe „alle“. Rückleseprobe (verified). Nach unklarem Ausgang nicht wiederholen, sondern mit kursbadges_lesen nachsehen.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "kurs": {
+              "description": "Kurs-ID, die Zahl hinter course/view.php?id=",
+              "type": "integer"
+            },
+            "badge": {
+              "description": "Nummer des Badges aus kursbadges_lesen desselben Kurses",
+              "type": "integer"
+            },
+            "name": {
+              "description": "Der Name, wie er jetzt in Moodle steht (aus kursbadges_lesen). Passt er nicht zur Nummer, bricht das Werkzeug ab, bevor etwas geschieht.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kurs",
+            "badge",
+            "name"
+          ]
+        },
+        "annotations": {
+          "title": "Kursbadge kopieren",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
         "name": "kursbadge_schalten",
         "description": "Schaltet einen Badge eines Kurses ein (aktiv: true) oder aus (aktiv: false). Beim Einschalten verleiht Moodle sofort an alle Lernenden, die die Kriterien schon erfüllen, und kann sie benachrichtigen; beim Ausschalten bleiben bisherige Verleihungen. Ein Badge ohne Kriterium wird nicht eingeschaltet, ein archivierter nicht geschaltet. Namensprüfung, Freigabe auf „mittel“ und „alle“, Rückleseprobe (verified). Die Antwort nennt schon_verliehen (ja oder nein), nie eine Zahl.",
         "inputSchema": {
@@ -2775,6 +2962,148 @@
         },
         "annotations": {
           "title": "Kursbadge ein- oder ausschalten",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "kursbadge_extras_aendern",
+        "description": "Trägt bei einem ausgeschalteten, nicht gesperrten Badge eines Kurses die Empfehlung ein oder ändert sie, fügt Ausrichtungen hinzu, ändert oder entfernt sie, und verknüpft oder löst verwandte Badges desselben Kurses (keine Website-Badges und keine Badges anderer Kurse). Alle Werte kommen aus dem Auftrag der Lehrkraft, nichts wird erraten. Eine Empfehlung kann Moodle nicht entfernen. Namensprüfung, Stand-Prüfung, eine Freigabe je Aufruf (auf „mittel“ und „alle“), Rückleseprobe (verified). Nach unklarem Ausgang nicht wiederholen, sondern mit kursbadges_lesen nachsehen.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "kurs": {
+              "description": "Kurs-ID, die Zahl hinter course/view.php?id=",
+              "type": "integer"
+            },
+            "badge": {
+              "description": "Nummer des Badges aus kursbadges_lesen",
+              "type": "integer"
+            },
+            "name": {
+              "description": "Der Name, wie ihn kursbadges_lesen jetzt nennt. Passt er nicht zur Nummer, geschieht nichts.",
+              "type": "string"
+            },
+            "empfehlung": {
+              "description": "Eintragen (alle außer kommentar Pflicht) oder ändern (nur Genanntes)",
+              "type": "object",
+              "properties": {
+                "name": {
+                  "description": "Wer empfiehlt",
+                  "type": "string"
+                },
+                "email": {
+                  "description": "E-Mail-Adresse der empfehlenden Stelle",
+                  "type": "string"
+                },
+                "url": {
+                  "description": "Webseite der empfehlenden Stelle (http/https)",
+                  "type": "string"
+                },
+                "datum": {
+                  "description": "Datum der Empfehlung, JJJJ-MM-TT",
+                  "type": "string"
+                },
+                "nachweis_url": {
+                  "description": "Moodles „Claim ID“: Adresse zum Nachweis (http/https)",
+                  "type": "string"
+                },
+                "kommentar": {
+                  "description": "Optional; leerer Text entfernt ihn",
+                  "type": "string"
+                }
+              }
+            },
+            "ausrichtungen": {
+              "description": "Änderungen an Ausrichtungen",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "aktion": {
+                    "type": "string",
+                    "enum": [
+                      "hinzufuegen",
+                      "aendern",
+                      "entfernen"
+                    ]
+                  },
+                  "id": {
+                    "description": "bei aendern und entfernen: Nummer aus kursbadges_lesen",
+                    "type": "integer"
+                  },
+                  "bisheriger_name": {
+                    "description": "bei aendern und entfernen: der jetzige Name",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "Name des Ziels",
+                    "type": "string"
+                  },
+                  "url": {
+                    "description": "Adresse des Ziels (http/https)",
+                    "type": "string"
+                  },
+                  "rahmen": {
+                    "description": "Rahmen (Framework)",
+                    "type": "string"
+                  },
+                  "code": {
+                    "description": "Zielcode",
+                    "type": "string"
+                  },
+                  "beschreibung": {
+                    "description": "Reiner Text",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "aktion"
+                ]
+              }
+            },
+            "verwandte_hinzufuegen": {
+              "description": "Nummern von Badges desselben Kurses",
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            },
+            "verwandte_entfernen": {
+              "description": "Verwandtschaften lösen (der Badge selbst bleibt)",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "badge": {
+                    "description": "Nummer des verwandten Badges",
+                    "type": "integer"
+                  },
+                  "name": {
+                    "description": "sein jetziger Name",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "badge",
+                  "name"
+                ]
+              }
+            }
+          },
+          "required": [
+            "kurs",
+            "badge",
+            "name"
+          ]
+        },
+        "annotations": {
+          "title": "Kursbadge: Empfehlung, Ausrichtung, verwandte Badges",
           "readOnlyHint": false,
           "destructiveHint": false,
           "idempotentHint": false,

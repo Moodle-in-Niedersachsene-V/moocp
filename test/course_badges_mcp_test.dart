@@ -43,7 +43,14 @@ void _cases(String basispfad) {
     expect(doppel.schreibversuche, isEmpty);
     expect(
         doppel.lesezugriffe.map((z) => z.was).where((w) => w.startsWith('/badges/')).toSet(),
-        everyElement(isIn(['/badges/index.php', '/badges/edit.php', '/badges/criteria.php'])));
+        everyElement(isIn([
+          '/badges/index.php',
+          '/badges/edit.php',
+          '/badges/criteria.php',
+          '/badges/endorsement.php',
+          '/badges/alignment.php',
+          '/badges/related.php',
+        ])));
   }
 
   test('list: id, name, status, criteria, issued yes or no, from the overview alone', () async {

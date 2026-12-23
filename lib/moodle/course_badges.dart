@@ -6,6 +6,7 @@
 // [CourseBadge]. What leaves the app is put together from named fields
 // (course_badge_pages.dart): never a number of recipients, a name or the issuer.
 
+import 'course_badge_extras.dart';
 import 'course_badge_pages.dart';
 import 'kurs.dart';
 import 'moodle_zugang.dart';
@@ -84,6 +85,7 @@ Future<String> readCourseBadgesText(MoodleZugang moodle, int kurs, {int? badge})
   final criteria = parseBadgeCriteria(criteriaPage.text);
   final messagePage = await moodle.courseBadgeMessage(b);
   final message = _parsed(() => parseBadgeMessage(messagePage.text), b.id);
+  final extras = await readBadgeExtras(moodle, b);
   return [
     'Kursbadge in $course',
     ..._overviewLines(b),
@@ -100,5 +102,6 @@ Future<String> readCourseBadgesText(MoodleZugang moodle, int kurs, {int? badge})
     '  Text: ${_indent(message.body, '    ')}',
     '  Benachrichtigung an Ersteller: ${message.notification}',
     '  Badge als Anhang: ${message.attachment ? 'ja' : 'nein'}',
+    ...badgeExtraLines(extras, courseBadgeIds: {for (final other in badges) other.id}),
   ].join('\n');
 }

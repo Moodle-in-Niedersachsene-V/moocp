@@ -26,6 +26,7 @@ import '../plugin/plugins.dart';
 import '../plugin/pruefsumme.dart';
 import '../plugin/schnittstelle.dart';
 import '../protokoll.dart';
+import 'selbst_update.dart';
 import 'update.dart';
 
 /// Wie lange die Prüfung dauern darf, bevor die App sie anzeigt.
@@ -52,10 +53,12 @@ class UpdateOccasion {
 /// Fragen (einmalig), prüfen und anbieten. Rückgabe: true, wenn ein
 /// Installer gestartet wurde -- dann beendet der Aufrufer die App.
 ///
-/// Mit [paket] (Mac, Linux, update.dart: updatePaket) bietet die App nichts
-/// zum Installieren an, sondern sagt nur Bescheid: „Update herunterladen"
-/// öffnet die Datei des Pakets mit [imBrowserOeffnen], und die Lehrkraft
-/// spielt sie ein wie bei der Installation. Dann ist die Rückgabe immer false.
+/// Mit [paket] (Mac, Linux, update.dart: updatePaket) und ohne [selbst] bietet
+/// die App nichts zum Installieren an, sondern sagt nur Bescheid: „Update
+/// herunterladen" öffnet die Datei des Pakets mit [imBrowserOeffnen], und die
+/// Lehrkraft spielt sie ein wie bei der Installation. Dann ist die Rückgabe
+/// immer false. Mit [selbst] (Linux) lädt und installiert sie nach einem Klick;
+/// Rückgabe true, wenn die App sich dafür beenden muss.
 ///
 /// [manuell] ist der Weg über „Jetzt nach Updates suchen" in den
 /// Einstellungen: Dann sagt die App auch, wenn es nichts Neues gibt oder
@@ -80,6 +83,7 @@ Future<bool> updateSchritt(
   UpdateOccasion? occasion,
   bool agreedOnce = false,
   UpdatePaket? paket,
+  SelbstUpdate? selbst,
   Future<void> Function(Uri adresse)? imBrowserOeffnen,
 }) async {
   if (rueckkehrStabil && einstellungen.updatePruefen != true) {
@@ -121,7 +125,7 @@ Future<bool> updateSchritt(
   einstellungen.updateZuletzt = tagesdatum(jetzt);
   await _speichern(einstellungen, protokoll);
 
-  final update = Update(protokoll, paket: paket, kanal: einstellungen.updateKanal,
+  final update = Update(protokoll, paket: paket, ablage: selbst?.ablage, kanal: einstellungen.updateKanal,
       etags: einstellungen.updateEtags, seiten: einstellungen.updateSeiten);
   NeueVersion? neu;
   String? fehler;
@@ -182,6 +186,62 @@ Future<bool> updateSchritt(
     }
     return false;
   }
+  if (selbst != null) {
+    var imBrowser = false;
+    final los = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _AngebotDialog(
+        neu: neu!,
+        titel: 'Version ${neu.version} ist verfügbar',
+        reason: occasion?.reason,
+        einleitung: 'Sie verwenden moocp $eigene.',
+        hinweis: '${_selbstHinweis(selbst.paket)} ${wasErhaltenBleibt(neu.version)}',
+        update: update,
+        protokoll: protokoll,
+        sitzungLaeuft: sitzungLaeuft,
+        installerLaeuft: selbst.paket == UpdatePaket.deb
+            ? 'Installiert … Das System fragt nach dem Passwort.'
+            : 'Installiert …',
+        fehlerText: 'Das Update ließ sich nicht installieren',
+        fehlerProtokoll: 'nicht installiert',
+        installieren: (datei) async {
+          einstellungen.updateErwartet = neu!.version;
+          await einstellungen.speichern();
+          var endet = false;
+          try {
+            imBrowser = await selbst.installieren(datei) == SelbstUpdateErgebnis.browser;
+            endet = !imBrowser;
+          } finally {
+            if (!endet) {
+              einstellungen.updateErwartet = null;
+              await _speichern(einstellungen, protokoll);
+            }
+          }
+          protokoll.eintrag(
+              Art.info,
+              imBrowser
+                  ? 'Update: Installation abgebrochen'
+                  : 'Update: Version ${neu!.version} wird installiert, moocp startet neu');
+        },
+      ),
+    );
+    if (los != true) {
+      protokoll.eintrag(Art.info, 'Update: Version ${neu.version} jetzt nicht installiert');
+      return false;
+    }
+    if (!imBrowser) return true;
+    if (imBrowserOeffnen != null) await imBrowserOeffnen(neu.datei);
+    if (context.mounted) {
+      await _melden(
+          context,
+          'Die Installation wurde abgebrochen, moocp läuft weiter. Der Browser lädt '
+          '${neu.dateiname}. Beenden Sie moocp und installieren Sie die Datei mit '
+          'sudo apt install ./${neu.dateiname}.',
+          titel: 'Nicht installiert');
+    }
+    return false;
+  }
   if (paket != null) {
     final laden = await showDialog<bool>(
       context: context,
@@ -221,6 +281,25 @@ Future<bool> updateSchritt(
   }
   return los == true;
 }
+
+/// Was beim Selbst-Update geschieht, für das Angebot (Linux).
+String _selbstHinweis(UpdatePaket paket) => switch (paket) {
+      UpdatePaket.appImage => 'Die neue Version wird von GitHub geladen und geprüft. moocp ersetzt '
+          'damit seine AppImage-Datei und startet neu.',
+      UpdatePaket.deb => 'Das Paket wird von GitHub geladen, geprüft und mit den Rechten eines '
+          'Administrators installiert; das System fragt nach dem Passwort. Danach startet moocp neu.',
+      UpdatePaket.run || UpdatePaket.dmg => 'Die neue Version wird von GitHub geladen und geprüft. '
+          'moocp schließt sich, installiert sie und startet wieder.',
+    };
+
+/// Linux: Nach dem Neustart läuft noch die alte Version.
+Future<void> updateNichtInstalliert(BuildContext context, {required String version, required String eigene}) =>
+    _melden(
+        context,
+        'Version $version ließ sich nicht installieren. moocp läuft weiter mit Version $eigene. '
+        'Häufige Gründe: Es läuft noch eine zweite moocp, oder der Speicherplatz reicht nicht. '
+        '„Jetzt nach Updates suchen“ in den Einstellungen versucht es noch einmal.',
+        titel: 'Update nicht installiert');
 
 /// Die erste Version, die gespeicherte Anmeldedaten im jetzigen Format liest
 /// (anmeldedaten.dart, E40).
@@ -553,9 +632,9 @@ class _AenderungenState extends State<_Aenderungen> {
   }
 }
 
-/// Mac und Linux: Es gibt eine neue Version, und so kommt sie auf den
-/// Rechner. Die App lädt nichts selbst; „Update herunterladen" gibt die
-/// Adresse der Datei an den Browser (E24).
+/// Mac, und Linux ohne eigenen Weg: Es gibt eine neue Version, und so kommt
+/// sie auf den Rechner. Die App lädt nichts selbst; „Update herunterladen"
+/// gibt die Adresse der Datei an den Browser (E24).
 class _HinweisDialog extends StatelessWidget {
   const _HinweisDialog({required this.neu, required this.eigene, required this.paket, this.reason});
   final String? reason;

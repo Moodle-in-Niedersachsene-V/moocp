@@ -15,10 +15,10 @@
 //     nach %LOCALAPPDATA%\Programs\moocp. Läuft die exe woanders --
 //     Entwicklerversion aus build\, eine Kopie --, würde ein Update sie gar
 //     nicht ersetzen, sondern eine zweite daneben installieren. Auf dem Mac
-//     und unter Linux ersetzt sich die App nie selbst (E24): Dort sagt sie
-//     nur Bescheid und öffnet auf Wunsch die Datei im Browser (updatePaket,
-//     UpdatePaket); geprüft wird, wenn sie so läuft, wie eines der Pakete sie
-//     hinlegt.
+//     und unter Linux wird geprüft, wenn sie so läuft, wie eines der Pakete
+//     sie hinlegt (updatePaket, UpdatePaket). Unter Linux ersetzt sie sich
+//     dann nach dem Klick selbst (selbst_update.dart); auf dem Mac, und wo es
+//     keinen Weg gibt, öffnet sie die Datei im Browser (E24).
 //
 // Der Installer läuft sichtbar, mit dem Schalter /UPDATE: Er wartet dann
 // still, bis die App zu ist (sie beendet sich gleich nach dem Start des
@@ -37,6 +37,7 @@ import '../einstellungen.dart';
 import '../installer/installer_logik.dart' show markeDatei;
 import '../log.dart';
 import '../plattform/kindprozess.dart';
+import '../plattform/privater_ordner.dart';
 import '../plugin/archiv.dart' show PluginArchivFehler, archivPruefsummePruefen;
 import '../protokoll.dart';
 import 'updateliste.dart';
@@ -129,9 +130,9 @@ bool updateMoeglich(List<String> argumente, Map<String, String> umgebung) {
 }
 
 /// Das Paket im Release, aus dem diese App auf dem Mac oder unter Linux
-/// stammt (E24). Mit ihm wird sie auch aktualisiert: Die App lädt es nicht
-/// selbst, sondern öffnet seine Adresse im Browser, und die Lehrkraft spielt
-/// es ein wie bei der Installation.
+/// stammt (E24). Mit ihm wird sie auch aktualisiert: unter Linux von ihr
+/// selbst (selbst_update.dart), sonst lädt es der Browser, und die Lehrkraft
+/// spielt es ein wie bei der Installation.
 enum UpdatePaket {
   /// Disk-Image für den Mac (tool/mac_dmg.sh).
   dmg,
@@ -190,8 +191,12 @@ UpdatePaket? updatePaket(
       // Das AppImage setzt APPIMAGE auf seinen eigenen Pfad, das .deb legt
       // die App nach /opt/moocp, der Installer je Benutzer hinterlässt seine
       // Marke im gewählten Zielordner (installer_logik.dart).
-      final appImage = umgebung['APPIMAGE'];
-      if (appImage != null && appImage.isNotEmpty) return UpdatePaket.appImage;
+      // APPIMAGE allein genügt nicht: Es erbt auch, was aus einem fremden
+      // AppImage gestartet wird; die App selbst läuft dann nicht aus APPDIR.
+      final appImage = umgebung['APPIMAGE'], appDir = umgebung['APPDIR'];
+      if (appImage != null && appImage.isNotEmpty && appDir != null && p.posix.isWithin(appDir, datei)) {
+        return UpdatePaket.appImage;
+      }
       final ordner = p.posix.dirname(datei);
       if (ordner == '/opt/moocp') return UpdatePaket.deb;
       if (vorhanden(p.posix.join(ordner, markeDatei))) return UpdatePaket.run;
@@ -309,8 +314,8 @@ Map<String, dynamic>? releaseDatei(List<dynamic> anhaenge, String version,
 ///
 /// Mit [paket] (Mac, Linux) sucht die Prüfung statt des Installers dieses
 /// Paket im Release; fehlt es, gibt es für dieses System keine neue Version.
-/// Heruntergeladen wird dann nicht: Die Adresse des Pakets öffnet die
-/// Lehrkraft im Browser (update_dialoge.dart).
+/// Geladen wird es nur, wo sich die App selbst ersetzt ([ablage]); sonst
+/// öffnet die Lehrkraft seine Adresse im Browser (update_dialoge.dart).
 ///
 /// [quellen] sind die Herkünfte (Repositorys bei GitHub), aus denen die
 /// Versionen kommen, in der Reihenfolge der Abfrage; ohne Angabe die von
@@ -332,6 +337,7 @@ class Update {
     Map<String, String>? etags,
     Map<String, String>? seiten,
     this.paket,
+    this.ablage,
     this.archivNamen,
   }) : etags = etags ?? {},
        seiten = seiten ?? {};
@@ -343,6 +349,10 @@ class Update {
   final String dateiPraefix;
   final String protokollName;
   final UpdatePaket? paket;
+
+  /// Linux (selbst_update.dart): der private Ordner für die geladene Datei.
+  /// Wenn gesetzt, lädt [herunterladen] dorthin und nur mit Prüfsumme.
+  final Directory Function()? ablage;
 
   /// Die Dateinamen, unter denen ein Plugin-Archiv einer Version im Release
   /// liegen kann, in der Reihenfolge des Vorrangs (E46: erst das für dieses
@@ -509,6 +519,8 @@ class Update {
           version: version,
           datei: adresse,
           dateiname: name,
+          groesse: treffer.first['size'] as int?,
+          pruefsumme: treffer.first['digest'] is String ? treffer.first['digest'] as String : null,
           beschreibung: (j['body'] as String?)?.trim() ?? '',
         );
         gueltig = true;
@@ -657,7 +669,17 @@ class Update {
     final istArchiv = neu.pruefsummeDatei != null;
     Directory? archivOrdner;
     final File ziel;
-    if (istArchiv) {
+    if (ablage != null) {
+      // Ohne Prüfsumme wird nichts installiert; laden wäre dann unnütz.
+      if (!(neu.pruefsumme?.toLowerCase().startsWith('sha256:') ?? false)) {
+        throw UpdateFehler('GitHub nennt zu ${neu.dateiname} keine Prüfsumme, deshalb wird nichts installiert.');
+      }
+      try {
+        ziel = File(p.join(ablage!().path, neu.dateiname));
+      } on PrivaterOrdnerFehler catch (e) {
+        throw UpdateFehler(e.meldung);
+      }
+    } else if (istArchiv) {
       archivOrdner = Directory(
         p.join(
           Directory.systemTemp.path,
@@ -863,10 +885,10 @@ Future<void> updateInstallerStarten(
 
 /// Beim Start: War ein Update angekündigt, sagen, ob es angekommen ist.
 /// Mehr geht nicht -- währenddessen war die App beendet, sie sieht nur das
-/// Ergebnis.
-Future<void> updateStandMelden(Einstellungen einstellungen, String eigene, Protokoll protokoll) async {
+/// Ergebnis. Rückgabe: die Version, die nicht angekommen ist, sonst null.
+Future<String?> updateStandMelden(Einstellungen einstellungen, String eigene, Protokoll protokoll) async {
   final erwartet = einstellungen.updateErwartet;
-  if (erwartet == null) return;
+  if (erwartet == null) return null;
   einstellungen.updateErwartet = null;
   try {
     await einstellungen.speichern();
@@ -877,12 +899,13 @@ Future<void> updateStandMelden(Einstellungen einstellungen, String eigene, Proto
   // kein Nachweis, dass das angeforderte Ziel installiert wurde.
   if (versionVergleich(eigene, erwartet) == 0) {
     protokoll.eintrag(Art.info, 'Update: auf Version $eigene aktualisiert');
-  } else {
-    protokoll.eintrag(
-        Art.fehler,
-        'Update: Version $erwartet wurde nicht installiert (es läuft weiter $eigene). '
-        'Der Installer liegt unter ${installerDatei(erwartet).path}');
+    return null;
   }
+  // Nur unter Windows bleibt der Installer liegen.
+  final wo = Platform.isWindows ? ' Der Installer liegt unter ${installerDatei(erwartet).path}' : '';
+  protokoll.eintrag(
+      Art.fehler, 'Update: Version $erwartet wurde nicht installiert (es läuft weiter $eigene).$wo');
+  return erwartet;
 }
 
 /// Reste früherer Updates von moocp und von Plugins aus dem Temp-Verzeichnis

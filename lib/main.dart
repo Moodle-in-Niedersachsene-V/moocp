@@ -69,6 +69,7 @@ import 'print_preparation_notice.dart';
 import 'profil.dart';
 import 'protokoll.dart';
 import 'ueber.dart';
+import 'update/selbst_update.dart';
 import 'update/update.dart';
 import 'testbetrieb_rahmen.dart';
 import 'testschalter.dart';
@@ -239,6 +240,10 @@ Future<void> main(List<String> argumente) async {
   // Eine zweite Instanz (MOOCP_INSTANZ) räumt nicht: Der Temp-Bereich ist mit
   // der normalen App geteilt, die dort gerade ein Update bereitliegen haben kann.
   if (!zweiteInstanz) resteWegraeumen();
+  // Mac und Linux: aus welchem Paket die App stammt, und unter Linux, wie sie
+  // sich damit selbst ersetzt (E24). Eine zweite Instanz tut beides nicht.
+  final paket = zweiteInstanz ? null : updatePaket(argumente, Platform.environment);
+  final selbstUpdate = SelbstUpdate.fuer(paket)?..aufraeumen();
   // Gestartet wird der MCP-Server erst, wenn die App eingerichtet und
   // angemeldet ist (_HauptseiteState._mcpStarten).
   final haupt = instanzen.first;
@@ -254,7 +259,8 @@ Future<void> main(List<String> argumente) async {
       instanzErstellen: instanzErstellen,
       // Eine zweite Instanz (MOOCP_INSTANZ) aktualisiert die App nicht.
       updatefaehig: !zweiteInstanz && updateMoeglich(argumente, Platform.environment),
-      updatePaket: zweiteInstanz ? null : updatePaket(argumente, Platform.environment),
+      updatePaket: paket,
+      selbstUpdate: selbstUpdate,
       pluginUpdatefaehig: pluginUpdateMoeglich(argumente),
       marketplaceTaeglich: !argumente.contains(keinUpdateSchalter),
       pluginsLaden: () =>
@@ -525,6 +531,7 @@ class MoocpApp extends StatelessWidget {
     this.einrichtungsstand,
     this.updatefaehig = false,
     this.updatePaket,
+    this.selbstUpdate,
     this.pluginUpdatefaehig = false,
     this.marketplaceTaeglich = false,
     this.pluginsLaden,
@@ -578,6 +585,9 @@ class MoocpApp extends StatelessWidget {
   /// [updatefaehig] und ohne Paket wird nicht geprüft und nicht gefragt.
   final UpdatePaket? updatePaket;
 
+  /// Linux: wie sich die App selbst ersetzt (update/selbst_update.dart).
+  final SelbstUpdate? selbstUpdate;
+
   /// Ersatz für die Prüfung der Einrichtung, nur für die README-Bilder
   /// (tool/bilder_test.dart): Die echte Prüfung sähe auf dem Rechner nach,
   /// und ihr Dialog zeigte den echten Pfad zur claude.exe im Bild.
@@ -628,6 +638,7 @@ class MoocpApp extends StatelessWidget {
         einrichtungsstand: einrichtungsstand,
         updatefaehig: updatefaehig,
         updatePaket: updatePaket,
+        selbstUpdate: selbstUpdate,
         pluginUpdatefaehig: pluginUpdatefaehig,
         marketplaceTaeglich: marketplaceTaeglich,
         pluginsLaden: pluginsLaden,
@@ -654,6 +665,7 @@ class Hauptseite extends StatefulWidget {
     this.einrichtungsstand,
     this.updatefaehig = false,
     this.updatePaket,
+    this.selbstUpdate,
     this.pluginUpdatefaehig = false,
     this.marketplaceTaeglich = false,
     this.pluginsLaden,
@@ -682,6 +694,7 @@ class Hauptseite extends StatefulWidget {
   final Future<Einrichtungsstand> Function(List<Einrichtungsprofil> profile)? einrichtungsstand;
   final bool updatefaehig;
   final UpdatePaket? updatePaket;
+  final SelbstUpdate? selbstUpdate;
   final Future<Plugins> Function()? pluginsLaden;
   final Stream<void>? fokus;
 
@@ -1140,14 +1153,20 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   Future<bool> _updateSchritt() async {
     _version = await _eigeneVersion();
     if (_version.isEmpty) return false;
-    await updateStandMelden(widget.einstellungen, _version, widget.protokoll);
+    final verfehlt = await updateStandMelden(widget.einstellungen, _version, widget.protokoll);
     if (!mounted || (!widget.updatefaehig && widget.updatePaket == null)) return false;
+    // Linux: Die Installation lief ohne Fenster; hier erfährt es die Lehrkraft.
+    if (verfehlt != null && widget.selbstUpdate != null) {
+      await updateNichtInstalliert(context, version: verfehlt, eigene: _version);
+      if (!mounted) return false;
+    }
     return updateSchritt(
       context,
       einstellungen: widget.einstellungen,
       protokoll: widget.protokoll,
       eigene: _version,
       paket: widget.updatePaket,
+      selbst: widget.selbstUpdate,
       imBrowserOeffnen: imBrowserOeffnen,
     );
   }
@@ -1337,6 +1356,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
         eigene: _version,
         updateMoeglich: widget.updatefaehig || widget.updatePaket != null,
         updatePaket: widget.updatePaket,
+        selbstUpdate: widget.selbstUpdate,
         imBrowserOeffnen: imBrowserOeffnen,
         sitzungLaeuft: _dienst.laeuft,
         profilname: _profilnameAnzeige,
@@ -2623,6 +2643,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
         occasion: occasion,
         agreedOnce: agreed,
         paket: widget.updatePaket,
+        selbst: widget.selbstUpdate,
         imBrowserOeffnen: imBrowserOeffnen,
       );
       if (beenden && mounted) await _beenden();

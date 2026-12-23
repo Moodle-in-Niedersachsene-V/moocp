@@ -63,7 +63,7 @@ Die Rückkehr zur stabilen Version geht jederzeit, auch wenn sie eine kleinere N
 
 Gesucht wird beim Start der App, höchstens einmal am Tag, und von Hand mit „Jetzt nach Updates suchen“ in den Einstellungen; ohne das Ja zum Nachsehen geht keine Anfrage hinaus (E19). Beide Kanäle fragen mit bedingten Anfragen (ETag), damit viele Rechner hinter einer IP-Adresse eines Schulnetzes nicht an die Grenze der GitHub-API stoßen. Eine neue Version zeigt die App in einem Dialog mit ihren Neuerungen, „Herunterladen und installieren“ und „Jetzt nicht“. Installiert wird nur nach diesem Klick, nie ungefragt; ob das Update angekommen ist, steht nach dem Neustart einmal im Protokoll.
 
-Wo sich die App selbst ersetzen kann (Windows, künftig der Installer je Benutzer und das AppImage unter Linux), lädt und installiert „Herunterladen und installieren“ die Version; sonst heißt der Knopf „Update herunterladen“ und öffnet das Paket im Browser (E19). Auf dem Mac bleibt es dabei, bis die App signiert und beglaubigt ist.
+Wo sich die App selbst ersetzen kann (Windows und Linux, beim .deb mit der Passwortabfrage des Systems), lädt und installiert „Herunterladen und installieren“ die Version; sonst heißt der Knopf „Update herunterladen“ und öffnet das Paket im Browser (E19). Auf dem Mac bleibt es dabei, bis die App signiert und beglaubigt ist.
 
 Probleme mit einer Nightly melden Tester über die Issue-Vorlage „Problem in einer Nightly“ mit der genauen Version; sie trägt das Label `nightly`.
 

@@ -4,6 +4,7 @@
 
 ### 🐛 Fehlerbehebungen
 - Moodle im Unterordner: `status` nennt die vollständige Adresse der Moodle-Instanz samt Unterordner (bisher nur den Rechnernamen); Links auf Aktivitäten, die die KI daraus baut, führen damit zur richtigen Seite, und moocp erkennt sie beim Lesen als Verweis auf die Aktivität.
+- Sicherungen: Führt Moodle eine Sicherung sofort statt im Hintergrund aus, erkennt moocp sie jetzt als fertig (bisher blieb sie bei 0 % stehen, und die Datei wurde nicht geholt); für die Wiederherstellung gilt dieselbe Regel. Eine Sicherung, die deshalb noch bei 0 % steht, schließt die nächste Statusabfrage ab, solange Moodle den Vorgang noch kennt und die Datei noch da ist.
 
 ## 0.15.0
 

@@ -14,9 +14,15 @@ Ein Ausweg aus einer echten Sperre ist die Entscheidung der Lehrkraft, nie der K
 
 Alternativ hebt die Lehrkraft eine Sperre in den Einstellungen unter „Offene Sperren“ auf; die Liste dort zählt die offenen Sperren der gewählten Instanz. Auch dort verlangt das Aufheben einen Mausklick nach Wartezeit und das ausdrückliche Abhaken, dass sie in Moodle nachgesehen hat. Das Aufheben steht im Protokoll, bestätigt keinen Speichererfolg und verlangt danach frisches Lesen. Eine Chat-Antwort allein hebt keine Sperre auf.
 
-### Forumsschreiben ohne unabhängige Rückleseprobe
+### Forumsschreiben: Rückleseprobe nur der eigenen Beiträge
 
-Für die enge Ausnahme aus A3 (`forum_thema_anlegen`, `forum_antworten`) beendet eine eindeutige Schreibantwort den Vorgang als „angenommen“, nicht als „zurückgelesen“ oder „bestätigt“. `verified` bleibt false. Bei neuen Themen gilt nur die erwartete Weiterleitung zur Forumsübersicht als Antwort; ihr wird nicht gefolgt. Bei Antworten zählen die eigene neue Beitrags-ID und ihre Zuordnung zum ausdrücklich angegebenen Elternbeitrag und Thema. Gespeicherter Inhalt, Darstellung und Mailversand bleiben ohne unabhängiges Rücklesen nicht geprüft. Bei Transportfehlern, HTTP 500 oder nicht eindeutig zuordenbarer Antwort bleibt die Sperre bestehen; weder ein Zeitablauf noch `verified: false` erlaubt eine Wiederholung. Statusabfragen lesen keine Forumsinhalte und heben die Sperre nicht automatisch auf; die Lehrkraft prüft selbst in Moodle und entscheidet in der App.
+Für die enge Ausnahme aus A3 (`forum_thema_anlegen`, `forum_antworten`) lädt die App weder Forumsübersicht noch Diskussionsseiten.
+
+Nach einem neuen Thema liest sie den eigenen Beitrag über `mod_forum_get_discussion_posts_by_userid` mit der eigenen Nutzer-ID zurück. Vor dem Schreiben merkt sie sich die Nummern der eigenen Beiträge, danach muss genau eine neue Nummer ohne Elternbeitrag den gesendeten Betreff tragen. Der Dienst liefert auch Elternbeiträge und Namen; davon bleibt nichts, weder in der App noch im Protokoll noch bei der KI. „Stimmt“ schließt den Vorgang als „bestätigt“ ab, „weicht ab“ als „zurückgelesen“ (kein Nachbessern), beides sperrt nicht. Verglichen wird die Anzeige, die Moodle aus dem Gespeicherten erzeugt: Filterhüllen, automatische Links, `rel` an Links mit `target` und die Schreibweise von `style` zählen nicht, entfernte Elemente, Attribute und Sprungmarken zählen.
+
+Ohne Fund oder bei einem Fehler beim Lesen beendet die eindeutige Schreibantwort den Vorgang als „angenommen“, `verified` bleibt false. Bei neuen Themen gilt nur die erwartete Weiterleitung zur Forumsübersicht als Antwort; ihr wird nicht gefolgt. Antworten werden nicht zurückgelesen, weil der Dienst die cmid verlangt und weder die Schreibantwort noch ein erlaubter Weg sie liefert; bei ihnen zählen die eigene neue Beitrags-ID und ihre Zuordnung zum angegebenen Elternbeitrag und Thema, der Vorgang ist „angenommen“. Der Mailversand bleibt immer nicht geprüft. Bei Transportfehlern, HTTP 500 oder nicht eindeutig zuordenbarer Antwort bleibt die Sperre bestehen; weder ein Zeitablauf noch `verified: false` erlaubt eine Wiederholung. `aendern_status` liest keine Forumsinhalte und hebt die Sperre nicht automatisch auf; die Lehrkraft prüft selbst in Moodle und entscheidet in der App.
+
+Verworfen: die Forumsübersicht oder die Diskussionsseite laden (fremde Beiträge und Namen), das Gegenlesen durch die KI (der Inhalt ginge an sie).
 
 ## Verworfen
 

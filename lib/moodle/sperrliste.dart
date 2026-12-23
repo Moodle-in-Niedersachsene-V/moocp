@@ -65,13 +65,22 @@ final RegExp _badgeRule = RegExp(r'/badges/');
 final RegExp _courseBadgeOverview =
     RegExp(r'^/badges/index\.php\?type=2&id=(?!1(?:&|$))[1-9]\d{0,9}(&page=[1-9]\d{0,3})?$');
 
-/// The pages of one badge that name only its number: settings, message and
-/// criteria. Which number is allowed is decided by the caller.
+/// The pages of one badge that name only its number: settings, message,
+/// criteria and the criterion "activity completion" (type 1; with `edit=1` the
+/// stored one, #585). Which number is allowed is decided by the caller.
 List<String> _courseBadgePages(int badge) => [
       '/badges/edit.php?id=$badge&action=badge',
       '/badges/edit.php?id=$badge&action=message',
       '/badges/criteria.php?id=$badge',
+      '/badges/criteria_settings.php?badgeid=$badge&type=1',
+      '/badges/criteria_settings.php?badgeid=$badge&type=1&edit=1',
     ];
+
+/// The form for a new badge of the course [course] (#585) and the address the
+/// form submits to (Moodle puts the course into the body). Course 0 and the
+/// front page course 1 mean a site badge and are never open.
+List<String> _newCourseBadgePages(int course) =>
+    course < 2 ? const [] : ['/badges/edit.php?courseid=$course&action=new', '/badges/edit.php'];
 
 /// Die zwei Seiten zu Gruppenüberschreibungen beim Test, die ohne Weiteres
 /// offen sind (geprüft am Moodle-Quelltext: nur Gruppennamen): die Liste im
@@ -193,12 +202,13 @@ String? sperrregelFuerGruppenueberschreibung(Uri uri, int id) => _sperrregel(uri
 /// overview of a course and, with [badge], the pages of exactly that badge. A
 /// badge number does not say whether the badge belongs to a course or to the
 /// site; [badge] may therefore only come from the overview of a course
-/// (moodle_zugang.dart, `CourseBadge`).
-String? sperrregelFuerKursbadge(Uri uri, {int? badge}) =>
-    _sperrregel(uri, namenssperre: false, courseBadges: true, badgeId: badge);
+/// (moodle_zugang.dart, `CourseBadge`). With [newBadgeCourse] the form for a
+/// new badge of that course is open too (#585).
+String? sperrregelFuerKursbadge(Uri uri, {int? badge, int? newBadgeCourse}) =>
+    _sperrregel(uri, namenssperre: false, courseBadges: true, badgeId: badge, newBadgeCourse: newBadgeCourse);
 
 String? _sperrregel(Uri uri,
-    {required bool namenssperre, int? gruppenId, bool courseBadges = false, int? badgeId}) {
+    {required bool namenssperre, int? gruppenId, bool courseBadges = false, int? badgeId, int? newBadgeCourse}) {
   final u = uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path;
   final einrichtung = _bewertungsschema.any((r) => r.hasMatch(u)) || _letterSteps.hasMatch(u);
   final sicherung = _sicherungDatei.hasMatch(u);
@@ -206,7 +216,9 @@ String? _sperrregel(Uri uri,
   final gruppe = _gruppenUeberschreibungen.any((r) => r.hasMatch(u)) ||
       gruppenId != null && (u == '/mod/quiz/overrideedit.php?id=$gruppenId' || u == '/mod/quiz/overridedelete.php');
   final badge = courseBadges &&
-      (_courseBadgeOverview.hasMatch(u) || badgeId != null && _courseBadgePages(badgeId).contains(u));
+      (_courseBadgeOverview.hasMatch(u) ||
+          badgeId != null && _courseBadgePages(badgeId).contains(u) ||
+          newBadgeCourse != null && _newCourseBadgePages(newBadgeCourse).contains(u));
   for (final r in _gesperrt) {
     if (badge && identical(r, _badgeRule)) continue;
     if (gruppe && identical(r, _ueberschreibungsRegel)) continue;

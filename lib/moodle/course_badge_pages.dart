@@ -208,3 +208,30 @@ List<BadgeCriterion> parseBadgeCriteria(String html) {
   }
   return criteria;
 }
+
+/// The expiry fields of the editable badge form, for the read-back (#585).
+typedef BadgeExpiryFields = ({String kind, String day, String month, String year, String number, String unit});
+
+/// Null if the form is frozen or not the badge form.
+BadgeExpiryFields? parseBadgeExpiryFields(String html) {
+  final doc = html_parser.parse(html);
+  final radios = doc.querySelectorAll('input[name="expiry"][type="radio"]');
+  final kind = radios.where((r) => r.attributes.containsKey('checked')).firstOrNull?.attributes['value'];
+  if (kind == null) return null;
+  String value(String name) {
+    final e = _control(doc, name);
+    if (e == null) return '';
+    if (e.localName != 'select') return (e.attributes['value'] ?? '').trim();
+    return e.querySelectorAll('option').where((o) => o.attributes.containsKey('selected')).firstOrNull?.attributes['value'] ??
+        '';
+  }
+
+  return (
+    kind: kind,
+    day: value('expiredate[day]'),
+    month: value('expiredate[month]'),
+    year: value('expiredate[year]'),
+    number: value('expireperiod[number]'),
+    unit: value('expireperiod[timeunit]'),
+  );
+}

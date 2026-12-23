@@ -2624,6 +2624,126 @@
         }
       },
       {
+        "name": "kursbadge_anlegen",
+        "description": "Legt Badges eines Kurses an, einen oder mehrere gleichartige in einem Aufruf (etwa je Abschnittstest einen), ausgeschaltet. Je Badge Name, Beschreibung, Bild aus dem Arbeitsordner (PNG, JPG oder GIF, höchstens 256 KB), Ablauf und auf Wunsch das Kriterium Aktivitätsabschluss. Die Angaben zur ausstellenden Stelle kommen aus den Vorgaben der Instanz. Eine Freigabe je Aufruf, nur auf der Stufe „alle“. Rückleseprobe je Badge (verified); das Bild wird nicht zurückgelesen (nicht geprüft). Bei Teilfehlern nennt die Antwort jeden Badge einzeln. Nach unklarem Ausgang nicht wiederholen, sondern mit kursbadges_lesen nachsehen.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "kurs": {
+              "description": "Kurs-ID, die Zahl hinter course/view.php?id=",
+              "type": "integer"
+            },
+            "badges": {
+              "description": "Die neuen Badges, 1 bis 50",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "description": "Name des Badges",
+                    "type": "string"
+                  },
+                  "beschreibung": {
+                    "description": "Beschreibung als reiner Text",
+                    "type": "string"
+                  },
+                  "bild": {
+                    "description": "Bilddatei im Arbeitsordner (PNG, JPG, GIF; höchstens 256 KB)",
+                    "type": "string"
+                  },
+                  "ablauf": {
+                    "description": "Ohne Angabe: läuft nie ab",
+                    "type": "object",
+                    "properties": {
+                      "art": {
+                        "type": "string",
+                        "enum": [
+                          "nie",
+                          "fest",
+                          "relativ"
+                        ]
+                      },
+                      "datum": {
+                        "description": "bei fest: JJJJ-MM-TT, in der Zukunft",
+                        "type": "string"
+                      },
+                      "dauer": {
+                        "description": "bei relativ: Anzahl ab der Verleihung",
+                        "type": "integer"
+                      },
+                      "einheit": {
+                        "type": "string",
+                        "enum": [
+                          "minuten",
+                          "stunden",
+                          "tage",
+                          "wochen"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "art"
+                    ]
+                  },
+                  "aktivitaetsabschluss": {
+                    "description": "Kriterium: Abschluss von Aktivitäten mit Abschlussverfolgung; ohne Angabe kein Kriterium",
+                    "type": "object",
+                    "properties": {
+                      "aktivitaeten": {
+                        "description": "cmids aus kurs_uebersicht",
+                        "type": "array",
+                        "items": {
+                          "description": "Aktivität: cmid, die Zahl hinter mod/<typ>/view.php?id= (oder aus kurs_uebersicht)",
+                          "type": "integer"
+                        }
+                      },
+                      "verknuepfung": {
+                        "description": "Vorgabe: alle",
+                        "type": "string",
+                        "enum": [
+                          "alle",
+                          "eines"
+                        ]
+                      },
+                      "frist": {
+                        "description": "Optional: abzuschließen bis JJJJ-MM-TT",
+                        "type": "string"
+                      },
+                      "beschreibung": {
+                        "description": "Optional: Text zum Kriterium",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "aktivitaeten"
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "beschreibung",
+                  "bild"
+                ]
+              }
+            }
+          },
+          "required": [
+            "kurs",
+            "badges"
+          ]
+        },
+        "annotations": {
+          "title": "Kursbadges anlegen",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
         "name": "bildschirmfoto",
         "description": "Zeigt, wie eine Seite im Browser aussieht, um Geschriebenes zu prüfen: gesetzte Formeln, Umbruch im Druck, eine Frage in der Vorschau (auch eine JSXGraph-Zeichnung, im Ausgangszustand), interaktive Elemente im Ausgangszustand samt ihren Skriptfehlern. Nie zum Lesen von Inhalten (dafür die Lesewerkzeuge) und Lernlandkarten im Kartenbereich; diese nur am Bildschirm, nicht für den Druck. Nicht routinemäßig -- jedes Bild ist ein Klick der Lehrkraft. Bild nur vom Inhalt selbst, lange Seiten in Teilen. Die Lehrkraft sieht jedes Bild mit dem grund in der App und gibt es frei; ohne Freigabe wird es verworfen. Entweder cmid (Textseite, Buch mit optional kapitel, gemeinsames Wiki mit optional wikiseite), Lernlandkarte oder frage mit sammlung (Fragenvorschau). Bei Lernlandkarten ist cmid die Aktivitätsnummer. Nebenwirkungen wie beim Ansehen: Moodle protokolliert den Aufruf unter dem eigenen Konto, und die Fragenvorschau legt einen Vorschauversuch an.",
         "inputSchema": {

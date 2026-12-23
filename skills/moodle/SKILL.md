@@ -651,7 +651,8 @@ Rechenaufgaben **variierende Zahlenwerte**. Nenne alle drei und verweise auf
 Textseite (`page`), Textfeld (`label`), Aufgabe (`assign`), Verzeichnis
 (`folder`), Datei (`resource`), Link (`url`), Unterabschnitt (`subsection`),
 Buch (`book`), Test (`quiz`), Fragensammlung (`qbank`), Fortschrittsliste
-(`checklist`), Wiki (`wiki`), Board (`board`), Kanban-Board (`kanban`) und
+(`checklist`), Wiki (`wiki`), Board (`board`), Kanban-Board (`kanban`), Unterkurs
+(`subcourse`, Zielkurs mit Nummer und Name, `references/bearbeiten.md`) und
 Lernlandkarte (`learningmap`), die du anlegst und deren Ziele du setzt, deren
 Karte du aber nicht bearbeitest (`references/lernlandkarte.md`).
 

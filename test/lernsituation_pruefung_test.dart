@@ -368,10 +368,11 @@ void Function(String) _eineWeitere(
   int nr, {
   Map<String, String> dateien = const {},
   Map<String, Object?> extra = const {},
+  String? typ,
 }) {
-  final (o, typ, name, d, e) = _alleWeiteren[nr];
+  final (o, art, name, d, e) = _alleWeiteren[nr];
   return (ordner) => _weitere(ordner, [
-    (o, typ, name, {...d, ...dateien}, {...e, ...extra}),
+    (o, typ ?? art, name, {...d, ...dateien}, {...e, ...extra}),
   ]);
 }
 
@@ -1024,6 +1025,7 @@ final List<_Fall> _faelle = [
     ),
     r'Link ohne Adresse',
   ),
+  ('Unterkurs ohne Zielkurs', _eineWeitere(6, typ: 'subcourse'), r'Unterkurs ohne Zielkurs'),
   (
     'Skript im Text',
     _r(_ab1, '<p>Erkläre in je einem Satz', '<script>los()</script>\n<p>Erkläre in je einem Satz'),

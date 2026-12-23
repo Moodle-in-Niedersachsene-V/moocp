@@ -927,7 +927,7 @@ class MoodleZugang {
     'book',
     'quiz',
     'qbank', //
-    'checklist', 'wiki', 'board', 'kanban', 'url', 'resource',
+    'checklist', 'wiki', 'board', 'kanban', 'url', 'resource', 'subcourse',
   };
 
   /// Nur bestehende Formulare: kein Anlegen und keine Dateiverwaltung.

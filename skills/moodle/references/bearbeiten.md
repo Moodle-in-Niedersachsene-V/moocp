@@ -37,6 +37,7 @@ neu lesen und die Änderung am neuen Stand noch einmal anbringen.
 | `folder` Verzeichnis | `introeditor.html` optional | `bereiche/files/` mit Unterordnern |
 | `resource` Datei | `introeditor.html` optional | `bereiche/files/` — die eine Datei |
 | `url` Link | `introeditor.html` optional | — (Adresse als Einstellung `externalurl`) |
+| `subcourse` Unterkurs | `introeditor.html` optional | — (Zielkurs als Einstellung `refcourse`) |
 | `subsection` Unterabschnitt | — (Beschreibung danach über `abschnitt_lesen`/`aendern`) | — |
 | `learningmap` Lernlandkarte | `lernlandkarte.json` mit Orten und Wegen (`references/lernlandkarte.md`); `introeditor.html` optional | `bereiche/backgroundfile/` — das Hintergrundbild (Pflicht) |
 | `book`, `quiz`, `qbank`, `checklist`, `wiki`, `board`, `kanban` | `introeditor.html` optional | — |
@@ -180,6 +181,18 @@ Die Seiten selbst entstehen mit `wikiseite_schreiben`.
 | `usenumbers`, `linknumbers` | Kartennummern verwenden, verlinken |
 | `showauthors` | Kartenersteller/in anzeigen |
 | `completioncreate`, `completioncomplete` | Abschluss nach n erstellten bzw. abgeschlossenen Karten |
+
+### Unterkurs (`subcourse`)
+
+| Schlüssel | Bedeutung |
+|---|---|
+| `refcourse` | Zielkurs (Pflicht), als `{"kurs": 12, "name": "Kursname"}`: die Nummer und der Name, wie er in `meine_kurse` steht; beide müssen zu derselben Auswahl im Formular passen |
+| `fetchpercentage` | Bewertungen als Originalwerte oder Prozentwerte übernehmen |
+| `instantredirect`, `blankwindow` | gleich in den Zielkurs weiterleiten, in neuem Fenster öffnen |
+| `coursepageprintprogress`, `coursepageprintgrade` | Fortschritt und Ergebnis auf der Kursseite zeigen |
+| `completioncourse` | Abschluss erst, wenn der Zielkurs abgeschlossen ist |
+
+Nach dem Zielkurs fragen und ihn im Plan mit Nummer und Name nennen; nie selbst einen wählen. Ist der bisherige Zielkurs eines vorhandenen Unterkurses nicht mehr wählbar, ändert die App nichts an ihm: Das macht die Lehrkraft in Moodle.
 
 ### Fortschrittsliste (`checklist`)
 

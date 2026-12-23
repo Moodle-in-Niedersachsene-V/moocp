@@ -666,25 +666,34 @@ final class CourseBadge {
 
   /// Whether Moodle shows the badge as switched on.
   bool get active => !archived && !inactive;
+
+  /// Only such a badge may be deleted (#590): Moodle's deletion takes the
+  /// awards of an issued badge away from the learners. An unreadable award state
+  /// counts as issued.
+  bool get deletable => inactive && !archived && awarded == false;
 }
 
 /// The pages of course badges: the overview, for [badge] the pages of that
 /// badge and the two services that switch it, and, for [newBadgeCourse], the
 /// form for a new badge of that course. Neither the general blocklist exception nor the general allowlist applies.
 class _CourseBadgeCaller extends _EingebauteWerkzeuge {
-  _CourseBadgeCaller(super.zugang, {this.badge, this.newBadgeCourse});
+  _CourseBadgeCaller(super.zugang, {this.badge, this.newBadgeCourse, this.removal});
 
   final int? badge;
   final int? newBadgeCourse;
 
+  /// Archiving or deleting [badge] (#590); only set by the method for it.
+  final BadgeRemoval? removal;
+
   @override
-  String? gesperrtDurch(Uri uri) => sperrregelFuerKursbadge(uri, badge: badge, newBadgeCourse: newBadgeCourse);
+  String? gesperrtDurch(Uri uri) =>
+      sperrregelFuerKursbadge(uri, badge: badge, newBadgeCourse: newBadgeCourse, removal: removal);
 
   @override
   bool erlaubt(String methode, Uri uri, Felder? formular, String? rumpf, Anhang? anhang) =>
       anhang == null &&
       _zugang.erlaubtFuerKursbadge(methode, uri,
-          badge: badge, newBadgeCourse: newBadgeCourse, formular: formular, rumpf: rumpf);
+          badge: badge, newBadgeCourse: newBadgeCourse, removal: removal, formular: formular, rumpf: rumpf);
 }
 
 /// Die App selbst, wenn sie für die Datenschutzprüfung die Namen der Teilnehmenden
@@ -1298,6 +1307,21 @@ class MoodleZugang {
       inhalt: (q, rumpf) => _badgeServiceTarget(q, rumpf) != null,
       nurKursbadge: true,
     ),
+    // Archiving and deleting (#590): Moodle's overview answers a GET with
+    // confirm=1 by doing it and redirecting back.
+    for (final action in BadgeRemovalAction.values)
+      Erlaubt(
+        'GET', r'^/badges/index\.php$',
+        action == BadgeRemovalAction.delete ? 'Kursbadge löschen' : 'Kursbadge archivieren',
+        parameter: (q) =>
+            q.length == 5 &&
+            q['type'] == '2' &&
+            _istKursnummer(q['id']) &&
+            _nummer(q[action.name]) &&
+            q['confirm'] == '1' &&
+            _gesetzt(q['sesskey']),
+        nurKursbadge: true,
+      ),
     // ---- Anmelden
     Erlaubt(
       'GET',
@@ -2574,14 +2598,24 @@ class MoodleZugang {
   /// a new badge of exactly [newBadgeCourse]. Only the caller for course badges
   /// asks.
   bool erlaubtFuerKursbadge(String methode, Uri uri,
-      {int? badge, int? newBadgeCourse, Felder? formular, String? rumpf}) {
+      {int? badge, int? newBadgeCourse, BadgeRemoval? removal, Felder? formular, String? rumpf}) {
     final q = uri.queryParameters;
     // The parameters exactly as sent: a repeated name would collapse in
     // queryParameters.
     if (uri.hasQuery && uri.query.split('&').length != q.length) return false;
     switch (uri.path) {
       case '/badges/index.php':
-        break;
+        // Archiving and deleting name exactly the badge and course the caller
+        // was made for; anything else about them is refused.
+        for (final action in BadgeRemovalAction.values) {
+          if (q.containsKey(action.name) &&
+              (badge == null ||
+                  removal?.action != action ||
+                  q[action.name] != '$badge' ||
+                  q['id'] != '${removal?.course}')) {
+            return false;
+          }
+        }
       case '/lib/ajax/service.php':
         if (badge == null || rumpf == null || _badgeServiceTarget(q, rumpf) != badge) return false;
       case '/badges/criteria_settings.php':
@@ -2670,6 +2704,33 @@ class MoodleZugang {
         {'badgeids': [b.id]},
         aufrufer: _CourseBadgeCaller(this, badge: b.id),
       ) as List<String>;
+
+  /// Archives the course badge (#590): it is no longer issued, awards stay.
+  /// Follows no redirect.
+  Future<Antwort> archiveCourseBadge(CourseBadge b) => _removeCourseBadge(b, BadgeRemovalAction.archive);
+
+  /// Deletes the course badge (#590), and only one that is switched off, not
+  /// archived and never issued ([CourseBadge.deletable]): Moodle would take the
+  /// awards of an issued badge away. Refuses before anything is sent. Follows no
+  /// redirect.
+  Future<Antwort> deleteCourseBadge(CourseBadge b) async {
+    if (!b.deletable) {
+      throw MoodleFehler('Badge „${b.name}“ (ID ${b.id}) wird nicht gelöscht: Gelöscht wird nur ein ausgeschalteter, '
+          'nicht archivierter und nie verliehener Badge.');
+    }
+    return _removeCourseBadge(b, BadgeRemovalAction.delete);
+  }
+
+  Future<Antwort> _removeCourseBadge(CourseBadge b, BadgeRemovalAction action) async {
+    final key = await sesskey();
+    final r = await _roh(
+      'GET',
+      _adresse('/badges/index.php?type=2&id=${b.course}&${action.name}=${b.id}&confirm=1&sesskey=$key'),
+      aufrufer: _CourseBadgeCaller(this, badge: b.id, removal: (action: action, course: b.course)),
+    );
+    await _pruefeSitzungNachSchreiben(r);
+    return r;
+  }
 
   /// The settings form of a course badge (also as text if Moodle freezes it).
   Future<Antwort> courseBadgeSettings(CourseBadge b) => _badgePage(_CourseBadgeCaller(this, badge: b.id),

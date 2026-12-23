@@ -82,6 +82,18 @@ List<String> _courseBadgePages(int badge) => [
 List<String> _newCourseBadgePages(int course) =>
     course < 2 ? const [] : ['/badges/edit.php?courseid=$course&action=new', '/badges/edit.php'];
 
+/// Removing a badge in one of two ways (#590): archiving or deleting it.
+enum BadgeRemovalAction { archive, delete }
+
+/// [course] is the course the app found the badge in.
+typedef BadgeRemoval = ({BadgeRemovalAction action, int course});
+
+/// The request of the overview that archives or deletes exactly the badge
+/// [badge] of the course: with `confirm=1` and the session key, in the order the
+/// app sends it. Without `confirm` Moodle would only show the question.
+RegExp _courseBadgeRemoval(BadgeRemoval r, int badge) => RegExp(
+    '^/badges/index\\.php\\?type=2&id=${r.course}&${r.action.name}=$badge&confirm=1&sesskey=[A-Za-z0-9]+\$');
+
 /// Die zwei Seiten zu Gruppenüberschreibungen beim Test, die ohne Weiteres
 /// offen sind (geprüft am Moodle-Quelltext: nur Gruppennamen): die Liste im
 /// Gruppenmodus und das Formular für eine neue Gruppenüberschreibung.
@@ -205,12 +217,18 @@ String? sperrregelFuerGruppenueberschreibung(Uri uri, int id) => _sperrregel(uri
 /// (moodle_zugang.dart, `CourseBadge`). The services that switch a badge on and
 /// off (#589) run over lib/ajax/service.php, which no rule here blocks; which
 /// badge they may name, the allowlist checks. With [newBadgeCourse] the form for a
-/// new badge of that course is open too (#585).
-String? sperrregelFuerKursbadge(Uri uri, {int? badge, int? newBadgeCourse}) =>
-    _sperrregel(uri, namenssperre: false, courseBadges: true, badgeId: badge, newBadgeCourse: newBadgeCourse);
+/// new badge of that course is open too (#585). With [removal] the one request
+/// that archives or deletes [badge] is open (#590).
+String? sperrregelFuerKursbadge(Uri uri, {int? badge, int? newBadgeCourse, BadgeRemoval? removal}) => _sperrregel(uri,
+    namenssperre: false, courseBadges: true, badgeId: badge, newBadgeCourse: newBadgeCourse, removal: removal);
 
 String? _sperrregel(Uri uri,
-    {required bool namenssperre, int? gruppenId, bool courseBadges = false, int? badgeId, int? newBadgeCourse}) {
+    {required bool namenssperre,
+    int? gruppenId,
+    bool courseBadges = false,
+    int? badgeId,
+    int? newBadgeCourse,
+    BadgeRemoval? removal}) {
   final u = uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path;
   final einrichtung = _bewertungsschema.any((r) => r.hasMatch(u)) || _letterSteps.hasMatch(u);
   final sicherung = _sicherungDatei.hasMatch(u);
@@ -220,7 +238,8 @@ String? _sperrregel(Uri uri,
   final badge = courseBadges &&
       (_courseBadgeOverview.hasMatch(u) ||
           badgeId != null && _courseBadgePages(badgeId).contains(u) ||
-          newBadgeCourse != null && _newCourseBadgePages(newBadgeCourse).contains(u));
+          newBadgeCourse != null && _newCourseBadgePages(newBadgeCourse).contains(u) ||
+          badgeId != null && removal != null && removal.course > 1 && _courseBadgeRemoval(removal, badgeId).hasMatch(u));
   for (final r in _gesperrt) {
     if (badge && identical(r, _badgeRule)) continue;
     if (gruppe && identical(r, _ueberschreibungsRegel)) continue;

@@ -46,6 +46,10 @@ Die Wege `aktueller_kurs_ersetzen` und `anderer_kurs_ersetzen` leeren den Zielku
 - **Einschreibungen und Gruppen bleiben.** Beim Ersetzen setzt die App die Moodle-Einstellungen „Aktuelle Rollen und Einschreibungen behalten“ und „Aktuelle Gruppen und Gruppierungen behalten“ (`keep_roles_and_enrolments`, `keep_groups_and_groupings`) auf Ja. Bietet das Formular sie nicht an, auch nur eine nicht, bricht das Werkzeug vor dem Löschen ab; stillschweigend weiterzumachen leerte den Kurs samt Einschreibungen. Der Freigabetext sagt nur, was die App einstellt, und dass sie sonst abbricht.
 - **Die Rückleseprobe.** Nach dem Lauf darf keine der vorher gelisteten Aktivitäten mehr im Kurs sein; sonst nennt die Antwort die Abweichung, und `verified` ist false. Fehlt die Liste (ein Vorgang ohne gespeicherten Stand), steht „nicht geprüft“. Ob Einschreibungen und Gruppen blieben, prüft die App nicht: Das wäre eine Teilnehmendenliste (A1). Die Antwort sagt es.
 
+### Kursbadge löschen: Freigabe auf jeder Stufe
+
+`kursbadge_loeschen` fragt mit `ab: keine`: Moodle löscht den Badge mit Kriterien, Bild und Benachrichtigung unwiderruflich. Gelöscht wird nur ein ausgeschalteter, nicht archivierter und nie verliehener Badge ([E46](0046-kursbadges.md)). Der Testbetrieb gibt die Anfrage nicht automatisch frei. `kursbadge_archivieren` fragt ab „mittel“.
+
 ### Fachliche Zuordnung von Kartenorten
 
 Eine fachliche Ortszuordnung zu einer vorhandenen Zielaktivität ist eine menschliche Entscheidung und bleibt unabhängig von der Freigabestufe erforderlich. Der Dialog zeigt Karte, Kurs, bisherigen und vorgeschlagenen Zielnamen samt Identitäten sowie die Begründung der KI als Vorschlag. Erst danach wird geschrieben; geänderte Quell-, Karten- oder Zielinhalte verlangen eine neue Entscheidung. Das gilt für ausdrücklich beauftragte Zielwechsel über MCP. Die mechanische Neuverknüpfung nachgewiesener Kopien bei einer Übertragung folgt weiterhin der eingestellten Freigabestufe.

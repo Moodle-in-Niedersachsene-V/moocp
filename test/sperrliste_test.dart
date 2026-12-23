@@ -470,6 +470,57 @@ void main() {
     });
   });
 
+  group('course badges (#590): archiving and deleting, one badge of one course', () {
+    Uri u(String a) => Uri.parse('https://m.example$a');
+    String address(String action, {int course = 43, int badge = 31}) =>
+        '/badges/index.php?type=2&id=$course&$action=$badge&confirm=1&sesskey=abc123';
+    const removals = ['archive', 'delete'];
+    BadgeRemoval removalOf(String action, int course) =>
+        (action: BadgeRemovalAction.values.byName(action), course: course);
+
+    test('only the caller made for that removal may send it', () {
+      final z = MoodleZugang(Protokoll());
+      for (final action in removals) {
+        final a = u(address(action));
+        final removal = removalOf(action, 43);
+        final other = removalOf(removals.firstWhere((x) => x != action), 43);
+        expect(gesperrt(a), isTrue, reason: action);
+        expect(sperrregelFuerKursbadge(a, badge: 31, removal: removal), isNull, reason: action);
+        expect(z.erlaubtFuerKursbadge('GET', a, badge: 31, removal: removal), isTrue, reason: action);
+        expect(z.erlaubtFuerKursbadge('POST', a, badge: 31, removal: removal), isFalse, reason: action);
+        for (final r in [null, other]) {
+          expect(sperrregelFuerKursbadge(a, badge: 31, removal: r), isNotNull, reason: '$action $r');
+          expect(z.erlaubtFuerKursbadge('GET', a, badge: 31, removal: r), isFalse, reason: '$action $r');
+        }
+        expect(sperrregelFuerKursbadge(a, removal: removal), isNotNull);
+        expect(z.erlaubt('GET', a), isFalse, reason: action);
+        expect(z.erlaubtZumLesen(a), isFalse, reason: action);
+        expect(PluginAufrufer(z, 'zz').gesperrtDurch(a), isNotNull, reason: action);
+      }
+    });
+
+    for (final action in removals) {
+      for (final (name, address) in [
+        ('a foreign badge', address(action, badge: 32)),
+        ('another course', address(action, course: 44)),
+        ('site badges', '/badges/index.php?type=1&$action=31&confirm=1&sesskey=abc'),
+        ('the front page course', address(action, course: 1)),
+        ('without confirm', '/badges/index.php?type=2&id=43&$action=31&sesskey=abc'),
+        ('confirm 0', '/badges/index.php?type=2&id=43&$action=31&confirm=0&sesskey=abc'),
+        ('without sesskey', '/badges/index.php?type=2&id=43&$action=31&confirm=1'),
+        ('both actions', '${address(action)}&${action == 'delete' ? 'archive' : 'delete'}=31'),
+        ('a repeated parameter', '${address(action)}&$action=32'),
+      ]) {
+        test('$action stays blocked: $name', () {
+          final z = MoodleZugang(Protokoll());
+          final removal = removalOf(action, name == 'the front page course' ? 1 : 43);
+          expect(sperrregelFuerKursbadge(u(address), badge: 31, removal: removal), isNotNull);
+          expect(z.erlaubtFuerKursbadge('GET', u(address), badge: 31, removal: removal), isFalse);
+        });
+      }
+    }
+  });
+
   group('course badges (#589): the switching services, for one badge only', () {
     Uri u(String service) => Uri.parse('https://m.example/lib/ajax/service.php?sesskey=k&info=$service');
     String body(String service, Object ids) => jsonEncode([

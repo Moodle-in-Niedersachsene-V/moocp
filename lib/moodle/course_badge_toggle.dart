@@ -9,6 +9,7 @@
 
 import '../freigabe.dart';
 import 'course_badge_pages.dart';
+import 'course_badges.dart';
 import 'formular_lesen.dart';
 import 'formular_schreiben.dart';
 import 'kurs.dart';
@@ -19,11 +20,7 @@ import 'schreiben.dart';
 typedef _State = ({CourseBadge badge, String criteria});
 
 Future<CourseBadge> _courseBadge(MoodleZugang moodle, int course, int id) async {
-  final badge = (await moodle.readCourseBadges(course)).where((b) => b.id == id).firstOrNull;
-  if (badge == null) {
-    throw MoodleFehler('Badge $id ist kein Badge von Kurs $course. Die Liste zeigt ihn nicht; '
-        'kursbadges_lesen ohne badge nennt die Badges des Kurses.');
-  }
+  final badge = await courseBadgeOfCourse(moodle, course, id);
   if (badge.archived) {
     throw MoodleFehler('Badge „${badge.name}“ ist archiviert und kann nicht mehr ein- oder ausgeschaltet werden. '
         'Zum Weiterverwenden den Badge in Moodle kopieren; die Kopie ist ein neuer, ausgeschalteter Badge.');

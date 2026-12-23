@@ -48,6 +48,16 @@ Future<BadgeSettings> _settings(MoodleZugang moodle, CourseBadge b) async {
   return _parsed(() => parseBadgeSettings(page.text), b.id);
 }
 
+/// The badge [id] of the course [course] as its overview shows it now; throws
+/// if the course has no such badge.
+Future<CourseBadge> courseBadgeOfCourse(MoodleZugang moodle, int course, int id) async =>
+    _pick(await moodle.readCourseBadges(course), course, id);
+
+CourseBadge _pick(List<CourseBadge> badges, int course, int id) =>
+    badges.where((b) => b.id == id).firstOrNull ??
+    (throw MoodleFehler('Badge $id ist kein Badge von Kurs $course. Die Liste zeigt ihn nicht; '
+        'kursbadges_lesen ohne badge nennt die Badges des Kurses.'));
+
 /// All badges of the course [kurs] as its overview shows them, or, with
 /// [badge], that one in detail. Only the detail reads the pages of the badge: a
 /// course can have well over a hundred badges.
@@ -68,11 +78,7 @@ Future<String> readCourseBadgesText(MoodleZugang moodle, int kurs, {int? badge})
     }
     return lines.join('\n');
   }
-  final b = badges.where((b) => b.id == badge).firstOrNull;
-  if (b == null) {
-    throw MoodleFehler('Badge $badge ist kein Badge von Kurs $kurs. Die Liste zeigt ihn nicht; '
-        'kursbadges_lesen ohne badge nennt die Badges des Kurses.');
-  }
+  final b = _pick(badges, kurs, badge);
   final settings = await _settings(moodle, b);
   final criteriaPage = await moodle.courseBadgeCriteria(b);
   final criteria = parseBadgeCriteria(criteriaPage.text);

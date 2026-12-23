@@ -86,6 +86,18 @@ class CourseBadgeDouble extends MoodleDoppel {
   /// Names Moodle refuses, with the form shown again.
   final rejectedNames = <String>{};
 
+  /// Names for which Moodle shows the form again without any field error.
+  final silentNames = <String>{};
+
+  /// Moodle's `seconds_to_unit`: the largest unit that divides the duration.
+  static (String, String) _durationOf(String number, String unit) {
+    final seconds = (int.tryParse(number) ?? 0) * (int.tryParse(unit) ?? 0);
+    for (final u in [604800, 86400, 3600, 60, 1]) {
+      if (seconds > 0 && seconds % u == 0) return ('${seconds ~/ u}', '$u');
+    }
+    return (number, unit);
+  }
+
   /// The fields of each sent new-badge form and each uploaded file.
   final created = <Map<String, List<String>>>[];
   final uploads = <({String itemid, String name, int length})>[];
@@ -113,7 +125,8 @@ class CourseBadgeDouble extends MoodleDoppel {
     }
     return '<div id="region-main"><form class="mform" action="$basis/badges/edit.php" method="post">'
         '${_hidden('courseid', '$course')}'
-        '${_row('name', '<input type="text" name="name" value="">$error')}'
+        '${error.isEmpty ? _row('name', '<input type="text" name="name" value="">') : '<div id="fitem_id_name" class="row fitem has-danger">'
+            '<input type="text" name="name" value=""><div class="invalid-feedback" id="id_error_name">$error</div></div>'}'
         '<input type="text" name="version" value="">'
         '<select name="language"><option value="de" selected="selected">Deutsch</option></select>'
         '<textarea name="description"></textarea>'
@@ -142,8 +155,10 @@ class CourseBadgeDouble extends MoodleDoppel {
     String one(String n) => fields[n]!.last;
     final name = one('name');
     if (rejectedNames.contains(name)) {
-      throw MoodleFehlerAntwort(200, _newForm(error: '<div class="invalid-feedback">ZZ Name abgelehnt</div>'));
+      throw MoodleFehlerAntwort(200, _newForm(error: 'ZZ Name abgelehnt'));
     }
+    if (silentNames.contains(name)) throw MoodleFehlerAntwort(200, _newForm());
+    final (number, unit) = _durationOf(one('expireperiod[number]'), one('expireperiod[timeunit]'));
     created.add(fields);
     badges.add(DoubleBadge(nextId++, name,
         description: one('description'),
@@ -152,8 +167,8 @@ class CourseBadgeDouble extends MoodleDoppel {
         day: one('expiredate[day]'),
         month: one('expiredate[month]'),
         year: one('expiredate[year]'),
-        number: one('expireperiod[number]'),
-        unit: one('expireperiod[timeunit]')));
+        number: number,
+        unit: unit));
   }
 
   String _criterionForm(DoubleBadge b, {required bool stored}) {

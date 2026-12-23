@@ -508,6 +508,15 @@ void main() {
       });
     }
 
+    test('the address a new badge is saved to: no site badge, no plugin', () {
+      final z = MoodleZugang(Protokoll());
+      final site = [for (final f in newBadge) f.key == 'courseid' ? const MapEntry('courseid', '1') : f];
+      expect(sperrregelFuerKursbadge(u('/badges/edit.php'), newBadgeCourse: 1), isNotNull);
+      expect(z.erlaubtFuerKursbadge('POST', u('/badges/edit.php'), newBadgeCourse: 1, formular: site), isFalse);
+      expect(z.erlaubtFuerKursbadge('POST', u('/badges/edit.php'), newBadgeCourse: 43, formular: site), isFalse);
+      expect(PluginAufrufer(z, 'zz').gesperrtDurch(u('/badges/edit.php')), isNotNull);
+    });
+
     test('the criterion pages of one badge, type activity only', () {
       for (final a in [
         '/badges/criteria_settings.php?badgeid=31&type=1',

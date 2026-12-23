@@ -34,6 +34,14 @@ const _imageTypes = {'.png', '.jpg', '.jpeg', '.gif'};
 
 const _units = {'minuten': 60, 'stunden': 3600, 'tage': 86400, 'wochen': 604800};
 
+/// Singular and plural of [_units] for the approval.
+const _unitNames = {
+  'minuten': ('Minute', 'Minuten'),
+  'stunden': ('Stunde', 'Stunden'),
+  'tage': ('Tag', 'Tage'),
+  'wochen': ('Woche', 'Wochen'),
+};
+
 typedef _Expiry = ({String kind, DateTime? date, int? number, String? unit});
 
 typedef _Criterion = ({List<int> activities, bool all, DateTime? by, String description});
@@ -172,21 +180,26 @@ Future<Formular> _newBadgeForm(MoodleZugang moodle, int course) async {
 }
 
 /// A Moodle form answered without redirect: throws [FormularAbgelehnt] only if
-/// the form came back (or a filter refused it), which proves nothing was saved
-/// (E37). Only errors of fields the caller set are quoted.
+/// the form came back with a field error (or a filter refused it), which proves
+/// nothing was saved (E37, as in `absenden`). Only errors of fields the caller
+/// set are quoted.
 Never _refused(Antwort response, String marker, String what, Set<String> fields) {
   final form = response.status == 200 ? _formWith(response.text, marker) : null;
-  if (response.status != 403 && form == null) {
+  final rows = [
+    for (final row in form?.querySelectorAll('.fitem.has-danger') ?? const <dom.Element>[])
+      (
+        name: row.id.replaceFirst(RegExp(r'^f(item|group)_id_'), ''),
+        text: row.querySelector('.invalid-feedback[id^="id_error_"]')?.text.replaceAll(RegExp(r'\s+'), ' ').trim() ?? '',
+      ),
+  ].where((r) => r.text.isNotEmpty).toList();
+  if (response.status != 403 && rows.isEmpty) {
     throw MoodleFehler('Moodle antwortete beim Speichern ($what) mit HTTP ${response.status}. Der Schreibausgang ist unklar.');
   }
   final errors = <String>{};
   var other = false;
-  for (final row in form?.querySelectorAll('.fitem') ?? const <dom.Element>[]) {
-    final text = row.querySelector('.invalid-feedback')?.text.replaceAll(RegExp(r'\s+'), ' ').trim() ?? '';
-    if (text.isEmpty) continue;
-    final name = row.id.replaceFirst(RegExp(r'^f(item|group)_id_'), '');
-    if (fields.contains(name)) {
-      errors.add('$name: $text');
+  for (final row in rows) {
+    if (fields.contains(row.name)) {
+      errors.add('${row.name}: ${row.text}');
     } else {
       other = true;
     }
@@ -315,8 +328,8 @@ Future<List<String>> _criterionDeviations(MoodleZugang moodle, CourseBadge creat
     if (wertIn(fields, 'agg') != (c.all ? '1' : '2')) 'Verknüpfung nicht wie verlangt',
     for (final cmid in c.activities)
       if (!switch (c.by) {
-        null => wertIn(fields, 'bydate_$cmid[enabled]') == null,
-        final d => wertIn(fields, 'bydate_$cmid[enabled]') != null &&
+        null => wertIn(fields, 'bydate_$cmid[enabled]') != '1',
+        final d => wertIn(fields, 'bydate_$cmid[enabled]') == '1' &&
             _sameDate(wertIn(fields, 'bydate_$cmid[day]') ?? '', wertIn(fields, 'bydate_$cmid[month]') ?? '',
                 wertIn(fields, 'bydate_$cmid[year]') ?? '', d),
       })
@@ -345,10 +358,17 @@ Future<Rueckprobe> _readBack(
   }
   final expiry = parseBadgeExpiryFields(page.text);
   final wanted = badge.expiry;
+  // Moodle shows a duration in the largest unit that divides it (14 days are
+  // 2 weeks), so the seconds are compared.
+  bool sameDuration(BadgeExpiryFields e) {
+    final number = int.tryParse(e.number) ?? 0, unit = int.tryParse(e.unit) ?? 0;
+    return number > 0 && unit > 0 && number * unit == wanted.number! * _units[wanted.unit]!;
+  }
+
   final expiryMatches = expiry != null &&
       expiry.kind == wanted.kind &&
       (wanted.date == null || _sameDate(expiry.day, expiry.month, expiry.year, wanted.date!)) &&
-      (wanted.number == null || expiry.number == '${wanted.number}' && expiry.unit == '${_units[wanted.unit]}');
+      (wanted.number == null || sameDuration(expiry));
   final criterion = badge.criterion;
   return Rueckprobe(
     abweichungen: [
@@ -369,7 +389,8 @@ Future<Rueckprobe> _readBack(
 String _approvalLine(_Badge b, Map<int, KursAktivitaet> activities) {
   final expiry = switch (b.expiry.kind) {
     '1' => 'läuft ab am ${_isoDate(b.expiry.date!)}',
-    '2' => 'läuft ${b.expiry.number} ${b.expiry.unit} nach der Verleihung ab',
+    '2' => 'läuft ${b.expiry.number} '
+        '${b.expiry.number == 1 ? _unitNames[b.expiry.unit]!.$1 : _unitNames[b.expiry.unit]!.$2} nach der Verleihung ab',
     _ => 'läuft nie ab',
   };
   final c = b.criterion;

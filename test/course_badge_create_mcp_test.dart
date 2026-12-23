@@ -105,6 +105,22 @@ void _cases(String basispfad) {
     expectNothingPrivate(a);
   });
 
+  test('a relative expiry that Moodle shows in a larger unit is still verified', () async {
+    final a = await create([
+      badge('ZZ Wochen', {'ablauf': {'art': 'relativ', 'dauer': 14, 'einheit': 'tage'}}),
+    ]);
+    expect([doppel.badges.single.number, doppel.badges.single.unit], ['2', '604800']);
+    expect(a, contains('verified: true'));
+  });
+
+  test('the form shown again without a field error is unclear, not a refusal', () async {
+    doppel.silentNames.add('ZZ Still');
+    final a = await create([badge('ZZ Still'), badge('ZZ Zwei')]);
+    expect(a, contains('Ausgang unklar'));
+    expect(a, contains('Badge 2 von 2 „ZZ Zwei“: nicht versucht.'));
+    expect(stand.sperren, hasLength(1));
+  });
+
   test('a refused badge and a criterion without completion: each badge named, the rest goes on', () async {
     doppel.aktivitaet(103, 'page', 'ZZ Seite');
     doppel.rejectedNames.add('ZZ Nein');
@@ -213,6 +229,19 @@ void _cases(String basispfad) {
         expect(points, isNot(contains(b)));
       }
       expect(r.antwort, contains('2 davon verified'));
+    });
+
+    test('alle: a relative expiry in singular and plural', () async {
+      await stand.stoppen();
+      await start(Bestaetigungen.alle);
+      Map<String, Object?> relative(String name, int number, String unit) =>
+          badge(name, {'ablauf': {'art': 'relativ', 'dauer': number, 'einheit': unit}});
+      final r = await stand.mitFreigabe(
+          'kursbadge_anlegen', args([relative('ZZ Eins', 1, 'tage'), relative('ZZ Zwei', 2, 'wochen')]),
+          ja: false);
+      final points = r.anfrage.punkte.join('\n');
+      expect(points, contains('läuft 1 Tag nach der Verleihung ab'));
+      expect(points, contains('läuft 2 Wochen nach der Verleihung ab'));
     });
 
     test('alle, refused: nothing written', () async {

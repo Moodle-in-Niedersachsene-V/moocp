@@ -221,6 +221,8 @@ class _Moodle {
             data = [
               {'backupid': restore, ...(progress as Map).cast<String, Object?>()},
             ];
+          case 'core_course_get_course_content_items':
+            data = {'content_items': []};
           default:
             throw StateError('Unerwarteter Dienst: ${call['methodname']}');
         }

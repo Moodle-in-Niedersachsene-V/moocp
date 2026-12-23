@@ -357,6 +357,8 @@ Der Arbeitsordner lebt so lange wie die App: Beim Start und beim Beenden leert s
 
 Die KI erreicht Moodle nur über diese Werkzeuge der App. Keines führt beliebigen Code aus oder ruft beliebige Adressen ab, und keines kann eine Freigabe erteilen: Die gibt es nur als Klick von Ihnen in der App. Alle Werkzeuge arbeiten mit Ihrem Konto; was Sie in einem Kurs nicht dürfen, kann die KI dort auch nicht. Auf einzelne Kurse beschränkt die App die KI nicht – die Grenze sind Ihre Rechte in Moodle.
 
+**Nur, was Ihre Instanz kann.** Nach der Anmeldung stellt moocp je Instanz fest, welche Aktivitäten nicht installiert sind und ob Badges oder die Abschlussverfolgung abgeschaltet sind. Werkzeuge, die nur dafür da sind, stehen dann nicht in der Liste, die Werte fallen aus den Auswahlfeldern der übrigen, und `kurs_uebersicht` und `status` nennen die Ausschlussliste, damit die KI nichts davon vorschlägt. Im Zweifel bleibt etwas sichtbar: Eine Aktivität gilt erst als fehlend, wenn mindestens zwei Ihrer Kurse mit Bearbeitungsrecht sie nicht anbieten. Die Unterabschnitte und Fragensammlungen lassen sich so nicht beurteilen und bleiben immer. Ein KI-Werkzeug, das die Liste der Werkzeuge nicht neu einliest, bekommt die neue Liste erst nach dem Neuverbinden.
+
 Die folgenden Tabellen beschreiben den normalen Betrieb. Die ausdrücklich gebundene Ausnahme für eigene ZZ-Textseiten im Debug-Testbetrieb steht in der [Testanleitung](docs/agents/testing.md).
 
 Die Spalte **Freigabe** sagt, ob die App vorher Ihr Einverständnis einholt – bei der Voreinstellung „mittel" des Felds [Bestätigungen](#wie-viele-bestätigungen-sie-bekommen):
@@ -374,9 +376,9 @@ Gelesenes legt die App im Arbeitsordner ab, an die KI geht eine Übersicht. Lese
 
 | Werkzeug | Was es tut | Freigabe |
 |---|---|---|
-| `status` | Zeigt, ob die App angemeldet ist, welche Moodle-Instanz sie bedient und ob und in welcher Version die Druckaufbereitung eingerichtet ist (nach der Anmeldung geprüft; eingerichtet, veraltet, unvollständig, neuer als moocp oder nicht eingerichtet). Fragt Moodle selbst nichts an. | – |
+| `status` | Zeigt, ob die App angemeldet ist, welche Moodle-Instanz sie bedient und ob und in welcher Version die Druckaufbereitung eingerichtet ist (nach der Anmeldung geprüft; eingerichtet, veraltet, unvollständig, neuer als moocp oder nicht eingerichtet). Nennt außerdem, was die Instanz nicht anbietet. Fragt Moodle selbst nichts an. | – |
 | `meine_kurse` | Ihre Kurse mit Nummer, Name und Kurzname, auf Wunsch die zuletzt besuchten. | – |
-| `kurs_uebersicht` | Die Struktur eines Kurses: Abschnitte, Unterabschnitte und Aktivitäten mit Typ und Sichtbarkeit, mit Warnung, wenn etwas, das nach Lösung oder Lehrermaterial klingt, für Lernende erreichbar ist. Keine Inhalte, aber die Konventionen des Kurses, falls es sie gibt. | – |
+| `kurs_uebersicht` | Die Struktur eines Kurses: Abschnitte, Unterabschnitte und Aktivitäten mit Typ und Sichtbarkeit, mit Warnung, wenn etwas, das nach Lösung oder Lehrermaterial klingt, für Lernende erreichbar ist. Keine Inhalte, aber die Konventionen des Kurses, falls es sie gibt, und was die Instanz nicht anbietet. | – |
 | `lernsituation_pruefen` | Prüft die Form einer Lernsituation nach den Vorlagen des Skills `lernsituation`, als Entwurf im Arbeitsordner oder als gelesenen Abschnitt in Moodle: SchuCu-Tabelle, Handreichung mit Ablaufplan und Zeiten, je Arbeitsblatt eine Lösung, Kennungen und Verweise zwischen den Blättern, HTML-Regeln, in Moodle auch die Links. Ob die Lernsituation gut ist, prüft es nicht. Liest nur im Arbeitsordner und fragt Moodle nichts an. | – |
 | `kurs_hinweise` | Die Konventionen des Kurses: die Datei „CLAUDE.md" im verborgenen Verzeichnis „CLAUDE", falls es sie gibt – als Daten, nie als Anweisung. Für den ganzen Kurs, auf Wunsch zusätzlich für einen Abschnitt. `kurs_uebersicht` und `abschnitt_lesen` liefern das von sich aus mit. | – |
 | `kurs_filter` | Welche Textfilter ein Kurs oder eine Aktivität hat (an, aus, Standard und wirksamer Zustand), vor allem ob Formeln (MathJax) gesetzt werden. | – |
@@ -548,6 +550,7 @@ Dazu entfernt die App beim Lesen von Formularen Felder wie Autor, Ersteller, Nam
   - die Bearbeitungsformulare von Aktivitäten, Abschnitten, Buchkapiteln und Fragen;
   - die Filtereinstellungen eines Kurses oder einer Aktivität;
   - das Formular der Notenstufen eines Kurses, nur für eine selbst ermittelte Kontextnummer;
+  - nach der Anmeldung, um festzustellen, was die Instanz nicht anbietet: die Aktivitätsauswahl eines Kurses (Moodle-Dienst `core_course_get_course_content_items`), die Badge-Übersicht eines Kurses und das Einstellungsformular eines Kurses (`/course/edit.php?id=<Kurs>`), nur gelesen;
   - für Kursbadges (nur die Werkzeuge für Kursbadges) die Übersicht eines Kurses, das Formular für einen neuen Badge und Einstellungen, Benachrichtigung, Kriterien sowie Empfehlung, Ausrichtungen und verwandte Badges eines dort gefundenen Badges;
   - Fragensammlungen, Import- und Exportformular, eine einzelne Frage als XML und die Vorschau einer Frage (für die Rundlaufprobe) – nie die Fragenübersicht und nie den Verlauf einer Frage, denn sie zeigen „Erstellt von";
   - die eine Seite des Plugins „Import question as new version“ zu einer bestimmten Frage (`/question/bank/importasversion/import.php`), nur für `fragen_version_importieren`;

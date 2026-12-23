@@ -114,15 +114,24 @@ class WerkzeugAufrufe {
   }
 
   /// Nimmt das Werkzeug [name] von [server] wieder heraus, samt seiner Hülle,
-  /// und gibt den Namen frei; [tool] ist, was [registrierenBeschrieben]
-  /// geliefert hat. mcp_dart meldet das jedem verbundenen Client
+  /// und gibt den Namen frei. mcp_dart meldet das jedem verbundenen Client
   /// (`tools/list_changed`); wer das bündeln will, fängt es am Transport ab
   /// (McpDienst).
-  void abmelden(McpServer server, String name, RegisteredTool tool) {
-    tool.remove();
+  void abmelden(McpServer server, String name) {
+    _tools[server]?.remove(name)?.remove();
     _namen[server]?.remove(name);
     _huellen[server]?.remove(name);
   }
+
+  /// Takes every tool off [server].
+  void alleAbmelden(McpServer server) {
+    for (final name in [...?_namen[server]]) {
+      abmelden(server, name);
+    }
+  }
+
+  /// The handle of every tool per server, for [abmelden].
+  final _tools = Expando<Map<String, RegisteredTool>>('Werkzeuge je Server');
 
   /// Die Namen, die je Server schon vergeben sind. mcp_dart wiese einen
   /// doppelten Namen auch ab, aber mit einem englischen ArgumentError; so
@@ -300,7 +309,7 @@ class WerkzeugAufrufe {
     }
 
     (_huellen[server] ??= {})[name] = (schema: eingabeSchema, huelle: huelle);
-    return server.registerTool(
+    return (_tools[server] ??= {})[name] = server.registerTool(
       name,
       description: beschreibung,
       inputSchema: eingabeSchema,

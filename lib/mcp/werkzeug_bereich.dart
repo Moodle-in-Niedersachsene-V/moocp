@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:mcp_dart/mcp_dart.dart';
 
 import '../freigabe.dart';
+import '../moodle/instance_offer.dart';
 import '../moodle/moodle_zugang.dart';
 import '../profil.dart';
 import '../protokoll.dart';
@@ -52,6 +53,7 @@ class WerkzeugBereich {
     required this.protokoll,
     required this.arbeitsordner,
     required this.antwortfrist,
+    this.offer = InstanceOffer.unknown,
     this.antwortTimer = Timer.new,
     required this._profil,
     required this._fragenSicherungsOrdner,
@@ -67,6 +69,9 @@ class WerkzeugBereich {
   final String arbeitsordner;
 
   /// So lange wartet ein Werkzeug auf einen langen Vorgang ([mitZeitlimit]).
+  /// What the instance does not offer (E47): selectable values and texts
+  /// leave it out.
+  final InstanceOffer offer;
   final Duration antwortfrist;
 
   /// Stellt die [antwortfrist] ([mitZeitlimit]); die Vorgabe ist die Uhr des

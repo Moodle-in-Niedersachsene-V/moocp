@@ -42,9 +42,11 @@ JsonSchema _method(String description) =>
 JsonSchema get _text => JsonSchema.string(description: 'Optional: Text zum Kriterium');
 
 /// The criteria and how they combine, for creating and for changing (#587).
-Map<String, JsonSchema> _criteriaSchemas(String activity, {required String overall}) => {
-      'aktivitaetsabschluss': _criterionSchema(activity),
-      'kursabschluss': JsonSchema.object(
+/// Without [completion] (switched off on the instance, E47) the two criteria
+/// that need it are not offered.
+Map<String, JsonSchema> _criteriaSchemas(String activity, {required String overall, required bool completion}) => {
+      if (completion) 'aktivitaetsabschluss': _criterionSchema(activity),
+      if (completion) 'kursabschluss': JsonSchema.object(
         description: 'Kriterium: Abschluss dieses Kurses (Abschlussverfolgung im Kurs nötig)',
         properties: {
           'mindestbewertung': JsonSchema.integer(description: 'Optional: Kursbewertung ab diesem Wert'),
@@ -81,6 +83,9 @@ Map<String, JsonSchema> _criteriaSchemas(String activity, {required String overa
 /// `kursbadge_extras_aendern`, `kursbadge_archivieren` and `kursbadge_loeschen`.
 void registerCourseBadges(WerkzeugBereich bereich) {
   final WerkzeugBereich(:server, :aufrufe, :moodle, :freigaben, :arbeitsordner) = bereich;
+  final completion = !bereich.offer.completion;
+  // The criteria as the descriptions name them.
+  final completionCriteria = completion ? 'Aktivitätsabschluss, Kursabschluss, ' : '';
 
   aufrufe.registrieren(
     server,
@@ -108,7 +113,7 @@ void registerCourseBadges(WerkzeugBereich bereich) {
     beschreibung:
         'Legt Badges eines Kurses an, einen oder mehrere gleichartige in einem Aufruf (etwa je Abschnittstest einen), '
         'ausgeschaltet. Je Badge Name, Beschreibung, Bild aus dem Arbeitsordner (PNG, JPG oder GIF, höchstens 256 KB), '
-        'Ablauf und auf Wunsch Kriterien: Aktivitätsabschluss, Kursabschluss, andere Badges, Vergabe von Hand. Die Angaben zur ausstellenden Stelle kommen aus den '
+        'Ablauf und auf Wunsch Kriterien: ${completionCriteria}andere Badges, Vergabe von Hand. Die Angaben zur ausstellenden Stelle kommen aus den '
         'Vorgaben der Instanz. Eine Freigabe je Aufruf, nur auf der Stufe „alle“. Rückleseprobe je Badge (verified); das '
         'Bild wird nicht zurückgelesen (nicht geprüft). Bei Teilfehlern nennt die Antwort jeden Badge einzeln. Nach '
         'unklarem Ausgang nicht wiederholen, sondern mit kursbadges_lesen nachsehen.',
@@ -125,6 +130,7 @@ void registerCourseBadges(WerkzeugBereich bereich) {
             ..._criteriaSchemas(
               'Kriterium: Abschluss von Aktivitäten mit Abschlussverfolgung',
               overall: 'Bei mindestens zwei Kriterien: alle oder eines davon; Vorgabe von Moodle: alle',
+              completion: completion,
             ),
           },
           required: ['name', 'beschreibung', 'bild'],
@@ -147,7 +153,7 @@ void registerCourseBadges(WerkzeugBereich bereich) {
     titel: 'Kursbadge ändern',
     beschreibung:
         'Ändert einen ausgeschalteten, nie verliehenen Badge eines Kurses: Name, Beschreibung, Bild (aus dem '
-        'Arbeitsordner), Ablauf, Benachrichtigung und die Kriterien Aktivitätsabschluss, Kursabschluss, andere Badges '
+        'Arbeitsordner), Ablauf, Benachrichtigung und die Kriterien ${completionCriteria}andere Badges '
         'und Vergabe von Hand (ändern, hinzufügen oder entfernen) samt ihrer Gesamt-Verknüpfung. Nur Angegebenes '
         'ändert sich; ein Kriterium wird als Ganzes ersetzt. Aktive oder gesperrte Badges '
         'bleiben unverändert, die Antwort nennt den Weg (ausschalten oder kursbadge_kopieren). name ist der Name, wie '
@@ -176,7 +182,7 @@ void registerCourseBadges(WerkzeugBereich bereich) {
         },
       ),
       ..._criteriaSchemas('Kriterium Aktivitätsabschluss neu festlegen',
-          overall: 'Alle oder eines der Kriterien (ab zwei Kriterien)'),
+          overall: 'Alle oder eines der Kriterien (ab zwei Kriterien)', completion: completion),
       for (final (name, label) in const [
         ('aktivitaetsabschluss', 'Aktivitätsabschluss'),
         ('kursabschluss', 'Kursabschluss'),

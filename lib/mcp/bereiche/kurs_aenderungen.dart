@@ -22,6 +22,14 @@ void kursAenderungenRegistrieren(
 }) {
   final WerkzeugBereich(:server, :aufrufe, :moodle, :freigaben, :arbeitsordner) =
       bereich;
+  // Activities the instance does not offer drop out of the types (E47).
+  final missing = bereich.offer.modules;
+  final quizHint = missing.contains('quiz')
+      ? ''
+      : 'Test mit mehreren Stufen Gesamtfeedback: einstellungen {"gesamtfeedback_grenzen": ["80%", "50%"]} und im Ordner feedbacktext[0].html bis feedbacktext[2].html (siehe aendern). ';
+  final learningmapHint = missing.contains('learningmap')
+      ? ''
+      : 'Lernlandkarten werden aus dem nativen Formular angelegt. Ein Ordner kann dafür zusätzlich lernlandkarte.json mit orte (id p1–p64, x 0–1000, y 0–560, optional titel) und wege (von/nach) enthalten; SVG und placestore erzeugt die App, Ziele bleiben leer. Das Hintergrundbild liegt in bereiche/backgroundfile/. Ortsziele ändert lernlandkarte_verknuepfungen_setzen nach Freigabe. ';
 
   aufrufe.registrieren(
     server,
@@ -291,7 +299,7 @@ void kursAenderungenRegistrieren(
     codeAusnahme: true,
     titel: 'Aktivität anlegen',
     beschreibung:
-        'Legt eine Aktivität an: ${MoodleZugang.schreibbareModule.map((t) => '$t (${typName(t)})').join(", ")}. '
+        'Legt eine Aktivität an: ${MoodleZugang.schreibbareModule.where((t) => !missing.contains(t)).map((t) => '$t (${typName(t)})').join(", ")}. '
         'Inhalt aus einem Ordner im Arbeitsordner (optional; Textseite und Textfeld brauchen '
         'ihn): <feld>.html (Textseite: page.html; sonst introeditor.html für die Beschreibung, '
         'Aufgabe zusätzlich activityeditor.html für die Arbeitsanweisungen), eingebundene '
@@ -302,14 +310,14 @@ void kursAenderungenRegistrieren(
         'bereiche/files/). Eine Fragensammlung (qbank) legt Moodle immer im allgemeinen '
         'Abschnitt an, einerlei welcher angegeben ist. Einstellungen wie Fristen als Parameter (Schlüssel: nach dem '
         'Anlegen in einstellungen.json; Pflichtangaben eines Typs meldet Moodle). Legt '
-        'verborgen an; sichtbar nur nach Freigabe in der App. Mit einrueckung (0 oder 1) rückt es die neue Aktivität direkt danach ein (ohne eigene Freigabe). Test mit mehreren Stufen Gesamtfeedback: einstellungen {"gesamtfeedback_grenzen": ["80%", "50%"]} und im Ordner feedbacktext[0].html bis feedbacktext[2].html (siehe aendern). Lernlandkarten werden aus dem nativen Formular angelegt. Ein Ordner kann dafür zusätzlich lernlandkarte.json mit orte (id p1–p64, x 0–1000, y 0–560, optional titel) und wege (von/nach) enthalten; SVG und placestore erzeugt die App, Ziele bleiben leer. Das Hintergrundbild liegt in bereiche/backgroundfile/. Ortsziele ändert lernlandkarte_verknuepfungen_setzen nach Freigabe. Liest danach Name, Kurs, Sichtbarkeit und Kartendaten zurück.',
+        'verborgen an; sichtbar nur nach Freigabe in der App. Mit einrueckung (0 oder 1) rückt es die neue Aktivität direkt danach ein (ohne eigene Freigabe). $quizHint${learningmapHint}Liest danach Name, Kurs, Sichtbarkeit und Kartendaten zurück.',
     parameter: {
       'kurs': kursSchema,
       'abschnitt_id': JsonSchema.integer(
         description: 'Zielabschnitt: seine id aus kurs_uebersicht',
       ),
       'typ': JsonSchema.string(
-        enumValues: MoodleZugang.anlegbareModule.toList(),
+        enumValues: MoodleZugang.anlegbareModule.where((t) => !missing.contains(t)).toList(),
         description: 'Aktivitätstyp',
       ),
       'name': JsonSchema.string(

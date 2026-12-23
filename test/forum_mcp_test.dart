@@ -67,6 +67,7 @@ void main() {
     forum = _Forum(basispfad: basePath);
     stand = await SchreibPruefstand.starten(forum, stufe: level);
     final status = await stand.ohneFreigabe('status', {});
+    forum.lesezugriffe.clear(); // the search for what the instance offers (E47)
     final folder = RegExp(r'Arbeitsordner: ([^\n]+)').firstMatch(status)![1]!;
     file = '$folder/bericht.html';
     File(file)

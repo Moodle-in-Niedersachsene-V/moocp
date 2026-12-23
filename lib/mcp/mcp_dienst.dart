@@ -50,6 +50,7 @@ import 'werkzeugquelle.dart';
 import 'testbetrieb.dart';
 import '../testzugang.dart';
 import '../moodle/fragetyp_notizen.dart';
+import '../moodle/instance_offer.dart';
 import '../moodle/moodle_zugang.dart';
 import '../moodle/sicherung.dart';
 import '../protokoll.dart';
@@ -76,7 +77,13 @@ class McpDienst implements AufrufKontext {
     this.kanal,
     this.werkzeugAenderung,
     this.version = 'unbekannt',
+    this.angebotsFrist = const Duration(seconds: 4),
   });
+
+  /// How long a new session waits for the instance offer (E47) before it gets
+  /// its tool list. Shorter than the bridge waits for tools/list; an offer that
+  /// arrives later is reported as a changed list.
+  final Duration angebotsFrist;
 
   /// Die Version der App, wie sie in `pubspec.yaml` steht. Der Server nennt sie
   /// im `initialize` als `serverInfo`; die Brücke reicht diese Antwort an den
@@ -180,6 +187,15 @@ class McpDienst implements AufrufKontext {
     ),
   );
 
+  /// What the instance of this profile does not offer (E47), found out after
+  /// each login.
+  InstanceOffer _offer = InstanceOffer.unknown;
+  Future<void>? _offerProbe;
+
+  /// Counts the probes and logouts: the result of an overtaken probe no longer
+  /// counts.
+  int _offerCounter = 0;
+
   KanalLauscher? _lauscher;
   StreamSubscription<KanalVerbindung>? _annahme;
   final _sitzungen = <_Sitzung>{};
@@ -209,6 +225,9 @@ class McpDienst implements AufrufKontext {
     _lauscher = l;
     _laufendeNamen[profil.port] = name;
     werkzeugAenderung?.addListener(_werkzeugeAbgleichen);
+    moodle.anmeldeHoererHinzufuegen(_probeOffer);
+    moodle.abmeldeHoererHinzufuegen(_forgetOffer);
+    if (moodle.anmeldungBesteht) _probeOffer();
     _annahme = l.verbindungen.listen(
       _verbindungAufnehmen,
       // Der Kanal kann nicht weiter lauschen (Windows: keine neue Pipe-Instanz):
@@ -227,8 +246,10 @@ class McpDienst implements AufrufKontext {
   /// bricht das laufende Aufrufe ab -- ein offener Freigabedialog schließt
   /// sich (E4).
   Future<void> _verbindungAufnehmen(KanalVerbindung v) async {
-    final quellen = _Quellenstand();
-    final server = _erzeugen(quellenstand: quellen);
+    await _offerProbe?.timeout(angebotsFrist, onTimeout: () {});
+    if (_lauscher == null) return v.schliessen();
+    final quellen = _Quellenstand(_offer);
+    final server = _erzeugen(quellenstand: quellen, offer: _offer);
     final aus = StreamController<List<int>>();
     final transport = _SitzungsTransport(stream: v.eingang, sink: aus.sink);
     final eintrag = _Sitzung(server, v, transport, quellen);
@@ -330,6 +351,9 @@ class McpDienst implements AufrufKontext {
 
   Future<void> stoppen() async {
     werkzeugAenderung?.removeListener(_werkzeugeAbgleichen);
+    moodle.anmeldeHoererEntfernen(_probeOffer);
+    moodle.abmeldeHoererEntfernen(_forgetOffer);
+    _forgetOffer();
     _kartenKontexte.leeren();
     _testbetrieb.beenden();
     _laufendeNamen.remove(profil.port);
@@ -349,6 +373,30 @@ class McpDienst implements AufrufKontext {
       _sitzungen.clear();
     }
     protokoll.eintrag(Art.info, 'MCP-Server gestoppt');
+  }
+
+  void _forgetOffer() {
+    _offerCounter++;
+    _offer = InstanceOffer.unknown;
+    _offerProbe = null;
+  }
+
+  void _probeOffer() {
+    _forgetOffer();
+    final counter = _offerCounter;
+    _offerProbe = probeInstanceOffer(moodle).then((offer) {
+      if (counter != _offerCounter) return;
+      _offer = offer;
+      if (offer.note case final note?) protokoll.eintrag(Art.info, 'Angebot der Instanz: ${note.split('. ').first}.');
+      _werkzeugeAbgleichen();
+    });
+  }
+
+  /// The exclusion list for `kurs_uebersicht` and `status`, once the probe of
+  /// this login is done.
+  Future<String?> _exclusionNote() async {
+    await _offerProbe;
+    return _offer.note;
   }
 
   Future<String> _nachTestkopie(
@@ -390,8 +438,9 @@ class McpDienst implements AufrufKontext {
   }
 
   /// Der Kontext für die Werkzeugbereiche unter lib/mcp/bereiche/.
-  WerkzeugBereich _bereich(McpServer server) => WerkzeugBereich(
+  WerkzeugBereich _bereich(McpServer server, InstanceOffer offer) => WerkzeugBereich(
     server: server,
+    offer: offer,
     aufrufe: _aufrufe,
     moodle: moodle,
     freigaben: freigaben,
@@ -423,7 +472,12 @@ class McpDienst implements AufrufKontext {
   /// [werkzeugquellen]. Ohne [protokollieren] für die Werkzeugliste: Die App
   /// fragt sich dort selbst, das ist keine Verbindung eines KI-Werkzeugs.
   /// Ein Werkzeugname, der zweimal vorkommt, bricht ab und nennt den Namen.
-  McpServer _erzeugen({bool protokollieren = true, bool mitQuellen = true, _Quellenstand? quellenstand}) {
+  McpServer _erzeugen({
+    bool protokollieren = true,
+    bool mitQuellen = true,
+    _Quellenstand? quellenstand,
+    InstanceOffer offer = InstanceOffer.unknown,
+  }) {
     final server = McpServer(
       Implementation(name: 'moocp', version: version),
       options: const McpServerOptions(protocol: _protokoll),
@@ -442,8 +496,8 @@ class McpDienst implements AufrufKontext {
         'KI-Werkzeug verbunden: ${_client(server)}',
       );
     }
-    _eingebauteWerkzeuge(server);
-    if (mitQuellen) _quellenRegistrieren(server, quellenstand ?? _Quellenstand());
+    _eingebauteWerkzeuge(server, offer);
+    if (mitQuellen) _quellenRegistrieren(server, quellenstand ?? _Quellenstand(offer));
     return server;
   }
 
@@ -456,7 +510,7 @@ class McpDienst implements AufrufKontext {
         for (final werkzeug in quelle.werkzeuge(profil)) (quelle: quelle, werkzeug: werkzeug),
     ];
     for (final (:quelle, :werkzeug) in alle) {
-      final tool = _aufrufe.registrierenBeschrieben(
+      _aufrufe.registrierenBeschrieben(
         server,
         werkzeug,
         // Das Profil zum Zeitpunkt des Aufrufs: Die Oberfläche tauscht es
@@ -475,7 +529,7 @@ class McpDienst implements AufrufKontext {
           ),
         ),
       );
-      stand.tools.add((name: werkzeug.name, tool: tool));
+      stand.tools.add(werkzeug.name);
     }
     stand.signatur = _signatur([for (final a in alle) a.werkzeug]);
   }
@@ -506,10 +560,19 @@ class McpDienst implements AufrufKontext {
   bool _sitzungAbgleichen(_Sitzung s) {
     final stand = s.quellen;
     final neueListe = [for (final q in werkzeugquellen) ...q.werkzeuge(profil)];
-    if (_signatur(neueListe) == stand.signatur) return false;
+    final angebot = !stand.offer.sameAs(_offer);
+    if (!angebot && _signatur(neueListe) == stand.signatur) return false;
     try {
-      for (final (:name, :tool) in stand.tools) {
-        _aufrufe.abmelden(s.server, name, tool);
+      // A changed offer touches the built-in tools too: all out, all in again,
+      // in the order of a new session.
+      if (angebot) {
+        _aufrufe.alleAbmelden(s.server);
+        stand.offer = _offer;
+        _eingebauteWerkzeuge(s.server, _offer);
+      } else {
+        for (final name in stand.tools) {
+          _aufrufe.abmelden(s.server, name);
+        }
       }
       stand.tools.clear();
       _quellenRegistrieren(s.server, stand);
@@ -750,15 +813,15 @@ class McpDienst implements AufrufKontext {
   }
 
   /// Die Werkzeuge der App selbst, in der Reihenfolge der Werkzeugliste.
-  void _eingebauteWerkzeuge(McpServer server) {
-    final bereich = _bereich(server);
+  void _eingebauteWerkzeuge(McpServer server, InstanceOffer offer) {
+    final bereich = _bereich(server, offer);
     final vorgaenge = Vorgaenge(
       sicherungsordner ?? sicherungenOrdner,
       profilKennung: profil.kennung,
       instanzBasis: () => moodle.anmeldungBesteht ? moodle.basis : null,
     );
 
-    statusLesenRegistrieren(bereich, clientName: _client);
+    statusLesenRegistrieren(bereich, clientName: _client, exclusionNote: _exclusionNote);
 
     lernlandkartenRegistrieren(bereich, _kartenKontexte);
 
@@ -797,6 +860,10 @@ class McpDienst implements AufrufKontext {
     registerForumTools(bereich);
 
     testsRegistrieren(bereich);
+
+    for (final name in offer.hiddenTools) {
+      _aufrufe.abmelden(server, name);
+    }
   }
 }
 
@@ -896,7 +963,11 @@ class _Sitzung {
 
 /// Was von den Werkzeugen der Quellen in einer Sitzung eingehängt ist.
 class _Quellenstand {
-  final tools = <({String name, RegisteredTool tool})>[];
+  _Quellenstand(this.offer);
+
+  /// The instance offer the built-in tools of the session were registered with.
+  InstanceOffer offer;
+  final tools = <String>[];
   String signatur = '';
 }
 

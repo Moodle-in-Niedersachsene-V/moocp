@@ -74,12 +74,12 @@ Create a branch from an up-to-date `main`, named `<kind>/<issue-number>-<short-s
 
 ## Review and merge
 
-We follow **Ship / Show / Ask** (Rouan Wilsenach, martinfowler.com), with Ask kept for hotfixes and rule changes. moocp stores almost nothing besides the password, so nearly every change can be taken back; waiting for agreement before the merge only held PRs up (#407). Say the kind in the description.
+We follow **Ship / Show / Ask** (Rouan Wilsenach, martinfowler.com), with Ask kept for hotfixes and rule changes. moocp stores almost nothing besides the password, so nearly every change can be taken back; maintainers may merge Ask PRs themselves and request urgent post-review. Say the kind in the description.
 
 | Kind | When | Review |
 |---|---|---|
 | **Show** (default) | everything except Ask and Ship | Merge it yourself once `flutter analyze` and `flutter test` are green. The other maintainer reviews it afterwards and sets the label `post-reviewed`. Findings become a follow-up issue or PR. |
-| **Ask** | every hotfix (it reaches stable users without a nightly in between); every change to the collaboration rules (`CONTRIBUTING.md`, `.github/CODEOWNERS`, `CLAUDE.md`, `AGENTS.md`, `docs/agents/`) | Merge only after another code owner has reviewed the change and agreed, in person, by message or in a GitHub review. This is not enforced by a button in GitHub; whoever merges notes the agreement in the PR. |
+| **Ask** | every hotfix (it reaches stable users without a nightly in between); every change to the collaboration rules (`CONTRIBUTING.md`, `.github/CODEOWNERS`, `CLAUDE.md`, `AGENTS.md`, `docs/agents/`) | Either maintainer may merge after the required technical checks pass, without prior agreement from the other. The other maintainer urgently reviews afterwards and sets `post-reviewed`. The daily project report highlights pending Ask reviews in red in the cockpit, grouped by the maintainer who must review, with direct links to each diff. Reviewers discuss concerns or arrange a revert or follow-up PR. |
 | **Ship** | typos and wording only | none |
 
 - **When in doubt, ask first.** If a change might need a discussion before it reaches `main` (a new principle, something the other one is working on), ask the other maintainer before merging; if it is urgent, call. A PR from someone outside the maintainers needs the agreement of one maintainer before it is merged.

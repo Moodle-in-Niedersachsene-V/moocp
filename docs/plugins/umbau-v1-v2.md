@@ -13,7 +13,7 @@ Ein Plugin der Version 1 läuft in moocp mit Version 2 nicht. Alles, was Version
    - Soll weiter auf jeder Stufe gefragt werden: `"ab": "keine"` an `/v1/moodle/zusatz/freigabe` mitgeben.
    - Sonst `ohneFrage` in der Antwort beachten. Die Kennung braucht es in beiden Fällen.
    - Zurücklesen bleibt Sache des Plugins; ohne Dialog ist es die einzige Kontrolle.
-3. **Zeitgrenzen:** Dauert ein Werkzeug länger als 5 Minuten, `timeout` angeben (höchstens 60 Minuten). Längeres in mehrere Aufrufe teilen oder in eine Plugin-Sitzung legen.
+3. **Zeitgrenzen:** Dauert ein Werkzeug länger als 5 Minuten, seine Zeitgrenze in `_meta` `moocp/zeitgrenze` angeben, bei einer Aktion in `timeout` (höchstens 60 Minuten). Längeres in mehrere Aufrufe teilen oder in eine Plugin-Sitzung legen.
 4. **Ausliefern:** Je System ein Archiv mit `.sha256` in jedes Release ([Namensschema](schnittstelle-v2.md#installation-marketplace-und-updates): `<kurzname>_<system>_<arch>_<version>.zip`). Die Update-Suche von moocp findet nur diese Archive, keinen Installer. Ein eigener Installer bleibt für die Installation möglich; die Zustimmung nennt dann die Herkunft „eigener Installer“.
 5. **Lebenszyklus:** Eigene Fenster bei `notifications/moocp/ende` schließen, bei `notifications/moocp/profil` die des betroffenen Profils; weiter enden, wenn die Standardeingabe endet.
 

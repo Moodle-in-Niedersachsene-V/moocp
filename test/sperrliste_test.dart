@@ -1,6 +1,8 @@
 // Offline prüfbar: die Sperrliste. Die Fälle stammen aus der Prüfung der
 // Browser-Skills (pruefe-sperrliste.cjs); dazu die Dateibereiche unter
 // pluginfile.php und die Gegenprobe gegen die Positivliste der App.
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/moodle/browserliste.dart';
 import 'package:moocp/moodle/instanzadresse.dart';
@@ -465,6 +467,47 @@ void main() {
       expect(z.erlaubtFuerKursbadge('GET', u('/badges/edit.php?id=31&action=badge&id=32'), badge: 31), isFalse);
       expect(z.erlaubtFuerKursbadge('GET', u('/badges/criteria.php?id=31'), badge: null), isFalse);
       expect(z.erlaubtFuerKursbadge('GET', u('/course/view.php?id=43'), badge: 31), isFalse);
+    });
+  });
+
+  group('course badges (#589): the switching services, for one badge only', () {
+    Uri u(String service) => Uri.parse('https://m.example/lib/ajax/service.php?sesskey=k&info=$service');
+    String body(String service, Object ids) => jsonEncode([
+          {'index': 0, 'methodname': service, 'args': {'badgeids': ids}},
+        ]);
+    const services = ['core_badges_enable_badges', 'core_badges_disable_badges'];
+
+    test('the badge caller may switch exactly its badge', () {
+      final z = MoodleZugang(Protokoll());
+      for (final s in services) {
+        expect(sperrregelFuerKursbadge(u(s), badge: 31), isNull, reason: s);
+        expect(z.erlaubtFuerKursbadge('POST', u(s), badge: 31, rumpf: body(s, [31])), isTrue, reason: s);
+        for (final ids in [
+          [32],
+          [31, 32],
+          <int>[],
+          ['31'],
+          31,
+        ]) {
+          expect(z.erlaubtFuerKursbadge('POST', u(s), badge: 31, rumpf: body(s, ids)), isFalse, reason: '$s $ids');
+        }
+        expect(z.erlaubtFuerKursbadge('POST', u(s), badge: null, rumpf: body(s, [31])), isFalse);
+        expect(z.erlaubtFuerKursbadge('POST', u(s), badge: 31), isFalse);
+        expect(z.erlaubtFuerKursbadge('GET', u(s), badge: 31), isFalse);
+      }
+      // The method name of the body has to be the one of the address.
+      expect(z.erlaubtFuerKursbadge('POST', u(services.first), badge: 31, rumpf: body(services.last, [31])), isFalse);
+      expect(z.erlaubtFuerKursbadge('POST', u('core_badges_get_badge'), badge: 31,
+          rumpf: body('core_badges_get_badge', [31])), isFalse);
+    });
+
+    test('nobody else: neither the tools nor a plugin', () {
+      final z = MoodleZugang(Protokoll());
+      for (final s in services) {
+        expect(z.dienste.keys, isNot(contains(s)));
+        expect(z.erlaubt('POST', u(s), null, body(s, [31])), isFalse, reason: s);
+        expect(z.erlaubtZumLesen(u(s)), isFalse, reason: s);
+      }
     });
   });
 

@@ -23,9 +23,8 @@ String _indent(String text, String by) => text.split('\n').join('\n$by');
 /// The status Moodle shows, plus what can be told independent of the wording of
 /// the account's language: Moodle greys out badges that are not available.
 String _status(CourseBadge b) {
-  final archived = b.status.toLowerCase().contains('archiv');
   final flags = [
-    archived ? 'archiviert' : (b.inactive ? 'inaktiv' : 'aktiv'),
+    b.archived ? 'archiviert' : (b.inactive ? 'inaktiv' : 'aktiv'),
     if (RegExp('gesperrt|locked', caseSensitive: false).hasMatch(b.status)) 'gesperrt',
   ];
   return '${b.status} (${flags.join(', ')})';

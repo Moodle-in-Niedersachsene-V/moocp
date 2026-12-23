@@ -61,7 +61,8 @@ void main() {
   test('Antwort und Arbeitsordner nennen bei einem Treffer nur die Nummer', () async {
     gruppierung = '10';
     final (text, dateien) = await lesen(_seite);
-    expect(text, contains('groupingid: Gruppierung Nr. 10 (Name zurückgehalten) (Nr. 10)'));
+    expect(text, contains('groupingid: Gruppierung Nr. 10 (Name zurückgehalten)'));
+    expect(text, isNot(contains('(Name zurückgehalten) (Nr. 10)')));
     expect(dateien, contains('ZZ Alt'));
     expect('$text$dateien', isNot(matches(RegExp('ZZ Muster|Erika'))));
   });

@@ -319,8 +319,8 @@ class FormularGelesen {
       b.writeln(
         MoodleZugang.optionsModule.containsKey(modul)
             ? 'Prüflücke: Beschreibung und normale Optionen bestehender Aktivitäten sind änderbar. '
-                  '${modul == 'choicegroup' ? 'Obergrenzen der ausgewählten Gruppen setzt die Einstellung gruppenlimits. ' : ''}'
-                  'Gruppenauswahl, Bilder und Dateien ändern sowie Anlegen werden nicht unterstützt.'
+                  '${modul == 'choicegroup' ? 'Die ausgewählten Gruppen setzt die Einstellung gruppenauswahl, ihre Obergrenzen gruppenlimits. ' : ''}'
+                  'Bilder und Dateien ändern sowie Anlegen werden nicht unterstützt.'
             : MoodleZugang.nurGruppenModule.contains(modul)
             ? 'Prüflücke: Typ „$modul" ändert aendern nur in Gruppenmodus (groupmode), Gruppierung '
                   '(groupingid) und Voraussetzungen (availabilityconditionsjson); alles andere ist gelesen, nicht änderbar. '
@@ -384,7 +384,7 @@ class FormularGelesen {
       }
     }
     b.write(uebersichtText(auswertungen, dateiinfo));
-    final zeigen = [...?wichtigeEinstellungen[modul], gruppenlimitsSchluessel, ...gruppierungsSchluessel, ...immerZeigen];
+    final zeigen = [...?wichtigeEinstellungen[modul], gruppenauswahlSchluessel, gruppenlimitsSchluessel, ...gruppierungsSchluessel, ...immerZeigen];
     final wichtig = [
       for (final k in zeigen) ...einstellungen.where((e) => e.schluessel == k),
     ];

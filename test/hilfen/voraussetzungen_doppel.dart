@@ -11,6 +11,7 @@ const seiteCmid = 101;
 const seiteName = 'ZZ Seite';
 const forumCmid = 103;
 const wahlCmid = 104;
+const aufgabeCmid = 105;
 const abschnittId = 1;
 const abschnittName = 'ZZ Abschnitt';
 
@@ -93,7 +94,13 @@ class VoraussetzungenDoppel extends MoodleDoppel {
       '${const HtmlEscape().convert(voraussetzungen)}</textarea>'
       '<script>Y.use("moodle-core_availability-form",function() {M.core_availability.form.init(${jsonEncode(angebot)});});</script>';
 
+  /// Die Textseite zählt `revision` bei jedem Speichern hoch; die Aufgabe
+  /// bekommt für ihren Dateibereich bei jedem Laden eine neue Entwurfsnummer.
+  int revision = 1;
+  int _entwurf = 1000;
+
   void _speichern(Map<String, List<String>> f) {
+    revision++;
     final gesendet = f['availabilityconditionsjson']!.single;
     voraussetzungen = speichertAnders?.call(gesendet) ?? gesendet;
     if (speichernVerliert) {
@@ -107,9 +114,18 @@ class VoraussetzungenDoppel extends MoodleDoppel {
     aktivitaet(102, 'page', 'ZZ Blatt');
     aktivitaet(forumCmid, 'forum', 'ZZ Forum');
     aktivitaet(wahlCmid, 'choicegroup', 'ZZ Wahl');
+    aktivitaet(aufgabeCmid, 'assign', 'ZZ Aufgabe');
     for (final cmid in [seiteCmid, forumCmid]) {
       modeditZusatz[cmid] = () => '<input type="hidden" name="weitere" value="$weitere">${_voraussetzungsfeld()}';
     }
+    modeditZusatz[seiteCmid] = () => '<input type="hidden" name="weitere" value="$weitere">'
+        '<input type="hidden" name="revision" value="$revision">${_voraussetzungsfeld()}';
+    modeditZusatz[aufgabeCmid] = () {
+      final itemid = ++_entwurf;
+      return '<input type="hidden" name="introattachments" value="$itemid">'
+          '<script>M.form_filemanager.init(Y, {"target":"id_introattachments","itemid":$itemid,"list":[]});</script>'
+          '${_voraussetzungsfeld()}';
+    };
     modeditZusatz[wahlCmid] = () => '<input type="hidden" name="serializedselectedgroups" value="$gruppenwahl">'
         '${_voraussetzungsfeld()}';
     formulare['/course/modedit.php'] =

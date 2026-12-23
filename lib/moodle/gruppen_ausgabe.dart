@@ -52,7 +52,9 @@ Future<void> gruppennamenImFormular(MoodleZugang moodle, dom.Element form, int? 
     final name = optionsName(o);
     if (!namen.zurueckhalten(name)) continue;
     o.attributes[_echt] = name;
-    o.text = GruppenNamen._ersatz(art, int.tryParse(o.attributes['value']!));
+    // The headings in the list of a group choice are groupings.
+    o.text = GruppenNamen._ersatz(
+        o.classes.contains('grouping') ? 'Gruppierung' : art, int.tryParse(o.attributes['value']!));
   }
 }
 

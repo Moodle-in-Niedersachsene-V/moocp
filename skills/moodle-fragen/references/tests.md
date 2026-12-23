@@ -26,7 +26,7 @@ Zeilen: Seite · slotid · Typ · „Name" · Punkte · questionid
   S.1 · 2912 · truefalse · „ZZ Ja/Nein" · 1 P. · 14961
   S.2 · 2913 · random · „Zufällig (ZZ Probekategorie)" · 2 P.
   S.2 · 2914 · stack · „ZZ Ohm" · 2 P. · 14962
-Fragen mischen: aus (Testabschnitt 812)
+Fragen mischen: aus (Testabschnitt 812), ab Seite 1
 Befunde:
   - …
 ```
@@ -97,7 +97,8 @@ entfernt wird (Name aus `test_lesen`).
 
 `verschieben {platz, hinter, seite?}` — `hinter` ist die slotid des Vorgängers,
 `0` heißt „ganz nach vorn". `reihenfolge {plaetze}` stellt eine komplette
-Wunschreihenfolge her (alle slotids, jede genau einmal).
+Wunschreihenfolge her (alle slotids, jede genau einmal); bei mehreren
+Testabschnitten geht nur `verschieben`.
 
 **Die Seitenaufteilung ist der Haken dabei.** Drei gemessene Tatsachen:
 
@@ -117,6 +118,33 @@ vorhandenen Plätze neu; die Testeinstellung „Neue Seite" (`questionsperpage`)
 bleibt unberührt — **die Einstellung und die tatsächliche Aufteilung sind zwei
 verschiedene Dinge** und widersprechen sich problemlos. Wer auch die Einstellung
 ändern will, nimmt `aendern` am Test.
+
+### Einzelne Seitenumbrüche
+
+`seitenumbruch {platz, an}` setzt oder entfernt den Umbruch **hinter** dem Platz;
+die übrige Aufteilung bleibt. Nicht hinter der letzten Frage, nicht entfernbar vor
+einem Testabschnitt (er beginnt immer auf einer neuen Seite), nicht bei Versuchen.
+
+### Testabschnitte
+
+Gliederungsüberschriften **im Test**, nicht Kursabschnitte. `test_lesen` nennt je
+Abschnitt Nummer, Überschrift, Mischen und erste Seite.
+
+- `abschnitt_anlegen {seite, name}`: beginnt am Anfang der Seite, ab Seite 2. Soll
+  er mitten auf einer Seite beginnen, zuerst `seitenumbruch` davor, im selben Aufruf.
+- `abschnitt_umbenennen {abschnitt, name, neuer_name}`: `name` ist die jetzige
+  Überschrift (ohne Überschrift `""`).
+- `abschnitt_loeschen {abschnitt, name}`: nur die Überschrift geht, die Fragen
+  bleiben und gehören zum Abschnitt davor; sein „Fragen mischen" entfällt. Der
+  erste Abschnitt ist nicht löschbar.
+
+### Bedingung zur vorigen Frage
+
+`bedingung {platz, an}`: Die Frage ist erst beantwortbar, wenn die vorige
+abgeschlossen ist. Wirkt nur, wenn die vorige Frage **während** des Versuchs
+abschließbar ist (Frageverhalten mit sofortiger Rückmeldung oder mehreren
+Versuchen, freie Navigation, ihr Testabschnitt nicht gemischt); sonst bricht die
+App ab. Das Frageverhalten ist eine Testeinstellung (`aendern`).
 
 ### Fragen mischen — und was es nicht ist
 
@@ -177,6 +205,28 @@ Die Zahl der Versuche ist eine Aggregatgröße und als Warnung erlaubt. **Wer**
 geschrieben hat und **wie** — das ist tabu; die App fragt die Ergebnisseiten
 gar nicht erst an.
 
+## Überschreibungen für Gruppen
+
+Mehr Zeit, andere Zeiten, mehr Versuche oder ein eigenes Kennwort für eine
+**Gruppe**: `test_ueberschreibungen_lesen(cmid)` zeigt, was es gibt und welche
+Gruppen zur Wahl stehen; `test_ueberschreibung_setzen` legt an oder ändert
+(nur die angegebenen Werte), `test_ueberschreibung_loeschen` entfernt.
+Zeitbegrenzung in Minuten.
+
+- **Für einzelne Personen geht das nicht** (Datenschutz): Frag nicht nach
+  Namen oder Nutzernummern, nimm auch keine entgegen. Die Lehrkraft macht es
+  in Moodle: Test → „Überschreibungen" → „Nutzerüberschreibungen". Braucht eine
+  Person etwa mehr Zeit, kann die Lehrkraft stattdessen in Moodle eine Gruppe
+  anlegen und sie selbst zuordnen.
+- Moodle speichert nur, was von der Testeinstellung abweicht; ein Wert gleich
+  der Testeinstellung entfernt die Abweichung.
+- **„Keine" geht nicht gegen eine Testeinstellung:** Hat der Test eine
+  Öffnungs- oder Schließzeit, eine Zeitbegrenzung oder ein Kennwort, lässt
+  sich das für eine Gruppe nicht abschalten (`aus`, 0 Minuten, leeres
+  Kennwort bricht ab). Stattdessen einen großzügigen Wert vorschlagen, etwa
+  mehr Minuten oder eine spätere Schließzeit. `attempts: 0` (unbegrenzt) geht.
+- Gruppennamen können Namen von Lernenden sein: nicht in Inhalte übernehmen. Steht statt des Namens „(Name zurückgehalten)“, die Gruppe mit ihrer Nummer angeben.
+
 ## Testeinstellungen
 
 `aktivitaet_lesen(cmid)` legt alle rund 160 Einstellungen nach
@@ -204,10 +254,34 @@ Die Werte stehen in `einstellungen.json` so, wie Moodle sie anzeigt; genau so
 schreibst du sie zurück. Passt ein Wert nicht, nennt die App die
 Möglichkeiten.
 
-Ist das Plugin **Safe Exam Browser** installiert, stehen seine Einstellungen
-(`seb_requiresafeexambrowser` …) in `einstellungen.json`. Für echte Klausuren
-ist das die Einstellung, nach der gefragt wird — sie gehört in die Hand des
-Nutzers, nicht in eine Automatik.
+### Safe Exam Browser
+
+Bietet die Instanz ihn an, stehen seine Einstellungen (`seb_…`) in
+`einstellungen.json` und lassen sich über `aktivitaet_anlegen` und `aendern`
+setzen. Für echte Klausuren wird danach gefragt; ob und wie er verlangt wird,
+entscheidet die Lehrkraft, nicht du.
+
+Zuerst der Modus `seb_requiresafeexambrowser`; die abhängigen Felder wirken nur
+in ihm (im selben Aufruf setzen ist möglich, sonst bricht die App ab):
+
+| Modus | Felder |
+|---|---|
+| 0 nein | keine |
+| 1 manuell | `seb_showsebdownloadlink`, `seb_linkquitseb`, `seb_userconfirmquit`, `seb_allowuserquitseb` (dann `seb_quitpassword`), `seb_allowreloadinexam`, `seb_showsebtaskbar` (dann `seb_showreloadbutton`, `seb_showtime`, `seb_showkeyboardlayout`, `seb_showwificontrol`), `seb_enableaudiocontrol` (dann `seb_muteonstartup`), `seb_allowcapturecamera`, `seb_allowcapturemicrophone`, `seb_allowspellchecking`, `seb_activateurlfiltering` (dann `seb_filterembeddedcontent`, `seb_expressionsallowed`, `seb_regexallowed`, `seb_expressionsblocked`, `seb_regexblocked`) |
+| 2 Vorlage | `seb_templateid`, `seb_showsebdownloadlink`, `seb_allowuserquitseb`, `seb_quitpassword` |
+| 3 Konfigurationsdatei | die Datei, `seb_showsebdownloadlink`, `seb_allowedbrowserexamkeys` |
+| 4 Client-Konfiguration | `seb_showsebdownloadlink`, `seb_allowedbrowserexamkeys` |
+
+- **Welche Modi es gibt**, hängt von Rechten und Vorlagen der Instanz ab; die App
+  nennt die möglichen Werte, wenn einer nicht passt.
+- **Konfigurationsdatei:** die `.seb`-Datei nach
+  `bereiche/filemanager_sebconfigfile/` im Ordner legen (höchstens eine, eine
+  vorhandene vorher entfernen), Modus 3 setzen. Ein anderer Modus löscht sie in
+  Moodle.
+- **Verlangt die Instanz bei SEB ein Testkennwort**, setze `quizpassword` mit.
+- **Hat der Test Versuche**, sind alle SEB-Felder gesperrt.
+- **Kennwörter** (`quizpassword`, `seb_quitpassword`) stehen nicht im Protokoll,
+  aber in `einstellungen.json` und in der Freigabe.
 
 Zwei Einstellungen mit besonderer Wirkung:
 

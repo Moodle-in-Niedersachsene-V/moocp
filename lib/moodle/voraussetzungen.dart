@@ -125,8 +125,15 @@ String _gruppierungText(Voraussetzungsangebot? a, Nummernname e, {bool klar = fa
   return !klar && namen.zurueckhalten(e.name) ? namen.gruppierung(e.name, e.id) : _mitNummer(e.name, e.id);
 }
 
+/// Standard profile fields whose compared value is personal data (A1).
+const _persoenlicheProfilfelder = {
+  'email', 'firstname', 'lastname', 'middlename', 'alternatename', 'firstnamephonetic', 'lastnamephonetic',
+  'username', 'idnumber', 'phone1', 'phone2', 'address', 'city', 'skype', 'yahoo', 'aim', 'msn', 'icq',
+};
+
 /// One condition in words, with the numbers a later change needs. A type that
-/// is not known stays as it is.
+/// is not known stays as it is. Values of personal profile fields are hidden
+/// unless [klar] (the approval the teacher sees).
 String bedingungText(Map b, Voraussetzungsangebot? a, {bool klar = false}) {
   final typ = '${b['type']}';
   switch (typ) {
@@ -157,7 +164,11 @@ String bedingungText(Map b, Voraussetzungsangebot? a, {bool klar = false}) {
       final felder = b['sf'] != null ? p?.standard : p?.eigene;
       final anzeige = felder?.where((f) => f.schluessel == schluessel).map((f) => f.name).firstOrNull;
       return 'Profilfeld ${anzeige == null ? '„$schluessel"' : '„$anzeige" ($schluessel)'} '
-          '${_operatoren[b['op']] ?? b['op']}${b['v'] == null ? '' : ' „${b['v']}"'}';
+          '${_operatoren[b['op']] ?? b['op']}${b['v'] == null
+              ? ''
+              : !klar && _persoenlicheProfilfelder.contains('${b['sf']}')
+              ? ' (Wert gesetzt, nicht gezeigt)'
+              : ' „${b['v']}"'}';
     default:
       return 'Art „$typ" (dieser moocp unbekannt, bleibt unverändert): ${jsonEncode(b)}';
   }
@@ -420,7 +431,7 @@ void _verknuepfungSetzen(Baum menge, String op, {required bool wurzel, Object? a
   if (_proBedingung(vorher) == _proBedingung(op)) {
     if (anzeige == null) return;
     if (_proBedingung(op)) {
-      menge['showc'] = List<bool>.filled((menge['c'] as List).length, _grau(anzeige));
+      menge['showc'] = List<bool>.filled((menge['c'] as List).length, _grau(anzeige), growable: true);
     } else {
       menge['show'] = _grau(anzeige);
     }
@@ -431,7 +442,7 @@ void _verknuepfungSetzen(Baum menge, String op, {required bool wurzel, Object? a
     final show = menge['show'] != false;
     menge
       ..remove('show')
-      ..['showc'] = List<bool>.filled(kinder, anzeige == null ? show : _grau(anzeige));
+      ..['showc'] = List<bool>.filled(kinder, anzeige == null ? show : _grau(anzeige), growable: true);
   } else {
     final showc = (menge['showc'] as List?) ?? const [];
     final einheitlich = showc.every((x) => x == showc.firstOrNull);
@@ -494,7 +505,7 @@ Baum operationenAnwenden(Baum vorher, List<Map<String, Object?>> operationen, Vo
       case 'anzeige':
         if ('${op['nr'] ?? ''}'.trim().isEmpty) {
           if (_proBedingung('${w['op']}')) {
-            w['showc'] = List<bool>.filled((w['c'] as List).length, _grau(op['anzeige']));
+            w['showc'] = List<bool>.filled((w['c'] as List).length, _grau(op['anzeige']), growable: true);
           } else {
             w['show'] = _grau(op['anzeige']);
           }
@@ -680,7 +691,7 @@ Future<String> voraussetzungenSetzen(
           final gelesen = baumKanon(baumLesen(gelesenJson!));
           // The whole form was sent: everything else must still be there (E33).
           final verloren = [
-            ...uebrigeFelderAbweichung(unveraendert, f.felder).where((k) => k != _feld),
+            ...uebrigeFelderAbweichung(unveraendert, f.felder, bereiche: f.bereiche.keys.toSet()).where((k) => k != _feld),
             for (final k in MoodleZugang.gruppenFelder)
               if (wertIn(unveraendert, k) != wertIn(f.felder, k)) k,
           ];

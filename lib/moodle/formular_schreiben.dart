@@ -59,6 +59,7 @@ import 'schreiben.dart';
 import 'voraussetzungen.dart' show voraussetzungenStand, voraussetzungenStandSchluessel;
 import 'stack_skripte.dart';
 import 'schreibdatensatz.dart';
+import 'seb.dart';
 export 'schreibdatensatz.dart' show normalisiert;
 import 'zeilenvergleich.dart';
 
@@ -966,6 +967,7 @@ Future<(Map<String, String>, List<Gesetzt>)> formularFuellen(
   gruppierungPruefen(f.form, einstellungen['groupingid'], f.kurs);
   final gesetzt = einstellungenSetzen(f.form, f.felder, einstellungen);
   if (name != null) nameSetzen(f.form, f.felder, name);
+  sebPruefen(f.felder, bereiche.keys);
   final geschrieben = <String, String>{};
   for (final e in felder.entries) {
     if (!f.editoren.contains(e.key)) {
@@ -1476,11 +1478,15 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
 /// Die Namen der Felder, deren Werte sich zwischen zwei Lesungen desselben
 /// Formulars unterscheiden -- ohne die Gruppenfelder und ohne das, was Moodle
 /// bei jedem Laden neu vergibt (Sitzung, Entwurfsnummern, aufgeklappte
-/// Bereiche) oder bei ausgeschalteten Datumsfeldern mit der Uhrzeit füllt.
-List<String> uebrigeFelderAbweichung(Felder vorher, Felder nachher) {
+/// Bereiche), beim Speichern selbst hochzählt (`revision`) oder bei
+/// ausgeschalteten Datumsfeldern mit der Uhrzeit füllt. [bereiche] sind die
+/// Dateibereiche des Formulars: Ihr Feld trägt nur die Entwurfsnummer.
+List<String> uebrigeFelderAbweichung(Felder vorher, Felder nachher, {Set<String> bereiche = const {}}) {
   bool fluechtig(String k) =>
       MoodleZugang.gruppenFelder.contains(k) ||
       k == 'sesskey' ||
+      k == 'revision' ||
+      bereiche.contains(k) ||
       k.startsWith('_qf__') ||
       k.startsWith('mform_isexpanded') ||
       k.contains('[itemid]') ||
@@ -1506,11 +1512,25 @@ List<String> uebrigeFelderAbweichung(Felder vorher, Felder nachher) {
 
 // Die Gruppenlisten werden von JavaScript aus diesen Hidden-Feldern aufgebaut.
 // Weder selectedGroups noch availableGroups sind die gespeicherte Auswahl.
-Map<String, String> _wahlgruppen(Felder felder) => {
-  for (final e in felder)
-    if (e.key == 'serializedselectedgroups' ||
-        RegExp(r'^group_\d+_limit$').hasMatch(e.key)) e.key: e.value,
-};
+// Verglichen werden die Auswahl ohne ihre Reihenfolge (Moodle gibt sie nicht
+// in der gesendeten zurück) und die Limits der ausgewählten Gruppen.
+Map<String, String> _wahlgruppen(Felder felder) {
+  final auswahl = wertIn(felder, 'serializedselectedgroups');
+  if (auswahl == null) return const {};
+  final ids = auswahl.split(';').where((id) => id.isNotEmpty).toList()..sort();
+  return {
+    'serializedselectedgroups': ids.join(';'),
+    for (final id in ids) 'group_${id}_limit': wertIn(felder, 'group_${id}_limit') ?? '',
+  };
+}
+
+/// Ob [feld] zu dem gehört, was `gruppenauswahl` oder `gruppenlimits` setzen.
+/// Die Gruppenwahl-Probe prüft es exakt.
+bool _istWahlfeld(String feld, Map<String, Object?> einstellungen) {
+  final auswahl = einstellungen.containsKey(gruppenauswahlSchluessel);
+  return (auswahl && feld == 'serializedselectedgroups') ||
+      ((auswahl || einstellungen.containsKey(gruppenlimitsSchluessel)) && RegExp(r'^group_\d+_limit$').hasMatch(feld));
+}
 
 /// Ob zwei Formulare einer Gruppenwahl dieselbe Gruppenauswahl samt Limits tragen.
 bool gleicheWahlgruppen(Felder a, Felder b) =>
@@ -1519,13 +1539,20 @@ bool gleicheWahlgruppen(Felder a, Felder b) =>
 bool _gleicheWerte(Map<String, String> a, Map<String, String> b) =>
     a.length == b.length && a.entries.every((e) => b[e.key] == e.value);
 
-/// Was beim Setzen von Gruppenlimits nicht offensichtlich ist.
+/// Was beim Setzen von Gruppenauswahl und Gruppenlimits nicht offensichtlich ist.
 String? _limitHinweis(String? modul, Map<String, Object?> einstellungen, Felder nachher) {
   final wert = einstellungen[gruppenlimitsSchluessel];
-  if (modul != 'choicegroup' || wert == null) return null;
-  final werte = wert is Map ? wert.values : [wert];
+  final auswahl = einstellungen.containsKey(gruppenauswahlSchluessel);
+  if (modul != 'choicegroup' || (wert == null && !auswahl)) return null;
+  final werte = [
+    if (wert is Map) ...wert.values else ?wert,
+    // Bei neuer Auswahl mit Begrenzung zählt jede gewählte Gruppe.
+    if (auswahl && wertIn(nachher, 'limitanswers') == '1')
+      for (final e in _wahlgruppen(nachher).entries)
+        if (e.key != 'serializedselectedgroups') e.value,
+  ];
   final hinweise = [
-    if (wertIn(nachher, 'limitanswers') != '1')
+    if (wert != null && wertIn(nachher, 'limitanswers') != '1')
       'Hinweis: Die Limits wirken erst, wenn „limitanswers“ auf „Aktivieren“ steht.',
     if (werte.any((w) => int.tryParse('$w'.trim()) == 0))
       'Hinweis: Limit 0 heißt, in diese Gruppe kann sich niemand eintragen.',
@@ -1612,7 +1639,8 @@ void _pruefeStand(
     final unzulaessig = einstellungen.where((k) => !erlaubt.contains(k)).toList();
     if (unzulaessig.isNotEmpty || bereiche.isNotEmpty) {
       throw MoodleFehler('${typName(f.modul)}: Nur Beschreibung und normale Optionen; '
-          'Gruppenauswahl, Bilder und Dateien können nicht geändert werden. '
+          '${f.modul == 'choicegroup' ? 'die Gruppenauswahl geht nur über die Einstellung gruppenauswahl, ' : 'Gruppenauswahl, '}'
+          'Bilder und Dateien können nicht geändert werden. '
           'Nicht unterstützt: ${unzulaessig.join(', ')}. Nichts gespeichert.');
     }
     if (f.modul == 'choicegroup' && !gleicheWahlgruppen(werte, f.felder)) {
@@ -1666,14 +1694,18 @@ void _pruefeStand(
     };
     for (final k in einstellungen) {
       if (alt.containsKey(k) && alt[k] != jetzt[k]) {
+        // The message reaches the log: never with a password (A4).
+        final werte = kennwortSchluessel.hasMatch(k) ? '' : ' („${alt[k]}" -> „${jetzt[k]}")';
         throw MoodleFehler(
-          'Einstellung $k wurde in Moodle seit dem Lesen geändert '
-          '(„${alt[k]}" -> „${jetzt[k]}"). $hinweis',
+          'Einstellung $k wurde in Moodle seit dem Lesen geändert$werte. $hinweis',
         );
       }
     }
   }
 }
+
+/// Keys of settings whose values never appear in the log or a message.
+final kennwortSchluessel = RegExp('password|passwort|kennwort', caseSensitive: false);
 
 String _was(Formularziel z, Formular f) => switch (z.art) {
   Zielart.aktivitaet => typName(f.modul),
@@ -1958,6 +1990,8 @@ Future<Aenderung?> _vorbereiten(
   gruppierungPruefen(vorab.form, einstellungen['groupingid'], vorab.kurs);
   final probeFelder = [...vorab.felder];
   final probeSetzen = einstellungenSetzen(vorab.form, probeFelder, einstellungen);
+  // Nur Hochladen braucht den passenden Modus; lokales Aufräumen ist erlaubt.
+  sebPruefen(probeFelder, [for (final b in bereiche) if (b.neu.isNotEmpty || b.geaendert.isNotEmpty) b.feld]);
   if (boundaryCount != null) {
     final dropped = [
       for (final e in alt.entries)
@@ -2012,6 +2046,9 @@ Future<Aenderung?> _vorbereiten(
       'Nicht mehr eingebunden (bleiben in Moodle gespeichert): ${nichtMehr.join(", ")}',
     );
   }
+  if (sebDateiEntfaellt(vorab.felder, probeFelder, vorab.bereiche)) {
+    einzelheiten.add('Die hochgeladene .seb-Datei wird von Moodle entfernt (nur im Modus 3 bleibt sie).');
+  }
   for (final b in bereiche) {
     einzelheiten.add('Dateibereich ${b.feld}: ${b.beschreibung()}');
     // Bei einer Textdatei zeigt die Freigabe auch, welche Zeilen sich ändern.
@@ -2035,6 +2072,13 @@ Future<Aenderung?> _vorbereiten(
   }
   final limitHinweis = _limitHinweis(vorab.modul, einstellungen, probeFelder);
   if (limitHinweis != null) einzelheiten.add(limitHinweis);
+  if (einstellungen.containsKey(gruppenauswahlSchluessel)) {
+    final weg = abgewaehlteGruppen(vorab.form, probeFelder);
+    if (weg.isNotEmpty) {
+      einzelheiten.add('Aus der Auswahl fallen: ${weg.join(', ')} -- dort nicht mehr wählbar; '
+          'die Gruppen selbst bleiben im Kurs.');
+    }
+  }
   if (neuSpeichern &&
       zuSchreiben.isEmpty &&
       bereiche.isEmpty &&
@@ -2191,7 +2235,7 @@ Future<(Formular, List<Gesetzt>)> _formularFuerAenderungPruefen(
     throw MoodleFehler('${typName(a.vorab.modul)}: Die freigegebene Gruppenwahl hat sich seit der Freigabe geändert. Nichts gespeichert; neu lesen und planen.');
   }
   if (a.vorab.modul == 'choicegroup' && !_gleicheWerte(a.wahlSoll, _wahlgruppen(f.felder))) {
-    throw MoodleFehler('Gruppenwahl: Die freigegebenen Gruppenlimits passen nicht mehr zu den Gruppen. Nichts gespeichert; neu lesen und planen.');
+    throw MoodleFehler('Gruppenwahl: Die freigegebene Gruppenauswahl mit ihren Limits passt nicht mehr zu den Gruppen. Nichts gespeichert; neu lesen und planen.');
   }
   return (f, gesetzt);
 }
@@ -2252,6 +2296,7 @@ Future<Probe> _rueckleseProbe(
   if (a.ziel.art == Zielart.frage && erwarteNeueVersion) {
     probe.pruefe(neueId != null, 'neue Version der Frage (lastchanged fehlt)');
   }
+  final bereichsfelder = a.vorab.bereiche.keys.toSet();
   if (a.gruppenWahl.isNotEmpty) {
     final rueckForm = _gespeichertesFormular(p.join(g.ordner, '.stand'));
     final rueckWerte = rueckForm == null ? <MapEntry<String, String>>[] : formularFelder(rueckForm);
@@ -2267,7 +2312,7 @@ Future<Probe> _rueckleseProbe(
     }
     // Alles andere muss unverändert sein; gesetzte Voraussetzungen prüft die Probe oben.
     final anders = MoodleZugang.nurGruppenModule.contains(a.vorab.modul)
-        ? uebrigeFelderAbweichung(a.vorab.felder, rueckWerte)
+        ? uebrigeFelderAbweichung(a.vorab.felder, rueckWerte, bereiche: bereichsfelder)
             .where((k) => !a.einstellungen.containsKey(k))
             .toList()
         : <String>[];
@@ -2279,13 +2324,12 @@ Future<Probe> _rueckleseProbe(
     final rueckForm = _gespeichertesFormular(p.join(g.ordner, '.stand'));
     final anders = rueckForm == null
         ? ['Formular fehlt']
-        : uebrigeFelderAbweichung(a.vorab.felder, formularFelder(rueckForm))
+        : uebrigeFelderAbweichung(a.vorab.felder, formularFelder(rueckForm), bereiche: bereichsfelder)
             .where((k) =>
                 !a.einstellungen.keys.any((e) => k == e || k.startsWith('$e[')) &&
                 !a.zuSchreiben.any((e) => k.startsWith('$e[')) &&
-                // Gesetzte Limits prüft die Gruppenwahl-Probe unten exakt.
-                !(a.einstellungen.containsKey(gruppenlimitsSchluessel) &&
-                    RegExp(r'^group_\d+_limit$').hasMatch(k)))
+                // Gesetzte Auswahl und Limits prüft die Gruppenwahl-Probe unten exakt.
+                !_istWahlfeld(k, a.einstellungen))
             .toList();
     probe.pruefe(
         g.modul == a.vorab.modul && g.kurs == a.vorab.kurs,
@@ -2299,7 +2343,9 @@ Future<Probe> _rueckleseProbe(
     probe.pruefe(
         rueckForm != null &&
             _gleicheWerte(a.wahlSoll, _wahlgruppen(formularFelder(rueckForm))),
-        a.einstellungen.containsKey(gruppenlimitsSchluessel)
+        a.einstellungen.containsKey(gruppenauswahlSchluessel)
+            ? 'Gruppenauswahl und Gruppenlimits wie verlangt'
+            : a.einstellungen.containsKey(gruppenlimitsSchluessel)
             ? 'Gruppenauswahl unverändert, Gruppenlimits wie verlangt'
             : 'Gruppenauswahl und Gruppenlimits unverändert');
   }

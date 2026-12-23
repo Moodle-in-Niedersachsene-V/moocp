@@ -31,6 +31,7 @@
 - Planungsgespräch: Vor Vorschlägen für einen neuen Kurs, eine neue Lernsituation oder einen größeren Umbau klärt die KI kurz die offenen Punkte, auf „grill mich“ gründlich; Ziel, Gründe und Begriffe bleiben auf Wunsch im Kurs stehen.
 
 ### 🐛 Fehlerbehebungen
+- Lernsituationen: Die Prüfung meldet das Verzeichnis „CLAUDE“ eines Abschnitts nicht mehr als nicht genannte Aktivität.
 - `status` wartet nicht mehr minutenlang: Die KI bekommt sofort, wie es um jedes Profil steht (angemeldet, wartet auf Anmeldung, wartet auf Dialog).
 - Datenschutz: `aktivitaet_lesen`, `abschnitt_lesen` und `aendern` geben die Vergleichswerte persönlicher Profilfelder in Voraussetzungen (etwa eine E-Mail-Adresse) nicht mehr an die KI; `aendern` lässt einen verborgenen Wert in Moodle unverändert.
 - Protokoll: Kennwörter eines Tests (auch das zum Beenden des Safe Exam Browsers), die die KI mitgibt, stehen nicht mehr in der Aufrufzeile des Protokolls.

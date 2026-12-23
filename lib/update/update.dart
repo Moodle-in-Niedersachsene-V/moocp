@@ -37,6 +37,7 @@ import '../einstellungen.dart';
 import '../installer/installer_logik.dart' show markeDatei;
 import '../log.dart';
 import '../plattform/kindprozess.dart';
+import '../plattform/neustart.dart';
 import '../plattform/privater_ordner.dart';
 import '../plugin/archiv.dart' show PluginArchivFehler, archivPruefsummePruefen;
 import '../protokoll.dart';
@@ -191,12 +192,7 @@ UpdatePaket? updatePaket(
       // Das AppImage setzt APPIMAGE auf seinen eigenen Pfad, das .deb legt
       // die App nach /opt/moocp, der Installer je Benutzer hinterlässt seine
       // Marke im gewählten Zielordner (installer_logik.dart).
-      // APPIMAGE allein genügt nicht: Es erbt auch, was aus einem fremden
-      // AppImage gestartet wird; die App selbst läuft dann nicht aus APPDIR.
-      final appImage = umgebung['APPIMAGE'], appDir = umgebung['APPDIR'];
-      if (appImage != null && appImage.isNotEmpty && appDir != null && p.posix.isWithin(appDir, datei)) {
-        return UpdatePaket.appImage;
-      }
+      if (eigenesAppImage(umgebung, datei) != null) return UpdatePaket.appImage;
       final ordner = p.posix.dirname(datei);
       if (ordner == '/opt/moocp') return UpdatePaket.deb;
       if (vorhanden(p.posix.join(ordner, markeDatei))) return UpdatePaket.run;

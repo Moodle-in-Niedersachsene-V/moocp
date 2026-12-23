@@ -117,6 +117,9 @@ Future<void> main(List<String> argumente) async {
   }
   if (argumente.contains(werkzeuglisteSchalter)) exit(await _werkzeugliste(argumente.contains('--profil') ? (profilAusArgumenten(argumente) ?? '') : null));
   if (argumente.contains(versionSchalter)) exit(await _version());
+  // Läuft gerade die Installation eines Updates (Linux, .run), endet diese App
+  // sofort und ohne Spuren; das Hilfsskript startet moocp danach selbst.
+  if (Platform.isLinux && SelbstUpdate.helferLaeuft()) exit(0);
   lizenzAnmelden();
   // Die fertige Windows-App hat keine Konsole; print ginge dort ins Leere und
   // Windows meldet „Das Handle ist ungültig". Ausgabe also nur mit Konsole
@@ -1157,7 +1160,8 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     if (!mounted || (!widget.updatefaehig && widget.updatePaket == null)) return false;
     // Linux: Die Installation lief ohne Fenster; hier erfährt es die Lehrkraft.
     if (verfehlt != null && widget.selbstUpdate != null) {
-      await updateNichtInstalliert(context, version: verfehlt, eigene: _version);
+      await updateNichtInstalliert(context,
+          version: verfehlt, eigene: _version, sicherung: widget.selbstUpdate!.sicherung());
       if (!mounted) return false;
     }
     return updateSchritt(

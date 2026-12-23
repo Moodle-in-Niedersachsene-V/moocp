@@ -293,12 +293,15 @@ String _selbstHinweis(UpdatePaket paket) => switch (paket) {
     };
 
 /// Linux: Nach dem Neustart läuft noch die alte Version.
-Future<void> updateNichtInstalliert(BuildContext context, {required String version, required String eigene}) =>
+Future<void> updateNichtInstalliert(BuildContext context,
+        {required String version, required String eigene, String? sicherung}) =>
     _melden(
         context,
         'Version $version ließ sich nicht installieren. moocp läuft weiter mit Version $eigene. '
         'Häufige Gründe: Es läuft noch eine zweite moocp, oder der Speicherplatz reicht nicht. '
-        '„Jetzt nach Updates suchen“ in den Einstellungen versucht es noch einmal.',
+        '„Jetzt nach Updates suchen“ in den Einstellungen versucht es noch einmal.'
+        '${sicherung == null ? '' : ' Die alten Programmdateien ließen sich nicht vollständig zurücklegen. '
+            'Eine Sicherung liegt bis zum Abmelden unter $sicherung'}',
         titel: 'Update nicht installiert');
 
 /// Die erste Version, die gespeicherte Anmeldedaten im jetzigen Format liest

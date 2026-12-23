@@ -5,6 +5,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moocp/plattform/neustart.dart';
 import 'package:moocp/update/selbst_update.dart';
 import 'package:moocp/update/update.dart';
 import 'package:path/path.dart' as p;
@@ -37,6 +38,7 @@ void main() {
     int pkexecCode = 0,
     List<List<String>>? aufrufe,
     bool linux = true,
+    bool beschreibbar = true,
   }) =>
       SelbstUpdate.fuer(
         paket,
@@ -44,6 +46,7 @@ void main() {
         programm: programm,
         umgebung: umgebung,
         gibtEs: dateien.contains,
+        beschreibbar: (_) => beschreibbar,
         starter: starter,
         ausfuehren: (programm, argumente) async {
           aufrufe?.add([programm, ...argumente]);
@@ -71,6 +74,24 @@ void main() {
       expect(
           weg(UpdatePaket.appImage, umgebung: {'APPIMAGE': '/home/e/other.AppImage', 'APPDIR': '/tmp/.mount_other'}),
           isNull);
+    });
+
+    test('an AppImage in a folder moocp may not write to: the browser', () {
+      expect(
+          weg(UpdatePaket.appImage,
+              programm: '/tmp/.mount_x/usr/bin/moocp',
+              umgebung: {'APPIMAGE': '/opt/m.AppImage', 'APPDIR': '/tmp/.mount_x'},
+              beschreibbar: false),
+          isNull);
+    });
+
+    test('a restart never runs a foreign APPIMAGE', () {
+      expect(
+          neustartProgramm(
+              umgebung: {'APPIMAGE': '/home/e/other.AppImage', 'APPDIR': '/tmp/.mount_other'},
+              laufend: '/opt/moocp/moocp',
+              linux: true),
+          '/opt/moocp/moocp');
     });
   });
 
@@ -110,7 +131,7 @@ void main() {
       final (ergebnis, aufrufe) = await lauf(0);
       expect(ergebnis, SelbstUpdateErgebnis.beenden);
       expect(aufrufe.single,
-          ['/usr/bin/pkexec', '/usr/bin/apt-get', 'install', '-y', '--allow-downgrades', '/x/moocp_1_amd64.deb']);
+          ['/usr/bin/pkexec', '/usr/bin/apt-get', 'install', '-y', '--no-remove', '--allow-downgrades', '/x/moocp_1_amd64.deb']);
       expect(gestartet.single.argumente.last, '/opt/moocp/moocp');
     });
 
@@ -130,41 +151,98 @@ void main() {
   // The helper of the per-user installer, really executed by /bin/sh: a
   // stand-in process is the running app, a stand-in package the installer.
   group('per-user installer: the waiting helper', () {
-    Future<List<String>> lauf({required int code}) async {
-      final ziel = Directory(p.join(heim.path, 'opt'))..createSync();
-      File(p.join(ziel.path, '.moocp-installiert')).writeAsStringSync('alt\n');
-      final log = p.join(heim.path, 'log');
-      // The app that moocp restarts afterwards reports which version it is.
-      final programm = File(p.join(ziel.path, 'moocp'))
-        ..writeAsStringSync('#!/bin/sh\necho gestartet alt >> "$log"\n');
+    late String log, ziel;
+    late SelbstUpdate s;
+    late File paket;
+    late Process helfer;
+    late Map<String, String> umgebung;
+
+    Future<void> starten(String installer) async {
+      ziel = p.join(heim.path, 'opt');
+      Directory(ziel).createSync();
+      File(p.join(ziel, '.moocp-installiert')).writeAsStringSync('alt\n');
+      log = p.join(heim.path, 'log');
+      umgebung = {'XDG_RUNTIME_DIR': heim.path};
+      // The app that moocp restarts afterwards reports which version it is and
+      // whether the helper still claims to be running.
+      final programm = File(p.join(ziel, 'moocp'))
+        ..writeAsStringSync('#!/bin/sh\n'
+            '[ -e "${heim.path}/moocp/moocp_update/helfer.pid" ] && echo Marke >> "$log"\n'
+            'echo gestartet alt >> "$log"\n');
       Process.runSync('chmod', ['755', programm.path]);
-      final paket = File(p.join(heim.path, 'moocp_setup_2.run'))
-        ..writeAsStringSync('echo "installiert \$*" >> "$log"\n'
-            'printf \'#!/bin/sh\\necho gestartet neu >> "$log"\\n\' > "${programm.path}"\n'
-            'exit $code\n');
-      final app = await Process.start('sleep', ['0.5']);
-      final s = SelbstUpdate.fuer(UpdatePaket.run,
+      final app = await Process.start('sleep', ['0.3']);
+      s = SelbstUpdate.fuer(UpdatePaket.run,
           linux: true,
           programm: programm.path,
-          umgebung: const {},
+          umgebung: umgebung,
           prozess: app.pid,
-          starter: (befehl, argumente, {modus = ProcessStartMode.normal, dazu = const {}}) async {
-        final h = await Process.start(befehl, argumente);
-        expect(await h.exitCode, 0);
-        return h;
-      })!;
+          starter: (befehl, argumente, {modus = ProcessStartMode.normal, dazu = const {}}) async =>
+              helfer = await Process.start(befehl, argumente))!;
+      paket = File(p.join(s.ablage().path, 'moocp_setup_2.run'))..writeAsStringSync(installer);
       await s.installieren(paket);
-      expect(paket.existsSync(), isFalse);
-      expect(Directory('${paket.path}.alt').existsSync(), isFalse);
+    }
+
+    String installer(int code, [String vorher = '']) => 'echo "installiert \$*" >> "$log"\n'
+        '$vorher\n'
+        'printf \'#!/bin/sh\\necho gestartet neu >> "$log"\\n\' > "${p.join(heim.path, 'opt', 'moocp')}"\n'
+        'exit $code\n';
+
+    Future<List<String>> ende() async {
+      expect(await helfer.exitCode, 0);
       return File(log).readAsLinesSync();
     }
 
+    List<FileSystemEntity> reste() => Directory(p.join(heim.path, 'moocp', 'moocp_update')).listSync();
+
     test('waits, installs into the old folder, starts the new version', () async {
-      expect(await lauf(code: 0), ['installiert --still --ziel=${heim.path}/opt', 'gestartet neu']);
+      log = p.join(heim.path, 'log');
+      await starten(installer(0));
+      expect(await ende(), ['installiert --still --ziel=$ziel', 'gestartet neu']);
+      expect(reste(), isEmpty);
     });
 
     test('a failing installer: the old files come back and the old version starts', () async {
-      expect(await lauf(code: 1), ['installiert --still --ziel=${heim.path}/opt', 'gestartet alt']);
+      log = p.join(heim.path, 'log');
+      await starten(installer(1));
+      expect(await ende(), ['installiert --still --ziel=$ziel', 'gestartet alt']);
+      expect(reste(), isEmpty);
+      expect(s.sicherung(), isNull);
+      expect(Directory(ziel).statSync().mode & 0x3f, isNot(0), reason: 'the folder keeps its rights');
+    });
+
+    test('while it installs, a newly started app knows it has to leave', () async {
+      log = p.join(heim.path, 'log');
+      final weiter = p.join(heim.path, 'weiter');
+      await starten(installer(0, 'while [ ! -e "$weiter" ]; do sleep 0.1; done'));
+      while (!File(log).existsSync()) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      expect(SelbstUpdate.helferLaeuft(umgebung: umgebung), isTrue);
+      File(weiter).createSync();
+      await ende();
+      expect(SelbstUpdate.helferLaeuft(umgebung: umgebung), isFalse);
+    });
+
+    test('a number that now belongs to another process is not the helper', () {
+      final env = {'XDG_RUNTIME_DIR': heim.path};
+      final ordner = weg(UpdatePaket.run, umgebung: env)!.ablage();
+      File(p.join(ordner.path, 'helfer.pid')).writeAsStringSync('$pid\n');
+      expect(SelbstUpdate.helferLaeuft(umgebung: env), isFalse);
+    });
+
+    test('if the old files cannot be put back, the copy is kept and named', () async {
+      log = p.join(heim.path, 'log');
+      // Nothing in the folder can be removed or created any more.
+      await starten(installer(1, 'chmod 555 "${p.join(heim.path, 'opt')}"'));
+      try {
+        await ende();
+        final sicherung = s.sicherung()!;
+        expect(File(p.join(sicherung, '.moocp-installiert')).readAsStringSync(), 'alt\n');
+        s.aufraeumen();
+        expect(Directory(sicherung).existsSync(), isTrue);
+      } finally {
+        Process.runSync('chmod', ['755', ziel]);
+      }
     });
   }, skip: Platform.isWindows);
 }

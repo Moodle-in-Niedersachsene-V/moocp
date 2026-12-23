@@ -34,31 +34,41 @@ enum SelbstUpdateErgebnis {
 const _pkexec = ['/usr/bin/pkexec', '/bin/pkexec'];
 const _debProgramm = '/opt/moocp/moocp';
 
+/// Der Name ($0) des Hilfsskripts; an ihm ist sein Prozess zu erkennen.
+const _helferName = 'moocp-update';
+
+/// Darin steht die Nummer des Hilfsskripts, solange es arbeitet.
+const _helferDatei = 'helfer.pid';
+
 /// Das Hilfsskript des .run-Pakets. $1 Prozessnummer der App, $2 das geladene
 /// Paket, $3 der Zielordner, $4 das Programm. Läuft die App nach 60 Sekunden
-/// noch, geschieht nichts.
+/// noch, geschieht nichts. Die Sicherung (`$2.alt.…`) bleibt nur liegen, wenn
+/// sich die alten Dateien nicht zurücklegen ließen.
 final _helfer = () {
   final namen = [markeDatei, ...programmDateien, ...programmOrdner].join(' ');
   return '''
+marke="\${2%/*}/$_helferDatei"
+echo \$\$ > "\$marke"
 i=0
 while kill -0 "\$1" 2>/dev/null; do
-  [ "\$i" -ge 300 ] && exit 0
+  [ "\$i" -ge 300 ] && { rm -f "\$marke"; exit 0; }
   sleep 0.2; i=\$((i+1))
 done
-alt="\$2.alt"
 gesichert=1
-mkdir "\$alt" || gesichert=0
+behalten=0
+alt=\$(mktemp -d "\$2.alt.XXXXXX") || gesichert=0
 for n in $namen; do
   if [ -e "\$3/\$n" ]; then cp -a "\$3/\$n" "\$alt/" || gesichert=0; fi
 done
 # Ohne vollständige Sicherung nichts anfassen.
 if [ "\$gesichert" = 1 ] && ! sh "\$2" --still --ziel="\$3"; then
   for n in $namen; do
-    if [ -e "\$alt/\$n" ]; then rm -rf "\$3/\$n"; fi
+    [ -e "\$alt/\$n" ] || continue
+    rm -rf "\$3/\$n" && cp -a "\$alt/\$n" "\$3/" || behalten=1
   done
-  cp -a "\$alt/." "\$3/"
 fi
-rm -rf "\$alt" "\$2"
+[ "\$behalten" = 1 ] || rm -rf "\$alt"
+rm -f "\$2" "\$marke"
 exec "\$4"
 ''';
 }();
@@ -97,6 +107,7 @@ class SelbstUpdate {
     String? programm,
     bool? linux,
     bool Function(String pfad)? gibtEs,
+    bool Function(String ordner)? beschreibbar,
     int? prozess,
     NeustartStarter starter = _starten,
     ProgrammAusfuehren ausfuehren = _ausfuehren,
@@ -108,7 +119,7 @@ class SelbstUpdate {
     final vorhanden = gibtEs ?? (String pfad) => File(pfad).existsSync();
     final ziel = switch (paket) {
       UpdatePaket.run => exe,
-      UpdatePaket.appImage => _eigenesAppImage(env, exe),
+      UpdatePaket.appImage => _ersetzbar(eigenesAppImage(env, exe), beschreibbar ?? _beschreibbar),
       UpdatePaket.deb => exe == _debProgramm && _pkexec.any(vorhanden) ? exe : null,
       UpdatePaket.dmg || null => null,
     };
@@ -116,13 +127,27 @@ class SelbstUpdate {
     return SelbstUpdate._(paket!, ziel, env, starter, ausfuehren, prozess ?? pid);
   }
 
-  /// APPIMAGE erbt jedes Programm, das aus einem anderen AppImage gestartet
-  /// wird. Ersetzt wird die Datei nur, wenn diese App aus deren Einhängeort
-  /// (APPDIR) läuft.
-  static String? _eigenesAppImage(Map<String, String> env, String programm) {
-    final datei = env['APPIMAGE'], ordner = env['APPDIR'];
-    if (datei == null || datei.isEmpty || ordner == null || ordner.isEmpty) return null;
-    return p.isWithin(ordner, programm) ? datei : null;
+  /// Ohne Schreibrecht im Ordner ließe sich die Datei nicht ersetzen; dann
+  /// gar nicht erst anbieten.
+  static String? _ersetzbar(String? datei, bool Function(String ordner) beschreibbar) =>
+      datei != null && beschreibbar(p.dirname(datei)) ? datei : null;
+
+  static bool _beschreibbar(String ordner) => prozessAusfuehrenSync('test', ['-w', ordner]).exitCode == 0;
+
+  /// Ob gerade das Hilfsskript eines .run-Updates arbeitet. Dann muss eine neu
+  /// gestartete App sofort enden: Sie räumte sonst das Paket weg, meldete das
+  /// Update als gescheitert und hielte den Installer auf. Geglaubt wird nur
+  /// dem eigenen privaten Ordner und nur, wenn die Nummer noch dem Skript
+  /// gehört (/proc).
+  static bool helferLaeuft({Map<String, String>? umgebung, String proc = '/proc'}) {
+    try {
+      final ordner = p.join(privatesBasisPfad(umgebung: umgebung), 'moocp_update');
+      privaterOrdnerPruefen(ordner);
+      final nr = int.parse(File(p.join(ordner, _helferDatei)).readAsStringSync().trim());
+      return File(p.join(proc, '$nr', 'cmdline')).readAsStringSync().split('\x00').contains(_helferName);
+    } catch (_) {
+      return false; // Kein Ordner, keine Nummer oder kein Prozess.
+    }
   }
 
   /// Der private Ordner für die geladene Datei; legt ihn an und prüft ihn.
@@ -138,10 +163,23 @@ class SelbstUpdate {
   void aufraeumen() {
     try {
       for (final e in ablage().listSync(followLinks: false)) {
-        e.deleteSync(recursive: true);
+        // Eine behaltene Sicherung ist vielleicht die einzige heile Fassung.
+        if (!_istSicherung(e)) e.deleteSync(recursive: true);
       }
     } catch (_) {
       // Dann bleibt es liegen.
+    }
+  }
+
+  static bool _istSicherung(FileSystemEntity e) => e is Directory && p.basename(e.path).contains('.run.alt.');
+
+  /// Die Sicherung eines Updates, bei dem sich die alten Programmdateien nicht
+  /// zurücklegen ließen; null, wenn es keine gibt.
+  String? sicherung() {
+    try {
+      return ablage().listSync(followLinks: false).where(_istSicherung).firstOrNull?.path;
+    } catch (_) {
+      return null;
     }
   }
 
@@ -153,7 +191,7 @@ class SelbstUpdate {
       case UpdatePaket.run:
         await _starter(
           '/bin/sh',
-          ['-c', _helfer, 'moocp-update', '$_prozess', datei.path, p.dirname(_ziel), _ziel],
+          ['-c', _helfer, _helferName, '$_prozess', datei.path, p.dirname(_ziel), _ziel],
           modus: ProcessStartMode.detached,
         );
         return SelbstUpdateErgebnis.beenden;
@@ -164,6 +202,7 @@ class SelbstUpdate {
           '/usr/bin/apt-get',
           'install',
           '-y',
+          '--no-remove', // Nie andere Pakete entfernen.
           '--allow-downgrades', // Rückkehr zur stabilen Version (E39).
           datei.path,
         ]);

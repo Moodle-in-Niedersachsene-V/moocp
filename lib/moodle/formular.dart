@@ -737,15 +737,29 @@ Gesetzt _zielkursSetzen(dom.Element form, Felder f, _Zeile z, Object? wert) {
     throw MoodleFehler('${z.label}: Kurs $nummer steht in diesem Formular nicht zur Auswahl '
         '(nicht vorhanden oder nicht erlaubt). Nichts gespeichert.');
   }
-  // Moodle offers „Category / full name (short name)", hidden courses with a suffix.
-  String glatt(String s) => s.replaceAll(RegExp(r'\s+'), ' ').trim().toLowerCase();
-  if (!glatt(_text(option)).contains(glatt('/ $name ('))) {
+  final angeboten = _kursnameDerAuswahl(_text(option));
+  if (angeboten == null || !(_gleich(angeboten, name) || angeboten.toLowerCase().endsWith(' / ${name.trim().toLowerCase()}'))) {
     throw MoodleFehler('${z.label}: Der Name „$name" passt nicht zu Kurs $nummer, der hier „${_text(option)}" '
         'heißt. Nichts gespeichert.');
   }
   final vorher = steuerWert(select);
   setze(f, select.attributes['name']!, '$nummer');
   return Gesetzt(z.schluessel, z.label, vorher, _text(option), [_text(option)], auswahlwert: '$nummer');
+}
+
+/// „Category / full name" of an option „Category / full name (short name)",
+/// with white space joined; null without a short name. Hidden courses carry a
+/// translated suffix after the short name („*hidden*"), so everything after the
+/// last parenthesis goes. A suffix with parentheses of its own would leave the
+/// short name standing: then no name matches, never a wrong one.
+String? _kursnameDerAuswahl(String option) {
+  final s = option.replaceAll(RegExp(r'\s+'), ' ').trim();
+  var tiefe = 0;
+  for (var i = s.lastIndexOf(')'); i >= 0; i--) {
+    if (s[i] == ')') tiefe++;
+    if (s[i] == '(' && --tiefe == 0) return s.substring(0, i).trim();
+  }
+  return null;
 }
 
 /// The chosen target course in [f] as an approval shows it; null if the form

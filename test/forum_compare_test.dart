@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/moodle/forum_compare.dart';
 
-List<String> _diff(String sent, String stored, {String subject = 'ZZ Bericht', String? storedSubject}) =>
+List<String>? _diff(String sent, String stored, {String subject = 'ZZ Bericht', String? storedSubject}) =>
     forumDifferences(sentSubject: subject, sentHtml: sent, subject: storedSubject ?? subject, html: stored);
 
 void main() {
@@ -43,7 +43,7 @@ void main() {
   test('changed text, subject and additions are reported without quoting Moodle', () {
     final result = _diff('<p>alt</p>', '<p>neu GEHEIM</p><img src="x">', storedSubject: 'GEHEIM');
     expect(result, containsAll(['Betreff', 'Text', 'Moodle hat Elemente hinzugefügt']));
-    expect(result.join(), isNot(contains('GEHEIM')));
+    expect(result?.join(), isNot(contains('GEHEIM')));
   });
 
   test('an author link keeps its difference even inside the filter wrappers', () {
@@ -51,5 +51,30 @@ void main() {
       _diff('<a href="#a">x</a>', '<span class="filter_mathjaxloader_equation"><a href="#b">x</a></span>'),
       ['Attribute entfernt oder geändert: href'],
     );
+  });
+
+  const smiley = '<img class="icon emoticon" alt="lächelnd" title="lächelnd" src="https://moodle.schule.example/s/smiley">';
+
+  test('a text smiley shown as an image gives no verdict', () {
+    expect(_diff('<p>gut :-)</p>', '<p>gut $smiley</p>'), isNull);
+  });
+
+  test('a certain difference beside a smiley is still reported', () {
+    expect(
+      _diff('<h3 id="a">A</h3><p data-zz="1">gut :-)</p>', '<h3>A</h3><p>gut $smiley</p>', storedSubject: 'ZZ'),
+      ['Betreff', 'Sprungmarken (id oder name) verloren', 'Attribute entfernt oder geändert: data-zz'],
+    );
+  });
+
+  test('a smiley image that was sent is compared like any element', () {
+    expect(_diff('<p>a $smiley</p>', '<p>a $smiley</p>'), isEmpty);
+    expect(_diff('<p>a $smiley</p>', '<p>b $smiley</p>'), ['Text']);
+  });
+
+  test('an HTML-escaped subject from the service is the same subject', () {
+    expect(_diff('<p>a</p>', '<p>a</p>', subject: 'A & "B" \'C\'', storedSubject: 'A &amp; &quot;B&quot; &#039;C&#039;'), isEmpty);
+    // Entities are resolved once, tags are not stripped.
+    expect(_diff('<p>a</p>', '<p>a</p>', subject: '<b>A</b>', storedSubject: 'A'), ['Betreff']);
+    expect(_diff('<p>a</p>', '<p>a</p>', subject: 'A &lt; B', storedSubject: 'A &amp;lt; B'), ['Betreff']);
   });
 }

@@ -4,8 +4,14 @@
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 
-/// Empty when the post is as it was sent. [subject] and [html] are Moodle's.
-List<String> forumDifferences({
+/// A subject as text. The service answers it HTML-escaped (measured), so both
+/// sides resolve entities once; tags stay what they are.
+String forumSubject(String subject) =>
+    (html_parser.parseFragment(subject.replaceAll('<', '&lt;')).text ?? '').trim();
+
+/// Empty when the post is as it was sent, null when it cannot be judged.
+/// [subject] and [html] are Moodle's.
+List<String>? forumDifferences({
   required String sentSubject,
   required String sentHtml,
   required String subject,
@@ -14,8 +20,15 @@ List<String> forumDifferences({
   final sent = _Post(sentHtml);
   final stored = _Post(html);
   final body = sent.canonical == stored.canonical ? <String>[] : _kinds(sent, stored);
-  return [if (sentSubject.trim() != subject.trim()) 'Betreff', ...body];
+  // Moodle shows a text smiley as an image, and which text it stood for is not
+  // known: text and additions then prove nothing, what got lost still does.
+  if (stored.smileys > sent.smileys) body.removeWhere((k) => k == 'Text' || k == _added || k == _structure);
+  final result = [if (forumSubject(sentSubject) != forumSubject(subject)) 'Betreff', ...body];
+  return result.isEmpty && stored.smileys > sent.smileys ? null : result;
 }
+
+const _added = 'Moodle hat Elemente hinzugefügt';
+const _structure = 'Aufbau oder hinzugefügte Attribute';
 
 List<String> _kinds(_Post sent, _Post stored) {
   List<String> missing(Map<String, int> a, Map<String, int> b) =>
@@ -30,9 +43,9 @@ List<String> _kinds(_Post sent, _Post stored) {
     if (lostElements.isNotEmpty) 'Elemente entfernt: ${lostElements.join(', ')}',
     if (lostAttributes.isNotEmpty) 'Attribute entfernt oder geändert: ${lostAttributes.join(', ')}',
     if (sent.text != stored.text) 'Text',
-    if (missing(stored.elements, sent.elements).isNotEmpty) 'Moodle hat Elemente hinzugefügt',
+    if (missing(stored.elements, sent.elements).isNotEmpty) _added,
   ];
-  return kinds.isEmpty ? ['Aufbau oder hinzugefügte Attribute'] : kinds;
+  return kinds.isEmpty ? [_structure] : kinds;
 }
 
 /// A post without what Moodle 5.1 adds or rewrites when it displays one
@@ -52,6 +65,8 @@ class _Post {
 
   /// Keys are `element\nattribute\nvalue`.
   final attributes = <String, int>{};
+
+  int smileys = 0;
 
   String get canonical => _out.toString();
   String get text => _allText.join(' ');
@@ -96,6 +111,7 @@ class _Post {
         _flush(preformatted);
         final tag = child.localName ?? '';
         elements[tag] = (elements[tag] ?? 0) + 1;
+        if (tag == 'img' && child.classes.contains('emoticon')) smileys++;
         final own = <String>[];
         for (final entry in child.attributes.entries) {
           final name = '${entry.key}';

@@ -25,6 +25,20 @@ const bool _testbetriebGebaut = bool.fromEnvironment('MOOCP_TESTBETRIEB');
 
 bool _testbetriebInTests = false;
 
+/// Der zweite Schalter für den Testbetrieb ohne Klicks (E20):
+/// `--dart-define=MOOCP_TESTBETRIEB_OHNE_KLICKS=true`, zusätzlich zum ersten.
+const bool _ohneKlicksGebaut = bool.fromEnvironment('MOOCP_TESTBETRIEB_OHNE_KLICKS');
+
+bool _ohneKlicksInTests = false;
+
+@visibleForTesting
+void testbetriebOhneKlicksFuerTestsSetzen(bool an) => _ohneKlicksInTests = an;
+
+/// Ob die App in einem gebundenen Testkurs auch beantworten darf, was auf
+/// jeder Stufe fragt. Nie ohne [testbetriebAktiv], also nie im Release-Bau.
+bool get testbetriebOhneKlicks =>
+    testbetriebAktiv && (_ohneKlicksGebaut || _ohneKlicksInTests);
+
 /// Schaltet den Testbetrieb für die Dauer eines Tests ein oder aus. Nur
 /// Testcode ruft das auf (test/flutter_test_config.dart und Tests, die den
 /// Normalbetrieb prüfen); die App selbst setzt es nie, und aus der Umgebung

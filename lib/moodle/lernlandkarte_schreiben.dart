@@ -228,6 +228,7 @@ Future<String> lernlandkarteVerknuepfungenSetzen(
           }
         }
         return FreigabeAnfrage(
+          testziel: Testziel(cmids: [cmid]),
           titel: 'Lernlandkarte ändern?',
           // Fachliche Zuordnungen fragen auf jeder Stufe (E20).
           ab: fachlicheEntscheidung

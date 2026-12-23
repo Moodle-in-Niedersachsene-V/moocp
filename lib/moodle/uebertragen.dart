@@ -192,6 +192,7 @@ Future<String> uebertragen(
   ];
   final ja = await freigaben.anfragen(
     FreigabeAnfrage(
+      testziel: Testziel(kurse: [for (final z in geprueft) z.kurs]),
       titel:
           'Übertragung in ${geprueft.length} ${geprueft.length == 1 ? 'Kurs' : 'Kurse'} starten?',
       punkte: [

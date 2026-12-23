@@ -751,6 +751,7 @@ Future<String> _nachFreigabe(
   _laufend.add(vg.id);
   try {
     final ja = await freigaben.anfragen(FreigabeAnfrage(
+      testziel: Testziel(kurse: [vg.kurs]),
       titel: 'Sicherung ausführen?',
       punkte: punkte,
       vergleich: const [],

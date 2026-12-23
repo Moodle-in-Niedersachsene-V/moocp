@@ -344,6 +344,7 @@ Future<Importiert> fragenImportieren(MoodleZugang moodle, Freigaben freigaben, S
       // Vorgang, und er bricht beim ersten Fehler als Ganzes ab. Erst bei
       // Bestätigungen „alle" -- Lernende sehen eine Frage erst in einem Test.
       anfrage: (s) async => FreigabeAnfrage(
+          testziel: Testziel(cmids: [sammlung]),
         titel: '${fragen.length} Frage(n) anlegen?',
         punkte: [
           'In Kategorie „${s.k.name}" der Fragensammlung cmid $sammlung',
@@ -559,6 +560,7 @@ Future<String> kategorieAnlegen(MoodleZugang moodle, Freigaben freigaben,
       // Eine Kategorie ist Gliederung in der Fragensammlung; Lernende sehen sie
       // nie. Freigabe deshalb erst bei Bestätigungen „alle".
       anfrage: (s) async => FreigabeAnfrage(
+          testziel: Testziel(cmids: [sammlung]),
         titel: 'Kategorie anlegen?',
         punkte: [
           'Kategorie „$name" in der Fragensammlung cmid $sammlung'
@@ -873,6 +875,7 @@ Future<String> fragenLoeschen(MoodleZugang moodle, Freigaben freigaben, String a
   bool ja;
   try {
     ja = await freigaben.anfragen(FreigabeAnfrage(
+      testziel: Testziel(cmids: [sammlung], loescht: [for (final f in gefunden) f.name]),
       titel: fragen.length == 1 ? 'Frage endgültig löschen?' : '${fragen.length} Fragen endgültig löschen?',
       punkte: [
         'Aus der Fragensammlung cmid $sammlung, jeweils mit allen Versionen:',

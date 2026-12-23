@@ -187,6 +187,16 @@ List<String> _boardPunkte(List<BoardSpalte> spalten, List<Map<String, Object?>> 
   ];
 }
 
+/// Die Namen dessen, was [aktionen] löschen (Testziel). Ein Name, der sich
+/// nicht findet, bleibt leer und ist damit nie eine eigene Probe.
+List<String> _boardLoescht(List<BoardSpalte> spalten, List<Map<String, Object?>> aktionen) => [
+      for (final a in aktionen)
+        if (a['art'] == 'spalte_loeschen')
+          spalten.where((x) => '${x.id}' == '${a['spalte']}').firstOrNull?.name ?? ''
+        else if (a['art'] == 'notiz_loeschen')
+          spalten.expand((x) => x.eigene).where((n) => '${n.$1}' == '${a['notiz']}').firstOrNull?.$2 ?? '',
+    ];
+
 /// Worauf sich die Freigabe bezieht: die genannten Spalten und eigenen Notizen
 /// und die Zahl der Notizen in zu löschenden Spalten. Was andere sonst auf das
 /// Board schreiben, zählt nicht -- sonst ließe es sich nicht ändern, während
@@ -266,6 +276,7 @@ Future<String> boardAendern(MoodleZugang moodle, Freigaben freigaben,
         final punkte = _boardPunkte(s.spalten, aktionen);
         final f0 = s.einstellungen;
         return FreigabeAnfrage(
+          testziel: Testziel(kurse: [f0.kurs], loescht: _boardLoescht(s.spalten, aktionen)),
           titel: 'Board ändern?',
           punkte: [
             'Board „${f0.name}" (cmid $cmid${f0.kurs == null ? '' : ', ${await kursBezeichnung(moodle, f0.kurs!)}'})',
@@ -524,6 +535,15 @@ List<String> _kanbanPunkte(_KanbanListe spalten, List<Map<String, Object?>> akti
   ];
 }
 
+/// Wie [_boardLoescht], für Spalten und Karten eines Kanban-Boards.
+List<String> _kanbanLoescht(_KanbanListe spalten, List<Map<String, Object?>> aktionen) => [
+      for (final a in aktionen)
+        if (a['art'] == 'spalte_loeschen')
+          spalten.where((x) => '${x.$1}' == '${a['spalte']}').firstOrNull?.$2 ?? ''
+        else if (a['art'] == 'karte_loeschen')
+          spalten.expand((x) => x.$3).where((k) => '${k.id}' == '${a['karte']}').firstOrNull?.titel ?? '',
+    ];
+
 /// Worauf sich die Freigabe bezieht, wie beim Board: die genannten Spalten und
 /// Karten und die Zahl der Karten in zu löschenden Spalten. Von Karten, deren
 /// Inhalt überschrieben oder gelöscht wird, zählt auch die Beschreibung.
@@ -667,6 +687,7 @@ Future<String> kanbanAendern(MoodleZugang moodle, Freigaben freigaben,
         final punkte = _kanbanPunkte(s.spalten, aktionen);
         final f0 = s.einstellungen;
         return FreigabeAnfrage(
+          testziel: Testziel(kurse: [f0.kurs], loescht: _kanbanLoescht(s.spalten, aktionen)),
           titel: 'Kanban-Board ändern?',
           punkte: [
             'Kanban-Board „${f0.name}" (cmid $cmid${f0.kurs == null ? '' : ', ${await kursBezeichnung(moodle, f0.kurs!)}'})',

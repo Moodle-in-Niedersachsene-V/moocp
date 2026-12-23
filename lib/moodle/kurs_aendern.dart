@@ -249,6 +249,7 @@ Future<String> sichtbarkeitSetzen(MoodleZugang moodle, Freigaben freigaben,
                 ? [for (final c in inhalt) if (moodle.ohneLinkVorherVerborgen.contains(c.cmid)) c]
                 : const <KursAktivitaet>[];
             return FreigabeAnfrage(
+              testziel: Testziel(kurse: [kurs]),
               titel: sichtbar ? 'Für Lernende sichtbar machen?' : 'Für Lernende verbergen?',
               punkte: [
                 '${s.was} in ${await kursBezeichnung(moodle, kurs)}',
@@ -301,6 +302,7 @@ Future<String> sichtbarkeitSetzen(MoodleZugang moodle, Freigaben freigaben,
           }
           final verborgenVorher = ziel == Sichtbarkeit.sichtbar ? _verborgenerAbschnitt(s.k, c) : null;
           return FreigabeAnfrage(
+            testziel: Testziel(kurse: [kurs]),
             titel: switch (ziel) {
               Sichtbarkeit.verborgen => 'Für Lernende verbergen?',
               Sichtbarkeit.ohneLink => 'Verfügbar machen, ohne Link auf der Kursseite?',
@@ -717,6 +719,7 @@ Future<String> _aktivitaetVerschieben(
           }
           final kursText = await kursBezeichnung(moodle, kurs);
           return FreigabeAnfrage(
+            testziel: Testziel(kurse: [kurs]),
             titel: 'Verschieben?',
             punkte: [
               '${typName(c.modul)} „${c.name}" in $kursText',
@@ -878,6 +881,7 @@ Future<String> _abschnittVerschieben(
         if (a.nummer == 0) throw MoodleFehler('Den allgemeinen Abschnitt (Nummer 0) verschiebt Moodle nicht.');
         final kursText = await kursBezeichnung(moodle, kurs);
         return FreigabeAnfrage(
+          testziel: Testziel(kurse: [kurs]),
           titel: 'Abschnitt verschieben?',
           punkte: [
             'Abschnitt „${a.titel}" in $kursText',
@@ -1094,6 +1098,7 @@ Future<String> _aktivitaetDuplizieren(
         }
         kursText = await kursBezeichnung(moodle, kurs);
         return FreigabeAnfrage(
+          testziel: Testziel(kurse: [kurs]),
           titel: 'Duplizieren?',
           punkte: [
             '${typName(c.modul)} „${c.name}" (cmid ${c.cmid}) in $kursText',
@@ -1312,6 +1317,7 @@ Future<String> _abschnittDuplizieren(
         }
         kursText = await kursBezeichnung(moodle, kurs);
         return FreigabeAnfrage(
+          testziel: Testziel(kurse: [kurs]),
           titel: 'Abschnitt duplizieren?',
           punkte: [
             'Abschnitt „${a.titel}" (id ${a.id}) in $kursText',
@@ -1779,6 +1785,7 @@ Future<String> loeschen(MoodleZugang moodle, Freigaben freigaben,
 
           if (s.sammlung != null) {
             return FreigabeAnfrage(
+              testziel: Testziel(kurse: [kurs], loescht: [s.sammlung!.name]),
               titel: 'Fragensammlung endgültig löschen?',
               punkte: [
                 'Fragensammlung „${s.sammlung!.name}" (cmid ${s.sammlung!.cmid}) in $kursText',
@@ -1796,6 +1803,7 @@ Future<String> loeschen(MoodleZugang moodle, Freigaben freigaben,
           if (s.cm != null) {
             final c = s.cm!;
             return FreigabeAnfrage(
+              testziel: Testziel(kurse: [kurs], loescht: [c.name, if (s.unter != null) for (final x in s.k.inhalt(s.unter!)) x.name]),
               titel: 'Endgültig löschen?',
               punkte: [
                 '${typName(c.modul)} „${c.name}" (cmid ${c.cmid}) in $kursText, Abschnitt „${s.k.nachId[c.abschnittId]?.titel ?? '?'}"',
@@ -1812,6 +1820,7 @@ Future<String> loeschen(MoodleZugang moodle, Freigaben freigaben,
           }
           final a = s.abschnitt!;
           return FreigabeAnfrage(
+            testziel: Testziel(kurse: [kurs], loescht: [a.titel, for (final x in s.k.inhalt(a)) x.name]),
             titel: 'Abschnitt endgültig löschen?',
             punkte: [
               'Abschnitt „${a.titel}" (id ${a.id}) in $kursText',
@@ -2035,6 +2044,7 @@ Future<String> abschnittAnlegen(MoodleZugang moodle, Freigaben freigaben,
         kursText = await kursBezeichnung(moodle, kurs);
         // Wie bei aktivitaet_anlegen: sichtbar ab „mittel", verborgen bei „alle".
         return FreigabeAnfrage(
+          testziel: Testziel(kurse: [kurs]),
           titel: sichtbar ? 'Abschnitt sichtbar anlegen?' : 'Abschnitt verborgen anlegen?',
           punkte: [
             'Abschnitt „$name" in $kursText${nachAbschnittId == null ? ', am Ende' : ', hinter „${s.hinter!.titel}"'}',

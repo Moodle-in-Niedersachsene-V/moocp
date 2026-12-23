@@ -274,6 +274,7 @@ Future<String> wiederherstellen(
         zielweg.loescht ? loeschGruppenBauen(moodle.instanz!, loeschListe, kurs!) : const <FreigabeLinkGruppe>[];
     final herkunft = await _herkunftZeilen(moodle, befund, sammlung);
     final ja = await freigaben.anfragen(FreigabeAnfrage(
+      testziel: Testziel(kurse: [zielweg.brauchtKurs ? kurs : null], loescht: [if (zielweg.loescht) for (final a in loeschListe) a.name]),
       // Der Titel sagt, was mit dem Kurs geschieht: einfügen, ersetzen oder neu anlegen.
       titel: switch (zielweg) {
         _ when zielweg.loescht => 'Kurs „$kursName" leeren und die Sicherung einspielen?',

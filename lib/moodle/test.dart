@@ -1043,6 +1043,7 @@ Future<String> testAendern(MoodleZugang moodle, Freigaben freigaben,
           if (!const {'punkte', 'beste_bewertung', 'mischen'}.contains(a['art'])) break;
         }
         return FreigabeAnfrage(
+          testziel: Testziel(kurse: [t.kurs]),
           titel: 'Test ändern?',
           ab: await fuellenAb(moodle, t.kurs, [cmid]),
           punkte: [

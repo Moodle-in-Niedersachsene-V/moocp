@@ -87,6 +87,7 @@ String typName(String? typ) => switch (typ) {
   'kanban' => 'Kanban-Board',
   'url' => 'Link',
   'resource' => 'Datei',
+  'subcourse' => 'Unterkurs',
   'forum' => 'Forum',
   'collabora' => 'Collabora',
   'choicegroup' => 'Gruppenwahl',
@@ -718,6 +719,9 @@ Future<Antwort> absenden(
   String? pruefformular,
   Future<Antwort> Function(String pfad, Felder felder)? senden,
 }) async {
+  if (wertIn(f.felder, 'modulename') == 'subcourse') {
+    if (zielkursSperre(f.form, f.felder) case final grund?) throw FormularAbgelehnt(grund);
+  }
   final felder = [...f.felder];
   final knopf = knoepfe
       .map(
@@ -1060,6 +1064,10 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
       '${MoodleZugang.anlegbareModule.map((t) => '$t (${typName(t)})').join(", ")}.',
     );
   }
+  if (typ == 'subcourse' && !einstellungen.containsKey(zielkursSchluessel)) {
+    throw MoodleFehler('Ein Unterkurs braucht seinen Zielkurs: einstellungen.refcourse als '
+        '{"kurs": Kursnummer, "name": "Kursname"}. Nichts angelegt.');
+  }
   final quelle = ordner == null ? null : imArbeitsordner(ordner, arbeitsordner);
   final inhalt = await quelleLesen(quelle, kopf: elementKopfFuer(moodle));
   Map<String, dynamic>? kartenVorlage;
@@ -1218,6 +1226,15 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
         wo = istSammlung
             ? '${await kursBezeichnung(moodle, kurs)}, allgemeiner Abschnitt'
             : '${await kursBezeichnung(moodle, kurs)}, Abschnitt „${s.abschnitt.titel}"';
+        // A wrong target course stops here, before anyone is asked.
+        String? zielkurs;
+        if (typ == 'subcourse') {
+          final probe = await formularHolen(
+              moodle, '/course/modedit.php?add=$typ&type=&course=$kurs&section=${s.abschnitt.nummer}&return=0&sr=0');
+          final probeFelder = [...probe.felder];
+          einstellungenSetzen(probe.form, probeFelder, {zielkursSchluessel: einstellungen[zielkursSchluessel]});
+          zielkurs = zielkursText(probe.form, probeFelder);
+        }
         // Sichtbar anlegen fragt ab „mittel", verborgen anlegen erst bei „alle":
         // Verborgenes sieht niemand außer der Lehrkraft (A3).
         return FreigabeAnfrage(
@@ -1230,8 +1247,9 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
                 : 'Für Lernende verborgen; sichtbar wird es erst mit sichtbarkeit_setzen.',
             for (final e in inhalt.felder.entries)
               if (e.value.trim().isNotEmpty) '${e.key}: ${e.value.length} Zeichen',
+            if (zielkurs != null) 'Zielkurs: $zielkurs',
             for (final e in einstellungen.entries)
-              'Einstellung ${e.key}: ${e.value}',
+              if (e.key != zielkursSchluessel || zielkurs == null) 'Einstellung ${e.key}: ${e.value}',
             if (einrueckung != null) 'Einrückung: Stufe $einrueckung (gehört zum Anlegen)',
             if (kartenVorlage != null)
               'Kartenvorlage: ${(kartenVorlage['orte'] as List).length} Orte, '
@@ -1651,6 +1669,23 @@ void _pruefeStand(
   }
   const hinweis =
       'Nichts überschrieben. Erst neu lesen und die Änderung auf dem neuen Stand aufbauen.';
+  if (f.modul == 'subcourse') {
+    // Before anyone is asked; [absenden] holds the same rule for every path.
+    // A missing target may be chosen now, a lost one is never replaced.
+    final sperre = zielkursSperre(f.form, f.felder);
+    final waehltNeu = einstellungen.contains(zielkursSchluessel) &&
+        f.form.querySelector('[name="refcoursecurrent"]') == null;
+    if (sperre != null && !waehltNeu) throw MoodleFehler(sperre);
+    final datei = File(p.join(stand, 'einstellungen.json'));
+    final gelesen = [
+      if (datei.existsSync())
+        for (final e in jsonDecode(datei.readAsStringSync()) as List)
+          if (e['schluessel'] == zielkursSchluessel) e['auswahlwert'],
+    ].firstOrNull;
+    if (gelesen != null && gelesen != wertIn(f.felder, zielkursSchluessel)) {
+      throw MoodleFehler('Der Zielkurs wurde in Moodle seit dem Lesen geändert. $hinweis');
+    }
+  }
   for (final e in standFelder.entries) {
     if (normalisiert(f.text(e.key) ?? '') != normalisiert(e.value)) {
       throw MoodleFehler(
@@ -2078,6 +2113,9 @@ Future<Aenderung?> _vorbereiten(
   for (final s in probeSetzen) {
     einzelheiten.add('Einstellung ${s.freigabe}');
   }
+  if (vorab.modul == 'subcourse') {
+    if (zielkursText(vorab.form, probeFelder) case final ziel?) einzelheiten.add('Zielkurs: $ziel');
+  }
   final limitHinweis = _limitHinweis(vorab.modul, einstellungen, probeFelder);
   if (limitHinweis != null) einzelheiten.add(limitHinweis);
   if (einstellungen.containsKey(gruppenauswahlSchluessel)) {
@@ -2343,6 +2381,10 @@ Future<Probe> _rueckleseProbe(
     probe.pruefe(
         anders.isEmpty,
         'übrige Felder unverändert${anders.isEmpty ? '' : ' (abweichend: ${anders.join(', ')})'}');
+  }
+  if (a.vorab.modul == 'subcourse' && !a.einstellungen.containsKey(zielkursSchluessel)) {
+    probe.pruefe(
+        wertIn(g.werte, zielkursSchluessel) == wertIn(a.vorab.felder, zielkursSchluessel), 'Zielkurs unverändert');
   }
   if (a.vorab.modul == 'choicegroup') {
     probe.pruefe(

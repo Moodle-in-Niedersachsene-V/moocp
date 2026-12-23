@@ -4,6 +4,8 @@ How we work on moocp. For architecture, building and testing see the developer h
 
 Issues and pull requests may be written in German or English. Commits, branch names, and labels stay in English. The README, the changelog, and all texts shown in the app stay German, because the users are German teachers.
 
+The daily project report follows the shared [report instructions](docs/projektbericht/auftrag.md) and [HTML template](docs/projektbericht/vorlage.html). Contributors can propose changes there through issues and pull requests; only scheduling, access and the forum destination are configured on the executing maintainer’s machine.
+
 ## Principles
 
 - An issue is assigned before anyone works on it, people and AI tools alike: assign it to yourself first, and never start on an issue assigned to someone else without talking to them and changing the assignment. This is how we avoid doing the same work twice.

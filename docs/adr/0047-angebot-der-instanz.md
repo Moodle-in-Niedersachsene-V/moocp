@@ -1,6 +1,6 @@
 # E47 Die KI bietet nur an, was die Instanz kann
 
-Status: gilt. Konkretisiert A9. Am Moodle-Quelltext (4.5 und 5.1) geprüft, nicht an einer Instanz gemessen.
+Status: gilt. Konkretisiert A9. Am Moodle-Quelltext (4.5 und 5.1) geprüft und lesend auf Testinstanzen gemessen: `core_course_get_course_content_items`, `badges/index.php` und `course/edit.php` antworten je mit HTTP 200; fehlende Aktivitäten fallen aus Werkzeugliste und Auswahlwerten und stehen in der Ausschlussliste. Nicht an einer Instanz geprüft ist der Fall „Badges oder Abschlussverfolgung abgeschaltet“.
 
 ## Entscheidung
 

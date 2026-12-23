@@ -1812,11 +1812,14 @@ class Werkzeugstand {
 
   bool get _skillsStehen => skills.every((s) => stand[s.name]!.aktuell) && entfernen.isEmpty;
 
-  /// Ob hier mit der App gearbeitet werden kann: Skills wie gewollt und
-  /// mindestens ein Profil verbunden. Das ist die Bedingung dafür, dass die App
+  /// Ob hier mit der App gearbeitet werden kann: die Skills der App aktuell
+  /// und mindestens ein Profil verbunden. Skills von Plugins (noch nicht
+  /// installiert oder zu entfernen) sperren nicht, sie bleiben zu erledigen
+  /// ([fertig]). Das ist die Bedingung dafür, dass die App
   /// überhaupt läuft (ein Werkzeug reicht) -- ein Profil, dessen Eintrag
   /// scheitert, sperrt die übrigen nicht aus.
-  bool get nutzbar => gewaehlt && verbindungen.any((v) => v.verbindung == Verbindung.aktuell) && _skillsStehen;
+  bool get nutzbar => gewaehlt && verbindungen.any((v) => v.verbindung == Verbindung.aktuell) &&
+      skills.every((s) => s.herkunft == SkillHerkunft.plugin || stand[s.name]!.aktuell);
 
   /// Ob hier alles steht, was es braucht, für jedes Profil.
   bool get fertig => gewaehlt && verbunden && _skillsStehen;

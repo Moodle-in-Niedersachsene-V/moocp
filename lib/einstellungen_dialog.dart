@@ -834,7 +834,8 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
   Widget _menue(List<_Kategorie> kategorien) {
     final ein = _menueEingeklappt;
     return SizedBox(
-      width: ein ? 64 : 300,
+      // Wide enough for „Druckaufbereitung“ in one line.
+      width: ein ? 64 : 324,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

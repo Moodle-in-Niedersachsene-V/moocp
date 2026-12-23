@@ -1199,6 +1199,16 @@ void main() {
       expect(s.brauchtEtwas, isFalse);
     });
 
+    test('ein noch fehlender Skill eines Plugins sperrt nicht', () async {
+      claudeEintrag();
+      skillInstallieren(paket, skills('.claude', 'moodle'));
+      final plugin = SkillPaket('beispiel-hilfe', {'SKILL.md': utf8.encode('Hilfe')}, herkunft: SkillHerkunft.plugin);
+      final s = await einrichtungPruefen(umgebung: u, skills: [paket, plugin], wahlSkills: appWahlSkills);
+      expect(s.bereit, isTrue);
+      expect(s.brauchtEtwas, isTrue, reason: 'der Plugin-Skill steht noch zum Installieren an');
+      expect(s.einrichtbar, isTrue);
+    });
+
     test('ein abgewähltes Werkzeug wird geräumt: Eintrag und alle Skills', () async {
       claudeEintrag();
       skillInstallieren(paket, skills('.claude', 'moodle'));

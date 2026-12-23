@@ -356,6 +356,11 @@ Der Zwischenstand einer Lernsituation im Arbeitsordner, bevor sie in den Kurs ü
 _Englisch_: draft
 _Nicht zu verwechseln mit_: Entwurfsbereich (der Moodle-Ablageort für Dateien eines Felds).
 
+**Planungsgespräch**
+Die Befragung der Lehrkraft vor den Vorschlägen für einen Kurs, eine Lernsituation oder einen größeren Umbau, auch „Grilling“ genannt: von selbst kurz, auf „grill mich“ gründlich.
+_Englisch_: planning interview (grilling)
+_Nicht zu verwechseln mit_: Plan (der Vorschlag vor dem Schreiben, dem die Lehrkraft zustimmt).
+
 **Interaktives Element**
 Eine kleine HTML-Anwendung zum Ausprobieren oder Üben, die in einem abgeschotteten Rahmen eines Textes läuft. Keine Bewertung, kein Gedächtnis.
 _Englisch_: interactive element

@@ -1,6 +1,6 @@
 ---
 name: moodle
-description: "Moodle-Kurse mit moocp lesen und bearbeiten: Textfelder, Textseiten, Aufgaben, Verzeichnisse, Dateien, Links, Unterabschnitte, Bücher, Fortschrittslisten, Wikis, Boards und Kanban-Boards anlegen, ändern, verschieben, verbergen, löschen; Forenbeiträge und Ankündigungen schreiben; Bilder und Zeichnungen einbinden; Bewertungsraster und Notenstufen festlegen; Kursbadges verwalten. Immer verwenden bei Moodle-URLs (course/view.php, mod/assign, mod/page, mod/wiki, mod/forum, mod/board, mod/kanban, mod/learningmap, modedit.php) oder wenn von Moodle, einem Kurs, einer Lernsituation, einem Kapitel, Abschnitt, Unterabschnitt, einer Aufgabe, einem Arbeitsauftrag, Textfeld, einer Textseite oder einem Verzeichnis die Rede ist, auch ohne das Wort Moodle. Auch Blätter aus PDF, ODT oder DOCX nach Moodle übernehmen. Didaktische Entwürfe macht der Skill lernsituation, Tests und Fragen der Skill moodle-fragen. Nicht verwenden für Serveradministration, Plugin-Entwicklung, Noten, Bewertungen einzelner Lernender oder Abgaben."
+description: "Moodle-Kurse mit moocp lesen und bearbeiten: Textfelder, Textseiten, Aufgaben, Verzeichnisse, Dateien, Links, Unterabschnitte, Bücher, Fortschrittslisten, Wikis, Boards und Kanban-Boards anlegen, ändern, verschieben, verbergen, löschen; Forenbeiträge und Ankündigungen schreiben; Bilder und Zeichnungen einbinden; Bewertungsraster und Notenstufen festlegen; Kursbadges verwalten; Kurse planen (Planungsgespräch, „grill mich“). Immer verwenden bei Moodle-URLs (course/view.php, mod/assign, mod/page, mod/wiki, mod/forum, mod/board, mod/kanban, mod/learningmap, modedit.php) oder wenn von Moodle, Kurs, Lernsituation, Kapitel, Abschnitt, Unterabschnitt, Aufgabe, Arbeitsauftrag, Textfeld, Textseite oder Verzeichnis die Rede ist, auch ohne das Wort Moodle. Auch Blätter aus PDF, ODT oder DOCX übernehmen. Didaktische Entwürfe macht der Skill lernsituation, Tests und Fragen der Skill moodle-fragen. Nicht verwenden für Serveradministration, Plugin-Entwicklung, Noten, Bewertungen einzelner Lernender oder Abgaben."
 ---
 
 # Moodle-Kurse über die App bearbeiten
@@ -120,6 +120,12 @@ Nicht jede Moodle-Instanz hat alles: Manche Aktivitäten sind nicht installiert,
 
 Was auf dieser Liste steht, schlägst du nie vor und erwähnst es nicht von dir aus — auch nicht als „leider nicht möglich“. Die Lehrkraft kann daran nichts ändern, und ein Vorschlag, der nicht geht, kostet sie Zeit. Das gilt auch für die Anregungen zu den Aktivitäten und für Entwürfe: Plane den Schritt mit etwas, das es gibt. Fragt die Lehrkraft ausdrücklich danach, sagst du, dass es das in Moodle gibt, diese Instanz es aber nicht anbietet, und schlägst bei Bedarf vor, was hier denselben Zweck erfüllt.
 <!-- >>> gemeinsam/angebot.md -->
+
+<!-- <<< gemeinsam/planungsgespraech.md - von build.py erzeugt, hier nicht bearbeiten -->
+## Planungsgespräch („Grilling") vor den Vorschlägen
+
+Bei einem **neuen Kurs**, einer **neuen Lernsituation** und vor einem **größeren Umbau** klärst du erst, was die Lehrkraft erreichen will, und schlägst dann vor. Von selbst ist das Gespräch kurz: eine Runde mit den Lücken, mit empfohlenen Antworten und dem Angebot, gründlich befragt zu werden. Auf **„grill mich"** (oder „befrage mich gründlich") wird es gründlich, in mehreren Runden, bis die Lehrkraft „reicht" sagt oder nichts mehr offen ist. Bei einer Einzeländerung oder einem einzelnen Test gibt es keins, damit kleine Aufträge klein bleiben. **Lies vor jedem Planungsgespräch `references/planungsgespraech.md`** — dort stehen Ablauf, Themen und was davon im Kurs festgehalten wird.
+<!-- >>> gemeinsam/planungsgespraech.md -->
 
 <!-- <<< gemeinsam/plan.md - von build.py erzeugt, hier nicht bearbeiten -->
 ## Erst der Plan, dann das Schreiben

@@ -386,6 +386,88 @@ void main() {
     expect(gesperrt(u), isTrue);
   });
 
+  group('course badges (#584, ADR 0046): open for their own caller only', () {
+    Uri u(String a) => Uri.parse('https://m.example$a');
+    const open = [
+      '/badges/index.php?type=2&id=43',
+      '/badges/index.php?type=2&id=43&page=1',
+      '/badges/edit.php?id=31&action=badge',
+      '/badges/edit.php?id=31&action=message',
+      '/badges/criteria.php?id=31',
+    ];
+
+    test('the general blocklist keeps every badge page shut', () {
+      for (final a in open) {
+        expect(gesperrt(u(a)), isTrue, reason: a);
+      }
+    });
+
+    test('the badge caller opens exactly the measured pages of that badge', () {
+      for (final a in open) {
+        expect(sperrregelFuerKursbadge(u(a), badge: 31), isNull, reason: a);
+      }
+      // Without a badge number only the overview of a course is open.
+      expect(sperrregelFuerKursbadge(u(open.first)), isNull);
+      expect(sperrregelFuerKursbadge(u(open[2])), isNotNull);
+      for (final a in [
+        '/badges/edit.php?id=32&action=badge',
+        '/badges/edit.php?id=31&action=new',
+        '/badges/edit.php?id=31',
+        '/badges/edit.php?id=31&action=badge&userid=45',
+        '/badges/edit.php?courseid=43&action=new',
+        '/badges/criteria.php?id=32',
+        '/badges/criteria.php?id=31&update=1',
+      ]) {
+        expect(sperrregelFuerKursbadge(u(a), badge: 31), isNotNull, reason: a);
+      }
+    });
+
+    for (final (name, address) in [
+      ('recipients', '/badges/recipients.php?id=31'),
+      ('award', '/badges/award.php?id=31'),
+      ('own badges', '/badges/mybadges.php'),
+      ('one issued badge', '/badges/badge.php?hash=abc123'),
+      ('backpack settings', '/badges/mybackpack.php'),
+      ('backpack connection', '/badges/backpack-connect.php'),
+      ('backpack export', '/badges/backpack-add.php?hash=abc123'),
+      ('site badges', '/badges/index.php?type=1'),
+      ('site badges with a course number', '/badges/index.php?type=1&id=43'),
+      ('course number 0', '/badges/index.php?type=2&id=0'),
+      ('the front page course', '/badges/index.php?type=2&id=1'),
+      ('the delete address of the overview', '/badges/index.php?type=2&id=43&delete=31'),
+      ('overview of a badge', '/badges/overview.php?id=31'),
+      ('copy action', '/badges/action.php?id=31&copy=1&sesskey=abc'),
+      ('badge image', '/pluginfile.php/55/badges/badgeimage/31/f1'),
+      ('user badge image', '/pluginfile.php/55/badges/userbadge/31/abc123'),
+    ]) {
+      test('stays blocked: $name', () {
+        expect(gesperrt(u(address)), isTrue);
+        expect(sperrregelFuerKursbadge(u(address), badge: 31), isNotNull);
+      });
+    }
+
+    test('plugins do not get them from the allowlist of the app', () {
+      final z = MoodleZugang(Protokoll());
+      for (final a in open) {
+        expect(z.erlaubt('GET', u(a)), isFalse, reason: a);
+        expect(z.erlaubtZumLesen(u(a)), isFalse, reason: a);
+        expect(PluginAufrufer(z, 'zz').gesperrtDurch(u(a)), isNotNull, reason: a);
+      }
+    });
+
+    test('the allowlist of the badge caller: GET of that badge only', () {
+      final z = MoodleZugang(Protokoll());
+      for (final a in open) {
+        expect(z.erlaubtFuerKursbadge('GET', u(a), badge: 31), isTrue, reason: a);
+        expect(z.erlaubtFuerKursbadge('POST', u(a), badge: 31), isFalse, reason: a);
+      }
+      expect(z.erlaubtFuerKursbadge('GET', u('/badges/edit.php?id=32&action=badge'), badge: 31), isFalse);
+      expect(z.erlaubtFuerKursbadge('GET', u('/badges/edit.php?id=31&action=badge&id=32'), badge: 31), isFalse);
+      expect(z.erlaubtFuerKursbadge('GET', u('/badges/criteria.php?id=31'), badge: null), isFalse);
+      expect(z.erlaubtFuerKursbadge('GET', u('/course/view.php?id=43'), badge: 31), isFalse);
+    });
+  });
+
   group('Ausnahme Sicherungsdatei unter user/backup', () {
     const basis = 'https://m.example';
 

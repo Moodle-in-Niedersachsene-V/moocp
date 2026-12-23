@@ -156,8 +156,11 @@ void main() {
     });
 
     test('Linux: AppImage, .deb, Installer je Benutzer; sonst nicht', () {
-      expect(paket('linux', '/tmp/.mount_x/usr/bin/moocp', umgebung: {'APPIMAGE': '/home/e/moocp.AppImage'}),
+      expect(paket('linux', '/tmp/.mount_x/usr/bin/moocp', umgebung: {'APPIMAGE': '/home/e/moocp.AppImage', 'APPDIR': '/tmp/.mount_x'}),
           UpdatePaket.appImage);
+      // APPIMAGE aus einem fremden AppImage geerbt: kein AppImage von moocp.
+      expect(paket('linux', '/opt/moocp/moocp', umgebung: {'APPIMAGE': '/home/e/t3.AppImage', 'APPDIR': '/tmp/.mount_t3'}),
+          UpdatePaket.deb);
       expect(paket('linux', '/opt/moocp/moocp'), UpdatePaket.deb);
       expect(paket('linux', '/home/e/.local/opt/moocp/moocp', dateien: {'/home/e/.local/opt/moocp/.moocp-installiert'}),
           UpdatePaket.run);

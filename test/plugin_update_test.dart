@@ -103,6 +103,12 @@ class _Dialoge implements PluginPruefDialoge {
 
   @override
   Future<void> adressenWeg(PluginUpdatePruefung p) async => ablauf.add('adressen weg ${p.eintrag.ordner}');
+
+  @override
+  Future<bool> rueckruf(PluginEintrag e, String grund) async => false;
+
+  @override
+  Future<bool> eingestellt(PluginEintrag e, String grund) async => false;
 }
 
 /// Ein Installer, der nie gestartet wird: Er hält fest, wie er aufgerufen
@@ -245,9 +251,9 @@ void main() {
 
     test('der Schalter je Plugin schaltet ab, gespeichert und über eine neue Zustimmung hinaus', () async {
       final e = plugins.eintraege.single;
-      expect(plugins.updateEingeschaltet(e), isTrue);
-      await plugins.updateSchalten(e, false);
-      expect(plugins.updateEingeschaltet(e), isFalse);
+      expect(plugins.updateStufe(e), PluginUpdateStufe.benachrichtigen);
+      await plugins.updateStufeSetzen(e, PluginUpdateStufe.nichtSuchen);
+      expect(plugins.updateStufe(e), PluginUpdateStufe.nichtSuchen);
       expect(grund(), isNotNull);
       expect(einstellungen.zuJson()['pluginUpdates'], {'beispiel': {'aus': true}});
 
@@ -255,9 +261,9 @@ void main() {
       File(p.join(wurzel.path, 'beispiel', 'plugin.json')).writeAsStringSync(jsonEncode(_manifest(version: '1.1.0')));
       plugins = await Plugins.laden(einstellungen, Protokoll(), wurzel);
       await plugins.entscheiden(plugins.eintraege.single, zugestimmt: true, profile: {'standard'});
-      expect(plugins.updateEingeschaltet(plugins.eintraege.single), isFalse);
+      expect(plugins.updateStufe(plugins.eintraege.single), PluginUpdateStufe.nichtSuchen);
 
-      await plugins.updateSchalten(plugins.eintraege.single, true);
+      await plugins.updateStufeSetzen(plugins.eintraege.single, PluginUpdateStufe.benachrichtigen);
       expect(grund(), isNull);
     });
 
@@ -277,15 +283,15 @@ void main() {
 
     test('Tag und Schalter überstehen das Speichern und Laden der Einstellungen', () {
       einstellungen.pluginUpdates = {
-        'a': const PluginUpdateStand(aus: true),
+        'a': const PluginUpdateStand(stufe: PluginUpdateStufe.nichtSuchen),
         'b': const PluginUpdateStand(zuletzt: '2026-11-13'),
       };
       final gelesen = Einstellungen.aus(jsonDecode(jsonEncode(einstellungen.zuJson())) as Map<String, dynamic>,
           Einstellungen());
-      expect(gelesen.pluginUpdates['a']?.aus, isTrue);
-      expect(gelesen.pluginUpdates['b']?.aus, isFalse);
+      expect(gelesen.pluginUpdates['a']?.stufe, PluginUpdateStufe.nichtSuchen);
+      expect(gelesen.pluginUpdates['b']?.stufe, PluginUpdateStufe.benachrichtigen);
       expect(gelesen.pluginUpdates['b']?.zuletzt, '2026-11-13');
-      expect(pluginUpdatesAus({'x': 'kaputt', 'y': {'aus': 'ja'}})['y']?.aus, isFalse);
+      expect(pluginUpdatesAus({'x': 'kaputt', 'y': {'aus': 'ja'}})['y']?.stufe, PluginUpdateStufe.benachrichtigen);
     });
   });
 

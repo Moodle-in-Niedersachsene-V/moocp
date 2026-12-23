@@ -324,6 +324,7 @@ Future<PluginArchivInstallation> pluginAusArchivInstallieren(
   String? arch,
   String? zielOrdnerName,
   Future<void> Function(String zielOrdnerName)? vorEinsetzen,
+  void Function(PluginBeschreibung beschreibung)? pruefen,
   Set<int> angeboten = angeboteneSchnittstellen,
   DateiRechte rechte = const UnixDateiRechte(),
   int maxEntpacktBytes = maxArchivEntpacktBytes,
@@ -436,6 +437,8 @@ Future<PluginArchivInstallation> pluginAusArchivInstallieren(
     if (urteil != SchnittstellenUrteil.passt) {
       throw PluginArchivFehler(schnittstelleGrund(urteil, beschreibung.schnittstelle, angeboten: angeboten));
     }
+    // Der Aufrufer bricht hier ab, bevor sich am Plugin-Ordner etwas ändert.
+    pruefen?.call(beschreibung);
     final programm = beschreibung.programm;
     final programmPfad = programm == null ? null : p.join(zwischen.path, programm);
     if (programmPfad != null &&

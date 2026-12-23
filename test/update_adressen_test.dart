@@ -1282,6 +1282,12 @@ void main() {
 
 /// Nimmt jedes Angebot an, ohne etwas zu laden.
 class _PluginDialoge implements PluginPruefDialoge {
+  @override
+  Future<bool> rueckruf(PluginEintrag e, String grund) async => false;
+
+  @override
+  Future<bool> eingestellt(PluginEintrag e, String grund) async => false;
+
   _PluginDialoge(this.angeboten);
   final List<String> angeboten;
 

@@ -214,6 +214,13 @@ class _PluginZustimmungDialogState extends State<PluginZustimmungDialog> {
                     'ändern sich Rechte oder Dateien von Hand, fragt moocp erneut.',
                     style: klein,
                   ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Solange ein Plugin installiert ist, sieht moocp beim Start höchstens einmal täglich bei '
+                    'GitHub nach, ob der Marketplace ein Plugin zurückgerufen oder eingestellt hat, auch ohne '
+                    'Ihr Ja zur Update-Suche. GitHub erfährt dabei Ihre IP-Adresse und den Zeitpunkt.',
+                    style: klein,
+                  ),
                 ],
               ),
             ),
@@ -566,6 +573,77 @@ Future<void> pluginSchritt(
       protokoll: protokoll,
     );
   }
+}
+
+/// Fragt nach und deinstalliert [e], samt der Frage nach seiner Ablage; aus den
+/// Einstellungen und aus den Hinweisen beim Start. Liefert true, wenn das
+/// Plugin fort ist.
+Future<bool> pluginDeinstallieren(
+  BuildContext context, {
+  required Plugins plugins,
+  required PluginEintrag e,
+  PluginAblage? ablage,
+  LaufendePlugins? laufende,
+  Protokoll? protokoll,
+}) async {
+  final kurzname = e.beschreibung?.kurzname;
+  final reste = ablage != null && kurzname != null ? ablage.restePruefen(kurzname) : null;
+  final antwort = await showDialog<({bool deinstallieren, bool datenLoeschen})>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => _PluginDeinstallierenDialog(
+      name: e.anzeigename,
+      ordner: e.ordner,
+      reste: reste,
+    ),
+  );
+  if (antwort == null || !antwort.deinstallieren) return false;
+  try {
+    await laufende?.pluginBeenden(e);
+    await plugins.deinstallieren(e);
+  } catch (x) {
+    protokoll?.eintrag(Art.fehler, 'Plugin im Ordner „${e.ordner}“ nicht deinstalliert (${x.runtimeType})');
+    if (context.mounted) {
+      await showDialog<void>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Plugin nicht deinstalliert'),
+          content: Text('Der Plugin-Ordner „${e.ordner}“ ließ sich nicht entfernen (${x.runtimeType}).'),
+          actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))],
+        ),
+      );
+    }
+    return false;
+  }
+  if (ablage != null && kurzname != null) {
+    if (antwort.datenLoeschen) {
+      try {
+        await ablage.allesLoeschen(kurzname);
+      } catch (x) {
+        protokoll?.eintrag(
+          Art.fehler,
+          'Ablage des Plugins „$kurzname“ nicht vollständig gelöscht (${x.runtimeType})',
+        );
+        if (context.mounted) {
+          final hinweis = x is SchluesselbundFehler
+              ? x.meldung
+              : 'Datenordner, Einstellungen oder Geheimnisse dieses Plugins ließen sich nicht vollständig löschen '
+                    '(${x.runtimeType}).';
+          await showDialog<void>(
+            context: context,
+            builder: (c) => AlertDialog(
+              title: const Text('Ablage nicht vollständig gelöscht'),
+              content: Text(hinweis),
+              actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))],
+            ),
+          );
+        }
+      }
+    } else if (reste?.hatWelche ?? false) {
+      ablage.behaltenMerken(kurzname);
+    }
+  }
+  return true;
 }
 
 /// Der Dialog „Entwicklungs-Plugin anhängen“ (plugin/entwicklung.dart): Er
@@ -923,6 +1001,17 @@ class _PluginsBereichState extends State<PluginsBereich> {
   Profil? get _gewaehltesProfil =>
       widget.aktuellesProfil ?? (widget.profile.isNotEmpty ? widget.profile.first : null);
 
+  /// Die gefundenen Updates, ohne die, die seither zurückgerufen sind.
+  Map<String, PluginUpdatePruefung> get _funde => {
+    for (final MapEntry(:key, :value) in _updates.entries)
+      if (value.neu case final neu? when !_zurueckgerufen(value.eintrag, neu.version)) key: value,
+  };
+
+  bool _zurueckgerufen(PluginEintrag e, String version) {
+    final kurzname = e.beschreibung?.kurzname;
+    return kurzname != null && widget.plugins.vermerke?.rueckruf(kurzname, version) != null;
+  }
+
   /// Every change of the list rebuilds through here, so this is where the
   /// settings learn of it.
   @override
@@ -1076,12 +1165,12 @@ class _PluginsBereichState extends State<PluginsBereich> {
     }
   }
 
-  Future<void> _installationsFehler(String grund) async {
+  Future<void> _installationsFehler(String grund, {String titel = 'Plugin nicht installiert'}) async {
     if (!mounted) return;
     await showDialog<void>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('Plugin nicht installiert'),
+        title: Text(titel),
         content: SizedBox(width: 460, child: Text(grund)),
         actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('Schließen'))],
       ),
@@ -1137,7 +1226,14 @@ class _PluginsBereichState extends State<PluginsBereich> {
     });
     // Weder eine gewählte Datei noch ein Release ist ein geprüftes Update (die
     // .sha256 daneben kann jeder erzeugen), also immer die Zustimmung.
-    if (eintrag != null && eintrag.ladbar) {
+    if (eintrag == null) return;
+    // Zurückgerufenes wird nicht zur Zustimmung vorgelegt: Es startet nicht.
+    if (widget.plugins.rueckrufGrund(eintrag) case final grund?) {
+      await _installationsFehler(
+        'Diese Version wurde zurückgerufen und startet nicht: $grund',
+        titel: 'Plugin zurückgerufen',
+      );
+    } else if (eintrag.ladbar) {
       await _entscheiden(widget.plugins.stand(eintrag));
     }
   }
@@ -1174,7 +1270,9 @@ class _PluginsBereichState extends State<PluginsBereich> {
       ? 'Diese Version sucht keine Updates von Plugins.'
       : null;
 
-  Future<void> _updatesSuchen() async {
+  /// Sucht für alle Plugins, mit [nur] für dieses eine. Was auf „automatisch“
+  /// steht, wird gleich installiert, nach einem Rückruf aber nie.
+  Future<void> _updatesSuchen({PluginEintrag? nur}) async {
     final einstellungen = widget.einstellungen;
     if (einstellungen == null || _sucht) return;
     setState(() {
@@ -1182,10 +1280,14 @@ class _PluginsBereichState extends State<PluginsBereich> {
       _meldung = null;
     });
     final protokoll = widget.protokoll ?? Protokoll();
-    unawaited(widget.marketplace?.laden());
+    // Zuerst die Liste: Zurückgerufenes wird weder angeboten noch installiert.
+    await widget.marketplace?.laden();
+    if (!mounted) return;
     final fehler = <String>[];
     var geprueft = 0;
-    for (final e in [...widget.plugins.eintraege]) {
+    // Zurückgerufene, für die es keine andere Version gibt.
+    final ohneErsatz = <String>[];
+    for (final e in nur == null ? [...widget.plugins.eintraege] : [nur]) {
       final p = await pluginUpdatePruefen(
         widget.plugins,
         e,
@@ -1200,61 +1302,95 @@ class _PluginsBereichState extends State<PluginsBereich> {
       geprueft++;
       _updates.remove(e.ordner);
       if (p.neu != null) _updates[e.ordner] = p;
-      if (p.fehler != null) fehler.add('„${e.anzeigename}“: ${p.fehler}');
+      if (p.fehler != null) {
+        fehler.add('„${e.anzeigename}“: ${p.fehler}');
+      } else if (widget.plugins.rueckrufGrund(e) != null && !_funde.containsKey(e.ordner)) {
+        ohneErsatz.add('„${e.anzeigename}“: Keine nicht zurückgerufene Version gefunden.');
+      }
       if (!mounted) return;
     }
+    final automatisch = [
+      for (final MapEntry(key: ordner, value: p) in _funde.entries)
+        if (widget.plugins.updateStufe(p.eintrag) == PluginUpdateStufe.automatisch &&
+            widget.plugins.rueckrufGrund(p.eintrag) == null &&
+            (nur == null || nur.ordner == ordner))
+          ordner,
+    ];
+    final meldung = [
+      if (_funde.isNotEmpty) _funde.length == 1 ? 'Ein Update gefunden.' : '${_funde.length} Updates gefunden.'
+      else if (geprueft == 0) 'Kein Plugin, für das sich suchen lässt (Zustimmung und Update-Quelle nötig).'
+      else if (fehler.isEmpty && ohneErsatz.isEmpty) 'Alle Plugins sind aktuell.',
+      ...ohneErsatz,
+      ...fehler,
+    ].join(' ');
     setState(() {
       _sucht = false;
-      _meldung = [
-        if (_updates.isNotEmpty) _updates.length == 1 ? 'Ein Update gefunden.' : '${_updates.length} Updates gefunden.'
-        else if (geprueft == 0) 'Kein Plugin, für das sich suchen lässt (Zustimmung und Update-Quelle nötig).'
-        else if (fehler.isEmpty) 'Alle Plugins sind aktuell.',
-        ...fehler,
-      ].join(' ');
+      _meldung = meldung;
     });
+    if (automatisch.isNotEmpty) await _updatesEinspielen(automatisch, automatisch: true, vorab: meldung);
   }
 
   /// Lädt und installiert die gefundenen Updates von [ordner] nacheinander.
   /// Erst danach wird gefragt: die Zustimmung, wo sich Rechte ändern (E42),
   /// und höchstens ein Neustart. Was geschah, steht gesammelt in [_meldung].
-  Future<void> _updatesEinspielen(List<String> ordner) async {
+  Future<void> _updatesEinspielen(List<String> ordner, {bool automatisch = false, String? vorab}) async {
     final zielOrdner = widget.pluginsOrdner;
     if (zielOrdner == null || _laeuft.isNotEmpty || _sucht) return;
     final zeilen = {for (final o in ordner) 'i:$o'};
     _laeuft.addAll(zeilen);
-    setState(() => _meldung = null);
-    final meldungen = <String>[];
+    setState(() => _meldung = vorab);
+    final meldungen = <String>[?vorab];
     final eingespielt = <PluginEintrag>[];
     final fragen = <String>[];
     try {
       for (final o in ordner) {
-        final pruefung = _updates[o];
+        final pruefung = _funde[o];
         final neu = pruefung?.neu;
         if (pruefung == null || neu == null) continue;
         final e = pruefung.eintrag;
         final protokoll = widget.protokoll ?? Protokoll();
         try {
-          final datei = await pruefung.update.herunterladen(neu, (_, _) {});
-          String? vorher;
-          try {
-            vorher = (await pluginPruefsummeUndVerknuepfungen(Directory(e.pfad))).summe;
-          } catch (_) {
-            // Ohne Prüfsumme des Stands davor fragt die Zustimmung neu.
+          final PluginGepruefteInstallation? installiert;
+          if (automatisch) {
+            installiert = await pluginAutomatischEinspielen(
+              widget.plugins,
+              pruefung,
+              protokoll,
+              system: widget.archivSystem,
+              arch: widget.archivArch,
+              vorEinsetzen: () async => widget.laufende?.pluginBeenden(e),
+            );
+            if (installiert == null) {
+              meldungen.add(
+                '„${e.anzeigename}“: Version ${neu.version} ändert die Rechte; bitte selbst aktualisieren.',
+              );
+              continue;
+            }
+            // Die Meldung nennt, dass es ohne Klick geschah.
+          } else {
+            final datei = await pruefung.update.herunterladen(neu, (_, _) {});
+            String? vorher;
+            try {
+              vorher = (await pluginPruefsummeUndVerknuepfungen(Directory(e.pfad))).summe;
+            } catch (_) {
+              // Ohne Prüfsumme des Stands davor fragt die Zustimmung neu.
+            }
+            final ergebnis = await pluginArchivUpdateAusfuehren(
+              datei,
+              e,
+              neu.version,
+              protokoll,
+              pluginsOrdner: zielOrdner,
+              system: widget.archivSystem,
+              arch: widget.archivArch,
+              vorEinsetzen: () async => widget.laufende?.pluginBeenden(e),
+            );
+            installiert = PluginGepruefteInstallation(vorher: vorher, nachher: ergebnis.pruefsumme);
           }
-          final ergebnis = await pluginArchivUpdateAusfuehren(
-            datei,
-            e,
-            neu.version,
-            protokoll,
-            pluginsOrdner: zielOrdner,
-            system: widget.archivSystem,
-            arch: widget.archivArch,
-            vorEinsetzen: () async => widget.laufende?.pluginBeenden(e),
-          );
           _updates.remove(o);
           await widget.plugins.neuLaden(zielOrdner);
           final hinweise = await pluginUpdatesUebernehmen(widget.plugins, {
-            o: PluginGepruefteInstallation(vorher: vorher, nachher: ergebnis.pruefsumme),
+            o: installiert,
           });
           meldungen.addAll(hinweise.map((h) => h.text));
           final eintrag = widget.plugins.eintraege.where((x) => x.ordner == o).firstOrNull;
@@ -1323,71 +1459,21 @@ class _PluginsBereichState extends State<PluginsBereich> {
     if (mounted) setState(() {});
   }
 
-  Future<void> _updateSchalten(PluginEintrag e, bool an) async {
-    await widget.plugins.updateSchalten(e, an);
+  Future<void> _stufeSetzen(PluginEintrag e, PluginUpdateStufe stufe) async {
+    await widget.plugins.updateStufeSetzen(e, stufe);
     if (mounted) setState(() {});
   }
 
   Future<void> _deinstallieren(PluginEintrag e) async {
-    final ablage = widget.ablage;
-    final kurzname = e.beschreibung?.kurzname;
-    final reste = ablage != null && kurzname != null ? ablage.restePruefen(kurzname) : null;
-    final antwort = await showDialog<({bool deinstallieren, bool datenLoeschen})>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => _PluginDeinstallierenDialog(
-        name: e.anzeigename,
-        ordner: e.ordner,
-        reste: reste,
-      ),
+    final weg = await pluginDeinstallieren(
+      context,
+      plugins: widget.plugins,
+      e: e,
+      ablage: widget.ablage,
+      laufende: widget.laufende,
+      protokoll: widget.protokoll,
     );
-    if (antwort == null || !antwort.deinstallieren) return;
-    try {
-      await widget.laufende?.pluginBeenden(e);
-      await widget.plugins.deinstallieren(e);
-    } catch (x) {
-      widget.protokoll?.eintrag(Art.fehler, 'Plugin im Ordner „${e.ordner}“ nicht deinstalliert (${x.runtimeType})');
-      if (mounted) {
-        await showDialog<void>(
-          context: context,
-          builder: (_) => AlertDialog(
-            title: const Text('Plugin nicht deinstalliert'),
-            content: Text('Der Plugin-Ordner „${e.ordner}“ ließ sich nicht entfernen (${x.runtimeType}).'),
-            actions: [FilledButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
-          ),
-        );
-      }
-      return;
-    }
-    _updates.remove(e.ordner);
-    if (ablage != null && kurzname != null) {
-      if (antwort.datenLoeschen) {
-        try {
-          await ablage.allesLoeschen(kurzname);
-        } catch (x) {
-          widget.protokoll?.eintrag(
-            Art.fehler,
-            'Ablage des Plugins „$kurzname“ nicht vollständig gelöscht (${x.runtimeType})',
-          );
-          if (mounted) {
-            final hinweis = x is SchluesselbundFehler
-                ? x.meldung
-                : 'Datenordner, Einstellungen oder Geheimnisse dieses Plugins ließen sich nicht vollständig löschen '
-                      '(${x.runtimeType}).';
-            await showDialog<void>(
-              context: context,
-              builder: (_) => AlertDialog(
-                title: const Text('Ablage nicht vollständig gelöscht'),
-                content: Text(hinweis),
-                actions: [FilledButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
-              ),
-            );
-          }
-        }
-      } else if (reste?.hatWelche ?? false) {
-        ablage.behaltenMerken(kurzname);
-      }
-    }
+    if (weg) _updates.remove(e.ordner);
     if (mounted) setState(() {});
   }
 
@@ -1549,6 +1635,56 @@ class _PluginsBereichState extends State<PluginsBereich> {
     );
   }
 
+  /// Rückruf und „eingestellt“ mit Grund und dem, was sich tun lässt.
+  List<Widget> _vermerkHinweise(PluginStand s, ThemeData theme) {
+    final e = s.eintrag;
+    final rueckruf = widget.plugins.rueckrufGrund(e);
+    final eingestellt = widget.plugins.eingestelltGrund(e);
+    final neu = _funde[e.ordner]?.neu?.version;
+    final kannSuchen = widget.einstellungen != null &&
+        widget.updatefaehig &&
+        widget.plugins.zugestimmtFuerStand(e) &&
+        (e.beschreibung?.updateQuellen.isNotEmpty ?? false);
+    return [
+      if (rueckruf != null) ...[
+        Text(
+          'Zurückgerufen: $rueckruf\nDiese Version startet nicht.',
+          key: const Key('plugin-rueckruf'),
+          style: TextStyle(color: theme.colorScheme.error),
+        ),
+        if (neu != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: FilledButton(
+              key: const Key('plugin-rueckruf-aktualisieren'),
+              onPressed: _laeuft.isEmpty && !_sucht && widget.pluginsOrdner != null
+                  ? () => unawaited(_updatesEinspielen([e.ordner]))
+                  : null,
+              child: Text('Auf Version $neu aktualisieren'),
+            ),
+          )
+        else if (kannSuchen)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: OutlinedButton(
+              key: const Key('plugin-rueckruf-suchen'),
+              onPressed: _sucht || _laeuft.isNotEmpty ? null : () => unawaited(_updatesSuchen(nur: e)),
+              child: const Text('Nach neuer Version suchen'),
+            ),
+          ),
+        const SizedBox(height: 8),
+      ],
+      if (eingestellt != null) ...[
+        Text(
+          'Dieses Plugin ist eingestellt: $eingestellt\n'
+          '${rueckruf == null ? 'Es läuft weiter. ' : ''}Möchten Sie es deinstallieren?',
+          key: const Key('plugin-eingestellt'),
+        ),
+        const SizedBox(height: 8),
+      ],
+    ];
+  }
+
   Widget _installiertDetails(PluginStand s, MarketplaceAngebot? angebot) {
     final theme = Theme.of(context);
     final klein = theme.textTheme.bodySmall;
@@ -1561,9 +1697,10 @@ class _PluginsBereichState extends State<PluginsBereich> {
       PluginZustand.abgelehnt => ('Abgelehnt', null),
       PluginZustand.offen => ('Noch nicht entschieden', theme.colorScheme.error),
       PluginZustand.nichtGeladen => ('Wird nicht geladen', theme.colorScheme.error),
+      PluginZustand.zurueckgerufen => ('Zurückgerufen', theme.colorScheme.error),
     };
     final repository = angebot?.eintrag.repository ?? e.beschreibung?.updateQuellen.firstOrNull;
-    final update = _updates[e.ordner]?.neu;
+    final update = s.zustand == PluginZustand.zurueckgerufen ? null : _funde[e.ordner]?.neu;
     return Padding(
       padding: const EdgeInsets.only(bottom: 20),
       child: Column(
@@ -1599,8 +1736,10 @@ class _PluginsBereichState extends State<PluginsBereich> {
           ?_readmeKnopf(repository),
           if (e.beschreibung case final b?) ..._angaben(b, angebot),
           const SizedBox(height: 12),
+          ..._vermerkHinweise(s, theme),
           if (meldung != null) _zustandsAnzeige(e, meldung, theme),
-          if (e.beschreibung?.aktionen.isNotEmpty ?? false) _aktionenLeiste(s, theme),
+          if (s.zustand != PluginZustand.zurueckgerufen && (e.beschreibung?.aktionen.isNotEmpty ?? false))
+            _aktionenLeiste(s, theme),
           if (s.zustand == PluginZustand.zugestimmt && laufende != null)
             if (pluginLaufHinweis(laufende, e) case final h?)
               Padding(
@@ -1641,6 +1780,7 @@ class _PluginsBereichState extends State<PluginsBereich> {
             ),
           switch (s.zustand) {
             PluginZustand.nichtGeladen => Text(e.fehler!, style: TextStyle(color: theme.colorScheme.error)),
+            PluginZustand.zurueckgerufen => const SizedBox.shrink(),
             PluginZustand.abgelehnt => Text('moocp nutzt dieses Plugin nicht.', style: klein),
             PluginZustand.offen => Text('Über diesen Stand haben Sie noch nicht entschieden.', style: klein),
             PluginZustand.zugestimmt when !mehrere => Text('Eingeschaltet.', style: klein),
@@ -1660,28 +1800,38 @@ class _PluginsBereichState extends State<PluginsBereich> {
                 ],
               ),
           },
-          if (e.beschreibung?.updateQuellen.isNotEmpty ?? false)
-            CheckboxListTile(
-              key: Key('plugin-update-${e.ordner}'),
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              value: widget.plugins.updateEingeschaltet(e),
-              onChanged: (an) => _updateSchalten(e, an == true),
-              title: const Text('Bei der täglichen Suche auch nach Updates dieses Plugins sehen'),
-              subtitle: Text(
-                'Nur wenn moocp täglich nach Updates sucht (Einstellungen, „Updates“), und nur, solange Sie dem '
-                'Plugin zugestimmt haben. Gefragt wird bei GitHub: ${e.beschreibung!.updateQuellen.join(', ')}.',
-                style: klein,
-              ),
+          if (e.beschreibung?.updateQuellen.isNotEmpty ?? false) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                const Text('Updates: '),
+                DropdownButton<PluginUpdateStufe>(
+                  key: Key('plugin-update-stufe-${e.ordner}'),
+                  value: widget.plugins.updateStufe(e),
+                  items: [
+                    for (final stufe in PluginUpdateStufe.values)
+                      DropdownMenuItem(value: stufe, child: Text(stufe.text)),
+                  ],
+                  onChanged: (stufe) {
+                    if (stufe != null) unawaited(_stufeSetzen(e, stufe));
+                  },
+                ),
+              ],
             ),
+            Text(
+              'Gesucht wird nur, solange Sie dem Plugin zugestimmt haben, und von selbst nur, wenn moocp täglich '
+              'nach Updates sucht (Einstellungen, „Updates“). „automatisch“ installiert ohne Rückfrage; ändern '
+              'sich die Rechte, fragt moocp. Gefragt wird bei GitHub: ${e.beschreibung!.updateQuellen.join(', ')}.',
+              style: klein,
+            ),
+          ],
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Wrap(
               spacing: 8,
               runSpacing: 8,
               children: [
-                if (e.ladbar)
+                if (e.ladbar && s.zustand != PluginZustand.zurueckgerufen)
                   OutlinedButton(
                     onPressed: () => _entscheiden(s),
                     child: Text(s.zustand == PluginZustand.offen ? 'Entscheiden …' : 'Zustimmung ändern …'),
@@ -1781,8 +1931,10 @@ class _PluginsBereichState extends State<PluginsBereich> {
 
   String _installiertUnterzeile(PluginStand s, {required bool problem, String? update}) {
     if (s.zustand == PluginZustand.offen) return 'Noch nicht entschieden';
+    if (s.zustand == PluginZustand.zurueckgerufen) return 'Zurückgerufen';
     if (s.zustand == PluginZustand.nichtGeladen) return 'Wird nicht geladen';
     if (problem) return 'Problem';
+    if (widget.plugins.eingestelltGrund(s.eintrag) != null) return 'Eingestellt';
     if (update != null) return 'Update $update verfügbar';
     final version = s.eintrag.beschreibung?.version;
     return [
@@ -1882,10 +2034,13 @@ class _PluginsBereichState extends State<PluginsBereich> {
       final eintrag = kurzname == null ? null : liste?.eintrag(kurzname);
       final text = angebote[kurzname]?.beschreibung.kurzbeschreibung ?? e.beschreibung?.kurzbeschreibung;
       if (!suchePasst(_suche.text, [e.anzeigename, kurzname, text])) continue;
-      final update = _updates[e.ordner]?.neu?.version;
+      final update = _funde[e.ordner]?.neu?.version;
       final problem = _hatProblem(s);
-      final auffaellig =
-          problem || s.zustand == PluginZustand.offen || s.zustand == PluginZustand.nichtGeladen;
+      final auffaellig = problem ||
+          s.zustand == PluginZustand.offen ||
+          s.zustand == PluginZustand.nichtGeladen ||
+          s.zustand == PluginZustand.zurueckgerufen ||
+          widget.plugins.eingestelltGrund(e) != null;
       // Was Aufmerksamkeit braucht, verbirgt die Zielgruppe nicht.
       if (!auffaellig && update == null && !zielgruppePasst(eintrag?.zielgruppen ?? const {}, _zielgruppe)) continue;
       (auffaellig || update != null ? aufmerksamkeit : vorhanden).add(
@@ -1903,7 +2058,8 @@ class _PluginsBereichState extends State<PluginsBereich> {
     final angeboten = <PluginZeile>[];
     var nichtInstalliert = 0;
     for (final a in angebote.values) {
-      if (installiert.contains(a.eintrag.kurzname)) continue;
+      // Zurückgerufenes sieht nur, wer es installiert hat (E46).
+      if (installiert.contains(a.eintrag.kurzname) || a.eintrag.rueckrufFuer(a.version) != null) continue;
       nichtInstalliert++;
       final b = a.beschreibung;
       if (!suchePasst(_suche.text, [b.name, b.kurzname, b.kurzbeschreibung])) continue;
@@ -1968,9 +2124,9 @@ class _PluginsBereichState extends State<PluginsBereich> {
           onSuche: (_) => setState(() {}),
           zielgruppe: _zielgruppe,
           onZielgruppe: (z) => unawaited(_zielgruppeWaehlen(z)),
-          updates: _updates.length,
+          updates: _funde.length,
           onAlleAktualisieren: _laeuft.isEmpty && widget.pluginsOrdner != null
-              ? () => unawaited(_updatesEinspielen([..._updates.keys]))
+              ? () => unawaited(_updatesEinspielen([..._funde.keys]))
               : null,
           sucht: _sucht,
           onSuchen: () => unawaited(_updatesSuchen()),

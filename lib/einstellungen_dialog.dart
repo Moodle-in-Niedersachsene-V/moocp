@@ -429,7 +429,7 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
       Art.info,
       an
           ? 'Update-Prüfung eingeschaltet: einmal täglich bei GitHub'
-          : 'Update-Prüfung ausgeschaltet: keine Anfrage an GitHub',
+          : 'Update-Prüfung ausgeschaltet',
     );
   }
 

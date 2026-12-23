@@ -1,6 +1,6 @@
 # E46 Plugin-Marketplace: Aufnahme, Updates und Rückruf
 
-Status: gilt; noch nicht gebaut. Ändert [E42](0042-plugin-schnittstelle-version-2.md) („Installation“, Pflichtfelder der Beschreibungsdatei), [E35](0035-plugins.md) („Installer“, Installation von Updates nur nach Ja) und [E19](0019-updates.md) (eine Anfrage ohne Ja zur täglichen Suche).
+Status: gilt. Ändert [E42](0042-plugin-schnittstelle-version-2.md) („Installation“, Pflichtfelder der Beschreibungsdatei), [E35](0035-plugins.md) („Installer“, Installation von Updates nur nach Ja) und [E19](0019-updates.md) (eine Anfrage ohne Ja zur täglichen Suche).
 
 ## Entscheidung
 
@@ -18,7 +18,7 @@ Status: gilt; noch nicht gebaut. Ändert [E42](0042-plugin-schnittstelle-version
 
 **Rückruf.** Bei einer ernsten Gefahr, etwa einer Sicherheitslücke oder Schadcode, ruft der Marketplace ein Plugin oder bestimmte Versionen mit einer Begründung zurück. moocp startet Zurückgerufenes nicht. Die Lehrkraft sieht den Grund und kann auf eine nicht zurückgerufene Version aktualisieren oder das Plugin deinstallieren. Der Klick ist auch bei „automatisch“ nötig: Der Schutz besteht schon, weil die alte Version nicht läuft, und nach einem übernommenen Repository wäre ein Update ohne Klick der falsche Weg. Übergehen lässt sich ein Rückruf nicht, und er gilt auch für dasselbe Plugin aus einer Datei: Anders als bei einer Freigabe oder der Datenschutzwarnung kann die Lehrkraft diese Gefahr nicht beurteilen. Im Marketplace sieht ein zurückgerufenes Plugin nur, wer es installiert hat. Das Wort „Rückruf“ hält ihn von der Sperrliste, der Datenschutzsperre und den Sperren in Moodle auseinander.
 
-**Wann moocp die Liste holt.** Beim Öffnen des Marketplace, mit der Suche nach Updates, und sobald ein Plugin installiert ist, beim Start höchstens einmal täglich, auch ohne Ja zur täglichen Suche: Sonst erreichte ein Rückruf gerade die nicht, die nie nachsehen lassen. Die Zustimmung zum Plugin sagt das und nennt, was GitHub erfährt (IP-Adresse und Zeitpunkt). Ohne Verbindung gilt der zuletzt geholte Stand, und die Plugins laufen weiter.
+**Wann moocp die Liste holt.** Beim Öffnen des Marketplace, mit der Suche nach Updates, und sobald ein Plugin installiert ist, beim Start höchstens einmal täglich, auch ohne Ja zur täglichen Suche: Sonst erreichte ein Rückruf gerade die nicht, die nie nachsehen lassen. Die Zustimmung zum Plugin sagt das und nennt, was GitHub erfährt (IP-Adresse und Zeitpunkt). Ohne Verbindung gilt der zuletzt geholte Stand, und die Plugins laufen weiter. `--kein-update` schaltet auch diesen täglichen Abruf ab; ein schon bekannter Rückruf gilt trotzdem. moocp merkt sich Rückrufe und „eingestellt“ je Kurzname eigens: Sie enden erst, wenn die Liste das Plugin ohne sie nennt, nicht schon, wenn der Eintrag fehlt oder die Liste leer ist.
 
 **Ansicht.** In den Einstellungen unter „Plugins“, zwei Spalten: links eine Liste („Braucht Aufmerksamkeit“, „Installiert“, „Im Marketplace“), rechts immer die Einzelheiten mit Bild und einem Knopf, der die README im Browser öffnet. „Plugin aus Datei installieren“ liegt im Menü, weil es der seltene Fall ist.
 

@@ -253,6 +253,7 @@ Future<void> main(List<String> argumente) async {
       updatefaehig: updateMoeglich(argumente, Platform.environment),
       updatePaket: updatePaket(argumente, Platform.environment),
       pluginUpdatefaehig: pluginUpdateMoeglich(argumente),
+      marketplaceTaeglich: !argumente.contains(keinUpdateSchalter),
       pluginsLaden: () =>
           Plugins.laden(einstellungen, protokoll, Directory(pluginsOrdner)),
       laufendePlugins: laufendePlugins,
@@ -522,6 +523,7 @@ class MoocpApp extends StatelessWidget {
     this.updatefaehig = false,
     this.updatePaket,
     this.pluginUpdatefaehig = false,
+    this.marketplaceTaeglich = false,
     this.pluginsLaden,
     this.laufendePlugins,
     this.entwicklungVorbereiten,
@@ -541,6 +543,10 @@ class MoocpApp extends StatelessWidget {
   /// (plugin/plugin_update.dart, pluginUpdateMoeglich): unabhängig davon, ob
   /// sich moocp selbst ersetzen kann.
   final bool pluginUpdatefaehig;
+
+  /// Ob bei installierten Plugins die Liste des Marketplace beim Start geholt
+  /// wird (E46): ohne `--kein-update`.
+  final bool marketplaceTaeglich;
 
   /// Mit `--plugin-entwicklung` gesetzt: liest Beschreibungsdatei und
   /// Schlüssel des Entwicklungs-Plugins (plugin/entwicklung.dart) und wirft
@@ -616,6 +622,7 @@ class MoocpApp extends StatelessWidget {
         updatefaehig: updatefaehig,
         updatePaket: updatePaket,
         pluginUpdatefaehig: pluginUpdatefaehig,
+        marketplaceTaeglich: marketplaceTaeglich,
         pluginsLaden: pluginsLaden,
         laufendePlugins: laufendePlugins,
         entwicklungVorbereiten: entwicklungVorbereiten,
@@ -641,6 +648,7 @@ class Hauptseite extends StatefulWidget {
     this.updatefaehig = false,
     this.updatePaket,
     this.pluginUpdatefaehig = false,
+    this.marketplaceTaeglich = false,
     this.pluginsLaden,
     this.laufendePlugins,
     this.entwicklungVorbereiten,
@@ -656,6 +664,10 @@ class Hauptseite extends StatefulWidget {
   final Freigaben freigaben;
   final Arbeitsordner arbeitsordner;
   final bool pluginUpdatefaehig;
+
+  /// Ob bei installierten Plugins die Liste des Marketplace beim Start geholt
+  /// wird (E46): ohne `--kein-update`.
+  final bool marketplaceTaeglich;
   final LaufendePlugins? laufendePlugins;
   final EntwicklungsPlugin Function()? entwicklungVorbereiten;
   final List<Instanz> weitere;
@@ -1118,6 +1130,8 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
         // Ein- und Ausschalten und Zustimmen ändert die Werkzeuge, die die
         // Brücke anbietet (E35, E21).
         geladen.geaendert = _listeAblegen;
+        // Ein bekannter Rückruf gilt ohne Verbindung und mit --kein-update.
+        geladen.vermerke = _marketplace.vermerke;
         return geladen;
       } catch (e) {
         widget.protokoll.eintrag(
@@ -1130,6 +1144,9 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
 
     final plugins = _plugins = await lesen();
     if (plugins == null || plugins.eintraege.isEmpty || !mounted) return false;
+    // Vor der Update-Suche und vor jedem Start: Rückrufe.
+    if (widget.marketplaceTaeglich) await marketplaceBeimStart(_marketplace, widget.einstellungen);
+    if (!mounted) return false;
     Future<PluginPruefErgebnis> pruefen(Plugins p, {Set<String>? nur}) =>
         pluginsPruefen(
           plugins: p,
@@ -1143,6 +1160,13 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
             einstellungen: widget.einstellungen,
             protokoll: widget.protokoll,
             eigene: _version,
+            deinstallieren: (e) => pluginDeinstallieren(
+              context,
+              plugins: p,
+              e: e,
+              ablage: widget.laufendePlugins?.ablage,
+              protokoll: widget.protokoll,
+            ),
           ),
           nur: nur,
           weiter: () => mounted,

@@ -1,0 +1,138 @@
+// kursbadges_lesen over MCP against the Moodle double (#584): list and single
+// view, only "issued: yes or no", no numbers, names or issuer details, and
+// clear refusals.
+import 'package:flutter_test/flutter_test.dart';
+import 'package:moocp/protokoll.dart';
+
+import 'hilfen/basispfad.dart';
+import 'hilfen/course_badge_double.dart';
+import 'hilfen/moodle_doppel.dart';
+import 'hilfen/schreib_pruefstand.dart';
+
+void main() {
+  for (final basispfad in basispfade) {
+    group(unterBasispfad(basispfad), () => _cases(basispfad));
+  }
+}
+
+void _cases(String basispfad) {
+  late CourseBadgeDouble doppel;
+  late SchreibPruefstand stand;
+
+  setUp(() async {
+    doppel = CourseBadgeDouble(basispfad: basispfad);
+    doppel.badges.addAll([
+      DoubleBadge(31, 'ZZ Badge eins'),
+      DoubleBadge(32, 'ZZ Badge zwei', status: 'Verfügbar (Kriterien gesperrt)', inactive: false, awarded: true, frozen: true),
+    ]);
+    stand = await SchreibPruefstand.starten(doppel);
+  });
+  tearDown(() => stand.stoppen());
+
+  Future<String> read([int? badge, int kurs = MoodleDoppel.kurs]) =>
+      stand.ohneFreigabe('kursbadges_lesen', {'kurs': kurs, 'badge': ?badge});
+
+  /// Neither the answer nor the log contains the bait, and no forbidden page
+  /// was asked.
+  void expectNothingPrivate(String answer) {
+    final log = [for (final a in Art.values) ...stand.zeilen(a)].join('\n');
+    for (final b in bait) {
+      expect(answer, isNot(contains(b)), reason: 'answer');
+      expect(log, isNot(contains(b)), reason: 'log');
+    }
+    expect(doppel.schreibversuche, isEmpty);
+    expect(
+        doppel.lesezugriffe.map((z) => z.was).where((w) => w.startsWith('/badges/')).toSet(),
+        everyElement(isIn(['/badges/index.php', '/badges/edit.php', '/badges/criteria.php'])));
+  }
+
+  test('list: id, name, description, status, expiry, criteria, issued yes or no', () async {
+    final a = await read();
+    expect(a, contains('Kursbadges in Kurs 12 „ZZ Testkurs": 2'));
+    expect(a, contains('31 „ZZ Badge eins“'));
+    expect(a, contains('Status: Nicht verfügbar (inaktiv)'));
+    expect(a, contains('32 „ZZ Badge zwei“'));
+    expect(a, contains('Status: Verfügbar (Kriterien gesperrt) (aktiv, gesperrt)'));
+    expect(a, contains('schon_verliehen: nein'));
+    expect(a, contains('schon_verliehen: ja'));
+    expect(a, contains('Beschreibung: Fixed description'));
+    expect(a, contains('Ablauf: fest bis 3 Juli 2027'));
+    expect(a, contains('Ablauf: wie Moodle es anzeigt: Nie: Dieser Badge läuft nie ab.'));
+    expect(a, contains('"Test - ZZ LK"'));
+    expectNothingPrivate(a);
+  });
+
+  test('list: all pages of the overview', () async {
+    doppel.perPage = 1;
+    final a = await read();
+    expect(a, contains('ZZ Badge eins'));
+    expect(a, contains('ZZ Badge zwei'));
+    expectNothingPrivate(a);
+  });
+
+  test('list: no badges', () async {
+    doppel.badges.clear();
+    expect(await read(), contains('keine Kursbadges'));
+  });
+
+  test('single view: settings, criteria and message', () async {
+    final a = await read(31);
+    expect(a, contains('31 „ZZ Badge eins“'));
+    expect(a, contains('Aktivitätsabschluss'));
+    expect(a, contains('Folgende Aktivität ist abzuschließen:'));
+    expect(a, contains('- "Test - ZZ LK"'));
+    expect(a, contains('Betreff: Glückwunsch'));
+    expect(a, contains('Du hast den Badge %badgename%.'));
+    expect(a, contains('Benachrichtigung an Ersteller: Bei jeder Verleihung'));
+    expect(a, contains('Bildbeschreibung: Ein Stern'));
+    expect(a, isNot(contains('Hilfe')));
+    expectNothingPrivate(a);
+  });
+
+  test('single view of an active, locked badge: frozen form read as text', () async {
+    final a = await read(32);
+    expect(a, contains('Beschreibung: Fixed description'));
+    expect(a, contains('schon_verliehen: ja'));
+    expectNothingPrivate(a);
+  });
+
+  test('a badge that the course does not list is never opened', () async {
+    final a = await read(99);
+    expect(a, contains('Badge 99 ist kein Badge von Kurs 12'));
+    expect(doppel.lesezugriffe.map((z) => z.was), isNot(contains('/badges/edit.php')));
+    expect(doppel.lesezugriffe.map((z) => z.was), isNot(contains('/badges/criteria.php')));
+  });
+
+  test('the front page course has no course badges', () async {
+    final a = await read(null, 1);
+    expect(a, contains('Website-Badges'));
+    expect(doppel.lesezugriffe.map((z) => z.was), isNot(contains('/badges/index.php')));
+  });
+
+  test('an overview of another course than asked is not used', () async {
+    expect(await read(null, 13), contains('gehört nicht zu Kurs 13'));
+    expect(doppel.lesezugriffe.map((z) => z.was), isNot(contains('/badges/edit.php')));
+  });
+
+  for (final (code, text) in [
+    ('badges/badgesdisabled', 'Badges sind auf dieser Instanz abgeschaltet'),
+    ('badges/coursebadgesdisabled', 'Badges für Kurse sind auf dieser Instanz abgeschaltet'),
+    ('moodle/nopermissions', 'fehlt das Recht'),
+  ]) {
+    test('error page $code: clear message', () async {
+      doppel.errorCode = code;
+      expect(await read(), contains(text));
+    });
+  }
+
+  test('no right to manage badges: the list without status is refused', () async {
+    doppel.viewerOnly = true;
+    expect(await read(), contains('fehlt das Recht, die Badges dieses Kurses zu verwalten'));
+  });
+
+  test('redirect to the front page (no capability): refused, not followed', () async {
+    doppel.schreibseiten['/badges/index.php'] = SchreibSeite((_) {}, wenn: (_) => true, ziel: (_) => '/');
+    final a = await read();
+    expect(a, contains('fehlt das Recht'));
+  });
+}

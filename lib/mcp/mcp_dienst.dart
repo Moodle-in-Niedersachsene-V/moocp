@@ -37,6 +37,7 @@ import 'bereiche/gruppierungen.dart';
 import 'bereiche/voraussetzungen.dart';
 import 'bereiche/konventionen.dart';
 import 'bereiche/kurs_aenderungen.dart';
+import 'bereiche/kursbadges.dart';
 import 'bereiche/lernlandkarten.dart';
 import 'bereiche/letter_steps.dart';
 import 'bereiche/sicherung_wiederherstellung.dart';
@@ -789,6 +790,7 @@ class McpDienst implements AufrufKontext {
     gruppierungenRegistrieren(bereich);
     voraussetzungenRegistrieren(bereich);
     registerLetterSteps(bereich);
+    registerCourseBadges(bereich);
     bildschirmfotoRegistrieren(bereich);
 
     aktivitaetsinhalteRegistrieren(bereich);

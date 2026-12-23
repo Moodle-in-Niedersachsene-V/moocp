@@ -53,6 +53,8 @@ import 'browserliste.dart';
 import 'instanzadresse.dart';
 import 'sicherung_regeln.dart';
 import 'wiederherstellung_regeln.dart';
+import 'course_badge_pages.dart';
+import 'formular_lesen.dart' show Seitenangaben;
 import 'gruppenueberschreibung_liste.dart';
 import 'sperrliste.dart';
 import 'sitzungs_waechter.dart';
@@ -356,6 +358,7 @@ class Erlaubt {
     this.nurNamenssperre = false,
     this.nurVoraussetzungen = false,
     this.nurGruppenueberschreibung = false,
+    this.nurKursbadge = false,
   });
   final String methode;
   final String pfad;
@@ -378,6 +381,11 @@ class Erlaubt {
   /// Gruppenüberschreibung eines Tests geändert oder gelöscht wird
   /// ([Gruppenueberschreibung]). [MoodleZugang.erlaubt] kennt sie nicht.
   final bool nurGruppenueberschreibung;
+
+  /// Whether the rule applies only to the one caller that reads course badges
+  /// ([CourseBadge]). [MoodleZugang.erlaubt] and [MoodleZugang.erlaubtZumLesen]
+  /// do not know it, so it never reaches a plugin.
+  final bool nurKursbadge;
 
   /// Ob die Regel eine Seite oder Datei nur liest: ein GET, das Inhalt oder
   /// Einstellungen zeigt, ohne in Moodle etwas zu ändern, und nicht nur als
@@ -619,6 +627,57 @@ class _EineGruppenueberschreibung extends _EingebauteWerkzeuge {
   @override
   bool erlaubt(String methode, Uri uri, Felder? formular, String? rumpf, Anhang? anhang) =>
       rumpf == null && anhang == null && _zugang.erlaubtFuerGruppenueberschreibung(methode, uri, formular, id);
+}
+
+/// A badge of a course that the app found itself in the badge overview of that
+/// course (#584, ADR 0046). The pages of a badge name only its number, and a
+/// number does not say whether the badge belongs to this course or to the site.
+/// The constructor is private, so no number from outside (for instance from the
+/// AI) can become a course badge.
+class CourseBadge {
+  CourseBadge._(this.course, BadgeRow row)
+      : id = row.id,
+        name = row.name,
+        status = row.status,
+        inactive = row.inactive,
+        criteria = row.criteria,
+        awarded = row.awarded;
+
+  final int course;
+  final int id;
+  final String name;
+
+  /// Moodle's status text, in the language of the account.
+  final String status;
+
+  /// Whether Moodle greys out the row: not available to learners.
+  final bool inactive;
+
+  /// The short criteria summary of the overview; empty without criteria.
+  final String criteria;
+
+  /// Whether the badge has been issued at least once; null if the overview does
+  /// not say. The number itself is not kept.
+  final bool? awarded;
+}
+
+/// Reads the pages of course badges: the overview and, for [badge], the pages
+/// of that badge. Neither the general blocklist exception nor the general
+/// allowlist applies.
+class _CourseBadgeCaller extends _EingebauteWerkzeuge {
+  _CourseBadgeCaller(super.zugang, [this.badge]);
+
+  final int? badge;
+
+  @override
+  String? gesperrtDurch(Uri uri) => sperrregelFuerKursbadge(uri, badge: badge);
+
+  @override
+  bool erlaubt(String methode, Uri uri, Felder? formular, String? rumpf, Anhang? anhang) =>
+      formular == null &&
+      rumpf == null &&
+      anhang == null &&
+      _zugang.erlaubtFuerKursbadge(methode, uri, badge: badge);
 }
 
 /// Die App selbst, wenn sie für die Datenschutzprüfung die Namen der Teilnehmenden
@@ -1154,6 +1213,28 @@ class MoodleZugang {
       formular: (f) =>
           f.length == 3 && _nummer(wertIn(f, 'id')) && wertIn(f, 'confirm') == '1' && _gesetzt(wertIn(f, 'sesskey')),
       nurGruppenueberschreibung: true,
+    ),
+    // ---- Course badges (#584, ADR 0046), only for the caller that reads them
+    // (moodle_zugang.dart, `CourseBadge`). Reading only.
+    Erlaubt(
+      'GET', r'^/badges/index\.php$', 'Kursbadges: Übersicht eines Kurses',
+      parameter: (q) =>
+          q.keys.every(const {'type', 'id', 'page'}.contains) &&
+          q['type'] == '2' &&
+          _nummer(q['id']) &&
+          q['id'] != '1' &&
+          (q['page'] == null || _nummer(q['page'])),
+      nurKursbadge: true,
+    ),
+    Erlaubt(
+      'GET', r'^/badges/edit\.php$', 'Kursbadge: Einstellungen und Benachrichtigung lesen',
+      parameter: (q) => q.length == 2 && _nummer(q['id']) && const {'badge', 'message'}.contains(q['action']),
+      nurKursbadge: true,
+    ),
+    Erlaubt(
+      'GET', r'^/badges/criteria\.php$', 'Kursbadge: Kriterien lesen',
+      parameter: (q) => q.length == 1 && _nummer(q['id']),
+      nurKursbadge: true,
     ),
     // ---- Anmelden
     Erlaubt(
@@ -2358,7 +2439,7 @@ class MoodleZugang {
     Anhang? anhang,
   ]) {
     for (final e in positivliste) {
-      if (e.nurNamenssperre || e.nurVoraussetzungen || e.nurGruppenueberschreibung) continue;
+      if (e.nurNamenssperre || e.nurVoraussetzungen || e.nurGruppenueberschreibung || e.nurKursbadge) continue;
       if (e.methode != methode || !RegExp(e.pfad).hasMatch(uri.path)) continue;
       if (e.parameter != null && !e.parameter!(uri.queryParameters)) continue;
       if (e.formular != null && (formular == null || !e.formular!(formular))) {
@@ -2379,7 +2460,7 @@ class MoodleZugang {
   /// Schreibvorgängen.
   bool erlaubtZumLesen(Uri uri) {
     for (final e in positivliste) {
-      if (e.nurNamenssperre || e.nurGruppenueberschreibung || !e.lesend || e.methode != 'GET' || !RegExp(e.pfad).hasMatch(uri.path)) continue;
+      if (e.nurNamenssperre || e.nurGruppenueberschreibung || e.nurKursbadge || !e.lesend || e.methode != 'GET' || !RegExp(e.pfad).hasMatch(uri.path)) continue;
       if (e.formular != null || e.anhang != null || e.inhalt != null) continue;
       if (e.parameter != null && !e.parameter!(uri.queryParameters)) continue;
       return true;
@@ -2423,6 +2504,77 @@ class MoodleZugang {
         RegExp(e.pfad).hasMatch(uri.path) &&
         e.parameter!(uri.queryParameters) &&
         (e.formular == null ? formular == null : formular != null && e.formular!(formular)));
+  }
+
+  /// Whether a rule for course badges ([Erlaubt.nurKursbadge]) allows this
+  /// request: a GET of the overview of a course or of a page of exactly
+  /// [badge]. Only the caller for course badges asks.
+  bool erlaubtFuerKursbadge(String methode, Uri uri, {required int? badge}) {
+    // The parameters exactly as sent: a repeated name would collapse in
+    // queryParameters.
+    if (uri.query.split('&').length != uri.queryParameters.length) return false;
+    if (uri.path != '/badges/index.php' && (badge == null || uri.queryParameters['id'] != '$badge')) return false;
+    return positivliste.any((e) =>
+        e.nurKursbadge && e.methode == methode && RegExp(e.pfad).hasMatch(uri.path) && e.parameter!(uri.queryParameters));
+  }
+
+  /// The most pages of the badge overview the app reads (30 badges a page).
+  static const _badgePagesAtMost = 100;
+
+  /// The badges of the course [course], from its badge overview (all pages of
+  /// the report). Only these can be read further.
+  Future<List<CourseBadge>> readCourseBadges(int course) async {
+    final badges = <int, CourseBadge>{};
+    var last = 0;
+    for (var page = 0; page <= last; page++) {
+      final r = await _badgePage(
+          _CourseBadgeCaller(this),
+          '/badges/index.php?type=2&id=$course${page == 0 ? '' : '&page=$page'}',
+          'die Badges von Kurs $course');
+      // A page of another course would name badges the caller must not open.
+      if (Seitenangaben.aus(r.text).kurs != course) {
+        throw MoodleFehler('Die Badge-Seite gehört nicht zu Kurs $course.');
+      }
+      final BadgeOverview overview;
+      try {
+        overview = parseBadgeOverview(r.text, course: course);
+      } on FormatException catch (e) {
+        throw MoodleFehler('Die Badges von Kurs $course sind nicht zu lesen: ${e.message}');
+      }
+      for (final row in overview.rows) {
+        badges[row.id] = CourseBadge._(course, row);
+      }
+      if (overview.lastPage > last) last = overview.lastPage;
+      if (last > _badgePagesAtMost) throw MoodleFehler('Zu viele Seiten mit Badges in Kurs $course.');
+    }
+    return [...badges.values];
+  }
+
+  /// The settings form of a course badge (also as text if Moodle freezes it).
+  Future<Antwort> courseBadgeSettings(CourseBadge b) => _badgePage(_CourseBadgeCaller(this, b.id),
+      '/badges/edit.php?id=${b.id}&action=badge', 'den Badge ${b.id} (Einstellungen)');
+
+  /// The message form of a course badge.
+  Future<Antwort> courseBadgeMessage(CourseBadge b) => _badgePage(_CourseBadgeCaller(this, b.id),
+      '/badges/edit.php?id=${b.id}&action=message', 'den Badge ${b.id} (Benachrichtigung)');
+
+  /// The criteria page of a course badge.
+  Future<Antwort> courseBadgeCriteria(CourseBadge b) => _badgePage(
+      _CourseBadgeCaller(this, b.id), '/badges/criteria.php?id=${b.id}', 'den Badge ${b.id} (Kriterien)');
+
+  Future<Antwort> _badgePage(Aufrufer caller, String path, String what) async {
+    final Antwort r;
+    try {
+      r = await lesenAls(caller, Uri.parse(path));
+    } on AnfrageGesperrt {
+      // Without rights Moodle redirects to the front page or to enrolment,
+      // which this caller never follows.
+      throw MoodleFehler('Moodle zeigt $what dem in moocp angemeldeten Konto nicht: Dafür fehlt das Recht im Kurs, '
+          'oder das Konto ist dort nicht eingeschrieben. $kontoHinweis');
+    }
+    final problem = badgeAccessProblem(r.status, r.text);
+    if (problem != null) throw MoodleFehler('$what: $problem');
+    return r;
   }
 
   /// Die Gruppenüberschreibungen des Tests [cmid], aus der Liste im

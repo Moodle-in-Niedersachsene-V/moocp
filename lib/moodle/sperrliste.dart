@@ -53,6 +53,26 @@ final RegExp _teilnehmendenseite = RegExp(r'^/user/index\.php\?id=[1-9]\d{0,9}&p
 /// Namen.
 final RegExp _ueberschreibungsRegel = RegExp(r'/mod/[a-z0-9]+/override(s|edit|delete)?\.php');
 
+/// The rule for badge pages. It stands alone because it -- and only it -- has
+/// a narrow exception for course badges (#584, ADR 0046), and only for the one
+/// caller that reads them ([sperrregelFuerKursbadge]). Recipients, awarding,
+/// own badges, issued badges, backpacks and site badges stay blocked.
+final RegExp _badgeRule = RegExp(r'/badges/');
+
+/// The overview of a course's badges (type=2), with the page number of the
+/// report. The front page course (id 1) is left out: its badges are not course
+/// badges.
+final RegExp _courseBadgeOverview =
+    RegExp(r'^/badges/index\.php\?type=2&id=(?!1(?:&|$))[1-9]\d{0,9}(&page=[1-9]\d{0,3})?$');
+
+/// The pages of one badge that name only its number: settings, message and
+/// criteria. Which number is allowed is decided by the caller.
+List<String> _courseBadgePages(int badge) => [
+      '/badges/edit.php?id=$badge&action=badge',
+      '/badges/edit.php?id=$badge&action=message',
+      '/badges/criteria.php?id=$badge',
+    ];
+
 /// Die zwei Seiten zu Gruppenüberschreibungen beim Test, die ohne Weiteres
 /// offen sind (geprüft am Moodle-Quelltext: nur Gruppennamen): die Liste im
 /// Gruppenmodus und das Formular für eine neue Gruppenüberschreibung.
@@ -102,7 +122,7 @@ final List<RegExp> _gesperrt = [
   _personenRegel,
   RegExp(r'/course/user\.php'),
   RegExp(r'/message/'),
-  RegExp(r'/badges/'),
+  _badgeRule,
   // Protokolle und Berichte
   RegExp(r'/report/'),
   // Einschreibung, Gruppen, Serververwaltung
@@ -168,14 +188,27 @@ String? sperrregelFuerNamenssperre(Uri uri) => _sperrregel(uri, namenssperre: tr
 /// (moodle_zugang.dart, `Gruppenueberschreibung`).
 String? sperrregelFuerGruppenueberschreibung(Uri uri, int id) => _sperrregel(uri, namenssperre: false, gruppenId: id);
 
-String? _sperrregel(Uri uri, {required bool namenssperre, int? gruppenId}) {
+/// The rule that blocks [uri] for the one caller that reads course badges
+/// (#584): like [sperrregel], except that the badge rule lets through the
+/// overview of a course and, with [badge], the pages of exactly that badge. A
+/// badge number does not say whether the badge belongs to a course or to the
+/// site; [badge] may therefore only come from the overview of a course
+/// (moodle_zugang.dart, `CourseBadge`).
+String? sperrregelFuerKursbadge(Uri uri, {int? badge}) =>
+    _sperrregel(uri, namenssperre: false, courseBadges: true, badgeId: badge);
+
+String? _sperrregel(Uri uri,
+    {required bool namenssperre, int? gruppenId, bool courseBadges = false, int? badgeId}) {
   final u = uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path;
   final einrichtung = _bewertungsschema.any((r) => r.hasMatch(u)) || _letterSteps.hasMatch(u);
   final sicherung = _sicherungDatei.hasMatch(u);
   final teilnehmende = namenssperre && _teilnehmendenseite.hasMatch(u);
   final gruppe = _gruppenUeberschreibungen.any((r) => r.hasMatch(u)) ||
       gruppenId != null && (u == '/mod/quiz/overrideedit.php?id=$gruppenId' || u == '/mod/quiz/overridedelete.php');
+  final badge = courseBadges &&
+      (_courseBadgeOverview.hasMatch(u) || badgeId != null && _courseBadgePages(badgeId).contains(u));
   for (final r in _gesperrt) {
+    if (badge && identical(r, _badgeRule)) continue;
     if (gruppe && identical(r, _ueberschreibungsRegel)) continue;
     if (einrichtung && identical(r, _notenRegel)) continue;
     if (sicherung && identical(r, _nutzerDateien)) continue;

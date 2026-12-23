@@ -13,6 +13,8 @@
 - Bücher: Einzelne Kapitel verbergen und zeigen; verborgene Kapitel erscheinen beim Lesen, und Anlegen, Verschieben, Ordnen und Löschen gehen auch in Büchern mit verborgenen Kapiteln.
 - Textfilter lassen sich je Kurs und je Aktivität lesen und auf an, aus oder Standard setzen (etwa die Glossar-Verlinkung auf einer Seite an und im Test aus), mit Freigabe und Rückleseprobe.
 - Tests: Das Gesamtfeedback lässt sich in beliebig vielen Stufen lesen, anlegen und ändern, mit Grenzen in Prozent oder Punkten.
+- Kursbadges: Die KI liest sie, legt sie an (auch viele auf einmal), ändert, kopiert, schaltet, archiviert und löscht sie nach Ihrer Freigabestufe (Löschen fragt immer) und schlägt Einsätze für den Unterricht vor. Wer welchen Badge hat, erfährt sie nicht; verliehen wird weiterhin nur in Moodle.
+- Sicherung und Wiederherstellung: Kursbadges kommen mit dem ganzen Kurs mit (nicht mit einzelnen Aktivitäten oder einer Auswahl), auch Sicherungen mit Verleihungen von Hand werden angenommen. Aus eigenen Sicherungen entfernt die App diese Verleihungen nach dem Herunterladen.
 - Notenstufen: Die KI liest die Notenstufen eines Kurses und legt sie nach Ihrer Freigabe fest, oder kehrt zum Standard der Website zurück.
 - Tests: Einzelne Seitenumbrüche setzen und entfernen, Testabschnitte anlegen, umbenennen und löschen sowie festlegen, dass eine Frage erst nach der vorigen beantwortbar ist, mit Freigabe und Rückleseprobe.
 - Tests: Safe Exam Browser: Werte, die im gewählten Modus ohne Wirkung wären, und eine Konfigurationsdatei außerhalb ihres Modus weist moocp jetzt ab, statt Erfolg zu melden; bei gesperrten Feldern (etwa nach Versuchen) sagt die Meldung, warum.

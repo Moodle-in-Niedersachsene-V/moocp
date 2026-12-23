@@ -1,6 +1,8 @@
 // Offline prüfbar: die Sperrliste. Die Fälle stammen aus der Prüfung der
 // Browser-Skills (pruefe-sperrliste.cjs); dazu die Dateibereiche unter
 // pluginfile.php und die Gegenprobe gegen die Positivliste der App.
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/moodle/browserliste.dart';
 import 'package:moocp/moodle/instanzadresse.dart';
@@ -384,6 +386,566 @@ void main() {
     );
     expect(z.erlaubt('GET', u), isTrue);
     expect(gesperrt(u), isTrue);
+  });
+
+  group('course badges (#584, ADR 0048): open for their own caller only', () {
+    Uri u(String a) => Uri.parse('https://m.example$a');
+    const open = [
+      '/badges/index.php?type=2&id=43',
+      '/badges/index.php?type=2&id=43&page=1',
+      '/badges/edit.php?id=31&action=badge',
+      '/badges/edit.php?id=31&action=message',
+      '/badges/criteria.php?id=31',
+    ];
+
+    test('the general blocklist keeps every badge page shut', () {
+      for (final a in open) {
+        expect(gesperrt(u(a)), isTrue, reason: a);
+      }
+    });
+
+    test('the badge caller opens exactly the measured pages of that badge', () {
+      for (final a in open) {
+        expect(sperrregelFuerKursbadge(u(a), badge: 31), isNull, reason: a);
+      }
+      // Without a badge number only the overview of a course is open.
+      expect(sperrregelFuerKursbadge(u(open.first)), isNull);
+      expect(sperrregelFuerKursbadge(u(open[2])), isNotNull);
+      for (final a in [
+        '/badges/edit.php?id=32&action=badge',
+        '/badges/edit.php?id=31&action=new',
+        '/badges/edit.php?id=31',
+        '/badges/edit.php?id=31&action=badge&userid=45',
+        '/badges/edit.php?courseid=43&action=new',
+        '/badges/criteria.php?id=32',
+        '/badges/criteria.php?id=31&update=1',
+      ]) {
+        expect(sperrregelFuerKursbadge(u(a), badge: 31), isNotNull, reason: a);
+      }
+    });
+
+    for (final (name, address) in [
+      ('recipients', '/badges/recipients.php?id=31'),
+      ('award', '/badges/award.php?id=31'),
+      ('own badges', '/badges/mybadges.php'),
+      ('one issued badge', '/badges/badge.php?hash=abc123'),
+      ('backpack settings', '/badges/mybackpack.php'),
+      ('backpack connection', '/badges/backpack-connect.php'),
+      ('backpack export', '/badges/backpack-add.php?hash=abc123'),
+      ('site badges', '/badges/index.php?type=1'),
+      ('site badges with a course number', '/badges/index.php?type=1&id=43'),
+      ('course number 0', '/badges/index.php?type=2&id=0'),
+      ('the front page course', '/badges/index.php?type=2&id=1'),
+      ('the delete address of the overview', '/badges/index.php?type=2&id=43&delete=31'),
+      ('overview of a badge', '/badges/overview.php?id=31'),
+      ('badge image', '/pluginfile.php/55/badges/badgeimage/31/f1'),
+      ('user badge image', '/pluginfile.php/55/badges/userbadge/31/abc123'),
+    ]) {
+      test('stays blocked: $name', () {
+        expect(gesperrt(u(address)), isTrue);
+        expect(sperrregelFuerKursbadge(u(address), badge: 31), isNotNull);
+      });
+    }
+
+    const extras = [
+      '/badges/endorsement.php?id=31',
+      '/badges/alignment.php?id=31',
+      '/badges/alignment.php?id=31&action=add',
+      '/badges/alignment.php?id=31&action=add&alignmentid=0',
+      '/badges/alignment.php?id=31&action=edit&alignmentid=5',
+      '/badges/alignment_action.php?id=31&alignmentid=5&action=remove&sesskey=abc123',
+      '/badges/related.php?id=31',
+      '/badges/related.php?id=31&action=add',
+      '/badges/related_action.php?badgeid=31&relatedid=32&action=remove&sesskey=abc123',
+    ];
+
+    test('the extras open only for the badge and its related badges of the course (#588)', () {
+      for (final a in extras) {
+        expect(gesperrt(u(a)), isTrue, reason: a);
+        expect(sperrregelFuerKursbadge(u(a), badge: 31, related: const {32}), isNull, reason: a);
+        expect(sperrregelFuerKursbadge(u(a), badge: 33, related: const {32}), isNotNull, reason: a);
+        expect(sperrregelFuerKursbadge(u(a)), isNotNull, reason: a);
+      }
+      for (final a in [
+        '/badges/related_action.php?badgeid=31&relatedid=90&action=remove&sesskey=abc123',
+        '/badges/related_action.php?badgeid=31&relatedid=32&action=add&sesskey=abc123',
+        '/badges/related.php?id=31&action=add&userid=45',
+        '/badges/alignment.php?id=31&action=add&alignmentid=5',
+        '/badges/alignment_action.php?id=31&alignmentid=5&action=remove',
+        '/badges/endorsement.php?id=31&msg=x',
+      ]) {
+        expect(sperrregelFuerKursbadge(u(a), badge: 31, related: const {32}), isNotNull, reason: a);
+      }
+      expect(
+          sperrregelFuerKursbadge(u(extras.last), badge: 31), isNotNull, reason: 'no related badge of the course');
+    });
+
+    test('the allowlist of the extras: no foreign badge in address or form (#588)', () {
+      final z = MoodleZugang(Protokoll());
+      bool may(String method, String a, {Felder? form, Set<int> related = const {32}}) =>
+          z.erlaubtFuerKursbadge(method, u(a), badge: 31, related: related, formular: form);
+      for (final a in extras.where((a) => !a.contains('alignmentid=0'))) {
+        expect(may('GET', a), isTrue, reason: a);
+        expect(z.erlaubt('GET', u(a)), isFalse, reason: a);
+        expect(z.erlaubtZumLesen(u(a)), isFalse, reason: a);
+        expect(PluginAufrufer(z, 'zz').gesperrtDurch(u(a)), isNotNull, reason: a);
+      }
+      Felder form(String marker, List<MapEntry<String, String>> more) =>
+          [MapEntry(marker, '1'), const MapEntry('sesskey', 's'), ...more];
+      const related = '/badges/related.php?id=31&action=add';
+      const marker = '_qf__core_badges_form_related';
+      expect(may('POST', related, form: form(marker, const [MapEntry('relatedbadgeids[]', '32')])), isTrue);
+      expect(may('POST', related, form: form(marker, const [MapEntry('relatedbadgeids[]', '90')])), isFalse);
+      expect(may('POST', related, form: form(marker, const [])), isFalse);
+      expect(
+          may('POST', related,
+              form: form(marker, const [MapEntry('relatedbadgeids[]', '32'), MapEntry('relatedbadgeids', '90')])),
+          isFalse);
+      const endorsement = '/badges/endorsement.php?id=31';
+      expect(may('POST', endorsement, form: form('_qf__endorsement_form', const [])), isTrue);
+      expect(may('POST', endorsement, form: form('_qf__endorsement_form', const [MapEntry('id', '32')])), isFalse);
+      expect(may('POST', '/badges/alignment.php?id=31&action=add&alignmentid=0',
+          form: form('_qf__alignment_form', const [MapEntry('alignmentid', '5')])), isFalse);
+
+      // The hidden fields of formslib repeat the address; anything else is refused.
+      for (final (address, marker, hidden, more) in [
+        (endorsement, '_qf__endorsement_form', {'id': '31'}, <MapEntry<String, String>>[]),
+        ('/badges/alignment.php?id=31&action=add&alignmentid=0', '_qf__alignment_form',
+            {'id': '31', 'action': 'add', 'alignmentid': '0'}, <MapEntry<String, String>>[]),
+        ('/badges/alignment.php?id=31&action=edit&alignmentid=5', '_qf__alignment_form',
+            {'id': '31', 'action': 'edit', 'alignmentid': '5'}, <MapEntry<String, String>>[]),
+        (related, '_qf__core_badges_form_related', {'id': '31', 'action': 'add'},
+            const [MapEntry('relatedbadgeids[]', '32')]),
+      ]) {
+        bool post(Map<String, String> fields) =>
+            may('POST', address, form: form(marker, [...fields.entries, ...more]));
+        expect(post(hidden), isTrue, reason: address);
+        for (final key in hidden.keys) {
+          expect(post({...hidden, key: key == 'action' ? 'remove' : '32'}), isFalse, reason: '$address $key');
+        }
+        for (final key in ['badgeid', 'relatedid', 'cancel']) {
+          expect(post({...hidden, key: '31'}), isFalse, reason: '$address $key');
+        }
+      }
+      expect(may('POST', endorsement, form: form('_qf__endorsement_form', const [MapEntry('action', 'add')])), isFalse);
+    });
+
+    test('plugins do not get them from the allowlist of the app', () {
+      final z = MoodleZugang(Protokoll());
+      for (final a in open) {
+        expect(z.erlaubt('GET', u(a)), isFalse, reason: a);
+        expect(z.erlaubtZumLesen(u(a)), isFalse, reason: a);
+        expect(PluginAufrufer(z, 'zz').gesperrtDurch(u(a)), isNotNull, reason: a);
+      }
+    });
+
+    test('the allowlist of the badge caller: GET of that badge only', () {
+      final z = MoodleZugang(Protokoll());
+      for (final a in open) {
+        expect(z.erlaubtFuerKursbadge('GET', u(a), badge: 31), isTrue, reason: a);
+        expect(z.erlaubtFuerKursbadge('POST', u(a), badge: 31), isFalse, reason: a);
+      }
+      expect(z.erlaubtFuerKursbadge('GET', u('/badges/edit.php?id=32&action=badge'), badge: 31), isFalse);
+      expect(z.erlaubtFuerKursbadge('GET', u('/badges/edit.php?id=31&action=badge&id=32'), badge: 31), isFalse);
+      expect(z.erlaubtFuerKursbadge('GET', u('/badges/criteria.php?id=31'), badge: null), isFalse);
+      expect(z.erlaubtFuerKursbadge('GET', u('/course/view.php?id=43'), badge: 31), isFalse);
+    });
+  });
+
+  group('course badges (#587): further criteria of one badge', () {
+    Uri u(String a) => Uri.parse('https://m.example$a');
+    String settings(int type, {bool stored = false}) =>
+        '/badges/criteria_settings.php?badgeid=31&type=$type${stored ? '&edit=1' : ''}';
+    String remove(int type) => '/badges/criteria_action.php?badgeid=31&delete=1&type=$type&confirm=1&sesskey=abc';
+    const overall = '/badges/criteria.php?id=31&sesskey=abc&update=2';
+    final open = [
+      for (final type in [1, 2, 4, 7]) ...[settings(type), settings(type, stored: true), remove(type)],
+      overall,
+    ];
+
+    test('activity, manual, course and other badges, and the overall method: that badge only', () {
+      for (final a in open) {
+        expect(gesperrt(u(a)), isTrue, reason: a);
+        expect(sperrregelFuerKursbadge(u(a), badge: 31), isNull, reason: a);
+        expect(sperrregelFuerKursbadge(u(a), badge: 32), isNotNull, reason: a);
+        expect(sperrregelFuerKursbadge(u(a)), isNotNull, reason: a);
+      }
+    });
+
+    for (final type in [0, 3, 5, 6, 8, 9, 10, 12, 71]) {
+      test('criterion type $type stays blocked', () {
+        final z = MoodleZugang(Protokoll());
+        for (final a in [settings(type), settings(type, stored: true), remove(type)]) {
+          expect(sperrregelFuerKursbadge(u(a), badge: 31), isNotNull, reason: a);
+          expect(z.erlaubtFuerKursbadge('GET', u(a), badge: 31), isFalse, reason: a);
+        }
+      });
+    }
+
+    for (final (name, address) in [
+      ('award by hand', '/badges/award.php?id=31'),
+      ('overall method without sesskey', '/badges/criteria.php?id=31&update=1'),
+      ('overall method 3', '/badges/criteria.php?id=31&sesskey=abc&update=3'),
+      ('add a course to a course set', '/badges/criteria_settings.php?badgeid=31&type=4&addcourse=1'),
+    ]) {
+      test('stays blocked: $name', () {
+        expect(sperrregelFuerKursbadge(u(address), badge: 31), isNotNull);
+      });
+    }
+
+    test('the allowlist: reading, removing and the overall method are GET', () {
+      final z = MoodleZugang(Protokoll());
+      for (final a in open) {
+        expect(z.erlaubtFuerKursbadge('GET', u(a), badge: 31), isTrue, reason: a);
+        expect(z.erlaubt('GET', u(a)), isFalse, reason: a);
+        expect(z.erlaubtZumLesen(u(a)), isFalse, reason: a);
+        expect(PluginAufrufer(z, 'zz').gesperrtDurch(u(a)), isNotNull, reason: a);
+      }
+    });
+
+    const base = [MapEntry('_qf__edit_criteria_form', '1'), MapEntry('sesskey', 'k')];
+    const bodies = {
+      1: [MapEntry('module_101', '101')],
+      2: [MapEntry('role_3', '3')],
+      4: [MapEntry('course_12', '12')],
+      7: [MapEntry('badge_badges[]', '32')],
+    };
+
+    test('the allowlist: saving takes only the fields of its own type', () {
+      final z = MoodleZugang(Protokoll());
+      for (final MapEntry(key: type, value: body) in bodies.entries) {
+        for (final other in bodies.entries) {
+          expect(
+              z.erlaubtFuerKursbadge('POST', u(settings(type)),
+                  badge: 31, course: 12, otherBadges: {32}, formular: [...other.value, ...base]),
+              other.key == type,
+              reason: '$type ${other.value}');
+        }
+        expect(z.erlaubtFuerKursbadge('POST', u(settings(type)), badge: 31, course: 12, formular: base), isFalse);
+        expect(body, isNotEmpty);
+      }
+    });
+
+    test('the allowlist: only the own course and other badges of that course', () {
+      final z = MoodleZugang(Protokoll());
+      bool save(int type, List<MapEntry<String, String>> body) => z.erlaubtFuerKursbadge('POST', u(settings(type)),
+          badge: 31, course: 12, otherBadges: {32}, formular: [...body, ...base]);
+      expect(save(4, const [MapEntry('course_13', '13')]), isFalse);
+      expect(save(4, const [MapEntry('course_12', '12'), MapEntry('course_13', '13')]), isFalse);
+      expect(save(7, const [MapEntry('badge_badges[]', '99')]), isFalse);
+      expect(save(7, const [MapEntry('badge_badges[]', '32'), MapEntry('badge_badges[]', '99')]), isFalse);
+      expect(save(7, const [MapEntry('badge_badges[]', '32')]), isTrue);
+    });
+  });
+
+  group('course badges (#590): archiving and deleting, one badge of one course', () {
+    Uri u(String a) => Uri.parse('https://m.example$a');
+    String address(String action, {int course = 43, int badge = 31}) =>
+        '/badges/index.php?type=2&id=$course&$action=$badge&confirm=1&sesskey=abc123';
+    const removals = ['archive', 'delete'];
+    BadgeRemoval removalOf(String action, int course) =>
+        (action: BadgeRemovalAction.values.byName(action), course: course);
+
+    test('only the caller made for that removal may send it', () {
+      final z = MoodleZugang(Protokoll());
+      for (final action in removals) {
+        final a = u(address(action));
+        final removal = removalOf(action, 43);
+        final other = removalOf(removals.firstWhere((x) => x != action), 43);
+        expect(gesperrt(a), isTrue, reason: action);
+        expect(sperrregelFuerKursbadge(a, badge: 31, removal: removal), isNull, reason: action);
+        expect(z.erlaubtFuerKursbadge('GET', a, badge: 31, removal: removal), isTrue, reason: action);
+        expect(z.erlaubtFuerKursbadge('POST', a, badge: 31, removal: removal), isFalse, reason: action);
+        for (final r in [null, other]) {
+          expect(sperrregelFuerKursbadge(a, badge: 31, removal: r), isNotNull, reason: '$action $r');
+          expect(z.erlaubtFuerKursbadge('GET', a, badge: 31, removal: r), isFalse, reason: '$action $r');
+        }
+        expect(sperrregelFuerKursbadge(a, removal: removal), isNotNull);
+        expect(z.erlaubt('GET', a), isFalse, reason: action);
+        expect(z.erlaubtZumLesen(a), isFalse, reason: action);
+        expect(PluginAufrufer(z, 'zz').gesperrtDurch(a), isNotNull, reason: action);
+      }
+    });
+
+    for (final action in removals) {
+      for (final (name, address) in [
+        ('a foreign badge', address(action, badge: 32)),
+        ('another course', address(action, course: 44)),
+        ('site badges', '/badges/index.php?type=1&$action=31&confirm=1&sesskey=abc'),
+        ('the front page course', address(action, course: 1)),
+        ('without confirm', '/badges/index.php?type=2&id=43&$action=31&sesskey=abc'),
+        ('confirm 0', '/badges/index.php?type=2&id=43&$action=31&confirm=0&sesskey=abc'),
+        ('without sesskey', '/badges/index.php?type=2&id=43&$action=31&confirm=1'),
+        ('both actions', '${address(action)}&${action == 'delete' ? 'archive' : 'delete'}=31'),
+        ('a repeated parameter', '${address(action)}&$action=32'),
+      ]) {
+        test('$action stays blocked: $name', () {
+          final z = MoodleZugang(Protokoll());
+          final removal = removalOf(action, name == 'the front page course' ? 1 : 43);
+          expect(sperrregelFuerKursbadge(u(address), badge: 31, removal: removal), isNotNull);
+          expect(z.erlaubtFuerKursbadge('GET', u(address), badge: 31, removal: removal), isFalse);
+        });
+      }
+    }
+  });
+
+  group('course badges (#586): changing and copying one badge', () {
+    Uri u(String a) => Uri.parse('https://m.example$a');
+    const copy = '/badges/action.php?id=31&copy=1&sesskey=abc';
+    const remove = '/badges/criteria_action.php?badgeid=31&delete=1&type=1&confirm=1&sesskey=abc';
+    const save = '/badges/edit.php';
+    const stored = '/badges/criteria_settings.php?badgeid=31&type=1&edit=1';
+
+    test('closed for everyone else, open for the caller of that badge', () {
+      for (final a in [copy, remove, save, stored]) {
+        expect(gesperrt(u(a)), isTrue, reason: a);
+        expect(sperrregelFuerKursbadge(u(a), badge: 31), isNull, reason: a);
+      }
+      for (final a in [copy, remove, stored]) {
+        expect(sperrregelFuerKursbadge(u(a), badge: 32), isNotNull, reason: a);
+        expect(sperrregelFuerKursbadge(u(a)), isNotNull, reason: a);
+      }
+    });
+
+    for (final (name, address) in [
+      ('action without copy', '/badges/action.php?id=31&sesskey=abc'),
+      ('action copy=0', '/badges/action.php?id=31&copy=0&sesskey=abc'),
+      ('action delete', '/badges/action.php?id=31&delete=1&sesskey=abc'),
+      ('action award', '/badges/action.php?id=31&copy=1&award=1&sesskey=abc'),
+      ('copy without sesskey', '/badges/action.php?id=31&copy=1'),
+      ('copy with a return address', '/badges/action.php?id=31&copy=1&sesskey=abc&return=/x'),
+      ('copy of another badge', '/badges/action.php?id=32&copy=1&sesskey=abc'),
+      ('remove without confirm', '/badges/criteria_action.php?badgeid=31&delete=1&type=1&sesskey=abc'),
+      ('remove a competency criterion', '/badges/criteria_action.php?badgeid=31&delete=1&type=9&confirm=1&sesskey=abc'),
+      ('remove on another badge', '/badges/criteria_action.php?badgeid=32&delete=1&type=1&confirm=1&sesskey=abc'),
+      ('delete a badge', '/badges/index.php?type=2&id=43&delete=31&confirm=1&sesskey=abc'),
+    ]) {
+      test('stays blocked: $name', () {
+        expect(sperrregelFuerKursbadge(u(address), badge: 31), isNotNull);
+      });
+    }
+
+    const sesskey = MapEntry('sesskey', 'k');
+    const settings = [
+      MapEntry('id', '31'),
+      MapEntry('action', 'badge'),
+      MapEntry('_qf__core_badges_form_badge', '1'),
+      sesskey,
+    ];
+    const message = [
+      MapEntry('id', '31'),
+      MapEntry('action', 'message'),
+      MapEntry('_qf__core_badges_form_message', '1'),
+      sesskey,
+    ];
+
+    test('the allowlist: the two forms of that badge, its criterion, copying', () {
+      final z = MoodleZugang(Protokoll());
+      expect(z.erlaubtFuerKursbadge('POST', u(save), badge: 31, formular: settings), isTrue);
+      expect(z.erlaubtFuerKursbadge('POST', u(save), badge: 31, formular: message), isTrue);
+      expect(z.erlaubtFuerKursbadge('GET', u(copy), badge: 31), isTrue);
+      expect(z.erlaubtFuerKursbadge('GET', u(remove), badge: 31), isTrue);
+      expect(z.erlaubtFuerKursbadge('POST', u(copy), badge: 31, formular: settings), isFalse);
+      expect(z.erlaubtFuerKursbadge('GET', u(save), badge: 31), isFalse);
+      for (final form in [
+        [...settings, const MapEntry('id', '32')],
+        [for (final f in settings) f.key == 'id' ? const MapEntry('id', '32') : f],
+        [for (final f in settings) f.key == 'action' ? const MapEntry('action', 'new') : f],
+        [for (final f in settings) if (f.key != 'id') f],
+        [...message, const MapEntry('action', 'badge')],
+        [...settings, const MapEntry('cancel', 'x')],
+        [...settings.take(3)],
+      ]) {
+        expect(z.erlaubtFuerKursbadge('POST', u(save), badge: 31, formular: form), isFalse, reason: '$form');
+      }
+      expect(z.erlaubtFuerKursbadge('POST', u(save), badge: null, formular: settings), isFalse);
+    });
+
+    test('the caller for a new badge cannot save an existing one', () {
+      final z = MoodleZugang(Protokoll());
+      const course = MapEntry('courseid', '12');
+      for (final form in [
+        [...settings, course],
+        [...message, course],
+        [...settings.skip(1), course],
+      ]) {
+        expect(z.erlaubtFuerKursbadge('POST', u(save), newBadgeCourse: 12, formular: form), isFalse, reason: '$form');
+      }
+    });
+
+    test('plugins reach none of it', () {
+      final z = MoodleZugang(Protokoll());
+      for (final a in [copy, remove, save, stored]) {
+        expect(z.erlaubt('GET', u(a)), isFalse, reason: a);
+        expect(z.erlaubtZumLesen(u(a)), isFalse, reason: a);
+        expect(PluginAufrufer(z, 'zz').gesperrtDurch(u(a)), isNotNull, reason: a);
+      }
+    });
+  });
+
+  group('course badges (#589): the switching services, for one badge only', () {
+    Uri u(String service) => Uri.parse('https://m.example/lib/ajax/service.php?sesskey=k&info=$service');
+    String body(String service, Object ids) => jsonEncode([
+          {'index': 0, 'methodname': service, 'args': {'badgeids': ids}},
+        ]);
+    const services = ['core_badges_enable_badges', 'core_badges_disable_badges'];
+
+    test('the badge caller may switch exactly its badge', () {
+      final z = MoodleZugang(Protokoll());
+      for (final s in services) {
+        expect(sperrregelFuerKursbadge(u(s), badge: 31), isNull, reason: s);
+        expect(z.erlaubtFuerKursbadge('POST', u(s), badge: 31, rumpf: body(s, [31])), isTrue, reason: s);
+        for (final ids in [
+          [32],
+          [31, 32],
+          <int>[],
+          ['31'],
+          31,
+        ]) {
+          expect(z.erlaubtFuerKursbadge('POST', u(s), badge: 31, rumpf: body(s, ids)), isFalse, reason: '$s $ids');
+        }
+        expect(z.erlaubtFuerKursbadge('POST', u(s), badge: null, rumpf: body(s, [31])), isFalse);
+        expect(z.erlaubtFuerKursbadge('POST', u(s), badge: 31), isFalse);
+        expect(z.erlaubtFuerKursbadge('GET', u(s), badge: 31), isFalse);
+      }
+      // The method name of the body has to be the one of the address.
+      expect(z.erlaubtFuerKursbadge('POST', u(services.first), badge: 31, rumpf: body(services.last, [31])), isFalse);
+      expect(z.erlaubtFuerKursbadge('POST', u('core_badges_get_badge'), badge: 31,
+          rumpf: body('core_badges_get_badge', [31])), isFalse);
+    });
+
+    test('nobody else: neither the tools nor a plugin', () {
+      final z = MoodleZugang(Protokoll());
+      for (final s in services) {
+        expect(z.dienste.keys, isNot(contains(s)));
+        expect(z.erlaubt('POST', u(s), null, body(s, [31])), isFalse, reason: s);
+        expect(z.erlaubtZumLesen(u(s)), isFalse, reason: s);
+      }
+    });
+  });
+
+  group('course badges (#585): creating a badge and its activity criterion', () {
+    Uri u(String a) => Uri.parse('https://m.example$a');
+    const sesskey = MapEntry('sesskey', 'k');
+    final newBadge = [
+      const MapEntry('courseid', '43'),
+      const MapEntry('action', 'new'),
+      const MapEntry('_qf__core_badges_form_badge', '1'),
+      sesskey,
+    ];
+    final criterion = [
+      const MapEntry('_qf__edit_criteria_form', '1'),
+      const MapEntry('module_101', '101'),
+      const MapEntry('agg', '1'),
+      sesskey,
+    ];
+
+    test('the caller for a new badge opens the form of exactly that course', () {
+      for (final a in ['/badges/edit.php?courseid=43&action=new', '/badges/edit.php']) {
+        expect(gesperrt(u(a)), isTrue, reason: a);
+        expect(sperrregelFuerKursbadge(u(a), newBadgeCourse: 43), isNull, reason: a);
+      }
+      // The bare address is also where the edit forms of one badge go (#586);
+      // the form for a new badge stays with its own caller.
+      expect(sperrregelFuerKursbadge(u('/badges/edit.php?courseid=43&action=new'), badge: 31), isNotNull);
+    });
+
+    for (final (name, address) in [
+      ('site badge, course 0', '/badges/edit.php?courseid=0&action=new'),
+      ('front page course', '/badges/edit.php?courseid=1&action=new'),
+      ('another course', '/badges/edit.php?courseid=44&action=new'),
+      ('the old new-badge page', '/badges/newbadge.php?type=2&id=43'),
+      ('extra parameter', '/badges/edit.php?courseid=43&action=new&userid=45'),
+      ('site badge form', '/badges/edit.php?action=new'),
+      ('a foreign badge', '/badges/edit.php?id=32&action=badge'),
+      ('recipients', '/badges/recipients.php?id=31'),
+    ]) {
+      test('stays blocked for the new-badge caller: $name', () {
+        expect(sperrregelFuerKursbadge(u(address), newBadgeCourse: 43), isNotNull);
+        expect(sperrregelFuerKursbadge(u(address), newBadgeCourse: 1), isNotNull);
+      });
+    }
+
+    test('the address a new badge is saved to: no site badge, no plugin', () {
+      final z = MoodleZugang(Protokoll());
+      final site = [for (final f in newBadge) f.key == 'courseid' ? const MapEntry('courseid', '1') : f];
+      expect(sperrregelFuerKursbadge(u('/badges/edit.php'), newBadgeCourse: 1), isNotNull);
+      expect(z.erlaubtFuerKursbadge('POST', u('/badges/edit.php'), newBadgeCourse: 1, formular: site), isFalse);
+      expect(z.erlaubtFuerKursbadge('POST', u('/badges/edit.php'), newBadgeCourse: 43, formular: site), isFalse);
+      expect(PluginAufrufer(z, 'zz').gesperrtDurch(u('/badges/edit.php')), isNotNull);
+    });
+
+    test('the criterion pages of one badge, activity completion', () {
+      for (final a in [
+        '/badges/criteria_settings.php?badgeid=31&type=1',
+        '/badges/criteria_settings.php?badgeid=31&type=1&edit=1',
+      ]) {
+        expect(gesperrt(u(a)), isTrue, reason: a);
+        expect(sperrregelFuerKursbadge(u(a), badge: 31), isNull, reason: a);
+        expect(sperrregelFuerKursbadge(u(a)), isNotNull, reason: a);
+        expect(sperrregelFuerKursbadge(u(a), badge: 32), isNotNull, reason: a);
+      }
+      for (final a in [
+        '/badges/criteria_settings.php?badgeid=31&type=9',
+        '/badges/criteria_settings.php?badgeid=31&type=1&crit=3',
+        '/badges/criteria_settings.php?badgeid=31',
+        '/badges/criteria_action.php?badgeid=31&delete=1',
+      ]) {
+        expect(sperrregelFuerKursbadge(u(a), badge: 31), isNotNull, reason: a);
+      }
+    });
+
+    test('the allowlist: GET the forms, POST only with the fields of this badge', () {
+      final z = MoodleZugang(Protokoll());
+      const form = '/badges/edit.php?courseid=43&action=new';
+      expect(z.erlaubtFuerKursbadge('GET', u(form), newBadgeCourse: 43), isTrue);
+      expect(z.erlaubtFuerKursbadge('POST', u(form), newBadgeCourse: 43, formular: newBadge), isFalse);
+      expect(z.erlaubtFuerKursbadge('GET', u('/badges/edit.php'), newBadgeCourse: 43), isFalse);
+      expect(z.erlaubtFuerKursbadge('POST', u('/badges/edit.php'), newBadgeCourse: 43, formular: newBadge), isTrue);
+      for (final (name, fields) in [
+        ('an existing badge', [...newBadge, const MapEntry('id', '7')]),
+        ('another course', [...newBadge, const MapEntry('courseid', '44')]),
+        ('a site badge', [for (final f in newBadge) if (f.key != 'courseid') f]),
+        ('another action', [...newBadge, const MapEntry('action', 'badge')]),
+        ('no form marker', [for (final f in newBadge) if (!f.key.startsWith('_qf__')) f]),
+      ]) {
+        expect(z.erlaubtFuerKursbadge('POST', u('/badges/edit.php'), newBadgeCourse: 43, formular: fields), isFalse,
+            reason: name);
+      }
+
+      const settings = '/badges/criteria_settings.php?badgeid=31&type=1';
+      expect(z.erlaubtFuerKursbadge('GET', u(settings), badge: 31), isTrue);
+      expect(z.erlaubtFuerKursbadge('POST', u(settings), badge: 31, formular: criterion), isTrue);
+      // A stored criterion is saved to the address with edit=1 (#586).
+      expect(z.erlaubtFuerKursbadge('POST', u('$settings&edit=1'), badge: 31, formular: criterion), isTrue);
+      expect(z.erlaubtFuerKursbadge('POST', u('$settings&edit=2'), badge: 31, formular: criterion), isFalse);
+      expect(z.erlaubtFuerKursbadge('POST', u(settings), badge: 32, formular: criterion), isFalse);
+      for (final (name, fields) in [
+        ('another badge in the body', [...criterion, const MapEntry('badgeid', '32')]),
+        ('another type in the body', [...criterion, const MapEntry('type', '2')]),
+        ('editing in the body', [...criterion, const MapEntry('edit', '1')]),
+        ('adding a course', [...criterion, const MapEntry('addcourse', 'x')]),
+        ('no activity ticked', [for (final f in criterion) f.key == 'module_101' ? const MapEntry('module_101', '0') : f]),
+        ('no form marker', [for (final f in criterion) if (!f.key.startsWith('_qf__')) f]),
+      ]) {
+        expect(z.erlaubtFuerKursbadge('POST', u(settings), badge: 31, formular: fields), isFalse, reason: name);
+      }
+    });
+
+    test('plugins and the general allowlist get none of them', () {
+      final z = MoodleZugang(Protokoll());
+      for (final a in [
+        '/badges/edit.php?courseid=43&action=new',
+        '/badges/criteria_settings.php?badgeid=31&type=1',
+        '/badges/criteria_settings.php?badgeid=31&type=1&edit=1',
+      ]) {
+        expect(z.erlaubt('GET', u(a)), isFalse, reason: a);
+        expect(z.erlaubtZumLesen(u(a)), isFalse, reason: a);
+        expect(PluginAufrufer(z, 'zz').gesperrtDurch(u(a)), isNotNull, reason: a);
+      }
+      expect(z.erlaubt('POST', u('/badges/edit.php'), newBadge), isFalse);
+      expect(z.erlaubt('POST', u('/badges/criteria_settings.php?badgeid=31&type=1'), criterion), isFalse);
+    });
   });
 
   group('Ausnahme Sicherungsdatei unter user/backup', () {

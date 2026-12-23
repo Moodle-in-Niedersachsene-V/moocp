@@ -12,6 +12,9 @@ import 'package:moocp/plugin/moodle_lesen.dart' show PluginAufrufer;
 import 'package:moocp/protokoll.dart';
 
 const mussSperren = [
+  '/blocks/completion_progress/overview.php?instanceid=7&courseid=12',
+  '/blocks/completion_progress/overview.php',
+  '/lib/ajax/service.php?sesskey=x&info=block_completion_progress_get_blockinstance_data',
   '/mod/assign/view.php?id=123&action=grading',
   '/mod/assign/view.php?id=123&action=grader&userid=45',
   '/mod/assign/grader.php?id=123',
@@ -126,6 +129,7 @@ const mussSperren = [
 ];
 
 const mussDurchlassen = [
+  '/blocks/completion_progress/css.php?v=1',
   // Moodles Sitzungsdienste für die SSO-Sitzung (E41)
   '/lib/ajax/service.php?sesskey=abc&info=core_session_time_remaining&nosessionupdate=true',
   '/lib/ajax/service.php?sesskey=abc&info=core_session_touch',

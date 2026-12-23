@@ -71,6 +71,10 @@ Moodles Umformung von Text beim Anzeigen, etwa Formelsatz (MathJax) oder Verlink
 _Englisch_: text filter
 _Vermeiden_: Plugin als Bezeichnung für einen Textfilter
 
+**Kursblock**:
+Ein Kasten neben den Inhalten eines Kurses, den Moodle oder ein Plugin füllt; er erscheint je nach Einstellung nur auf der Kursseite oder auf allen Seiten des Kurses. Die App kennt bisher nur den Block „Abschlussfortschritt“.
+_Englisch_: course block
+
 **Notenstufen**:
 Die Einrichtung eines Kurses, die Prozentbereichen Bezeichnungen zuordnet. Ein Kurs hat eigene Stufen oder übernimmt den Standard der Website.
 _Englisch_: grade letters

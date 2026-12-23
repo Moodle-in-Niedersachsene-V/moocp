@@ -1,6 +1,6 @@
-// Unterkurs (mod_subcourse, #212): aktivitaet_anlegen und aendern gegen ein
-// Doppel seines Formulars. Der Zielkurs wird mit Kursnummer und Kursname
-// verlangt und nie still gewechselt.
+// Subcourse (mod_subcourse, #212): aktivitaet_anlegen and aendern against a
+// double of its form. The target course is required with course number and
+// course name and is never changed silently.
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -53,8 +53,8 @@ class _UnterkursDoppel extends MoodleDoppel {
   final sichtbar = <int, String>{};
   final posts = <Map<String, List<String>>>[];
 
-  /// Der bisherige Zielkurs ist nicht mehr wählbar: Moodle bietet dann das
-  /// Kästchen an, ihn zu behalten.
+  /// The current target course can no longer be chosen: Moodle then offers the
+  /// checkbox to keep it.
   bool nichtMehrWaehlbar = false;
   bool zielVerwerfen = false;
 
@@ -103,42 +103,42 @@ void _faelle(String basispfad) {
     return RegExp(r'Ordner: (.+?cm-\d+)').firstMatch(gelesen)![1]!;
   }
 
-  test('anlegen: die Freigabe nennt den Zielkurs, die Rückleseprobe vergleicht ihn', () async {
+  test('create: the approval names the target course, the read-back compares it', () async {
     final a = await stand.mitFreigabe('aktivitaet_anlegen', anlegen(_ziel, sichtbar: true), ja: true);
     expect(a.anfrage.punkte.join('\n'), contains('Zielkurs: ZZ Bereich / ZZ Ziel (zz-ziel) (Kursnummer 22)'));
     expect(a.antwort, contains('verified: true'));
     expect(doppel.posts.single['refcourse'], ['22']);
   });
 
-  test('anlegen verborgen ohne Freigabe auf „mittel"; die Übersicht nennt den Zielkurs', () async {
+  test('create hidden without approval on „mittel"; the overview names the target course', () async {
     final antwort = await stand.ohneFreigabe('aktivitaet_anlegen', anlegen(_ziel2));
     expect(antwort, contains('verified: true'));
     expect(antwort, contains('ZZ Ziel zwei'));
   });
 
   for (final (fall, ziel) in [
-    ('Klammern im Kursnamen', {'kurs': 24, 'name': 'ZZ Mathe (11a)'}),
-    ('verborgener Kurs mit Klammern im Kurznamen', {'kurs': 25, 'name': 'ZZ Physik'}),
-    ('ohne Kursbereich', {'kurs': 26, 'name': 'ZZ Solo'}),
+    ('parentheses in the course name', {'kurs': 24, 'name': 'ZZ Mathe (11a)'}),
+    ('hidden course with parentheses in the short name', {'kurs': 25, 'name': 'ZZ Physik'}),
+    ('without a course category', {'kurs': 26, 'name': 'ZZ Solo'}),
   ]) {
-    test('der Name passt: $fall', () async {
+    test('the name matches: $fall', () async {
       final antwort = await stand.ohneFreigabe('aktivitaet_anlegen', anlegen(ziel));
       expect(antwort, contains('verified: true'));
     });
   }
 
   for (final (fall, ziel, grund) in [
-    ('Name nur Anfang vor einer Klammer', {'kurs': 24, 'name': 'ZZ Mathe'}, 'passt nicht'),
-    ('Name nur Ende', {'kurs': 22, 'name': 'Ziel'}, 'passt nicht'),
-    ('ohne Zielkurs', null, 'refcourse'),
-    ('nur ein Name', 'ZZ Ziel', 'Kursnummer und Kursname'),
-    ('nur eine Nummer', 22, 'Kursnummer und Kursname'),
-    ('Name passt nicht zur Nummer', {'kurs': 22, 'name': 'ZZ Ziel zwei'}, 'passt nicht'),
-    ('nicht angeboten', {'kurs': 99, 'name': 'ZZ Ziel'}, 'nicht zur Auswahl'),
-    ('keiner', {'kurs': 0, 'name': 'Keine'}, 'nicht zur Auswahl'),
-    ('der Kurs selbst', {'kurs': MoodleDoppel.kurs, 'name': 'ZZ Ziel'}, 'eigene Kurs'),
+    ('name is only the start before a parenthesis', {'kurs': 24, 'name': 'ZZ Mathe'}, 'passt nicht'),
+    ('name is only the end', {'kurs': 22, 'name': 'Ziel'}, 'passt nicht'),
+    ('no target course', null, 'refcourse'),
+    ('only a name', 'ZZ Ziel', 'Kursnummer und Kursname'),
+    ('only a number', 22, 'Kursnummer und Kursname'),
+    ('name does not match the number', {'kurs': 22, 'name': 'ZZ Ziel zwei'}, 'passt nicht'),
+    ('not offered', {'kurs': 99, 'name': 'ZZ Ziel'}, 'nicht zur Auswahl'),
+    ('none', {'kurs': 0, 'name': 'Keine'}, 'nicht zur Auswahl'),
+    ('the course itself', {'kurs': MoodleDoppel.kurs, 'name': 'ZZ Ziel'}, 'eigene Kurs'),
   ]) {
-    test('anlegen bricht vor dem Schreiben ab: $fall', () async {
+    test('create aborts before writing: $fall', () async {
       final antwort = await stand.ohneFreigabe('aktivitaet_anlegen', anlegen(ziel, sichtbar: true));
       expect(antwort, contains(grund));
       expect(doppel.posts, isEmpty);
@@ -146,7 +146,7 @@ void _faelle(String basispfad) {
     });
   }
 
-  test('aendern: neuer Zielkurs nach Freigabe, die ihn nennt', () async {
+  test('change: new target course after an approval that names it', () async {
     final a = await stand.mitFreigabe(
         'aendern', {'ordner': await ordner(), 'einstellungen': {'refcourse': _ziel2}}, ja: true);
     expect(a.anfrage.punkte.join('\n'), contains('ZZ Ziel zwei'));
@@ -154,7 +154,7 @@ void _faelle(String basispfad) {
     expect(doppel.posts.single['refcourse'], ['23']);
   });
 
-  test('aendern ohne Zielkursangabe behält ihn und nennt ihn in der Freigabe', () async {
+  test('change without a target course keeps it and names it in the approval', () async {
     final a = await stand.mitFreigabe(
         'aendern', {'ordner': await ordner(), 'einstellungen': {'visible': 'Anzeigen'}}, ja: true);
     expect(a.anfrage.punkte.join('\n'), contains('Zielkurs: ZZ Bereich / ZZ Ziel (zz-ziel)'));
@@ -162,7 +162,7 @@ void _faelle(String basispfad) {
     expect(doppel.posts.single['refcourse'], ['22']);
   });
 
-  test('Moodle verwirft den Zielkurs: verified: false', () async {
+  test('Moodle drops the target course: verified: false', () async {
     doppel.zielVerwerfen = true;
     final a = await stand.mitFreigabe(
         'aendern', {'ordner': await ordner(), 'einstellungen': {'refcourse': _ziel2}}, ja: true);
@@ -177,31 +177,31 @@ void _faelle(String basispfad) {
     expect(stand.sperren, isEmpty);
   }
 
-  test('bisheriger Zielkurs nicht mehr wählbar: jede Änderung bricht ab', () async {
+  test('current target course no longer selectable: every change aborts', () async {
     doppel.nichtMehrWaehlbar = true;
     await abgewiesen({'visible': 'Anzeigen'}, 'nicht mehr wählbar');
     await abgewiesen({'refcourse': _ziel2}, 'nicht mehr wählbar');
   });
 
-  test('ohne Zielkurs im Formular wird nichts gespeichert', () async {
+  test('nothing is saved without a target course in the form', () async {
     doppel.ziele[_cmid] = '0';
     await abgewiesen({'visible': 'Anzeigen'}, 'kein Zielkurs');
   });
 
-  test('Zielkurs seit dem Lesen geändert: Abbruch', () async {
+  test('target course changed since reading: abort', () async {
     final o = await ordner();
     doppel.ziele[_cmid] = '23';
     await abgewiesen({'visible': 'Anzeigen'}, 'seit dem Lesen geändert', in_: o);
   });
 
-  test('auch andere Speicherwege senden nie mit nicht mehr wählbarem Zielkurs', () async {
+  test('other save paths never send with a no longer selectable target course either', () async {
     doppel.nichtMehrWaehlbar = true;
     final f = await formularHolen(stand.zugang, '/course/modedit.php?update=$_cmid');
     await expectLater(absenden(stand.zugang, f), throwsA(isA<FormularAbgelehnt>()));
     expect(doppel.posts, isEmpty);
   });
 
-  test('die Ansichtsseite der Aktivität bleibt gesperrt', () async {
+  test('the view page of the activity stays blocked', () async {
     await expectLater(
         stand.zugang.probeRead(Uri.parse('/mod/subcourse/view.php?id=$_cmid')), throwsA(anything));
     expect(doppel.lesezugriffe.map((z) => z.was), isNot(contains('/mod/subcourse/view.php')));

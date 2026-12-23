@@ -1,15 +1,15 @@
-// Linux: die installierte App ersetzt sich nach dem Klick selbst (E24, E39).
-// Je Paket ein Weg; wofür es keinen gibt (Mac, .deb ohne pkexec), sagt die
-// Update-Prüfung wie bisher Bescheid und öffnet die Datei im Browser.
+// Linux: the installed app replaces itself after the click (E24, E39). One way
+// per package; where there is none (Mac, .deb without pkexec), the update check
+// only tells the teacher and opens the file in the browser.
 //
-//  - Installer je Benutzer (.run): Der Installer weigert sich, solange die App
-//    läuft (E15). Ein Hilfsskript wartet auf ihr reguläres Ende, installiert
-//    mit --still in den bisherigen Ordner und startet moocp wieder. Scheitert
-//    das, legt es die alten Programmdateien zurück.
-//  - AppImage: die Datei unter APPIMAGE atomar ersetzen.
-//  - .deb: apt über pkexec. Das Passwort fragt das System ab, nie moocp (A2).
+//  - Per-user installer (.run): the installer refuses while the app is running
+//    (E15). A helper script waits for its regular end, installs with --still
+//    into the old folder and starts moocp again. If that fails, it puts the old
+//    program files back.
+//  - AppImage: replace the file under APPIMAGE atomically.
+//  - .deb: apt through pkexec. The system asks for the password, never moocp (A2).
 //
-// Geladen wird nur in einen privaten Ordner und nur mit passender Prüfsumme
+// Downloads go only into a private folder and only with a matching checksum
 // (update.dart, Update.ablage).
 
 import 'dart:io';
@@ -22,192 +22,192 @@ import '../plattform/neustart.dart';
 import '../plattform/privater_ordner.dart';
 import 'update.dart';
 
-/// Was nach [SelbstUpdate.installieren] geschieht.
-enum SelbstUpdateErgebnis {
-  /// Die App beendet sich regulär; die neue Version startet von selbst.
-  beenden,
+/// What happens after [SelfUpdate.install].
+enum SelfUpdateResult {
+  /// The app quits regularly; the new version starts by itself.
+  quit,
 
-  /// Die Passwortabfrage wurde abgebrochen: die Datei im Browser öffnen.
+  /// The password prompt was dismissed: open the file in the browser.
   browser,
 }
 
 const _pkexec = ['/usr/bin/pkexec', '/bin/pkexec'];
-const _debProgramm = '/opt/moocp/moocp';
+const _debProgram = '/opt/moocp/moocp';
 
-/// Der Name ($0) des Hilfsskripts; an ihm ist sein Prozess zu erkennen.
-const _helferName = 'moocp-update';
+/// The name ($0) of the helper script; its process is recognised by it.
+const _helperName = 'moocp-update';
 
-/// Darin steht die Nummer des Hilfsskripts, solange es arbeitet.
-const _helferDatei = 'helfer.pid';
+/// Holds the number of the helper script while it works.
+const _helperFile = 'helfer.pid';
 
-/// Das Hilfsskript des .run-Pakets. $1 Prozessnummer der App, $2 das geladene
-/// Paket, $3 der Zielordner, $4 das Programm. Läuft die App nach 60 Sekunden
-/// noch, geschieht nichts. Die Sicherung (`$2.alt.…`) bleibt nur liegen, wenn
-/// sich die alten Dateien nicht zurücklegen ließen.
-final _helfer = () {
-  final namen = [markeDatei, ...programmDateien, ...programmOrdner].join(' ');
+/// The helper script of the .run package. $1 process number of the app, $2 the
+/// downloaded package, $3 the target folder, $4 the program. If the app is still
+/// running after 60 seconds, nothing happens. The backup (`$2.alt.…`) stays only
+/// if the old files could not be put back.
+final _helperScript = () {
+  final names = [markeDatei, ...programmDateien, ...programmOrdner].join(' ');
   return '''
-marke="\${2%/*}/$_helferDatei"
-echo \$\$ > "\$marke"
+marker="\${2%/*}/$_helperFile"
+echo \$\$ > "\$marker"
 i=0
 while kill -0 "\$1" 2>/dev/null; do
-  [ "\$i" -ge 300 ] && { rm -f "\$marke"; exit 0; }
+  [ "\$i" -ge 300 ] && { rm -f "\$marker"; exit 0; }
   sleep 0.2; i=\$((i+1))
 done
-gesichert=1
-behalten=0
-alt=\$(mktemp -d "\$2.alt.XXXXXX") || gesichert=0
-for n in $namen; do
-  if [ -e "\$3/\$n" ]; then cp -a "\$3/\$n" "\$alt/" || gesichert=0; fi
+saved=1
+keep=0
+old=\$(mktemp -d "\$2.alt.XXXXXX") || saved=0
+for n in $names; do
+  if [ -e "\$3/\$n" ]; then cp -a "\$3/\$n" "\$old/" || saved=0; fi
 done
-# Ohne vollständige Sicherung nichts anfassen.
-if [ "\$gesichert" = 1 ] && ! sh "\$2" --still --ziel="\$3"; then
-  for n in $namen; do
-    [ -e "\$alt/\$n" ] || continue
-    rm -rf "\$3/\$n" && cp -a "\$alt/\$n" "\$3/" || behalten=1
+# Touch nothing without a complete backup.
+if [ "\$saved" = 1 ] && ! sh "\$2" --still --ziel="\$3"; then
+  for n in $names; do
+    [ -e "\$old/\$n" ] || continue
+    rm -rf "\$3/\$n" && cp -a "\$old/\$n" "\$3/" || keep=1
   done
 fi
-[ "\$behalten" = 1 ] || rm -rf "\$alt"
-rm -f "\$2" "\$marke"
+[ "\$keep" = 1 ] || rm -rf "\$old"
+rm -f "\$2" "\$marker"
 exec "\$4"
 ''';
 }();
 
-/// Wie ein Programm ausgeführt wird, auf dessen Ende gewartet wird; Tests
-/// setzen ein Double ein, damit nie etwas installiert wird.
-typedef ProgrammAusfuehren = Future<ProcessResult> Function(String programm, List<String> argumente);
+/// How a program is run whose end is awaited; tests put a double here so that
+/// nothing is ever installed.
+typedef RunProgram = Future<ProcessResult> Function(String program, List<String> arguments);
 
-Future<ProcessResult> _ausfuehren(String programm, List<String> argumente) =>
-    prozessAusfuehren(programm, argumente, stdoutEncoding: null);
+Future<ProcessResult> _run(String program, List<String> arguments) =>
+    prozessAusfuehren(program, arguments, stdoutEncoding: null);
 
-Future<Process> _starten(
-  String programm,
-  List<String> argumente, {
+Future<Process> _start(
+  String program,
+  List<String> arguments, {
   ProcessStartMode modus = ProcessStartMode.detached,
   Map<String, String> dazu = const {},
-}) => prozessStarten(programm, argumente, modus: modus, dazu: dazu);
+}) => prozessStarten(program, arguments, modus: modus, dazu: dazu);
 
-class SelbstUpdate {
-  SelbstUpdate._(this.paket, this._ziel, this._umgebung, this._starter, this._ausfuehrenMit, this._prozess);
+class SelfUpdate {
+  SelfUpdate._(this.package, this._target, this._environment, this._starter, this._runWith, this._processId);
 
-  final UpdatePaket paket;
+  final UpdatePaket package;
 
-  /// .run: das Programm; AppImage: die Datei; .deb: das Programm unter /opt.
-  final String _ziel;
-  final Map<String, String> _umgebung;
+  /// .run: the program; AppImage: the file; .deb: the program under /opt.
+  final String _target;
+  final Map<String, String> _environment;
   final NeustartStarter _starter;
-  final ProgrammAusfuehren _ausfuehrenMit;
-  final int _prozess;
+  final RunProgram _runWith;
+  final int _processId;
 
-  /// Der Weg für [paket] (update.dart, updatePaket), oder null: Dann bleibt es
-  /// beim Hinweis mit Download im Browser. Die übrigen Angaben sind für Tests.
-  static SelbstUpdate? fuer(
-    UpdatePaket? paket, {
-    Map<String, String>? umgebung,
-    String? programm,
+  /// The way for [package] (update.dart, updatePaket), or null: then it stays
+  /// with the notice and the download in the browser. The rest is for tests.
+  static SelfUpdate? forPackage(
+    UpdatePaket? package, {
+    Map<String, String>? environment,
+    String? program,
     bool? linux,
-    bool Function(String pfad)? gibtEs,
-    bool Function(String ordner)? beschreibbar,
-    int? prozess,
-    NeustartStarter starter = _starten,
-    ProgrammAusfuehren ausfuehren = _ausfuehren,
+    bool Function(String path)? exists,
+    bool Function(String folder)? writable,
+    int? processId,
+    NeustartStarter starter = _start,
+    RunProgram run = _run,
   }) {
     if (!(linux ?? Platform.isLinux)) return null;
-    final env = umgebung ?? Platform.environment;
-    // Vor dem Ersetzen festhalten: Danach zeigt /proc auf „… (deleted)“.
-    final exe = programm ?? Platform.resolvedExecutable;
-    final vorhanden = gibtEs ?? (String pfad) => File(pfad).existsSync();
-    final ziel = switch (paket) {
+    final env = environment ?? Platform.environment;
+    // Note it before replacing: afterwards /proc shows "… (deleted)".
+    final exe = program ?? Platform.resolvedExecutable;
+    final isThere = exists ?? (String path) => File(path).existsSync();
+    final target = switch (package) {
       UpdatePaket.run => exe,
-      UpdatePaket.appImage => _ersetzbar(eigenesAppImage(env, exe), beschreibbar ?? _beschreibbar),
-      UpdatePaket.deb => exe == _debProgramm && _pkexec.any(vorhanden) ? exe : null,
+      UpdatePaket.appImage => _replaceable(eigenesAppImage(env, exe), writable ?? _writable),
+      UpdatePaket.deb => exe == _debProgram && _pkexec.any(isThere) ? exe : null,
       UpdatePaket.dmg || null => null,
     };
-    if (ziel == null) return null;
-    return SelbstUpdate._(paket!, ziel, env, starter, ausfuehren, prozess ?? pid);
+    if (target == null) return null;
+    return SelfUpdate._(package!, target, env, starter, run, processId ?? pid);
   }
 
-  /// Ohne Schreibrecht im Ordner ließe sich die Datei nicht ersetzen; dann
-  /// gar nicht erst anbieten.
-  static String? _ersetzbar(String? datei, bool Function(String ordner) beschreibbar) =>
-      datei != null && beschreibbar(p.dirname(datei)) ? datei : null;
+  /// Without write access to the folder the file could not be replaced; then do
+  /// not offer it at all.
+  static String? _replaceable(String? file, bool Function(String folder) writable) =>
+      file != null && writable(p.dirname(file)) ? file : null;
 
-  static bool _beschreibbar(String ordner) => prozessAusfuehrenSync('test', ['-w', ordner]).exitCode == 0;
+  static bool _writable(String folder) => prozessAusfuehrenSync('test', ['-w', folder]).exitCode == 0;
 
-  /// Ob gerade das Hilfsskript eines .run-Updates arbeitet. Dann muss eine neu
-  /// gestartete App sofort enden: Sie räumte sonst das Paket weg, meldete das
-  /// Update als gescheitert und hielte den Installer auf. Geglaubt wird nur
-  /// dem eigenen privaten Ordner und nur, wenn die Nummer noch dem Skript
-  /// gehört (/proc).
-  static bool helferLaeuft({Map<String, String>? umgebung, String proc = '/proc'}) {
+  /// Whether the helper script of a .run update is working right now. Then a
+  /// newly started app must end at once: it would otherwise clear away the
+  /// package, report the update as failed and hold up the installer. Only the
+  /// own private folder is believed, and only if the number still belongs to
+  /// the script (/proc).
+  static bool helperRunning({Map<String, String>? environment, String proc = '/proc'}) {
     try {
-      final ordner = p.join(privatesBasisPfad(umgebung: umgebung), 'moocp_update');
-      privaterOrdnerPruefen(ordner);
-      final nr = int.parse(File(p.join(ordner, _helferDatei)).readAsStringSync().trim());
-      return File(p.join(proc, '$nr', 'cmdline')).readAsStringSync().split('\x00').contains(_helferName);
+      final folder = p.join(privatesBasisPfad(umgebung: environment), 'moocp_update');
+      privaterOrdnerPruefen(folder);
+      final number = int.parse(File(p.join(folder, _helperFile)).readAsStringSync().trim());
+      return File(p.join(proc, '$number', 'cmdline')).readAsStringSync().split('\x00').contains(_helperName);
     } catch (_) {
-      return false; // Kein Ordner, keine Nummer oder kein Prozess.
+      return false; // No folder, no number or no process.
     }
   }
 
-  /// Der private Ordner für die geladene Datei; legt ihn an und prüft ihn.
-  Directory ablage() => Directory(
+  /// The private folder for the downloaded file; creates and checks it.
+  Directory downloadFolder() => Directory(
         privaterOrdnerAnlegen(
-          p.join(privatesBasisverzeichnis(umgebung: _umgebung), 'moocp_update'),
+          p.join(privatesBasisverzeichnis(umgebung: _environment), 'moocp_update'),
           bezeichnung: 'Der Ordner für das Update',
         ),
       );
 
-  /// Reste früherer Updates wegräumen. Nur beim Start und nie von einer
-  /// zweiten Instanz.
-  void aufraeumen() {
+  /// Clears away what earlier updates left. Only at startup and never by a
+  /// second instance.
+  void cleanUp() {
     try {
-      for (final e in ablage().listSync(followLinks: false)) {
-        // Eine behaltene Sicherung ist vielleicht die einzige heile Fassung.
-        if (!_istSicherung(e)) e.deleteSync(recursive: true);
+      for (final e in downloadFolder().listSync(followLinks: false)) {
+        // A kept backup may be the only intact version.
+        if (!_isBackup(e)) e.deleteSync(recursive: true);
       }
     } catch (_) {
-      // Dann bleibt es liegen.
+      // Then it stays.
     }
   }
 
-  static bool _istSicherung(FileSystemEntity e) => e is Directory && p.basename(e.path).contains('.run.alt.');
+  static bool _isBackup(FileSystemEntity e) => e is Directory && p.basename(e.path).contains('.run.alt.');
 
-  /// Die Sicherung eines Updates, bei dem sich die alten Programmdateien nicht
-  /// zurücklegen ließen; null, wenn es keine gibt.
-  String? sicherung() {
+  /// The backup of an update whose old program files could not be put back;
+  /// null if there is none.
+  String? backup() {
     try {
-      return ablage().listSync(followLinks: false).where(_istSicherung).firstOrNull?.path;
+      return downloadFolder().listSync(followLinks: false).where(_isBackup).firstOrNull?.path;
     } catch (_) {
       return null;
     }
   }
 
-  /// Installiert die geladene und geprüfte [datei]. Wirft [UpdateFehler], wenn
-  /// die bisherige Version bleibt und die App weiterläuft. Beim .run-Paket
-  /// steht das Ergebnis erst nach dem Neustart fest (updateStandMelden).
-  Future<SelbstUpdateErgebnis> installieren(File datei) async {
-    switch (paket) {
+  /// Installs the downloaded and checked [file]. Throws [UpdateFehler] if the
+  /// old version stays and the app keeps running. With the .run package the
+  /// outcome is only known after the restart (updateStandMelden).
+  Future<SelfUpdateResult> install(File file) async {
+    switch (package) {
       case UpdatePaket.run:
         await _starter(
           '/bin/sh',
-          ['-c', _helfer, _helferName, '$_prozess', datei.path, p.dirname(_ziel), _ziel],
+          ['-c', _helperScript, _helperName, '$_processId', file.path, p.dirname(_target), _target],
           modus: ProcessStartMode.detached,
         );
-        return SelbstUpdateErgebnis.beenden;
+        return SelfUpdateResult.quit;
       case UpdatePaket.appImage:
-        _appImageErsetzen(datei);
+        _replaceAppImage(file);
       case UpdatePaket.deb:
-        final r = await _ausfuehrenMit(_pkexec.first, [
+        final r = await _runWith(_pkexec.first, [
           '/usr/bin/apt-get',
           'install',
           '-y',
-          '--no-remove', // Nie andere Pakete entfernen.
-          '--allow-downgrades', // Rückkehr zur stabilen Version (E39).
-          datei.path,
+          '--no-remove', // Never remove other packages.
+          '--allow-downgrades', // Going back to the stable version (E39).
+          file.path,
         ]);
-        // pkexec: 126 Abfrage geschlossen, 127 keine Berechtigung möglich.
-        if (r.exitCode == 126 || r.exitCode == 127) return SelbstUpdateErgebnis.browser;
+        // pkexec: 126 prompt dismissed, 127 no authorisation possible.
+        if (r.exitCode == 126 || r.exitCode == 127) return SelfUpdateResult.browser;
         if (r.exitCode != 0) {
           throw UpdateFehler('Das Paket ließ sich nicht installieren (apt, Code ${r.exitCode}). '
               'Vielleicht läuft gerade eine andere Installation.');
@@ -215,22 +215,22 @@ class SelbstUpdate {
       case UpdatePaket.dmg:
         throw StateError('Für den Mac gibt es keinen Selbst-Update.');
     }
-    await appNeustartVorbereiten(prozess: _prozess, programm: _ziel, windows: false, starter: _starter);
-    return SelbstUpdateErgebnis.beenden;
+    await appNeustartVorbereiten(prozess: _processId, programm: _target, windows: false, starter: _starter);
+    return SelfUpdateResult.quit;
   }
 
-  /// Nachbardatei schreiben, ausführbar machen, umbenennen: Die alte Datei
-  /// bleibt bis zum letzten Schritt heil, und die laufende App behält sie offen.
-  void _appImageErsetzen(File datei) {
-    final neben = File('$_ziel.moocp-neu');
+  /// Write a neighbouring file, make it executable, rename it: the old file
+  /// stays intact until the last step, and the running app keeps it open.
+  void _replaceAppImage(File file) {
+    final next = File('$_target.moocp-neu');
     try {
-      datei.copySync(neben.path);
-      if (prozessAusfuehrenSync('chmod', ['755', neben.path]).exitCode != 0) {
-        throw FileSystemException('chmod', neben.path);
+      file.copySync(next.path);
+      if (prozessAusfuehrenSync('chmod', ['755', next.path]).exitCode != 0) {
+        throw FileSystemException('chmod', next.path);
       }
-      neben.renameSync(_ziel);
+      next.renameSync(_target);
     } on FileSystemException {
-      if (neben.existsSync()) neben.deleteSync();
+      if (next.existsSync()) next.deleteSync();
       throw UpdateFehler('Die AppImage-Datei ließ sich nicht ersetzen. Die bisherige Version bleibt. '
           'Liegt sie in einem Ordner, in den Sie schreiben dürfen?');
     }

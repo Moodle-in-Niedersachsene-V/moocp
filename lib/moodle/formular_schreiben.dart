@@ -721,7 +721,7 @@ Future<Antwort> absenden(
   Future<Antwort> Function(String pfad, Felder felder)? senden,
 }) async {
   if (wertIn(f.felder, 'modulename') == 'subcourse') {
-    if (zielkursSperre(f.form, f.felder) case final grund?) throw FormularAbgelehnt(grund);
+    if (targetCourseBlocker(f.form, f.felder) case final blocker?) throw FormularAbgelehnt(blocker);
   }
   final felder = [...f.felder];
   final knopf = knoepfe
@@ -1065,7 +1065,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
       '${MoodleZugang.anlegbareModule.map((t) => '$t (${typName(t)})').join(", ")}.',
     );
   }
-  if (typ == 'subcourse' && !einstellungen.containsKey(zielkursSchluessel)) {
+  if (typ == 'subcourse' && !einstellungen.containsKey(targetCourseKey)) {
     throw MoodleFehler('Ein Unterkurs braucht seinen Zielkurs: einstellungen.refcourse als '
         '{"kurs": Kursnummer, "name": "Kursname"}. Nichts angelegt.');
   }
@@ -1108,7 +1108,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
     );
   }
 
-  // Neue Befragungen sind anonym, wenn der Auftrag nichts anderes sagt (A1).
+  // New questionnaires are anonymous unless the request says otherwise (A1).
   if (typ == 'questionnaire') einstellungen = {'respondenttype': 'anonymous', ...einstellungen};
 
   final istSammlung = typ == 'qbank';
@@ -1231,23 +1231,23 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
             ? '${await kursBezeichnung(moodle, kurs)}, allgemeiner Abschnitt'
             : '${await kursBezeichnung(moodle, kurs)}, Abschnitt „${s.abschnitt.titel}"';
         // A wrong target course stops here, before anyone is asked.
-        String? zielkurs;
+        String? targetCourse;
         if (typ == 'subcourse') {
           final probe = await formularHolen(
               moodle, '/course/modedit.php?add=$typ&type=&course=$kurs&section=${s.abschnitt.nummer}&return=0&sr=0');
-          final probeFelder = [...probe.felder];
-          einstellungenSetzen(probe.form, probeFelder, {zielkursSchluessel: einstellungen[zielkursSchluessel]});
-          zielkurs = zielkursText(probe.form, probeFelder);
+          final probeFields = [...probe.felder];
+          einstellungenSetzen(probe.form, probeFields, {targetCourseKey: einstellungen[targetCourseKey]});
+          targetCourse = targetCourseText(probe.form, probeFields);
         }
         // Sichtbar anlegen fragt ab „mittel", verborgen anlegen erst bei „alle":
         // Verborgenes sieht niemand außer der Lehrkraft (A3).
-        // Am Formularwert entscheiden: `einstellungen` nimmt auch die Beschriftung.
-        var anonym = false;
+        // Decide by the form value: `einstellungen` also takes the label.
+        var anonymous = false;
         if (typ == 'questionnaire') {
           final f = await formularHolen(moodle,
               '/course/modedit.php?add=$typ&type=&course=$kurs&section=${s.abschnitt.nummer}&return=0&sr=0');
           einstellungenSetzen(f.form, f.felder, einstellungen);
-          anonym = wertIn(f.felder, 'respondenttype') == 'anonymous';
+          anonymous = wertIn(f.felder, 'respondenttype') == 'anonymous';
         }
         return FreigabeAnfrage(
           testziel: Testziel(kurse: [kurs]),
@@ -1259,11 +1259,11 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
                 : 'Für Lernende verborgen; sichtbar wird es erst mit sichtbarkeit_setzen.',
             for (final e in inhalt.felder.entries)
               if (e.value.trim().isNotEmpty) '${e.key}: ${e.value.length} Zeichen',
-            if (zielkurs != null) 'Zielkurs: $zielkurs',
+            if (targetCourse != null) 'Zielkurs: $targetCourse',
             for (final e in einstellungen.entries)
-              if (e.key != zielkursSchluessel || zielkurs == null) 'Einstellung ${e.key}: ${e.value}',
+              if (e.key != targetCourseKey || targetCourse == null) 'Einstellung ${e.key}: ${e.value}',
             if (typ == 'questionnaire')
-              anonym
+              anonymous
                   ? 'Antworten anonym (respondenttype: anonymous).'
                   : 'Antworten NICHT anonym: Bei jeder Antwort steht, von wem sie ist.',
             if (einrueckung != null) 'Einrückung: Stufe $einrueckung (gehört zum Anlegen)',
@@ -1688,17 +1688,17 @@ void _pruefeStand(
   if (f.modul == 'subcourse') {
     // Before anyone is asked; [absenden] holds the same rule for every path.
     // A missing target may be chosen now, a lost one is never replaced.
-    final sperre = zielkursSperre(f.form, f.felder);
-    final waehltNeu = einstellungen.contains(zielkursSchluessel) &&
+    final blocker = targetCourseBlocker(f.form, f.felder);
+    final picksNew = einstellungen.contains(targetCourseKey) &&
         f.form.querySelector('[name="refcoursecurrent"]') == null;
-    if (sperre != null && !waehltNeu) throw MoodleFehler(sperre);
-    final datei = File(p.join(stand, 'einstellungen.json'));
-    final gelesen = [
-      if (datei.existsSync())
-        for (final e in jsonDecode(datei.readAsStringSync()) as List)
-          if (e['schluessel'] == zielkursSchluessel) e['auswahlwert'],
+    if (blocker != null && !picksNew) throw MoodleFehler(blocker);
+    final file = File(p.join(stand, 'einstellungen.json'));
+    final readCourse = [
+      if (file.existsSync())
+        for (final e in jsonDecode(file.readAsStringSync()) as List)
+          if (e['schluessel'] == targetCourseKey) e['auswahlwert'],
     ].firstOrNull;
-    if (gelesen != null && gelesen != wertIn(f.felder, zielkursSchluessel)) {
+    if (readCourse != null && readCourse != wertIn(f.felder, targetCourseKey)) {
       throw MoodleFehler('Der Zielkurs wurde in Moodle seit dem Lesen geändert. $hinweis');
     }
   }
@@ -2130,7 +2130,7 @@ Future<Aenderung?> _vorbereiten(
     einzelheiten.add('Einstellung ${s.freigabe}');
   }
   if (vorab.modul == 'subcourse') {
-    if (zielkursText(vorab.form, probeFelder) case final ziel?) einzelheiten.add('Zielkurs: $ziel');
+    if (targetCourseText(vorab.form, probeFelder) case final target?) einzelheiten.add('Zielkurs: $target');
   }
   final limitHinweis = _limitHinweis(vorab.modul, einstellungen, probeFelder);
   if (limitHinweis != null) einzelheiten.add(limitHinweis);
@@ -2398,9 +2398,9 @@ Future<Probe> _rueckleseProbe(
         anders.isEmpty,
         'übrige Felder unverändert${anders.isEmpty ? '' : ' (abweichend: ${anders.join(', ')})'}');
   }
-  if (a.vorab.modul == 'subcourse' && !a.einstellungen.containsKey(zielkursSchluessel)) {
+  if (a.vorab.modul == 'subcourse' && !a.einstellungen.containsKey(targetCourseKey)) {
     probe.pruefe(
-        wertIn(g.werte, zielkursSchluessel) == wertIn(a.vorab.felder, zielkursSchluessel), 'Zielkurs unverändert');
+        wertIn(g.werte, targetCourseKey) == wertIn(a.vorab.felder, targetCourseKey), 'Zielkurs unverändert');
   }
   if (a.vorab.modul == 'choicegroup') {
     probe.pruefe(

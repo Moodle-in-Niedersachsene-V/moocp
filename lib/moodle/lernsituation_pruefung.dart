@@ -70,7 +70,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:xml/xml.dart';
 
-import 'befragung.dart' show befragungEntwurfPruefen;
+import 'befragung.dart' show checkQuestionnaireDraft;
 import 'elemente.dart';
 import 'formeln.dart';
 import 'kurshinweise.dart';
@@ -2380,7 +2380,7 @@ class _EntwurfLeser {
         befund(wo, 'befragung.json braucht eine Liste von Fragen');
       } else if (j is List) {
         try {
-          befragungEntwurfPruefen([for (final x in j) (x as Map).cast<String, Object?>()]);
+          checkQuestionnaireDraft([for (final x in j) (x as Map).cast<String, Object?>()]);
         } on MoodleFehler catch (x) {
           befund(wo, 'befragung.json: ${x.meldung}');
         }

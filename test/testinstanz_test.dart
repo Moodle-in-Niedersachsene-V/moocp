@@ -17,7 +17,7 @@ class _System implements PrivatSystem {
   @override
   int get uid => 1000;
   @override
-  PrivatAngabe? angabe(String pfad) => const PrivatAngabe(ordner: true, uid: 1000, modus: 0x1c0, verknuepfung: false);
+  DateiAngabe? angabe(String pfad) => const DateiAngabe(ordner: true, uid: 1000, modus: 0x1c0, verknuepfung: false);
   @override
   void anlegen(String pfad) {}
 }

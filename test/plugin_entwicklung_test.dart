@@ -66,13 +66,13 @@ void main() {
 
     Map<String, Object?> manifest({Object? port = 47900, Object? zusatzadressen, String kurzname = 'beispiel'}) => {
       'name': 'Beispiel',
-      'kurzname': kurzname,
+      'shortName': kurzname,
       'version': '1.0.0',
-      'schnittstelle': 2,
-      'programm': 'beispiel.exe',
-      'herkunft': 'Beispiel-Projekt',
-      'entwicklungsPort': ?port,
-      'zusatzadressen': ?zusatzadressen,
+      'apiVersion': 3,
+      'program': 'beispiel.exe',
+      'publisher': 'Beispiel-Projekt',
+      'developmentPort': ?port,
+      'additionalAddresses': ?zusatzadressen,
     };
 
     String ordner(Map<String, Object?> m) {
@@ -86,7 +86,7 @@ void main() {
     test('gelingt mit Beschreibungsdatei, Entwicklungsport und Schlüssel; das Programm muss nicht im Ordner liegen', () {
       final plugin = entwicklungVorbereiten(
         ordner(manifest(zusatzadressen: [
-          {'muster': '/mod/beispiel/view.php', 'art': 'lesen', 'grund': 'Liest die Seite.'},
+          {'pattern': '/mod/beispiel/view.php', 'access': 'lesen', 'reason': 'Liest die Seite.'},
         ])),
         const {schluesselVariable: _schluessel},
       );
@@ -120,7 +120,7 @@ void main() {
       expect(
         () => entwicklungVorbereiten(
           ordner(manifest(zusatzadressen: [
-            {'muster': '/admin/*', 'art': 'lesen', 'grund': 'x'},
+            {'pattern': '/admin/*', 'access': 'lesen', 'reason': 'x'},
           ])),
           umgebung,
         ),
@@ -163,7 +163,7 @@ void main() {
       // Entwicklungsport, kein Programm darin -- es läuft schon.
       ordner = (Directory(p.join(wurzel.path, 'entwicklung'))..createSync()).path;
       final m = jsonDecode(File(p.join(beispielOrdner, 'plugin.json')).readAsStringSync()) as Map;
-      m['entwicklungsPort'] = port;
+      m['developmentPort'] = port;
       File(p.join(ordner, 'plugin.json')).writeAsStringSync(jsonEncode(m));
       einstellungen = EinstellungenOhneDatei(profile: [
         beispielProfil('standard', 'moodle', await freierPort()),
@@ -310,7 +310,7 @@ void main() {
       final a = await verbinden(einstellungen.profile[0], l);
       final b = await verbinden(einstellungen.profile[1], l);
       expect(await werkzeugnamen(a), containsAll(['beispiel_echo', 'beispiel_absturz']));
-      expect(await a.tool('beispiel_echo', {'text': 'a'}), 'Echo: a\nProfil: moodle\nAufruf-Token: erhalten\nSchnittstelle: 2');
+      expect(await a.tool('beispiel_echo', {'text': 'a'}), 'Echo: a\nProfil: moodle\nAufruf-Token: erhalten\nSchnittstelle: 3');
       expect(await b.tool('beispiel_echo', {'text': 'b'}), contains('Profil: moodle-test\n'));
       expect(zeilen(), contains('Entwicklungs-Plugin „Beispiel“ verbunden (${beispielWerkzeuge.length} Werkzeuge)'));
       expect(zeilen().join('\n'), isNot(contains(_schluessel)));

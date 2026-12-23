@@ -14,7 +14,7 @@
 # 1. einen zufälligen Schlüssel erzeugen und in die Umgebungsvariable
 #    MOOCP_PLUGIN_SCHLUESSEL legen -- nie auf die Kommandozeile, dort stünde
 #    er in jeder Prozessliste. Plugin und moocp erben ihn von hier;
-# 2. das Plugin auf dem Port aus `entwicklungsPort` in plugin.json starten
+# 2. das Plugin auf dem Port aus `developmentPort` in plugin.json starten
 #    (`--port <Zahl>`), hier aus dem Quelltext mit `dart run`, sonst im
 #    Debugger; `--entwicklung` hält das Beispiel am Leben, auch wenn seine
 #    Standardeingabe endet;
@@ -37,10 +37,10 @@ if [[ ! -x "$MOOCP" ]]; then
   echo "moocp ist nicht zu finden: $MOOCP (erster Parameter)" >&2
   exit 2
 fi
-# Ohne jq: Die Zahl hinter "entwicklungsPort" in plugin.json.
-PORT="$(sed -n 's/.*"entwicklungsPort"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$ORDNER/plugin.json" | head -n 1)"
+# Ohne jq: Die Zahl hinter "developmentPort" in plugin.json.
+PORT="$(sed -n 's/.*"developmentPort"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$ORDNER/plugin.json" | head -n 1)"
 if [[ -z "$PORT" ]]; then
-  echo 'plugin.json nennt keinen entwicklungsPort.' >&2
+  echo 'plugin.json nennt keinen developmentPort.' >&2
   exit 2
 fi
 

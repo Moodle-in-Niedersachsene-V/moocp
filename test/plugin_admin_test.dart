@@ -46,12 +46,12 @@ import 'plugin_moodle_test.dart' show PluginTestMoodle;
 
 PluginBeschreibung _beschreibung(List<Map<String, Object?>> zusatzadressen) => PluginBeschreibung.ausJson({
   'name': 'Admin-Werkzeug',
-  'kurzname': 'adminwerk',
+  'shortName': 'adminwerk',
   'version': '2.0.0',
-  'schnittstelle': 2,
-  'programm': 'adminwerk.exe',
-  'herkunft': 'Beispiel-Projekt',
-  'zusatzadressen': zusatzadressen,
+  'apiVersion': 3,
+  'program': 'adminwerk.exe',
+  'publisher': 'Beispiel-Projekt',
+  'additionalAddresses': zusatzadressen,
 });
 
 class _AdminTestKontext implements AufrufKontext {
@@ -126,11 +126,11 @@ void main() {
   group('Admin-Zusatzadressen und gesperrte Bereiche', () {
     test('konkrete Admin-Zusatzadressen laden und werden als Admin-Adresse erkannt', () {
       final b = _beschreibung([
-        {'muster': '/admin/index.php', 'art': 'lesen', 'grund': 'Liest die Übersicht.'},
-        {'muster': '/admin/plugins.php', 'art': 'lesen', 'grund': 'Liest installierte Plugins.'},
-        {'muster': '/admin/settings.php', 'art': 'schreiben', 'grund': 'Ändert eine Einstellung.'},
-        {'muster': '/admin/tool/task/*', 'art': 'schreiben', 'grund': 'Steuert geplante Aufgaben.'},
-        {'muster': '/mod/beispiel/view.php', 'art': 'lesen', 'grund': 'Liest eine Aktivität.'},
+        {'pattern': '/admin/index.php', 'access': 'lesen', 'reason': 'Liest die Übersicht.'},
+        {'pattern': '/admin/plugins.php', 'access': 'lesen', 'reason': 'Liest installierte Plugins.'},
+        {'pattern': '/admin/settings.php', 'access': 'schreiben', 'reason': 'Ändert eine Einstellung.'},
+        {'pattern': '/admin/tool/task/*', 'access': 'schreiben', 'reason': 'Steuert geplante Aufgaben.'},
+        {'pattern': '/mod/beispiel/view.php', 'access': 'lesen', 'reason': 'Liest eine Aktivität.'},
       ]);
       expect(b.zusatzadressen, hasLength(5));
       for (var i = 0; i < 4; i++) {
@@ -187,7 +187,7 @@ void main() {
       ]) {
         expect(
           () => _beschreibung([
-            {'muster': muster, 'art': 'lesen', 'grund': 'Test.'},
+            {'pattern': muster, 'access': 'lesen', 'reason': 'Test.'},
           ]),
           throwsA(isA<PluginFehler>()),
           reason: muster,

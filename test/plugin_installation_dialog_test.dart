@@ -127,11 +127,11 @@ void main() {
     ) async {
       final manifest = {
         'name': 'Datei-Plugin',
-        'kurzname': 'dateiplg',
+        'shortName': 'dateiplg',
         'version': '2.0.0',
-        'schnittstelle': 2,
-        'programm': 'start.sh',
-        'herkunft': 'Test-Autor',
+        'apiVersion': 3,
+        'program': 'start.sh',
+        'publisher': 'Test-Autor',
       };
       final zip = _archivBauen(downloadsDir, 'dateiplg_linux_x64_2.0.0.zip', [
         ArchiveFile.bytes('plugin.json', utf8.encode(jsonEncode(manifest))),
@@ -199,11 +199,11 @@ void main() {
     testWidgets('falsche Prüfsumme zeigt Fehlerdialog und lässt nichts in plugins/ liegen', (tester) async {
       final manifest = {
         'name': 'Kaputt',
-        'kurzname': 'kaputt',
+        'shortName': 'kaputt',
         'version': '2.0.0',
-        'schnittstelle': 2,
-        'programm': 'start.sh',
-        'herkunft': 'Test-Autor',
+        'apiVersion': 3,
+        'program': 'start.sh',
+        'publisher': 'Test-Autor',
       };
       final zip = _archivBauen(
         downloadsDir,
@@ -249,11 +249,11 @@ void main() {
       File(p.join(ordner.path, 'plugin.json')).writeAsStringSync(
         jsonEncode({
           'name': 'Manuelles Plugin',
-          'kurzname': 'manuell',
+          'shortName': 'manuell',
           'version': '2.0.0',
-          'schnittstelle': 2,
-          'programm': 'start.sh',
-          'herkunft': 'Eigener Hersteller',
+          'apiVersion': 3,
+          'program': 'start.sh',
+          'publisher': 'Eigener Hersteller',
         }),
       );
       File(p.join(ordner.path, 'start.sh')).writeAsStringSync('#!/bin/sh\n');
@@ -282,11 +282,11 @@ void main() {
     ) async {
       final manifestV1 = {
         'name': 'Laufend',
-        'kurzname': 'laufend',
+        'shortName': 'laufend',
         'version': '2.0.0',
-        'schnittstelle': 2,
-        'programm': 'start.sh',
-        'herkunft': 'Test-Autor',
+        'apiVersion': 3,
+        'program': 'start.sh',
+        'publisher': 'Test-Autor',
       };
       final ordner = Directory(p.join(pluginsDir.path, 'laufend'))..createSync();
       File(p.join(ordner.path, 'plugin.json')).writeAsStringSync(jsonEncode(manifestV1));

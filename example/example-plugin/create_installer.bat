@@ -38,13 +38,13 @@ rem exe verlangt Zahlen), Programm eine exe ohne Pfad.
 set "KURZNAME="
 set "VERSION="
 set "PROGRAMM="
-for /f "tokens=1-3" %%a in ('powershell -NoProfile -ExecutionPolicy Bypass -Command "$b = ConvertFrom-Json (Get-Content -LiteralPath 'plugin.json' -Raw -Encoding UTF8); if ($b.kurzname -cmatch '\A[a-z][a-z0-9]{0,11}\z' -and $b.version -match '\A[0-9]+\.[0-9]+\.[0-9]+\z' -and $b.programm -match '\A[A-Za-z0-9_.-]+\.exe\z') { $b.kurzname + ' ' + $b.version + ' ' + $b.programm }"') do (
+for /f "tokens=1-3" %%a in ('powershell -NoProfile -ExecutionPolicy Bypass -Command "$b = ConvertFrom-Json (Get-Content -LiteralPath 'plugin.json' -Raw -Encoding UTF8); if ($b.shortName -cmatch '\A[a-z][a-z0-9]{0,11}\z' -and $b.version -match '\A[0-9]+\.[0-9]+\.[0-9]+\z' -and $b.program -match '\A[A-Za-z0-9_.-]+\.exe\z') { $b.shortName + ' ' + $b.version + ' ' + $b.program }"') do (
   set "KURZNAME=%%a"
   set "VERSION=%%b"
   set "PROGRAMM=%%c"
 )
 if "%PROGRAMM%"=="" (
-  echo plugin.json: kurzname, version oder programm fehlt oder passt nicht.
+  echo plugin.json: shortName, version oder program fehlt oder passt nicht.
   goto fehler
 )
 

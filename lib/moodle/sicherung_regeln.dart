@@ -69,8 +69,8 @@ void switchCourseBadgesOn(dom.Element page, List<MapEntry<String, String>> field
 /// ([confirmation]): Moodle does not offer them for every backup.
 String courseBadgesNote(List<MapEntry<String, String>> confirmation) =>
     letzteWerte(confirmation)['setting_root_badges'] == '1'
-        ? 'Kursbadges kommen mit. Wurden Badges von Hand verliehen, kann die Datei Nummern der beteiligten '
-            'Personen enthalten; die App liest sie nicht aus.'
+        ? 'Kursbadges kommen mit. Verleihungen von Hand entfernt die App nach dem Herunterladen aus der '
+            'Datei; gelingt das nicht, sagt es die Antwort.'
         : 'Kursbadges sind in dieser Sicherung nicht dabei.';
 
 const gruppierungsHinweis = 'Gruppen werden nicht mitgesichert. Die Zuordnung zu einer Gruppierung '

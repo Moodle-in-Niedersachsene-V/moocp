@@ -204,7 +204,7 @@ _Nicht zu verwechseln mit_: Skill.
 Eine zusätzlich installierbare Erweiterung der App aus einem eigenen Projekt, die eigene Werkzeuge und Skills mitbringt. Die App nutzt ein Plugin erst, nachdem die Lehrkraft genau diesem Stand zugestimmt hat (Zustimmung).
 _Englisch_: plugin
 _Nicht zu verwechseln mit_: Moodle-Plugin (eine Erweiterung der Moodle-Instanz; die App setzt keines voraus).
-_Vermeiden_: internes Plugin, Modul als Bezeichnung für Teile der App selbst
+_Vermeiden_: internes Plugin, Modul als Bezeichnung für Teile der App selbst; „Plugin“ allein, wo auch ein Moodle-Plugin gemeint sein kann (dann „moocp-Plugin“ oder „Moodle-Plugin“)
 
 **Zustimmung**
 Das Annehmen eines Plugins durch die Lehrkraft, für seine Rechte und einen Stand der Dateien (ein von der App geprüftes Update ohne neue Rechte übernimmt sie), mit der Wahl der Instanzprofile, in denen es eingeschaltet ist. Eine Zustimmung gibt nur die Lehrkraft in der App.
@@ -288,10 +288,26 @@ Ein benannter Eintrag, den ein Plugin anmeldet und den die App ohne Zutun des Pl
 _Englisch_: plugin action
 _Nicht zu verwechseln mit_: Werkzeug (ruft die KI auf), Dialog eines Plugins (das Plugin fragt die Lehrkraft).
 
-**Plugin-Katalog**
-Die Liste der Plugins, die nach einer Prüfung durch einen Menschen aufgenommen sind und die die App zum Installieren anbietet. Plugins außerhalb des Katalogs lassen sich trotzdem installieren. Die Aufnahme prüft eine Version, nicht jede; die Zustimmung nennt deshalb nur die Herkunft, nicht „geprüft“.
-_Englisch_: plugin catalog
-_Vermeiden_: Marketplace, Store
+**Marketplace**
+Das Verzeichnis der Plugins, die ihre Autoren anbieten und die nach einer Prüfung durch einen Menschen aufgenommen sind; die App zeigt es und installiert daraus. Plugins außerhalb des Marketplace lassen sich aus einer Datei installieren. Angesehen wird eine Version, nicht jede; die Zustimmung nennt deshalb nur die Herkunft, nicht „geprüft“.
+_Englisch_: marketplace
+_Vermeiden_: Plugin-Katalog, Store
+
+**Rückruf**
+Die Entscheidung des Marketplace, dass ein Plugin oder bestimmte Versionen wegen einer ernsten Gefahr nicht mehr laufen dürfen, mit einer Begründung. Die Lehrkraft kann aktualisieren oder deinstallieren, den Rückruf aber nicht übergehen.
+_Englisch_: recall
+_Nicht zu verwechseln mit_: Datenschutzsperre (betrifft eine Antwort an die KI), Sperrliste (sperrt Adressen in Moodle), eingestellt.
+_Vermeiden_: Sperre, Sperrung eines Plugins
+
+**Eingestellt (Plugin)**
+Der Zustand eines Plugins, das im Marketplace nicht mehr angeboten wird, ohne dass eine Gefahr besteht. Wo es installiert ist, läuft es weiter.
+_Englisch_: discontinued
+_Nicht zu verwechseln mit_: Rückruf (das Plugin läuft nicht mehr).
+
+**Ausschlussliste**
+Was eine Instanz nicht anbietet, obwohl die App es unterstützt, etwa eine fehlende Aktivität oder abgeschaltete Badges. Die KI schlägt nichts davon vor.
+_Englisch_: exclusion list
+_Nicht zu verwechseln mit_: Sperrliste (Adressen, die die App aus Datenschutzgründen nie anfragt).
 
 **Fragensammlung**
 Die Moodle-Aktivität, in der Fragen und ihre Kategorien liegen. Der Test verweist auf sie.

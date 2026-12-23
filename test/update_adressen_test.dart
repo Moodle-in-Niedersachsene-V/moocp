@@ -20,6 +20,7 @@ import 'package:moocp/plugin/plugins.dart';
 import 'package:moocp/plugin/schnittstelle.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:moocp/update/update.dart';
+import 'package:moocp/update/selbst_update.dart';
 import 'package:moocp/update/update_kanal.dart';
 import 'package:moocp/update/update_dialoge.dart';
 import 'package:moocp/update/updateliste.dart';
@@ -538,6 +539,66 @@ void main() {
         expect(e.updatePruefen, isFalse);
         expect(github.gefragt, [_verein]);
       });
+    }
+
+    // Linux (#138): one click in the offer, nothing before it, and nothing
+    // without the checksum GitHub names.
+    for (final (fall, digest) in [('matching', true), ('wrong', false), ('missing', null)]) {
+      testWidgets('self-update with a $fall checksum', (tester) async {
+        const h = 'Moodle-in-Niedersachsene-V/moocp';
+        final name = UpdatePaket.run.dateiname('0.12.0');
+        final url = 'https://github.com/$h/releases/download/v0.12.0/$name';
+        final github = _GitHub({
+          _verein: _Soll(200, text: jsonEncode({
+            'tag_name': 'v0.12.0',
+            'assets': [
+              {
+                'name': name,
+                'browser_download_url': url,
+                if (digest != null) 'digest': 'sha256:${sha256.convert(utf8.encode(digest ? 'paket' : 'anderes'))}',
+              }
+            ],
+          })),
+          url: _Soll(200, text: 'paket'),
+        });
+        HttpOverrides.global = github;
+        final heim = Directory.systemTemp.createTempSync('moocp_selbst_dialog_');
+        addTearDown(() => heim.deleteSync(recursive: true));
+        final gestartet = <String>[];
+        final selbst = SelbstUpdate.fuer(UpdatePaket.run,
+            linux: true,
+            programm: '${heim.path}/opt/moocp',
+            umgebung: {'XDG_RUNTIME_DIR': heim.path},
+            starter: (programm, argumente, {modus = ProcessStartMode.normal, dazu = const {}}) async {
+          gestartet.add(programm);
+          return _Prozess();
+        })!;
+        final e = _Einstellungen()..updatePruefen = true;
+        await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+        final ergebnis = updateSchritt(tester.element(find.byType(Scaffold)),
+            einstellungen: e, protokoll: Protokoll(), eigene: '0.11.0',
+            paket: UpdatePaket.run, selbst: selbst);
+        await tester.pumpAndSettle();
+        expect(gestartet, isEmpty);
+        expect(github.gefragt, [_verein]);
+        await tester.runAsync(() async {
+          await tester.tap(find.text('Herunterladen und installieren'));
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+        });
+        await tester.pumpAndSettle();
+        if (digest == true) {
+          expect(await ergebnis, isTrue);
+          expect(gestartet, ['/bin/sh']);
+          expect(e.updateErwartet, '0.12.0');
+        } else {
+          expect(find.textContaining('Prüfsumme'), findsOneWidget);
+          expect(gestartet, isEmpty);
+          expect(e.updateErwartet, isNull);
+          await tester.tap(find.text('Jetzt nicht'));
+          await tester.pumpAndSettle();
+          expect(await ergebnis, isFalse);
+        }
+      }, skip: !Platform.isLinux);
     }
 
     testWidgets('Rückkehr-Zustimmung erfordert Mausklick und bleibt nach Abbrechen erneut erreichbar', (tester) async {

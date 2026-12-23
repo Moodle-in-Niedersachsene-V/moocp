@@ -258,7 +258,7 @@ Future<void> _createBadge(MoodleZugang moodle, int course, Formular form, Felder
   progress.id = id;
 }
 
-Future<CourseBadge?> _courseBadge(MoodleZugang moodle, int course, int id) async =>
+Future<CourseBadge?> _courseBadge(MoodleZugang moodle, int course, int? id) async =>
     (await moodle.readCourseBadges(course)).where((b) => b.id == id).firstOrNull;
 
 /// Reads the form of [criterion] of the new badge and returns the sending of it.
@@ -386,7 +386,7 @@ Schreibauftrag<Set<int>> _order(
             () => _prepareCriterion(moodle, course, c, progress)),
       if (badge.criteria.overallAll case final all?)
         Schreibaktion('Gesamt-Verknüpfung für „${badge.name}“ setzen', () async {
-          final created = await _courseBadge(moodle, course, progress.id!);
+          final created = await _courseBadge(moodle, course, progress.id);
           if (created == null) throw MoodleFehler('Der neue Badge steht nicht in der Liste des Kurses.');
           return prepareOverall(moodle, created, all);
         }),

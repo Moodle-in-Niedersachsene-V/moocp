@@ -2940,7 +2940,7 @@ class MoodleZugang {
       sendenAls(
           _CourseBadgeCaller(this, badge: b.id, course: b.course, otherBadges: {
             for (final o in others)
-              if (o.course == b.course) o.id,
+              if (o.course == b.course && o.id != b.id) o.id,
           }),
           Uri.parse('/badges/criteria_settings.php?badgeid=${b.id}&type=$type${stored ? '&edit=1' : ''}'),
           fields);

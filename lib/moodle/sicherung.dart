@@ -866,7 +866,10 @@ Future<String> auswahlSichern(
   }
   // Geprüft wird, was gesendet wird: Moodle kreuzt „Nutzerdaten" für eine Lehrkraft mit dem
   // Recht dazu vorab an (gemessen); erst nutzerdatenAus schaltet es aus.
-  final senden1 = _firstStepFields(f1, courseBadges: ganzerKurs);
+  // Badges gehen nur mit, wenn keine Aktivität fehlt: Ihre Kriterien verlieren
+  // sonst die abgewählten Aktivitäten.
+  final senden1 = _firstStepFields(f1,
+      courseBadges: ganzerKurs && (!nurGenannte || genannteCmids.containsAll(teile.keys)));
   _nutzerdatenPflicht(senden1);
   final r2 = await moodle.senden(f1.aktion, [...senden1, const MapEntry('submitbutton', 'Weiter')]);
   final s2 = seiteVon(r2);

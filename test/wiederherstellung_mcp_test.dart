@@ -1222,6 +1222,24 @@ void main() {
       expect(freigaben.single, contains('Kursbadges kommen mit'));
     });
 
+    for (final (partial, expected) in [(true, '0'), (false, '1')]) {
+      test('sichern_auswahl: whole course with a selection that ${partial ? 'leaves out' : 'names every'} activity', () async {
+        external.badgeOffer = 'checkbox';
+        if (partial) external.alt = [{'id': 40, 'module': 'page', 'name': 'ZZ Seite'}];
+        await client.tool('sichern_auswahl', {
+          'kurs': 12,
+          'name_des_kurses': 'ZZ Kurs',
+          'aktivitaeten': [
+            {'cmid': 31, 'name': 'ZZ Bank'},
+          ],
+          'ganzer_kurs': true,
+        });
+        expect(external.badgeSent, expected);
+        expect(freigaben.single,
+            contains(partial ? 'Kursbadges sind in dieser Sicherung nicht dabei' : 'Kursbadges kommen mit'));
+      });
+    }
+
     for (final werkzeug in ['sichern_aktivitaet', 'sichern_auswahl']) {
       test('$werkzeug: ein falscher Name der Sammlung bricht ab, bevor die Sicherung beginnt', () async {
         final result = await client.tool(werkzeug, {

@@ -113,6 +113,17 @@ void _cases(String basispfad) {
     expectNothingPrivate(a);
   });
 
+  test('single view: debugging blocks of Moodle never reach the answer', () async {
+    doppel.badges.first.debugging = '<div class="notifytiny debuggingmessage" data-rel="debugging">'
+        'Warning: Undefined array key in /srv/zz-moodle/badges/criteria/award_criteria.php on line 12'
+        '<ul style="text-align: left"><li>line 12 of /badges/criteria.php: call to debugging()</li></ul></div>';
+    final a = await read(31);
+    expect(a, contains('Folgende Aktivität ist abzuschließen:'));
+    for (final part in ['Warning', '/srv/zz-moodle', 'award_criteria', 'debugging()']) {
+      expect(a, isNot(contains(part)));
+    }
+  });
+
   test('single view of an active, locked badge: frozen form read as text', () async {
     final a = await read(32);
     expect(a, contains('Beschreibung: Fixed description'));

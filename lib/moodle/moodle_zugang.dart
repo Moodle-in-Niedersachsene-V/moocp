@@ -2754,9 +2754,12 @@ class MoodleZugang {
         if (badge == null || q['id'] != '$badge' || ids.isEmpty || ids.any((i) => !related.any((r) => i == '$r'))) {
           return false;
         }
+        if (!_repeatsAddress(formular, q)) return false;
         if (formular.any((f) => f.key == 'relatedbadgeids' && f.value != '_qf__force_multiselect_submission')) {
           return false;
         }
+      case '/badges/endorsement.php' || '/badges/alignment.php' when formular != null:
+        if (badge == null || q['id'] != '$badge' || !_repeatsAddress(formular, q)) return false;
       case '/badges/edit.php' when newBadgeCourse != null:
         // The course is in the address or, when saving, in the form.
         final courses = formular == null ? [q['courseid']] : [for (final f in formular) if (f.key == 'courseid') f.value];
@@ -2783,12 +2786,18 @@ class MoodleZugang {
     });
   }
 
-  /// A form of an extra of a badge (#588). Moodle reads the badge, the action
-  /// and the entry from the body first, so none of them may stand there.
+  /// A form of an extra of a badge (#588). `id`, `action` and `alignmentid` are
+  /// checked against the address ([_repeatsAddress]).
   static bool _extraForm(Felder f, RegExp marker) =>
       _marke(f, marker) &&
       _gesetzt(wertIn(f, 'sesskey')) &&
-      !f.any((e) => const {'id', 'badgeid', 'action', 'alignmentid', 'relatedid', 'cancel'}.contains(e.key));
+      !f.any((e) => const {'badgeid', 'relatedid', 'cancel'}.contains(e.key));
+
+  /// Moodle repeats the query of a form address as hidden fields (formslib,
+  /// `input_hidden_params`) and reads the body first. They pass only if they
+  /// say the same as the address.
+  static bool _repeatsAddress(Felder f, Map<String, String> q) =>
+      f.every((e) => !const {'id', 'action', 'alignmentid'}.contains(e.key) || e.value == q[e.key]);
 
   /// A course other than the front page.
   static bool _istKursnummer(String? s) => _nummer(s) && int.parse(s!) > 1;

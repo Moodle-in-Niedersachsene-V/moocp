@@ -126,6 +126,8 @@ void _cases(String basispfad) {
     }
     expect(points, contains('nicht entfernen'));
     expect(badge(31).endorsement, containsPair('issuername', 'ZZ Kammer'));
+    // The hidden fields of formslib go back as the page gave them.
+    expect(doppel.extrasSent.single.$2, containsPair('id', ['31']));
     expect(badge(31).endorsement, containsPair('dateissued[day]', '5'));
     expect(badge(31).endorsement, containsPair('claimid', 'https://kammer.example/nachweis/1'));
     expect(r.antwort, contains('verified: true'));
@@ -173,6 +175,7 @@ void _cases(String basispfad) {
     }));
     expect(added.antwort, contains('verified: true'));
     expect(badge(31).alignments[501], containsPair('targetcode', 'Z-1'));
+    expect(doppel.extrasSent.last.$2, allOf(containsPair('action', ['add']), containsPair('alignmentid', ['0'])));
 
     final changed = await approved(args({
       'ausrichtungen': [
@@ -183,6 +186,7 @@ void _cases(String basispfad) {
     expect(badge(31).alignments[501], containsPair('targetname', 'ZZ Ziel neu'));
     expect(badge(31).alignments[501], containsPair('targeturl', 'https://rahmen.example/1'));
     expect(badge(31).alignments[501], containsPair('targetcode', ''));
+    expect(doppel.extrasSent.last.$2, allOf(containsPair('action', ['edit']), containsPair('alignmentid', ['501'])));
 
     final removed = await approved(args({
       'ausrichtungen': [
@@ -216,6 +220,7 @@ void _cases(String basispfad) {
   test('related badges of the same course are added and removed', () async {
     final added = await approved(args({'verwandte_hinzufuegen': [32, 33]}));
     expect(badge(31).related, {32, 33});
+    expect(doppel.extrasSent.single.$2, allOf(containsPair('id', ['31']), containsPair('action', ['add'])));
     expect(added.antwort, contains('verified: true'));
 
     final removed = await approved(args({

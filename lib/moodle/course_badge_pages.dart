@@ -209,9 +209,11 @@ List<BadgeCriterion> parseBadgeCriteria(String html) {
   for (final h3 in html_parser.parse(html).querySelectorAll('h3')) {
     final box = h3.parent;
     if (box == null || !box.classes.contains('generalbox')) continue;
-    final title = _blockText(h3.clone(true)..querySelectorAll('a').forEach((a) => a.remove()));
+    final title =
+        _blockText(h3.clone(true)..querySelectorAll('a, .debuggingmessage, .notifytiny').forEach((e) => e.remove()));
+    // Moodle's debugging blocks carry PHP warnings with server paths.
     final rest = box.clone(true)
-      ..querySelectorAll('h3, .criteria-header, a.btn').forEach((e) => e.remove());
+      ..querySelectorAll('h3, .criteria-header, a.btn, .debuggingmessage, .notifytiny').forEach((e) => e.remove());
     criteria.add((title: _oneLine(title), details: _blockText(rest)));
   }
   return criteria;

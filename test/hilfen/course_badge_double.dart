@@ -55,6 +55,9 @@ class DoubleBadge {
   bool recipientsUnreadable;
   String criteria;
 
+  /// A debugging block of Moodle inside the box of the activity criterion.
+  String debugging = '';
+
   /// Active or locked: Moodle renders the settings form as text.
   bool frozen;
 
@@ -338,6 +341,11 @@ class CourseBadgeDouble extends MoodleDoppel {
           '<input type="submit" name="cancel" value="Abbrechen">'
       : _hidden('sesskey', MoodleDoppel.sesskey);
 
+  /// Like formslib (`input_hidden_params`): the query of the form address as
+  /// hidden fields.
+  String _addressFields(Map<String, String> query) =>
+      [for (final MapEntry(:key, :value) in query.entries) _hidden(key, value)].join();
+
   String _endorsement(DoubleBadge b, {String error = ''}) {
     final e = b.endorsement ?? const {};
     final date = {'day': '9', 'month': '9', 'year': '2026', 'hour': '9', 'minute': '41'};
@@ -347,6 +355,7 @@ class CourseBadgeDouble extends MoodleDoppel {
             'selected="selected">x</option></select>',
     ].join();
     return '<div id="region-main">${_navigation(b)}<form class="mform" method="post">'
+        '${_addressFields({'id': '${b.id}'})}'
         '${error.isEmpty ? _input(b, 'issuername', e['issuername'] ?? '') : '<div id="fitem_id_issuername" class="fitem has-danger"><input type="text" name="issuername" value=""><div class="invalid-feedback" id="id_error_issuername">$error</div></div>'}'
         '${_input(b, 'issueremail', e['issueremail'] ?? '')}'
         '${_input(b, 'issuerurl', e['issuerurl'] ?? '')}'
@@ -371,6 +380,7 @@ class CourseBadgeDouble extends MoodleDoppel {
   String _alignmentForm(DoubleBadge b, int? id) {
     final a = b.alignments[id] ?? const {};
     return '<div id="region-main">${_navigation(b)}<form class="mform" method="post">'
+        '${_addressFields({'id': '${b.id}', 'action': id == null || id == 0 ? 'add' : 'edit', 'alignmentid': '${id ?? 0}'})}'
         '${_input(b, 'targetname', a['targetname'] ?? '')}'
         '${_input(b, 'targeturl', a['targeturl'] ?? '')}'
         '${_input(b, 'targetframework', a['targetframework'] ?? '')}'
@@ -399,6 +409,7 @@ class CourseBadgeDouble extends MoodleDoppel {
         if (!b.related.contains(s.key)) s.key: s.value,
     };
     return '<div id="region-main">${_navigation(b)}<form class="mform" method="post">'
+        '${_addressFields({'id': '${b.id}', 'action': 'add'})}'
         '${_hidden('relatedbadgeids', '_qf__force_multiselect_submission')}'
         '<select name="relatedbadgeids[]" multiple="multiple"${options.isEmpty ? ' disabled="disabled"' : ''}>'
         '${[for (final o in options.entries) '<option value="${o.key}">${_escape.convert(o.value)}</option>'].join()}'
@@ -737,7 +748,7 @@ class CourseBadgeDouble extends MoodleDoppel {
         '<div class="box generalbox">'
             '${b.activities == null ? '' : _removeLink(b, 1)}'
             '<h3>Aktivitätsabschluss <a class="btn btn-link" role="button"><span class="sr-only">Hilfe</span></a></h3>'
-            '<div class="box clearfix">Folgende Aktivität ist abzuschließen:</div>'
+            '${b.debugging}<div class="box clearfix">Folgende Aktivität ist abzuschließen:</div>'
             '<div class="box clearfix"><ul><li><b>"Test - ZZ LK"</b></li></ul></div></div>',
       for (final MapEntry(key: type, value: c) in b.more.entries)
         '<div class="box generalbox">${_removeLink(b, type)}<h3>${_titles[type]}</h3>'

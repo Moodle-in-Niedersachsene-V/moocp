@@ -506,6 +506,28 @@ void main() {
       expect(may('POST', endorsement, form: form('_qf__endorsement_form', const [MapEntry('id', '32')])), isFalse);
       expect(may('POST', '/badges/alignment.php?id=31&action=add&alignmentid=0',
           form: form('_qf__alignment_form', const [MapEntry('alignmentid', '5')])), isFalse);
+
+      // The hidden fields of formslib repeat the address; anything else is refused.
+      for (final (address, marker, hidden, more) in [
+        (endorsement, '_qf__endorsement_form', {'id': '31'}, <MapEntry<String, String>>[]),
+        ('/badges/alignment.php?id=31&action=add&alignmentid=0', '_qf__alignment_form',
+            {'id': '31', 'action': 'add', 'alignmentid': '0'}, <MapEntry<String, String>>[]),
+        ('/badges/alignment.php?id=31&action=edit&alignmentid=5', '_qf__alignment_form',
+            {'id': '31', 'action': 'edit', 'alignmentid': '5'}, <MapEntry<String, String>>[]),
+        (related, '_qf__core_badges_form_related', {'id': '31', 'action': 'add'},
+            const [MapEntry('relatedbadgeids[]', '32')]),
+      ]) {
+        bool post(Map<String, String> fields) =>
+            may('POST', address, form: form(marker, [...fields.entries, ...more]));
+        expect(post(hidden), isTrue, reason: address);
+        for (final key in hidden.keys) {
+          expect(post({...hidden, key: key == 'action' ? 'remove' : '32'}), isFalse, reason: '$address $key');
+        }
+        for (final key in ['badgeid', 'relatedid', 'cancel']) {
+          expect(post({...hidden, key: '31'}), isFalse, reason: '$address $key');
+        }
+      }
+      expect(may('POST', endorsement, form: form('_qf__endorsement_form', const [MapEntry('action', 'add')])), isFalse);
     });
 
     test('plugins do not get them from the allowlist of the app', () {

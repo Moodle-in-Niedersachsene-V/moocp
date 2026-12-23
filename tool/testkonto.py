@@ -97,9 +97,23 @@ def account(files, role):
 def foreign_course(url, body, course):
     """Whether a request names another course than the bound one."""
     values = parse_qs(urlsplit(url).query)
-    if body and "=" in body:
+    try:
+        # Moodle's AJAX calls send JSON: [{"methodname": ..., "args": {...}}].
+        pending = [json.loads(body or "null")]
+    except ValueError:
+        pending = []
         for key, more in parse_qs(body).items():
             values.setdefault(key, []).extend(more)
+    while pending:
+        item = pending.pop()
+        if isinstance(item, list):
+            pending.extend(item)
+        elif isinstance(item, dict):
+            for key, value in item.items():
+                if key in ("course", "courseid") and not isinstance(value, (dict, list)):
+                    values.setdefault(key, []).append(str(value))
+                else:
+                    pending.append(value)
     named = [v for key in ("course", "courseid") for v in values.get(key, [])]
     if urlsplit(url).path.endswith("/course/view.php"):
         named += values.get("id", [])

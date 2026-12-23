@@ -38,7 +38,9 @@ class Guards(unittest.TestCase):
         self.assertTrue(t.foreign_course(BASE + "/course/view.php?id=13", None, 12))
         self.assertTrue(t.foreign_course(BASE + "/badges/index.php?courseid=13", None, 12))
         self.assertTrue(t.foreign_course(BASE + "/course/modedit.php", "course=13&name=x", 12))
-        self.assertFalse(t.foreign_course(BASE + "/lib/ajax/service.php", '[{"a":1}]', 12))
+        ajax = BASE + "/lib/ajax/service.php"
+        self.assertTrue(t.foreign_course(ajax, '[{"methodname":"x","args":{"courseid":13}}]', 12))
+        self.assertFalse(t.foreign_course(ajax, '[{"methodname":"x","args":{"courseid":12}}]', 12))
 
     def test_only_bound_courses(self):
         with tempfile.TemporaryDirectory() as d:

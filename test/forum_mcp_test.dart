@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -32,6 +33,36 @@ class _Forum extends MoodleDoppel {
     formulare['/mod/forum/post.php'] = SeitenFormular((_, fields) {
       topic = {for (final e in fields.entries) e.key: e.value.last};
     }, ziel: (_) => '/mod/forum/view.php?f=9');
+    lesedienste['mod_forum_get_discussion_posts_by_userid'] = (args) {
+      postReads.add(args);
+      Map<String, Object?> post(int id, int? parent, String subject, String message) => {
+        'id': id,
+        'parentid': parent,
+        'discussionid': 7,
+        'subject': subject,
+        'message': message,
+        'messageformat': 1,
+        'author': {'fullname': 'DO NOT DISCLOSE'},
+      };
+      return {
+        'discussions': [
+          {
+            'name': 'DO NOT DISCLOSE',
+            'authorfullname': 'DO NOT DISCLOSE',
+            'posts': {
+              'userposts': [
+                post(40, null, 'ZZ Bericht', '<p>older post with the same subject</p>'),
+                if (topic case final t?)
+                  post(41, null, served(t['subject'] ?? ''), stored(t['message[text]'] ?? '')),
+                if (topic != null && twice) post(42, null, topic?['subject'] ?? '', ''),
+              ],
+              'parentposts': [post(19, null, 'DO NOT DISCLOSE', 'DO NOT DISCLOSE')],
+            },
+          },
+        ],
+        'warnings': <Object?>[],
+      };
+    };
     schreibdienste['mod_forum_add_discussion_post'] = (args) {
       reply = args;
       return {
@@ -53,6 +84,11 @@ class _Forum extends MoodleDoppel {
   Map<String, String>? topic;
   Map<String, Object?>? reply;
   bool altered = false;
+  bool twice = false;
+  bool escapedSubjects = false;
+  String served(String subject) => escapedSubjects ? const HtmlEscape().convert(subject) : subject;
+  final postReads = <Map<String, Object?>>[];
+  String Function(String sent) stored = (sent) => '<span class="filter_mathjaxloader_equation">$sent</span>';
 }
 
 void main() {
@@ -91,7 +127,7 @@ void main() {
 
   for (final base in ['', '/schule']) {
     test(
-      'new topic under "$base": approval, anchors, delayed mail, no follow-up read',
+      'new topic under "$base": approval, anchors, delayed mail, own post read back',
       () async {
         await start(basePath: base);
         final result = await stand.mitFreigabe(
@@ -115,23 +151,13 @@ void main() {
         expect(forum.topic?['mailnow'], '0');
         expect(
           result.antwort,
-          allOf(
-            contains('verified: false'),
-            contains('Nicht geprüft'),
-            contains('Weiterleitung'),
-          ),
+          allOf(contains('verified: true'), contains('stimmt'), contains('Mailversand')),
         );
-        expect(forum.gelesenNach(1), isEmpty);
+        expect(result.antwort, isNot(contains('DO NOT DISCLOSE')));
+        expect(forum.gelesenNach(1), ['mod_forum_get_discussion_posts_by_userid']);
+        expect(forum.postReads, everyElement({'userid': MoodleDoppel.eigeneId, 'cmid': 101}));
+        expect(stand.protokoll.eintraege.map((e) => e.text).join('\n'), isNot(contains('DO NOT DISCLOSE')));
         expect(stand.sperren, isEmpty);
-        final operation = RegExp(r'Vorgang: ([a-f0-9]{64})')
-            .firstMatch(result.antwort)![1]!;
-        final status = await stand.ohneFreigabe('aendern_status', {
-          'vorgang': operation,
-        });
-        expect(
-          status,
-          allOf(contains('nicht geprüft'), contains('verified: false')),
-        );
       },
     );
 
@@ -159,17 +185,82 @@ void main() {
           result.antwort,
           allOf(
             contains('Beitrags-ID 51'),
-            contains('gleich: true'),
+            contains('Schreibantwort: stimmt'),
             contains('verified: false'),
             contains('${forum.basis}/mod/forum/discuss.php?d=7#p51'),
           ),
         );
+        expect(result.antwort, contains('Nicht geprüft: unabhängige Rückleseprobe, Darstellung, Mailversand'));
+        expect(result.antwort, isNot(contains('nichts nachbessern')));
         expect(result.antwort, isNot(contains('DO NOT DISCLOSE')));
         expect(forum.lesezugriffe, isEmpty);
         expect(stand.sperren, isEmpty);
       },
     );
   }
+
+  test('an altered post is reported by kind, without content, and nothing is corrected', () async {
+    await start(level: Bestaetigungen.keine);
+    forum.stored = (sent) => '${sent.replaceAll(' id="bericht"', '')}<p>DO NOT DISCLOSE</p>';
+    final response = await stand.ohneFreigabe('forum_thema_anlegen', topicArgs());
+    expect(
+      response,
+      allOf(contains('verified: false'), contains('weicht ab'), contains('Sprungmarken'), contains('Text')),
+    );
+    expect(response, isNot(contains('DO NOT DISCLOSE')));
+    expect(forum.schreibversuche, hasLength(1));
+    expect(stand.sperren, isEmpty);
+  });
+
+  test('a smiley shown as an image leaves a new topic "nicht geprüft"', () async {
+    await start(level: Bestaetigungen.keine);
+    forum.stored = (sent) => '$sent<img class="icon emoticon" alt="smile" src="x">';
+    final response = await stand.ohneFreigabe('forum_thema_anlegen', topicArgs());
+    expect(response, allOf(contains('verified: false'), contains('nicht geprüft'), isNot(contains('weicht ab'))));
+    expect(stand.sperren, isEmpty);
+  });
+
+  test('a new topic is found although the service escapes the subject', () async {
+    await start(level: Bestaetigungen.keine);
+    forum.escapedSubjects = true;
+    final response = await stand.ohneFreigabe('forum_thema_anlegen', {...topicArgs(), 'betreff': 'ZZ A & "B"'});
+    expect(response, allOf(contains('verified: true'), contains('stimmt')));
+  });
+
+  for (final failing in [true, false]) {
+    test('an ${failing ? "unreadable" : "ambiguous"} own post stays "nicht geprüft"', () async {
+      await start(level: Bestaetigungen.keine);
+      if (failing) {
+        forum.lesenScheitert.add('mod_forum_get_discussion_posts_by_userid');
+      } else {
+        forum.twice = true;
+      }
+      final response = await stand.ohneFreigabe('forum_thema_anlegen', topicArgs());
+      expect(response, allOf(contains('verified: false'), contains('nicht geprüft'), isNot(contains('DO NOT DISCLOSE'))));
+      expect(forum.schreibversuche, hasLength(1));
+      expect(stand.sperren, isEmpty);
+    });
+  }
+
+  test('own posts can be read only with the own user id and these arguments', () async {
+    await start(level: Bestaetigungen.keine);
+    final allowed = stand.zugang.dienste['mod_forum_get_discussion_posts_by_userid']!;
+    const own = MoodleDoppel.eigeneId;
+    await stand.ohneFreigabe('forum_thema_anlegen', topicArgs());
+    expect(allowed({'userid': own, 'cmid': 101}), isTrue);
+    for (final args in <Map<String, Object?>>[
+      {'userid': own + 1, 'cmid': 101},
+      {'userid': own},
+      {'userid': own, 'cmid': 0},
+      {'userid': own, 'cmid': '101'},
+      {'userid': own, 'cmid': 101, 'sortby': 'created'},
+    ]) {
+      expect(allowed(args), isFalse, reason: '$args');
+    }
+    final read = await stand.zugang.dienst('mod_forum_get_discussion_posts_by_userid', {'userid': own, 'cmid': 101});
+    expect('$read', isNot(contains('DO NOT DISCLOSE')));
+    expect((read as List).first.keys, unorderedEquals(['id', 'parentid', 'discussionid', 'subject', 'message', 'messageformat']));
+  });
 
   test('declining a visible forum write sends nothing', () async {
     await start();
@@ -221,7 +312,11 @@ void main() {
       final response = await stand.ohneFreigabe('forum_antworten', replyArgs());
       expect(
         response,
-        allOf(contains('gleich: false'), contains('verified: false')),
+        allOf(
+          contains('Schreibantwort: weicht ab'),
+          contains('verified: false'),
+          contains('nichts nachbessern, nicht erneut posten'),
+        ),
       );
       expect(stand.sperren, isEmpty);
     },

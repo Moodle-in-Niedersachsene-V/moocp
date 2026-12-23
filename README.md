@@ -146,7 +146,7 @@ Die Aktivitäten in dieser Tabelle kann die KI lesen, anlegen und ändern – Te
 
 Alle anderen Aktivitäten – Forum, Glossar, H5P und weitere – kann die KI lesen (Beschreibung und Einstellungen), verschieben, duplizieren, sichtbar schalten und löschen, aber nicht anlegen oder ändern. Abschnitte kann die KI anlegen, umbenennen, mit einer Beschreibung versehen, verschieben, sichtbar schalten und löschen.
 
-**Forenbeiträge schreiben:** In einem vorhandenen Forum ohne Gruppenmodus kann die KI ein neues Thema mit Betreff und HTML-Text veröffentlichen, etwa eine Ankündigung. Mit einem Beitragslink von Ihnen kann sie außerdem antworten. Die App liest keine Themenliste oder fremden Beiträge. Forumsbeiträge können Mails auslösen; die Bearbeitungsfrist bleibt erhalten. Ohne unabhängige Rückleseprobe bleibt `verified: false`: Inhalt, Sprungmarken, Darstellung und Mailversand prüfen Sie selbst.
+**Forenbeiträge schreiben:** In einem vorhandenen Forum ohne Gruppenmodus kann die KI ein neues Thema mit Betreff und HTML-Text veröffentlichen, etwa eine Ankündigung. Mit einem Beitragslink von Ihnen kann sie außerdem antworten. Die App liest keine Themenliste, und fremde Beiträge erreichen die KI nicht. Forumsbeiträge können Mails auslösen; die Bearbeitungsfrist bleibt erhalten. Nach einem neuen Thema liest die App Ihren eigenen Beitrag zurück und meldet „stimmt“, „weicht ab“ oder „nicht geprüft“. Antworten werden nicht zurückgelesen (`verified: false`); dort und bei Darstellung und Mailversand prüfen Sie selbst.
 
 Collabora ist eine begrenzte Ausnahme: Bei bestehenden Aktivitäten kann `aendern` ausschließlich Gruppenmodus (`groupmode`), Gruppierung (`groupingid`) und Voraussetzungen (`availabilityconditionsjson`) nach frischem Lesen ändern und zurücklesen. Dokumentinhalte, Dateien, Namen und andere Einstellungen bleiben gesperrt; Anlegen wird nicht unterstützt.
 
@@ -474,7 +474,7 @@ Eine Ausnahme: Was die KI gerade selbst verborgen angelegt hat, ist noch nichts 
 | `board_aendern` | Legt Spalten an, benennt sie um, verschiebt, sperrt und löscht sie (nur leere, außer es ist ausdrücklich verlangt); eigene Notizen. | **ja**, außer bei gerade verborgen Angelegtem |
 | `kanban_aendern` | Spalten und Karten des gemeinsamen Boards: anlegen, ändern, verschieben, löschen (nur leere Spalten, außer es ist ausdrücklich verlangt). | **ja**, außer bei gerade verborgen Angelegtem |
 | `wikiseite_loeschen` | Löscht eine Wikiseite, nie die Startseite. | **ja** |
-| `forum_thema_anlegen` | Veröffentlicht Betreff und HTML in einem vorhandenen Forum ohne Gruppenmodus; lädt keine Themenliste und ermittelt keine neuen IDs. | **ja** |
+| `forum_thema_anlegen` | Veröffentlicht Betreff und HTML in einem vorhandenen Forum ohne Gruppenmodus; lädt keine Themenliste, nennt keine neuen IDs und liest nur den eigenen Beitrag zurück. | **ja** |
 | `forum_antworten` | Antwortet auf Ihren vollständigen Beitragslink (`discuss.php?d=…#p…`), ohne den fremden Beitrag zu lesen. | **ja** |
 | `bewertungsschema_setzen` | Schreibt die Rubrik oder Bewertungsrichtlinie einer Aufgabe, mit Vorher-nachher-Vergleich. | **ja**, außer bei gerade verborgen Angelegtem |
 | `test_aendern` | Ändert die Zusammenstellung eines Tests: Fragen und Zufallsfragen einfügen, entfernen, Punkte, Reihenfolge, Seiten und einzelne Seitenumbrüche, Testabschnitte anlegen, umbenennen und löschen, Bedingung zur vorigen Frage, Beste Bewertung, Fragen mischen. | **ja**, außer bei gerade verborgen Angelegtem |
@@ -515,7 +515,11 @@ Umstellen können nur Sie. Die KI erfährt über `status` lediglich, welche Stuf
 
 Bereiten Sie den Text als HTML-Datei im Arbeitsordner vor. `forum_thema_anlegen` erhält das Forum aus der Kursübersicht und den aktuellen Forumsnamen. Für `forum_antworten` geben Sie den vollständigen Link eines Beitrags an; die Themenadresse ohne `#p…` genügt nicht. Der Antwortdialog zeigt diesen Link: Kurs, Forum und Themeninhalt werden dabei nicht gelesen. Antworten sind auch auf einen privaten Zielbeitrag öffentlich im Rahmen der Sichtbarkeit des Forums; verwenden Sie das Werkzeug nicht für private Rückmeldungen. Auf „mittel“ und „alle“ fragt die App vor dem Veröffentlichen und nennt Sichtbarkeit und mögliche Mails, auf „keine“ entfällt die Schreibfreigabe. Bearbeiten, Anhänge und Sofortversand sind nicht unterstützt.
 
-`id` und `href` mit Sprungmarken werden unverändert gesendet; ob Moodle sie gespeichert hat, bleibt nicht geprüft. Die Antwort nennt bei Antworten die eigene Beitrags-ID, die feste URL und den Inhaltsvergleich mit Moodles Schreibantwort. Sie bestätigt damit keine unabhängige Rückleseprobe. Neue Themen liefern keine IDs. Bei unklarem Ausgang sperrt die App weitere neue Themen im Forum bzw. Antworten auf denselben Elternbeitrag; prüfen Sie selbst in Moodle, bevor Sie die Sperre in der App aufheben. Wiederholen Sie keinen Beitrag allein wegen `verified: false`.
+`id` und `href` mit Sprungmarken werden unverändert gesendet.
+
+**Rückleseprobe bei neuen Themen:** Die App fragt Moodle nach den eigenen Beiträgen in diesem Forum, vor und nach dem Veröffentlichen, und vergleicht Betreff und Text des neuen Beitrags. Moodle liefert dabei auch die Beiträge mit, auf die Sie früher geantwortet haben, samt Namen; die App verwirft sie sofort, ohne sie zu prüfen oder zu protokollieren. Die KI erfährt nur das Ergebnis: „stimmt“ (`verified: true`), „weicht ab“ mit der Art (etwa verlorene Sprungmarken oder entfernte Attribute) oder „nicht geprüft“, nie Inhalte. Was Moodle beim Anzeigen ohnehin umformt (Filter, automatische Links), zählt nicht als Abweichung. Trägt nicht genau ein neuer eigener Beitrag den Betreff (Moodle entfernt etwa HTML-Tags aus Betreffen), lässt er sich nicht lesen oder zeigt Moodle ein Textsmiley wie `:-)` als Bild, bleibt es bei „nicht geprüft“, solange keine andere Abweichung feststeht. Nachgebessert wird nichts.
+
+Antworten werden nicht zurückgelesen, weil die App dafür das Forum des Ziels nicht kennt: Die Antwort nennt die eigene Beitrags-ID, die feste URL und den Vergleich mit Moodles Schreibantwort, `verified` bleibt `false`. Neue Themen liefern keine IDs. Bei unklarem Ausgang sperrt die App weitere neue Themen im Forum bzw. Antworten auf denselben Elternbeitrag; prüfen Sie selbst in Moodle, bevor Sie die Sperre in der App aufheben. Wiederholen Sie keinen Beitrag allein wegen `verified: false`.
 
 ### Sperrliste und Positivliste: was die App anfragen darf
 
@@ -583,7 +587,7 @@ Dazu entfernt die App beim Lesen von Formularen Felder wie Autor, Ersteller, Nam
   - Kursbadges archivieren und löschen (nur `kursbadge_archivieren` und `kursbadge_loeschen`): die Übersicht mit `archive` bzw. `delete`, `confirm=1` und `sesskey` für genau einen dort gefundenen Badge, `delete` nur bei einem ausgeschalteten, nie verliehenen;
   - Einträge einer Fortschrittsliste anlegen, ändern, löschen, verschieben, einrücken, übernommene Einträge aus- und einblenden;
   - Wikiseiten anlegen, speichern, löschen – nur in gemeinsamen Wikis;
-  - neue Forumsthemen über `mod/forum/post.php` absenden (keine Antwort-, Bearbeitungs- oder Löschaktion, kein Sofortversand) und über den Moodle-AJAX-Dienst `mod_forum_add_discussion_post` auf eine ausdrücklich angegebene Beitrags-ID antworten; keine lesenden Forendienste;
+  - neue Forumsthemen über `mod/forum/post.php` absenden (keine Antwort-, Bearbeitungs- oder Löschaktion, kein Sofortversand) und über den Moodle-AJAX-Dienst `mod_forum_add_discussion_post` auf eine ausdrücklich angegebene Beitrags-ID antworten; als einziger lesender Forendienst `mod_forum_get_discussion_posts_by_userid`, nur mit der eigenen Nutzer-ID und einer cmid, für die Rückleseprobe neuer Themen;
   - Board: Spalten und eigene Notizen; Kanban: Spalten und Karten;
   - Bewertungsschemata speichern;
   - die Notenstufen eines Kurses speichern (nur die Felder dieses Formulars);
@@ -727,8 +731,8 @@ skills/  (Wissen: Didaktik, Regeln,        moocp (Flutter, Windows)
   Welches sich verbunden hat, steht im Protokoll und in `status`.
 - **Die Brücke** `moocp-bruecke` (unter Windows `moocp-bruecke.exe`) verbindet jedes KI-Werkzeug mit der App, auf jedem System: ein eigenes kleines Dart-Programm, das ein KI-Werkzeug als lokalen Befehl mit `--profil <MCP-Name>` startet. Im Eintrag des KI-Werkzeugs stehen nur ihr Pfad und der Profilname, kein Geheimnis. Sie spricht über den Kanal des Profils mit der App (`lib/mcp/kanal.dart`): zeilenweises JSON-RPC, eine Verbindung ist eine MCP-Sitzung. Bevor sie etwas sendet, prüft sie den Endpunkt und die Gegenseite (siehe „Sicherheit“ im Benutzerhandbuch). `initialize` beantwortet sie selbst aus der Werkzeugliste: unter Windows aus `moocp.exe --werkzeugliste`, auf Linux und dem Mac aus der Datei, die die App im Ordner des Kanals ablegt. Für `tools/list` fragt sie den laufenden Server des Profils und nimmt nur ohne brauchbare Antwort (binnen fünf Sekunden) die Werkzeugliste; die App startet sie dafür nicht. Werkzeugaufrufe reicht sie an die App weiter und startet sie dafür bei Bedarf. Reißt die Verbindung mitten in einem Aufruf ab, bekommt das KI-Werkzeug eine Fehlerantwort; ein Aufruf wird nie wiederholt, denn ob die App ihn schon ausgeführt hat, ist offen.
 - **Werkzeuge** sind die einzige Schnittstelle. Schreibende Werkzeuge
-  lesen zurück und melden `verified`; Forumsschreiben wertet ausschließlich
-  die Schreibantwort aus und meldet ohne unabhängiges Rücklesen `verified: false`.
+  lesen zurück und melden `verified`; beim Forumsschreiben liest die App nur den
+  eigenen neuen Beitrag zurück, Antworten bleiben bei `verified: false`.
   Ändern, Verschieben, Sichtbarkeit und
   Löschen fragen vorher die Freigabe in der App an. Wie viele Freigaben die
   Lehrkraft bekommt, entscheidet eine Stelle: `Freigaben.anfragen`, anhand der

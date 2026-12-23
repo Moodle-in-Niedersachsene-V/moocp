@@ -6,6 +6,7 @@
 - Plugins: Die Beschreibungsdatei `plugin.json` hat jetzt englische Feldnamen (Schnittstellenversion 3). Ein Plugin für eine frühere Version läuft erst wieder, wenn Sie eine neue Version davon installieren.
 
 ### 🚀 Neu
+- Forenbeiträge: Nach einem neuen Thema liest moocp Ihren eigenen Beitrag zurück und meldet, ob Betreff und Text so gespeichert sind oder was abweicht (etwa verlorene Sprungmarken); die KI erhält keine Forumsinhalte. Antworten werden weiterhin nicht zurückgelesen.
 - Unterkurse (`mod_subcourse`) anlegen und ändern: Den Zielkurs nennt die KI mit Nummer und Name, die Freigabe zeigt ihn. Ist der bisherige Zielkurs nicht mehr wählbar, ändert moocp nichts.
 - Fortschrittsbalken: Ist auf Ihrer Moodle-Instanz der Block „Abschlussfortschritt“ installiert, fügt die KI ihn in einen Kurs ein, zeigt ihn auf allen Seiten des Kurses, stellt ihn ein und entfernt ihn wieder. Was er über Lernende anzeigt, liest sie nicht.
 - Linux: moocp aktualisiert sich nach einem Klick selbst (Installer und AppImage ohne weitere Rückfrage, das Debian-Paket mit der Passwortabfrage des Systems); installiert wird nur mit passender Prüfsumme.

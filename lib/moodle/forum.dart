@@ -1,10 +1,12 @@
-// Forum writes never follow the redirect to the discussion list. The only
-// accepted read is the empty new-topic form; replies use a teacher's permalink.
+// Forum writes never follow the redirect to the discussion list or load a page
+// with posts. Read are the empty new-topic form and, to check a new topic, the
+// own posts; replies use a teacher's permalink.
 import 'package:html/parser.dart' as html_parser;
 
 import '../freigabe.dart';
 import 'elemente.dart';
 import 'formeln.dart';
+import 'forum_compare.dart';
 import 'formular.dart';
 import 'formular_lesen.dart';
 import 'formular_schreiben.dart';
@@ -14,9 +16,30 @@ import 'schreiben.dart';
 import 'zeilenvergleich.dart';
 
 const _unread = [
-  'Gespeicherter Inhalt einschließlich Sprungmarken, Darstellung und Mailversand; '
-      'keine Forumsübersicht und keine fremden Beiträge gelesen',
+  'Gespeicherter Inhalt einschließlich Sprungmarken, Darstellung und Mailversand',
 ];
+
+typedef _OwnPost = ({int id, bool isReply, String subject, String message});
+
+/// The own posts of the forum [cmid], or null if they cannot be read. A failed
+/// read never fails the write: the verdict is then "nicht geprüft".
+Future<List<_OwnPost>?> _ownPosts(MoodleZugang moodle, int cmid) async {
+  try {
+    final data = await moodle.dienst('mod_forum_get_discussion_posts_by_userid', {
+      'userid': moodle.eigeneId,
+      'cmid': cmid,
+    });
+    return [
+      for (final post in data as List)
+        if (post case {'id': final int id, 'subject': final String subject, 'message': final String message})
+          (id: id, isReply: (post['parentid'] ?? 0) != 0, subject: subject, message: message)
+        else
+          throw const FormatException(),
+    ];
+  } catch (_) {
+    return null;
+  }
+}
 
 typedef _TopicState = ({
   Formular settings,
@@ -52,12 +75,11 @@ void _subject(String subject) {
   }
 }
 
-List<String> _warning(String subject) => [
+List<String> _warning(String subject, String check) => [
   'Betreff: $subject',
   'Der Beitrag erscheint sofort im Rahmen der Sichtbarkeit des Forums und kann Mails an Abonnenten auslösen.',
   '„Sofort per E-Mail“ bleibt aus; Moodle verwendet seine Bearbeitungsfrist.',
-  'Inhalt, Sprungmarken, Darstellung und Mailversand werden nicht unabhängig zurückgelesen. '
-      'Bitte selbst im Forum oder in der Mail prüfen; nicht allein wegen verified: false erneut posten.',
+  '$check Nicht allein wegen verified: false erneut posten.',
 ];
 
 Future<String> createForumTopic(
@@ -124,6 +146,9 @@ Future<String> createForumTopic(
   }
 
   var accepted = false;
+  Set<int>? before;
+  var checked = false;
+  var differs = false;
   final result = await schreibvorgang(
     moodle,
     approvals,
@@ -147,7 +172,11 @@ Future<String> createForumTopic(
         titel: 'Forumsthema veröffentlichen?',
         punkte: [
           'Forum „${s.settings.name}“ (cmid $cmid), ${s.location}',
-          ..._warning(subject),
+          ..._warning(
+            subject,
+            'Danach liest die App nur Ihren eigenen Beitrag zurück und vergleicht Betreff und Text; '
+                'Darstellung und Mailversand prüfen Sie selbst.',
+          ),
         ],
         vergleich: zeilenVergleich('', content).zeilen,
         knopf: 'Veröffentlichen',
@@ -166,6 +195,7 @@ Future<String> createForumTopic(
           setze(fields, 'timestart[enabled]', '0');
           setze(fields, 'timeend[enabled]', '0');
           setze(fields, 'submitbutton', '1');
+          before = (await _ownPosts(moodle, cmid))?.map((p) => p.id).toSet();
           return () async {
             final response = await moodle.senden('/mod/forum/post.php', fields);
             if (response.status == 403) {
@@ -212,12 +242,34 @@ Future<String> createForumTopic(
             'Kein bestätigter Schreibausgang; nicht erneut posten.',
           );
         }
-        return const Rueckprobe.antwort(nichtGeprueft: _unread);
+        final known = before;
+        final posts = known == null ? null : await _ownPosts(moodle, cmid);
+        final created = [
+          for (final post in posts ?? const <_OwnPost>[])
+            if (known != null && !known.contains(post.id) && !post.isReply && forumSubject(post.subject) == forumSubject(subject))
+              post,
+        ];
+        if (created.length != 1) return const Rueckprobe.antwort(nichtGeprueft: _unread);
+        final differences = forumDifferences(
+          sentSubject: subject,
+          sentHtml: content,
+          subject: created.single.subject,
+          html: created.single.message,
+        );
+        if (differences == null) return const Rueckprobe.antwort(nichtGeprueft: _unread);
+        checked = true;
+        differs = differences.isNotEmpty;
+        return Rueckprobe(
+          abweichungen: differences,
+          nichtGeprueft: const ['Darstellung im Browser und Mailversand'],
+        );
       },
       meldung: (_, _) =>
           'Moodle hat das Absenden des Forumsthemas mit der erwarteten Weiterleitung beantwortet. '
-          'Diskussions-ID und Beitrags-ID nicht ermittelt.',
-      nachsatz: (_) => 'Die Weiterleitung wurde nicht verfolgt. Nicht allein wegen der fehlenden Rückleseprobe wiederholen.',
+          'Eigener Beitrag zurückgelesen: ${!checked ? 'nicht geprüft' : differs ? 'weicht ab' : 'stimmt'}.',
+      nachsatz: (_) => differs
+          ? 'Nichts wurde nachgebessert. Die Lehrkraft prüft den Beitrag im Forum; nicht erneut posten.'
+          : 'Nicht allein wegen einer fehlenden Rückleseprobe wiederholen.',
     ),
   );
   return result.text;
@@ -255,7 +307,7 @@ Future<String> replyToForumPost(
   ).replace(fragment: 'p$parent');
   final content = await _content(file, workingFolder);
   int? created;
-  bool? matches;
+  List<String>? differences;
   final result = await schreibvorgang(
     moodle,
     approvals,
@@ -274,7 +326,11 @@ Future<String> replyToForumPost(
           'Kurs, Forum und fremder Beitrag wurden nicht gelesen; das Ziel ist der angegebene Beitragslink.',
           'Diese Antwort ist öffentlich im Rahmen der Sichtbarkeit des Forums, auch wenn der Zielbeitrag '
               'eine private Antwort ist. Für private Rückmeldungen nicht verwenden.',
-          ..._warning(subject),
+          ..._warning(
+            subject,
+            'Antworten liest die App nicht zurück: Inhalt, Sprungmarken, Darstellung und Mailversand '
+                'bitte selbst im Forum oder in der Mail prüfen.',
+          ),
         ],
         links: [
           FreigabeLinkGruppe('Zielbeitrag', [
@@ -323,12 +379,19 @@ Future<String> replyToForumPost(
               );
             }
             created = id;
-            matches =
-                post['subject'] == subject &&
-                post['messageformat'] == 1 &&
-                post['message'] is String &&
-                vergleichbaresHtml(post['message'] as String) ==
-                    vergleichbaresHtml(content);
+            final storedSubject = post['subject'];
+            final message = post['message'];
+            if (storedSubject is! String || message is! String) {
+              differences = ['Inhalt fehlt in der Schreibantwort'];
+              return;
+            }
+            final found = forumDifferences(
+              sentSubject: subject,
+              sentHtml: content,
+              subject: storedSubject,
+              html: message,
+            );
+            differences = post['messageformat'] == 1 ? found : [...?found, 'Textformat'];
           };
         }),
       ],
@@ -338,13 +401,22 @@ Future<String> replyToForumPost(
             'Kein bestätigter Schreibausgang; nicht erneut posten.',
           );
         }
-        return const Rueckprobe.antwort(nichtGeprueft: _unread);
+        return const Rueckprobe.antwort(
+          nichtGeprueft: ['unabhängige Rückleseprobe, Darstellung, Mailversand'],
+        );
       },
       meldung: (_, _) =>
           'Moodle hat die Forumsantwort mit Beitrags-ID $created beantwortet. '
-          'Eigener Inhalt in der Schreibantwort gleich: $matches. '
+          'Eigener Inhalt in der Schreibantwort: '
+          '${switch (differences) {
+            null => 'nicht geprüft',
+            [] => 'stimmt',
+            final kinds => 'weicht ab (${kinds.join('; ')})',
+          }}. '
           'URL: ${Uri.parse(instance.absolut('/mod/forum/discuss.php?d=$discussion')).replace(fragment: 'p$created')}',
-      nachsatz: (_) => 'Keine unabhängige Rückleseprobe. Nicht allein wegen verified: false wiederholen.',
+      nachsatz: (_) => differences?.isNotEmpty ?? false
+          ? 'Die Lehrkraft prüft den Beitrag im Forum; nichts nachbessern, nicht erneut posten.'
+          : 'Keine unabhängige Rückleseprobe. Nicht allein wegen verified: false wiederholen.',
     ),
   );
   return result.text;

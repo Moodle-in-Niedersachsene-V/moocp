@@ -26,6 +26,9 @@ fi
 python3 skills/build.py
 flutter build linux --"$MODUS" ${DEFINES[@]+"${DEFINES[@]}"}
 BUNDLE="build/linux/x64/$MODUS/bundle"
+# Marke für tool/linux_start.sh und tool/mcp_aufruf.sh: Dieser Bau kennt
+# MOOCP_INSTANZ. Ein älterer arbeitete trotz Variable in den normalen Ordnern.
+: > "$BUNDLE/instanzfaehig"
 if [[ "$TESTBETRIEB" == ja ]]; then
   : > "$BUNDLE/testbetrieb"
   echo 'Bau mit Testbetrieb (MOOCP_TESTBETRIEB)'

@@ -48,6 +48,7 @@ jobs:
         run: |
           bundle=build/linux/x64/debug/bundle
           : > "$bundle/testbetrieb"
+          : > "$bundle/instanzfaehig"
           echo "${GITHUB_SHA}" > "$bundle/build-commit.txt"
           mkdir -p dist
           tar -czf dist/moocp-linux-debug-testbetrieb.tar.gz -C "$bundle" .

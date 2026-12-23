@@ -114,6 +114,18 @@ void _cases(String basispfad) {
     });
   });
 
+  test('completion tracking off for the whole site is not told as a course setting', () async {
+    moodle.completionOffOnSite = true;
+    final read = await stand.ohneFreigabe('kursblock_lesen', {'kurs': _course});
+    final a = await stand.mitFreigabe('kursblock_setzen', set('hinzufuegen'), ja: true);
+    for (final text in [read, a.anfrage.punkte.join('\n'), a.antwort]) {
+      expect(text, contains('auf dieser Moodle-Instanz abgeschaltet'));
+      expect(text, isNot(contains('im Kurs ausgeschaltet')));
+      expect(text, isNot(contains('Kurseinstellungen')));
+      expect(text, isNot(contains('Abschlussverfolgung im Kurs: aus')));
+    }
+  });
+
   group('kursblock_setzen einstellen', () {
     test('only the named settings change', () async {
       moodle.blocks[70] = block(title: 'ZZ Weg', pages: 'course-view-*');

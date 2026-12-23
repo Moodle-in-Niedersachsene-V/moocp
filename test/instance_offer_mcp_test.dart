@@ -96,6 +96,7 @@ void main() {
       expect(schema, contains('"vergabe_von_hand":'));
     }
     expect(t['voraussetzungen_setzen']!['description'], isNot(contains('abschluss {')));
+    expect(t.keys.where((n) => n.startsWith('kursblock_')), isEmpty);
     expect(await overview(s), contains('$_exclusion: Aktivitäts- und Kursabschluss.'));
   });
 

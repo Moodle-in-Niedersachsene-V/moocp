@@ -24,7 +24,7 @@ Eine Sicherung (`sichern_aktivitaet`) umfasst eine einzelne Aktivität, ohne Dat
 
 Mehrere Teile in einer Datei sichert `sichern_auswahl`: ausgewählte Aktivitäten, ganze Abschnitte oder den ganzen Kurs, auch nur mit den genannten Teilen, ebenfalls ohne Daten von Lernenden. Die Freigabe zeigt, was genau mitgeht; die Lehrkraft sieht dort auch, welche Inhalte fehlen, weil Lernende sie füllen. Das sag ihr auch selbst, bevor sie zustimmt. Eine Aktivität kommt nur mit, wenn ihr Abschnitt mitgeht; dieser Abschnitt ist dann ein Rahmen, und die Freigabe nennt ihn. Ob Moodle den Rahmen ohne seine übrigen Aktivitäten hält und wie Moodle den Kurs bei einer Auswahl benennt, prüft die Lehrkraft vor dem Einsatz.
 
-Kursbadges kommen mit, wo Moodle sie für die Sicherung anbietet; die Freigabe sagt, ob sie dabei sind. Sag im Plan, dass Kursbadges mitkommen, wo Moodle sie anbietet. Wurden Badges von Hand verliehen, kann die Datei Nummern der beteiligten Personen enthalten; lies sie nie aus der Datei, weil es Daten zu Personen sind. Eine fremde Sicherung mit solchen Verleihungen nimmt die App an.
+Kursbadges kommen mit, wo Moodle sie für die Sicherung anbietet; die Freigabe sagt, ob sie dabei sind. Sag im Plan, dass Kursbadges mitkommen, wo Moodle sie anbietet. Verleihungen von Hand entfernt die App nach dem Herunterladen aus ihrer eigenen Sicherung. Meldet die Antwort, dass das nicht gelang, sag es der Lehrkraft: Die Datei ist dann unverändert und kann Nummern der beteiligten Personen enthalten. Eine fremde Sicherung mit solchen Verleihungen nimmt die App an. Lies Verleihungen nie aus einer Datei, weil es Daten zu Personen sind.
 
 ## Die Datei in Moodle wieder löschen
 

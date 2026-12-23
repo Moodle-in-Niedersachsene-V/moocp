@@ -229,7 +229,9 @@ class _Moodle {
         ]);
       } else if (path == '/repository/repository_ajax.php') {
         writes++;
-        answer = jsonEncode({'url': '$basis/draftfile.php/55/user/draft/9/test.mbz'});
+        // Moodle answers with the name of the uploaded file.
+        final name = RegExp(r'filename="([^"]+\.mbz)"').firstMatch(body)?.group(1) ?? 'test.mbz';
+        answer = jsonEncode({'url': '$basis/draftfile.php/55/user/draft/9/$name'});
       } else if (path == '/backup/backup.php') {
         backupSeiten++;
         if (r.method == 'GET') {
@@ -1293,6 +1295,89 @@ void main() {
       expect(result, contains('verified: true'), reason: result);
       expect(result, contains('enthält Code'));
       expect(result, contains('weist'));
+    });
+
+    Map<String, String> awardedArchive(String badges) => {
+      'moodle_backup.xml':
+          '<moodle_backup><information><format>moodle2</format><type>activity</type></information><activities><activity><modulename>page</modulename><title>ZZ Blatt</title><directory>activities/page_7</directory></activity></activities></moodle_backup>',
+      'activities/page_7/inforef.xml': '<inforef/>',
+      'activities/page_7/page.xml': '<activity><page><intro></intro><content></content></page></activity>',
+      'files.xml': '<files/>',
+      'badges.xml': badges,
+    };
+    const awarded = '<badges><badge id="1"><manual_awards><manual_award id="3"><recipientid>41</recipientid>'
+        '<issuerid>2</issuerid></manual_award></manual_awards></badge></badges>';
+    Future<Vorgang> backup() async =>
+        (await Vorgaenge(folder.path, profilKennung: profile.kennung).alle()).single;
+
+    test('removes manual badge awards, and the file restores as an own backup', () async {
+      external.downloadBytes = _mbzBytes(awardedArchive(awarded));
+      external.progress = {'progress': 1, 'status': 1000};
+      final result = await client.tool('sichern_auswahl', sichern);
+      expect(result, contains('verified: true'), reason: result);
+      expect(result, contains('Verleihungen von Hand wurden aus der Datei entfernt'));
+
+      final v = await backup();
+      final bytes = sicherungen().single.readAsBytesSync();
+      final badges = TarDecoder().decodeBytes(gzip.decode(bytes)).findFile('badges.xml')!;
+      expect(utf8.decode(badges.content), '<badges><badge id="1"><manual_awards></manual_awards></badge></badges>');
+      expect(v.bytes, bytes.length);
+      expect(v.pruefsumme, sha256.convert(bytes).toString());
+      expect(await Vorgaenge(folder.path).herkunft(v.datei, v.pruefsumme!), SicherungsHerkunft.eigen);
+
+      final asked = <FreigabeAnfrage>[];
+      approvals.addListener(() {
+        final a = approvals.aktuell;
+        if (a == null) return;
+        asked.add(a);
+        scheduleMicrotask(() => approvals.entscheiden(false));
+      });
+      external.completeOnStart = true;
+      final restored = await client.tool('wiederherstellen_datei', {...arguments, 'datei': v.datei});
+      expect(restored, contains('Wiederhergestellt'), reason: restored);
+      expect(asked, isEmpty);
+    });
+
+    for (final (name, badges, blockWrite) in [
+      ('the awards cannot be removed', '<badges><manual_award id="3"/></badges>', false),
+      ('the new file cannot be written', awarded, true),
+    ]) {
+      test('keeps the download unchanged and says so when $name', () async {
+        external.downloadBytes = _mbzBytes(awardedArchive(badges));
+        external.progress = {'progress': 0.2};
+        final started = Completer<String>();
+        external.hold = Completer<void>();
+        unawaited(client.tool('sichern_auswahl', sichern).then(started.complete));
+        await bisEreignis(external.angehalten.future, was: 'The double holding a progress read');
+        // The file name is known once the job exists; a folder in its place blocks the write.
+        if (blockWrite) Directory(p.join(folder.path, '${(await backup()).datei}.tmp')).createSync();
+        external.progress = {'progress': 1, 'status': 1000};
+        external.hold!.complete();
+        external.hold = null;
+        final result = await bisEreignis(started.future, was: 'The answer of the backup');
+
+        expect(result, contains('verified: true'), reason: result);
+        expect(result, contains('ließen sich nicht entfernen'));
+        expect(sicherungen().single.readAsBytesSync(), external.downloadBytes);
+        final v = await backup();
+        expect(v.pruefsumme, sha256.convert(external.downloadBytes).toString());
+        expect(v.text, contains('ließen sich nicht entfernen'));
+      });
+    }
+
+    test('uebertragen passes on that its own backup kept the awards', () async {
+      external.downloadBytes = _mbzBytes(awardedArchive('<badges><manual_award id="3"/></badges>'));
+      external.progress = {'progress': 1, 'status': 1000};
+      external.completeOnStart = true;
+      final result = await client.tool('uebertragen', {
+        'kurs': 34,
+        'name_des_kurses': 'ZZ Ziel',
+        'ganzer_kurs': true,
+        'sichtbarkeit': 'wie_quelle',
+        'ziele': [{'kurs': 12, 'name': 'ZZ Kurs', 'weg': 'aktueller_kurs_verschmelzen'}],
+      });
+      expect(result, contains('Quelle gesichert'), reason: result);
+      expect(result, contains('ließen sich nicht entfernen'), reason: result);
     });
 
     test('zu große Sicherung: der Download bricht ab, nichts bleibt liegen', () async {

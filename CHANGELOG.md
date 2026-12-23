@@ -28,6 +28,7 @@
 - Tests: Einzelne Seitenumbrüche setzen und entfernen, Testabschnitte anlegen, umbenennen und löschen sowie festlegen, dass eine Frage erst nach der vorigen beantwortbar ist, mit Freigabe und Rückleseprobe.
 - Tests: Safe Exam Browser: Werte, die im gewählten Modus ohne Wirkung wären, und eine Konfigurationsdatei außerhalb ihres Modus weist moocp jetzt ab, statt Erfolg zu melden; bei gesperrten Feldern (etwa nach Versuchen) sagt die Meldung, warum.
 - Tests: Überschreibungen für Gruppen lassen sich lesen, anlegen, ändern und löschen (etwa mehr Zeit oder eigene Zeiten für eine Gruppe), mit Freigabe und Rückleseprobe. Überschreibungen für einzelne Personen bleiben aus Datenschutzgründen gesperrt.
+- Planungsgespräch: Vor Vorschlägen für einen neuen Kurs, eine neue Lernsituation oder einen größeren Umbau klärt die KI kurz die offenen Punkte, auf „grill mich“ gründlich; Ziel, Gründe und Begriffe bleiben auf Wunsch im Kurs stehen.
 
 ### 🐛 Fehlerbehebungen
 - `status` wartet nicht mehr minutenlang: Die KI bekommt sofort, wie es um jedes Profil steht (angemeldet, wartet auf Anmeldung, wartet auf Dialog).

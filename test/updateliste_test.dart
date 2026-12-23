@@ -212,4 +212,45 @@ void main() {
           isNull);
     });
   });
+
+  group('Marketplace (E46)', () {
+    const quellen = ['beispiel-org/moocp-beispiel'];
+    bool erlaubt(String adresse, {List<String> von = quellen, bool download = true}) =>
+        updateGesperrt(Uri.parse(adresse), download: download, quellen: von) == null;
+
+    test('die Liste kommt aus genau einem Repository, als Release-Download', () {
+      final liste = neuesteReleaseDatei(marketplaceHerkunft, marketplaceListenDatei);
+      expect('$liste',
+          'https://github.com/Moodle-in-Niedersachsene-V/moocp-plugins/releases/latest/download/moocp-plugins.json');
+      expect(erlaubt('$liste', von: [marketplaceHerkunft]), isTrue);
+      expect(erlaubt('$liste'), isFalse, reason: 'die Quellen eines Plugins schließen den Marketplace nicht ein');
+    });
+
+    test('je Plugin nur Release-Downloads aus seinem Repository', () {
+      expect(erlaubt('https://github.com/beispiel-org/moocp-beispiel/releases/latest/download/plugin.json'), isTrue);
+      expect(erlaubt('https://github.com/beispiel-org/moocp-beispiel/releases/download/v1.0.0/beispiel_1.0.0.moocp'), isTrue);
+      for (final adresse in [
+        'https://github.com/beispiel-org/fremd/releases/latest/download/plugin.json',
+        'https://github.com/beispiel-org/moocp-beispiel',
+        'https://github.com/beispiel-org/moocp-beispiel/releases/latest',
+        'https://github.com/beispiel-org/moocp-beispiel/raw/main/plugin.json',
+        'https://github.com/beispiel-org/moocp-beispiel/releases/latest/download/../../../../x/y',
+        'https://beispiel.test/beispiel-org/moocp-beispiel/releases/latest/download/plugin.json',
+        'http://github.com/beispiel-org/moocp-beispiel/releases/latest/download/plugin.json',
+      ]) {
+        expect(erlaubt(adresse), isFalse, reason: adresse);
+      }
+      expect(erlaubt('https://github.com/beispiel-org/moocp-beispiel/releases/latest/download/plugin.json', download: false),
+          isFalse);
+    });
+
+    test('aus einer ungültigen Herkunft oder einem Pfad entsteht keine Adresse', () {
+      expect(() => neuesteReleaseDatei('x/y/../../z', 'plugin.json'), throwsArgumentError);
+      for (final datei in ['', '..', '../x', 'a/b', 'x?y', 'x#y', '.verborgen']) {
+        expect(() => neuesteReleaseDatei('beispiel-org/x', datei), throwsArgumentError, reason: datei);
+      }
+      expect(() => readmeAdresse('beispiel-org/x?y'), throwsArgumentError);
+      expect('${readmeAdresse('beispiel-org/moocp-beispiel')}', 'https://github.com/beispiel-org/moocp-beispiel#readme');
+    });
+  });
 }

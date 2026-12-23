@@ -120,6 +120,8 @@ void main() {
           ),
         ),
       );
+      await tester.tap(find.byKey(const Key('plugins-menue')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('plugin-aus-datei-installieren')));
       await bisErfuellt(
         tester,

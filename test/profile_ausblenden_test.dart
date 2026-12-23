@@ -319,6 +319,10 @@ EntwicklungsPlugin _entwicklungsPlugin({List<Zusatzadresse> adressen = const []}
 PluginEntscheidung _zugestimmt(Set<String> profile, {bool ja = true}) =>
     PluginEntscheidung(version: '1.0', pruefsumme: 'summe-1.0', zugestimmt: ja, profile: profile);
 
+/// Unter „Plugins“ steht der Name auch in der Liste; gemeint sind die
+/// Einzelheiten rechts.
+Finder _inEinzelheiten(Finder was) => find.descendant(of: find.byKey(const Key('plugin-details')), matching: was);
+
 void main() {
   late Directory brueckenOrdner;
   setUp(() {
@@ -2090,8 +2094,8 @@ void main() {
       await tester.tap(find.byKey(const Key('kategorie-plugins')));
       await tester.pumpAndSettle();
 
-      expect(find.text('Beispiel-Plugin'), findsOneWidget);
-      expect(find.text('Version 1.0'), findsOneWidget);
+      expect(_inEinzelheiten(find.text('Beispiel-Plugin')), findsOneWidget);
+      expect(_inEinzelheiten(find.text('Version 1.0')), findsOneWidget);
       expect(find.text('Zugestimmt'), findsOneWidget);
       expect(find.byType(CheckboxListTile), findsNothing, reason: 'mit einem Profil gibt es keine Auswahl');
     });
@@ -2165,7 +2169,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('kategorie-plugins')));
       await tester.pumpAndSettle();
-      expect(find.text('Wird nicht geladen'), findsOneWidget);
+      expect(_inEinzelheiten(find.text('Wird nicht geladen')), findsOneWidget);
       expect(find.text('Die Beschreibungsdatei plugin.json fehlt.'), findsOneWidget);
       expect(find.text('Zustimmung ändern …'), findsNothing);
       expect(find.text('Entscheiden …'), findsNothing);

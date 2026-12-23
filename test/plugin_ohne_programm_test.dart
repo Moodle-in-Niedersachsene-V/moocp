@@ -157,21 +157,21 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: SingleChildScrollView(
-              child: PluginsBereich(
-                plugins: plugins,
-                profile: [profil],
-                laufende: laufende,
-                protokoll: protokoll,
-                pluginsOrdner: pluginsDir,
-                dateiWaehlen: () async => datei,
-                appNeustarten: () async => fail('kein Neustart'),
-                skillsEinrichten: () => einrichten++,
-              ),
+            body: PluginsBereich(
+              plugins: plugins,
+              profile: [profil],
+              laufende: laufende,
+              protokoll: protokoll,
+              pluginsOrdner: pluginsDir,
+              dateiWaehlen: () async => datei,
+              appNeustarten: () async => fail('kein Neustart'),
+              skillsEinrichten: () => einrichten++,
             ),
           ),
         ),
       );
+      await tester.tap(find.byKey(const Key('plugins-menue')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('plugin-aus-datei-installieren')));
       await bisErfuellt(
         tester,

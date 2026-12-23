@@ -631,6 +631,8 @@ void main() {
         ),
       );
 
+      await tester.tap(find.byKey(const Key('plugins-menue')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('plugin-aus-datei-installieren')));
       final zustand = _zustand(protokoll, plugins);
       await _bisErgebnis(tester, zustand);
@@ -676,6 +678,8 @@ void main() {
         ),
       );
 
+      await tester.tap(find.byKey(const Key('plugins-menue')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('plugin-aus-datei-installieren')));
       final zustand = _zustand(protokoll, plugins);
       await _bisErgebnis(tester, zustand);

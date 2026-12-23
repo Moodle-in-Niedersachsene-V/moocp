@@ -11,7 +11,7 @@ import 'moodle_doppel.dart';
 /// The activities an instance with everything installed offers in its chooser.
 /// Subsection and question bank are never listed there, also in Moodle.
 const allChooserModules = {
-  'assign', 'board', 'book', 'checklist', 'choicegroup', 'collabora', 'folder', 'forum', 'kanban', 'label', //
+  'assign', 'board', 'book', 'checklist', 'choicegroup', 'collabora', 'folder', 'forum', 'kanban', 'label', 'questionnaire', //
   'learningmap', 'lightboxgallery', 'page', 'quiz', 'resource', 'url', 'wiki',
 };
 

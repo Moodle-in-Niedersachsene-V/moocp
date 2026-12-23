@@ -361,6 +361,17 @@ final List<_Weitere> _alleWeiteren = [
     {'lernlandkarte.json': _karteJson(), 'bereiche/backgroundfile/hintergrund.svg': _karteBild},
     {'ziele': _karteZiele},
   ),
+  (
+    'rueckmeldung',
+    'questionnaire',
+    'Rückmeldung zum Unterricht',
+    {
+      'befragung.json':
+          '[{"typ": "ja_nein", "text": "War das Tempo passend?", "pflicht": true}, {"typ": "seitenumbruch"}, '
+          '{"typ": "auswahl_eine", "text": "Was hat geholfen?", "optionen": ["Infoblatt", "Gruppe"]}]',
+    },
+    {},
+  ),
 ];
 
 /// Eine der weiteren Aktivitäten aus [_alleWeiteren], verändert.
@@ -1015,6 +1026,16 @@ final List<_Fall> _faelle = [
   ),
   ('Lernlandkarte ohne Ziele', _eineWeitere(7, extra: {'ziele': 'p1'}), r'Lernlandkarte ohne Ziele'),
   (
+    'Befragung: unbekannter Fragetyp',
+    _eineWeitere(8, dateien: {'befragung.json': '[{"typ": "schieberegler", "text": "Z"}]'}),
+    r'befragung.json: typ .schieberegler',
+  ),
+  (
+    'Befragung ohne Fragen',
+    _eineWeitere(8, dateien: {'befragung.json': '[]'}),
+    r'befragung.json braucht eine Liste von Fragen',
+  ),
+  (
     'Link ohne https',
     _eineWeitere(
       6,
@@ -1129,7 +1150,7 @@ final List<_Fall> _gute = [
     (o) => _dazu(o, {'typ': 'subsection', 'name': 'Durchführen'}, nach: 'ab-01-auftrag-hilfe-loesung'),
     r'OK --',
   ),
-  ('alle weiteren Aktivitäten', (o) => _weitere(o, _alleWeiteren), r'OK -- 20 Aktivitäten, 20 davon'),
+  ('alle weiteren Aktivitäten', (o) => _weitere(o, _alleWeiteren), r'OK -- 21 Aktivitäten, 21 davon'),
 ];
 
 // ---- Der Stand in Moodle ---------------------------------------------------

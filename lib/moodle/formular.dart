@@ -636,6 +636,15 @@ String _setzeDatum(Felder f, _Zeile z, Object? wert) {
 ///   Zeile mit mehreren Steuerelementen: {Beschriftung: Wert, …}.
 /// Wirft MoodleFehler bei Unbekanntem -- dann wird gar nichts geschrieben.
 List<Gesetzt> einstellungenSetzen(dom.Element form, Felder f, Map<String, Object?> aenderungen) {
+  // Befragung: keine öffentlichen oder fremden Vorlagen, und nichts, was
+  // Moodle später Antworten löschen lässt.
+  if (wertIn(f, 'modulename') == 'questionnaire') {
+    for (final k in const ['create', 'removeafter']) {
+      if (aenderungen.containsKey(k)) {
+        throw MoodleFehler('Die Einstellung „$k" einer Befragung setzt die App nicht. Nichts geändert.');
+      }
+    }
+  }
   final zeilen = {for (final z in _zeilen(form)) z.schluessel: z};
   final aus = <Gesetzt>[];
   // Die Auswahl zuerst: Die Limits gelten für die Gruppen, die danach gewählt sind.

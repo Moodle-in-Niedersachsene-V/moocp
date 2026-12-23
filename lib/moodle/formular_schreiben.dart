@@ -81,6 +81,7 @@ String typName(String? typ) => switch (typ) {
   'quiz' => 'Test',
   'qbank' => 'Fragensammlung',
   'checklist' => 'Fortschrittsliste',
+  'questionnaire' => 'Befragung',
   'wiki' => 'Wiki',
   'learningmap' => 'Lernlandkarte',
   'board' => 'Board',
@@ -1099,6 +1100,9 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
     );
   }
 
+  // Neue Befragungen sind anonym, wenn der Auftrag nichts anderes sagt (A1).
+  if (typ == 'questionnaire') einstellungen = {'respondenttype': 'anonymous', ...einstellungen};
+
   final istSammlung = typ == 'qbank';
   var wo = 'Kurs $kurs';
   Map<String, String> geschrieben = const {};
@@ -1232,6 +1236,10 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
               if (e.value.trim().isNotEmpty) '${e.key}: ${e.value.length} Zeichen',
             for (final e in einstellungen.entries)
               'Einstellung ${e.key}: ${e.value}',
+            if (typ == 'questionnaire')
+              einstellungen['respondenttype'] == 'anonymous'
+                  ? 'Antworten anonym (respondenttype: anonymous).'
+                  : 'Antworten NICHT anonym: Bei jeder Antwort steht, von wem sie ist.',
             if (einrueckung != null) 'Einrückung: Stufe $einrueckung (gehört zum Anlegen)',
             if (kartenVorlage != null)
               'Kartenvorlage: ${(kartenVorlage['orte'] as List).length} Orte, '

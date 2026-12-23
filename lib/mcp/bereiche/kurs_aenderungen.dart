@@ -310,7 +310,9 @@ void kursAenderungenRegistrieren(
         'bereiche/files/). Eine Fragensammlung (qbank) legt Moodle immer im allgemeinen '
         'Abschnitt an, einerlei welcher angegeben ist. Einstellungen wie Fristen als Parameter (Schlüssel: nach dem '
         'Anlegen in einstellungen.json; Pflichtangaben eines Typs meldet Moodle). Legt '
-        'verborgen an; sichtbar nur nach Freigabe in der App. Mit einrueckung (0 oder 1) rückt es die neue Aktivität direkt danach ein (ohne eigene Freigabe). $quizHint${learningmapHint}Liest danach Name, Kurs, Sichtbarkeit und Kartendaten zurück.',
+        'verborgen an; sichtbar nur nach Freigabe in der App. '
+        '${missing.contains('questionnaire') ? '' : 'Eine Befragung wird anonym angelegt (respondenttype: anonymous), wenn einstellungen nichts anderes sagt; Fragen: befragung_aendern. '}'
+        'Mit einrueckung (0 oder 1) rückt es die neue Aktivität direkt danach ein (ohne eigene Freigabe). $quizHint${learningmapHint}Liest danach Name, Kurs, Sichtbarkeit und Kartendaten zurück.',
     parameter: {
       'kurs': kursSchema,
       'abschnitt_id': JsonSchema.integer(

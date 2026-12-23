@@ -1,6 +1,6 @@
 ---
 name: moodle
-description: "Moodle-Kurse mit moocp lesen und bearbeiten: Textfelder, Textseiten, Aufgaben, Verzeichnisse, Dateien, Links, Unterabschnitte, Bücher, Fortschrittslisten, Wikis, Boards und Kanban-Boards anlegen, ändern, verschieben, verbergen, löschen; Forenbeiträge und Ankündigungen schreiben; Bilder und Zeichnungen einbinden; Bewertungsraster und Notenstufen festlegen; Kursbadges verwalten. Immer verwenden bei Moodle-URLs (course/view.php, mod/assign, mod/page, mod/wiki, mod/forum, mod/board, mod/kanban, mod/learningmap, modedit.php) oder wenn von Moodle, einem Kurs, einer Lernsituation, einem Kapitel, Abschnitt, Unterabschnitt, einer Aufgabe, einem Arbeitsauftrag, Textfeld, einer Textseite oder einem Verzeichnis die Rede ist, auch ohne das Wort Moodle. Auch Blätter aus PDF, ODT oder DOCX nach Moodle übernehmen. Didaktische Entwürfe macht der Skill lernsituation, Tests und Fragen der Skill moodle-fragen. Nicht verwenden für Serveradministration, Plugin-Entwicklung, Noten, Bewertungen einzelner Lernender oder Abgaben."
+description: "Moodle-Kurse mit moocp lesen und bearbeiten: Textfelder, Textseiten, Aufgaben, Verzeichnisse, Dateien, Links, Unterabschnitte, Bücher, Fortschrittslisten, Befragungen, Wikis, Boards und Kanban-Boards anlegen, ändern, verschieben, verbergen, löschen; Forenbeiträge und Ankündigungen schreiben; Bilder und Zeichnungen einbinden; Bewertungsraster und Notenstufen festlegen; Kursbadges verwalten. Immer verwenden bei Moodle-URLs (course/view.php, mod/assign, mod/page, mod/wiki, mod/forum, mod/board, mod/kanban, mod/learningmap, modedit.php) oder wenn von Moodle, einem Kurs, einer Lernsituation, einem Kapitel, Abschnitt, Unterabschnitt, einer Aufgabe, einem Arbeitsauftrag, Textfeld, einer Textseite oder einem Verzeichnis die Rede ist, auch ohne das Wort Moodle. Auch Blätter aus PDF, ODT oder DOCX übernehmen. Didaktische Entwürfe macht der Skill lernsituation, Tests und Fragen der Skill moodle-fragen. Nicht verwenden für Serveradministration, Plugin-Entwicklung, Noten, Bewertungen einzelner Lernender oder Abgaben."
 ---
 
 # Moodle-Kurse über die App bearbeiten
@@ -19,10 +19,10 @@ Moodle-Instanz hat einen eigenen Server mit eigenem Präfix (etwa
 | Wofür | Werkzeuge |
 |---|---|
 | Lage | `status`, `meine_kurse`, `kurs_uebersicht`, `kurs_hinweise`, `kurs_filter` |
-| Lesen | `aktivitaet_lesen`, `abschnitt_lesen`, `buch_lesen`, `wiki_lesen`, `fortschrittsliste_lesen`, `board_lesen`, `kanban_lesen`, `bewertungsschema_lesen`, `voraussetzungen_lesen`, `notenstufen_lesen`, `kursbadges_lesen` |
+| Lesen | `aktivitaet_lesen`, `abschnitt_lesen`, `buch_lesen`, `wiki_lesen`, `fortschrittsliste_lesen`, `befragung_lesen`, `board_lesen`, `kanban_lesen`, `bewertungsschema_lesen`, `voraussetzungen_lesen`, `notenstufen_lesen`, `kursbadges_lesen` |
 | Anlegen | `aktivitaet_anlegen`, `abschnitt_anlegen`, `buchkapitel_anlegen`, `wikiseite_schreiben`, `kursbadge_anlegen`, `kursbadge_kopieren` |
 | Forumsschreiben | `forum_thema_anlegen`, `forum_antworten` – keine fremden Beiträge lesen |
-| Ändern | `aendern`, `aendern_mehrere`, `kursbadge_aendern`, `kursbadge_schalten`, `kursbadge_extras_aendern`, `kursbadge_archivieren`, `links_setzen`, `claude_schreiben`, `fortschrittsliste_aendern`, `board_aendern`, `kanban_aendern`, `bewertungsschema_setzen`, `notenstufen_setzen`, `voraussetzungen_setzen`, `filter_setzen`, `buch_ordnen`, `buchkapitel_verschieben`, `buchkapitel_sichtbarkeit_setzen` |
+| Ändern | `aendern`, `aendern_mehrere`, `kursbadge_aendern`, `kursbadge_schalten`, `kursbadge_extras_aendern`, `kursbadge_archivieren`, `links_setzen`, `claude_schreiben`, `fortschrittsliste_aendern`, `befragung_aendern`, `board_aendern`, `kanban_aendern`, `bewertungsschema_setzen`, `notenstufen_setzen`, `voraussetzungen_setzen`, `filter_setzen`, `buch_ordnen`, `buchkapitel_verschieben`, `buchkapitel_sichtbarkeit_setzen` |
 | Kursrahmen | `sichtbarkeit_setzen`, `verschieben`, `duplizieren`, `loeschen`, `buchkapitel_loeschen`, `wikiseite_loeschen`, `kursbadge_loeschen` |
 | Sichern | `sichern_aktivitaet`, `sichern_auswahl`, `sicherung_status`, `sicherung_loeschen` |
 | Wiederherstellen | `wiederherstellen_datei`, `wiederherstellung_status`, `anhaenge_reparieren` |
@@ -651,7 +651,7 @@ Rechenaufgaben **variierende Zahlenwerte**. Nenne alle drei und verweise auf
 Textseite (`page`), Textfeld (`label`), Aufgabe (`assign`), Verzeichnis
 (`folder`), Datei (`resource`), Link (`url`), Unterabschnitt (`subsection`),
 Buch (`book`), Test (`quiz`), Fragensammlung (`qbank`), Fortschrittsliste
-(`checklist`), Wiki (`wiki`), Board (`board`), Kanban-Board (`kanban`) und
+(`checklist`), Befragung (`questionnaire`), Wiki (`wiki`), Board (`board`), Kanban-Board (`kanban`) und
 Lernlandkarte (`learningmap`), die du anlegst und deren Ziele du setzt, deren
 Karte du aber nicht bearbeitest (`references/lernlandkarte.md`).
 
@@ -782,7 +782,7 @@ Der Skill `lernsituation` entwirft, der Skill `moodle` bringt den Entwurf in den
 | Zeichnung (SVG) | Bild im Entwurfsbereich der Seite, die es einbindet | mit der Seite |
 | Handlungsprodukt | Abgabe der Aufgabe (assign) | ja |
 | Leistungsfeststellung mit Test | Test (quiz) — Skill `moodle-fragen` | ja |
-| Weitere Lernträger: Sammeln und Vergleichen, Planen in Arbeitspaketen, gemeinsames Produkt, Prüfliste oder Laufzettel, Üben, Material zum Weiterarbeiten | Board, Kanban-Board, Wiki, Fortschrittsliste, Test, Verzeichnis, Datei, Link — Name ohne Kennung, er sagt, wozu die Aktivität da ist | ja |
+| Weitere Lernträger: Sammeln und Vergleichen, Planen in Arbeitspaketen, gemeinsames Produkt, Prüfliste oder Laufzettel, Üben, Material zum Weiterarbeiten | Board, Kanban-Board, Wiki, Fortschrittsliste, Befragung, Test, Verzeichnis, Datei, Link — Name ohne Kennung, er sagt, wozu die Aktivität da ist | ja |
 | Lernweg durch die Aktivitäten des Abschnitts: Stationen, Pflicht und Wahl, Verzweigung | Lernlandkarte (learningmap) — Name ohne Kennung; jeder Ort verweist auf eine andere Aktivität des Abschnitts und wird erst verknüpft, wenn alle stehen | ja |
 | Quellen und fremde Inhalte | Abschnitt am Ende der Lehrerhandreichung | verborgen |
 
@@ -845,7 +845,7 @@ Geht aus dem Auftrag nicht hervor, welche Rolle gemeint ist, entscheide nach
 dem Inhalt (Lösungen, Quelldateien, „intern", „Lehrer" → verborgen) und **sag
 ausdrücklich dazu, wie du es gesetzt hast**.
 
-## Buch, Fortschrittsliste, Wiki, Board, Kanban, Bewertungsschema
+## Buch, Fortschrittsliste, Befragung, Wiki, Board, Kanban, Bewertungsschema
 
 Diese Typen haben eigene Werkzeuge, weil ihr Inhalt nicht im Formular steht. **Lies den Abschnitt in `references/aktivitaeten.md`, bevor du einen davon liest oder änderst** — dort stehen die Aktionen und die Fallstricke, die man ihnen nicht ansieht.
 
@@ -853,6 +853,7 @@ Diese Typen haben eigene Werkzeuge, weil ihr Inhalt nicht im Formular steht. **L
 |---|---|---|
 | Buch | `buch_lesen`, `buchkapitel_anlegen`, `buch_ordnen`, `buchkapitel_verschieben`, `buchkapitel_sichtbarkeit_setzen`, `buchkapitel_loeschen`; ein Kapitel ändert `aendern` | Ein Schritt beim Verschieben bedeutet nicht bei jedem Kapitel dasselbe. |
 | Fortschrittsliste | `fortschrittsliste_lesen`, `fortschrittsliste_aendern` | Die Einträge sind Kursinhalt, die Häkchen Personendaten. |
+| Befragung | `befragung_lesen`, `befragung_aendern` | Nur die Fragen; Antworten liest die App nie. Mit Antworten nur noch neue Fragen. |
 | Wiki | `wiki_lesen`, `wikiseite_schreiben`, `wikiseite_loeschen` | nur das gemeinsame Wiki ohne Gruppen, nie wer welche Version schrieb; Bilder aus `dateien/` neben der Seitendatei, eine Ablage für alle Seiten (eindeutige Namen), kein `<iframe>` |
 | Board | `board_lesen`, `board_aendern` | Spalten und **eigene** Notizen; Notizen anderer werden nur gezählt |
 | Kanban | `kanban_lesen`, `kanban_aendern` | nur das Kursboard, ohne Ersteller und Zuweisung |

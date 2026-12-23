@@ -1,4 +1,4 @@
-# Buch, Fortschrittsliste, Wiki, Board, Kanban, Bewertungsschema
+# Buch, Fortschrittsliste, Befragung, Wiki, Board, Kanban, Bewertungsschema
 
 Typen mit eigenen Werkzeugen, weil ihr Inhalt nicht im Bearbeitungsformular steht. Ihre Einstellungen gehen wie bei jeder Aktivität über `aktivitaet_lesen` und `aendern` (`references/bearbeiten.md`).
 
@@ -43,6 +43,17 @@ Am Buch selbst (`aendern` auf `cm-<cmid>`) gibt es `numbering` (keine,
 Nummern, Aufzählung, Einrückung) und `customtitles`. Heißen die Kapitel schon
 „Schritt 1" und so weiter, ist „Keine" richtig; mit „Nummern" stünde „2.1
 Schritt 1" da.
+
+## Befragung (mod_questionnaire)
+
+Für Rückmeldung zum Unterricht und Organisatorisches, nie zur Leistungsmessung. **Die Fragen sind Kursinhalt, die Antworten Personendaten** – die App liest nie Antworten, Antwortende, Auswertungen oder deren Zahl. Frag nicht danach und such keinen Umweg; ausgewertet wird in Moodle.
+
+`befragung_lesen(cmid)` liefert die Fragen mit id, Typ, Text, Pflicht, Optionen und Bedingungen. `befragung_aendern(cmid, name, aktionen)` führt alles nach **einer** Freigabe aus: `frage_neu`, `frage_aendern`, `loeschen` (in den Löschbereich der Befragung), `ordnen` (allein in einem Aufruf). Im Plan stehen jede Frage mit Typ und Wortlaut.
+
+- **Gibt es schon Antworten,** legt die App nur noch neue Fragen an. Ändern, ordnen und löschen bricht sie ab, auch wenn sich das nicht sicher feststellen lässt. Dann schlägst du eine Kopie (`duplizieren`) vor oder lässt es.
+- **Bedingte Fragen** nennt das Lesen; ändern kann sie nur die Lehrkraft in Moodle, weil beim Speichern die Bedingung verloren ginge. Löschen einer Frage, an der andere hängen, nennt die Freigabe.
+- Neu angelegt ist die Befragung anonym (`respondenttype`). `fullname` nur auf ausdrücklichen Wunsch.
+- Schieberegler und Dateiupload kann die App nicht anlegen (nicht gemessen).
 
 ## Fortschrittsliste (mod_checklist)
 

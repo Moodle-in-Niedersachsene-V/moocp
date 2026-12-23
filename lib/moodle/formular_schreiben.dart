@@ -62,6 +62,7 @@ import 'schreibdatensatz.dart';
 import 'seb.dart';
 export 'schreibdatensatz.dart' show normalisiert;
 import 'zeilenvergleich.dart';
+import 'profilfeld_werte.dart';
 
 /// Das Editorfeld, das eine neue Aktivität mindestens braucht. Fehlt ein Typ
 /// hier, darf der Ordner leer sein (etwa beim Verzeichnis nur Dateien).
@@ -1719,6 +1720,7 @@ String _was(Formularziel z, Formular f) => switch (z.art) {
   Zielart.kurs => 'Kurs',
     Zielart.forumAntwort => 'Forumsantwort',
     Zielart.filter => 'Textfilter',
+    Zielart.notenstufen => 'Notenstufen',
 };
 
 /// Eine vorbereitete Änderung an einem gelesenen Ordner: gegen den Stand in
@@ -1792,7 +1794,7 @@ class Aenderung {
   int? get cmid => switch (ziel.art) {
     Zielart.aktivitaet || Zielart.inhalt => ziel.id,
     Zielart.buchkapitel => ziel.cmid,
-    Zielart.abschnitt || Zielart.frage || Zielart.kategorie || Zielart.gruppierungen || Zielart.stackVarianten || Zielart.kurs || Zielart.forumAntwort || Zielart.filter => null,
+    Zielart.abschnitt || Zielart.frage || Zielart.kategorie || Zielart.gruppierungen || Zielart.stackVarianten || Zielart.kurs || Zielart.forumAntwort || Zielart.filter || Zielart.notenstufen => null,
   };
 
   String kopf({bool mitKurs = true}) =>
@@ -2068,7 +2070,7 @@ Future<Aenderung?> _vorbereiten(
     }
   }
   for (final s in probeSetzen) {
-    einzelheiten.add('Einstellung $s');
+    einzelheiten.add('Einstellung ${s.freigabe}');
   }
   final limitHinweis = _limitHinweis(vorab.modul, einstellungen, probeFelder);
   if (limitHinweis != null) einzelheiten.add(limitHinweis);
@@ -2261,7 +2263,7 @@ Map<String, String> _nachherStand(
     }
   }
   for (final e in gesetzt) {
-    nachher['einstellung:${e.schluessel}'] = schreibPruefsumme(e.auswahlwert ?? e.nachher);
+    nachher['einstellung:${e.schluessel}'] = schreibPruefsumme(ohneMarken(e.auswahlwert ?? e.nachher));
   }
   if (a.einstellungen.containsKey(overallFeedbackKey)) {
     final count = overallFeedbackBoundaries(a.einstellungen[overallFeedbackKey]).length;
@@ -2298,8 +2300,7 @@ Future<Probe> _rueckleseProbe(
   }
   final bereichsfelder = a.vorab.bereiche.keys.toSet();
   if (a.gruppenWahl.isNotEmpty) {
-    final rueckForm = _gespeichertesFormular(p.join(g.ordner, '.stand'));
-    final rueckWerte = rueckForm == null ? <MapEntry<String, String>>[] : formularFelder(rueckForm);
+    final rueckWerte = g.werte;
     probe.pruefe(
         g.modul == a.vorab.modul &&
             g.kurs == a.vorab.kurs &&
@@ -2307,7 +2308,7 @@ Future<Probe> _rueckleseProbe(
         '${typName(a.vorab.modul)}: Aktivitätsart, Kurs und Name');
     for (final e in a.gruppenWahl.entries) {
       probe.pruefe(
-          rueckForm != null && wertIn(rueckWerte, e.key) == e.value,
+          wertIn(rueckWerte, e.key) == e.value,
           '${typName(a.vorab.modul)}: exakter Wert ${e.key}');
     }
     // Alles andere muss unverändert sein; gesetzte Voraussetzungen prüft die Probe oben.
@@ -2321,10 +2322,9 @@ Future<Probe> _rueckleseProbe(
         '${typName(a.vorab.modul)}: übrige Felder unverändert${anders.isEmpty ? '' : ' (abweichend: ${anders.join(', ')})'}');
   }
   if (MoodleZugang.optionsModule.containsKey(a.vorab.modul)) {
-    final rueckForm = _gespeichertesFormular(p.join(g.ordner, '.stand'));
-    final anders = rueckForm == null
+    final anders = g.werte.isEmpty
         ? ['Formular fehlt']
-        : uebrigeFelderAbweichung(a.vorab.felder, formularFelder(rueckForm), bereiche: bereichsfelder)
+        : uebrigeFelderAbweichung(a.vorab.felder, g.werte, bereiche: bereichsfelder)
             .where((k) =>
                 !a.einstellungen.keys.any((e) => k == e || k.startsWith('$e[')) &&
                 !a.zuSchreiben.any((e) => k.startsWith('$e[')) &&
@@ -2339,10 +2339,8 @@ Future<Probe> _rueckleseProbe(
         'übrige Felder unverändert${anders.isEmpty ? '' : ' (abweichend: ${anders.join(', ')})'}');
   }
   if (a.vorab.modul == 'choicegroup') {
-    final rueckForm = _gespeichertesFormular(p.join(g.ordner, '.stand'));
     probe.pruefe(
-        rueckForm != null &&
-            _gleicheWerte(a.wahlSoll, _wahlgruppen(formularFelder(rueckForm))),
+        g.werte.isNotEmpty && _gleicheWerte(a.wahlSoll, _wahlgruppen(g.werte)),
         a.einstellungen.containsKey(gruppenauswahlSchluessel)
             ? 'Gruppenauswahl und Gruppenlimits wie verlangt'
             : a.einstellungen.containsKey(gruppenlimitsSchluessel)
@@ -2637,7 +2635,7 @@ Future<(String, bool)> _uebergeben(
       for (final n in a.neu)
         'Datei „$n" aus dem Ordner irgendwo in den Editor ziehen; die Stelle ist egal, das Einfügen setzt sie an ihren Platz',
       for (final s in a.gesetzt)
-        'Im Formular „${s.label}" auf „${s.nachher}" setzen',
+        'Im Formular „${s.label}" auf „${s.klar?.nachher ?? s.nachher}" setzen',
     ],
     // Beim zweiten Mal sind die Schritte meist schon getan.
     schritteVerlangt: !nochmal,
@@ -3252,7 +3250,7 @@ Future<String> aendernMehrere(
     Zielart.aktivitaet => oben(k.nachCmid[a.ziel.id]?.abschnittId),
     Zielart.abschnitt => oben(a.ziel.id),
     Zielart.buchkapitel => oben(k.nachCmid[a.ziel.cmid]?.abschnittId),
-    Zielart.frage || Zielart.kategorie || Zielart.inhalt || Zielart.gruppierungen || Zielart.stackVarianten || Zielart.kurs || Zielart.forumAntwort || Zielart.filter => null,
+    Zielart.frage || Zielart.kategorie || Zielart.inhalt || Zielart.gruppierungen || Zielart.stackVarianten || Zielart.kurs || Zielart.forumAntwort || Zielart.filter || Zielart.notenstufen => null,
   };
   final abschnitte = {for (final a in alle) abschnittVon(a)};
   if (abschnitte.length != 1 || abschnitte.single == null) {

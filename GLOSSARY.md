@@ -71,6 +71,10 @@ Moodles Umformung von Text beim Anzeigen, etwa Formelsatz (MathJax) oder Verlink
 _Englisch_: text filter
 _Vermeiden_: Plugin als Bezeichnung für einen Textfilter
 
+**Notenstufen**:
+Die Einrichtung eines Kurses, die Prozentbereichen Bezeichnungen zuordnet. Ein Kurs hat eigene Stufen oder übernimmt den Standard der Website.
+_Englisch_: grade letters
+
 ## Werkzeuge, Freigabe und Einrichtung
 
 **MCP-Server**

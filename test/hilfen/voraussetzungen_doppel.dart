@@ -90,8 +90,10 @@ class VoraussetzungenDoppel extends MoodleDoppel {
   bool speichernVerliert = false;
 
   String _voraussetzungsfeld() =>
+      '<div class="fitem row d-none" id="fitem_id_availabilityconditionsjson">'
+      '<label class="col-form-label">Voraussetzungen als JSON</label><div class="felement" data-fieldtype="textarea">'
       '<textarea name="availabilityconditionsjson" id="id_availabilityconditionsjson" class="d-none">'
-      '${const HtmlEscape().convert(voraussetzungen)}</textarea>'
+      '${const HtmlEscape().convert(voraussetzungen)}</textarea></div></div>'
       '<script>Y.use("moodle-core_availability-form",function() {M.core_availability.form.init(${jsonEncode(angebot)});});</script>';
 
   /// Die Textseite zählt `revision` bei jedem Speichern hoch; die Aufgabe

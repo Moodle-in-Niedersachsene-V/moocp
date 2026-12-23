@@ -81,6 +81,8 @@ const _eingebaut = [
   'gruppierung_anlegen',
   'voraussetzungen_lesen',
   'voraussetzungen_setzen',
+  'notenstufen_lesen',
+  'notenstufen_setzen',
   'bildschirmfoto',
   'fortschrittsliste_lesen',
   'fortschrittsliste_aendern',

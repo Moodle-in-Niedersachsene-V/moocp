@@ -2625,7 +2625,7 @@
       },
       {
         "name": "kursbadge_anlegen",
-        "description": "Legt Badges eines Kurses an, einen oder mehrere gleichartige in einem Aufruf (etwa je Abschnittstest einen), ausgeschaltet. Je Badge Name, Beschreibung, Bild aus dem Arbeitsordner (PNG, JPG oder GIF, höchstens 256 KB), Ablauf und auf Wunsch das Kriterium Aktivitätsabschluss. Die Angaben zur ausstellenden Stelle kommen aus den Vorgaben der Instanz. Eine Freigabe je Aufruf, nur auf der Stufe „alle“. Rückleseprobe je Badge (verified); das Bild wird nicht zurückgelesen (nicht geprüft). Bei Teilfehlern nennt die Antwort jeden Badge einzeln. Nach unklarem Ausgang nicht wiederholen, sondern mit kursbadges_lesen nachsehen.",
+        "description": "Legt Badges eines Kurses an, einen oder mehrere gleichartige in einem Aufruf (etwa je Abschnittstest einen), ausgeschaltet. Je Badge Name, Beschreibung, Bild aus dem Arbeitsordner (PNG, JPG oder GIF, höchstens 256 KB), Ablauf und auf Wunsch Kriterien: Aktivitätsabschluss, Kursabschluss, andere Badges, Vergabe von Hand. Die Angaben zur ausstellenden Stelle kommen aus den Vorgaben der Instanz. Eine Freigabe je Aufruf, nur auf der Stufe „alle“. Rückleseprobe je Badge (verified); das Bild wird nicht zurückgelesen (nicht geprüft). Bei Teilfehlern nennt die Antwort jeden Badge einzeln. Nach unklarem Ausgang nicht wiederholen, sondern mit kursbadges_lesen nachsehen.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -2686,7 +2686,7 @@
                     ]
                   },
                   "aktivitaetsabschluss": {
-                    "description": "Kriterium: Abschluss von Aktivitäten mit Abschlussverfolgung; ohne Angabe kein Kriterium",
+                    "description": "Kriterium: Abschluss von Aktivitäten mit Abschlussverfolgung",
                     "type": "object",
                     "properties": {
                       "aktivitaeten": {
@@ -2717,6 +2717,88 @@
                     "required": [
                       "aktivitaeten"
                     ]
+                  },
+                  "kursabschluss": {
+                    "description": "Kriterium: Abschluss dieses Kurses (Abschlussverfolgung im Kurs nötig)",
+                    "type": "object",
+                    "properties": {
+                      "mindestbewertung": {
+                        "description": "Optional: Kursbewertung ab diesem Wert",
+                        "type": "integer"
+                      },
+                      "frist": {
+                        "description": "Optional: abzuschließen bis JJJJ-MM-TT",
+                        "type": "string"
+                      },
+                      "beschreibung": {
+                        "description": "Optional: Text zum Kriterium",
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "andere_badges": {
+                    "description": "Kriterium: andere Badges; nur eingeschaltete Badges desselben Kurses",
+                    "type": "object",
+                    "properties": {
+                      "badges": {
+                        "description": "Nummern aus kursbadges_lesen",
+                        "type": "array",
+                        "items": {
+                          "type": "integer"
+                        }
+                      },
+                      "verknuepfung": {
+                        "description": "Vorgabe: alle",
+                        "type": "string",
+                        "enum": [
+                          "alle",
+                          "eines"
+                        ]
+                      },
+                      "beschreibung": {
+                        "description": "Optional: Text zum Kriterium",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "badges"
+                    ]
+                  },
+                  "vergabe_von_hand": {
+                    "description": "Kriterium: Vergabe von Hand durch eine Rolle. Verliehen wird weiterhin nur in Moodle.",
+                    "type": "object",
+                    "properties": {
+                      "rollen": {
+                        "description": "Rollennamen, wie Moodle sie im Formular nennt, oder deren Nummern als Text; ein unbekannter Name nennt die angebotenen Rollen",
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "verknuepfung": {
+                        "description": "Vorgabe: alle",
+                        "type": "string",
+                        "enum": [
+                          "alle",
+                          "eines"
+                        ]
+                      },
+                      "beschreibung": {
+                        "description": "Optional: Text zum Kriterium",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "rollen"
+                    ]
+                  },
+                  "gesamt_verknuepfung": {
+                    "description": "Bei mindestens zwei Kriterien: alle oder eines davon; Vorgabe von Moodle: alle",
+                    "type": "string",
+                    "enum": [
+                      "alle",
+                      "eines"
+                    ]
                   }
                 },
                 "required": [
@@ -2745,7 +2827,7 @@
       },
       {
         "name": "kursbadge_aendern",
-        "description": "Ändert einen ausgeschalteten, nie verliehenen Badge eines Kurses: Name, Beschreibung, Bild (aus dem Arbeitsordner), Ablauf, Benachrichtigung und das Kriterium Aktivitätsabschluss (ändern, hinzufügen oder entfernen). Nur Angegebenes ändert sich; das Kriterium wird als Ganzes ersetzt. Aktive oder gesperrte Badges bleiben unverändert, die Antwort nennt den Weg (ausschalten oder kursbadge_kopieren). name ist der Name, wie er jetzt in Moodle steht. Freigabe auf den Stufen „mittel“ und „alle“; hat sich der Badge seit dem Lesen geändert, wird nichts geschrieben. Rückleseprobe (verified); das Bild wird nicht zurückgelesen (nicht geprüft). Die Angaben zur ausstellenden Stelle bleiben, wie sie sind.",
+        "description": "Ändert einen ausgeschalteten, nie verliehenen Badge eines Kurses: Name, Beschreibung, Bild (aus dem Arbeitsordner), Ablauf, Benachrichtigung und die Kriterien Aktivitätsabschluss, Kursabschluss, andere Badges und Vergabe von Hand (ändern, hinzufügen oder entfernen) samt ihrer Gesamt-Verknüpfung. Nur Angegebenes ändert sich; ein Kriterium wird als Ganzes ersetzt. Aktive oder gesperrte Badges bleiben unverändert, die Antwort nennt den Weg (ausschalten oder kursbadge_kopieren). name ist der Name, wie er jetzt in Moodle steht. Freigabe auf den Stufen „mittel“ und „alle“; hat sich der Badge seit dem Lesen geändert, wird nichts geschrieben. Rückleseprobe (verified); das Bild wird nicht zurückgelesen (nicht geprüft). Die Angaben zur ausstellenden Stelle bleiben, wie sie sind.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -2872,8 +2954,102 @@
                 "aktivitaeten"
               ]
             },
+            "kursabschluss": {
+              "description": "Kriterium: Abschluss dieses Kurses (Abschlussverfolgung im Kurs nötig)",
+              "type": "object",
+              "properties": {
+                "mindestbewertung": {
+                  "description": "Optional: Kursbewertung ab diesem Wert",
+                  "type": "integer"
+                },
+                "frist": {
+                  "description": "Optional: abzuschließen bis JJJJ-MM-TT",
+                  "type": "string"
+                },
+                "beschreibung": {
+                  "description": "Optional: Text zum Kriterium",
+                  "type": "string"
+                }
+              }
+            },
+            "andere_badges": {
+              "description": "Kriterium: andere Badges; nur eingeschaltete Badges desselben Kurses",
+              "type": "object",
+              "properties": {
+                "badges": {
+                  "description": "Nummern aus kursbadges_lesen",
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                "verknuepfung": {
+                  "description": "Vorgabe: alle",
+                  "type": "string",
+                  "enum": [
+                    "alle",
+                    "eines"
+                  ]
+                },
+                "beschreibung": {
+                  "description": "Optional: Text zum Kriterium",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "badges"
+              ]
+            },
+            "vergabe_von_hand": {
+              "description": "Kriterium: Vergabe von Hand durch eine Rolle. Verliehen wird weiterhin nur in Moodle.",
+              "type": "object",
+              "properties": {
+                "rollen": {
+                  "description": "Rollennamen, wie Moodle sie im Formular nennt, oder deren Nummern als Text; ein unbekannter Name nennt die angebotenen Rollen",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "verknuepfung": {
+                  "description": "Vorgabe: alle",
+                  "type": "string",
+                  "enum": [
+                    "alle",
+                    "eines"
+                  ]
+                },
+                "beschreibung": {
+                  "description": "Optional: Text zum Kriterium",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "rollen"
+              ]
+            },
+            "gesamt_verknuepfung": {
+              "description": "Alle oder eines der Kriterien (ab zwei Kriterien)",
+              "type": "string",
+              "enum": [
+                "alle",
+                "eines"
+              ]
+            },
             "aktivitaetsabschluss_entfernen": {
-              "description": "true = das Kriterium entfernen",
+              "description": "true = das Kriterium Aktivitätsabschluss entfernen",
+              "type": "boolean"
+            },
+            "kursabschluss_entfernen": {
+              "description": "true = das Kriterium Kursabschluss entfernen",
+              "type": "boolean"
+            },
+            "andere_badges_entfernen": {
+              "description": "true = das Kriterium Andere Badges entfernen",
+              "type": "boolean"
+            },
+            "vergabe_von_hand_entfernen": {
+              "description": "true = das Kriterium Vergabe von Hand entfernen",
               "type": "boolean"
             }
           },

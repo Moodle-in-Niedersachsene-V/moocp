@@ -34,6 +34,46 @@ JsonSchema _criterionSchema(String description) => JsonSchema.object(
       required: ['aktivitaeten'],
     );
 
+JsonSchema _method(String description) =>
+    JsonSchema.string(enumValues: ['alle', 'eines'], description: description);
+
+JsonSchema get _text => JsonSchema.string(description: 'Optional: Text zum Kriterium');
+
+/// The criteria and how they combine, for creating and for changing (#587).
+Map<String, JsonSchema> _criteriaSchemas(String activity, {required String overall}) => {
+      'aktivitaetsabschluss': _criterionSchema(activity),
+      'kursabschluss': JsonSchema.object(
+        description: 'Kriterium: Abschluss dieses Kurses (Abschlussverfolgung im Kurs nötig)',
+        properties: {
+          'mindestbewertung': JsonSchema.integer(description: 'Optional: Kursbewertung ab diesem Wert'),
+          'frist': JsonSchema.string(description: 'Optional: abzuschließen bis JJJJ-MM-TT'),
+          'beschreibung': _text,
+        },
+      ),
+      'andere_badges': JsonSchema.object(
+        description: 'Kriterium: andere Badges; nur eingeschaltete Badges desselben Kurses',
+        properties: {
+          'badges': JsonSchema.array(items: JsonSchema.integer(), description: 'Nummern aus kursbadges_lesen'),
+          'verknuepfung': _method('Vorgabe: alle'),
+          'beschreibung': _text,
+        },
+        required: ['badges'],
+      ),
+      'vergabe_von_hand': JsonSchema.object(
+        description: 'Kriterium: Vergabe von Hand durch eine Rolle. Verliehen wird weiterhin nur in Moodle.',
+        properties: {
+          'rollen': JsonSchema.array(
+              items: JsonSchema.string(),
+              description: 'Rollennamen, wie Moodle sie im Formular nennt, oder deren Nummern als Text; '
+                  'ein unbekannter Name nennt die angebotenen Rollen'),
+          'verknuepfung': _method('Vorgabe: alle'),
+          'beschreibung': _text,
+        },
+        required: ['rollen'],
+      ),
+      'gesamt_verknuepfung': _method(overall),
+    };
+
 /// Registers `kursbadges_lesen`, `kursbadge_anlegen`, `kursbadge_aendern`,
 /// `kursbadge_kopieren` and `kursbadge_schalten`.
 void registerCourseBadges(WerkzeugBereich bereich) {
@@ -64,7 +104,7 @@ void registerCourseBadges(WerkzeugBereich bereich) {
     beschreibung:
         'Legt Badges eines Kurses an, einen oder mehrere gleichartige in einem Aufruf (etwa je Abschnittstest einen), '
         'ausgeschaltet. Je Badge Name, Beschreibung, Bild aus dem Arbeitsordner (PNG, JPG oder GIF, höchstens 256 KB), '
-        'Ablauf und auf Wunsch das Kriterium Aktivitätsabschluss. Die Angaben zur ausstellenden Stelle kommen aus den '
+        'Ablauf und auf Wunsch Kriterien: Aktivitätsabschluss, Kursabschluss, andere Badges, Vergabe von Hand. Die Angaben zur ausstellenden Stelle kommen aus den '
         'Vorgaben der Instanz. Eine Freigabe je Aufruf, nur auf der Stufe „alle“. Rückleseprobe je Badge (verified); das '
         'Bild wird nicht zurückgelesen (nicht geprüft). Bei Teilfehlern nennt die Antwort jeden Badge einzeln. Nach '
         'unklarem Ausgang nicht wiederholen, sondern mit kursbadges_lesen nachsehen.',
@@ -78,8 +118,10 @@ void registerCourseBadges(WerkzeugBereich bereich) {
             'beschreibung': JsonSchema.string(description: 'Beschreibung als reiner Text'),
             'bild': JsonSchema.string(description: 'Bilddatei im Arbeitsordner (PNG, JPG, GIF; höchstens 256 KB)'),
             'ablauf': _expirySchema('Ohne Angabe: läuft nie ab'),
-            'aktivitaetsabschluss': _criterionSchema(
-                'Kriterium: Abschluss von Aktivitäten mit Abschlussverfolgung; ohne Angabe kein Kriterium'),
+            ..._criteriaSchemas(
+              'Kriterium: Abschluss von Aktivitäten mit Abschlussverfolgung',
+              overall: 'Bei mindestens zwei Kriterien: alle oder eines davon; Vorgabe von Moodle: alle',
+            ),
           },
           required: ['name', 'beschreibung', 'bild'],
         ),
@@ -101,8 +143,9 @@ void registerCourseBadges(WerkzeugBereich bereich) {
     titel: 'Kursbadge ändern',
     beschreibung:
         'Ändert einen ausgeschalteten, nie verliehenen Badge eines Kurses: Name, Beschreibung, Bild (aus dem '
-        'Arbeitsordner), Ablauf, Benachrichtigung und das Kriterium Aktivitätsabschluss (ändern, hinzufügen oder '
-        'entfernen). Nur Angegebenes ändert sich; das Kriterium wird als Ganzes ersetzt. Aktive oder gesperrte Badges '
+        'Arbeitsordner), Ablauf, Benachrichtigung und die Kriterien Aktivitätsabschluss, Kursabschluss, andere Badges '
+        'und Vergabe von Hand (ändern, hinzufügen oder entfernen) samt ihrer Gesamt-Verknüpfung. Nur Angegebenes '
+        'ändert sich; ein Kriterium wird als Ganzes ersetzt. Aktive oder gesperrte Badges '
         'bleiben unverändert, die Antwort nennt den Weg (ausschalten oder kursbadge_kopieren). name ist der Name, wie '
         'er jetzt in Moodle steht. Freigabe auf den Stufen „mittel“ und „alle“; hat sich der Badge seit dem Lesen '
         'geändert, wird nichts geschrieben. Rückleseprobe (verified); das Bild wird nicht zurückgelesen (nicht '
@@ -128,8 +171,15 @@ void registerCourseBadges(WerkzeugBereich bereich) {
               description: 'Benachrichtigung an den Ersteller'),
         },
       ),
-      'aktivitaetsabschluss': _criterionSchema('Kriterium Aktivitätsabschluss neu festlegen'),
-      'aktivitaetsabschluss_entfernen': JsonSchema.boolean(description: 'true = das Kriterium entfernen'),
+      ..._criteriaSchemas('Kriterium Aktivitätsabschluss neu festlegen',
+          overall: 'Alle oder eines der Kriterien (ab zwei Kriterien)'),
+      for (final (name, label) in const [
+        ('aktivitaetsabschluss', 'Aktivitätsabschluss'),
+        ('kursabschluss', 'Kursabschluss'),
+        ('andere_badges', 'Andere Badges'),
+        ('vergabe_von_hand', 'Vergabe von Hand'),
+      ])
+        '${name}_entfernen': JsonSchema.boolean(description: 'true = das Kriterium $label entfernen'),
     },
     pflicht: ['kurs', 'badge', 'name'],
     zerstoerend: true,

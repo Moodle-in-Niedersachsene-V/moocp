@@ -19,6 +19,7 @@ const bait = [
   'https://issuer.example',
   'abc4713hash',
   'recipients.php',
+  'award.php',
 ];
 
 /// [text] without the random operation number of a write (64 hex digits),
@@ -64,12 +65,31 @@ class DoubleBadge {
   List<String>? by;
   String criterionDescription = '';
 
+  /// The other criteria by type (2 manual, 4 course, 7 other badges) and
+  /// whether all (1) or any (2) criteria have to be met.
+  final more = <int, DoubleCriterion>{};
+  String overall = '1';
+
   /// The message form (#586).
   String subject = 'Glückwunsch';
   String body = '<p>Du hast den Badge %badgename%.</p>';
   bool attachment = false;
   String notification = '1';
 }
+
+/// A stored criterion other than activity completion.
+class DoubleCriterion {
+  DoubleCriterion({this.ids = const [], this.agg = '2', this.by, this.grade = '', this.description = ''});
+
+  /// Role or badge numbers.
+  List<int> ids;
+  String agg;
+  List<String>? by;
+  String grade;
+  String description;
+}
+
+const _titles = {2: 'Vergabe von Hand', 4: 'Kursabschluss', 7: 'Badges', 9: 'Kompetenzen'};
 
 class CourseBadgeDouble extends MoodleDoppel {
   CourseBadgeDouble({super.basispfad}) {
@@ -81,8 +101,18 @@ class CourseBadgeDouble extends MoodleDoppel {
           _ when q['id'] == null => _lastAction == 'message' ? _message(_badge(_lastSaved)) : _settings(_badge(_lastSaved)),
           _ => _settings(_badge(q['id'])),
         };
-    seiten['/badges/criteria.php'] = (q) => _criteria(_badge(q['id']));
-    seiten['/badges/criteria_settings.php'] = (q) => _criterionForm(_badge(q['badgeid']), stored: q['edit'] == '1');
+    seiten['/badges/criteria.php'] = (q) {
+      final b = _badge(q['id']);
+      if (q['update'] case final update?) {
+        overallUpdates.add('${b.id} $update');
+        b.overall = update;
+      }
+      return _criteria(b);
+    };
+    seiten['/badges/criteria_settings.php'] = (q) {
+      opened.add(q['type']!);
+      return _formOf(_badge(q['badgeid']), int.parse(q['type']!), stored: q['edit'] == '1');
+    };
     // The double computes the redirect before it saves, so it names the id the
     // save is going to use.
     formulare['/badges/edit.php'] = SeitenFormular(
@@ -95,16 +125,95 @@ class CourseBadgeDouble extends MoodleDoppel {
           return true;
         });
     schreibseiten['/badges/criteria_action.php'] = SchreibSeite(
-        (q) => _badge(q['badgeid'])
-          ..activities = null
-          ..criteria = '',
+        (q) => _remove(_badge(q['badgeid']), int.parse(q['type']!)),
         ziel: (q) => '/badges/criteria.php?id=${q['badgeid']}');
     schreibseiten['/badges/action.php'] =
         SchreibSeite((q) => _copy(_badge(q['id'])), ziel: (_) => '/badges/edit.php?id=$nextId&action=badge');
-    formulare['/badges/criteria_settings.php'] = SeitenFormular((q, fields) => _saveCriterion(_badge(q['badgeid']), fields),
+    formulare['/badges/criteria_settings.php'] = SeitenFormular(
+        (q, fields) => _save(_badge(q['badgeid']), int.parse(q['type']!), fields),
         ziel: (q) => '/badges/criteria.php?id=${q['badgeid']}');
     schreibdienste['core_badges_enable_badges'] = (args) => _switch(args, enable: true);
     schreibdienste['core_badges_disable_badges'] = (args) => _switch(args, enable: false);
+  }
+
+  /// The roles the manual criterion offers.
+  final roles = <int, String>{3: 'Trainer/in', 4: 'Trainer/in ohne Bearbeitungsrecht'};
+
+  /// Course completion is enabled in the course.
+  bool courseCompletion = true;
+
+  /// The criterion types whose forms were opened, and the overall updates.
+  final opened = <String>[];
+  final overallUpdates = <String>[];
+
+  int _count(DoubleBadge b) => (b.activities == null && (b.criteria.isEmpty || b.more.isNotEmpty) ? 0 : 1) + b.more.length;
+
+  void _remove(DoubleBadge b, int type) {
+    if (type == 1) {
+      b.activities = null;
+    } else {
+      b.more.remove(type);
+    }
+    if (b.activities == null && b.more.isEmpty) b.criteria = '';
+    // Moodle drops the overall criterion with the last but one.
+    if (_count(b) < 2) b.overall = '1';
+  }
+
+  String _formOf(DoubleBadge b, int type, {required bool stored}) {
+    if (type == 1) return _criterionForm(b, stored: stored);
+    final c = stored ? b.more[type]! : DoubleCriterion();
+    String box(int id, String name) => '${_hidden('role_$id', '0')}<label class="form-check">'
+        '<input type="checkbox" name="role_$id" value="$id"${c.ids.contains(id) ? ' checked="checked"' : ''}> '
+        '${_escape.convert(name)}</label>';
+    String radios() => [
+          for (final v in ['1', '2']) '<input type="radio" name="agg" value="$v"${v == c.agg ? ' checked="checked"' : ''}>',
+        ].join();
+    final choices = switch (type) {
+      2 => '${[for (final r in roles.entries) box(r.key, r.value)].join()}${radios()}',
+      4 => !courseCompletion
+          ? null
+          : '<input type="text" name="grade_$course" value="${c.grade}">'
+              '<select name="bydate_$course[day]"><option value="${c.by?[2] ?? '1'}" selected="selected">d</option></select>'
+              '<select name="bydate_$course[month]"><option value="${c.by?[1] ?? '1'}" selected="selected">m</option></select>'
+              '<select name="bydate_$course[year]"><option value="${c.by?[0] ?? '2030'}" selected="selected">y</option></select>'
+              '<input type="checkbox" name="bydate_$course[enabled]" value="1"${c.by != null ? ' checked="checked"' : ''}>'
+              '${_hidden('course_$course', '$course')}${_hidden('agg', '1')}',
+      7 => '<select name="badge_badges[]" multiple="multiple">${[
+          for (final other in badges)
+            if (!other.inactive && other.id != b.id)
+              '<option value="${other.id}"${c.ids.contains(other.id) ? ' selected="selected"' : ''}>'
+                  '${_escape.convert(other.name)}</option>',
+        ].join()}</select>${radios()}',
+      _ => throw StateError('type $type'),
+    };
+    return '<div id="region-main"><form class="mform" method="post">'
+        '${choices ?? 'Abschlussverfolgung ist ausgeschaltet<input type="submit" name="cancel" value="Weiter">'}'
+        '${choices == null ? '' : '<textarea name="description[text]">${_escape.convert(c.description)}</textarea>'
+            '<input type="hidden" name="description[format]" value="1">'}'
+        '${_hidden('sesskey', MoodleDoppel.sesskey)}${_hidden('_qf__edit_criteria_form', '1')}'
+        '<input type="submit" name="submitbutton" value="Speichern"></form></div>';
+  }
+
+  void _save(DoubleBadge b, int type, Map<String, List<String>> fields) {
+    if (type == 1) return _saveCriterion(b, fields);
+    String last(String name) => fields[name]?.last ?? '';
+    final c = DoubleCriterion(
+      agg: last('agg'),
+      description: last('description[text]'),
+      ids: switch (type) {
+        2 => [for (final id in roles.keys) if (last('role_$id') == '$id') id],
+        7 => [for (final v in fields['badge_badges[]']!) int.parse(v)],
+        _ => const [],
+      },
+    );
+    if (type == 4) {
+      c.grade = last('grade_$course');
+      c.by = fields['bydate_$course[enabled]'] == null
+          ? null
+          : [for (final p in ['year', 'month', 'day']) last('bydate_$course[$p]')];
+    }
+    b.more[type] = c;
+    b.criteria = 'Alle abschließen: <ul><li>ZZ</li></ul>';
   }
 
   /// The warning code the switching services answer with instead of switching.
@@ -183,7 +292,8 @@ class CourseBadgeDouble extends MoodleDoppel {
   void _copy(DoubleBadge b) {
     badges.add(DoubleBadge(nextId, 'Kopie von ${b.name}',
         description: b.description, awarded: copyIsIssued, criteria: b.criteria, expiry: b.expiry)
-      ..activities = b.activities == null ? null : [...b.activities!]);
+      ..activities = b.activities == null ? null : [...b.activities!]
+      ..more.addAll(b.more));
     nextId++;
   }
 
@@ -421,13 +531,36 @@ class CourseBadgeDouble extends MoodleDoppel {
       ].join()}'
       '</select></form></div>';
 
-  String _criteria(DoubleBadge b) => '<div id="region-main">${_navigation(b)}'
-      '<div class="box generalbox statusbox inactive">Dieser Badge ist nicht verfügbar.</div>'
-      '${b.criteria.isEmpty ? '<div class="box">Noch keine Kriterien</div>' : '<div class="box generalbox">'
-          '${b.activities == null ? '' : '<div class="box criteria-header">'
-              '<a href="$basis/badges/criteria_action.php?badgeid=${b.id}&amp;delete=1&amp;type=1">x</a></div>'}'
-          '<h3>Aktivitätsabschluss <a class="btn btn-link" role="button"><span class="sr-only">Hilfe</span></a></h3>'
-          '<div class="box clearfix">Folgende Aktivität ist abzuschließen:</div>'
-          '<div class="box clearfix"><ul><li><b>"Test - ZZ LK"</b></li></ul></div></div>'}'
-      '</div>';
+  String _removeLink(DoubleBadge b, int type) => '<div class="box criteria-header">'
+      '<a href="$basis/badges/criteria_action.php?badgeid=${b.id}&amp;delete=1&amp;type=$type">x</a></div>';
+
+  String _criteria(DoubleBadge b) {
+    final activity = b.activities != null || b.criteria.isNotEmpty && b.more.isEmpty;
+    final boxes = [
+      if (activity)
+        '<div class="box generalbox">'
+            '${b.activities == null ? '' : _removeLink(b, 1)}'
+            '<h3>Aktivitätsabschluss <a class="btn btn-link" role="button"><span class="sr-only">Hilfe</span></a></h3>'
+            '<div class="box clearfix">Folgende Aktivität ist abzuschließen:</div>'
+            '<div class="box clearfix"><ul><li><b>"Test - ZZ LK"</b></li></ul></div></div>',
+      for (final MapEntry(key: type, value: c) in b.more.entries)
+        '<div class="box generalbox">${_removeLink(b, type)}<h3>${_titles[type]}</h3>'
+            '<div class="box clearfix">${_escape.convert(switch (type) {
+              2 => c.ids.map((id) => roles[id]).join(', '),
+              7 => c.ids.map((id) => _badge('$id').name).join(', '),
+              _ => 'Kurs ${c.grade} ${c.by?.join('-') ?? ''}',
+            })}</div></div>',
+    ];
+    return '<div id="region-main">${_navigation(b)}'
+        '<a href="$basis/badges/award.php?id=${b.id}">Badge verleihen</a>'
+        '<div class="box generalbox statusbox inactive">Dieser Badge ist nicht verfügbar.</div>'
+        '${boxes.length < 2 ? '' : '<div class="box generalbox"><h2>Gesamt</h2>'
+            '<form method="get" action="$basis/badges/criteria.php">${_hidden('id', '${b.id}')}'
+            '${_hidden('sesskey', MoodleDoppel.sesskey)}<select name="update">${[
+              for (final (v, label) in [('1', 'Alle'), ('2', 'Eines')])
+                '<option value="$v"${v == b.overall ? ' selected="selected"' : ''}>$label</option>',
+            ].join()}</select></form></div>'}'
+        '${boxes.isEmpty ? '<div class="box">Noch keine Kriterien</div>' : boxes.join()}'
+        '</div>';
+  }
 }

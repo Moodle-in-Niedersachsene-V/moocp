@@ -1,10 +1,10 @@
-// Tools kursbadge_aendern and kursbadge_kopieren (#586, ADR 0046): the
-// settings, message and criterion "activity completion" of one badge, and a
-// copy of a badge to correct a locked one.
+// Tools kursbadge_aendern and kursbadge_kopieren (#586, #587, ADR 0046): the
+// settings, message and criteria of one badge, and a copy of a badge to correct
+// a locked one.
 //
 // Moodle freezes the forms of a badge that is switched on or locked (already
 // issued); such a badge is never changed. The pages are the forms of
-// badges/edit.php, criteria_settings.php (edit=1 for the stored criterion),
+// badges/edit.php, criteria_settings.php (edit=1 for a stored criterion),
 // criteria_action.php and action.php?copy=1, checked in the Moodle source
 // (MOODLE_501_STABLE); not measured on an instance. The issuer fields go back
 // as the form brought them and are never shown.
@@ -16,6 +16,7 @@ import 'package:html/parser.dart' as html_parser;
 
 import '../freigabe.dart';
 import 'course_badge_create.dart';
+import 'course_badge_criteria.dart';
 import 'course_badge_pages.dart';
 import 'formular.dart';
 import 'formular_lesen.dart';
@@ -46,8 +47,10 @@ typedef _Changes = ({
   BadgeImage? image,
   BadgeExpiry? expiry,
   _Message? message,
-  ActivityCriterion? criterion,
-  bool removeCriterion,
+  CriteriaArguments criteria,
+
+  /// The types of the criteria to remove.
+  Set<int> remove,
 });
 
 /// The badge as read before and after the approval.
@@ -57,18 +60,27 @@ typedef _State = ({
   Felder settingsFields,
   Felder messageFields,
   bool attachmentOffered,
-  bool hasCriterion,
+  /// The types of all criteria the badge has.
+  Set<int> types,
   String criteria,
+  bool? overallAll,
 
-  /// The criterion form: the stored one, else (if one is wanted) an empty one.
-  Felder? criterionFields,
+  /// The stored criteria of the types the app sets.
+  Map<int, CriterionSpec> stored,
 
-  /// The activities the criterion form offers a checkbox for.
-  Set<int> selectable,
+  /// The wanted criteria as their forms take them.
+  List<CriterionSpec> wanted,
+
+  /// Name of the role numbers the forms offer and name of the course's badges.
+  Map<int, String> roles,
+  List<CourseBadge> courseBadges,
 });
 
 bool _editsSettings(_Changes c) =>
     c.name != null || c.description != null || c.image != null || c.expiry != null;
+
+bool _editsCriteria(_Changes c) =>
+    c.criteria.criteria.isNotEmpty || c.criteria.overallAll != null || c.remove.isNotEmpty;
 
 // ---------------------------------------------------------------------------
 // Arguments
@@ -108,7 +120,7 @@ _Message? _messageOf(Object? raw) {
   return (subject: subject, html: html, attachment: attachment as bool?, notification: _frequencies[frequency]);
 }
 
-Future<_Changes> _changesOf(Map<String, Object?> a, String workFolder) async {
+Future<_Changes> _changesOf(Map<String, Object?> a, int course, String workFolder) async {
   const what = 'Ändern';
   final image = '${a['bild'] ?? ''}'.trim();
   final changes = (
@@ -117,13 +129,19 @@ Future<_Changes> _changesOf(Map<String, Object?> a, String workFolder) async {
     image: image.isEmpty ? null : await badgeImageArgument(image, workFolder, what),
     expiry: a['ablauf'] == null ? null : badgeExpiryArgument(a['ablauf'], what),
     message: _messageOf(a['benachrichtigung']),
-    criterion: activityCriterionArgument(a['aktivitaetsabschluss'], what),
-    removeCriterion: a['aktivitaetsabschluss_entfernen'] == true,
+    criteria: criteriaArguments(a, what, course: course, date: badgeDateArgument),
+    remove: {
+      for (final MapEntry(key: type, value: name) in criterionArgumentNames.entries)
+        if (a['${name}_entfernen'] == true) type,
+    },
   );
-  if (changes.criterion != null && changes.removeCriterion) {
-    throw MoodleFehler('aktivitaetsabschluss oder aktivitaetsabschluss_entfernen, nicht beides.');
+  for (final c in changes.criteria.criteria) {
+    if (changes.remove.contains(c.type)) {
+      final name = criterionArgumentNames[c.type];
+      throw MoodleFehler('$name oder ${name}_entfernen, nicht beides.');
+    }
   }
-  if (!_editsSettings(changes) && changes.message == null && changes.criterion == null && !changes.removeCriterion) {
+  if (!_editsSettings(changes) && changes.message == null && !_editsCriteria(changes)) {
     throw MoodleFehler('Nichts zu ändern angegeben.');
   }
   return changes;
@@ -133,23 +151,17 @@ Future<_Changes> _changesOf(Map<String, Object?> a, String workFolder) async {
 // Reading
 // ---------------------------------------------------------------------------
 
-Future<CourseBadge> _find(MoodleZugang moodle, int course, int id) async {
-  final badge = (await moodle.readCourseBadges(course)).where((b) => b.id == id).firstOrNull;
-  if (badge == null) {
-    throw MoodleFehler('Badge $id ist kein Badge von Kurs $course. kursbadges_lesen nennt die Badges des Kurses.');
-  }
-  return badge;
-}
-
 String _last(Felder f, String name) => f.lastWhere((e) => e.key == name, orElse: () => const MapEntry('', '')).value;
 
 dom.Element _form(String html, String marker, String what) =>
     badgeFormWith(html, marker) ?? (throw MoodleFehler('Moodle zeigt kein Formular für $what.'));
 
-/// Reads the badge and its forms. [wantsCriterion]: also the empty criterion
-/// form if there is no stored criterion.
-Future<_State> _read(MoodleZugang moodle, int course, int id, {required bool wantsCriterion}) async {
-  final badge = await _find(moodle, course, id);
+/// Reads the badge and its forms. [wanted]: the criteria to set, which are
+/// checked against their forms.
+Future<_State> _read(MoodleZugang moodle, int course, int id, {List<CriterionSpec> wanted = const []}) async {
+  final courseBadges = await moodle.readCourseBadges(course);
+  final badge = courseBadges.where((b) => b.id == id).firstOrNull ??
+      (throw MoodleFehler('Badge $id ist kein Badge von Kurs $course. kursbadges_lesen nennt die Badges des Kurses.'));
   if (badge.active) {
     throw MoodleFehler('Badge „${badge.name}“ ist eingeschaltet; die App ändert keine aktiven Badges. Erst mit '
         'kursbadge_schalten ausschalten. Wurde er schon verliehen, bleibt er gesperrt: dann mit '
@@ -165,18 +177,24 @@ Future<_State> _read(MoodleZugang moodle, int course, int id, {required bool wan
   final messagePage = await moodle.courseBadgeMessage(badge);
   final messageForm = _form(messagePage.text, _messageMarker, 'die Benachrichtigung');
   final criteriaPage = await moodle.courseBadgeCriteria(badge);
-  final hasCriterion = hasActivityCriterion(criteriaPage.text);
-  Felder? criterionFields;
-  var selectable = const <int>{};
-  if (hasCriterion || wantsCriterion) {
-    final page = await moodle.courseBadgeCriterionForm(badge, stored: hasCriterion);
-    final form = _form(page.text, activityCriterionMarker,
-        'das Kriterium Aktivitätsabschluss. Ist die Abschlussverfolgung im Kurs eingeschaltet');
-    criterionFields = formularFelder(form);
-    selectable = {
-      for (final box in form.querySelectorAll('input[type="checkbox"][name^="module_"]'))
-        ?int.tryParse(box.attributes['name']!.substring(7)),
-    };
+  final types = storedCriterionTypes(criteriaPage.text);
+  final stored = <int, CriterionSpec>{};
+  final roles = <int, String>{};
+  for (final type in criterionArgumentNames.keys.where(types.contains)) {
+    final read = await readStoredCriterion(moodle, badge, type);
+    stored[type] = read.criterion;
+    roles.addAll(read.roles);
+  }
+  final bound = <CriterionSpec>[];
+  for (final c in wanted) {
+    final page = await moodle.courseBadgeCriterionForm(badge, c.type, stored: types.contains(c.type));
+    final form = criterionForm(page.text, c.type);
+    try {
+      bound.add(c.bind(form));
+    } on MoodleFehler catch (e) {
+      throw MoodleFehler('${e.meldung} Nichts geändert.');
+    }
+    if (c.type == manualType) roles.addAll(offeredRoles(form));
   }
   return (
     badge: badge,
@@ -184,10 +202,13 @@ Future<_State> _read(MoodleZugang moodle, int course, int id, {required bool wan
     settingsFields: formularFelder(_form(settingsPage.text, badgeFormMarker, 'den Badge')),
     messageFields: formularFelder(messageForm),
     attachmentOffered: messageForm.querySelector('input[type="checkbox"][name="attachment"]:not([disabled])') != null,
-    hasCriterion: hasCriterion,
+    types: types,
     criteria: [for (final c in parseBadgeCriteria(criteriaPage.text)) '${c.title}: ${c.details}'].join('\n'),
-    criterionFields: criterionFields,
-    selectable: selectable,
+    overallAll: overallAggregation(criteriaPage.text),
+    stored: stored,
+    wanted: bound,
+    roles: roles,
+    courseBadges: courseBadges,
   );
 }
 
@@ -195,35 +216,10 @@ Future<_State> _read(MoodleZugang moodle, int course, int id, {required bool wan
 // State for the stale check
 // ---------------------------------------------------------------------------
 
-/// The stored criterion, without the parts Moodle renders anew each time.
-ActivityCriterion? _storedCriterion(_State s) {
-  final fields = s.criterionFields;
-  if (!s.hasCriterion || fields == null) return null;
-  final activities = [
-    for (final f in fields)
-      if (RegExp(r'^module_(\d+)$').firstMatch(f.key) case final m? when f.value == m[1]) int.parse(m[1]!),
-  ];
-  DateTime? by;
-  for (final cmid in activities) {
-    if (_last(fields, 'bydate_$cmid[enabled]') != '1') continue;
-    final y = int.tryParse(_last(fields, 'bydate_$cmid[year]'));
-    final m = int.tryParse(_last(fields, 'bydate_$cmid[month]'));
-    final d = int.tryParse(_last(fields, 'bydate_$cmid[day]'));
-    if (y != null && m != null && d != null) by = DateTime(y, m, d);
-  }
-  return (
-    activities: activities,
-    all: _last(fields, 'agg') == '1',
-    by: by,
-    description: _last(fields, 'description[text]'),
-  );
-}
-
 Map<String, String> _stateOf(_State s) {
   String pick(Felder f, List<String> names) => [for (final n in names) '$n=${_last(f, n)}'].join('\n');
   final settings = s.settingsFields;
   final expiry = _last(settings, 'expiry');
-  final criterion = _storedCriterion(s);
   return {
     'status': '${s.badge.name}\n${s.badge.status}\n${s.badge.awarded}',
     'settings': [
@@ -238,10 +234,8 @@ Map<String, String> _stateOf(_State s) {
         if (f.key == 'tags[]') f.value,
     ].join('\n'),
     'message': pick(s.messageFields, const ['messagesubject', 'message_editor[text]', 'attachment', 'notification']),
-    'criteria': s.criteria,
-    'criterion': criterion == null
-        ? ''
-        : '${criterion.activities.join(',')}\n${criterion.all}\n${criterion.by}\n${criterion.description}',
+    'criteria': '${s.criteria}\n${s.overallAll}',
+    'criterion': [for (final c in s.stored.values) '${c.type} ${c.key} ${c.description}'].join('\n'),
   };
 }
 
@@ -275,19 +269,26 @@ Map<String, String> _stateOf(_State s) {
           _frequencyNames[m.notification]!);
     }
   }
-  final stored = _storedCriterion(s);
-  if (c.criterion case final criterion?) {
-    String words(ActivityCriterion a, String description) =>
-        '${activityCriterionText(a, activities)}${description.isEmpty ? '' : ', Beschreibung: „$description“'}';
+  final CriterionNames names =
+      (activities: activities, badges: {for (final b in s.courseBadges) b.id: b.name}, roles: s.roles);
+  String words(CriterionSpec c, String description) =>
+      '${c.words(names)}${description.isEmpty ? '' : ', Beschreibung: „$description“'}';
+  for (final criterion in s.wanted) {
+    final stored = s.stored[criterion.type];
     final old = badgeMessagePlain(stored?.description ?? '');
     line(
-      'Aktivitätsabschluss',
+      criterion.label,
       stored == null ? 'keiner' : words(stored, old),
       // Without a new description the stored one stays.
       words(criterion, criterion.description.isEmpty ? old : criterion.description),
     );
   }
-  if (c.removeCriterion) line('Aktivitätsabschluss', activityCriterionText(stored!, activities), 'wird entfernt');
+  for (final type in c.remove) {
+    line(criterionLabel(type), s.stored[type]!.words(names), 'wird entfernt');
+  }
+  if (c.criteria.overallAll case final all?) {
+    line('Gesamt-Verknüpfung', s.overallAll == null ? 'keine' : overallWords(s.overallAll!), overallWords(all));
+  }
   return (before.join('\n'), after.join('\n'));
 }
 
@@ -340,23 +341,20 @@ Future<Future<void> Function()> _prepareMessage(MoodleZugang moodle, CourseBadge
       'die Benachrichtigung', const {'messagesubject', 'message_editor', 'attachment', 'notification'});
 }
 
-Future<Future<void> Function()> _prepareCriterion(
-    MoodleZugang moodle, CourseBadge badge, ActivityCriterion c, bool stored) async {
-  final page = await moodle.courseBadgeCriterionForm(badge, stored: stored);
-  final fields = activityCriterionFields(
-      formularFelder(_form(page.text, activityCriterionMarker, 'das Kriterium Aktivitätsabschluss')), c);
-  return () async {
-    final response = await moodle.saveCourseBadgeCriterion(badge, fields, stored: stored);
-    final target = moodle.umleitungsziel(response);
-    if (target != null && target.path.endsWith('/badges/criteria.php')) return;
-    badgeFormRefused(response, activityCriterionMarker, 'das Kriterium', const {'description', 'methodgr', 'agg'});
-  };
+Future<Future<void> Function()> _prepareCriterion(MoodleZugang moodle, _State s, CriterionSpec c) async {
+  final stored = s.types.contains(c.type);
+  final page = await moodle.courseBadgeCriterionForm(s.badge, c.type, stored: stored);
+  final fields = c.fields(formularFelder(criterionForm(page.text, c.type)));
+  return sendCriterion(moodle, s.badge, c.type, fields,
+      stored: stored,
+      others: s.courseBadges,
+      refused: (r) => badgeFormRefused(r, criterionFormMarker, 'das Kriterium', criterionFields));
 }
 
-Future<Future<void> Function()> _prepareRemoval(MoodleZugang moodle, CourseBadge badge) async {
+Future<Future<void> Function()> _prepareRemoval(MoodleZugang moodle, CourseBadge badge, int type) async {
   final sesskey = await moodle.sesskey();
   return () async {
-    final response = await moodle.removeCourseBadgeCriterion(badge, sesskey);
+    final response = await moodle.removeCourseBadgeCriterion(badge, type, sesskey);
     final target = moodle.umleitungsziel(response);
     if (target != null && target.path.endsWith('/badges/criteria.php')) return;
     if (response.status == 403) throw FormularAbgelehnt('Moodle hat das Entfernen nicht erlaubt (HTTP 403).');
@@ -373,7 +371,7 @@ Set<String> _links(String html) => {
       for (final a in html_parser.parseFragment(html).querySelectorAll('a[href]')) a.attributes['href']!,
     };
 
-Future<Rueckprobe> _readBack(MoodleZugang moodle, int course, int id, _Changes c) async {
+Future<Rueckprobe> _readBack(MoodleZugang moodle, int course, int id, _Changes c, _State planned) async {
   const image = 'Bild (wird nicht zurückgelesen)';
   // Only the picture: there is nothing to read back.
   if (c.image != null &&
@@ -381,11 +379,10 @@ Future<Rueckprobe> _readBack(MoodleZugang moodle, int course, int id, _Changes c
       c.description == null &&
       c.expiry == null &&
       c.message == null &&
-      c.criterion == null &&
-      !c.removeCriterion) {
+      !_editsCriteria(c)) {
     return const Rueckprobe.antwort(nichtGeprueft: [image]);
   }
-  final s = await _read(moodle, course, id, wantsCriterion: false);
+  final s = await _read(moodle, course, id);
   final deviations = <String>[];
   if (c.name case final name? when nameNormal(s.settings.name) != nameNormal(name)) {
     deviations.add('Name: „${s.settings.name}“');
@@ -413,10 +410,10 @@ Future<Rueckprobe> _readBack(MoodleZugang moodle, int course, int id, _Changes c
       deviations.add('Häufigkeit nicht wie verlangt');
     }
   }
-  if (c.criterion case final criterion?) {
-    deviations.addAll(await activityCriterionDeviations(moodle, s.badge, criterion));
+  deviations.addAll(await criteriaDeviations(moodle, s.badge, planned.wanted, c.criteria.overallAll));
+  for (final type in c.remove) {
+    if (s.types.contains(type)) deviations.add('Kriterium ${criterionLabel(type)} ist noch da');
   }
-  if (c.removeCriterion && s.hasCriterion) deviations.add('Kriterium Aktivitätsabschluss ist noch da');
   return Rueckprobe(
     abweichungen: deviations,
     nichtGeprueft: [if (c.image != null) image],
@@ -444,33 +441,33 @@ Future<String> editCourseBadge(
   required String workFolder,
 }) async {
   _courseOnly(course);
-  final changes = await _changesOf(arguments, workFolder);
+  final changes = await _changesOf(arguments, course, workFolder);
   final activities = <int, KursAktivitaet>{};
-  if (changes.criterion != null || changes.removeCriterion) {
+  if (_editsCriteria(changes)) {
     activities.addAll((await kursLesen(moodle, course)).nachCmid);
     final unknown = [
-      for (final id in changes.criterion?.activities ?? const <int>[])
-        if (!activities.containsKey(id)) id,
+      for (final c in changes.criteria.criteria.whereType<ActivityCriterion>())
+        for (final id in c.activities)
+          if (!activities.containsKey(id)) id,
     ];
     if (unknown.isNotEmpty) throw MoodleFehler('Nicht in Kurs $course: cmid ${unknown.join(', ')}. Nichts geändert.');
   }
 
   /// Also refuses what the badge cannot take, before and after the approval.
   Future<_State> read() async {
-    final s = await _read(moodle, course, badge, wantsCriterion: changes.criterion != null);
-    if (changes.removeCriterion && !s.hasCriterion) {
-      throw MoodleFehler('Badge „${s.badge.name}“ hat kein Kriterium Aktivitätsabschluss. Nichts geändert.');
+    checkOtherBadges(changes.criteria.criteria, await moodle.readCourseBadges(course), self: badge);
+    final s = await _read(moodle, course, badge, wanted: changes.criteria.criteria);
+    for (final type in changes.remove) {
+      if (!s.types.contains(type) || !s.stored.containsKey(type)) {
+        throw MoodleFehler('Badge „${s.badge.name}“ hat kein Kriterium ${criterionLabel(type)}. Nichts geändert.');
+      }
     }
     if (changes.message?.attachment != null && !s.attachmentOffered) {
       throw MoodleFehler('Den Badge als Anhang zu senden, bietet diese Instanz nicht an. Nichts geändert.');
     }
-    final missing = [
-      for (final id in changes.criterion?.activities ?? const <int>[])
-        if (!s.selectable.contains(id)) id,
-    ];
-    if (missing.isNotEmpty) {
-      throw MoodleFehler('Ohne Abschlussverfolgung ist cmid ${missing.join(', ')} kein mögliches Kriterium. '
-          'Nichts geändert.');
+    final count = {...s.types, for (final c in s.wanted) c.type}.difference({0, ...changes.remove}).length;
+    if (changes.criteria.overallAll != null && count < 2) {
+      throw MoodleFehler('gesamt_verknuepfung braucht mindestens zwei Kriterien. Nichts geändert.');
     }
     return s;
   }
@@ -510,13 +507,16 @@ Future<String> editCourseBadge(
           Schreibaktion('Angaben von „${s.badge.name}“ speichern', () => _prepareSettings(moodle, s.badge, changes)),
         if (changes.message case final m?)
           Schreibaktion('Benachrichtigung speichern', () => _prepareMessage(moodle, s.badge, m)),
-        if (changes.criterion case final c?)
-          Schreibaktion('Kriterium Aktivitätsabschluss speichern',
-              () => _prepareCriterion(moodle, s.badge, c, s.hasCriterion)),
-        if (changes.removeCriterion)
-          Schreibaktion('Kriterium Aktivitätsabschluss entfernen', () => _prepareRemoval(moodle, s.badge)),
+        // Saved before removed: with only one criterion left Moodle would drop
+        // the overall method.
+        for (final c in s.wanted)
+          Schreibaktion('Kriterium ${c.label} speichern', () => _prepareCriterion(moodle, s, c)),
+        for (final type in changes.remove)
+          Schreibaktion('Kriterium ${criterionLabel(type)} entfernen', () => _prepareRemoval(moodle, s.badge, type)),
+        if (changes.criteria.overallAll case final all?)
+          Schreibaktion('Gesamt-Verknüpfung setzen', () => prepareOverall(moodle, s.badge, all)),
       ],
-      pruefen: (_) => _readBack(moodle, course, badge, changes),
+      pruefen: (s) => _readBack(moodle, course, badge, changes, s),
       meldung: (s, asPlanned) => 'Badge „${changes.name ?? s.badge.name}“ (ID $badge) '
           '${asPlanned ? 'geändert' : 'nicht wie verlangt geändert'}.',
     ),

@@ -6,6 +6,7 @@
 // [CourseBadge]. What leaves the app is put together from named fields
 // (course_badge_pages.dart): never a number of recipients, a name or the issuer.
 
+import 'course_badge_criteria.dart';
 import 'course_badge_pages.dart';
 import 'kurs.dart';
 import 'moodle_zugang.dart';
@@ -88,6 +89,7 @@ Future<String> readCourseBadgesText(MoodleZugang moodle, int kurs, {int? badge})
     if (settings.caption.isNotEmpty) '  Bildbeschreibung: ${settings.caption}',
     'Kriterien:${criteria.isEmpty ? ' keine' : ''}',
     for (final c in criteria) '  ${c.title}\n    ${_indent(c.details, '    ')}',
+    if (overallAggregation(criteriaPage.text) case final all?) '  Gesamt-Verknüpfung: ${overallWords(all)}',
     if (criteria.isNotEmpty && b.criteria.isNotEmpty) '  Zusammengefasst: ${_indent(b.criteria, '    ')}',
     'Benachrichtigung:',
     '  Betreff: ${message.subject}',

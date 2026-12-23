@@ -37,6 +37,12 @@ class BefragungDoppel extends MoodleDoppel {
 
   /// Ersetzt die Löschbestätigung (etwa durch eine unlesbare Seite).
   String? bestaetigungErsatz;
+  /// Läuft nach jedem Löschen (etwa: inzwischen antwortet jemand).
+  void Function()? nachLoeschen;
+
+  /// Räumt wie Moodle nach dem Umsortieren Umbrüche am Ende weg.
+  bool raeumtUmbrueche = false;
+
   int _naechste = 100;
 
   /// Die Felder, mit denen das Anlege-Formular abgesendet wurde.
@@ -72,6 +78,9 @@ class BefragungDoppel extends MoodleDoppel {
     schreibdienste['mod_questionnaire_question_reorder'] = (a) {
       final neu = '${a['itemorder']}'.split(',').map(int.parse).toList();
       fragen.sort((x, y) => neu.indexOf(x.id).compareTo(neu.indexOf(y.id)));
+      while (raeumtUmbrueche && fragen.last.seitenumbruch) {
+        fragen.removeLast();
+      }
       return {'warnings': '', 'reload': false};
     };
     fragen.addAll([
@@ -153,6 +162,7 @@ class BefragungDoppel extends MoodleDoppel {
     String? v(String n) => felder[n]?.last;
     if (v('delq') case final id?) {
       fragen.removeWhere((f) => f.id == int.parse(id));
+      nachLoeschen?.call();
       return;
     }
     if (v('addqbutton') != null) {

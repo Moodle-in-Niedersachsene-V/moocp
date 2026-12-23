@@ -289,7 +289,8 @@ Map<String, Object?> _setzt(String art, _Art t, Map<String, Object?> a, {require
 /// Eine geprüfte Aktion mit dem Stand, den sie erwartet.
 typedef _Schritt = ({String art, _Frage? frage, _Art? typ, Map<String, Object?> werte, List<int> reihenfolge});
 
-List<_Schritt> _planen(List<_Frage> fragen, List<Map<String, Object?>> aktionen) {
+List<_Schritt> _planen(List<_Frage> fragen, List<Map<String, Object?>> aktionen,
+    [Map<int, List<String>> abhaengige = const {}]) {
   final aus = <_Schritt>[];
   final weg = <int>{};
   _Frage finde(Object? id) {
@@ -326,6 +327,12 @@ List<_Schritt> _planen(List<_Frage> fragen, List<Map<String, Object?>> aktionen)
         }
         final werte = _setzt(art, t, a, neu: false);
         if (werte.isEmpty) throw MoodleFehler('frage_aendern nennt nichts, was sich ändern soll.');
+        // Moodle schreibt Optionen nach ihrer Stelle um; die Bedingungen zeigten
+        // dann still auf andere.
+        if (werte.containsKey('optionen') && abhaengige[f.id] != null) {
+          throw MoodleFehler('Von Frage ${f.id} hängen andere ab (${abhaengige[f.id]!.join(', ')}). Ihre Optionen '
+              'ändert die Lehrkraft in Moodle.');
+        }
         aus.add((art: art, frage: f, typ: t, werte: werte, reihenfolge: const []));
       case 'loeschen':
         final f = finde(a['frage']);
@@ -458,8 +465,17 @@ Future<Future<void> Function()> _schritt(MoodleZugang moodle, int cmid, _Schritt
       final sesskey = await moodle.sesskey();
       return senden(_pfad, [MapEntry('id', '$cmid'), MapEntry('sesskey', sesskey), MapEntry('delq', '${s.frage!.id}')]);
     default:
-      return () async => dienstSchreiben(
-          moodle, 'mod_questionnaire_question_reorder', {'cmid': cmid, 'itemorder': s.reihenfolge.join(',')});
+      return () async {
+        try {
+          await dienstSchreiben(
+              moodle, 'mod_questionnaire_question_reorder', {'cmid': cmid, 'itemorder': s.reihenfolge.join(',')});
+        } on MoodleFehler catch (x) {
+          if (!const {'reorderdependency', 'reordermismatch', 'reorderpagebreakfirst'}.contains(x.dienstFehlercode)) {
+            rethrow;
+          }
+          throw FormularAbgelehnt(x.meldung);
+        }
+      };
   }
 }
 
@@ -508,8 +524,22 @@ List<String> _abweichungen(List<_Frage> vorher, List<_Schritt> plan, List<_Frage
   }
   List<int> fragenFolge(Iterable<int> ids) =>
       [for (final id in ids) if (jetzt[id]?.seitenumbruch == false && soll.containsKey(id)) id];
-  if (jsonEncode(fragenFolge(reihenfolge)) != jsonEncode(fragenFolge([for (final f in nachher) f.id]))) {
-    aus.add('Die Reihenfolge ist jetzt ${[for (final f in nachher) f.id].join(', ')}');
+  final ist = [for (final f in nachher) f.id];
+  // Beim Ordnen zählen auch die Umbrüche: Moodle entfernt doppelte und den
+  // letzten.
+  final ordnen = plan.any((s) => s.art == 'ordnen');
+  if (ordnen) {
+    for (final f in vorher) {
+      if (f.seitenumbruch && !ist.contains(f.id)) aus.add('Seitenumbruch ${f.id} hat Moodle entfernt');
+    }
+    for (final f in nachher) {
+      if (f.seitenumbruch && !vorher.any((v) => v.id == f.id)) aus.add('Seitenumbruch ${f.id} hat Moodle ergänzt');
+    }
+  }
+  if (ordnen
+      ? jsonEncode(reihenfolge) != jsonEncode(ist)
+      : jsonEncode(fragenFolge(reihenfolge)) != jsonEncode(fragenFolge(ist))) {
+    aus.add('Die Reihenfolge ist jetzt ${ist.join(', ')}');
   }
   final dazu = [for (final f in nachher) if (!vorher.any((v) => v.id == f.id)) f];
   final frei = [...dazu];
@@ -532,7 +562,7 @@ Future<String> befragungAendern(MoodleZugang moodle, Freigaben freigaben,
   if (aktionen.isEmpty) throw MoodleFehler('Keine Aktion genannt -- nichts geändert.');
   final bestehendes = aktionen.any((a) => a['art'] != 'frage_neu');
   List<_Frage>? nachher;
-  List<_Schritt> plan(_Stand s) => _planen(s.fragen, aktionen);
+  List<_Schritt> plan(_Stand s) => _planen(s.fragen, aktionen, s.abhaengige);
   final ergebnis = await schreibvorgang(
     moodle,
     freigaben,
@@ -578,7 +608,13 @@ Future<String> befragungAendern(MoodleZugang moodle, Freigaben freigaben,
       },
       aktionen: (s) => [
         for (final x in plan(s))
-          Schreibaktion(_punkt(x, s.fragen, s.abhaengige), () => _schritt(moodle, cmid, x)),
+          Schreibaktion(_punkt(x, s.fragen, s.abhaengige), () async {
+            // Ein Stapel dauert; vor jedem Löschen noch einmal nach Antworten sehen.
+            if (x.art == 'loeschen') {
+              await _ohneAntworten(moodle, cmid, await _einstellungen(moodle, cmid), await _fragen(moodle, cmid));
+            }
+            return _schritt(moodle, cmid, x);
+          }),
       ],
       pruefen: (s) async {
         final gelesen = nachher = await _fragen(moodle, cmid);

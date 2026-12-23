@@ -134,6 +134,44 @@ void _faelle(String basispfad) {
     expect(doppel.schreibversuche, isEmpty);
   });
 
+  test('Optionen einer Frage, an der andere hängen, ändert die App nicht', () async {
+    doppel.abhaengige[2] = 'Position 5 (dep)';
+    final antwort = await stand.ohneFreigabe('befragung_aendern',
+        auftrag([const {'art': 'frage_aendern', 'frage': 2, 'optionen': ['Blau', 'Rot']}]));
+    expect(antwort, contains('Position 5 (dep)'));
+    expect(doppel.schreibversuche, isEmpty);
+    final text = await stand.mitFreigabe('befragung_aendern',
+        auftrag([const {'art': 'frage_aendern', 'frage': 2, 'text': 'ZZ neu'}]), ja: true);
+    expect(text.antwort, contains('verified: true'));
+  });
+
+  test('Ordnen: Entfernt Moodle einen Seitenumbruch, ist das eine Abweichung', () async {
+    doppel.fragen.insert(1, ZzFrage(7, 99));
+    doppel.raeumtUmbrueche = true;
+    final a = await stand.mitFreigabe(
+        'befragung_aendern', auftrag([const {'art': 'ordnen', 'reihenfolge': [1, 2, 3, 7]}]), ja: true);
+    expect(a.antwort, contains('verified: false'));
+    expect(a.antwort, contains('Seitenumbruch 7'));
+  });
+
+  test('Lehnt Moodle das Ordnen ab, ist der Ausgang nicht unklar', () async {
+    for (final code in ['reorderdependency', 'reordermismatch', 'reorderpagebreakfirst']) {
+      doppel.ablehnenAb = doppel.schreibversuche.length + 1;
+      doppel.ablehnenCode = code;
+      final a = await stand.mitFreigabe('befragung_aendern', auftrag([ordnen]), ja: true);
+      expect(a.antwort, isNot(contains('unklar')), reason: code);
+      expect(stand.sperren, isEmpty, reason: code);
+    }
+  });
+
+  test('Antworten, die während eines Stapels eintreffen, halten das nächste Löschen auf', () async {
+    doppel.nachLoeschen = () => doppel.antworten.add(1);
+    final a = await stand.mitFreigabe(
+        'befragung_aendern', auftrag([loeschen, const {'art': 'loeschen', 'frage': 1}]), ja: true);
+    expect(a.antwort, contains('Antworten'));
+    expect([for (final f in doppel.fragen) f.id], [1, 3]);
+  });
+
   test('Löschen einer Frage, an der andere hängen, nennt sie in der Freigabe', () async {
     doppel.abhaengige[1] = 'Position 5 (dep)';
     final a = await stand.mitFreigabe('befragung_aendern', auftrag([const {'art': 'loeschen', 'frage': 1}]), ja: false);
@@ -158,6 +196,14 @@ void _faelle(String basispfad) {
     final a = await stand.mitFreigabe('aktivitaet_anlegen', {...anlegen, 'sichtbar': true}, ja: true);
     expect(a.anfrage.punkte.join('\n'), contains('Antworten anonym'));
     expect(doppel.angelegt.single['respondenttype'], 'anonymous');
+  });
+
+  test('Anonymität entscheidet sich am Formularwert, auch bei der Beschriftung', () async {
+    for (final (wert, satz) in [('Anonym', 'Antworten anonym'), ('Vollständiger Name', 'NICHT anonym')]) {
+      final a = await stand.mitFreigabe(
+          'aktivitaet_anlegen', {...anlegen, 'sichtbar': true, 'einstellungen': {'respondenttype': wert}}, ja: false);
+      expect(a.anfrage.punkte.join('\n'), contains(satz), reason: wert);
+    }
   });
 
   test('Vorlagen und das Aufräumen alter Antworten bietet die App nicht an', () async {

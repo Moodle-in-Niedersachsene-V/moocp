@@ -177,7 +177,7 @@ void _cases(String basispfad) {
       ('the description', (b) => b.description = 'Elsewhere changed'),
       ('the message', (b) => b.subject = 'Elsewhere changed'),
       ('the criterion', (b) => b.activities = [102]),
-      ('the status', (b) => b.awarded = true),
+      ('the status', (b) => b.status = 'Changed elsewhere'),
     ]) {
       test('$name changes during the approval: nothing is written', () async {
         withCriterion();
@@ -266,6 +266,43 @@ void _cases(String basispfad) {
     test('Moodle reports success but saves nothing: not verified', () async {
       doppel.schreibenOhneWirkung = true;
       expect(await change({'neuer_name': 'ZZ Neu'}), contains('verified: false'));
+    });
+
+    test('only the picture: nothing to read back, so not verified', () async {
+      final a = await change({'bild': 'star.png'});
+      expect(a, contains('verified: false'));
+      expect(a, contains('Nicht geprüft: Bild'));
+      expect(doppel.uploads, hasLength(1));
+    });
+
+    test('only the criterion description changes: the approval shows both', () async {
+      withCriterion();
+      badge().criterionDescription = '<p>Old text</p>';
+      final r = await stand.mitFreigabe(
+          'kursbadge_aendern',
+          args({
+            'aktivitaetsabschluss': {'aktivitaeten': [101], 'beschreibung': 'New text'},
+          }),
+          ja: false);
+      final shown = [...r.anfrage.punkte, for (final l in r.anfrage.vergleich) l.text].join('\n');
+      expect(shown, contains('Old text'));
+      expect(shown, contains('New text'));
+    });
+
+    test('an unclear criterion change also blocks switching the badge on', () async {
+      withCriterion();
+      doppel.ohneAntwortAb = 1;
+      expect(
+          await change({
+            'aktivitaetsabschluss': {'aktivitaeten': [102]},
+          }),
+          contains('Ausgang unklar'));
+      doppel.ohneAntwortAb = null;
+      expect(
+          await stand.ohneFreigabe(
+              'kursbadge_schalten', {'kurs': MoodleDoppel.kurs, 'badge': 31, 'name': 'ZZ Badge', 'aktiv': true}),
+          contains('Nicht erneut schreiben'));
+      expect(doppel.schreibversuche, hasLength(1));
     });
 
     test('unclear outcome: locked, not written again', () async {

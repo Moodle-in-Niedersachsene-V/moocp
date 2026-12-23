@@ -2613,6 +2613,8 @@ class MoodleZugang {
         // The course is in the address or, when saving, in the form.
         final courses = formular == null ? [q['courseid']] : [for (final f in formular) if (f.key == 'courseid') f.value];
         if (courses.isEmpty || courses.any((c) => c != '$newBadgeCourse')) return false;
+        // Never the form that saves an existing badge: action=new, no id.
+        if (formular != null && !_newBadgeForm(formular)) return false;
       case '/badges/edit.php' when formular != null:
         // Saving an existing badge: the number is in the form, never in the
         // address (#586).

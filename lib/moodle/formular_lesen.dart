@@ -60,11 +60,11 @@ import 'sperrliste.dart';
 import 'stack_skripte.dart' show ohneJsxgraphCode;
 
 /// Welche Art Objekt ein [Formularziel] benennt. [inhalt], [gruppierungen],
-/// [stackVarianten], [kurs], [notenstufen], [kursbadges] und [kursbadge] haben kein Formular, das sich zurücklesen ließe:
+/// [stackVarianten], [kurs], [notenstufen] und [kursbadges] haben kein Formular, das sich zurücklesen ließe:
 /// Sie sind nur Kennungen für die Sperre eines Schreibvorgangs (E37). Eine ältere
 /// Version kennt sie nicht und übergeht solche Datensätze als beschädigt, die
 /// Sperre wirkt und erscheint dort also nicht (nach E39 hinnehmbar).
-enum Zielart { aktivitaet, abschnitt, buchkapitel, frage, kategorie, inhalt, gruppierungen, stackVarianten, kurs, forumAntwort, filter, notenstufen, kursbadges, kursbadge }
+enum Zielart { aktivitaet, abschnitt, buchkapitel, frage, kategorie, inhalt, gruppierungen, stackVarianten, kurs, forumAntwort, filter, notenstufen, kursbadges }
 
 /// Ein Moodle-Formular, das die App lesen und zurückschreiben kann, oder ein
 /// anderes Objekt, an dem ein Schreibvorgang steht.
@@ -124,13 +124,10 @@ class Formularziel {
   /// The badges of a course (kursbadge_anlegen): a new badge has no number yet.
   factory Formularziel.kursbadges(int kurs) => Formularziel(Zielart.kursbadges, kurs);
 
-  /// One existing badge of a course (kursbadge_aendern).
-  factory Formularziel.kursbadge(int kurs, int badge) => Formularziel(Zielart.kursbadge, kurs, cmid: badge);
-
   /// Ob sich der Stand über [formularLesen] unter [adresse] zurücklesen lässt.
   bool get hatFormular => switch (art) {
     Zielart.aktivitaet || Zielart.abschnitt || Zielart.buchkapitel || Zielart.frage || Zielart.kategorie => true,
-    Zielart.inhalt || Zielart.gruppierungen || Zielart.stackVarianten || Zielart.kurs || Zielart.forumAntwort || Zielart.filter || Zielart.notenstufen || Zielart.kursbadges || Zielart.kursbadge => false,
+    Zielart.inhalt || Zielart.gruppierungen || Zielart.stackVarianten || Zielart.kurs || Zielart.forumAntwort || Zielart.filter || Zielart.notenstufen || Zielart.kursbadges => false,
   };
 
   /// Wo das Formular abgerufen wird; ohne [hatFormular] nur eine Kennung.
@@ -154,7 +151,6 @@ class Formularziel {
     Zielart.filter => cmid == null ? 'filter:course=$id' : 'filter:course=$id&cmid=$cmid',
     Zielart.notenstufen => 'notenstufen:course=$id',
     Zielart.kursbadges => 'kursbadges:course=$id',
-    Zielart.kursbadge => 'kursbadge:course=$id&badge=$cmid',
   };
 
   /// Unterordner im Arbeitsordner.
@@ -172,7 +168,6 @@ class Formularziel {
     Zielart.filter => cmid == null ? 'filter-$id' : 'filter-$id-$cmid',
     Zielart.notenstufen => 'notenstufen-$id',
     Zielart.kursbadges => 'kursbadges-$id',
-    Zielart.kursbadge => 'kursbadge-$id-$cmid',
   };
 
   String get bezeichnung => switch (art) {
@@ -189,7 +184,6 @@ class Formularziel {
     Zielart.filter => cmid == null ? 'Textfilter in Kurs $id' : 'Textfilter in Aktivität $cmid (Kurs $id)',
     Zielart.notenstufen => 'Notenstufen in Kurs $id',
     Zielart.kursbadges => 'Kursbadges in Kurs $id',
-    Zielart.kursbadge => 'Kursbadge $cmid in Kurs $id',
   };
 
   Map<String, Object?> toJson() => {

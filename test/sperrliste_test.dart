@@ -541,6 +541,18 @@ void main() {
       expect(z.erlaubtFuerKursbadge('POST', u(save), badge: null, formular: settings), isFalse);
     });
 
+    test('the caller for a new badge cannot save an existing one', () {
+      final z = MoodleZugang(Protokoll());
+      const course = MapEntry('courseid', '12');
+      for (final form in [
+        [...settings, course],
+        [...message, course],
+        [...settings.skip(1), course],
+      ]) {
+        expect(z.erlaubtFuerKursbadge('POST', u(save), newBadgeCourse: 12, formular: form), isFalse, reason: '$form');
+      }
+    });
+
     test('plugins reach none of it', () {
       final z = MoodleZugang(Protokoll());
       for (final a in [copy, remove, save, stored]) {

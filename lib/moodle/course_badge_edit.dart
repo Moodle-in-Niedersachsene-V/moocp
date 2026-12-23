@@ -62,6 +62,9 @@ typedef _State = ({
 
   /// The criterion form: the stored one, else (if one is wanted) an empty one.
   Felder? criterionFields,
+
+  /// The activities the criterion form offers a checkbox for.
+  Set<int> selectable,
 });
 
 bool _editsSettings(_Changes c) =>
@@ -152,21 +155,28 @@ Future<_State> _read(MoodleZugang moodle, int course, int id, {required bool wan
         'kursbadge_schalten ausschalten. Wurde er schon verliehen, bleibt er gesperrt: dann mit '
         'kursbadge_kopieren eine Kopie anlegen und diese ändern. Nichts geändert.');
   }
+  MoodleFehler locked() =>
+      MoodleFehler('Badge „${badge.name}“ ist gesperrt (schon verliehen) oder archiviert; Moodle lässt ihn nicht '
+          'ändern. Mit kursbadge_kopieren eine Kopie anlegen und diese ändern. Nichts geändert.');
+  if (badge.archived || badge.awarded == true) throw locked();
   final settingsPage = await moodle.courseBadgeSettings(badge);
-  if (badge.archived || parseBadgeExpiryFields(settingsPage.text) == null) {
-    throw MoodleFehler('Badge „${badge.name}“ ist gesperrt (schon verliehen) oder archiviert; Moodle lässt ihn nicht '
-        'ändern. Mit kursbadge_kopieren eine Kopie anlegen und diese ändern. Nichts geändert.');
-  }
+  if (parseBadgeExpiryFields(settingsPage.text) == null) throw locked();
   final settings = parseBadgeSettings(settingsPage.text);
   final messagePage = await moodle.courseBadgeMessage(badge);
   final messageForm = _form(messagePage.text, _messageMarker, 'die Benachrichtigung');
   final criteriaPage = await moodle.courseBadgeCriteria(badge);
   final hasCriterion = hasActivityCriterion(criteriaPage.text);
   Felder? criterionFields;
+  var selectable = const <int>{};
   if (hasCriterion || wantsCriterion) {
     final page = await moodle.courseBadgeCriterionForm(badge, stored: hasCriterion);
-    criterionFields = formularFelder(_form(page.text, activityCriterionMarker,
-        'das Kriterium Aktivitätsabschluss. Ist die Abschlussverfolgung im Kurs eingeschaltet'));
+    final form = _form(page.text, activityCriterionMarker,
+        'das Kriterium Aktivitätsabschluss. Ist die Abschlussverfolgung im Kurs eingeschaltet');
+    criterionFields = formularFelder(form);
+    selectable = {
+      for (final box in form.querySelectorAll('input[type="checkbox"][name^="module_"]'))
+        ?int.tryParse(box.attributes['name']!.substring(7)),
+    };
   }
   return (
     badge: badge,
@@ -177,6 +187,7 @@ Future<_State> _read(MoodleZugang moodle, int course, int id, {required bool wan
     hasCriterion: hasCriterion,
     criteria: [for (final c in parseBadgeCriteria(criteriaPage.text)) '${c.title}: ${c.details}'].join('\n'),
     criterionFields: criterionFields,
+    selectable: selectable,
   );
 }
 
@@ -266,8 +277,15 @@ Map<String, String> _stateOf(_State s) {
   }
   final stored = _storedCriterion(s);
   if (c.criterion case final criterion?) {
-    line('Aktivitätsabschluss', stored == null ? 'keiner' : activityCriterionText(stored, activities),
-        activityCriterionText(criterion, activities));
+    String words(ActivityCriterion a, String description) =>
+        '${activityCriterionText(a, activities)}${description.isEmpty ? '' : ', Beschreibung: „$description“'}';
+    final old = badgeMessagePlain(stored?.description ?? '');
+    line(
+      'Aktivitätsabschluss',
+      stored == null ? 'keiner' : words(stored, old),
+      // Without a new description the stored one stays.
+      words(criterion, criterion.description.isEmpty ? old : criterion.description),
+    );
   }
   if (c.removeCriterion) line('Aktivitätsabschluss', activityCriterionText(stored!, activities), 'wird entfernt');
   return (before.join('\n'), after.join('\n'));
@@ -356,6 +374,17 @@ Set<String> _links(String html) => {
     };
 
 Future<Rueckprobe> _readBack(MoodleZugang moodle, int course, int id, _Changes c) async {
+  const image = 'Bild (wird nicht zurückgelesen)';
+  // Only the picture: there is nothing to read back.
+  if (c.image != null &&
+      c.name == null &&
+      c.description == null &&
+      c.expiry == null &&
+      c.message == null &&
+      c.criterion == null &&
+      !c.removeCriterion) {
+    return const Rueckprobe.antwort(nichtGeprueft: [image]);
+  }
   final s = await _read(moodle, course, id, wantsCriterion: false);
   final deviations = <String>[];
   if (c.name case final name? when nameNormal(s.settings.name) != nameNormal(name)) {
@@ -390,7 +419,7 @@ Future<Rueckprobe> _readBack(MoodleZugang moodle, int course, int id, _Changes c
   if (c.removeCriterion && s.hasCriterion) deviations.add('Kriterium Aktivitätsabschluss ist noch da');
   return Rueckprobe(
     abweichungen: deviations,
-    nichtGeprueft: [if (c.image != null) 'Bild (wird nicht zurückgelesen)'],
+    nichtGeprueft: [if (c.image != null) image],
   );
 }
 
@@ -437,7 +466,7 @@ Future<String> editCourseBadge(
     }
     final missing = [
       for (final id in changes.criterion?.activities ?? const <int>[])
-        if (!s.criterionFields!.any((f) => f.key == 'module_$id')) id,
+        if (!s.selectable.contains(id)) id,
     ];
     if (missing.isNotEmpty) {
       throw MoodleFehler('Ohne Abschlussverfolgung ist cmid ${missing.join(', ')} kein mögliches Kriterium. '
@@ -451,7 +480,9 @@ Future<String> editCourseBadge(
     moodle,
     freigaben,
     Schreibauftrag<_State>(
-      ziel: Formularziel.kursbadge(course, badge),
+      // Per course like creating, copying and switching: after an unclear
+      // criterion change kursbadge_schalten must not switch the badge on.
+      ziel: Formularziel.kursbadges(course),
       name: NameGeprueft(genannt: name, inMoodle: (s) => s.badge.name, was: 'Badge $badge'),
       lesen: read,
       stand: _stateOf,

@@ -199,11 +199,11 @@ void main() {
       File(p.join(pluginDir.path, 'plugin.json')).writeAsStringSync(
         jsonEncode({
           'name': 'Alpha',
-          'kurzname': 'alpha',
+          'shortName': 'alpha',
           'version': '2.0.0',
-          'schnittstelle': 2,
-          'programm': 'start.sh',
-          'herkunft': 'Test',
+          'apiVersion': 3,
+          'program': 'start.sh',
+          'publisher': 'Test',
         }),
       );
       File(p.join(pluginDir.path, 'start.sh')).writeAsStringSync('#!/bin/sh\n');
@@ -219,11 +219,11 @@ void main() {
       File(p.join(pluginDir.path, 'plugin.json')).writeAsStringSync(
         jsonEncode({
           'name': 'Alpha',
-          'kurzname': 'alpha',
+          'shortName': 'alpha',
           'version': '2.1.0',
-          'schnittstelle': 2,
-          'programm': 'start.sh',
-          'herkunft': 'Test',
+          'apiVersion': 3,
+          'program': 'start.sh',
+          'publisher': 'Test',
         }),
       );
       File(p.join(pluginDir.path, 'start.sh')).writeAsStringSync('#!/bin/sh\n# neu\n');
@@ -502,13 +502,13 @@ void main() {
       final pluginDir = Directory(p.join(temp.path, 'dev_alpha'))..createSync();
       File(p.join(pluginDir.path, 'plugin.json')).writeAsStringSync(jsonEncode({
         'name': 'Alpha',
-        'kurzname': 'alpha',
+        'shortName': 'alpha',
         'version': '2.0.0',
-        'schnittstelle': 2,
-        'werkzeuge': true,
-        'programm': 'alpha.exe',
-        'herkunft': 'Test',
-        'entwicklungsPort': server.port,
+        'apiVersion': 3,
+        'tools': true,
+        'program': 'alpha.exe',
+        'publisher': 'Test',
+        'developmentPort': server.port,
       }));
 
       final protokoll = Protokoll();

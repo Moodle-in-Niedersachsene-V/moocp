@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Baut das Beispiel-Plugin zu einem fertigen Plugin-Ordner: übersetzt das
-# Programm mit `dart compile exe` unter dem Namen, den `programm` in
+# Programm mit `dart compile exe` unter dem Namen, den `program` in
 # plugin.json nennt, und legt es mit plugin.json und skills/ in den
 # Zielordner. Auf dem Mac; unter Windows tut bauen.ps1 dasselbe.
 #
@@ -24,10 +24,10 @@ ORDNER="$(cd "$(dirname "$0")" && pwd)"
 ZIEL="${1:-$ORDNER/build/beispiel}"
 DART="${DART:-dart}"
 
-# Ohne jq: der Text hinter "programm" in plugin.json.
-PROGRAMM="$(sed -n 's/.*"programm"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$ORDNER/plugin.json" | head -n 1)"
+# Ohne jq: der Text hinter "program" in plugin.json.
+PROGRAMM="$(sed -n 's/.*"program"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$ORDNER/plugin.json" | head -n 1)"
 if [[ -z "$PROGRAMM" ]]; then
-  echo 'plugin.json nennt kein programm.' >&2
+  echo 'plugin.json nennt kein program.' >&2
   exit 2
 fi
 if [[ -e "$ZIEL" && ! -d "$ZIEL" ]]; then

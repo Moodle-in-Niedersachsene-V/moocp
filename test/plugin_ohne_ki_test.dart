@@ -785,7 +785,7 @@ void main() {
         throwsA(
           isA<PluginFehler>()
               .having((f) => f is PluginStartFehler, 'kein Startfehler (kein zweiter Versuch)', isFalse)
-              .having((f) => f.grund, 'grund', allOf(contains('werkzeuge'), contains('true'))),
+              .having((f) => f.grund, 'grund', allOf(contains('„tools“'), contains('true'))),
         ),
       );
     });
@@ -823,7 +823,7 @@ void main() {
 
       expect(laufende.laeuft(eintrag), isFalse);
       expect(laufende.ausgefallen(eintrag), isFalse);
-      expect(laufende.startfehler(eintrag), allOf(isNotNull, contains('werkzeuge')));
+      expect(laufende.startfehler(eintrag), allOf(isNotNull, contains('„tools“')));
       expect(laufende.werkzeuge(_profil('p1', 'moodle')), isEmpty);
       expect(protokoll.eintraege.map((e) => e.text).join('\n'), contains('nicht gestartet'));
     });
@@ -856,7 +856,7 @@ void main() {
 
       expect(angehaengt.verbunden, isFalse);
       expect(angehaengt.werkzeuge, isEmpty);
-      expect(protokoll.eintraege.map((e) => e.text).join('\n'), contains('werkzeuge'));
+      expect(protokoll.eintraege.map((e) => e.text).join('\n'), contains('„tools“'));
     });
   });
 

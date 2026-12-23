@@ -1096,7 +1096,6 @@ Future<String?> _removeManualAwards(File file) async {
 Future<String> _geladenePruefen(Vorgaenge vorgaenge, Vorgang vg, File ziel) async {
   // Before the check and the checksum, so that the cleaned file counts as the app's own.
   final awards = await _removeManualAwards(ziel);
-  final awardsFailure = awards == _awardsKept ? ' $_awardsKept' : '';
   final inhalt = await ziel.readAsBytes();
   final bytes = inhalt.length;
   // Code im Archiv lehnt hier nichts ab: Die Sicherung legt nichts an. Der Hinweis unten sagt,
@@ -1116,17 +1115,17 @@ Future<String> _geladenePruefen(Vorgaenge vorgaenge, Vorgang vg, File ziel) asyn
         stand: SicherungStand.fehlgeschlagen,
         bytes: bytes,
         verified: false,
-        text: 'Die Datei liegt im Sicherungsordner, ließ sich aber nicht prüfen.$awardsFailure');
+        text: 'Die Datei liegt im Sicherungsordner, ließ sich aber nicht prüfen.');
     return 'Nicht geprüft (Nummer ${vg.id}): Die Datei ${vg.datei} ist heruntergeladen ($bytes Bytes), aber '
         'die Prüfung auf Nutzerdaten lehnt sie ab: ${befund.grund} Sie gilt nicht als geprüft und wird nicht '
-        'weiterverwendet. verified: false$awardsFailure';
+        'weiterverwendet. verified: false';
   }
   await vorgaenge.aktualisieren(vg,
       stand: SicherungStand.fertig,
       bytes: bytes,
       verified: true,
       pruefsumme: sha256.convert(inhalt).toString(),
-      text: awardsFailure.trim());
+      text: awards == _awardsKept ? _awardsKept : '');
   return [
     'Gesichert: ${vg.datei} ($bytes Bytes, Nummer ${vg.id}). verified: true',
     if (vg.dateiname != null) 'Name der Datei in Moodle (für sicherung_loeschen): ${vg.dateiname}',

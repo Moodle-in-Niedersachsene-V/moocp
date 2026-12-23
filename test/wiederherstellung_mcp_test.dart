@@ -1365,6 +1365,21 @@ void main() {
       });
     }
 
+    test('uebertragen passes on that its own backup kept the awards', () async {
+      external.downloadBytes = _mbzBytes(awardedArchive('<badges><manual_award id="3"/></badges>'));
+      external.progress = {'progress': 1, 'status': 1000};
+      external.completeOnStart = true;
+      final result = await client.tool('uebertragen', {
+        'kurs': 34,
+        'name_des_kurses': 'ZZ Ziel',
+        'ganzer_kurs': true,
+        'sichtbarkeit': 'wie_quelle',
+        'ziele': [{'kurs': 12, 'name': 'ZZ Kurs', 'weg': 'aktueller_kurs_verschmelzen'}],
+      });
+      expect(result, contains('Quelle gesichert'), reason: result);
+      expect(result, contains('ließen sich nicht entfernen'), reason: result);
+    });
+
     test('zu große Sicherung: der Download bricht ab, nichts bleibt liegen', () async {
       final ziel = File(p.join(folder.path, 'gross.mbz'));
       await expectLater(

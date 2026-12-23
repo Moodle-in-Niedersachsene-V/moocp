@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "plugin.json eines moocp-Plugins",
+  "description": "Die formalen Regeln der Beschreibungsdatei. Was sich so nicht ausdrücken lässt (Muster der Zusatzadressen, vorhandene Dateien, Zeichen in Texten), prüft erst moocp. Unbekannte Felder überliest moocp.",
+  "type": "object",
+  "required": ["name", "shortName", "version", "apiVersion", "program", "publisher"],
+  "properties": {
+    "name": { "$ref": "#/$defs/text", "maxLength": 60, "description": "Anzeigename" },
+    "shortName": { "type": "string", "pattern": "^[a-z][a-z0-9]{0,11}$", "description": "Kurzname; jedes Werkzeug beginnt damit" },
+    "version": { "$ref": "#/$defs/text", "maxLength": 30 },
+    "apiVersion": { "const": 3, "description": "Version der Plugin-Schnittstelle" },
+    "program": { "$ref": "#/$defs/text", "description": "Programm, relativ zum Plugin-Ordner" },
+    "publisher": { "$ref": "#/$defs/text", "maxLength": 100, "description": "Wer das Plugin herausgibt" },
+    "tools": { "type": "boolean", "description": "true, wenn das Plugin Werkzeuge für die KI meldet" },
+    "actions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "text"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9_]+$" },
+          "text": { "$ref": "#/$defs/text", "maxLength": 60 },
+          "forAi": { "type": "boolean" },
+          "timeout": { "type": "integer", "minimum": 1, "description": "Sekunden" }
+        }
+      }
+    },
+    "updateSources": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$" },
+      "description": "GitHub-Repositorys als Besitzer/Name"
+    },
+    "additionalAddresses": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["pattern", "access", "reason"],
+        "properties": {
+          "pattern": { "type": "string", "pattern": "^/" },
+          "access": { "enum": ["lesen", "schreiben"] },
+          "reason": { "$ref": "#/$defs/text", "maxLength": 300 }
+        }
+      }
+    },
+    "skills": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+    "optionalSkills": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/text", "maxLength": 300 }
+    },
+    "developmentPort": { "type": "integer", "minimum": 1, "maximum": 65535 }
+  },
+  "$defs": {
+    "text": { "type": "string", "pattern": "\\S" }
+  }
+}

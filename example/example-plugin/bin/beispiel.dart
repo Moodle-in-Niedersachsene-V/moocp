@@ -39,7 +39,7 @@
 //
 // Entwickeln (README, Teil 4, „Ein Plugin entwickeln“): Wer ein Plugin
 // entwickelt, startet es selbst, im Debugger, auf dem Port aus
-// `entwicklungsPort` in plugin.json, mit einem selbst erzeugten Schlüssel in
+// `developmentPort` in plugin.json, mit einem selbst erzeugten Schlüssel in
 // MOOCP_PLUGIN_SCHLUESSEL, und startet dann die installierte App mit
 // `--plugin-entwicklung <Ordner>` und derselben Variablen. moocp startet das
 // Plugin dann nicht, sondern verbindet sich damit, und verbindet sich wieder,
@@ -82,7 +82,7 @@
 //
 // Übersetzen für die Installation: bauen.ps1 (Windows) und bauen.sh (Mac)
 // übersetzen das Programm mit `dart compile exe` unter dem Namen, den
-// `programm` in plugin.json nennt, und legen es mit plugin.json und skills/
+// `program` in plugin.json nennt, und legen es mit plugin.json und skills/
 // in einen fertigen Plugin-Ordner. Ein Plugin kann auch in jeder anderen
 // Sprache geschrieben sein; es muss nur die Punkte oben erfüllen.
 
@@ -556,7 +556,7 @@ McpServer _server() {
   );
 
   // Über eine Zusatzadresse schreiben: Was über die Positivliste von moocp
-  // hinausgeht, meldet ein Plugin in plugin.json unter `zusatzadressen` an
+  // hinausgeht, meldet ein Plugin in plugin.json unter `additionalAddresses` an
   // (Muster, Art „schreiben“, Grund); die Lehrkraft stimmt der Liste mit dem
   // Plugin zu. Geschrieben wird in zwei Schritten, beide mit dem Token des
   // Aufrufs:

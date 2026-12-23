@@ -233,10 +233,14 @@ List<List<String>> kanalOrdnerKetten(
   };
   // Fest /tmp, nicht Directory.systemTemp: Die App und die Brücke, die ein Client
   // mit eigenem TMPDIR starten kann, müssen denselben Ort ableiten.
-  final tempBasis = p.join(temp ?? '/tmp', 'moocp-${s.uid}');
+  // Eine zweite Instanz (MOOCP_INSTANZ) hat eigene Orte; ihre Brücke erreicht
+  // so nie die normale App, auch nicht über den Rückfall.
+  final instanz = instanzName(umgebung, linux: true);
+  final ordner = instanz == null ? 'moocp' : 'moocp-$instanz';
+  final tempBasis = p.join(temp ?? '/tmp', 'moocp-${s.uid}${instanz == null ? '' : '-$instanz'}');
   return [
     for (final x in laufzeit)
-      if (privat(x)) [x, p.join(x, 'moocp'), p.join(x, 'moocp', 'kanal')],
+      if (privat(x)) [x, p.join(x, ordner), p.join(x, ordner, 'kanal')],
     [tempBasis, p.join(tempBasis, 'kanal')],
   ];
 }

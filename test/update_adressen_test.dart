@@ -1020,12 +1020,12 @@ void main() {
     PluginBeschreibung beschreibung(String name, String kurzname, List<String> quellen, {String version = '1.0.0'}) =>
         PluginBeschreibung.ausJson({
           'name': name,
-          'kurzname': kurzname,
+          'shortName': kurzname,
           'version': version,
-          'schnittstelle': 2,
-          'programm': 'plugin.exe',
-          'herkunft': 'Beispiel-Projekt',
-          'updateQuellen': quellen,
+          'apiVersion': 3,
+          'program': 'plugin.exe',
+          'publisher': 'Beispiel-Projekt',
+          'updateSources': quellen,
         });
 
     const erste = 'beispiel-org/beispiel-plugin';
@@ -1153,12 +1153,12 @@ void main() {
         final d = Directory('${wurzel.path}/$ordner')..createSync();
         File('${d.path}/plugin.json').writeAsStringSync(jsonEncode({
           'name': name,
-          'kurzname': kurzname,
+          'shortName': kurzname,
           'version': '1.0.0',
-          'schnittstelle': 2,
-          'programm': 'plugin.exe',
-          'herkunft': 'Beispiel-Projekt',
-          'updateQuellen': [quelle],
+          'apiVersion': 3,
+          'program': 'plugin.exe',
+          'publisher': 'Beispiel-Projekt',
+          'updateSources': [quelle],
         }));
         File('${d.path}/plugin.exe').writeAsStringSync(name);
       }
@@ -1200,11 +1200,11 @@ void main() {
     PluginEintrag eintrag(SchnittstellenUrteil urteil) {
       final b = PluginBeschreibung.ausJson({
         'name': 'Beispiel',
-        'kurzname': 'beispiel',
+        'shortName': 'beispiel',
         'version': '1.0.0',
-        'schnittstelle': urteil == SchnittstellenUrteil.moocpZuAlt ? 3 : 1,
-        'programm': 'plugin.exe',
-        'herkunft': 'Beispiel-Projekt',
+        'apiVersion': urteil == SchnittstellenUrteil.moocpZuAlt ? 3 : 1,
+        'program': 'plugin.exe',
+        'publisher': 'Beispiel-Projekt',
       });
       return PluginEintrag(
         ordner: 'beispiel',
@@ -1245,7 +1245,7 @@ void main() {
 
     testWidgets('Plugin zu alt ohne Update: nur der Hinweis, kein Knopf für ein Update', (tester) async {
       await zeigen(tester, PluginSchnittstelleDialog(eintrag: eintrag(SchnittstellenUrteil.pluginZuAlt)));
-      expect(find.textContaining('auf Schnittstellenversion 2 umbauen'), findsOneWidget);
+      expect(find.textContaining('auf Schnittstellenversion 3 umbauen'), findsOneWidget);
       expect(find.textContaining('Wenden Sie sich an den Autor'), findsOneWidget);
       expect(find.byType(FilledButton), findsNothing);
       await tester.tap(find.text('Ohne das Plugin weiter'));

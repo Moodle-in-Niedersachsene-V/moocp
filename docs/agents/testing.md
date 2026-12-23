@@ -41,7 +41,15 @@ Tests warten wann immer möglich auf Ereignisse, nicht auf Zeitablauf. Zeitablau
 
 ## Linux
 
-Der Testbetrieb läuft wie auf dem Mac aus einem Debug-Bau: `bash tool/linux_bau.sh` baut ihn (mit den Variablen `MOOCP_TESTZUGANG*` gesetzt, mit Testbetrieb und der Marke `testbetrieb` neben dem Bau), `bash tool/linux_start.sh` startet ihn und wartet auf die gebundenen Profile; `tool/neustart.sh` macht beides nach `flutter analyze` und `flutter test`. Der Einstellungsordner ist `~/.config/moocp`, die Zugangsdatei des Testbetriebs liegt wie oben außerhalb des Repositorys.
+Der Testbetrieb läuft wie auf dem Mac aus einem Debug-Bau: `bash tool/linux_bau.sh` baut ihn (mit den Variablen `MOOCP_TESTZUGANG*` gesetzt, mit Testbetrieb und der Marke `testbetrieb` neben dem Bau), `bash tool/linux_start.sh` startet ihn und wartet auf die gebundenen Profile; `tool/neustart.sh` macht beides nach `flutter analyze` und `flutter test`. Die Zugangsdatei des Testbetriebs liegt wie oben außerhalb des Repositorys.
+
+**Zweite Instanz neben der normalen App** ([E27](../adr/0027-einzelstart-mac.md)). Mit gesetzten `MOOCP_TESTZUGANG*`-Variablen startet `tool/linux_start.sh` den Testbau mit `MOOCP_INSTANZ=test` (ein anderer Name lässt sich setzen). Die normale, angemeldete moocp läuft weiter; nicht beenden.
+
+- Einstellungen und Protokoll liegen in `~/.config/moocp-test`, Arbeitsordner und MCP-Kanal in `$XDG_RUNTIME_DIR/moocp-test`. Ohne Testbetrieb ist der Ordner `~/.config/moocp`.
+- Beim Start legt das Skript die durch die Variablen gebundenen Profile in den Einstellungen der Instanz an, aus den normalen Einstellungen oder aus der Bindung, ohne Freigabestufe. Vorhandene bleiben.
+- Die Instanz richtet keine Skills und MCP-Einträge ein, speichert keine Anmeldung, benutzt den Schlüsselbund nicht (Geheimnisse von Plugins fehlen dort) und aktualisiert sich nicht. Plugins der normalen App sind dort nicht installiert.
+- Werkzeuge der Instanz ruft `MOOCP_INSTANZ=test bash tool/mcp_aufruf.sh <werkzeug> '<json>' [mcp-name]` auf. Die angebundenen KI-Werkzeuge erreichen weiter die normale App.
+- Statt selbst zu bauen: den entpackten Debug-Bau aus GitHub Actions mit `MOOCP_BUNDLE=<ordner>` an `tool/linux_start.sh` und `tool/mcp_aufruf.sh` übergeben.
 
 Ohne Lehrkraft-Konto, etwa auf einem Rechner ohne die Testumgebung, lässt sich die App selbst mit einer Moodle-Attrappe (ein Programm, das Anmeldung und ein paar Ajax-Antworten mit erfundenen Daten liefert) durchspielen: Anmeldung, MCP-Server und lesende Werkzeuge. Der Testbetrieb lässt Anmeldung nur über https zu; die Attrappe braucht also ein Zertifikat, dem Dart vertraut. Dart liest nur den Zertifikatsordner des Systems (`/etc/ssl/certs`), nicht `SSL_CERT_FILE`; ohne Root geht das in einem Benutzer-Namensraum (`unshare -Urm`) mit einem darübergelegten Ordner (`mount --bind`), in dem das selbst signierte Zertifikat liegt. Für eine Sitzung ohne Bildschirm taugt Xvfb mit `xdotool` zum Bedienen; die Anzeige liest man aus dem Bildspeicher (`Xvfb -fbdir`). Ein Schlüsselbund dafür: `dbus-run-session` mit `gnome-keyring-daemon --unlock`, mit einem eigenen `HOME`, damit nichts in den echten Einstellungen landet.
 

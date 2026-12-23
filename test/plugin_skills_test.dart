@@ -200,9 +200,9 @@ void main() {
       final ordner = beispielAnlegen(
         manifest: (m) => {
           ...m,
-          'kurzname': 'moodle',
+          'shortName': 'moodle',
           'skills': ['moodle-fragen', 'anderer', 'moodle-fehlt', 'moodle-leer', 'moodle', 'moodle-ok'],
-          'wahlSkills': {'../moodle-raus': 'Ein Weg nach draußen.'},
+          'optionalSkills': {'../moodle-raus': 'Ein Weg nach draußen.'},
         },
       );
       for (final n in ['moodle-fragen', 'anderer', 'moodle', 'moodle-ok']) {
@@ -251,7 +251,7 @@ void main() {
     });
 
     test('ohne Skills im Plugin: nichts zu tun, kein Fehler', () async {
-      beispielAnlegen(manifest: (m) => {...m}..remove('skills')..remove('wahlSkills'));
+      beispielAnlegen(manifest: (m) => {...m}..remove('skills')..remove('optionalSkills'));
       final ps = await pluginSkillsLesen(await entschieden(zugestimmt: true), appNamen: _appNamen);
       expect(ps.pakete, isEmpty);
       expect(ps.fehler, isEmpty);

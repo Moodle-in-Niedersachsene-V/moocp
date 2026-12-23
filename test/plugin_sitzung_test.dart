@@ -818,7 +818,7 @@ void main() {
       final ordner = Directory(p.join(pluginsDir.path, 'beispiel'))..createSync();
       File(exePfad).copySync(p.join(ordner.path, Platform.isWindows ? 'beispiel.exe' : 'beispiel'));
       final beschreibung = jsonDecode(File(p.join(beispielOrdner, 'plugin.json')).readAsStringSync()) as Map;
-      beschreibung['programm'] = Platform.isWindows ? 'beispiel.exe' : 'beispiel';
+      beschreibung['program'] = Platform.isWindows ? 'beispiel.exe' : 'beispiel';
       File(p.join(ordner.path, 'plugin.json')).writeAsStringSync(jsonEncode(beschreibung));
 
       final einstellungen = EinstellungenOhneDatei(profile: [profilA]);
@@ -863,7 +863,7 @@ void main() {
       final ordner = Directory(p.join(pluginsDir.path, 'beispiel'))..createSync();
       File(exePfad).copySync(p.join(ordner.path, Platform.isWindows ? 'beispiel.exe' : 'beispiel'));
       final beschreibung = jsonDecode(File(p.join(beispielOrdner, 'plugin.json')).readAsStringSync()) as Map;
-      beschreibung['programm'] = Platform.isWindows ? 'beispiel.exe' : 'beispiel';
+      beschreibung['program'] = Platform.isWindows ? 'beispiel.exe' : 'beispiel';
       File(p.join(ordner.path, 'plugin.json')).writeAsStringSync(jsonEncode(beschreibung));
 
       final einstellungen = EinstellungenOhneDatei(profile: [profilA]);

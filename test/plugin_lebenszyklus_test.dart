@@ -185,14 +185,14 @@ Future<({Directory ordner, PluginEintrag eintrag, Plugins plugins})> _pluginVorb
   File(p.join(ordner.path, 'plugin.json')).writeAsStringSync(
     jsonEncode({
       'name': 'Test $kurzname',
-      'kurzname': kurzname,
+      'shortName': kurzname,
       'version': '2.0.0',
-      'schnittstelle': 2,
-      'werkzeuge': werkzeuge,
-      'programm': 'prog.bin',
-      'herkunft': 'Test',
-      if (aktionen.isNotEmpty) 'aktionen': aktionen,
-      if (zusatzadressen.isNotEmpty) 'zusatzadressen': zusatzadressen,
+      'apiVersion': 3,
+      'tools': werkzeuge,
+      'program': 'prog.bin',
+      'publisher': 'Test',
+      if (aktionen.isNotEmpty) 'actions': aktionen,
+      if (zusatzadressen.isNotEmpty) 'additionalAddresses': zusatzadressen,
     }),
   );
   final einstellungen = EinstellungenOhneDatei(profile: [profil]);
@@ -449,7 +449,7 @@ void main() {
           kurzname: 'langsam',
           profil: profil,
           zusatzadressen: [
-            {'muster': '/mod/test/speichern.php', 'art': 'schreiben', 'grund': 'Speichert Testdaten.'},
+            {'pattern': '/mod/test/speichern.php', 'access': 'schreiben', 'reason': 'Speichert Testdaten.'},
           ],
         );
         final moodle = await MoodleZugang.fuerTest(
@@ -887,7 +887,7 @@ void main() {
           profil: profil,
           werkzeuge: false,
           aktionen: [
-            {'kennung': 'abgleich', 'text': 'Abgleichen', 'zeitgrenze': 15},
+            {'id': 'abgleich', 'text': 'Abgleichen', 'timeout': 15},
           ],
         );
         final kontext = _TestKontext(protokoll, tmp.path);
@@ -1082,12 +1082,12 @@ void main() {
           File(p.join(ordner.path, 'plugin.json')).writeAsStringSync(
             jsonEncode({
               'name': 'Test $kurz',
-              'kurzname': kurz,
+              'shortName': kurz,
               'version': '2.0.0',
-              'schnittstelle': 2,
-              'werkzeuge': false,
-              'programm': 'prog.bin',
-              'herkunft': 'Test',
+              'apiVersion': 3,
+              'tools': false,
+              'program': 'prog.bin',
+              'publisher': 'Test',
             }),
           );
         }

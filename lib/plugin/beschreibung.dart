@@ -181,7 +181,13 @@ class PluginBeschreibung {
     if (json is! Map) {
       throw const PluginFehler('Die Beschreibungsdatei enthält kein JSON-Objekt.');
     }
-    final kurzname = _pflichtText(json, 'kurzname');
+    // German field names of interface 2: say what helps instead of „shortName fehlt“.
+    if (json.containsKey('kurzname') && !json.containsKey('shortName')) {
+      throw const PluginFehler(
+        'Das Plugin ist für eine ältere Version der Schnittstelle gebaut; installieren Sie eine neue Version des Plugins.',
+      );
+    }
+    final kurzname = _pflichtText(json, 'shortName');
     if (kurzname.length > kurznameHoechstens) {
       throw const PluginFehler(
         'Der Kurzname ist zu lang: höchstens $kurznameHoechstens Zeichen, damit der Werkzeugname '
@@ -194,24 +200,24 @@ class PluginBeschreibung {
       );
     }
     final skills = _skills(json['skills']);
-    final wahlSkills = _wahlSkills(json['wahlSkills']);
+    final wahlSkills = _wahlSkills(json['optionalSkills']);
     if (skills.any(wahlSkills.containsKey)) {
-      throw const PluginFehler('Ein Skill steht in „skills“ und in „wahlSkills“; er ist entweder immer dabei oder wählbar.');
+      throw const PluginFehler('Ein Skill steht in „skills“ und in „optionalSkills“; er ist entweder immer dabei oder wählbar.');
     }
     return PluginBeschreibung(
       name: _pflichtText(json, 'name', hoechstens: nameHoechstens),
       kurzname: kurzname,
       version: _pflichtText(json, 'version', hoechstens: versionHoechstens),
-      schnittstelle: _schnittstelle(json['schnittstelle']),
-      programm: _programm(_pflichtText(json, 'programm')),
-      herkunft: _pflichtText(json, 'herkunft', hoechstens: herkunftHoechstens),
-      werkzeuge: _bool(json['werkzeuge'], 'werkzeuge'),
-      aktionen: _aktionen(json['aktionen'], kurzname),
-      updateQuellen: _updateQuellen(json['updateQuellen']),
-      zusatzadressen: _zusatzadressen(json['zusatzadressen']),
+      schnittstelle: _schnittstelle(json['apiVersion']),
+      programm: _programm(_pflichtText(json, 'program')),
+      herkunft: _pflichtText(json, 'publisher', hoechstens: herkunftHoechstens),
+      werkzeuge: _bool(json['tools'], 'tools'),
+      aktionen: _aktionen(json['actions'], kurzname),
+      updateQuellen: _updateQuellen(json['updateSources']),
+      zusatzadressen: _zusatzadressen(json['additionalAddresses']),
       skills: skills,
       wahlSkills: wahlSkills,
-      entwicklungsPort: _port(json['entwicklungsPort']),
+      entwicklungsPort: _port(json['developmentPort']),
     );
   }
 }
@@ -268,8 +274,8 @@ String _pflichtText(Map j, String feld, {int? hoechstens}) {
 }
 
 int _schnittstelle(Object? w) {
-  if (w == null) throw const PluginFehler('Das Feld „schnittstelle“ fehlt.');
-  if (w is! int || w < 1) throw const PluginFehler('Das Feld „schnittstelle“ muss eine ganze Zahl ab 1 sein.');
+  if (w == null) throw const PluginFehler('Das Feld „apiVersion“ fehlt.');
+  if (w is! int || w < 1) throw const PluginFehler('Das Feld „apiVersion“ muss eine ganze Zahl ab 1 sein.');
   return w;
 }
 
@@ -278,7 +284,7 @@ int _schnittstelle(Object? w) {
 /// Beide Schrägstriche gelten als Trenner; sonst käme „bin\..\..\x" an einer
 /// Prüfung vorbei, die nur „/" kennt.
 String _programm(String p) {
-  const regel = 'Das Feld „programm“ nennt eine Datei innerhalb des Plugin-Ordners, relativ und ohne „..“.';
+  const regel = 'Das Feld „program“ nennt eine Datei innerhalb des Plugin-Ordners, relativ und ohne „..“.';
   if (p.contains(':') || p.startsWith('/') || p.startsWith(r'\') || p.endsWith('/') || p.endsWith(r'\')) {
     throw const PluginFehler(regel);
   }
@@ -290,7 +296,7 @@ String _programm(String p) {
 
 List<String> _updateQuellen(Object? w) {
   if (w == null) return const [];
-  const regel = 'Das Feld „updateQuellen“ ist eine Liste von GitHub-Repositorys der Form Besitzer/Name.';
+  const regel = 'Das Feld „updateSources“ ist eine Liste von GitHub-Repositorys der Form Besitzer/Name.';
   if (w is! List) throw const PluginFehler(regel);
   final quellen = <String>[];
   for (final q in w) {
@@ -302,7 +308,7 @@ List<String> _updateQuellen(Object? w) {
 
 List<Zusatzadresse> _zusatzadressen(Object? w) {
   if (w == null) return const [];
-  if (w is! List) throw const PluginFehler('Das Feld „zusatzadressen“ ist eine Liste.');
+  if (w is! List) throw const PluginFehler('Das Feld „additionalAddresses“ ist eine Liste.');
   final ergebnis = <Zusatzadresse>[];
   for (final (i, eintrag) in w.indexed) {
     try {
@@ -315,10 +321,10 @@ List<Zusatzadresse> _zusatzadressen(Object? w) {
 }
 
 Zusatzadresse _zusatzadresse(Object? w) {
-  if (w is! Map) throw const PluginFehler('Eine Zusatzadresse ist ein Objekt mit „muster“, „art“ und „grund“.');
+  if (w is! Map) throw const PluginFehler('Eine Zusatzadresse ist ein Objekt mit „pattern“, „access“ und „reason“.');
   final Adressmuster muster;
   try {
-    muster = Adressmuster.parsen(_pflichtText(w, 'muster'));
+    muster = Adressmuster.parsen(_pflichtText(w, 'pattern'));
   } on FormatException catch (e) {
     throw PluginFehler(e.message);
   }
@@ -329,9 +335,9 @@ Zusatzadresse _zusatzadresse(Object? w) {
       'dorthin darf kein Plugin.',
     );
   }
-  final art = ZugriffsArt.ausText(_pflichtText(w, 'art'));
-  if (art == null) throw const PluginFehler('Das Feld „art“ ist „lesen“ oder „schreiben“.');
-  return Zusatzadresse(muster, art, _pflichtText(w, 'grund', hoechstens: beschreibungHoechstens));
+  final art = ZugriffsArt.ausText(_pflichtText(w, 'access'));
+  if (art == null) throw const PluginFehler('Das Feld „access“ ist „lesen“ oder „schreiben“.');
+  return Zusatzadresse(muster, art, _pflichtText(w, 'reason', hoechstens: beschreibungHoechstens));
 }
 
 List<String> _skills(Object? w) {
@@ -349,17 +355,17 @@ List<String> _skills(Object? w) {
 
 Map<String, String> _wahlSkills(Object? w) {
   if (w == null) return const {};
-  const regel = 'Das Feld „wahlSkills“ ist ein Objekt aus Skill-Name und Beschreibung, beides Text.';
+  const regel = 'Das Feld „optionalSkills“ ist ein Objekt aus Skill-Name und Beschreibung, beides Text.';
   if (w is! Map) throw const PluginFehler(regel);
   final ergebnis = <String, String>{};
   for (final MapEntry(:key, :value) in w.entries) {
     if (key is! String || key.isEmpty || value is! String || value.trim().isEmpty) throw const PluginFehler(regel);
     if (_hatSteuerzeichen(key) || _hatSteuerzeichen(value)) {
-      throw const PluginFehler('Das Feld „wahlSkills“ enthält $_unsichtbar.');
+      throw const PluginFehler('Das Feld „optionalSkills“ enthält $_unsichtbar.');
     }
     if (value.trim().length > beschreibungHoechstens) {
       throw const PluginFehler(
-        'Das Feld „wahlSkills“ enthält eine zu lange Beschreibung: höchstens $beschreibungHoechstens Zeichen.',
+        'Das Feld „optionalSkills“ enthält eine zu lange Beschreibung: höchstens $beschreibungHoechstens Zeichen.',
       );
     }
     ergebnis[key] = value.trim();
@@ -370,7 +376,7 @@ Map<String, String> _wahlSkills(Object? w) {
 int? _port(Object? w) {
   if (w == null) return null;
   if (w is! int || w < 1 || w > 65535) {
-    throw const PluginFehler('Das Feld „entwicklungsPort“ ist eine Portnummer von 1 bis 65535.');
+    throw const PluginFehler('Das Feld „developmentPort“ ist eine Portnummer von 1 bis 65535.');
   }
   return w;
 }
@@ -383,7 +389,7 @@ bool _bool(Object? w, String feld) {
 
 List<PluginAktion> _aktionen(Object? w, String kurzname) {
   if (w == null) return const [];
-  if (w is! List) throw const PluginFehler('Das Feld „aktionen“ ist eine Liste.');
+  if (w is! List) throw const PluginFehler('Das Feld „actions“ ist eine Liste.');
   final ergebnis = <PluginAktion>[];
   final kennungen = <String>{};
   for (final (i, eintrag) in w.indexed) {
@@ -401,28 +407,28 @@ List<PluginAktion> _aktionen(Object? w, String kurzname) {
 }
 
 PluginAktion _aktion(Object? w, String kurzname) {
-  if (w is! Map) throw const PluginFehler('Eine Aktion ist ein Objekt mit „kennung“ und „text“.');
-  final kennung = _pflichtText(w, 'kennung');
+  if (w is! Map) throw const PluginFehler('Eine Aktion ist ein Objekt mit „id“ und „text“.');
+  final kennung = _pflichtText(w, 'id');
   if (!_aktionsKennung.hasMatch(kennung)) {
-    throw const PluginFehler('Das Feld „kennung“ besteht nur aus Kleinbuchstaben, Ziffern und „_“.');
+    throw const PluginFehler('Das Feld „id“ besteht nur aus Kleinbuchstaben, Ziffern und „_“.');
   }
   if ('${kurzname}_$kennung'.length > werkzeugnameHoechstens) {
     throw const PluginFehler(
-      'Das Feld „kennung“ ist zu lang: „<kurzname>_<kennung>“ darf höchstens $werkzeugnameHoechstens Zeichen haben.',
+      'Das Feld „id“ ist zu lang: „<shortName>_<id>“ darf höchstens $werkzeugnameHoechstens Zeichen haben.',
     );
   }
   return PluginAktion(
     kennung: kennung,
     text: _pflichtText(w, 'text', hoechstens: aktionTextHoechstens),
-    fuerKi: _bool(w['fuerKi'], 'fuerKi'),
-    zeitgrenze: _zeitgrenze(w['zeitgrenze']),
+    fuerKi: _bool(w['forAi'], 'forAi'),
+    zeitgrenze: _zeitgrenze(w['timeout']),
   );
 }
 
 int? _zeitgrenze(Object? w) {
   if (w == null) return null;
   if (w is! int || w < 1) {
-    throw const PluginFehler('Das Feld „zeitgrenze“ muss eine ganze Zahl ab 1 (in Sekunden) sein.');
+    throw const PluginFehler('Das Feld „timeout“ muss eine ganze Zahl ab 1 (in Sekunden) sein.');
   }
   return w > aktionZeitgrenzeHoechstens ? aktionZeitgrenzeHoechstens : w;
 }

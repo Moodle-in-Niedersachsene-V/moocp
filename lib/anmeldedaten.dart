@@ -50,6 +50,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'einstellungen_ort.dart';
 import 'moodle/instanzadresse.dart';
 import 'plattform/linux_schluesselbund.dart';
 import 'profil.dart';
@@ -212,8 +213,11 @@ class Anmeldedaten {
 
   static bool testzugangAktivFuer(Profil profil) => testzugangZuordnungPasst(profil, _testprofile);
 
-  static bool _testprofil(String kennung, String? adresse) =>
-      adresse != null && _testprofilPasst(kennung, adresse, _testprofile);
+  /// Ob für dieses Profil nichts gespeichert, geändert oder gelöscht wird:
+  /// beim Testzugang und in einer zweiten Instanz (MOOCP_INSTANZ), die
+  /// Schlüsselbund und shared_preferences mit der normalen App teilte.
+  static bool _ohneSpeicher(String kennung, String? adresse) =>
+      zweiteInstanz || (adresse != null && _testprofilPasst(kennung, adresse, _testprofile));
 
   /// Liest ausschließlich den ausdrücklich gebundenen Zugang dieses Profils.
   static Future<(String, String)?> _testzugang(String kennung, String? adresse) async {
@@ -262,6 +266,7 @@ class Anmeldedaten {
   static Future<Anmeldedaten> laden({String kennung = Profil.standardKennung, String? adresse}) => _nacheinander(kennung, () async {
     final test = await _testzugang(kennung, adresse);
     if (test != null) return Anmeldedaten(true, test.$1, test.$2);
+    if (zweiteInstanz) return const Anmeldedaten(false, null, null);
     final prefs = await SharedPreferences.getInstance();
     final merken = prefs.getBool(_schluessel(_merken, kennung)) ?? false;
     final gespeichert = prefs.getString(_schluessel(_instanzadresse, kennung));
@@ -325,8 +330,9 @@ class Anmeldedaten {
   // aus der Datei, nicht aus dem Speicher, und das Testprofil trägt oft die
   // Kennung des Standardprofils: Haken, Benutzername und Passwort lägen unter
   // denselben Schlüsseln wie die der echten Anmeldung. Darum schreiben und
-  // löschen die drei Methoden unten dort nichts -- weder in die gemeinsamen
-  // shared_preferences noch in den sicheren Speicher.
+  // löschen die Methoden unten dort nichts -- weder in die gemeinsamen
+  // shared_preferences noch in den sicheren Speicher. Ebenso in einer zweiten
+  // Instanz (MOOCP_INSTANZ).
 
   /// Merkt sich den Haken.
   ///
@@ -336,7 +342,7 @@ class Anmeldedaten {
   static Future<void> merkenSetzen(bool an,
       {String kennung = Profil.standardKennung, String? adresse, void Function()? onFlagWritten}) async {
     if (!an) return loeschen(kennung: kennung, adresse: adresse, onFlagWritten: onFlagWritten);
-    if (_testprofil(kennung, adresse)) return;
+    if (_ohneSpeicher(kennung, adresse)) return;
     await _nacheinander(kennung, () async {
       final prefs = await SharedPreferences.getInstance();
       await _geschrieben(prefs.setBool(_schluessel(_merken, kennung), true));
@@ -352,7 +358,7 @@ class Anmeldedaten {
   /// Instanz, wird sie nicht gespeichert, und das Passwort lässt sich nie lesen.
   static Future<void> speichern(String benutzer, String passwort,
       {String kennung = Profil.standardKennung, String? adresse, required String instanzadresse}) => _nacheinander(kennung, () async {
-    if (_testprofil(kennung, adresse)) return;
+    if (_ohneSpeicher(kennung, adresse)) return;
     final prefs = await SharedPreferences.getInstance();
     // Die Instanzadresse gibt das Paar zum Lesen frei. Erst entfernen,
     // dann Benutzername und Passwort erneuern, zuletzt die Adresse schreiben.
@@ -371,7 +377,7 @@ class Anmeldedaten {
   /// [merkenSetzen].
   static Future<void> loeschen({String kennung = Profil.standardKennung, String? adresse, void Function()? onFlagWritten}) =>
       _nacheinander(kennung, () async {
-    if (_testprofil(kennung, adresse)) return;
+    if (_ohneSpeicher(kennung, adresse)) return;
     final prefs = await SharedPreferences.getInstance();
     await _geschriebenMitWiederholung(() => prefs.setBool(_schluessel(_merken, kennung), false));
     onFlagWritten?.call();
@@ -418,7 +424,7 @@ class Anmeldedaten {
   /// Fehlversuch mehr, bis Moodle das Konto sperrt.
   static Future<void> passwortVerwerfen({String kennung = Profil.standardKennung, String? adresse}) =>
       _nacheinander(kennung, () async {
-    if (_testprofil(kennung, adresse)) return;
+    if (_ohneSpeicher(kennung, adresse)) return;
     await _zugriff(() => _sicher.delete(key: _schluessel(_passwort, kennung)), fehltIstEgal: true);
   });
 
@@ -442,7 +448,7 @@ class Anmeldedaten {
       // Vergleichen und Löschen in einem Vorgang: Dazwischen darf kein
       // Speichern neuer Anmeldedaten liegen (_nacheinander).
       _nacheinander(kennung, () async {
-        if (_testprofil(kennung, adresse)) return false;
+        if (_ohneSpeicher(kennung, adresse)) return false;
         final prefs = await SharedPreferences.getInstance();
         if (!(prefs.getBool(_schluessel(_merken, kennung)) ?? false)) return false;
         if (prefs.getString(_schluessel(_benutzer, kennung)) != benutzer) return false;

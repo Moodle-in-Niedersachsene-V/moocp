@@ -2,6 +2,8 @@
 
 Diese Datei ist die gemeinsame Anweisung für den ausführenden Agenten. Änderungen und Wünsche werden als Issue oder Pull Request besprochen. Der Bericht läuft derzeit auf dem Rechner eines Maintainers, nicht über GitHub Actions. Zeitplan, Zugang und Forumziel bleiben lokale Konfiguration; die inhaltlichen Regeln und die [HTML-Vorlage](vorlage.html) werden gemeinsam gepflegt.
 
+Die Berichte erscheinen im Forum [moocp Entwicklungs-Updates](https://moodle.moo-ni.de/mod/forum/view.php?id=1004) im Projektkurs. Der Link dient zum Lesen und zur Orientierung; die konkrete Schreibadresse und die Freigabe bleiben lokal konfiguriert. Für den Zugriff können Anmeldung und Kurszugang erforderlich sein.
+
 Lokaler Einstieg: `~/.config/moocp-projektbericht/auftrag.md` verweist auf diese Datei. Die folgenden Cache- und Konfigurationspfade sind Standardorte unter dem Home-Verzeichnis der ausführenden Person; sie enthalten keine Projektregeln. Vor dem Lauf den aktuellen Repository-Stand verwenden.
 
 Tägliche Aufgabe: moocp-Projektbericht der letzten 24 Stunden erstellen (Repository Moodle-in-Niedersachsene-V/moocp, aktueller Checkout dieses Projekts). Antworte auf Deutsch, Stichpunkte, echte Umlaute. Nur lesen und einen Bericht schreiben; keine Repository-Änderung, kein Issue, kein Merge.

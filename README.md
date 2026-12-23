@@ -1302,6 +1302,8 @@ Die Pakete bleiben als Artefakte des Laufs erhalten: sieben Tage für Nightlies,
 
 ### Mitwirken
 
+Der tägliche Projektbericht im Forum [moocp Entwicklungs-Updates](https://moodle.moo-ni.de/mod/forum/view.php?id=1004) im Projektkurs bündelt Änderungen, offene Aufgaben und dringende Ask-Nachprüfungen mit direkten Diff-Links. Die gemeinsame [Berichtsanweisung](docs/projektbericht/auftrag.md) erklärt Inhalt, Ablauf und Veröffentlichung; die [HTML-Vorlage](docs/projektbericht/vorlage.html) zeigt den Aufbau. Wünsche und Änderungen daran sind als Issue oder Pull Request willkommen. Ausgeführt wird der Bericht derzeit auf dem Rechner eines Maintainers; Zeitplan, Zugang und konkretes Schreibziel sind lokal konfiguriert.
+
 Fehlerberichte und Vorschläge sind als Issue willkommen. Code-Änderungen kommen als Pull Request auf `main`; größere bitte vorher als Issue besprechen. Wie wir zusammenarbeiten (Zweige, Review, Labels, Sprache), steht in [CONTRIBUTING.md](CONTRIBUTING.md), auf Englisch. Beiträge stehen unter der Lizenz des Projekts, der AGPLv3 oder später samt ihrem Zusatz für Plugins; Beiträge zum Beispiel-Plugin unter dessen MIT-Lizenz. Das Projekt wird nebenbei gepflegt; eine Zusage für Unterstützung oder Antwortzeiten gibt es nicht.
 
 Sicherheitslücken bitte nicht als öffentliches Issue melden, sondern vertraulich über „Report a vulnerability" im Reiter „Security".

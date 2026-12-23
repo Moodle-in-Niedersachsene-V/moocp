@@ -1,6 +1,7 @@
-// The tools for course badges ("Kursbadges", #584, #585, #586, #588, #589).
+// The tools for course badges ("Kursbadges", #584, #585, #586, #588, #589, #590).
 import 'package:mcp_dart/mcp_dart.dart';
 
+import '../../moodle/course_badge_archive_delete.dart';
 import '../../moodle/course_badge_create.dart';
 import '../../moodle/course_badge_edit.dart';
 import '../../moodle/course_badge_extras.dart';
@@ -76,8 +77,8 @@ Map<String, JsonSchema> _criteriaSchemas(String activity, {required String overa
     };
 
 /// Registers `kursbadges_lesen`, `kursbadge_anlegen`, `kursbadge_aendern`,
-/// `kursbadge_kopieren`, `kursbadge_schalten` and
-/// `kursbadge_extras_aendern`.
+/// `kursbadge_kopieren`, `kursbadge_schalten`,
+/// `kursbadge_extras_aendern`, `kursbadge_archivieren` and `kursbadge_loeschen`.
 void registerCourseBadges(WerkzeugBereich bereich) {
   final WerkzeugBereich(:server, :aufrufe, :moodle, :freigaben, :arbeitsordner) = bereich;
 
@@ -323,5 +324,45 @@ void registerCourseBadges(WerkzeugBereich bereich) {
       name: text(a, 'name'),
       args: a,
     ),
+  );
+
+  final removalParameters = {
+    'kurs': kursSchema,
+    'badge': JsonSchema.integer(description: 'Nummer des Badges aus kursbadges_lesen'),
+    'name': JsonSchema.string(
+      description: 'Der Name, wie ihn kursbadges_lesen jetzt nennt. Passt er nicht zur Nummer, geschieht nichts.',
+    ),
+  };
+
+  aufrufe.registrieren(
+    server,
+    'kursbadge_archivieren',
+    titel: 'Kursbadge archivieren',
+    beschreibung:
+        'Archiviert einen Badge eines Kurses: Er wird nicht mehr verliehen, bisherige Verleihungen bleiben. Moodle hat '
+        'keinen Knopf zurück; korrigieren lässt sich nur mit einer Kopie ohne die bisherigen Verleihungen. Der Weg für '
+        'schon verliehene Badges. Namensprüfung, Freigabe auf „mittel“ und „alle“, Rückleseprobe (verified). Ein schon '
+        'archivierter Badge wird nur gemeldet.',
+    parameter: removalParameters,
+    pflicht: ['kurs', 'badge', 'name'],
+    zerstoerend: true,
+    ausfuehren: (a) => archiveCourseBadge(moodle, freigaben,
+        course: zahl(a, 'kurs'), badge: zahl(a, 'badge'), name: text(a, 'name')),
+  );
+
+  aufrufe.registrieren(
+    server,
+    'kursbadge_loeschen',
+    titel: 'Kursbadge löschen',
+    beschreibung:
+        'Löscht einen Badge eines Kurses unwiderruflich, aber nur, wenn er ausgeschaltet, nicht archiviert und nie '
+        'verliehen ist; sonst bricht das Werkzeug ab, ohne etwas zu senden (dann ausschalten oder archivieren). '
+        'Verleihungen werden nie entfernt. Namensprüfung, Freigabe auf jeder Stufe, auch „keine“, Rückleseprobe '
+        '(verified).',
+    parameter: removalParameters,
+    pflicht: ['kurs', 'badge', 'name'],
+    zerstoerend: true,
+    ausfuehren: (a) => deleteCourseBadge(moodle, freigaben,
+        course: zahl(a, 'kurs'), badge: zahl(a, 'badge'), name: text(a, 'name')),
   );
 }

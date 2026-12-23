@@ -26,15 +26,19 @@ typedef BadgeMessage = ({String subject, String body, String notification, bool 
 /// One criterion as the criteria page shows it.
 typedef BadgeCriterion = ({String title, String details});
 
+/// The error codes a Moodle error page links to, without the component
+/// (`…/error/moodle/nopermissions` and `…/error/badges/…`).
+Set<String> moodleErrorCodes(String html) => {
+      for (final a in html_parser.parse(html).querySelectorAll('a[href*="/error/"]'))
+        ?Uri.tryParse(a.attributes['href'] ?? '')?.pathSegments.lastOrNull,
+    };
+
 /// Why Moodle refused a badge page, or null.
 String? badgeAccessProblem(int status, String html) {
   final doc = html_parser.parse(html);
   final error = doc.querySelector('[data-rel="fatalerror"], .errorbox, .errormessage') != null;
   if (status == 200 && !error) return null;
-  final codes = {
-    for (final a in doc.querySelectorAll('a[href*="/error/"]'))
-      Uri.tryParse(a.attributes['href'] ?? '')?.pathSegments.lastOrNull,
-  };
+  final codes = moodleErrorCodes(html);
   const adminOnly = 'Einschalten kann das nur die Administration der Instanz; die App ändert das nicht.';
   if (codes.contains('coursebadgesdisabled')) return 'Badges für Kurse sind auf dieser Instanz abgeschaltet. $adminOnly';
   if (codes.contains('badgesdisabled')) return 'Badges sind auf dieser Instanz abgeschaltet. $adminOnly';

@@ -1,13 +1,13 @@
-// The tools for course badges ("Kursbadges", #584, #585, #586).
+// The tools for course badges ("Kursbadges", #584, #585, #586, #589).
 import 'package:mcp_dart/mcp_dart.dart';
 
 import '../../moodle/course_badge_create.dart';
 import '../../moodle/course_badge_edit.dart';
+import '../../moodle/course_badge_toggle.dart';
 import '../../moodle/course_badges.dart';
+import '../../moodle/moodle_zugang.dart';
 import '../werkzeug_bereich.dart';
 
-/// Registers `kursbadges_lesen`, `kursbadge_anlegen`, `kursbadge_aendern` and
-/// `kursbadge_kopieren`.
 const _badgeSchema = 'Nummer des Badges aus kursbadges_lesen desselben Kurses';
 const _nameSchema = 'Der Name, wie er jetzt in Moodle steht (aus kursbadges_lesen). Passt er nicht zur Nummer, bricht das '
     'Werkzeug ab, bevor etwas geschieht.';
@@ -34,6 +34,8 @@ JsonSchema _criterionSchema(String description) => JsonSchema.object(
       required: ['aktivitaeten'],
     );
 
+/// Registers `kursbadges_lesen`, `kursbadge_anlegen`, `kursbadge_aendern`,
+/// `kursbadge_kopieren` and `kursbadge_schalten`.
 void registerCourseBadges(WerkzeugBereich bereich) {
   final WerkzeugBereich(:server, :aufrufe, :moodle, :freigaben, :arbeitsordner) = bereich;
 
@@ -164,6 +166,39 @@ void registerCourseBadges(WerkzeugBereich bereich) {
       course: zahl(a, 'kurs'),
       badge: zahl(a, 'badge'),
       name: text(a, 'name'),
+    ),
+  );
+
+  aufrufe.registrieren(
+    server,
+    'kursbadge_schalten',
+    titel: 'Kursbadge ein- oder ausschalten',
+    beschreibung:
+        'Schaltet einen Badge eines Kurses ein (aktiv: true) oder aus (aktiv: false). Beim Einschalten verleiht Moodle '
+        'sofort an alle Lernenden, die die Kriterien schon erfüllen, und kann sie benachrichtigen; beim Ausschalten '
+        'bleiben bisherige Verleihungen. Ein Badge ohne Kriterium wird nicht eingeschaltet, ein archivierter nicht '
+        'geschaltet. Namensprüfung, Freigabe auf „mittel“ und „alle“, Rückleseprobe (verified). Die Antwort nennt '
+        'schon_verliehen (ja oder nein), nie eine Zahl.',
+    parameter: {
+      'kurs': kursSchema,
+      'badge': JsonSchema.integer(description: 'Nummer des Badges aus kursbadges_lesen'),
+      'name': JsonSchema.string(
+        description: 'Der Name, wie ihn kursbadges_lesen jetzt nennt. Passt er nicht zur Nummer, geschieht nichts.',
+      ),
+      'aktiv': JsonSchema.boolean(description: 'true: einschalten, false: ausschalten'),
+    },
+    pflicht: ['kurs', 'badge', 'name', 'aktiv'],
+    ausfuehren: (a) async => switchCourseBadge(
+      moodle,
+      freigaben,
+      course: zahl(a, 'kurs'),
+      badge: zahl(a, 'badge'),
+      name: text(a, 'name'),
+      active: a['aktiv'] == true
+          ? true
+          : a['aktiv'] == false
+              ? false
+              : throw MoodleFehler('aktiv muss true oder false sein.'),
     ),
   );
 }

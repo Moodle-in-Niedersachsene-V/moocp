@@ -13,6 +13,7 @@ import 'moodle_doppel.dart';
 const bait = [
   '4711', // recipients in the overview
   '4712', // recipients in the badge navigation
+  '4714', // awards in the answer of the enable service
   'ZZ Issuer Person',
   'issuer@example.org',
   'https://issuer.example',
@@ -98,6 +99,37 @@ class CourseBadgeDouble extends MoodleDoppel {
         SchreibSeite((q) => _copy(_badge(q['id'])), ziel: (_) => '/badges/edit.php?id=$nextId&action=badge');
     formulare['/badges/criteria_settings.php'] = SeitenFormular((q, fields) => _saveCriterion(_badge(q['badgeid']), fields),
         ziel: (q) => '/badges/criteria.php?id=${q['badgeid']}');
+    schreibdienste['core_badges_enable_badges'] = (args) => _switch(args, enable: true);
+    schreibdienste['core_badges_disable_badges'] = (args) => _switch(args, enable: false);
+  }
+
+  /// The warning code the switching services answer with instead of switching.
+  String? switchWarning;
+
+  /// The calls of the switching services, as service name and badge ids.
+  final switched = <String>[];
+
+  /// Like enable_badges / disable_badges: the enabling answer names the number
+  /// of awards.
+  Object _switch(Map<String, Object?> args, {required bool enable}) {
+    final ids = args['badgeids'] as List;
+    switched.add('${enable ? 'enable' : 'disable'} ${ids.join(',')}');
+    if (switchWarning case final code?) {
+      return {
+        if (enable) 'result': <Object>[] else 'result': false,
+        'warnings': [
+          {'item': ids.single, 'warningcode': code, 'message': 'ZZ 4714 Warnung'},
+        ],
+      };
+    }
+    final b = _badge('${ids.single}');
+    b.inactive = !enable;
+    b.status = enable ? 'Verfügbar' : 'Nicht verfügbar';
+    if (enable) b.awarded = true;
+    return {
+      if (enable) 'result': [{'badgeid': b.id, 'awards': '4714'}] else 'result': true,
+      'warnings': <Object>[],
+    };
   }
 
   int nextId = 41;

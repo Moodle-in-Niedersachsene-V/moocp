@@ -206,7 +206,7 @@ void _cases(String basispfad) {
         ..status = 'Verfügbar';
       final a = await stand.ohneFreigabe('kursbadge_aendern', args({'neuer_name': 'ZZ Neu'}));
       expect(a, contains('eingeschaltet'));
-      expect(a, contains('ausschalten'));
+      expect(a, contains('kursbadge_schalten'));
       expect(a, contains('kursbadge_kopieren'));
       expect(doppel.schreibversuche, isEmpty);
       expect(doppel.uploads, isEmpty);

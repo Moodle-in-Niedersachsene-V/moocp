@@ -659,11 +659,18 @@ final class CourseBadge {
   /// Whether the badge has been issued at least once; null if the overview does
   /// not say. The number itself is not kept.
   final bool? awarded;
+
+  /// Moodle cannot switch an archived badge any more (its switching service
+  /// would not check that).
+  bool get archived => status.toLowerCase().contains('archiv');
+
+  /// Whether Moodle shows the badge as switched on.
+  bool get active => !archived && !inactive;
 }
 
 /// The pages of course badges: the overview, for [badge] the pages of that
-/// badge and, for [newBadgeCourse], the form for a new badge of that course.
-/// Neither the general blocklist exception nor the general allowlist applies.
+/// badge and the two services that switch it, and, for [newBadgeCourse], the
+/// form for a new badge of that course. Neither the general blocklist exception nor the general allowlist applies.
 class _CourseBadgeCaller extends _EingebauteWerkzeuge {
   _CourseBadgeCaller(super.zugang, {this.badge, this.newBadgeCourse});
 
@@ -675,9 +682,9 @@ class _CourseBadgeCaller extends _EingebauteWerkzeuge {
 
   @override
   bool erlaubt(String methode, Uri uri, Felder? formular, String? rumpf, Anhang? anhang) =>
-      rumpf == null &&
       anhang == null &&
-      _zugang.erlaubtFuerKursbadge(methode, uri, badge: badge, newBadgeCourse: newBadgeCourse, formular: formular);
+      _zugang.erlaubtFuerKursbadge(methode, uri,
+          badge: badge, newBadgeCourse: newBadgeCourse, formular: formular, rumpf: rumpf);
 }
 
 /// Die App selbst, wenn sie für die Datenschutzprüfung die Namen der Teilnehmenden
@@ -797,7 +804,12 @@ class MoodleZugang {
     'mod_kanban_move_column',
     'mod_kanban_add_card',
     'mod_kanban_delete_card', 'mod_kanban_move_card',
+    ..._badgeServices,
   };
+
+  /// Switching course badges on and off (#589). Not in [dienste]: only the
+  /// caller for course badges may call them, for one badge it found itself.
+  static const _badgeServices = {'core_badges_enable_badges', 'core_badges_disable_badges'};
 
   /// Das Formular einer Gruppenüberschreibung (#567). Die Angaben, um wen und
   /// was es geht (`cmid`, `id`, `action`), stehen nur in der Adresse, nie im
@@ -1125,6 +1137,25 @@ class MoodleZugang {
     }
   }
 
+  /// The one badge a call of a switching service names, or null if the body is
+  /// anything else.
+  static int? _badgeServiceTarget(Map<String, String> q, String rumpf) {
+    try {
+      final calls = jsonDecode(rumpf);
+      if (calls is! List || calls.length != 1) return null;
+      final call = calls.single;
+      if (call is! Map || call['methodname'] != q['info']) return null;
+      final args = call['args'];
+      if (args is! Map || args.length != 1) return null;
+      final ids = args['badgeids'];
+      if (ids is! List || ids.length != 1) return null;
+      final id = ids.single;
+      return id is int && id > 0 ? id : null;
+    } on FormatException {
+      return null;
+    }
+  }
+
   /// Die Positivliste. Nur diese Anfragen gehen je raus -- auch als
   /// Umleitungsziel. Eine neue Funktion braucht hier einen Eintrag, und das
   /// soll auffallen.
@@ -1281,6 +1312,13 @@ class MoodleZugang {
     Erlaubt(
       'GET', r'^/badges/action\.php$', 'Kursbadge kopieren',
       parameter: (q) => q.length == 3 && _nummer(q['id']) && q['copy'] == '1' && _gesetzt(q['sesskey']),
+      nurKursbadge: true,
+    ),
+    Erlaubt(
+      'POST', r'^/lib/ajax/service\.php$', 'Kursbadge ein- oder ausschalten',
+      parameter: (q) =>
+          q.length == 2 && _gesetzt(q['sesskey']) && _badgeServices.contains(q['info']),
+      inhalt: (q, rumpf) => _badgeServiceTarget(q, rumpf) != null,
       nurKursbadge: true,
     ),
     // ---- Anmelden
@@ -2554,10 +2592,12 @@ class MoodleZugang {
   }
 
   /// Whether a rule for course badges ([Erlaubt.nurKursbadge]) allows this
-  /// request: the overview of a course, a page of exactly [badge] or the form
-  /// for a new badge of exactly [newBadgeCourse]. Only the caller for course
-  /// badges asks.
-  bool erlaubtFuerKursbadge(String methode, Uri uri, {int? badge, int? newBadgeCourse, Felder? formular}) {
+  /// request: the overview of a course, a page of exactly [badge], the services
+  /// that switch exactly [badge] (with their JSON body [rumpf]) or the form for
+  /// a new badge of exactly [newBadgeCourse]. Only the caller for course badges
+  /// asks.
+  bool erlaubtFuerKursbadge(String methode, Uri uri,
+      {int? badge, int? newBadgeCourse, Felder? formular, String? rumpf}) {
     final q = uri.queryParameters;
     // The parameters exactly as sent: a repeated name would collapse in
     // queryParameters.
@@ -2565,6 +2605,8 @@ class MoodleZugang {
     switch (uri.path) {
       case '/badges/index.php':
         break;
+      case '/lib/ajax/service.php':
+        if (badge == null || rumpf == null || _badgeServiceTarget(q, rumpf) != badge) return false;
       case '/badges/criteria_settings.php' || '/badges/criteria_action.php':
         if (badge == null || q['badgeid'] != '$badge') return false;
       case '/badges/edit.php' when newBadgeCourse != null:
@@ -2580,13 +2622,14 @@ class MoodleZugang {
         if (badge == null || q['id'] != '$badge') return false;
     }
     return positivliste.any((e) {
-      final param = e.parameter, form = e.formular;
+      final param = e.parameter, form = e.formular, content = e.inhalt;
       return e.nurKursbadge &&
           e.methode == methode &&
           RegExp(e.pfad).hasMatch(uri.path) &&
           param != null &&
           param(q) &&
-          (form == null ? formular == null : formular != null && form(formular));
+          (form == null ? formular == null : formular != null && form(formular)) &&
+          (content == null ? rumpf == null : rumpf != null && content(q, rumpf));
     });
   }
 
@@ -2656,6 +2699,15 @@ class MoodleZugang {
     }
     return [...badges.values];
   }
+
+  /// Switches the course badge on or off (#589, Moodle's services of the
+  /// overview, 4.5 and newer). Returns the codes of Moodle's warnings (empty if
+  /// switched), never the number of awards.
+  Future<List<String>> switchCourseBadge(CourseBadge b, {required bool enable}) async => await _dienst(
+        enable ? 'core_badges_enable_badges' : 'core_badges_disable_badges',
+        {'badgeids': [b.id]},
+        aufrufer: _CourseBadgeCaller(this, badge: b.id),
+      ) as List<String>;
 
   /// The settings form of a course badge (also as text if Moodle freezes it).
   Future<Antwort> courseBadgeSettings(CourseBadge b) => _badgePage(_CourseBadgeCaller(this, badge: b.id),
@@ -3986,6 +4038,7 @@ class MoodleZugang {
     Map<String, Object?> args, {
     Future<void>? abbruch,
     bool wiederanmelden = true,
+    Aufrufer? aufrufer,
   }) async {
     for (var versuch = 0; versuch < 2; versuch++) {
       final key = await sesskey();
@@ -4002,6 +4055,7 @@ class MoodleZugang {
         _adresse('/lib/ajax/service.php?sesskey=$key&info=$name$ohneVerlaengern'),
         rumpf: rumpf,
         abbruch: abbruch,
+        aufrufer: aufrufer,
       );
       if (!wiederanmelden) {
         // Statt der JSON-Antwort schickt Moodle eine abgelaufene Sitzung auch
@@ -4047,6 +4101,17 @@ class MoodleZugang {
               },
           };
         }
+        if (_badgeServices.contains(name)) {
+          // The answer names the number of awards (and messages with numbers):
+          // only the codes of the warnings leave this method.
+          final data = eintrag['data'];
+          final warnings = data is Map ? data['warnings'] : null;
+          if (warnings is! List) throw MoodleFehler('$name: unerwartete Antwort.');
+          return <String>[
+            for (final w in warnings)
+              if (w is Map) '${w['warningcode']}',
+          ];
+        }
         return eintrag['data'];
       }
       final code = fehler?['errorcode'] is String ? fehler!['errorcode'] as String : null;
@@ -4074,6 +4139,11 @@ class MoodleZugang {
         // An exception can contain names or server-side content. Also an error
         // after insertion is possible: leave the outcome unknown (E37).
         throw MoodleFehler('Moodle hat die Forumsantwort nicht bestätigt (HTTP ${r.status}).', dienstFehlercode: code);
+      }
+      if (_badgeServices.contains(name)) {
+        // The text of an exception can carry server-side content.
+        throw MoodleFehler('Moodle hat das Schalten des Badges nicht bestätigt (HTTP ${r.status}'
+            '${code == null ? '' : ', Fehlercode $code'}).$zugang', dienstFehlercode: code);
       }
       throw MoodleFehler('$name abgelehnt: ${fehler?['message'] ?? r.text}$zugang', dienstFehlercode: code);
     }

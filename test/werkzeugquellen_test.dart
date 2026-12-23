@@ -87,6 +87,7 @@ const _eingebaut = [
   'kursbadge_anlegen',
   'kursbadge_aendern',
   'kursbadge_kopieren',
+  'kursbadge_schalten',
   'bildschirmfoto',
   'fortschrittsliste_lesen',
   'fortschrittsliste_aendern',

@@ -147,13 +147,13 @@ dom.Element _form(String html, String marker, String what) =>
 /// form if there is no stored criterion.
 Future<_State> _read(MoodleZugang moodle, int course, int id, {required bool wantsCriterion}) async {
   final badge = await _find(moodle, course, id);
-  if (!badge.inactive) {
-    throw MoodleFehler('Badge „${badge.name}“ ist eingeschaltet; die App ändert keine aktiven Badges. Erst in Moodle '
-        'ausschalten (Kurs, Badges, deaktivieren). Wurde er schon verliehen, bleibt er gesperrt: dann mit '
+  if (badge.active) {
+    throw MoodleFehler('Badge „${badge.name}“ ist eingeschaltet; die App ändert keine aktiven Badges. Erst mit '
+        'kursbadge_schalten ausschalten. Wurde er schon verliehen, bleibt er gesperrt: dann mit '
         'kursbadge_kopieren eine Kopie anlegen und diese ändern. Nichts geändert.');
   }
   final settingsPage = await moodle.courseBadgeSettings(badge);
-  if (parseBadgeExpiryFields(settingsPage.text) == null) {
+  if (badge.archived || parseBadgeExpiryFields(settingsPage.text) == null) {
     throw MoodleFehler('Badge „${badge.name}“ ist gesperrt (schon verliehen) oder archiviert; Moodle lässt ihn nicht '
         'ändern. Mit kursbadge_kopieren eine Kopie anlegen und diese ändern. Nichts geändert.');
   }

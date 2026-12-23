@@ -578,7 +578,7 @@ class MoocpApp extends StatelessWidget {
   /// Ersatz für die Prüfung der Einrichtung, nur für die README-Bilder
   /// (tool/bilder_test.dart): Die echte Prüfung sähe auf dem Rechner nach,
   /// und ihr Dialog zeigte den echten Pfad zur claude.exe im Bild.
-  final Future<Einrichtungsstand> Function()? einrichtungsstand;
+  final Future<Einrichtungsstand> Function(List<Einrichtungsprofil> profile)? einrichtungsstand;
 
   /// Wenn eine zweite Anmeldung das Fenster verlangt (einzelstart.dart).
   final Stream<void>? fokus;
@@ -672,7 +672,7 @@ class Hauptseite extends StatefulWidget {
   final EntwicklungsPlugin Function()? entwicklungVorbereiten;
   final List<Instanz> weitere;
   final Instanz Function(Profil profil)? instanzErstellen;
-  final Future<Einrichtungsstand> Function()? einrichtungsstand;
+  final Future<Einrichtungsstand> Function(List<Einrichtungsprofil> profile)? einrichtungsstand;
   final bool updatefaehig;
   final UpdatePaket? updatePaket;
   final Future<Plugins> Function()? pluginsLaden;
@@ -1316,7 +1316,6 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
         pluginUpdatefaehig: widget.pluginUpdatefaehig,
         moodle: _moodle,
         einrichtungPruefen: _einrichtungsstand,
-        servername: _dienst.profil.mcpName,
         onEinrichtungGeprueft: (stand) {
           // As after the dialog: what the teacher has seen does not open it
           // again at the next start.
@@ -1692,8 +1691,6 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
         pruefen: _einrichtungsstand,
         einstellungen: widget.einstellungen,
         protokoll: widget.protokoll,
-        servername: _dienst.profil.mcpName,
-        profilname: _profilnameAnzeige,
       ),
     );
     if (bereit != true) {
@@ -1739,7 +1736,9 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   /// sie sie entfernen kann, wenn das Plugin fort ist, und bei der
   /// Deinstallation.
   Future<Einrichtungsstand> _einrichtungsstand() async {
-    if (widget.einrichtungsstand != null) return widget.einrichtungsstand!();
+    // Alle Instanzprofile, auch die noch nie angemeldeten.
+    final profile = [for (final pr in _alleProfile) Einrichtungsprofil(pr.name, pr.mcpName)];
+    if (widget.einrichtungsstand != null) return widget.einrichtungsstand!(profile);
     final e = widget.einstellungen;
     final app = await _skillPakete();
     final appNamen = {for (final s in app) s.name};
@@ -1759,7 +1758,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     final wahl = {...appWahlSkills, ...plugins.wahlSkills};
     final stand = await einrichtungPruefen(
       umgebung: Platform.environment,
-      name: _dienst.profil.mcpName,
+      profile: profile,
       skills: [...app, ...plugins.pakete],
       wahlSkills: wahl,
       abgewaehlt: e.werkzeugeAbgewaehlt,

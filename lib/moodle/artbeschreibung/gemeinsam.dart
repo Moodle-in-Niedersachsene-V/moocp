@@ -29,8 +29,10 @@ const Map<String, Einstellung> gemeinsam = {
   ...gruppenEinstellungen,
 };
 
-const _abschluss = Einstellung.loescht(
-  'Moodle verwirft beim Speichern den Abschlussstand aller und rechnet neu.',
+// Gibt es schon Abschlussstände, friert Moodle die Felder ein (form_trait.php).
+// Sind sie änderbar, kann also kein Stand verloren gehen.
+const _abschluss = Einstellung.personen(
+  'Ändert, wann die Aktivität als abgeschlossen gilt; Moodle rechnet neu.',
   zeichen: 'Die Abschlussfelder sind eingefroren und das Formular bietet „unlockcompletion“.',
 );
 

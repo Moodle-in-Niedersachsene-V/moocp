@@ -11,7 +11,7 @@ import 'erlaubt.dart';
 const badgeServices = {'core_badges_enable_badges', 'core_badges_disable_badges'};
 
 /// Only for the caller for course badges: [kursbadgeErlaubt].
-final List<Erlaubt> kursbadgeRegeln = [
+final List<Erlaubt> kursbadgeRegeln = List.unmodifiable([
   // ---- Course badges (#584, #585, ADR 0048), only for the caller for course
   // badges (../moodle_zugang.dart, `CourseBadge`).
   Erlaubt(
@@ -164,7 +164,7 @@ final List<Erlaubt> kursbadgeRegeln = [
         istGesetzt(q['sesskey']),
     nurKursbadge: true,
   ),
-];
+]);
 
 /// Whether a rule for course badges allows this request: the overview of a
 /// course, a page of exactly [badge], the services that switch exactly [badge]
@@ -239,7 +239,8 @@ bool kursbadgeErlaubt(String methode, Uri uri,
   }
   return kursbadgeRegeln.any((e) {
     final param = e.parameter, form = e.formular, content = e.inhalt;
-    return e.methode == methode &&
+    return e.nurKursbadge &&
+        e.methode == methode &&
         RegExp(e.pfad).hasMatch(uri.path) &&
         param != null &&
         param(q) &&

@@ -528,7 +528,7 @@ Antworten werden nicht zurückgelesen, weil die App dafür das Forum des Ziels n
 
 ### Sperrliste und Positivliste: was die App anfragen darf
 
-Jede Anfrage an Moodle – auch jedes Weiterleitungsziel – prüft die App zuerst gegen die **Sperrliste**, dann gegen die **Positivliste**. Nur was beides besteht, geht raus. Beide Listen stehen im Programmcode, nicht in einer Bitte an die KI, und sind hier zusammengefasst; maßgeblich sind [lib/moodle/sperrliste.dart](lib/moodle/sperrliste.dart) und [lib/moodle/moodle_zugang.dart](lib/moodle/moodle_zugang.dart) (Positivliste), geprüft von den Tests in `test/`.
+Jede Anfrage an Moodle – auch jedes Weiterleitungsziel – prüft die App zuerst gegen die **Sperrliste**, dann gegen die **Positivliste**. Nur was beides besteht, geht raus. Beide Listen stehen im Programmcode, nicht in einer Bitte an die KI, und sind hier zusammengefasst; maßgeblich sind [lib/moodle/sperrliste.dart](lib/moodle/sperrliste.dart) und für die Positivliste [lib/moodle/positivliste/](lib/moodle/positivliste/) sowie, für die noch nicht umgezogenen Bereiche, [lib/moodle/moodle_zugang.dart](lib/moodle/moodle_zugang.dart), geprüft von den Tests in `test/`.
 
 **Sperrliste: wird nie angefragt.** Geprüft wird die ganze Adresse samt Parametern, nicht nur der Pfad. In der Tabelle steht `…` für eine beliebige Fortsetzung, `<Modul>` für einen Aktivitätstyp (`assign`, `quiz`, `wiki` …) und `<Kontext>` für eine Zahl.
 

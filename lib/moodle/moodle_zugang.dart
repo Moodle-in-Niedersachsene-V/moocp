@@ -2616,7 +2616,6 @@ class MoodleZugang {
         (e.formular == null ? formular == null : formular != null && e.formular!(formular)));
   }
 
-
   /// [kursbadgeErlaubt] (positivliste/kursbadges.dart). Only the caller for
   /// course badges asks.
   bool erlaubtFuerKursbadge(String methode, Uri uri,

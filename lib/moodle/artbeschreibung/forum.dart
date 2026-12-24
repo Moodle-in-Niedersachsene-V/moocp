@@ -74,9 +74,11 @@ const forum = Artbeschreibung(
   wichtig: ['type', 'forcesubscribe', 'duedate', 'cutoffdate', 'assessed', 'grade_forum'],
   sicherungstexte: [beschreibungstext],
   ungeleseneTexte: 'Forumsbeiträge',
-  // forum_update_instance rechnet ohne Bewertung den Zeitraum zurück.
+  // forum_update_instance rechnet ohne Bewertung den Zeitraum zurück. Mit der
+  // Bewertungsspalte entsteht oder verschwindet ihre Bestehensgrenze (leer oder 0).
   mitgeaendert: {
-    'assessed': {r'^ratingtime$', r'^assesstime(start|finish)'},
+    'assessed': {r'^ratingtime$', r'^assesstime(start|finish)', r'^gradepass$'},
+    'grade_forum': {r'^gradepass_forum$'},
   },
   beleg: 'mod/forum: mod_form.php, lib.php (forum_update_instance, forum_instance_created), classes/subscriptions.php',
 );

@@ -23,7 +23,7 @@ class _ForumDoppel extends MoodleDoppel {
   bool created = false;
   int visible = 0;
   String name = 'ZZ Forum';
-  final values = {'type': 'general', 'forcesubscribe': '0'};
+  final values = {'type': 'general', 'forcesubscribe': '0', 'assessed': '0'};
   final posts = <Map<String, List<String>>>[];
   final paths = <String>[];
 
@@ -91,6 +91,9 @@ class _ForumDoppel extends MoodleDoppel {
         '${row('visible', 'Sichtbarkeit', 'select', '<select name="visible"><option value="1">Anzeigen</option><option value="0" selected>Verbergen</option></select>')}'
         '${select('type', 'Forumstyp', _types, values['type']!)}'
         '${select('forcesubscribe', 'Abonnement', _subscription, values['forcesubscribe']!)}'
+        '${select('assessed', 'Bewertung', const {'0': 'Keine', '1': 'Mittelwert'}, values['assessed']!)}'
+        // The grade item exists only with a rating, and with it its pass grade.
+        '${row('gradepass', 'Bestehensgrenze', 'float', '<input type="text" name="gradepass" value="${values['assessed'] == '0' ? '' : '0,00'}">')}'
         '<input type="checkbox" name="completionusegrade" value="1">'
         '<select name="completiongradeitemnumber"><option value="0">Bewertung</option><option value="1">Forum</option></select>'
         '<input type="submit" name="submitbutton2" value="Speichern und zum Kurs">'
@@ -174,6 +177,12 @@ void main() {
     await _read();
     final a = await _stand.mitFreigabe('aendern', _change({'name': 'ZZ Anders'}), ja: true);
     expect(a.anfrage.punkte.join('\n'), contains('auf Name und Beschreibung des Forums'));
+    expect(a.antwort, contains('verified: true'), reason: a.antwort);
+  });
+
+  test('Ändern: Bewertung einschalten, Moodle ergänzt die Bestehensgrenze', () async {
+    await _read();
+    final a = await _stand.mitFreigabe('aendern', _change({'assessed': 'Mittelwert'}), ja: true);
     expect(a.antwort, contains('verified: true'), reason: a.antwort);
   });
 

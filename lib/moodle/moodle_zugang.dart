@@ -63,6 +63,7 @@ import 'gruppenueberschreibung_liste.dart';
 import 'sperrliste.dart';
 import 'sitzungs_waechter.dart';
 import 'sso_anmeldung.dart';
+import 'formular_kontrolle.dart';
 
 export 'positivliste/erlaubt.dart';
 
@@ -838,8 +839,9 @@ class MoodleZugang implements PositivStand {
   /// Speichert wie [senden] das Formular einer Aktivität für
   /// `voraussetzungen_setzen`: auch für Arten, deren übrige Einstellungen die App
   /// nicht ändert.
-  Future<Antwort> voraussetzungenSpeichern(String pfad, Felder formular) async {
+  Future<Antwort> voraussetzungenSpeichern(String pfad, Felder formular, {Set<String>? aendert}) async {
     _pruefeAngemeldet();
+    await _vorDemSpeichern(pfad, formular, aendert);
     final r = await _roh('POST', _adresse(pfad), formular: formular, aufrufer: _voraussetzungen);
     await _pruefeSitzungNachSchreiben(r);
     return r;
@@ -2593,8 +2595,13 @@ class MoodleZugang implements PositivStand {
   /// Umleitung -- die Antwort samt Location-Kopf geht an den Aufrufer.
   /// Landet es auf der Anmeldeseite: neu anmelden und SitzungAbgelaufen
   /// werfen; der Aufrufer baut den Vorgang neu auf.
-  Future<Antwort> senden(String pfad, Felder formular) async {
+  ///
+  /// Ein Einstellungsformular einer Aktivität geht nur durch die letzte
+  /// Kontrolle (formular_kontrolle.dart): [aendert] nennt die Felder, die sich
+  /// ändern sollen. [nurNachladen]: Der gedrückte Knopf speichert nicht.
+  Future<Antwort> senden(String pfad, Felder formular, {Set<String>? aendert, bool nurNachladen = false}) async {
     _pruefeAngemeldet();
+    if (!nurNachladen) await _vorDemSpeichern(pfad, formular, aendert);
     final r = await _roh('POST', _adresse(pfad), formular: formular);
     await _pruefeSitzungNachSchreiben(r);
     return r;
@@ -2612,6 +2619,10 @@ class MoodleZugang implements PositivStand {
     final r = await _roh('POST', _ausUri(uri), formular: formular, aufrufer: aufrufer, hoechstens: hoechstens);
     await _pruefeSitzungNachSchreiben(r);
     return r;
+  }
+
+  Future<void> _vorDemSpeichern(String pfad, Felder formular, Set<String>? aendert) async {
+    if (pfad.split('?').first.endsWith('/course/modedit.php')) await letzteKontrolle(this, formular, aendert);
   }
 
   /// Ruft eine Adresse per GET auf, ohne Umleitungen zu folgen: für Aktionen,

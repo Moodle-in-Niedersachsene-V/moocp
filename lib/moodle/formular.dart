@@ -348,8 +348,9 @@ List<Einstellung> inhaltsZeilen(dom.Element form, {Set<String> ausser = const {}
             Einstellung.ungeprueft(k, _text(zeile.children.where((c) => _hat(c, 'col-form-label')).firstOrNull)),
     ];
 
-/// The name of an editor or file area without its number (`feedbacktext[0]`).
-String feldname(String k) => k.replaceFirst(RegExp(r'\[\d+\]$'), '');
+/// The name of an editor or file area without its number (`feedbacktext[0]`,
+/// as row id also `feedbacktext_0`).
+String feldname(String k) => k.replaceFirst(RegExp(r'(\[\d+\]|_\d+)$'), '');
 
 bool _ohneFreitext(_Zeile z) =>
     const {'selectyesno', 'date_selector', 'date_time_selector', 'duration'}.contains(z.typ) ||

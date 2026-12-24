@@ -292,7 +292,7 @@ Frageverhalten — stehen im Skill `moodle-fragen`, `references/tests.md`.
 | `visible` | nur über `sichtbarkeit_setzen`: Lernende sehen die Aktivität oder nicht |
 | `groupmode`, `groupingid` | ändern, wer wessen Beiträge sieht; `groupingid` braucht eine vorhandene Gruppierung |
 | `availabilityconditionsjson` | wer die Aktivität öffnen kann; nur über `voraussetzungen_setzen` |
-| `completion…`, `completionexpected` | Abschlussverfolgung: Moodle rechnet die Stände neu; sind sie eingefroren, gibt es schon welche. `completionexpected` steht im Kalender der Lernenden |
+| `completion…`, `conditionsgroup`, `completionexpected` | Abschlussverfolgung: Moodle rechnet die Stände neu; sind sie eingefroren, gibt es schon welche. `completionexpected` steht im Kalender der Lernenden |
 | `gradecat`, `gradepass` | Bewertungskategorie und Bestehensgrenze: ändern Kursnoten und wer als bestanden gilt |
 | `enableaitools` | KI-Funktionen in der Aktivität |
 | `coursecontentnotification` | Moodle benachrichtigt alle Teilnehmenden über die Änderung; nur auf Wunsch |

@@ -46,6 +46,8 @@ const Map<String, Einstellung> gemeinsameMuster = {
   r'^completionexpected': Einstellung.personen('Setzt den erwarteten Abschlusstermin im Kalender der Lernenden.'),
   // Abschlussregeln, auch die eigenen der Art (form_trait, modlib.php).
   r'^completion(?!expected)': _abschluss,
+  // Since Moodle 4.3 the completion conditions are one row of checkboxes.
+  r'^conditionsgroup$': _abschluss,
   r'^advancedgradingmethod': Einstellung.personen('Ändert, wie bewertet wird.'),
   r'^outcome_': Einstellung.personen('Fügt ein Lernziel zur Bewertung hinzu.'),
   // moodleform_mod: the AI actions of the activity, a list of on and off.

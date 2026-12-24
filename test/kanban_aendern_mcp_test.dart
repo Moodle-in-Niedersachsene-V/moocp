@@ -198,6 +198,19 @@ void _faelle(String basispfad) {
     });
   });
 
+  test('HTTP 403 beim Benennen: die angelegte Karte steht im Bericht, keine Sperre', () async {
+    doppel
+      ..ablehnenAb = 2
+      ..filterStatus = HttpStatus.forbidden;
+    final a = await stand.mitFreigabe(
+        'kanban_aendern', auftrag([const {'art': 'karte_neu', 'spalte': 1, 'titel': 'ZZ Neu'}]), ja: true);
+    expect(a.antwort, contains('403'));
+    expect(a.antwort, contains('neue Karte „ZZ Neu" fehlt'));
+    expect(a.antwort, contains('Jetzt:'));
+    expect(doppel.schreibversuche, hasLength(2));
+    expect(stand.sperren, isEmpty);
+  });
+
   test('Fehler von Moodle vor dem Senden: nichts geschrieben, nichts gesperrt', () async {
     doppel.lesenScheitert.add('mod_kanban_get_kanban_content_init');
     final antwort = await stand.ohneFreigabe('kanban_aendern', auftrag([loeschen]));

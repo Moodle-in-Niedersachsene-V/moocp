@@ -114,9 +114,9 @@ class _ChoiceDoppel extends MoodleDoppel {
     const yesNo = {'0': 'Nein', '1': 'Ja'};
     String option(int i) {
       final o = i < stored.length ? stored[i] : null;
-      return row('option_$i', 'Option ${i + 1}', 'text', text('option[$i]', value('option[$i]', o?.text ?? ''))) +
-          row('limit_$i', 'Obergrenze ${i + 1}', 'text', text('limit[$i]', value('limit[$i]', '${o?.limit ?? 0}'))) +
-          '<input type="hidden" name="optionid[$i]" value="${value('optionid[$i]', '${o?.id ?? 0}')}">';
+      final option = row('option_$i', 'Option ${i + 1}', 'text', text('option[$i]', value('option[$i]', o?.text ?? '')));
+      final limit = row('limit_$i', 'Obergrenze ${i + 1}', 'text', text('limit[$i]', value('limit[$i]', '${o?.limit ?? 0}')));
+      return '$option$limit<input type="hidden" name="optionid[$i]" value="${value('optionid[$i]', '${o?.id ?? 0}')}">';
     }
 
     return '<form class="mform" method="post" action="$basis/course/modedit.php">'

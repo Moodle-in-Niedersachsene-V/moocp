@@ -1347,7 +1347,7 @@ const _manifest = 'lernsituation.json';
 /// genau diese Nennung ein Link (links_setzen). Was im Ordner liegt, prüft
 /// _weitereAktivitaet.
 const weitereTypen = {
-  'board', 'kanban', 'checklist', 'wiki', 'quiz', 'folder', 'resource', 'url', 'learningmap', 'subcourse', 'questionnaire',
+  'board', 'kanban', 'checklist', 'wiki', 'quiz', 'folder', 'resource', 'url', 'learningmap', 'subcourse', 'questionnaire', 'choice',
 };
 // Dieselben Anführungszeichen sucht links_setzen (links.dart).
 const _zitiertMuster = r'[„“"»]([^„“”"«»\n]+?)[“”"«]';
@@ -2345,6 +2345,10 @@ class _EntwurfLeser {
     if (typ == 'subcourse' && !(zielkurs is Map && zielkurs['kurs'] != null && _str(zielkurs['name']).isNotEmpty)) {
       befund(wo, 'Unterkurs ohne Zielkurs: "einstellungen": {"refcourse": {"kurs": 12, "name": "Kursname"}}');
     }
+    final optionen = einst['antwortoptionen'];
+    if (typ == 'choice' && !(optionen is List && optionen.isNotEmpty)) {
+      befund(wo, 'Abstimmung ohne Antwortoptionen: "einstellungen": {"antwortoptionen": ["Ja", "Nein"]}');
+    }
     if (d == null) return;
     final texte = <String>[];
     final intro = p.join(d, 'introeditor.html');
@@ -2590,8 +2594,8 @@ class _EntwurfLeser {
           befund(wo, 'ist kein Blatt und trägt keine Kennung -- der Name sagt, wozu die Aktivität da ist');
         }
       }
-      if ((typ == 'url' || typ == 'subcourse') && !pyWahr(o)) {
-        weitereAktivitaet(typ, null, e, wo); // Link und Unterkurs brauchen keinen Ordner
+      if (const {'url', 'subcourse', 'choice'}.contains(typ) && !pyWahr(o)) {
+        weitereAktivitaet(typ, null, e, wo); // Link, Unterkurs und Abstimmung brauchen keinen Ordner
         continue;
       }
       if (o is! String || o.isEmpty || !fs.ordner(p.join(ordner, o))) {

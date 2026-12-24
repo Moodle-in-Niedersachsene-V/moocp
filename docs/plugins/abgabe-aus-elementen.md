@@ -25,7 +25,7 @@ parent.postMessage({ moocpSubmission: 1, type: 'register' }, '*');
 parent.postMessage({ moocpSubmission: 1, type: 'submit', state: stand }, '*');
 ```
 
-Der Baustein antwortet auf jede Anmeldung:
+Der Baustein antwortet auf jede Anmeldung des Rahmens, der sich zuerst gemeldet hat. Meldet sich ein zweiter, bekommt dieser keine Antwort, und der erste erfährt mit `state: null` und `canSubmit: false`, dass nichts mehr eingetragen wird.
 
 ```js
 { moocpSubmission: 1, type: 'load', state: '…' /* oder null */, canSubmit: true }
@@ -34,7 +34,7 @@ Der Baustein antwortet auf jede Anmeldung:
 | Feld | Bedeutung |
 |---|---|
 | `moocpSubmission` | Version des Kanals. Eine Nachricht mit einer anderen Zahl beachten beide Seiten nicht. |
-| `state` | Auf der Aufgabenseite der zuletzt gespeicherte Stand, auf der Seite „Abgabe bearbeiten“ der eingetragene. Text, höchstens 64 KiB in UTF-8, nicht leer. Was darin steht, bestimmt das Element, üblich ist JSON. `null`: Es gibt keinen lesbaren Stand. |
+| `state` | Auf der Aufgabenseite der zuletzt gespeicherte Stand, auf der Seite „Abgabe bearbeiten“ der eingetragene. Will die Person den Inhalt des Felds dort nicht ersetzen, ist es trotzdem der Stand, den das Element geschickt hat, nicht der Inhalt des Felds; das Feld bleibt unverändert. Text, höchstens 64 KiB in UTF-8, nicht leer. Was darin steht, bestimmt das Element, üblich ist JSON. `null`: Es gibt keinen lesbaren Stand. |
 | `canSubmit` | Ob die Person jetzt abgeben kann. Nach der endgültigen Abgabe `false`, der Stand kommt trotzdem. `false` auch in Browsern, die `navigator.userActivation` nicht kennen. Eine spätere Nachricht kann den Wert ändern. |
 
 ## Was das Element beachtet

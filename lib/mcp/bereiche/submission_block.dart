@@ -21,8 +21,9 @@ void registerSubmissionBlockTool(WerkzeugBereich bereich) {
         'keine Zeitbegrenzung); Skript weder lesen noch mitgeben. einfuegen braucht genau ein Element, das den '
         'Nachrichtenkanal benutzt (Skill moodle: references/elemente.md), tauschen ebenso; tauschen ist das Mittel, wenn die Lehrkraft meldet, '
         'dass das Abgeben aus dem Element nicht mehr geht. Fehlt der Baustein beim Tauschen, gibt es mehrere oder lässt '
-        'sich eine Einstellung nicht setzen, ändert es nichts und nennt den Grund. Die Lehrkraft stimmt jedes Mal in der '
-        'roten Codewarnung zu, danach kommt die Freigabe. Nur mit ausdrücklichem Wunsch der Lehrkraft. '
+        'sich eine Einstellung nicht setzen, ändert es nichts und nennt den Grund. Wird der Baustein eingefügt oder '
+        'ersetzt, stimmt die Lehrkraft jedes Mal in der roten Codewarnung zu; sind nur Einstellungen zu ändern, '
+        'entfällt sie. Danach kommt die Freigabe. Nur mit ausdrücklichem Wunsch der Lehrkraft. '
         'Ungeschriebene Änderungen im Ordner cm-<cmid> vorher mit aendern speichern, danach neu lesen.',
     parameter: {
       'cmid': cmidSchema,

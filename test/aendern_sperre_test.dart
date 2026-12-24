@@ -306,6 +306,22 @@ void main() {
     expect(doppel.speichern, hasLength(1));
   });
 
+  test('Identischer Ausgangs- und Zielstand belegt nach Abbruch kein Prozessende', () async {
+    await formularLesen(zugang, Formularziel.aktivitaet(101), arbeitsordner.path);
+    doppel.antwortAbbrechen = true;
+    doppel.speichernAnwenden = true;
+    final ergebnis = aendern(zugang, freigaben,
+        ordner: 'cm-101', arbeitsordner: arbeitsordner.path, neuSpeichern: true);
+    await aufFreigabe();
+    freigaben.entscheiden(true);
+    final bericht = await ergebnis;
+    final nummer = RegExp(r'Vorgang ([a-f0-9]{64})').firstMatch(bericht)!.group(1)!;
+    final status = await aendernStatus(zugang, vorgang: nummer, arbeitsordner: arbeitsordner.path);
+    expect(status, contains('verified: false'));
+    expect(status, contains('Ausgangsstand unverändert'));
+    expect(doppel.speichern, hasLength(1));
+  });
+
   test('Umleitung aus der Instanz nach dem POST: nicht gefolgt, Ausgang offen, Objekt gesperrt (E37, E40)', () async {
     final ordner = await geaendertStarten();
     doppel.umleitenNach = 'https://fremd.example/course/view.php?id=12';

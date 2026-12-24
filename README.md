@@ -1049,13 +1049,14 @@ Beschreibung ist unbekannt.
    eigene Seiten oder Dienste der Art in der Positivliste freigeben (Schritt 2
    oben). `test/artbeschreibung_test.dart` schlägt fehl, wenn beide Seiten nicht
    zusammenpassen.
-4. **Wegwerfkennwörter** nur nach [E49](docs/adr/0049-wegwerfkennwoerter.md);
-   der Test hält die genaue Menge fest.
+4. **Wegwerfkennwörter** nur nach [E49](docs/adr/0049-wegwerfkennwoerter.md):
+   Eine Artbeschreibung öffnet kein Kennwort, das tut nur `geheimfelder.dart`.
 5. **Prüfen, ob die Art auch hier vorkommt** – diese Stellen gehören zu einem
    einzelnen Werkzeug oder gelten auch für unbeschriebene Arten:
    `lernendenEintraege` (`wiederherstellung_regeln.dart`), `_inhaltsLuecke`
    (`sicherung_regeln.dart`), Ansichten für Bildschirmfotos (`bildschirmfoto.dart`),
-   Textfelder für `links_setzen` (`links.dart`).
+   Textfelder für `links_setzen` (`links.dart`), der Entwurf einer
+   Lernsituation (`weitereTypen` und `inhaltsFelder` in `lernsituation_pruefung.dart`).
 6. **Werkzeugliste, Tests, Skill, README** wie oben; eigene Werkzeuge der Art
    bekommen ihren Bereich unter `lib/mcp/bereiche/`.
 

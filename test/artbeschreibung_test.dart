@@ -54,11 +54,15 @@ void main() {
     expect(artenMit(Aendern.nurGruppen), positivliste.nurGruppenModule);
   });
 
+  // Auch ein Kennwort öffnet keine Beschreibung: Die Menge steht in geheimfelder.dart.
   test('Wegwerfkennwörter sind genau die aus E49', () {
     expect(wegwerfkennwoerter, {
       'quiz': {'quizpassword', 'seb_quitpassword'},
       'lesson': {'password'},
     });
+    for (final b in artbeschreibungen) {
+      expect(b.wegwerfkennwoerter, wegwerfkennwoerter[b.modul] ?? <String>{}, reason: b.modul);
+    }
   });
 
   test('was sich nur in Teilen ändern lässt, ist eng und ohne Muster', () {

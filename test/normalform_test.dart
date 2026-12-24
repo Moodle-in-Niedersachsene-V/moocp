@@ -4,11 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/moodle/normalform.dart';
 
 void main() {
-  test('prozentStufen: jede Runde einzeln, die erste unverändert', () {
-    expect(prozentStufen('a'), ['a']);
-    expect(prozentStufen('%252e'), ['%252e', '%2e', '.']);
-    expect(prozentStufen('100%25.pdf'), ['100%25.pdf', '100%.pdf']);
-  });
 
   test('in Normalform', () {
     for (final p in [

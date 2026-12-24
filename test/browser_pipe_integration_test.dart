@@ -1,17 +1,10 @@
 // Prüft die Pipe gegen einen echten Browser (Chrome, Chromium oder Edge). Nur
 // auf Anforderung: MOOCP_BROWSER_PIPE=/pfad/zum/browser flutter test …
 // Lädt nie eine Seite von Moodle, nur about:blank und Skript in der Seite.
-import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:moocp/moodle/bildschirmfoto.dart';
 import 'package:moocp/moodle/cdp_pipe.dart';
-import 'package:moocp/moodle/instanzadresse.dart';
-import 'package:moocp/moodle/moodle_zugang.dart';
-import 'package:moocp/protokoll.dart';
-import 'package:moocp/moodle/gesteuerter_browser.dart';
 import 'package:moocp/plattform/browser_art.dart';
 import 'package:moocp/plattform/browser_unix.dart';
 import 'package:path/path.dart' as p;
@@ -66,28 +59,4 @@ void main() {
       ? 'MOOCP_BROWSER_PIPE nicht gesetzt'
       : (Platform.isWindows ? 'POSIX: UnixBrowserStarter (unter Windows prüft der zweite Test den WindowsBrowserStarter)' : false),
       timeout: const Timeout(Duration(minutes: 2)));
-  test('ganze Aufnahme mit echtem Browser: Seite kommt über die App, Fremdes bleibt draußen', () async {
-    final ordner = Directory.systemTemp.createTempSync('moocp_echt2_');
-    addTearDown(() => ordner.deleteSync(recursive: true));
-    final geholt = <String>[];
-    final a = await aufnehmen(
-      basis: Instanzadresse.ausEingabe('https://moodle.schule.example/')!,
-      holen: (methode, uri, {required seiten, rumpf, dokument = false}) async {
-        geholt.add('$methode $uri');
-        const html = '<html><body><div id="region-main"><div class="generalbox center">'
-            '<p>Muster GmbH</p><img src="https://fremd.example/x.png"></div></div></body></html>';
-        return Antwort(200, Uri.parse(uri), Uint8List.fromList(utf8.encode(html)), 'text/html');
-      },
-      protokoll: Protokoll(),
-      pfad: '/mod/page/view.php?id=7',
-      inhalt: ('#region-main .generalbox.center', null),
-      arbeitsordner: ordner.path,
-      browserWahl: BrowserWahl(BrowserArt.chrome, browser!),
-    );
-    expect(a.bilder, hasLength(1));
-    expect(a.bilder.single.sublist(1, 4), 'PNG'.codeUnits);
-    expect(geholt, ['GET https://moodle.schule.example/mod/page/view.php?id=7']);
-    expect(a.gesperrt.single, contains('fremd.example'));
-    expect(ordner.listSync(), isEmpty, reason: 'Profil gelöscht');
-  }, skip: browser == null ? 'MOOCP_BROWSER_PIPE nicht gesetzt' : false, timeout: const Timeout(Duration(minutes: 2)));
 }

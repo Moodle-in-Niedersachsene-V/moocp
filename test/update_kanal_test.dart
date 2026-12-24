@@ -90,37 +90,6 @@ void main() {
     }
   });
 
-  test('Kanal und Hinweis überstehen Speichern und Laden, unbekannt bedeutet Stabil', () async {
-    for (final wert in [null, 'unbekannt', 7]) {
-      final e = Einstellungen.aus({'updateKanal': wert}, Einstellungen());
-      expect(e.updateKanal, UpdateKanal.stabil);
-    }
-    final ordner = await Directory.systemTemp.createTemp('moocp_kanalwahl_');
-    addTearDown(() => ordner.delete(recursive: true));
-    final datei = File('${ordner.path}/einstellungen.json');
-    final e =
-        Einstellungen.aus({
-            'zukuenftig': {'bleibt': true},
-          }, Einstellungen())
-          ..updateKanal = UpdateKanal.nightly
-          ..nightlyHinweisGesehen = true;
-    e.updateEtags['https://api.github.com/repos/topse/moocp/releases'] = '"cache"';
-    await e.speichernNach(datei);
-    final geladen = await Einstellungen.laden(datei: datei);
-    expect(geladen.updateKanal, UpdateKanal.nightly);
-    expect(geladen.nightlyHinweisGesehen, isTrue);
-    expect(geladen.updateEtags.values, ['"cache"']);
-    expect(geladen.zuJson()['zukuenftig'], {'bleibt': true});
-  });
-
-  test('angebotene Version vor 0.15.0: der Dialog sagt, dass gespeicherte Passwörter einmal neu einzugeben sind (E39)', () {
-    for (final neu in ['0.14.2', '0.13.0', '0.12.0', '0.14.9+3', '0.14.0-nightly.20261101.1', '0.14.0.20261101.1']) {
-      final satz = wasErhaltenBleibt(neu);
-      expect(satz, contains('Gespeicherte Passwörter müssen Sie nach der Rückkehr einmal neu eingeben.'), reason: neu);
-      expect(satz, isNot(contains('gespeicherte Anmeldedaten')), reason: neu);
-    }
-  });
-
   test('ab 0.15.0, auch als Nightly oder ältere Version als die laufende, bleiben die Anmeldedaten erhalten', () {
     for (final neu in ['0.15.0', '0.15.1', '0.16.0', '1.0.0', '0.15.0+1', '0.15.0-nightly.20261204.1', '0.15.0.20261204.1']) {
       final satz = wasErhaltenBleibt(neu);

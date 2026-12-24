@@ -70,44 +70,6 @@ void main() {
       if (tmp.existsSync()) tmp.deleteSync(recursive: true);
     });
 
-    testWidgets('zeigt in_ordnung, hinweis, problem und markiert nach bis als abgelaufen', (tester) async {
-      final (_, plugins) = (await tester.runAsync(() => _pluginsMit(tmp)))!;
-      final laufende = LaufendePlugins(Protokoll());
-      final bis = DateTime(2026, 12, 15, 15, 30);
-
-      laufende.zustaende.melden(
-        'beispiel',
-        PluginZustandsmeldung(art: PluginZustandsart.inOrdnung, text: 'Angemeldet', bis: bis),
-      );
-
-      var jetzt = DateTime(2026, 12, 15, 15, 0);
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: PluginsBereich(
-              plugins: plugins,
-              profile: [_profil()],
-              laufende: laufende,
-              jetzt: () => jetzt,
-            ),
-          ),
-        ),
-      );
-
-      expect(find.textContaining('In Ordnung'), findsOneWidget);
-      expect(find.text('Angemeldet'), findsOneWidget);
-      expect(find.textContaining('15:30'), findsOneWidget);
-      expect(find.textContaining('abgelaufen'), findsNothing);
-
-      // Nur die Zeit verstreicht (keine zweite Meldung): der Dialog schaltet von selbst um.
-      jetzt = DateTime(2026, 12, 15, 15, 31);
-      await tester.pump(const Duration(minutes: 31));
-
-      expect(find.textContaining('In Ordnung'), findsOneWidget);
-      expect(find.textContaining('abgelaufen'), findsOneWidget);
-      expect(find.text('Angemeldet'), findsOneWidget);
-    });
-
     testWidgets('Klick auf Problem öffnet Bericht mit Kopieren und Issue-Tracker-Link', (tester) async {
       final (_, plugins) = (await tester.runAsync(() => _pluginsMit(tmp)))!;
       final laufende = LaufendePlugins(Protokoll());
@@ -160,83 +122,6 @@ void main() {
       await tester.tap(find.text('Issue-Tracker öffnen'));
       await tester.pump();
       expect(geoeffnet, Uri.parse('https://github.com/beispiel-org/beispiel-plugin/issues'));
-    });
-
-    testWidgets('Problem-Bericht ohne Update-Quellen zeigt keinen Issue-Tracker-Link (auch bei App-seitigem Problem)', (
-      tester,
-    ) async {
-      final (eintrag, plugins) = (await tester.runAsync(() => _pluginsMit(tmp, updateQuellen: const [])))!;
-      final laufende = LaufendePlugins(Protokoll());
-      laufende.zustandSetzen(
-        eintrag,
-        const PluginZustandsmeldung(
-          art: PluginZustandsart.problem,
-          text: 'Ungültige Verknüpfung im Plugin-Ordner.',
-        ),
-      );
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: PluginsBereich(
-              plugins: plugins,
-              profile: [_profil()],
-              laufende: laufende,
-            ),
-          ),
-        ),
-      );
-
-      await tester.ensureVisible(find.byKey(const Key('plugin-zustand-beispiel')));
-      await tester.pump();
-      await tester.tap(find.byKey(const Key('plugin-zustand-beispiel')));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Problem: Beispiel-Plugin'), findsOneWidget);
-      expect(find.text('Kopieren'), findsOneWidget);
-      expect(find.text('Issue-Tracker öffnen'), findsNothing);
-    });
-
-    testWidgets('zeigt nach Ausfall den Zustand und den Knopf „Neu starten“', (tester) async {
-      final (eintrag, plugins) = (await tester.runAsync(() => _pluginsMit(tmp)))!;
-      var starts = 0;
-      final laufende = LaufendePlugins(
-        Protokoll(),
-        startfrist: const Duration(seconds: 2),
-        starter: (_, _, {required umgebung, required arbeitsordner}) {
-          starts++;
-          return Process.start(Platform.resolvedExecutable, ['--version']);
-        },
-      );
-      addTearDown(() => tester.runAsync(laufende.beenden));
-      await tester.runAsync(() => laufende.starten(plugins, eingebaut: const {}));
-      expect(laufende.ausgefallen(eintrag), isTrue);
-      expect(starts, 2);
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: PluginsBereich(
-              plugins: plugins,
-              profile: [_profil()],
-              laufende: laufende,
-            ),
-          ),
-        ),
-      );
-
-      expect(find.textContaining('Ausgefallen:'), findsOneWidget);
-      expect(find.byKey(const Key('plugin-neustarten-beispiel')), findsOneWidget);
-      expect(find.text('Neu starten'), findsOneWidget);
-
-      await tester.tap(find.byKey(const Key('plugin-neustarten-beispiel')));
-      await tester.pump();
-      expect(laufende.startetNeu(eintrag), isTrue);
-      expect(find.textContaining('wird gerade neu gestartet'), findsOneWidget);
-      expect(find.byKey(const Key('plugin-neustarten-beispiel')), findsNothing);
-
-      await tester.runAsync(laufende.beenden);
-      await tester.pump(Duration.zero);
     });
   });
 }

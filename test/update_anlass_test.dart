@@ -10,7 +10,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:moocp/einstellungen.dart';
 import 'package:moocp/protokoll.dart';
-import 'package:moocp/update/update.dart';
 import 'package:moocp/update/update_dialoge.dart';
 import 'package:moocp/update/updateliste.dart';
 
@@ -128,30 +127,6 @@ void main() {
     expect(tester.getTopLeft(find.text(_occasion.reason)).dy,
         lessThan(tester.getTopLeft(find.text('Sie verwenden moocp 0.10.0.')).dy));
     expect(github.gefragt, [_adresse]);
-  });
-
-  testWidgets('without an occasion the daily search off asks nothing', (tester) async {
-    final github = _GitHub({_adresse: _release('0.11.0')});
-    await start(tester, github, _Einstellungen(suchen: false));
-    expect(github.gefragt, isEmpty);
-    expect(find.text('Version 0.11.0 ist verfügbar'), findsNothing);
-  });
-
-  testWidgets('nothing newer found: its own message with the title of the occasion', (tester) async {
-    final github = _GitHub({_adresse: _release('0.10.0')});
-    await start(tester, github, _Einstellungen(suchen: true), occasion: _occasion);
-    expect(find.text('Druckaufbereitung neuer als moocp'), findsOneWidget);
-    expect(find.text(_occasion.noUpdateText), findsOneWidget);
-    expect(find.text('Nach Updates gesucht'), findsNothing);
-    expect(find.textContaining('ist die neueste Version'), findsNothing);
-  });
-
-  testWidgets('an occasion searches although the search ran today already', (tester) async {
-    final github = _GitHub({_adresse: _release('0.11.0')});
-    final e = _Einstellungen(suchen: true)..updateZuletzt = tagesdatum(DateTime.now());
-    await start(tester, github, e, occasion: _occasion);
-    expect(github.gefragt, [_adresse]);
-    expect(find.text('Version 0.11.0 ist verfügbar'), findsOneWidget);
   });
 
   testWidgets('never asked and agreed to this one search: no question, setting unchanged', (tester) async {

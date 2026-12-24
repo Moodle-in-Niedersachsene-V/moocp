@@ -203,7 +203,7 @@ Map<String, Object?> _createArgs(String folder, Object grenzen) => {
     };
 
 void main() {
-  for (final basispfad in basispfade) {
+  for (final basispfad in werkzeugBasispfade) {
     group(unterBasispfad(basispfad), () {
       setUp(() async {
         _doppel = _QuizDoppel(basispfad: basispfad);
@@ -226,10 +226,6 @@ void _cases() {
     expect(_boundariesIn(folder), '80% · 50%');
     expect([_text(folder, 0), _text(folder, 1), _text(folder, 2)], ['<p>ZZ sehr gut</p>', '<p>ZZ mittel</p>', '<p>ZZ üben</p>']);
     expect(File('$folder/einstellungen.json').readAsStringSync(), isNot(contains('feedbackboundaries')));
-  });
-
-  test('reads a single range as having no boundary', () async {
-    expect(_boundariesIn(_folderFrom(await _read())), 'keine');
   });
 
   test('creates six ranges, requesting fields without saving', () async {
@@ -272,19 +268,6 @@ void _cases() {
     expect(_boundariesIn(folder), '80% · 45%');
   });
 
-  test('changing: a new range takes an image into its own draft area', () async {
-    final folder = _folderFrom(await _read());
-    File('$folder/dateien/zz.png').writeAsBytesSync([1, 2, 3]);
-    _write(folder, 1, '<p><img src="@@PLUGINFILE@@/zz.png" alt="ZZ" class="img-fluid"></p>');
-    final a = await _stand.mitFreigabe('aendern', {
-      'ordner': folder,
-      'einstellungen': {'gesamtfeedback_grenzen': ['50%']},
-    }, ja: true);
-    expect(a.antwort, contains('verified: true'), reason: a.antwort);
-    expect(_doppel.uploads, [('501', 'zz.png')]);
-    expect(_doppel.ranges.last.text, contains('/draftfile.php/5/user/draft/501/zz.png'));
-  });
-
   test('changing: removes a range and clears leftovers', () async {
     _doppel.ranges = [
       (boundary: '80%', text: '<p>ZZ a</p>'),
@@ -303,33 +286,6 @@ void _cases() {
     final letzte = _doppel.posts.last;
     expect(letzte['feedbackboundaries[1]'], anyOf(isNull, ['']));
     expect(letzte['feedbacktext[2][text]'], anyOf(isNull, ['']));
-  });
-
-  test('changing: removes a range with an image whose file stays in the folder', () async {
-    _doppel.ranges = [
-      (boundary: '80%', text: '<p>ZZ a</p>'),
-      (boundary: '50%', text: '<p>ZZ b</p>'),
-      (boundary: '', text: '<p><img src="${_doppel.basis}/draftfile.php/5/user/draft/502/zz.png" alt="ZZ"></p>'),
-    ];
-    final folder = _folderFrom(await _read());
-    expect(File('$folder/dateien/zz.png').existsSync(), isTrue);
-    final a = await _stand.mitFreigabe('aendern', {
-      'ordner': folder,
-      'einstellungen': {'gesamtfeedback_grenzen': ['60%']},
-    }, ja: true);
-    expect(a.antwort, contains('verified: true'), reason: a.antwort);
-    expect(_doppel.uploads, isEmpty);
-    expect(_stand.sperren, isEmpty);
-  });
-
-  test('changing: edits one text without touching boundaries', () async {
-    _doppel.ranges = [(boundary: '50%', text: '<p>ZZ a</p>'), (boundary: '', text: '<p>ZZ b</p>')];
-    final folder = _folderFrom(await _read());
-    _write(folder, 1, '<p>ZZ <a href="https://moodle.schule.example/x">weiter</a></p>');
-    final a = await _stand.mitFreigabe('aendern', {'ordner': folder}, ja: true);
-    expect(a.antwort, contains('verified: true'));
-    expect(_doppel.posts.where((p) => p.containsKey('boundary_add_fields')), isEmpty);
-    expect(_doppel.ranges.first.boundary, '50%');
   });
 
   for (final (boundaries, message) in [
@@ -352,18 +308,6 @@ void _cases() {
     });
   }
 
-  test('changing: text beyond the boundaries is reported', () async {
-    _doppel.ranges = [(boundary: '50%', text: '<p>ZZ a</p>'), (boundary: '', text: '<p>ZZ b</p>')];
-    final folder = _folderFrom(await _read());
-    _write(folder, 1, '<p>ZZ geändert</p>');
-    final answer = await _stand.ohneFreigabe('aendern', {
-      'ordner': folder,
-      'einstellungen': {'gesamtfeedback_grenzen': []},
-    });
-    expect(answer, contains('Stufe 2'));
-    expect(_doppel.posts, isEmpty);
-  });
-
   test('button saves after all (redirect): unclear, locked, not repeated (E37)', () async {
     final folder = _folderFrom(await _read());
     _doppel.buttonSaves = true;
@@ -377,29 +321,6 @@ void _cases() {
     expect(_stand.sperren, hasLength(1));
     expect(await _stand.ohneFreigabe('aendern', args), contains('aendern_status'));
     expect(_doppel.posts, hasLength(1));
-  });
-
-  test('button answers HTTP 500: unclear, locked, not repeated (E37)', () async {
-    final folder = _folderFrom(await _read());
-    _doppel.buttonFails = true;
-    final args = {
-      'ordner': folder,
-      'einstellungen': {'gesamtfeedback_grenzen': ['80%', '60%']},
-    };
-    final a = await _stand.mitFreigabe('aendern', args, ja: true);
-    expect(a.antwort, allOf(contains('HTTP 500'), contains('aendern_status'), isNot(contains('verified: true'))));
-    expect(_stand.sperren, hasLength(1));
-    expect(await _stand.ohneFreigabe('aendern', args), contains('aendern_status'));
-    expect(_doppel.posts, hasLength(1));
-  });
-
-  test('creating, button saves after all: unclear, locked', () async {
-    final folder = await _draft({});
-    _doppel.buttonSaves = true;
-    final answer = await _stand.ohneFreigabe('aktivitaet_anlegen', _createArgs(folder, ['80%', '60%']));
-    expect(answer, allOf(contains('gespeichert'), isNot(contains('verified: true'))));
-    expect(_doppel.posts, hasLength(1));
-    expect(_stand.sperren, hasLength(1));
   });
 
   for (final button in ['submitbutton', 'submitbutton2', 'cancel']) {

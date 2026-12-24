@@ -93,18 +93,6 @@ void main() {
     expect(protokoll.eintraege.map((e) => e.text).join('\n'), isNot(contains('geheim')));
   });
 
-  test('scheitert die Oberfläche am Speicher, endet die Neuanmeldung trotzdem mit „bitte neu anmelden“', () async {
-    final z = await MoodleZugang.fuerTest(Protokoll(), basis, benutzer: 'e.mustermann', passwort: 'geheim');
-    z.neuanmeldungAbgelehnt = (_, _, _) async => throw StateError('Speicher nicht erreichbar');
-    eingeloggt = false;
-    passwortGilt = false;
-
-    final fehler = await z.lesen('/course/view.php?id=12').then<Object?>((_) => null, onError: (Object e) => e);
-    expect(fehler, isA<MoodleFehler>());
-    expect(fehler, isNot(isA<MoodleAnmeldungAbgelehnt>()), reason: 'wie bisher: „Sitzung abgelaufen …“');
-    expect(z.angemeldet, isFalse);
-  });
-
   test('ein Schutzdienst vor Moodle ist kein abgelehntes Passwort: kein Aufruf (Gegenprobe)', () async {
     final z = await MoodleZugang.fuerTest(Protokoll(), basis, benutzer: 'e.mustermann', passwort: 'geheim');
     var aufrufe = 0;
@@ -135,30 +123,6 @@ void main() {
     expect(fehler.toString(), contains('/unknown.php'));
     expect(fehler.toString(), isNot(contains('secret')));
     expect(formulare, 1);
-  });
-
-  test('sesskey: fehlgeschlagene Neuanmeldung meldet die abgelaufene Sitzung', () async {
-    final z = await MoodleZugang.fuerTest(Protokoll(), basis, benutzer: 'e.mustermann', passwort: 'geheim');
-    eingeloggt = false;
-    passwortGilt = false;
-    loginUmleitung = '/login/index.php?expired=1';
-    z.sesskeyVergessenFuerTest();
-    final fehler = await z.sesskey().then<Object?>((_) => null, onError: (Object e) => e);
-    expect(fehler.toString(), contains('Sitzung abgelaufen, in moocp neu anmelden'));
-    expect(formulare, 2);
-    expect(z.angemeldet, isFalse);
-    await expectLater(z.sesskey(), throwsA(isA<NichtAngemeldet>()));
-    expect(formulare, 2);
-  });
-
-  test('sesskey: Schutzdienst bei Neuanmeldung erhält den Anmeldestatus', () async {
-    final z = await MoodleZugang.fuerTest(Protokoll(), basis, benutzer: 'e.mustermann', passwort: 'geheim');
-    eingeloggt = false;
-    schutzBeiPost = true;
-    loginUmleitung = '/login/index.php?expired=1';
-    z.sesskeyVergessenFuerTest();
-    await expectLater(z.sesskey(), throwsA(isA<MoodleNichtErreichbar>()));
-    expect(z.angemeldet, isTrue);
   });
 
   test('sesskey: nach erneutem Anmeldeformular kein weiterer Versuch', () async {

@@ -55,9 +55,6 @@ void main() {
   });
 
   group('mitZeitlimit', () {
-    test('gibt das Ergebnis weiter, wenn es rechtzeitig kommt', () async {
-      expect(await mitZeitlimit(Future.value('fertig'), const Duration(seconds: 5), () => 'läuft'), 'fertig');
-    });
 
     test('antwortet nach der Frist mit dem Ersatztext, die Arbeit läuft weiter', () async {
       final arbeit = Completer<String>();

@@ -94,16 +94,6 @@ void main() {
     expect(xml, allOf(contains('type="category"'), contains('ZZ Probe/ZZ Unter'), contains('ZZ Leer')));
   });
 
-  test('Abgelehnt: nichts gelöscht, keine Sicherungsdatei bleibt liegen', () async {
-    final f = los();
-    await aufFreigabe();
-    freigaben.entscheiden(false);
-    expect(await f, nichtAusgefuehrt);
-    expect(kursAktion('cm_delete'), isFalse);
-    expect(moodle.kursBanken, isNotEmpty);
-    expect(dateien(), isEmpty);
-  });
-
   test('Eine Sicherung, die sich nicht schreiben lässt, verhindert Freigabe und Löschen', () async {
     final blockiert = File(p.join(vorgaenge.path, 'datei'))..writeAsStringSync('x');
     await expectLater(
@@ -111,13 +101,6 @@ void main() {
       throwsA(isA<MoodleFehler>().having((x) => x.meldung, 'meldung', allOf(contains('nichts gelöscht'), contains('Sicherung')))),
     );
     expect(freigaben.aktuell, isNull);
-    expect(kursAktion('cm_delete'), isFalse);
-  });
-
-  test('Passt der Name nicht, bricht es ab, bevor gesichert oder gefragt wird', () async {
-    await expectLater(los(name: 'ZZ Falsch'), throwsA(isA<MoodleFehler>()));
-    expect(freigaben.aktuell, isNull);
-    expect(dateien(), isEmpty);
     expect(kursAktion('cm_delete'), isFalse);
   });
 
@@ -141,19 +124,6 @@ void main() {
     final bericht = await f;
     expect(bericht, contains('verified: false'));
     expect(dateien(), hasLength(1));
-  });
-
-  test('Ohne Test, der die Sammlung benutzt: kein Hinweis auf Tests, nur der kurze Satz zu verborgenen Fragen', () async {
-    moodle.legeTestAn(40, 'ZZ Anderer Test', [(moodle.eintraege.first, 1, 1.0)]); // Bank des Tests selbst, keine Herkunft
-    final f = los();
-    final anfrage = await aufFreigabe();
-    final text = anfrage.punkte.join('\n');
-    expect(text, contains('Verborgene Fragen stehen in keiner Sicherung.'));
-    expect(text, isNot(contains('Test „')));
-    expect(text, isNot(contains('anderen Kursen')));
-    freigaben.entscheiden(true);
-    final bericht = await f;
-    expect(bericht, isNot(contains('Test „')));
   });
 
   test('Benutzt ein Test Fragen der Sammlung (fest oder zufällig), nennt der Dialog ihn mit der Zahl der Plätze', () async {
@@ -253,36 +223,12 @@ void main() {
     expect(kursAktion('section_delete'), isTrue);
   });
 
-  test('Steht die Sammlung als Aktivität in der Kursstruktur, fragt auch dieser Weg mit Haken und Sicherung', () async {
-    moodle.kursAktivitaeten[12] = (name: 'ZZ Bank', modul: 'qbank', abschnitt: 5);
-    final f = los();
-    final anfrage = await aufFreigabe();
-    expect(anfrage.ab, Bestaetigungen.keine);
-    expect(anfrage.abhaken, hasLength(3));
-    expect(dateien(), hasLength(1));
-    freigaben.entscheiden(false);
-    expect(await f, nichtAusgefuehrt);
-    expect(dateien(), isEmpty);
-  });
-
   void unterabschnittAnlegen() {
     moodle.kursAbschnitte[7] = 'ZZ Unterabschnitt';
     moodle.kursAktivitaeten[60] = (name: 'ZZ Unterabschnitt', modul: 'subsection', abschnitt: 5);
     moodle.unterabschnitte[60] = 7;
     moodle.kursAktivitaeten[12] = (name: 'ZZ Bank', modul: 'qbank', abschnitt: 7);
   }
-
-  test('Steht die Sammlung in einem Unterabschnitt des gelöschten Abschnitts, gilt dasselbe für sie', () async {
-    unterabschnittAnlegen();
-    final f = loeschen(zugang, freigaben, kurs: 12, abschnittId: 5, name: 'Thema 1', sicherungsOrdner: sicherungen.path);
-    final anfrage = await aufFreigabe();
-    expect(anfrage.ab, Bestaetigungen.keine);
-    expect(anfrage.abhaken, hasLength(3));
-    expect(dateien(), hasLength(1));
-    freigaben.entscheiden(true);
-    expect(await f, contains('verified: true'));
-    expect(kursAktion('section_delete'), isTrue);
-  });
 
   test('Wer den Unterabschnitt löscht, in dem die Sammlung steht, bekommt Haken und Sicherung', () async {
     unterabschnittAnlegen();

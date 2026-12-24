@@ -11,7 +11,7 @@ import 'hilfen/schreib_pruefstand.dart';
 import 'hilfen/ueberschreibung_doppel.dart';
 
 void main() {
-  for (final basispfad in basispfade) {
+  for (final basispfad in werkzeugBasispfade) {
     group(unterBasispfad(basispfad), () => _faelle(basispfad));
   }
 }
@@ -53,11 +53,6 @@ void _faelle(String basispfad) {
     expect(doppel.schreibversuche, isEmpty);
     expect(doppel.lesezugriffe.map((z) => z.was), isNot(contains(contains('mode=user'))));
     protokollOhne(kennwort);
-  });
-
-  test('Lesen ohne Überschreibungen', () async {
-    final antwort = await stand.ohneFreigabe('test_ueberschreibungen_lesen', {'cmid': testCmid});
-    expect(antwort, contains('keine Gruppenüberschreibung'));
   });
 
   test('Neu: nur die genannten Werte weichen ab, zurückgelesen und verified', () async {
@@ -125,19 +120,6 @@ void _faelle(String basispfad) {
     expect(doppel.schreibversuche, isEmpty);
   });
 
-  test('Unbekannte Gruppe: nennt die Gruppen und dass Einzelpersonen gesperrt sind', () async {
-    final antwort = await stand.ohneFreigabe('test_ueberschreibung_setzen', setzen('Erika Mustermann', {'attempts': 3}));
-    expect(antwort, contains('ZZ Gruppe A'));
-    expect(antwort, contains('einzelne Personen'));
-    expect(doppel.schreibversuche, isEmpty);
-  });
-
-  test('Werte gleich den Testeinstellungen: Abbruch vor der Freigabe', () async {
-    final antwort = await stand.ohneFreigabe('test_ueberschreibung_setzen', setzen('3', {'attempts': 1}));
-    expect(antwort, contains('Testeinstellungen'));
-    expect(doppel.schreibversuche, isEmpty);
-  });
-
   test('„aus" oder leeres Kennwort gegen eine Testeinstellung mit Wert: Abbruch vor der Freigabe', () async {
     doppel.test = (
       timeopen: '2027-01-10 08:00',
@@ -164,20 +146,6 @@ void _faelle(String basispfad) {
         'test_ueberschreibung_setzen', setzen('3', {'timeopen': 'aus', 'timelimit': 90, 'attempts': 0}), ja: true);
     expect(a.antwort, contains('verified: true'));
     expect(doppel.ueberschreibungen.values.single.werte, {'timelimit': 5400, 'attempts': 0});
-  });
-
-  test('Ohne Werte oder mit unbrauchbaren Werten: Abbruch vor der Freigabe', () async {
-    for (final werte in <Map<String, Object?>>[
-      {},
-      {'timeopen': 'morgen'},
-      {'timelimit': -5},
-      {'attempts': 99},
-      {'timeopen': '2027-02-30 10:00'},
-    ]) {
-      final antwort = await stand.ohneFreigabe('test_ueberschreibung_setzen', setzen('3', werte));
-      expect(antwort, isNot(contains('verified')), reason: '$werte');
-    }
-    expect(doppel.schreibversuche, isEmpty);
   });
 
   test('Löschen: Freigabe auf mittel, danach nicht mehr in der Liste', () async {

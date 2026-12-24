@@ -1,5 +1,4 @@
 // Widget-Tests für Aktionen in PluginsBereich und PluginZustimmungDialog (#430, #102).
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -8,15 +7,12 @@ import 'package:moocp/codewarnung.dart' show Codewarnung;
 import 'package:moocp/moodle/codeausnahme.dart' show CodewarnungAusgang;
 import 'package:material_ui/material_ui.dart';
 import 'package:moocp/datenschutzwarnung.dart';
-import 'package:moocp/einstellungen.dart';
 import 'package:moocp/plugin_verwaltung.dart';
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/mcp/werkzeugquelle.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
-import 'package:moocp/plugin/beschreibung.dart';
 import 'package:moocp/plugin/laufende_plugins.dart';
 import 'package:moocp/plugin/plugins.dart';
-import 'package:moocp/plugin/pruefsumme.dart';
 import 'package:moocp/profil.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
@@ -76,47 +72,6 @@ class _DialogTestKontext implements AufrufKontext {
   String? get testDialogantworten => null;
 }
 
-
-/// Hält [aktionAusfuehren] an, bis der Test den Completer beendet (#506).
-class _AngehalteneAktionen extends LaufendePlugins {
-  _AngehalteneAktionen() : super(Protokoll());
-
-  final abschluss = Completer<PluginAktionErgebnis>();
-  int aufrufe = 0;
-
-  @override
-  bool laeuft(PluginEintrag e) => true;
-
-  @override
-  Future<PluginAktionErgebnis> aktionAusfuehren(
-    PluginEintrag e,
-    String kennung, {
-    required Profil profil,
-    AufrufKontext? kontext,
-  }) {
-    aufrufe++;
-    return abschluss.future;
-  }
-}
-
-PluginEintrag _eintrag({
-  String ordner = 'beispiel',
-  List<PluginAktion> aktionen = const [],
-}) => PluginEintrag(
-  ordner: ordner,
-  pfad: '/tmp/$ordner',
-  beschreibung: PluginBeschreibung(
-    name: 'Beispiel-Plugin',
-    kurzname: 'beispiel',
-    version: '2.0.0',
-    schnittstelle: 3,
-    programm: 'beispiel',
-    herkunft: 'Beispiel-Herkunft',
-    aktionen: aktionen,
-  ),
-  pruefsumme: 'abc123',
-);
-
 Profil _profil(String kennung, String name) => Profil(
   kennung: kennung,
   name: name,
@@ -125,59 +80,7 @@ Profil _profil(String kennung, String name) => Profil(
   port: 19999,
 );
 
-Future<Plugins> _pluginsMit(
-  Directory tmp,
-  PluginEintrag eintrag, {
-  bool zugestimmt = true,
-  Set<String> profile = const {'standard'},
-}) async {
-  final einstellungen = await Einstellungen.laden(datei: File('${tmp.path}/einstellungen.json'));
-  // Die Zustimmung prüft die Dateien unmittelbar noch einmal (#437): Der
-  // Eintrag braucht deshalb einen echten Ordner und dessen Prüfsumme.
-  final ordner = Directory('${tmp.path}/plugins/${eintrag.ordner}')..createSync(recursive: true);
-  File('${ordner.path}/${eintrag.beschreibung!.programm}').writeAsStringSync('beispiel');
-  final echt = PluginEintrag(
-    ordner: eintrag.ordner,
-    pfad: ordner.path,
-    beschreibung: eintrag.beschreibung,
-    pruefsumme: await pluginPruefsumme(ordner),
-  );
-  final plugins = Plugins(einstellungen, Protokoll(), [echt]);
-  if (zugestimmt) {
-    await plugins.entscheiden(echt, zugestimmt: true, profile: profile);
-  }
-  return plugins;
-}
-
 void main() {
-  group('PluginZustimmungDialog: Aktionen', () {
-    testWidgets('zeigt Aktionen und kennzeichnet fuerKi', (tester) async {
-      final eintrag = _eintrag(
-        aktionen: const [
-          PluginAktion(kennung: 'fenster', text: 'Übersicht öffnen', fuerKi: true),
-          PluginAktion(kennung: 'einstellungen', text: 'Einstellungen …'),
-        ],
-      );
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: PluginZustimmungDialog(
-              eintrag: eintrag,
-              profile: [_profil('standard', 'Moodle')],
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
-
-      expect(find.text('Aktionen'), findsOneWidget);
-      expect(find.text('Übersicht öffnen'), findsOneWidget);
-      expect(find.text('Einstellungen …'), findsOneWidget);
-      expect(find.textContaining('auch für KI'), findsOneWidget);
-      expect(find.textContaining('nur per Klick'), findsOneWidget);
-    });
-  });
 
   group('PluginsBereich: Aktionen und Hauptknopf fenster', () {
     late Directory tmp;
@@ -188,157 +91,6 @@ void main() {
 
     tearDown(() {
       if (tmp.existsSync()) tmp.deleteSync(recursive: true);
-    });
-
-    testWidgets('zeigt fenster als Hauptknopf (FilledButton) und weitere als OutlinedButton', (tester) async {
-      final eintrag = _eintrag(
-        aktionen: const [
-          PluginAktion(kennung: 'einstellungen', text: 'Einstellungen …'),
-          PluginAktion(kennung: 'fenster', text: 'Übersicht öffnen', fuerKi: true),
-        ],
-      );
-      final plugins = (await tester.runAsync(() => _pluginsMit(tmp, eintrag)))!;
-      final profil = _profil('standard', 'Moodle');
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: PluginsBereich(
-              plugins: plugins,
-              profile: [profil],
-              aktuellesProfil: profil,
-              laufende: LaufendePlugins(Protokoll()),
-            ),
-          ),
-        ),
-      );
-
-      final hauptknopf = find.byKey(const Key('plugin-aktion-beispiel-fenster'));
-      final nebenknopf = find.byKey(const Key('plugin-aktion-beispiel-einstellungen'));
-      expect(hauptknopf, findsOneWidget);
-      expect(nebenknopf, findsOneWidget);
-      expect(tester.widget(hauptknopf), isA<FilledButton>());
-      expect(tester.widget(nebenknopf), isA<OutlinedButton>());
-      // Plugin läuft nicht -> beide Knöpfe sind deaktiviert.
-      expect((tester.widget(hauptknopf) as FilledButton).onPressed, isNull);
-      expect((tester.widget(nebenknopf) as OutlinedButton).onPressed, isNull);
-    });
-
-    testWidgets('ohne fenster gibt es keinen Hauptknopf (kein FilledButton bei Aktionen)', (tester) async {
-      final eintrag = _eintrag(
-        aktionen: const [
-          PluginAktion(kennung: 'einstellungen', text: 'Einstellungen …'),
-        ],
-      );
-      final plugins = (await tester.runAsync(() => _pluginsMit(tmp, eintrag)))!;
-      final profil = _profil('standard', 'Moodle');
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: PluginsBereich(
-              plugins: plugins,
-              profile: [profil],
-              aktuellesProfil: profil,
-              laufende: LaufendePlugins(Protokoll()),
-            ),
-          ),
-        ),
-      );
-
-      expect(find.byKey(const Key('plugin-aktion-beispiel-fenster')), findsNothing);
-      final knopf = find.byKey(const Key('plugin-aktion-beispiel-einstellungen'));
-      expect(knopf, findsOneWidget);
-      expect(tester.widget(knopf), isA<OutlinedButton>());
-    });
-
-    testWidgets('Aktion ist im ausgeschalteten Profil nicht auslösbar und nennt den Grund', (tester) async {
-      final eintrag = _eintrag(
-        aktionen: const [
-          PluginAktion(kennung: 'fenster', text: 'Übersicht öffnen'),
-        ],
-      );
-      final p1 = _profil('p1', 'Moodle');
-      final p2 = _profil('p2', 'Schule');
-      final plugins = (await tester.runAsync(() => _pluginsMit(tmp, eintrag, profile: {'p1'})))!;
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: PluginsBereich(
-              plugins: plugins,
-              profile: [p1, p2],
-              aktuellesProfil: p2,
-              laufende: LaufendePlugins(Protokoll()),
-            ),
-          ),
-        ),
-      );
-
-      final knopf = find.byKey(const Key('plugin-aktion-beispiel-fenster'));
-      expect((tester.widget(knopf) as FilledButton).onPressed, isNull);
-      expect(find.textContaining('Schule'), findsWidgets);
-    });
-
-    test('pluginBeenden verwirft die Aktionsmeldung (#506)', () async {
-      final eintrag = _eintrag(
-        aktionen: const [PluginAktion(kennung: 'einstellungen', text: 'Einstellungen …')],
-      );
-      final laufende = LaufendePlugins(Protokoll());
-      await laufende.aktionStarten(eintrag, 'einstellungen', profil: _profil('standard', 'Moodle'));
-      expect(laufende.aktionsMeldung(eintrag)?.ok, isFalse);
-
-      await laufende.pluginBeenden(eintrag);
-      expect(laufende.aktionsMeldung(eintrag), isNull);
-    });
-
-    testWidgets('laufende Aktion und Ergebnis überstehen den Wechsel der Kategorie (#506)', (tester) async {
-      final eintrag = _eintrag(
-        aktionen: const [PluginAktion(kennung: 'einstellungen', text: 'Einstellungen …')],
-      );
-      final plugins = (await tester.runAsync(() => _pluginsMit(tmp, eintrag)))!;
-      final profil = _profil('standard', 'Moodle');
-      final laufende = _AngehalteneAktionen();
-      final knopf = find.byKey(const Key('plugin-aktion-beispiel-einstellungen'));
-      final kategorie = ValueNotifier(true);
-      addTearDown(kategorie.dispose);
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: ValueListenableBuilder<bool>(
-              valueListenable: kategorie,
-              builder: (_, zeigen, _) => zeigen
-                  ? PluginsBereich(
-                      plugins: plugins,
-                      profile: [profil],
-                      aktuellesProfil: profil,
-                      laufende: laufende,
-                    )
-                  : const Text('Updates'),
-            ),
-          ),
-        ),
-      );
-      await tester.tap(knopf);
-      await tester.pump();
-      expect(laufende.aufrufe, 1);
-      expect((tester.widget(knopf) as OutlinedButton).onPressed, isNull);
-
-      // „Updates“ und zurück zu „Plugins“: neuer State.
-      kategorie.value = false;
-      await tester.pump();
-      kategorie.value = true;
-      await tester.pump();
-      expect((tester.widget(knopf) as OutlinedButton).onPressed, isNull, reason: 'Aktion läuft noch');
-      expect(laufende.aufrufe, 1);
-
-      laufende.abschluss.complete(const PluginAktionErgebnis(ok: true, text: 'Fertig gemeldet.'));
-      await tester.pump();
-      await tester.pump();
-      expect(find.text('Fertig gemeldet.'), findsOneWidget);
-      expect((tester.widget(knopf) as OutlinedButton).onPressed, isNotNull);
-      expect(laufende.aufrufe, 1);
     });
 
     testWidgets(

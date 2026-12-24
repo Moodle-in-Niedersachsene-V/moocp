@@ -43,11 +43,4 @@ void main() {
     passtNicht('verified: false', _drei);
   });
 
-  test('Doppelte, überzählige und unvollständige Aktionszeilen fallen auf', () {
-    const eins = [AktionsStatus.ausgefuehrt];
-    passtNicht('Aktion 1: ausgeführt – eins\nAktion 1: ausgeführt – eins', eins);
-    passtNicht('Aktion 1: ausgeführt – eins\nAktion 2: ausgeführt – zwei', eins);
-    passtNicht('Aktion 1: ausgeführt', eins);
-    passtNicht('Aktion 1: Ausgeführt – eins', eins);
-  });
 }

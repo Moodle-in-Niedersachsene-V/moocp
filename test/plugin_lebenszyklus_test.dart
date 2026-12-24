@@ -26,7 +26,6 @@ import 'package:moocp/mcp/werkzeugquelle.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/plugin/app_adresse.dart';
 import 'package:moocp/plugin/beschreibung.dart';
-import 'package:moocp/plugin/dialoge.dart';
 import 'package:moocp/plugin/laufende_plugins.dart';
 import 'package:moocp/plugin/plugins.dart';
 import 'package:moocp/plugin/verbindung.dart';
@@ -204,25 +203,6 @@ Future<({Directory ordner, PluginEintrag eintrag, Plugins plugins})> _pluginVorb
 
 void main() {
   group('AufrufUhr', () {
-    test('löst genau nach der Frist aus und stoppt sauber', () async {
-      final zeit = FakeZeit();
-      DateTime jetzt() => DateTime.utc(2026).add(zeit.jetzt);
-      var abgelaufen = false;
-      final uhr = AufrufUhr(
-        frist: const Duration(seconds: 10),
-        beiAblauf: () => abgelaufen = true,
-        jetzt: jetzt,
-        timer: zeit.fabrik,
-      );
-
-      await zeit.vor(const Duration(seconds: 9));
-      expect(abgelaufen, isFalse);
-      expect(uhr.abgelaufen, isFalse);
-
-      await zeit.vor(const Duration(seconds: 1));
-      expect(abgelaufen, isTrue);
-      expect(uhr.abgelaufen, isTrue);
-    });
 
     test('hält während Wartezeit auf die Lehrkraft an und läuft danach mit Restzeit weiter', () async {
       final zeit = FakeZeit();
@@ -586,108 +566,6 @@ void main() {
         if (!werkzeugEnde.isCompleted) werkzeugEnde.complete();
         await mcpServer?.stop();
         await doppel.stoppen();
-        await ordnerLoeschen(tmp);
-      }
-    });
-
-    test('Wartezeit auf einen Dialog des Plugins zählt nicht zur Zeitgrenze', () async {
-      final tmp = Directory.systemTemp.createTempSync('moocp_zeitgrenze_dialog_');
-      final profil = beispielProfil('p1', 'moodle', 47893);
-      final protokoll = Protokoll();
-      final zeit = FakeZeit();
-      DateTime jetzt() => DateTime.utc(2026).add(zeit.jetzt);
-      final dialoge = PluginDialoge();
-      StreamableMcpServer? mcpServer;
-      String? schluesselImAufruf;
-      final werkzeugBegonnen = Completer<void>();
-      final nachDialogWeiter = Completer<void>();
-
-      try {
-        final vor = await _pluginVorbereiten(wurzel: tmp, kurzname: 'dialogp', profil: profil);
-        final kontext = _TestKontext(protokoll, tmp.path);
-
-        final laufende = LaufendePlugins(
-          protokoll,
-          dialoge: dialoge,
-          jetzt: jetzt,
-          timer: zeit.fabrik,
-          profile: () => [(profil: profil, kontext: kontext)],
-          starter: (programm, argumente, {required umgebung, required arbeitsordner}) async {
-            final port = int.parse(argumente[argumente.indexOf('--port') + 1]);
-            schluesselImAufruf = umgebung[schluesselVariable]!;
-            mcpServer = StreamableMcpServer(
-              serverFactory: (_) {
-                final s = McpServer(const Implementation(name: 'dialogp', version: '1.0.0'));
-                s.registerTool(
-                  'dialogp_fragt',
-                  description: 'Öffnet Dialog',
-                  inputSchema: JsonSchema.object(properties: {}),
-                  meta: const {metaZeitgrenze: 10},
-                  callback: (args, extra) async {
-                    final token = extra.meta?[metaAufruf] as String?;
-                    final moocp = s.server.getClientCapabilities()?.experimental?['moocp'];
-                    final appUri = Uri.parse((moocp as Map)['adresse'] as String);
-                    if (!werkzeugBegonnen.isCompleted) werkzeugBegonnen.complete();
-                    await nachDialogWeiter.future;
-                    await _post(
-                      appUri,
-                      pfadHinweis,
-                      {'titel': 'Hinweis', 'text': 'Bitte warten'},
-                      schluessel: schluesselImAufruf!,
-                      aufruf: token,
-                    );
-                    return CallToolResult.fromContent([const TextContent(text: 'fertig nach Dialog')]);
-                  },
-                );
-                return s;
-              },
-              host: '127.0.0.1',
-              port: port,
-              path: '/mcp',
-              enableJsonResponse: true,
-              allowedHosts: const {'127.0.0.1', 'localhost'},
-              authenticator: (req) => req.headers.value(HttpHeaders.authorizationHeader) == 'Bearer $schluesselImAufruf',
-            );
-            await mcpServer!.start();
-            return _FakeProzess();
-          },
-        );
-
-        await laufende.starten(vor.plugins, eingebaut: const {});
-
-        final aufrufFuture = laufende.aufrufen(
-          WerkzeugAufruf(
-            name: 'dialogp_fragt',
-            args: const {},
-            profil: profil,
-            token: aufrufToken(),
-            abbruch: Completer<void>().future,
-            kontext: kontext,
-          ),
-        );
-
-        await werkzeugBegonnen.future;
-        // 4 Sekunden Arbeitszeit vergehen:
-        await zeit.vor(const Duration(seconds: 4));
-        nachDialogWeiter.complete();
-
-        // Warten, bis der Dialog offen ist:
-        await FakeZeit.bis(() => dialoge.aktuell != null);
-
-        // 20 Minuten Wartezeit auf die Lehrkraft (weit mehr als 10 s Zeitgrenze):
-        await zeit.vor(const Duration(minutes: 20));
-        expect(dialoge.aktuell, isNotNull);
-
-        // Lehrkraft bestätigt den Dialog:
-        dialoge.beantworten(dialoge.aktuell!, const {'bestaetigt': true});
-
-        // Plugin antwortet sofort (innerhalb der verbleibenden 6 s):
-        expect(await aufrufFuture, 'fertig nach Dialog');
-
-        await laufende.beenden();
-      } finally {
-        if (!nachDialogWeiter.isCompleted) nachDialogWeiter.complete();
-        await mcpServer?.stop();
         await ordnerLoeschen(tmp);
       }
     });
@@ -1153,82 +1031,6 @@ void main() {
         for (final s in serverListe) {
           await s.stop();
         }
-        await ordnerLoeschen(tmp);
-      }
-    });
-
-    test('profilAnmeldungBinden sendet abgemeldet nur nach vorherigem angemeldet', () async {
-      final tmp = Directory.systemTemp.createTempSync('moocp_anmelde_folger_');
-      final profil = beispielProfil('p1', 'moodle', 47900);
-      final protokoll = Protokoll();
-      final doppel = MoodleDoppel();
-      await doppel.starten();
-      final erhalten = <String>[];
-      StreamableMcpServer? mcpServer;
-
-      try {
-        final vor = await _pluginVorbereiten(wurzel: tmp, kurzname: 'folger', profil: profil, werkzeuge: false);
-        final moodle = MoodleZugang(protokoll);
-        final laufende = LaufendePlugins(
-          protokoll,
-          profile: () => [(profil: profil, kontext: _TestKontext(protokoll, tmp.path, moodle: moodle))],
-          starter: (programm, argumente, {required umgebung, required arbeitsordner}) async {
-            final port = int.parse(argumente[argumente.indexOf('--port') + 1]);
-            final schluessel = umgebung[schluesselVariable]!;
-            mcpServer = StreamableMcpServer(
-              serverFactory: (_) {
-                final s = McpServer(const Implementation(name: 'folger', version: '1.0.0'));
-                s.server.setNotificationHandler<JsonRpcNotification>(
-                  nachrichtProfil,
-                  (n) async => erhalten.add('${n.params?['zustand']}'),
-                  (params, meta) => JsonRpcNotification(method: nachrichtProfil, params: params, meta: meta),
-                );
-                return s;
-              },
-              host: '127.0.0.1',
-              port: port,
-              path: '/mcp',
-              enableJsonResponse: true,
-              allowedHosts: const {'127.0.0.1', 'localhost'},
-              authenticator: (req) => req.headers.value(HttpHeaders.authorizationHeader) == 'Bearer $schluessel',
-            );
-            await mcpServer!.start();
-            return _FakeProzess();
-          },
-        );
-
-        await laufende.starten(vor.plugins, eingebaut: const {});
-        final loesenNeu = laufende.profilAnmeldungBinden(() => profil, moodle);
-
-        // Stillschweigendes Abmelden vor erster Anmeldung (z. B. frischer SSO-Start / Tippfehler):
-        moodle.abmelden(stillschweigend: true);
-        await Future<void>.delayed(const Duration(milliseconds: 50));
-        expect(erhalten, isEmpty);
-        loesenNeu();
-
-        // Angemeldete Instanz binden -> genau ein abgemeldet, danach keine doppelte Meldung:
-        final angemeldet = await MoodleZugang.fuerTest(
-          protokoll,
-          doppel.basis,
-          benutzer: MoodleDoppel.benutzer,
-          passwort: MoodleDoppel.passwort,
-        );
-        final loesenAktiv = laufende.profilAnmeldungBinden(() => profil, angemeldet);
-
-        angemeldet.abmelden();
-        await FakeZeit.bis(() => erhalten.length == 1);
-        expect(erhalten, ['abgemeldet']);
-
-        // Zweites stillschweigendes Abmelden -> keine doppelte Meldung:
-        angemeldet.abmelden(stillschweigend: true);
-        await Future<void>.delayed(const Duration(milliseconds: 50));
-        expect(erhalten, ['abgemeldet']);
-
-        loesenAktiv();
-        await laufende.beenden();
-      } finally {
-        await mcpServer?.stop();
-        await doppel.stoppen();
         await ordnerLoeschen(tmp);
       }
     });

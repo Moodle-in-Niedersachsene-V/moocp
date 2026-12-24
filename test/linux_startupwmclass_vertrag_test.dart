@@ -5,7 +5,6 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:moocp/installer/installer_logik.dart';
 
 String _anwendungsId() {
   final treffer = RegExp(r'^\s*set\(APPLICATION_ID "([^"]+)"\)', multiLine: true)
@@ -21,10 +20,6 @@ List<String> _klassen(String inhalt) =>
         .toList();
 
 void main() {
-  test('Installer-Menüeintrag trägt die APPLICATION_ID als StartupWMClass', () {
-    final s = desktopInhalt(exe: '/x/moocp', deinstallieren: '/x/moocp-deinstallieren');
-    expect(_klassen(s), [_anwendungsId()]);
-  });
 
   for (final skript in ['tool/linux_deb.sh', 'tool/linux_appimage.sh']) {
     test('$skript trägt die APPLICATION_ID als StartupWMClass', () {

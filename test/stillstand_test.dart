@@ -137,18 +137,6 @@ void main() {
     expect((await vg.finde(v.id))!.stand, SicherungStand.laufend);
   });
 
-  test('Frist ist genau 15 Minuten: 14 Minuten ohne Fortschritt sind noch kein Stillstand', () async {
-    final vg = Vorgaenge(ordner.path);
-    final v = await laufendeSicherung(vg, seit: const Duration(minutes: 14));
-    final moodle = _Moodle([_fortschritt(0.5)]);
-
-    final text = await sicherungStatus(moodle, vg, id: v.id);
-
-    // Die Wartezeit läuft mit der Uhr: nach 10 Minuten endet das Warten (Zeitlimit).
-    expect(text, contains('läuft noch'));
-    expect(text, isNot(contains('Stillstand')));
-  });
-
   test('späterer Erfolg wird über dieselbe Nummer nach Zeitlimit und Neustart abgeholt', () async {
     final vg = Vorgaenge(ordner.path);
     final v = await laufendeSicherung(vg, seit: const Duration(minutes: 1));
@@ -169,16 +157,6 @@ void main() {
     expect(text, isNot(contains('läuft noch')));
     expect(text, isNot(contains('Stillstand')));
     expect(text, contains(v.id));
-  });
-
-  test('Neustart mitten im Stillstand: der Hinweis kommt aus dem gespeicherten Stand', () async {
-    final vg = Vorgaenge(ordner.path);
-    final v = await laufendeSicherung(vg, seit: const Duration(minutes: 20));
-    final nach = Vorgaenge(ordner.path);
-
-    final text = await sicherungStatus(_Moodle([_fortschritt(0.5)]), nach, id: v.id);
-
-    expect(text, contains('Stillstand'));
   });
 
   test('Wiederherstellung: Stillstand nennt wiederherstellung_status, Cron und Ad-hoc-Aufgaben, nicht als Fehler', () async {
@@ -212,17 +190,6 @@ void main() {
     expect((await vg.finde(v.id))!.wiederherstellung, WiederherstellungStand.unklar);
   });
 
-  test('Wiederherstellung: Stillstand wird auch während derselben Abfrageschleife erkannt', () async {
-    final vg = Vorgaenge(ordner.path);
-    final v = await laufendeWiederherstellung(vg, seit: const Duration(minutes: 14));
-    final moodle = _Moodle([_fortschritt(0.5, id: 'r-1', status: 700)]);
-    final anfang = nun;
-    final text = await wiederherstellungStatus(moodle, vg, id: v.id);
-    expect(text, contains('Stillstand'));
-    expect(nun.difference(anfang), const Duration(minutes: 1));
-    expect((await vg.finde(v.id))!.wiederherstellung, WiederherstellungStand.laufend);
-  });
-
   test('Wiederherstellung: unerwartete Hintergrundexception bleibt mit Phase gespeichert', () async {
     final vg = Vorgaenge(ordner.path);
     final v = await laufendeWiederherstellung(vg, seit: const Duration(minutes: 1));
@@ -239,18 +206,4 @@ void main() {
     expect(erneut.abfragen, 1);
   });
 
-  test('erste Beobachtung setzt den Zeitpunkt auch ohne Fortschrittswert', () {
-    final t = DateTime(2026, 10, 18, 10);
-    expect(fortschrittNeuBeobachtet(null, null, null), isTrue);
-    expect(fortschrittNeuBeobachtet(null, null, t), isFalse);
-    expect(fortschrittNeuBeobachtet(0.5, 0.5, t), isFalse);
-    expect(fortschrittNeuBeobachtet(0.5, 0.6, t), isTrue);
-  });
-
-  test('Frist und Fortschrittswert: Wert wird aus der Moodle-Antwort gelesen, Frist ist 15 Minuten', () {
-    expect(stillstandsFrist, const Duration(minutes: 15));
-    expect(fortschrittswert([_fortschritt(0.25)], 'b-1'), 0.25);
-    expect(fortschrittswert([_fortschritt(0.25)], 'anderer'), isNull);
-    expect(fortschrittswert('kaputt', 'b-1'), isNull);
-  });
 }

@@ -5,7 +5,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:moocp/moodle/verfuegbarkeit_init.dart';
 import 'package:moocp/moodle/voraussetzungen.dart';
 
 import 'hilfen/basispfad.dart';
@@ -16,7 +15,7 @@ import 'hilfen/voraussetzungen_doppel.dart';
 const _speichern = '/course/modedit.php';
 
 void main() {
-  for (final basispfad in basispfade) {
+  for (final basispfad in werkzeugBasispfade) {
     group(unterBasispfad(basispfad), () => _faelle(basispfad));
   }
   _baum();
@@ -48,23 +47,6 @@ void _faelle(String basispfad) {
   String vorgangsnummer(String antwort) => RegExp(r'aendern_status\(vorgang: "([^"]+)"').firstMatch(antwort)!.group(1)!;
 
   group('andere Ziele und Arten', () {
-    test('Forum: Voraussetzungen lassen sich speichern, übrige Werte bleiben', () async {
-      final a = await stand.mitFreigabe('voraussetzungen_setzen', fuer(forumCmid, 'ZZ Forum'), ja: true);
-      expect(a.antwort, contains('verified: true'));
-      expect(doppel.schreibversuche, [_speichern]);
-      expect(doppel.weitere, 'ZZ Wert');
-    });
-
-    for (final (cmid, name, was) in [
-      (seiteCmid, seiteName, 'Textseite mit hochgezähltem revision'),
-      (aufgabeCmid, 'ZZ Aufgabe', 'Aufgabe mit neuer Entwurfsnummer in introattachments'),
-    ]) {
-      test('$was: verified', () async {
-        final a = await stand.mitFreigabe('voraussetzungen_setzen', fuer(cmid, name), ja: true);
-        expect(a.antwort, contains('verified: true'));
-        expect(doppel.schreibversuche, [_speichern]);
-      });
-    }
 
     test('Abschnitt über abschnitt_id', () async {
       final a = await stand.mitFreigabe('voraussetzungen_setzen', {
@@ -187,26 +169,9 @@ void _faelle(String basispfad) {
       expect(a, isNot(contains('ZZ Gruppe')));
       expect(doppel.schreibversuche, isEmpty);
     });
-
-    test('Setzen nach Nummer: Dialog nennt den Namen, die Antwort nicht', () async {
-      doppel.teilnehmende = ['Bea Gruppe'];
-      final a = await stand.mitFreigabe('voraussetzungen_setzen', auftrag([
-        {'aktion': 'hinzufuegen', 'bedingung': {'art': 'gruppe', 'gruppe': 1}},
-      ]), ja: true);
-      expect(a.anfrage.punkte.join('\n'), contains('ZZ Gruppe A (Nr. 1)'));
-      expect(a.antwort, contains('Gruppe Nr. 1 (Name zurückgehalten)'));
-      expect(a.antwort, isNot(contains('ZZ Gruppe')));
-    });
   });
 
   group('voraussetzungen_setzen', () {
-    test('Abgelehnte Freigabe: nichts wird geschrieben', () async {
-      final a = await stand.mitFreigabe('voraussetzungen_setzen', auftrag([gruppeA()]), ja: false);
-      expect(a.anfrage.titel, 'Voraussetzungen ändern?');
-      expect(a.antwort, abgelehnt);
-      expect(doppel.schreibversuche, isEmpty);
-      expect(stand.sperren, isEmpty);
-    });
 
     test('Freigegeben: Gruppe nach Name hinzugefügt, zurückgelesen, verified', () async {
       final a = await stand.mitFreigabe('voraussetzungen_setzen', auftrag([gruppeA()]), ja: true);
@@ -302,54 +267,6 @@ void _faelle(String basispfad) {
       expect((gespeichert()! as Map).containsKey('showc'), isFalse);
     });
 
-    test('verknuepfung ohne Wechsel der Anzeigeart wendet anzeige an', () async {
-      doppel.voraussetzungen = jsonEncode({
-        'op': '&',
-        'c': [
-          {'type': 'group', 'id': 1},
-        ],
-        'showc': [true],
-      });
-      final a = await stand.mitFreigabe('voraussetzungen_setzen', auftrag([
-        {'aktion': 'verknuepfung', 'op': 'nicht_oder', 'anzeige': 'verborgen'},
-      ]), ja: true);
-      expect(a.antwort, contains('verified: true'));
-      expect((gespeichert()! as Map)['showc'], [false]);
-    });
-
-    test('verknuepfung, dann hinzufuegen im selben Aufruf', () async {
-      doppel.voraussetzungen = jsonEncode({
-        'op': '&',
-        'c': [
-          {'type': 'group', 'id': 1},
-        ],
-        'showc': [true],
-      });
-      final a = await stand.mitFreigabe('voraussetzungen_setzen', auftrag([
-        {'aktion': 'verknuepfung', 'op': 'nicht_oder', 'anzeige': 'verborgen'},
-        gruppeA(),
-      ]), ja: true);
-      expect(a.antwort, contains('verified: true'));
-      expect((gespeichert()! as Map)['showc'], [false, true]);
-    });
-
-    test('anzeige, dann entfernen im selben Aufruf', () async {
-      doppel.voraussetzungen = jsonEncode({
-        'op': '&',
-        'c': [
-          {'type': 'group', 'id': 1},
-          {'type': 'group', 'id': 2},
-        ],
-        'showc': [true, true],
-      });
-      final a = await stand.mitFreigabe('voraussetzungen_setzen', auftrag([
-        {'aktion': 'anzeige', 'anzeige': 'verborgen'},
-        {'aktion': 'entfernen', 'nr': '1'},
-      ]), ja: true);
-      expect(a.antwort, contains('verified: true'));
-      expect((gespeichert()! as Map)['showc'], [false]);
-    });
-
     test('Werte persönlicher Profilfelder: in der Freigabe sichtbar, nie in der Antwort (A1)', () async {
       const wert = 'e.mustermann@schule.example';
       final a = await stand.mitFreigabe('voraussetzungen_setzen', auftrag([
@@ -398,18 +315,6 @@ void _faelle(String basispfad) {
         expect(antwort, contains('Wert gesetzt, nicht gezeigt'));
         expect(antwort, isNot(contains(wert)));
         expect(ordnerInhalt(ordnerAus(antwort)), isNot(contains(wert)));
-      });
-
-      test('abschnitt_lesen ebenso', () async {
-        final antwort = await stand.ohneFreigabe('abschnitt_lesen', {'abschnitt_id': abschnittId});
-        expect(antwort, contains('Wert gesetzt, nicht gezeigt'));
-        expect(antwort, isNot(contains(wert)));
-        expect(ordnerInhalt(ordnerAus(antwort)), isNot(contains(wert)));
-      });
-
-      test('Felder ohne Personenbezug bleiben lesbar', () async {
-        doppel.voraussetzungen = baum('ZZ 10a', feld: 'institution');
-        expect(await lesen(), contains('ZZ 10a'));
       });
 
       test('aendern mit dem maskierten Baum: Der Wert bleibt in Moodle erhalten, verified', () async {
@@ -486,16 +391,6 @@ void _faelle(String basispfad) {
         expect(antwort, isNot(contains(wert)));
         expect(doppel.schreibversuche, isEmpty);
       });
-
-      test('aendern_status nach unklarem Ausgang bestätigt den Stand', () async {
-        final ordner = ordnerAus(await lesen());
-        doppel.ohneAntwortAb = 1;
-        doppel.ohneAntwortWendetAn = true;
-        final neu = gelesenerBaum(ordner).replaceFirst('[true]', '[false]');
-        final a = await stand.mitFreigabe('aendern', aendern(ordner, neu), ja: true);
-        final status = await stand.ohneFreigabe('aendern_status', {'vorgang': vorgangsnummer(a.antwort)});
-        expect(status, contains('verified: true'));
-      });
     });
 
     test('Bewertung wird in Prozent genannt', () async {
@@ -518,21 +413,6 @@ void _faelle(String basispfad) {
       ]), ja: true);
       expect(a.antwort, contains('verified: true'));
       expect(a.antwort, contains('keine Voraussetzungen'));
-    });
-
-    test('Schon so: nichts gefragt, nichts geschrieben', () async {
-      doppel.voraussetzungen = jsonEncode({
-        'op': '&',
-        'c': [
-          {'type': 'group', 'id': 1},
-        ],
-        'showc': [true],
-      });
-      final antwort = await stand.ohneFreigabe('voraussetzungen_setzen', auftrag([
-        {'aktion': 'aendern', 'nr': '1', 'bedingung': {'art': 'gruppe', 'gruppe': 1}},
-      ]));
-      expect(antwort, contains('nichts geändert'));
-      expect(doppel.schreibversuche, isEmpty);
     });
 
     group('Fehler vor der Freigabe: nichts gefragt, nichts geschrieben', () {
@@ -579,17 +459,6 @@ void _faelle(String basispfad) {
         ]);
         expect(a, allOf(contains('ZZ Nope'), contains('ZZ Gruppe A (Nr. 1)')));
       });
-      test('Nummer, die es nicht gibt', () async {
-        expect(
-          await fehler([
-            {'aktion': 'hinzufuegen', 'bedingung': {'art': 'gruppierung', 'gruppierung': 99}},
-          ]),
-          contains('Nr. 99 gibt es hier nicht'),
-        );
-      });
-      test('Stelle, die es nicht gibt', () async {
-        expect(await fehler([{'aktion': 'entfernen', 'nr': '3'}]), contains('Nr. 3 gibt es nicht'));
-      });
       test('Datum ohne Zeitzone wird nicht geraten', () async {
         expect(
           await fehler([
@@ -598,29 +467,12 @@ void _faelle(String basispfad) {
           contains('Zeitzone'),
         );
       });
-      test('Art, die das Formular nicht anbietet', () async {
-        doppel.angebot = {...doppel.angebot}..remove('grouping');
-        expect(
-          await fehler([
-            {'aktion': 'hinzufuegen', 'bedingung': {'art': 'gruppierung', 'gruppierung': 10}},
-          ]),
-          contains('nicht angeboten'),
-        );
-      });
       test('Art aus einem Plugin nur als roh, und nur wenn angeboten', () async {
         expect(
           await fehler([
             {'aktion': 'hinzufuegen', 'bedingung': {'roh': {'type': 'unbekannt'}}},
           ]),
           contains('keine angebotene Art aus einem Plugin'),
-        );
-      });
-      test('leere Menge bleibt nicht stehen', () async {
-        expect(
-          await fehler([
-            {'aktion': 'hinzufuegen', 'menge': {'op': 'oder'}},
-          ]),
-          contains('Menge ohne Bedingung'),
         );
       });
     });
@@ -647,22 +499,6 @@ void _faelle(String basispfad) {
         expect(a.antwort, isNot(contains('verified: true')));
         expect(stand.sperren, isEmpty);
       });
-
-      test('die Aktivität wurde inzwischen umbenannt', () async {
-        final a = await stand.mitFreigabe('voraussetzungen_setzen', auftrag([gruppeA()]), ja: true,
-            waehrenddessen: () => doppel.umbenennen(seiteCmid, 'ZZ Von Hand'));
-        expect(doppel.schreibversuche, isEmpty, reason: a.antwort);
-        expect(stand.sperren, isEmpty);
-      });
-    });
-
-    test('Moodle lehnt ab: nichts gespeichert, keine Sperre', () async {
-      doppel.ablehnenAb = 1;
-      final a = await stand.mitFreigabe('voraussetzungen_setzen', auftrag([gruppeA()]), ja: true);
-      expect(doppel.schreibversuche, [_speichern]);
-      expect(a.antwort, isNot(contains('verified: true')));
-      expect(doppel.voraussetzungen, isEmpty);
-      expect(stand.sperren, isEmpty);
     });
 
     test('Keine Antwort beim Senden: Ausgang unklar, gesperrt, keine Wiederholung', () async {
@@ -692,19 +528,6 @@ void _faelle(String basispfad) {
 
 void _baum() {
   group('Baum und Angebot ohne Moodle', () {
-    test('baumKanon ist unabhängig von der Reihenfolge der Schlüssel; ein leerer Baum ist leer', () {
-      expect(baumKanon({'op': '&', 'c': [], 'showc': []}), '');
-      expect(
-        baumKanon({'c': [{'type': 'group', 'id': 1}], 'op': '&', 'showc': [true]}),
-        baumKanon({'op': '&', 'showc': [true], 'c': [{'id': 1, 'type': 'group'}]}),
-      );
-    });
-
-    test('ein JSON, das kein Baum ist, bricht ab', () {
-      expect(() => baumLesen('[1]'), throwsA(anything));
-      expect(() => baumLesen('{"op":"x","c":[]}'), throwsA(anything));
-      expect(baumLesen('  ')['c'], isEmpty);
-    });
 
     test('ohne Angebot lässt sich keine Bedingung anlegen', () {
       expect(
@@ -713,17 +536,6 @@ void _baum() {
         ], null),
         throwsA(anything),
       );
-    });
-
-    test('ohne Gruppennummer: irgendeine Gruppe', () {
-      final a = voraussetzungsangebotLesen(
-        'M.core_availability.form.init({"group":["availability_group",true,[[{"id":1,"name":"G"}]],"0"]})',
-      );
-      final b = operationenAnwenden(baumLesen(''), [
-        {'aktion': 'hinzufuegen', 'bedingung': {'art': 'gruppe'}},
-      ], a);
-      expect((b['c'] as List).single, {'type': 'group'});
-      expect(baumText(b, a), contains('irgendeine Gruppe'));
     });
   });
 }

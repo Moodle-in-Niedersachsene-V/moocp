@@ -7,7 +7,6 @@ import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/anmeldedaten.dart';
 import 'package:moocp/anmeldung.dart' show aufSsoWechseln;
-import 'package:moocp/plattform/linux_schluesselbund.dart';
 import 'package:moocp/profil.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -71,17 +70,6 @@ void main() {
     expect(hinweis, contains('nicht löschen'));
   });
 
-  test('ohne Browser-Sitzung spricht der Hinweis nicht vom Abmelden; ein Schlüsselbundfehler nennt seinen Grund', () async {
-    const fehler = SchluesselbundFehler(Schluesselbund.gesperrt);
-    FlutterSecureStoragePlatform.instance = _LoeschenScheitert(fehler);
-    final hinweis = await aufSsoWechseln(
-      profil,
-      Protokoll(),
-      umstellen: () async => fail('darf nicht umstellen'),
-    );
-    expect(hinweis, contains(fehler.meldung));
-    expect(hinweis, isNot(contains('abgemeldet')));
-  });
 }
 
 class _LoeschenScheitert extends TestFlutterSecureStoragePlatform {

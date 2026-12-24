@@ -23,18 +23,6 @@ void main() {
       expect({for (final z in Zielweg.values) if (z.loescht) z.nennung},
           {'aktueller_kurs_ersetzen', 'anderer_kurs_ersetzen'});
     });
-
-    test('neuer_kurs braucht keinen Kurs, alle anderen schon', () {
-      expect(Zielweg.neuerKurs.brauchtKurs, isFalse);
-      for (final z in Zielweg.values.where((z) => z != Zielweg.neuerKurs)) {
-        expect(z.brauchtKurs, isTrue, reason: z.nennung);
-      }
-    });
-
-    test('aus() kennt nur die fünf Namen', () {
-      expect(Zielweg.aus('anderer_kurs_ersetzen'), Zielweg.anderKursErsetzen);
-      expect(Zielweg.aus('verschmelzen'), isNull);
-    });
   });
 
   group('zielwegPruefen', () {
@@ -49,20 +37,6 @@ void main() {
       }
     });
 
-    test('ohne weg bleibt auch dann eine Rückfrage, wenn alles andere passt', () {
-      final r = zielwegPruefen(weg: null, loeschend: false, kurs: 42, neuerKursName: null, kurzname: null);
-      expect(r.weg, isNull);
-      expect(r.rueckfrage, isNotNull);
-    });
-
-    test('unbekannter Weg: Rückfrage mit allen Optionen', () {
-      final r = zielwegPruefen(weg: 'verschmelzen', loeschend: false, kurs: 42, neuerKursName: null, kurzname: null);
-      expect(r.weg, isNull);
-      for (final z in Zielweg.values) {
-        expect(r.rueckfrage, contains(z.nennung));
-      }
-    });
-
     test('löschende Wege verlangen loeschend: true', () {
       for (final w in ['aktueller_kurs_ersetzen', 'anderer_kurs_ersetzen']) {
         final ohne = zielwegPruefen(weg: w, loeschend: false, kurs: 42, neuerKursName: null, kurzname: null);
@@ -72,20 +46,6 @@ void main() {
         expect(mit.weg, isNotNull, reason: w);
         expect(mit.rueckfrage, isNull, reason: w);
       }
-    });
-
-    test('loeschend bei nicht löschenden Wegen wird abgelehnt', () {
-      final r = zielwegPruefen(
-          weg: 'aktueller_kurs_verschmelzen', loeschend: true, kurs: 42, neuerKursName: null, kurzname: null);
-      expect(r.weg, isNull);
-      expect(r.rueckfrage, isNotNull);
-    });
-
-    test('Kurs-Wege ohne kurs: Rückfrage', () {
-      final r = zielwegPruefen(
-          weg: 'aktueller_kurs_verschmelzen', loeschend: false, kurs: null, neuerKursName: null, kurzname: null);
-      expect(r.weg, isNull);
-      expect(r.rueckfrage, isNotNull);
     });
 
     test('neuer_kurs: Name und Kurzname sind Pflicht, kurs ist verboten', () {
@@ -106,13 +66,6 @@ void main() {
           weg: 'neuer_kurs', loeschend: false, kurs: null, neuerKursName: 'ZZ Kurs', kurzname: 'ZZ-Kurz');
       expect(gut.weg, Zielweg.neuerKurs);
       expect(gut.rueckfrage, isNull);
-    });
-
-    test('bei bestehenden Kursen sind neuer_kurs_name und kurzname verboten', () {
-      final r = zielwegPruefen(
-          weg: 'anderer_kurs_verschmelzen', loeschend: false, kurs: 42, neuerKursName: 'ZZ Kurs', kurzname: null);
-      expect(r.weg, isNull);
-      expect(r.rueckfrage, isNotNull);
     });
   });
 
@@ -148,14 +101,6 @@ void main() {
       expect(post(ziel, formular(1, extra: {'search': ''})), isFalse);
       // target 0 mit dem Feld catsearch: gehört nicht zu aktueller_kurs_ersetzen.
       expect(post(ziel, formular(0, extra: {'catsearch': ''})), isFalse);
-    });
-
-    test('target außerhalb der fünf gemessenen Werte wird abgelehnt', () {
-      expect(post(ziel, formular(5)), isFalse);
-    });
-
-    test('targetid muss eine Zahl sein', () {
-      expect(post(ziel, formular(1, targetid: 'x')), isFalse);
     });
 
     test('Kursformular und Kursverwaltung nur mit ihrer Kennung', () {

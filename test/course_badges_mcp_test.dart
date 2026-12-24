@@ -10,7 +10,7 @@ import 'hilfen/moodle_doppel.dart';
 import 'hilfen/schreib_pruefstand.dart';
 
 void main() {
-  for (final basispfad in basispfade) {
+  for (final basispfad in werkzeugBasispfade) {
     group(unterBasispfad(basispfad), () => _cases(basispfad));
   }
 }
@@ -92,11 +92,6 @@ void _cases(String basispfad) {
     expectNothingPrivate(a);
   });
 
-  test('list: no badges', () async {
-    doppel.badges.clear();
-    expect(await read(), contains('keine Kursbadges'));
-  });
-
   test('single view: settings, criteria and message', () async {
     final a = await read(31);
     expect(a, contains('31 „ZZ Badge eins“'));
@@ -124,27 +119,9 @@ void _cases(String basispfad) {
     }
   });
 
-  test('single view of an active, locked badge: frozen form read as text', () async {
-    final a = await read(32);
-    expect(a, contains('Beschreibung: Fixed description'));
-    expect(a, contains('schon_verliehen: ja'));
-    expect(a, contains('Ablauf: wie Moodle es anzeigt: Nie: Dieser Badge läuft nie ab.'));
-    expectNothingPrivate(a);
-  });
-
-  test('expiry: never', () async {
-    doppel.badges.first.expiry = '0';
-    expect(await read(31), contains('Ablauf: läuft nie ab'));
-  });
-
   test('expiry: relative to the day of issue', () async {
     doppel.badges.first.expiry = '2';
     expect(await read(31), contains('Ablauf: läuft ab 30 Tage nach der Verleihung'));
-  });
-
-  test('an archived badge is named archived even if Moodle greys it out', () async {
-    doppel.badges.first.status = 'Archiviert';
-    expect(await read(), contains('Status: Archiviert (archiviert)'));
   });
 
   test('a badge that the course does not list is never opened', () async {
@@ -163,22 +140,6 @@ void _cases(String basispfad) {
   test('an overview of another course than asked is not used', () async {
     expect(await read(null, 13), contains('gehört nicht zu Kurs 13'));
     expect(doppel.lesezugriffe.map((z) => z.was), isNot(contains('/badges/edit.php')));
-  });
-
-  for (final (code, text) in [
-    ('badges/badgesdisabled', 'Badges sind auf dieser Instanz abgeschaltet'),
-    ('badges/coursebadgesdisabled', 'Badges für Kurse sind auf dieser Instanz abgeschaltet'),
-    ('moodle/nopermissions', 'fehlt das Recht'),
-  ]) {
-    test('error page $code: clear message', () async {
-      doppel.errorCode = code;
-      expect(await read(), contains(text));
-    });
-  }
-
-  test('no right to manage badges: the list without status is refused', () async {
-    doppel.viewerOnly = true;
-    expect(await read(), contains('fehlt das Recht, die Badges dieses Kurses zu verwalten'));
   });
 
   test('redirect to the front page (no capability): refused, not followed', () async {

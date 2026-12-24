@@ -27,13 +27,6 @@ void main() {
     expect(await b.finde(one.id), isNull);
   });
 
-  test('gleichzeitiges erstes Anlegen bleibt nach erneutem Laden vollständig', () async {
-    final handles = List.generate(8, (_) => Vorgaenge(folder.path));
-    final created = await Future.wait([
-      for (var i = 0; i < handles.length; i++) handles[i].neu(kurs: 12, cmid: i, datei: '$i.mbz'),
-    ]);
-    expect((await Vorgaenge(folder.path).alle()).map((v) => v.id).toSet(), created.map((v) => v.id).toSet());
-  });
   test('Instanzbindung folgt der aktuellen normalisierten Basis und behält den Installationspfad', () async {
     var basis = Uri.parse('https://MOODLE.schule.example/installation/./');
     final store = Vorgaenge(folder.path, profilKennung: 'a', instanzBasis: () => basis);

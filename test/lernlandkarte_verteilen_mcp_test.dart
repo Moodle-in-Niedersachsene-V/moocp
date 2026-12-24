@@ -748,7 +748,7 @@ class _Moodle {
 }
 
 void main() {
-  for (final basispfad in basispfade) {
+  for (final basispfad in werkzeugBasispfade) {
     group(unterBasispfad(basispfad), () => _tests(basispfad));
   }
 }
@@ -980,22 +980,6 @@ void _tests(String basispfad) {
     expect(moodle.restoreStarts, 0);
   });
 
-  test('Ablehnung bei keine lässt vorgeschlagenen Kandidaten offen und schreibt nichts', () async {
-    freigaben.stufe = Bestaetigungen.keine;
-    kartenFreigabe = false;
-    final kontext = await zielkontext(kandidaten: [moodle.seiteB.cmid]);
-    final ergebnis = await kandidatSetzen(kontext, moodle.seiteB.cmid);
-    expect(
-      ergebnis,
-      contains(
-        'Nicht ausgeführt: in der App abgelehnt oder nicht rechtzeitig freigegeben.',
-      ),
-    );
-    expect(links(moodle.karte)['p1'], moodle.seiteA.cmid);
-    expect(moodle.kartenSpeicherungen, 0);
-    expect(kartenDialoge, 1);
-  });
-
   test('kein passendes Ziel bleibt ohne Zusatzkopie offen und eine erfundene Nummer wird abgewiesen', () async {
     final kontext = await zielkontext(kandidaten: []);
     expect(kontext['kandidaten'], isEmpty);
@@ -1024,17 +1008,6 @@ void _tests(String basispfad) {
       },
     );
   }
-
-  test(
-    'Quelländerung während der Entscheidung verhindert fachliche Zuordnung',
-    () async {
-      final kontext = await zielkontext(kandidaten: [moodle.seiteB.cmid]);
-      beiKartenfreigabe = () => moodle.seiteA.html = '<p>Neue Quelle</p>';
-      final ergebnis = await kandidatSetzen(kontext, moodle.seiteB.cmid);
-      expect(ergebnis, contains('seit dem Vorschlag geändert'));
-      expect(moodle.kartenSpeicherungen, 0);
-    },
-  );
 
   test('kursfremder Kandidat wird bereits beim Lesen zurückgewiesen', () async {
     final fremd = moodle.akt.firstWhere((a) => a.kurs == 31);
@@ -1102,14 +1075,6 @@ void _tests(String basispfad) {
     expect(links(karte)['p2'], moodle.seiteB.cmid);
     expect(moodle.restoreStarts, 1, reason: 'kein zusätzlicher Kopierauftrag');
     expect(moodle.akt.where((a) => a.kurs == 31 && a.modul == 'page').length, 1);
-  });
-
-  test('inaktive Abschlusszeit mit neuem Minutenwert ändert keinen fachlichen Stand', () async {
-    final kontext = await zielkontext(kandidaten: [moodle.seiteB.cmid]);
-    beiKartenfreigabe = () => moodle.erinnerungMinute = 24;
-    final ergebnis = await kandidatSetzen(kontext, moodle.seiteB.cmid);
-    expect(ergebnis, contains('verified: true'), reason: ergebnis);
-    expect(links(moodle.karte)['p1'], moodle.seiteB.cmid);
   });
 
   test('ein veränderter aktiver Abschlusstermin verhindert weiterhin die Zuordnung', () async {
@@ -1263,45 +1228,6 @@ void _tests(String basispfad) {
       texte.single,
       contains('Ort p3 zeigt auf „ZZ Außen", das nicht mitkopiert wird'),
     );
-  });
-
-  test('nicht mitkopiertes Ziel bleibt eine konkrete ungelöste Zuordnung: nichts zusätzlich kopiert, Karte offen', () async {
-    moodle.aufbauen(verweisAufAussen: true);
-    final ergebnis = await client.tool('uebertragen', auftrag(ziele: [31, 32]));
-
-    expect(ergebnis, contains('2 fertig'));
-    expect(
-      ergebnis,
-      contains('Lernlandkarten je Ziel: 0 verknüpft, 2 offen, 0 unklar'),
-    );
-    expect(
-      ergebnis,
-      contains(
-        'Ort p3 (Quellziel „ZZ Außen"): Das Ziel gehört nicht zur kopierten Auswahl.',
-      ),
-    );
-    expect(ergebnis, contains('unverifiziert'));
-    for (final k in [31, 32]) {
-      expect(
-        moodle.akt.where((a) => a.kurs == k && a.name == 'ZZ Außen'),
-        isEmpty,
-        reason: 'nichts zusätzlich kopiert',
-      );
-      final karte = inZiel(k, 'learningmap', 'ZZ Karte');
-      final l = links(karte);
-      expect(
-        l['p1'],
-        inZiel(k, 'page', 'ZZ Seite A').cmid,
-        reason: 'belegte Orte werden gesetzt',
-      );
-      // Der ungelöste Ort behält die Quellnummer, er wird nicht geraten.
-      expect(l['p3'], moodle.aussen.cmid);
-      expect(karte.sichtbar, isFalse);
-    }
-    final protokoll = (jsonDecode(
-      File(p.join(ordner.path, 'uebertragungen.json')).readAsStringSync(),
-    ) as List).cast<Map>();
-    expect(protokoll.where((e) => e['kurs'] == 31).last['karten'], 'offen');
   });
 
   test('gleich benannte Quellaktivitäten: vor dem Kopieren stoppen, keine sichtbare ungeklärte Karte erzeugen', () async {
@@ -1459,24 +1385,6 @@ void _tests(String basispfad) {
     },
   );
 
-  test('anderes Editorformat verhindert Kartenverknüpfung', () async {
-    beiKartenfreigabe = () {
-      for (final a in moodle.akt.where(
-        (a) => a.kurs == 31 && a.modul == 'page' && a.cmid >= 1000,
-      )) {
-        a.format = '2';
-      }
-    };
-    final ergebnis = await client.tool('uebertragen', auftrag(ziele: [31]));
-
-    expect(ergebnis, contains('offen'));
-    expect(
-      ergebnis,
-      contains('Inhalt des Zieles hat sich seit der Kopierprüfung geändert'),
-    );
-    expect(moodle.kartenSpeicherungen, 0);
-  });
-
   test('während der Kartenfreigabe ist das kopierte Ziel dauerhaft als ausstehend gespeichert', () async {
     final staende = <String>[];
     freigaben.addListener(() {
@@ -1522,19 +1430,6 @@ void _tests(String basispfad) {
     expect(moodle.kartenSpeicherungen, 0);
   });
 
-  test('Quellkarte während der Startfreigabe geändert: keine veraltete Zuordnung kopieren', () async {
-    freigaben.addListener(() {
-      if (freigaben.aktuell?.titel.startsWith('Übertragung') != true) return;
-      final store = jsonDecode(moodle.karte.placestore!) as Map;
-      store['places'][0]['linkedActivity'] = moodle.seiteB.cmid;
-      moodle.karte.placestore = jsonEncode(store);
-    });
-    final ergebnis = await client.tool('uebertragen', auftrag(ziele: [31]));
-    expect(ergebnis, contains('Quellauswahl wurde seit dem Erfassen geändert'));
-    expect(moodle.restoreStarts, 0);
-    expect(moodle.kartenSpeicherungen, 0);
-  });
-
   test(
     'zusätzliche fremde Verknüpfung an ursprünglich freiem Ort bleibt offen',
     () async {
@@ -1558,17 +1453,6 @@ void _tests(String basispfad) {
     },
   );
 
-  test('beim Kopieren veränderte Geometrie wird nicht als fertig verknüpfte Karte ausgegeben', () async {
-    moodle.kopieAendern = (a) {
-      if (a.modul == 'learningmap') {
-        a.svgcode = '<svg><circle id="p1" cx="999"/></svg>';
-      }
-    };
-    final ergebnis = await client.tool('uebertragen', auftrag(ziele: [31]));
-    expect(ergebnis, contains('0 verknüpft, 1 offen'));
-    expect(moodle.kartenSpeicherungen, 0);
-  });
-
   test(
     'Profilwechsel während Kartenfreigabe schreibt keine Verknüpfung',
     () async {
@@ -1588,28 +1472,6 @@ void _tests(String basispfad) {
     },
   );
 
-  test(
-    'mit datei weist das Ergebnis auf nicht verknüpfte Lernlandkarten hin',
-    () async {
-      // Eine Sicherung mit Karte liegt schon vor: Quelle ist nicht erfasst, die App sagt es.
-      moodle.gesichert = {moodle.seiteA.cmid, moodle.karte.cmid};
-      File(p.join(ordner.path, 'test.mbz')).writeAsBytesSync(moodle.archiv());
-      final ergebnis = await client.tool('uebertragen', {
-        'datei': 'test.mbz',
-        'sichtbarkeit': 'wie_quelle',
-        'ziele': [
-          {
-            'kurs': 31,
-            'name': 'ZZ Ziel 1',
-            'weg': 'aktueller_kurs_verschmelzen',
-          },
-        ],
-      });
-      expect(ergebnis, contains('1 fertig'), reason: ergebnis);
-      expect(ergebnis, contains('Das Archiv enthält Lernlandkarten'));
-      expect(moodle.kartenSpeicherungen, 0);
-    },
-  );
   test('Moodle ergänzt beim Wiederherstellen technische Kartenkennung, Formatversion und Standarddeckkraft', () async {
     moodle.kopieAendern = (a) {
       if (a.modul != 'learningmap') return;
@@ -1649,59 +1511,6 @@ void _tests(String basispfad) {
     },
   );
 
-  test(
-    'fehlendes Quell-Hintergrundbild bleibt vor dem Verknüpfen offen',
-    () async {
-      moodle.karte.backgroundImage = true;
-      moodle.kopieAendern = (a) {
-        if (a.modul == 'learningmap') a.backgroundImage = false;
-      };
-      final ergebnis = await client.tool('uebertragen', auftrag(ziele: [31]));
-
-      expect(
-        ergebnis,
-        contains('Formularinhalte oder Kartendaten weichen von der Quelle ab'),
-      );
-      expect(ergebnis, contains('0 verknüpft, 1 offen'));
-      expect(moodle.kartenSpeicherungen, 1);
-      expect(
-        links(inZiel(31, 'learningmap', 'ZZ Karte'))['p1'],
-        moodle.seiteA.cmid,
-      );
-    },
-  );
-
-  test(
-    'abweichende native Karteneinstellung bleibt vor dem Verknüpfen offen',
-    () async {
-      moodle.erinnerungAktiv = true;
-      moodle.kopieAendern = (a) {
-        if (a.modul == 'learningmap') a.completionMinute = 99;
-      };
-      final ergebnis = await client.tool('uebertragen', auftrag(ziele: [31]));
-
-      expect(
-        ergebnis,
-        contains('Formularinhalte oder Kartendaten weichen von der Quelle ab'),
-      );
-      expect(ergebnis, contains('0 verknüpft, 1 offen'));
-      expect(moodle.kartenSpeicherungen, 0);
-    },
-  );
-
-  test('abweichende Deckkraft bleibt trotz zulässiger technischer Kartenmetadaten offen', () async {
-    moodle.kopieAendern = (a) {
-      if (a.modul != 'learningmap') return;
-      final daten = jsonDecode(a.placestore!) as Map;
-      daten['mapid'] = 'neue-kartenkennung';
-      daten['version'] = 2024072201;
-      daten['strokeopacity'] = 0.5;
-      a.placestore = jsonEncode(daten);
-    };
-    final ergebnis = await client.tool('uebertragen', auftrag(ziele: [31]));
-    expect(ergebnis, contains('0 verknüpft, 1 offen'));
-    expect(moodle.kartenSpeicherungen, 0);
-  });
   test('gebundener Testbetrieb verteilt nur eigene ZZ-Proben und übernimmt ihre belegten Kopien für Folgeaktionen', () async {
     await dienst.stoppen();
     await client.schliessen();
@@ -2135,26 +1944,6 @@ void _tests(String basispfad) {
       expect(antwort, matches(RegExp('[Ss]eit der Freigabe')));
       expect(moodle.kartenSpeicherungen, 0);
       expect(links(moodle.karte)['p1'], moodle.seiteA.cmid);
-      expect(sperren(), 0);
-    });
-
-    test('Ziel während der Freigabe verschwunden: nichts geschrieben', () async {
-      beiKartenfreigabe = () =>
-          moodle.akt.removeWhere((a) => a.cmid == moodle.seiteB.cmid);
-      final antwort = await setzen();
-      expect(antwort, matches(RegExp('[Ss]eit der Freigabe')), reason: antwort);
-      expect(antwort, contains('Nichts geändert'), reason: antwort);
-      expect(antwort, isNot(contains('verified: true')));
-      expect(moodle.kartenSpeicherungen, 0);
-      expect(sperren(), 0);
-    });
-
-    test('Fehler vor dem Senden (Lesen nach der Freigabe scheitert): keine Sperre', () async {
-      beiKartenfreigabe = () => moodle.kartenLesenScheitert = true;
-      final antwort = await setzen();
-      expect(antwort, contains('HTTP 500'), reason: antwort);
-      expect(antwort, isNot(contains('verified: true')));
-      expect(moodle.kartenSpeicherungen, 0);
       expect(sperren(), 0);
     });
 

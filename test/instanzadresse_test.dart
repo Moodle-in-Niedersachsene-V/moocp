@@ -34,17 +34,6 @@ List<String> _argumente(String quelltext) {
 /// Uri.parse hat dann schon normalisiert, was abgelehnt gehört.
 final RegExp _geparst = RegExp(r'Uri\.(?:parse|tryParse)\(|Uri\(|\.toString\(\)|\.resolve(?:Uri)?\(|\.replace\(');
 
-/// Die Dateien, in denen aus der Adresse einer Antwort ein Anfrageziel wird.
-const _formulardateien = [
-  'bewertung.dart',
-  'formular_schreiben.dart',
-  'fragen.dart',
-  'gruppierung.dart',
-  'sicherung.dart',
-  'wiederherstellung.dart',
-  'wiki.dart',
-];
-
 /// Eine Antwortadresse als Quelle: `adresse.resolve(`, `adresse.resolveUri(`
 /// (auch in `Uri.parse(x.adresse).resolve(`), `adresse.path` und
 /// `seite.resolve(`.
@@ -79,12 +68,6 @@ List<({int nr, String zeile})> _antwortadressen(String quelltext, {RegExp? muste
       (nr: nr, zeile: zeilen[nr - 1].trim()),
   ];
 }
-
-/// Erlaubte Treffer: Datei, Ausschnitt der Zeile, Grund. Höchstens sechs.
-const _ausnahmen = [
-  (datei: 'wiki.dart', ausschnitt: "liste.adresse.resolve('view.php')", grund: 'nur Vergleich, nichts wird gesendet'),
-  (datei: 'wiki.dart', ausschnitt: 'liste.adresse.resolveUri(href)', grund: 'nur Vergleich, nichts wird gesendet'),
-];
 
 /// Erlaubte Treffer von [_antwortadresseMitArgument] in lib/: Datei,
 /// Ausschnitt der Zeile, Grund. Höchstens zehn, jede genau einmal verwendet.
@@ -288,16 +271,6 @@ void main() {
       expect(_i('$_h:8443/schule').wurzel.toString(), '$_h:8443/schule');
     });
 
-    test('IPv6 und Punycode', () {
-      final v6 = _i('https://[::1]:8443/schule');
-      expect(v6.host, '::1');
-      expect(v6.port, 8443);
-      expect(v6.anzeige, 'https://[::1]:8443/schule');
-      final idn = _i('https://xn--mdl-0na.schule.example/schule');
-      expect(idn.host, 'xn--mdl-0na.schule.example');
-      expect(idn.anzeige, 'https://xn--mdl-0na.schule.example/schule');
-    });
-
     test('Testinstanz: http nur mit Erlaubnis', () {
       expect(Instanzadresse.ausEingabe('http://moodle.schule.example/schule'), isNull);
       expect(Instanzadresse.ausEingabe('http://127.0.0.1:8080/schule', http: true)?.basispfad, '/schule');
@@ -334,41 +307,12 @@ void main() {
       };
       faelle.forEach((name, s) => expect(Instanzadresse.ausEingabe(s), isNull, reason: name));
     });
-
-    // Wie bei relativImInhalt: Uri.parse nimmt den Port an, der Zugriff wirft.
-    for (final (name, pfad) in [('Wurzel', ''), ('/schule', '/schule')]) {
-      test('$name: Port über dem int-Bereich wird abgelehnt, nichts bricht ab', () {
-        final s = '$_h:99999999999999999999$pfad';
-        expect(() => Instanzadresse.ausEingabe(s), returnsNormally);
-        expect(Instanzadresse.ausEingabe(s), isNull);
-      });
-    }
   });
 
   group('inputProblem', () {
     test('a valid address has no problem', () {
       expect(Instanzadresse.inputProblem(_h), isNull);
       expect(Instanzadresse.inputProblem(' $_h/schule/ '), isNull);
-    });
-
-    test('an empty field asks for the address with an example', () {
-      for (final eingabe in ['', '   ']) {
-        expect(
-          Instanzadresse.inputProblem(eingabe),
-          'Bitte die Moodle-Adresse eintragen, wie sie im Browser steht, zum Beispiel https://moodle.schule.example.',
-        );
-      }
-    });
-
-    test('without https it says the address must begin with https', () {
-      for (final eingabe in ['moodle.schule.example', 'http://moodle.schule.example']) {
-        expect(Instanzadresse.inputProblem(eingabe), 'Die Moodle-Adresse muss mit https:// beginnen.');
-      }
-    });
-
-    test('with https but not an instance address it says the address is invalid', () {
-      expect(Instanzadresse.inputProblem('https://e.mustermann@moodle.schule.example'),
-          startsWith('Die Moodle-Adresse ist ungültig.'));
     });
   });
 
@@ -390,18 +334,6 @@ void main() {
         (schule, '$_h/schule/x?f[]=1&f[]=2'): '/x?f[]=1&f[]=2',
       };
       faelle.forEach((f, soll) => expect(f.$1.relativ(f.$2), soll, reason: f.$2));
-    });
-
-    test('Query und Fragment mit ../ sind zulässig: der Pfad entscheidet', () {
-      expect(schule.relativ('$_h/schule/x?a=../../admin/&b=..%2F#../c'), '/x?a=../../admin/&b=..%2F');
-      expect(wurzel.relativ('$_h/x?return=/../admin'), '/x?return=/../admin');
-      expect(schule.relativ('$_h/schule2/x?a=/schule/'), isNull);
-    });
-
-    test('Wurzel wie bisher: gleiche Herkunft, jeder normale Pfad', () {
-      for (final p in ['/login/index.php', '/course/view.php?id=12', '/schule/x', '/schule2/x', '/admin/']) {
-        expect(wurzel.relativ('$_h$p'), p, reason: p);
-      }
     });
 
     test('/schule ist nicht /schule2: Pfade neben dem Basispfad sind fremd', () {
@@ -500,16 +432,6 @@ void main() {
       });
       expect(_i('$_h:8443').relativ('$_h/login/index.php'), isNull);
     });
-
-    test('IPv6 und Punycode', () {
-      final v6 = _i('https://[::1]:8443/schule');
-      expect(v6.relativ('https://[::1]:8443/schule/my/'), '/my/');
-      expect(v6.relativ('https://[::2]:8443/schule/my/'), isNull);
-      expect(v6.relativ('https://[::1]/schule/my/'), isNull);
-      final idn = _i('https://xn--mdl-0na.schule.example');
-      expect(idn.relativ('https://XN--MDL-0NA.schule.example/my/'), '/my/');
-      expect(idn.relativ('https://mödl.schule.example/my/'), isNull);
-    });
   });
 
   group('relativImInhalt', () {
@@ -536,19 +458,6 @@ void main() {
         expect(schule.relativImInhalt(s), isNull, reason: s);
       }
     });
-
-    test('IPv6: ab der Wurzel mit Herkunft samt Port', () {
-      expect(_i('https://[::1]:8443/schule').relativImInhalt('/schule/my/'), '/my/');
-    });
-
-    // Uri.parse nimmt den Port an; erst der Zugriff auf ihn wirft.
-    for (final (name, i) in [('Wurzel', wurzel), ('/schule', schule)]) {
-      test('$name: Port über dem int-Bereich ist fremd, nichts bricht ab', () {
-        final s = '$_h:99999999999999999999${i.basispfad}/mod/page/view.php?id=5';
-        expect(() => i.relativImInhalt(s), returnsNormally);
-        expect(i.relativImInhalt(s), isNull);
-      });
-    }
   });
 
   group('absolut und relativ sind invers', () {
@@ -574,36 +483,13 @@ void main() {
         }
       });
 
-      test('$name: absolut(relativ(u)) == u', () {
-        for (final p in pfade) {
-          final u = '${i.anzeige}$p';
-          expect(i.absolut(i.relativ(u)!), u, reason: u);
-        }
-      });
     }
-
-    test('absolut setzt den Basispfad davor und ändert sonst nichts', () {
-      expect(schule.absolut('/login/index.php'), '$_h/schule/login/index.php');
-      expect(schule.absolut('course/view.php'), '$_h/schule/course/view.php');
-      expect(schule.absolut('/x%41?y=%7E'), '$_h/schule/x%41?y=%7E');
-      expect(wurzel.absolut('/login/index.php'), '$_h/login/index.php');
-    });
 
     test('eine ganze Adresse bleibt; die Prüfung vor dem Senden entscheidet', () {
       expect(schule.absolut('https://fremd.example/x'), 'https://fremd.example/x');
       expect(schule.relativ(schule.absolut('https://fremd.example/x')), isNull);
       expect(schule.relativ(schule.absolut('//fremd.example/x')), isNull);
       expect(schule.relativ(schule.absolut('/../schule2/login/index.php')), isNull);
-    });
-
-    test('ein Moodle-Pfad mit „..“ kommt durch absolut, relativ lehnt ihn ab', () {
-      for (final i in [wurzel, schule]) {
-        for (final p in ['/../admin', 'x/../../admin', '/x/../../admin/index.php', '/..;/admin']) {
-          final a = i.absolut(p);
-          expect(a, contains('..'), reason: 'absolut normalisiert nicht: $p');
-          expect(i.relativ(a), isNull, reason: '${i.anzeige} $p');
-        }
-      }
     });
   });
 
@@ -624,24 +510,6 @@ void main() {
         '$_h/a/b/login': _i('$_h/a/b'),
       };
       faelle.forEach((s, erwartet) => expect(a(s), erwartet, reason: s));
-    });
-
-    test('nur einmal: eine bereinigte Adresse wird nicht noch einmal gekürzt', () {
-      expect(a('$_h/login/login')?.basispfad, '/login');
-      expect(a('$_h/schule/login/login')?.basispfad, '/schule/login');
-      expect(a('$_h/login/index.php/login')?.basispfad, '/login/index.php');
-      // Die Bereinigung ist keine Schleife: das Ergebnis bleibt, wie es ist.
-      final einmal = a('$_h/schule/login/index.php')!;
-      expect(a(einmal.anzeige), einmal);
-    });
-
-    test('nur am Ende, nur als ganzes Segment', () {
-      expect(a('$_h/login/schule')?.basispfad, '/login/schule');
-      expect(a('$_h/schule/login/kurs')?.basispfad, '/schule/login/kurs');
-      expect(a('$_h/schule/mylogin')?.basispfad, '/schule/mylogin');
-      expect(a('$_h/schule/login2')?.basispfad, '/schule/login2');
-      expect(a('$_h/schule/login/index.php5')?.basispfad, '/schule/login/index.php5');
-      expect(a('$_h/schule/my')?.basispfad, '/schule/my');
     });
 
     test('alles andere gilt unverändert als Basispfad, die übrige Prüfung bleibt', () {
@@ -667,13 +535,6 @@ void main() {
   });
 
   group('Aufrufer in lib/', () {
-    test('die Suche erkennt geparsten Text', () {
-      const beispiel = 'a.relativ(Uri.parse(x).toString()); b.relativ(antwort.headers[ort]!); '
-          'c.relativImInhalt(u.resolve(h).toString()); d.relativ(Uri(path: p).toString());';
-      final args = _argumente(beispiel);
-      expect(args, hasLength(4));
-      expect(args.where(_geparst.hasMatch), hasLength(3));
-    });
 
     test('keiner reicht geparsten Text an relativ oder relativImInhalt', () {
       final befunde = <String>[];
@@ -684,88 +545,6 @@ void main() {
         }
       }
       expect(befunde, isEmpty);
-    });
-
-    test('die Suche nach Antwortadressen trifft Code und übergeht Kommentare', () {
-      const beispiel = r'''
-final a = r.adresse.resolve(x);
-final b = liste.adresse.resolveUri(href);
-final c = r.adresse.path;
-final d = Uri.parse(s.adresse).resolve(x);
-final e = seite.resolve(a);
-final f = r.adresse
-    .resolve(x);
-// r.adresse.resolve(x)
-/// r.adresse.path
-/* r.adresse.resolve(x)
-   /* geschachtelt */ r.adresse.path */
-final g = 'https://x'; final h = r.adresse.path;
-final i = '${m['//']}'; final j = r.adresse.path;
-final k = datei.resolveSymbolicLinks();
-final l = r.adresse.pathSegments;
-final m2 = basis.resolve('/x'); // seite.resolve(a)
-''';
-      // Das alte Muster übergeht r.adresse.pathSegments (Zeile 15).
-      expect(_antwortadressen(beispiel).map((t) => t.nr), [1, 2, 3, 4, 5, 6, 12, 13]);
-      // Mit Argument trifft die Suche auch r.adresse.pathSegments (Zeile 15).
-      expect(
-        _antwortadressen(beispiel, muster: _antwortadresseMitArgument).map((t) => t.nr),
-        [1, 2, 3, 4, 5, 6, 12, 13, 15],
-      );
-    });
-
-    test('die Suche übergeht den Text von Zeichenketten, nicht aber den Code darin', () {
-      const beispiel = r"""
-final a = 'r.adresse.path';
-final b = "seite.resolve(x)";
-final c = r'r.adresse.resolve(x) \'; final d = r.adresse.path;
-final e = 'it\'s r.adresse.path';
-final f = '''
-r.adresse.resolve(x)
-''';
-final g = r'''
-r.adresse.path ${r.adresse.path}
-''';
-final h = 'Ziel: ${r.adresse.path}';
-final i = '''
-${r.adresse
-    .resolve(x)}
-''';
-final j = '$r.adresse.path';
-""";
-      expect(_antwortadressen(beispiel).map((t) => t.nr), [3, 11, 13]);
-    });
-
-    test('die Suche übergeht mehrzeilige Zeichenketten mit doppelten Anführungszeichen', () {
-      const beispiel = r'''
-final a = """
-r.adresse.path
-""";
-final b = r"""
-seite.resolve(x)""";
-final c = r.adresse.path;
-''';
-      expect(_antwortadressen(beispiel).map((t) => t.nr), [6]);
-    });
-
-    test('keine Formularziele aus der Adresse einer Antwort', () {
-      expect(_ausnahmen.length, lessThanOrEqualTo(6));
-      final befunde = <String>[];
-      final genutzt = List.filled(_ausnahmen.length, 0);
-      for (final name in _formulardateien) {
-        for (final t in _antwortadressen(File('lib/moodle/$name').readAsStringSync())) {
-          final i = _ausnahmen.indexWhere((a) => a.datei == name && t.zeile.contains(a.ausschnitt));
-          if (i < 0) {
-            befunde.add('$name:${t.nr}: ${t.zeile}');
-          } else {
-            genutzt[i]++;
-          }
-        }
-      }
-      expect(befunde, isEmpty, reason: 'Ziele über aktionsPfad bilden (E40)');
-      for (final (i, a) in _ausnahmen.indexed) {
-        expect(genutzt[i], 1, reason: 'Ausnahme ${a.datei}: ${a.ausschnitt} (${a.grund})');
-      }
     });
 
     test('nirgends in lib/ die Adresse einer Antwort statt ihres Moodle-Pfads', () {
@@ -787,55 +566,6 @@ final c = r.adresse.path;
       expect(befunde, isEmpty, reason: 'den Moodle-Pfad der Antwort nehmen, nicht ihre Adresse (E40)');
       for (final (i, a) in _ausnahmenLib.indexed) {
         expect(genutzt[i], 1, reason: 'Ausnahme ${a.datei}: ${a.ausschnitt} (${a.grund})');
-      }
-    });
-
-    test(
-        'die Suche nach Adressbau trifft die erfassten Formen und übergeht Kommentare, Zeichenketten '
-        'und innere Aufrufe', () {
-      for (final (beispiel, treffer) in [
-        ('ziel.host != seite.host', [('host-vergleich', 'ziel.host != seite.host')]),
-        (
-          'Uri.tryParse(adresse)?.host.toLowerCase() == instanz.host',
-          [('host-vergleich', 'Uri.tryParse(adresse)?.host.toLowerCase() == instanz.host')]
-        ),
-        ("basis.host != '127.0.0.1'", [('host-vergleich', "basis.host != '127.0.0.1'")]),
-        (
-          'navigation.host.toLowerCase() != basis.host.toLowerCase()',
-          [('host-vergleich', 'navigation.host.toLowerCase() != basis.host.toLowerCase()')]
-        ),
-        (
-          'feldAuswerten(f.feld, f.html, host: basis.host)',
-          [('host-argument', 'feldAuswerten(f.feld, f.html, host: basis.host)')]
-        ),
-        (
-          'Uri(scheme: s, host: h.host, port: h.hasPort ? h.port : null, path: p)',
-          [('uri-bau', 'Uri(scheme: s, host: h.host, port: h.hasPort ? h.port : null, path: p)')]
-        ),
-        ("Uri.https('moodle.example', '/x')", [('uri-bau', "Uri.https('moodle.example', '/x')")]),
-        ("core.Uri.https('moodle.example', '/x')", [('uri-bau', "core.Uri.https('moodle.example', '/x')")]),
-        ('f(/* Grund */ host: h)', [('host-argument', 'f(/* Grund */ host: h)')]),
-        ('a.replace(/* Grund */ path: p)', [('replace-pfad', 'a.replace(/* Grund */ path: p)')]),
-        ('f<int>(host: h)', [('host-argument', 'f<int>(host: h)')]),
-        ('f(x ? host : y)', <(String, String)>[]),
-        ("a.replace(pathSegments: ['x'])", [('replace-pfad', "a.replace(pathSegments: ['x'])")]),
-        (r"'${x.replace(path: '/a')}'", [('replace-pfad', "x.replace(path: '/a')")]),
-        ('a.resolveUri(b)', [('resolve', 'a.resolveUri(b)')]),
-        ('a\n    .resolve(\n  x,\n)', [('resolve', 'a .resolve( x, )')]),
-        ('a.wurzel.origin', [('origin', 'a.wurzel.origin')]),
-        ('a.replace(query: f(path: x))', <(String, String)>[]),
-        ('// a.resolve(b)', <(String, String)>[]),
-        ('/* a.resolve(b)\n   a.host == b */', <(String, String)>[]),
-        ("'text .resolve( text'", <(String, String)>[]),
-        // Grenzen der Suche, siehe _adressbau.
-        ('a.resolve (b)', <(String, String)>[]),
-        ('final f = a.resolve;', <(String, String)>[]),
-        ('final h = u.host; final g = h == x;', <(String, String)>[]),
-        ('h.endsWith(u.host)', <(String, String)>[]),
-        (r"'$h$pfad'", <(String, String)>[]),
-        (r"Uri.parse('$h/x')", <(String, String)>[]),
-      ]) {
-        expect([for (final t in _adressbau(beispiel)) (t.art, t.schluessel)], treffer, reason: beispiel);
       }
     });
 

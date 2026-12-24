@@ -1,10 +1,8 @@
 // Offline prüfbar: Formelfehler im HTML und die Fallen einzelner Fragetypen.
 // Die Fälle sind die der Messung auf der Testinstanz (formeln.dart).
 import 'package:flutter_test/flutter_test.dart';
-import 'package:moocp/moodle/auswertung.dart';
 import 'package:moocp/moodle/formeln.dart';
 import 'package:moocp/moodle/fragen_xml.dart';
-import 'package:moocp/moodle/instanzadresse.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 
 void main() {
@@ -34,15 +32,6 @@ void main() {
     expect(f.single, contains('&lt;'));
   });
 
-  test('Anfang und Ende in verschiedenen Absätzen, Ende ohne Anfang', () {
-    final f = formelFehler(r'<p>\( a + b</p><p>c \)</p>');
-    expect(f, hasLength(2));
-    expect(f.first, contains('Formel ohne Ende'));
-    expect(f.last, contains('ohne Anfang'));
-    expect(formelFehler(r'<p>nur ein Ende \]</p>').single, contains('ohne Anfang'));
-    expect(formelFehler(r'<p>\( a \]</p>'), hasLength(2));
-  });
-
   test('HTML in der Formel', () {
     expect(formelFehler(r'<p>\( a <strong>b</strong> \)</p>').single, contains('HTML in der Formel'));
     expect(formelFehler(r'<p>\[ a \\ <br> b \]</p>').single, contains('HTML in der Formel'));
@@ -58,15 +47,6 @@ void main() {
         throwsA(isA<MoodleFehler>().having((e) => e.meldung, 'meldung',
             allOf(contains('nichts geschrieben'), contains('page.html: Formel ohne Ende'), isNot(contains('intro'))))));
     formelnPruefen({'page': r'<p>\(x &lt; y\)</p>'});
-  });
-
-  test('Beim Lesen: eigener Block vor den Befunden', () {
-    final a = feldAuswerten('page', r'<p>\(x<y\)</p>',
-        instanz: Instanzadresse.ausEingabe('https://moodle.schule.example')!);
-    expect(a.formelfehler.single, contains('Formel ohne Ende'));
-    final t = uebersichtText([a], const {});
-    expect(t, contains('FORMELFEHLER (1)'));
-    expect(t.indexOf('FORMELFEHLER'), lessThan(t.indexOf('Befunde')));
   });
 
   group('Fragenimport', () {

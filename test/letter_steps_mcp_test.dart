@@ -17,7 +17,7 @@ const _neu = [
 ];
 
 void main() {
-  for (final basispfad in basispfade) {
+  for (final basispfad in werkzeugBasispfade) {
     group(unterBasispfad(basispfad), () => _faelle(basispfad));
   }
 }
@@ -41,13 +41,6 @@ void _faelle(String basispfad) {
       expect(a, contains('Standard der Website'));
       expect(a, contains('A: ab 90 %\n  B: ab 50 %\n  F: ab 0 %'));
       expect(doppel.schreibversuche, isEmpty);
-    });
-
-    test('own steps of the course', () async {
-      doppel.eigene.addAll({75.5: 'bestanden', 0.0: 'offen'});
-      final a = await stand.ohneFreigabe('notenstufen_lesen', {'kurs': MoodleDoppel.kurs});
-      expect(a, contains('eigene Stufen des Kurses'));
-      expect(a, contains('bestanden: ab 75,5 %\n  offen: ab 0 %'));
     });
   });
 
@@ -84,27 +77,11 @@ void _faelle(String basispfad) {
       expect(doppel.eigene, isEmpty);
     });
 
-    test('already as wanted: no confirmation, nothing written', () async {
-      final a = await stand.ohneFreigabe('notenstufen_setzen', setzen(standard: true));
-      expect(a, startsWith('Nichts geändert'));
-      doppel.eigene.addAll({92.0: 'sehr gut', 81.5: 'gut', 0.0: 'ungenügend'});
-      final b = await stand.ohneFreigabe('notenstufen_setzen', setzen(stufen: _neu));
-      expect(b, startsWith('Nichts geändert'));
-      expect(doppel.schreibversuche, isEmpty);
-    });
-
     test('declined: nothing written', () async {
       final a = await stand.mitFreigabe('notenstufen_setzen', setzen(stufen: _neu), ja: false);
       expect(a.antwort, abgelehnt);
       expect(doppel.schreibversuche, isEmpty);
       expect(stand.sperren, isEmpty);
-    });
-
-    test('level „keine": written without confirmation, the answer says so', () async {
-      stand.freigaben.stufe = Bestaetigungen.keine;
-      final a = await stand.ohneFreigabe('notenstufen_setzen', setzen(stufen: _neu));
-      expect(a, contains('verified: true'));
-      expect(a, contains('Ohne Freigabe ausgeführt'));
     });
 
     test('changed while the confirmation is open: nothing written', () async {

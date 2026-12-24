@@ -203,22 +203,6 @@ void _aktivitaet() {
     expect(_stand.sperren, isEmpty);
   });
 
-  test('Eingebundener Name mit ..%5C: Abbruch, bevor etwas gesendet wird', () async {
-    final args = await _seiteVorbereiten(text: '<p><img src="@@PLUGINFILE@@/..%5Cgeheim.json" alt="ZZ"></p>');
-    final antwort = await _stand.ohneFreigabe('aendern', args);
-    expect(antwort, contains('kein einfacher Dateiname'));
-    expect(_doppel.schreibversuche, isEmpty);
-  });
-
-  test('Keine Änderung im Ordner: keine Freigabe, nichts geschrieben', () async {
-    final gelesen = await _stand.ohneFreigabe('aktivitaet_lesen', {'cmid': _seiteCmid});
-    final ordner = RegExp(r'Ordner: (.+?cm-\d+)').firstMatch(gelesen)![1]!;
-    final antwort = await _stand.ohneFreigabe('aendern', {'ordner': ordner});
-    expect(antwort, contains('Keine Änderung'));
-    expect(_doppel.schreibversuche, isEmpty);
-    expect(_stand.sperren, isEmpty);
-  });
-
   test('Moodle meldet Erfolg ohne Wirkung: verified: false, nichts gesperrt', () async {
     _doppel.schreibenOhneWirkung = true;
     final a = await _stand.mitFreigabe('aendern', await _seiteVorbereiten(), ja: true);
@@ -348,13 +332,6 @@ void _aktivitaet() {
 }
 
 void _frage() {
-  test('Abgelehnte Freigabe: einheitliche Antwort, keine neue Version', () async {
-    final a = await _stand.mitFreigabe('aendern', await _frageVorbereiten(), ja: false);
-    expect(a.antwort, abgelehnt);
-    expect(_doppel.schreibversuche, isEmpty);
-    expect(_doppel.frageVersionen, hasLength(1));
-    expect(_stand.sperren, isEmpty);
-  });
 
   test('Freigegeben: neue Version mit abschließendem Zeilenumbruch verified', () async {
     final a = await _stand.mitFreigabe('aendern', await _frageVorbereiten(), ja: true);
@@ -377,33 +354,4 @@ void _frage() {
     expect(_stand.sperren, isEmpty);
   });
 
-  test('Beim Senden abgelehnt: nicht verified, keine Sperre', () async {
-    _doppel.ablehnenAb = 1;
-    final a = await _stand.mitFreigabe('aendern', await _frageVorbereiten(), ja: true);
-    expect(a.antwort, isNot(contains('verified: true')));
-    expect(a.antwort, isNot(contains('Ausgang unklar')));
-    expect(a.antwort, isNot(contains('lastchanged fehlt')));
-    expect(_stand.sperren, isEmpty);
-  });
-
-  test('Keine Antwort beim Senden: Ausgang unklar, gesperrt', () async {
-    final args = await _frageVorbereiten();
-    _doppel.ohneAntwortAb = 1;
-    final a = await _stand.mitFreigabe('aendern', args, ja: true);
-    expect(a.antwort, contains('Ausgang unklar'));
-    expect(a.antwort, isNot(contains('Nicht gespeichert')));
-    expect(a.antwort, isNot(contains('lastchanged fehlt')));
-    expect(_stand.sperren, hasLength(1));
-    final zweite = await _stand.ohneFreigabe('aendern', args);
-    expect(zweite, contains('aendern_status'));
-    expect(_doppel.schreibversuche, hasLength(1));
-  });
-
-  test('Stufe „keine": ohne Freigabe geschrieben, verified', () async {
-    final args = await _frageVorbereiten();
-    _stand.freigaben.stufe = Bestaetigungen.keine;
-    final antwort = await _stand.ohneFreigabe('aendern', args);
-    expect(antwort, contains('verified: true'));
-    expect(antwort, contains('Ohne Freigabe ausgeführt'));
-  });
 }

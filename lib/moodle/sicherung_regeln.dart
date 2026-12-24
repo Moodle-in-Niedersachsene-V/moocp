@@ -403,7 +403,7 @@ const Map<String, String> _inhaltsLuecke = {
   'quiz': 'Test: Versuche und Antworten',
   'lesson': 'Lektion: Versuche und Antworten',
   'workshop': 'Workshop: Beiträge und Bewertungen',
-  'choice': 'Auswahl: Antworten',
+  'choice': 'Abstimmung: Antworten',
   'chat': 'Chat: Nachrichten',
   'journal': 'Journal: Einträge',
   'h5pactivity': 'H5P: Ergebnisse',

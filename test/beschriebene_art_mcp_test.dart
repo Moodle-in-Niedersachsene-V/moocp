@@ -46,8 +46,10 @@ void main() {
               '<input type="checkbox" name="neuschalter" value="1"${schalter == '1' ? ' checked' : ''}>'),
           _zeile('neuzahl', 'float', '<input type="text" name="neuzahl" value="$zahl">'),
         ].join();
-    doppel.modeditZusatz[_wiki] =
-        () => _wahl('wikimode', 'collaborative', const {'collaborative': 'Gemeinsam', 'individual': 'Persönlich'});
+    doppel.modeditZusatz[_wiki] = () =>
+        _wahl('wikimode', 'collaborative', const {'collaborative': 'Gemeinsam', 'individual': 'Persönlich'}) +
+        _wahl('groupmode', '0', const {'0': 'Keine Gruppen', '1': 'Getrennte Gruppen'}) +
+        _wahl('groupingid', '0', const {'0': 'Keine', '5': 'ZZ Gruppierung'});
     doppel.formulare['/course/modedit.php'] = SeitenFormular((_, f) {
       gesendet = f;
       schalter = f['neuschalter']?.last ?? schalter;
@@ -110,5 +112,13 @@ void main() {
     final a = await stand.ohneFreigabe('aendern', aufruf({'wikimode': 'individual'}, _wiki));
     expect(a, allOf(contains('Nur beim Anlegen'), contains('/course/modedit.php?update=$_wiki')));
     expect(gesendet, isNull);
+  });
+
+  test('wirkt auf Personen: die Freigabe sagt die Folge in einem Satz, dieselbe nur einmal', () async {
+    await lesen(_wiki);
+    final a = await stand.mitFreigabe(
+        'aendern', aufruf({'groupmode': 'Getrennte Gruppen', 'groupingid': 'ZZ Gruppierung'}, _wiki), ja: false);
+    expect(a.anfrage.punkte.where((p) => p.startsWith('Wirkung: ')),
+        ['Wirkung: Ändert, wer wessen Beiträge in der Aktivität sieht.']);
   });
 }

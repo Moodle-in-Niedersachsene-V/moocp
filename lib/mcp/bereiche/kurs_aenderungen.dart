@@ -28,6 +28,10 @@ void kursAenderungenRegistrieren(
   final quizHint = missing.contains('quiz')
       ? ''
       : 'Test mit mehreren Stufen Gesamtfeedback: einstellungen {"gesamtfeedback_grenzen": ["80%", "50%"]} und im Ordner feedbacktext[0].html bis feedbacktext[2].html (siehe aendern). ';
+  final choiceHint = missing.contains('choice')
+      ? ''
+      : 'Abstimmung: einstellungen {"antwortoptionen": ["Ja", "Nein"]}, mit Obergrenze {"text": "Ja", "obergrenze": 5} '
+          '(wirksam mit limitanswers); Zeitraum timeopen und timeclose. ';
   final learningmapHint = missing.contains('learningmap')
       ? ''
       : 'Lernlandkarten werden aus dem nativen Formular angelegt. Ein Ordner kann dafür zusätzlich lernlandkarte.json mit orte (id p1–p64, x 0–1000, y 0–560, optional titel) und wege (von/nach) enthalten; SVG und placestore erzeugt die App, Ziele bleiben leer. Das Hintergrundbild liegt in bereiche/backgroundfile/. Ortsziele ändert lernlandkarte_verknuepfungen_setzen nach Freigabe. ';
@@ -88,6 +92,10 @@ void kursAenderungenRegistrieren(
         'Gesamtfeedback eines Tests: einstellungen {"gesamtfeedback_grenzen": ["80%", "50%"]} (Prozent) oder [8, 5] '
         '(Punkte), von oben nach unten; [] lässt nur eine Stufe. Zu n Grenzen gehören n+1 Texte feedbacktext[0].html '
         'bis feedbacktext[n].html (0 = beste Stufe), neue Dateien einfach anlegen. '
+        '${missing.contains('choice') ? '' : 'Antwortoptionen einer Abstimmung: einstellungen {"antwortoptionen": '
+            '[{"id": 12, "text": "Neu", "obergrenze": 5}, "Weitere Option", {"id": 13, "entfernen": true}]} '
+            '(id aus einstellungen.json; nicht genannte Optionen bleiben, die Reihenfolge lässt sich nicht ändern). '
+            'Entfernen fragt auf jeder Stufe und geht nicht, sobald abgestimmt wurde. '}'
         '${artenMit(Aendern.nurGruppen).map(typName).join(", ")}: nur groupmode, groupingid '
         'und availabilityconditionsjson bestehender Aktivitäten, keine Texte, Dateien, anderen Einstellungen oder unverändertes '
         'Neuspeichern; Optionen frisch aus dem Formular lesen. Gibt es die gewünschte Gruppierung '
@@ -316,7 +324,7 @@ void kursAenderungenRegistrieren(
         'Anlegen in einstellungen.json; Pflichtangaben eines Typs meldet Moodle). Legt '
         'verborgen an; sichtbar nur nach Freigabe in der App. '
         '${missing.contains('questionnaire') ? '' : 'Eine Befragung wird anonym angelegt (respondenttype: anonymous), wenn einstellungen nichts anderes sagt; Fragen: befragung_aendern. '}'
-        'Mit einrueckung (0 oder 1) rückt es die neue Aktivität direkt danach ein (ohne eigene Freigabe). $quizHint${learningmapHint}Liest danach Name, Kurs, Sichtbarkeit und Kartendaten zurück.',
+        'Mit einrueckung (0 oder 1) rückt es die neue Aktivität direkt danach ein (ohne eigene Freigabe). $quizHint$choiceHint${learningmapHint}Liest danach Name, Kurs, Sichtbarkeit und Kartendaten zurück.',
     parameter: {
       'kurs': kursSchema,
       'abschnitt_id': JsonSchema.integer(

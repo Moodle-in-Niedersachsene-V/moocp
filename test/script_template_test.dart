@@ -342,14 +342,18 @@ void _insertion() {
 
   test('a quote in a value cannot smuggle in a second attribute', () async {
     _stand.freigaben.stufe = Bestaetigungen.keine;
-    await _stand.ohneFreigabe('skript_einbauen', args({..._values, 'titel': 'x" src="https://evil.example/x.js'}));
+    // The new attribute sorts right after data-titel: the case in which the
+    // unescaped text of both versions would be the same.
+    await _stand.ohneFreigabe('skript_einbauen', args({..._values, 'titel': 'x" e="y'}));
     final read = await _stand.ohneFreigabe('aktivitaet_lesen', {'cmid': _seiteCmid});
     final folder = RegExp(r'Ordner: (.+?cm-\d+)').firstMatch(read)![1]!;
     final file = File('$folder/page.html');
-    file.writeAsStringSync(file.readAsStringSync().replaceAll(
-        'data-titel="x&quot; src=&quot;https://evil.example/x.js"', 'data-titel="x" src="https://evil.example/x.js"'));
+    const one = 'data-titel="x&quot; e=&quot;y"';
+    expect(file.readAsStringSync(), contains(one));
+    // The same text as two real attributes.
+    file.writeAsStringSync(file.readAsStringSync().replaceAll(one, 'data-titel="x" e="y"'));
     expect(await _stand.ohneFreigabe('aendern', {'ordner': folder}), contains('<script'));
-    expect(_doppel.seiteHtml, isNot(contains(' src="https://evil.example/x.js"')));
+    expect(_doppel.seiteHtml, isNot(contains(' e="y"')));
   });
 
   test('instance rejects the form (403): said so, no notice', () async {

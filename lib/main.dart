@@ -320,6 +320,7 @@ Instanz _instanzFuer(
       profil: pr,
       werkzeugquellen: _werkzeugquellen(plugins),
       werkzeugAenderung: plugins.werkzeugAenderung,
+      scriptOffers: plugins.scriptOffers,
       version: version,
       schucuVorlagen: _schucuVorlagen,
       fragetypNotizGeliefert: _fragetypNotizGeliefert,
@@ -3273,6 +3274,9 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
+                // Notices about inserted scripts (E51): until the teacher closes
+                // them, even while the log scrolls on.
+                for (final notice in widget.protokoll.hinweise) _noticeCard(notice),
                 // Die Auswahl gibt es nur mit mehreren Profilen; eine weitere
                 // Instanz verbindet man über die Einstellungen
                 // (einstellungen_dialog.dart). Bearbeiten und Löschen gibt es
@@ -3537,6 +3541,23 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
       label: Text(text, overflow: TextOverflow.ellipsis),
     ),
   );
+
+  Widget _noticeCard(String text) {
+    final farben = Theme.of(context).colorScheme;
+    return Card(
+      color: farben.errorContainer,
+      margin: const EdgeInsets.only(bottom: 16),
+      child: ListTile(
+        leading: Icon(Icons.info_outline, color: farben.onErrorContainer),
+        title: Text(text, style: TextStyle(color: farben.onErrorContainer)),
+        trailing: IconButton(
+          icon: Icon(Icons.close, color: farben.onErrorContainer),
+          tooltip: 'Hinweis schließen',
+          onPressed: () => widget.protokoll.hinweisSchliessen(text),
+        ),
+      ),
+    );
+  }
 
   Widget _karte(String titel, List<Widget> inhalt) => Card(
     margin: const EdgeInsets.only(bottom: 16),

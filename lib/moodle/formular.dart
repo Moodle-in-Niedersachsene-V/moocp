@@ -90,8 +90,9 @@ class Einstellung {
         vergleichswert = wert;
 
   /// A setting nobody has checked (E50): only its label leaves the app.
-  /// [vergleichswert] stays in memory, for comparisons that name no value.
-  Einstellung.ungeprueft(this.schluessel, this.label, {this.vergleichswert = '', this.verborgen = false})
+  /// [vergleichswert] stays in memory, for comparisons that name no value;
+  /// null if the app did not read it either.
+  Einstellung.ungeprueft(this.schluessel, this.label, {this.vergleichswert, this.verborgen = false})
       : wert = '',
         typ = '',
         ungeprueft = true,
@@ -100,7 +101,7 @@ class Einstellung {
         nummer = null;
 
   final bool ungeprueft;
-  final String vergleichswert;
+  final String? vergleichswert;
 
   /// Moodle's field type of the row (select, text, radio …), not stored.
   final String typ;

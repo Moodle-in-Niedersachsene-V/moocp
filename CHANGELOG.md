@@ -6,7 +6,7 @@
 - Plugins: Die Beschreibungsdatei `plugin.json` hat jetzt englische Feldnamen (Schnittstellenversion 3). Ein Plugin für eine frühere Version läuft erst wieder, wenn Sie eine neue Version davon installieren.
 
 ### 🚀 Neu
-- Die KI kann jede Aktivität umbenennen und ihren Gruppenmodus ändern, auch Forum, externes Tool und andere Arten, die moocp nicht kennt. Von deren übrigen Einstellungen erfährt sie nur noch die Beschriftung; ändern tun Sie diese in Moodle.
+- Die KI kann jede Aktivität umbenennen und ihren Gruppenmodus ändern, auch Forum, externes Tool und andere Arten, die moocp nicht kennt. Von deren übrigen Einstellungen, Texten und Dateien erfährt sie nur noch die Beschriftung; ändern tun Sie diese in Moodle.
 - Anmeldung über einen Anbieter: Mit dem Haken „Anmeldung aufrechterhalten“ bleiben Sie auch nach Neustart und Update angemeldet, solange Moodle die Sitzung gelten lässt. Gespeichert werden nur die Sitzungscookies, verschlüsselt im Speicher des Systems; Abmelden oder Haken weg löscht sie.
 - Forenbeiträge: Nach einem neuen Thema liest moocp Ihren eigenen Beitrag zurück und meldet, ob Betreff und Text so gespeichert sind oder was abweicht (etwa verlorene Sprungmarken); die KI erhält keine Forumsinhalte. Antworten werden weiterhin nicht zurückgelesen.
 - Unterkurse (`mod_subcourse`) anlegen und ändern: Den Zielkurs nennt die KI mit Nummer und Name, die Freigabe zeigt ihn. Ist der bisherige Zielkurs nicht mehr wählbar, ändert moocp nichts.

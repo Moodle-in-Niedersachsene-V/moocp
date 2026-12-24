@@ -181,6 +181,21 @@ void main() {
     expect(dienst(u, u, {'action': 'cm_nonstealth', 'courseid': 43, 'ids': [9]}), isFalse, reason: 'nicht gemessen');
     expect(dienst(u, u, {'action': 'cm_hide', 'courseid': 43}), isFalse, reason: 'ohne ids');
     expect(dienst(u, u, {'action': 'cm_hide', 'courseid': 43, 'ids': [9], 'userid': 5}), isFalse);
+    expect(dienst(u, u, {'action': 'cm_separategroups', 'courseid': 43, 'ids': [9]}), isTrue);
+    expect(dienst(u, u, {'action': 'cm_separategroups', 'courseid': 43, 'ids': [9, 10]}), isFalse);
+    expect(dienst(u, u, {'action': 'cm_separategroups', 'courseid': 43, 'ids': [9], 'targetcmid': 5}), isFalse);
+    const n = 'core_update_inplace_editable';
+    const umbenennen = {'component': 'core_course', 'itemtype': 'activityname', 'itemid': 9, 'value': 'ZZ'};
+    expect(dienst(n, n, umbenennen), isTrue);
+    for (final anders in [
+      {'component': 'core_user'},
+      {'itemtype': 'sectionname'},
+      {'itemid': 0},
+      {'value': ' '},
+      {'userid': 5},
+    ]) {
+      expect(dienst(n, n, {...umbenennen, ...anders}), isFalse, reason: '$anders');
+    }
     const r = 'core_course_get_recent_courses';
     expect(dienst(r, r, {'userid': 5, 'limit': 5}), isFalse,
         reason: 'eigene id noch unbekannt: fremde Kurslisten nie');

@@ -1227,7 +1227,7 @@ Future<String> _aktivitaetDuplizieren(
             herkunft = 'Herkunft der Fragen nicht geprüft (${e.meldung}); mit test_lesen nachsehen.';
           }
         }
-        return Rueckprobe(abweichungen: probe.abweichend);
+        return Rueckprobe(abweichungen: probe.abweichend, nichtGeprueft: probe.nichtGeprueft);
       },
       meldung: (s, _) {
         final stelle = zielAbschnittId ?? s.c.abschnittId;
@@ -1499,6 +1499,10 @@ Future<FormularGelesen> _formulareVergleichen(MoodleZugang moodle, Probe probe, 
     }
     final eb = {for (final e in b.einstellungen) e.schluessel: e.vergleichswert};
     for (final e in a.einstellungen.where((e) => !ohne.contains(e.schluessel))) {
+      if (e.vergleichswert == null) {
+        probe.nichtGeprueft.add(e.label);
+        continue;
+      }
       // Unchecked settings are compared, but their values stay here (E50).
       probe.pruefe(
           eb[e.schluessel] == e.vergleichswert,

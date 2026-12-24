@@ -781,6 +781,7 @@ String formularAbgelehnt(int status, Iterable<String> meldungen) =>
 
 class Probe {
   final List<String> abweichend = [];
+  final List<String> nichtGeprueft = [];
   int gleich = 0;
   int gesamt = 0;
 

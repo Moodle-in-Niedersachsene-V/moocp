@@ -1,4 +1,4 @@
-// The form in which the state of an element stands in the online text of an
+// For tests only: a second, independent encoder of the form in which the state of an element stands in the online text of an
 // assignment (E51), the same as in the submission block
 // (submission_block_script.dart): `MOOCP-STAND:<format>:<checksum>:<Base64>`.
 //

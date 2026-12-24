@@ -14,12 +14,12 @@ void registerSubmissionBlockTool(WerkzeugBereich bereich) {
     titel: 'Abgabebaustein setzen',
     beschreibung:
         'Fügt den Abgabebaustein von moocp in die Beschreibung einer Aufgabe ein oder tauscht ihn gegen die aktuelle '
-        'Fassung. Mit ihm trägt ein interaktives Element der Beschreibung seinen Stand ins Abgabefeld der Aufgabe ein '
+        'Version. Mit ihm trägt ein interaktives Element der Beschreibung seinen Stand ins Abgabefeld der Aufgabe ein '
         'und bekommt den gespeicherten Stand beim nächsten Besuch zurück; gespeichert und abgegeben wird mit Moodles '
         'Knöpfen. Das Werkzeug liest die Beschreibung selbst frisch und schreibt nur den Baustein und die nötigen '
         'Einstellungen (Abgabetaste, Online-Text ohne Wortgrenze, Beschreibung immer anzeigen, keine Gruppenabgabe, '
         'keine Zeitbegrenzung); Skript weder lesen noch mitgeben. einfuegen braucht genau ein Element, das den '
-        'Nachrichtenkanal benutzt (Skill moodle: references/elemente.md); tauschen genügt, wenn die Lehrkraft meldet, '
+        'Nachrichtenkanal benutzt (Skill moodle: references/elemente.md), tauschen ebenso; tauschen ist das Mittel, wenn die Lehrkraft meldet, '
         'dass das Abgeben aus dem Element nicht mehr geht. Fehlt der Baustein beim Tauschen, gibt es mehrere oder lässt '
         'sich eine Einstellung nicht setzen, ändert es nichts und nennt den Grund. Die Lehrkraft stimmt jedes Mal in der '
         'roten Codewarnung zu, danach kommt die Freigabe. Nur mit ausdrücklichem Wunsch der Lehrkraft. '
@@ -29,7 +29,7 @@ void registerSubmissionBlockTool(WerkzeugBereich bereich) {
       'name': nameSchema,
       'aktion': JsonSchema.string(
         enumValues: ['einfuegen', 'tauschen'],
-        description: 'einfuegen = zum ersten Mal; tauschen = vorhandenen durch die aktuelle Fassung ersetzen',
+        description: 'einfuegen = zum ersten Mal; tauschen = vorhandenen durch die aktuelle Version ersetzen',
       ),
     },
     pflicht: ['cmid', 'name', 'aktion'],

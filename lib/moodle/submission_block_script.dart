@@ -36,13 +36,21 @@ const String _version1 = r'''/* moocp:abgabebaustein:1:anfang */
 
   /* Moodle, mod_assign: name of the online text field in the edit form. */
   var FIELD = 'textarea[name="onlinetext_editor[text]"]';
-  /* Moodle, mod_assign: class around the table with the own submission. */
-  var TABLE = '.submissionstatustable';
+  /* Moodle, mod_assign: hidden field that marks the edit form, and the one with the person it belongs to. */
+  var FORM = 'form input[name="action"][value="savesubmission"]', PERSON = 'input[name="userid"]';
+  /* Moodle, mod_assign: class around the table with the own submission, and part of the class of its online text. */
+  var TABLE = '.submissionstatustable', TEXT = '[class*="assignsubmission_onlinetext_"]';
   /* Moodle, mod_assign: the button that opens the edit form, a small form or a link. */
   var EDIT = 'form input[name="action"][value="editsubmission"], a[href*="action=editsubmission"]:not([href*="begin="])';
+  /* Moodle, mod_assign: what stands on the page only if the edit button does as well. */
+  var BESIDE_EDIT = 'input[name="action"][value="submit"], input[name="action"][value="removesubmissionconfirm"], ' +
+    'input[name="action"][value="editprevioussubmission"], a[href*="action=editsubmission"]';
+  /* Moodle, format_text: class around each formatted text, so also around the description. */
+  var DESCRIPTION = '.no-overflow';
 
-  var place = document.currentScript, frame = null, waiting = false, ready = false, warned = false, told = false;
-  var page = null;
+  var place = document.currentScript, box = place.closest(DESCRIPTION) || place.parentElement;
+  var page = null, frame = null, ready = false, waiting = false, conflict = false, navigating = false, asking = false;
+  var refused = null, written = null, timer = 0, hooked = false, shown = {};
 
   /* CRC-32: detects damage, protects against nothing else. */
   function checksum(text) {
@@ -74,8 +82,8 @@ const String _version1 = r'''/* moocp:abgabebaustein:1:anfang */
   }
 
   /* The table holds a shortened text next to the full one, so a damaged token counts only if there is no valid one. */
-  function tokenIn(root) {
-    var found = Array.from(root.querySelectorAll('pre'))
+  function tokenIn(root, within) {
+    var found = Array.from(root.querySelectorAll(within + 'pre'))
       .map(function (pre) { return pre.textContent.trim(); })
       .filter(function (text) { return text.indexOf(MARK + ':') === 0; });
     var valid = found.filter(function (text) { return decode(text) !== null; });
@@ -84,52 +92,68 @@ const String _version1 = r'''/* moocp:abgabebaustein:1:anfang */
 
   /* What the field holds: nothing, exactly one state of an element, or something else. */
   function inspect(html) {
-    var body = new DOMParser().parseFromString(html, 'text/html').body;
-    var token = tokenIn(body).token;
+    var body = new DOMParser().parseFromString(html, 'text/html').body, found = tokenIn(body, ''), token = found.token;
     Array.from(body.querySelectorAll('pre, p')).forEach(function (e) {
       var text = e.textContent.trim();
       if ((token !== null && text === token) || text === SENTENCE) { e.remove(); }
     });
     var rest = body.textContent.trim() !== '' || body.querySelector('img, video, audio, iframe, object, table, hr') !== null;
-    return { token: token, foreign: rest, empty: token === null && !rest };
+    return { token: token, damaged: found.damaged, foreign: rest, empty: token === null && !rest };
   }
 
   /* Moodle, editor_tiny: the running editor of the field, if there is one. */
   function editorOf(area) { return window.tinyMCE ? window.tinyMCE.get(area.id) : null; }
 
-  function readField(area) {
-    var editor = editorOf(area);
-    return editor && editor.initialized ? editor.getContent() : area.value;
+  function readField() {
+    var editor = editorOf(page.area);
+    return editor && editor.initialized ? editor.getContent() : page.area.value;
   }
 
-  function writeField(area, token) {
-    var html = '<p>' + SENTENCE + '</p><pre>' + token + '</pre>', editor = editorOf(area);
-    area.value = html;
-    if (editor && editor.initialized) { editor.setContent(html); }
-    else if (editor) { editor.once('init', function () { editor.setContent(html); }); }
-    setTimeout(function () {
-      if (inspect(readField(area)).token !== token) { warn(); }
+  function writeField(token) {
+    var editor = editorOf(page.area);
+    written = token;
+    page.area.value = '<p>' + SENTENCE + '</p><pre>' + token + '</pre>';
+    if (editor && editor.initialized) { editor.setContent(page.area.value); }
+    else if (editor && !hooked) {
+      hooked = true;
+      editor.once('init', function () {
+        editor.setContent('<p>' + SENTENCE + '</p><pre>' + written + '</pre>');
+        verify();
+      });
+    }
+    verify();
+  }
+
+  /* One check only, for the last state written: an older one would take a newer state for a loss. */
+  function verify() {
+    clearTimeout(timer);
+    timer = setTimeout(function () {
+      if (inspect(readField()).token !== written) { warn(); }
     }, CHECK_AFTER);
   }
 
+  /* Each text once. */
   function show(kind, text) {
-    var box = document.createElement('div'), at = frame || place;
-    box.className = 'alert ' + kind;
-    box.setAttribute('role', 'alert');
-    box.textContent = text;
-    at.parentNode.insertBefore(box, at);
+    if (shown[text]) { return; }
+    shown[text] = true;
+    var note = document.createElement('div'), at = frame || place;
+    note.className = 'alert ' + kind;
+    note.setAttribute('role', 'alert');
+    note.textContent = text;
+    at.parentNode.insertBefore(note, at);
   }
 
   function warn(text) {
-    if (warned) { return; }
-    warned = true;
     show('alert-warning', text || 'Das Abgeben aus dem Element funktioniert hier nicht. Bitte den Stand im Element ' +
       'als Datei speichern oder kopieren und von Hand über Moodles Abgabeformular abgeben.');
   }
 
-  /* The state on its way to the form: kept in this tab only, for this activity and person. */
-  function keyOf(ids) { return KEY + ids.contextInstanceId + '-' + ids.userId; }
+  function entered() {
+    show('alert-info', 'Der Stand des Elements steht im Abgabefeld, ist aber noch nicht gespeichert. ' +
+      'Gespeichert und abgegeben wird mit den Knöpfen von Moodle.');
+  }
 
+  /* The state on its way to the form: kept in this tab only, for this activity and person. */
   function kept() {
     try {
       var entry = JSON.parse(sessionStorage.getItem(page.key));
@@ -159,44 +183,51 @@ const String _version1 = r'''/* moocp:abgabebaustein:1:anfang */
     var query = new URLSearchParams();
     query.set('id', page.cmid);
     query.set('action', 'editsubmission');
+    navigating = true;
     location.assign(location.pathname + '?' + query.toString());
+  }
+
+  /* Whether other content of the field may go. A refusal holds for this state; messages sent meanwhile are dropped. */
+  function mayReplace(token) {
+    if (refused === token) { return false; }
+    asking = true;
+    var yes = window.confirm('Im Abgabefeld steht schon etwas anderes. Durch den Stand des Elements ersetzen?');
+    setTimeout(function () { asking = false; }, 500);
+    if (!yes) {
+      refused = token;
+      show('alert-info', 'Das Abgabefeld wurde nicht verändert. Soll der Stand des Elements doch hinein: ' +
+        'das Feld leeren und im Element noch einmal abgeben.');
+    }
+    return yes;
   }
 
   /* The edit form: brings the kept state into the field, before the editor starts. */
   function startEditPage() {
-    var entry = kept(), field = inspect(readField(page.area)), token = field.token;
+    /* As the server sent it, whatever the browser or this block puts there later. */
+    page.saved = inspect(page.area.defaultValue).token;
     page.canSubmit = true;
-    if (entry && (field.token !== entry.token || field.foreign)) {
+    var entry = kept(), field = inspect(readField()), token = field.token;
+    if (entry && entry.token === page.saved) { forget(); entry = null; }
+    if (entry) {
       token = entry.token;
-      if (field.empty || (!field.foreign && field.token === entry.before) || mayReplace()) {
-        writeField(page.area, entry.token);
+      if (field.token === token && !field.foreign) { entered(); }
+      else if (field.empty || (!field.foreign && field.token === entry.before) || mayReplace(token)) {
+        writeField(token);
         entered();
       }
-    } else if (entry) { entered(); }
+    } else { page.damaged = field.damaged; }
     page.state = token === null ? null : decode(token);
   }
 
-  function mayReplace() {
-    return window.confirm('Im Abgabefeld steht schon etwas anderes. Durch den Stand des Elements ersetzen?');
-  }
-
-  function entered() {
-    if (told) { return; }
-    told = true;
-    show('alert-info', 'Der Stand des Elements steht im Abgabefeld, ist aber noch nicht gespeichert. ' +
-      'Gespeichert und abgegeben wird mit den Knöpfen von Moodle.');
-  }
-
-  /* The assignment page: the saved state wins, unless a newer one was entered and never saved. */
+  /* The assignment page: shows what is saved and nothing else, so that it never differs from what Moodle hands in. */
   function startViewPage() {
-    var entry = kept(), saved = page.table ? tokenIn(page.table) : { token: null, damaged: false };
-    var token = saved.token;
+    var saved = page.table ? tokenIn(page.table, TEXT + ' ') : { token: null, damaged: false };
+    forget();
     page.saved = saved.token;
     page.canSubmit = page.table !== null && page.edit;
     page.damaged = saved.damaged;
-    if (entry && entry.token !== saved.token && entry.before === saved.token) { token = entry.token; }
-    else if (entry) { forget(); }
-    page.state = token === null ? null : decode(token);
+    page.state = saved.token === null ? null : decode(saved.token);
+    page.broken = page.edit ? !page.table : document.querySelector(BESIDE_EDIT) !== null;
   }
 
   function start() {
@@ -208,21 +239,31 @@ const String _version1 = r'''/* moocp:abgabebaustein:1:anfang */
   /* Which page this is shows in the field, the table and the button, never in a text or a version. */
   function look() {
     var ids = window.M && window.M.cfg ? window.M.cfg : {}; /* Moodle: the page's own ids. */
-    var query = new URLSearchParams(location.search);
+    var query = new URLSearchParams(location.search), mark = document.querySelector(FORM);
+    var area = document.querySelector(FIELD), form = area ? area.closest('form') : (mark ? mark.closest('form') : null);
+    var editing = form !== null || query.get('action') === 'editsubmission';
     page = {
-      cmid: ids.contextInstanceId, key: keyOf(ids), state: null, canSubmit: false, saved: null, damaged: false,
-      area: document.querySelector(FIELD), table: document.querySelector(TABLE), edit: document.querySelector(EDIT) !== null
+      cmid: ids.contextInstanceId, key: KEY + ids.contextInstanceId + '-' + ids.userId, state: null, saved: null,
+      canSubmit: false, damaged: false, broken: false,
+      area: area, table: document.querySelector(TABLE), edit: document.querySelector(EDIT) !== null
     };
-    page.known = Boolean(page.area || page.table || page.edit);
+    page.known = Boolean(area || page.table || page.edit);
+    if (!ids.contextInstanceId || !ids.userId) { page.broken = page.known || editing; page.known = false; return; }
     /* Someone edits the submission of another person: not the business of the element. */
-    if (query.get('userid') && query.get('userid') !== String(ids.userId)) { page.known = false; return; }
-    if (!ids.contextInstanceId || !ids.userId) { page.broken = page.known; page.known = false; }
-    else {
-      forgetOthers(ids.userId);
-      if (page.area) { startEditPage(); }
-      else if (page.known) { startViewPage(); page.broken = page.edit && !page.table; }
-      else { page.broken = query.get('action') === 'editsubmission' && kept() !== null; }
+    var person = form ? form.querySelector(PERSON) : null, asked = query.get('userid');
+    if ((asked && asked !== '0' && asked !== String(ids.userId)) || (person && person.value !== String(ids.userId))) {
+      page.known = false;
+      return;
     }
+    forgetOthers(ids.userId);
+    if (editing && (!area || !person)) { page.known = false; page.broken = true; }
+    else if (area) { startEditPage(); }
+    else if (page.known) { startViewPage(); }
+  }
+
+  function send(state, canSubmit) {
+    /* The sandboxed frame has no origin that could be named here; the message goes to this one frame only. */
+    frame.contentWindow.postMessage({ moocpSubmission: PROTOCOL, type: 'load', state: state, canSubmit: canSubmit }, '*');
   }
 
   function answer() {
@@ -231,44 +272,58 @@ const String _version1 = r'''/* moocp:abgabebaustein:1:anfang */
       warn('Der gespeicherte Stand des Elements ist beschädigt und wurde nicht geladen. In der Abgabe wurde nichts verändert.');
     }
     if (!page.known) { return; }
-    /* The sandboxed frame has no origin that could be named here; the message goes to this one frame only. */
-    frame.contentWindow.postMessage(
-      { moocpSubmission: PROTOCOL, type: 'load', state: page.state, canSubmit: page.canSubmit }, '*');
+    if (conflict) {
+      warn('In der Beschreibung wollen mehrere Elemente abgeben. Aus keinem davon wird etwas eingetragen. ' +
+        'Bitte den Stand von Hand über Moodles Abgabeformular abgeben.');
+      send(null, false);
+      return;
+    }
+    send(page.state, page.canSubmit && Boolean(navigator.userActivation));
   }
 
   function submit(state) {
-    if (!page || !page.known || !page.canSubmit) { return; }
+    /* Only right after the learner has clicked or typed: a click in the frame counts for this page as well. */
+    if (!navigator.userActivation || !navigator.userActivation.isActive) { return; }
+    if (conflict || navigating || asking || !ready || !page.known || !page.canSubmit) { return; }
     var token = encode(state);
     if (token === null) { warn('Der Stand des Elements ist zu groß für das Abgabefeld. Es wurde nichts eingetragen.'); return; }
     if (!page.area) {
       if (keep(token, page.saved)) { openEditPage(); } else { warn(); }
       return;
     }
-    var field = inspect(readField(page.area));
-    if (field.foreign && !mayReplace()) { return; }
-    keep(token, field.token);
-    writeField(page.area, token);
+    if (inspect(readField()).foreign && !mayReplace(token)) { return; }
+    keep(token, page.saved);
+    writeField(token);
     page.state = state;
     entered();
   }
 
-  /* Only the first sandboxed frame of the description that registers, never one inside a submission or a form. */
-  function isElement(source) {
-    if (frame) { return frame.contentWindow === source; }
-    frame = Array.from(document.querySelectorAll('iframe[sandbox="allow-scripts"]')).filter(function (f) {
+  /* Only a sandboxed frame of the same description, never one inside a submission or a form. A second one that
+     registers ends the exchange: nothing says which of them the submission belongs to. */
+  function register(source) {
+    var found = Array.from(box.querySelectorAll('iframe[sandbox="allow-scripts"]')).filter(function (f) {
       return f.contentWindow === source && !f.closest(TABLE + ', form');
-    })[0] || null;
-    return frame !== null;
+    })[0];
+    if (!found) { return; }
+    if (frame && found !== frame) { conflict = true; }
+    frame = frame || found;
+    if (ready) { answer(); } else { waiting = true; }
   }
 
   window.addEventListener('message', function (event) {
     var data = event.data;
     if (!data || typeof data !== 'object' || data.moocpSubmission !== PROTOCOL) { return; }
-    if (data.type === 'register' && isElement(event.source)) {
-      if (ready) { answer(); } else { waiting = true; }
-    } else if (data.type === 'submit' && frame && frame.contentWindow === event.source) {
+    if (data.type === 'register') { register(event.source); }
+    else if (data.type === 'submit' && frame && frame.contentWindow === event.source) {
       if (typeof data.state === 'string' && data.state !== '') { submit(data.state); }
     }
+  });
+
+  /* Back from the edit form to a page the browser had set aside: as if it was loaded anew. */
+  window.addEventListener('pageshow', function (event) {
+    if (!event.persisted) { return; }
+    navigating = false;
+    if (ready && page.known && !page.area) { forget(); }
   });
 
   if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', start); } else { start(); }

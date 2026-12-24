@@ -64,6 +64,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 import 'package:path/path.dart' as p;
 
@@ -169,7 +170,7 @@ typedef ElementBefund = ({String? adresse, String satz});
 List<ElementBefund> elementBefunde(String text, {ElementMuster muster = _dartMuster}) {
   final t = ohneKopf(text);
   // The messages of the submission channel (E51) are allowed in exactly the
-  // documented wording; whatever else reaches for the page stays a finding.
+  // documented wording; everything else is judged as without the channel.
   final code = withoutSubmissionMessages(_code(t, muster), muster: muster);
   final aus = <ElementBefund>[];
   RegExp bauen(String text, bool gross, bool mehrzeilig) => muster(text, gross, mehrzeilig, false);
@@ -215,8 +216,9 @@ List<String> elementFehler(String text) => [
 /// Wie Code an einer Stelle läuft.
 enum SkriptArt { skript, ereignis, srcdoc, javascriptAdresse, komprimiert }
 
-/// Eine Stelle, an der Code läuft: Tag, Attribut und Wert (bei `skript` der
-/// Inhalt, ohne Attribut).
+/// Eine Stelle, an der Code läuft: Tag, Attribut und Wert. Bei `skript` ist der
+/// Wert der Inhalt; `attribut` holds all attributes of the tag, because a `src`
+/// or `type` decides what runs just as the content does.
 typedef Skriptstelle = ({SkriptArt art, String tag, String attribut, String wert});
 
 /// Ob das Attribut [k] (klein geschrieben) mit dem Wert [w] Code auslöst:
@@ -250,7 +252,7 @@ List<Skriptstelle> skriptstellenGenau(String html) {
   // Parser für einen Tag (stack_skripte.dart prüft ihn eigens).
   for (final e in html_parser.parseFragment(ohneJsxgraphCode(html)).querySelectorAll('*')) {
     final tag = e.localName ?? '';
-    if (tag == 'script') aus.add((art: SkriptArt.skript, tag: tag, attribut: '', wert: e.text));
+    if (tag == 'script') aus.add((art: SkriptArt.skript, tag: tag, attribut: _attributes(e), wert: e.text));
     for (final a in e.attributes.entries) {
       final k = '${a.key}'.toLowerCase(), w = a.value;
       final art = skriptArtVonAttribut(k, w);
@@ -260,10 +262,15 @@ List<Skriptstelle> skriptstellenGenau(String html) {
   return aus;
 }
 
+/// The attributes of [e] in a fixed order, so that only their content tells two
+/// places apart.
+String _attributes(dom.Element e) =>
+    ([for (final a in e.attributes.entries) '${a.key}="${a.value}"']..sort()).join(' ');
+
 /// Eine Stelle als voller Text, damit [codeImTextBefunde] alte von neuen
 /// unterscheiden kann.
 String skriptstelleText(Skriptstelle s) => switch (s.art) {
-      SkriptArt.skript => '<script>${s.wert}</script>',
+      SkriptArt.skript => '<script${s.attribut.isEmpty ? '' : ' ${s.attribut}'}>${s.wert}</script>',
       SkriptArt.srcdoc => '<${s.tag} srcdoc="${s.wert}">',
       SkriptArt.komprimiert => 'komprimierte SVG, die sich nicht entpacken lässt',
       SkriptArt.ereignis || SkriptArt.javascriptAdresse => '<${s.tag} ${s.attribut}="${s.wert}">',
@@ -420,7 +427,7 @@ List<CodeBefund> codeImTextBefunde(
       if (block != null && s == block.script) {
         befunde.add(CodeBefund(
           CodeRegel.submissionBlock,
-          '$wo: Abgabebaustein von moocp, Fassung ${block.version}, unverändert: trägt den Stand des Elements ins '
+          '$wo: Abgabebaustein von moocp, Version ${block.version}, unverändert: trägt den Stand des Elements ins '
               'Abgabefeld ein und liest den gespeicherten Stand der angemeldeten Person',
           ordner: ordner,
         ));

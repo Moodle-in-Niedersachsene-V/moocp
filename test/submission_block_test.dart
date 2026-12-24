@@ -1,5 +1,5 @@
 // The submission block without Moodle (lib/moodle/submission_block.dart,
-// submission_state.dart, E51): the encoding of the state, finding, recognising
+// E51): the encoding of the state (hilfen/submission_state.dart), finding, recognising
 // and replacing the block, the messages an element may send, and the settings of
 // the assignment. The script itself runs in submission_block_browser_test.dart.
 // The forms are constructed, see hilfen/assign_pages.dart.
@@ -11,15 +11,17 @@ import 'package:moocp/codewarnung.dart';
 import 'package:moocp/moodle/auswertung.dart';
 import 'package:moocp/moodle/elemente.dart';
 import 'package:moocp/moodle/instanzadresse.dart';
+import 'package:moocp/moodle/formular.dart' show formularFelder;
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/moodle/submission_block.dart';
 import 'package:moocp/moodle/submission_block_script.dart';
-import 'package:moocp/moodle/submission_state.dart';
 
 import 'hilfen/assign_pages.dart';
+import 'hilfen/submission_state.dart';
 
 final _delivered = submissionBlockVersions[currentSubmissionBlockVersion]!;
 final _block = '<script>$_delivered</script>';
+final _instance = Instanzadresse.ausEingabe('https://moodle.schule.example')!;
 const _older = '<script>/* moocp:abgabebaustein:0:anfang */ alt(); /* moocp:abgabebaustein:ende */</script>';
 
 Matcher _refuses(String text) => throwsA(isA<MoodleFehler>().having((e) => e.meldung, 'meldung', contains(text)));
@@ -43,7 +45,7 @@ void main() {
       }
     });
 
-    test('has a fixed wording that the script shares', () {
+    test('has a fixed wording', () {
       expect(encodeSubmissionState('{"a":1}'), 'MOOCP-STAND:1:${_crcOf('eyJhIjoxfQ==')}:eyJhIjoxfQ==');
     });
 
@@ -123,7 +125,7 @@ void main() {
       expect(found.regel, CodeRegel.submissionBlock);
       expect(
         found.zeile,
-        'cm-1/introeditor.html: Abgabebaustein von moocp, Fassung 1, unverändert: trägt den Stand des Elements ins '
+        'cm-1/introeditor.html: Abgabebaustein von moocp, Version 1, unverändert: trägt den Stand des Elements ins '
         'Abgabefeld ein und liest den gespeicherten Stand der angemeldeten Person',
       );
       expect(codeMeldung([found]), contains('Abgebrochen, nichts geschrieben'), reason: 'without consent it stays refused');
@@ -159,9 +161,29 @@ void main() {
     });
 
     test('reading names the block instead of advising to remove it', () {
-      final read = feldAuswerten('introeditor', '<p>a</p>$_block', instanz: Instanzadresse.ausEingabe('https://moodle.schule.example')!);
-      expect('${read.befunde.zeilen}', contains('Abgabebaustein von moocp, Fassung 1'));
+      final read = feldAuswerten('introeditor', '<p>a</p>$_block', instanz: _instance, modul: 'assign');
+      expect('${read.befunde.zeilen}', contains('Abgabebaustein von moocp, Version 1'));
       expect('${read.befunde.zeilen}', isNot(contains('läuft ohne Abschottung')));
+      for (final modul in ['page', null]) {
+        final elsewhere = feldAuswerten('introeditor', '<p>a</p>$_block', instanz: _instance, modul: modul);
+        expect('${elsewhere.befunde.zeilen}', contains('läuft ohne Abschottung'), reason: '$modul');
+      }
+    });
+
+    test('takes a script with other attributes for a new one', () {
+      final withSrc = _block.replaceFirst('<script>', '<script src="datei.js">');
+      expect(_rules(withSrc, old: _block), [CodeRegel.codeImText]);
+      expect(_rules(_block, old: withSrc), [CodeRegel.submissionBlock]);
+      for (final (old, now) in [
+        ('<script src="a.js"></script>', '<script src="b.js"></script>'),
+        ('<script>x()</script>', '<script type="module">x()</script>'),
+        ('<svg><script href="a.js"></script></svg>', '<svg><script href="b.js"></script></svg>'),
+        ('<svg><script xlink:href="a.js"></script></svg>', '<svg><script xlink:href="b.js"></script></svg>'),
+      ]) {
+        expect(_rules(now, old: old), [CodeRegel.codeImText], reason: now);
+        expect(_rules(old, old: old), isEmpty, reason: 'E17: $old');
+      }
+      expect(_rules('<script b="1" a="2">x()</script>', old: '<script a="2" b="1">x()</script>'), isEmpty);
     });
   });
 
@@ -180,7 +202,7 @@ void main() {
       }
     });
 
-    test('everything else that reaches for the page stays a finding', () {
+    test('a message in any other form stays a finding', () {
       for (final code in [
         "parent.postMessage({ moocpSubmission: 1, type: 'other' }, '*');",
         "parent.postMessage({ moocpSubmission: 2, type: 'register' }, '*');",
@@ -208,6 +230,10 @@ void main() {
     test('an element uses the channel if it registers', () {
       expect(usesSubmissionChannel(channelElement()), isTrue);
       expect(usesSubmissionChannel(element('var a = 1;')), isFalse);
+      for (final way in ['self.parent', 'window.parent', 'globalThis.parent']) {
+        expect(usesSubmissionChannel(element("$way.postMessage({ moocpSubmission: 1, type: 'register' }, '*');")), isTrue,
+            reason: way);
+      }
     });
   });
 
@@ -215,7 +241,6 @@ void main() {
     test('sets what is missing, in rows with several controls by their label', () {
       final s = _settings((s) => s.timeLimit = true);
       expect(s.refusals, isEmpty);
-      expect(s.frozen, isEmpty);
       expect(s.changes, {
         'submissiondrafts': '1',
         'submissionplugins': {'Texteingabe online': 'ja'},
@@ -239,11 +264,17 @@ void main() {
       expect(_settings((s) => s.team = true).changes, containsPair('teamsubmission', '0'));
     });
 
-    test('names the settings Moodle has frozen', () {
-      final s = _settings((s) => s
+    test('reads frozen settings and says why they cannot be set', () {
+      expect(_settings((s) => s
         ..drafts = true
+        ..frozen = true).refusals, isEmpty);
+      final s = _settings((s) => s
+        ..team = true
         ..frozen = true);
-      expect(s.frozen, [contains('submissiondrafts'), contains('teamsubmission')]);
+      expect(s.refusals, [
+        allOf(contains('submissiondrafts'), contains('festgeschrieben, weil schon Abgaben')),
+        allOf(contains('teamsubmission'), contains('festgeschrieben, weil schon Abgaben')),
+      ]);
       expect(s.changes.keys, isNot(contains('submissiondrafts')));
     });
 
@@ -252,6 +283,26 @@ void main() {
           .parse('<form>${AssignSettings().fields((h) => h).replaceAll('assignsubmission_onlinetext_enabled', 'anderes')}</form>')
           .querySelector('form')!;
       expect(submissionBlockSettings(form).refusals, [contains('assignsubmission_onlinetext_enabled')]);
+    });
+
+    test('every write to a description with a block needs fitting settings and one element', () {
+      void check(AssignSettings s, String html, {String Function()? element}) {
+        final form = html_parser.parse('<form>${s.fields((h) => h)}</form>').querySelector('form')!;
+        checkSubmissionBlockSetup(form, formularFelder(form), html, (_) => (element ?? channelElement)());
+      }
+
+      final fits = AssignSettings()
+        ..drafts = true
+        ..onlineText = true
+        ..wordLimit = false
+        ..alwaysShow = true;
+      final html = '$elementFrame$_block';
+      check(fits, html);
+      check(AssignSettings(), elementFrame);
+      expect(() => check(AssignSettings(), html), _refuses('submissiondrafts'));
+      expect(() => check(fits, _block), _refuses('kein Element'));
+      expect(() => check(fits, html, element: () => '<html></html>'), _refuses('kein Element'));
+      expect(() => check(fits, '$html${elementFrame.replaceFirst('height="200"', '')}'), _refuses('2 Elemente'));
     });
   });
 }

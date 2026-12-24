@@ -54,35 +54,22 @@ Future<String> setSubmissionBlock(
     throw MoodleFehler('Das Formular der Aufgabe hat kein Beschreibungsfeld. Nichts geändert.');
   }
 
-  final String text;
-  switch (action) {
-    case SubmissionBlockAction.insert:
-      _requireOneElement(old, read.ordner);
-      text = insertSubmissionBlock(old);
-    case SubmissionBlockAction.replace:
-      text = replaceSubmissionBlock(old);
-  }
+  final text = switch (action) {
+    SubmissionBlockAction.insert => insertSubmissionBlock(old),
+    SubmissionBlockAction.replace => replaceSubmissionBlock(old),
+  };
   final settings = submissionBlockSettings(form);
   final refusals = [
     ...settings.refusals,
-    // Whoever inserts must know them. For a block that is already there they were
-    // checked when it was inserted.
-    if (action == SubmissionBlockAction.insert)
-      for (final f in settings.frozen)
-        '$f; Moodle hat die Einstellung festgeschrieben, weil es schon Abgaben oder Bewertungen gibt',
+    ?submissionElementRefusal(old, (file) => _readElement(read.ordner, file)),
   ];
   if (refusals.isNotEmpty) {
-    throw MoodleFehler('Der Abgabebaustein passt nicht zu den Einstellungen dieser Aufgabe, und moocp kann sie nicht '
-        'setzen:\n${refusals.map((r) => '  - $r.').join('\n')}\n'
+    throw MoodleFehler('Der Abgabebaustein passt so nicht zu dieser Aufgabe:\n'
+        '${refusals.map((r) => '  - $r.').join('\n')}\n'
         'Nichts geändert. Der Weg von Hand bleibt: den Stand als Datei oder als Text abgeben.');
   }
-  final frozenHint = settings.frozen.isEmpty
-      ? ''
-      : '\nNicht nachprüfbar, weil Moodle sie nach den ersten Abgaben oder Bewertungen festschreibt:\n'
-          '${settings.frozen.map((f) => '  - $f.').join('\n')}';
   if (text == old && settings.changes.isEmpty) {
-    return 'Der Abgabebaustein ist schon in der aktuellen Fassung $currentSubmissionBlockVersion; nichts geschrieben.'
-        '$frozenHint';
+    return 'Der Abgabebaustein ist schon in der aktuellen Version $currentSubmissionBlockVersion; nichts geschrieben.';
   }
 
   // The fixed reason below may carry the delivered block and nothing else.
@@ -92,12 +79,12 @@ Future<String> setSubmissionBlock(
   }
   await File(p.join(read.ordner, '$_field.html')).writeAsString(text, encoding: utf8);
 
-  final (report, verified) = await Codeausnahme.mit(
-    'moocp setzt seinen eigenen Abgabebaustein ein (Fassung $currentSubmissionBlockVersion), damit Lernende den Stand '
+  final outcome = await Codeausnahme.mit(
+    'moocp setzt seinen eigenen Abgabebaustein ein (Version $currentSubmissionBlockVersion), damit Lernende den Stand '
         'des Elements in das Abgabefeld dieser Aufgabe übernehmen können.',
     submissionBlockTool,
     freigaben,
-    (_) => aendernMitErgebnis(
+    (_) => aendernMitAusgang(
       moodle,
       freigaben,
       ordner: read.ordner,
@@ -105,29 +92,20 @@ Future<String> setSubmissionBlock(
       einstellungen: settings.changes,
     ),
   );
-  if (verified) {
-    return '$report\nAbgabebaustein Fassung $currentSubmissionBlockVersion steht in der gespeicherten Beschreibung.$frozenHint';
-  }
-  return '$report\n${await _storedState(moodle, cmid, own)}$frozenHint';
+  // Refused, expired, stopped or without a clear answer: The report says so, and
+  // the stored description tells nothing about the block.
+  if (!outcome.executed) return outcome.text;
+  if (!outcome.verified) return '${outcome.text}\n${await _storedState(moodle, cmid, own)}';
+  return '${outcome.text}\nAbgabebaustein Version $currentSubmissionBlockVersion steht in der gespeicherten Beschreibung. '
+      'Geprüft ist nur der gespeicherte Text, nicht die Anzeige: Manche Instanzen entfernen Skripte erst dort. Bitte die '
+      'Lehrkraft, die Aufgabe einmal als Testlernende oder Testlernender zu öffnen und aus dem Element abzugeben.';
 }
 
-/// Exactly one element of the description may hand in; otherwise the block
-/// would have nobody to talk to, or the order of loading would decide.
-void _requireOneElement(String html, String folder) {
-  final files = [
-    for (final r in elementRahmen(html))
-      if (r.abgeschottet && _usesChannel(File(lokaleDatei(p.join(folder, 'dateien'), r.datei)))) r.datei,
-  ];
-  if (files.length == 1) return;
-  throw MoodleFehler(files.isEmpty
-      ? 'In der Beschreibung steht kein Element, das seinen Stand an den Abgabebaustein gibt (Skill moodle: '
-          'references/elemente.md, „Abgeben in der Aufgabe“). Nichts geändert.'
-      : 'In der Beschreibung stehen ${files.length} Elemente, die abgeben (${files.join(', ')}); erlaubt ist eins je '
-          'Aufgabe. Nichts geändert.');
+/// The text of the element [file] in the read [folder]; null if it is not there.
+String? _readElement(String folder, String file) {
+  final f = File(lokaleDatei(p.join(folder, 'dateien'), file));
+  return f.existsSync() ? utf8.decode(f.readAsBytesSync(), allowMalformed: true) : null;
 }
-
-bool _usesChannel(File file) =>
-    file.existsSync() && usesSubmissionChannel(utf8.decode(file.readAsBytesSync(), allowMalformed: true));
 
 /// What the read-back found when it did not confirm the change.
 Future<String> _storedState(MoodleZugang moodle, int cmid, String folder) async {
@@ -135,8 +113,8 @@ Future<String> _storedState(MoodleZugang moodle, int cmid, String folder) async 
   final html = felderIn(stored.ordner)[_field] ?? '';
   final version = unchangedSubmissionBlock(html)?.version;
   return version == currentSubmissionBlockVersion
-      ? 'Der Abgabebaustein Fassung $version steht unverändert in der Beschreibung; die Abweichung liegt woanders.'
-      : 'Der Abgabebaustein steht jetzt nicht in der aktuellen Fassung in der Beschreibung. Wurde gespeichert, entfernt '
+      ? 'Der Abgabebaustein Version $version steht unverändert in der Beschreibung; die Abweichung liegt woanders.'
+      : 'Der Abgabebaustein steht jetzt nicht in der aktuellen Version in der Beschreibung. Wurde gespeichert, entfernt '
           'oder verändert diese Instanz Skripte im Text: Dann geht das Abgeben aus dem Element hier nicht, und es bleibt '
           'der Weg von Hand. Sag das der Lehrkraft.';
 }

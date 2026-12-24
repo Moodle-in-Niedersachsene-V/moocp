@@ -419,19 +419,20 @@ List<String> _mehrAlsRahmen(String style) {
 /// Wertet den Quelltext eines Editorfelds aus.
 ///
 /// [instanz] ist die Moodle-Instanz (für intern/extern),
-/// [lokalerName] ordnet Datei-Adressen dem Namen in dateien/ zu.
+/// [lokalerName] ordnet Datei-Adressen dem Namen in dateien/ zu. [modul]: the
+/// activity type; only in an assignment is the submission block (E51) in place.
 Feldauswertung feldAuswerten(String feld, String html,
-    {required Instanzadresse instanz, Map<String, String> lokalerName = const {}}) {
+    {required Instanzadresse instanz, Map<String, String> lokalerName = const {}, String? modul}) {
   final a = Feldauswertung(feld, html.length);
   a.formelfehler.addAll(formelFehler(html));
   for (final f in stackSkriptFehler(html)) {
     a.befunde.add('Skript', f);
   }
   // Code direkt im Text (elemente.dart); srcdoc meldet der Rahmen selbst.
-  final block = feld == 'introeditor' ? unchangedSubmissionBlock(html) : null;
+  final block = modul == 'assign' && feld == 'introeditor' ? unchangedSubmissionBlock(html) : null;
   for (final s in skriptstellen(html)) {
     if (block != null && s == block.script) {
-      a.befunde.add('Skript', 'Abgabebaustein von moocp, Fassung ${block.version}, unverändert (E51): bewusst '
+      a.befunde.add('Skript', 'Abgabebaustein von moocp, Version ${block.version}, unverändert (E51): bewusst '
           'eingesetzt, stehen lassen');
       continue;
     }

@@ -47,7 +47,8 @@ class AssignSettings {
   /// Null: the administration has not enabled time limits.
   bool? timeLimit;
 
-  /// Moodle freezes two settings once there are submissions.
+  /// Moodle freezes two settings once there are submissions: the value as text and
+  /// in a hidden field (HTML_QuickForm_select::getFrozenHtml).
   bool frozen = false;
 
   /// The form of mod_assign_mod_form, without the tag `<form>`.
@@ -91,7 +92,7 @@ class AssignSettings {
   }
 
   String _yesNo(String field, String label, bool on) => frozen
-      ? _row(field, label, 'static', on ? 'Ja' : 'Nein')
+      ? _row(field, label, 'selectyesno', '${on ? 'Ja' : 'Nein'}<input type="hidden" name="$field" value="${on ? 1 : 0}" id="id_$field">')
       : _row(field, label, 'selectyesno', '<select id="id_$field" name="$field"><option value="0"${on ? '' : ' selected'}>'
           'Nein</option><option value="1"${on ? ' selected' : ''}>Ja</option></select>');
 
@@ -111,9 +112,16 @@ String _page(String body, {bool ids = true}) => '''
 <script>var M = {}; ${ids ? 'M.cfg = {"contextInstanceId": $assignCmid, "userId": $assignUserId, "sesskey": "zz"};' : ''}</script>
 </head><body>$body</body></html>''';
 
+/// The header of the activity: the description, wrapped by format_text, and next to
+/// it the instructions, which Moodle shows on the edit page.
+String _description(String intro, {String instructions = ''}) =>
+    '<div class="activity-description" id="intro"><div class="box generalbox boxaligncenter">'
+    '<div class="no-overflow">$intro</div>${instructions.isEmpty ? '' : '<div class="no-overflow">$instructions</div>'}</div></div>';
+
 /// The assignment page of a learner. [saved]: the saved online text; [shortened]:
 /// Moodle shows a shortened text next to the full one. [link]: the button as a
-/// link instead of a small form.
+/// link instead of a small form. [canSubmit]: Moodle's button for the final
+/// submission is there. [otherCells]: further rows of the status table.
 String assignViewPage(
   String intro, {
   String? saved,
@@ -122,18 +130,26 @@ String assignViewPage(
   bool table = true,
   bool link = false,
   bool ids = true,
+  bool canSubmit = false,
+  String otherCells = '',
 }) =>
     _page([
-      '<div class="activity-description" id="intro">$intro</div>',
+      _description(intro),
       if (canEdit && link) '<a href="?id=$assignCmid&amp;action=editsubmission">Abgabe bearbeiten</a>',
       if (canEdit && !link)
         '<form method="get" action="/mod/assign/view.php"><input type="hidden" name="id" value="$assignCmid">'
             '<input type="hidden" name="action" value="editsubmission"><button>Abgabe bearbeiten</button></form>',
+      if (canSubmit)
+        '<form method="get" action="/mod/assign/view.php"><input type="hidden" name="action" value="submit">'
+            '<button>Aufgabe abgeben</button></form>',
       if (table)
-        '<div class="submissionstatustable"><table class="generaltable"><tr><th>Texteingabe online</th><td>'
-            '${shortened && saved != null ? '<div class="plugincontentsummary summary_assignsubmission_onlinetext_7">'
-                '${saved.substring(0, saved.length - 20)}...</pre></div>' : ''}'
-            '<div class="${shortened ? 'hidefull ' : ''}full_assignsubmission_onlinetext_7">${saved ?? ''}</div></td></tr></table></div>',
+        '<div class="submissionstatustable"><table class="generaltable">$otherCells<tr><th>Texteingabe online</th><td>'
+            '${shortened && saved != null ? '<div class="box boxaligncenter plugincontentsummary summary_assignsubmission_onlinetext_7">'
+                '<div class="no-overflow">${saved.substring(0, saved.length - 20)}...</pre></div></div>'
+                '<div class="box boxaligncenter hidefull full_assignsubmission_onlinetext_7"><div class="no-overflow">$saved</div></div>'
+                : '<div class="box boxaligncenter plugincontentsummary summary_assignsubmission_onlinetext_7">'
+                    '<div class="no-overflow">${saved ?? ''}</div></div>'}'
+            '</td></tr></table></div>',
     ].join('\n'), ids: ids);
 
 /// How the stand-in for the editor behaves.
@@ -144,19 +160,39 @@ enum EditorKind {
   /// Starts after the page and takes over the content of the text area.
   tiny,
 
+  /// Is there with the page but starts late, with what the server had sent.
+  late,
+
   /// Starts and then puts its own content in, as if it lost what was entered.
   forgetful,
 }
 
-/// The page „Abgabe bearbeiten". [field]: what Moodle has put into the field.
-String assignEditPage(String intro, {String field = '', EditorKind editor = EditorKind.none, bool withField = true}) => _page([
-      '<div class="activity-description" id="intro">$intro</div>',
+/// The page „Abgabe bearbeiten". [field]: what Moodle has put into the field;
+/// [person]: whose submission the form holds, null: the form does not say.
+String assignEditPage(
+  String intro, {
+  String field = '',
+  EditorKind editor = EditorKind.none,
+  bool withField = true,
+  int? person = assignUserId,
+  String instructions = '',
+}) =>
+    _page([
+      _description(intro, instructions: instructions),
       '<form class="mform" method="post" action="/mod/assign/view.php"><input type="hidden" name="action" value="savesubmission">',
+      if (person != null) '<input type="hidden" name="userid" value="$person">',
       if (withField)
         '<textarea id="id_onlinetext_editor" name="onlinetext_editor[text]">${_text.convert(field)}</textarea>',
       '<input type="checkbox" name="submissionstatement" value="1">',
       '<button type="submit">Änderungen speichern</button></form>',
-      if (editor != EditorKind.none)
+      if (editor == EditorKind.late)
+        '<script>(function () { var area = document.getElementById("id_onlinetext_editor"), content = "", todo = [];'
+            'var it = { initialized: false, getContent: function () { return content; }, setContent: function (h) { content = h; },'
+            'once: function (name, f) { todo.push(f); } };'
+            'window.tinyMCE = { get: function (id) { return id === area.id ? it : null; } };'
+            'setTimeout(function () { content = area.defaultValue; it.initialized = true; todo.forEach(function (f) { f(); }); }, 1500);'
+            '})();</script>'
+      else if (editor != EditorKind.none)
         '<script>addEventListener("load", function () { var area = document.getElementById("id_onlinetext_editor");'
             'var content = ${editor == EditorKind.forgetful ? '""' : 'area.value'};'
             'var it = { initialized: true, getContent: function () { return content; }, setContent: function (h) { content = h; } };'

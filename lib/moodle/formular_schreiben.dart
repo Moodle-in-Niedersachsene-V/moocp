@@ -60,6 +60,7 @@ import 'schreiben.dart';
 import 'senden.dart';
 import 'voraussetzungen.dart' show voraussetzungenStand, voraussetzungenStandSchluessel;
 import 'stack_skripte.dart';
+import 'submission_block.dart';
 import 'schreibdatensatz.dart';
 import 'seb.dart';
 export 'schreibdatensatz.dart' show normalisiert;
@@ -1194,6 +1195,10 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
       setze(f.felder, 'svgcode', erwarteteKarte!.svgcode);
       setze(f.felder, 'placestore', erwarteteKarte!.placestore);
     }
+    if (typ == 'assign') {
+      checkSubmissionBlockSetup(
+          f.form, f.felder, inhalt.felder['introeditor'] ?? '', (file) => _elementText(inhalt.dateien[file]));
+    }
     setze(f.felder, 'visible', sichtbar ? '1' : '0');
     geschrieben = neuGeschrieben;
     gesetzt = neuGesetzt;
@@ -1235,17 +1240,22 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
         wo = istSammlung
             ? '${await kursBezeichnung(moodle, kurs)}, allgemeiner Abschnitt'
             : '${await kursBezeichnung(moodle, kurs)}, Abschnitt „${s.abschnitt.titel}"';
-        // Both checks need the empty form. A wrong target course stops here,
-        // before anyone is asked.
+        // These checks need the empty form. A wrong target course or settings that
+        // do not fit the submission block stop here, before anyone is asked.
         String? targetCourse;
         var anonymous = false;
-        if (typ == 'subcourse' || typ == 'questionnaire') {
+        final blockIntro = typ == 'assign' ? inhalt.felder['introeditor'] ?? '' : '';
+        if (typ == 'subcourse' || typ == 'questionnaire' || carriesSubmissionBlock(blockIntro)) {
           final probe = await formularHolen(
               moodle, '/course/modedit.php?add=$typ&type=&course=$kurs&section=${s.abschnitt.nummer}&return=0&sr=0');
           final probeFields = [...probe.felder];
           if (typ == 'subcourse') {
             einstellungenSetzen(probe.form, probeFields, {targetCourseKey: einstellungen[targetCourseKey]});
             targetCourse = targetCourseText(probe.form, probeFields);
+          } else if (typ == 'assign') {
+            einstellungenSetzen(probe.form, probeFields, einstellungen);
+            checkSubmissionBlockSetup(
+                probe.form, probeFields, blockIntro, (file) => _elementText(inhalt.dateien[file]));
           } else {
             // Decide by the form value: `einstellungen` also takes the label.
             einstellungenSetzen(probe.form, probeFields, einstellungen);
@@ -1629,6 +1639,8 @@ bool _dateienGeaendert(String quelle, String stand) {
   return a.length != b.length || a.entries.any((e) =>
       !b.containsKey(e.key) || !gleicheBytes(e.value, b[e.key]!));
 }
+
+String? _elementText(List<int>? bytes) => bytes == null ? null : utf8.decode(bytes, allowMalformed: true);
 
 /// Das Hauptformular aus dem gespeicherten Stand (`.stand`-Ordner); null, wenn es fehlt.
 dom.Element? gespeichertesFormular(String stand) {
@@ -2067,6 +2079,9 @@ Future<Aenderung?> _vorbereiten(
   gruppierungPruefen(vorab.form, einstellungen['groupingid'], vorab.kurs);
   final probeFelder = [...vorab.felder];
   final probeSetzen = einstellungenSetzen(vorab.form, probeFelder, einstellungen);
+  if (vorab.modul == 'assign' && (zuSchreiben.contains('introeditor') || einstellungen.isNotEmpty)) {
+    checkSubmissionBlockSetup(vorab.form, probeFelder, lokal['introeditor'] ?? '', (file) => _elementText(dateien[file]));
+  }
   // Nur Hochladen braucht den passenden Modus; lokales Aufräumen ist erlaubt.
   sebPruefen(probeFelder, [for (final b in bereiche) if (b.neu.isNotEmpty || b.geaendert.isNotEmpty) b.feld]);
   if (boundaryCount != null) {
@@ -3109,6 +3124,22 @@ Future<(String, bool)> aendernMitErgebnis(
   Map<String, Object?> einstellungen = const {},
   bool neuSpeichern = false,
 }) async {
+  final outcome = await aendernMitAusgang(moodle, freigaben,
+      ordner: ordner, arbeitsordner: arbeitsordner, einstellungen: einstellungen, neuSpeichern: neuSpeichern);
+  return (outcome.text, outcome.verified);
+}
+
+/// [aendernMitErgebnis] that also tells whether Moodle has taken the change:
+/// `executed` is false after a refused or expired approval, a changed folder, a
+/// rejected or unclear request, or with nothing to change.
+Future<({String text, bool verified, bool executed})> aendernMitAusgang(
+  MoodleZugang moodle,
+  Freigaben freigaben, {
+  required String ordner,
+  required String arbeitsordner,
+  Map<String, Object?> einstellungen = const {},
+  bool neuSpeichern = false,
+}) async {
   final quelle = imArbeitsordner(ordner, arbeitsordner);
   final ziel = Formularziel.ausOrdner(quelle);
   final schluessel = ordnerSchluessel(ziel, arbeitsordner);
@@ -3188,21 +3219,33 @@ Future<(String, bool)> aendernMitErgebnis(
         aktuellesGesetzt: () => gesetzt,
       ),
     );
-    return (ergebnis.text, ergebnis.verified);
+    return (
+      text: ergebnis.text,
+      verified: ergebnis.verified,
+      executed: ergebnis.aktionen.contains(Aktionsstatus.ausgefuehrt),
+    );
   } on _KeineAenderung {
-    return ('Keine Änderung gegenüber dem Stand beim Lesen -- nichts geschrieben.', true);
+    return (
+      text: 'Keine Änderung gegenüber dem Stand beim Lesen -- nichts geschrieben.',
+      verified: true,
+      executed: false,
+    );
   } on _OrdnerGeaendert catch (e) {
     return (
-      'Nicht gespeichert: Der Ordner ${e.ordner} wurde während der Freigabe neu gelesen oder '
+      text: 'Nicht gespeichert: Der Ordner ${e.ordner} wurde während der Freigabe neu gelesen oder '
           'verändert; die freigegebene Änderung gibt es dort nicht mehr. Der Ordner und Moodle sind '
           'unverändert. Neu lesen und die Änderung noch einmal machen.',
-      false,
+      verified: false,
+      executed: false,
     );
   } on SchutzPruefung catch (e) {
     if (!nachFreigabe || geplant == null) rethrow;
     // Übergabe läuft nach dem Ende von schreibvorgang unter einer neuen
     // Ordnersperre; die Freigabe ist bereits erteilt.
-    return ordnerSperre(schluessel, () => _uebergeben(moodle, freigaben, geplant!, arbeitsordner, e));
+    final (text, verified) =
+        await ordnerSperre(schluessel, () => _uebergeben(moodle, freigaben, geplant!, arbeitsordner, e));
+    // Only a confirmed handover says that the teacher has saved it by hand.
+    return (text: text, verified: verified, executed: verified);
   }
 }
 

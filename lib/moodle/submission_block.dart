@@ -8,7 +8,7 @@
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 
-import 'elemente.dart' show ElementMuster, ohneKopf;
+import 'elemente.dart' show ElementMuster, elementRahmen, ohneKopf;
 import 'formular.dart';
 import 'moodle_zugang.dart' show MoodleFehler;
 import 'positivliste/erlaubt.dart' show Felder, wertIn;
@@ -79,7 +79,7 @@ String replaceSubmissionBlock(String html) {
 String insertSubmissionBlock(String html) {
   if (_startMark.hasMatch(html) || html.contains(_endMark)) {
     throw MoodleFehler('In der Beschreibung steht schon ein Abgabebaustein. Nichts geändert; mit aktion „tauschen“ '
-        'kommt die aktuelle Fassung hinein.');
+        'kommt die aktuelle Version hinein.');
   }
   return '${html.trimRight()}\n$_currentBlock';
 }
@@ -87,7 +87,9 @@ String insertSubmissionBlock(String html) {
 // The two messages an element may send, in exactly the wording of the
 // documented contract (docs/plugins/abgabe-aus-elementen.md). The state is a plain name,
 // so that nothing else can stand in the message.
-const String _post = r'(?<![\w$.])(?:window\s*\.\s*)?parent\s*\.\s*postMessage\s*\(\s*\{\s*moocpSubmission\s*:\s*1\s*,\s*type\s*:\s*';
+const String _prefix = r'(?<![\w$.])(?:window\s*\.\s*)?';
+const String _post = '$_prefix'
+    r'parent\s*\.\s*postMessage\s*\(\s*\{\s*moocpSubmission\s*:\s*1\s*,\s*type\s*:\s*';
 const String _target = r'''\s*\}\s*,\s*(?:'\*'|"\*")\s*\)''';
 const String _register = '$_post(?:\'register\'|"register")$_target';
 const String _submit = '$_post(?:\'submit\'|"submit")'
@@ -99,8 +101,12 @@ String withoutSubmissionMessages(String code, {required ElementMuster muster}) =
     .replaceAll(muster(_register, true, false, false), 'void 0')
     .replaceAll(muster(_submit, true, false, false), 'void 0');
 
+// Counting is wider than allowing: `self.parent` and the like reach the block as
+// well, so they count as an element that hands in.
+final RegExp _registers = RegExp(_register.replaceFirst(_prefix, r'(?<![\w$])'));
+
 /// Whether the element file [text] uses the submission channel.
-bool usesSubmissionChannel(String text) => RegExp(_register).hasMatch(ohneKopf(text));
+bool usesSubmissionChannel(String text) => _registers.hasMatch(ohneKopf(text));
 
 /// What the block needs of the assignment, by the field names of Moodle's
 /// `mod_assign_mod_form`.
@@ -134,8 +140,8 @@ const _requirements = [
       'die Zeitbegrenzung (timelimit) muss aus sein, sonst zeigt Moodle vor dem Formular erst einen Startknopf'),
 ];
 
-/// Fields Moodle freezes once there are submissions or grades; the form then
-/// shows their value only as text and sends none.
+/// Fields Moodle freezes once there are submissions or grades. The form then
+/// shows the value as text and sends it in a hidden field.
 const _freezable = {'submissiondrafts', 'teamsubmission'};
 
 /// What an assignment needs changed for the block.
@@ -145,9 +151,6 @@ typedef BlockSettings = ({
 
   /// Requirements that are not met and cannot be set, as sentences.
   List<String> refusals,
-
-  /// Requirements whose value the form no longer tells, because Moodle froze it.
-  List<String> frozen,
 });
 
 /// Compares the settings in the edit form [form] of an assignment with what the
@@ -156,18 +159,12 @@ BlockSettings submissionBlockSettings(dom.Element form) {
   final fields = formularFelder(form);
   final changes = <String, Object?>{};
   final refusals = <String>[];
-  final frozen = <String>[];
   final toSet = <_Requirement>[];
   for (final r in _requirements) {
-    final present = form.querySelectorAll('input, select').any((e) => e.attributes['name'] == r.field);
-    if (!present && _freezable.contains(r.field)) {
-      frozen.add(r.reason);
-      continue;
-    }
     if (r.metBy(fields)) continue;
     final setting = settingOfControl(form, r.field, _valueFor(form, r));
     if (setting == null) {
-      refusals.add(r.reason);
+      refusals.add(_reason(form, r));
       continue;
     }
     final before = changes[setting.key];
@@ -180,7 +177,57 @@ BlockSettings submissionBlockSettings(dom.Element form) {
   final after = [...fields];
   einstellungenSetzen(form, after, changes);
   refusals.addAll([for (final r in toSet) if (!r.metBy(after)) r.reason]);
-  return (changes: changes, refusals: refusals, frozen: frozen);
+  return (changes: changes, refusals: refusals);
+}
+
+/// Why [r] is not met, with the cause if Moodle has frozen the setting in [form].
+String _reason(dom.Element form, _Requirement r) {
+  final frozen = _freezable.contains(r.field) &&
+      form.querySelectorAll('input').any((e) => e.attributes['name'] == r.field && e.attributes['type'] == 'hidden') &&
+      !form.querySelectorAll('select').any((e) => e.attributes['name'] == r.field);
+  return frozen ? '${r.reason}; festgeschrieben, weil schon Abgaben oder Bewertungen vorliegen' : r.reason;
+}
+
+/// Exactly one element of the description [html] may hand in: with none the
+/// block has nobody to talk to, with several it exchanges nothing. [read] gives
+/// the text of an element file, null if it is not there. Null if it fits.
+String? submissionElementRefusal(String html, String? Function(String file) read) {
+  final files = {
+    for (final r in elementRahmen(html))
+      if (r.abgeschottet && usesSubmissionChannel(read(r.datei) ?? '')) r.markup: r.datei,
+  }.values.toList();
+  return switch (files.length) {
+    1 => null,
+    0 => 'in der Beschreibung steht kein Element, das seinen Stand an den Abgabebaustein gibt (Skill moodle: '
+        'references/elemente.md, „Abgeben in der Aufgabe“)',
+    final n => 'in der Beschreibung stehen $n Elemente, die abgeben (${files.join(', ')}); erlaubt ist eins je Aufgabe',
+  };
+}
+
+/// Whether [html] carries a submission block, whichever version, changed or not.
+bool carriesSubmissionBlock(String html) => _startMark.hasMatch(html);
+
+/// The rule for every write to an assignment whose description [html] carries a
+/// block: [fields], as they would be sent from [form], meet what it needs, and
+/// one element hands in. Throws [MoodleFehler] with the reasons. Does nothing for
+/// a description without a block.
+void checkSubmissionBlockSetup(
+  dom.Element form,
+  Felder fields,
+  String html,
+  String? Function(String file) read,
+) {
+  if (!carriesSubmissionBlock(html)) return;
+  final reasons = [
+    for (final r in _requirements)
+      if (!r.metBy(fields)) _reason(form, r),
+    ?submissionElementRefusal(html, read),
+  ];
+  if (reasons.isEmpty) return;
+  throw MoodleFehler('In der Beschreibung steht der Abgabebaustein, und dazu passt die Aufgabe so nicht:\n'
+      '${reasons.map((r) => '  - $r.').join('\n')}\n'
+      'Nichts geschrieben. Die Einstellungen im selben Aufruf mitgeben oder, wenn die Lehrkraft das Abgeben aus dem '
+      'Element nicht mehr will, den Abgabebaustein aus der Beschreibung nehmen.');
 }
 
 String _valueFor(dom.Element form, _Requirement r) {

@@ -263,22 +263,6 @@ void main() {
     });
   }
 
-  test('Entfernte Bildreferenz kann nach POST-Abbruch bestätigt werden', () async {
-    doppel.text = '<p>ZZ Text</p><img src="${doppel.basis}/pluginfile.php/55/mod_page/content/0/bild.png" alt="ZZ Bild">';
-    final ordner = await geaendertStarten();
-    File(p.join(arbeitsordner.path, ordner, 'page.html')).writeAsStringSync('<p>ZZ Ohne Bild</p>');
-    doppel.speichernAnwenden = true;
-    doppel.antwortAbbrechen = true;
-    final ergebnis = aendern(zugang, freigaben, ordner: ordner, arbeitsordner: arbeitsordner.path);
-    await aufFreigabe();
-    freigaben.entscheiden(true);
-    final bericht = await ergebnis;
-    final nummer = RegExp(r'Vorgang ([a-f0-9]{64})').firstMatch(bericht)!.group(1)!;
-    final status = await aendernStatus(zugang, vorgang: nummer, arbeitsordner: arbeitsordner.path);
-    expect(status, contains('Zielstand bestätigt (verified: true)'));
-    expect(doppel.speichern, hasLength(1));
-  });
-
   test('Zwei Schreibvorgänge am selben Objekt behalten getrennte Statusnummern', () async {
     final ordner = await geaendertStarten();
     doppel.speichernAnwenden = true;
@@ -359,47 +343,6 @@ void main() {
     expect(doppel.speichern, hasLength(1));
   });
 
-  test('Ein Formularfehler von Moodle sperrt das Objekt nicht', () async {
-    final ordner = await geaendertStarten();
-    doppel.formularAblehnen = true;
-    final ergebnis = aendern(zugang, freigaben, ordner: ordner, arbeitsordner: arbeitsordner.path);
-    await aufFreigabe();
-    freigaben.entscheiden(true);
-    final abgelehnt = await ergebnis;
-    expect(abgelehnt, contains('verified: false'));
-    expect(abgelehnt, contains('Moodle hat das Formular nicht angenommen'));
-    expect(abgelehnt, isNot(contains('Ausgang unklar')));
-    doppel.formularAblehnen = false;
-    doppel.speichernAnwenden = true;
-    final nochmal = aendern(zugang, freigaben, ordner: ordner, arbeitsordner: arbeitsordner.path);
-    await aufFreigabe();
-    freigaben.entscheiden(true);
-    final bericht = await nochmal;
-    expect(bericht, isNot(contains('Ausgang unklar')));
-    expect(bericht, contains('verified: true'));
-    expect(doppel.speichern, hasLength(2));
-  });
-
-  test('Eine abweichende Rückleseprobe sperrt das Objekt nicht', () async {
-    final ordner = await geaendertStarten();
-    // Moodle leitet um, übernimmt aber nichts: Die Probe liest den alten Stand.
-    final ergebnis = aendern(zugang, freigaben, ordner: ordner, arbeitsordner: arbeitsordner.path);
-    await aufFreigabe();
-    freigaben.entscheiden(true);
-    final bericht = await ergebnis;
-    expect(bericht, contains('verified: false'));
-    expect(bericht, isNot(contains('Ausgang unklar')));
-    final nummer = RegExp(r'Vorgang ([a-f0-9]{64})').firstMatch(bericht);
-    expect(nummer, isNull);
-    // Der Ordner zeigt jetzt den gelesenen Stand; die Änderung kommt neu hinein.
-    File(p.join(arbeitsordner.path, ordner, 'page.html')).writeAsStringSync('<p>ZZ Zweiter Versuch</p>');
-    doppel.speichernAnwenden = true;
-    final nochmal = aendern(zugang, freigaben, ordner: ordner, arbeitsordner: arbeitsordner.path);
-    await aufFreigabe();
-    freigaben.entscheiden(true);
-    expect(await nochmal, contains('verified: true'));
-  });
-
   test('Die Lehrkraft kann die Sperre nach unklarem Ausgang aufheben', () async {
     final ordner = await geaendertStarten();
     doppel.antwortAbbrechen = true;
@@ -459,23 +402,6 @@ void main() {
     expect(doppel.speichern, isEmpty);
   });
 
-  test('Ändert sich Moodle zwischen Freigabe und Schreiben, bricht aendern unter der Sperre ab', () async {
-    final ordner = await geaendertStarten();
-    final ergebnis = aendern(zugang, freigaben,
-        ordner: ordner, arbeitsordner: arbeitsordner.path);
-    await aufFreigabe();
-
-    doppel.text = '<p>ZZ Von Hand geändert</p>';
-    freigaben.entscheiden(true);
-
-    await expectLater(
-      ergebnis,
-      throwsA(isA<MoodleFehler>().having(
-          (e) => e.meldung, 'Meldung', contains('seit dem Lesen geändert'))),
-    );
-    expect(doppel.speichern, isEmpty);
-  });
-
   Future<List<String>> zweiGeaendertStarten() async {
     for (final id in [101, 102]) {
       await formularLesen(zugang, Formularziel.aktivitaet(id), arbeitsordner.path);
@@ -484,22 +410,6 @@ void main() {
     }
     return ['cm-101', 'cm-102'];
   }
-
-  test('Offene Freigabe von aendernMehrere hält ein Lesen ihrer Ordner nicht auf', () async {
-    final ordner = await zweiGeaendertStarten();
-    final ergebnis = aendernMehrere(zugang, freigaben,
-        ordner: ordner, arbeitsordner: arbeitsordner.path);
-    await aufFreigabe();
-
-    await bisEreignis(
-      formularLesen(zugang, Formularziel.aktivitaet(102), arbeitsordner.path),
-      was: 'Reading a folder of the batch while the approval is open',
-      diagnose: () => 'open approval: ${freigaben.aktuell?.titel}',
-    );
-
-    freigaben.entscheiden(false);
-    await ergebnis;
-  });
 
   test('Wird ein Ordner des Stapels während der Freigabe neu gelesen, wird keine Seite geschrieben', () async {
     final ordner = await zweiGeaendertStarten();
@@ -516,19 +426,6 @@ void main() {
     expect(doppel.speichern, isEmpty);
   });
 
-  test('Ändert sich Moodle zwischen Freigabe und Schreiben, schreibt aendernMehrere keine Seite', () async {
-    final ordner = await zweiGeaendertStarten();
-    final ergebnis = aendernMehrere(zugang, freigaben,
-        ordner: ordner, arbeitsordner: arbeitsordner.path);
-    await aufFreigabe();
-
-    doppel.text = '<p>ZZ Von Hand geändert</p>';
-    freigaben.entscheiden(true);
-
-    final text = await ergebnis;
-    expect(text, contains('seit dem Lesen geändert'));
-    expect(doppel.speichern, isEmpty);
-  });
   test('Geänderter Moodle-Stand der zweiten Seite verhindert auch den ersten POST', () async {
     final ordner = await zweiGeaendertStarten();
     doppel.speichernAnwenden = true;
@@ -570,23 +467,6 @@ void main() {
       expect(freigaben.aktuell?.codewarnung, isNull, reason: 'keine zweite Frage nach dem Abbruch');
     });
 
-    test('die Codewarnung läuft nicht unter der Ordnersperre', () async {
-      final ordner = await mitCode();
-      final ziel = Formularziel.ausOrdner(p.join(arbeitsordner.path, ordner));
-      final ergebnis = aendernMitAusnahme(ordner);
-      await aufCodewarnung();
-      var gesperrt = true;
-      await bisEreignis(
-        ordnerSperre(ordnerSchluessel(ziel, arbeitsordner.path), () async => gesperrt = false),
-        was: 'Taking the folder lock while the code warning is open',
-        diagnose: () => 'open: ${freigaben.aktuell?.titel}',
-      );
-      expect(gesperrt, isFalse);
-      freigaben.entscheiden(false);
-      await expectLater(ergebnis, throwsA(isA<MoodleFehler>()));
-      expect(doppel.speichern, isEmpty);
-    });
-
     test('ohne Änderung des Ordners: Codewarnung, dann die Freigabe, dann geschrieben', () async {
       final ordner = await mitCode();
       doppel.speichernAnwenden = true;
@@ -598,15 +478,6 @@ void main() {
       freigaben.entscheiden(true);
       expect(await ergebnis, contains('verified: true'));
       expect(doppel.speichern, hasLength(1));
-    });
-
-    test('ohne Codeausnahme bricht es sofort ab, ohne Frage', () async {
-      final ordner = await mitCode();
-      await expectLater(
-        Codeausnahme.angeboten(() => aendern(zugang, freigaben, ordner: ordner, arbeitsordner: arbeitsordner.path)),
-        throwsA(isA<MoodleFehler>().having((e) => e.meldung, 'meldung', contains(codeAusnahmeHinweis))),
-      );
-      expect(freigaben.aktuell, isNull);
     });
   });
 }

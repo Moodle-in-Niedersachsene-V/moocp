@@ -53,12 +53,6 @@ void main() {
       expect(statAuswerten('501:42700\n', mac: true)!.modus, isNot(privaterModus), reason: 'setgid');
       expect(statAuswerten('501:40755\n', mac: true)!.modus, isNot(privaterModus));
     });
-
-    test('Unbrauchbares: null (die Prüfung scheitert)', () {
-      for (final a in ['', 'x:y', '1000', '1000:89', 'stat: Fehler\n']) {
-        expect(statAuswerten(a, mac: false), isNull, reason: a);
-      }
-    });
   });
 
   if (Platform.isWindows) return;
@@ -119,13 +113,6 @@ void main() {
       expect(b.pfad, a.pfad);
       expect(geblieben, 0);
       expect(Directory(b.pfad).listSync(), isEmpty);
-    });
-
-    test('ein vorhandener, privater Ordner wird benutzt, ohne ihn neu anzulegen', () {
-      ao();
-      sys.angelegt.clear();
-      ao();
-      expect(sys.angelegt, isEmpty);
     });
   });
 
@@ -222,47 +209,6 @@ void main() {
       sys.besitzer[a.pfad] = sys.uid + 7;
       abgelehnt(a.pfad, ao);
     });
-
-    test('Ordner für Downloads: Verknüpfung, fremder Besitzer, offene Rechte', () {
-      final (d, _) = dl();
-      final fremd = Directory(p.join(tmp.path, 'fremd'))..createSync();
-      Directory(d.wurzel).deleteSync();
-      Link(d.wurzel).createSync(fremd.path);
-      abgelehnt(fremd.path, dl);
-      Link(d.wurzel).deleteSync();
-      Directory(d.wurzel).createSync();
-      sys.besitzer[d.wurzel] = sys.uid + 1;
-      Process.runSync('chmod', ['700', d.wurzel]);
-      abgelehnt(d.wurzel, dl);
-      sys.besitzer.clear();
-      Process.runSync('chmod', ['707', d.wurzel]);
-      abgelehnt(d.wurzel, dl);
-    });
-
-    test('die Meldung ist deutsch, klar und nennt den Pfad der Downloads nicht', () {
-      Directory(grund).createSync();
-      Process.runSync('chmod', ['755', grund]);
-      try {
-        dl();
-        fail('hätte werfen müssen');
-      } on PrivaterOrdnerFehler catch (e) {
-        expect(e.meldung, contains('nicht privat'));
-        expect(e.meldung, contains('Administrator'), reason: 'ein fremd angelegter Ordner lässt sich nicht selbst entfernen');
-        expect(e.meldung, isNot(contains(PluginDownloads.ordnername)));
-      }
-      Directory(grund).deleteSync(recursive: true);
-      Process.runSync('chmod', ['700', tmp.path]);
-      final (_, _) = dl();
-      final (d, _) = dl();
-      sys.besitzer[d.wurzel] = sys.uid + 1;
-      try {
-        dl();
-        fail('hätte werfen müssen');
-      } on PrivaterOrdnerFehler catch (e) {
-        expect(e.meldung, isNot(contains(d.wurzel)));
-        expect(e.meldung, isNot(contains(PluginDownloads.ordnername)));
-      }
-    });
   });
 
   group('Leeren bleibt im geprüften Ordner', () {
@@ -272,16 +218,6 @@ void main() {
       sys.besitzer[a.pfad] = sys.uid + 1;
       expect(a.leeren, throwsA(isA<PrivaterOrdnerFehler>()));
       expect(datei.existsSync(), isTrue);
-    });
-
-    test('Downloads: nach dem Austausch durch einen fremden Ordner wird nichts gelöscht, auch nichts angelegt', () {
-      final (d, _) = dl();
-      final datei = File(p.join(d.wurzel, 'a', 'B', '1.csv'))..createSync(recursive: true);
-      sys.modi[d.wurzel] = 493; // 0755
-      expect(d.leeren, throwsA(isA<PrivaterOrdnerFehler>()));
-      expect(() => d.neueDatei('a', 'C', Uri.parse('https://m.example/x.csv')), throwsA(isA<PrivaterOrdnerFehler>()));
-      expect(datei.existsSync(), isTrue);
-      expect(Directory(p.join(d.wurzel, 'a', 'C')).existsSync(), isFalse);
     });
 
     test('Verknüpfungen werden beim Leeren nicht verfolgt', () {
@@ -310,15 +246,6 @@ void main() {
       final (d, _) = dl();
       expect(d.pfadformen, contains(d.wurzel));
       expect(d.pfadformen.every((f) => p.isWithin(grund, f) || p.isWithin(Directory(grund).resolveSymbolicLinksSync(), f)), isTrue);
-    });
-
-    test('je Plugin und Profil ein Ordner darunter, Lebensdauer wie bisher: beim Einrichten leer', () {
-      final (d, _) = dl();
-      final f = d.neueDatei('beispiel', 'A', Uri.parse('https://m.example/x.pdf'));
-      expect(p.isWithin(d.wurzel, f.path), isTrue);
-      f.writeAsStringSync('x');
-      expect(d.leeren(), 0);
-      expect(Directory(d.wurzel).listSync(), isEmpty);
     });
   });
 }

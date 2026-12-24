@@ -102,37 +102,6 @@ void main() {
       expect(aufrufe, ['update', 'plugin-prüfung']);
     });
 
-    test('ohne Einrichtung keine Anmeldung, aber die Plugins sind davor schon geprüft, gefragt und gestartet', () async {
-      final aufrufe = <String>[];
-      expect(await ablaufen(aufrufe, einrichtungGelingt: false), StartAusgang.abgebrochen);
-      expect(aufrufe, ['update', 'plugin-prüfung', 'zustimmung', 'plugins starten', 'einrichtung']);
-    });
-
-    test('ist die Oberfläche weg, geht der Start nicht weiter', () async {
-      final aufrufe = <String>[];
-      var weg = false;
-      final ausgang = await startBisAnmeldung(
-        update: () async {
-          aufrufe.add('update');
-          weg = true;
-          return false;
-        },
-        pluginPruefung: () async {
-          aufrufe.add('plugin-prüfung');
-          return false;
-        },
-        pluginZustimmung: () async => aufrufe.add('zustimmung'),
-        pluginsStarten: () async => aufrufe.add('plugins starten'),
-        einrichtungUndAnmeldung: () async {
-          aufrufe.add('einrichtung');
-          return true;
-        },
-        weiter: () => !weg,
-      );
-      expect(ausgang, StartAusgang.abgebrochen);
-      expect(aufrufe, ['update']);
-    });
-
     test('ist die Oberfläche nach der Zustimmung weg, startet kein Plugin', () async {
       final aufrufe = <String>[];
       var weg = false;

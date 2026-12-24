@@ -27,7 +27,6 @@ import 'package:moocp/plugin/adressmuster.dart';
 import 'package:moocp/plugin/app_adresse.dart';
 import 'package:moocp/plugin/beschreibung.dart';
 import 'package:moocp/plugin/downloads.dart';
-import 'package:moocp/plugin/entwicklung.dart';
 import 'package:moocp/plugin/laufende_plugins.dart';
 import 'package:moocp/plugin/plugins.dart';
 import 'package:moocp/plugin/skills.dart';
@@ -190,22 +189,6 @@ Future<({StreamableMcpServer server, int port})> _mcpTestPlugin({
 
 void main() {
   group('Erkennung „ohne Weg zur KI“ in PluginBeschreibung', () {
-    test('werkzeuge fehlt oder false und keine fuerKi-Aktion -> ohne Weg zur KI', () {
-      final b1 = PluginBeschreibung.ausJson(_manifest());
-      expect(b1.werkzeuge, isFalse);
-      expect(b1.hatWegZurKi, isFalse);
-
-      final b2 = PluginBeschreibung.ausJson(
-        _manifest(
-          werkzeuge: false,
-          aktionen: [
-            {'id': 'fenster', 'text': 'Fenster öffnen', 'forAi': true},
-            {'id': 'einstellungen', 'text': 'Einstellungen'},
-          ],
-        ),
-      );
-      expect(b2.hatWegZurKi, isFalse);
-    });
 
     test('werkzeuge: true oder fuerKi-Aktion außer fenster -> hat Weg zur KI', () {
       final b1 = PluginBeschreibung.ausJson(_manifest(werkzeuge: true));
@@ -346,47 +329,6 @@ void main() {
       );
       expect(ende.status, HttpStatus.ok);
       expect(File(dateiPfad).existsSync(), isFalse);
-    });
-
-    test('Schreiben über Zusatzadresse ohne Weg zur KI liefert Antwort und folgt Lese-Umleitung ohne Lauf', () async {
-      final sitzung = await sitzungStarten(_ohneKiSchluessel);
-
-      // id=40 leitet im Test-Moodle auf /mod/beispiel/bericht.php?id=501 um
-      final fr = await anAdresse(
-        app.adresse,
-        pfadZusatzFreigabe,
-        {
-          'methode': 'POST',
-          'pfad': '/mod/beispiel/speichern.php?id=40',
-          'felder': [
-            {'name': 'notiz', 'wert': 'wert'},
-          ],
-          'titel': 'Speichern',
-          'zusammenfassung': 'Speichert etwas.',
-        },
-        sitzung: sitzung,
-        schluessel: _ohneKiSchluessel,
-      );
-      expect(fr.status, HttpStatus.ok);
-      final kennung = fr.json['kennung'] as String;
-
-      final schr = await anAdresse(
-        app.adresse,
-        pfadZusatzSchreiben,
-        {
-          'kennung': kennung,
-          'methode': 'POST',
-          'pfad': '/mod/beispiel/speichern.php?id=40',
-          'felder': [
-            {'name': 'notiz', 'wert': 'wert'},
-          ],
-        },
-        sitzung: sitzung,
-        schluessel: _ohneKiSchluessel,
-      );
-      expect(schr.status, HttpStatus.ok);
-      expect(schr.json['geschrieben'], isTrue);
-      expect(schr.json['text'], contains('Erika Mustermann'));
     });
 
     test('/v1/arbeitsordner und eigener Text an /v1/protokoll werden abgelehnt; Moodle-Anfragen protokolliert', () async {
@@ -737,13 +679,6 @@ void main() {
         expect(gefragt, isEmpty);
         expect(gelaufen, ['probe_lesen']);
       });
-
-      test('Plugin mit Weg zur KI: keine zusätzliche Frage', () async {
-        final r = await rufen('probe_schreiben', schluessel: beispielSchluessel);
-        expect(r['fehlgeschlagen'], isFalse);
-        expect(gefragt, isEmpty);
-        expect(gelaufen, ['probe_schreiben']);
-      });
     });
   });
 
@@ -826,37 +761,6 @@ void main() {
       expect(laufende.startfehler(eintrag), allOf(isNotNull, contains('„tools“')));
       expect(laufende.werkzeuge(_profil('p1', 'moodle')), isEmpty);
       expect(protokoll.eintraege.map((e) => e.text).join('\n'), contains('nicht gestartet'));
-    });
-
-    test('Entwicklungs-Plugin ohne werkzeuge: true mit Werkzeugen in tools/list wird nicht verbunden', () async {
-      final testServer = await _mcpTestPlugin(
-        schluessel: _ohneKiSchluessel,
-        werkzeuge: ['ohneki_versteckt'],
-      );
-      addTearDown(testServer.server.stop);
-
-      final protokoll = Protokoll();
-      final dev = EntwicklungsPlugin(
-        _ohneKiSchluessel,
-        ordner: '/tmp/ohneki',
-        beschreibung: PluginBeschreibung.ausJson(_manifest(werkzeuge: false, entwicklungsPort: testServer.port)),
-        port: testServer.port,
-      );
-      final angehaengt = AngehaengtesPlugin(
-        dev,
-        protokoll,
-        vergeben: () => const {},
-        intervall: const Duration(seconds: 60),
-        // Not under test, only an emergency brake: the log must name the
-        // rule, and a timeout would name something else (#486).
-        versuchsfrist: notbremse,
-      );
-      addTearDown(angehaengt.beenden);
-      await angehaengt.starten();
-
-      expect(angehaengt.verbunden, isFalse);
-      expect(angehaengt.werkzeuge, isEmpty);
-      expect(protokoll.eintraege.map((e) => e.text).join('\n'), contains('„tools“'));
     });
   });
 

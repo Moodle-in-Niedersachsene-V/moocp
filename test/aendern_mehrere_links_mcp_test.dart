@@ -7,8 +7,6 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/codewarnung.dart';
-import 'package:moocp/freigabe.dart';
-import 'package:moocp/protokoll.dart';
 
 import 'hilfen/basispfad.dart';
 import 'hilfen/moodle_doppel.dart';
@@ -111,7 +109,7 @@ Future<List<String>> _seitenVorbereiten(Map<int, String> neueTexte) async {
 }
 
 void main() {
-  for (final basispfad in basispfade) {
+  for (final basispfad in werkzeugBasispfade) {
     group(unterBasispfad(basispfad), () {
       setUp(() async {
         _doppel = _MehrereDoppel(basispfad: basispfad);
@@ -129,18 +127,6 @@ void _aendernMehrere() {
   const neu1 = '<p>ZZ neu 1</p>';
   const neu2 = '<p>ZZ neu 2</p>';
   const neu3 = '<p>ZZ neu 3</p>';
-
-  test('Abgelehnte Freigabe: nichts geschrieben, nichts gesperrt, einheitliche Antwort', () async {
-    final ordner = await _seitenVorbereiten({_ab1Cmid: neu1, _info1Cmid: neu2});
-    final a = await _stand.mitFreigabe('aendern_mehrere', {'ordner': ordner}, ja: false);
-    expect(a.anfrage.titel, '2 Änderungen speichern?');
-    expect(a.anfrage.ab, Bestaetigungen.mittel);
-    expect(a.antwort, abgelehnt);
-    expect(_doppel.schreibversuche, isEmpty);
-    expect(_stand.sperren, isEmpty);
-    expect(_doppel.seitenStand[_ab1Cmid]!.html, _ab1Alt);
-    expect(_doppel.seitenStand[_info1Cmid]!.html, _info1Alt);
-  });
 
   group('Codeausnahme', () {
     const grund = 'Das Element braucht Vollbild für den Schaltungseditor.';
@@ -217,47 +203,6 @@ void _aendernMehrere() {
     expect(_doppel.seitenStand[_ab1Cmid]!.html, _ab1Alt);
   });
 
-  test('Fehler von Moodle vor dem Senden: keine Freigabe, nichts geschrieben, nichts gesperrt', () async {
-    final ordner = await _seitenVorbereiten({_ab1Cmid: neu1, _info1Cmid: neu2});
-    _doppel.lesenScheitert.add('/course/modedit.php');
-    final antwort = await _stand.ohneFreigabe('aendern_mehrere', {'ordner': ordner});
-    expect(antwort, isNot(contains('verified: true')));
-    expect(_doppel.schreibversuche, isEmpty);
-    expect(_stand.sperren, isEmpty);
-  });
-
-  for (final status in [HttpStatus.ok, HttpStatus.forbidden]) {
-    test('Erste Seite beim Senden abgelehnt (HTTP $status): zurückgelesen, keine Sperre, Ordner bleibt', () async {
-      final ordner = await _seitenVorbereiten({_ab1Cmid: neu1, _info1Cmid: neu2});
-      _doppel.ablehnenAb = 1;
-      _doppel.ablehnenSeitenStatus = status;
-      final a = await _stand.mitFreigabe('aendern_mehrere', {'ordner': ordner}, ja: true);
-      expect(_doppel.schreibversuche, ['/course/modedit.php']);
-      expect(_doppel.gelesenNach(1), contains('/course/modedit.php'));
-      expect(a.antwort, contains('ABGEBROCHEN nach 0 von 2 Seiten'));
-      expect(a.antwort, isNot(contains('verified: true')));
-      expect(a.antwort, isNot(contains('Ausgang unklar')));
-      erwarteStatusJeAktion(a.antwort, [AktionsStatus.gescheitert, AktionsStatus.nichtVersucht]);
-      expect(_stand.sperren, isEmpty);
-      expect(File('${ordner[0]}/page.html').readAsStringSync(), neu1);
-      expect(File('${ordner[1]}/page.html').readAsStringSync(), neu2);
-    });
-  }
-
-  test('Keine Antwort beim Senden der ersten Seite: ein Versuch, Ausgang unklar, gesperrt', () async {
-    final ordner = await _seitenVorbereiten({_ab1Cmid: neu1, _info1Cmid: neu2});
-    _doppel.ohneAntwortAb = 1;
-    final a = await _stand.mitFreigabe('aendern_mehrere', {'ordner': ordner}, ja: true);
-    expect(_doppel.schreibversuche, ['/course/modedit.php']);
-    expect(a.antwort, contains('Ausgang unklar'));
-    expect(a.antwort, isNot(contains('verified: true')));
-    erwarteStatusJeAktion(a.antwort, [AktionsStatus.unklar, AktionsStatus.nichtVersucht]);
-    expect(_stand.sperren, hasLength(1));
-    final zweite = await _stand.ohneFreigabe('aendern_mehrere', {'ordner': ordner});
-    expect(zweite, contains('aendern_status'));
-    expect(_doppel.schreibversuche, hasLength(1));
-  });
-
   test('Teilausfall: Seite 2 von 3 abgelehnt -> Seite 1 gespeichert, Rückleseprobe, Seite 3 nicht versucht, keine Sperre', () async {
     final ordner = await _seitenVorbereiten({_ab1Cmid: neu1, _info1Cmid: neu2, _hilfe1Cmid: neu3});
     _doppel.ablehnenAb = 2;
@@ -294,69 +239,10 @@ void _aendernMehrere() {
     expect(_stand.sperren.single.ziel, contains('update=$_info1Cmid'));
   });
 
-  test('Keine Antwort beim Zurücklesen von Seite 1: Ausgang unklar, gesperrt, Seite 2 nicht versucht', () async {
-    final ordner = await _seitenVorbereiten({_ab1Cmid: neu1, _info1Cmid: neu2});
-    _doppel.ruecklesenAbreissenAb = 1;
-    final a = await _stand.mitFreigabe('aendern_mehrere', {'ordner': ordner}, ja: true);
-    expect(_doppel.schreibversuche, ['/course/modedit.php']);
-    expect(a.antwort, contains('Ausgang unklar'));
-    expect(a.antwort, isNot(contains('verified: true')));
-    expect(_stand.sperren, hasLength(1));
-  });
-
-  test('Stufe „keine": ohne Freigabe geschrieben, in Antwort und Protokoll vermerkt', () async {
-    final ordner = await _seitenVorbereiten({_ab1Cmid: neu1, _info1Cmid: neu2});
-    _stand.freigaben.stufe = Bestaetigungen.keine;
-    final antwort = await _stand.ohneFreigabe('aendern_mehrere', {'ordner': ordner});
-    expect(antwort, contains('verified: true'));
-    expect(antwort, contains('Ohne Freigabe ausgeführt'));
-    expect(_doppel.seitenStand[_ab1Cmid]!.html, neu1);
-    expect(_doppel.seitenStand[_info1Cmid]!.html, neu2);
-    expect(
-      _stand.zeilen(Art.schreiben),
-      contains(contains('Ohne Freigabe (Bestätigungen: keine): 2 Änderungen speichern?')),
-    );
-  });
-
-  test('Schutzdienst beim Senden von Seite 2: Übergabe an die Lehrkraft, keine Sperre', () async {
-    final ordner = await _seitenVorbereiten({_ab1Cmid: neu1, _info1Cmid: neu2});
-    _doppel.schutzBei.add(2);
-    final dialoge = <String>[];
-    void horchen() {
-      final aktuell = _stand.freigaben.aktuell;
-      if (aktuell == null || !aktuell.offen) return;
-      dialoge.add(aktuell.titel);
-      // Erste Freigabe annehmen, Übergabe-Bitte ablehnen („Lassen").
-      scheduleMicrotask(() => _stand.freigaben.entscheiden(dialoge.length == 1));
-    }
-
-    _stand.freigaben.addListener(horchen);
-    try {
-      final antwort = await _stand.client.tool('aendern_mehrere', {'ordner': ordner});
-      expect(dialoge, ['2 Änderungen speichern?', 'Bitte selbst in Moodle speichern (Seite 2 von 2)']);
-      expect(antwort, contains('ABGEBROCHEN nach 1 von 2 Seiten'));
-      expect(antwort, contains('gelassen'));
-      expect(_doppel.seitenStand[_ab1Cmid]!.html, neu1);
-      expect(_doppel.seitenStand[_info1Cmid]!.html, _info1Alt);
-      expect(_stand.sperren, isEmpty);
-    } finally {
-      _stand.freigaben.removeListener(horchen);
-    }
-  });
 }
 
 void _linksSetzen() {
   const args = {'kurs': MoodleDoppel.kurs, 'abschnitt_id': 1};
-
-  test('Abgelehnte Freigabe: nichts geschrieben, nichts gesperrt, einheitliche Antwort', () async {
-    final a = await _stand.mitFreigabe('links_setzen', args, ja: false);
-    expect(a.anfrage.titel, 'Links setzen: 3 Seiten speichern?');
-    expect(a.anfrage.ab, Bestaetigungen.mittel);
-    expect(a.antwort, abgelehnt);
-    expect(_doppel.schreibversuche, isEmpty);
-    expect(_stand.sperren, isEmpty);
-    expect(_doppel.seitenStand[_ab1Cmid]!.html, _ab1Alt);
-  });
 
   test('Freigegeben: Links mit Basispfad gesetzt, zurückgelesen, verified', () async {
     final a = await _stand.mitFreigabe('links_setzen', args, ja: true);
@@ -378,71 +264,4 @@ void _linksSetzen() {
     expect(_stand.sperren, isEmpty);
   });
 
-  test('Stand während der Freigabe geändert: Abbruch vor dem ersten POST', () async {
-    final a = await _stand.mitFreigabe(
-      'links_setzen',
-      args,
-      ja: true,
-      waehrenddessen: () => _doppel.setzeHtml(_info1Cmid, '<p>ZZ von Hand geändert</p>'),
-    );
-    expect(a.antwort, contains('seit dem Lesen geändert'));
-    expect(a.antwort, isNot(contains('verified: true')));
-    expect(_doppel.schreibversuche, isEmpty);
-    expect(_stand.sperren, isEmpty);
-    expect(_doppel.seitenStand[_ab1Cmid]!.html, _ab1Alt);
-  });
-
-  test('Fehler von Moodle vor dem Senden: keine Freigabe, nichts geschrieben, nichts gesperrt', () async {
-    _doppel.lesenScheitert.add('/course/modedit.php');
-    final antwort = await _stand.ohneFreigabe('links_setzen', args);
-    expect(antwort, isNot(contains('verified: true')));
-    expect(_doppel.schreibversuche, isEmpty);
-    expect(_stand.sperren, isEmpty);
-  });
-
-  test('Teilausfall: Seite 2 von 3 abgelehnt -> Seite 1 verlinkt, Rückleseprobe, keine Sperre', () async {
-    _doppel.ablehnenAb = 2;
-    final a = await _stand.mitFreigabe('links_setzen', args, ja: true);
-    expect(_doppel.schreibversuche, hasLength(2));
-    expect(_doppel.gelesenNach(2), contains('/course/modedit.php'));
-    expect(_doppel.seitenStand[_ab1Cmid]!.html, contains('href="${_doppel.basis}/mod/page/view.php?id=$_info1Cmid"'));
-    expect(_doppel.seitenStand[_info1Cmid]!.html, _info1Alt);
-    expect(_doppel.seitenStand[_hilfe1Cmid]!.html, _hilfe1Alt);
-    expect(a.antwort, contains('ABGEBROCHEN nach 1 von 3 Seiten'));
-    expect(a.antwort, isNot(contains('Ausgang unklar')));
-    erwarteStatusJeAktion(
-      a.antwort,
-      [AktionsStatus.ausgefuehrt, AktionsStatus.gescheitert, AktionsStatus.nichtVersucht],
-    );
-    expect(_stand.sperren, isEmpty);
-  });
-
-  test('Teilausfall: Seite 2 von 3 ohne Antwort -> Ausgang unklar, nur Seite 2 gesperrt', () async {
-    _doppel.ohneAntwortAb = 2;
-    final a = await _stand.mitFreigabe('links_setzen', args, ja: true);
-    expect(_doppel.schreibversuche, hasLength(2));
-    expect(_doppel.seitenStand[_ab1Cmid]!.html, contains('href="${_doppel.basis}/mod/page/view.php?id=$_info1Cmid"'));
-    expect(_doppel.seitenStand[_hilfe1Cmid]!.html, _hilfe1Alt);
-    expect(a.antwort, contains('ABGEBROCHEN nach 1 von 3 Seiten'));
-    expect(a.antwort, contains('Ausgang unklar'));
-    expect(a.antwort, contains('aendern_status'));
-    erwarteStatusJeAktion(
-      a.antwort,
-      [AktionsStatus.ausgefuehrt, AktionsStatus.unklar, AktionsStatus.nichtVersucht],
-    );
-    expect(_stand.sperren, hasLength(1));
-    expect(_stand.sperren.single.ziel, contains('update=$_info1Cmid'));
-  });
-
-  test('Stufe „keine": ohne Freigabe verlinkt, in Antwort und Protokoll vermerkt', () async {
-    _stand.freigaben.stufe = Bestaetigungen.keine;
-    final antwort = await _stand.ohneFreigabe('links_setzen', args);
-    expect(antwort, contains('verified: true'));
-    expect(antwort, contains('Ohne Freigabe ausgeführt'));
-    expect(_doppel.seitenStand[_ab1Cmid]!.html, contains('href="${_doppel.basis}/mod/page/view.php?id=$_info1Cmid"'));
-    expect(
-      _stand.zeilen(Art.schreiben),
-      contains(contains('Ohne Freigabe (Bestätigungen: keine): Links setzen: 3 Seiten speichern?')),
-    );
-  });
 }

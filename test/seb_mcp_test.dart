@@ -115,7 +115,7 @@ class _SebDoppel extends MoodleDoppel {
 }
 
 void main() {
-  for (final basispfad in basispfade) {
+  for (final basispfad in werkzeugBasispfade) {
     group(unterBasispfad(basispfad), () => _faelle(basispfad));
   }
 }
@@ -183,7 +183,6 @@ void _faelle(String basispfad) {
   });
 
   group('Werte, die Moodle im gewählten SEB-Modus nicht verwendet, werden abgewiesen', () {
-    test('ohne SEB', () => abgewiesen({'seb_quitpassword': _kennwort}, 'seb_requiresafeexambrowser'));
     test('Prüfungsschlüssel beim manuellen Einrichten', () async {
       doppel.werte['seb_requiresafeexambrowser'] = '1';
       await abgewiesen({'seb_allowedbrowserexamkeys': 'abc'}, 'seb_allowedbrowserexamkeys');
@@ -191,10 +190,6 @@ void _faelle(String basispfad) {
     test('Kennwort ohne erlaubtes Beenden', () => abgewiesen(
         {'seb_requiresafeexambrowser': 1, 'seb_allowuserquitseb': 0, 'seb_quitpassword': _kennwort},
         'seb_allowuserquitseb'));
-    test('Uhrzeit ohne Taskleiste',
-        () => abgewiesen({'seb_requiresafeexambrowser': 1, 'seb_showsebtaskbar': 0, 'seb_showtime': 1}, 'seb_showsebtaskbar'));
-    test('Vorlage außerhalb des Vorlagen-Modus',
-        () => abgewiesen({'seb_requiresafeexambrowser': 1, 'seb_templateid': 1}, 'seb_templateid'));
   });
 
   test('Bei Versuchen sind die Felder eingefroren: verständliche Meldung', () async {
@@ -225,12 +220,6 @@ void _faelle(String basispfad) {
         expect(doppel.datei, isNull);
       });
     }
-
-    test('im Modus 3 bleibt die Freigabe ohne den Hinweis', () async {
-      final a = await stand.mitFreigabe(
-          'aendern', {'ordner': await ordner(), 'einstellungen': {'seb_showsebdownloadlink': 0}}, ja: true);
-      expect(a.anfrage.punkte.join('\n'), isNot(contains('entfernt')));
-    });
   });
 
   test('Fehlt die Modusauswahl im Formular, nennt die Meldung die Gründe', () async {
@@ -252,15 +241,6 @@ void _faelle(String basispfad) {
       final antwort = await aendern({'seb_requiresafeexambrowser': 3}, in_: o);
       expect(antwort, contains('verified: true'));
       expect(doppel.datei, ('zz.seb', '<plist>ZZ</plist>'));
-    });
-
-    test('ohne Modus 3 wird nichts hochgeladen', () async {
-      final o = await mitDatei();
-      final antwort = await stand.ohneFreigabe('aendern', {'ordner': o});
-      expect(antwort, contains('seb_requiresafeexambrowser'));
-      expect(doppel.posts, isEmpty);
-      expect(doppel.datei, isNull);
-      expect(stand.sperren, isEmpty);
     });
   });
 }

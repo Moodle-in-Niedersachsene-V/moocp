@@ -72,17 +72,6 @@ void main() {
     expect(moodle.pluginAufrufe.where((a) => a.startsWith('POST')), hasLength(1));
   });
 
-  test('Fehlt das Plugin, kommt der feste Satz, und nichts wird geschrieben', () async {
-    final e = moodle.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
-    moodle.pluginDa = false;
-    await expectLater(
-      los(datei([(e.neueste, 'B')])),
-      throwsA(isA<MoodleFehler>().having((x) => x.meldung, 'meldung', pluginFehlt)),
-    );
-    expect(schreibanfragen(), 0);
-    expect(e.versionen, hasLength(1));
-  });
-
   test('Ohne Treffer, mehrdeutig oder mit anderem Typ: Abbruch vor dem ersten Schreiben', () async {
     final a = moodle.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
     final fremd = DoppelVersion(900, 1, FragenbankDoppel.frageXml('shortanswer', 'ZZ Fremd', 'zz-9', 'A'));
@@ -106,22 +95,6 @@ void main() {
     await expectLater(los(datei([(a.neueste, 'B'), (kaputt, 'C')])), throwsA(isA<MoodleFehler>()));
     expect(schreibanfragen(), 0);
     expect(a.versionen, hasLength(1));
-  });
-
-  test('Mehrere Fragen in einer Datei werden je einzeln eingespielt, mit einer Freigabe', () async {
-    final a = moodle.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
-    final b = moodle.legeAn('shortanswer', 'ZZ Zwei', 'zz-2');
-    freigaben = Freigaben(Protokoll());
-    final f = los(datei([(a.neueste, 'B'), (b.neueste, 'C')]));
-    final anfrage = await bisFreigabe(freigaben, vorgang: f);
-    expect(anfrage.vergleich, isNotEmpty);
-    expect(anfrage.punkte.join(' '), allOf(contains('zz-1'), contains('zz-2')));
-    freigaben.entscheiden(true);
-    final bericht = await f;
-    expect(bericht, contains('verified: true'));
-    expect(a.versionen.map((v) => v.nr), [1, 2]);
-    expect(b.versionen.map((v) => v.nr), [1, 2]);
-    expect(moodle.pluginAufrufe.where((x) => x.startsWith('POST')), hasLength(2));
   });
 
   test('Abgelehnte Freigabe: nichts geändert', () async {

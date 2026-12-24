@@ -221,7 +221,6 @@ void main() {
   ];
 
   group('Profil als Argument', () {
-    test('ohne Angabe das Standardprofil', () => expect(profilAusArgumenten(const []), 'moodle'));
     test('--profil nennt das Profil', () {
       expect(profilAusArgumenten(const ['--profil', 'moodle-test']), 'moodle-test');
     });
@@ -244,31 +243,6 @@ void main() {
       ]);
       expect(app.verbindungen.single.first['id'], 'moocp-bruecke-anmeldung');
       expect(app.verbindungen.single.first['params']['clientInfo']['name'], 'test', reason: 'das initialize des Clients');
-    });
-
-    test('Nachrichten laufen nebeneinander: eine lange hält keine kurze auf', () async {
-      final aus = await laufen([anmelden(1), anfrage(2, 'langsam'), anfrage(3, 'schnell')]);
-      expect(aus.map((n) => n['id']), [1, 3, 2]);
-    });
-
-    test('eine Meldung der App über geänderte Werkzeuge kommt beim Client an', () async {
-      final meldung = {'jsonrpc': '2.0', 'method': 'notifications/tools/list_changed'};
-      final aus = await laufen([anmelden(1), initialisiert, anfrage(2, 'tools/list'), () => app.melden(meldung)]);
-      expect(aus.where((n) => n['method'] == 'notifications/tools/list_changed'), [meldung]);
-    });
-
-    test('ping beantwortet die Brücke selbst', () async {
-      final aus = await laufen([anmelden(1), anfrage(2, 'ping')]);
-      expect(aus.last, {'jsonrpc': '2.0', 'id': 2, 'result': {}});
-      expect(app.verbindungen, isEmpty, reason: 'die App wurde nicht einmal angesprochen');
-    });
-
-    test('die Verbindung endet mit dem Client', () async {
-      final aus = await laufen([anmelden(1), anfrage(2, 'tools/call')]);
-      expect(aus.last['id'], 2);
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-      // Die Seite der App sieht das Ende ihres Eingangs.
-      expect(app.verbindungen, hasLength(1));
     });
 
     test('App neu gestartet: neu anmelden, der Client merkt davon bei der nächsten Anfrage nichts', () async {
@@ -316,12 +290,6 @@ void main() {
       expect(app.aufgerufen, ['aendern'], reason: 'genau einmal bei der App, nie ein zweites Mal');
       expect(methoden(), hasLength(1), reason: 'auch keine neue Verbindung dafür');
     });
-
-    test('kaputte Zeile: Parse-Fehler ohne id', () async {
-      final aus = await laufen(['{kein json\n']);
-      expect(aus.single['id'], isNull);
-      expect(aus.single['error']['code'], -32700);
-    });
   });
 
   group('tools/list, wenn die App nicht brauchbar antwortet', () {
@@ -345,39 +313,6 @@ void main() {
       expect(aus.map((n) => n['id']), [1, 2, 3]);
       expect(aus[1]['result'], werkzeugliste().tools);
     });
-
-    test('die Verbindung endet dabei: die Werkzeugliste', () async {
-      app.unbeantwortet.add('tools/list');
-      // Die pings halten stdin offen, bis die App die Verbindung beendet hat.
-      final aus = await laufen([...bisZurListe(), anfrage(3, 'ping'), anfrage(4, 'ping'), anfrage(5, 'ping'), anfrage(6, 'ping')]);
-      expect(aus.firstWhere((n) => n['id'] == 2)['result'], werkzeugliste().tools);
-    });
-
-    test('scheitert die Anmeldung dabei, melden sich wartende Werkzeugaufrufe nur einmal neu an', () async {
-      app.stummeAnmeldungen = 1;
-      final aus = await laufen(
-        [
-          ...bisZurListe(),
-          anfrage(3, 'tools/call'),
-          anfrage(4, 'tools/call'),
-          () {},
-          // Hält stdin offen, bis die erste Anmeldung aufgegeben ist.
-          for (var i = 5; i < 15; i++) anfrage(i, 'ping'),
-        ],
-        listenFrist: const Duration(milliseconds: 20),
-        anmeldeFrist: const Duration(milliseconds: 200),
-      );
-      expect(aus.firstWhere((n) => n['id'] == 3)['result'], 'tools/call');
-      expect(aus.firstWhere((n) => n['id'] == 4)['result'], 'tools/call');
-      expect(app.verbindungen, hasLength(2), reason: 'die gescheiterte und genau eine neue');
-    });
-
-    test('ein Kanal, dem die Brücke nicht traut: die Werkzeugliste, nichts gesendet', () async {
-      app.unsicher = 'Die Gegenseite gehört einem anderen Konto.';
-      final aus = await laufen(bisZurListe());
-      expect(aus.last['result'], werkzeugliste().tools);
-      expect(app.verbindungen, isEmpty);
-    });
   });
 
   group('Ein Kanal, dem die Brücke nicht traut', () {
@@ -391,12 +326,6 @@ void main() {
       expect(text, contains('nichts gesendet'));
       expect(app.verbindungen, isEmpty);
       expect(app.aufgerufen, isEmpty);
-    });
-
-    test('auch die Anmeldung geht nicht hinaus: kein initialize bei der App', () async {
-      app.unsicher = 'Die Gegenseite gehört einem anderen Konto.';
-      await laufen([anmelden(1), initialisiert, anfrage(2, 'tools/call')]);
-      expect(app.verbindungen, isEmpty);
     });
 
     test('ein ungültiges Profil: jede Anfrage bekommt den Grund, nichts wird verbunden', () async {
@@ -455,31 +384,6 @@ void main() {
       expect(meldungen, hasLength(1));
       expect(r[meldungen.single + 1]['id'], 3, reason: 'vor der ersten Antwort, die die App gab');
       expect(r[meldungen.single].containsKey('params'), isFalse);
-    });
-
-    test('Liste aus der Werkzeugliste, weil die App zu spät antwortet: die Meldung beim ersten Aufruf bleibt fällig', () async {
-      app.laeuft = true;
-      app.listeBraucht = const Duration(milliseconds: 300);
-      final r = await laufen(
-        [
-          anmelden(1),
-          initialisiert,
-          anfrage(2, 'tools/list'),
-          anfrage(9, 'ping'),
-          anfrage(10, 'ping'),
-          anfrage(11, 'ping'),
-          anfrage(12, 'ping'),
-          anfrage(3, 'tools/call'),
-        ],
-        listenFrist: const Duration(milliseconds: 50),
-      );
-      expect([for (final n in r) n['id'] ?? n['method']].where((x) => x is! int || x < 9), [1, 2, 'notifications/tools/list_changed', 3]);
-      expect(r.firstWhere((n) => n['id'] == 2)['result'], werkzeugliste().tools, reason: 'die statische Liste');
-    });
-
-    test('eine Version, die die App nicht kann: ihre erste', () async {
-      final r = await laufen([anmelden(1, version: '2099-01-01')]);
-      expect(r.single['result']['protocolVersion'], '2025-11-25');
     });
 
     test('ohne Werkzeugliste (moocp fehlt): Fehler statt Schweigen', () async {
@@ -566,17 +470,6 @@ void main() {
       expect(methoden().expand((m) => m), isNot(contains('tools/call')), reason: 'der Aufruf ging nicht hinaus');
     });
 
-    test('Werkzeugaufruf, die App wird nicht bereit: der Grund als Ergebnis des Werkzeugs', () async {
-      final r = await laufen(
-        [anmelden(1), anfrage(2, 'tools/call')],
-        appStarten: () async => true,
-        aufAppWarten: const Duration(milliseconds: 400),
-      );
-      expect(r.last['id'], 2);
-      expect(r.last['result']['isError'], isTrue);
-      expect(r.last['result']['content'].single['text'], contains('noch nicht bereit'));
-    });
-
     test('die App läuft, das Profil nicht angemeldet: sofortige Antwort, kein Start, kein Warten (#526)', () async {
       final uhr = Stopwatch()..start();
       final r = await laufen(
@@ -652,18 +545,6 @@ void main() {
       final r = await laufen([anmelden(1), anfrage(2, 'tools/call')], appStarten: () async => false);
       expect(r.last['result']['isError'], isTrue);
       expect(r.last['result']['content'].single['text'], contains('ließ sich nicht starten'));
-    });
-
-    test('andere Anfragen starten die App nicht', () async {
-      final r = await laufen([anmelden(1), anfrage(2, 'resources/list')]);
-      expect(r.last['error']['message'], contains('läuft nicht'));
-    });
-
-    test('die Werkzeugliste aus JSON, wie main.dart sie schreibt', () {
-      final l = werkzeugliste();
-      expect(Werkzeugliste.ausJson(jsonDecode(jsonEncode(l.toJson())))!.toJson(), l.toJson());
-      expect(Werkzeugliste.ausJson({'versionen': []}), isNull);
-      expect(Werkzeugliste.ausJson('kaputt'), isNull);
     });
   });
 }

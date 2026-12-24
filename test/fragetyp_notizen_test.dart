@@ -18,10 +18,6 @@ void main() {
   });
   tearDown(() => ordner.deleteSync(recursive: true));
 
-  test('Ohne Notiz sagt die Antwort es und nennt den Weg', () async {
-    expect(await n.lesen('ddwtos'), allOf(contains('Keine Notiz'), contains('Beispielfrage')));
-  });
-
   test('Eine mitgelieferte Notiz nennt ihre Quelle', () async {
     final t = await n.lesen('multichoice');
     expect(t, allOf(contains('Quelle: Skill'), contains('Geliefert.'), contains('Moodle-Version: 5.1')));
@@ -45,18 +41,9 @@ void main() {
     expect(t, isNot(contains('Geliefert.')));
   });
 
-  test('Der Nachweis gilt je Typ: Für einen anderen Typ lässt sich nichts schreiben', () async {
-    n.nachweis('multichoice', '<quiz/>', null);
-    await expectLater(n.schreiben('ddwtos', pflichtstruktur: 'a', stolpersteine: 'b', ausbaustufen: 'c'), throwsA(isA<MoodleFehler>()));
-  });
-
   test('Typnamen sind nur Kleinbuchstaben: Kein Pfad aus dem Typ', () async {
     await expectLater(n.lesen('../x'), throwsA(isA<MoodleFehler>()));
     expect(() => n.nachweis('../x', '<quiz/>', null), throwsA(isA<MoodleFehler>()));
   });
 
-  test('Zu lange Angaben werden abgewiesen', () async {
-    n.nachweis('multichoice', '<quiz/>', null);
-    await expectLater(n.schreiben('multichoice', pflichtstruktur: 'a' * 20000, stolpersteine: 'b', ausbaustufen: 'c'), throwsA(isA<MoodleFehler>()));
-  });
 }

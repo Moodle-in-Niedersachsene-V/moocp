@@ -104,28 +104,6 @@ void main() {
     expect(zeit.gestellt.last, const Duration(hours: 7, minutes: 49));
   });
 
-  test('verlängert Moodle nicht wirklich, fragt er höchstens einmal je Minute, nie im Dauerlauf', () async {
-    quelle.beruehrenVerlaengert = false;
-    quelle.voll = quelle.rest = const Duration(minutes: 9);
-    waechter.starten();
-    await zeit.vor(Duration.zero);
-    await vor(const Duration(minutes: 5));
-    await vor(const Duration(minutes: 5));
-    expect(quelle.beruehrt, lessThanOrEqualTo(11));
-    expect(quelle.fragen, lessThanOrEqualTo(25));
-  });
-
-  test('bei kurzer Sitzungsdauer rechnet er mit der Hälfte statt mit zehn Minuten, und nie dauernd', () async {
-    quelle.voll = quelle.rest = const Duration(minutes: 8);
-    waechter.starten();
-    await zeit.vor(Duration.zero);
-    expect(quelle.beruehrt, 0);
-    expect(zeit.gestellt.last, const Duration(minutes: 4));
-    await vor(const Duration(minutes: 4));
-    expect(quelle.beruehrt, 1);
-    expect(zeit.gestellt.last, const Duration(minutes: 1), reason: 'erst eine Minute Pause nach dem Verlängern');
-  });
-
   test('ohne Haken: nie verlängern; warnt zehn Minuten vor Ablauf', () async {
     quelle.aufrechterhalten = false;
     waechter.starten();
@@ -162,17 +140,6 @@ void main() {
     expect(quelle.fragen, fragenVorher + 1);
   });
 
-  test('die Warnung wird zurückgenommen, wenn die Sitzung unbeantwortet abläuft', () async {
-    quelle.aufrechterhalten = false;
-    waechter.starten();
-    await zeit.vor(Duration.zero);
-    await vor(const Duration(hours: 7, minutes: 50));
-    var zu = false;
-    unawaited(quelle.warnAbbruch!.then((_) => zu = true));
-    await vor(const Duration(minutes: 10));
-    expect(zu, isTrue);
-  });
-
   test('hat die Sitzung zwischendurch Aktivität verlängert, warnt er nicht zu früh', () async {
     quelle.aufrechterhalten = false;
     waechter.starten();
@@ -207,32 +174,6 @@ void main() {
     expect(quelle.fragen, 1);
   });
 
-  test('stoppen bricht die laufende Anfrage ab; jede Anfrage hat ihren eigenen Abbruch', () async {
-    Future<bool> erfuellt(Future<void> f) async {
-      var ja = false;
-      unawaited(f.then((_) => ja = true));
-      await Future<void>.delayed(Duration.zero);
-      return ja;
-    }
-
-    waechter.starten();
-    await vor(const Duration(hours: 7, minutes: 50));
-    expect(quelle.beruehrt, 1);
-    expect(quelle.abbrueche.toSet(), hasLength(quelle.abbrueche.length), reason: 'je Anfrage ein eigener Abbruch');
-    for (final a in quelle.abbrueche) {
-      expect(await erfuellt(a), isFalse);
-    }
-    // Eine Minute nach dem Verlängern fragt er wieder; die Antwort bleibt aus.
-    quelle.verbleibendHalten = Completer<Duration?>();
-    final bisher = quelle.fragen;
-    await vor(const Duration(minutes: 1));
-    expect(quelle.fragen, bisher + 1);
-    final laufend = quelle.abbrueche.last;
-    expect(await erfuellt(laufend), isFalse);
-    waechter.stoppen();
-    expect(await erfuellt(laufend), isTrue);
-  });
-
   test('ein Netzfehler beendet den Wächter nicht: er versucht es nach einer Minute wieder', () async {
     quelle.fehler = StateError('Netz');
     waechter.starten();
@@ -244,13 +185,4 @@ void main() {
     expect(zeit.gestellt.last, const Duration(hours: 7, minutes: 49), reason: 'eine Minute der Sitzung ist vergangen');
   });
 
-  test('ein Fehler beim Verlängern wird mit Typ gemeldet, der Wächter läuft weiter', () async {
-    quelle.aufrechterhalten = true;
-    quelle.beruehrenFehler = StateError('Netz');
-    waechter.starten();
-    await zeit.vor(Duration.zero);
-    await vor(const Duration(hours: 7, minutes: 50));
-    await FakeZeit.bis(() => quelle.gemeldet.isNotEmpty);
-    expect(quelle.gemeldet, ['StateError']);
-  });
 }

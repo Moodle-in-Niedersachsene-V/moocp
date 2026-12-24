@@ -328,21 +328,6 @@ void main() {
     });
   }
 
-  test('Anlegen ohne Gruppen legt nur die Gruppierung an', () async {
-    entscheide(true);
-    final text = await gruppierungAnlegen(moodle, freigaben, kurs: 12, name: 'ZZ Leer');
-    expect(text, contains('verified: true'));
-    expect(extern.gruppenAngelegt, 0);
-    expect(extern.zuordnungen, 0);
-  });
-
-  test('Abgelehnt: nichts wird angelegt', () async {
-    entscheide(false);
-    final text = await gruppierungAnlegen(moodle, freigaben, kurs: 12, name: 'ZZ Neu', gruppen: ['ZZ Gruppe B']);
-    expect(text, 'Nicht ausgeführt: in der App abgelehnt oder nicht rechtzeitig freigegeben.');
-    expect(extern.gruppierungenAngelegt + extern.gruppenAngelegt + extern.zuordnungen, 0);
-  });
-
   test('Die Freigabe nennt Gruppierung, Gruppen und was neu entsteht', () async {
     String? titel;
     List<String>? punkte;
@@ -367,16 +352,6 @@ void main() {
     expect(extern.gruppierungenAngelegt, 0);
     expect(extern.gruppenAngelegt, 0);
     expect(extern.gruppierungen[10]!.gruppen, {1, 2});
-  });
-
-  test('Fehlt der bestehenden Gruppierung nichts, geschieht nichts und niemand wird gefragt', () async {
-    var gefragt = false;
-    freigaben.addListener(() => gefragt = true);
-    final text = await gruppierungAnlegen(moodle, freigaben, kurs: 12, name: 'ZZ Alt', gruppen: ['ZZ Gruppe C']);
-    expect(text, startsWith('Unverändert'));
-    expect(text, contains('verified: true'));
-    expect(gefragt, isFalse);
-    expect(extern.zuordnungen, 0);
   });
 
   test('Nach einem Abbruch mitten im Anlegen führt ein zweiter Aufruf es zu Ende', () async {

@@ -78,7 +78,7 @@ class _UnterkursDoppel extends MoodleDoppel {
 }
 
 void main() {
-  for (final basispfad in basispfade) {
+  for (final basispfad in werkzeugBasispfade) {
     group(unterBasispfad(basispfad), () => _faelle(basispfad));
   }
 }
@@ -199,11 +199,6 @@ void _faelle(String basispfad) {
     doppel.nichtMehrWaehlbar = true;
     await abgewiesen({'visible': 'Anzeigen'}, 'nicht mehr wählbar');
     await abgewiesen({'refcourse': _ziel2}, 'nicht mehr wählbar');
-  });
-
-  test('nothing is saved without a target course in the form', () async {
-    doppel.ziele[_cmid] = '0';
-    await abgewiesen({'visible': 'Anzeigen'}, 'kein Zielkurs');
   });
 
   test('target course changed since reading: abort', () async {

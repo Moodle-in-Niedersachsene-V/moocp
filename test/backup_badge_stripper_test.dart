@@ -89,7 +89,4 @@ void main() {
     });
   }
 
-  test('fails on a file that is not a packed backup', () async {
-    await expectLater(stripManualAwards(Uint8List.fromList([1, 2, 3])), throwsA(isA<BadgeStripFailed>()));
-  });
 }

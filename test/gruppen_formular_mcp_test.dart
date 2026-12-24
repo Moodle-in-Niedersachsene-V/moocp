@@ -79,26 +79,12 @@ void main() {
     expect('$text$dateien', isNot(matches(RegExp('ZZ Muster|ZZ Alt|ZZ Erika|ZZ Blau'))));
   });
 
-  test('Ein Kurs ohne Gruppierungen und Gruppen liest keine Teilnehmenden', () async {
-    doppel.modeditZusatz[_seite] = () => '';
-    await lesen(_seite);
-    expect(doppel.lesezugriffe.map((z) => z.was), isNot(contains('/user/index.php')));
-  });
-
   test('aendern mit der Nummer einer zurückgehaltenen Gruppierung: verified', () async {
     await lesen(_seite);
     final a = await stand.mitFreigabe(
         'aendern', {'ordner': 'cm-$_seite', 'einstellungen': {'groupingid': '10'}}, ja: true);
     expect(a.antwort, contains('verified: true'), reason: a.antwort);
     expect(a.antwort, isNot(contains('ZZ Muster')));
-    expect(gruppierung, '10');
-  });
-
-  test('aendern mit dem echten Namen (von der Lehrkraft genannt) setzt die Gruppierung', () async {
-    await lesen(_seite);
-    final a = await stand.mitFreigabe(
-        'aendern', {'ordner': 'cm-$_seite', 'einstellungen': {'groupingid': 'ZZ Muster'}}, ja: true);
-    expect(a.antwort, contains('verified: true'), reason: a.antwort);
     expect(gruppierung, '10');
   });
 

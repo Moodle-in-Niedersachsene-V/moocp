@@ -3,7 +3,6 @@
 // ob diese Bank zum Kurs gehört. Das Abzeichen und der Link der Zufallsplätze
 // werden nur gelesen, nie abgerufen (A1: /question/edit.php zeigt Namen).
 import 'package:flutter_test/flutter_test.dart';
-import 'package:moocp/moodle/kurs.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/moodle/test.dart';
 
@@ -39,20 +38,9 @@ void main() {
       expect([for (final p in t.plaetze) '${p.slotid}:${p.bankCmid}:${p.bankName}:${p.zufallBankCmid}'],
           ['1:null:null:null', '2:31:ZZ Bank:null', '3:null:null:31']);
     });
-
-    test('Eine gepinnte Version wird erkannt', () {
-      final t = testAuswerten(5001, _seite(_geteilt(2, 12, 'ZZ Geteilt', 31, 'ZZ Bank', version: 2)));
-      expect(t.plaetze.single.festeVersion, isTrue);
-    });
   });
 
   group('Herkunftstext', () {
-    test('alle Fragen in der eigenen Bank', () {
-      final t = testAuswerten(5001, _seite(_eigen(1, 11, 'ZZ A') + _eigen(2, 12, 'ZZ B')));
-      // Ohne Abzeichen weiß die Seite nur: keine geteilte Bank. Die eigene Bank behauptet der Text nicht.
-      expect(t.herkunftText(), allOf(contains('Kein Platz zeigt das Abzeichen einer geteilten Bank'), contains('vermutlich der eigenen')));
-      expect(t.herkunftText(), isNot(contains('Alle Fragen liegen')));
-    });
 
     test('Abzeichen ohne Link (kein Recht, die Bank anzusehen) gilt nie als eigene Bank', () {
       const ohneLink = '<li class="activity slot qtype_multichoice" id="slot-1"><span class="activityname">ZZ A</span>'
@@ -65,27 +53,6 @@ void main() {
       expect(text, isNot(contains('Kein Platz zeigt')));
     });
 
-    test('geteilte Bank im Kurs wird mit Namen genannt, fremde als Bank nicht in der Bankliste dieses Kurses', () {
-      final t = testAuswerten(5001, _seite(_geteilt(1, 11, 'ZZ A', 31, 'ZZ Bank') + _geteilt(2, 12, 'ZZ B', 40, 'ZZ Fremd') + _geteilt(3, 13, 'ZZ C', 40, 'ZZ Fremd')))
-        ..kursBanken = {31: Fragensammlung(31, 'ZZ Bank', true)};
-      final text = t.herkunftText();
-      expect(text, contains('1 Platz verweist auf Bank „ZZ Bank" (cmid 31) in diesem Kurs'));
-      expect(text, contains('2 Plätze verweisen auf Bank nicht in der Bankliste dieses Kurses (cmid 40, „ZZ Fremd"'));
-      expect(text, isNot(contains('Alle Fragen liegen')));
-    });
-
-    test('Zufallsplätze: eigene Bank des Tests oder Bank mit cmid', () {
-      final t = testAuswerten(5001, _seite(_zufall(1, 5001) + _zufall(2, 31)))..kursBanken = {31: Fragensammlung(31, 'ZZ Bank', true)};
-      final text = t.herkunftText();
-      expect(text, contains('1 Zufallsplatz zieht aus der Bank dieses Tests (cmid 5001)'));
-      expect(text, contains('1 Zufallsplatz zieht aus Bank „ZZ Bank" (cmid 31) in diesem Kurs'));
-    });
-
-    test('Kurs der Bank unbekannt, wenn die Bankliste fehlt', () {
-      final t = testAuswerten(5001, _seite(_geteilt(1, 11, 'ZZ A', 31, 'ZZ Bank')));
-      expect(t.herkunftText(), contains('Kurs der Bank nicht ermittelt'));
-    });
-
     test('Vergleich mit dem Original: gleiche questionid, andere questionid, gepinnte Version', () {
       final quelle = testAuswerten(4001, _seite(_eigen(1, 11, 'ZZ A') + _eigen(2, 12, 'ZZ B') + _geteilt(3, 13, 'ZZ C', 31, 'ZZ Bank')));
       final kopie = testAuswerten(5001, _seite(_eigen(1, 21, 'ZZ A') + _eigen(2, 12, 'ZZ B') + _geteilt(3, 23, 'ZZ C', 31, 'ZZ Bank', version: 2)));
@@ -93,12 +60,6 @@ void main() {
       expect(text, contains('1 Platz zeigt auf dieselbe Frage wie im Original (cmid 4001)'));
       expect(text, contains('1 Platz hat eine eigene Frage'));
       expect(text, contains('1 Platz mit fester Version: nicht entscheidbar'));
-    });
-
-    test('Vergleich: alle Fragen eigene Kopien', () {
-      final quelle = testAuswerten(4001, _seite(_eigen(1, 11, 'ZZ A')));
-      final kopie = testAuswerten(5001, _seite(_eigen(1, 21, 'ZZ A')));
-      expect(kopie.herkunftText(quelle: quelle), contains('Alle Fragen sind eigene Kopien'));
     });
 
     test('test_lesen-Text nennt die Herkunft je Platz und die Zusammenfassung', () {

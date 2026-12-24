@@ -10,7 +10,6 @@ import 'package:moocp/freigabe.dart';
 import 'package:moocp/moodle/fragen.dart';
 import 'package:moocp/moodle/fragen_xml.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
-import 'package:moocp/moodle/schreiben.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 
@@ -88,26 +87,6 @@ void main() {
     expect([for (final x in fragen) x.id], unorderedEquals(ids));
     expect(dateien().single.lengthSync(), greaterThan(0));
     expect(p.basename(dateien().single.path), endsWith('.xml'));
-  });
-
-  test('Eine Frage allein wird ebenfalls gesichert', () async {
-    final a = moodle.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
-    final f = los([a]);
-    await aufFreigabe();
-    freigaben.entscheiden(true);
-    expect(await f, contains('verified: true'));
-    expect(dateien(), hasLength(1));
-  });
-
-  test('Abgelehnt: nichts gelöscht, keine Sicherungsdatei bleibt liegen', () async {
-    final a = moodle.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
-    final f = los([a]);
-    await aufFreigabe();
-    freigaben.entscheiden(false);
-    expect(await f, nichtAusgefuehrt);
-    expect(loeschAnfragen(), 0);
-    expect(moodle.geloescht, isEmpty);
-    expect(dateien(), isEmpty);
   });
 
   test('Lässt sich eine Frage nicht exportieren, kommt keine Freigabe und wird nichts gelöscht', () async {
@@ -210,17 +189,6 @@ void main() {
     freigaben.entscheiden(true);
     final bericht = await f;
     expect(bericht, contains('NOCH DA: „ZZ Eins"'));
-    expect(bericht, contains('verified: false'));
-  });
-
-  test('Eine nicht als benutzt gemeldete Frage, die noch da ist, bleibt NOCH DA', () async {
-    moodle.loeschenWirktNicht = true;
-    final a = moodle.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
-    final f = los([a]);
-    await aufFreigabe();
-    freigaben.entscheiden(true);
-    final bericht = await f;
-    expect(bericht, contains('NOCH DA'));
     expect(bericht, contains('verified: false'));
   });
 

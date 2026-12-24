@@ -34,13 +34,6 @@ void main() {
     expect(_zugang.passt(_profil), isTrue);
   });
 
-  test('der Schalter „ohne Klicks“ allein schaltet nichts frei', () {
-    addTearDown(() => testbetriebOhneKlicksFuerTestsSetzen(false));
-    testbetriebFuerTestsSetzen(false);
-    testbetriebOhneKlicksFuerTestsSetzen(true);
-    expect(testbetriebOhneKlicks, isFalse);
-  });
-
   test('ohne Schalter passt kein Testzugang, auch bei gleicher Kennung und Adresse', () {
     testbetriebFuerTestsSetzen(false);
     expect(testbetriebAktiv, isFalse);

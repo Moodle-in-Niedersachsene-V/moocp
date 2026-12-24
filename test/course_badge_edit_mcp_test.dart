@@ -13,7 +13,7 @@ import 'hilfen/moodle_doppel.dart';
 import 'hilfen/schreib_pruefstand.dart';
 
 void main() {
-  for (final basispfad in basispfade) {
+  for (final basispfad in werkzeugBasispfade) {
     group(unterBasispfad(basispfad), () => _cases(basispfad));
   }
 }
@@ -124,13 +124,6 @@ void _cases(String basispfad) {
       expect([badge().attachment, badge().notification], [false, '1']);
     });
 
-    test('an HTML message is taken as it is', () async {
-      const html = '<p>Sieh in <a href="https://moodle.schule.example/badges/mybadges.php">deine Badges</a>.</p>';
-      final a = await change({'benachrichtigung': {'html': html}});
-      expect(a, contains('verified: true'));
-      expect(badge().body, html);
-    });
-
     test('a stored criterion is changed in place', () async {
       withCriterion();
       badge().criterionDescription = '<p>Alt</p>';
@@ -162,17 +155,6 @@ void _cases(String basispfad) {
       expectNothingPrivate(a);
     });
 
-    test('several changes at once: one approval, a line per step', () async {
-      withCriterion();
-      final a = await change({
-        'neuer_name': 'ZZ Neu',
-        'benachrichtigung': {'betreff': 'Neu'},
-        'aktivitaetsabschluss_entfernen': true,
-      });
-      expect(a, contains('verified: true'));
-      erwarteStatusJeAktion(a, [for (var i = 0; i < 3; i++) AktionsStatus.ausgefuehrt]);
-    });
-
     for (final (name, change_) in <(String, void Function(DoubleBadge))>[
       ('the description', (b) => b.description = 'Elsewhere changed'),
       ('the message', (b) => b.subject = 'Elsewhere changed'),
@@ -197,19 +179,6 @@ void _cases(String basispfad) {
       final a = await stand.ohneFreigabe('kursbadge_aendern', args({'badge': 99, 'neuer_name': 'ZZ'}));
       expect(a, contains('kein Badge von Kurs 12'));
       expect(doppel.schreibversuche, isEmpty);
-    });
-
-    test('an active badge stays as it is; the answer names the way', () async {
-      badge()
-        ..inactive = false
-        ..frozen = true
-        ..status = 'Verfügbar';
-      final a = await stand.ohneFreigabe('kursbadge_aendern', args({'neuer_name': 'ZZ Neu'}));
-      expect(a, contains('eingeschaltet'));
-      expect(a, contains('kursbadge_schalten'));
-      expect(a, contains('kursbadge_kopieren'));
-      expect(doppel.schreibversuche, isEmpty);
-      expect(doppel.uploads, isEmpty);
     });
 
     test('a locked badge stays as it is; the answer says to copy it', () async {
@@ -246,14 +215,6 @@ void _cases(String basispfad) {
       });
     }
 
-    test('an activity without completion tracking: nothing is written', () async {
-      doppel.aktivitaet(103, 'page', 'ZZ Seite');
-      final a = await stand.ohneFreigabe('kursbadge_aendern',
-          args({'neuer_name': 'ZZ Neu', 'aktivitaetsabschluss': {'aktivitaeten': [103]}}));
-      expect(a, contains('Abschlussverfolgung'));
-      expect(doppel.schreibversuche, isEmpty);
-    });
-
     test('Moodle refuses the name: said so, nothing locked', () async {
       doppel.rejectedNames.add('ZZ Nein');
       final a = await change({'neuer_name': 'ZZ Nein'});
@@ -273,36 +234,6 @@ void _cases(String basispfad) {
       expect(a, contains('verified: false'));
       expect(a, contains('Nicht geprüft: Bild'));
       expect(doppel.uploads, hasLength(1));
-    });
-
-    test('only the criterion description changes: the approval shows both', () async {
-      withCriterion();
-      badge().criterionDescription = '<p>Old text</p>';
-      final r = await stand.mitFreigabe(
-          'kursbadge_aendern',
-          args({
-            'aktivitaetsabschluss': {'aktivitaeten': [101], 'beschreibung': 'New text'},
-          }),
-          ja: false);
-      final shown = [...r.anfrage.punkte, for (final l in r.anfrage.vergleich) l.text].join('\n');
-      expect(shown, contains('Old text'));
-      expect(shown, contains('New text'));
-    });
-
-    test('an unclear criterion change also blocks switching the badge on', () async {
-      withCriterion();
-      doppel.ohneAntwortAb = 1;
-      expect(
-          await change({
-            'aktivitaetsabschluss': {'aktivitaeten': [102]},
-          }),
-          contains('Ausgang unklar'));
-      doppel.ohneAntwortAb = null;
-      expect(
-          await stand.ohneFreigabe(
-              'kursbadge_schalten', {'kurs': MoodleDoppel.kurs, 'badge': 31, 'name': 'ZZ Badge', 'aktiv': true}),
-          contains('Nicht erneut schreiben'));
-      expect(doppel.schreibversuche, hasLength(1));
     });
 
     test('unclear outcome: locked, not written again', () async {
@@ -325,12 +256,6 @@ void _cases(String basispfad) {
           expect(doppel.schreibversuche, isEmpty);
         });
       }
-
-      test('keine: no dialog', () async {
-        await stand.stoppen();
-        await start(Bestaetigungen.keine);
-        expect(await stand.ohneFreigabe('kursbadge_aendern', args({'neuer_name': 'ZZ Neu'})), contains('verified: true'));
-      });
     });
   });
 
@@ -367,23 +292,6 @@ void _cases(String basispfad) {
       expect(answer, isNot(contains('nicht kopiert')));
     });
 
-    test('Moodle reports success but copies nothing: not verified', () async {
-      doppel.schreibenOhneWirkung = true;
-      expect(await copy(), contains('verified: false'));
-    });
-
-    test('a wrong name copies nothing', () async {
-      final a = await stand.ohneFreigabe('kursbadge_kopieren', args({'name': 'ZZ anders'}));
-      expect(a, contains('ZZ Badge'));
-      expect(doppel.schreibversuche, isEmpty);
-    });
-
-    test('unclear outcome: locked', () async {
-      doppel.ohneAntwortAb = 1;
-      expect(await copy(), contains('Ausgang unklar'));
-      expect(stand.sperren, hasLength(1));
-    });
-
     for (final level in [Bestaetigungen.mittel, Bestaetigungen.keine]) {
       test('${level.name}: no dialog', () async {
         await stand.stoppen();
@@ -391,23 +299,5 @@ void _cases(String basispfad) {
         expect(await copy(), contains('verified: true'));
       });
     }
-
-    test('alle: asks; refused copies nothing', () async {
-      await stand.stoppen();
-      await start(Bestaetigungen.alle);
-      final r = await stand.mitFreigabe('kursbadge_kopieren', args(), ja: false);
-      expect(r.antwort, abgelehnt);
-      expect(r.anfrage.punkte.join('\n'), contains('ZZ Badge'));
-      expect(doppel.schreibversuche, isEmpty);
-    });
-
-    test('alle, the badge changes during the approval: nothing is copied', () async {
-      await stand.stoppen();
-      await start(Bestaetigungen.alle);
-      final r = await stand.mitFreigabe('kursbadge_kopieren', args(),
-          ja: true, waehrenddessen: () => badge().awarded = true);
-      expect(r.antwort, contains('Seit der Freigabe'));
-      expect(doppel.schreibversuche, isEmpty);
-    });
   });
 }

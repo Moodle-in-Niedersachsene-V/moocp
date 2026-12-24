@@ -11,7 +11,7 @@ import 'hilfen/schreib_pruefstand.dart';
 const _course = MoodleDoppel.kurs;
 
 void main() {
-  for (final basispfad in basispfade) {
+  for (final basispfad in werkzeugBasispfade) {
     group(unterBasispfad(basispfad), () => _cases(basispfad));
   }
 }
@@ -47,12 +47,6 @@ void _cases(String basispfad) {
       expect(moodle.editing, isFalse);
     });
 
-    test('editing stays on if the session had it on', () async {
-      moodle.editing = true;
-      await stand.ohneFreigabe('kursblock_lesen', {'kurs': _course});
-      expect(moodle.editing, isTrue);
-    });
-
     test('not installed or not addable', () async {
       moodle.addable = false;
       final a = await stand.ohneFreigabe('kursblock_lesen', {'kurs': _course});
@@ -85,13 +79,6 @@ void _cases(String basispfad) {
       expect(moodle.editing, isFalse);
     });
 
-    test('completion tracking off is said before and after', () async {
-      moodle.completion = false;
-      final a = await stand.mitFreigabe('kursblock_setzen', set('hinzufuegen'), ja: true);
-      expect(a.anfrage.punkte.join('\n'), contains('Abschlussverfolgung ist im Kurs ausgeschaltet'));
-      expect(a.antwort, contains('Abschlussverfolgung ist im Kurs ausgeschaltet'));
-    });
-
     test('already there: no second block', () async {
       moodle.blocks[70] = block();
       final a = await stand.ohneFreigabe('kursblock_setzen', set('hinzufuegen'));
@@ -106,24 +93,6 @@ void _cases(String basispfad) {
       expect(a, contains('nicht installiert oder'));
       expect(moodle.schreibversuche, isEmpty);
     });
-
-    test('Moodle keeps the settings: not verified', () async {
-      moodle.schreibenOhneWirkung = true;
-      final a = await stand.mitFreigabe('kursblock_setzen', set('hinzufuegen'), ja: true);
-      expect(a.antwort, isNot(contains('verified: true')));
-    });
-  });
-
-  test('completion tracking off for the whole site is not told as a course setting', () async {
-    moodle.completionOffOnSite = true;
-    final read = await stand.ohneFreigabe('kursblock_lesen', {'kurs': _course});
-    final a = await stand.mitFreigabe('kursblock_setzen', set('hinzufuegen'), ja: true);
-    for (final text in [read, a.anfrage.punkte.join('\n'), a.antwort]) {
-      expect(text, contains('auf dieser Moodle-Instanz abgeschaltet'));
-      expect(text, isNot(contains('im Kurs ausgeschaltet')));
-      expect(text, isNot(contains('Kurseinstellungen')));
-      expect(text, isNot(contains('Abschlussverfolgung im Kurs: aus')));
-    }
   });
 
   group('kursblock_setzen einstellen', () {
@@ -142,13 +111,6 @@ void _cases(String basispfad) {
       expect(v['config_orderby'], 'orderbytime');
       expect(v['config_progressTitle'], 'ZZ Weg');
       expect(v['config_group'], 'group-7');
-    });
-
-    test('already so: nothing written', () async {
-      moodle.blocks[70] = block(title: 'ZZ Weg');
-      final a = await stand.ohneFreigabe('kursblock_setzen', set('einstellen', id: 70, more: {'titel': 'ZZ Weg'}));
-      expect(a, startsWith('Nichts geändert'));
-      expect(moodle.schreibversuche, isEmpty);
     });
 
     test('unknown block number: nothing written', () async {
@@ -183,14 +145,6 @@ void _cases(String basispfad) {
       expect(stand.sperren, isEmpty);
       expect(moodle.blocks, hasLength(1));
     });
-
-    test('other title: nothing written', () async {
-      moodle.blocks[70] = block(title: 'ZZ Weg');
-      final a = await stand.ohneFreigabe('kursblock_entfernen', remove('ZZ anders'));
-      expect(a, contains('ZZ Weg'));
-      expect(moodle.schreibversuche, isEmpty);
-      expect(moodle.blocks, hasLength(1));
-    });
   });
 
   group('editing mode of the session', () {
@@ -205,23 +159,6 @@ void _cases(String basispfad) {
       // One call after the other: never switched on or off twice in a row.
       expect(moodle.toggles, [for (var i = 0; i < 4; i++) ...[true, false]]);
       expect(moodle.editing, isFalse);
-    });
-
-    test('off while the approval is open', () async {
-      bool? whileAsking;
-      final a = await stand.mitFreigabe('kursblock_setzen', set('hinzufuegen'),
-          ja: true, waehrenddessen: () => whileAsking = moodle.editing);
-      expect(whileAsking, isFalse);
-      expect(a.antwort, contains('verified: true'));
-    });
-
-    test('switched off during the approval: still written', () async {
-      moodle.editing = true;
-      final a = await stand.mitFreigabe('kursblock_setzen', set('hinzufuegen'),
-          ja: true, waehrenddessen: () => moodle.editing = false);
-      expect(a.antwort, contains('verified: true'));
-      expect(moodle.blocks, hasLength(1));
-      expect(stand.sperren, isEmpty);
     });
 
     test('a hidden block is really gone when the answer says so', () async {

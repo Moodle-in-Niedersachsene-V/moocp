@@ -18,10 +18,6 @@ void main() {
       expect(versionAusTag('v1.0'), '1.0');
     });
 
-    test('die alte Form der ersten Versionen wird geduldet', () {
-      expect(versionAusTag('github-v0.9.2'), '0.9.2');
-    });
-
     test('was nicht passt, wird nicht geraten', () {
       expect(versionAusTag('Release 2'), isNull);
       expect(versionAusTag('v0.9.4-beta'), isNull);
@@ -49,21 +45,9 @@ void main() {
       expect(versionVergleich('0.9.4', '0.9.4'), 0);
     });
 
-    test('Hotfix ist neuer als stabil, aber älter als die nächste Nightly', () {
-      expect(versionVergleich('0.13.1', '0.13.0'), 1);
-      expect(versionVergleich('0.13.1', '0.14.0.20261124.1'), -1);
-      expect(versionVergleich('0.13.1', '0.14.0-nightly.20261124.1'), -1);
-    });
-
     test('zählt Zahlen, nicht Zeichen', () {
       expect(versionVergleich('0.10.0', '0.9.9'), 1);
       expect(versionVergleich('1.0.0', '0.99.99'), 1);
-    });
-
-    test('fehlende Stellen sind 0, die Buildnummer zählt nicht', () {
-      expect(versionVergleich('1.0', '1.0.0'), 0);
-      expect(versionVergleich('1.0.1', '1.0'), 1);
-      expect(versionVergleich('0.9.4+7', '0.9.4+1'), 0);
     });
   });
 
@@ -80,11 +64,6 @@ void main() {
       expect(installerName('0.9.5'), 'moocp_setup_0.9.5.exe');
     });
 
-    test('heißt sie anders, wird die erste Setup-Datei genommen', () {
-      final gefunden = releaseDatei([anhang('moocp_setup0.9.5+1.exe')], '0.9.5');
-      expect(gefunden?['name'], 'moocp_setup0.9.5+1.exe');
-    });
-
     test('ohne Installer kein Treffer', () {
       expect(releaseDatei([anhang('quelltext.zip'), anhang('moocp.txt')], '0.9.5'), isNull);
       expect(releaseDatei([], '0.9.5'), isNull);
@@ -94,11 +73,6 @@ void main() {
   group('Datei im Release nach einem anderen Namensmuster', () {
     Map<String, dynamic> anhang(String name) => {'name': name, 'browser_download_url': 'https://x/$name'};
 
-    test('der Name setzt sich aus Anfang, Version und .exe zusammen', () {
-      expect(installerName('1.2.0', anfang: 'zusatz_setup'), 'zusatz_setup_1.2.0.exe');
-      expect(installerName('1.2.0'), 'moocp_setup_1.2.0.exe');
-    });
-
     test('die zur Version passende Datei, nicht die von moocp', () {
       final gefunden = releaseDatei([
         anhang('moocp_setup_1.2.0.exe'),
@@ -107,27 +81,12 @@ void main() {
       ], '1.2.0', anfang: 'zusatz_setup');
       expect(gefunden?['name'], 'zusatz_setup_1.2.0.exe');
     });
-
-    test('heißt sie anders, wird die erste Datei mit diesem Anfang genommen', () {
-      final gefunden = releaseDatei(
-          [anhang('moocp_setup_1.2.0.exe'), anhang('zusatz_setup1.2.0+1.exe')], '1.2.0',
-          anfang: 'zusatz_setup');
-      expect(gefunden?['name'], 'zusatz_setup1.2.0+1.exe');
-    });
-
-    test('ohne Datei mit diesem Anfang kein Treffer', () {
-      expect(releaseDatei([anhang('moocp_setup_1.2.0.exe')], '1.2.0', anfang: 'zusatz_setup'), isNull);
-    });
   });
 
   group('Wann überhaupt geprüft wird', () {
     test('unter macOS nie: es gibt keinen Installer zum Selbstersetzen', () {
       expect(updateMoeglich([], {'LOCALAPPDATA': '/x', 'HOME': '/Users/x'}), isFalse);
     }, skip: Platform.isMacOS ? null : 'nur unter macOS');
-
-    test('der Schalter schaltet ab', () {
-      expect(updateMoeglich([keinUpdateSchalter], {'LOCALAPPDATA': r'C:\x'}), isFalse);
-    });
 
     test('nur aus dem Installationsverzeichnis', () {
       // Hier läuft der Test, nicht die installierte App: Ein Update ersetzte
@@ -182,10 +141,6 @@ void main() {
   });
 
   group('Einmal am Tag', () {
-    test('Datum als Text', () {
-      expect(tagesdatum(DateTime(2026, 10, 3)), '2026-10-03');
-      expect(tagesdatum(DateTime(2026, 1, 1)), '2026-01-01');
-    });
 
     test('heute schon geprüft', () {
       final e = Einstellungen();

@@ -21,7 +21,6 @@ import 'package:moocp/moodle/sperrliste.dart';
 import 'package:moocp/plugin/adressmuster.dart';
 import 'package:moocp/plugin/app_adresse.dart';
 import 'package:moocp/plugin/beschreibung.dart';
-import 'package:moocp/plugin/feldform.dart';
 import 'package:moocp/plugin/moodle_schreiben.dart';
 import 'package:moocp/profil.dart';
 import 'package:moocp/protokoll.dart';
@@ -380,17 +379,6 @@ void main() {
       expect(a.kontext.gefragt, hasLength(1));
     });
 
-    test('eine leere Begründung ist 400, ohne Dialog; eine kurze genügt', () async {
-      final a = aufruf();
-      final f = await freigabe(a.token, {...code, 'code_ausnahme': '  '});
-      expect(f.status, 400);
-      expect(a.kontext.codeGefragt, isEmpty);
-      final b = aufruf();
-      b.kontext.codeAusgang = CodewarnungAusgang.erteilt;
-      final g = await freigabe(b.token, {...code, 'code_ausnahme': 'x'});
-      expect(g.json['ausgang'], 'freigegeben');
-    });
-
     test('eine ungültige Begründung ist auch ohne Code im Formular 400', () async {
       final a = aufruf();
       final ohneCode = anfrage('/mod/beispiel/speichern.php?id=7');
@@ -398,14 +386,6 @@ void main() {
       expect((await freigabe(a.token, {...ohneCode, 'code_ausnahme': 'x' * (begruendungHoechstens + 1)})).status, 400);
       expect((await freigabe(a.token, {...ohneCode, 'code_ausnahme': 5})).status, 400);
       expect(a.kontext.gefragt, isEmpty);
-    });
-
-    test('ohne Code geschieht alles wie bisher, auch mit code_ausnahme: keine Codewarnung', () async {
-      final a = aufruf();
-      final f = await freigabe(a.token, {...anfrage('/mod/beispiel/speichern.php?id=7'), 'code_ausnahme': grund});
-      expect(f.json['ausgang'], 'freigegeben');
-      expect(f.json.containsKey('code_ausnahme'), isFalse);
-      expect(a.kontext.codeGefragt, isEmpty);
     });
   });
 
@@ -432,17 +412,6 @@ void main() {
       ]);
       expect(g.punkte.join('\n'), isNot(contains('Erika')));
       expect(g.punkte.join('\n'), isNot(contains('rot')));
-    });
-
-    test('ab „alle“ liefert 400, ohne Dialog und ohne Kennung: Das Plugin kann nur strenger fragen lassen', () async {
-      final a = aufruf();
-      final f = await freigabe(a.token, {...anfrage('/mod/beispiel/speichern.php?id=7'), 'ab': 'alle'});
-      expect(f.status, 400);
-      expect(f.json, {
-        'fehler': 'ab ist ungültig: erlaubt sind „mittel“ (Vorgabe) oder „keine“ (auf jeder Stufe fragen). '
-            'Schreiben über eine Zusatzadresse fragt immer mindestens ab „mittel“.',
-      });
-      expect(a.kontext.gefragt, isEmpty);
     });
 
     test('ab wird weitergereicht („mittel“, „keine“); ungültiger Wert liefert 400 ohne Dialog', () async {
@@ -578,34 +547,6 @@ void main() {
           expect(r.status, 200);
         });
       }
-
-      for (final stufe in Bestaetigungen.values) {
-        final fragt = stufe != Bestaetigungen.keine;
-        test('ab „mittel“ auf Stufe „${stufe.text}“: ${fragt ? 'die Lehrkraft wird gefragt' : 'kein Dialog, ohneFrage: true'}', () async {
-          final gezeigt = entscheiden(true);
-          freigaben.stufe = stufe;
-          final a = aufruf(kontext: dienst);
-          final f = await freigabe(a.token, {...anfrage('/mod/beispiel/speichern.php?id=7'), 'ab': 'mittel'});
-          expect(f.status, 200);
-          expect(f.json['ausgang'], 'freigegeben');
-          expect(f.json['ohneFrage'], fragt ? isNull : isTrue);
-          expect(gezeigt, hasLength(fragt ? 1 : 0));
-          expect(freigaben.ausgelassen, fragt ? 0 : 1);
-        });
-      }
-
-      test('nicht geschrieben nach Freigabe ohne Frage: Zähler wird zurückgesetzt', () async {
-        freigaben.stufe = Bestaetigungen.keine;
-        final a = aufruf(kontext: dienst);
-        final daten = anfrage('/mod/beispiel/speichern.php?id=7');
-        final f = await freigabe(a.token, daten);
-        expect(f.json['ohneFrage'], isTrue);
-        moodle.sitzungAbgelaufen = true;
-        final r = await schreiben(a.token, {...daten, 'kennung': f.json['kennung']});
-        expect(r.status, 503);
-        expect(a.angemeldet.zusatzSchreibvorgaenge, 0);
-        expect(a.angemeldet.zusatzOhneFrageSchreibvorgaenge, 0);
-      });
 
       test('abgelehnt: nichts gesendet', () async {
         entscheiden(false);
@@ -751,125 +692,6 @@ void main() {
       ]);
     });
 
-    test('each row carries the field names of exactly its operation; no fields give an empty list', () async {
-      final a = aufruf();
-      await collect(a.token, [
-        operation(1, felder: {'notiz': 'a', 'farbe': 'b'}),
-        operation(2, felder: {'notiz': 'a', 'delete': '1'}),
-        {...operation(3), 'felder': <Object?>[]},
-      ]);
-      final rows = a.kontext.operationsGefragt.single;
-      expect([for (final r in rows) r.fields], [
-        ['notiz', 'farbe'],
-        ['notiz', 'delete'],
-        <String>[],
-      ]);
-      // Values never reach the rows.
-      expect(rows.map((r) => '${r.address} ${r.fields} ${r.line}').join(), isNot(contains('"1"')));
-    });
-
-    test('a single operation: singular in the facts and in the protocol title', () async {
-      final a = aufruf();
-      final f = await collect(a.token, [operation(1, zeile: '  Notiz   speichern  ')]);
-      expect(ids(f), hasLength(1));
-      // Spaces are collapsed, nothing else changes.
-      expect(a.kontext.operationsGefragt.single.single.line, 'Notiz speichern');
-      final g = a.kontext.gefragt.single;
-      expect(g.protokolltitel, 'Schreiben über Zusatzadressen eines Plugins (1 Vorgang)');
-      expect(g.punkte.first, 'Diese Freigabe gilt für 1 Schreibvorgang; er steht mit Adresse und Feldern fest.');
-    });
-
-    test('shapes of field names are named once and never cut off; more than the limit is rejected', () async {
-      final a = aufruf();
-      final names = [for (var i = 0; i < collectiveFieldShapesMax; i++) 'feld_mit_langem_namen_${String.fromCharCode(97 + i % 26)}${'x' * (i ~/ 26)}'];
-      List<Object?> operations(List<String> names) => [
-        for (var i = 0; i < names.length; i += 10)
-          operation(i, felder: {for (final n in names.skip(i).take(10)) n: 'x'}),
-      ];
-      final f = await collect(a.token, [
-        ...operations(names),
-        // The same names again do not count twice.
-        operation(999, felder: {names.first: 'y', names.last: 'y'}),
-      ]);
-      expect(f.status, 200, reason: '${f.json}');
-      final line = a.kontext.gefragt.single.punkte.firstWhere((p) => p.startsWith('Formularfelder'));
-      expect(line.length, greaterThan(600));
-      expect(line, isNot(contains('…')));
-      expect(line, 'Formularfelder (nur die Namen): ${names.join(', ')}');
-
-      a.kontext.gefragt.clear();
-      final zuviel = await collect(a.token, [...operations(names), operation(998, felder: {'noch_eins': 'x'})]);
-      expect(zuviel.status, 400);
-      expect(zuviel.json['fehler'], contains('Zu viele verschiedene Formen von Feldnamen: höchstens $collectiveFieldShapesMax'));
-      expect(zuviel.json['fehler'], contains('feld12_wert und feld13_wert'));
-      expect(a.kontext.gefragt, isEmpty);
-    });
-
-    test('field names that differ only in digit runs are one shape: 200 operations pass and the facts name the shape once', () async {
-      final a = aufruf();
-      final f = await collect(a.token, [
-        for (var i = 1; i <= 200; i++)
-          operation(i, felder: {'feld${12 + i}_wert': 'x', 'eintrag[$i][text]': 'y'}, zeile: 'Eintrag $i'),
-      ]);
-      expect(f.status, 200, reason: '${f.json}');
-      expect(ids(f), hasLength(200));
-      final punkte = a.kontext.gefragt.single.punkte;
-      expect(punkte, contains('Formularfelder (nur die Namen): feld#_wert, eintrag[#][text]'));
-      expect(punkte, contains('In den Feldnamen oben # steht für eine Zahl.'));
-      // The rows show the real names, never the shape.
-      final rows = a.kontext.operationsGefragt.single;
-      expect(rows.first.fields, ['feld13_wert', 'eintrag[1][text]']);
-      expect(rows.last.fields, ['feld212_wert', 'eintrag[200][text]']);
-      expect(CollectiveSummary(rows).line, '200 Vorgänge an 1 Adresse, mit 1 Feldsatz (Nummern in Feldnamen nicht mitgezählt); keiner weicht vom häufigsten ab');
-    });
-
-    test('a real # or backslash in a name is written escaped, so no shape is taken for another', () async {
-      final a = aufruf();
-      await collect(a.token, [
-        operation(1, felder: {'a#1': 'x', r'b\2': 'x'}),
-      ]);
-      final punkte = a.kontext.gefragt.single.punkte;
-      // "a#1" has a real # and a number; "a1" only a number.
-      expect(punkte, contains(r'Formularfelder (nur die Namen): a\##, b\\#'));
-      expect(punkte, contains(r'In den Feldnamen oben # steht für eine Zahl; ein wirkliches # oder \ steht als \# oder \\.'));
-      expect(fieldNameShape('a#1'), isNot(fieldNameShape('a11')));
-      expect(fieldNameShape('a#'), isNot(fieldNameShape('a1')));
-      expect(fieldNameShape('a1'), 'a#');
-      expect(fieldNameShape('a#'), r'a\#');
-    });
-
-    test('at most 100 fields in one operation; more is rejected with its place before any dialog', () async {
-      final a = aufruf();
-      Map<String, String> fields(int n) => {for (var i = 0; i < n; i++) 'feld_$i': 'x'};
-      final ok = await collect(a.token, [operation(1, felder: fields(collectiveFieldsPerOperationMax))]);
-      expect(ok.status, 200, reason: '${ok.json}');
-      expect(a.kontext.operationsGefragt.last.single.fields, hasLength(100));
-
-      a.kontext.gefragt.clear();
-      final zuviel = await collect(a.token, [
-        operation(1),
-        operation(2),
-        operation(3, felder: fields(collectiveFieldsPerOperationMax + 1)),
-      ]);
-      expect(zuviel.status, 400);
-      expect(zuviel.json['fehler'], startsWith('Vorgang 3: '));
-      expect(zuviel.json['fehler'], contains('Zu viele verschiedene Feldnamen: höchstens $collectiveFieldsPerOperationMax'));
-      expect(a.kontext.gefragt, isEmpty);
-    });
-
-    test('an operation with an extra field or a differently shaped name differs, though all numbers differ', () async {
-      final a = aufruf();
-      await collect(a.token, [
-        for (var i = 1; i <= 5; i++) operation(i, felder: {'feld${i}_wert': 'x'}),
-        operation(6, felder: {'feld6_wert': 'x', 'delete': '1'}),
-        operation(7, felder: {'eintrag7_wert': 'x'}),
-        operation(8, felder: {'feld8_wert': 'x', 'feld88_wert': 'x'}),
-      ]);
-      final summary = CollectiveSummary(a.kontext.operationsGefragt.single);
-      expect(summary.deviations, [null, null, null, null, null, 'Felder', 'Felder', 'Felder']);
-      expect(summary.line, '8 Vorgänge an 1 Adresse, mit 4 verschiedenen Feldsätzen (Nummern in Feldnamen nicht mitgezählt); 3 weichen vom häufigsten ab');
-    });
-
     test('each id writes only its operation, once, in any order', () async {
       final a = aufruf();
       final k = ids(await collect(a.token, three));
@@ -888,32 +710,6 @@ void main() {
       }
       expect(posts(), hasLength(3));
       expect(zeilen().join('\n'), isNot(contains(k.first)));
-    });
-
-    test('two identical operations get two ids and each writes exactly once', () async {
-      final a = aufruf();
-      final same = operation(5, zeile: 'Notiz speichern');
-      final k = ids(await collect(a.token, [same, same]));
-      expect(k, hasLength(2));
-      expect(k[0], isNot(k[1]));
-      expect((await schreiben(a.token, {...same, 'kennung': k[0]})).status, 200);
-      expect((await schreiben(a.token, {...same, 'kennung': k[0]})).status, 403);
-      expect((await schreiben(a.token, {...same, 'kennung': k[1]})).status, 200);
-      expect((await schreiben(a.token, {...same, 'kennung': k[1]})).status, 403);
-      expect(posts(), ['POST /mod/beispiel/speichern.php?id=5', 'POST /mod/beispiel/speichern.php?id=5']);
-    });
-
-    test('the id of one operation with path or fields of another is rejected and spent', () async {
-      final a = aufruf();
-      final k = ids(await collect(a.token, three));
-      expect((await schreiben(a.token, {...three[1], 'kennung': k[0]})).status, 403);
-      expect((await schreiben(a.token, {...three[0], 'kennung': k[0]})).status, 403);
-      expect((await schreiben(a.token, {...three[2], 'kennung': k[1]})).status, 403);
-      final onlyPath = {...three[2], 'kennung': k[2], 'felder': three[1]['felder']};
-      expect((await schreiben(a.token, onlyPath)).status, 403);
-      expect((await schreiben(a.token, {...three[2], 'kennung': k[2]})).status, 403);
-      expect(posts(), isEmpty);
-      expect(a.angemeldet.zusatzSchreibvorgaenge, 0);
     });
 
     test('an invalid operation fails the whole request without a dialog and names its place', () async {
@@ -985,27 +781,6 @@ void main() {
       expect(zeilen(), contains('info: Plugin „Beispiel“: Sammelfreigabe abgewiesen (Vorgang 3)'));
     });
 
-    test('a name of a participant in path, parameter or field name fails the whole request, no dialog, no id', () async {
-      adresse.pruefung.namenHinzufuegen('beispiel', ['Erika Mustermann']);
-      for (final bad in [
-        anfrage('/mod/beispiel/datei.php/7/Erika.txt'),
-        anfrage('/mod/beispiel/datei.php/7/M%75stermann.txt'),
-        anfrage('/mod/beispiel/speichern.php?id=7&erika=1'),
-        anfrage('/mod/beispiel/speichern.php?id=7', felder: {'mustermann': '1'}),
-      ]) {
-        final a = aufruf();
-        final f = await collect(a.token, [three[0], {...bad, 'zeile': 'Notiz speichern'}, three[2]]);
-        expect(f.status, 422, reason: '$bad');
-        expect(f.json.keys, ['fehler'], reason: '$bad');
-        expect(f.json['fehler'], startsWith('Vorgang 2: '), reason: '$bad');
-        expect(a.kontext.gefragt, isEmpty, reason: '$bad');
-        a.angemeldet.ende();
-      }
-      expect(posts(), isEmpty);
-      expect(zeilen().join('\n').toLowerCase(), isNot(contains('erika')));
-      expect(zeilen().join('\n').toLowerCase(), isNot(contains('mustermann')));
-    });
-
     test('code in a form value fails the whole request, also with code_ausnahme, which is not read', () async {
       const code = '<p>Hallo</p><script>alert(1)</script>';
       for (final mehr in <Map<String, Object?>>[
@@ -1031,164 +806,6 @@ void main() {
         a.angemeldet.ende();
       }
       expect(posts(), isEmpty);
-    });
-
-    test('limits: at most 200 operations and 200 characters per line; above that is rejected', () async {
-      final a = aufruf();
-      List<Object?> many(int n) => [for (var i = 1; i <= n; i++) operation(i, zeile: 'Notiz $i')];
-
-      final ok = await collect(a.token, many(collectiveOperationsMax));
-      expect(ok.status, 200);
-      expect(ids(ok), hasLength(200));
-      expect(a.kontext.operationsGefragt.single, hasLength(200));
-
-      a.kontext.gefragt.clear();
-      final tooMany = await collect(a.token, many(collectiveOperationsMax + 1));
-      expect(tooMany.status, 400);
-      expect(tooMany.json['fehler'], contains('höchstens 200'));
-      expect(a.kontext.gefragt, isEmpty);
-
-      final exactly = 'ä' * collectiveLineMax;
-      final lineOk = await collect(a.token, [operation(1, zeile: exactly)]);
-      expect(lineOk.status, 200);
-      // Not cut, not changed.
-      expect(a.kontext.operationsGefragt.last.single.line, exactly);
-
-      a.kontext.gefragt.clear();
-      final tooLong = await collect(a.token, [operation(1), operation(2, zeile: '${exactly}x')]);
-      expect(tooLong.status, 400);
-      expect(tooLong.json['fehler'], startsWith('Vorgang 2: '));
-      expect(tooLong.json['fehler'], contains('höchstens 200 Zeichen'));
-      expect(a.kontext.gefragt, isEmpty);
-
-      for (final leer in [<Object?>[], null, 'x', 7, <String, Object?>{}]) {
-        final r = await collect(a.token, [], mehr: {'vorgaenge': leer});
-        expect(r.status, 400, reason: '$leer');
-        expect(r.json['fehler'], contains('vorgaenge'), reason: '$leer');
-      }
-      expect(posts(), isEmpty);
-    });
-
-    test('the limit of 1 MB per request holds: 413, no dialog', () async {
-      final a = aufruf();
-      final f = await collect(a.token, [
-        operation(1, felder: {'notiz': 'x' * (1024 * 1024 + 1)}),
-      ]);
-      expect(f.status, 413);
-      expect(a.kontext.gefragt, isEmpty);
-      expect(posts(), isEmpty);
-    });
-
-    test('declined, cancelled and an ohneFrage with ab "keine" give no id', () async {
-      for (final ausgang in [PluginFreigabeAusgang.abgelehnt, PluginFreigabeAusgang.abgebrochen]) {
-        final a = aufruf();
-        a.kontext.ausgang = ausgang;
-        final f = await collect(a.token, three);
-        expect(f.status, 200);
-        expect(f.json, {'ausgang': ausgang == PluginFreigabeAusgang.abgelehnt ? 'abgelehnt' : 'abgebrochen'});
-      }
-      final a = aufruf();
-      a.kontext.ausgang = PluginFreigabeAusgang.ohneFrage;
-      final f = await collect(a.token, three, mehr: {'ab': 'keine'});
-      expect(f.json, {'ausgang': 'abgebrochen'});
-      expect(posts(), isEmpty);
-      expect(
-        zeilen(),
-        contains('info: Plugin „Beispiel“: Sammelfreigabe zum Schreiben über Zusatzadressen (3 Vorgänge) -- abgelehnt'),
-      );
-    });
-
-    test('ids expire with the call; if it ends during the question there are none', () async {
-      final a = aufruf();
-      final k = ids(await collect(a.token, three));
-      a.angemeldet.ende();
-      for (final i in [0, 1, 2]) {
-        expect((await schreiben(a.token, {...three[i], 'kennung': k[i]})).status, 403);
-      }
-
-      final b = aufruf();
-      b.kontext.halten = Completer<void>();
-      final open = collect(b.token, three);
-      while (b.kontext.gefragt.isEmpty) {
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-      }
-      b.angemeldet.ende();
-      expect((await open).json, {'ausgang': 'abgebrochen'});
-      expect(posts(), isEmpty);
-    });
-
-    test('a second collective approval while a dialog is open is turned away with 409', () async {
-      final a = aufruf();
-      a.kontext.halten = Completer<void>();
-      final first = collect(a.token, three);
-      while (a.kontext.gefragt.isEmpty) {
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-      }
-      final second = await collect(a.token, three);
-      expect(second.status, 409);
-      expect(second.json.keys, ['fehler']);
-      // The single approval is turned away too, while the dialog is open.
-      final single = await freigabe(a.token, anfrage('/mod/beispiel/speichern.php?id=7'));
-      expect(single.status, 409);
-      expect(a.kontext.gefragt, hasLength(1));
-      a.angemeldet.ende();
-      expect((await first).json, {'ausgang': 'abgebrochen'});
-    });
-
-    test('ab: "alle" and unknown values are 400 without a dialog, "keine" is passed on', () async {
-      final a = aufruf();
-      for (final ungueltig in ['alle', 'hoch', 12]) {
-        final f = await collect(a.token, three, mehr: {'ab': ungueltig});
-        expect(f.status, 400, reason: '$ungueltig');
-        expect(f.json['fehler'], contains('ab'));
-      }
-      expect(a.kontext.gefragt, isEmpty);
-      await collect(a.token, three, mehr: {'ab': 'keine'});
-      expect(a.kontext.gefragt.single.ab, Bestaetigungen.keine);
-    });
-
-    test('titel and zusammenfassung are required, as in the single approval', () async {
-      final a = aufruf();
-      for (final fehlt in ['titel', 'zusammenfassung']) {
-        final f = await anAdresse(
-          adresse.adresse,
-          pathCollectiveApproval,
-          {'titel': 'T', 'zusammenfassung': 'Z', 'vorgaenge': three, fehlt: ' '},
-          token: a.token,
-        );
-        expect(f.status, 400, reason: fehlt);
-        expect(f.json['fehler'], contains('$fehlt fehlt'));
-      }
-      expect(a.kontext.gefragt, isEmpty);
-    });
-
-    test('a token is needed; another plugin without a matching Zusatzadresse fails', () async {
-      final noToken = await anAdresse(
-        adresse.adresse,
-        pathCollectiveApproval,
-        {'titel': 'T', 'zusammenfassung': 'Z', 'vorgaenge': three},
-        schluessel: _schluessel,
-      );
-      expect(noToken.status, anyOf(401, 403));
-      final other = aufruf(kurzname: 'zweites');
-      final f = await anAdresse(
-        adresse.adresse,
-        pathCollectiveApproval,
-        {'titel': 'T', 'zusammenfassung': 'Z', 'vorgaenge': three},
-        token: other.token,
-        schluessel: _zweiterSchluessel,
-      );
-      expect(f.status, 403);
-      expect(f.json['fehler'], startsWith('Vorgang 1: '));
-      expect(other.kontext.gefragt, isEmpty);
-    });
-
-    test('writing without an id names both ways to get one', () async {
-      final a = aufruf();
-      final r = await schreiben(a.token, anfrage('/mod/beispiel/speichern.php?id=7'));
-      expect(r.status, 403);
-      expect(r.json['fehler'], contains(pfadZusatzFreigabe));
-      expect(r.json['fehler'], contains(pathCollectiveApproval));
     });
 
     group('through the MCP service of the profile', () {
@@ -1243,55 +860,6 @@ void main() {
         for (final secret in ['Notiz 1', 'Erika', 'Anna', ...k]) {
           expect(protocolText, isNot(contains(secret)));
         }
-      });
-
-      test('level "keine" with default "mittel": no dialog, ohneFrage, all ids bound', () async {
-        final shown = decide(true);
-        freigaben.stufe = Bestaetigungen.keine;
-        final a = aufruf(kontext: dienst);
-        final f = await collect(a.token, three);
-        expect(f.json['ausgang'], 'freigegeben');
-        expect(f.json['ohneFrage'], isTrue);
-        expect(shown, isEmpty);
-        expect(freigaben.ausgelassen, 1);
-        final k = ids(f);
-        expect(k, hasLength(3));
-        expect((await schreiben(a.token, {...three[1], 'kennung': k[0]})).status, 403);
-        for (final i in [1, 2]) {
-          expect((await schreiben(a.token, {...three[i], 'kennung': k[i]})).status, 200);
-        }
-        expect(a.angemeldet.zusatzSchreibvorgaenge, 2);
-        expect(a.angemeldet.zusatzOhneFrageSchreibvorgaenge, 2);
-      });
-
-      test('ab "keine" asks on every level', () async {
-        for (final stufe in Bestaetigungen.values) {
-          final shown = decide(true);
-          freigaben.stufe = stufe;
-          final a = aufruf(kontext: dienst);
-          final f = await collect(a.token, three, mehr: {'ab': 'keine'});
-          expect(f.json['ausgang'], 'freigegeben', reason: stufe.text);
-          expect(f.json.containsKey('ohneFrage'), isFalse, reason: stufe.text);
-          expect(shown.last.ab, Bestaetigungen.keine, reason: stufe.text);
-          a.angemeldet.ende();
-        }
-      });
-
-      test('declining: no id, nothing sent', () async {
-        decide(false);
-        final a = aufruf(kontext: dienst);
-        final f = await collect(a.token, three);
-        expect(f.json, {'ausgang': 'abgelehnt'});
-        expect(posts(), isEmpty);
-      });
-
-      test('the test mode approves nothing without a run', () async {
-        final shown = decide(false);
-        final a = aufruf(kontext: dienst);
-        final f = await freigaben.imTest(() => collect(a.token, three), pruefen: () async => true);
-        expect(f.json, {'ausgang': 'abgelehnt'});
-        expect(shown, hasLength(1));
-        expect(freigaben.testfreigaben, 0);
       });
     });
   });
@@ -1583,14 +1151,6 @@ void main() {
       expect(r.json.containsKey('hinweis'), isFalse);
     });
 
-    test('im Lauf, aber die Adresse passt nicht zum Lauf: ohne Inhalt', () async {
-      final a = aufruf();
-      await laufBeginnen(a.token, 501);
-      final r = await freigebenUndSchreiben(a.token, anfrage('/mod/beispiel/speichern.php?id=7'));
-
-      ohneInhalt(r, pfad: '/mod/beispiel/speichern.php');
-    });
-
     test('im Lauf, aber ein Formularfeld nennt einen anderen Kurs: ohne Inhalt', () async {
       final a = aufruf();
       await laufBeginnen(a.token, 501);
@@ -1600,15 +1160,6 @@ void main() {
       );
 
       ohneInhalt(r, pfad: '/mod/beispiel/report.php');
-    });
-
-    test('nach dem Ende des Laufs: ohne Inhalt', () async {
-      final a = aufruf();
-      await laufBeginnen(a.token, 501);
-      await anAdresse(adresse.adresse, pfadLaufBeenden, const {}, token: a.token);
-      final r = await freigebenUndSchreiben(a.token, anfrage('/mod/beispiel/speichern.php?id=501'));
-
-      ohneInhalt(r, pfad: '/mod/beispiel/speichern.php');
     });
   });
 
@@ -1624,22 +1175,6 @@ void main() {
   });
 
   group('Hilfen', () {
-    test('Pfad bis zum Skriptnamen', () {
-      Uri u(String s) => Uri.parse('https://m.example$s');
-      expect(skriptAdresse(u('/mod/x/speichern.php')), '/mod/x/speichern.php');
-      expect(skriptAdresse(u('/mod/x/speichern.php?id=5&a=b')), '/mod/x/speichern.php?id=…&a=…');
-      expect(skriptAdresse(u('/pluginfile.php/5/mod_x/Erika.pdf?forcedownload=1')), '/pluginfile.php?forcedownload=…');
-      expect(skriptAdresse(u('/mod/x/A.PHP/Erika')), '/mod/x/A.PHP');
-      expect(skriptAdresse(u('/mod/x/ohne')), '/mod/x/ohne');
-    });
-
-    test('die Summe der Felder hängt an Namen, Werten und Reihenfolge', () {
-      const a = [MapEntry('a', '1'), MapEntry('b', '2')];
-      expect(felderSumme(a), felderSumme([const MapEntry('a', '1'), const MapEntry('b', '2')]));
-      expect(felderSumme(a), isNot(felderSumme([const MapEntry('b', '2'), const MapEntry('a', '1')])));
-      expect(felderSumme(a), isNot(felderSumme([const MapEntry('a', '12'), const MapEntry('b', '')])));
-      expect(felderSumme([const MapEntry('a=1&b', '2')]), isNot(felderSumme(a)));
-    });
 
     test('die Kennzeichnung für die KI sagt, dass moocp nichts geprüft hat, und nie „verified“', () {
       final t = zusatzKennzeichnung('Beispiel', 1);

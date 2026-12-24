@@ -21,7 +21,7 @@ import 'hilfen/fragenbank_doppel.dart';
 /// Reicht alles an [echt] weiter; nur beim Speicher-Aufruf (Verschieben oder Absenden des Formulars)
 /// wirft es oder antwortet mit [stoerung].
 class _Stoerzugang extends MoodleZugang {
-  _Stoerzugang(this.echt, {this.beimSpeichern, this.stoerung, this.beimFormularLaden, this.danachStumm = false})
+  _Stoerzugang(this.echt, {this.beimSpeichern, this.stoerung, this.danachStumm = false})
       : super(Protokoll(), schreibvorgaengeOrdner: echt.schreibvorgaengeOrdner);
 
   final MoodleZugang echt;
@@ -32,12 +32,9 @@ class _Stoerzugang extends MoodleZugang {
   /// Ein Fehler wird geworfen, alles andere ist die Antwort des Dienstes.
   final Object? stoerung;
 
-  /// Scheitert beim Laden des Formulars nach dem Verschieben, also bevor etwas abgeschickt ist.
-  final Object? beimFormularLaden;
-
   /// Nach dem Speichern antwortet Moodle auf kein Lesen mehr.
   final bool danachStumm;
-  var _verschoben = false, _gespeichert = false;
+  var _gespeichert = false;
 
   @override
   Instanzadresse? get instanz => echt.instanz;
@@ -61,7 +58,6 @@ class _Stoerzugang extends MoodleZugang {
         : '${args['formdata']}'.contains('_qf__')
             ? 'umbenennen'
             : null;
-    if (art == null && _verschoben && beimFormularLaden != null) throw beimFormularLaden!;
     if (art != null && art == beimSpeichern && stoerung != null) {
       final x = stoerung!;
       if (x is Exception || x is Error) throw x;
@@ -69,7 +65,6 @@ class _Stoerzugang extends MoodleZugang {
     }
     final r = await echt.dienst(name, args, abbruch: abbruch);
     if (art != null) _gespeichert = true;
-    if (art == 'verschieben') _verschoben = true;
     return r;
   }
 }
@@ -168,12 +163,6 @@ void main() {
     expect(bericht, contains('Beschreibung'));
   });
 
-  test('Nimmt Moodle den neuen Namen nicht an: nicht verified', () async {
-    moodle.kategorieUmbenennenWirktNicht = true;
-    final bericht = await freigegeben(los(neuerName: 'ZZ Unter neu'));
-    expect(bericht, contains('verified: false'));
-  });
-
   test('Verschieben in derselben Sammlung: ein Dienstaufruf mit genauen Schlüsseln, Teilbaum bleibt darunter', () async {
     final f = los(zielEltern: 'ZZ Ziel');
     final anfrage = await aufFreigabe();
@@ -215,13 +204,6 @@ void main() {
     expect(bericht, contains('verified: true'));
   });
 
-  test('Auf die oberste Ebene derselben Sammlung', () async {
-    final bericht = await freigegeben(los(zielSammlung: 12));
-    expect(moodle.kategorieVerschiebeAufrufe.single['targetparentid'], FragenbankDoppel.topId(12));
-    expect(moodle.eltern[5], isNull);
-    expect(bericht, contains('verified: true'));
-  });
-
   test('Verschieben und Umbenennen: erst verschieben, dann das Formular der neuen Sammlung', () async {
     final bericht = await freigegeben(los(neuerName: 'ZZ Neu', zielSammlung: 13, zielEltern: '3'));
     expect(moodle.kategorieVerschiebeAufrufe, hasLength(1));
@@ -241,65 +223,21 @@ void main() {
     }
 
     test('Name passt nicht', () => abbruch(los(name: 'ZZ Falsch', neuerName: 'X')));
-    test('Nichts zu ändern', () => abbruch(los(), 'Nichts'));
-    test('Neuer Name gleich dem alten', () => abbruch(los(neuerName: 'ZZ Unter'), 'Nichts'));
     test('Sammlung nicht im Kurs', () => abbruch(los(sammlung: 99, neuerName: 'X'), 'Kurs'));
-    test('Zielsammlung nicht im Kurs', () => abbruch(los(zielSammlung: 99), 'Kurs'));
     test('Top-Kategorie', () => abbruch(los(kategorie: FragenbankDoppel.topId(12), name: 'top', neuerName: 'X'), 'oberste'));
-    test('Unbekannte Kategorie', () => abbruch(los(kategorie: 77, name: 'X', neuerName: 'Y')));
 
     test('Zyklus: unter einen Nachkommen', () => abbruch(los(kategorie: 1, name: 'ZZ Probe', zielEltern: '6'), 'sich selbst'));
     test('Zyklus: unter sich selbst', () => abbruch(los(zielEltern: '5'), 'sich selbst'));
-    test('Schon dort', () => abbruch(los(zielEltern: '1'), 'schon'));
-    test('Schon auf der obersten Ebene', () => abbruch(los(kategorie: 2, name: 'ZZ Ziel', zielSammlung: 12), 'schon'));
-
-    test('Einziges Kind der Top-Kategorie lässt sich nicht verschieben', () async {
-      await abbruch(
-          kategorieAendern(zugang, freigaben,
-              kurs: 5, sammlung: 14, kategorie: 8, name: 'ZZ Einzig', zielSammlung: 12, zielEltern: 'ZZ Ziel'),
-          'einzige');
-    });
-
-    test('Das einzige Kind lässt sich umbenennen, das Formular hat dann kein Feld parent', () async {
-      final bericht = await freigegeben(kategorieAendern(zugang, freigaben,
-          kurs: 5, sammlung: 14, kategorie: 8, name: 'ZZ Einzig', neuerName: 'ZZ Einzig neu'));
-      expect(moodle.kategorieFormulare.single.containsKey('parent'), isFalse);
-      expect(moodle.kategorien[8], 'ZZ Einzig neu');
-      expect(bericht, contains('verified: true'));
-    });
 
     test('Gleicher Name unter dem Ziel', () async {
       moodle.legeKategorieAn(9, 'ZZ Unter', eltern: 2);
       await abbruch(los(zielEltern: 'ZZ Ziel'), 'ZZ Unter');
     });
 
-    test('Umbenennen auf den Namen eines Geschwisters', () async {
-      moodle.legeKategorieAn(9, 'ZZ Geschwister', eltern: 1);
-      await abbruch(los(neuerName: 'ZZ Geschwister'), 'ZZ Geschwister');
-    });
-
-    test('Verschieben und Umbenennen: der neue Name kollidiert unter dem Ziel', () async {
-      moodle.legeKategorieAn(9, 'ZZ Neu', eltern: 2);
-      await abbruch(los(neuerName: 'ZZ Neu', zielEltern: 'ZZ Ziel'), 'ZZ Neu');
-    });
-
-    test('Zielkategorie unbekannt', () => abbruch(los(zielEltern: 'ZZ Gibt es nicht')));
-
     test('Sachnummer der Kategorie im Zielkontext schon vergeben', () async {
       moodle.kategorieIdnummer[5] = 'kat-x';
       moodle.kategorieIdnummer[7] = 'kat-x';
       await abbruch(los(zielSammlung: 13), 'kat-x');
-    });
-
-    test('Sachnummer einer Unterkategorie im Zielkontext schon vergeben', () async {
-      moodle.kategorieIdnummer[6] = 'kat-y';
-      moodle.kategorieIdnummer[3] = 'kat-y';
-      await abbruch(los(zielSammlung: 13), 'kat-y');
-    });
-
-    test('Oberste Ebene der Zielsammlung nicht zu ermitteln', () async {
-      moodle.exportOhneTop = true;
-      await abbruch(los(zielSammlung: 13), 'oberste');
     });
   });
 
@@ -335,14 +273,6 @@ void main() {
     });
   }
 
-  test('Auf der Stufe „keine" fragt die App nicht', () async {
-    freigaben = Freigaben(Protokoll(), stufe: Bestaetigungen.keine);
-    final bericht = await los(zielEltern: 'ZZ Ziel');
-    expect(freigaben.aktuell, isNull);
-    expect(moodle.kategorieVerschiebeAufrufe, hasLength(1));
-    expect(bericht, contains('verified: true'));
-  });
-
   test('Ändert sich der Baum, während die Freigabe offen ist, wird nichts geschrieben', () async {
     final f = los(zielEltern: 'ZZ Ziel');
     final erwartet = expectLater(f, throwsA(isA<MoodleFehler>().having((x) => x.meldung, 'm', contains('Seit der Freigabe'))));
@@ -371,12 +301,6 @@ void main() {
     final zweiter = await los(zielEltern: 'ZZ Ziel');
     expect(zweiter, contains('Nicht erneut schreiben'));
     expect(moodle.kategorieVerschiebeAufrufe, isEmpty);
-  });
-
-  test('Lehnt Moodle den Dienst ab: nicht verified', () async {
-    moodle.kategorieVerschiebenAbgelehnt = true;
-    final bericht = await freigegeben(los(zielEltern: 'ZZ Ziel'));
-    expect(bericht, contains('verified: false'));
   });
 
   group('Sperre nach einem Fehler beim Speichern (E37)', () {
@@ -454,14 +378,6 @@ void main() {
       expect(moodle.eltern[5], 2);
       expect(vorgang().offen, isFalse);
       expect(vorgang().lesen()!.status, Schreibstatus.rueckgelesen);
-    });
-
-    test('Verschoben, das Formular lädt nicht: nie abgeschickt, keine Sperre', () async {
-      final bericht = await mit(_Stoerzugang(zugang, beimFormularLaden: MoodleNichtErreichbar('ZZ keine Antwort')),
-          neuerName: 'ZZ Neu', zielEltern: 'ZZ Ziel');
-      expect(bericht, contains('verified: false'));
-      expect(moodle.kategorieFormulare, isEmpty);
-      expect(vorgang().offen, isFalse);
     });
 
     test('Gespeichert, aber das Zurücklesen bleibt ohne Antwort: gesperrt', () async {

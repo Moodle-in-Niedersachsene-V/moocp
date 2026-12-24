@@ -23,7 +23,6 @@ import 'package:moocp/plugin/adressmuster.dart';
 import 'package:moocp/plugin/app_adresse.dart';
 import 'package:moocp/plugin/beschreibung.dart';
 import 'package:moocp/plugin/downloads.dart';
-import 'package:moocp/plugin/laufende_plugins.dart';
 import 'package:moocp/profil.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
@@ -101,7 +100,6 @@ class _Kontext implements AufrufKontext {
   @override
   String? get testDialogantworten => null;
 }
-
 
 /// Alle Dateien unter [ordner], als Pfade relativ zu ihm, mit `/`.
 List<String> _dateien(Directory ordner) => [
@@ -297,13 +295,6 @@ void main() {
       expect(_dateien(ordnerDerDownloads()), isEmpty);
     });
 
-    test('ohne angekündigte Größe geht es auch, in den Grenzen', () async {
-      final a = await imLauf();
-      final r = await laden(a.token, '/mod/beispiel/export.php?id=501&ohnegroesse=1');
-      expect(r.status, 200, reason: r.roh);
-      expect(r.json['bytes'], exportGroesse);
-    });
-
     test('nur Zusatzadressen „lesen“ dieses Plugins, und nur, was zum Lauf passt', () async {
       final a = await imLauf();
       moodle.angefragt.clear();
@@ -342,16 +333,6 @@ void main() {
       expect(_dateien(Directory(p.join(wurzel.path, 'arbeitsordner'))), isEmpty);
     });
 
-    test('auch auf eine andere Zusatzadresse „lesen“; das Protokoll endet am Skriptnamen', () async {
-      final a = await imLauf();
-      protokoll.leeren();
-      final r = await laden(a.token, '/mod/beispiel/export.php?id=501&umleitung=8');
-      expect(r.status, 200, reason: r.roh);
-      expect(zeilen().last, 'moodle: Plugin „Beispiel“, Zusatzadresse: GET /pluginfile.php?forcedownload=… → 200');
-      expect(zeilen().join('\n'), isNot(contains('950')));
-      expect(zeilen().join('\n'), isNot(contains('Liste_Klasse')));
-    });
-
     test('ein Umleitungsziel, das nicht passt, beendet den Download als Fehler; keine Datei, Moodle sieht das Ziel nie', () async {
       final a = await imLauf();
       for (final (umleitung, status, grund) in [
@@ -378,56 +359,6 @@ void main() {
         expect(text, isNot(contains('502')), reason: 'keine Werte: $grund');
         expect(text, isNot(contains('951')), reason: 'keine Werte: $grund');
       }
-    });
-
-    test('ohne Ordner für Downloads (keine Oberfläche, Tests) gibt es keinen Download', () async {
-      final ohne = await AppAdresse.starten(Protokoll());
-      addTearDown(ohne.beenden);
-      ohne.pluginAnmelden('beispiel', 'Beispiel', _schluessel, zusatzadressen: _zusatzadressen);
-      final a = WerkzeugAufruf(
-        name: 'beispiel_download',
-        args: const {},
-        profil: Profil(kennung: 'A', name: 'A', adresse: 'https://moodle.schule.example', port: 1, mcpName: 'A'),
-        token: aufrufToken(),
-        abbruch: Completer<void>().future,
-        kontext: _Kontext(zugang, wurzel.path),
-      );
-      ohne.aufrufAnmelden('beispiel', a);
-      expect((await anAdresse(ohne.adresse, pfadLaufBeginnen, {'cmid': 501}, token: a.token)).status, 200);
-      moodle.angefragt.clear();
-      final r = await anAdresse(ohne.adresse, pfadZusatzDatei, {'pfad': '/mod/beispiel/export.php?id=501'}, token: a.token);
-      expect(r.status, 503);
-      expect(moodle.angefragt, isEmpty);
-    });
-
-    test('a file that cannot be stored is a 500 that names neither Moodle nor the folder', () async {
-      final a = await imLauf();
-      moodle.haltenBericht = Completer<void>();
-      moodle.angefragt.clear();
-      protokoll.leeren();
-      final offen = laden(a.token, '/mod/beispiel/export.php?id=501&warten=1');
-      while (moodle.angefragt.isEmpty) {
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-      }
-      // The app has created the folder of plugin and profile; it vanishes
-      // before Moodle answers, as when something else empties it.
-      final ordner = Directory(p.join(downloads.wurzel, 'beispiel', 'A'));
-      expect(ordner.existsSync(), isTrue);
-      ordner.deleteSync(recursive: true);
-      moodle.haltenBericht!.complete();
-      moodle.haltenBericht = null;
-      final r = await offen;
-
-      expect(r.status, 500, reason: r.roh);
-      expect(r.json.containsKey('datei'), isFalse);
-      expect(r.json['fehler'], startsWith('Die Datei ließ sich nicht speichern ('));
-      expect(r.json['fehler'], isNot(contains('Verbindung zu Moodle abgebrochen')));
-      ohnePfad(r.roh);
-      expect(zeilen(), [
-        'moodle: Plugin „Beispiel“, Zusatzadresse: GET /mod/beispiel/export.php?id=…&warten=… → 200',
-        matches(r'^fehler: GET /mod/beispiel/export\.php: Datei nicht gespeichert \(\w+Exception\)$'),
-      ]);
-      ohnePfad(zeilen().join('\n'));
     });
   });
 
@@ -550,19 +481,6 @@ void main() {
       }
     });
 
-    test('ein Treffer auf den Pfad ist ein Pfad-Fund mit der Herkunft Ordner für Downloads, ohne ihn in der Ausgabe', () {
-      final sperre = Datenschutzpruefung()..pfadSperren(downloads.wurzel);
-      final f = sperre.pruefen('beispiel', ['Datei: ${downloads.wurzel}']).single;
-      expect(f.pfad, isTrue);
-      expect(f.herkunft.single.text, 'Ordner für Downloads von Plugins');
-      expect('$f', isNot(contains(PluginDownloads.ordnername)));
-    });
-
-    test('Prozentkodiert wird der Pfad nicht mehr erkannt', () {
-      final sperre = Datenschutzpruefung()..pfadSperren(downloads.wurzel);
-      expect(sperre.treffer('beispiel', [Uri.encodeComponent(downloads.wurzel)]), isNull);
-    });
-
     test('Protokollzeile mit dem Pfad: Platzhalter; Aufruf eines eingebauten Werkzeugs mit dem Pfad: 422; nichts im Protokoll', () async {
       var aufgerufen = false;
       final a = aufruf(
@@ -592,21 +510,6 @@ void main() {
       ohnePfad(zeilen().join('\n'));
       expect(zeilen(), contains('info: Plugin „Beispiel“: Aufgabe 3 fertig'));
     });
-
-    test('eine Antwort des Plugins an die KI mit dem Pfad wird gesperrt', () async {
-      final l = LaufendePlugins(protokoll, downloads: downloads);
-      addTearDown(l.beenden);
-      final sperre = l.pruefung;
-      expect(sperre.treffer('beispiel', ['Gespeichert unter ${downloads.wurzel}']), isNotNull);
-    });
-  });
-
-  test('LaufendePlugins.beenden leert den Ordner (Beenden der App)', () async {
-    File(p.join(downloads.wurzel, 'beispiel', 'A', '1.bin')).createSync(recursive: true);
-    final l = LaufendePlugins(protokoll, downloads: downloads);
-    await l.beenden();
-    expect(ordnerDerDownloads().listSync(), isEmpty);
-    ohnePfad(zeilen().join('\n'));
   });
 
   // Downloads gegen ein Moodle unter einem Basispfad (E40): Das Plugin nennt

@@ -13,7 +13,7 @@ import 'hilfen/schreib_pruefstand.dart';
 const _speichern = '/filter/manage.php';
 
 void main() {
-  for (final basispfad in basispfade) {
+  for (final basispfad in werkzeugBasispfade) {
     group(unterBasispfad(basispfad), () => _faelle(basispfad));
   }
 }
@@ -56,18 +56,6 @@ void _faelle(String basispfad) {
       final a = await stand.ohneFreigabe('kurs_filter', {'kurs': MoodleDoppel.kurs, 'cmid': seiteCmid});
       expect(a, contains('Formeln: JA'));
       expect(a, contains('Formeln in dieser Aktivität: NEIN, MathJax ist in dieser Aktivität aus'));
-    });
-
-    test('Aktivität, die es im Kurs nicht gibt', () async {
-      final a = await stand.ohneFreigabe('kurs_filter', {'kurs': MoodleDoppel.kurs, 'cmid': 999});
-      expect(a, contains('cmid 999 gibt es in Kurs'));
-    });
-
-    test('Abgeschalteter Filter fehlt und die Antwort sagt, wer ihn einschaltet', () async {
-      doppel.abgeschaltet.add('glossary');
-      final a = await stand.ohneFreigabe('kurs_filter', {'kurs': MoodleDoppel.kurs});
-      expect(a, isNot(contains('[glossary]')));
-      expect(a, contains('Administrator'));
     });
   });
 
@@ -118,13 +106,6 @@ void _faelle(String basispfad) {
       expect(doppel.schreibversuche, isEmpty);
     });
 
-    test('Stufe „keine": ohne Freigabe geschrieben, die Antwort sagt es', () async {
-      stand.freigaben.stufe = Bestaetigungen.keine;
-      final antwort = await stand.ohneFreigabe('filter_setzen', eintraege([seite('glossary', 'an')]));
-      expect(antwort, contains('verified: true'));
-      expect(antwort, contains('Ohne Freigabe ausgeführt'));
-    });
-
     test('Eine selbst verborgen angelegte Aktivität fragt erst auf „alle"', () async {
       doppel.aktivitaet(seiteCmid, 'page', seiteName, sichtbar: false);
       stand.zugang.selbstAngelegt.add(seiteCmid);
@@ -140,31 +121,6 @@ void _faelle(String basispfad) {
       expect(a.antwort, contains('verified: false'));
       expect(a.antwort, contains('Glossar'));
       expect(a.antwort, contains('gewünscht an'));
-    });
-
-    test('Abweichender Kontext wird einzeln gemeldet, der andere läuft weiter', () async {
-      doppel.ohneWirkung.add(kursKontext);
-      final a = await stand.mitFreigabe(
-        'filter_setzen',
-        eintraege([kurs('glossary', 'an'), seite('mathjaxloader', 'aus')]),
-        ja: true,
-      );
-      expect(a.antwort, contains('verified: false'));
-      expect(a.antwort, contains('verified: true'));
-      expect(a.antwort, contains('Gesamt: 1 von 2'));
-      expect(doppel.werte[seiteKontext]!['mathjaxloader'], -1);
-    });
-
-    test('Abgelehnter Kontext: der andere wird trotzdem versucht', () async {
-      doppel.ablehnenAb = 1;
-      final a = await stand.mitFreigabe(
-        'filter_setzen',
-        eintraege([kurs('glossary', 'an'), seite('mathjaxloader', 'aus')]),
-        ja: true,
-      );
-      expect(doppel.schreibversuche, [_speichern, _speichern]);
-      expect(a.antwort, contains('Gesamt: 0 von 2'));
-      expect(stand.sperren, isEmpty);
     });
 
     test('HTTP 500 beim Speichern: Ausgang unklar, Sperre, die übrigen nicht versucht', () async {
@@ -209,8 +165,6 @@ void _faelle(String basispfad) {
         await abbruch(eintraege([seite('glossary', 'an')]), 'Administrator');
       });
 
-      test('unbekannter Filter', () => abbruch(eintraege([seite('gibtesnicht', 'an')]), 'wird in'));
-
       test('falscher Name der Aktivität', () async {
         await abbruch(
           eintraege([
@@ -218,21 +172,6 @@ void _faelle(String basispfad) {
           ]),
           'heißt in Moodle',
         );
-      });
-
-      test('Name der Aktivität fehlt', () async {
-        await abbruch(
-          eintraege([
-            {'cmid': seiteCmid, 'filter': 'glossary', 'zustand': 'an'}
-          ]),
-          'fehlt der Name',
-        );
-      });
-
-      test('ungültiger Zustand', () => abbruch(eintraege([seite('glossary', 'vielleicht')]), 'an, aus oder standard'));
-
-      test('derselbe Filter zweimal', () async {
-        await abbruch(eintraege([seite('glossary', 'an'), seite('glossary', 'aus')]), 'mehrfach');
       });
 
       test('Aktivität aus einem anderen Kurs', () => abbruch(

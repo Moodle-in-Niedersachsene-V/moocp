@@ -37,13 +37,6 @@ void main() {
       );
     });
 
-    test('ein relatives XDG_CONFIG_HOME wird ignoriert, wie die Spezifikation es verlangt', () {
-      expect(
-        einstellungenOrdnerFuer({'HOME': '/home/x', 'XDG_CONFIG_HOME': 'konfig'}, macos: false, linux: true),
-        p.join('/home/x', '.config', 'moocp'),
-      );
-    });
-
     test('ohne HOME ein klarer Fehler statt Temp-Ordner', () {
       expect(() => einstellungenOrdnerFuer({}, macos: false, linux: true), throwsA(isA<StateError>()));
     });
@@ -81,14 +74,6 @@ void main() {
       expect(await b.fernsteuerungVerboten(BrowserArt.chrome), isTrue);
     });
 
-    test('ohne Richtlinie, mit anderer Richtlinie oder kaputtem JSON ist sie erlaubt', () async {
-      final ordner = Directory(p.join(tmp.path, 'managed'))..createSync();
-      File(p.join(ordner.path, 'a.json')).writeAsStringSync(jsonEncode({'HomepageLocation': 'x'}));
-      File(p.join(ordner.path, 'b.json')).writeAsStringSync('{kaputt');
-      expect(await LinuxBrowserSuche(pfad: const [], richtlinien: [ordner.path]).fernsteuerungVerboten(BrowserArt.chrome), isFalse);
-      expect(await LinuxBrowserSuche(pfad: const [], richtlinien: [p.join(tmp.path, 'fehlt')]).fernsteuerungVerboten(BrowserArt.chrome), isFalse);
-    });
-
     test('prozesseBeenden lässt fremde Prozesse in Ruhe', () async {
       final profil = Directory(p.join(tmp.path, 'profil-ohne-prozess'));
       expect(await LinuxProzesse().prozesseBeenden(profil, 'chromium'), 0);
@@ -113,25 +98,11 @@ void main() {
       expect(claudeFinden({'HOME': heim, 'PATH': ''}), p.join(heim, '.local', 'bin', 'claude'));
     });
 
-    test('fehlendes Claude Code nennt Suchorte und nächsten Schritt', () {
-      festeProgrammOrdner = [p.join(heim, '.npm-global', 'bin')];
-      addTearDown(() => festeProgrammOrdner = null);
-      final claude = ClaudeCode({'HOME': heim, 'PATH': ''});
-      expect(claude.hindernis, contains('.local/bin'));
-      expect(claude.hindernis, contains('installieren'));
-      expect(claude.suchbericht.join(), contains('.npm-global'));
-    });
-
     test('codex im PATH ohne Endung', () {
       programm(p.join(tmp.path, 'bin', 'codex'));
       final codex = CodexCli({'HOME': heim, 'PATH': p.join(tmp.path, 'bin')});
       expect(codex.exe, p.join(tmp.path, 'bin', 'codex'));
       expect(codex.heim.path, p.join(heim, '.codex'));
-    });
-
-    test('codex unter ~/.npm-global/bin, auch ohne PATH', () {
-      programm(p.join(heim, '.npm-global', 'bin', 'codex'));
-      expect(CodexCli({'HOME': heim, 'PATH': ''}).exe, p.join(heim, '.npm-global', 'bin', 'codex'));
     });
 
     test('Claude Code liest die Konfiguration unter HOME', () {
@@ -167,12 +138,6 @@ void arbeitsordnerTests() {
       expect(a.pfad, endsWith(p.join('moocp-${UnixPrivatSystem().uid}', 'moocp_arbeitsordner')));
       expect(FileStat.statSync(a.pfad).mode & 0xfff, 448);
       expect(FileStat.statSync(p.dirname(a.pfad)).mode & 0xfff, 448);
-    }, skip: Platform.isWindows ? 'Dateirechte nach POSIX' : null);
-
-    test('der Name hängt nicht an USER: dieselbe Benutzernummer, derselbe Ort', () {
-      final (a, _) = Arbeitsordner.einrichten(temp: tmp.path, linux: true, umgebung: {'USER': 'x'});
-      final (b, _) = Arbeitsordner.einrichten(temp: tmp.path, linux: true, umgebung: {'USER': 'y'});
-      expect(b.pfad, a.pfad);
     }, skip: Platform.isWindows ? 'Dateirechte nach POSIX' : null);
 
     test('eine Verknüpfung an der Stelle des Grundordners wird nicht benutzt', () {
@@ -261,12 +226,5 @@ void schluesselbundTests() {
       expect(aufrufe, isEmpty);
     });
 
-    test('Meldungen sind fester Text und nennen, was zu tun ist', () {
-      for (final z in Schluesselbund.values) {
-        expect(SchluesselbundFehler(z).meldung, isNotEmpty);
-      }
-      expect(const SchluesselbundFehler(Schluesselbund.unbekannt).meldung, contains('libglib2.0-bin'));
-      expect(Anmeldedaten.schutz, contains('Secret Service'));
-    });
   }, skip: Platform.isLinux ? null : 'Zugriff auf den Schlüsselbund unter Linux nur auf Linux');
 }

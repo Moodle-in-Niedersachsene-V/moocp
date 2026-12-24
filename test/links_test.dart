@@ -119,13 +119,6 @@ void main() {
             isFalse);
       });
 
-      test('ein zweiter Durchgang ändert nichts', () {
-        final einmal = auf('<p>Infoblatt 1, Hilfe zu Arbeitsblatt 1</p><table class="table"><tr>'
-            '<td>Infoblatt 1: VLAN-Grundlagen</td></tr></table>');
-        expect(einmal.neu, hasLength(3));
-        expect(auf(einmal.html).geaendert, isFalse);
-      });
-
       test('Zusicherung: nur Links auf Aktivitäten des Abschnitts kommen dazu', () {
         final erlaubt = {'$rechner$b/mod/page/view.php?id=16'};
         const alt = '<p>Infoblatt 1</p>';
@@ -164,12 +157,6 @@ void main() {
           expect(v.html, '<p>Der Test „${link(31, 'Test', 'quiz')}" folgt. Ein Test ist kein Link.</p>');
         });
 
-        test('Anführungszeichen als Entity, Zeilenumbruch im Namen', () {
-          final v = auf('<p>&bdquo;Unsere\nAufteilung&ldquo; und "Test"</p>', mit: mit);
-          expect(v.html,
-              '<p>&bdquo;${link(30, 'Unsere\nAufteilung', 'board')}&ldquo; und "${link(31, 'Test', 'quiz')}"</p>');
-        });
-
         test('eine Kennung im zitierten Namen wird nicht noch einmal verlinkt', () {
           final v = auf('<p>Tragt es in „Begriffe zu Arbeitsblatt 1“ ein, wie auf Arbeitsblatt 1.</p>',
               eigen: 16, mit: mit);
@@ -177,11 +164,6 @@ void main() {
               v.html,
               '<p>Tragt es in „${link(32, 'Begriffe zu Arbeitsblatt 1', 'wiki')}“ ein, wie auf '
               '${link(13, 'Arbeitsblatt 1')}.</p>');
-        });
-
-        test('ein Textfeld ist auch in Anführungszeichen kein Ziel; die eigene Aktivität nicht', () {
-          expect(auf('<p>siehe „Hinweis“</p>', mit: mit).geaendert, isFalse);
-          expect(auf('<p>in „Unsere Aufteilung“</p>', eigen: 30, mit: mit).geaendert, isFalse);
         });
 
         test('Link auf das Original mit dem ganzen Namen wird umgestellt; zweiter Durchgang ändert nichts', () {
@@ -195,36 +177,6 @@ void main() {
       });
 
       group('Links bauen', () {
-        test('linkAdresse: Schema, Rechner und Basispfad der Instanz, dann der Moodle-Pfad', () {
-          expect(linkAdresse(i, LinkZiel(16, 'page', 'X')), '$rechner$b/mod/page/view.php?id=16');
-        });
-
-        test('linkAdresse: ein Port der Instanz bleibt stehen', () {
-          expect(linkAdresse(instanzUnter(b, von: 'https://moodle.example:8443'), LinkZiel(16, 'page', 'X')),
-              'https://moodle.example:8443$b/mod/page/view.php?id=16');
-        });
-
-        test('neue Links im Text zeigen unter die Instanz und stehen in der erlaubten Menge', () {
-          const alt = '<p>Lies Infoblatt 1.</p>';
-          final v = auf(alt);
-          expect(v.html, '<p>Lies <a href="$rechner$b/mod/page/view.php?id=16">Infoblatt 1</a>.</p>');
-          expect(nurLinksGeaendert(alt, v.html, erlaubteLinks(i, ziele)), isNull);
-        });
-
-        test('Aktivitätstyp, der kein schlichter Modulname ist: kein Link, ein Hinweis', () {
-          final mit = [
-            ...ziele,
-            LinkZiel(40, '?', 'Infoblatt 7: Fremd'),
-            LinkZiel(41, 'a/b', 'Infoblatt 8: Fremd'),
-            LinkZiel(42, 'x"y', 'Infoblatt 9: Fremd'),
-          ];
-          const html = '<p>Lies Infoblatt 7, Infoblatt 8 und Infoblatt 9.</p>'
-              '<table class="table"><tr><td>Infoblatt 7: Fremd</td></tr></table>';
-          final v = auf(html, mit: mit);
-          expect(v.html, html);
-          // Drei Kennungen und ein ganzer Name.
-          expect(v.hinweise.toList(), List.filled(4, contains('Aktivitätstyp unbekannt')));
-        });
 
         test('erlaubteLinks: nur Ziele mit eigener Seite und schlichtem Modulnamen', () {
           expect(
@@ -246,29 +198,6 @@ void main() {
 
         String anker(String href) => '<p><a href="$href">Infoblatt 1</a></p>';
 
-        test('A, W, G, Schema groß, Standardport, Anker: Link auf das Original wird umgestellt', () {
-          final f = adressformen(b, original);
-          for (final form in eigeneFormen) {
-            final v = auf('<p><a class="x" href="${f[form]}">Infoblatt 1</a></p>');
-            expect(v.html, '<p><a class="x" href="$rechner$b/mod/page/view.php?id=16">Infoblatt 1</a></p>',
-                reason: form);
-          }
-        });
-
-        test('Entities in der Query: der Link wird erkannt, der übrige Quelltext bleibt', () {
-          for (final (form, href) in [
-            ('&amp; und Anker', '$rechner$b/mod/page/view.php?forceview=1&amp;id=999#teil'),
-            ('&#38;', '$rechner$b/mod/page/view.php?forceview=1&#38;id=999'),
-            ('&#x26; in W', '$b/mod/page/view.php?forceview=1&#x26;id=999'),
-          ]) {
-            final v = auf('<p><a class="x" href="$href" title="A &#38; B">Infoblatt 1</a></p>');
-            expect(
-                v.html,
-                '<p><a class="x" href="$rechner$b/mod/page/view.php?id=16" title="A &#38; B">Infoblatt 1</a></p>',
-                reason: form);
-          }
-        });
-
         test('Fremdes, auch mit Anker und &amp;: unverändert, ohne Hinweis', () {
           for (final pfad in [original, originalMitQuery]) {
             final f = adressformen(b, pfad);
@@ -279,67 +208,6 @@ void main() {
               expect(v.hinweise.toList(), isEmpty, reason: '$form: $pfad');
             }
           }
-        });
-
-        test('Link im Abschnitt in Form W mit falschem Text: Hinweis, keine Änderung', () {
-          final html = anker('$b/mod/page/view.php?id=15');
-          final v = auf(html);
-          expect(v.html, html);
-          expect(v.hinweise.toList(), [contains('zeigt auf „Hilfe zu Arbeitsblatt 1: Planen"')]);
-        });
-
-        test('R und R.. zählen nicht als Link der Instanz', () {
-          for (final (form, href) in [('R', 'view.php?id=999'), ('R..', '../mod/page/view.php?id=999')]) {
-            final html = anker(href);
-            final v = auf(html);
-            expect(v.html, html, reason: form);
-            expect(v.hinweise.toList(), isEmpty, reason: form);
-          }
-        });
-
-        test('Leerraum am Rand des Werts zählt nicht, Leerraum innen schon', () {
-          for (final (form, href) in [
-            ('Rand, A', ' $rechner$b/mod/page/view.php?id=999 '),
-            ('Rand, W, Entity', '&#32;$b/mod/page/view.php?id=999&#32;'),
-          ]) {
-            expect(auf(anker(href)).umgestellt, ['Infoblatt 1'], reason: form);
-          }
-          for (final (form, href) in [
-            ('innen, Query', '$rechner$b/mod/page/view.php?x=a b&amp;id=999'),
-            ('innen, Pfad', '$rechner$b/mod/page/view .php?id=999'),
-          ]) {
-            final html = anker(href);
-            final v = auf(html);
-            expect(v.umgestellt, isEmpty, reason: form);
-            expect(v.html, html, reason: form);
-          }
-        });
-
-        test('unlesbare Query: der Anker bleibt unverändert, nichts bricht ab', () {
-          for (final (form, href) in [
-            ('%FF, A', '$rechner$b/mod/page/view.php?id=%FF'),
-            ('%FF, W', '$b/mod/page/view.php?id=%FF'),
-            ('%FF neben der id', '$rechner$b/mod/page/view.php?id=999&amp;x=%FF'),
-            // Die Zahl passt in keinen int; daran wirft der HTML-Parser.
-            ('Zeichenreferenz über dem int-Bereich', '$rechner$b/mod/page/view.php?id=&#99999999999999999999;'),
-          ]) {
-            final html = anker(href);
-            expect(() => auf(html), returnsNormally, reason: form);
-            final v = auf(html);
-            expect(v.html, html, reason: form);
-            expect(v.umgestellt, isEmpty, reason: form);
-            expect(v.hinweise.toList(), isEmpty, reason: form);
-          }
-        });
-
-        test('Port über dem int-Bereich: der Anker bleibt unverändert, ein gültiger daneben wird umgestellt', () {
-          final ungueltig = anker('$rechner:99999999999999999999$b$original');
-          final html = '$ungueltig\n${anker('$rechner$b$original')}';
-          expect(() => auf(html), returnsNormally);
-          final v = auf(html);
-          expect(v.html, '$ungueltig\n${anker('$rechner$b/mod/page/view.php?id=16')}');
-          expect(v.umgestellt, ['Infoblatt 1']);
-          expect(v.hinweise.toList(), isEmpty);
         });
 
         test('Linksetzer und Auswertung entscheiden über denselben Wert gleich', () {

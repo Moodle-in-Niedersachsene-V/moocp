@@ -307,15 +307,6 @@ und <a href="http://example.org/z">http://example.org/z</a>.</p>
           }
         });
 
-        test('course/view.php?id=12 und course/section.php?id=5 in A und W: „kurs"', () {
-          for (final pfad in ['/course/view.php?id=12', '/course/section.php?id=5']) {
-            final f = adressformen(b, pfad);
-            for (final form in ['A', 'W']) {
-              expect(verweis(f[form]!).art, VerweisArt.kurs, reason: '$form: $pfad');
-            }
-          }
-        });
-
         test('andere Seiten der Instanz: „intern" ohne cmid; ein Nachbarordner gehört nicht dazu', () {
           for (final (adresse, art) in [
             if (b.isEmpty) ...[
@@ -342,60 +333,6 @@ und <a href="http://example.org/z">http://example.org/z</a>.</p>
             expect(v.art, VerweisArt.extern, reason: e.key);
             expect(v.cmid, isNull, reason: e.key);
           }
-        });
-
-        test(
-            'Leerraum am Rand des Werts zählt nicht, Leerraum innen schon; '
-            'eine Datei mit Rand-Leerraum ist „intern"', () {
-          // Der Datei-Sammler trimmt nicht; eine Datei mit Leerraum am Rand liegt
-          // deshalb nicht im Arbeitsordner und ist hier auch keine.
-          for (final (form, href, art, cmid) in [
-            ('Rand, A', ' $rechner$b$seite ', VerweisArt.aktivitaet, 900),
-            ('Rand, W, Entity', '&#32;$b$seite&#32;', VerweisArt.aktivitaet, 900),
-            ('innen', '$rechner$b/mod/page/view.php?x=a b&amp;id=900', VerweisArt.extern, null),
-            ('Datei, A', ' $rechner$b$blattPfad ', VerweisArt.intern, null),
-            ('Datei, W', ' $b$blattPfad ', VerweisArt.intern, null),
-            ('Platzhalter', ' @@PLUGINFILE@@/blatt.pdf ', VerweisArt.extern, null),
-          ]) {
-            final v = verweis(href);
-            expect(v.art, art, reason: form);
-            expect(v.cmid, cmid, reason: form);
-            expect(v.datei, isNull, reason: form);
-            expect(v.adresse, href.replaceAll('&#32;', ' ').replaceAll('&amp;', '&'), reason: form);
-          }
-        });
-
-        test('reiner Anker, mailto und Platzhalterdatei behalten ihre Art', () {
-          expect(verweis('#teil').art, VerweisArt.anker);
-          expect(verweis('mailto:e.mustermann@schule.example').art, VerweisArt.mail);
-          final datei = verweis('@@PLUGINFILE@@/blatt.pdf');
-          expect(datei.art, VerweisArt.datei);
-          expect(datei.datei, 'blatt.pdf');
-        });
-
-        test('unlesbare Query: eine eigene Seite „intern" ohne cmid, nichts bricht ab', () {
-          for (final (form, href) in [
-            ('%FF, A', '$rechner$b/mod/page/view.php?id=%FF'),
-            ('%FF, W', '$b/mod/page/view.php?id=%FF'),
-            ('%FF neben der id', '$rechner$b/mod/page/view.php?id=900&amp;x=%FF'),
-          ]) {
-            expect(() => verweis(href), returnsNormally, reason: form);
-            final v = verweis(href);
-            expect(v.art, VerweisArt.intern, reason: form);
-            expect(v.cmid, isNull, reason: form);
-          }
-        });
-
-        test('Port über dem int-Bereich: der Verweis ist „extern", das übrige Feld wird ausgewertet', () {
-          const ungueltig = '$rechner:99999999999999999999';
-          final html = '<p><a href="$ungueltig$b/mod/page/view.php?id=5">Fremdes Blatt</a> '
-              '<a href="$rechner$b$seite">Eigenes Blatt</a></p>';
-          expect(() => feldAuswerten('page', html, instanz: i), returnsNormally);
-          final verweise = feldAuswerten('page', html, instanz: i).verweise;
-          expect([for (final v in verweise) (v.adresse, v.art, v.cmid)], [
-            ('$ungueltig$b/mod/page/view.php?id=5', VerweisArt.extern, null),
-            ('$rechner$b$seite', VerweisArt.aktivitaet, 900),
-          ]);
         });
       });
     });

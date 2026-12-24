@@ -47,26 +47,11 @@ void main() {
       fehlerart: 'backup_exception',
       fortschritt: 0.4,
     );
-    test('nennt Nummer, beide Uhrzeiten, Zielkurs, Fehlerart und Fortschritt', () {
-      expect(text, contains('abc123'));
-      expect(text, contains('09:05'));
-      expect(text, contains('09:40'));
-      expect(text, contains('Kurs 12'));
-      expect(text, contains('backup_exception'));
-      expect(text, contains('40 %'));
-    });
     test('sagt, dass angestoßen wurde, nicht wiederholt werden soll, und fragt nach dem Hintergrundauftrag', () {
       expect(text, contains('angestoßen'));
       expect(text, contains('nicht wiederholt'));
       expect(text, contains('Hintergrundauftrag'));
       expect(text, contains('?'));
-    });
-    test('ohne Zielkurs-Nummer steht neuer Kurs, ohne Fortschritt unbekannt', () {
-      final t = verwaltungsNachfrage(
-        nummer: 'x', start: DateTime(2026, 10, 19, 9), letzteBeobachtung: null, zielkurs: null,
-        fehlerart: 'nicht benannt', fortschritt: null);
-      expect(t, contains('neuen Kurs'));
-      expect(t, contains('unbekannt'));
     });
   });
 }

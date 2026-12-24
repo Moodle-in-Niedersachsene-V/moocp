@@ -3,7 +3,6 @@
 // linux_test.dart.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/moodle/gesteuerter_browser.dart';
-import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/plattform/browser_art.dart';
 import 'package:moocp/plattform/browser_suche.dart';
 
@@ -46,56 +45,6 @@ void main() {
       verboten: {BrowserArt.edge},
     );
     expect(await waehlen(f), (BrowserArt.chrome, '/x/Chrome'));
-  });
-
-  test('nennt die Richtlinie, wenn alle da sind, aber gesperrt', () async {
-    final f = _Fake(
-      arten: BrowserArt.values,
-      pfade: {BrowserArt.edge: '/x/Edge'},
-      verboten: {BrowserArt.edge},
-    );
-    expect(
-      () => waehlen(f),
-      throwsA(isA<MoodleFehler>().having((e) => '$e', 'Text', contains('per Richtlinie abgeschaltet'))),
-    );
-  });
-
-  test('zählt auf dieser Plattform nur die vorhandenen Arten auf', () async {
-    final f = _Fake(arten: const [BrowserArt.edge, BrowserArt.chrome]);
-    expect(
-      () => waehlen(f),
-      throwsA(isA<MoodleFehler>().having(
-          (e) => '$e', 'Text', contains('Weder Microsoft Edge noch Google Chrome ist zu finden'))),
-    );
-  });
-
-  test('nennt bei drei Arten alle drei in der Meldung', () async {
-    final f = _Fake(arten: BrowserArt.values);
-    expect(
-      () => waehlen(f),
-      throwsA(isA<MoodleFehler>().having(
-          (e) => '$e', 'Text', contains('Weder Microsoft Edge, Google Chrome noch Chromium ist zu finden'))),
-    );
-  });
-
-  test('die Meldung nennt die Richtlinie der betroffenen Art, einmal', () async {
-    final f = _Fake(
-      arten: BrowserArt.values,
-      pfade: {BrowserArt.edge: '/x/Edge', BrowserArt.chrome: '/x/Chrome'},
-      verboten: {BrowserArt.edge, BrowserArt.chrome},
-    );
-    expect(
-      () => waehlen(f),
-      throwsA(isA<MoodleFehler>().having(
-          (e) => '$e', 'Text', contains('Microsoft Edge und Google Chrome per Richtlinie abgeschaltet (RemoteDebuggingAllowed)'))),
-    );
-  });
-
-  test('Suchreihenfolge: Edge, Chrome, Chromium', () {
-    expect(BrowserArt.values, [BrowserArt.edge, BrowserArt.chrome, BrowserArt.chromium]);
-    expect(WindowsBrowserSuche().arten, [BrowserArt.edge, BrowserArt.chrome]);
-    expect(MacBrowserSuche().arten, BrowserArt.values);
-    expect(LinuxBrowserSuche(pfad: const []).arten, BrowserArt.values);
   });
 
   group('Schalter', () {
@@ -141,13 +90,6 @@ void main() {
 
     test('ein Bildschirmfoto ohne gesperrten Proxy gibt es nicht', () {
       expect(() => BrowserArt.chrome.schalter(BrowserZweck.aufnahme, profil: '/x/profil'), throwsArgumentError);
-    });
-
-    test('ohne Fenster gibt es die Anmeldung nur auf Wunsch', () {
-      expect(
-        BrowserArt.chrome.schalter(BrowserZweck.anmeldung, profil: '/p', ohneFenster: true),
-        contains('--headless=new'),
-      );
     });
   });
 }

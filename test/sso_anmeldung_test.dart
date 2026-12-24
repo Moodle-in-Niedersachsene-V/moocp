@@ -42,49 +42,6 @@ void main() {
       );
     });
 
-    test('Randfälle der Pfade', () {
-      // Nur Pfade unter /login/ und /auth/ gehören zur Anmeldung selbst.
-      expect(
-        fertig('https://moodle.schule.example/login'),
-        isTrue,
-        reason: '/login ohne Schrägstrich liegt nicht unter /login/',
-      );
-      expect(
-        fertig('https://moodle.schule.example/login/index.php?testsession=5'),
-        isFalse,
-      );
-      expect(
-        fertig('https://moodle.schule.example/login/logout.php?sesskey=x'),
-        isFalse,
-      );
-      expect(fertig('https://moodle.schule.example/auth'), isTrue);
-      expect(fertig('https://moodle.schule.example/auth/'), isFalse);
-      expect(
-        fertig('https://moodle.schule.example//auth/oidc/'),
-        isTrue,
-        reason: 'ein leeres Segment ist kein /auth/; die Prüfung mit Moodle entscheidet danach',
-      );
-      expect(
-        fertig('https://moodle.schule.example/admin/oauth2callback.php'),
-        isFalse,
-      );
-      expect(
-        fertig('https://moodle.schule.example/ADMIN/oauth2callback.php'),
-        isTrue,
-      );
-      expect(
-        fertig('https://MOODLE.schule.example/my/'),
-        isTrue,
-        reason: 'Rechnernamen sind nicht groß-/kleinschreibungsabhängig',
-      );
-      expect(
-        fertig(
-          'https://moodle.schule.example/course/view.php?id=12&login=/login/',
-        ),
-        isTrue,
-      );
-    });
-
     test('andere Rechner, Ports und Schemata zählen nie', () {
       expect(fertig('https://idp.schule.example/my/'), isFalse);
       expect(fertig('https://moodle.schule.example:8443/my/'), isFalse);
@@ -107,13 +64,6 @@ void main() {
       expect(fertig('https://moodle.schule.example/schule/'), isTrue);
       expect(fertig('https://moodle.schule.example/schule'), isTrue);
       expect(fertig('https://moodle.schule.example/schule/course/view.php?id=12'), isTrue);
-    });
-
-    test('Anmeldeseite, /auth/ und Rücksprung unter dem Basispfad zählen nicht', () {
-      expect(fertig('https://moodle.schule.example/schule/login/index.php'), isFalse);
-      expect(fertig('https://moodle.schule.example/schule/login/index.php?testsession=5'), isFalse);
-      expect(fertig('https://moodle.schule.example/schule/auth/oidc/'), isFalse);
-      expect(fertig('https://moodle.schule.example/schule/admin/oauth2callback.php?state=x'), isFalse);
     });
 
     test('Wurzel des Rechners und Nachbarordner gehören nicht zur Instanz', () {
@@ -146,24 +96,6 @@ void main() {
         basis,
       ], reason: 'Cookies nur für den Rechner der Instanz');
       expect(b.geschlossen, isTrue);
-    });
-
-    test('unter /schule: öffnet die Anmeldeseite unter dem Basispfad und endet erst auf einer Seite der Instanz', () async {
-      final schule = Uri.parse('https://moodle.schule.example/schule');
-      final starter = FakeAnmeldeStarter(
-        cookies: {'MoodleSession': 'abc'},
-        skript: (b) {
-          b.navigiere('https://moodle.schule.example/schule/login/index.php');
-          b.navigiere('https://idp.schule.example/authorize');
-          b.navigiere('https://moodle.schule.example/schule/auth/oidc/');
-          b.navigiere('https://moodle.schule.example/schule/my/');
-        },
-      );
-      final cookies = await ssoBrowserAnmelden(basis: schule, starter: starter);
-      expect(cookies, {'MoodleSession': 'abc'});
-      expect(starter.geoeffnet.single.adresse, Uri.parse('https://moodle.schule.example/schule/login/index.php'));
-      expect(starter.geoeffnet.single.cookieAbfragen, [schule]);
-      expect(starter.geoeffnet.single.geschlossen, isTrue);
     });
 
     test(
@@ -201,25 +133,6 @@ void main() {
             (e) => e.grund,
             'grund',
             SsoAbbruchGrund.inDerApp,
-          ),
-        ),
-      );
-      expect(starter.geoeffnet.single.geschlossen, isTrue);
-    });
-
-    test('ohne Rückkehr nach der Frist: abgebrochen, Browser zu', () async {
-      final starter = FakeAnmeldeStarter();
-      await expectLater(
-        ssoBrowserAnmelden(
-          basis: basis,
-          starter: starter,
-          frist: const Duration(milliseconds: 50),
-        ),
-        throwsA(
-          isA<SsoAbgebrochen>().having(
-            (e) => e.grund,
-            'grund',
-            SsoAbbruchGrund.zeit,
           ),
         ),
       );

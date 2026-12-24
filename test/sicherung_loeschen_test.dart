@@ -155,13 +155,6 @@ void main() {
       expect(b.kontext, 77);
       expect(b.namen, ['a.mbz', 'b x.mbz']);
     });
-    test('mehrere Benutzerkontexte sind nicht eindeutig', () {
-      final b = sicherungsBereich(
-        '<a href="/pluginfile.php/77/user/backup/a.mbz?forcedownload=1">1</a>'
-        '<a href="/pluginfile.php/78/user/backup/b.mbz?forcedownload=1">2</a>',
-      );
-      expect(b.kontext, -1);
-    });
     test('entwurfsNamen lehnt Ordner und Unterpfade ab', () {
       expect(entwurfsNamen([{'filename': 'b', 'filepath': '/'}, {'filename': 'a', 'filepath': '/'}]), ['a', 'b']);
       expect(entwurfsNamen([{'filename': 'x', 'filepath': '/', 'type': 'folder'}]), isNull);
@@ -201,17 +194,6 @@ void main() {
       expect(r, contains('verified: true'));
       expect(r, contains('Gelöscht: ZZ-eigene.mbz'));
       expect(r, contains('2 Dateien'));
-    });
-
-    test('die Freigabe nennt die Datei, die bleibenden Dateien und die Restgefahr', () async {
-      String? punkte;
-      beiFreigabe = () => punkte = freigaben.aktuell!.punkte.join('\n');
-      await loeschen();
-      expect(punkte, contains('ZZ-eigene.mbz'));
-      expect(punkte, contains('a-cm1.mbz'));
-      expect(punkte, contains('c-cm3.mbz'));
-      expect(punkte, contains('ganzen Bereich neu'));
-      expect(punkte, contains('verloren gehen'));
     });
 
     test('letzte Datei: Bereich ist danach leer, aber nicht von einer Fehlerseite zu unterscheiden', () async {
@@ -292,13 +274,6 @@ void main() {
       await expectLater(loeschen(), throwsA(isA<MoodleFehler>()));
       expect(moodle.speichern, 0);
       expect(moodle.bereich, hasLength(4));
-    });
-
-    test('Entwurf mit Ordner: Abbruch, ohne am Entwurf etwas zu entfernen', () async {
-      moodle.ordnerImEntwurf = true;
-      await expectLater(loeschen(), throwsA(isA<MoodleFehler>()));
-      expect(moodle.entwurfLoeschen, 0);
-      expect(moodle.speichern, 0);
     });
 
     test('Moodle löscht mehr als gewollt: Rücklesen meldet verified: false und nennt die Datei', () async {

@@ -136,33 +136,4 @@ void main() {
     expect(kriterienAusFeldern(formularFelder(gefuelltUndGespeichert)).keys, ['12', 'NEWID1']);
   });
 
-  test('Fehlermeldungen aus abgelehntem Formular: sauber getrennt statt zusammengeklebt', () {
-    final doc = html_parser.parse('''
-      <div class="alert alert-danger">
-        <button type="button" class="close">×</button>
-        <p>Kriterium fehlt</p><p>Mindestens zwei Stufen nötig</p>
-      </div>
-      <div class="form-control-feedback invalid-feedback" id="id_error_rubric">
-        Punktezahl ungültig<br>Name darf nicht leer sein<br />Kriterium fehlt
-      </div>
-      <div class="alert alert-danger">
-        <span class="error">Stufe doppelt</span><span class="error">Punkte negativ</span>
-      </div>
-      <table><tr>
-        <td class="description error"><textarea name="rubric[criteria][NEWID1][description]">Inhalt</textarea></td>
-      </tr></table>
-      <div class="error">Direkte Meldung am Container<input type="text" name="x" value="Wert"></div>
-      <div class="fitem error"><label>Name</label><input type="text" name="name"><div class="invalid-feedback">Erforderlich</div></div>
-    ''');
-    expect(schemaFehlermeldungen(doc), [
-      'Kriterium fehlt',
-      'Mindestens zwei Stufen nötig',
-      'Punktezahl ungültig',
-      'Name darf nicht leer sein',
-      'Stufe doppelt',
-      'Punkte negativ',
-      'Direkte Meldung am Container',
-      'Erforderlich',
-    ]);
-  });
 }

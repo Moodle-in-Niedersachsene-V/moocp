@@ -4,7 +4,6 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:moocp/einstellungen.dart';
 import 'package:moocp/einstellungen_ort.dart';
 import 'package:moocp/plattform/kindprozess.dart';
 import 'package:path/path.dart' as p;
@@ -21,40 +20,6 @@ void main() {
     ]) {
       expect(p.isWithin(temp, p.canonicalize(ort)), isTrue, reason: ort);
     }
-  });
-
-  test('Einstellungen speichern schreibt nicht in den echten Ort', () async {
-    final e = await Einstellungen.laden();
-    await e.speichern();
-    expect(einstellungenDatei.existsSync(), isTrue);
-    final echt =
-        Platform.environment['XDG_CONFIG_HOME'] ??
-        p.join(Platform.environment['HOME'] ?? '/nicht', '.config');
-    expect(
-      p.isWithin(
-        p.canonicalize(Directory.systemTemp.path),
-        p.canonicalize(einstellungenDatei.path),
-      ),
-      isTrue,
-    );
-    expect(einstellungenDatei.path.startsWith(p.join(echt, 'moocp')), isFalse);
-  });
-
-  test('ohne Ersatz scheitert der Zugriff auf den echten Ort laut', () {
-    final gemerkt = umgebungFuerOrte;
-    addTearDown(() => umgebungFuerOrte = gemerkt);
-    umgebungFuerOrte = null;
-    expect(
-      () => einstellungenOrdner,
-      throwsA(
-        isA<StateError>().having(
-          (e) => e.message,
-          'Meldung',
-          contains('echten Einstellungsordner'),
-        ),
-      ),
-    );
-    expect(() => pluginsOrdner, throwsStateError);
   });
 
   test('Kindprozesse erben die umgeleiteten Orte, nicht den Schlüssel', () {

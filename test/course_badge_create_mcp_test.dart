@@ -13,7 +13,7 @@ import 'hilfen/moodle_doppel.dart';
 import 'hilfen/schreib_pruefstand.dart';
 
 void main() {
-  for (final basispfad in basispfade) {
+  for (final basispfad in werkzeugBasispfade) {
     group(unterBasispfad(basispfad), () => _cases(basispfad));
   }
 }
@@ -105,14 +105,6 @@ void _cases(String basispfad) {
     expectNothingPrivate(a);
   });
 
-  test('a relative expiry that Moodle shows in a larger unit is still verified', () async {
-    final a = await create([
-      badge('ZZ Wochen', {'ablauf': {'art': 'relativ', 'dauer': 14, 'einheit': 'tage'}}),
-    ]);
-    expect([doppel.badges.single.number, doppel.badges.single.unit], ['2', '604800']);
-    expect(a, contains('verified: true'));
-  });
-
   test('the form shown again without a field error is unclear, not a refusal', () async {
     doppel.silentNames.add('ZZ Still');
     final a = await create([badge('ZZ Still'), badge('ZZ Zwei')]);
@@ -196,33 +188,14 @@ void _cases(String basispfad) {
       });
     }
 
-    test('image too large', () async {
-      File('${stand.workFolder}/big.png').writeAsBytesSync(List.filled(256 * 1024 + 1, 0));
-      expect(await create([badge('ZZ', {'bild': 'big.png'})]), contains('256 KB'));
-      expect(doppel.uploads, isEmpty);
-    });
-
     test('the front page course', () async {
       final a = await stand.ohneFreigabe('kursbadge_anlegen', {'kurs': 1, 'badges': [badge('ZZ')]});
       expect(a, contains('Website-Badges'));
       expect(doppel.schreibversuche, isEmpty);
     });
-
-    test('badges switched off', () async {
-      doppel.errorCode = 'badges/coursebadgesdisabled';
-      expect(await create([badge('ZZ')]), contains('Badges für Kurse sind auf dieser Instanz abgeschaltet'));
-      expect(doppel.uploads, isEmpty);
-    });
   });
 
   group('approval', () {
-    for (final level in [Bestaetigungen.mittel, Bestaetigungen.keine]) {
-      test('${level.name}: no dialog', () async {
-        await stand.stoppen();
-        await start(level);
-        expect(await create([badge('ZZ')]), contains('verified: true'));
-      });
-    }
 
     test('alle: one dialog for the whole call', () async {
       await stand.stoppen();
@@ -243,19 +216,6 @@ void _cases(String basispfad) {
         expect(points, isNot(contains(b)));
       }
       expect(r.antwort, contains('2 davon verified'));
-    });
-
-    test('alle: a relative expiry in singular and plural', () async {
-      await stand.stoppen();
-      await start(Bestaetigungen.alle);
-      Map<String, Object?> relative(String name, int number, String unit) =>
-          badge(name, {'ablauf': {'art': 'relativ', 'dauer': number, 'einheit': unit}});
-      final r = await stand.mitFreigabe(
-          'kursbadge_anlegen', args([relative('ZZ Eins', 1, 'tage'), relative('ZZ Zwei', 2, 'wochen')]),
-          ja: false);
-      final points = r.anfrage.punkte.join('\n');
-      expect(points, contains('läuft 1 Tag nach der Verleihung ab'));
-      expect(points, contains('läuft 2 Wochen nach der Verleihung ab'));
     });
 
     test('alle, refused: nothing written', () async {

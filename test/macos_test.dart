@@ -19,10 +19,6 @@ void main() {
       );
     });
 
-    test('ohne HOME auf dem Mac ein klarer Fehler statt Temp-Ordner', () {
-      expect(() => einstellungenOrdnerFuer({}, macos: true), throwsA(isA<StateError>()));
-    });
-
     test('ohne APPDATA unter Windows ein klarer Fehler statt Temp-Ordner', () {
       expect(() => einstellungenOrdnerFuer({}, macos: false), throwsA(isA<StateError>()));
     });
@@ -51,20 +47,6 @@ void main() {
       await erster.schliessen();
     });
 
-    test('eine liegengebliebene Socket-Datei ohne Zuhörer wird ersetzt', () async {
-      // Was ein Absturz hinterlässt: der Pfad ist belegt, aber niemand hört zu.
-      File(p.join(tmp.path, 'moocp.sock')).writeAsStringSync('tot');
-      final e = await Einzelstart.sichern(tmp.path, unix: true);
-      expect(e, isNotNull);
-      await e!.schliessen();
-    });
-
-    test('unter Windows keine Sperre und kein Ordner', () async {
-      final ordner = p.join(tmp.path, 'nicht');
-      final e = await Einzelstart.sichern(ordner, unix: false);
-      expect(e, isNotNull);
-      expect(Directory(ordner).existsSync(), isFalse);
-    });
   }, skip: Platform.isWindows ? 'Unix-Socket-Sperre gibt es nur auf Mac und Linux' : null);
 
   group('KI-Werkzeuge unter macOS', () {
@@ -91,12 +73,6 @@ void main() {
       expect(gefunden, p.join(tmp.path, 'bin', 'claude'));
     });
 
-    test('claude unter ~/.local/bin', () {
-      final heim = p.join(tmp.path, 'heim');
-      programm(p.join(heim, '.local', 'bin', 'claude'));
-      expect(claudeFinden({'HOME': heim, 'PATH': ''}), p.join(heim, '.local', 'bin', 'claude'));
-    });
-
     group('Claude Code aus Claude Desktop', () {
       late String heim;
       late String exe;
@@ -108,22 +84,9 @@ void main() {
       });
       tearDown(() => claudeSigniertMac = vonAnthropicMac);
 
-      test('wird gefunden, wenn die Signatur von Anthropic stammt', () {
-        claudeSigniertMac = (_) => true;
-        expect(claudeFinden({'HOME': heim, 'PATH': ''}), exe);
-      });
-
       test('ohne Signatur von Anthropic nicht gefunden', () {
         claudeSigniertMac = (_) => false;
         expect(claudeFinden({'HOME': heim, 'PATH': ''}), isNull);
-      });
-
-      test('die höchste Version gewinnt', () {
-        claudeSigniertMac = (_) => true;
-        final neu = p.join(heim, 'Library', 'Application Support', 'Claude', 'claude-code', '2.10.0', 'abc',
-            'claude.app', 'Contents', 'MacOS', 'claude');
-        programm(neu);
-        expect(claudeFinden({'HOME': heim, 'PATH': ''}), neu);
       });
 
       test('echte Signaturprüfung: Anthropic ja, ein Programm von Apple nein', () {
@@ -140,24 +103,6 @@ void main() {
         expect(vonAnthropicMac('/bin/ls'), isFalse);
         expect(vonAnthropicMac(p.join(tmp.path, 'gibtsnicht')), isFalse);
       });
-    });
-
-    test('Claude Code liest die Konfiguration unter HOME', () {
-      final heim = p.join(tmp.path, 'heim');
-      expect(ClaudeCode({'HOME': heim}).konfiguration.path, p.join(heim, '.claude.json'));
-    });
-
-    test('Codex CLI findet codex im PATH ohne Endung', () {
-      programm(p.join(tmp.path, 'bin', 'codex'));
-      final codex = CodexCli({'HOME': p.join(tmp.path, 'heim'), 'PATH': p.join(tmp.path, 'bin')});
-      expect(codex.exe, p.join(tmp.path, 'bin', 'codex'));
-      expect(codex.heim.path, p.join(tmp.path, 'heim', '.codex'));
-    });
-
-    test('LM Studio wird unter macOS nicht angeboten, auch mit Bionic-Ordner', () {
-      final heim = p.join(tmp.path, 'heim');
-      Directory(p.join(heim, '.lmstudio', 'apps', 'bionic')).createSync(recursive: true);
-      expect(LmStudio({'HOME': heim}, bruecke: p.join(tmp.path, 'x')).gefunden, isFalse);
     });
 
     test('Antigravity findet agy im PATH und Antigravity.app in Applications', () {

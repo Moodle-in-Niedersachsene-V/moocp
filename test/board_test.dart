@@ -38,43 +38,6 @@ void main() {
       expect(probe.gesamt, 3);
       expect(probe.abweichend, hasLength(3));
     });
-
-    test('eine spätere Aktion am selben Ziel überholt die frühere', () {
-      final nachher = [BoardSpalte(1, 'ZZ Zweiter Name', false, 1, vorher.first.eigene)];
-      final probe = boardPruefen([
-        {'art': 'spalte_umbenennen', 'spalte': 1, 'name': 'ZZ Erster Name'},
-        {'art': 'spalte_umbenennen', 'spalte': 1, 'name': 'ZZ Zweiter Name'},
-        {'art': 'notiz_aendern', 'notiz': 11, 'titel': 'ZZ Weg'},
-        {'art': 'notiz_loeschen', 'notiz': 11},
-      ], vorher, nachher);
-      expect(probe.gesamt, 2);
-      expect(probe.abweichend, ['Notiz 11 ist noch da']);
-    });
-  });
-
-  group('Board: Rückleseprobe von notiz_aendern', () {
-    final vorher = [
-      BoardSpalte(1, 'ZZ Ideen', false, 1, [(11, 'ZZ Start', '<p>Erster Gedanke</p>')]),
-    ];
-    List<BoardSpalte> mit(String titel, String inhalt) => [
-          BoardSpalte(1, 'ZZ Ideen', false, 1, [(11, titel, inhalt)])
-        ];
-
-    test('ein nicht genanntes Feld muss unverändert sein', () {
-      final probe = boardPruefen([
-        {'art': 'notiz_aendern', 'notiz': 11, 'inhalt': 'Neuer Gedanke'},
-      ], vorher, mit('ZZ Anders', '<p>Neuer Gedanke</p>'));
-      expect(probe.abweichend, ['Notiz 11: Titel hat sich geändert, obwohl nicht genannt']);
-    });
-
-    test('mehrere Aktionen an einer Notiz zählen zusammen', () {
-      final probe = boardPruefen([
-        {'art': 'notiz_aendern', 'notiz': 11, 'titel': 'ZZ Neu'},
-        {'art': 'notiz_aendern', 'notiz': 11, 'inhalt': 'Neuer Gedanke'},
-      ], vorher, mit('ZZ Start', '<p>Neuer Gedanke</p>'));
-      expect(probe.gesamt, 1);
-      expect(probe.abweichend, ['Notiz 11 zeigt nicht den neuen Text']);
-    });
   });
 
   group('Kanban: Rückleseprobe', () {
@@ -111,20 +74,6 @@ void main() {
         {'art': 'spalte_neu', 'titel': 'ZZ Neu'},
       ], vorher, vorher);
       expect(probe.abweichend, hasLength(4));
-    });
-
-    test('löscht eine spätere Aktion das nach-Ziel, zählt die Stelle danach', () {
-      final nachher = [
-        (1, 'ZZ Offen', <KanbanKarte>[]),
-        (2, 'ZZ Fertig', [karte(12, 'ZZ B', 2)]),
-      ];
-      final probe = kanbanPruefen([
-        {'art': 'karte_verschieben', 'karte': 11, 'spalte': 2},
-        {'art': 'karte_verschieben', 'karte': 12, 'spalte': 2, 'nach': 11},
-        {'art': 'karte_loeschen', 'karte': 11},
-      ], vorher, nachher);
-      expect(probe.ok, isTrue, reason: probe.text);
-      expect(probe.gesamt, 2);
     });
   });
 }

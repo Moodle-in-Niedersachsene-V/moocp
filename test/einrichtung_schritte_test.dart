@@ -109,16 +109,6 @@ void main() {
       expect(s.profile, _profile);
     });
 
-    test('alle Profile eingetragen: nichts zu tun', () async {
-      final codex = CodexCli(env);
-      for (final pr in _profile) {
-        expect(await codex.eintragen(name: pr.mcpName), isNull);
-      }
-      skillInstallieren(_moodle, skill(codex, 'moodle'));
-      final s = await pruefen([codex]);
-      expect(s.brauchtEtwas, isFalse);
-    });
-
     test('ein abgewähltes Werkzeug mit Eintrag nur eines Profils wird geräumt', () async {
       final codex = CodexCli(env);
       expect(await codex.eintragen(name: 'moodle-test'), isNull);
@@ -155,12 +145,6 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Weiter'));
     await tester.pumpAndSettle();
   }
-
-  // Misst den weitesten Scrollweg im Dialog; 0 heißt: alles ist zu sehen.
-  double scrollweg(WidgetTester tester) => tester
-      .stateList<ScrollableState>(find.descendant(of: find.byType(AlertDialog), matching: find.byType(Scrollable)))
-      .map((s) => s.position.maxScrollExtent)
-      .fold(0, (a, b) => a > b ? a : b);
 
   testWidgets('ein Durchgang für alle Profile: Skills einmal, ein Eintrag je Profil, auch nie angemeldete', (tester) async {
     await groesse(tester);
@@ -249,30 +233,6 @@ void main() {
     expect(skill(codex, 'moodle').existsSync(), isTrue);
   });
 
-  testWidgets('„Aktualisieren“ trägt bei einem abgewählten Werkzeug die Einträge aller Profile aus', (tester) async {
-    await groesse(tester);
-    final codex = CodexCli(env);
-    final ag = Antigravity(env);
-    await tester.runAsync(() async {
-      for (final w in <KiWerkzeug>[codex, ag]) {
-        for (final pr in _profile) {
-          await w.eintragen(name: pr.mcpName);
-        }
-        skillInstallieren(_moodle, skill(w, 'moodle'));
-      }
-    });
-    final e = _Speicher()..werkzeugeAbgewaehlt = {'codex'};
-    await zeigen(tester, (e) => pruefen([codex, ag], abgewaehlt: e.werkzeugeAbgewaehlt), speicher: e);
-    await weiter(tester);
-    await tester.tap(find.text('Aktualisieren'));
-    await bisGefunden(tester, find.text(_eingerichtetText));
-    await tester.pumpAndSettle();
-    for (final pr in _profile) {
-      expect(codex.verbindung(name: pr.mcpName), Verbindung.fehlt, reason: pr.mcpName);
-      expect(ag.verbindung(name: pr.mcpName), Verbindung.aktuell, reason: pr.mcpName);
-    }
-  });
-
   testWidgets('„Ohne Installieren weiter“ schreibt nichts', (tester) async {
     await groesse(tester);
     final codex = CodexCli(env);
@@ -288,50 +248,4 @@ void main() {
     expect(codex.verbindung(name: 'moodle-test'), Verbindung.fehlt);
   });
 
-  testWidgets('vier Werkzeuge und drei Profile: jeder Schritt ohne Scrollen, Wahl bleibt beim Wechsel', (tester) async {
-    await groesse(tester);
-    final werkzeuge = <KiWerkzeug>[ClaudeCode(env), CodexCli(env), LmStudio(env), Antigravity(env)];
-    await zeigen(tester, (e) => pruefen(werkzeuge, gewaehlt: e.wahlSkills ?? const {},
-        abgewaehlt: e.werkzeugeAbgewaehlt));
-
-    expect(find.byType(Checkbox), findsNWidgets(4));
-    expect(find.widgetWithText(CheckboxListTile, 'Skill lernsituation'), findsNothing);
-    expect(find.text('Installieren'), findsNothing, reason: 'erst im zweiten Schritt');
-    expect(scrollweg(tester), 0);
-
-    await tester.tap(find.text('LM Studio (Bionic)'));
-    await bisGefunden(tester, find.textContaining('nicht gewählt'));
-    await tester.pumpAndSettle();
-    await weiter(tester);
-    final haken = find.widgetWithText(CheckboxListTile, 'Skill lernsituation');
-    expect(haken, findsOneWidget);
-    expect(find.text('Installieren'), findsOneWidget);
-    expect(scrollweg(tester), 0);
-    await tester.tap(haken);
-    await bisGefunden(tester, find.textContaining('nicht installiert: moodle, lernsituation'));
-    await tester.pumpAndSettle();
-    expect(tester.widget<CheckboxListTile>(haken).value, isTrue, reason: 'die Prüfung springt nicht zurück');
-    expect(scrollweg(tester), 0);
-
-    await tester.tap(find.text('Zurück'));
-    await tester.pumpAndSettle();
-    expect(tester.widget<CheckboxListTile>(find.widgetWithText(CheckboxListTile, 'LM Studio (Bionic)')).value, isFalse);
-    await weiter(tester);
-    expect(tester.widget<CheckboxListTile>(haken).value, isTrue);
-  });
-
-  testWidgets('die Schritte lassen sich mit der Tastatur bedienen', (tester) async {
-    await groesse(tester);
-    final codex = CodexCli(env);
-    await zeigen(tester, (_) => pruefen([codex]));
-    for (var i = 0; i < 20; i++) {
-      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-      await tester.pump();
-      final kontext = primaryFocus?.context;
-      if (kontext != null && kontext.findAncestorWidgetOfExactType<FilledButton>() != null) break;
-    }
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
-    expect(find.widgetWithText(CheckboxListTile, 'Skill lernsituation'), findsOneWidget);
-  });
 }

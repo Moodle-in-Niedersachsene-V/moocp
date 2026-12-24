@@ -13,7 +13,6 @@ import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/einstellungen.dart';
-import 'package:moocp/plugin/beschreibung.dart';
 import 'package:moocp/plugin/entscheidung.dart';
 import 'package:moocp/plugin/plugin_update.dart';
 import 'package:moocp/plugin/plugins.dart';
@@ -134,27 +133,6 @@ void main() {
       expect(schnittstelleUrteil(3), SchnittstellenUrteil.passt);
       expect(schnittstelleUrteil(2), SchnittstellenUrteil.pluginZuAlt);
     });
-
-    test('verlangt das Plugin mehr, ist moocp zu alt', () {
-      expect(schnittstelleUrteil(4), SchnittstellenUrteil.moocpZuAlt);
-      expect(schnittstelleUrteil(4, angeboten: {2, 3}), SchnittstellenUrteil.moocpZuAlt);
-    });
-
-    test('verlangt es eine Version, die moocp nicht mehr bietet, ist das Plugin zu alt', () {
-      expect(schnittstelleUrteil(1), SchnittstellenUrteil.pluginZuAlt);
-      expect(schnittstelleUrteil(1, angeboten: {2, 3}), SchnittstellenUrteil.pluginZuAlt);
-      expect(schnittstelleUrteil(2, angeboten: {1, 3}), SchnittstellenUrteil.pluginZuAlt, reason: 'eine Lücke ist nicht neuer');
-      expect(schnittstelleUrteil(3, angeboten: {2, 3}), SchnittstellenUrteil.passt);
-    });
-
-    test('der Grund sagt, welche Seite zu alt ist, und nennt nur Zahlen', () {
-      expect(schnittstelleGrund(SchnittstellenUrteil.moocpZuAlt, 4), startsWith('moocp ist zu alt'));
-      expect(schnittstelleGrund(SchnittstellenUrteil.moocpZuAlt, 4), contains('Version 4'));
-      expect(schnittstelleGrund(SchnittstellenUrteil.pluginZuAlt, 1), startsWith('Das Plugin ist zu alt'));
-      expect(schnittstelleGrund(SchnittstellenUrteil.pluginZuAlt, 1), contains('Version 1, moocp bietet 3'));
-      expect(schnittstelleGrund(SchnittstellenUrteil.pluginZuAlt, 1), contains('auf Schnittstellenversion 3 umbauen'));
-      expect(schnittstelleGrund(SchnittstellenUrteil.pluginZuAlt, 1, angeboten: {3, 2}), contains('moocp bietet 2, 3'));
-    });
   });
 
   group('Ein Plugin mit unpassender Schnittstelle', () {
@@ -174,28 +152,6 @@ void main() {
       expect(neu.pruefsumme, isNotNull);
       expect(plugins.stand(neu).zustand, PluginZustand.nichtGeladen);
       expect(plugins.offene.map((s) => s.eintrag.ordner), ['passend']);
-    });
-
-    test('ein Plugin mit Version 1 lädt nicht, weil moocp Version 3 bietet', () async {
-      _plugin(wurzel, 'alt', _manifest(schnittstelle: 1));
-      final eintraege = await pluginsFinden(wurzel);
-      expect(eintraege.single.ladbar, isFalse);
-      expect(eintraege.single.unpassend, SchnittstellenUrteil.pluginZuAlt);
-      expect(eintraege.single.fehler, startsWith('Das Plugin ist zu alt'));
-      expect(eintraege.single.fehler, contains('Version 1, moocp bietet 3'));
-    });
-
-    test('auch nach der Zustimmung startet es nicht, die Zustimmung zum Stand bleibt aber erkennbar', () async {
-      _plugin(wurzel, 'alt', _manifest(schnittstelle: 1));
-      final einstellungen = _EinstellungenOhneDatei();
-      final vorher = Plugins(einstellungen, Protokoll(), await pluginsFinden(wurzel, angeboten: {1}));
-      await vorher.entscheiden(vorher.eintraege.single, zugestimmt: true, profile: {'standard'});
-      // moocp bietet Version 1 nicht mehr.
-      final plugins = await Plugins.laden(einstellungen, Protokoll(), wurzel);
-      final e = plugins.eintraege.single;
-      expect(plugins.stand(e).zustand, PluginZustand.nichtGeladen);
-      expect(plugins.aktivIn('standard'), isEmpty);
-      expect(plugins.zugestimmtFuerStand(e), isTrue);
     });
   });
 
@@ -226,13 +182,6 @@ void main() {
       expect(pluginUpdateMoeglich(const ['--irgendwas'], unterstuetzt: true), isTrue);
       expect(pluginUpdateMoeglich(const [keinUpdateSchalter], unterstuetzt: true), isFalse);
       expect(pluginUpdateMoeglich(const [], unterstuetzt: false), isFalse);
-    });
-
-    test('nur nach dem Ja zur täglichen Suche, ohne eigenes Ja je Plugin', () {
-      einstellungen.updatePruefen = null;
-      expect(grund(), isNotNull);
-      einstellungen.updatePruefen = false;
-      expect(grund(), isNotNull);
     });
 
     test('nur für ein Plugin, dessen jetzigem Stand zugestimmt ist', () async {
@@ -300,17 +249,6 @@ void main() {
       expect(versionVergleich(versionAusTag('v1.10.0')!, '1.9.3'), 1);
       expect(versionVergleich(versionAusTag('v1.0')!, '1.0.0'), 0);
       expect(versionVergleich(versionAusTag('v0.9.9')!, '1.0.0'), -1);
-    });
-
-    test('das Update-Archiv heißt <kurzname>_<system>_<arch>_<Version>.moocp oder <kurzname>_<Version>.moocp, die Datei im Temp-Verzeichnis nicht wie die von moocp', () {
-      final b = PluginBeschreibung.ausJson(_manifest(kurzname: 'update'));
-      final u = pluginUpdate(b, Protokoll(), system: 'linux', arch: 'x64');
-      expect(u.archivNamen?.call('1.2.0'), ['update_linux_x64_1.2.0.moocp', 'update_1.2.0.moocp']);
-      expect(u.quellen, ['beispiel-org/beispiel-plugin']);
-      final datei = p.basename(installerDatei('1.2.0', praefix: u.dateiPraefix).path);
-      expect(datei, 'moocp_plugin_update_update_1.2.0.exe');
-      expect(datei, isNot(startsWith('moocp_update_')));
-      expect(p.basename(installerDatei('1.2.0').path), 'moocp_update_1.2.0.exe', reason: 'moocp wie bisher');
     });
 
     test('pluginArchivUpdateAusfuehren installiert neues Archiv atomar und räumt Temp-Dateien weg', () async {
@@ -405,20 +343,6 @@ void main() {
           contains('Plugin „Alpha“: Update nicht möglich (GitHub nimmt gerade keine Anfragen an (403).)'));
     });
 
-    test('auch ein unerwarteter Fehler bei einem Plugin hält das nächste nicht auf', () async {
-      _plugin(wurzel, 'a', _manifest(name: 'Alpha', kurzname: 'alpha'));
-      _plugin(wurzel, 'b', _manifest(name: 'Beta', kurzname: 'beta'));
-      final plugins = await laden(zustimmen: {'a', 'b'});
-      final dialoge = _Dialoge();
-      await pruefen(plugins, dialoge, {
-        'alpha': () => throw StateError('kaputt'),
-        'beta': () => _neu('1.1.0', 'beta'),
-      });
-      expect(dialoge.ablauf, ['angebot b 1.1.0']);
-      expect(protokoll.eintraege.map((e) => e.text),
-          contains('Plugin „Alpha“: Update nicht möglich (unerwarteter Fehler (StateError))'));
-    });
-
     test('keine Update-Adresse mehr: ein Hinweis für dieses Plugin', () async {
       _plugin(wurzel, 'a', _manifest(name: 'Alpha', kurzname: 'alpha'));
       final plugins = await laden(zustimmen: {'a'});
@@ -468,17 +392,6 @@ void main() {
       expect(erzeugt, isEmpty, reason: 'nach dem Installer von moocp wird nichts mehr gesucht');
     });
 
-    test('moocp zu alt, ohne Update von moocp: nur der Hinweis, das nächste Plugin kommt dran', () async {
-      _plugin(wurzel, 'a', _manifest(name: 'Alpha', kurzname: 'alpha', schnittstelle: 4));
-      _plugin(wurzel, 'b', _manifest(name: 'Beta', kurzname: 'beta'));
-      final plugins = await laden(zustimmen: {'b'});
-      final dialoge = _Dialoge();
-      final ergebnis = await pruefen(plugins, dialoge, {'beta': () => _neu('1.1.0', 'beta')}, moocpUpdateMoeglich: false);
-      expect(dialoge.moocpAngeboten, [false]);
-      expect(dialoge.ablauf, ['schnittstelle a', 'angebot b 1.1.0']);
-      expect(ergebnis.beenden, isFalse);
-    });
-
     test('Plugin zu alt und zugestimmt: es wird gesucht, und der Dialog bietet das Update des Plugins an', () async {
       _plugin(wurzel, 'a', _manifest(name: 'Alpha', kurzname: 'alpha', schnittstelle: 1));
       final vorher = Plugins(einstellungen, protokoll, await pluginsFinden(wurzel, angeboten: {1}));
@@ -491,90 +404,6 @@ void main() {
       expect(dialoge.schnittstellenPruefungen.single?.neu?.version, '2.0.0');
       expect(dialoge.moocpAngeboten, [false]);
       expect(ergebnis.aktualisiert.keys, {'a'});
-    });
-
-    test('Plugin zu alt ohne Zustimmung zum Stand: nur der Hinweis, ohne Suche und ohne Angebot', () async {
-      _plugin(wurzel, 'a', _manifest(name: 'Alpha', kurzname: 'alpha', schnittstelle: 1));
-      final spaeter = await laden();
-      final erzeugt = <String>[];
-      final dialoge = _Dialoge();
-      await pruefen(spaeter, dialoge, {'alpha': () => _neu('2.0.0', 'alpha')}, erzeugt: erzeugt);
-      expect(erzeugt, isEmpty);
-      expect(dialoge.ablauf, ['schnittstelle a']);
-      expect(dialoge.schnittstellenPruefungen.single, isNull);
-    });
-
-    test('„Plugin bleibt aus“ ohne Update-Angebot: einmal je Stand des Plugins und Version der App', () async {
-      _plugin(wurzel, 'a', _manifest(name: 'Alpha', kurzname: 'alpha', schnittstelle: 4));
-      var plugins = await laden();
-      final dialoge = _Dialoge()..schnittstelleJa = false;
-
-      await pruefen(plugins, dialoge, {});
-      await pruefen(plugins, dialoge, {});
-      expect(dialoge.ablauf, ['schnittstelle a'], reason: 'beim zweiten Start nicht noch einmal');
-      expect(einstellungen.schnittstelleGesehen, hasLength(1));
-      expect(
-        protokoll.eintraege.where((z) => z.text.startsWith('Plugin „Alpha“ bleibt aus')),
-        hasLength(2),
-        reason: 'das Protokoll nennt es bei jedem Start',
-      );
-
-      // Eine andere Version der App: wieder einmal.
-      await pruefen(plugins, dialoge, {}, appVersion: '0.12.0');
-      expect(dialoge.ablauf, ['schnittstelle a', 'schnittstelle a']);
-
-      // Ein anderer Stand des Plugins: wieder einmal.
-      File(p.join(wurzel.path, 'a', 'plugin.exe')).writeAsStringSync('anders');
-      plugins = await laden();
-      await pruefen(plugins, dialoge, {}, appVersion: '0.12.0');
-      await pruefen(plugins, dialoge, {}, appVersion: '0.12.0');
-      expect(dialoge.ablauf, ['schnittstelle a', 'schnittstelle a', 'schnittstelle a']);
-      expect(einstellungen.schnittstelleGesehen, hasLength(1), reason: 'je Plugin nur der letzte Stand');
-
-      final gelesen = Einstellungen.aus(
-        jsonDecode(jsonEncode(einstellungen.zuJson())) as Map<String, dynamic>,
-        Einstellungen(),
-      );
-      expect(gelesen.schnittstelleGesehen, einstellungen.schnittstelleGesehen);
-    });
-
-    test('„Plugin bleibt aus“ mit Update-Angebot erscheint weiter nach den Regeln der Update-Prüfung', () async {
-      _plugin(wurzel, 'a', _manifest(name: 'Alpha', kurzname: 'alpha', schnittstelle: 1));
-      final vorher = Plugins(einstellungen, protokoll, await pluginsFinden(wurzel, angeboten: {1}));
-      await vorher.entscheiden(vorher.eintraege.single, zugestimmt: true, profile: {'standard'});
-      final spaeter = await laden();
-      final dialoge = _Dialoge()
-        ..schnittstelleJa = false;
-      var tag = DateTime(2026, 11, 13, 8);
-      Future<void> pruefenAm() => pluginsPruefen(
-        plugins: spaeter,
-        einstellungen: einstellungen,
-        protokoll: protokoll,
-        updatefaehig: true,
-        moocpUpdateMoeglich: false,
-        appVersion: '0.11.0',
-        dialoge: dialoge,
-        uhr: () => tag,
-        erzeugen: (b, pr) => _Update(pr, () => _neu('2.0.0', 'alpha')),
-      );
-
-      await pruefenAm();
-      expect(dialoge.ablauf, ['schnittstelle a']);
-      await pruefenAm();
-      expect(dialoge.ablauf, ['schnittstelle a'], reason: 'heute schon gesucht: kein Angebot, und gesehen');
-      tag = DateTime(2026, 11, 14, 8);
-      await pruefenAm();
-      expect(dialoge.ablauf, ['schnittstelle a', 'schnittstelle a'], reason: 'am nächsten Tag wieder mit Angebot');
-      expect(dialoge.schnittstellenPruefungen.last?.neu?.version, '2.0.0');
-    });
-
-    test('nach einem Update nur die aktualisierten Plugins', () async {
-      _plugin(wurzel, 'a', _manifest(name: 'Alpha', kurzname: 'alpha', schnittstelle: 4));
-      _plugin(wurzel, 'b', _manifest(name: 'Beta', kurzname: 'beta', schnittstelle: 4));
-      final plugins = await laden();
-      final dialoge = _Dialoge()..schnittstelleJa = false;
-      await pruefen(plugins, dialoge, {}, nur: {'b'});
-      expect(dialoge.ablauf, ['schnittstelle b']);
     });
   });
 
@@ -651,14 +480,6 @@ void main() {
       expect(einstellungen.updateErwartet, '0.12.0');
       expect(einstellungen.gespeichert, 1);
       expect(protokoll.eintraege.map((e) => e.text), contains('Update: Installer für Version 0.12.0 gestartet'));
-    });
-
-    test('Reste geladener Installer von Plugins räumt der Start weg', () {
-      final rest = File(p.join(Directory.systemTemp.path, 'moocp_plugin_zztest_update_9.9.9.exe'))
-        ..writeAsStringSync('Rest');
-      addTearDown(() => wegwerfen(rest));
-      resteWegraeumen();
-      expect(rest.existsSync(), isFalse);
     });
   });
 

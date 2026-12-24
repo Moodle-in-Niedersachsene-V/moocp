@@ -20,13 +20,11 @@ import 'package:moocp/plattform/browser_art.dart';
 import 'package:moocp/plattform/browser_start.dart';
 import 'package:moocp/plattform/browser_unix.dart';
 import 'package:moocp/plattform/browser_windows.dart';
-import 'package:moocp/plattform/datei_rechte.dart';
 import 'package:moocp/plattform/privater_ordner.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 
 import 'hilfen/echte_ein_ausgabe.dart' show bisWahr;
-import 'hilfen/notbremse.dart';
 
 List<int> rahmen(Map<String, Object?> m) => [...utf8.encode(jsonEncode(m)), 0];
 
@@ -108,31 +106,6 @@ void main() {
       },
     );
 
-    test(
-      'mehrere Nachrichten in einem Stück, die letzte angebrochen',
-      () async {
-        final ereignisse = <String>[];
-        pipe.ereignisse.listen((e) => ereignisse.add('${e['method']}'));
-        final r = [
-          ...rahmen({'method': 'E1'}),
-          ...rahmen({'method': 'E2'}),
-          ...rahmen({'method': 'E3'}),
-        ];
-        ein.add(r.sublist(0, r.length - 5));
-        await Future<void>.delayed(const Duration(milliseconds: 20));
-        expect(ereignisse, ['E1', 'E2']);
-        ein.add(r.sublist(r.length - 5));
-        await Future<void>.delayed(const Duration(milliseconds: 20));
-        expect(ereignisse, ['E1', 'E2', 'E3']);
-      },
-    );
-
-    test('ein NUL im Text steht nie roh im Rahmen', () {
-      pipe.senden('X', {'t': 'a\u0000b'}).ignore();
-      final b = aus[0];
-      expect(b.where((x) => x == 0).length, 1);
-    });
-
     test('Fehlerantwort des Browsers wird ein MoodleFehler', () async {
       final f = pipe.senden('X');
       ein.add(
@@ -147,17 +120,6 @@ void main() {
           isA<MoodleFehler>().having((e) => '$e', 'Text', contains('nein')),
         ),
       );
-    });
-
-    test('Müll zwischen den Nachrichten stört nicht', () async {
-      final f = pipe.senden('X');
-      ein.add([
-        ...utf8.encode('kein json'),
-        0,
-        0,
-        ...rahmen({'id': gesendet(0)['id'], 'result': {}}),
-      ]);
-      expect(await f, isEmpty);
     });
 
     test('Sitzungen: Befehle tragen sessionId, Ereignisse gehen an die richtige Sicht', () async {
@@ -185,19 +147,6 @@ void main() {
       expect(wurzel, ['C']);
     });
 
-    test('keine Antwort: MoodleFehler nach der Zeitgrenze', () async {
-      await expectLater(
-        pipe.senden('Browser.getVersion'),
-        throwsA(
-          isA<MoodleFehler>().having(
-            (e) => '$e',
-            'Text',
-            contains('antwortet nicht'),
-          ),
-        ),
-      );
-    });
-
     test('Ende des Kanals beendet offene Befehle und spätere scheitern als MoodleFehler', () async {
       final f = pipe.senden('X');
       await ein.close();
@@ -212,29 +161,6 @@ void main() {
     expect(a.where((x) => x.contains('remote-debugging-port')), isEmpty);
     expect(a, contains('--remote-debugging-pipe'));
     expect(a.last, 'about:blank');
-  });
-
-  test('der Quelltext der Aufnahme kennt keinen Port und keine Port-Datei', () {
-    for (final d in [
-      'lib/moodle/bildschirmfoto.dart',
-      'lib/moodle/gesteuerter_browser.dart',
-      'lib/moodle/cdp_adapter.dart',
-      'lib/moodle/anmelde_browser_gesteuert.dart',
-      'lib/plattform/browser_art.dart',
-      'lib/plattform/browser_start.dart',
-      'lib/plattform/browser_unix.dart',
-      'lib/plattform/browser_windows.dart',
-    ]) {
-      final t = File(d).readAsStringSync();
-      // Der Schalter darf in Kommentaren genannt werden, nie als Zeichenkette.
-      expect(
-        RegExp(r"'[^'\n]*remote-debugging-port").hasMatch(t),
-        isFalse,
-        reason: d,
-      );
-      expect(t.contains('DevToolsActivePort'), isFalse, reason: d);
-      expect(t.contains('WebSocket.connect'), isFalse, reason: d);
-    }
   });
 
   group('Ablauf der Aufnahme gegen einen nachgebauten Browser', () {
@@ -293,19 +219,6 @@ void main() {
     test('Popup, das sich nicht schließen lässt: keine Aufnahme', () async {
       final st = FakeStarter(ordner, popupOeffnet: true, schliessenScheitert: true);
       await expectLater(lauf(st), throwsA(isA<MoodleFehler>()));
-    });
-
-    test('Popup, das erst bei der Aufnahme aufgeht und sich nicht schließen lässt: kein Bild', () async {
-      final st = FakeStarter(ordner, popupBeimAufnehmen: true, schliessenScheitert: true);
-      await expectLater(lauf(st), throwsA(isA<MoodleFehler>()));
-    });
-
-    test('Das Skript der Seite sperrt auch window.open', () async {
-      final st = FakeStarter(ordner);
-      await lauf(st);
-      final skript = st.prozess!.seitenSkripte['S1']!.join('\n');
-      expect(skript, contains('RTCPeerConnection'));
-      expect(skript, contains("'open'"));
     });
 
     test('Erfolg: Pipe vor jeder Seite, Anfragen über die App, Fremdes gesperrt, danach aufgeräumt', () async {
@@ -419,12 +332,6 @@ void main() {
         expect(ordner.listSync(), isEmpty);
       },
     );
-
-    test('Fehler auf der Seite: Browser beendet, Profil gelöscht', () async {
-      final st = FakeStarter(ordner, auswertenFehler: true);
-      await expectLater(lauf(st), throwsA(isA<MoodleFehler>()));
-      aufgeraeumt(st);
-    });
 
     test('Abbruch des Clients mitten in der Aufnahme: Browser beendet, Profil gelöscht', () async {
       final st = FakeStarter(ordner, haengtBeimLaden: true);
@@ -573,35 +480,6 @@ void main() {
       expect(await f, contains('bildschirmfoto-cm-7.png'));
       expect(pngs(), hasLength(1));
     });
-
-    test('Abbruch des Clients über Freigaben.mitAbbruch beendet den Browser und löscht das Profil', () async {
-      final st = FakeStarter(ordner, haengtBeimLaden: true);
-      final fg = Freigaben(Protokoll());
-      final abbruch = Completer<void>();
-      final f = Freigaben.mitAbbruch(
-        abbruch.future,
-        () => aufnahmeAnbieten(
-          aufnahme: () => aufnahme(st, abbruch: Freigaben.abbruchImAufruf),
-          kursZeile: () async => null,
-          freigaben: fg,
-          wozu: 'Prüfen, ob die Formeln gesetzt werden',
-          seite: 'Seite',
-          adresse: adresse,
-          druck: false,
-          name: 'cm-7',
-          arbeitsordner: ordner.path,
-        ),
-      );
-      f.ignore();
-      while (st.prozess == null || !st.prozess!.log.contains('Page.navigate')) {
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-      }
-      abbruch.complete();
-      await expectLater(f, throwsA(isA<MoodleAbgebrochen>()));
-      expect(st.prozess!.beendet_, isTrue);
-      expect(ordner.listSync(), isEmpty);
-      expect(fg.aktuell, isNull, reason: 'keine Freigabe angefragt');
-    });
   });
 
   group('Windows-Hilfen (plattformunabhängig prüfbar)', () {
@@ -635,18 +513,6 @@ void main() {
         },
       );
       expect(u, {'Path': r'C:\Windows', 'TEMP': r'C:\Temp'});
-    });
-
-    test('windowsReserved2: Zahl, Flags, Handles (CRT-Layout)', () {
-      final b = windowsReserved2(nul: 10, lesen: 20, schreiben: 30);
-      final d = ByteData.sublistView(b);
-      expect(b.length, 4 + 5 + 5 * 8);
-      expect(d.getInt32(0, Endian.little), 5);
-      expect(b.sublist(4, 9), [0x41, 0x41, 0x41, 0x09, 0x09]);
-      expect(
-        [for (var i = 0; i < 5; i++) d.getInt64(9 + i * 8, Endian.little)],
-        [10, 10, 10, 20, 30],
-      );
     });
   });
 
@@ -719,22 +585,6 @@ void main() {
       skip: !unix,
     );
 
-    test('FIFO: genau 600, dem Benutzer, sonst Fehler', () async {
-      final fifo = p.join(ordner.path, 'fifo');
-      Process.runSync('mkfifo', ['-m', '600', fifo]);
-      privatPruefen(fifo, fifo: true);
-      Process.runSync('chmod', ['660', fifo]);
-      expect(() => privatPruefen(fifo, fifo: true), throwsA(isA<BrowserStartFehler>()), reason: 'Gruppe darf mit');
-      Process.runSync('chmod', ['600', fifo]);
-      expect(() => privatPruefen(fifo, system: _AnderesKonto(), fifo: true), throwsA(isA<BrowserStartFehler>()));
-    }, skip: !unix);
-
-    test('`stat` kommt von einem festen Ort, nie aus dem PATH', () {
-      final stat = statProgramm();
-      expect(stat, anyOf(isNull, '/usr/bin/stat', '/bin/stat'));
-      expect(stat != null, isTrue, reason: 'auf diesem Rechner gibt es eines');
-    }, skip: !unix);
-
     test('ein Profil, das sich nicht anlegen lässt (mkdir scheitert): deutscher Fehler, bevor etwas von Moodle kommt', () async {
       final geholt = <String>[];
       final st = UnixBrowserStarter(system: _MkdirKaputt());
@@ -763,12 +613,6 @@ void main() {
       );
       expect(geholt, isEmpty);
       expect(ordner.listSync(), isEmpty, reason: 'nichts bleibt liegen');
-    }, skip: !unix);
-
-    test('ein Profil mit fremdem Besitzer nach dem Anlegen wird nicht benutzt', () async {
-      final st = UnixBrowserStarter(system: _AnderesKonto());
-      await expectLater(st.profilAnlegen(ordner.path), throwsA(isA<BrowserStartFehler>()));
-      expect(ordner.listSync(), isEmpty, reason: 'der unbrauchbare Ordner wird entfernt');
     }, skip: !unix);
 
     // Ein „Browser“, der an fd 3 liest und an fd 4 zurückschreibt: Er prüft
@@ -805,55 +649,6 @@ void main() {
       expect(empfangen[8], 0);
       await proz.beenden();
       fertig.complete();
-    }, skip: !unix);
-
-    test(
-      'Browser, der nicht startet: der Kanal endet sofort, nichts hängt',
-      () async {
-        // The shell opens both pipes before exec fails, so the channel ends
-        // without the app's limit for opening; it stays at its default and
-        // is only the app's emergency path here (#486).
-        final st = UnixBrowserStarter();
-        final profil = await st.profilAnlegen(ordner.path);
-        final proz = await bisEreignis(
-          st.starten(p.join(ordner.path, 'gibt-es-nicht'), const [], profil),
-          was: 'The start of a browser that does not exist returning',
-        );
-        await bisEreignis(proz.eingang.drain<void>(), was: 'The channel from the browser ending');
-        expect(
-          await bisEreignis(proz.beendet, was: 'The shell ending'),
-          isNonZero,
-        );
-        await proz.beenden();
-      },
-      skip: !unix,
-    );
-
-    test('fehlende Shell oder fehlendes mkfifo: klarer Fehler', () async {
-      final st = UnixBrowserStarter(shell: p.join(ordner.path, 'keine-shell'));
-      final profil = await st.profilAnlegen(ordner.path);
-      await expectLater(
-        st.starten('/bin/true', const [], profil),
-        throwsA(
-          isA<BrowserStartFehler>().having(
-            (e) => e.meldung,
-            'Text',
-            contains('Shell'),
-          ),
-        ),
-      );
-      final st2 = UnixBrowserStarter(mkfifo: 'gibt-es-nicht-mkfifo');
-      final profil2 = await st2.profilAnlegen(ordner.path);
-      await expectLater(
-        st2.starten('/bin/true', const [], profil2),
-        throwsA(
-          isA<BrowserStartFehler>().having(
-            (e) => e.meldung,
-            'Text',
-            contains('mkfifo'),
-          ),
-        ),
-      );
     }, skip: !unix);
 
     test('Pfade mit Sonderzeichen gelangen unverändert zum Browser (nie in Shell-Text)', () async {

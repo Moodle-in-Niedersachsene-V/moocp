@@ -1,6 +1,7 @@
 // Feedback. feedback_update_instance speichert nur die Einstellungen und löscht
-// nichts; die Fragen ändert das Formular nicht. Mit Abgaben friert mod_form.php
-// „multiple_submit“ ein und zeigt den Wert als „multiple_submit_static“.
+// nichts; die Fragen ändert das Formular nicht. Mit Abgaben soll mod_form.php
+// „multiple_submit“ einfrieren („multiple_submit_static“), tut es ohne Gruppen
+// aber nicht (gemessen): kein Zeichen dafür, dass es keine Abgaben gibt.
 import 'artbeschreibung.dart';
 import 'gemeinsam.dart';
 
@@ -17,13 +18,15 @@ const feedback = Artbeschreibung(
     ...gemeinsam,
     'timeopen': _zeit,
     'timeclose': _zeit,
-    // feedback_completed.anonymous_response hält je Abgabe fest, was damals galt.
+    // anonymous_response steht ab dem Beginn einer Abgabe fest; feedback_get_incomplete_users
+    // zählt bei der Liste der Säumigen auch anonyme Abgaben.
     'anonymous': Einstellung.personen(
-        'Ändert, ob neue Antworten mit Namen gespeichert werden; schon abgegebene bleiben, wie sie abgegeben wurden.'),
+        'Ändert, ob neue Antworten mit Namen gespeichert werden; schon begonnene und abgegebene bleiben, wie sie '
+        'begonnen wurden. Mit Namen zeigt Moodle auch, wer noch fehlt, anonyme Abgaben eingerechnet.'),
     'multiple_submit': Einstellung.personen('Ändert, ob Lernende mehrmals ausfüllen können.',
-        zeichen: 'Moodle friert das Feld ein, sobald jemand abgegeben hat.'),
+        zeichen: 'Moodle friert das Feld ein, wenn es Abgaben findet, aber nicht verlässlich.'),
     'multiple_submit_static': Einstellung.gesperrt(
-        'Moodle friert „Mehrfaches Ausfüllen“ ein, sobald jemand abgegeben hat.'),
+        'Moodle friert „Mehrfaches Ausfüllen“ ein, weil schon jemand abgegeben hat.'),
     'email_notification': Einstellung.personen('Ändert, wer bei Abgaben benachrichtigt wird.'),
     'autonumbering': Einstellung.frei(),
     'publish_stats': Einstellung.personen(

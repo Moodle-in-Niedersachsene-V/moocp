@@ -304,8 +304,8 @@ Vorlagen (`create`) und `removeafter` (löscht alte Antworten) setzt die App nic
 | Schlüssel | Wofür, wann, was geschieht |
 |---|---|
 | `timeopen`, `timeclose` | Zeitraum zum Ausfüllen |
-| `anonymous` | anonym (Vorgabe) oder mit Namen: Ein Wechsel gilt für neue Abgaben, schon Abgegebenes bleibt, wie es war. Mit Namen nur auf ausdrücklichen Wunsch |
-| `multiple_submit` | mehrmals ausfüllen; eingefroren, sobald jemand abgegeben hat |
+| `anonymous` | anonym (Vorgabe) oder mit Namen: Ein Wechsel gilt für neue Abgaben; schon Begonnenes und Abgegebenes bleibt, wie es begonnen wurde, auch wenn die Seite dann „anonym“ zeigt. Darum vor dem Start entscheiden. Mit Namen zeigt Moodle der Lehrkraft auch, wer noch fehlt, anonyme Abgaben eingerechnet. Mit Namen nur auf ausdrücklichen Wunsch |
+| `multiple_submit` | mehrmals ausfüllen. Friert Moodle das Feld nach Abgaben ein, lehnt die App die Änderung ab; dass es änderbar ist, heißt nicht, dass es noch keine Abgaben gibt |
 | `email_notification` | Lehrkräfte bei jeder Abgabe benachrichtigen |
 | `autonumbering` | Fragen nummerieren |
 | `publish_stats` | Lernende sehen nach der Abgabe die Auswertung, auch über schon Abgegebenes; vorher ansprechen |

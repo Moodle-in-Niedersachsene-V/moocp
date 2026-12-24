@@ -1,7 +1,7 @@
 // Datenschutz: die Sperrliste. Adressen, die personenbezogene Daten zeigen --
 // Bewertungen, Abgaben, Versuche, Profile, Protokolle. Nie anfragen.
 //
-// Die Positivliste in moodle_zugang.dart lässt ohnehin nur wenige Adressen
+// Die Positivliste in positivliste/ lässt ohnehin nur wenige Adressen
 // durch. Die Sperrliste gilt trotzdem, und zwar VOR ihr: Die Positivliste
 // wächst mit jedem neuen Werkzeug, und eine zu weit gefasste Regel dort
 // (etwa „jede Datei unter pluginfile.php") fiele sonst durch kein Netz. Beide

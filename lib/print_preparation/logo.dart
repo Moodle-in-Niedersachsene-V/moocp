@@ -236,7 +236,7 @@ enum MoodleLogoArea { logo, logocompact }
 
 /// The Moodle path of a core logo in original resolution: the size segment
 /// `0x0`, then the revision and the file name. The allowlist
-/// (moodle_zugang.dart) lets exactly these paths through, for the preview in
+/// (moodle/positivliste/dateien.dart) lets exactly these paths through, for the preview in
 /// the settings.
 const String moodleLogoPattern =
     r'^/pluginfile\.php/\d+/core_admin/(?:logo|logocompact)/0x0/-?\d+/[^/?#]+$';

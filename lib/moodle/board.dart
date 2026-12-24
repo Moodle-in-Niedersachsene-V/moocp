@@ -297,19 +297,19 @@ bool _gleich(String gelesen, Object? soll) => _klartext(gelesen) == nameNormal('
 
 /// Ob eine spätere Aktion desselben Aufrufs das Ziel von aktionen[i] wieder
 /// ändert oder löscht -- dann zählt in der Probe nur deren Ergebnis.
-/// [eintrag]: der Schlüssel der Einträge, `notiz` oder `karte`.
-bool _ueberholt(List<Map<String, Object?>> aktionen, int i, String eintrag) {
+/// Nur für das Board; das Kanban rechnet den ganzen Endstand aus.
+bool _ueberholt(List<Map<String, Object?>> aktionen, int i) {
   final a = aktionen[i];
   String k(Map<String, Object?> x, String s) => '${x[s]}';
   for (final b in aktionen.skip(i + 1)) {
     if (!'${a['art']}'.endsWith('_neu') &&
         b['art'] == a['art'] &&
         k(b, 'spalte') == k(a, 'spalte') &&
-        k(b, eintrag) == k(a, eintrag)) {
+        k(b, 'notiz') == k(a, 'notiz')) {
       return true;
     }
     if (b['art'] == 'spalte_loeschen' && a['spalte'] != null && k(b, 'spalte') == k(a, 'spalte')) return true;
-    if (b['art'] == '${eintrag}_loeschen' && a[eintrag] != null && k(b, eintrag) == k(a, eintrag)) return true;
+    if (b['art'] == 'notiz_loeschen' && a['notiz'] != null && k(b, 'notiz') == k(a, 'notiz')) return true;
   }
   return false;
 }
@@ -327,9 +327,37 @@ Probe boardPruefen(
   final neueSpalten = nachher.where((s) => !vorher.any((v) => v.id == s.id)).toList();
   final alt = {for (final s in vorher) for (final n in s.eigene) n.$1};
   final neueNotizen = [for (final s in nachher) for (final n in s.eigene) if (!alt.contains(n.$1)) (s.id, n)];
+  // Eine Spalte zu verschieben oder zu löschen verschiebt auch die Stellen der
+  // anderen: die erwartete Reihenfolge entsteht aus allen Aktionen.
+  final folge = [for (final s in vorher) '${s.id}'];
+  final unerfuellbar = <String>{};
+  for (final (i, a) in aktionen.indexed) {
+    final id = '${a['spalte']}';
+    switch (a['art']) {
+      case 'spalte_neu':
+        folge.add('neu$i');
+      case 'spalte_loeschen':
+        folge.remove(id);
+      case 'spalte_verschieben':
+        final stelle = (a['position'] as num?)?.toInt() ?? 0;
+        unerfuellbar.remove(id);
+        if (!folge.remove(id)) break;
+        if (stelle < 0 || stelle > folge.length) unerfuellbar.add(id);
+        folge.insert(stelle.clamp(0, folge.length), id);
+    }
+  }
+  final geloescht = {
+    for (final a in aktionen)
+      if (a['art'] == 'spalte_loeschen') '${a['spalte']}'
+  };
   for (var i = 0; i < aktionen.length; i++) {
     final a = aktionen[i];
-    if (_ueberholt(aktionen, i, 'notiz')) continue;
+    if (_ueberholt(aktionen, i)) continue;
+    // Die Notiz geht mit ihrer Spalte; das prüft spalte_loeschen.
+    if (a['art'] == 'notiz_aendern' &&
+        vorher.any((s) => geloescht.contains('${s.id}') && s.eigene.any((n) => '${n.$1}' == '${a['notiz']}'))) {
+      continue;
+    }
     final s = spalte(a['spalte']);
     switch (a['art']) {
       case 'spalte_neu':
@@ -343,8 +371,10 @@ Probe boardPruefen(
         probe.pruefe(s == null, 'Spalte ${a['spalte']} ist noch da');
       case 'spalte_verschieben':
         final i = nachher.indexWhere((x) => '${x.id}' == '${a['spalte']}');
-        probe.pruefe(i == ((a['position'] as num?)?.toInt() ?? 0),
-            'Spalte ${a['spalte']} ${i < 0 ? 'fehlt' : 'steht an Stelle $i, nicht ${a['position'] ?? 0}'}');
+        final genannt = (a['position'] as num?)?.toInt() ?? 0;
+        final erwartet = folge.indexOf('${a['spalte']}');
+        final soll = erwartet < 0 || unerfuellbar.contains('${a['spalte']}') ? genannt : erwartet;
+        probe.pruefe(i == soll, 'Spalte ${a['spalte']} ${i < 0 ? 'fehlt' : 'steht an Stelle $i, nicht $soll'}');
       case 'spalte_sperren':
         probe.pruefe(s != null && s.gesperrt == (a['gesperrt'] != false),
             'Spalte ${a['spalte']} ist ${s?.gesperrt == true ? 'gesperrt' : 'nicht gesperrt'}');
@@ -705,68 +735,174 @@ Future<String> kanbanAendern(MoodleZugang moodle, Freigaben freigaben,
   return ergebnis.text;
 }
 
-/// Rückleseprobe von kanban_aendern, wie [boardPruefen]: der Endstand gegen
-/// jede Aktion. Positionen prüft sie, wo die Aktion eine nennt (`nach`, die
+/// Was die Aktionen eines Aufrufs von einer Spalte oder Karte verlangen. Was
+/// null bleibt, hat keine Aktion genannt und muss wie vorher sein.
+class _Soll {
+  Object? titel, beschreibung;
+
+  /// Ob eine Aktion die Stelle nennt; nur dann wird sie geprüft.
+  bool verschoben = false;
+
+  /// Das `nach`-Ziel, das beim Verschieben nicht (mehr) dort stand.
+  String? nichtHinter;
+
+  /// Die Zielspalte, die es beim Verschieben oder Anlegen nicht (mehr) gab.
+  String? nichtIn;
+
+  /// Die Aktion, die das Objekt anlegt.
+  Map<String, Object?>? neu;
+
+  /// Setzt [id] in [folge] hinter [nach]; 0 = an den Anfang.
+  void stellen(List<String> folge, String id, Object? nach) {
+    final ziel = '${nach ?? 0}';
+    folge.remove(id);
+    final i = folge.indexOf(ziel);
+    verschoben = true;
+    nichtHinter = ziel != '0' && i < 0 ? ziel : null;
+    folge.insert(nichtHinter == null ? i + 1 : folge.length, id);
+  }
+
+  /// Ob [id] in [ist] nicht hinter demselben Vorgänger steht wie in [soll].
+  /// Was andere inzwischen angelegt haben, zählt nicht; neue Objekte ohne
+  /// bekannte Nummer („neu…") lassen sich nicht wiederfinden.
+  bool stelleFalsch(List<String> soll, List<String> ist, String id) {
+    if (!verschoben) return false;
+    final bekannt = [for (final x in soll) if (!x.startsWith('neu')) x];
+    final gelesen = [for (final x in ist) if (bekannt.contains(x)) x];
+    final i = gelesen.indexOf(id), j = bekannt.indexOf(id);
+    return nichtHinter != null || i < 0 || (i == 0 ? null : gelesen[i - 1]) != (j == 0 ? null : bekannt[j - 1]);
+  }
+
+  /// Die verlangte Stelle in Worten, [was] ist „Spalte" oder „Karte".
+  String stelle(List<String> soll, String id, String was) {
+    if (nichtHinter != null) return ' hinter $was $nichtHinter';
+    final bekannt = [for (final x in soll) if (!x.startsWith('neu')) x];
+    final j = bekannt.indexOf(id);
+    return j == 0 ? ' ${was == 'Karte' ? 'oben' : 'am Anfang'}' : ' hinter $was ${bekannt[j - 1]}';
+  }
+}
+
+/// Rückleseprobe von kanban_aendern: Alle Aktionen werden in ihrer Reihenfolge
+/// auf den Stand davor angewandt; verglichen wird je berührter Spalte und Karte
+/// der ganze Endstand. Die Stelle zählt, wo eine Aktion sie nennt (`nach`, die
 /// Spalte oder Karte davor; 0 = an den Anfang, gemessen 29.10.2026 auch für
-/// Karten). Löscht eine spätere Aktion das `nach`-Ziel, bleibt nur zu prüfen,
-/// ob die Karte in der Spalte steht.
+/// Karten).
 Probe kanbanPruefen(List<Map<String, Object?>> aktionen, List<(int, String, List<KanbanKarte>)> vorher,
     List<(int, String, List<KanbanKarte>)> nachher, {Map<int, int> angelegt = const {}}) {
-  final probe = Probe();
-  final ids = [for (final s in nachher) '${s.$1}'];
-  (int, String, List<KanbanKarte>)? spalte(Object? id) => nachher.where((s) => '${s.$1}' == '$id').firstOrNull;
-  final karten = {for (final s in nachher) for (final k in s.$3) '${k.id}': k};
-  final neueSpalten = nachher.where((s) => !vorher.any((v) => v.$1 == s.$1)).toList();
-  final alt = {for (final s in vorher) for (final k in s.$3) k.id};
-  final neueKarten = [for (final s in nachher) for (final k in s.$3) if (!alt.contains(k.id)) k];
-  bool beschreibungGleich(KanbanKarte k, Object? soll) => soll == null || _klartext(k.beschreibung) == _klartext('$soll');
-  for (var i = 0; i < aktionen.length; i++) {
-    final a = aktionen[i];
-    final neueId = angelegt[i];
-    if (_ueberholt(aktionen, i, 'karte')) continue;
-    final s = spalte(a['spalte']);
-    final nach = (a['nach'] as num?)?.toInt() ?? 0;
-    final nachWeg = nach != 0 &&
-        aktionen.skip(i + 1).any((b) =>
-            '${b['art']}'.endsWith('_loeschen') && '${b[a['art'] == 'karte_verschieben' ? 'karte' : 'spalte']}' == '$nach');
-    switch (a['art']) {
+  final folge = [for (final s in vorher) '${s.$1}'];
+  final inSpalte = {for (final s in vorher) '${s.$1}': [for (final k in s.$3) '${k.id}']};
+  // Berührtes in der Reihenfolge der ersten Nennung.
+  final spalten = <String, _Soll>{}, karten = <String, _Soll>{};
+  String? spalteVon(String karte) => inSpalte.keys.where((s) => inSpalte[s]!.contains(karte)).firstOrNull;
+  for (final (i, a) in aktionen.indexed) {
+    final art = '${a['art']}';
+    final neu = art.endsWith('_neu');
+    final id = neu ? '${angelegt[i] ?? 'neu$i'}' : '${a[art.startsWith('karte_') ? 'karte' : 'spalte']}';
+    final soll = (art.startsWith('karte_') ? karten : spalten).putIfAbsent(id, _Soll.new);
+    if (neu) soll.neu = a;
+    soll.titel = a['titel'] ?? soll.titel;
+    soll.beschreibung = a['beschreibung'] ?? soll.beschreibung;
+    switch (art) {
       case 'spalte_neu':
-        final n = neueSpalten.where((x) => (neueId == null || x.$1 == neueId) && _gleich(x.$2, a['titel'])).firstOrNull;
-        if (n != null) neueSpalten.remove(n);
-        probe.pruefe(n != null, 'neue Spalte „${a['titel']}" fehlt');
-      case 'spalte_umbenennen':
-        probe.pruefe(s != null && _gleich(s.$2, a['titel']),
-            'Spalte ${a['spalte']} heißt „${s?.$2}", nicht „${a['titel']}"');
-      case 'spalte_loeschen':
-        probe.pruefe(s == null, 'Spalte ${a['spalte']} ist noch da');
+        inSpalte[id] = [];
+        a['nach'] == null ? folge.add(id) : soll.stellen(folge, id, a['nach']);
       case 'spalte_verschieben':
-        final i = ids.indexOf('${a['spalte']}');
-        probe.pruefe(i >= 0 && (nachWeg || (nach == 0 ? i == 0 : i > 0 && ids[i - 1] == '$nach')),
-            'Spalte ${a['spalte']} steht nicht ${nach == 0 ? 'am Anfang' : 'hinter Spalte $nach'}');
+        if (folge.contains(id)) soll.stellen(folge, id, a['nach']);
+      case 'spalte_loeschen':
+        folge.remove(id);
+        inSpalte.remove(id);
       case 'karte_neu':
-        final n = neueKarten
-            .where((k) =>
-                (neueId == null || k.id == neueId) &&
-                '${k.spalte}' == '${a['spalte']}' &&
-                _gleich(k.titel, a['titel']) &&
-                beschreibungGleich(k, a['beschreibung']))
-            .firstOrNull;
-        if (n != null) neueKarten.remove(n);
-        probe.pruefe(n != null, 'neue Karte „${a['titel']}" fehlt in Spalte ${a['spalte']} oder weicht ab');
-      case 'karte_aendern':
-        final k = karten['${a['karte']}'];
-        probe.pruefe(
-            k != null &&
-                (a['titel'] == null || _gleich(k.titel, a['titel'])) &&
-                beschreibungGleich(k, a['beschreibung']),
-            'Karte ${a['karte']} ${k == null ? 'fehlt' : 'zeigt nicht den neuen Text'}');
-      case 'karte_loeschen':
-        probe.pruefe(!karten.containsKey('${a['karte']}'), 'Karte ${a['karte']} ist noch da');
+        final ziel = inSpalte['${a['spalte']}'];
+        ziel == null ? soll.nichtIn = '${a['spalte']}' : ziel.insert(0, id);
       case 'karte_verschieben':
-        final folge = [for (final k in s?.$3 ?? const <KanbanKarte>[]) '${k.id}'];
-        final i = folge.indexOf('${a['karte']}');
-        probe.pruefe(i >= 0 && (nachWeg || (nach == 0 ? i == 0 : i > 0 && folge[i - 1] == '$nach')),
-            'Karte ${a['karte']} steht nicht in Spalte ${a['spalte']}${nachWeg ? '' : nach == 0 ? ' oben' : ' hinter Karte $nach'}');
+        final alt = spalteVon(id), ziel = inSpalte['${a['spalte']}'];
+        soll.nichtIn = ziel == null ? '${a['spalte']}' : null;
+        if (alt == null || ziel == null) break;
+        inSpalte[alt]!.remove(id);
+        soll.stellen(ziel, id, a['nach']);
+      case 'karte_loeschen':
+        inSpalte[spalteVon(id)]?.remove(id);
+    }
+  }
+
+  final probe = Probe();
+  final istFolge = [for (final s in nachher) '${s.$1}'];
+  final istSpalten = {for (final s in nachher) '${s.$1}': s};
+  final istKarten = {for (final s in nachher) for (final k in s.$3) '${k.id}': k};
+  final davor = {for (final s in vorher) for (final k in s.$3) '${k.id}': k};
+  final neueSpalten = nachher.where((s) => !vorher.any((v) => v.$1 == s.$1)).toList();
+  final neueKarten = [for (final k in istKarten.values) if (!davor.containsKey('${k.id}')) k];
+
+  for (final MapEntry(key: id, value: soll) in spalten.entries) {
+    final s = istSpalten[id];
+    if (!folge.contains(id)) {
+      // Neu und wieder gelöscht, ohne bekannte Nummer: nicht wiederzufinden.
+      if (!id.startsWith('neu')) probe.pruefe(s == null, 'Spalte $id ist noch da');
+    } else if (soll.neu != null) {
+      final n = neueSpalten
+          .where((x) => (id.startsWith('neu') || '${x.$1}' == id) && _gleich(x.$2, soll.titel))
+          .firstOrNull;
+      if (n != null) neueSpalten.remove(n);
+      final falsch = n != null && !id.startsWith('neu') && soll.stelleFalsch(folge, istFolge, id);
+      probe.pruefe(
+          n != null && !falsch,
+          n == null
+              ? 'neue Spalte „${soll.titel}" fehlt'
+              : 'neue Spalte „${soll.titel}" steht nicht${soll.stelle(folge, id, 'Spalte')}');
+    } else {
+      final alt = vorher.where((v) => '${v.$1}' == id).firstOrNull?.$2;
+      final falsch = [
+        if (s == null)
+          'Spalte $id fehlt'
+        else ...[
+          if (soll.titel != null && !_gleich(s.$2, soll.titel)) 'Spalte $id heißt „${s.$2}", nicht „${soll.titel}"',
+          if (soll.titel == null && s.$2 != alt) 'Spalte $id: Titel hat sich geändert, obwohl nicht genannt',
+          if (soll.stelleFalsch(folge, istFolge, id)) 'Spalte $id steht nicht${soll.stelle(folge, id, 'Spalte')}',
+        ],
+      ];
+      probe.pruefe(falsch.isEmpty, falsch.join('; '));
+    }
+  }
+
+  for (final MapEntry(key: id, value: soll) in karten.entries) {
+    final k = istKarten[id];
+    final spalte = spalteVon(id);
+    if (soll.neu case final a?) {
+      if (spalte == null && soll.nichtIn == null) {
+        if (!id.startsWith('neu')) probe.pruefe(k == null, 'Karte $id ist noch da');
+        continue;
+      }
+      final n = neueKarten
+          .where((x) =>
+              (id.startsWith('neu') || '${x.id}' == id) &&
+              '${x.spalte}' == (spalte ?? soll.nichtIn) &&
+              _gleich(x.titel, a['titel']) &&
+              (a['beschreibung'] == null || _klartext(x.beschreibung) == _klartext('${a['beschreibung']}')))
+          .firstOrNull;
+      if (n != null) neueKarten.remove(n);
+      probe.pruefe(n != null, 'neue Karte „${a['titel']}" fehlt in Spalte ${a['spalte']} oder weicht ab');
+    } else if (spalte == null) {
+      probe.pruefe(k == null, 'Karte $id ist noch da');
+    } else {
+      final alt = davor[id];
+      final falsch = [
+        if (k == null)
+          'Karte $id fehlt'
+        else ...[
+          if (soll.titel != null && !_gleich(k.titel, soll.titel)) 'Karte $id: Titel ist nicht „${soll.titel}"',
+          if (soll.titel == null && k.titel != alt?.titel) 'Karte $id: Titel hat sich geändert, obwohl nicht genannt',
+          if (soll.beschreibung != null && _klartext(k.beschreibung) != _klartext('${soll.beschreibung}'))
+            'Karte $id: Beschreibung zeigt nicht den neuen Text',
+          if (soll.beschreibung == null && _inhaltsStand(k.beschreibung) != _inhaltsStand(alt?.beschreibung ?? ''))
+            'Karte $id: Beschreibung hat sich geändert, obwohl nicht genannt',
+          if (soll.nichtIn != null)
+            'Karte $id steht nicht in Spalte ${soll.nichtIn}'
+          else if ('${k.spalte}' != spalte ||
+              soll.stelleFalsch(inSpalte[spalte]!, [for (final x in istSpalten[spalte]?.$3 ?? const <KanbanKarte>[]) '${x.id}'], id))
+            'Karte $id steht nicht in Spalte $spalte${soll.verschoben ? soll.stelle(inSpalte[spalte]!, id, 'Karte') : ''}',
+        ],
+      ];
+      probe.pruefe(falsch.isEmpty, falsch.join('; '));
     }
   }
   return probe;

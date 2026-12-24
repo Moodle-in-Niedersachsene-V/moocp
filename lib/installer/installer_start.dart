@@ -63,6 +63,10 @@ Future<void> alleAnmeldedatenLoeschen(InstallerOrte orte) async {
     } catch (_) {
       // Ein Profil ohne Eintrag oder ohne Schlüsselbund: weiter mit dem nächsten.
     }
+    try {
+      // Auch die gespeicherte SSO-Sitzung (E41).
+      await Anmeldedaten.sitzungLoeschen(kennung: k, adresse: a);
+    } catch (_) {}
   }
 }
 

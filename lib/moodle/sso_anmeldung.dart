@@ -13,6 +13,10 @@ import 'dart:async';
 import 'anmelde_browser.dart';
 import 'moodle_zugang.dart' show MoodleFehler;
 
+/// Was von einer SSO-Sitzung gespeichert wird (E41, anmeldedaten.dart): die
+/// Cookies der Instanz und die Instanzadresse, an die allein sie gehen.
+typedef SsoStand = ({String instanzadresse, Map<String, String> cookies});
+
 /// Warum eine SSO-Anmeldung ohne Ergebnis endete.
 enum SsoAbbruchGrund {
   browserGeschlossen('Browser geschlossen'),

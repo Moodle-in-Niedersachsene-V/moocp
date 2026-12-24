@@ -89,9 +89,10 @@ class Profil {
   /// Version, die das Feld nicht kennt: [Anmeldeart.passwort].
   final Anmeldeart anmeldeart;
 
-  /// „Anmeldung aufrechterhalten (solange die App läuft)“: nur bei
-  /// [Anmeldeart.sso] von Bedeutung. Gespeichert wird nur dieser Haken, nie
-  /// eine Sitzung oder ein Cookie.
+  /// „Anmeldung aufrechterhalten (auch nach einem Neustart)“: nur bei
+  /// [Anmeldeart.sso] von Bedeutung. Hier im Profil
+  /// steht nur dieser Haken, nie ein Cookie; die Sitzung liegt im geschützten
+  /// Speicher (anmeldedaten.dart).
   final bool anmeldungAufrechterhalten;
 
   /// Felder anderer Versionen, die dieses Profil nicht auswertet.

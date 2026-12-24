@@ -199,6 +199,13 @@ class MoodleAnmeldungAbgelehnt extends MoodleFehler {
   MoodleAnmeldungAbgelehnt(super.meldung);
 }
 
+/// Die Prüfung einer übernommenen Sitzung ([MoodleZugang._ssoPruefen]) hat
+/// eindeutig ergeben, dass sie nicht angemeldet ist: Formular, Gast oder eine
+/// Umleitung (#638).
+class _SitzungNichtAngenommen extends MoodleFehler {
+  _SitzungNichtAngenommen(super.meldung);
+}
+
 /// Die Sitzung einer SSO-Anmeldung (E41) ist abgelaufen und die Lehrkraft hat
 /// sich nicht neu angemeldet. Ein Passwort gibt es nicht, mit dem die App sich
 /// neu anmelden könnte; die Lehrkraft meldet sich im Browser neu an.
@@ -3328,6 +3335,44 @@ class MoodleZugang {
   /// ([ssoWarnung]), mit Haken verlängert er selbst.
   bool ssoAufrechterhalten = false;
 
+  /// Sagt der Oberfläche, was von der SSO-Sitzung zu speichern ist (E41): den
+  /// neuen Stand, oder null zum Löschen. Gerufen wird es sofort im Moment der
+  /// Änderung, damit ein späteres Löschen nie von einem früheren Speichern
+  /// überholt wird. Der Stand enthält Cookies: nie protokollieren.
+  void Function(SsoStand? stand)? ssoStandGeaendert;
+
+  /// Die Sitzung wird gerade beendet: nichts mehr speichern.
+  bool _sitzungEndet = false;
+
+  /// Die gespeicherte Sitzung ist noch nicht bestätigt
+  /// ([ssoWiederherstellen]).
+  bool _sitzungWirdGeprueft = false;
+
+  /// Zählt [abmelden]: Eine Antwort aus einer beendeten Sitzung ändert nichts
+  /// mehr.
+  int _abmeldungen = 0;
+
+  int _anmeldungen = 0;
+
+  /// Ändert sich mit jedem Anmeldeversuch und jedem Abmelden: Wer vorher
+  /// gewartet hat, sieht daran, dass er überholt ist.
+  int get anmeldeStand => _anmeldungen + _abmeldungen;
+
+  /// Der Haken wurde gesetzt oder weggenommen.
+  void ssoAufrechterhaltenAendern(bool an) {
+    ssoAufrechterhalten = an;
+    if (an) {
+      _ssoStandMelden();
+    } else {
+      ssoStandGeaendert?.call(null);
+    }
+  }
+
+  void _ssoStandMelden() {
+    if (!ssoAufrechterhalten || !_sso || !angemeldet || _sitzungEndet || _cookies.isEmpty) return;
+    ssoStandGeaendert?.call((instanzadresse: _instanz!.anzeige, cookies: Map.of(_cookies)));
+  }
+
   /// Fragt die Lehrkraft kurz vor dem Ablauf, ob sie weiterarbeitet (wahr =
   /// „Weiterarbeiten“). Der zweite Wert erfüllt sich, wenn die Frage
   /// gegenstandslos ist; der Dialog schließt sich dann. Ohne Antwort-Weg
@@ -3492,7 +3537,7 @@ class MoodleZugang {
   /// Angemeldet und die Sitzung gilt. Während eine SSO-Sitzung abgelaufen ist
   /// und die Neuanmeldung der Lehrkraft aussteht, ist es falsch (die
   /// Oberfläche bietet dann die Anmeldung an).
-  bool get angemeldet => _angemeldet && _ssoErneuerung == null;
+  bool get angemeldet => _angemeldet && _ssoErneuerung == null && !_sitzungWirdGeprueft;
 
   /// Die Anmeldung besteht, auch während eine SSO-Sitzung abgelaufen ist und die
   /// Neuanmeldung aussteht: Prüfungen von Bindung, Plugin und Vorgängen scheitern
@@ -3656,6 +3701,7 @@ class MoodleZugang {
     String passwort, {
     String? erwarteteInstanzadresse,
   }) async {
+    _anmeldungen++;
     final b = Instanzadresse.ausAnmeldung(adresse);
     if (b == null) throw MoodleFehler(Instanzadresse.inputProblem(adresse)!);
     // Ohne Angaben gar nicht erst fragen: Jeder Fehlversuch zählt bei Moodle
@@ -3828,6 +3874,39 @@ class MoodleZugang {
     await _ssoDurchfuehren(starter, abbruch, frist: frist);
   }
 
+  /// Stellt eine gespeicherte SSO-Sitzung wieder her (E41, #638): Cookies
+  /// setzen und mit derselben Prüfung wie nach der Rückkehr aus dem Browser
+  /// bestätigen; einer Umleitung folgt die App nicht. Wahr: angemeldet. Falsch:
+  /// Die Sitzung gilt eindeutig nicht mehr. Wirft bei einem Ausgang, der nichts
+  /// darüber sagt (Netz, Schutzdienst, Serverfehler), und [NichtAngemeldet],
+  /// wenn währenddessen abgemeldet oder neu angemeldet wurde. Ein Browser
+  /// öffnet sich nie.
+  Future<bool> ssoWiederherstellen(String adresse, Map<String, String> cookies) async {
+    _ssoInstanzSetzen(_ssoInstanz(adresse, http: _testInstanz));
+    abmelden(stillschweigend: true);
+    final abmeldungen = _abmeldungen;
+    _sitzungWirdGeprueft = true;
+    _cookies.addAll(cookies);
+    _sso = true;
+    try {
+      await _ssoPruefen();
+    } catch (e) {
+      if (abmeldungen != _abmeldungen) throw NichtAngemeldet();
+      abmelden(stillschweigend: true);
+      if (e is _SitzungNichtAngenommen) return false;
+      rethrow;
+    } finally {
+      _sitzungWirdGeprueft = false;
+    }
+    if (abmeldungen != _abmeldungen) throw NichtAngemeldet();
+    _waechterStarten();
+    protokoll.eintrag(Art.anmeldung, 'SSO-Sitzung wiederhergestellt: angemeldet bei ${_instanz!.host}');
+    _ssoStandMelden();
+    _anmeldungMelden();
+    unawaited(checkPrintPreparation());
+    return true;
+  }
+
   @visibleForTesting
   void sesskeyVergessenFuerTest() => _sesskey = null;
 
@@ -3867,6 +3946,8 @@ class MoodleZugang {
         Art.anmeldung,
         'SSO-Anmeldung abgeschlossen: angemeldet bei ${_instanz!.host}',
       );
+      // Ohne Haken ist ein Stand von früher damit auch weg.
+      ssoAufrechterhaltenAendern(ssoAufrechterhalten);
       _anmeldungMelden();
       unawaited(checkPrintPreparation());
     } on SsoAbgebrochen catch (e) {
@@ -3910,16 +3991,19 @@ class MoodleZugang {
     if (r.status == 200 &&
         (r.text.contains('name="logintoken"') ||
             RegExp(r'"userId":1\b').hasMatch(r.text))) {
-      throw MoodleFehler(
+      throw _SitzungNichtAngenommen(
         'Moodle zeigt weiter die Anmeldeseite: Der Browser war nur als Gast bei Moodle angemeldet. '
         'Bitte noch einmal im Browser anmelden und dabei bis auf eine Seite von Moodle warten.',
       );
     }
     if (r.status != 200 || _sesskey == null || _eigeneId == null) {
-      throw MoodleFehler(
-        'Moodle hat die Anmeldung nicht bestätigt. Bitte noch einmal im Browser anmelden und '
-        'dabei bis auf eine Seite von Moodle warten.',
-      );
+      const meldung =
+          'Moodle hat die Anmeldung nicht bestätigt. Bitte noch einmal im Browser anmelden und '
+          'dabei bis auf eine Seite von Moodle warten.';
+      // Eine Umleitung heißt abgemeldet (zum Anbieter); alles andere sagt
+      // darüber nichts.
+      if (r.status >= 300 && r.status < 400) throw _SitzungNichtAngenommen(meldung);
+      throw MoodleFehler(meldung);
     }
     _anmeldeseiteGeprueft = true;
     _printScript = scriptFindingIn(r.text);
@@ -3932,6 +4016,10 @@ class MoodleZugang {
   /// App den sesskey nicht, bleibt es beim Verwerfen hier. Fehler dabei sind
   /// kein Grund, die Sitzung hier zu behalten.
   Future<void> abmeldenInMoodle() async {
+    // Zuerst: Weder der Cookie aus der Abmeldeantwort noch eine gleichzeitige
+    // Anfrage darf das Gespeicherte wiederbeleben.
+    _sitzungEndet = true;
+    ssoStandGeaendert?.call(null);
     // Bei abgelaufener Sitzung gibt es in Moodle nichts mehr abzumelden.
     if (_sso && _angemeldet && _ssoErneuerung == null && _instanz != null) {
       final key = _sesskey;
@@ -3955,6 +4043,8 @@ class MoodleZugang {
   /// SSO-Anmeldung, [_ssoDurchfuehren]) lässt sie weiter warten und behält dafür
   /// auch die Anmeldeart.
   void abmelden({bool stillschweigend = false, bool wartendeBehalten = false}) {
+    _abmeldungen++;
+    _sitzungEndet = false;
     _waechter?.stoppen();
     _waechter = null;
     if (!wartendeBehalten) {
@@ -4371,6 +4461,7 @@ class MoodleZugang {
       c = Completer<void>()..future.ignore();
       _ssoErneuerung = c;
       _waechter?.stoppen();
+      ssoStandGeaendert?.call(null);
       protokoll.eintrag(Art.anmeldung, 'SSO-Sitzung abgelaufen -- neue Anmeldung im Browser nötig');
     } else if (_hinweisOffen) {
       return;
@@ -5164,6 +5255,7 @@ class MoodleZugang {
       ..userAgent = 'moocp (lokal)'
       ..connectionTimeout = verbindungsgrenze;
     final dauer = Stopwatch()..start();
+    final abmeldungen = _abmeldungen;
     var phase = 'Verbindung';
     var empfangen = 0;
     var gesendet = 0;
@@ -5269,13 +5361,18 @@ class MoodleZugang {
       // Abgebrochen, etwa durch Abmelden: keine Cookies der beendeten Sitzung
       // übernehmen.
       if (abgebrochen) throw abbruchFehler();
-      for (final c in res.cookies) {
-        if (c.value.isEmpty || c.value == 'deleted') {
-          _cookies.remove(c.name);
-        } else {
-          _cookies[c.name] = c.value;
+      var neuerStand = false;
+      if (abmeldungen == _abmeldungen) {
+        for (final c in res.cookies) {
+          if (c.value.isEmpty || c.value == 'deleted') {
+            neuerStand |= _cookies.remove(c.name) != null;
+          } else {
+            neuerStand |= _cookies[c.name] != c.value;
+            _cookies[c.name] = c.value;
+          }
         }
       }
+      if (neuerStand) _ssoStandMelden();
       final bytes = BytesBuilder(copy: false);
       var zuGross = false;
       await for (final d in stromMitAntwortgrenze(res, _antwortgrenze, timer: _antwortTimer)) {

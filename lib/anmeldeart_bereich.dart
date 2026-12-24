@@ -130,7 +130,7 @@ class AnmeldeartBereich extends StatelessWidget {
                 value: anmeldungAufrechterhalten,
                 onChanged: gesperrt ? null : (v) => aufAufrechterhalten(v ?? false),
               ),
-              const Expanded(child: Text('Anmeldung aufrechterhalten (solange die App läuft)')),
+              const Expanded(child: Text('Anmeldung aufrechterhalten (auch nach einem Neustart)')),
             ],
           ),
         )),
@@ -138,7 +138,13 @@ class AnmeldeartBereich extends StatelessWidget {
           oben(const Text('Im Browser angemeldet'))
         else ...[
           ...erklaerung,
-          oben(Text('Gespeichert wird nichts: Nach einem Neustart melden Sie sich neu an.', style: klein), 4),
+          oben(Text(
+            anmeldungAufrechterhalten
+                ? 'Gespeichert wird nur die Sitzung bei Moodle, verschlüsselt auf diesem Rechner. War die App '
+                    'länger aus, als eine Sitzung dauert, melden Sie sich neu an.'
+                : 'Gespeichert wird nichts: Nach einem Neustart melden Sie sich neu an.',
+            style: klein,
+          ), 4),
           if (!weitergeleitet)
             oben(Center(
               child: TextButton(

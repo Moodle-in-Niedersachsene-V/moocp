@@ -113,7 +113,7 @@ void main() {
     testWidgets('Knopf, Haken und keine Passwortfelder', (t) async {
       await zeigen(t, art: Anmeldeart.sso, browser: () {});
       expect(find.text('Im Browser anmelden'), findsOneWidget);
-      expect(find.text('Anmeldung aufrechterhalten (solange die App läuft)'), findsOneWidget);
+      expect(find.text('Anmeldung aufrechterhalten (auch nach einem Neustart)'), findsOneWidget);
       expect(find.text('Passwortfelder'), findsNothing);
     });
 

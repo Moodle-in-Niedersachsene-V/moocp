@@ -41,6 +41,7 @@ import '../log.dart';
 import '../plattform/plattform.dart' show zwischenablageMitHtml;
 import 'auswertung.dart';
 import 'codeausnahme.dart';
+import 'script_template.dart';
 import 'elemente.dart';
 import 'formeln.dart';
 import 'formular.dart';
@@ -1894,8 +1895,10 @@ Future<Aenderung?> _vorbereiten(
   // In einer Frage gibt es keine Elemente; dort zeichnet STACK.
   final istFrage = ziel.art == Zielart.frage;
   final ordnerName = p.basename(quelle);
+  // A block the app has just built itself from a script template (E51) is not
+  // code of the AI.
   final text = codeImTextBefunde(
-    lokal,
+    {for (final e in lokal.entries) e.key: ScriptBlocks.without(e.value)},
     alt: alt,
     feldart: istFrage ? Feldart.frage : Feldart.kursinhalt,
     ort: (k) => '$ordnerName/$k.html',
@@ -1926,7 +1929,7 @@ Future<Aenderung?> _vorbereiten(
   ];
   // Ein Feld, das geschrieben wird, darf keinen Formelfehler haben -- auch
   // keinen, der schon in Moodle stand (formeln.dart).
-  formelnPruefen({for (final k in zuSchreiben) k: lokal[k]!});
+  formelnPruefen({for (final k in zuSchreiben) k: ScriptBlocks.without(lokal[k]!)});
   // In einer Frage wirken STACK-Blöcke; nichts davon darf von außen laden
   // (stack_skripte.dart).
   if (istFrage) {
@@ -2034,7 +2037,7 @@ Future<Aenderung?> _vorbereiten(
   final vergleich = <Zeile>[];
   final einzelheiten = <String>[?droppedRangesHint];
   for (final k in zuSchreiben) {
-    final v = zeilenVergleich(normalisiert(alt[k]!), normalisiert(lokal[k]!));
+    final v = zeilenVergleich(normalisiert(ScriptBlocks.summarized(alt[k]!)), normalisiert(ScriptBlocks.summarized(lokal[k]!)));
     einzelheiten.add(
       '$k: ${v.gleich ? "Text unverändert" : "${v.neu} Zeile(n) neu, ${v.weg} Zeile(n) weg"}',
     );

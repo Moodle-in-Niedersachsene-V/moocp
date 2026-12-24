@@ -11,7 +11,10 @@
 
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
+
 import '../mcp/werkzeugquelle.dart';
+import '../moodle/script_template.dart';
 import 'beschreibung.dart';
 
 /// Ein einzelner Zusatzadress-Eintrag als Recht (ohne `grund`): Muster und Art.
@@ -67,6 +70,7 @@ class PluginRechte {
     required this.fuerKiAktionen,
     required this.updateQuellen,
     this.programm = true,
+    this.scriptTemplates = const {},
   });
 
   factory PluginRechte.ausBeschreibung(PluginBeschreibung b) => PluginRechte(
@@ -80,7 +84,15 @@ class PluginRechte {
         }),
         updateQuellen: List.unmodifiable(b.updateQuellen),
         programm: b.programm != null,
+        scriptTemplates: Set.unmodifiable({for (final t in b.scriptTemplates) templateKey(t)}),
       );
+
+  /// The key of one version of a script template in [scriptTemplates].
+  static String templateKey(ScriptTemplate t) => '${t.id}:${sha256.convert(utf8.encode(t.fingerprint))}';
+
+  /// The script templates the teacher has seen (E51). A new or changed one
+  /// counts as extended.
+  final Set<String> scriptTemplates;
 
   final bool werkzeuge;
   final Set<ZusatzadresseRecht> zusatzadressen;
@@ -110,13 +122,15 @@ class PluginRechte {
     final andereQuellen = jsonEncode(neu.updateQuellen) != jsonEncode(updateQuellen);
     final andererWegZurKi = neu.hatWegZurKi != hatWegZurKi;
     final hatNeuesProgramm = neu.programm && !programm;
-    if (hatNeueAdresse || hatNeueWerkzeuge || hatNeueAktion || hatNeuesProgramm || andererWegZurKi || andereQuellen) {
+    final newTemplate = neu.scriptTemplates.any((t) => !scriptTemplates.contains(t));
+    if (newTemplate || hatNeueAdresse || hatNeueWerkzeuge || hatNeueAktion || hatNeuesProgramm || andererWegZurKi || andereQuellen) {
       return PluginRechteVergleich.erweitert;
     }
     final gleich = neu.werkzeuge == werkzeuge &&
         neu.programm == programm &&
         neu.zusatzadressen.length == zusatzadressen.length &&
-        neu.fuerKiAktionen.length == fuerKiAktionen.length;
+        neu.fuerKiAktionen.length == fuerKiAktionen.length &&
+        neu.scriptTemplates.length == scriptTemplates.length;
     return gleich ? PluginRechteVergleich.unveraendert : PluginRechteVergleich.verringert;
   }
 
@@ -133,6 +147,7 @@ class PluginRechte {
       'fuerKiAktionen': aktionen,
       'updateQuellen': updateQuellen,
       'programm': programm,
+      if (scriptTemplates.isNotEmpty) 'scriptTemplates': scriptTemplates.toList()..sort(),
     };
   }
 
@@ -144,6 +159,8 @@ class PluginRechte {
     final quellen = j['updateQuellen'];
     final programm = j['programm'] ?? true;
     if (programm is! bool) return null;
+    final templates = j['scriptTemplates'] ?? const [];
+    if (templates is! List || templates.any((t) => t is! String)) return null;
     if (werkzeuge is! bool || adressenRoh is! List || aktionenRoh is! List) return null;
     if (quellen is! List || quellen.any((q) => q is! String)) return null;
     final adressen = <ZusatzadresseRecht>{};
@@ -163,6 +180,7 @@ class PluginRechte {
       fuerKiAktionen: Set.unmodifiable(aktionen),
       updateQuellen: List.unmodifiable(quellen.cast<String>()),
       programm: programm,
+      scriptTemplates: Set.unmodifiable(templates.cast<String>()),
     );
   }
 }

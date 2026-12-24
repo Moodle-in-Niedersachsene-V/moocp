@@ -4254,6 +4254,46 @@
         "execution": {
           "taskSupport": "forbidden"
         }
+      },
+      {
+        "name": "skript_einbauen",
+        "description": "Setzt die feste Skript-Vorlage eines Plugins an den Anfang eines Textfelds einer Aktivität (Textseite: page, sonst introeditor) oder ersetzt dort deren frühere Fassung. Den Programmcode liefert allein das Plugin; du nennst vorlage („plugin/kennung“, steht im Skill des Plugins; eine unbekannte Angabe nennt die vorhandenen) und werte. Freigabe wie bei aendern. Der Hinweis in der Antwort gehört an die Lehrkraft. Nie selbst geschriebene Skripte so einbauen.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "cmid": {
+              "description": "Aktivität: cmid, die Zahl hinter mod/<typ>/view.php?id= (oder aus kurs_uebersicht)",
+              "type": "integer"
+            },
+            "vorlage": {
+              "description": "„plugin/kennung“ der Vorlage",
+              "type": "string"
+            },
+            "werte": {
+              "description": "Platzhalter der Vorlage als {Name: Text}; Adressen nur https auf einem Server der Vorlage.",
+              "type": "object",
+              "additionalProperties": true
+            },
+            "feld": {
+              "description": "Optional: Editorfeld, etwa introeditor oder page.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "cmid",
+            "vorlage"
+          ]
+        },
+        "annotations": {
+          "title": "Skript eines Plugins einbauen",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
       }
     ]
   }

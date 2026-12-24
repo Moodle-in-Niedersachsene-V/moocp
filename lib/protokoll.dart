@@ -48,6 +48,21 @@ class Protokoll extends ChangeNotifier {
   /// Ansicht liest bei jedem Eintrag hier.
   List<Eintrag> get eintraege => UnmodifiableListView(_eintraege);
 
+  /// Notices the teacher is to see in the app until closing them: one per
+  /// inserted script of a plugin (E51).
+  List<String> get hinweise => UnmodifiableListView(_hinweise);
+  final List<String> _hinweise = [];
+
+  /// A notice for the app and the log.
+  void hinweis(String text) {
+    _hinweise.add(text);
+    eintrag(Art.schreiben, text);
+  }
+
+  void hinweisSchliessen(String text) {
+    if (_hinweise.remove(text)) notifyListeners();
+  }
+
   void eintrag(Art art, String text) {
     final e = Eintrag(_uhr(), art, text);
     _eintraege.add(e);
@@ -105,6 +120,9 @@ class _ProfilProtokoll extends Protokoll {
   @override
   void eintrag(Art art, String text) =>
       _wurzel.eintrag(art, profilnamenZeigen ? '[$_profil] $text' : text);
+
+  @override
+  void hinweis(String text) => _wurzel.hinweis(profilnamenZeigen ? '[$_profil] $text' : text);
 
   // Eine Sicht von einer Sicht liest dieselbe Einstellung wie die Wurzel.
   @override

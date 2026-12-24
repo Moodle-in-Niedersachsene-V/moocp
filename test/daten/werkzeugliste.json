@@ -3995,6 +3995,46 @@
         }
       },
       {
+        "name": "abgabebaustein_setzen",
+        "description": "Fügt den Abgabebaustein von moocp in die Beschreibung einer Aufgabe ein oder tauscht ihn gegen die aktuelle Fassung. Mit ihm trägt ein interaktives Element der Beschreibung seinen Stand ins Abgabefeld der Aufgabe ein und bekommt den gespeicherten Stand beim nächsten Besuch zurück; gespeichert und abgegeben wird mit Moodles Knöpfen. Das Werkzeug liest die Beschreibung selbst frisch und schreibt nur den Baustein und die nötigen Einstellungen (Abgabetaste, Online-Text ohne Wortgrenze, Beschreibung immer anzeigen, keine Gruppenabgabe, keine Zeitbegrenzung); Skript weder lesen noch mitgeben. einfuegen braucht genau ein Element, das den Nachrichtenkanal benutzt (Skill moodle: references/elemente.md); tauschen genügt, wenn die Lehrkraft meldet, dass das Abgeben aus dem Element nicht mehr geht. Fehlt der Baustein beim Tauschen, gibt es mehrere oder lässt sich eine Einstellung nicht setzen, ändert es nichts und nennt den Grund. Die Lehrkraft stimmt jedes Mal in der roten Codewarnung zu, danach kommt die Freigabe. Nur mit ausdrücklichem Wunsch der Lehrkraft. Ungeschriebene Änderungen im Ordner cm-<cmid> vorher mit aendern speichern, danach neu lesen.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "cmid": {
+              "description": "Aktivität: cmid, die Zahl hinter mod/<typ>/view.php?id= (oder aus kurs_uebersicht)",
+              "type": "integer"
+            },
+            "name": {
+              "description": "Der Name, wie er jetzt in Moodle steht (aus kurs_uebersicht). Passt er nicht zur Nummer, bricht das Werkzeug ab, bevor etwas geschieht.",
+              "type": "string"
+            },
+            "aktion": {
+              "description": "einfuegen = zum ersten Mal; tauschen = vorhandenen durch die aktuelle Fassung ersetzen",
+              "type": "string",
+              "enum": [
+                "einfuegen",
+                "tauschen"
+              ]
+            }
+          },
+          "required": [
+            "cmid",
+            "name",
+            "aktion"
+          ]
+        },
+        "annotations": {
+          "title": "Abgabebaustein setzen",
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
         "name": "forum_thema_anlegen",
         "description": "Veröffentlicht ein neues Thema (etwa eine Ankündigung) in einem vorhandenen Forum ohne Gruppenmodus. Sichtbares Schreiben und mögliche Mails: Freigabe ab „mittel“. Kein Sofortversand. Lädt keine Themenliste und nennt keine neuen IDs. Liest danach nur den eigenen Beitrag zurück und meldet „stimmt“ (verified: true), „weicht ab“ (Art, ohne Inhalt) oder „nicht geprüft“; Darstellung im Browser und Mailversand bleiben ungeprüft. Nichts wird nachgebessert. Nicht wiederholen; bei unklarem Ausgang sperrt E37 weitere Beiträge in diesem Forum.",
         "inputSchema": {

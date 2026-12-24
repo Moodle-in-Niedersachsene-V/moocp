@@ -1,0 +1,269 @@
+// The submission block without Moodle (lib/moodle/submission_block.dart,
+// submission_state.dart, E51): the encoding of the state, finding, recognising
+// and replacing the block, the messages an element may send, and the settings of
+// the assignment. The script itself runs in submission_block_browser_test.dart.
+// The forms are constructed, see hilfen/assign_pages.dart.
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:html/parser.dart' as html_parser;
+import 'package:moocp/codewarnung.dart';
+import 'package:moocp/moodle/auswertung.dart';
+import 'package:moocp/moodle/elemente.dart';
+import 'package:moocp/moodle/instanzadresse.dart';
+import 'package:moocp/moodle/moodle_zugang.dart';
+import 'package:moocp/moodle/submission_block.dart';
+import 'package:moocp/moodle/submission_block_script.dart';
+import 'package:moocp/moodle/submission_state.dart';
+
+import 'hilfen/assign_pages.dart';
+
+final _delivered = submissionBlockVersions[currentSubmissionBlockVersion]!;
+final _block = '<script>$_delivered</script>';
+const _older = '<script>/* moocp:abgabebaustein:0:anfang */ alt(); /* moocp:abgabebaustein:ende */</script>';
+
+Matcher _refuses(String text) => throwsA(isA<MoodleFehler>().having((e) => e.meldung, 'meldung', contains(text)));
+
+List<CodeRegel> _rules(String html, {String field = 'introeditor', String? modul = 'assign', String old = ''}) =>
+    [for (final b in codeImTextBefunde({field: html}, alt: {field: old}, modul: modul)) b.regel];
+
+BlockSettings _settings(void Function(AssignSettings s) change) {
+  final s = AssignSettings();
+  change(s);
+  return submissionBlockSettings(html_parser.parse('<form class="mform">${s.fields((h) => h)}</form>').querySelector('form')!);
+}
+
+void main() {
+  group('state', () {
+    test('comes back unchanged, with umlauts and characters outside the basic plane', () {
+      for (final state in ['{"a":1}', '{"t":"Größe µ 𝛀 „x“ \$\$ \\\\("}', 'x' * submissionStateMaxBytes]) {
+        final token = encodeSubmissionState(state)!;
+        expect(token, matches(RegExp(r'^MOOCP-STAND:1:[0-9a-f]{8}:[A-Za-z0-9+/]+=*$')));
+        expect(decodeSubmissionState(token), state);
+      }
+    });
+
+    test('has a fixed wording that the script shares', () {
+      expect(encodeSubmissionState('{"a":1}'), 'MOOCP-STAND:1:${_crcOf('eyJhIjoxfQ==')}:eyJhIjoxfQ==');
+    });
+
+    test('is refused when empty, too large, damaged or of another format', () {
+      expect(encodeSubmissionState(''), isNull);
+      expect(encodeSubmissionState('ä' * (submissionStateMaxBytes ~/ 2 + 1)), isNull);
+      final token = encodeSubmissionState('{"a":1}')!;
+      for (final broken in [
+        token.substring(0, token.length - 3),
+        token.replaceFirst('eyJ', 'eyK'),
+        token.replaceFirst(':1:', ':2:'),
+        token.replaceFirst('MOOCP', 'ANDERS'),
+        '$token:mehr',
+        'MOOCP-STAND:1:00000000:ä',
+        '',
+      ]) {
+        expect(decodeSubmissionState(broken), isNull, reason: broken);
+      }
+    });
+  });
+
+  group('delivered script', () {
+    test('carries its markers and its version', () {
+      for (final MapEntry(:key, :value) in submissionBlockVersions.entries) {
+        expect(value, startsWith('/* moocp:abgabebaustein:$key:anfang */'));
+        expect(value, endsWith('/* moocp:abgabebaustein:ende */'));
+      }
+    });
+
+    test('holds nothing that text filters of Moodle or a placeholder would change', () {
+      for (final value in submissionBlockVersions.values) {
+        for (final text in [r'$$', r'\', 'http:', 'https:', 'www.', '[[', '@@', '<!--', '</script', 'src="']) {
+          expect(value, isNot(contains(text)), reason: text);
+        }
+      }
+    });
+
+    test('makes no request, sends no form, ticks nothing and never touches the session key', () {
+      for (final value in submissionBlockVersions.values) {
+        for (final text in [
+          'fetch', 'XMLHttpRequest', 'sendBeacon', 'WebSocket', 'EventSource', 'import(', 'require(', '.submit(', //
+          'requestSubmit', '.click(', '.checked', 'sesskey', 'cookie', 'localStorage', 'eval(', 'innerHTML', 'submissionstatement',
+        ]) {
+          expect(value, isNot(contains(text)), reason: text);
+        }
+      }
+    });
+  });
+
+  group('exchange', () {
+    test('replaces an older version and leaves the rest as it is', () {
+      expect(replaceSubmissionBlock('<p>a</p>\n$_older<p>b</p>'), '<p>a</p>\n$_block<p>b</p>');
+      expect(replaceSubmissionBlock('<p>a</p>$_block'), '<p>a</p>$_block');
+    });
+
+    test('replaces a changed block together with what was added to its script', () {
+      final changed = '<script type="text/javascript">// <![CDATA[\n$_delivered\nfremd();\n// ]]></script>';
+      expect(replaceSubmissionBlock('<p>a</p>$changed'), '<p>a</p>$_block');
+    });
+
+    test('refuses none, several and incomplete markers', () {
+      expect(() => replaceSubmissionBlock('<p>a</p><script>x()</script>'), _refuses('kein Abgabebaustein'));
+      expect(() => replaceSubmissionBlock('$_older$_block'), _refuses('2 Abgabebausteine'));
+      expect(() => replaceSubmissionBlock('<script>/* moocp:abgabebaustein:1:anfang */ x();</script>'), _refuses('unvollständig'));
+      expect(() => replaceSubmissionBlock('$_block<p>/* moocp:abgabebaustein:ende */</p>'), _refuses('unvollständig'));
+    });
+
+    test('inserts only where there is none yet', () {
+      expect(insertSubmissionBlock('<p>a</p>\n'), '<p>a</p>\n$_block');
+      expect(() => insertSubmissionBlock('<p>a</p>$_older'), _refuses('schon ein Abgabebaustein'));
+    });
+  });
+
+  group('code check', () {
+    test('names the unchanged block in the description of an assignment', () {
+      final found = codeImTextBefunde({'introeditor': '<p>a</p>$_block'}, modul: 'assign', ort: (k) => 'cm-1/$k.html').single;
+      expect(found.regel, CodeRegel.submissionBlock);
+      expect(
+        found.zeile,
+        'cm-1/introeditor.html: Abgabebaustein von moocp, Fassung 1, unverändert: trägt den Stand des Elements ins '
+        'Abgabefeld ein und liest den gespeicherten Stand der angemeldeten Person',
+      );
+      expect(codeMeldung([found]), contains('Abgebrochen, nichts geschrieben'), reason: 'without consent it stays refused');
+    });
+
+    test('takes every deviation for free code', () {
+      for (final html in [
+        '<script>${_delivered.replaceFirst('var PROTOCOL = 1', 'var PROTOCOL = 2')}</script>',
+        '<script>$_delivered fremd();</script>',
+        '<script>fremd();$_delivered</script>',
+        '<script src="datei.js">$_delivered</script>',
+        '<script type="module">$_delivered</script>',
+        _older,
+      ]) {
+        expect(_rules(html), [CodeRegel.codeImText], reason: html.substring(0, 40));
+      }
+      expect(_rules('$_block$_block'), [CodeRegel.codeImText, CodeRegel.codeImText], reason: 'two blocks');
+    });
+
+    test('knows the block nowhere else', () {
+      expect(_rules(_block, modul: 'page'), [CodeRegel.codeImText]);
+      expect(_rules(_block, modul: null), [CodeRegel.codeImText]);
+      expect(_rules(_block, field: 'activityeditor'), [CodeRegel.codeImText]);
+      expect(
+        [for (final b in codeImTextBefunde({'introeditor': _block}, feldart: Feldart.frage)) b.regel],
+        [CodeRegel.codeImText],
+      );
+    });
+
+    test('still reports free code next to the block', () {
+      expect(_rules('$_block<script>fremd()</script><p onclick="x()">a</p>'),
+          [CodeRegel.submissionBlock, CodeRegel.codeImText, CodeRegel.codeImText]);
+    });
+
+    test('reading names the block instead of advising to remove it', () {
+      final read = feldAuswerten('introeditor', '<p>a</p>$_block', instanz: Instanzadresse.ausEingabe('https://moodle.schule.example')!);
+      expect('${read.befunde.zeilen}', contains('Abgabebaustein von moocp, Fassung 1'));
+      expect('${read.befunde.zeilen}', isNot(contains('läuft ohne Abschottung')));
+    });
+  });
+
+  group('element check', () {
+    String element(String code) => '<!DOCTYPE html><html><head></head><body><script>$code</script></body></html>';
+
+    test('allows exactly the documented messages', () {
+      expect(elementFehler(channelElement()), isEmpty);
+      for (final code in [
+        "parent.postMessage({ moocpSubmission: 1, type: 'register' }, '*');",
+        'window.parent.postMessage({moocpSubmission:1,type:"register"},"*")',
+        "parent.postMessage({ moocpSubmission: 1, type: 'submit', state: stand }, '*');",
+        "parent.postMessage({ moocpSubmission: 1, type: 'submit', state }, '*');",
+      ]) {
+        expect(elementFehler(element(code)), isEmpty, reason: code);
+      }
+    });
+
+    test('everything else that reaches for the page stays a finding', () {
+      for (final code in [
+        "parent.postMessage({ moocpSubmission: 1, type: 'other' }, '*');",
+        "parent.postMessage({ moocpSubmission: 2, type: 'register' }, '*');",
+        "parent.postMessage({ moocpSubmission: 1, type: 'register', mehr: 1 }, '*');",
+        "parent.postMessage({ moocpSubmission: 1, type: 'submit', state: hole() }, '*');",
+        "parent.postMessage({ moocpSubmission: 1, type: 'submit', state: parent.document }, '*');",
+        "parent.postMessage(nachricht, '*');",
+        "top.postMessage({ moocpSubmission: 1, type: 'register' }, '*');",
+        "opener.postMessage({ moocpSubmission: 1, type: 'register' }, '*');",
+        "parent.postMessage({ moocpSubmission: 1, type: 'register' }, '*'); parent.location = 'x';",
+        'parent.document.title;',
+      ]) {
+        expect(elementFehler(element(code)), [contains('Moodle-Seite')], reason: code);
+      }
+    });
+
+    test('the example for authors passes and is the same in the contract and in the skill', () {
+      String example(String path) => RegExp(r'```js\n(var beruehrt[\s\S]*?)```').firstMatch(File(path).readAsStringSync())![1]!;
+      final contract = example('docs/plugins/abgabe-aus-elementen.md');
+      expect(example('skills/gemeinsam/elemente.md'), contract);
+      expect(elementFehler(element(contract)), isEmpty);
+      expect(usesSubmissionChannel(element(contract)), isTrue);
+    });
+
+    test('an element uses the channel if it registers', () {
+      expect(usesSubmissionChannel(channelElement()), isTrue);
+      expect(usesSubmissionChannel(element('var a = 1;')), isFalse);
+    });
+  });
+
+  group('settings', () {
+    test('sets what is missing, in rows with several controls by their label', () {
+      final s = _settings((s) => s.timeLimit = true);
+      expect(s.refusals, isEmpty);
+      expect(s.frozen, isEmpty);
+      expect(s.changes, {
+        'submissiondrafts': '1',
+        'submissionplugins': {'Texteingabe online': 'ja'},
+        'assignsubmission_onlinetext_wordlimit_group': {'Aktivieren': 'nein'},
+        'alwaysshowdescription': 'ja',
+        'timelimit': {'Aktivieren': 'nein'},
+      });
+    });
+
+    test('changes nothing when everything fits', () {
+      final s = _settings((s) => s
+        ..drafts = true
+        ..onlineText = true
+        ..wordLimit = false
+        ..alwaysShow = true);
+      expect(s.changes, isEmpty);
+      expect(s.refusals, isEmpty);
+    });
+
+    test('switches the group submission off', () {
+      expect(_settings((s) => s.team = true).changes, containsPair('teamsubmission', '0'));
+    });
+
+    test('names the settings Moodle has frozen', () {
+      final s = _settings((s) => s
+        ..drafts = true
+        ..frozen = true);
+      expect(s.frozen, [contains('submissiondrafts'), contains('teamsubmission')]);
+      expect(s.changes.keys, isNot(contains('submissiondrafts')));
+    });
+
+    test('refuses when the instance does not offer online text', () {
+      final form = html_parser
+          .parse('<form>${AssignSettings().fields((h) => h).replaceAll('assignsubmission_onlinetext_enabled', 'anderes')}</form>')
+          .querySelector('form')!;
+      expect(submissionBlockSettings(form).refusals, [contains('assignsubmission_onlinetext_enabled')]);
+    });
+  });
+}
+
+/// CRC-32 written out, so that the test does not repeat the library it checks.
+String _crcOf(String text) {
+  var crc = 0xFFFFFFFF;
+  for (final c in text.codeUnits) {
+    crc ^= c;
+    for (var k = 0; k < 8; k++) {
+      crc = (crc >> 1) ^ (crc.isOdd ? 0xEDB88320 : 0);
+    }
+  }
+  return (crc ^ 0xFFFFFFFF).toRadixString(16).padLeft(8, '0');
+}

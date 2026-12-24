@@ -25,6 +25,7 @@ import 'elemente.dart';
 import 'formeln.dart';
 import 'instanzadresse.dart';
 import 'stack_skripte.dart';
+import 'submission_block.dart';
 
 String kurz(String s, [int max = 160]) {
   final t = s.replaceAll(RegExp(r'\s+'), ' ').trim();
@@ -427,7 +428,13 @@ Feldauswertung feldAuswerten(String feld, String html,
     a.befunde.add('Skript', f);
   }
   // Code direkt im Text (elemente.dart); srcdoc meldet der Rahmen selbst.
+  final block = feld == 'introeditor' ? unchangedSubmissionBlock(html) : null;
   for (final s in skriptstellen(html)) {
+    if (block != null && s == block.script) {
+      a.befunde.add('Skript', 'Abgabebaustein von moocp, Fassung ${block.version}, unverändert (E51): bewusst '
+          'eingesetzt, stehen lassen');
+      continue;
+    }
     if (RegExp(r'^<\w+ srcdoc=').hasMatch(s)) continue;
     a.befunde.add('Skript', '${kurz(s, 60)}: läuft ohne Abschottung bei jedem Betrachter, auch der Lehrkraft -- '
         'die App schreibt keinen neuen Code in den Text; Interaktives als Element');

@@ -921,14 +921,16 @@ Future<({
   Map<String, Map<String, List<int>>> bereiche,
   Map<String, List<int>> dateien,
 })>
-quelleLesen(String? quelle, {required String kopf}) async {
+quelleLesen(String? quelle, {required String kopf, String? modul}) async {
   if (quelle == null) {
     return (felder: <String, String>{}, bereiche: <String, Map<String, List<int>>>{}, dateien: <String, List<int>>{});
   }
   final felder = felderIn(quelle);
   formelnPruefen(felder);
   final ordnerName = p.basename(quelle);
-  final befunde = [...codeImTextBefunde(felder, ort: (k) => '$ordnerName/$k.html', ordner: ordnerName)];
+  final befunde = [
+    ...codeImTextBefunde(felder, ort: (k) => '$ordnerName/$k.html', ordner: ordnerName, modul: modul),
+  ];
   final fehlend = {
     for (final h in felder.values)
       for (final n in eingebunden(h))
@@ -1073,7 +1075,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
         '{"kurs": Kursnummer, "name": "Kursname"}. Nichts angelegt.');
   }
   final quelle = ordner == null ? null : imArbeitsordner(ordner, arbeitsordner);
-  final inhalt = await quelleLesen(quelle, kopf: elementKopfFuer(moodle));
+  final inhalt = await quelleLesen(quelle, kopf: elementKopfFuer(moodle), modul: typ);
   Map<String, dynamic>? kartenVorlage;
   ({String svgcode, String placestore})? erwarteteKarte;
   if (typ == 'learningmap') {
@@ -1629,7 +1631,7 @@ bool _dateienGeaendert(String quelle, String stand) {
 }
 
 /// Das Hauptformular aus dem gespeicherten Stand (`.stand`-Ordner); null, wenn es fehlt.
-dom.Element? _gespeichertesFormular(String stand) {
+dom.Element? gespeichertesFormular(String stand) {
   final datei = File(p.join(stand, 'formular.html'));
   return datei.existsSync()
       ? hauptformular(html_parser.parse(datei.readAsStringSync()))
@@ -1647,7 +1649,7 @@ void _pruefeStand(
   Iterable<String> einstellungen, {
   bool nurGruppeneinstellungen = false,
 }) {
-  final vorher = _gespeichertesFormular(stand);
+  final vorher = gespeichertesFormular(stand);
   final werte = vorher == null ? <MapEntry<String, String>>[] : formularFelder(vorher);
   final vorherModul = wertIn(werte, 'modulename');
   final nurGruppen = MoodleZugang.nurGruppenModule;
@@ -1887,9 +1889,9 @@ Future<Aenderung?> _vorbereiten(
   final vorgang = Schreibdatensatz(moodle, ziel);
   if (vorgang.offen) throw MoodleFehler(vorgang.hinweis);
   final stand = p.join(quelle, '.stand');
-  final gespeichertesFormular = _gespeichertesFormular(stand);
-  final gespeicherteArt = gespeichertesFormular == null ? null :
-      wertIn(formularFelder(gespeichertesFormular), 'modulename');
+  final gespeichert = gespeichertesFormular(stand);
+  final gespeicherteArt = gespeichert == null ? null :
+      wertIn(formularFelder(gespeichert), 'modulename');
   if (MoodleZugang.optionsModule.containsKey(gespeicherteArt) &&
       _dateienGeaendert(quelle, stand)) {
     throw MoodleFehler('${typName(gespeicherteArt)}: Bilder und Dateien ändern wird nicht unterstützt. Nichts gespeichert.');
@@ -1952,6 +1954,7 @@ Future<Aenderung?> _vorbereiten(
     feldart: istFrage ? Feldart.frage : Feldart.kursinhalt,
     ort: (k) => '$ordnerName/$k.html',
     ordner: ordnerName,
+    modul: ziel.art == Zielart.aktivitaet ? gespeicherteArt : null,
   );
   final codeBefunde = [...text];
   codeBefunde.addAll(elementeVorbereiten(quelle, lokal, elementKopfFuer(moodle), stand: stand));

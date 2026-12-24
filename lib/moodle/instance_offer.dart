@@ -58,6 +58,7 @@ class InstanceOffer {
 }
 
 const _toolsByModule = {
+  'assign': ['abgabebaustein_setzen'],
   'learningmap': ['lernlandkarte_zielkontext', 'lernlandkarte_verknuepfungen_setzen'],
   'board': ['board_lesen', 'board_aendern'],
   'kanban': ['kanban_lesen', 'kanban_aendern'],

@@ -73,6 +73,7 @@ import 'instanzadresse.dart';
 import 'lokale_datei.dart';
 import 'moodle_zugang.dart';
 import 'stack_skripte.dart';
+import 'submission_block.dart';
 
 const String kopfAnfang = '<!-- moocp: Kopf des Elements, setzt die App -->';
 const String kopfEnde = '<!-- /moocp -->';
@@ -167,7 +168,9 @@ typedef ElementBefund = ({String? adresse, String satz});
 /// von Entwürfen (`lernsituation_pruefen`) bilden daraus je ihren Wortlaut.
 List<ElementBefund> elementBefunde(String text, {ElementMuster muster = _dartMuster}) {
   final t = ohneKopf(text);
-  final code = _code(t, muster);
+  // The messages of the submission channel (E51) are allowed in exactly the
+  // documented wording; whatever else reaches for the page stays a finding.
+  final code = withoutSubmissionMessages(_code(t, muster), muster: muster);
   final aus = <ElementBefund>[];
   RegExp bauen(String text, bool gross, bool mehrzeilig) => muster(text, gross, mehrzeilig, false);
   void wenn(String muster, String satz, {bool gross = false, bool nurCode = false}) {
@@ -395,20 +398,34 @@ List<String> rahmenRisiken(String markup) {
 /// Stelle, an der Code läuft, einen neuen Rahmen ohne Abschottung, in Fragen
 /// ein Element. [felder]: Feldname -> HTML; [alt]: der Stand beim Lesen (leer
 /// beim Anlegen); was schon in Moodle stand, darf bleiben. [ort] nennt die
-/// Fundstelle zum Feldnamen. Rufen Schreibwege, bevor etwas an Moodle geht, und
-/// geben die Befunde an `codeSchranke` (codeausnahme.dart).
+/// Fundstelle zum Feldnamen. [modul]: the activity type the fields belong to;
+/// only the description of an assignment may carry the submission block of moocp
+/// (E51), which then is a finding of its own instead of free code. Rufen
+/// Schreibwege, bevor etwas an Moodle geht, und geben die Befunde an
+/// `codeSchranke` (codeausnahme.dart).
 List<CodeBefund> codeImTextBefunde(
   Map<String, String> felder, {
   Map<String, String> alt = const {},
   Feldart feldart = Feldart.kursinhalt,
   String Function(String schluessel)? ort,
   String ordner = '',
+  String? modul,
 }) {
   final befunde = <CodeBefund>[];
   for (final e in felder.entries) {
     final wo = ort == null ? '${e.key}.html' : ort(e.key);
     final vorher = alt[e.key] ?? '';
+    final block = modul == 'assign' && e.key == 'introeditor' ? unchangedSubmissionBlock(e.value) : null;
     for (final s in _dazu(skriptstellen(e.value), skriptstellen(vorher))) {
+      if (block != null && s == block.script) {
+        befunde.add(CodeBefund(
+          CodeRegel.submissionBlock,
+          '$wo: Abgabebaustein von moocp, Fassung ${block.version}, unverändert: trägt den Stand des Elements ins '
+              'Abgabefeld ein und liest den gespeicherten Stand der angemeldeten Person',
+          ordner: ordner,
+        ));
+        continue;
+      }
       befunde.add(CodeBefund(CodeRegel.codeImText, '$wo: ${kurz(s, 80)}', ordner: ordner,
           eigeneRisiken: feldart == Feldart.frage ? [CodeRegel.codeImText.risiko, _frageRisiko] : const []));
     }
@@ -449,7 +466,7 @@ String codeMeldung(List<CodeBefund> befunde) {
 
   return [
     gruppe(
-      {CodeRegel.codeImText, CodeRegel.rahmen, CodeRegel.elementInFrage},
+      {CodeRegel.codeImText, CodeRegel.submissionBlock, CodeRegel.rahmen, CodeRegel.elementInFrage},
       'Abgebrochen, nichts geschrieben: Code ohne Abschottung.',
       'Code im Text oder in einem offenen Rahmen liefe in der Sitzung jedes Betrachters, auch der Lehrkraft. '
           'Interaktives gehört als Element in einen abgeschotteten Rahmen (Skill moodle: references/elemente.md). '

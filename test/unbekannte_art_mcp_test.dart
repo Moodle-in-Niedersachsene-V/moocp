@@ -128,6 +128,15 @@ void main() {
     expect(doppel.gruppenmodus[_forum], 2);
   });
 
+  test('Unterabschnitt: Moodle zeigt das Formular des Abschnitts ohne Aktivitätsart, das ist keine unbekannte Art', () async {
+    doppel.seiten['/course/modedit.php'] = (_) => '<form class="mform" action="/course/editsection.php" method="post">'
+        '<input type="hidden" name="sesskey" value="${MoodleDoppel.sesskey}"><input type="hidden" name="id" value="5">'
+        '${_zeile('name', 'Abschnittsname', 'text', '<input type="text" name="name" value="ZZ Unterabschnitt">')}'
+        '${_zeile('hidden', 'ZZ Schalter', 'selectyesno', '<select name="hidden"><option value="0" selected>ZZ Wert</option></select>')}</form>';
+    expect(await lesen(32), isNot(contains('kennt die Art')));
+    expect(abgelegt(), contains('ZZ Wert'));
+  });
+
   test('keine Änderung: nichts geschrieben, nicht gefragt', () async {
     await lesen();
     final a = await stand.ohneFreigabe('aendern', aufruf({'name': _name, 'groupmode': 'Keine Gruppen'}));

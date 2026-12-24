@@ -3,6 +3,8 @@
 // Felder danach. Was Moodle selbst neu vergibt oder mitändert, steht hier und
 // in den Artbeschreibungen, sonst nirgends.
 
+import 'dart:convert';
+
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 
@@ -39,10 +41,18 @@ const Map<String, Set<String>> _mitgeaendert = {
 final _entwurf = RegExp(r'draftfile\.php/\d+/user/draft/\d+/');
 final _datumsteil = RegExp(r'^(.*)\[(day|month|year|hour|minute)\]$');
 
+bool _leererBaum(String wert) {
+  try {
+    return jsonDecode(wert) case {'c': []};
+  } on FormatException {
+    return false;
+  }
+}
+
 /// Moodle speichert einen leeren Baum der Voraussetzungen als leeres Feld
 /// (availability/classes/info.php).
 String _wert(String feld, String wert) {
-  if (feld == 'availabilityconditionsjson' && RegExp(r'"c"\s*:\s*\[\s*\]').hasMatch(wert)) return '';
+  if (feld == 'availabilityconditionsjson' && _leererBaum(wert)) return '';
   return wert.replaceAll(_entwurf, 'draftfile.php/');
 }
 

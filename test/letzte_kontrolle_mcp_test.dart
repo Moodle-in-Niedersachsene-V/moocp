@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moocp/moodle/formular_kontrolle.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 
 import 'hilfen/moodle_doppel.dart';
@@ -19,7 +20,7 @@ class _Doppel extends MoodleDoppel {
   bool beschreibungZeigen = false;
   String bemerkung = 'ZZ Bemerkung';
   String geheim = _geheimAlt;
-  int gruppenmodus = 0;
+  int modusWert = 0;
   int revision = 1;
   int ladungen = 0;
 
@@ -81,8 +82,8 @@ class _Doppel extends MoodleDoppel {
         '${_zeile('Bemerkung', 'text', '<input type="text" name="bemerkung" value="$bemerkung">')}'
         '${_zeile('Kennwort', 'passwordunmask', '<input type="password" name="password" value="$geheim">')}'
         '${_zeile('Gruppenmodus', 'select', '<select name="groupmode">'
-            '<option value="0"${gruppenmodus == 0 ? ' selected' : ''}>Keine Gruppen</option>'
-            '<option value="1"${gruppenmodus == 1 ? ' selected' : ''}>Getrennte Gruppen</option></select>')}'
+            '<option value="0"${modusWert == 0 ? ' selected' : ''}>Keine Gruppen</option>'
+            '<option value="1"${modusWert == 1 ? ' selected' : ''}>Getrennte Gruppen</option></select>')}'
         '${_zeile('Erwarteter Abschluss', 'date_time_selector', '<select name="completionexpected[minute]">'
             '<option value="${ladungen % 60}" selected>${ladungen % 60}</option></select>'
             '<input type="checkbox" name="completionexpected[enabled]" value="1">')}'
@@ -103,6 +104,25 @@ Future<Map<String, Object?>> _vorbereiten() async {
 }
 
 void main() {
+  test('Lernlandkarte anlegen: die gewürfelte Kartenkennung ist keine Abweichung, eine andere Einstellung schon', () {
+    List<MapEntry<String, String>> formular(String kennung, {String breite = '100'}) => [
+          const MapEntry('modulename', 'learningmap'),
+          const MapEntry('add', 'learningmap'),
+          MapEntry('svgcode', '<svg id="learningmap-svgmap-$kennung"></svg>'),
+          MapEntry('placestore', '{"mapid":"$kennung"}'),
+          MapEntry('zzbreite', breite),
+        ];
+    expect(uebrigeFelderAbweichung(formular('a1'), formular('b2'), gespeichert: false), isEmpty);
+    expect(uebrigeFelderAbweichung(formular('a1'), formular('b2', breite: '50'), gespeichert: false), ['zzbreite']);
+  });
+
+  test('ein leerer Ast in den Voraussetzungen zählt nicht als leerer Baum', () {
+    List<MapEntry<String, String>> formular(String baum) => [MapEntry('availabilityconditionsjson', baum)];
+    expect(uebrigeFelderAbweichung(formular('{"op":"&","c":[]}'), formular('')), isEmpty);
+    expect(uebrigeFelderAbweichung(formular('{"op":"&","c":[{"op":"|","c":[]},{"type":"date"}]}'), formular('')),
+        ['availabilityconditionsjson']);
+  });
+
   setUp(() async {
     _doppel = _Doppel();
     _stand = await SchreibPruefstand.starten(_doppel);
@@ -148,7 +168,7 @@ void main() {
       _doppel.beschreibungZeigen = true;
       _doppel.bemerkung = 'ZZ umgeschrieben';
       _doppel.geheim = _geheimNeu;
-      _doppel.gruppenmodus = 1;
+      _doppel.modusWert = 1;
     };
     final a = await _stand.mitFreigabe('aendern', await _vorbereiten(), ja: true);
     expect(a.antwort, contains('verified: false'));

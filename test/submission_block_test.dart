@@ -178,6 +178,7 @@ void main() {
         ('<script src="a.js"></script>', '<script src="b.js"></script>'),
         ('<script>x()</script>', '<script type="module">x()</script>'),
         ('<svg><script href="a.js"></script></svg>', '<svg><script href="b.js"></script></svg>'),
+        ('''<script a='x" src="evil.js'></script>''', '<script a="x" src="evil.js"></script>'),
         ('<svg><script xlink:href="a.js"></script></svg>', '<svg><script xlink:href="b.js"></script></svg>'),
       ]) {
         expect(_rules(now, old: old), [CodeRegel.codeImText], reason: now);

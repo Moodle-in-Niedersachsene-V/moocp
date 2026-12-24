@@ -1,4 +1,5 @@
 // Alle Artbeschreibungen (E50). Eine Art, die hier fehlt, ist unbekannt.
+import 'abstimmung.dart';
 import 'artbeschreibung.dart';
 import 'aufgabe.dart';
 import 'befragung.dart';
@@ -32,6 +33,7 @@ final List<Artbeschreibung> artbeschreibungen = List.unmodifiable([
   datei,
   unterkurs,
   befragung,
+  abstimmung,
   lernlandkarte,
   gruppenwahl,
   collabora,

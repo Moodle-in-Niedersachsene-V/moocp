@@ -4,7 +4,7 @@ Status: gilt. Ergänzt [E7](0007-anmeldedaten.md) für macOS und Linux; unter Wi
 
 ## Entscheidung
 
-Auf dem Mac liegt das Passwort im Schlüsselbund des Benutzers, über `flutter_secure_storage` mit `usesDataProtectionKeychain: false` (`lib/anmeldedaten.dart`). Der Haken und der Benutzername liegen wie unter Windows in `shared_preferences`. Es gelten dieselben Grenzen wie in E7: gespeichert wird nur nach einer erfolgreichen Anmeldung, und das Passwort geht nie über MCP hinaus und nie ins Protokoll (A2).
+Auf dem Mac liegt das Passwort im Schlüsselbund des Benutzers, über `flutter_secure_storage` mit `usesDataProtectionKeychain: false` (`lib/anmeldedaten.dart`). Der Haken und der Benutzername liegen wie unter Windows in `shared_preferences`. Es gelten dieselben Grenzen wie in E7: gespeichert wird nur nach einer erfolgreichen Anmeldung, und das Passwort geht nie über MCP hinaus und nie ins Protokoll (A2). Die gespeicherte SSO-Sitzung ([E41](0041-sso-anmeldung-ueber-die-moodle-seite.md)) liegt im selben Speicher.
 
 Gründe nach dem Kommentar in `lib/anmeldedaten.dart`: Die Datenschutz-Schlüsselbundgruppe verlangt eine Team-ID zum Signieren, und ein Bau ohne Konto hat keine – auch das ausgelieferte Disk-Image nicht (E24). Die Entscheidung gilt für den Entwicklerbau; ob sie für eine Veröffentlichung hält, ist nicht geprüft.
 

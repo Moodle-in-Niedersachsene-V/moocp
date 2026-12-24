@@ -418,7 +418,7 @@ _Englisch_: SSO sign-in
 _Vermeiden_: OIDC-Login, Webanmeldung
 
 **Anmeldung aufrechterhalten**
-Die Wahl der Lehrkraft, dass die App eine Moodle-Sitzung nach SSO-Anmeldung am Leben hält, solange die App läuft. Gespeichert wird dabei nichts; nach einem Neustart der App meldet sich die Lehrkraft neu an.
+Die Wahl der Lehrkraft, dass die App eine Moodle-Sitzung nach SSO-Anmeldung am Leben hält und sie über Neustart und Update hinweg behält. Dafür speichert die App nur die Sitzungscookies der Instanz im sicheren Speicher des Systems; ist die Sitzung bei Moodle inzwischen abgelaufen, meldet sich die Lehrkraft neu an.
 _Englisch_: keep session alive
 _Nicht zu verwechseln mit_: Anmeldedaten speichern (bei Benutzername und Passwort).
 

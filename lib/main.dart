@@ -17,7 +17,7 @@ import 'package:window_manager/window_manager.dart';
 
 import 'anmeldeart_bereich.dart';
 import 'moodle/anmelde_browser_gesteuert.dart';
-import 'moodle/sso_anmeldung.dart' show SsoAbgebrochen;
+import 'moodle/sso_anmeldung.dart' show SsoAbgebrochen, SsoStand;
 import 'anmeldedaten.dart';
 import 'plattform/linux_schluesselbund.dart' show SchluesselbundFehler;
 import 'anmeldung.dart';
@@ -826,6 +826,11 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   /// möglich (#284).
   final _unklar = <Instanz, String>{};
 
+  /// Je Profil der letzte Hinweis, weil die SSO-Sitzung nicht gespeichert oder
+  /// wiederhergestellt wurde, und das letzte begonnene Speichern (E41).
+  final _sitzungHinweis = <Instanz, String>{};
+  final _sitzungSpeichern = <Instanz, Future<void>>{};
+
   /// Das Profil, dessen Formular gerade gewählt wird und bis zur Übernahme
   /// der geladenen Daten nichts annimmt, auch solange es auf den Versuch der
   /// Startrunde wartet (_profilWaehlen).
@@ -1097,6 +1102,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
       abgelehnt: (instanz, passwort) => _abgelehnt[instanz] = passwort,
       unklar: (instanz, passwort) => _unklar[instanz] = passwort,
       discardFailed: (instanz, error) => _discardFailed[instanz] = error,
+      sitzungHinweis: (instanz, hinweis) => _sitzungHinweis[instanz] = hinweis,
     );
     await _mcpStarten();
     _praesenzAnbieten();
@@ -1627,10 +1633,12 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   Future<void> _gespeichertAnmelden() async {
     final instanz = _aktiv;
     final profil = _profil;
-    // Ein SSO-Profil speichert nichts und meldet nie von selbst an (E41). Die
-    // Anmeldeseite wird gelesen, damit sein Knopf ihren Text trägt.
+    // Ein SSO-Profil meldet nie von selbst an (E41); nur eine gespeicherte
+    // Sitzung wird wiederhergestellt. Sonst wird die Anmeldeseite gelesen, damit
+    // sein Knopf ihren Text trägt.
     if (profil.anmeldeart == Anmeldeart.sso) {
-      unawaited(_erkennen());
+      await _ssoSitzungStarten(instanz);
+      if (!instanz.moodle.angemeldet) unawaited(_erkennen());
       return;
     }
     bool zielIstAktiv() =>
@@ -1692,6 +1700,66 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
       'Melde mit gespeicherten Anmeldedaten an',
     );
     await _anmelden(gespeichert: _gespeicherterAuftrag(instanz, profil, d));
+  }
+
+  /// Stellt die gespeicherte SSO-Sitzung des Profils wieder her (E41). Läuft
+  /// gerade der Versuch der Startrunde, wartet es nur auf ihn. Solange nimmt
+  /// das Formular dieses Profils nichts an (_wartet).
+  Future<void> _ssoSitzungStarten(Instanz instanz) async {
+    final laufend = _startVersuche[instanz];
+    if (laufend != null) {
+      await laufend;
+    } else {
+      _beansprucht.add(instanz);
+      final versuch = () async {
+        final hinweis = await ssoSitzungWiederherstellen(
+          instanz,
+          beginnt: () {
+            if (!mounted || !identical(instanz, _aktiv)) return;
+            setState(() {
+              _wartet = instanz;
+              _meldung = const LoginMessage.progress('Melde mit der gespeicherten Sitzung an …');
+            });
+          },
+        );
+        if (hinweis != null) {
+          _sitzungHinweis[instanz] = hinweis;
+        } else {
+          _sitzungHinweis.remove(instanz);
+        }
+      }();
+      _startVersuche[instanz] = versuch;
+      try {
+        await versuch;
+      } finally {
+        unawaited(_startVersuche.remove(instanz));
+      }
+    }
+    if (mounted && identical(instanz, _aktiv)) {
+      setState(() {
+        if (identical(_wartet, instanz)) _wartet = null;
+        final hinweis = _sitzungHinweis[instanz];
+        if (hinweis != null) {
+          _meldung = LoginMessage.warning(hinweis);
+        } else if (_meldung?.kind == LoginMessageKind.progress) {
+          _meldung = null;
+        }
+      });
+    }
+    if (instanz.moodle.angemeldet) await _mcpStarten();
+  }
+
+  /// Speichert oder löscht die SSO-Sitzung, wie der Zugang es meldet.
+  void _sitzungFesthalten(Instanz instanz, SsoStand? stand) {
+    _sitzungSpeichern[instanz] = ssoSitzungFesthalten(instanz, stand).then((hinweis) {
+      if (hinweis == null) {
+        _sitzungHinweis.remove(instanz);
+        return;
+      }
+      final neu = _sitzungHinweis[instanz] != hinweis;
+      _sitzungHinweis[instanz] = hinweis;
+      if (neu && mounted && identical(instanz, _aktiv)) setState(() => _meldung = LoginMessage.warning(hinweis));
+    });
   }
 
   /// Startet den MCP-Server, sobald die App eingerichtet und angemeldet ist
@@ -1939,6 +2007,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
         // Ein laufendes Speichern der Anmeldedaten zu Ende bringen; kurz
         // begrenzt, damit ein hängender Speicher das Schließen nicht aufhält.
         await _anmeldedatenSpeichern?.timeout(const Duration(seconds: 5));
+        await Anmeldedaten.vorgaengeAbwarten().timeout(const Duration(seconds: 5));
       } catch (_) {
         // Der Fehler steht schon bei der Anmeldung; hier zählt nur das Warten.
       }
@@ -2094,10 +2163,10 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
         identical(_profil, profil);
     if (!await _einrichtungPruefen()) return null;
     if (!zielIstAktiv()) return null;
-    // Ein SSO-Profil speichert nichts und meldet nie von selbst an (E41). Die
-    // Anmeldeseite wird gelesen, damit sein Knopf ihren Text trägt.
+    // Wie beim Start (_gespeichertAnmelden).
     if (profil.anmeldeart == Anmeldeart.sso) {
-      unawaited(_erkennen());
+      await _ssoSitzungStarten(instanz);
+      if (zielIstAktiv() && !instanz.moodle.angemeldet) unawaited(_erkennen());
       return null;
     }
     Anmeldedaten? geladen;
@@ -2239,6 +2308,9 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
         return;
       }
       profile[index] = geaendert;
+      if (Instanzadresse.ausAnmeldung(laufend.dienst.profil.adresse) != Instanzadresse.ausAnmeldung(geaendert.adresse)) {
+        _sitzungFesthalten(laufend, null);
+      }
       laufend.dienst.profil = geaendert;
     }
     widget.einstellungen.profile = profile;
@@ -2604,6 +2676,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   /// Klick der Lehrkraft.
   void _ssoHaken(Instanz instanz) {
     instanz.moodle.ssoAufrechterhalten = _profilFuer(instanz).anmeldungAufrechterhalten;
+    instanz.moodle.ssoStandGeaendert = (stand) => _sitzungFesthalten(instanz, stand);
     instanz.moodle.ssoWarnung = (rest, abbruch) => _ssoWarnen(instanz, rest, abbruch);
     instanz.moodle.ssoAbgelaufenHinweis = (grund, erledigt) => _ssoAbgelaufen(instanz, grund, erledigt);
   }
@@ -2843,7 +2916,8 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   /// Öffnet nach dem Klick der Lehrkraft den Browser der App mit der
   /// Anmeldeseite (E41). Nie beim Start, nie auf einen Auftrag der KI: Die
   /// Lehrkraft klickt, und sie klickt danach im Browser selbst den Knopf ihres
-  /// Anbieters. Nichts wird gespeichert.
+  /// Anbieters. Gespeichert wird höchstens die Sitzung, mit Haken
+  /// (_sitzungFesthalten).
   Future<void> _ssoAnmelden() async {
     if (_beschaeftigt || _moodle.angemeldet) return;
     if (!_checkLoginFields(password: false)) return;
@@ -2871,7 +2945,12 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
       }
       widget.einstellungen.profile = profile;
       await widget.einstellungen.speichern();
+      // Eine andere Adresse: Die gespeicherte Sitzung gehört nicht mehr dazu.
+      if (Instanzadresse.ausAnmeldung(adresse) != Instanzadresse.ausAnmeldung(profil.adresse)) {
+        _sitzungFesthalten(instanz, null);
+      }
       instanz.dienst.profil = profil.copyWith(adresse: adresse);
+      _sitzungHinweis.remove(instanz);
       await moodle.ssoAnmelden(
         adresse,
         starter: GesteuerterAnmeldeStarter(
@@ -2883,6 +2962,9 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
       // Was der Wechsel zu melden hat, bleibt stehen.
       _meldung = null;
       await _anmeldeartWechseln(Anmeldeart.sso, nachAnmeldung: instanz);
+      await _sitzungSpeichern[instanz];
+      final hinweis = _sitzungHinweis[instanz];
+      if (hinweis != null) _meldung = LoginMessage.warning(hinweis);
       _meldung ??= const LoginMessage.success('Im Browser angemeldet.');
     } on SsoAbgebrochen catch (e) {
       _meldung = LoginMessage.error('Die Anmeldung wurde nicht abgeschlossen (${e.grund.text}).');
@@ -3024,7 +3106,11 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
       }
     }
 
-    if (art != Anmeldeart.sso) return umstellen();
+    if (art != Anmeldeart.sso) {
+      _sitzungHinweis.remove(instanz);
+      _sitzungFesthalten(instanz, null);
+      return umstellen();
+    }
     // Ein SSO-Profil speichert nichts (E41).
     final hinweis = await aufSsoWechseln(
       altesProfil,
@@ -3038,7 +3124,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   }
 
   Future<void> _aufrechterhaltenAendern(bool an) async {
-    _moodle.ssoAufrechterhalten = an;
+    _moodle.ssoAufrechterhaltenAendern(an);
     _profilSetzen(_profil.mitAnmeldeart(_profil.anmeldeart, anmeldungAufrechterhalten: an));
     setState(() {});
     await widget.einstellungen.speichern();

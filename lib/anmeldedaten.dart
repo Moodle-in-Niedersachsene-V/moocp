@@ -42,8 +42,17 @@
 // Zurück zu 0.13 gilt dasselbe (E39); und weil 0.13 beim Abwählen des Hakens
 // die neuen Schlüssel stehen ließe, entfernt [laden] sie, wenn der Haken aus
 // ist.
+//
+// Gespeicherte SSO-Sitzung (E41): Mit dem Haken „Anmeldung aufrechterhalten“
+// liegen die Cookies der Instanz samt ihrer Instanzadresse je Profil im selben
+// sicheren Speicher wie die Passwörter ([_sitzung]). Die Instanzadresse ist
+// alles, was zum sicheren Wiederherstellen nötig ist: Die App sendet ihre
+// Cookies nur an sie. In shared_preferences steht nur, ob etwas dort liegt
+// ([_sitzungStand]), damit ein Start ohne gespeicherte Sitzung den
+// Schlüsselbund nicht anfasst.
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -52,8 +61,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'einstellungen_ort.dart';
 import 'moodle/instanzadresse.dart';
+import 'moodle/sso_anmeldung.dart' show SsoStand;
 import 'plattform/linux_schluesselbund.dart';
 import 'profil.dart';
+import 'testschalter.dart';
 import 'testzugang.dart';
 
 class Anmeldedaten {
@@ -61,6 +72,15 @@ class Anmeldedaten {
   static const _benutzer = 'anmeldung.instanzbenutzer';
   static const _instanzadresse = 'anmeldung.instanzadresse';
   static const _passwort = 'anmeldung.passwort';
+
+  /// Die SSO-Sitzung im sicheren Speicher.
+  static const _sitzung = 'anmeldung.sitzung';
+
+  /// In shared_preferences: „gespeichert“, oder „verworfen“, solange das
+  /// Löschen (oder ein Schreiben) nicht zu Ende ist -- dann wird nie gelesen.
+  static const _sitzungStand = 'anmeldung.sitzung_stand';
+  static const _gespeichert = 'gespeichert';
+  static const _verworfen = 'verworfen';
 
   /// Schlüssel älterer Versionen: nie gelesen, nur beim Speichern und Löschen
   /// entfernt (siehe oben).
@@ -325,6 +345,66 @@ class Anmeldedaten {
       instanzadresse: instanzadresse,
     );
   });
+
+  /// Wartet, bis alle begonnenen Lese- und Schreibvorgänge zu Ende sind (vor
+  /// dem Beenden der App).
+  static Future<void> vorgaengeAbwarten() => Future.wait(_speicherVorgaenge.values);
+
+  /// Speichert die SSO-Sitzung dieses Profils. Scheitert der sichere Speicher,
+  /// wirft es, und nichts davon wird später gelesen.
+  static Future<void> sitzungSpeichern(SsoStand stand, {required String kennung, required String adresse}) =>
+      _nacheinander(kennung, () async {
+        if (_ohneSpeicher(kennung, adresse)) return;
+        final prefs = await SharedPreferences.getInstance();
+        await _geschrieben(prefs.setString(_schluessel(_sitzungStand, kennung), _verworfen));
+        await _zugriff(() => _sicher.write(
+          key: _schluessel(_sitzung, kennung),
+          value: jsonEncode({'instanzadresse': stand.instanzadresse, 'cookies': stand.cookies}),
+        ));
+        await _geschrieben(prefs.setString(_schluessel(_sitzungStand, kennung), _gespeichert));
+      });
+
+  /// Die gespeicherte SSO-Sitzung, nur wenn sie zur Instanzadresse von
+  /// [adresse] gehört; gehört sie nicht dazu oder ist sie unbrauchbar, wird sie
+  /// gelöscht. Wirft [SchluesselbundFehler] bei unbenutzbarem Schlüsselbund.
+  static Future<SsoStand?> sitzungLaden({required String kennung, required String adresse}) =>
+      _nacheinander(kennung, () async {
+        if (_ohneSpeicher(kennung, adresse)) return null;
+        final prefs = await SharedPreferences.getInstance();
+        final stand = prefs.getString(_schluessel(_sitzungStand, kennung));
+        if (stand == null) return null;
+        if (stand == _gespeichert) {
+          final text = await _zugriff<String?>(() => _sicher.read(key: _schluessel(_sitzung, kennung)));
+          try {
+            final j = jsonDecode(text!) as Map<String, dynamic>;
+            final gespeichert = j['instanzadresse'] as String;
+            // http nur für das Moodle-Doppel der Tests.
+            final alt = Instanzadresse.ausEingabe(gespeichert, http: testbetriebAktiv);
+            if (alt != null && alt == Instanzadresse.ausAnmeldung(adresse, http: testbetriebAktiv)) {
+              return (instanzadresse: gespeichert, cookies: Map<String, String>.from(j['cookies'] as Map));
+            }
+          } catch (_) {
+            // Unbrauchbar: wie eine fremde Adresse.
+          }
+        }
+        await _sitzungEntfernen(prefs, kennung);
+        return null;
+      });
+
+  /// Entfernt die gespeicherte SSO-Sitzung.
+  static Future<void> sitzungLoeschen({required String kennung, String? adresse}) =>
+      _nacheinander(kennung, () async {
+        if (_ohneSpeicher(kennung, adresse)) return;
+        final prefs = await SharedPreferences.getInstance();
+        if (prefs.getString(_schluessel(_sitzungStand, kennung)) == null) return;
+        await _sitzungEntfernen(prefs, kennung);
+      });
+
+  static Future<void> _sitzungEntfernen(SharedPreferences prefs, String kennung) async {
+    await _geschriebenMitWiederholung(() => prefs.setString(_schluessel(_sitzungStand, kennung), _verworfen));
+    await _zugriff(() => _sicher.delete(key: _schluessel(_sitzung, kennung)), fehltIstEgal: true);
+    await _geschrieben(prefs.remove(_schluessel(_sitzungStand, kennung)));
+  }
 
   // Im Testbetrieb mit Testzugang (testzugang.dart) kommen die Zugangsdaten
   // aus der Datei, nicht aus dem Speicher, und das Testprofil trägt oft die

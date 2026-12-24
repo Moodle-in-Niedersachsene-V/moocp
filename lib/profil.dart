@@ -89,7 +89,7 @@ class Profil {
   /// Version, die das Feld nicht kennt: [Anmeldeart.passwort].
   final Anmeldeart anmeldeart;
 
-  /// „Anmeldung aufrechterhalten (solange die App läuft)“: nur bei
+  /// „Anmeldung aufrechterhalten (auch nach einem Neustart)“: nur bei
   /// [Anmeldeart.sso] von Bedeutung. Gespeichert wird nur dieser Haken, nie
   /// eine Sitzung oder ein Cookie.
   final bool anmeldungAufrechterhalten;

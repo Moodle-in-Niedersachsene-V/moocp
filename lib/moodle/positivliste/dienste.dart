@@ -12,10 +12,17 @@ const restzeitDienst = 'core_session_time_remaining';
 /// The service that reads back the own posts of a forum.
 const ownPostsService = 'mod_forum_get_discussion_posts_by_userid';
 
+/// Moodle's in-place editing; here only for the name of an activity.
+const renameService = 'core_update_inplace_editable';
+
+/// The course state actions that set the group mode of one activity.
+const groupModeActions = ['cm_nogroups', 'cm_separategroups', 'cm_visiblegroups'];
+
 /// Dienste, die etwas ändern -- fürs Protokoll.
 const Set<String> schreibendeDienste = {
   'mod_forum_add_discussion_post',
   'core_courseformat_update_course',
+  renameService,
   'mod_quiz_add_random_questions',
   'core_question_move_questions',
   'qbank_managecategories_move_category',
@@ -99,8 +106,16 @@ Map<String, bool Function(Map a)> dienste(PositivStand stand) => {
         'targetsectionid',
         'targetcmid',
       }) &&
-      kursAktionen.contains(a['action']) &&
-      a['ids'] is List,
+      (groupModeActions.contains(a['action'])
+          // Exactly one activity, and no target.
+          ? a.length == 3 && a['courseid'] is int && a['ids'] is List && (a['ids'] as List).length == 1 && (a['ids'] as List).single is int
+          : kursAktionen.contains(a['action']) && a['ids'] is List),
+  renameService: (a) =>
+      a.length == 4 &&
+      a['component'] == 'core_course' &&
+      a['itemtype'] == 'activityname' &&
+      a['itemid'] is int && (a['itemid'] as int) > 0 &&
+      a['value'] is String && (a['value'] as String).trim().isNotEmpty,
   // Die eigenen Kurse (wie im Block „Meine Kurse") -- Name und Nummer.
   'core_course_get_enrolled_courses_by_timeline_classification': (a) =>
       _nur(a, {'classification', 'limit', 'offset', 'sort'}),

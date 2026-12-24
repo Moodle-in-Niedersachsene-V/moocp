@@ -47,7 +47,7 @@ import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 import 'package:path/path.dart' as p;
 
-import 'artbeschreibung/arten.dart' show Aendern, artbeschreibung;
+import 'artbeschreibung/arten.dart' show Aendern, artbeschreibung, gemeinsam, gemeinsameMuster;
 import 'auswertung.dart';
 import 'formular.dart';
 import 'formular_schreiben.dart' show linkPfad;
@@ -340,6 +340,16 @@ class FormularGelesen {
     // nicht wie ein stiller Erfolg aussieht.
     if (ziel.art == Zielart.aktivitaet &&
         modul != null &&
+        artbeschreibung(modul) == null) {
+      b.writeln(
+        'Prüflücke: moocp kennt die Art „$modul" nicht. aendern ändert nur Name und Gruppenmodus '
+        '(name, groupmode); das Bearbeitungsformular wird nie gespeichert, alles andere steht in Moodle unter '
+        '„Einstellungen" der Aktivität.',
+      );
+      final ungeprueft = [for (final e in einstellungen) if (e.ungeprueft && e.label.isNotEmpty) e.label];
+      if (ungeprueft.isNotEmpty) b.writeln('Nicht geprüft, nur Beschriftung: ${ungeprueft.join(', ')}');
+    } else if (ziel.art == Zielart.aktivitaet &&
+        modul != null &&
         !const {Aendern.alleEinstellungen, Aendern.eigenesWerkzeug}
             .contains(artbeschreibung(modul)?.aendern)) {
       b.writeln(
@@ -347,11 +357,8 @@ class FormularGelesen {
             ? 'Prüflücke: Beschreibung und normale Optionen bestehender Aktivitäten sind änderbar. '
                   '${modul == 'choicegroup' ? 'Die ausgewählten Gruppen setzt die Einstellung gruppenauswahl, ihre Obergrenzen gruppenlimits. ' : ''}'
                   'Bilder und Dateien ändern sowie Anlegen werden nicht unterstützt.'
-            : artbeschreibung(modul)?.aendern == Aendern.nurGruppen
-            ? 'Prüflücke: Typ „$modul" ändert aendern nur in Gruppenmodus (groupmode), Gruppierung '
+            : 'Prüflücke: Typ „$modul" ändert aendern nur in Gruppenmodus (groupmode), Gruppierung '
                   '(groupingid) und Voraussetzungen (availabilityconditionsjson); alles andere ist gelesen, nicht änderbar. '
-                  'Die Verweisprüfung erfasst nur Textfelder; Auswahlfelder werden nicht geprüft.'
-            : 'Prüflücke: Typ „$modul" ist nicht schreibbar -- gelesen, nicht geändert (aendern lehnt ab). '
                   'Die Verweisprüfung erfasst nur Textfelder; Auswahlfelder werden nicht geprüft.',
       );
     }
@@ -892,10 +899,17 @@ Future<FormularGelesen> _formularInStandLesen(
   // saved or read.
   await gruppennamenImFormular(moodle, form, seite.kurs);
 
+  // An activity moocp has no description for (E50): only what Moodle gives
+  // every activity is read; of the rest the label, and nothing of it is stored.
+  // A subsection has no such form: Moodle leads to that of its section, which
+  // names no type.
+  final modulename = wert('modulename');
+  final unbekannteArt = ziel.art == Zielart.aktivitaet && modulename != null && artbeschreibung(modulename) == null;
+
   final felder = <GelesenesFeld>[];
   for (final ta in form.querySelectorAll('textarea')) {
     final n = ta.attributes['name'] ?? '';
-    if (!n.endsWith('[text]')) continue;
+    if (!n.endsWith('[text]') || (unbekannteArt && n != 'introeditor[text]')) continue;
     // Textarea ist RCDATA: .text liefert den Quelltext so, wie der Editor
     // ihn bekäme -- Entities aufgelöst, sonst unverändert.
     felder.add(
@@ -920,14 +934,32 @@ Future<FormularGelesen> _formularInStandLesen(
   for (final e in kopie.querySelectorAll('textarea[name="availabilityconditionsjson"]')) {
     e.text = profilwerteVerbergen(e.text);
   }
-  await File(p.join(ziel0.path, '.stand', 'formular.html'))
-      .writeAsString(kopie.outerHtml, encoding: utf8);
-  final bereicheRoh = dateibereiche(r.text);
+  // Of an unknown activity only what identifies it: its form can hold names.
+  final ablage = unbekannteArt
+      ? '<form class="mform">${[
+          for (final n in const ['modulename', 'course', 'update', 'name'])
+            '<input type="hidden" name="$n" value="${const HtmlEscape(HtmlEscapeMode.attribute).convert(wert(n) ?? '')}">'
+        ].join()}</form>'
+      : kopie.outerHtml;
+  await File(p.join(ziel0.path, '.stand', 'formular.html')).writeAsString(ablage, encoding: utf8);
+  final bereicheRoh = unbekannteArt ? <Map<String, Object?>>[] : dateibereiche(r.text);
   await File(p.join(ziel0.path, '.stand', 'dateibereiche.json')).writeAsString(
     const JsonEncoder.withIndent('  ').convert(bereicheRoh),
     encoding: utf8,
   );
-  final einstellungen = einstellungenLesen(form);
+  // A throwaway password (E49) stays readable, even of an activity without a description.
+  final wegwerf = wegwerfkennwoerter[wert('modulename')] ?? const <String>{};
+  final einstellungen = unbekannteArt
+      ? [
+          ...nurOffene(
+              einstellungenLesen(form),
+              (e) =>
+                  gemeinsam.containsKey(e.schluessel) ||
+                  gemeinsameMuster.keys.any((m) => RegExp(m).hasMatch(e.schluessel)) ||
+                  wegwerf.contains(e.schluessel)),
+          ...inhaltsZeilen(form, ausser: const {'introeditor'}),
+        ]
+      : einstellungenLesen(form);
   final editorFormate = <String, String>{};
   for (final text in form.querySelectorAll('textarea[name\$="[text]"]')) {
     final textName = text.attributes['name'];
@@ -1110,7 +1142,7 @@ Future<FormularGelesen> _formularInStandLesen(
     lernlandkarteTitel: titel,
     lernlandkarteZielstatus: lernlandkarteZielstatus,
     editorFormate: editorFormate,
-    mehrdeutigeAuswahl: mehrdeutigeAuswahlfelder(form),
+    mehrdeutigeAuswahl: unbekannteArt ? const [] : mehrdeutigeAuswahlfelder(form),
     werte: formularFelder(form),
   );
   await File(p.join(ziel0.path, 'uebersicht.json')).writeAsString(

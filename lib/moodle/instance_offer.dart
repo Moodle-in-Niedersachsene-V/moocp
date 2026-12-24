@@ -39,7 +39,6 @@ class InstanceOffer {
   Set<String> get hiddenTools => {
         for (final b in artbeschreibungen)
           if (missingModules.contains(b.modul)) ...b.eigeneWerkzeuge,
-        if (missingModules.contains('forum')) ..._forumTools,
         if (badgesOff) ..._badgeTools,
         if (completionOff) ..._courseBlockTools,
       };
@@ -58,9 +57,6 @@ class InstanceOffer {
         'nicht an.';
   }
 }
-
-/// Tools of an activity kind that has no description yet (E50).
-const _forumTools = ['forum_thema_anlegen', 'forum_antworten'];
 
 /// The only block so far shows completion progress.
 const _courseBlockTools = ['kursblock_lesen', 'kursblock_setzen', 'kursblock_entfernen'];
@@ -83,7 +79,6 @@ const _badgeTools = [
 Set<String> get _judgeable => {
       for (final b in artbeschreibungen)
         if (b.inAktivitaetsauswahl) b.modul,
-      'forum',
     };
 
 /// How many own courses the app asks at most, and how many courses with

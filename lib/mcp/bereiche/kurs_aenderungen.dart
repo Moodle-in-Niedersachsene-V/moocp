@@ -104,7 +104,7 @@ void kursAenderungenRegistrieren(
         'und availabilityconditionsjson bestehender Aktivitäten, keine Texte, Dateien, anderen Einstellungen oder unverändertes '
         'Neuspeichern; Optionen frisch aus dem Formular lesen. Gibt es die gewünschte Gruppierung '
         'im Kurs nicht, bricht das Werkzeug mit einer Rückfrage ab (gruppierung_anlegen). '
-        'Aktivitäten einer Art, die moocp nicht kennt (etwa Forum, externes Tool): nur einstellungen '
+        'Aktivitäten einer Art, die moocp nicht kennt (etwa Glossar, externes Tool): nur einstellungen '
         '{"name": "…"} und {"groupmode": "Keine Gruppen" | "Getrennte Gruppen" | "Sichtbare Gruppen"}, '
         'über Moodles Einzelaktionen; Texte und alle anderen Einstellungen ändert dort die Lehrkraft in Moodle.',
     parameter: {

@@ -58,6 +58,7 @@ import 'positivliste/erlaubt.dart';
 import 'positivliste/kursbadges.dart';
 import 'positivliste/namenssperre.dart' as namenssperre;
 import 'positivliste/positivliste.dart';
+import 'formular.dart' show wieBrowser;
 import 'formular_lesen.dart' show Seitenangaben;
 import 'gruppenueberschreibung_liste.dart';
 import 'sperrliste.dart';
@@ -2602,7 +2603,7 @@ class MoodleZugang implements PositivStand {
   Future<Antwort> senden(String pfad, Felder formular, {Set<String>? aendert, bool nurNachladen = false}) async {
     _pruefeAngemeldet();
     if (!nurNachladen) await _vorDemSpeichern(pfad, formular, aendert);
-    final r = await _roh('POST', _adresse(pfad), formular: formular);
+    final r = await _roh('POST', _adresse(pfad), formular: wieBrowser(formular));
     await _pruefeSitzungNachSchreiben(r);
     return r;
   }

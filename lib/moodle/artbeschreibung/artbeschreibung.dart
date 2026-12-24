@@ -32,10 +32,12 @@ class Einstellung {
       : wirkung = Wirkung.frei,
         zeichen = null,
         ohneDaten = null,
-        sonst = null;
+        sonst = null,
+        nieAuf = null,
+        grundNieAuf = null;
 
   /// [folge]: der Satz, was geschieht.
-  const Einstellung.personen(String this.folge, {this.zeichen, this.nichtBelegt})
+  const Einstellung.personen(String this.folge, {this.zeichen, this.nieAuf, this.grundNieAuf, this.nichtBelegt})
       : wirkung = Wirkung.wirktAufPersonen,
         ohneDaten = null,
         sonst = null;
@@ -47,20 +49,30 @@ class Einstellung {
   /// nichts entfernt.
   const Einstellung.loescht(String this.folge,
       {required String this.zeichen, required String this.ohneDaten, this.sonst, this.nichtBelegt})
-      : wirkung = Wirkung.kannDatenLoeschen;
+      : wirkung = Wirkung.kannDatenLoeschen,
+        nieAuf = null,
+        grundNieAuf = null;
 
   /// [folge]: warum moocp sie nie ändert. Beim Anlegen gilt das nicht von selbst.
   const Einstellung.gesperrt(String this.folge, {this.nichtBelegt})
       : wirkung = Wirkung.gesperrt,
         zeichen = null,
         ohneDaten = null,
-        sonst = null;
+        sonst = null,
+        nieAuf = null,
+        grundNieAuf = null;
 
   final Wirkung wirkung;
   final String? folge;
   final String? zeichen;
   final String? ohneDaten;
   final String? sonst;
+
+  /// Der eine Wert (value im Formular), auf den die App eine bestehende
+  /// Aktivität nie umstellt, weil Moodle dabei Daten löschte; [grundNieAuf]
+  /// sagt, welche.
+  final String? nieAuf;
+  final String? grundNieAuf;
 
   /// Was an der Wirkung nicht am Quelltext belegt ist; dann gilt die
   /// vorsichtigere.

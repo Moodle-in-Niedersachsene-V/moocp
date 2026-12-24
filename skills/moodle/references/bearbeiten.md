@@ -41,6 +41,8 @@ neu lesen und die Änderung am neuen Stand noch einmal anbringen.
 | `subsection` Unterabschnitt | — (Beschreibung danach über `abschnitt_lesen`/`aendern`) | — |
 | `learningmap` Lernlandkarte | `lernlandkarte.json` mit Orten und Wegen (`references/lernlandkarte.md`); `introeditor.html` optional | `bereiche/backgroundfile/` — das Hintergrundbild (Pflicht) |
 | `book`, `quiz`, `qbank`, `checklist`, `questionnaire`, `wiki`, `board`, `kanban` | `introeditor.html` optional | — |
+| `forum` Forum | `introeditor.html` die Beschreibung, optional | — |
+| `choice` Abstimmung | `introeditor.html` die Frage, optional | — (Antwortoptionen als Einstellung `antwortoptionen`) |
 
 Die häufigste Verwechslung: Der Inhalt einer Textseite gehört in `page.html`,
 nicht in `introeditor.html`. Bilder liegen immer in `dateien/` und stehen im
@@ -280,6 +282,40 @@ Nach dem Zielkurs fragen und ihn im Plan mit Nummer und Name nennen; nie selbst 
 | `grade` | Bewertung der Teilnahme, nur beim Anlegen: An einer bestehenden Befragung setzt die App es nicht an, weil „Keine Bewertung" die Spalte samt Noten löscht |
 
 Vorlagen (`create`) und `removeafter` (löscht alte Antworten) setzt die App nicht. Die Fragen stehen nicht im Formular: `references/aktivitaeten.md`.
+
+### Abstimmung (`choice`)
+
+| Schlüssel | Wofür, wann, was geschieht |
+|---|---|
+| `antwortoptionen` | die Optionen (beim Anlegen Pflicht) als Liste: `["Ja", "Nein"]`, mit Obergrenze `{"text": "Station A", "obergrenze": 4}`. Ändern: `{"id": 12, "text": "…", "obergrenze": 4}` mit der `id` aus `einstellungen.json`; ein Text ohne `id` kommt dazu, `{"id": 12, "entfernen": true}` entfernt; nicht Genanntes bleibt. **Entfernen oder Leeren löscht in Moodle die Antworten darauf:** Die App fragt dann auf jeder Stufe und lehnt ab, sobald abgestimmt wurde. Umsortieren geht nicht, und Texte zu tauschen vertauschte die Antworten. Ein geänderter Text behält die abgegebenen Antworten; nach dem ersten Abstimmen nur berichtigen, nicht umdeuten |
+| `limitanswers` | schaltet die Obergrenzen ein; Obergrenze 0 heißt dann, niemand kann die Option wählen |
+| `showavailable` | zeigt die freien Plätze |
+| `allowupdate` | Lernende dürfen ihre Wahl ändern |
+| `allowmultiple` | mehrere Optionen wählbar; eingefroren, sobald abgestimmt wurde |
+| `timeopen`, `timeclose`, `showpreview` | Zeitraum; Optionen schon vorher zeigen |
+| `showresults` | ob und wann Lernende die Ergebnisse sehen |
+| `publish` | Ergebnisse anonym oder mit Namen: Ein Wechsel gilt auch für schon Abgestimmtes, vorher ansprechen |
+| `showunanswered`, `includeinactive` | wer noch nicht gewählt hat; inaktiv Eingeschriebene in den Ergebnissen |
+| `display` | Optionen neben- oder untereinander |
+| `completionsubmit` | Abschluss durch Abstimmen |
+
+### Forum (`forum`)
+
+Beiträge schreibt nicht `aendern`, sondern `forum_thema_anlegen` und `forum_antworten`. Die App liest dabei weder Beiträge noch Themenliste.
+
+| Schlüssel | Wofür, wann, was geschieht |
+|---|---|
+| `type` | Forumstyp: Standardforum, jede Person ein Thema, Fragen und Antworten (erst selbst schreiben, dann lesen), Blog, eine einzelne Diskussion. Ein bestehendes Forum auf „eine einzelne Diskussion“ stellt die App nicht um: Moodle überschriebe einen Beitrag. Ist es schon eins, setzt Moodle bei jedem Speichern den ersten Beitrag auf Name und Beschreibung des Forums und das angemeldete Konto als Verfasser: im Plan nennen |
+| `forcesubscribe` | Abonnement: bei „verbindlich“ und „automatisch“ abonniert Moodle die Teilnehmenden, und sie bekommen Mails; im Plan ansprechen |
+| `trackingtype` | ob ungelesene Beiträge markiert werden |
+| `duedate`, `cutoffdate` | Fälligkeit; nach dem letzten Termin sind keine Beiträge mehr möglich |
+| `maxbytes`, `maxattachments` | Anhänge an Beiträgen |
+| `lockdiscussionafter` | sperrt Themen ohne neue Beiträge |
+| `blockperiod`, `blockafter`, `warnafter` | begrenzt, wie viel eine Person in einem Zeitraum schreibt |
+| `rsstype`, `rssarticles` | RSS-Feed des Forums, wo die Instanz ihn anbietet |
+| `assessed`, `scale`, `ratingtime`, `assesstimestart`, `assesstimefinish` | Beiträge einzeln bewerten |
+| `grade_forum`, `grade_forum_notify`, `gradecat_forum`, `gradepass_forum` | das Forum als Ganzes bewerten |
+| `displaywordcount` | Wortzahl unter Beiträgen |
 
 ### Test (`quiz`)
 

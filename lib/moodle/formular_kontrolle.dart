@@ -54,6 +54,9 @@ bool _leererBaum(String wert) {
 /// (availability/classes/info.php).
 String _wert(String feld, String wert) {
   if (feld == 'availabilityconditionsjson' && _leererBaum(wert)) return '';
+  // Leer beim Anlegen; nach dem Nachladen weiterer Felder schreibt PARAM_INT
+  // eine 0 hinein (course/moodleform_mod.php).
+  if (wert == '0' && const {'coursemodule', 'instance'}.contains(feld)) return '';
   return wert.replaceAll(_entwurf, 'draftfile.php/');
 }
 

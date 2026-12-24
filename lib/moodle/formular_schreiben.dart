@@ -41,6 +41,7 @@ import '../freigabe.dart';
 import '../log.dart';
 import '../plattform/plattform.dart' show zwischenablageMitHtml;
 import 'auswertung.dart';
+import 'choice_options.dart';
 import 'codeausnahme.dart';
 import 'script_template.dart';
 import 'elemente.dart';
@@ -54,6 +55,7 @@ import 'gruppierung.dart';
 import 'instanzadresse.dart';
 import 'kurs.dart';
 import 'kurs_aendern.dart' show einrueckungPruefen, kursAktion;
+import 'artbeschreibung/forum.dart' show singleDiscussionNote, subscribingModes;
 import 'artbeschreibung/arten.dart' show Aendern, anlegbareArten, artbeschreibung, artenMit, gruppenFelder;
 import 'lernlandkarte_entwurf.dart';
 import 'lokale_datei.dart';
@@ -75,8 +77,7 @@ import 'formular_kontrolle.dart';
 export 'formular_kontrolle.dart' show uebrigeFelderAbweichung;
 
 String typName(String? typ) =>
-    // Das Forum hat noch keine Artbeschreibung, heißt aber in Meldungen so.
-    artbeschreibung(typ)?.bezeichnung ?? (typ == 'forum' ? 'Forum' : typ ?? '?');
+    artbeschreibung(typ)?.bezeichnung ?? typ ?? '?';
 
 // ---------------------------------------------------------------------------
 // Hilfen
@@ -462,14 +463,22 @@ Future<Formular> requestMoreFields(
   return current;
 }
 
-/// A form with enough ranges for the overall-feedback boundaries requested in
-/// [settings]. They are checked first, before any request.
-Future<Formular> _withOverallFeedbackFields(
+/// A form with enough repeated fields for what [settings] ask for: ranges of the
+/// overall feedback, answer options of a choice. They are checked first, before
+/// any request.
+Future<Formular> _withRepeatedFields(
   MoodleZugang moodle,
   Formular form,
   Map<String, Object?> settings, {
   required String Function() onUnclear,
 }) async {
+  if (settings.containsKey(choiceOptionsKey) && hasChoiceOptions(form.form)) {
+    return requestMoreFields(moodle, form,
+        button: choiceOptionsButton,
+        counter: choiceOptionsCounter,
+        atLeast: choiceSlotsNeeded(form.form, form.felder, settings[choiceOptionsKey]),
+        onUnclear: onUnclear);
+  }
   if (!settings.containsKey(overallFeedbackKey)) return form;
   final value = settings[overallFeedbackKey];
   setOverallFeedback(form.form, [...form.felder], value);
@@ -1084,6 +1093,10 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
       );
     }
   }
+  if (typ == 'choice' && !einstellungen.containsKey(choiceOptionsKey)) {
+    throw MoodleFehler('Eine Abstimmung braucht Antwortoptionen: einstellungen.antwortoptionen als Liste, '
+        'etwa ["Ja", "Nein"]. Nichts angelegt.');
+  }
   if (typ == 'quiz') {
     final count = einstellungen.containsKey(overallFeedbackKey)
         ? overallFeedbackBoundaries(einstellungen[overallFeedbackKey]).length
@@ -1104,6 +1117,8 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
   var wo = 'Kurs $kurs';
   Map<String, String> geschrieben = const {};
   List<Gesetzt> gesetzt = const [];
+  String? limitHinweis;
+  String? subscriptionNote;
   SchutzPruefung? angehalten;
   Object? sendeFehler;
   int? neueCmid;
@@ -1159,7 +1174,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
         'ihrem Kursabschnitt, Sichtbarkeit oder Hintergrundbild; nichts angelegt.',
       );
     }
-    f = await _withOverallFeedbackFields(moodle, f, einstellungen, onUnclear: lockUnclear);
+    f = await _withRepeatedFields(moodle, f, einstellungen, onUnclear: lockUnclear);
     final (neuGeschrieben, neuGesetzt) = await formularFuellen(
       moodle,
       f,
@@ -1179,6 +1194,8 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
       setze(f.felder, 'placestore', erwarteteKarte!.placestore);
     }
     setze(f.felder, 'visible', sichtbar ? '1' : '0');
+    if (typ == 'choice') limitHinweis = choiceLimitHint(f.felder);
+    if (typ == 'forum') subscriptionNote = _subscriptionNote(f.felder);
     geschrieben = neuGeschrieben;
     gesetzt = neuGesetzt;
     return f;
@@ -1223,8 +1240,9 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
         // before anyone is asked.
         String? targetCourse;
         var anonymous = false;
+        String? subscribes;
         final ungeprueft = ohneGepruefteWirkung(typ, einstellungen.keys);
-        if (typ == 'subcourse' || typ == 'questionnaire' || ungeprueft.isNotEmpty) {
+        if (typ == 'subcourse' || typ == 'questionnaire' || typ == 'choice' || typ == 'forum' || ungeprueft.isNotEmpty) {
           final probe = await formularHolen(
               moodle, '/course/modedit.php?add=$typ&type=&course=$kurs&section=${s.abschnitt.nummer}&return=0&sr=0');
           final probeFields = [...probe.felder];
@@ -1232,6 +1250,12 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
           if (typ == 'subcourse') {
             einstellungenSetzen(probe.form, probeFields, {targetCourseKey: einstellungen[targetCourseKey]});
             targetCourse = targetCourseText(probe.form, probeFields);
+          } else if (typ == 'choice') {
+            einstellungenSetzen(probe.form, probeFields, einstellungen);
+          } else if (typ == 'forum') {
+            // The site may preset a subscribing mode, so the form decides.
+            einstellungenSetzen(probe.form, probeFields, einstellungen);
+            subscribes = _subscriptionNote(probeFields);
           } else if (typ == 'questionnaire') {
             // Decide by the form value: `einstellungen` also takes the label.
             einstellungenSetzen(probe.form, probeFields, einstellungen);
@@ -1253,11 +1277,12 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
             if (targetCourse != null) 'Zielkurs: $targetCourse',
             for (final e in einstellungen.entries)
               if (e.key != targetCourseKey || targetCourse == null)
-                'Einstellung ${e.key}: ${e.value}${ungeprueft.contains(e.key) ? ' (Wirkung nicht geprüft)' : ''}',
+                'Einstellung ${e.key}: ${e.key == choiceOptionsKey ? choiceOptionsText(e.value) : e.value}${ungeprueft.contains(e.key) ? ' (Wirkung nicht geprüft)' : ''}',
             if (typ == 'questionnaire')
               anonymous
                   ? 'Antworten anonym (respondenttype: anonymous).'
                   : 'Antworten NICHT anonym: Bei jeder Antwort steht, von wem sie ist.',
+            ?subscribes,
             if (einrueckung != null) 'Einrückung: Stufe $einrueckung (gehört zum Anlegen)',
             if (kartenVorlage != null)
               'Kartenvorlage: ${(kartenVorlage['orte'] as List).length} Orte, '
@@ -1490,6 +1515,8 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
           if (gesetzt.isNotEmpty)
             'Einstellungen: ${gesetzt.map((x) => '${x.label}: ${x.nachher}').join("; ")}.',
           ?_wirkungsHinweis(typ, gesetzt),
+          ?limitHinweis,
+          ?subscriptionNote,
           if (einrText != null) '$einrText.',
           'Einstellungen jetzt:',
           wichtigeText(gelesen!),
@@ -1545,8 +1572,16 @@ bool gleicheWahlgruppen(Felder a, Felder b) =>
 bool _gleicheWerte(Map<String, String> a, Map<String, String> b) =>
     a.length == b.length && a.entries.every((e) => b[e.key] == e.value);
 
+/// What a new forum with these [fields] does to persons (forum_instance_created).
+String? _subscriptionNote(Felder fields) => subscribingModes.contains(wertIn(fields, 'forcesubscribe'))
+    ? 'Wirkung: Moodle abonniert die Teilnehmenden; sie bekommen Beiträge per Mail.'
+    : null;
+
 /// Was beim Setzen von Gruppenauswahl und Gruppenlimits nicht offensichtlich ist.
 String? _limitHinweis(String? modul, Map<String, Object?> einstellungen, Felder nachher) {
+  if (modul == 'choice' && (einstellungen.containsKey(choiceOptionsKey) || einstellungen.containsKey('limitanswers'))) {
+    return choiceLimitHint(nachher);
+  }
   final wert = einstellungen[gruppenlimitsSchluessel];
   final auswahl = einstellungen.containsKey(gruppenauswahlSchluessel);
   if (modul != 'choicegroup' || (wert == null && !auswahl)) return null;
@@ -1812,6 +1847,13 @@ class Aenderung {
   /// Die Namen der Dateien, die aus Dateibereichen verschwinden (Testziel).
   List<String> get entfernteDateien => [for (final b in bereiche) for (final k in b.weg) p.url.basename(k)];
 
+  /// Whether this change can delete data of learners: then approval is asked at
+  /// every level (E20).
+  bool get loescht => loeschende(vorab.modul, gesetzt).isNotEmpty;
+
+  /// What disappears in Moodle, for the test mode (E20).
+  List<String> get entfernt => [...entfernteDateien, for (final g in gesetzt) ...?g.entfernt];
+
   /// Die Aktivität, die sich ändert -- bei einem Buchkapitel das Buch; null
   /// bei Abschnitt und Frage. Danach richtet sich, ob die Änderung noch der
   /// Arbeitssitzung gehört ([fuellenAb]).
@@ -2022,6 +2064,10 @@ Future<Aenderung?> _vorbereiten(
   gruppierungPruefen(vorab.form, einstellungen['groupingid'], vorab.kurs);
   final probeFelder = [...vorab.felder];
   final probeSetzen = einstellungenSetzen(vorab.form, probeFelder, einstellungen);
+  if (ziel.art == Zielart.aktivitaet) {
+    loeschenZulassen(vorab.modul, vorab.form, probeSetzen, probeFelder,
+        url: '${moodle.basis}/course/modedit.php?update=${ziel.id}');
+  }
   // Nur Hochladen braucht den passenden Modus; lokales Aufräumen ist erlaubt.
   sebPruefen(probeFelder, [for (final b in bereiche) if (b.neu.isNotEmpty || b.geaendert.isNotEmpty) b.feld]);
   if (boundaryCount != null) {
@@ -2103,6 +2149,11 @@ Future<Aenderung?> _vorbereiten(
   for (final s in probeSetzen) {
     einzelheiten.add('Einstellung ${s.freigabe}${ungeprueft.contains(s.schluessel) ? ' (Wirkung nicht geprüft)' : ''}');
   }
+  for (final s in probeSetzen) {
+    if (s.entfernt case final weg? when weg.isNotEmpty) einzelheiten.add('Entfernt: ${weg.join(', ')}');
+  }
+  if (ziel.art == Zielart.aktivitaet) einzelheiten.addAll(folgen(vorab.modul, probeSetzen));
+  if (vorab.modul == 'forum' && wertIn(probeFelder, 'type') == 'single') einzelheiten.add(singleDiscussionNote);
   if (vorab.modul == 'subcourse') {
     if (targetCourseText(vorab.form, probeFelder) case final target?) einzelheiten.add('Zielkurs: $target');
   }
@@ -2260,12 +2311,15 @@ Future<(Formular, List<Gesetzt>)> _formularFuerAenderungPruefen(
   await _pruefeNeuesteVersion(moodle, a.ziel, a.vorab);
   var f = await formularHolen(moodle, a.ziel.adresse);
   _pruefeAenderungsStand(f, a);
-  f = await _withOverallFeedbackFields(moodle, f, a.einstellungen, onUnclear: () {
+  f = await _withRepeatedFields(moodle, f, a.einstellungen, onUnclear: () {
     final datensatz = Schreibdatensatz(moodle, a.ziel);
     if (!datensatz.offen) datensatz.beginnen(schreibStand(a.stand), _nachherStand(a, const {}, a.gesetzt));
     return datensatz.hinweis;
   });
   final gesetzt = einstellungenSetzen(f.form, f.felder, a.einstellungen);
+  if (a.ziel.art == Zielart.aktivitaet) {
+    loeschenZulassen(a.vorab.modul, f.form, gesetzt, f.felder, url: '${moodle.basis}/course/modedit.php?update=${a.ziel.id}');
+  }
   // Nach der Mutation: der Name ist jetzt auf eine ID aufgelöst; passt sie nicht zur geplanten, wird nichts gespeichert.
   if (a.gruppenWahl.entries.any((e) => wertIn(f.felder, e.key) != e.value)) {
     throw MoodleFehler('${typName(a.vorab.modul)}: Die freigegebene Gruppenwahl hat sich seit der Freigabe geändert. Nichts gespeichert; neu lesen und planen.');
@@ -3153,11 +3207,11 @@ Future<(String, bool)> aendernMitErgebnis(
           return a;
         },
         anfrage: (a) async => FreigabeAnfrage(
-            testziel: Testziel(kurse: [a.vorab.kurs], loescht: a.entfernteDateien),
+            testziel: Testziel(kurse: [a.vorab.kurs], loescht: a.entfernt),
           titel: 'Änderung speichern?',
           punkte: [a.kopf(), ...a.einzelheiten, 'Alles andere bleibt, wie es ist.'],
           vergleich: a.vergleich,
-          ab: await fuellenAb(moodle, a.vorab.kurs, [a.cmid]),
+          ab: a.loescht ? Bestaetigungen.keine : await fuellenAb(moodle, a.vorab.kurs, [a.cmid]),
         ),
         aktuellesFormular: () => formular,
         setzeFormular: (f, g) {
@@ -3334,8 +3388,10 @@ Future<String> aendernMehrere(
 
   final ja = await freigaben.anfragen(
     FreigabeAnfrage(
-      testziel: Testziel(kurse: kurse, loescht: [for (final a in alle) ...a.entfernteDateien]),
-      ab: await fuellenAb(moodle, kurse.single, [for (final a in alle) a.cmid]),
+      testziel: Testziel(kurse: kurse, loescht: [for (final a in alle) ...a.entfernt]),
+      ab: alle.any((a) => a.loescht)
+          ? Bestaetigungen.keine
+          : await fuellenAb(moodle, kurse.single, [for (final a in alle) a.cmid]),
       titel: titel ?? '${alle.length} Änderungen speichern?',
       knopf: 'Alle speichern',
       punkte: [

@@ -16,6 +16,7 @@
 
 import 'package:html/dom.dart' as dom;
 
+import 'choice_options.dart';
 import 'geheimfelder.dart';
 import 'gruppen_ausgabe.dart';
 import 'moodle_zugang.dart';
@@ -67,6 +68,14 @@ Felder formularFelder(dom.Element form) {
   besuche(form);
   return aus;
 }
+
+/// Ohne das Feld, das Moodle im Browser per hideIf abschaltet und das die Prüfung
+/// sonst als gewählt nimmt: welche Bewertung zum Abschluss zählt, obwohl keine
+/// dazu zählt (completion/classes/form/form_trait.php, nur bei Arten mit
+/// mehreren Bewertungen wie Forum und gegenseitige Beurteilung).
+Felder wieBrowser(Felder f) => const {null, '', '0'}.contains(wertIn(f, 'completionusegrade'))
+    ? [for (final e in f) if (e.key != 'completiongradeitemnumber') e]
+    : f;
 
 /// Setzt den Wert eines Feldes (das letzte gleichnamige gewinnt, wie in PHP).
 void setze(Felder f, String name, String wert) {
@@ -187,6 +196,8 @@ List<_Zeile> _zeilen(dom.Element form) {
     if (steuer.isEmpty) continue;
     // The boundaries of the overall feedback are one setting together.
     if (steuer.every((s) => isBoundaryField(s.attributes['name']!))) continue;
+    // So are the answer options of a choice.
+    if (hasChoiceOptions(form) && steuer.every((s) => isChoiceOptionField(s.attributes['name']!))) continue;
     // Moodle kann jede Option als eigene fitem-Zeile rendern; der Name bindet die Gruppe.
     if (steuer.every(_istRadio) && steuer.map((s) => s.attributes['name']).toSet().length == 1) {
       final name = steuer.first.attributes['name']!;
@@ -397,6 +408,7 @@ List<Einstellung> einstellungenLesen(dom.Element form) => [
             if (s.attributes.containsKey('disabled')) 'deaktiviert': true,
           }]),
       if (hasOverallFeedback(form)) readOverallFeedback(formularFelder(form)),
+      if (hasChoiceOptions(form)) readChoiceOptions(formularFelder(form)),
       if (_wahlgruppen(form) case final gruppen?) ...[
         Einstellung(gruppenauswahlSchluessel, 'Gruppenauswahl', _auswahlText(gruppen)),
         if (gruppen.any((g) => g.gewaehlt))
@@ -560,7 +572,7 @@ Gesetzt _gruppenlimitsSetzen(dom.Element form, Felder f, Object? wert) {
 /// Eine gesetzte Einstellung: was vorher dastand, was jetzt, und woran die
 /// Rückleseprobe erkennt, dass es angekommen ist.
 class Gesetzt {
-  Gesetzt(this.schluessel, this.label, this.vorher, this.nachher, this.erwartet, {this.auswahlwert, this.klar});
+  Gesetzt(this.schluessel, this.label, this.vorher, this.nachher, this.erwartet, {this.auswahlwert, this.klar, this.entfernt});
   final String schluessel;
   final String label;
   final String vorher;
@@ -573,6 +585,11 @@ class Gesetzt {
   /// Vorher und nachher mit verborgenen Werten, nur für die Lehrkraft in der
   /// App, nie für die KI (A1); null, wenn nichts verborgen ist.
   final ({String vorher, String nachher})? klar;
+
+  /// Was die Änderung in Moodle entfernt, für eine Einstellung, die Daten
+  /// löschen kann; null: nicht unterschieden. Leer heißt: löscht nichts, also
+  /// jeden Weg erfassen, auf dem Moodle löscht (auch durch Säubern eines Textes).
+  final List<String>? entfernt;
 
   /// Die Zeile der Freigabe.
   String get freigabe => '$label: ${_zeige(klar?.vorher ?? vorher)} → ${_zeige(klar?.nachher ?? nachher)}';
@@ -749,6 +766,10 @@ List<Gesetzt> einstellungenSetzen(dom.Element form, Felder f, Map<String, Object
       aus.add(_setTargetCourse(form, f, zeilen[a.key]!, a.value));
       continue;
     }
+    if (a.key == choiceOptionsKey) {
+      aus.add(setChoiceOptions(form, f, a.value));
+      continue;
+    }
     if (a.key == overallFeedbackKey) {
       aus.add(setOverallFeedback(form, f, a.value));
       continue;
@@ -899,6 +920,7 @@ Set<String> geaenderteFelder(
       k,
       for (final e in zeilen[k]?.steuer ?? const <dom.Element>[]) e.attributes['name']!,
       if (k == overallFeedbackKey) ...['feedbacktext', 'feedbackboundaries', overallFeedbackCounter],
+      if (k == choiceOptionsKey) ...['option', 'limit', 'optionid', choiceOptionsCounter],
       if (k == gruppenauswahlSchluessel || k == gruppenlimitsSchluessel) ...[
         'serializedselectedgroups',
         for (final g in _wahlgruppen(form) ?? const <_Wahlgruppe>[]) 'group_${g.id}_limit',

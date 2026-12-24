@@ -286,6 +286,11 @@ _Vermeiden_: Namensfilter, Schwärzen (geschwärzt wird nichts)
 Das Ergebnis, wenn die Lehrkraft in der Datenschutzwarnung „Sperren“ wählt oder nicht entscheidet: Die Antwort geht nicht an die KI, auch nicht in Teilen; die KI erfährt nur, dass gesperrt wurde. Wählt die Lehrkraft „Kein Name – trotzdem an die KI geben“, gibt es keine Datenschutzsperre. Ohne Rückfrage gilt sie auch für den Aufruf eines eingebauten Werkzeugs und eine Anfrage an Moodle, in denen ein Treffer steht (Antwort 422), und für eine Protokollzeile eines Plugins (Platzhalter).
 _Englisch_: privacy block
 
+**Skript-Vorlage**
+Fester Programmcode eines Plugins mit Platzhaltern. Die Lehrkraft sieht ihn beim Zulassen des Plugins; danach setzt die App ihn auf Wunsch der KI mit deren Werten in eine Aktivität, ohne Codewarnung, mit einem Hinweis bei jedem Einbau (E51).
+_Englisch_: script template
+_Nicht zu verwechseln mit_: Element (abgeschottet, von der KI geschrieben), Snippet (im Moodle-Editor von der Administration angelegt).
+
 **Codeausnahme**
 Die Bitte eines Werkzeugs oder Plugins, eine Regel für Code und Elemente für genau einen Vorgang nicht anzuwenden, mit Begründung (Parameter `code_ausnahme`). Ohne sie bricht ein Schreibvorgang mit Code an der Abschottung vorbei ab; mit ihr fragt die App die Lehrkraft in der Codewarnung. Sie gilt nur für diesen einen Aufruf, nichts wird gemerkt.
 _Englisch_: code exception

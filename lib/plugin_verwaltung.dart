@@ -17,6 +17,7 @@ import 'marketplace/marketplace.dart';
 import 'marketplace_bereich.dart';
 import 'nur_maus.dart';
 import 'plattform/linux_schluesselbund.dart' show SchluesselbundFehler;
+import 'moodle/script_template.dart';
 import 'plugin/ablage.dart';
 import 'plugin/archiv.dart';
 import 'plugin/beschreibung.dart';
@@ -138,6 +139,7 @@ class _PluginZustimmungDialogState extends State<PluginZustimmungDialog> {
                   Text(b.werkzeuge ? 'Werkzeuge für die KI: ja.' : 'Werkzeuge für die KI: keine.'),
                   const SizedBox(height: 16),
                   _ZusatzadressenAbschnitt(b.zusatzadressen),
+                  _ScriptTemplatesSection(b.scriptTemplates),
                   if (b.aktionen.isNotEmpty) _AktionenAbschnitt(b.aktionen),
                   if (widget.ablageHinweis != null && widget.ablageHinweis!.hatWelche) ...[
                     const SizedBox(height: 16),
@@ -309,6 +311,72 @@ class _ZusatzadressenAbschnitt extends StatelessWidget {
           ),
         for (final z in adressen) _ZusatzadresseZeile(z),
       ],
+    );
+  }
+}
+
+/// The script templates of a plugin (E51): red, with the servers and the whole
+/// program code -- this consent takes the place of the code warning at every
+/// insertion.
+class _ScriptTemplatesSection extends StatelessWidget {
+  const _ScriptTemplatesSection(this.templates);
+
+  final List<ScriptTemplate> templates;
+
+  @override
+  Widget build(BuildContext context) {
+    if (templates.isEmpty) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final style = TextStyle(color: colors.onErrorContainer);
+    return Container(
+      key: const Key('plugin-skript-vorlagen'),
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: colors.errorContainer,
+        border: Border.all(color: colors.error),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.warning_amber_rounded, color: colors.onErrorContainer, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Programmcode in Ihren Kursen: Dieses Plugin bringt Skripte mit. Lassen Sie es zu, kann die KI '
+                  'sie ohne weitere Codewarnung in Aktivitäten setzen, auf jeder Freigabestufe. Sie laufen in der '
+                  'Moodle-Sitzung jedes Betrachters, auch in Ihrer.',
+                  style: style.copyWith(fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          ),
+          for (final t in templates) ...[
+            const SizedBox(height: 8),
+            Text(t.name, style: style.copyWith(fontWeight: FontWeight.bold)),
+            Text('Was es laut Plugin tut: ${t.description}', style: style),
+            Text('Server laut Plugin (ihre Betreiber können das Geladene später ändern): ${t.serversText}', style: style),
+            const SizedBox(height: 4),
+            Container(
+              height: 160,
+              width: double.infinity,
+              color: colors.surface,
+              padding: const EdgeInsets.all(6),
+              child: SingleChildScrollView(
+                child: SelectableText(
+                  t.template,
+                  style: TextStyle(fontFamily: 'monospace', fontSize: 11, color: colors.onSurface),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -692,6 +760,7 @@ class EntwicklungsPluginDialog extends StatelessWidget {
                   Text(b.werkzeuge ? 'Werkzeuge für die KI: ja.' : 'Werkzeuge für die KI: keine.'),
                   const SizedBox(height: 16),
                   _ZusatzadressenAbschnitt(b.zusatzadressen),
+                  _ScriptTemplatesSection(b.scriptTemplates),
                   if (b.aktionen.isNotEmpty) _AktionenAbschnitt(b.aktionen),
                   const SizedBox(height: 16),
                   Container(
@@ -1887,6 +1956,7 @@ class _PluginsBereichState extends State<PluginsBereich> {
       if (skills.isNotEmpty) Text('Anleitungen (Skills) für Ihre KI-Werkzeuge: ${skills.join(', ')}.'),
       const SizedBox(height: 8),
       _ZusatzadressenAbschnitt(b.zusatzadressen),
+      _ScriptTemplatesSection(b.scriptTemplates),
       if (b.aktionen.isNotEmpty) _AktionenAbschnitt(b.aktionen),
       const SizedBox(height: 8),
       Text('Für jedes Plugin steht sein Autor ein.', style: theme.textTheme.bodySmall),

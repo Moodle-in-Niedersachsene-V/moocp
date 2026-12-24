@@ -19,6 +19,16 @@ Die Art einer Aktivität, etwa Textseite, Aufgabe oder Test.
 _Englisch_: activity type
 _Vermeiden_: Aktivitätstyp
 
+**Artbeschreibung**:
+Die Angaben zu einer unterstützten Aktivitätsart: was moocp an ihr lesen, anlegen und ändern darf und was eine Änderung bewirkt. Eine Aktivitätsart ohne Artbeschreibung heißt unbekannt ([E50](docs/adr/0050-umfang-je-aktivitaetsart.md)).
+_Englisch_: activity type description
+_Nicht zu verwechseln mit_: der Beschreibung einer Aktivität (ihr Text in Moodle).
+
+**Wegwerfkennwort**:
+Ein Kennwort, das die Lehrkraft den Lernenden selbst nennt, damit sie in eine Aktivität hinein- oder wieder herauskommen, etwa bei Test, Lektion oder Safe Exam Browser. Es ist nicht geheim; die KI darf es kennen ([E49](docs/adr/0049-wegwerfkennwoerter.md)).
+_Englisch_: throwaway password
+_Nicht zu verwechseln mit_: den Zugangsdaten eines Moodle-Kontos.
+
 **Unterkurs**:
 Eine Aktivität, die von einem Kurs in einen anderen, eigenständigen Kurs führt, den Zielkurs.
 _Englisch_: subcourse

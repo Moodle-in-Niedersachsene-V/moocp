@@ -36,7 +36,7 @@ void main() {
     }
   });
 
-  test('eine Einstellung findet sich über Namen oder Muster, sonst ist sie zu', () {
+  test('eine Einstellung findet sich über Namen oder Muster, sonst ist sie nicht geprüft', () {
     final quiz = artbeschreibung('quiz')!;
     expect(quiz.einstellung('timeopen')!.wirkung, Wirkung.wirktAufPersonen);
     expect(quiz.einstellung('seb_requiresafeexambrowser'), isNotNull);
@@ -68,13 +68,14 @@ void main() {
   test('was sich nur in Teilen ändern lässt, ist eng und ohne Muster', () {
     expect(artbeschreibung('collabora')!.aenderbar, {'groupmode', 'groupingid', 'availabilityconditionsjson'});
     expect(artbeschreibung('choicegroup')!.aenderbar, {
-      'name', 'showdescription', 'multipleenrollmentspossible', 'maxenrollments', 'showresults', 'publish',
+      'name', 'showdescription', 'multipleenrollmentspossible', 'maxenrollments', 'minenrollments', 'showresults',
+      'publish',
       'allowupdate', 'showunanswered', 'onlyactive', 'limitanswers', 'sortgroupsby',
       'defaultgroupdescriptionstate', 'timerestrict', 'timeopen', 'timeclose', 'groupmode', 'groupingid',
       'gruppenauswahl', 'gruppenlimits', 'availabilityconditionsjson',
     });
     expect(artbeschreibung('lightboxgallery')!.aenderbar, {
-      'name', 'showdescription', 'perpage', 'captionfull', 'captionpos', 'sortby', 'autoresizegroup', 'resize',
+      'name', 'showdescription', 'perpage', 'perrow', 'rss', 'captionfull', 'captionpos', 'sortby', 'autoresizegroup', 'resize',
       'comments', 'ispublic', 'extinfo', 'availabilityconditionsjson',
     });
     for (final m in [...artenMit(Aendern.nurOptionen), ...artenMit(Aendern.nurGruppen)]) {

@@ -215,12 +215,12 @@ const Map<String, Object?> _unterordner = {'filename': 'sub', 'filepath': '/', '
 
 /// Das Bearbeitungsformular eines Verzeichnisses mit dem Dateimanager `files`
 /// und der Liste [liste] seiner obersten Ebene; dazu [text] im Feld
-/// `intro[text]`.
+/// `introeditor[text]`.
 String _formularSeite(List<Map<String, Object?>> liste, {String text = ''}) =>
     '<form class="mform"><input type="hidden" name="sesskey" value="sk">'
     '<input type="hidden" name="course" value="12"><input type="hidden" name="modulename" value="folder">'
     '<input type="hidden" name="name" value="ZZ Verzeichnis">'
-    '<textarea name="intro[text]">${const HtmlEscape(HtmlEscapeMode.element).convert(text)}</textarea>'
+    '<textarea name="introeditor[text]">${const HtmlEscape(HtmlEscapeMode.element).convert(text)}</textarea>'
     '<input type="hidden" id="id_files" name="files" value="77"></form>'
     '<script>M.form_filemanager.init(Y, ${jsonEncode({
           'target': 'id_files',

@@ -4,8 +4,10 @@
 
 ### ⚠️ Nach dem Update beachten
 - Plugins: Die Beschreibungsdatei `plugin.json` hat jetzt englische Feldnamen (Schnittstellenversion 3). Ein Plugin für eine frühere Version läuft erst wieder, wenn Sie eine neue Version davon installieren.
+- An bestehenden Aktivitäten ändert die KI nicht mehr, was Daten von Lernenden löschen würde oder sich nur beim Anlegen wählen lässt: „Kursmodule anzeigen“ der Fortschrittsliste, die Bewertung einer Befragung, Typ und Startseitentitel eines Wikis. Das stellen Sie in Moodle selbst ein.
 
 ### 🚀 Neu
+- Die KI kennt die Einstellungen der unterstützten Aktivitäten besser und kann Sie dazu beraten. Hat noch niemand nachgesehen, was eine Einstellung bewirkt, sagen Freigabe und Antwort „Wirkung nicht geprüft“; von nicht nachgesehenen Auswahllisten und Freitexten erfährt die KI nur die Beschriftung.
 - Die KI kann jede Aktivität umbenennen und ihren Gruppenmodus ändern, auch Forum, externes Tool und andere Arten, die moocp nicht kennt. Von deren übrigen Einstellungen erfährt sie nur noch die Beschriftung; ändern tun Sie diese in Moodle.
 - Anmeldung über einen Anbieter: Mit dem Haken „Anmeldung aufrechterhalten“ bleiben Sie auch nach Neustart und Update angemeldet, solange Moodle die Sitzung gelten lässt. Gespeichert werden nur die Sitzungscookies, verschlüsselt im Speicher des Systems; Abmelden oder Haken weg löscht sie.
 - Forenbeiträge: Nach einem neuen Thema liest moocp Ihren eigenen Beitrag zurück und meldet, ob Betreff und Text so gespeichert sind oder was abweicht (etwa verlorene Sprungmarken); die KI erhält keine Forumsinhalte. Antworten werden weiterhin nicht zurückgelesen.

@@ -97,9 +97,9 @@ davon unberührt und selbst abhakbar. Moodle berechnet danach die Wertung der
 Liste neu; die Freigabe sagt es.
 
 Die Einstellungen der Aktivität (über `aktivitaet_lesen`/`aendern`) stehen in
-`references/bearbeiten.md`. `autopopulate` zieht Kursaktivitäten automatisch in
+`references/bearbeiten.md`. `autopopulate` (nur beim Anlegen) zieht Kursaktivitäten automatisch in
 die Liste — bequem, aber die Liste bildet dann den Kurs ab, nicht deine
-Gliederung. Sag es, wenn du es einschaltest.
+Gliederung. Sag es, wenn du es beim Anlegen einschaltest.
 
 ## Wiki, Board, Kanban: Inhalt, den auch Lernende schreiben
 

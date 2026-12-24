@@ -90,7 +90,9 @@ class Artbeschreibung {
   final Aendern aendern;
 
   /// Schlüssel wie in einstellungen.json. Was weder hier noch in [muster]
-  /// steht, ist zu.
+  /// steht, hat niemand geprüft: Schalter, Zahlen und Zeiten bleiben änderbar
+  /// („Wirkung nicht geprüft“), von Auswahllisten und Freitexten erfährt die
+  /// KI nur die Beschriftung (E50, wirkung_pruefen.dart).
   final Map<String, Einstellung> einstellungen;
 
   /// Schlüssel mit Nummer oder gemeinsamem Anfang, als regulärer Ausdruck.

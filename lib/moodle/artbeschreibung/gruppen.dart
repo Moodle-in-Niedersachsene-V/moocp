@@ -25,6 +25,7 @@ const gruppenwahl = Artbeschreibung(
     'showdescription': Einstellung.frei(),
     'multipleenrollmentspossible': _wahl,
     'maxenrollments': _wahl,
+    'minenrollments': _wahl,
     'showresults': _sichtbar,
     'publish': Einstellung.personen('Ändert, ob die Wahl namentlich angezeigt wird.'),
     'allowupdate': _wahl,

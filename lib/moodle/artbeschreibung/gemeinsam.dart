@@ -48,4 +48,6 @@ const Map<String, Einstellung> gemeinsameMuster = {
   r'^completion(?!expected)': _abschluss,
   r'^advancedgradingmethod': Einstellung.personen('Ändert, wie bewertet wird.'),
   r'^outcome_': Einstellung.personen('Fügt ein Lernziel zur Bewertung hinzu.'),
+  // moodleform_mod: the AI actions of the activity, a list of on and off.
+  r'^action-': Einstellung.personen('Schaltet eine KI-Funktion in der Aktivität ein oder aus.'),
 };

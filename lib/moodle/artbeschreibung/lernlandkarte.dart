@@ -19,7 +19,7 @@ const lernlandkarte = Artbeschreibung(
     'usemodal': _darstellung,
   },
   muster: gemeinsameMuster,
-  inhaltsfelder: {'introeditor', 'svgcode', 'placestore'},
+  inhaltsfelder: {'introeditor', 'backgroundfile', 'svgcode', 'placestore'},
   geheim: {},
   wegwerfkennwoerter: {},
   pflichtfeld: null,

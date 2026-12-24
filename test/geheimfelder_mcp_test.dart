@@ -71,22 +71,21 @@ void main() {
           '${e['schluessel']}': '${e['wert']}',
       };
 
-  test('externes Tool: Schlüssel und Kennwort stehen nirgends, nur ob sie gesetzt sind', () async {
+  test('externes Tool (unbekannte Art): von keinem Feld ein Wert, nur die Beschriftung', () async {
     final (_, antwort, ordner) = await lesen('lti', {
       'resourcekey': ('text', _schluessel),
       'password': ('passwordunmask', _kennwort),
       'secureicon': ('text', 'https://tool.schule.example/i.png'),
     });
-    expect(einstellungen(ordner), containsPair('resourcekey', 'gesetzt'));
-    expect(einstellungen(ordner), containsPair('password', 'gesetzt'));
-    expect(einstellungen(ordner), containsPair('secureicon', 'https://tool.schule.example/i.png'));
+    expect(einstellungen(ordner), {'resourcekey': 'null', 'password': 'null', 'secureicon': 'null'});
     final alles = [antwort, abgelegt(), protokoll()].join('\n');
     expect(alles, isNot(contains(_schluessel)));
     expect(alles, isNot(contains(_kennwort)));
+    expect(alles, isNot(contains('tool.schule.example')));
   });
 
-  test('unbekannte Aktivitätsart: jedes Kennwort- oder Schlüsselfeld ist geheim, leere heißen „nicht gesetzt"', () async {
-    final (_, antwort, ordner) = await lesen('zzunbekannt', {
+  test('beschriebene Art: jedes Kennwort- oder Schlüsselfeld ist geheim, leere heißen „nicht gesetzt"', () async {
+    final (_, antwort, ordner) = await lesen('page', {
       'zugang': ('passwordunmask', _kennwort),
       'apikey': ('text', _schluessel),
       'password': ('passwordunmask', ''),
@@ -101,7 +100,7 @@ void main() {
     expect(alles, isNot(contains(_kennwort)));
   });
 
-  for (final (modul, feld) in [('quiz', 'quizpassword'), ('quiz', 'seb_quitpassword'), ('lesson', 'password')]) {
+  for (final (modul, feld) in [('quiz', 'quizpassword'), ('quiz', 'seb_quitpassword')]) {
     test('Wegwerfkennwort $modul/$feld: die KI liest es, das Protokoll nennt es nicht', () async {
       final (_, _, ordner) = await lesen(modul, {feld: ('passwordunmask', _kennwort)});
       expect(einstellungen(ordner), containsPair(feld, _kennwort));

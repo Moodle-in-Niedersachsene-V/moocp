@@ -99,6 +99,10 @@ class KursAktivitaet {
   /// ganz sichtbar (gemessen) -- darum prüft sichtbarkeit_setzen das vorher.
   bool? ohneLinkMoeglich;
 
+  /// The stored group mode (0, 1, 2); null before Moodle 4.3, whose course
+  /// state names none and which cannot change it on its own.
+  int? gruppenmodus;
+
   bool get sichtbar => sichtbarkeit != Sichtbarkeit.verborgen;
 }
 
@@ -237,7 +241,8 @@ KursStruktur kursAuswerten(int kurs, Map zustand) {
     final modul = '${c['module'] ?? (plugin.startsWith('mod_') ? plugin.substring(4) : c['modname']) ?? '?'}';
     cms[id] = KursAktivitaet(id, modul, _klartext(c['name']), sb, _ganz(c['indent']) ?? 0,
         _ganz(c['sectionid']) ?? 0)
-      ..ohneLinkMoeglich = c.containsKey('allowstealth') ? _wahr(c['allowstealth']) : null;
+      ..ohneLinkMoeglich = c.containsKey('allowstealth') ? _wahr(c['allowstealth']) : null
+      ..gruppenmodus = _ganz(c['groupmode']);
     final d = _ganz(c['delegatesectionid']);
     if (d != null && d > 0) delegiert[id] = d;
   }

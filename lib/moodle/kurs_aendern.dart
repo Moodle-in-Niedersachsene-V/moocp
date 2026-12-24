@@ -1497,10 +1497,14 @@ Future<FormularGelesen> _formulareVergleichen(MoodleZugang moodle, Probe probe, 
             'bereiche/$feld$pfad');
       }
     }
-    final eb = {for (final e in b.einstellungen) e.schluessel: e.wert};
+    final eb = {for (final e in b.einstellungen) e.schluessel: e.vergleichswert};
     for (final e in a.einstellungen.where((e) => !ohne.contains(e.schluessel))) {
-      probe.pruefe(eb[e.schluessel] == e.wert,
-          'Einstellung ${e.label} (Original „${e.wert}", Kopie „${eb[e.schluessel] ?? "fehlt"}")');
+      // Unchecked settings are compared, but their values stay here (E50).
+      probe.pruefe(
+          eb[e.schluessel] == e.vergleichswert,
+          e.ungeprueft
+              ? 'Einstellung ${e.label}'
+              : 'Einstellung ${e.label} (Original „${e.wert}", Kopie „${eb[e.schluessel] ?? "fehlt"}")');
     }
     return b;
   } finally {

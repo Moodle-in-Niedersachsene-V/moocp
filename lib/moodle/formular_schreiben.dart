@@ -56,6 +56,7 @@ import 'artbeschreibung/arten.dart' show Aendern, anlegbareArten, artbeschreibun
 import 'lernlandkarte_entwurf.dart';
 import 'lokale_datei.dart';
 import 'moodle_zugang.dart';
+import 'name_gruppenmodus.dart';
 import 'overall_feedback.dart';
 import 'schreiben.dart';
 import 'senden.dart';
@@ -3082,6 +3083,29 @@ Future<(String, bool)> aendernMitErgebnis(
   final quelle = imArbeitsordner(ordner, arbeitsordner);
   final ziel = Formularziel.ausOrdner(quelle);
   final schluessel = ordnerSchluessel(ziel, arbeitsordner);
+
+  // An activity moocp has no description for (E50): its form is never saved.
+  if (ziel.art == Zielart.aktivitaet) {
+    final stand = p.join(quelle, '.stand');
+    final form = _gespeichertesFormular(stand);
+    final modul = form == null ? null : wertIn(formularFelder(form), 'modulename');
+    if (modul != null && artbeschreibung(modul) == null) {
+      final vorher = felderIn(stand), jetzt = felderIn(quelle);
+      return nameUndGruppenmodusAendern(
+        moodle,
+        freigaben,
+        quelle: quelle,
+        ziel: ziel,
+        modul: modul,
+        arbeitsordner: arbeitsordner,
+        einstellungen: einstellungen,
+        inhaltGeaendert: neuSpeichern ||
+            jetzt.length != vorher.length ||
+            jetzt.entries.any((e) => normalisiert(vorher[e.key] ?? '') != normalisiert(e.value)) ||
+            _dateienGeaendert(quelle, stand),
+      );
+    }
+  }
 
   Aenderung? geplant;
   String? ersterAbdruck;

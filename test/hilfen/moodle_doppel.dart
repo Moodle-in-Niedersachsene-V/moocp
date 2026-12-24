@@ -289,6 +289,10 @@ class MoodleDoppel {
     aktivitaeten[cmid] = (modul: a.modul, name: name, sichtbar: a.sichtbar);
   }
 
+  /// Group mode the course state reports per cmid (Moodle 4.3 and later);
+  /// without an entry the state names none.
+  final gruppenmodus = <int, int>{};
+
   /// Activities the course state lists in a second section.
   final inAbschnittZwei = <int>{};
 
@@ -308,7 +312,8 @@ class MoodleDoppel {
         'cm': [
           for (final e in aktivitaeten.entries)
             {'id': e.key, 'module': e.value.modul, 'name': e.value.name, 'visible': e.value.sichtbar ? 1 : 0,
-              'sectionid': inAbschnittZwei.contains(e.key) ? 2 : 1}
+              'sectionid': inAbschnittZwei.contains(e.key) ? 2 : 1,
+              'groupmode': ?gruppenmodus[e.key]}
         ],
       };
 

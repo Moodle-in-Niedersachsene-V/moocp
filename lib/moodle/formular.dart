@@ -85,7 +85,25 @@ void setze(Felder f, String name, String wert) {
 
 class Einstellung {
   Einstellung(this.schluessel, this.label, this.wert,
-      {this.verborgen = false, this.optionen, this.auswahlwert, this.nummer});
+      {this.verborgen = false, this.optionen, this.auswahlwert, this.nummer, this.typ = ''})
+      : ungeprueft = false,
+        vergleichswert = wert;
+
+  /// A setting nobody has checked (E50): only its label leaves the app.
+  /// [vergleichswert] stays in memory, for comparisons that name no value.
+  Einstellung.ungeprueft(this.schluessel, this.label, {this.vergleichswert = '', this.verborgen = false})
+      : wert = '',
+        typ = '',
+        ungeprueft = true,
+        optionen = null,
+        auswahlwert = null,
+        nummer = null;
+
+  final bool ungeprueft;
+  final String vergleichswert;
+
+  /// Moodle's field type of the row (select, text, radio …), not stored.
+  final String typ;
 
   /// Name der Zeile im Formular, etwa duedate, submissionplugins, visible.
   final String schluessel;
@@ -100,15 +118,17 @@ class Einstellung {
   /// Moodles Nummer der gewählten Gruppierung (nur bei [gruppierungsSchluessel]).
   final int? nummer;
 
-  Map<String, Object?> toJson() =>
-      {'schluessel': schluessel, 'label': label, 'wert': wert, if (verborgen) 'verborgen': true,
+  Map<String, Object?> toJson() => ungeprueft
+      ? {'schluessel': schluessel, 'label': label, 'ungeprueft': true}
+      : {'schluessel': schluessel, 'label': label, 'wert': wert, if (verborgen) 'verborgen': true,
         if (optionen != null) 'optionen': optionen, if (auswahlwert != null) 'auswahlwert': auswahlwert,
         if (nummer != null) 'nummer': nummer};
 
   /// Die Zeile für die Übersicht; eine Gruppierung mit ihrer Nummer, außer ein
   /// zurückgehaltener Name (#569) nennt sie schon.
-  String get zeile =>
-      '  $label: $wert${nummer == null || wert.contains('Nr. $nummer $nameZurueckgehalten') ? '' : ' (Nr. $nummer)'}';
+  String get zeile => ungeprueft
+      ? '  $label (ungeprüft)'
+      : '  $label: $wert${nummer == null || wert.contains('Nr. $nummer $nameZurueckgehalten') ? '' : ' (Nr. $nummer)'}';
 }
 
 /// Die Einstellungen, die eine Gruppierung wählen: die der Aktivität und, bei
@@ -306,11 +326,27 @@ List<String> mehrdeutigeAuswahlfelder(dom.Element form) => [
             '${z.label} (${e.attributes['name'] ?? z.schluessel})'
     ];
 
+/// Reduces every setting [offen] does not admit to its label (E50): neither
+/// value nor choices reach the AI or a file.
+List<Einstellung> nurOffene(List<Einstellung> alle, bool Function(Einstellung e) offen) => [
+      for (final e in alle)
+        offen(e) ? e : Einstellung.ungeprueft(e.schluessel, e.label, vergleichswert: e.wert, verborgen: e.verborgen),
+    ];
+
+/// The editors and file areas of a form other than [ausser], by label only:
+/// [einstellungenLesen] leaves them out.
+List<Einstellung> inhaltsZeilen(dom.Element form, {Set<String> ausser = const {}}) => [
+      for (final zeile in form.querySelectorAll('div.fitem'))
+        if (zeile.children.where((c) => const {'editor', 'filemanager'}.contains(c.attributes['data-fieldtype'])).isNotEmpty)
+          if (zeile.id.replaceFirst('fitem_id_', '') case final k when !ausser.contains(k))
+            Einstellung.ungeprueft(k, _text(zeile.children.where((c) => _hat(c, 'col-form-label')).firstOrNull)),
+    ];
+
 /// Die Zeilen eines Formulars (div.row.fitem), ohne Editoren, Dateibereiche,
 /// Knöpfe und reine Anzeigen.
 List<Einstellung> einstellungenLesen(dom.Element form) => [
       for (final z in _zeilen(form))
-        Einstellung(z.schluessel, z.label, _zeilenwert(z, form), verborgen: z.verborgen,
+        Einstellung(z.schluessel, z.label, _zeilenwert(z, form), verborgen: z.verborgen, typ: z.typ,
           nummer: _gruppierungsNummer(z),
           // Two courses can carry the same text: the target course also by number.
           auswahlwert: z.schluessel == targetCourseKey

@@ -50,6 +50,7 @@ import 'package:path/path.dart' as p;
 import 'auswertung.dart';
 import 'formular.dart';
 import 'formular_schreiben.dart' show linkPfad;
+import 'geheimfelder.dart';
 import 'gruppen_ausgabe.dart';
 import 'kurs.dart';
 import 'lernlandkarte.dart';
@@ -911,6 +912,7 @@ Future<FormularGelesen> _formularInStandLesen(
   // Das Formular selbst, für Einstellungen und Fehlersuche -- ohne sesskey.
   final kopie = form.clone(true);
   echteNamenEntfernen(kopie);
+  geheimnisseEntfernen(kopie);
   for (final e in kopie.querySelectorAll('input[name="sesskey"]')) {
     e.attributes['value'] = '…';
   }

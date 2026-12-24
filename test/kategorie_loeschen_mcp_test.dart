@@ -46,6 +46,9 @@ class _LoeschDoppel extends MoodleDoppel {
   /// Was während der Sicherung geschieht.
   void Function()? beimSichern;
 
+  /// The start of the backup is answered with HTTP 403.
+  bool sicherungVerboten = false;
+
   /// Wie oft Schritt 4 gestartet wurde und wie viele Löschversuche davor lagen.
   int sicherungen = 0;
 
@@ -115,6 +118,10 @@ class _LoeschDoppel extends MoodleDoppel {
             'setting_activity_qbank_${_sammlung}_included': '1',
           }));
         default:
+          if (sicherungVerboten) {
+            r.response.statusCode = 403;
+            return html('ZZ abgelehnt');
+          }
           sicherungen++;
           beimSichern?.call();
           return html('Gestartet');
@@ -238,6 +245,14 @@ void _faelle(String basispfad) {
     expect(pruefdateien(), isEmpty);
     expect(doppel.kategorien.keys, [2, 3, 4, 5]);
     expect(doppel.schreibversuche, hasLength(1));
+    expect(stand.sperren, isEmpty);
+  });
+
+  test('403 beim Start der Prüfsicherung: abgelehnt, nichts gelöscht, keine Sperre', () async {
+    doppel.sicherungVerboten = true;
+    final a = await stand.mitFreigabe('kategorie_loeschen', args(1), ja: true);
+    expect(a.antwort, contains('HTTP 403'));
+    expect(doppel.schreibversuche, isEmpty);
     expect(stand.sperren, isEmpty);
   });
 

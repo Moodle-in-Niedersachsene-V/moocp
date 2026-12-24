@@ -84,8 +84,16 @@ List<String> folgen(String? modul, List<Gesetzt> gesetzt) {
 }
 
 /// Throws if [form] of an existing activity shows that there is data which
-/// [gesetzt] could delete. Only the form is looked at, never the data (A1).
-void loeschenZulassen(String? modul, dom.Element form, List<Gesetzt> gesetzt, {required String url}) {
+/// [gesetzt] could delete, or if [fields], the form after the change, hold a
+/// value that is never set on an existing activity. Only the form is looked at,
+/// never the data (A1).
+void loeschenZulassen(String? modul, dom.Element form, List<Gesetzt> gesetzt, Felder fields, {required String url}) {
+  for (final g in gesetzt) {
+    final e = _wirkung(modul, g);
+    if (e?.nieAuf != null && _geaendert(g) && wertIn(fields, g.schluessel) == e!.nieAuf) {
+      throw MoodleFehler('${g.label}: ${e.grundNieAuf} In Moodle selbst: $url. Nichts gespeichert.');
+    }
+  }
   for (final g in loeschende(modul, gesetzt)) {
     final sign = _wirkung(modul, g)!.ohneDaten!;
     if (form.querySelector(sign) != null) continue;

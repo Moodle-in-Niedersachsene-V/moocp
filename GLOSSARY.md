@@ -293,7 +293,7 @@ _Nicht zu verwechseln mit_: Freigabestufe (sie regelt, wie oft die Lehrkraft Än
 _Vermeiden_: Override, Ausnahmeliste, Whitelist
 
 **Abgabebaustein**
-Das kleine, feste Skript von moocp in der Beschreibung einer Aufgabe, das den Stand eines interaktiven Elements in das Abgabefeld einträgt und den gespeicherten Stand der angemeldeten Person zurückgibt. Gespeichert und abgegeben wird mit den Knöpfen von Moodle. Jede gelieferte Ausgabe trägt eine Nummer, die Fassung. Vorschlag, noch nicht entschieden ([E51](docs/adr/0051-abgabebaustein.md)).
+Das kleine, feste Skript von moocp in der Beschreibung einer Aufgabe, das den Stand eines interaktiven Elements in das Abgabefeld einträgt und den gespeicherten Stand der angemeldeten Person zurückgibt. Gespeichert und abgegeben wird mit den Knöpfen von Moodle. Jede gelieferte Version trägt eine Nummer. Vorschlag, noch nicht entschieden ([E51](docs/adr/0051-abgabebaustein.md)).
 _Englisch_: submission block
 _Nicht zu verwechseln mit_: Codeausnahme (die Zustimmung zu Code im Einzelfall; der Abgabebaustein braucht sie bei jedem Schreiben).
 

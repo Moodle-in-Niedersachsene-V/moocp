@@ -37,7 +37,7 @@
 - Tests: Überschreibungen für Gruppen lassen sich lesen, anlegen, ändern und löschen (etwa mehr Zeit oder eigene Zeiten für eine Gruppe), mit Freigabe und Rückleseprobe. Überschreibungen für einzelne Personen bleiben aus Datenschutzgründen gesperrt.
 - Planungsgespräch: Vor Vorschlägen für einen neuen Kurs, eine neue Lernsituation oder einen größeren Umbau klärt die KI kurz die offenen Punkte, auf „grill mich“ gründlich; Ziel, Gründe und Begriffe bleiben auf Wunsch im Kurs stehen.
 - Fragen: Widersprechen sich Antworten und Rückmeldungen (etwa eine falsche Antwort mit „Richtig!“), nennt die KI die Stellen vor dem Schreiben im Plan.
-- Interaktive Elemente in einer Aufgabe: Lernende geben ihren Stand direkt aus dem Element ab und finden ihn beim nächsten Besuch dort wieder. Gespeichert und abgegeben wird weiter mit den Knöpfen von Moodle; Sie stimmen dem Einbau jedes Mal zu.
+- Interaktive Elemente: Lernende geben ihren Stand direkt aus dem Element in der Aufgabe ab und arbeiten später daran weiter.
 
 ### 🐛 Fehlerbehebungen
 - Board und Kanban-Board: Ändert ein Auftrag dasselbe mehrmals, prüft moocp den Endstand. Eine fehlende frühere Änderung an einer Karte wird genannt, und mehrfaches Verschieben gilt nicht mehr als Abweichung.

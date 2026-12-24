@@ -1,6 +1,6 @@
 // Was die Update-Prüfung anfragen darf (update.dart).
 //
-// Nach demselben Muster wie die Positivliste für Moodle (moodle_zugang.dart)
+// Nach demselben Muster wie die Positivliste für Moodle (moodle/positivliste/)
 // und die Liste für Bildschirmfotos (browserliste.dart): nicht „alles außer
 // Verbotenem", sondern genau das neueste stabile Release, die Release-Liste
 // und der Download daraus -- und jede Adresse einzeln geprüft, auch jedes

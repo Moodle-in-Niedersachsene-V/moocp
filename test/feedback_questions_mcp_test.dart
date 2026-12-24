@@ -7,7 +7,6 @@ import 'package:moocp/freigabe.dart';
 
 import 'hilfen/basispfad.dart';
 import 'hilfen/feedback_doppel.dart';
-import 'hilfen/moodle_doppel.dart';
 import 'hilfen/schreib_pruefstand.dart';
 
 void main() {
@@ -172,10 +171,17 @@ void _cases(String basispfad) {
       ({'art': 'frage_neu', 'typ': 'seitenumbruch'}, 'hinter einer Frage'),
       ({'art': 'frage_neu', 'typ': 'auswahl', 'text': 'x', 'optionen': ['a|b']}, 'optionen'),
       ({'art': 'frage_neu', 'typ': 'text', 'text': '<script>x</script>'}, 'Code'),
-      ({'art': 'frage_neu', 'typ': 'info', 'text': 'x', 'art_der_angabe': 'zeitpunkt'}, 'art_der_angabe'),
     ]) {
       expect(await refused([action]), contains(part), reason: '$action');
     }
+    expect(moodle.schreibversuche, isEmpty);
+  });
+
+  test('a choice Moodle does not offer: nothing is sent', () async {
+    final answer = await change([
+      {'art': 'frage_neu', 'typ': 'info', 'text': 'x', 'art_der_angabe': 'zeitpunkt'}
+    ]);
+    expect(answer, contains('art_der_angabe'));
     expect(moodle.schreibversuche, isEmpty);
   });
 }

@@ -92,7 +92,7 @@ Wofür welcher Test und welcher Fragetyp taugt, steht im Skill `moodle-fragen` (
 
 ### Feedback (`feedback`)
 
-**Bewährt für** eine Rückmeldung mit mehreren Fragen, die die Instanz ohne Zusatz-Plugin anbietet: Unterrichtsfeedback am Ende einer Lernsituation, eine Anmeldung mit Angaben, eine Abfrage vor einem Praktikum. **Denkbar auch** als Selbsteinschätzung vor und nach einer Einheit. **Grenzen:** Antworten sind Personendaten; die App liest sie nie, auch nicht ihre Zahl – ausgewertet wird in Moodle. Die Fragen legt die Lehrkraft vorerst selbst in Moodle an („Fragen bearbeiten“ in der Aktivität); sag das im Plan. Neu angelegt ist es anonym. Nie zur Leistungsmessung. **Ob Befragung oder Feedback:** Bietet die Instanz die Befragung (`questionnaire`) an, kann die App dort auch die Fragen schreiben.
+**Bewährt für** eine Rückmeldung mit mehreren Fragen, die die Instanz ohne Zusatz-Plugin anbietet: Unterrichtsfeedback am Ende einer Lernsituation, eine Anmeldung mit Angaben, eine Abfrage vor einem Praktikum. **Denkbar auch** als Selbsteinschätzung vor und nach einer Einheit. **Grenzen:** Antworten sind Personendaten; die App liest sie nie und nennt auch ihre Zahl nicht – ausgewertet wird in Moodle. Die Fragen schreibt `feedback_aendern`; nach der ersten Abgabe oder mit Seitenumbruch löscht die App keine Frage mehr und ändert keine Auswahl, darum stehen die Fragen vor dem Start fest. Neu angelegt ist es anonym. Nie zur Leistungsmessung. **Ob Befragung oder Feedback:** Die Befragung (`questionnaire`) hat mehr Fragetypen, ist aber ein Zusatz-Plugin.
 
 ### Wiki (`wiki`)
 

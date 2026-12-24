@@ -8,7 +8,7 @@
 
 ### 🚀 Neu
 - Abstimmungen: Die KI legt sie an und ändert sie, mit Antwortoptionen, Obergrenzen und Zeitraum. Antworten liest moocp nie; sobald jemand abgestimmt hat, entfernt oder leert es keine Option mehr.
-- Feedback (die Moodle-Aktivität): Die KI legt es an und ändert seine Einstellungen, auch die Seite nach der Abgabe. Die Fragen legen Sie vorerst in Moodle an; Antworten liest moocp nie.
+- Feedback (die Moodle-Aktivität): Die KI legt es an und ändert seine Einstellungen, auch die Seite nach der Abgabe. Sie liest die Fragen, legt neue an, ändert, ordnet und löscht sie. Eine Frage löschen oder ihre Auswahl ändern geht nur ohne Abgabe und ohne Seitenumbruch; sonst tun Sie das in Moodle. Antworten liest moocp nie.
 - Betrifft eine Einstellung Personen (etwa Fristen, Gruppenmodus, wer Ergebnisse sieht), sagt die Freigabe in einem Satz, was geschieht. Kann eine Änderung Daten von Lernenden löschen, fragt moocp auf jeder Freigabestufe.
 - Die KI kennt die Einstellungen der unterstützten Aktivitäten besser und kann Sie dazu beraten. Hat noch niemand nachgesehen, was eine Einstellung bewirkt, sagen Freigabe und Antwort „Wirkung nicht geprüft“; von nicht nachgesehenen Auswahllisten und Freitexten erfährt die KI nur die Beschriftung.
 - Die KI kann jede Aktivität umbenennen und ihren Gruppenmodus ändern, auch Forum, externes Tool und andere Arten, die moocp nicht kennt. Von deren übrigen Einstellungen, Texten und Dateien erfährt sie nur noch die Beschriftung; ändern tun Sie diese in Moodle.

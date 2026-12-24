@@ -312,7 +312,7 @@ Vorlagen (`create`) und `removeafter` (löscht alte Antworten) setzt die App nic
 | `site_after_submit` | Adresse, zu der der Weiter-Knopf nach der Abgabe führt; leer: zum Kurs |
 | `completionsubmit` | Abschluss durch Abgeben |
 
-Die Fragen stehen nicht im Formular; die App legt noch keine an. Sag der Lehrkraft, wo sie es tut: in der Aktivität unter „Fragen bearbeiten“.
+Die Fragen stehen nicht im Formular: `feedback_lesen` und `feedback_aendern` (`references/aktivitaeten.md`).
 
 ### Test (`quiz`)
 

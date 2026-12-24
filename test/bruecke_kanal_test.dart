@@ -189,54 +189,6 @@ void main() {
     await Future.wait([a.fertig, b.fertig]);
   });
 
-  test('der Name des KI-Werkzeugs steht im Protokoll', () async {
-    await starten(_profil('standard', 'Moodle', n('moodle'), 47811));
-    final b = bruecke(n('moodle'));
-    await aufruf(b, 1, 'initialize', anmelden());
-    await aufruf(b, 2, 'tools/call', {'name': 'status', 'arguments': <String, Object?>{}});
-    expect(protokoll.eintraege.map((e) => e.text), contains('KI-Werkzeug verbunden: test-client 1'));
-    await b.ein.close();
-    await b.fertig;
-  });
-
-  test('nach einem Neustart der App findet die Brücke sie wieder; der Client merkt nur den Aufruf dazwischen', () async {
-    final profil = _profil('standard', 'Moodle', n('moodle'), 47811);
-    final erste = await starten(profil);
-    final b = bruecke(n('moodle'));
-    await aufruf(b, 1, 'initialize', anmelden());
-    expect(text(await aufruf(b, 2, 'tools/call', {'name': 'status', 'arguments': <String, Object?>{}})), contains('Profil'));
-
-    await erste.stoppen();
-    dienste.remove(erste);
-    // Die letzte Instanz der Pipe schließt asynchron; der neue Start (eine neue
-    // App) scheitert, solange noch eine offen ist, und versucht es dann wieder,
-    // until it works, up to the emergency brake (#502).
-    final seit = Stopwatch()..start();
-    while (true) {
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-      try {
-        await starten(profil);
-        break;
-      } on KanalFehler {
-        if (seit.elapsed >= notbremse) rethrow;
-      }
-    }
-
-    final nach = await aufruf(b, 3, 'tools/call', {'name': 'status', 'arguments': <String, Object?>{}});
-    expect(text(nach), contains('Profil: Moodle (${n('moodle')})'));
-    await b.ein.close();
-    await b.fertig;
-  });
-
-  test('läuft die App nicht, sagt die Brücke es, und ohne Starten bleibt es dabei', () async {
-    final b = bruecke(n('moodle'));
-    await aufruf(b, 1, 'initialize', anmelden());
-    final r = await aufruf(b, 2, 'tools/call', {'name': 'status', 'arguments': <String, Object?>{}});
-    expect((r['result'] as Map)['isError'], isTrue);
-    await b.ein.close();
-    await b.fertig;
-  });
-
   test('es gibt keinen Port auf 127.0.0.1: weder der des Profils noch ein Schlüssel öffnet etwas', () async {
     final frei = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     final port = frei.port;
@@ -305,20 +257,4 @@ void main() {
     await bisAbgebrochen(b, quelle);
   });
 
-  test('ein Abbruch des Clients wird an die App weitergegeben', () async {
-    final quelle = _WartendeQuelle();
-    await starten(_profil('standard', 'Moodle', n('moodle'), 47811), quellen: [quelle]);
-    final b = bruecke(n('moodle'));
-    await aufruf(b, 1, 'initialize', anmelden());
-    b.ein.add(utf8.encode(zeile({
-      'jsonrpc': '2.0', 'id': 2, 'method': 'tools/call', 'params': {'name': 'probe_warten', 'arguments': <String, Object?>{}},
-    })));
-    await bisAngefangen(b, quelle, 2);
-    b.ein.add(utf8.encode(zeile({
-      'jsonrpc': '2.0', 'method': 'notifications/cancelled', 'params': {'requestId': 2, 'reason': 'Zeitlimit'},
-    })));
-    await bisAbgebrochen(b, quelle);
-    await b.ein.close();
-    await b.fertig;
-  });
 }

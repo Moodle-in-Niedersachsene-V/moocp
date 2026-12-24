@@ -1,5 +1,5 @@
 // The submission block without Moodle (lib/moodle/submission_block.dart,
-// E51): the encoding of the state (hilfen/submission_state.dart), finding, recognising
+// E52): the encoding of the state (hilfen/submission_state.dart), finding, recognising
 // and replacing the block, the messages an element may send, and the settings of
 // the assignment. The script itself runs in submission_block_browser_test.dart.
 // The forms are constructed, see hilfen/assign_pages.dart.

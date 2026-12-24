@@ -30,24 +30,49 @@ typedef Sicherungstext = ({String element, String formular, String anzeige});
 class Einstellung {
   const Einstellung.frei({this.folge, this.nichtBelegt})
       : wirkung = Wirkung.frei,
-        zeichen = null;
+        zeichen = null,
+        ohneDaten = null,
+        sonst = null,
+        nieAuf = null,
+        grundNieAuf = null;
 
   /// [folge]: der Satz, was geschieht.
-  const Einstellung.personen(String this.folge, {this.zeichen, this.nichtBelegt})
-      : wirkung = Wirkung.wirktAufPersonen;
+  const Einstellung.personen(String this.folge, {this.zeichen, this.nieAuf, this.grundNieAuf, this.nichtBelegt})
+      : wirkung = Wirkung.wirktAufPersonen,
+        ohneDaten = null,
+        sonst = null;
 
   /// [zeichen]: woran das Formular zeigt, dass es schon Daten gibt.
-  const Einstellung.loescht(String this.folge, {required String this.zeichen, this.nichtBelegt})
-      : wirkung = Wirkung.kannDatenLoeschen;
+  /// [ohneDaten]: CSS-Selektor, den das Formular nur hat, solange es keine
+  /// gibt; fehlt er, gelten Daten als vorhanden. Eine Einstellung ohne solches
+  /// Zeichen ist [Einstellung.gesperrt]. [sonst]: die Folge einer Änderung, die
+  /// nichts entfernt.
+  const Einstellung.loescht(String this.folge,
+      {required String this.zeichen, required String this.ohneDaten, this.sonst, this.nichtBelegt})
+      : wirkung = Wirkung.kannDatenLoeschen,
+        nieAuf = null,
+        grundNieAuf = null;
 
   /// [folge]: warum moocp sie nie ändert. Beim Anlegen gilt das nicht von selbst.
   const Einstellung.gesperrt(String this.folge, {this.nichtBelegt})
       : wirkung = Wirkung.gesperrt,
-        zeichen = null;
+        zeichen = null,
+        ohneDaten = null,
+        sonst = null,
+        nieAuf = null,
+        grundNieAuf = null;
 
   final Wirkung wirkung;
   final String? folge;
   final String? zeichen;
+  final String? ohneDaten;
+  final String? sonst;
+
+  /// Der eine Wert (value im Formular), auf den die App eine bestehende
+  /// Aktivität nie umstellt, weil Moodle dabei Daten löschte; [grundNieAuf]
+  /// sagt, welche.
+  final String? nieAuf;
+  final String? grundNieAuf;
 
   /// Was an der Wirkung nicht am Quelltext belegt ist; dann gilt die
   /// vorsichtigere.
@@ -74,6 +99,8 @@ class Artbeschreibung {
     required this.sicherungstexte,
     required this.ungeleseneTexte,
     required this.beleg,
+    this.mitgeaendert = const {},
+    this.neuBeimAnlegen = const {},
   });
 
   /// `modulename` in Moodle.
@@ -90,7 +117,9 @@ class Artbeschreibung {
   final Aendern aendern;
 
   /// Schlüssel wie in einstellungen.json. Was weder hier noch in [muster]
-  /// steht, ist zu.
+  /// steht, hat niemand geprüft: Schalter, Zahlen und Zeiten bleiben änderbar
+  /// („Wirkung nicht geprüft“), von Auswahllisten und Freitexten erfährt die
+  /// KI nur die Beschriftung (E50, wirkung_pruefen.dart).
   final Map<String, Einstellung> einstellungen;
 
   /// Schlüssel mit Nummer oder gemeinsamem Anfang, als regulärer Ausdruck.
@@ -124,6 +153,14 @@ class Artbeschreibung {
 
   /// Woran die Wirkungen nachgesehen sind (Moodle 5.1 bzw. Plugin-Repository).
   final String beleg;
+
+  /// Feld → Felder (regulärer Ausdruck), die Moodle mit ihm zwangsläufig
+  /// mitändert; unter '' die, die sich bei jedem Speichern ändern dürfen
+  /// (formular_kontrolle.dart).
+  final Map<String, Set<String>> mitgeaendert;
+
+  /// Felder, die das Anlege-Formular bei jedem Laden neu vergibt.
+  final Set<String> neuBeimAnlegen;
 
   /// Die Schlüssel aus [einstellungen], die nicht gesperrt sind.
   Set<String> get aenderbar =>

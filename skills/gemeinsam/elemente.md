@@ -112,6 +112,10 @@ abgebenKnopf.addEventListener('click', function () {
 
 Meldet die Lehrkraft, dass das Abgeben aus dem Element nicht mehr geht, tausche den Baustein mit `abgabebaustein_setzen` (aktion `tauschen`); dafür brauchst du Nummer und genauen Namen der Aufgabe, das Skript liest die App selbst. Geht es danach immer noch nicht, passt diese Moodle-Instanz nicht dazu, und es bleibt der Weg von Hand.
 
+## Skript-Vorlagen eines Plugins
+
+Bringt ein zugelassenes Plugin ein festes Skript mit (sein Skill nennt die Vorlage), setzt du es mit `skript_einbauen` (cmid, vorlage, werte) – nie selbst abschreiben und nie mit `code_ausnahme`. Die Lehrkraft hat dem Code beim Zulassen zugestimmt. Nenne die Aktivität und die Werte im Plan, und gib ihr danach den Hinweis aus der Antwort weiter.
+
 ## Codeausnahme
 
 Manchmal braucht ein Element bewusst mehr, als der Rahmen erlaubt – Vollbild für einen Editor, der Fläche braucht (`allowfullscreen`), das Speichern eines Stands als Datei (`sandbox="allow-scripts allow-downloads"`) – oder eine Seite soll bewusst ein Skript tragen, etwa einen bereitgestellten Chatbot. Dafür nehmen die schreibenden Werkzeuge den Parameter `code_ausnahme` an: eine Begründung in einem Satz, warum genau hier eine Regel nicht gelten soll. Die App bricht dann nicht ab, sondern zeigt der Lehrkraft ein rotes Fenster mit jeder Fundstelle, was sie darf, und deiner Begründung, auf jeder Stufe der Bestätigungen. Nur ihr „Trotzdem ausführen“ gibt diesen einen Vorgang frei; beim nächsten Schreiben fragt die App wieder.

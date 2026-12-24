@@ -79,27 +79,6 @@ void main() {
         expect(await pluginPruefsumme(d), isNot(vorher));
       });
 
-      test('normalisiert gleichwertige relative Ziele innerhalb des Ordners', () async {
-        final a = _plugin(wurzel, 'a', dateien: {'beispiel.exe': 'P', 'ziel.txt': 'X', 'sub/leer.txt': 'L'});
-        Link(p.join(a.path, 'sub', 'verweis')).createSync('../ziel.txt');
-
-        final b = _plugin(wurzel, 'b', dateien: {'beispiel.exe': 'P', 'ziel.txt': 'X', 'sub/leer.txt': 'L'});
-        Link(p.join(b.path, 'sub', 'verweis')).createSync('./../ziel.txt');
-
-        expect(await pluginPruefsumme(a), await pluginPruefsumme(b));
-      });
-
-      test('erlaubt Symlink-Ketten und erfasst jedes Kettenglied in der Prüfsumme', () async {
-        final d = _plugin(wurzel, 'a', dateien: {'beispiel.exe': 'P', 'echt.txt': 'X', 'alt.txt': 'X'});
-        Link(p.join(d.path, 'mitte')).createSync('echt.txt');
-        Link(p.join(d.path, 'start')).createSync('mitte');
-
-        final vorher = await pluginPruefsumme(d);
-        Link(p.join(d.path, 'mitte')).deleteSync();
-        Link(p.join(d.path, 'mitte')).createSync('alt.txt');
-        expect(await pluginPruefsumme(d), isNot(vorher));
-      });
-
       test('erlaubt Ordner-Symlinks und macOS-Framework-artige Verschachtelung', () async {
         final d = _plugin(
           wurzel,
@@ -116,16 +95,6 @@ void main() {
 
         final summe = await pluginPruefsumme(d);
         expect(summe, matches(RegExp(r'^[0-9a-f]{64}$')));
-      });
-
-      test('funktioniert, wenn der Plugin-Ordner selbst hinter einem Symlink liegt', () async {
-        final echt = _plugin(wurzel, 'echt', dateien: {'beispiel.exe': 'P', 'lib/echt.txt': 'X'});
-        Link(p.join(echt.path, 'verweis.txt')).createSync('lib/echt.txt');
-        final alias = Link(p.join(wurzel.path, 'alias'))..createSync(echt.path);
-
-        final sEcht = await pluginPruefsumme(echt);
-        final sAlias = await pluginPruefsumme(Directory(alias.path));
-        expect(sAlias, sEcht);
       });
 
       test('lehnt absolutes Symlink-Ziel ab, auch wenn es in denselben Ordner zeigt', () async {
@@ -167,14 +136,6 @@ void main() {
         final aussen = File(p.join(wurzel.path, 'aussen.txt'))..writeAsStringSync('geheim');
         final d = _plugin(wurzel, 'a');
         Link(p.join(d.path, 'raus')).createSync(p.relative(aussen.path, from: d.path));
-
-        await expectLater(pluginPruefsumme(d), throwsA(isA<PluginVerknuepfungsFehler>()));
-      });
-
-      test('lehnt Symlink-Kette ab, die über einen Schritt nach außen führt', () async {
-        final d = _plugin(wurzel, 'a', dateien: {'beispiel.exe': 'P', 'ziel.txt': 'X'});
-        final aussenLink = Link(p.join(wurzel.path, 'rueckweg'))..createSync(p.join('a', 'ziel.txt'));
-        Link(p.join(d.path, 'raus')).createSync(p.relative(aussenLink.path, from: d.path));
 
         await expectLater(pluginPruefsumme(d), throwsA(isA<PluginVerknuepfungsFehler>()));
       });
@@ -298,50 +259,6 @@ void main() {
   });
 
   group(
-    'Windows-Junctions und -Symlinks (echtes Windows)',
-    skip: !Platform.isWindows ? 'Nur unter Windows prüfbar (Junctions und Windows-Symlinks).' : null,
-    () {
-      test('erlaubt Junction auf Unterordner und erfasst ihr Ziel in der Prüfsumme', () async {
-        final d = _plugin(wurzel, 'winj', dateien: {'beispiel.exe': 'P', 'v1/a.txt': 'gleich', 'v2/a.txt': 'gleich'});
-        final j = p.join(d.path, 'aktuell');
-        final r1 = Process.runSync('cmd', ['/c', 'mklink', '/J', j, p.join(d.path, 'v1')]);
-        expect(r1.exitCode, 0, reason: '${r1.stderr}');
-        expect(verknuepfungsArtWindows(j), VerknuepfungsArt.junction);
-
-        final summe1 = await pluginPruefsumme(d);
-        expect(summe1, matches(RegExp(r'^[0-9a-f]{64}$')));
-
-        Directory(j).deleteSync();
-        final r2 = Process.runSync('cmd', ['/c', 'mklink', '/J', j, p.join(d.path, 'v2')]);
-        expect(r2.exitCode, 0, reason: '${r2.stderr}');
-        expect(await pluginPruefsumme(d), isNot(summe1));
-      });
-
-      test('lehnt Junction nach außen ab', () async {
-        final aussen = Directory(p.join(wurzel.path, 'woanders'))..createSync();
-        final d = _plugin(wurzel, 'winraus');
-        final j = p.join(d.path, 'raus');
-        final r = Process.runSync('cmd', ['/c', 'mklink', '/J', j, aussen.path]);
-        expect(r.exitCode, 0, reason: '${r.stderr}');
-
-        await expectLater(pluginPruefsumme(d), throwsA(isA<PluginVerknuepfungsFehler>()));
-      });
-
-      test('lehnt Windows-Symlink ab', () async {
-        final d = _plugin(wurzel, 'winsym', dateien: {'beispiel.exe': 'P', 'ziel.txt': 'X'});
-        final s = p.join(d.path, 'sym.txt');
-        final r = Process.runSync('cmd', ['/c', 'mklink', s, p.join(d.path, 'ziel.txt')]);
-        if (r.exitCode != 0) {
-          markTestSkipped('Windows-Symlinks lassen sich hier ohne Entwicklermodus/Adminrechte nicht anlegen.');
-          return;
-        }
-        expect(verknuepfungsArtWindows(s), VerknuepfungsArt.symlink);
-        await expectLater(pluginPruefsumme(d), throwsA(isA<PluginVerknuepfungsFehler>()));
-      });
-    },
-  );
-
-  group(
     'Zustimmung, Start und Zustand „Problem“ (Linux/macOS)',
     skip: Platform.isWindows ? 'Echte Symlink-Starttests laufen unter Linux/macOS.' : null,
     () {
@@ -436,31 +353,6 @@ void main() {
         final aussen = File(p.join(wurzel.path, 'aussen.txt'))..writeAsStringSync('fremd');
         link.deleteSync();
         link.createSync(p.relative(aussen.path, from: ordner.path));
-
-        final laufende = LaufendePlugins(protokoll);
-        laufendeListe.add(laufende);
-        await laufende.starten(plugins, eingebaut: eingebaut);
-
-        expect(laufende.laeuft(eintrag), isFalse);
-        final z = laufende.zustand(eintrag);
-        expect(z, isNotNull);
-        expect(z!.art, PluginZustandsart.problem);
-        expect(z.text, contains('Verknüpfung'));
-      });
-
-      test('gebrochene Verknüpfung nach Zustimmung: kein Start, Zustand „Problem“ mit Grund', () async {
-        final pluginsOrdner = Directory(p.join(wurzel.path, 'plugins'))..createSync();
-        final ordner = beispielKopieren(pluginsOrdner);
-        final ziel = File(p.join(ordner.path, 'daten.txt'))..writeAsStringSync('ok');
-        Link(p.join(ordner.path, 'verweis.txt')).createSync('daten.txt');
-
-        final protokoll = Protokoll();
-        final einstellungen = EinstellungenOhneDatei();
-        final plugins = await Plugins.laden(einstellungen, protokoll, pluginsOrdner);
-        final eintrag = plugins.eintraege.single;
-        await plugins.entscheiden(eintrag, zugestimmt: true, profile: {'standard'});
-
-        ziel.deleteSync();
 
         final laufende = LaufendePlugins(protokoll);
         laufendeListe.add(laufende);

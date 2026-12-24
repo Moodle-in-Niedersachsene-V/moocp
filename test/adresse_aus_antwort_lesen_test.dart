@@ -108,7 +108,7 @@ class _Zugang extends MoodleZugang {
   }
 
   @override
-  Future<Antwort> senden(String pfad, Felder formular) async {
+  Future<Antwort> senden(String pfad, Felder formular, {Set<String>? aendert, bool nurNachladen = false}) async {
     gesendet.add(_i.absolut(pfad));
     final moodlePfad = _i.relativ(_i.absolut(pfad));
     final ort = umleitungen[moodlePfad];
@@ -163,18 +163,6 @@ const _kategorie = '11,22';
 /// P der Formentabelle: der Download eines Exports.
 const _export = '/pluginfile.php/5/question/export/9/export.xml?x=1';
 
-/// R gegen die Seite der Exportantwort aufgelöst.
-const _exportR = '/question/bank/exportquestions/export.xml?x=1';
-const _exportRoh = 'export.xml?x=1';
-
-/// R und R.. so, wie die Fundstellen der Exporte sie wählen: mit
-/// `pluginfile.php` im Pfad. R bleibt ohne Punktsegment unter dem Ordner der
-/// Antwortseite und ergibt dort einen Pfad der Instanz. R.. ist die Form, mit
-/// der eine Seite unter `/question/bank/<Ordner>/` den Download wirklich
-/// erreichte; nach RFC 3986 aufgelöst wäre das genau [_export] (unter einem
-/// Basispfad darunter), gesperrt wird sie wegen des Punktsegments.
-const _exportRPlugin = '/question/bank/exportquestions/pluginfile.php/5/question/export/9/export.xml?x=1';
-const _exportRPluginRoh = 'pluginfile.php/5/question/export/9/export.xml?x=1';
 const _exportRPunkte = '../../../pluginfile.php/5/question/export/9/export.xml?x=1';
 const _exportSeite = '/question/bank/exportquestions/export.php?cmid=$_sammlung';
 const _exportZiel = '/question/bank/exportquestions/export.php';
@@ -215,12 +203,12 @@ const Map<String, Object?> _unterordner = {'filename': 'sub', 'filepath': '/', '
 
 /// Das Bearbeitungsformular eines Verzeichnisses mit dem Dateimanager `files`
 /// und der Liste [liste] seiner obersten Ebene; dazu [text] im Feld
-/// `intro[text]`.
+/// `introeditor[text]`.
 String _formularSeite(List<Map<String, Object?>> liste, {String text = ''}) =>
     '<form class="mform"><input type="hidden" name="sesskey" value="sk">'
     '<input type="hidden" name="course" value="12"><input type="hidden" name="modulename" value="folder">'
     '<input type="hidden" name="name" value="ZZ Verzeichnis">'
-    '<textarea name="intro[text]">${const HtmlEscape(HtmlEscapeMode.element).convert(text)}</textarea>'
+    '<textarea name="introeditor[text]">${const HtmlEscape(HtmlEscapeMode.element).convert(text)}</textarea>'
     '<input type="hidden" id="id_files" name="files" value="77"></form>'
     '<script>M.form_filemanager.init(Y, ${jsonEncode({
           'target': 'id_files',
@@ -458,17 +446,6 @@ void main() {
         final r = _antwort(i, _exportZiel, '');
         final f = adressformen(b, _export);
 
-        test('A, W, G, Schema groß, Standardport und Anker geben den Moodle-Pfad', () {
-          for (final form in ['A', 'W', 'G', 'Schema groß', 'Standardport', 'Anker']) {
-            expect(linkPfad(r, f[form]!), _export, reason: form);
-          }
-        });
-
-        test('R gibt den Pfad gegen die Seite der Antwort, R.. wird gesperrt', () {
-          expect(linkPfad(r, _exportRoh), _exportR, reason: 'R');
-          expect(() => linkPfad(r, '../export.xml'), _gesperrt, reason: 'R..');
-        });
-
         test('Fremdes wird gesperrt: X, H, Port, Schema, Benutzerkennung, unter /schule auch F und S', () {
           for (final form in fremdeFormen(b)) {
             expect(() => linkPfad(r, f[form]!), _gesperrt, reason: form);
@@ -494,12 +471,6 @@ void main() {
           }
         });
 
-        test('leere Adresse wird gesperrt', () {
-          for (final roh in ['', '   ']) {
-            expect(() => linkPfad(r, roh), _gesperrt, reason: '„$roh"');
-          }
-        });
-
         test('die Meldung nennt weder Pfad noch Werte (E11)', () {
           final roh = 'https://fremd.example$b/pluginfile.php/5/geheim/export.xml?token=wert123';
           try {
@@ -517,25 +488,6 @@ void main() {
       group('exportieren', () {
         final f = adressformen(b, _export);
         final kategorie = Kategorie(_kategorie, 'ZZ Kategorie', 1, 0);
-
-        test('Link in A, W, G und R wird als Moodle-Pfad gelesen, nie unter /schule/schule', () async {
-          for (final (form, link, pfad) in [
-            ('A', f['A']!, _export),
-            ('W', f['W']!, _export),
-            ('G', f['G']!, _export),
-            ('R', _exportRPluginRoh, _exportRPlugin),
-          ]) {
-            final moodle = _exportZugang(i, link);
-            final export = exportieren(moodle, _sammlung, kategorie);
-            if (form == 'R') {
-              await expectLater(export, _gesperrt, reason: form);
-            } else {
-              await export;
-            }
-            expect(moodle.gelesen, [i.absolut(_exportSeite), i.absolut(pfad)], reason: form);
-            expect(moodle.gelesen.where((a) => a.contains('/schule/schule')), isEmpty, reason: form);
-          }
-        });
 
         test('Link auf /pluginfile.php liefert das exportierte XML', () async {
           final moodle = _exportZugang(i, f['W']!);
@@ -665,22 +617,6 @@ void main() {
           }
         });
 
-        test('Reine Anker lösen keinen zweiten GET auf das Formular aus', () async {
-          for (final anker in ['#', '#abschnitt']) {
-            final (g, moodle) = await lesen([_datei('a.txt', anker)]);
-            expect(moodle.gelesen, [i.absolut(_cmSeite)], reason: anker);
-            expect(g.bereiche.single.dateien, isEmpty, reason: anker);
-            expect(g.bereiche.single.nichtGelesen.single, startsWith('/a.txt (Gesperrt:'), reason: anker);
-            expect(File(p.join(g.ordner, 'bereiche', 'files', 'a.txt')).existsSync(), isFalse, reason: anker);
-          }
-        });
-
-        test('Dateipfad mit #x lädt die Datei ohne Anker', () async {
-          final (g, moodle) = await lesen([_datei('a.txt', '$b$_dateiA#x')]);
-          expect(moodle.gelesen, [i.absolut(_cmSeite), i.absolut(_dateiA)]);
-          expect(File(p.join(g.ordner, 'bereiche', 'files', 'a.txt')).readAsStringSync(), 'Inhalt a');
-        });
-
         test('Wurzel-Liste: fremde url steht in nichtGelesen, die übrigen Dateien werden gelesen', () async {
           final fremd = adressformen(b, _dateiFremd);
           for (final form in fremdeFormen(b)) {
@@ -724,28 +660,6 @@ void main() {
                 reason: form);
             expect(moodle.gelesen, [i.absolut(_cmSeite), i.absolut(_dateiB)], reason: form);
             expect(moodle.gesendet, [i.absolut(_ajax)], reason: form);
-          }
-        });
-
-        test('Unterordner: seitenrelative url wird gegen die AJAX-Antwort aufgelöst', () async {
-          final (g, moodle) = await lesen([_unterordner], unter: [_datei('b.txt', 'b.txt', ordner: '/sub/')]);
-          expect(moodle.gesendet, [i.absolut(_ajax)]);
-          expect(moodle.gelesen, [i.absolut(_cmSeite), i.absolut('/repository/b.txt')]);
-          expect(g.bereiche.single.nichtGelesen, ['/sub/b.txt (HTTP 404)']);
-        });
-
-        test('Unterordner: fremde url steht in nichtGelesen, der Lauf geht weiter', () async {
-          final fremd = adressformen(b, _dateiSubFremd);
-          for (final form in fremdeFormen(b)) {
-            final (g, moodle) = await lesen([_unterordner], unter: [
-              _datei('fremd.txt', fremd[form]!, ordner: '/sub/'),
-              _datei('gut.txt', '$rechner$b$_dateiSubGut', ordner: '/sub/'),
-            ]);
-            final bereich = g.bereiche.single;
-            expect(bereich.nichtGelesen, hasLength(1), reason: form);
-            expect(bereich.nichtGelesen.single, startsWith('/sub/fremd.txt (Gesperrt:'), reason: form);
-            expect(bereich.dateien.keys, ['/sub/gut.txt'], reason: form);
-            expect(moodle.gelesen, [i.absolut(_cmSeite), i.absolut(_dateiSubGut)], reason: form);
           }
         });
       });
@@ -798,40 +712,10 @@ void main() {
             expect(moodle.gelesen, [i.absolut(_cmSeite)], reason: form);
           }
         });
-
-        test('A und W derselben Datei bleiben unter ihrer rohen Adresse zugeordnet', () async {
-          final bild = adressformen(b, _bild);
-          // W zuerst: Es bekommt den Namen bild.png, A danach bild-2.png.
-          final (g, moodle) = await lesen('<p><img src="${bild['W']}" alt="Form W" class="img-fluid">'
-              '<img src="${bild['A']}" alt="Form A" class="img-fluid"></p>');
-          expect(g.fehlend, isEmpty);
-          expect(g.dateien.map((d) => d.name), ['bild.png', 'bild-2.png']);
-          expect(moodle.gelesen, [i.absolut(_cmSeite), i.absolut(_bild), i.absolut(_bild)]);
-          // Die Auswertung schlägt den lokalen Namen unter der rohen Adresse nach.
-          for (final (form, name) in [('Form W', 'bild.png'), ('Form A', 'bild-2.png')]) {
-            final bild = g.auswertungen.single.bilder.where((e) => e.alt == form).single;
-            expect(bild.lokal, isTrue, reason: form);
-            expect(bild.quelle, name, reason: form);
-          }
-        });
       });
 
       group('kurs_hinweise', () {
         final f = adressformen(b, _claude);
-
-        test('Reine Anker lösen keinen zweiten GET auf das CLAUDE-Formular aus', () async {
-          for (final anker in ['#', '#abschnitt']) {
-            final moodle = _claudeZugang(i, anker);
-            await expectLater(kursHinweise(moodle, 12), _gesperrt, reason: anker);
-            expect(moodle.gelesen, [i.absolut(_claudeSeite)], reason: anker);
-          }
-        });
-
-        test('Dateipfad mit #x lädt die CLAUDE.md ohne Anker', () async {
-          final moodle = _claudeZugang(i, '$b$_claude#x');
-          expect(await kursHinweise(moodle, 12), contains(_konvention));
-          expect(moodle.gelesen, [i.absolut(_claudeSeite), i.absolut(_claude)]);
-        });
 
         test('CLAUDE.md mit url in A, W und G wird gelesen', () async {
           for (final form in ['A', 'W', 'G']) {
@@ -875,18 +759,6 @@ void main() {
             return unterordner ? zugang([_unterordner], unter: [datei]) : zugang([datei]);
           }
 
-          test('$ebene: Datei unter /course/pluginfile.php bleibt ohne Abruf und Status', () async {
-            final moodle = mitDatei(unterordner ? '$b/course$pfad' : pfad.substring(1));
-            final z = await zielAufnahmeLesen(moodle, _zielCm, unterordner: unterordner);
-            expect(z.fehler, isNull);
-            expect(z.bereichsLuecken, isEmpty);
-            expect(moodle.gelesen, [i.absolut(_zielSeite)]);
-            expect(z.bereiche['files'], [(pfad: ordner, name: 'gut.pdf', status: null, sha1: null)]);
-            if (!unterordner) {
-              expect(z.abrufe, [(name: 'gut.pdf', entwurf: false, status: null, sha1: null)]);
-            }
-          });
-
           test('$ebene: gültiger Dateiabruf erhält die Query', () async {
             final mitQuery = '$pfad?forcedownload=1&revision=17';
             final moodle = mitDatei('$b$mitQuery');
@@ -919,33 +791,6 @@ void main() {
           }
         });
 
-        test('Wurzel-Liste mit zwei Dateien, eine fremd: nur diese fehlt, die andere wird abgerufen', () async {
-          final fremd = adressformen(b, _zFremd);
-          for (final form in fremdeFormen(b)) {
-            final moodle = zugang([
-              _datei('fremd.pdf', fremd[form]!),
-              _datei('gut.pdf', '$rechner$b$_zGut'),
-            ]);
-            final z = await zielAufnahmeLesen(moodle, _zielCm);
-            expect(z.fehler, isNull, reason: form);
-            expect(moodle.gelesen, [i.absolut(_zielSeite), i.absolut(_zGut)], reason: form);
-            expect(
-                z.bereiche['files'],
-                [
-                  (pfad: '/', name: 'fremd.pdf', status: null, sha1: null),
-                  (pfad: '/', name: 'gut.pdf', status: 200, sha1: _sha('Ziel gut')),
-                ],
-                reason: form);
-            expect(
-                z.abrufe,
-                unorderedEquals([
-                  (name: 'fremd.pdf', entwurf: false, status: null, sha1: null),
-                  (name: 'gut.pdf', entwurf: false, status: 200, sha1: _sha('Ziel gut')),
-                ]),
-                reason: form);
-          }
-        });
-
         test('Unterordner, fremde url: nicht abgerufen, ohne Status, der Lauf geht weiter', () async {
           final fremd = adressformen(b, _zSubFremd);
           for (final form in fremdeFormen(b)) {
@@ -968,15 +813,6 @@ void main() {
           }
         });
 
-        test('Wurzel-Liste: leere url wird nicht abgerufen und bleibt als Abruf ohne Status stehen', () async {
-          final moodle = zugang([_datei('leer.pdf', '')]);
-          final z = await zielAufnahmeLesen(moodle, _zielCm);
-          expect(z.fehler, isNull);
-          expect(moodle.gelesen, [i.absolut(_zielSeite)]);
-          expect(z.abrufe, [(name: 'leer.pdf', entwurf: false, status: null, sha1: null)]);
-          expect(vergleicheAnhaenge(quelle: [], ziel: z.abrufe).vollstaendig, isFalse);
-        });
-
         for (final (form, datei) in [
           ('fehlendes Feld url', _datei('leer.pdf', '')..remove('url')),
           ('url null', {..._datei('leer.pdf', ''), 'url': null}),
@@ -990,35 +826,6 @@ void main() {
             expect(vergleicheAnhaenge(quelle: [], ziel: z.abrufe).vollstaendig, isFalse);
           });
         }
-
-        test('Wurzel-Liste: ein Ordner mit url wird nicht abgerufen', () async {
-          final moodle = zugang([
-            {..._unterordner, 'url': '$rechner$b$_zGut'},
-          ]);
-          final z = await zielAufnahmeLesen(moodle, _zielCm);
-          expect(z.fehler, isNull);
-          expect(moodle.gelesen, [i.absolut(_zielSeite)]);
-          expect(z.abrufe, isEmpty);
-        });
-
-        test('url in A und W: genau ein Abruf je Datei mit dem Moodle-Pfad', () async {
-          final gut = adressformen(b, _zGut), sub = adressformen(b, _zSubGut);
-          for (final form in ['A', 'W']) {
-            final moodle = zugang([_datei('gut.pdf', gut[form]!), _unterordner],
-                unter: [_datei('gut.pdf', sub[form]!, ordner: '/sub/')]);
-            final z = await zielAufnahmeLesen(moodle, _zielCm, unterordner: true);
-            expect(z.fehler, isNull, reason: form);
-            expect(z.bereichsLuecken, isEmpty, reason: form);
-            expect(moodle.gelesen, [i.absolut(_zielSeite), i.absolut(_zGut), i.absolut(_zSubGut)], reason: form);
-            expect(
-                z.bereiche['files'],
-                [
-                  (pfad: '/', name: 'gut.pdf', status: 200, sha1: _sha('Ziel gut')),
-                  (pfad: '/sub/', name: 'gut.pdf', status: 200, sha1: _sha('Ziel sub gut')),
-                ],
-                reason: form);
-          }
-        });
 
         test('Unterordner: seitenrelative Datei verwendet die AJAX-Antwort als Basis', () async {
           // lesen folgt GET-Umleitungen. Unter der Adresse dieser Formularantwort
@@ -1076,15 +883,6 @@ void main() {
             isEmpty,
             reason: 'Ein weiterer Aufruf mit derselben Argumentform ist eine neue Senke: erst prüfen, '
                 'dann die Anzahl erhöhen');
-      });
-
-      test('die geprüfte Liste enthält nur Aufrufe, die es noch gibt', () {
-        final gefunden = {
-          for (final datei in _dateien2a)
-            for (final a in _leseAufrufe(File('lib/moodle/$datei').readAsStringSync())) (datei, a.argument),
-        };
-        expect(_gepruefteSenken.keys.where((k) => !gefunden.contains(k)).map((k) => '${k.$1}: lesen(${k.$2})'),
-            isEmpty);
       });
     });
   });

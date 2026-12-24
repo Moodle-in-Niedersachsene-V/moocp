@@ -1,6 +1,6 @@
 # Abgeben aus einem interaktiven Element
 
-> Vorschlag, noch nicht entschieden ([E51](../adr/0051-abgabebaustein.md)).
+> Zur Erprobung eingebaut, die Entscheidung steht noch aus ([E52](../adr/0052-abgabebaustein.md)). An einer Moodle-Instanz ist der Ablauf noch nicht ausprobiert.
 
 Für alle, die interaktive Elemente bauen, von Hand, mit der KI oder in einem Plugin. Ein Element in der Beschreibung einer Aktivität Aufgabe kann seinen Stand über den **Abgabebaustein** ins Abgabefeld eintragen und bekommt den gespeicherten Stand beim nächsten Besuch zurück. Den Baustein schreibt moocp mit `abgabebaustein_setzen` in die Aufgabe; das Element spricht nur über Nachrichten mit ihm.
 

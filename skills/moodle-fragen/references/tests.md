@@ -233,22 +233,23 @@ Zeitbegrenzung in Minuten.
 `cm-<cmid>/einstellungen.json`; `aendern(ordner, einstellungen)` setzt sie.
 Für Klassenarbeiten die wichtigen:
 
-| Schlüssel | Bedeutung | Werte |
+| Schlüssel | Wofür, was geschieht | Werte |
 |---|---|---|
-| `timeopen` | Öffnet am | `JJJJ-MM-TT SS:MM` oder `aus` |
-| `timeclose` | Schließt am | dito |
-| `timelimit` | Zeitbegrenzung | Zahl und Einheit, wie angezeigt |
-| `overduehandling` | Wenn die Zeit abgelaufen ist | automatisch abgeben, Nachfrist, verwerfen |
+| `timeopen`, `timeclose` | Öffnet und schließt; wirkt auch auf begonnene Versuche | `JJJJ-MM-TT SS:MM` oder `aus` |
+| `timelimit` | Zeitbegrenzung je Versuch | Zahl und Einheit, wie angezeigt |
+| `overduehandling`, `graceperiod` | Wenn die Zeit abgelaufen ist, und die Nachfrist | automatisch abgeben, Nachfrist, verwerfen |
 | `attempts` | Erlaubte Versuche | unbegrenzt, 1–10 |
-| `grademethod` | Bewertungsmethode | bester, Durchschnitt, erster, letzter Versuch |
+| `grademethod` | Bewertungsmethode; ein Wechsel rechnet alle Testnoten neu | bester, Durchschnitt, erster, letzter Versuch |
 | `gradepass` | Bestehensgrenze | Zahl |
-| `questionsperpage` | Neue Seite | nie, jede Frage, … |
-| `navmethod` | Navigation | frei, sequenziell |
+| `questionsperpagegrp` | Neue Seite; neu umbrochen wird nur ohne Versuche | nie, jede Frage, … |
+| `navmethod` | Navigation; sequenziell verhindert das Zurückspringen | frei, sequenziell |
 | `shuffleanswers` | Antworten mischen | ja, nein |
-| `preferredbehaviour` | Frageverhalten | spätere Auswertung (Standard bei Klausuren), direkte Auswertung, interaktiv, adaptiv … |
-| `canredoquestions` | Neubearbeitung erlauben | ja, nein |
-| `quizpassword` | Kennwort | Text |
-| `browsersecurity` | Browsersicherheit | keine, Popup mit JavaScript-Sicherheit |
+| `preferredbehaviour`, `canredoquestions`, `attemptonlast` | Frageverhalten, Neubearbeitung, auf dem letzten Versuch aufbauen | spätere Auswertung (Standard bei Klausuren), direkte Auswertung, interaktiv, adaptiv … |
+| `duringoptionsgrp`, `immediatelyoptionsgrp`, `openoptionsgrp`, `closedoptionsgrp` | was Lernende während, direkt nach, später und nach dem Schließen sehen; bei Klausuren richtige Antworten erst nach dem Schließen | Kästchen je Angabe |
+| `quizpassword`, `subnet`, `delay1`, `delay2` | wer wann beginnen darf: Kennwort, Netzbereich, Wartezeiten zwischen Versuchen | Text, Dauer |
+| `browsersecurity`, `seb_quitpassword` | Browsersicherheit, Kennwort zum Beenden des Safe Exam Browsers | keine, Popup mit JavaScript-Sicherheit; Text |
+| `precreateattempts` | Moodle legt Versuche schon vor dem Öffnen an | wie angezeigt |
+| `gesamtfeedback_grenzen` | Gesamtfeedback in Stufen (unten) | Liste |
 
 Die Werte stehen in `einstellungen.json` so, wie Moodle sie anzeigt; genau so
 schreibst du sie zurück. Passt ein Wert nicht, nennt die App die

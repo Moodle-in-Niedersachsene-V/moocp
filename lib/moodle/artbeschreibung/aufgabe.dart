@@ -77,5 +77,11 @@ const aufgabe = Artbeschreibung(
     (element: 'activity', formular: 'activityeditor[text]', anzeige: 'Aufgabentext'),
   ],
   ungeleseneTexte: null,
+  // assign::update_instance: ohne Bewertungsworkflow keine Zuteilung und kein
+  // anonymes Bewerten, letzteres auch nicht ohne anonyme Abgaben.
+  mitgeaendert: {
+    'markingworkflow': {r'^markingallocation$', r'^markinganonymous$'},
+    'blindmarking': {r'^markinganonymous$'},
+  },
   beleg: 'mod/assign: mod_form.php, locallib.php (assign::update_instance)',
 );

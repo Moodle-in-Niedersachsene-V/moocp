@@ -1,6 +1,6 @@
-// The delivered versions of the submission block (E51): the script that moocp
+// The delivered versions of the submission block (E52): the script that moocp
 // puts into the description of an assignment. What it does and why it may stand
-// there: docs/adr/0051-abgabebaustein.md. How moocp finds, recognises and
+// there: docs/adr/0052-abgabebaustein.md. How moocp finds, recognises and
 // replaces it: submission_block.dart.
 //
 // Rules for a change:

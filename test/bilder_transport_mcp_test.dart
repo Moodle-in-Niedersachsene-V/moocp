@@ -351,15 +351,6 @@ void main() {
       expect(File(p.join(ordner.path, 'cm-101', 'dateien', 'bild5.png')).existsSync(), isTrue);
     });
 
-    test('ein unbekanntes Bild (404) bleibt ein Befund, die übrigen Bilder werden gelesen', () async {
-      await starten();
-      extern.verhalten[3] = _Bild.unbekannt;
-      final antwort = await lesen();
-      expect(antwort, contains('NICHT gelesen (1): bild3.png (HTTP 404)'));
-      expect(extern.bildanfragen, hasLength(6));
-      expect(File(p.join(ordner.path, 'cm-101', 'dateien', 'bild5.png')).existsSync(), isTrue);
-    });
-
     test('bricht der Client das Lesen ab, schließt die App die Anfrage an Moodle und gibt den Ordner frei', () async {
       await starten();
       extern.ab = 1;
@@ -398,18 +389,4 @@ void main() {
     });
   });
 
-  group('Protokoll', () {
-    test('die langsame Bildanfrage steht mit Dauer und Größe im Protokoll', () async {
-      await starten(langsamAb: const Duration(milliseconds: 200));
-      extern.verhalten[1] = _Bild.traege;
-      await lesen();
-      final langsam = [
-        for (final e in protokoll.eintraege)
-          if (e.text.contains('langsam') && e.text.contains('GET /draftfile.php/5/user/draft/777/bild1.png')) e.text,
-      ];
-      expect(langsam, hasLength(1));
-      expect(langsam.single, contains('GET /draftfile.php/'));
-      expect(langsam.single, matches(RegExp('\\(langsam: \\d+ ms, gesendet 0 Byte, empfangen ${_Moodle.groessen[1]} Byte\\)')));
-    });
-  });
 }

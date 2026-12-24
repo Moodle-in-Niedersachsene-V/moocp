@@ -16,6 +16,7 @@
 
 import 'package:html/dom.dart' as dom;
 
+import 'choice_options.dart';
 import 'geheimfelder.dart';
 import 'gruppen_ausgabe.dart';
 import 'moodle_zugang.dart';
@@ -68,6 +69,14 @@ Felder formularFelder(dom.Element form) {
   return aus;
 }
 
+/// Ohne das Feld, das Moodle im Browser per hideIf abschaltet und das die Prüfung
+/// sonst als gewählt nimmt: welche Bewertung zum Abschluss zählt, obwohl keine
+/// dazu zählt (completion/classes/form/form_trait.php, nur bei Arten mit
+/// mehreren Bewertungen wie Forum und gegenseitige Beurteilung).
+Felder wieBrowser(Felder f) => const {null, '', '0'}.contains(wertIn(f, 'completionusegrade'))
+    ? [for (final e in f) if (e.key != 'completiongradeitemnumber') e]
+    : f;
+
 /// Setzt den Wert eines Feldes (das letzte gleichnamige gewinnt, wie in PHP).
 void setze(Felder f, String name, String wert) {
   for (var i = f.length - 1; i >= 0; i--) {
@@ -85,7 +94,31 @@ void setze(Felder f, String name, String wert) {
 
 class Einstellung {
   Einstellung(this.schluessel, this.label, this.wert,
-      {this.verborgen = false, this.optionen, this.auswahlwert, this.nummer});
+      {this.verborgen = false, this.optionen, this.auswahlwert, this.nummer, this.typ = '', this.ohneFreitext = false})
+      : ungeprueft = false,
+        vergleichswert = wert;
+
+  /// A setting nobody has checked (E50): only its label leaves the app.
+  /// [vergleichswert] stays in memory, for comparisons that name no value;
+  /// null if the app did not read it either.
+  Einstellung.ungeprueft(this.schluessel, this.label, {this.vergleichswert, this.verborgen = false})
+      : wert = '',
+        typ = '',
+        ohneFreitext = false,
+        ungeprueft = true,
+        optionen = null,
+        auswahlwert = null,
+        nummer = null;
+
+  final bool ungeprueft;
+  final String? vergleichswert;
+
+  /// Moodle's field type of the row (select, text, radio …), not stored.
+  final String typ;
+
+  /// A switch, a number, a time or a secret: its value as read holds no text of
+  /// the instance, so even unchecked it may be read (E50).
+  final bool ohneFreitext;
 
   /// Name der Zeile im Formular, etwa duedate, submissionplugins, visible.
   final String schluessel;
@@ -100,15 +133,17 @@ class Einstellung {
   /// Moodles Nummer der gewählten Gruppierung (nur bei [gruppierungsSchluessel]).
   final int? nummer;
 
-  Map<String, Object?> toJson() =>
-      {'schluessel': schluessel, 'label': label, 'wert': wert, if (verborgen) 'verborgen': true,
+  Map<String, Object?> toJson() => ungeprueft
+      ? {'schluessel': schluessel, 'label': label, 'ungeprueft': true}
+      : {'schluessel': schluessel, 'label': label, 'wert': wert, if (verborgen) 'verborgen': true,
         if (optionen != null) 'optionen': optionen, if (auswahlwert != null) 'auswahlwert': auswahlwert,
         if (nummer != null) 'nummer': nummer};
 
   /// Die Zeile für die Übersicht; eine Gruppierung mit ihrer Nummer, außer ein
   /// zurückgehaltener Name (#569) nennt sie schon.
-  String get zeile =>
-      '  $label: $wert${nummer == null || wert.contains('Nr. $nummer $nameZurueckgehalten') ? '' : ' (Nr. $nummer)'}';
+  String get zeile => ungeprueft
+      ? '  $label (ungeprüft)'
+      : '  $label: $wert${nummer == null || wert.contains('Nr. $nummer $nameZurueckgehalten') ? '' : ' (Nr. $nummer)'}';
 }
 
 /// Die Einstellungen, die eine Gruppierung wählen: die der Aktivität und, bei
@@ -161,6 +196,8 @@ List<_Zeile> _zeilen(dom.Element form) {
     if (steuer.isEmpty) continue;
     // The boundaries of the overall feedback are one setting together.
     if (steuer.every((s) => isBoundaryField(s.attributes['name']!))) continue;
+    // So are the answer options of a choice.
+    if (hasChoiceOptions(form) && steuer.every((s) => isChoiceOptionField(s.attributes['name']!))) continue;
     // Moodle kann jede Option als eigene fitem-Zeile rendern; der Name bindet die Gruppe.
     if (steuer.every(_istRadio) && steuer.map((s) => s.attributes['name']).toSet().length == 1) {
       final name = steuer.first.attributes['name']!;
@@ -306,12 +343,61 @@ List<String> mehrdeutigeAuswahlfelder(dom.Element form) => [
             '${z.label} (${e.attributes['name'] ?? z.schluessel})'
     ];
 
+/// Reduces every setting [offen] does not admit to its label (E50): neither
+/// value nor choices reach the AI or a file.
+List<Einstellung> nurOffene(List<Einstellung> alle, bool Function(Einstellung e) offen) => [
+      for (final e in alle)
+        offen(e) ? e : Einstellung.ungeprueft(e.schluessel, e.label, vergleichswert: e.wert, verborgen: e.verborgen),
+    ];
+
+/// The editors and file areas of a form other than [ausser], by label only:
+/// [einstellungenLesen] leaves them out.
+List<Einstellung> inhaltsZeilen(dom.Element form, {Set<String> ausser = const {}}) => [
+      for (final zeile in form.querySelectorAll('div.fitem'))
+        if (zeile.children.where((c) => const {'editor', 'filemanager'}.contains(c.attributes['data-fieldtype'])).isNotEmpty)
+          if (zeile.id.replaceFirst('fitem_id_', '') case final k when !ausser.contains(feldname(k)))
+            Einstellung.ungeprueft(k, _text(zeile.children.where((c) => _hat(c, 'col-form-label')).firstOrNull)),
+    ];
+
+/// The name of an editor or file area without its number (`feedbacktext[0]`,
+/// as row id also `feedbacktext_0`).
+String feldname(String k) => k.replaceFirst(RegExp(r'(\[\d+\]|_\d+)$'), '');
+
+// A secret reads only as set or not set, and is never set by the app.
+bool _ohneFreitext(dom.Element form, _Zeile z) =>
+    z.steuer.every((s) => istGeheim(form, s)) ||
+    // Moodle renders a number (float) as a text input.
+    const {'selectyesno', 'date_selector', 'date_time_selector', 'duration', 'float'}.contains(z.typ) ||
+    // One checkbox or number; several checkboxes are a choice list.
+    (z.steuer.length == 1 &&
+        z.steuer.single.localName == 'input' &&
+        const {'checkbox', 'number'}.contains((z.steuer.single.attributes['type'] ?? '').toLowerCase()));
+
+/// Takes out of [form] what may not be stored (E50): the controls of the rows
+/// in [zeilen] and the texts of editors not in [editoren].
+void verschlossenesLeeren(dom.Element form, {required Set<String> zeilen, required Set<String> editoren}) {
+  for (final z in _zeilen(form)) {
+    if (!zeilen.contains(z.schluessel)) continue;
+    for (final s in z.steuer) {
+      var e = s.parent;
+      while (e != null && !_hat(e, 'felement') && !_hat(e, 'checkbox')) {
+        e = e.parent;
+      }
+      e?.nodes.clear();
+    }
+  }
+  for (final t in form.querySelectorAll('textarea[name\$="[text]"]')) {
+    final name = t.attributes['name']!;
+    if (!editoren.contains(feldname(name.substring(0, name.length - '[text]'.length)))) t.text = '';
+  }
+}
+
 /// Die Zeilen eines Formulars (div.row.fitem), ohne Editoren, Dateibereiche,
 /// Knöpfe und reine Anzeigen.
 List<Einstellung> einstellungenLesen(dom.Element form) => [
       for (final z in _zeilen(form))
-        Einstellung(z.schluessel, z.label, _zeilenwert(z, form), verborgen: z.verborgen,
-          nummer: _gruppierungsNummer(z),
+        Einstellung(z.schluessel, z.label, _zeilenwert(z, form), verborgen: z.verborgen, typ: z.typ,
+          ohneFreitext: _ohneFreitext(form, z), nummer: _gruppierungsNummer(z),
           // Two courses can carry the same text: the target course also by number.
           auswahlwert: z.schluessel == targetCourseKey
               ? formularFelder(form).where((f) => f.key == targetCourseKey).lastOrNull?.value
@@ -322,6 +408,7 @@ List<Einstellung> einstellungenLesen(dom.Element form) => [
             if (s.attributes.containsKey('disabled')) 'deaktiviert': true,
           }]),
       if (hasOverallFeedback(form)) readOverallFeedback(formularFelder(form)),
+      if (hasChoiceOptions(form)) readChoiceOptions(formularFelder(form)),
       if (_wahlgruppen(form) case final gruppen?) ...[
         Einstellung(gruppenauswahlSchluessel, 'Gruppenauswahl', _auswahlText(gruppen)),
         if (gruppen.any((g) => g.gewaehlt))
@@ -485,7 +572,7 @@ Gesetzt _gruppenlimitsSetzen(dom.Element form, Felder f, Object? wert) {
 /// Eine gesetzte Einstellung: was vorher dastand, was jetzt, und woran die
 /// Rückleseprobe erkennt, dass es angekommen ist.
 class Gesetzt {
-  Gesetzt(this.schluessel, this.label, this.vorher, this.nachher, this.erwartet, {this.auswahlwert, this.klar});
+  Gesetzt(this.schluessel, this.label, this.vorher, this.nachher, this.erwartet, {this.auswahlwert, this.klar, this.entfernt});
   final String schluessel;
   final String label;
   final String vorher;
@@ -498,6 +585,11 @@ class Gesetzt {
   /// Vorher und nachher mit verborgenen Werten, nur für die Lehrkraft in der
   /// App, nie für die KI (A1); null, wenn nichts verborgen ist.
   final ({String vorher, String nachher})? klar;
+
+  /// Was die Änderung in Moodle entfernt, für eine Einstellung, die Daten
+  /// löschen kann; null: nicht unterschieden. Leer heißt: löscht nichts, also
+  /// jeden Weg erfassen, auf dem Moodle löscht (auch durch Säubern eines Textes).
+  final List<String>? entfernt;
 
   /// Die Zeile der Freigabe.
   String get freigabe => '$label: ${_zeige(klar?.vorher ?? vorher)} → ${_zeige(klar?.nachher ?? nachher)}';
@@ -674,6 +766,10 @@ List<Gesetzt> einstellungenSetzen(dom.Element form, Felder f, Map<String, Object
       aus.add(_setTargetCourse(form, f, zeilen[a.key]!, a.value));
       continue;
     }
+    if (a.key == choiceOptionsKey) {
+      aus.add(setChoiceOptions(form, f, a.value));
+      continue;
+    }
     if (a.key == overallFeedbackKey) {
       aus.add(setOverallFeedback(form, f, a.value));
       continue;
@@ -814,6 +910,38 @@ String? targetCourseBlocker(dom.Element form, Felder f) {
         '{"kurs": Kursnummer, "name": "Kursname"}. Nichts gespeichert.';
   }
   return null;
+}
+
+/// Je Feldname die Zeile, zu der er gehört.
+Map<String, ({String schluessel, String label})> zeilenJeFeld(dom.Element form) => {
+      for (final z in _zeilen(form))
+        for (final e in z.steuer) e.attributes['name']!: (schluessel: z.schluessel, label: z.label),
+    };
+
+/// Die Felder, die ein Speichern ändern soll: die von [einstellungenSetzen]
+/// (Schlüssel wie dort), die Editorfelder [editoren] und mit [name] die von
+/// [nameSetzen]. Alles andere hält die letzte Kontrolle an.
+Set<String> geaenderteFelder(
+  dom.Element form, {
+  Iterable<String> einstellungen = const [],
+  Iterable<String> editoren = const [],
+  bool name = false,
+}) {
+  final zeilen = {for (final z in _zeilen(form)) z.schluessel: z};
+  return {
+    for (final k in einstellungen) ...[
+      k,
+      for (final e in zeilen[k]?.steuer ?? const <dom.Element>[]) e.attributes['name']!,
+      if (k == overallFeedbackKey) ...['feedbacktext', 'feedbackboundaries', overallFeedbackCounter],
+      if (k == choiceOptionsKey) ...['option', 'limit', 'optionid', choiceOptionsCounter],
+      if (k == gruppenauswahlSchluessel || k == gruppenlimitsSchluessel) ...[
+        'serializedselectedgroups',
+        for (final g in _wahlgruppen(form) ?? const <_Wahlgruppe>[]) 'group_${g.id}_limit',
+      ],
+    ],
+    for (final k in editoren) '$k[text]',
+    if (name) ...['name', 'title', 'name[value]', 'name[customize]', 'usedefaultname'],
+  };
 }
 
 /// Die Einstellungen, die die Übersicht immer zeigt, neben denen der

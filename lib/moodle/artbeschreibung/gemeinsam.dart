@@ -32,6 +32,9 @@ const Map<String, Einstellung> gemeinsam = {
   'coursecontentnotification': Einstellung.personen('Moodle benachrichtigt die Teilnehmenden über die Änderung.'),
   'gradecat': Einstellung.personen('Verschiebt die Bewertung in eine andere Kategorie; Kursnoten ändern sich.'),
   'gradepass': Einstellung.personen('Ändert, wer als bestanden gilt.'),
+  // Added to every activity form where competencies are switched on (tool_lp, not measured).
+  'competencies': Einstellung.personen('Ändert, welche Kompetenzen die Aktivität nachweist.'),
+  'competency_rule': Einstellung.personen('Ändert, was der Abschluss der Aktivität bei den Kompetenzen bewirkt.'),
   ...gruppenEinstellungen,
 };
 
@@ -46,6 +49,10 @@ const Map<String, Einstellung> gemeinsameMuster = {
   r'^completionexpected': Einstellung.personen('Setzt den erwarteten Abschlusstermin im Kalender der Lernenden.'),
   // Abschlussregeln, auch die eigenen der Art (form_trait, modlib.php).
   r'^completion(?!expected)': _abschluss,
+  // Since Moodle 4.3 the completion conditions are one row of checkboxes.
+  r'^conditionsgroup$': _abschluss,
   r'^advancedgradingmethod': Einstellung.personen('Ändert, wie bewertet wird.'),
   r'^outcome_': Einstellung.personen('Fügt ein Lernziel zur Bewertung hinzu.'),
+  // moodleform_mod: the AI actions of the activity, a list of on and off.
+  r'^action-': Einstellung.personen('Schaltet eine KI-Funktion in der Aktivität ein oder aus.'),
 };

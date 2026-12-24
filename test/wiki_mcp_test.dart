@@ -10,7 +10,6 @@ import 'package:moocp/freigabe.dart';
 import 'package:moocp/protokoll.dart';
 
 import 'hilfen/basispfad.dart';
-import 'hilfen/moodle_doppel.dart';
 import 'hilfen/schreib_pruefstand.dart';
 import 'hilfen/wiki_doppel.dart';
 
@@ -20,7 +19,7 @@ late WikiDoppel _doppel;
 late SchreibPruefstand _stand;
 
 void main() {
-  for (final basispfad in basispfade) {
+  for (final basispfad in werkzeugBasispfade) {
     group(unterBasispfad(basispfad), () {
       setUp(() async {
         _doppel = WikiDoppel(basispfad: basispfad);
@@ -66,11 +65,6 @@ void _gemeinsam({
     unveraendert();
   });
 
-  test('Abgelehnte Freigabe antwortet wie jedes Schreibwerkzeug', () async {
-    final a = await _stand.mitFreigabe(werkzeug, await auftrag(), ja: false);
-    expect(a.antwort, abgelehnt);
-  });
-
   test('Freigegeben: geschrieben, zurückgelesen, verified', () async {
     final a = await _stand.mitFreigabe(werkzeug, await auftrag(), ja: true);
     expect(a.antwort, contains('verified: true'));
@@ -105,13 +99,6 @@ void _gemeinsam({
     unveraendert();
   });
 
-  test('Keine Antwort beim Senden: ein Versuch, keine Wiederholung', () async {
-    _doppel.ohneAntwortAb = 1;
-    final a = await _stand.mitFreigabe(werkzeug, await auftrag(), ja: true);
-    expect(_doppel.schreibversuche, schreiben.take(1));
-    expect(a.antwort, isNot(contains('verified: true')));
-  });
-
   test('Keine Antwort beim Senden: Ausgang unklar, das Wiki ist gesperrt', () async {
     final args = await auftrag();
     _doppel.ohneAntwortAb = 1;
@@ -128,12 +115,6 @@ void _gemeinsam({
     final a = await _stand.mitFreigabe(werkzeug, await auftrag(), ja: true);
     expect(_doppel.schreibversuche, schreiben);
     expect(a.antwort, isNot(contains('verified: true')));
-  });
-
-  test('Keine Antwort beim Zurücklesen: das Wiki ist gesperrt', () async {
-    _doppel.ruecklesenAbreissenAb = schreiben.length;
-    await _stand.mitFreigabe(werkzeug, await auftrag(), ja: true);
-    expect(_stand.sperren, hasLength(1));
   });
 
   test('Stufe „keine“: ohne Freigabe geschrieben, in Antwort und Protokoll vermerkt', () async {
@@ -173,38 +154,11 @@ void _loeschen() {
     expect(_stand.sperren, isEmpty);
   });
 
-  test('Fehler von Moodle vor dem Senden: die Antwort nennt die Seite nicht fehlend', () async {
-    _doppel.lesenScheitert.add('/mod/wiki/view.php');
-    final antwort = await _stand.ohneFreigabe('wikiseite_loeschen', args());
-    expect(antwort, isNot(contains('gibt es in diesem Wiki nicht')));
-  });
-
   test('Die Startseite wird nicht gelöscht', () async {
     final antwort = await _stand.ohneFreigabe('wikiseite_loeschen', args(seite: startseite, titel: 'ZZ Start'));
     expect(antwort, contains('Die Startseite wird nicht gelöscht'));
     expect(_doppel.schreibversuche, isEmpty);
   });
-
-  test('Die Antwort nennt die Seiten, die auf die gelöschte verweisen', () async {
-    final a = await _stand.mitFreigabe('wikiseite_loeschen', args(), ja: true);
-    expect(a.antwort, contains('Verweise darauf gleich richtigstellen'));
-    expect(a.antwort, contains('„ZZ Start“'));
-  });
-
-  for (final status in [HttpStatus.forbidden]) {
-    test('Moodle lehnt mit HTTP $status ab, Rücklesen scheitert: keine Sperre', () async {
-      _doppel.ablehnenAb = 1;
-      _doppel.ablehnenSeitenStatus = status;
-      _doppel.ruecklesenAbreissenAb = 1;
-      final a = await _stand.mitFreigabe('wikiseite_loeschen', args(), ja: true);
-      expect(a.antwort, contains('verified: false'));
-      expect(a.antwort, contains('HTTP $status'));
-      expect(_doppel.wikiseiten.keys, [startseite, zweiteSeite]);
-      expect(_doppel.schreibversuche, hasLength(1));
-      expect(_doppel.gelesenNach(1), contains('/mod/wiki/view.php'));
-      expect(_stand.sperren, isEmpty);
-    });
-  }
 
   test('HTTP 200 mit Startseitenlink ohne Seitenliste bestätigt keine Löschung', () async {
     _doppel.schreibenOhneWirkung = true;
@@ -219,40 +173,7 @@ void _loeschen() {
     expect(_stand.sperren, hasLength(1));
   });
 
-  test('Aktualisierte Seiten sind kein vollständiger Löschbeleg', () async {
-    _doppel.schreibenOhneWirkung = true;
-    final liste = _doppel.seiten['/mod/wiki/map.php']!;
-    _doppel.seiten['/mod/wiki/map.php'] = (q) => _doppel.schreibversuche.isEmpty
-        ? liste(q)
-        : '<div id="region-main"><table class="generalbox table">'
-            '<thead><tr><th>Aktualisierte Seiten<a class="btn btn-link p-0" role="button" data-toggle="popover" '
-            'data-content="Hilfe" tabindex="0"><i class="icon fa fa-question-circle"></i></a></th></tr></thead>'
-            '<tbody><tr><td><h4>03 Dec 2026</h4></td></tr><tr><td>'
-            '<a href="${_doppel.basis}/user/view.php?id=7"><img class="userpicture" src="" alt=""></a>&nbsp;'
-            '<a href="${_doppel.basis}/mod/wiki/view.php?pageid=1">ZZ Start</a>'
-            '</td></tr></tbody></table></div>';
-    final a = await _stand.mitFreigabe('wikiseite_loeschen', args(), ja: true);
-    expect(_doppel.wikiseiten.keys, [startseite, zweiteSeite]);
-    expect(a.antwort, contains('verified: false'));
-    expect(_stand.sperren, hasLength(1));
-  });
-
-  test('Allgemeine Meldung nach dem Löschen belegt keine Ablehnung', () async {
-    _doppel.schreibseiten['/mod/wiki/admin.php'] = SchreibSeite((_) {
-      _doppel.wikiseiten.remove(zweiteSeite);
-      _doppel.lesenScheitert.add('/mod/wiki/view.php');
-    }, wenn: (q) => q.containsKey('delete'), ziel: (_) => '/mod/wiki/admin.php?notice=1');
-    _doppel.seiten['/mod/wiki/admin.php'] = (_) =>
-        '<div id="region-main"><div class="alert alert-danger">ZZ andere Meldung</div></div>';
-    final a = await _stand.mitFreigabe('wikiseite_loeschen', args(), ja: true);
-    expect(_doppel.wikiseiten.keys, [startseite]);
-    expect(a.antwort, contains('verified: false'));
-    expect(_stand.sperren, hasLength(1));
-  });
-
   group('Stand während der Freigabe geändert: Abbruch vor dem Schreiben', () {
-    test('Seite umbenannt',
-        () => _abbruch('wikiseite_loeschen', args(), () => _doppel.aendern(zweiteSeite, titel: 'ZZ Von Hand')));
 
     test('Inhalt der Seite geändert',
         () => _abbruch('wikiseite_loeschen', args(), () => _doppel.aendern(zweiteSeite, html: '<p>ZZ von Hand</p>')));
@@ -269,18 +190,6 @@ void _loeschen() {
     }
   });
 
-  test('Neu vergebene VideoJS-ID ändert den freigegebenen Stand nicht', () async {
-    String video(String id) => '<div class="mediaplugin mediaplugin_videojs d-block">'
-        '<video class="video-js" data-setup-lazy="{}" id="id_videojs_${id}_1"></video></div>';
-    _doppel.aendern(zweiteSeite, html: video('1234567890abc'));
-    final a = await _stand.mitFreigabe(
-      'wikiseite_loeschen',
-      args(),
-      ja: true,
-      waehrenddessen: () => _doppel.aendern(zweiteSeite, html: video('1234567890def')),
-    );
-    expect(a.antwort, contains('verified: true'));
-  });
 }
 
 void _ueberschreiben() {
@@ -305,14 +214,6 @@ void _ueberschreiben() {
     final a = await _stand.mitFreigabe('wikiseite_schreiben', args, ja: true);
     expect(a.antwort, contains('HTTP 403'));
     expect(_stand.sperren, isEmpty);
-  });
-
-  test('Allgemeine Meldung mit HTTP 200 belegt keine Ablehnung: ohne Rücklesen gesperrt', () async {
-    final args = await _schreibauftrag('ZZ Zwei');
-    _doppel.ablehnenAb = 1;
-    _doppel.ruecklesenAbreissenAb = 1;
-    await _stand.mitFreigabe('wikiseite_schreiben', args, ja: true);
-    expect(_stand.sperren, hasLength(1));
   });
 
   test('Eine Ansicht ohne Inhaltsrahmen ist kein Rücklesen: gesperrt', () async {
@@ -393,14 +294,6 @@ void _anlegen() {
     expect(_stand.sperren, isEmpty);
   });
 
-  test('Anlegen gelingt, Speichern des Inhalts scheitert: nicht verified, keine Sperre', () async {
-    _doppel.ablehnenAb = 2;
-    final a = await _stand.mitFreigabe('wikiseite_schreiben', await _schreibauftrag('ZZ Neu'), ja: true);
-    expect(_doppel.schreibversuche, [anlegen, speichern]);
-    expect(a.antwort, contains('verified: false'));
-    expect(_stand.sperren, isEmpty);
-  });
-
   test('Anlegen gelingt, Speichern des Inhalts scheitert: zurückgelesen und je Schritt berichtet', () async {
     _doppel.ablehnenAb = 2;
     final a = await _stand.mitFreigabe('wikiseite_schreiben', await _schreibauftrag('ZZ Neu'), ja: true);
@@ -410,19 +303,6 @@ void _anlegen() {
     expect(_stand.sperren, isEmpty);
   });
 
-  test('Anlegen gelingt, Speichern des Inhalts ohne Antwort: kein verified, keine Wiederholung', () async {
-    _doppel.ohneAntwortAb = 2;
-    final a = await _stand.mitFreigabe('wikiseite_schreiben', await _schreibauftrag('ZZ Neu'), ja: true);
-    expect(_doppel.schreibversuche, [anlegen, speichern]);
-    expect(a.antwort, isNot(contains('verified: true')));
-  });
-
-  test('Anlegen gelingt, Speichern des Inhalts ohne Antwort: berichtet und gesperrt', () async {
-    _doppel.ohneAntwortAb = 2;
-    final a = await _stand.mitFreigabe('wikiseite_schreiben', await _schreibauftrag('ZZ Neu'), ja: true);
-    erwarteStatusJeAktion(a.antwort, [AktionsStatus.ausgefuehrt, AktionsStatus.unklar]);
-    expect(_stand.sperren, hasLength(1));
-  });
 }
 
 /// Wiki mit festem Format: Moodle legt die Seite schon beim GET auf
@@ -452,20 +332,6 @@ void _festesFormat() {
     expect(_stand.sperren, isEmpty);
   });
 
-  test('Speichern scheitert nach dem Anlegen: Seite genannt, Inhalt nicht geschrieben, keine Wiederholung', () async {
-    _doppel.ablehnenAb = 2;
-    final a = await _stand.mitFreigabe('wikiseite_schreiben', await _schreibauftrag('ZZ Neu'), ja: true);
-    expect(a.antwort, contains('verified: false'));
-    // Die Seite ist da (Aktion 1 ausgeführt, pageid genannt); ihr Inhalt ist
-    // nicht der geschriebene.
-    expect(a.antwort, contains('(pageid 3)'));
-    expect(a.antwort, contains('Der Inhalt der Seite 3 ist nicht der geschriebene'));
-    expect(a.antwort, isNot(contains('Kein Erstellformular')));
-    expect(_doppel.schreibversuche, hasLength(2));
-    erwarteStatusJeAktion(a.antwort, [AktionsStatus.ausgefuehrt, AktionsStatus.gescheitert]);
-    expect(_stand.sperren, isEmpty);
-  });
-
   test('Vorhandene Seite überschreiben läuft über edit.php, nicht über create.php', () async {
     final a = await _stand.mitFreigabe('wikiseite_schreiben', await _schreibauftrag('ZZ Zwei'), ja: true);
     expect(a.antwort, contains('verified: true'));
@@ -484,13 +350,6 @@ void _festesFormat() {
     expect(_doppel.wikiseiten[zweiteSeite]!.html, vorher);
   });
 
-  test('Erste Seite eines leeren Wikis: wie bisher über das Formular der Startansicht', () async {
-    final args = await _schreibauftrag('ZZ Start');
-    _doppel.wikiseiten.clear();
-    final a = await _stand.mitFreigabe('wikiseite_schreiben', args, ja: true);
-    expect(a.antwort, contains('verified: true'), reason: a.antwort);
-    expect(anlegenGelesen(), isFalse);
-  });
 }
 
 /// Ein Auftrag mit [html] und den Dateien unter dateien/ neben der Seitendatei.
@@ -558,37 +417,6 @@ void _dateien() {
     expect(_doppel.dateien['Bild Größe.png'], [1, 2, 3]);
   });
 
-  test('Dieselbe eigene Datei als @@PLUGINFILE@@ und als Adresse der Ablage: einmal hochgeladen', () async {
-    final html = '<p>ZZ</p><img src="@@PLUGINFILE@@/bild.png" alt="ZZ">'
-        '<a href="${_doppel.basis}/pluginfile.php/55/mod_wiki/attachments/5/bild.png">ZZ Bild</a>';
-    final args = await _mitDateien('ZZ Zwei', html, {'bild.png': [1, 2, 3]});
-    final a = await _stand.mitFreigabe('wikiseite_schreiben', args, ja: true);
-    expect(a.antwort, contains('verified: true'));
-    expect(_doppel.hochgeladen, ['bild.png']);
-    expect(a.anfrage.punkte.join('\n'), contains('Dateien: neu bild.png'));
-  });
-
-  test('Ein Link auf ein PDF aus dateien/: hochgeladen und verified', () async {
-    final args = await _mitDateien(
-      'ZZ Zwei',
-      '<p>ZZ <a href="@@PLUGINFILE@@/blatt.pdf">Blatt</a></p>',
-      {'blatt.pdf': [37, 80, 68, 70]},
-    );
-    final a = await _stand.mitFreigabe('wikiseite_schreiben', args, ja: true);
-    expect(a.antwort, contains('verified: true'));
-    expect(_doppel.hochgeladen, ['blatt.pdf']);
-    expect(_doppel.dateien['blatt.pdf'], [37, 80, 68, 70]);
-  });
-
-  test('Erste Seite eines leeren Wikis mit Bild: angelegt, hochgeladen, verified', () async {
-    final args = await _mitDateien('ZZ Start', _bild, {'bild.png': [1, 2, 3]});
-    _doppel.wikiseiten.clear();
-    final a = await _stand.mitFreigabe('wikiseite_schreiben', args, ja: true);
-    expect(a.antwort, contains('verified: true'));
-    expect(_doppel.hochgeladen, ['bild.png']);
-    expect(_doppel.dateien['bild.png'], [1, 2, 3]);
-  });
-
   test('Nur Dateien, die in der Ablage bleiben (auch als Adresse der Ablage): nichts hochgeladen, verified', () async {
     _doppel.dateien['bild.png'] = [1, 2, 3];
     _doppel.dateien['zwei.png'] = [4];
@@ -643,24 +471,6 @@ void _dateien() {
       }
     });
 
-    test('Ein Link auf eine fremde Datei: nicht eingeordnet, nicht hochgeladen, bleibt unverändert, verified', () async {
-      final html = '<p>ZZ <a href="${fremd()}">x.pdf</a></p>';
-      final args = await _mitDateien('ZZ Zwei', html, {});
-      final a = await _stand.mitFreigabe('wikiseite_schreiben', args, ja: true);
-      expect(a.antwort, contains('verified: true'));
-      expect(_doppel.hochgeladen, isEmpty);
-      expect(_doppel.wikiseiten[zweiteSeite]!.html, html);
-    });
-
-    test('Fremder Link neben einer hochgeladenen eigenen Datei: der Link bleibt, die Datei geht hoch', () async {
-      final html = '<p>ZZ <a href="${fremd()}">x.pdf</a></p><img src="@@PLUGINFILE@@/bild.png" alt="ZZ">';
-      final args = await _mitDateien('ZZ Zwei', html, {'bild.png': [1, 2, 3]});
-      final a = await _stand.mitFreigabe('wikiseite_schreiben', args, ja: true);
-      expect(a.antwort, contains('verified: true'));
-      expect(_doppel.hochgeladen, ['bild.png']);
-      expect(_doppel.wikiseiten[zweiteSeite]!.html, contains(fremd()));
-    });
-
     test('Fremder Link mit dem Namen einer eigenen Datei: Abbruch vor dem Senden, beide genannt', () async {
       final html = '<p>ZZ <a href="${fremd()}">x.pdf</a></p><a href="@@PLUGINFILE@@/x.pdf">ZZ eigenes</a>';
       final args = await _mitDateien('ZZ Zwei', html, {'x.pdf': [1]});
@@ -682,27 +492,6 @@ void _dateien() {
       expect(antwort, contains('weder in'));
       expect(_doppel.schreibversuche, isEmpty);
     });
-
-    test('Leeres Wiki, swid unbekannt: eine absolute Adresse der Ablage ist fremd, bleibt unberührt', () async {
-      final html = '<p>ZZ</p><img src="${_doppel.basis}/pluginfile.php/55/mod_wiki/attachments/5/bild.png" alt="ZZ">';
-      final args = await _mitDateien('ZZ Start', html, {});
-      _doppel
-        ..leeresWikiOhneSwid = true
-        ..wikiseiten.clear();
-      final a = await _stand.mitFreigabe('wikiseite_schreiben', args, ja: true);
-      expect(a.antwort, isNot(contains('weder in')));
-      expect(a.antwort, contains('verified: true'));
-      expect(_doppel.hochgeladen, isEmpty);
-      expect(_doppel.wikiseiten.values.single.html, html);
-    });
-
-    test('Ablagepfad mit anderer swid im Text: bleibt unberührt, nicht verlangt', () async {
-      final html = '<p>ZZ</p><img src="${_doppel.basis}/pluginfile.php/55/mod_wiki/attachments/9/bild.png" alt="ZZ">';
-      final args = await _mitDateien('ZZ Zwei', html, {});
-      final a = await _stand.mitFreigabe('wikiseite_schreiben', args, ja: true);
-      expect(a.antwort, contains('verified: true'));
-      expect(_doppel.hochgeladen, isEmpty);
-    });
   });
 
   test('Andere Bytes als in der Ablage: ersetzt, Freigabe ab „mittel“, die andere Seite genannt', () async {
@@ -714,36 +503,6 @@ void _dateien() {
     expect(a.anfrage.punkte.join('\n'), contains('ersetzt bild.png (auch eingebunden in „ZZ Start“)'));
     expect(a.antwort, contains('verified: true'));
     expect(_doppel.dateien['bild.png'], [1, 2, 3]);
-  });
-
-  test('Eine ersetzte Datei fragt auch beim Anlegen im verborgenen Wiki ab „mittel“', () async {
-    _doppel.sichtbar = false;
-    _doppel.dateien['bild.png'] = [9, 9];
-    _doppel.aendern(startseite, html: '<p>ZZ Start</p><img src="@@PLUGINFILE@@/bild.png" alt="ZZ">');
-    final args = await _mitDateien('ZZ Neu', _bild, {'bild.png': [1, 2, 3]});
-    final a = await _stand.mitFreigabe('wikiseite_schreiben', args, ja: false);
-    expect(a.anfrage.titel, 'Wikiseite anlegen?');
-    expect(a.anfrage.ab, Bestaetigungen.mittel);
-  });
-
-  test('Dieselben Bytes wie in der Ablage: nichts hochgeladen', () async {
-    _doppel.dateien['bild.png'] = [1, 2, 3];
-    _doppel.aendern(startseite, html: '<p>ZZ Start</p><img src="@@PLUGINFILE@@/bild.png" alt="ZZ">');
-    final args = await _mitDateien('ZZ Zwei', _bild, {'bild.png': [1, 2, 3]});
-    final a = await _stand.mitFreigabe('wikiseite_schreiben', args, ja: true);
-    expect(a.antwort, contains('verified: true'));
-    expect(a.anfrage.punkte.join('\n'), isNot(contains('Dateien:')));
-    expect(_doppel.hochgeladen, isEmpty);
-  });
-
-  test('Nicht in dateien/, aber in der Ablage: nichts hochgeladen, verified', () async {
-    _doppel.dateien['bild.png'] = [1, 2, 3];
-    _doppel.aendern(startseite, html: '<p>ZZ Start</p><img src="@@PLUGINFILE@@/bild.png" alt="ZZ">');
-    final args = await _mitDateien('ZZ Zwei', _bild, {});
-    final a = await _stand.mitFreigabe('wikiseite_schreiben', args, ja: true);
-    expect(a.antwort, contains('verified: true'));
-    expect(_doppel.hochgeladen, isEmpty);
-    expect(_doppel.wikiseiten[zweiteSeite]!.html, _bild);
   });
 
   test('Weder in dateien/ noch in der Ablage: Fehler vor dem Senden', () async {

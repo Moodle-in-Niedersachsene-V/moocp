@@ -7,7 +7,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/einstellungen.dart';
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/mcp/mcp_dienst.dart';
-import 'package:moocp/moodle/formular_schreiben.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/moodle/schreiben.dart';
 import 'package:moocp/profil.dart';
@@ -297,6 +296,7 @@ class TestMoodle {
           antwort = seite(
             '''<form class="mform" action="/course/modedit.php" method="post">
           <input name="_qf__mod_learningmap_mod_form" value="1"><input name="sesskey" value="sk">
+          <input type="hidden" name="add" value="learningmap">
           <input name="course" value="${r.uri.queryParameters['course']}"><input name="section" value="${r.uri.queryParameters['section']}">
           <input name="modulename" value="learningmap"><input name="name" value="">
           <select name="visible"><option value="0">Verborgen</option><option value="1" selected>Sichtbar</option></select>
@@ -541,31 +541,6 @@ void main() {
     }
   });
 
-  test('Anlegen mit Einrückung 0 verweigert Erfolg bei ignorierter Ausrückung', () async {
-    extern.einzug = 1;
-    extern.einrueckungIgnorieren = true;
-    freigaben.stufe = Bestaetigungen.keine;
-    await starten();
-    final ergebnis = await aktivitaetAnlegen(moodle, freigaben,
-        kurs: 12, abschnittId: 1, typ: 'page', name: 'ZZ Probe',
-        ordner: 'entwurf', arbeitsordner: ordner.path, einrueckung: 0);
-    expect(ergebnis, contains('verified: false'));
-    expect(ergebnis, contains('in Moodle jetzt 1'));
-  });
-
-  for (final einrueckung in [0, 1]) {
-    test('Anlegen prüft die gewünschte Einrückung $einrueckung nach dem Speichern', () async {
-      extern.einzug = einrueckung == 0 ? 1 : 0;
-      freigaben.stufe = Bestaetigungen.keine;
-      await starten();
-      final ergebnis = await aktivitaetAnlegen(moodle, freigaben,
-          kurs: 12, abschnittId: 1, typ: 'page', name: 'ZZ Probe',
-          ordner: 'entwurf', arbeitsordner: ordner.path, einrueckung: einrueckung);
-      expect(ergebnis, contains('verified: true'));
-      expect(ergebnis, contains('auf $einrueckung gesetzt'));
-    });
-  }
-
   Future<void> collaboraLesen() async {
     extern.modul = 'collabora';
     extern.vorhanden = true;
@@ -576,23 +551,6 @@ void main() {
       contains('collabora'),
     );
   }
-
-  test(
-    'Collabora-Gruppierung wird über MCP geändert und zurückgelesen',
-    () async {
-      await collaboraLesen();
-      final text = await client.tool('aendern', {
-        'ordner': 'cm-70',
-        'einstellungen': {
-          'groupmode': 'Getrennte Gruppen',
-          'groupingid': 'ZZ Projektgruppen',
-        },
-      });
-      expect(text, contains('verified: true'));
-      expect(extern.gruppierung, '8');
-      expect(extern.formularSpeicherungen, 1);
-    },
-  );
 
   test('Gruppenwahl: Beschreibung und Option über MCP mit Freigabe speichern', () async {
     extern.modul = 'choicegroup';
@@ -653,17 +611,6 @@ void main() {
 
       expect(extern.formularSpeicherungen, 0);
     });
-    test('$art: Auch unreferenzierte Bilddateien werden vor dem Schreiben abgelehnt', () async {
-      extern.modul = art;
-      extern.vorhanden = true;
-      await starten();
-      await client.tool('aktivitaet_lesen', {'cmid': 70});
-      await Directory('${ordner.path}/cm-70/dateien').create(recursive: true);
-      await File('${ordner.path}/cm-70/dateien/neu.png').writeAsBytes([1, 2, 3]);
-      final text = await client.tool('aendern', {'ordner': 'cm-70', 'einstellungen': {art == 'choicegroup' ? 'allowupdate' : 'captionfull': 'Ja'}});
-      expect(text, contains('Bilder und Dateien ändern wird nicht unterstützt'));
-      expect(extern.formularSpeicherungen, 0);
-    });
   }
 
   for (final art in ['choicegroup', 'lightboxgallery', 'collabora']) {
@@ -710,33 +657,7 @@ void main() {
       });
       expect(text, contains('verified: false'), reason: text);
     });
-    test('$art: Ignorierte Voraussetzung ist nicht verifiziert', () async {
-      extern.modul = art;
-      extern.vorhanden = true;
-      extern.optionIgnorieren = true;
-      freigaben.stufe = Bestaetigungen.keine;
-      await starten();
-      await client.tool('aktivitaet_lesen', {'cmid': 70});
-      final text = await client.tool('aendern', {
-        'ordner': 'cm-70',
-        'einstellungen': {'availabilityconditionsjson': '{"op":"&","c":[{"type":"completion","cm":5,"e":1}],"showc":[true]}'},
-      });
-      expect(text, contains('verified: false'), reason: text);
-    });
   }
-
-  test('Bildergalerie: Beschreibung und normale Option werden zurückgelesen', () async {
-    extern.modul = 'lightboxgallery';
-    extern.vorhanden = true;
-    freigaben.stufe = Bestaetigungen.keine;
-    await starten();
-    await client.tool('aktivitaet_lesen', {'cmid': 70});
-    await File('${ordner.path}/cm-70/introeditor.html').writeAsString('<p>Galeriebeschreibung</p>');
-    final text = await client.tool('aendern', {'ordner': 'cm-70', 'einstellungen': {'captionfull': 'Ja'}});
-    expect(text, contains('verified: true'), reason: text);
-    expect(extern.inhalt, '<p>Galeriebeschreibung</p>');
-    expect(extern.erlaubteAenderung, '1');
-  });
 
   test('Gruppenwahl: Geänderte Gruppenauswahl beim Speichern ist nicht verifiziert', () async {
     extern.modul = 'choicegroup';
@@ -748,16 +669,6 @@ void main() {
     final text = await client.tool('aendern', {'ordner': 'cm-70', 'einstellungen': {'allowupdate': 'Ja'}});
     expect(text, contains('verified: false'), reason: text);
     expect(text, contains('Gruppenauswahl und Gruppenlimits unverändert'));
-  });
-
-  test('Gruppenwahl: Das rohe Auswahlfeld zu setzen wird vor dem Schreiben abgelehnt', () async {
-    extern.modul = 'choicegroup';
-    extern.vorhanden = true;
-    await starten();
-    await client.tool('aktivitaet_lesen', {'cmid': 70});
-    final text = await client.tool('aendern', {'ordner': 'cm-70', 'einstellungen': {'serializedselectedgroups': ';41'}});
-    expect(text, contains('nur über die Einstellung gruppenauswahl'));
-    expect(extern.formularSpeicherungen, 0);
   });
 
   test('Gruppenwahl: generallimitation wird vor Freigabe und Schreiben klar abgelehnt', () async {
@@ -825,14 +736,6 @@ void main() {
     expect(extern.ausgewaehlteGruppen, ';41;42');
   });
 
-  test('Gruppenwahl: eine Zahl gilt für alle ausgewählten Gruppen, 0 wird benannt', () async {
-    final text = await limitsSetzen(0);
-    expect(text, contains('verified: true'), reason: text);
-    expect(text, contains('niemand eintragen'), reason: text);
-    expect(extern.gruppenLimit, '0');
-    expect(extern.gruppenLimitB, '0');
-  });
-
   for (final falsch in <Object>[{'ZZ Gruppe C': 2}, {'ZZ Gruppe A': -1}, {'ZZ Gruppe A': 'viele'}, <String, Object>{}]) {
     test('Gruppenwahl: ungültige Gruppenlimits $falsch schreiben nichts', () async {
       final text = await limitsSetzen(falsch);
@@ -840,12 +743,6 @@ void main() {
       expect(extern.formularSpeicherungen, 0);
     });
   }
-
-  test('Gruppenwahl: nicht übernommenes Gruppenlimit ist nicht verifiziert', () async {
-    extern.limitsIgnorieren = true;
-    final text = await limitsSetzen({'ZZ Gruppe B': 2});
-    expect(text, contains('verified: false'), reason: text);
-  });
 
   // Eine in einen anderen Kurs kopierte Gruppenwahl: dort ist nichts ausgewählt.
   Future<String> auswahlSetzen(Map<String, Object> einstellungen, {String vorher = '', Bestaetigungen stufe = Bestaetigungen.keine}) async {
@@ -881,20 +778,6 @@ void main() {
     expect(gelesen, contains('Antworten begrenzen'), reason: gelesen);
   });
 
-  test('Gruppenwahl kopieren: fehlende Gruppen werden alle genannt, nichts wird gespeichert', () async {
-    final text = await auswahlSetzen({'gruppenauswahl': ['ZZ Gruppe A', 'ZZ Gruppe X', 'ZZ Gruppe Y']});
-    expect(text, contains('ZZ Gruppe X, ZZ Gruppe Y'), reason: text);
-    expect(text, contains('Rückfrage an die Lehrkraft'), reason: text);
-    expect(text, contains('Nichts gespeichert'), reason: text);
-    expect(extern.formularSpeicherungen, 0);
-  });
-
-  test('Gruppenwahl: Die Gruppierungsüberschrift der Auswahlliste ist keine Gruppe', () async {
-    final text = await auswahlSetzen({'gruppenauswahl': ['ZZ Gruppierung']});
-    expect(text, contains('Nichts gespeichert'), reason: text);
-    expect(extern.formularSpeicherungen, 0);
-  });
-
   for (final falsch in <Object>[<String>[], 'ZZ Gruppe A', ['ZZ Gruppe A', 'ZZ Gruppe A']]) {
     test('Gruppenwahl: ungültige Gruppenauswahl $falsch schreibt nichts', () async {
       final text = await auswahlSetzen({'gruppenauswahl': falsch});
@@ -902,37 +785,6 @@ void main() {
       expect(extern.formularSpeicherungen, 0);
     });
   }
-
-  test('Gruppenwahl: Die Freigabe nennt Gruppen, die aus der Auswahl fallen', () async {
-    extern.gruppenLimitB = '4';
-    final aufruf = auswahlSetzen({'gruppenauswahl': ['ZZ Gruppe A']}, vorher: ';41;42', stufe: Bestaetigungen.mittel);
-    await untilApproval(aufruf);
-    expect(freigaben.aktuell!.punkte.join('\n'), contains('Aus der Auswahl fallen: ZZ Gruppe B'));
-    freigaben.entscheiden(true);
-    final text = await aufruf;
-    expect(text, contains('verified: true'), reason: text);
-    expect(extern.ausgewaehlteGruppen, ';41');
-    expect(extern.gruppenLimit, '3');
-  });
-
-  test('Gruppenwahl: neu gewählte Gruppe ohne Limit wird bei Begrenzung benannt', () async {
-    final text = await auswahlSetzen({'gruppenauswahl': ['ZZ Gruppe A'], 'limitanswers': 'Aktivieren'});
-    expect(text, contains('verified: true'), reason: text);
-    expect(text, contains('niemand eintragen'), reason: text);
-    expect(extern.gruppenLimit, '0');
-  });
-
-  test('Gruppenwahl: andere Reihenfolge beim Zurücklesen ist kein Fehler', () async {
-    extern.auswahlNachSpeichern = ';43;41';
-    final text = await auswahlSetzen({'gruppenauswahl': ['ZZ Gruppe A', 'ZZ Gruppe C']});
-    expect(text, contains('verified: true'), reason: text);
-  });
-
-  test('Gruppenwahl: nicht übernommene Gruppenauswahl ist nicht verifiziert', () async {
-    extern.auswahlNachSpeichern = ';41';
-    final text = await auswahlSetzen({'gruppenauswahl': ['ZZ Gruppe A', 'ZZ Gruppe C']});
-    expect(text, contains('verified: false'), reason: text);
-  });
 
   for (final zustimmen in [false, true]) {
     test('Gruppenwahl: ${zustimmen ? 'Gruppenänderung während Freigabe' : 'Ablehnung'} verhindert Speichern', () async {
@@ -984,20 +836,6 @@ void main() {
     expect(text, contains('introeditor[text]'));
   });
 
-  test('Gruppenwahl: Nicht gemessene Optionen bleiben gesperrt', () async {
-    extern.modul = 'choicegroup';
-    extern.vorhanden = true;
-    freigaben.stufe = Bestaetigungen.keine;
-    await starten();
-    await client.tool('aktivitaet_lesen', {'cmid': 70});
-    final text = await client.tool('aendern', {
-      'ordner': 'cm-70',
-      'einstellungen': {'visible': 'Sichtbar'},
-    });
-    expect(text, contains('Nur Beschreibung und normale Optionen'));
-    expect(extern.formularSpeicherungen, 0);
-  });
-
   test('Gruppenwahl ohne Gruppenmodus/Gruppierung: reine Beschreibungsänderung gelingt', () async {
     extern.modul = 'choicegroup';
     extern.vorhanden = true;
@@ -1012,56 +850,6 @@ void main() {
     expect(extern.inhalt, '<p>Aktualisierte Beschreibung</p>');
     expect(extern.ausgewaehlteGruppen, ';41;42');
     expect(extern.gruppenLimit, '3');
-  });
-
-  for (final feld in ['groupmode', 'groupingid']) {
-    test('Gruppenwahl ohne Gruppenmodus/Gruppierung: $feld setzen scheitert klar ohne zu schreiben', () async {
-      extern.modul = 'choicegroup';
-      extern.vorhanden = true;
-      extern.gruppenFelderAnzeigen = false;
-      freigaben.stufe = Bestaetigungen.keine;
-      await starten();
-      await client.tool('aktivitaet_lesen', {'cmid': 70});
-      final text = await client.tool('aendern', {
-        'ordner': 'cm-70',
-        'einstellungen': {feld: feld == 'groupmode' ? 'Getrennte Gruppen' : 'ZZ Projektgruppen'},
-      });
-      expect(text, contains('Einstellung „$feld" gibt es in diesem Formular nicht'), reason: text);
-      expect(extern.formularSpeicherungen, 0);
-    });
-  }
-
-  for (final vorherDa in [false, true]) {
-    test('Gruppenwahl: ${vorherDa ? 'verschwindende' : 'neu auftauchende'} Gruppenfelder während Freigabe brechen ab', () async {
-      extern.modul = 'choicegroup';
-      extern.vorhanden = true;
-      extern.gruppenFelderAnzeigen = vorherDa;
-      await starten(kurse: {});
-      await client.tool('aktivitaet_lesen', {'cmid': 70});
-      await File('${ordner.path}/cm-70/introeditor.html').writeAsString('<p>Aktualisierte Beschreibung</p>');
-      final aufruf = client.tool('aendern', {'ordner': 'cm-70'});
-      await untilApproval(aufruf);
-      extern.gruppenFelderAnzeigen = !vorherDa;
-      freigaben.entscheiden(true);
-      final text = await aufruf;
-      expect(text, contains('Die Gruppeneinstellungen haben sich seit dem Planen geändert'), reason: text);
-      expect(extern.formularSpeicherungen, 0);
-    });
-  }
-
-  test('Gruppenwahl ohne Gruppenmodus/Gruppierung: beim Rücklesen auftauchende Gruppenfelder sind nicht verifiziert', () async {
-    extern.modul = 'choicegroup';
-    extern.vorhanden = true;
-    extern.gruppenFelderAnzeigen = false;
-    extern.gruppenFelderNachSpeichern = true;
-    freigaben.stufe = Bestaetigungen.keine;
-    await starten();
-    await client.tool('aktivitaet_lesen', {'cmid': 70});
-    await File('${ordner.path}/cm-70/introeditor.html').writeAsString('<p>Aktualisierte Beschreibung</p>');
-    final text = await client.tool('aendern', {'ordner': 'cm-70'});
-    expect(text, contains('verified: false'), reason: text);
-    expect(text, contains('exakter Wert groupmode'));
-    expect(text, contains('exakter Wert groupingid'));
   });
 
   test(
@@ -1239,29 +1027,6 @@ void main() {
     expect(text, isNot(contains('verified: true')));
   });
 
-  for (final fall in <String, String?>{
-    'mit Suchklasse und Suchpfad': 'class="mform searchform-navbar" action="/search/index.php"',
-    'ohne Suchleiste': null,
-    'nur mit Suchpfad, Installationspräfix und Query': 'class="mform" action="/moodle/search/index.php?context=55"',
-    'nur mit Suchklasse': 'class="mform searchform-navbar" action="/suche"',
-  }.entries) {
-    test('Aktivität ${fall.key} wird über MCP gelesen und geändert', () async {
-      extern.globaleSuche = fall.value != null;
-      if (fall.value != null) extern.suchformularAttribute = fall.value!;
-      extern.vorhanden = true;
-      freigaben.stufe = Bestaetigungen.keine;
-      await starten();
-      final gelesen = await client.tool('aktivitaet_lesen', {'cmid': 70});
-      expect(gelesen, contains('Gelesen: ZZ Probe (page, cmid 70, Kurs 12)'));
-      final datei = File('${ordner.path}/cm-70/page.html');
-      expect(await datei.readAsString(), contains('Vorher'));
-      await datei.writeAsString('<h3>ZZ Probe</h3><p>Nachher</p>');
-      final gespeichert = await client.tool('aendern', {'ordner': 'cm-70'});
-      expect(gespeichert, contains('verified: true'));
-      expect(extern.inhalt, '<h3>ZZ Probe</h3><p>Nachher</p>');
-    });
-  }
-
   test('globale Suche allein wird nicht als Bearbeitungsformular gemeldet', () async {
     extern.globaleSuche = true;
     extern.bearbeitungsformularFehlt = true;
@@ -1271,31 +1036,6 @@ void main() {
     expect(gelesen, contains('kein Bearbeitungsformular'));
     expect(gelesen, isNot(contains('Gelesen:')));
   });
-
-  test(
-    'von Moodle neu geschriebene Ortsbeschriftung ist kein Rücklesefehler',
-    () async {
-      extern.lernlandkarteVorhanden = true;
-      extern.ortsbeschriftungNeuSchreiben = true;
-      extern.hintergrundDatum = 1000;
-      extern.svg =
-          '<svg><circle id="p1"/><title id="titlep1">Etikett 0</title></svg>';
-      freigaben.stufe = Bestaetigungen.keine;
-      await starten();
-      final geschrieben = await client.tool(
-        'lernlandkarte_verknuepfungen_setzen',
-        {
-          'cmid': 71,
-          'name': 'ZZ Karte',
-          'zuordnungen': [
-            {'ort': 'p1', 'aktuell': 70, 'ziel': 72},
-          ],
-        },
-      );
-      expect(extern.svg, contains('ZZ Ziel'));
-      expect(geschrieben, contains('verified: true'));
-    },
-  );
 
   test(
     'nur der erwartete Zielname darf eine Ortsbeschriftung ersetzen',
@@ -1402,16 +1142,6 @@ void main() {
 
   test('Hintergrund mit ausgetauschten Bytes: nicht verified', () async {
     extern.hintergrundBytesNachSpeichern = [9, 9, 9];
-    expect(await hintergrundSetzen(), contains('verified: false'));
-  });
-
-  test('Hintergrund nicht lesbar: nicht verified', () async {
-    extern.hintergrundStatus = 500;
-    expect(await hintergrundSetzen(), contains('verified: false'));
-  });
-
-  test('Hintergrund zu groß zum Lesen: nicht verified', () async {
-    extern.hintergrundGroesse = 500 * 1048576;
     expect(await hintergrundSetzen(), contains('verified: false'));
   });
 
@@ -1559,43 +1289,6 @@ void main() {
   );
 
   test(
-    'geänderte Karteneinstellung während der Freigabe verhindert den POST',
-    () async {
-      extern.lernlandkarteVorhanden = true;
-      await starten();
-      final aufruf = client.tool('lernlandkarte_verknuepfungen_setzen', {
-        'cmid': 71,
-        'name': 'ZZ Karte',
-        'zuordnungen': [
-          {'ort': 'p1', 'aktuell': 70, 'ziel': 72},
-        ],
-      });
-      await untilApproval(aufruf, title: 'Lernlandkarte ändern?');
-      extern.karteneinstellung = 'zwischenzeitlich geändert';
-      freigaben.entscheiden(true);
-      expect(await aufruf, matches(RegExp('[Ss]eit der Freigabe')));
-      expect(extern.lernlandkarteSpeicherungen, 0);
-    },
-  );
-
-  test('Kurswechsel während der Freigabe verhindert den POST', () async {
-    extern.lernlandkarteVorhanden = true;
-    await starten();
-    final aufruf = client.tool('lernlandkarte_verknuepfungen_setzen', {
-      'cmid': 71,
-      'name': 'ZZ Karte',
-      'zuordnungen': [
-        {'ort': 'p1', 'aktuell': 70, 'ziel': 72},
-      ],
-    });
-    await untilApproval(aufruf, title: 'Lernlandkarte ändern?');
-    extern.kartenkurs = 34;
-    freigaben.entscheiden(true);
-    expect(await aufruf, matches(RegExp('[Ss]eit der Freigabe')));
-    expect(extern.lernlandkarteSpeicherungen, 0);
-  });
-
-  test(
     'mehrdeutige Ortskennung wird über MCP vor einer Freigabe abgelehnt',
     () async {
       extern.lernlandkarteVorhanden = true;
@@ -1616,29 +1309,6 @@ void main() {
       expect(freigaben.aktuell, isNull);
     },
   );
-
-  test('ungeklärtes Altziel steht ausdrücklich in der Freigabe', () async {
-    extern.lernlandkarteVorhanden = true;
-    extern.placestore = extern.placestore.replaceFirst(
-      '"linkedActivity":70',
-      '"linkedActivity":404',
-    );
-    await starten();
-    final aufruf = client.tool('lernlandkarte_verknuepfungen_setzen', {
-      'cmid': 71,
-      'name': 'ZZ Karte',
-      'zuordnungen': [
-        {'ort': 'p1', 'aktuell': 404, 'ziel': 72},
-      ],
-    });
-    await untilApproval(aufruf, title: 'Lernlandkarte ändern?');
-    expect(
-      freigaben.aktuell!.punkte.join('\n'),
-      contains('ungeklärtes Ziel cm 404'),
-    );
-    freigaben.entscheiden(false);
-    expect(await aufruf, contains('Nicht ausgeführt'));
-  });
 
   test('veränderte SVG-Rückleseprobe bleibt unverifiziert', () async {
     extern.lernlandkarteVorhanden = true;

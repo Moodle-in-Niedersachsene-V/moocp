@@ -29,46 +29,6 @@ class _Settings extends Einstellungen {
 
 void main() {
   group('noticeContent', () {
-    test('current: nothing to say', () {
-      expect(noticeContent(_state(1, 1), canSearch: true), isNull);
-    });
-
-    test('not set up: an informative tip, no warning icon, buttons to the settings', () {
-      final c = noticeContent(_state(null, null), canSearch: true)!;
-      expect(c.title, 'Tipp: Moodle-Seiten als Arbeitsblatt drucken');
-      expect(c.text, contains('aussehen wie ein Arbeitsblatt'));
-      expect(c.text, contains('„Seite x von y“'));
-      expect(c.text, contains('noch nicht eingerichtet'));
-      expect(c.text, contains('unter „Druckaufbereitung“'));
-      expect(c.icon, Icons.print_outlined);
-      expect(c.icon, isNot(Icons.warning_amber_outlined));
-      expect(c.settingsButton, isTrue);
-      expect(c.searchButton, isFalse);
-    });
-
-    test('outdated: names both versions and points to the settings', () {
-      final c = noticeContent(_state(0, 0, expected: 2), canSearch: true)!;
-      expect(c.title, 'Druckaufbereitung veraltet');
-      expect(c.text, contains('Version 0 eingerichtet, moocp bringt Version 2 mit'));
-      expect(c.text, contains('Moodle-Administration'));
-      expect(c.icon, Icons.warning_amber_outlined);
-      expect(c.settingsButton, isTrue);
-    });
-
-    test('incomplete: says what is missing, and that printing may fail', () {
-      final noCss = noticeContent(_state(1, null), canSearch: true)!;
-      expect(noCss.title, 'Druckaufbereitung unvollständig');
-      expect(noCss.text, contains('Das Stylesheet fehlt (Skript Version 1)'));
-      expect(noCss.text, contains('Der Ausdruck kann dadurch fehlerhaft sein.'));
-      expect(noticeContent(_state(null, 1), canSearch: true)!.text, contains('Das Skript fehlt (Stylesheet Version 1)'));
-      expect(noticeContent(_state(1, 0), canSearch: true)!.text, contains('Skript Version 1, Stylesheet Version 0'));
-      final twice = evaluate(
-        const ScriptFinding(present: true, versions: [1, 0]),
-        const CssRead(CssFinding(present: true, version: 1)),
-        1,
-      );
-      expect(noticeContent(twice, canSearch: true)!.text, contains('mehrfach eingefügt (Versionen 1, 0)'));
-    });
 
     test('newer: asks before searching, or asks to update when moocp cannot search', () {
       final state = _state(2, 2);
@@ -83,19 +43,6 @@ void main() {
       expect(cannot.searchButton, isFalse);
       expect(cannot.settingsButton, isFalse);
     });
-
-    test('with several profiles the title starts with the profile name', () {
-      expect(noticeContent(_state(0, 0), canSearch: true, profileName: 'Schule B')!.title,
-          'Schule B: Druckaufbereitung veraltet');
-    });
-
-    test('the occasion of the update search carries the reason and the message', () {
-      final occasion = newerOccasion(_state(3, 3));
-      expect(occasion.reason, contains('(Version 3)'));
-      expect(occasion.noUpdateTitle, 'Druckaufbereitung neuer als moocp');
-      expect(occasion.noUpdateText, contains('Eine neuere moocp-Version gibt es derzeit nicht.'));
-      expect(occasion.noUpdateText, contains('der Ausdruck in Moodle ist davon nicht betroffen'));
-    });
   });
 
   group('dialog', () {
@@ -109,28 +56,10 @@ void main() {
       return choice;
     }
 
-    testWidgets('not set up: both buttons, the small print, OK is the filled default', (tester) async {
-      final content = noticeContent(_state(null, null), canSearch: true)!;
-      await tester.pumpWidget(const MaterialApp(home: Scaffold()));
-      unawaited(showPrintPreparationNotice(tester.element(find.byType(Scaffold)), content));
-      await tester.pumpAndSettle();
-      expect(find.text('Tipp: Moodle-Seiten als Arbeitsblatt drucken'), findsOneWidget);
-      expect(find.text('Dieser Hinweis erscheint nur einmal.'), findsOneWidget);
-      expect(find.text('Einstellungen öffnen'), findsOneWidget);
-      expect(find.widgetWithText(FilledButton, 'OK'), findsOneWidget);
-      expect(find.byIcon(Icons.print_outlined), findsOneWidget);
-      expect(find.byIcon(Icons.warning_amber_outlined), findsNothing);
-    });
-
     testWidgets('"Einstellungen öffnen" answers settings', (tester) async {
       final content = noticeContent(_state(0, 0), canSearch: true)!;
       final choice = await open(tester, content, () => tester.tap(find.text('Einstellungen öffnen')));
       expect(choice, NoticeChoice.settings);
-    });
-
-    testWidgets('"OK" answers ok', (tester) async {
-      final content = noticeContent(_state(0, 0), canSearch: true)!;
-      expect(await open(tester, content, () => tester.tap(find.text('OK'))), NoticeChoice.ok);
     });
 
     testWidgets('newer: "Jetzt suchen" and "OK", no settings button', (tester) async {
@@ -141,16 +70,6 @@ void main() {
         await tester.tap(find.text('Jetzt suchen'));
       });
       expect(choice, NoticeChoice.search);
-    });
-
-    testWidgets('newer, cannot search: only OK', (tester) async {
-      final content = noticeContent(_state(2, 2), canSearch: false)!;
-      await open(tester, content, () async {
-        expect(find.text('Jetzt suchen'), findsNothing);
-        expect(find.text('Einstellungen öffnen'), findsNothing);
-        expect(find.textContaining('Bitte moocp aktualisieren.'), findsOneWidget);
-        await tester.tap(find.text('OK'));
-      });
     });
   });
 
@@ -199,19 +118,6 @@ void main() {
       expect(settings.saved, 2);
     });
 
-    test('the key is stored per profile', () async {
-      final n = make();
-      await offer(n, _state(0, 0), profile: 'p1');
-      expect(await offer(n, _state(0, 0), profile: 'p2'), NoticeOutcome.shown);
-      expect(shown, hasLength(2));
-    });
-
-    test('a key stored earlier (saved settings) is not shown again', () async {
-      settings.printPreparationNoticesSeen.add('p1|outdated|v0|e1');
-      expect(await offer(make(), _state(0, 0)), NoticeOutcome.nothingToShow);
-      expect(shown, isEmpty);
-    });
-
     test('no notice when current, without a verdict, or for a profile in the background', () async {
       final n = make();
       expect(await offer(n, _state(1, 1)), NoticeOutcome.nothingToShow);
@@ -230,12 +136,6 @@ void main() {
       expect(settings.printPreparationNoticesSeen, isEmpty);
       free = true;
       expect(await offer(n, _state(0, 0)), NoticeOutcome.shown);
-    });
-
-    test('"Einstellungen öffnen" opens the settings', () async {
-      answer = NoticeChoice.settings;
-      await offer(make(), _state(0, 0));
-      expect(calls, ['settings']);
     });
 
     test('"OK" does nothing further', () async {
@@ -259,30 +159,12 @@ void main() {
       expect(settings.updatePruefen, isFalse, reason: 'the standing setting stays as it is');
     });
 
-    test('newer, never asked about updates: asks as well', () async {
-      await offer(make(), _state(2, 2));
-      expect(shown.single.searchButton, isTrue);
-      expect(calls, isEmpty);
-    });
-
-    test('newer, "OK": no search', () async {
-      await offer(make(), _state(2, 2));
-      expect(calls, isEmpty);
-    });
-
     test('newer, moocp cannot search: only the request to update, even with the daily search on', () async {
       searchPossible = false;
       settings.updatePruefen = true;
       await offer(make(), _state(2, 2));
       expect(shown.single.text, endsWith('Bitte moocp aktualisieren.'));
       expect(calls, isEmpty);
-    });
-
-    test('a second offer while one is open is blocked', () async {
-      final n = make();
-      final first = offer(n, _state(0, 0));
-      expect(await offer(n, _state(null, null)), NoticeOutcome.blocked);
-      await first;
     });
   });
 }

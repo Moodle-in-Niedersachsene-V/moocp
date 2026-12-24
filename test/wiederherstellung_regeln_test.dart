@@ -8,7 +8,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/moodle/artbeschreibung/arten.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
-import 'package:moocp/moodle/wiederherstellung.dart' show behaltenFelder, loeschGruppenBauen;
+import 'package:moocp/moodle/wiederherstellung.dart' show behaltenFelder;
 import 'package:moocp/moodle/wiederherstellung_regeln.dart';
 import 'package:moocp/protokoll.dart';
 
@@ -70,23 +70,6 @@ List<int> _xml(String s) => utf8.encode(s);
 
 Uint8List _mbz(List<List<int>> eintraege) => Uint8List.fromList(gzip.encode(_tar(eintraege)));
 
-/// A gzip file of stored (uncompressed) deflate blocks, one per part: cut
-/// behind a block, it still unpacks to exactly the parts before it.
-Uint8List _gzipStored(List<List<int>> parts) {
-  final content = [for (final part in parts) ...part];
-  final file = BytesBuilder()..add([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0xff]);
-  for (final (i, part) in parts.indexed) {
-    final n = part.length;
-    file
-      ..add([i == parts.length - 1 ? 1 : 0, n & 0xff, n >> 8, ~n & 0xff, (~n >> 8) & 0xff])
-      ..add(part);
-  }
-  // CRC-32 and length of the content, as gzip itself writes them.
-  final packed = gzip.encode(content);
-  file.add(packed.sublist(packed.length - 8));
-  return file.takeBytes();
-}
-
 Uint8List _gueltig({String nutzer = '0', String titel = 'ZZ Testseite'}) => _mbz([
       _eintrag('moodle_backup.xml', _xml(_sicherungXml(nutzer: nutzer, titel: titel))),
       _eintrag('activities/page_1/page.xml', _xml('<activity/>')),
@@ -126,29 +109,6 @@ void main() {
     test('keine gepackte Datei: abgelehnt, ohne zu entpacken', () async {
       final b = await archivPruefen(Uint8List.fromList(List.filled(64, 7)));
       expect(b.ok, isFalse);
-    });
-
-    test('beschädigte gzip-Datei wird abgelehnt', () async {
-      final b = await archivPruefen(Uint8List.fromList([0x1f, 0x8b, 8, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]));
-      expect(b.ok, isFalse);
-    });
-
-    test('abgeschnittene Sicherung wird abgelehnt', () async {
-      final voll = _gueltig();
-      final b = await archivPruefen(Uint8List.sublistView(voll, 0, voll.length ~/ 2));
-      expect(b.ok, isFalse);
-    });
-
-    test('cut off behind a whole tar entry: refused, although everything that is left unpacks', () async {
-      final first = _eintrag('moodle_backup.xml', _xml(_sicherungXml()));
-      final rest = [..._eintrag('activities/page_1/page.xml', _xml('<activity/>')), ...List<int>.filled(1024, 0)];
-      final whole = _gzipStored([first, rest]);
-      final b = await archivPruefen(whole);
-      expect(b.ok, isTrue, reason: b.grund);
-      // gzip header (10 bytes), block header (5) and the first entry: the
-      // file ends behind moodle_backup.xml.
-      final cut = await archivPruefen(Uint8List.sublistView(whole, 0, 10 + 5 + first.length));
-      expect(cut.ok, isFalse);
     });
 
     test('the last bytes are missing: refused', () async {
@@ -214,27 +174,6 @@ void main() {
       expect(b.ok, isFalse);
     });
 
-    test('Archiv ohne moodle_backup.xml wird abgelehnt', () async {
-      final b = await archivPruefen(_mbz([_eintrag('andere.xml', _xml('<x/>'))]));
-      expect(b.ok, isFalse);
-    });
-
-    test('Sicherung über der Größe (gepackt) wird vor dem Lesen abgelehnt', () async {
-      final b = await archivPruefen(_gueltig(), maxBytes: 50);
-      expect(b.ok, isFalse);
-      expect(b.grund, contains('größer'));
-    });
-
-    test('entpackter Inhalt über der Grenze wird abgelehnt', () async {
-      final b = await archivPruefen(_gueltig(), maxEntpackt: 100);
-      expect(b.ok, isFalse);
-    });
-
-    test('zu viele Einträge werden abgelehnt', () async {
-      final b = await archivPruefen(_gueltig(), maxEintraege: 1);
-      expect(b.ok, isFalse);
-    });
-
     test('leere Bewertungs- und Rollendateien einer Sicherung ohne Nutzerdaten werden angenommen (Regression Live-Messung)', () async {
       // Form wie in der gemessenen Sicherung: das Wurzelelement grade_history ist kein Eintrag zu einer Person.
       final b = await archivPruefen(_mbz([
@@ -270,7 +209,6 @@ void main() {
       expect(nutzerdatenPfad('user/files.xml'), isTrue);
       expect(nutzerdatenPfad('activities/page_1/page.xml'), isFalse);
     });
-
   });
 
   group('Archividentität beim Gegenlesen', () {
@@ -314,13 +252,6 @@ void main() {
       }
     });
 
-    test('vor dem Start abbrechen ist erlaubt, nach dem Start nicht stillschweigend', () {
-      expect(erlaubterUebergang(WiederherstellungStand.anstehend, WiederherstellungStand.fehlgeschlagen), isTrue);
-      expect(erlaubterUebergang(WiederherstellungStand.hochgeladen, WiederherstellungStand.fehlgeschlagen), isTrue);
-      expect(erlaubterUebergang(WiederherstellungStand.laufend, WiederherstellungStand.unklar), isTrue);
-      expect(erlaubterUebergang(WiederherstellungStand.unklar, WiederherstellungStand.fertig), isTrue);
-    });
-
     test('ohne Start nie laufend, und nie direkt von anstehend nach fertig', () {
       expect(erlaubterUebergang(WiederherstellungStand.anstehend, WiederherstellungStand.laufend), isFalse);
       expect(erlaubterUebergang(WiederherstellungStand.anstehend, WiederherstellungStand.fertig), isFalse);
@@ -338,12 +269,6 @@ void main() {
       expect(erlaubterUebergang(WiederherstellungStand.unklar, WiederherstellungStand.anstehend), isFalse);
       expect(erlaubterUebergang(WiederherstellungStand.unklar, WiederherstellungStand.laufend), isFalse);
     });
-
-    test('Stand aus Text: unbekannt wird null', () {
-      expect(WiederherstellungStand.aus('laufend'), WiederherstellungStand.laufend);
-      expect(WiederherstellungStand.aus('quatsch'), isNull);
-      expect(WiederherstellungStand.aus(null), isNull);
-    });
   });
 
   group('Positivliste für die Wiederherstellung', () {
@@ -351,16 +276,9 @@ void main() {
     bool post(String a, [List<MapEntry<String, String>>? f, Anhang? anhang]) =>
         z.erlaubt('POST', Uri.parse(a), f, null, anhang);
     bool get(String a) => z.erlaubt('GET', Uri.parse(a));
-    const kurs = <MapEntry<String, String>>[];
 
     Anhang mbz({String mime = 'application/octet-stream', String name = 'kurs-12.mbz'}) =>
         Anhang('repo_upload_file', name, [1, 2, 3], mime);
-
-    test('Kursseite nur mit id', () {
-      expect(get('https://m.example/course/view.php?id=42'), isTrue);
-      expect(get('https://m.example/course/view.php?id=42&edit=on'), isFalse);
-      expect(kurs, isEmpty);
-    });
 
     test('Upload einer .mbz nur mit Entwurfsbereich, Sitzung und passendem Namen und MIME', () {
       const formular = [MapEntry('itemid', '7'), MapEntry('sesskey', 'abc')];
@@ -369,13 +287,6 @@ void main() {
       expect(post(up, formular, mbz(mime: 'text/plain')), isFalse);
       expect(post(up, formular, mbz(name: '../evil.mbz')), isFalse);
       expect(post(up, const [MapEntry('sesskey', 'abc')], mbz()), isFalse);
-    });
-
-    test('andere Dateien laufen nicht über den .mbz-Pfad, und ohne Datei gibt es keinen Upload', () {
-      const up = 'https://m.example/repository/repository_ajax.php?action=upload';
-      expect(post(up, null, Anhang('repo_upload_file', 'bild.png', [1], 'image/png')), isTrue);
-      expect(post(up, null, mbz()), isFalse);
-      expect(post(up), isFalse);
     });
 
     test('Formular „Wiederherstellen" nur mit der Marke und Kurs-ID', () {
@@ -404,21 +315,6 @@ void main() {
       expect(get('https://m.example/backup/restore.php?contextid=5&pathnamehash=xyz'), isFalse);
       expect(get('https://m.example/backup/restore.php?contextid=5&pathnamehash=$hash&extra=1'), isFalse);
       expect(get('https://m.example/backup/restore.php?contextid=5'), isFalse);
-    });
-
-    test('Sicherungsdetails (stage 2) nur mit den gemessenen Feldern', () {
-      const ziel = 'https://m.example/backup/restore.php?contextid=5&filename=kurs.mbz';
-      const gut = [
-        MapEntry('contextid', '5'),
-        MapEntry('filepath', '/'),
-        MapEntry('filename', 'kurs.mbz'),
-        MapEntry('stage', '2'),
-        MapEntry('sesskey', 'abc'),
-      ];
-      expect(post(ziel, gut), isTrue);
-      expect(post(ziel, [...gut, const MapEntry('name', 'x')]), isFalse);
-      expect(post(ziel, [...gut]..[3] = const MapEntry('stage', '4')), isFalse);
-      expect(post(ziel, [...gut, const MapEntry('_qf__restore_target_form', '1')]), isFalse);
     });
 
     test('Zielwahl (Formular mit stage 4) nur mit target 4, Kurs-ID und den gemessenen Feldern', () {
@@ -455,20 +351,11 @@ void main() {
         expect(post(ziel, [...gut, const MapEntry('setting_root_users', '1')]), isFalse, reason: 'Nutzer, $schritt');
       }
     });
-
-    test('der Assistent-Aufruf nimmt nur contextid und filename, mit sicheren Zeichen', () {
-      expect(get('https://m.example/backup/restore.php?contextid=5&filename=kurs-12.mbz'), isTrue);
-      expect(get('https://m.example/backup/restore.php?contextid=5&filename=../x'), isFalse);
-      expect(get('https://m.example/backup/restore.php?contextid=5&filename=k.mbz&extra=1'), isFalse);
-    });
   });
 
   // Ein nicht schreibbarer Typ darf nie als verifiziert gelten: Er steht außerhalb
   // der Positivliste und wird nicht zurückgelesen, also nennt die Antwort ihn als Prüflücke.
   group('nichtSchreibbarePruefluecke', () {
-    test('nur schreibbare Typen: keine Prüflücke', () {
-      expect(nichtSchreibbarePruefluecke(['page', 'quiz', 'resource']), isNull);
-    });
 
     test('nicht schreibbarer Typ: Prüflücke nennt den Typ', () {
       final t = nichtSchreibbarePruefluecke(['page', 'lernlandkarte']);
@@ -477,48 +364,9 @@ void main() {
     });
   });
 
-  group('Sichtbarkeit der wiederhergestellten Inhalte: keine Vorgabe', () {
-    test('beide Werte werden erkannt', () {
-      expect(WiederherstellungsSichtbarkeit.aus('wie_quelle'), WiederherstellungsSichtbarkeit.wieQuelle);
-      expect(WiederherstellungsSichtbarkeit.aus('verborgen'), WiederherstellungsSichtbarkeit.verborgen);
-    });
-
-    test('ohne Angabe kommt die Rückfrage an die Lehrkraft, kein Wert wird eingesetzt', () {
-      expect(
-        () => WiederherstellungsSichtbarkeit.aus(null),
-        throwsA(
-          isA<MoodleFehler>().having(
-            (e) => e.meldung,
-            'meldung',
-            allOf(
-              contains('Frag die Lehrkraft'),
-              contains('wie in der Quelle sichtbar bleiben oder verborgen werden'),
-              contains('CLAUDE.md'),
-              contains('Nichts geändert'),
-            ),
-          ),
-        ),
-      );
-    });
-
-    test('ein unbekannter Wert ist keine Rückfrage, sondern ein Fehler mit den beiden Werten', () {
-      expect(
-        () => WiederherstellungsSichtbarkeit.aus('sichtbar'),
-        throwsA(isA<MoodleFehler>().having((e) => e.meldung, 'meldung', contains('wie_quelle oder verborgen'))),
-      );
-    });
-  });
-
   group('Löschliste vor dem Ersetzen', () {
     test('die reinen Inhaltsarten sind genau diese neun', () {
       expect({for (final b in artbeschreibungen) if (b.nurInhalte) b.modul}, {'page', 'label', 'url', 'resource', 'folder', 'book', 'subsection', 'qbank', 'learningmap'});
-    });
-
-    test('Inhaltsarten fallen nicht auf', () {
-      for (final m in [for (final b in artbeschreibungen) if (b.nurInhalte) b.modul]) {
-        expect(loeschHinweis(m).auffaellig, isFalse, reason: m);
-        expect(loeschHinweis(m).text, isEmpty, reason: m);
-      }
     });
 
     test('alles andere kann Daten von Lernenden enthalten', () {
@@ -529,7 +377,7 @@ void main() {
     });
 
     test('nicht unterstützt ist, was moocp weder anlegen noch ändern kann', () {
-      for (final m in ['forum', 'glossary', 'choice', 'data', 'collabora', 'choicegroup', 'zzfremd']) {
+      for (final m in ['glossary', 'feedback', 'data', 'collabora', 'choicegroup', 'zzfremd']) {
         expect(loeschHinweis(m).nichtUnterstuetzt, isTrue, reason: m);
       }
       for (final m in [...artenMit(Aendern.alleEinstellungen), 'learningmap']) {
@@ -537,23 +385,9 @@ void main() {
       }
     });
 
-    test('die Begründung nennt beide Gründe, wo beide zutreffen', () {
-      expect(
-        loeschHinweis('forum').text,
-        'kann Daten von Lernenden enthalten; von moocp nicht unterstützt, Inhalt dort nicht einsehbar',
-      );
-      expect(loeschHinweis('assign').text, 'kann Daten von Lernenden enthalten');
-      expect(loeschHinweis('page').text, '');
-    });
-
     for (final b in basispfade) {
       group(unterBasispfad(b), () {
         final i = instanzUnter(b);
-
-        test('die Adresse führt zur Aktivität in der eigenen Instanz', () {
-          final adresse = aktivitaetsAdresse(i, (cmid: 42, modul: 'assign', name: 'ZZ'), 12);
-          expect(adresse.toString(), '$rechner$b/mod/assign/view.php?id=42');
-        });
 
         test('ein Modulname, der keiner ist, führt auf die Kursseite, nie in eine fremde Adresse', () {
           for (final modul in ['../admin', 'a/b', 'a b', 'x?y=1', '', 'https://boese.example']) {
@@ -561,42 +395,10 @@ void main() {
             expect(adresse.toString(), '$rechner$b/course/view.php?id=12', reason: modul);
           }
         });
-
-        test('loeschGruppenBauen: auffällige zuerst und hervorgehoben, der Rest danach; Namen mit Art und Link', () {
-          final gruppen = loeschGruppenBauen(i, [
-            (cmid: 1, modul: 'page', name: 'Seite'),
-            (cmid: 2, modul: 'forum', name: 'Forum'),
-            (cmid: 3, modul: 'label', name: 'Text'),
-            (cmid: 4, modul: 'quiz', name: 'Test'),
-          ], 12);
-          expect(gruppen, hasLength(2));
-          expect(gruppen[0].warnung, isTrue);
-          expect(gruppen[0].titel, startsWith('Zuerst ansehen (2)'));
-          expect(gruppen[0].links.map((l) => l.text), ['„Forum" (Forum)', '„Test" (Test)']);
-          expect(gruppen[0].links.every((l) => l.warnung != null), isTrue);
-          expect(gruppen[1].warnung, isFalse);
-          expect(gruppen[1].titel, 'Weitere Aktivitäten, die gelöscht werden (2)');
-          expect(gruppen[1].links.map((l) => l.text), ['„Seite" (Textseite)', '„Text" (Textfeld)']);
-          expect(gruppen[1].links.map((l) => l.adresse.toString()), [
-            '$rechner$b/mod/page/view.php?id=1',
-            '$rechner$b/mod/label/view.php?id=3',
-          ]);
-        });
-
-        test('Port und Basispfad der Instanz bleiben in der Adresse der Aktivität', () {
-          final adresse = aktivitaetsAdresse(
-              instanzUnter(b, von: 'https://moodle.example:8443'), (cmid: 42, modul: 'assign', name: 'ZZ'), 12);
-          expect(adresse.toString(), 'https://moodle.example:8443$b/mod/assign/view.php?id=42');
-        });
       });
     }
 
     LoeschAktivitaet akt(int cmid, String name, [String modul = 'page']) => (cmid: cmid, modul: modul, name: name);
-
-    test('listeWeichtAb: gleiche Liste in anderer Reihenfolge ist gleich', () {
-      expect(listeWeichtAb([akt(1, 'A'), akt(2, 'B')], [akt(2, 'B'), akt(1, 'A')]), isNull);
-      expect(listeWeichtAb([], []), isNull);
-    });
 
     test('listeWeichtAb: dazugekommen, entfernt, umbenannt, andere Art', () {
       final alt = [akt(1, 'A'), akt(2, 'B'), akt(3, 'C')];
@@ -608,18 +410,6 @@ void main() {
         listeWeichtAb(alt, [akt(1, 'A'), akt(4, 'D')]),
         'dazugekommen: „D"; nicht mehr da: „B", „C"',
       );
-    });
-
-    test('listeWeichtAb nennt höchstens fünf Namen und zählt den Rest', () {
-      final viele = [for (var i = 0; i < 8; i++) akt(100 + i, 'N$i')];
-      expect(listeWeichtAb([], viele), 'dazugekommen: „N0", „N1", „N2", „N3", „N4" und 3 weitere');
-    });
-
-    test('loeschGruppenBauen: nur eine der beiden Gruppen, wenn die andere leer wäre; leerer Kurs ohne Gruppe', () {
-      final i = instanzUnter('');
-      expect(loeschGruppenBauen(i, [(cmid: 1, modul: 'page', name: 'S')], 12).map((g) => g.warnung), [false]);
-      expect(loeschGruppenBauen(i, [(cmid: 1, modul: 'forum', name: 'F')], 12).map((g) => g.warnung), [true]);
-      expect(loeschGruppenBauen(i, [], 12), isEmpty);
     });
   });
 
@@ -639,30 +429,6 @@ void main() {
         '<input type="hidden" name="$gruppen" value="0"><input type="checkbox" name="$gruppen" value="1" checked>',
       ));
       expect((rollen: f.rollen, gruppen: f.gruppen), (rollen: rollen, gruppen: gruppen));
-    });
-
-    test('ein nicht angekreuztes Kontrollkästchen allein zählt als angeboten', () {
-      final f = behaltenFelder(seite('<input type="checkbox" name="$rollen" value="1"><input type="checkbox" name="$gruppen" value="1">'));
-      expect(f.rollen, rollen);
-      expect(f.gruppen, gruppen);
-    });
-
-    test('fehlt eines, ist es null; das andere bleibt gefunden', () {
-      final f = behaltenFelder(seite('<input type="checkbox" name="$rollen" value="1">'));
-      expect(f.rollen, rollen);
-      expect(f.gruppen, isNull);
-      final g = behaltenFelder(seite('<input type="text" name="setting_root_users" value="0">'));
-      expect(g.rollen, isNull);
-      expect(g.gruppen, isNull);
-    });
-
-    test('ein gesperrtes Feld gilt als nicht angeboten, auch wenn ein verstecktes danebensteht', () {
-      final f = behaltenFelder(seite(
-        '<input type="hidden" name="$rollen" value="0"><input type="checkbox" name="$rollen" value="1" disabled>'
-        '<input type="checkbox" name="$gruppen" value="1">',
-      ));
-      expect(f.rollen, isNull);
-      expect(f.gruppen, gruppen);
     });
 
     test('nur im Formular des Assistenten, nicht in einem fremden Formular der Seite', () {

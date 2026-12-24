@@ -1,4 +1,4 @@
-// The tool for the submission block in assignments (E51).
+// The tool for the submission block in assignments (E52).
 import 'package:mcp_dart/mcp_dart.dart';
 
 import '../../moodle/submission_block_write.dart';

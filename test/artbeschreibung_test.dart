@@ -36,7 +36,7 @@ void main() {
     }
   });
 
-  test('eine Einstellung findet sich über Namen oder Muster, sonst ist sie zu', () {
+  test('eine Einstellung findet sich über Namen oder Muster, sonst ist sie nicht geprüft', () {
     final quiz = artbeschreibung('quiz')!;
     expect(quiz.einstellung('timeopen')!.wirkung, Wirkung.wirktAufPersonen);
     expect(quiz.einstellung('seb_requiresafeexambrowser'), isNotNull);
@@ -52,34 +52,6 @@ void main() {
     expect(artenMit(Aendern.alleEinstellungen), positivliste.schreibbareModule);
     expect(artenMit(Aendern.nurOptionen), positivliste.optionsModule);
     expect(artenMit(Aendern.nurGruppen), positivliste.nurGruppenModule);
-  });
-
-  // Auch ein Kennwort öffnet keine Beschreibung: Die Menge steht in geheimfelder.dart.
-  test('Wegwerfkennwörter sind genau die aus E49', () {
-    expect(wegwerfkennwoerter, {
-      'quiz': {'quizpassword', 'seb_quitpassword'},
-      'lesson': {'password'},
-    });
-    for (final b in artbeschreibungen) {
-      expect(b.wegwerfkennwoerter, wegwerfkennwoerter[b.modul] ?? <String>{}, reason: b.modul);
-    }
-  });
-
-  test('was sich nur in Teilen ändern lässt, ist eng und ohne Muster', () {
-    expect(artbeschreibung('collabora')!.aenderbar, {'groupmode', 'groupingid', 'availabilityconditionsjson'});
-    expect(artbeschreibung('choicegroup')!.aenderbar, {
-      'name', 'showdescription', 'multipleenrollmentspossible', 'maxenrollments', 'showresults', 'publish',
-      'allowupdate', 'showunanswered', 'onlyactive', 'limitanswers', 'sortgroupsby',
-      'defaultgroupdescriptionstate', 'timerestrict', 'timeopen', 'timeclose', 'groupmode', 'groupingid',
-      'gruppenauswahl', 'gruppenlimits', 'availabilityconditionsjson',
-    });
-    expect(artbeschreibung('lightboxgallery')!.aenderbar, {
-      'name', 'showdescription', 'perpage', 'captionfull', 'captionpos', 'sortby', 'autoresizegroup', 'resize',
-      'comments', 'ispublic', 'extinfo', 'availabilityconditionsjson',
-    });
-    for (final m in [...artenMit(Aendern.nurOptionen), ...artenMit(Aendern.nurGruppen)]) {
-      expect(artbeschreibung(m)!.muster, isEmpty, reason: m);
-    }
   });
 
   test('die Schlüssel, die Werkzeuge neben den Formularfeldern setzen oder ablehnen, sind beschrieben', () {

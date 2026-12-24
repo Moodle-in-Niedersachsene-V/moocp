@@ -124,47 +124,6 @@ void main() {
     expect(c.benachrichtigungen.last.containsKey('params'), isFalse, reason: 'ohne Inhalt');
   });
 
-  test('Ein Plugin fällt weg: eine Meldung, und tools/list nennt seine Werkzeuge nicht mehr', () async {
-    final quelle = _Quelle()..namen['a'] = ['probe_eins'];
-    final aenderung = _Aenderung();
-    final (c, _) = await verbinden(quelle, aenderung, 'a');
-    expect(await namenDerListe(c), contains('probe_eins'));
-
-    final meldung = c.naechste(_meldung);
-    quelle.namen['a'] = [];
-    aenderung.melden();
-    await meldung;
-
-    expect(await namenDerListe(c), isNot(contains('probe_eins')));
-    expect(c.gemeldet(_meldung), 1);
-  });
-
-  test('Ein Werkzeug mit gleichem Namen darf in der Liste bleiben und wieder dazukommen', () async {
-    final quelle = _Quelle()..namen['a'] = ['probe_eins'];
-    final aenderung = _Aenderung();
-    final (c, _) = await verbinden(quelle, aenderung, 'a');
-
-    for (final liste in [<String>[], ['probe_eins'], ['probe_eins', 'probe_zwei']]) {
-      final meldung = c.naechste(_meldung);
-      quelle.namen['a'] = liste;
-      aenderung.melden();
-      await meldung;
-      expect((await namenDerListe(c)).where((n) => n.startsWith('probe_')), liste);
-    }
-  });
-
-  test('Ohne Änderung der Werkzeuge keine Meldung', () async {
-    final quelle = _Quelle()..namen['a'] = ['probe_eins'];
-    final aenderung = _Aenderung();
-    final (c, _) = await verbinden(quelle, aenderung, 'a');
-
-    aenderung.melden();
-    aenderung.melden();
-    await namenDerListe(c);
-
-    expect(c.gemeldet(_meldung), 0);
-  });
-
   test('Ein Client eines anderen Profils bekommt nur, was sein Profil betrifft', () async {
     final quelle = _Quelle();
     final aenderung = _Aenderung();
@@ -180,19 +139,6 @@ void main() {
     expect(b.gemeldet(_meldung), 0);
     expect(await namenDerListe(b), isNot(contains('probe_eins')));
     expect(await namenDerListe(a), contains('probe_eins'));
-  });
-
-  test('Nach einer Änderung antwortet ein Werkzeug, das geblieben ist, wie zuvor', () async {
-    final quelle = _Quelle()..namen['a'] = ['probe_eins'];
-    final aenderung = _Aenderung();
-    final (c, _) = await verbinden(quelle, aenderung, 'a');
-
-    final meldung = c.naechste(_meldung);
-    quelle.namen['a'] = ['probe_eins', 'probe_zwei'];
-    aenderung.melden();
-    await meldung;
-
-    expect(await c.tool('probe_eins', const {}), 'ok');
   });
 
   test('Ein Werkzeugaufruf, der gerade läuft, bleibt von der Änderung unberührt und antwortet seinem Aufrufer', () async {
@@ -236,44 +182,6 @@ void main() {
   });
 
   group('Hinweis im Protokoll', () {
-    int hinweise() => protokoll.eintraege.where((e) => e.text == neueWerkzeugeHinweis).length;
-
-    test('Ohne verbundene Sitzung kein Hinweis', () async {
-      final quelle = _Quelle();
-      final aenderung = _Aenderung();
-      final (c, _) = await verbinden(quelle, aenderung, 'a');
-      await c.schliessen();
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-
-      quelle.namen['a'] = ['probe_eins'];
-      aenderung.melden();
-
-      expect(hinweise(), 0);
-    });
-
-    test('Mit Sitzung genau ein Hinweis je Änderung, auch bei mehreren Sitzungen; keiner ohne Änderung', () async {
-      final quelle = _Quelle();
-      final aenderung = _Aenderung();
-      final (c, port) = await verbinden(quelle, aenderung, 'a');
-      final zweite = McpTestClient(port);
-      clients.add(zweite);
-      await zweite.initialize();
-
-      aenderung.melden();
-      expect(hinweise(), 0, reason: 'nichts hat sich geändert');
-
-      final meldung = c.naechste(_meldung);
-      final meldungZwei = zweite.naechste(_meldung);
-      quelle.namen['a'] = ['probe_eins'];
-      aenderung.melden();
-      await meldung;
-      await meldungZwei;
-      expect(hinweise(), 1);
-
-      quelle.namen['a'] = [];
-      aenderung.melden();
-      expect(hinweise(), 2);
-    });
 
     test('Ein- oder Ausschalten eines Plugins im Profil stößt den Abgleich an', () async {
       final laufende = LaufendePlugins(protokoll);

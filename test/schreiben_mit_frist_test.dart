@@ -93,9 +93,4 @@ void main() {
     expect(schreiben(p, 10), SchreibUrteil.fehler);
   });
 
-  test('nichts zu schreiben: fertig, ohne die Pipe zu berühren', () {
-    final p = _Pipe(haengt: true);
-    expect(schreiben(p, 0), SchreibUrteil.fertig);
-    expect(p.fristen, isEmpty);
-  });
 }

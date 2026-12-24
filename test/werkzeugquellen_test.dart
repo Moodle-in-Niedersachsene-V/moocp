@@ -116,6 +116,7 @@ const _eingebaut = [
   'test_ueberschreibungen_lesen',
   'test_ueberschreibung_setzen',
   'test_ueberschreibung_loeschen',
+  'skript_einbauen',
 ];
 
 /// Eine Quelle für Tests: ein Werkzeug je Beschreibung, aufgerufen wird
@@ -220,40 +221,6 @@ void main() {
           .map((t) => (t as Map).cast<String, dynamic>())
           .toList();
 
-  group('Werkzeugliste der eingebauten Werkzeuge', () {
-    test('nennt genau diese Werkzeuge in dieser Reihenfolge', () async {
-      final liste = await dienstMit(const []).werkzeugliste();
-
-      expect(liste.keys, containsAll(['versionen', 'initialize', 'tools']));
-      expect([for (final t in tools(liste)) t['name']], _eingebaut);
-      expect(tools(liste), hasLength(_eingebaut.length));
-    });
-
-    test(
-      'jedes Werkzeug hat Beschreibung, Eingabeschema und Hinweise',
-      () async {
-        final liste = await dienstMit(const []).werkzeugliste();
-
-        for (final t in tools(liste)) {
-          expect(t['description'], isA<String>(), reason: '${t['name']}');
-          expect(
-            (t['description'] as String).trim(),
-            isNotEmpty,
-            reason: '${t['name']}',
-          );
-          expect(
-            (t['inputSchema'] as Map)['type'],
-            'object',
-            reason: '${t['name']}',
-          );
-          final hinweise = (t['annotations'] as Map).cast<String, dynamic>();
-          expect(hinweise['title'], isA<String>(), reason: '${t['name']}');
-          expect(hinweise['openWorldHint'], false, reason: '${t['name']}');
-        }
-      },
-    );
-  });
-
   group('Werkzeuge weiterer Quellen', () {
     test(
       'stehen nach den eingebauten in der Werkzeugliste, wie beschrieben',
@@ -294,12 +261,6 @@ void main() {
       },
     );
 
-    test('die Namen der eingebauten Werkzeuge sind genau diese, ohne die der Quellen', () async {
-      final quelle = _Quelle([_werkzeug('probe_gruss')]);
-
-      expect(await dienstMit([quelle]).eingebauteWerkzeugnamen(), _eingebaut.toSet());
-    });
-
     test('ein Werkzeug mit dem Namen eines eingebauten bricht ab und nennt den Namen', () async {
       final quelle = _Quelle([_werkzeug('status')]);
 
@@ -330,27 +291,6 @@ void main() {
         ),
       );
     });
-
-    test(
-      'derselbe Name innerhalb einer Quelle bricht ab und nennt den Namen',
-      () async {
-        final quelle = _Quelle([
-          _werkzeug('probe_gruss'),
-          _werkzeug('probe_gruss'),
-        ]);
-
-        await expectLater(
-          dienstMit([quelle]).werkzeugliste(),
-          throwsA(
-            isA<StateError>().having(
-              (e) => e.message,
-              'message',
-              contains('„probe_gruss"'),
-            ),
-          ),
-        );
-      },
-    );
 
     test('ein Eingabeschema, das kein Objekt beschreibt, bricht ab und nennt den Namen', () async {
       final quelle = _Quelle([

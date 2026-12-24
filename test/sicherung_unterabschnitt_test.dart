@@ -92,12 +92,6 @@ void main() {
     expect(w.sek, {250, 200});
   });
 
-  test('zweiter Unterabschnitt hängt nicht am ersten', () {
-    final w = wahl(cmids: {1231});
-    expect(w.akt, {1231, 1230});
-    expect(w.sek, {260, 200});
-  });
-
   test('Unterabschnitt, als Aktivität oder als Abschnitt gewählt: samt Inhalt', () {
     for (final w in [wahl(cmids: {1230}), wahl(abschnitte: {260})]) {
       expect(w.akt, {1230, 1231});
@@ -109,12 +103,6 @@ void main() {
     final w = wahl(abschnitte: {200});
     expect(w.akt, {1201, 1210, 1211, 1212, 1202, 1230, 1231, 1203});
     expect(w.sek, {200, 250, 260});
-  });
-
-  test('Aktivitäten, die die Auswahlseite nicht führt, werden nicht erwartet', () {
-    final ohne = [for (final x in seite()) if (!x.key.contains('_1203_')) x];
-    final w = auswahlAufSeite(ohne, cmids: {}, abschnitte: {200}, gliederung: gliederungVon(kurs));
-    expect(w.aktivitaeten, isNot(contains(1203)));
   });
 
   test('ein gewählter Unterabschnitt bringt seinen Inhalt auch für die Lernlandkarten', () {

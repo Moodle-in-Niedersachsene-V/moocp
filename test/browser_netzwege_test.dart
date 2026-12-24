@@ -210,14 +210,7 @@ setTimeout(() => { window.__fertig = true; }, 4000);
       final netlog = '${ordner.path}/netlog.json';
       var fetchErgebnis = '?';
       final protokoll = Protokoll();
-      final browser = await GesteuerterBrowser.starten(
-        zweck: BrowserZweck.aufnahme,
-        wozu: 'Test',
-        arbeitsordner: ordner.path,
-        protokoll: protokoll,
-        wahl: wahl,
-        zusatzSchalter: ['--no-sandbox', '--log-net-log=$netlog'],
-      );
+      final browser = await _starten(wahl, ordner, protokoll, ['--log-net-log=$netlog']);
       await browser.nutzen(() async {
         browser.direktErlauben('127.0.0.1:${erlaubt.port}');
         await browser.anfragenHalten(seite);
@@ -265,6 +258,31 @@ setTimeout(() => { window.__fertig = true; }, 4000);
   );
 }
 
+/// Startet den Browser der Aufnahme. Auf ausgelasteten Rechnern antwortet er
+/// beim ersten Mal manchmal nicht rechtzeitig (#557). Bis dahin ist nichts
+/// gemessen; ein neuer Start verdeckt also keinen Weg am Abfangen vorbei.
+Future<GesteuerterBrowser> _starten(
+  BrowserWahl wahl,
+  Directory ordner,
+  Protokoll protokoll,
+  List<String> schalter,
+) async {
+  for (var versuch = 1; ; versuch++) {
+    try {
+      return await GesteuerterBrowser.starten(
+        zweck: BrowserZweck.aufnahme,
+        wozu: 'Test',
+        arbeitsordner: ordner.path,
+        protokoll: protokoll,
+        wahl: wahl,
+        zusatzSchalter: ['--no-sandbox', ...schalter],
+      );
+    } on MoodleFehler {
+      if (versuch == 3) rethrow;
+    }
+  }
+}
+
 /// Startet die Aufnahme, lädt [seite] über die App und wartet, bis ihr Skript
 /// `window.__fertig` setzt. Gibt den Browser zum Auswerten an [danach].
 Future<void> _seiteLaufenLassen(
@@ -274,14 +292,7 @@ Future<void> _seiteLaufenLassen(
   Future<void> Function(GesteuerterBrowser) danach, {
   List<String> schalter = const [],
 }) async {
-  final browser = await GesteuerterBrowser.starten(
-    zweck: BrowserZweck.aufnahme,
-    wozu: 'Test',
-    arbeitsordner: ordner.path,
-    protokoll: Protokoll(),
-    wahl: wahl,
-    zusatzSchalter: ['--no-sandbox', ...schalter],
-  );
+  final browser = await _starten(wahl, ordner, Protokoll(), schalter);
   await browser.nutzen(() async {
     await browser.anfragenHalten(seite);
     await browser.laden(_seite);
@@ -297,12 +308,9 @@ Future<void> _seiteLaufenLassen(
 
 void _rahmenTests() {
   // Mit Richtlinie (Popups erlaubt, an Schulen üblich) öffnet der Browser sie
-  // ohne Eingabe; --disable-popup-blocking stellt das nach.
-  for (final popupsErlaubt in [false, true])
-  // ignore: curly_braces_in_flow_control_structures
+  // ohne Eingabe; --disable-popup-blocking stellt diesen strengeren Fall nach.
   test(
-    'Chrome der Aufnahme: WebRTC auch in leeren Rahmen und Popups gesperrt'
-    '${popupsErlaubt ? ' (Popups erlaubt)' : ''}',
+    'Chrome der Aufnahme: WebRTC auch in leeren Rahmen und Popups gesperrt',
     () async {
       final BrowserWahl wahl;
       try {
@@ -374,9 +382,8 @@ setTimeout(() => { window.__fertig = true; }, 4000);
       var popups = <Object?>[];
       await _seiteLaufenLassen(wahl, ordner, seite, (b) async {
         popups = ((await b.auswerten('window.__popups')) as List?) ?? popups;
-      }, schalter: [if (popupsErlaubt) '--disable-popup-blocking']);
-      // Ohne Richtlinie öffnet der Browser ohne Eingabe kein Popup; mit ihr
-      // sperrt die App window.open (und schließt jedes Fenster, das sich
+      }, schalter: ['--disable-popup-blocking']);
+      // Die App sperrt window.open (und schließt jedes Fenster, das sich
       // anders öffnete): Das Skript bekommt nie ein Fenster.
       expect(popups, [false, false, false], reason: 'kein Popup erreicht das Skript');
 

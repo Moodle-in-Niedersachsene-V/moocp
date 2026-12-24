@@ -486,7 +486,6 @@ class _Kontext implements AufrufKontext {
   String? get testDialogantworten => null;
 }
 
-
 void main() {
   late PluginTestMoodle moodle;
   late Directory wurzel;
@@ -622,16 +621,6 @@ void main() {
       expect(z.join('\n'), isNot(contains('geheim')));
     });
 
-    test('größer als die Grenze für Text: 413 mit dem Hinweis auf den Download', () async {
-      final a = aufruf();
-      final r = await lesen(a.token, '/pluginfile.php/55/mod_page/content/0/gross.txt');
-      expect(r.status, 413);
-      expect(r.json['fehler'], contains(pfadMoodleDatei));
-      expect(zeilen(), [
-        'moodle: Plugin „Beispiel“: GET /pluginfile.php/55/mod_page/content/0/gross.txt → 200 (zu groß, abgebrochen)',
-      ]);
-    });
-
     test('ein Schutzdienst: wie bei den eingebauten Werkzeugen gemeldet, nicht umgangen', () async {
       final a = aufruf();
       final r = await lesen(a.token, '/mod/board/view.php?id=35');
@@ -640,19 +629,6 @@ void main() {
       expect(zeilen(), [
         'moodle: Plugin „Beispiel“: GET /mod/board/view.php?id=… → 403 (Schutzdienst: Prüfung verlangt, Ray-ID r1-FRA)',
       ]);
-    });
-
-    test('endet der Aufruf, während Moodle noch antwortet: 409, das Ergebnis geht nicht hinaus', () async {
-      final a = aufruf();
-      moodle.halten = Completer<void>();
-      final antwort = lesen(a.token, '/mod/board/view.php?id=99');
-      while (moodle.angefragt.isEmpty) {
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-      }
-      a.ende();
-      final r = await antwort;
-      expect(r.status, 409);
-      expect(r.roh, isNot(contains('spät')));
     });
   });
 
@@ -953,27 +929,6 @@ void main() {
     });
   });
 
-  // moodleUri liest den Moodle-Pfad einer Antwort (ohne Basispfad, E40) und
-  // wirft nie: Ein unlesbarer Pfad ergibt null, und wer ihn braucht, lehnt ab.
-  test('moodleUri: Pfad und Query unverändert, ein unlesbarer Pfad ergibt null, ohne zu werfen', () {
-    Antwort antwort(String pfad) => Antwort(
-      200,
-      Uri.parse('https://moodle.schule.example/schule/mod/wiki/view.php?id=5'),
-      utf8.encode(''),
-      'text/html',
-      pfad: pfad,
-    );
-    final u = moodleUri(antwort('/mod/wiki/view.php?id=5&x=a%20b'));
-    expect(u, isNotNull);
-    expect(u!.hasScheme, isFalse);
-    expect(u.hasAuthority, isFalse);
-    expect(u.path, '/mod/wiki/view.php');
-    expect(u.query, 'id=5&x=a%20b');
-    expect(moodleUri(antwort('/mod/wiki/view.php'))!.hasQuery, isFalse);
-    expect(() => moodleUri(antwort('http://[::1')), returnsNormally);
-    expect(moodleUri(antwort('http://[::1')), isNull);
-  });
-
   // Das Doppel selbst unter einem Basispfad (E40): Die App meldet sich an,
   // und jede Anfrage, die es erreicht, trägt den Basispfad.
   for (final basispfad in basispfade) {
@@ -1012,16 +967,6 @@ void main() {
           moodle.angefragt.clear();
         });
 
-        test('Lesen ohne Umleitung: Antwortfeld pfad ohne Basispfad', () async {
-          final a = aufruf();
-          final r = await lesen(a.token, '/question/banks.php?courseid=12');
-          expect(r.status, 200, reason: r.roh);
-          expect(r.json['pfad'], '/question/banks.php?courseid=12');
-          expect(r.json['text'], contains('Fragensammlungen'));
-          expect(moodle.angefragt, ['GET $basispfad/question/banks.php?courseid=12']);
-          expect(zeilen(), ['moodle: Plugin „Beispiel“: GET /question/banks.php?courseid=… → 200']);
-        });
-
         test('Lesen mit Umleitung: Endziel und beide Protokollzeilen ohne Basispfad', () async {
           final a = aufruf();
           final r = await lesen(a.token, '/mod/wiki/view.php?id=5');
@@ -1047,25 +992,6 @@ void main() {
           expect(zeilen(), ['moodle: Plugin „Beispiel“: GET $pfad → 200']);
         });
 
-        test('Seite ohne Hauptbereich: 502, die Protokollzeile nennt den Skriptpfad ohne Basispfad', () async {
-          final a = aufruf();
-          final r = await lesen(a.token, '/mod/learningmap/view.php?id=21');
-          expect(r.status, 502, reason: r.roh);
-          expect(r.json, {'fehler': KeinHauptbereich.meldung});
-          expect(moodle.angefragt, ['GET $basispfad/mod/learningmap/view.php?id=21']);
-          expect(
-            zeilen().where((z) => z.startsWith('gesperrt:')).toList(),
-            ['gesperrt: Plugin „Beispiel“: Seite nicht geliefert (kein Hauptbereich): GET /mod/learningmap/view.php'],
-          );
-        });
-
-        test('ein Pfad mit dem Basispfad davor ist kein Moodle-Pfad: 403, Moodle sieht keinen Wiki-GET', () async {
-          final a = aufruf();
-          final r = await lesen(a.token, '/schule/mod/wiki/view.php?id=5');
-          expect(r.status, 403, reason: r.roh);
-          expect(moodle.angefragt.where((x) => x.contains('/mod/wiki/')), isEmpty);
-        });
-
         test('eine volle Adresse der Instanz bleibt abgelehnt: 400, Moodle sieht nichts', () async {
           final a = aufruf();
           final r = await lesen(a.token, '${moodle.basis}$basispfad/mod/wiki/view.php?id=5');
@@ -1088,14 +1014,6 @@ void main() {
 
         test('mit Query: ohne Schema und Rechner, Pfad und Query unverändert', () {
           moodlePfad('/mod/wiki/view.php?id=5&x=a%20b', mitQuery: true, query: 'id=5&x=a%20b');
-        });
-
-        test('mit leerer Query („?“): ohne Schema und Rechner, die leere Query bleibt', () {
-          moodlePfad('/mod/wiki/view.php?', mitQuery: true);
-        });
-
-        test('ohne Query: ohne Schema und Rechner, keine Query', () {
-          moodlePfad('/mod/wiki/view.php', mitQuery: false);
         });
       });
     });

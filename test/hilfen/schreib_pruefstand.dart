@@ -33,6 +33,7 @@ import 'package:moocp/mcp/mcp_dienst.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/moodle/schreibdatensatz.dart';
 import 'package:moocp/profil.dart';
+import 'package:moocp/moodle/script_template.dart';
 import 'package:moocp/protokoll.dart';
 
 import '../mcp_client.dart';
@@ -87,7 +88,8 @@ class SchreibPruefstand {
 
   /// Startet das Doppel [doppel] und die App davor.
   static Future<SchreibPruefstand> starten(MoodleDoppel doppel,
-      {Bestaetigungen stufe = Bestaetigungen.mittel, Duration? angebotsFrist, String mcpName = 'test'}) async {
+      {Bestaetigungen stufe = Bestaetigungen.mittel, Duration? angebotsFrist, String mcpName = 'test',
+      List<ScriptOffer> Function(String profil)? scriptOffers}) async {
     await doppel.starten();
     final ordner = Directory.systemTemp.createTempSync('schreib-pruefstand-');
     final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
@@ -108,6 +110,7 @@ class SchreibPruefstand {
       fragenSicherungsOrdner: '${ordner.path}/sicherungen',
       sicherungsordner: '${ordner.path}/mbz',
       angebotsFrist: angebotsFrist ?? const Duration(seconds: 30),
+      scriptOffers: scriptOffers,
     );
     await dienst.starten();
     final client = McpTestClient(port);

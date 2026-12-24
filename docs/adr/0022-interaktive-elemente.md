@@ -1,6 +1,6 @@
 # E22 Interaktive Elemente nur als Datei im abgeschotteten Rahmen
 
-Status: gilt. Für genau einen Vorgang lässt sich jede Regel hier mit einer Codeausnahme aufheben, die ein Werkzeug oder Plugin mit Begründung anfordert und die Lehrkraft in einer roten Codewarnung bestätigt ([E43](0043-codeausnahme-im-einzelfall.md)); ohne sie gelten die Regeln unverändert. Vorgeschlagen ist eine weitere Regel für den Abgabebaustein in Aufgaben ([E51](0051-abgabebaustein.md)).
+Status: gilt. Für genau einen Vorgang lässt sich jede Regel hier mit einer Codeausnahme aufheben, die ein Werkzeug oder Plugin mit Begründung anfordert und die Lehrkraft in einer roten Codewarnung bestätigt ([E43](0043-codeausnahme-im-einzelfall.md)); ohne sie gelten die Regeln unverändert. Eine zweite Ausnahme sind die festen Skript-Vorlagen zugelassener Plugins ([E51](0051-skript-vorlagen-von-plugins.md)). Zur Erprobung eingebaut, die Entscheidung steht noch aus: eine weitere Regel für den Abgabebaustein in Aufgaben ([E52](0052-abgabebaustein.md)).
 
 ## Entscheidung
 

@@ -1,6 +1,6 @@
-# E51 Abgabebaustein für Elemente in der Aktivität Aufgabe
+# E52 Abgabebaustein für Elemente in der Aktivität Aufgabe
 
-Status: Vorschlag, noch nicht entschieden. Bis zur Entscheidung gelten [E22](0022-interaktive-elemente.md) und [E43](0043-codeausnahme-im-einzelfall.md) ohne die Regel hier. Grundlage ist der Quelltext von Moodle 4.5 und 5.1; an einer Instanz ist nichts davon gemessen.
+Status: zur Erprobung eingebaut, die Entscheidung steht noch aus. Die Zustimmung des zweiten Maintainers (#670) fehlt; sie kann die Regel ändern oder zurücknehmen. Bis dahin gilt für den Abgabebaustein, was hier steht, sonst bleiben [E22](0022-interaktive-elemente.md) und [E43](0043-codeausnahme-im-einzelfall.md) unverändert. Grundlage ist der Quelltext von Moodle 4.5 und 5.1; an einer Moodle-Instanz ist nichts davon ausprobiert.
 
 ## Worum es geht
 

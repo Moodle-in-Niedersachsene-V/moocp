@@ -1,5 +1,5 @@
 // For tests only: a second, independent encoder of the form in which the state of an element stands in the online text of an
-// assignment (E51), the same as in the submission block
+// assignment (E52), the same as in the submission block
 // (submission_block_script.dart): `MOOCP-STAND:<format>:<checksum>:<Base64>`.
 //
 // Base64, because Moodle cleans online text when it shows it and its filters may

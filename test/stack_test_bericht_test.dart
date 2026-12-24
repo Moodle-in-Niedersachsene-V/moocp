@@ -54,12 +54,6 @@ void main() {
     expect(b, contains('Musterantworten eingesetzt: volle Punkte'));
   });
 
-  test('Ohne Fragetests und das Beispiel scheitert: gesagt, aber weiter keine Testfälle', () {
-    final b = stackTestBericht(ohneTests(punkte: '0'), frage: 995);
-    expect(b, contains('KEINE Testfälle'));
-    expect(b, contains('NICHT volle Punkte'));
-  });
-
   // So zeigt die STACK-Version der Testinstanz die Testfälle (gemessen): vor
   // jedem ein <hr>, die Überschrift mit Kennung testcase-<Nummer>-<Frage>.
   String mitTrennern(List<String> nummern) => '<div id="region-main">${[

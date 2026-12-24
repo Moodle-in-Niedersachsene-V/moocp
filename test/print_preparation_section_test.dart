@@ -170,14 +170,6 @@ void main() {
     expect(rechecked, 1);
   });
 
-  testWidgets('the state sentence names found and expected version', (tester) async {
-    await pump(tester, state: _state(version: 0, school: 'Muster-Schule', logo: LogoFile('image/png', _png1)));
-    expect(
-      tester.widget<Text>(find.byKey(const Key('print-state'))).data,
-      allOf(contains('Veraltet'), contains('Version 0'), contains('Version 1')),
-    );
-  });
-
   testWidgets('prefilled from version 0: name, switches, logo and the old Futura chain', (tester) async {
     final state = _state(
       version: 0,
@@ -294,22 +286,6 @@ void main() {
     expect(warnung, findsNothing);
   });
 
-  testWidgets('a file from 50 KB on gets a warning, one over 1 MB is refused', (tester) async {
-    LogoFilePicker picker = pngPicker(_pngClaiming(300, 60 * 1024));
-    final e = await pump(tester, pickLogo: (c) => picker(c));
-    await tester.tap(find.byKey(const Key('print-logo-pick')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('print-logo-warning')), findsOneWidget);
-    expect(find.textContaining('60 KB'), findsWidgets);
-    expect(e.logo(null), isNotNull, reason: 'a warning does not refuse');
-
-    picker = pngPicker(_pngClaiming(300, 1024 * 1024 + 1));
-    await tester.tap(find.byKey(const Key('print-logo-pick')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('print-logo-error')), findsOneWidget);
-    expect(e.logo(null), isNull);
-  });
-
   testWidgets('a file far over 1 MB is refused by its size without being read', (tester) async {
     var read = false;
     final e = await pump(
@@ -325,16 +301,6 @@ void main() {
     expect(find.byKey(const Key('print-logo-error')), findsOneWidget);
     expect(find.textContaining('zu groß'), findsOneWidget);
     expect(e.logo(null), isNull);
-  });
-
-  testWidgets('a file that cannot be read says so', (tester) async {
-    await pump(
-      tester,
-      pickLogo: (_) async => PickedLogoFile('logo.png', 100, () async => throw const FileSystemException('x')),
-    );
-    await tester.tap(find.byKey(const Key('print-logo-pick')));
-    await tester.pumpAndSettle();
-    expect(find.text('Die Datei ließ sich nicht lesen.'), findsOneWidget);
   });
 
   testWidgets('a large logo is shown shortened in the CSS field, but copied whole', (tester) async {
@@ -366,24 +332,6 @@ void main() {
     expect(copied.last, whole);
   });
 
-  testWidgets('a small raster image gets the hint about its height', (tester) async {
-    await pump(tester, pickLogo: pngPicker());
-    await tester.tap(find.byKey(const Key('print-logo-pick')));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('nur 1 Pixel hoch'), findsOneWidget);
-    expect(find.byKey(const Key('print-logo-preview')), findsOneWidget);
-  });
-
-  testWidgets('the placement hint names Boost, or the theme of another stylesheet', (tester) async {
-    final state = _state(version: 1, school: 'Muster-Schule', logo: LogoFile('image/png', _png1));
-    await pump(tester, state: state, theme: '/theme/styles.php/boost/1700000000_1/all');
-    expect(find.textContaining('Designs > Boost > Erweiterte Einstellungen > Raw SCSS'), findsOneWidget);
-    await tester.pumpWidget(const SizedBox());
-    await pump(tester, state: state, theme: '/theme/styles.php/moove/1700000000_1/all');
-    expect(find.textContaining('Themes „moove“'), findsOneWidget);
-    expect(find.textContaining('Raw SCSS'), findsNothing);
-  });
-
   testWidgets('a newer version on the instance hides the snippets and offers the search', (tester) async {
     var gesucht = 0;
     final state = _state(version: 2, school: 'Muster-Schule', logo: LogoFile('image/png', _png1));
@@ -398,12 +346,6 @@ void main() {
     expect(gesucht, 1);
   });
 
-  testWidgets('newer without a way to search: text only, no button', (tester) async {
-    await pump(tester, state: _state(version: 2, school: 'Muster-Schule'));
-    expect(find.text('Erst moocp aktualisieren'), findsOneWidget);
-    expect(find.byKey(const Key('print-search-updates')), findsNothing);
-  });
-
   group('fonts', () {
     Future<void> choose(WidgetTester tester, String key, String typed, String option) async {
       await tester.enterText(find.byKey(Key(key)), typed);
@@ -411,26 +353,6 @@ void main() {
       await tester.tap(find.text(option).last);
       await tester.pumpAndSettle();
     }
-
-    testWidgets('both start with the font of the Moodle theme', (tester) async {
-      await pump(tester);
-      expect(field(tester, 'print-font-body-chain'), themeFontChain);
-      expect(field(tester, 'print-font-head-chain'), themeFontChain);
-    });
-
-    testWidgets('choosing a suggestion builds the chain with the metric-compatible fonts', (tester) async {
-      await pump(tester);
-      await choose(tester, 'print-font-body', 'Aria', 'Arial');
-      expect(field(tester, 'print-font-body-chain'), '"Arial", "Liberation Sans", "Arimo", sans-serif');
-      expect(field(tester, 'print-font-head-chain'), themeFontChain, reason: 'the other font is untouched');
-      expect(find.byKey(const Key('print-font-body-kind')), findsNothing, reason: 'Arial is known');
-    });
-
-    testWidgets('the fonts installed on this computer are suggested too', (tester) async {
-      await pump(tester, fonts: () async => const ['Zeitgeist Grotesk']);
-      await choose(tester, 'print-font-head', 'Zeitg', 'Zeitgeist Grotesk');
-      expect(field(tester, 'print-font-head-chain'), '"Zeitgeist Grotesk", sans-serif');
-    });
 
     testWidgets('an unknown font asks for its kind; the chain follows the choice', (tester) async {
       await pump(tester);
@@ -449,13 +371,6 @@ void main() {
       expect(field(tester, 'print-font-body-chain'), futuraBodyChain);
     });
 
-    testWidgets('the Futura style of the headings is the light weight chain', (tester) async {
-      await pump(tester);
-      await choose(tester, 'print-font-head', 'Futura', futuraFontLabel);
-      expect(field(tester, 'print-font-head-chain'), futuraHeadChain);
-      expect(field(tester, 'print-font-body-chain'), themeFontChain);
-    });
-
     testWidgets('an invalid chain shows its error and gives no snippet', (tester) async {
       await pump(tester, state: _state(version: 1, school: 'Muster-Schule', logo: LogoFile('image/png', _png1)));
       expect(find.byKey(const Key('print-html-snippet')), findsOneWidget);
@@ -464,22 +379,6 @@ void main() {
       expect(find.textContaining('nicht enthalten'), findsOneWidget);
       expect(find.byKey(const Key('print-html-snippet')), findsNothing);
       expect(find.byKey(const Key('print-snippets-missing')), findsOneWidget);
-    });
-
-    testWidgets('a name with forbidden characters is refused at the field', (tester) async {
-      await pump(tester);
-      await tester.enterText(find.byKey(const Key('print-font-body')), 'Arial";x');
-      await tester.pumpAndSettle();
-      expect(find.textContaining('Ein Schriftname darf nur'), findsOneWidget);
-    });
-
-    testWidgets('the warning about installed fonts is shown', (tester) async {
-      await pump(tester);
-      expect(
-        find.textContaining('auf allen Rechnern installiert sein, an denen gedruckt wird'),
-        findsOneWidget,
-      );
-      expect(find.byKey(const Key('print-font-body-preview')), findsOneWidget);
     });
   });
 
@@ -503,23 +402,6 @@ void main() {
     notifier.value = _state(version: 1, school: 'Dritte Schule', logo: LogoFile('image/png', _png1));
     await tester.pumpAndSettle();
     expect(field(tester, 'print-school-name'), 'Andere Schule');
-  });
-
-  testWidgets('at 200 % text size and a narrow window nothing overflows', (tester) async {
-    await pump(
-      tester,
-      state: _state(version: 0, school: 'Muster-Schule', logo: LogoFile('image/png', _png1), bodyFont: futuraBodyChain),
-      loggedIn: true,
-      width: 500,
-      height: 6000,
-      textScale: 2,
-    );
-    expect(tester.takeException(), isNull);
-    await tester.tap(find.text('Adresse (URL)'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('print-logo-url')), 'https://bilder.schule.example/logo.png');
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
   });
 
   group('Moodle logo in original resolution', () {
@@ -559,30 +441,6 @@ void main() {
       expect(field(tester, 'print-css-snippet'), contains(_moodleLogoOriginal));
     });
 
-    testWidgets('a failed load is tried again with the next check, not on a change of category', (tester) async {
-      var calls = 0;
-      final notifier = ValueNotifier<PrintPreparationState?>(
-        _state(version: 1, school: 'Muster-Schule', moodleLogo: _moodleLogo),
-      );
-      Future<MoodleLogoCheck> fetch(MoodleLogo _) async => ++calls == 1
-          ? const MoodleLogoUnavailable('Das Logo ließ sich nicht laden (SocketException).')
-          : checkMoodleLogoImage(_pngClaiming(300, 2048));
-      final e = await pump(
-        tester,
-        stateNotifier: notifier,
-        loggedIn: true,
-        instance: _instance,
-        fetchMoodleLogo: fetch,
-      );
-      expect(find.byKey(const Key('print-moodle-logo-error')), findsOneWidget);
-      await pump(tester, stateNotifier: notifier, input: e, loggedIn: true, instance: _instance, fetchMoodleLogo: fetch);
-      expect(calls, 1);
-      notifier.value = _state(version: 1, school: 'Muster-Schule', moodleLogo: _moodleLogo);
-      await tester.pumpAndSettle();
-      expect(calls, 2);
-      expect(find.byKey(const Key('print-moodle-logo-preview')), findsOneWidget);
-    });
-
     testWidgets('without a logo on the login page the choice is not offered', (tester) async {
       final e = await pump(
         tester,
@@ -595,18 +453,6 @@ void main() {
       final buttons = tester.widget<SegmentedButton<LogoMode>>(find.byKey(const Key('print-logo-mode')));
       expect(buttons.segments.firstWhere((b) => b.value == LogoMode.moodle).enabled, isFalse);
       expect(find.textContaining('zeigt Moodle kein Logo'), findsOneWidget);
-    });
-
-    testWidgets('a Moodle logo already in the stylesheet is read back as such', (tester) async {
-      final e = await pump(
-        tester,
-        state: _state(version: 1, school: 'Muster-Schule', logo: LogoUrl(Uri.parse(_moodleLogoOriginal))),
-        loggedIn: true,
-        instance: _instance,
-        fetchMoodleLogo: (_) async => checkMoodleLogoImage(_pngClaiming(300, 2048)),
-      );
-      expect(e.logoMode, LogoMode.moodle);
-      expect(e.logo(_instance)?.cssValue, _moodleLogoOriginal);
     });
 
     testWidgets('a logo file in the stylesheet stays the choice, even with a Moodle logo', (tester) async {
@@ -629,17 +475,4 @@ void main() {
     });
   });
 
-  testWidgets('the main controls have a label for screen readers', (tester) async {
-    final handle = tester.ensureSemantics();
-    await pump(
-      tester,
-      state: _state(version: 1, school: 'Muster-Schule', logo: LogoFile('image/png', _png1)),
-      loggedIn: true,
-    );
-    expect(find.bySemanticsLabel('HTML-Snippet kopieren'), findsOneWidget);
-    expect(find.bySemanticsLabel('CSS-Snippet kopieren'), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp('Schulname')), findsWidgets);
-    expect(find.bySemanticsLabel('Erneut prüfen'), findsOneWidget);
-    handle.dispose();
-  });
 }

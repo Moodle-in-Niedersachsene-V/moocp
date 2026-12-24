@@ -71,22 +71,21 @@ void main() {
           '${e['schluessel']}': '${e['wert']}',
       };
 
-  test('externes Tool: Schlüssel und Kennwort stehen nirgends, nur ob sie gesetzt sind', () async {
+  test('externes Tool (unbekannte Art): von keinem Feld ein Wert, nur die Beschriftung', () async {
     final (_, antwort, ordner) = await lesen('lti', {
       'resourcekey': ('text', _schluessel),
       'password': ('passwordunmask', _kennwort),
       'secureicon': ('text', 'https://tool.schule.example/i.png'),
     });
-    expect(einstellungen(ordner), containsPair('resourcekey', 'gesetzt'));
-    expect(einstellungen(ordner), containsPair('password', 'gesetzt'));
-    expect(einstellungen(ordner), containsPair('secureicon', 'https://tool.schule.example/i.png'));
+    expect(einstellungen(ordner), {'resourcekey': 'null', 'password': 'null', 'secureicon': 'null'});
     final alles = [antwort, abgelegt(), protokoll()].join('\n');
     expect(alles, isNot(contains(_schluessel)));
     expect(alles, isNot(contains(_kennwort)));
+    expect(alles, isNot(contains('tool.schule.example')));
   });
 
-  test('unbekannte Aktivitätsart: jedes Kennwort- oder Schlüsselfeld ist geheim, leere heißen „nicht gesetzt"', () async {
-    final (_, antwort, ordner) = await lesen('zzunbekannt', {
+  test('beschriebene Art: jedes Kennwort- oder Schlüsselfeld ist geheim, leere heißen „nicht gesetzt"', () async {
+    final (_, antwort, ordner) = await lesen('page', {
       'zugang': ('passwordunmask', _kennwort),
       'apikey': ('text', _schluessel),
       'password': ('passwordunmask', ''),
@@ -139,10 +138,10 @@ void main() {
     final (doppel, _, ordner) = await lesen('page', {
       'resourcekey': ('text', _schluessel),
       'password': ('passwordunmask', _kennwort),
-      'idnumber': ('text', ''),
+      'cmidnumber': ('text', ''),
     });
     final a = await stand!
-        .mitFreigabe('aendern', {'ordner': ordner, 'einstellungen': {'idnumber': 'ZZ-1'}}, ja: true);
+        .mitFreigabe('aendern', {'ordner': ordner, 'einstellungen': {'cmidnumber': 'ZZ-1'}}, ja: true);
     expect(doppel.posts.single['resourcekey'], [_schluessel]);
     expect(doppel.posts.single['password'], [_kennwort]);
     final alles = [a.antwort, a.anfrage.titel, ...a.anfrage.punkte, abgelegt(), protokoll()].join('\n');

@@ -64,7 +64,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 import 'package:path/path.dart' as p;
 
@@ -169,7 +168,7 @@ typedef ElementBefund = ({String? adresse, String satz});
 /// von Entwürfen (`lernsituation_pruefen`) bilden daraus je ihren Wortlaut.
 List<ElementBefund> elementBefunde(String text, {ElementMuster muster = _dartMuster}) {
   final t = ohneKopf(text);
-  // The messages of the submission channel (E51) are allowed in exactly the
+  // The messages of the submission channel (E52) are allowed in exactly the
   // documented wording; everything else is judged as without the channel.
   final code = withoutSubmissionMessages(_code(t, muster), muster: muster);
   final aus = <ElementBefund>[];
@@ -252,7 +251,16 @@ List<Skriptstelle> skriptstellenGenau(String html) {
   // Parser für einen Tag (stack_skripte.dart prüft ihn eigens).
   for (final e in html_parser.parseFragment(ohneJsxgraphCode(html)).querySelectorAll('*')) {
     final tag = e.localName ?? '';
-    if (tag == 'script') aus.add((art: SkriptArt.skript, tag: tag, attribut: _attributes(e), wert: e.text));
+    // The attributes belong to the script: a changed `src` or `data-…` changes
+    // what it does without touching a line of code.
+    if (tag == 'script') {
+      // Escaped, so that a quote inside one value cannot read like a second
+      // attribute.
+      final attributes = [
+        for (final a in e.attributes.entries) ' ${a.key}="${a.value.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"',
+      ]..sort();
+      aus.add((art: SkriptArt.skript, tag: tag, attribut: attributes.join(), wert: e.text));
+    }
     for (final a in e.attributes.entries) {
       final k = '${a.key}'.toLowerCase(), w = a.value;
       final art = skriptArtVonAttribut(k, w);
@@ -262,15 +270,10 @@ List<Skriptstelle> skriptstellenGenau(String html) {
   return aus;
 }
 
-/// The attributes of [e] in a fixed order, so that only their content tells two
-/// places apart.
-String _attributes(dom.Element e) =>
-    ([for (final a in e.attributes.entries) '${a.key}="${a.value}"']..sort()).join(' ');
-
 /// Eine Stelle als voller Text, damit [codeImTextBefunde] alte von neuen
 /// unterscheiden kann.
 String skriptstelleText(Skriptstelle s) => switch (s.art) {
-      SkriptArt.skript => '<script${s.attribut.isEmpty ? '' : ' ${s.attribut}'}>${s.wert}</script>',
+      SkriptArt.skript => '<script${s.attribut}>${s.wert}</script>',
       SkriptArt.srcdoc => '<${s.tag} srcdoc="${s.wert}">',
       SkriptArt.komprimiert => 'komprimierte SVG, die sich nicht entpacken lässt',
       SkriptArt.ereignis || SkriptArt.javascriptAdresse => '<${s.tag} ${s.attribut}="${s.wert}">',
@@ -407,7 +410,7 @@ List<String> rahmenRisiken(String markup) {
 /// beim Anlegen); was schon in Moodle stand, darf bleiben. [ort] nennt die
 /// Fundstelle zum Feldnamen. [modul]: the activity type the fields belong to;
 /// only the description of an assignment may carry the submission block of moocp
-/// (E51), which then is a finding of its own instead of free code. Rufen
+/// (E52), which then is a finding of its own instead of free code. Rufen
 /// Schreibwege, bevor etwas an Moodle geht, und geben die Befunde an
 /// `codeSchranke` (codeausnahme.dart).
 List<CodeBefund> codeImTextBefunde(

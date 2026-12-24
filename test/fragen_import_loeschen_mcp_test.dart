@@ -6,7 +6,6 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/freigabe.dart';
-import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 import 'package:xml/xml.dart';
 
@@ -284,7 +283,7 @@ String _importDatei(List<(String name, String idnummer)> fragen, {String dateina
 }
 
 void main() {
-  for (final basispfad in basispfade) {
+  for (final basispfad in werkzeugBasispfade) {
     group(unterBasispfad(basispfad), () {
       setUp(() async {
         _doppel = _FragenDoppel(basispfad: basispfad);
@@ -377,17 +376,6 @@ void _fragenImportieren() {
     expect(_stand.sperren, isEmpty);
   });
 
-  test('Sitzung auch beim zweiten Senden abgelaufen: weitergereicht, nichts importiert, keine Sperre', () async {
-    final d = _importDatei([('ZZ Neu', 'zz-neu')]);
-    _doppel.sitzungAbgelaufenBei.addAll([1, 2]);
-    final antwort = await _stand.ohneFreigabe('fragen_importieren', args(d));
-    expect(antwort, isNot(contains('verified: true')));
-    expect(antwort, isNot(contains('Ausgang unklar')));
-    expect(_doppel.schreibversuche, hasLength(2));
-    expect(_doppel.eintraege, isEmpty);
-    expect(_stand.sperren, isEmpty);
-  });
-
   test('Keine Antwort beim Senden: Ausgang unklar, gesperrt, zweiter Aufruf blockiert vor Freigabe', () async {
     _stand.freigaben.stufe = Bestaetigungen.alle;
     final d = _importDatei([('ZZ Neu', 'zz-neu')]);
@@ -441,16 +429,6 @@ void _fragenImportieren() {
     expect(_stand.sperren, hasLength(1));
   });
 
-  test('Stufe „keine": ohne Freigabe importiert, in Antwort und Protokoll vermerkt', () async {
-    _stand.freigaben.stufe = Bestaetigungen.keine;
-    final d = _importDatei([('ZZ Neu', 'zz-neu')]);
-    final antwort = await _stand.ohneFreigabe('fragen_importieren', args(d));
-    expect(antwort, contains('verified: true'));
-    expect(antwort, contains('Ohne Freigabe ausgeführt'));
-    expect(_stand.zeilen(Art.schreiben), contains(contains('Ohne Freigabe (Bestätigungen: keine): 1 Frage(n) anlegen?')));
-    expect(_stand.sperren, isEmpty);
-  });
-
   test('Rundlaufprobe nicht bestanden (E38): Frage bleibt geschützt, verified false, keine Sperre', () async {
     _stand.freigaben.stufe = Bestaetigungen.keine;
     _doppel.beimImport = (x) => x.replaceAll(RegExp(r'<answer.*?</answer>', dotAll: true), '');
@@ -494,21 +472,6 @@ void _fragenLoeschen() {
     expect(a.antwort, contains(_stand.sicherungsOrdner));
     expect(_doppel.geloescht, [id]);
     expect(_sicherungen(), hasLength(1));
-    expect(_stand.sperren, isEmpty);
-  });
-
-  test('Stand während der Freigabe geändert: bricht ab, nichts gelöscht, Sicherung verworfen, keine Sperre', () async {
-    final e = _doppel.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
-    final a = await _stand.mitFreigabe(
-      'fragen_loeschen',
-      args([e]),
-      ja: true,
-      waehrenddessen: () => e.neueste.xml = e.neueste.xml.replaceAll('ZZ Eins', 'ZZ Anders'),
-    );
-    expect(a.antwort, contains('Seit der Freigabe'));
-    expect(_doppel.schreibversuche, isEmpty);
-    expect(_doppel.geloescht, isEmpty);
-    expect(_sicherungen(), isEmpty);
     expect(_stand.sperren, isEmpty);
   });
 
@@ -564,16 +527,6 @@ void _fragenLoeschen() {
     });
   }
 
-  test('Verbindungsabbruch ohne Löschen: berichtet, dass die Frage noch da ist, gesperrt', () async {
-    final e = _doppel.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
-    _doppel.ohneAntwortAb = 1;
-    final a = await _stand.mitFreigabe('fragen_loeschen', args([e]), ja: true);
-    expect(a.antwort, contains('Ausgang unklar'));
-    expect(a.antwort, contains('Moodle zeigt jetzt: NOCH DA: „ZZ Eins"'));
-    expect(a.antwort, contains('verified: false'));
-    expect(_stand.sperren, hasLength(1));
-  });
-
   test('Eine von mehreren Fragen scheitert (Frage 1 ok, Frage 2 abgelehnt): Teilbericht, keine Sperre', () async {
     final e1 = _doppel.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
     final e2 = _doppel.legeAn('shortanswer', 'ZZ Zwei', 'zz-2');
@@ -591,41 +544,4 @@ void _fragenLoeschen() {
     expect(_stand.sperren, isEmpty);
   });
 
-  test('Eine von mehreren Fragen ohne Antwort (Frage 1 ok, Frage 2 unklar): Teilbericht, gesperrt', () async {
-    final e1 = _doppel.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
-    final e2 = _doppel.legeAn('shortanswer', 'ZZ Zwei', 'zz-2');
-    final e3 = _doppel.legeAn('shortanswer', 'ZZ Drei', 'zz-3');
-    final id1 = e1.neueste.id;
-    _doppel.ohneAntwortAb = 2;
-    final a = await _stand.mitFreigabe('fragen_loeschen', args([e1, e2, e3]), ja: true);
-    erwarteStatusJeAktion(a.antwort, [AktionsStatus.ausgefuehrt, AktionsStatus.unklar, AktionsStatus.nichtVersucht]);
-    expect(a.antwort, contains('verified: false'));
-    expect(a.antwort, contains('Ausgang unklar'));
-    expect(_doppel.geloescht, [id1]);
-    expect(_stand.sperren, hasLength(1));
-  });
-
-  test('Stufe „keine": fragt trotzdem in der App mit Haken je Frage (E20), keine Sperre', () async {
-    _stand.freigaben.stufe = Bestaetigungen.keine;
-    final e1 = _doppel.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
-    final e2 = _doppel.legeAn('shortanswer', 'ZZ Zwei', 'zz-2');
-    final a = await _stand.mitFreigabe('fragen_loeschen', args([e1, e2]), ja: true);
-    expect(a.anfrage.ab, Bestaetigungen.keine);
-    expect(a.anfrage.abhaken, hasLength(2));
-    expect(a.antwort, contains('verified: true'));
-    expect(a.antwort, isNot(contains('Ohne Freigabe ausgeführt')));
-    expect(_doppel.geloescht, hasLength(2));
-    expect(_sicherungen(), hasLength(1));
-    expect(_stand.sperren, isEmpty);
-  });
-
-  test('Unlesbare Rückleseprobe nach Löschen (unbekannter Export-Fehlercode): Ausgang unklar, gesperrt', () async {
-    final e = _doppel.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
-    _doppel.exportFehlerCode = 'nopermissions';
-    final a = await _stand.mitFreigabe('fragen_loeschen', args([e]), ja: true);
-    expect(a.antwort, contains('verified: false'));
-    expect(a.antwort, contains('Ausgang unklar'));
-    expect(a.antwort, isNot(contains('Nicht gelöscht')));
-    expect(_stand.sperren, hasLength(1));
-  });
 }

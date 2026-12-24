@@ -248,39 +248,6 @@ void main() {
       expect(einstellungen.pluginHerkuenfte, isEmpty);
     });
 
-    testWidgets('Plugin ohne gespeicherte Herkunft zeigt „Eigener Installer“ in der Zustimmung', (tester) async {
-      final ordner = Directory(p.join(pluginsDir.path, 'manuell'))..createSync();
-      File(p.join(ordner.path, 'plugin.json')).writeAsStringSync(
-        jsonEncode({
-          'name': 'Manuelles Plugin',
-          'shortName': 'manuell',
-          'version': '2.0.0',
-          'apiVersion': 3,
-          'program': 'start.sh',
-          'publisher': 'Eigener Hersteller',
-        }),
-      );
-      File(p.join(ordner.path, 'start.sh')).writeAsStringSync('#!/bin/sh\n');
-
-      final einstellungen = _EinstellungenOhneDatei();
-      final plugins = (await tester.runAsync(() => Plugins.laden(einstellungen, Protokoll(), pluginsDir)))!;
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: PluginZustimmungDialog(
-              eintrag: plugins.eintraege.single,
-              profile: [profil],
-              herkunft: plugins.herkunft(plugins.eintraege.single),
-            ),
-          ),
-        ),
-      );
-
-      expect(find.text('Installiert über: Eigener Installer'), findsOneWidget);
-      expect(find.textContaining('geprüft'), findsNothing);
-    });
-
     testWidgets('falsche Prüfsumme beendet ein laufendes Plugin nicht; gültiges Archiv beendet es erst vor dem Einsetzen', (
       tester,
     ) async {

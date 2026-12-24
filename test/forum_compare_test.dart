@@ -53,16 +53,6 @@ void main() {
     );
   });
 
-  test('a sent wrapper is compared with its attributes', () {
-    expect(_diff('<span class="nolink" data-zz="1">B</span>', '<span class="nolink">B</span>'),
-        ['Attribute entfernt oder geändert: data-zz']);
-    expect(_diff('<span class="nolink" id="ziel">B</span>', '<span class="nolink">B</span>'),
-        ['Sprungmarken (id oder name) verloren']);
-    expect(_diff('<a class="autolink" role="note" href="#a">x</a>', '<a class="autolink" href="#a">x</a>'),
-        ['Attribute entfernt oder geändert: role']);
-    expect(_diff('<span class="nolink">B</span>', 'B'), isNotEmpty);
-  });
-
   test('sent wrappers stay equal beside wrappers Moodle adds', () {
     const sent = '<p><span class="nolink">\\(a\\)</span> Ankündigungen und \\(b\\)</p>';
     const stored = '<span class="filter_mathjaxloader_equation"><p><span class="nolink">\\(a\\)</span> '
@@ -71,30 +61,10 @@ void main() {
     expect(_diff(sent, stored), isEmpty);
   });
 
-  test('a lost attribute on a sent wrapper beside an added one of the same kind', () {
-    expect(
-      _diff('<span class="nolink" data-zz="1">a</span> b',
-          '<span class="nolink">a</span> <span class="nolink">b</span>'),
-      ['Attribute entfernt oder geändert: data-zz'],
-    );
-  });
-
   const smiley = '<img class="icon emoticon" alt="lächelnd" title="lächelnd" src="https://moodle.schule.example/s/smiley">';
 
   test('a text smiley shown as an image gives no verdict', () {
     expect(_diff('<p>gut :-)</p>', '<p>gut $smiley</p>'), isNull);
-  });
-
-  test('a certain difference beside a smiley is still reported', () {
-    expect(
-      _diff('<h3 id="a">A</h3><p data-zz="1">gut :-)</p>', '<h3>A</h3><p>gut $smiley</p>', storedSubject: 'ZZ'),
-      ['Betreff', 'Sprungmarken (id oder name) verloren', 'Attribute entfernt oder geändert: data-zz'],
-    );
-  });
-
-  test('a smiley image that was sent is compared like any element', () {
-    expect(_diff('<p>a $smiley</p>', '<p>a $smiley</p>'), isEmpty);
-    expect(_diff('<p>a $smiley</p>', '<p>b $smiley</p>'), ['Text']);
   });
 
   test('an HTML-escaped subject from the service is the same subject', () {

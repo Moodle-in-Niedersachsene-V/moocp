@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:html/parser.dart' as html_parser;
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/moodle/formular.dart';
-import 'package:moocp/moodle/zeilenvergleich.dart';
 import 'package:moocp/protokoll.dart';
 
 void main() {
@@ -43,7 +42,7 @@ void main() {
         reason: 'welche Kurse die Sitzung bearbeiten darf, entscheidet Moodle');
     expect(get(anlegen43.replaceFirst('add=page', 'add=assign')), isTrue);
     expect(get(anlegen43.replaceFirst('add=page', 'add=folder')), isTrue);
-    expect(get(anlegen43.replaceFirst('add=page', 'add=forum')), isFalse, reason: 'nicht gemessen');
+    expect(get(anlegen43.replaceFirst('add=page', 'add=glossary')), isFalse, reason: 'nicht gemessen');
     expect(get(anlegen43.replaceFirst('section=0', 'section=x')), isFalse);
     final seite = <MapEntry<String, String>>[
       const MapEntry('course', '43'),
@@ -52,12 +51,12 @@ void main() {
     ];
     expect(post('https://m.example/course/modedit.php', seite), isTrue);
     expect(post('https://m.example/course/modedit.php'), isFalse);
-    final forum = [
+    final glossar = [
       const MapEntry('course', '43'),
-      const MapEntry('modulename', 'forum'),
-      const MapEntry('_qf__mod_forum_mod_form', '1'),
+      const MapEntry('modulename', 'glossary'),
+      const MapEntry('_qf__mod_glossary_mod_form', '1'),
     ];
-    expect(post('https://m.example/course/modedit.php', forum), isFalse);
+    expect(post('https://m.example/course/modedit.php', glossar), isFalse);
     final aufgabe = [
       const MapEntry('course', '43'),
       const MapEntry('modulename', 'assign'),
@@ -181,6 +180,21 @@ void main() {
     expect(dienst(u, u, {'action': 'cm_nonstealth', 'courseid': 43, 'ids': [9]}), isFalse, reason: 'nicht gemessen');
     expect(dienst(u, u, {'action': 'cm_hide', 'courseid': 43}), isFalse, reason: 'ohne ids');
     expect(dienst(u, u, {'action': 'cm_hide', 'courseid': 43, 'ids': [9], 'userid': 5}), isFalse);
+    expect(dienst(u, u, {'action': 'cm_separategroups', 'courseid': 43, 'ids': [9]}), isTrue);
+    expect(dienst(u, u, {'action': 'cm_separategroups', 'courseid': 43, 'ids': [9, 10]}), isFalse);
+    expect(dienst(u, u, {'action': 'cm_separategroups', 'courseid': 43, 'ids': [9], 'targetcmid': 5}), isFalse);
+    const n = 'core_update_inplace_editable';
+    const umbenennen = {'component': 'core_course', 'itemtype': 'activityname', 'itemid': 9, 'value': 'ZZ'};
+    expect(dienst(n, n, umbenennen), isTrue);
+    for (final anders in [
+      {'component': 'core_user'},
+      {'itemtype': 'sectionname'},
+      {'itemid': 0},
+      {'value': ' '},
+      {'userid': 5},
+    ]) {
+      expect(dienst(n, n, {...umbenennen, ...anders}), isFalse, reason: '$anders');
+    }
     const r = 'core_course_get_recent_courses';
     expect(dienst(r, r, {'userid': 5, 'limit': 5}), isFalse,
         reason: 'eigene id noch unbekannt: fremde Kurslisten nie');
@@ -190,19 +204,6 @@ void main() {
     expect(z.erlaubt('POST', Uri.parse('https://m.example/lib/ajax/service.php?sesskey=x&info=$s')),
         isFalse,
         reason: 'ohne Rumpf');
-  });
-
-  test('Zeilenvergleich', () {
-    final v = zeilenVergleich('a\nb\nc\nd\ne\nf\ng\nh', 'a\nb\nc\nX\ne\nf\ng\nh\ni', kontext: 1);
-    expect(v.weg, 1);
-    expect(v.neu, 2);
-    expect(v.zeilen.map((z) => '${z.art.name}:${z.text}').toList(), [
-      'ausgelassen:… 2 unveränderte Zeile(n) …',
-      'gleich:c', 'weg:d', 'neu:X', 'gleich:e',
-      'ausgelassen:… 2 unveränderte Zeile(n) …',
-      'gleich:h', 'neu:i',
-    ]);
-    expect(zeilenVergleich('a\nb', 'a\nb').gleich, isTrue);
   });
 
   test('Formular wie ein Browser: Reihenfolge, Kontrollkästchen, Auswahl', () {

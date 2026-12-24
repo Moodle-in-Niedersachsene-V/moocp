@@ -1,4 +1,4 @@
-// abgabebaustein_setzen over MCP against the Moodle double (E51): what the
+// abgabebaustein_setzen over MCP against the Moodle double (E52): what the
 // teacher is asked, what reaches Moodle, what the AI is told. The edit form of
 // the assignment is constructed, see hilfen/assign_pages.dart.
 import 'dart:async';

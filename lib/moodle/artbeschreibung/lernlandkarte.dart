@@ -19,7 +19,7 @@ const lernlandkarte = Artbeschreibung(
     'usemodal': _darstellung,
   },
   muster: gemeinsameMuster,
-  inhaltsfelder: {'introeditor', 'svgcode', 'placestore'},
+  inhaltsfelder: {'introeditor', 'backgroundfile', 'svgcode', 'placestore'},
   geheim: {},
   wegwerfkennwoerter: {},
   pflichtfeld: null,
@@ -28,5 +28,11 @@ const lernlandkarte = Artbeschreibung(
   wichtig: [],
   sicherungstexte: [],
   ungeleseneTexte: null,
+  // Die Beschriftungen der Orte in der Grafik folgen den Zielen; ein neues
+  // Formular würfelt die Kartenkennung (mod_form.php, data_preprocessing: uniqid).
+  mitgeaendert: {
+    'placestore': {r'^svgcode$'},
+  },
+  neuBeimAnlegen: {'placestore', 'svgcode'},
   beleg: 'bycs-lp/mod_learningmap: mod_form.php, lib.php (learningmap_update_instance)',
 );

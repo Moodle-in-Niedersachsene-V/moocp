@@ -9,6 +9,11 @@ import 'package:moocp/moodle/instanzadresse.dart';
 /// Die Basispfade, gegen die jede so gebaute Gruppe läuft.
 const basispfade = ['', '/schule'];
 
+/// Der Basispfad für die Tests der einzelnen Werkzeuge: nur der strengere Fall
+/// im Unterordner. Dort fällt ein verlorener wie ein doppelter Basispfad auf; dass
+/// dieselben Wege auf der Wurzel gehen, halten die Tests mit [basispfade].
+const werkzeugBasispfade = ['/schule'];
+
 /// Der Rechner der Instanz in Tests mit Adressen aus Inhalten.
 const rechner = 'https://moodle.example';
 

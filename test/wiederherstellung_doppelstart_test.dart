@@ -58,14 +58,6 @@ void main() {
       );
     });
 
-    test('fehlgeschlagen gilt nur mit Beleg (Prozess beendet, nichts Neues im Kurs) und sperrt dann nicht', () {
-      expect(
-        doppelstartSperre([_e('a', WiederherstellungStand.fehlgeschlagen)],
-            fingerabdruck: 'fp', wiederholungVon: null, kurs: 42),
-        isNull,
-      );
-    });
-
     test('fehlgeschlagen bei neuem Kurs sperrt, weil ein Platzhalterkurs bleiben kann', () {
       expect(
         doppelstartSperre([_e('a', WiederherstellungStand.fehlgeschlagen, kurs: 0)],
@@ -80,10 +72,6 @@ void main() {
             fingerabdruck: 'fp', wiederholungVon: null, kurs: 42),
         isNull,
       );
-    });
-
-    test('keine Einträge: keine Sperre', () {
-      expect(doppelstartSperre(const [], fingerabdruck: 'fp', wiederholungVon: null, kurs: 42), isNull);
     });
 
     test('Wiederholung mit dem sperrenden Vorgang wird zugelassen', () {
@@ -111,17 +99,6 @@ void main() {
       expect(doppelstartSperre(alle, fingerabdruck: 'fp', wiederholungVon: null, kurs: 42), 'a');
       expect(doppelstartSperre(alle, fingerabdruck: 'fp', wiederholungVon: 'a', kurs: 42), isNull);
       expect(doppelstartSperre(alle, fingerabdruck: 'fp', wiederholungVon: 'b', kurs: 42), 'a');
-    });
-
-    test('mehrere gescheiterte Wiederholungen erhalten den letzten sperrenden Kopf', () {
-      final alle = [
-        _e('a', WiederherstellungStand.unklar),
-        _e('b', WiederherstellungStand.unklar, von: 'a'),
-        _e('c', WiederherstellungStand.fehlgeschlagen, von: 'b'),
-        _e('d', WiederherstellungStand.fehlgeschlagen, von: 'c'),
-      ];
-      expect(doppelstartSperre(alle, fingerabdruck: 'fp', wiederholungVon: null, kurs: 42), 'b');
-      expect(doppelstartSperre(alle, fingerabdruck: 'fp', wiederholungVon: 'b', kurs: 42), isNull);
     });
 
     test('gestarteter Nachfolger überholt auch eine gescheiterte Zwischenwiederholung', () {

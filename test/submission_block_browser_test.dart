@@ -1,4 +1,4 @@
-// Runs the submission block (E51) in a real browser (Edge, Chrome or Chromium)
+// Runs the submission block (E52) in a real browser (Edge, Chrome or Chromium)
 // against constructed pages (hilfen/assign_pages.dart -- what they do not prove
 // is said there). Only on request, like browser_pipe_integration_test.dart:
 //   MOOCP_BROWSER_PIPE=/path/to/browser flutter test test/submission_block_browser_test.dart

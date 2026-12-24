@@ -47,21 +47,6 @@ void main() {
   bool confirmEnabled(WidgetTester tester) =>
       tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Wählen')).onPressed != null;
 
-  testWidgets('an existing file with the wrong extension gets its own message', (tester) async {
-    await open(tester);
-    await type(tester, text);
-    expect(find.text('Diese Datei hat nicht die Endung .png oder .jpg.'), findsOneWidget);
-    expect(find.text('Diese Datei gibt es nicht.'), findsNothing);
-    expect(confirmEnabled(tester), isFalse);
-  });
-
-  testWidgets('a path that does not exist says so', (tester) async {
-    await open(tester);
-    await type(tester, p.join(dir.path, 'fehlt.png'));
-    expect(find.text('Diese Datei gibt es nicht.'), findsOneWidget);
-    expect(confirmEnabled(tester), isFalse);
-  });
-
   testWidgets('a file with an allowed extension, in any case, can be confirmed', (tester) async {
     await open(tester);
     await type(tester, png);

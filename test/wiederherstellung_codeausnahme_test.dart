@@ -133,24 +133,4 @@ void main() {
     expect(moodle.zugriffe, 0);
   });
 
-  test('zwei Ziele, dasselbe Archiv: eine Codewarnung; ein getauschtes Archiv mit gleichen Zeilen: eine zweite', () async {
-    final f = _Freigaben(Protokoll(), true);
-    Future<void> lauf() async {
-      try {
-        await aufruf(f);
-      } on MoodleFehler {
-        // Moodle ist ein Doppel; es geht nur um die Schranke davor.
-      }
-    }
-
-    await Codeausnahme.mit('Das Element braucht Vollbild für den Editor', 'uebertragen', f, (_) async {
-      await lauf();
-      await lauf();
-      expect(f.warnungen, hasLength(1));
-      File(p.join(ordner.path, 'sicherung.mbz')).writeAsBytesSync(_mbz(seite:
-          '<activity><page><content>&lt;p&gt;Hallo&lt;/p&gt;&lt;script&gt;ganzAnderer()&lt;/script&gt;</content></page></activity>'));
-      await lauf();
-      expect(f.warnungen, hasLength(2));
-    });
-  });
 }

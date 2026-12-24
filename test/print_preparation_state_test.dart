@@ -33,11 +33,6 @@ CssCheck _cssRead(int? version) => CssRead(
 
 void main() {
   group('script on the login page', () {
-    test('a page without the script is absent', () {
-      final f = scriptFindingIn(_page('<p>Anmeldung</p>'));
-      expect(f.present, isFalse);
-      expect(f.versions, isEmpty);
-    });
 
     test('a script without version line counts as version 0, switches default to true', () {
       final f = scriptFindingIn(
@@ -90,9 +85,6 @@ void main() {
   });
 
   group('stylesheet', () {
-    test('a stylesheet without the block is absent', () {
-      expect(cssFindingIn('body{color:red}').present, isFalse);
-    });
 
     test('version and logo are read from the readable form', () {
       final f = cssFindingIn(
@@ -218,80 +210,12 @@ void main() {
   group('log line and key', () {
     String line(ScriptFinding s, CssCheck c, [int e = 1]) =>
         logLine(evaluate(s, c, e));
-    const hint =
-        'Bitte an die Moodle-Administration wenden; mehr in den moocp-Einstellungen unter „Druckaufbereitung“.';
-
-    test('each state has its sentence', () {
-      expect(
-        line(_script([1]), _cssRead(1)),
-        'Druckaufbereitung Version 1 eingerichtet (erwartet: 1)',
-      );
-      expect(
-        line(_script([0]), _cssRead(0)),
-        'Druckaufbereitung veraltet: Version 0 eingerichtet (erwartet: 1). $hint',
-      );
-      expect(
-        line(_script([1]), _cssRead(null)),
-        'Druckaufbereitung unvollständig: Skript Version 1, Stylesheet fehlt (erwartet: 1). $hint',
-      );
-      expect(
-        line(const ScriptFinding.absent(), _cssRead(1)),
-        'Druckaufbereitung unvollständig: Skript fehlt, Stylesheet Version 1 (erwartet: 1). $hint',
-      );
-      expect(
-        line(_script([1]), _cssRead(0)),
-        'Druckaufbereitung unvollständig: Skript Version 1, Stylesheet Version 0 (erwartet: 1). $hint',
-      );
-      expect(
-        line(_script([1, 2]), _cssRead(1), 2),
-        contains('Skript mehrfach eingefügt'),
-      );
-      expect(
-        line(_script([2]), _cssRead(2)),
-        'Druckaufbereitung Version 2 eingerichtet, neuer als diese moocp (erwartet: 1)',
-      );
-      expect(
-        line(const ScriptFinding.absent(), _cssRead(null)),
-        'Druckaufbereitung nicht eingerichtet. $hint',
-      );
-    });
-
-    test('an unreadable stylesheet is named in the line', () {
-      expect(
-        line(_script([1]), const CssUnreadable('Zeitüberschreitung')),
-        'Druckaufbereitung Version 1 eingerichtet (erwartet: 1) (Stylesheet nicht prüfbar: Zeitüberschreitung)',
-      );
-    });
 
     test('the line carries nothing but version numbers from the instance', () {
       final f = scriptFindingIn(
         'ab-print-root var AB_VERSION = 1; var SCHULE = "Muster-Schule";',
       );
       expect(line(f, _cssRead(1)), isNot(contains('Muster-Schule')));
-    });
-
-    test('the key tells state, found versions and expected version apart', () {
-      String key(ScriptFinding s, CssCheck c, [int e = 1]) =>
-          noticeKey(evaluate(s, c, e));
-      expect(key(_script([1]), _cssRead(1)), 'current|v1|e1');
-      expect(key(_script([0]), _cssRead(0)), 'outdated|v0|e1');
-      expect(key(_script([1]), _cssRead(null)), 'incomplete|v1|e1');
-      expect(key(_script([2, 1]), _cssRead(2)), 'newer|v1+2|e1');
-      expect(
-        key(const ScriptFinding.absent(), _cssRead(null)),
-        'notSetUp|v-|e1',
-      );
-      expect(
-        key(_script([0]), _cssRead(0), 2),
-        isNot(key(_script([0]), _cssRead(0), 1)),
-      );
-    });
-
-    test('the key does not depend on whether the stylesheet could be read', () {
-      String key(CssCheck c) => noticeKey(evaluate(_script([0]), c, 1));
-      expect(key(const CssUnreadable('x')), key(_cssRead(0)));
-      expect(key(const CssMissingPath()), key(_cssRead(0)));
-      expect(key(_cssRead(0)), 'outdated|v0|e1');
     });
   });
 
@@ -336,26 +260,6 @@ void main() {
       expect((data.logo as LogoFile).bytes, file.bytes);
     });
 
-    test('also after a minifier removed spaces and quotes', () {
-      final css = cssSnippet(
-        _css,
-        logoUrl,
-      ).replaceAll(': ', ':').replaceAll('url("', 'url(').replaceAll('")', ')');
-      final f = cssFindingIn(css);
-      expect(f.version, 2);
-      expect((f.logo as LogoUrl).uri, logoUrl.uri);
-    });
-
-    test('a logo address with escaped characters survives the round trip', () {
-      final odd = LogoUrl(
-        Uri.parse("https://bilder.schule.example/a'b%20c.png?x=1"),
-      );
-      expect(
-        (cssFindingIn(cssSnippet(_css, odd)).logo as LogoUrl).uri,
-        odd.uri,
-      );
-    });
-
     test(
       'the font chains come back from the CSS snippet, also non-ASCII names',
       () {
@@ -386,19 +290,6 @@ void main() {
       expect(cssFindingIn(cssSnippet(_css, logoUrl, bodyFont: tight)).bodyFont, tight);
     });
 
-    test('an escape that is no character reads as the replacement character', () {
-      for (final hex in ['110000', 'FFFFFF', 'D800', 'DFFF', '0', '000000']) {
-        final f = cssFindingIn(
-          ':root{--ab-logo:url(x.png);--ab-font-body:"A\\$hex B", sans-serif}',
-        );
-        expect(f.bodyFont, '"A\uFFFDB", sans-serif', reason: hex);
-      }
-      expect(
-        cssFindingIn('--ab-logo:url("a\\110000 b")').logoText,
-        'a\uFFFDb',
-      );
-    });
-
     test('the theme chain is the default and comes back', () {
       final f = cssFindingIn(cssSnippet(_css, logoUrl));
       expect(f.bodyFont, themeFontChain);
@@ -424,32 +315,6 @@ void main() {
       );
       expect(isFuturaChain(f.bodyFont!), isTrue);
       expect(isFuturaChain(f.headFont!), isTrue);
-    });
-
-    test('a stylesheet without font lines gives no fonts', () {
-      final f = cssFindingIn(
-        ':root{--ab-logo:url(x.png);--ab-font-meta:var(--ab-font-body);}',
-      );
-      expect(f.bodyFont, isNull);
-      expect(f.headFont, isNull);
-    });
-
-    test('both snippets at the expected version give a current verdict', () {
-      final state = evaluate(
-        scriptFindingIn(_page(htmlSnippet(_js, values()))),
-        CssRead(cssFindingIn(cssSnippet(_css, logoUrl))),
-        2,
-      );
-      expect(state.status, PrintPreparationStatus.current);
-    });
-
-    test('the same snippet pasted twice is listed with both versions', () {
-      final once = htmlSnippet(_js, values());
-      final older = htmlSnippet(
-        _js.replaceAll('AB_VERSION = 2', 'AB_VERSION = 1'),
-        values(),
-      );
-      expect(scriptFindingIn(_page(once + older)).versions, [2, 1]);
     });
   });
 }

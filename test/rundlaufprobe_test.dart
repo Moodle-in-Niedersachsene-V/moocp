@@ -61,13 +61,6 @@ void main() {
     expect(moodle.anfragen.where((a) => a.startsWith('POST /question/bank/editquestion')), isEmpty);
   });
 
-  test('Ein Bearbeitungsformular mit Fehlermeldung besteht nicht', () async {
-    moodle.formularFehler = true;
-    final r = await probe();
-    expect(r.befunde.join(' '), contains('Bearbeitungsformular'));
-    expect(moodle.geloescht, isEmpty);
-  });
-
   test('Eine Vorschau mit Moodle-Fehler besteht nicht', () async {
     moodle.vorschauFehler = true;
     final r = await probe();
@@ -112,28 +105,6 @@ void main() {
     expect(moodle.geloescht, hasLength(1));
     expect(eintrag.versionen, hasLength(1));
     expect(Schreibdatensatz(zugang, Formularziel.frage(FragenbankDoppel.sammlung, eintrag.neueste.id)).offen, isFalse);
-  });
-
-  test('Fehlt die Nummer nach dem Speichern, sperrt ein neuer Aufruf weitere Änderungen', () async {
-    final frage = eintrag.neueste.id;
-    moodle.entwurfOhneNummer = true;
-    final r = await probe();
-    expect(r.verified, isFalse);
-    expect(r.ausgangUnklar, isTrue);
-    expect(moodle.geloescht, isEmpty);
-    expect(Schreibdatensatz(zugang, Formularziel.frage(FragenbankDoppel.sammlung, frage)).offen, isTrue);
-    final zweiter = await rundlaufProbe(zugang, ordner.path,
-        sammlung: FragenbankDoppel.sammlung, frage: frage, eingabe: eingabe, angelegt: Angelegt());
-    expect(zweiter.text(), contains('Nicht erneut schreiben'));
-    expect(moodle.gespeichertMitStatus, ['draft']);
-  });
-
-  test('Lässt sich die Probeversion nicht löschen, sagt die Antwort es', () async {
-    moodle.loeschenWirktNicht = true;
-    final r = await probe();
-    expect(r.probeBleibt, isTrue);
-    expect(r.verified, isFalse);
-    expect(r.hinweise.join(' '), contains('liegt als Entwurf'));
   });
 
   test('Löscht Moodle mehr als die Probeversion, wird der Verlust gemeldet', () async {

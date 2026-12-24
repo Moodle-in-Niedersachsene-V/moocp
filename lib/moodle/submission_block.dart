@@ -1,4 +1,4 @@
-// The submission block (E51): the one script that moocp itself delivers and may
+// The submission block (E52): the one script that moocp itself delivers and may
 // put into the description of an assignment. Here is the logic without Moodle
 // requests and without questions to the teacher: finding the block by its
 // markers, telling an unchanged one from free code, inserting and replacing it,

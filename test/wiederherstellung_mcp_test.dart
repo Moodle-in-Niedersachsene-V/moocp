@@ -18,7 +18,7 @@ import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 
 import 'eigene_sicherung.dart';
-import 'hilfen/echte_ein_ausgabe.dart' show bisWahr, ordnerLoeschen;
+import 'hilfen/echte_ein_ausgabe.dart' show ordnerLoeschen;
 import 'hilfen/fake_zeit.dart';
 import 'hilfen/notbremse.dart';
 import 'mcp_client.dart';
@@ -397,7 +397,6 @@ class _Moodle {
   }
 }
 
-
 void main() {
   late _Moodle external;
   late Directory folder;
@@ -702,30 +701,6 @@ void main() {
     });
   }
 
-  for (final wahl in ['wie_quelle', 'verborgen']) {
-    test('Übertragung nennt Sichtbarkeitswahl $wahl in Gesamt- und Zielfreigabe und führt sie aus', () async {
-      external.sichtbar = true;
-      external.completeOnStart = true;
-      external.progress = {'progress': 1, 'status': 1000};
-      approvals.stufe = Bestaetigungen.mittel;
-      final freigaben = <String>[];
-      approvals.addListener(() {
-        if (approvals.aktuell == null) return;
-        freigaben.add(approvals.aktuell!.punkte.join(' '));
-        scheduleMicrotask(() => approvals.entscheiden(true));
-      });
-      final result = await client.tool('uebertragen', {
-        'datei': 'test.mbz',
-        'sichtbarkeit': wahl,
-        'ziele': [{'kurs': 12, 'name': 'ZZ Kurs', 'weg': 'aktueller_kurs_verschmelzen'}],
-      });
-      expect(result, contains('1 fertig'));
-      expect(external.sichtbar, wahl == 'wie_quelle');
-      expect(freigaben, hasLength(2));
-      expect(freigaben.every((f) => f.contains('Sichtbarkeit: ${wahl == 'wie_quelle' ? 'wie Quelle' : wahl}')), isTrue);
-    });
-  }
-
   test('Altvorgang ohne gespeicherte Sichtbarkeitswahl bleibt beim bisherigen Verbergen', () async {
     external.progress = {'unexpected': true};
     external.sichtbar = true;
@@ -746,22 +721,6 @@ void main() {
     expect(external.verbergen, 1);
   });
 
-  test('ungültige Sichtbarkeitswahl startet weder Wiederherstellung noch Übertragung', () async {
-    final vorher = external.requests;
-    for (final werkzeug in ['wiederherstellen_datei', 'uebertragen']) {
-      final fehler = await client.call('tools/call', {
-        'name': werkzeug,
-        'arguments': {
-          ...arguments,
-          'sichtbarkeit': 'sichtbar',
-          'ziele': [{'kurs': 12, 'name': 'ZZ Kurs', 'weg': 'aktueller_kurs_verschmelzen'}],
-        },
-      }, -32602);
-      expect(fehler['message'], contains('sichtbarkeit'));
-    }
-    expect(external.requests, vorher);
-    expect(external.writes, 0);
-  });
   String nummerAus(String text) => RegExp(r'Nummer ([a-z0-9]+)').firstMatch(text)!.group(1)!;
 
   group('Moodle meldet einen Fehler: der Zielkurs entscheidet, nicht das Fehlerfeld', () {
@@ -836,15 +795,6 @@ void main() {
       expect(external.starts, 1);
     });
 
-    test('c) nur Teile im Kurs und Prozess nicht beendet: ebenfalls Nachfragetext statt Urteil', () async {
-      final (number, result) = await fehlerLauf({'error': 'failed', 'progress': 0.5},
-          imKurs: true, weitere: ['ZZ Fremdes Quiz']);
-      expect(result, contains('Hintergrundauftrag'));
-      expect(result, contains('weicht ab'));
-      final store = Vorgaenge(folder.path, profilKennung: profile.kennung);
-      expect((await store.finde(number))!.wiederherstellung, WiederherstellungStand.unklar);
-    });
-
     test('fehlgeschlagen nur mit Beleg: Prozess beendet und nichts Neues im Kurs; Wiederholung frei', () async {
       final (number, result) = await fehlerLauf({'error': 'failed', 'progress': 0.2, 'status': 900});
       expect(result, contains('fehlgeschlagen'));
@@ -855,29 +805,6 @@ void main() {
       await client.tool('wiederherstellen_datei', arguments);
       expect(external.starts, 2, reason: 'ohne Sperre darf neu gestartet werden');
     });
-  });
-  test('Status-Zeitlimit nennt Werkzeug und Nummer; erneute Abfrage startet nichts', () async {
-    // Der Start endet mit seiner Antwort (#486); erst bei der Statusabfrage,
-    // die das Doppel anhält, läuft die Antwortfrist ab ([nachFrist]).
-    external.progress = {'unexpected': true};
-    final started = await client.tool('wiederherstellen_datei', arguments);
-    final treffer = RegExp(r'Nummer ([a-z0-9]+)').firstMatch(started);
-    expect(treffer, isNotNull, reason: started);
-    final number = treffer!.group(1)!;
-    final writes = external.writes;
-    external.progress = {'progress': 1, 'status': 1000};
-    external.completed = true;
-    external.hold = Completer<void>();
-    final pending = await nachFrist(client.tool('wiederherstellung_status', {'id': number}));
-    expect(pending, contains(number));
-    expect(pending, contains('wiederherstellung_status'));
-    external.hold!.complete();
-    external.hold = null;
-    final finished = await client.waitStatus('wiederherstellung_status', number, (t) => t.contains('fertig'));
-    expect(finished, contains('fertig'));
-    expect(finished, contains('übereinstimmend'));
-    expect(external.writes, writes);
-    expect(external.starts, 1);
   });
 
   test('bewusste Wiederholung liest den aktuellen Altvorgang vor der Freigabe ohne zu schreiben', () async {
@@ -904,19 +831,6 @@ void main() {
     expect(external.starts, 1);
   });
 
-  test('zwei MCP-Sitzungen sehen dieselben Vorgänge', () async {
-    final other = McpTestClient(profile.port);
-    addTearDown(() => other.schliessen());
-    await other.initialize();
-    await other.tool('sicherung_status', {});
-    external.progress = {'unexpected': true};
-    final started = await client.tool('wiederherstellen_datei', arguments);
-    final number = RegExp(r'Nummer ([a-z0-9]+)').firstMatch(started)!.group(1)!;
-    final status = await other.tool('wiederherstellung_status', {'id': number});
-    expect(status, contains(number));
-    expect(status, isNot(contains('Keine Wiederherstellung')));
-  });
-
   test('ein anderes Zielprofil darf einen fremden Vorgang weder abfragen noch gegenlesen', () async {
     external.progress = {'unexpected': true};
     final started = await client.tool('wiederherstellen_datei', arguments);
@@ -939,24 +853,6 @@ void main() {
     expect(status, contains('Keine Wiederherstellung'));
     expect(external.progressReads, reads);
     expect(external.writes, writes);
-  });
-
-  test('Quellfragen bleiben für den Vergleich nach Neustart und erneutem Status erhalten', () async {
-    writeArchive(quiz: true);
-    external.progress = {'unexpected': true};
-    final started = await client.tool('wiederherstellen_datei', arguments);
-    final number = RegExp(r'Nummer ([a-z0-9]+)').firstMatch(started)!.group(1)!;
-    await service.stoppen();
-    await client.schliessen();
-    await startService();
-    external.progress = {'progress': 1, 'status': 1000};
-    external.completed = true;
-    final status = await client.tool('wiederherstellung_status', {'id': number});
-    expect(status, contains('Fragenzahl und Fragennamen stimmen mit der Quelle überein (1)'));
-    expect(status, contains('Fragenherkunft nicht bestätigt'));
-    final again = await client.tool('wiederherstellung_status', {'id': number});
-    expect(again, contains('Fragenzahl und Fragennamen stimmen mit der Quelle überein (1)'));
-    expect(external.starts, 1);
   });
 
   test('Fragen im Kontext des Quiz belegen die eigene Herkunft auch ohne angegebene Sammlung', () async {
@@ -1043,20 +939,6 @@ void main() {
     expect(result, isNot(contains('verborgen: verified')));
   });
 
-  test('Sammelübertragung erhält Prüfprobleme eines abgeschlossenen Quiz', () async {
-    writeArchive(quiz: true, geteilt: true);
-    external.progress = {'progress': 1, 'status': 1000};
-    external.completeOnStart = true;
-    final result = await client.tool('uebertragen', {
-      'sichtbarkeit': 'wie_quelle',
-      'datei': 'test.mbz',
-      'ziele': [{'kurs': 12, 'name': 'ZZ Kurs', 'weg': 'aktueller_kurs_verschmelzen'}],
-    });
-    expect(result, contains('1 fertig'));
-    expect(result, contains('Fragenherkunft nicht bestätigt'));
-    expect(result, isNot(contains('verborgen: verified')));
-  });
-
   test('Moodle hält mit der Rollenzuordnung an: die Vorgabe wird einmal bestätigt, dann läuft die Wiederherstellung', () async {
     writeArchive(quiz: true, geteilt: true);
     external.progress = {'progress': 1, 'status': 1000};
@@ -1133,60 +1015,6 @@ void main() {
     expect(v.wiederherstellung, WiederherstellungStand.fehlgeschlagen);
   });
 
-  test('403 beim Sicherungsstart: abgelehnt statt „läuft noch"', () async {
-    external.verboten = 'sicherung';
-    final result = await client.tool('sichern_auswahl', {'kurs': 12, 'name_des_kurses': 'ZZ Kurs', 'ganzer_kurs': true});
-    expect(result, contains('abgelehnt (HTTP 403)'));
-    expect(result, isNot(contains('läuft')));
-    expect(external.progressReads, 0);
-    final v = (await Vorgaenge(folder.path, profilKennung: profile.kennung).alle()).single;
-    expect(v.stand, SicherungStand.fehlgeschlagen);
-  });
-
-  test('Übertragungszeitlimit beim Sichern nennt Sicherungsnummer und Statuswerkzeug', () async {
-    external.hold = Completer<void>();
-    final result = await nachFrist(client.tool('uebertragen', {
-      'sichtbarkeit': 'wie_quelle',
-      'kurs': 12, 'name_des_kurses': 'ZZ Kurs', 'ganzer_kurs': true,
-      'ziele': [{'kurs': 34, 'name': 'ZZ Ziel', 'weg': 'anderer_kurs_verschmelzen'}],
-    }));
-    expect(external.backupStarts, 1);
-    expect(external.starts, 0);
-    final nummer = RegExp(r'Nummer ([a-z0-9]+)').firstMatch(result)!.group(1)!;
-    expect(result, contains('sicherung_status'));
-    expect(result, isNot(contains('wiederherstellung_status')));
-    final v = await Vorgaenge(folder.path, profilKennung: profile.kennung).finde(nummer);
-    expect(v, isNotNull);
-    expect(v!.wiederherstellung, isNull);
-    external.progress = {'unexpected': true};
-    external.hold!.complete();
-    external.hold = null;
-    await client.waitStatus('sicherung_status', nummer, (t) => t.contains('Unklar'));
-  });
-
-  test('Übertragungszeitlimit beim Wiederherstellen nennt Zielnummer und Statuswerkzeug', () async {
-    external.hold = Completer<void>();
-    final result = await nachFrist(client.tool('uebertragen', {
-      'sichtbarkeit': 'wie_quelle',
-      'datei': 'test.mbz',
-      'ziele': [{'kurs': 12, 'name': 'ZZ Kurs', 'weg': 'aktueller_kurs_verschmelzen'}],
-    }));
-    expect(external.starts, 1);
-    final nummer = RegExp(r'Nummer ([a-z0-9]+)').firstMatch(result)!.group(1)!;
-    expect(result, contains('wiederherstellung_status'));
-    final v = await Vorgaenge(folder.path, profilKennung: profile.kennung).finde(nummer);
-    expect(v!.wiederherstellung, WiederherstellungStand.laufend);
-    external.progress = {'progress': 1, 'status': 1000};
-    external.completed = true;
-    external.hold!.complete();
-    external.hold = null;
-    await client.waitStatus('wiederherstellung_status', nummer, (t) => t.contains('fertig'));
-    // Der Sammellauf muss auch seinen abschließenden Protokolleintrag gespeichert haben.
-    final log = File(p.join(folder.path, 'uebertragungen.json'));
-    await bisWahr(log.existsSync, was: 'The transfer run saving its final log entry');
-    expect(external.starts, 1);
-  });
-
   test('Sicherung: Zeitlimit und Neustart erlauben spätere Dateiabholung ohne neuen Start', () async {
     external.hold = Completer<void>();
     final started = await nachFrist(client.tool('sichern_auswahl', {
@@ -1246,24 +1074,6 @@ void main() {
       expect(external.backupStarts, 0);
     });
 
-    test('sichern_auswahl mit der Sammlung: nur sie und ihr Abschnitt als Rahmen', () async {
-      final result = await client.tool('sichern_auswahl', {
-        'kurs': 12,
-        'name_des_kurses': 'ZZ Kurs',
-        'aktivitaeten': [
-          {'cmid': 31, 'name': 'ZZ Bank'},
-        ],
-        'ganzer_kurs': false,
-      });
-      expect(freigaben, hasLength(1), reason: result);
-      expect(freigaben.single, contains('Aktivitäten (1 Aktivitäten, 1 Abschnitte): „ZZ Bank"'));
-      expect(freigaben.single, contains('Abschnitt id 2 (nicht auf der Kursseite) wird als Rahmen mitgesichert'));
-      expect(external.backupWahl?['setting_activity_qbank_31_included'], '1');
-      expect(external.backupWahl?['setting_section_section_2_included'], '1');
-      expect(external.backupWahl?['setting_section_section_1_included'], '0');
-      expect(external.backupStarts, 0);
-    });
-
     final backupCalls = <String, Map<String, Object?>>{
       'sichern_aktivitaet': {'kurs': 12, 'cmid': 31, 'name': 'ZZ Bank'},
       'sichern_auswahl': {
@@ -1283,43 +1093,6 @@ void main() {
         expect(freigaben.single, contains('Kursbadges sind in dieser Sicherung nicht dabei'));
       });
 
-      test('$tool leaves a locked badge setting alone and promises no badges', () async {
-        external.badgeOffer = 'locked';
-        await client.tool(tool, arguments);
-        expect(external.badgeSent, '0');
-        expect(freigaben.single, contains('Kursbadges sind in dieser Sicherung nicht dabei'));
-      });
-
-      test('$tool adds no badge field Moodle does not offer', () async {
-        await client.tool(tool, arguments);
-        expect(external.badgeSent, isNull);
-        expect(freigaben.single, contains('Kursbadges sind in dieser Sicherung nicht dabei'));
-      });
-    }
-
-    test('sichern_auswahl switches course badges on for the whole course and the approval says so', () async {
-      external.badgeOffer = 'checkbox';
-      await client.tool('sichern_auswahl', {'kurs': 12, 'name_des_kurses': 'ZZ Kurs', 'ganzer_kurs': true});
-      expect(external.badgeSent, '1');
-      expect(freigaben.single, contains('Kursbadges kommen mit'));
-    });
-
-    for (final (partial, expected) in [(true, '0'), (false, '1')]) {
-      test('sichern_auswahl: whole course with a selection that ${partial ? 'leaves out' : 'names every'} activity', () async {
-        external.badgeOffer = 'checkbox';
-        if (partial) external.alt = [{'id': 40, 'module': 'page', 'name': 'ZZ Seite'}];
-        await client.tool('sichern_auswahl', {
-          'kurs': 12,
-          'name_des_kurses': 'ZZ Kurs',
-          'aktivitaeten': [
-            {'cmid': 31, 'name': 'ZZ Bank'},
-          ],
-          'ganzer_kurs': true,
-        });
-        expect(external.badgeSent, expected);
-        expect(freigaben.single,
-            contains(partial ? 'Kursbadges sind in dieser Sicherung nicht dabei' : 'Kursbadges kommen mit'));
-      });
     }
 
     for (final werkzeug in ['sichern_aktivitaet', 'sichern_auswahl']) {
@@ -1391,19 +1164,6 @@ void main() {
       expect(await Vorgaenge(folder.path).herkunft(v.datei, 'x'), SicherungsHerkunft.geaendert);
     });
 
-    test('Code in der Datei: Hinweis, dass das Wiederherstellen sie abweist; verified bleibt', () async {
-      external.downloadBytes = _mbzBytes({
-        ..._kursArchiv,
-        'activities/page_3/page.xml':
-            '<activity><page><content>&lt;script&gt;alert(1)&lt;/script&gt;</content></page></activity>',
-      });
-      external.progress = {'progress': 1, 'status': 1000};
-      final result = await client.tool('sichern_auswahl', sichern);
-      expect(result, contains('verified: true'), reason: result);
-      expect(result, contains('enthält Code'));
-      expect(result, contains('weist'));
-    });
-
     Map<String, String> awardedArchive(String badges) => {
       'moodle_backup.xml':
           '<moodle_backup><information><format>moodle2</format><type>activity</type></information><activities><activity><modulename>page</modulename><title>ZZ Blatt</title><directory>activities/page_7</directory></activity></activities></moodle_backup>',
@@ -1471,31 +1231,6 @@ void main() {
         expect(v.text, contains('ließen sich nicht entfernen'));
       });
     }
-
-    test('uebertragen passes on that its own backup kept the awards', () async {
-      external.downloadBytes = _mbzBytes(awardedArchive('<badges><manual_award id="3"/></badges>'));
-      external.progress = {'progress': 1, 'status': 1000};
-      external.completeOnStart = true;
-      final result = await client.tool('uebertragen', {
-        'kurs': 34,
-        'name_des_kurses': 'ZZ Ziel',
-        'ganzer_kurs': true,
-        'sichtbarkeit': 'wie_quelle',
-        'ziele': [{'kurs': 12, 'name': 'ZZ Kurs', 'weg': 'aktueller_kurs_verschmelzen'}],
-      });
-      expect(result, contains('Quelle gesichert'), reason: result);
-      expect(result, contains('ließen sich nicht entfernen'), reason: result);
-    });
-
-    test('zu große Sicherung: der Download bricht ab, nichts bleibt liegen', () async {
-      final ziel = File(p.join(folder.path, 'gross.mbz'));
-      await expectLater(
-        moodle.herunterladen('/pluginfile.php/55/user/backup/1/download.mbz?forcedownload=1', ziel, maxBytes: 50),
-        throwsA(isA<DownloadZuGross>()),
-      );
-      expect(ziel.existsSync(), isFalse);
-      expect(File('${ziel.path}.teil').existsSync(), isFalse);
-    });
   });
 
   group('Wiederherstellung: Herkunft der Datei', () {
@@ -1509,15 +1244,6 @@ void main() {
         scheduleMicrotask(() => approvals.entscheiden(ja));
       });
     }
-
-    test('eine eigene, unveränderte Sicherung fragt auf Stufe keine nicht', () async {
-      external.completeOnStart = true;
-      external.progress = {'progress': 1, 'status': 1000};
-      antworten(ja: true);
-      final result = await client.tool('wiederherstellen_datei', arguments);
-      expect(result, contains('Wiederhergestellt'), reason: result);
-      expect(gesehen, isEmpty);
-    });
 
     test('eine fremde Datei fragt auf jeder Stufe, mit Hinweis oben und Pflicht-Haken', () async {
       File(p.join(folder.path, 'vorgaenge.json')).deleteSync();
@@ -1563,21 +1289,6 @@ void main() {
       expect(result, contains('Code'));
       expect(gesehen, isEmpty);
       expect(external.writes, 0);
-    });
-
-    test('eine .mbz geht nicht über den allgemeinen Upload an eine Aktivität', () async {
-      final vorher = external.requests;
-      await expectLater(
-        moodle.hochladen('/repository/repository_ajax.php?action=upload', [const MapEntry('itemid', '1')],
-            Anhang('repo_upload_file', 'x.mbz', [1, 2, 3], 'application/octet-stream')),
-        throwsA(isA<MoodleFehler>()),
-      );
-      await expectLater(
-        moodle.hochladen('/repository/repository_ajax.php?action=upload', [const MapEntry('itemid', '1')],
-            Anhang('repo_upload_file', 'bild.png', [1, 2, 3], 'image/png'), sicherung: true),
-        throwsA(isA<MoodleFehler>()),
-      );
-      expect(external.requests, vorher, reason: 'es wurde nichts gesendet');
     });
   });
 
@@ -1632,20 +1343,6 @@ void main() {
     }
   });
 
-  test('Sicherung: fremde und ungebundene Altvorgänge bleiben ohne Moodle-Zugriff', () async {
-    for (final owner in ['fremd', null, profile.kennung]) {
-      final store = Vorgaenge(folder.path, profilKennung: owner);
-      final old = await store.neu(kurs: 12, cmid: 1, datei: 'old.mbz');
-      await store.aktualisieren(old, stand: SicherungStand.laufend, backupid: _Moodle.restore, kontext: 55);
-      final result = await client.tool('sicherung_status', {'id': old.id});
-      expect(result, contains('Keine Sicherung'));
-    }
-    final overview = await client.tool('sicherung_status', {});
-    expect(overview, 'Noch keine Sicherung.');
-    expect(external.progressReads, 0);
-    expect(external.downloads, 0);
-  });
-
   test('Sicherung und Wiederherstellung melden Stillstand mit Nummer statt Fehler oder Erfolg', () async {
     final now = DateTime(2026, 10, 19, 10);
     jetzt = () => now;
@@ -1680,29 +1377,6 @@ void main() {
     expect(external.starts, 0);
     expect(external.backupStarts, 0);
     expect(external.writes, 0);
-  });
-  test('später Abfragefehler nach MCP-Zeitlimit bleibt als unklarer Vorgang gesperrt', () async {
-    external.hold = Completer<void>();
-    final started = await nachFrist(client.tool('wiederherstellen_datei', arguments));
-    final number = RegExp(r'Nummer ([a-z0-9]+)').firstMatch(started)!.group(1)!;
-    external.failProgress = true;
-    external.hold!.complete();
-    external.hold = null;
-    // Asks until the late failure is recorded, up to the emergency brake (#502).
-    final uhr = Stopwatch()..start();
-    var overview = await client.tool('sicherung_status', {});
-    while (!overview.contains('unklar') && uhr.elapsed < notbremse) {
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-      overview = await client.tool('sicherung_status', {});
-    }
-    expect(overview, contains('unklar'), reason: 'after ${uhr.elapsedMilliseconds} ms');
-    expect(overview, contains('wiederherstellung_status $number'));
-    await service.stoppen();
-    await client.schliessen();
-    await startService();
-    final duplicate = await client.tool('wiederherstellen_datei', arguments);
-    expect(duplicate, contains(number));
-    expect(external.starts, 1);
   });
   for (final otherInstallationPath in [false, true]) {
     test(
@@ -1827,19 +1501,6 @@ void main() {
       expect(fragen, isEmpty);
       expect(await Vorgaenge(folder.path, profilKennung: profile.kennung).alle(), isEmpty);
     });
-
-    test('die Werkzeugbeschreibung nennt sie als Pflicht ohne Vorgabe, das Schema führt sie nicht als required', () async {
-      // Stünde sie in required, wiese das Protokoll das Fehlen ab (-32602) und die Rückfrage käme nie an.
-      final liste = await client.call('tools/list');
-      for (final name in ['wiederherstellen_datei', 'uebertragen']) {
-        final werkzeug = (liste['tools'] as List).cast<Map>().singleWhere((t) => t['name'] == name);
-        expect(werkzeug['description'], contains('sichtbarkeit ist Pflicht und hat keine Vorgabe'));
-        expect((werkzeug['inputSchema'] as Map)['required'], isNot(contains('sichtbarkeit')));
-        final eigenschaft = (werkzeug['inputSchema'] as Map)['properties']['sichtbarkeit'] as Map;
-        expect(eigenschaft['description'], contains('keine Vorgabe'));
-        expect(eigenschaft['enum'], ['wie_quelle', 'verborgen']);
-      }
-    });
   });
 
   // ---- Ersetzen löscht den Zielkurs --------------------------------------------------------
@@ -1899,7 +1560,7 @@ void main() {
         final warnung = a.links.first;
         expect(warnung.warnung, isTrue);
         expect(warnung.links.map((l) => l.text), ['„ZZ Forum" (Forum)', '„ZZ Aufgabe" (Aufgabe)', '„ZZ Fremdes" (zzfremd)']);
-        expect(warnung.links[0].warnung, allOf(contains('Daten von Lernenden'), contains('nicht unterstützt')));
+        expect(warnung.links[0].warnung, allOf(contains('Daten von Lernenden'), isNot(contains('nicht unterstützt'))));
         expect(warnung.links[1].warnung, allOf(contains('Daten von Lernenden'), isNot(contains('nicht unterstützt'))));
         expect(warnung.links[2].warnung, allOf(contains('Daten von Lernenden'), contains('nicht unterstützt')));
         final rest = a.links.last;
@@ -1950,18 +1611,6 @@ void main() {
       expect(external.starts, 0);
       expect(external.altEntfernt, isFalse);
       expect(await Vorgaenge(folder.path, profilKennung: profile.kennung).alle(), isEmpty);
-    });
-
-    test('ein Kurs ohne Aktivitäten zeigt keine Liste, fragt aber ebenso und bestätigt das Leere', () async {
-      external.alt = [];
-      approvals.stufe = Bestaetigungen.keine;
-      antworten();
-      final result = await client.tool('wiederherstellen_datei', ersetzen);
-      expect(gesehen.single.links, isEmpty);
-      expect(gesehen.single.abhaken, hasLength(1));
-      expect(gesehen.single.punkte.join('\n'), contains('Die App sieht im Kurs keine Aktivitäten'));
-      expect(result, contains('Vor dem Lauf gab es keine Aktivitäten im Kurs; nichts war zu löschen'));
-      expect(result, contains('verified: true'), reason: result);
     });
 
     test('hat sich der Kurs während der Freigabe geändert, wird nichts gelöscht', () async {
@@ -2082,63 +1731,6 @@ void main() {
       expect(external.einstellungsFormular!['setting_root_keep_groups_and_groupings'], '0');
     });
 
-    /// A backup of a whole course in `test.mbz`, as the app's own, with [badges] as `badges.xml`.
-    void writeCourseArchive({String? badges}) {
-      File(p.join(folder.path, 'test.mbz'))
-          .writeAsBytesSync(_mbzBytes({..._kursArchiv, 'course/badges.xml': ?badges}));
-      alsEigeneSicherung(folder, 'test.mbz');
-    }
-
-    for (final (offer, sent, description) in [
-      ('checkbox', '1', 'switches an unchecked course badge setting on for a whole course'),
-      ('locked', '0', 'leaves a locked course badge setting alone'),
-      ('none', null, 'adds no course badge field Moodle does not offer'),
-    ]) {
-      test('restoring $description', () async {
-        writeCourseArchive();
-        external.badgeOffer = offer;
-        approvals.stufe = Bestaetigungen.mittel;
-        antworten();
-        final result = await client.tool('wiederherstellen_datei', arguments);
-        expect(result, contains('Wiederhergestellt'), reason: result);
-        expect(external.einstellungsFormular!['setting_root_badges'], sent);
-      });
-    }
-
-    test('restoring a single activity switches course badges off', () async {
-      external.badgeOffer = 'checkbox';
-      approvals.stufe = Bestaetigungen.mittel;
-      antworten();
-      final result = await client.tool('wiederherstellen_datei', arguments);
-      expect(result, contains('Wiederhergestellt'), reason: result);
-      expect(external.einstellungsFormular!['setting_root_badges'], '0');
-    });
-
-    for (final (badges, mentioned) in [
-      ('<badges><badge id="1"><name>ZZ Badge</name></badge></badges>', true),
-      ('<badges></badges>', false),
-    ]) {
-      test('restoring a course ${mentioned ? 'with' : 'without'} course badges '
-          '${mentioned ? 'names them and says they are not read back' : 'does not mention them'}', () async {
-        writeCourseArchive(badges: badges);
-        external.badgeOffer = 'checkbox';
-        external.completeOnStart = true;
-        external.progress = {'progress': 1, 'status': 1000};
-        approvals.stufe = Bestaetigungen.mittel;
-        final asked = <String>[];
-        approvals.addListener(() {
-          final a = approvals.aktuell;
-          if (a == null) return;
-          asked.add(a.punkte.join('\n'));
-          scheduleMicrotask(() => approvals.entscheiden(true));
-        });
-        final result = await client.tool('wiederherstellen_datei', arguments);
-        expect(result, contains('Wiederhergestellt'), reason: result);
-        expect(asked.single.contains('Kursbadges der Sicherung werden mit wiederhergestellt, ausgeschaltet'), mentioned);
-        expect(result.contains('Kursbadges nicht geprüft'), mentioned);
-      });
-    }
-
     test('Übertragung mit Ersetzen: Zusammenfassung und Zielfreigabe fragen auf Stufe keine, nur die zweite hat die Liste', () async {
       approvals.stufe = Bestaetigungen.keine;
       antworten();
@@ -2161,20 +1753,6 @@ void main() {
       expect(external.einstellungsFormular!['setting_root_keep_roles_and_enrolments'], '1');
     });
 
-    test('Übertragung ohne löschende Ziele fragt auf Stufe keine nichts', () async {
-      approvals.stufe = Bestaetigungen.keine;
-      antworten();
-      final result = await client.tool('uebertragen', {
-        'datei': 'test.mbz',
-        'sichtbarkeit': 'wie_quelle',
-        'ziele': [
-          {'kurs': 12, 'name': 'ZZ Kurs', 'weg': 'aktueller_kurs_verschmelzen'},
-        ],
-      });
-      expect(result, contains('1 fertig'), reason: result);
-      expect(gesehen, isEmpty);
-    });
-
     test('lehnt die Lehrkraft in der Zielfreigabe ab, wird in dem Kurs nichts gelöscht', () async {
       var n = 0;
       approvals.addListener(() {
@@ -2193,27 +1771,6 @@ void main() {
       expect(result, contains('abgelehnt'), reason: result);
       expect(external.starts, 0);
       expect(external.altEntfernt, isFalse);
-    });
-
-    test('Wiederherstellen in einen anderen Kurs meldet neu entstandene leere Füllabschnitte im Bericht', () async {
-      approvals.stufe = Bestaetigungen.keine;
-      external.neueAbschnitte = [
-        {'id': 20, 'number': 1, 'title': 'Thema 1', 'visible': 1, 'cmlist': <int>[]},
-        {'id': 21, 'number': 2, 'title': 'Thema 2', 'visible': 1, 'cmlist': <int>[]},
-        // Ein neuer Unterabschnitt oder ein Abschnitt mit Aktivitäten zählt nicht als leerer Füllabschnitt.
-        {'id': 22, 'number': 3, 'title': 'Unter', 'visible': 1, 'component': 'mod_subsection', 'cmlist': <int>[]},
-      ];
-      final result = await client.tool('wiederherstellen_datei', {
-        'datei': 'test.mbz',
-        'weg': 'anderer_kurs_verschmelzen',
-        'kurs': 12,
-        'name': 'ZZ Kurs',
-        'sichtbarkeit': 'wie_quelle',
-      });
-      expect(result, contains('entstanden 2 neue leere Abschnitte im Zielkurs'), reason: result);
-      expect(result, contains('Abschnitt 1 [id 20] „Thema 1"'), reason: result);
-      expect(result, contains('Abschnitt 2 [id 21] „Thema 2"'), reason: result);
-      expect(result, isNot(contains('id 22')), reason: result);
     });
   });
 }

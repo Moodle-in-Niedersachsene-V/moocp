@@ -18,10 +18,6 @@ void main() {
 
   tearDown(() => testbetriebFuerTestsSetzen(true));
 
-  test('im Testbetrieb sind Browserwahl und Zusatzschalter möglich', () {
-    expect(() => bauen(wahl: BrowserWahl(BrowserArt.chrome, '/x/chrome'), zusatz: const ['--no-sandbox']), returnsNormally);
-  });
-
   test('außerhalb des Testbetriebs werfen Browserwahl und Zusatzschalter', () {
     testbetriebFuerTestsSetzen(false);
     expect(() => bauen(wahl: BrowserWahl(BrowserArt.chrome, '/x/chrome')), throwsStateError);

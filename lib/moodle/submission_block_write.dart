@@ -1,4 +1,4 @@
-// Writes the submission block (E51) into the description of an assignment:
+// Writes the submission block (E52) into the description of an assignment:
 // inserts it or replaces it by the current version. The AI names only the
 // assignment; it neither sees nor sends the script.
 import 'dart:convert';

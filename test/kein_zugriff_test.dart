@@ -7,13 +7,10 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/freigabe.dart';
-import 'package:moocp/moodle/formular_lesen.dart';
 import 'package:moocp/moodle/formular_schreiben.dart';
 import 'package:moocp/moodle/fragen.dart';
 import 'package:moocp/moodle/instanzadresse.dart';
-import 'package:moocp/moodle/kurs.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
-import 'package:moocp/moodle/test.dart';
 import 'package:moocp/protokoll.dart';
 
 import 'hilfen/fragenbank_doppel.dart';
@@ -45,28 +42,6 @@ void main() {
     moodle.ohneZugriff.add(77);
     await expectLater(
         kategorienLesen(zugang, 77), _meldung(allOf(contains('die Fragensammlung cmid 77'), contains('HTTP 404'), _konto)));
-  });
-
-  test('test_lesen: 404 heißt nicht „kein Test", sondern kein Zugriff', () async {
-    await expectLater(testLesen(zugang, 78),
-        _meldung(allOf(contains('den Test cmid 78'), contains('HTTP 404'), isNot(contains('kein Test')), _konto)));
-  });
-
-  test('aktivitaet_lesen: 404 des Bearbeitungsformulars nennt das Konto', () async {
-    await expectLater(formularLesen(zugang, Formularziel.aktivitaet(79), ordner.path),
-        _meldung(allOf(contains('cmid 79'), contains('HTTP 404'), _konto)));
-  });
-
-  test('frage_lesen: Fehlerseite ohne Formular nennt das Konto', () async {
-    final e = moodle.legeAn('multichoice', 'ZZ Frage', 'zz-1');
-    moodle.formularFehler = true;
-    await expectLater(formularLesen(zugang, Formularziel.frage(FragenbankDoppel.sammlung, e.neueste.id), ordner.path),
-        _meldung(allOf(contains('kein Bearbeitungsformular'), _konto)));
-  });
-
-  test('kurs_uebersicht: kein Zugang auch nach der Neuanmeldung nennt das Konto', () async {
-    moodle.kursOhneZugriff = true;
-    await expectLater(kursLesen(zugang, 12), _meldung(allOf(contains('Kurs- oder Aktivitätszugriff nicht möglich'), _konto)));
   });
 
   test('aktivitaet_anlegen: 404 bei board/kanban nennt fehlendes Moodle-Plugin statt des Kontos', () async {

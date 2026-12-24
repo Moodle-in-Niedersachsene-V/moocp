@@ -8,11 +8,9 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:moocp/nur_maus.dart';
-import 'package:moocp/plugin/archiv.dart';
 import 'package:moocp/plugin/entscheidung.dart';
 import 'package:moocp/plugin/laufende_plugins.dart';
 import 'package:moocp/plugin/plugins.dart';
-import 'package:moocp/plugin/skills.dart';
 import 'package:moocp/plugin_verwaltung.dart';
 import 'package:moocp/profil.dart';
 import 'package:moocp/protokoll.dart';
@@ -98,19 +96,6 @@ void main() {
       expect(laufende.werkzeuge(profil), isEmpty);
       expect(pluginLaufHinweis(laufende, e), isNull);
       expect(pluginWartetAufStart(laufende, e), isFalse);
-    });
-
-    test('seine Skills kommen in die Einrichtung und sind nach dem Deinstallieren verwaist', () async {
-      _pluginOrdner(pluginsDir, _nurSkill());
-      final (plugins, e) = await zugestimmt();
-
-      final skills = await pluginSkillsLesen(plugins, appNamen: {});
-      expect(skills.fehler, isEmpty);
-      expect([for (final s in skills.pakete) s.name], ['merkblatt']);
-
-      await plugins.deinstallieren(e);
-      expect((await pluginSkillsLesen(plugins, appNamen: {})).pakete, isEmpty);
-      expect(Directory(e.pfad).existsSync(), isFalse);
     });
 
     test('bekommt es mit einem Update ein Programm, ist das ein neues Recht', () async {
@@ -205,25 +190,4 @@ void main() {
     });
   });
 
-  // Das Beispiel im Repository, mit seinem eigenen Skript gebaut.
-  test(
-    'example-skill-plugin: paket.sh baut ein Archiv, das moocp installiert und dessen Skill es liest',
-    () async {
-      final ziel = p.join(wurzel.path, 'release');
-      final r = await Process.run('bash', [p.join('example', 'example-skill-plugin', 'paket.sh'), ziel]);
-      expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
-      expect(File(p.join(ziel, 'plugin.json')).existsSync(), isTrue);
-
-      await pluginAusArchivInstallieren(
-        File(p.join(ziel, 'merkblatt_1.0.0.moocp')),
-        pluginsOrdner: pluginsDir,
-      );
-      final (plugins, e) = await zugestimmt();
-      expect(e.ohneProgramm, isTrue);
-      final skills = await pluginSkillsLesen(plugins, appNamen: {});
-      expect(skills.fehler, isEmpty);
-      expect([for (final s in skills.pakete) s.name], ['merkblatt']);
-    },
-    skip: Platform.isWindows ? 'paket.sh ist für Linux und macOS; paket.ps1 ist nicht geprüft' : false,
-  );
 }

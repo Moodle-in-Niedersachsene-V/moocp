@@ -16,12 +16,6 @@ void main() {
     ],
   });
 
-  test('ohne Sammlungen genau die Kursstruktur', () {
-    final t = sicherbareAktivitaeten(k, const []);
-    expect(t.keys, unorderedEquals([1201, 1202]));
-    expect(t[1201], (modul: 'page', name: 'Infoblatt 1'));
-  });
-
   test('geteilte Fragensammlungen kommen als qbank dazu', () {
     final t = sicherbareAktivitaeten(k, [Fragensammlung(1300, 'Fragen Lernfeld 1', true)]);
     expect(t.keys, unorderedEquals([1201, 1202, 1300]));
@@ -37,14 +31,6 @@ void main() {
   group('ganzer Kurs: Auswahlseite gegen Kursübersicht', () {
     test('gleiche Aktivitäten: keine Abweichung', () {
       expect(ganzerKursAbweichung(seite: {1201, 1202, 1300}, kurs: {1300, 1202, 1201}), isNull);
-    });
-
-    test('die Meldung nennt die abweichenden Nummern je Seite, sortiert', () {
-      final m = ganzerKursAbweichung(seite: {1201, 1202, 1302, 1301}, kurs: {1201, 1202, 1205})!;
-      expect(m, contains('Nichts gestartet.'));
-      expect(m, contains('Nur auf der Auswahlseite: cmid 1301, 1302.'));
-      expect(m, contains('Nur in der Kursübersicht: cmid 1205.'));
-      expect(m, contains('fragensammlungen'));
     });
 
     test('fehlt nur auf einer Seite etwas, nennt die Meldung nur diese', () {

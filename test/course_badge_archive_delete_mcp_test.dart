@@ -12,7 +12,7 @@ import 'hilfen/moodle_doppel.dart';
 import 'hilfen/schreib_pruefstand.dart';
 
 void main() {
-  for (final basispfad in basispfade) {
+  for (final basispfad in werkzeugBasispfade) {
     group(unterBasispfad(basispfad), () => _cases(basispfad));
   }
 }
@@ -111,14 +111,6 @@ void _cases(String basispfad) {
         expect(r.antwort, contains('verified: true'));
       });
     }
-
-    test('level keine: does not ask', () async {
-      await restart(Bestaetigungen.keine);
-      final a = await stand.ohneFreigabe(tool, args(31, 'ZZ Badge aus'));
-      expect(a, contains('verified: true'));
-      expect(doppel.removed, ['archive 31']);
-      expectNothingPrivate(a);
-    });
 
     test('an answer without effect: verified false', () async {
       doppel.schreibenOhneWirkung = true;

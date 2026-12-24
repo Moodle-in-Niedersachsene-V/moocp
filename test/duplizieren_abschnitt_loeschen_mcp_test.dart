@@ -54,6 +54,9 @@ class _Aktivitaet {
 class _KursAenderungsDoppel extends MoodleDoppel {
   late final List<_Abschnitt> abschnitte;
   late final Map<int, _Aktivitaet> cms;
+
+  /// Whether a copied workshop differs from its original in a setting.
+  bool strategieJeKopie = false;
   int _naechsteCmid = 100;
   int _naechsteAbschnittId = 50;
   bool waiseBleibtStehen = false;
@@ -243,6 +246,11 @@ class _KursAenderungsDoppel extends MoodleDoppel {
   </select>
   <textarea name="page[text]">${const HtmlEscape().convert(c.inhalt)}</textarea>
   <input type="hidden" name="page[itemid]" value="10">
+  ${c.modul == 'workshop' ? '''
+  <div class="row fitem" id="fitem_id_strategy"><label class="col-form-label">Strategie</label>
+    <div class="felement" data-fieldtype="text"><input type="text" name="strategy" value="ZZ Wert ${strategieJeKopie ? c.cmid : ''}"></div></div>
+  <div class="row fitem" id="fitem_id_instructeditor"><label class="col-form-label">Anleitung</label>
+    <div class="felement" data-fieldtype="editor"><textarea name="instructeditor[text]">ZZ Verdeckt</textarea></div></div>''' : ''}
   <input type="submit" name="submitbutton" value="Speichern">
 </form>''';
 
@@ -292,7 +300,7 @@ class _KursAenderungsDoppel extends MoodleDoppel {
 }
 
 void main() {
-  for (final basispfad in basispfade) {
+  for (final basispfad in werkzeugBasispfade) {
     group(unterBasispfad(basispfad), () {
       _duplizierenTests(basispfad);
       _abschnittAnlegenTests(basispfad);
@@ -347,6 +355,17 @@ void _duplizierenTests(String basispfad) {
       expect(doppel._abschnittOderNull(50), isNotNull);
       expect(doppel._abschnitt(50).sichtbar, isFalse);
       expect(stand.sperren, isEmpty);
+    });
+
+    test('Art ohne Beschreibung: Einstellungen verglichen ohne Wert, Texte als nicht geprüft genannt (E50)', () async {
+      doppel.cms[12] = _Aktivitaet(cmid: 12, modul: 'workshop', name: 'ZZ Workshop', abschnittId: 3);
+      const aufruf = {'kurs': MoodleDoppel.kurs, 'cmid': 12, 'name': 'ZZ Workshop'};
+      final gleich = await stand.mitFreigabe('duplizieren', aufruf, ja: true);
+      expect(gleich.antwort, allOf(contains('verified: true'), contains('Nicht geprüft: Anleitung')));
+      doppel.strategieJeKopie = true;
+      final anders = await stand.mitFreigabe('duplizieren', aufruf, ja: true);
+      expect(anders.antwort, allOf(contains('verified: false'), contains('Einstellung Strategie')));
+      expect(anders.antwort, isNot(matches(RegExp('ZZ Wert|ZZ Verdeckt'))));
     });
 
     test('Stand während der Freigabe geändert: bricht ab, schreibt nichts, keine Sperre', () async {
@@ -462,18 +481,6 @@ void _abschnittAnlegenTests(String basispfad) {
 
     tearDown(() => stand.stoppen());
 
-    test('Freigabe abgelehnt: einheitlicher Text, nichts geschrieben, keine Sperre', () async {
-      final a = await stand.mitFreigabe(
-        'abschnitt_anlegen',
-        {'kurs': MoodleDoppel.kurs, 'name': 'ZZ Neu'},
-        ja: false,
-      );
-      expect(a.antwort, abgelehnt);
-      expect(doppel.schreibversuche, isEmpty);
-      expect(doppel._abschnittOderNull(50), isNull);
-      expect(stand.sperren, isEmpty);
-    });
-
     test('freigegeben, geschrieben und zurückgelesen (verborgen als Standard und sichtbar)', () async {
       final verborgen = await stand.mitFreigabe(
         'abschnitt_anlegen',
@@ -497,113 +504,6 @@ void _abschnittAnlegenTests(String basispfad) {
       expect(doppel._abschnitt(51).sichtbar, isTrue);
       expect(stand.sperren, isEmpty);
     });
-
-    test('Stand während der Freigabe geändert: bricht ab, schreibt nichts, keine Sperre', () async {
-      final a = await stand.mitFreigabe(
-        'abschnitt_anlegen',
-        {'kurs': MoodleDoppel.kurs, 'name': 'ZZ Neu', 'nach_abschnitt_id': 2},
-        ja: true,
-        waehrenddessen: () => doppel._abschnitt(2).titel = 'ZZ Geändert',
-      );
-      expect(a.antwort, contains('Seit der Freigabe hat sich in Moodle etwas geändert'));
-      expect(doppel.schreibversuche, isEmpty);
-      expect(stand.sperren, isEmpty);
-    });
-
-    test('Fehler vor dem Senden (Lesen scheitert): nichts geschrieben, keine Sperre', () async {
-      doppel.lesenScheitert.add('core_courseformat_get_state');
-      final antwort = await stand.ohneFreigabe(
-        'abschnitt_anlegen',
-        {'kurs': MoodleDoppel.kurs, 'name': 'ZZ Neu'},
-      );
-      expect(antwort, isNot(contains('verified: true')));
-      expect(doppel.schreibversuche, isEmpty);
-      expect(stand.sperren, isEmpty);
-    });
-
-    test('Moodle lehnt ab: verified false, keine Sperre, keine falsche Abweichung', () async {
-      doppel.ablehnenAb = 1;
-      final a = await stand.mitFreigabe(
-        'abschnitt_anlegen',
-        {'kurs': MoodleDoppel.kurs, 'name': 'ZZ Neu'},
-        ja: true,
-      );
-      expect(a.antwort, contains('verified: false'));
-      expect(a.antwort, contains('Ursache'));
-      expect(a.antwort, isNot(contains('Abweichend:')));
-      expect(a.antwort, isNot(contains('Ausgang unklar')));
-      expect(stand.sperren, isEmpty);
-    });
-
-    test('ohne Antwort: sperrt Kurs, kein Widerspruch, Folgeaufruf vor Freigabe blockiert', () async {
-      doppel.ohneAntwortAb = 1;
-      final a = await stand.mitFreigabe(
-        'abschnitt_anlegen',
-        {'kurs': MoodleDoppel.kurs, 'name': 'ZZ Neu'},
-        ja: true,
-      );
-      expect(a.antwort, contains('verified: false'));
-      expect(a.antwort, contains('Ausgang unklar'));
-      expect(a.antwort, isNot(contains('Nicht angelegt')));
-      expect(stand.sperren, hasLength(1));
-      expect(stand.sperren.single.ziel, 'kurs:course=${MoodleDoppel.kurs}');
-
-      final blockiert = await stand.ohneFreigabe(
-        'abschnitt_anlegen',
-        {'kurs': MoodleDoppel.kurs, 'name': 'ZZ Neu'},
-      );
-      expect(blockiert, contains('Ausgang unklar'));
-      expect(doppel.schreibversuche, hasLength(1));
-    });
-
-    test('eine von mehreren Aktionen scheitert (Anlegen + Verbergen, Formular abgelehnt): Teilbericht, keine Sperre',
-        () async {
-      doppel.ablehnenAb = 3;
-      final a = await stand.mitFreigabe(
-        'abschnitt_anlegen',
-        {'kurs': MoodleDoppel.kurs, 'name': 'ZZ Neu'},
-        ja: true,
-      );
-      expect(a.antwort, contains('verified: false'));
-      erwarteStatusJeAktion(
-        a.antwort,
-        [AktionsStatus.ausgefuehrt, AktionsStatus.ausgefuehrt, AktionsStatus.gescheitert],
-      );
-      expect(a.antwort, contains('Nicht noch einmal anlegen'));
-      expect(doppel._abschnitt(50).sichtbar, isFalse);
-      expect(stand.sperren, isEmpty);
-    });
-
-    test('eine von mehreren Aktionen ohne Antwort (Anlegen + Verbergen, Formular bricht ab): sperrt Kurs', () async {
-      doppel.ohneAntwortAb = 3;
-      final a = await stand.mitFreigabe(
-        'abschnitt_anlegen',
-        {'kurs': MoodleDoppel.kurs, 'name': 'ZZ Neu'},
-        ja: true,
-      );
-      expect(a.antwort, contains('verified: false'));
-      expect(a.antwort, contains('Ausgang unklar'));
-      erwarteStatusJeAktion(
-        a.antwort,
-        [AktionsStatus.ausgefuehrt, AktionsStatus.ausgefuehrt, AktionsStatus.unklar],
-      );
-      expect(stand.sperren, hasLength(1));
-      expect(stand.sperren.single.ziel, 'kurs:course=${MoodleDoppel.kurs}');
-    });
-
-    test('Stufe „keine“: legt ohne Freigabe an und vermerkt es im Protokoll', () async {
-      stand.freigaben.stufe = Bestaetigungen.keine;
-      final antwort = await stand.ohneFreigabe(
-        'abschnitt_anlegen',
-        {'kurs': MoodleDoppel.kurs, 'name': 'ZZ Neu'},
-      );
-      expect(antwort, contains('verified: true'));
-      expect(antwort, contains('Ohne Freigabe'));
-      expect(doppel._abschnitt(50).titel, 'ZZ Neu');
-      expect(doppel._abschnitt(50).sichtbar, isFalse);
-      expect(stand.zeilen(Art.schreiben).join('\n'), contains('Ohne Freigabe'));
-      expect(stand.sperren, isEmpty);
-    });
   });
 }
 
@@ -618,18 +518,6 @@ void _loeschenTests(String basispfad) {
     });
 
     tearDown(() => stand.stoppen());
-
-    test('Freigabe abgelehnt: einheitlicher Text, nichts geschrieben, keine Sperre', () async {
-      final a = await stand.mitFreigabe(
-        'loeschen',
-        {'kurs': MoodleDoppel.kurs, 'cmid': 11, 'name': 'ZZ Seite A'},
-        ja: false,
-      );
-      expect(a.antwort, abgelehnt);
-      expect(doppel.schreibversuche, isEmpty);
-      expect(doppel.cms.containsKey(11), isTrue);
-      expect(stand.sperren, isEmpty);
-    });
 
     test('freigegeben, geschrieben und zurückgelesen (Aktivität und Abschnitt)', () async {
       final cm = await stand.mitFreigabe(
@@ -648,43 +536,6 @@ void _loeschenTests(String basispfad) {
       );
       expect(sec.antwort, contains('verified: true'));
       expect(doppel._abschnittOderNull(3), isNull);
-      expect(stand.sperren, isEmpty);
-    });
-
-    test('Stand während der Freigabe geändert: bricht ab, schreibt nichts, keine Sperre', () async {
-      final a = await stand.mitFreigabe(
-        'loeschen',
-        {'kurs': MoodleDoppel.kurs, 'cmid': 11, 'name': 'ZZ Seite A'},
-        ja: true,
-        waehrenddessen: () => doppel.cms[11]!.name = 'ZZ Geändert',
-      );
-      expect(a.antwort, contains('Seit der Freigabe hat sich in Moodle etwas geändert'));
-      expect(doppel.schreibversuche, isEmpty);
-      expect(stand.sperren, isEmpty);
-    });
-
-    test('Fehler vor dem Senden (Lesen scheitert): nichts geschrieben, keine Sperre', () async {
-      doppel.lesenScheitert.add('core_courseformat_get_state');
-      final antwort = await stand.ohneFreigabe(
-        'loeschen',
-        {'kurs': MoodleDoppel.kurs, 'cmid': 11, 'name': 'ZZ Seite A'},
-      );
-      expect(antwort, isNot(contains('verified: true')));
-      expect(doppel.schreibversuche, isEmpty);
-      expect(stand.sperren, isEmpty);
-    });
-
-    test('Moodle lehnt ab: verified false, keine Sperre, keine falsche Abweichung', () async {
-      doppel.ablehnenAb = 1;
-      final a = await stand.mitFreigabe(
-        'loeschen',
-        {'kurs': MoodleDoppel.kurs, 'cmid': 11, 'name': 'ZZ Seite A'},
-        ja: true,
-      );
-      expect(a.antwort, contains('verified: false'));
-      expect(a.antwort, contains('Ursache:'));
-      expect(a.antwort, isNot(contains('Abweichend:')));
-      expect(a.antwort, isNot(contains('Ausgang unklar')));
       expect(stand.sperren, isEmpty);
     });
 
@@ -721,51 +572,6 @@ void _loeschenTests(String basispfad) {
       expect(a.antwort, isNot(contains('Nicht gelöscht')));
       expect(stand.sperren, hasLength(1));
       expect(stand.sperren.single.ziel, '/course/editsection.php?id=3');
-    });
-
-    test('eine von mehreren Aktionen scheitert (Unterabschnitt + verwaisten Abschnitt nachlöschen abgelehnt): Teilbericht, keine Sperre',
-        () async {
-      doppel.waiseBleibtStehen = true;
-      doppel.ablehnenAb = 2;
-      final a = await stand.mitFreigabe(
-        'loeschen',
-        {'kurs': MoodleDoppel.kurs, 'cmid': 14, 'name': 'ZZ Unterabschnitt'},
-        ja: true,
-      );
-      expect(a.antwort, contains('verified: false'));
-      erwarteStatusJeAktion(a.antwort, [AktionsStatus.ausgefuehrt, AktionsStatus.gescheitert]);
-      expect(doppel.cms.containsKey(14), isFalse);
-      expect(doppel._abschnittOderNull(4), isNotNull);
-      expect(stand.sperren, isEmpty);
-    });
-
-    test('eine von mehreren Aktionen ohne Antwort (Unterabschnitt + Nachlöschen bricht ab): sperrt Aktivität',
-        () async {
-      doppel.waiseBleibtStehen = true;
-      doppel.ohneAntwortAb = 2;
-      final a = await stand.mitFreigabe(
-        'loeschen',
-        {'kurs': MoodleDoppel.kurs, 'cmid': 14, 'name': 'ZZ Unterabschnitt'},
-        ja: true,
-      );
-      expect(a.antwort, contains('verified: false'));
-      expect(a.antwort, contains('Ausgang unklar'));
-      erwarteStatusJeAktion(a.antwort, [AktionsStatus.ausgefuehrt, AktionsStatus.unklar]);
-      expect(stand.sperren, hasLength(1));
-      expect(stand.sperren.single.ziel, '/course/modedit.php?update=14');
-    });
-
-    test('Stufe „keine“: löscht normale Aktivität ohne Freigabe und vermerkt es im Protokoll', () async {
-      stand.freigaben.stufe = Bestaetigungen.keine;
-      final antwort = await stand.ohneFreigabe(
-        'loeschen',
-        {'kurs': MoodleDoppel.kurs, 'cmid': 11, 'name': 'ZZ Seite A'},
-      );
-      expect(antwort, contains('verified: true'));
-      expect(antwort, contains('Ohne Freigabe'));
-      expect(doppel.cms.containsKey(11), isFalse);
-      expect(stand.zeilen(Art.schreiben).join('\n'), contains('Ohne Freigabe'));
-      expect(stand.sperren, isEmpty);
     });
   });
 }

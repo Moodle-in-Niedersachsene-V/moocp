@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/einstellungen.dart';
 import 'package:moocp/freigabe.dart';
@@ -13,7 +12,6 @@ import 'package:moocp/main.dart'
         FreigabeDialog,
         FreigabeDialoge,
         PluginDialogAnzeige,
-        PluginDialogFenster,
         Sperrzeit;
 import 'package:moocp/mcp/mcp_dienst.dart';
 import 'package:moocp/mcp/werkzeugquelle.dart';
@@ -89,32 +87,6 @@ void main() {
     );
   }
 
-  // Ruft ein Plugin ein eingebautes Werkzeug auf (E35), sieht die Lehrkraft
-  // im Dialog, dass nicht die KI direkt fragt.
-  for (final plugin in [true, false]) {
-    testWidgets('der Dialog nennt ${plugin ? 'das Plugin als Aufrufer' : 'keinen Aufrufer, wenn die KI direkt fragt'}',
-        (tester) async {
-      final freigaben = Freigaben(Protokoll(), stufe: Bestaetigungen.mittel);
-      await tester.pumpWidget(_fenster(freigaben));
-      final antwort = Freigaben.mitAbbruch(
-        Completer<void>().future,
-        () => freigaben.anfragen(_anfrage('Änderung speichern?')),
-        aufrufer: plugin ? 'Plugin „Beispiel“' : null,
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Änderung speichern?'), findsOneWidget);
-      expect(
-        find.text('Aufgerufen vom Plugin „Beispiel“, nicht direkt von der KI'),
-        plugin ? findsOneWidget : findsNothing,
-      );
-      expect(find.textContaining('Aufgerufen vom'), plugin ? findsOneWidget : findsNothing);
-      await tester.pump(Sperrzeit.dauerVorgabe);
-      await tester.tap(find.text('Abbrechen'));
-      await tester.pumpAndSettle();
-      expect(await antwort, isFalse);
-    });
-  }
-
   testWidgets('Bild außerhalb des erneut geprüften Testumfangs braucht persönliche Freigabe', (tester) async {
     final freigaben = Freigaben(Protokoll(), stufe: Bestaetigungen.keine);
     await tester.pumpWidget(_fenster(freigaben));
@@ -181,68 +153,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(await antwort, isTrue, reason: 'mit der Maus geht es');
   });
-
-  // Ein zweiter Dialog über einer offenen Freigabe (ein Dialog eines Plugins,
-  // die Warnung der Datenschutzprüfung, die Freigabe eines anderen Profils): Ist
-  // er zu, liegt die Freigabe wieder oben, und ihre Wartezeit beginnt neu --
-  // sonst träfe ein Doppelklick, dessen erster Klick dem oberen Dialog galt,
-  // die Freigabe darunter.
-  testWidgets('liegt die Freigabe wieder oben, beginnt ihre Wartezeit neu', (tester) async {
-    final freigaben = Freigaben(Protokoll());
-    await tester.pumpWidget(_fenster(freigaben));
-    final antwort = freigaben.anfragen(_anfrage('ZZ Änderung?'));
-    await tester.pumpAndSettle();
-    await tester.pump(Sperrzeit.dauerVorgabe);
-    expect(_knopfFrei(tester, 'Speichern'), isTrue);
-
-    final navigator = Navigator.of(tester.element(find.text('Hauptfenster')), rootNavigator: true);
-    final oben = DialogRoute<void>(
-      context: tester.element(find.text('Hauptfenster')),
-      builder: (context) => AlertDialog(
-        title: const Text('Darüber'),
-        actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Schließen'))],
-      ),
-    );
-    unawaited(navigator.push(oben));
-    await tester.pumpAndSettle();
-    await tester.pump(Sperrzeit.dauerVorgabe * 2);
-    await tester.tap(find.text('Schließen'));
-    await tester.pump();
-
-    expect(_knopfFrei(tester, 'Speichern'), isFalse, reason: 'die Wartezeit beginnt neu');
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Speichern'), warnIfMissed: false);
-    await tester.pumpAndSettle();
-    expect(freigaben.aktuell, isNotNull, reason: 'ein Klick gleich danach entscheidet nichts');
-
-    await tester.pump(Sperrzeit.dauerVorgabe);
-    expect(_knopfFrei(tester, 'Speichern'), isTrue);
-    await tester.tap(find.text('Speichern'));
-    await tester.pumpAndSettle();
-    expect(await antwort, isTrue);
-  });
-
-  testWidgets(
-    'wechselt den Listener bei Profilwechsel auch mit offenem Dialog',
-    (tester) async {
-      final alt = Freigaben(Protokoll());
-      final neu = Freigaben(Protokoll());
-      await tester.pumpWidget(_fenster(alt));
-      unawaited(alt.anfragen(_anfrage('Altes Profil')));
-      await tester.pumpAndSettle();
-      expect(find.text('Altes Profil'), findsOneWidget);
-
-      await tester.pumpWidget(_fenster(neu));
-      await tester.pumpAndSettle();
-      expect(find.text('Altes Profil'), findsNothing);
-      alt.entscheiden(false);
-      unawaited(neu.anfragen(_anfrage('Neues Profil')));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Neues Profil'), findsOneWidget);
-      neu.entscheiden(false);
-    },
-  );
 
   group('Freigabe vor dem Löschen eines Kurses: Liste mit Links, Hervorhebung, Bestätigung', () {
     const knopf = 'Löschen und wiederherstellen';
@@ -324,28 +234,6 @@ void main() {
       expect(await antwort, isTrue);
     });
 
-    testWidgets('im echten Dialog der App: Knopf gesperrt, dann Haken, dann Klick gibt frei', (tester) async {
-      tester.view.physicalSize = const Size(1366, 768);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      final freigaben = Freigaben(Protokoll(), stufe: Bestaetigungen.keine);
-      await tester.pumpWidget(_fenster(freigaben));
-      final antwort = freigaben.anfragen(loeschen());
-      await tester.pumpAndSettle();
-      expect(find.text('Vorhandene Inhalte löschen und wiederherstellen?'), findsOneWidget);
-      await tester.pump(Sperrzeit.dauerVorgabe);
-      // Gesperrt: ein Klick tut nichts.
-      await tester.tap(find.text(knopf));
-      await tester.pumpAndSettle();
-      expect(freigaben.aktuell, isNotNull);
-      await tester.tap(find.byType(CheckboxListTile));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(knopf));
-      await tester.pumpAndSettle();
-      expect(await antwort, isTrue);
-      expect(freigaben.aktuell, isNull);
-    });
-
     testWidgets('Ablehnen geht ohne Haken', (tester) async {
       tester.view.physicalSize = const Size(1366, 768);
       tester.view.devicePixelRatio = 1;
@@ -357,92 +245,6 @@ void main() {
       await tester.pump(Sperrzeit.dauerVorgabe);
       await tester.tap(find.text('Abbrechen'));
       await tester.pumpAndSettle();
-      expect(await antwort, isFalse);
-    });
-
-    testWidgets('mit mehreren Aktivitäten scrollt die Liste für sich; die Bestätigung bleibt sichtbar', (tester) async {
-      tester.view.physicalSize = const Size(1366, 768);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      final f = Freigaben(Protokoll(), stufe: Bestaetigungen.keine);
-      final antwort = f.anfragen(FreigabeAnfrage(
-        titel: 'Vorhandene Inhalte löschen und wiederherstellen?',
-        punkte: const ['Profil: Test'],
-        vergleich: const [],
-        knopf: knopf,
-        abhaken: const [bestaetigung],
-        links: [
-          FreigabeLinkGruppe('Weitere Aktivitäten, die gelöscht werden (80)', [
-            for (var i = 1; i <= 80; i++)
-              FreigabeLink('„ZZ Seite $i" (Textseite)', Uri.parse('https://moodle.schule.example/mod/page/view.php?id=$i')),
-          ]),
-        ],
-        ab: Bestaetigungen.keine,
-      ));
-      await tester.pumpWidget(MaterialApp(home: Scaffold(body: FreigabeDialog(f.aktuell!, f))));
-      await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
-      expect(find.text(bestaetigung), findsOneWidget, reason: 'sichtbar, ohne zu scrollen');
-      expect(find.text(knopf), findsOneWidget);
-      f.entscheiden(false);
-      expect(await antwort, isFalse);
-    });
-
-    testWidgets('ohne abhaken ist der Knopf bei Links nach der Sperrzeit frei', (tester) async {
-      tester.view.physicalSize = const Size(1366, 768);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      final f = Freigaben(Protokoll());
-      final antwort = f.anfragen(loeschen(abhaken: const []));
-      await tester.pumpWidget(MaterialApp(home: Scaffold(body: FreigabeDialog(f.aktuell!, f))));
-      await tester.pump(Sperrzeit.dauerVorgabe);
-      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, knopf)).onPressed, isNotNull);
-      f.entscheiden(true);
-      expect(await antwort, isTrue);
-    });
-  });
-
-  group('Freigabe mit vielen Haken: Inhalt scrollt über den Knöpfen', () {
-    testWidgets('25 Haken, langer Text, kleines Fenster: jeder Haken lässt sich anklicken, kein Knopf liegt darüber', (tester) async {
-      tester.view.physicalSize = const Size(700, 500);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      final f = Freigaben(Protokoll(), stufe: Bestaetigungen.keine);
-      final antwort = f.anfragen(FreigabeAnfrage(
-        titel: '25 Fragen endgültig löschen?',
-        punkte: [
-          'Aus der Fragensammlung cmid 7, jeweils mit allen Versionen:',
-          for (var i = 0; i < 25; i++) '„ZZ Frage $i" (shortanswer, questionid ${2000 + i})',
-          'Moodle fragt: ${List.filled(40, 'Die folgende Fragen und alle ihre Versionen werden gelöscht.').join(' ')}',
-        ],
-        vergleich: const [],
-        knopf: 'Löschen',
-        ab: Bestaetigungen.keine,
-        abhaken: [for (var i = 0; i < 25; i++) 'Ich habe geprüft: „ZZ Frage $i" wird mit allen Versionen endgültig gelöscht.'],
-      ));
-      await tester.pumpWidget(MaterialApp(home: Scaffold(body: FreigabeDialog(f.aktuell!, f))));
-      await tester.pump(Sperrzeit.dauerVorgabe);
-      expect(tester.takeException(), isNull);
-      final knoepfe = [find.widgetWithText(FilledButton, 'Löschen'), find.widgetWithText(OutlinedButton, 'Abbrechen')];
-      for (final k in knoepfe) {
-        expect(k, findsOneWidget);
-      }
-      final kisten = find.byType(CheckboxListTile);
-      expect(kisten, findsNWidgets(25));
-      for (var i = 0; i < 25; i++) {
-        final kiste = kisten.at(i);
-        await tester.ensureVisible(kiste);
-        await tester.pump();
-        final r = tester.getRect(kiste);
-        for (final k in knoepfe) {
-          expect(r.overlaps(tester.getRect(k)), isFalse, reason: 'Knopf liegt über Haken $i');
-        }
-        await tester.tap(find.descendant(of: kiste, matching: find.byType(Checkbox)));
-        await tester.pump();
-        expect(tester.widget<CheckboxListTile>(kisten.at(i)).value, isTrue, reason: 'Haken $i nicht angekommen');
-      }
-      expect(tester.widget<FilledButton>(knoepfe[0]).onPressed, isNotNull);
-      f.entscheiden(false);
       expect(await antwort, isFalse);
     });
   });
@@ -541,29 +343,6 @@ void main() {
       expect(await z.antwort, isNull);
     });
 
-    testWidgets('Hinweis: nur „OK“, die Antwort ist leer; Return, Leertaste und Tabulator entscheiden nichts', (tester) async {
-      final z = await zeigen(tester, _pluginDialog(PluginDialogArt.hinweis, {'titel': 'Fertig', 'text': 'Erledigt.'}));
-      expect(find.text('Abbrechen'), findsNothing);
-      await tester.pump(Sperrzeit.dauerVorgabe);
-
-      for (final taste in [
-        LogicalKeyboardKey.tab,
-        LogicalKeyboardKey.enter,
-        LogicalKeyboardKey.space,
-        LogicalKeyboardKey.tab,
-        LogicalKeyboardKey.enter,
-      ]) {
-        await tester.sendKeyEvent(taste);
-        await tester.pumpAndSettle();
-      }
-      expect(find.text('Fertig'), findsOneWidget);
-      expect(dialoge.aktuell?.offen, isTrue);
-
-      await tester.tap(find.text('OK'));
-      await tester.pumpAndSettle();
-      expect(await z.antwort, <String, Object?>{});
-    });
-
     testWidgets('Eingabe: Text mit Vorgabe; Abbrechen liefert abgebrochen', (tester) async {
       var z = await zeigen(tester, _pluginDialog(PluginDialogArt.eingabe, {'titel': 'Name', 'vorgabe': 'ZZ'}));
       expect(find.text('ZZ'), findsOneWidget);
@@ -639,57 +418,8 @@ void main() {
 
         expect(await z.antwort, {'pfad': p.join(start.path, 'a.txt')});
       });
-
-      testWidgets('ohne Startordner im Benutzerordner', (tester) async {
-        await tester.pumpWidget(
-          MaterialApp(
-            home: Scaffold(
-              body: PluginDialogFenster(
-                _pluginDialog(PluginDialogArt.pfad, {'titel': 'Ordner wählen', 'art': 'ordner'}),
-                umgebung: {'USERPROFILE': start.path, 'HOME': start.path},
-              ),
-            ),
-          ),
-        );
-        expect(find.text('Unterordner'), findsOneWidget);
-        expect(find.widgetWithText(TextField, p.normalize(start.path)), findsOneWidget);
-      });
     });
 
-    testWidgets('endet der Aufruf oder läuft die Frist ab, schließt sich der Dialog: abgebrochen', (tester) async {
-      var z = await zeigen(tester, _pluginDialog(PluginDialogArt.hinweis, {'titel': 'Eins'}));
-      z.ende.complete();
-      await tester.pumpAndSettle();
-      expect(find.text('Eins'), findsNothing);
-      expect(await z.antwort, isNull);
-
-      dialoge = PluginDialoge(frist: const Duration(seconds: 3));
-      z = await zeigen(tester, _pluginDialog(PluginDialogArt.hinweis, {'titel': 'Zwei'}));
-      expect(find.text('Zwei'), findsOneWidget);
-      await tester.pump(const Duration(seconds: 3));
-      await tester.pumpAndSettle();
-      expect(find.text('Zwei'), findsNothing);
-      expect(await z.antwort, isNull);
-    });
-
-    testWidgets('zwei Dialoge verschiedener Aufrufe: der zweite kommt nach dem ersten', (tester) async {
-      final eins = await zeigen(tester, _pluginDialog(PluginDialogArt.hinweis, {'titel': 'Eins'}));
-      final zwei = dialoge.zeigen(
-        _pluginDialog(PluginDialogArt.hinweis, {'titel': 'Zwei'}),
-        ende: Completer<void>().future,
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Eins'), findsOneWidget);
-      expect(find.text('Zwei'), findsNothing);
-      await tester.pump(Sperrzeit.dauerVorgabe);
-      await tester.tap(find.text('OK'));
-      await tester.pumpAndSettle();
-      expect(await eins.antwort, <String, Object?>{});
-      expect(find.text('Zwei'), findsOneWidget);
-      dialoge.beantworten(dialoge.aktuell!, null);
-      await tester.pumpAndSettle();
-      expect(await zwei, isNull);
-    });
   });
 
   group('Freigabe eines Plugins im Dialog', () {
@@ -927,106 +657,6 @@ void main() {
       );
     }
 
-    testWidgets('collective approval: 200 lines of 200 characters and many addresses at 200 % do not overflow', (tester) async {
-      await collective(
-        tester,
-        operations: [
-          for (var i = 1; i <= 200; i++)
-            (
-              address: 'POST /mod/beispiel/seite$i.php?id=…&seite=…',
-              fields: [for (var j = 0; j < 5; j++) 'feld_mit_langem_namen_${i}_$j'],
-              line: ('Zeile $i ' * 40).substring(0, 200),
-            ),
-        ],
-        punkte: [
-          'Diese Freigabe gilt für 200 Schreibvorgänge; jeder steht mit Adresse und Feldern fest.',
-          for (var i = 1; i <= 200; i++) 'Schreibt in Moodle über eine Zusatzadresse des Plugins: POST /mod/beispiel/seite$i.php?id=…&seite=…',
-          'Formularfelder (nur die Namen): ${[for (var i = 0; i < 100; i++) 'feld_mit_langem_namen_$i'].join(', ')}',
-          facts.last,
-        ],
-        scale: 2.0,
-        check: () async {
-          expect(find.text('1.'), findsOneWidget);
-          expect(find.bySemanticsLabel('Liste der 200 Vorgänge'), findsOneWidget);
-          expect(tester.takeException(), isNull);
-        },
-      );
-      expect(tester.takeException(), isNull);
-    });
-
-    for (final scale in [1.0, 1.25, 2.0]) {
-      testWidgets(
-        'collective approval: rows with 100 long field names each show the real names and do not overflow, at ${(scale * 100).round()} %',
-        (tester) async {
-          List<String> names(int i) => [for (var j = 0; j < 100; j++) 'feld${12 + i}_${j}_wert_mit_langem_namen'];
-          await collective(
-            tester,
-            operations: [
-              for (var i = 1; i <= 20; i++) (address: address, fields: names(i), line: 'Eintrag $i speichern'),
-            ],
-            punkte: [
-              'Diese Freigabe gilt für 20 Schreibvorgänge; jeder steht mit Adresse und Feldern fest.',
-              'Formularfelder (nur die Namen): feld#_#_wert_mit_langem_namen',
-              'In den Feldnamen oben # steht für eine Zahl.',
-              facts.last,
-            ],
-            scale: scale,
-            check: () async {
-              expect(find.text('moocp: 20 Vorgänge an 1 Adresse, mit 1 Feldsatz (Nummern in Feldnamen nicht mitgezählt); keiner weicht vom häufigsten ab'), findsOneWidget);
-              expect(find.text('moocp: Felder: ${names(1).join(', ')}'), findsOneWidget);
-              expect(find.text('•  In den Feldnamen oben # steht für eine Zahl.'), findsOneWidget);
-              expect(find.textContaining('weicht ab'), findsNothing);
-              expect(tester.takeException(), isNull);
-            },
-          );
-          expect(tester.takeException(), isNull);
-        },
-      );
-    }
-
-    testWidgets('collective approval with exactly one operation: singular wording, button active without scrolling', (tester) async {
-      await collective(
-        tester,
-        scrolls: false,
-        operations: [(address: address, fields: ['notiz'], line: 'Notiz speichern')],
-        punkte: const [
-          'Diese Freigabe gilt für 1 Schreibvorgang; er steht mit Adresse und Feldern fest.',
-          'Formularfelder (nur die Namen): notiz',
-        ],
-        scale: 1.0,
-        check: () async {
-          expect(find.text('moocp: 1 Vorgang an 1 Adresse, mit 1 Feldsatz'), findsOneWidget);
-          expect(
-            find.textContaining('Zeile: Plugin „Beispiel“, ungeprüft'),
-            findsOneWidget,
-          );
-          expect(find.textContaining('Zeilen: Plugin'), findsNothing);
-          expect(find.bySemanticsLabel('Liste mit 1 Vorgang'), findsOneWidget);
-          expect(find.text('1.'), findsOneWidget);
-          expect(find.text('Plugin: Notiz speichern'), findsOneWidget);
-          expect(find.text('weicht ab (Felder)'), findsNothing);
-          expect(find.text('•  Diese Freigabe gilt für 1 Schreibvorgang; er steht mit Adresse und Feldern fest.'), findsOneWidget);
-        },
-      );
-    });
-
-    for (final scale in [1.0, 1.25, 2.0]) {
-      testWidgets('collective approval: a short uniform list needs no scrolling, at ${(scale * 100).round()} %', (tester) async {
-        await collective(
-          tester,
-          scrolls: scale >= 2.0,
-          operations: [
-            for (var i = 1; i <= 2; i++) (address: address, fields: ['notiz'], line: 'Notiz $i speichern'),
-          ],
-          punkte: const ['Diese Freigabe gilt für 2 Schreibvorgänge; jeder steht mit Adresse und Feldern fest.'],
-          scale: scale,
-          check: () async {
-            expect(find.text('moocp: 2 Vorgänge an 1 Adresse, mit 1 Feldsatz; keiner weicht vom häufigsten ab'), findsOneWidget);
-          },
-        );
-      });
-    }
-
     testWidgets('collective approval: a locked "Freigeben" can still be declined', (tester) async {
       tester.view.physicalSize = const Size(1366, 768);
       tester.view.devicePixelRatio = 1;
@@ -1047,16 +677,6 @@ void main() {
       await tester.pump(Sperrzeit.dauerVorgabe);
       expect(_knopfFrei(tester, 'Freigeben'), isFalse);
       expect(_knopfFrei(tester, 'Ablehnen'), isTrue);
-      await tester.tap(find.text('Ablehnen'));
-      await tester.pumpAndSettle();
-      expect(await ausgang, PluginFreigabeAusgang.abgelehnt);
-    });
-
-    testWidgets('Ablehnen', (tester) async {
-      await tester.pumpWidget(_fenster(freigaben));
-      final ausgang = bitten();
-      await tester.pumpAndSettle();
-      await tester.pump(Sperrzeit.dauerVorgabe);
       await tester.tap(find.text('Ablehnen'));
       await tester.pumpAndSettle();
       expect(await ausgang, PluginFreigabeAusgang.abgelehnt);

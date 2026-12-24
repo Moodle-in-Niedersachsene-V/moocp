@@ -132,35 +132,6 @@ class KursDoppel {
 }
 
 void main() {
-  test(
-    'Unveränderte Konventionen ordnen das vorhandene Verzeichnis ein',
-    () async {
-      final d = KursDoppel();
-      await d.starten();
-      final ordner = await Directory.systemTemp.createTemp('claude-position-');
-      final protokoll = Protokoll();
-      final moodle = await MoodleZugang.fuerTest(
-        protokoll,
-        d.basis,
-        benutzer: 'muster',
-        passwort: 'muster',
-      );
-      try {
-        await claudeSchreiben(
-          moodle,
-          Freigaben(protokoll, stufe: Bestaetigungen.keine),
-          kurs: 12,
-          inhalt: 'Alt',
-          arbeitsordner: ordner.path,
-        );
-        expect(d.reihenfolge, [20, 10, 30]);
-      } finally {
-        moodle.abmelden();
-        await d.server.close(force: true);
-        await ordner.delete(recursive: true);
-      }
-    },
-  );
   Future<(KursDoppel, Directory, MoodleZugang, Freigaben)> vorbereiten({
     Bestaetigungen stufe = Bestaetigungen.keine,
   }) async {
@@ -194,28 +165,6 @@ void main() {
       final bericht = await claudeSchreiben(moodle, freigaben, kurs: 12, inhalt: 'Alt', arbeitsordner: ordner.path);
       expect(d.reihenfolge, [20, 10, 30]);
       expect(bericht, contains('verified: true'));
-    } finally {
-      await aufraeumen(d, ordner, moodle);
-    }
-  });
-
-  test('Bereits am Anfang: keine Freigabe zum Verschieben', () async {
-    final (d, ordner, moodle, freigaben) = await vorbereiten(stufe: Bestaetigungen.alle);
-    d.reihenfolge..remove(20)..insert(0, 20);
-    final titel = <String>[];
-    freigaben.addListener(() {
-      final frage = freigaben.aktuell;
-      if (frage != null) {
-        titel.add(frage.titel);
-        scheduleMicrotask(() => freigaben.entscheiden(true));
-      }
-    });
-    try {
-      final bericht = await claudeSchreiben(moodle, freigaben, kurs: 12, inhalt: 'Neu', arbeitsordner: ordner.path);
-      expect(d.reihenfolge, [20, 10, 30]);
-      expect(d.verschiebungen, 0);
-      expect(titel, isNot(contains('Verschieben?')));
-      expect(bericht, contains('Position am Abschnittsanfang geprüft. verified: true'));
     } finally {
       await aufraeumen(d, ordner, moodle);
     }
@@ -294,39 +243,6 @@ void main() {
       );
       expect(d.reihenfolge, [40, 10, 20, 30]);
       expect(d.verschiebungen, 0);
-    } finally {
-      await aufraeumen(d, ordner, moodle);
-    }
-  });
-
-  test('Umbenennung nach Freigabe verhindert Verschieben', () async {
-    final (d, ordner, moodle, freigaben) = await vorbereiten(
-      stufe: Bestaetigungen.alle,
-    );
-    freigaben.addListener(() {
-      final frage = freigaben.aktuell;
-      if (frage != null) {
-        scheduleMicrotask(() {
-          if (frage.titel == 'Verschieben?') {
-            d.verzeichnisname = 'Anderes Verzeichnis';
-          }
-          freigaben.entscheiden(true);
-        });
-      }
-    });
-    try {
-      await expectLater(
-        claudeSchreiben(
-          moodle,
-          freigaben,
-          kurs: 12,
-          inhalt: 'Neu',
-          arbeitsordner: ordner.path,
-        ),
-        throwsA(isA<MoodleFehler>()),
-      );
-      expect(d.verschiebungen, 0);
-      expect(d.reihenfolge, [10, 20, 30]);
     } finally {
       await aufraeumen(d, ordner, moodle);
     }

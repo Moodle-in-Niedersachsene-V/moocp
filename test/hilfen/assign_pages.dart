@@ -1,4 +1,4 @@
-// Pages of the assignment activity for the tests of the submission block (E51).
+// Pages of the assignment activity for the tests of the submission block (E52).
 //
 // CONSTRUCTED, NOT CAPTURED: These pages are written by hand from the source of
 // Moodle 4.5 and 5.1 (mod/assign: mod_form.php, renderer.php,

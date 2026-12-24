@@ -16,7 +16,7 @@ enum CodeRegel {
   codeImText('Code im Text'),
 
   /// The submission block of moocp in exactly the delivered wording, in the
-  /// description of an assignment (E51).
+  /// description of an assignment (E52).
   submissionBlock('Abgabebaustein von moocp'),
 
   /// Ein Rahmen, der eine Datei des Felds einbindet, ohne genau

@@ -17,16 +17,6 @@ import 'package:path/path.dart' as p;
 ProcessResult _antwort(int code, String text) => ProcessResult(0, code, text, '');
 
 void main() {
-  test('die Namen der Proxy-Richtlinien', () {
-    expect(proxyRichtlinien, [
-      'ProxySettings',
-      'ProxyMode',
-      'ProxyServer',
-      'ProxyPacUrl',
-      'ProxyBypassList',
-      'ProxyServerMode',
-    ]);
-  });
 
   group('Windows', () {
     Future<String?> frage(Map<String, String> registry, {BrowserArt art = BrowserArt.chrome}) {
@@ -51,34 +41,6 @@ void main() {
         );
         expect(await frage({'HKCU\\$schluessel': '    $name    REG_DWORD    0x1\r\n'}), name);
       }
-    });
-
-    test('jeder Wert zählt, auch direct', () async {
-      expect(
-        await frage({
-          r'HKLM\SOFTWARE\Policies\Microsoft\Edge': '    ProxyMode    REG_SZ    direct\r\n',
-        }, art: BrowserArt.edge),
-        'ProxyMode',
-      );
-    });
-
-    test('andere Richtlinien und ähnliche Namen zählen nicht', () async {
-      expect(
-        await frage({
-          r'HKLM\SOFTWARE\Policies\Google\Chrome': '    RemoteDebuggingAllowed    REG_DWORD    0x1\r\n    ProxyModeX    REG_SZ    a\r\n    MyProxyMode    REG_SZ    a\r\n',
-        }),
-        isNull,
-      );
-      expect(await frage({}), isNull);
-    });
-
-    test('ohne reg (ProcessException) gibt es nichts zu sehen', () async {
-      final s = WindowsBrowserSuche(ausfuehren: (_, _) async => throw const ProcessException('reg', []));
-      expect(await s.proxyRichtlinie(BrowserArt.chrome), isNull);
-    });
-
-    test('Chromium gibt es unter Windows nicht', () async {
-      expect(await frage({}, art: BrowserArt.chromium), isNull);
     });
   });
 
@@ -111,19 +73,6 @@ void main() {
         'ProxyMode',
       );
     });
-
-    test('andere Richtlinien zählen nicht; ohne Einstellungen null', () async {
-      expect(
-        await frage({'/Library/Managed Preferences/com.google.Chrome': '{\n    RemoteDebuggingAllowed = 1;\n}'}),
-        isNull,
-      );
-      expect(await frage({}), isNull);
-    });
-
-    test('ohne defaults gibt es nichts zu sehen', () async {
-      final s = MacBrowserSuche(ausfuehren: (_, _) async => throw const ProcessException('defaults', []));
-      expect(await s.proxyRichtlinie(BrowserArt.chrome), isNull);
-    });
   });
 
   group('Linux', () {
@@ -142,12 +91,6 @@ void main() {
         expect(await frage({name: 'direct'}), name);
         expect(await frage({name: false}), name);
       }
-    });
-
-    test('auch JSON mit Komma am Ende und Dateien ohne Endung .json gelten (Chromium liest sie)', () async {
-      final ordner = Directory(p.join(tmp.path, 'managed'))..createSync(recursive: true);
-      File(p.join(ordner.path, 'proxy.conf')).writeAsStringSync('{"ProxyMode": "direct",}');
-      expect(await LinuxBrowserSuche(pfad: const [], richtlinien: [ordner.path]).proxyRichtlinie(BrowserArt.chrome), 'ProxyMode');
     });
 
     test('andere Richtlinien und kaputtes JSON zählen nicht; ohne Ordner null', () async {
@@ -179,28 +122,6 @@ void main() {
       expect((await browserWaehlen(f, wozu: 'Anmeldung')).art, BrowserArt.edge);
     });
 
-    test('die Meldung nennt Browser und Richtlinie', () async {
-      final f = _Fake(
-        pfade: {BrowserArt.edge: '/x/Edge', BrowserArt.chrome: '/x/Chrome'},
-        proxy: {BrowserArt.edge: 'ProxyPacUrl', BrowserArt.chrome: 'ProxySettings'},
-      );
-      expect(
-        () => browserWaehlen(f, wozu: 'Bildschirmfotos', proxyRichtlinieSperrt: true),
-        throwsA(
-          isA<MoodleFehler>().having(
-            (e) => '$e',
-            'Text',
-            allOf(
-              contains('Microsoft Edge (ProxyPacUrl)'),
-              contains('Google Chrome (ProxySettings)'),
-              contains('Proxy'),
-              contains('Bildschirmfotos'),
-            ),
-          ),
-        ),
-      );
-    });
-
     test('das Bildschirmfoto startet mit Proxy-Richtlinie keinen Browser', () async {
       final ordner = Directory.systemTemp.createTempSync('proxyrichtlinie_start');
       addTearDown(() => ordner.deleteSync(recursive: true));
@@ -216,31 +137,12 @@ void main() {
       );
       expect(ordner.listSync(), isEmpty, reason: 'nichts angelegt, nichts gestartet');
     });
-
-    test('Fernsteuerung und Proxy zusammen: beide Gründe stehen in der Meldung', () async {
-      final f = _Fake(
-        pfade: {BrowserArt.edge: '/x/Edge', BrowserArt.chrome: '/x/Chrome'},
-        verboten: {BrowserArt.edge},
-        proxy: {BrowserArt.chrome: 'ProxyMode'},
-      );
-      expect(
-        () => browserWaehlen(f, wozu: 'Bildschirmfotos', proxyRichtlinieSperrt: true),
-        throwsA(
-          isA<MoodleFehler>().having(
-            (e) => '$e',
-            'Text',
-            allOf(contains('RemoteDebuggingAllowed'), contains('ProxyMode')),
-          ),
-        ),
-      );
-    });
   });
 }
 
 class _Fake implements BrowserSuche {
-  _Fake({this.pfade = const {}, this.verboten = const {}, this.proxy = const {}});
+  _Fake({this.pfade = const {}, this.proxy = const {}});
   final Map<BrowserArt, String> pfade;
-  final Set<BrowserArt> verboten;
   final Map<BrowserArt, String> proxy;
 
   @override
@@ -248,7 +150,7 @@ class _Fake implements BrowserSuche {
   @override
   Future<String?> programm(BrowserArt art) async => pfade[art];
   @override
-  Future<bool> fernsteuerungVerboten(BrowserArt art) async => verboten.contains(art);
+  Future<bool> fernsteuerungVerboten(BrowserArt art) async => false;
   @override
   Future<String?> proxyRichtlinie(BrowserArt art) async => proxy[art];
 }

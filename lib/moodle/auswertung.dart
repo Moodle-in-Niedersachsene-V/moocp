@@ -420,7 +420,7 @@ List<String> _mehrAlsRahmen(String style) {
 ///
 /// [instanz] ist die Moodle-Instanz (für intern/extern),
 /// [lokalerName] ordnet Datei-Adressen dem Namen in dateien/ zu. [modul]: the
-/// activity type; only in an assignment is the submission block (E51) in place.
+/// activity type; only in an assignment is the submission block (E52) in place.
 Feldauswertung feldAuswerten(String feld, String html,
     {required Instanzadresse instanz, Map<String, String> lokalerName = const {}, String? modul}) {
   final a = Feldauswertung(feld, html.length);
@@ -432,7 +432,7 @@ Feldauswertung feldAuswerten(String feld, String html,
   final block = modul == 'assign' && feld == 'introeditor' ? unchangedSubmissionBlock(html) : null;
   for (final s in skriptstellen(html)) {
     if (block != null && s == block.script) {
-      a.befunde.add('Skript', 'Abgabebaustein von moocp, Version ${block.version}, unverändert (E51): bewusst '
+      a.befunde.add('Skript', 'Abgabebaustein von moocp, Version ${block.version}, unverändert (E52): bewusst '
           'eingesetzt, stehen lassen');
       continue;
     }

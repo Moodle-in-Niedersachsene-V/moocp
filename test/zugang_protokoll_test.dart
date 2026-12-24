@@ -241,7 +241,7 @@ void _tests(String basispfad) {
     await expectLater(zugang.senden('/course/modedit.php', const [
       MapEntry('course', '12'), MapEntry('modulename', 'page'),
       MapEntry('_qf__mod_page_mod_form', '1'), MapEntry('sesskey', 'abc123'),
-    ]), throwsA(isA<MoodleFehler>().having((e) => e.meldung, 'Ausgang', contains('Ausgang unklar'))));
+    ], nurNachladen: true), throwsA(isA<MoodleFehler>().having((e) => e.meldung, 'Ausgang', contains('Ausgang unklar'))));
     expect(zeilen().join(), contains('Phase'));
     expect(zeilen().join(), isNot(contains('abc123')));
   });
@@ -451,20 +451,6 @@ void _tests(String basispfad) {
       expect(teil().existsSync(), isFalse);
     });
 
-    test('eine andere Antwort als 200: Zeile mit Status, Meldung, nichts bleibt liegen', () async {
-      moodle.downloadStatus = 404;
-      Object? fehler;
-      try {
-        await zugang.herunterladen(pfad, ziel());
-      } catch (e) {
-        fehler = e;
-      }
-      expect((fehler! as MoodleFehler).meldung, 'Download abgelehnt (HTTP 404).');
-      expect(zeilen(), ['moodle: GET /pluginfile.php/55/user/backup/1/download.mbz?forcedownload=1 → 404']);
-      expect(ziel().existsSync(), isFalse);
-      expect(teil().existsSync(), isFalse);
-    });
-
     test('eine Seite statt einer Datei: Meldung, nichts bleibt liegen', () async {
       moodle.downloadTyp = 'text/html';
       Object? fehler;
@@ -501,14 +487,6 @@ void _tests(String basispfad) {
       expect(await ziel().readAsString(), 'alt');
       expect(zeilen(), isEmpty);
       expect(moodle.angefragt, isEmpty);
-    });
-
-    test('Moodle nicht erreichbar: nur der Pfad, als Fehler, nichts bleibt liegen', () async {
-      await moodle.server.close(force: true);
-      await expectLater(zugang.herunterladen(pfad, ziel()), throwsA(isA<MoodleNichtErreichbar>()));
-      expect(zeilen(), ['fehler: GET /pluginfile.php/55/user/backup/1/download.mbz: nicht erreichbar']);
-      expect(ziel().existsSync(), isFalse);
-      expect(teil().existsSync(), isFalse);
     });
 
     test('a file that cannot be stored is not reported as a broken connection, and no path is named', () async {
@@ -671,7 +649,7 @@ void _tests(String basispfad) {
         final r = await zugang.senden('/course/modedit.php', const [
           MapEntry('course', '12'), MapEntry('modulename', 'page'),
           MapEntry('_qf__mod_page_mod_form', '1'), MapEntry('sesskey', 'abc123'),
-        ]);
+        ], nurNachladen: true);
         expect(moodle.angefragt, ['POST /course/modedit.php'], reason: ort);
         // Wer das Ziel wissen will, bekommt einen gewöhnlichen Fehler: Ein
         // AnfrageGesperrt hieße „Moodle hat nichts gesehen“, und

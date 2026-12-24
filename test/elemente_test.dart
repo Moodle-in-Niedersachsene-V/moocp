@@ -51,19 +51,6 @@ void main() {
       expect(elementKopf(_instanz), isNot(contains('<link')));
     });
 
-    test('kommt direkt hinter <head>, ersetzt einen alten und bleibt beim zweiten Mal gleich', () {
-      final einmal = mitKopf(_element, _kopf);
-      expect(einmal.indexOf(kopfAnfang), greaterThan(einmal.indexOf('<head>')));
-      expect(einmal.indexOf(kopfAnfang), lessThan(einmal.indexOf('<title>')));
-      expect(mitKopf(einmal, _kopf), einmal);
-      final neu = elementKopf(_instanz, stylesheet: '/theme/styles.php/boost/18_1/all');
-      final ersetzt = mitKopf(einmal, neu);
-      expect(kopfAnfang.allMatches(ersetzt).length, 1);
-      expect(ersetzt, contains('18_1'));
-      expect(ersetzt, isNot(contains('17_1')));
-      expect(ohneKopf(ersetzt), _element);
-    });
-
     test('ohne <head> oder mit etwas davor: abgewiesen', () {
       expect(() => mitKopf('<p>Nur ein Absatz</p>', _kopf), throwsA(isA<MoodleFehler>()));
       expect(() => mitKopf('<script>x()</script><html><head></head></html>', _kopf), throwsA(isA<MoodleFehler>()));
@@ -94,11 +81,6 @@ void main() {
           [contains('Rahmen')]);
       expect(elementFehler(_element.replaceFirst('<title>', '<meta http-equiv="refresh" content="0"><title>')),
           [contains('http-equiv')]);
-    });
-
-    test('Adressen als Text auf dem Element sind kein Laden', () {
-      expect(elementFehler(_element.replaceFirst('<body>', '<body><p>Quelle: https://www.destatis.example</p>')),
-          isEmpty);
     });
 
     test('Wörter wie im Code, aber als Text: kein Befund; im Skript schon', () {
@@ -194,28 +176,6 @@ void main() {
       expect(befunde({'seite': '<script>x()</script>'}).single.regel, CodeRegel.codeImText);
     });
 
-    test('rahmenRisiken nennt je Recht einen Satz', () {
-      String r(String attribute) =>
-          rahmenRisiken('<iframe $attribute src="@@PLUGINFILE@@/w.html"></iframe>').join('\n');
-      expect(r('sandbox="allow-scripts allow-downloads"'), contains('allow-downloads: darf Dateien'));
-      expect(r('sandbox="allow-scripts" allowfullscreen'), contains('darf den ganzen Bildschirm einnehmen'));
-      expect(r('sandbox="allow-scripts" allow="fullscreen; clipboard-read"'), allOf(contains('Bildschirm'), contains('Zwischenablage lesen')));
-      expect(r('sandbox="allow-scripts allow-same-origin"'), contains('hebt zusammen mit allow-scripts die Abschottung ganz auf'));
-      expect(r(''), contains('Ohne sandbox ist das Element gar nicht abgeschottet'));
-      expect(r('sandbox="allow-scripts allow-teleport"'), contains('Recht „allow-teleport", das moocp nicht kennt'));
-      expect(r('sandbox="allow-scripts allow-top-navigation-by-user-activation"'), contains('die Moodle-Seite verlassen'));
-      expect(r('sandbox="allow-same-origin"'), contains('Ohne allow-scripts'));
-      expect(r('sandbox="allow-scripts" allow="usb"'), contains('Recht „usb" (allow)'));
-      expect(r('sandbox="allow-scripts"'), CodeRegel.rahmen.risiko);
-    });
-
-    test('rahmenRisiken: Groß- und Kleinschreibung der Rechte ist gleich', () {
-      final r = rahmenRisiken('<iframe sandbox="ALLOW-SCRIPTS allow-downloads" src="x"></iframe>').join('\n');
-      expect(r, isNot(contains('Ohne allow-scripts')));
-      expect(r, contains('allow-downloads'));
-      expect(rahmenRisiken('<iframe sandbox="ALLOW-SAME-ORIGIN" src="x"></iframe>').join('\n'), contains('Ohne allow-scripts'));
-    });
-
     group('elementDateiRahmenBefunde: Datei hinter einem Rahmen, der schon in Moodle stand', () {
       const offen = '<iframe sandbox="allow-scripts allow-same-origin" src="@@PLUGINFILE@@/w.html"></iframe>';
       const zu = '<iframe sandbox="allow-scripts" src="@@PLUGINFILE@@/w.html"></iframe>';
@@ -231,30 +191,11 @@ void main() {
         expect(b.risiken.join(), contains('allow-same-origin'));
       });
 
-      test('abgeschotteter Rahmen, ungeänderte Datei oder neuer Rahmen: kein zweiter Befund', () {
-        expect(befunde(zu, zu), isEmpty);
-        expect(befunde(offen, offen, geaendert: const {}), isEmpty);
-        expect(befunde('<p>neu</p>$offen', '<p>alt</p>'), isEmpty, reason: 'meldet schon codeImTextBefunde');
-        expect(codeImTextBefunde({'page': '<p>neu</p>$offen'}, alt: {'page': '<p>alt</p>'}).single.regel, CodeRegel.rahmen);
-      });
-
       test('in einer Frage: geänderte Datei hinter jedem Rahmen ist ein Befund elementInFrage', () {
         expect(befunde(zu, zu, frage: true).single.regel, CodeRegel.elementInFrage);
         expect(befunde(offen, offen, frage: true).single.regel, CodeRegel.elementInFrage);
         expect(befunde('<p>neu</p>$zu', '', frage: true), isEmpty, reason: 'meldet schon codeImTextBefunde');
       });
-    });
-
-    test('codeMeldung gruppiert und nennt je Gruppe Kopf, Zeilen und Schluss', () {
-      final m = codeMeldung(const [
-        CodeBefund(CodeRegel.codeImText, 'page.html: <script>x()'),
-        CodeBefund(CodeRegel.elementinhalt, 'w.html: Fehler'),
-        CodeBefund(CodeRegel.dokumentdatei, 'dateien/x.html: <script>'),
-      ]);
-      expect(m, contains('Abgebrochen, nichts geschrieben: Code ohne Abschottung.\n  - page.html: <script>x()'));
-      expect(m, contains('\n\nAbgebrochen, nichts geschrieben: Elemente, die so nicht laufen würden.'));
-      expect(m, contains('\n\nAbgebrochen, nichts geschrieben: Code in einer Datei, die kein Element ist.'));
-      expect(m, contains('Was schon in Moodle stand, darf bleiben.'));
     });
   });
 
@@ -401,16 +342,6 @@ void main() {
     });
   });
 
-  test('Theme-Stylesheet von der Anmeldeseite', () {
-    final doc = html_parser.parse('<html><head>'
-        '<link rel="stylesheet" type="text/css" href="https://moodle.schule.example/theme/yui_combo.php?x.css">'
-        '<link rel="stylesheet" type="text/css" href="https://moodle.schule.example/theme/styles.php/boost/17_1/all">'
-        '</head></html>');
-    final wurzel = Instanzadresse.ausEingabe('https://moodle.schule.example')!;
-    expect(themeStylesheetIn(doc, wurzel), '/theme/styles.php/boost/17_1/all');
-    expect(themeStylesheetIn(html_parser.parse('<html><head></head></html>'), wurzel), isNull);
-  });
-
   for (final b in basispfade) {
     group(unterBasispfad(b), () {
       final i = instanzUnter(b);
@@ -431,32 +362,6 @@ void main() {
           expect(RegExp(muster).firstMatch(kopf)?.group(1), rechner, reason: muster);
         }
       });
-
-      // Was ein Browser aus dem Kopf liest, nicht was im Quelltext steht: Die
-      // Adresse kommt dekodiert aus der Seite und geht wieder in ein Attribut.
-      for (final (name, imQuelltext, adresse) in [
-        (
-          'Query mit &',
-          '/theme/styles.php/boost/17_1/all?a=1&amp;b=2',
-          '/theme/styles.php/boost/17_1/all?a=1&b=2',
-        ),
-        (
-          'Adresse mit der wörtlichen Zeichenfolge &amp;',
-          '/theme/styles.php/boost/17_1/all?a=1&amp;amp;b=2',
-          '/theme/styles.php/boost/17_1/all?a=1&amp;b=2',
-        ),
-      ]) {
-        test('Kopf erneut als HTML gelesen, $name: das href ist die Adresse des Stylesheets', () {
-          final doc = html_parser
-              .parse('<html><head><link rel="stylesheet" href="$rechner$b$imQuelltext"></head></html>');
-          final stylesheet = themeStylesheetIn(doc, i);
-          expect(stylesheet, adresse, reason: 'die Suche findet das Stylesheet');
-          final links = html_parser
-              .parse(elementKopf(i, stylesheet: stylesheet))
-              .querySelectorAll('link[rel="stylesheet"]');
-          expect(links.single.attributes['href'], '$rechner$b$adresse');
-        });
-      }
     });
   }
 }

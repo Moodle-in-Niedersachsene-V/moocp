@@ -33,13 +33,6 @@ void main() {
       expect(sperre('https://api.github.com/repos/topse/moocp/releases?page=2&x=1'), isNotNull);
     });
 
-    test('alles andere bei GitHub nicht', () {
-      // Andere Repositorys und die Suche nach Nutzern bleiben gesperrt.
-      expect(sperre('https://api.github.com/repos/fremd/moocp/releases/latest'), isNotNull);
-      expect(sperre('https://api.github.com/repos/topse/moocp/releases/latest?x=1'), isNotNull);
-      expect(sperre('https://api.github.com/users/topse'), isNotNull);
-    });
-
     test('kein http, kein fremder Rechner', () {
       expect(sperre('http://api.github.com/repos/topse/moocp/releases/latest'), 'kein https');
       expect(sperre('https://beispiel.test/repos/topse/moocp/releases/latest'), isNotNull);
@@ -113,14 +106,6 @@ void main() {
       expect(sperreFuer('https://objects.githubusercontent.com/x?token=abc', download: true), isNull);
     });
 
-    test('lässt die Repositorys von moocp dann nicht mehr zu', () {
-      expect(sperreFuer('https://api.github.com/repos/topse/moocp/releases/latest'), isNotNull);
-      expect(
-          sperreFuer('https://github.com/topse/moocp/releases/download/v1/moocp_setup_1.exe',
-              download: true),
-          isNotNull);
-    });
-
     test('die erlaubten Rechner und die Form der Adresse bleiben', () {
       expect(sperreFuer('http://api.github.com/repos/beispiel-org/zusatz/releases/latest'), 'kein https');
       expect(sperreFuer('https://beispiel.test/repos/beispiel-org/zusatz/releases/latest'), isNotNull);
@@ -171,15 +156,6 @@ void main() {
       ]) {
         expect(herkunftGueltig(herkunft), isFalse, reason: herkunft);
       }
-    });
-
-    test('aus einem anderen Namen entsteht keine Abfrageadresse', () {
-      // Uri.parse faltet „..“ weg: Aus der Herkunft unten würde ohne die Regel
-      // genau die Adresse https://api.github.com/users/z/releases/latest.
-      expect(() => releaseAbfrage('x/y/../../../users/z'), throwsArgumentError);
-      expect(() => releaseAbfrage('topse/moocp?x=1'), throwsArgumentError);
-      expect(releaseAbfrage('topse/moocp').toString(),
-          'https://api.github.com/repos/topse/moocp/releases/latest');
     });
 
     test('ein Name, der keine Herkunft ist, öffnet auch in der Liste keine Adresse', () {

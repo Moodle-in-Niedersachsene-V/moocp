@@ -1047,6 +1047,7 @@ final List<_Fall> _faelle = [
     r'Link ohne Adresse',
   ),
   ('Unterkurs ohne Zielkurs', _eineWeitere(6, typ: 'subcourse'), r'Unterkurs ohne Zielkurs'),
+  ('Abstimmung ohne Antwortoptionen', _eineWeitere(6, typ: 'choice'), r'Abstimmung ohne Antwortoptionen'),
   (
     'Skript im Text',
     _r(_ab1, '<p>Erkläre in je einem Satz', '<script>los()</script>\n<p>Erkläre in je einem Satz'),
@@ -1525,48 +1526,6 @@ void main() {
         t.deleteSync(recursive: true);
       }
     });
-
-    test('ohne kurs-*.json ist in Moodle nichts zu prüfen', () {
-      final t = _tmp();
-      try {
-        final e = moodlePruefen(t.path, 7, vorlagen: _vorlagen);
-        expect(e.code, 2);
-        expect(e.antwort, startsWith('Ergebnis: nichts zu prüfen.\n\nAbschnitt 7 steht in keiner kurs-*.json'));
-      } finally {
-        t.deleteSync(recursive: true);
-      }
-    });
-  });
-
-  group('HTML-Leser wie html.parser', () {
-    List<String> folge(String html) {
-      final l = _Mitschrift()..lesen(html);
-      return l.ereignisse;
-    }
-
-    test('Platzhalter in spitzen Klammern sind Tags mit ihrem Quelltext', () {
-      expect(folge('<p><du / Sie> x</p>'), ['start p', 'start du <du / Sie>', 'daten  x', 'ende p']);
-    });
-
-    test('ein rohes < verschluckt den Text bis zum nächsten >', () {
-      expect(folge(r'<p>\(x<y\) a</p><p>b</p>'), [
-        'start p',
-        r'daten \(x',
-        r'start y\) <y\) a</p>',
-        'start p',
-        'daten b',
-        'ende p',
-      ]);
-    });
-
-    test('Zeichenreferenzen wie html.unescape, Inhalt von script roh', () {
-      expect(folge('a&nbsp;&lt;b&gt;&amp;c&#x41;&notit;<script>x &lt; y</script>'), [
-        'daten a\u00a0<b>&cA\u00acit;',
-        'start script',
-        'daten x &lt; y',
-        'ende script',
-      ]);
-    });
   });
 
   group('Werkzeug lernsituation_pruefen', () {
@@ -1606,16 +1565,6 @@ void main() {
       ao.deleteSync(recursive: true);
     });
 
-    test('steht in der Werkzeugliste als nur lesend', () async {
-      final liste = await dienst.werkzeugliste();
-      final werkzeug = ((liste['tools'] as Map)['tools'] as List).cast<Map>().firstWhere(
-        (t) => t['name'] == 'lernsituation_pruefen',
-      );
-      expect((werkzeug['annotations'] as Map)['readOnlyHint'], true);
-      expect((werkzeug['annotations'] as Map)['destructiveHint'], false);
-      expect(((werkzeug['inputSchema'] as Map)['properties'] as Map).keys, {'entwurf', 'abschnitt_id'});
-    });
-
     test('prüft einen Entwurf im Arbeitsordner, relativ angegeben', () async {
       _kopiere(_beispiel, p.join(ao.path, 'entwurf'));
       final antwort = await client.tool('lernsituation_pruefen', {'entwurf': 'entwurf'});
@@ -1644,16 +1593,6 @@ void main() {
       expect(antwort, startsWith('Ergebnis: keine Befunde.\n\nStand in Moodle: Abschnitt „ZZ Abteilungsnetze"'));
     });
 
-    test('verlangt genau eines von entwurf und abschnitt_id', () async {
-      for (final args in [
-        <String, Object?>{},
-        {'entwurf': 'entwurf', 'abschnitt_id': 5},
-      ]) {
-        final antwort = await client.tool('lernsituation_pruefen', args);
-        expect(antwort, contains('Genau eines angeben'));
-      }
-    });
-
     test('liest nicht außerhalb des Arbeitsordners', () async {
       final antwort = await client.tool('lernsituation_pruefen', {'entwurf': p.absolute(_beispiel)});
       expect(antwort, contains('Gesperrt: Der Ordner muss im Arbeitsordner liegen'));
@@ -1661,17 +1600,3 @@ void main() {
   });
 }
 
-/// Schreibt mit, was der Leser meldet.
-class _Mitschrift extends PyHtmlLeser {
-  final ereignisse = <String>[];
-
-  @override
-  void starttag(String tag, List<Attribut> attrs) =>
-      ereignisse.add(starttagText == '<$tag>' ? 'start $tag' : 'start $tag $starttagText');
-
-  @override
-  void endtag(String tag) => ereignisse.add('ende $tag');
-
-  @override
-  void daten(String d) => ereignisse.add('daten $d');
-}

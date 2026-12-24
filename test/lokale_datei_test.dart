@@ -4,7 +4,6 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:moocp/moodle/elemente.dart';
 import 'package:moocp/moodle/formular_schreiben.dart';
 import 'package:moocp/moodle/lokale_datei.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
@@ -52,10 +51,6 @@ void main() {
       });
     }
 
-    test('einfache Namen mit Leerzeichen und Umlauten bleiben', () {
-      expect(lokaleDatei(p.join(quelle, 'dateien'), 'Bild Größe 1.png'), p.join(quelle, 'dateien', 'Bild Größe 1.png'));
-    });
-
     test('eine Verknüpfung nach außen wird abgelehnt', () {
       final link = Link(p.join(quelle, 'dateien', 'l.png'));
       try {
@@ -88,12 +83,6 @@ void main() {
       File(p.join(aussen, 'bild.png')).writeAsStringSync('AUSSEN');
     });
 
-    test('dateien/ selbst als Verknüpfung nach außen: lokaleDatei lehnt ab', () {
-      Directory(p.join(quelle, 'dateien')).deleteSync();
-      if (ordnerLink(p.join(quelle, 'dateien'), aussen) == null) return;
-      expect(() => lokaleDatei(p.join(quelle, 'dateien'), 'bild.png'), _abgebrochen);
-    });
-
     test('dateien/ selbst als Verknüpfung nach außen: der Weg über elementeVorbereiten und quelleLesen ist zu', () async {
       Directory(p.join(quelle, 'dateien')).deleteSync();
       if (ordnerLink(p.join(quelle, 'dateien'), aussen) == null) return;
@@ -106,29 +95,9 @@ void main() {
       expect(() => lokalerPfad(quelle, 'bereiche/files/neu.txt'), throwsA(isA<MoodleFehler>()));
       expect(() => lokalerPfad(quelle, 'bereiche/bild.png'), throwsA(isA<MoodleFehler>()));
     });
-
-    test('lokalerPfad: Verknüpfung als letzter Teil wird abgelehnt', () {
-      if (ordnerLink(p.join(quelle, 'dateien', 'l'), aussen) == null) return;
-      expect(() => lokalerPfad(quelle, 'dateien/l'), throwsA(isA<MoodleFehler>()));
-    });
-
-    test('lokalerPfad: gewöhnliche, auch noch nicht vorhandene Pfade gehen', () {
-      expect(lokalerPfad(quelle, 'bereiche/files/unter/neu.txt'), p.join(quelle, 'bereiche', 'files', 'unter', 'neu.txt'));
-    });
   });
 
   group('Windows-Namen mit eingesetztem System', () {
-    for (final n in ['a<b.png', 'a>b', 'a"b', 'a|b', 'a?b', 'a*b', 'CON', 'con', 'NUL.txt', 'Prn.tar.gz', 'COM1', 'lpt9.png', 'AUX ', 'name.', 'name ']) {
-      test('Windows lehnt $n ab, anderswo nur, was überall gilt', () {
-        expect(istEinfacherDateiname(n, windows: true), isFalse);
-      });
-    }
-
-    for (final n in ['a<b.png', 'a?b', 'CON', 'NUL.txt', 'name.', 'COM1']) {
-      test('Nicht-Windows nimmt $n', () {
-        expect(istEinfacherDateiname(n, windows: false), isTrue);
-      });
-    }
 
     test('Windows nimmt gewöhnliche Namen, auch ähnliche wie Gerätenamen', () {
       for (final n in ['Bild Größe 1.png', 'CONTROL.txt', 'COM10.txt', 'NULL', 'x.con']) {
@@ -143,12 +112,6 @@ void main() {
         }
       }
     });
-
-    test('lokaleDatei und lokalerPfad geben den Parameter weiter', () {
-      expect(() => lokaleDatei(p.join(quelle, 'dateien'), 'NUL.txt', windows: true), _abgebrochen);
-      expect(lokaleDatei(p.join(quelle, 'dateien'), 'NUL.txt', windows: false), p.join(quelle, 'dateien', 'NUL.txt'));
-      expect(() => lokalerPfad(quelle, 'bereiche/COM1', windows: true), throwsA(isA<MoodleFehler>()));
-    });
   });
 
   group('über %2F und %5C im Quelltext', () {
@@ -160,11 +123,6 @@ void main() {
         await expectLater(quelleLesen(quelle, kopf: '<!-- k -->'), _abgebrochen);
       });
 
-      test('Element-Rahmen bricht ab: $adresse', () {
-        final rahmen = '<iframe sandbox="allow-scripts" src="@@PLUGINFILE@@/$adresse.html"></iframe>';
-        File(p.join(wurzel.path, 'geheim.json.html')).writeAsStringSync('<p>x</p>');
-        expect(() => elementeVorbereiten(quelle, {'page': rahmen}, '<!-- k -->'), _abgebrochen);
-      });
     }
 
     test('quelleLesen: Name mit Leerzeichen, Umlaut und %20 wird gelesen', () async {

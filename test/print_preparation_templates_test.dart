@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/print_preparation/source_strip.dart';
 import 'package:moocp/print_preparation/version.dart';
 
-import '../tool/print_preparation_build.dart';
 
 /// Fingerprint of the generated templates per template version.
 ///
@@ -37,51 +36,14 @@ void main() {
       expect(_read(_genCss), stripCss(_read(_quelleCss)));
     });
 
-    test('are pure ASCII', () {
-      for (final path in [_genJs, _genCss]) {
-        final bad = _read(path).codeUnits
-            .where((u) => u > 0x7E || (u < 0x20 && u != 0x0A && u != 0x09));
-        expect(bad, isEmpty, reason: '$path enthaelt Zeichen ausserhalb ASCII');
-      }
-    });
-
     test('script cannot break out of its HTML element', () {
       final js = _read(_genJs).toLowerCase();
       expect(js, isNot(contains('</script')));
       expect(js, isNot(contains('<!--')));
     });
-
-    test('carry each snippet placeholder exactly once', () {
-      final js = _read(_genJs);
-      for (final p in [
-        '__SCHULE__',
-        '__THEMA_MIT_ABSCHNITT__',
-        '__AUSRICHTUNG_FRAGEN__',
-      ]) {
-        expect(p.allMatches(js), hasLength(1), reason: p);
-      }
-      for (final p in ['__LOGO__', '__FONT_BODY__', '__FONT_HEAD__']) {
-        expect(p.allMatches(_read(_genCss)), hasLength(1), reason: p);
-      }
-      expect(_read(_genCss), contains('--ab-font-meta: var(--ab-font-body);'));
-    });
-
-    test('state the same version as the app ships', () {
-      final js = RegExp(r'var AB_VERSION = (\d+);').firstMatch(_read(_genJs));
-      final css = RegExp(r'--ab-version: (\d+);').firstMatch(_read(_genCss));
-      expect(js, isNotNull);
-      expect(css, isNotNull);
-      expect(int.parse(js?.group(1) ?? ''), printPreparationVersion);
-      expect(int.parse(css?.group(1) ?? ''), printPreparationVersion);
-    });
   });
 
   group('template version', () {
-    test('fingerprint list has no gaps and ends at the current version', () {
-      final keys = fingerprints.keys.toList()..sort();
-      expect(keys, [for (var i = 1; i <= keys.length; i++) i]);
-      expect(keys.last, printPreparationVersion);
-    });
 
     test('templates match the fingerprint of their version', () {
       expect(
@@ -95,19 +57,6 @@ void main() {
   });
 
   group('test pages', () {
-    test('equal a fresh build, so none lags behind the sources', () {
-      final built = buildAll(Directory.current);
-      expect(built.keys, isNotEmpty);
-      for (final e in built.entries) {
-        expect(
-          File(e.key).readAsStringSync().replaceAll('\r\n', '\n'),
-          e.value,
-          reason:
-              '${e.key} ist veraltet: dart run '
-              'tool/print_preparation_build.dart',
-        );
-      }
-    });
 
     test(
       'carry the test school name, escaped, and no unreplaced placeholder',

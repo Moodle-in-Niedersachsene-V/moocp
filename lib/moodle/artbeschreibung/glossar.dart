@@ -9,7 +9,7 @@ import 'artbeschreibung.dart';
 import 'gemeinsam.dart';
 
 const _bewertung = Einstellung.personen('Ändert, wie Einträge bewertet werden und wer was davon sieht; ohne Bewertung '
-    'fehlt sie auch in der Bewertungsübersicht.');
+    'fehlt sie auch in der Bewertungsübersicht. Schon vergebene Bewertungen rechnet Moodle beim Speichern nicht neu.');
 const _rss = Einstellung.personen('Ändert, was Teilnehmende als RSS-Feed aus dem Glossar abrufen können.');
 
 const glossar = Artbeschreibung(

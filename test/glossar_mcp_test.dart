@@ -28,6 +28,8 @@ class _GlossaryDoppel extends MoodleDoppel {
   String name = 'ZZ Glossar';
   final values = {'mainglossary': '0', 'defaultapproval': '0', 'displayformat': 'dictionary', 'assessed': '0'};
   bool global = false;
+  /// The completion rule: this many entries, 0 without the rule.
+  int entries = 5;
   final posts = <Map<String, List<String>>>[];
   final paths = <String>[];
 
@@ -58,6 +60,8 @@ class _GlossaryDoppel extends MoodleDoppel {
     visible = int.parse(f['visible']!.last);
     // glossary_update_instance: an unticked checkbox means not global.
     global = f.containsKey('globalglossary');
+    // data_postprocessing: without its checkbox the rule is stored as 0.
+    entries = f.containsKey('completionentriesenabled') ? int.parse(f['completionentries']!.last) : 0;
     for (final k in values.keys.toList()) {
       if (f.containsKey(k)) values[k] = f[k]!.last;
     }
@@ -95,6 +99,8 @@ class _GlossaryDoppel extends MoodleDoppel {
         '${select('assessed', 'Bewertung', const {'0': 'Keine', '1': 'Mittelwert'}, values['assessed']!)}'
         // The grade item exists only with a rating, and with it its pass grade.
         '${row('gradepass', 'Bestehensgrenze', 'float', '<input type="text" name="gradepass" value="${values['assessed'] == '0' ? '' : '0,00'}">')}'
+        // data_preprocessing: shows 1 when no number is stored.
+        '${row('completionentriesgroup', 'Einträge erforderlich', 'group', '<label for="ce">Einträge anlegen:</label><input type="checkbox" id="ce" name="completionentriesenabled" value="1"${entries > 0 ? ' checked' : ''}><input type="text" name="completionentries" value="${entries > 0 ? entries : 1}">')}'
         '<input type="submit" name="submitbutton2" value="Speichern und zum Kurs">'
         '<input type="submit" name="submitbutton" value="Speichern und anzeigen">'
         '<input type="submit" name="cancel" value="Abbrechen"></form>';
@@ -183,6 +189,28 @@ void main() {
     final a = await _stand.mitFreigabe('aendern', _change({'assessed': 'Mittelwert'}), ja: true);
     expect(a.anfrage.punkte.join('\n'), contains('Ändert, wie Einträge bewertet werden'));
     expect(a.antwort, contains('verified: true'), reason: a.antwort);
+  });
+
+  test('Ändern: Abschluss nach Einträgen, die Zahl ohne Beschriftung heißt wie ihr Feld', () async {
+    _doppel.entries = 0;
+    await _read();
+    final a = await _stand.mitFreigabe(
+        'aendern',
+        _change({
+          'completionentriesgroup': {'Einträge anlegen:': 'ja', 'completionentries': '5'}
+        }),
+        ja: true);
+    expect(a.antwort, allOf(contains('verified: true'), contains('completionentries: 1')), reason: a.antwort);
+    expect(_doppel.entries, 5);
+    await _read();
+    final b = await _stand.mitFreigabe(
+        'aendern',
+        _change({
+          'completionentriesgroup': {'Einträge anlegen:': 'nein'}
+        }),
+        ja: true);
+    expect(b.antwort, contains('verified: true'), reason: b.antwort);
+    expect(_doppel.entries, 0);
   });
 
   test('Gibt es schon ein Hauptglossar, wird kein zweites gesetzt', () async {

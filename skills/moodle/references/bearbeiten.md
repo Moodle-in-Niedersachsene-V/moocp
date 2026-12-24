@@ -333,6 +333,7 @@ Beiträge schreibt nicht `aendern`, sondern `forum_thema_anlegen` und `forum_ant
 | `assessed`, `scale`, `ratingtime`, `assesstimestart`, `assesstimefinish` | Beiträge einzeln bewerten |
 | `grade_forum`, `grade_forum_notify`, `gradecat_forum`, `gradepass_forum` | das Forum als Ganzes bewerten |
 | `displaywordcount` | Wortzahl unter Beiträgen |
+| `completionpostsgroup`, `completiondiscussionsgroup`, `completionrepliesgroup` | Abschluss nach so vielen Beiträgen, Themen oder Antworten: Kästchen mit seiner Beschriftung aus `einstellungen.json`, die Zahl als `completionposts`, `completiondiscussions`, `completionreplies`; dazu `completion` auf `2` |
 
 ### Glossar (`glossary`)
 
@@ -351,7 +352,7 @@ Die App legt das Glossar an und stellt es ein. Einträge und Kommentare liest si
 | `entbypage`, `showalphabet`, `showall`, `showspecial`, `allowprintview` | Einträge je Seite, Register zum Blättern, Druckansicht |
 | `rsstype`, `rssarticles` | RSS-Feed, wo die Instanz ihn anbietet |
 | `assessed`, `scale`, `ratingtime`, `assesstimestart`, `assesstimefinish` | Einträge bewerten |
-| `completionentriesenabled`, `completionentries` | Abschluss erst nach so vielen Einträgen |
+| `completionentriesgroup` | Abschluss erst nach so vielen Einträgen: `{"Einträge anlegen:": "ja", "completionentries": "5"}`, dazu `completion` auf `2` |
 
 ### Test (`quiz`)
 

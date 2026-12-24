@@ -67,13 +67,50 @@ Ein vollständiges Dokument mit `<head>`. **Den Anfang des Kopfs setzt die App**
 Was darin gilt:
 
 - **Nichts von außen.** Kein `fetch`, keine Bibliothek, keine Schrift, kein Bild und kein Video von einem anderen Rechner: Jeder Aufruf verriete die IP-Adresse der Lernenden, und die Policy im Kopf sperrt es ohnehin. Bilder zeichnest du als SVG im Element (Stil wie in `references/zeichnungen.md`), Daten stehen im Skript. Ein Verweis gehört in den Text der Seite, nicht ins Element. Die App prüft das vor dem Schreiben und bricht mit einer Meldung ab, damit kein Element still scheitert.
-- **Nichts merken.** Kein `localStorage`, keine Cookies: Der Rahmen sperrt sie, und ein Element ist zum Ausprobieren da, nicht zum Sichern.
+- **Nichts merken.** Kein `localStorage`, keine Cookies: Der Rahmen sperrt sie, und ein Element ist zum Ausprobieren da, nicht zum Sichern. Nur in einer Aufgabe kann es seinen Stand abgeben und zurückbekommen (unten, „Abgeben in der Aufgabe“).
 - **Aussehen vom Theme.** Das Stylesheet des Moodle liegt im Element, also gelten die Klassen der Seite: Knöpfe mit `btn btn-primary` oder `btn btn-secondary`, Felder mit `form-control`, Regler mit `form-range`, Rückmeldungen in Kästen mit `alert` (`references/html.md`). Ein `<style>`-Block im Element trägt nur die Anordnung — Raster, Zeichenfläche, Abstände —, keine Farben und Schriften für Knöpfe, Felder und Text. Die Ausnahme ist eine Zeichnung: Sie bringt Palette und Schrift im eigenen `<style>` mit, wie der Hausstil in `references/zeichnungen.md` es vorgibt. Die Regel „keine `style`-Attribute" gilt für die Seite; das Element ist ein eigenes Dokument, und ohne Gerüst ginge keine Zeichenfläche.
 - **Deutsch rechnen.** Zahlen mit Komma annehmen und anzeigen: `parseFloat("1,5")` ergibt 1, also vor dem Rechnen das Komma durch einen Punkt ersetzen und zur Anzeige `toLocaleString('de-DE')` nehmen. Zahlenfelder bekommen `inputmode="decimal"`, damit das Handy die Zifferntastatur zeigt.
 - **Maus, Finger, Tastatur.** Ziehen mit Pointer-Ereignissen (`pointerdown`, `pointermove`, `pointerup`), die Maus und Finger gleich behandeln. Die Fläche, auf der gezogen wird, bekommt im `<style>`-Block `touch-action: none`: Sonst übernimmt am Handy der Browser die Fingerbewegung zum Scrollen, und das Ziehen bricht ab. Beim `pointerdown` hält `setPointerCapture` den Zeiger fest, auch wenn der Finger über den Rand rutscht. Punkte in einer SVG rechnest du mit `new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse())` in ihre Koordinaten um, denn die Breite des Rahmens wechselt mit dem Bildschirm. Bedienbares ist ein `<button>` oder Formularfeld, damit es auch mit der Tastatur geht.
 - **Vom Ergebnis her bauen.** Würfelt das Element Aufgaben, würfle zuerst das Ergebnis und baue die Aufgabe daraus, statt zu würfeln, bis es passt, und schließe triviale Fälle aus (Faktor 1, Ergebnis 0, ein Bruch, der schon gekürzt ist, wenn Kürzen geübt werden soll). Geh alle möglichen Würfe einmal durch, bevor das Element in den Kurs kommt; seltene Fälle fallen sonst erst im Unterricht auf.
 - **Gerecht prüfen.** Antworten wertgleich annehmen (0,5 und 1/2), das Kürzen nur verlangen, wenn es Lernziel ist — dann drei Rückmeldungen: richtig, richtig aber nicht gekürzt, falsch. Wo mehrere Lösungen richtig sind, prüfe die geforderte Eigenschaft, nicht eine Musterlösung.
 - **Nicht vorwegnehmen.** Was das Element live anzeigt, löst die Aufgabe nicht schon: Beim Zeichnen eines Rechtecks zeigt es die Seitenlängen, nicht die gesuchte Fläche.
+
+## Abgeben in der Aufgabe
+
+In der Beschreibung einer Aktivität Aufgabe kann ein Element seinen Stand als Abgabe eintragen und ihn beim nächsten Besuch zurückbekommen. Dazwischen steht der **Abgabebaustein**, ein festes Skript von moocp in derselben Beschreibung. Du schreibst, liest und änderst dieses Skript nie: `abgabebaustein_setzen` (im Skill `moodle`) fügt es ein und setzt die Einstellungen der Aufgabe, die es braucht. Lass es stehen, wenn du die Beschreibung änderst; schon ein geändertes Zeichen macht daraus Code, den die App abweist. Gespeichert und abgegeben wird mit den Knöpfen von Moodle, nie vom Element. Schlag es vor, wo Lernende im Element etwas erarbeiten, das die Lehrkraft sehen soll, und sag im Plan dazu, dass dafür ein Skript auf der Aufgabenseite läuft, dem sie in einem roten Fenster zustimmt. Höchstens ein Element je Aufgabe gibt ab. Der Ablauf ist noch an keiner Instanz gemessen: Bitte die Lehrkraft, ihn vor dem Einsatz einmal mit einer Testlernenden oder einem Testlernenden durchzuspielen, vom Abgeben bis zum Wiederkommen.
+
+Mit dem Baustein spricht das Element über genau zwei Nachrichten. Die App erkennt sie am Wortlaut und sagt für andere Formen nichts zu, deshalb übernimm sie so; hinter `state:` steht nur der Name einer Variablen:
+
+```js
+var beruehrt = false, versuche = 0, beantwortet = false;
+// Bei jeder Änderung durch die Lernenden aufrufen, auch beim Ziehen und Klicken.
+function beruehren() { beruehrt = true; }
+document.addEventListener('input', beruehren);
+addEventListener('message', function (e) {
+  var d = e.data;
+  if (e.source !== parent || !d || d.moocpSubmission !== 1 || d.type !== 'load') return;
+  beantwortet = true;
+  abgebenKnopf.hidden = d.canSubmit !== true;
+  if (typeof d.state === 'string' && !beruehrt) standLaden(d.state);
+});
+(function anmelden() {
+  if (beantwortet || versuche++ === 10) return;
+  parent.postMessage({ moocpSubmission: 1, type: 'register' }, '*');
+  setTimeout(anmelden, 500);
+})();
+abgebenKnopf.addEventListener('click', function () {
+  var stand = JSON.stringify(aktuellerStand());
+  parent.postMessage({ moocpSubmission: 1, type: 'submit', state: stand }, '*');
+});
+```
+
+- **Der Knopf „Abgeben“ ist anfangs verborgen** und erscheint erst mit der Antwort. Ohne Baustein, in der Moodle-App oder nach der endgültigen Abgabe bleibt er weg, ohne Fehlermeldung.
+- **Der Weg von Hand bleibt:** Das Element zeigt seinen Stand auf Wunsch als Text zum Kopieren. Auf ihn verweist der Baustein, wenn das Abgeben einmal nicht geht.
+- **Einen Stand prüfst du wie eine fremde Datei**, bevor du ihn lädst: Lernende können das Feld ändern. Geladen wird nur, solange das Element unberührt ist. Der Stand ist Text, höchstens 64 KiB.
+- **`submit` nur direkt aus dem Klick auf „Abgeben“**; ohne frischen Klick beachtet der Baustein die Nachricht nicht.
+- **Nach dem Abgeben** öffnet sich Moodles Seite „Abgabe bearbeiten“, und das Element startet dort mit diesem Stand neu. Wer weiterarbeitet, drückt noch einmal „Abgeben“; weise darauf hin, solange sich der Stand vom geschickten unterscheidet.
+
+Meldet die Lehrkraft, dass das Abgeben aus dem Element nicht mehr geht, tausche den Baustein mit `abgabebaustein_setzen` (aktion `tauschen`); dafür brauchst du Nummer und genauen Namen der Aufgabe, das Skript liest die App selbst. Geht es danach immer noch nicht, passt diese Moodle-Instanz nicht dazu, und es bleibt der Weg von Hand.
 
 ## Skript-Vorlagen eines Plugins
 

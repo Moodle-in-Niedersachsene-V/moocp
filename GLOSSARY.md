@@ -297,6 +297,11 @@ _Englisch_: code exception
 _Nicht zu verwechseln mit_: Freigabestufe (sie regelt, wie oft die Lehrkraft Änderungen bestätigt).
 _Vermeiden_: Override, Ausnahmeliste, Whitelist
 
+**Abgabebaustein**
+Das kleine, feste Skript von moocp in der Beschreibung einer Aufgabe, das den Stand eines interaktiven Elements in das Abgabefeld einträgt und den gespeicherten Stand der angemeldeten Person zurückgibt. Gespeichert und abgegeben wird mit den Knöpfen von Moodle. Jede gelieferte Version trägt eine Nummer. Zur Erprobung eingebaut, die Entscheidung steht noch aus ([E52](docs/adr/0052-abgabebaustein.md)).
+_Englisch_: submission block
+_Nicht zu verwechseln mit_: Codeausnahme (die Zustimmung zu Code im Einzelfall; der Abgabebaustein braucht sie bei jedem Schreiben).
+
 **Codewarnung**
 Das rote Fenster, in dem die Lehrkraft über eine Codeausnahme entscheidet. Es zeigt Aufrufer, Werkzeug, jeden Befund mit Fundstelle und Risiko in Klartext und die ungeprüfte Begründung, fragt auf jeder Stufe und nimmt die Entscheidung nur mit der Maus nach einer Wartezeit an. „Abbrechen“ ist die Vorgabe; ohne Entscheidung wird nichts geschrieben.
 _Englisch_: code warning
@@ -387,7 +392,7 @@ _Englisch_: planning interview (grilling)
 _Nicht zu verwechseln mit_: Plan (der Vorschlag vor dem Schreiben, dem die Lehrkraft zustimmt).
 
 **Interaktives Element**
-Eine kleine HTML-Anwendung zum Ausprobieren oder Üben, die in einem abgeschotteten Rahmen eines Textes läuft. Keine Bewertung, kein Gedächtnis.
+Eine kleine HTML-Anwendung zum Ausprobieren oder Üben, die in einem abgeschotteten Rahmen eines Textes läuft. Keine Bewertung, kein Gedächtnis; nur in einer Aufgabe mit Abgabebaustein kommt der gespeicherte Stand zurück.
 _Englisch_: interactive element
 _Nicht zu verwechseln mit_: Aktivität (eine Moodle-Aktivität wie Test oder Board).
 

@@ -25,6 +25,7 @@ import 'elemente.dart';
 import 'formeln.dart';
 import 'instanzadresse.dart';
 import 'stack_skripte.dart';
+import 'submission_block.dart';
 
 String kurz(String s, [int max = 160]) {
   final t = s.replaceAll(RegExp(r'\s+'), ' ').trim();
@@ -418,16 +419,23 @@ List<String> _mehrAlsRahmen(String style) {
 /// Wertet den Quelltext eines Editorfelds aus.
 ///
 /// [instanz] ist die Moodle-Instanz (für intern/extern),
-/// [lokalerName] ordnet Datei-Adressen dem Namen in dateien/ zu.
+/// [lokalerName] ordnet Datei-Adressen dem Namen in dateien/ zu. [modul]: the
+/// activity type; only in an assignment is the submission block (E52) in place.
 Feldauswertung feldAuswerten(String feld, String html,
-    {required Instanzadresse instanz, Map<String, String> lokalerName = const {}}) {
+    {required Instanzadresse instanz, Map<String, String> lokalerName = const {}, String? modul}) {
   final a = Feldauswertung(feld, html.length);
   a.formelfehler.addAll(formelFehler(html));
   for (final f in stackSkriptFehler(html)) {
     a.befunde.add('Skript', f);
   }
   // Code direkt im Text (elemente.dart); srcdoc meldet der Rahmen selbst.
+  final block = modul == 'assign' && feld == 'introeditor' ? unchangedSubmissionBlock(html) : null;
   for (final s in skriptstellen(html)) {
+    if (block != null && s == block.script) {
+      a.befunde.add('Skript', 'Abgabebaustein von moocp, Version ${block.version}, unverändert (E52): bewusst '
+          'eingesetzt, stehen lassen');
+      continue;
+    }
     if (RegExp(r'^<\w+ srcdoc=').hasMatch(s)) continue;
     a.befunde.add('Skript', '${kurz(s, 60)}: läuft ohne Abschottung bei jedem Betrachter, auch der Lehrkraft -- '
         'die App schreibt keinen neuen Code in den Text; Interaktives als Element');

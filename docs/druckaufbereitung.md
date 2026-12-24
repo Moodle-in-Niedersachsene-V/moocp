@@ -40,7 +40,7 @@ Die Druckaufbereitung lässt ausgedruckte Moodle-Seiten wie ein Arbeitsblatt aus
 | `lib/print_preparation/state.dart`, `snippets.dart`, `logo.dart`, `fonts.dart` | Zustand lesen (`scriptFindingIn`, `cssFindingIn`, `evaluate`, `logLine`, `noticeKey`), Snippets erzeugen (`htmlSnippet`, `cssSnippet`), Logo prüfen (`checkLogoFile`, `checkLogoUrl`), das Moodle-Logo in Originalauflösung erkennen und prüfen (`moodleLogoIn`, `moodleLogoOf`, `checkMoodleLogoImage`), Schriftketten bauen und prüfen (`buildFontChain`, `fontChainError`). |
 | `lib/plattform/schriften.dart` | Naht zu den Schriften dieses Rechners (`installedFonts`), ohne Paket; im Test ersetzbar. |
 | `lib/print_preparation_section.dart`, `lib/print_preparation_notice.dart` | Die Kategorie „Druckaufbereitung“ der Einstellungen und der Hinweis nach der Anmeldung. |
-| `lib/moodle/moodle_zugang.dart` | Die Prüfung nach der Anmeldung: `checkPrintPreparation`, `printPreparationState`, die Positivlistenregel (`themeStylesheetPattern`). |
+| `lib/moodle/moodle_zugang.dart` | Die Prüfung nach der Anmeldung: `checkPrintPreparation`, `printPreparationState`. Die Positivlistenregel (`themeStylesheetPattern`) steht in `lib/moodle/positivliste/dateien.dart`. |
 | `tool/print_preparation_build.dart` | Bau der erzeugten Dateien und der Testseiten. |
 | `tool/print_preparation_testserver.dart` | Lokaler Server für die Testseiten. |
 | `test/druckaufbereitung/hochkant.html`, `quer.html`, `umbruch.html` | Testseiten: bilden die Moodle-Struktur nach, Skript und Stylesheet eingebettet. |

@@ -1117,7 +1117,7 @@ Future<_Rueckfrage> _loeschRueckfrage(
   await Directory(ordner).create(recursive: true);
   // Die Auswahl wie das Formular der Sammlung: q<id>=1 je Frage. returnurl
   // ist Pflicht, sonst bricht Moodle 5.1 die Rückfrage mit einem Fehler ab;
-  // aufgerufen wird sie nicht (moodle_zugang.dart, _loeschRueckfrage).
+  // aufgerufen wird sie nicht (positivliste/fragen.dart, _loeschRueckfrage).
   final zurueck = Uri.encodeQueryComponent('/question/edit.php?cmid=$sammlung');
   final r = await moodle.lesen('/question/bank/deletequestion/delete.php?cmid=$sammlung&deleteselected=1'
       '&deleteall=${alleVersionen ? 1 : 0}&returnurl=$zurueck&${ids.map((i) => 'q$i=1').join('&')}');

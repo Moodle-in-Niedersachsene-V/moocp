@@ -70,7 +70,7 @@ RegExp cssFontLine(String property) =>
 
 /// The path of a theme stylesheet that moodle reads
 /// (`/theme/styles.php/<theme>/<revision>/all`); group 1 is the theme. The
-/// allowlist (moodle_zugang.dart), the reading of the login page and the hint
+/// allowlist (moodle/positivliste/dateien.dart), the reading of the login page and the hint
 /// where the CSS snippet goes all use this one pattern; `styles_debug.php`
 /// and every other script do not match.
 const String themeStylesheetPattern =

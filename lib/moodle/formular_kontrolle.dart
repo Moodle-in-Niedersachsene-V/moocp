@@ -3,14 +3,13 @@
 // Felder danach. Was Moodle selbst neu vergibt oder mitändert, steht hier und
 // in den Artbeschreibungen, sonst nirgends.
 
-
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 
 import 'artbeschreibung/arten.dart' show artbeschreibung;
 import 'formular.dart';
 import 'formular_lesen.dart' show dateibereiche, hauptformular;
-import 'formular_schreiben.dart' show FormularAbgelehnt;
+import 'formular_schreiben.dart' show FormularAbgelehnt, istEntwurfsId;
 import 'moodle_zugang.dart';
 
 /// Was Moodle bei jedem Laden oder Speichern selbst vergibt.
@@ -22,7 +21,7 @@ bool _vonMoodleVergeben(String feld) =>
     feld.startsWith('_qf__') ||
     feld.startsWith('mform_isexpanded') ||
     // Nummer des Entwurfsbereichs, bei jedem Laden neu (file_prepare_draft_area).
-    feld.contains('[itemid]') ||
+    istEntwurfsId(feld) ||
     // Zählt beim Speichern hoch (page, folder, resource: `$data->revision++`).
     feld == 'revision' ||
     // 0 oder 1 je nachdem, ob es schon Abschlussstände gibt

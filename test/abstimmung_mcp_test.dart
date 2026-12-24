@@ -132,6 +132,8 @@ class _ChoiceDoppel extends MoodleDoppel {
         '<input type="hidden" name="sesskey" value="${MoodleDoppel.sesskey}">'
         '<input type="hidden" name="modulename" value="choice">'
         '<input type="hidden" name="_qf__mod_choice_mod_form" value="1">'
+        // Empty for a new activity; submitting the form once makes it a 0 (PARAM_INT).
+        '${[for (final k in ['coursemodule', 'instance']) '<input type="hidden" name="$k" value="${!neu ? _cmid : sent == null ? '' : 0}">'].join()}'
         '<input type="hidden" name="course" value="${MoodleDoppel.kurs}">'
         '${neu ? '<input type="hidden" name="section" value="0"><input type="hidden" name="add" value="choice">' : '<input type="hidden" name="update" value="$_cmid">'}'
         '${row('name', 'Name', 'text', text('name', value('name', neu ? '' : name)))}'

@@ -74,9 +74,8 @@ if [[ -n "$INSTANZ" ]]; then
 fi
 bereit_melden() {
   echo START-OK
-  [[ -z "$INSTANZ" ]] || printf '%s\n' "Neue Sitzung für die Testserver:" \
-    "  Claude Code: cd $ORDNER && claude" "  Codex:       bash $ORDNER/codex.sh" \
-    "Beenden und aufräumen: bash $REPO/tool/linux_ende.sh"
+  [[ -z "$INSTANZ" ]] || printf 'Neue Sitzung für die Testserver:\n  Claude Code: cd %q && claude\n  Codex:       bash %q\nBeenden und aufräumen: bash %q\n' \
+    "$ORDNER" "$ORDNER/codex.sh" "$REPO/tool/linux_ende.sh"
   exit 0
 }
 N=0

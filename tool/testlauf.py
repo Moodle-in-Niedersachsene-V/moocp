@@ -41,7 +41,15 @@ def angelegt(ordner):
         return []
 
 
+def verknuepfte(ordner, dateien):
+    """Ein verlinktes `.claude` oder `.codex` führte aus dem Ordner hinaus."""
+    da = sorted({str(p) for d in dateien for p in Path(d).parents if (ordner / p).is_symlink()})
+    if da:
+        abbruch(f"In {ordner} ist {', '.join(da)} eine Verknüpfung; nichts geändert.")
+
+
 def fremde(ordner, dateien):
+    verknuepfte(ordner, dateien)
     eigene = set(angelegt(ordner))
     da = [d for d in dateien if d not in eigene and os.path.lexists(ordner / d)]
     if da:
@@ -132,9 +140,11 @@ def einrichten(ordner, instanz, bundle, instanz_pfad):
     fremde(ordner, dateien)
     ordner.mkdir(mode=0o700, parents=True, exist_ok=True)
     # Zuerst merken: Auch ein abgebrochener Lauf lässt sich dann aufräumen.
-    (ordner / MERKDATEI).write_text(
+    neu = ordner / f"{MERKDATEI}.neu"
+    neu.write_text(
         json.dumps({"bundle": str(bundle), "dateien": sorted(set(dateien) | set(angelegt(ordner)))}),
         encoding="utf-8")
+    neu.replace(ordner / MERKDATEI)
     for name, inhalt in dateien.items():
         (ordner / name).parent.mkdir(parents=True, exist_ok=True)
         (ordner / name).write_bytes(inhalt)
@@ -142,6 +152,7 @@ def einrichten(ordner, instanz, bundle, instanz_pfad):
 
 def aufraeumen(ordner):
     dateien = angelegt(ordner)
+    verknuepfte(ordner, dateien)
     for name in dateien:
         (ordner / name).unlink(missing_ok=True)
     # Nur Ordner, die dadurch leer wurden.
@@ -151,6 +162,7 @@ def aufraeumen(ordner):
             (ordner / p).rmdir()
         except OSError:
             pass
+    (ordner / f"{MERKDATEI}.neu").unlink(missing_ok=True)
     (ordner / MERKDATEI).unlink(missing_ok=True)
 
 

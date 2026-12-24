@@ -119,6 +119,26 @@ class TestlaufTest(Basis):
             self.assertIn(".mcp.json", result.stderr)
         self.assertEqual((self.ordner / ".mcp.json").read_text(), "{}")
 
+    def test_a_linked_config_folder_is_never_followed(self):
+        self.ordner.mkdir()
+        fremd = self.root / "gemeinsam"
+        fremd.mkdir()
+        (self.ordner / ".claude").symlink_to(fremd)
+
+        for result in (self.lauf("pruefen", self.ordner, "test", self.normal), self.einrichten()):
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(".claude", result.stderr)
+        self.assertEqual(list(fremd.iterdir()), [])
+
+    def test_an_interrupted_write_of_the_record_does_not_block_the_next_run(self):
+        self.einrichten()
+        (self.ordner / "moocp-testlauf.json.neu").write_text('{"bundle": "/x", "dat')
+
+        result = self.lauf("aufraeumen", self.ordner)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.dateien(), [])
+
     def test_a_server_name_of_the_normal_app_aborts(self):
         daten = json.loads(self.normal.read_text())
         daten["profile"].append({"kennung": "b2", "mcpName": "test-schule"})

@@ -16,6 +16,7 @@
 
 import 'package:html/dom.dart' as dom;
 
+import 'geheimfelder.dart';
 import 'gruppen_ausgabe.dart';
 import 'moodle_zugang.dart';
 import 'overall_feedback.dart';
@@ -261,10 +262,11 @@ String _zeilenwert(_Zeile z, dom.Element form) {
   if (z.schluessel == 'availabilityconditionsjson') {
     return _voraussetzungen(z.steuer.single.text);
   }
-  if (z.steuer.length == 1) return steuerWert(z.steuer.single);
+  String wert(dom.Element s) => istGeheim(form, s) ? geheimWert(s) : steuerWert(s);
+  if (z.steuer.length == 1) return wert(z.steuer.single);
   return [
     for (final s in z.steuer)
-      if (beschriftung(s, form).isNotEmpty) '${beschriftung(s, form)}: ${steuerWert(s)}' else steuerWert(s)
+      if (beschriftung(s, form).isNotEmpty) '${beschriftung(s, form)}: ${wert(s)}' else wert(s)
   ].join(' · ');
 }
 
@@ -534,6 +536,10 @@ bool? _jaNein(Object? w) {
 /// Kontrollkästchen: ja oder nein.
 String steuerSetzen(dom.Element form, Felder f, dom.Element e, Object? wert, String wo) {
   final name = e.attributes['name']!;
+  if (istGeheim(form, e)) {
+    throw MoodleFehler('$wo: Dieses Kennwort oder diesen Schlüssel setzt die App nicht; die KI erfährt nur, '
+        'ob er gesetzt ist. Die Lehrkraft trägt ihn in Moodle ein. Nichts geändert.');
+  }
   switch (e.localName) {
     case 'select':
       if (e.attributes.containsKey('multiple')) {

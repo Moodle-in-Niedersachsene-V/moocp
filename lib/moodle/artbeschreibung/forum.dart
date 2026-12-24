@@ -12,8 +12,14 @@ import 'gemeinsam.dart';
 const _zeit = Einstellung.personen('Ändert, bis wann Beiträge möglich oder fällig sind.');
 const _anhaenge = Einstellung.personen('Ändert, was Lernende an Beiträge anhängen können.');
 const _sperre = Einstellung.personen('Ändert, wie viele Beiträge Lernende in einem Zeitraum schreiben können.');
-const _bewertung = Einstellung.personen('Ändert, wie Beiträge oder das Forum bewertet werden und wer was davon sieht.');
+const _bewertung = Einstellung.personen('Ändert, wie Beiträge oder das Forum bewertet werden und wer was davon sieht; ohne Bewertung fehlt '
+    'sie auch in der Bewertungsübersicht.');
 const _rss = Einstellung.personen('Ändert, was Teilnehmende als RSS-Feed aus dem Forum abrufen können.');
+
+/// forum_update_instance tut das bei jedem Speichern eines Forums dieses Typs.
+const singleDiscussionNote = 'Wirkung: Forum mit einer einzelnen Diskussion: Moodle setzt beim Speichern den ersten '
+    'Beitrag des zuletzt geänderten Themas auf Name und Beschreibung des Forums und trägt das angemeldete Konto als '
+    'Verfasser ein.';
 
 /// `forcesubscribe`: 1 verbindlich, 2 automatisch.
 const subscribingModes = {'1', '2'};
@@ -44,7 +50,7 @@ const forum = Artbeschreibung(
     'trackingtype': Einstellung.personen('Ändert, ob Moodle ungelesene Beiträge für Teilnehmende markiert.'),
     'rsstype': _rss,
     'rssarticles': _rss,
-    'lockdiscussionafter': Einstellung.personen('Sperrt Themen nach dieser Zeit ohne neue Beiträge für Antworten.'),
+    'lockdiscussionafter': Einstellung.personen('Ändert, ob und wann Themen ohne neue Beiträge für Antworten gesperrt werden.'),
     'blockperiod': _sperre,
     'blockafter': _sperre,
     'warnafter': _sperre,

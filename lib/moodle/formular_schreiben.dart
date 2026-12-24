@@ -54,7 +54,7 @@ import 'gruppierung.dart';
 import 'instanzadresse.dart';
 import 'kurs.dart';
 import 'kurs_aendern.dart' show einrueckungPruefen, kursAktion;
-import 'artbeschreibung/forum.dart' show subscribingModes;
+import 'artbeschreibung/forum.dart' show singleDiscussionNote, subscribingModes;
 import 'artbeschreibung/arten.dart' show Aendern, anlegbareArten, artbeschreibung, artenMit, gruppenFelder;
 import 'lernlandkarte_entwurf.dart';
 import 'lokale_datei.dart';
@@ -76,7 +76,7 @@ import 'formular_kontrolle.dart';
 export 'formular_kontrolle.dart' show uebrigeFelderAbweichung;
 
 String typName(String? typ) =>
-        artbeschreibung(typ)?.bezeichnung ?? typ ?? '?';
+    artbeschreibung(typ)?.bezeichnung ?? typ ?? '?';
 
 // ---------------------------------------------------------------------------
 // Hilfen
@@ -2153,6 +2153,7 @@ Future<Aenderung?> _vorbereiten(
     if (s.entfernt case final weg? when weg.isNotEmpty) einzelheiten.add('Entfernt: ${weg.join(', ')}');
   }
   if (ziel.art == Zielart.aktivitaet) einzelheiten.addAll(folgen(vorab.modul, probeSetzen));
+  if (vorab.modul == 'forum' && wertIn(probeFelder, 'type') == 'single') einzelheiten.add(singleDiscussionNote);
   if (vorab.modul == 'subcourse') {
     if (targetCourseText(vorab.form, probeFelder) case final target?) einzelheiten.add('Zielkurs: $target');
   }

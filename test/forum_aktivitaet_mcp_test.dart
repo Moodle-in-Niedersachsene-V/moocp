@@ -162,7 +162,14 @@ void main() {
     _doppel.values['type'] = 'single';
     await _read();
     final a = await _stand.mitFreigabe('aendern', _change({'name': 'ZZ Anders'}), ja: true);
+    expect(a.anfrage.punkte.join('\n'), contains('auf Name und Beschreibung des Forums'));
     expect(a.antwort, contains('verified: true'), reason: a.antwort);
+  });
+
+  test('Ändern: in einem anderen Forum steht der Hinweis auf den ersten Beitrag nicht', () async {
+    await _read();
+    final a = await _stand.mitFreigabe('aendern', _change({'name': 'ZZ Anders'}), ja: false);
+    expect(a.anfrage.punkte.join('\n'), isNot(contains('auf Name und Beschreibung des Forums')));
   });
 
   test('Anlegen als einzelne Diskussion geht: es gibt noch keine Beiträge', () async {

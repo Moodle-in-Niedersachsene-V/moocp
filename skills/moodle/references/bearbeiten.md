@@ -305,7 +305,7 @@ Beiträge schreibt nicht `aendern`, sondern `forum_thema_anlegen` und `forum_ant
 
 | Schlüssel | Wofür, wann, was geschieht |
 |---|---|
-| `type` | Forumstyp: Standardforum, jede Person ein Thema, Fragen und Antworten (erst selbst schreiben, dann lesen), Blog, eine einzelne Diskussion. Ein bestehendes Forum auf „eine einzelne Diskussion“ stellt die App nicht um: Moodle überschriebe einen Beitrag |
+| `type` | Forumstyp: Standardforum, jede Person ein Thema, Fragen und Antworten (erst selbst schreiben, dann lesen), Blog, eine einzelne Diskussion. Ein bestehendes Forum auf „eine einzelne Diskussion“ stellt die App nicht um: Moodle überschriebe einen Beitrag. Ist es schon eins, setzt Moodle bei jedem Speichern den ersten Beitrag auf Name und Beschreibung des Forums und das angemeldete Konto als Verfasser: im Plan nennen |
 | `forcesubscribe` | Abonnement: bei „verbindlich“ und „automatisch“ abonniert Moodle die Teilnehmenden, und sie bekommen Mails; im Plan ansprechen |
 | `trackingtype` | ob ungelesene Beiträge markiert werden |
 | `duedate`, `cutoffdate` | Fälligkeit; nach dem letzten Termin sind keine Beiträge mehr möglich |

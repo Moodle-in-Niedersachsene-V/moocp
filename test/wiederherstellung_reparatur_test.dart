@@ -150,7 +150,7 @@ class _Moodle {
     }
     entwuerfe[item] = {...a.manager};
     return '$kopf<div id="fitem_id_files"><div class="col-form-label">Dateien</div><div id="id_files"></div></div>'
-        '<input type="hidden" name="files_filemanager" value="$item">$fuss'
+        '<input type="hidden" name="files" value="$item">$fuss'
         '<script>M.form_filemanager.init(Y, ${jsonEncode({'target': 'id_files', 'itemid': item, 'client_id': 'abc', 'list': _liste(item, '/')})}, 1);</script>';
   }
 
@@ -284,7 +284,7 @@ class _Moodle {
           if (entwuerfe[item]!.containsKey('/$n')) n: inhalt(entwuerfe[item]!['/$n']!),
       };
     } else {
-      final item = int.parse(f['files_filemanager']!);
+      final item = int.parse(f['files']!);
       a.manager = {for (final e in entwuerfe[item]!.entries) e.key: inhalt(e.value)};
     }
   }

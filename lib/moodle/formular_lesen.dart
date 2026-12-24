@@ -902,8 +902,11 @@ Future<FormularGelesen> _formularInStandLesen(
 
   // An activity moocp has no description for (E50): only what Moodle gives
   // every activity is read; of the rest the label, and nothing of it is stored.
-  final beschreibung = ziel.art == Zielart.aktivitaet ? artbeschreibung(wert('modulename')) : null;
-  final unbekannteArt = ziel.art == Zielart.aktivitaet && beschreibung == null;
+  // A subsection has no such form: Moodle leads to that of its section, which
+  // names no type.
+  final modulename = wert('modulename');
+  final beschreibung = ziel.art == Zielart.aktivitaet ? artbeschreibung(modulename) : null;
+  final unbekannteArt = ziel.art == Zielart.aktivitaet && modulename != null && beschreibung == null;
   // Of a described activity, what nobody has checked and can hold names stays
   // closed (E50): choice lists, free texts, other editors and file areas.
   final editoren = beschreibung == null ? null : offeneInhaltsfelder(beschreibung);

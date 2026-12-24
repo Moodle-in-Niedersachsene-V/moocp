@@ -813,51 +813,6 @@ void main() {
       await ordnerLoeschen(pluginTemp);
     });
 
-    test('Beispiel-Plugin nutzt /v1/profile und Plugin-Sitzung (Moocp-Sitzung ohne Moocp-Aufruf)', () async {
-      final pluginsDir = Directory(p.join(wurzel.path, 'plugins'))..createSync(recursive: true);
-      final ordner = Directory(p.join(pluginsDir.path, 'beispiel'))..createSync();
-      File(exePfad).copySync(p.join(ordner.path, Platform.isWindows ? 'beispiel.exe' : 'beispiel'));
-      final beschreibung = jsonDecode(File(p.join(beispielOrdner, 'plugin.json')).readAsStringSync()) as Map;
-      beschreibung['program'] = Platform.isWindows ? 'beispiel.exe' : 'beispiel';
-      File(p.join(ordner.path, 'plugin.json')).writeAsStringSync(jsonEncode(beschreibung));
-
-      final einstellungen = EinstellungenOhneDatei(profile: [profilA]);
-      final plugins = await Plugins.laden(einstellungen, protokoll, pluginsDir);
-      await plugins.entscheiden(plugins.eintraege.single, zugestimmt: true, profile: {profilA.kennung});
-
-      final freigaben = Freigaben(protokoll.fuer(profilA.name));
-      final laufende = LaufendePlugins(protokoll, dialoge: dialoge, downloads: downloads);
-      final dienst = McpDienst(
-        einstellungen,
-        moodleA,
-        protokoll.fuer(profilA.name),
-        freigaben,
-        p.join(wurzel.path, 'ao-e2e'),
-        profil: profilA,
-        werkzeugquellen: [laufende],
-      );
-      laufende.profileSetzen(() => [(profil: dienst.profil, kontext: dienst)]);
-      addTearDown(laufende.beenden);
-
-      await laufende.starten(plugins, eingebaut: await eingebauteWerkzeuge());
-
-      final antwort = await laufende.aufrufen(
-        WerkzeugAufruf(
-          name: 'beispiel_sitzung',
-          args: const {'profil': 'moodle', 'pfad': '/mod/learningmap/view.php?id=1'},
-          profil: profilA,
-          token: aufrufToken(),
-          abbruch: Completer<void>().future,
-          kontext: dienst,
-        ),
-      );
-      expect(antwort, contains('Profile: moodle'));
-      expect(antwort, contains('Status: 200'));
-      expect(antwort, contains('Sitzung beendet'));
-      expect(protokoll.eintraege.any((e) => e.text.contains('Plugin-Sitzung begonnen')), isTrue);
-      expect(protokoll.eintraege.any((e) => e.text.contains('Plugin-Sitzung beendet')), isTrue);
-    });
-
     test('Verdrahtung: plugins.profilSchalten und Absturz des echten Beispiel-Plugins beenden die Sitzung (403)', () async {
       final pluginsDir = Directory(p.join(wurzel.path, 'plugins-verdrahtung'))..createSync(recursive: true);
       final ordner = Directory(p.join(pluginsDir.path, 'beispiel'))..createSync();

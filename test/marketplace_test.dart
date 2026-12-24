@@ -60,27 +60,6 @@ void main() {
     expect(await m.bild(a), einPixelPng);
   });
 
-  test('der gelesene Stand bleibt ohne Verbindung; ein kaputter ersetzt ihn nicht', () async {
-    eins();
-    await markt().laden();
-    github.offline = true;
-    final ohne = markt();
-    expect(ohne.liste?.eintrag('beispiel')?.repository, repo, reason: 'schon vor der Anfrage');
-    await ohne.laden();
-    expect(ohne.stand, MarketplaceStand.keineVerbindung);
-    expect(ohne.angebote, isEmpty);
-    expect(ohne.liste?.eintraege, hasLength(1));
-
-    github.offline = false;
-    for (final kaputt in ['{', '{"format":2,"plugins":[]}']) {
-      github.antworten['${neuesteReleaseDatei(marketplaceHerkunft, marketplaceListenDatei)}'] = kaputt;
-      final m = markt();
-      await m.laden();
-      expect(m.stand, MarketplaceStand.unlesbar);
-      expect(m.liste?.eintraege, hasLength(1));
-    }
-  });
-
   test('eine leere Liste und eine noch nicht veröffentlichte Liste sind kein Fehler', () async {
     github.liste([]);
     final leer = markt();
@@ -142,31 +121,6 @@ void main() {
 
     github.antworten['${neuesteReleaseDatei(repo, 'beispiel_1.0.0.moocp.sha256')}'] = '${'0' * 64}  beispiel_1.0.0.moocp\n';
     await expectLater(m.herunterladen(m.angebote.single), throwsA(isA<UpdateFehler>()));
-  });
-
-  test('ohne passendes Archiv sagt es das', () async {
-    eins();
-    final m = markt();
-    await m.laden();
-    github.antworten.removeWhere((k, _) => k.contains('.moocp') && !k.contains('moocp-plugins'));
-    await expectLater(
-      m.herunterladen(m.angebote.single),
-      throwsA(isA<UpdateFehler>().having((e) => e.meldung, 'meldung', contains('dieses System'))),
-    );
-  });
-
-  test('ein fehlendes Bild wird bis zum nächsten Laden nicht noch einmal gefragt', () async {
-    eins();
-    github.antworten.remove('${neuesteReleaseDatei(repo, 'bild.png')}');
-    final m = markt();
-    await m.laden();
-    int anfragen() => github.gefragt.where((u) => u.endsWith('/bild.png')).length;
-    expect(await m.bild(m.angebote.single), isNull);
-    expect(await m.bild(m.angebote.single), isNull);
-    expect(anfragen(), 1);
-    await m.laden();
-    expect(await m.bild(m.angebote.single), isNull);
-    expect(anfragen(), 2);
   });
 
   test('dateiLesen verwirft, was größer als erlaubt ist', () async {

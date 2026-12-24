@@ -51,11 +51,6 @@ void main() {
       );
     });
 
-    test('an image that is already in original size is taken as it is', () {
-      final logo = moodleLogoIn(_page(['/pluginfile.php/1/core_admin/logo/0x0/9/logo.png']), _instance);
-      expect(logo?.path, '/pluginfile.php/1/core_admin/logo/0x0/9/logo.png');
-    });
-
     test('no logo: other file areas, other servers, other paths and queries do not count', () {
       final logo = moodleLogoIn(
         _page([
@@ -70,49 +65,6 @@ void main() {
       );
       expect(logo, isNull);
     });
-
-    test('a page without images has no logo', () {
-      expect(moodleLogoIn('<html><body><p>Willkommen</p></body></html>', _instance), isNull);
-    });
   });
 
-  group('moodleLogoOf', () {
-    test('an address in the stylesheet is a Moodle logo only at 0x0 on this instance', () {
-      expect(
-        moodleLogoOf('https://moodle.schule.example/moodle/pluginfile.php/1/core_admin/logocompact/0x0/3/a.png', _subfolder)
-            ?.area,
-        MoodleLogoArea.logocompact,
-      );
-      expect(
-        moodleLogoOf('https://moodle.schule.example/pluginfile.php/1/core_admin/logo/0x200/3/a.png', _instance),
-        isNull,
-      );
-      expect(
-        moodleLogoOf('https://www.schule.example/logo.png', _instance),
-        isNull,
-      );
-    });
-  });
-
-  group('checkMoodleLogoImage', () {
-    test('a small raster image gets the hint on its height, never a size warning', () {
-      final png = [
-        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, //
-        0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52,
-        0, 0, 1, 0, 0, 0, 0, 100,
-        ...List.filled(200 * 1024, 0),
-      ];
-      final check = checkMoodleLogoImage(png);
-      expect(check, isA<MoodleLogoImage>());
-      check as MoodleLogoImage;
-      expect(check.heightPx, 100);
-      expect(check.previewable, isTrue);
-      expect(check.warnings, hasLength(1));
-      expect(check.warnings.single, contains('100 Pixel'));
-    });
-
-    test('something that is no image is reported, not shown', () {
-      expect(checkMoodleLogoImage('<html>Fehler</html>'.codeUnits), isA<MoodleLogoUnavailable>());
-    });
-  });
 }

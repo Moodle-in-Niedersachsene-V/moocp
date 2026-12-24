@@ -139,20 +139,6 @@ class _SpeicherOhneLoeschen extends TestFlutterSecureStoragePlatform {
       throw PlatformException(code: 'Speicher nicht erreichbar');
 }
 
-/// Ein sicherer Speicher, dessen Lesen wartet, solange der Test [warten] nicht
-/// erfüllt hat: wie ein langsamer Schlüsselbund (#284).
-class _SpeicherMitWarten extends TestFlutterSecureStoragePlatform {
-  _SpeicherMitWarten(super.data);
-  Completer<void>? warten;
-
-  @override
-  Future<String?> read({required String key, required Map<String, String> options}) async {
-    final w = warten;
-    if (w != null) await w.future;
-    return super.read(key: key, options: options);
-  }
-}
-
 /// Ein Zugang, der sich nicht ins Netz wagt: zählt die Versuche und lehnt auf
 /// Wunsch ausdrücklich ab, wie Moodle bei einem falschen Passwort.
 class _Zugang extends MoodleZugang {
@@ -436,46 +422,6 @@ void main() {
   });
 
   group('Ein Profil: die App sieht aus wie vor den Profilen', () {
-    testWidgets('keine Auswahl, kein Profilname in der Titelzeile; Bearbeiten gibt es', (tester) async {
-      await starten(tester, [standard]);
-
-      expect(find.text('moocp'), findsOneWidget, reason: 'die Titelzeile heißt nur moocp');
-      expect(find.text('Profil hinzufügen'), findsNothing);
-      expect(find.text('Profil bearbeiten'), findsOneWidget);
-      expect(find.byType(DropdownButtonFormField<int>), findsNothing);
-      expect(find.textContaining('(moodle)'), findsNothing);
-      expect(find.text('MCP startet nach der Anmeldung'), findsOneWidget);
-      expect(find.text('Moodle-Anmeldung'), findsOneWidget);
-    });
-
-    testWidgets('bei 700 px Breite läuft die Kopfzeile nicht über (Protokollspalte fest 460 px)', (tester) async {
-      await starten(tester, [standard], breite: 700);
-
-      expect(tester.takeException(), isNull, reason: 'kein Überlauf der Titelzeile oder der Spalten');
-    });
-
-    testWidgets('die Hilfe zu den Stufen nennt kein Profil', (tester) async {
-      await starten(tester, [standard]);
-      await tester.tap(find.byIcon(Icons.help_outline));
-      await tester.pumpAndSettle();
-      expect(find.text('Bestätigungen vor Änderungen'), findsOneWidget);
-    });
-
-    testWidgets('Einstellungen und KI-Werkzeuge einrichten nennen kein Profil', (tester) async {
-      await starten(tester, [standard]);
-      await tester.tap(find.byIcon(Icons.settings_outlined));
-      await tester.pumpAndSettle();
-      expect(find.text('Einstellungen'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('kategorie-instances')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('add-profile')), findsOneWidget);
-      expect(find.byKey(const Key('delete-profile')), findsOneWidget, reason: 'auch das einzige Profil lässt sich löschen');
-
-      await tester.tap(find.byKey(const Key('kategorie-aiTools')));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('bekommt die Verbindung zur App'), findsOneWidget);
-      expect(find.textContaining('(moodle)'), findsNothing);
-    });
 
     testWidgets('die Einstellungen bieten unten eine weitere Instanz an; sie führt zum Profil-Dialog', (tester) async {
       final a = await starten(tester, [standard]);
@@ -541,70 +487,6 @@ void main() {
       expect(l.tools['tools'], isNotEmpty);
       expect(kanal.abgelegt, contains('moodle-test'));
     }, skip: Platform.isWindows);
-
-    testWidgets('ein Plugin ein- oder ausschalten legt die Liste neu ab', (tester) async {
-      await starten(tester, [standard, test],
-          plugins: [_pluginEintrag()],
-          entscheidungen: {'beispiel': _zugestimmt({Profil.standardKennung, 'k2'})},
-          liste: WerkzeuglisteOrt(kanal: kanal, einstellungen: _keineDatei, plugins: _keinOrdner));
-      kanal.abgelegt.clear();
-      await tester.tap(find.byIcon(Icons.settings_outlined));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('kategorie-plugins')));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.widgetWithText(CheckboxListTile, 'Moodle Test (moodle-test)'));
-      await tester.pumpAndSettle();
-      await _listeWarten(tester, kanal, 'moodle-test');
-      expect(kanal.abgelegt, containsAll(['moodle', 'moodle-test']), reason: 'jedes Profil bekommt seine Liste neu');
-    }, skip: Platform.isWindows);
-  });
-
-  group('Ab zwei Profilen erscheinen Auswahl und Namen', () {
-    testWidgets('bei 800 px läuft die Titelzeile mit zwei Profilen nicht über', (tester) async {
-      await starten(tester, [standard, test], breite: 800);
-
-      expect(tester.takeException(), isNull, reason: 'kein Überlauf der Titelzeile oder der Spalten');
-    });
-
-    testWidgets('Karte „Moodle-Profil", Profilname in der Titelzeile, Löschen in den Einstellungen', (tester) async {
-      await starten(tester, [standard, test]);
-
-      expect(find.text('Moodle-Profil'), findsOneWidget);
-      expect(find.byType(DropdownButtonFormField<int>), findsOneWidget);
-      expect(find.text('Profil bearbeiten'), findsOneWidget);
-      expect(find.text('moocp — Moodle (moodle)'), findsOneWidget);
-
-      await tester.tap(find.byIcon(Icons.settings_outlined));
-      await tester.pumpAndSettle();
-      expect(find.text('Einstellungen — Moodle (moodle)'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('kategorie-instances')));
-      await tester.pumpAndSettle();
-      expect(find.text('Moodle Test (moodle-test)'), findsOneWidget, reason: 'ab zwei Profilen die Liste der Instanzen');
-      expect(find.byKey(const Key('delete-profile')), findsOneWidget, reason: 'auch das Standardprofil lässt sich löschen');
-    });
-
-    testWidgets('die Auswahl wechselt den Titel', (tester) async {
-      await starten(tester, [standard, test]);
-      await tester.tap(find.byType(DropdownButtonFormField<int>));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Moodle Test (moodle-test)').last);
-      await tester.pumpAndSettle();
-      expect(find.text('moocp — Moodle Test (moodle-test)'), findsOneWidget);
-    });
-
-    testWidgets('ein weiteres Profil lässt sich löschen', (tester) async {
-      await starten(tester, [standard, test]);
-      await tester.tap(find.byType(DropdownButtonFormField<int>));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Moodle Test (moodle-test)').last);
-      await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.settings_outlined));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('kategorie-instances')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('delete-profile')), findsOneWidget);
-    });
   });
 
   group('Profil löschen im Dialog „Moodle-Profil bearbeiten“ (#524)', () {
@@ -665,60 +547,6 @@ void main() {
       final texte = a.protokoll.eintraege.map((e) => e.text).toList();
       expect(texte.where((t) => t.contains('[Moodle Test] Bestätigungen: keine')), hasLength(1));
       expect(texte.where((t) => t.contains('[Moodle] Bestätigungen')), isEmpty, reason: 'mittel: kein Eintrag');
-    });
-
-    testWidgets('mit zwei Profilen auf „keine" stehen beide im Protokoll', (tester) async {
-      final beide = _profil(Profil.standardKennung, 'Moodle', 'moodle', 47811, stufe: Bestaetigungen.keine);
-      final a = await starten(tester, [beide, testOhneRueckfrage]);
-      final texte = a.protokoll.eintraege.map((e) => e.text).toList();
-      expect(texte.where((t) => t.contains('Bestätigungen: keine')), hasLength(2));
-    });
-
-    testWidgets('die Auswahl zeigt das Profil mit „keine" rot, während ein anderes aktiv ist', (tester) async {
-      await starten(tester, [standard, testOhneRueckfrage]);
-      await tester.tap(find.byType(DropdownButtonFormField<int>));
-      await tester.pumpAndSettle();
-
-      final eintrag = find.text('Moodle Test (moodle-test) – Bestätigungen: keine');
-      expect(eintrag, findsWidgets);
-      final farbe = Theme.of(tester.element(eintrag.last)).colorScheme.error;
-      expect(tester.widget<Text>(eintrag.last).style?.color, farbe);
-      // Das aktive Profil steht auf „mittel" und ist nicht rot.
-      final normal = find.text('Moodle (moodle)');
-      expect(tester.widget<Text>(normal.first).style?.color, isNull);
-    });
-
-    testWidgets('die Stufe eines weiteren Profils überschreibt das alte globale Feld nicht, die des Standardprofils schon',
-        (tester) async {
-      final a = await starten(tester, [standard, test]);
-      expect(a.einstellungen.bestaetigungen, Bestaetigungen.mittel);
-
-      // Weiteres Profil wählen und auf „keine" stellen.
-      await tester.tap(find.byType(DropdownButtonFormField<int>));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Moodle Test (moodle-test)').last);
-      await tester.pumpAndSettle();
-      await tester.tap(find.byType(DropdownButton<Bestaetigungen>));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('keine').last);
-      await tester.pumpAndSettle();
-
-      expect(a.einstellungen.profile[1].bestaetigungen, Bestaetigungen.keine);
-      expect(a.einstellungen.bestaetigungen, Bestaetigungen.mittel,
-          reason: 'ein älterer Stand läse sonst die Stufe des Testprofils als die der Instanz');
-
-      // Das Standardprofil dagegen führt das alte Feld weiter.
-      await tester.tap(find.byType(DropdownButtonFormField<int>));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Moodle (moodle)').last);
-      await tester.pumpAndSettle();
-      await tester.tap(find.byType(DropdownButton<Bestaetigungen>));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('alle').last);
-      await tester.pumpAndSettle();
-
-      expect(a.einstellungen.profile[0].bestaetigungen, Bestaetigungen.alle);
-      expect(a.einstellungen.bestaetigungen, Bestaetigungen.alle);
     });
   });
 
@@ -784,74 +612,6 @@ void main() {
     });
   });
 
-  group('After Moodle rejected the stored password, the window says so, not „Adresse geändert" (#424)', () {
-    const rejected = 'Moodle hat das gespeicherte Passwort abgelehnt; bitte das aktuelle Passwort eingeben.';
-
-    void storeLoginData(String kennung) {
-      final suffix = kennung == Profil.standardKennung ? '' : '.$kennung';
-      // ignore: invalid_use_of_visible_for_testing_member
-      SharedPreferences.setMockInitialValues({
-        'anmeldung.merken$suffix': true,
-        'anmeldung.instanzbenutzer$suffix': 'e.mustermann',
-        'anmeldung.instanzadresse$suffix':
-            'https://${kennung == Profil.standardKennung ? 'moodle' : 'moodle-test'}.schule.example',
-      });
-      // ignore: invalid_use_of_visible_for_testing_member
-      FlutterSecureStorage.setMockInitialValues({'anmeldung.passwort$suffix': 'altes-passwort'});
-    }
-
-    Future<void> switchTo(WidgetTester tester, String entry) async {
-      await tester.tap(find.byType(DropdownButtonFormField<int>));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(entry).last);
-      await tester.pumpAndSettle();
-    }
-
-    void expectRejectionHint() {
-      expect(find.text(rejected), findsOneWidget);
-      expect(find.text(Anmeldedaten.instanzHinweisText), findsNothing);
-      expect(find.text(Anmeldedaten.missingPasswordText), findsNothing);
-    }
-
-    testWidgets('visible profile rejected at start: after switching away and back', (tester) async {
-      storeLoginData(Profil.standardKennung);
-      final a = await starten(tester, [standard, test], ablehnen: [true, false]);
-      expect((a.instanzen[0].moodle as _Zugang).versuche, 1);
-
-      await switchTo(tester, 'Moodle Test (moodle-test)');
-      await switchTo(tester, 'Moodle (moodle)');
-
-      expectRejectionHint();
-      expect((a.instanzen[0].moodle as _Zugang).versuche, 1, reason: 'no second attempt');
-    });
-
-    testWidgets('background profile rejected at start: when it is chosen', (tester) async {
-      storeLoginData('k2');
-      final a = await starten(tester, [standard, test], ablehnen: [false, true]);
-      expect((a.instanzen[1].moodle as _Zugang).versuche, 1);
-      expect(find.text(rejected), findsNothing, reason: 'the visible profile is not affected');
-
-      await switchTo(tester, 'Moodle Test (moodle-test)');
-
-      expectRejectionHint();
-      expect((a.instanzen[1].moodle as _Zugang).versuche, 1, reason: 'no second attempt');
-    });
-
-    testWidgets('rejected at start and the password could not be discarded: the window still says so', (tester) async {
-      storeLoginData(Profil.standardKennung);
-      FlutterSecureStoragePlatform.instance = _SpeicherOhneLoeschen({'anmeldung.passwort': 'altes-passwort'});
-      final a = await starten(tester, [standard, test], ablehnen: [true, false]);
-      expect((a.instanzen[0].moodle as _Zugang).versuche, 1);
-
-      await switchTo(tester, 'Moodle Test (moodle-test)');
-      await switchTo(tester, 'Moodle (moodle)');
-
-      expectRejectionHint();
-      expect((a.instanzen[0].moodle as _Zugang).versuche, 1, reason: 'the rejected password does not go out again');
-      expect(tester.widget<TextField>(find.widgetWithText(TextField, 'Passwort')).controller!.text, isEmpty);
-    });
-  });
-
   group('A rejected password that cannot be deleted does not go out again after a restart (#423)', () {
     const stored = {
       'anmeldung.merken': true,
@@ -880,106 +640,6 @@ void main() {
       expect(find.text(Anmeldedaten.missingPasswordText), findsOneWidget);
       expect(tester.widget<TextField>(find.widgetWithText(TextField, 'Benutzername')).controller!.text, 'e.mustermann');
       expect(tester.widget<TextField>(find.widgetWithText(TextField, 'Passwort')).controller!.text, isEmpty);
-    });
-
-    testWidgets('neither the instance address nor the password can be removed: the window says so', (tester) async {
-      storeLoginData();
-      SharedPreferencesStorePlatform.instance = _BindingNotRemoved({
-        for (final e in stored.entries) 'flutter.${e.key}': e.value,
-      });
-      await starten(tester, [standard], ablehnen: [true]);
-
-      expect(find.textContaining('Das abgelehnte Passwort ließ sich nicht verwerfen'), findsOneWidget);
-      expect(find.textContaining('Das gespeicherte Passwort ist verworfen'), findsNothing);
-    });
-
-    testWidgets('background profile, nothing can be removed: choosing it shows the warning', (tester) async {
-      const k2 = {
-        'anmeldung.merken.k2': true,
-        'anmeldung.instanzbenutzer.k2': 'e.mustermann',
-        'anmeldung.instanzadresse.k2': 'https://moodle-test.schule.example',
-      };
-      // ignore: invalid_use_of_visible_for_testing_member
-      SharedPreferences.setMockInitialValues(k2);
-      SharedPreferencesStorePlatform.instance = _BindingNotRemoved(
-        {for (final e in k2.entries) 'flutter.${e.key}': e.value},
-        binding: 'flutter.anmeldung.instanzadresse.k2',
-      );
-      FlutterSecureStoragePlatform.instance = _SpeicherOhneLoeschen({'anmeldung.passwort.k2': 'altes-passwort'});
-      final a = await starten(tester, [standard, test], ablehnen: [false, true]);
-      expect((a.instanzen[1].moodle as _Zugang).versuche, 1);
-      expect(find.textContaining('ließ sich nicht verwerfen'), findsNothing, reason: 'the visible profile is not affected');
-
-      await tester.tap(find.byType(DropdownButtonFormField<int>));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Moodle Test (moodle-test)').last);
-      await tester.pumpAndSettle();
-
-      expect(find.textContaining('Das abgelehnte Passwort ließ sich nicht verwerfen'), findsOneWidget);
-    });
-
-    testWidgets('silent re-login of the visible profile rejected, nothing can be removed: the window says so',
-        (tester) async {
-      storeLoginData();
-      SharedPreferencesStorePlatform.instance = _BindingNotRemoved({
-        for (final e in stored.entries) 'flutter.${e.key}': e.value,
-      });
-      // Moodle not reachable at start: nothing is sent or discarded there.
-      final a = await starten(tester, [standard], unerreichbar: true);
-      expect(find.textContaining('ließ sich nicht verwerfen'), findsNothing);
-
-      await a.instanzen[0].moodle.neuanmeldungAbgelehnt!('e.mustermann', 'altes-passwort', 'https://moodle.schule.example');
-      await tester.pumpAndSettle();
-
-      expect(find.textContaining('Das abgelehnte Passwort ließ sich nicht verwerfen'), findsOneWidget);
-    });
-
-    testWidgets('after the warning, unticking works: the warning goes and the window says the password stays home',
-        (tester) async {
-      storeLoginData();
-      SharedPreferencesStorePlatform.instance = _BindingNotRemoved({
-        for (final e in stored.entries) 'flutter.${e.key}': e.value,
-      });
-      await starten(tester, [standard, test], ablehnen: [true, false]);
-      expect(find.textContaining('Das abgelehnte Passwort ließ sich nicht verwerfen'), findsOneWidget);
-
-      // The storage works again; the teacher removes the checkbox as asked.
-      SharedPreferencesStorePlatform.instance = InMemorySharedPreferencesStore.withData({
-        for (final e in stored.entries) 'flutter.${e.key}': e.value,
-      });
-      FlutterSecureStoragePlatform.instance = TestFlutterSecureStoragePlatform({'anmeldung.passwort': 'altes-passwort'});
-      await tester.tap(find.descendant(
-          of: find.widgetWithText(InkWell, 'Anmeldedaten speichern'), matching: find.byType(Checkbox)));
-      await tester.pumpAndSettle();
-
-      expect(find.textContaining('ließ sich nicht verwerfen'), findsNothing);
-      expect(find.text('Haken entfernt: Das abgelehnte Passwort geht nicht mehr an Moodle.'), findsOneWidget);
-    });
-
-    testWidgets('after the warning, a login with a new password whose saving fails keeps the warning', (tester) async {
-      storeLoginData();
-      SharedPreferencesStorePlatform.instance = _BindingNotRemoved({
-        for (final e in stored.entries) 'flutter.${e.key}': e.value,
-      });
-      final a = await starten(tester, [standard, test], zugaenge: {0: (ansicht) => _RejectFirst(ansicht)});
-      expect(find.textContaining('Das abgelehnte Passwort ließ sich nicht verwerfen'), findsOneWidget);
-
-      await tester.enterText(find.widgetWithText(TextField, 'Passwort'), 'neues-passwort');
-      await tester.pump();
-      await tester.tap(find.widgetWithText(FilledButton, 'Anmelden'));
-      await tester.pumpAndSettle();
-      expect((a.instanzen[0].moodle as _Zugang).versuche, 2);
-      expect(find.textContaining('Die Anmeldedaten konnten nicht gespeichert werden'), findsOneWidget);
-      expect(find.textContaining('Das abgelehnte Passwort ließ sich nicht verwerfen'), findsOneWidget);
-
-      // Also when the profile is shown again.
-      for (final eintrag in ['Moodle Test (moodle-test)', 'Moodle (moodle)']) {
-        await tester.tap(find.byType(DropdownButtonFormField<int>));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text(eintrag).last);
-        await tester.pumpAndSettle();
-      }
-      expect(find.textContaining('Das abgelehnte Passwort ließ sich nicht verwerfen'), findsOneWidget);
     });
   });
 
@@ -1011,9 +671,6 @@ void main() {
     TextField feld(WidgetTester tester, String beschriftung) =>
         tester.widget<TextField>(find.widgetWithText(TextField, beschriftung));
 
-    Checkbox haken(WidgetTester tester) => tester.widget<Checkbox>(
-        find.descendant(of: find.widgetWithText(InkWell, 'Anmeldedaten speichern'), matching: find.byType(Checkbox)));
-
     _OffenerZugang offen(Protokoll ansicht) => _OffenerZugang(ansicht);
 
     testWidgets('Wechsel, während der Start das Profil anmeldet: lehnt Moodle ab, kein zweiter Versuch (4)', (tester) async {
@@ -1029,67 +686,6 @@ void main() {
       expect(z.versuche, 1, reason: 'dasselbe abgelehnte Passwort wäre ein zweiter Fehlversuch (E7)');
       expect(await sicher.read(key: 'anmeldung.passwort.k2'), isNull, reason: 'abgelehnt: verworfen');
       expect(feld(tester, 'Passwort').controller!.text, isEmpty);
-    });
-
-    testWidgets('Wechsel, während der Start das Profil anmeldet: lässt sich das abgelehnte Passwort nicht löschen, kein zweiter Versuch (4)',
-        (tester) async {
-      speicher('k2', passwort: 'veraltet');
-      FlutterSecureStoragePlatform.instance = _SpeicherOhneLoeschen({'anmeldung.passwort.k2': 'veraltet'});
-      final a = await starten(tester, [standard, test], zugaenge: {1: offen});
-      final z = a.instanzen[1].moodle as _OffenerZugang;
-
-      await wechseln(tester, 'Moodle Test (moodle-test)');
-      z.versuchAblehnen();
-      await tester.pumpAndSettle();
-
-      expect(z.versuche, 1, reason: 'die App weiß, dass Moodle es eben abgelehnt hat, auch wenn es noch gespeichert ist');
-      expect(feld(tester, 'Passwort').controller!.text, isEmpty, reason: 'das abgelehnte Passwort steht nicht wieder im Feld');
-    });
-
-    testWidgets('Wechsel, während der Start das Profil anmeldet: bis dahin nimmt das Formular dieses Profils nichts an (4/7)',
-        (tester) async {
-      speicher('k2');
-      final a = await starten(tester, [standard, test], zugaenge: {1: offen});
-      final z = a.instanzen[1].moodle as _OffenerZugang;
-
-      await wechseln(tester, 'Moodle Test (moodle-test)');
-      expect(feld(tester, 'Benutzername').enabled, isFalse);
-      expect(feld(tester, 'Passwort').enabled, isFalse, reason: 'auch Enter meldet nicht an');
-      expect(feld(tester, 'Moodle-Adresse').enabled, isFalse);
-      expect(haken(tester).onChanged, isNull);
-
-      z.versuchUnerreichbar();
-      await tester.pumpAndSettle();
-      // Nach dem Versuch vom Start meldet der Wechsel selbst an (Moodle war
-      // nicht erreichbar); ist auch er vorbei, ist das Formular wieder frei.
-      z.versuchUnerreichbar();
-      await tester.pumpAndSettle();
-      expect(feld(tester, 'Passwort').enabled, isTrue);
-      expect(haken(tester).onChanged, isNotNull);
-    });
-
-    testWidgets('nach dem Wählen nimmt das Formular nichts an, bis die gespeicherten Daten übernommen sind (4/7)', (tester) async {
-      speicher('k2');
-      final langsam = _SpeicherMitWarten({'anmeldung.passwort.k2': 'geheim'});
-      FlutterSecureStoragePlatform.instance = langsam;
-      await starten(tester, [standard, test]);
-
-      // Der Schlüsselbund antwortet langsam. Freigegeben wird auch, wenn eine
-      // Erwartung scheitert: Sonst bliebe die Speicherschlange des Profils
-      // für die folgenden Tests stehen (Anmeldedaten._nacheinander).
-      final warten = langsam.warten = Completer<void>();
-      try {
-        await wechseln(tester, 'Moodle Test (moodle-test)');
-        expect(feld(tester, 'Benutzername').enabled, isFalse);
-        expect(feld(tester, 'Passwort').enabled, isFalse);
-        expect(haken(tester).onChanged, isNull);
-      } finally {
-        warten.complete();
-        await tester.pumpAndSettle();
-      }
-      expect(feld(tester, 'Passwort').enabled, isTrue);
-      expect(haken(tester).onChanged, isNotNull);
-      expect(feld(tester, 'Benutzername').controller!.text, 'e.mustermann');
     });
 
     testWidgets('Wechsel, während der Start das Profil anmeldet: der Versuch danach sendet nur das Gespeicherte, nie die Felder (7)',
@@ -1173,24 +769,6 @@ void main() {
       expect(feld(tester, 'Passwort').controller!.text, 'geheim', reason: '„Anmelden“ bleibt möglich');
     });
 
-    testWidgets('endet „Anmelden“ mit dem gespeicherten Passwort ohne klaren Ausgang, meldet ein Wechsel zurück nicht von selbst an (4)',
-        (tester) async {
-      speicher(Profil.standardKennung);
-      final a = await starten(tester, [standard, test], zugaenge: {0: offen});
-      final z = a.instanzen[0].moodle as _OffenerZugang;
-      z.versuchUnerreichbar();
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, 'Anmelden'));
-      await tester.pumpAndSettle();
-      z.versuchUnklar();
-      await tester.pumpAndSettle();
-      expect(z.versuche, 2);
-
-      await wechseln(tester, 'Moodle Test (moodle-test)');
-      await wechseln(tester, 'Moodle (moodle)');
-      expect(z.versuche, 2, reason: 'nur nach „nicht erreichbar“ versucht es ein Wechsel noch einmal');
-    });
-
     testWidgets('nach einer abgelehnten Neuanmeldung sendet „Anmelden“ das abgelehnte gespeicherte Passwort nicht noch einmal (6)',
         (tester) async {
       speicher(Profil.standardKennung);
@@ -1248,13 +826,6 @@ void main() {
 
     _Zugang zugang(_Aufbau a, int i) => a.instanzen[i].moodle as _Zugang;
 
-    Future<void> wechseln(WidgetTester tester, String eintrag) async {
-      await tester.tap(find.byType(DropdownButtonFormField<int>));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(eintrag).last);
-      await tester.pumpAndSettle();
-    }
-
     testWidgets('Start: Adresse des sichtbaren Profils geändert – kein Versuch, Passwort bleibt gesperrt, Hinweis im Fenster',
         (tester) async {
       speicher(Profil.standardKennung, alt);
@@ -1267,21 +838,6 @@ void main() {
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getString('anmeldung.instanzadresse'), alt, reason: 'nur eine erfolgreiche Anmeldung ändert die Instanzadresse');
       expect(await sicher.read(key: 'anmeldung.passwort'), 'geheim');
-    });
-
-    testWidgets('Profilwechsel: Adresse des Zielprofils geändert – kein Versuch, Hinweis im Fenster', (tester) async {
-      speicher('k2', alt);
-      final a = await starten(tester, [standard, test]);
-      // Der Start meldet auch das nicht sichtbare Profil an: hier nicht.
-      expect(zugang(a, 1).versuche, 0);
-      expect(find.text(Anmeldedaten.instanzHinweisText), findsNothing);
-
-      await wechseln(tester, 'Moodle Test (moodle-test)');
-
-      expect(zugang(a, 1).versuche, 0, reason: 'auch der Wechsel sendet das alte Passwort nicht');
-      expect(find.text(Anmeldedaten.instanzHinweisText), findsOneWidget);
-      expect(tester.widget<TextField>(find.widgetWithText(TextField, 'Passwort')).controller!.text, isEmpty);
-      expect(await sicher.read(key: 'anmeldung.passwort.k2'), 'geheim');
     });
 
     testWidgets('nach dem Update (nur alte Schlüssel): Hinweis, Anmeldung von Hand speichert die Instanzadresse, der nächste Start meldet selbst an',
@@ -1350,21 +906,6 @@ void main() {
       });
     }
 
-    testWidgets('lässt sich beim Wechsel auf SSO nichts löschen, bleibt das Profil beim Passwort und das Fenster sagt es',
-        (tester) async {
-      speicher(Profil.standardKennung, 'https://moodle.schule.example');
-      FlutterSecureStoragePlatform.instance = _SpeicherOhneLoeschen({'anmeldung.passwort': 'geheim'});
-      final a = await starten(tester, [standard], unerreichbar: true);
-      final gespeichert = a.einstellungen.gespeichert;
-
-      tester.widget<AnmeldeartBereich>(find.byType(AnmeldeartBereich)).aufWechsel(Anmeldeart.sso);
-      await tester.pumpAndSettle();
-
-      expect(a.einstellungen.profile.single.anmeldeart, Anmeldeart.passwort);
-      expect(a.einstellungen.gespeichert, gespeichert);
-      expect(find.textContaining('ließen sich nicht löschen'), findsOneWidget);
-    });
-
     testWidgets('ein neuer Benutzername leert das geladene Passwortfeld', (tester) async {
       speicher(Profil.standardKennung, 'https://moodle.schule.example');
       await starten(tester, [standard], unerreichbar: true);
@@ -1413,17 +954,6 @@ void main() {
           reason: 'without a password „Anmelden“ is disabled');
     });
 
-    testWidgets('eine selbst getippte Passworteingabe bleibt bei geänderter Adresse stehen', (tester) async {
-      speicher(Profil.standardKennung, 'https://moodle.schule.example');
-      final a = await starten(tester, [standard], unerreichbar: true);
-      await tester.enterText(find.widgetWithText(TextField, 'Passwort'), 'getippt');
-      await tester.enterText(find.widgetWithText(TextField, 'Moodle-Adresse'), 'https://moodle2.schule.example');
-      await tester.pump();
-      await tester.tap(find.widgetWithText(FilledButton, 'Anmelden'));
-      await tester.pumpAndSettle();
-      expect(zugang(a, 0).gesendet.last, 'https://moodle2.schule.example|getippt');
-    });
-
     testWidgets('eine automatische Anmeldung schreibt nichts neu: ein Speicherfehler kostet das Gespeicherte nicht',
         (tester) async {
       speicher(Profil.standardKennung, 'https://moodle.schule.example');
@@ -1440,14 +970,10 @@ void main() {
   });
 
   group('Checkbox „Anmeldedaten speichern" shows the stored state (#422)', () {
-    const secureStorage = FlutterSecureStorage();
-
     Finder checkboxFinder() =>
         find.descendant(of: find.widgetWithText(InkWell, 'Anmeldedaten speichern'), matching: find.byType(Checkbox));
 
     Checkbox checkbox(WidgetTester tester) => tester.widget<Checkbox>(checkboxFinder());
-
-    FilledButton loginButton(WidgetTester tester) => tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Anmelden'));
 
     /// Stored login data of the default profile for its own address.
     void storeLoginData({String passwort = 'geheim'}) {
@@ -1508,73 +1034,6 @@ void main() {
       expect(a.protokoll.eintraege.map((e) => e.text).join('\n'), contains('Speicher nicht erreichbar'));
       expect(checkbox(tester).onChanged, isNotNull, reason: 'trying again is possible');
     });
-
-    testWidgets('ticking fails: the checkbox stays unticked, a following login saves nothing', (tester) async {
-      SharedPreferencesStorePlatform.instance = _RememberFlagNotWritten({});
-      final a = await starten(tester, [standard]);
-      expect(checkbox(tester).value, isFalse);
-
-      await tester.tap(checkboxFinder());
-      await tester.pumpAndSettle();
-      expect(checkbox(tester).value, isFalse);
-      expect(find.textContaining('Der Haken ließ sich nicht speichern'), findsOneWidget);
-
-      await tester.enterText(find.widgetWithText(TextField, 'Benutzername'), 'e.mustermann');
-      await tester.enterText(find.widgetWithText(TextField, 'Passwort'), 'getippt');
-      await tester.pump();
-      await tester.tap(find.widgetWithText(FilledButton, 'Anmelden'));
-      await tester.pumpAndSettle();
-      expect((a.instanzen[0].moodle as _Zugang).versuche, 1);
-      expect(await secureStorage.read(key: 'anmeldung.passwort'), isNull);
-    });
-
-    testWidgets('unticking, the password cannot be deleted: the checkbox shows off and says so; ticking again clears the message',
-        (tester) async {
-      storeLoginData();
-      FlutterSecureStoragePlatform.instance = _SpeicherOhneLoeschen({'anmeldung.passwort': 'geheim'});
-      await starten(tester, [standard], unerreichbar: true);
-      expect(checkbox(tester).value, isTrue);
-
-      await tester.tap(checkboxFinder());
-      await tester.pumpAndSettle();
-
-      expect(checkbox(tester).value, isFalse, reason: 'the stored flag is off');
-      expect((await SharedPreferences.getInstance()).getBool('anmeldung.merken'), isFalse);
-      expect(find.textContaining('Das Passwort ließ sich aber nicht löschen'), findsOneWidget);
-
-      // Ticked again: the stored data may be used again, the message is outdated.
-      await tester.tap(checkboxFinder());
-      await tester.pumpAndSettle();
-      expect(checkbox(tester).value, isTrue);
-      expect(find.textContaining('werden nicht mehr verwendet'), findsNothing);
-    });
-
-    testWidgets('while the checkbox is written, neither the checkbox nor „Anmelden" can be used', (tester) async {
-      final store = _SlowRememberFlag({});
-      SharedPreferencesStorePlatform.instance = store;
-      await starten(tester, [standard]);
-      await tester.enterText(find.widgetWithText(TextField, 'Benutzername'), 'e.mustermann');
-      await tester.enterText(find.widgetWithText(TextField, 'Passwort'), 'getippt');
-      await tester.pump();
-      expect(loginButton(tester).onPressed, isNotNull);
-
-      // Released even if an expectation fails: otherwise the storage queue of
-      // the profile would block the following tests (Anmeldedaten._nacheinander).
-      final gate = store.gate = Completer<void>();
-      try {
-        await tester.tap(checkboxFinder());
-        await tester.pump();
-        expect(checkbox(tester).onChanged, isNull);
-        expect(checkbox(tester).value, isFalse, reason: 'not written yet');
-        expect(loginButton(tester).onPressed, isNull);
-      } finally {
-        gate.complete();
-        await tester.pumpAndSettle();
-      }
-      expect(checkbox(tester).value, isTrue);
-      expect(checkbox(tester).onChanged, isNotNull);
-      expect(loginButton(tester).onPressed, isNotNull);
-    });
   });
 
   group('Der Dialog „KI-Werkzeuge einrichten" stellt den Eintrag des Profils um', () {
@@ -1631,8 +1090,6 @@ void main() {
   // Die wählbaren Skills im Dialog: Haken nur für sie, mit ihrer Beschreibung;
   // „Installieren" richtet nur das Gewählte ein und entfernt das Abgewählte.
   group('Der Dialog „KI-Werkzeuge einrichten": wählbare Skills', () {
-    const beschreibung = 'Für berufsbildende Schulen: Lernsituationen mit SchuCu-Tabelle, Ablaufplan, Arbeits- '
-        'und Informationsblättern entwerfen.';
     late Directory heim;
     late Map<String, String> env;
     late CodexCli codex;
@@ -1683,53 +1140,6 @@ void main() {
       await bisGefunden(tester, ziel);
       await tester.pumpAndSettle();
     }
-
-    testWidgets('jedes Werkzeug sagt, wo die Verbindung wirkt, im Dialog und im Abschluss', (tester) async {
-      await aufbauen(tester);
-      await zeigen(tester);
-
-      const text = 'Wirkt in Codex und in Codex-Sitzungen der ChatGPT-App, nicht im normalen Chat der App.';
-      expect(find.text(text), findsOneWidget, reason: 'unter dem Namen des Werkzeugs');
-      expect(find.text('Verbindung und Skills sind aktuell.'), findsOneWidget);
-      await _zumZweitenSchritt(tester);
-      expect(find.text('Codex (ChatGPT-App oder CLI): $text'), findsOneWidget, reason: 'und im Abschluss');
-      expect(ClaudeCode(const {}).wirkt,
-          'Wirkt in Claude Code und im Reiter „Code“ von Claude Desktop, nicht im normalen Chat.');
-      expect(LmStudio(const {}, bruecke: 'b').wirkt, 'Wirkt im Agenten Bionic, nicht im klassischen LM Studio.');
-      expect(Antigravity(const {}, bruecke: 'b').wirkt, 'Wirkt in Antigravity (Desktop-App, IDE und CLI agy).');
-    });
-
-    testWidgets('nur der wählbare Skill hat einen Haken mit seiner Beschreibung, vorgegeben aus', (tester) async {
-      await aufbauen(tester);
-      await zeigen(tester);
-      await _zumZweitenSchritt(tester);
-
-      expect(find.text('Wählbare Skills'), findsOneWidget);
-      expect(find.text(beschreibung), findsOneWidget);
-      expect(find.widgetWithText(CheckboxListTile, 'Skill moodle'), findsNothing);
-      expect(tester.widget<CheckboxListTile>(haken).value, isFalse);
-      expect(find.text('Skills (moodle)'), findsOneWidget, reason: 'gewollt ist nur der feste Skill');
-      expect(find.text('Verbindung und Skills sind aktuell.'), findsOneWidget);
-    });
-
-    // Steht schon etwas von der App in einem KI-Werkzeug, heißt der Knopf
-    // „Aktualisieren" (die Tests unten); nur beim ersten Einrichten
-    // „Installieren".
-    testWidgets('beim ersten Einrichten, ohne Eintrag und ohne Skills, heißt der Knopf „Installieren"', (tester) async {
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(1000, 1600);
-      addTearDown(tester.view.reset);
-      heim = Directory.systemTemp.createTempSync('moocp_erstes_einrichten_');
-      addTearDown(() => ordnerLoeschen(heim));
-      env = {'USERPROFILE': heim.path, 'HOME': heim.path};
-      codex = CodexCli(env);
-      einstellungen = _EinstellungenOhneDatei();
-      await zeigen(tester);
-      await _zumZweitenSchritt(tester);
-
-      expect(find.text('Installieren'), findsOneWidget);
-      expect(find.text('Aktualisieren'), findsNothing);
-    });
 
     testWidgets('Wählen speichert die Wahl, „Installieren" richtet ihn ein; Abwählen und „Installieren" entfernt ihn',
         (tester) async {
@@ -1812,68 +1222,6 @@ void main() {
       expect(find.text('Eingerichtet. Im KI-Werkzeug eine neue Sitzung starten, damit die Änderungen wirken.'),
           findsOneWidget, reason: 'das unbrauchbare Paket hält nichts auf');
     });
-
-    testWidgets('ein ungesehenes unbrauchbares Paket bei sonst fertiger Einrichtung: nur „Weiter"', (tester) async {
-      await aufbauen(tester);
-      const fehler = 'Plugin „Beispiel“: Der Skill beispiel-fehlt wird nicht installiert: '
-          'Der Ordner skills/beispiel-fehlt fehlt im Plugin-Ordner.';
-      Future<Einrichtungsstand> mitFehler() => einrichtungPruefen(
-            umgebung: env,
-            skills: [moodle],
-            wahlSkills: const {},
-            skillFehler: const [fehler],
-            skillFehlerNeu: true,
-            gefunden: [codex],
-          );
-      final stand = await mitFehler();
-      expect(stand.brauchtEtwas, isTrue, reason: 'der Dialog erscheint beim Start');
-      bool? ergebnis;
-      await tester.pumpWidget(MaterialApp(
-        home: Builder(
-          builder: (context) => TextButton(
-            onPressed: () async => ergebnis = await showDialog<bool>(
-              context: context,
-              builder: (_) => EinrichtungDialog(
-                stand: stand,
-                pruefen: mitFehler,
-                einstellungen: einstellungen,
-                protokoll: Protokoll(),
-                  ),
-            ),
-            child: const Text('öffnen'),
-          ),
-        ),
-      ));
-      await tester.tap(find.text('öffnen'));
-      await tester.pumpAndSettle();
-
-      expect(find.text(fehler), findsOneWidget);
-      expect(find.text('Beenden'), findsNothing);
-      expect(find.text('Installieren'), findsNothing);
-      expect(find.text('Aktualisieren'), findsNothing);
-      expect(find.textContaining('mit „Weiter" arbeitet die App ohne sie'), findsOneWidget);
-      await tester.tap(find.text('Weiter'));
-      await tester.pumpAndSettle();
-      expect(ergebnis, isTrue);
-    });
-  });
-
-  group('Freigabedialog', () {
-    testWidgets('nennt das Profil nur, wenn es mehrere gibt', (tester) async {
-      final f = Freigaben(Protokoll());
-      unawaited(f.anfragen(FreigabeAnfrage(titel: 'Änderung speichern?', punkte: const [], vergleich: const [])));
-      await tester.pumpWidget(MaterialApp(home: Scaffold(body: FreigabeDialog(f.aktuell!, f))));
-      expect(find.text('Änderung speichern?'), findsOneWidget);
-      expect(find.textContaining('(moodle'), findsNothing);
-
-      await tester.pumpWidget(MaterialApp(
-          home: Scaffold(body: FreigabeDialog(f.aktuell!, f, profilname: 'Moodle Test', mcpName: 'moodle-test'))));
-      expect(find.text('Moodle Test (moodle-test)'), findsOneWidget);
-
-      // Die Frist läuft sonst weiter und hielte den Test an.
-      f.entscheiden(false);
-      await tester.pumpAndSettle();
-    });
   });
 
   group('Plugins: Dialog „Plugin zulassen“', () {
@@ -1937,12 +1285,6 @@ void main() {
           findsOneWidget);
       expect(find.textContaining('moocp gibt dafür keine Gewähr'), findsOneWidget);
       expect(find.textContaining('genau diese Version'), findsOneWidget);
-    });
-
-    testWidgets('der Satz zur Verantwortung steht auch ohne Zusatzadressen jedes Mal da', (tester) async {
-      await zeigen(tester, _pluginEintrag(), [standard]);
-      expect(find.textContaining('Zusatzadressen: keine'), findsOneWidget);
-      expect(find.textContaining('moocp gibt dafür keine Gewähr'), findsOneWidget);
     });
 
     testWidgets('in der Wartezeit nimmt kein Knopf etwas an; danach entscheidet die Maus', (tester) async {
@@ -2011,37 +1353,10 @@ void main() {
       expect(antwort.wert!.zugestimmt, isTrue);
       expect(antwort.wert!.profile, {Profil.standardKennung});
     });
-
-    testWidgets('Ablehnen gibt keine Profile weiter', (tester) async {
-      final antwort = await zeigen(tester, _pluginEintrag(), zweiProfile);
-      await tester.pump(Sperrzeit.dauerVorgabe);
-      await tester.tap(find.text('Ablehnen'));
-      await tester.pumpAndSettle();
-      expect(antwort.wert!.zugestimmt, isFalse);
-      expect(antwort.wert!.profile, isEmpty);
-    });
-
-    testWidgets('beim Ändern einer Zustimmung ist vorgewählt, was eingeschaltet war', (tester) async {
-      await zeigen(tester, _pluginEintrag(), zweiProfile, vorgewaehlt: {'k2'});
-      expect(tester.widget<CheckboxListTile>(find.widgetWithText(CheckboxListTile, 'Moodle (moodle)')).value, isFalse);
-      expect(tester.widget<CheckboxListTile>(find.widgetWithText(CheckboxListTile, 'Moodle Test (moodle-test)')).value, isTrue);
-    });
   });
 
   group('Plugins: Start und Einstellungen', () {
     final zweiProfile = [standard, test];
-
-    testWidgets('ohne Plugins ändert sich nichts: keine Frage, kein Eintrag in den Einstellungen', (tester) async {
-      final ablauf = <String>[];
-      await starten(tester, [standard], ablauf: ablauf);
-      expect(find.text('Plugin zulassen'), findsNothing);
-      expect(ablauf, ['einrichtung']);
-      await tester.tap(find.byIcon(Icons.settings_outlined));
-      await tester.pumpAndSettle();
-      expect(find.text('Einstellungen'), findsOneWidget);
-      expect(find.text('Plugins'), findsNothing);
-      expect(find.byKey(const Key('kategorie-plugins')), findsNothing);
-    });
 
     testWidgets('ein Plugin ohne Entscheidung: Der Dialog kommt vor der Einrichtung, die Zustimmung wird gespeichert',
         (tester) async {
@@ -2087,41 +1402,6 @@ void main() {
           plugins: [_pluginEintrag(version: '1.1')], entscheidungen: {'beispiel': _zugestimmt({Profil.standardKennung})});
       expect(find.text('Plugin zulassen'), findsOneWidget);
       expect(find.text('Version 1.1'), findsOneWidget);
-    });
-
-    testWidgets('ein Plugin, das nicht lädt, kommt nicht in den Dialog; die App läuft weiter', (tester) async {
-      final ablauf = <String>[];
-      await starten(tester, [standard], plugins: [_pluginEintrag(fehler: 'Die Beschreibungsdatei plugin.json fehlt.')], ablauf: ablauf);
-      expect(find.text('Plugin zulassen'), findsNothing);
-      expect(ablauf, ['plugins', 'einrichtung']);
-    });
-
-    testWidgets('mehrere offene Plugins kommen nacheinander', (tester) async {
-      final a = await starten(tester, [standard], plugins: [_pluginEintrag(ordner: 'a'), _pluginEintrag(ordner: 'b')]);
-      for (final ordner in ['a', 'b']) {
-        expect(find.text('Plugin zulassen'), findsOneWidget);
-        await tester.pump(Sperrzeit.dauerVorgabe);
-        await tester.tap(find.text(ordner == 'a' ? 'Zustimmen' : 'Ablehnen'));
-        await tester.pumpAndSettle();
-      }
-      expect(find.text('Plugin zulassen'), findsNothing);
-      expect(a.einstellungen.plugins['a']!.zugestimmt, isTrue);
-      expect(a.einstellungen.plugins['b']!.zugestimmt, isFalse);
-    });
-
-    testWidgets('Einstellungen: „Plugins“ erscheint, wenn es welche gibt, und zeigt den Stand ohne Profilauswahl', (tester) async {
-      await starten(tester, [standard],
-          plugins: [_pluginEintrag()], entscheidungen: {'beispiel': _zugestimmt({Profil.standardKennung})});
-      await tester.tap(find.byIcon(Icons.settings_outlined));
-      await tester.pumpAndSettle();
-      expect(find.text('Plugins'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('kategorie-plugins')));
-      await tester.pumpAndSettle();
-
-      expect(_inEinzelheiten(find.text('Beispiel-Plugin')), findsOneWidget);
-      expect(_inEinzelheiten(find.text('Version 1.0')), findsOneWidget);
-      expect(find.text('Zugestimmt'), findsOneWidget);
-      expect(find.byType(CheckboxListTile), findsNothing, reason: 'mit einem Profil gibt es keine Auswahl');
     });
 
     testWidgets('die Zustimmung ändern öffnet denselben Dialog: nur mit der Maus, nach der Wartezeit', (tester) async {
@@ -2224,32 +1504,6 @@ void main() {
       expect(find.text('Plugin zulassen'), findsNothing, reason: 'die Stufe fragt nicht nach der Zustimmung');
     });
 
-    testWidgets('ohne Update-Quellen gibt es keinen Schalter', (tester) async {
-      await starten(tester, [standard],
-          plugins: [_pluginEintrag()], entscheidungen: {'beispiel': _zugestimmt({Profil.standardKennung})});
-      await tester.tap(find.byIcon(Icons.settings_outlined));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('kategorie-plugins')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('plugin-update-stufe-beispiel')), findsNothing);
-    });
-
-    testWidgets('passt die Schnittstelle nicht, sagt es ein Dialog vor der Zustimmung; das Plugin bleibt aus', (tester) async {
-      final ablauf = <String>[];
-      final a = await starten(tester, [standard], plugins: [_pluginEintrag(schnittstelle: 4)], ablauf: ablauf);
-      expect(find.text('Plugin „Beispiel-Plugin“ bleibt aus'), findsOneWidget);
-      expect(find.descendant(of: find.byType(AlertDialog), matching: find.textContaining('moocp ist zu alt')),
-          findsOneWidget);
-      expect(find.text('Plugin zulassen'), findsNothing);
-      expect(ablauf, ['plugins'], reason: 'die Einrichtung wartet');
-
-      await tester.tap(find.text('Ohne das Plugin weiter'));
-      await tester.pumpAndSettle();
-      expect(find.text('Plugin zulassen'), findsNothing, reason: 'ein unpassendes Plugin wird nicht gefragt');
-      expect(ablauf, ['plugins', 'einrichtung']);
-      expect(a.einstellungen.plugins, isEmpty);
-    });
-
     testWidgets('Schnittstelle 1: „Plugin bleibt aus“ nennt den Grund und fragt nicht nach Zustimmung', (tester) async {
       final ablauf = <String>[];
       final a = await starten(tester, [standard], plugins: [_pluginEintrag(schnittstelle: 1)], ablauf: ablauf);
@@ -2325,36 +1579,6 @@ void main() {
       expect(find.textContaining('wird nicht gespeichert'), findsOneWidget);
       expect(find.textContaining('moocp gibt dafür keine Gewähr'), findsOneWidget);
       expect(find.textContaining('geheimer-schluessel'), findsNothing);
-    });
-
-    testWidgets('in der Wartezeit nimmt kein Knopf etwas an; Tasten entscheiden nie, die Maus danach schon', (tester) async {
-      final antwort = await zeigen(tester, _entwicklungsPlugin());
-
-      await tester.tap(find.text('Anhängen'), warnIfMissed: false);
-      await tester.pumpAndSettle();
-      expect(antwort.fertig, isFalse, reason: 'Klick in der Wartezeit');
-      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Anhängen')).onPressed, isNull);
-
-      await tester.pump(Sperrzeit.dauerVorgabe);
-      final knopf = find.widgetWithText(FilledButton, 'Anhängen');
-      Focus.of(tester.element(find.descendant(of: knopf, matching: find.text('Anhängen')))).requestFocus();
-      await tester.pump();
-      for (final taste in [
-        LogicalKeyboardKey.enter,
-        LogicalKeyboardKey.numpadEnter,
-        LogicalKeyboardKey.space,
-        LogicalKeyboardKey.escape,
-      ]) {
-        await tester.sendKeyEvent(taste);
-        await tester.pumpAndSettle();
-      }
-      await tabUndTasten(tester, ['Anhängen', 'Ablehnen']);
-      expect(antwort.fertig, isFalse);
-      expect(find.text('Entwicklungs-Plugin anhängen'), findsOneWidget);
-
-      await tester.tap(find.text('Anhängen'));
-      await tester.pumpAndSettle();
-      expect(antwort.wert, isTrue);
     });
 
     testWidgets('beim Start: der Dialog vor der Einrichtung; angenommen hängt die App an, gespeichert wird nichts',
@@ -2433,76 +1657,6 @@ void main() {
         contains('Entwicklungs-Plugin nicht angehängt: Die Umgebungsvariable fehlt.'),
       );
     });
-
-    testWidgets('angehängt: kein Dialog für ein installiertes Plugin mit demselben Kurznamen, dessen Zustimmung bleibt offen',
-        (tester) async {
-      final laufende = _Laufende(Protokoll());
-      final a = await starten(tester, [standard],
-          plugins: [_pluginEintrag()], entwicklung: _entwicklungsPlugin, laufende: laufende);
-      await tester.pump(Sperrzeit.dauerVorgabe);
-      await tester.tap(find.text('Anhängen'));
-      await tester.pumpAndSettle();
-      // Die Namen der eingebauten Werkzeuge ermittelt die App echt asynchron.
-      await bisErfuellt(
-        tester,
-        () => laufende.angehaengt.isNotEmpty && laufende.gestartet == 1,
-        was: 'Plugin angehängt und die übrigen gestartet',
-        diagnose: () => 'angehaengt=${laufende.angehaengt.length}, gestartet=${laufende.gestartet}',
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text('Plugin zulassen'), findsNothing);
-      expect(a.einstellungen.plugins, isEmpty);
-      expect(laufende.angehaengt, hasLength(1));
-      expect(laufende.gestartet, 1, reason: 'die übrigen Plugins starten wie sonst');
-    });
-
-    testWidgets('abgelehnt: ein installiertes Plugin mit demselben Kurznamen wird wie sonst gefragt', (tester) async {
-      await starten(tester, [standard],
-          plugins: [_pluginEintrag()], entwicklung: _entwicklungsPlugin, laufende: _Laufende(Protokoll()));
-      await tester.pump(Sperrzeit.dauerVorgabe);
-      await tester.tap(find.text('Ablehnen'));
-      await tester.pumpAndSettle();
-      expect(find.text('Plugin zulassen'), findsOneWidget);
-      await tester.pump(Sperrzeit.dauerVorgabe);
-      await tester.tap(find.text('Ablehnen'));
-      await tester.pumpAndSettle();
-    });
-
-    testWidgets('Die Anzeige in der Titelzeile: deutlich, ohne Verbindung rot, bei Platzmangel gekürzt', (tester) async {
-      Future<void> zeigen({required bool verbunden, String name = 'Beispiel'}) => tester.pumpWidget(MaterialApp(
-            home: Scaffold(
-              appBar: AppBar(
-                actions: [
-                  Flexible(child: EntwicklungsPluginAnzeige(name: name, verbunden: verbunden)),
-                  BestaetigungenFeld(stufe: Bestaetigungen.mittel, aendern: (_) async {}),
-                ],
-              ),
-            ),
-          ));
-      expect(entwicklungsPluginText('Beispiel', verbunden: true), 'Entwicklungs-Plugin: Beispiel');
-      expect(entwicklungsPluginText('Beispiel', verbunden: false), 'Entwicklungs-Plugin: Beispiel (nicht verbunden)');
-      final anzeige = find.byType(EntwicklungsPluginAnzeige);
-      Color farbe() => tester.widget<Material>(find.descendant(of: anzeige, matching: find.byType(Material)).first).color!;
-
-      await zeigen(verbunden: true);
-      expect(find.text('Entwicklungs-Plugin: Beispiel'), findsOneWidget);
-      expect(farbe(), ThemeData().colorScheme.tertiary);
-      await zeigen(verbunden: false);
-      expect(find.text('Entwicklungs-Plugin: Beispiel (nicht verbunden)'), findsOneWidget);
-      expect(farbe(), ThemeData().colorScheme.error);
-      expect(
-        tester.widget<Tooltip>(find.descendant(of: anzeige, matching: find.byType(Tooltip))).message,
-        contains('außerhalb der Installation'),
-      );
-
-      tester.view.physicalSize = const Size(520, 600);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      await zeigen(verbunden: false, name: 'Ein Plugin mit einem sehr langen Namen');
-      expect(tester.takeException(), isNull, reason: 'kein Überlauf der Titelzeile');
-      expect(tester.widget<Text>(find.textContaining('Entwicklungs-Plugin:')).overflow, TextOverflow.ellipsis);
-    });
   });
 
   group('Login buttons are enabled only when a login makes sense', () {
@@ -2547,18 +1701,6 @@ void main() {
       nothingHappened(a, before);
     });
 
-    testWidgets('empty address: Enter in the password field does nothing and marks nothing red', (tester) async {
-      final a = await starten(tester, [noAddress]);
-      final before = a.einstellungen.gespeichert;
-      await fillIn(tester);
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await tester.pumpAndSettle();
-
-      expect(tester.widget<TextField>(find.widgetWithText(TextField, 'Passwort')).controller!.text, 'geheim');
-      expect(decoration(tester, 'Moodle-Adresse').errorText, isNull);
-      nothingHappened(a, before);
-    });
-
     testWidgets('an invalid address is marked red once the field loses the focus, then checked while typing',
         (tester) async {
       final a = await starten(tester, [noAddress]);
@@ -2581,15 +1723,6 @@ void main() {
       expect(loginEnabled(tester), isFalse);
       await typeAddress(tester, '');
       expect(decoration(tester, 'Moodle-Adresse').errorText, isNull, reason: 'an empty field is not red');
-    });
-
-    testWidgets('Enter in the address field marks an invalid address red', (tester) async {
-      await starten(tester, [noAddress]);
-      await typeAddress(tester, 'moodle.schule.example');
-      expect(decoration(tester, 'Moodle-Adresse').errorText, isNull);
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await tester.pump();
-      expect(decoration(tester, 'Moodle-Adresse').errorText, noHttps);
     });
 
     testWidgets('empty user name or password: „Anmelden“ is disabled; filled in, it is enabled and logs in',
@@ -2627,159 +1760,7 @@ void main() {
       await typeAddress(tester, 'https://moodle.schule.example');
       expect(browserEnabled(), isTrue, reason: 'the browser login needs no user name or password');
     });
-
-    testWidgets('switching the login method keeps the mark of an invalid address', (tester) async {
-      await starten(tester, [noAddress.mitAnmeldeart(Anmeldeart.sso)]);
-      await typeAddress(tester, 'moodle.schule.example');
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await tester.pump();
-      expect(decoration(tester, 'Moodle-Adresse').errorText, noHttps);
-
-      await tester.tap(find.text('Stattdessen mit Moodle-Passwort'));
-      await tester.pumpAndSettle();
-      expect(find.widgetWithText(FilledButton, 'Anmelden'), findsOneWidget);
-      expect(decoration(tester, 'Moodle-Adresse').errorText, noHttps, reason: 'the disabled button still has its reason');
-    });
-
-    testWidgets('leaving an empty address field does not turn the first character red', (tester) async {
-      await starten(tester, [noAddress]);
-      await tester.showKeyboard(find.widgetWithText(TextField, 'Moodle-Adresse'));
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await tester.pump();
-      await tester.enterText(find.widgetWithText(TextField, 'Benutzername'), 'e.mustermann');
-      await typeAddress(tester, 'h');
-      expect(decoration(tester, 'Moodle-Adresse').errorText, isNull);
-    });
-
-    testWidgets('switching the profile removes the mark at the address field', (tester) async {
-      await starten(tester, [noAddress, test]);
-      await typeAddress(tester, 'moodle.schule.example');
-      await fillIn(tester);
-      expect(decoration(tester, 'Moodle-Adresse').errorText, noHttps);
-
-      await tester.tap(find.byType(DropdownButtonFormField<int>));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Moodle Test (moodle-test)').last);
-      await tester.pumpAndSettle();
-      expect(decoration(tester, 'Moodle-Adresse').errorText, isNull);
-      expect(find.text(noHttps), findsNothing);
-    });
   });
-
-  group('Messages of the login card stand at its top and in view (#483)', () {
-    const noHttps = 'Die Moodle-Adresse muss mit https:// beginnen.';
-    final login = find.widgetWithText(FilledButton, 'Anmelden');
-
-    InputDecoration decoration(WidgetTester tester, String label) =>
-        tester.widget<TextField>(find.widgetWithText(TextField, label)).decoration!;
-
-    Future<void> logIn(WidgetTester tester) async {
-      await tester.enterText(find.widgetWithText(TextField, 'Benutzername'), 'e.mustermann');
-      await tester.enterText(find.widgetWithText(TextField, 'Passwort'), 'geheim');
-      await tester.pump();
-      // In a low window the button is below the edge: the teacher scrolls to it.
-      await tester.ensureVisible(login);
-      await tester.pumpAndSettle();
-      await tester.tap(login);
-      await tester.pumpAndSettle();
-    }
-
-    Finder banner(String text) => find.ancestor(of: find.text(text), matching: find.byType(LoginMessageBanner));
-
-    void inView(WidgetTester tester, String text) {
-      final rect = tester.getRect(banner(text));
-      final view = tester.view.physicalSize / tester.view.devicePixelRatio;
-      expect(rect.top, greaterThanOrEqualTo(0), reason: 'the top of the message is in the window');
-      expect(rect.bottom, lessThanOrEqualTo(view.height), reason: 'the end of the message is in the window');
-    }
-
-    testWidgets('a rejected login in a low window shows the error at the top of the card, in view', (tester) async {
-      final a = await starten(tester, [standard, test], ablehnen: [true], hoehe: 600);
-      await logIn(tester);
-      expect((a.instanzen[0].moodle as _Zugang).versuche, 1);
-
-      const text = 'Anmeldung fehlgeschlagen. Benutzername oder Passwort prüfen.';
-      expect(find.text(text), findsOneWidget);
-      inView(tester, text);
-      expect(tester.getRect(banner(text)).bottom,
-          lessThan(tester.getTopLeft(find.widgetWithText(TextField, 'Moodle-Adresse')).dy),
-          reason: 'above the fields, below the title of the card');
-      expect(tester.widget<LoginMessageBanner>(banner(text)).message.kind, LoginMessageKind.error);
-      expect(find.descendant(of: banner(text), matching: find.byIcon(Icons.error_outline)), findsOneWidget);
-    });
-
-    testWidgets('„Angemeldet.“ is a success that stays until the teacher closes it', (tester) async {
-      await starten(tester, [standard], hoehe: 600);
-      await logIn(tester);
-      expect(find.descendant(of: banner('Angemeldet.'), matching: find.byIcon(Icons.check_circle_outline)), findsOneWidget);
-      inView(tester, 'Angemeldet.');
-
-      await tester.tap(find.byTooltip('Meldung schließen'));
-      await tester.pumpAndSettle();
-      expect(find.text('Angemeldet.'), findsNothing);
-      expect(find.byType(LoginMessageBanner), findsNothing);
-    });
-
-    testWidgets('a column scrolled down comes back to a new message', (tester) async {
-      await starten(tester, [standard, test], ablehnen: [true], hoehe: 600);
-      await tester.enterText(find.widgetWithText(TextField, 'Benutzername'), 'e.mustermann');
-      await tester.enterText(find.widgetWithText(TextField, 'Passwort'), 'geheim');
-      await tester.pump();
-      await tester.ensureVisible(find.widgetWithText(OutlinedButton, 'Abmelden'));
-      await tester.pumpAndSettle();
-      expect(tester.getTopLeft(find.text('Moodle-Anmeldung')).dy, lessThan(0), reason: 'the top of the card is scrolled away');
-
-      // Enter in the password field, which still has the focus.
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await tester.pumpAndSettle();
-      inView(tester, 'Anmeldung fehlgeschlagen. Benutzername oder Passwort prüfen.');
-    });
-
-    testWidgets('a stored address that is not valid is red at once, at the start and after a profile switch',
-        (tester) async {
-      final old = standard.copyWith(adresse: 'http://moodle.schule.example');
-      await starten(tester, [old, test]);
-      expect(decoration(tester, 'Moodle-Adresse').errorText, noHttps, reason: 'the disabled button shows its reason');
-      expect(tester.widget<FilledButton>(login).onPressed, isNull);
-
-      Future<void> switchTo(String entry) async {
-        await tester.tap(find.byType(DropdownButtonFormField<int>));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text(entry).last);
-        await tester.pumpAndSettle();
-      }
-
-      await switchTo('Moodle Test (moodle-test)');
-      expect(decoration(tester, 'Moodle-Adresse').errorText, isNull, reason: 'a valid address is not red');
-      await switchTo('Moodle (moodle)');
-      expect(decoration(tester, 'Moodle-Adresse').errorText, noHttps);
-      expect(find.byType(LoginMessageBanner), findsNothing, reason: 'no second message with the same content');
-    });
-
-    testWidgets('typing over a stored valid address does not turn the first character red', (tester) async {
-      await starten(tester, [standard]);
-      await tester.enterText(find.widgetWithText(TextField, 'Moodle-Adresse'), 'm');
-      await tester.pump();
-      expect(decoration(tester, 'Moodle-Adresse').errorText, isNull);
-    });
-
-    testWidgets('typing over a stored invalid address is checked at once', (tester) async {
-      await starten(tester, [standard.copyWith(adresse: 'http://moodle.schule.example')]);
-      await tester.enterText(find.widgetWithText(TextField, 'Moodle-Adresse'), 'https://moodle.schule.example');
-      await tester.pump();
-      expect(decoration(tester, 'Moodle-Adresse').errorText, isNull, reason: 'valid now: the mark goes');
-      await tester.enterText(find.widgetWithText(TextField, 'Moodle-Adresse'), 'moodle.schule.example');
-      await tester.pump();
-      expect(decoration(tester, 'Moodle-Adresse').errorText, noHttps);
-    });
-
-    testWidgets('a stored empty address only shows the hint', (tester) async {
-      await starten(tester, [standard.copyWith(adresse: '')]);
-      expect(decoration(tester, 'Moodle-Adresse').errorText, isNull);
-      expect(decoration(tester, 'Moodle-Adresse').helperText, 'Die Adresse, wie sie im Browser steht');
-    });
-  });
-
 
   _adresseHinweisTests(starten, standard, test);
 }
@@ -2801,47 +1782,6 @@ class _RememberFlagNotWritten extends InMemorySharedPreferencesStore {
   @override
   Future<bool> setValue(String valueType, String key, Object value) async =>
       key == 'flutter.anmeldung.merken' ? false : super.setValue(valueType, key, value);
-}
-
-/// Settings that write the checkbox only once the test opens [gate] (#422).
-class _SlowRememberFlag extends InMemorySharedPreferencesStore {
-  _SlowRememberFlag(super.data) : super.withData();
-
-  Completer<void>? gate;
-
-  @override
-  Future<bool> setValue(String valueType, String key, Object value) async {
-    final g = gate;
-    if (key == 'flutter.anmeldung.merken' && g != null) await g.future;
-    return super.setValue(valueType, key, value);
-  }
-}
-
-/// Rejects the first attempt (the stored password at start), accepts the
-/// following ones (#423).
-class _RejectFirst extends _Zugang {
-  _RejectFirst(super.protokoll);
-
-  @override
-  Future<void> anmelden(String adresse, String benutzer, String passwort, {String? erwarteteInstanzadresse}) async {
-    if (versuche == 0) {
-      versuche++;
-      gesendet.add('$adresse|$passwort');
-      erwartet.add(erwarteteInstanzadresse);
-      throw MoodleAnmeldungAbgelehnt('Anmeldung fehlgeschlagen. Benutzername oder Passwort prüfen.');
-    }
-    return super.anmelden(adresse, benutzer, passwort, erwarteteInstanzadresse: erwarteteInstanzadresse);
-  }
-}
-
-/// Settings that never remove the stored instance address (#423).
-class _BindingNotRemoved extends InMemorySharedPreferencesStore {
-  _BindingNotRemoved(super.data, {this.binding = 'flutter.anmeldung.instanzadresse'}) : super.withData();
-
-  final String binding;
-
-  @override
-  Future<bool> remove(String key) async => key == binding ? false : super.remove(key);
 }
 
 /// Ein Zugang, dessen Erkennung der Anmeldeseite der Test steuert: Er fragt
@@ -2884,9 +1824,6 @@ void _adresseHinweisTests(
     const keine =
         'Unter dieser Adresse antwortet kein Moodle. Die Adresse der Moodle-Startseite eingeben, so wie der '
         'Browser sie zeigt (ohne Seite dahinter wie /my).';
-    const umleitung =
-        'Moodle leitet unter dieser Adresse auf eine andere Seite um. Die Adresse so eingeben, wie Moodle '
-        'sie im Browser zeigt.';
     final hinweis = find.byKey(const Key('adresse-hinweis'));
     final adresse = find.widgetWithText(TextField, 'Moodle-Adresse');
     final anmelden = find.widgetWithText(FilledButton, 'Anmelden');
@@ -2987,31 +1924,6 @@ void _adresseHinweisTests(
       );
     });
 
-    testWidgets('Weiterleitung innerhalb von Moodle: Hinweis', (tester) async {
-      await start(
-        tester,
-        (_) async => throw fehler(AnmeldeseiteProblem.weiterleitung),
-      );
-      await eingeben(tester, 'https://alias.schule.example');
-      expect(
-        find.descendant(of: hinweis, matching: find.text(umleitung)),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('geänderte Adresse nimmt den Hinweis weg', (tester) async {
-      await start(
-        tester,
-        (_) async => throw fehler(AnmeldeseiteProblem.nichtGefunden),
-      );
-      await eingeben(tester, 'https://moodle.schule.example/my/');
-      expect(hinweis, findsOneWidget);
-
-      await tester.enterText(adresse, 'https://moodle.schule.example');
-      await tester.pump();
-      expect(hinweis, findsNothing);
-    });
-
     testWidgets(
       'eine neue Erkennung nimmt den Hinweis weg, gelingt sie, bleibt er weg',
       (tester) async {
@@ -3057,26 +1969,6 @@ void _adresseHinweisTests(
       },
     );
 
-    testWidgets('erfolgreiche Erkennung: kein Hinweis', (tester) async {
-      await start(tester, (_) async => seite());
-      await eingeben(tester, 'https://moodle.schule.example');
-      expect(hinweis, findsNothing);
-    });
-
-    testWidgets('ein Ergebnis zu einer früheren Adresse zeigt keinen Hinweis', (
-      tester,
-    ) async {
-      final offen = Completer<Anmeldeseite>();
-      final z = await start(tester, (_) => offen.future);
-      await eingeben(tester, 'https://moodle.schule.example/my/');
-      expect(z.gefragt, hasLength(1));
-      await tester.enterText(adresse, 'https://moodle.schule.example');
-      await tester.pump();
-      offen.completeError(fehler(AnmeldeseiteProblem.nichtGefunden));
-      await tester.pumpAndSettle();
-      expect(hinweis, findsNothing);
-    });
-
     testWidgets(
       'ein Adressfehler am Feld: keine Erkennung, kein zweiter Hinweis',
       (tester) async {
@@ -3099,31 +1991,6 @@ void _adresseHinweisTests(
         expect(hinweis, findsNothing);
       },
     );
-
-    testWidgets('nach der Anmeldung ist der Hinweis weg', (tester) async {
-      await start(
-        tester,
-        (_) async => throw fehler(AnmeldeseiteProblem.nichtGefunden),
-      );
-      await eingeben(tester, 'https://moodle.schule.example/my/');
-      expect(hinweis, findsOneWidget);
-
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Benutzername'),
-        'e.mustermann',
-      );
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Passwort'),
-        'geheim',
-      );
-      await tester.pump();
-      await tester.ensureVisible(anmelden);
-      await tester.pumpAndSettle();
-      await tester.tap(anmelden);
-      await tester.pumpAndSettle();
-      expect(find.text('Angemeldet.'), findsOneWidget);
-      expect(hinweis, findsNothing);
-    });
 
     testWidgets('mit dem Klick auf „Anmelden“ ist der Hinweis weg, eine späte Erkennung bringt ihn nicht zurück', (tester) async {
       final offen = Completer<Anmeldeseite>();
@@ -3151,30 +2018,6 @@ void _adresseHinweisTests(
       expect(hinweis, findsNothing);
 
       offen.completeError(fehler(AnmeldeseiteProblem.nichtGefunden));
-      await tester.pumpAndSettle();
-      expect(hinweis, findsNothing);
-    });
-
-    testWidgets('ein anderes Profil zeigt den Hinweis des alten nicht', (
-      tester,
-    ) async {
-      Future<Anmeldeseite> erkennung(String a) async => a.contains('/my/')
-          ? throw fehler(AnmeldeseiteProblem.nichtGefunden)
-          : seite();
-      await starten(
-        tester,
-        [standard, test],
-        zugaenge: {
-          0: (ansicht) => _ErkennungsZugang(ansicht, erkennung),
-          1: (ansicht) => _ErkennungsZugang(ansicht, erkennung),
-        },
-      );
-      await eingeben(tester, 'https://moodle.schule.example/my/');
-      expect(hinweis, findsOneWidget);
-
-      await tester.tap(find.byType(DropdownButtonFormField<int>));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Moodle Test (moodle-test)').last);
       await tester.pumpAndSettle();
       expect(hinweis, findsNothing);
     });

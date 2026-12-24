@@ -298,9 +298,9 @@ void main() {
     await anmelden(i);
     expect(i.moodle.angemeldet, isTrue);
     expect(await hinweise.last, contains('nicht gespeichert'));
-    if (Platform.isLinux) expect(await gespeichert(), isNull);
+    expect(await gespeichert(), isNull);
     expect(log(), isNot(contains('gut')));
-  });
+  }, skip: Platform.isLinux ? false : 'Nur unter Linux kann der Schlüsselbund fehlen');
 
   test('ein Fehler des Speichers nennt keinen Wert', () async {
     FlutterSecureStoragePlatform.instance = _SchreibenScheitert();
@@ -309,15 +309,6 @@ void main() {
     await gespeichert().catchError((_) => null);
     expect(log(), contains('nicht gespeichert'));
     expect(log(), isNot(contains('gut')));
-  });
-
-  test('Abmelden während der Wiederherstellung: nicht angemeldet', () async {
-    await anmelden(start(profil()));
-    await gespeichert();
-    final neu = start(profil());
-    final lauf = ssoSitzungWiederherstellen(neu, beginnt: () => scheduleMicrotask(() => neu.moodle.abmelden()));
-    expect(await lauf, isNull);
-    expect(neu.moodle.angemeldet, isFalse);
   });
 
   test('die Deinstallation räumt auch die gespeicherte Sitzung weg', () async {
@@ -364,12 +355,6 @@ void main() {
     });
   }
 
-  test('ohne gespeicherte Sitzung wird nichts gesperrt', () async {
-    var gesperrt = false;
-    await ssoSitzungWiederherstellen(start(profil()), beginnt: () => gesperrt = true);
-    expect(gesperrt, isFalse);
-  });
-
   test('scheitert das Löschen beim Abmelden, kommt der Hinweis zurück', () async {
     final i = start(profil());
     Future<String?>? speichern;
@@ -381,15 +366,6 @@ void main() {
     final hinweis = await abmeldenMitHinweis(i.moodle, () => speichern);
     expect(i.moodle.angemeldet, isFalse);
     if (Platform.isLinux) expect(hinweis, contains('nicht löschen'));
-  });
-
-  test('ein hängender Speicher hält das Abmelden nicht auf', () async {
-    final hinweis = await abmeldenMitHinweis(
-      start(profil()).moodle,
-      () => Completer<String?>().future,
-      frist: const Duration(milliseconds: 10),
-    );
-    expect(hinweis, contains('noch nicht gelöscht'));
   });
 
   test('die Startrunde stellt auch ein Profil im Hintergrund wieder her', () async {

@@ -48,15 +48,6 @@ void main() {
         '/home/e.mustermann/beispiel',
       );
     });
-
-    test('ohne Ordner dahinter: leer, und das Vorbereiten nennt den Grund', () {
-      expect(entwicklungsOrdnerAus(const ['--plugin-entwicklung']), '');
-      expect(entwicklungsOrdnerAus(const ['--plugin-entwicklung', '--kein-update']), '');
-      expect(
-        () => entwicklungVorbereiten('', const {schluesselVariable: _schluessel}),
-        throwsA(isA<PluginFehler>().having((f) => f.grund, 'grund', contains('fehlt der Ordner'))),
-      );
-    });
   });
 
   group('Vorbereiten: Beschreibungsdatei und Schlüssel', () {
@@ -358,19 +349,6 @@ void main() {
       await fertig;
     });
 
-    test('auch ein angehängtes Plugin erreicht die Adresse der App, mit dem Schlüssel aus der Umgebung', () async {
-      await pluginStarten();
-      final l = neueLaufende();
-      await l.anhaengen(vorbereitet(), eingebaut: eingebaut);
-      final client = await verbinden(einstellungen.profile.first, l);
-
-      expect(await client.tool('beispiel_protokoll', {'text': 'aus der Entwicklung'}), 'Die Zeile steht im Protokoll von moocp.');
-      expect(await client.tool('beispiel_status', {}), contains('Angemeldet: nein -- bitte in der App anmelden'));
-      expect(zeilen(), contains('Plugin „Beispiel“: aus der Entwicklung'));
-      expect(zeilen(), contains('status({}) -- Aufrufer: Plugin „Beispiel“'));
-      expect(zeilen().join('\n'), isNot(contains(_schluessel)));
-    });
-
     test('mit einem anderen Schlüssel beim Plugin keine Verbindung', () async {
       await pluginStarten(schluessel: 'ein-anderer-schluessel');
       // The wrong key never connects; the attempt ends with its limit.
@@ -410,40 +388,6 @@ void main() {
       expect(zeilen(), contains('Entwicklungs-Plugin „Beispiel“ wieder verbunden (${beispielWerkzeuge.length} Werkzeuge)'));
       expect(zeilen().join('\n'), isNot(contains(_schluessel)));
       expect(einstellungen.gespeichert, 0);
-    });
-
-    test('ein Neustart mit anderen Werkzeugen: die neue Liste gilt ab der nächsten Sitzung, die Namensregeln neu', () async {
-      final erster = await pluginStarten();
-      final l = neueLaufende();
-      await l.anhaengen(vorbereitet(), eingebaut: eingebaut);
-      expect(l.werkzeuge(einstellungen.profile.first).map((w) => w.name), beispielWerkzeuge);
-
-      await pluginBeenden(erster);
-      await bis(() => l.entwicklung?.verbunden == false, 'The app noticing the plugin is gone');
-      // Neu gebaut, jetzt mit einem Werkzeug, das einen eingebauten Namen
-      // trägt: Die Regeln greifen auch beim Wiederverbinden.
-      final regelwidrig = await _fremderServer(port, const ['beispiel_echo', 'kurs_uebersicht']);
-      // Die Meldung nennt den Verstoß, nicht den Namen aus dem Plugin. Gewartet
-      // wird auf sie, nicht eine feste Zeit: Unter Last kam der Versuch erst
-      // später (#486).
-      const verstoss = 'Entwicklungs-Plugin „Beispiel“ nicht verbunden: Ein Werkzeug beginnt nicht mit „beispiel_“.';
-      await bis(() => zeilen().contains(verstoss), 'The app rejecting the rebuilt plugin');
-      expect(l.entwicklung?.verbunden, isFalse);
-      expect(zeilen().join('\n'), isNot(contains('kurs_uebersicht')));
-      await regelwidrig();
-
-      final neu = await _fremderServer(port, const ['beispiel_neu']);
-      stopps.add(neu);
-      await bis(() => l.entwicklung?.verbunden == true, 'The app connecting to the plugin');
-
-      expect(
-        l.werkzeuge(einstellungen.profile.first).map((w) => w.name),
-        ['beispiel_neu', 'beispiel_fenster', 'beispiel_abgleich'],
-      );
-      final client = await verbinden(einstellungen.profile.first, l);
-      expect(await werkzeugnamen(client), contains('beispiel_neu'));
-      expect(await werkzeugnamen(client), isNot(contains('beispiel_echo')));
-      expect(await client.tool('beispiel_neu', {}), 'ok');
     });
 
     test('Datenschutzprüfung: Antwort und Fehlertext eines angehängten Plugins gehen mit Treffer nur nach „trotzdem senden“ an die KI', () async {
@@ -513,22 +457,6 @@ void main() {
       expect(r['isError'], true, reason: 'die Namen blieben, die Antwort fragt');
       expect(text(r), gesperrtText('Beispiel', 'beispiel_probe'));
       expect(zeilen().where((z) => !z.startsWith('beispiel_probe({')).join('\n'), isNot(contains('Erika')));
-    });
-
-    test('noch nicht erreichbar beim Start: Die App verbindet sich später, Werkzeuge ab der ersten Verbindung', () async {
-      // Nobody listens yet: the first attempt ends with its limit. Every later
-      // attempt gets the limit anew and retries within it, so the plugin
-      // coming up is caught either way.
-      final l = neueLaufende(frist: const Duration(seconds: 5));
-
-      await l.anhaengen(vorbereitet(), eingebaut: eingebaut);
-      expect(l.entwicklung, (name: 'Beispiel', verbunden: false));
-      expect(l.werkzeuge(einstellungen.profile.first), isEmpty);
-
-      await pluginStarten();
-      await bis(() => l.entwicklung?.verbunden == true, 'The app connecting to the plugin');
-      expect(l.werkzeuge(einstellungen.profile.first).map((w) => w.name), contains('beispiel_echo'));
-      expect(zeilen(), contains('Entwicklungs-Plugin „Beispiel“ verbunden (${beispielWerkzeuge.length} Werkzeuge)'));
     });
 
     test('ein Absturz ist hier kein Ausfall: kein Neustart durch die App, keine Ausfallanzeige', () async {

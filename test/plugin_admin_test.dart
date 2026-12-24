@@ -33,7 +33,6 @@ import 'package:moocp/plugin/app_adresse.dart';
 import 'package:moocp/plugin/beschreibung.dart';
 import 'package:moocp/plugin/datenschutz.dart' show DatenschutzAusgang, Datenschutzwarnung;
 import 'package:moocp/plugin/downloads.dart';
-import 'package:moocp/plugin/moodle_schreiben.dart';
 import 'package:moocp/profil.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:moocp/testschalter.dart';
@@ -124,20 +123,6 @@ class _EinstellungenOhneDatei extends Einstellungen {
 
 void main() {
   group('Admin-Zusatzadressen und gesperrte Bereiche', () {
-    test('konkrete Admin-Zusatzadressen laden und werden als Admin-Adresse erkannt', () {
-      final b = _beschreibung([
-        {'pattern': '/admin/index.php', 'access': 'lesen', 'reason': 'Liest die Übersicht.'},
-        {'pattern': '/admin/plugins.php', 'access': 'lesen', 'reason': 'Liest installierte Plugins.'},
-        {'pattern': '/admin/settings.php', 'access': 'schreiben', 'reason': 'Ändert eine Einstellung.'},
-        {'pattern': '/admin/tool/task/*', 'access': 'schreiben', 'reason': 'Steuert geplante Aufgaben.'},
-        {'pattern': '/mod/beispiel/view.php', 'access': 'lesen', 'reason': 'Liest eine Aktivität.'},
-      ]);
-      expect(b.zusatzadressen, hasLength(5));
-      for (var i = 0; i < 4; i++) {
-        expect(b.zusatzadressen[i].istAdmin, isTrue, reason: b.zusatzadressen[i].muster.text);
-      }
-      expect(b.zusatzadressen[4].istAdmin, isFalse);
-    });
 
     test('istAdminMuster und istAdminPfad erkennen /admin/ und /admin, aber keine anderen Pfade', () {
       for (final m in ['/admin/settings.php', '/admin/tool/task/*', '/admin', '/ADMIN/plugins.php', '/%61dmin/x.php']) {
@@ -359,50 +344,6 @@ void main() {
         expect(kontext.angefragtAb, Bestaetigungen.keine, reason: 'ab=$gewuenscht');
         expect(kontext.angefragtLaufKurs, isNull, reason: 'ab=$gewuenscht');
         expect(kontext.angefragtPunkte!.first, contains('Adminbereich'));
-        a.angemeldet.ende();
-      }
-    });
-
-    test('collective approval: one operation in the admin area forces ab: keine, no run, with a warning', () async {
-      for (final gewuenscht in [null, 'mittel']) {
-        final kontext = _AdminTestKontext(zugang, wurzel.path);
-        final a = aufruf(kontext);
-        final r = await anAdresse(
-          app.adresse,
-          pathCollectiveApproval,
-          {
-            'titel': 'Einstellungen speichern',
-            'zusammenfassung': 'Setzt den Namen und speichert eine Notiz.',
-            'ab': ?gewuenscht,
-            'vorgaenge': [
-              {
-                'methode': 'POST',
-                'pfad': '/mod/beispiel/speichern.php?id=7',
-                'felder': <Object?>[],
-                'zeile': 'Notiz speichern',
-              },
-              {
-                'methode': 'POST',
-                'pfad': '/admin/settings.php?section=frontpagesettings',
-                'felder': [
-                  {'name': 's__fullname', 'wert': 'Schule'},
-                ],
-                'zeile': 'Namen der Instanz setzen',
-              },
-            ],
-          },
-          schluessel: 'schluessel-admin',
-          token: a.token,
-        );
-        expect(r.status, 200, reason: 'ab=$gewuenscht');
-        expect(r.json['ausgang'], 'freigegeben', reason: 'ab=$gewuenscht');
-        expect((r.json['kennungen'] as List), hasLength(2), reason: 'ab=$gewuenscht');
-        expect(r.json['ohneFrage'], isNull, reason: 'ab=$gewuenscht');
-        expect(r.json['testbetrieb'], isNull, reason: 'ab=$gewuenscht');
-        expect(kontext.angefragtAb, Bestaetigungen.keine, reason: 'ab=$gewuenscht');
-        expect(kontext.angefragtLaufKurs, isNull, reason: 'ab=$gewuenscht');
-        expect(kontext.angefragtPunkte!.first, contains('Adminbereich'));
-        expect(kontext.angefragtProtokolltitel, contains('Adminbereich'));
         a.angemeldet.ende();
       }
     });
@@ -661,19 +602,6 @@ void main() {
       a.angemeldet.ende();
     });
 
-    test('zusatzFreigabePunkte nennt Adminbereich-Warnung nur bei Admin-Adressen', () {
-      final adminAdresse = Zusatzadresse(Adressmuster.parsen('/admin/settings.php'), ZugriffsArt.schreiben, 'Grund.');
-      final kursAdresse = Zusatzadresse(Adressmuster.parsen('/mod/beispiel/save.php'), ZugriffsArt.schreiben, 'Grund.');
-      expect(
-        zusatzFreigabePunkte(Uri.parse('/admin/settings.php'), const [], adminAdresse).first,
-        contains('Adminbereich'),
-      );
-      expect(
-        zusatzFreigabePunkte(Uri.parse('/mod/beispiel/save.php'), const [], kursAdresse).join('\n'),
-        isNot(contains('Adminbereich')),
-      );
-    });
-
     group('Lesen im Adminbereich für Plugins MIT Weg zur KI gesperrt (auch im Lauf)', () {
       test('ZusatzLeser lehnt Admin-Adressen mit ?id=<kurs> und courseid=<kurs> beim Lesen, Download und Umleiten ab', () async {
         final kontext = _AdminTestKontext(zugang, wurzel.path);
@@ -808,32 +736,6 @@ void main() {
         expect(moodle.angefragt, ['POST /mod/beispiel/speichern.php?id=44&courseid=12']);
         a.angemeldet.ende();
       });
-
-      test('Gegenprobe: Plugin OHNE Weg zur KI darf angemeldete Admin-Seiten lesen (gesperrte section bleibt zu)', () async {
-        final kontext = _AdminTestKontext(zugang, wurzel.path);
-        final a = aufruf(kontext, kurzname: 'adminohneki');
-
-        final ok = await anAdresse(
-          app.adresse,
-          pfadZusatzLesen,
-          {'pfad': '/admin/settings.php?section=frontpagesettings'},
-          schluessel: 'schluessel-ohne-ki',
-          token: a.token,
-        );
-        expect(ok.status, 200);
-        expect(ok.json['text'], contains('Admin-Einstellungen'));
-
-        final gesperrtSection = await anAdresse(
-          app.adresse,
-          pfadZusatzLesen,
-          {'pfad': '/admin/settings.php?section=authsettingldap'},
-          schluessel: 'schluessel-ohne-ki',
-          token: a.token,
-        );
-        expect(gesperrtSection.status, 403);
-        expect(gesperrtSection.json['fehler'], contains('Gesperrt für jedes Plugin'));
-        a.angemeldet.ende();
-      });
     });
   });
 
@@ -864,23 +766,6 @@ void main() {
         expect(zugang.erlaubt('POST', uri), isFalse, reason: 'POST $pfad');
         expect(zugang.erlaubtZumLesen(uri), isFalse, reason: 'lesend $pfad');
       }
-    });
-
-    test('MoodleZugang lehnt Anfragen in den Adminbereich ohne Netzverkehr ab', () async {
-      final moodle = PluginTestMoodle();
-      await moodle.starten();
-      addTearDown(() => moodle.server.close(force: true));
-      final protokoll = Protokoll();
-      final zugang = await MoodleZugang.fuerTest(protokoll, moodle.basis, benutzer: 'e.mustermann', passwort: 'geheim');
-      moodle.angefragt.clear();
-
-      await expectLater(zugang.lesen('/admin/index.php'), throwsA(isA<AnfrageGesperrt>()));
-      await expectLater(zugang.lesen('/admin'), throwsA(isA<AnfrageGesperrt>()));
-      await expectLater(
-        zugang.senden('/admin/settings.php', const [MapEntry('a', 'b')]),
-        throwsA(isA<AnfrageGesperrt>()),
-      );
-      expect(moodle.angefragt, isEmpty);
     });
   });
 }

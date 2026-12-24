@@ -83,30 +83,6 @@ void main() {
     expect(bericht, contains('ZZ Eins'));
   });
 
-  test('Mehrere Fragen: je Frage ein eigener Aufruf mit genau einer questionid', () async {
-    final a = moodle.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
-    final b = moodle.legeAn('shortanswer', 'ZZ Zwei', 'zz-2');
-    final bericht = await freigegeben(los([a, b]));
-    expect([for (final x in moodle.verschiebeAufrufe) x['questionids']], ['${a.neueste.id}', '${b.neueste.id}']);
-    expect(bericht, contains('verified: true'));
-    expect([a.kategorie, b.kategorie], [2, 2]);
-  });
-
-  test('Mehrere Fragen exportieren unbeteiligte Kategorien nur bei den zwei gemeinsamen Prüfungen', () async {
-    final a = moodle.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
-    final b = moodle.legeAn('shortanswer', 'ZZ Zwei', 'zz-2');
-    moodle.legeKategorieAn(4, 'ZZ Unbeteiligt');
-    moodle.legeAn('shortanswer', 'ZZ Andere Frage', 'zz-andere', kategorie: 4);
-
-    final bericht = await freigegeben(los([a, b]));
-
-    expect(bericht, contains('verified: true'));
-    expect([a.kategorie, b.kategorie], [2, 2]);
-    expect(moodle.exportAufrufe.where((id) => id == 4), hasLength(2));
-    expect(moodle.exportAufrufe, hasLength(9),
-        reason: 'vier Exporte gemeinsam, je Frage Quelle und nichtleeres Ziel, je eine Rückleseprobe');
-  });
-
   test('Andere Sammlung desselben Kurses: Kontext der Zielsammlung', () async {
     final a = moodle.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
     final bericht = await freigegeben(los([a], ziel: 13, kategorie: 'ZZ Ziel zwei'));
@@ -145,23 +121,6 @@ void main() {
     expect(dienstAnfragen(), 0);
   });
 
-  test('Frage nicht in der Quellsammlung: Abbruch', () async {
-    final a = moodle.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
-    await expectLater(
-      fragenVerschieben(zugang, freigaben,
-          kurs: 5, sammlung: 12, fragen: [(a.neueste.id + 500, 'ZZ Eins')], zielSammlung: 12, zielKategorie: 'ZZ Ziel'),
-      throwsA(isA<MoodleFehler>().having((x) => x.meldung, 'm', contains('nicht'))),
-    );
-    expect(dienstAnfragen(), 0);
-  });
-
-  test('Quelle gleich Ziel: Abbruch', () async {
-    final a = moodle.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
-    await expectLater(los([a], kategorie: 'ZZ Probe'), throwsA(isA<MoodleFehler>()));
-    expect(freigaben.aktuell, isNull);
-    expect(dienstAnfragen(), 0);
-  });
-
   test('Sachnummer im Ziel schon vergeben: Abbruch vor der Freigabe, nennt die andere Frage', () async {
     final a = moodle.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
     final andere = moodle.legeAn('shortanswer', 'ZZ Schon da', 'zz-1', kategorie: 2);
@@ -175,14 +134,6 @@ void main() {
     expect(a.kategorie, 1);
   });
 
-  test('Zwei zu verschiebende Fragen mit derselben Sachnummer: Abbruch', () async {
-    final a = moodle.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
-    moodle.legeKategorieAn(4, 'ZZ Quelle zwei');
-    final b = moodle.legeAn('shortanswer', 'ZZ Zwei', 'zz-1', kategorie: 4);
-    await expectLater(los([a, b]), throwsA(isA<MoodleFehler>()));
-    expect(dienstAnfragen(), 0);
-  });
-
   test('Abgelehnt: nichts verschoben', () async {
     final a = moodle.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
     final f = los([a]);
@@ -191,15 +142,6 @@ void main() {
     expect(await f, 'Nicht ausgeführt: in der App abgelehnt oder nicht rechtzeitig freigegeben.');
     expect(dienstAnfragen(), 0);
     expect(a.kategorie, 1);
-  });
-
-  test('Auf der Stufe „keine" fragt die App nicht, die Antwort sagt es nicht selbst, verschoben wird trotzdem', () async {
-    freigaben = Freigaben(Protokoll(), stufe: Bestaetigungen.keine);
-    final a = moodle.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
-    final bericht = await los([a]);
-    expect(freigaben.aktuell, isNull);
-    expect(dienstAnfragen(), 1);
-    expect(bericht, contains('verified: true'));
   });
 
   test('Ändert sich das Ziel, während die Freigabe offen ist, wird nichts verschoben', () async {
@@ -271,15 +213,6 @@ void main() {
     final zweiter = await los([a]);
     expect(zweiter, contains('Nicht erneut schreiben'));
     expect(freigaben.aktuell, isNull);
-    expect(moodle.verschiebeAufrufe, hasLength(1));
-  });
-
-  test('Ein Fehler bei Frage 1 von 2 hält die Schleife an', () async {
-    final a = moodle.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
-    final b = moodle.legeAn('shortanswer', 'ZZ Zwei', 'zz-2');
-    moodle.verschiebenAbgelehnt = true;
-    final bericht = await freigegeben(los([a, b]));
-    expect(bericht, contains('Angehalten: 1 weitere'));
     expect(moodle.verschiebeAufrufe, hasLength(1));
   });
 

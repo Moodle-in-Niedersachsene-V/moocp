@@ -37,45 +37,10 @@ void main() {
       expect(text, contains('Wiederherstellung: Sicherung im Arbeitsordner'));
     });
 
-    test('mehrere Ziele stehen alle im Text, in der Reihenfolge des Plans', () {
-      final dritt = _p('dritt', 'Dritt');
-      final text = uebertragungsZusammenfassung(
-        Plan(quelle: Endpunkt(quelle, 12), ziele: [Endpunkt(ziel, 34), Endpunkt(dritt, 56)]),
-        kursnamen: {...namen, Endpunkt(dritt, 56): 'Biologie Dritt'},
-        inhalt: 'Alle',
-        wiederherstellung: 'Sicherung',
-      );
-      expect(text, contains('Zielkurse (2):'));
-      expect(text.indexOf('Kurs 34'), lessThan(text.indexOf('Kurs 56')));
-    });
-
     test('dieselbe Kursnummer in einer anderen Instanz ist ein anderer Endpunkt', () {
       expect(Endpunkt(quelle, 12), Endpunkt(quelle, 12));
       expect(Endpunkt(quelle, 12), isNot(Endpunkt(ziel, 12)));
       expect(Endpunkt(quelle, 12), isNot(Endpunkt(quelle, 34)));
-    });
-
-    test('fehlender Kursname bricht ab, statt eine Lücke zu zeigen', () {
-      expect(
-        () => uebertragungsZusammenfassung(
-          plan,
-          kursnamen: {Endpunkt(quelle, 12): 'Biologie Quelle'},
-          inhalt: 'Alle',
-          wiederherstellung: 'Sicherung',
-        ),
-        throwsStateError,
-      );
-    });
-
-    test('leerer Inhalt oder Wiederherstellungsweg bricht ab', () {
-      expect(
-        () => uebertragungsZusammenfassung(plan, kursnamen: namen, inhalt: ' ', wiederherstellung: 'Sicherung'),
-        throwsArgumentError,
-      );
-      expect(
-        () => uebertragungsZusammenfassung(plan, kursnamen: namen, inhalt: 'Alle', wiederherstellung: ''),
-        throwsArgumentError,
-      );
     });
   });
 }

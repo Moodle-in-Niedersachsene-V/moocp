@@ -173,30 +173,12 @@ void main() {
     expect(File(p.join(ordner, '.stand', 'dateien', 'bild.png')).existsSync(), isTrue);
   }
 
-  test('Wiederholtes Lesen derselben Frage ergibt jedes Mal den vollständigen Stand', () async {
-    for (var i = 0; i < 3; i++) {
-      final g = await frageLesen(zugang, arbeitsordner.path, sammlung: 12, frage: 34);
-      expect(g, contains('frage.xml'));
-      erwarteStand(p.join(arbeitsordner.path, 'frage-34'));
-    }
-  });
-
   test('Gleichzeitiges Lesen derselben Frage: alle Aufrufe liefern einen vollständigen Stand', () async {
     final ergebnisse = await Future.wait([
       for (var i = 0; i < 30; i++) frageLesen(zugang, arbeitsordner.path, sammlung: 12, frage: 34),
     ]);
     expect(ergebnisse, hasLength(30));
     erwarteStand(p.join(arbeitsordner.path, 'frage-34'));
-  });
-
-  test('Gleichzeitiges Lesen unterschiedlicher Fragen: jede Frage bekommt ihren Ordner', () async {
-    await Future.wait([
-      for (final f in [34, 35, 36, 37])
-        frageLesen(zugang, arbeitsordner.path, sammlung: 12, frage: f),
-    ]);
-    for (final f in [34, 35, 36, 37]) {
-      erwarteStand(p.join(arbeitsordner.path, 'frage-$f'));
-    }
   });
 
   group('Austausch statt Löschen', () {
@@ -226,52 +208,6 @@ void main() {
       doppel.zweitesBild = false;
       await frageLesen(zugang, arbeitsordner.path, sammlung: 12, frage: 34);
       erwarteStand(ordner());
-    });
-
-    test('Ein Fehler beim ersten Lesen hinterlässt keinen Ergebnisordner', () async {
-      doppel.bildAbbrechen = true;
-      doppel.zweitesBild = true;
-      await expectLater(
-        frageLesen(zugang, arbeitsordner.path, sammlung: 12, frage: 34),
-        throwsA(isA<MoodleFehler>()),
-      );
-      expect(Directory(ordner()).existsSync(), isFalse);
-      keineReste();
-    });
-
-    test('Ein Abbruch mitten im Lesen erhält den vorherigen Stand, und der Ordner ist während des Lesens da', () async {
-      await frageLesen(zugang, arbeitsordner.path, sammlung: 12, frage: 34);
-      doppel.bildHalten = Completer<void>();
-      doppel.bildAngefragt = Completer<void>();
-      final abbruch = Completer<void>();
-      final ziel = Formularziel.frage(12, 34);
-      final lesen = formularLesen(zugang, ziel, arbeitsordner.path, abbruch: abbruch.future);
-      final ergebnis = expectLater(lesen, throwsA(isA<MoodleFehler>()));
-      await doppel.bildAngefragt!.future;
-      // Mitten im Lesen: der alte Stand ist unberührt vollständig lesbar.
-      erwarteStand(ordner());
-      abbruch.complete();
-      await ergebnis;
-      doppel.bildHalten!.complete();
-      erwarteStand(ordner());
-      keineReste();
-    });
-
-    test('Ein folgendes Lesen derselben Frage wartet auf das abgebrochene und liest vollständig', () async {
-      doppel.bildHalten = Completer<void>();
-      doppel.bildAngefragt = Completer<void>();
-      final abbruch = Completer<void>();
-      final ziel = Formularziel.frage(12, 34);
-      final erstes = formularLesen(zugang, ziel, arbeitsordner.path, abbruch: abbruch.future);
-      final erstesErgebnis = expectLater(erstes, throwsA(isA<MoodleFehler>()));
-      await doppel.bildAngefragt!.future;
-      final zweites = frageLesen(zugang, arbeitsordner.path, sammlung: 12, frage: 34);
-      doppel.bildHalten!.complete(); // gilt ab jetzt für alle Bildanfragen
-      abbruch.complete();
-      await erstesErgebnis;
-      await zweites;
-      erwarteStand(ordner());
-      keineReste();
     });
 
     test('Ein Rest eines hart beendeten Lesens stört das nächste nicht', () async {

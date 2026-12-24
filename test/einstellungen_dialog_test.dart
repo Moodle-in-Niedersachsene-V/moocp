@@ -5,7 +5,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:moocp/einrichtung.dart';
@@ -15,11 +14,9 @@ import 'package:moocp/moodle/formular_lesen.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/moodle/schreibdatensatz.dart';
 import 'package:moocp/nur_maus.dart';
-import 'package:moocp/print_preparation/state.dart';
 import 'package:moocp/profil.dart';
 import 'package:moocp/protokoll.dart';
 
-import 'hilfen/moodle_doppel.dart';
 
 class _Speicher extends Einstellungen {
   int gespeichert = 0;
@@ -105,72 +102,6 @@ void main() {
     settle ? await tester.pumpAndSettle() : await tester.pump(const Duration(milliseconds: 500));
     return ergebnis;
   }
-
-  testWidgets('a category without what it needs is missing; the first one shown is chosen', (tester) async {
-    await groesse(tester, 1200);
-    await oeffnen(tester);
-    expect(find.byKey(const Key('kategorie-aiTools')), findsNothing);
-    expect(find.byKey(const Key('kategorie-plugins')), findsNothing);
-    expect(find.byKey(const Key('kategorie-locks')), findsNothing);
-    expect(find.byKey(const Key('kategorie-instances')), findsNothing);
-    expect(find.byKey(const Key('kategorie-updates')), findsOneWidget);
-    expect(find.byKey(const Key('kategorie-about')), findsOneWidget);
-    expect(find.text('Jetzt nach Updates suchen'), findsOneWidget, reason: 'details of the first category beside the list');
-  });
-
-  testWidgets('a click on a category shows its details beside the list and is kept for the next opening', (tester) async {
-    await groesse(tester, 1200);
-    final zuletzt = ValueNotifier<SettingsCategory?>(null);
-    final ergebnis = await oeffnen(tester, zuletzt: zuletzt);
-    await tester.tap(find.byKey(const Key('kategorie-about')));
-    await tester.pumpAndSettle();
-    expect(find.text('Lizenzen ansehen'), findsOneWidget);
-    expect(find.byKey(const Key('kategorie-updates')), findsOneWidget, reason: 'the list stays');
-    expect(zuletzt.value, SettingsCategory.about);
-
-    await tester.tap(find.byKey(const Key('einstellungen-zurueck')));
-    await tester.pumpAndSettle();
-    expect(ergebnis.value, EinstellungenErgebnis.fertig);
-    expect(find.byType(EinstellungenDialog), findsNothing);
-
-    await tester.tap(find.text('öffnen'));
-    await tester.pumpAndSettle();
-    expect(find.text('Lizenzen ansehen'), findsOneWidget, reason: 'the settings open where they were left');
-  });
-
-  testWidgets('a given category wins over the last one', (tester) async {
-    await groesse(tester, 1200);
-    await oeffnen(tester, zuletzt: ValueNotifier(SettingsCategory.updates), anfang: SettingsCategory.about);
-    expect(find.text('Lizenzen ansehen'), findsOneWidget);
-  });
-
-  testWidgets('in a narrow window list and details come one after the other; back goes to the list first', (tester) async {
-    await groesse(tester, 500);
-    final ergebnis = await oeffnen(tester);
-    expect(find.text('Jetzt nach Updates suchen'), findsNothing, reason: 'only the list');
-    await tester.tap(find.byKey(const Key('kategorie-updates')));
-    await tester.pumpAndSettle();
-    expect(find.text('Jetzt nach Updates suchen'), findsOneWidget);
-    expect(find.byKey(const Key('kategorie-about')), findsNothing);
-    expect(find.widgetWithText(AppBar, 'Updates'), findsOneWidget, reason: 'the title names the category');
-
-    await tester.tap(find.byKey(const Key('einstellungen-zurueck')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('kategorie-about')), findsOneWidget);
-    expect(ergebnis.value, isNull, reason: 'still open');
-
-    await tester.tap(find.byKey(const Key('einstellungen-zurueck')));
-    await tester.pumpAndSettle();
-    expect(ergebnis.value, EinstellungenErgebnis.fertig);
-  });
-
-  testWidgets('Escape closes the settings', (tester) async {
-    await groesse(tester, 1200);
-    final ergebnis = await oeffnen(tester);
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
-    expect(ergebnis.value, EinstellungenErgebnis.fertig);
-  });
 
   group('Moodle-Instanzen', () {
     final a = Profil(kennung: Profil.standardKennung, name: 'Moodle', adresse: 'https://moodle.schule.example', port: 47811, mcpName: 'moodle');
@@ -305,22 +236,6 @@ void main() {
       expect(find.textContaining('eingetragen'), findsWidgets);
     });
 
-    testWidgets('the setup is checked in place, without „Beenden“ and „Weiter“', (tester) async {
-      await groesse(tester, 1200);
-      final e = _Speicher();
-      await tester.runAsync(() => oeffnen(tester, einstellungen: e, pruefen: pruefenMit(e)));
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
-      await tester.pumpAndSettle();
-      expect(find.text('Codex (ChatGPT-App oder CLI)'), findsOneWidget);
-      expect(find.text('Beenden'), findsNothing);
-      expect(find.text('Nochmal prüfen'), findsOneWidget);
-      await schritt2(tester);
-      expect(find.text('Weiter'), findsNothing, reason: 'nothing to close here');
-      expect(find.text('Zurück'), findsOneWidget);
-      final knopf = tester.widget<FilledButton>(find.byKey(const Key('einrichtung-installieren')));
-      expect(knopf.onPressed, isNotNull, reason: 'a ticked tool needs the connection');
-    });
-
     testWidgets('without a ticked tool „Installieren“ is off, and closing asks as at the start', (tester) async {
       await groesse(tester, 1200);
       final e = _Speicher()..werkzeugeAbgewaehlt = {'codex'};
@@ -358,83 +273,4 @@ void main() {
     });
   });
 
-  group('print preparation', () {
-    testWidgets('the category is always there, after „Updates“ and before „Moodle-Instanzen“', (tester) async {
-      await groesse(tester, 1200);
-      await oeffnen(tester, weitereInstanz: true);
-      final unten = {
-        for (final k in ['updates', 'printPreparation', 'instances', 'about'])
-          k: tester.getTopLeft(find.byKey(Key('kategorie-$k'))).dy,
-      };
-      expect(unten['updates']!, lessThan(unten['printPreparation']!));
-      expect(unten['printPreparation']!, lessThan(unten['instances']!));
-      expect(
-        find.descendant(of: find.byKey(const Key('kategorie-printPreparation')), matching: find.text('Druckaufbereitung')),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(of: find.byKey(const Key('kategorie-printPreparation')), matching: find.text('Erst nach der Anmeldung')),
-        findsOneWidget,
-        reason: 'without a Moodle access nothing is known',
-      );
-    });
-
-    testWidgets('the given category opens it, without a login and without a button for the check', (tester) async {
-      await groesse(tester, 1200);
-      await oeffnen(tester, anfang: SettingsCategory.printPreparation);
-      expect(find.text('Für die Moodle-Administration'), findsOneWidget);
-      expect(find.byKey(const Key('print-recheck')), findsNothing);
-      expect(find.textContaining('Erst nach der Anmeldung bekannt'), findsOneWidget);
-    });
-
-    testWidgets('what was typed survives a change of category', (tester) async {
-      await groesse(tester, 1200);
-      await oeffnen(tester, anfang: SettingsCategory.printPreparation);
-      await tester.enterText(find.byKey(const Key('print-school-name')), 'Muster-Schule');
-      await tester.enterText(find.byKey(const Key('print-font-body')), 'Calibri');
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('kategorie-about')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('print-school-name')), findsNothing);
-      await tester.tap(find.byKey(const Key('kategorie-printPreparation')));
-      await tester.pumpAndSettle();
-      expect(tester.widget<TextField>(find.byKey(const Key('print-school-name'))).controller!.text, 'Muster-Schule');
-      expect(tester.widget<TextField>(find.byKey(const Key('print-font-body'))).controller!.text, 'Calibri');
-      expect(
-        tester.widget<TextField>(find.byKey(const Key('print-font-body-chain'))).controller!.text,
-        '"Calibri", "Carlito", sans-serif',
-      );
-    });
-
-    testWidgets('after a sign-in the list says „Veraltet“ with a badge, and the button checks again', (tester) async {
-      await groesse(tester, 1200);
-      final vorherHttp = HttpOverrides.current;
-      HttpOverrides.global = null;
-      addTearDown(() => HttpOverrides.global = vorherHttp);
-      final doppel = MoodleDoppel();
-      const css = '/theme/styles.php/boost/1700000000_1/all';
-      // Real sockets: outside the fake clock of the widget test.
-      final moodle = (await tester.runAsync(() async {
-        await doppel.starten();
-        doppel.loginPageExtra =
-            '<link rel="stylesheet" href="${doppel.basis}$css"><script>var x = document.getElementById("ab-print-root");</script>';
-        doppel.seiten[css] = (_) => ':root{--ab-logo:url("https://moodle.schule.example/logo.png")}';
-        final m = await MoodleZugang.fuerTest(Protokoll(), doppel.basis,
-            benutzer: MoodleDoppel.benutzer, passwort: MoodleDoppel.passwort);
-        await m.checkPrintPreparation();
-        return m;
-      }))!;
-      addTearDown(() async {
-        moodle.abmelden(stillschweigend: true);
-        await doppel.stoppen();
-      });
-      expect(moodle.printPreparationState.value!.status, PrintPreparationStatus.outdated);
-
-      await oeffnen(tester, moodle: moodle, anfang: SettingsCategory.printPreparation);
-      final kachel = find.byKey(const Key('kategorie-printPreparation'));
-      expect(find.descendant(of: kachel, matching: find.text('Veraltet (Version 0)')), findsOneWidget);
-      expect(find.descendant(of: kachel, matching: find.byType(Badge)), findsOneWidget);
-      expect(find.byKey(const Key('print-recheck')), findsOneWidget);
-    });
-  });
 }

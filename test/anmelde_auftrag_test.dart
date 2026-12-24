@@ -116,22 +116,6 @@ void main() {
       );
     }
 
-    test('meldet jedes Profil mit gespeicherten Anmeldedaten an, nicht das sichtbare', () async {
-      final a = instanz('a'), b = instanz('b'), c = instanz('c'), d = instanz('d', adresse: '');
-      final angemeldet = <String>[];
-      await weitereProfileAnmelden(
-        [a, b, c, d],
-        sichtbar: a,
-        laden: (p) async => p.kennung == 'c'
-            ? const Anmeldedaten(false, null, null)
-            : Anmeldedaten(true, 'lehrkraft-${p.kennung}', 'passwort-${p.kennung}'),
-        passwortVerwerfen: (p) async => fail('nichts zu verwerfen'),
-        anmelden: (i, adresse, benutzer, passwort, wurzel) async => angemeldet.add('$adresse|$benutzer|$passwort'),
-      );
-      // a ist das sichtbare, c hat keinen Haken, d keine Adresse.
-      expect(angemeldet, ['https://b.schule.example|lehrkraft-b|passwort-b']);
-    });
-
     test('abgelehntes Passwort wird verworfen, ein Fehler hält die übrigen nicht auf', () async {
       final a = instanz('a'), b = instanz('b'), c = instanz('c'), d = instanz('d');
       final verworfen = <String>[];

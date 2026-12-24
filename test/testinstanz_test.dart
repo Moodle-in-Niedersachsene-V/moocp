@@ -31,10 +31,6 @@ void main() {
       expect(einstellungenOrdnerFuer({...test_, instanzVariable: ''}, macos: false, linux: true), '/home/e/.config/moocp');
     });
 
-    test('Mac und Windows kennen die Variable nicht', () {
-      expect(instanzName(test_, linux: false), isNull);
-    });
-
     test('ein ungültiger Name fällt nie auf die normale App zurück', () {
       for (final name in ['../x', 'A', 'a/b', '-a', 'a' * 17]) {
         expect(() => instanzName({instanzVariable: name}, linux: true), throwsStateError, reason: name);

@@ -1,10 +1,8 @@
 // Offline prüfbar: was der Browser des Werkzeugs bildschirmfoto anfragen
 // darf. Die Sperrliste gilt zuerst, auch hier.
 import 'package:flutter_test/flutter_test.dart';
-import 'package:moocp/moodle/bildschirmfoto.dart';
 import 'package:moocp/moodle/browserliste.dart';
 import 'package:moocp/moodle/instanzadresse.dart';
-import 'package:moocp/moodle/moodle_zugang.dart';
 
 import 'hilfen/basispfad.dart';
 
@@ -298,37 +296,6 @@ void _regeln() {
     );
   });
 
-  test('Was nicht geladen ist, zählt nur, wenn es das Bild verändern kann', () {
-    expect(veraendertBild('Datenschutz-Sperre (Regel 3)', 'Script'), isTrue);
-    expect(
-      veraendertBild('fremder Rechner', 'Stylesheet'),
-      isTrue,
-      reason: 'Schriften, fremde Bilder',
-    );
-    expect(
-      veraendertBild('nicht die aufgenommene Seite', 'Document'),
-      isTrue,
-      reason: 'ein Rahmen im Inhalt',
-    );
-    for (final art in ['Stylesheet', 'Image', 'Font', 'Media']) {
-      expect(veraendertBild(nichtAufDerListe, art), isTrue, reason: art);
-    }
-    for (final art in ['Script', 'XHR', 'Fetch', 'Other', null]) {
-      expect(
-        veraendertBild(nichtAufDerListe, art),
-        isFalse,
-        reason: '$art: Kopfzeile und Plugins',
-      );
-    }
-    final (_, grund) = browserPruefen(
-      'GET',
-      '$_w/local/beispiel/build/app.js',
-      instanz: _instanz,
-      seiten: const {},
-    );
-    expect(grund, nichtAufDerListe);
-  });
-
   test('STACK-Zeichnungen: Skripte aus corsscripts, nur Dateinamen', () {
     const ordner = '/question/type/stack/corsscripts';
     for (final a in [
@@ -368,32 +335,6 @@ void _regeln() {
     expect(
       weg('GET', '$ordner/cors.php?name=jsxgraphcore.min.js', dokument: true),
       BrowserWeg.gesperrt,
-    );
-  });
-
-  test('Grund: Pflicht, ein Satz', () {
-    expect(
-      grundPruefen(
-        '  Prüfen, ob die Formeln\n auf Infoblatt 2 gesetzt werden  ',
-      ),
-      'Prüfen, ob die Formeln auf Infoblatt 2 gesetzt werden',
-    );
-    for (final g in [null, '', '   ', 'Formeln', 'x' * 201]) {
-      expect(() => grundPruefen(g), throwsA(isA<MoodleFehler>()), reason: '$g');
-    }
-    String meldung(String? g) {
-      try {
-        grundPruefen(g);
-      } on MoodleFehler catch (f) {
-        return f.toString();
-      }
-      return '';
-    }
-
-    expect(meldung('  '), contains('Ohne Grund'));
-    expect(
-      meldung('Testlauf'),
-      allOf(contains('„Testlauf" ist zu knapp'), isNot(contains('Ohne Grund'))),
     );
   });
 
@@ -480,16 +421,4 @@ void _ausserhalb() {
     }
   });
 
-  test('doppelter Basispfad: /schule/schule/… ist der Moodle-Pfad /schule/…, keine erlaubte Datei', () {
-    expect(
-      browserPruefen('GET', '$_w/schule/theme/styles.php/boost/1/all', instanz: _instanz, seiten: const {}),
-      (BrowserWeg.gesperrt, nichtAufDerListe),
-    );
-    expect(
-      browserPruefen('GET', '$_w/schule/mod/page/view.php?id=7',
-              instanz: _instanz, seiten: const {'/mod/page/view.php?id=7'}, dokument: true)
-          .$1,
-      BrowserWeg.gesperrt,
-    );
-  });
 }

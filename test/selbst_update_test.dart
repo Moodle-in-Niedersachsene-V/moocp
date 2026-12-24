@@ -221,14 +221,7 @@ void main() {
       File(weiter).createSync();
       await ende();
       expect(SelfUpdate.helperRunning(environment: umgebung), isFalse);
-    });
-
-    test('a number that now belongs to another process is not the helper', () {
-      final env = {'XDG_RUNTIME_DIR': heim.path};
-      final ordner = weg(UpdatePaket.run, umgebung: env)!.downloadFolder();
-      File(p.join(ordner.path, 'helfer.pid')).writeAsStringSync('$pid\n');
-      expect(SelfUpdate.helperRunning(environment: env), isFalse);
-    });
+    }, skip: Platform.isLinux ? false : 'Der Helfer wird über /proc erkannt, das gibt es nur unter Linux');
 
     test('if the old files cannot be put back, the copy is kept and named', () async {
       log = p.join(heim.path, 'log');

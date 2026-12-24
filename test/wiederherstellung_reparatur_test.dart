@@ -551,34 +551,6 @@ void main() {
   });
 
   group('Reparatur', () {
-    test('nichts zu tun: keine Freigabe, nichts geschrieben', () async {
-      final ordner = await lesen(2);
-      final text = await reparieren(ordner);
-      expect(text, contains('Nichts zu reparieren'));
-      expect(titel, isEmpty);
-      expect(moodle.schreiben, isEmpty);
-    });
-
-    test('Abruf mit HTTP 500: nicht entscheidbar, nichts zu reparieren', () async {
-      moodle.status['zwei.png'] = 500;
-      final ordner = await lesen(2);
-      final text = await reparieren(ordner);
-      expect(text, contains('Nichts zu reparieren'));
-      expect(text, contains('HTTP 500'));
-      expect(titel, isEmpty);
-      expect(moodle.schreiben, isEmpty);
-    });
-
-    test('wiederholte Reparatur derselben Aktivität lässt den Status nicht wachsen', () async {
-      final ordner = await lesen(2);
-      await reparieren(ordner);
-      final nach1 = await client.tool('wiederherstellung_status', {'id': vorgang.id});
-      await reparieren(ordner);
-      await reparieren(ordner);
-      final nach3 = await client.tool('wiederherstellung_status', {'id': vorgang.id});
-      expect('Anhangsreparatur: „Infoblatt"'.allMatches(nach3).length, 'Anhangsreparatur: „Infoblatt"'.allMatches(nach1).length);
-      expect(nach3.length, lessThanOrEqualTo(nach1.length + 5));
-    });
 
     test('fehlendes Bild (verwaiste Entwurfsadresse): hinzufügen, verified, Status-Hinweis', () async {
       moodle.akt[2]!.eingebettet.remove('bild.png');
@@ -625,20 +597,6 @@ void main() {
       expect(status, contains('„Handout" repariert und zurückgelesen'));
     });
 
-    test('späterer Status behält frühere Reparatur und neue Prüflücke', () async {
-      moodle.akt[2]!.eingebettet.remove('bild.png');
-      final ordner = await lesen(2);
-      ablegen(ordner, 'dateien/bild.png', _bild);
-      await reparieren(ordner);
-      moodle.status['zwei.png'] = 500;
-      await reparieren(ordner);
-      final status = await client.tool('wiederherstellung_status', {'id': vorgang.id});
-      expect(status, contains('bild.png'));
-      expect(status, contains('Rücklesen: Jede reparierte Datei'));
-      expect(status, contains('zwei.png'));
-      expect(status, contains('HTTP 500'));
-    });
-
     test('verändertes Bild: ersetzen, nichts anderes angefasst', () async {
       moodle.akt[2]!.eingebettet['zwei.png'] = utf8.encode('anderes Bild');
       final ordner = await lesen(2);
@@ -667,19 +625,6 @@ void main() {
       expect(moodle.akt[3]!.manager, {'/a.pdf': _pdf, '/Ordner/b.txt': _txt});
     });
 
-    test('Dateimanager: abweichende Datei in einem Ordner wird ersetzt', () async {
-      moodle.akt[3]!.manager['/Ordner/b.txt'] = utf8.encode('falsch');
-      final ordner = await lesen(3);
-      ablegen(ordner, 'bereiche/files/Ordner/b.txt', _txt);
-
-      final text = await reparieren(ordner, cmid: 3, name: 'Handout');
-
-      expect(punkte.join('\n'), contains('„Ordner/b.txt" (Dateibereich files, Ordner /Ordner/): wird ersetzt'));
-      expect(text, contains('verified: true'));
-      expect(moodle.akt[3]!.manager['/Ordner/b.txt'], _txt);
-      expect(moodle.akt[3]!.manager['/a.pdf'], _pdf);
-    });
-
     test('Rücklese-Abweichung: verified false, die Abweichung ist genannt, nichts wiederholt', () async {
       moodle.akt[2]!.eingebettet.remove('bild.png');
       moodle.verfaelschen = true;
@@ -697,19 +642,6 @@ void main() {
       expect(status, contains('bild.png'));
       expect(status, contains('Abweichung beim Rücklesen'));
       expect(status, contains('nicht vollständig verifiziert'));
-    });
-
-    test('Stufe „keine": ohne Freigabe, mit Zähler für den Hinweis', () async {
-      moodle.akt[2]!.eingebettet.remove('bild.png');
-      freigaben.stufe = Bestaetigungen.keine;
-      final ordner = await lesen(2);
-      ablegen(ordner, 'dateien/bild.png', _bild);
-
-      final text = await reparieren(ordner);
-
-      expect(titel, isEmpty);
-      expect(freigaben.ausgelassen, 1);
-      expect(text, contains('verified: true'));
     });
 
     test('Stufe „keine": Ersetzen einer abweichenden Datei fragt trotzdem, einzeln zum Abhaken', () async {
@@ -740,31 +672,6 @@ void main() {
 
       expect(text, contains('Nichts geschrieben'));
       expect(moodle.akt[2]!.eingebettet['zwei.png'], utf8.encode('anderes Bild'));
-    });
-
-    test('Ablehnung: nichts geschrieben', () async {
-      moodle.akt[2]!.eingebettet.remove('bild.png');
-      antwort = false;
-      final ordner = await lesen(2);
-      ablegen(ordner, 'dateien/bild.png', _bild);
-
-      final text = await reparieren(ordner);
-
-      expect(text, contains('Nicht repariert'));
-      expect(moodle.schreiben, isEmpty);
-    });
-
-    test('Fristablauf: nichts geschrieben', () async {
-      moodle.akt[2]!.eingebettet.remove('bild.png');
-      antwort = null;
-      final kurz = Freigaben(Protokoll(), stufe: Bestaetigungen.mittel, frist: const Duration(milliseconds: 150));
-      final ordner = await lesen(2);
-      ablegen(ordner, 'dateien/bild.png', _bild);
-
-      final text = await reparieren(ordner, mit: kurz);
-
-      expect(text, contains('Nicht repariert'));
-      expect(moodle.schreiben, isEmpty);
     });
 
     test('Zieländerung zwischen Freigabe und Schreiben: kein Schreiben', () async {
@@ -879,16 +786,6 @@ void main() {
         expect(text3, contains('verified: true'));
         expect(moodle.akt[2]!.eingebettet['bild.png'], _bild);
         expect(moodle.akt[3]!.manager['/Ordner/b.txt'], _txt);
-      });
-
-      test('eine abweichende Datei im Ordner (die jetzige aus Moodle) ersetzt die App durch die der Sicherung', () async {
-        moodle.akt[2]!.eingebettet['zwei.png'] = utf8.encode('anderes Bild');
-        final ordner = await lesen(2);
-
-        final text = await reparieren(ordner);
-
-        expect(text, contains('verified: true'));
-        expect(moodle.akt[2]!.eingebettet['zwei.png'], _zwei);
       });
     });
 

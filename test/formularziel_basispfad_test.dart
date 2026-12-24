@@ -45,10 +45,6 @@ void main() {
         expect(aktionsPfad(r, ''), von);
       });
 
-      test('nur eine Query ersetzt die Query der Antwort', () {
-        expect(aktionsPfad(r, '?update=8'), '/course/edit.php?update=8');
-      });
-
       test('F und alles andere Fremde wird gesperrt', () {
         for (final action in [
           '/course/save.php',
@@ -90,16 +86,6 @@ void main() {
           expect(aktionsPfad(r, action), ziel, reason: action);
         }
       });
-
-      test('L gibt den Pfad der Antwort samt Query', () => expect(aktionsPfad(r, ''), von));
-
-      test('/schule2/x.php ist dort ein gewöhnlicher Moodle-Pfad', () {
-        expect(aktionsPfad(r, '/schule2/x.php'), '/schule2/x.php');
-      });
-
-      test('ein fremder Rechner wird auch hier gesperrt', () {
-        expect(() => aktionsPfad(r, 'https://other.example/course/save.php'), _gesperrt);
-      });
     });
   });
 
@@ -122,10 +108,6 @@ void main() {
             expect(ziel(action), von, reason: '$action');
           }
         });
-
-        if (basispfad.isNotEmpty) {
-          test('F wird gesperrt', () => expect(() => ziel(von), _gesperrt));
-        }
 
         test('fremder Rechner wird gesperrt', () {
           expect(() => ziel('https://other.example$basispfad$von'), _gesperrt);

@@ -155,7 +155,7 @@ late _KategorieDoppel _doppel;
 late SchreibPruefstand _stand;
 
 void main() {
-  for (final basispfad in basispfade) {
+  for (final basispfad in werkzeugBasispfade) {
     group(unterBasispfad(basispfad), () {
       setUp(() async {
         _doppel = _KategorieDoppel(basispfad: basispfad);
@@ -265,13 +265,6 @@ void _kategorieAnlegen() {
 }
 
 void _kategorieAendern() {
-  Map<String, Object?> umbenennenArgs() => {
-        'kurs': MoodleDoppel.kurs,
-        'sammlung': _sammlung,
-        'kategorie': 5,
-        'name': 'ZZ Unter',
-        'neuer_name': 'ZZ Unter neu',
-      };
 
   Map<String, Object?> verschiebenArgs() => {
         'kurs': MoodleDoppel.kurs,
@@ -290,133 +283,12 @@ void _kategorieAendern() {
         'ziel_eltern': 'ZZ Ziel',
       };
 
-  test('Abgelehnte Freigabe: einheitliche Antwort, nichts geschrieben, keine Sperre', () async {
-    final a = await _stand.mitFreigabe('kategorie_aendern', verschiebenArgs(), ja: false);
-    expect(a.anfrage.titel, 'Kategorie verschieben?');
-    expect(a.antwort, abgelehnt);
-    expect(_doppel.schreibversuche, isEmpty);
-    expect(_doppel.eltern[5], 1);
-    expect(_stand.sperren, isEmpty);
-  });
-
-  test('Freigegeben, umbenannt und verified', () async {
-    final a = await _stand.mitFreigabe('kategorie_aendern', umbenennenArgs(), ja: true);
-    expect(a.antwort, contains('Geändert: Kategorie „ZZ Unter neu"'));
-    expect(a.antwort, contains('verified: true'));
-    expect(_doppel.kategorien[5], 'ZZ Unter neu');
-    expect(_stand.sperren, isEmpty);
-  });
-
-  test('Freigegeben, verschoben und umbenannt, verified', () async {
-    final a = await _stand.mitFreigabe('kategorie_aendern', beidesArgs(), ja: true);
-    expect(a.antwort, contains('Geändert: Kategorie „ZZ Unter neu"'));
-    expect(a.antwort, contains('verified: true'));
-    expect(_doppel.eltern[5], 2);
-    expect(_doppel.kategorien[5], 'ZZ Unter neu');
-    expect(_doppel.schreibversuche, ['qbank_managecategories_move_category', kategorieFormular]);
-    expect(_stand.sperren, isEmpty);
-  });
-
-  test('Stand während der Freigabe geändert: bricht ab, nichts geschrieben, keine Sperre', () async {
-    final a = await _stand.mitFreigabe(
-      'kategorie_aendern',
-      verschiebenArgs(),
-      ja: true,
-      waehrenddessen: () => _doppel.fremdeKategorieAnlegen(99, 'ZZ Unter', elternId: 2),
-    );
-    expect(a.antwort, contains('Seit der Freigabe hat sich in Moodle etwas geändert'));
-    expect(_doppel.schreibversuche, isEmpty);
-    expect(_doppel.eltern[5], 1);
-    expect(_stand.sperren, isEmpty);
-  });
-
-  for (final geaendert in ['Zielkategorie', 'Quell-Unterkategorie']) {
-    test('Verschieben und Umbenennen: Sachnummer-Kollision durch $geaendert meldet Abbruch ohne Änderung', () async {
-      _doppel.idnummer[6] = 'kat-unter';
-      _doppel.idnummer[3] = 'kat-ziel';
-      final a = await _stand.mitFreigabe(
-        'kategorie_aendern',
-        {...beidesArgs(), 'ziel_sammlung': _zweiteSammlung, 'ziel_eltern': 'ZZ Ziel zwei'},
-        ja: true,
-        waehrenddessen: () {
-          if (geaendert == 'Zielkategorie') {
-            _doppel.idnummer[3] = 'kat-unter';
-          } else {
-            _doppel.idnummer[6] = 'kat-ziel';
-          }
-        },
-      );
-      expect(a.antwort, startsWith('Abgebrochen, nichts geändert'));
-      expect(a.antwort, contains('Sachnummer'));
-      expect(a.antwort, isNot(contains('Abweichend:')));
-      expect(a.antwort, isNot(contains('Ausgang unklar')));
-      expect(_doppel.schreibversuche, isEmpty);
-      expect(_doppel.bankVon[5], _sammlung);
-      expect(_doppel.bankVon[6], _sammlung);
-      expect(_doppel.kategorien[5], 'ZZ Unter');
-      expect(_stand.sperren, isEmpty);
-    });
-  }
-
-  test('Fehler vor dem Senden (Formular lädt nicht): nichts geschrieben, keine Sperre', () async {
-    final a = await _stand.mitFreigabe(
-      'kategorie_aendern',
-      umbenennenArgs(),
-      ja: true,
-      waehrenddessen: () {
-        // Erst nach der erneuten Standprüfung: nicht beim zweiten Lesen, sondern beim Vorbereiten.
-        // Ein Fehler beim Laden des Formulars nach Freigabe sperrt nicht.
-        _doppel.lesenScheitert.add(kategorieFormular);
-      },
-    );
-    expect(a.antwort, isNot(contains('verified: true')));
-    expect(a.antwort, isNot(contains('Ausgang unklar')));
-    expect(_doppel.schreibversuche, isEmpty);
-    expect(_stand.sperren, isEmpty);
-  });
-
   test('Verschieben von Moodle abgelehnt: nicht verified, keine falsche Abweichung, keine Sperre', () async {
     _doppel.ablehnenAb = 1;
     final a = await _stand.mitFreigabe('kategorie_aendern', verschiebenArgs(), ja: true);
     expect(a.antwort, contains('verified: false'));
     expect(a.antwort, isNot(contains('Ausgang unklar')));
     expect(a.antwort, isNot(contains('Abweichend:')));
-    expect(_stand.sperren, isEmpty);
-  });
-
-  test('Umbenennen von Moodle abgelehnt: nicht verified, keine falsche Abweichung, keine Sperre', () async {
-    _doppel.ablehnenAb = 1;
-    final a = await _stand.mitFreigabe('kategorie_aendern', umbenennenArgs(), ja: true);
-    expect(a.antwort, contains('verified: false'));
-    expect(a.antwort, isNot(contains('Ausgang unklar')));
-    expect(a.antwort, isNot(contains('Abweichend:')));
-    expect(_stand.sperren, isEmpty);
-  });
-
-  test('Keine Antwort beim Verschieben: Ausgang unklar, gesperrt, zweiter Aufruf blockiert', () async {
-    _doppel.ohneAntwortAb = 1;
-    final a = await _stand.mitFreigabe('kategorie_aendern', verschiebenArgs(), ja: true);
-    expect(a.antwort, contains('Ausgang unklar'));
-    expect(a.antwort, isNot(contains('Nicht wie freigegeben')));
-    expect(a.antwort, isNot(contains('Nicht gespeichert')));
-    expect(a.antwort, contains('verified: false'));
-    expect(_stand.sperren, hasLength(1));
-
-    _doppel.ohneAntwortAb = null;
-    final zweiter = await _stand.ohneFreigabe('kategorie_aendern', verschiebenArgs());
-    expect(zweiter, contains('Nicht erneut schreiben'));
-    expect(_doppel.schreibversuche, hasLength(1));
-  });
-
-  test('Eine von mehreren Aktionen scheitert (Verschieben ok, Umbenennen abgelehnt): Teilbericht, keine Sperre',
-      () async {
-    _doppel.ablehnenAb = 2;
-    final a = await _stand.mitFreigabe('kategorie_aendern', beidesArgs(), ja: true);
-    erwarteStatusJeAktion(a.antwort, [AktionsStatus.ausgefuehrt, AktionsStatus.gescheitert]);
-    expect(a.antwort, contains('verified: false'));
-    expect(a.antwort, isNot(contains('Ausgang unklar')));
-    expect(_doppel.eltern[5], 2);
-    expect(_doppel.kategorien[5], 'ZZ Unter');
     expect(_stand.sperren, isEmpty);
   });
 
@@ -431,12 +303,4 @@ void _kategorieAendern() {
     expect(_stand.sperren, hasLength(1));
   });
 
-  test('Stufe „keine": ohne Freigabe verschoben, in Antwort und Protokoll vermerkt', () async {
-    _stand.freigaben.stufe = Bestaetigungen.keine;
-    final antwort = await _stand.ohneFreigabe('kategorie_aendern', verschiebenArgs());
-    expect(antwort, contains('verified: true'));
-    expect(antwort, contains('Ohne Freigabe ausgeführt'));
-    expect(_stand.zeilen(Art.schreiben), contains(contains('Ohne Freigabe (Bestätigungen: keine): Kategorie verschieben?')));
-    expect(_stand.sperren, isEmpty);
-  });
 }

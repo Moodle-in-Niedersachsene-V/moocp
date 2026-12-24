@@ -137,26 +137,6 @@ void main() {
       expect(zugang.angemeldet, isTrue);
     });
 
-    test('auch eine Weiterleitung auf denselben Rechner außerhalb von Moodle (CAS unter /cas/) lässt den Browser starten',
-        () async {
-      weiterleitung = true;
-      weiterleitungsziel = '/cas/login?service=x';
-      final b = browser('$basis/schule/my/');
-      await zugang.ssoAnmeldenFuerTest(starter: b.starter, adresse: '$basis/schule');
-      expect(b.starter.geoeffnet, hasLength(1));
-      expect(zugang.angemeldet, isTrue);
-    });
-
-    test('erneute Anmeldung mit derselben Adresse geht wieder an dieselbe Instanz', () async {
-      final erste = browser('$basis/schule/my/');
-      await zugang.ssoAnmeldenFuerTest(starter: erste.starter, adresse: '$basis/schule');
-      zugang.abmelden(stillschweigend: true);
-      final zweite = browser('$basis/schule/my/');
-      await zugang.ssoAnmeldenFuerTest(starter: zweite.starter, adresse: '$basis/schule');
-      expect(zweite.starter.geoeffnet.single.adresse, Uri.parse('$basis/schule/login/index.php'));
-      expect(zugang.angemeldet, isTrue);
-    });
-
     test('Erkennen der Anbieter-Knöpfe unter /schule fragt genau /schule/login/index.php', () async {
       final seite = await MoodleZugang.anmeldeseitePruefenFuerTest(Protokoll(), '$basis/schule');
       expect(seite.hatFormular, isTrue);

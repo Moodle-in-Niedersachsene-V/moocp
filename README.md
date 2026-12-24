@@ -1043,7 +1043,7 @@ Beschreibung ist unbekannt.
    Werkzeugbeschreibungen). Die Angaben erklärt `artbeschreibung.dart`: unter
    anderem Bezeichnung, Lese- und eigene Werkzeuge, Anlegen und Ändern, die
    Wirkung je Einstellung, Inhaltsfelder, Kennwortfelder und die Texte, die nach
-   dem Wiederherstellen verglichen werden. Was nicht genannt ist, bleibt zu.
+   dem Wiederherstellen verglichen werden.
 3. **Adressen freigeben:** Eine Artbeschreibung öffnet keine Adresse. Den
    Modulnamen in `lib/moodle/positivliste/aktivitaeten.dart` eintragen und
    eigene Seiten oder Dienste der Art in der Positivliste freigeben (Schritt 2

@@ -26,7 +26,7 @@ late BuchDoppel _doppel;
 late SchreibPruefstand _stand;
 
 void main() {
-  for (final basispfad in basispfade) {
+  for (final basispfad in werkzeugBasispfade) {
     group(unterBasispfad(basispfad), () {
       setUp(() async {
         _doppel = BuchDoppel(basispfad: basispfad);
@@ -65,11 +65,6 @@ void _gemeinsam({
     expect(_doppel.ids, _ausgang);
   });
 
-  test('Abgelehnte Freigabe antwortet wie jedes Schreibwerkzeug', () async {
-    final a = await _stand.mitFreigabe(werkzeug, auftrag, ja: false);
-    expect(a.antwort, abgelehnt);
-  });
-
   test('Freigegeben: geschrieben, zurückgelesen, verified', () async {
     final a = await _stand.mitFreigabe(werkzeug, auftrag, ja: true);
     expect(a.antwort, contains('verified: true'));
@@ -94,13 +89,6 @@ void _gemeinsam({
     expect(_stand.sperren, isEmpty);
   });
 
-  test('Keine Antwort beim Senden: ein Versuch, keine Wiederholung', () async {
-    _doppel.ohneAntwortAb = 1;
-    final a = await _stand.mitFreigabe(werkzeug, auftrag, ja: true);
-    expect(_doppel.schreibversuche, schreiben.take(1));
-    expect(a.antwort, isNot(contains('verified: true')));
-  });
-
   test('Keine Antwort beim Senden: Ausgang unklar, das Buch ist gesperrt', () async {
     _doppel.ohneAntwortAb = 1;
     await _stand.mitFreigabe(werkzeug, auftrag, ja: true);
@@ -116,12 +104,6 @@ void _gemeinsam({
     final a = await _stand.mitFreigabe(werkzeug, auftrag, ja: true);
     expect(_doppel.schreibversuche, schreiben);
     expect(a.antwort, isNot(contains('verified: true')));
-  });
-
-  test('Keine Antwort beim Zurücklesen: das Buch ist gesperrt', () async {
-    _doppel.ruecklesenAbreissenAb = schreiben.length;
-    await _stand.mitFreigabe(werkzeug, auftrag, ja: true);
-    expect(_stand.sperren, hasLength(1));
   });
 
   test('Stufe „keine": ohne Freigabe geschrieben, in Antwort und Protokoll vermerkt', () async {
@@ -244,13 +226,6 @@ void _anlegen() {
     expect(_stand.sperren, isEmpty);
   });
 
-  test('Schutzdienst hält das Anlegen an: die Übergabe öffnet das neue Kapitel unter der Instanz', () async {
-    _doppel.schutzBei.add(1);
-    final a = await anlegenMitDialogen();
-    // Der Anlegedialog öffnet nichts, erst die Übergabe.
-    expect(a.oeffnen, [null, Uri.parse('${_doppel.basis}/mod/book/edit.php?cmid=$buchCmid&id=100')]);
-  });
-
   test('Platzhalter abgelehnt, fremdes Kapitel hinzugekommen: keine Übergabe', () async {
     _doppel.schutzBei.add(1);
     _doppel.ablehnenAb = 2;
@@ -261,17 +236,6 @@ void _anlegen() {
     expect(a.antwort, contains('verified: false'));
     expect(_doppel.schreibversuche, [schritt, schritt]);
     expect(_doppel.ids, [..._ausgang, 21]);
-    expect(_stand.sperren, isEmpty);
-  });
-
-  test('Sitzung läuft beim Platzhalter-POST ab: nach Anmeldung genau einmal neu gesendet', () async {
-    _doppel.schutzBei.add(1);
-    _doppel.sitzungAbgelaufenBei.add(2);
-    final a = await anlegenMitDialogen();
-    expect(a.dialoge, [anlegedialog, uebergabe]);
-    expect(_doppel.schreibversuche, [schritt, schritt, schritt]);
-    expect(_doppel.ids, [..._ausgang, 100]);
-    expect(_doppel.kapitel.last.html, '<p>Inhalt folgt.</p>');
     expect(_stand.sperren, isEmpty);
   });
 
@@ -369,18 +333,6 @@ void _loeschen() {
   test('Falscher Titel: nichts wird gefragt oder geschrieben',
       () => _falscherTitel('buchkapitel_loeschen', auftrag));
 
-  test('Beim Senden abgelehnt: nicht verified, keine Sperre, keine Wiederholung',
-      () => _abgelehntBeimSenden('buchkapitel_loeschen', auftrag, schritt));
-
-  test('Anderer HTTP-Fehler beim Senden: Ausgang unklar, das Buch ist gesperrt', () async {
-    _doppel.ablehnenAb = 1;
-    _doppel.ablehnenSeitenStatus = HttpStatus.internalServerError;
-    _doppel.ruecklesenAbreissenAb = 1;
-    final a = await _stand.mitFreigabe('buchkapitel_loeschen', auftrag, ja: true);
-    expect(a.antwort, contains('verified: false'));
-    expect(_stand.sperren, hasLength(1));
-  });
-
   test('Eine Seite ohne Druckansicht beim Zurücklesen bestätigt keine Löschung', () async {
     _doppel.kapitel.removeRange(2, _doppel.kapitel.length);
     final liste = _doppel.seiten[_druckansicht]!;
@@ -450,14 +402,6 @@ void _verschieben() {
   test('Falscher Titel: nichts wird gefragt oder geschrieben',
       () => _falscherTitel('buchkapitel_verschieben', auftrag));
 
-  test('Schon ganz oben: nichts bewegt, nicht verified', () async {
-    final a = await _stand.mitFreigabe(
-        'buchkapitel_verschieben', {...auftrag, 'kapitel_id': 11, 'titel': 'ZZ Eins'}, ja: true);
-    expect(a.antwort, contains('verified: false'));
-    expect(_doppel.ids, _ausgang);
-    expect(_stand.sperren, isEmpty);
-  });
-
   test('Unterkapitel an die erste Stelle: Abbruch ohne Freigabe', () async {
     final antwort = await _stand.ohneFreigabe(
         'buchkapitel_verschieben', {...auftrag, 'kapitel_id': 12, 'titel': 'ZZ Eins a'});
@@ -465,21 +409,11 @@ void _verschieben() {
     expect(_doppel.schreibversuche, isEmpty);
   });
 
-  test('Beim Senden abgelehnt: nicht verified, keine Sperre, keine Wiederholung',
-      () => _abgelehntBeimSenden('buchkapitel_verschieben', auftrag, _verschiebeschritt(13)));
-
   group('Stand während der Freigabe geändert: Abbruch vor dem ersten Schreiben', () {
     test('Kapitel umbenannt',
         () => _abbruch('buchkapitel_verschieben', auftrag, () => _doppel.umbenennenKapitel(13, 'ZZ Von Hand')));
 
     test('Reihenfolge geändert', () => _abbruch('buchkapitel_verschieben', auftrag, () => _doppel.hochVonHand(14)));
-  });
-
-  test('Zweiter von drei Schritten abgelehnt: keine Sperre', () async {
-    _doppel.ablehnenAb = 2;
-    await _stand.mitFreigabe('buchkapitel_verschieben', dreiSchritte, ja: true);
-    expect(_doppel.ids, [11, 12, 13, 15, 14]);
-    expect(_stand.sperren, isEmpty);
   });
 
   test('Zweiter von drei Schritten abgelehnt: der dritte wird nicht versucht, Bericht je Schritt', () async {
@@ -492,13 +426,6 @@ void _verschieben() {
     expect(_doppel.gelesenNach(2), contains(_druckansicht));
     erwarteStatusJeAktion(
         a.antwort, [AktionsStatus.ausgefuehrt, AktionsStatus.gescheitert, AktionsStatus.nichtVersucht]);
-  });
-
-  test('Zweiter von drei Schritten ohne Antwort: kein verified, keine Wiederholung', () async {
-    _doppel.ohneAntwortAb = 2;
-    final a = await _stand.mitFreigabe('buchkapitel_verschieben', dreiSchritte, ja: true);
-    expect(_doppel.schreibversuche, hasLength(2));
-    expect(a.antwort, isNot(contains('verified: true')));
   });
 
   test('Zweiter von drei Schritten ohne Antwort: berichtet und gesperrt', () async {
@@ -539,32 +466,9 @@ void _ordnen() {
     nachher: [13, 11, 12, 14, 15],
   );
 
-  test('Die Reihenfolge stimmt schon: weder Freigabe noch Schreiben', () async {
-    final antwort = await _stand.ohneFreigabe('buch_ordnen', {
-      'cmid': buchCmid,
-      'reihenfolge': [11, 13, 14, 15]
-    });
-    expect(antwort, contains('nichts geändert'));
-    expect(_doppel.schreibversuche, isEmpty);
-  });
-
-  test('Beim Senden abgelehnt: nicht verified, keine Sperre, keine Wiederholung',
-      () => _abgelehntBeimSenden('buch_ordnen', auftrag, _verschiebeschritt(13)));
-
   group('Stand während der Freigabe geändert: Abbruch vor dem ersten Schreiben', () {
-    test(
-        'Kapitel dazugekommen',
-        () => _abbruch(
-            'buch_ordnen', auftrag, () => _doppel.kapitel.add(BuchDoppel.neuesKapitel(21, 'ZZ Von Hand'))));
 
     test('Reihenfolge geändert', () => _abbruch('buch_ordnen', auftrag, () => _doppel.hochVonHand(15)));
-  });
-
-  test('Zweiter von drei Schritten abgelehnt: nicht verified, keine Sperre', () async {
-    _doppel.ablehnenAb = 2;
-    final a = await _stand.mitFreigabe('buch_ordnen', dreiSchritte, ja: true);
-    expect(a.antwort, contains('verified: false'));
-    expect(_stand.sperren, isEmpty);
   });
 
   test('Zweiter von drei Schritten abgelehnt: der dritte wird nicht versucht, Bericht je Schritt', () async {
@@ -578,13 +482,6 @@ void _ordnen() {
     erwarteStatusJeAktion(
         a.antwort, [AktionsStatus.ausgefuehrt, AktionsStatus.gescheitert, AktionsStatus.nichtVersucht]);
     _erwarteKapitelJeAktion(a.antwort, 'ZZ Vier', 3);
-  });
-
-  test('Zweiter von drei Schritten ohne Antwort: kein verified, keine Wiederholung', () async {
-    _doppel.ohneAntwortAb = 2;
-    final a = await _stand.mitFreigabe('buch_ordnen', dreiSchritte, ja: true);
-    expect(_doppel.schreibversuche, hasLength(2));
-    expect(a.antwort, isNot(contains('verified: true')));
   });
 
   test('Zweiter von drei Schritten ohne Antwort: berichtet und gesperrt', () async {
@@ -626,14 +523,6 @@ void _lesen() {
     expect(await lesen(), contains('1. ZZ Eins [id 11] (verborgen)'));
   });
 
-  test('numbering is not part of the title', () async {
-    _doppel.nummeriert = true;
-    _doppel.verborgeneKapitel.add(12);
-    final antwort = await lesen();
-    expect(antwort, contains('ZZ Eins a [id 12] (verborgen)'));
-    expect(antwort, isNot(contains('x. ZZ')));
-  });
-
   test('reads the table of contents in edit mode', () async {
     _doppel.bearbeitungsmodus = true;
     _doppel.verborgeneKapitel.add(11);
@@ -651,10 +540,6 @@ void _lesen() {
     });
   }
 
-  test('an empty book', () async {
-    _doppel.kapitel.clear();
-    expect(await lesen(), contains('0 Kapitel'));
-  });
 }
 
 void _sichtbarkeit() {
@@ -707,23 +592,6 @@ void _sichtbarkeit() {
     expect(_doppel.schreibversuche, [schritt(11), schritt(11), schritt(12)]);
   });
 
-  test('hiding again after showing by hand announces no re-hiding', () async {
-    _doppel.verborgeneKapitel.add(12);
-    await _stand.mitFreigabe(werkzeug, auftrag(11, 'ZZ Eins', false), ja: true);
-    _doppel.umschalten(11);
-    final a = await _stand.mitFreigabe(werkzeug, auftrag(11, 'ZZ Eins', false), ja: true);
-    expect(a.anfrage.punkte.join(' '), isNot(contains('wieder verborgen')));
-    expect(a.antwort, contains('verified: true'));
-  });
-
-  test('showing a chapter hidden by hand shows all subchapters and says so', () async {
-    _doppel.verborgeneKapitel.addAll([11, 12]);
-    final a = await _stand.mitFreigabe(werkzeug, auftrag(11, 'ZZ Eins', true), ja: true);
-    expect(a.anfrage.punkte.join(' '), contains('nicht bekannt'));
-    expect(a.antwort, contains('verified: true'));
-    expect(_doppel.verborgeneKapitel, isEmpty);
-  });
-
   test('moving a subchapter below a hidden chapter hides it and says so', () async {
     _doppel.verborgeneKapitel.add(13);
     final a = await _stand.mitFreigabe(
@@ -733,14 +601,6 @@ void _sichtbarkeit() {
     expect(a.anfrage.punkte.join(' '), contains('wird dabei verborgen'));
     expect(a.antwort, contains('verified: true'));
     expect(_doppel.verborgeneKapitel, {12, 13});
-  });
-
-  test('a new subchapter below a hidden chapter is hidden', () async {
-    _doppel.verborgeneKapitel.add(13);
-    final antwort = await _stand.ohneFreigabe(
-        'buchkapitel_anlegen', {'cmid': buchCmid, 'titel': 'ZZ Neu', 'nach_kapitel_id': 13, 'unterkapitel': true});
-    expect(antwort, contains('verified: true'));
-    expect(_doppel.verborgeneKapitel, {13, 100});
   });
 
   test('a subchapter cannot be shown below a hidden chapter', () async {

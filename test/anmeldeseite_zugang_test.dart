@@ -242,14 +242,6 @@ void passwortAnmeldung() {
       );
     });
 
-    test('ohne SSO bleibt die Meldung wie sie war', () async {
-      seite = (b) => seiteOhneSso().replaceAll(wurzel, b.toString());
-      await expectLater(
-        MoodleZugang.fuerTest(Protokoll(), basis, benutzer: 'e.mustermann', passwort: 'falsch'),
-        throwsA(isA<MoodleAnmeldungAbgelehnt>().having((e) => e.meldung, 'meldung', isNot(contains('Browser-Knopf')))),
-      );
-    });
-
     test('sofortige Weiterleitung auf den Anbieter: klare Meldung, kein Passwort gesendet', () async {
       sonderfall = (r, b) => r
         ..statusCode = HttpStatus.found

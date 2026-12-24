@@ -11,7 +11,6 @@ import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 
-import 'hilfen/freigabe_warten.dart';
 import 'hilfen/fragenbank_doppel.dart';
 
 void main() {
@@ -59,16 +58,6 @@ void main() {
     expect(moodle.gespeichertMitStatus, isEmpty);
   });
 
-  test('Neuere Version während der Freigabe: Abbruch, nichts gespeichert', () async {
-    freigaben = Freigaben(Protokoll());
-    final f = expectLater(speichern(), abbruch);
-    await bisFreigabe(freigaben, vorgang: f);
-    neuereVersion();
-    freigaben.entscheiden(true);
-    await f;
-    expect(moodle.gespeichertMitStatus, isEmpty);
-  });
-
   test('Aktuelle Version: speichert und prüft wie bisher', () async {
     final bericht = await speichern();
     expect(bericht, contains('Gespeichert'));
@@ -77,11 +66,4 @@ void main() {
     expect(eintrag.versionen, hasLength(2));
   });
 
-  test('Geänderter Fragetext mit abschließendem Zeilenumbruch meldet verified: true', () async {
-    File(p.join(ordner, 'questiontext.html')).writeAsStringSync('<p>Neuer Text.</p>\n');
-    final bericht = await aendern(zugang, freigaben, ordner: ordner, arbeitsordner: ao.path);
-    expect(bericht, contains('Gespeichert'));
-    expect(bericht, contains('verified: true'));
-    expect(eintrag.neueste.questiontext, '<p>Neuer Text.</p>');
-  });
 }

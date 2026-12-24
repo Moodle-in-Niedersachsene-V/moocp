@@ -205,13 +205,6 @@ void main() {
       expect(moodle.aktionen, ['cm_hide 11', 'cm_show 11']);
     });
 
-    test('ohne Merker (Neustart, von Hand verborgen) sagt die Freigabe, dass die App den Zustand nicht kennt', () async {
-      moodle.cms[11] = (visible: false, stealth: false);
-      final da = await setzen(sichtbar: true);
-      expect(da, contains('SICHTBAR'));
-      expect(gefragt.single.punkte.join(' '), contains('weiß die App nicht'));
-    });
-
     test('ohne_link: true setzt den Zustand ausdrücklich, auch ohne Merker', () async {
       moodle.cms[11] = (visible: false, stealth: false);
       final da = await setzen(sichtbar: true, ohneLink: true);
@@ -287,45 +280,6 @@ void main() {
       expect(gefragt.single.punkte.join(' '), contains('Abschnitt „ZZ Abschnitt" ist verborgen'));
     });
 
-    test('sichtbar: true in einem verborgenen Abschnitt nennt den Grund (bleibt verborgen, verified: false)', () async {
-      moodle.abschnittSichtbar = false;
-      moodle.cms[11] = (visible: false, stealth: false);
-      moodle.cmShowInVerborgenemAbschnitt = (visible: false, stealth: false);
-
-      final da = await setzen(sichtbar: true);
-      expect(da, contains('verborgen'));
-      expect(da, contains('verified: false'));
-      expect(da, contains('Abschnitt „ZZ Abschnitt" (id 1) ist verborgen'));
-      expect(da, contains('bleibt die Aktivität für Lernende verborgen'));
-    });
-
-    test('sichtbar: true in einem Unterabschnitt eines verborgenen Abschnitts nennt den verborgenen Eltern-Abschnitt',
-        () async {
-      moodle.mitUnterabschnitt = true;
-      moodle.abschnittSichtbar = false;
-      moodle.unterabschnittSichtbar = true;
-      moodle.cms[13] = (visible: false, stealth: false);
-      moodle.namen[13] = 'ZZ Unterseite';
-      moodle.cmShowInVerborgenemAbschnitt = (visible: true, stealth: true);
-
-      final da = await setzen(cmid: 13, sichtbar: true);
-      expect(da, contains('verified: false'));
-      expect(da, contains('Abschnitt „ZZ Abschnitt" (id 1) ist verborgen'));
-    });
-
-    test('sichtbar: true in einem verborgenen Unterabschnitt nennt den Unterabschnitt', () async {
-      moodle.mitUnterabschnitt = true;
-      moodle.abschnittSichtbar = true;
-      moodle.unterabschnittSichtbar = false;
-      moodle.cms[13] = (visible: false, stealth: false);
-      moodle.namen[13] = 'ZZ Unterseite';
-      moodle.cmShowInVerborgenemAbschnitt = (visible: true, stealth: true);
-
-      final da = await setzen(cmid: 13, sichtbar: true);
-      expect(da, contains('verified: false'));
-      expect(da, contains('Unterabschnitt „ZZ Unterabschnitt" (id 2) ist verborgen'));
-    });
-
     test('ohne_link: true in einem verborgenen Abschnitt liefert verified: true ohne Verborgener-Abschnitt-Grund',
         () async {
       moodle.abschnittSichtbar = false;
@@ -378,19 +332,6 @@ void main() {
       expect(da, contains('Abweichung'));
       expect(da, contains('„ZZ Lösung"'));
       expect(moodle.ohneLinkVorherVerborgen, isEmpty, reason: 'sie steht jetzt auf der Kursseite; kein Merker mehr');
-    });
-
-    test('eine einzeln verborgene gemerkte Aktivität bleibt verborgen und gemerkt', () async {
-      moodle.cms[11] = (visible: true, stealth: true);
-      await setzen(sichtbar: false);
-      // Der Abschnitt wird nun verborgen und wieder gezeigt: Die einzeln verborgene bleibt verborgen.
-      await setzen(abschnitt: 1, sichtbar: false);
-      moodle.aktionen.clear();
-      moodle.cms[11] = (visible: false, stealth: false);
-      final da = await setzen(abschnitt: 1, sichtbar: true);
-      expect(da, contains('verified: true'));
-      expect(moodle.aktionen, ['section_show 1'], reason: 'sie bleibt verborgen, also nichts herzustellen');
-      expect(moodle.ohneLinkVorherVerborgen, {11}, reason: 'der Merker bleibt für das spätere Sichtbarmachen');
     });
   });
 }

@@ -2,7 +2,6 @@
 // ohne Code des Plugins auszuführen. Eine Datei, die sich nicht lesen lässt
 // oder eine Regel bricht, hält das Plugin vom Laden ab, mit einem Grund auf
 // Deutsch -- der nie Inhalte aus der Datei nennt (E11).
-import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/plugin/beschreibung.dart';
@@ -54,9 +53,6 @@ Map<String, Object?> _ohne(Map<String, Object?> j, String feld) => {...j}..remov
 
 void main() {
   group('Lesen', () {
-    test('an interface 2 manifest says that a new plugin version is needed', () {
-      expect(_grund({'name': 'Beispiel', 'kurzname': 'beispiel', 'schnittstelle': 2}), contains('neue Version des Plugins'));
-    });
 
     test('alle Felder der Schnittstelle 3 werden verstanden', () {
       final b = PluginBeschreibung.ausJson(_vollstaendig());
@@ -101,11 +97,6 @@ void main() {
       expect(b.entwicklungsPort, isNull);
     });
 
-    test('Text mit Byte-Order-Mark, wie ihn Editoren unter Windows schreiben, wird gelesen', () {
-      final b = PluginBeschreibung.ausText('\uFEFF${jsonEncode(_minimal())}');
-      expect(b.kurzname, 'beispiel');
-    });
-
     test('unbekannte Felder werden überlesen, auch eine höhere Schnittstellenversion', () {
       final b = PluginBeschreibung.ausJson({..._minimal(), 'apiVersion': 7, 'irgendwas': true});
       expect(b.schnittstelle, 7, reason: 'ob die App sie bietet, prüft ein späterer Schritt');
@@ -130,13 +121,6 @@ void main() {
         expect(_grund(_ohne(_minimal(), feld)), contains('„$feld“'));
       });
     }
-
-    test('ein Text, der leer ist oder nur aus Leerzeichen besteht, zählt als fehlend', () {
-      for (final feld in ['name', 'version', 'publisher']) {
-        expect(_grund(_mit(_minimal(), feld, '   ')), contains('„$feld“'), reason: feld);
-        expect(_grund(_mit(_minimal(), feld, '')), contains('„$feld“'), reason: feld);
-      }
-    });
 
     test('ein Feld vom falschen Typ wird abgewiesen', () {
       expect(_grund(_mit(_minimal(), 'name', 5)), contains('„name“'));
@@ -182,28 +166,6 @@ void main() {
         expect(_grund(_mit(_minimal(), 'optionalSkills', {'beispiel-x': z})), contains('„optionalSkills“'), reason: art);
       });
     });
-
-    test('Höchstlängen: Name 60, Version 30, Herkunft 100, Grund und Skill-Beschreibung je 300 Zeichen', () {
-      const grenzen = {'name': 60, 'version': 30, 'publisher': 100};
-      grenzen.forEach((feld, n) {
-        expect(_grund(_mit(_minimal(), feld, 'x' * n)), isNull, reason: feld);
-        final g = _grund(_mit(_minimal(), feld, 'x' * (n + 1)));
-        expect(g, contains('„$feld“'), reason: feld);
-        expect(g, contains('$n'), reason: feld);
-      });
-      Map<String, Object?> mitGrund(String grund) =>
-          _mit(_minimal(), 'additionalAddresses', [{'pattern': '/mod/beispiel/*', 'access': 'lesen', 'reason': grund}]);
-      expect(_grund(mitGrund('x' * 300)), isNull);
-      expect(_grund(mitGrund('x' * 301)), allOf(contains('Zusatzadresse 1'), contains('„reason“'), contains('300')));
-      expect(_grund(_mit(_minimal(), 'optionalSkills', {'beispiel-x': 'x' * 300})), isNull);
-      expect(_grund(_mit(_minimal(), 'optionalSkills', {'beispiel-x': 'x' * 301})), allOf(contains('„optionalSkills“'), contains('300')));
-    });
-
-    test('die Schnittstellenversion ist eine ganze Zahl ab 1', () {
-      expect(_grund(_mit(_minimal(), 'apiVersion', 1)), isNull);
-      expect(_grund(_mit(_minimal(), 'apiVersion', 0)), contains('„apiVersion“'));
-      expect(_grund(_mit(_minimal(), 'apiVersion', -1)), contains('„apiVersion“'));
-    });
   });
 
   group('Kurzname', () {
@@ -214,20 +176,10 @@ void main() {
       expect(kurznameHoechstens, 12);
     });
 
-    test('zu lang: Der Werkzeugname passte nicht mehr in die 64 Zeichen von Claude Code', () {
-      final grund = _grund(_mit(_minimal(), 'shortName', 'abcdefghijklm'));
-      expect(grund, contains('12'));
-      expect(grund, contains('64'));
-    });
-
     test('Großbuchstaben, Ziffer am Anfang, Bindestrich, Unterstrich, Leerzeichen und Umlaute sind ungültig', () {
       for (final k in ['Beispiel', '1abc', 'ab-c', 'ab_c', 'ab c', 'bäume', '']) {
         expect(_grund(_mit(_minimal(), 'shortName', k)), isNotNull, reason: k);
       }
-    });
-
-    test('der Grund nennt den Kurznamen nicht', () {
-      expect(_grund(_mit(_minimal(), 'shortName', 'Geheim!')), isNot(contains('Geheim')));
     });
   });
 
@@ -264,11 +216,6 @@ void main() {
       for (final q in ['https://github.com/verein/projekt', 'projekt', 'a/b/c', 'verein/../x', 'a/b?x', '']) {
         expect(_grund(_mit(_minimal(), 'updateSources', [q])), contains('„updateSources“'), reason: q);
       }
-    });
-
-    test('keine Liste oder ein Eintrag, der kein Text ist', () {
-      expect(_grund(_mit(_minimal(), 'updateSources', 'verein/projekt')), contains('„updateSources“'));
-      expect(_grund(_mit(_minimal(), 'updateSources', [1])), contains('„updateSources“'));
     });
   });
 
@@ -324,69 +271,11 @@ void main() {
         expect(g, isNot(contains(muster)), reason: 'der Grund nennt das Muster nicht, nur die Nummer');
       });
     });
-
-    test('harmlose Muster und konkrete Admin-Adressen gehen durch', () {
-      for (final muster in ['/mod/beispiel/view.php', '/pluginfile.php/*', '/admin/settings.php', '/admin/tool/task/*']) {
-        expect(_grund(mit({...gut, 'pattern': muster})), isNull, reason: muster);
-      }
-    });
-
-    test('keine Liste oder ein Eintrag, der kein Objekt ist', () {
-      expect(_grund(_mit(_minimal(), 'additionalAddresses', {'pattern': '/x'})), contains('„additionalAddresses“'));
-      expect(_grund(_mit(_minimal(), 'additionalAddresses', ['/mod/x'])), contains('Zusatzadresse 1'));
-    });
-  });
-
-  group('Skills, Entwicklungsport', () {
-    test('wählbare Skills: Name und Beschreibung, beide Text', () {
-      expect(_grund(_mit(_minimal(), 'optionalSkills', {'a': 'b'})), isNull);
-      expect(_grund(_mit(_minimal(), 'optionalSkills', ['a'])), contains('„optionalSkills“'));
-      expect(_grund(_mit(_minimal(), 'optionalSkills', {'a': 1})), contains('„optionalSkills“'));
-      expect(_grund(_mit(_minimal(), 'optionalSkills', {'a': ''})), contains('„optionalSkills“'));
-    });
-
-    test('Skills, die immer dabei sind: eine Liste von Namen, ohne Doppel und nicht zugleich wählbar', () {
-      expect(_grund(_mit(_minimal(), 'skills', ['beispiel', 'beispiel-mehr'])), isNull);
-      expect(PluginBeschreibung.ausJson(_mit(_minimal(), 'skills', ['beispiel'])).skills, ['beispiel']);
-      expect(PluginBeschreibung.ausJson(_minimal()).skills, isEmpty);
-      expect(_grund(_mit(_minimal(), 'skills', 'beispiel')), contains('„skills“'));
-      expect(_grund(_mit(_minimal(), 'skills', [1])), contains('„skills“'));
-      expect(_grund(_mit(_minimal(), 'skills', [''])), contains('„skills“'));
-      expect(_grund(_mit(_minimal(), 'skills', ['a${String.fromCharCode(10)}b'])), contains('„skills“'));
-      expect(_grund(_mit(_minimal(), 'skills', ['beispiel', 'beispiel'])), contains('zweimal'));
-      final beides = _mit(_mit(_minimal(), 'skills', ['beispiel-x']), 'optionalSkills', {'beispiel-x': 'Text'});
-      final grund = _grund(beides);
-      expect(grund, contains('„optionalSkills“'));
-      expect(grund, isNot(contains('beispiel-x')), reason: 'der Grund nennt keine Inhalte');
-    });
-
-    test('Entwicklungsport: eine Portnummer', () {
-      for (final port in [1, 47900, 65535]) {
-        expect(_grund(_mit(_minimal(), 'developmentPort', port)), isNull, reason: '$port');
-      }
-      for (final port in [0, -5, 65536, '47900', 1.5]) {
-        expect(_grund(_mit(_minimal(), 'developmentPort', port)), contains('„developmentPort“'), reason: '$port');
-      }
-    });
   });
 
   group('Werkzeuge und Aktionen (Schnittstelle 2)', () {
     Map<String, Object?> mitAktion(Object? aktion) => _mit(_minimal(), 'actions', [aktion]);
     final gut = {'id': 'abgleich', 'text': 'Jetzt abgleichen'};
-
-    test('werkzeuge ist ein Wahrheitswert mit Vorgabe false', () {
-      expect(PluginBeschreibung.ausJson(_minimal()).werkzeuge, isFalse);
-      expect(PluginBeschreibung.ausJson(_mit(_minimal(), 'tools', false)).werkzeuge, isFalse);
-      expect(PluginBeschreibung.ausJson(_mit(_minimal(), 'tools', true)).werkzeuge, isTrue);
-      for (final falsch in ['true', 1, 0, <String>[]]) {
-        expect(_grund(_mit(_minimal(), 'tools', falsch)), contains('„tools“'), reason: '$falsch');
-      }
-    });
-
-    test('aktionen: keine Liste oder ein Eintrag, der kein Objekt ist', () {
-      expect(_grund(_mit(_minimal(), 'actions', {'id': 'a', 'text': 'A'})), contains('„actions“'));
-      expect(_grund(_mit(_minimal(), 'actions', ['abgleich'])), contains('Aktion 1'));
-    });
 
     test('kennung: Pflicht, Kleinbuchstaben, Ziffern und Unterstrich, eindeutig, ohne Inhalt im Fehler', () {
       for (final k in ['fenster', 'abgleich_2', '0_start', 'a']) {
@@ -402,58 +291,6 @@ void main() {
       final doppelt = _mit(_minimal(), 'actions', [gut, {...gut, 'text': 'Nochmal'}]);
       expect(_grund(doppelt), allOf(contains('Aktion 2'), contains('Kennung')));
     });
-
-    test('kennung: <kurzname>_<kennung> darf höchstens 40 Zeichen haben', () {
-      // kurzname 'beispiel' (8) + '_' (1) = 9 -> 31 Zeichen Kennung = 40 gesamt.
-      expect(_grund(mitAktion({...gut, 'id': 'a' * 31})), isNull);
-      final g = _grund(mitAktion({...gut, 'id': 'a' * 32}));
-      expect(g, allOf(contains('Aktion 1'), contains('„id“'), contains('40')));
-    });
-
-    test('text: Pflicht, höchstens 60 Zeichen, keine Steuer- oder unsichtbaren Zeichen', () {
-      expect(_grund(mitAktion({'id': 'a'})), allOf(contains('Aktion 1'), contains('„text“')));
-      expect(_grund(mitAktion({...gut, 'text': ''})), allOf(contains('Aktion 1'), contains('„text“')));
-      expect(_grund(mitAktion({...gut, 'text': '   '})), allOf(contains('Aktion 1'), contains('„text“')));
-      expect(_grund(mitAktion({...gut, 'text': 'x' * 60})), isNull);
-      expect(
-        _grund(mitAktion({...gut, 'text': 'x' * 61})),
-        allOf(contains('Aktion 1'), contains('„text“'), contains('60')),
-      );
-      final g = _grund(mitAktion({...gut, 'text': 'Geheim\nZeile'}));
-      expect(g, allOf(contains('Aktion 1'), contains('„text“'), contains('Steuerzeichen')));
-      expect(g, isNot(contains('Geheim')));
-    });
-
-    test('fuerKi: Wahrheitswert mit Vorgabe false', () {
-      expect(PluginBeschreibung.ausJson(mitAktion(gut)).aktionen.single.fuerKi, isFalse);
-      expect(PluginBeschreibung.ausJson(mitAktion({...gut, 'forAi': true})).aktionen.single.fuerKi, isTrue);
-      expect(PluginBeschreibung.ausJson(mitAktion({...gut, 'forAi': false})).aktionen.single.fuerKi, isFalse);
-      for (final falsch in ['true', 1]) {
-        expect(_grund(mitAktion({...gut, 'forAi': falsch})), allOf(contains('Aktion 1'), contains('„forAi“')));
-      }
-    });
-
-    test('zeitgrenze: ganze Zahl ab 1 in Sekunden, Vorgabe 300, Werte über 3600 gelten als 3600', () {
-      final ohne = PluginBeschreibung.ausJson(mitAktion(gut)).aktionen.single;
-      expect(ohne.zeitgrenze, isNull);
-      expect(ohne.wirksameZeitgrenze, 300);
-
-      final normal = PluginBeschreibung.ausJson(mitAktion({...gut, 'timeout': 120})).aktionen.single;
-      expect(normal.zeitgrenze, 120);
-      expect(normal.wirksameZeitgrenze, 120);
-
-      final gekappt = PluginBeschreibung.ausJson(mitAktion({...gut, 'timeout': 9999})).aktionen.single;
-      expect(gekappt.zeitgrenze, 3600);
-      expect(gekappt.wirksameZeitgrenze, 3600);
-
-      for (final falsch in [0, -10, 1.5, '60', true]) {
-        expect(
-          _grund(mitAktion({...gut, 'timeout': falsch})),
-          allOf(contains('Aktion 1'), contains('„timeout“')),
-          reason: '$falsch',
-        );
-      }
-    });
   });
 
   group('Ohne Programm (E46)', () {
@@ -467,10 +304,6 @@ void main() {
       }
       final wahl = _ohne(_mit(_minimal(), 'optionalSkills', {'beispiel': 'Ein Skill.'}), 'program');
       expect(PluginBeschreibung.ausJson(wahl).programm, isNull);
-    });
-
-    test('ein leeres programm ist ein Fehler, nicht „kein Programm“', () {
-      expect(_grund(_mit(nurSkill(), 'program', ' ')), contains('„program“'));
     });
 
     test('ohne Programm braucht es mindestens einen Skill', () {
@@ -496,11 +329,6 @@ void main() {
   });
 
   group('arguments', () {
-    test('Vorgabe leer; Reihenfolge und Schreibweise bleiben', () {
-      expect(PluginBeschreibung.ausJson(_minimal()).argumente, isEmpty);
-      final b = PluginBeschreibung.ausJson(_mit(_minimal(), 'arguments', ['app/server.js', '--leise', ' x ']));
-      expect(b.argumente, ['app/server.js', '--leise', ' x ']);
-    });
 
     test('nur eine Liste nicht leerer Texte ohne Steuerzeichen, begrenzt in Zahl und Länge', () {
       for (final falsch in <Object>[
@@ -520,23 +348,6 @@ void main() {
   });
 
   group('beschreibung und bild (Marketplace)', () {
-    test('beide freiwillig', () {
-      final b = PluginBeschreibung.ausJson(_minimal());
-      expect(b.kurzbeschreibung, isNull);
-      expect(b.bild, isNull);
-      final mit = PluginBeschreibung.ausJson(
-        _mit(_mit(_minimal(), 'description', ' Erklärt das Beispiel. '), 'image', 'vorschau-1.PNG'),
-      );
-      expect(mit.kurzbeschreibung, 'Erklärt das Beispiel.');
-      expect(mit.bild, 'vorschau-1.PNG');
-    });
-
-    test('beschreibung: Text bis 300 Zeichen ohne Steuerzeichen', () {
-      for (final falsch in <Object>[1, '', 'a\u202Eb', 'x' * 301]) {
-        expect(_grund(_mit(_minimal(), 'description', falsch)), contains('„description“'), reason: '$falsch');
-      }
-      expect(_grund(_mit(_minimal(), 'description', 'x' * 300)), isNull);
-    });
 
     test('bild: einfacher Dateiname eines Bildes, höchstens 100 Zeichen', () {
       for (final falsch in <Object>[

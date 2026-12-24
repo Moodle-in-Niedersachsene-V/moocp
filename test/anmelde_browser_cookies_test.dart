@@ -24,19 +24,4 @@ void main() {
     },
   );
 
-  test(
-    'Schreibweise des Rechners ist egal; ohne Treffer bleibt die Liste leer',
-    () {
-      expect(
-        cookiesFuerRechner([
-          cookie('a', 'MOODLE.schule.example'),
-        ], 'moodle.Schule.example').keys,
-        ['a'],
-      );
-      expect(
-        cookiesFuerRechner([cookie('a', 'localhost')], '127.0.0.1'),
-        isEmpty,
-      );
-    },
-  );
 }

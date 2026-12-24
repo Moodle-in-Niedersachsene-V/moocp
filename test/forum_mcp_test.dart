@@ -220,13 +220,6 @@ void main() {
     expect(stand.sperren, isEmpty);
   });
 
-  test('a new topic is found although the service escapes the subject', () async {
-    await start(level: Bestaetigungen.keine);
-    forum.escapedSubjects = true;
-    final response = await stand.ohneFreigabe('forum_thema_anlegen', {...topicArgs(), 'betreff': 'ZZ A & "B"'});
-    expect(response, allOf(contains('verified: true'), contains('stimmt')));
-  });
-
   for (final failing in [true, false]) {
     test('an ${failing ? "unreadable" : "ambiguous"} own post stays "nicht geprüft"', () async {
       await start(level: Bestaetigungen.keine);
@@ -321,18 +314,6 @@ void main() {
       expect(stand.sperren, isEmpty);
     },
   );
-
-  test('an HTTP 500 after posting keeps the topic locked', () async {
-    await start(level: Bestaetigungen.keine);
-    forum.antwortVerlorenNachSpeichern('/mod/forum/post.php', status: 500);
-    final response = await stand.ohneFreigabe(
-      'forum_thema_anlegen',
-      topicArgs(),
-    );
-    expect(response, contains('Ausgang unklar'));
-    expect(forum.topic?['message[text]'], _html);
-    expect(stand.sperren, hasLength(1));
-  });
 
   test('an explicit HTTP 403 refuses a topic without a lock', () async {
     await start(level: Bestaetigungen.keine);

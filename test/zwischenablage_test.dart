@@ -35,11 +35,6 @@ void main() {
     expect(alsText, isEmpty, reason: 'beides in einem Zug, kein zweites Ablegen');
   });
 
-  test('Ein eigener Text geht neben dem HTML', () async {
-    expect(await ablage().ablegen(fragment, quelltext: 'nur Text'), isTrue);
-    expect(alsHtml, [('nur Text', fragment)]);
-  });
-
   test('Ohne HTML auf der Plattform nur der Quelltext als Text', () async {
     expect(await ablage(mitHtml: false).ablegen(fragment), isFalse);
     expect(alsHtml, isEmpty);

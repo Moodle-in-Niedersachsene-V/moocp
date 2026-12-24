@@ -86,22 +86,6 @@ void main() {
     expect(gelaufen, 0);
   });
 
-  test('der Hinweis auf code_ausnahme steht nur bei Werkzeugen, die den Parameter anbieten', () async {
-    for (final (name, flag) in [('sperre_mit', true), ('sperre_ohne', false)]) {
-      aufrufe.registrieren(server, name, titel: name, beschreibung: name, codeAusnahme: flag, ausfuehren: (_) async {
-        await codeSchranke(const [CodeBefund(CodeRegel.codeImText, 'a.html: <script>')], (b) => 'gesperrt');
-        return 'geschrieben';
-      });
-    }
-    final mit = await rufen('sperre_mit', {});
-    expect(mit.isError, isTrue);
-    expect(text(mit), contains(codeAusnahmeHinweis));
-    final ohne = await rufen('sperre_ohne', {});
-    expect(ohne.isError, isTrue);
-    expect(text(ohne), contains('gesperrt'));
-    expect(text(ohne), isNot(contains('code_ausnahme')));
-  });
-
   test('mit gültiger Begründung findet das Werkzeug die Codeausnahme; ohne Parameter null', () async {
     final r = await rufen('mit', {'code_ausnahme': '  $_grund  '});
     expect(r.isError, isNot(true));

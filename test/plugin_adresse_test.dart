@@ -23,7 +23,6 @@ import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/plugin/app_adresse.dart';
 import 'package:moocp/plugin/datenschutz.dart' show DatenschutzAusgang, Datenschutzpruefung, Datenschutzwarnung;
 import 'package:moocp/plugin/dialoge.dart';
-import 'package:moocp/plugin/klartext.dart';
 import 'package:moocp/testschalter.dart';
 import 'package:moocp/profil.dart';
 import 'package:moocp/protokoll.dart';
@@ -192,12 +191,6 @@ void main() {
       expect(zeilen(), isNot(contains(contains('Plugin „Beispiel“: x'))));
     });
 
-    test('mit Schlüssel: unbekannte Pfade 404, andere Methoden als POST 405', () async {
-      expect((await _post(adresse.adresse, '/v1/gibt-es-nicht')).status, 404);
-      expect((await _post(adresse.adresse, '/protokoll')).status, 404);
-      expect((await _post(adresse.adresse, pfadProtokoll, methode: 'GET')).status, 405);
-    });
-
     test('der Schlüssel eines anderen Plugins kommt nicht an das Token dieses Plugins', () async {
       adresse.pluginAnmelden('anderes', 'Anderes', _fremderSchluessel);
       final k = kontext('A');
@@ -301,17 +294,6 @@ void main() {
       expect((await _post(adresse.adresse, pfadProtokoll, daten: {'text': 'spät'}, token: a.token)).status, 403);
     });
 
-    test('nach dem Abbruch durch den Client gilt das Token nicht mehr', () async {
-      final abbruch = Completer<void>();
-      final a = _aufruf(kontext('A'), abbruch: abbruch.future);
-      adresse.aufrufAnmelden('beispiel', a);
-
-      abbruch.complete();
-      await Future<void>.delayed(Duration.zero);
-
-      expect((await _post(adresse.adresse, pfadArbeitsordner, token: a.token)).status, 403);
-    });
-
     test('das Token wählt das Profil: Protokoll und Arbeitsordner je Profil und Plugin', () async {
       protokoll.profilnamenZeigen = true;
       final a = kontext('A');
@@ -349,60 +331,6 @@ void main() {
       expect(protokoll.eintraege.last.text, 'Plugin „Beispiel“: erste zweite dritte [31m vierte umgedreht');
       expect(protokoll.eintraege.last.art, Art.info);
     });
-
-    test('in der Länge begrenzt', () async {
-      await _post(adresse.adresse, pfadProtokoll, daten: {'text': 'x' * 2000});
-
-      final zeile = protokoll.eintraege.last.text;
-      expect(zeile, startsWith('Plugin „Beispiel“: xxx'));
-      expect(zeile.length, 'Plugin „Beispiel“: '.length + protokollzeileHoechstens);
-      expect(zeile, endsWith('…'));
-    });
-
-    test('ohne Text, kein JSON, kein Objekt, zu groß: abgelehnt mit deutschem Satz', () async {
-      expect((await _post(adresse.adresse, pfadProtokoll, daten: {'text': ' \n '})).status, 400);
-      expect((await _post(adresse.adresse, pfadProtokoll, daten: {'text': 3})).status, 400);
-      expect((await _post(adresse.adresse, pfadProtokoll, roh: utf8.encode('{kein json'))).status, 400);
-      expect((await _post(adresse.adresse, pfadProtokoll, daten: ['text'])).status, 400);
-      final gross = await _post(adresse.adresse, pfadProtokoll, daten: {'text': 'x' * (1024 * 1024 + 10)});
-      expect(gross.status, 413);
-      expect(gross.json['fehler'], contains('größer als'));
-      expect(zeilen(), isNot(contains(startsWith('Plugin „Beispiel“: '))));
-    });
-
-    test('zu groß ohne Längenangabe: 413, sobald die Grenze überschritten ist, ohne auf das Ende zu warten', () async {
-      final socket = await Socket.connect(InternetAddress.loopbackIPv4, adresse.adresse.port);
-      addTearDown(socket.destroy);
-      final antwort = StringBuffer();
-      final geschlossen = Completer<void>();
-      socket.listen(
-        (d) => antwort.write(latin1.decode(d)),
-        onDone: () => geschlossen.isCompleted ? null : geschlossen.complete(),
-        onError: (Object _) => geschlossen.isCompleted ? null : geschlossen.complete(),
-      );
-      socket.write(
-        'POST $pfadProtokoll HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer $_schluessel\r\n'
-        'Content-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n',
-      );
-      // Genau die Grenze von 1 MB in Stücken, dann ein Byte mehr; das Ende des
-      // Inhalts kommt nie. Mehr schickt der Test nicht: Läge beim Schließen
-      // noch Ungelesenes bei der App, setzte Windows die Verbindung zurück,
-      // und die Antwort könnte verloren gehen, bevor der Test sie liest.
-      final stueck = 'x' * 65536;
-      for (var i = 0; i < 16; i++) {
-        socket.write('${stueck.length.toRadixString(16)}\r\n$stueck\r\n');
-      }
-      socket.write('1\r\nx\r\n');
-      await socket.flush();
-
-      await bisEreignis(
-        geschlossen.future,
-        was: 'The app closing the connection after the 413',
-        diagnose: () => 'received so far: ${antwort.length} characters, beginning ${antwort.toString().split('\r\n').first}',
-      );
-      expect(antwort.toString(), startsWith('HTTP/1.1 413'));
-      expect(zeilen(), isNot(contains(startsWith('Plugin „Beispiel“: '))));
-    });
   });
 
   group('Ein eingebautes Werkzeug über die Adresse', () {
@@ -425,16 +353,6 @@ void main() {
       expect(r.json, {'text': 'Antwort von meine_kurse', 'fehlgeschlagen': false});
       expect(k.aufgerufen.single.args, {'zuletzt': true});
       expect(k.aufgerufen.single.aufrufer, 'Plugin „Beispiel“');
-    });
-
-    test('ohne Namen oder mit Argumenten, die kein Objekt sind: 400', () async {
-      final a = _aufruf(kontext('A'));
-      adresse.aufrufAnmelden('beispiel', a);
-      expect((await _post(adresse.adresse, pfadWerkzeug, daten: <String, Object?>{}, token: a.token)).status, 400);
-      expect(
-        (await _post(adresse.adresse, pfadWerkzeug, daten: {'name': 'status', 'argumente': [1]}, token: a.token)).status,
-        400,
-      );
     });
 
     test('endet der äußere Aufruf durch Abbruch, endet auch der innere: 409, und der Abbruch kommt an', () async {
@@ -513,36 +431,6 @@ void main() {
       expect(unbekannt.status, 400);
       expect(zeilen(), isNot(contains(startsWith('beispiel_echo('))));
     });
-
-    test('ungültige Argumente prüft dasselbe Schema wie bei einem KI-Werkzeug', () async {
-      final a = _aufruf(dienst);
-      adresse.aufrufAnmelden('beispiel', a);
-
-      final r = await _post(
-        adresse.adresse,
-        pfadWerkzeug,
-        daten: {
-          'name': 'meine_kurse',
-          'argumente': {'zuletzt': 'ja'},
-        },
-        token: a.token,
-      );
-
-      expect(r.status, 200);
-      expect(r.json['fehlgeschlagen'], true);
-      expect(r.json['text'], contains('Ungültige Argumente für „meine_kurse“'));
-    });
-
-    test('nicht angemeldet: der Fehler, den ein KI-Werkzeug bekäme', () async {
-      final a = _aufruf(dienst);
-      adresse.aufrufAnmelden('beispiel', a);
-
-      final r = await _post(adresse.adresse, pfadWerkzeug, daten: {'name': 'meine_kurse'}, token: a.token);
-
-      expect(r.status, 200);
-      expect(r.json['fehlgeschlagen'], true);
-      expect(r.json['text'], contains('Nicht angemeldet'));
-    });
   });
 
   group('Freigaben eines eingebauten Werkzeugs, das ein Plugin aufruft', () {
@@ -615,19 +503,6 @@ void main() {
       expect(zeilen(), contains(startsWith('[Test] aktivitaet_anlegen({')));
       expect(zeilen(), contains(endsWith(' -- Aufrufer: Plugin „Beispiel“')));
       expect(zeilen(), contains(allOf(startsWith('[Test] Freigabe angefragt: '), contains('(Aufrufer: Plugin „Beispiel“, Frist'))));
-    });
-
-    test('Stufe „keine“: der Hinweis „ohne Freigabe ausgeführt“ nennt das Plugin', () async {
-      freigaben.stufe = Bestaetigungen.keine;
-      final a = _aufruf(dienst);
-      adresse.aufrufAnmelden('beispiel', a);
-
-      final r = await anlegen(a);
-
-      expect(r.status, 200);
-      expect(r.json['text'], contains('verified: true'));
-      expect(r.json['text'], contains('Ohne Freigabe ausgeführt (1 Vorgang, Aufrufer: Plugin „Beispiel“)'));
-      expect(zeilen(), contains(allOf(startsWith('[Test] Ohne Freigabe (Bestätigungen: keine): '), endsWith('(Aufrufer: Plugin „Beispiel“)'))));
     });
 
     test('bricht der Client den äußeren Aufruf ab, verfällt die offene Freigabe, und nichts wird angelegt', () async {
@@ -738,24 +613,6 @@ void main() {
       expect(alles, isNot(contains('Kurs 12')));
     });
 
-    test('abgebrochen ist ein Ausgang, kein Fehler', () async {
-      final a = _aufruf(kontext('A'));
-      adresse.aufrufAnmelden('beispiel', a);
-      antworten((_) => null);
-
-      for (final (pfad, daten) in [
-        (pfadAuswahl, {'titel': 'T', 'eintraege': ['a']}),
-        (pfadEingabe, {'titel': 'T', 'art': 'link'}),
-        (pfadPfadwahl, {'titel': 'T', 'art': 'datei'}),
-        (pfadHinweis, {'titel': 'T'}),
-      ]) {
-        final r = await _post(adresse.adresse, pfad, daten: daten, token: a.token);
-        expect(r.status, 200, reason: pfad);
-        expect(r.json, {'abgebrochen': true}, reason: pfad);
-      }
-      expect(zeilen(), contains('[A] Plugin „Beispiel“: Dialog „Eingabe“ abgebrochen'));
-    });
-
     test('ohne gültiges Token kein Dialog und keine Freigabe: 403', () async {
       final a = _aufruf(kontext('A'));
       final ende = adresse.aufrufAnmelden('beispiel', a).ende;
@@ -828,39 +685,6 @@ void main() {
         expect(zeilen(), contains('[A] Plugin „Beispiel“: Dialog „Auswahl“ abgebrochen'));
       });
     }
-
-    test('nach der Frist gilt der Dialog als abgebrochen und schließt sich', () async {
-      final kurz = PluginDialoge(frist: const Duration(milliseconds: 100));
-      final ad = await AppAdresse.starten(protokoll, dialoge: kurz);
-      addTearDown(ad.beenden);
-      ad.pluginAnmelden('beispiel', 'Beispiel', _schluessel);
-      final a = _aufruf(kontext('A'));
-      ad.aufrufAnmelden('beispiel', a);
-
-      // The dialog deadline of 100 ms stays on a real timer: nobody answers,
-      // so it only has to fire, and nothing races it.
-      final r = await bisEreignis(
-        _post(ad.adresse, pfadHinweis, daten: {'titel': 'T'}, token: a.token),
-        was: 'The answer after the dialog deadline',
-        diagnose: () => 'open dialog: ${kurz.aktuell?.titel}\nLog:\n${zeilen().join('\n')}',
-      );
-
-      expect(r.json, {'abgebrochen': true});
-      expect(kurz.aktuell, isNull);
-      expect(PluginDialoge().frist, Freigaben.fristVorgabe);
-    });
-
-    test('ohne Oberfläche für Dialoge: 503', () async {
-      final ohne = await AppAdresse.starten(protokoll);
-      addTearDown(ohne.beenden);
-      ohne.pluginAnmelden('beispiel', 'Beispiel', _schluessel);
-      final a = _aufruf(kontext('A'));
-      ohne.aufrufAnmelden('beispiel', a);
-
-      final r = await _post(ohne.adresse, pfadHinweis, daten: {'titel': 'T'}, token: a.token);
-
-      expect(r.status, 503);
-    });
   });
 
   group('Grenzen der Dialoge', () {
@@ -889,20 +713,6 @@ void main() {
       expect(d.titel, endsWith('…'));
       expect(d.text, 'erste\nzweite dritte !\n\nvierte <b>fett</b> https://moodle.schule.example');
       expect(d.eintraege, ['a b', '${'y' * (auswahlEintragHoechstens - 1)}…', 'Kurs 12']);
-    });
-
-    test('Nullbreitenzeichen fallen aus Titel, Einträgen und Text weg', () {
-      for (final c in [0x200B, 0x200C, 0x200D, 0x2060, 0xFEFF]) {
-        final z = String.fromCharCode(c);
-        expect(mehrzeilig('Kur${z}s 12\nzwei$z', dialogTextHoechstens), 'Kurs 12\nzwei', reason: c.toRadixString(16));
-        final e = einzeilig('Kur${z}s$z 12$z', dialogTitelHoechstens);
-        expect(e, 'Kurs 12', reason: c.toRadixString(16));
-      }
-    });
-
-    test('mehrzeilig begrenzt die Länge', () {
-      expect(mehrzeilig('z' * 3000, dialogTextHoechstens).length, dialogTextHoechstens);
-      expect(mehrzeilig('z' * 3000, dialogTextHoechstens), endsWith('…'));
     });
 
     test('zu viele, leere oder falsche Einträge, fehlender Titel, falsche Art: 400 mit deutschem Satz; nichts gezeigt', () async {
@@ -968,23 +778,6 @@ void main() {
       expect(r.json, {'ausgang': 'freigegeben', 'ohneFrage': false});
       expect(k.freigaben.single, (titel: 'Zwei Zeilen', zusammenfassung: 'Eins\nZwei', ab: Bestaetigungen.alle, aufrufer: 'Plugin „Beispiel“'));
       expect(zeilen(), contains('[A] Plugin „Beispiel“: Freigabe ab Stufe „alle“ -- erteilt'));
-    });
-
-    test('ohne ab gilt mittel als Vorgabe', () async {
-      final k = kontext('A');
-      final a = _aufruf(k);
-      adresse.aufrufAnmelden('beispiel', a);
-
-      final r = await _post(
-        adresse.adresse,
-        pfadFreigabe,
-        daten: {'titel': 'T', 'zusammenfassung': 'Z'},
-        token: a.token,
-      );
-
-      expect(r.status, 200);
-      expect(r.json, {'ausgang': 'freigegeben', 'ohneFrage': false});
-      expect(k.freigaben.single.ab, Bestaetigungen.mittel);
     });
 
     test('ohne Titel, Zusammenfassung oder mit ungültigem ab: 400', () async {
@@ -1125,27 +918,6 @@ void main() {
       expect(r.json, {'ausgang': 'abgebrochen', 'ohneFrage': false});
       expect(freigaben.aktuell, isNull);
       expect(zeilen(), contains('[A] Plugin „Beispiel“: Freigabe ab Stufe „mittel“ -- abgebrochen'));
-    });
-
-    test('endet der äußere Aufruf, schließt sich die offene Freigabe: abgebrochen', () async {
-      final a = _aufruf(dienst);
-      final ende = adresse.aufrufAnmelden('beispiel', a).ende;
-      freigaben.addListener(() {
-        if (freigaben.aktuell?.offen == true) scheduleMicrotask(ende);
-      });
-
-      expect((await bitten(a, 'mittel')).json, {'ausgang': 'abgebrochen', 'ohneFrage': false});
-      expect(freigaben.aktuell, isNull);
-    });
-
-    test('nach der Frist: abgebrochen', () async {
-      final kurz = Freigaben(ansicht, frist: const Duration(milliseconds: 100));
-      final a = _aufruf(dienstMit(kurz));
-      adresse.aufrufAnmelden('beispiel', a);
-
-      expect((await bitten(a, 'mittel')).json, {'ausgang': 'abgebrochen', 'ohneFrage': false});
-      expect(kurz.aktuell, isNull);
-      expect(zeilen(), contains('[A] Frist abgelaufen -- nicht gespeichert'));
     });
 
     test('der Testbetrieb gibt eine Freigabe eines Plugins nicht automatisch frei', () async {

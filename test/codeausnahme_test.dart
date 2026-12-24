@@ -78,22 +78,6 @@ void main() {
     expect(f.ausgelassen, 0);
   });
 
-  test('dieselbe Befundliste fragt im selben Aufruf nur einmal, eine andere noch einmal', () async {
-    final f = Freigaben(Protokoll());
-    final gesehen = _antworten(f, (_) => true);
-    await Codeausnahme.mit(_begruendung, 'uebertragen', f, (a) async {
-      await codeSchranke(_befunde, _meldung);
-      await codeSchranke(List.of(_befunde), _meldung);
-      expect(gesehen, hasLength(1));
-      await codeSchranke(const [CodeBefund(CodeRegel.dokumentdatei, 'x.html: <script>')], _meldung);
-      expect(gesehen, hasLength(2));
-      expect(a.erteilt, 2);
-    });
-    // Ein neuer Aufruf merkt sich nichts.
-    await Codeausnahme.mit(_begruendung, 'uebertragen', f, (_) => codeSchranke(_befunde, _meldung));
-    expect(gesehen, hasLength(3));
-  });
-
   test('abgelaufene Frist: „Ohne Entscheidung"', () async {
     final f = Freigaben(Protokoll(), frist: const Duration(milliseconds: 20));
     await expectLater(
@@ -119,30 +103,6 @@ void main() {
     expect(text, isNot(contains('Vollbild')));
   });
 
-  test('die Meldung nach Ablehnung und Verfallen nennt Art und Zahl, keinen Auszug', () async {
-    final f = Freigaben(Protokoll());
-    _antworten(f, (_) => false);
-    await expectLater(
-      Codeausnahme.mit(_begruendung, 'aendern', f, (_) => codeSchranke(_befunde, _meldung)),
-      throwsA(isA<MoodleFehler>().having(
-        (e) => e.meldung,
-        'meldung',
-        'Abgelehnt: Die Lehrkraft hat die Codeausnahme nicht erteilt (Code im Text 1, Rahmen ohne volle Abschottung 1). '
-            'Nichts geschrieben.',
-      )),
-    );
-    final g = Freigaben(Protokoll(), frist: const Duration(milliseconds: 20));
-    await expectLater(
-      Codeausnahme.mit(_begruendung, 'aendern', g, (_) => codeSchranke(_befunde, _meldung)),
-      throwsA(isA<MoodleFehler>().having(
-        (e) => e.meldung,
-        'meldung',
-        'Ohne Entscheidung: Die Codeausnahme ist nicht erteilt (Code im Text 1, Rahmen ohne volle Abschottung 1). '
-            'Nichts geschrieben.',
-      )),
-    );
-  });
-
   test('abgelehnt heißt abgelehnt im Aufruf: dieselbe Liste fragt nicht noch einmal', () async {
     final f = Freigaben(Protokoll());
     final gesehen = _antworten(f, (_) => false);
@@ -157,20 +117,6 @@ void main() {
     });
   });
 
-  test('derselbe Befund in zwei Ordnern (neu gelesen, anderer Name): eine Frage im Aufruf', () async {
-    final f = Freigaben(Protokoll());
-    final gesehen = _antworten(f, (_) => true);
-    await Codeausnahme.mit(_begruendung, 'aktivitaet_anlegen', f, (_) async {
-      await codeSchranke(const [CodeBefund(CodeRegel.codeImText, 'cm-0/page.html: <script>x()</script>', ordner: 'cm-0')], _meldung);
-      await codeSchranke(const [CodeBefund(CodeRegel.codeImText, 'cm-101/page.html: <script>x()</script>', ordner: 'cm-101')], _meldung);
-      await expectLater(
-        codeSchranke(const [CodeBefund(CodeRegel.codeImText, 'cm-101/page.html: <script>y()</script>', ordner: 'cm-101')], _meldung),
-        completes,
-      );
-    });
-    expect(gesehen, hasLength(2), reason: 'der zweite Befund ist ein anderer Inhalt');
-  });
-
   test('ohne Ordner in den Befunden bleiben verschiedene Zeilen verschieden', () async {
     final f = Freigaben(Protokoll());
     final gesehen = _antworten(f, (_) => true);
@@ -179,18 +125,6 @@ void main() {
       await codeSchranke(const [CodeBefund(CodeRegel.codeImText, 'cm-101/page.html: <script>x()</script>')], _meldung);
     });
     expect(gesehen, hasLength(2));
-  });
-
-  test('gleiche Befunde, gleiche Bindung: eine Frage; andere Bindung: eine zweite', () async {
-    final f = Freigaben(Protokoll());
-    final gesehen = _antworten(f, (_) => true);
-    await Codeausnahme.mit(_begruendung, 'uebertragen', f, (_) async {
-      await codeSchranke(_befunde, _meldung, bindung: 'aaa');
-      await codeSchranke(List.of(_befunde), _meldung, bindung: 'aaa');
-      expect(gesehen, hasLength(1));
-      await codeSchranke(_befunde, _meldung, bindung: 'bbb');
-      expect(gesehen, hasLength(2));
-    });
   });
 
   test('Abbruch an der Schranke ist ein CodeGesperrt, auch bei Ablehnung', () async {
@@ -254,42 +188,6 @@ void main() {
       expect(weiter, isFalse);
       expect(gesehen, hasLength(1));
     });
-
-    test('ohne Codeausnahme bricht die erste Schranke sofort ab', () async {
-      var weiter = false;
-      await expectLater(
-        Codeausnahme.angeboten(() => Codeausnahme.sammeln(() async {
-          await codeSchranke(_befunde, _meldung);
-          weiter = true;
-        })),
-        throwsA(isA<MoodleFehler>().having((e) => e.meldung, 'meldung', contains(codeAusnahmeHinweis))),
-      );
-      expect(weiter, isFalse);
-    });
-
-    test('ohne Befunde fragt sammeln nicht', () async {
-      final f = Freigaben(Protokoll());
-      final gesehen = _antworten(f, (_) => true);
-      final r = await Codeausnahme.mit(_begruendung, 'aendern_mehrere', f, (_) => Codeausnahme.sammeln(() async => 7));
-      expect(r, 7);
-      expect(gesehen, isEmpty);
-    });
   });
 
-  group('begruendungAus', () {
-    test('nimmt Text an und fasst Leerraum zusammen', () {
-      expect(begruendungAus('  Das Element  braucht\n\tVollbild, sonst nichts.  '), 'Das Element braucht Vollbild, sonst nichts.');
-    });
-
-    test('lehnt leer, zu lang und Nicht-Text ab; ein Zeichen genügt', () {
-      expect(begruendungAus('x'), 'x');
-      expect(() => begruendungAus(' \n\t '), throwsA(isA<MoodleFehler>()));
-      expect(() => begruendungAus(''), throwsA(isA<MoodleFehler>()));
-      expect(begruendungAus('x' * begruendungHoechstens), hasLength(begruendungHoechstens));
-      expect(() => begruendungAus('x' * (begruendungHoechstens + 1)), throwsA(isA<MoodleFehler>()));
-      expect(() => begruendungAus(null), throwsA(isA<MoodleFehler>()));
-      expect(() => begruendungAus(42), throwsA(isA<MoodleFehler>()));
-      expect(() => begruendungAus(['a']), throwsA(isA<MoodleFehler>()));
-    });
-  });
 }

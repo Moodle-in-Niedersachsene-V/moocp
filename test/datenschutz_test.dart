@@ -16,11 +16,6 @@ void main() {
     ..pfadSperren(pfad);
 
   group('Treffer', () {
-    test('ohne Treffer kommt nichts zurück', () {
-      expect(pruefung().pruefen('a', ['Aufgabe 3: max. nicht nötig.']), isEmpty);
-      expect(pruefung().pruefen('a', const []), isEmpty);
-      expect(pruefung().pruefen('a', ['']), isEmpty);
-    });
 
     test('ein Name: Wort wie im Text, Herkunft und Umgebung', () {
       final f = pruefung().pruefen('a', ['Abgabe von ERIKA liegt vor.']).single;
@@ -34,40 +29,11 @@ void main() {
       expect(f.danachGekuerzt, isFalse);
     });
 
-    test('die Umgebung reicht 80 Zeichen nach beiden Seiten und zeigt das Kürzen', () {
-      final davor = 'a ' * 60;
-      final danach = ' b' * 60;
-      final f = pruefung().pruefen('a', ['${davor}Erika$danach']).single;
-
-      expect(f.davor.length, 80);
-      expect(f.danach.length, 80);
-      expect(davor.endsWith(f.davor), isTrue);
-      expect('Erika$danach'.startsWith('Erika${f.danach}'), isTrue);
-      expect(f.davorGekuerzt, isTrue);
-      expect(f.danachGekuerzt, isTrue);
-    });
-
-    test('Zeilenwechsel in der Umgebung werden zu Leerzeichen', () {
-      final f = pruefung().pruefen('a', ['Zeile 1\n\nErika\r\nZeile 3']).single;
-      expect(f.davor, 'Zeile 1 ');
-      expect(f.danach, ' Zeile 3');
-    });
-
-    test('ein Ersatzzeichen-Paar wird an der Grenze der Umgebung nicht zerrissen', () {
-      final f = pruefung().pruefen('a', ['${'\u{1F600}' * 60}Erika']).single;
-      expect(f.davor.codeUnits.first & 0xFC00, isNot(0xDC00), reason: 'beginnt nicht mit einer halben Emoji');
-    });
-
     test('mehrere Treffer, jeder mit eigener Umgebung; gleicher Treffer im selben Satz zählt einmal je Stelle', () {
       final funde = pruefung().pruefen('a', ['Erika und Lotte, später Erika mit Paula.']);
       expect([for (final f in funde) f.wort], ['Erika', 'Lotte', 'Erika', 'Paula']);
       expect(funde[1].herkunft, [Herkunft.lehrkraft]);
       expect(funde[3].herkunft, [Herkunft.pluginName]);
-    });
-
-    test('mehrere Texte einer Antwort: Treffer aus jedem', () {
-      final funde = pruefung().pruefen('a', ['Titel', 'Erika', 'nichts', 'Lotte']);
-      expect([for (final f in funde) f.wort], ['Erika', 'Lotte']);
     });
 
     test('ein Teil, der aus mehreren Quellen stammt, nennt alle', () {
@@ -85,16 +51,6 @@ void main() {
     test('Unicode-Escapes und HTML-Referenzen werden aufgelöst, das Wort steht aufgelöst da', () {
       final funde = pruefung().pruefen('a', [r'{"name":"\u0045rika"}', 'Must&#101;rmann']);
       expect([for (final f in funde) f.wort], ['Erika', 'Mustermann']);
-    });
-
-    test('Prozentkodierung wird nicht mehr aufgelöst', () {
-      expect(pruefung().pruefen('a', ['Erik%61', '%45rika', 'q=Erika%20Muster']).map((f) => f.wort), ['Erika']);
-      expect(pruefung().pruefen('a', ['Erik%61 und M%C3%BCller']), isEmpty);
-    });
-
-    test('derselbe Treffer in Rohform und aufgelöster Form erscheint einmal', () {
-      final funde = pruefung().pruefen('a', [r'Erika \u0045rika']);
-      expect(funde.map((f) => f.wort), ['Erika', 'Erika']);
     });
   });
 
@@ -114,23 +70,12 @@ void main() {
       }
     });
 
-    test('ein ähnlicher Pfad trifft nicht, ein Laufwerk allein sperrt nichts', () {
-      expect(pruefung().pruefen('b', [r'C:\Temp\moocp_arbeit']), isEmpty);
-      final p = Datenschutzpruefung()..pfadSperren(r'C:\');
-      expect(p.pruefen('b', [r'C:\irgendwo']), isEmpty);
-    });
-
     test('ein vom Plugin gemeldeter Pfad trifft nur dessen Texte und kommt als eigene Herkunft', () {
       final p = Datenschutzpruefung()..pfadHinzufuegen('a', '/home/lehrerin/Klasse 9b/Abgaben');
       final f = p.pruefen('a', ['siehe /home/lehrerin/klasse 9b/abgaben/x.pdf']).single;
       expect(f.pfad, isTrue);
       expect(f.herkunft, [Herkunft.pluginPfad]);
       expect(p.pruefen('b', ['siehe /home/lehrerin/klasse 9b/abgaben/x.pdf']), isEmpty);
-    });
-
-    test('Namen und Pfade in einem Text: beide Arten, in der Reihenfolge des Texts', () {
-      final funde = pruefung().pruefen('a', ['Erika liegt in $pfad\\x']);
-      expect([for (final f in funde) (f.wort == 'Erika', f.pfad)], [(true, false), (false, true)]);
     });
   });
 

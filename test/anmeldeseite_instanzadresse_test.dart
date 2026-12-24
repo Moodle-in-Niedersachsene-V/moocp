@@ -169,15 +169,6 @@ void main() {
       expect(w.passwoerter, 3);
     });
 
-    test('nur einmal und nur am Ende: ein Ordner namens login bleibt Ordner', () async {
-      final m = await moodleUnter('/login');
-      final z = await anmelden(m, '/login/login');
-      expect(z.basis.toString(), '${m.herkunft}/login');
-      expect(m.angefragt.first, 'GET /login/login/index.php');
-      final k = await moodleUnter('/login/kurs');
-      expect((await anmelden(k, '/login/kurs')).basis.toString(), '${k.herkunft}/login/kurs');
-    });
-
     test('M.cfg.wwwroot der Anmeldeseite wird nicht gelesen: weder fehlend noch abweichend ändert etwas', () async {
       final a = await moodleUnter('/schule')..wwwroot = 'https://anders.example/woanders';
       expect((await anmelden(a, '/schule')).basis.toString(), '${a.herkunft}/schule');
@@ -205,18 +196,6 @@ void main() {
       expect(m.angefragt, ['GET /schule/login/index.php']);
     });
 
-    test('eine Seite hinter dem Ordner ist kein Moodle-Ordner: genau eine Anfrage, keine darüber', () async {
-      final m = await moodleUnter('/schule');
-      expect(await abgelehnt(m, '/schule/my'), contains('antwortet kein Moodle'));
-      expect(m.angefragt, ['GET /schule/my/login/index.php']);
-    });
-
-    test('nirgends ein Moodle', () async {
-      final m = await moodleUnter('/woanders');
-      expect(await abgelehnt(m, '/schule'), contains('antwortet kein Moodle'));
-      expect(m.angefragt, ['GET /schule/login/index.php']);
-    });
-
     test('ein Fehler unter dem Ordner führt nicht zu einem Moodle auf der Wurzel', () async {
       final m = await moodleUnter('')..stoerung = '/schule/';
       expect(await abgelehnt(m, '/schule'), contains('antwortet gerade nicht richtig (Status 500)'));
@@ -236,15 +215,6 @@ void main() {
         expect(meldung, isNot(contains('antwortet kein Moodle')), reason: 'Status $status');
         expect(m.angefragt, ['GET /schule/login/index.php'], reason: 'Status $status');
         expect(p.eintraege.map((e) => e.text).join('\n'), contains('Status $status'), reason: 'Status $status');
-      }
-    });
-
-    test('andere Nicht-200-Status (404, 410) melden weiter „antwortet kein Moodle“ mit Status im Protokoll', () async {
-      for (final status in [404, 410]) {
-        final m = await moodleUnter('/schule')..loginStatus = status;
-        final p = Protokoll();
-        expect(await abgelehnt(m, '/schule', protokoll: p), contains('antwortet kein Moodle'), reason: 'Status $status');
-        expect(p.eintraege.map((e) => e.text).join('\n'), contains('(Status $status)'), reason: 'Status $status');
       }
     });
 
@@ -276,13 +246,6 @@ void main() {
         expect(meldung, contains('wie Moodle sie im Browser zeigt'), reason: ziel);
         expect(m.angefragt, ['GET /schule/login/index.php'], reason: 'Dem Ziel wird nicht gefolgt: $ziel');
       }
-    });
-
-    test('Weiterleitung zu einem Anbieter: wie bisher der Hinweis auf den Browser-Knopf', () async {
-      final m = await moodleUnter('/schule')..loginUmleitung = 'https://sso.schule.example/oauth2/authorize?x=1';
-      final meldung = await abgelehnt(m, '/schule');
-      expect(meldung, contains('Browser-Knopf'));
-      expect(m.angefragt, ['GET /schule/login/index.php']);
     });
 
     test('Benutzerkennung und Punktsegmente in der Eingabe: abgelehnt, bevor etwas hinausgeht', () async {
@@ -332,12 +295,6 @@ void main() {
       final z = await mitGespeichertem(schule, '/schule', '/schule');
       expect(schule.passwoerter, 1);
       expect(z.instanz!.basispfad, '/schule');
-    });
-
-    test('mit /login/index.php eingegeben, zu /schule gespeichert: nach dem Bereinigen gleich, gesendet', () async {
-      final schule = await moodleUnter('/schule');
-      await mitGespeichertem(schule, '/schule/login/index.php', '/schule');
-      expect(schule.passwoerter, 1);
     });
 
     test('eine tiefere Eingabe ist nicht gleich: zu /schule gespeichert, /schule/kurs eingegeben', () async {

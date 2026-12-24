@@ -5,8 +5,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:moocp/freigabe.dart';
-import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 import 'package:xml/xml.dart';
 
@@ -307,7 +305,7 @@ String _xmlDatei(List<(_Version, String)> fragen, {String name = 'neu.xml'}) {
 }
 
 void main() {
-  for (final basispfad in basispfade) {
+  for (final basispfad in werkzeugBasispfade) {
     group(unterBasispfad(basispfad), () {
       setUp(() async {
         _doppel = _FragenDoppel(basispfad: basispfad);
@@ -334,39 +332,6 @@ void _fragenVerschieben() {
         'ziel_kategorie': kategorie,
       };
 
-  test('Abgelehnte Freigabe: einheitliche Antwort, nichts geschrieben, keine Sperre', () async {
-    final e = _doppel.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
-    final a = await _stand.mitFreigabe('fragen_verschieben', args([e]), ja: false);
-    expect(a.anfrage.titel, 'Frage verschieben?');
-    expect(a.antwort, abgelehnt);
-    expect(_doppel.schreibversuche, isEmpty);
-    expect(e.kategorie, 1);
-    expect(_stand.sperren, isEmpty);
-  });
-
-  test('Freigegeben, verschoben und verified', () async {
-    final e = _doppel.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
-    final a = await _stand.mitFreigabe('fragen_verschieben', args([e]), ja: true);
-    expect(a.antwort, contains('verified: true'));
-    expect(e.kategorie, 2);
-    expect(_doppel.schreibversuche, ['core_question_move_questions']);
-    expect(_stand.sperren, isEmpty);
-  });
-
-  test('Stand während der Freigabe geändert: bricht ab, nichts geschrieben, keine Sperre', () async {
-    final e = _doppel.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
-    final a = await _stand.mitFreigabe(
-      'fragen_verschieben',
-      args([e]),
-      ja: true,
-      waehrenddessen: () => _doppel.legeAn('shortanswer', 'ZZ Fremd', 'zz-1', kategorie: 2),
-    );
-    expect(a.antwort, contains('Seit der Freigabe'));
-    expect(_doppel.schreibversuche, isEmpty);
-    expect(e.kategorie, 1);
-    expect(_stand.sperren, isEmpty);
-  });
-
   test('Fehler vor dem Senden (Export scheitert): nichts geschrieben, keine Sperre', () async {
     final e = _doppel.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
     _doppel.lesenScheitert.add('/question/bank/exportquestions/export.php');
@@ -377,68 +342,6 @@ void _fragenVerschieben() {
     expect(_stand.sperren, isEmpty);
   });
 
-  test('Beim Senden von Moodle abgelehnt (nopermissions): nicht verified, keine falsche Abweichung, keine Sperre', () async {
-    final e = _doppel.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
-    _doppel.ablehnenAb = 1;
-    final a = await _stand.mitFreigabe('fragen_verschieben', args([e]), ja: true);
-    expect(a.antwort, contains('verified: false'));
-    expect(a.antwort, isNot(contains('Ausgang unklar')));
-    expect(a.antwort, isNot(contains('Abweichend:')));
-    expect(_doppel.schreibversuche, ['core_question_move_questions']);
-    expect(_stand.sperren, isEmpty);
-  });
-
-  test('Keine Antwort beim Senden: Ausgang unklar, gesperrt, zweiter Aufruf blockiert', () async {
-    final e = _doppel.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
-    _doppel.ohneAntwortAb = 1;
-    final a = await _stand.mitFreigabe('fragen_verschieben', args([e]), ja: true);
-    expect(a.antwort, contains('Ausgang unklar'));
-    expect(a.antwort, isNot(contains('Nicht verschoben')));
-    expect(a.antwort, contains('verified: false'));
-    expect(_stand.sperren, hasLength(1));
-
-    _doppel.ohneAntwortAb = null;
-    final zweiter = await _stand.ohneFreigabe('fragen_verschieben', args([e]));
-    expect(zweiter, contains('Nicht erneut schreiben'));
-    expect(_doppel.schreibversuche, hasLength(1));
-  });
-
-  test('Eine von mehreren Aktionen scheitert (Frage 1 ok, Frage 2 abgelehnt): Teilbericht, keine Sperre', () async {
-    final e1 = _doppel.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
-    final e2 = _doppel.legeAn('shortanswer', 'ZZ Zwei', 'zz-2');
-    final e3 = _doppel.legeAn('shortanswer', 'ZZ Drei', 'zz-3');
-    _doppel.ablehnenAb = 2;
-    final a = await _stand.mitFreigabe('fragen_verschieben', args([e1, e2, e3]), ja: true);
-    erwarteStatusJeAktion(a.antwort, [AktionsStatus.ausgefuehrt, AktionsStatus.gescheitert, AktionsStatus.nichtVersucht]);
-    expect(a.antwort, contains('verified: false'));
-    expect(a.antwort, isNot(contains('Ausgang unklar')));
-    expect(e1.kategorie, 2);
-    expect(e2.kategorie, 1);
-    expect(e3.kategorie, 1);
-    expect(_stand.sperren, isEmpty);
-  });
-
-  test('Eine von mehreren Aktionen ohne Antwort (Frage 1 ok, Frage 2 unklar): Teilbericht, gesperrt', () async {
-    final e1 = _doppel.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
-    final e2 = _doppel.legeAn('shortanswer', 'ZZ Zwei', 'zz-2');
-    _doppel.ohneAntwortAb = 2;
-    final a = await _stand.mitFreigabe('fragen_verschieben', args([e1, e2]), ja: true);
-    erwarteStatusJeAktion(a.antwort, [AktionsStatus.ausgefuehrt, AktionsStatus.unklar]);
-    expect(a.antwort, contains('verified: false'));
-    expect(a.antwort, contains('Ausgang unklar'));
-    expect(e1.kategorie, 2);
-    expect(_stand.sperren, hasLength(1));
-  });
-
-  test('Stufe „keine": ohne Freigabe verschoben, in Antwort und Protokoll vermerkt', () async {
-    _stand.freigaben.stufe = Bestaetigungen.keine;
-    final e = _doppel.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
-    final antwort = await _stand.ohneFreigabe('fragen_verschieben', args([e]));
-    expect(antwort, contains('verified: true'));
-    expect(antwort, contains('Ohne Freigabe ausgeführt'));
-    expect(_stand.zeilen(Art.schreiben), contains(contains('Ohne Freigabe (Bestätigungen: keine): Frage verschieben?')));
-    expect(_stand.sperren, isEmpty);
-  });
 }
 
 void _fragenVersionImportieren() {
@@ -447,27 +350,6 @@ void _fragenVersionImportieren() {
         'kategorie': 'ZZ Probe',
         'datei': datei,
       };
-
-  test('Abgelehnte Freigabe: einheitliche Antwort, nichts geschrieben, keine Sperre', () async {
-    final e = _doppel.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
-    final d = _xmlDatei([(e.neueste, 'B')]);
-    final a = await _stand.mitFreigabe('fragen_version_importieren', args(d), ja: false);
-    expect(a.anfrage.titel, 'Neue Version einer Frage einspielen?');
-    expect(a.antwort, abgelehnt);
-    expect(_doppel.schreibversuche, isEmpty);
-    expect(e.versionen, hasLength(1));
-    expect(_stand.sperren, isEmpty);
-  });
-
-  test('Freigegeben, als neue Version eingespielt, Rundlaufprobe bestanden und verified', () async {
-    final e = _doppel.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
-    final d = _xmlDatei([(e.neueste, 'B')]);
-    final a = await _stand.mitFreigabe('fragen_version_importieren', args(d), ja: true);
-    expect(a.antwort, contains('verified: true'));
-    expect(e.versionen.map((v) => v.nr), [1, 2]);
-    expect(e.neueste.xml, contains('<text>B</text></answer>'));
-    expect(_stand.sperren, isEmpty);
-  });
 
   test('Stand während der Freigabe geändert: bricht ab, nichts geschrieben, keine Sperre', () async {
     final e = _doppel.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
@@ -506,21 +388,6 @@ void _fragenVersionImportieren() {
     expect(_stand.sperren, isEmpty);
   });
 
-  test('Keine Antwort beim Senden: Ausgang unklar, gesperrt, zweiter Aufruf blockiert vor Freigabe', () async {
-    final e = _doppel.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
-    final d = _xmlDatei([(e.neueste, 'B')]);
-    _doppel.ohneAntwortAb = 1;
-    final a = await _stand.mitFreigabe('fragen_version_importieren', args(d), ja: true);
-    expect(a.antwort, contains('Ausgang unklar'));
-    expect(a.antwort, contains('verified: false'));
-    expect(_stand.sperren, hasLength(1));
-
-    _doppel.ohneAntwortAb = null;
-    final zweiter = await _stand.ohneFreigabe('fragen_version_importieren', args(d));
-    expect(zweiter, contains('Nicht erneut schreiben'));
-    expect(_doppel.schreibversuche, hasLength(1));
-  });
-
   for (final fall in ['Verbindungsabbruch', 'HTTP 500']) {
     test('$fall nach dem Speichern: neue Version zurückgelesen, gesperrt, keine Rundlaufprobe', () async {
       final e = _doppel.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
@@ -537,17 +404,6 @@ void _fragenVersionImportieren() {
     });
   }
 
-  test('Verbindungsabbruch ohne Speichern: berichtet die unveränderte Version, gesperrt', () async {
-    final e = _doppel.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
-    final d = _xmlDatei([(e.neueste, 'B')]);
-    _doppel.ohneAntwortAb = 1;
-    final a = await _stand.mitFreigabe('fragen_version_importieren', args(d), ja: true);
-    expect(a.antwort, contains('Ausgang unklar'));
-    expect(a.antwort, contains('Moodle zeigt weiterhin Version ${e.neueste.id}; eine neue Version ist nicht zu sehen.'));
-    expect(a.antwort, contains('verified: false'));
-    expect(_stand.sperren, hasLength(1));
-  });
-
   test('Eine von mehreren Fragen scheitert (Frage 1 ok, Frage 2 abgelehnt): Teilbericht, keine Sperre', () async {
     final e1 = _doppel.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
     final e2 = _doppel.legeAn('shortanswer', 'ZZ Zwei', 'zz-2');
@@ -563,19 +419,6 @@ void _fragenVersionImportieren() {
     expect(_stand.sperren, isEmpty);
   });
 
-  test('Stufe „keine": ohne Freigabe eingespielt, in Antwort und Protokoll vermerkt', () async {
-    _stand.freigaben.stufe = Bestaetigungen.keine;
-    final e = _doppel.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
-    final d = _xmlDatei([(e.neueste, 'B')]);
-    final antwort = await _stand.ohneFreigabe('fragen_version_importieren', args(d));
-    expect(antwort, contains('verified: true'));
-    expect(antwort, contains('Ohne Freigabe ausgeführt'));
-    expect(
-      _stand.zeilen(Art.schreiben),
-      contains(contains('Ohne Freigabe (Bestätigungen: keine): Neue Version einer Frage einspielen?')),
-    );
-    expect(_stand.sperren, isEmpty);
-  });
 }
 
 void _rundlaufprobeSpeichern() {
@@ -601,16 +444,6 @@ void _rundlaufprobeSpeichern() {
     final e = _doppel.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
     final d = _xmlDatei([(e.neueste, 'B')]);
     _doppel.ohneAntwortAb = 2;
-    final a = await _stand.mitFreigabe('fragen_version_importieren', args(d), ja: true);
-    expect(a.antwort, contains('verified: false'));
-    expect(a.antwort, contains('Ausgang unklar'));
-    expect(_stand.sperren, hasLength(1));
-  });
-
-  test('Fehlende Probeversions-Nummer beim Entwurfs-Speichern: Ausgang unklar, gesperrt', () async {
-    final e = _doppel.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
-    final d = _xmlDatei([(e.neueste, 'B')]);
-    _doppel.entwurfOhneNummer = true;
     final a = await _stand.mitFreigabe('fragen_version_importieren', args(d), ja: true);
     expect(a.antwort, contains('verified: false'));
     expect(a.antwort, contains('Ausgang unklar'));

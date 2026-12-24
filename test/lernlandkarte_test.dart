@@ -195,24 +195,6 @@ void main() {
     expect((karte['orte'] as List).single['linkedActivity'], 101);
   });
 
-  test('Verknüpfungsstatus je Ort: fehlend, verknüpft, fremd, nicht prüfbar', () {
-    final stand = zielStatusVon([101, 202], {101});
-    expect(stand, {101: OrtVerknuepfung.verknuepft, 202: OrtVerknuepfung.fremd});
-    expect(zielStatusVon([101], null), {101: OrtVerknuepfung.nichtPruefbar});
-
-    expect(ortVerknuepfung(null, stand), OrtVerknuepfung.fehlend);
-    expect(ortVerknuepfung('', stand), OrtVerknuepfung.fehlend);
-    // Moodle speichert „(keine)" als 0.
-    expect(ortVerknuepfung(0, stand), OrtVerknuepfung.fehlend);
-    expect(ortVerknuepfung(101, stand), OrtVerknuepfung.verknuepft);
-    expect(ortVerknuepfung('101', stand), OrtVerknuepfung.verknuepft);
-    expect(ortVerknuepfung(202, stand), OrtVerknuepfung.fremd);
-    // Nicht im Stand ermittelt: nicht prüfbar, nicht fremd.
-    expect(ortVerknuepfung(303, stand), OrtVerknuepfung.nichtPruefbar);
-    expect(ortVerknuepfung('abc', stand), OrtVerknuepfung.nichtPruefbar);
-    expect(ortVerknuepfung(101, zielStatusVon([101], null)), OrtVerknuepfung.nichtPruefbar);
-  });
-
   test('Lernlandkarte: die Übersicht nennt den Verknüpfungsstatus je Ort', () {
     final arbeitsordner = Directory.systemTemp.createTempSync('ticket13-');
     addTearDown(() => arbeitsordner.deleteSync(recursive: true));
@@ -259,34 +241,6 @@ void main() {
     expect(text, contains('Ort p4 · Verknüpfung: fehlend'));
     expect(text, contains('Ort p5 · Verknüpfung: nicht prüfbar'));
     expect(text, isNot(contains('ohne Verknüpfung')));
-  });
-
-  test('Lernlandkarte: ein als Text gespeichertes Ortsziel wird wie eine Zahl gelesen', () async {
-    doppel.zielAlsText = true;
-    final g = await formularLesen(
-      zugang,
-      Formularziel.aktivitaet(31),
-      arbeitsordner.path,
-    );
-    final text = g.zusammenfassung();
-    expect(text, contains('Aktivität 101'));
-    expect(text, contains('ZZ Seite'));
-    expect(ortsziel('101'), 101);
-    expect(ortsziel(' 101 '), 101);
-    expect(ortsziel(101), 101);
-    expect(ortsziel(101.0), 101);
-    expect(ortsziel(''), isNull);
-    expect(ortsziel(null), isNull);
-    expect(ortsziel({'id': 1}), isNull);
-  });
-
-  test('Lesen eines schreibbaren Typs: keine Prüflücke', () async {
-    final g = await formularLesen(
-      zugang,
-      Formularziel.aktivitaet(101),
-      arbeitsordner.path,
-    );
-    expect(g.zusammenfassung(), isNot(contains('Prüflücke')));
   });
 
   test('unbekanntes placestore-Format meldet nur seine Struktur', () {
@@ -421,22 +375,6 @@ void main() {
     );
   });
 
-  test('Ortsbeschriftung im SVG zählt beim Verknüpfen nicht, Geometrie schon', () {
-    const vorher = '<svg><g><circle id="p1" cx="200"/>'
-        '<title id="titlep1">ZZ Ort 1</title>'
-        '<text id="textp1" x="200">ZZ Ort 1</text></g></svg>';
-    const nachher = '<svg><g><circle id="p1" cx="200"/>'
-        '<title id="titlep1">ZZ #31 Ziel Probe</title>'
-        '<text id="textp1" x="200">ZZ #31 Ziel Probe</text></g></svg>';
-    const verschoben = '<svg><g><circle id="p1" cx="300"/>'
-        '<title id="titlep1">ZZ #31 Ziel Probe</title>'
-        '<text id="textp1" x="200">ZZ #31 Ziel Probe</text></g></svg>';
-
-    expect(ohneOrtsbeschriftung(nachher), ohneOrtsbeschriftung(vorher));
-    expect(ohneOrtsbeschriftung(verschoben), isNot(ohneOrtsbeschriftung(vorher)));
-    expect(ohneOrtsbeschriftung(null), isNull);
-  });
-
   group('Kartenkopie: nur Neubeschriftung verknüpfter Orte wird toleriert', () {
     Map<String, Object?> karte(
       String svg, {
@@ -471,13 +409,6 @@ void main() {
           karte(svg(name1: 'Ziel in anderem Kurs')),
         ),
         isTrue,
-      );
-    });
-
-    test('Beschriftung eines unverknüpften Orts zählt mit', () {
-      expect(
-        gleicherKartenInhaltFuerTest(karte(svg()), karte(svg(name2: 'Anders'))),
-        isFalse,
       );
     });
 

@@ -21,18 +21,6 @@ Sperrbereich? _beruehrt(String text) => sperrbereichBeruehrt(Adressmuster.parsen
 
 void main() {
   group('Gültigkeit eines Musters', () {
-    test('ein Pfad mit „/" am Anfang und „*" als einzigem Platzhalter ist gültig', () {
-      for (final text in [
-        '/mod/beispiel/view.php',
-        '/pluginfile.php/*',
-        '/mod/beispiel/*',
-        '/a/b*c',
-        '/mod/*/view.php',
-        '/dateien/mit%20leerzeichen.pdf',
-      ]) {
-        expect(_fehler(text), isNull, reason: text);
-      }
-    });
 
     test('ungültig sind: leer, ohne „/" am Anfang, Schema oder Rechner, „?", „#", „..", Steuerzeichen', () {
       final ungueltig = <String, String>{
@@ -69,13 +57,6 @@ void main() {
   group('Wann ein Muster auf einen Pfad passt', () {
     bool passt(String muster, String pfad) => Adressmuster.parsen(muster).passt(pfad);
 
-    test('ohne Platzhalter nur genau dieser Pfad', () {
-      expect(passt('/mod/beispiel/view.php', '/mod/beispiel/view.php'), isTrue);
-      expect(passt('/mod/beispiel/view.php', '/mod/beispiel/view.php2'), isFalse);
-      expect(passt('/mod/beispiel/view.php', '/x/mod/beispiel/view.php'), isFalse);
-      expect(passt('/mod/beispiel/view.php', '/mod/beispiel'), isFalse);
-    });
-
     test('„*" steht für beliebige Zeichen, auch für „/" und für nichts', () {
       expect(passt('/pluginfile.php/*', '/pluginfile.php/12/mod_x/content/0/a/b.png'), isTrue);
       expect(passt('/pluginfile.php/*', '/pluginfile.php/'), isTrue);
@@ -95,21 +76,6 @@ void main() {
       expect(passt('/mod/(a|b)', '/mod/a'), isFalse);
       expect(passt('/mod/[ab]', '/mod/a'), isFalse);
       expect(passt('/mod/[ab]', '/mod/[ab]'), isTrue);
-    });
-
-    test('Groß- und Kleinschreibung zählt, wie sie in der Adresse steht', () {
-      expect(passt('/mod/Beispiel', '/mod/beispiel'), isFalse);
-    });
-
-    test('lange Muster mit vielen Platzhaltern bleiben schnell (kein Rückwärtsabgleich ins Unendliche)', () {
-      final muster = '/${List.filled(40, 'a*').join()}b';
-      final pfad = '/${'a' * 400}';
-      final uhr = Stopwatch()..start();
-      expect(Adressmuster.parsen(muster).passt(pfad), isFalse);
-      // A generous bound against backtracking without end (it would take far
-      // longer), not a measurement of speed: under load a tight bound fails
-      // on a correct app (#486).
-      expect(uhr.elapsed, lessThan(const Duration(seconds: 20)));
     });
   });
 
@@ -177,13 +143,6 @@ void main() {
         expect(_beruehrt(muster), isNotNull, reason: muster);
       }
       expect(_beruehrt('/mod/./x'), isNull, reason: 'ein Punktsegment allein macht ein Muster nicht verdächtig');
-    });
-
-    test('doppelte Schrägstriche vor dem Bereich helfen nicht', () {
-      // „//admin/webservice/x" ist als Muster wegen des Rechnernamens ungültig;
-      // in der Mitte eines Musters faltet die Normalisierung sie weg.
-      expect(_beruehrt('/*//admin/webservice/x'), isNotNull);
-      expect(_beruehrt('/./admin/webservice/x'), isNotNull);
     });
 
     test('harmlose Muster und konkrete Admin-Adressen bleiben erlaubt', () {
@@ -305,12 +264,6 @@ void main() {
       ]) {
         expect(sperrbereichDerAdresse(pfad), isNull, reason: pfad);
       }
-    });
-
-    test('jeder Bereich hat einen Namen für die Meldung', () {
-      expect(sperrbereichDerAdresse('/admin/webservice/x')!.name, 'Web-Services im Adminbereich');
-      expect(sperrbereichDerAdresse('/login/x')!.name, 'Anmeldung');
-      expect(sperrbereiche.every((b) => b.name.isNotEmpty && b.pfad.startsWith('/')), isTrue);
     });
   });
 

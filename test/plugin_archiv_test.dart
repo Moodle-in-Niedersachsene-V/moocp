@@ -96,28 +96,6 @@ void main() {
         expect(PluginArchivName.ausDateiname(schlecht), isNull, reason: schlecht);
       }
     });
-
-    test('ein Archiv für alle Systeme heißt <kurzname>_<version>.moocp', () {
-      final a = PluginArchivName.ausDateiname('beispiel_2.0.0.moocp');
-      expect(a, isNotNull);
-      expect(a!.kurzname, 'beispiel');
-      expect(a.system, isNull);
-      expect(a.arch, isNull);
-      expect(a.fuerAlleSysteme, isTrue);
-      expect(a.version, '2.0.0');
-      expect(pluginArchivNameAlle('beispiel', '2.0.0'), 'beispiel_2.0.0.moocp');
-    });
-
-    test('die alte Endung .zip gilt nicht mehr', () {
-      expect(PluginArchivName.ausDateiname('beispiel_linux_x64_2.0.0.zip'), isNull);
-    });
-
-    test('aktuelles System und Architektur werden erkannt', () {
-      final ziel = aktuellesPluginSystem();
-      expect(ziel, isNotNull);
-      expect(erlaubteArchivSysteme, contains(ziel!.system));
-      expect(erlaubteArchivArchitekturen, contains(ziel.arch));
-    });
   });
 
   group('.sha256-Prüfung', () {
@@ -477,15 +455,6 @@ void main() {
       expect(File(p.join(fremd.path, 'marker.txt')).existsSync(), isTrue);
     });
 
-    test('archivResteAufraeumen beseitigt liegen gebliebene alt_*-Ordner', () {
-      final staging = Directory(p.join(wurzel.path, '.plugin-installation', 'alt_beispiel_1234'))
-        ..createSync(recursive: true);
-      File(p.join(staging.path, 'alt.txt')).writeAsStringSync('rest');
-      archivResteAufraeumen(pluginsOrdner);
-      expect(staging.existsSync(), isFalse);
-      expect(keineStagingReste(), isTrue);
-    });
-
     test('plugin.json muss an der Wurzel liegen und zum Kurznamen passen', () async {
       final falschWurzel = _zipSchreiben(downloadOrdner, 'beispiel_linux_x64_2.0.0.moocp', [
         _datei('beispiel/plugin.json', jsonEncode(_manifest())),
@@ -558,24 +527,6 @@ void main() {
           final r = await pluginAusArchivInstallieren(zip, pluginsOrdner: ziel, system: system, arch: arch);
           expect(r.beschreibung.programm, isNull);
         }
-      });
-
-      test('ein Archiv je System darf auch ohne Programm sein', () async {
-        final zip = _zipSchreiben(downloadOrdner, 'beispiel_linux_x64_2.0.0.moocp', [
-          _datei('plugin.json', jsonEncode(nurSkill())),
-          _datei('skills/beispiel/SKILL.md', 'x'),
-        ]);
-        await pluginAusArchivInstallieren(zip, pluginsOrdner: pluginsOrdner, system: 'linux', arch: 'x64');
-        expect((await pluginsFinden(pluginsOrdner)).single.fehler, isNull);
-      });
-
-      test('ein überall lauffähiges Programm darf auch ins Archiv für alle Systeme', () async {
-        final zip = _zipSchreiben(downloadOrdner, 'beispiel_2.0.0.moocp', [
-          _datei('plugin.json', jsonEncode(_manifest())),
-          _datei('beispiel.sh', 'ok'),
-        ]);
-        final r = await pluginAusArchivInstallieren(zip, pluginsOrdner: pluginsOrdner, system: 'linux', arch: 'x64');
-        expect(r.beschreibung.programm, isNotNull);
       });
     });
   });

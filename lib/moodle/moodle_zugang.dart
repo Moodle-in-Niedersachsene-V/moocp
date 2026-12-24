@@ -54,11 +54,15 @@ import 'instanzadresse.dart';
 import 'sicherung_regeln.dart';
 import 'wiederherstellung_regeln.dart';
 import 'course_badge_pages.dart';
+import 'positivliste/erlaubt.dart';
+import 'positivliste/kursbadges.dart';
 import 'formular_lesen.dart' show Seitenangaben;
 import 'gruppenueberschreibung_liste.dart';
 import 'sperrliste.dart';
 import 'sitzungs_waechter.dart';
 import 'sso_anmeldung.dart';
+
+export 'positivliste/erlaubt.dart';
 
 class MoodleFehler implements Exception {
   MoodleFehler(this.meldung, {this.dienstFehlercode});
@@ -287,8 +291,6 @@ Schutz? schutzErkennen(
   return null;
 }
 
-typedef Felder = List<MapEntry<String, String>>;
-
 /// Eine Antwort von Moodle.
 class Antwort {
   Antwort(
@@ -340,86 +342,6 @@ class Antwort {
   final bool notCacheable;
 
   String get text => utf8.decode(bytes, allowMalformed: true);
-}
-
-/// Eine Datei für einen Upload.
-class Anhang {
-  Anhang(this.feld, this.dateiname, this.bytes, this.mime);
-  final String feld;
-  final String dateiname;
-  final List<int> bytes;
-  final String mime;
-}
-
-/// Eine Regel der Positivliste.
-class Erlaubt {
-  const Erlaubt(
-    this.methode,
-    this.pfad,
-    this.zweck, {
-    this.parameter,
-    this.formular,
-    this.inhalt,
-    this.anhang,
-    this.lesend = false,
-    this.nurNamenssperre = false,
-    this.nurVoraussetzungen = false,
-    this.nurGruppenueberschreibung = false,
-    this.nurKursbadge = false,
-  });
-  final String methode;
-  final String pfad;
-  final String zweck;
-
-  /// Ob die Regel nur für den einen Aufrufer gilt, mit dem die App selbst die
-  /// Namen der Teilnehmenden eines Kurses für die Datenschutzprüfung liest (E36,
-  /// [MoodleZugang.teilnehmendenseiteLesen]). Für die eingebauten Werkzeuge
-  /// ([MoodleZugang.erlaubt]) und für Plugins ([MoodleZugang.erlaubtZumLesen])
-  /// gibt es eine solche Regel nicht.
-  final bool nurNamenssperre;
-
-  /// Ob die Regel nur für den einen Aufrufer gilt, mit dem `voraussetzungen_setzen`
-  /// das Formular einer bestehenden Aktivität speichert
-  /// ([MoodleZugang.voraussetzungenSpeichern]). [MoodleZugang.erlaubt] kennt sie
-  /// nicht: Für `aendern` bleiben die Aktivitätsarten beschränkt.
-  final bool nurVoraussetzungen;
-
-  /// Ob die Regel nur für den einen Aufrufer gilt, mit dem eine bestehende
-  /// Gruppenüberschreibung eines Tests geändert oder gelöscht wird
-  /// ([Gruppenueberschreibung]). [MoodleZugang.erlaubt] kennt sie nicht.
-  final bool nurGruppenueberschreibung;
-
-  /// Whether the rule applies only to the one caller that reads course badges
-  /// ([CourseBadge]). [MoodleZugang.erlaubt] and [MoodleZugang.erlaubtZumLesen]
-  /// do not know it, so it never reaches a plugin.
-  final bool nurKursbadge;
-
-  /// Ob die Regel eine Seite oder Datei nur liest: ein GET, das Inhalt oder
-  /// Einstellungen zeigt, ohne in Moodle etwas zu ändern, und nicht nur als
-  /// Schritt eines Schreibvorgangs da ist (Formular für Neues, Rückfrage vor dem
-  /// Löschen, Aktion mit sesskey). Nur solche Regeln gelten für Plugins
-  /// ([MoodleZugang.erlaubtZumLesen]): Ein Plugin schreibt nur über die
-  /// eingebauten Werkzeuge, mit Freigabe, Namensprüfung, Stand-Prüfung und
-  /// Rücklesen (E36). Für die eingebauten Werkzeuge ändert die Angabe nichts.
-  /// Im Zweifel bleibt sie false: Ein GET mit Nebenwirkung (eine Sperre, ein
-  /// angelegter Datensatz) ist kein Lesen.
-  final bool lesend;
-  final bool Function(Map<String, String> q)? parameter;
-  final bool Function(Felder f)? formular;
-
-  /// Prüft die hochgeladene Datei. Eine Regel mit diesem Prüfer passt nur auf
-  /// Anfragen mit Datei.
-  final bool Function(Anhang a)? anhang;
-
-  /// Prüft einen JSON-Rumpf (Moodle-AJAX-Dienste), mit den Parametern der Adresse.
-  final bool Function(Map<String, String> q, String rumpf)? inhalt;
-}
-
-String? wertIn(Felder f, String name) {
-  for (final e in f) {
-    if (e.key == name) return e.value;
-  }
-  return null;
 }
 
 /// Löst [roh], eine Adresse aus einer Antwort mit dem Moodle-Pfad [basis]
@@ -802,9 +724,7 @@ class MoodleZugang {
 
   static bool _zahl(String? s) => istZahl(s);
 
-  /// Eine Nummer ab 1: `update=0` bei einem Bearbeitungsformular wäre kein Bearbeiten
-  /// einer bestehenden Aktivität, und Anlegen ist für diese Typen nicht erlaubt.
-  static bool _nummer(String? s) => _zahl(s) && (int.tryParse(s!) ?? 0) > 0;
+  static bool _nummer(String? s) => istNummer(s);
 
   /// Nur die Form eines Werts für die Fehlersuche (nie der Wert): Zahl, Hex32, Text
   /// aus Buchstaben und Unterstrichen, sonst gemischt, jeweils mit Länge.
@@ -820,13 +740,9 @@ class MoodleZugang {
         : 'gemischt';
     return '$art(${v.length})';
   }
-  static bool _gesetzt(String? s) => s != null && s.isNotEmpty;
+  static bool _gesetzt(String? s) => istGesetzt(s);
 
-  /// Das Formular trägt die Marke seiner Klasse (`_qf__<klasse>`). Die Klassen
-  /// wandern zwischen Moodle-Versionen den Namensraum (question_export_form
-  /// wurde qbank_exportquestions\form\export_form), deshalb ein Muster.
-  static bool _marke(Felder f, RegExp muster) =>
-      f.any((e) => muster.hasMatch(e.key));
+  static bool _marke(Felder f, RegExp muster) => hatMarke(f, muster);
 
   /// Dienste, die etwas ändern -- fürs Protokoll.
   static const Set<String> schreibendeDienste = {
@@ -846,12 +762,8 @@ class MoodleZugang {
     'mod_kanban_add_card',
     'mod_kanban_delete_card', 'mod_kanban_move_card',
     'mod_questionnaire_question_reorder',
-    ..._badgeServices,
+    ...badgeServices,
   };
-
-  /// Switching course badges on and off (#589). Not in [dienste]: only the
-  /// caller for course badges may call them, for one badge it found itself.
-  static const _badgeServices = {'core_badges_enable_badges', 'core_badges_disable_badges'};
 
   /// Das Formular einer Gruppenüberschreibung (#567). Die Angaben, um wen und
   /// was es geht (`cmid`, `id`, `action`), stehen nur in der Adresse, nie im
@@ -1256,25 +1168,6 @@ class MoodleZugang {
     }
   }
 
-  /// The one badge a call of a switching service names, or null if the body is
-  /// anything else.
-  static int? _badgeServiceTarget(Map<String, String> q, String rumpf) {
-    try {
-      final calls = jsonDecode(rumpf);
-      if (calls is! List || calls.length != 1) return null;
-      final call = calls.single;
-      if (call is! Map || call['methodname'] != q['info']) return null;
-      final args = call['args'];
-      if (args is! Map || args.length != 1) return null;
-      final ids = args['badgeids'];
-      if (ids is! List || ids.length != 1) return null;
-      final id = ids.single;
-      return id is int && id > 0 ? id : null;
-    } on FormatException {
-      return null;
-    }
-  }
-
   /// Die Positivliste. Nur diese Anfragen gehen je raus -- auch als
   /// Umleitungsziel. Eine neue Funktion braucht hier einen Eintrag, und das
   /// soll auffallen.
@@ -1365,158 +1258,7 @@ class MoodleZugang {
           f.length == 3 && _nummer(wertIn(f, 'id')) && wertIn(f, 'confirm') == '1' && _gesetzt(wertIn(f, 'sesskey')),
       nurGruppenueberschreibung: true,
     ),
-    // ---- Course badges (#584, #585, ADR 0048), only for the caller for course
-    // badges (moodle_zugang.dart, `CourseBadge`).
-    Erlaubt(
-      'GET', r'^/badges/index\.php$', 'Kursbadges: Übersicht eines Kurses',
-      parameter: (q) =>
-          q.keys.every(const {'type', 'id', 'page'}.contains) &&
-          q['type'] == '2' &&
-          _nummer(q['id']) &&
-          q['id'] != '1' &&
-          (q['page'] == null || _nummer(q['page'])),
-      nurKursbadge: true,
-    ),
-    Erlaubt(
-      'GET', r'^/badges/edit\.php$', 'Kursbadge: Einstellungen und Benachrichtigung lesen',
-      parameter: (q) => q.length == 2 && _nummer(q['id']) && const {'badge', 'message'}.contains(q['action']),
-      nurKursbadge: true,
-    ),
-    Erlaubt(
-      'GET', r'^/badges/criteria\.php$', 'Kursbadge: Kriterien lesen',
-      parameter: (q) => q.length == 1 && _nummer(q['id']),
-      nurKursbadge: true,
-    ),
-    Erlaubt(
-      'GET', r'^/badges/edit\.php$', 'Kursbadge: Formular für einen neuen Badge',
-      parameter: (q) => q.length == 2 && _istKursnummer(q['courseid']) && q['action'] == 'new',
-      nurKursbadge: true,
-    ),
-    Erlaubt(
-      'POST', r'^/badges/edit\.php$', 'Kursbadge anlegen',
-      parameter: (q) => q.isEmpty,
-      formular: _newBadgeForm,
-      nurKursbadge: true,
-    ),
-    Erlaubt(
-      'GET', r'^/badges/criteria_settings\.php$', 'Kursbadge: ein Kriterium lesen',
-      parameter: (q) => _criterionQuery(q, courseBadgeCriterionTypes),
-      nurKursbadge: true,
-    ),
-    // One rule per type: a form is only saved to the address of its own type.
-    for (final type in courseBadgeCriterionTypes)
-      Erlaubt(
-        'POST', r'^/badges/criteria_settings\.php$', 'Kursbadge: ein Kriterium speichern',
-        parameter: (q) => _criterionQuery(q, {type}),
-        formular: (f) => _criterionForm(type, f),
-        nurKursbadge: true,
-      ),
-    Erlaubt(
-      'POST', r'^/badges/edit\.php$', 'Kursbadge ändern',
-      parameter: (q) => q.isEmpty,
-      formular: _editBadgeForm,
-      nurKursbadge: true,
-    ),
-    Erlaubt(
-      'GET', r'^/badges/criteria_action\.php$', 'Kursbadge: ein Kriterium entfernen',
-      parameter: (q) =>
-          q.length == 5 &&
-          _nummer(q['badgeid']) &&
-          q['delete'] == '1' &&
-          courseBadgeCriterionTypes.any((t) => q['type'] == '$t') &&
-          q['confirm'] == '1' &&
-          _gesetzt(q['sesskey']),
-      nurKursbadge: true,
-    ),
-    Erlaubt(
-      'GET', r'^/badges/criteria\.php$', 'Kursbadge: Verknüpfung der Kriterien setzen',
-      parameter: (q) =>
-          q.length == 3 && _nummer(q['id']) && _gesetzt(q['sesskey']) && const {'1', '2'}.contains(q['update']),
-      nurKursbadge: true,
-    ),
-    Erlaubt(
-      'GET', r'^/badges/action\.php$', 'Kursbadge kopieren',
-      parameter: (q) => q.length == 3 && _nummer(q['id']) && q['copy'] == '1' && _gesetzt(q['sesskey']),
-      nurKursbadge: true,
-    ),
-    Erlaubt(
-      'POST', r'^/lib/ajax/service\.php$', 'Kursbadge ein- oder ausschalten',
-      parameter: (q) =>
-          q.length == 2 && _gesetzt(q['sesskey']) && _badgeServices.contains(q['info']),
-      inhalt: (q, rumpf) => _badgeServiceTarget(q, rumpf) != null,
-      nurKursbadge: true,
-    ),
-    // Archiving and deleting (#590): Moodle's overview answers a GET with
-    // confirm=1 by doing it and redirecting back.
-    for (final action in BadgeRemovalAction.values)
-      Erlaubt(
-        'GET', r'^/badges/index\.php$',
-        action == BadgeRemovalAction.delete ? 'Kursbadge löschen' : 'Kursbadge archivieren',
-        parameter: (q) =>
-            q.length == 5 &&
-            q['type'] == '2' &&
-            _istKursnummer(q['id']) &&
-            _nummer(q[action.name]) &&
-            q['confirm'] == '1' &&
-            _gesetzt(q['sesskey']),
-        nurKursbadge: true,
-      ),
-    // ---- Extras of a course badge (#588): endorsement, alignments, related
-    // badges. The number of the badge is checked by the caller.
-    Erlaubt(
-      'GET', r'^/badges/endorsement\.php$', 'Kursbadge: Empfehlung lesen',
-      parameter: (q) => q.length == 1 && _nummer(q['id']),
-      nurKursbadge: true,
-    ),
-    Erlaubt(
-      'POST', r'^/badges/endorsement\.php$', 'Kursbadge: Empfehlung speichern',
-      parameter: (q) => q.length == 1 && _nummer(q['id']),
-      formular: (f) => _extraForm(f, RegExp(r'^_qf__(core_badges_form_endorsement|endorsement_form)$')),
-      nurKursbadge: true,
-    ),
-    Erlaubt(
-      'GET', r'^/badges/alignment\.php$', 'Kursbadge: Ausrichtungen lesen',
-      parameter: (q) =>
-          _nummer(q['id']) &&
-          (q.length == 1 ||
-              q.length == 2 && q['action'] == 'add' ||
-              q.length == 3 && q['action'] == 'edit' && _nummer(q['alignmentid'])),
-      nurKursbadge: true,
-    ),
-    Erlaubt(
-      'POST', r'^/badges/alignment\.php$', 'Kursbadge: Ausrichtung speichern',
-      parameter: (q) =>
-          q.length == 3 &&
-          _nummer(q['id']) &&
-          (q['action'] == 'add' && q['alignmentid'] == '0' || q['action'] == 'edit' && _nummer(q['alignmentid'])),
-      formular: (f) => _extraForm(f, RegExp(r'^_qf__(core_badges_form_alignment|alignment_form)$')),
-      nurKursbadge: true,
-    ),
-    Erlaubt(
-      'GET', r'^/badges/alignment_action\.php$', 'Kursbadge: Ausrichtung entfernen',
-      parameter: (q) =>
-          q.length == 4 && _nummer(q['id']) && _nummer(q['alignmentid']) && q['action'] == 'remove' &&
-          _gesetzt(q['sesskey']),
-      nurKursbadge: true,
-    ),
-    Erlaubt(
-      'GET', r'^/badges/related\.php$', 'Kursbadge: verwandte Badges lesen',
-      parameter: (q) => _nummer(q['id']) && (q.length == 1 || q.length == 2 && q['action'] == 'add'),
-      nurKursbadge: true,
-    ),
-    Erlaubt(
-      'POST', r'^/badges/related\.php$', 'Kursbadge: verwandte Badges eintragen',
-      parameter: (q) => q.length == 2 && _nummer(q['id']) && q['action'] == 'add',
-      formular: (f) => _extraForm(f, RegExp(r'^_qf__(core_badges_form_related|edit_relatedbadge_form)$')),
-      nurKursbadge: true,
-    ),
-    Erlaubt(
-      'GET', r'^/badges/related_action\.php$', 'Kursbadge: verwandten Badge entfernen',
-      parameter: (q) =>
-          q.length == 4 && _nummer(q['badgeid']) && _nummer(q['relatedid']) && q['action'] == 'remove' &&
-          _gesetzt(q['sesskey']),
-      nurKursbadge: true,
-    ),
+    ...kursbadgeRegeln,
     // ---- Anmelden
     Erlaubt(
       'GET',
@@ -2874,11 +2616,8 @@ class MoodleZugang {
         (e.formular == null ? formular == null : formular != null && e.formular!(formular)));
   }
 
-  /// Whether a rule for course badges ([Erlaubt.nurKursbadge]) allows this
-  /// request: the overview of a course, a page of exactly [badge], the services
-  /// that switch exactly [badge] (with their JSON body [rumpf]) or the form for
-  /// a new badge of exactly [newBadgeCourse]. Only badges in [related] can be
-  /// added to or removed from the related badges of [badge]. Only the caller for
+
+  /// [kursbadgeErlaubt] (positivliste/kursbadges.dart). Only the caller for
   /// course badges asks.
   bool erlaubtFuerKursbadge(String methode, Uri uri,
       {int? badge,
@@ -2888,135 +2627,16 @@ class MoodleZugang {
       Set<int> related = const {},
       BadgeRemoval? removal,
       Felder? formular,
-      String? rumpf}) {
-    final q = uri.queryParameters;
-    // The parameters exactly as sent: a repeated name would collapse in
-    // queryParameters.
-    if (uri.hasQuery && uri.query.split('&').length != q.length) return false;
-    switch (uri.path) {
-      case '/badges/index.php':
-        // Archiving and deleting name exactly the badge and course the caller
-        // was made for; anything else about them is refused.
-        for (final action in BadgeRemovalAction.values) {
-          if (q.containsKey(action.name) &&
-              (badge == null ||
-                  removal?.action != action ||
-                  q[action.name] != '$badge' ||
-                  q['id'] != '${removal?.course}')) {
-            return false;
-          }
-        }
-      case '/lib/ajax/service.php':
-        if (badge == null || rumpf == null || _badgeServiceTarget(q, rumpf) != badge) return false;
-      case '/badges/criteria_settings.php' || '/badges/criteria_action.php':
-        if (badge == null || q['badgeid'] != '$badge') return false;
-        // A criterion names only the course of the badge and badges the app
-        // found in that course (#587).
-        for (final f in formular ?? const <MapEntry<String, String>>[]) {
-          if (RegExp(r'^course_\d+$').hasMatch(f.key) && (f.key != 'course_$course' || f.value != '$course')) {
-            return false;
-          }
-          if (f.key == 'badge_badges[]' && !otherBadges.any((id) => f.value == '$id')) return false;
-        }
-      case '/badges/related_action.php':
-        if (badge == null || q['badgeid'] != '$badge' || !related.any((r) => q['relatedid'] == '$r')) return false;
-      case '/badges/related.php' when formular != null:
-        // Moodle adds a hidden field of the same name without brackets.
-        final ids = [for (final f in formular) if (f.key == 'relatedbadgeids[]') f.value];
-        if (badge == null || q['id'] != '$badge' || ids.isEmpty || ids.any((i) => !related.any((r) => i == '$r'))) {
-          return false;
-        }
-        if (!_repeatsAddress(formular, q)) return false;
-        if (formular.any((f) => f.key == 'relatedbadgeids' && f.value != '_qf__force_multiselect_submission')) {
-          return false;
-        }
-      case '/badges/endorsement.php' || '/badges/alignment.php' when formular != null:
-        if (badge == null || q['id'] != '$badge' || !_repeatsAddress(formular, q)) return false;
-      case '/badges/edit.php' when newBadgeCourse != null:
-        // The course is in the address or, when saving, in the form.
-        final courses = formular == null ? [q['courseid']] : [for (final f in formular) if (f.key == 'courseid') f.value];
-        if (courses.isEmpty || courses.any((c) => c != '$newBadgeCourse')) return false;
-        // Never the form that saves an existing badge: action=new, no id.
-        if (formular != null && !_newBadgeForm(formular)) return false;
-      case '/badges/edit.php' when formular != null:
-        // Saving an existing badge: the number is in the form, never in the
-        // address (#586).
-        final ids = [for (final f in formular) if (f.key == 'id') f.value];
-        if (badge == null || uri.hasQuery || ids.isEmpty || ids.any((i) => i != '$badge')) return false;
-      default:
-        if (badge == null || q['id'] != '$badge') return false;
-    }
-    return positivliste.any((e) {
-      final param = e.parameter, form = e.formular, content = e.inhalt;
-      return e.nurKursbadge &&
-          e.methode == methode &&
-          RegExp(e.pfad).hasMatch(uri.path) &&
-          param != null &&
-          param(q) &&
-          (form == null ? formular == null : formular != null && form(formular)) &&
-          (content == null ? rumpf == null : rumpf != null && content(q, rumpf));
-    });
-  }
-
-  /// A form of an extra of a badge (#588). `id`, `action` and `alignmentid` are
-  /// checked against the address ([_repeatsAddress]).
-  static bool _extraForm(Felder f, RegExp marker) =>
-      _marke(f, marker) &&
-      _gesetzt(wertIn(f, 'sesskey')) &&
-      !f.any((e) => const {'badgeid', 'relatedid', 'cancel'}.contains(e.key));
-
-  /// Moodle repeats the query of a form address as hidden fields (formslib,
-  /// `input_hidden_params`) and reads the body first. They pass only if they
-  /// say the same as the address.
-  static bool _repeatsAddress(Felder f, Map<String, String> q) =>
-      f.every((e) => !const {'id', 'action', 'alignmentid'}.contains(e.key) || e.value == q[e.key]);
-
-  /// A course other than the front page.
-  static bool _istKursnummer(String? s) => _nummer(s) && int.parse(s!) > 1;
-
-  /// The settings or message form of an existing badge (#586): one `action`,
-  /// the marker of its form and no button that leaves the form.
-  static bool _editBadgeForm(Felder f) {
-    final actions = {for (final e in f) if (e.key == 'action') e.value};
-    if (actions.length != 1 || !const {'badge', 'message'}.contains(actions.single)) return false;
-    return _marke(f, RegExp('^_qf__core_badges_form_${actions.single}\$')) &&
-        _gesetzt(wertIn(f, 'sesskey')) &&
-        !f.any((e) => e.key == 'cancel');
-  }
-
-  /// The form of a new course badge: exactly one course, the action "new" and
-  /// no badge number, which would edit an existing badge instead.
-  static bool _newBadgeForm(Felder f) =>
-      _marke(f, RegExp(r'^_qf__core_badges_form_badge$')) &&
-      _gesetzt(wertIn(f, 'sesskey')) &&
-      f.every((e) => switch (e.key) {
-            'courseid' => _istKursnummer(e.value),
-            'action' => e.value == 'new',
-            'id' => false,
-            _ => true,
-          }) &&
-      f.any((e) => e.key == 'courseid') &&
-      f.any((e) => e.key == 'action');
-
-  /// The address of one criterion of a badge; with `edit=1` the stored one.
-  static bool _criterionQuery(Map<String, String> q, Set<int> types) =>
-      _nummer(q['badgeid']) &&
-      types.any((t) => q['type'] == '$t') &&
-      (q.length == 2 || q.length == 3 && q['edit'] == '1');
-
-  /// The form of a criterion of [type] with at least one choice. A field that
-  /// would override the address (Moodle reads the form first) is refused.
-  static bool _criterionForm(int type, Felder f) =>
-      _marke(f, RegExp(r'^_qf__edit_criteria_form$')) &&
-      _gesetzt(wertIn(f, 'sesskey')) &&
-      !f.any((e) => const {'badgeid', 'type', 'edit', 'crit', 'addcourse', 'submitcourse', 'cancel'}.contains(e.key)) &&
-      f.any((e) => switch (type) {
-            1 => RegExp(r'^module_[1-9]\d*$').hasMatch(e.key) && e.value == e.key.substring(7),
-            2 => RegExp(r'^role_[1-9]\d*$').hasMatch(e.key) && e.value == e.key.substring(5),
-            4 => RegExp(r'^course_[1-9]\d*$').hasMatch(e.key) && e.value == e.key.substring(7),
-            7 => e.key == 'badge_badges[]' && _nummer(e.value),
-            _ => false,
-          });
+      String? rumpf}) =>
+      kursbadgeErlaubt(methode, uri,
+          badge: badge,
+          course: course,
+          otherBadges: otherBadges,
+          newBadgeCourse: newBadgeCourse,
+          related: related,
+          removal: removal,
+          formular: formular,
+          rumpf: rumpf);
 
   /// The most pages of the badge overview the app reads (30 badges a page).
   static const _badgePagesAtMost = 100;
@@ -4694,7 +4314,7 @@ class MoodleZugang {
           }
           return own;
         }
-        if (_badgeServices.contains(name)) {
+        if (badgeServices.contains(name)) {
           // The answer names the number of awards (and messages with numbers):
           // only the codes of the warnings leave this method.
           final data = eintrag['data'];
@@ -4733,7 +4353,7 @@ class MoodleZugang {
         // after insertion is possible: leave the outcome unknown (E37).
         throw MoodleFehler('Moodle hat die Forumsantwort nicht bestätigt (HTTP ${r.status}).', dienstFehlercode: code);
       }
-      if (_badgeServices.contains(name)) {
+      if (badgeServices.contains(name)) {
         // The text of an exception can carry server-side content.
         throw MoodleFehler('Moodle hat das Schalten des Badges nicht bestätigt (HTTP ${r.status}'
             '${code == null ? '' : ', Fehlercode $code'}).$zugang', dienstFehlercode: code);

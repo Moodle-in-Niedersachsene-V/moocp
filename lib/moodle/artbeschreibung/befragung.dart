@@ -43,5 +43,9 @@ const befragung = Artbeschreibung(
   wichtig: [],
   sicherungstexte: [beschreibungstext],
   ungeleseneTexte: 'Fragen',
+  // Kein Wert, sondern das Zeichen, dass inzwischen Antworten da sind (mod_form.php).
+  mitgeaendert: {
+    '': {r'^cannotchangerespondenttype$'},
+  },
   beleg: 'PoetOS/moodle-mod_questionnaire (MOODLE_503_STABLE): mod_form.php, classes/instance_admin.php, classes/gradebook.php',
 );

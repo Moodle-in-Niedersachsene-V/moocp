@@ -7,6 +7,7 @@
 
 ### 🚀 Neu
 - Anmeldung über einen Anbieter: Mit dem Haken „Anmeldung aufrechterhalten“ bleiben Sie auch nach Neustart und Update angemeldet, solange Moodle die Sitzung gelten lässt. Gespeichert werden nur die Sitzungscookies, verschlüsselt im Speicher des Systems; Abmelden oder Haken weg löscht sie.
+- Aktivitäten: Gespeichert wird nur, was Sie freigegeben haben. Weicht unmittelbar vor dem Absenden mehr vom Formular in Moodle ab, sendet moocp nichts. Nach dem Speichern prüft moocp bei jeder Aktivitätsart auch alle übrigen Einstellungen und nennt, was sich mitgeändert hat.
 - Forenbeiträge: Nach einem neuen Thema liest moocp Ihren eigenen Beitrag zurück und meldet, ob Betreff und Text so gespeichert sind oder was abweicht (etwa verlorene Sprungmarken); die KI erhält keine Forumsinhalte. Antworten werden weiterhin nicht zurückgelesen.
 - Unterkurse (`mod_subcourse`) anlegen und ändern: Den Zielkurs nennt die KI mit Nummer und Name, die Freigabe zeigt ihn. Ist der bisherige Zielkurs nicht mehr wählbar, ändert moocp nichts.
 - Fortschrittsbalken: Ist auf Ihrer Moodle-Instanz der Block „Abschlussfortschritt“ installiert, fügt die KI ihn in einen Kurs ein, zeigt ihn auf allen Seiten des Kurses, stellt ihn ein und entfernt ihn wieder. Was er über Lernende anzeigt, liest sie nicht.

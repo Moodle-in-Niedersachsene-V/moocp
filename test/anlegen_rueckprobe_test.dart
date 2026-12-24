@@ -19,6 +19,7 @@ class _Doppel extends MoodleDoppel {
         '<input type="hidden" name="_qf__mod_${q['add']}_mod_form" value="1">'
         '<input type="hidden" name="course" value="${MoodleDoppel.kurs}">'
         '<input type="hidden" name="section" value="${q['section']}">'
+        '<input type="hidden" name="add" value="${q['add']}">'
         '${q['add'] == 'label' ? '<textarea name="introeditor[text]"></textarea><input type="hidden" name="introeditor[itemid]" value="4711">' : '<input type="text" name="name" value="">'}'
         '<input type="hidden" name="visible" value="0">'
         '<input type="submit" name="submitbutton2" value="Speichern"></form>';

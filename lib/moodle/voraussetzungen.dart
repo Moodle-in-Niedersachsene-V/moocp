@@ -17,8 +17,8 @@
 import 'dart:convert';
 
 import '../freigabe.dart';
-import 'artbeschreibung/arten.dart' show gruppenFelder;
 import 'formular.dart' show setze;
+import 'formular_kontrolle.dart' show abweichungsText;
 import 'formular_lesen.dart' show Formularziel;
 import 'formular_schreiben.dart';
 import 'gruppen_ausgabe.dart';
@@ -672,7 +672,8 @@ Future<String> voraussetzungenSetzen(
             setze(f.felder, _feld, jsonEncode(danach ?? neu(s)));
             return () async {
               // Activities: every type (#566); sections go the usual way.
-              await absenden(moodle, f, senden: cmid != null ? moodle.voraussetzungenSpeichern : null);
+              await absenden(moodle, f,
+                  aendert: const {_feld}, senden: cmid != null ? moodle.voraussetzungenSpeichern : null);
             };
           }),
         ],
@@ -687,16 +688,14 @@ Future<String> voraussetzungenSetzen(
           final erwartet = baumKanon(danach!);
           final gelesen = baumKanon(baumLesen(gelesenJson!));
           // The whole form was sent: everything else must still be there (E33).
-          final verloren = [
-            ...uebrigeFelderAbweichung(unveraendert, f.felder, bereiche: f.bereiche.keys.toSet()).where((k) => k != _feld),
-            for (final k in gruppenFelder)
-              if (wertIn(unveraendert, k) != wertIn(f.felder, k)) k,
-          ];
+          final verloren = uebrigeFelderAbweichung(unveraendert, f.felder,
+              aendert: const {_feld}, bereiche: f.bereiche.keys.toSet());
           return Rueckprobe(
             abweichungen: [
               if (gelesen != erwartet)
                 'Die Voraussetzungen in Moodle weichen vom Gewollten ab: ${baumText(baumLesen(gelesenJson!), angebotDanach ?? s.angebot)}',
-              if (verloren.isNotEmpty) 'Andere Einstellungen haben sich beim Speichern geändert: ${verloren.join(', ')}.',
+              if (verloren.isNotEmpty)
+                'Andere Einstellungen haben sich beim Speichern geändert: ${abweichungsText(f.form, verloren)}.',
               if (s.cm?.modul == 'choicegroup' && !gleicheWahlgruppen(unveraendert, f.felder))
                 'Gruppenauswahl oder Gruppenlimits der Gruppenwahl haben sich beim Speichern geändert.',
             ],

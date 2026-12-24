@@ -664,7 +664,8 @@ class _Moodle {
           );
           antwort = formFuer(neuForm).replaceAll(
             '<input name="update" value="0">',
-            '<input name="section" value="${r.uri.queryParameters['section']}">',
+            '<input name="section" value="${r.uri.queryParameters['section']}">'
+                '<input name="add" value="$typ">',
           );
           if (typ == 'learningmap') {
             antwort = antwort.replaceFirst(

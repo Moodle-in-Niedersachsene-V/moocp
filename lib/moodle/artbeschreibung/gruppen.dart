@@ -50,6 +50,11 @@ const gruppenwahl = Artbeschreibung(
   wichtig: ['limitanswers'],
   sicherungstexte: [],
   ungeleseneTexte: null,
+  // Moodle gibt die Auswahl nicht in der gesendeten Reihenfolge zurück; Auswahl
+  // und Limits vergleicht gleicheWahlgruppen exakt.
+  mitgeaendert: {
+    '': {r'^serializedselectedgroups$', r'^group_\d+_limit$'},
+  },
   beleg: 'ndunand/moodle-mod_choicegroup: mod_form.php, lib.php (choicegroup_update_instance)',
 );
 

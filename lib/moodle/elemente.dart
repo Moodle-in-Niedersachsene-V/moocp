@@ -250,7 +250,11 @@ List<Skriptstelle> skriptstellenGenau(String html) {
     // The attributes belong to the script: a changed `src` or `data-…` changes
     // what it does without touching a line of code.
     if (tag == 'script') {
-      final attributes = [for (final a in e.attributes.entries) ' ${a.key}="${a.value}"']..sort();
+      // Escaped, so that a quote inside one value cannot read like a second
+      // attribute.
+      final attributes = [
+        for (final a in e.attributes.entries) ' ${a.key}="${a.value.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"',
+      ]..sort();
       aus.add((art: SkriptArt.skript, tag: tag, attribut: attributes.join(), wert: e.text));
     }
     for (final a in e.attributes.entries) {

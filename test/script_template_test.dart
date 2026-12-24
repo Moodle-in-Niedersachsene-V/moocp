@@ -324,6 +324,34 @@ void _insertion() {
     expect(_stand.protokoll.hinweise, isEmpty);
   });
 
+  test('declined approval: nothing written, no notice', () async {
+    final a = await _stand.mitFreigabe('skript_einbauen', args(), ja: false);
+    expect(a.antwort, contains(abgelehnt));
+    expect(a.antwort, isNot(contains('Skript gesetzt')));
+    expect(_doppel.schreibversuche, isEmpty);
+    expect(_stand.protokoll.hinweise, isEmpty);
+  });
+
+  test('no answer when saving: the notice says it is not checked', () async {
+    _stand.freigaben.stufe = Bestaetigungen.keine;
+    _doppel.ohneAntwortAb = 1;
+    final a = await _stand.ohneFreigabe('skript_einbauen', args());
+    expect(a, contains('möglicherweise gesetzt'));
+    expect(_stand.protokoll.hinweise.single, startsWith('Skript möglicherweise gesetzt'));
+  });
+
+  test('a quote in a value cannot smuggle in a second attribute', () async {
+    _stand.freigaben.stufe = Bestaetigungen.keine;
+    await _stand.ohneFreigabe('skript_einbauen', args({..._values, 'titel': 'x" src="https://evil.example/x.js'}));
+    final read = await _stand.ohneFreigabe('aktivitaet_lesen', {'cmid': _seiteCmid});
+    final folder = RegExp(r'Ordner: (.+?cm-\d+)').firstMatch(read)![1]!;
+    final file = File('$folder/page.html');
+    file.writeAsStringSync(file.readAsStringSync().replaceAll(
+        'data-titel="x&quot; src=&quot;https://evil.example/x.js"', 'data-titel="x" src="https://evil.example/x.js"'));
+    expect(await _stand.ohneFreigabe('aendern', {'ordner': folder}), contains('<script'));
+    expect(_doppel.seiteHtml, isNot(contains(' src="https://evil.example/x.js"')));
+  });
+
   test('instance rejects the form (403): said so, no notice', () async {
     _stand.freigaben.stufe = Bestaetigungen.keine;
     _doppel.ablehnenAb = 1;

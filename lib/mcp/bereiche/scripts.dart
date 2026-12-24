@@ -74,12 +74,12 @@ void registerScriptTools(WerkzeugBereich bereich, {required List<ScriptOffer> Fu
       final updated = previous == null ? '$block\n$old' : old.replaceRange(previous.start, previous.end, block);
       await File(p.join(read.ordner, '$field.html')).writeAsString(updated);
 
-      final report = await ScriptBlocks.allow(
+      final (report, verified) = await ScriptBlocks.allow(
         block,
         '[Skript „${template.name}“ des Plugins „$pluginName“: ${[
           for (final MapEntry(:key, :value) in values.entries) '$key = $value',
         ].join(', ')}]',
-        () => aendern(moodle, freigaben, ordner: p.basename(read.ordner), arbeitsordner: folder),
+        () => aendernMitErgebnis(moodle, freigaben, ordner: p.basename(read.ordner), arbeitsordner: folder),
       );
       // A filter in front of some instances rejects forms with <script>: say so,
       // never work around it.
@@ -87,10 +87,12 @@ void registerScriptTools(WerkzeugBereich bereich, {required List<ScriptOffer> Fu
         return '$report\nDie Instanz weist das Speichern mit dem Skript der Vorlage ab (fehlendes Recht oder Filter). '
             'moocp umgeht diesen Filter nicht; die Administration der Instanz entscheidet darüber.';
       }
-      // Nothing written: no notice.
-      if (report.startsWith('Keine Änderung') || report.startsWith('Nicht gespeichert')) return report;
+      // Nothing written (unchanged, declined, rejected): no notice.
+      if (report.startsWith('Keine Änderung') || report.startsWith('Nicht ')) return report;
 
-      final notice = 'Skript gesetzt: Plugin „$pluginName“, Vorlage „${template.name}“, Aktivität „${read.name}“ '
+      // Without a confirmed read-back nobody knows whether the script is there.
+      final what = verified ? 'Skript gesetzt' : 'Skript möglicherweise gesetzt (nicht geprüft)';
+      final notice = '$what: Plugin „$pluginName“, Vorlage „${template.name}“, Aktivität „${read.name}“ '
           '(cmid $cmid). Es tut laut Plugin: ${template.description} Server laut Plugin: ${template.serversText}. '
           'Deren Betreiber kann das Geladene später ändern.';
       protokoll.hinweis(notice);

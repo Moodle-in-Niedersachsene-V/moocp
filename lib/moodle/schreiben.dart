@@ -249,7 +249,7 @@ enum Fehlerfolge {
 /// Die eine Einordnung nach E37. Was hier nicht steht, ist unklar: Wer eine
 /// Ablehnung von Moodle erkennt, meldet sie als [FormularAbgelehnt].
 Fehlerfolge fehlerfolge(Object fehler) => switch (fehler) {
-      AnfrageGesperrt() || NichtAngemeldet() || FormularAbgelehnt() => Fehlerfolge.verwerfen,
+      AnfrageGesperrt() || NichtAngemeldet() || FormularAbgelehnt() || DienstVerboten() => Fehlerfolge.verwerfen,
       // Unter SSO (E41) kommt statt [SitzungAbgelaufen] die eigene Art: Moodle hat
       // auf die Anmeldeseite verwiesen, also nichts gespeichert.
       SitzungAbgelaufen() || SsoSitzungAbgelaufen() || SchutzPruefung() => Fehlerfolge.weiterreichen,

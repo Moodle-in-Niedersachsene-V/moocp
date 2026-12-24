@@ -51,6 +51,7 @@ import 'formular_schreiben.dart';
 import 'kurs.dart';
 import 'moodle_zugang.dart';
 import 'schreiben.dart';
+import 'senden.dart';
 
 class Platz {
   Platz(this.slotid, this.frage, this.typ, this.name, this.punkte, this.seite,
@@ -373,37 +374,25 @@ Future<Map> _rest(MoodleZugang moodle, TestAufbau t, Map<String, String> werte) 
   ]);
   // Ein 403 kommt von einem Filter vor Moodle. Moodles AJAX-Fehler können
   // dagegen auch nach dem Commit aus einem Ereignisbeobachter stammen.
-  if (a.status == HttpStatus.forbidden) throw FormularAbgelehnt(formularAbgelehnt(a.status, const []));
-  if (a.status >= 400) throw MoodleFehler('edit_rest.php antwortete mit HTTP ${a.status}.');
+  verbotenAblehnen(a);
   Object? j;
   try {
     j = a.text.trim().isEmpty ? {} : jsonDecode(a.text);
   } catch (_) {
+    if (a.status >= 400) throw MoodleFehler('edit_rest.php antwortete mit HTTP ${a.status}.');
     throw MoodleFehler('edit_rest.php antwortete nicht mit JSON: ${a.text.length > 120 ? a.text.substring(0, 120) : a.text}');
   }
-  if (j is Map && j['error'] != null) throw MoodleFehler('edit_rest.php: ${j['error']}');
-  return j is Map ? j : {};
-}
-
-Future<void> _zufallsfragen(MoodleZugang moodle, Map<String, Object?> werte) async {
-  try {
-    await moodle.dienst('mod_quiz_add_random_questions', werte);
-  } on MoodleFehler catch (x) {
-    // external_api prüft Parameter und Anmeldung vor dem Aufruf; der Dienst
-    // prüft Kontext und mod/quiz:manage vor dem ersten Zufallsplatz. Andere
-    // Ausnahmen können nach einzeln gespeicherten Plätzen auftreten.
-    if (const {
-      'servicerequireslogin',
-      'invalidsesskey',
-      'requireloginerror',
-      'invalidparameter',
-      'nopermissions',
-      'requirecapability',
-    }.contains(x.dienstFehlercode)) {
-      throw FormularAbgelehnt(x.meldung);
-    }
-    rethrow;
+  if (j is Map && j['error'] != null) {
+    // Moodle's messages carry HTML, here the link to the attempts (#607).
+    final meldung = 'edit_rest.php: ${nameNormal(html_parser.parseFragment('${j['error']}').text ?? '')}';
+    // structure::check_can_be_edited() runs before remove_slot, move_slot and
+    // the page breaks change anything: nothing was saved. Any other error may
+    // come after the change (E37).
+    if (a.status < 500 && j['errorcode'] == 'cannoteditafterattempts') throw FormularAbgelehnt(meldung);
+    throw MoodleFehler(meldung);
   }
+  if (a.status >= 400) throw MoodleFehler('edit_rest.php antwortete mit HTTP ${a.status}.');
+  return j is Map ? j : {};
 }
 
 /// Ordnet die Antwort von edit.php auf eine Änderung ein (E37). Nur 403 belegt
@@ -693,7 +682,9 @@ Schreibaktion _schritt(_Lauf lauf, Map<String, Object?> a, String beschreibung) 
           }),
         };
         senden = () async {
-          await _zufallsfragen(moodle, werte);
+          // The service checks parameters, login, context and mod/quiz:manage
+          // before the first random slot; other errors may come after some.
+          await dienstSchreiben(moodle, 'mod_quiz_add_random_questions', werte);
           lauf.offen = (t) {
             final neu = t.plaetze.where((p) => !vorher.plaetze.any((alt) => alt.slotid == p.slotid)).toList();
             final dazu = t.plaetze.length - vorher.plaetze.length;

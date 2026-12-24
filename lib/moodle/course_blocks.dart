@@ -22,6 +22,7 @@ import 'formular_schreiben.dart';
 import 'kurs.dart';
 import 'moodle_zugang.dart';
 import 'schreiben.dart';
+import 'senden.dart';
 import 'zeilenvergleich.dart';
 
 /// The kinds of blocks the tools know.
@@ -273,6 +274,7 @@ Future<void> _save(MoodleZugang moodle, int course, int block, Felder fields) =>
 /// An action Moodle offers as a link with the session key.
 Future<void> _link(MoodleZugang moodle, int course, String parameters) => _sendWhileEditing(moodle, course, () async {
       final response = await moodle.aufrufen(_address(course, '&sesskey=${await moodle.sesskey()}$parameters'));
+      verbotenAblehnen(response);
       if (moodle.umleitungsziel(response) != null) return;
       throw MoodleFehler('Moodle hat die Aktion nicht bestätigt (HTTP ${response.status}).');
     });

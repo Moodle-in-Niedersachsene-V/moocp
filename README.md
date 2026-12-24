@@ -790,6 +790,7 @@ skills/  (Wissen: Didaktik, Regeln,        moocp (Flutter, Windows)
 | `lib/moodle/formular_lesen.dart`, `formular_schreiben.dart` | ein Formular vollständig in einen Ordner lesen und zurückschreiben; Aktivitäten anlegen |
 | `lib/moodle/formular.dart` | Formulare wie ein Browser senden; Einstellungen lesen und setzen |
 | `lib/moodle/schreiben.dart`, `schreibdatensatz.dart` | der Schreibvorgang: Namensprüfung, Freigabe, erneutes Lesen, Senden, Einordnen der Fehler, Zurücklesen und Antwort; dazu der dauerhafte Datensatz, der nach unklarem Ausgang sperrt |
+| `lib/moodle/senden.dart` | das gemeinsame Senden einer Änderung: was Moodle klar abgelehnt hat (etwa HTTP 403) und darum nicht sperrt |
 | `lib/moodle/auswertung.dart` | Übersicht und Befunde beim Lesen |
 | `lib/moodle/buch.dart` | Bücher und Kapitel |
 | `lib/moodle/fragen.dart`, `fragen_xml.dart`, `stack.dart` | Fragensammlungen, Export, Import mit Prüfung, STACK- und CodeRunner-Bauhilfen, Fragetests |

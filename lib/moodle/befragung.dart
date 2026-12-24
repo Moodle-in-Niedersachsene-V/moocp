@@ -22,7 +22,6 @@ import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 
 import '../freigabe.dart';
-import 'board.dart' show dienstSchreiben;
 import 'elemente.dart';
 import 'formeln.dart';
 import 'formular.dart';
@@ -31,6 +30,7 @@ import 'formular_schreiben.dart';
 import 'kurs.dart';
 import 'moodle_zugang.dart';
 import 'schreiben.dart';
+import 'senden.dart';
 
 const _path = '/mod/questionnaire/questions.php';
 const _pageBreak = 99;
@@ -473,7 +473,7 @@ Future<Future<void> Function()> _save(MoodleZugang moodle, int cmid, _Step s) as
   _checkText(wertIn(fields, 'content[text]') ?? '', oldText);
   final button = form.querySelector('input[name="submitbutton"]')?.attributes['value'] ?? '';
   return () async {
-    final r = await moodle.senden(_path, [...fields, MapEntry('submitbutton', button)]);
+    final r = await formularSenden(moodle, _path, [...fields, MapEntry('submitbutton', button)]);
     // If Moodle shows the form again, nothing was saved.
     if (r.status == 200 &&
         html_parser.parse(r.text).querySelector('input[name="_qf__mod_questionnaire_edit_question_form"]') != null) {
@@ -488,7 +488,7 @@ Future<Future<void> Function()> _save(MoodleZugang moodle, int cmid, _Step s) as
 
 Future<Future<void> Function()> _prepare(MoodleZugang moodle, int cmid, _Step s) async {
   Future<Future<void> Function()> send(String address, Felder fields) async => () async {
-        final r = await moodle.senden(address, fields);
+        final r = await formularSenden(moodle, address, fields);
         if (r.status != 200 && r.status != 303) {
           throw MoodleFehler('Moodle antwortete beim Ändern mit HTTP ${r.status}.');
         }

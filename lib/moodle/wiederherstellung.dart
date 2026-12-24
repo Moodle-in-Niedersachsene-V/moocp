@@ -42,6 +42,7 @@ import 'instanzadresse.dart';
 import 'kurs.dart';
 import 'kurs_aendern.dart';
 import 'moodle_zugang.dart';
+import 'senden.dart';
 import 'sicherung.dart';
 import 'sicherung_regeln.dart';
 import 'test.dart';
@@ -626,6 +627,7 @@ Future<String> _ausfuehren(
         laufzeit: laufzeit, backupid: restoreid, kontext: kontext);
     try {
       var start = await moodle.senden(s16.aktion, s16.felder);
+      verbotenAblehnen(start);
       if (start.status >= 400) {
         throw MoodleFehler('Der Wiederherstellungsstart wurde mit HTTP ${start.status} beantwortet. '
             'Der Ausgang ist unklar; mit wiederherstellung_status prüfen, nicht neu senden.');
@@ -639,6 +641,7 @@ Future<String> _ausfuehren(
       if (rollen != null) {
         await vorgaenge.aktualisieren(vg, text: 'Phase: Restore-Assistent, Rollenzuordnung.');
         start = await moodle.senden(rollen.aktion, rollen.felder);
+        verbotenAblehnen(start);
         if (start.status >= 400) {
           throw MoodleFehler('Die Rollenzuordnung wurde mit HTTP ${start.status} beantwortet. '
               'Der Ausgang ist unklar; mit wiederherstellung_status prüfen, nicht neu senden.');
@@ -658,10 +661,24 @@ Future<String> _ausfuehren(
         throw MoodleFehler('Unklar: Der Restore-Assistent meldet einen Fehler oder wartet auf weitere Angaben. '
             '$diagnose. Der Start ist unklar; nichts erneut senden.');
       }
-    } catch (_) {
-      await _uebergang(vorgaenge, vg, WiederherstellungStand.unklar,
-          text: '${vg.text} Der Start ist nicht bestätigt; nicht neu senden.');
-      rethrow;
+    } catch (e) {
+      // A 403, from Moodle or the protection service, ran nothing.
+      final abgelehnt = switch (e) {
+        FormularAbgelehnt() => 'Moodle hat den Start abgelehnt (HTTP 403).',
+        SchutzPruefung(sperre: true) => 'Der Schutzdienst vor Moodle hat den Start abgewiesen.',
+        _ => null,
+      };
+      if (abgelehnt == null) {
+        await _uebergang(vorgaenge, vg, WiederherstellungStand.unklar,
+            text: '${vg.text} Der Start ist nicht bestätigt; nicht neu senden.');
+        rethrow;
+      }
+      final text = platzhalter
+          ? '$abgelehnt Der Platzhalterkurs „$neuerKursName" ist schon angelegt; in Moodle prüfen und bei '
+              'Bedarf löschen. Nichts wiederhergestellt.'
+          : '$abgelehnt Nicht gestartet; im Kurs ist nichts geändert.';
+      await _uebergang(vorgaenge, vg, WiederherstellungStand.fehlgeschlagen, text: text);
+      throw FormularAbgelehnt(text);
     }
     final ergebnis = await _warten(moodle, vorgaenge, vg,
         restoreid: restoreid,
@@ -686,7 +703,8 @@ Future<String> _ausfuehren(
               ? 'Der Platzhalterkurs ist möglicherweise angelegt; in Moodle prüfen. Nichts weiter gestartet '
                   '(nativer Abbruch der Angaben: UNGEMESSEN).'
               : '${vg.text} $grund Vor dem Start abgebrochen; im Kurs ist nichts geändert.');
-    } else if (vg.wiederherstellung != WiederherstellungStand.fertig) {
+    } else if (vg.wiederherstellung != WiederherstellungStand.fertig &&
+        vg.wiederherstellung != WiederherstellungStand.fehlgeschlagen) {
       await _uebergang(vorgaenge, vg, WiederherstellungStand.unklar,
           text: '${vg.text} $grund Der Lauf konnte nicht abschließend geprüft werden. '
               'Mit wiederherstellung_status und der Nummer erneut prüfen; nichts erneut senden.');

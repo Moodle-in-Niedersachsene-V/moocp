@@ -178,6 +178,20 @@ void _faelle(String basispfad) {
         () async => expect(await senden({'art': 'beste_bewertung', 'wert': 20}), contains('verified: false')));
   });
 
+  test('A quiz with attempts: Moodle refuses the removal, no lock, its reason as text (#607)', () async {
+    // structure::remove_slot calls check_can_be_edited() before any change.
+    doppel.jsonFormulare[rest] = JsonFormular((_) => {
+          'error': 'ZZ Zu diesem Test gibt es Versuche. (<a href="report.php?id=1">Versuche: 2</a>)',
+          'errorcode': 'cannoteditafterattempts',
+        });
+    final a = await stand.mitFreigabe('test_aendern', auftrag([entfernen]), ja: true);
+    expect(a.antwort, contains('ZZ Zu diesem Test gibt es Versuche. (Versuche: 2)'));
+    expect(a.antwort, isNot(contains('<a ')));
+    expect(a.antwort, isNot(contains('unklar')));
+    expect(a.antwort, contains('verified: false'));
+    expect(stand.sperren, isEmpty);
+  });
+
   test('Webservice-Fehler nach eingefügtem Zufallsplatz: gesperrt, keine Wiederholung', () async {
     final schreiben = doppel.schreibdienste['mod_quiz_add_random_questions']!;
     doppel.schreibdienste['mod_quiz_add_random_questions'] = (a) {

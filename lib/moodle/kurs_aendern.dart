@@ -34,7 +34,6 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../freigabe.dart';
-import 'board.dart' show dienstSchreiben;
 import 'elemente.dart';
 import 'formular_lesen.dart';
 import 'formular_schreiben.dart';
@@ -44,6 +43,7 @@ import 'fragen_xml.dart';
 import 'kurs.dart';
 import 'moodle_zugang.dart';
 import 'schreiben.dart';
+import 'senden.dart';
 import 'test.dart';
 
 Future<Object?> kursAktion(MoodleZugang moodle, int kurs, String aktion, List<int> ids,

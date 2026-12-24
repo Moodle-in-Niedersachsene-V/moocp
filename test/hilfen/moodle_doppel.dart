@@ -209,6 +209,10 @@ class MoodleDoppel {
   int ablehnenJsonStatus = HttpStatus.ok;
   int? ohneAntwortAb;
 
+  /// A filter before Moodle answers a refused write ([ablehnenAb]) with this
+  /// HTTP status, whatever was asked for.
+  int? filterStatus;
+
   /// Der errorcode, mit dem ein abgelehnter Dienst antwortet.
   String ablehnenCode = 'nopermissions';
 
@@ -318,7 +322,10 @@ class MoodleDoppel {
       if (ohneAntwortWendetAn) tun();
       throw _Abreissen();
     }
-    if (ablehnenAb != null && n >= ablehnenAb!) return false;
+    if (ablehnenAb != null && n >= ablehnenAb!) {
+      if (filterStatus case final status?) throw MoodleFehlerAntwort(status, 'ZZ abgelehnt');
+      return false;
+    }
     if (!schreibenOhneWirkung) tun();
     return true;
   }

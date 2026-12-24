@@ -34,6 +34,7 @@ import 'formular_schreiben.dart';
 import 'kurs.dart';
 import 'moodle_zugang.dart';
 import 'schreiben.dart';
+import 'senden.dart';
 
 // ---------------------------------------------------------------------------
 // Board
@@ -95,33 +96,6 @@ Future<String> boardLesen(MoodleZugang moodle, int cmid) async {
       'Notizen anderer werden nur gezählt, nie gelesen -- das sind Beiträge einzelner Personen.';
 }
 
-/// Nur die Vorabprüfungen der hier verwendeten Dienste belegen eine Ablehnung.
-/// Moodles external_api::call_external_function prüft Login, sesskey und
-/// Parameter vor dem Aufruf. Board (classes/external) und Kanban
-/// (change_kanban_content, edit_card_form und edit_column_form) prüfen
-/// Kontext und Rechte vor der jeweiligen Änderung.
-/// Der Wrapper fängt auch Fehler nach dem Schreiben als error:true ab.
-/// invalidrecord ist etwa beim Kanban-Kartenformular auch nach
-/// file_save_draft_area_files möglich, vor update_card.
-/// Die Fragenkategorien (fragen_kategorie.dart) nutzen dieselbe Einordnung.
-Future<Object?> dienstSchreiben(MoodleZugang moodle, String name, Map<String, Object?> args) async {
-  try {
-    return await moodle.dienst(name, args);
-  } on MoodleFehler catch (x) {
-    if (const {
-      'servicerequireslogin',
-      'invalidsesskey',
-      'requireloginerror',
-      'invalidparameter',
-      'nopermissions',
-      'requirecapability',
-    }.contains(x.dienstFehlercode)) {
-      throw FormularAbgelehnt(x.meldung);
-    }
-    rethrow;
-  }
-}
-
 /// Der Fingerabdruck eines Textes aus Moodle: der sichtbare Text und die Ziele
 /// seiner Links und Bilder. Das übrige HTML bleibt außen vor, weil Moodles
 /// Filter darin Kennungen erzeugen können, die sich bei jedem Abruf ändern.
@@ -145,7 +119,7 @@ Future<Future<void> Function()> _ajaxFormular(MoodleZugang moodle, String adress
     setze(f, e.key, e.value);
   }
   return () async {
-    final voll = jsonDecode((await moodle.senden(adresse, f)).text) as Map;
+    final voll = jsonDecode((await formularSenden(moodle, adresse, f)).text) as Map;
     final d2 = voll['data'];
     final status = d2 is Map ? d2['status'] : null;
     if (status == 'submitted') return;

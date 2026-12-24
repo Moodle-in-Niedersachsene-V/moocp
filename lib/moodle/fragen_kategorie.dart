@@ -38,7 +38,6 @@ import 'package:html/parser.dart' as html_parser;
 import 'package:xml/xml.dart';
 
 import '../freigabe.dart';
-import 'board.dart' show dienstSchreiben;
 import 'formular.dart';
 import 'formular_lesen.dart';
 import 'formular_schreiben.dart' show FormularAbgelehnt;
@@ -46,6 +45,7 @@ import 'fragen.dart';
 import 'kurs.dart';
 import 'moodle_zugang.dart';
 import 'schreiben.dart';
+import 'senden.dart';
 import 'sicherung.dart';
 
 const _formMarke = '_qf__qbank_managecategories_form_question_category_edit_form';

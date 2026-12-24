@@ -54,6 +54,8 @@ import '../moodle/fragetyp_notizen.dart';
 import '../moodle/instance_offer.dart';
 import '../moodle/moodle_zugang.dart';
 import '../moodle/sicherung.dart';
+import '../moodle/script_template.dart';
+import 'bereiche/scripts.dart';
 import '../protokoll.dart';
 
 
@@ -79,7 +81,11 @@ class McpDienst implements AufrufKontext {
     this.werkzeugAenderung,
     this.version = 'unbekannt',
     this.angebotsFrist = const Duration(seconds: 4),
+    this.scriptOffers,
   });
+
+  /// The script templates of a profile's plugins (E51); without it none.
+  final List<ScriptOffer> Function(String profilKennung)? scriptOffers;
 
   /// How long a new session waits for the instance offer (E47) before it gets
   /// its tool list. Shorter than the bridge waits for tools/list; an offer that
@@ -871,6 +877,8 @@ class McpDienst implements AufrufKontext {
     registerForumTools(bereich);
 
     testsRegistrieren(bereich);
+
+    registerScriptTools(bereich, offers: () => scriptOffers?.call(profil.kennung) ?? const []);
 
     for (final name in offer.hiddenTools) {
       _aufrufe.abmelden(server, name);

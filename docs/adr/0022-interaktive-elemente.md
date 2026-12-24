@@ -1,6 +1,6 @@
 # E22 Interaktive Elemente nur als Datei im abgeschotteten Rahmen
 
-Status: gilt. Für genau einen Vorgang lässt sich jede Regel hier mit einer Codeausnahme aufheben, die ein Werkzeug oder Plugin mit Begründung anfordert und die Lehrkraft in einer roten Codewarnung bestätigt ([E43](0043-codeausnahme-im-einzelfall.md)); ohne sie gelten die Regeln unverändert.
+Status: gilt. Für genau einen Vorgang lässt sich jede Regel hier mit einer Codeausnahme aufheben, die ein Werkzeug oder Plugin mit Begründung anfordert und die Lehrkraft in einer roten Codewarnung bestätigt ([E43](0043-codeausnahme-im-einzelfall.md)); ohne sie gelten die Regeln unverändert. Eine zweite Ausnahme sind die festen Skript-Vorlagen zugelassener Plugins ([E51](0051-skript-vorlagen-von-plugins.md)).
 
 ## Entscheidung
 

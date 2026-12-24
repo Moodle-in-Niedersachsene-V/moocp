@@ -48,6 +48,15 @@ class _ForumDoppel extends MoodleDoppel {
     final f = Uri(query: await utf8.decoder.bind(r).join()).queryParametersAll;
     posts.add(f);
     schreibversuche.add('Speichern');
+    // Rating is off, so Moodle refuses a grade for completion. A browser leaves
+    // the select out, which is hidden without „completionusegrade“.
+    if (f.containsKey('completiongradeitemnumber')) {
+      r.response
+        ..headers.contentType = ContentType.html
+        ..write(_form(neu: f.containsKey('add')));
+      await r.response.close();
+      return true;
+    }
     created = true;
     name = f['name']!.last;
     visible = int.parse(f['visible']!.last);
@@ -82,6 +91,8 @@ class _ForumDoppel extends MoodleDoppel {
         '${row('visible', 'Sichtbarkeit', 'select', '<select name="visible"><option value="1">Anzeigen</option><option value="0" selected>Verbergen</option></select>')}'
         '${select('type', 'Forumstyp', _types, values['type']!)}'
         '${select('forcesubscribe', 'Abonnement', _subscription, values['forcesubscribe']!)}'
+        '<input type="checkbox" name="completionusegrade" value="1">'
+        '<select name="completiongradeitemnumber"><option value="0">Bewertung</option><option value="1">Forum</option></select>'
         '<input type="submit" name="submitbutton2" value="Speichern und zum Kurs">'
         '<input type="submit" name="submitbutton" value="Speichern und anzeigen">'
         '<input type="submit" name="cancel" value="Abbrechen"></form>';

@@ -69,6 +69,14 @@ Felder formularFelder(dom.Element form) {
   return aus;
 }
 
+/// Ohne das Feld, das Moodle im Browser per hideIf abschaltet und das die Prüfung
+/// sonst als gewählt nimmt: welche Bewertung zum Abschluss zählt, obwohl keine
+/// dazu zählt (completion/classes/form/form_trait.php, nur bei Arten mit
+/// mehreren Bewertungen wie Forum und gegenseitige Beurteilung).
+Felder wieBrowser(Felder f) => const {null, '', '0'}.contains(wertIn(f, 'completionusegrade'))
+    ? [for (final e in f) if (e.key != 'completiongradeitemnumber') e]
+    : f;
+
 /// Setzt den Wert eines Feldes (das letzte gleichnamige gewinnt, wie in PHP).
 void setze(Felder f, String name, String wert) {
   for (var i = f.length - 1; i >= 0; i--) {

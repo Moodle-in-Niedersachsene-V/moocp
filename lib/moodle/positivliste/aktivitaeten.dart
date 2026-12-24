@@ -19,6 +19,7 @@ const Set<String> schreibbareModule = {
   'quiz',
   'qbank', //
   'checklist', 'wiki', 'board', 'kanban', 'url', 'resource', 'subcourse', 'questionnaire', 'choice',
+  'feedback',
 };
 
 /// Nur bestehende Formulare speichern: kein Anlegen.

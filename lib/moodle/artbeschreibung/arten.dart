@@ -4,6 +4,7 @@ import 'artbeschreibung.dart';
 import 'aufgabe.dart';
 import 'befragung.dart';
 import 'bildergalerie.dart';
+import 'feedback.dart';
 import 'fortschrittsliste.dart';
 import 'gemeinsam.dart';
 import 'gruppen.dart';
@@ -34,6 +35,7 @@ final List<Artbeschreibung> artbeschreibungen = List.unmodifiable([
   unterkurs,
   befragung,
   abstimmung,
+  feedback,
   lernlandkarte,
   gruppenwahl,
   collabora,

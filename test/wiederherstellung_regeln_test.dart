@@ -377,7 +377,7 @@ void main() {
     });
 
     test('nicht unterstützt ist, was moocp weder anlegen noch ändern kann', () {
-      for (final m in ['forum', 'glossary', 'feedback', 'data', 'collabora', 'choicegroup', 'zzfremd']) {
+      for (final m in ['forum', 'glossary', 'data', 'collabora', 'choicegroup', 'zzfremd']) {
         expect(loeschHinweis(m).nichtUnterstuetzt, isTrue, reason: m);
       }
       for (final m in [...artenMit(Aendern.alleEinstellungen), 'learningmap']) {

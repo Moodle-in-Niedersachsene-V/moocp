@@ -42,6 +42,7 @@ neu lesen und die Änderung am neuen Stand noch einmal anbringen.
 | `learningmap` Lernlandkarte | `lernlandkarte.json` mit Orten und Wegen (`references/lernlandkarte.md`); `introeditor.html` optional | `bereiche/backgroundfile/` — das Hintergrundbild (Pflicht) |
 | `book`, `quiz`, `qbank`, `checklist`, `questionnaire`, `wiki`, `board`, `kanban` | `introeditor.html` optional | — |
 | `choice` Abstimmung | `introeditor.html` die Frage, optional | — (Antwortoptionen als Einstellung `antwortoptionen`) |
+| `feedback` Feedback | `introeditor.html`, `page_after_submit_editor.html` (Seite nach der Abgabe), beide optional | — |
 
 Die häufigste Verwechslung: Der Inhalt einer Textseite gehört in `page.html`,
 nicht in `introeditor.html`. Bilder liegen immer in `dateien/` und stehen im
@@ -297,6 +298,21 @@ Vorlagen (`create`) und `removeafter` (löscht alte Antworten) setzt die App nic
 | `showunanswered`, `includeinactive` | wer noch nicht gewählt hat; inaktiv Eingeschriebene in den Ergebnissen |
 | `display` | Optionen neben- oder untereinander |
 | `completionsubmit` | Abschluss durch Abstimmen |
+
+### Feedback (`feedback`)
+
+| Schlüssel | Wofür, wann, was geschieht |
+|---|---|
+| `timeopen`, `timeclose` | Zeitraum zum Ausfüllen |
+| `anonymous` | anonym (Vorgabe) oder mit Namen: Ein Wechsel gilt für neue Abgaben, schon Abgegebenes bleibt, wie es war. Mit Namen nur auf ausdrücklichen Wunsch |
+| `multiple_submit` | mehrmals ausfüllen; eingefroren, sobald jemand abgegeben hat |
+| `email_notification` | Lehrkräfte bei jeder Abgabe benachrichtigen |
+| `autonumbering` | Fragen nummerieren |
+| `publish_stats` | Lernende sehen nach der Abgabe die Auswertung, auch über schon Abgegebenes; vorher ansprechen |
+| `site_after_submit` | Adresse, zu der der Weiter-Knopf nach der Abgabe führt; leer: zum Kurs |
+| `completionsubmit` | Abschluss durch Abgeben |
+
+Die Fragen stehen nicht im Formular; die App legt noch keine an. Sag der Lehrkraft, wo sie es tut: in der Aktivität unter „Fragen bearbeiten“.
 
 ### Test (`quiz`)
 

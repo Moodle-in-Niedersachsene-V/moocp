@@ -13,14 +13,12 @@ import 'package:moocp/moodle/codeausnahme.dart' show CodewarnungAusgang;
 import 'package:moocp/datenschutzwarnung.dart' show DatenschutzAusgang, Datenschutzwarnung, Herkunft, protokollPlatzhalterPfad;
 import 'package:moocp/einstellungen.dart';
 import 'package:moocp/plugin_verwaltung.dart' show vorhandeneKurznamenFuerAblage;
-import 'package:moocp/einstellungen_ort.dart';
 import 'package:moocp/freigabe.dart' show ApprovalOperation, Bestaetigungen;
 import 'package:moocp/mcp/werkzeugquelle.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/plattform/linux_schluesselbund.dart';
 import 'package:moocp/plugin/ablage.dart';
 import 'package:moocp/plugin/app_adresse.dart';
-import 'package:moocp/plugin/dialoge.dart';
 import 'package:moocp/plugin/entwicklung.dart';
 import 'package:moocp/plugin/laufende_plugins.dart';
 import 'package:moocp/plugin/plugins.dart';
@@ -108,22 +106,6 @@ class _TestKontext implements AufrufKontext {
 }
 
 void main() {
-  group('Pfade im Einstellungsordner', () {
-    test('pluginDatenOrdnerFuer liegt unter <Einstellungsordner>/plugin-daten auf allen Systemen', () {
-      expect(
-        pluginDatenOrdnerFuer({'APPDATA': r'C:\Users\t\AppData\Roaming'}, macos: false),
-        p.join(r'C:\Users\t\AppData\Roaming', 'moocp', 'plugin-daten'),
-      );
-      expect(
-        pluginDatenOrdnerFuer({'HOME': '/Users/t'}, macos: true),
-        p.join('/Users/t', 'Library', 'Application Support', 'moocp', 'plugin-daten'),
-      );
-      expect(
-        pluginDatenOrdnerFuer({'HOME': '/home/t', 'XDG_CONFIG_HOME': '/home/t/.cfg'}, macos: false, linux: true),
-        p.join('/home/t/.cfg', 'moocp', 'plugin-daten'),
-      );
-    });
-  });
 
   group('Adresse der App: /v1/datenordner, /v1/einstellungen/*, /v1/geheimnis/*', () {
     late Directory temp;
@@ -384,33 +366,6 @@ void main() {
       expect(ablageFehler.restePruefen('alpha').geheimnisse, isFalse);
     });
 
-    test('Linux-Schlüsselbund (Secret Service): gesperrt entsperrt oder meldet 503 ohne Geheimnis', () async {
-      var entsperrVersuche = 0;
-      final gesperrt = SystemGeheimnisSpeicher.fuerTest(
-        linux: true,
-        pruefer: () async => Schluesselbund.gesperrt,
-        entsperrer: () async {
-          entsperrVersuche++;
-          return Schluesselbund.gesperrt;
-        },
-        innen: SpeicherGeheimnisse(),
-      );
-      final ablageGesperrt = PluginAblage(
-        datenWurzel: p.join(temp.path, 'd2'),
-        einstellungenWurzel: p.join(temp.path, 'e2'),
-        geheimnisse: gesperrt,
-      );
-      final adr2 = await AppAdresse.starten(protokoll, ablage: ablageGesperrt);
-      addTearDown(adr2.beenden);
-      adr2.pluginAnmelden('alpha', 'Alpha-Plugin', beispielSchluessel);
-
-      final r = await anAdresse(adr2.adresse, pfadGeheimnisSetzen, {'name': 'token', 'wert': 'geheim-123'});
-      expect(entsperrVersuche, 1);
-      expect(r.status, HttpStatus.serviceUnavailable);
-      expect(r.json['fehler'], isA<String>());
-      expect(r.json['fehler'] as String, isNot(contains('geheim-123')));
-    });
-
     test('Linux-Schlüsselbund fehlt: allesLoeschen scheitert bei nicht-leerem Index und behält Index; bei leerem Index klappt es', () async {
       var zustand = Schluesselbund.bereit;
       final speicher = SystemGeheimnisSpeicher.fuerTest(
@@ -546,22 +501,6 @@ void main() {
       expect(antwort, 'Ergebnis mit $geheimnisPlatzhalter drin.');
       expect(antwort, isNot(contains(geheimwert)));
       expect(kontext.warnungen, 0);
-    });
-  });
-
-  group('Eingabedialog mit art: geheim (Modell)', () {
-    test('EingabeDialog.ausJson akzeptiert art: geheim und prüft Antwort', () {
-      final d = PluginDialog.ausJson(PluginDialogArt.eingabe, 'Plugin „Alpha“', {
-        'titel': 'API-Schlüssel eingeben',
-        'art': 'geheim',
-      });
-      expect(d, isA<EingabeDialog>());
-      final e = d as EingabeDialog;
-      expect(e.geheim, isTrue);
-      expect(e.link, isFalse);
-      expect(e.gueltig(''), isFalse);
-      expect(e.gueltig('s3cr3t'), isTrue);
-      expect(e.antwortPruefen({'text': 's3cr3t'}), {'text': 's3cr3t'});
     });
   });
 

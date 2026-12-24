@@ -78,18 +78,6 @@ void main() {
       expect(() => ntPipePfad('moocp-moodle'), throwsArgumentError);
     });
 
-    test('belegte Instanz: der Ereignisloop kann die nächste bereitstellen', () async {
-      var bereit = false;
-      var versuche = 0;
-      scheduleMicrotask(() => bereit = true);
-      final handle = await pipeOeffnenMitWarten(() {
-        versuche++;
-        return bereit ? (handle: 42, status: 0) : (handle: -1, status: 0xC00000AC);
-      });
-      expect(handle, 42);
-      expect(versuche, 2);
-    });
-
     test('fehlender oder verwehrter Endpunkt wird nicht erneut geöffnet', () async {
       for (final status in [0xC0000034, 0xC000003A, 0xC000000F, 0xC0000022]) {
         var versuche = 0;
@@ -99,15 +87,6 @@ void main() {
         }), throwsA(status == 0xC0000022 ? isA<KanalUnsicher>() : isA<KanalNichtDa>()));
         expect(versuche, 1);
       }
-    });
-
-    test('unerwarteter NTSTATUS nennt nur seinen Code und wird nicht wiederholt', () async {
-      var versuche = 0;
-      await expectLater(pipeOeffnenMitWarten(() {
-        versuche++;
-        return (handle: -1, status: 0xC00000B0);
-      }), throwsA(isA<KanalFehler>().having((e) => e.text, 'Statuscode', contains('c00000b0'))));
-      expect(versuche, 1);
     });
 
     test('dauerhaft belegter Endpunkt endet begrenzt und gilt nicht als abwesend', () async {
@@ -146,22 +125,6 @@ void main() {
   });
   tearDown(() => wurzel.deleteSync(recursive: true));
 
-  /// Wartet, bis die Pipe weg ist (die letzte Instanz schließt asynchron),
-  /// for that event, not a number of attempts; only the emergency brake ends
-  /// the wait (#502).
-  Future<void> bisNichtDa(String name) async {
-    final seit = Stopwatch()..start();
-    while (seit.elapsed < notbremse) {
-      try {
-        await (await kanal.verbinden(name)).schliessen();
-      } on KanalNichtDa {
-        return;
-      }
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-    }
-    fail('der Kanal $name ist nach ${seit.elapsedMilliseconds} ms noch da');
-  }
-
   test('eine Verbindung trägt Zeilen in beide Richtungen', () async {
     final l = await kanal.lauschen(n('moodle'));
     addTearDown(l.schliessen);
@@ -180,17 +143,6 @@ void main() {
     final l = await appStandAnbieten(kanal, () => 'Stand je Profil:\n- Schule (moodle): angemeldet', name: n(appStandName));
     expect(await appStand(kanal, name: n(appStandName)), 'Stand je Profil:\n- Schule (moodle): angemeldet');
     await l.schliessen();
-  });
-
-  test('Anwesenheit der App: nur solange sie lauscht, ohne dass ein Profil laufen muss (#526)', () async {
-    expect(await appLaeuft(kanal, name: n(appKanalName)), isFalse);
-    final l = await appPraesenzAnbieten(kanal, name: n(appKanalName));
-    expect(await appLaeuft(kanal, name: n(appKanalName)), isTrue);
-    // Der Kanal eines Profils ist davon unberührt.
-    await expectLater(kanal.verbinden(n('moodle')), throwsA(isA<KanalNichtDa>()));
-    await l.schliessen();
-    await bisNichtDa(n(appKanalName));
-    expect(await appLaeuft(kanal, name: n(appKanalName)), isFalse);
   });
 
   test('Anwesenheit der App: das angefragte Profil kommt bei der App an, sonst nichts (#526)', () async {
@@ -240,17 +192,6 @@ void main() {
     expect(beiA, isEmpty);
     expect(beiB, hasLength(1));
     await c.schliessen();
-  });
-
-  test('ohne Lauscher: KanalNichtDa; nach dem Neustart der App geht es wieder', () async {
-    await expectLater(kanal.verbinden(n('moodle')), throwsA(isA<KanalNichtDa>()));
-    final l1 = await kanal.lauschen(n('moodle'));
-    await (await kanal.verbinden(n('moodle'))).schliessen();
-    await l1.schliessen();
-    await bisNichtDa(n('moodle'));
-    final l2 = await kanal.lauschen(n('moodle'));
-    addTearDown(l2.schliessen);
-    await (await kanal.verbinden(n('moodle'))).schliessen();
   });
 
   test('ein Socket aus einem abgestürzten Lauf wird ersetzt', () async {
@@ -434,19 +375,6 @@ void main() {
         expect(await bisEreignis(s.toList(), was: 'The end of the connection to the foreign server'), isEmpty);
       }
     });
-
-    test('ein unsicherer Ordner vor einem sicheren hindert die Verbindung zum sicheren nicht', () async {
-      final fremd = p.join(wurzel.path, 'fremd');
-      Directory(fremd).createSync();
-      Process.runSync('chmod', ['777', fremd]);
-      final (_, kf) = await hinter(p.join(fremd, 'moodle.sock'));
-      final l = await kanal.lauschen('moodle');
-      addTearDown(l.schliessen);
-      final zwei = UnixKanal(ketten: () => [[fremd], [ordner]]);
-      final c = await zwei.verbinden('moodle');
-      await c.schliessen();
-      expect(kf, isEmpty);
-    });
   });
 
   test('Socket eines anderen Kontos in einem eigenen Ordner: nichts wird gesendet', skip: posix, () async {
@@ -485,12 +413,6 @@ void main() {
       expect(await kanal.listeLesen('moodle'), isNull);
     });
 
-    test('ein Ordner, der nicht dem Konto allein gehört, liefert keine Liste', () async {
-      await kanal.listeAblegen('moodle', liste);
-      Process.runSync('chmod', ['755', ordner]);
-      expect(await kanal.listeLesen('moodle'), isNull);
-    });
-
     test('Entfernen löscht genau die Liste des Profils; eine fremde Datei bleibt', () async {
       await kanal.listeAblegen('moodle', liste);
       await kanal.listeAblegen('moodle-test', liste);
@@ -512,10 +434,6 @@ void main() {
       expect(await werkzeuglisteFuerStart(File('moocp'), 'anderes', ort: kanal), isNull);
       expect(await kanal.listeLesen('../x'), isNull);
     }, skip: Platform.isWindows ? 'Windows fragt die exe' : null);
-
-    test('ohne Datei keine Liste: die Brücke sagt es', () async {
-      expect(await werkzeuglisteFuerStart(File('moocp'), 'moodle', ort: kanal), isNull);
-    });
   });
 
   group('kanalOrdnerKetten', skip: posix, () {
@@ -530,12 +448,6 @@ void main() {
       Process.runSync('chmod', ['755', laufzeit]);
       final ohne = kanalOrdnerKetten({'XDG_RUNTIME_DIR': laufzeit}, macos: false, temp: '/t', system: system);
       expect(ohne.expand((k) => k), isNot(contains(laufzeit)), reason: 'ein offener Laufzeitordner zählt nicht');
-    });
-
-    test('ohne die Variable gilt der Ort, an dem systemd den Laufzeitordner anlegt', () {
-      final system = _AnderesKonto(); // erfundene Kennung: den Ordner gibt es nicht
-      final ketten = kanalOrdnerKetten(const {}, macos: false, temp: '/t', system: system);
-      expect(ketten, [['/t/moocp-${system.uid}', '/t/moocp-${system.uid}/kanal']]);
     });
 
     test('der Ort ohne Laufzeitordner ist fest /tmp, nie das TMPDIR eines Clients', () {

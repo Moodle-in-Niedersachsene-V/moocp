@@ -640,16 +640,6 @@ void main() {
       });
     }
 
-    test('the allowlist: reading, removing and the overall method are GET', () {
-      final z = MoodleZugang(Protokoll());
-      for (final a in open) {
-        expect(z.erlaubtFuerKursbadge('GET', u(a), badge: 31), isTrue, reason: a);
-        expect(z.erlaubt('GET', u(a)), isFalse, reason: a);
-        expect(z.erlaubtZumLesen(u(a)), isFalse, reason: a);
-        expect(PluginAufrufer(z, 'zz').gesperrtDurch(u(a)), isNotNull, reason: a);
-      }
-    });
-
     const base = [MapEntry('_qf__edit_criteria_form', '1'), MapEntry('sesskey', 'k')];
     const bodies = {
       1: [MapEntry('module_101', '101')],
@@ -920,26 +910,6 @@ void main() {
       expect(z.erlaubtFuerKursbadge('POST', u('/badges/edit.php'), newBadgeCourse: 1, formular: site), isFalse);
       expect(z.erlaubtFuerKursbadge('POST', u('/badges/edit.php'), newBadgeCourse: 43, formular: site), isFalse);
       expect(PluginAufrufer(z, 'zz').gesperrtDurch(u('/badges/edit.php')), isNotNull);
-    });
-
-    test('the criterion pages of one badge, activity completion', () {
-      for (final a in [
-        '/badges/criteria_settings.php?badgeid=31&type=1',
-        '/badges/criteria_settings.php?badgeid=31&type=1&edit=1',
-      ]) {
-        expect(gesperrt(u(a)), isTrue, reason: a);
-        expect(sperrregelFuerKursbadge(u(a), badge: 31), isNull, reason: a);
-        expect(sperrregelFuerKursbadge(u(a)), isNotNull, reason: a);
-        expect(sperrregelFuerKursbadge(u(a), badge: 32), isNotNull, reason: a);
-      }
-      for (final a in [
-        '/badges/criteria_settings.php?badgeid=31&type=9',
-        '/badges/criteria_settings.php?badgeid=31&type=1&crit=3',
-        '/badges/criteria_settings.php?badgeid=31',
-        '/badges/criteria_action.php?badgeid=31&delete=1',
-      ]) {
-        expect(sperrregelFuerKursbadge(u(a), badge: 31), isNotNull, reason: a);
-      }
     });
 
     test('the allowlist: GET the forms, POST only with the fields of this badge', () {

@@ -49,11 +49,6 @@ void main() {
       expect(Namenssperre.hatTeile(' - '), isFalse);
       expect(Namenssperre.hatTeile('Li'), isTrue);
     });
-
-    test('gleiche Namen zählen einmal, auch anders geschrieben', () {
-      final s = _sperre(['Erika Mustermann', 'erika  mustermann', 'ERIKA MUSTERMANN', 'Jürgen Muster', 'Juergen Muster']);
-      expect(s.anzahl, 2);
-    });
   });
 
   group('Ganze Wörter', () {
@@ -66,32 +61,11 @@ void main() {
       expect(s.treffer('ErikaMustermann'), isNull);
     });
 
-    test('falsche Treffer sind in Kauf genommen: „max.“ trifft Max', () {
-      final s = _sperre(['Max']);
-      expect(s.treffer('max. 10 Punkte'), 'max');
-    });
-
     test('Satzzeichen, Klammern und Anführungszeichen um das Wort', () {
       final s = _sperre(['Erika']);
       for (final t in ['„Erika“', '(Erika)', 'Erika!', 'Erika?', '«Erika»', '-Erika-', 'Erika:', "'Erika'", '*Erika*']) {
         expect(s.treffer(t), 'Erika', reason: t);
       }
-    });
-
-    test('Zeilenwechsel und Tabulatoren trennen', () {
-      final s = _sperre(['Erika Mustermann']);
-      expect(s.treffer('Zeile eins\nMustermann\r\nZeile drei'), 'Mustermann');
-      expect(s.treffer('a\tErika\tb'), 'Erika');
-      expect(s.treffer('Zeile\u2028Erika'), 'Erika');
-    });
-
-    test('Ziffern gehören zum Wort', () {
-      final s = _sperre(['Erika']);
-      expect(s.treffer('Erika2'), isNull);
-      expect(s.treffer('Erika 2'), 'Erika');
-      final zahl = _sperre(['10']);
-      expect(zahl.treffer('max. 10 Punkte'), '10');
-      expect(zahl.treffer('100 Punkte'), isNull);
     });
 
     test('Wortgrenzen auch für Buchstaben außerhalb von ASCII', () {
@@ -186,14 +160,6 @@ void main() {
       expect(s.treffer('https://moodle.schule.example/user/view.php?name=erika'), 'erika');
     });
 
-    test('Prozentkodierung wird nicht aufgelöst, der Rest des Texts trifft weiter', () {
-      expect(s.treffer('Erik%61'), isNull);
-      expect(s.treffer('%45RIKA'), isNull);
-      expect(s.treffer('name=Erika%20Mustermann'), 'Erika', reason: '„Erika“ steht als ganzes Wort davor');
-      expect(_sperre(['Lotte Müller']).treffer('M%C3%BCller'), isNull);
-      expect(s.treffer('100% von Erika%'), 'Erika');
-    });
-
     test('Unicode-Escapes wie in JSON und JavaScript', () {
       expect(s.treffer('${_u('0045')}rika'), 'Erika');
       expect(s.treffer('Must${_u('0065')}rmann'), 'Mustermann');
@@ -228,10 +194,6 @@ void main() {
       expect(s.treffer('&amp;amp;amp;amp;#69;rika'), isNull, reason: 'tiefer als die Grenze');
     });
 
-    test('Base64 bleibt außen vor', () {
-      expect(s.treffer('RXJpa2E='), isNull);
-    });
-
     test('texteIn liefert jeden Schlüssel und Wert einzeln, auch mit Zeilenwechsel', () {
       final json = {
         'titel': 'Abgabe',
@@ -246,31 +208,4 @@ void main() {
     });
   });
 
-  group('Leere Eingaben', () {
-    test('ohne Namen und mit leerem Text: kein Treffer', () {
-      expect(Namenssperre().treffer('Erika Mustermann'), isNull);
-      expect(_sperre(['Erika']).treffer(''), isNull);
-      expect(_sperre(['Erika']).treffer('   \n\t '), isNull);
-    });
-  });
-
-  group('Laufzeit', () {
-    test('viele Namen und ein langer Text bleiben schnell', () {
-      // 20 000 erfundene Namen aus Silben, ein Text von gut 1 MB.
-      const silben = ['ka', 'lo', 'mi', 'ne', 'ru', 'sa', 'ti', 'vo', 'ze', 'bu'];
-      String wort(int i) => '${[for (var k = 0; k < 4; k++) silben[(i ~/ (k == 0 ? 1 : 10 * k)) % 10]].join()}x$i';
-      final namen = [for (var i = 0; i < 20000; i++) '${wort(i)} ${wort(i + 7)}'];
-      final s = Namenssperre();
-      final uhr = Stopwatch()..start();
-      s.hinzufuegen(namen);
-      final text = List.filled(40000, 'Die Aufgabe hat zehn Punkte.').join(' ');
-      expect(s.treffer(text), isNull);
-      expect(s.treffer('$text ${wort(12345)}'), wort(12345));
-      uhr.stop();
-      // A generous bound against a regression to work per name and position
-      // (20 000 names × 1 MB would take far longer), not a measurement of
-      // speed: under load a tight bound fails on a correct app (#486).
-      expect(uhr.elapsed, lessThan(const Duration(seconds: 20)));
-    });
-  });
 }

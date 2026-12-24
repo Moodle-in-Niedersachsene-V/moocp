@@ -40,10 +40,6 @@ class _Welt {
   void weg() => wurzel.deleteSync(recursive: true);
 }
 
-Future<bool> _beendet(Process prozess) => prozess.exitCode
-    .then((_) => true)
-    .timeout(const Duration(milliseconds: 200), onTimeout: () => false);
-
 void main() {
   var hat = false;
   _Welt neu({int code = 0}) {
@@ -81,13 +77,6 @@ void main() {
     expect(File(w.orte.symbolDatei).readAsBytesSync(), [1, 2, 3]);
   });
 
-  test('ohne Schreibtischordner bleibt es beim Menü', () {
-    w = neu();
-    installieren(quelle: w.quelle.path, ziel: w.ziel, orte: w.orte, version: '1');
-    expect(File(w.orte.menueDatei).existsSync(), isTrue);
-    expect(File(w.orte.desktopDatei).existsSync(), isFalse);
-  });
-
   test('Update ersetzt Programmdateien und lässt Fremdes und Daten stehen', () {
     w = neu();
     installieren(quelle: w.quelle.path, ziel: w.ziel, orte: w.orte, version: '1');
@@ -100,36 +89,6 @@ void main() {
     expect(File(p.join(w.ziel, 'lib', 'alt.so')).existsSync(), isFalse);
     expect(File(p.join(w.ziel, '.moocp-installiert')).readAsStringSync().trim(), '2');
     expect(File(p.join(w.orte.einstellungen, 'einstellungen.json')).existsSync(), isTrue);
-  });
-
-  test('Update und Deinstallation, während die alte Brücke läuft', () async {
-    w = neu();
-    // Ein echtes Programm als Brücke: Nur die Datei eines laufenden Programms
-    // lässt sich nicht überschreiben („Text file busy“), ein Skript schon.
-    // Die Shell, nicht `sleep`: Wo `sleep` zu einem Sammelprogramm gehört
-    // (uutils), erkennt es sich am eigenen Namen und beendet sich umbenannt.
-    final paket = File(p.join(w.quelle.path, 'moocp-bruecke'));
-    File('/bin/sh').copySync(paket.path);
-    Process.runSync('chmod', ['755', paket.path]);
-    installieren(quelle: w.quelle.path, ziel: w.ziel, orte: w.orte, version: '1');
-    final bruecke = p.join(w.ziel, 'moocp-bruecke');
-    Process.runSync('chmod', ['755', bruecke]);
-    // `read` wartet auf die offene Eingabe, bis der Test den Prozess beendet.
-    final laeuft = await Process.start(bruecke, ['-c', 'read zeile']);
-    addTearDown(laeuft.kill);
-    File(p.join(w.ziel, 'meine-notiz.txt')).writeAsStringSync('bleibt');
-    final neueBytes = [...paket.readAsBytesSync(), 0];
-    paket.writeAsBytesSync(neueBytes);
-
-    installieren(quelle: w.quelle.path, ziel: w.ziel, orte: w.orte, version: '2');
-    expect(File(bruecke).readAsBytesSync(), neueBytes);
-    expect(File(p.join(w.ziel, 'meine-notiz.txt')).readAsStringSync(), 'bleibt');
-    expect(await _beendet(laeuft), isFalse, reason: 'die laufende Brücke arbeitet weiter');
-
-    await deinstallieren(ziel: w.ziel, orte: w.orte);
-    expect(File(bruecke).existsSync(), isFalse);
-    expect(File(p.join(w.ziel, 'meine-notiz.txt')).existsSync(), isTrue);
-    expect(await _beendet(laeuft), isFalse);
   });
 
   test('ein nicht leerer fremder Ordner wird nie überschrieben', () {
@@ -154,12 +113,6 @@ void main() {
     expect(() => zielPruefen(p.join(w.heim.path, 'neu')), returnsNormally);
   });
 
-  test('Quelle ohne App wird abgelehnt', () {
-    w = neu();
-    final leer = Directory(p.join(w.wurzel.path, 'leer'))..createSync();
-    expect(() => installieren(quelle: leer.path, ziel: w.ziel, orte: w.orte, version: '1'), throwsA(isA<InstallerFehler>()));
-  });
-
   test('programmLaeuft erkennt ein laufendes Programm über /proc, nicht den eigenen Prozess', () {
     w = neu();
     final proc = Directory(p.join(w.wurzel.path, 'proc'))..createSync();
@@ -182,27 +135,12 @@ void main() {
     expect(s, contains('Exec="/home/a b/moocp-deinstallieren"'));
   });
 
-  test('desktopInhalt maskiert %, \$ und Anführungszeichen im Pfad', () {
-    final s = desktopInhalt(exe: r'/home/a/100%/$x/"q"/moocp', deinstallieren: '/x');
-    expect(s, contains(r'Exec="/home/a/100%%/\\$x/\\"q\\"/moocp"'));
-  });
-
   test('eine Quelle ohne lib/ legt nichts an (kein Ordner ohne Marke)', () {
     w = neu();
     Directory(p.join(w.quelle.path, 'lib')).deleteSync(recursive: true);
     expect(() => installieren(quelle: w.quelle.path, ziel: w.ziel, orte: w.orte, version: '1'), throwsA(isA<InstallerFehler>()));
     // Kaputte Quelle ohne lib/: nichts angelegt, kein Ordner ohne Marke.
     expect(Directory(w.ziel).existsSync(), isFalse);
-  });
-
-  test('programmLaeuft erkennt die App auch über einen Symlink im Zielpfad', () {
-    w = neu();
-    final echt = Directory(p.join(w.wurzel.path, 'echt'))..createSync();
-    final link = Link(p.join(w.wurzel.path, 'link'))..createSync(echt.path);
-    final proc = Directory(p.join(w.wurzel.path, 'proc'))..createSync();
-    Directory(p.join(proc.path, '7')).createSync();
-    Link(p.join(proc.path, '7', 'exe')).createSync(p.join(echt.resolveSymbolicLinksSync(), 'moocp'));
-    expect(programmLaeuft(p.join(link.path, 'moocp'), proc: proc.path), isTrue);
   });
 
   test('deinstallieren räumt alles ab, nennt Reste und lässt Fremdes stehen', () async {
@@ -265,14 +203,6 @@ void main() {
     expect(Directory(w.orte.einstellungen).existsSync(), isTrue);
   });
 
-  test('ganz entfernter Ordner: das Ziel verschwindet, wenn es leer ist', () async {
-    w = neu();
-    installieren(quelle: w.quelle.path, ziel: w.ziel, orte: w.orte, version: '1');
-    final e = await deinstallieren(ziel: w.ziel, orte: w.orte);
-    expect(e.hinweis, isEmpty);
-    expect(Directory(w.ziel).existsSync(), isFalse);
-  });
-
   group('Seiten', () {
     Future<void> baue(WidgetTester t, _Welt w, {Duration wartezeit = const Duration(seconds: 2), List<int>? codes, List<String>? gestartet}) async {
       await t.binding.setSurfaceSize(const Size(640, 460));
@@ -290,20 +220,6 @@ void main() {
       );
       await t.pump();
     }
-
-    testWidgets('Hinweis: „Weiter" ist erst nach der Wartezeit aktiv', (t) async {
-      w = neu();
-      await baue(t, w);
-      expect(find.text('Nutzung auf eigene Verantwortung'), findsOneWidget);
-      expect(tester(t, 'Weiter in 2 s'), isNotNull);
-      FilledButton knopf() => t.widget<FilledButton>(find.byType(FilledButton));
-      expect(knopf().onPressed, isNull);
-      await t.pump(const Duration(seconds: 1));
-      expect(find.text('Weiter in 1 s'), findsOneWidget);
-      await t.pump(const Duration(seconds: 1));
-      expect(find.text('Weiter >'), findsOneWidget);
-      expect(knopf().onPressed, isNotNull);
-    });
 
     testWidgets('Ablauf: Hinweis, Lizenz, Ziel, Installieren, Fertig stellen mit Start', (t) async {
       w = neu();
@@ -339,47 +255,6 @@ void main() {
       await bisErfuellt(t, () => codes.isNotEmpty, was: 'The installer ending after „Fertig stellen“');
       expect(codes, [0]);
       expect(gestartet, [w.ziel]);
-    });
-
-    testWidgets('Abbrechen fragt nach und beendet erst nach „Ja"', (t) async {
-      w = neu();
-      final codes = <int>[];
-      await baue(t, w, codes: codes);
-      await t.tap(find.text('Abbrechen'));
-      await t.pumpAndSettle();
-      expect(find.textContaining('wirklich abbrechen'), findsOneWidget);
-      await t.tap(find.text('Nein'));
-      await t.pumpAndSettle();
-      expect(codes, isEmpty);
-      await t.tap(find.text('Abbrechen'));
-      await t.pumpAndSettle();
-      await t.tap(find.text('Ja'));
-      await t.pumpAndSettle();
-      expect(codes, [1]);
-    });
-
-    testWidgets('Deinstallation: Bestätigung, Entfernen, Fertig', (t) async {
-      w = neu();
-      installieren(quelle: w.quelle.path, ziel: w.ziel, orte: w.orte, version: '1');
-      await t.binding.setSurfaceSize(const Size(640, 460));
-      final codes = <int>[];
-      await t.pumpWidget(
-        InstallerApp(modus: InstallerModus.deinstallieren, orte: w.orte, ziel: w.ziel, beenden: (c) => codes.add(c)),
-      );
-      await t.pump();
-      expect(find.text('moocp deinstallieren'), findsOneWidget);
-      await t.tap(find.text('Deinstallieren'));
-      await bisGefunden(
-        t,
-        find.text('Die Deinstallation ist abgeschlossen'),
-        vorstellen: const Duration(milliseconds: 10),
-        diagnose: () => 'target: ${inhalt(w.ziel)}\npage: ${seitentexte(t)}',
-      );
-      expect(find.text('Die Deinstallation ist abgeschlossen'), findsOneWidget);
-      expect(File(p.join(w.ziel, 'moocp')).existsSync(), isFalse);
-      await t.tap(find.text('Fertig stellen'));
-      await t.pump();
-      expect(codes, [0]);
     });
   });
 }

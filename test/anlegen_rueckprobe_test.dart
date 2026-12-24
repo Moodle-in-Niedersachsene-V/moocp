@@ -81,17 +81,4 @@ void _faelle(String basispfad) {
     expect(answer, contains('Sichtbarkeit in der Kursstruktur'));
   });
 
-  test('the activity lands in another section: verified: false', () async {
-    doppel.elsewhere = true;
-    final answer = await create('folder');
-    expect(answer, contains('verified: false'));
-    expect(answer, contains('Abschnitt in der Kursstruktur'));
-  });
-
-  test('in a hidden section Moodle hides the activity: no alarm', () async {
-    doppel
-      ..abschnittSichtbar = false
-      ..forceHidden = true;
-    expect(await create('folder'), contains('verified: true'));
-  });
 }

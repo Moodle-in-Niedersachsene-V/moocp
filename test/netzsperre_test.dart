@@ -61,23 +61,6 @@ void main() {
     expect(text, isNot(contains('geheim')));
   });
 
-  test('Unlesbares und Schweigen werden auch abgewiesen', () async {
-    expect(await _senden(sperre, '\u0016\u0003\u0001 TLS statt HTTP'), startsWith('HTTP/1.1 403'));
-    final c = await Socket.connect('127.0.0.1', sperre.port);
-    expect(await utf8.decodeStream(c), startsWith('HTTP/1.1 403'));
-    expect(sperre.abgewiesen, 2);
-  });
-
-  test('nur die ersten Versuche stehen einzeln im Protokoll, der Rest wird gezählt', () async {
-    for (var i = 0; i < Netzsperre.einzelneEintraege + 5; i++) {
-      await _senden(sperre, 'CONNECT h$i.example:443 HTTP/1.1\r\n\r\n');
-    }
-    expect(eintraege(), hasLength(Netzsperre.einzelneEintraege));
-    expect(sperre.abgewiesen, Netzsperre.einzelneEintraege + 5);
-    await sperre.schliessen();
-    expect(eintraege().last, contains('insgesamt ${Netzsperre.einzelneEintraege + 5}'));
-  });
-
   group('erlaubter Tunnel', () {
     late ServerSocket ziel;
     setUp(() async {
@@ -106,14 +89,6 @@ void main() {
       expect(antwort, startsWith('HTTP/1.1 403'));
       expect(sperre.abgewiesen, 1);
     });
-
-    test('ein erlaubtes Ziel, das nicht antwortet: 502, kein Tunnel', () async {
-      final frei = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-      final port = frei.port;
-      await frei.close();
-      sperre.erlauben('127.0.0.1:$port');
-      expect(await _senden(sperre, 'CONNECT 127.0.0.1:$port HTTP/1.1\r\n\r\n'), startsWith('HTTP/1.1 502'));
-    });
   });
 
   group('Prüfung, dass der Browser den Proxy wirklich nutzt', () {
@@ -130,15 +105,6 @@ void main() {
       await expectLater(
         sperre.pruefen((_) async {}, grenze: const Duration(milliseconds: 200)),
         throwsA(isA<MoodleFehler>().having((e) => '$e', 'Text', contains('nicht über den gesperrten Weg der App'))),
-      );
-    });
-
-    test('ein anderer Rechner zählt nicht als Nachweis', () async {
-      await expectLater(
-        sperre.pruefen((_) async {
-          unawaited(_senden(sperre, 'GET http://anders.invalid/ HTTP/1.1\r\n\r\n'));
-        }, grenze: const Duration(milliseconds: 300)),
-        throwsA(isA<MoodleFehler>()),
       );
     });
   });

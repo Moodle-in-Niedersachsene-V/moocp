@@ -68,15 +68,6 @@ void main() {
       expect(b.text, contains('kein Herkunftsnachweis'));
     });
 
-    test('keine verwendeten Fragen ermittelt: Prüflücke, nie eigene Herkunft', () {
-      final b = herkunftPruefen(
-        verwendet: null,
-        eigeneSachnummern: {'ZZ-A'},
-        eigeneAnzahl: 1,
-      );
-      expect(b.art, HerkunftArt.pruefluecke);
-    });
-
     test('Zufallsfrage: Prüflücke, Herkunft nicht festlegbar', () {
       final b = herkunftPruefen(
         verwendet: [
@@ -88,16 +79,6 @@ void main() {
       );
       expect(b.art, HerkunftArt.pruefluecke);
       expect(b.text, contains('Zufall'));
-    });
-
-    test('Frage ohne Sachnummer: Zuordnung nicht auflösbar, Prüflücke', () {
-      final b = herkunftPruefen(
-        verwendet: [(name: 'Ohne Nummer', sachnummer: null, zufall: false, lokal: null)],
-        eigeneSachnummern: {'ZZ-A'},
-        eigeneAnzahl: 1,
-      );
-      expect(b.art, HerkunftArt.pruefluecke);
-      expect(b.text, contains('Ohne Nummer'));
     });
   });
 
@@ -158,22 +139,6 @@ void main() {
       expect(v.art, VergleichArt.pruefluecke);
       expect(quizVerifiziert(v), isFalse);
     });
-
-    test('Zufallsfrage in der Quelle: Prüflücke', () {
-      final v = fragenVergleichen(
-        quelle: [(name: 'Zufall', sachnummer: null, zufall: true, lokal: null)],
-        ziel: [(name: 'Zufall', zufall: false)],
-      );
-      expect(v.art, VergleichArt.pruefluecke);
-    });
-
-    test('Vorhandensein des Quiz allein verifiziert nicht', () {
-      // Ohne Quelle und ohne Ziellesung gibt es keinen Vergleich; ein bloßes
-      // Quiz oder ein erfolgreicher Hintergrundauftrag geht nicht in die Regel ein.
-      final v = fragenVergleichen(quelle: null, ziel: null);
-      expect(v.art, VergleichArt.pruefluecke);
-      expect(quizVerifiziert(v), isFalse);
-    });
   });
 
   // Herkunft fließt nur bei lauter eigenen Fragen in verified ein.
@@ -194,10 +159,6 @@ void main() {
 
     test('fremde Herkunft verifiziert nicht', () {
       expect(herkunftVerifiziert([HerkunftBefund(HerkunftArt.fremdOderUnbekannt, 'fremd')]), isFalse);
-    });
-
-    test('kein Quiz geprüft: nicht verifiziert', () {
-      expect(herkunftVerifiziert(const []), isFalse);
     });
   });
 

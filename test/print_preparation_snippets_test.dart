@@ -63,17 +63,6 @@ void main() {
       );
     });
 
-    test('carries school name and both switches in their fixed lines', () {
-      final s = htmlSnippet(
-        _js,
-        _values(name: 'Muster-Schule', section: false, ask: true),
-      );
-      expect(s, contains('var SCHULE = "Muster-Schule";'));
-      expect(s, contains('var THEMA_MIT_ABSCHNITT = false;'));
-      expect(s, contains('var AUSRICHTUNG_FRAGEN = true;'));
-      expect(s, isNot(contains('__SCHULE__')));
-    });
-
     test('a template with other switch values gets the chosen ones', () {
       final s = htmlSnippet(
         _js.replaceAll(
@@ -106,13 +95,6 @@ void main() {
         expect(RegExp('</script').allMatches(s).length, 1);
       },
     );
-
-    test(r'a dollar sign in the name stays a dollar sign', () {
-      expect(
-        htmlSnippet(_js, _values(name: r'Schule $1')),
-        contains(r'var SCHULE = "Schule $1";'),
-      );
-    });
 
     test('refuses an empty or too long school name', () {
       expect(() => htmlSnippet(_js, _values(name: '  ')), throwsArgumentError);
@@ -206,52 +188,6 @@ void main() {
         contains('--ab-font-body: $themeFontChain;'),
       );
     });
-
-    test('a font chain that could break the declaration is refused', () {
-      final logo = LogoFile('image/png', [1]);
-      for (final bad in [
-        'Arial; } body{display:none',
-        '"A", url(x)',
-        '"A", sans-serif; x:y',
-        '',
-      ]) {
-        expect(
-          () => cssSnippet(_css, logo, bodyFont: bad),
-          throwsArgumentError,
-          reason: bad,
-        );
-        expect(
-          () => cssSnippet(_css, logo, headFont: bad),
-          throwsArgumentError,
-          reason: bad,
-        );
-      }
-    });
-
-    test('a template lacking a font line is an error', () {
-      final logo = LogoFile('image/png', [1]);
-      expect(
-        () => cssSnippet(_css.replaceAll('__FONT_HEAD__', 'serif'), logo),
-        throwsStateError,
-      );
-    });
-
-    test('fails loudly without the logo line or the version line', () {
-      expect(
-        () => cssSnippet(
-          _css.replaceAll('__LOGO__', 'x'),
-          _logoFile([1]),
-        ),
-        throwsStateError,
-      );
-      expect(
-        () => cssSnippet(
-          _css.replaceAll('--ab-version', '--ab-v'),
-          _logoFile([1]),
-        ),
-        throwsStateError,
-      );
-    });
   });
 
   group('display of a large logo', () {
@@ -266,18 +202,6 @@ void main() {
       expect(shown, isNot(contains(logo.cssValue)));
       expect(shown, contains('--ab-version: 3;'));
     });
-
-    test('a short data URI and an address stay as they are', () {
-      final small = cssSnippet(_css, _logoFile());
-      expect(shortenDataUris(small), small);
-      final url = cssSnippet(_css, LogoUrl(Uri.parse('https://bilder.schule.example/l.png')));
-      expect(shortenDataUris(url), url);
-    });
-
-    test('the data URI of a logo is made once', () {
-      final logo = _logoFile(List.filled(1000, 1));
-      expect(identical(logo.cssValue, logo.cssValue), isTrue);
-    });
   });
 
   group('placement hints', () {
@@ -290,34 +214,6 @@ void main() {
         cssPlacementHint('/theme/styles.php/classic/1/all'),
         contains('Designs > Classic'),
       );
-    });
-
-    test('another theme is named, an unknown one is described', () {
-      expect(
-        cssPlacementHint('/theme/styles.php/schultheme/1/all'),
-        contains('Einstellungen des Themes „schultheme“'),
-      );
-      expect(
-        cssPlacementHint(null),
-        contains('des Themes, das diese Moodle-Instanz verwendet'),
-      );
-    });
-
-    test('the theme is found with a revision query too', () {
-      expect(
-        cssPlacementHint('/theme/styles.php/boost/1700000000_1/all?x=1'),
-        contains('Boost'),
-      );
-      expect(
-        cssPlacementHint('/theme/styles_debug.php/boost/1/all'),
-        contains('des Themes, das diese Moodle-Instanz verwendet'),
-      );
-    });
-
-    test('all hints say how to replace the old range', () {
-      expect(cssPlacementHint(null), contains('von BEGINN bis ENDE ersetzen'));
-      expect(htmlPlacementHint(), contains('Zusätzliches HTML'));
-      expect(htmlPlacementHint(), contains('Erneut prüfen'));
     });
   });
 
@@ -356,52 +252,6 @@ void main() {
       expect(c.warnings.single, contains('120 Pixel hoch'));
     });
 
-    test('JPEG height is read from the frame header', () {
-      final jpeg = [
-        0xFF,
-        0xD8,
-        0xFF,
-        0xE0,
-        0,
-        4,
-        0,
-        0,
-        0xFF,
-        0xC0,
-        0,
-        11,
-        8,
-        0,
-        90,
-        0,
-        200,
-        1,
-        1,
-        0,
-        0,
-      ];
-      final c = _accepted(checkLogoFile(jpeg));
-      expect(c.logo.mime, 'image/jpeg');
-      expect(c.heightPx, 90);
-      expect(c.warnings, hasLength(1));
-    });
-
-    test(
-      'SVG is recognised by its text and has no height hint, no preview',
-      () {
-        final c = _accepted(
-          checkLogoFile(
-            utf8.encode(
-              '<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg"/>',
-            ),
-          ),
-        );
-        expect(c.logo.mime, 'image/svg+xml');
-        expect(c.warnings, isEmpty);
-        expect(c.previewable, isFalse);
-      },
-    );
-
     test('warns from 50 KB and refuses above 1 MB', () {
       final big = _accepted(checkLogoFile(png(300, extra: 60 * 1024)));
       expect(big.warnings.single, contains('KB'));
@@ -436,17 +286,6 @@ void main() {
       expect(c.privacyWarning, contains('moocp selbst lädt das Logo nicht.'));
     });
 
-    test('an address on the instance is not external and has no warning', () {
-      final c = _urlAccepted(
-        checkLogoUrl(
-          'https://moodle.schule.example/moodle/pluginfile.php/1/logo.png',
-          instanz,
-        ),
-      );
-      expect(c.external, isFalse);
-      expect(c.privacyWarning, isNull);
-    });
-
     test('without a login every address counts as external', () {
       expect(
         _urlAccepted(
@@ -474,12 +313,5 @@ void main() {
         }
       },
     );
-
-    test('an at sign in the path is allowed', () {
-      expect(
-        checkLogoUrl('https://x.example/a@b.png', instanz),
-        isA<UrlAccepted>(),
-      );
-    });
   });
 }

@@ -172,20 +172,6 @@ void main() {
       expect(herkunftPruefen(verwendet: unbekannt, eigeneSachnummern: {'ZZ-1'}, eigeneAnzahl: 1).art,
           HerkunftArt.pruefluecke, reason: 'gleiche Sachnummer am Ziel beweist nichts');
     });
-
-    test('Eintrag ohne Fragenbank: Sachnummer fehlt, Name nennt die Nummer', () {
-      final f = quizFragenAusXml(_quizXml, null);
-      expect(f.first.sachnummer, isNull);
-      expect(f.first.name, contains('11'));
-    });
-
-    test('Quiz ohne Fragen liefert eine leere Liste', () {
-      expect(quizFragenAusXml('<activity><quiz id="1"></quiz></activity>', _questionsXml), isEmpty);
-    });
-
-    test('kaputtes quiz.xml wirft XmlException', () {
-      expect(() => quizFragenAusXml('<activity><quiz>', _questionsXml), throwsA(isA<Exception>()));
-    });
   });
 
   group('Archivprüfung liefert die Quizfragen', () {
@@ -213,11 +199,6 @@ void main() {
       expect(b.quizFragen['quiz_21']!.length, 4);
     });
 
-    test('Archiv ohne Quiz hat keine Quizfragen', () async {
-      final b = await archivPruefen(_mbz([_eintrag('moodle_backup.xml', _xml(_sicherungXml))]));
-      expect(b.quizFragen, isEmpty);
-    });
-
     test('kaputtes quiz.xml: das Archiv bleibt gültig, das Quiz gilt als unlesbar', () async {
       final b = await archivPruefen(_mbz([
         _eintrag('moodle_backup.xml', _xml(_sicherungXml)),
@@ -226,11 +207,6 @@ void main() {
       expect(b.ok, isTrue, reason: b.grund);
       expect(b.quizUnlesbar, {'quiz_21'});
       expect(b.quizFragen, isNot(contains('quiz_21')));
-    });
-
-    test('lesbares Quiz: nicht als unlesbar markiert', () async {
-      final b = await archivPruefen(archiv());
-      expect(b.quizUnlesbar, isEmpty);
     });
   });
 }

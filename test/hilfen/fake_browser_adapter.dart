@@ -46,6 +46,11 @@ class FakeProzessOhneKanal implements BrowserProzess {
   @override
   Future<void> beenden() async {
     beendet_ = true;
+    vonSelbstBeenden();
+  }
+
+  /// Der Browser geht auf Bitte des Adapters zu, wie ein echter.
+  void vonSelbstBeenden() {
     if (!_ende.isCompleted) _ende.complete(0);
   }
 }
@@ -100,6 +105,7 @@ class FakeAdapter implements BrowserAdapter {
   final antworten = <(String, BrowserEntscheidung)>[];
   final cookieAbfragen = <Uri>[];
   final verbindung = Completer<void>();
+  BrowserProzess? _prozess;
   final _geladen = StreamController<void>.broadcast();
   final _navigationen = StreamController<Uri>();
   final seiteZu = Completer<void>();
@@ -108,6 +114,7 @@ class FakeAdapter implements BrowserAdapter {
   /// Der Bau für [GesteuerterBrowser.starten]: Endet der Prozess, endet der
   /// Kanal.
   BrowserAdapterBau get bau => (prozess) {
+    _prozess = prozess;
     unawaited(prozess.beendet.then((_) => _kanalZu()));
     return this;
   };
@@ -202,6 +209,7 @@ class FakeAdapter implements BrowserAdapter {
   @override
   Future<void> beenden() async {
     log.add('beenden');
+    if (_prozess case final FakeProzessOhneKanal prozess) prozess.vonSelbstBeenden();
     _kanalZu();
     unawaited(_navigationen.close());
   }

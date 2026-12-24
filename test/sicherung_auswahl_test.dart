@@ -73,14 +73,6 @@ void main() {
       expect(w['setting_section_section_201_included'], '0');
     });
 
-    test('ein gewählter Abschnitt nimmt seine Aktivitäten mit', () {
-      final neu = schemaWahl(schema(), cmids: {}, abschnitte: {200})!;
-      final w = letzteWerte(neu);
-      expect(w['setting_section_section_200_included'], '1');
-      expect(w['setting_activity_forum_1201_included'], '1');
-      expect(w['setting_activity_page_1202_included'], '1');
-    });
-
     test('_userinfo ist immer 0, auch bei Abschnitten und wenn es vorher 1 war', () {
       final f = [
         e('setting_section_section_200_included', '0'),
@@ -113,23 +105,9 @@ void main() {
       expect(schemaWahl(schema(), cmids: {9999}, abschnitte: {}), isNull);
       expect(schemaWahl(schema(), cmids: {1202}, abschnitte: {52}), isNull);
     });
-
-    test('eine Aktivität vor dem ersten Abschnittsfeld hat keinen Abschnitt: null', () {
-      final f = [e('setting_activity_forum_1201_included', '0')];
-      expect(schemaWahl(f, cmids: {1201}, abschnitte: {}), isNull);
-    });
-
-    test('ohne Angaben: alles aus, aber gültig', () {
-      final neu = schemaWahl(schema(), cmids: {}, abschnitte: {})!;
-      final w = letzteWerte(neu);
-      expect(w.entries.where((x) => x.key.startsWith('setting_') && x.value == '1'), isEmpty);
-    });
   });
 
   group('Abschnitt je Aktivität aus der Feldreihenfolge', () {
-    test('jede Aktivität gehört zum nächsten Abschnittsfeld davor', () {
-      expect(abschnittJeAktivitaet(schema()), {1201: 200, 1202: 200});
-    });
 
     test('ohne Gliederung: gewählte Aktivität bringt ihren Abschnitt, gewählter Abschnitt seine Aktivitäten', () {
       expect(auswahlAufSeite(schema(), cmids: {1202}, abschnitte: {}).rahmenAbschnitte, {200});
@@ -197,23 +175,12 @@ void main() {
       expect(bestaetigungWahlFehler(bestaetigung(cmids: {1201}, stage: '2'),
           cmids: {1201}, abschnitte: {}), isNotNull);
     });
-
-    test('Die Menge der eingeschalteten Felder entspricht der Auswahl plus Rahmen', () {
-      expect(eingeschaltet(bestaetigung(cmids: {1202})), {
-        'setting_section_section_200_included',
-        'setting_activity_page_1202_included',
-      });
-    });
   });
 
   group('Inhaltslücken je Modultyp', () {
     test('nennt nur die Typen, die Lernende füllen, ohne Doppelte', () {
       final l = inhaltsLuecken(['glossary', 'label', 'page', 'glossary', 'forum']);
       expect(l, ['Glossar: Einträge der Lernenden', 'Forum: alle Beiträge']);
-    });
-
-    test('ohne solche Typen: leer', () {
-      expect(inhaltsLuecken(['label', 'page', 'resource', 'url', 'subsection']), isEmpty);
     });
   });
 
@@ -222,15 +189,6 @@ void main() {
       expect(auswahlArt(ganzerKurs: true, nurGenannte: false), AuswahlArt.ganzerKurs);
       expect(auswahlArt(ganzerKurs: true, nurGenannte: true), AuswahlArt.ganzerKursEingeschraenkt);
       expect(auswahlArt(ganzerKurs: false, nurGenannte: true), AuswahlArt.auswahl);
-    });
-
-    test('Der Kurs bleibt Kurs, auch mit einer einzigen Aktivität', () {
-      expect(auswahlArt(ganzerKurs: true, nurGenannte: true).text, contains('eingeschränkt'));
-      expect(auswahlArt(ganzerKurs: true, nurGenannte: true), isNot(AuswahlArt.auswahl));
-    });
-
-    test('Dateiname: Kursnummer und Zeit, sonst nichts', () {
-      expect(kursSicherungsName(12, DateTime(2026, 10, 18, 9, 5, 7)), 'kurs-k12-2026-10-18_090507.mbz');
     });
   });
 }

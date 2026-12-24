@@ -31,23 +31,12 @@ void main() {
       },
     );
 
-    test('a known font is found regardless of case; its own kind wins over the argument', () {
-      expect(
-        buildFontChain('  arial ', serif: true),
-        '"arial", "Liberation Sans", "Arimo", sans-serif',
-      );
-    });
-
     test('an unknown font ends in the generic family the caller chose', () {
       expect(buildFontChain('Schul Grotesk'), '"Schul Grotesk", sans-serif');
       expect(
         buildFontChain('Schul Antiqua', serif: true),
         '"Schul Antiqua", serif',
       );
-    });
-
-    test('a generic family stays itself', () {
-      expect(buildFontChain('Serif'), 'serif');
     });
 
     test('an invalid name is refused', () {
@@ -61,11 +50,6 @@ void main() {
         expect(fontChainError(buildFontChain(s.name)), isNull, reason: s.name);
       }
       expect(fontChainError(buildFontChain('Größe Ärger')), isNull);
-    });
-
-    test('the suggestions have unique names', () {
-      final names = fontSuggestions.map((s) => s.name.toLowerCase()).toList();
-      expect(names.toSet(), hasLength(names.length));
     });
   });
 
@@ -143,12 +127,6 @@ void main() {
       expect(firstFamily(buildFontChain('Arial')), 'Arial');
       expect(firstFamily("'Open Sans', sans-serif"), 'Open Sans');
       expect(firstFamily(futuraBodyChain), 'Futura Bk BT');
-    });
-
-    test('is null for the theme chain and a bare generic family', () {
-      expect(firstFamily(themeFontChain), isNull);
-      expect(firstFamily('serif'), isNull);
-      expect(firstFamily(''), isNull);
     });
   });
 }

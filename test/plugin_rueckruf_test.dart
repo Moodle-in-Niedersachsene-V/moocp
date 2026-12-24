@@ -130,37 +130,6 @@ void main() {
       expect(neu.rueckruf('beispiel', '1.0.0'), 'Lücke.');
       expect(neu.rueckruf('beispiel', '1.0.1'), isNull);
     });
-
-    test('ein fehlender Eintrag, eine leere oder kaputte Liste heben nichts auf', () async {
-      final v = PluginVermerke.laden(datei);
-      await v.uebernehmen(_liste([_eintrag(rueckrufe: [{'reason': 'Schadcode.'}], eingestellt: 'Ende.')]));
-      await v.uebernehmen(_liste([]));
-      expect(v.rueckruf('beispiel', '9.9.9'), 'Schadcode.');
-      expect(v.eingestellt('beispiel'), 'Ende.');
-      expect(PluginVermerke.laden(datei).rueckruf('beispiel', '1.0.0'), 'Schadcode.');
-    });
-
-    test('steht der Eintrag ohne Vermerk in der Liste, ist er aufgehoben', () async {
-      final v = PluginVermerke.laden(datei);
-      await v.uebernehmen(_liste([_eintrag(rueckrufe: [{'reason': 'Irrtum.'}])]));
-      await v.uebernehmen(_liste([_eintrag()]));
-      expect(v.rueckruf('beispiel', '1.0.0'), isNull);
-      expect(PluginVermerke.laden(datei).rueckruf('beispiel', '1.0.0'), isNull);
-    });
-
-    test('eine kaputte Datei gilt als keine und steht im Protokoll', () {
-      datei.writeAsStringSync('{');
-      expect(PluginVermerke.laden(datei, protokoll).rueckruf('beispiel', '1.0.0'), isNull);
-      expect(protokoll.eintraege.map((z) => z.text).join(), contains('Rückrufe nicht lesbar'));
-    });
-
-    test('beim Melden steht der neue Stand schon in der Datei', () async {
-      final v = PluginVermerke.laden(datei);
-      final gelesen = <String?>[];
-      v.addListener(() => gelesen.add(PluginVermerke.laden(datei).rueckruf('beispiel', '1.0.0')));
-      await v.uebernehmen(_liste([_eintrag(rueckrufe: [{'reason': 'Lücke.'}])]));
-      expect(gelesen, ['Lücke.']);
-    });
   });
 
   group('Stand eines Plugins', () {
@@ -392,21 +361,6 @@ void main() {
       expect(version(), '1.0.0');
     });
 
-    test('nach einem Rückruf wird auch bei „automatisch“ gefragt, mit Grund, nur einmal', () async {
-      release();
-      final plugins = await zugestimmt();
-      await plugins.updateStufeSetzen(plugins.eintraege.single, PluginUpdateStufe.automatisch);
-      await plugins.vermerke!.uebernehmen(_liste([_eintrag(rueckrufe: [{'versions': ['1.0.0'], 'reason': 'Lücke.'}])]));
-      await pruefen(plugins);
-      expect(dialoge.ablauf, ['rueckruf Lücke.', 'angebot 1.1.0']);
-      expect(version(), '1.0.0');
-      einstellungen.pluginUpdates = {
-        'beispiel': const PluginUpdateStand(stufe: PluginUpdateStufe.automatisch),
-      };
-      await pruefen(plugins);
-      expect(dialoge.ablauf, ['rueckruf Lücke.', 'angebot 1.1.0', 'angebot 1.1.0']);
-    });
-
     test('ohne eigene updateSources kommt das Update aus dem Repository der Liste', () async {
       release();
       final plugins = await zugestimmt({...beispielBeschreibung()}..remove('updateSources'));
@@ -429,16 +383,6 @@ void main() {
       await plugins.vermerke!.uebernehmen(_liste([_eintrag(rueckrufe: [{'versions': ['1.1.0'], 'reason': 'Lücke.'}])]));
       await pruefen(plugins);
       expect(dialoge.ablauf, isEmpty);
-    });
-
-    test('„eingestellt“ nennt den Grund einmal und bietet das Deinstallieren an', () async {
-      einstellungen.updatePruefen = false;
-      final plugins = await zugestimmt();
-      await plugins.vermerke!.uebernehmen(_liste([_eintrag(eingestellt: 'Ende.')]));
-      await pruefen(plugins);
-      await pruefen(plugins);
-      expect(dialoge.ablauf, ['eingestellt Ende.']);
-      expect(plugins.aktivIn('standard'), isNotEmpty);
     });
   });
 

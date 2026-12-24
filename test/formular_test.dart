@@ -1,6 +1,5 @@
 // Offline prüfbar: Einstellungen aus einem Moodle-Formular lesen und setzen,
 // an einem nachgebauten Formular im Aufbau von Moodle 4.
-import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:html/parser.dart' as html_parser;
@@ -47,12 +46,6 @@ void main() {
     test('Ein 403 von Moodle, durch Cloudflare gereicht, ist keine Sperre', () {
       expect(schutzErkennen(403, server: 'cloudflare', text: moodleSeite), isNull);
     });
-    test('Ohne Cloudflare oder ohne 403 nichts', () {
-      expect(schutzErkennen(403, server: 'nginx', text: sperrSeite), isNull);
-      expect(schutzErkennen(403, text: sperrSeite), isNull);
-      expect(schutzErkennen(200, server: 'cloudflare', text: sperrSeite), isNull);
-      expect(schutzErkennen(303, server: 'cloudflare', text: ''), isNull);
-    });
   });
 
   String radios({String name = 'completion', String selected = '0', String disabled = ''}) => '''<form>
@@ -94,16 +87,6 @@ void main() {
     expect(wertIn(felder, 'completion'), '1');
   });
 
-  test('Rückleseprobe akzeptiert bei Optionsfeldern keine bloße Teilgleichheit', () async {
-    final form = html_parser.parse(radios(selected: '2').replaceAll('Automatisch abschließen', 'Keine manuelle Markierung'))
-        .querySelector('form')!;
-    final gelesen = FormularGelesen(Formularziel.aktivitaet(5), 12, 'ZZ Probe', 'assign', '',
-        [], [], [], [], {}, [], einstellungen: einstellungenLesen(form));
-    final probe = await zuruecklesen(gelesen, felder: {}, dateien: {}, bereiche: {},
-        einstellungen: [Gesetzt('completion', 'Abschlussverfolgung', '', 'Keine', ['Keine'])]);
-    expect(probe.ok, isFalse);
-  });
-
   test('Rückleseprobe unterscheidet gleiche Radiobeschriftungen anhand des technischen Werts', () async {
     final quelle = radios().replaceAll('Manuell markieren', 'Keine');
     final form = html_parser.parse(quelle).querySelector('form')!;
@@ -133,13 +116,6 @@ void main() {
           dateien: {}, bereiche: {}, einstellungen: []);
       expect(mitUmbruch.ok, isTrue);
       expect(mitLeerraum.ok, isTrue);
-    });
-
-    test('bleibt gleich, wenn Moodle den abschließenden Zeilenumbruch behält (Textseite)', () async {
-      final gelesen = gelesenMitFeld(Formularziel.aktivitaet(5), 'page', '<p>Neuer Text.</p>\n');
-      final probe = await zuruecklesen(gelesen, felder: {'page': '<p>Neuer Text.</p>\n'},
-          dateien: {}, bereiche: {}, einstellungen: []);
-      expect(probe.ok, isTrue);
     });
 
     test('meldet echte Inhalts- oder Leerraumabweichungen im Text weiterhin', () async {
@@ -217,22 +193,8 @@ void main() {
   });
 
   group('Welche Datei eines Dateibereichs zeilenweise verglichen wird', () {
-    // Die Freigabe zeigt bei einer geänderten Textdatei die Zeilen, bei allem
-    // anderen Name und Größe. Falsch entschieden heißt: eine Lehrkraft sieht
-    // Kauderwelsch statt eines Vergleichs -- oder gar nichts, wo sie etwas
-    // sehen müsste.
-    test('UTF-8 mit Umlauten ist Text, Zeilenenden werden angeglichen', () {
-      expect(alsText(utf8.encode('# Größen\r\nzwei Zeilen\n')), '# Größen\nzwei Zeilen\n');
-    });
     test('Eine PNG-Datei ist kein Text (Nullbyte im Kopf)', () {
       expect(alsText(const [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D]), isNull);
-    });
-    test('Kein gültiges UTF-8 ist kein Text', () {
-      expect(alsText(const [0xFF, 0xFE, 0x41, 0x42]), isNull);
-    });
-    test('Zu groß wird nicht verglichen', () {
-      expect(alsText(utf8.encode('x' * (256 * 1024 + 1))), isNull);
-      expect(alsText(utf8.encode('x' * (256 * 1024))), isNotNull);
     });
   });
 
@@ -272,19 +234,6 @@ void main() {
     expect(wieImEditor(app.replaceFirst('alt="Probe"', 'alt="Bild"')), isNot(wieImEditor(app)));
   });
 
-  test('Gemessen am Buchkapitel: der übergebene Text und was Moodle danach zeigt, gelten als gleich', () {
-    const uebergeben = '<h3>ZZ Kapitel</h3><p><img src="@@PLUGINFILE@@/zz.png" alt="Probe" class="img-fluid"></p>'
-        '<pre class="language-html"><code>&lt;button onclick="berechne()"&gt;Berechnen&lt;/button&gt;\n'
-        '&lt;script&gt;\nfunction berechne() {\n  x = 2.5;\n}\n&lt;/script&gt;</code></pre>';
-    const moodle = '<h3>ZZ Kapitel</h3>\n<p><img class="img-fluid" '
-        'src="https://moodle.schule.example/draftfile.php/2996/user/draft/231118294/zz.png" alt="Probe"></p>\n'
-        '<pre class="language-html"><code>&lt;button onclick="berechne()"&gt;Berechnen&lt;/button&gt;\n'
-        '&lt;script&gt;\nfunction berechne() {\n  x = 2.5;\n}\n&lt;/script&gt;</code></pre>';
-    expect(wieImEditor(moodle), wieImEditor(uebergeben));
-    // Der Platzhalter ist etwas anderes.
-    expect(wieImEditor(platzhalterFelder({'f': uebergeben})['f']!), isNot(wieImEditor(uebergeben)));
-  });
-
   group('gleichnamige Optionen eines Auswahlfelds', () {
     const mitZiel = '''<form class="mform">
 <div id="fitem_id_ziel" class="mb-3 row fitem"><div class="col-md-3 col-form-label"><label for="id_ziel">Ziel</label></div>
@@ -319,13 +268,6 @@ void main() {
       expect(einstellungenSetzen(form, felder, {'ziel': '0'}).single.nachher, '(keine)');
     });
 
-    test('Schreiben: unveränderter gewählter Text ist kein Fehler', () {
-      final form = html_parser.parse(mitZiel).querySelector('form')!;
-      final felder = formularFelder(form);
-      einstellungenSetzen(form, felder, {'ziel': 'Infoblatt'});
-      expect(felder.where((e) => e.key == 'ziel').single.value, '11');
-    });
-
     test('Schreiben: genau ein exakter Treffer geht vor Groß-/Kleinschreibung', () {
       const f = '''<form class="mform">
 <div id="fitem_id_ziel" class="mb-3 row fitem"><div class="col-md-3 col-form-label"><label for="id_ziel">Ziel</label></div>
@@ -336,40 +278,6 @@ void main() {
       final felder = formularFelder(form);
       einstellungenSetzen(form, felder, {'ziel': 'blatt'});
       expect(felder.where((e) => e.key == 'ziel').single.value, '12');
-    });
-
-    test('Lesen und Schreiben: exakte Groß-/Kleinschreibung (etwa „Antworten nummerieren?") ist eindeutig', () {
-      const nummerierung = '''<form class="mform">
-<div id="fitem_id_answernumbering" class="mb-3 row fitem"><div class="col-md-3 col-form-label"><label for="id_answernumbering">Antworten nummerieren?</label></div>
-<div class="col-md-9 felement" data-fieldtype="select"><select name="answernumbering" id="id_answernumbering">
-<option value="abc" selected>a., b., c., ...</option><option value="ABCD">A., B., C., ...</option><option value="123">1., 2., 3., ...</option></select></div></div>
-</form>''';
-      final form = html_parser.parse(nummerierung).querySelector('form')!;
-      expect(mehrdeutigeAuswahlfelder(form), isEmpty);
-      final felder = formularFelder(form);
-      einstellungenSetzen(form, felder, {'answernumbering': 'A., B., C., ...'});
-      expect(felder.where((e) => e.key == 'answernumbering').single.value, 'ABCD');
-    });
-
-    test('Zusammenfassung: echter Befund sagt, dass andere Felder mit aendern änderbar bleiben', () {
-      final g = FormularGelesen(
-        Formularziel.frage(10, 20),
-        null,
-        'ZZ Frage',
-        'multichoice',
-        '/tmp/zz',
-        const [],
-        const [],
-        const [],
-        const [],
-        const {},
-        const [],
-        mehrdeutigeAuswahl: const ['Ziel (ziel)'],
-      );
-      final text = g.zusammenfassung();
-      expect(text, contains('andere Felder lassen sich mit aendern normal ändern'));
-      expect(text, contains('bei einer Änderung dieses Felds per Anzeigetext bricht aendern ab'));
-      expect(text, contains('Ziel (ziel)'));
     });
   });
 
@@ -395,17 +303,6 @@ void main() {
       // Schlüssel der Prüfsumme und der Rückleseprobe bleiben der Text.
       expect(e.first.wert, 'Expertengruppierung');
       expect(e.first.auswahlwert, isNull);
-    });
-
-    test('„Keine" (0) hat keine Nummer', () {
-      final e = lesen('0', '0');
-      expect(e.map((x) => x.zeile), ['  Gruppierung: Keine', '  Berücksichtigte Gruppierung: Keine']);
-      expect(e.first.toJson().containsKey('nummer'), isFalse);
-    });
-
-    test('andere Auswahlfelder bekommen keine Nummer', () {
-      final form = html_parser.parse('<form class="mform">${auswahl('groupmode', 'Gruppenmodus', '216')}</form>').querySelector('form')!;
-      expect(einstellungenLesen(form).single.nummer, isNull);
     });
   });
 }

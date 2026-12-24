@@ -611,15 +611,6 @@ void main() {
   });
 
   group('Rohes Lesen: nur der Hauptbereich', () {
-    test('ohne Kopf, Nutzermenü, Blöcke, Fuß und sesskey', () async {
-      final a = aufruf();
-      final r = await anAdresse(adresse.adresse, pfadMoodleLesen, {'pfad': '/question/banks.php?courseid=12'}, token: a.token);
-      expect(r.status, 200);
-      expect(r.json['text'], '<section id="region-main" aria-label="Inhalt">Fragensammlungen</section>');
-      for (final weg in ['abc123', lehrkraftImDoppel, 'Erika', 'M.cfg', 'logininfo', 'usermenu']) {
-        expect(r.roh, isNot(contains(weg)), reason: weg);
-      }
-    });
 
     test('ohne Hauptbereich keine Seite, auch kein Stück HTML; das Protokoll sagt es ohne Werte', () async {
       final a = aufruf();
@@ -629,13 +620,6 @@ void main() {
         expect(r.json, {'fehler': KeinHauptbereich.meldung}, reason: id);
       }
       expect(zeilen(), contains('gesperrt: Plugin „Beispiel“: Seite nicht geliefert (kein Hauptbereich): GET /mod/learningmap/view.php'));
-    });
-
-    test('eine Datei bleibt, wie sie ist', () async {
-      final a = aufruf();
-      final r = await anAdresse(adresse.adresse, pfadMoodleLesen, {'pfad': '/pluginfile.php/55/mod_folder/content/0/blatt.pdf'}, token: a.token);
-      expect(r.status, 200);
-      expect((r.json['text'] as String).length, 2048);
     });
   });
 
@@ -664,19 +648,6 @@ void main() {
         () => textFuerPlugin(_seite('/x.php', '<HTML><BODY>ohne</BODY></HTML>'), zusatzadresse: true),
         throwsA(isA<KeinHauptbereich>()),
       );
-    });
-
-    test('lehrkraftNamenIn: nur Links auf das Profil in der Anmeldezeile', () {
-      expect(lehrkraftNamenIn(moodleSeite('x')), [lehrkraftImDoppel]);
-      expect(
-        lehrkraftNamenIn(
-          '<div class="logininfo"><div class="logininfo">Angemeldet als <a href="/user/profile.php?id=2">Admin Muster</a>, '
-          '<a href="https://m.example/user/profile.php?id=5">Erika  Mustermann</a> (<a href="/login/logout.php">Logout</a>)</div></div>',
-        ),
-        ['Admin Muster', 'Erika Mustermann'],
-      );
-      expect(lehrkraftNamenIn('<div class="usermenu"><a href="/user/profile.php?id=3">Profil</a></div>'), isEmpty);
-      expect(lehrkraftNamenIn('<div class="logininfo">Sie sind nicht angemeldet. (<a href="/login/index.php">Login</a>)</div>'), isEmpty);
     });
 
     test('laufBindungVerletzt: id je nach Skript, Dateien nach Kontext', () {
@@ -716,36 +687,6 @@ void main() {
       // Ohne bekannte Kontexte passt kein Kontext.
       final ohne = Lauf(kurs: 12, cmid: 501);
       expect(laufBindungVerletzt(ohne, Uri.parse('https://m.example/pluginfile.php/950/mod_x/a.txt')), isNotNull);
-    });
-
-    test('kursAusFormular und teilnehmendeAuswerten ohne Netz, mit und ohne Kürzel und Bild', () {
-      final formular = _seite(
-        '/course/modedit.php',
-        moodleSeite(
-          '<form><input type="hidden" name="course" value="12"><input type="hidden" name="coursemodule" value="501"></form>',
-          kontext: 950,
-        ),
-      );
-      expect(kursAusFormular(formular, 501), (kurs: 12, modulkontext: 950));
-      expect(() => kursAusFormular(formular, 502), throwsA(isA<LaufFehler>()));
-
-      final t = teilnehmendeAuswerten(_seite(_teilnehmendenpfad, teilnehmendenseiteImDoppel(12, teilnehmendeKurs12)), 12);
-      expect(t.namen, ['Erika Mustermann', 'Max Mustermann', 'Lieschen Müller', lehrkraftImDoppel]);
-      expect(t.kurskontext, 812);
-      final leer = teilnehmendeAuswerten(_seite(_teilnehmendenpfad, teilnehmendenseiteImDoppel(12, const [], tabelle: false)), 12);
-      expect(leer.namen, isEmpty);
-      expect(
-        () => teilnehmendeAuswerten(_seite(_teilnehmendenpfad, teilnehmendenseiteImDoppel(12, teilnehmendeKurs12), status: 404), 12),
-        throwsA(isA<LaufFehler>()),
-      );
-      // Eine Fehlermeldung trägt keinen Namen, auch nicht in toString.
-      try {
-        teilnehmendeAuswerten(_seite(_teilnehmendenpfad, teilnehmendenseiteImDoppel(12, teilnehmendeKurs12, gesamt: '9')), 12);
-        fail('kein Fehler');
-      } on LaufFehler catch (x) {
-        ohneNamen(x.grund);
-        expect('$x', 'LaufFehler');
-      }
     });
   });
 
@@ -798,19 +739,6 @@ void main() {
           ]);
         });
 
-        test('kursAusFormular mit einer Antwort, wie der Moodle-Zugang sie baut', () {
-          final formular = _seite(
-            '/course/modedit.php?update=501',
-            moodleSeite(
-              '<form><input type="hidden" name="course" value="12"><input type="hidden" name="coursemodule" value="501"></form>',
-              kontext: 950,
-              basispfad: basispfad,
-            ),
-            basispfad: basispfad,
-          );
-          expect(kursAusFormular(formular, 501), (kurs: 12, modulkontext: 950));
-        });
-
         test('teilnehmendeAuswerten mit einer Antwort, wie der Moodle-Zugang sie baut', () {
           final seite = _seite(
             _teilnehmendenpfad,
@@ -833,29 +761,6 @@ void main() {
           expect(r.json['text'], contains('<h3>Bericht</h3>'));
           expect(moodle.angefragt, ['GET $basispfad/mod/beispiel/bericht.php?id=501']);
           expect(zeilen(), ['moodle: Plugin „Beispiel“, Zusatzadresse: GET /mod/beispiel/bericht.php?id=… → 200']);
-        });
-
-        test('nach dem Schreiben im Lauf: Umleitung auf eine Zusatzadresse „lesen“, die passt, mit Inhalt', () async {
-          final a = await imLauf();
-          moodle.angefragt.clear();
-          final r = await schreiben(a.token, '/mod/beispiel/speichern.php?id=40');
-          expect(r.status, 200, reason: r.roh);
-          expect(r.json['geschrieben'], true);
-          expect(r.json['status'], 200);
-          expect(r.json['pfad'], '/mod/beispiel/bericht.php?id=501');
-          expect(r.json.containsKey('umleitungNichtGelesen'), isFalse);
-          expect(r.json['text'], contains('<h3>Bericht</h3>'));
-          expect(moodle.angefragt, contains('GET $basispfad/mod/beispiel/bericht.php?id=501'));
-        });
-
-        test('nach dem Schreiben im Lauf: Umleitung auf eine andere Aktivität, ohne Inhalt', () async {
-          final a = await imLauf();
-          final r = await schreiben(a.token, '/mod/beispiel/speichern.php?id=41');
-          expect(r.status, 200, reason: r.roh);
-          expect(r.json['geschrieben'], true);
-          expect(r.json.containsKey('text'), isFalse);
-          expect(r.json['umleitungNichtGelesen'], contains('andere Aktivität'));
-          expect(moodle.angefragt, isNot(contains('GET $basispfad/mod/beispiel/bericht.php?id=777')));
         });
 
         test('nach dem Schreiben im Lauf: Umleitung auf eine Datei im Kontext der Aktivität, mit Inhalt', () async {

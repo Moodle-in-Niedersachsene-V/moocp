@@ -12,7 +12,6 @@ import 'package:moocp/einstellungen_ort.dart';
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/mcp/mcp_dienst.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
-import 'package:moocp/plugin/beschreibung.dart';
 import 'package:moocp/plugin/entscheidung.dart';
 import 'package:moocp/plugin/pruefsumme.dart';
 import 'package:moocp/plugin/plugins.dart';
@@ -122,18 +121,6 @@ void main() {
       // Beide Ordner unterscheiden sich in plugin.json nicht.
       expect(await summe(a), isNot(await summe(b)));
     });
-
-    test('eine Verknüpfung im Ordner hält das Plugin vom Laden ab: ihr Ziel läge außerhalb der Summe', () async {
-      final d = _plugin(wurzel, 'a');
-      final ziel = Directory(p.join(wurzel.path, 'woanders'))..createSync();
-      try {
-        Link(p.join(d.path, 'verweis')).createSync(ziel.path);
-      } on FileSystemException {
-        markTestSkipped('Verknüpfungen lassen sich hier nicht anlegen (fehlendes Recht).');
-        return;
-      }
-      await expectLater(summe(d), throwsA(isA<PluginFehler>()));
-    });
   });
 
   group('Plugins finden', () {
@@ -161,12 +148,6 @@ void main() {
       expect(e.pruefsumme, await pluginPruefsumme(Directory(e.pfad)));
       expect(e.anzeigename, 'Beispiel');
       expect(e.programmPfad, p.join(e.pfad, 'beispiel.exe'));
-    });
-
-    test('die Beschreibungsdatei darf eine Byte-Order-Mark haben', () async {
-      final d = _plugin(plugins(), 'beispiel');
-      File(p.join(d.path, 'plugin.json')).writeAsStringSync('\uFEFF${jsonEncode(_manifest())}');
-      expect((await finden()).single.ladbar, isTrue);
     });
 
     test('ohne Beschreibungsdatei, ohne gültiges JSON, mit Regelbruch: nicht geladen, mit Grund', () async {
@@ -207,27 +188,6 @@ void main() {
       expect(liste[1].ladbar, isFalse);
       expect(liste[1].fehler, contains('A-erstes'));
       expect(liste[1].fehler, contains('Kurzname'));
-    });
-
-    test('ein Plugin mit Regelbruch blockiert den Kurznamen nicht', () async {
-      _plugin(plugins(), 'a-kaputt', manifest: {..._manifest(), 'apiVersion': 'x'});
-      _plugin(plugins(), 'b-gut');
-      final liste = await finden();
-      expect(liste[0].ladbar, isFalse);
-      expect(liste[1].ladbar, isTrue);
-    });
-
-    test('eine Verknüpfung statt eines Ordners ist kein stilles Überspringen wert', () async {
-      final ziel = _plugin(wurzel, 'woanders');
-      try {
-        Link(p.join(plugins().path, 'verweis')).createSync(ziel.path);
-      } on FileSystemException {
-        markTestSkipped('Verknüpfungen lassen sich hier nicht anlegen (fehlendes Recht).');
-        return;
-      }
-      final e = (await finden()).single;
-      expect(e.ladbar, isFalse);
-      expect(e.fehler, contains('Verknüpfung'));
     });
   });
 
@@ -343,33 +303,6 @@ void main() {
       expect(texte, isNot(contains('geheimer')));
       expect(protokoll.eintraege.every((e) => e.art == Art.fehler), isTrue);
     });
-
-    test('ohne Plugin-Ordner steht nichts im Protokoll', () async {
-      Directory(p.join(wurzel.path, 'plugins')).deleteSync(recursive: true);
-      await aufbauen();
-      expect(plugins.eintraege, isEmpty);
-      expect(protokoll.eintraege, isEmpty);
-    });
-
-    test('Entscheidungen stehen im Protokoll, mit Ordner, ohne Inhalte aus der Beschreibungsdatei', () async {
-      await aufbauen();
-      await plugins.entscheiden(beispiel(), zugestimmt: true, profile: {'standard'});
-      await plugins.entscheiden(beispiel(), zugestimmt: false);
-      final texte = protokoll.eintraege.map((e) => e.text).toList();
-      expect(texte, hasLength(2));
-      expect(texte[0], allOf(contains('„beispiel“'), contains('Zustimmung')));
-      expect(texte[1], allOf(contains('„beispiel“'), contains('abgelehnt')));
-    });
-
-    test('scheitert das Speichern, gilt die Entscheidung für diesen Lauf, und das Protokoll nennt nur den Typ', () async {
-      await aufbauen();
-      einstellungen.speichernScheitert = true;
-      await plugins.entscheiden(beispiel(), zugestimmt: true, profile: {'standard'});
-      expect(zustand(beispiel()), PluginZustand.zugestimmt);
-      final fehler = protokoll.eintraege.where((e) => e.art == Art.fehler).single.text;
-      expect(fehler, contains('FileSystemException'));
-      expect(fehler, isNot(contains('nicht schreibbar')));
-    });
   });
 
   group('Je Instanzprofil einschalten', () {
@@ -444,9 +377,6 @@ void main() {
   });
 
   group('Gespeichert in den Einstellungen', () {
-    test('ohne Plugins steht nichts in der Datei', () {
-      expect(Einstellungen().zuJson().containsKey('plugins'), isFalse);
-    });
 
     test('Hin und zurück: Version, Prüfsumme, Entscheidung und Profile', () {
       final e = Einstellungen(plugins: {

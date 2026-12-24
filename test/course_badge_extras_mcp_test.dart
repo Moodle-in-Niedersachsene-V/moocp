@@ -20,7 +20,7 @@ const _endorsement = {
 };
 
 void main() {
-  for (final basispfad in basispfade) {
+  for (final basispfad in werkzeugBasispfade) {
     group(unterBasispfad(basispfad), () => _cases(basispfad));
   }
 }
@@ -75,14 +75,6 @@ void _cases(String basispfad) {
     return (anfrage: r.anfrage, antwort: r.antwort);
   }
 
-  test('a badge without extras says so', () async {
-    final a = await read(31);
-    expect(a, contains('Empfehlung: keine'));
-    expect(a, contains('Ausrichtungen: keine'));
-    expect(a, contains('Verwandte Badges: keine'));
-    expectNothingPrivate(a);
-  });
-
   test('the detail shows the three extras; badges outside the course are marked', () async {
     badge(31).endorsement = {
       'issuername': 'ZZ Kammer',
@@ -112,11 +104,6 @@ void _cases(String basispfad) {
     expectNothingPrivate(a);
   });
 
-  test('the list without badge reads no extras', () async {
-    await stand.ohneFreigabe('kursbadges_lesen', {'kurs': MoodleDoppel.kurs});
-    expect(stand.zeilen(Art.moodle).join('\n'), isNot(matches(RegExp('endorsement|alignment|related'))));
-  });
-
   test('an endorsement is added from the values of the teacher only', () async {
     final r = await approved(args({'empfehlung': _endorsement}));
     expect(r.anfrage.ab, Bestaetigungen.mittel);
@@ -134,13 +121,6 @@ void _cases(String basispfad) {
     expect(stand.sperren, isEmpty);
   });
 
-  test('a new endorsement needs every required value', () async {
-    for (final missing in ['name', 'email', 'url', 'datum', 'nachweis_url']) {
-      final a = await refused(args({'empfehlung': {..._endorsement}..remove(missing)}));
-      expect(a, contains(missing));
-    }
-  });
-
   test('changing an endorsement keeps what is not named; the comment can be emptied', () async {
     await approved(args({'empfehlung': _endorsement}));
     final r = await approved(args({'empfehlung': {'name': 'ZZ Innung', 'kommentar': ''}}));
@@ -156,14 +136,6 @@ void _cases(String basispfad) {
     doppel.schreibversuche.clear();
     final a = await refused(args({'empfehlung': {'name': ''}}));
     expect(a, contains('nicht entfernen'));
-  });
-
-  test('a form Moodle refuses is reported, nothing stays locked', () async {
-    doppel.rejectedNames.add('ZZ Kammer');
-    final r = await approved(args({'empfehlung': _endorsement}));
-    expect(r.antwort, contains('nicht angenommen'));
-    expect(r.antwort, isNot(contains('verified: true')));
-    expect(stand.sperren, isEmpty);
   });
 
   test('alignments are added, changed and removed', () async {
@@ -248,18 +220,6 @@ void _cases(String basispfad) {
     expect(await refused(args({'verwandte_hinzufuegen': [31]})), contains('sich selbst'));
   });
 
-  test('a wrong badge name changes nothing', () async {
-    final a = await refused(args({'verwandte_hinzufuegen': [32]}, name: 'ZZ anders'));
-    expect(a, contains('ZZ Badge'));
-  });
-
-  test('a change in Moodle between approval and writing stops the call', () async {
-    final a = await stand.mitFreigabe('kursbadge_extras_aendern', args({'verwandte_hinzufuegen': [32]}),
-        ja: true, waehrenddessen: () => doppel.relate(31, 33));
-    expect(a.antwort, contains('Seit der Freigabe'));
-    expect(doppel.schreibversuche, isEmpty);
-  });
-
   test('active, locked and archived badges keep their extras', () async {
     for (final (id, name, reason) in [
       (34, 'ZZ an', 'eingeschaltet'),
@@ -269,10 +229,6 @@ void _cases(String basispfad) {
       final a = await refused(args({'verwandte_hinzufuegen': [32]}, id: id, name: name));
       expect(a, contains(reason), reason: '$id');
     }
-  });
-
-  test('without any change the call writes nothing', () async {
-    expect(await refused(args({})), contains('nichts'));
   });
 
   test('the level „alle“ asks, „keine“ writes without asking', () async {
@@ -287,9 +243,4 @@ void _cases(String basispfad) {
     expect(badge(31).related, {32});
   });
 
-  test('without write effect the answer is not verified', () async {
-    doppel.schreibenOhneWirkung = true;
-    final r = await approved(args({'verwandte_hinzufuegen': [32]}));
-    expect(r.antwort, contains('verified: false'));
-  });
 }

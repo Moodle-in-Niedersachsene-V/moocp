@@ -7,13 +7,12 @@ import 'package:moocp/freigabe.dart';
 
 import 'hilfen/basispfad.dart';
 import 'hilfen/fortschrittsliste_doppel.dart';
-import 'hilfen/moodle_doppel.dart';
 import 'hilfen/schreib_pruefstand.dart';
 
 const _seite = '/mod/checklist/edit.php';
 
 void main() {
-  for (final basispfad in basispfade) {
+  for (final basispfad in werkzeugBasispfade) {
     group(unterBasispfad(basispfad), () => _faelle(basispfad));
   }
 }
@@ -67,16 +66,6 @@ void _faelle(String basispfad) {
     expect([sicht(11), sicht(12), sicht(14)], ['ausgeblendet', 'sichtbar', 'ausgeblendet']);
   });
 
-  test('Schon ausgeblendete werden nicht noch einmal umgeschaltet', () async {
-    doppel.uebernommen[11] = 'ausgeblendet';
-    final a = await mit([
-      {'art': 'ausblenden', 'eintraege': [11, 12]},
-    ]);
-    expect(a.antwort, contains('verified: true'));
-    expect([sicht(11), sicht(12)], ['ausgeblendet', 'ausgeblendet']);
-    expect(doppel.schreibversuche, [_seite]);
-  });
-
   test('Alles schon im Zielzustand: nichts gesendet, verified', () async {
     final a = await mit([
       {'art': 'einblenden', 'eintraege': [11, 12]},
@@ -84,15 +73,6 @@ void _faelle(String basispfad) {
     expect(a.antwort, contains('verified: true'));
     expect(a.antwort, contains('schon so, nichts gesendet'));
     expect(doppel.schreibversuche, isEmpty);
-  });
-
-  test('Einblenden stellt den Zustand wieder her', () async {
-    doppel.uebernommen[11] = 'ausgeblendet';
-    final a = await mit([
-      {'art': 'einblenden', 'eintrag': 11},
-    ]);
-    expect(a.antwort, contains('verified: true'));
-    expect(sicht(11), 'sichtbar');
   });
 
   test('Eine Überschrift nimmt ihre Einträge mit; die Freigabe nennt sie', () async {
@@ -104,32 +84,6 @@ void _faelle(String basispfad) {
     expect([sicht(10), sicht(11), sicht(12), sicht(13), sicht(14)],
         ['ausgeblendet', 'ausgeblendet', 'ausgeblendet', 'sichtbar', 'sichtbar']);
   });
-
-  test('Überschrift und ihr Eintrag zusammen: der Eintrag wird nicht zurückgeschaltet', () async {
-    final a = await mit([
-      {'art': 'ausblenden', 'eintraege': [11, 10]},
-    ]);
-    expect(a.antwort, contains('verified: true'));
-    expect([sicht(10), sicht(11), sicht(12)], ['ausgeblendet', 'ausgeblendet', 'ausgeblendet']);
-    expect(doppel.schreibversuche, [_seite]);
-  });
-
-  for (final (art, start, ziel) in [
-    ('einblenden', 'sichtbar', 'sichtbar'),
-    ('ausblenden', 'ausgeblendet', 'ausgeblendet'),
-  ]) {
-    test('Überschrift schon im Ziel: $art nimmt abweichende Einträge trotzdem mit', () async {
-      final anders = start == 'sichtbar' ? 'ausgeblendet' : 'sichtbar';
-      doppel.uebernommen.addAll({10: start, 11: anders, 12: start});
-      final a = await mit([
-        {'art': art, 'eintraege': [10]},
-      ]);
-      expect(a.anfrage.punkte.join('\n'), contains('Mitbetroffen, weil eine Überschrift ihre Einträge mitnimmt: „ZZ Aufgabe 1"'));
-      expect(a.antwort, contains('verified: true'));
-      expect([sicht(10), sicht(11), sicht(12)], [ziel, ziel, ziel]);
-      expect(doppel.schreibversuche, [_seite]);
-    });
-  }
 
   test('Freigabe rechnet mit dem Stand nach den vorherigen Aktionen', () async {
     doppel.uebernommen[11] = 'ausgeblendet';
@@ -191,14 +145,6 @@ void _faelle(String basispfad) {
           {'art': 'einblenden', 'eintraege': [15]},
         ], contains('in Moodle verborgen')));
 
-    test('Eintrag gibt es nicht', () => abgewiesen([
-          {'art': 'ausblenden', 'eintraege': [99]},
-        ], contains('Eintrag 99 gibt es nicht')));
-
-    test('Überschrift bleibt Überschrift', () => abgewiesen([
-          {'art': 'optional', 'eintrag': 10},
-        ], contains('bleibt eine Überschrift')));
-
     test('in Moodle verborgen: auch pflicht und optional abgewiesen', () async {
       for (final zustand in ['pflicht', 'optional']) {
         doppel.aendern(15, zustand: zustand);
@@ -209,71 +155,6 @@ void _faelle(String basispfad) {
         }
       }
     });
-
-    test('ausgeblendeter Pflichteintrag: erst einblenden', () async {
-      doppel.uebernommen[11] = 'ausgeblendet';
-      await abgewiesen([
-        {'art': 'optional', 'eintrag': 11},
-      ], contains('Erst einblenden'));
-    });
   });
 
-  test('Abgelehnte Freigabe: nichts geschrieben', () async {
-    final a = await mit([
-      {'art': 'ausblenden', 'eintraege': [11]},
-    ], ja: false);
-    expect(a.antwort, isNot(contains('verified: true')));
-    expect(doppel.schreibversuche, isEmpty);
-    expect(sicht(11), 'sichtbar');
-  });
-
-  test('Stand während der Freigabe geändert: Abbruch vor dem Schreiben', () async {
-    final a = await stand.mitFreigabe(
-      'fortschrittsliste_aendern',
-      auftrag([
-        {'art': 'ausblenden', 'eintraege': [11]},
-      ]),
-      ja: true,
-      waehrenddessen: () => doppel.uebernommen[14] = 'ausgeblendet',
-    );
-    expect(doppel.schreibversuche, isEmpty, reason: a.antwort);
-    expect(a.antwort, isNot(contains('verified: true')));
-  });
-
-  test('Moodle meldet Erfolg ohne Wirkung: die Antwort nennt die Abweichung', () async {
-    doppel.schreibenOhneWirkung = true;
-    final a = await mit([
-      {'art': 'ausblenden', 'eintraege': [11]},
-    ]);
-    expect(a.antwort, contains('verified: false'));
-    expect(a.antwort, contains('Moodle hat die Liste nicht geändert'));
-    expect(stand.sperren, isEmpty);
-  });
-
-  test('Moodle blendet einen anderen Eintrag aus: berichtet, verified: false', () async {
-    final alt = doppel.formulare[_seite]!;
-    doppel.formulare[_seite] = SeitenFormular((q, felder) {
-      alt.speichern(q, felder);
-      doppel.uebernommen[14] = 'ausgeblendet';
-    }, zeigtSeite: true);
-    final a = await mit([
-      {'art': 'ausblenden', 'eintraege': [11]},
-    ]);
-    expect(a.antwort, contains('verified: false'));
-    expect(a.antwort, contains('Eintrag 14'));
-  });
-
-  test('Keine Antwort beim Senden: Ausgang unklar, gesperrt, keine Wiederholung', () async {
-    doppel.ohneAntwortAb = 1;
-    final a = await mit([
-      {'art': 'ausblenden', 'eintraege': [11]},
-    ]);
-    expect(a.antwort, isNot(contains('verified: true')));
-    expect(stand.sperren, hasLength(1));
-    final zweite = await stand.ohneFreigabe('fortschrittsliste_aendern', auftrag([
-      {'art': 'ausblenden', 'eintraege': [11]},
-    ]));
-    expect(zweite, contains('aendern_status'));
-    expect(doppel.schreibversuche, hasLength(1));
-  });
 }

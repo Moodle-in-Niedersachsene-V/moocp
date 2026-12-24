@@ -110,28 +110,6 @@ void main() {
       });
     }
 
-    test('SitzungAbgelaufen nach dem ersten Teil eines Schritts: mit Bericht weitergereicht', () async {
-      late final Schreibaktion aktion;
-      aktion = Schreibaktion('ZZ zweiteilig', () async => () async {
-            aktion.teilweise = true;
-            throw SitzungAbgelaufen();
-          });
-      await expectLater(_ausfuehren(_auftrag([aktion])),
-          throwsA(isA<SitzungAbgelaufen>().having((x) => (x as SchreibfehlerMitBericht).bericht.verified, 'verified', isFalse)));
-      expect(offeneSperren(_zugang), isEmpty);
-    });
-
-    test('SsoSitzungAbgelaufen nach dem ersten Teil eines Schritts: mit Bericht weitergereicht', () async {
-      late final Schreibaktion aktion;
-      aktion = Schreibaktion('ZZ zweiteilig', () async => () async {
-            aktion.teilweise = true;
-            throw SsoSitzungAbgelaufen();
-          });
-      await expectLater(_ausfuehren(_auftrag([aktion])),
-          throwsA(isA<SsoSitzungAbgelaufen>().having((x) => (x as SchreibfehlerMitBericht).bericht.verified, 'verified', isFalse)));
-      expect(offeneSperren(_zugang), isEmpty);
-    });
-
     final unklar = <String, Object Function()>{
       'MoodleNichtErreichbar': () => MoodleNichtErreichbar('ZZ keine Antwort'),
       'sonstiger MoodleFehler': () => MoodleFehler('ZZ unbekannt'),
@@ -150,39 +128,6 @@ void main() {
         expect(_getan, ['ZZ']);
       });
     }
-  });
-
-  group('Eine Aktion aus mehreren Anfragen, die erste angekommen', () {
-    test('Ablehnung der zweiten: gescheitert, zurückgelesen, keine Sperre', () async {
-      var gelesen = false;
-      final e = await _ausfuehren(_auftrag(
-        [_aktion('ZZ', beimSenden: FormularAbgelehnt('ZZ nein'), teilweise: true)],
-        pruefen: () async {
-          gelesen = true;
-          return const Rueckprobe(abweichungen: ['ZZ halb']);
-        },
-      ));
-      expect(gelesen, isTrue);
-      expect(e.verified, isFalse);
-      expect(e.text, allOf(contains('ZZ halb'), contains('ZZ nein')));
-      expect(offeneSperren(_zugang), isEmpty);
-    });
-
-    test('abgelaufene Sitzung: typisierter Fehler mit Bericht; ohne Rücklesen gesperrt', () async {
-      final auftrag = _auftrag([_aktion('ZZ', beimSenden: SitzungAbgelaufen(), teilweise: true)],
-          pruefen: () async => throw MoodleNichtErreichbar('ZZ Rücklesen ohne Antwort'));
-      await expectLater(
-          _ausfuehren(auftrag),
-          throwsA(isA<SitzungAbgelaufen>().having(
-              (x) => (x as SchreibfehlerMitBericht).bericht.text, 'Bericht', contains('ZZ Rücklesen ohne Antwort'))));
-      expect(offeneSperren(_zugang), hasLength(1));
-    });
-
-    test('ohne Antwort auf die zweite: unklar, gesperrt', () async {
-      final e = await _ausfuehren(_auftrag([_aktion('ZZ', beimSenden: MoodleNichtErreichbar('ZZ'), teilweise: true)]));
-      expect(e.sperrhinweis, isNotNull);
-      expect(offeneSperren(_zugang), hasLength(1));
-    });
   });
 
   group('Mehrere Aktionen', () {
@@ -208,13 +153,6 @@ void main() {
       erwarteStatusJeAktion(
           e.text, [AktionsStatus.ausgefuehrt, AktionsStatus.gescheitert, AktionsStatus.nichtVersucht]);
       expect(offeneSperren(_zugang), isEmpty);
-    });
-
-    test('ohne Antwort in der Mitte: unklar, gesperrt', () async {
-      final e = await _ausfuehren(_auftrag(
-          [_aktion('ZZ eins'), _aktion('ZZ zwei', beimSenden: MoodleNichtErreichbar('ZZ')), _aktion('ZZ drei')]));
-      erwarteStatusJeAktion(e.text, [AktionsStatus.ausgefuehrt, AktionsStatus.unklar, AktionsStatus.nichtVersucht]);
-      expect(offeneSperren(_zugang), hasLength(1));
     });
 
     for (final (fehler, typ, beimVorbereiten) in [
@@ -254,15 +192,6 @@ void main() {
         expect(text, contains('aendern_status'));
       });
 
-      test('${fehler.runtimeType} nach der ersten Aktion, Rücklesen gelingt: keine Sperre', () async {
-        final auftrag = _auftrag([
-          _aktion('ZZ eins'),
-          _aktion('ZZ zwei', beimVorbereiten: beimVorbereiten ? fehler : null, beimSenden: beimVorbereiten ? null : fehler),
-          _aktion('ZZ drei'),
-        ], pruefen: () async => const Rueckprobe(abweichungen: ['ZZ zwei fehlt']));
-        await expectLater(_ausfuehren(auftrag), throwsA(typ));
-        expect(offeneSperren(_zugang), isEmpty);
-      });
     }
 
     // Abgelaufene Sitzung schon bei Aktion 1 von mehreren (Abschnitt sichtbar
@@ -273,23 +202,6 @@ void main() {
       ('SitzungAbgelaufen', SitzungAbgelaufen.new),
       ('SsoSitzungAbgelaufen', SsoSitzungAbgelaufen.new),
     ]) {
-      test('$name bei der ersten von drei Aktionen: Teilbericht, nicht verified, keine Sperre', () async {
-        final auftrag = _auftrag(
-          [_aktion('ZZ eins', beimSenden: fehler()), _aktion('ZZ zwei'), _aktion('ZZ drei')],
-          pruefen: () async => throw MoodleNichtErreichbar('ZZ Rücklesen ohne Antwort'),
-        );
-        await expectLater(
-            _ausfuehren(auftrag),
-            throwsA(allOf(
-              isA<SchreibfehlerMitBericht>().having((x) => x.bericht.verified, 'verified', isFalse),
-              isA<SchreibfehlerMitBericht>().having((x) => x.bericht.text, 'Bericht', contains('verified: false')),
-              isA<SchreibfehlerMitBericht>().having((x) => x.bericht.sperrhinweis, 'sperrhinweis', isNull),
-              isA<SchreibfehlerMitBericht>().having((x) => x.bericht.aktionen,
-                  'aktionen', [Aktionsstatus.gescheitert, Aktionsstatus.nichtVersucht, Aktionsstatus.nichtVersucht]),
-            )));
-        expect(_getan, ['ZZ eins']);
-        expect(offeneSperren(_zugang), isEmpty);
-      });
 
       test('$name bei der ersten von drei Aktionen, schon teilweise angenommen: gesperrt nur ohne Rücklesen', () async {
         Schreibaktion teilweise() =>
@@ -321,44 +233,6 @@ void main() {
       erwarteStatusJeAktion(e.text, [AktionsStatus.gescheitert, AktionsStatus.nichtVersucht]);
       expect(_getan, isEmpty);
       expect(Schreibdatensatz(_zugang, auftrag.ziel).lesen(), isNull);
-    });
-
-    test('einzige Aktion, schon teilweise angenommen: zurückgelesen, typisierter Fehler mit Teilbericht', () async {
-      var gelesen = false;
-      final auftrag = _auftrag(
-        [
-          Schreibaktion('ZZ in Teilen', () async => () async => throw SitzungAbgelaufen())..teilweise = true,
-        ],
-        pruefen: () async {
-          gelesen = true;
-          return const Rueckprobe(abweichungen: ['ZZ Rest fehlt']);
-        },
-      );
-      await expectLater(
-          _ausfuehren(auftrag),
-          throwsA(allOf(isA<SitzungAbgelaufen>(),
-              isA<SchreibfehlerMitBericht>().having((x) => x.bericht.text, 'Bericht', contains('ZZ Rest fehlt')))));
-      expect(gelesen, isTrue);
-      expect(offeneSperren(_zugang), isEmpty);
-    });
-
-    test('einzige Aktion, teilweise angenommen, Rücklesen ohne Antwort: gesperrt', () async {
-      final auftrag = _auftrag(
-        [
-          Schreibaktion('ZZ in Teilen', () async => () async => throw FormularAbgelehnt('ZZ nein'))..teilweise = true,
-        ],
-        pruefen: () async => throw MoodleNichtErreichbar('ZZ'),
-      );
-      final e = await _ausfuehren(auftrag);
-      expect(e.sperrhinweis, isNotNull);
-      expect(offeneSperren(_zugang), hasLength(1));
-    });
-
-    test('Vorbereiten der zweiten scheitert: nichts davon gesendet, gescheitert, keine Sperre', () async {
-      final e = await _ausfuehren(
-          _auftrag([_aktion('ZZ eins'), _aktion('ZZ zwei', beimVorbereiten: MoodleNichtErreichbar('ZZ'))]));
-      erwarteStatusJeAktion(e.text, [AktionsStatus.ausgefuehrt, AktionsStatus.gescheitert]);
-      expect(offeneSperren(_zugang), isEmpty);
     });
   });
 

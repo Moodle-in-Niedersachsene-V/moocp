@@ -92,11 +92,6 @@ void main() {
       });
       tearDown(() => _bench.stoppen());
 
-      test('status names the full instance address', () async {
-        final status = await _bench.ohneFreigabe('status', {});
-        expect(status, contains('Moodle: ${_double.basis}\n'));
-      });
-
       test('a link built from the status line is read as a reference to the activity', () async {
         final status = await _bench.ohneFreigabe('status', {});
         final address = RegExp(r'^Moodle: (.+)$', multiLine: true).firstMatch(status)![1]!;

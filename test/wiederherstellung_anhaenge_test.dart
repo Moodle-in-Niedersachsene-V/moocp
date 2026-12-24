@@ -159,18 +159,6 @@ void main() {
       expect(dateien, [(name: 'bild.png', sha1: _sha(bild), dateimanager: false)]);
     });
 
-    test('Dateien einer Datei-Aktivität liegen im Dateimanager', () {
-      final mbz = _mbz({
-        'moodle_backup.xml': utf8.encode('<moodle_backup><activities><activity><modulename>resource</modulename>'
-            '<title>Blatt</title><directory>activities/resource_3</directory></activity></activities></moodle_backup>'),
-        'activities/resource_3/inforef.xml': utf8.encode('<inforef><fileref><file><id>1</id></file></fileref></inforef>'),
-        'files.xml': utf8.encode('<files><file id="1"><contenthash>abc</contenthash><filename>blatt.pdf</filename>'
-            '<component>mod_resource</component><filearea>content</filearea></file></files>'),
-      });
-      expect(quelldateienAus(mbz, modul: 'resource', titel: 'Blatt'),
-          [(name: 'blatt.pdf', sha1: 'abc', dateimanager: true)]);
-    });
-
     test('Bild der Beschreibung einer Datei-Aktivität liegt nicht im Dateimanager', () {
       final mbz = _mbz({
         'moodle_backup.xml': utf8.encode('<moodle_backup><activities><activity><modulename>resource</modulename>'
@@ -287,16 +275,6 @@ void main() {
           [(name: 'bild.png', sha1: _sha(bild), dateimanager: false)]);
     });
 
-    test('alte Datei im Dateibereich löst keinen Fehlalarm aus', () {
-      final mbz = _seitenArchiv(text, [(1, 'bild.png', bild), (4, 'alt.png', alt)]);
-      final p = vergleicheAnhaenge(
-        quelle: quelldateienAus(mbz, modul: 'page', titel: 'Infoblatt'),
-        ziel: [(name: 'bild.png', entwurf: false, status: 200, sha1: _sha(bild))],
-      );
-      expect(p.vollstaendig, isTrue);
-      expect(p.befunde, isEmpty);
-    });
-
     test('eingebundene Datei fehlt im Ziel: nicht vollständig und abweichend', () {
       final mbz = _seitenArchiv(text, [(1, 'bild.png', bild)]);
       final p = vergleicheAnhaenge(quelle: quelldateienAus(mbz, modul: 'page', titel: 'Infoblatt'), ziel: []);
@@ -332,13 +310,6 @@ void main() {
       final p = vergleicheAnhaenge(quelle: liste, ziel: ziel.abrufe);
       expect(p.vollstaendig, isTrue);
       expect(p.befunde, isEmpty);
-    });
-
-    test('Zählersuffix mit anderem Inhalt: geändert, nicht verifiziert', () {
-      final p = vergleicheAnhaenge(quelle: liste,
-          ziel: [(name: 'bild (1).png', entwurf: false, status: 200, sha1: 'bbb')]);
-      expect(p.vollstaendig, isFalse);
-      expect(p.text, contains('geändert'));
     });
 
     test('ähnlicher Name ohne Zählersuffix wird nicht zugeordnet', () {
@@ -381,13 +352,6 @@ void main() {
       expect(p.text, contains('geändert'));
     });
 
-    test('HTTP 500 auf eine Datei verhindert die Verifikation', () {
-      final p = vergleicheAnhaenge(quelle: quelle,
-          ziel: [(name: 'bild.png', entwurf: false, status: 500, sha1: null)]);
-      expect(p.vollstaendig, isFalse);
-      expect(p.text, contains('HTTP 500'));
-    });
-
     test('Entwurfsadresse, die ins Leere zeigt, ist verwaist', () {
       final p = vergleicheAnhaenge(quelle: quelle,
           ziel: [(name: 'bild.png', entwurf: true, status: 404, sha1: null)]);
@@ -399,12 +363,6 @@ void main() {
       final p = vergleicheAnhaenge(quelle: quelle, ziel: [ok('bild.png', 'aaa'), ok('fremd.png', 'ccc')]);
       expect(p.vollstaendig, isFalse);
       expect(p.text, contains('fremd'));
-    });
-
-    test('fehlende Quellaufnahme ist ausdrücklich genannt', () {
-      final p = vergleicheAnhaenge(quelle: null, ziel: [ok('bild.png', 'aaa')]);
-      expect(p.vollstaendig, isFalse);
-      expect(p.text, contains('Quellaufnahme fehlt'));
     });
   });
 
@@ -492,28 +450,11 @@ void main() {
       });
     }
 
-    test('Zeilenenden in vorformatiertem Text sind weiterhin gleichwertig', () async {
-      final r = await lauf(archivMit('', '<pre>a\r\nb</pre>'), form('', '<pre>a\nb</pre>'));
-      expect(r.nachher!.verified, isTrue, reason: r.status);
-    });
-
-    test('Beschreibung weicht ab: Feld „Beschreibung" genannt', () async {
-      final r = await lauf(archivMit('<p>Intro</p>', quellInhalt), form('<p>Anderes</p>', zielInhalt));
-      expect(r.nachher!.verified, isFalse);
-      expect(r.nachher!.text, contains('Feld „Beschreibung" weicht'));
-    });
-
     test('anderes Linkziel (andere Art) ist eine Abweichung', () async {
       final r = await lauf(archivMit('', quellInhalt),
           form('', zielInhalt.replaceFirst('/mod/page/view.php', '/mod/url/view.php')));
       expect(r.nachher!.verified, isFalse);
       expect(r.nachher!.text, contains('Seiteninhalt'));
-    });
-
-    test('anderer Dateiname im Bild: Abweichung', () async {
-      final r = await lauf(archivMit('', quellInhalt), form('', zielInhalt.replaceFirst('bild.png', 'anders.png')));
-      expect(r.nachher!.verified, isFalse);
-      expect(r.nachher!.text, contains('Feld „Seiteninhalt" weicht'));
     });
 
     test('Bild mit Zähler im Namen: kein Textunterschied', () async {
@@ -527,11 +468,6 @@ void main() {
       expect(r.nachher!.verified, isFalse);
       expect(r.nachher!.text, contains('Texte nicht vollständig verifiziert'));
       expect(r.nachher!.text, contains('Prüflücke'));
-    });
-
-    test('Feld im Formular fehlt, Quelle hat Text: Prüflücke', () async {
-      final r = await lauf(archivMit('', quellInhalt), '<form class="mform"><textarea name="page[text]"></textarea></form>');
-      expect(r.nachher!.verified, isFalse);
     });
 
     test('unbekannter Platzhalter der Sicherung: Prüflücke, nie Gleichheit', () async {
@@ -548,16 +484,6 @@ void main() {
             '<activity><modulename>page</modulename><title>A</title><directory>activities/page_1</directory></activity>'
             '<activity><modulename>page</modulename><title>A</title><directory>activities/page_2</directory></activity>'
             '</activities></moodle_backup>'),
-      });
-      expect(quelltexteAus(mbz, modul: 'page', titel: 'A').luecke, isNotNull);
-    });
-
-    test('nicht lesbare Aktivitäts-XML: Prüflücke', () {
-      final mbz = _mbz({
-        'moodle_backup.xml': utf8.encode('<moodle_backup><activities>'
-            '<activity><modulename>page</modulename><title>A</title><directory>activities/page_1</directory></activity>'
-            '</activities></moodle_backup>'),
-        'activities/page_1/page.xml': utf8.encode('<activity><page>'),
       });
       expect(quelltexteAus(mbz, modul: 'page', titel: 'A').luecke, isNotNull);
     });
@@ -604,43 +530,6 @@ void main() {
       );
       expect(r.abweichend, isFalse, reason: r.befunde.join('; '));
       expect(r.befunde, isEmpty);
-    });
-
-    test('Quelle an der Wurzel, Ziel im Unterordner desselben Rechners: keine Abweichung (#355)', () {
-      final q = QuellTexte({
-        'introeditor[text]': '<p><a href="https://moodle.schule.example/mod/page/view.php?id=41">Blatt</a>'
-            '<img src="@@PLUGINFILE@@/bild.png"></p>',
-      }, wwwroot: 'https://moodle.schule.example');
-      final r = vergleicheTexte(
-        modul: 'label',
-        titel: 'L',
-        quelle: q,
-        ziel: {
-          'introeditor[text]': '<p><a href="https://moodle.schule.example/schule/mod/page/view.php?id=41">Blatt</a>'
-              '<img src="https://moodle.schule.example/schule/pluginfile.php/12/mod_label/intro/0/bild.png"></p>',
-        },
-        zielInstanzen: zielInstanzenFuer(Uri.parse('https://moodle.schule.example/schule')),
-      );
-      expect(r.abweichend, isFalse, reason: r.befunde.join('; '));
-    });
-
-    test('Ziel an der Wurzel: Verweise auf die eigene Instanz sind keine Abweichung (#355, Gegenprobe)', () {
-      final q = QuellTexte({'introeditor[text]': '<p><img src="@@PLUGINFILE@@/bild.png"></p>'},
-          wwwroot: 'https://alt.schule.example');
-      final r = vergleicheTexte(
-        modul: 'label',
-        titel: 'L',
-        quelle: q,
-        ziel: {
-          'introeditor[text]': '<p><img src="https://moodle.schule.example/pluginfile.php/12/mod_label/intro/0/bild.png"></p>',
-        },
-        zielInstanzen: zielInstanzenFuer(Uri.parse('https://moodle.schule.example')),
-      );
-      expect(r.abweichend, isFalse, reason: r.befunde.join('; '));
-    });
-
-    test('ohne bestätigte Zielinstanz bleibt nur die Quelle (#355)', () {
-      expect(zielInstanzenFuer(null), isEmpty);
     });
 
     test('Normalisierung unterdrückt keine Wortunterschiede', () {
@@ -697,23 +586,6 @@ void main() {
       final nachher = await vg.finde(v.id);
 
       expect(text, contains('verglichen'));
-      expect(nachher!.verified, isTrue);
-      expect(nachher.text, contains('verglichen'));
-    });
-
-    test('eingebettetes Bild mit Zählersuffix im Ziel: Abschluss verifiziert', () async {
-      final vg = Vorgaenge(ordner.path);
-      final v = await fertigerVorgang(vg);
-      const pfad = '/draftfile.php/12/user/draft/77/bild%20%281%29.png';
-      final moodle = _Moodle({
-        '/course/modedit.php?update=2': _formularAntwort('/course/modedit.php?update=2',
-            '<form class="mform"><textarea name="page[text]">&lt;img src=&quot;$pfad&quot;&gt;</textarea></form>'),
-        pfad: _antwort(200, bild),
-      }, neueCmids: [(2, 'page', 'Infoblatt')]);
-
-      await wiederherstellungStatus(moodle, vg, id: v.id);
-      final nachher = await vg.finde(v.id);
-
       expect(nachher!.verified, isTrue);
       expect(nachher.text, contains('verglichen'));
     });

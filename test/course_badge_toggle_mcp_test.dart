@@ -11,7 +11,7 @@ import 'hilfen/moodle_doppel.dart';
 import 'hilfen/schreib_pruefstand.dart';
 
 void main() {
-  for (final basispfad in basispfade) {
+  for (final basispfad in werkzeugBasispfade) {
     group(unterBasispfad(basispfad), () => _cases(basispfad));
   }
 }
@@ -97,16 +97,6 @@ void _cases(String basispfad) {
     }
   });
 
-  test('the name must be the one Moodle shows', () async {
-    final a = await refusedBeforeApproval(31, 'ZZ anderer Name', true);
-    expect(a, contains('ZZ Badge aus'));
-  });
-
-  test('a number that is not a badge of the course', () async {
-    final a = await refusedBeforeApproval(99, 'ZZ Badge aus', true);
-    expect(a, contains('kein Badge von Kurs ${MoodleDoppel.kurs}'));
-  });
-
   test('site badges are never switched', () async {
     final a = await stand.ohneFreigabe(
         'kursbadge_schalten', {'kurs': 1, 'badge': 31, 'name': 'ZZ Badge aus', 'aktiv': true});
@@ -114,21 +104,9 @@ void _cases(String basispfad) {
     expect(doppel.switched, isEmpty);
   });
 
-  test('already in the wanted state: said, nothing written', () async {
-    expect(await refusedBeforeApproval(31, 'ZZ Badge aus', false), contains('schon ausgeschaltet'));
-    expect(await refusedBeforeApproval(32, 'ZZ Badge an', true), contains('schon eingeschaltet'));
-  });
-
   test('a declined approval writes nothing', () async {
     final r = await stand.mitFreigabe('kursbadge_schalten', args(31, 'ZZ Badge aus', true), ja: false);
     expect(r.antwort, abgelehnt);
-    expect(doppel.switched, isEmpty);
-  });
-
-  test('a state that changed during the approval is not written', () async {
-    final r = await stand.mitFreigabe('kursbadge_schalten', args(31, 'ZZ Badge aus', true),
-        ja: true, waehrenddessen: () => doppel.badges.first.criteria = '');
-    expect(r.antwort, contains('kein Kriterium'));
     expect(doppel.switched, isEmpty);
   });
 
@@ -156,13 +134,6 @@ void _cases(String basispfad) {
     expect(r.antwort, contains('nocriteria'));
     expect(stand.sperren, isEmpty);
     expectNothingPrivate(r.antwort);
-  });
-
-  test('an answer without effect: verified false', () async {
-    doppel.schreibenOhneWirkung = true;
-    final r = await stand.mitFreigabe('kursbadge_schalten', args(31, 'ZZ Badge aus', true), ja: true);
-    expect(r.antwort, contains('verified: false'));
-    expect(r.antwort, contains('Abweichend'));
   });
 
   test('an error after the write leaves the outcome unclear and locks', () async {

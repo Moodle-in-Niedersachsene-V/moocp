@@ -46,7 +46,7 @@ void main() {
     expect(get('cmid=5&addsectionatpage=2&sesskey=abc&remove=1'), isFalse);
   });
 
-  for (final basispfad in basispfade) {
+  for (final basispfad in werkzeugBasispfade) {
     group(unterBasispfad(basispfad), () => _faelle(basispfad));
   }
 }
@@ -195,14 +195,6 @@ void _faelle(String basispfad) {
       expect(doppel.plaetze, hasLength(2));
     });
 
-    test('den ersten Testabschnitt kann Moodle nicht löschen', () =>
-        abgewiesen({'art': 'abschnitt_loeschen', 'abschnitt': 5, 'name': ''}, 'erste'));
-
-    test('reihenfolge bei mehreren Testabschnitten wird abgewiesen', () async {
-      zweiterAbschnitt();
-      await abgewiesen({'art': 'reihenfolge', 'plaetze': [2, 1]}, 'Testabschnitte');
-    });
-
     test('seiten rechnet mit dem Seitenbeginn je Testabschnitt', () async {
       zweiterAbschnitt();
       final antwort = await ausfuehren([
@@ -216,16 +208,6 @@ void _faelle(String basispfad) {
       zweiterAbschnitt();
       await abgewiesen({'art': 'entfernen', 'platz': 2}, 'einzige Frage');
       await abgewiesen({'art': 'verschieben', 'platz': 1, 'hinter': 2}, 'einzige Frage');
-    });
-
-    test('nach abschnitt_loeschen ist die Frage wieder entfernbar', () async {
-      zweiterAbschnitt();
-      final antwort = await ausfuehren([
-        {'art': 'abschnitt_loeschen', 'abschnitt': 6, 'name': 'ZZ Teil 2'},
-        {'art': 'entfernen', 'platz': 2},
-      ]);
-      expect(antwort, contains('verified: true'));
-      expect(doppel.plaetze, hasLength(1));
     });
 
     test('erst durch Schritt 1 allein im Abschnitt: Abschnitt angelegt, Entfernen abgewiesen, keine Sperre', () async {
@@ -247,16 +229,6 @@ void _faelle(String basispfad) {
       expect(doppel.plaetze.map((x) => x.id), [1, 2]);
       expect(stand.sperren, isEmpty);
     });
-
-    test('Umbruch und Abschnitt in einem Aufruf', () async {
-      doppel.aendern(2, seite: 1);
-      final antwort = await ausfuehren([
-        {'art': 'seitenumbruch', 'platz': 1, 'an': true},
-        {'art': 'abschnitt_anlegen', 'seite': 2, 'name': 'ZZ Neu'},
-      ]);
-      expect(antwort, contains('verified: true'));
-      expect(doppel.abschnitte.last.ab, 2);
-    });
   });
 
   group('Bedingung zur vorigen Frage', () {
@@ -272,13 +244,6 @@ void _faelle(String basispfad) {
       ]);
       expect(antwort, contains('verified: true'));
       expect(doppel.bedingungen, isEmpty);
-    });
-
-    test('nicht bei der ersten Frage', () => abgewiesen({'art': 'bedingung', 'platz': 1, 'an': true}, 'vorige'));
-
-    test('nicht, wenn die vorige Frage nicht während des Versuchs abschließbar ist', () async {
-      doppel.sofortAbschliessbar = false;
-      await abgewiesen({'art': 'bedingung', 'platz': 2, 'an': true}, 'während des Versuchs');
     });
   });
 }

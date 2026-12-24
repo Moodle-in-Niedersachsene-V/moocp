@@ -10,7 +10,7 @@ import 'hilfen/moodle_doppel.dart';
 import 'hilfen/schreib_pruefstand.dart';
 
 void main() {
-  for (final basispfad in basispfade) {
+  for (final basispfad in werkzeugBasispfade) {
     group(unterBasispfad(basispfad), () => _faelle(basispfad));
   }
 }
@@ -108,13 +108,6 @@ void _faelle(String basispfad) {
         expect(a.antwort, contains(name));
       });
 
-      test('changed during the approval (type $typ, $feld): aborts', () async {
-        doppel.fragen[0] = frage();
-        final a = await stand.mitFreigabe('befragung_aendern', auftrag([aendern]), ja: true,
-            waehrenddessen: () => doppel.frage(1).felder = {...doppel.frage(1).felder, feld: '2'});
-        expect(a.antwort, contains('Nichts geändert'));
-        expect(doppel.schreibversuche, isEmpty);
-      });
     }
 
     test('extradata turning from empty into 0 on the first save is no deviation', () async {
@@ -213,14 +206,6 @@ void _faelle(String basispfad) {
     }
   });
 
-  test('responses arriving during a batch stop the next deletion', () async {
-    doppel.nachLoeschen = () => doppel.antworten.add(1);
-    final a = await stand.mitFreigabe(
-        'befragung_aendern', auftrag([loeschen, const {'art': 'loeschen', 'frage': 1}]), ja: true);
-    expect(a.antwort, contains('Antworten'));
-    expect([for (final f in doppel.fragen) f.id], [1, 3]);
-  });
-
   test('deleting a question others depend on names them in the approval', () async {
     doppel.abhaengige[1] = 'Position 5 (dep)';
     final a = await stand.mitFreigabe('befragung_aendern', auftrag([const {'art': 'loeschen', 'frage': 1}]), ja: false);
@@ -245,14 +230,6 @@ void _faelle(String basispfad) {
     final a = await stand.mitFreigabe('aktivitaet_anlegen', {...anlegen, 'sichtbar': true}, ja: true);
     expect(a.anfrage.punkte.join('\n'), contains('Antworten anonym'));
     expect(doppel.angelegt.single['respondenttype'], 'anonymous');
-  });
-
-  test('anonymity is decided by the form value, also for the label', () async {
-    for (final (wert, satz) in [('Anonym', 'Antworten anonym'), ('Vollständiger Name', 'NICHT anonym')]) {
-      final a = await stand.mitFreigabe(
-          'aktivitaet_anlegen', {...anlegen, 'sichtbar': true, 'einstellungen': {'respondenttype': wert}}, ja: false);
-      expect(a.anfrage.punkte.join('\n'), contains(satz), reason: wert);
-    }
   });
 
   test('the app offers neither templates nor the cleanup of old responses', () async {

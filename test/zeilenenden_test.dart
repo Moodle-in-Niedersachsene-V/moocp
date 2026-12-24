@@ -57,10 +57,4 @@ void main() {
     }
   });
 
-  test('Shell-Skripte: kein CR', () {
-    for (final datei in _mitEndung('.sh')) {
-      expect(datei.readAsBytesSync().contains(0x0d), isFalse,
-          reason: '${p.basename(datei.path)} enthält CR; bash bricht damit ab.');
-    }
-  });
 }

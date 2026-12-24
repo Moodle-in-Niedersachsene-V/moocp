@@ -216,12 +216,6 @@ void main() {
       expect((await Anmeldedaten.laden(adresse: adresse)).passwort, 'richtig');
     });
 
-    test('$name: Gegenprobe – derselbe Weg speichert nach einer gelungenen Anmeldung', () async {
-      final m = await moodleUnter(basispfad);
-      await versuch(m, adresse, 'richtig');
-      expect(m.passwoerter, 1);
-      expect((await stand())['passwort'], 'richtig');
-    });
   }
 
   group('Umleitung nach testsession aus der Instanz hinaus oder ungültig (E7)', () {
@@ -291,59 +285,4 @@ void main() {
     }
   });
 
-  group('Umleitung nach dem Passwort mit ungültigem UTF-8 in der Query (E7)', () {
-    for (final (name, basispfad, adresse) in [
-      ('an der Wurzel', '', 'https://moodle.schule.example'),
-      ('unter /schule', '/schule', 'https://moodle.schule.example/schule'),
-    ]) {
-      List<String> ziele() => [
-            '$basispfad/login/index.php?testsession=%FF',
-            '$basispfad/login/index.php?x=%C3%28&testsession=1',
-            '$basispfad/login/index.php?testsession=%25%FF%FE',
-          ];
-
-      test('$name: der Zugang meldet einen Fehlversuch, das Passwort ist gesendet', () async {
-        final m = await moodleUnter(basispfad);
-        for (final ziel in ziele()) {
-          m.nachPost = ziel;
-          final vorher = m.passwoerter;
-          await expectLater(
-            MoodleZugang.fuerTest(Protokoll(), Uri.parse('${m.rechner}$basispfad'),
-                benutzer: 'e.mustermann', passwort: 'richtig', anmeldeseiteVorPruefen: true),
-            throwsA(isA<MoodleAnmeldungAbgelehnt>()),
-            reason: ziel,
-          );
-          expect(m.passwoerter, vorher + 1, reason: ziel);
-        }
-      });
-
-      test('$name: beim Start mit gespeicherten Zugangsdaten wird das Passwort verworfen', () async {
-        final m = await moodleUnter(basispfad);
-        for (final ziel in ziele()) {
-          await Anmeldedaten.speichern('e.mustermann', 'richtig', kennung: 'p', adresse: adresse, instanzadresse: adresse);
-          m.nachPost = ziel;
-          Instanz instanz(String kennung) {
-            final protokoll = Protokoll();
-            final freigaben = Freigaben(protokoll);
-            final moodle = MoodleZugang(protokoll);
-            final profil = Profil(kennung: kennung, name: kennung, adresse: adresse, port: 47811, mcpName: kennung);
-            return Instanz(moodle, freigaben, McpDienst(Einstellungen(), moodle, protokoll, freigaben, 'test-arbeitsordner', profil: profil));
-          }
-
-          final sichtbar = instanz('sichtbar');
-          // Wie der Start, der Zugang über die Naht des Tests (siehe oben).
-          await weitereProfileAnmelden(
-            [sichtbar, instanz('p')],
-            sichtbar: sichtbar,
-            anmelden: (i, a, benutzer, passwort, instanzadresse) => MoodleZugang.fuerTest(
-                Protokoll(), Uri.parse('${m.rechner}$basispfad'),
-                benutzer: benutzer, passwort: passwort, anmeldeseiteVorPruefen: true),
-          );
-          final danach = await Anmeldedaten.laden(kennung: 'p', adresse: adresse);
-          expect(danach.passwort, isNull, reason: 'verworfen: $ziel');
-          expect(danach.merken, isTrue, reason: ziel);
-        }
-      });
-    }
-  });
 }

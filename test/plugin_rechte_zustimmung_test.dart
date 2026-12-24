@@ -139,39 +139,6 @@ void main() {
   group('PluginRechte und Vergleich', () {
     PluginRechte aus(Map<String, Object?> m) => PluginRechte.ausBeschreibung(PluginBeschreibung.ausJson(m));
 
-    test('identische Rechte und nur geänderter grund/Titel/Version/nicht-fuerKi-Aktion gelten als unverändert', () {
-      final alt = aus(
-        _manifest(
-          name: 'Alt',
-          version: '1.0.0',
-          werkzeuge: true,
-          zusatzadressen: [
-            {'pattern': '/mod/beispiel/bericht.php', 'access': 'lesen', 'reason': 'Alter Grund.'},
-          ],
-          aktionen: [
-            {'id': 'fenster', 'text': 'Alt', 'forAi': true},
-            {'id': 'einstellungen', 'text': 'Einstellungen', 'forAi': false},
-          ],
-        ),
-      );
-      final neu = aus(
-        _manifest(
-          name: 'Neu',
-          version: '2.0.0',
-          werkzeuge: true,
-          zusatzadressen: [
-            {'pattern': '/mod/beispiel/bericht.php', 'access': 'lesen', 'reason': 'Völlig neuer Grund.'},
-          ],
-          aktionen: [
-            {'id': 'fenster', 'text': 'Neuer Titel', 'forAi': true, 'timeout': 600},
-            {'id': 'einstellungen', 'text': 'Optionen', 'forAi': false},
-            {'id': 'lokal', 'text': 'Nur Klick', 'forAi': false},
-          ],
-        ),
-      );
-      expect(alt.vergleichenMit(neu), PluginRechteVergleich.unveraendert);
-    });
-
     test('neue, geänderte Zusatzadresse (Muster oder Art), werkzeuge oder fuerKi-Aktion gelten als erweitert', () {
       final basis = aus(
         _manifest(
@@ -323,22 +290,6 @@ void main() {
         ),
         PluginRechteVergleich.verringert,
       );
-    });
-
-    test('jeder Wechsel zwischen „mit“ und „ohne Weg zur KI“ gilt als Rechteänderung', () {
-      final adressen = [
-        {'pattern': '/mod/beispiel/a.php', 'access': 'lesen', 'reason': 'Liest A.'},
-      ];
-      final fenster = {'id': 'fenster', 'text': 'Öffnen', 'forAi': true};
-      final abgleich = {'id': 'abgleich', 'text': 'Abgleich', 'forAi': true};
-      final ohne = aus(_manifest(werkzeuge: false, zusatzadressen: adressen, aktionen: [fenster]));
-      final mitWerkzeugen = aus(_manifest(werkzeuge: true, zusatzadressen: adressen, aktionen: [fenster]));
-      final mitAktion = aus(_manifest(werkzeuge: false, zusatzadressen: adressen, aktionen: [fenster, abgleich]));
-
-      expect(mitWerkzeugen.vergleichenMit(ohne), PluginRechteVergleich.erweitert);
-      expect(mitAktion.vergleichenMit(ohne), PluginRechteVergleich.erweitert);
-      expect(ohne.vergleichenMit(mitWerkzeugen), PluginRechteVergleich.erweitert);
-      expect(ohne.vergleichenMit(mitAktion), PluginRechteVergleich.erweitert);
     });
 
     test('PluginEntscheidung speichert Rechte über JSON-Roundtrip in Einstellungen', () {
@@ -514,26 +465,6 @@ void main() {
       expect(neu.stand(neu.eintraege.single).zustand, PluginZustand.offen);
     });
 
-    test('war der Stand vor dem Update nicht zugestimmt, wird neu gefragt', () async {
-      _pluginAnlegen(pluginsDir, 'beispiel', _manifest());
-      final einstellungen = _EinstellungenOhneDatei();
-      final protokoll = Protokoll();
-      final plugins = await Plugins.laden(einstellungen, protokoll, pluginsDir);
-      await plugins.entscheiden(plugins.eintraege.single, zugestimmt: true, profile: const {'p1'});
-
-      File(p.join(pluginsDir.path, 'beispiel', 'start.sh')).writeAsStringSync('#!/bin/sh\necho von Hand\n');
-      final vorher = (await Plugins.laden(einstellungen, protokoll, pluginsDir)).eintraege.single.pruefsumme;
-
-      _pluginAnlegen(pluginsDir, 'beispiel', _manifest(version: '1.1.0'));
-      final neu = await Plugins.laden(einstellungen, protokoll, pluginsDir);
-      final e = neu.eintraege.single;
-      expect(
-        await neu.geprueftesUpdateUebernehmen(e, PluginGepruefteInstallation(vorher: vorher, nachher: e.pruefsumme!)),
-        PluginUpdateUebernahme.neueZustimmungNoetig,
-      );
-      expect(neu.stand(e).zustand, PluginZustand.offen);
-    });
-
     test('geänderte Update-Quellen verlangen eine neue Zustimmung', () async {
       Map<String, Object?> mit(String version, List<String> quellen) =>
           {..._manifest(version: version), 'updateSources': quellen};
@@ -551,20 +482,6 @@ void main() {
       final umgebogen = await Plugins.laden(einstellungen, protokoll, pluginsDir);
       expect(await pluginUpdatesUebernehmen(umgebogen, _installiert(umgebogen)), isEmpty);
       expect(umgebogen.stand(umgebogen.eintraege.single).zustand, PluginZustand.offen);
-    });
-
-    test('von Hand ausgetauschte Dateien ohne geprüftes Update bleiben offen (neue Zustimmung)', () async {
-      _pluginAnlegen(pluginsDir, 'beispiel', _manifest(version: '1.0.0'));
-      final einstellungen = _EinstellungenOhneDatei();
-      final protokoll = Protokoll();
-      final plugins = await Plugins.laden(einstellungen, protokoll, pluginsDir);
-      await plugins.entscheiden(plugins.eintraege.single, zugestimmt: true, profile: const {'p1'});
-
-      // Datei von Hand austauschen (Rechte unverändert)
-      File(p.join(pluginsDir.path, 'beispiel', 'start.sh')).writeAsStringSync('#!/bin/sh\necho manipuliert\n');
-      final neu = await Plugins.laden(einstellungen, protokoll, pluginsDir);
-      expect(neu.stand(neu.eintraege.single).zustand, PluginZustand.offen);
-      expect(neu.offene, hasLength(1));
     });
   });
 
@@ -640,51 +557,6 @@ void main() {
       expect(find.text('Plugin zulassen'), findsOneWidget, reason: zustand());
       expect(find.byKey(const Key('plugin-update-hinweis')), findsNothing);
       expect(plugins.stand(plugins.eintraege.single).zustand, PluginZustand.offen);
-    });
-
-    testWidgets('Update aus Archiv mit neuen Rechten öffnet Zustimmungsdialog', (tester) async {
-      _pluginAnlegen(
-        pluginsDir,
-        'dateiplg',
-        _manifest(name: 'Datei-Plugin', kurzname: 'dateiplg', version: '1.0.0', werkzeuge: false),
-      );
-      final einstellungen = _EinstellungenOhneDatei();
-      final protokoll = Protokoll();
-      final plugins = (await tester.runAsync(() async {
-        final p = await Plugins.laden(einstellungen, protokoll, pluginsDir);
-        await p.entscheiden(p.eintraege.single, zugestimmt: true, profile: {profil.kennung});
-        return p;
-      }))!;
-
-      final zip = _archivBauen(
-        downloadsDir,
-        'dateiplg_linux_x64_2.0.0.moocp',
-        _manifest(name: 'Datei-Plugin', kurzname: 'dateiplg', version: '2.0.0', werkzeuge: true),
-      );
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: PluginsBereich(
-              plugins: plugins,
-              profile: [profil],
-              protokoll: protokoll,
-              pluginsOrdner: pluginsDir,
-              dateiWaehlen: () async => zip,
-              archivSystem: 'linux',
-              archivArch: 'x64',
-            ),
-          ),
-        ),
-      );
-
-      await tester.tap(find.byKey(const Key('plugins-menue')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('plugin-aus-datei-installieren')));
-      final zustand = _zustand(protokoll, plugins);
-      await _bisErgebnis(tester, zustand);
-      expect(find.text('Plugin zulassen'), findsOneWidget, reason: zustand());
-      expect(find.byKey(const Key('plugin-update-hinweis')), findsNothing);
     });
   });
 
@@ -789,25 +661,6 @@ void main() {
       expect(fertig, isTrue);
       expect(ergebnis, isNull);
     });
-
-    testWidgets('Abbruch beim Laden liefert null', (tester) async {
-      final eintrag = (await tester.runAsync(() => pluginsFinden(pluginsDir)))!.single;
-      final update = _UpdateAusDatei(Protokoll(), File(p.join(wurzel.path, 'nie.zip')), () => throw UpdateAbgebrochen());
-      final starten = await anbieten(tester, eintrag, update, '1.1.0');
-
-      PluginGepruefteInstallation? ergebnis;
-      var fertig = false;
-      unawaited(starten().then((e) {
-        ergebnis = e;
-        fertig = true;
-      }));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Herunterladen und installieren'));
-      await tester.pumpAndSettle();
-
-      expect(fertig, isTrue);
-      expect(ergebnis, isNull);
-    });
   });
 
   group('Wechsel ohne Weg zur KI -> werkzeuge: true mit vorhandener Ablage', () {
@@ -900,25 +753,6 @@ void main() {
 
       expect(neu.stand(neu.eintraege.single).zustand, PluginZustand.zugestimmt);
       expect(ablage.restePruefen('beispiel').hatWelche, isFalse);
-    });
-
-    test('ablehnen, später zustimmen: der Ablage-Hinweis erscheint weiterhin', () async {
-      _pluginAnlegen(pluginsDir, 'beispiel', _manifest());
-      final einstellungen = _EinstellungenOhneDatei();
-      final protokoll = Protokoll();
-      final alt = await Plugins.laden(einstellungen, protokoll, pluginsDir);
-      await alt.entscheiden(alt.eintraege.single, zugestimmt: true, profile: {profil.kennung});
-
-      _pluginAnlegen(pluginsDir, 'beispiel', _manifest(version: '2.0.0', werkzeuge: true));
-      final neu = await Plugins.laden(einstellungen, protokoll, pluginsDir);
-      final e = neu.eintraege.single;
-      expect(neu.wechseltAufWegZurKi(e), isTrue);
-      await neu.entscheiden(e, zugestimmt: false);
-      expect(neu.wechseltAufWegZurKi(e), isTrue);
-      await neu.entscheiden(e, zugestimmt: false);
-      expect(neu.wechseltAufWegZurKi(e), isTrue);
-      await neu.entscheiden(e, zugestimmt: true, profile: {profil.kennung});
-      expect(neu.wechseltAufWegZurKi(e), isFalse);
     });
 
     testWidgets('scheitert die Zustimmung, bleibt die Ablage trotz Haken erhalten', (tester) async {

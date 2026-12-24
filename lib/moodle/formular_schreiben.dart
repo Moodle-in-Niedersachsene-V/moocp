@@ -1408,6 +1408,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
         );
         if (einrueckung != null) {
           final k = await kursLesen(moodle, kurs);
+          struktur ??= k;
           final danach = k.nachCmid[cmid]?.einzug;
           final ok = danach == einrueckung;
           einrText = ok
@@ -1416,15 +1417,26 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
                   'Nicht wiederholt; die Einrückung ist mit dem Kursformat oder den Moodle-Grenzen so nicht erreichbar';
           probe.pruefe(ok, 'Einrückung');
         }
-        if (typ == 'learningmap' || typ == 'subcourse') {
+        // A question bank is not on the course page. What cannot be read is not
+        // compared.
+        if (!istSammlung) {
           struktur ??= await kursLesen(moodle, kurs);
           final neu = struktur.nachCmid[cmid];
-          probe.pruefe(nameNormal(angelegtName ?? '') == nameNormal(name), 'Name in der Kursstruktur');
+          if (typ == 'learningmap' || typ == 'subcourse') {
+            probe.pruefe(nameNormal(angelegtName ?? '') == nameNormal(name), 'Name in der Kursstruktur');
+          }
           probe.pruefe(neu?.modul == typ, 'Modultyp in der Kursstruktur');
-          probe.pruefe(neu?.sichtbar == sichtbar, 'Sichtbarkeit in der Kursstruktur');
-          probe.pruefe(neu?.abschnittId == s.abschnitt.id, 'Abschnitt in der Kursstruktur');
-          probe.pruefe(g.modul == typ, 'Modultyp (gelesen ${g.modul})');
-          probe.pruefe(g.kurs == kurs, 'Kurs (gelesen ${g.kurs})');
+          // In a hidden section Moodle decides the visibility itself.
+          final parent = s.struktur.nachId[s.abschnitt.elternId];
+          final sectionHidden = !s.abschnitt.sichtbar || parent?.sichtbar == false;
+          if (!sichtbar || !sectionHidden) {
+            probe.pruefe(neu?.sichtbar == sichtbar, 'Sichtbarkeit in der Kursstruktur');
+          }
+          if (neu?.abschnittId != 0) {
+            probe.pruefe(neu?.abschnittId == s.abschnitt.id, 'Abschnitt in der Kursstruktur');
+          }
+          if (g.modul != null) probe.pruefe(g.modul == typ, 'Modultyp (gelesen ${g.modul})');
+          if (g.kurs != null) probe.pruefe(g.kurs == kurs, 'Kurs (gelesen ${g.kurs})');
         }
         if (typ == 'learningmap') {
           probe.pruefe(

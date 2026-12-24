@@ -283,12 +283,15 @@ class MoodleDoppel {
   /// Activities the course state lists in a second section.
   final inAbschnittZwei = <int>{};
 
+  /// Whether the course state shows the first section as visible.
+  bool abschnittSichtbar = true;
+
   Map<String, Object?> _kursstand() => {
         'course': {
           'sectionlist': ['1', if (inAbschnittZwei.isNotEmpty) '2']
         },
         'section': [
-          {'id': 1, 'number': 1, 'title': 'ZZ Abschnitt', 'visible': 1,
+          {'id': 1, 'number': 1, 'title': 'ZZ Abschnitt', 'visible': abschnittSichtbar ? 1 : 0,
             'cmlist': [...aktivitaeten.keys.where((c) => !inAbschnittZwei.contains(c))]},
           if (inAbschnittZwei.isNotEmpty)
             {'id': 2, 'number': 2, 'title': 'ZZ Anderer', 'visible': 1, 'cmlist': [...inAbschnittZwei]},

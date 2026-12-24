@@ -117,6 +117,12 @@ void _faelle(String basispfad) {
       });
     }
 
+    test('extradata turning from empty into 0 on the first save is no deviation', () async {
+      final a = await stand.mitFreigabe('befragung_aendern', auftrag([aendern]), ja: true);
+      expect(a.antwort, contains('verified: true'));
+      expect(doppel.frage(1).felder['extradata'], '0');
+    });
+
     test('new labels of a scale are expected', () async {
       doppel.fragen[0] = ZzFrage(1, 8, felder: {
         'name': 'q1', 'required': 'y', 'content': '<p>ZZ Frage</p>', 'allchoices': 'Rot',

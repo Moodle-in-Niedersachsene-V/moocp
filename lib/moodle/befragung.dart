@@ -132,10 +132,10 @@ Map<String, Object?> _values(int typeId, Map<String, String> f) {
 }
 
 /// Not part of the question: session, ids, counters, draft numbers, folded
-/// sections. The dependency fields depend on the other questions; the list
+/// sections, and extradata (NULL in old questions, the first save makes it 0). The dependency fields depend on the other questions; the list
 /// shows whether a question has one.
 final _technical = RegExp(
-    r'^(sesskey|id|qid|sid|action|typeid|num_choices|numdependencies|depend|mform_isexpanded|_qf__)|\[itemid\]$');
+    r'^(sesskey|id|qid|sid|action|typeid|extradata|num_choices|numdependencies|depend|mform_isexpanded|_qf__)|\[itemid\]$');
 
 String _lineBreaks(String s) => _lines(s).join('\n');
 

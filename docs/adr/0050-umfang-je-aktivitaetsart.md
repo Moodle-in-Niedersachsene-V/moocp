@@ -25,6 +25,12 @@ moocp soll möglichst alle Aktivitätsarten unterstützen. Naheliegend wäre, je
 | Weitere Einstellungen | nein | nur die in der Artbeschreibung genannten |
 | Anlegen | nein | wenn die Artbeschreibung es vorsieht |
 
+**Angeboten wird kuratiert.** Die Artbeschreibung ist eine geprüfte Liste: Nur was darin steht, lässt sich ändern. Alles andere lehnt die App ab und nennt, wo es in Moodle zu finden ist (A6). Das gilt für neue Aktivitätsarten ebenso wie für die schon unterstützten.
+
+- **Geprüft wird beim Entwickeln,** bevor moocp eine Einstellung anbietet, nicht von der KI im Gespräch mit der Lehrkraft: zuerst am Moodle-Quelltext, dann im Testkurs. Die Artbeschreibung nennt den Beleg und was daran nicht belegt ist; so lässt es sich im Pull Request nachprüfen.
+- **Der Skill berät.** Er sagt zu den angebotenen Einstellungen, wofür sie da sind und worauf zu achten ist. Wo Moodles Beschriftung für sich spricht, reicht sie. Eine Einstellung, die die App ablehnt, schlägt der Skill nicht vor.
+- **Der Skill ersetzt die Liste in der App nicht.** Dass Moodle beim Speichern nebenbei etwas löscht, muss die App verhindern, auch wenn die KI den Hinweis im Skill übersieht.
+
 **Was nicht genannt ist, bleibt zu.** Bringt ein Moodle-Update ein neues Feld mit, nennt moocp der KI nur dessen Beschriftung als Lücke (A6). Wert und Auswahlmöglichkeiten gibt es nicht aus, auch nicht in abgelegten Dateien, denn dort können Namen von Personen stehen (A1). Lesen und ändern lässt sich das Feld erst, wenn jemand geprüft hat, was es enthält und bewirkt, und es in der Artbeschreibung steht. Bei unbekannten Aktivitätsarten gilt das für alle Felder außer denen, die Moodle bei jeder Aktivität gleich anbietet, etwa Name, Beschreibung und Gruppenmodus. So bleibt die Regel auch bei künftigen Moodle-Versionen und Plugins sicher.
 
 **Jede Einstellung hat eine Wirkung**, nachgesehen im Quelltext der Aktivitätsart, vor allem in ihrer Funktion `<art>_update_instance`:
@@ -52,6 +58,7 @@ Ob es schon Daten gibt, liest moocp nur am Formular ab, nie an den Daten selbst:
 
 - **Jedes Formular speichern, wenn das Zurücklesen stimmt:** Das Zurücklesen kann nicht zeigen, was Moodle an Daten von Lernenden gelöscht hat.
 - **Bei unbekannten Aktivitätsarten auch die Beschreibung ändern:** Dafür müsste das ganze Formular gespeichert werden, mit allen Gefahren oben. Für Name und Gruppenmodus hat Moodle eigene Aktionen.
+- **Alles erlauben und nur im Skill beraten:** Ein Hinweis im Skill verhindert nichts, und zu Einstellungen, die dort fehlen, gäbe es keinen.
 - **Alles erlauben und nur Gefährliches sperren:** Eine Sperrliste kennt nur, was schon jemand geprüft hat. Ein neues Feld wäre offen, bis es Schaden anrichtet.
 - **Vor dem Ändern nachsehen, ob es Antworten gibt:** Das hieße, Daten von Lernenden zu lesen (A1).
 - **Externes Tool und BigBlueButton gleich beschreiben:** Schlüssel und Namen im Formular brauchen erst eine eigene Lösung. Bis dahin gelten beide als unbekannt.

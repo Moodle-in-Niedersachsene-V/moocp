@@ -528,7 +528,7 @@ Antworten werden nicht zurückgelesen, weil die App dafür das Forum des Ziels n
 
 ### Sperrliste und Positivliste: was die App anfragen darf
 
-Jede Anfrage an Moodle – auch jedes Weiterleitungsziel – prüft die App zuerst gegen die **Sperrliste**, dann gegen die **Positivliste**. Nur was beides besteht, geht raus. Beide Listen stehen im Programmcode, nicht in einer Bitte an die KI, und sind hier zusammengefasst; maßgeblich sind [lib/moodle/sperrliste.dart](lib/moodle/sperrliste.dart) und [lib/moodle/moodle_zugang.dart](lib/moodle/moodle_zugang.dart) (Positivliste), geprüft von den Tests in `test/`.
+Jede Anfrage an Moodle – auch jedes Weiterleitungsziel – prüft die App zuerst gegen die **Sperrliste**, dann gegen die **Positivliste**. Nur was beides besteht, geht raus. Beide Listen stehen im Programmcode, nicht in einer Bitte an die KI, und sind hier zusammengefasst; maßgeblich sind [lib/moodle/sperrliste.dart](lib/moodle/sperrliste.dart) und für die Positivliste [lib/moodle/positivliste/](lib/moodle/positivliste/) sowie, für die noch nicht umgezogenen Bereiche, [lib/moodle/moodle_zugang.dart](lib/moodle/moodle_zugang.dart), geprüft von den Tests in `test/`.
 
 **Sperrliste: wird nie angefragt.** Geprüft wird die ganze Adresse samt Parametern, nicht nur der Pfad. In der Tabelle steht `…` für eine beliebige Fortsetzung, `<Modul>` für einen Aktivitätstyp (`assign`, `quiz`, `wiki` …) und `<Kontext>` für eine Zahl.
 
@@ -783,7 +783,8 @@ skills/  (Wissen: Didaktik, Regeln,        moocp (Flutter, Windows)
 | `lib/mcp/bereiche/uebertragen.dart` | das Werkzeug für die Übertragung in einem Auftrag (`uebertragen`): Beschreibung, Parameter, Lesen der Argumente |
 | `lib/mcp/bruecke.dart`, `bin/moocp_bruecke.dart` | die Brücke `moocp-bruecke` für alle KI-Werkzeuge (siehe Architektur), gebaut von `windows/bruecke.cmake`, `linux/bruecke.cmake` und `tool/mac_bau.sh` |
 | `lib/mcp/kanal.dart`, `lib/mcp/kanal_windows.dart`, `lib/plattform/datei_rechte.dart` | der Kanal zwischen Brücke und App: Unix-Socket in einem privaten Ordner (Linux, Mac) oder Named Pipe nur für das eigene Konto (Windows), Prüfung der Gegenseite auf beiden Seiten |
-| `lib/moodle/moodle_zugang.dart` | Sitzung, Anmeldung, `sesskey`, Moodle-Dienste, Positivliste |
+| `lib/moodle/moodle_zugang.dart` | Sitzung, Anmeldung, `sesskey`, Moodle-Dienste, Positivliste (Bereiche, die noch nicht nach `positivliste/` gezogen sind) |
+| `lib/moodle/positivliste/` | Positivliste je Bereich (bisher Kursbadges, `kursbadges.dart`); `erlaubt.dart` sagt, was eine Regel ist |
 | `lib/moodle/sperrliste.dart` | Sperrliste, Personenfelder |
 | `lib/moodle/kurs.dart`, `kurs_aendern.dart` | Kursstruktur lesen; Abschnitte anlegen, Sichtbarkeit, Verschieben, Löschen |
 | `lib/moodle/formular_lesen.dart`, `formular_schreiben.dart` | ein Formular vollständig in einen Ordner lesen und zurückschreiben; Aktivitäten anlegen |
@@ -1010,7 +1011,8 @@ flutter test tool/bilder_test.dart --update-goldens
 1. **Messen** im Testkurs mit einer Probe, deren Name mit `ZZ` beginnt: Welche
    Adressen, Formulare, Dienste braucht der Vorgang? Zeigt eine davon
    Personendaten? Dann nicht bauen, sondern die Sperrliste ergänzen.
-2. **Positivliste** in `moodle_zugang.dart`: jede neue Adresse so eng wie
+2. **Positivliste**: die Datei des Bereichs in `lib/moodle/positivliste/`, sonst
+   (noch) `moodle_zugang.dart`; jede neue Adresse so eng wie
    möglich (Methode, Parameter, Formularwerte), mit Zweck; im Test die
    erlaubten und die abgewiesenen Fälle. Adressen, die ein Werkzeug abruft,
    gehören außerdem in `werkzeugGet` in `test/sperrliste_test.dart` – so

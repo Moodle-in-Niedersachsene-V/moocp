@@ -33,6 +33,6 @@ const lernlandkarte = Artbeschreibung(
   mitgeaendert: {
     'placestore': {r'^svgcode$'},
   },
-  neuBeimAnlegen: {'placestore'},
+  neuBeimAnlegen: {'placestore', 'svgcode'},
   beleg: 'bycs-lp/mod_learningmap: mod_form.php, lib.php (learningmap_update_instance)',
 );

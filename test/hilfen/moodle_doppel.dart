@@ -43,6 +43,8 @@
 //                           bei Seiten, Fehlerantwort bei Diensten);
 //   [ablehnenAb]         -- Moodle lehnt ab dem n-ten Schreiben ab;
 //   [ohneAntwortAb]      -- beim n-ten Schreiben reißt die Verbindung ab;
+//   [ohneWirkungAb]      -- ab dem n-ten Schreiben meldet Moodle Erfolg ohne
+//                           Änderung ([schreibenOhneWirkung]: ab dem ersten);
 //   [schutzBei]          -- beim n-ten Schreiben eines Formulars oder Aufrufs
 //                           antwortet ein Schutzdienst, Moodle sieht nichts;
 //   [sitzungAbgelaufenBei] -- beim n-ten Schreiben eines Formulars oder
@@ -232,6 +234,9 @@ class MoodleDoppel {
   /// Moodle meldet Erfolg, ändert aber nichts.
   bool schreibenOhneWirkung = false;
 
+  /// Ebenso, aber erst ab dem n-ten Schreiben.
+  int? ohneWirkungAb;
+
   /// Die Instanzadresse des Doppels.
   Uri get basis => Uri.parse('http://127.0.0.1:${_server.port}$basispfad');
 
@@ -326,7 +331,8 @@ class MoodleDoppel {
       if (filterStatus case final status?) throw MoodleFehlerAntwort(status, 'ZZ abgelehnt');
       return false;
     }
-    if (!schreibenOhneWirkung) tun();
+    final ohneWirkung = schreibenOhneWirkung || (ohneWirkungAb != null && n >= ohneWirkungAb!);
+    if (!ohneWirkung) tun();
     return true;
   }
 

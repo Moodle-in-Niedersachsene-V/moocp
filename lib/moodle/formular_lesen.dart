@@ -47,7 +47,8 @@ import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 import 'package:path/path.dart' as p;
 
-import 'artbeschreibung/arten.dart' show Aendern, artbeschreibung, gemeinsam, offeneInhaltsfelder, wirkungVon;
+import 'artbeschreibung/arten.dart'
+    show Aendern, artbeschreibung, gemeinsam, gemeinsameMuster, offeneInhaltsfelder, wirkungVon;
 import 'auswertung.dart';
 import 'formular.dart';
 import 'formular_schreiben.dart' show linkPfad;
@@ -966,7 +967,11 @@ Future<FormularGelesen> _formularInStandLesen(
   final einstellungen = unbekannteArt
       ? [
           ...nurOffene(
-              einstellungenLesen(form), (e) => gemeinsam.containsKey(e.schluessel) || wegwerf.contains(e.schluessel)),
+              einstellungenLesen(form),
+              (e) =>
+                  gemeinsam.containsKey(e.schluessel) ||
+                  gemeinsameMuster.keys.any((m) => RegExp(m).hasMatch(e.schluessel)) ||
+                  wegwerf.contains(e.schluessel)),
           ...inhaltsZeilen(form, ausser: const {'introeditor'}),
         ]
       : beschreibung != null

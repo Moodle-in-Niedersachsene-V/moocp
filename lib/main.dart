@@ -829,7 +829,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   /// Je Profil der letzte Hinweis, weil die SSO-Sitzung nicht gespeichert oder
   /// wiederhergestellt wurde, und das letzte begonnene Speichern (E41).
   final _sitzungHinweis = <Instanz, String>{};
-  final _sitzungSpeichern = <Instanz, Future<void>>{};
+  final _sitzungSpeichern = <Instanz, Future<String?>>{};
 
   /// Das Profil, dessen Formular gerade gewählt wird und bis zur Übernahme
   /// der geladenen Daten nichts annimmt, auch solange es auf den Versuch der
@@ -1754,11 +1754,12 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     _sitzungSpeichern[instanz] = ssoSitzungFesthalten(instanz, stand).then((hinweis) {
       if (hinweis == null) {
         _sitzungHinweis.remove(instanz);
-        return;
+        return null;
       }
       final neu = _sitzungHinweis[instanz] != hinweis;
       _sitzungHinweis[instanz] = hinweis;
       if (neu && mounted && identical(instanz, _aktiv)) setState(() => _meldung = LoginMessage.warning(hinweis));
+      return hinweis;
     });
   }
 
@@ -3143,8 +3144,12 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   Future<void> _abmelden() async {
     // Eine SSO-Sitzung endet auch in Moodle (E41); dafür gibt es keinen
     // Passwortweg, der sie sonst am Leben hielte.
-    await _moodle.abmeldenInMoodle();
-    if (mounted) setState(() => _meldung = const LoginMessage.success('Abgemeldet.'));
+    final instanz = _aktiv;
+    final hinweis = await abmeldenMitHinweis(instanz.moodle, () => _sitzungSpeichern[instanz]);
+    if (!mounted) return;
+    setState(() => _meldung = hinweis == null
+        ? const LoginMessage.success('Abgemeldet.')
+        : LoginMessage.warning('Abgemeldet. $hinweis'));
   }
 
   @override

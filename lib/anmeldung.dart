@@ -310,10 +310,24 @@ Future<String?> ssoSitzungFesthalten(Instanz instanz, SsoStand? stand) async {
   }
 }
 
+/// „Abmelden“ per Klick: meldet ab und wartet, höchstens [frist], auf das
+/// Löschen der gespeicherten Sitzung ([loeschen], nach dem Abmelden gefragt).
+/// Liefert den Hinweis, wenn sie nicht gelöscht ist, sonst null.
+Future<String?> abmeldenMitHinweis(
+  MoodleZugang moodle,
+  Future<String?>? Function() loeschen, {
+  Duration frist = const Duration(seconds: 5),
+}) async {
+  await moodle.abmeldenInMoodle();
+  return await loeschen()?.timeout(frist, onTimeout: () => 'Die gespeicherte Anmeldung ist noch nicht gelöscht.');
+}
+
 /// Stellt beim Start oder Profilwechsel die gespeicherte SSO-Sitzung dieses
 /// Profils wieder her (E41, #638). Ein Profil mit Passwort oder ohne Haken hat
-/// keine; was dort noch liegt, wird gelöscht. [beginnt] läuft, sobald es etwas
-/// zu prüfen gibt. Liefert den Hinweis für die Lehrkraft, wenn die Anmeldung
+/// keine; was dort noch liegt, wird gelöscht. [beginnt] läuft, wenn etwas
+/// gespeichert ist, vor dem Griff zum Schlüsselbund: Der kann auf das Entsperren
+/// warten, und das Formular soll so lange nichts annehmen. Hat sich derweil
+/// Profil oder Anmeldung trotzdem geändert, wird nichts wiederhergestellt. Liefert den Hinweis für die Lehrkraft, wenn die Anmeldung
 /// nicht gelang, sonst null (auch ohne gespeicherte Sitzung). Endet nie mit
 /// einem Fehler.
 Future<String?> ssoSitzungWiederherstellen(Instanz instanz, {void Function()? beginnt}) async {
@@ -324,18 +338,27 @@ Future<String?> ssoSitzungWiederherstellen(Instanz instanz, {void Function()? be
   if (profil.anmeldeart != Anmeldeart.sso || !profil.anmeldungAufrechterhalten) {
     return ssoSitzungFesthalten(instanz, null);
   }
+  final anmeldeStand = instanz.moodle.anmeldeStand;
   final SsoStand? stand;
   try {
+    if (!await Anmeldedaten.sitzungVorhanden(kennung: profil.kennung, adresse: profil.adresse)) return null;
+    beginnt?.call();
     stand = await Anmeldedaten.sitzungLaden(kennung: profil.kennung, adresse: profil.adresse);
   } catch (e) {
     protokoll.eintrag(Art.fehler, 'Gespeicherte SSO-Sitzung nicht gelesen (${e.runtimeType})');
     final grund = e is SchluesselbundFehler ? ' ${e.meldung}' : '';
     return 'Die gespeicherte Anmeldung ließ sich nicht lesen; bitte im Browser anmelden.$grund';
   }
-  if (stand == null) return null;
+  final jetzt = instanz.dienst.profil;
+  if (stand == null ||
+      jetzt.anmeldeart != Anmeldeart.sso ||
+      !jetzt.anmeldungAufrechterhalten ||
+      jetzt.adresse != profil.adresse ||
+      instanz.moodle.anmeldeStand != anmeldeStand) {
+    return null;
+  }
   instanz.moodle.ssoAufrechterhalten = true;
   protokoll.eintrag(Art.anmeldung, 'Melde mit der gespeicherten SSO-Sitzung an');
-  beginnt?.call();
   try {
     if (await instanz.moodle.ssoWiederherstellen(profil.adresse, stand.cookies)) return null;
   } on NichtAngemeldet {

@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_secure_storage/test/test_flutter_secure_storage_platform.dart';
 // ignore: depend_on_referenced_packages
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -333,6 +334,64 @@ void main() {
     expect(await gespeichert(), isNull);
   });
 
+  // Das Lesen aus dem Schlüsselbund kann dauern (Entsperren): Was die
+  // Lehrkraft inzwischen tut, geht vor.
+  for (final fall in ['Haken weg', 'Adresse geändert', 'Anmeldung von Hand']) {
+    test('während des Lesens $fall: keine Wiederherstellung', () async {
+      await anmelden(start(profil()));
+      await gespeichert();
+      final speicher = _LesenWartet({_schluessel: (await gespeichert())!});
+      FlutterSecureStoragePlatform.instance = speicher;
+      final neu = start(profil());
+      var gesperrt = false;
+      final lauf = ssoSitzungWiederherstellen(neu, beginnt: () => gesperrt = true);
+      await speicher.gelesen.future;
+      expect(gesperrt, isTrue, reason: 'das Formular ist vor dem Lesen gesperrt');
+      if (fall == 'Haken weg') {
+        neu.dienst.profil = profil(haken: false);
+        neu.moodle.ssoAufrechterhaltenAendern(false);
+      } else if (fall == 'Adresse geändert') {
+        neu.dienst.profil = profil(adresse: '$basis/schule');
+      } else {
+        await neu.moodle.anmelden('https://moodle.schule.example', '', '').catchError((_) {});
+      }
+      anfragen.clear();
+      speicher.weiter.complete();
+      expect(await lauf, isNull);
+      expect(neu.moodle.angemeldet, isFalse);
+      expect(anfragen, isEmpty);
+      if (fall == 'Haken weg') expect(neu.moodle.ssoAufrechterhalten, isFalse);
+    });
+  }
+
+  test('ohne gespeicherte Sitzung wird nichts gesperrt', () async {
+    var gesperrt = false;
+    await ssoSitzungWiederherstellen(start(profil()), beginnt: () => gesperrt = true);
+    expect(gesperrt, isFalse);
+  });
+
+  test('scheitert das Löschen beim Abmelden, kommt der Hinweis zurück', () async {
+    final i = start(profil());
+    Future<String?>? speichern;
+    i.moodle.ssoStandGeaendert = (stand) => speichern = ssoSitzungFesthalten(i, stand);
+    await anmelden(i);
+    await speichern;
+    Anmeldedaten.schluesselbundPruefer = () async => Schluesselbund.gesperrt;
+    Anmeldedaten.schluesselbundEntsperrer = () async => Schluesselbund.gesperrt;
+    final hinweis = await abmeldenMitHinweis(i.moodle, () => speichern);
+    expect(i.moodle.angemeldet, isFalse);
+    if (Platform.isLinux) expect(hinweis, contains('nicht löschen'));
+  });
+
+  test('ein hängender Speicher hält das Abmelden nicht auf', () async {
+    final hinweis = await abmeldenMitHinweis(
+      start(profil()).moodle,
+      () => Completer<String?>().future,
+      frist: const Duration(milliseconds: 10),
+    );
+    expect(hinweis, contains('noch nicht gelöscht'));
+  });
+
   test('die Startrunde stellt auch ein Profil im Hintergrund wieder her', () async {
     await anmelden(start(profil()));
     await gespeichert();
@@ -361,4 +420,18 @@ class _SchreibenScheitert extends FlutterSecureStoragePlatform {
   Future<void> deleteAll({required Map<String, String> options}) async {}
   @override
   Future<Map<String, String>> readAll({required Map<String, String> options}) async => {};
+}
+
+/// Ein sicherer Speicher, dessen Lesen erst auf [weiter] antwortet.
+class _LesenWartet extends TestFlutterSecureStoragePlatform {
+  _LesenWartet(super.data);
+  final gelesen = Completer<void>();
+  final weiter = Completer<void>();
+  @override
+  Future<String?> read({required String key, required Map<String, String> options}) async {
+    final wert = await super.read(key: key, options: options);
+    if (!gelesen.isCompleted) gelesen.complete();
+    await weiter.future;
+    return wert;
+  }
 }

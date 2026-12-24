@@ -199,9 +199,6 @@ class MoodleAnmeldungAbgelehnt extends MoodleFehler {
   MoodleAnmeldungAbgelehnt(super.meldung);
 }
 
-/// Die Sitzung einer SSO-Anmeldung (E41) ist abgelaufen und die Lehrkraft hat
-/// sich nicht neu angemeldet. Ein Passwort gibt es nicht, mit dem die App sich
-/// neu anmelden könnte; die Lehrkraft meldet sich im Browser neu an.
 /// Die Prüfung einer übernommenen Sitzung ([MoodleZugang._ssoPruefen]) hat
 /// eindeutig ergeben, dass sie nicht angemeldet ist: Formular, Gast oder eine
 /// Umleitung (#638).
@@ -209,6 +206,9 @@ class _SitzungNichtAngenommen extends MoodleFehler {
   _SitzungNichtAngenommen(super.meldung);
 }
 
+/// Die Sitzung einer SSO-Anmeldung (E41) ist abgelaufen und die Lehrkraft hat
+/// sich nicht neu angemeldet. Ein Passwort gibt es nicht, mit dem die App sich
+/// neu anmelden könnte; die Lehrkraft meldet sich im Browser neu an.
 class SsoSitzungAbgelaufen extends MoodleFehler {
   SsoSitzungAbgelaufen()
     : super(
@@ -3352,6 +3352,12 @@ class MoodleZugang {
   /// mehr.
   int _abmeldungen = 0;
 
+  int _anmeldungen = 0;
+
+  /// Ändert sich mit jedem Anmeldeversuch und jedem Abmelden: Wer vorher
+  /// gewartet hat, sieht daran, dass er überholt ist.
+  int get anmeldeStand => _anmeldungen + _abmeldungen;
+
   /// Der Haken wurde gesetzt oder weggenommen.
   void ssoAufrechterhaltenAendern(bool an) {
     ssoAufrechterhalten = an;
@@ -3695,6 +3701,7 @@ class MoodleZugang {
     String passwort, {
     String? erwarteteInstanzadresse,
   }) async {
+    _anmeldungen++;
     final b = Instanzadresse.ausAnmeldung(adresse);
     if (b == null) throw MoodleFehler(Instanzadresse.inputProblem(adresse)!);
     // Ohne Angaben gar nicht erst fragen: Jeder Fehlversuch zählt bei Moodle

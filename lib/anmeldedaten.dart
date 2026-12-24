@@ -364,6 +364,15 @@ class Anmeldedaten {
         await _geschrieben(prefs.setString(_schluessel(_sitzungStand, kennung), _gespeichert));
       });
 
+  /// Ob für dieses Profil eine SSO-Sitzung gespeichert ist, ohne den sicheren
+  /// Speicher anzufassen.
+  static Future<bool> sitzungVorhanden({required String kennung, required String adresse}) =>
+      _nacheinander(kennung, () async {
+        if (_ohneSpeicher(kennung, adresse)) return false;
+        final prefs = await SharedPreferences.getInstance();
+        return prefs.getString(_schluessel(_sitzungStand, kennung)) != null;
+      });
+
   /// Die gespeicherte SSO-Sitzung, nur wenn sie zur Instanzadresse von
   /// [adresse] gehört; gehört sie nicht dazu oder ist sie unbrauchbar, wird sie
   /// gelöscht. Wirft [SchluesselbundFehler] bei unbenutzbarem Schlüsselbund.

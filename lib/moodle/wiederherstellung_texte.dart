@@ -31,45 +31,12 @@ import 'package:archive/archive.dart';
 import 'package:html/parser.dart' as html_parser;
 import 'package:xml/xml.dart';
 
+import 'artbeschreibung/arten.dart' show artbeschreibung;
 import 'formular_lesen.dart' show hauptformular;
 import 'moodle_zugang.dart';
 import 'sicherung.dart';
 import 'wiederherstellung_anhaenge.dart' show sicherungsquelleLesen;
 import 'wiederherstellung_regeln.dart' show WiederhergestellteAktivitaet, archivAktivitaetsElemente;
-
-/// Ein Textfeld einer Art: Element in `<modul>.xml`, Feld im Formular, Anzeigename im Bericht.
-typedef _Feld = ({String element, String formular, String anzeige});
-
-const _beschreibung = (element: 'intro', formular: 'introeditor[text]', anzeige: 'Beschreibung');
-
-const Map<String, List<_Feld>> _felder = {
-  'page': [_beschreibung, (element: 'content', formular: 'page[text]', anzeige: 'Seiteninhalt')],
-  'label': [_beschreibung],
-  'assign': [_beschreibung, (element: 'activity', formular: 'activityeditor[text]', anzeige: 'Aufgabentext')],
-  'folder': [_beschreibung],
-  'url': [_beschreibung],
-  'resource': [_beschreibung],
-  'quiz': [_beschreibung],
-  'qbank': [_beschreibung],
-  'wiki': [_beschreibung],
-  'board': [_beschreibung],
-  'kanban': [_beschreibung],
-  'checklist': [_beschreibung],
-  'questionnaire': [_beschreibung],
-  'subsection': [_beschreibung],
-  'subcourse': [_beschreibung],
-  'book': [_beschreibung],
-};
-
-/// Texte, die zur Art gehören, aber nicht in einem Feld ihres Formulars stehen.
-const Map<String, String> _ungelesen = {
-  'book': 'Kapitel',
-  'wiki': 'Wikiseiten',
-  'board': 'Karten',
-  'kanban': 'Karten',
-  'checklist': 'Listenpunkte',
-  'questionnaire': 'Fragen',
-};
 
 /// Ergebnis für alle Aktivitäten zusammen.
 class TextPruefung {
@@ -104,8 +71,8 @@ String? _kind(XmlElement e, String name) => e.getElement(name)?.innerText;
 /// [QuellTexte.luecke] ist gesetzt.
 QuellTexte quelltexteAus(Uint8List mbz, {required String modul, required String titel}) {
   QuellTexte luecke(String grund) => QuellTexte(const {}, luecke: grund);
-  final felder = _felder[modul];
-  if (felder == null) return luecke('Texte dieser Art werden nicht verglichen');
+  final felder = artbeschreibung(modul)?.sicherungstexte ?? const [];
+  if (felder.isEmpty) return luecke('Texte dieser Art werden nicht verglichen');
   final Map<String, Uint8List> dateien;
   try {
     final tar = TarDecoder().decodeBytes(const GZipDecoder().decodeBytes(mbz));
@@ -222,7 +189,7 @@ bool unbekannterPlatzhalter(String normalisiert) => _restToken.hasMatch(normalis
     return (befunde: ['$name: Prüflücke: Bearbeitungsformular nicht lesbar'], abweichend: false);
   }
   final instanzen = [?quelle.wwwroot, ...zielInstanzen];
-  for (final f in _felder[modul]!) {
+  for (final f in artbeschreibung(modul)!.sicherungstexte) {
     final q = textNormalisiert(quelle.felder[f.formular] ?? '', instanzen: instanzen);
     final z = ziel[f.formular];
     if (unbekannterPlatzhalter(q)) {
@@ -234,7 +201,7 @@ bool unbekannterPlatzhalter(String normalisiert) => _restToken.hasMatch(normalis
       befunde.add('$name: Feld „${f.anzeige}" weicht von der Quelle ab');
     }
   }
-  final offen = _ungelesen[modul];
+  final offen = artbeschreibung(modul)?.ungeleseneTexte;
   if (offen != null) befunde.add('$name: Prüflücke: $offen nicht verglichen');
   return (befunde: befunde, abweichend: abweichend);
 }

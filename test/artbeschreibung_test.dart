@@ -1,22 +1,14 @@
-// Artbeschreibungen (E50, #648): vollständig, deckungsgleich mit den bisherigen
-// Aufzählungen, und sie öffnen keine Adresse.
+// Artbeschreibungen (E50): vollständig, passend zur Positivliste, und sie öffnen
+// keine Adresse.
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/moodle/artbeschreibung/arten.dart';
 import 'package:moocp/moodle/formular.dart'
-    show gruppenauswahlSchluessel, gruppenlimitsSchluessel, targetCourseKey, wichtigeEinstellungen;
-import 'package:moocp/moodle/formular_schreiben.dart' show pflichtfeld, typName;
+    show gruppenauswahlSchluessel, gruppenlimitsSchluessel, targetCourseKey;
 import 'package:moocp/moodle/geheimfelder.dart';
-import 'package:moocp/moodle/instance_offer.dart' show neverInChooser;
-import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/moodle/overall_feedback.dart' show overallFeedbackKey;
-import 'package:moocp/moodle/wiederherstellung_regeln.dart' show inhaltsModule;
-
-Set<String> _mit(Aendern a) => {
-      for (final b in artbeschreibungen)
-        if (b.aendern == a) b.modul,
-    };
+import 'package:moocp/moodle/positivliste/aktivitaeten.dart' as positivliste;
 
 void main() {
   test('jede Artbeschreibung nennt jede Angabe', () {
@@ -52,43 +44,45 @@ void main() {
     expect(artbeschreibung('lti'), isNull);
   });
 
-  test('Artbeschreibungen und bisherige Aufzählungen stimmen überein', () {
-    final beschrieben = {for (final b in artbeschreibungen) b.modul};
-    expect(beschrieben, {
-      ...MoodleZugang.anlegbareModule,
-      ...MoodleZugang.optionsModule.keys,
-      ...MoodleZugang.nurGruppenModule,
-    });
-    expect({
-      for (final b in artbeschreibungen)
-        if (b.anlegen != Anlegen.nein) b.modul,
-    }, MoodleZugang.anlegbareModule);
-    expect(_mit(Aendern.alleEinstellungen), MoodleZugang.schreibbareModule);
-    expect(_mit(Aendern.nurOptionen), MoodleZugang.optionsModule.keys.toSet());
-    expect(_mit(Aendern.nurGruppen), MoodleZugang.nurGruppenModule);
+  // E50: Die Positivliste nennt ihre Modulnamen selbst; hier halten beide Seiten zusammen.
+  test('die Positivliste öffnet die Formulare genau der beschriebenen Arten', () {
+    expect({for (final b in artbeschreibungen) b.modul},
+        {...positivliste.anlegbareModule, ...positivliste.optionsModule, ...positivliste.nurGruppenModule});
+    expect(anlegbareArten, positivliste.anlegbareModule);
+    expect(artenMit(Aendern.alleEinstellungen), positivliste.schreibbareModule);
+    expect(artenMit(Aendern.nurOptionen), positivliste.optionsModule);
+    expect(artenMit(Aendern.nurGruppen), positivliste.nurGruppenModule);
+  });
 
+  // Auch ein Kennwort öffnet keine Beschreibung: Die Menge steht in geheimfelder.dart.
+  test('Wegwerfkennwörter sind genau die aus E49', () {
+    expect(wegwerfkennwoerter, {
+      'quiz': {'quizpassword', 'seb_quitpassword'},
+      'lesson': {'password'},
+    });
     for (final b in artbeschreibungen) {
-      final m = b.modul;
-      final aenderbar = {
-        for (final MapEntry(:key, :value) in b.einstellungen.entries)
-          if (value.wirkung != Wirkung.gesperrt) key,
-      };
-      if (b.aendern == Aendern.nurOptionen) {
-        expect(aenderbar, MoodleZugang.optionsModule[m], reason: m);
-        expect(b.muster, isEmpty, reason: m);
-      }
-      if (b.aendern == Aendern.nurGruppen) {
-        expect(aenderbar, MoodleZugang.nurGruppenAenderbar.toSet(), reason: m);
-        expect(b.muster, isEmpty, reason: m);
-      }
-      expect(typName(m), b.bezeichnung);
-      expect(b.wegwerfkennwoerter, wegwerfkennwoerter[m] ?? <String>{}, reason: m);
-      expect(b.pflichtfeld, pflichtfeld[m], reason: m);
-      expect(b.nurInhalte, inhaltsModule.contains(m), reason: m);
-      expect(!b.inAktivitaetsauswahl, neverInChooser.contains(m), reason: m);
-      expect(b.wichtig, wichtigeEinstellungen[m] ?? const <String>[], reason: m);
+      expect(b.wegwerfkennwoerter, wegwerfkennwoerter[b.modul] ?? <String>{}, reason: b.modul);
     }
-    // Was die Werkzeuge heute neben den Formularfeldern setzen oder ablehnen.
+  });
+
+  test('was sich nur in Teilen ändern lässt, ist eng und ohne Muster', () {
+    expect(artbeschreibung('collabora')!.aenderbar, {'groupmode', 'groupingid', 'availabilityconditionsjson'});
+    expect(artbeschreibung('choicegroup')!.aenderbar, {
+      'name', 'showdescription', 'multipleenrollmentspossible', 'maxenrollments', 'showresults', 'publish',
+      'allowupdate', 'showunanswered', 'onlyactive', 'limitanswers', 'sortgroupsby',
+      'defaultgroupdescriptionstate', 'timerestrict', 'timeopen', 'timeclose', 'groupmode', 'groupingid',
+      'gruppenauswahl', 'gruppenlimits', 'availabilityconditionsjson',
+    });
+    expect(artbeschreibung('lightboxgallery')!.aenderbar, {
+      'name', 'showdescription', 'perpage', 'captionfull', 'captionpos', 'sortby', 'autoresizegroup', 'resize',
+      'comments', 'ispublic', 'extinfo', 'availabilityconditionsjson',
+    });
+    for (final m in [...artenMit(Aendern.nurOptionen), ...artenMit(Aendern.nurGruppen)]) {
+      expect(artbeschreibung(m)!.muster, isEmpty, reason: m);
+    }
+  });
+
+  test('die Schlüssel, die Werkzeuge neben den Formularfeldern setzen oder ablehnen, sind beschrieben', () {
     expect(artbeschreibung('choicegroup')!.einstellungen.keys,
         containsAll([gruppenauswahlSchluessel, gruppenlimitsSchluessel]));
     expect(artbeschreibung('subcourse')!.einstellungen.keys, contains(targetCourseKey));

@@ -816,21 +816,6 @@ String? targetCourseBlocker(dom.Element form, Felder f) {
   return null;
 }
 
-/// Welche Einstellungen die Übersicht zeigt; der Rest steht in
-/// einstellungen.json.
-const Map<String, List<String>> wichtigeEinstellungen = {
-  'assign': [
-    'allowsubmissionsfromdate',
-    'duedate',
-    'cutoffdate',
-    'gradingduedate',
-    'submissionplugins',
-    'assignsubmission_file_maxfiles',
-    'grade',
-    'teamsubmission',
-  ],
-  'choicegroup': ['limitanswers'],
-  'subcourse': [targetCourseKey, 'fetchpercentage', 'instantredirect', 'blankwindow'],
-};
-
+/// Die Einstellungen, die die Übersicht immer zeigt, neben denen der
+/// Artbeschreibung; der Rest steht in einstellungen.json.
 const List<String> immerZeigen = ['visible', 'availabilityconditionsjson'];

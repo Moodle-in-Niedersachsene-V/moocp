@@ -12,6 +12,7 @@ import 'unterkurs.dart';
 import 'zusammenarbeit.dart';
 
 export 'artbeschreibung.dart';
+export 'gemeinsam.dart' show gruppenFelder;
 
 final List<Artbeschreibung> artbeschreibungen = List.unmodifiable([
   textseite,
@@ -37,4 +38,12 @@ final List<Artbeschreibung> artbeschreibungen = List.unmodifiable([
 ]);
 
 /// Null: unbekannte Aktivitätsart.
-Artbeschreibung? artbeschreibung(String modul) => artbeschreibungen.where((b) => b.modul == modul).firstOrNull;
+Artbeschreibung? artbeschreibung(String? modul) => artbeschreibungen.where((b) => b.modul == modul).firstOrNull;
+
+/// Die Arten mit [aendern], in der Reihenfolge von [artbeschreibungen].
+Set<String> artenMit(Aendern aendern) =>
+    {for (final b in artbeschreibungen) if (b.aendern == aendern) b.modul};
+
+/// Die Arten, die ein Werkzeug anlegen kann.
+final Set<String> anlegbareArten = Set.unmodifiable(
+    [for (final b in artbeschreibungen) if (b.anlegen != Anlegen.nein) b.modul]);

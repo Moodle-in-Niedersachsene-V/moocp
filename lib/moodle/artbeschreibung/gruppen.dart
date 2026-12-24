@@ -8,10 +8,15 @@ const _wahl = Einstellung.personen('Ändert, wer welche Gruppe wählen oder die 
 const _sichtbar = Einstellung.personen('Ändert, was Lernende über die Wahl der anderen sehen.');
 const _zeit = Einstellung.personen('Ändert, wann gewählt werden kann.');
 
+// `generallimitation` fehlt mit Absicht: Moodle speichert das Feld nicht; im
+// Browser füllt es nur per Schaltfläche die versteckten `group_<id>_limit`-Felder.
+// Die setzt `gruppenlimits` (formular.dart), nur für die ausgewählten Gruppen;
+// die Auswahl selbst setzt `gruppenauswahl` aus Gruppen, die es im Kurs schon gibt.
 const gruppenwahl = Artbeschreibung(
   modul: 'choicegroup',
   bezeichnung: 'Gruppenwahl',
   lesen: {'aktivitaet_lesen'},
+  eigeneWerkzeuge: {},
   anlegen: Anlegen.nein,
   aendern: Aendern.nurOptionen,
   einstellungen: {
@@ -43,6 +48,8 @@ const gruppenwahl = Artbeschreibung(
   nurInhalte: false,
   inAktivitaetsauswahl: true,
   wichtig: ['limitanswers'],
+  sicherungstexte: [],
+  ungeleseneTexte: null,
   beleg: 'ndunand/moodle-mod_choicegroup: mod_form.php, lib.php (choicegroup_update_instance)',
 );
 
@@ -50,6 +57,7 @@ const collabora = Artbeschreibung(
   modul: 'collabora',
   bezeichnung: 'Collabora',
   lesen: {'aktivitaet_lesen'},
+  eigeneWerkzeuge: {},
   anlegen: Anlegen.nein,
   aendern: Aendern.nurGruppen,
   einstellungen: gruppenEinstellungen,
@@ -61,5 +69,7 @@ const collabora = Artbeschreibung(
   nurInhalte: false,
   inAktivitaetsauswahl: true,
   wichtig: [],
+  sicherungstexte: [],
+  ungeleseneTexte: null,
   beleg: 'nur die Felder aus moodleform_mod; der Quelltext von mod_collabora ist nicht nachgesehen (E33)',
 );

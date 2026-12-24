@@ -16,10 +16,11 @@ import 'package:path/path.dart' as p;
 import 'package:xml/xml.dart';
 
 import '../codewarnung.dart';
+import 'artbeschreibung/arten.dart' show Aendern, anlegbareArten, artbeschreibung, artenMit;
 import 'elemente.dart' show codeImText, codeInDatei, elementFehler, hatKopf, istElementdatei;
 import 'instanzadresse.dart';
 import 'kurs.dart' show istModulname;
-import 'moodle_zugang.dart' show MoodleZugang, MoodleFehler;
+import 'moodle_zugang.dart' show MoodleFehler;
 import 'sicherung_regeln.dart' show nutzerdatenOptionen;
 import 'wiederherstellung_fragen.dart' show QuizFrage, quizFragenAusXml;
 
@@ -506,11 +507,11 @@ String? _personenInDateien(Map<String, Uint8List> dateien) {
 }
 
 /// Die Aktivitätsarten unter [module], die Eingaben von Lernenden tragen können und für die
-/// die Prüfung keinen Dateiaufbau kennt: weder reine Inhaltsart ([inhaltsModule]) noch
+/// die Prüfung keinen Dateiaufbau kennt: weder reine Inhaltsart ([_nurInhalte]) noch
 /// in [lernendenEintraege]. Ohne Doppelte, sortiert.
 List<String> archivUngepruefteArten(Iterable<String> module) => {
       for (final m in module)
-        if (m.isNotEmpty && !inhaltsModule.contains(m) && !lernendenEintraege.containsKey(m)) m,
+        if (m.isNotEmpty && !_nurInhalte(m) && !lernendenEintraege.containsKey(m)) m,
     }.toList()
       ..sort();
 
@@ -864,7 +865,7 @@ bool _sperrt(DoppelstartEintrag e, int kurs) => switch (e.stand) {
 /// Typen außerhalb der Positivliste (nicht schreibbar) werden nicht
 /// verifiziert. Liefert den Prüflücke-Text oder null, wenn alle schreibbar sind.
 String? nichtSchreibbarePruefluecke(Iterable<String> moduln) {
-  final nein = {for (final m in moduln) if (!MoodleZugang.schreibbareModule.contains(m)) m}.toList()..sort();
+  final nein = {for (final m in moduln) if (!artenMit(Aendern.alleEinstellungen).contains(m)) m}.toList()..sort();
   if (nein.isEmpty) return null;
   return 'Prüflücke: Inhalt und Anhänge von ${nein.map((m) => 'Typ „$m"').join(', ')} sind nicht gegengeprüft '
       '(der Typ ist nicht schreibbar, sein Formular wird nicht gelesen); nicht verifiziert.';
@@ -899,26 +900,10 @@ String verwaltungsNachfrage({
 Iterable<XmlElement> archivAktivitaetsElemente(XmlDocument doc) =>
     doc.findAllElements('activity').where((a) => a.getElement('modulename') != null);
 
-/// Aktivitätsarten, die nur Inhalte der Lehrkraft tragen und keine Daten von
-/// Lernenden aufnehmen: Textseite, Textfeld, Link, Datei, Verzeichnis, Buch,
-/// Unterabschnitt, Fragensammlung, Lernlandkarte. Alles andere kann welche
-/// enthalten (Abgaben, Forenbeiträge, Testversuche, Wiki- und Boardbeiträge,
-/// Abhaklisten, Bewertungen, Umfrageantworten ...) -- und schon der Name der Art
-/// sagt nicht verlässlich, ob es so ist (ein Zusatzmodul, das moocp nicht
-/// kennt). Deshalb gilt die Umkehrung: Verdächtig ist, was nicht ausdrücklich
-/// hier steht. Die Liste ist bewusst kurz; eine Art kommt erst hinein, wenn
-/// feststeht, dass sie keine Eingaben von Lernenden speichert.
-const Set<String> inhaltsModule = {
-  'page',
-  'label',
-  'url',
-  'resource',
-  'folder',
-  'book',
-  'subsection',
-  'qbank',
-  'learningmap',
-};
+/// Ob die Art nur Inhalte der Lehrkraft trägt. Verdächtig ist, was nicht
+/// ausdrücklich so beschrieben ist: Schon der Name der Art sagt nicht
+/// verlässlich, ob sie Eingaben von Lernenden speichert.
+bool _nurInhalte(String modul) => artbeschreibung(modul)?.nurInhalte ?? false;
 
 /// Eine Aktivität des Zielkurses, die ein löschender Weg entfernt.
 typedef LoeschAktivitaet = ({int cmid, String modul, String name});
@@ -929,7 +914,7 @@ typedef LoeschAktivitaet = ({int cmid, String modul, String name});
 class LoeschHinweis {
   const LoeschHinweis({required this.lernendendaten, required this.nichtUnterstuetzt});
 
-  /// Die Art ist keine reine Inhaltsart ([inhaltsModule]): Sie kann Abgaben,
+  /// Die Art ist keine reine Inhaltsart ([_nurInhalte]): Sie kann Abgaben,
   /// Beiträge, Versuche oder Bewertungen von Lernenden enthalten.
   final bool lernendendaten;
 
@@ -947,12 +932,11 @@ class LoeschHinweis {
 }
 
 /// Bewertet die Art einer Aktivität für die Löschliste. „Unterstützt" sind die
-/// Arten, die moocp anlegen und ändern kann ([MoodleZugang.anlegbareModule]:
-/// schreibbar plus Lernlandkarte, die ihr eigenes Werkzeug hat); die
-/// Gruppen-Ausnahmen (`nurGruppenModule`) zeigen ihren Inhalt nicht.
+/// Arten, die moocp anlegen und ändern kann ([anlegbareArten]); die nur in
+/// Teilen änderbaren zeigen ihren Inhalt nicht.
 LoeschHinweis loeschHinweis(String modul) => LoeschHinweis(
-      lernendendaten: !inhaltsModule.contains(modul),
-      nichtUnterstuetzt: !MoodleZugang.anlegbareModule.contains(modul),
+      lernendendaten: !_nurInhalte(modul),
+      nichtUnterstuetzt: !anlegbareArten.contains(modul),
     );
 
 /// Die Adresse einer Aktivität in Moodle, damit die Lehrkraft sie vor dem

@@ -6,6 +6,7 @@ import 'dart:io' show gzip;
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moocp/moodle/artbeschreibung/arten.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/moodle/wiederherstellung.dart' show behaltenFelder, loeschGruppenBauen;
 import 'package:moocp/moodle/wiederherstellung_regeln.dart';
@@ -510,11 +511,11 @@ void main() {
 
   group('Löschliste vor dem Ersetzen', () {
     test('die reinen Inhaltsarten sind genau diese neun', () {
-      expect(inhaltsModule, {'page', 'label', 'url', 'resource', 'folder', 'book', 'subsection', 'qbank', 'learningmap'});
+      expect({for (final b in artbeschreibungen) if (b.nurInhalte) b.modul}, {'page', 'label', 'url', 'resource', 'folder', 'book', 'subsection', 'qbank', 'learningmap'});
     });
 
     test('Inhaltsarten fallen nicht auf', () {
-      for (final m in inhaltsModule) {
+      for (final m in [for (final b in artbeschreibungen) if (b.nurInhalte) b.modul]) {
         expect(loeschHinweis(m).auffaellig, isFalse, reason: m);
         expect(loeschHinweis(m).text, isEmpty, reason: m);
       }
@@ -531,7 +532,7 @@ void main() {
       for (final m in ['forum', 'glossary', 'choice', 'data', 'collabora', 'choicegroup', 'zzfremd']) {
         expect(loeschHinweis(m).nichtUnterstuetzt, isTrue, reason: m);
       }
-      for (final m in [...MoodleZugang.schreibbareModule, 'learningmap']) {
+      for (final m in [...artenMit(Aendern.alleEinstellungen), 'learningmap']) {
         expect(loeschHinweis(m).nichtUnterstuetzt, isFalse, reason: m);
       }
     });

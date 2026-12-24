@@ -47,6 +47,7 @@ import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 import 'package:path/path.dart' as p;
 
+import 'artbeschreibung/arten.dart' show Aendern, artbeschreibung;
 import 'auswertung.dart';
 import 'formular.dart';
 import 'formular_schreiben.dart' show linkPfad;
@@ -339,14 +340,14 @@ class FormularGelesen {
     // nicht wie ein stiller Erfolg aussieht.
     if (ziel.art == Zielart.aktivitaet &&
         modul != null &&
-        modul != 'learningmap' &&
-        !MoodleZugang.schreibbareModule.contains(modul)) {
+        !const {Aendern.alleEinstellungen, Aendern.eigenesWerkzeug}
+            .contains(artbeschreibung(modul)?.aendern)) {
       b.writeln(
-        MoodleZugang.optionsModule.containsKey(modul)
+        artbeschreibung(modul)?.aendern == Aendern.nurOptionen
             ? 'Prüflücke: Beschreibung und normale Optionen bestehender Aktivitäten sind änderbar. '
                   '${modul == 'choicegroup' ? 'Die ausgewählten Gruppen setzt die Einstellung gruppenauswahl, ihre Obergrenzen gruppenlimits. ' : ''}'
                   'Bilder und Dateien ändern sowie Anlegen werden nicht unterstützt.'
-            : MoodleZugang.nurGruppenModule.contains(modul)
+            : artbeschreibung(modul)?.aendern == Aendern.nurGruppen
             ? 'Prüflücke: Typ „$modul" ändert aendern nur in Gruppenmodus (groupmode), Gruppierung '
                   '(groupingid) und Voraussetzungen (availabilityconditionsjson); alles andere ist gelesen, nicht änderbar. '
                   'Die Verweisprüfung erfasst nur Textfelder; Auswahlfelder werden nicht geprüft.'
@@ -409,7 +410,7 @@ class FormularGelesen {
       }
     }
     b.write(uebersichtText(auswertungen, dateiinfo));
-    final zeigen = [...?wichtigeEinstellungen[modul], gruppenauswahlSchluessel, gruppenlimitsSchluessel, ...gruppierungsSchluessel, ...immerZeigen];
+    final zeigen = [...?artbeschreibung(modul)?.wichtig, gruppenauswahlSchluessel, gruppenlimitsSchluessel, ...gruppierungsSchluessel, ...immerZeigen];
     final wichtig = [
       for (final k in zeigen) ...einstellungen.where((e) => e.schluessel == k),
     ];

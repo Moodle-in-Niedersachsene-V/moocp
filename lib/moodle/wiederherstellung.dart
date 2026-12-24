@@ -31,6 +31,7 @@ import 'package:html/parser.dart' as html_parser;
 import '../codewarnung.dart';
 import '../freigabe.dart';
 import '../protokoll.dart';
+import 'artbeschreibung/arten.dart' show Aendern, artenMit;
 import 'codeausnahme.dart';
 import 'formular.dart';
 import 'formular_lesen.dart';
@@ -1189,7 +1190,7 @@ Future<String> _gegenlesen(
   // Die übrigen werden unabhängig davon geprüft; das Ungeprüfte nennt nichtSchreibbarePruefluecke.
   final lesbar = bestaetigt == null
       ? const <int>[]
-      : [for (final cmid in bestaetigt) if (MoodleZugang.schreibbareModule.contains(jetzt.nachCmid[cmid]!.modul)) cmid];
+      : [for (final cmid in bestaetigt) if (artenMit(Aendern.alleEinstellungen).contains(jetzt.nachCmid[cmid]!.modul)) cmid];
   vorgaenge.pruefeBindung(vg);
   final anhang = lesbar.isEmpty
       ? null

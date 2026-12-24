@@ -38,6 +38,8 @@ Nach einem neuen Thema liest die App nur den eigenen Beitrag zurück und meldet 
 
 Mit `sichern_aktivitaet` und `sichern_auswahl` legt die App eine Sicherungsdatei ohne Daten von Lernenden im Sicherungsordner ab, `wiederherstellen_datei` spielt sie in einen neuen oder vorhandenen Kurs zurück, und `uebertragen` bringt eine Auswahl in einem Auftrag in mehrere Kurse derselben Instanz. Enthält die Kopie einen Test (Duplizieren, Wiederherstellen, Übertragen), nennt die Antwort, woher seine Fragen kommen; ruf vor Änderungen an seinen Fragen `test_lesen` auf (Skill `moodle-fragen`). Vor jedem Wiederherstellen und jeder Übertragung steht ein Plan im Chat, der Weg, Zielkurse und die Sichtbarkeit der neuen Inhalte nennt; ein Weg, der Inhalte ersetzt, löscht alles im Zielkurs. „Läuft weiter“ nach der Antwortfrist ist kein Fehler und kein Abbruch: Frage mit dem Statuswerkzeug (`sicherung_status`, `wiederherstellung_status`) und derselben Nummer weiter und sende den Auftrag nie erneut. **Lies vor jedem Sichern, Wiederherstellen und Übertragen `references/sicherung.md`.**
 
+Kennwort- und Schlüsselfelder nennt `aktivitaet_lesen` nur „gesetzt“ oder „nicht gesetzt“ und `aendern` setzt sie nicht; die Lehrkraft trägt sie in Moodle ein. Ausgenommen sind die Kennwörter von Test, Safe Exam Browser und Lektion.
+
 **Fehlen die Werkzeuge**, oder meldet `status` „nicht angemeldet", dann bitte
 die Lehrkraft, die App zu starten bzw. sich darin anzumelden, und warte. Weich
 nicht auf einen anderen Weg aus — keinen Browser, keine Adresse von Hand.

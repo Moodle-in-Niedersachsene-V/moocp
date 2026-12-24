@@ -6,7 +6,7 @@ import 'package:mcp_dart/mcp_dart.dart';
 
 import '../freigabe.dart';
 import '../log.dart';
-import '../moodle/formular_schreiben.dart' show kennwortSchluessel;
+import '../moodle/geheimfelder.dart' show kennwortSchluessel;
 import '../moodle/codeausnahme.dart';
 import '../moodle/moodle_zugang.dart';
 import '../moodle/schreiben.dart';
@@ -389,8 +389,8 @@ class WerkzeugAufrufe {
 }
 
 /// Die Argumente eines Aufrufs fürs Protokoll: Werte unter Schlüsseln, die ein
-/// Kennwort benennen (`password`, `quizpassword`, `seb_quitpassword` auch in
-/// `einstellungen`), ersetzt (A4).
+/// Kennwort oder einen Schlüssel benennen (`password`, `quizpassword`,
+/// `resourcekey`, auch in `einstellungen`), ersetzt (A4).
 Object? ohneKennwoerter(Object? o) => switch (o) {
       Map() => <String, Object?>{
           for (final e in o.entries)

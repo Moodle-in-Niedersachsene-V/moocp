@@ -44,6 +44,7 @@ import 'codeausnahme.dart';
 import 'elemente.dart';
 import 'formeln.dart';
 import 'formular.dart';
+import 'geheimfelder.dart';
 import 'formular_lesen.dart';
 import 'fragen.dart';
 import 'gruppen_ausgabe.dart';
@@ -1773,9 +1774,6 @@ void _pruefeStand(
     }
   }
 }
-
-/// Keys of settings whose values never appear in the log or a message.
-final kennwortSchluessel = RegExp('password|passwort|kennwort', caseSensitive: false);
 
 String _was(Formularziel z, Formular f) => switch (z.art) {
   Zielart.aktivitaet => typName(f.modul),

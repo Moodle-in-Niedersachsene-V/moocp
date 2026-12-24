@@ -25,7 +25,7 @@ moocp soll möglichst alle Aktivitätsarten unterstützen. Naheliegend wäre, je
 | Weitere Einstellungen | nein | nur die in der Artbeschreibung genannten |
 | Anlegen | nein | wenn die Artbeschreibung es vorsieht |
 
-**Was nicht genannt ist, bleibt zu.** Bringt ein Moodle-Update ein neues Feld mit, zeigt moocp es an, ändert es aber nicht, bis jemand geprüft hat, was es bewirkt. Die Antwort nennt die Lücke (A6). So bleibt die Regel auch bei künftigen Moodle-Versionen und Plugins sicher.
+**Was nicht genannt ist, bleibt zu.** Bringt ein Moodle-Update ein neues Feld mit, nennt moocp der KI nur dessen Beschriftung als Lücke (A6). Wert und Auswahlmöglichkeiten gibt es nicht aus, auch nicht in abgelegten Dateien, denn dort können Namen von Personen stehen (A1). Lesen und ändern lässt sich das Feld erst, wenn jemand geprüft hat, was es enthält und bewirkt, und es in der Artbeschreibung steht. Bei unbekannten Aktivitätsarten gilt das für alle Felder außer denen, die Moodle bei jeder Aktivität gleich anbietet, etwa Name, Beschreibung und Gruppenmodus. So bleibt die Regel auch bei künftigen Moodle-Versionen und Plugins sicher.
 
 **Jede Einstellung hat eine Wirkung**, nachgesehen im Quelltext der Aktivitätsart, vor allem in ihrer Funktion `<art>_update_instance`:
 

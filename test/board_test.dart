@@ -99,7 +99,8 @@ void main() {
         {'art': 'karte_neu', 'spalte': 1, 'titel': 'ZZ C'},
       ], vorher, nachher);
       expect(probe.ok, isTrue, reason: probe.text);
-      expect(probe.gesamt, 6);
+      // Eine Prüfung je berührter Spalte und Karte, nicht je Aktion.
+      expect(probe.gesamt, 4);
     });
 
     test('falsche Stelle und Verbliebenes sind Abweichungen', () {
@@ -112,7 +113,7 @@ void main() {
       expect(probe.abweichend, hasLength(4));
     });
 
-    test('löscht eine spätere Aktion das nach-Ziel, zählt nur die Spalte', () {
+    test('löscht eine spätere Aktion das nach-Ziel, zählt die Stelle danach', () {
       final nachher = [
         (1, 'ZZ Offen', <KanbanKarte>[]),
         (2, 'ZZ Fertig', [karte(12, 'ZZ B', 2)]),

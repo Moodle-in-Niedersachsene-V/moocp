@@ -8,6 +8,7 @@ import 'package:moocp/protokoll.dart';
 
 import 'hilfen/basispfad.dart';
 import 'hilfen/board_doppel.dart';
+import 'hilfen/moodle_doppel.dart';
 import 'hilfen/schreib_pruefstand.dart';
 
 void main() {
@@ -301,6 +302,51 @@ void _faelle(String basispfad) {
         a.antwort, [AktionsStatus.ausgefuehrt, AktionsStatus.gescheitert, AktionsStatus.nichtVersucht]);
     // Der zurückgelesene Stand: Karte 11 liegt jetzt in Spalte 2, Karte 12 noch in Spalte 1.
     expect(a.antwort, contains('Spalte 1 „ZZ Offen":\n    Karte 12 „ZZ Zwei"\n  Spalte 2 „ZZ Fertig":\n    Karte 11 „ZZ Eins"'));
+  });
+
+  group('Mehrere Änderungen an derselben Karte: der Endstand zählt', () {
+    Future<String> aendern(List<Map<String, Object?>> aktionen) async =>
+        (await stand.mitFreigabe('kanban_aendern', auftrag(aktionen), ja: true)).antwort;
+
+    test('fehlt eine frühere Änderung, nennt die Antwort sie', () async {
+      const formular = r'mod_kanban\form\edit_card_form';
+      final echt = doppel.dynamischeFormulare[formular]!;
+      var n = 0;
+      // Das erste Speichern bleibt ohne Wirkung.
+      doppel.dynamischeFormulare[formular] = DynamischesFormular(echt.felder, (w) {
+        if (n++ > 0) echt.speichern(w);
+      });
+      final antwort = await aendern([
+        {'art': 'karte_aendern', 'karte': 11, 'titel': 'ZZ Neu'},
+        {'art': 'karte_aendern', 'karte': 11, 'beschreibung': 'ZZ Text'},
+      ]);
+      expect(antwort, contains('verified: false'));
+      expect(antwort, contains('Karte 11: Titel'));
+    });
+
+    test('zweimal verschoben ist keine Abweichung', () async {
+      final antwort = await aendern([
+        {'art': 'karte_verschieben', 'karte': 11, 'spalte': 2},
+        {'art': 'karte_verschieben', 'karte': 11, 'spalte': 1, 'nach': 12},
+      ]);
+      expect(antwort, contains('verified: true'));
+    });
+
+    test('eine später davor angelegte Karte ist keine Abweichung', () async {
+      final antwort = await aendern([
+        {'art': 'karte_verschieben', 'karte': 11, 'spalte': 2},
+        {'art': 'karte_neu', 'spalte': 2, 'titel': 'ZZ Neu'},
+      ]);
+      expect(antwort, contains('verified: true'));
+    });
+
+    test('zwei Spalten nacheinander an den Anfang ist keine Abweichung', () async {
+      final antwort = await aendern([
+        {'art': 'spalte_verschieben', 'spalte': 2, 'nach': 0},
+        {'art': 'spalte_verschieben', 'spalte': 1, 'nach': 0},
+      ]);
+      expect(antwort, contains('verified: true'));
+    });
   });
 
   test('Stufe „keine": ohne Freigabe geschrieben, in Antwort und Protokoll vermerkt', () async {

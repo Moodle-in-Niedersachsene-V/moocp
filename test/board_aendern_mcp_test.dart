@@ -126,6 +126,30 @@ void _faelle(String basispfad) {
     expect(stand.sperren, isEmpty);
   });
 
+  group('Mehrere Aktionen: der Endstand zählt', () {
+    test('zwei Spalten nacheinander an den Anfang ist keine Abweichung', () async {
+      final a = await stand.mitFreigabe(
+          'board_aendern',
+          auftrag([
+            {'art': 'spalte_verschieben', 'spalte': 2, 'position': 0},
+            {'art': 'spalte_verschieben', 'spalte': 1, 'position': 0},
+          ]),
+          ja: true);
+      expect(a.antwort, contains('verified: true'));
+    });
+
+    test('Notiz ändern und ihre Spalte danach löschen ist keine Abweichung', () async {
+      final a = await stand.mitFreigabe(
+          'board_aendern',
+          auftrag([
+            {'art': 'notiz_aendern', 'notiz': 11, 'titel': 'ZZ Neu'},
+            {'art': 'spalte_loeschen', 'spalte': 1, 'mit_notizen': true},
+          ]),
+          ja: true);
+      expect(a.antwort, contains('verified: true'));
+    });
+  });
+
   group('Stand während der Freigabe geändert: Abbruch vor dem ersten Schreiben', () {
     Future<void> abbruch(List<Map<String, Object?>> aktionen, void Function() vonHand) async {
       final a = await stand.mitFreigabe('board_aendern', auftrag(aktionen), ja: true, waehrenddessen: vonHand);

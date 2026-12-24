@@ -39,6 +39,7 @@
 // Beschriftungen, Verweise mit dem Titel des Ziels, Befunde nach den Regeln
 // der Skills. So muss für einen Auftrag nur geöffnet werden, was er betrifft.
 
+import '../avatar/avatar_data.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -1092,17 +1093,19 @@ Future<FormularGelesen> _formularInStandLesen(
   }
 
   for (final f in felder) {
+    // The picture of an avatar never reaches the AI (avatar_data.dart).
+    final text = AvatarData.collapse(f.html);
     await File(p.join(ziel0.path, '${f.feld}.html'))
-        .writeAsString(f.html, encoding: utf8);
+        .writeAsString(text, encoding: utf8);
     await File(p.join(ziel0.path, '.stand', '${f.feld}.html'))
-        .writeAsString(f.html, encoding: utf8);
+        .writeAsString(text, encoding: utf8);
   }
 
   // Auswerten: Quelltext jedes Felds, Titel der verlinkten Aktivitäten.
   final kurs = int.tryParse(wert('course') ?? '') ?? seite.kurs;
   final auswertungen = [
     for (final f in felder)
-      feldAuswerten(f.feld, f.html, instanz: instanz, lokalerName: namenFuer),
+      feldAuswerten(f.feld, AvatarData.collapse(f.html), instanz: instanz, lokalerName: namenFuer),
   ];
   final hinweise = <String>[];
   final eigene = ziel.art == Zielart.aktivitaet ? ziel.id : ziel.cmid;

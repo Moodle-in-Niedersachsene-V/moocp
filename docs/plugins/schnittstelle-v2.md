@@ -64,7 +64,7 @@ Die formalen Regeln stehen auch als JSON Schema in [plugin.schema.json](plugin.s
 | `additionalAddresses` | nein | Liste von `{ "pattern", "access": "lesen" \| "schreiben", "reason" }`. |
 | `skills`, `optionalSkills` | nein | Skills des Plugins. |
 | `developmentPort` | nein | Fester Port für die Entwicklung. |
-| `scriptTemplates` | nein | Feste Skripte mit Platzhaltern, die die KI in Aktivitäten setzen kann ([E51](../adr/0051-skript-vorlagen-von-plugins.md); Regeln in der README, „Skript-Vorlagen“). Ein älteres moocp überliest das Feld. |
+| `scriptTemplates` | nein | Feste Skripte mit Platzhaltern, die die KI in Aktivitäten setzen kann ([E51](../adr/0051-skript-vorlagen-von-plugins.md); Regeln in der README, „Skript-Vorlagen“, auch zum Platzhaltertyp `avatar`). Ein älteres moocp überliest das Feld. |
 | `tools` | nein | `true`, wenn das Plugin Werkzeuge für die KI meldet. Vorgabe `false`: dann [ohne Weg zur KI](#plugins-ohne-weg-zur-ki), sofern keine Aktion außer `fenster` `forAi` hat. |
 | `actions` | nein | Liste [benannter Aktionen](#aktionen). |
 

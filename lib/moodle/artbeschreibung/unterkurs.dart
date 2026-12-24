@@ -13,6 +13,7 @@ const unterkurs = Artbeschreibung(
   einstellungen: {
     ...gemeinsam,
     'refcourse': Einstellung.personen('Die Noten kommen aus einem anderen Kurs und werden ersetzt.'),
+    'refcoursecurrent': Einstellung.personen('Behält den bisherigen Zielkurs, solange es angehakt ist.'),
     'fetchpercentage': Einstellung.personen('Ändert, wie die Noten übernommen werden.'),
     'instantredirect': _darstellung,
     'blankwindow': _darstellung,

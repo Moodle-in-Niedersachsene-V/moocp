@@ -23,6 +23,7 @@ const test = Artbeschreibung(
     'timelimit': _zeit,
     'overduehandling': _zeit,
     'graceperiod': _zeit,
+    'precreateattempts': Einstellung.personen('Moodle legt Versuche schon vor dem Öffnen an.'),
     'attempts': _versuche,
     'grademethod': Einstellung.personen('Moodle rechnet alle Testnoten neu.'),
     'questionsperpagegrp': Einstellung.frei(folge: 'Neu umbrochen wird nur, solange es keine Versuche gibt.'),

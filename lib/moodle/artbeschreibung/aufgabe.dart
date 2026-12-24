@@ -27,6 +27,7 @@ const aufgabe = Artbeschreibung(
     'gradingduedate': _frist,
     'timelimit': _frist,
     'alwaysshowdescription': Einstellung.personen('Ändert, ab wann Lernende die Aufgabenstellung sehen.'),
+    'submissionattachments': Einstellung.personen('Ändert, ob Lernende Anhänge nur während der Abgabe sehen.'),
     'recalculatepenalty': Einstellung.personen('Rechnet vergebene Noten mit dem Verspätungsabzug neu.'),
     'gradepenalty': Einstellung.personen('Zieht bei verspäteter Abgabe Punkte ab.'),
     'submissionplugins': _abgabe,

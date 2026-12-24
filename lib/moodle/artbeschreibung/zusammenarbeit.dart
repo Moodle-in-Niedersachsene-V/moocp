@@ -6,7 +6,7 @@ import 'gemeinsam.dart';
 const _beitraege = Einstellung.personen('Ändert, wer beitragen oder Beiträge ändern kann.');
 const _sichtbar = Einstellung.personen('Ändert, was die Teilnehmenden voneinander sehen.');
 const _darstellung = Einstellung.frei();
-const _nurBeimAnlegen = 'Nur beim Anlegen wählbar; bei bestehenden Wikis sperrt Moodle das Feld.';
+const _nurBeimAnlegen = Einstellung.gesperrt('Nur beim Anlegen wählbar; bei bestehenden Wikis sperrt Moodle das Feld.');
 
 Artbeschreibung _zusammen(
   String modul,
@@ -39,8 +39,8 @@ final wiki = _zusammen(
   'Wiki',
   lesen: 'wiki_lesen',
   einstellungen: const {
-    'wikimode': Einstellung.frei(folge: _nurBeimAnlegen),
-    'firstpagetitle': Einstellung.frei(folge: _nurBeimAnlegen),
+    'wikimode': _nurBeimAnlegen,
+    'firstpagetitle': _nurBeimAnlegen,
     'defaultformat': _darstellung,
     'forceformat': _darstellung,
   },
@@ -64,6 +64,7 @@ final board = _zusammen(
     'postby': _beitraege,
     'userscanedit': _beitraege,
     'embed': _darstellung,
+    'enableblanktarget': _darstellung,
     'hidename': _darstellung,
   },
   beleg: 'brickfield/moodle-mod_board (MOODLE_405_STABLE): mod_form.php, lib.php (board_update_instance)',

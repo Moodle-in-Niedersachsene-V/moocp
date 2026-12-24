@@ -26,7 +26,9 @@ const befragung = Artbeschreibung(
     'navigate': _ablauf,
     'autonum': _darstellung,
     'progressbar': _darstellung,
-    'grade': Einstellung.personen('Ändert die Bewertung für das Ausfüllen.'),
+    // gradebook::grade_item_update löscht bei „Keine Bewertung" die Spalte.
+    'grade': Einstellung.gesperrt(
+        'Ohne Bewertung löscht Moodle die Bewertungsspalte samt Noten, ohne Zeichen im Formular.'),
     'create': Einstellung.gesperrt('moocp übernimmt keine Fragen aus Vorlagen (#26).'),
     'removeafter': Einstellung.gesperrt('Moodle löscht damit ältere Antworten selbsttätig.'),
   },
@@ -38,5 +40,5 @@ const befragung = Artbeschreibung(
   nurInhalte: false,
   inAktivitaetsauswahl: true,
   wichtig: [],
-  beleg: 'PoetOS/moodle-mod_questionnaire (MOODLE_503_STABLE): mod_form.php, classes/instance_admin.php',
+  beleg: 'PoetOS/moodle-mod_questionnaire (MOODLE_503_STABLE): mod_form.php, classes/instance_admin.php, classes/gradebook.php',
 );

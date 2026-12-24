@@ -85,7 +85,7 @@ void setze(Felder f, String name, String wert) {
 
 class Einstellung {
   Einstellung(this.schluessel, this.label, this.wert,
-      {this.verborgen = false, this.optionen, this.auswahlwert, this.nummer, this.typ = ''})
+      {this.verborgen = false, this.optionen, this.auswahlwert, this.nummer, this.typ = '', this.ohneFreitext = false})
       : ungeprueft = false,
         vergleichswert = wert;
 
@@ -95,6 +95,7 @@ class Einstellung {
   Einstellung.ungeprueft(this.schluessel, this.label, {this.vergleichswert, this.verborgen = false})
       : wert = '',
         typ = '',
+        ohneFreitext = false,
         ungeprueft = true,
         optionen = null,
         auswahlwert = null,
@@ -105,6 +106,10 @@ class Einstellung {
 
   /// Moodle's field type of the row (select, text, radio …), not stored.
   final String typ;
+
+  /// A switch, a number, a time or a secret: its value as read holds no text of
+  /// the instance, so even unchecked it may be read (E50).
+  final bool ohneFreitext;
 
   /// Name der Zeile im Formular, etwa duedate, submissionplugins, visible.
   final String schluessel;
@@ -339,16 +344,49 @@ List<Einstellung> nurOffene(List<Einstellung> alle, bool Function(Einstellung e)
 List<Einstellung> inhaltsZeilen(dom.Element form, {Set<String> ausser = const {}}) => [
       for (final zeile in form.querySelectorAll('div.fitem'))
         if (zeile.children.where((c) => const {'editor', 'filemanager'}.contains(c.attributes['data-fieldtype'])).isNotEmpty)
-          if (zeile.id.replaceFirst('fitem_id_', '') case final k when !ausser.contains(k))
+          if (zeile.id.replaceFirst('fitem_id_', '') case final k when !ausser.contains(feldname(k)))
             Einstellung.ungeprueft(k, _text(zeile.children.where((c) => _hat(c, 'col-form-label')).firstOrNull)),
     ];
+
+/// The name of an editor or file area without its number (`feedbacktext[0]`,
+/// as row id also `feedbacktext_0`).
+String feldname(String k) => k.replaceFirst(RegExp(r'(\[\d+\]|_\d+)$'), '');
+
+// A secret reads only as set or not set, and is never set by the app.
+bool _ohneFreitext(dom.Element form, _Zeile z) =>
+    z.steuer.every((s) => istGeheim(form, s)) ||
+    // Moodle renders a number (float) as a text input.
+    const {'selectyesno', 'date_selector', 'date_time_selector', 'duration', 'float'}.contains(z.typ) ||
+    // One checkbox or number; several checkboxes are a choice list.
+    (z.steuer.length == 1 &&
+        z.steuer.single.localName == 'input' &&
+        const {'checkbox', 'number'}.contains((z.steuer.single.attributes['type'] ?? '').toLowerCase()));
+
+/// Takes out of [form] what may not be stored (E50): the controls of the rows
+/// in [zeilen] and the texts of editors not in [editoren].
+void verschlossenesLeeren(dom.Element form, {required Set<String> zeilen, required Set<String> editoren}) {
+  for (final z in _zeilen(form)) {
+    if (!zeilen.contains(z.schluessel)) continue;
+    for (final s in z.steuer) {
+      var e = s.parent;
+      while (e != null && !_hat(e, 'felement') && !_hat(e, 'checkbox')) {
+        e = e.parent;
+      }
+      e?.nodes.clear();
+    }
+  }
+  for (final t in form.querySelectorAll('textarea[name\$="[text]"]')) {
+    final name = t.attributes['name']!;
+    if (!editoren.contains(feldname(name.substring(0, name.length - '[text]'.length)))) t.text = '';
+  }
+}
 
 /// Die Zeilen eines Formulars (div.row.fitem), ohne Editoren, Dateibereiche,
 /// Knöpfe und reine Anzeigen.
 List<Einstellung> einstellungenLesen(dom.Element form) => [
       for (final z in _zeilen(form))
         Einstellung(z.schluessel, z.label, _zeilenwert(z, form), verborgen: z.verborgen, typ: z.typ,
-          nummer: _gruppierungsNummer(z),
+          ohneFreitext: _ohneFreitext(form, z), nummer: _gruppierungsNummer(z),
           // Two courses can carry the same text: the target course also by number.
           auswahlwert: z.schluessel == targetCourseKey
               ? formularFelder(form).where((f) => f.key == targetCourseKey).lastOrNull?.value

@@ -85,16 +85,42 @@ Den Namen setzt `aktivitaet_anlegen` selbst; beim Ändern ist er die
 Einstellung `name`. Sichtbarkeit nie über `einstellungen`, sondern mit
 `sichtbarkeit_setzen` — das geht über die Freigabe.
 
+Berate die Lehrkraft mit den Tabellen unten; entscheiden tut sie. Die App
+verhindert nur wenig:
+
+- **Gesperrt** ist an einer bestehenden Aktivität, was beim Speichern Daten von
+  Lernenden löscht oder sich nur beim Anlegen wählen lässt. Schlag es dort nicht
+  vor; will die Lehrkraft es trotzdem, stellt sie es selbst in Moodle ein.
+- Eine Einstellung, die noch niemand nachgesehen hat, etwa nach einem
+  Moodle-Update, bleibt änderbar, wenn sie ein Schalter, eine Zahl oder eine
+  Zeit ist. Freigabe und Antwort sagen dann „Wirkung nicht geprüft“; sag das
+  auch der Lehrkraft.
+- Von nicht nachgesehenen Auswahllisten und Freitexten steht in
+  `einstellungen.json` nur die Beschriftung (`"ungeprueft": true`), und die App
+  setzt sie nicht: Darin können Namen von Personen stehen.
+
 ### Aufgabe (`assign`)
 
-| Schlüssel | Bedeutung |
+| Schlüssel | Wofür, wann, was geschieht |
 |---|---|
-| `allowsubmissionsfromdate` | Abgabebeginn |
-| `duedate` | Fälligkeitsdatum |
-| `cutoffdate` | Letzte Abgabemöglichkeit |
-| `gradingduedate` | An Bewertung erinnern |
-| `submissionplugins` | Abgabetypen: `{ "Texteingabe online": "ja", "Dateiabgabe": "ja" }` |
-| `grade` | Bewertung: `{ "Typ": "Punkt", "Maximalpunkte": "20" }` |
+| `allowsubmissionsfromdate`, `duedate`, `cutoffdate` | Abgabebeginn, Fälligkeit, letzte Abgabemöglichkeit. Nach `cutoffdate` kann niemand mehr abgeben; zwischen Fälligkeit und da gilt die Abgabe als verspätet |
+| `gradingduedate` | Erinnerung an die Bewertung (Falle siehe unten) |
+| `timelimit` | Bearbeitungszeit ab dem Öffnen, für Prüfungssituationen |
+| `alwaysshowdescription` | Aufgabenstellung schon vor dem Abgabebeginn zeigen; aus, wenn sie nicht vorher bekannt sein soll |
+| `submissionattachments` | zusätzliche Dateien nur während der Abgabe zeigen |
+| `submissionplugins` | Abgabetypen: `{ "Texteingabe online": "ja", "Dateiabgabe": "ja" }`. Ändert, was Lernende abgeben können |
+| `feedbackplugins` | Rückmeldearten (Kommentar, Datei, Bewertungstabelle) |
+| `submissiondrafts` | Abgabe muss erst eingereicht werden; sinnvoll, wenn Entwürfe noch nicht bewertet werden sollen. Gesperrt, sobald es Abgaben gibt |
+| `requiresubmissionstatement` | Eigenständigkeitserklärung vor der Abgabe |
+| `maxattempts`, `attemptreopenmethod` | wie oft nachgebessert werden darf und wer das öffnet |
+| `teamsubmission`, `teamsubmissiongroupingid`, `preventsubmissionnotingroup`, `requireallteammemberssubmit` | Gruppenabgabe: wer gemeinsam abgibt, ob es ohne Gruppe geht und ob alle einreichen müssen. Vorher klären, ob die Gruppen stehen |
+| `sendnotifications`, `sendlatenotifications`, `sendstudentnotifications` | wer E-Mails zu Abgaben und Bewertungen bekommt; die letzte benachrichtigt Lernende |
+| `blindmarking` | anonyme Bewertung: Bewertende sehen keine Namen; gesperrt, sobald es Abgaben gibt |
+| `markinganonymous` | gibt bei anonymer Bewertung einzelne Bewertungen schon frei, bevor alle fertig sind; anonymisiert selbst nichts. Nur mit `blindmarking` und `markingworkflow` |
+| `hidegrader` | Lernende sehen nicht, wer bewertet hat |
+| `markingworkflow`, `markingallocation` | Bewertungsablauf mit Freigabestufen und Zuteilung: Lernende sehen Bewertungen erst nach der Freigabe; ohne Ablauf entfällt die Zuteilung |
+| `grade` | Bewertung: `{ "Typ": "Punkt", "Maximalpunkte": "20" }`. Schon vergebene Noten können umgerechnet werden |
+| `recalculatepenalty`, `gradepenalty` | Abzug bei verspäteter Abgabe; `recalculatepenalty` rechnet vergebene Noten neu |
 | `advancedgradingmethod_submissions` | Bewertungsmethode: einfache direkte Bewertung, Bewertungsrichtlinie, Rubrik |
 
 **Die Falle mit `gradingduedate`:** Moodle setzt die Erinnerung an die
@@ -119,6 +145,18 @@ gesperrt. Dokumentinhalte werden damit nicht bearbeitet. Meldet das Zurücklesen
 
 Bei bestehenden Gruppenwahlen (`choicegroup`) und Bildergalerien (`lightboxgallery`) kannst du Beschreibungstext und gemessene normale Optionen mit `aendern` bearbeiten, Voraussetzungen mit `voraussetzungen_setzen`. Lies zuerst frisch und nutze die angebotenen Optionen; die App prüft den Stand und liest jede Änderung zurück. Gruppenauswahl und Obergrenzen bleiben unverändert, solange die Lehrkraft nichts anderes verlangt. `aktivitaet_lesen` zeigt unter „Gruppenlimits“ die Obergrenze je ausgewählter Gruppe. Setzen: `einstellungen: {"gruppenlimits": {"Gruppe C": 2}}` für einzelne Gruppen, `{"gruppenlimits": 2}` für alle ausgewählten. Die Limits wirken erst mit `limitanswers` auf „Aktivieren“; Limit `0` sperrt die Gruppe. Nenne vor dem Einschalten von `limitanswers` die Limits im Plan. `generallimitation` speichert Moodle nicht, darum lehnt `aendern` das Feld ab. Das Anlegen beider Arten wird nicht unterstützt.
 
+#### Gruppenwahl (`choicegroup`)
+
+| Schlüssel | Wofür, wann, was geschieht |
+|---|---|
+| `multipleenrollmentspossible`, `maxenrollments`, `minenrollments` | ob man in mehrere Gruppen darf und in wie viele |
+| `allowupdate` | Wahl nachträglich ändern; aus, wenn die Einteilung verbindlich sein soll |
+| `limitanswers` | Obergrenzen je Gruppe einschalten (`gruppenlimits`) |
+| `gruppenauswahl`, `gruppenlimits` | welche Gruppen zur Wahl stehen und wie viele hineindürfen |
+| `showresults`, `publish`, `showunanswered`, `onlyactive` | was Lernende über die Wahl der anderen sehen; `publish` entscheidet, ob Namen dabeistehen. Vor dem Umstellen auf namentlich die Lehrkraft fragen |
+| `timerestrict`, `timeopen`, `timeclose` | Zeitraum der Wahl |
+| `sortgroupsby`, `defaultgroupdescriptionstate` | Darstellung der Liste |
+
 Die ausgewählten Gruppen setzt `gruppenauswahl`: die Liste der Namen **aller** Gruppen, die danach gewählt sein sollen, etwa `{"gruppenauswahl": ["Gruppe A", "Gruppe B"]}`. Was nicht darin steht, fällt aus der Auswahl; nenne das im Plan.
 
 **Gruppenwahl in einen anderen Kurs übernehmen:**
@@ -127,6 +165,15 @@ Die ausgewählten Gruppen setzt `gruppenauswahl`: die Liste der Namen **aller** 
 2. Aktivität übertragen (`uebertragen`), die neue Aktivität im Zielkurs frisch lesen.
 3. Ein `aendern` mit `gruppenauswahl`, `gruppenlimits` (je Gruppenname) und `limitanswers` wie in der Quelle. „ohne Wert“ lässt du bei `gruppenlimits` weg.
 4. Fehlen Gruppen, speichert `aendern` nichts und nennt sie. Frage die Lehrkraft, ob sie angelegt werden sollen (in Moodle von Hand oder mit `gruppierung_anlegen`, das Gruppen nur zusammen mit einer Gruppierung anlegt). Ohne Ja bleibt die Auswahl, wie sie ist; sag das ausdrücklich. Lass nie eine fehlende Gruppe einfach weg.
+
+#### Bildergalerie (`lightboxgallery`)
+
+| Schlüssel | Wofür, wann, was geschieht |
+|---|---|
+| `perpage`, `perrow`, `captionfull`, `captionpos`, `sortby`, `autoresizegroup`, `resize`, `extinfo` | Darstellung der Bilder; die Beschriftungen in Moodle genügen |
+| `comments` | ob Teilnehmende Bilder kommentieren |
+| `ispublic` | macht die Bilder ohne Anmeldung abrufbar; nur auf ausdrücklichen Wunsch und bei freien Bildern |
+| `rss` | Bilder als Nachrichtenfeed abrufbar |
 
 Galeriebilder gehören nicht zum Beschreibungseditor. Ihr eigener Verwaltungsweg ist nicht unterstützt; versuche weder einen Upload als Beschreibung noch Dateiänderungen im gelesenen Ordner. Die App lehnt Bild- und Dateiänderungen vor dem Schreiben ab. Benenne diese Grenze der Lehrkraft nach A6, statt volle Galerieunterstützung zu behaupten.
 
@@ -148,12 +195,21 @@ nicht. Wer eine Aktivität mit Gruppierung wiederherstellt, ordnet sie danach zu
 
 Bestätige das Rückleseergebnis (`verified`), statt eine Übernahme zu behaupten.
 
+### Textseite, Textfeld, Datei, Link, Buch (`page`, `label`, `resource`, `url`, `book`)
+
+Hier geht es fast nur um die Darstellung, und Moodles Beschriftungen genügen.
+Verzeichnisse stehen in `references/verzeichnisse.md`, das Buch in
+`references/aktivitaeten.md`. Beim Link ist `externalurl` die Adresse; mit den
+URL-Parametern (`parameter_…`, `variable_…`) hängt Moodle Angaben an die
+Adresse an, auch solche über die aufrufende Person. Setze sie nur, wenn die
+Lehrkraft genau das will, und sag, welche Angaben an wen gehen.
+
 ### Wiki (`wiki`)
 
-| Schlüssel | Bedeutung |
+| Schlüssel | Wofür, wann, was geschieht |
 |---|---|
-| `wikimode` | gemeinsam oder persönlich. **Nur das gemeinsame** bearbeitet die App; das persönliche besteht aus Nutzerdaten. Nach dem Anlegen nicht mehr änderbar. Ein Wiki im Gruppenmodus (`groupmode`) liest und schreibt die App nicht, auch solange der Kurs keine Gruppen hat: Mit Gruppen hat jede Gruppe eigene Seiten. |
-| `firstpagetitle` | Titel der Startseite — die erste Seite muss genau so heißen |
+| `wikimode` | gemeinsam oder persönlich, nur beim Anlegen wählbar. **Nur das gemeinsame** bearbeitet die App; das persönliche besteht aus Nutzerdaten. Ein Wiki im Gruppenmodus (`groupmode`) liest und schreibt die App nicht, auch solange der Kurs keine Gruppen hat: Mit Gruppen hat jede Gruppe eigene Seiten |
+| `firstpagetitle` | Titel der Startseite, nur beim Anlegen wählbar — die erste Seite muss genau so heißen |
 | `defaultformat` | Standardformat; die App schreibt HTML |
 | `forceformat` | Format festlegen |
 
@@ -161,32 +217,35 @@ Die Seiten selbst entstehen mit `wikiseite_schreiben`.
 
 ### Board (`board`)
 
-| Schlüssel | Bedeutung |
+| Schlüssel | Wofür, wann, was geschieht |
 |---|---|
-| `templateid` | Board-Vorlage (Exit Ticket, SWOT, Project Kanban board …); bringt Spalten mit |
-| `addrating` | Beiträge bewerten: nein, Teilnehmer/innen, Trainer/innen, alle |
+| `templateid` | Board-Vorlage (Exit Ticket, SWOT, Project Kanban board …); bringt Spalten mit. Die Wirkung auf ein bestehendes Board ist nicht belegt |
+| `addrating` | wer Beiträge bewerten darf und ob Sterne sichtbar sind: nein, Teilnehmer/innen, Trainer/innen, alle |
 | `hideheaders` | Spaltentitel vor Teilnehmer/innen verbergen |
 | `sortby` | Sortierung: keine, Erstellungsdatum, Bewertung |
-| `singleusermode` | Einzelnutzermodus: aus, privat, öffentlich — **bei privat und öffentlich arbeitet die App nicht auf den Boards** |
+| `singleusermode` | Einzelnutzermodus: aus, privat, öffentlich; ändert, wer wessen Notizen sieht. Bei privat und öffentlich arbeitet die App nicht auf den Boards |
 | `postbyenabled`, `postby` | Beiträge nur bis zu einem Datum |
 | `userscanedit` | Teilnehmer/innen dürfen eigene Beiträge verschieben |
 | `embed`, `hidename` | Board in die Kursseite einbetten, Namen dabei verbergen |
+| `background_color` | Hintergrundfarbe |
 | `completionnotes` | Abschluss nach n Beiträgen |
 
 ### Kanban-Board (`kanban`)
 
-| Schlüssel | Bedeutung |
+| Schlüssel | Wofür, wann, was geschieht |
 |---|---|
-| `userboards` | Persönliche Boards: keine, zusätzlich, ausschließlich — **die App arbeitet nur auf dem Kursboard** |
+| `userboards` | Persönliche Boards: keine, zusätzlich, ausschließlich; ändert, wer ein eigenes Board hat. **Die App arbeitet nur auf dem Kursboard** |
+| `history` | Protokoll der Karten führen |
+| `showauthors` | Kartenersteller/in anzeigen: alle sehen dann, wer eine Karte angelegt hat |
 | `usenumbers`, `linknumbers` | Kartennummern verwenden, verlinken |
-| `showauthors` | Kartenersteller/in anzeigen |
 | `completioncreate`, `completioncomplete` | Abschluss nach n erstellten bzw. abgeschlossenen Karten |
 
 ### Unterkurs (`subcourse`)
 
-| Schlüssel | Bedeutung |
+| Schlüssel | Wofür, wann, was geschieht |
 |---|---|
-| `refcourse` | Zielkurs (Pflicht), als `{"kurs": 12, "name": "Kursname"}`: die Nummer und der Name, wie er in `meine_kurse` steht; beide müssen zu derselben Auswahl im Formular passen |
+| `refcourse` | Zielkurs (Pflicht), als `{"kurs": 12, "name": "Kursname"}`: die Nummer und der Name, wie er in `meine_kurse` steht; beide müssen zu derselben Auswahl im Formular passen. Die Noten kommen aus diesem Kurs und ersetzen die bisherigen |
+| `refcoursecurrent` | behält den bisherigen Zielkurs, solange er angehakt ist |
 | `fetchpercentage` | Bewertungen als Originalwerte oder Prozentwerte übernehmen |
 | `instantredirect`, `blankwindow` | gleich in den Zielkurs weiterleiten, in neuem Fenster öffnen |
 | `coursepageprintprogress`, `coursepageprintgrade` | Fortschritt und Ergebnis auf der Kursseite zeigen |
@@ -196,29 +255,31 @@ Nach dem Zielkurs fragen und ihn im Plan mit Nummer und Name nennen; nie selbst 
 
 ### Fortschrittsliste (`checklist`)
 
-| Schlüssel | Bedeutung |
+| Schlüssel | Wofür, wann, was geschieht |
 |---|---|
-| `teacheredit` | Aktualisiert von: nur Teilnehmer/in, nur Trainer/in, beide |
-| `autopopulate` | Kursmodule anzeigen: nein, aktueller Abschnitt, ganzer Kurs |
+| `teacheredit` | Aktualisiert von: nur Teilnehmer/in, nur Trainer/in, beide; ändert, wer abhakt und welche Häkchen zählen |
+| `autopopulate` | Kursmodule anzeigen: nein, aktueller Abschnitt, ganzer Kurs. Nur beim Anlegen: An einer bestehenden Liste setzt die App es nicht an, weil Abschalten die übernommenen Punkte samt Häkchen löscht |
 | `autoupdate` | Abhaken bei Abschluss: nein, ja (nicht übergehbar), ja (übergehbar) |
 | `useritemsallowed` | Teilnehmer/in darf eigene Einträge hinzufügen |
 | `studentcomments`, `teachercomments` | Kommentare |
 | `lockteachermarks` | Kennzeichnungen von Trainer/innen sperren |
-| `duedatesoncalendar` | Fälligkeiten in den Kalender |
-| `emailoncomplete` | E-Mail bei Abschluss |
-| `maxgrade` | Beste Bewertung |
+| `duedatesoncalendar` | Fälligkeiten in den Kalender der Lernenden |
+| `emailoncomplete` | wer bei Abschluss eine E-Mail bekommt |
+| `maxgrade` | Beste Bewertung; Moodle rechnet die Noten neu |
 
 ### Befragung (`questionnaire`)
 
-| Schlüssel | Bedeutung |
+| Schlüssel | Wofür, wann, was geschieht |
 |---|---|
-| `respondenttype` | `anonymous` (Vorgabe der App beim Anlegen) oder `fullname` |
+| `respondenttype` | `anonymous` (Vorgabe der App beim Anlegen) oder `fullname`: bei `fullname` steht an jeder Antwort, von wem sie ist |
 | `qtype` | wie oft beantwortet werden darf |
 | `respview` | wann Lernende die Ergebnisse sehen |
+| `notifications` | wer bei neuen Antworten benachrichtigt wird |
 | `opendate`, `closedate` | Zeitraum |
 | `resume`, `navigate`, `autonum`, `progressbar` | Zwischenspeichern, Verzweigen, Nummerierung, Fortschrittsanzeige |
+| `grade` | Bewertung der Teilnahme, nur beim Anlegen: An einer bestehenden Befragung setzt die App es nicht an, weil „Keine Bewertung" die Spalte samt Noten löscht |
 
-Vorlagen (`create`) und `removeafter` setzt die App nicht. Die Fragen stehen nicht im Formular: `references/aktivitaeten.md`.
+Vorlagen (`create`) und `removeafter` (löscht alte Antworten) setzt die App nicht. Die Fragen stehen nicht im Formular: `references/aktivitaeten.md`.
 
 ### Test (`quiz`)
 
@@ -227,8 +288,19 @@ Frageverhalten — stehen im Skill `moodle-fragen`, `references/tests.md`.
 
 ### Überall
 
-`visible` (über `sichtbarkeit_setzen`), `cmidnumber`, `groupmode`,
-Voraussetzungen und Abschlussverfolgung. Voraussetzungen setzt du nur, wenn der
+| Schlüssel | Wofür, wann, was geschieht |
+|---|---|
+| `visible` | nur über `sichtbarkeit_setzen`: Lernende sehen die Aktivität oder nicht |
+| `groupmode`, `groupingid` | ändern, wer wessen Beiträge sieht; `groupingid` braucht eine vorhandene Gruppierung |
+| `availabilityconditionsjson` | wer die Aktivität öffnen kann; nur über `voraussetzungen_setzen` |
+| `completion…`, `conditionsgroup`, `completionexpected` | Abschlussverfolgung: Moodle rechnet die Stände neu; sind sie eingefroren, gibt es schon welche. `completionexpected` steht im Kalender der Lernenden |
+| `gradecat`, `gradepass` | Bewertungskategorie und Bestehensgrenze: ändern Kursnoten und wer als bestanden gilt |
+| `enableaitools` | KI-Funktionen in der Aktivität |
+| `competencies`, `competency_rule` | welche Kompetenzen die Aktivität nachweist und was ihr Abschluss dort bewirkt; nur wo Moodle Kompetenzen eingeschaltet hat |
+| `coursecontentnotification` | Moodle benachrichtigt alle Teilnehmenden über die Änderung; nur auf Wunsch |
+| `name`, `cmidnumber`, `lang`, `tags`, `showdescription`, `downloadcontent` | die Beschriftungen genügen |
+
+Voraussetzungen setzt du nur, wenn der
 Nutzer sie ausdrücklich vorgibt, und sagst, was du gesetzt hast. Dafür gibt es
 eigene Werkzeuge (nächster Abschnitt), kein rohes JSON.
 

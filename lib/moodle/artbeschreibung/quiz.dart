@@ -55,7 +55,7 @@ const test = Artbeschreibung(
         r'(during|immediately|open|closed)$': _einsicht,
     r'^seb_': _zugang,
   },
-  inhaltsfelder: {'introeditor', 'feedbacktext'},
+  inhaltsfelder: {'introeditor', 'feedbacktext', 'filemanager_sebconfigfile'},
   geheim: {},
   wegwerfkennwoerter: {'quizpassword', 'seb_quitpassword'},
   pflichtfeld: null,

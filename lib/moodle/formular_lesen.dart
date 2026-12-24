@@ -47,7 +47,8 @@ import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 import 'package:path/path.dart' as p;
 
-import 'artbeschreibung/arten.dart' show Aendern, artbeschreibung, gemeinsam, gemeinsameMuster;
+import 'artbeschreibung/arten.dart'
+    show Aendern, artbeschreibung, gemeinsam, gemeinsameMuster, offeneInhaltsfelder, wirkungVon;
 import 'auswertung.dart';
 import 'formular.dart';
 import 'formular_schreiben.dart' show linkPfad;
@@ -904,12 +905,23 @@ Future<FormularGelesen> _formularInStandLesen(
   // A subsection has no such form: Moodle leads to that of its section, which
   // names no type.
   final modulename = wert('modulename');
-  final unbekannteArt = ziel.art == Zielart.aktivitaet && modulename != null && artbeschreibung(modulename) == null;
+  final beschreibung = ziel.art == Zielart.aktivitaet ? artbeschreibung(modulename) : null;
+  final unbekannteArt = ziel.art == Zielart.aktivitaet && modulename != null && beschreibung == null;
+  // Of a described activity, what nobody has checked and can hold names stays
+  // closed (E50): choice lists, free texts, other editors and file areas.
+  final editoren = beschreibung == null ? null : offeneInhaltsfelder(beschreibung);
+  final verschlossen = {
+    if (beschreibung != null)
+      for (final e in einstellungenLesen(form))
+        if (!e.ohneFreitext && wirkungVon(beschreibung, e.schluessel) == null && !editoren!.contains(e.schluessel))
+          e.schluessel,
+  };
 
   final felder = <GelesenesFeld>[];
   for (final ta in form.querySelectorAll('textarea')) {
     final n = ta.attributes['name'] ?? '';
     if (!n.endsWith('[text]') || (unbekannteArt && n != 'introeditor[text]')) continue;
+    if (editoren != null && !editoren.contains(feldname(n.substring(0, n.length - '[text]'.length)))) continue;
     // Textarea ist RCDATA: .text liefert den Quelltext so, wie der Editor
     // ihn bekäme -- Entities aufgelöst, sonst unverändert.
     felder.add(
@@ -934,6 +946,7 @@ Future<FormularGelesen> _formularInStandLesen(
   for (final e in kopie.querySelectorAll('textarea[name="availabilityconditionsjson"]')) {
     e.text = profilwerteVerbergen(e.text);
   }
+  if (beschreibung != null) verschlossenesLeeren(kopie, zeilen: verschlossen, editoren: editoren!);
   // Of an unknown activity only what identifies it: its form can hold names.
   final ablage = unbekannteArt
       ? '<form class="mform">${[
@@ -942,7 +955,12 @@ Future<FormularGelesen> _formularInStandLesen(
         ].join()}</form>'
       : kopie.outerHtml;
   await File(p.join(ziel0.path, '.stand', 'formular.html')).writeAsString(ablage, encoding: utf8);
-  final bereicheRoh = unbekannteArt ? <Map<String, Object?>>[] : dateibereiche(r.text);
+  final bereicheRoh = unbekannteArt
+      ? <Map<String, Object?>>[]
+      : [
+          for (final b in dateibereiche(r.text))
+            if (editoren == null || editoren.contains(feldname('${b['target']}'.replaceFirst('id_', '')))) b,
+        ];
   await File(p.join(ziel0.path, '.stand', 'dateibereiche.json')).writeAsString(
     const JsonEncoder.withIndent('  ').convert(bereicheRoh),
     encoding: utf8,
@@ -959,7 +977,12 @@ Future<FormularGelesen> _formularInStandLesen(
                   wegwerf.contains(e.schluessel)),
           ...inhaltsZeilen(form, ausser: const {'introeditor'}),
         ]
-      : einstellungenLesen(form);
+      : beschreibung != null
+          ? [
+              ...nurOffene(einstellungenLesen(form), (e) => !verschlossen.contains(e.schluessel)),
+              ...inhaltsZeilen(form, ausser: editoren!),
+            ]
+          : einstellungenLesen(form);
   final editorFormate = <String, String>{};
   for (final text in form.querySelectorAll('textarea[name\$="[text]"]')) {
     final textName = text.attributes['name'];

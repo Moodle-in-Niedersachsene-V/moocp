@@ -4,6 +4,7 @@ import 'aufgabe.dart';
 import 'befragung.dart';
 import 'bildergalerie.dart';
 import 'fortschrittsliste.dart';
+import 'gemeinsam.dart';
 import 'gruppen.dart';
 import 'inhalte.dart';
 import 'lernlandkarte.dart';
@@ -39,6 +40,17 @@ final List<Artbeschreibung> artbeschreibungen = List.unmodifiable([
 
 /// Null: unbekannte Aktivitätsart.
 Artbeschreibung? artbeschreibung(String? modul) => artbeschreibungen.where((b) => b.modul == modul).firstOrNull;
+
+/// The effect of changing [schluessel] on an activity of [b]; what moodleform_mod
+/// gives every activity counts for each type. Null: nobody has checked it.
+Einstellung? wirkungVon(Artbeschreibung b, String schluessel) =>
+    b.einstellung(schluessel) ??
+    gemeinsam[schluessel] ??
+    gemeinsameMuster.entries.where((m) => RegExp(m.key).hasMatch(schluessel)).firstOrNull?.value;
+
+/// The editors and file areas of [b] that moocp reads and writes; every other
+/// one is a free text or file list nobody has checked.
+Set<String> offeneInhaltsfelder(Artbeschreibung b) => {'introeditor', ...b.inhaltsfelder};
 
 /// Die Arten mit [aendern], in der Reihenfolge von [artbeschreibungen].
 Set<String> artenMit(Aendern aendern) =>

@@ -36,7 +36,7 @@ void main() {
     }
   });
 
-  test('eine Einstellung findet sich über Namen oder Muster, sonst ist sie zu', () {
+  test('eine Einstellung findet sich über Namen oder Muster, sonst ist sie nicht geprüft', () {
     final quiz = artbeschreibung('quiz')!;
     expect(quiz.einstellung('timeopen')!.wirkung, Wirkung.wirktAufPersonen);
     expect(quiz.einstellung('seb_requiresafeexambrowser'), isNotNull);

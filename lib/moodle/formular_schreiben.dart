@@ -60,6 +60,7 @@ import 'moodle_zugang.dart';
 import 'name_gruppenmodus.dart';
 import 'overall_feedback.dart';
 import 'schreiben.dart';
+import 'wirkung_pruefen.dart';
 import 'senden.dart';
 import 'voraussetzungen.dart' show voraussetzungenStand, voraussetzungenStandSchluessel;
 import 'stack_skripte.dart';
@@ -1222,14 +1223,16 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
         // before anyone is asked.
         String? targetCourse;
         var anonymous = false;
-        if (typ == 'subcourse' || typ == 'questionnaire') {
+        final ungeprueft = ohneGepruefteWirkung(typ, einstellungen.keys);
+        if (typ == 'subcourse' || typ == 'questionnaire' || ungeprueft.isNotEmpty) {
           final probe = await formularHolen(
               moodle, '/course/modedit.php?add=$typ&type=&course=$kurs&section=${s.abschnitt.nummer}&return=0&sr=0');
           final probeFields = [...probe.felder];
+          einstellungenZulassen(typ, probe.form, einstellungen.keys);
           if (typ == 'subcourse') {
             einstellungenSetzen(probe.form, probeFields, {targetCourseKey: einstellungen[targetCourseKey]});
             targetCourse = targetCourseText(probe.form, probeFields);
-          } else {
+          } else if (typ == 'questionnaire') {
             // Decide by the form value: `einstellungen` also takes the label.
             einstellungenSetzen(probe.form, probeFields, einstellungen);
             anonymous = wertIn(probeFields, 'respondenttype') == 'anonymous';
@@ -1249,7 +1252,8 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
               if (e.value.trim().isNotEmpty) '${e.key}: ${e.value.length} Zeichen',
             if (targetCourse != null) 'Zielkurs: $targetCourse',
             for (final e in einstellungen.entries)
-              if (e.key != targetCourseKey || targetCourse == null) 'Einstellung ${e.key}: ${e.value}',
+              if (e.key != targetCourseKey || targetCourse == null)
+                'Einstellung ${e.key}: ${e.value}${ungeprueft.contains(e.key) ? ' (Wirkung nicht geprüft)' : ''}',
             if (typ == 'questionnaire')
               anonymous
                   ? 'Antworten anonym (respondenttype: anonymous).'
@@ -1485,6 +1489,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
             'Geschrieben: ${[if (geschrieben.isNotEmpty) geschrieben.keys.map((k) => '$k.html').join(", "), if (inhalt.dateien.isNotEmpty) 'Dateien: ${inhalt.dateien.keys.join(", ")}', if (inhalt.bereiche.isNotEmpty) 'Dateibereiche: ${inhalt.bereiche.entries.map((b) => '${b.key} (${b.value.length})').join(", ")}'].join('; ')}.',
           if (gesetzt.isNotEmpty)
             'Einstellungen: ${gesetzt.map((x) => '${x.label}: ${x.nachher}').join("; ")}.',
+          ?_wirkungsHinweis(typ, gesetzt),
           if (einrText != null) '$einrText.',
           'Einstellungen jetzt:',
           wichtigeText(gelesen!),
@@ -1636,13 +1641,8 @@ void _pruefeStand(
         '(eine Zahl für alle ausgewählten Gruppen oder {Gruppenname: Zahl}). Nichts gespeichert.',
       );
     }
-    final erlaubt = artbeschreibung(f.modul)!.aenderbar;
-    final unzulaessig = einstellungen.where((k) => !erlaubt.contains(k)).toList();
-    if (unzulaessig.isNotEmpty || bereiche.isNotEmpty) {
-      throw MoodleFehler('${typName(f.modul)}: Nur Beschreibung und normale Optionen; '
-          '${f.modul == 'choicegroup' ? 'die Gruppenauswahl geht nur über die Einstellung gruppenauswahl, ' : 'Gruppenauswahl, '}'
-          'Bilder und Dateien können nicht geändert werden. '
-          'Nicht unterstützt: ${unzulaessig.join(', ')}. Nichts gespeichert.');
+    if (bereiche.isNotEmpty) {
+      throw MoodleFehler('${typName(f.modul)}: Bilder und Dateien können nicht geändert werden. Nichts gespeichert.');
     }
     if (f.modul == 'choicegroup' && !gleicheWahlgruppen(werte, f.felder)) {
       throw MoodleFehler('Gruppenauswahl oder Gruppenlimits seit dem Lesen geändert. Nichts gespeichert; neu lesen.');
@@ -1705,7 +1705,8 @@ void _pruefeStand(
     final alt = {
       if (datei.existsSync())
         for (final e in jsonDecode(datei.readAsStringSync()) as List)
-          '${e['schluessel']}': '${e['wert']}',
+          // An unchecked setting has no stored value to compare or to name (E50).
+          if (e['ungeprueft'] != true) '${e['schluessel']}': '${e['wert']}',
     };
     final jetzt = {
       for (final e in einstellungenLesen(f.form)) e.schluessel: e.wert,
@@ -2004,6 +2005,10 @@ Future<Aenderung?> _vorbereiten(
         nichtMehr.isEmpty &&
         !neuSpeichern,
   );
+  if (ziel.art == Zielart.aktivitaet) {
+    einstellungenZulassen(vorab.modul, vorab.form, einstellungen.keys,
+        url: '${moodle.basis}/course/modedit.php?update=${ziel.id}', bereiche: bereiche.map((b) => b.feld));
+  }
   await _pruefeNeuesteVersion(moodle, ziel, vorab);
   // Fehlt ein Gruppenfeld im Formular (Upstream-choicegroup ohne FEATURE_GROUPS /
   // FEATURE_GROUPINGS), bleibt der Wert null statt '' -- alle drei Prüfstellen
@@ -2094,8 +2099,9 @@ Future<Aenderung?> _vorbereiten(
         ..addAll(v.zeilen);
     }
   }
+  final ungeprueft = ohneGepruefteWirkung(vorab.modul, einstellungen.keys);
   for (final s in probeSetzen) {
-    einzelheiten.add('Einstellung ${s.freigabe}');
+    einzelheiten.add('Einstellung ${s.freigabe}${ungeprueft.contains(s.schluessel) ? ' (Wirkung nicht geprüft)' : ''}');
   }
   if (vorab.modul == 'subcourse') {
     if (targetCourseText(vorab.form, probeFelder) case final target?) einzelheiten.add('Zielkurs: $target');
@@ -2885,6 +2891,13 @@ class _OrdnerGeaendert implements Exception {
   final String ordner;
 }
 
+String? _wirkungsHinweis(String? modul, List<Gesetzt> gesetzt) {
+  final ungeprueft = ohneGepruefteWirkung(modul, gesetzt.map((g) => g.schluessel));
+  return ungeprueft.isEmpty
+      ? null
+      : 'Wirkung nicht geprüft: ${[for (final g in gesetzt) if (ungeprueft.contains(g.schluessel)) g.label].join(', ')}.';
+}
+
 /// Baut den [Schreibauftrag] für eine einzelne vorbereitete Änderung: Füllen,
 /// einmaliges Senden (mit Neuanmeldung bei abgelaufener Sitzung), Rückleseprobe
 /// (bei Erfolg in den Arbeitsordner, sonst in ein Temp-Verzeichnis, damit der
@@ -3034,6 +3047,7 @@ Schreibauftrag<Aenderung> _aenderungAuftrag(
           'Dateien ersetzt/neu: ${[...a.geaendert, ...a.neu].join(", ")}.',
         for (final b in a.bereiche) 'Dateibereich ${b.feld}: ${b.beschreibung()}.',
         if (gesetzt.isNotEmpty) 'Einstellungen: ${gesetzt.join("; ")}.',
+        ?_wirkungsHinweis(a.vorab.modul, gesetzt),
         ?a.limitHinweis,
         if (gelesen != null) 'Der Ordner ${gelesen!.ordner} zeigt jetzt den neuen Stand.',
       ];

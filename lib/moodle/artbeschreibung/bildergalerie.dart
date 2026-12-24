@@ -17,6 +17,8 @@ const bildergalerie = Artbeschreibung(
     'showdescription': Einstellung.frei(),
     'availabilityconditionsjson': voraussetzungen,
     'perpage': _darstellung,
+    'perrow': _darstellung,
+    'rss': Einstellung.personen('Ändert, ob die Bilder als Nachrichtenfeed abrufbar sind.'),
     'captionfull': _darstellung,
     'captionpos': _darstellung,
     'sortby': Einstellung.frei(nichtBelegt: 'Feld fehlt im aktuellen mod_form.php'),

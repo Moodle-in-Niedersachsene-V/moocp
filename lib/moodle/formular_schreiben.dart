@@ -1416,14 +1416,17 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
                   'Nicht wiederholt; die Einrückung ist mit dem Kursformat oder den Moodle-Grenzen so nicht erreichbar';
           probe.pruefe(ok, 'Einrückung');
         }
-        if (typ == 'learningmap') {
+        if (typ == 'learningmap' || typ == 'subcourse') {
           struktur ??= await kursLesen(moodle, kurs);
-          final karte = struktur.nachCmid[cmid];
+          final neu = struktur.nachCmid[cmid];
           probe.pruefe(nameNormal(angelegtName ?? '') == nameNormal(name), 'Name in der Kursstruktur');
-          probe.pruefe(karte?.modul == typ, 'Modultyp in der Kursstruktur');
-          probe.pruefe(karte?.sichtbar == sichtbar, 'Sichtbarkeit in der Kursstruktur');
+          probe.pruefe(neu?.modul == typ, 'Modultyp in der Kursstruktur');
+          probe.pruefe(neu?.sichtbar == sichtbar, 'Sichtbarkeit in der Kursstruktur');
+          probe.pruefe(neu?.abschnittId == s.abschnitt.id, 'Abschnitt in der Kursstruktur');
           probe.pruefe(g.modul == typ, 'Modultyp (gelesen ${g.modul})');
           probe.pruefe(g.kurs == kurs, 'Kurs (gelesen ${g.kurs})');
+        }
+        if (typ == 'learningmap') {
           probe.pruefe(
             g.lernlandkarte != null,
             'native svgcode-/placestore-Felder zurückgelesen',

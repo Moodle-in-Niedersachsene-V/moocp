@@ -17,8 +17,8 @@ List<String>? forumDifferences({
   required String subject,
   required String html,
 }) {
-  final sent = _Post(sentHtml);
-  final stored = _Post(html);
+  final sent = _Post.sent(sentHtml);
+  final stored = _Post.stored(html, sentHtml);
   final body = sent.canonical == stored.canonical ? <String>[] : _kinds(sent, stored);
   // Moodle shows a text smiley as an image, and which text it stood for is not
   // known: text and additions then prove nothing, what got lost still does.
@@ -52,10 +52,21 @@ List<String> _kinds(_Post sent, _Post stored) {
 /// (measured): filter wrappers, automatic links, `rel` beside `target`, the
 /// spelling of `style`, comments and line breaks between elements.
 class _Post {
-  _Post(String source) {
-    _walk(html_parser.parseFragment(source), false);
+  /// A post as sent: every element counts.
+  _Post.sent(String source) : this._(html_parser.parseFragment(source), const {});
+
+  /// A stored post: wrappers Moodle added around [sent] content are left out.
+  _Post.stored(String source, String sent)
+      : this._parsed(html_parser.parseFragment(source), html_parser.parseFragment(sent));
+
+  _Post._parsed(dom.DocumentFragment stored, dom.DocumentFragment sent) : this._(stored, _addedWrappers(stored, sent));
+
+  _Post._(dom.DocumentFragment fragment, this._unwrap) {
+    _walk(fragment, false);
     _flush(false);
   }
+
+  final Set<dom.Element> _unwrap;
 
   final _out = StringBuffer();
   final _text = StringBuffer();
@@ -82,7 +93,29 @@ class _Post {
     _allText.add(text);
   }
 
-  static bool _addedByMoodle(dom.Element e) {
+  /// The wrappers in [stored] that were not sent. A sent wrapper is recognised
+  /// by tag, class and text, first with all its attributes; what it lost then
+  /// shows up in the comparison.
+  static Set<dom.Element> _addedWrappers(dom.DocumentFragment stored, dom.DocumentFragment sent) {
+    String words(dom.Element e) => '${e.localName}\n${e.attributes['class']}\n${e.text.replaceAll(_space, ' ').trim()}';
+    String exact(dom.Element e) =>
+        [words(e), for (final a in e.attributes.entries) '${a.key}=${_value(e, '${a.key}', a.value)}']
+            .join('\n');
+    final candidates = stored.querySelectorAll('span, a').where(_isWrapper).toSet();
+    final open = sent.querySelectorAll('span, a').where(_isWrapper).toList();
+    for (final key in [exact, words]) {
+      for (final e in candidates.toList()) {
+        final i = open.indexWhere((s) => key(s) == key(e));
+        if (i < 0) continue;
+        open.removeAt(i);
+        candidates.remove(e);
+      }
+    }
+    return candidates;
+  }
+
+  /// A shape Moodle wraps content in; the author can send the same one.
+  static bool _isWrapper(dom.Element e) {
     final classes = e.attributes['class'] ?? '';
     return switch (e.localName) {
       'span' => classes == 'filter_mathjaxloader_equation' || classes == 'nolink',
@@ -105,7 +138,7 @@ class _Post {
     for (final child in node.nodes) {
       if (child is dom.Text) {
         _text.write(child.data);
-      } else if (child is dom.Element && _addedByMoodle(child)) {
+      } else if (child is dom.Element && _unwrap.contains(child)) {
         _walk(child, preformatted);
       } else if (child is dom.Element) {
         _flush(preformatted);

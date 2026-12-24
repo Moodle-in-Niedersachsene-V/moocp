@@ -85,6 +85,49 @@ void _faelle(String basispfad) {
     expect([for (final f in doppel.fragen) f.typ], [1, 100, 99]);
   });
 
+  group('fields the output does not show are compared too', () {
+    for (final (typ, feld, name) in [
+      (8, 'precise', 'Skalenmodus'),
+      (3, 'precise', 'Antwortformat'),
+      (1, 'length', 'Ausrichtung'),
+    ]) {
+      ZzFrage frage() => ZzFrage(1, typ, felder: {
+            'name': 'q1',
+            'required': 'y',
+            'content': '<p>ZZ Frage</p>',
+            if (typ == 8) 'allchoices': 'Rot',
+            'length': '5',
+            'precise': '1',
+          });
+
+      test('lost on saving (type $typ, $feld): verified: false names it', () async {
+        doppel.fragen[0] = frage();
+        doppel.verliert.add(feld);
+        final a = await stand.mitFreigabe('befragung_aendern', auftrag([aendern]), ja: true);
+        expect(a.antwort, contains('verified: false'));
+        expect(a.antwort, contains(name));
+      });
+
+      test('changed during the approval (type $typ, $feld): aborts', () async {
+        doppel.fragen[0] = frage();
+        final a = await stand.mitFreigabe('befragung_aendern', auftrag([aendern]), ja: true,
+            waehrenddessen: () => doppel.frage(1).felder = {...doppel.frage(1).felder, feld: '2'});
+        expect(a.antwort, contains('Nichts geändert'));
+        expect(doppel.schreibversuche, isEmpty);
+      });
+    }
+
+    test('new labels of a scale are expected', () async {
+      doppel.fragen[0] = ZzFrage(1, 8, felder: {
+        'name': 'q1', 'required': 'y', 'content': '<p>ZZ Frage</p>', 'allchoices': 'Rot',
+        'length': '2', 'precise': '0', 'allnameddegrees': '1=ja\n2=nein',
+      });
+      final a = await stand.mitFreigabe('befragung_aendern',
+          auftrag([const {'art': 'frage_aendern', 'frage': 1, 'beschriftungen': ['gut', 'mittel', 'schlecht']}]), ja: true);
+      expect(a.antwort, contains('verified: true'));
+    });
+  });
+
   group('with responses everything stays', () {
     for (final aktion in [aendern, loeschen, ordnen]) {
       test('${aktion['art']}: aborts before writing', () async {

@@ -43,6 +43,9 @@ class BefragungDoppel extends MoodleDoppel {
   /// Räumt wie Moodle nach dem Umsortieren Umbrüche am Ende weg.
   bool raeumtUmbrueche = false;
 
+  /// Form fields Moodle drops on saving.
+  final verliert = <String>{};
+
   int _naechste = 100;
 
   /// Die Felder, mit denen das Anlege-Formular abgesendet wurde.
@@ -171,7 +174,7 @@ class BefragungDoppel extends MoodleDoppel {
     }
     final werte = {
       for (final n in ['name', 'required', 'length', 'precise', 'allchoices', 'allnameddegrees'])
-        if (v(n) != null) n: v(n)!,
+        if (v(n) != null && !verliert.contains(n)) n: v(n)!,
       'content': v('content[text]')!,
     };
     final qid = int.parse(v('qid')!);

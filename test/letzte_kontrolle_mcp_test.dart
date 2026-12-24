@@ -19,7 +19,7 @@ class _Doppel extends MoodleDoppel {
   bool beschreibungZeigen = false;
   String bemerkung = 'ZZ Bemerkung';
   String geheim = _geheimAlt;
-  int gruppenmodus = 0;
+  int modus = 0;
   int revision = 1;
   int ladungen = 0;
 
@@ -81,8 +81,8 @@ class _Doppel extends MoodleDoppel {
         '${_zeile('Bemerkung', 'text', '<input type="text" name="bemerkung" value="$bemerkung">')}'
         '${_zeile('Kennwort', 'passwordunmask', '<input type="password" name="password" value="$geheim">')}'
         '${_zeile('Gruppenmodus', 'select', '<select name="groupmode">'
-            '<option value="0"${gruppenmodus == 0 ? ' selected' : ''}>Keine Gruppen</option>'
-            '<option value="1"${gruppenmodus == 1 ? ' selected' : ''}>Getrennte Gruppen</option></select>')}'
+            '<option value="0"${modus == 0 ? ' selected' : ''}>Keine Gruppen</option>'
+            '<option value="1"${modus == 1 ? ' selected' : ''}>Getrennte Gruppen</option></select>')}'
         '${_zeile('Erwarteter Abschluss', 'date_time_selector', '<select name="completionexpected[minute]">'
             '<option value="${ladungen % 60}" selected>${ladungen % 60}</option></select>'
             '<input type="checkbox" name="completionexpected[enabled]" value="1">')}'
@@ -148,7 +148,7 @@ void main() {
       _doppel.beschreibungZeigen = true;
       _doppel.bemerkung = 'ZZ umgeschrieben';
       _doppel.geheim = _geheimNeu;
-      _doppel.gruppenmodus = 1;
+      _doppel.modus = 1;
     };
     final a = await _stand.mitFreigabe('aendern', await _vorbereiten(), ja: true);
     expect(a.antwort, contains('verified: false'));

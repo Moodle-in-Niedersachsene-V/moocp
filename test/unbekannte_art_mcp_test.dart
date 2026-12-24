@@ -26,7 +26,7 @@ enum _Gruppen { waehlbar, erzwungen, keine }
 
 class _Doppel extends MoodleDoppel {
   _Doppel() {
-    aktivitaet(_forum, 'forum', _name);
+    aktivitaet(_forum, 'glossary', _name);
     aktivitaet(_bbb, 'bigbluebuttonbn', 'ZZ Konferenz');
     gruppenmodus[_forum] = 0;
     gruppenmodus[_bbb] = 0;

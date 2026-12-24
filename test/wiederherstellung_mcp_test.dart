@@ -1560,7 +1560,7 @@ void main() {
         final warnung = a.links.first;
         expect(warnung.warnung, isTrue);
         expect(warnung.links.map((l) => l.text), ['„ZZ Forum" (Forum)', '„ZZ Aufgabe" (Aufgabe)', '„ZZ Fremdes" (zzfremd)']);
-        expect(warnung.links[0].warnung, allOf(contains('Daten von Lernenden'), contains('nicht unterstützt')));
+        expect(warnung.links[0].warnung, allOf(contains('Daten von Lernenden'), isNot(contains('nicht unterstützt'))));
         expect(warnung.links[1].warnung, allOf(contains('Daten von Lernenden'), isNot(contains('nicht unterstützt'))));
         expect(warnung.links[2].warnung, allOf(contains('Daten von Lernenden'), contains('nicht unterstützt')));
         final rest = a.links.last;

@@ -38,11 +38,11 @@ void main() {
     String? luecke(String modul) => quelltexteAus(Uint8List(0), modul: modul, titel: 'x').luecke;
     for (final m in [
       'page', 'label', 'assign', 'folder', 'url', 'resource', 'quiz', 'qbank', 'wiki', 'board', 'kanban', 'checklist',
-      'questionnaire', 'subsection', 'subcourse', 'book',
+      'questionnaire', 'subsection', 'subcourse', 'book', 'forum',
     ]) {
       expect(luecke(m), 'Quellaufnahme nicht lesbar', reason: m);
     }
-    for (final m in ['learningmap', 'choicegroup', 'collabora', 'lightboxgallery', 'forum', 'zzfremd']) {
+    for (final m in ['learningmap', 'choicegroup', 'collabora', 'lightboxgallery', 'zzfremd']) {
       expect(luecke(m), 'Texte dieser Art werden nicht verglichen', reason: m);
     }
   });

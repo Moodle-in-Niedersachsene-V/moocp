@@ -109,7 +109,7 @@ final _fortschrittsliste = Vertrag(
   cmid: listeCmid,
   name: listeName,
   aufbau: () {
-    final d = FortschrittslisteDoppel();
+    final d = FortschrittslisteDoppel()..uebernommenAnlegen(11, 'ZZ Aufgabe', cmid: 4101);
     return (
       doppel: d,
       vonHand: () => d.aendern(1, text: 'ZZ Von Hand'),
@@ -122,6 +122,8 @@ final _fortschrittsliste = Vertrag(
     'Anlege-Formular': {'art': 'neu', 'text': 'ZZ Neu'},
     'Formular': {'art': 'aendern', 'eintrag': 1, 'text': 'ZZ Neu'},
     'Aktionslink': {'art': 'loeschen', 'eintrag': 2},
+    'Sammelformular': {'art': 'ausblenden', 'eintraege': [11]},
+    // block_verschieben fehlt: Es sendet mehrere Anfragen je Aktion.
   },
   zwei: [
     {'art': 'aendern', 'eintrag': 1, 'text': 'ZZ Neu'},

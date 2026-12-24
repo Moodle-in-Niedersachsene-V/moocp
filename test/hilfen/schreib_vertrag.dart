@@ -91,8 +91,21 @@ void pruefeVertrag(Vertrag v) {
     });
 
     Map<String, Object?> auftrag(List<Aktion> aktionen) => {'cmid': v.cmid, 'name': v.name, 'aktionen': aktionen};
-    Future<String> senden(List<Aktion> aktionen, {void Function()? waehrenddessen}) async =>
-        (await stand.mitFreigabe(v.werkzeug, auftrag(aktionen), ja: true, waehrenddessen: waehrenddessen)).antwort;
+
+    /// A2: Auch eine Fehlermeldung zitiert weder sesskey noch Kennwort.
+    void ohneGeheimnis(String antwort) {
+      expect(antwort, isNot(contains(MoodleDoppel.sesskey)));
+      expect(antwort, isNot(contains(MoodleDoppel.passwort)));
+    }
+
+    Future<String> senden(List<Aktion> aktionen, {void Function()? waehrenddessen}) async {
+      final f = await stand.mitFreigabe(v.werkzeug, auftrag(aktionen), ja: true, waehrenddessen: () {
+        expect(doppel().schreibversuche, isEmpty, reason: 'vor der Freigabe gesendet');
+        waehrenddessen?.call();
+      });
+      ohneGeheimnis(f.antwort);
+      return f.antwort;
+    }
 
     void fall(Fall f, String titel, Future<void> Function() tu) =>
         test(titel, tu, skip: v.ohne[f] ?? false);
@@ -103,6 +116,13 @@ void pruefeVertrag(Vertrag v) {
       final bisher = doppel().schreibversuche.length;
       expect(await stand.ohneFreigabe(v.werkzeug, auftrag(aktionen)), contains('aendern_status'));
       expect(doppel().schreibversuche, hasLength(bisher));
+    }
+
+    /// Die Antwort sagt selbst, dass der Ausgang unklar ist und wie es weitergeht.
+    void erwarteUnklar(String antwort) {
+      expect(antwort, isNot(contains('verified: true')));
+      expect(antwort, contains('unklar'));
+      expect(antwort, contains('aendern_status'));
     }
 
     void filter(int ab, int status) => doppel()
@@ -145,14 +165,14 @@ void pruefeVertrag(Vertrag v) {
 
         fall(Fall.unklar, '500: unklar, gesperrt', () async {
           filter(1, HttpStatus.internalServerError);
-          expect(await senden([aktion]), isNot(contains('verified: true')));
+          erwarteUnklar(await senden([aktion]));
           expect(doppel().schreibversuche, hasLength(1));
           await erwarteSperre([aktion]);
         });
 
         fall(Fall.unklar, 'Verbindung bricht ab: unklar, gesperrt', () async {
           doppel().ohneAntwortAb = 1;
-          expect(await senden([aktion]), isNot(contains('verified: true')));
+          erwarteUnklar(await senden([aktion]));
           expect(doppel().schreibversuche, hasLength(1));
           await erwarteSperre([aktion]);
         });
@@ -168,6 +188,18 @@ void pruefeVertrag(Vertrag v) {
     }
 
     group('Teilausfall', () {
+      for (final (was, soll, stoeren) in <(String, AktionsStatus, void Function())>[
+        ('403', AktionsStatus.gescheitert, () => filter(1, HttpStatus.forbidden)),
+        ('500', AktionsStatus.unklar, () => filter(1, HttpStatus.internalServerError)),
+        ('Abbruch', AktionsStatus.unklar, () => doppel().ohneAntwortAb = 1),
+      ]) {
+        fall(Fall.teilausfall, '$was beim ersten Schritt: der zweite wird nicht gesendet', () async {
+          stoeren();
+          erwarteStatusJeAktion(await senden(v.zwei), [soll, AktionsStatus.nichtVersucht]);
+          expect(doppel().schreibversuche, hasLength(1));
+        });
+      }
+
       Future<String> zweite(void Function() stoeren) async {
         stoeren();
         final antwort = await senden(v.zwei);

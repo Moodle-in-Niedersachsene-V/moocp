@@ -91,7 +91,10 @@ void kursAenderungenRegistrieren(
         '${artenMit(Aendern.nurGruppen).map(typName).join(", ")}: nur groupmode, groupingid '
         'und availabilityconditionsjson bestehender Aktivitäten, keine Texte, Dateien, anderen Einstellungen oder unverändertes '
         'Neuspeichern; Optionen frisch aus dem Formular lesen. Gibt es die gewünschte Gruppierung '
-        'im Kurs nicht, bricht das Werkzeug mit einer Rückfrage ab (gruppierung_anlegen).',
+        'im Kurs nicht, bricht das Werkzeug mit einer Rückfrage ab (gruppierung_anlegen). '
+        'Aktivitäten einer Art, die moocp nicht kennt (etwa Forum, externes Tool): nur einstellungen '
+        '{"name": "…"} und {"groupmode": "Keine Gruppen" | "Getrennte Gruppen" | "Sichtbare Gruppen"}, '
+        'über Moodles Einzelaktionen; Texte und alle anderen Einstellungen ändert dort die Lehrkraft in Moodle.',
     parameter: {
       'ordner': JsonSchema.string(
         description: 'Der gelesene Ordner im Arbeitsordner, absolut oder relativ dazu, etwa cm-815',

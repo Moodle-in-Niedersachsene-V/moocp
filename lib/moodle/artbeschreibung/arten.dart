@@ -12,7 +12,7 @@ import 'unterkurs.dart';
 import 'zusammenarbeit.dart';
 
 export 'artbeschreibung.dart';
-export 'gemeinsam.dart' show gruppenFelder;
+export 'gemeinsam.dart' show gemeinsam, gemeinsameMuster, gruppenFelder;
 
 final List<Artbeschreibung> artbeschreibungen = List.unmodifiable([
   textseite,

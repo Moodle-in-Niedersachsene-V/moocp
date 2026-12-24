@@ -944,9 +944,12 @@ Future<FormularGelesen> _formularInStandLesen(
     const JsonEncoder.withIndent('  ').convert(bereicheRoh),
     encoding: utf8,
   );
+  // A throwaway password (E49) stays readable, even of an activity without a description.
+  final wegwerf = wegwerfkennwoerter[wert('modulename')] ?? const <String>{};
   final einstellungen = unbekannteArt
       ? [
-          ...nurOffene(einstellungenLesen(form), (e) => gemeinsam.containsKey(e.schluessel)),
+          ...nurOffene(
+              einstellungenLesen(form), (e) => gemeinsam.containsKey(e.schluessel) || wegwerf.contains(e.schluessel)),
           ...inhaltsZeilen(form, ausser: const {'introeditor'}),
         ]
       : einstellungenLesen(form);

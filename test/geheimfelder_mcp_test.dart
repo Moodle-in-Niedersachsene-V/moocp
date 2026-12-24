@@ -100,7 +100,7 @@ void main() {
     expect(alles, isNot(contains(_kennwort)));
   });
 
-  for (final (modul, feld) in [('quiz', 'quizpassword'), ('quiz', 'seb_quitpassword')]) {
+  for (final (modul, feld) in [('quiz', 'quizpassword'), ('quiz', 'seb_quitpassword'), ('lesson', 'password')]) {
     test('Wegwerfkennwort $modul/$feld: die KI liest es, das Protokoll nennt es nicht', () async {
       final (_, _, ordner) = await lesen(modul, {feld: ('passwordunmask', _kennwort)});
       expect(einstellungen(ordner), containsPair(feld, _kennwort));

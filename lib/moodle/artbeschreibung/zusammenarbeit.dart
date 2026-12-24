@@ -17,6 +17,7 @@ Artbeschreibung _zusammen(
   required Map<String, Einstellung> einstellungen,
   Set<String> inhaltsfelder = const {'introeditor'},
   required String beleg,
+  Map<String, Set<String>> mitgeaendert = const {},
 }) =>
     Artbeschreibung(
       modul: modul,
@@ -37,6 +38,7 @@ Artbeschreibung _zusammen(
       sicherungstexte: const [beschreibungstext],
       ungeleseneTexte: ungeleseneTexte,
       beleg: beleg,
+      mitgeaendert: mitgeaendert,
     );
 
 final wiki = _zusammen(
@@ -75,6 +77,10 @@ final board = _zusammen(
     'embed': _darstellung,
     'enableblanktarget': _darstellung,
     'hidename': _darstellung,
+  },
+  // Kein Wert, sondern das Zeichen, dass es inzwischen Karten gibt (mod_form.php).
+  mitgeaendert: {
+    '': {r'^hasnotes$'},
   },
   beleg: 'brickfield/moodle-mod_board (MOODLE_405_STABLE): mod_form.php, lib.php (board_update_instance)',
 );

@@ -74,6 +74,8 @@ class Artbeschreibung {
     required this.sicherungstexte,
     required this.ungeleseneTexte,
     required this.beleg,
+    this.mitgeaendert = const {},
+    this.neuBeimAnlegen = const {},
   });
 
   /// `modulename` in Moodle.
@@ -126,6 +128,14 @@ class Artbeschreibung {
 
   /// Woran die Wirkungen nachgesehen sind (Moodle 5.1 bzw. Plugin-Repository).
   final String beleg;
+
+  /// Feld → Felder (regulärer Ausdruck), die Moodle mit ihm zwangsläufig
+  /// mitändert; unter '' die, die sich bei jedem Speichern ändern dürfen
+  /// (formular_kontrolle.dart).
+  final Map<String, Set<String>> mitgeaendert;
+
+  /// Felder, die das Anlege-Formular bei jedem Laden neu vergibt.
+  final Set<String> neuBeimAnlegen;
 
   /// Die Schlüssel aus [einstellungen], die nicht gesperrt sind.
   Set<String> get aenderbar =>

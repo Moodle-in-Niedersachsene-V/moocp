@@ -70,7 +70,7 @@ class _Mitschrift extends MoodleZugang {
   }
 
   @override
-  Future<Antwort> senden(String pfad, Felder formular) async {
+  Future<Antwort> senden(String pfad, Felder formular, {Set<String>? aendert, bool nurNachladen = false}) async {
     hinaus.add(_i.absolut(pfad));
     throw _Hinaus();
   }

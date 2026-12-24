@@ -296,6 +296,7 @@ class TestMoodle {
           antwort = seite(
             '''<form class="mform" action="/course/modedit.php" method="post">
           <input name="_qf__mod_learningmap_mod_form" value="1"><input name="sesskey" value="sk">
+          <input type="hidden" name="add" value="learningmap">
           <input name="course" value="${r.uri.queryParameters['course']}"><input name="section" value="${r.uri.queryParameters['section']}">
           <input name="modulename" value="learningmap"><input name="name" value="">
           <select name="visible"><option value="0">Verborgen</option><option value="1" selected>Sichtbar</option></select>

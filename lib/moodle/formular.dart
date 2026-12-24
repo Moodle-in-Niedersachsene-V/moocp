@@ -877,6 +877,37 @@ String? targetCourseBlocker(dom.Element form, Felder f) {
   return null;
 }
 
+/// Je Feldname die Zeile, zu der er gehört.
+Map<String, ({String schluessel, String label})> zeilenJeFeld(dom.Element form) => {
+      for (final z in _zeilen(form))
+        for (final e in z.steuer) e.attributes['name']!: (schluessel: z.schluessel, label: z.label),
+    };
+
+/// Die Felder, die ein Speichern ändern soll: die von [einstellungenSetzen]
+/// (Schlüssel wie dort), die Editorfelder [editoren] und mit [name] die von
+/// [nameSetzen]. Alles andere hält die letzte Kontrolle an.
+Set<String> geaenderteFelder(
+  dom.Element form, {
+  Iterable<String> einstellungen = const [],
+  Iterable<String> editoren = const [],
+  bool name = false,
+}) {
+  final zeilen = {for (final z in _zeilen(form)) z.schluessel: z};
+  return {
+    for (final k in einstellungen) ...[
+      k,
+      for (final e in zeilen[k]?.steuer ?? const <dom.Element>[]) e.attributes['name']!,
+      if (k == overallFeedbackKey) ...['feedbacktext', 'feedbackboundaries', overallFeedbackCounter],
+      if (k == gruppenauswahlSchluessel || k == gruppenlimitsSchluessel) ...[
+        'serializedselectedgroups',
+        for (final g in _wahlgruppen(form) ?? const <_Wahlgruppe>[]) 'group_${g.id}_limit',
+      ],
+    ],
+    for (final k in editoren) '$k[text]',
+    if (name) ...['name', 'title', 'name[value]', 'name[customize]', 'usedefaultname'],
+  };
+}
+
 /// Die Einstellungen, die die Übersicht immer zeigt, neben denen der
 /// Artbeschreibung; der Rest steht in einstellungen.json.
 const List<String> immerZeigen = ['visible', 'availabilityconditionsjson'];

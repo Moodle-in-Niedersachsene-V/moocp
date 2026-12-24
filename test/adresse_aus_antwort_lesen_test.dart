@@ -108,7 +108,7 @@ class _Zugang extends MoodleZugang {
   }
 
   @override
-  Future<Antwort> senden(String pfad, Felder formular) async {
+  Future<Antwort> senden(String pfad, Felder formular, {Set<String>? aendert, bool nurNachladen = false}) async {
     gesendet.add(_i.absolut(pfad));
     final moodlePfad = _i.relativ(_i.absolut(pfad));
     final ort = umleitungen[moodlePfad];

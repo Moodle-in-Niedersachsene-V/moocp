@@ -272,7 +272,7 @@ Future<String> lernlandkarteVerknuepfungenSetzen(
               // Vor dem Senden: Scheitert die Bindung später, hat Moodle nichts gesehen.
               pruefeBindung?.call();
               return () async {
-                await absenden(moodle, s.formular);
+                await absenden(moodle, s.formular, aendert: const {'placestore'});
               };
             },
           ),
@@ -323,7 +323,13 @@ Future<String> lernlandkarteVerknuepfungenSetzen(
           ('Verknüpfungen der Karte', speicherOk),
           ('Kartenzeichnung (SVG)', svgGleich),
           ('Name und Kurs', nameOk),
-          ('Formularfelder', felderOk),
+          (
+            felderOk
+                ? 'Formularfelder'
+                : 'Formularfelder ${abweichungsText(s.formular.form, uebrigeFelderAbweichung(formularFelder(s.formular.form), rueckForm.felder, aendert: const {'placestore'}, bereiche: rueckForm.bereiche.keys.toSet()))}'
+                    .trim(),
+            felderOk
+          ),
           ('Hintergrundbild', hintergrundOk),
           ('Textfelder', textfelderOk),
           ('Einstellungen', einstellungenOk),

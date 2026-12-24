@@ -346,6 +346,12 @@ class Plugins {
     if (entscheidung == null || !entscheidung.gilt(b.version, summe)) {
       return PluginStand(e, PluginZustand.offen, const {});
     }
+    // An older version of moocp did not show script templates: its consent does
+    // not cover them, so the teacher is asked again (E51).
+    if (entscheidung.zugestimmt &&
+        b.scriptTemplates.any((t) => !(entscheidung.rechte?.scriptTemplates.contains(PluginRechte.templateKey(t)) ?? false))) {
+      return PluginStand(e, PluginZustand.offen, const {});
+    }
     return entscheidung.zugestimmt
         ? PluginStand(e, PluginZustand.zugestimmt, entscheidung.profile)
         : PluginStand(e, PluginZustand.abgelehnt, const {});

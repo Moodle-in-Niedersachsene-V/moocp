@@ -13,6 +13,7 @@
 
 import 'dart:convert';
 
+import '../moodle/script_template.dart';
 import '../update/updateliste.dart' show herkunftGueltig;
 import 'adressmuster.dart';
 
@@ -116,6 +117,7 @@ class PluginBeschreibung {
     this.skills = const [],
     this.wahlSkills = const {},
     this.entwicklungsPort,
+    this.scriptTemplates = const [],
   });
 
   /// Der Anzeigename.
@@ -176,6 +178,10 @@ class PluginBeschreibung {
   /// Der feste Port, auf dem das Plugin im Debugger seines Entwicklers läuft.
   final int? entwicklungsPort;
 
+  /// Fixed scripts with placeholders, which moocp puts into an activity when
+  /// the AI asks for it (E51).
+  final List<ScriptTemplate> scriptTemplates;
+
   /// Ob das Plugin einen Weg zur KI hat (E42): `werkzeuge: true` oder mindestens
   /// eine Aktion mit `fuerKi: true` außer `fenster` (bei `fenster` antwortet die
   /// App der KI selbst mit einem festen Satz).
@@ -199,6 +205,7 @@ class PluginBeschreibung {
     skills: skills,
     wahlSkills: wahlSkills,
     entwicklungsPort: entwicklungsPort,
+    scriptTemplates: scriptTemplates,
   );
 
   /// Liest den Text der Datei. Eine Byte-Order-Mark am Anfang, wie sie
@@ -262,6 +269,7 @@ class PluginBeschreibung {
       skills: skills,
       wahlSkills: wahlSkills,
       entwicklungsPort: _port(json['developmentPort']),
+      scriptTemplates: _scriptTemplates(json['scriptTemplates']),
     );
     if (programm == null) _ohneProgrammPruefen(b);
     return b;
@@ -476,6 +484,84 @@ Map<String, String> _wahlSkills(Object? w) {
     ergebnis[key] = value.trim();
   }
   return ergebnis;
+}
+
+/// Maxima per plugin and template.
+const int maxScriptTemplates = 5;
+const int maxPlaceholders = 10;
+
+final RegExp _placeholderName = RegExp(r'^[a-z][a-z0-9_]*$');
+final RegExp _serverName = RegExp(r'^[a-z0-9-]+(\.[a-z0-9-]+)+$');
+
+List<ScriptTemplate> _scriptTemplates(Object? w) {
+  if (w == null) return const [];
+  if (w is! List || w.length > maxScriptTemplates) {
+    throw const PluginFehler('Das Feld „scriptTemplates“ ist eine Liste von höchstens $maxScriptTemplates Vorlagen.');
+  }
+  final result = <ScriptTemplate>[];
+  for (final (i, entry) in w.indexed) {
+    try {
+      final template = _scriptTemplate(entry);
+      if (result.any((t) => t.id == template.id)) {
+        throw const PluginFehler('Die Kennung kommt schon in einer früheren Vorlage vor.');
+      }
+      result.add(template);
+    } on PluginFehler catch (e) {
+      throw PluginFehler('Skript-Vorlage ${i + 1}: ${e.grund}');
+    }
+  }
+  return result;
+}
+
+ScriptTemplate _scriptTemplate(Object? w) {
+  if (w is! Map) {
+    throw const PluginFehler(
+      'Eine Vorlage ist ein Objekt mit „id“, „name“, „description“, „servers“, „placeholders“ und „template“.',
+    );
+  }
+  final id = _pflichtText(w, 'id', hoechstens: werkzeugnameHoechstens);
+  if (!_aktionsKennung.hasMatch(id)) {
+    throw const PluginFehler('Das Feld „id“ besteht nur aus Kleinbuchstaben, Ziffern und „_“.');
+  }
+  final servers = w['servers'] ?? const [];
+  if (servers is! List || servers.length > 10 || servers.any((s) => s is! String || !_serverName.hasMatch(s))) {
+    throw const PluginFehler('Das Feld „servers“ ist eine Liste von höchstens 10 Rechnernamen wie „chat.example.org“.');
+  }
+  final raw = w['placeholders'] ?? const [];
+  if (raw is! List || raw.length > maxPlaceholders) {
+    throw const PluginFehler('Das Feld „placeholders“ ist eine Liste von höchstens $maxPlaceholders Platzhaltern.');
+  }
+  final placeholders = <ScriptPlaceholder>[];
+  for (final p in raw) {
+    if (p is! Map) throw const PluginFehler('Ein Platzhalter ist ein Objekt mit „name“ und „type“.');
+    final name = _pflichtText(p, 'name', hoechstens: werkzeugnameHoechstens);
+    final type = PlaceholderType.values.where((t) => t.name == p['type']).firstOrNull;
+    if (!_placeholderName.hasMatch(name) || type == null) {
+      throw const PluginFehler(
+        'Ein Platzhalter hat „name“ aus Kleinbuchstaben, Ziffern und „_“ und „type“ „text“ oder „url“.',
+      );
+    }
+    placeholders.add(ScriptPlaceholder(
+      name,
+      type,
+      label: p['label'] == null ? null : _pflichtText(p, 'label', hoechstens: nameHoechstens),
+      optional: _bool(p['optional'], 'optional'),
+    ));
+  }
+  final template = w['template'];
+  if (template is! String) throw const PluginFehler('Das Feld „template“ fehlt oder ist kein Text.');
+  final serverNames = servers.cast<String>();
+  if (scriptTemplateError(template, placeholders, serverNames) case final reason?) {
+    throw PluginFehler('Das Feld „template“ $reason.');
+  }
+  return ScriptTemplate(
+    id: id,
+    name: _pflichtText(w, 'name', hoechstens: nameHoechstens),
+    description: _pflichtText(w, 'description', hoechstens: beschreibungHoechstens),
+    servers: List.unmodifiable(serverNames),
+    placeholders: List.unmodifiable(placeholders),
+    template: template,
+  );
 }
 
 int? _port(Object? w) {

@@ -115,6 +115,7 @@ const _eingebaut = [
   'test_ueberschreibungen_lesen',
   'test_ueberschreibung_setzen',
   'test_ueberschreibung_loeschen',
+  'skript_einbauen',
 ];
 
 /// Eine Quelle für Tests: ein Werkzeug je Beschreibung, aufgerufen wird

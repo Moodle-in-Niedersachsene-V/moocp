@@ -93,6 +93,7 @@ import '../plattform/kindprozess.dart';
 import '../plattform/plattform.dart';
 import '../plattform/privater_ordner.dart' show PrivaterOrdnerFehler;
 import '../profil.dart';
+import '../moodle/script_template.dart';
 import '../protokoll.dart';
 import 'ablage.dart';
 import 'app_adresse.dart';
@@ -956,6 +957,19 @@ class LaufendePlugins implements WerkzeugQuelle {
   }
 
   bool _aktiv(PluginEintrag e, Profil profil) => _plugins?.stand(e).aktivIn(profil.kennung) ?? false;
+
+  /// The script templates of the plugins that are allowed and switched on in
+  /// the profile [profilKennung], plus those of the attached development plugin
+  /// (E51). Also without a running program.
+  List<ScriptOffer> scriptOffers(String profilKennung) => [
+    for (final s in _plugins?.staende ?? const <PluginStand>[])
+      if (s.aktivIn(profilKennung))
+        for (final t in s.eintrag.beschreibung!.scriptTemplates)
+          (plugin: s.eintrag.beschreibung!.kurzname, pluginName: s.eintrag.anzeigename, template: t),
+    if (_angehaengt case final a?)
+      for (final t in a.plugin.beschreibung.scriptTemplates)
+        (plugin: a.plugin.kurzname, pluginName: a.plugin.name, template: t),
+  ];
 
   /// Führt den Aufruf beim Plugin aus. Solange er läuft, gilt sein Token an
   /// der Adresse der App für genau dieses Plugin (app_adresse.dart); danach

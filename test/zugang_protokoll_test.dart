@@ -241,7 +241,7 @@ void _tests(String basispfad) {
     await expectLater(zugang.senden('/course/modedit.php', const [
       MapEntry('course', '12'), MapEntry('modulename', 'page'),
       MapEntry('_qf__mod_page_mod_form', '1'), MapEntry('sesskey', 'abc123'),
-    ]), throwsA(isA<MoodleFehler>().having((e) => e.meldung, 'Ausgang', contains('Ausgang unklar'))));
+    ], nurNachladen: true), throwsA(isA<MoodleFehler>().having((e) => e.meldung, 'Ausgang', contains('Ausgang unklar'))));
     expect(zeilen().join(), contains('Phase'));
     expect(zeilen().join(), isNot(contains('abc123')));
   });
@@ -649,7 +649,7 @@ void _tests(String basispfad) {
         final r = await zugang.senden('/course/modedit.php', const [
           MapEntry('course', '12'), MapEntry('modulename', 'page'),
           MapEntry('_qf__mod_page_mod_form', '1'), MapEntry('sesskey', 'abc123'),
-        ]);
+        ], nurNachladen: true);
         expect(moodle.angefragt, ['POST /course/modedit.php'], reason: ort);
         // Wer das Ziel wissen will, bekommt einen gewöhnlichen Fehler: Ein
         // AnfrageGesperrt hieße „Moodle hat nichts gesehen“, und

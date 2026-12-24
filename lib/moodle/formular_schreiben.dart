@@ -56,6 +56,7 @@ import 'lokale_datei.dart';
 import 'moodle_zugang.dart';
 import 'overall_feedback.dart';
 import 'schreiben.dart';
+import 'senden.dart';
 import 'voraussetzungen.dart' show voraussetzungenStand, voraussetzungenStandSchluessel;
 import 'stack_skripte.dart';
 import 'schreibdatensatz.dart';
@@ -462,6 +463,7 @@ Future<Formular> requestMoreFields(
     }
     if (r.status >= 300 && r.status < 400) unclear('hat Moodle weitergeleitet, also doch gespeichert');
     if (r.status >= 500) unclear('antwortete Moodle mit HTTP ${r.status}');
+    verbotenAblehnen(r);
     final answerForm = r.status == 200 ? hauptformular(html_parser.parse(r.text)) : null;
     if (answerForm == null) {
       throw MoodleFehler('Moodle liefert nach dem Knopf $button kein Formular (HTTP ${r.status}). '

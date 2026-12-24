@@ -128,6 +128,12 @@ class AnfrageGesperrt extends MoodleFehler {
   AnfrageGesperrt(super.meldung);
 }
 
+/// A service answered with HTTP 403, from Moodle or a filter before it: nothing
+/// was done, so a change is refused and not unclear (E37).
+class DienstVerboten extends MoodleFehler {
+  DienstVerboten(String name) : super('$name: Moodle hat die Anfrage abgelehnt (HTTP 403).');
+}
+
 /// Was das Lesen der Anmeldeseite über die Adresse sagt ([AnmeldeseiteFehler]).
 enum AnmeldeseiteProblem {
   /// Die Anmeldeseite antwortet mit 404 oder ist die Seite eines anderen
@@ -4654,6 +4660,7 @@ class MoodleZugang {
           throw SsoSitzungAbgelaufen();
         }
       }
+      if (r.status == 403) throw DienstVerboten(name);
       // Bei einem Serverfehler kann Moodle schon geschrieben haben (E37).
       // Der JSON-Inhalt darf weder Erfolg noch eine Wiederholung auslösen.
       if (r.status >= 500) throw MoodleFehler('$name: HTTP ${r.status}.');

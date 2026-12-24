@@ -25,7 +25,6 @@ import 'package:html/parser.dart' as html_parser;
 import 'package:path/path.dart' as p;
 
 import '../freigabe.dart';
-import 'board.dart' show dienstSchreiben;
 import 'formular.dart';
 import 'formular_lesen.dart';
 import 'formular_schreiben.dart';
@@ -36,6 +35,7 @@ import 'fragen_xml.dart';
 import 'moodle_zugang.dart';
 import 'schreibdatensatz.dart';
 import 'schreiben.dart';
+import 'senden.dart';
 
 class Kategorie {
   Kategorie(this.wert, this.name, this.anzahl, this.tiefe);

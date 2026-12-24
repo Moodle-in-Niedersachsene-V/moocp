@@ -22,7 +22,6 @@
 //    Kurs stecken (die App verschiebt nur im selben Kurs).
 
 import '../freigabe.dart';
-import 'board.dart' show dienstSchreiben;
 import 'formular_lesen.dart';
 import 'formular_schreiben.dart';
 import 'fragen.dart';
@@ -31,6 +30,7 @@ import 'kurs.dart';
 import 'moodle_zugang.dart';
 import 'schreibdatensatz.dart';
 import 'schreiben.dart';
+import 'senden.dart';
 
 /// Wie viele Fragen ein Aufruf verschieben darf: Die Freigabe nennt jede.
 const verschiebenHoechstzahl = 50;

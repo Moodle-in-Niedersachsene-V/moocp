@@ -1348,6 +1348,7 @@ const _manifest = 'lernsituation.json';
 /// _weitereAktivitaet.
 const weitereTypen = {
   'board', 'kanban', 'checklist', 'wiki', 'quiz', 'folder', 'resource', 'url', 'learningmap', 'subcourse', 'questionnaire', 'choice',
+  'feedback',
   'forum',
 };
 // Dieselben Anführungszeichen sucht links_setzen (links.dart).
@@ -2354,6 +2355,8 @@ class _EntwurfLeser {
     final texte = <String>[];
     final intro = p.join(d, 'introeditor.html');
     if (fs.datei(intro)) texte.add(fs.text(intro));
+    final nachAbgabe = p.join(d, 'page_after_submit_editor.html');
+    if (typ == 'feedback' && fs.datei(nachAbgabe)) texte.add(fs.text(nachAbgabe));
     if (typ == 'board' || typ == 'kanban') {
       final j = jsonIn(d, '$typ.json', wo);
       if (j != null) {
@@ -2595,8 +2598,8 @@ class _EntwurfLeser {
           befund(wo, 'ist kein Blatt und trägt keine Kennung -- der Name sagt, wozu die Aktivität da ist');
         }
       }
-      if (const {'url', 'subcourse', 'choice'}.contains(typ) && !pyWahr(o)) {
-        weitereAktivitaet(typ, null, e, wo); // Link, Unterkurs und Abstimmung brauchen keinen Ordner
+      if (const {'url', 'subcourse', 'choice', 'feedback'}.contains(typ) && !pyWahr(o)) {
+        weitereAktivitaet(typ, null, e, wo); // Link, Unterkurs, Abstimmung und Feedback brauchen keinen Ordner
         continue;
       }
       if (o is! String || o.isEmpty || !fs.ordner(p.join(ordner, o))) {

@@ -44,6 +44,7 @@ import 'bereiche/lernlandkarten.dart';
 import 'bereiche/letter_steps.dart';
 import 'bereiche/sicherung_wiederherstellung.dart';
 import 'bereiche/status_lesen.dart';
+import 'bereiche/submission_block.dart';
 import 'bereiche/tests.dart';
 import 'bereiche/uebertragen.dart';
 import 'werkzeug_aufrufe.dart';
@@ -879,6 +880,7 @@ class McpDienst implements AufrufKontext {
     bildschirmfotoRegistrieren(bereich);
 
     aktivitaetsinhalteRegistrieren(bereich);
+    registerSubmissionBlockTool(bereich);
     registerForumTools(bereich);
 
     testsRegistrieren(bereich);

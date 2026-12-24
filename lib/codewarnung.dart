@@ -15,6 +15,10 @@ enum CodeRegel {
   /// Code direkt im Text eines Felds: `<script>`, `on…`, `javascript:`, `srcdoc`.
   codeImText('Code im Text'),
 
+  /// The submission block of moocp in exactly the delivered wording, in the
+  /// description of an assignment (E52).
+  submissionBlock('Abgabebaustein von moocp'),
+
   /// Ein Rahmen, der eine Datei des Felds einbindet, ohne genau
   /// `sandbox="allow-scripts"` oder mit `allow`/`allowfullscreen`.
   rahmen('Rahmen ohne volle Abschottung'),
@@ -46,6 +50,8 @@ enum CodeRegel {
   String get risiko => switch (this) {
         codeImText => 'Läuft direkt in der Moodle-Sitzung jedes Betrachters, auch in Ihrer, und kann mit deren '
             'Rechten lesen, ändern und senden – an der Sperrliste von moocp vorbei.',
+        submissionBlock => 'Läuft wie jedes Skript im Text in der Moodle-Sitzung jedes Betrachters, auch in Ihrer. Der '
+            'Wortlaut ist der von moocp gelieferte: Er sendet nichts selbst und gibt nichts ab.',
         rahmen => 'Hebt die Abschottung des Elements ganz oder teilweise auf.',
         elementinhalt => 'Kopf und Rahmen sperren weiter Seite, Sitzung und Nachladen. Eine fremde Adresse kann das '
             'Element aber aufrufen und dabei die IP-Adresse der Betrachter verraten; anderes scheitert still.',

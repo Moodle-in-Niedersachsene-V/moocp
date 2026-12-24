@@ -36,7 +36,8 @@ void einstellungenZulassen(String? modul, dom.Element form, Iterable<String> sch
     final e = zeilen[k];
     // Moodle keeps the row of a frozen setting but takes its control away.
     if (url != null && e == null && wirkung?.zeichen != null) {
-      final zeile = form.querySelector('#fitem_id_$k');
+      // A frozen row may also show its value under `<name>_static`.
+      final zeile = form.querySelector('#fitem_id_$k, #fitem_id_${k}_static');
       if (zeile != null) {
         throw MoodleFehler('Die Einstellung „${zeile.querySelector('.col-form-label')?.text.trim() ?? k}" ($k) ist '
             'in Moodle eingefroren, weil es schon Daten von Lernenden gibt. $ort');

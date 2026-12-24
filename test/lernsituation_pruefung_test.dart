@@ -1046,6 +1046,14 @@ final List<_Fall> _faelle = [
     ),
     r'Link ohne Adresse',
   ),
+  (
+    'Skript auf der Seite nach der Abgabe eines Feedbacks',
+    (o) {
+      _schreib(o, 'zz-feedback/page_after_submit_editor.html', '<script>los()</script>');
+      _dazu(o, {'ordner': 'zz-feedback', 'typ': 'feedback', 'name': 'Rückmeldung zum Versuch'}, nach: 'pinnwand-aufteilung');
+    },
+    r'Code im Text \(<script>\)',
+  ),
   ('Unterkurs ohne Zielkurs', _eineWeitere(6, typ: 'subcourse'), r'Unterkurs ohne Zielkurs'),
   ('Abstimmung ohne Antwortoptionen', _eineWeitere(6, typ: 'choice'), r'Abstimmung ohne Antwortoptionen'),
   (
@@ -1151,6 +1159,11 @@ final List<_Fall> _gute = [
   (
     'Unterabschnitt',
     (o) => _dazu(o, {'typ': 'subsection', 'name': 'Durchführen'}, nach: 'ab-01-auftrag-hilfe-loesung'),
+    r'OK --',
+  ),
+  (
+    'Feedback ohne Ordner',
+    (o) => _weitere(o, [('zz-feedback', 'feedback', 'Rückmeldung zum Versuch', {}, {})]),
     r'OK --',
   ),
   ('alle weiteren Aktivitäten', (o) => _weitere(o, _alleWeiteren), r'OK -- 21 Aktivitäten, 21 davon'),

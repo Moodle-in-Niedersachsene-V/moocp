@@ -1110,13 +1110,13 @@ Future<FormularGelesen> _formularInStandLesen(
 
   // Auswerten: Quelltext jedes Felds, Titel der verlinkten Aktivitäten.
   final kurs = int.tryParse(wert('course') ?? '') ?? seite.kurs;
+  final modul = wert('modulename') ?? wert('qtype');
   final auswertungen = [
     for (final f in felder)
-      feldAuswerten(f.feld, AvatarData.collapse(f.html), instanz: instanz, lokalerName: namenFuer),
+      feldAuswerten(f.feld, AvatarData.collapse(f.html), instanz: instanz, lokalerName: namenFuer, modul: modul),
   ];
   final hinweise = <String>[];
   final eigene = ziel.art == Zielart.aktivitaet ? ziel.id : ziel.cmid;
-  final modul = wert('modulename') ?? wert('qtype');
   final karte = modul == 'learningmap' ? lernlandkarteLesen(form) : null;
   final verlinkt = {
     for (final a in auswertungen)

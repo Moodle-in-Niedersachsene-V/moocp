@@ -944,7 +944,7 @@ Die Zwischenablage bekommt bei der Übergabe an die Lehrkraft nur den Text, nich
 
 Die Skripte `tool/neustart.sh`, `tool/mcp_aufruf.sh` und `tool/linux_bau.sh` / `tool/linux_start.sh` erkennen Linux über `uname`.
 
-Zum Testen läuft neben der normalen App eine zweite Instanz (`MOOCP_INSTANZ`, [E27](docs/adr/0027-einzelstart-mac.md)) mit eigenen Ordnern und eigenem MCP-Kanal, ohne KI-Werkzeuge und Schlüsselbund. `tool/linux_start.sh` und `tool/mcp_aufruf.sh` nehmen sie im Testbetrieb von selbst; Ablauf in [docs/agents/testing.md](docs/agents/testing.md).
+Zum Testen läuft neben der normalen App eine zweite Instanz (`MOOCP_INSTANZ`, [E27](docs/adr/0027-einzelstart-mac.md)) mit eigenen Ordnern und eigenem MCP-Kanal, ohne KI-Werkzeuge und Schlüsselbund. `tool/linux_start.sh` und `tool/mcp_aufruf.sh` nehmen sie im Testbetrieb von selbst. Für neue Sitzungen von Claude Code und Codex legt `tool/linux_start.sh` eigene MCP-Server und die Skills des Testbaus in einem Arbeitsordner an und nennt die Startbefehle; `tool/linux_ende.sh` beendet die Instanz und räumt ihn auf. Ablauf in [docs/agents/testing.md](docs/agents/testing.md).
 
 ### Prüfen und Bauen mit GitHub Actions
 

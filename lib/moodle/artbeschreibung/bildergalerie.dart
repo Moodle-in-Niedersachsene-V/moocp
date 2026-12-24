@@ -9,6 +9,7 @@ const bildergalerie = Artbeschreibung(
   modul: 'lightboxgallery',
   bezeichnung: 'Bildergalerie',
   lesen: {'aktivitaet_lesen'},
+  eigeneWerkzeuge: {},
   anlegen: Anlegen.nein,
   aendern: Aendern.nurOptionen,
   einstellungen: {
@@ -33,5 +34,7 @@ const bildergalerie = Artbeschreibung(
   nurInhalte: false,
   inAktivitaetsauswahl: true,
   wichtig: [],
+  sicherungstexte: [],
+  ungeleseneTexte: null,
   beleg: 'davosmith/moodle-mod_lightboxgallery: mod_form.php, lib.php (lightboxgallery_update_instance)',
 );

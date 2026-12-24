@@ -9,6 +9,7 @@ const lernlandkarte = Artbeschreibung(
   modul: 'learningmap',
   bezeichnung: 'Lernlandkarte',
   lesen: {'aktivitaet_lesen'},
+  eigeneWerkzeuge: {'lernlandkarte_zielkontext', 'lernlandkarte_verknuepfungen_setzen'},
   anlegen: Anlegen.aktivitaetAnlegen,
   aendern: Aendern.eigenesWerkzeug,
   einstellungen: {
@@ -25,5 +26,7 @@ const lernlandkarte = Artbeschreibung(
   nurInhalte: true,
   inAktivitaetsauswahl: true,
   wichtig: [],
+  sicherungstexte: [],
+  ungeleseneTexte: null,
   beleg: 'bycs-lp/mod_learningmap: mod_form.php, lib.php (learningmap_update_instance)',
 );

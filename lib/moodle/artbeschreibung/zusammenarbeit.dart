@@ -12,6 +12,8 @@ Artbeschreibung _zusammen(
   String modul,
   String bezeichnung, {
   required String lesen,
+  required Set<String> eigeneWerkzeuge,
+  required String ungeleseneTexte,
   required Map<String, Einstellung> einstellungen,
   Set<String> inhaltsfelder = const {'introeditor'},
   required String beleg,
@@ -20,6 +22,7 @@ Artbeschreibung _zusammen(
       modul: modul,
       bezeichnung: bezeichnung,
       lesen: {'aktivitaet_lesen', lesen},
+      eigeneWerkzeuge: eigeneWerkzeuge,
       anlegen: Anlegen.aktivitaetAnlegen,
       aendern: Aendern.alleEinstellungen,
       einstellungen: {...gemeinsam, ...einstellungen},
@@ -31,6 +34,8 @@ Artbeschreibung _zusammen(
       nurInhalte: false,
       inAktivitaetsauswahl: true,
       wichtig: const [],
+      sicherungstexte: const [beschreibungstext],
+      ungeleseneTexte: ungeleseneTexte,
       beleg: beleg,
     );
 
@@ -38,6 +43,8 @@ final wiki = _zusammen(
   'wiki',
   'Wiki',
   lesen: 'wiki_lesen',
+  eigeneWerkzeuge: const {'wiki_lesen', 'wikiseite_schreiben', 'wikiseite_loeschen'},
+  ungeleseneTexte: 'Wikiseiten',
   einstellungen: const {
     'wikimode': _nurBeimAnlegen,
     'firstpagetitle': _nurBeimAnlegen,
@@ -51,6 +58,8 @@ final board = _zusammen(
   'board',
   'Board',
   lesen: 'board_lesen',
+  eigeneWerkzeuge: const {'board_lesen', 'board_aendern'},
+  ungeleseneTexte: 'Karten',
   inhaltsfelder: const {'introeditor', 'background_image'},
   einstellungen: const {
     'templateid': Einstellung.frei(nichtBelegt: 'Wirkung einer Vorlage auf ein bestehendes Board'),
@@ -74,6 +83,8 @@ final kanban = _zusammen(
   'kanban',
   'Kanban-Board',
   lesen: 'kanban_lesen',
+  eigeneWerkzeuge: const {'kanban_lesen', 'kanban_aendern'},
+  ungeleseneTexte: 'Karten',
   einstellungen: const {
     'userboards': Einstellung.personen('Ändert, wer ein eigenes Board hat.'),
     'history': Einstellung.personen('Schaltet das Protokoll der Karten ein oder aus.'),

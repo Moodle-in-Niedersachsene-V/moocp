@@ -3,13 +3,19 @@
 
 import 'package:html/dom.dart' as dom;
 
+import 'artbeschreibung/arten.dart' show artbeschreibungen;
+
 /// Die Wegwerfkennwörter (E49): je Aktivitätsart die Felder, die die KI lesen
 /// und setzen darf. Der Feldname allein entscheidet nicht: `password` ist bei
 /// der Lektion ein Wegwerfkennwort, beim externen Tool ein Schlüssel.
-const Map<String, Set<String>> wegwerfkennwoerter = {
-  'quiz': {'quizpassword', 'seb_quitpassword'},
-  'lesson': {'password'},
-};
+/// Sie stehen in der Artbeschreibung; test/artbeschreibung_test.dart hält fest,
+/// dass es genau die aus E49 sind.
+final Map<String, Set<String>> wegwerfkennwoerter = Map.unmodifiable({
+  for (final b in artbeschreibungen)
+    if (b.wegwerfkennwoerter.isNotEmpty) b.modul: b.wegwerfkennwoerter,
+  // mod_lesson hat noch keine Artbeschreibung (#389).
+  'lesson': const {'password'},
+});
 
 /// Namen, die ein Kennwort oder einen Schlüssel benennen. Werte darunter
 /// stehen nie im Protokoll oder in einer Meldung (A4), auch Wegwerfkennwörter.

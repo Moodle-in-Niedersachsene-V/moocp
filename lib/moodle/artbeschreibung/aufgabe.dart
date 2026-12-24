@@ -17,6 +17,7 @@ const aufgabe = Artbeschreibung(
   modul: 'assign',
   bezeichnung: 'Aufgabe',
   lesen: {'aktivitaet_lesen'},
+  eigeneWerkzeuge: {},
   anlegen: Anlegen.aktivitaetAnlegen,
   aendern: Aendern.alleEinstellungen,
   einstellungen: {
@@ -71,5 +72,10 @@ const aufgabe = Artbeschreibung(
     'grade',
     'teamsubmission',
   ],
+  sicherungstexte: [
+    beschreibungstext,
+    (element: 'activity', formular: 'activityeditor[text]', anzeige: 'Aufgabentext'),
+  ],
+  ungeleseneTexte: null,
   beleg: 'mod/assign: mod_form.php, locallib.php (assign::update_instance)',
 );

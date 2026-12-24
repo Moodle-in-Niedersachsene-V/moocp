@@ -52,6 +52,7 @@ import 'gruppierung.dart';
 import 'instanzadresse.dart';
 import 'kurs.dart';
 import 'kurs_aendern.dart' show einrueckungPruefen, kursAktion;
+import 'artbeschreibung/arten.dart' show Aendern, anlegbareArten, artbeschreibung, artenMit, gruppenFelder;
 import 'lernlandkarte_entwurf.dart';
 import 'lokale_datei.dart';
 import 'moodle_zugang.dart';
@@ -66,37 +67,9 @@ export 'schreibdatensatz.dart' show normalisiert;
 import 'zeilenvergleich.dart';
 import 'profilfeld_werte.dart';
 
-/// Das Editorfeld, das eine neue Aktivität mindestens braucht. Fehlt ein Typ
-/// hier, darf der Ordner leer sein (etwa beim Verzeichnis nur Dateien).
-const Map<String, String> pflichtfeld = {
-  'page': 'page', // Textseite: Inhalt
-  'label': 'introeditor', // Textfeld: Inhalt
-};
-
-String typName(String? typ) => switch (typ) {
-  'page' => 'Textseite',
-  'label' => 'Textfeld',
-  'assign' => 'Aufgabe',
-  'folder' => 'Verzeichnis',
-  'subsection' => 'Unterabschnitt',
-  'book' => 'Buch',
-  'quiz' => 'Test',
-  'qbank' => 'Fragensammlung',
-  'checklist' => 'Fortschrittsliste',
-  'questionnaire' => 'Befragung',
-  'wiki' => 'Wiki',
-  'learningmap' => 'Lernlandkarte',
-  'board' => 'Board',
-  'kanban' => 'Kanban-Board',
-  'url' => 'Link',
-  'resource' => 'Datei',
-  'subcourse' => 'Unterkurs',
-  'forum' => 'Forum',
-  'collabora' => 'Collabora',
-  'choicegroup' => 'Gruppenwahl',
-  'lightboxgallery' => 'Bildergalerie',
-  _ => typ ?? '?',
-};
+String typName(String? typ) =>
+    // Das Forum hat noch keine Artbeschreibung, heißt aber in Meldungen so.
+    artbeschreibung(typ)?.bezeichnung ?? (typ == 'forum' ? 'Forum' : typ ?? '?');
 
 // ---------------------------------------------------------------------------
 // Hilfen
@@ -904,7 +877,7 @@ Future<Probe> zuruecklesen(
 }
 
 String wichtigeText(FormularGelesen g) {
-  final zeigen = [...?wichtigeEinstellungen[g.modul], ...gruppierungsSchluessel, ...immerZeigen];
+  final zeigen = [...?artbeschreibung(g.modul)?.wichtig, ...gruppierungsSchluessel, ...immerZeigen];
   return [
     for (final k in zeigen)
       for (final e in g.einstellungen.where((e) => e.schluessel == k)) e.zeile,
@@ -1062,10 +1035,10 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
       throw MoodleFehler('Eine Fragensammlung steht nicht auf der Kursseite; einrueckung gilt dafür nicht.');
     }
   }
-  if (!MoodleZugang.anlegbareModule.contains(typ)) {
+  if (!anlegbareArten.contains(typ)) {
     throw MoodleFehler(
       'Typ „$typ" kann die App nicht anlegen. Möglich: '
-      '${MoodleZugang.anlegbareModule.map((t) => '$t (${typName(t)})').join(", ")}.',
+      '${anlegbareArten.map((t) => '$t (${typName(t)})').join(", ")}.',
     );
   }
   if (typ == 'subcourse' && !einstellungen.containsKey(targetCourseKey)) {
@@ -1104,7 +1077,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
         : 0;
     checkOverallFeedbackTexts(inhalt.felder, count);
   }
-  final pflicht = pflichtfeld[typ];
+  final pflicht = artbeschreibung(typ)?.pflichtfeld;
   if (pflicht != null && (inhalt.felder[pflicht] ?? '').trim().isEmpty) {
     throw MoodleFehler(
       'Im Ordner fehlt $pflicht.html -- der Inhalt der ${typName(typ)}.',
@@ -1537,7 +1510,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
 /// Dateibereiche des Formulars: Ihr Feld trägt nur die Entwurfsnummer.
 List<String> uebrigeFelderAbweichung(Felder vorher, Felder nachher, {Set<String> bereiche = const {}}) {
   bool fluechtig(String k) =>
-      MoodleZugang.gruppenFelder.contains(k) ||
+      gruppenFelder.contains(k) ||
       k == 'sesskey' ||
       k == 'revision' ||
       bereiche.contains(k) ||
@@ -1650,10 +1623,10 @@ void _pruefeStand(
   final vorher = _gespeichertesFormular(stand);
   final werte = vorher == null ? <MapEntry<String, String>>[] : formularFelder(vorher);
   final vorherModul = wertIn(werte, 'modulename');
-  final nurGruppen = MoodleZugang.nurGruppenModule;
+  final nurGruppen = artenMit(Aendern.nurGruppen);
   final nurGruppenAenderung = nurGruppen.contains(f.modul) && vorherModul == f.modul &&
       nurGruppeneinstellungen && einstellungen.isNotEmpty &&
-      einstellungen.every(MoodleZugang.nurGruppenAenderbar.contains);
+      einstellungen.every(artbeschreibung(f.modul)!.aenderbar.contains);
   if ((nurGruppen.contains(f.modul) || nurGruppen.contains(vorherModul)) && !nurGruppenAenderung) {
     throw MoodleFehler(
       '${typName(nurGruppen.contains(f.modul) ? f.modul : vorherModul)}: Nur Gruppenmodus (groupmode), Gruppierung (groupingid) und Voraussetzungen (availabilityconditionsjson) bestehender Aktivitäten können geändert werden; keine Texte, Dateien oder anderen Einstellungen. Bei geänderter Aktivitätsart neu lesen.',
@@ -1667,16 +1640,16 @@ void _pruefeStand(
     );
   }
   if (ziel.art == Zielart.aktivitaet &&
-      !MoodleZugang.schreibbareModule.contains(f.modul) &&
-      !MoodleZugang.optionsModule.containsKey(f.modul) &&
+      !artenMit(Aendern.alleEinstellungen).contains(f.modul) &&
+      !artenMit(Aendern.nurOptionen).contains(f.modul) &&
       !nurGruppenAenderung) {
     throw MoodleFehler(
-      'Ändern geht bisher für ${MoodleZugang.schreibbareModule.map(typName).join(", ")}; '
+      'Ändern geht bisher für ${artenMit(Aendern.alleEinstellungen).map(typName).join(", ")}; '
       '${ziel.bezeichnung} ist ${typName(f.modul)}.',
     );
   }
-  if (MoodleZugang.optionsModule.containsKey(f.modul) ||
-      MoodleZugang.optionsModule.containsKey(vorherModul)) {
+  final nurOptionen = artenMit(Aendern.nurOptionen);
+  if (nurOptionen.contains(f.modul) || nurOptionen.contains(vorherModul)) {
     if (f.modul != vorherModul || vorher == null ||
         wertIn(werte, 'course') != '${f.kurs}' ||
         wertIn(f.felder, 'update') != '${ziel.id}') {
@@ -1689,7 +1662,7 @@ void _pruefeStand(
         '(eine Zahl für alle ausgewählten Gruppen oder {Gruppenname: Zahl}). Nichts gespeichert.',
       );
     }
-    final erlaubt = MoodleZugang.optionsModule[f.modul]!;
+    final erlaubt = artbeschreibung(f.modul)!.aenderbar;
     final unzulaessig = einstellungen.where((k) => !erlaubt.contains(k)).toList();
     if (unzulaessig.isNotEmpty || bereiche.isNotEmpty) {
       throw MoodleFehler('${typName(f.modul)}: Nur Beschreibung und normale Optionen; '
@@ -1890,7 +1863,7 @@ Future<Aenderung?> _vorbereiten(
   final gespeichertesFormular = _gespeichertesFormular(stand);
   final gespeicherteArt = gespeichertesFormular == null ? null :
       wertIn(formularFelder(gespeichertesFormular), 'modulename');
-  if (MoodleZugang.optionsModule.containsKey(gespeicherteArt) &&
+  if (artenMit(Aendern.nurOptionen).contains(gespeicherteArt) &&
       _dateienGeaendert(quelle, stand)) {
     throw MoodleFehler('${typName(gespeicherteArt)}: Bilder und Dateien ändern wird nicht unterstützt. Nichts gespeichert.');
   }
@@ -1919,7 +1892,7 @@ Future<Aenderung?> _vorbereiten(
     );
   }
 
-  if (MoodleZugang.optionsModule.containsKey(gespeicherteArt)) {
+  if (artenMit(Aendern.nurOptionen).contains(gespeicherteArt)) {
     String medien(String text) => html_parser.parseFragment(text)
         .querySelectorAll('img, iframe, video, audio, source, picture, object, embed, svg')
         .map((e) => e.outerHtml).join('\u0000');
@@ -2058,8 +2031,8 @@ Future<Aenderung?> _vorbereiten(
   // verschwindendes Feld bricht weiter sicher ab.
   String? droppedRangesHint;
   final gruppenStand = <String, String?>{
-    if (MoodleZugang.nurGruppenModule.contains(vorab.modul) || vorab.modul == 'choicegroup')
-      for (final k in MoodleZugang.gruppenFelder) k: wertIn(vorab.felder, k),
+    if (artenMit(Aendern.nurGruppen).contains(vorab.modul) || vorab.modul == 'choicegroup')
+      for (final k in gruppenFelder) k: wertIn(vorab.felder, k),
   };
   gruppierungPruefen(vorab.form, einstellungen['groupingid'], vorab.kurs);
   final probeFelder = [...vorab.felder];
@@ -2076,8 +2049,8 @@ Future<Aenderung?> _vorbereiten(
     }
   }
   final gruppenWahl = <String, String?>{
-    if (MoodleZugang.nurGruppenModule.contains(vorab.modul) || vorab.modul == 'choicegroup')
-      for (final k in MoodleZugang.gruppenFelder) k: wertIn(probeFelder, k),
+    if (artenMit(Aendern.nurGruppen).contains(vorab.modul) || vorab.modul == 'choicegroup')
+      for (final k in gruppenFelder) k: wertIn(probeFelder, k),
   };
   final wahlSoll = _wahlgruppen(probeFelder);
   final kurs = vorab.kurs;
@@ -2281,7 +2254,7 @@ void _pruefeAenderungsStand(Formular f, Aenderung a) {
     a.bereiche.map((b) => b.feld),
     a.einstellungen.keys,
     nurGruppeneinstellungen:
-        MoodleZugang.nurGruppenModule.contains(a.vorab.modul) &&
+        artenMit(Aendern.nurGruppen).contains(a.vorab.modul) &&
         a.zuSchreiben.isEmpty &&
         a.bereiche.isEmpty &&
         a.neu.isEmpty &&
@@ -2387,7 +2360,7 @@ Future<Probe> _rueckleseProbe(
           '${typName(a.vorab.modul)}: exakter Wert ${e.key}');
     }
     // Alles andere muss unverändert sein; gesetzte Voraussetzungen prüft die Probe oben.
-    final anders = MoodleZugang.nurGruppenModule.contains(a.vorab.modul)
+    final anders = artenMit(Aendern.nurGruppen).contains(a.vorab.modul)
         ? uebrigeFelderAbweichung(a.vorab.felder, rueckWerte, bereiche: bereichsfelder)
             .where((k) => !a.einstellungen.containsKey(k))
             .toList()
@@ -2396,7 +2369,7 @@ Future<Probe> _rueckleseProbe(
         anders.isEmpty,
         '${typName(a.vorab.modul)}: übrige Felder unverändert${anders.isEmpty ? '' : ' (abweichend: ${anders.join(', ')})'}');
   }
-  if (MoodleZugang.optionsModule.containsKey(a.vorab.modul)) {
+  if (artenMit(Aendern.nurOptionen).contains(a.vorab.modul)) {
     final anders = g.werte.isEmpty
         ? ['Formular fehlt']
         : uebrigeFelderAbweichung(a.vorab.felder, g.werte, bereiche: bereichsfelder)

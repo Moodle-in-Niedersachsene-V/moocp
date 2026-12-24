@@ -1,7 +1,7 @@
 // Artbeschreibung (E50): was moocp an einer Aktivitätsart lesen, anlegen und
 // ändern darf und was eine Änderung bewirkt. Eine Beschreibung öffnet keine
-// Adresse; das tut nur die Positivliste (E3). Bis #649 gelten die bisherigen
-// Aufzählungen; test/artbeschreibung_test.dart hält beide gleich.
+// Adresse; das tut nur die Positivliste (E3), deren Modulnamen
+// test/artbeschreibung_test.dart mit den Beschreibungen gleich hält.
 //
 // Neue Art: eine Beschreibung anlegen, in arten.dart eintragen.
 
@@ -22,6 +22,10 @@ enum Aendern {
   /// Über ein eigenes Werkzeug, nicht über `aendern`.
   eigenesWerkzeug,
 }
+
+/// Ein Textfeld, das nach dem Wiederherstellen verglichen wird: Element in
+/// `<modul>.xml`, Feld im Formular, Anzeigename im Bericht.
+typedef Sicherungstext = ({String element, String formular, String anzeige});
 
 class Einstellung {
   const Einstellung.frei({this.folge, this.nichtBelegt})
@@ -55,6 +59,7 @@ class Artbeschreibung {
     required this.modul,
     required this.bezeichnung,
     required this.lesen,
+    required this.eigeneWerkzeuge,
     required this.anlegen,
     required this.aendern,
     required this.einstellungen,
@@ -66,6 +71,8 @@ class Artbeschreibung {
     required this.nurInhalte,
     required this.inAktivitaetsauswahl,
     required this.wichtig,
+    required this.sicherungstexte,
+    required this.ungeleseneTexte,
     required this.beleg,
   });
 
@@ -75,6 +82,10 @@ class Artbeschreibung {
 
   /// Die Werkzeuge, mit denen die KI die Art liest.
   final Set<String> lesen;
+
+  /// Die Werkzeuge, die es nur wegen dieser Art gibt; sie verschwinden, wenn
+  /// die Instanz die Art nicht anbietet (E47).
+  final Set<String> eigeneWerkzeuge;
   final Anlegen anlegen;
   final Aendern aendern;
 
@@ -104,8 +115,19 @@ class Artbeschreibung {
   /// Einstellungen, die die Übersicht nach dem Lesen zeigt.
   final List<String> wichtig;
 
+  /// Die Texte, die nach dem Wiederherstellen mit der Quelle verglichen werden;
+  /// leer: keine.
+  final List<Sicherungstext> sicherungstexte;
+
+  /// Wie Texte heißen, die nicht im Formular stehen und deshalb ungeprüft bleiben.
+  final String? ungeleseneTexte;
+
   /// Woran die Wirkungen nachgesehen sind (Moodle 5.1 bzw. Plugin-Repository).
   final String beleg;
+
+  /// Die Schlüssel aus [einstellungen], die nicht gesperrt sind.
+  Set<String> get aenderbar =>
+      {for (final e in einstellungen.entries) if (e.value.wirkung != Wirkung.gesperrt) e.key};
 
   Einstellung? einstellung(String schluessel) =>
       einstellungen[schluessel] ??

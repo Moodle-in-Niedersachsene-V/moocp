@@ -14,6 +14,7 @@ const test = Artbeschreibung(
   modul: 'quiz',
   bezeichnung: 'Test',
   lesen: {'aktivitaet_lesen', 'test_lesen'},
+  eigeneWerkzeuge: {'test_lesen', 'test_aendern', 'test_ueberschreibungen_lesen', 'test_ueberschreibung_setzen', 'test_ueberschreibung_loeschen'},
   anlegen: Anlegen.aktivitaetAnlegen,
   aendern: Aendern.alleEinstellungen,
   einstellungen: {
@@ -61,5 +62,7 @@ const test = Artbeschreibung(
   nurInhalte: false,
   inAktivitaetsauswahl: true,
   wichtig: [],
+  sicherungstexte: [beschreibungstext],
+  ungeleseneTexte: null,
   beleg: 'mod/quiz: mod_form.php, lib.php (quiz_update_instance, quiz_process_options)',
 );

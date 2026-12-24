@@ -17,6 +17,7 @@
 import 'dart:convert';
 
 import '../freigabe.dart';
+import 'artbeschreibung/arten.dart' show gruppenFelder;
 import 'formular.dart' show setze;
 import 'formular_lesen.dart' show Formularziel;
 import 'formular_schreiben.dart';
@@ -688,7 +689,7 @@ Future<String> voraussetzungenSetzen(
           // The whole form was sent: everything else must still be there (E33).
           final verloren = [
             ...uebrigeFelderAbweichung(unveraendert, f.felder, bereiche: f.bereiche.keys.toSet()).where((k) => k != _feld),
-            for (final k in MoodleZugang.gruppenFelder)
+            for (final k in gruppenFelder)
               if (wertIn(unveraendert, k) != wertIn(f.felder, k)) k,
           ];
           return Rueckprobe(

@@ -5,6 +5,7 @@
 
 import 'package:html/parser.dart' as html_parser;
 
+import 'artbeschreibung/arten.dart' show artbeschreibungen;
 import 'course_badge_pages.dart';
 import 'formular_schreiben.dart' show typName;
 import 'kurs.dart';
@@ -36,8 +37,9 @@ class InstanceOffer {
 
   /// The tools that exist only for something missing.
   Set<String> get hiddenTools => {
-        for (final MapEntry(:key, :value) in _toolsByModule.entries)
-          if (missingModules.contains(key)) ...value,
+        for (final b in artbeschreibungen)
+          if (missingModules.contains(b.modul)) ...b.eigeneWerkzeuge,
+        if (missingModules.contains('forum')) ..._forumTools,
         if (badgesOff) ..._badgeTools,
         if (completionOff) ..._courseBlockTools,
       };
@@ -57,30 +59,8 @@ class InstanceOffer {
   }
 }
 
-const _toolsByModule = {
-  'learningmap': ['lernlandkarte_zielkontext', 'lernlandkarte_verknuepfungen_setzen'],
-  'board': ['board_lesen', 'board_aendern'],
-  'kanban': ['kanban_lesen', 'kanban_aendern'],
-  'checklist': ['fortschrittsliste_lesen', 'fortschrittsliste_aendern'],
-  'questionnaire': ['befragung_lesen', 'befragung_aendern'],
-  'book': [
-    'buch_lesen',
-    'buch_ordnen',
-    'buchkapitel_anlegen',
-    'buchkapitel_loeschen',
-    'buchkapitel_verschieben',
-    'buchkapitel_sichtbarkeit_setzen',
-  ],
-  'wiki': ['wiki_lesen', 'wikiseite_schreiben', 'wikiseite_loeschen'],
-  'forum': ['forum_thema_anlegen', 'forum_antworten'],
-  'quiz': [
-    'test_lesen',
-    'test_aendern',
-    'test_ueberschreibungen_lesen',
-    'test_ueberschreibung_setzen',
-    'test_ueberschreibung_loeschen',
-  ],
-};
+/// Tools of an activity kind that has no description yet (E50).
+const _forumTools = ['forum_thema_anlegen', 'forum_antworten'];
 
 /// The only block so far shows completion progress.
 const _courseBlockTools = ['kursblock_lesen', 'kursblock_setzen', 'kursblock_entfernen'];
@@ -96,18 +76,15 @@ const _badgeTools = [
   'kursbadge_loeschen',
 ];
 
-/// Activities that Moodle never lists in its activity chooser, although the
-/// instance has them: mod_subsection adds no item, mod_qbank cannot be shown on
-/// a course page. They are never judged.
-const neverInChooser = {'subsection', 'qbank'};
-
-/// The activities whose absence can be judged.
+/// The activities whose absence can be judged. Activities that Moodle never
+/// lists in its activity chooser, although the instance has them, are never
+/// judged: mod_subsection adds no item, mod_qbank cannot be shown on a course
+/// page.
 Set<String> get _judgeable => {
-      ...MoodleZugang.anlegbareModule,
-      ...MoodleZugang.optionsModule.keys,
-      ...MoodleZugang.nurGruppenModule,
+      for (final b in artbeschreibungen)
+        if (b.inAktivitaetsauswahl) b.modul,
       'forum',
-    }.difference(neverInChooser);
+    };
 
 /// How many own courses the app asks at most, and how many courses with
 /// editing rights are enough.

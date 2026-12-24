@@ -1,0 +1,83 @@
+# Abgeben aus einem interaktiven Element
+
+> Vorschlag, noch nicht entschieden ([E51](../adr/0051-abgabebaustein.md)).
+
+Für alle, die interaktive Elemente bauen, von Hand, mit der KI oder in einem Plugin. Ein Element in der Beschreibung einer Aktivität Aufgabe kann seinen Stand über den **Abgabebaustein** ins Abgabefeld eintragen und bekommt den gespeicherten Stand beim nächsten Besuch zurück. Den Baustein schreibt moocp mit `abgabebaustein_setzen` in die Aufgabe; das Element spricht nur über Nachrichten mit ihm.
+
+- [Ablauf](#ablauf)
+- [Nachrichten, Version 1](#nachrichten-version-1)
+- [Was das Element beachtet](#was-das-element-beachtet)
+- [Form der Abgabe](#form-der-abgabe)
+
+## Ablauf
+
+1. Das Element meldet sich beim Laden an und wiederholt das, bis es eine Antwort bekommt (etwa alle 500 ms, höchstens zehnmal).
+2. Der Baustein antwortet mit dem Stand und damit, ob die Person gerade abgeben kann. Erst dann zeigt das Element „Abgeben“. Ohne Antwort bleibt es beim Weg von Hand, ohne Fehlermeldung.
+3. Nach „Abgeben“ schickt das Element seinen Stand. Der Baustein öffnet Moodles Seite „Abgabe bearbeiten“ und trägt ihn ein. Das Element startet dort neu und bekommt diesen Stand zurück.
+4. Die Lernenden speichern und geben ab, mit den Knöpfen von Moodle.
+
+## Nachrichten, Version 1
+
+Das Element sendet genau diese zwei. Die Prüfung von moocp erkennt sie am Wortlaut: diese Felder in dieser Reihenfolge, als `state` nur der Name einer Variablen (auch kurz `state`), einfache oder doppelte Anführungszeichen, wahlweise `window.` davor. Jede andere Form weist sie als Zugriff auf die Moodle-Seite ab.
+
+```js
+parent.postMessage({ moocpSubmission: 1, type: 'register' }, '*');
+parent.postMessage({ moocpSubmission: 1, type: 'submit', state: stand }, '*');
+```
+
+Der Baustein antwortet auf jede Anmeldung:
+
+```js
+{ moocpSubmission: 1, type: 'load', state: '…' /* oder null */, canSubmit: true }
+```
+
+| Feld | Bedeutung |
+|---|---|
+| `moocpSubmission` | Version des Kanals. Eine Nachricht mit einer anderen Zahl beachten beide Seiten nicht. |
+| `state` | Der Stand als Text, höchstens 64 KiB in UTF-8, nicht leer. Was darin steht, bestimmt das Element, üblich ist JSON. `null`: Es gibt keinen lesbaren Stand. |
+| `canSubmit` | Ob die Person jetzt abgeben kann. Nach der endgültigen Abgabe `false`, der Stand kommt trotzdem. |
+
+## Was das Element beachtet
+
+- Nachrichten nur annehmen, wenn `event.source === parent` ist und `moocpSubmission` und `type` stimmen. `state` prüfen wie eine geladene Datei: Er stammt aus einem Feld, das die Lernenden ändern können.
+- Einen Stand nur laden, solange das Element unberührt ist.
+- Auf der Seite „Abgabe bearbeiten“ steht im Feld der zuletzt geschickte Stand. Wer danach im Element weiterarbeitet, drückt noch einmal „Abgeben“; das Element weist darauf hin, solange sich sein Stand vom geschickten unterscheidet.
+- Den Weg von Hand immer anbieten: den Stand anzeigen und kopieren lassen.
+- Höchstens ein Element je Aufgabe gibt ab.
+
+```js
+var beruehrt = false, versuche = 0, beantwortet = false;
+addEventListener('message', function (e) {
+  var d = e.data;
+  if (e.source !== parent || !d || d.moocpSubmission !== 1 || d.type !== 'load') return;
+  beantwortet = true;
+  abgebenKnopf.hidden = d.canSubmit !== true;
+  if (typeof d.state === 'string' && !beruehrt) standLaden(d.state);
+});
+(function anmelden() {
+  if (beantwortet || versuche++ === 10) return;
+  parent.postMessage({ moocpSubmission: 1, type: 'register' }, '*');
+  setTimeout(anmelden, 500);
+})();
+abgebenKnopf.addEventListener('click', function () {
+  var stand = JSON.stringify(aktuellerStand());
+  parent.postMessage({ moocpSubmission: 1, type: 'submit', state: stand }, '*');
+});
+```
+
+## Form der Abgabe
+
+Im Online-Text steht ein lesbarer Satz und darunter der Stand in einem `<pre>`:
+
+```text
+MOOCP-STAND:1:<Prüfsumme>:<Base64>
+```
+
+| Teil | Bedeutung |
+|---|---|
+| `MOOCP-STAND` | Marke, an der ein Programm den Stand in einem kopierten Text findet |
+| `1` | Version dieser Form |
+| Prüfsumme | CRC-32 (wie in ZIP und PNG) über den Base64-Text, acht Hexadezimalziffern in Kleinbuchstaben |
+| Base64 | der Stand in UTF-8, Standardalphabet mit Auffüllzeichen |
+
+Wer eine Abgabe zurückliest, etwa über „Aus Zwischenablage laden“, prüft Marke, Version und Prüfsumme und lädt nur einen unbeschädigten Stand. Die Prüfsumme erkennt Schäden, keine absichtliche Änderung.

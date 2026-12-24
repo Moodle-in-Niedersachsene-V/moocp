@@ -319,6 +319,6 @@ Vorlage: [`example/example-plugin/`](../../example/example-plugin/).
 - Kein Werkzeug und kein Weg, mit dem die KI ein Plugin installiert, annimmt oder einschaltet.
 - Werkzeugnamen beginnen mit `<kurzname>_` und haben höchstens 40 Zeichen.
 - Anfragen an die Adresse der App höchstens 1 MB, Antworten als Text 2 MB, Downloads 200 MB.
-- Vorlagen von Plugins in Interaktiven Elementen gehören nicht zu Version 2 ([#388](https://github.com/Moodle-in-Niedersachsene-V/moocp/issues/388)).
+- Vorlagen von Plugins in Interaktiven Elementen gehören nicht zu Version 2 ([#388](https://github.com/Moodle-in-Niedersachsene-V/moocp/issues/388)). Was ein Element mit der Aufgabe austauschen darf, in der es steht: [Abgeben aus einem interaktiven Element](abgabe-aus-elementen.md).
 
 Für Fehler, Schäden und eigene Datenwege eines Plugins steht sein Autor ein; die Zusagen von moocp gelten für moocp und für alles, was durch moocp zu Moodle geht.

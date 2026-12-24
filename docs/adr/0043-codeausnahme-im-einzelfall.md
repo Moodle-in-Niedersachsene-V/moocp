@@ -1,6 +1,6 @@
 # E43 Codeausnahme im Einzelfall
 
-Status: gilt. Ergänzt [E22](0022-interaktive-elemente.md), dessen Regeln der Standard bleiben, und [E20](0020-freigabestufen.md) (fragt auf jeder Stufe). Die Gestaltung folgt der Datenschutzwarnung aus [E36](0036-zugang-von-plugins-zu-moodle.md).
+Status: gilt. Ergänzt [E22](0022-interaktive-elemente.md), dessen Regeln der Standard bleiben, und [E20](0020-freigabestufen.md) (fragt auf jeder Stufe). Die Gestaltung folgt der Datenschutzwarnung aus [E36](0036-zugang-von-plugins-zu-moodle.md). Vorgeschlagen ist, dass die Codewarnung den Abgabebaustein von moocp beim Namen nennt und `abgabebaustein_setzen` sie mit fester Begründung anfordert ([E51](0051-abgabebaustein.md)).
 
 ## Entscheidung
 

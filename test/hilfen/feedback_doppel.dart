@@ -73,7 +73,7 @@ class FeedbackDoppel extends MoodleDoppel {
   String _menu(ZzItem i) => jsonEncode({
         'secondary': {
           'items': [
-            if (i.typ != 'pagebreak') {'url': '$basis$_item?id=${i.id}'},
+            if (!const {'pagebreak', 'captcha'}.contains(i.typ)) {'url': '$basis$_item?id=${i.id}'},
             {'url': '$basis$_list?id=$feedbackCmid&deleteitem=${i.id}&sesskey=${MoodleDoppel.sesskey}'},
           ]
         }
@@ -86,7 +86,8 @@ class FeedbackDoppel extends MoodleDoppel {
             '<div class="col-form-label"><span data-item-actions-menu="${_attr(_menu(i))}">'
             '${_esc(i.fields['name'] ?? '')}'
             '${(i.fields['dependitem'] ?? '0') == '0' ? '' : '<span class="feedback_depend"> (x-&gt;y)</span>'}'
-            '</span></div></div>',
+            '</span></div>'
+            '${i.typ == 'pagebreak' ? '<hr class="feedback_pagebreak" id="feedback_item_${i.id}">' : ''}</div>',
     ].join();
     return '<form id="feedback_edit_form" class="mform"><input type="hidden" name="id" value="$feedbackCmid">'
         '<div data-region="questions-sortable-list">$rows</div></form>';

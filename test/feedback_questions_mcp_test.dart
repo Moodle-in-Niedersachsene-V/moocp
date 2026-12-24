@@ -164,6 +164,7 @@ void _cases(String basispfad) {
   test('gaps and wrong requests: nothing is asked or written', () async {
     moodle.items.add(ZzItem(4, 'captcha'));
     moodle.items.add(ZzItem(5, 'pagebreak'));
+    expect(await stand.ohneFreigabe('feedback_lesen', {'cmid': feedbackCmid}), allOf(contains('[id 4] nicht unterstützt (captcha)'), contains('[id 5] seitenumbruch')));
     for (final (action, part) in <(Map<String, Object?>, String)>[
       ({'art': 'loeschen', 'frage': 5}, 'Seitenumbruch'),
       ({'art': 'frage_neu', 'typ': 'captcha', 'text': 'x'}, 'nicht'),

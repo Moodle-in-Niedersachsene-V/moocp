@@ -205,7 +205,9 @@ Future<List<_Item>> _items(MoodleZugang moodle, int cmid) async {
   final out = <_Item>[];
   for (final MapEntry(key: id, value: menu) in menus.entries) {
     if (!menu.hasForm) {
-      out.add(_Item(id, _pageBreak));
+      // A captcha has no link to its form either.
+      final isBreak = region.querySelector('hr.feedback_pagebreak#feedback_item_$id') != null;
+      out.add(_Item(id, isBreak ? _pageBreak : 'captcha', dependent: menu.dependent));
       continue;
     }
     final form = await _form(moodle, 'id=$id');
@@ -520,7 +522,8 @@ Future<Future<void> Function()> _save(MoodleZugang moodle, int cmid, _Step s) as
     final name = s.kind!.settings[k];
     final select = name == null ? null : form.querySelector('select[name="$name"]');
     if (select != null && !select.querySelectorAll('option').any((o) => o.attributes['value'] == now[name])) {
-      throw MoodleFehler('$k: ${s.values[k]} bietet Moodle bei dieser Frage nicht an. Nichts geändert.');
+      throw MoodleFehler('$k: ${s.values[k]} bietet Moodle bei dieser Frage nicht an'
+          '${s.values[k] == 'zeitpunkt' ? ' (nur, wenn das Feedback nicht anonym ist)' : ''}. Nichts geändert.');
     }
   }
   final omitted = _sent(s.kind!.typ, now);

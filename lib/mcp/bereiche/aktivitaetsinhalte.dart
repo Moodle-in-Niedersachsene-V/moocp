@@ -255,7 +255,7 @@ void aktivitaetsinhalteRegistrieren(WerkzeugBereich bereich) {
         '{frage} (endgültig); ordnen {reihenfolge: [alle ids]} (allein). typ und Zusatzangaben: auswahl {optionen, '
         'darstellung? einfach|mehrfach|auswahlliste, waagerecht?, keine_angabe?, leere_ignorieren?}; skala {optionen: '
         '[{wert, text}], darstellung? einfach|auswahlliste, …}; zahl {von?, bis?}; text {breite? 5…255, max_zeichen?}; '
-        'absatz {breite? 5…80, hoehe? 5…40}; info {art_der_angabe: zeitpunkt|kurs|kursbereich} (ohne pflicht); '
+        'absatz {breite? 5…80, hoehe? 5…40}; info {art_der_angabe: kurs|kursbereich|zeitpunkt (nur nicht anonym)} (ohne pflicht); '
         'beschriftung (text ist Text oder HTML, ohne kurzname und pflicht); seitenumbruch. Gibt es eine Abgabe oder '
         'einen Seitenumbruch, löscht die App keine Frage (außer beschriftung) und ändert weder optionen, darstellung '
         'noch art_der_angabe; das macht dann die Lehrkraft in Moodle. Seitenumbrüche entfernen, Bedingungen setzen, '

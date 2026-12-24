@@ -10,6 +10,7 @@
 /lib/moodle/positivliste/          @topse @matthiasgruenwald
 /lib/moodle/browserliste.dart      @topse @matthiasgruenwald
 /lib/moodle/elemente.dart          @topse @matthiasgruenwald
+/lib/moodle/geheimfelder.dart      @topse @matthiasgruenwald
 /lib/freigabe.dart                 @topse @matthiasgruenwald
 /lib/anmeldedaten.dart             @topse @matthiasgruenwald
 /lib/anmeldung.dart                @topse @matthiasgruenwald

@@ -46,6 +46,7 @@ import 'formular_lesen.dart';
 import 'formular_schreiben.dart';
 import 'kurs.dart';
 import 'moodle_zugang.dart';
+import 'senden.dart';
 import 'sicherung_regeln.dart';
 import 'wiederherstellung_regeln.dart';
 import 'wiederherstellung_fragen.dart';
@@ -648,7 +649,7 @@ Future<({Uint8List archiv, String id, String dateiname})> pruefSicherung(
   try {
     await vorgaenge.aktualisieren(vg,
         stand: SicherungStand.laufend, backupid: backupid, kontext: kontext, dateiname: dateiname);
-    await moodle.senden(s4.aktion, [...s4.felder, const MapEntry('submitbutton', 'Weiter')]);
+    verbotenAblehnen(await moodle.senden(s4.aktion, [...s4.felder, const MapEntry('submitbutton', 'Weiter')]));
     final text = await _warten(moodle, vorgaenge, vg, gesamt: const Duration(minutes: 3));
     if (vg.stand != SicherungStand.fertig || !vg.verified) throw MoodleFehler(text);
     return (archiv: await ziel.readAsBytes(), id: vg.id, dateiname: dateiname);
@@ -788,7 +789,12 @@ Future<String> _nachFreigabe(
     await vorgaenge.aktualisieren(vg,
         stand: SicherungStand.laufend, backupid: backupid, kontext: kontext, dateiname: dateiname);
     try {
-      await moodle.senden(s4.aktion, [...s4.felder, const MapEntry('submitbutton', 'Weiter')]);
+      final start = await moodle.senden(s4.aktion, [...s4.felder, const MapEntry('submitbutton', 'Weiter')]);
+      if (start.status == 403) {
+        const text = 'Moodle hat den Start der Sicherung abgelehnt (HTTP 403). Nichts gesichert.';
+        await vorgaenge.aktualisieren(vg, stand: SicherungStand.fehlgeschlagen, text: text);
+        return 'Abgelehnt (Nummer ${vg.id}): $text';
+      }
     } on MoodleFehler {
       await vorgaenge.aktualisieren(vg,
           stand: SicherungStand.unklar, text: 'Der Start ist nicht bestätigt; sicherung_status prüft erneut.');

@@ -82,6 +82,12 @@ class _Moodle {
   String? rollenSonderfall;
   bool uploadFormularFehlt = false;
   int rollenBestaetigt = 0;
+
+  /// The step answered with HTTP 403: `start`, `rollen` or `sicherung`.
+  String? verboten;
+
+  /// The 403 comes from the protection service, not from Moodle.
+  bool schutzSperre = false;
   List<String> weitereQuizze = [];
 
   /// Neue Abschnitte, die Moodle erst nach Abschluss der Wiederherstellung anlegt
@@ -141,6 +147,14 @@ class _Moodle {
       _ => feld(rollen) + feld(gruppen),
     };
   }
+  Future<void> _verbieten(HttpRequest r) async {
+    r.response.statusCode = 403;
+    if (schutzSperre) r.response.headers.set('server', 'cloudflare');
+    r.response.headers.contentType = ContentType.html;
+    r.response.write('ZZ abgelehnt');
+    await r.response.close();
+  }
+
   Future<void> start() async {
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((r) async {
@@ -276,6 +290,7 @@ class _Moodle {
               'setting_activity_qbank_31_included': wahl('setting_activity_qbank_31_included'),
             }, path: path);
           } else {
+            if (verboten == 'sicherung') return _verbieten(r);
             backupStarts++;
             answer = page('Gestartet');
           }
@@ -286,6 +301,8 @@ class _Moodle {
         r.response.add(downloadBytes);
         await r.response.close();
         return;
+      } else if (path == '/course/management.php') {
+        answer = page('');
       } else if (path == '/backup/restorefile.php') {
         if (r.method == 'POST') {
           writes++;
@@ -305,6 +322,8 @@ class _Moodle {
         } else {
           writes++;
           final f = Uri.splitQueryString(body);
+          if (verboten == 'start' && f.containsKey('_qf__restore_review_form')) return _verbieten(r);
+          if (verboten == 'rollen' && f.containsKey('substage')) return _verbieten(r);
           if (f.containsKey('_qf__restore_review_form') && rollenSeite) {
             answer = form({
               'restore': restore, 'stage': '32', 'substage': 'rolemapping',
@@ -330,7 +349,15 @@ class _Moodle {
             answer = form({'_qf__restore_review_form': '1', 'stage': '16', 'restore': restore});
           } else if (f.containsKey('_qf__restore_settings_form')) {
             einstellungsFormular = f;
-            answer = form({'_qf__restore_schema_form': '1', 'stage': '8', 'restore': restore});
+            answer = form({
+              '_qf__restore_schema_form': '1',
+              'stage': '8',
+              'restore': restore,
+              if (gewaehlterWeg == '2') ...{
+                'setting_course_course_fullname': '',
+                'setting_course_course_shortname': '',
+              },
+            });
           } else if (f.containsKey('target')) {
             gewaehlterWeg = f['target'];
             answer = form({'_qf__restore_settings_form': '1', 'stage': '4', 'restore': restore}, extra: '$_keepFelder$_badgeField');
@@ -1062,6 +1089,59 @@ void main() {
       expect(v.verified, isFalse);
     });
   }
+
+  for (final (fall, schritt, schutz) in [
+    ('Start', 'start', false),
+    ('Rollenzuordnung', 'rollen', false),
+    ('Start, Schutzdienst', 'start', true),
+  ]) {
+    test('403 beim $fall: abgelehnt, nichts geändert, der Kurs bleibt frei', () async {
+      external.verboten = schritt;
+      external.schutzSperre = schutz;
+      external.rollenSeite = schritt == 'rollen';
+      final result = await client.tool('wiederherstellen_datei', arguments);
+      expect(result, contains(schutz ? 'Schutzdienst' : 'HTTP 403'));
+      expect(result, contains('im Kurs ist nichts geändert'));
+      expect(result, isNot(contains('unklar')));
+      final store = Vorgaenge(folder.path, profilKennung: profile.kennung);
+      final v = (await store.alle()).single;
+      expect(v.wiederherstellung, WiederherstellungStand.fehlgeschlagen);
+      expect(v.text, isNot(contains('nicht bestätigt')));
+
+      external.verboten = null;
+      external.rollenSeite = false;
+      external.completeOnStart = true;
+      external.progress = {'progress': 1, 'status': 1000};
+      final again = await client.tool('wiederherstellen_datei', arguments);
+      expect(external.starts, 1, reason: again);
+    });
+  }
+
+  test('403 beim Start eines neuen Kurses nennt den angelegten Platzhalterkurs', () async {
+    external.verboten = 'start';
+    final result = await client.tool('wiederherstellen_datei', {
+      'datei': 'test.mbz',
+      'weg': 'neuer_kurs',
+      'neuer_kurs_name': 'ZZ Neu',
+      'kurzname': 'ZZ-neu',
+      'kategorie_id': 1,
+      'sichtbarkeit': 'wie_quelle',
+    });
+    expect(result, contains('Platzhalterkurs „ZZ Neu" ist schon angelegt'));
+    expect(result, isNot(contains('nichts geändert')));
+    final v = (await Vorgaenge(folder.path, profilKennung: profile.kennung).alle()).single;
+    expect(v.wiederherstellung, WiederherstellungStand.fehlgeschlagen);
+  });
+
+  test('403 beim Sicherungsstart: abgelehnt statt „läuft noch"', () async {
+    external.verboten = 'sicherung';
+    final result = await client.tool('sichern_auswahl', {'kurs': 12, 'name_des_kurses': 'ZZ Kurs', 'ganzer_kurs': true});
+    expect(result, contains('abgelehnt (HTTP 403)'));
+    expect(result, isNot(contains('läuft')));
+    expect(external.progressReads, 0);
+    final v = (await Vorgaenge(folder.path, profilKennung: profile.kennung).alle()).single;
+    expect(v.stand, SicherungStand.fehlgeschlagen);
+  });
 
   test('Übertragungszeitlimit beim Sichern nennt Sicherungsnummer und Statuswerkzeug', () async {
     external.hold = Completer<void>();

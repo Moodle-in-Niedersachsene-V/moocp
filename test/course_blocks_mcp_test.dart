@@ -172,6 +172,18 @@ void _cases(String basispfad) {
       expect(moodle.editing, isFalse);
     });
 
+    test('a 403 on the link is refused, no lock', () async {
+      moodle.blocks[70] = block(title: 'ZZ Weg');
+      moodle
+        ..ablehnenAb = 1
+        ..filterStatus = 403;
+      final a = await stand.mitFreigabe('kursblock_entfernen', remove('ZZ Weg'), ja: true);
+      expect(a.antwort, contains('403'));
+      expect(a.antwort, contains('verified: false'));
+      expect(stand.sperren, isEmpty);
+      expect(moodle.blocks, hasLength(1));
+    });
+
     test('other title: nothing written', () async {
       moodle.blocks[70] = block(title: 'ZZ Weg');
       final a = await stand.ohneFreigabe('kursblock_entfernen', remove('ZZ anders'));

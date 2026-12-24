@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:html/parser.dart' as html;
 import 'package:moocp/freigabe.dart';
 
 import 'hilfen/moodle_doppel.dart';
@@ -69,6 +70,14 @@ class _ChoiceDoppel extends MoodleDoppel {
     return true;
   }
 
+  /// PARAM_CLEANHTML: escapes `&` and drops what belongs into a head.
+  String _clean(String text) {
+    if (!text.contains(RegExp('[&<]'))) return text;
+    final f = html.parseFragment(text);
+    f.querySelectorAll('title').forEach((e) => e.remove());
+    return f.outerHtml;
+  }
+
   void _save(Map<String, List<String>> f) {
     String one(String k) => f[k]?.last ?? '';
     created = true;
@@ -78,7 +87,7 @@ class _ChoiceDoppel extends MoodleDoppel {
     }
     final next = {for (final o in f.containsKey('add') ? <_Option>[] : options) o.id: o};
     for (var i = 0; f.containsKey('option[$i]'); i++) {
-      final text = one('option[$i]').trim();
+      final text = _clean(one('option[$i]')).trim();
       final limit = int.tryParse(one('limit[$i]')) ?? 0;
       final id = int.tryParse(one('optionid[$i]')) ?? 0;
       if (id != 0 && text.isEmpty) {
@@ -211,7 +220,8 @@ void main() {
     expect(a.anfrage.ab, Bestaetigungen.mittel);
     final points = a.anfrage.punkte.join('\n');
     expect(points, contains('ZZ Rot · ZZ Blau → ZZ Rot · ZZ Dunkelblau · ZZ Grün · ZZ Gelb [max. 4]'));
-    expect('Wirkung: '.allMatches(points), isNotEmpty);
+    expect(points, allOf(contains('Ändert, was zur Wahl steht'), contains('je Option nur begrenzt viele')));
+    expect('Wirkung: '.allMatches(points), hasLength(2));
     expect(a.antwort, contains('verified: true'), reason: a.antwort);
     expect(_doppel.options.map((o) => '${o.id} ${o.text}'), ['11 ZZ Rot', '12 ZZ Dunkelblau', '21 ZZ Grün', '22 ZZ Gelb']);
     expect(_doppel.answers, {11: 3, 12: 1});
@@ -270,6 +280,45 @@ void main() {
         ]));
     expect(answer, contains('Reihenfolge'));
     expect(_doppel.posts, isEmpty);
+  });
+
+  test('Ändern: der alte Text einer umbenannten Option als neue Option deutete Antworten um: abgelehnt', () async {
+    _doppel.answers = {12: 3};
+    await _read();
+    final answer = await _stand.ohneFreigabe(
+        'aendern',
+        _change([
+          {'id': 12, 'text': 'ZZ Grün'},
+          'ZZ Blau',
+        ]));
+    expect(answer, contains('Reihenfolge'));
+    expect(_doppel.posts, isEmpty);
+  });
+
+  test('Ändern: „<title>" und „&" kommen als Text an, Moodle leert die Option nicht', () async {
+    _doppel.answers = {12: 3};
+    await _read();
+    final a = await _stand.mitFreigabe(
+        'aendern',
+        _change([
+          {'id': 12, 'text': '<title>'},
+          'ZZ Tag & Nacht',
+        ]),
+        ja: true);
+    expect(a.anfrage.punkte.join('\n'), contains('ZZ Rot · <title> · ZZ Tag & Nacht'));
+    expect(a.antwort, contains('verified: true'), reason: a.antwort);
+    expect(_texts(), ['ZZ Rot', '&lt;title&gt;', 'ZZ Tag &amp; Nacht']);
+    expect(_doppel.answers, {12: 3});
+  });
+
+  test('Ändern: der Text einer Option mit HTML bleibt, wie er ist', () async {
+    _doppel.options = [(id: 11, text: '<b>ZZ</b> Rot', limit: 0), (id: 12, text: 'ZZ Blau', limit: 0)];
+    await _read();
+    final answer = await _stand.ohneFreigabe('aendern', _change([{'id': 11, 'text': 'ZZ Rot'}]));
+    expect(answer, contains('HTML'));
+    final a = await _stand.mitFreigabe('aendern', _change(['ZZ Grün']), ja: true);
+    expect(a.antwort, contains('verified: true'), reason: a.antwort);
+    expect(_texts(), ['<b>ZZ</b> Rot', 'ZZ Blau', 'ZZ Grün']);
   });
 
   for (final (name, value, part) in <(String, Object, String)>[

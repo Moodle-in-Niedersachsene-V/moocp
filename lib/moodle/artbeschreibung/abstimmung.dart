@@ -1,5 +1,5 @@
 // Abstimmung. choice_update_instance löscht eine Antwortoption, deren Text leer
-// ankommt, samt den Antworten darauf; die Option hängt an `optionid`, nicht an
+// ankommt (auch erst nach Moodles HTML-Säuberung), samt den Antworten darauf; die Option hängt an `optionid`, nicht an
 // ihrer Stelle im Formular. Mit Antworten friert mod_form.php „allowmultiple“
 // ein: Das ist das Zeichen, ohne eine Antwort zu lesen.
 import 'artbeschreibung.dart';
@@ -23,13 +23,13 @@ const abstimmung = Artbeschreibung(
       'Die Antwortoption wird gelöscht; Antworten darauf gingen mit ihr verloren.',
       zeichen: 'Mit Antworten friert Moodle „allowmultiple“ ein.',
       ohneDaten: 'select[name="allowmultiple"]',
-      sonst: 'Ändert, was zur Wahl steht; abgegebene Antworten bleiben bei ihrer Option, auch wenn sich deren Text ändert.',
+      sonst: 'Ändert, was zur Wahl steht und wie viele eine Option wählen können; abgegebene Antworten bleiben bei ihrer Option, auch wenn sich deren Text ändert.',
     ),
     'display': Einstellung.frei(),
     'allowupdate': _wahl,
     'allowmultiple': Einstellung.personen('Ändert, wer wie oft wählen oder die Wahl ändern kann.',
         zeichen: 'Moodle friert das Feld ein, sobald jemand abgestimmt hat.'),
-    'limitanswers': _wahl,
+    'limitanswers': Einstellung.personen('Ändert, ob je Option nur begrenzt viele wählen können.'),
     'showavailable': Einstellung.personen('Ändert, ob Lernende die freien Plätze sehen.'),
     'timeopen': _zeit,
     'timeclose': _zeit,

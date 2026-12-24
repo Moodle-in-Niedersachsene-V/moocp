@@ -5,6 +5,8 @@
 // shows them in the order they were added, and an emptied option takes its
 // answers with it (choice_update_instance).
 
+import 'dart:convert' show HtmlEscape, HtmlEscapeMode;
+
 import 'package:html/dom.dart' as dom;
 
 import 'artbeschreibung/arten.dart' show artbeschreibung;
@@ -27,7 +29,18 @@ bool hasChoiceOptions(dom.Element form) =>
 
 bool isChoiceOptionField(String name) => _field.hasMatch(name);
 
+/// [text] as Moodle stores it: HTML, in which `&` and `<` are escaped.
 typedef _Option = ({int id, String text, int limit});
+
+const _escape = HtmlEscape(HtmlEscapeMode.element);
+
+/// Moodle cleans the text as HTML and stores `a & b` as `a &amp; b`. A bare
+/// `<title>` would be cleaned away, and Moodle deletes an option without text
+/// together with its answers. So texts go out escaped and come back plain.
+String _plain(String stored) =>
+    stored.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll('&amp;', '&');
+
+final _tag = RegExp(r'<[a-zA-Z/!?]');
 
 _Option _slot(Felder fields, int i) => (
       id: int.tryParse(wertIn(fields, 'optionid[$i]') ?? '') ?? 0,
@@ -48,14 +61,14 @@ String _shown(Iterable<_Option> options) {
     ...used.where((o) => o.id != 0).toList()..sort((a, b) => a.id - b.id),
     ...used.where((o) => o.id == 0),
   ];
-  return ordered.isEmpty ? 'keine' : [for (final o in ordered) _text(o.text, o.limit)].join(' · ');
+  return ordered.isEmpty ? 'keine' : [for (final o in ordered) _text(_plain(o.text), o.limit)].join(' · ');
 }
 
 Einstellung readChoiceOptions(Felder fields) {
   final used = [for (final o in _slots(fields)) if (o.text.isNotEmpty) o];
   final shown = _shown(used);
   return Einstellung(choiceOptionsKey, _label, shown, auswahlwert: shown, optionen: [
-    for (final o in used) {'id': o.id, 'text': o.text, 'obergrenze': o.limit},
+    for (final o in used) {'id': o.id, 'text': _plain(o.text), 'obergrenze': o.limit},
   ]);
 }
 
@@ -92,8 +105,12 @@ int _limit(Object? v) {
 
 /// The options as an approval shows a new choice, before Moodle's form is read.
 String choiceOptionsText(Object? value) => _shown([
-      for (final e in _entries(value)) (id: 0, text: e.text ?? '', limit: e.limit ?? 0),
+      for (final e in _entries(value)) (id: 0, text: _escape.convert(e.text ?? ''), limit: e.limit ?? 0),
     ]);
+
+Never _failOrder() => _fail('Die Reihenfolge lässt sich nicht ändern: Moodle zeigt die Optionen in der Reihenfolge, '
+    'in der sie angelegt wurden. Bekommt eine andere Option einen schon benutzten Text, zählen die abgegebenen '
+    'Antworten für das Falsche.');
 
 /// The slots after the change: existing options stay in their slot, a removed
 /// one empty; new ones follow. [data]: the form shows that answers exist.
@@ -102,7 +119,7 @@ String choiceOptionsText(Object? value) => _shown([
   final existing = {for (final (i, o) in slots.indexed) if (o.id != 0) o.id: i};
   final sign = artbeschreibung('choice')!.einstellung(choiceOptionsKey)!.ohneDaten!;
   final data = form.querySelector(sign) == null;
-  final before = {for (final i in existing.values) slots[i].text: slots[i].id};
+  final before = {for (final i in existing.values) _plain(slots[i].text)};
   final next = [...slots.take(existing.isEmpty ? 0 : existing.values.reduce((a, b) => a > b ? a : b) + 1)];
   final removed = <String>[];
   final named = <int>{};
@@ -111,30 +128,33 @@ String choiceOptionsText(Object? value) => _shown([
     final id = e.id;
     if (id == null) {
       if (e.remove || (e.text ?? '').isEmpty) _fail('Eine neue Option braucht einen Text.');
-      added.add((id: 0, text: e.text!, limit: e.limit ?? 0));
+      added.add((id: 0, text: _escape.convert(e.text!), limit: e.limit ?? 0));
       continue;
     }
     final i = existing[id] ?? _fail('Eine Option mit der Nummer $id gibt es nicht.');
     if (!named.add(id)) _fail('Die Nummer $id steht doppelt.');
     final old = slots[i];
     if (e.remove || e.text == '') {
-      removed.add(old.text);
+      removed.add(_plain(old.text));
       next[i] = (id: id, text: '', limit: old.limit);
       continue;
     }
-    final text = e.text ?? old.text;
-    if (data && text != old.text && before[text] != null) {
-      _fail('Die Reihenfolge lässt sich nicht ändern: Moodle zeigt die Optionen in der Reihenfolge, in der sie '
-          'angelegt wurden. Texte zu tauschen, vertauschte die abgegebenen Antworten.');
+    final now = _plain(old.text);
+    final text = e.text ?? now;
+    if (text != now) {
+      if (data && before.contains(text)) _failOrder();
+      if (_tag.hasMatch(old.text)) _fail('Die Option „$now" enthält HTML; ihren Text nur in Moodle ändern.');
     }
-    next[i] = (id: id, text: text, limit: e.limit ?? old.limit);
+    next[i] = (id: id, text: text == now ? old.text : _escape.convert(text), limit: e.limit ?? old.limit);
   }
-  final texts = {for (final o in next) if (o.text.isNotEmpty) o.text};
+  final texts = {for (final o in next) if (o.text.isNotEmpty) _plain(o.text)};
   for (final o in added) {
-    if (!texts.add(o.text)) {
-      _fail('Die Option „${o.text}" gibt es schon; zum Ändern ihre id angeben.');
+    if (!texts.add(_plain(o.text))) {
+      _fail('Die Option „${_plain(o.text)}" gibt es schon; zum Ändern ihre id angeben.');
     }
   }
+  // Not in use any more, so the option was renamed: its answers stay with it.
+  if (data && added.any((o) => before.contains(_plain(o.text)))) _failOrder();
   next.addAll(added);
   // Moodle requires a text in the first slot; which option stands there does
   // not matter, it is bound to its number.

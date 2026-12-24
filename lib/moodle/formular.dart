@@ -579,7 +579,8 @@ class Gesetzt {
   final ({String vorher, String nachher})? klar;
 
   /// Was die Änderung in Moodle entfernt, für eine Einstellung, die Daten
-  /// löschen kann; null: nicht unterschieden.
+  /// löschen kann; null: nicht unterschieden. Leer heißt: löscht nichts, also
+  /// jeden Weg erfassen, auf dem Moodle löscht (auch durch Säubern eines Textes).
   final List<String>? entfernt;
 
   /// Die Zeile der Freigabe.

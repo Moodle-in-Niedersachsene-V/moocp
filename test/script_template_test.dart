@@ -288,6 +288,11 @@ void _avatars() {
       for (final f in [page, File('$path/.stand/page.html')]) {
         expect(f.readAsStringSync(), allOf(contains('moocp-avatar:'), isNot(contains(data.substring(0, 24)))));
       }
+      // Not one file of the whole work folder carries it (.stand and .skript too).
+      for (final f in Directory(path).parent.listSync(recursive: true).whereType<File>()) {
+        expect(utf8.decode(f.readAsBytesSync(), allowMalformed: true), isNot(contains(data.substring(0, 24))),
+            reason: f.path);
+      }
       // Changing the text around it keeps the picture.
       page.writeAsStringSync('${page.readAsStringSync()}<p>ZZ dazu</p>');
       expect(await _stand.ohneFreigabe('aendern', {'ordner': path}), contains('verified: true'));

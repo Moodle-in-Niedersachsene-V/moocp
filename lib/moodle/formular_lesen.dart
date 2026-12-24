@@ -955,7 +955,14 @@ Future<FormularGelesen> _formularInStandLesen(
             '<input type="hidden" name="$n" value="${const HtmlEscape(HtmlEscapeMode.attribute).convert(wert(n) ?? '')}">'
         ].join()}</form>'
       : kopie.outerHtml;
-  await File(p.join(ziel0.path, '.stand', 'formular.html')).writeAsString(ablage, encoding: utf8);
+  // The work folder is readable for the AI, .stand included: no picture of an
+  // avatar there. In the serialized form the block is escaped, so the fields
+  // teach the pictures first.
+  for (final f in felder) {
+    AvatarData.collapse(f.html);
+  }
+  await File(p.join(ziel0.path, '.stand', 'formular.html'))
+      .writeAsString(AvatarData.collapse(ablage), encoding: utf8);
   final bereicheRoh = unbekannteArt
       ? <Map<String, Object?>>[]
       : [

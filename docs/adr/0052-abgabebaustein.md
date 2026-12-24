@@ -26,10 +26,10 @@ Alles andere ist freier Code und fällt unter E22 und E43, auch ein Baustein mit
 - Er sendet kein Formular, stellt keine Anfrage, setzt keine Erklärung zur Eigenständigkeit und rührt den Sitzungsschlüssel nicht an. Gespeichert und abgegeben wird mit den Knöpfen von Moodle.
 - Er hat keine Parameter. Die Nummern von Aufgabe und Person nimmt er aus der Seite, damit er Kurskopie, Sicherung und Übertragen übersteht.
 - Er trägt nur unmittelbar nach einem Klick oder Tastendruck der Person etwas ein (`navigator.userActivation`). Ein Klick im abgeschotteten Rahmen zählt nach dem HTML-Standard auch für die Seite darüber; ein eigener Knopf auf der Seite ist deshalb nicht nötig. Ein Element allein löst nichts aus. Kennt ein Browser die Abfrage nicht, meldet der Baustein, dass Abgeben nicht geht.
-- Er hört nur auf abgeschottete Rahmen in derselben Beschreibung. Melden sich dort zwei, trägt er aus keinem etwas ein und warnt sichtbar. Er begrenzt die Größe, prüft Marke und Prüfsumme und behandelt den Stand als reinen Text; in der Statustabelle liest er nur den Online-Text.
+- Er hört nur auf Rahmen in derselben Beschreibung, deren `sandbox` wie bei der Prüfung durch moocp genau `allow-scripts` enthält. Melden sich dort zwei, trägt er aus keinem etwas ein und warnt sichtbar. Er begrenzt die Größe, prüft Marke und Prüfsumme und behandelt den Stand als reinen Text; in der Statustabelle liest er nur den Online-Text.
 - Auf der Aufgabenseite gibt er nur den gespeicherten Stand zurück, nie einen eingetragenen und nicht gespeicherten. Sonst zeigte das Element etwas anderes, als Moodle beim Abgeben nimmt.
 - Gehört das Formular einer anderen Person, tut er nichts. Er liest das an der Adresse und am Formular selbst ab.
-- Steht im Feld etwas anderes, fragt er, bevor er es ersetzt. Ein Nein gilt für diesen Stand, bis die Seite neu geladen wird.
+- Steht im Feld etwas anderes, fragt er, bevor er es ersetzt. Ein Nein gilt für diesen Stand, solange etwas im Feld steht und die Seite nicht neu geladen wird.
 - Erkennt er Feld, Tabelle, Bearbeiten-Knopf oder Person nicht oder steht der Stand nach wenigen Sekunden nicht mehr im Feld, sagt er das einmal deutlich und nennt den Weg von Hand. Er erkennt Moodle an Feldnamen und Klassen, nie an Texten oder der Version.
 - Einen Stand auf dem Weg zum Formular merkt er sich nur im Tab, gebunden an Aufgabe und Person, und löscht ihn auf der Aufgabenseite.
 - Er enthält keine Zeichenfolge, auf die Textfilter reagieren.

@@ -66,6 +66,9 @@ class _Site {
   String Function(String intro) edit = (intro) => assignEditPage(intro);
   String frames = elementFrame;
 
+  /// Holds the element back until it completes, so that the block starts first.
+  Future<void>? elementAfter;
+
   String get address => 'http://127.0.0.1:${_server.port}';
 
   static Future<_Site> start() async {
@@ -85,6 +88,7 @@ class _Site {
     final report = _report.replaceFirst('ADDRESS', address);
     final String html;
     if (r.uri.path.endsWith(elementFile)) {
+      await elementAfter;
       html = channelElement('$report\nvar button = document.createElement("button");'
           'button.style = "position:absolute;left:0;top:0;width:100px;height:60px"; document.body.append(button);'
           'button.onclick = function () { report("pressed", ""); $onClick; };'
@@ -308,6 +312,43 @@ void main() {
       await _site.value('$_field = ""');
       await _site.press();
       await _site.until('$_field === ${jsonEncode(_saved(_a))}');
+    });
+
+    test('a refusal at the start also holds when the field has another valid state', () async {
+      _site
+        ..before = '${_keep(_b, before: _a)} window.confirm = function (t) { report("asked", t); return false; };'
+        ..onClick = _handIn(_b)
+        ..edit = (intro) => assignEditPage(intro, field: _saved('anderer'));
+      await _site.open(query: '&action=editsubmission');
+      await _site.wait('asked');
+      expect(await _site.wait('element'), _load(_b, canSubmit: true));
+      await _pause(800);
+      await _site.press();
+      await _pause(500);
+      expect(await _site.value(_field), _saved('anderer'));
+      expect(_site.all('asked'), hasLength(1));
+      await _site.value('$_field = ""');
+      await _site.press();
+      await _site.until('$_field === ${jsonEncode(_saved(_b))}');
+    });
+
+    test('shows its hint above the element, even before the element has registered', () async {
+      final element = Completer<void>();
+      _site
+        ..elementAfter = element.future
+        ..before = _keep(_a);
+      await _site.open(query: '&action=editsubmission');
+      expect(await _site.wait('alert alert-info'), contains('noch nicht gespeichert'));
+      expect(_site.all('element'), isEmpty);
+      expect(await _site.value('document.querySelector(".alert").nextElementSibling.tagName'), 'IFRAME');
+      element.complete();
+      expect(await _site.wait('element'), _load(_a, canSubmit: true));
+    });
+
+    test('answers a frame whose sandbox differs only in white space, as the app does', () async {
+      _site.frames = elementFrame.replaceFirst('"allow-scripts"', '" allow-scripts "');
+      await _site.open();
+      expect(await _site.wait('element'), _load(null, canSubmit: true));
     });
 
     for (final yes in [true, false]) {

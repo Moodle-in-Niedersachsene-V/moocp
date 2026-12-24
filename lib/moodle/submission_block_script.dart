@@ -124,7 +124,9 @@ const String _version1 = r'''/* moocp:abgabebaustein:1:anfang */
     verify();
   }
 
-  /* One check only, for the last state written: an older one would take a newer state for a loss. */
+  /* One check only, for the last state written: an older one would take a newer state for a loss. It cannot tell
+     whether an editor or the learner has replaced the state: whoever overwrites it within these seconds gets a
+     warning too many, and nothing is changed. */
   function verify() {
     clearTimeout(timer);
     timer = setTimeout(function () {
@@ -132,11 +134,19 @@ const String _version1 = r'''/* moocp:abgabebaustein:1:anfang */
     }, CHECK_AFTER);
   }
 
-  /* Each text once. */
+  /* The frames of this description that may talk to this block: the same strict sandbox that moocp demands, never
+     one inside a submission or a form. */
+  function frames() {
+    return Array.from(box.querySelectorAll('iframe[sandbox]')).filter(function (f) {
+      return f.sandbox.length === 1 && f.sandbox.contains('allow-scripts') && !f.closest(TABLE + ', form');
+    });
+  }
+
+  /* Each text once, above the element, also while it has not registered yet. */
   function show(kind, text) {
     if (shown[text]) { return; }
     shown[text] = true;
-    var note = document.createElement('div'), at = frame || place;
+    var note = document.createElement('div'), at = frame || frames()[0] || place;
     note.className = 'alert ' + kind;
     note.setAttribute('role', 'alert');
     note.textContent = text;
@@ -189,7 +199,6 @@ const String _version1 = r'''/* moocp:abgabebaustein:1:anfang */
 
   /* Whether other content of the field may go. A refusal holds for this state; messages sent meanwhile are dropped. */
   function mayReplace(token) {
-    if (refused === token) { return false; }
     asking = true;
     var yes = window.confirm('Im Abgabefeld steht schon etwas anderes. Durch den Stand des Elements ersetzen?');
     setTimeout(function () { asking = false; }, 500);
@@ -291,19 +300,19 @@ const String _version1 = r'''/* moocp:abgabebaustein:1:anfang */
       if (keep(token, page.saved)) { openEditPage(); } else { warn(); }
       return;
     }
-    if (inspect(readField()).foreign && !mayReplace(token)) { return; }
+    var field = inspect(readField());
+    /* A refusal holds as long as anything stands in the field, a valid state as well. */
+    if ((refused === token && !field.empty) || (field.foreign && !mayReplace(token))) { return; }
+    refused = null;
     keep(token, page.saved);
     writeField(token);
     page.state = state;
     entered();
   }
 
-  /* Only a sandboxed frame of the same description, never one inside a submission or a form. A second one that
-     registers ends the exchange: nothing says which of them the submission belongs to. */
+  /* A second frame that registers ends the exchange: nothing says which of them the submission belongs to. */
   function register(source) {
-    var found = Array.from(box.querySelectorAll('iframe[sandbox="allow-scripts"]')).filter(function (f) {
-      return f.contentWindow === source && !f.closest(TABLE + ', form');
-    })[0];
+    var found = frames().filter(function (f) { return f.contentWindow === source; })[0];
     if (!found) { return; }
     if (frame && found !== frame) { conflict = true; }
     frame = frame || found;

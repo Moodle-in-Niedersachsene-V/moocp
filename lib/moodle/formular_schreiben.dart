@@ -54,6 +54,7 @@ import 'gruppierung.dart';
 import 'instanzadresse.dart';
 import 'kurs.dart';
 import 'kurs_aendern.dart' show einrueckungPruefen, kursAktion;
+import 'artbeschreibung/forum.dart' show singleDiscussionNote, subscribingModes;
 import 'artbeschreibung/arten.dart' show Aendern, anlegbareArten, artbeschreibung, artenMit, gruppenFelder;
 import 'lernlandkarte_entwurf.dart';
 import 'lokale_datei.dart';
@@ -75,8 +76,7 @@ import 'formular_kontrolle.dart';
 export 'formular_kontrolle.dart' show uebrigeFelderAbweichung;
 
 String typName(String? typ) =>
-    // Das Forum hat noch keine Artbeschreibung, heißt aber in Meldungen so.
-    artbeschreibung(typ)?.bezeichnung ?? (typ == 'forum' ? 'Forum' : typ ?? '?');
+    artbeschreibung(typ)?.bezeichnung ?? typ ?? '?';
 
 // ---------------------------------------------------------------------------
 // Hilfen
@@ -1118,6 +1118,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
   Map<String, String> geschrieben = const {};
   List<Gesetzt> gesetzt = const [];
   String? limitHinweis;
+  String? subscriptionNote;
   SchutzPruefung? angehalten;
   Object? sendeFehler;
   int? neueCmid;
@@ -1194,6 +1195,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
     }
     setze(f.felder, 'visible', sichtbar ? '1' : '0');
     if (typ == 'choice') limitHinweis = choiceLimitHint(f.felder);
+    if (typ == 'forum') subscriptionNote = _subscriptionNote(f.felder);
     geschrieben = neuGeschrieben;
     gesetzt = neuGesetzt;
     return f;
@@ -1238,8 +1240,9 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
         // before anyone is asked.
         String? targetCourse;
         var anonymous = false;
+        String? subscribes;
         final ungeprueft = ohneGepruefteWirkung(typ, einstellungen.keys);
-        if (typ == 'subcourse' || typ == 'questionnaire' || typ == 'choice' || ungeprueft.isNotEmpty) {
+        if (typ == 'subcourse' || typ == 'questionnaire' || typ == 'choice' || typ == 'forum' || ungeprueft.isNotEmpty) {
           final probe = await formularHolen(
               moodle, '/course/modedit.php?add=$typ&type=&course=$kurs&section=${s.abschnitt.nummer}&return=0&sr=0');
           final probeFields = [...probe.felder];
@@ -1249,6 +1252,10 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
             targetCourse = targetCourseText(probe.form, probeFields);
           } else if (typ == 'choice') {
             einstellungenSetzen(probe.form, probeFields, einstellungen);
+          } else if (typ == 'forum') {
+            // The site may preset a subscribing mode, so the form decides.
+            einstellungenSetzen(probe.form, probeFields, einstellungen);
+            subscribes = _subscriptionNote(probeFields);
           } else if (typ == 'questionnaire') {
             // Decide by the form value: `einstellungen` also takes the label.
             einstellungenSetzen(probe.form, probeFields, einstellungen);
@@ -1275,6 +1282,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
               anonymous
                   ? 'Antworten anonym (respondenttype: anonymous).'
                   : 'Antworten NICHT anonym: Bei jeder Antwort steht, von wem sie ist.',
+            ?subscribes,
             if (einrueckung != null) 'Einrückung: Stufe $einrueckung (gehört zum Anlegen)',
             if (kartenVorlage != null)
               'Kartenvorlage: ${(kartenVorlage['orte'] as List).length} Orte, '
@@ -1508,6 +1516,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
             'Einstellungen: ${gesetzt.map((x) => '${x.label}: ${x.nachher}').join("; ")}.',
           ?_wirkungsHinweis(typ, gesetzt),
           ?limitHinweis,
+          ?subscriptionNote,
           if (einrText != null) '$einrText.',
           'Einstellungen jetzt:',
           wichtigeText(gelesen!),
@@ -1562,6 +1571,11 @@ bool gleicheWahlgruppen(Felder a, Felder b) =>
 
 bool _gleicheWerte(Map<String, String> a, Map<String, String> b) =>
     a.length == b.length && a.entries.every((e) => b[e.key] == e.value);
+
+/// What a new forum with these [fields] does to persons (forum_instance_created).
+String? _subscriptionNote(Felder fields) => subscribingModes.contains(wertIn(fields, 'forcesubscribe'))
+    ? 'Wirkung: Moodle abonniert die Teilnehmenden; sie bekommen Beiträge per Mail.'
+    : null;
 
 /// Was beim Setzen von Gruppenauswahl und Gruppenlimits nicht offensichtlich ist.
 String? _limitHinweis(String? modul, Map<String, Object?> einstellungen, Felder nachher) {
@@ -2051,7 +2065,7 @@ Future<Aenderung?> _vorbereiten(
   final probeFelder = [...vorab.felder];
   final probeSetzen = einstellungenSetzen(vorab.form, probeFelder, einstellungen);
   if (ziel.art == Zielart.aktivitaet) {
-    loeschenZulassen(vorab.modul, vorab.form, probeSetzen,
+    loeschenZulassen(vorab.modul, vorab.form, probeSetzen, probeFelder,
         url: '${moodle.basis}/course/modedit.php?update=${ziel.id}');
   }
   // Nur Hochladen braucht den passenden Modus; lokales Aufräumen ist erlaubt.
@@ -2139,6 +2153,7 @@ Future<Aenderung?> _vorbereiten(
     if (s.entfernt case final weg? when weg.isNotEmpty) einzelheiten.add('Entfernt: ${weg.join(', ')}');
   }
   if (ziel.art == Zielart.aktivitaet) einzelheiten.addAll(folgen(vorab.modul, probeSetzen));
+  if (vorab.modul == 'forum' && wertIn(probeFelder, 'type') == 'single') einzelheiten.add(singleDiscussionNote);
   if (vorab.modul == 'subcourse') {
     if (targetCourseText(vorab.form, probeFelder) case final target?) einzelheiten.add('Zielkurs: $target');
   }
@@ -2303,7 +2318,7 @@ Future<(Formular, List<Gesetzt>)> _formularFuerAenderungPruefen(
   });
   final gesetzt = einstellungenSetzen(f.form, f.felder, a.einstellungen);
   if (a.ziel.art == Zielart.aktivitaet) {
-    loeschenZulassen(a.vorab.modul, f.form, gesetzt, url: '${moodle.basis}/course/modedit.php?update=${a.ziel.id}');
+    loeschenZulassen(a.vorab.modul, f.form, gesetzt, f.felder, url: '${moodle.basis}/course/modedit.php?update=${a.ziel.id}');
   }
   // Nach der Mutation: der Name ist jetzt auf eine ID aufgelöst; passt sie nicht zur geplanten, wird nichts gespeichert.
   if (a.gruppenWahl.entries.any((e) => wertIn(f.felder, e.key) != e.value)) {

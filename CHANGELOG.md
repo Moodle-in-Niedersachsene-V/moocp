@@ -8,6 +8,7 @@
 
 ### 🚀 Neu
 - Abstimmungen: Die KI legt sie an und ändert sie, mit Antwortoptionen, Obergrenzen und Zeitraum. Antworten liest moocp nie; sobald jemand abgestimmt hat, entfernt oder leert es keine Option mehr.
+- Foren: Die KI legt sie an und ändert ihre Einstellungen. Bei verbindlichem oder automatischem Abonnement sagt moocp, dass Moodle die Teilnehmenden abonniert; Beiträge liest es dabei nicht.
 - Betrifft eine Einstellung Personen (etwa Fristen, Gruppenmodus, wer Ergebnisse sieht), sagt die Freigabe in einem Satz, was geschieht. Kann eine Änderung Daten von Lernenden löschen, fragt moocp auf jeder Freigabestufe.
 - Die KI kennt die Einstellungen der unterstützten Aktivitäten besser und kann Sie dazu beraten. Hat noch niemand nachgesehen, was eine Einstellung bewirkt, sagen Freigabe und Antwort „Wirkung nicht geprüft“; von nicht nachgesehenen Auswahllisten und Freitexten erfährt die KI nur die Beschriftung.
 - Die KI kann jede Aktivität umbenennen und ihren Gruppenmodus ändern, auch Forum, externes Tool und andere Arten, die moocp nicht kennt. Von deren übrigen Einstellungen, Texten und Dateien erfährt sie nur noch die Beschriftung; ändern tun Sie diese in Moodle.

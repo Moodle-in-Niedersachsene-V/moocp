@@ -1348,6 +1348,7 @@ const _manifest = 'lernsituation.json';
 /// _weitereAktivitaet.
 const weitereTypen = {
   'board', 'kanban', 'checklist', 'wiki', 'quiz', 'folder', 'resource', 'url', 'learningmap', 'subcourse', 'questionnaire', 'choice',
+  'forum',
 };
 // Dieselben Anführungszeichen sucht links_setzen (links.dart).
 const _zitiertMuster = r'[„“"»]([^„“”"«»\n]+?)[“”"«]';

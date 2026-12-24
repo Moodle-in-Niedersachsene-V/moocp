@@ -41,6 +41,7 @@ neu lesen und die Änderung am neuen Stand noch einmal anbringen.
 | `subsection` Unterabschnitt | — (Beschreibung danach über `abschnitt_lesen`/`aendern`) | — |
 | `learningmap` Lernlandkarte | `lernlandkarte.json` mit Orten und Wegen (`references/lernlandkarte.md`); `introeditor.html` optional | `bereiche/backgroundfile/` — das Hintergrundbild (Pflicht) |
 | `book`, `quiz`, `qbank`, `checklist`, `questionnaire`, `wiki`, `board`, `kanban` | `introeditor.html` optional | — |
+| `forum` Forum | `introeditor.html` die Beschreibung, optional | — |
 | `choice` Abstimmung | `introeditor.html` die Frage, optional | — (Antwortoptionen als Einstellung `antwortoptionen`) |
 
 Die häufigste Verwechslung: Der Inhalt einer Textseite gehört in `page.html`,
@@ -297,6 +298,24 @@ Vorlagen (`create`) und `removeafter` (löscht alte Antworten) setzt die App nic
 | `showunanswered`, `includeinactive` | wer noch nicht gewählt hat; inaktiv Eingeschriebene in den Ergebnissen |
 | `display` | Optionen neben- oder untereinander |
 | `completionsubmit` | Abschluss durch Abstimmen |
+
+### Forum (`forum`)
+
+Beiträge schreibt nicht `aendern`, sondern `forum_thema_anlegen` und `forum_antworten`. Die App liest dabei weder Beiträge noch Themenliste.
+
+| Schlüssel | Wofür, wann, was geschieht |
+|---|---|
+| `type` | Forumstyp: Standardforum, jede Person ein Thema, Fragen und Antworten (erst selbst schreiben, dann lesen), Blog, eine einzelne Diskussion. Ein bestehendes Forum auf „eine einzelne Diskussion“ stellt die App nicht um: Moodle überschriebe einen Beitrag. Ist es schon eins, setzt Moodle bei jedem Speichern den ersten Beitrag auf Name und Beschreibung des Forums und das angemeldete Konto als Verfasser: im Plan nennen |
+| `forcesubscribe` | Abonnement: bei „verbindlich“ und „automatisch“ abonniert Moodle die Teilnehmenden, und sie bekommen Mails; im Plan ansprechen |
+| `trackingtype` | ob ungelesene Beiträge markiert werden |
+| `duedate`, `cutoffdate` | Fälligkeit; nach dem letzten Termin sind keine Beiträge mehr möglich |
+| `maxbytes`, `maxattachments` | Anhänge an Beiträgen |
+| `lockdiscussionafter` | sperrt Themen ohne neue Beiträge |
+| `blockperiod`, `blockafter`, `warnafter` | begrenzt, wie viel eine Person in einem Zeitraum schreibt |
+| `rsstype`, `rssarticles` | RSS-Feed des Forums, wo die Instanz ihn anbietet |
+| `assessed`, `scale`, `ratingtime`, `assesstimestart`, `assesstimefinish` | Beiträge einzeln bewerten |
+| `grade_forum`, `grade_forum_notify`, `gradecat_forum`, `gradepass_forum` | das Forum als Ganzes bewerten |
+| `displaywordcount` | Wortzahl unter Beiträgen |
 
 ### Test (`quiz`)
 

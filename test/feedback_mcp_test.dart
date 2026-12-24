@@ -180,7 +180,8 @@ void main() {
         ja: true);
     expect(a.anfrage.ab, Bestaetigungen.mittel);
     expect(a.anfrage.punkte.where((p) => p.startsWith('Wirkung: ')), [
-      'Wirkung: Ändert, ob neue Antworten mit Namen gespeichert werden; schon abgegebene bleiben, wie sie abgegeben wurden.',
+      'Wirkung: Ändert, ob neue Antworten mit Namen gespeichert werden; schon begonnene und abgegebene bleiben, wie sie begonnen wurden. '
+          'Mit Namen zeigt Moodle auch, wer noch fehlt, anonyme Abgaben eingerechnet.',
       'Wirkung: Ändert, ob Lernende mehrmals ausfüllen können.',
       'Wirkung: Ändert, wer bei Abgaben benachrichtigt wird.',
       'Wirkung: Ändert, ob Lernende nach der Abgabe die Auswertung sehen, auch über schon Abgegebenes.',
@@ -188,6 +189,14 @@ void main() {
     ]);
     expect(a.antwort, allOf(contains('verified: true'), isNot(contains('nicht geprüft'))), reason: a.antwort);
     expect(_doppel.values['anonymous'], '2');
+  });
+
+  test('Ändern: die Seite nach der Abgabe einer bestehenden Aktivität', () async {
+    await _read();
+    File('${_stand.arbeitsordner}/cm-$_cmid/page_after_submit_editor.html').writeAsStringSync('<p>ZZ Neuer Dank</p>');
+    final a = await _stand.mitFreigabe('aendern', {'ordner': 'cm-$_cmid'}, ja: true);
+    expect(a.antwort, contains('verified: true'), reason: a.antwort);
+    expect(_doppel.posts.last['page_after_submit_editor[text]'], ['<p>ZZ Neuer Dank</p>']);
   });
 
   test('Ändern: eingefrorenes mehrfaches Ausfüllen wird mit Grund abgelehnt', () async {

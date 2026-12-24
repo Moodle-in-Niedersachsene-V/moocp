@@ -138,10 +138,10 @@ void main() {
     final (doppel, _, ordner) = await lesen('page', {
       'resourcekey': ('text', _schluessel),
       'password': ('passwordunmask', _kennwort),
-      'idnumber': ('text', ''),
+      'cmidnumber': ('text', ''),
     });
     final a = await stand!
-        .mitFreigabe('aendern', {'ordner': ordner, 'einstellungen': {'idnumber': 'ZZ-1'}}, ja: true);
+        .mitFreigabe('aendern', {'ordner': ordner, 'einstellungen': {'cmidnumber': 'ZZ-1'}}, ja: true);
     expect(doppel.posts.single['resourcekey'], [_schluessel]);
     expect(doppel.posts.single['password'], [_kennwort]);
     final alles = [a.antwort, a.anfrage.titel, ...a.anfrage.punkte, abgelegt(), protokoll()].join('\n');

@@ -107,8 +107,8 @@ class Einstellung {
   /// Moodle's field type of the row (select, text, radio …), not stored.
   final String typ;
 
-  /// A switch, a number or a time: nothing in it is a text of the instance, so
-  /// even unchecked it may be read and changed (E50).
+  /// A switch, a number, a time or a secret: its value as read holds no text of
+  /// the instance, so even unchecked it may be read (E50).
   final bool ohneFreitext;
 
   /// Name der Zeile im Formular, etwa duedate, submissionplugins, visible.
@@ -352,7 +352,9 @@ List<Einstellung> inhaltsZeilen(dom.Element form, {Set<String> ausser = const {}
 /// as row id also `feedbacktext_0`).
 String feldname(String k) => k.replaceFirst(RegExp(r'(\[\d+\]|_\d+)$'), '');
 
-bool _ohneFreitext(_Zeile z) =>
+// A secret reads only as set or not set, and is never set by the app.
+bool _ohneFreitext(dom.Element form, _Zeile z) =>
+    z.steuer.every((s) => istGeheim(form, s)) ||
     const {'selectyesno', 'date_selector', 'date_time_selector', 'duration'}.contains(z.typ) ||
     // One checkbox or number; several checkboxes are a choice list.
     (z.steuer.length == 1 &&
@@ -383,7 +385,7 @@ void verschlossenesLeeren(dom.Element form, {required Set<String> zeilen, requir
 List<Einstellung> einstellungenLesen(dom.Element form) => [
       for (final z in _zeilen(form))
         Einstellung(z.schluessel, z.label, _zeilenwert(z, form), verborgen: z.verborgen, typ: z.typ,
-          ohneFreitext: _ohneFreitext(z), nummer: _gruppierungsNummer(z),
+          ohneFreitext: _ohneFreitext(form, z), nummer: _gruppierungsNummer(z),
           // Two courses can carry the same text: the target course also by number.
           auswahlwert: z.schluessel == targetCourseKey
               ? formularFelder(form).where((f) => f.key == targetCourseKey).lastOrNull?.value

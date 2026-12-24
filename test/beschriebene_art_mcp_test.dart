@@ -38,7 +38,9 @@ void main() {
     doppel.modeditZusatz[_seite] = () => [
           _wahl('neuwahl', '7', const {'7': 'Erika Mustermann', '8': 'ZZ Andere'}),
           _zeile('neutext', 'text', '<input type="text" name="neutext" value="ZZ Gruss Erika">'),
-          _zeile('neuradio', 'radio', '<label><input type="radio" name="neuradio" value="1" checked>Erika Radio</label>'),
+          '<fieldset><legend>ZZ Feld neuradio</legend>'
+              '${_zeile('neuradio', 'radio', '<label><input type="radio" name="neuradio" value="1" checked>Erika Radio</label>')}'
+              '</fieldset>',
           _zeile('neueditor', 'editor', '<textarea name="neueditor[text]">ZZ Verdeckt</textarea>'),
           _zeile('neuschalter', 'advcheckbox', '<input type="hidden" name="neuschalter" value="0">'
               '<input type="checkbox" name="neuschalter" value="1"${schalter == '1' ? ' checked' : ''}>'),

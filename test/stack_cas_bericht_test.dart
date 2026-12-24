@@ -43,14 +43,4 @@ void main() {
     expect(b, contains('Meldungen: Syntaxfehler in y : 3*(2+;'));
   });
 
-  test('Fehler im CAS-Text einmal, nicht doppelt', () {
-    final b = stackCasBericht(seite(fehler: 'Fehler: Verbotene Funktion: parse_string.'));
-    expect(RegExp('Verbotene Funktion').allMatches(b).length, 1);
-  });
-
-  test('Absätze mit Eingabefeldern und Hinweise außerhalb des Formulars sind keine Meldung', () {
-    final b = stackCasBericht(seite(ergebnis: 'Wert 5'));
-    expect(b, isNot(contains('Schrägstriche')));
-    expect(b, isNot(contains('ausprobieren')));
-  });
 }

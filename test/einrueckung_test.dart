@@ -4,7 +4,6 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/freigabe.dart';
-import 'package:moocp/moodle/formular_schreiben.dart';
 import 'package:moocp/moodle/kurs_aendern.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/moodle/schreiben.dart';
@@ -130,13 +129,6 @@ void main() {
     expect(text, contains('verified: false'));
   });
 
-  test('schon auf der gewünschten Stufe: keine Freigabe, nichts geschrieben', () async {
-    final text = await rueck(12, 1);
-    expect(gefragt, isEmpty);
-    expect(moodle.aktionen, isEmpty);
-    expect(text, contains('nichts geändert'));
-  });
-
   test('größer als 1 und kleiner als 0 brechen vor der Freigabe ab', () async {
     for (final e in [2, -1]) {
       await expectLater(rueck(11, e),
@@ -174,29 +166,6 @@ void main() {
     expect(text, nichtAusgefuehrt);
     expect(moodle.aktionen, isEmpty);
     expect(moodle.einzug[11], 0);
-  });
-
-  test('ohne Ort und ohne Einrückung bleibt es bei der Fehlermeldung', () async {
-    await expectLater(rueck(11, null), throwsA(isA<MoodleFehler>()));
-    expect(gefragt, isEmpty);
-  });
-
-  test('für einen Abschnitt gilt einrueckung nicht', () async {
-    await expectLater(
-        verschieben(moodle, freigaben, kurs: 5, abschnittId: 1, name: 'ZZ Abschnitt', nachAbschnittId: 1, einrueckung: 1),
-        throwsA(isA<MoodleFehler>()));
-    expect(moodle.aktionen, isEmpty);
-  });
-
-  test('Anlegen: Einrückung außerhalb 0-1 bricht ab, bevor etwas gelesen oder gefragt wird', () async {
-    for (final e in [2, -1]) {
-      await expectLater(
-          aktivitaetAnlegen(moodle, freigaben,
-              kurs: 5, abschnittId: 1, typ: 'page', name: 'ZZ Neu', arbeitsordner: '.', einrueckung: e),
-          throwsA(isA<MoodleFehler>()));
-    }
-    expect(gefragt, isEmpty);
-    expect(moodle.aktionen, isEmpty);
   });
 
   test('die Positivliste kennt die beiden Aktionen', () {

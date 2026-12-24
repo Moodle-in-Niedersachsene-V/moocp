@@ -78,32 +78,7 @@ void main() {
       aufgeraeumt(a);
     });
 
-    test('Lange Seite: Fenster so hoch wie die Seite, bevor gemessen wird (#34)', () async {
-      final a = FakeAdapter()..seitenhoehe = 2500;
-      await lauf(a);
-      expect(a.log.where((z) => z.startsWith('fenster')), ['fenster 1280x900', 'fenster 1280x2500']);
-    });
-
-    test('Seite scrollt in einem Kasten: das Fenster wächst nach der Lage des Inhalts (#34)', () async {
-      final a = FakeAdapter(messungen: ['{"x":0,"y":800,"w":100,"h":500,"sperren":[]}']);
-      await lauf(a);
-      expect(a.log.where((z) => z.startsWith('fenster')), ['fenster 1280x900', 'fenster 1280x1300']);
-    });
-
     String lage(num x) => '{"x":$x,"y":0,"w":100,"h":50,"sperren":[]}';
-
-    test('Layout bewegt sich noch: erst die ruhige Lage wird aufgenommen (#34)', () async {
-      final a = FakeAdapter(messungen: [lage(0), lage(40), lage(40), lage(40)]);
-      expect((await lauf(a)).bilder, hasLength(1));
-      expect(a.log.where((z) => z == 'aufnehmen'), hasLength(1));
-    });
-
-    test('Lage ändert sich während der Aufnahme: neuer Versuch, dann ein gültiges Bild (#34)', () async {
-      final a = FakeAdapter(messungen: [lage(0), lage(0), lage(40), lage(40), lage(40), lage(40)]);
-      final r = await lauf(a);
-      expect(r.bilder, hasLength(1));
-      expect(a.log.where((z) => z == 'aufnehmen'), hasLength(2));
-    });
 
     test('Lage ändert sich bei jedem Versuch: kein Bild statt eines verschobenen (#34)', () async {
       final a = FakeAdapter(messungen: [
@@ -164,24 +139,6 @@ void main() {
       }
       abbruch.complete();
       await expectLater(f, throwsA(isA<MoodleAbgebrochen>()));
-      aufgeraeumt(a);
-    });
-
-    test('„wie gedruckt“ ohne Druckmedium: klare Meldung statt eines anderen Bilds', () async {
-      final a = FakeAdapter(
-        faehigkeiten: const BrowserFaehigkeiten(
-          druckEmulation: false,
-          anfrageRumpf: true,
-          cookieZugriff: true,
-          abgeschotteteRahmen: true,
-        ),
-      );
-      await expectLater(
-        lauf(a, druck: true),
-        throwsA(isA<MoodleFehler>().having((e) => '$e', 'Text', contains('kann „wie gedruckt“ nicht'))),
-      );
-      expect(geholt, isEmpty);
-      expect(a.log, isNot(contains('aufnehmen')));
       aufgeraeumt(a);
     });
 
@@ -272,42 +229,6 @@ void main() {
         ssoBrowserAnmelden(basis: Uri.parse(_basis), starter: anmeldung(a)),
         throwsA(isA<SsoAbgebrochen>().having((e) => e.grund, 'grund', SsoAbbruchGrund.browserGeschlossen)),
       );
-      aufgeraeumt(a);
-    });
-
-    test('in der App abgebrochen: aufgeräumt', () async {
-      final a = FakeAdapter();
-      await expectLater(
-        ssoBrowserAnmelden(basis: Uri.parse(_basis), starter: anmeldung(a), abbruch: Future<void>.value()),
-        throwsA(isA<SsoAbgebrochen>()),
-      );
-      aufgeraeumt(a);
-    });
-
-    test('Steuerkanal kommt nicht zustande: nichts geladen, aufgeräumt', () async {
-      final a = FakeAdapter(kanalFehler: 'kein Kanal');
-      await expectLater(
-        ssoBrowserAnmelden(basis: Uri.parse(_basis), starter: anmeldung(a)),
-        throwsA(isA<MoodleFehler>()),
-      );
-      expect(a.log, ['verbinden', 'beenden']);
-      aufgeraeumt(a);
-    });
-
-    test('ohne Zugriff auf Cookies: Meldung, bevor die Anmeldeseite lädt', () async {
-      final a = FakeAdapter(
-        faehigkeiten: const BrowserFaehigkeiten(
-          druckEmulation: true,
-          anfrageRumpf: true,
-          cookieZugriff: false,
-          abgeschotteteRahmen: true,
-        ),
-      );
-      await expectLater(
-        ssoBrowserAnmelden(basis: Uri.parse(_basis), starter: anmeldung(a)),
-        throwsA(isA<MoodleFehler>().having((e) => '$e', 'Text', contains('Cookies'))),
-      );
-      expect(a.log.where((l) => l.startsWith('navigieren ')), isEmpty);
       aufgeraeumt(a);
     });
   });

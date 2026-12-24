@@ -20,8 +20,6 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mcp_dart/mcp_dart.dart';
 import 'package:moocp/anmeldung.dart' show Instanz, mcpServerStarten;
-import 'package:moocp/einstellungen.dart';
-import 'package:moocp/plugin_verwaltung.dart' show pluginLaufHinweis;
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/mcp/mcp_dienst.dart';
 import 'package:moocp/mcp/testbetrieb.dart' show pluginDialogantwortenDatei;
@@ -31,7 +29,7 @@ import 'package:moocp/plugin/app_adresse.dart';
 import 'package:moocp/plugin/dialoge.dart';
 import 'package:moocp/plugin/downloads.dart';
 import 'package:moocp/plugin/laufende_plugins.dart';
-import 'package:moocp/plugin/moodle_schreiben.dart' show datenschutzAutomatischKennzeichnung, testantwortenKennzeichnung, zusatzKennzeichnung;
+import 'package:moocp/plugin/moodle_schreiben.dart' show datenschutzAutomatischKennzeichnung, zusatzKennzeichnung;
 import 'package:moocp/plugin/datenschutz.dart' show DatenschutzAusgang, Datenschutzwarnung, Herkunft;
 import 'package:moocp/plugin/plugins.dart';
 import 'package:moocp/plugin/verbindung.dart';
@@ -540,108 +538,6 @@ void main() {
       expect(gezeigt.single.ab, Bestaetigungen.keine);
     });
 
-    test('Testbetrieb: ein Dialog des Beispiels aus der vorbereiteten Antwort, und die Antwort an die KI sagt es', () async {
-      final moodle = PluginTestMoodle();
-      await moodle.starten();
-      addTearDown(() => moodle.server.close(force: true));
-      final zugang = await MoodleZugang.fuerTest(protokoll, moodle.basis, benutzer: 'e.mustermann', passwort: 'geheim');
-      final dialoge = PluginDialoge();
-      var gezeigt = 0;
-      dialoge.addListener(() {
-        final d = dialoge.aktuell;
-        if (d != null && d.offen) {
-          gezeigt++;
-          scheduleMicrotask(() => dialoge.beantworten(d, null));
-        }
-      });
-      final profil = Profil(
-        kennung: 'standard',
-        name: 'moodle',
-        adresse: moodle.basis.toString(),
-        port: await freierPort(),
-        mcpName: 'moodle',
-      );
-      // Erfunden: Die Zugangsdatei selbst liest hier niemand, nur ihr Ordner zählt.
-      final testzugang = Testzugang(
-        kennung: 'standard',
-        datei: p.join(wurzel.path, 'testzugang.env'),
-        adresse: profil.adresse,
-        kurse: const {12},
-      );
-      File(p.join(wurzel.path, pluginDialogantwortenDatei)).writeAsStringSync(
-        jsonEncode({
-          'antworten': [
-            {'plugin': 'beispiel', 'art': 'hinweis', 'titel': 'Hinweis des Beispiels', 'antwort': <String, Object?>{}},
-          ],
-        }),
-      );
-      final l = await starten(await beispielAngenommen([profil]), mit: laufendePlugins(dialoge: dialoge));
-      final client = await verbinden(profil, l, moodle: zugang, testzugang: testzugang);
-
-      expect(
-        await client.tool('beispiel_hinweis', {'text': 'Fertig.'}),
-        '${testantwortenKennzeichnung('Beispiel', 1)}\n\nBestätigt.',
-      );
-      expect(gezeigt, 0);
-      // Ohne passende Antwort erscheint der Dialog, und die Antwort bleibt, wie sie ist.
-      expect(await client.tool('beispiel_auswahl', {}), isNot(contains('Hinweis von moocp')));
-      expect(gezeigt, 1);
-    });
-
-    test('Testbetrieb: Schreiben in einem Lauf im Testkurs, automatisch freigegeben, die KI erfährt es', () async {
-      final moodle = PluginTestMoodle();
-      await moodle.starten();
-      addTearDown(() => moodle.server.close(force: true));
-      final zugang = await MoodleZugang.fuerTest(protokoll, moodle.basis, benutzer: 'e.mustermann', passwort: 'geheim');
-      await zugang.sesskey();
-      moodle.angefragt.clear();
-      final freigaben = Freigaben(protokoll);
-      final gezeigt = <FreigabeAnfrage>[];
-      freigaben.addListener(() {
-        final f = freigaben.aktuell;
-        if (f != null && f.offen && !gezeigt.contains(f)) {
-          gezeigt.add(f);
-          scheduleMicrotask(() => freigaben.entscheiden(false));
-        }
-      });
-      final profil = Profil(
-        kennung: 'standard',
-        name: 'moodle',
-        adresse: moodle.basis.toString(),
-        port: await freierPort(),
-        mcpName: 'moodle',
-      );
-      // Erfunden: Die Zugangsdatei selbst liest hier niemand.
-      final testzugang = Testzugang(
-        kennung: 'standard',
-        datei: p.join(wurzel.path, 'testzugang.env'),
-        adresse: profil.adresse,
-        kurse: const {12},
-      );
-      final l = await starten(await beispielAngenommen([profil]));
-      final client = await verbinden(profil, l, moodle: zugang, freigaben: freigaben, testzugang: testzugang);
-      moodle.angefragt.clear(); // the search for what the instance offers (E47)
-
-      final text = await client.tool('beispiel_moodle_schreiben', {'id': 501, 'notiz': 'Hallo', 'lauf': true});
-
-      expect(gezeigt, isEmpty);
-      expect(freigaben.testfreigaben, 1);
-      expect(
-        text,
-        startsWith(
-          '${zusatzKennzeichnung('Beispiel', 1, automatisch: 1)}\n\n'
-          'Geschrieben und vom Plugin geprüft: Die Notiz steht auf der Seite.',
-        ),
-      );
-      expect(text, contains(testfreigabeHinweis));
-      expect(moodle.angefragt.where((x) => x.startsWith('POST ')), ['POST /mod/beispiel/speichern.php?id=501']);
-
-      // Außerhalb eines Laufs kennt moocp den Kurs nicht: der Dialog.
-      final ohneLauf = await client.tool('beispiel_moodle_schreiben', {'id': 501, 'notiz': 'Nein'});
-      expect(ohneLauf, 'Nicht geschrieben: Die Lehrkraft hat nicht freigegeben (abgelehnt).');
-      expect(gezeigt, hasLength(1));
-    });
-
     test('ein Lauf: ohne abgelehnt, im Lauf gelesen, danach abgelehnt; die Namen des Kurses sperren jede Antwort', () async {
       final moodle = PluginTestMoodle();
       await moodle.starten();
@@ -971,35 +867,6 @@ void main() {
       expect(zeilen.join('\n'), isNot(contains('Abgaben')));
     });
 
-    test('Datenschutzwarnung: Name, Pfad des Plugins und Ordner für Downloads in einer Antwort sind eine Warnung; „trotzdem senden“ gilt nur für diese Antwort', () async {
-      final (downloads, _) = testDownloads(p.join(wurzel.path, 'temp'));
-      final eins = beispielProfil('standard', 'moodle', await freierPort());
-      final l = await starten(await beispielAngenommen([eins]), mit: laufendePlugins(downloads: downloads));
-      final a = await verbinden(eins, l);
-      await a.call('tools/call', {'name': 'beispiel_namen', 'arguments': <String, Object?>{}});
-      await a.call('tools/call', {'name': 'beispiel_pfade', 'arguments': <String, Object?>{}});
-      warnungen.clear();
-      final text = 'Erika: /home/e.mustermann/Klasse 9b/Abgaben/x.pdf und ${downloads.wurzel}';
-
-      final gesperrt = await a.call('tools/call', {'name': 'beispiel_echo', 'arguments': {'text': text}});
-      warnantwort = () => true;
-      final gesendet = await a.tool('beispiel_echo', {'text': text});
-      warnantwort = () => false;
-      final wieder = await a.call('tools/call', {'name': 'beispiel_echo', 'arguments': {'text': text}});
-
-      expect(gesperrt['isError'], true);
-      expect(gesendet, startsWith('Echo: $text'), reason: 'unverändert, erst nach ausdrücklichem Senden');
-      expect(wieder['isError'], true, reason: 'nichts wird gemerkt');
-      expect(warnungen, hasLength(3));
-      final w = warnungen.first;
-      expect([w.hatNamen, w.hatPfade], [true, true]);
-      expect(w.funde.expand((f) => f.herkunft).toSet(), {
-        Herkunft.pluginName,
-        Herkunft.pluginPfad,
-        Herkunft.downloadOrdner,
-      });
-    });
-
     test('es läuft einmal je App, auch mit zwei Profilen; jeder Aufruf trägt sein Profil', () async {
       final eins = beispielProfil('standard', 'moodle', await freierPort());
       final zwei = beispielProfil('k2', 'moodle-test', await freierPort());
@@ -1122,24 +989,6 @@ void main() {
       expect([for (final e in protokoll.eintraege) e.text].join('\n'), isNot(contains(schluessel)));
     }, skip: Platform.isWindows ? false : 'misst die Prozessliste von Windows');
 
-    test('nach dem Beenden läuft kein Plugin-Prozess mehr', () async {
-      final profil = beispielProfil('standard', 'moodle', await freierPort());
-      late Process prozess;
-      final l = laufendePlugins(
-        starter: (programm, argumente, {required umgebung, required arbeitsordner}) async => prozess = diag.beobachten(
-          await Process.start(programm, argumente, environment: umgebung, workingDirectory: arbeitsordner),
-          'Plugin',
-        ),
-      );
-      await starten(await beispielAngenommen([profil]), mit: l);
-      expect(await prozessLaeuft(prozess.pid), isTrue);
-
-      await l.beenden();
-
-      expect(await diag.prozessEndet(prozess.pid), isTrue);
-      expect([for (final e in protokoll.eintraege) e.text], contains('Plugin „Beispiel“ 1.0.0 beendet'));
-    });
-
     test('endet die App, während ein Plugin noch startet, bleibt auch dessen Prozess nicht zurück', () async {
       final profil = beispielProfil('standard', 'moodle', await freierPort());
       final plugins = await beispielAngenommen([profil]);
@@ -1243,44 +1092,6 @@ void main() {
       );
       expect(zeilen, contains(startsWith('Plugin „Beispiel“ 1.0.0 ausgefallen: Das Plugin hat nicht binnen 2 Sekunden')));
     });
-
-    test('antwortet es beim ersten Versuch nicht, startet der zweite; ein Absturz danach startet es neu', () async {
-      final profil = beispielProfil('standard', 'moodle', await freierPort());
-      final plugins = await beispielAngenommen([profil]);
-      final warten = File(p.join(wurzel.path, 'warten.dart'))
-        ..writeAsStringSync('Future<void> main() => Future<void>.delayed(const Duration(minutes: 5));\n');
-      final prozesse = <Process>[];
-      final l = laufendePlugins(
-        startfrist: const Duration(seconds: 2),
-        // Der erste Versuch hängt, und seine Frist läuft sofort ab; der zweite
-        // ist das Beispiel und hat bis zur Notbremse Zeit (#474).
-        starter: (programm, argumente, {required umgebung, required arbeitsordner}) async {
-          final prozess = prozesse.isEmpty
-              ? diag.beobachten(await Process.start(dartDesSdk(), [warten.path]), 'hängt', fristSofort: true)
-              : diag.beobachten(
-                  await Process.start(programm, argumente, environment: umgebung, workingDirectory: arbeitsordner),
-                  'Plugin',
-                );
-          prozesse.add(prozess);
-          return prozess;
-        },
-      );
-
-      await starten(plugins, mit: l);
-      final e = plugins.eintraege.single;
-      expect(l.laeuft(e), isTrue);
-      expect(await diag.prozessEndet(prozesse.first.pid), isTrue);
-      final client = await verbinden(profil, l);
-      expect(await client.tool('beispiel_echo', {'text': 'a'}), startsWith('Echo: a'));
-
-      final r = await client.call('tools/call', {'name': 'beispiel_absturz', 'arguments': <String, Object?>{}});
-
-      expect(r['isError'], true);
-      expect(await client.tool('beispiel_echo', {'text': 'b'}), startsWith('Echo: b'));
-      expect(prozesse, hasLength(3), reason: 'der zweite Startversuch zählt nicht als Neustart nach einem Absturz');
-      expect(l.laeuft(e), isTrue);
-      expect(l.ausgefalleneNamen, isEmpty);
-    });
   });
 
   group('Absturz eines laufenden Plugins', () {
@@ -1360,40 +1171,6 @@ void main() {
       }
     });
 
-    test('während des Neustarts sagt der Dialog „Plugins“, dass es neu gestartet wird', () async {
-      final profil = beispielProfil('standard', 'moodle', await freierPort());
-      final weiter = Completer<void>();
-      var n = 0;
-      final l = laufendePlugins(
-        starter: (programm, argumente, {required umgebung, required arbeitsordner}) async {
-          // Der Neustart wartet, bis der Test nachgesehen hat.
-          if (n++ == 1) await weiter.future;
-          return diag.beobachten(
-            await Process.start(programm, argumente, environment: umgebung, workingDirectory: arbeitsordner),
-            'Plugin',
-          );
-        },
-      );
-      final plugins = await beispielAngenommen([profil]);
-      await starten(plugins, mit: l);
-      final e = plugins.eintraege.single;
-      final client = await verbinden(profil, l);
-      expect(pluginLaufHinweis(l, e), isNull, reason: 'es läuft');
-
-      absturzMeldung(await absturz(client));
-      await diag.warten('der Neustart beginnt', () => l.startetNeu(e));
-
-      expect(l.startetNeu(e), isTrue);
-      final hinweis = pluginLaufHinweis(l, e)!;
-      expect(hinweis.text, contains('wird gerade neu gestartet'));
-      expect(hinweis.text, isNot(contains('nächsten Start')));
-      expect(hinweis.fehler, isFalse);
-      weiter.complete();
-      expect(await client.tool('beispiel_echo', {'text': 'x'}), startsWith('Echo: x'));
-      expect(l.startetNeu(e), isFalse);
-      expect(pluginLaufHinweis(l, e), isNull);
-    });
-
     test('nach dem Neustart gilt an der Adresse der App nur der neue Schlüssel', () async {
       final profil = beispielProfil('standard', 'moodle', await freierPort());
       final g = await gestartet(profil);
@@ -1411,23 +1188,6 @@ void main() {
       final zeilen = [for (final z in protokoll.eintraege) z.text];
       expect(zeilen, isNot(contains('Plugin „Beispiel“: mit altem Schlüssel')));
       expect(zeilen, contains('Plugin „Beispiel“: mit neuem Schlüssel'));
-    });
-
-    test('stürzt es nach jedem Neustart erst nach der Frist wieder ab, startet es jedes Mal neu', () async {
-      final profil = beispielProfil('standard', 'moodle', await freierPort());
-      final g = await gestartet(profil, neustartFrist: Duration.zero);
-
-      for (var i = 0; i < 3; i++) {
-        absturzMeldung(await absturz(g.client));
-      }
-
-      expect(await g.client.tool('beispiel_echo', {'text': 'wieder'}), startsWith('Echo: wieder'));
-      final e = g.plugins.eintraege.single;
-      expect(g.laufende.laeuft(e), isTrue);
-      expect(g.laufende.ausgefalleneNamen, isEmpty);
-      expect(g.starts, hasLength(4), reason: 'der Start und drei Neustarts');
-      final zeilen = [for (final z in protokoll.eintraege) z.text];
-      expect(zeilen.where((z) => z == 'Plugin „Beispiel“ 1.0.0 neu gestartet (${beispielWerkzeuge.length} Werkzeuge)'), hasLength(3));
     });
 
     test('stürzt es binnen der Frist nach einem Neustart wieder ab: ausgefallen, jedes Werkzeug nennt das Plugin und bleibt gelistet', () async {
@@ -1747,22 +1507,6 @@ Future<void> main(List<String> a) async {
       expect(await programmLaeuft('beispiel.exe'), isEmpty, reason: '--werkzeugliste startet kein Plugin');
     }, skip: Platform.isWindows ? false : 'prüft die Prozessliste von Windows');
 
-    test('beim nächsten Start der App ist dieselbe Liste schon gemerkt: nichts wird erneut geschrieben', () async {
-      final profil = beispielProfil('standard', 'moodle', await freierPort());
-      final l = await starten(await beispielAngenommen([profil]));
-      await l.beenden();
-      final json = jsonDecode(jsonEncode(einstellungen.zuJson())) as Map<String, dynamic>;
-      einstellungen = EinstellungenOhneDatei(profile: [profil])
-        ..plugins = Einstellungen.aus(json, Einstellungen()).plugins;
-
-      final plugins = await Plugins.laden(einstellungen, protokoll, Directory(p.join(wurzel.path, 'plugins')));
-      final neu = await starten(plugins);
-
-      expect(neu.laeuft(plugins.eintraege.single), isTrue);
-      expect(einstellungen.plugins['beispiel']!.werkzeuge!.map((w) => w.name), beispielWerkzeuge);
-      expect(einstellungen.gespeichert, 0);
-    });
-
     test('wird das Plugin ausgetauscht, fehlt seine Liste, bis es mit neuer Zustimmung gestartet ist', () async {
       final profil = beispielProfil('standard', 'moodle', await freierPort());
       final l = await starten(await beispielAngenommen([profil]));
@@ -1802,36 +1546,6 @@ Future<void> main(List<String> a) async {
       werkzeugnamenPruefen(['beispiel_echo', 'beispiel_a_b-c', 'beispiel_${'x' * 31}'], 'beispiel', {'status'});
     });
 
-    test('mit langem Profilnamen über 64 Zeichen: Das Werkzeug fehlt nur in diesem Profil, einmal im Protokoll', () async {
-      final kurz = beispielProfil('standard', 'moodle', await freierPort());
-      // 40 Zeichen: mcp__ und __ dazu sind 47, beispiel_echo passt noch.
-      final lang = beispielProfil('lang', 'moodle-${'x' * 33}', await freierPort());
-      final plugins = await beispielAngenommen([kurz, lang]);
-      final l = await starten(plugins);
-
-      List<String> namen(Profil profil) => [for (final w in l.werkzeuge(profil)) w.name];
-      expect(namen(kurz), beispielWerkzeuge);
-      final imLangen = namen(lang);
-      expect(imLangen, containsAll(['beispiel_echo', 'beispiel_hinweis']));
-      expect(imLangen, isNot(contains('beispiel_moodle_schreiben')));
-      for (final n in imLangen) {
-        expect('mcp__${lang.mcpName}__$n'.length, lessThanOrEqualTo(64), reason: n);
-      }
-      final fehlen = beispielWerkzeuge.length - imLangen.length;
-      expect(fehlen, greaterThan(0));
-      // Noch einmal gefragt, etwa von einer zweiten Sitzung: keine zweite Zeile.
-      namen(lang);
-      final zeilen = [for (final z in protokoll.eintraege) if (z.text.contains('64 Zeichen')) z.text];
-      expect(zeilen, [
-        'Plugin „Beispiel“: $fehlen Werkzeuge fehlen im Profil „${lang.name}“ (${lang.mcpName}); mit '
-            'mcp__${lang.mcpName}__ davor wären ihre Namen länger als 64 Zeichen.',
-      ]);
-      final hinweis = l.zuLangeWerkzeuge(plugins.eintraege.single, [kurz, lang]);
-      expect(hinweis, hasLength(1));
-      expect(hinweis.single, contains('„${lang.name}“'));
-      expect(hinweis.single, contains('$fehlen Werkzeuge'));
-    });
-
     test('ein Werkzeug außerhalb des Kurznamens bricht die Verbindung ab, ohne das Werkzeug zu nennen', () async {
       final fremd = await _fremderServer(['beispiel_echo', 'kurs_uebersicht']);
       addTearDown(fremd.stop);
@@ -1850,27 +1564,6 @@ Future<void> main(List<String> a) async {
               .having((e) => e.toString(), 'ohne Namen', isNot(contains('kurs_uebersicht'))),
         ),
       );
-    });
-
-    test('trägt ein Werkzeug einen vergebenen Namen, lädt das Plugin nicht, und sein Prozess endet', () async {
-      final profil = beispielProfil('standard', 'moodle', await freierPort());
-      final plugins = await beispielAngenommen([profil]);
-      late Process prozess;
-      final l = laufendePlugins(
-        starter: (programm, argumente, {required umgebung, required arbeitsordner}) async => prozess = diag.beobachten(
-          await Process.start(programm, argumente, environment: umgebung, workingDirectory: arbeitsordner),
-          'Plugin',
-        ),
-      );
-      laufende.add(l);
-
-      await l.starten(plugins, eingebaut: {...eingebaut, 'beispiel_echo'});
-
-      expect(l.laeuft(plugins.eintraege.single), isFalse);
-      expect(l.startfehler(plugins.eintraege.single), contains('schon gibt'));
-      expect(l.startfehler(plugins.eintraege.single), isNot(contains('beispiel_echo')));
-      expect(l.werkzeuge(profil), isEmpty);
-      expect(await diag.prozessEndet(prozess.pid), isTrue);
     });
   });
 

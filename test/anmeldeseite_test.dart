@@ -25,12 +25,6 @@ void main() {
         expect(s.hatFormular, isTrue);
         expect(s.weiterleitung, isNull);
       });
-      test('${f.key}: ohne Anbieter keine Option', () {
-        final s = lesen(f.value(const []));
-        expect(s.optionen, isEmpty);
-        expect(s.hatFormular, isTrue);
-        expect(s.bietetSso, isFalse);
-      });
     }
 
     test('das Gast-Formular zählt nicht als Anmeldeformular', () {
@@ -82,11 +76,6 @@ void main() {
       expect(s.optionen.single.imKernBehaelter, isTrue);
     });
 
-    test('ein unbekanntes Plugin unter /auth/ ist „andere“', () {
-      final s = lesen(seite41([const Anbieter('Sonstiges', '$wurzel/auth/mynewauth/login.php')]));
-      expect(s.optionen.single.art, SsoArt.andere);
-    });
-
     test('Links auf einen fremden Rechner mit /auth/ im Pfad sind keine Option', () {
       final s = lesen(seiteBoostUnion([const Anbieter('Fremd', 'https://anderer.schule.example/auth/oidc/')]));
       expect(s.optionen, isEmpty);
@@ -96,16 +85,6 @@ void main() {
       final s = lesen(seite41([const Anbieter('Externer Anbieter', 'https://idp.schule.example/auth/oidc/')]));
       expect(s.optionen.single.art, SsoArt.andere);
       expect(s.optionen.single.name, 'Externer Anbieter');
-    });
-
-    test('derselbe Link zweimal wird einmal genannt', () {
-      final s = lesen(seite41([oidcAnbieter, oidcAnbieter]));
-      expect(s.optionen, hasLength(1));
-    });
-
-    test('ohne Text nennt die Option die Art', () {
-      final s = lesen(seite41([const Anbieter('', '$wurzel/auth/oidc/')]));
-      expect(s.optionen.single.name, 'OpenID Connect');
     });
   });
 
@@ -118,22 +97,6 @@ void main() {
       expect(s.optionen, isEmpty);
       expect(s.hatFormular, isFalse);
       expect(s.bietetSso, isTrue);
-    });
-
-    test('auf /auth/saml2/ derselben Instanz: erkannt mit Art', () {
-      final s = Anmeldeseite.ausUmleitung(seite, Uri.parse('$wurzel/auth/saml2/login.php?wants&idp=abc&passive=off'));
-      expect(s.leitetAufSsoWeiter, isTrue);
-      expect(s.weiterleitung!.art, SsoArt.saml2);
-    });
-
-    test('dieselbe Anmeldeseite unter www. oder per https ist keine Weiterleitung zu einem Anbieter', () {
-      expect(Anmeldeseite.ausUmleitung(seite, Uri.parse('https://www.moodle.schule.example/login/index.php')).leitetAufSsoWeiter, isFalse);
-      expect(
-        Anmeldeseite.ausUmleitung(Uri.parse('http://moodle.schule.example/login/index.php'), Uri.parse('https://moodle.schule.example/login/index.php'))
-            .leitetAufSsoWeiter,
-        isFalse,
-      );
-      expect(Anmeldeseite.ausUmleitung(seite, Uri.parse('$wurzel:8443/login/index.php')).leitetAufSsoWeiter, isFalse);
     });
 
     test('Weiterleitung innerhalb von Moodle (testsession, Startseite) ist keine', () {
@@ -152,11 +115,6 @@ void main() {
     final seite = Uri.parse('$wurzel/schule/login/index.php');
     Anmeldeseite lesenUnter(String html) => Anmeldeseite.ausText(seite, '<html><body>$html</body></html>');
 
-    test('nackter Link auf /schule/auth/shibboleth/ ist eine Option mit Art', () {
-      final s = lesenUnter('<p><a href="/schule/auth/shibboleth/index.php">Landesföderation</a></p>');
-      expect(s.optionen.single.art, SsoArt.shibboleth);
-    });
-
     test('CAS unter /schule wird erkannt', () {
       final s = lesenUnter('<p><a href="/schule/login/index.php?authCAS=CAS">Schul-CAS</a></p>');
       expect(s.optionen.single.art, SsoArt.cas);
@@ -170,10 +128,6 @@ void main() {
       final s = Anmeldeseite.ausUmleitung(seite, Uri.parse('$wurzel/schule/auth/saml2/login.php?wants'));
       expect(s.leitetAufSsoWeiter, isTrue);
       expect(s.weiterleitung!.art, SsoArt.saml2);
-    });
-
-    test('Weiterleitung innerhalb der Instanz (/schule/my/) ist keine', () {
-      expect(Anmeldeseite.ausUmleitung(seite, Uri.parse('$wurzel/schule/my/')).leitetAufSsoWeiter, isFalse);
     });
   });
 

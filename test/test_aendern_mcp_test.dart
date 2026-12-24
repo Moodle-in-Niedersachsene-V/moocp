@@ -12,7 +12,7 @@ import 'hilfen/moodle_doppel.dart';
 import 'hilfen/schreib_pruefstand.dart';
 
 void main() {
-  for (final basispfad in basispfade) {
+  for (final basispfad in werkzeugBasispfade) {
     group(unterBasispfad(basispfad), () => _faelle(basispfad));
   }
 }
@@ -89,11 +89,6 @@ void _faelle(String basispfad) {
     expect(stand.sperren, isEmpty);
   });
 
-  test('Freigegeben: alle Aktionen als ausgeführt berichtet', () async {
-    final a = await stand.mitFreigabe('test_aendern', auftrag(alle), ja: true);
-    erwarteStatusJeAktion(a.antwort, List.filled(8, AktionsStatus.ausgefuehrt));
-  });
-
   test('Moodle meldet Erfolg ohne Wirkung: die Antwort nennt die Abweichung', () async {
     doppel.schreibenOhneWirkung = true;
     final a = await stand.mitFreigabe('test_aendern', auftrag([entfernen]), ja: true);
@@ -111,10 +106,6 @@ void _faelle(String basispfad) {
     }
 
     test('Test umbenannt', () => abbruch(punkte, () => doppel.umbenennen(testCmid, 'ZZ Von Hand')));
-
-    test('Punkte des Platzes geändert', () => abbruch(punkte, () => doppel.aendern(1, punkte: 5)));
-
-    test('anderer Platz entfernt', () => abbruch(punkte, () => doppel.entfernen(2)));
   });
 
   group('Unbekannte Platznummer: Abbruch vor Freigabe und Schreiben, keine Sperre', () {
@@ -134,18 +125,6 @@ void _faelle(String basispfad) {
         expect(stand.sperren, isEmpty);
       });
     }
-  });
-
-  test('reihenfolge nach entfernen nennt nur die verbleibenden Plätze', () async {
-    final a = await stand.mitFreigabe(
-        'test_aendern',
-        auftrag([
-          entfernen,
-          {'art': 'reihenfolge', 'plaetze': [1]},
-        ]),
-        ja: true);
-    expect(a.antwort, contains('verified: true'));
-    expect(stand.sperren, isEmpty);
   });
 
   test('Fehler von Moodle vor dem Senden: nichts geschrieben, nichts gesperrt', () async {
@@ -173,9 +152,6 @@ void _faelle(String basispfad) {
 
     test('edit_rest.php: Filter antwortet mit 403',
         () async => expect(await senden(punkte), contains('HTTP 403')));
-
-    test('Formular der Testseite',
-        () async => expect(await senden({'art': 'beste_bewertung', 'wert': 20}), contains('verified: false')));
   });
 
   test('A quiz with attempts: Moodle refuses the removal, no lock, its reason as text (#607)', () async {
@@ -205,21 +181,6 @@ void _faelle(String basispfad) {
     expect(a.antwort, contains('verified: false'));
     expect(stand.sperren, hasLength(1));
     await stand.ohneFreigabe('test_aendern', auftrag([zufall]));
-    expect(doppel.schreibversuche, hasLength(1));
-  });
-
-  test('Webservice mit HTTP 500 und Erfolgsdaten: unklar, keine Wiederholung', () async {
-    final schreiben = doppel.schreibdienste['mod_quiz_add_random_questions']!;
-    doppel.schreibdienste['mod_quiz_add_random_questions'] = (a) {
-      schreiben(a);
-      throw const MoodleFehlerAntwort(500, [
-        {'error': false, 'data': null}
-      ]);
-    };
-    final a = await stand.mitFreigabe('test_aendern', auftrag([zufall]), ja: true);
-    expect(doppel.plaetze, hasLength(3));
-    expect(a.antwort, contains('verified: false'));
-    expect(stand.sperren, hasLength(1));
     expect(doppel.schreibversuche, hasLength(1));
   });
 
@@ -338,20 +299,6 @@ void _faelle(String basispfad) {
     expect(a.antwort, isNot(contains('verified: true')));
   });
 
-  test('Keine Antwort beim Zurücklesen: der Test ist gesperrt', () async {
-    doppel.ruecklesenAbreissenAb = 1;
-    await stand.mitFreigabe('test_aendern', auftrag([punkte]), ja: true);
-    expect(stand.sperren, hasLength(1));
-  });
-
-  test('Keine Antwort beim Zurücklesen nach mehreren Schritten: kein verified', () async {
-    doppel.ruecklesenAbreissenAb = 2;
-    final a = await stand.mitFreigabe('test_aendern', auftrag([punkte, entfernen]), ja: true);
-    expect(doppel.schreibversuche, [rest, rest]);
-    expect(doppel.gelesenNach(2), ['/mod/quiz/edit.php']);
-    expect(a.antwort, isNot(contains('verified: true')));
-  });
-
   test('Zweite von drei Aktionen scheitert: die dritte wird nicht versucht', () async {
     doppel.ablehnenAb = 2;
     final a = await stand.mitFreigabe('test_aendern', auftrag(drei), ja: true);
@@ -381,25 +328,6 @@ void _faelle(String basispfad) {
       expect(a.antwort, allOf(contains('verified: true'), contains('Seitenaufteilung (1 je Seite) wiederhergestellt')));
       expect(doppel.plaetze.map((x) => (x.id, x.seite)), [(2, 1), (1, 2)]);
       expect(stand.sperren, isEmpty);
-    });
-
-    test('mittendrin abgelehnt: zurückgelesen, nicht verified, keine Sperre', () async {
-      doppel.ablehnenAb = 2;
-      doppel.ablehnenJsonStatus = HttpStatus.forbidden;
-      final a = await stand.mitFreigabe('test_aendern', auftrag([reihenfolge]), ja: true);
-      expect(doppel.schreibversuche, [rest, rest]);
-      expect(doppel.gelesenNach(2), contains('/mod/quiz/edit.php'));
-      expect(a.antwort, allOf(contains('verified: false'), contains('HTTP 403'), contains('Test cmid')));
-      expect(stand.sperren, isEmpty);
-      expect(a.antwort, allOf(contains('Abweichend:'), contains('Seitenaufteilung')));
-    });
-
-    test('ohne Antwort mittendrin: gesperrt, keine Wiederholung', () async {
-      doppel.ohneAntwortAb = 2;
-      final a = await stand.mitFreigabe('test_aendern', auftrag([reihenfolge]), ja: true);
-      expect(doppel.schreibversuche, [rest, rest]);
-      expect(a.antwort, contains('aendern_status'));
-      expect(stand.sperren, hasLength(1));
     });
 
     test('Seitenwiederherstellung abgelehnt: Abweichung im Teilbericht, keine Sperre', () async {

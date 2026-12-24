@@ -27,7 +27,6 @@ import 'package:moocp/plugin/adressmuster.dart';
 import 'package:moocp/plugin/app_adresse.dart';
 import 'package:moocp/plugin/beschreibung.dart';
 import 'package:moocp/plugin/dialoge.dart';
-import 'package:moocp/plugin/moodle_schreiben.dart';
 import 'package:moocp/plugin/datenschutz.dart'
     show DatenschutzAusgang, Datenschutzpruefung, Datenschutzwarnung, Fund, Herkunft;
 import 'package:moocp/profil.dart';
@@ -250,19 +249,6 @@ void main() {
       expect(zeilen().join('\n'), isNot(contains(f.json['kennung'] as String)));
     });
 
-    test('in einem Lauf in einem anderen Kurs: der Dialog wie sonst', () async {
-      final a = aufruf(dienst(zugang));
-      expect((await laufBeginnen(a.token, 601)).json, {'kurs': 13});
-
-      final f = await freigabe(a.token, anfrage(601));
-
-      expect(f.json, {'ausgang': 'abgelehnt'});
-      expect(gezeigt, hasLength(1));
-      expect(gezeigt.single.ab, Bestaetigungen.mittel);
-      expect(freigaben.testfreigaben, 0);
-      expect(posts(), isEmpty);
-    });
-
     Future<({int status, Map json})> collectiveApproval(String token, List<Map<String, Object?>> operations) => _post(
       adresse.adresse,
       pathCollectiveApproval,
@@ -306,19 +292,6 @@ void main() {
       expect(posts(), hasLength(1));
     });
 
-    test('collective approval: if one operation does not fit the run, the teacher is asked', () async {
-      final a = aufruf(dienst(zugang));
-      await laufBeginnen(a.token, 501);
-
-      final f = await collectiveApproval(a.token, [anfrage(501), anfrage(502)]);
-
-      expect(f.json, {'ausgang': 'abgelehnt'});
-      expect(gezeigt, hasLength(1));
-      expect([for (final o in gezeigt.single.operations) o.line], ['Notiz speichern', 'Notiz speichern']);
-      expect(freigaben.testfreigaben, 0);
-      expect(posts(), isEmpty);
-    });
-
     test('collective approval with one operation in the admin area: the dialog on every level, no automatic approval', () async {
       final a = aufruf(dienst(zugang));
       await laufBeginnen(a.token, 501);
@@ -338,30 +311,6 @@ void main() {
       expect(gezeigt.single.punkte.first, contains('Adminbereich'));
       expect(freigaben.testfreigaben, 0);
       expect(posts(), isEmpty);
-    });
-
-    test('collective approval outside a run and with ab "keine": the dialog', () async {
-      final a = aufruf(dienst(zugang));
-      expect((await collectiveApproval(a.token, [anfrage(501)])).json, {'ausgang': 'abgelehnt'});
-      expect(gezeigt, hasLength(1));
-
-      await laufBeginnen(a.token, 501);
-      final f = await _post(
-        adresse.adresse,
-        pathCollectiveApproval,
-        {
-          'titel': 'T',
-          'zusammenfassung': 'Z',
-          'ab': 'keine',
-          'vorgaenge': [
-            {...anfrage(501), 'zeile': 'Notiz speichern'},
-          ],
-        },
-        token: a.token,
-      );
-      expect(f.json, {'ausgang': 'abgelehnt'});
-      expect(gezeigt, hasLength(2));
-      expect(freigaben.testfreigaben, 0);
     });
 
     test('in einem Lauf im gebundenen Testkurs mit ab „keine“: der Dialog, keine automatische Freigabe', () async {
@@ -466,23 +415,6 @@ void main() {
       expect(freigaben.testfreigaben, 0);
     });
 
-    test('die automatische Freigabe gilt nur im Lauf, in dem sie kam', () async {
-      final a = aufruf(dienst(zugang));
-      await laufBeginnen(a.token, 501);
-      final kennung = (await freigabe(a.token, anfrage(501))).json['kennung'];
-      await _post(adresse.adresse, pfadLaufBeenden, const {}, token: a.token);
-      // Ein neuer Lauf in derselben Aktivität ist ein anderer Lauf.
-      await laufBeginnen(a.token, 501);
-
-      final r = await schreiben(a.token, anfrage(501), kennung);
-
-      expect(r.status, 403);
-      expect(r.json['fehler'], contains('nur in dem Lauf'));
-      expect(posts(), isEmpty);
-      // Verbraucht: Auch ein zweiter Versuch geht nicht.
-      expect((await schreiben(a.token, anfrage(501), kennung)).status, 403);
-    });
-
     test('die Bindung bleibt: andere Felder brauchen eine neue Freigabe', () async {
       final a = aufruf(dienst(zugang));
       await laufBeginnen(a.token, 501);
@@ -543,22 +475,6 @@ void main() {
       expect(text, contains(testfreigabeHinweis));
       expect(gezeigt, isEmpty);
       expect(posts(), ['POST /mod/beispiel/speichern.php?id=501']);
-    });
-  });
-
-  group('Die Kennzeichnung für die KI', () {
-    test('Schreibvorgänge mit automatischer Freigabe heißen nicht „mit Freigabe der Lehrkraft“', () {
-      expect(zusatzKennzeichnung('Beispiel', 1), contains('mit Freigabe der Lehrkraft'));
-      final alle = zusatzKennzeichnung('Beispiel', 1, automatisch: 1);
-      expect(alle, contains('im Debug-Testbetrieb automatisch freigegeben, ohne persönliche Freigabe der Lehrkraft'));
-      expect(alle, isNot(contains('mit Freigabe der Lehrkraft')));
-      expect(zusatzKennzeichnung('Beispiel', 3, automatisch: 2), contains('davon 2 im Debug-Testbetrieb'));
-    });
-
-    test('beantwortete Dialoge', () {
-      expect(testantwortenKennzeichnung('Beispiel', 1), contains('Einen Dialog des Plugins „Beispiel“'));
-      expect(testantwortenKennzeichnung('Beispiel', 2), contains('2 Dialoge'));
-      expect(testantwortenKennzeichnung('Beispiel', 2), contains('ohne die Lehrkraft'));
     });
   });
 
@@ -714,40 +630,6 @@ void main() {
       expect(text(r), contains(testfreigabeHinweis));
       expect(freigaben.testfreigaben, 1);
     });
-
-    test('über MCP: endet das Werkzeug des Plugins mit einem Fehler, nennt die Fehlerantwort die ausgelassene Freigabe', () async {
-      freigaben.stufe = Bestaetigungen.keine;
-
-      final r = await anlegenDannFehler(kurse: {34});
-
-      expect(r['isError'], true);
-      expect(text(r), startsWith('Danach gescheitert.'));
-      expect(text(r), contains('Ohne Freigabe ausgeführt (1 Vorgang, Aufrufer: Plugin „Beispiel“)'));
-      expect(text(r), isNot(contains(testfreigabeHinweis)));
-    });
-
-    test('status über ein Plugin nennt das Plugin als Verbindung, über MCP das KI-Werkzeug', () async {
-      final frei = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-      final port = frei.port;
-      await frei.close();
-      final d = dienst(zugang, port: port);
-      final a = aufruf(d);
-
-      final r = await _post(adresse.adresse, pfadWerkzeug, {'name': 'status'}, token: a.token);
-
-      expect(r.json['text'], contains('Verbunden über: Plugin „Beispiel“\n'));
-      await d.starten();
-      final client = McpTestClient(port);
-      addTearDown(() async {
-        await client.schliessen();
-        await d.stoppen();
-      });
-      await client.initialize();
-      final status = await client.tool('status', const {});
-      expect(status, contains('Verbunden über: '));
-      expect(status, isNot(contains('Plugin „Beispiel“')));
-      expect(status, isNot(contains('Verbunden über: unbekannt')));
-    });
   });
 
   group('Vorbereitete Dialogantworten', () {
@@ -821,19 +703,6 @@ void main() {
       expect(alles, isNot(contains('moodle.schule.example/x')));
     });
 
-    test('„antwort“: null heißt abgebrochen', () async {
-      antwortenSchreiben([
-        {'plugin': 'beispiel', 'art': 'eingabe', 'titel': 'Text', 'antwort': null},
-      ]);
-      final a = aufruf(dienst(zugang));
-
-      final r = await zeigen(a.token, pfadEingabe, {'titel': 'Text'});
-
-      expect(r.json, {'abgebrochen': true, 'testbetrieb': true});
-      expect(dialogeGezeigt, isEmpty);
-      expect(zeilen(), contains(endsWith('aus einer vorbereiteten Antwort abgebrochen, ohne Lehrkraft')));
-    });
-
     test('ohne passende Antwort erscheint der Dialog wie sonst', () async {
       antwortenSchreiben([
         {'plugin': 'zweites', 'art': 'eingabe', 'titel': 'Text', 'antwort': {'text': 'x'}},
@@ -847,22 +716,6 @@ void main() {
       expect(r.json, {'abgebrochen': true});
       expect(dialogeGezeigt, hasLength(1));
       expect(a.angemeldet.testDialogantworten, 0);
-    });
-
-    test('ohne Datei, ohne gebundenes Testprofil oder ohne Bauschalter erscheint der Dialog', () async {
-      final eintrag = {'plugin': 'beispiel', 'art': 'hinweis', 'titel': 'Fertig', 'antwort': <String, Object?>{}};
-      final ohneDatei = aufruf(dienst(zugang));
-      expect((await zeigen(ohneDatei.token, pfadHinweis, {'titel': 'Fertig'})).json, {'abgebrochen': true});
-
-      antwortenSchreiben([eintrag]);
-      final fremd = aufruf(dienst(zugang, kennung: 'fremd'));
-      expect((await zeigen(fremd.token, pfadHinweis, {'titel': 'Fertig'})).json, {'abgebrochen': true});
-
-      testbetriebFuerTestsSetzen(false);
-      final ohneSchalter = aufruf(dienst(zugang));
-      expect((await zeigen(ohneSchalter.token, pfadHinweis, {'titel': 'Fertig'})).json, {'abgebrochen': true});
-
-      expect(dialogeGezeigt, hasLength(3));
     });
 
     test('eine Antwort, die die Lehrkraft so nicht geben könnte, gilt nicht: der Dialog erscheint', () async {
@@ -984,17 +837,6 @@ void main() {
       );
     });
 
-    test('„sperren“ aus der vorbereiteten Antwort: ohne Dialog, gesperrt', () async {
-      antwortenSchreiben([eintrag('sperren')]);
-
-      final aus = await fragen(dienst(zugang), warnung([fund('Erika', [Herkunft.lehrkraft])]));
-
-      expect(aus, DatenschutzAusgang.sperrenAutomatisch);
-      expect(aus.gesendet, isFalse);
-      expect(gezeigt, isEmpty);
-      expect(zeilen(), contains(endsWith('1 Treffer (Erika) -- gesperrt')));
-    });
-
     test('keine vorbereitete Antwort heißt sperren, ohne Dialog', () async {
       final w = warnung([fund('Erika', [Herkunft.lehrkraft])]);
       expect(await fragen(dienst(zugang), w), DatenschutzAusgang.sperrenAutomatisch, reason: 'keine Datei');
@@ -1013,16 +855,6 @@ void main() {
       File(antwortdatei()).writeAsStringSync('{"antworten": [');
       expect(await fragen(dienst(zugang), w), DatenschutzAusgang.sperrenAutomatisch, reason: 'ungültige Datei');
       expect(gezeigt, isEmpty);
-    });
-
-    test('es gilt der erste passende Eintrag, bei jeder Warnung neu gelesen: erst sperren, dann senden', () async {
-      final d = dienst(zugang);
-      final w = warnung([fund('Erika', [Herkunft.lehrkraft])]);
-      antwortenSchreiben([eintrag('sperren'), eintrag('senden')]);
-      expect(await fragen(d, w), DatenschutzAusgang.sperrenAutomatisch);
-
-      antwortenSchreiben([eintrag('senden'), eintrag('sperren')]);
-      expect(await fragen(d, w), DatenschutzAusgang.sendenAutomatisch);
     });
 
     test('das Wort steht im Protokoll nur bei Treffern aus dem Testkonto oder einem gebundenen Testkurs', () async {

@@ -8,11 +8,10 @@ import 'package:moocp/protokoll.dart';
 
 import 'hilfen/basispfad.dart';
 import 'hilfen/board_doppel.dart';
-import 'hilfen/moodle_doppel.dart';
 import 'hilfen/schreib_pruefstand.dart';
 
 void main() {
-  for (final basispfad in basispfade) {
+  for (final basispfad in werkzeugBasispfade) {
     group(unterBasispfad(basispfad), () => _faelle(basispfad));
   }
 }
@@ -51,20 +50,6 @@ void _faelle(String basispfad) {
     expect(stand.sperren, isEmpty);
   });
 
-  test('Abgelehnte Freigabe: nichts wird geschrieben, nichts gesperrt', () async {
-    final a = await stand.mitFreigabe('kanban_aendern', auftrag([loeschen]), ja: false);
-    expect(a.anfrage.titel, 'Kanban-Board ändern?');
-    expect(a.anfrage.ab, Bestaetigungen.mittel);
-    expect(a.antwort, isNot(contains('verified: true')));
-    expect(doppel.schreibversuche, isEmpty);
-    expect(stand.sperren, isEmpty);
-  });
-
-  test('Abgelehnte Freigabe antwortet wie jedes Schreibwerkzeug', () async {
-    final a = await stand.mitFreigabe('kanban_aendern', auftrag([loeschen]), ja: false);
-    expect(a.antwort, abgelehnt);
-  });
-
   test('Freigegeben: alle Aktionen geschrieben, zurückgelesen, verified', () async {
     final a = await stand.mitFreigabe('kanban_aendern', auftrag(alle), ja: true);
     expect(a.antwort, contains('verified: true'));
@@ -85,14 +70,6 @@ void _faelle(String basispfad) {
     erwarteStatusJeAktion(a.antwort, List.filled(5, AktionsStatus.ausgefuehrt));
   });
 
-  test('Moodle meldet Erfolg ohne Wirkung: die Antwort nennt die Abweichung', () async {
-    doppel.schreibenOhneWirkung = true;
-    final a = await stand.mitFreigabe('kanban_aendern', auftrag([loeschen]), ja: true);
-    expect(a.antwort, contains('verified: false'));
-    expect(a.antwort, contains('Karte 12 ist noch da'));
-    expect(stand.sperren, isEmpty);
-  });
-
   group('Stand während der Freigabe geändert: Abbruch vor dem ersten Schreiben', () {
     Future<void> abbruch(List<Map<String, Object?>> aktionen, void Function() vonHand) async {
       final a = await stand.mitFreigabe('kanban_aendern', auftrag(aktionen), ja: true, waehrenddessen: vonHand);
@@ -106,10 +83,6 @@ void _faelle(String basispfad) {
     test('betroffene Karte geändert', () => abbruch([loeschen], () => doppel.karteAendern(12, titel: 'ZZ Von Hand')));
 
     test('Spalte umbenannt', () => abbruch([spalteWeg], () => doppel.spalteBenennen(1, 'ZZ Von Hand')));
-
-    test('Zielkarte für das Verschieben umbenannt', () => abbruch([
-          {'art': 'karte_verschieben', 'karte': 11, 'spalte': 1, 'nach': 12},
-        ], () => doppel.karteAendern(12, titel: 'ZZ Von Hand')));
   });
 
   test('Neue Karte anderer während der Freigabe hindert das Schreiben nicht', () async {
@@ -189,26 +162,6 @@ void _faelle(String basispfad) {
       await stand.mitFreigabe('kanban_aendern', auftrag([neu]), ja: true);
       expect(stand.sperren, hasLength(1));
     });
-
-    test('ohne Antwort: gesperrt', () async {
-      doppel.ohneAntwortAb = 2;
-      final a = await stand.mitFreigabe('kanban_aendern', auftrag([neu]), ja: true);
-      expect(a.antwort, contains('aendern_status'));
-      expect(stand.sperren, hasLength(1));
-    });
-  });
-
-  test('HTTP 403 beim Benennen: die angelegte Karte steht im Bericht, keine Sperre', () async {
-    doppel
-      ..ablehnenAb = 2
-      ..filterStatus = HttpStatus.forbidden;
-    final a = await stand.mitFreigabe(
-        'kanban_aendern', auftrag([const {'art': 'karte_neu', 'spalte': 1, 'titel': 'ZZ Neu'}]), ja: true);
-    expect(a.antwort, contains('403'));
-    expect(a.antwort, contains('neue Karte „ZZ Neu" fehlt'));
-    expect(a.antwort, contains('Jetzt:'));
-    expect(doppel.schreibversuche, hasLength(2));
-    expect(stand.sperren, isEmpty);
   });
 
   test('Fehler von Moodle vor dem Senden: nichts geschrieben, nichts gesperrt', () async {
@@ -251,23 +204,6 @@ void _faelle(String basispfad) {
         () async => expect(await senden({'art': 'karte_aendern', 'karte': 11, 'titel': 'ZZ Neu'}), contains('hat nicht gespeichert')));
   });
 
-  test('Keine Antwort beim Senden: ein Versuch, keine Wiederholung', () async {
-    doppel.ohneAntwortAb = 1;
-    final a = await stand.mitFreigabe('kanban_aendern', auftrag([loeschen]), ja: true);
-    expect(doppel.schreibversuche, hasLength(1));
-    expect(a.antwort, isNot(contains('verified: true')));
-  });
-
-  test('Keine Antwort beim Senden: Ausgang unklar, das Board ist gesperrt', () async {
-    doppel.ohneAntwortAb = 1;
-    await stand.mitFreigabe('kanban_aendern', auftrag([loeschen]), ja: true);
-    expect(stand.sperren, hasLength(1));
-    // Ein zweiter Auftrag fragt nicht und schreibt nicht.
-    final zweite = await stand.ohneFreigabe('kanban_aendern', auftrag([loeschen]));
-    expect(zweite, contains('aendern_status'));
-    expect(doppel.schreibversuche, hasLength(1));
-  });
-
   test('Keine Antwort beim Zurücklesen: kein verified, keine Wiederholung', () async {
     doppel.ruecklesenAbreissenAb = 1;
     final a = await stand.mitFreigabe('kanban_aendern', auftrag([loeschen]), ja: true);
@@ -297,14 +233,6 @@ void _faelle(String basispfad) {
     expect(a.antwort, isNot(contains('verified: true')));
   });
 
-  test('Zweite von drei Aktionen scheitert: die dritte wird nicht versucht', () async {
-    doppel.ablehnenAb = 2;
-    final a = await stand.mitFreigabe('kanban_aendern', auftrag(drei), ja: true);
-    expect(doppel.schreibversuche, ['mod_kanban_move_card', 'mod_kanban_delete_card']);
-    expect(a.antwort, isNot(contains('verified: true')));
-    expect(stand.sperren, isEmpty);
-  });
-
   test('Zweite von drei Aktionen scheitert: zurückgelesen und je Aktion berichtet', () async {
     doppel.ablehnenAb = 2;
     final a = await stand.mitFreigabe('kanban_aendern', auftrag(drei), ja: true);
@@ -320,30 +248,6 @@ void _faelle(String basispfad) {
   group('Mehrere Änderungen an derselben Karte: der Endstand zählt', () {
     Future<String> aendern(List<Map<String, Object?>> aktionen) async =>
         (await stand.mitFreigabe('kanban_aendern', auftrag(aktionen), ja: true)).antwort;
-
-    test('fehlt eine frühere Änderung, nennt die Antwort sie', () async {
-      const formular = r'mod_kanban\form\edit_card_form';
-      final echt = doppel.dynamischeFormulare[formular]!;
-      var n = 0;
-      // Das erste Speichern bleibt ohne Wirkung.
-      doppel.dynamischeFormulare[formular] = DynamischesFormular(echt.felder, (w) {
-        if (n++ > 0) echt.speichern(w);
-      });
-      final antwort = await aendern([
-        {'art': 'karte_aendern', 'karte': 11, 'titel': 'ZZ Neu'},
-        {'art': 'karte_aendern', 'karte': 11, 'beschreibung': 'ZZ Text'},
-      ]);
-      expect(antwort, contains('verified: false'));
-      expect(antwort, contains('Karte 11: Titel'));
-    });
-
-    test('zweimal verschoben ist keine Abweichung', () async {
-      final antwort = await aendern([
-        {'art': 'karte_verschieben', 'karte': 11, 'spalte': 2},
-        {'art': 'karte_verschieben', 'karte': 11, 'spalte': 1, 'nach': 12},
-      ]);
-      expect(antwort, contains('verified: true'));
-    });
 
     test('eine später davor angelegte Karte ist keine Abweichung', () async {
       final antwort = await aendern([

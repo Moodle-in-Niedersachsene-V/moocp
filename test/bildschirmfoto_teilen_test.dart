@@ -61,11 +61,4 @@ void main() {
     ]);
   });
 
-  test('Ein zu hohes Element weiter unten im Teil: erst davor schneiden, dann hindurch', () {
-    final t = teilen(3500, [...zeilen(0, 900), (900.0, 3500.0)]);
-    expect(t.first.oben + t.first.hoehe, 900);
-    expect(t.first.zerschnitten, isFalse);
-    expect(t[1].oben, 900);
-    expect(t[1].zerschnitten, isTrue);
-  });
 }

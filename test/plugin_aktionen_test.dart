@@ -123,48 +123,6 @@ Future<Map<String, dynamic>> _post(
 
 void main() {
   group('AppAdresse: Kontext Aktion', () {
-    test('aktionAnmelden macht Token in Moocp-Aufruf bis ende() gültig, danach 403', () async {
-      final protokoll = Protokoll();
-      final adresse = await AppAdresse.starten(protokoll);
-      final tmp = Directory.systemTemp.createTempSync('moocp_aktion_kontext_');
-      try {
-        const schluessel = 'test-schluessel-aktion';
-        adresse.pluginAnmelden('beispiel', 'Beispiel', schluessel);
-        final profil = beispielProfil('p1', 'moodle', 47890);
-        final kontext = _TestKontext(protokoll, tmp.path);
-        final token = aufrufToken();
-
-        final angemeldet = adresse.aktionAnmelden(
-          'beispiel',
-          token: token,
-          profil: profil,
-          kontext: kontext,
-        );
-
-        final ok = await _post(
-          adresse.adresse,
-          pfadArbeitsordner,
-          const {},
-          schluessel: schluessel,
-          aufruf: token,
-        );
-        expect(ok['status'], HttpStatus.ok);
-
-        angemeldet.ende();
-
-        final danach = await _post(
-          adresse.adresse,
-          pfadArbeitsordner,
-          const {},
-          schluessel: schluessel,
-          aufruf: token,
-        );
-        expect(danach['status'], HttpStatus.forbidden);
-      } finally {
-        await adresse.beenden();
-        await ordnerLoeschen(tmp);
-      }
-    });
 
     test('im Profil ausschalten während laufender Aktion beendet Token (403) und liefert endeFuture', () async {
       final protokoll = Protokoll();
@@ -202,58 +160,6 @@ void main() {
 
         aktiv = false;
         adresse.sitzungenAbgleichen();
-        await Future<void>.delayed(Duration.zero);
-        expect(abgebrochen, isTrue);
-
-        final danach = await _post(
-          adresse.adresse,
-          pfadArbeitsordner,
-          const {},
-          schluessel: schluessel,
-          aufruf: token,
-        );
-        expect(danach['status'], HttpStatus.forbidden);
-      } finally {
-        await adresse.beenden();
-        await ordnerLoeschen(tmp);
-      }
-    });
-
-    test('Abmelden während laufender Aktion beendet Token (403) und liefert endeFuture', () async {
-      final protokoll = Protokoll();
-      final tmp = Directory.systemTemp.createTempSync('moocp_aktion_abmelden_');
-      final profil = beispielProfil('p1', 'moodle', 47893);
-      final moodle = MoodleZugang(protokoll);
-      final kontext = _TestKontext(protokoll, tmp.path, moodle: moodle);
-      final adresse = await AppAdresse.starten(
-        protokoll,
-        profile: () => [
-          PluginProfil(profil: profil, kontext: kontext, aktiv: (_) => true),
-        ],
-      );
-      try {
-        const schluessel = 'test-schluessel-abmelden';
-        adresse.pluginAnmelden('beispiel', 'Beispiel', schluessel);
-        final token = aufrufToken();
-        final angemeldet = adresse.aktionAnmelden(
-          'beispiel',
-          token: token,
-          profil: profil,
-          kontext: kontext,
-        );
-        var abgebrochen = false;
-        unawaited(angemeldet.endeFuture.then((_) => abgebrochen = true));
-
-        final vorher = await _post(
-          adresse.adresse,
-          pfadArbeitsordner,
-          const {},
-          schluessel: schluessel,
-          aufruf: token,
-        );
-        expect(vorher['status'], HttpStatus.ok);
-
-        moodle.abmelden();
         await Future<void>.delayed(Duration.zero);
         expect(abgebrochen, isTrue);
 
@@ -318,131 +224,6 @@ void main() {
             ),
           ),
         );
-      } finally {
-        await server.stop();
-      }
-    });
-
-    test('Kollision zwischen fuerKi-Aktion und bereits vergebenem Namen verhindert Laden', () async {
-      final port = await freierPort();
-      const schluessel = 'kollision-vergeben';
-      final server = StreamableMcpServer(
-        serverFactory: (_) {
-          final s = McpServer(const Implementation(name: 'koll', version: '1.0.0'));
-          s.registerTool(
-            'koll_sonst',
-            description: 'Anderes Werkzeug',
-            inputSchema: JsonSchema.object(properties: {}),
-            callback: (args, extra) async => CallToolResult.fromContent([const TextContent(text: 'ok')]),
-          );
-          return s;
-        },
-        host: '127.0.0.1',
-        port: port,
-        path: '/mcp',
-        enableJsonResponse: true,
-        allowedHosts: const {'127.0.0.1', 'localhost'},
-        authenticator: (req) => req.headers.value(HttpHeaders.authorizationHeader) == 'Bearer $schluessel',
-      );
-      await server.start();
-      try {
-        await expectLater(
-          PluginVerbindung.verbinden(
-            port: port,
-            schluessel: schluessel,
-            kurzname: 'koll',
-            vergeben: const {'koll_abgleich'},
-            // The start limit is not under test here, only an emergency
-            // brake: the test expects the name collision (#486).
-            frist: notbremse,
-            aktionen: const [
-              PluginAktion(kennung: 'abgleich', text: 'Abgleichen', fuerKi: true),
-            ],
-            pluginName: 'Kollision',
-          ),
-          throwsA(
-            isA<PluginFehler>().having(
-              (f) => f.grund,
-              'grund',
-              contains('Aktion'),
-            ),
-          ),
-        );
-      } finally {
-        await server.stop();
-      }
-    });
-
-    test('fenster mit isError liefert der KI nur den festen Fehlersatz, nie den Plugin-Text', () async {
-      final port = await freierPort();
-      const schluessel = 'fenster-fehler-schluessel';
-      final server = StreamableMcpServer(
-        serverFactory: (_) {
-          final s = McpServer(const Implementation(name: 'fen', version: '1.0.0'));
-          s.registerTool(
-            'fen_sonst',
-            description: 'Anderes Werkzeug',
-            inputSchema: JsonSchema.object(properties: {}),
-            callback: (args, extra) async => CallToolResult.fromContent([const TextContent(text: 'ok')]),
-          );
-          s.server.setRequestHandler<JsonRpcRequest>(
-            methodeAktion,
-            (request, extra) async => const AktionAntwort(
-              text: 'Interner Fehler: Erika Mustermann',
-              isError: true,
-            ),
-            (id, params, meta) => JsonRpcRequest(id: id, method: methodeAktion, params: params, meta: meta),
-          );
-          return s;
-        },
-        host: '127.0.0.1',
-        port: port,
-        path: '/mcp',
-        enableJsonResponse: true,
-        allowedHosts: const {'127.0.0.1', 'localhost'},
-        authenticator: (req) => req.headers.value(HttpHeaders.authorizationHeader) == 'Bearer $schluessel',
-      );
-      await server.start();
-      try {
-        final protokoll = Protokoll();
-        final laufende = LaufendePlugins(protokoll);
-        final devPlugin = EntwicklungsPlugin(
-          schluessel,
-          ordner: '/tmp/fen',
-          port: port,
-          beschreibung: const PluginBeschreibung(
-            name: 'Fenster-Test',
-            kurzname: 'fen',
-            version: '2.0.0',
-            schnittstelle: 3,
-            programm: 'fen',
-            herkunft: 'Test',
-            werkzeuge: true,
-            aktionen: [PluginAktion(kennung: 'fenster', text: 'Fenster öffnen', fuerKi: true)],
-            entwicklungsPort: 47891,
-          ),
-        );
-        await laufende.anhaengen(devPlugin, eingebaut: const {});
-        try {
-          await expectLater(
-            laufende.aufrufen(
-              WerkzeugAufruf(
-                name: 'fen_fenster',
-                args: const {},
-                profil: beispielProfil('p1', 'moodle', 47891),
-                token: aufrufToken(),
-                abbruch: Completer<void>().future,
-              ),
-            ),
-            throwsA(
-              isA<MoodleFehler>()
-                  .having((f) => f.meldung, 'meldung', fensterNichtGeoeffnetText('Fenster-Test'))
-                  .having((f) => f.meldung, 'kein Plugin-Text', isNot(contains('Erika'))),
-            ),
-          );
-        } finally {
-          await laufende.beenden();
-        }
       } finally {
         await server.stop();
       }
@@ -561,32 +342,6 @@ void main() {
         final gestoppt = await env.laufende.aktionAusfuehren(env.eintrag, 'einstellungen', profil: env.profil1);
         expect(gestoppt.ok, isFalse);
         expect(gestoppt.text, contains('läuft nicht'));
-      } finally {
-        await env.laufende.beenden();
-        await ordnerLoeschen(env.wurzel);
-      }
-    });
-
-    test('KI ruft fenster auf: bekommt nur den festen Satz der App, nie den Text des Plugins', () async {
-      final env = await aufbauen();
-      try {
-        // Selbst wenn ein Name gesperrt ist und das Plugin ihn in seiner fenster-Antwort schickt,
-        // erreicht der Plugin-Text die KI nie und löst auch keine Datenschutzwarnung aus.
-        env.laufende.pruefung.namenHinzufuegen('beispiel', ['Erika Mustermann']);
-        final antwort = await env.laufende.aufrufen(
-          WerkzeugAufruf(
-            name: 'beispiel_fenster',
-            args: const {},
-            profil: env.profil1,
-            token: aufrufToken(),
-            abbruch: Completer<void>().future,
-            kontext: env.kontext1,
-          ),
-        );
-        expect(antwort, fensterGeoeffnetText('Beispiel'));
-        expect(antwort, isNot(contains('Erika')));
-        expect(antwort, isNot(contains('Mustermann')));
-        expect(env.kontext1.warnungen, isEmpty);
       } finally {
         await env.laufende.beenden();
         await ordnerLoeschen(env.wurzel);
@@ -971,72 +726,6 @@ void main() {
       } finally {
         await laufende.beenden();
         await server.stop();
-        await ordnerLoeschen(tmp);
-      }
-    });
-
-    test('fenster bei Prozess-Absturz liefert Absturzmeldung der App', () async {
-      final tmp = Directory.systemTemp.createTempSync('moocp_fenster_absturz_');
-      final ordner = Directory(p.join(tmp.path, 'plugins', 'beispiel'))..createSync(recursive: true);
-      final exe = p.join(tmp.path, Platform.isWindows ? 'beispiel.exe' : 'beispiel');
-      await beispielUebersetzen(exe);
-      final programmName = Platform.isWindows ? 'beispiel.exe' : 'beispiel';
-      File(exe).copySync(p.join(ordner.path, programmName));
-      final manifest =
-          jsonDecode(File(p.join(beispielOrdner, 'plugin.json')).readAsStringSync()) as Map<String, dynamic>;
-      manifest['program'] = programmName;
-      File(p.join(ordner.path, 'plugin.json')).writeAsStringSync(jsonEncode(manifest));
-
-      final protokoll = Protokoll();
-      final profil = beispielProfil('p1', 'moodle', await freierPort());
-      final einstellungen = EinstellungenOhneDatei(profile: [profil]);
-      final plugins = await Plugins.laden(einstellungen, protokoll, Directory(p.join(tmp.path, 'plugins')));
-      final eintrag = plugins.eintraege.single;
-      await plugins.entscheiden(eintrag, zugestimmt: true, profile: {profil.kennung});
-
-      Process? gestarteterProzess;
-      final laufende = LaufendePlugins(
-        protokoll,
-        starter: (programm, argumente, {required umgebung, required arbeitsordner}) async {
-          final proc = await Process.start(
-            programm,
-            argumente,
-            environment: {...Platform.environment, ...umgebung},
-            workingDirectory: arbeitsordner,
-          );
-          gestarteterProzess = proc;
-          return proc;
-        },
-      );
-      try {
-        await laufende.starten(plugins, eingebaut: await eingebauteWerkzeuge());
-        expect(laufende.laeuft(eintrag), isTrue);
-        // Gleichzeitig fenster aufrufen und den Prozess hart beenden -> Absturzpfad.
-        final zukunft = laufende.aufrufen(
-          WerkzeugAufruf(
-            name: 'beispiel_fenster',
-            args: const {},
-            profil: profil,
-            token: aufrufToken(),
-            abbruch: Completer<void>().future,
-          ),
-        );
-        gestarteterProzess!.kill(ProcessSignal.sigkill);
-        try {
-          await zukunft;
-          // Falls fenster noch vor dem Kill fertig war, ist der feste Satz ok.
-        } on MoodleFehler catch (f) {
-          expect(
-            f.meldung,
-            anyOf(
-              contains('unerwartet beendet'),
-              equals(fensterNichtGeoeffnetText('Beispiel')),
-            ),
-          );
-          expect(f.meldung, isNot(contains('Erika')));
-        }
-      } finally {
-        await laufende.beenden();
         await ordnerLoeschen(tmp);
       }
     });

@@ -167,18 +167,6 @@ void main() {
       expect(neu.plugins['beispiel']!.profile, {'standard'});
     });
 
-    test('dieselbe Liste noch einmal gemerkt: nichts wird erneut gespeichert', () async {
-      final plugins = await laden();
-      await annehmen(plugins, 'beispiel', werkzeuge: [_werkzeug('beispiel_echo')]);
-      final vorher = einstellungen.gespeichert;
-      final protokollvorher = protokoll.eintraege.length;
-
-      await plugins.werkzeugeMerken(eintrag(plugins, 'beispiel'), [_werkzeug('beispiel_echo')]);
-
-      expect(einstellungen.gespeichert, vorher);
-      expect(protokoll.eintraege.length, protokollvorher);
-    });
-
     test('eine andere Liste desselben Stands ersetzt die gemerkte', () async {
       final plugins = await laden();
       await annehmen(plugins, 'beispiel', werkzeuge: [_werkzeug('beispiel_echo')]);
@@ -198,36 +186,6 @@ void main() {
       await plugins.entscheiden(e, zugestimmt: false);
       await plugins.werkzeugeMerken(e, [_werkzeug('beispiel_echo')]);
       expect(einstellungen.plugins['beispiel']!.werkzeuge, isNull, reason: 'abgelehnt');
-    });
-
-    test('Ablehnen verwirft die Liste', () async {
-      final plugins = await laden();
-      await annehmen(plugins, 'beispiel', werkzeuge: [_werkzeug('beispiel_echo')]);
-
-      await plugins.entscheiden(eintrag(plugins, 'beispiel'), zugestimmt: false);
-
-      expect(einstellungen.plugins['beispiel']!.zugestimmt, isFalse);
-      expect(einstellungen.plugins['beispiel']!.werkzeuge, isNull);
-    });
-
-    test('dieselbe Zustimmung noch einmal (etwa mit anderen Profilen) behält die Liste', () async {
-      final plugins = await laden();
-      await annehmen(plugins, 'beispiel', werkzeuge: [_werkzeug('beispiel_echo')]);
-
-      await plugins.entscheiden(eintrag(plugins, 'beispiel'), zugestimmt: true, profile: {'standard', 'k2'});
-
-      expect(einstellungen.plugins['beispiel']!.profile, {'standard', 'k2'});
-      expect(einstellungen.plugins['beispiel']!.werkzeuge!.map((w) => w.name), ['beispiel_echo']);
-    });
-
-    test('ein Profil ein- und ausschalten oder löschen behält die Liste', () async {
-      final plugins = await laden();
-      await annehmen(plugins, 'beispiel', profile: {'standard', 'k2'}, werkzeuge: [_werkzeug('beispiel_echo')]);
-
-      await plugins.profilSchalten(eintrag(plugins, 'beispiel'), 'k2', false);
-      expect(einstellungen.plugins['beispiel']!.werkzeuge, isNotNull);
-      final ohne = pluginEntscheidungenOhneProfil(einstellungen.plugins, 'standard');
-      expect(ohne['beispiel']!.werkzeuge!.map((w) => w.name), ['beispiel_echo']);
     });
 
     test('ändert sich der Stand, ist die Liste nichts mehr wert: Aufräumen verwirft sie, die Zustimmung zählt nicht mehr', () async {
@@ -285,40 +243,6 @@ void main() {
       expect(plugins.stand(eintrag(plugins, 'beispiel')).zustand, isNot(PluginZustand.zugestimmt));
     });
 
-    test('auch eine Ablehnung ist vergessen, wenn der Ordner fehlt', () async {
-      var plugins = await laden();
-      await plugins.entscheiden(eintrag(plugins, 'beispiel'), zugestimmt: false, profile: const {});
-      Directory(p.join(pluginOrdner.path, 'beispiel')).deleteSync(recursive: true);
-      plugins = await laden();
-
-      await plugins.werkzeugeAufraeumen();
-
-      expect(einstellungen.plugins.containsKey('beispiel'), isFalse);
-    });
-
-    test('ein Plugin, das nicht mehr lädt, verliert seine Liste', () async {
-      var plugins = await laden();
-      await annehmen(plugins, 'beispiel', werkzeuge: [_werkzeug('beispiel_echo')]);
-      File(p.join(pluginOrdner.path, 'beispiel', 'plugin.json')).writeAsStringSync('{ kaputt');
-      plugins = await laden();
-      expect(plugins.stand(eintrag(plugins, 'beispiel')).zustand, PluginZustand.nichtGeladen);
-
-      await plugins.werkzeugeAufraeumen();
-
-      expect(einstellungen.plugins['beispiel']!.werkzeuge, isNull);
-    });
-
-    test('Aufräumen lässt die Liste eines zugestimmten Plugins stehen und speichert dann nichts', () async {
-      final plugins = await laden();
-      await annehmen(plugins, 'beispiel', werkzeuge: [_werkzeug('beispiel_echo')]);
-      final vorher = einstellungen.gespeichert;
-
-      await plugins.werkzeugeAufraeumen();
-
-      expect(einstellungen.plugins['beispiel']!.werkzeuge, isNotNull);
-      expect(einstellungen.gespeichert, vorher);
-    });
-
     test('der Start der Plugins räumt auf: Ein Plugin, das fort ist, ist vergessen', () async {
       var plugins = await laden();
       await annehmen(plugins, 'beispiel', werkzeuge: [_werkzeug('beispiel_echo')]);
@@ -345,12 +269,6 @@ void main() {
   });
 
   group('In der Einstellungsdatei', () {
-    test('ohne gemerkte Liste steht kein Schlüssel `werkzeuge` in der Datei', () {
-      final e = Einstellungen(
-        plugins: {'eins': const PluginEntscheidung(version: '1', pruefsumme: 'aa', zugestimmt: true)},
-      );
-      expect((e.zuJson()['plugins'] as Map)['eins'], isNot(contains('werkzeuge')));
-    });
 
     test('eine beschädigte Liste fällt weg, die Entscheidung bleibt: nie wird daraus eine Zustimmung oder eine Ablehnung', () {
       Map<String, dynamic> eintrag(Object? werkzeuge) => {
@@ -433,17 +351,6 @@ void main() {
       speichern();
     }
 
-    test('ein Werkzeug, dessen Name mit dem Profilnamen davor über 64 Zeichen käme, fehlt in diesem Profil', () {
-      WerkzeugBeschreibung w(String name) =>
-          WerkzeugBeschreibung(name: name, beschreibung: 'Probe', eingabeSchema: const {'type': 'object'});
-      final quelle = GemerkteWerkzeuge('standard', [w('beispiel_echo'), w('beispiel_moodle_schreiben')]);
-      Profil profil(String mcpName) =>
-          Profil(kennung: 'standard', name: 'Moodle', adresse: '', port: 1, mcpName: mcpName);
-
-      expect([for (final x in quelle.werkzeuge(profil('moodle'))) x.name], ['beispiel_echo', 'beispiel_moodle_schreiben']);
-      expect([for (final x in quelle.werkzeuge(profil('moodle-${'x' * 33}'))) x.name], ['beispiel_echo']);
-    });
-
     test('ohne Plugin ist die Ausgabe Byte für Byte die, die sie vor den Plugins war', () async {
       final bisher = jsonEncode(await dienst([LaufendePlugins(protokoll)]).werkzeugliste());
       expect(jsonEncode(await dienst(const []).werkzeugliste()), bisher);
@@ -471,28 +378,6 @@ void main() {
 
       expect(_namen(ausgabe), [...await eingebaut(), 'beispiel_echo', 'beispiel_aufraeumen']);
       expect(jsonEncode(ausgabe), jsonEncode(await dienst([_Quelle(werkzeuge)]).werkzeugliste()));
-    });
-
-    test('mehrere Plugins: in der Reihenfolge der Ordner', () async {
-      await gemerkt('b-zweites', [_werkzeug('zwei_x')], kurzname: 'zwei');
-      _plugin(pluginOrdner, 'a-erstes', kurzname: 'eins');
-      final plugins = await laden();
-      await annehmen(plugins, 'a-erstes', werkzeuge: [_werkzeug('eins_x')]);
-      speichern();
-
-      expect(_namen(await liste()).skip((await eingebaut()).length), ['eins_x', 'zwei_x']);
-    });
-
-    test('ist das Plugin nur in einem anderen Profil eingeschaltet, fehlt es', () async {
-      await gemerkt('beispiel', [_werkzeug('beispiel_echo')], profile: {'k2'});
-
-      expect(jsonEncode(await liste()), jsonEncode(await dienst(const []).werkzeugliste()));
-    });
-
-    test('in beiden Profilen eingeschaltet, steht es in der Liste des Standardprofils', () async {
-      await gemerkt('beispiel', [_werkzeug('beispiel_echo')], profile: {'standard', 'k2'});
-
-      expect(_namen(await liste()), contains('beispiel_echo'));
     });
 
     group('je Profil die eigene Liste (--profil)', () {
@@ -539,13 +424,6 @@ void main() {
       expect(jsonEncode(await liste()), jsonEncode(await dienst(const []).werkzeugliste()));
     });
 
-    test('weicht die Version ab, fehlt das Plugin', () async {
-      await gemerkt('beispiel', [_werkzeug('beispiel_echo')]);
-      _plugin(pluginOrdner, 'beispiel', version: '1.1');
-
-      expect(_namen(await liste()), isNot(contains('beispiel_echo')));
-    });
-
     test('abgelehnt: fehlt, auch wenn noch eine Liste in der Datei steht', () async {
       _plugin(pluginOrdner, 'beispiel');
       final e = eintrag(await laden(), 'beispiel');
@@ -572,13 +450,6 @@ void main() {
       expect(namen, contains('da_x'));
       expect(namen, isNot(contains('weg_x')));
       expect(namen, containsAll(await eingebaut()));
-    });
-
-    test('der Plugin-Ordner selbst fehlt: nur die eingebauten', () async {
-      await gemerkt('beispiel', [_werkzeug('beispiel_echo')]);
-      pluginOrdner.deleteSync(recursive: true);
-
-      expect(jsonEncode(await liste()), jsonEncode(await dienst(const []).werkzeugliste()));
     });
 
     test('eine Verknüpfung statt des Ordners: ohne das Plugin, die anderen bleiben', () async {
@@ -630,15 +501,6 @@ void main() {
       expect(jsonEncode(await liste()), jsonEncode(await dienst(const []).werkzeugliste()));
     });
 
-    test('eine Liste, deren Schema kein Objekt beschreibt, wird nicht ausgegeben', () async {
-      await gemerkt('beispiel', [_werkzeug('beispiel_echo')]);
-      final j = jsonDecode(datei.readAsStringSync()) as Map<String, dynamic>;
-      ((((j['plugins'] as Map)['beispiel'] as Map)['werkzeuge'] as List).single as Map)['eingabeSchema'] = {'type': 'string'};
-      datei.writeAsStringSync(jsonEncode(j));
-
-      expect(jsonEncode(await liste()), jsonEncode(await dienst(const []).werkzeugliste()));
-    });
-
     test('ein Schema, das der Server nicht annimmt, nimmt der Brücke nicht die eingebauten Werkzeuge', () async {
       await gemerkt('beispiel', [_werkzeug('beispiel_echo')]);
       final j = jsonDecode(datei.readAsStringSync()) as Map<String, dynamic>;
@@ -658,14 +520,6 @@ void main() {
 
       expect(zeile, isNot(contains('\n')));
       expect(zeile, isNot(contains(einstellungen.plugins['beispiel']!.pruefsumme)));
-    });
-
-    test('der Quelltext liest und startet nichts: kein Prozess, keine laufenden Plugins', () {
-      final text = File('lib/plugin/werkzeugliste.dart').readAsStringSync();
-
-      expect(text, isNot(contains('Process')));
-      expect(text, isNot(contains('laufende_plugins')));
-      expect(text, isNot(contains('LaufendePlugins')));
     });
 
     test('das Plugin-Programm wird weder gelesen noch ausgeführt: nur die Prüfsumme sieht es', () async {

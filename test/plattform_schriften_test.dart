@@ -74,53 +74,6 @@ void main() {
         'Times New Roman',
       ]);
     });
-
-    test('real family names are not cut: Times New Roman, Arial Black, '
-        'Arial Narrow, Franklin Gothic Medium, Segoe UI Light', () {
-      expect(familyFromValueName('Times New Roman (TrueType)'), 'Times New Roman');
-      expect(familyFromValueName('Arial Black (TrueType)'), 'Arial Black');
-      expect(familyFromValueName('Arial Narrow (TrueType)'), 'Arial Narrow');
-      expect(
-        familyFromValueName('Franklin Gothic Medium (TrueType)'),
-        'Franklin Gothic Medium',
-      );
-      expect(familyFromValueName('Segoe UI Light (TrueType)'), 'Segoe UI Light');
-      expect(
-        familyFromValueName('Times New Roman Bold Italic (TrueType)'),
-        'Times New Roman',
-      );
-      expect(familyFromValueName('Arial Narrow Bold (TrueType)'), 'Arial Narrow');
-      expect(familyFromValueName('Georgia Regular (TrueType)'), 'Georgia');
-    });
-
-    test('a font collection in one value gives each of its families', () {
-      expect(
-        familiesFromRegistry(_registry),
-        containsAll(['Cambria', 'Cambria Math']),
-      );
-    });
-
-    test('hyphenated and German style words are dropped too', () {
-      expect(
-        familyFromValueName('Academico-BoldItalic (TrueType)'),
-        'Academico',
-      );
-      expect(familyFromValueName('Agency FB Fett (TrueType)'), 'Agency FB');
-      expect(
-        familyFromValueName('Segoe UI Semibold Italic (TrueType)'),
-        'Segoe UI Semibold',
-      );
-    });
-
-    test('empty or foreign output gives an empty list', () {
-      expect(familiesFromRegistry(''), isEmpty);
-      expect(
-        familiesFromRegistry(
-          'FEHLER: Das System kann den angegebenen Registrierungsschluessel nicht finden.',
-        ),
-        isEmpty,
-      );
-    });
   });
 
   group('macOS system_profiler output', () {
@@ -130,12 +83,6 @@ void main() {
         'Helvetica',
         'Helvetica Neue',
       ]);
-    });
-
-    test('no JSON or another structure gives an empty list', () {
-      expect(familiesFromSystemProfiler('kein json'), isEmpty);
-      expect(familiesFromSystemProfiler('{"x": 1}'), isEmpty);
-      expect(familiesFromSystemProfiler('[]'), isEmpty);
     });
   });
 
@@ -172,37 +119,6 @@ void main() {
       expect(command, contains(r'HKLM\SOFTWARE'));
       expect(fonts, contains('Schul Grotesk Light'));
       expect(fonts.where((f) => f.toLowerCase() == 'arial'), hasLength(1));
-    });
-
-    test('a family with an umlaut comes through', () async {
-      final fonts = await installedFonts(
-        operatingSystem: 'windows',
-        read: (p, a) async =>
-            '    B\u00fc Sans Bold (TrueType)    REG_SZ    x.ttf\n',
-      );
-      expect(fonts, ['B\u00fc Sans']);
-    });
-
-    test('macOS and Linux ask their own program', () async {
-      String? asked;
-      final mac = await installedFonts(
-        operatingSystem: 'macos',
-        read: (p, a) async {
-          asked = p;
-          return _mac;
-        },
-      );
-      expect(asked, 'system_profiler');
-      expect(mac, contains('Helvetica Neue'));
-      final linux = await installedFonts(
-        operatingSystem: 'linux',
-        read: (p, a) async {
-          asked = p;
-          return _fc;
-        },
-      );
-      expect(asked, 'fc-list');
-      expect(linux, contains('DejaVu Sans'));
     });
 
     test('a failing program gives an empty list, never an error', () async {

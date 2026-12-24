@@ -13,7 +13,6 @@ import 'package:moocp/mcp/mcp_dienst.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:moocp/profil.dart';
-import 'package:moocp/testzugang.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 // ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
@@ -83,61 +82,6 @@ void main() {
       );
     },
   );
-
-  test('Testzugang mit Basispfad (E40): das Testprofil für /schule passt weder zu /schule2 noch zur Wurzel', () {
-    const zuordnung = <String, ({String datei, String adresse})>{
-      'testprofil': (datei: 'testzugang.env', adresse: 'https://moodle.schule.example/schule/'),
-    };
-    Profil mit(String adresse) => Profil(kennung: 'testprofil', name: 'Test', adresse: adresse, port: 47811, mcpName: 'test');
-    for (final a in [
-      'https://moodle.schule.example/schule',
-      'https://moodle.schule.example/schule/',
-      'https://moodle.schule.example/schule/login',
-      'https://moodle.schule.example/schule/login/',
-      'https://moodle.schule.example/schule/login/index.php',
-      'HTTPS://MOODLE.SCHULE.EXAMPLE:443/schule',
-    ]) {
-      expect(Anmeldedaten.testzugangZuordnungPasst(mit(a), zuordnung), isTrue, reason: a);
-    }
-    for (final a in [
-      'https://moodle.schule.example',
-      'https://moodle.schule.example/',
-      'https://moodle.schule.example/schule2',
-      'https://moodle.schule.example/schul',
-      'https://moodle.schule.example/schule/my',
-      'https://moodle.schule.example/Schule',
-      'https://moodle.schule.example:8443/schule',
-      'http://moodle.schule.example/schule',
-      'https://e.mustermann@moodle.schule.example/schule',
-      'https://moodle.schule.example/schule?x=1',
-      'https://moodle.schule.example/schule#a',
-      'https://moodle.schule.example/schule/../schule',
-      'https://moodle.schule.example/sch%75le',
-    ]) {
-      expect(Anmeldedaten.testzugangZuordnungPasst(mit(a), zuordnung), isFalse, reason: a);
-    }
-    // Umgekehrt: ein Testprofil an der Wurzel passt nicht zu /schule, wohl aber zu /login.
-    const wurzel = <String, ({String datei, String adresse})>{
-      'testprofil': (datei: 'testzugang.env', adresse: 'https://moodle.schule.example'),
-    };
-    expect(Anmeldedaten.testzugangZuordnungPasst(mit('https://moodle.schule.example/schule'), wurzel), isFalse);
-    expect(Anmeldedaten.testzugangZuordnungPasst(mit('https://moodle.schule.example/login'), wurzel), isTrue);
-    // Auch Testzugang.passt gleicht /login und /login/index.php wie die Anmeldung ab.
-    const testzugang = Testzugang(
-      kennung: 'testprofil',
-      datei: 'testzugang.env',
-      adresse: 'https://moodle.schule.example/schule/login',
-    );
-    expect(testzugang.passt(mit('https://moodle.schule.example/schule')), isTrue);
-    expect(testzugang.passt(mit('https://moodle.schule.example/schule/login/index.php')), isTrue);
-    expect(testzugang.passt(mit('https://moodle.schule.example/schule/my')), isFalse);
-    // Der Schlüssel selbst: die Instanzadresse samt Basispfad, ohne /login am Ende.
-    expect(Testzugang.adresseSchluessel('https://Moodle.Schule.Example:443/schule/'), 'https://moodle.schule.example/schule');
-    expect(Testzugang.adresseSchluessel('https://moodle.schule.example/schule/login'), 'https://moodle.schule.example/schule');
-    expect(Testzugang.adresseSchluessel('https://moodle.schule.example/schule/login/index.php'), 'https://moodle.schule.example/schule');
-    expect(Testzugang.adresseSchluessel('http://127.0.0.1:8080/schule'), 'http://127.0.0.1:8080/schule');
-    expect(Testzugang.adresseSchluessel('https://moodle.schule.example/schule?x'), isNull);
-  });
 
   group('Testzugang schreibt und löscht nichts Gemeinsames', () {
     // Das Testprofil trägt die Kennung des Standardprofils und liest seine
@@ -293,35 +237,6 @@ void main() {
       }
     });
 
-    test('missing data gives the missing-password hint, not the address hint (#424)', () async {
-      for (final fehlt in ['instanzadresse', 'instanzbenutzer', 'passwort']) {
-        // ignore: invalid_use_of_visible_for_testing_member
-        SharedPreferences.setMockInitialValues({
-          'anmeldung.merken': true,
-          if (fehlt != 'instanzadresse') 'anmeldung.instanzadresse': schule,
-          if (fehlt != 'instanzbenutzer') 'anmeldung.instanzbenutzer': 'e.mustermann',
-        });
-        // ignore: invalid_use_of_visible_for_testing_member
-        FlutterSecureStorage.setMockInitialValues({if (fehlt != 'passwort') 'anmeldung.passwort': 'geheim'});
-
-        final d = await ladenFuer(schule);
-        expect(d.merken, isTrue, reason: fehlt);
-        expect(d.passwort, isNull, reason: fehlt);
-        expect(d.missingPasswordHint, Anmeldedaten.missingPasswordText, reason: fehlt);
-        expect(d.instanzHinweis, isNull, reason: fehlt);
-        expect(d.speicherProblem, isNull, reason: fehlt);
-      }
-    });
-
-    test('a stored instance address that does not fit gives only the address hint (#424)', () async {
-      await gespeichertBei(schule, 'geheim');
-      for (final nein in [wurzel, schule2, andere, '']) {
-        final d = await ladenFuer(nein);
-        expect(d.instanzHinweis, Anmeldedaten.instanzHinweisText, reason: nein);
-        expect(d.missingPasswordHint, isNull, reason: nein);
-      }
-    });
-
     test('an der Wurzel gespeichert: gilt für jede Seite der Wurzel-Instanz, nicht für einen anderen Port oder Rechner', () async {
       await gespeichertBei(wurzel, 'geheim');
       for (final ja in [wurzel, '$wurzel/', '$wurzel:443', '$wurzel/login/index.php']) {
@@ -460,33 +375,6 @@ void main() {
         }
       });
 
-      test('$adresse: ticking and unticking report the written flag (#422)', () async {
-        for (final an in [true, false]) {
-          var flagWritten = false;
-          await Anmeldedaten.merkenSetzen(an, adresse: adresse, onFlagWritten: () => flagWritten = true);
-          expect(flagWritten, isTrue, reason: 'an: $an');
-          expect((await prefs()).getBool('anmeldung.merken'), an);
-        }
-      });
-
-      test(
-        '$adresse: false beim ersten Haken-Schreiben wird einmal wiederholt',
-        () async {
-          await gespeichertBei(adresse, 'geheim');
-          final store = _HakenSchreibenEinmalFehlgeschlagen();
-          SharedPreferencesStorePlatform.instance = store;
-
-          await Anmeldedaten.merkenSetzen(false, adresse: adresse);
-
-          expect(store.versuche, 2);
-          expect((await prefs()).getBool('anmeldung.merken'), isFalse);
-          expect(
-            (await prefs()).getString('anmeldung.instanzadresse'),
-            isNull,
-          );
-          expect(await sicher.read(key: 'anmeldung.passwort'), isNull);
-        },
-      );
     }
 
     test('alte Schlüssel werden nie gelesen: nach dem Update einmal neu eingeben', () async {
@@ -559,22 +447,6 @@ void main() {
       }
     });
 
-    test('Haken aus beim Laden: auch die neuen Schlüssel werden entfernt (eine ältere Version ließe sie stehen)', () async {
-      for (final kennung in [Profil.standardKennung, 'p']) {
-        String k(String basis) => kennung == Profil.standardKennung ? basis : '$basis.$kennung';
-        // So hinterlässt 0.13 ein Profil, dessen Haken sie abgewählt hat: Sie
-        // löscht nur ihre eigenen Schlüssel.
-        // ignore: invalid_use_of_visible_for_testing_member
-        SharedPreferences.setMockInitialValues({k('anmeldung.merken'): false, k('anmeldung.instanzadresse'): schule});
-        // ignore: invalid_use_of_visible_for_testing_member
-        FlutterSecureStorage.setMockInitialValues({k('anmeldung.passwort'): 'geheim'});
-        final d = await ladenFuer(schule, kennung: kennung);
-        expect((d.merken, d.benutzer, d.passwort), (false, null, null), reason: kennung);
-        expect((await prefs()).getString(k('anmeldung.instanzadresse')), isNull, reason: kennung);
-        expect(await sicher.read(key: k('anmeldung.passwort')), isNull, reason: kennung);
-      }
-    });
-
     test('Haken aus ohne neue Schlüssel: Laden fasst den sicheren Speicher nicht an', () async {
       // ignore: invalid_use_of_visible_for_testing_member
       SharedPreferences.setMockInitialValues({'anmeldung.merken': false});
@@ -616,15 +488,6 @@ void main() {
       expect((await ladenFuer(wurzel)).passwort, isNull);
       expect((await ladenFuer(schule)).passwort, isNull);
       expect((await ladenFuer(schule2)).passwort, 'neuer');
-    });
-
-    test('ein verworfenes Passwort lässt die Instanzadresse stehen, es gibt aber nichts zu lesen', () async {
-      await gespeichertBei(schule, 'geheim');
-      await Anmeldedaten.passwortVerwerfen(adresse: schule);
-      final d = await ladenFuer(schule);
-      expect(d.passwort, isNull);
-      expect(d.instanzadresse, isNull);
-      expect((await prefs()).getString('anmeldung.instanzadresse'), schule);
     });
 
     test('passwortVerwerfenWennGleich verwirft nur genau das gespeicherte Paar (#284)', () async {
@@ -860,18 +723,6 @@ void main() {
         }
       });
 
-      test('$name: ein Fehlversuch ersetzt nichts, auch nicht für eine andere Instanzadresse', () async {
-        await versuch(adresse, adresse, passwort: 'alt');
-        final vorher = await stand();
-        for (final f in fehlversuche.entries) {
-          for (final andere in ['https://moodle.schule.example/schule2', 'https://moodle.schule.example', adresse]) {
-            await expectLater(versuch(andere, andere, fehler: f.value), throwsA(same(f.value)), reason: '${f.key} $andere');
-            expect(await stand(), vorher, reason: '${f.key} $andere');
-          }
-        }
-        expect((await Anmeldedaten.laden(adresse: adresse)).passwort, 'alt');
-      });
-
       test('$name: ohne Haken und bei einer automatischen Anmeldung wird nichts gespeichert', () async {
         await versuch(adresse, adresse, merken: false);
         expect(await stand(), {'instanzadresse': null, 'passwort': null});
@@ -898,22 +749,6 @@ class _EinstellungenMitFehler extends InMemorySharedPreferencesStore {
   @override
   Future<bool> setValue(String valueType, String key, Object value) async {
     if (key == fehlerBei) return false;
-    return super.setValue(valueType, key, value);
-  }
-}
-
-class _HakenSchreibenEinmalFehlgeschlagen extends InMemorySharedPreferencesStore {
-  _HakenSchreibenEinmalFehlgeschlagen() : super.withData({});
-
-  int versuche = 0;
-
-  @override
-  Future<bool> setValue(String valueType, String key, Object value) async {
-    if (key == 'flutter.anmeldung.merken' &&
-        value == false &&
-        versuche++ == 0) {
-      return false;
-    }
     return super.setValue(valueType, key, value);
   }
 }

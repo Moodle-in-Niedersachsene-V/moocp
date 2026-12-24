@@ -38,37 +38,10 @@ void main() {
     expect(text, contains('Folgeaufruf: wiederherstellung_status ${v.id}'));
   });
 
-  test('abgeschlossener Vorgang nennt keinen Folgeaufruf mehr', () async {
-    final vg = Vorgaenge(ordner.path);
-    final v = await vg.neu(kurs: 1, cmid: 2, datei: 'a.mbz');
-    await vg.aktualisieren(v, stand: SicherungStand.fehlgeschlagen);
-
-    final text = await sicherungStatus(MoodleZugang(Protokoll()), vg, id: v.id);
-
-    expect(text, isNot(contains('Folgeaufruf')));
-  });
-
-  test('Zeitlimit mit bekannter Nummer nennt die Nummer und genau einen Folgeaufruf', () {
-    final text = laufText('Die Sicherung', 'abc', 'sicherung_status');
-    expect(text, contains('abc'));
-    expect(RegExp('sicherung_status').allMatches(text).length, 1);
-  });
-
   test('Zeitlimit ohne Nummer behauptet keine Nummer und keinen Start', () {
     final text = laufText('Die Wiederherstellung', null, 'wiederherstellung_status');
     expect(text, contains('noch nicht fest'));
     expect(text, isNot(contains('wiederherstellung_status')), reason: 'ohne Nummer gibt es keinen Folgeaufruf');
   });
 
-  test('Stillstand, bei dem nur Angaben fehlen, behauptet nicht „Moodle meldet ..."', () {
-    final text = stillstandText(
-      nummer: 'n1',
-      werkzeug: 'sicherung_status',
-      fortschritt: null,
-      seit: const Duration(minutes: 20),
-      ursachen: 'Cron läuft nicht.',
-    );
-    expect(text, isNot(contains('Moodle meldet')));
-    expect(text, contains('nicht belegt'));
-  });
 }

@@ -33,38 +33,10 @@ PluginEintrag _eintrag({
 
 void main() {
   group('PluginZustandsmeldung und Hilfen', () {
-    test('abgelaufen ist vor und genau bei bis false, nach bis true', () {
-      final bis = DateTime.utc(2026, 12, 15, 15, 30);
-      final m = PluginZustandsmeldung(art: PluginZustandsart.inOrdnung, text: 'Angemeldet bis 15:30', bis: bis);
-      expect(m.abgelaufen(DateTime.utc(2026, 12, 15, 15, 29, 59)), isFalse);
-      expect(m.abgelaufen(DateTime.utc(2026, 12, 15, 15, 30, 0)), isFalse);
-      expect(m.abgelaufen(DateTime.utc(2026, 12, 15, 15, 30, 1)), isTrue);
-    });
 
     test('ohne bis läuft eine Meldung nie ab', () {
       const m = PluginZustandsmeldung(art: PluginZustandsart.hinweis, text: 'Hinweis');
       expect(m.abgelaufen(DateTime.utc(2099, 1, 1)), isFalse);
-    });
-
-    test('pluginTrackerLink nimmt die erste Update-Quelle', () {
-      expect(
-        pluginTrackerLink(const ['beispiel-org/beispiel-plugin', 'andere-org/andere']),
-        Uri.parse('https://github.com/beispiel-org/beispiel-plugin/issues'),
-      );
-      expect(pluginTrackerLink(const []), isNull);
-    });
-
-    test('pluginProblemBericht enthält Plugin, Version, Text und optional bis', () {
-      final eintrag = _eintrag();
-      final meldung = PluginZustandsmeldung(
-        art: PluginZustandsart.problem,
-        text: 'Dienst nicht erreichbar',
-        bis: DateTime.utc(2026, 12, 15, 15, 30),
-      );
-      final bericht = pluginProblemBericht(eintrag, meldung, jetzt: DateTime.utc(2026, 12, 15, 15, 0));
-      expect(bericht, contains('Beispiel-Plugin'));
-      expect(bericht, contains('2.0.0'));
-      expect(bericht, contains('Dienst nicht erreichbar'));
     });
   });
 

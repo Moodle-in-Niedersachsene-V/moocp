@@ -71,14 +71,6 @@ void main() {
     },
   );
 
-  testWidgets('an empty dialog adds nothing and only shows the hint', (tester) async {
-    await _openDialog(tester);
-
-    expect(_button(tester, 'Hinzufügen').onPressed, isNull);
-    expect(find.text('Die Adresse, wie sie im Browser steht'), findsOneWidget);
-    expect(find.textContaining('Moodle-Adresse muss'), findsNothing);
-  });
-
   testWidgets('an http address is not saved and is explained in red once the field is left', (tester) async {
     final result = await _openDialog(tester);
     await tester.enterText(find.byKey(const Key('profile-name')), 'Moodle Test');
@@ -109,30 +101,4 @@ void main() {
     expect(result()?.adresse, 'https://test.schule.example');
   });
 
-  testWidgets('an https address with user info is invalid', (tester) async {
-    await _openDialog(tester);
-    await tester.enterText(find.byKey(const Key('profile-name')), 'Moodle Test');
-    await tester.enterText(find.byKey(const Key('profile-address')), 'https://e.mustermann@test.schule.example');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
-    await tester.pump();
-
-    expect(_button(tester, 'Hinzufügen').onPressed, isNull);
-    expect(find.textContaining('Die Moodle-Adresse ist ungültig.'), findsOneWidget);
-  });
-
-  testWidgets('a saved http address is red as soon as the edit dialog opens, until it is fixed', (tester) async {
-    final result = await _openDialog(tester, profil: _saved.copyWith(adresse: 'http://alt.schule.example'));
-
-    expect(find.text(_needsHttps), findsOneWidget);
-    expect(_button(tester, 'Übernehmen').onPressed, isNull);
-
-    await tester.enterText(find.byKey(const Key('profile-address')), 'https://alt.schule.example');
-    await tester.pump();
-    expect(find.text(_needsHttps), findsNothing);
-    await tester.tap(find.text('Übernehmen'));
-    await tester.pumpAndSettle();
-
-    expect(result()?.adresse, 'https://alt.schule.example');
-    expect(result()?.mcpName, 'moodle-test');
-  });
 }

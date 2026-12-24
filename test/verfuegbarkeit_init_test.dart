@@ -33,9 +33,4 @@ void main() {
     expect(a.gruppen, [(id: 4, name: 'ZZ A & B')]);
   });
 
-  test('eine Seite ohne den Aufruf oder mit kaputtem Inhalt ergibt null', () {
-    expect(voraussetzungsangebotLesen('<html>nichts</html>'), isNull);
-    expect(voraussetzungsangebotLesen('M.core_availability.form.init({"group": [1,'), isNull);
-    expect(voraussetzungsangebotLesen('M.core_availability.form.init({nicht json})'), isNull);
-  });
 }

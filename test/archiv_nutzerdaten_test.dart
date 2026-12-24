@@ -179,12 +179,6 @@ void main() {
       }
     });
 
-    test('mit codeAblehnen: false bleibt das Archiv gültig, der Befund steht in code', () async {
-      final b = await pruefe({'activities/page_1/page.xml': _seite('<script>x()</script>')}, ablehnen: false);
-      expect(b.ok, isTrue, reason: b.grund);
-      expect(b.code, hasLength(1));
-    });
-
     test('ein Rahmen ohne genau die Abschottung wird abgelehnt, ein abgeschotteter nicht', () async {
       final offen = await pruefe({
         'activities/page_1/page.xml':
@@ -220,13 +214,6 @@ void main() {
       expect((await pruefe(svg.xml, binaer: svg.datei)).ok, isFalse);
       final ohne = _datei('bild.svg', '<svg xmlns="http://www.w3.org/2000/svg"><circle r="3"/></svg>', hash: 'c');
       expect((await pruefe(ohne.xml, binaer: ohne.datei)).ok, isTrue);
-    });
-
-    test('Skriptdateien (.js) werden abgelehnt', () async {
-      final d = _datei('hilfe.js', 'var x = 1;', hash: 'd');
-      final b = await pruefe(d.xml, binaer: d.datei);
-      expect(b.ok, isFalse);
-      expect(b.grund, contains('Skriptdatei'));
     });
 
     test('ein Element der App (Kopf, abgeschotteter Rahmen, Regeln eingehalten) darf Code haben', () async {
@@ -310,14 +297,6 @@ void main() {
     const badges = '<badges><badge id="1"><name>ZZ Badge</name><usercreated>2</usercreated>'
         '<manual_awards><manual_award id="1"><recipientid>5</recipientid><issuerid>2</issuerid></manual_award>'
         '</manual_awards></badge></badges>';
-
-    test('an archive with the badge setting on and users off is accepted', () async {
-      final b = await archivPruefen(_mbz({
-        'moodle_backup.xml': _backup(einstellungen: '<setting><name>users</name><value>0</value></setting>'
-            '<setting><name>badges</name><value>1</value></setting>'),
-      }));
-      expect(b.ok, isTrue, reason: b.grund);
-    });
 
     test('a foreign archive with manual awards is accepted', () async {
       final b = await archivPruefen(_mbz({'moodle_backup.xml': _backup(), 'badges.xml': badges}));

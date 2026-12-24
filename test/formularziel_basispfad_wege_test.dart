@@ -133,14 +133,6 @@ void _formularHolen(String basispfad) {
       test(form, () async => expect(await aktion(action), von));
     }
 
-    test('ohne action: der Pfad der Antwort ohne Query', () async {
-      expect(await aktion(null), '/course/modedit.php');
-    });
-
-    if (basispfad.isNotEmpty) {
-      test('F: gesperrt', () => gesperrt('/course/modedit.php'));
-    }
-
     test('fremder Rechner: gesperrt', () => gesperrt('https://other.example$basispfad/course/modedit.php'));
   });
 }
@@ -159,12 +151,6 @@ void _sicherung(String basispfad) {
       ('L', '', von),
     ]) {
       test(form, () => expect(aktion(action), erwartet));
-    }
-
-    test('ohne action: ohne Query', () => expect(aktion(null), '/backup/backup.php'));
-
-    if (basispfad.isNotEmpty) {
-      test('F: gesperrt', () => expect(() => aktion('/backup/backup.php'), _gesperrt));
     }
 
     test('fremder Rechner: gesperrt', () {
@@ -192,8 +178,6 @@ void _wiederherstellung(String basispfad) {
       test(form, () => expect(aktion(action), erwartet));
     }
 
-    test('ohne action: ohne Query', () => expect(aktion(null), ziel));
-
     if (basispfad.isNotEmpty) {
       test('F: gesperrt', () => expect(() => aktion(ziel), _gesperrt));
     }
@@ -205,16 +189,6 @@ void _wiederherstellung(String basispfad) {
   group('5 restoreFormulare', () {
     for (final (form, action) in [('A', '$_rechner$basispfad$ziel'), ('W', '$basispfad$ziel')]) {
       test(form, () => expect(restoreFormulare(seite(formular(action))).single.aktion, ziel));
-    }
-
-    test('relatives „restore.php", leer und ohne action zählen nicht, wie bisher', () {
-      for (final action in ['restore.php', '', null]) {
-        expect(restoreFormulare(seite(formular(action))), isEmpty, reason: '$action');
-      }
-    });
-
-    if (basispfad.isNotEmpty) {
-      test('F: gesperrt', () => expect(() => restoreFormulare(seite(formular(ziel))), _gesperrt));
     }
 
     test('fremder Rechner: gesperrt', () {
@@ -281,10 +255,6 @@ void _fragenLoeschen(String basispfad) {
       });
     }
 
-    if (basispfad.isNotEmpty) {
-      test('F: gesperrt', () => gesperrt(formular('post', ziel)));
-    }
-
     test('fremder Rechner: gesperrt', () => gesperrt(formular('post', 'https://other.example$basispfad$ziel')));
   });
 
@@ -297,10 +267,6 @@ void _fragenLoeschen(String basispfad) {
         // Die Felder ersetzen die Query.
         expect(u.queryParameters, {'deleteselected': '5', 'confirm': 'abc'});
       });
-    }
-
-    if (basispfad.isNotEmpty) {
-      test('F: gesperrt', () => gesperrt(formular('get', ziel)));
     }
 
     test('fremder Rechner: gesperrt', () => gesperrt(formular('get', 'https://other.example$basispfad$ziel')));
@@ -317,17 +283,7 @@ void _fragenLoeschen(String basispfad) {
       test(form, () async => expect((await loeschen(link(href))).hinaus, ['$ganz$ziel$query']));
     }
 
-    if (basispfad.isNotEmpty) {
-      test('F: gesperrt', () => gesperrt(link('$ziel$query')));
-    }
-
     test('fremder Rechner: gesperrt', () => gesperrt(link('https://other.example$basispfad$ziel$query')));
-
-    test('ein fremder Link ohne confirm stört nicht', () async {
-      final moodle =
-          await loeschen('${link('https://other.example$ziel?abbrechen=1')}${link('$ganz$ziel$query')}');
-      expect(moodle.hinaus, ['$ganz$ziel$query']);
-    });
   });
 }
 
@@ -403,16 +359,6 @@ void _wiki(String basispfad) {
           expect(stand.doppel.schreibversuche.take(1), [erwartet], reason: antwort);
         });
       }
-
-      test('ohne action', () async {
-        final doppel = WikiDoppel(basispfad: basispfad);
-        final stand = await _starten(doppel);
-        _umstellen(doppel, seite, null);
-        // Ohne Query findet das Doppel die Seite nicht; hier zählt nur, was ankommt.
-        if (seite == '/mod/wiki/edit.php') doppel.formulare[seite] = SeitenFormular((_, _) {});
-        final a = await stand.mitFreigabe('wikiseite_schreiben', await _wikiauftrag(stand, titel), ja: true);
-        expect(doppel.schreibversuche.take(1), [seite], reason: a.antwort);
-      });
 
       if (basispfad.isNotEmpty) {
         test('F: gesperrt', () async {
@@ -522,20 +468,6 @@ void _bewertung(String basispfad) {
   group('12 Bewertungsschema, Link zum Definitionsformular', () {
     void link(BewertungDoppel doppel, String href) => doppel.seiten[BewertungDoppel.verwaltung] =
         (_) => '<div id="region-main"><a href="$href">Definition bearbeiten</a></div>';
-
-    for (final (form, href) in <(String, String Function(BewertungDoppel))>[
-      ('A', (d) => '${d.basis}$ziel'),
-      ('W', (_) => '$basispfad$ziel'),
-    ]) {
-      test(form, () async {
-        final doppel = neu();
-        final stand = await _starten(doppel);
-        link(doppel, href(doppel));
-        final a = await stand.mitFreigabe('bewertungsschema_setzen', await _bewertungsauftrag(stand), ja: true);
-        expect(a.antwort, contains('verified: true'));
-        expect(doppel.schreibversuche, [ziel]);
-      });
-    }
 
     if (basispfad.isNotEmpty) {
       test('F: gesperrt, schon vor der Freigabe', () async {

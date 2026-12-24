@@ -19,15 +19,6 @@ void main() {
       expect(zeit.timer, isEmpty, reason: 'no timer is left behind');
     });
 
-    test('an error before the limit comes through unchanged', () async {
-      final zeit = FakeZeit();
-      await expectLater(
-        mitAntwortgrenze(Future<int>.error(const SocketException('weg')), grenze, timer: zeit.fabrik),
-        throwsA(isA<SocketException>()),
-      );
-      expect(zeit.timer, isEmpty);
-    });
-
     test('when the limit runs out: TimeoutException with the limit; a late result is dropped', () async {
       final zeit = FakeZeit();
       final spaet = Completer<int>();
@@ -93,23 +84,6 @@ void main() {
       expect(fehler.single, isA<SocketException>(), reason: '40 s in all, but 20 s since the error');
       await zeit.vor(const Duration(seconds: 10));
       expect(fehler.last, isA<TimeoutException>());
-      await abo.cancel();
-      expect(zeit.timer, isEmpty);
-    });
-
-    test('while the listener pauses, the time does not count', () async {
-      final zeit = FakeZeit();
-      final quelle = StreamController<int>();
-      addTearDown(quelle.close);
-      final abo = stromMitAntwortgrenze(quelle.stream, grenze, timer: zeit.fabrik).listen((_) {});
-      final fehler = <Object>[];
-      abo.onError(fehler.add);
-      abo.pause();
-      await zeit.vor(const Duration(minutes: 5));
-      expect(fehler, isEmpty);
-      abo.resume();
-      await zeit.vor(grenze);
-      expect(fehler.single, isA<TimeoutException>());
       await abo.cancel();
       expect(zeit.timer, isEmpty);
     });

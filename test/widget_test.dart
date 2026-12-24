@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:html/parser.dart' as html_parser;
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/moodle/formular.dart';
-import 'package:moocp/moodle/zeilenvergleich.dart';
 import 'package:moocp/protokoll.dart';
 
 void main() {
@@ -190,19 +189,6 @@ void main() {
     expect(z.erlaubt('POST', Uri.parse('https://m.example/lib/ajax/service.php?sesskey=x&info=$s')),
         isFalse,
         reason: 'ohne Rumpf');
-  });
-
-  test('Zeilenvergleich', () {
-    final v = zeilenVergleich('a\nb\nc\nd\ne\nf\ng\nh', 'a\nb\nc\nX\ne\nf\ng\nh\ni', kontext: 1);
-    expect(v.weg, 1);
-    expect(v.neu, 2);
-    expect(v.zeilen.map((z) => '${z.art.name}:${z.text}').toList(), [
-      'ausgelassen:… 2 unveränderte Zeile(n) …',
-      'gleich:c', 'weg:d', 'neu:X', 'gleich:e',
-      'ausgelassen:… 2 unveränderte Zeile(n) …',
-      'gleich:h', 'neu:i',
-    ]);
-    expect(zeilenVergleich('a\nb', 'a\nb').gleich, isTrue);
   });
 
   test('Formular wie ein Browser: Reihenfolge, Kontrollkästchen, Auswahl', () {

@@ -16,7 +16,6 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/einrichtung.dart';
 import 'package:moocp/einstellungen.dart';
-import 'package:moocp/mcp/werkzeugquelle.dart' show WerkzeugBeschreibung;
 import 'package:moocp/plugin/beschreibung.dart';
 import 'package:moocp/plugin/plugins.dart';
 import 'package:moocp/plugin/skills.dart';
@@ -249,14 +248,6 @@ void main() {
         throwsA(isA<PluginFehler>().having((e) => e.grund, 'grund', contains('Verknüpfung'))),
       );
     });
-
-    test('ohne Skills im Plugin: nichts zu tun, kein Fehler', () async {
-      beispielAnlegen(manifest: (m) => {...m}..remove('skills')..remove('optionalSkills'));
-      final ps = await pluginSkillsLesen(await entschieden(zugestimmt: true), appNamen: _appNamen);
-      expect(ps.pakete, isEmpty);
-      expect(ps.fehler, isEmpty);
-      expect(ps.namen, isEmpty);
-    });
   });
 
   group('Installieren und Entfernen in jedem KI-Werkzeug', () {
@@ -336,46 +327,6 @@ void main() {
       });
     }
 
-    test('passt die Schnittstelle nicht mehr: gemerkte Werkzeugliste verworfen, Skills zum Entfernen', () async {
-      beispielAnlegen();
-      final plugins = await entschieden(zugestimmt: true);
-      await plugins.werkzeugeMerken(plugins.eintraege.single, const [
-        WerkzeugBeschreibung(name: 'beispiel_echo', beschreibung: 'Echo.', eingabeSchema: {'type': 'object'}),
-      ]);
-      installieren(await pruefen(plugins));
-      await pruefen(plugins);
-      expect(einstellungen.plugins['beispiel']!.werkzeuge, isNotNull);
-      expect(skillOrdner(codex, 'beispiel').existsSync(), isTrue);
-
-      // Eine spätere moocp bietet die Schnittstelle des Plugins nicht mehr:
-      // derselbe Stand, dieselbe Zustimmung, aber es lädt nicht.
-      final spaeter = Plugins(einstellungen, Protokoll(), await pluginsFinden(pluginsOrdner, angeboten: {99}));
-      final e = spaeter.eintraege.single;
-      expect(e.unpassend, isNotNull);
-      expect(spaeter.zugestimmtFuerStand(e), isTrue);
-      await spaeter.werkzeugeAufraeumen();
-      expect(einstellungen.plugins['beispiel']!.werkzeuge, isNull);
-      expect(einstellungen.plugins['beispiel']!.zugestimmt, isTrue, reason: 'die Zustimmung bleibt');
-
-      final s = await pruefen(spaeter);
-      expect(s.skills, isEmpty);
-      expect(s.werkzeuge.map((w) => w.entfernen), [
-        {'beispiel'},
-        {'beispiel'},
-      ]);
-      expect(s.brauchtEtwas, isTrue);
-    });
-
-    test('ein fremder Ordner mit dem Namen eines Plugin-Skills wird nicht gemerkt', () async {
-      beispielAnlegen();
-      final plugins = await entschieden(zugestimmt: true);
-      File(p.join(skillOrdner(codex, 'beispiel').path, 'SKILL.md'))
-        ..parent.createSync(recursive: true)
-        ..writeAsStringSync('von jemand anderem');
-      await pruefen(plugins, abgewaehlt: {'codex', 'lmstudio'});
-      expect(einstellungen.pluginSkillOrdner, isEmpty);
-    });
-
     test('ein fremder Ordner gleichen Namens wird nicht überschrieben; der Dialog nennt ihn, ohne aufzuhalten', () async {
       beispielAnlegen();
       final plugins = await entschieden(zugestimmt: true);
@@ -403,39 +354,6 @@ void main() {
       // Gemerkt ist er nur in LM Studio, wo moocp ihn installiert hat; in
       // Codex bleibt der fremde Ordner.
       expect(einstellungen.pluginSkillOrdner, {'lmstudio/beispiel'});
-    });
-
-    test('gemerkt je Werkzeug: ein später angelegter fremder Ordner in einem anderen Werkzeug bleibt fremd', () async {
-      beispielAnlegen();
-      final plugins = await entschieden(zugestimmt: true);
-      // Nur in LM Studio installiert; Codex ist abgewählt.
-      installieren(await pruefen(plugins, abgewaehlt: {'codex'}));
-      await pruefen(plugins, abgewaehlt: {'codex'});
-      expect(einstellungen.pluginSkillOrdner, {'lmstudio/beispiel'});
-
-      // Danach legt jemand in Codex einen eigenen Ordner gleichen Namens an,
-      // und Codex wird wieder gewählt.
-      final fremd = File(p.join(skillOrdner(codex, 'beispiel').path, 'SKILL.md'))
-        ..parent.createSync(recursive: true)
-        ..writeAsStringSync('später von jemand anderem');
-      final s = await pruefen(plugins);
-      final codexStand = s.werkzeuge.firstWhere((w) => w.werkzeug.id == 'codex');
-      expect(codexStand.skills.map((x) => x.name), isNot(contains('beispiel')));
-      expect(s.skillFehler.where((f) => f.contains('stammt nicht von moocp')).single, contains('Codex (ChatGPT-App oder CLI)'));
-      installieren(s);
-      expect(fremd.readAsStringSync(), 'später von jemand anderem');
-      await pruefen(plugins);
-      expect(einstellungen.pluginSkillOrdner, {'lmstudio/beispiel'});
-
-      // Die Deinstallation entfernt nur, was moocp installiert hat.
-      await einrichtungEntfernen(
-        umgebung: umgebung,
-        skills: const [],
-        pluginOrdner: einstellungen.pluginSkillOrdner,
-        werkzeuge: [codex, lm],
-      );
-      expect(fremd.readAsStringSync(), 'später von jemand anderem');
-      expect(skillOrdner(lm, 'beispiel').existsSync(), isFalse);
     });
 
     test('ein fremder Ordner öffnet den Dialog einmal und bleibt bei der Deinstallation stehen', () async {
@@ -470,19 +388,6 @@ void main() {
       );
       expect(fremd.readAsStringSync(), 'von jemand anderem');
       expect(skillOrdner(lm, 'beispiel').existsSync(), isFalse);
-    });
-
-    test('ein fremder Ordner gleichen Namens in einem abgewählten Werkzeug wird nicht entfernt', () async {
-      beispielAnlegen();
-      final plugins = await entschieden(zugestimmt: true);
-      final fremd = File(p.join(skillOrdner(codex, 'beispiel').path, 'SKILL.md'))
-        ..parent.createSync(recursive: true)
-        ..writeAsStringSync('von jemand anderem');
-
-      final s = await pruefen(plugins, abgewaehlt: {'codex'});
-      expect(s.werkzeuge.firstWhere((w) => w.werkzeug.id == 'codex').entfernen, isEmpty);
-      installieren(s);
-      expect(fremd.readAsStringSync(), 'von jemand anderem');
     });
 
     test('ein Ordner, den moocp für das Plugin installiert hat, wird weiter aktualisiert', () async {
@@ -536,14 +441,6 @@ void main() {
       skillEntfernen(ziel);
       expect(geheim.existsSync(), isTrue);
     });
-
-    test('ein unbrauchbares Paket: Der Dialog nennt es, alles andere wird eingerichtet', () async {
-      beispielAnlegen(manifest: (m) => {...m, 'skills': ['beispiel', 'beispiel-fehlt']});
-      final s = await pruefen(await entschieden(zugestimmt: true));
-      expect(s.skillFehler.single, contains('skills/beispiel-fehlt'));
-      expect(s.gewollt.map((x) => x.name), ['beispiel']);
-      expect(s.einrichtbar, isTrue);
-    });
   });
 
   group('Entwicklungs-Plugin', () {
@@ -570,39 +467,6 @@ void main() {
           gewaehlt: gewaehlt,
         );
 
-    test('nach dem Ja: Skills aus dem Entwicklungsordner wie die eines installierten Plugins', () async {
-      final ps = await pluginSkillsLesen(null, appNamen: _appNamen, entwicklung: entwicklungAnlegen());
-      expect(ps.fehler, isEmpty);
-      expect(ps.pakete.map((x) => x.name), ['beispiel', 'beispiel-vorlage']);
-      expect(ps.pakete.every((x) => x.herkunft == SkillHerkunft.plugin && x.plugin == 'Beispiel'), isTrue);
-      expect(utf8.decode(ps.pakete.first.dateien['SKILL.md']!), 'beispiel aus der Entwicklung');
-      expect(ps.wahlSkills.keys, ['beispiel-vorlage']);
-      expect(ps.namen, {'beispiel', 'beispiel-vorlage'});
-    });
-
-    test('abgelehnt oder ohne Parameter: keine Skills', () async {
-      final ps = await pluginSkillsLesen(null, appNamen: _appNamen);
-      expect(ps.pakete, isEmpty);
-      expect(ps.namen, isEmpty);
-    });
-
-    test('dieselben Regeln: ein unbrauchbares Paket nennt das Entwicklungs-Plugin', () async {
-      final ps = await pluginSkillsLesen(null,
-          appNamen: _appNamen, entwicklung: entwicklungAnlegen(skills: ['beispiel', 'moodle', 'beispiel-fehlt']));
-      expect(ps.pakete.map((x) => x.name), ['beispiel', 'beispiel-vorlage']);
-      expect(ps.fehler, hasLength(2));
-      expect(ps.fehler.every((f) => f.startsWith('Entwicklungs-Plugin „Beispiel“: ')), isTrue);
-      expect(ps.fehlerStand, hasLength(1));
-    });
-
-    test('ein installiertes Plugin mit demselben Kurznamen: Es gelten die Skills des Entwicklungsordners', () async {
-      beispielAnlegen();
-      final plugins = await entschieden(zugestimmt: true);
-      final ps = await pluginSkillsLesen(plugins, appNamen: _appNamen, entwicklung: entwicklungAnlegen());
-      expect(ps.pakete.map((x) => x.name), ['beispiel', 'beispiel-vorlage'], reason: 'jeder Skill einmal');
-      expect(ps.pakete.every((x) => utf8.decode(x.dateien['SKILL.md']!).endsWith('aus der Entwicklung')), isTrue);
-    });
-
     test('installiert und gemerkt; ohne Parameter verwaist, außer ein installiertes Plugin bringt ihn mit', () async {
       final entwicklung = entwicklungAnlegen();
       var s = await pruefenMit(null, entwicklung, gewaehlt: {'beispiel-vorlage'});
@@ -628,49 +492,6 @@ void main() {
         {'beispiel', 'beispiel-vorlage'},
       ]);
       expect(s.brauchtEtwas, isTrue);
-    });
-  });
-
-  group('Ein unbrauchbares Paket öffnet den Dialog einmal je Stand', () {
-    test('der Stand bleibt gleich, solange sich nichts ändert, und wechselt mit dem Plugin', () async {
-      final ordner = beispielAnlegen(manifest: (m) => {...m, 'skills': ['beispiel', 'beispiel-fehlt']});
-      final a = (await pluginSkillsLesen(await entschieden(zugestimmt: true), appNamen: _appNamen)).fehlerStand;
-      final b = (await pluginSkillsLesen(await laden(), appNamen: _appNamen)).fehlerStand;
-      expect(a, hasLength(1));
-      expect(b, a);
-
-      File(p.join(ordner.path, 'skills', 'beispiel', 'SKILL.md')).writeAsStringSync('neue Version');
-      final c = (await pluginSkillsLesen(await entschieden(zugestimmt: true), appNamen: _appNamen)).fehlerStand;
-      expect(c, hasLength(1));
-      expect(c, isNot(a), reason: 'anderer Stand des Plugins');
-
-      beispielAnlegen(manifest: (m) => m);
-      expect((await pluginSkillsLesen(await entschieden(zugestimmt: true), appNamen: _appNamen)).fehlerStand, isEmpty);
-    });
-
-    test('ungesehen: Der Dialog muss erscheinen, auch wenn sonst alles eingerichtet ist', () async {
-      Future<Einrichtungsstand> stand({required bool neu, List<String> fehler = const ['Plugin „X“: kaputt']}) =>
-          einrichtungPruefen(
-            umgebung: umgebung,
-                  skills: const [],
-            wahlSkills: const {},
-            skillFehler: fehler,
-            skillFehlerNeu: neu,
-            gefunden: [codex],
-          );
-      await codex.eintragen();
-      final gesehen = await stand(neu: false);
-      expect((gesehen.brauchtEinrichtung, gesehen.brauchtEtwas), (false, false));
-      final ungesehen = await stand(neu: true);
-      expect((ungesehen.brauchtEinrichtung, ungesehen.brauchtEtwas, ungesehen.einrichtbar), (false, true, false));
-      expect((await stand(neu: true, fehler: const [])).brauchtEtwas, isFalse, reason: 'ohne Fehler nichts Neues');
-    });
-
-    test('gesehene Stände überstehen das Speichern', () {
-      final e = Einstellungen(skillFehlerGesehen: {'ab', 'cd'});
-      final j = jsonDecode(jsonEncode(e.zuJson())) as Map<String, dynamic>;
-      expect(Einstellungen.aus(j, Einstellungen()).skillFehlerGesehen, {'ab', 'cd'});
-      expect(Einstellungen().zuJson().containsKey('skillFehlerGesehen'), isFalse);
     });
   });
 

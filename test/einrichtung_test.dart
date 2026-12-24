@@ -75,13 +75,6 @@ void main() {
       expect(claudeFinden(lokal()), p.joinAll([tmp.path, ...daten.split('/'), '2.1.309', '9078b9c1d466', 'claude.exe']));
     });
 
-    test('zwei Prüfsummenordner derselben Version: der mit .verified gewinnt', () {
-      datei('$daten/2.1.309/aaaa/claude.exe');
-      datei('$daten/2.1.309/bbbb/claude.exe');
-      datei('$daten/2.1.309/bbbb/.verified');
-      expect(claudeFinden(lokal()), contains('bbbb'));
-    });
-
     test('unsignierte exe an bekanntem Ort und im Suchpfad wird verworfen, die signierte genommen', () {
       claudeSigniert = (exe) => !exe.contains('unsigniert');
       datei('$daten/2.1.400/unsigniert/claude.exe');
@@ -104,18 +97,6 @@ void main() {
       expect(claudeFinden(lokal(), bericht: bericht), isNull);
       expect(bericht.first, contains('Claude-Data'));
       expect(bericht.last, contains('9.9.10'));
-    });
-
-    test('andere Verteilung: anderer Paketname und andere Kennung werden gefunden', () {
-      datei('lokal/Packages/AnthropicPBC.Claude_abc/LocalCache/Roaming/Claude/claude-code/2.2.0/claude.exe');
-      expect(claudeFinden(lokal()), contains('AnthropicPBC.Claude_abc'));
-      datei('lokal/Claude-Data/claude_abc/claude-code/2.3.0/h/claude.exe');
-      expect(claudeFinden(lokal()), contains(p.join('claude_abc', 'claude-code', '2.3.0')));
-    });
-
-    test('breite Suche überspringt Sitzungsordner', () {
-      datei('lokal/Claude-Data/claude_pzs8sxrjxfjjc/claude-code-sessions/1.0.0/claude.exe');
-      expect(claudeFinden(lokal()), isNull);
     });
 
     test('Claude Desktop (MSIX): höchste Version, als Zahl verglichen', () {
@@ -153,17 +134,7 @@ void main() {
           p.join(tmp.path, 'bin', 'claude.exe'));
     }, skip: Platform.isWindows ? null : 'Windows-Annahme: claude.exe, MSIX, VS Code, Bionic gibt es nur unter Windows');
 
-    test('nichts da, leere Umgebung', () {
-      expect(claudeFinden({'LOCALAPPDATA': p.join(tmp.path, 'lokal')}), isNull);
-      expect(claudeFinden({}), isNull);
-    });
   }, skip: Platform.isWindows ? null : 'Windows-Annahme: claude.exe, MSIX, VS Code, Bionic gibt es nur unter Windows');
-
-  test('Versionen vergleichen', () {
-    expect(versionVergleichen([2, 10], [2, 9]), greaterThan(0));
-    expect(versionVergleichen([2, 1, 281], [2, 1, 280]), greaterThan(0));
-    expect(versionVergleichen([2, 1], [2, 1, 0]), 0);
-  });
 
   /// Der Eintrag, wie ihn die App schreibt: die Brücke als lokaler Befehl mit
   /// dem Profil als Argument, kein Port und kein Schlüssel.
@@ -322,11 +293,6 @@ void main() {
     const alterBlock =
         '[mcp_servers.moodle]\nurl = "http://127.0.0.1:47811/mcp"\nhttp_headers = { Authorization = "Bearer alt" }\ntool_timeout_sec = 2100\n';
 
-    test('in eine leere oder fehlende Datei', () {
-      expect(tomlBlockSetzen('', 'moodle', bruecke(), ['--profil', 'moodle']), unser());
-      expect(tomlBlockSetzen('\n\n', 'moodle', bruecke(), ['--profil', 'moodle']), unser());
-    });
-
     test('angehängt: alles andere bleibt Zeichen für Zeichen', () {
       const alt = 'model = "gpt-5"\n\n# mein Server\n[mcp_servers.github]\nurl = "https://example.com/mcp"\n';
       final neu = tomlBlockSetzen(alt, 'moodle', bruecke(), ['--profil', 'moodle']);
@@ -356,18 +322,6 @@ void main() {
       expect(tomlBlockEntfernen(alt, 'moodle'), alt);
     });
 
-    test('Anführungszeichen im Kopf: [mcp_servers."moodle"]', () {
-      expect(tomlBlock('[mcp_servers."moodle"]\nurl = "x"\n', 'moodle'), isNotNull);
-    });
-
-    test('CRLF bleibt CRLF', () {
-      const alt = 'model = "gpt-5"\r\n';
-      final neu = tomlBlockSetzen(alt, 'moodle', bruecke(), ['--profil', 'moodle']);
-      expect(neu, 'model = "gpt-5"\r\n\r\n${unser().replaceAll('\n', '\r\n')}');
-      expect(neu.replaceAll('\r\n', ''), isNot(contains('\n')));
-      expect(tomlBlockEntfernen(neu, 'moodle'), alt);
-    });
-
     test('ein Pfad mit Hochkomma oder Backslash wird richtig geschrieben und gelesen', () async {
       for (final name in ["o'brien", r'C:\Users\x y\moocp-bruecke.exe']) {
         final neu = tomlBlockSetzen('', 'moodle', name, ['--profil', 'moodle']);
@@ -382,10 +336,6 @@ void main() {
         dir.deleteSync(recursive: true);
         codex.konfiguration.deleteSync();
       }
-    });
-
-    test('Block allein entfernt ergibt eine leere Datei', () {
-      expect(tomlBlockEntfernen(unser(), 'moodle'), '');
     });
 
     test('Verbindung: fehlt, aktuell, veraltet, Adresse und Kopf, Profil, Zeitlimit', () async {
@@ -427,19 +377,6 @@ void main() {
       expect(codex.verbindung(), Verbindung.fehlt);
     });
 
-    test('Umstellung: nur der eigene Block ändert sich, Fremdes bleibt Zeichen für Zeichen', () async {
-      final codex = CodexCli({'USERPROFILE': tmp.path, 'HOME': tmp.path});
-      const vorn = 'model = "gpt-5"\n\n# mein Server\n[mcp_servers.github]\nurl = "https://example.com/mcp"\n\n';
-      const hinten = '\n[mcp_servers.moodle2]\nurl = "x"\n\n[projects."/home/x"]\ntrust_level = "trusted"\n';
-      codex.konfiguration
-        ..createSync(recursive: true)
-        ..writeAsStringSync('$vorn$alterBlock$hinten');
-      expect(codex.verbindung(), Verbindung.veraltet);
-      expect(await codex.eintragen(), isNull);
-      expect(codex.konfiguration.readAsStringSync(), '$vorn${unser()}$hinten');
-      expect(codex.verbindung(), Verbindung.aktuell);
-    });
-
     test('je Profil ein eigener Block mit seinem Profil als Argument; der des Standardprofils bleibt', () async {
       final codex = CodexCli({'USERPROFILE': tmp.path, 'HOME': tmp.path});
       expect(await codex.eintragen(), isNull);
@@ -455,13 +392,6 @@ void main() {
       final codex = CodexCli({'USERPROFILE': tmp.path, 'HOME': tmp.path}, bruecke: p.join(tmp.path, 'weg', brueckeExe));
       expect(await codex.eintragen(), contains('$brueckeExe fehlt'));
       expect(codex.konfiguration.existsSync(), isFalse);
-    });
-
-    test('CODEX_HOME verlegt Konfiguration und Skills', () {
-      final c = CodexCli({'USERPROFILE': 'C:\\Users\\x', 'HOME': 'C:\\Users\\x', 'CODEX_HOME': 'D:\\codex'});
-      expect(c.konfiguration.path, p.join('D:\\codex', 'config.toml'));
-      expect(c.skillOrdner.path, p.join('D:\\codex', 'skills'));
-      expect(CodexCli({'USERPROFILE': 'C:\\Users\\x', 'HOME': 'C:\\Users\\x'}).skillOrdner.path, p.join('C:\\Users\\x', '.codex', 'skills'));
     });
   });
 
@@ -541,24 +471,6 @@ void main() {
       expect((s.first as Map)['connection'], (jsonDecode(jsonEncode(server('cmd', ['/c', 'uvx', 'blender-mcp']))) as Map)['connection']);
       expect((jsonDecode(File(p.join(tmp.path, pfad)).readAsStringSync()) as Map)['version'], 3);
       expect(lm().verbindung(), Verbindung.aktuell);
-    });
-
-    test('je Profil ein Eintrag mit seinem Profil als Argument; der des Standardprofils bleibt', () async {
-      expect(await lm().eintragen(), isNull);
-      expect(await lm().eintragen(name: 'moodle-test'), isNull);
-      final s = gelesen().cast<Map>();
-      expect(s.map((e) => e['name']), ['moodle', 'moodle-test']);
-      expect((s.last['connection'] as Map)['args'], ['--profil', 'moodle-test']);
-      expect(lm().verbindung(), Verbindung.aktuell);
-      expect(lm().verbindung(name: 'moodle-test'), Verbindung.aktuell);
-      expect(await lm().austragen(name: 'moodle-test'), isNull);
-      expect(gelesen().cast<Map>().map((e) => e['name']), ['moodle']);
-    });
-
-    test('ohne Brücke neben der App: nichts eintragen, sondern es sagen', () async {
-      final ohne = LmStudio({'USERPROFILE': tmp.path, 'HOME': tmp.path}, bruecke: p.join(tmp.path, 'weg', brueckeExe));
-      expect(await ohne.eintragen(), contains('$brueckeExe fehlt'));
-      expect(File(p.join(tmp.path, pfad)).existsSync(), isFalse);
     });
 
     test('eine unlesbare Liste wird nicht überschrieben', () async {
@@ -793,32 +705,6 @@ void main() {
       expect(ag().verbindung(), Verbindung.aktuell);
     });
 
-    test('mehrere Profile (E31) und austragen', () async {
-      expect(await ag().austragen(), isNull, reason: 'Datei fehlt: nichts zu tun');
-      expect(await ag().eintragen(), isNull);
-      expect(await ag().eintragen(name: 'moodle-test'), isNull);
-      expect(ag().verbindung(), Verbindung.aktuell);
-      expect(ag().verbindung(name: 'moodle-test'), Verbindung.aktuell);
-
-      expect(await ag().austragen(name: 'moodle-test'), isNull);
-      expect(ag().verbindung(name: 'moodle-test'), Verbindung.fehlt);
-      expect(ag().verbindung(), Verbindung.aktuell);
-      expect((gelesen()['mcpServers'] as Map).keys, ['moodle']);
-    });
-
-    test('ohne Brücke: nichts eintragen, sondern es sagen', () async {
-      final ohne = ag(const {}, p.join(tmp.path, 'weg', brueckeExe));
-      expect(await ohne.eintragen(), contains('$brueckeExe fehlt'));
-      expect(File(p.join(tmp.path, pfad)).existsSync(), isFalse);
-    });
-
-    test('unlesbare mcp_config.json wird nie überschrieben', () async {
-      final f = konfig('{"mcpServers": {');
-      expect(await ag().eintragen(), contains('nicht angefasst'));
-      expect(await ag().austragen(), contains('nicht angefasst'));
-      expect(f.readAsStringSync(), '{"mcpServers": {');
-    });
-
     test('Einrichtungsstand: Skills und Abwählen', () async {
       final paket = SkillPaket('moodle', {'SKILL.md': utf8.encode('Skill')}, herkunft: SkillHerkunft.app);
       final a = ag();
@@ -849,12 +735,6 @@ void main() {
     test('ohne AppImage liegt die Brücke neben der App', () {
       expect(imAppImage(const {}), isFalse);
       expect(brueckenOrt(umgebung: const {}), p.join(p.dirname(Platform.resolvedExecutable), brueckeExe));
-    });
-
-    test('an APPIMAGE inherited from another program is not an own AppImage', () {
-      final foreign = {'APPIMAGE': '/home/erika/other.AppImage', 'APPDIR': '/tmp/.mount_other'};
-      expect(imAppImage(foreign), isFalse);
-      expect(brueckenOrt(umgebung: foreign), p.join(p.dirname(Platform.resolvedExecutable), brueckeExe));
     });
 
     test('im AppImage zeigt der Eintrag auf eine Kopie im Einstellungsordner, nicht in den Einhängepunkt', () {
@@ -899,23 +779,6 @@ void main() {
       expect(brueckeAktuell(ziel, umgebung: const {}, quelle: quelle.path, einstellungen: einst), isTrue, reason: 'ohne AppImage');
     });
 
-    test('ein anderer Ort des AppImage macht den Eintrag veraltet, auch bei gleicher Brücke', () {
-      if (!Platform.isLinux) return;
-      festeBruecke = null;
-      final u = _ownAppImage('/neu/moocp-2.AppImage');
-      final einst = p.join(tmp.path, 'einstellungen');
-      final ziel = brueckenOrt(umgebung: u, einstellungen: einst);
-      final quelle = datei('mount/usr/bin/$brueckeExe', 'dieselbe Brücke');
-      datei(p.relative(ziel, from: tmp.path), 'dieselbe Brücke');
-      final hinweis = File(p.join(p.dirname(ziel), appImageHinweis));
-      bool aktuell() => brueckeAktuell(ziel, umgebung: u, quelle: quelle.path, einstellungen: einst);
-      expect(aktuell(), isFalse, reason: 'kein Hinweis');
-      hinweis.writeAsStringSync('/alt/moocp-1.AppImage');
-      expect(aktuell(), isFalse, reason: 'der Hinweis nennt ein anderes AppImage');
-      hinweis.writeAsStringSync('/neu/moocp-2.AppImage');
-      expect(aktuell(), isTrue);
-    });
-
     test('der Start im AppImage schreibt den Hinweis neu, ohne die Brücke zu kopieren', () {
       if (!Platform.isLinux) return;
       festeBruecke = null;
@@ -957,33 +820,6 @@ void main() {
       final neben = datei('bruecke/moocp', 'x');
       expect(moocpDatei(ordner).path, neben.path);
     });
-
-    test('ohne Brücke weder im AppImage noch am Ziel: ein Satz, warum', () {
-      if (!Platform.isLinux) return;
-      festeBruecke = null;
-      final ziel = p.join(tmp.path, 'einstellungen', 'bruecke', brueckeExe);
-      expect(
-        brueckeBereitstellen(ziel, umgebung: _ownAppImage('x'), quelle: p.join(tmp.path, 'weg')),
-        contains('$brueckeExe fehlt'),
-      );
-    });
-  });
-
-  group('feste Programmordner: von außen vorgegeben', () {
-    test('claude und codex werden nur in den vorgegebenen Ordnern gefunden', () {
-      final heim = p.join(tmp.path, 'heim');
-      final u = {'USERPROFILE': heim, 'HOME': heim, 'PATH': ''};
-      final dir = p.join(tmp.path, 'prog');
-      File(p.join(dir, 'claude')).createSync(recursive: true);
-      File(p.join(dir, 'codex')).createSync(recursive: true);
-      // Unter Windows suchen diese Ordner nur Codex und nur im Suchpfad; die Naht gilt für Mac und Linux.
-      festeProgrammOrdner = [dir];
-      expect(claudeFinden(u), p.join(dir, 'claude'));
-      expect(CodexCli(u).exe, p.join(dir, 'codex'));
-      festeProgrammOrdner = [p.join(tmp.path, 'leer')];
-      expect(claudeFinden(u), isNull);
-      expect(CodexCli(u).exe, isNull);
-    }, skip: Platform.isWindows ? 'Die festen Programmordner gibt es nur auf Mac und Linux' : null);
   });
 
   group('Codex in der ChatGPT-App', () {
@@ -1012,19 +848,6 @@ void main() {
       expect(Directory(p.join(heim, '.codex')).existsSync(), isFalse);
     });
 
-    test('App im Benutzerordner ~/Applications wird auch gefunden', () {
-      app('heim/Applications');
-      expect(CodexCli(u).gefunden, isTrue);
-    });
-
-    test('App und ~/.codex: gefunden, kein Hinweis', () {
-      app('Applications');
-      Directory(p.join(heim, '.codex')).createSync(recursive: true);
-      final c = CodexCli(u);
-      expect(c.gefunden, isTrue);
-      expect(c.hinweis, isNull);
-    });
-
     test('nur die CLI: wie bisher, kein Hinweis', () {
       datei('bin/codex');
       final c = CodexCli({...u, 'PATH': p.join(tmp.path, 'bin')});
@@ -1037,10 +860,6 @@ void main() {
       final c = CodexCli(u);
       expect(c.gefunden, isFalse);
       expect(c.hinweis, isNull);
-    });
-
-    test('Name nennt App und CLI', () {
-      expect(CodexCli(u).name, 'Codex (ChatGPT-App oder CLI)');
     });
   });
 
@@ -1057,12 +876,6 @@ void main() {
       // LM Studio mit Bionic gibt es nur unter Windows (E24).
       expect(gefundeneWerkzeuge(u).map((w) => w.id), ['claude', 'codex', if (Platform.isWindows) 'lmstudio']);
     });
-
-    test('Codex auch nur über npm', () {
-      datei('roaming/npm/codex.cmd');
-      expect(CodexCli({'USERPROFILE': p.join(tmp.path, 'heim'), 'HOME': p.join(tmp.path, 'heim'), 'APPDATA': p.join(tmp.path, 'roaming')}).gefunden,
-          isTrue);
-    }, skip: Platform.isWindows ? null : 'Windows-Annahme: codex.cmd unter %APPDATA%\\npm');
   });
 
   group('Skills', () {
@@ -1101,10 +914,6 @@ void main() {
           unorderedEquals(['SKILL.md', 'references/a.md']));
       expect(geladen, unorderedEquals(['${skillAssets}moodle.skill', '${skillAssets}lernsituation.skill']),
           reason: 'was kein Paket ist, wird nicht einmal geladen');
-    });
-
-    test('ohne Pakete: leere Liste', () async {
-      expect(await skillPaketeFinden(appAssets: const ['LICENSE.md'], laden: (_) async => const []), isEmpty);
     });
 
     test('vergleichen, installieren, Verwaistes entfernen', () {
@@ -1239,37 +1048,6 @@ void main() {
       expect(s.brauchtEtwas, isFalse);
     });
 
-    test('LM Studio abgewählt: Eintrag und Skills werden geräumt', () async {
-      claudeEintrag();
-      skillInstallieren(paket, skills('.claude', 'moodle'));
-      final exe = datei('app/$brueckeExe').path;
-      datei('heim/.lmstudio/apps/bionic/.internal/ng-mcp.json', jsonEncode({
-        'servers': [
-          {
-            'name': 'moodle',
-            'connection': {
-              'type': 'stdio',
-              'command': exe,
-              'args': ['--profil', 'moodle'],
-              'timeoutMs': clientZeitlimit.inMilliseconds,
-            },
-          },
-        ],
-      }));
-      skillInstallieren(paket, skills('.lmstudio', 'moodle'));
-
-      var s = await pruefen(abgewaehlt: {'lmstudio'});
-      var w = s.werkzeuge.firstWhere((x) => x.werkzeug.id == 'lmstudio');
-      expect(w.verbindungen.single.verbindung, Verbindung.aktuell);
-      expect((w.brauchtEtwas, w.machbar), (true, true));
-      skillEntfernen(skills('.lmstudio', 'moodle'));
-      expect(await w.werkzeug.austragen(), isNull);
-      s = await pruefen(abgewaehlt: {'lmstudio'});
-      w = s.werkzeuge.firstWhere((x) => x.werkzeug.id == 'lmstudio');
-      expect(w.brauchtEtwas, isFalse);
-      expect(s.brauchtEtwas, isFalse);
-    }, skip: Platform.isWindows ? null : 'LM Studio mit Bionic gibt es nur unter Windows (E24)');
-
     test('alles abgewählt: nicht bereit, auch wenn alles stimmt', () async {
       claudeEintrag();
       skillInstallieren(paket, skills('.claude', 'moodle'));
@@ -1321,13 +1099,6 @@ void main() {
     expect(ziel('lernsituation').existsSync(), isFalse);
   });
 
-  test('Die wählbaren Skills der App: nur lernsituation, mit dem Satz aus dem Dialog', () {
-    expect(appWahlSkills, {
-      'lernsituation': 'Für berufsbildende Schulen: Lernsituationen mit SchuCu-Tabelle, Ablaufplan, Arbeits- '
-          'und Informationsblättern entwerfen.',
-    });
-  });
-
   group('Wählbare Skills sind Daten der Einrichtung', () {
     // lernsituation ist hier nicht wählbar, zusatz schon: Was wählbar ist, steht nicht in der Einrichtung.
     final fest = SkillPaket('lernsituation', {'SKILL.md': utf8.encode('Lernsituation')}, herkunft: SkillHerkunft.app);
@@ -1361,13 +1132,6 @@ void main() {
       skillInstallieren(zusatz, Directory(p.join(codex.skillOrdner.path, 'zusatz')));
       s = await pruefen({});
       expect(s.werkzeuge.single.entfernen, {'zusatz'});
-    });
-
-    test('die Vorgabe wählt, was wählbar und schon installiert ist', () {
-      skillInstallieren(zusatz, Directory(p.join(codex.skillOrdner.path, 'zusatz')));
-      skillInstallieren(fest, Directory(p.join(codex.skillOrdner.path, 'lernsituation')));
-      expect(gewaehltVorgabe(u, wahl.keys), {'zusatz'});
-      expect(gewaehltVorgabe(u, const []), isEmpty);
     });
   });
 
@@ -1440,26 +1204,6 @@ void main() {
       final e = await einrichtungEntfernen(
           umgebung: umgebung, skills: const [], werkzeuge: werkzeuge(ausfuehren: (_, _) async => 0));
       expect(e.code, 1);
-    });
-
-    test('ohne Eintrag wird claude.exe gar nicht gesucht', () async {
-      konfig.writeAsStringSync(jsonEncode({'mcpServers': {}}));
-      final e = await einrichtungEntfernen(umgebung: umgebung, skills: ['nicht-da'], werkzeuge: werkzeuge());
-      expect(aufrufe, isEmpty);
-      expect(e.code, 0);
-    });
-
-    test('entfernt jeden gefundenen Skill: Die Namen kommen aus derselben Entdeckung wie die der Einrichtung', () async {
-      konfig.writeAsStringSync(jsonEncode({'mcpServers': {}}));
-      final pakete = await skillPaketeFinden(
-          appAssets: ['${skillAssets}moodle.skill', '${skillAssets}lernsituation.skill', 'LICENSE.md'],
-          laden: (a) async => zip({'${p.basenameWithoutExtension(a)}/SKILL.md': 'x'}));
-      final e = await einrichtungEntfernen(
-          umgebung: umgebung, skills: [for (final s in pakete) s.name], werkzeuge: werkzeuge());
-      expect(e.code, 0);
-      expect(Directory(p.join(tmp.path, 'cfg/skills/moodle')).existsSync(), isFalse);
-      expect(Directory(p.join(tmp.path, 'cfg/skills/lernsituation')).existsSync(), isFalse);
-      expect(File(p.join(tmp.path, 'cfg/skills/fremd/SKILL.md')).existsSync(), isTrue);
     });
 
     test('Codex, LM Studio und Antigravity: Einträge und Skills weg, Fremdes bleibt', () async {

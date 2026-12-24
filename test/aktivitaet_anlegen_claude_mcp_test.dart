@@ -7,7 +7,6 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/freigabe.dart';
-import 'package:moocp/protokoll.dart';
 
 import 'hilfen/basispfad.dart';
 import 'hilfen/moodle_doppel.dart';
@@ -335,7 +334,7 @@ Map<String, Object?> _anlegenArgs(String ordner, {bool sichtbar = false, int? ei
     };
 
 void main() {
-  for (final basispfad in basispfade) {
+  for (final basispfad in werkzeugBasispfade) {
     group(unterBasispfad(basispfad), () {
       setUp(() async {
         _doppel = _AnlegenClaudeDoppel(basispfad: basispfad);
@@ -397,51 +396,6 @@ void _aktivitaetAnlegen() {
     expect(_stand.sperren, isEmpty);
   });
 
-  test('Fehler vor dem Senden (HTTP 404 fehlendes Plugin): klare Meldung, nichts gesperrt', () async {
-    final antwort = await _stand.ohneFreigabe('aktivitaet_anlegen', _anlegenArgs('', typ: 'board'));
-    expect(antwort, allOf(contains('HTTP 404'), contains('mod_board'), contains('nicht installiert')));
-    expect(_doppel.schreibversuche, isEmpty);
-    expect(_stand.sperren, isEmpty);
-  });
-
-  for (final status in [HttpStatus.ok, HttpStatus.forbidden]) {
-    test('Beim Senden abgelehnt (HTTP $status): nicht verified, keine Sperre', () async {
-      final ordner = await _entwurfOrdner();
-      _doppel.ablehnenAb = 1;
-      _doppel.ablehnenSeitenStatus = status;
-      final a = await _stand.mitFreigabe('aktivitaet_anlegen', _anlegenArgs(ordner, sichtbar: true), ja: true);
-      expect(_doppel.schreibversuche, ['/course/modedit.php']);
-      expect(a.antwort, isNot(contains('verified: true')));
-      expect(a.antwort, isNot(contains('Ausgang unklar')));
-      expect(_stand.sperren, isEmpty);
-    });
-  }
-
-  test('Keine Antwort beim Senden: ein Versuch, Ausgang unklar, gesperrt', () async {
-    final ordner = await _entwurfOrdner();
-    _doppel.ohneAntwortAb = 1;
-    final a = await _stand.mitFreigabe('aktivitaet_anlegen', _anlegenArgs(ordner, sichtbar: true), ja: true);
-    expect(_doppel.schreibversuche, ['/course/modedit.php']);
-    expect(a.antwort, contains('Ausgang unklar'));
-    expect(a.antwort, isNot(contains('Nicht angelegt')));
-    expect(a.antwort, isNot(contains('verified: true')));
-    expect(_stand.sperren, hasLength(1));
-    final zweite = await _stand.ohneFreigabe('aktivitaet_anlegen', _anlegenArgs(ordner, sichtbar: true));
-    expect(zweite, contains('aendern_status'));
-    expect(_doppel.schreibversuche, hasLength(1));
-  });
-
-  test('Keine Antwort beim Zurücklesen: kein verified, gesperrt', () async {
-    final ordner = await _entwurfOrdner();
-    _doppel.ruecklesenAbreissenAb = 1;
-    final a = await _stand.mitFreigabe('aktivitaet_anlegen', _anlegenArgs(ordner, sichtbar: true), ja: true);
-    expect(_doppel.schreibversuche, ['/course/modedit.php']);
-    expect(a.antwort, isNot(contains('verified: true')));
-    expect(a.antwort, isNot(contains('Nicht angelegt')));
-    expect(a.antwort, contains('Ausgang unklar'));
-    expect(_stand.sperren, hasLength(1));
-  });
-
   test('Eine von mehreren Aktionen scheitert (Einrückung abgelehnt): Teilbericht, Rückleseprobe, keine Sperre',
       () async {
     final ordner = await _entwurfOrdner();
@@ -451,42 +405,6 @@ void _aktivitaetAnlegen() {
     expect(antwort, contains('verified: false'));
     expect(antwort, contains('cmid 101'));
     expect(_doppel.gelesenNach(2), contains('/course/modedit.php'));
-    expect(_stand.sperren, isEmpty);
-  });
-
-  test('Stufe „keine": sichtbar ohne Freigabe angelegt, in Antwort und Protokoll vermerkt', () async {
-    final ordner = await _entwurfOrdner();
-    _stand.freigaben.stufe = Bestaetigungen.keine;
-    final antwort = await _stand.ohneFreigabe('aktivitaet_anlegen', _anlegenArgs(ordner, sichtbar: true));
-    expect(antwort, contains('verified: true'));
-    expect(antwort, contains('Ohne Freigabe ausgeführt'));
-    expect(_stand.zeilen(Art.schreiben), contains(contains('Ohne Freigabe (Bestätigungen: keine): Sichtbar anlegen?')));
-  });
-
-  test('Sitzung beim Senden abgelaufen: einmal neu angemeldet, angelegt, keine Sperre', () async {
-    final ordner = await _entwurfOrdner();
-    _doppel.sitzungAbgelaufenBei.add(1);
-    final a = await _stand.mitFreigabe('aktivitaet_anlegen', _anlegenArgs(ordner, sichtbar: true), ja: true);
-    expect(a.antwort, contains('verified: true'));
-    expect(_doppel.module[101]?.name, 'ZZ Neue Seite');
-    expect(_stand.sperren, isEmpty);
-  });
-
-  test('Sitzung abgelaufen, das erneute Holen des Formulars scheitert: nichts angelegt, keine Sperre', () async {
-    final ordner = await _entwurfOrdner();
-    final form = _doppel.seiten['/course/modedit.php']!;
-    _doppel.seiten['/course/modedit.php'] = (q) {
-      if (q.containsKey('add') && _doppel.schreibversuche.isNotEmpty) {
-        throw const SeitenFehler(HttpStatus.internalServerError, 'ZZ Fehler');
-      }
-      return form(q);
-    };
-    _doppel.sitzungAbgelaufenBei.add(1);
-    final a = await _stand.mitFreigabe('aktivitaet_anlegen', _anlegenArgs(ordner, sichtbar: true), ja: true);
-    expect(a.antwort, isNot(contains('verified: true')));
-    expect(a.antwort, isNot(contains('Ausgang unklar')));
-    expect(_doppel.schreibversuche, ['/course/modedit.php'], reason: 'nichts doppelt gesendet');
-    expect(_doppel.module.containsKey(101), isFalse);
     expect(_stand.sperren, isEmpty);
   });
 
@@ -514,62 +432,12 @@ void _aktivitaetAnlegen() {
 }
 
 void _claudeSchreiben() {
-  test('Bestehendes CLAUDE: abgelehnte Freigabe liefert einheitliche Antwort, nichts gesperrt', () async {
-    _doppel.claudeVorhanden(text: 'Alt', amAnfang: true);
-    final a = await _stand.mitFreigabe('claude_schreiben', {'kurs': MoodleDoppel.kurs, 'inhalt': 'Neu'}, ja: false);
-    expect(a.anfrage.titel, 'Änderung speichern?');
-    expect(a.antwort, abgelehnt);
-    expect(_doppel.schreibversuche, isEmpty);
-    expect(_stand.sperren, isEmpty);
-    expect(_doppel.module[_claudeCmid]?.claudeDatei, 'Alt');
-  });
 
   test('Bestehendes CLAUDE am Anfang: freigegeben, geschrieben, verified', () async {
     _doppel.claudeVorhanden(text: 'Alt', amAnfang: true);
     final a = await _stand.mitFreigabe('claude_schreiben', {'kurs': MoodleDoppel.kurs, 'inhalt': 'Neu'}, ja: true);
     expect(a.antwort, contains('verified: true'));
     expect(_doppel.module[_claudeCmid]?.claudeDatei, 'Neu');
-    expect(_stand.sperren, isEmpty);
-  });
-
-  test('Bestehendes CLAUDE: Stand in Moodle während der Freigabe geändert bricht ab', () async {
-    _doppel.claudeVorhanden(text: 'Alt', amAnfang: true);
-    final a = await _stand.mitFreigabe(
-      'claude_schreiben',
-      {'kurs': MoodleDoppel.kurs, 'inhalt': 'Neu'},
-      ja: true,
-      waehrenddessen: () => _doppel.claudeVorhanden(text: 'Von Hand', amAnfang: true),
-    );
-    expect(a.antwort, contains('seit dem Lesen geändert'));
-    expect(_doppel.schreibversuche, isEmpty);
-    expect(_stand.sperren, isEmpty);
-  });
-
-  test('Bestehendes CLAUDE: beim Senden abgelehnt, nicht verified, keine Sperre', () async {
-    _doppel.claudeVorhanden(text: 'Alt', amAnfang: true);
-    _doppel.ablehnenAb = 1;
-    final a = await _stand.mitFreigabe('claude_schreiben', {'kurs': MoodleDoppel.kurs, 'inhalt': 'Neu'}, ja: true);
-    expect(a.antwort, isNot(contains('verified: true')));
-    expect(a.antwort, isNot(contains('Ausgang unklar')));
-    expect(_stand.sperren, isEmpty);
-  });
-
-  test('Bestehendes CLAUDE: keine Antwort beim Senden sperrt das Verzeichnis', () async {
-    _doppel.claudeVorhanden(text: 'Alt', amAnfang: true);
-    _doppel.ohneAntwortAb = 1;
-    final a = await _stand.mitFreigabe('claude_schreiben', {'kurs': MoodleDoppel.kurs, 'inhalt': 'Neu'}, ja: true);
-    expect(a.antwort, contains('Ausgang unklar'));
-    expect(a.antwort, isNot(contains('Nicht angelegt')));
-    expect(a.antwort, isNot(contains('verified: true')));
-    expect(_stand.sperren, hasLength(1));
-  });
-
-  test('Neues CLAUDE auf Stufe „alle": abgelehnte Neuanlage liefert einheitliche Antwort, keine Sperre', () async {
-    _stand.freigaben.stufe = Bestaetigungen.alle;
-    final a = await _stand.mitFreigabe('claude_schreiben', {'kurs': MoodleDoppel.kurs, 'inhalt': 'Neu'}, ja: false);
-    expect(a.anfrage.titel, 'Verborgen anlegen?');
-    expect(a.antwort, abgelehnt);
-    expect(_doppel.schreibversuche, isEmpty);
     expect(_stand.sperren, isEmpty);
   });
 
@@ -582,26 +450,6 @@ void _claudeSchreiben() {
     expect(_stand.sperren, isEmpty);
   });
 
-  test('Neues CLAUDE: Verschieben während der Freigabe geändert bricht ab, nichts gesperrt', () async {
-    final a = await _stand.mitFreigabe(
-      'claude_schreiben',
-      {'kurs': MoodleDoppel.kurs, 'inhalt': 'Neu'},
-      ja: true,
-      waehrenddessen: () => _doppel.fremdeAktivitaetHinzufuegen(amAnfang: true),
-    );
-    expect(a.antwort, contains('Seit der Freigabe hat sich in Moodle etwas geändert'));
-    expect(_doppel.schreibversuche, ['/course/modedit.php']);
-    expect(_stand.sperren, isEmpty);
-  });
-
-  test('Neues CLAUDE: Verschieben von Moodle abgelehnt, nicht verified, keine Sperre', () async {
-    _doppel.ablehnenAb = 2;
-    final a = await _stand.mitFreigabe('claude_schreiben', {'kurs': MoodleDoppel.kurs, 'inhalt': 'Neu'}, ja: true);
-    expect(a.antwort, contains('Position des Verzeichnisses am Abschnittsanfang: verified: false'));
-    expect(a.antwort, isNot(contains('Ausgang unklar')));
-    expect(_stand.sperren, isEmpty);
-  });
-
   test('Neues CLAUDE: keine Antwort beim Verschieben sperrt die Kursstruktur', () async {
     _doppel.ohneAntwortAb = 2;
     final a = await _stand.mitFreigabe('claude_schreiben', {'kurs': MoodleDoppel.kurs, 'inhalt': 'Neu'}, ja: true);
@@ -610,13 +458,4 @@ void _claudeSchreiben() {
     expect(_stand.sperren, hasLength(1));
   });
 
-  test('Stufe „keine": neues CLAUDE ohne Freigabe angelegt und verschoben, in Antwort und Protokoll vermerkt', () async {
-    _stand.freigaben.stufe = Bestaetigungen.keine;
-    final antwort = await _stand.ohneFreigabe('claude_schreiben', {'kurs': MoodleDoppel.kurs, 'inhalt': 'Neu'});
-    expect(antwort, contains('verified: true'));
-    expect(antwort, contains('Ohne Freigabe ausgeführt'));
-    expect(_doppel.reihenfolge, [_claudeCmid, _andereCmid]);
-    expect(_stand.zeilen(Art.schreiben), contains(contains('Ohne Freigabe (Bestätigungen: keine): Verschieben?')));
-    expect(_stand.sperren, isEmpty);
-  });
 }

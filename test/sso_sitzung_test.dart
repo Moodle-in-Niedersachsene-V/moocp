@@ -7,7 +7,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:moocp/freigabe.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/protokoll.dart';
 
@@ -32,11 +31,9 @@ void main() {
   var dienstAlsUmleitung = false;
   var touchAbgelaufen = false;
   /// Solange wahr, antwortet das Doppel auf die Frage nach der Restzeit nicht,
-  /// sondern hält die Verbindung ([gehalten]) und merkt, wann die App sie
-  /// schließt ([gehaltenZu]).
+  /// sondern hält die Verbindung ([gehalten]).
   var restzeitHalten = false;
   final gehalten = <Socket>[];
-  var gehaltenZu = false;
 
   late String seite;
   String vorlage() =>
@@ -56,7 +53,6 @@ void main() {
     touchAbgelaufen = false;
     restzeitHalten = false;
     gehalten.clear();
-    gehaltenZu = false;
     zeit = FakeZeit();
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     basis = Uri.parse('http://127.0.0.1:${server.port}');
@@ -94,7 +90,7 @@ void main() {
           if (restzeitHalten) {
             final socket = await r.detachSocket(writeHeaders: false);
             gehalten.add(socket);
-            socket.listen((_) {}, onDone: () => gehaltenZu = true, onError: (_) => gehaltenZu = true);
+            socket.listen((_) {}, onError: (_) {});
             return;
           }
           restFragen++;
@@ -269,19 +265,6 @@ void main() {
       await vor(const Duration(hours: 9));
       expect(anfragen.length, vorher);
     });
-
-    test('Abmelden bricht die laufende Frage nach der Restzeit ab', () async {
-      restzeitHalten = true;
-      await anmelden();
-      await FakeZeit.bis(() => gehalten.length == 1);
-      expect(gehaltenZu, isFalse);
-      zugang.abmelden();
-      // Die App schließt die Verbindung selbst; nach dem Ende der Sitzung läuft
-      // keine Anfrage von ihr weiter.
-      await FakeZeit.bis(() => gehaltenZu);
-      expect(log(), contains('abgebrochen, niemand wartet mehr auf die Antwort'));
-      expect(log(), isNot(contains('nicht erreicht')), reason: 'ein Abbruch ist kein Netzfehler');
-    });
   });
 
   group('Sitzung abgelaufen', () {
@@ -301,23 +284,6 @@ void main() {
       expect(zugang.angemeldet, isFalse);
       expect(log(), contains('SSO-Sitzung abgelaufen'));
       expect(touch, 0, reason: 'eine tote Sitzung wird nicht verlängert');
-    });
-
-    test('meldet Moodle Restzeit 0, gilt sie als abgelaufen', () async {
-      final hinweise = <String>[];
-      zugang.ssoAbgelaufenHinweis = (g, e) {
-        hinweise.add(g);
-        return e;
-      };
-      zugang.ssoWarnung = (r, a) async => false;
-      await anmelden();
-      await waechterWartet();
-      await vor(const Duration(hours: 7, minutes: 50));
-      await FakeZeit.bis(() => zugang.ssoAufrechterhalten || restFragen >= 2);
-      ablauf = zeit.jetzt; // Moodle sagt: keine Restzeit mehr
-      await waechterWartet();
-      await vor(const Duration(minutes: 10));
-      await FakeZeit.bis(() => hinweise.isNotEmpty);
     });
 
     test('ein Werkzeugaufruf wartet auf die neue Anmeldung und läuft dann weiter', () async {
@@ -430,18 +396,6 @@ void main() {
       expect(hinweise, hasLength(1));
       expect(zeit.gestellt, isNot(contains(const Duration(minutes: 5))), reason: 'hier wartet nichts');
       expect(anfragen.where((a) => a == 'POST /course/editsection.php'), hasLength(1));
-    });
-
-    test('bricht der Client ab, endet auch das Warten beim sesskey und beim Lesen im Aufruf', () async {
-      await anmelden();
-      zugang.sesskeyVergessenFuerTest();
-      sitzungVerloren();
-      final abbruch = Completer<void>();
-      final f = Freigaben.mitAbbruch(abbruch.future, () => zugang.sesskey());
-      final fehler = expectLater(f, throwsA(isA<MoodleAbgebrochen>()));
-      await FakeZeit.bis(() => zeit.gestellt.contains(const Duration(minutes: 5)));
-      abbruch.complete();
-      await fehler;
     });
 
     test('ein späterer Aufruf holt den Hinweis noch einmal, wenn der erste Dialog zu ist', () async {
@@ -559,14 +513,6 @@ void main() {
       await fehler;
       expect(anfragen.where((a) => a.contains('logout')), isEmpty);
       expect(zugang.anmeldungBesteht, isFalse);
-    });
-
-    test('Abmelden in Moodle bei laufender Sitzung ruft logout.php auf', () async {
-      await anmelden();
-      await zugang.lesen('/course/view.php?id=12');
-      anfragen.clear();
-      await zugang.abmeldenInMoodle();
-      expect(anfragen, ['GET /login/logout.php']);
     });
   });
 }

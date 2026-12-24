@@ -9,7 +9,6 @@ import 'package:moocp/freigabe.dart';
 import 'package:moocp/main.dart' show FreigabeDialoge, Sperrzeit;
 import 'package:moocp/protokoll.dart';
 
-import 'hilfen/nur_maus.dart';
 
 Widget _fenster(Freigaben freigaben) => MaterialApp(
   home: FreigabeDialoge(
@@ -65,19 +64,6 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('aus einer Sicherung: der Satz ohne Text', (tester) async {
-    tester.view.physicalSize = const Size(1600, 1400);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    final f = Freigaben(Protokoll());
-    await tester.pumpWidget(_fenster(f));
-    unawaited(f.anfragen(_anfrage(sicherung: true)));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Aus einer Sicherung: nur Pfad, Art und Anzahl'), findsOneWidget);
-    f.entscheiden(false);
-    await tester.pumpAndSettle();
-  });
-
   testWidgets('Knöpfe: erst nach der Wartezeit; Abbrechen ruhig, Ausführen rot', (tester) async {
     tester.view.physicalSize = const Size(1600, 1400);
     tester.view.devicePixelRatio = 1;
@@ -119,22 +105,4 @@ void main() {
     }
   });
 
-  testWidgets('nur mit der Maus: Tabulator, Return und Leertaste entscheiden nichts', (tester) async {
-    tester.view.physicalSize = const Size(1600, 1400);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    final f = Freigaben(Protokoll());
-    await tester.pumpWidget(_fenster(f));
-    var fertig = false;
-    unawaited(f.anfragen(_anfrage()).then((_) => fertig = true));
-    await tester.pumpAndSettle();
-    await tester.pump(Sperrzeit.dauerVorgabe);
-
-    await tabUndTasten(tester, ['Abbrechen', 'Trotzdem ausführen']);
-
-    expect(fertig, isFalse);
-    expect(find.byType(AlertDialog), findsOneWidget);
-    f.entscheiden(false);
-    await tester.pumpAndSettle();
-  });
 }

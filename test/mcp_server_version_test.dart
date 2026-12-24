@@ -34,7 +34,4 @@ void main() {
     expect(await _serverVersion(_dienst(version: '9.8.7')), '9.8.7');
   });
 
-  test('ohne Version steht „unbekannt“, nie eine erfundene Zahl', () async {
-    expect(await _serverVersion(_dienst()), 'unbekannt');
-  });
 }

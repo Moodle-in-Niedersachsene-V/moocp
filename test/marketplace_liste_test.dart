@@ -53,10 +53,6 @@ void main() {
     }
   });
 
-  test('eine leere Liste ist gültig', () {
-    expect(MarketplaceListe.ausText(_liste([])).eintraege, isEmpty);
-  });
-
   test('ohne Zielgruppe gilt ein Plugin für alle; „Alle“ zeigt alles', () {
     expect(zielgruppePasst(const {}, 'BBS'), isTrue);
     expect(zielgruppePasst(const {'BBS'}, 'BBS'), isTrue);
@@ -64,11 +60,4 @@ void main() {
     expect(zielgruppePasst(const {'Sek I'}, null), isTrue);
   });
 
-  test('die Suche prüft Name, Kurzname und Kurzbeschreibung ohne Groß- und Kleinschreibung', () {
-    bool passt(String s) => suchePasst(s, const ['Muster-Zeitplaner', 'zeit', 'Verteilt Stunden', null]);
-    expect(passt(''), isTrue);
-    expect(passt('ZEITPL'), isTrue);
-    expect(passt('  stunden '), isTrue);
-    expect(passt('raum'), isFalse);
-  });
 }

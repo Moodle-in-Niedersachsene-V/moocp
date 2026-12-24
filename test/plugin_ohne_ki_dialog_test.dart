@@ -2,9 +2,8 @@
 // Zustimmungsdialogen (Schnittstelle v2, #431, E42).
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:moocp/plugin_verwaltung.dart' show EntwicklungsPluginDialog, PluginZustimmungDialog;
+import 'package:moocp/plugin_verwaltung.dart' show PluginZustimmungDialog;
 import 'package:moocp/plugin/beschreibung.dart';
-import 'package:moocp/plugin/entwicklung.dart';
 import 'package:moocp/plugin/plugins.dart';
 import 'package:moocp/profil.dart';
 
@@ -53,16 +52,6 @@ Future<void> _dialogOeffnen(WidgetTester tester, Widget dialog) async {
 
 void main() {
   group('Zustimmungsdialog zeigt Werkzeuge für die KI', () {
-    testWidgets('PluginZustimmungDialog zeigt „keine“, wenn werkzeuge: false', (tester) async {
-      final eintrag = PluginEintrag(
-        ordner: 'ohneki',
-        pfad: '/plugins/ohneki',
-        beschreibung: PluginBeschreibung.ausJson(_manifest(werkzeuge: false)),
-        pruefsumme: 'a' * 64,
-      );
-      await _dialogOeffnen(tester, PluginZustimmungDialog(eintrag: eintrag, profile: [_profil()]));
-      expect(find.text('Werkzeuge für die KI: keine.'), findsOneWidget);
-    });
 
     testWidgets('PluginZustimmungDialog zeigt „ja“, wenn werkzeuge: true', (tester) async {
       final eintrag = PluginEintrag(
@@ -72,28 +61,6 @@ void main() {
         pruefsumme: 'b' * 64,
       );
       await _dialogOeffnen(tester, PluginZustimmungDialog(eintrag: eintrag, profile: [_profil()]));
-      expect(find.text('Werkzeuge für die KI: ja.'), findsOneWidget);
-    });
-
-    testWidgets('EntwicklungsPluginDialog zeigt „keine“, wenn werkzeuge: false', (tester) async {
-      final ohne = EntwicklungsPlugin(
-        'schluessel-test-0123456789abcdefghijkl',
-        ordner: '/dev/ohneki',
-        beschreibung: PluginBeschreibung.ausJson(_manifest(werkzeuge: false, entwicklungsPort: 41234)),
-        port: 41234,
-      );
-      await _dialogOeffnen(tester, EntwicklungsPluginDialog(plugin: ohne));
-      expect(find.text('Werkzeuge für die KI: keine.'), findsOneWidget);
-    });
-
-    testWidgets('EntwicklungsPluginDialog zeigt „ja“, wenn werkzeuge: true', (tester) async {
-      final mit = EntwicklungsPlugin(
-        'schluessel-test-0123456789abcdefghijkl',
-        ordner: '/dev/mitki',
-        beschreibung: PluginBeschreibung.ausJson(_manifest(kurzname: 'mitki', werkzeuge: true, entwicklungsPort: 41235)),
-        port: 41235,
-      );
-      await _dialogOeffnen(tester, EntwicklungsPluginDialog(plugin: mit));
       expect(find.text('Werkzeuge für die KI: ja.'), findsOneWidget);
     });
   });

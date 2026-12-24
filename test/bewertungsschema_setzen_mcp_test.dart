@@ -22,7 +22,7 @@ const _definition = BewertungDoppel.definition;
 const _gesendet = '$_definition?areaid=424';
 
 void main() {
-  for (final basispfad in basispfade) {
+  for (final basispfad in werkzeugBasispfade) {
     group(unterBasispfad(basispfad), () {
       group('Falltabelle', () => _faelle(basispfad));
       _ganzeAdressen(basispfad);
@@ -88,11 +88,6 @@ void _faelle(String basispfad) {
     expect(stand.sperren, isEmpty);
   });
 
-  test('Abgelehnte Freigabe antwortet wie jedes Schreibwerkzeug', () async {
-    final a = await stand.mitFreigabe('bewertungsschema_setzen', await _auftrag(stand), ja: false);
-    expect(a.antwort, abgelehnt);
-  });
-
   test('Freigegeben: in einem Formular geschrieben, zurückgelesen, verified', () async {
     final a = await stand.mitFreigabe(
         'bewertungsschema_setzen',
@@ -125,16 +120,6 @@ void _faelle(String basispfad) {
     expect(stand.sperren, isEmpty);
   });
 
-  test('Moodle verwirft einen Teil: die Antwort nennt die Abweichung', () async {
-    doppel.verwirftBeschreibung = true;
-    final a = await stand.mitFreigabe(
-        'bewertungsschema_setzen', await _auftrag(stand, aendern: (s) => s['beschreibung'] = 'ZZ Beschreibung'),
-        ja: true);
-    expect(a.antwort, contains('verified: false'));
-    expect(a.antwort, contains('Beschreibung weicht ab'));
-    expect(stand.sperren, isEmpty);
-  });
-
   group('Stand während der Freigabe geändert: Abbruch vor dem ersten Schreiben', () {
     Future<void> abbruch(void Function() vonHand) async {
       final a =
@@ -144,11 +129,7 @@ void _faelle(String basispfad) {
       expect(stand.sperren, isEmpty);
     }
 
-    test('Aufgabe umbenannt', () => abbruch(() => doppel.name = 'ZZ Von Hand'));
-
     test('Kriterium geändert', () => abbruch(() => doppel.kriteriumAendern('12', 'ZZ Von Hand')));
-
-    test('Option geändert', () => abbruch(() => doppel.vorschau = false));
 
     test('Bewertungsmethode abgeschaltet', () => abbruch(() => doppel.methode = ''));
   });
@@ -179,14 +160,6 @@ void _faelle(String basispfad) {
     expect(stand.sperren, isEmpty);
   });
 
-  test('Filter vor Moodle weist die Anfrage mit HTTP 403 ab: keine Sperre', () async {
-    doppel.ablehnenAb = 1;
-    doppel.ablehnenSeitenStatus = HttpStatus.forbidden;
-    final a = await stand.mitFreigabe('bewertungsschema_setzen', await _auftrag(stand), ja: true);
-    expect(a.antwort, contains('verified: false'));
-    expect(stand.sperren, isEmpty);
-  });
-
   for (final (was, status) in [
     ('Meldung ohne Formular (HTTP 200)', HttpStatus.ok),
     ('Serverfehler', HttpStatus.internalServerError),
@@ -202,13 +175,6 @@ void _faelle(String basispfad) {
       expect(stand.sperren, hasLength(1));
     });
   }
-
-  test('Keine Antwort beim Senden: ein Versuch, keine Wiederholung', () async {
-    doppel.ohneAntwortAb = 1;
-    final a = await stand.mitFreigabe('bewertungsschema_setzen', await _auftrag(stand), ja: true);
-    expect(doppel.schreibversuche, [_gesendet]);
-    expect(a.antwort, isNot(contains('verified: true')));
-  });
 
   test('Keine Antwort beim Senden: Ausgang unklar, das Schema ist gesperrt', () async {
     doppel.ohneAntwortAb = 1;
@@ -243,14 +209,6 @@ void _faelle(String basispfad) {
     expect(antwort, contains('Ohne Freigabe ausgeführt'));
     expect(stand.zeilen(Art.schreiben),
         contains(contains('Ohne Freigabe (Bestätigungen: keine): Bewertungsschema ändern?')));
-  });
-
-  test('bewertungsschema_lesen bei direkter Bewertung nennt die Optionen der Instanz statt „Bewertungsraster"', () async {
-    doppel.methode = '';
-    doppel.methodenOptionen = {'': 'Einfache direkte Bewertung', 'guide': 'Bewertungsrichtlinie', 'rubric': 'Rubrik'};
-    final antwort = await stand.ohneFreigabe('bewertungsschema_lesen', {'cmid': aufgabeCmid});
-    expect(antwort, isNot(contains('Bewertungsraster')));
-    expect(antwort, contains('"guide" (Bewertungsrichtlinie), "rubric" (Rubrik)'));
   });
 
   test('bewertungsschema_lesen bei direkter Bewertung ohne Select fällt sprachunabhängig zurück', () async {

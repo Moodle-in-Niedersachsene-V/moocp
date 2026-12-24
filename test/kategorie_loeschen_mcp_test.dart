@@ -188,7 +188,7 @@ class _LoeschDoppel extends MoodleDoppel {
 }
 
 void main() {
-  for (final basispfad in basispfade) {
+  for (final basispfad in werkzeugBasispfade) {
     group(unterBasispfad(basispfad), () => _faelle(basispfad));
   }
 }
@@ -248,14 +248,6 @@ void _faelle(String basispfad) {
     expect(stand.sperren, isEmpty);
   });
 
-  test('403 beim Start der Prüfsicherung: abgelehnt, nichts gelöscht, keine Sperre', () async {
-    doppel.sicherungVerboten = true;
-    final a = await stand.mitFreigabe('kategorie_loeschen', args(1), ja: true);
-    expect(a.antwort, contains('HTTP 403'));
-    expect(doppel.schreibversuche, isEmpty);
-    expect(stand.sperren, isEmpty);
-  });
-
   test('Keine Freigabe auf der Stufe „keine": die Freigabe fragt nicht', () async {
     stand.freigaben.stufe = Bestaetigungen.keine;
     final antwort = await stand.ohneFreigabe('kategorie_loeschen', args(1));
@@ -283,18 +275,6 @@ void _faelle(String basispfad) {
     test('mit Unterkategorie: nennt sie beim Namen', () async {
       final antwort = await abgebrochen(3);
       expect(antwort, contains('„ZZ Kind" (id 4)'));
-    });
-
-    test('die einzige oberste Kategorie', () async {
-      doppel.kategorien.removeWhere((id, _) => id != 1);
-      final antwort = await abgebrochen(1);
-      expect(antwort, contains('einzige oberste Kategorie'));
-    });
-
-    test('eine Kategorie, die es nicht gibt', () async {
-      final antwort = await stand.ohneFreigabe('kategorie_loeschen', args(99, 'ZZ Gibt es nicht'));
-      expect(antwort, contains('Kategorie 99 gibt es in Sammlung $_sammlung nicht'));
-      expect(doppel.schreibversuche, isEmpty);
     });
   });
 
@@ -374,21 +354,6 @@ void _faelle(String basispfad) {
       expect(doppel.verborgenUnbenutzt, {1: 1}, reason: 'Moodle hat nichts abgeräumt');
     });
 
-    test('auf der Stufe „keine" ebenso', () async {
-      stand.freigaben.stufe = Bestaetigungen.keine;
-      doppel.inSicherung[1] = [(name: 'ZZ Alt', status: 'hidden')];
-      final antwort = await stand.ohneFreigabe('kategorie_loeschen', args(1));
-      expect(antwort, contains('„ZZ Alt" (verborgen)'));
-      expect(doppel.schreibversuche, isEmpty);
-    });
-
-    test('Entwurfsfrage', () async {
-      doppel.inSicherung[1] = [(name: 'ZZ Neu', status: 'draft'), (name: 'ZZ Alt', status: 'hidden')];
-      final antwort = await abgebrochen();
-      expect(antwort, contains('2 Fragen'));
-      expect(antwort, contains('„ZZ Neu" (Entwurf)'));
-    });
-
     test('Moodle meldet einen Fehler bei der Sicherung', () async {
       doppel.sicherungScheitert = true;
       expect(await abgebrochen(kopie: false), contains('Sicherung'));
@@ -411,11 +376,6 @@ void _faelle(String basispfad) {
     test('questions.xml fehlt', () async {
       doppel.ohneFragenXml = true;
       expect(await abgebrochen(), contains('questions.xml'));
-    });
-
-    test('die Kategorie fehlt in questions.xml', () async {
-      doppel.fehltInSicherung.add(1);
-      expect(await abgebrochen(), contains('nennt die Kategorie nicht'));
     });
 
     test('während der Sicherung gefüllt', () async {

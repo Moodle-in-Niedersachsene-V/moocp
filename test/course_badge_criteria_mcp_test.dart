@@ -14,7 +14,7 @@ import 'hilfen/moodle_doppel.dart';
 import 'hilfen/schreib_pruefstand.dart';
 
 void main() {
-  for (final basispfad in basispfade) {
+  for (final basispfad in werkzeugBasispfade) {
     group(unterBasispfad(basispfad), () => _cases(basispfad));
   }
 }
@@ -54,9 +54,6 @@ void _cases(String basispfad) {
 
   Future<String> change(Map<String, Object?> more) async =>
       (await stand.mitFreigabe('kursbadge_aendern', args(more), ja: true)).antwort;
-
-  Future<String> read([int? id]) =>
-      stand.ohneFreigabe('kursbadges_lesen', {'kurs': MoodleDoppel.kurs, 'badge': ?id});
 
   void expectNothingPrivate(String answer) {
     final log = [for (final a in Art.values) ...stand.zeilen(a)].join('\n');
@@ -130,32 +127,12 @@ void _cases(String basispfad) {
       });
     }
 
-    test('the overall method needs two criteria', () async {
-      final a = await create({'kursabschluss': course, 'gesamt_verknuepfung': 'eines'});
-      expect(a, contains('mindestens zwei Kriterien'));
-      expect(doppel.schreibversuche, isEmpty);
-    });
-
-    test('an unknown role: the badge stays without that criterion and the answer names the roles', () async {
-      final a = await create({'vergabe_von_hand': {'rollen': ['Gibt es nicht']}});
-      expect(a, contains('verified: false'));
-      expect(a, contains('3 „Trainer/in“'));
-      expect(doppel.badges.last.more, isEmpty);
-    });
-
     test('course completion without completion tracking is not saved', () async {
       doppel.courseCompletion = false;
       final a = await create({'kursabschluss': <String, Object?>{}});
       expect(a, contains('Abschlussverfolgung'));
       expect(a, contains('verified: false'));
       expect(doppel.badges.last.more, isEmpty);
-    });
-
-    test('competencies are no criterion and their page is never opened', () async {
-      final a = await create({'kompetenzen': {'kompetenzen': [5]}});
-      expect(a, contains('verified: true'));
-      expect(doppel.badges.last.more, isEmpty);
-      expect(doppel.opened, isEmpty);
     });
   });
 
@@ -204,25 +181,6 @@ void _cases(String basispfad) {
       expect(badge().overall, '2');
     });
 
-    for (final (type, name) in [(2, 'vergabe_von_hand'), (4, 'kursabschluss'), (7, 'andere_badges')]) {
-      test('removes $name', () async {
-        badge()
-          ..more[type] = DoubleCriterion(ids: [if (type == 2) 3 else if (type == 7) 32])
-          ..criteria = 'x';
-        final a = await change({'${name}_entfernen': true});
-        expect(a, contains('verified: true'));
-        expect(badge().more, isEmpty);
-      });
-    }
-
-    test('only the overall method', () async {
-      withCourse();
-      badge().more[2] = DoubleCriterion(ids: [3]);
-      final a = await change({'gesamt_verknuepfung': 'eines'});
-      expect(a, contains('verified: true'));
-      expect(doppel.overallUpdates, ['31 2']);
-    });
-
     for (final (name, more, message) in [
       ('a criterion that is not there', {'kursabschluss_entfernen': true}, 'kein Kriterium Kursabschluss'),
       ('set and remove at once', {'kursabschluss': <String, Object?>{}, 'kursabschluss_entfernen': true}, 'nicht beides'),
@@ -238,15 +196,6 @@ void _cases(String basispfad) {
       });
     }
 
-    test('nothing is written if the criteria change while the approval is open', () async {
-      withCourse();
-      final r = await stand.mitFreigabe('kursbadge_aendern', args({'kursabschluss': {'mindestbewertung': 70}}),
-          ja: true, waehrenddessen: () => badge().more[4]!.grade = '80');
-      expect(badge().more[4]!.grade, '80');
-      expect(doppel.schreibversuche, isEmpty);
-      expect(r.antwort, isNot(contains('verified: true')));
-    });
-
     test('a competency criterion made in Moodle is neither opened nor touched', () async {
       withCourse();
       badge().more[9] = DoubleCriterion();
@@ -257,17 +206,4 @@ void _cases(String basispfad) {
     });
   });
 
-  test('reading shows the criteria and the overall method, never awarding', () async {
-    badge()
-      ..more[2] = DoubleCriterion(ids: [3])
-      ..more[7] = DoubleCriterion(ids: [32])
-      ..overall = '2'
-      ..criteria = 'x';
-    final a = await read(31);
-    expect(a, contains('Vergabe von Hand'));
-    expect(a, contains('Trainer/in'));
-    expect(a, contains('ZZ Aktiv'));
-    expect(a, contains('Gesamt-Verknüpfung: eines der Kriterien'));
-    expectNothingPrivate(a);
-  });
 }

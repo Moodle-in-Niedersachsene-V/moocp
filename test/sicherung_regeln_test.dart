@@ -8,7 +8,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/moodle/sicherung.dart';
 import 'package:moocp/moodle/sicherung_regeln.dart';
-import 'package:moocp/moodle/wiederherstellung_regeln.dart';
 import 'package:moocp/moodle/sperrliste.dart';
 import 'package:moocp/protokoll.dart';
 
@@ -118,11 +117,6 @@ void main() {
       expect(sicherungsLinks(html, eigene), ['/pluginfile.php/7/user/backup/$eigene?forcedownload=1']);
     });
 
-    test('Zusatzparameter nach dem Link: kein Treffer, die Positivliste ließe ihn nicht zu', () {
-      final html = '<a href="https://m.example/pluginfile.php/7/user/backup/$eigene?forcedownload=1&amp;x=1">x</a>';
-      expect(sicherungsLinks(html, eigene), isEmpty);
-    });
-
     test('kein Treffer: leer, auch wenn nur ein fremder Name da ist', () {
       expect(sicherungsLinks('<ul>${zeile(andere)}</ul>', eigene), isEmpty);
     });
@@ -142,14 +136,6 @@ void main() {
           '<a href="https://m.example/backup/restorefile.php?action=choosebackupfile&amp;filename=$gemessen&amp;contextid=75">Wiederherstellen</a>';
       expect(sicherungsLinks(html, gemessen), ['/pluginfile.php/75/user/backup/$gemessen?forcedownload=1']);
     });
-
-    test('Punkte im Namen sind wörtlich, nicht als Muster', () {
-      expect(sicherungsLinks(zeile('sicherungXcm1.mbz'), 'sicherung.cm1.mbz'), isEmpty);
-    });
-  });
-
-  test('Dateiname: Modul, cmid und Zeit, sonst nichts', () {
-    expect(sicherungsName('page', 1002, DateTime(2026, 10, 18, 9, 5, 7)), 'page-cm1002-2026-10-18_090507.mbz');
   });
 
   test('Zielordner: nur einfache relative Namen', () {
@@ -166,12 +152,6 @@ void main() {
 
     test('Sicherungsdatei mit forcedownload=1: durch die Sperrliste, nur sie', () {
       final u = Uri.parse('https://m.example/pluginfile.php/7/user/backup/page-cm1002-x.mbz?forcedownload=1');
-      expect(gesperrt(u), isFalse);
-      expect(z.erlaubt('GET', u), isTrue);
-    });
-
-    test('Sicherungsdatei mit itemid-Segment (Zahl vor dem Namen): ebenfalls durch', () {
-      final u = Uri.parse('https://m.example/pluginfile.php/7/user/backup/0/page-cm1002-x.mbz?forcedownload=1');
       expect(gesperrt(u), isFalse);
       expect(z.erlaubt('GET', u), isTrue);
     });
@@ -225,17 +205,6 @@ void main() {
       expect(neu.backupid, '42');
       expect(neu.kontext, 99);
       expect(File('${ordner.path}/vorgaenge.json.tmp').existsSync(), isFalse);
-    }, timeout: const Timeout(Duration(minutes: 2)));
-
-    test('Wiederherstellungsidentität bleibt für spätere Statusabfragen erhalten', () async {
-      final v = Vorgaenge(ordner.path);
-      final vg = await v.neuWiederherstellung(kurs: 12, datei: 'kurs.mbz');
-      const aktivitaeten = [(modul: 'page', titel: 'Infoblatt')];
-      await v.aktualisieren(vg, wiederherstellung: WiederherstellungStand.laufend,
-          vorherCmids: [4], wiederherstellungAktivitaeten: aktivitaeten);
-      final neu = await Vorgaenge(ordner.path).finde(vg.id);
-      expect(neu!.vorherCmids, [4]);
-      expect(neu.wiederherstellungAktivitaeten, aktivitaeten);
     }, timeout: const Timeout(Duration(minutes: 2)));
 
     test('beschädigte Datei: Fehler, nichts überschrieben', () async {

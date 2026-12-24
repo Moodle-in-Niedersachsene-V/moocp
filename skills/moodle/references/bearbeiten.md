@@ -296,6 +296,7 @@ Frageverhalten — stehen im Skill `moodle-fragen`, `references/tests.md`.
 | `completion…`, `conditionsgroup`, `completionexpected` | Abschlussverfolgung: Moodle rechnet die Stände neu; sind sie eingefroren, gibt es schon welche. `completionexpected` steht im Kalender der Lernenden |
 | `gradecat`, `gradepass` | Bewertungskategorie und Bestehensgrenze: ändern Kursnoten und wer als bestanden gilt |
 | `enableaitools` | KI-Funktionen in der Aktivität |
+| `competencies`, `competency_rule` | welche Kompetenzen die Aktivität nachweist und was ihr Abschluss dort bewirkt; nur wo Moodle Kompetenzen eingeschaltet hat |
 | `coursecontentnotification` | Moodle benachrichtigt alle Teilnehmenden über die Änderung; nur auf Wunsch |
 | `name`, `cmidnumber`, `lang`, `tags`, `showdescription`, `downloadcontent` | die Beschriftungen genügen |
 

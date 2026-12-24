@@ -43,6 +43,9 @@ class BefragungDoppel extends MoodleDoppel {
   /// Räumt wie Moodle nach dem Umsortieren Umbrüche am Ende weg.
   bool raeumtUmbrueche = false;
 
+  /// Form fields Moodle drops on saving.
+  final verliert = <String>{};
+
   int _naechste = 100;
 
   /// Die Felder, mit denen das Anlege-Formular abgesendet wurde.
@@ -135,6 +138,8 @@ class BefragungDoppel extends MoodleDoppel {
         '${eingabe('typeid', '$t', art: 'hidden')}'
         '${eingabe('action', 'question', art: 'hidden')}'
         '${eingabe('_qf__mod_questionnaire_edit_question_form', '1', art: 'hidden')}'
+        // Empty for questions from before plugin version 2018110103 (NULL).
+        '${eingabe('extradata', w['extradata'] ?? '', art: 'hidden')}'
         '${eingabe('name', w['name'] ?? '')}$pflicht'
         '${eingabe('length', w['length'] ?? (t == 8 ? '5' : '0'))}'
         '${eingabe('precise', w['precise'] ?? '0')}'
@@ -171,8 +176,10 @@ class BefragungDoppel extends MoodleDoppel {
     }
     final werte = {
       for (final n in ['name', 'required', 'length', 'precise', 'allchoices', 'allnameddegrees'])
-        if (v(n) != null) n: v(n)!,
+        if (v(n) != null && !verliert.contains(n)) n: v(n)!,
       'content': v('content[text]')!,
+      // PARAM_INT: saving turns the empty value into 0.
+      'extradata': '${int.tryParse(v('extradata') ?? '') ?? 0}',
     };
     final qid = int.parse(v('qid')!);
     if (qid == 0) {

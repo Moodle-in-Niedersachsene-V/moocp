@@ -58,13 +58,16 @@ String? _kindName(int typeId) => _kinds.entries.where((e) => e.value.typeId == t
 /// A question as it stands in Moodle now. [values] has the same keys as the
 /// parameters of a request.
 class _Question {
-  _Question(this.id, this.typeId, this.dependency, this.values);
+  _Question(this.id, this.typeId, this.dependency, this.values, [this.others = const {}]);
   final int id;
   final int typeId;
 
   /// Text of the dependency in the list, or null.
   final String? dependency;
   final Map<String, Object?> values;
+
+  /// The form fields [values] does not show, compared but never listed.
+  final Map<String, String> others;
 
   bool get isPageBreak => typeId == _pageBreak;
   String get kind => _kindName(typeId) ?? 'nicht unterstützt (Typ $typeId)';
@@ -128,6 +131,37 @@ Map<String, Object?> _values(int typeId, Map<String, String> f) {
   };
 }
 
+/// Not part of the question: session, ids, counters, draft numbers, folded
+/// sections, and extradata (NULL in old questions, the first save makes it 0). The dependency fields depend on the other questions; the list
+/// shows whether a question has one.
+final _technical = RegExp(
+    r'^(sesskey|id|qid|sid|action|typeid|extradata|num_choices|numdependencies|depend|mform_isexpanded|_qf__)|\[itemid\]$');
+
+String _lineBreaks(String s) => _lines(s).join('\n');
+
+Map<String, String> _otherFields(int typeId, Map<String, String> f) {
+  final kind = _kinds[_kindName(typeId)];
+  final shown = {
+    'content[text]', 'name', 'required',
+    if (kind != null) ...kind.numbers.values,
+    if (kind?.hasOptions == true) 'allchoices',
+  };
+  return {
+    for (final e in f.entries)
+      if (!shown.contains(e.key) && !_technical.hasMatch(e.key)) e.key: _lineBreaks(e.value),
+  };
+}
+
+/// What a field of [_Question.others] is called in Moodle's form.
+String _fieldName(int typeId, String field) => switch (field) {
+      'precise' when typeId == 8 => 'Skalenmodus (precise)',
+      'precise' when typeId == 3 => 'Antwortformat (precise)',
+      'length' when typeId == 1 || typeId == 4 => 'Ausrichtung (length)',
+      'content[format]' => 'Textformat',
+      'allnameddegrees' => 'Nummern der Beschriftungen',
+      _ => 'Formularfeld $field',
+    };
+
 /// The questions in their order, without the recycle bin.
 Future<List<_Question>> _questions(MoodleZugang moodle, int cmid) async {
   final doc = await _page(moodle, '$_path?id=$cmid');
@@ -152,7 +186,7 @@ Future<List<_Question>> _questions(MoodleZugang moodle, int cmid) async {
       throw MoodleFehler('Das Formular der Frage $id passt nicht zur Frage; nichts geändert.');
     }
     final dependency = dependent ? nameNormal(li.querySelector('.qn-dependency')?.text ?? 'vorhanden') : null;
-    out.add(_Question(id, typeId, dependency, _values(typeId, fields)));
+    out.add(_Question(id, typeId, dependency, _values(typeId, fields), _otherFields(typeId, fields)));
   }
   return out;
 }
@@ -401,6 +435,8 @@ String _describe(_Step s, List<_Question> questions, Map<int, List<String>> depe
   }
 }
 
+String _numbered(List labels) => [for (final (i, b) in labels.indexed) '${i + 1}=$b'].join('\n');
+
 void _applyValues(Felder f, _Kind kind, Map<String, Object?> values, {required String oldText}) {
   for (final e in values.entries) {
     switch (e.key) {
@@ -420,7 +456,7 @@ void _applyValues(Felder f, _Kind kind, Map<String, Object?> values, {required S
       case 'optionen':
         setze(f, 'allchoices', (e.value as List).join('\n'));
       case 'beschriftungen':
-        setze(f, 'allnameddegrees', [for (final (i, b) in (e.value as List).indexed) '${i + 1}=$b'].join('\n'));
+        setze(f, 'allnameddegrees', _numbered(e.value as List));
       default:
         setze(f, kind.numbers[e.key]!, '${e.value}');
     }
@@ -497,6 +533,7 @@ bool _same(Object? actual, Object? expected, String key) => switch (key) {
 List<String> _deviations(List<_Question> before, List<_Step> plan, List<_Question> after) {
   final out = <String>[];
   final expected = {for (final q in before) q.id: Map<String, Object?>.of(q.values)};
+  final others = {for (final q in before) q.id: Map<String, String>.of(q.others)};
   var order = [for (final q in before) q.id];
   final added = <_Step>[];
   for (final s in plan) {
@@ -505,6 +542,7 @@ List<String> _deviations(List<_Question> before, List<_Step> plan, List<_Questio
         added.add(s);
       case 'frage_aendern':
         expected[s.question!.id]!.addAll(s.values);
+        if (s.values['beschriftungen'] case final List l) others[s.question!.id]!['allnameddegrees'] = _numbered(l);
       case 'loeschen':
         expected.remove(s.question!.id);
         order.remove(s.question!.id);
@@ -527,6 +565,12 @@ List<String> _deviations(List<_Question> before, List<_Step> plan, List<_Questio
     }
     for (final w in e.value.entries) {
       if (!_same(q.values[w.key], w.value, w.key)) out.add('Frage ${e.key}: ${w.key} ist „${q.values[w.key]}"');
+    }
+    final wanted = others[e.key]!;
+    for (final k in {...wanted.keys, ...q.others.keys}) {
+      if (wanted[k] != q.others[k]) {
+        out.add('Frage ${e.key}: ${_fieldName(old.typeId, k)} ist „${q.others[k] ?? '(fehlt)'}"');
+      }
     }
   }
   List<int> questionOrder(Iterable<int> ids) =>
@@ -587,7 +631,7 @@ Future<String> changeQuestionnaire(MoodleZugang moodle, Freigaben approvals,
       },
       stand: (s) => {
         'fragen': jsonEncode([
-          for (final q in s.questions) [q.id, q.typeId, q.dependency, q.values]
+          for (final q in s.questions) [q.id, q.typeId, q.dependency, q.values, q.others]
         ]),
         'abhaengige': jsonEncode({for (final e in s.dependents.entries) '${e.key}': e.value}),
       },

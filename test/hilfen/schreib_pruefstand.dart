@@ -82,6 +82,9 @@ class SchreibPruefstand {
   final McpTestClient client;
   final Directory _ordner;
 
+  /// The working folder of the app.
+  String get arbeitsordner => '${_ordner.path}/arbeit';
+
   /// Startet das Doppel [doppel] und die App davor.
   static Future<SchreibPruefstand> starten(MoodleDoppel doppel,
       {Bestaetigungen stufe = Bestaetigungen.mittel, Duration? angebotsFrist, String mcpName = 'test'}) async {

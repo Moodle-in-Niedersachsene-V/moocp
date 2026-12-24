@@ -42,7 +42,9 @@ class _UnterkursDoppel extends MoodleDoppel {
     formulare['/course/modedit.php'] = SeitenFormular((_, f) {
       posts.add(f);
       final id = int.tryParse(f['update']?.single ?? '') ?? _neu;
-      aktivitaet(id, 'subcourse', f['name']!.single);
+      aktivitaet(id, 'subcourse', f['name']!.single,
+          sichtbar: !sichtbarkeitIgnorieren && f['visible']!.single == '1');
+      if (anderswoAnlegen) inAbschnittZwei.add(id);
       if (!zielVerwerfen) ziele[id] = f['refcourse']!.single;
       sichtbar[id] = f['visible']!.single;
       modeditZusatz[id] ??= () => _felder(ziele[id] ?? '0', sichtbar[id] ?? '0');
@@ -57,6 +59,8 @@ class _UnterkursDoppel extends MoodleDoppel {
   /// checkbox to keep it.
   bool nichtMehrWaehlbar = false;
   bool zielVerwerfen = false;
+  bool sichtbarkeitIgnorieren = false;
+  bool anderswoAnlegen = false;
 
   String _felder(String gewaehlt, [String anzeigen = '0']) {
     String zeile(String name, String typ, String steuer) =>
@@ -114,6 +118,20 @@ void _faelle(String basispfad) {
     final antwort = await stand.ohneFreigabe('aktivitaet_anlegen', anlegen(_ziel2));
     expect(antwort, contains('verified: true'));
     expect(antwort, contains('ZZ Ziel zwei'));
+  });
+
+  test('create: Moodle ignores the visibility: verified: false', () async {
+    doppel.sichtbarkeitIgnorieren = true;
+    final a = await stand.mitFreigabe('aktivitaet_anlegen', anlegen(_ziel, sichtbar: true), ja: true);
+    expect(a.antwort, contains('verified: false'));
+    expect(a.antwort, contains('Sichtbarkeit in der Kursstruktur'));
+  });
+
+  test('create: the activity lands in another section: verified: false', () async {
+    doppel.anderswoAnlegen = true;
+    final antwort = await stand.ohneFreigabe('aktivitaet_anlegen', anlegen(_ziel));
+    expect(antwort, contains('verified: false'));
+    expect(antwort, contains('Abschnitt in der Kursstruktur'));
   });
 
   for (final (fall, ziel) in [

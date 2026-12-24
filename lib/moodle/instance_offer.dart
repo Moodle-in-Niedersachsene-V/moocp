@@ -99,7 +99,7 @@ const _badgeTools = [
 /// Activities that Moodle never lists in its activity chooser, although the
 /// instance has them: mod_subsection adds no item, mod_qbank cannot be shown on
 /// a course page. They are never judged.
-const _neverInChooser = {'subsection', 'qbank'};
+const neverInChooser = {'subsection', 'qbank'};
 
 /// The activities whose absence can be judged.
 Set<String> get _judgeable => {
@@ -107,7 +107,7 @@ Set<String> get _judgeable => {
       ...MoodleZugang.optionsModule.keys,
       ...MoodleZugang.nurGruppenModule,
       'forum',
-    }.difference(_neverInChooser);
+    }.difference(neverInChooser);
 
 /// How many own courses the app asks at most, and how many courses with
 /// editing rights are enough.

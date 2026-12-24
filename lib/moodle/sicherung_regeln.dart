@@ -1,5 +1,5 @@
 // Regeln für die Sicherung einer Aktivität: reine Funktionen ohne Netz und ohne
-// Datei. Die Positivliste in moodle_zugang.dart und der Ablauf in sicherung.dart
+// Datei. Die Positivliste in positivliste/ und der Ablauf in sicherung.dart
 // prüfen dasselbe hier, und die Tests prüfen es gegen HTML-Vorlagen
 // (test/sicherung_regeln_test.dart).
 //

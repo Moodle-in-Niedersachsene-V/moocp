@@ -1,7 +1,7 @@
 // Datenschutz: die Sperrliste. Adressen, die personenbezogene Daten zeigen --
 // Bewertungen, Abgaben, Versuche, Profile, Protokolle. Nie anfragen.
 //
-// Die Positivliste in moodle_zugang.dart lässt ohnehin nur wenige Adressen
+// Die Positivliste in positivliste/ lässt ohnehin nur wenige Adressen
 // durch. Die Sperrliste gilt trotzdem, und zwar VOR ihr: Die Positivliste
 // wächst mit jedem neuen Werkzeug, und eine zu weit gefasste Regel dort
 // (etwa „jede Datei unter pluginfile.php") fiele sonst durch kein Netz. Beide
@@ -233,7 +233,7 @@ final List<RegExp> _bewertungsschema = [
 /// context, nothing about persons. Exactly this form, anchored: without
 /// `edit=1`, with further parameters and every other page under /grade/ stays
 /// blocked. Which context it may name (only a course the app determined) is
-/// checked by the allowlist (moodle_zugang.dart).
+/// checked by the allowlist (positivliste/).
 final RegExp _letterSteps = RegExp(r'^/grade/edit/letter/index\.php\?id=[1-9]\d*&edit=1$');
 
 /// Die Regel, die [uri] sperrt, oder null. Nur Pfad und Query zählen.

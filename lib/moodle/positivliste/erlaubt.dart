@@ -95,3 +95,15 @@ bool istGesetzt(String? s) => s != null && s.isNotEmpty;
 /// wandern zwischen Moodle-Versionen den Namensraum (question_export_form
 /// wurde qbank_exportquestions\form\export_form), deshalb ein Muster.
 bool hatMarke(Felder f, RegExp muster) => f.any((e) => muster.hasMatch(e.key));
+
+bool nurSchluessel(Map<String, String> q, Set<String> erlaubt) =>
+    q.keys.every(erlaubt.contains);
+
+/// Was die Regeln über die Sitzung des Zugangs wissen müssen. Der Zugang führt
+/// diesen Stand, die Regeln lesen ihn nur.
+abstract interface class PositivStand {
+  int? get eigeneId;
+  Set<String> get filterKontexte;
+  Set<String> get letterContexts;
+  Set<({int course, int block})> get courseBlocks;
+}

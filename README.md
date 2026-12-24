@@ -786,6 +786,7 @@ skills/  (Wissen: Didaktik, Regeln,        moocp (Flutter, Windows)
 | `lib/mcp/kanal.dart`, `lib/mcp/kanal_windows.dart`, `lib/plattform/datei_rechte.dart` | der Kanal zwischen Brücke und App: Unix-Socket in einem privaten Ordner (Linux, Mac) oder Named Pipe nur für das eigene Konto (Windows), Prüfung der Gegenseite auf beiden Seiten |
 | `lib/moodle/moodle_zugang.dart` | Sitzung, Anmeldung, `sesskey`, Aufruf der Moodle-Dienste; prüft jede Anfrage gegen Sperr- und Positivliste |
 | `lib/moodle/positivliste/` | Positivliste, eine Datei je Bereich; `erlaubt.dart` sagt, was eine Regel ist, `positivliste.dart` setzt sie zusammen |
+| `lib/moodle/artbeschreibung/` | Artbeschreibungen: was die App über eine Aktivitätsart weiß; `arten.dart` führt sie zusammen (siehe [Eine Aktivitätsart aufnehmen](#eine-aktivitätsart-aufnehmen)) |
 | `lib/moodle/sperrliste.dart` | Sperrliste, Personenfelder |
 | `lib/moodle/kurs.dart`, `kurs_aendern.dart` | Kursstruktur lesen; Abschnitte anlegen, Sichtbarkeit, Verschieben, Löschen |
 | `lib/moodle/formular_lesen.dart`, `formular_schreiben.dart` | ein Formular vollständig in einen Ordner lesen und zurückschreiben; Aktivitäten anlegen |
@@ -1027,6 +1028,38 @@ flutter test tool/bilder_test.dart --update-goldens
    Kommentar an den Code.
 5. **Skill** ergänzen, der das Werkzeug benutzt; README und `CHANGELOG.md`
    ergänzen, wenn sich für Benutzerinnen und Benutzer etwas ändert. Kommt eine Aktivität oder ein Fragetyp dazu, sagt der Skill auch, wofür sie sich anbietet – am Gerät, auf Papier, gemischt –, und eine Aktivität muss im Entwurf einer Lernsituation vorkommen können; sonst schlägt die KI sie nie vor. Kommt eine Aktivität oder ein Fragetyp dazu oder ändert sich, was damit geht, immer auch die Übersicht „Unterstützte Aktivitäten und Fragetypen" in Teil 2 nachziehen – sie muss stets dem Code entsprechen. Ebenso die Werkzeugtabellen in Teil 3: Neues Werkzeug, geänderte Beschreibung oder geändertes Freigabeverhalten (Spalte „Freigabe", dazu „Wie viele Bestätigungen Sie bekommen", wenn sich die Stufen ändern), und bei jeder Änderung an Sperrliste, Positivliste oder Browserliste die Zusammenfassung unter „Sperrliste und Positivliste".
+
+### Eine Aktivitätsart aufnehmen
+
+Was die App über eine Aktivitätsart weiß, steht in ihrer **Artbeschreibung**
+([E50](docs/adr/0050-umfang-je-aktivitaetsart.md)). Lesen, Anlegen, Ändern,
+Wiederherstellen und das Angebot der Instanz fragen dort nach. Eine Art ohne
+Beschreibung ist unbekannt.
+
+1. **Quelltext lesen und messen** (Schritt 1 oben): `mod_form.php` und vor allem
+   `<art>_update_instance`, `<art>_grade_item_update`. Was löscht oder verändert
+   Moodle beim Speichern, und woran zeigt das Formular, dass es schon Daten gibt?
+2. **Beschreiben:** eine `Artbeschreibung` in `lib/moodle/artbeschreibung/`
+   anlegen und in `arten.dart` eintragen (die Reihenfolge dort ist die der
+   Werkzeugbeschreibungen). Die Angaben erklärt `artbeschreibung.dart`: unter
+   anderem Bezeichnung, Lese- und eigene Werkzeuge, Anlegen und Ändern, die
+   Wirkung je Einstellung, Inhaltsfelder, Kennwortfelder und die Texte, die nach
+   dem Wiederherstellen verglichen werden.
+3. **Adressen freigeben:** Eine Artbeschreibung öffnet keine Adresse. Den
+   Modulnamen in `lib/moodle/positivliste/aktivitaeten.dart` eintragen und
+   eigene Seiten oder Dienste der Art in der Positivliste freigeben (Schritt 2
+   oben). `test/artbeschreibung_test.dart` schlägt fehl, wenn beide Seiten nicht
+   zusammenpassen.
+4. **Wegwerfkennwörter** nur nach [E49](docs/adr/0049-wegwerfkennwoerter.md):
+   Eine Artbeschreibung öffnet kein Kennwort, das tut nur `geheimfelder.dart`.
+5. **Prüfen, ob die Art auch hier vorkommt** – diese Stellen gehören zu einem
+   einzelnen Werkzeug oder gelten auch für unbeschriebene Arten:
+   `lernendenEintraege` (`wiederherstellung_regeln.dart`), `_inhaltsLuecke`
+   (`sicherung_regeln.dart`), Ansichten für Bildschirmfotos (`bildschirmfoto.dart`),
+   Textfelder für `links_setzen` (`links.dart`), der Entwurf einer
+   Lernsituation (`weitereTypen` und `inhaltsFelder` in `lernsituation_pruefung.dart`).
+6. **Werkzeugliste, Tests, Skill, README** wie oben; eigene Werkzeuge der Art
+   bekommen ihren Bereich unter `lib/mcp/bereiche/`.
 
 ### Die Skills
 

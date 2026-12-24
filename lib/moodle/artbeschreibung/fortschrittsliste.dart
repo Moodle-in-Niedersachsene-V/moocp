@@ -8,6 +8,7 @@ const fortschrittsliste = Artbeschreibung(
   modul: 'checklist',
   bezeichnung: 'Fortschrittsliste',
   lesen: {'aktivitaet_lesen', 'fortschrittsliste_lesen'},
+  eigeneWerkzeuge: {'fortschrittsliste_lesen', 'fortschrittsliste_aendern'},
   anlegen: Anlegen.aktivitaetAnlegen,
   aendern: Aendern.alleEinstellungen,
   einstellungen: {
@@ -34,5 +35,7 @@ const fortschrittsliste = Artbeschreibung(
   nurInhalte: false,
   inAktivitaetsauswahl: true,
   wichtig: [],
+  sicherungstexte: [beschreibungstext],
+  ungeleseneTexte: 'Listenpunkte',
   beleg: 'davosmith/moodle-checklist: mod_form.php, lib.php, locallib.php (removeauto, deleteitem)',
 );

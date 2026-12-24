@@ -2,6 +2,7 @@
 // Lesen eines Abschnitts und der Prüfung einer Lernsituation.
 import 'package:mcp_dart/mcp_dart.dart';
 
+import '../../moodle/artbeschreibung/arten.dart' show Aendern, anlegbareArten, artenMit;
 import '../../moodle/formular_lesen.dart';
 import '../../moodle/formular_schreiben.dart';
 import '../../moodle/kurs.dart';
@@ -87,7 +88,7 @@ void kursAenderungenRegistrieren(
         'Gesamtfeedback eines Tests: einstellungen {"gesamtfeedback_grenzen": ["80%", "50%"]} (Prozent) oder [8, 5] '
         '(Punkte), von oben nach unten; [] lässt nur eine Stufe. Zu n Grenzen gehören n+1 Texte feedbacktext[0].html '
         'bis feedbacktext[n].html (0 = beste Stufe), neue Dateien einfach anlegen. '
-        '${MoodleZugang.nurGruppenModule.map(typName).join(", ")}: nur groupmode, groupingid '
+        '${artenMit(Aendern.nurGruppen).map(typName).join(", ")}: nur groupmode, groupingid '
         'und availabilityconditionsjson bestehender Aktivitäten, keine Texte, Dateien, anderen Einstellungen oder unverändertes '
         'Neuspeichern; Optionen frisch aus dem Formular lesen. Gibt es die gewünschte Gruppierung '
         'im Kurs nicht, bricht das Werkzeug mit einer Rückfrage ab (gruppierung_anlegen).',
@@ -299,7 +300,7 @@ void kursAenderungenRegistrieren(
     codeAusnahme: true,
     titel: 'Aktivität anlegen',
     beschreibung:
-        'Legt eine Aktivität an: ${MoodleZugang.schreibbareModule.where((t) => !missing.contains(t)).map((t) => '$t (${typName(t)})').join(", ")}. '
+        'Legt eine Aktivität an: ${artenMit(Aendern.alleEinstellungen).where((t) => !missing.contains(t)).map((t) => '$t (${typName(t)})').join(", ")}. '
         'Inhalt aus einem Ordner im Arbeitsordner (optional; Textseite und Textfeld brauchen '
         'ihn): <feld>.html (Textseite: page.html; sonst introeditor.html für die Beschreibung, '
         'Aufgabe zusätzlich activityeditor.html für die Arbeitsanweisungen), eingebundene '
@@ -319,7 +320,7 @@ void kursAenderungenRegistrieren(
         description: 'Zielabschnitt: seine id aus kurs_uebersicht',
       ),
       'typ': JsonSchema.string(
-        enumValues: MoodleZugang.anlegbareModule.where((t) => !missing.contains(t)).toList(),
+        enumValues: anlegbareArten.where((t) => !missing.contains(t)).toList(),
         description: 'Aktivitätstyp',
       ),
       'name': JsonSchema.string(

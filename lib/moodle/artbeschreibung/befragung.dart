@@ -11,6 +11,7 @@ const befragung = Artbeschreibung(
   modul: 'questionnaire',
   bezeichnung: 'Befragung',
   lesen: {'aktivitaet_lesen', 'befragung_lesen'},
+  eigeneWerkzeuge: {'befragung_lesen', 'befragung_aendern'},
   anlegen: Anlegen.aktivitaetAnlegen,
   aendern: Aendern.alleEinstellungen,
   einstellungen: {
@@ -40,5 +41,7 @@ const befragung = Artbeschreibung(
   nurInhalte: false,
   inAktivitaetsauswahl: true,
   wichtig: [],
+  sicherungstexte: [beschreibungstext],
+  ungeleseneTexte: 'Fragen',
   beleg: 'PoetOS/moodle-mod_questionnaire (MOODLE_503_STABLE): mod_form.php, classes/instance_admin.php, classes/gradebook.php',
 );

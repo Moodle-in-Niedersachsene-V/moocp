@@ -53,7 +53,6 @@ import 'browserliste.dart';
 import 'instanzadresse.dart';
 import 'wiederherstellung_regeln.dart';
 import 'course_badge_pages.dart';
-import 'positivliste/aktivitaeten.dart' as arten;
 import 'positivliste/dienste.dart' as moodle_dienste;
 import 'positivliste/erlaubt.dart';
 import 'positivliste/kursbadges.dart';
@@ -749,12 +748,6 @@ class MoodleZugang implements PositivStand {
   // Die Aufzählungen stehen bei ihren Regeln (positivliste/); hier die Namen,
   // unter denen Werkzeuge und Oberfläche sie kennen.
   static const Set<String> schreibendeDienste = moodle_dienste.schreibendeDienste;
-  static const Set<String> schreibbareModule = arten.schreibbareModule;
-  static const Map<String, Set<String>> optionsModule = arten.optionsModule;
-  static const Set<String> nurGruppenModule = arten.nurGruppenModule;
-  static const List<String> gruppenFelder = arten.gruppenFelder;
-  static const List<String> nurGruppenAenderbar = arten.nurGruppenAenderbar;
-  static const Set<String> anlegbareModule = arten.anlegbareModule;
   static const Set<String> kursAktionen = moodle_dienste.kursAktionen;
   static const Set<String> dynamischeFormulare = moodle_dienste.dynamischeFormulare;
 

@@ -113,7 +113,7 @@ void main() {
       expect(probe.abweichend, hasLength(4));
     });
 
-    test('löscht eine spätere Aktion das nach-Ziel, zählt nur die Spalte', () {
+    test('löscht eine spätere Aktion das nach-Ziel, zählt die Stelle danach', () {
       final nachher = [
         (1, 'ZZ Offen', <KanbanKarte>[]),
         (2, 'ZZ Fertig', [karte(12, 'ZZ B', 2)]),

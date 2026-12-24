@@ -297,19 +297,19 @@ bool _gleich(String gelesen, Object? soll) => _klartext(gelesen) == nameNormal('
 
 /// Ob eine spätere Aktion desselben Aufrufs das Ziel von aktionen[i] wieder
 /// ändert oder löscht -- dann zählt in der Probe nur deren Ergebnis.
-/// [eintrag]: der Schlüssel der Einträge (`notiz`). Nur für das Board.
-bool _ueberholt(List<Map<String, Object?>> aktionen, int i, String eintrag) {
+/// Nur für das Board; das Kanban rechnet den ganzen Endstand aus.
+bool _ueberholt(List<Map<String, Object?>> aktionen, int i) {
   final a = aktionen[i];
   String k(Map<String, Object?> x, String s) => '${x[s]}';
   for (final b in aktionen.skip(i + 1)) {
     if (!'${a['art']}'.endsWith('_neu') &&
         b['art'] == a['art'] &&
         k(b, 'spalte') == k(a, 'spalte') &&
-        k(b, eintrag) == k(a, eintrag)) {
+        k(b, 'notiz') == k(a, 'notiz')) {
       return true;
     }
     if (b['art'] == 'spalte_loeschen' && a['spalte'] != null && k(b, 'spalte') == k(a, 'spalte')) return true;
-    if (b['art'] == '${eintrag}_loeschen' && a[eintrag] != null && k(b, eintrag) == k(a, eintrag)) return true;
+    if (b['art'] == 'notiz_loeschen' && a['notiz'] != null && k(b, 'notiz') == k(a, 'notiz')) return true;
   }
   return false;
 }
@@ -352,7 +352,7 @@ Probe boardPruefen(
   };
   for (var i = 0; i < aktionen.length; i++) {
     final a = aktionen[i];
-    if (_ueberholt(aktionen, i, 'notiz')) continue;
+    if (_ueberholt(aktionen, i)) continue;
     // Die Notiz geht mit ihrer Spalte; das prüft spalte_loeschen.
     if (a['art'] == 'notiz_aendern' &&
         vorher.any((s) => geloescht.contains('${s.id}') && s.eigene.any((n) => '${n.$1}' == '${a['notiz']}'))) {

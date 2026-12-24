@@ -32,6 +32,9 @@ const Map<String, Einstellung> gemeinsam = {
   'coursecontentnotification': Einstellung.personen('Moodle benachrichtigt die Teilnehmenden über die Änderung.'),
   'gradecat': Einstellung.personen('Verschiebt die Bewertung in eine andere Kategorie; Kursnoten ändern sich.'),
   'gradepass': Einstellung.personen('Ändert, wer als bestanden gilt.'),
+  // Added to every activity form where competencies are switched on (tool_lp, not measured).
+  'competencies': Einstellung.personen('Ändert, welche Kompetenzen die Aktivität nachweist.'),
+  'competency_rule': Einstellung.personen('Ändert, was der Abschluss der Aktivität bei den Kompetenzen bewirkt.'),
   ...gruppenEinstellungen,
 };
 

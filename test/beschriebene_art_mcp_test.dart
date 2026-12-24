@@ -44,7 +44,7 @@ void main() {
           _zeile('neueditor', 'editor', '<textarea name="neueditor[text]">ZZ Verdeckt</textarea>'),
           _zeile('neuschalter', 'advcheckbox', '<input type="hidden" name="neuschalter" value="0">'
               '<input type="checkbox" name="neuschalter" value="1"${schalter == '1' ? ' checked' : ''}>'),
-          _zeile('neuzahl', 'float', '<input type="number" name="neuzahl" value="$zahl">'),
+          _zeile('neuzahl', 'float', '<input type="text" name="neuzahl" value="$zahl">'),
         ].join();
     doppel.modeditZusatz[_wiki] = () =>
         _wahl('wikimode', 'collaborative', const {'collaborative': 'Gemeinsam', 'individual': 'Persönlich'}) +

@@ -115,7 +115,8 @@ verhindert nur wenig:
 | `maxattempts`, `attemptreopenmethod` | wie oft nachgebessert werden darf und wer das öffnet |
 | `teamsubmission`, `teamsubmissiongroupingid`, `preventsubmissionnotingroup`, `requireallteammemberssubmit` | Gruppenabgabe: wer gemeinsam abgibt, ob es ohne Gruppe geht und ob alle einreichen müssen. Vorher klären, ob die Gruppen stehen |
 | `sendnotifications`, `sendlatenotifications`, `sendstudentnotifications` | wer E-Mails zu Abgaben und Bewertungen bekommt; die letzte benachrichtigt Lernende |
-| `blindmarking`, `markinganonymous` | Bewertende sehen keine Namen; gesperrt, sobald es Abgaben gibt |
+| `blindmarking` | anonyme Bewertung: Bewertende sehen keine Namen; gesperrt, sobald es Abgaben gibt |
+| `markinganonymous` | gibt bei anonymer Bewertung einzelne Bewertungen schon frei, bevor alle fertig sind; anonymisiert selbst nichts. Nur mit `blindmarking` und `markingworkflow` |
 | `hidegrader` | Lernende sehen nicht, wer bewertet hat |
 | `markingworkflow`, `markingallocation` | Bewertungsablauf mit Freigabestufen und Zuteilung: Lernende sehen Bewertungen erst nach der Freigabe; ohne Ablauf entfällt die Zuteilung |
 | `grade` | Bewertung: `{ "Typ": "Punkt", "Maximalpunkte": "20" }`. Schon vergebene Noten können umgerechnet werden |

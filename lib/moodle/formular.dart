@@ -358,7 +358,8 @@ String feldname(String k) => k.replaceFirst(RegExp(r'(\[\d+\]|_\d+)$'), '');
 // A secret reads only as set or not set, and is never set by the app.
 bool _ohneFreitext(dom.Element form, _Zeile z) =>
     z.steuer.every((s) => istGeheim(form, s)) ||
-    const {'selectyesno', 'date_selector', 'date_time_selector', 'duration'}.contains(z.typ) ||
+    // Moodle renders a number (float) as a text input.
+    const {'selectyesno', 'date_selector', 'date_time_selector', 'duration', 'float'}.contains(z.typ) ||
     // One checkbox or number; several checkboxes are a choice list.
     (z.steuer.length == 1 &&
         z.steuer.single.localName == 'input' &&

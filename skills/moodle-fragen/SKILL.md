@@ -322,6 +322,12 @@ Personendaten und keine Zugangsdaten.
 
 **Die Rückleseprobe ersetzt dein eigenes Nachlesen.** Das Werkzeug hat schon aus Moodle zurückgelesen und mit dem verglichen, was es schreiben sollte. `verified: true` heißt: angekommen. Lies dann nicht noch einmal, um zu prüfen. Ein gelesener Ordner zeigt nach dem Schreiben schon den neuen Stand, und die nächste Änderung baut auf ihm auf. Neu lesen musst du nur, wenn das Werkzeug es verlangt, wenn die Antwort etwas als „nicht geprüft" nennt, auf das es ankommt, oder wenn du sehen willst, wie es aussieht (`bildschirmfoto`). Bei `verified: false` nennt die Antwort, was abweicht.
 
+Bei Aktivitäten zählt dazu auch jede Einstellung, die sich ungewollt
+mitgeändert hat („übrige Felder unverändert (abweichend: …)“): Nenne sie der
+Lehrkraft, setze sie nicht eigenmächtig zurück. „Nichts gesendet: … weichen
+weitere vom Formular in Moodle ab“ heißt: Moodle ist unverändert; lies neu und
+plane neu.
+
 Meldet `aendern` „Ausgang unklar“, kann Moodle bereits gespeichert haben.
 Frage mit `aendern_status` und der genannten Vorgangsnummer lesend nach;
 wiederhole den Schreibauftrag nicht. Auch ein noch unveränderter Ausgangsstand

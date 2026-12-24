@@ -75,6 +75,10 @@ Was darin gilt:
 - **Gerecht prüfen.** Antworten wertgleich annehmen (0,5 und 1/2), das Kürzen nur verlangen, wenn es Lernziel ist — dann drei Rückmeldungen: richtig, richtig aber nicht gekürzt, falsch. Wo mehrere Lösungen richtig sind, prüfe die geforderte Eigenschaft, nicht eine Musterlösung.
 - **Nicht vorwegnehmen.** Was das Element live anzeigt, löst die Aufgabe nicht schon: Beim Zeichnen eines Rechtecks zeigt es die Seitenlängen, nicht die gesuchte Fläche.
 
+## Skript-Vorlagen eines Plugins
+
+Bringt ein zugelassenes Plugin ein festes Skript mit (sein Skill nennt die Vorlage), setzt du es mit `skript_einbauen` (cmid, vorlage, werte) – nie selbst abschreiben und nie mit `code_ausnahme`. Die Lehrkraft hat dem Code beim Zulassen zugestimmt. Nenne die Aktivität und die Werte im Plan, und gib ihr danach den Hinweis aus der Antwort weiter.
+
 ## Codeausnahme
 
 Manchmal braucht ein Element bewusst mehr, als der Rahmen erlaubt – Vollbild für einen Editor, der Fläche braucht (`allowfullscreen`), das Speichern eines Stands als Datei (`sandbox="allow-scripts allow-downloads"`) – oder eine Seite soll bewusst ein Skript tragen, etwa einen bereitgestellten Chatbot. Dafür nehmen die schreibenden Werkzeuge den Parameter `code_ausnahme` an: eine Begründung in einem Satz, warum genau hier eine Regel nicht gelten soll. Die App bricht dann nicht ab, sondern zeigt der Lehrkraft ein rotes Fenster mit jeder Fundstelle, was sie darf, und deiner Begründung, auf jeder Stufe der Bestätigungen. Nur ihr „Trotzdem ausführen“ gibt diesen einen Vorgang frei; beim nächsten Schreiben fragt die App wieder.

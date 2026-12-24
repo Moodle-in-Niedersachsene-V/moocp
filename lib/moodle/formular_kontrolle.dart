@@ -43,7 +43,8 @@ final _datumsteil = RegExp(r'^(.*)\[(day|month|year|hour|minute)\]$');
 
 bool _leererBaum(String wert) {
   try {
-    return jsonDecode(wert) case {'c': []};
+    if (jsonDecode(wert) case {'c': []}) return true;
+    return false;
   } on FormatException {
     return false;
   }

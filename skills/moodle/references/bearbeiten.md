@@ -43,6 +43,7 @@ neu lesen und die Änderung am neuen Stand noch einmal anbringen.
 | `book`, `quiz`, `qbank`, `checklist`, `questionnaire`, `wiki`, `board`, `kanban` | `introeditor.html` optional | — |
 | `forum` Forum | `introeditor.html` die Beschreibung, optional | — |
 | `choice` Abstimmung | `introeditor.html` die Frage, optional | — (Antwortoptionen als Einstellung `antwortoptionen`) |
+| `feedback` Feedback | `introeditor.html`, `page_after_submit_editor.html` (Seite nach der Abgabe), beide optional | — |
 
 Die häufigste Verwechslung: Der Inhalt einer Textseite gehört in `page.html`,
 nicht in `introeditor.html`. Bilder liegen immer in `dateien/` und stehen im
@@ -299,13 +300,28 @@ Vorlagen (`create`) und `removeafter` (löscht alte Antworten) setzt die App nic
 | `display` | Optionen neben- oder untereinander |
 | `completionsubmit` | Abschluss durch Abstimmen |
 
+### Feedback (`feedback`)
+
+| Schlüssel | Wofür, wann, was geschieht |
+|---|---|
+| `timeopen`, `timeclose` | Zeitraum zum Ausfüllen |
+| `anonymous` | anonym (Vorgabe) oder mit Namen: Ein Wechsel gilt für neue Abgaben; schon Begonnenes und Abgegebenes bleibt, wie es begonnen wurde, auch wenn die Seite dann „anonym“ zeigt. Darum vor dem Start entscheiden. Mit Namen zeigt Moodle der Lehrkraft auch, wer noch fehlt, anonyme Abgaben eingerechnet. Mit Namen nur auf ausdrücklichen Wunsch |
+| `multiple_submit` | mehrmals ausfüllen. Friert Moodle das Feld nach Abgaben ein, lehnt die App die Änderung ab; dass es änderbar ist, heißt nicht, dass es noch keine Abgaben gibt |
+| `email_notification` | Lehrkräfte bei jeder Abgabe benachrichtigen |
+| `autonumbering` | Fragen nummerieren |
+| `publish_stats` | Lernende sehen nach der Abgabe die Auswertung, auch über schon Abgegebenes; vorher ansprechen |
+| `site_after_submit` | Adresse, zu der der Weiter-Knopf nach der Abgabe führt; leer: zum Kurs |
+| `completionsubmit` | Abschluss durch Abgeben |
+
+Die Fragen stehen nicht im Formular; die App legt noch keine an. Sag der Lehrkraft, wo sie es tut: in der Aktivität unter „Fragen bearbeiten“.
+
 ### Forum (`forum`)
 
 Beiträge schreibt nicht `aendern`, sondern `forum_thema_anlegen` und `forum_antworten`. Die App liest dabei weder Beiträge noch Themenliste.
 
 | Schlüssel | Wofür, wann, was geschieht |
 |---|---|
-| `type` | Forumstyp: Standardforum, jede Person ein Thema, Fragen und Antworten (erst selbst schreiben, dann lesen), Blog, eine einzelne Diskussion. Ein bestehendes Forum auf „eine einzelne Diskussion“ stellt die App nicht um: Moodle überschriebe einen Beitrag. Ist es schon eins, setzt Moodle bei jedem Speichern den ersten Beitrag auf Name und Beschreibung des Forums und das angemeldete Konto als Verfasser: im Plan nennen |
+| `type` | Forumstyp: `general` Standardforum, `eachuser` jede Person ein Thema, `qanda` Fragen und Antworten (erst selbst schreiben, dann lesen), `blog`, `single` eine einzelne Diskussion. Ein bestehendes Forum auf „eine einzelne Diskussion“ stellt die App nicht um: Moodle überschriebe einen Beitrag. Ist es schon eins, setzt Moodle bei jedem Speichern den ersten Beitrag auf Name und Beschreibung des Forums und das angemeldete Konto als Verfasser: im Plan nennen |
 | `forcesubscribe` | Abonnement: bei „verbindlich“ und „automatisch“ abonniert Moodle die Teilnehmenden, und sie bekommen Mails; im Plan ansprechen |
 | `trackingtype` | ob ungelesene Beiträge markiert werden |
 | `duedate`, `cutoffdate` | Fälligkeit; nach dem letzten Termin sind keine Beiträge mehr möglich |

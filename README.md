@@ -141,6 +141,7 @@ Die Aktivitäten in dieser Tabelle kann die KI lesen, anlegen und ändern – Te
 | Fortschrittsliste\* | `checklist` | Einträge anlegen, ändern, ordnen, einrücken, löschen; aus Kursaktivitäten übernommene Einträge lesen, aus- und einblenden, als Pflicht oder optional setzen |
 | Befragung\* | `questionnaire` | Fragen anlegen, ändern, ordnen, löschen (Ja/Nein, Text, Absatz, Auswahl, Dropdown, Skala, Zahl, Datum, Zwischentext, Seitenumbruch); neu angelegt anonym. Antworten liest die App nie; gibt es welche, kommen nur noch neue Fragen dazu |
 | Abstimmung | `choice` | Beschreibung, Antwortoptionen mit Obergrenzen, Zeitraum und die übrigen Einstellungen. Antworten liest die App nie; sobald jemand abgestimmt hat, entfernt und leert sie keine Option mehr. Die Reihenfolge der Optionen ist die, in der sie angelegt wurden |
+| Feedback | `feedback` | Beschreibung, Seite nach der Abgabe und die Einstellungen (Zeitraum, Anonymität, mehrfaches Ausfüllen, Auswertung für Lernende). Die Fragen ändert die App noch nicht; Antworten liest sie nie |
 | Forum | `forum` | Beschreibung, Forumstyp, Abonnement, Fristen, Anhänge, Sperren und Bewertung. Beiträge liest die App dabei nie (zum Schreiben siehe unten). Ein bestehendes Forum stellt sie nicht auf „eine einzelne Diskussion“ um |
 | Wiki | `wiki` | Seiten mit Bildern und Dateien schreiben, Seiten löschen – nur gemeinsame Wikis ohne Gruppenmodus; kein interaktives Element und kein Video-Rahmen, Moodle entfernt Rahmen in Wikiseiten |
 | Board\* | `board` | Spalten und eigene Notizen – nicht im Einzelnutzermodus |

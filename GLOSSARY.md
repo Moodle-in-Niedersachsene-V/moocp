@@ -20,7 +20,7 @@ _Englisch_: activity type
 _Vermeiden_: Aktivitätstyp
 
 **Artbeschreibung**:
-Die Angaben zu einer unterstützten Aktivitätsart: was moocp an ihr lesen, anlegen und ändern darf und was eine Änderung bewirkt. Eine Aktivitätsart ohne Artbeschreibung heißt unbekannt ([E50](docs/adr/0050-umfang-je-aktivitaetsart.md)).
+Die Angaben zu einer unterstützten Aktivitätsart: was moocp an ihr lesen, anlegen und ändern kann und was eine Änderung bewirkt. Eine Aktivitätsart ohne Artbeschreibung heißt unbekannt ([E50](docs/adr/0050-umfang-je-aktivitaetsart.md)).
 _Englisch_: activity type description
 _Nicht zu verwechseln mit_: der Beschreibung einer Aktivität (ihr Text in Moodle).
 

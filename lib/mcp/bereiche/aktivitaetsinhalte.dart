@@ -3,6 +3,7 @@
 import 'package:mcp_dart/mcp_dart.dart';
 
 import '../../moodle/befragung.dart';
+import '../../moodle/feedback_questions.dart';
 import '../../moodle/bewertung.dart';
 import '../../moodle/board.dart';
 import '../../moodle/fortschrittsliste.dart';
@@ -224,6 +225,45 @@ void aktivitaetsinhalteRegistrieren(WerkzeugBereich bereich) {
     pflicht: ['cmid', 'name', 'aktionen'],
     zerstoerend: true,
     ausfuehren: (a) => changeQuestionnaire(
+      moodle,
+      freigaben,
+      cmid: zahl(a, 'cmid'),
+      name: text(a, 'name'),
+      actions: objekte(a['aktionen'], 'aktionen'),
+    ),
+  );
+
+  aufrufe.registrieren(
+    server,
+    'feedback_lesen',
+    titel: 'Feedback lesen',
+    beschreibung: 'Liest die Fragen eines Feedbacks (mod_feedback): id, Typ, Text, Pflicht, Optionen und Bedingungen -- '
+        'nie Antworten, Antwortende, Auswertungen oder deren Zahl. Nur lesen.',
+    parameter: {'cmid': cmidDer},
+    pflicht: ['cmid'],
+    nurLesen: true,
+    ausfuehren: (a) => readFeedbackQuestions(moodle, zahl(a, 'cmid')),
+  );
+
+  aufrufe.registrieren(
+    server,
+    'feedback_aendern',
+    titel: 'Feedback-Fragen ändern',
+    beschreibung:
+        'Ändert die Fragen eines Feedbacks nach EINER Freigabe (Einstellungen: aendern). aktionen, je {art, …}: '
+        'frage_neu {typ, text, kurzname?, pflicht?, …} (ans Ende); frage_aendern {frage, …} (Typ bleibt); loeschen '
+        '{frage} (endgültig); ordnen {reihenfolge: [alle ids]} (allein). typ und Zusatzangaben: auswahl {optionen, '
+        'darstellung? einfach|mehrfach|auswahlliste, waagerecht?, keine_angabe?, leere_ignorieren?}; skala {optionen: '
+        '[{wert, text}], darstellung? einfach|auswahlliste, …}; zahl {von?, bis?}; text {breite? 5…255, max_zeichen?}; '
+        'absatz {breite? 5…80, hoehe? 5…40}; info {art_der_angabe: zeitpunkt|kurs|kursbereich} (ohne pflicht); '
+        'beschriftung (text ist Text oder HTML, ohne kurzname und pflicht); seitenumbruch. Gibt es eine Abgabe oder '
+        'einen Seitenumbruch, löscht die App keine Frage (außer beschriftung) und ändert weder optionen, darstellung '
+        'noch art_der_angabe; das macht dann die Lehrkraft in Moodle. Seitenumbrüche entfernen, Bedingungen setzen, '
+        'Captcha, Vorlagen und Import kann die App nicht.',
+    parameter: {'cmid': cmidDer, 'name': nameSchema, 'aktionen': aktionenSchema},
+    pflicht: ['cmid', 'name', 'aktionen'],
+    zerstoerend: true,
+    ausfuehren: (a) => changeFeedbackQuestions(
       moodle,
       freigaben,
       cmid: zahl(a, 'cmid'),

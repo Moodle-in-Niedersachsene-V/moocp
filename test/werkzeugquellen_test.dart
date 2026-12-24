@@ -106,6 +106,8 @@ const _eingebaut = [
   'kanban_aendern',
   'befragung_lesen',
   'befragung_aendern',
+  'feedback_lesen',
+  'feedback_aendern',
   'bewertungsschema_lesen',
   'bewertungsschema_setzen',
   'forum_thema_anlegen',

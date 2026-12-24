@@ -1,14 +1,16 @@
 // Jedes Schreibwerkzeug besteht denselben Vertrag (#645). Die Fälle und die
 // Regeln für einen Eintrag stehen in hilfen/schreib_vertrag.dart.
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moocp/freigabe.dart';
 
 import 'hilfen/befragung_doppel.dart';
 import 'hilfen/board_doppel.dart';
+import 'hilfen/feedback_doppel.dart';
 import 'hilfen/fortschrittsliste_doppel.dart';
 import 'hilfen/schreib_vertrag.dart';
 
 void main() {
-  for (final v in [_board, _kanban, _befragung, _fortschrittsliste]) {
+  for (final v in [_board, _kanban, _befragung, _fortschrittsliste, _feedback]) {
     pruefeVertrag(v);
   }
 }
@@ -133,5 +135,40 @@ final _fortschrittsliste = Vertrag(
     {'art': 'aendern', 'eintrag': 2, 'text': 'ZZ Erst'},
     {'art': 'optional', 'eintrag': 2},
     {'art': 'aendern', 'eintrag': 2, 'text': 'ZZ Zuletzt'},
+  ],
+);
+
+final _feedback = Vertrag(
+  werkzeug: 'feedback_aendern',
+  cmid: feedbackCmid,
+  name: feedbackName,
+  // Deleting a question deletes its answers in Moodle: it asks on every level.
+  ab: Bestaetigungen.keine,
+  aufbau: () {
+    final d = FeedbackDoppel();
+    return (
+      doppel: d,
+      vonHand: () => d.item(1).fields = {...d.item(1).fields, 'name': 'ZZ Von Hand'},
+      mehrfachStand: () {
+        expect(d.item(1).fields['name'], 'ZZ Zuletzt');
+        expect(d.item(1).fields['required'], '0');
+      },
+    );
+  },
+  wege: {
+    'Formular': {'art': 'frage_aendern', 'frage': 1, 'text': 'ZZ Neu'},
+    'Anlege-Formular': {'art': 'frage_neu', 'typ': 'text', 'text': 'ZZ Neu'},
+    'Seitenumbruch': {'art': 'frage_neu', 'typ': 'seitenumbruch'},
+    'Löschen': {'art': 'loeschen', 'frage': 2},
+    'Dienst': {'art': 'ordnen', 'reihenfolge': [2, 1, 3]},
+  },
+  zwei: [
+    {'art': 'frage_aendern', 'frage': 1, 'text': 'ZZ Neu'},
+    {'art': 'loeschen', 'frage': 2},
+  ],
+  mehrfach: [
+    {'art': 'frage_aendern', 'frage': 1, 'text': 'ZZ Erst'},
+    {'art': 'frage_aendern', 'frage': 1, 'pflicht': false},
+    {'art': 'frage_aendern', 'frage': 1, 'text': 'ZZ Zuletzt'},
   ],
 );

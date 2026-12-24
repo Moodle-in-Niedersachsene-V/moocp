@@ -824,6 +824,19 @@ List<Gesetzt> einstellungenSetzen(dom.Element form, Felder f, Map<String, Object
   return aus;
 }
 
+/// The control [name] as [einstellungenSetzen] expects it: the key of its row
+/// and [value], or `{label: value}` if the row holds several controls. Null if
+/// the form offers no such control, for example because Moodle has frozen it.
+({String key, Object value})? settingOfControl(dom.Element form, String name, String value) {
+  for (final z in _zeilen(form)) {
+    for (final s in z.steuer) {
+      if (s.attributes['name'] != name) continue;
+      return (key: z.schluessel, value: z.steuer.length == 1 ? value : {beschriftung(s, form): value});
+    }
+  }
+  return null;
+}
+
 /// The course a subcourse (mod_subcourse) takes its grades from.
 const String targetCourseKey = 'refcourse';
 

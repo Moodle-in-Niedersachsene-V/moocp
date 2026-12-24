@@ -66,6 +66,7 @@ import 'wirkung_pruefen.dart';
 import 'senden.dart';
 import 'voraussetzungen.dart' show voraussetzungenStand, voraussetzungenStandSchluessel;
 import 'stack_skripte.dart';
+import 'submission_block.dart';
 import 'schreibdatensatz.dart';
 import 'seb.dart';
 export 'schreibdatensatz.dart' show normalisiert;
@@ -916,14 +917,16 @@ Future<({
   Map<String, Map<String, List<int>>> bereiche,
   Map<String, List<int>> dateien,
 })>
-quelleLesen(String? quelle, {required String kopf}) async {
+quelleLesen(String? quelle, {required String kopf, String? modul}) async {
   if (quelle == null) {
     return (felder: <String, String>{}, bereiche: <String, Map<String, List<int>>>{}, dateien: <String, List<int>>{});
   }
   final felder = felderIn(quelle);
   formelnPruefen(felder);
   final ordnerName = p.basename(quelle);
-  final befunde = [...codeImTextBefunde(felder, ort: (k) => '$ordnerName/$k.html', ordner: ordnerName)];
+  final befunde = [
+    ...codeImTextBefunde(felder, ort: (k) => '$ordnerName/$k.html', ordner: ordnerName, modul: modul),
+  ];
   final fehlend = {
     for (final h in felder.values)
       for (final n in eingebunden(h))
@@ -1068,7 +1071,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
         '{"kurs": Kursnummer, "name": "Kursname"}. Nichts angelegt.');
   }
   final quelle = ordner == null ? null : imArbeitsordner(ordner, arbeitsordner);
-  final inhalt = await quelleLesen(quelle, kopf: elementKopfFuer(moodle));
+  final inhalt = await quelleLesen(quelle, kopf: elementKopfFuer(moodle), modul: typ);
   Map<String, dynamic>? kartenVorlage;
   ({String svgcode, String placestore})? erwarteteKarte;
   if (typ == 'learningmap') {
@@ -1193,6 +1196,10 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
       setze(f.felder, 'svgcode', erwarteteKarte!.svgcode);
       setze(f.felder, 'placestore', erwarteteKarte!.placestore);
     }
+    if (typ == 'assign') {
+      checkSubmissionBlockSetup(
+          f.form, f.felder, inhalt.felder['introeditor'] ?? '', (file) => _elementText(inhalt.dateien[file]));
+    }
     setze(f.felder, 'visible', sichtbar ? '1' : '0');
     if (typ == 'choice') limitHinweis = choiceLimitHint(f.felder);
     if (typ == 'forum') subscriptionNote = _subscriptionNote(f.felder);
@@ -1236,13 +1243,15 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
         wo = istSammlung
             ? '${await kursBezeichnung(moodle, kurs)}, allgemeiner Abschnitt'
             : '${await kursBezeichnung(moodle, kurs)}, Abschnitt „${s.abschnitt.titel}"';
-        // Both checks need the empty form. A wrong target course stops here,
-        // before anyone is asked.
+        // These checks need the empty form. A wrong target course or settings that
+        // do not fit the submission block stop here, before anyone is asked.
         String? targetCourse;
         var anonymous = false;
+        final blockIntro = typ == 'assign' ? inhalt.felder['introeditor'] ?? '' : '';
         String? subscribes;
         final ungeprueft = ohneGepruefteWirkung(typ, einstellungen.keys);
-        if (typ == 'subcourse' || typ == 'questionnaire' || typ == 'choice' || typ == 'forum' || ungeprueft.isNotEmpty) {
+        if (typ == 'subcourse' || typ == 'questionnaire' || typ == 'choice' || typ == 'forum' ||
+            carriesSubmissionBlock(blockIntro) || ungeprueft.isNotEmpty) {
           final probe = await formularHolen(
               moodle, '/course/modedit.php?add=$typ&type=&course=$kurs&section=${s.abschnitt.nummer}&return=0&sr=0');
           final probeFields = [...probe.felder];
@@ -1250,6 +1259,10 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
           if (typ == 'subcourse') {
             einstellungenSetzen(probe.form, probeFields, {targetCourseKey: einstellungen[targetCourseKey]});
             targetCourse = targetCourseText(probe.form, probeFields);
+          } else if (typ == 'assign') {
+            einstellungenSetzen(probe.form, probeFields, einstellungen);
+            checkSubmissionBlockSetup(
+                probe.form, probeFields, blockIntro, (file) => _elementText(inhalt.dateien[file]));
           } else if (typ == 'choice') {
             einstellungenSetzen(probe.form, probeFields, einstellungen);
           } else if (typ == 'forum') {
@@ -1615,8 +1628,10 @@ bool _dateienGeaendert(String quelle, String stand) {
       !b.containsKey(e.key) || !gleicheBytes(e.value, b[e.key]!));
 }
 
+String? _elementText(List<int>? bytes) => bytes == null ? null : utf8.decode(bytes, allowMalformed: true);
+
 /// Das Hauptformular aus dem gespeicherten Stand (`.stand`-Ordner); null, wenn es fehlt.
-dom.Element? _gespeichertesFormular(String stand) {
+dom.Element? gespeichertesFormular(String stand) {
   final datei = File(p.join(stand, 'formular.html'));
   return datei.existsSync()
       ? hauptformular(html_parser.parse(datei.readAsStringSync()))
@@ -1634,7 +1649,7 @@ void _pruefeStand(
   Iterable<String> einstellungen, {
   bool nurGruppeneinstellungen = false,
 }) {
-  final vorher = _gespeichertesFormular(stand);
+  final vorher = gespeichertesFormular(stand);
   final werte = vorher == null ? <MapEntry<String, String>>[] : formularFelder(vorher);
   final vorherModul = wertIn(werte, 'modulename');
   final nurGruppen = artenMit(Aendern.nurGruppen);
@@ -1881,9 +1896,9 @@ Future<Aenderung?> _vorbereiten(
   final vorgang = Schreibdatensatz(moodle, ziel);
   if (vorgang.offen) throw MoodleFehler(vorgang.hinweis);
   final stand = p.join(quelle, '.stand');
-  final gespeichertesFormular = _gespeichertesFormular(stand);
-  final gespeicherteArt = gespeichertesFormular == null ? null :
-      wertIn(formularFelder(gespeichertesFormular), 'modulename');
+  final gespeichert = gespeichertesFormular(stand);
+  final gespeicherteArt = gespeichert == null ? null :
+      wertIn(formularFelder(gespeichert), 'modulename');
   if (artenMit(Aendern.nurOptionen).contains(gespeicherteArt) &&
       _dateienGeaendert(quelle, stand)) {
     throw MoodleFehler('${typName(gespeicherteArt)}: Bilder und Dateien ändern wird nicht unterstützt. Nichts gespeichert.');
@@ -1948,6 +1963,7 @@ Future<Aenderung?> _vorbereiten(
     feldart: istFrage ? Feldart.frage : Feldart.kursinhalt,
     ort: (k) => '$ordnerName/$k.html',
     ordner: ordnerName,
+    modul: ziel.art == Zielart.aktivitaet ? gespeicherteArt : null,
   );
   final codeBefunde = [...text];
   codeBefunde.addAll(elementeVorbereiten(quelle, lokal, elementKopfFuer(moodle), stand: stand));
@@ -2064,6 +2080,9 @@ Future<Aenderung?> _vorbereiten(
   gruppierungPruefen(vorab.form, einstellungen['groupingid'], vorab.kurs);
   final probeFelder = [...vorab.felder];
   final probeSetzen = einstellungenSetzen(vorab.form, probeFelder, einstellungen);
+  if (vorab.modul == 'assign' && (zuSchreiben.contains('introeditor') || einstellungen.isNotEmpty)) {
+    checkSubmissionBlockSetup(vorab.form, probeFelder, lokal['introeditor'] ?? '', (file) => _elementText(dateien[file]));
+  }
   if (ziel.art == Zielart.aktivitaet) {
     loeschenZulassen(vorab.modul, vorab.form, probeSetzen, probeFelder,
         url: '${moodle.basis}/course/modedit.php?update=${ziel.id}');
@@ -3119,6 +3138,22 @@ Future<(String, bool)> aendernMitErgebnis(
   Map<String, Object?> einstellungen = const {},
   bool neuSpeichern = false,
 }) async {
+  final outcome = await aendernMitAusgang(moodle, freigaben,
+      ordner: ordner, arbeitsordner: arbeitsordner, einstellungen: einstellungen, neuSpeichern: neuSpeichern);
+  return (outcome.text, outcome.verified);
+}
+
+/// [aendernMitErgebnis] that also tells whether Moodle has taken the change:
+/// `executed` is false after a refused or expired approval, a changed folder, a
+/// rejected or unclear request, or with nothing to change.
+Future<({String text, bool verified, bool executed})> aendernMitAusgang(
+  MoodleZugang moodle,
+  Freigaben freigaben, {
+  required String ordner,
+  required String arbeitsordner,
+  Map<String, Object?> einstellungen = const {},
+  bool neuSpeichern = false,
+}) async {
   final quelle = imArbeitsordner(ordner, arbeitsordner);
   final ziel = Formularziel.ausOrdner(quelle);
   final schluessel = ordnerSchluessel(ziel, arbeitsordner);
@@ -3126,11 +3161,11 @@ Future<(String, bool)> aendernMitErgebnis(
   // An activity moocp has no description for (E50): its form is never saved.
   if (ziel.art == Zielart.aktivitaet) {
     final stand = p.join(quelle, '.stand');
-    final form = _gespeichertesFormular(stand);
+    final form = gespeichertesFormular(stand);
     final modul = form == null ? null : wertIn(formularFelder(form), 'modulename');
     if (modul != null && artbeschreibung(modul) == null) {
       final vorher = felderIn(stand), jetzt = felderIn(quelle);
-      return nameUndGruppenmodusAendern(
+      final (text, verified) = await nameUndGruppenmodusAendern(
         moodle,
         freigaben,
         quelle: quelle,
@@ -3143,6 +3178,7 @@ Future<(String, bool)> aendernMitErgebnis(
             jetzt.entries.any((e) => normalisiert(vorher[e.key] ?? '') != normalisiert(e.value)) ||
             _dateienGeaendert(quelle, stand),
       );
+      return (text: text, verified: verified, executed: verified);
     }
   }
 
@@ -3221,21 +3257,33 @@ Future<(String, bool)> aendernMitErgebnis(
         aktuellesGesetzt: () => gesetzt,
       ),
     );
-    return (ergebnis.text, ergebnis.verified);
+    return (
+      text: ergebnis.text,
+      verified: ergebnis.verified,
+      executed: ergebnis.aktionen.contains(Aktionsstatus.ausgefuehrt),
+    );
   } on _KeineAenderung {
-    return ('Keine Änderung gegenüber dem Stand beim Lesen -- nichts geschrieben.', true);
+    return (
+      text: 'Keine Änderung gegenüber dem Stand beim Lesen -- nichts geschrieben.',
+      verified: true,
+      executed: false,
+    );
   } on _OrdnerGeaendert catch (e) {
     return (
-      'Nicht gespeichert: Der Ordner ${e.ordner} wurde während der Freigabe neu gelesen oder '
+      text: 'Nicht gespeichert: Der Ordner ${e.ordner} wurde während der Freigabe neu gelesen oder '
           'verändert; die freigegebene Änderung gibt es dort nicht mehr. Der Ordner und Moodle sind '
           'unverändert. Neu lesen und die Änderung noch einmal machen.',
-      false,
+      verified: false,
+      executed: false,
     );
   } on SchutzPruefung catch (e) {
     if (!nachFreigabe || geplant == null) rethrow;
     // Übergabe läuft nach dem Ende von schreibvorgang unter einer neuen
     // Ordnersperre; die Freigabe ist bereits erteilt.
-    return ordnerSperre(schluessel, () => _uebergeben(moodle, freigaben, geplant!, arbeitsordner, e));
+    final (text, verified) =
+        await ordnerSperre(schluessel, () => _uebergeben(moodle, freigaben, geplant!, arbeitsordner, e));
+    // Only a confirmed handover says that the teacher has saved it by hand.
+    return (text: text, verified: verified, executed: verified);
   }
 }
 

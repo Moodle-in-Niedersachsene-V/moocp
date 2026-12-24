@@ -110,6 +110,7 @@ const _eingebaut = [
   'feedback_aendern',
   'bewertungsschema_lesen',
   'bewertungsschema_setzen',
+  'abgabebaustein_setzen',
   'forum_thema_anlegen',
   'forum_antworten',
   'test_lesen',

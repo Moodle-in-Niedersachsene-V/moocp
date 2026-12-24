@@ -99,7 +99,8 @@ void main() {
         {'art': 'karte_neu', 'spalte': 1, 'titel': 'ZZ C'},
       ], vorher, nachher);
       expect(probe.ok, isTrue, reason: probe.text);
-      expect(probe.gesamt, 6);
+      // Eine Prüfung je berührter Spalte und Karte, nicht je Aktion.
+      expect(probe.gesamt, 4);
     });
 
     test('falsche Stelle und Verbliebenes sind Abweichungen', () {

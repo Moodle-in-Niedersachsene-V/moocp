@@ -15,19 +15,25 @@ moocp soll möglichst alle Aktivitätsarten unterstützen. Naheliegend wäre, je
 
 ## Entscheidung
 
-**Unbekannt oder beschrieben.** Für jede unterstützte Aktivitätsart gibt es eine **Artbeschreibung**: Sie sagt, was moocp an ihr lesen, anlegen und ändern darf. Jede andere Aktivitätsart ist unbekannt.
+**Unbekannt oder beschrieben.** Für jede unterstützte Aktivitätsart gibt es eine **Artbeschreibung**: Sie sagt, was moocp an ihr lesen, anlegen und ändern kann und was eine Änderung bewirkt. Jede andere Aktivitätsart ist unbekannt.
 
 | | Unbekannte Aktivitätsart | Beschriebene Aktivitätsart |
 |---|---|---|
 | Verschieben, Sichtbarkeit, Duplizieren, Löschen | ja | ja |
 | Voraussetzungen | ja, über `voraussetzungen_setzen` (E3) | ja |
 | Name und Gruppenmodus | ja, über Moodles eigene Aktionen, die nur diesen einen Wert ändern | ja |
-| Weitere Einstellungen | nein | nur die in der Artbeschreibung genannten |
+| Weitere Einstellungen | nein | ja, außer gesperrten |
 | Anlegen | nein | wenn die Artbeschreibung es vorsieht |
 
-**Was nicht genannt ist, bleibt zu.** Bringt ein Moodle-Update ein neues Feld mit, nennt moocp der KI nur dessen Beschriftung als Lücke (A6). Wert und Auswahlmöglichkeiten gibt es nicht aus, auch nicht in abgelegten Dateien, denn dort können Namen von Personen stehen (A1). Lesen und ändern lässt sich das Feld erst, wenn jemand geprüft hat, was es enthält und bewirkt, und es in der Artbeschreibung steht. Bei unbekannten Aktivitätsarten gilt das für alle Felder außer denen, die Moodle bei jeder Aktivität gleich anbietet, etwa Name, Beschreibung und Gruppenmodus. So bleibt die Regel auch bei künftigen Moodle-Versionen und Plugins sicher.
+**Bei beschriebenen Aktivitätsarten berät der Skill, und die App sperrt nur, was schadet.** Der Skill sagt zu den Einstellungen, wofür sie da sind und worauf zu achten ist; wo Moodles Beschriftung für sich spricht, reicht sie. So weiß die KI, was sie tut, und kann die Lehrkraft beraten. Die Entscheidung trifft die Lehrkraft. Die App verhindert, was nachweislich Daten von Lernenden löscht: Einen Hinweis im Skill kann die KI übersehen, und gelöschte Daten sind weg.
 
-**Jede Einstellung hat eine Wirkung**, nachgesehen im Quelltext der Aktivitätsart, vor allem in ihrer Funktion `<art>_update_instance`:
+**Steht eine Einstellung nicht in der Artbeschreibung,** etwa weil ein Moodle-Update sie neu mitbringt, bleibt sie änderbar. Freigabe und Antwort sagen dann „Wirkung nicht geprüft“. Eine Ausnahme gilt für Auswahllisten und Freitexte, die nicht beschrieben sind: Dort können Namen von Personen stehen (A1). moocp nennt nur ihre Beschriftung und ändert sie nicht, bis jemand nachgesehen hat, was sie enthalten.
+
+**Nachgesehen wird beim Entwickeln,** nicht von der KI im Gespräch mit der Lehrkraft: zuerst am Moodle-Quelltext, dann im Testkurs. Die Artbeschreibung nennt den Beleg und was daran nicht belegt ist; so lässt es sich im Pull Request nachprüfen.
+
+**Unbekannte Aktivitätsarten bleiben bei Name und Gruppenmodus.** Ihr Formular hat niemand angesehen; es zu speichern, hätte alle Gefahren von oben. Von ihren Feldern liest moocp nur, was Moodle bei jeder Aktivität gleich anbietet, etwa Name, Beschreibung und Gruppenmodus. Die übrigen nennt es mit ihrer Beschriftung als Lücke (A6), ohne Wert und Auswahlmöglichkeiten, auch in abgelegten Dateien.
+
+**Jede beschriebene Einstellung hat eine Wirkung**, nachgesehen im Quelltext der Aktivitätsart, vor allem in ihrer Funktion `<art>_update_instance`:
 
 | Wirkung | Was moocp tut | Beispiel |
 |---|---|---|
@@ -38,7 +44,7 @@ moocp soll möglichst alle Aktivitätsarten unterstützen. Naheliegend wäre, je
 
 Ob es schon Daten gibt, liest moocp nur am Formular ab, nie an den Daten selbst: Bei der Abstimmung friert Moodle „Mehrfachauswahl“ ein, sobald jemand geantwortet hat. Kennt eine Aktivitätsart kein solches Zeichen, bleibt die Einstellung gesperrt.
 
-**Letzte Kontrolle vor dem Absenden.** Der Moodle-Zugang vergleicht, was gesendet werden soll, mit dem frisch geladenen Formular. Weicht mehr ab als die freigegebenen Einstellungen, sendet er nicht. Diese Kontrolle hängt nicht am Werkzeug und fängt deshalb auch Fehler in moocp selbst ab.
+**Letzte Kontrolle vor dem Absenden.** Der Moodle-Zugang vergleicht, was gesendet werden soll, mit dem frisch geladenen Formular. Weicht mehr ab als die Einstellungen, die geändert werden sollen, sendet er nicht. Diese Kontrolle hängt nicht am Werkzeug und fängt deshalb auch Fehler in moocp selbst ab.
 
 **Rückleseprobe für das ganze Formular.** Nach dem Speichern prüft moocp bei jeder Aktivitätsart auch, dass alle übrigen Einstellungen unverändert sind.
 
@@ -52,6 +58,8 @@ Ob es schon Daten gibt, liest moocp nur am Formular ab, nie an den Daten selbst:
 
 - **Jedes Formular speichern, wenn das Zurücklesen stimmt:** Das Zurücklesen kann nicht zeigen, was Moodle an Daten von Lernenden gelöscht hat.
 - **Bei unbekannten Aktivitätsarten auch die Beschreibung ändern:** Dafür müsste das ganze Formular gespeichert werden, mit allen Gefahren oben. Für Name und Gruppenmodus hat Moodle eigene Aktionen.
-- **Alles erlauben und nur Gefährliches sperren:** Eine Sperrliste kennt nur, was schon jemand geprüft hat. Ein neues Feld wäre offen, bis es Schaden anrichtet.
+- **Bei beschriebenen Aktivitätsarten nur geprüfte Einstellungen zulassen:** Das nähme Lehrkräften harmlose Einstellungen, nur weil sie noch niemand eingetragen hat. Dafür ist in Kauf genommen, dass bei einer neuen, noch nicht nachgesehenen Einstellung nur der Hinweis „Wirkung nicht geprüft“ warnt.
+- **Nur im Skill beraten und nichts sperren:** Ein Hinweis im Skill verhindert nicht, dass Antworten von Lernenden gelöscht werden.
+- **Auch bei unbekannten Aktivitätsarten alle Einstellungen zulassen:** Dort warnt weder ein Skill noch eine Sperre.
 - **Vor dem Ändern nachsehen, ob es Antworten gibt:** Das hieße, Daten von Lernenden zu lesen (A1).
 - **Externes Tool und BigBlueButton gleich beschreiben:** Schlüssel und Namen im Formular brauchen erst eine eigene Lösung. Bis dahin gelten beide als unbekannt.

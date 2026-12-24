@@ -1,5 +1,7 @@
-// Positivliste, Bereich Aktivitäten (E3): Formulare lesen, anlegen und speichern,
-// samt den Aufzählungen der Aktivitätsarten.
+// Positivliste, Bereich Aktivitäten (E3): Formulare lesen, anlegen und speichern.
+// Die Modulnamen hier öffnen die Adressen und sonst nichts; was an einer Art
+// lesbar und änderbar ist, sagt ihre Artbeschreibung (E50), die keine Adresse
+// öffnet. Ein Test hält die Namen auf beiden Seiten gleich.
 import '../browserliste.dart' show istZahl;
 import 'erlaubt.dart';
 
@@ -19,40 +21,11 @@ const Set<String> schreibbareModule = {
   'checklist', 'wiki', 'board', 'kanban', 'url', 'resource', 'subcourse', 'questionnaire',
 };
 
-/// Nur bestehende Formulare: kein Anlegen und keine Dateiverwaltung.
-/// Werte und Auswahloptionen werden aus dem jeweiligen Formular ermittelt.
-/// Bei `choicegroup` ist `generallimitation` bewusst ausgeschlossen: Moodle
-/// speichert das Feld nicht; im Browser füllt es nur per Schaltfläche die
-/// versteckten `group_<id>_limit`-Felder. Die setzt `gruppenlimits`
-/// (formular.dart), nur für die ausgewählten Gruppen; die Auswahl selbst
-/// setzt `gruppenauswahl` aus Gruppen, die es im Kurs schon gibt.
-const Map<String, Set<String>> optionsModule = {
-  'choicegroup': {'name', 'showdescription', 'multipleenrollmentspossible',
-    'maxenrollments', 'showresults', 'publish', 'allowupdate', 'showunanswered',
-    'onlyactive', 'limitanswers', 'sortgroupsby',
-    'defaultgroupdescriptionstate', 'timerestrict', 'timeopen', 'timeclose',
-    'groupmode', 'groupingid', 'gruppenauswahl', 'gruppenlimits',
-    'availabilityconditionsjson'},
-  'lightboxgallery': {'name', 'showdescription', 'perpage', 'captionfull',
-    'captionpos', 'sortby', 'autoresizegroup', 'resize', 'comments', 'ispublic', 'extinfo',
-    'availabilityconditionsjson'},
-};
+/// Nur bestehende Formulare speichern: kein Anlegen.
+const Set<String> optionsModule = {'choicegroup', 'lightboxgallery'};
 
-/// Aktivitätstypen, bei denen `aendern` ausschließlich Gruppenmodus,
-/// Gruppierung und Voraussetzungen ändert -- keine Texte, Dateien oder
-/// anderen Einstellungen, kein Anlegen. Ein Typ kommt erst hinein, wenn sein Formular so im
-/// Testkurs gemessen ist (E33). Die Positivliste und die Prüfungen in
-/// formular_schreiben.dart richten sich nach dieser einen Stelle.
+/// Speichern nur bestehender Formulare, mit Gruppenmodus und Gruppierung (E33).
 const Set<String> nurGruppenModule = {'collabora'};
-
-/// Die Gruppenfelder eines Aktivitätsformulars.
-const List<String> gruppenFelder = ['groupmode', 'groupingid'];
-
-/// Die Einstellungen, die bei [nurGruppenModule] geändert werden dürfen.
-const List<String> nurGruppenAenderbar = [
-  ...gruppenFelder,
-  'availabilityconditionsjson',
-];
 
 /// Module, die das allgemeine Werkzeug anlegen kann. Lernlandkarten
 /// verwenden ihr eigenes, separat geprüftes Änderungswerkzeug.
@@ -105,7 +78,7 @@ final List<Erlaubt> aktivitaetRegeln = List.unmodifiable([
       return istZahl(wertIn(f, 'course')) &&
           (schreibbareModule.contains(modul) &&
                   wertIn(f, '_qf__mod_${modul}_mod_form') != null ||
-              optionsModule.containsKey(modul) &&
+              optionsModule.contains(modul) &&
                   wertIn(f, '_qf__mod_${modul}_mod_form') != null &&
                   istNummer(wertIn(f, 'update')) ||
               nurGruppenModule.contains(modul) &&

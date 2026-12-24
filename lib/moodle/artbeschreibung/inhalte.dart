@@ -10,6 +10,9 @@ Artbeschreibung _inhalt(
   String modul,
   String bezeichnung, {
   Set<String> lesen = const {'aktivitaet_lesen'},
+  Set<String> eigeneWerkzeuge = const {},
+  List<Sicherungstext> sicherungstexte = const [beschreibungstext],
+  String? ungeleseneTexte,
   Map<String, Einstellung> einstellungen = const {},
   Map<String, Einstellung> muster = const {},
   Set<String> inhaltsfelder = const {'introeditor'},
@@ -20,6 +23,7 @@ Artbeschreibung _inhalt(
       modul: modul,
       bezeichnung: bezeichnung,
       lesen: lesen,
+      eigeneWerkzeuge: eigeneWerkzeuge,
       anlegen: Anlegen.aktivitaetAnlegen,
       aendern: Aendern.alleEinstellungen,
       einstellungen: {...gemeinsam, ...einstellungen},
@@ -31,6 +35,8 @@ Artbeschreibung _inhalt(
       nurInhalte: true,
       inAktivitaetsauswahl: inAktivitaetsauswahl,
       wichtig: const [],
+      sicherungstexte: sicherungstexte,
+      ungeleseneTexte: ungeleseneTexte,
       beleg: 'mod/$modul: mod_form.php, lib.php (${modul}_update_instance)',
     );
 
@@ -38,6 +44,10 @@ final textseite = _inhalt(
   'page',
   'Textseite',
   inhaltsfelder: const {'introeditor', 'page'},
+  sicherungstexte: const [
+    beschreibungstext,
+    (element: 'content', formular: 'page[text]', anzeige: 'Seiteninhalt'),
+  ],
   pflichtfeld: 'page',
   einstellungen: const {
     'display': _darstellung,
@@ -100,6 +110,8 @@ final buch = _inhalt(
   'book',
   'Buch',
   lesen: const {'aktivitaet_lesen', 'buch_lesen'},
+  eigeneWerkzeuge: const {'buch_lesen', 'buch_ordnen', 'buchkapitel_anlegen', 'buchkapitel_loeschen', 'buchkapitel_verschieben', 'buchkapitel_sichtbarkeit_setzen'},
+  ungeleseneTexte: 'Kapitel',
   einstellungen: const {'numbering': _darstellung, 'customtitles': _darstellung},
 );
 

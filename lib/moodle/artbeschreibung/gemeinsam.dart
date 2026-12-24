@@ -3,6 +3,12 @@
 // sind aus dem Quelltext abgeleitet, nicht an jedem Formular gemessen.
 import 'artbeschreibung.dart';
 
+/// Die Gruppenfelder eines Aktivitätsformulars.
+const List<String> gruppenFelder = ['groupmode', 'groupingid'];
+
+const Sicherungstext beschreibungstext =
+    (element: 'intro', formular: 'introeditor[text]', anzeige: 'Beschreibung');
+
 const sichtbarkeit = Einstellung.personen('Lernende sehen die Aktivität oder sehen sie nicht mehr.');
 const gruppen = Einstellung.personen('Ändert, wer wessen Beiträge in der Aktivität sieht.');
 const voraussetzungen = Einstellung.personen('Ändert, wer die Aktivität öffnen kann.');

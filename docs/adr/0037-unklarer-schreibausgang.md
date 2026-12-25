@@ -24,6 +24,10 @@ Ohne Fund oder bei einem Fehler beim Lesen beendet die eindeutige Schreibantwort
 
 Verworfen: die Forumsübersicht oder die Diskussionsseite laden (fremde Beiträge und Namen), das Gegenlesen durch die KI (der Inhalt ginge an sie).
 
+### Glossarbegriffe: keine Rückleseprobe
+
+`glossar_einspielen` liest nach dem Einspielen nichts zurück: Alle Seiten und Dienste, die Einträge eines Glossars zeigen, liefern auch fremde Einträge und Namen (A1), oder sie verlangen ein Webservice-Token. Als Nachweis zählt allein die Antwortseite von `mod/glossary/import.php`. Von ihr liest die App die Zahlen (gesamt, eingespielt) und die abgelehnten Begriffe, soweit sie aus dem eigenen Auftrag stammen; anderer Text der Seite geht weder an die KI noch ins Protokoll. Der Vorgang ist dann „angenommen“, `verified` bleibt false, der Inhalt heißt „nicht geprüft“. Welche Begriffe eingespielt wurden, nennt die Antwort nur, wenn Zahlen und abgelehnte Begriffe zum Auftrag passen. Zeigt Moodle das Importformular erneut oder antwortet mit 403, ist nichts gespeichert. Jede andere Antwort ohne Zahlen, ein Abbruch oder HTTP ab 500 sperrt das Glossar; nichts wird wiederholt.
+
 ## Verworfen
 
 Ein höheres Zeitlimit oder eine automatische Wiederholung ersetzt keinen Zustandsnachweis und könnte einen bereits ausgeführten Vorgang doppelt ausführen. Eine Sperre nur im Arbeitsordner ginge beim erneuten Lesen oder Neustarten verloren. Eine Sperre ohne Ausweg (jeder Fehler nach dem Beginn des Vorgangs) sperrte Objekte nach gewöhnlichen Prüffehlern auf Dauer. Ein Zeitablauf, der die Sperre von selbst löst, wäre ein Nachweis ohne Nachweis: Moodle könnte den Auftrag danach noch ausführen.

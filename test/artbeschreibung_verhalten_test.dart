@@ -22,6 +22,7 @@ void main() {
       },
       'wiki': {'wiki_lesen', 'wikiseite_schreiben', 'wikiseite_loeschen'},
       'forum': {'forum_thema_anlegen', 'forum_antworten'},
+      'glossary': {'glossar_einspielen'},
       'quiz': {
         'test_lesen', 'test_aendern', 'test_ueberschreibungen_lesen', 'test_ueberschreibung_setzen',
         'test_ueberschreibung_loeschen',

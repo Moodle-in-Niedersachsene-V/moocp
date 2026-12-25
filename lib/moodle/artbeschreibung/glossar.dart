@@ -1,5 +1,6 @@
 // Glossar: die Aktivität und ihre Einstellungen. Einträge, Kategorien und
-// Kommentare liest die App nicht (A1; das Einspielen von Begriffen ist #325).
+// Kommentare liest die App nicht (A1); Begriffe spielt sie nur ein
+// (glossar_einspielen, glossar_import.dart).
 // glossary_update_instance löscht nichts: Ohne Kommentare oder Bewertung bleibt
 // das Gespeicherte liegen. Mit „Sofort freigeben“ gibt es bei jedem Speichern
 // alle wartenden Einträge frei. „globalglossary“ zeigt das Formular nur mit dem
@@ -16,7 +17,7 @@ const glossar = Artbeschreibung(
   modul: 'glossary',
   bezeichnung: 'Glossar',
   lesen: {'aktivitaet_lesen'},
-  eigeneWerkzeuge: {},
+  eigeneWerkzeuge: {'glossar_einspielen'},
   anlegen: Anlegen.aktivitaetAnlegen,
   aendern: Aendern.alleEinstellungen,
   einstellungen: {

@@ -84,9 +84,9 @@ String insertSubmissionBlock(String html) {
   return '${html.trimRight()}\n$_currentBlock';
 }
 
-// The two messages an element may send, in exactly the wording of the
-// documented contract (docs/plugins/abgabe-aus-elementen.md). The state is a plain name,
-// so that nothing else can stand in the message.
+// The three messages an element may send, in exactly the wording of the
+// documented contract (docs/plugins/abgabe-aus-elementen.md). State and flag are
+// plain names, so that nothing else can stand in the message.
 const String _prefix = r'(?<![\w$.])(?:window\s*\.\s*)?';
 const String _post = '$_prefix'
     r'parent\s*\.\s*postMessage\s*\(\s*\{\s*moocpSubmission\s*:\s*1\s*,\s*type\s*:\s*';
@@ -96,10 +96,15 @@ const String _submit = '$_post(?:\'submit\'|"submit")'
     r'\s*,\s*state(?:\s*:\s*[A-Za-z_$][\w$]*)?'
     '$_target';
 
+const String _changes = '$_post(?:\'changes\'|"changes")'
+    r'\s*,\s*open(?:\s*:\s*[A-Za-z_$][\w$]*)?'
+    '$_target';
+
 /// [code] without the messages of the submission channel.
 String withoutSubmissionMessages(String code, {required ElementMuster muster}) => code
     .replaceAll(muster(_register, true, false, false), 'void 0')
-    .replaceAll(muster(_submit, true, false, false), 'void 0');
+    .replaceAll(muster(_submit, true, false, false), 'void 0')
+    .replaceAll(muster(_changes, true, false, false), 'void 0');
 
 // Counting is wider than allowing: `self.parent` and the like reach the block as
 // well, so they count as an element that hands in.

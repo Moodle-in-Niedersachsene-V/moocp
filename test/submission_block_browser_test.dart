@@ -144,6 +144,7 @@ class _Site {
 
   /// Presses the button in the frame number [index] as a person would.
   Future<void> press({int index = 0}) async {
+    await value('document.querySelectorAll("iframe")[$index].scrollIntoView({ block: "center" })');
     final rect = jsonDecode('${await value('JSON.stringify((function (r) { return [r.left, r.top]; })'
         '(document.querySelectorAll("iframe")[$index].getBoundingClientRect()))')}') as List;
     // The browser drops clicks until it has painted the page once.
@@ -332,17 +333,73 @@ void main() {
       await _site.until('$_field === ${jsonEncode(_saved(_b))}');
     });
 
-    test('shows its hint above the element, even before the element has registered', () async {
+    test('shows the way to saving at the button of Moodle, before the element has registered, and never presses it',
+        () async {
       final element = Completer<void>();
       _site
         ..elementAfter = element.future
         ..before = _keep(_a);
       await _site.open(query: '&action=editsubmission');
-      expect(await _site.wait('alert alert-info'), contains('noch nicht gespeichert'));
+      expect(await _site.wait('alert alert-info'),
+          allOf(contains('noch nicht gespeichert'), contains('„Änderungen sichern“')));
       expect(_site.all('element'), isEmpty);
-      expect(await _site.value('document.querySelector(".alert").nextElementSibling.tagName'), 'IFRAME');
+      expect(await _site.value('document.querySelector(".alert").nextElementSibling.dataset.groupname'), 'buttonar');
+      await _site.until('(function (r) { return r.top >= 0 && r.bottom <= innerHeight; })'
+          '(document.querySelector("[name=submitbutton]").getBoundingClientRect())');
       element.complete();
       expect(await _site.wait('element'), _load(_a, canSubmit: true));
+      expect(_site.all('sent'), isEmpty);
+    });
+
+    test('shows the hint above the element where the save button is not recognised', () async {
+      _site
+        ..before = _keep(_a)
+        ..edit = (intro) => assignEditPage(intro, saveButton: false);
+      await _site.open(query: '&action=editsubmission');
+      expect(await _site.wait('alert alert-info'), contains('Knöpfen von Moodle'));
+      expect(await _site.value('document.querySelector(".alert").nextElementSibling.tagName'), 'IFRAME');
+    });
+
+    /// Whether the browser would ask before the page is left.
+    const asks = '(function () { var e = new Event("beforeunload", { cancelable: true }); '
+        'dispatchEvent(e); return e.defaultPrevented; })()';
+    String report(bool open) => 'parent.postMessage({ moocpSubmission: 1, type: "changes", open: $open }, "*")';
+
+    test('asks before the page is left while the element has changes, and no longer once it says it has none', () async {
+      _site.onClick = 'window.n = (window.n || 0) + 1; n === 1 ? ${report(true)} : ${report(false)}';
+      await _site.open();
+      await _site.wait('element');
+      expect(await _site.value(asks), isFalse, reason: 'an element that says nothing, as before');
+      await _site.press();
+      await _site.until(asks);
+      await _site.press();
+      await _site.until('!$asks');
+    });
+
+    test('stops asking once the state is in the form, also on the way there', () async {
+      // Reports changes after handing in as well: that must not stop the way to the form.
+      _site.onClick = '${report(true)}; handIn(${jsonEncode(_a)}); ${report(true)}';
+      await _site.open();
+      await _site.wait('element');
+      await _site.press();
+      expect(await _site.wait('element', count: 2), _load(_a, canSubmit: true), reason: 'no question held the page');
+      expect(await _site.value(asks), isFalse);
+      _site.onClick = report(true);
+      await _site.reload();
+      await _site.wait('element', count: 3);
+      await _site.press();
+      await _site.until(asks);
+    });
+
+    test('does not ask where nothing can be handed in', () async {
+      _site
+        ..view = ((intro) => assignViewPage(intro, saved: _saved(_a), canEdit: false))
+        ..onClick = report(true);
+      await _site.open();
+      await _site.wait('element');
+      await _site.press();
+      await _pause(500);
+      expect(await _site.value(asks), isFalse);
     });
 
     test('answers a frame whose sandbox differs only in white space, as the app does', () async {

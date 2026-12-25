@@ -77,14 +77,16 @@ Was darin gilt:
 
 ## Abgeben in der Aufgabe
 
-In der Beschreibung einer Aktivität Aufgabe kann ein Element seinen Stand als Abgabe eintragen und ihn beim nächsten Besuch zurückbekommen. Dazwischen steht der **Abgabebaustein**, ein festes Skript von moocp in derselben Beschreibung. Du schreibst, liest und änderst dieses Skript nie: `abgabebaustein_setzen` (im Skill `moodle`) fügt es ein und setzt die Einstellungen der Aufgabe, die es braucht. Lass es stehen, wenn du die Beschreibung änderst; schon ein geändertes Zeichen macht daraus Code, den die App abweist. Gespeichert und abgegeben wird mit den Knöpfen von Moodle, nie vom Element. Schlag es vor, wo Lernende im Element etwas erarbeiten, das die Lehrkraft sehen soll, und sag im Plan dazu, dass dafür ein Skript auf der Aufgabenseite läuft, dem sie in einem roten Fenster zustimmt. Höchstens ein Element je Aufgabe gibt ab. Der Ablauf ist noch an keiner Instanz gemessen: Bitte die Lehrkraft, ihn vor dem Einsatz einmal mit einer Testlernenden oder einem Testlernenden durchzuspielen, vom Abgeben bis zum Wiederkommen.
+In der Beschreibung einer Aktivität Aufgabe kann ein Element seinen Stand als Abgabe eintragen und ihn beim nächsten Besuch zurückbekommen. Dazwischen steht der **Abgabebaustein**, ein festes Skript von moocp in derselben Beschreibung. Du schreibst, liest und änderst dieses Skript nie: `abgabebaustein_setzen` (im Skill `moodle`) fügt es ein und setzt die Einstellungen der Aufgabe, die es braucht. Lass es stehen, wenn du die Beschreibung änderst; schon ein geändertes Zeichen macht daraus Code, den die App abweist. Gespeichert und abgegeben wird mit den Knöpfen von Moodle, nie vom Element. Schlag es vor, wo Lernende im Element etwas erarbeiten, das die Lehrkraft sehen soll, und sag im Plan dazu, dass dafür ein Skript auf der Aufgabenseite läuft, dem sie in einem roten Fenster zustimmt. Höchstens ein Element je Aufgabe gibt ab. Ob der Baustein mit dieser Moodle-Version und diesem Theme erprobt ist, sagt die Antwort des Werkzeugs: Bitte die Lehrkraft, ihn vor dem Einsatz einmal mit einer Testlernenden oder einem Testlernenden durchzuspielen, vom Abgeben bis zum Wiederkommen.
 
-Mit dem Baustein spricht das Element über genau zwei Nachrichten. Die App erkennt sie am Wortlaut und sagt für andere Formen nichts zu, deshalb übernimm sie so; hinter `state:` steht nur der Name einer Variablen:
+Mit dem Baustein spricht das Element über genau drei Nachrichten. Die App erkennt sie am Wortlaut und sagt für andere Formen nichts zu, deshalb übernimm sie so; hinter `state:` und `open:` steht nur der Name einer Variablen, bei `open:` auch `true` oder `false`:
 
 ```js
 var beruehrt = false, versuche = 0, beantwortet = false;
 // Bei jeder Änderung durch die Lernenden aufrufen, auch beim Ziehen und Klicken.
-function beruehren() { beruehrt = true; }
+function beruehren() { beruehrt = true; melden(true); }
+// Ob es Änderungen gibt, die noch nicht abgegeben sind; dann fragt der Browser vor dem Verlassen nach.
+function melden(offen) { parent.postMessage({ moocpSubmission: 1, type: 'changes', open: offen }, '*'); }
 document.addEventListener('input', beruehren);
 addEventListener('message', function (e) {
   var d = e.data;
@@ -107,6 +109,7 @@ abgebenKnopf.addEventListener('click', function () {
 - **Der Knopf „Abgeben“ ist anfangs verborgen** und erscheint erst mit der Antwort. Ohne Baustein, in der Moodle-App oder nach der endgültigen Abgabe bleibt er weg, ohne Fehlermeldung.
 - **Der Weg von Hand bleibt:** Das Element zeigt seinen Stand auf Wunsch als Text zum Kopieren. Auf ihn verweist der Baustein, wenn das Abgeben einmal nicht geht.
 - **Einen Stand prüfst du wie eine fremde Datei**, bevor du ihn lädst: Lernende können das Feld ändern. Geladen wird nur, solange das Element unberührt ist. Der Stand ist Text, höchstens 64 KiB.
+- **`changes` meldet offene Arbeit** (`open: true`), damit der Browser vor dem Verlassen der Seite nachfragt; passt der Stand wieder zum abgegebenen, `open: false`.
 - **`submit` nur direkt aus dem Klick auf „Abgeben“**; ohne frischen Klick beachtet der Baustein die Nachricht nicht.
 - **Nach dem Abgeben** öffnet sich Moodles Seite „Abgabe bearbeiten“, und das Element startet dort mit diesem Stand neu. Wer weiterarbeitet, drückt noch einmal „Abgeben“; weise darauf hin, solange sich der Stand vom geschickten unterscheidet.
 

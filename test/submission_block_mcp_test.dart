@@ -112,13 +112,13 @@ void main() {
     final warning = r.asked.first.codewarnung!;
     expect(warning.werkzeug, 'abgabebaustein_setzen');
     expect(warning.befunde.single.regel, CodeRegel.submissionBlock);
-    expect(warning.befunde.single.zeile, contains('Abgabebaustein von moocp, Version 1, unverändert'));
+    expect(warning.befunde.single.zeile, contains('Abgabebaustein von moocp, Version 2, unverändert'));
     expect(r.asked.last.codewarnung, isNull);
 
-    expect(r.answer, allOf(contains('Abgabebaustein Version 1 steht in der gespeicherten Beschreibung'),
+    expect(r.answer, allOf(contains('Abgabebaustein Version 2 steht in der gespeicherten Beschreibung'),
         contains('nicht die Anzeige'), contains('Testlernende')));
     expect(_double.settings.intro, startsWith(before));
-    expect(unchangedSubmissionBlock(_double.settings.intro)?.version, 1);
+    expect(unchangedSubmissionBlock(_double.settings.intro)?.version, 2);
     final s = _double.settings;
     expect([s.drafts, s.onlineText, s.wordLimit, s.alwaysShow, s.team], [true, true, false, true, false]);
   });
@@ -131,9 +131,8 @@ void main() {
   });
 
   test('says on which instance the version is not tested', () async {
-    _double.docsLink = assignDocsLink.replaceFirst('/501/', '/405/');
     final r = await _call(_args('einfuegen'));
-    expect(r.answer, contains('(Moodle 4.5, Theme „boost“) nicht geprüft'));
+    expect(r.answer, contains('Version 2 ist auf diesem Moodle (Moodle 5.1, Theme „boost“) nicht geprüft'));
   });
 
   test('asks in the code warning even on the level without questions', () async {
@@ -166,7 +165,7 @@ void main() {
     _double.settings.intro = '<p>vorher</p>\n$elementFrame$_older\n<p>nachher</p>';
     final r = await _call(_args('tauschen'));
     expect(r.asked, hasLength(2));
-    expect(_double.settings.intro, startsWith('<p>vorher</p>\n$elementFrame<script>/* moocp:abgabebaustein:1:anfang */'));
+    expect(_double.settings.intro, startsWith('<p>vorher</p>\n$elementFrame<script>/* moocp:abgabebaustein:2:anfang */'));
     expect(_double.settings.intro, endsWith('</script>\n<p>nachher</p>'));
   });
 
@@ -175,7 +174,7 @@ void main() {
     final writes = _double.schreibversuche.length;
     final r = await _call(_args('tauschen'));
     expect(r.asked, isEmpty);
-    expect(r.answer, contains('schon in der aktuellen Version 1'));
+    expect(r.answer, contains('schon in der aktuellen Version 2'));
     expect(_double.schreibversuche, hasLength(writes));
   });
 

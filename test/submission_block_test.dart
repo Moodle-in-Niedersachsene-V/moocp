@@ -68,6 +68,17 @@ void main() {
   });
 
   group('delivered script', () {
+    // A delivered version is never edited: blocks in courses would turn into
+    // free code. A change is a new version.
+    test('keeps version 1 as delivered and recognises it as unchanged but outdated', () {
+      const first = '<script>';
+      final one = '$first${submissionBlockVersions[1]!}</script>';
+      expect(_crcOf(submissionBlockVersions[1]!.replaceAll('\r\n', '\n')), 'd166d438');
+      expect(unchangedSubmissionBlock(one)?.version, 1);
+      expect(currentSubmissionBlockVersion, greaterThan(1));
+      expect(unchangedSubmissionBlock(replaceSubmissionBlock(one))?.version, currentSubmissionBlockVersion);
+    });
+
     test('carries its markers and its version', () {
       for (final MapEntry(:key, :value) in submissionBlockVersions.entries) {
         expect(value, startsWith('/* moocp:abgabebaustein:$key:anfang */'));
@@ -125,7 +136,7 @@ void main() {
       expect(found.regel, CodeRegel.submissionBlock);
       expect(
         found.zeile,
-        'cm-1/introeditor.html: Abgabebaustein von moocp, Version 1, unverändert: trägt den Stand des Elements ins '
+        'cm-1/introeditor.html: Abgabebaustein von moocp, Version 2, unverändert: trägt den Stand des Elements ins '
         'Abgabefeld ein und liest den gespeicherten Stand der angemeldeten Person',
       );
       expect(codeMeldung([found]), contains('Abgebrochen, nichts geschrieben'), reason: 'without consent it stays refused');
@@ -162,7 +173,7 @@ void main() {
 
     test('reading names the block instead of advising to remove it', () {
       final read = feldAuswerten('introeditor', '<p>a</p>$_block', instanz: _instance, modul: 'assign');
-      expect('${read.befunde.zeilen}', contains('Abgabebaustein von moocp, Version 1'));
+      expect('${read.befunde.zeilen}', contains('Abgabebaustein von moocp, Version 2'));
       expect('${read.befunde.zeilen}', isNot(contains('läuft ohne Abschottung')));
       for (final modul in ['page', null]) {
         final elsewhere = feldAuswerten('introeditor', '<p>a</p>$_block', instanz: _instance, modul: modul);
@@ -198,6 +209,8 @@ void main() {
         'window.parent.postMessage({moocpSubmission:1,type:"register"},"*")',
         "parent.postMessage({ moocpSubmission: 1, type: 'submit', state: stand }, '*');",
         "parent.postMessage({ moocpSubmission: 1, type: 'submit', state }, '*');",
+        "parent.postMessage({ moocpSubmission: 1, type: 'changes', open: true }, '*');",
+        "window.parent.postMessage({ moocpSubmission: 1, type: 'changes', open: offen }, '*');",
       ]) {
         expect(elementFehler(element(code)), isEmpty, reason: code);
       }
@@ -210,6 +223,7 @@ void main() {
         "parent.postMessage({ moocpSubmission: 1, type: 'register', mehr: 1 }, '*');",
         "parent.postMessage({ moocpSubmission: 1, type: 'submit', state: hole() }, '*');",
         "parent.postMessage({ moocpSubmission: 1, type: 'submit', state: parent.document }, '*');",
+        "parent.postMessage({ moocpSubmission: 1, type: 'changes', open: hole() }, '*');",
         "parent.postMessage(nachricht, '*');",
         "top.postMessage({ moocpSubmission: 1, type: 'register' }, '*');",
         "opener.postMessage({ moocpSubmission: 1, type: 'register' }, '*');",

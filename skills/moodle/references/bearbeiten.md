@@ -46,6 +46,7 @@ neu lesen und die Änderung am neuen Stand noch einmal anbringen.
 | `h5pactivity` H5P | `introeditor.html` die Beschreibung, optional | `bereiche/packagefile/` — genau eine `.h5p`-Datei (Pflicht) |
 | `scorm` Lernpaket | `introeditor.html` die Beschreibung, optional | `bereiche/packagefile/` — genau eine `.zip`-Datei (SCORM, Pflicht; nur mit `code_ausnahme`) |
 | `lesson` Lektion | `introeditor.html` die Beschreibung, optional | `bereiche/mediafile/` — höchstens eine verlinkte Datei |
+| `data` Datenbank | `introeditor.html` die Beschreibung, optional | — |
 | `choice` Abstimmung | `introeditor.html` die Frage, optional | — (Antwortoptionen als Einstellung `antwortoptionen`) |
 | `feedback` Feedback | `introeditor.html`, `page_after_submit_editor.html` (Seite nach der Abgabe), beide optional | — |
 
@@ -421,6 +422,26 @@ Die App legt die Lektion an und ändert ihre Einstellungen. **Seiten legt die Le
 | `ongoing`, `feedback` | laufender Punktestand; Standardrückmeldung, wo eine Antwort keine eigene hat |
 | `allowofflineattempts` | Bearbeiten in der Moodle-App ohne Netz; nur wo Moodle das anbietet |
 | `progressbar`, `slideshow`, `maxanswers`, `activitylink` | Fortschrittsbalken, Diaschau, Zahl der Antwortfelder beim Bearbeiten einer Seite, Link zur nächsten Aktivität am Ende |
+
+### Datenbank (`data`)
+
+Die App legt die Datenbank an und ändert ihre Einstellungen. **Felder und Vorlagen legt die Lehrkraft vorerst in Moodle an:** die Datenbank öffnen, dort „Felder“ (Feld anlegen je Angabe, die erfasst werden soll), danach bei Bedarf „Vorlagen“; sag das im Plan. Ohne Felder kann niemand etwas eintragen. Einträge liest die App nie, auch nicht über eine Ansicht oder Vorschau. Die Einstellungen ändern oder löschen keine Einträge. Schalter stehen als `1` (Ja) und `0` (Nein).
+
+| Schlüssel | Wofür, wann, was geschieht |
+|---|---|
+| `approval` | `1`: ein Eintrag wird erst nach Freigabe für andere sichtbar. Warnung beim Einschalten an einer laufenden Datenbank: auch alle bisher von Lernenden angelegten Einträge verschwinden für andere, bis die Lehrkraft sie freigibt. `0`: alle sind sichtbar, auch nie freigegebene |
+| `manageapproved` | nur mit `approval`: ob Lernende eigene freigegebene Einträge noch bearbeiten und löschen dürfen (`1`, Vorgabe) |
+| `comments` | Kommentare zu Einträgen; ausgeschaltet bleiben vorhandene gespeichert, aber unsichtbar. Sind Kommentare auf der Website aus, ist die Einstellung gesperrt |
+| `requiredentriestoview` | so viele eigene Einträge braucht man, um die der anderen zu sehen |
+| `maxentries` | Höchstzahl je Person, `0` keine Grenze; vorhandene bleiben |
+| `requiredentries` | alte Einstellung, nur sichtbar, wo schon ein Wert steht: zeigt einen Hinweis. Für den Abschluss gilt `completionentries`. Auf `0` gesetzt verschwindet die Zeile, die App kann das dann nicht zurücklesen |
+| `timeavailablefrom`, `timeavailableto` | wann Lernende die Datenbank benutzen können; außerhalb sehen sie auch vorhandene Einträge nicht. Das Ende darf nicht vor dem Beginn liegen |
+| `timeviewfrom`, `timeviewto` | Zeitraum „nur lesen“: ansehen ja, anlegen, ändern, löschen nein. Ebenso: Ende nicht vor Beginn |
+| `assessed`, `scale`, `ratingtime`, `assesstimestart`, `assesstimefinish` | Bewertung der Einträge (Aggregationstyp und Skala oder Punkte, optional nur in einem Zeitraum). Ohne Bewertung fehlt sie in der Bewertungsübersicht, vergebene Bewertungen bleiben gespeichert; Moodle rechnet sie beim Speichern nicht neu |
+| `completionentriesenabled`, `completionentries` | Abschluss nach so vielen Einträgen |
+| `rssarticles` | Zahl der Einträge im RSS-Feed; nur wo die Website RSS anbietet |
+
+Eine Einstellung zur Benachrichtigung gibt es im Formular nicht.
 
 ### Test (`quiz`)
 

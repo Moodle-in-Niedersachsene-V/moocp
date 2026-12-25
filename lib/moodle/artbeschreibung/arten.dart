@@ -4,6 +4,7 @@ import 'artbeschreibung.dart';
 import 'aufgabe.dart';
 import 'befragung.dart';
 import 'bildergalerie.dart';
+import 'datenbank.dart';
 import 'feedback.dart';
 import 'forum.dart';
 import 'fortschrittsliste.dart';
@@ -46,6 +47,7 @@ final List<Artbeschreibung> artbeschreibungen = List.unmodifiable([
   h5p,
   scorm,
   lektion,
+  datenbank,
   lernlandkarte,
   gruppenwahl,
   collabora,

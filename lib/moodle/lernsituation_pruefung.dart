@@ -1354,6 +1354,7 @@ const weitereTypen = {
   'h5pactivity',
   'scorm',
   'lesson',
+  'data',
 };
 // Dieselben Anführungszeichen sucht links_setzen (links.dart).
 const _zitiertMuster = r'[„“"»]([^„“”"«»\n]+?)[“”"«]';
@@ -2614,8 +2615,8 @@ class _EntwurfLeser {
           befund(wo, 'ist kein Blatt und trägt keine Kennung -- der Name sagt, wozu die Aktivität da ist');
         }
       }
-      if (const {'url', 'subcourse', 'choice', 'feedback', 'lesson'}.contains(typ) && !pyWahr(o)) {
-        weitereAktivitaet(typ, null, e, wo); // Link, Unterkurs, Abstimmung, Feedback und Lektion brauchen keinen Ordner
+      if (const {'url', 'subcourse', 'choice', 'feedback', 'lesson', 'data'}.contains(typ) && !pyWahr(o)) {
+        weitereAktivitaet(typ, null, e, wo); // Diese Arten brauchen keinen Ordner
         continue;
       }
       if (o is! String || o.isEmpty || !fs.ordner(p.join(ordner, o))) {

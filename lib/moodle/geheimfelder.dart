@@ -6,11 +6,12 @@ import 'package:html/dom.dart' as dom;
 /// Die Wegwerfkennwörter (E49): je Aktivitätsart die Felder, die die KI lesen
 /// und setzen darf. Der Feldname allein entscheidet nicht: `password` ist bei
 /// der Lektion ein Wegwerfkennwort, beim externen Tool ein Schlüssel.
+/// `usepassword` ist der Schalter dazu; nur sein Name klingt nach einem Kennwort.
 /// Die Menge steht hier und nicht in der Artbeschreibung: Eine Beschreibung
 /// öffnet kein Kennwort. test/artbeschreibung_test.dart hält beide gleich.
 const Map<String, Set<String>> wegwerfkennwoerter = {
   'quiz': {'quizpassword', 'seb_quitpassword'},
-  'lesson': {'password'},
+  'lesson': {'password', 'usepassword'},
 };
 
 /// Namen, die ein Kennwort oder einen Schlüssel benennen. Werte darunter

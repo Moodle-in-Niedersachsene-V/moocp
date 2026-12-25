@@ -19,6 +19,7 @@ import 'anmeldeart_bereich.dart';
 import 'moodle/anmelde_browser_gesteuert.dart';
 import 'moodle/sso_anmeldung.dart' show SsoAbgebrochen, SsoStand;
 import 'anmeldedaten.dart';
+import 'avatar/avatar_store.dart';
 import 'plattform/linux_schluesselbund.dart' show SchluesselbundFehler;
 import 'anmeldung.dart';
 import 'testzugang.dart';
@@ -321,6 +322,7 @@ Instanz _instanzFuer(
       werkzeugquellen: _werkzeugquellen(plugins),
       werkzeugAenderung: plugins.werkzeugAenderung,
       scriptOffers: plugins.scriptOffers,
+      avatars: AvatarStore.app,
       version: version,
       schucuVorlagen: _schucuVorlagen,
       fragetypNotizGeliefert: _fragetypNotizGeliefert,
@@ -1392,6 +1394,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
         },
         beschaeftigt: _beschaeftigtMelder,
         lastCategory: _einstellungenZuletzt,
+        avatars: AvatarStore.app,
         initialCategory: kategorie,
       ),
     );

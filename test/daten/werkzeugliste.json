@@ -4300,7 +4300,7 @@
       },
       {
         "name": "skript_einbauen",
-        "description": "Setzt die feste Skript-Vorlage eines Plugins an den Anfang eines Textfelds einer Aktivität (Textseite: page, sonst introeditor) oder ersetzt dort deren frühere Fassung. Den Programmcode liefert allein das Plugin; du nennst vorlage („plugin/kennung“, steht im Skill des Plugins; eine unbekannte Angabe nennt die vorhandenen) und werte. Freigabe wie bei aendern. Der Hinweis in der Antwort gehört an die Lehrkraft. Nie selbst geschriebene Skripte so einbauen.",
+        "description": "Setzt die feste Skript-Vorlage eines Plugins an den Anfang eines Textfelds einer Aktivität (Textseite: page, sonst introeditor) oder ersetzt dort deren frühere Fassung. Den Programmcode liefert allein das Plugin; du nennst vorlage („plugin/kennung“, steht im Skill des Plugins; eine unbekannte Angabe nennt die vorhandenen) und werte. Ein Platzhalter vom Typ avatar nimmt nur den Namen eines in moocp angelegten Avatars (ohne Wert: neutrales Symbol); das Bild setzt die App ein. Freigabe wie bei aendern. Der Hinweis in der Antwort gehört an die Lehrkraft. Nie selbst geschriebene Skripte so einbauen.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -4313,7 +4313,7 @@
               "type": "string"
             },
             "werte": {
-              "description": "Platzhalter der Vorlage als {Name: Text}; Adressen nur https auf einem Server der Vorlage.",
+              "description": "Platzhalter der Vorlage als {Name: Text}; Adressen nur https auf einem Server der Vorlage, bei Typ avatar der Name eines Avatars.",
               "type": "object",
               "additionalProperties": true
             },

@@ -23,10 +23,10 @@ import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 
 import '../freigabe.dart';
-import 'formular_lesen.dart';
-import 'formular_schreiben.dart';
 import 'moodle_zugang.dart';
 import 'schreiben.dart';
+import 'schreibdatensatz.dart';
+import 'formular_transport.dart';
 
 const String _stack = '/question/type/stack/';
 

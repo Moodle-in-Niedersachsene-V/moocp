@@ -13,6 +13,7 @@ import '../../moodle/kurshinweise.dart';
 import '../../moodle/submission_block_write.dart';
 import '../../print_preparation/state.dart' show PrintPreparationState, PrintPreparationStatus;
 import '../werkzeug_bereich.dart';
+import '../../moodle/schreibdatensatz.dart';
 
 /// Was die eingestellte Stufe für die Werkzeuge bedeutet, für `status`.
 const _stufenText = {

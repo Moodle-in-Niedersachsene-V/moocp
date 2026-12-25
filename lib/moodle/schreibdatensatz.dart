@@ -1,6 +1,7 @@
 // E37: Die Sperre lebt außerhalb des Arbeitsordners. Gespeichert werden nur
 // Prüfsummen, keine Inhalte oder Sitzungsschlüssel. Ein fehlender Nachweis
 // beendet einen Vorgang niemals, auch nicht nach einem Neustart.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -9,9 +10,212 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
 import '../protokoll.dart';
-import 'formular_lesen.dart';
 import 'moodle_zugang.dart';
 import 'profilfeld_werte.dart';
+
+/// Welche Art Objekt ein [Formularziel] benennt. [inhalt], [gruppierungen],
+/// [stackVarianten], [kurs], [notenstufen], [kursbadges] und [kursblock] haben kein Formular, das sich zurücklesen ließe:
+/// Sie sind nur Kennungen für die Sperre eines Schreibvorgangs (E37). Eine ältere
+/// Version kennt sie nicht und übergeht solche Datensätze als beschädigt, die
+/// Sperre wirkt und erscheint dort also nicht (nach E39 hinnehmbar).
+enum Zielart { aktivitaet, abschnitt, buchkapitel, frage, kategorie, inhalt, gruppierungen, stackVarianten, kurs, forumAntwort, filter, notenstufen, kursbadges, kursblock }
+
+/// Ein Moodle-Formular, das die App lesen und zurückschreiben kann, oder ein
+/// anderes Objekt, an dem ein Schreibvorgang steht.
+class Formularziel {
+  const Formularziel(this.art, this.id, {this.cmid});
+
+  final Zielart art;
+
+  /// cmid, sectionid, chapterid, questionid oder (bei Gruppierungen) courseid.
+  final int id;
+
+  /// Das Buch bzw. die Fragensammlung, zu der ein Kapitel, eine Frage oder ihre
+  /// Varianten gehören.
+  final int? cmid;
+
+  factory Formularziel.aktivitaet(int cmid) =>
+      Formularziel(Zielart.aktivitaet, cmid);
+  factory Formularziel.abschnitt(int sectionid) =>
+      Formularziel(Zielart.abschnitt, sectionid);
+  factory Formularziel.buchkapitel(int buch, int kapitel) =>
+      Formularziel(Zielart.buchkapitel, kapitel, cmid: buch);
+  factory Formularziel.frage(int sammlung, int frage) =>
+      Formularziel(Zielart.frage, frage, cmid: sammlung);
+
+  /// Eine Fragenkategorie der Sammlung [sammlung] (kategorie_aendern, E37).
+  factory Formularziel.kategorie(int sammlung, int kategorie) =>
+      Formularziel(Zielart.kategorie, kategorie, cmid: sammlung);
+
+  /// Der Inhalt einer Aktivität (etwa Wikiseiten, Karten eines Boards, Fragen
+  /// eines Tests), getrennt von ihrem Einstellungsformular.
+  factory Formularziel.inhalt(int cmid) => Formularziel(Zielart.inhalt, cmid);
+
+  /// Die Gruppierungen und Gruppen eines Kurses. Je Kurs, weil eine neue
+  /// Gruppierung noch keine Nummer hat.
+  factory Formularziel.gruppierungen(int kurs) =>
+      Formularziel(Zielart.gruppierungen, kurs);
+
+  /// Die eingesetzten Varianten einer STACK-Frage der Sammlung [sammlung].
+  factory Formularziel.stackVarianten(int sammlung, int frage) =>
+      Formularziel(Zielart.stackVarianten, frage, cmid: sammlung);
+
+  /// Die Struktur eines Kurses (Anlegen, Verschieben, Löschen im Kurs). Je Kurs,
+  /// weil neu Angelegtes noch keine Nummer hat und Strukturänderungen mehrere
+  /// Stellen betreffen können.
+  factory Formularziel.kurs(int kurs) => Formularziel(Zielart.kurs, kurs);
+
+  /// Forum replies lock the parent post without reading its contents.
+  factory Formularziel.forumAntwort(int post) => Formularziel(Zielart.forumAntwort, post);
+
+  /// Die Textfilter eines Kurses oder ([cmid]) einer Aktivität darin (filter_setzen). Je Kontext, damit ein
+  /// unklarer Ausgang nur diesen sperrt.
+  factory Formularziel.filter(int kurs, [int? cmid]) => Formularziel(Zielart.filter, kurs, cmid: cmid);
+
+  /// The letter steps of a course (notenstufen_setzen).
+  factory Formularziel.notenstufen(int kurs) => Formularziel(Zielart.notenstufen, kurs);
+
+  /// The badges of a course (kursbadge_anlegen): a new badge has no number yet.
+  factory Formularziel.kursbadges(int kurs) => Formularziel(Zielart.kursbadges, kurs);
+
+  /// The blocks of a course (kursblock_setzen, kursblock_entfernen).
+  factory Formularziel.kursblock(int kurs) => Formularziel(Zielart.kursblock, kurs);
+
+  /// Ob sich der Stand über `formularLesen` unter [adresse] zurücklesen lässt.
+  bool get hatFormular => switch (art) {
+    Zielart.aktivitaet || Zielart.abschnitt || Zielart.buchkapitel || Zielart.frage || Zielart.kategorie => true,
+    Zielart.inhalt || Zielart.gruppierungen || Zielart.stackVarianten || Zielart.kurs || Zielart.forumAntwort || Zielart.filter || Zielart.notenstufen || Zielart.kursbadges || Zielart.kursblock => false,
+  };
+
+  /// Wo das Formular abgerufen wird; ohne [hatFormular] nur eine Kennung.
+  String get adresse => switch (art) {
+    Zielart.aktivitaet => '/course/modedit.php?update=$id',
+    Zielart.abschnitt => '/course/editsection.php?id=$id',
+    Zielart.buchkapitel => '/mod/book/edit.php?cmid=$cmid&id=$id',
+    Zielart.frage =>
+      '/question/bank/editquestion/question.php?cmid=$cmid&id=$id',
+    // Nur eine Kennung für den Schreibvorgang (E37): Die Kategorie wird über
+    // ein dynamisches Formular gelesen, nicht über eine Adresse abgerufen.
+    Zielart.kategorie =>
+      '/question/bank/managecategories/category.php?cmid=$cmid&categoryid=$id',
+    // Keine Pfade: So kann keine dieser Kennungen mit dem Formular einer
+    // Aktivität zusammenfallen oder versehentlich angefragt werden.
+    Zielart.inhalt => 'inhalt:cmid=$id',
+    Zielart.gruppierungen => 'gruppierungen:course=$id',
+    Zielart.stackVarianten => 'stack-varianten:cmid=$cmid&questionid=$id',
+    Zielart.kurs => 'kurs:course=$id',
+    Zielart.forumAntwort => 'forum-antwort:post=$id',
+    Zielart.filter => cmid == null ? 'filter:course=$id' : 'filter:course=$id&cmid=$cmid',
+    Zielart.notenstufen => 'notenstufen:course=$id',
+    Zielart.kursbadges => 'kursbadges:course=$id',
+    Zielart.kursblock => 'kursblock:course=$id',
+  };
+
+  /// Unterordner im Arbeitsordner.
+  String get ordnerName => switch (art) {
+    Zielart.aktivitaet => 'cm-$id',
+    Zielart.abschnitt => 'abschnitt-$id',
+    Zielart.buchkapitel => p.join('buch-$cmid', 'kapitel-$id'),
+    Zielart.frage => 'frage-$id',
+    Zielart.kategorie => 'kategorie-$id',
+    Zielart.inhalt => 'inhalt-$id',
+    Zielart.gruppierungen => 'gruppierungen-$id',
+    Zielart.stackVarianten => 'stack-varianten-$id',
+    Zielart.kurs => 'kurs-$id',
+    Zielart.forumAntwort => 'forum-antwort-$id',
+    Zielart.filter => cmid == null ? 'filter-$id' : 'filter-$id-$cmid',
+    Zielart.notenstufen => 'notenstufen-$id',
+    Zielart.kursbadges => 'kursbadges-$id',
+    Zielart.kursblock => 'kursblock-$id',
+  };
+
+  String get bezeichnung => switch (art) {
+    Zielart.aktivitaet => 'cmid $id',
+    Zielart.abschnitt => 'Abschnitt (id $id)',
+    Zielart.buchkapitel => 'Kapitel $id im Buch cmid $cmid',
+    Zielart.frage => 'Frage $id (Sammlung cmid $cmid)',
+    Zielart.kategorie => 'Kategorie $id (Sammlung cmid $cmid)',
+    Zielart.inhalt => 'Inhalt der Aktivität cmid $id',
+    Zielart.gruppierungen => 'Gruppierungen im Kurs $id',
+    Zielart.stackVarianten => 'STACK-Varianten der Frage $id (Sammlung cmid $cmid)',
+    Zielart.kurs => 'Kurs $id',
+    Zielart.forumAntwort => 'Antwort auf Forumsbeitrag $id',
+    Zielart.filter => cmid == null ? 'Textfilter in Kurs $id' : 'Textfilter in Aktivität $cmid (Kurs $id)',
+    Zielart.notenstufen => 'Notenstufen in Kurs $id',
+    Zielart.kursbadges => 'Kursbadges in Kurs $id',
+    Zielart.kursblock => 'Kursblöcke in Kurs $id',
+  };
+
+  Map<String, Object?> toJson() => {
+    'art': art.name,
+    'id': id,
+    if (cmid != null) 'cmid': cmid,
+  };
+
+  static Formularziel ausJson(Map j) {
+    final art = Zielart.values.byName('${j['art']}');
+    final id = (j['id'] as num).toInt();
+    final cmid = (j['cmid'] as num?)?.toInt();
+    return Formularziel(art, id, cmid: cmid);
+  }
+
+  /// Liest .stand/ziel.json eines gelesenen Ordners.
+  static Formularziel ausOrdner(String ordner) {
+    final f = File(p.join(ordner, '.stand', 'ziel.json'));
+    if (!f.existsSync()) {
+      throw MoodleFehler(
+        'In $ordner fehlt .stand/ziel.json -- ist das ein Ordner, den die App '
+        'gelesen hat? Erst lesen, dann ändern.',
+      );
+    }
+    return ausJson(jsonDecode(f.readAsStringSync()) as Map);
+  }
+}
+
+/// Je Zielordner läuft im Prozess höchstens ein Lesen gleichzeitig.
+/// Ohne das löscht ein Lesen den Ordner, während ein anderes ihn gerade füllt;
+/// dann schlägt das Löschen oder Schreiben fehl. Die Sperre gilt je Pfad, nicht
+/// global: verschiedene Fragen lesen weiter parallel.
+final _ordnerSperren = <String, Future<void>>{};
+
+/// Der Schlüssel der Sperre: der absolute Ordner des Ziels im Arbeitsordner.
+String ordnerSchluessel(Formularziel ziel, String arbeitsordner) =>
+    p.normalize(p.absolute(p.join(arbeitsordner, ziel.ordnerName)));
+
+Future<T> ordnerSperre<T>(String pfad, Future<T> Function() tu) {
+  final vorher = _ordnerSperren[pfad] ?? Future<void>.value();
+  final fertig = Completer<void>();
+  final ende = fertig.future;
+  _ordnerSperren[pfad] = ende;
+  return vorher.then((_) => tu()).whenComplete(() {
+    fertig.complete();
+    if (identical(_ordnerSperren[pfad], ende)) _ordnerSperren.remove(pfad);
+  });
+}
+
+/// Was ein Fehler beim Senden für den E37-Vorgang bedeutet.
+enum Fehlerfolge {
+  /// Nicht gesendet oder von Moodle abgelehnt: keine Sperre.
+  verwerfen,
+
+  /// Abgelaufene Sitzung oder Schutzdienst (E34): Der typisierte Fehler geht
+  /// an den Aufrufer, bei mehreren Aktionen mit Teilbericht. Keine Sperre,
+  /// solange nichts ausgeführt ist; danach entscheidet die Rückleseprobe.
+  weiterreichen,
+
+  /// Niemand weiß, ob Moodle gespeichert hat: Das Objekt bleibt gesperrt.
+  offenHalten,
+}
+
+/// Die eine Einordnung nach E37. Was hier nicht steht, ist unklar: Wer eine
+/// Ablehnung von Moodle erkennt, meldet sie als [FormularAbgelehnt].
+Fehlerfolge fehlerfolge(Object fehler) => switch (fehler) {
+      AnfrageGesperrt() || NichtAngemeldet() || FormularAbgelehnt() || DienstVerboten() => Fehlerfolge.verwerfen,
+      // Unter SSO (E41) kommt statt [SitzungAbgelaufen] die eigene Art: Moodle hat
+      // auf die Anmeldeseite verwiesen, also nichts gespeichert.
+      SitzungAbgelaufen() || SsoSitzungAbgelaufen() || SchutzPruefung() => Fehlerfolge.weiterreichen,
+      _ => Fehlerfolge.offenHalten,
+    };
 
 /// [aufgehoben]: Die Lehrkraft hat die Sperre nach einem unklaren Ausgang in der
 /// App selbst gelöst ([sperreAufheben]). Das heißt nicht „gespeichert" oder

@@ -36,38 +36,17 @@ import 'package:path/path.dart' as p;
 import '../freigabe.dart';
 import 'elemente.dart';
 import 'formular_lesen.dart';
-import 'formular_schreiben.dart';
+import 'formular_transport.dart';
 import 'fragen.dart';
 import 'fragen_sicherung.dart';
 import 'fragen_xml.dart';
 import 'kurs.dart';
 import 'moodle_zugang.dart';
+import 'schreibdatensatz.dart';
 import 'schreiben.dart';
-import 'senden.dart';
 import 'test.dart';
 
-Future<Object?> kursAktion(MoodleZugang moodle, int kurs, String aktion, List<int> ids,
-    {int? zielAbschnitt, int? zielCmid}) async {
-  // Vor dem Senden: auch bei unklarem Ausgang kann es sichtbar sein. Ein
-  // Abschnitt zeigt, was in ihm liegt.
-  if (const {'cm_show', 'cm_stealth'}.contains(aktion)) moodle.gezeigt.addAll(ids);
-  if (aktion == 'section_show') moodle.gezeigt.addAll(moodle.selbstAngelegt);
-  try {
-    return await dienstSchreiben(moodle, 'core_courseformat_update_course', {
-      'action': aktion,
-      'courseid': kurs,
-      'ids': ids,
-      'targetsectionid': ?zielAbschnitt,
-      'targetcmid': ?zielCmid,
-    });
-  } on MoodleFehler catch (x) {
-    if (x.meldung.contains('Invalid course state action')) {
-      throw FormularAbgelehnt('Das Kursformat dieses Kurses kennt die Aktion $aktion nicht. Kursformate '
-          'sind Plugins und können unterschiedlich viel. Der Weg bleibt die Moodle-Oberfläche.');
-    }
-    rethrow;
-  }
-}
+export 'kurs.dart' show einrueckungMax, einrueckungPruefen, kursAktion;
 
 String _inhaltText(KursStruktur k, KursAbschnitt a) {
   final inhalt = k.inhalt(a);
@@ -559,30 +538,6 @@ Future<String> sichtbarkeitSetzen(MoodleZugang moodle, Freigaben freigaben,
     return ergebnis.text;
   } on _NichtsZuAendern catch (x) {
     return x.antwort;
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Einrückung
-// ---------------------------------------------------------------------------
-//
-// Moodle rückt eine Aktivität je Aufruf um eine Stufe ein (cm_moveright) oder
-// aus (cm_moveleft); es gibt keine Aktion „auf Stufe n". Die Zahl der Aufrufe
-// folgt aus der Einrückung, die die Kursstruktur jetzt zeigt. Die Grenzen
-// sind 0 und 1: Moodle lässt in Kursformaten mit Komponenten (Themenformat) nur
-// eine Stufe zu; seit Moodle 5.0 setzt cm_moveright fest auf 1 (in 4.x gilt die
-// Grenze 16 nur für Formate ohne Komponenten, die hier nicht unterstützt sind).
-// Gemessen im Testkurs: Die Aktionen heißen so, die Einrückung bleibt beim
-// Verschieben mit cm_move erhalten, und die Kursstruktur zeigt sie sofort.
-// Darum entscheidet allein das Zurücklesen: Zeigt die Kursstruktur nicht die
-// verlangte Einrückung, ist es verified: false, und es wird nicht wiederholt.
-
-const int einrueckungMax = 1;
-
-/// Bricht vor jeder Freigabe ab, wenn die verlangte Einrückung außerhalb von 0–1 liegt.
-void einrueckungPruefen(int einrueckung) {
-  if (einrueckung < 0 || einrueckung > einrueckungMax) {
-    throw MoodleFehler('einrueckung muss zwischen 0 und $einrueckungMax liegen (verlangt: $einrueckung). Nichts geändert.');
   }
 }
 

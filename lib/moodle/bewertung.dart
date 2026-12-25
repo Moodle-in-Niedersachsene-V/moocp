@@ -36,12 +36,12 @@ import 'package:path/path.dart' as p;
 
 import '../freigabe.dart';
 import 'formular.dart';
-import 'formular_lesen.dart' show Formularziel, hauptformular;
-import 'formular_schreiben.dart';
 import 'kurs.dart';
 import 'moodle_zugang.dart';
 import 'schreiben.dart';
 import 'zeilenvergleich.dart';
+import 'schreibdatensatz.dart';
+import 'formular_transport.dart';
 
 class Schema {
   Schema(this.methode, this.areaid, this.adresse, this.form, this.felder, this.kriterien, this.name, this.beschreibung, this.antwort);

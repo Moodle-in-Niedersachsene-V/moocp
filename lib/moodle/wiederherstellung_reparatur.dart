@@ -39,7 +39,6 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 
 import '../freigabe.dart';
-import 'formular_lesen.dart' show Formularziel, Zielart, ordnerSperre, ordnerSchluessel;
 import 'formular_schreiben.dart';
 import 'kurs.dart';
 import 'lokale_datei.dart';
@@ -48,6 +47,8 @@ import 'moodle_zugang.dart';
 import 'sicherung.dart';
 import 'wiederherstellung_anhaenge.dart';
 import 'wiederherstellung_regeln.dart' show WiederherstellungStand;
+import 'schreibdatensatz.dart';
+import 'formular_transport.dart';
 
 /// Eine Datei, die die Reparatur ergänzt oder ersetzt.
 class ReparaturEintrag {

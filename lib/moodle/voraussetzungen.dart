@@ -17,15 +17,14 @@
 import 'dart:convert';
 
 import '../freigabe.dart';
-import 'formular.dart' show setze;
-import 'formular_kontrolle.dart' show abweichungsText;
-import 'formular_lesen.dart' show Formularziel;
-import 'formular_schreiben.dart';
+import 'formular.dart' show gleicheWahlgruppen, setze;
+import 'formular_kontrolle.dart' show abweichungsText, uebrigeFelderAbweichung;
+import 'formular_transport.dart';
 import 'gruppen_ausgabe.dart';
 import 'kurs.dart';
 import 'moodle_zugang.dart';
 import 'profilfeld_werte.dart';
-import 'schreibdatensatz.dart' show schreibPruefsumme;
+import 'schreibdatensatz.dart';
 import 'schreiben.dart';
 import 'verfuegbarkeit_init.dart';
 

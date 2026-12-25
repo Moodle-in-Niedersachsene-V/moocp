@@ -25,6 +25,7 @@ import 'package:moocp/moodle/wiederherstellung_anhaenge.dart';
 import 'package:moocp/protokoll.dart';
 
 import 'hilfen/basispfad.dart';
+import 'package:moocp/moodle/schreibdatensatz.dart';
 
 const _formular = '/course/modedit.php?update=2';
 const _bild = '/pluginfile.php/9/mod_page/content/1/bild.png';

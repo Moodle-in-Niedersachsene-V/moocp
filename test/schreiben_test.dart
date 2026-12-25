@@ -9,8 +9,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mcp_dart/mcp_dart.dart';
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/mcp/werkzeug_aufrufe.dart';
-import 'package:moocp/moodle/formular_lesen.dart';
-import 'package:moocp/moodle/formular_schreiben.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/moodle/schreiben.dart';
 import 'package:moocp/moodle/schreibdatensatz.dart';

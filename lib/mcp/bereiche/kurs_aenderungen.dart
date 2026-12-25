@@ -14,6 +14,8 @@ import '../../moodle/links.dart';
 import '../../moodle/moodle_antwort.dart';
 import '../../moodle/submission_block_write.dart';
 import '../werkzeug_bereich.dart';
+import '../../moodle/schreibdatensatz.dart';
+import '../../moodle/formular_transport.dart';
 
 /// Meldet die Werkzeuge zum Lesen eines Abschnitts, zum Speichern, Anlegen,
 /// Verschieben, Duplizieren und Löschen im Kurs und `lernsituation_pruefen` an.

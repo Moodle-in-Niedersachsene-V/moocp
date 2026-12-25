@@ -15,6 +15,7 @@ import 'package:path/path.dart' as p;
 import 'hilfen/freigabe_warten.dart';
 import 'hilfen/fake_anmelde_browser.dart';
 import 'hilfen/fake_zeit.dart';
+import 'package:moocp/moodle/schreibdatensatz.dart';
 
 void main() {
   late HttpServer server;

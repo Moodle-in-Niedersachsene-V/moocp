@@ -63,6 +63,8 @@ import 'formular_schreiben.dart';
 import 'kurs.dart';
 import 'moodle_zugang.dart';
 import 'schreiben.dart';
+import 'schreibdatensatz.dart';
+import 'formular_transport.dart';
 
 class Kapitel {
   Kapitel(this.id, this.titel, this.unterkapitel, {this.html = '', this.verborgen = false});

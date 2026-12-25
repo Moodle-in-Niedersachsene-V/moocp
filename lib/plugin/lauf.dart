@@ -29,11 +29,11 @@ import 'dart:io';
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 
-import '../moodle/formular_lesen.dart' show Seitenangaben;
 import '../moodle/moodle_zugang.dart';
 import 'adressmuster.dart';
 import 'moodle_lesen.dart' show moodleUri;
 import '../moodle/teilnehmende.dart';
+import '../moodle/formular.dart';
 
 export '../moodle/teilnehmende.dart';
 

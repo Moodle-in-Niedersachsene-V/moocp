@@ -104,7 +104,9 @@ Future<List<_Entry>> _read(List<Map<String, Object?>> input, String? folder, Str
 }
 
 /// The file in the form of Moodle's glossary export (mod/glossary/lib.php).
-String _xml(List<_Entry> entries) {
+/// [link]: Moodle links an entry only if the entry says so too, and without the
+/// tag it takes the default of the site, which is off.
+String _xml(List<_Entry> entries, {required bool link}) {
   String tag(String name, String content) => '<$name>$content</$name>';
   String text(String name, String value) => tag(name, const HtmlEscape(HtmlEscapeMode.element).convert(value));
   String files(String name, Map<String, List<int>> files) => files.isEmpty
@@ -120,6 +122,7 @@ String _xml(List<_Entry> entries) {
         text('CONCEPT', e.concept),
         text('DEFINITION', e.html),
         tag('FORMAT', '1'),
+        tag('USEDYNALINK', link ? '1' : '0'),
         if (e.aliases.isNotEmpty) tag('ALIASES', [for (final a in e.aliases) tag('ALIAS', text('NAME', a))].join()),
         if (e.categories.isNotEmpty)
           tag('CATEGORIES', [
@@ -190,8 +193,6 @@ Future<String> importGlossaryEntries(
     ...codeImTextBefunde({for (final e in own) e.concept: e.html}, ort: (c) => 'Erklärung „$c"'),
     ...dateienBefunde({for (final e in own) ...e.files, for (final e in own) ...e.attachments}),
   ], codeMeldung);
-  final xml = utf8.encode(_xml(own));
-
   Future<_State> read() async {
     final settings = await formularHolen(moodle, '/course/modedit.php?update=$cmid');
     if (settings.modul != 'glossary') throw MoodleFehler('cmid $cmid ist kein Glossar.');
@@ -201,6 +202,8 @@ Future<String> importGlossaryEntries(
   }
 
   String? setting(_State s, String key) => wertIn(s.settings.felder, key);
+  bool linked(_State s) => setting(s, 'usedynalink') == '1';
+  List<int> file(_State s) => utf8.encode(_xml(own, link: linked(s)));
   var confirmed = false;
   var rejectedByMoodle = false;
   _Answer? answer;
@@ -216,9 +219,10 @@ Future<String> importGlossaryEntries(
         'name': s.settings.name,
         'course': '${s.settings.kurs}',
         'allowduplicatedentries': setting(s, 'allowduplicatedentries') ?? '',
+        'usedynalink': setting(s, 'usedynalink') ?? '',
         'visible': setting(s, 'visible') ?? '',
       },
-      zielstand: (_) => {'entries': utf8.decode(xml)},
+      zielstand: (s) => {'entries': utf8.decode(file(s))},
       anfrage: (s) async {
         final duplicates = switch (setting(s, 'allowduplicatedentries')) {
           '0' => 'Begriffe, die es im Glossar schon gibt, lehnt Moodle ab.',
@@ -231,7 +235,8 @@ Future<String> importGlossaryEntries(
           punkte: [
             'Glossar „${s.settings.name}“ (cmid $cmid), ${s.location}: ${own.length} Begriff(e)'
                 '${setting(s, 'visible') == '0' ? ' (Glossar ist verborgen)' : ''}.\n$duplicates\n'
-                'Eingespielte Einträge gibt Moodle sofort frei, auch wenn „Sofort freigeben“ aus ist.',
+                'Eingespielte Einträge gibt Moodle sofort frei, auch wenn „Sofort freigeben“ aus ist.'
+                '${linked(s) ? ' Moodle verlinkt sie in den Texten des Kurses.' : ''}',
             for (final e in own) e.concept,
           ],
           vergleich: zeilenVergleich('', own.map(_preview).join('\n')).zeilen,
@@ -248,7 +253,7 @@ Future<String> importGlossaryEntries(
               itemid == null) {
             throw MoodleFehler('Kein eindeutiges Importformular. Nichts gesendet.');
           }
-          await hochladen(moodle, form, itemid, '/', 'glossar.xml', xml);
+          await hochladen(moodle, form, itemid, '/', 'glossar.xml', file(s));
           final fields = [...form.felder]..removeWhere((e) => e.key == 'catsincl');
           setze(fields, 'dest', 'current');
           if (own.any((e) => e.categories.isNotEmpty)) fields.add(const MapEntry('catsincl', '1'));
@@ -279,7 +284,7 @@ Future<String> importGlossaryEntries(
         if (rejectedByMoodle) return const Rueckprobe.antwort(nichtGeprueft: []);
         if (!confirmed) throw MoodleFehler('Kein bestätigter Schreibausgang; nicht erneut einspielen.');
         return const Rueckprobe.antwort(
-          nichtGeprueft: ['Inhalt nicht geprüft: Einträge, Kategorien, Synonyme und Dateien liest die App nicht zurück'],
+          nichtGeprueft: ['Inhalt: Einträge, Kategorien, Synonyme und Dateien liest die App nicht zurück'],
         );
       },
       meldung: (s, _) {

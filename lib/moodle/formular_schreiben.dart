@@ -1653,11 +1653,6 @@ dom.Element? gespeichertesFormular(String stand) {
       : null;
 }
 
-String? _gespeichertesModul(String stand) {
-  final form = gespeichertesFormular(stand);
-  return form == null ? null : wertIn(formularFelder(form), 'modulename');
-}
-
 /// Prüft ein frisch geholtes Formular gegen den Stand beim Lesen. Wirft,
 /// wenn Moodle seither geändert wurde -- dann wird nichts überschrieben.
 void _pruefeStand(
@@ -2039,10 +2034,10 @@ Future<Aenderung?> _vorbereiten(
   // The type's package is exchanged, never removed or joined by a second file.
   final paketAenderung = [
     for (final b in bereiche)
-      if (b.feld == artbeschreibung(_gespeichertesModul(stand))?.paket?.feld) b,
+      if (b.feld == artbeschreibung(gespeicherteArt)?.paket?.feld) b,
   ];
   for (final b in paketAenderung) {
-    _paketPruefen(_gespeichertesModul(stand)!, b.lokal);
+    _paketPruefen(gespeicherteArt!, b.lokal);
   }
   // Kein Code in einer neuen oder geänderten Datei, die kein Element ist;
   // was schon in Moodle stand, bleibt (elemente.dart).

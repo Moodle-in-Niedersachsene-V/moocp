@@ -42,7 +42,7 @@ moocp soll möglichst alle Aktivitätsarten unterstützen. Naheliegend wäre, je
 | kann Daten löschen | fragt auf jeder Stufe (`ab: keine`, Eintrag in E20); zeigt das Formular, dass es schon Daten gibt, lehnt moocp ab | Antwortoption einer Abstimmung entfernen |
 | gesperrt | ändert moocp nie | Schlüssel eines externen Tools, automatisches Löschen von Antworten |
 
-Ob es schon Daten gibt, liest moocp nur am Formular ab, nie an den Daten selbst: Bei der Abstimmung friert Moodle „Mehrfachauswahl“ ein, sobald jemand geantwortet hat. Kennt eine Aktivitätsart kein solches Zeichen, bleibt die Einstellung gesperrt.
+Ob es schon Daten gibt, liest moocp nur am Formular ab, nie an den Daten selbst: Bei der Abstimmung friert Moodle „Mehrfachauswahl“ ein, sobald jemand geantwortet hat. Kennt eine Aktivitätsart kein solches Zeichen, bleibt die Einstellung gesperrt. Ausnahme ist der Austausch eines H5P-Pakets: Moodle kann dabei angefangene Zwischenstände zurücksetzen, Versuche und Bewertungen bleiben; moocp fragt auf jeder Stufe, lehnt aber nicht ab.
 
 **Letzte Kontrolle vor dem Absenden.** Der Moodle-Zugang vergleicht, was gesendet werden soll, mit dem frisch geladenen Formular. Weicht mehr ab als die Einstellungen, die geändert werden sollen, sendet er nicht. Diese Kontrolle hängt nicht am Werkzeug und fängt deshalb auch Fehler in moocp selbst ab.
 
